@@ -1,0 +1,818 @@
+class_name Dinosaur
+extends Node3D
+## One animal. Needs (hunger, thirst, comfort, health) drift over time; about
+## once a second it decides what to do (eat, drink, hunt, flee, wander, or,
+## when very unhappy, attack a fence), then follows a route over the map's
+## dinosaur graph. It also grows up, can fall sick, can be tranquilized, and
+## eventually dies of old age.
+
+enum State { IDLE, WANDER, TO_FOOD, EAT, TO_WATER, DRINK, HUNT, FLEE, RAMPAGE, SLEEP, DEAD }
+const STATE_NAMES: Array[String] = [
+	"Resting", "Wandering", "Going to eat", "Eating", "Going to drink",
+	"Drinking", "Hunting", "Fleeing", "Attacking a fence", "Tranquilized", "Dead",
+]
+
+var species := ""
+var data: Dictionary = {}
+var display_name := ""
+var number := 0
+var variant := 0
+var hunger := 0.2
+var thirst := 0.2
+var comfort := 0.8
+var health := 1.0
+var growth := 1.0        # 0..1, hatchling to adult
+var age := 0.0           # days
+var genome := 1.0        # 0.5..1, fixed at hatching
+var sick := false
+var state := State.IDLE
+var loose := false
+var dead := false
+var carried := false     # riding in a ranger jeep
+var carcass := 0.0
+var cause_of_death := ""
+var sleep_left := 0.0
+## Last cell where this animal was safely inside an enclosure.
+var home_cell := ParkMap.NO_CELL
+
+var model: DinoModel
+var _route: Array[Vector3] = []
+var _route_version := -1
+var _goal_cell := ParkMap.NO_CELL
+var _target = null                 # Dinosaur, Visitor or Building, depending on state
+var _food_kind := ""               # "feeder", "carcass" or "browse"
+var _target_edge := ParkMap.NO_EDGE
+var _timer := 0.0
+var _think := 0.0
+var _repath := 0.0
+var _comfort_t := 0.0
+var _heading := 0.0
+var _speed := 0.0
+var _dead_time := 0.0
+var _look := Vector3.INF           # world point the head turns to
+
+
+func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value := 1.0) -> void:
+	species = sp
+	data = Game.SPECIES[sp]
+	number = num
+	display_name = "%s #%d" % [data["name"], num]
+	variant = num % DinoModel.VARIANTS
+	genome = genome_value
+	growth = growth_value
+	model = DinoModel.new()
+	add_child(model)
+	model.build(sp, data, variant)
+	model.set_size(size())
+	position = pos
+	_heading = randf() * TAU
+	rotation.y = _heading
+	_think = randf()
+	hunger = randf_range(0.1, 0.3)
+	thirst = randf_range(0.1, 0.3)
+
+
+func to_dict() -> Dictionary:
+	return {
+		"species": species, "number": number, "x": position.x, "z": position.z, "heading": _heading,
+		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health,
+		"growth": growth, "age": age, "genome": genome, "sick": sick,
+		"dead": dead, "carcass": carcass, "cause": cause_of_death, "dead_time": _dead_time,
+		"sleep": sleep_left, "home": [home_cell.x, home_cell.y],
+	}
+
+
+func load_dict(d: Dictionary) -> void:
+	_heading = float(d.get("heading", 0.0))
+	rotation.y = _heading
+	hunger = float(d.get("hunger", 0.2))
+	thirst = float(d.get("thirst", 0.2))
+	comfort = float(d.get("comfort", 0.8))
+	health = float(d.get("health", 1.0))
+	age = float(d.get("age", 0.0))
+	sick = bool(d.get("sick", false))
+	var h: Array = d.get("home", [-1, -1])
+	home_cell = Vector2i(int(h[0]), int(h[1]))
+	if bool(d.get("dead", false)):
+		dead = true
+		state = State.DEAD
+		carcass = float(d.get("carcass", 0.0))
+		cause_of_death = String(d.get("cause", ""))
+		_dead_time = float(d.get("dead_time", 0.0))
+		model.set_dead(true)
+	elif float(d.get("sleep", 0.0)) > 0.0:
+		sleep_left = float(d["sleep"])
+		state = State.SLEEP
+
+
+# --- Derived values ----------------------------------------------------------
+
+func is_carnivore() -> bool:
+	return data["diet"] == "carnivore"
+
+
+## Visual and physical size relative to the species' adult model.
+func size() -> float:
+	return float(data["scale"]) * lerpf(0.4, 1.0, growth)
+
+
+func bulk() -> float:
+	return float(data["bulk"]) * lerpf(0.4, 1.0, growth)
+
+
+func max_health() -> float:
+	return float(data["health"]) * lerpf(0.4, 1.0, growth)
+
+
+## How much guests enjoy seeing this animal.
+func wow() -> float:
+	var w := float(data["wow"]) * lerpf(0.6, 1.0, growth)
+	if sick or state == State.SLEEP:
+		w *= 0.5
+	return w
+
+
+func lifespan() -> float:
+	return float(data["life_days"]) * lerpf(0.4, 1.0, (genome - 0.5) * 2.0)
+
+
+func cell() -> Vector2i:
+	return Game.map.world_to_cell(position)
+
+
+func state_name() -> String:
+	return STATE_NAMES[state]
+
+
+## A short list of what is wrong with this animal, for the UI.
+func problems() -> Array[String]:
+	var out: Array[String] = []
+	if dead:
+		out.append("Dead")
+		return out
+	if loose:
+		out.append("LOOSE")
+	if state == State.SLEEP:
+		out.append("Asleep")
+	if sick:
+		out.append("Sick")
+	if hunger > 0.75:
+		out.append("Hungry")
+	if thirst > 0.75:
+		out.append("Thirsty")
+	if comfort < 0.35:
+		out.append("Unhappy")
+	if health < 0.4:
+		out.append("Injured")
+	if age > lifespan() * 0.9:
+		out.append("Old")
+	return out
+
+
+## Why comfort is low, in words.
+func comfort_notes() -> Array[String]:
+	return _comfort_notes
+
+
+var _comfort_notes: Array[String] = []
+
+
+# --- Frame update ------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	var dt := Game.sim_dt(delta)
+	if dt <= 0.0:
+		return
+	if dead:
+		_dead_time += dt
+		model.animate(dt, 0.0, false, 0.0, false)
+		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * 1.5:
+			remove()
+		return
+	_update_needs(dt)
+	if dead:
+		return
+	if carried:
+		return
+	if state == State.SLEEP:
+		sleep_left -= dt
+		if sleep_left <= 0.0:
+			state = State.IDLE
+		model.animate(dt, 0.0, false, 0.0, true)
+		position.y = Game.terrain.height_at(position.x, position.z)
+		return
+	_think -= dt
+	if _think <= 0.0:
+		_think = randf_range(0.5, 0.9)
+		_decide()
+	_act(dt)
+	_move(dt)
+	var look_yaw := 0.0
+	if _look != Vector3.INF and state != State.EAT and state != State.DRINK:
+		look_yaw = wrapf(atan2(_look.x - position.x, _look.z - position.z) - _heading, -PI, PI)
+	model.animate(dt, _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"]))), state == State.EAT or state == State.DRINK, look_yaw, false)
+
+
+func remove() -> void:
+	Game.dinosaurs.erase(self)
+	if Game.selected == self:
+		Game.select(null)
+	queue_free()
+
+
+# --- Needs -------------------------------------------------------------------
+
+func _update_needs(dt: float) -> void:
+	var slow := 0.3 if state == State.SLEEP else 1.0
+	hunger = minf(1.0, hunger + float(data["hunger_rate"]) * dt * slow)
+	thirst = minf(1.0, thirst + float(data["thirst_rate"]) * dt * slow)
+	var day_dt := dt / Game.DAY_LENGTH
+	age += day_dt
+	if growth < 1.0:
+		growth = minf(1.0, growth + day_dt / Game.GROW_DAYS)
+		model.set_size(size())
+	if hunger >= 1.0 or thirst >= 1.0:
+		health -= dt / 90.0
+	elif sick:
+		health -= dt / 420.0
+	elif hunger < 0.7 and thirst < 0.7:
+		health = minf(1.0, health + dt / 240.0)
+	if health <= 0.0:
+		if hunger >= 1.0:
+			die("starvation")
+		elif thirst >= 1.0:
+			die("dehydration")
+		elif sick:
+			die("illness")
+		else:
+			die("its injuries")
+		return
+	if age > lifespan():
+		die("old age")
+		return
+	_comfort_t -= dt
+	if _comfort_t <= 0.0:
+		_comfort_t = 3.0
+		comfort = _compute_comfort()
+
+
+func _compute_comfort() -> float:
+	var map := Game.map
+	var my := cell()
+	var r := map.region_of(my)
+	var others := 0
+	var kin := 0
+	var predators := 0
+	for d in Game.dinosaurs:
+		if d == self or d.dead or map.region_of(d.cell()) != r:
+			continue
+		others += 1
+		if d.species == species:
+			kin += 1
+		elif d.is_carnivore():
+			predators += 1
+	var notes: Array[String] = []
+	var c := 1.0
+	var needed := int(data["space"]) * (others + 1)
+	var room := map.region_size(r)
+	if room < needed:
+		c -= 0.45 * (1.0 - float(room) / needed)
+		notes.append("Enclosure too small or crowded")
+	var social: Vector2i = data["social"]
+	var group := kin + 1
+	if group < social.x:
+		c -= minf(0.3, 0.15 * (social.x - group))
+		notes.append("Lonely: wants a group of %d or more" % social.x)
+	elif group > social.y:
+		c -= minf(0.3, 0.1 * (group - social.y))
+		notes.append("Too many of its own kind")
+	var want_forest: float = data["forest"]
+	var forest := map.tree_fraction(my, 6)
+	if forest < want_forest * 0.9:
+		c -= 0.3 * (1.0 - forest / want_forest)
+		notes.append("Wants more trees nearby")
+	if predators > 0 and not is_carnivore():
+		c -= 0.35
+		notes.append("Predators in its enclosure")
+	if hunger > 0.6 or thirst > 0.6:
+		c -= maxf(0.0, hunger - 0.6) * 0.6 + maxf(0.0, thirst - 0.6) * 0.6
+		notes.append("Hungry or thirsty")
+	if sick:
+		c -= 0.2
+		notes.append("Sick")
+	if Game.events != null and Game.events.storm > 0.5:
+		c -= 0.15
+		notes.append("Frightened by the storm")
+	_comfort_notes = notes
+	return clampf(c, 0.0, 1.0)
+
+
+func _update_loose() -> void:
+	var c := cell()
+	var r := Game.map.region_of(c)
+	var now := r >= 0 and Game.map.is_region_public(r)
+	if now and not loose:
+		Game.post("%s has escaped into the park!" % display_name, "alert" if is_carnivore() else "warn")
+	elif loose and not now:
+		Game.post("%s is contained again." % display_name, "good")
+	loose = now
+	if not now and r >= 0:
+		home_cell = c
+
+
+func make_sick() -> void:
+	if dead or sick:
+		return
+	sick = true
+	Game.post("%s is sick. A ranger can treat it." % display_name, "warn")
+
+
+func cure() -> void:
+	sick = false
+	health = minf(1.0, health + 0.15)
+
+
+func tranquilize(duration: float) -> void:
+	if dead:
+		return
+	state = State.SLEEP
+	sleep_left = maxf(sleep_left, duration)
+	_route.clear()
+	_speed = 0.0
+	_target = null
+
+
+## Puts the animal down somewhere else (after a jeep or helicopter move).
+func place_at(c: Vector2i) -> void:
+	position = Game.map.cell_center(c)
+	_route.clear()
+	_speed = 0.0
+	carried = false
+	visible = true
+	_update_loose()
+
+
+# --- Decisions ---------------------------------------------------------------
+
+func _decide() -> void:
+	_update_loose()
+	match state:
+		State.EAT, State.DRINK, State.FLEE, State.RAMPAGE:
+			return
+		State.HUNT:
+			if _valid_prey(_target):
+				return
+			state = State.IDLE
+			_target = null
+		State.TO_FOOD, State.TO_WATER:
+			if not _route.is_empty():
+				return
+	_look = Vector3.INF
+	if not is_carnivore():
+		var threat := _nearest_threat(18.0)
+		if threat != null:
+			if float(data["defence"]) >= 20.0 and growth > 0.7:
+				_look = threat.position   # stands its ground
+			else:
+				_flee_from(threat.position)
+				return
+	if thirst > 0.55 and thirst >= hunger and _go_drink():
+		return
+	if hunger > 0.5 and _go_eat():
+		return
+	if thirst > 0.55 and _go_drink():
+		return
+	if is_carnivore() and loose and hunger > 0.3 and _hunt_visitor():
+		return
+	if comfort < 0.3 and growth > 0.6 and randf() < float(data["aggression"]) * 0.25 + 0.04 and _start_rampage():
+		return
+	if state == State.WANDER and not _route.is_empty():
+		return
+	if randf() < 0.35:
+		_wander()
+	else:
+		state = State.IDLE
+		if _look == Vector3.INF and randf() < 0.5:
+			_look = position + Vector3(randf_range(-10, 10), 0, randf_range(-10, 10))
+
+
+func _go_eat() -> bool:
+	var map := Game.map
+	var my_r := map.region_of(cell())
+	if is_carnivore():
+		var carc := _find_carcass(my_r)
+		if carc != null and _route_to(carc.cell()):
+			_target = carc
+			_food_kind = "carcass"
+			state = State.TO_FOOD
+			return true
+	var best_b: Building = null
+	var best_c := Vector2i.ZERO
+	var best_d := INF
+	for b in Game.buildings:
+		if b.data.get("kind", "") != "feeder" or b.data.get("diet", "") != data["diet"]:
+			continue
+		for c in map.access_cells(b, "dino"):
+			if map.region_of(c) != my_r:
+				continue
+			var dist := position.distance_squared_to(map.cell_center(c))
+			if dist < best_d:
+				best_d = dist
+				best_b = b
+				best_c = c
+	if best_b != null and _route_to(best_c):
+		_target = best_b
+		_food_kind = "feeder"
+		state = State.TO_FOOD
+		return true
+	if is_carnivore():
+		var prey := _find_prey(my_r)
+		if prey != null:
+			_target = prey
+			state = State.HUNT
+			_repath = 0.0
+			return true
+		return false
+	# Herbivores without a feeder browse on nearby trees.
+	var tree_c := _nearest_tree(my_r, 10)
+	if tree_c.x >= 0 and _route_to(tree_c):
+		_target = null
+		_food_kind = "browse"
+		state = State.TO_FOOD
+		return true
+	return false
+
+
+func _go_drink() -> bool:
+	var map := Game.map
+	var r := map.region_of(cell())
+	var shore: PackedInt32Array = map.region_shore.get(r, PackedInt32Array())
+	if shore.is_empty():
+		return false
+	var best := -1
+	var best_d := INF
+	for i in shore:
+		var dist := position.distance_squared_to(map.cell_center(map.cell_of(i)))
+		if dist < best_d:
+			best_d = dist
+			best = i
+	if best >= 0 and _route_to(map.cell_of(best)):
+		state = State.TO_WATER
+		return true
+	return false
+
+
+func _find_carcass(r: int) -> Dinosaur:
+	var best: Dinosaur = null
+	var best_d := INF
+	for d in Game.dinosaurs:
+		if not d.dead or d.carcass <= 0.0 or Game.map.region_of(d.cell()) != r:
+			continue
+		var dist := position.distance_squared_to(d.position)
+		if dist < best_d:
+			best_d = dist
+			best = d
+	return best
+
+
+## Nearest living herbivore in the region that is not far too big to tackle.
+func _find_prey(r: int) -> Dinosaur:
+	var best: Dinosaur = null
+	var best_d := INF
+	var limit := max_health() * (4.0 if hunger > 0.85 else 2.4)
+	for d in Game.dinosaurs:
+		if d.dead or d.is_carnivore() or d.carried or Game.map.region_of(d.cell()) != r:
+			continue
+		if d.max_health() > limit:
+			continue
+		var dist := position.distance_squared_to(d.position)
+		if dist < best_d:
+			best_d = dist
+			best = d
+	return best
+
+
+func _hunt_visitor() -> bool:
+	var best: Visitor = null
+	var best_d := 40.0 * 40.0
+	for v in Game.visitors:
+		if v.dead or v.hidden:
+			continue
+		var dist := position.distance_squared_to(v.position)
+		if dist < best_d:
+			best_d = dist
+			best = v
+	if best == null:
+		return false
+	_target = best
+	state = State.HUNT
+	_repath = 0.0
+	return true
+
+
+func _valid_prey(t) -> bool:
+	if t == null or not is_instance_valid(t) or t.dead:
+		return false
+	if t is Visitor and t.hidden:
+		return false
+	if t is Dinosaur and t.carried:
+		return false
+	return Game.map.region_of(Game.map.world_to_cell(t.position)) == Game.map.region_of(cell())
+
+
+func _nearest_tree(r: int, radius: int) -> Vector2i:
+	var map := Game.map
+	var my := cell()
+	var best := ParkMap.NO_CELL
+	var best_d := 1 << 30
+	for dz in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var c := my + Vector2i(dx, dz)
+			if not map.in_bounds(c) or map.tree[map.idx_v(c)] == 0 or map.region_of(c) != r:
+				continue
+			var dist := dx * dx + dz * dz
+			if dist < best_d:
+				best_d = dist
+				best = c
+	return best
+
+
+func _nearest_threat(radius: float) -> Dinosaur:
+	var my_r := Game.map.region_of(cell())
+	for d in Game.dinosaurs:
+		if d.dead or not d.is_carnivore() or d.state != State.HUNT:
+			continue
+		if position.distance_to(d.position) < radius and Game.map.region_of(d.cell()) == my_r:
+			return d
+	return null
+
+
+func _flee_from(from: Vector3) -> void:
+	var map := Game.map
+	var my := cell()
+	var r := map.region_of(my)
+	var away := Vector3(position.x - from.x, 0, position.z - from.z).normalized()
+	for dist: int in [12, 8, 5]:
+		var c := my + Vector2i(roundi(away.x * dist), roundi(away.z * dist))
+		if map.region_of(c) == r and _route_to(c):
+			state = State.FLEE
+			return
+	var best := ParkMap.NO_CELL
+	var best_score := -INF
+	for k in 16:
+		var c := my + Vector2i(randi_range(-12, 12), randi_range(-12, 12))
+		if map.region_of(c) != r:
+			continue
+		var p := map.cell_center(c)
+		var score := p.distance_to(from) - p.distance_to(position) * 0.3
+		if score > best_score:
+			best_score = score
+			best = c
+	if best != ParkMap.NO_CELL and _route_to(best):
+		state = State.FLEE
+
+
+func _wander() -> void:
+	var map := Game.map
+	var my := cell()
+	var r := map.region_of(my)
+	var center := my
+	# Herd and pack animals drift towards their own kind.
+	if int((data["social"] as Vector2i).x) > 1 or not is_carnivore():
+		if randf() < 0.45:
+			for d in Game.dinosaurs:
+				if d != self and not d.dead and d.species == species and map.region_of(d.cell()) == r:
+					center = d.cell()
+					break
+	for attempt in 8:
+		var c := center + Vector2i(randi_range(-8, 8), randi_range(-8, 8))
+		if map.region_of(c) == r and _route_to(c):
+			state = State.WANDER
+			return
+	state = State.IDLE
+
+
+func _start_rampage() -> bool:
+	var map := Game.map
+	var my := cell()
+	var r := map.region_of(my)
+	var best_e := ParkMap.NO_EDGE
+	var best_c := my
+	var best_d := 1 << 30
+	for dz in range(-10, 11):
+		for dx in range(-10, 11):
+			var c := my + Vector2i(dx, dz)
+			if map.region_of(c) != r:
+				continue
+			for e in map.cell_edges(c):
+				if map.edge_hp(e) > 0.0 and dx * dx + dz * dz < best_d:
+					best_d = dx * dx + dz * dz
+					best_e = e
+					best_c = c
+	if best_e == ParkMap.NO_EDGE or not _route_to(best_c):
+		return false
+	_target_edge = best_e
+	_timer = 40.0
+	state = State.RAMPAGE
+	Game.post("%s is unhappy and attacking a fence!" % display_name, "warn")
+	return true
+
+
+# --- Actions -----------------------------------------------------------------
+
+func _act(dt: float) -> void:
+	var map := Game.map
+	match state:
+		State.TO_FOOD:
+			if _food_kind != "browse" and (_target == null or not is_instance_valid(_target)):
+				state = State.IDLE
+				return
+			if _route.is_empty():
+				if _food_kind == "carcass" and _flat_dist(_target.position) > 6.0:
+					if not _route_to(_target.cell()):
+						state = State.IDLE
+					return
+				state = State.EAT
+				_timer = 8.0
+				if _target != null:
+					_face(_target.center() if _target is Building else _target.position)
+		State.EAT:
+			_timer -= dt
+			var bite := dt / 6.0
+			match _food_kind:
+				"carcass":
+					if _target == null or not is_instance_valid(_target) or _target.carcass <= 0.0:
+						state = State.IDLE
+						return
+					_target.carcass -= bite
+					hunger -= bite * 1.2
+				"feeder":
+					hunger -= bite * 1.5
+				_:
+					hunger -= bite * 0.8
+			hunger = maxf(0.0, hunger)
+			if hunger <= 0.02 or _timer <= 0.0:
+				state = State.IDLE
+				_target = null
+		State.TO_WATER:
+			if _route.is_empty():
+				state = State.DRINK
+				_timer = 6.0
+		State.DRINK:
+			_timer -= dt
+			thirst = maxf(0.0, thirst - dt / 4.0)
+			if thirst <= 0.02 or _timer <= 0.0:
+				state = State.IDLE
+		State.HUNT:
+			if not _valid_prey(_target):
+				state = State.IDLE
+				_target = null
+				return
+			_look = _target.position
+			var reach := 3.4 * size() + 1.2
+			if _target is Dinosaur:
+				reach += (_target as Dinosaur).bulk() * 1.5
+			if _flat_dist(_target.position) < reach:
+				_route.clear()
+				_face(_target.position)
+				_target.take_damage(float(data["attack"]) * lerpf(0.4, 1.0, growth) * dt, self)
+				if _target.dead:
+					if _target is Dinosaur:
+						_food_kind = "carcass"
+						state = State.TO_FOOD
+					else:
+						hunger = maxf(0.0, hunger - 0.35)
+						state = State.IDLE
+						_target = null
+			else:
+				_repath -= dt
+				if _repath <= 0.0 or _route.is_empty():
+					_repath = 0.7
+					if not _route_to(map.world_to_cell(_target.position)):
+						state = State.IDLE
+						_target = null
+		State.FLEE, State.WANDER:
+			if _route.is_empty():
+				state = State.IDLE
+		State.RAMPAGE:
+			_timer -= dt
+			if _timer <= 0.0 or map.edge_hp(_target_edge) <= 0.0:
+				state = State.IDLE
+				return
+			if _route.is_empty():
+				_face(map.edge_midpoint(_target_edge))
+				var dmg := (30.0 if is_carnivore() else 15.0) * bulk()
+				if map.damage_fence(_target_edge, dmg * dt):
+					Game.post("%s broke through a fence!" % display_name, "alert")
+					comfort = minf(1.0, comfort + 0.2)
+					state = State.IDLE
+
+
+func take_damage(amount: float, attacker: Node) -> void:
+	if dead:
+		return
+	health -= amount / max_health()
+	if health <= 0.0:
+		var who: String = attacker.get("display_name") if attacker != null else "an attack"
+		die("killed by %s" % who)
+		return
+	if state == State.SLEEP:
+		return
+	var defence := float(data["defence"]) * lerpf(0.3, 1.0, growth)
+	if attacker is Dinosaur:
+		var foe := attacker as Dinosaur
+		_look = foe.position
+		if defence > 0.0:
+			# Hits back: scaled so a second of defence answers a second of attack.
+			foe.take_damage(defence * amount / maxf(1.0, float(foe.data["attack"])), self)
+		if not is_carnivore() and state != State.FLEE and defence < 20.0:
+			_flee_from(foe.position)
+
+
+func die(reason: String) -> void:
+	if dead:
+		return
+	dead = true
+	state = State.DEAD
+	health = 0.0
+	sick = false
+	cause_of_death = reason
+	carcass = max_health() / 100.0
+	_route.clear()
+	_speed = 0.0
+	visible = true
+	carried = false
+	model.set_dead()
+	Game.post("%s has died (%s)." % [display_name, reason], "alert")
+
+
+# --- Movement ----------------------------------------------------------------
+
+func _route_to(c: Vector2i) -> bool:
+	var map := Game.map
+	if not map.in_bounds(c):
+		return false
+	var from := map.nearest_walkable(cell(), 3)
+	if from == ParkMap.NO_CELL:
+		return false
+	var ids := map.dino_graph.get_id_path(map.idx_v(from), map.idx_v(c))
+	if ids.is_empty():
+		return false
+	_route.clear()
+	var last := ids.size() - 1
+	for k in ids.size():
+		var p := map.cell_center(map.cell_of(int(ids[k])))
+		if k > 0 and k < last:
+			p += Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
+		_route.append(p)
+	if _route.size() > 1:
+		_route.pop_front()
+	_route_version = map.graph_version
+	_goal_cell = c
+	return true
+
+
+func _move(dt: float) -> void:
+	var map := Game.map
+	var want := 0.0
+	if not _route.is_empty():
+		if _route_version != map.graph_version and not _route_to(_goal_cell):
+			_route.clear()
+	if not _route.is_empty():
+		var tgt := _route[0]
+		var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
+		var dist := to.length()
+		if dist < 0.8:
+			_route.pop_front()
+		else:
+			var run := state == State.HUNT or state == State.FLEE
+			want = float(data["run_speed"]) if run else float(data["walk_speed"])
+			want *= lerpf(0.6, 1.0, growth) * (0.6 if sick else 1.0)
+			var diff := wrapf(atan2(to.x, to.z) - _heading, -PI, PI)
+			_heading += clampf(diff, -2.6 * dt, 2.6 * dt)
+			var fwd := Vector3(sin(_heading), 0, cos(_heading))
+			want *= maxf(0.15, fwd.dot(to / dist))
+	_speed = move_toward(_speed, want, 5.0 * dt)
+	if _speed > 0.01:
+		var fwd := Vector3(sin(_heading), 0, cos(_heading))
+		var np := position + fwd * _speed * dt
+		var c0 := cell()
+		var c1 := map.world_to_cell(np)
+		if c1 == c0 or not map.is_walkable(c0) or map.can_step(c0, c1):
+			position = np
+		else:
+			_speed = 0.0
+			_route.clear()
+	position.y = Game.terrain.height_at(position.x, position.z)
+	rotation.y = _heading
+
+
+func _face(p: Vector3) -> void:
+	var to := p - position
+	if Vector2(to.x, to.z).length() > 0.1:
+		_heading = atan2(to.x, to.z)
+		rotation.y = _heading
+
+
+func _flat_dist(p: Vector3) -> float:
+	return Vector2(p.x - position.x, p.z - position.z).length()

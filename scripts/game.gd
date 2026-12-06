@@ -1,0 +1,516 @@
+extends Node
+## Global game state, autoloaded as `Game`: money and finances, the clock,
+## guest feedback and rating, the lists of live entities, and the data tables
+## (species, buildings, dig sites, guest thoughts, objectives).
+
+signal message_posted(text: String, kind: String)
+signal day_started(day: int)
+signal selection_changed(obj: Object)
+signal follow_requested(obj: Object)
+
+const CELL := 2.0           # metres per grid cell
+const MAP_CELLS := 128      # map is MAP_CELLS x MAP_CELLS cells
+const WATER_LEVEL := 0.0
+const DAY_LENGTH := 240.0   # game-seconds per in-game day
+
+# --- Balance -----------------------------------------------------------------
+const START_MONEY := 150000
+const START_FEE := 50
+const COST_PATH := 15
+const COST_TRACK := 30
+const COST_FENCE := 60
+const COST_TREE := 25
+const COST_TERRAIN := 10
+const DINO_UPKEEP := 120       # per dinosaur per day
+const HATCH_GENOME := 0.5      # genome needed before a species can be hatched
+const INCUBATION := 30.0       # game-seconds for an egg
+const GROW_DAYS := 2.0         # days for a hatchling to reach adult size
+const LAB_TIME := 18.0         # game-seconds for one lab to process one fossil
+const MOVE_COST := 500
+const TREAT_COST := 200
+const REPAIR_COST := 30
+const TRANQ_COST := 100
+const TOUR_FEE := 15
+const DEATH_COMPENSATION := 5000
+
+const SPECIES := {
+	"edmontosaurus": {
+		"name": "Edmontosaurus", "diet": "herbivore", "model": "hadrosaur",
+		"cost": 6000, "wow": 1.0, "scale": 1.0, "bulk": 1.0, "rarity": 1.0, "life_days": 22,
+		"color": Color(0.62, 0.52, 0.36), "color2": Color(0.85, 0.78, 0.6),
+		"walk_speed": 2.2, "run_speed": 6.0,
+		"hunger_rate": 1.0 / 300.0, "thirst_rate": 1.0 / 260.0,
+		"health": 300.0, "attack": 0.0, "defence": 0.0,
+		"space": 50, "social": Vector2i(2, 8), "forest": 0.25, "aggression": 0.1,
+		"desc": "A gentle duck-billed herd animal. Easy to keep, likes company and some tree cover.",
+	},
+	"triceratops": {
+		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
+		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_days": 24,
+		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
+		"walk_speed": 2.0, "run_speed": 5.5,
+		"hunger_rate": 1.0 / 280.0, "thirst_rate": 1.0 / 260.0,
+		"health": 420.0, "attack": 0.0, "defence": 28.0,
+		"space": 60, "social": Vector2i(1, 5), "forest": 0.15, "aggression": 0.3,
+		"desc": "A horned tank. Stands its ground and fights back against predators.",
+	},
+	"stegosaurus": {
+		"name": "Stegosaurus", "diet": "herbivore", "model": "stegosaur",
+		"cost": 11000, "wow": 1.6, "scale": 1.0, "bulk": 1.1, "rarity": 1.2, "life_days": 24,
+		"color": Color(0.42, 0.5, 0.38), "color2": Color(0.85, 0.5, 0.25),
+		"walk_speed": 1.8, "run_speed": 4.5,
+		"hunger_rate": 1.0 / 300.0, "thirst_rate": 1.0 / 270.0,
+		"health": 360.0, "attack": 0.0, "defence": 20.0,
+		"space": 55, "social": Vector2i(1, 6), "forest": 0.3, "aggression": 0.2,
+		"desc": "A plated browser with a spiked tail. Slow, but dangerous to attack. Loves forest.",
+	},
+	"brachiosaurus": {
+		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
+		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "life_days": 30,
+		"color": Color(0.5, 0.53, 0.5), "color2": Color(0.75, 0.74, 0.65),
+		"walk_speed": 2.0, "run_speed": 3.5,
+		"hunger_rate": 1.0 / 240.0, "thirst_rate": 1.0 / 240.0,
+		"health": 900.0, "attack": 0.0, "defence": 18.0,
+		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15,
+		"desc": "A towering giant and a huge draw for guests. Needs lots of room and food.",
+	},
+	"deinonychus": {
+		"name": "Deinonychus", "diet": "carnivore", "model": "raptor",
+		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "life_days": 16,
+		"color": Color(0.4, 0.36, 0.3), "color2": Color(0.75, 0.3, 0.2),
+		"walk_speed": 2.6, "run_speed": 9.0,
+		"hunger_rate": 1.0 / 280.0, "thirst_rate": 1.0 / 260.0,
+		"health": 90.0, "attack": 16.0, "defence": 0.0,
+		"space": 35, "social": Vector2i(2, 6), "forest": 0.2, "aggression": 0.7,
+		"desc": "A small, fast pack hunter. Unhappy alone, and quick to test the fences.",
+	},
+	"allosaurus": {
+		"name": "Allosaurus", "diet": "carnivore", "model": "theropod",
+		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "life_days": 20,
+		"color": Color(0.56, 0.4, 0.27), "color2": Color(0.82, 0.68, 0.48),
+		"walk_speed": 2.5, "run_speed": 7.5,
+		"hunger_rate": 1.0 / 360.0, "thirst_rate": 1.0 / 260.0,
+		"health": 260.0, "attack": 45.0, "defence": 0.0,
+		"space": 120, "social": Vector2i(1, 3), "forest": 0.12, "aggression": 0.6,
+		"desc": "A big predator and a star attraction. Keep it fed, and keep the fences strong.",
+	},
+}
+
+const BUILDINGS := {
+	"entrance": {
+		"name": "Park Entrance", "kind": "entrance", "cost": 0, "upkeep": 0,
+		"size": Vector2i(3, 2), "color": Color(0.55, 0.42, 0.3), "desc": "Where guests arrive and leave.",
+	},
+	"food_stand": {
+		"name": "Food Stand", "kind": "shop", "serves": "hunger", "price": 12,
+		"cost": 2500, "upkeep": 150, "size": Vector2i(2, 2), "color": Color(0.85, 0.42, 0.2),
+		"desc": "Feeds hungry guests and earns money. Must touch a path.",
+	},
+	"restroom": {
+		"name": "Restrooms", "kind": "shop", "serves": "bladder", "price": 0,
+		"cost": 1500, "upkeep": 100, "size": Vector2i(2, 2), "color": Color(0.3, 0.52, 0.78),
+		"desc": "Guests get unhappy without one. Must touch a path.",
+	},
+	"souvenir_shop": {
+		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 20,
+		"cost": 3500, "upkeep": 150, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
+		"desc": "Excited guests buy souvenirs here. Must touch a path.",
+	},
+	"viewing_platform": {
+		"name": "Viewing Platform", "kind": "viewing",
+		"cost": 1200, "upkeep": 40, "size": Vector2i(1, 1), "color": Color(0.6, 0.45, 0.3),
+		"desc": "Guests on the path beside it enjoy dinosaurs twice as much.",
+	},
+	"shelter": {
+		"name": "Storm Shelter", "kind": "shelter",
+		"cost": 1500, "upkeep": 30, "size": Vector2i(2, 2), "color": Color(0.35, 0.5, 0.4),
+		"desc": "Keeps nearby guests happy during storms. Must touch a path.",
+	},
+	"tour_station": {
+		"name": "Safari Tour Station", "kind": "tour",
+		"cost": 5000, "upkeep": 250, "size": Vector2i(2, 2), "color": Color(0.9, 0.7, 0.2),
+		"desc": "Runs jeep tours along tour track, even through enclosures. Must touch a path and tour track.",
+	},
+	"herbivore_feeder": {
+		"name": "Herbivore Feeder", "kind": "feeder", "diet": "herbivore",
+		"cost": 1500, "upkeep": 120, "size": Vector2i(1, 1), "color": Color(0.85, 0.75, 0.3),
+		"desc": "Feeds plant-eaters in the same enclosure.",
+	},
+	"carnivore_feeder": {
+		"name": "Livestock Feeder", "kind": "feeder", "diet": "carnivore",
+		"cost": 2500, "upkeep": 250, "size": Vector2i(2, 2), "color": Color(0.5, 0.3, 0.25),
+		"desc": "Feeds meat-eaters in the same enclosure.",
+	},
+	"fossil_lab": {
+		"name": "Fossil Lab", "kind": "lab",
+		"cost": 8000, "upkeep": 350, "size": Vector2i(2, 2), "color": Color(0.75, 0.8, 0.85),
+		"desc": "Turns fossils from expeditions into genome progress. More labs work faster.",
+	},
+	"hatchery": {
+		"name": "Hatchery", "kind": "hatchery",
+		"cost": 10000, "upkeep": 400, "size": Vector2i(2, 2), "color": Color(0.85, 0.85, 0.7),
+		"desc": "Incubates dinosaur eggs, two at a time.",
+	},
+	"ranger_station": {
+		"name": "Ranger Station", "kind": "ranger", "salaries": 500,
+		"cost": 6000, "upkeep": 150, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.3),
+		"desc": "Two rangers in jeeps repair fences, tranquilize escapees and treat sick dinosaurs.",
+	},
+}
+
+const DIG_SITES := {
+	"ashfall": {
+		"name": "Ashfall Badlands", "cost": 3000, "days": 0.5, "finds": Vector2i(2, 3),
+		"species": {"triceratops": 3, "stegosaurus": 2, "edmontosaurus": 1},
+	},
+	"kestrel": {
+		"name": "Kestrel Ridge Quarry", "cost": 4500, "days": 0.7, "finds": Vector2i(2, 4),
+		"species": {"allosaurus": 3, "stegosaurus": 2, "deinonychus": 1},
+	},
+	"saltmarsh": {
+		"name": "Saltmarsh Flats", "cost": 5000, "days": 0.8, "finds": Vector2i(2, 4),
+		"species": {"deinonychus": 3, "triceratops": 1, "brachiosaurus": 1},
+	},
+	"redmesa": {
+		"name": "Red Mesa Basin", "cost": 8000, "days": 1.0, "finds": Vector2i(3, 4),
+		"species": {"brachiosaurus": 3, "allosaurus": 2},
+	},
+}
+
+## Guest thoughts: key -> [text, is_positive]. "saw:<species>" is generated.
+const THOUGHTS := {
+	"platform": ["Great view from the viewing platform", true],
+	"tour": ["The safari tour was amazing", true],
+	"food": ["Enjoyed the food", true],
+	"souvenir": ["Bought a nice souvenir", true],
+	"value": ["Great value for the ticket price", true],
+	"few_dinos": ["Hardly saw any dinosaurs", false],
+	"no_food": ["Was hungry and couldn't find food", false],
+	"no_restroom": ["Couldn't find a restroom", false],
+	"expensive": ["The ticket was too expensive", false],
+	"escape": ["Terrified by an escaped dinosaur", false],
+	"dead_dino": ["Upset by a dead dinosaur", false],
+	"sick_dino": ["Worried about a sick dinosaur", false],
+	"storm": ["Got soaked in a storm with no shelter", false],
+	"crowded": ["The park was too crowded", false],
+	"queue": ["The tour queue was too long", false],
+	"death": ["A guest was killed by a dinosaur", false],
+}
+
+const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding"]
+const BASE_HAPPINESS := 0.3
+
+const OBJECTIVES: Array[Dictionary] = [
+	{"id": "first_dino", "text": "Release your first dinosaur", "reward": 2000},
+	{"id": "guests30", "text": "Have 30 guests in the park at once", "reward": 3000},
+	{"id": "expedition", "text": "Complete a fossil expedition", "reward": 3000},
+	{"id": "species3", "text": "Exhibit 3 different species", "reward": 8000},
+	{"id": "rating3", "text": "Reach a park rating of 3.0", "reward": 5000},
+	{"id": "guests100", "text": "Have 100 guests in the park at once", "reward": 10000},
+	{"id": "profit5k", "text": "Earn a daily operating profit of $5,000", "reward": 10000},
+	{"id": "rating45", "text": "Reach a park rating of 4.5", "reward": 15000},
+	{"id": "species6", "text": "Exhibit all 6 species", "reward": 30000},
+]
+
+# --- State -------------------------------------------------------------------
+var money := START_MONEY
+var speed := 1.0
+var day := 1
+var day_time := 0.3          # 0..1 through the current day
+var rating := 0.0            # 0..5
+var entrance_fee := START_FEE
+var visitors_total := 0
+var visitor_deaths := 0
+var crowding := 0.0          # guests per path tile
+var finance_today := {}      # category -> signed amount
+var finance_yesterday := {}
+var last_profit := 0
+var feedback: Array[Dictionary] = []   # last guests: {"h", "parts", "thoughts"}
+var tool_hint := ""
+
+var terrain: Terrain
+var map: ParkMap
+var entities: Node3D
+var research: Research
+var events: Events
+var staff: Staff
+var dinosaurs: Array[Dinosaur] = []
+var visitors: Array[Visitor] = []
+var buildings: Array[Building] = []
+var selected: Object = null
+
+## Set before reloading the scene to load a saved park. Survives reset().
+var pending_load := {}
+## Scratch space for multi-stage automated tests. Survives reset().
+var test_state := {}
+
+var _speed_before_pause := 1.0
+var _dino_counter := 0
+var _visitor_counter := 0
+var _no_money_warned_at := -10.0
+
+
+func reset() -> void:
+	money = START_MONEY
+	speed = 1.0
+	day = 1
+	day_time = 0.3
+	rating = 0.0
+	entrance_fee = START_FEE
+	visitors_total = 0
+	visitor_deaths = 0
+	crowding = 0.0
+	finance_today = {}
+	finance_yesterday = {}
+	last_profit = 0
+	feedback.clear()
+	tool_hint = ""
+	dinosaurs.clear()
+	visitors.clear()
+	buildings.clear()
+	selected = null
+	_speed_before_pause = 1.0
+	_dino_counter = 0
+	_visitor_counter = 0
+
+
+func to_dict() -> Dictionary:
+	return {
+		"money": money, "day": day, "day_time": day_time, "entrance_fee": entrance_fee,
+		"visitors_total": visitors_total, "visitor_deaths": visitor_deaths,
+		"finance_today": finance_today, "finance_yesterday": finance_yesterday,
+		"last_profit": last_profit, "feedback": feedback,
+		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
+	}
+
+
+func from_dict(d: Dictionary) -> void:
+	money = int(d.get("money", START_MONEY))
+	day = int(d.get("day", 1))
+	day_time = float(d.get("day_time", 0.3))
+	entrance_fee = int(d.get("entrance_fee", START_FEE))
+	visitors_total = int(d.get("visitors_total", 0))
+	visitor_deaths = int(d.get("visitor_deaths", 0))
+	finance_today = d.get("finance_today", {})
+	finance_yesterday = d.get("finance_yesterday", {})
+	last_profit = int(d.get("last_profit", 0))
+	feedback.clear()
+	for f: Dictionary in d.get("feedback", []):
+		feedback.append(f)
+	_dino_counter = int(d.get("dino_counter", 0))
+	_visitor_counter = int(d.get("visitor_counter", 0))
+	_update_rating()
+
+
+func _process(delta: float) -> void:
+	if speed <= 0.0:
+		return
+	day_time += delta * speed / DAY_LENGTH
+	if day_time >= 1.0:
+		day_time -= 1.0
+		day += 1
+		_end_of_day()
+
+
+## Converts a frame delta into simulation time (0 while paused).
+func sim_dt(delta: float) -> float:
+	return delta * speed
+
+
+func set_speed(s: float) -> void:
+	speed = s
+	if s > 0.0:
+		_speed_before_pause = s
+
+
+func toggle_pause() -> void:
+	if speed > 0.0:
+		_speed_before_pause = speed
+		speed = 0.0
+	else:
+		speed = _speed_before_pause
+
+
+# --- Money -------------------------------------------------------------------
+
+func spend(amount: int, category := "Construction", quiet := false) -> bool:
+	if amount > money:
+		var now := Time.get_ticks_msec() / 1000.0
+		if not quiet or now - _no_money_warned_at > 3.0:
+			_no_money_warned_at = now
+			post("Not enough money ($%d needed)." % amount, "warn")
+		return false
+	charge(amount, category)
+	return true
+
+
+## Takes money even if that puts the park in debt (upkeep, compensation).
+func charge(amount: int, category: String) -> void:
+	money -= amount
+	finance_today[category] = int(finance_today.get(category, 0)) - amount
+
+
+func earn(amount: int, category := "Other") -> void:
+	money += amount
+	finance_today[category] = int(finance_today.get(category, 0)) + amount
+
+
+static func finance_totals(f: Dictionary) -> Vector2i:
+	var income := 0
+	var costs := 0
+	for k: String in f:
+		var v := int(f[k])
+		if v >= 0:
+			income += v
+		else:
+			costs -= v
+	return Vector2i(income, costs)
+
+
+func _end_of_day() -> void:
+	var upkeep := alive_dinosaurs() * DINO_UPKEEP
+	var salaries := 0
+	for b in buildings:
+		upkeep += int(b.data.get("upkeep", 0))
+		salaries += int(b.data.get("salaries", 0))
+	charge(upkeep, "Upkeep")
+	if salaries > 0:
+		charge(salaries, "Salaries")
+	var totals := finance_totals(finance_today)
+	# Operating income leaves out one-off money such as rewards and refunds.
+	var income := 0
+	for cat: String in ["Tickets", "Shops", "Tours"]:
+		income += int(finance_today.get(cat, 0))
+	var running := 0
+	for cat: String in ["Upkeep", "Salaries", "Staff work", "Compensation"]:
+		running -= int(finance_today.get(cat, 0))
+	last_profit = income - running
+	post("Day %d: income $%d, running costs $%d, operating profit $%d." % [day - 1, income, running, last_profit])
+	finance_yesterday = finance_today
+	finance_today = {}
+	if money < 0:
+		post("The park is in debt!", "alert")
+	day_started.emit(day)
+
+
+# --- Messages and selection --------------------------------------------------
+
+func post(text: String, kind := "info") -> void:
+	message_posted.emit(text, kind)
+	print("[%s] %s" % [kind, text])
+
+
+func select(obj: Object) -> void:
+	selected = obj
+	selection_changed.emit(obj)
+
+
+func next_dino_number() -> int:
+	_dino_counter += 1
+	return _dino_counter
+
+
+func next_visitor_number() -> int:
+	_visitor_counter += 1
+	return _visitor_counter
+
+
+func alive_dinosaurs() -> int:
+	var n := 0
+	for d in dinosaurs:
+		if not d.dead:
+			n += 1
+	return n
+
+
+func species_on_show() -> Dictionary:
+	var out := {}
+	for d in dinosaurs:
+		if not d.dead:
+			out[d.species] = true
+	return out
+
+
+func count_buildings(kind: String) -> int:
+	var n := 0
+	for b in buildings:
+		if b.data.get("kind", "") == kind:
+			n += 1
+	return n
+
+
+# --- Guest feedback ----------------------------------------------------------
+
+func has_rating() -> bool:
+	return not feedback.is_empty()
+
+
+func thought_text(key: String) -> String:
+	if key.begins_with("saw:"):
+		var sp := key.substr(4)
+		return "Loved seeing the %s" % SPECIES[sp]["name"] if SPECIES.has(sp) else "Loved the dinosaurs"
+	return THOUGHTS[key][0] if THOUGHTS.has(key) else key
+
+
+func thought_is_good(key: String) -> bool:
+	if key.begins_with("saw:"):
+		return true
+	return THOUGHTS[key][1] if THOUGHTS.has(key) else true
+
+
+func record_feedback(happiness: float, parts: Dictionary, thoughts: Array) -> void:
+	feedback.append({"h": clampf(happiness, 0.0, 1.0), "parts": parts, "thoughts": thoughts})
+	while feedback.size() > 100:
+		feedback.pop_front()
+	_update_rating()
+
+
+func _update_rating() -> void:
+	if feedback.is_empty():
+		rating = 0.0
+		return
+	var total := 0.0
+	var n := mini(50, feedback.size())
+	for i in range(feedback.size() - n, feedback.size()):
+		total += float(feedback[i]["h"])
+	rating = total / n * 5.0
+
+
+## {"count", "parts": {name: avg}, "thoughts": [[key, fraction], ...] most common first}
+func feedback_summary() -> Dictionary:
+	var parts := {}
+	for p in PARTS:
+		parts[p] = 0.0
+	var counts := {}
+	var n := feedback.size()
+	for f in feedback:
+		var fp: Dictionary = f["parts"]
+		for p in PARTS:
+			parts[p] += float(fp.get(p, 0.0))
+		for t: String in f["thoughts"]:
+			counts[t] = int(counts.get(t, 0)) + 1
+	var list: Array = []
+	for k: String in counts:
+		list.append([k, float(counts[k]) / maxf(1.0, n)])
+	list.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
+	for p in PARTS:
+		parts[p] = parts[p] / maxf(1.0, n)
+	return {"count": n, "parts": parts, "thoughts": list}
+
+
+func visitor_left(v: Visitor) -> void:
+	record_feedback(v.happiness, v.parts.duplicate(), v.thoughts.keys())
+	visitors.erase(v)
+	if selected == v:
+		select(null)
+
+
+func visitor_killed(v: Visitor) -> void:
+	visitor_deaths += 1
+	for i in 4:
+		record_feedback(0.0, {"Safety": -BASE_HAPPINESS}, ["death"])
+	visitors.erase(v)
+	if selected == v:
+		select(null)
+	charge(DEATH_COMPENSATION, "Compensation")
+	post("A guest was killed! Compensation paid: $%d." % DEATH_COMPENSATION, "alert")
