@@ -1,16 +1,26 @@
 class_name CameraRig
 extends Node3D
 ## Orbiting strategy camera.
-##   WASD / arrow keys: pan       Q / E: rotate        mouse wheel: zoom
-##   middle-drag: rotate and tilt                       right-drag: pan
+##   Pan:    Ctrl + left-drag (the map follows the mouse), WASD / arrow keys
+##   Rotate: Q / E, middle-drag, or Alt + left-drag (left-right)
+##   Tilt:   Z / C or Page Up / Page Down, middle-drag or Alt + left-drag (up-down), Shift + wheel
+##   Zoom:   mouse wheel, + / -        Top-down view: V        Reset view: Home
+
+const MIN_PITCH := deg_to_rad(8.0)
+const MAX_PITCH := deg_to_rad(89.5)   # just short of straight down, so look_at stays stable
+const DEFAULT_PITCH := deg_to_rad(48.0)
+const DEFAULT_DISTANCE := 70.0
 
 var camera := Camera3D.new()
 var target := Vector3.ZERO
 var yaw := 0.0
-var pitch := deg_to_rad(48.0)
-var distance := 70.0
-var _want_distance := 70.0
+var pitch := DEFAULT_PITCH
+var distance := DEFAULT_DISTANCE
 var follow: Node3D = null   # keeps the view centred on this object until the player pans
+var _want_distance := DEFAULT_DISTANCE
+var _want_yaw := 0.0
+var _want_pitch := DEFAULT_PITCH
+var _home_yaw := 0.0
 var _rotating := false
 var _panning := false
 
@@ -20,7 +30,44 @@ func _ready() -> void:
 	camera.near = 0.3
 	camera.far = 1200.0
 	add_child(camera)
+	_want_yaw = yaw
+	_want_pitch = pitch
+	_home_yaw = yaw
 	_apply()
+
+
+## Sets the view immediately (no easing).
+func set_view(new_yaw: float, new_pitch: float, new_distance := -1.0) -> void:
+	yaw = new_yaw
+	_want_yaw = new_yaw
+	_home_yaw = new_yaw
+	pitch = clampf(new_pitch, MIN_PITCH, MAX_PITCH)
+	_want_pitch = pitch
+	if new_distance > 0.0:
+		set_distance(new_distance)
+
+
+func rotate_by(angle: float) -> void:
+	_want_yaw += angle
+
+
+func tilt_by(angle: float) -> void:
+	_want_pitch = clampf(_want_pitch + angle, MIN_PITCH, MAX_PITCH)
+
+
+func zoom_by(factor: float) -> void:
+	_want_distance = clampf(_want_distance * factor, 8.0, 260.0)
+
+
+## Toggles between looking straight down and the normal angle.
+func toggle_top_down() -> void:
+	_want_pitch = DEFAULT_PITCH if _want_pitch > deg_to_rad(80.0) else MAX_PITCH
+
+
+func reset_view() -> void:
+	_want_yaw = _home_yaw + roundf((_want_yaw - _home_yaw) / TAU) * TAU
+	_want_pitch = DEFAULT_PITCH
+	_want_distance = DEFAULT_DISTANCE
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -29,27 +76,52 @@ func _unhandled_input(event: InputEvent) -> void:
 		match mb.button_index:
 			MOUSE_BUTTON_WHEEL_UP:
 				if mb.pressed:
-					_want_distance = maxf(8.0, _want_distance * 0.88)
+					if mb.shift_pressed:
+						tilt_by(deg_to_rad(4.0))
+					else:
+						zoom_by(0.88)
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if mb.pressed:
-					_want_distance = minf(260.0, _want_distance * 1.12)
+					if mb.shift_pressed:
+						tilt_by(deg_to_rad(-4.0))
+					else:
+						zoom_by(1.12)
 			MOUSE_BUTTON_MIDDLE:
 				_rotating = mb.pressed
-			MOUSE_BUTTON_RIGHT:
-				_panning = mb.pressed
+			MOUSE_BUTTON_LEFT:
+				# Ctrl + left-drag pans; Alt + left-drag orbits (for touchpads without a middle button).
+				_panning = mb.pressed and mb.ctrl_pressed
+				_rotating = mb.pressed and mb.alt_pressed and not mb.ctrl_pressed
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if _rotating:
-			yaw -= mm.relative.x * 0.006
-			pitch = clampf(pitch + mm.relative.y * 0.005, deg_to_rad(12.0), deg_to_rad(85.0))
+			_want_yaw -= mm.relative.x * 0.006
+			_want_pitch = clampf(_want_pitch + mm.relative.y * 0.005, MIN_PITCH, MAX_PITCH)
+			yaw = _want_yaw
+			pitch = _want_pitch
 		if _panning:
-			_pan(-mm.relative.x * distance * 0.0017, mm.relative.y * distance * 0.0017)
+			_drag_pan(mm.position - mm.relative, mm.position)
+	elif event is InputEventPanGesture:
+		var pg := event as InputEventPanGesture
+		_pan(pg.delta.x * distance * 0.02, -pg.delta.y * distance * 0.02)
+	elif event is InputEventMagnifyGesture:
+		zoom_by(1.0 / (event as InputEventMagnifyGesture).factor)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match (event as InputEventKey).keycode:
+			KEY_V:
+				toggle_top_down()
+			KEY_HOME:
+				reset_view()
+			KEY_EQUAL, KEY_KP_ADD:
+				zoom_by(0.8)
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				zoom_by(1.25)
 
 
 func _process(delta: float) -> void:
-	if _rotating and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+	if _rotating and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_rotating = false
-	if _panning and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+	if _panning and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_panning = false
 	var move := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
@@ -64,16 +136,23 @@ func _process(delta: float) -> void:
 		var s := (20.0 + distance * 0.9) * delta
 		_pan(move.x * s, move.y * s)
 	if Input.is_key_pressed(KEY_Q):
-		yaw += 1.6 * delta
+		_want_yaw += 1.6 * delta
 	if Input.is_key_pressed(KEY_E):
-		yaw -= 1.6 * delta
+		_want_yaw -= 1.6 * delta
+	if Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_PAGEUP):
+		tilt_by(1.2 * delta)
+	if Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_PAGEDOWN):
+		tilt_by(-1.2 * delta)
 	if follow != null:
 		if is_instance_valid(follow) and follow.is_inside_tree():
 			target.x = lerpf(target.x, follow.position.x, minf(1.0, delta * 6.0))
 			target.z = lerpf(target.z, follow.position.z, minf(1.0, delta * 6.0))
 		else:
 			follow = null
-	distance = lerpf(distance, _want_distance, minf(1.0, delta * 10.0))
+	var ease_t := minf(1.0, delta * 10.0)
+	distance = lerpf(distance, _want_distance, ease_t)
+	yaw = lerpf(yaw, _want_yaw, ease_t)
+	pitch = lerpf(pitch, _want_pitch, ease_t)
 	if Game.terrain != null:
 		var ground := maxf(Game.terrain.height_at(target.x, target.z), Game.WATER_LEVEL)
 		target.y = lerpf(target.y, ground, minf(1.0, delta * 5.0))
@@ -89,6 +168,32 @@ func _pan(right: float, forward: float) -> void:
 	var size := Game.MAP_CELLS * Game.CELL
 	target.x = clampf(target.x, 0.0, size)
 	target.z = clampf(target.z, 0.0, size)
+
+
+## Moves the view so the ground point under `from` ends up under `to`: the
+## map sticks to the mouse while dragging.
+func _drag_pan(from: Vector2, to: Vector2) -> void:
+	var a: Variant = _ground_point(from)
+	var b: Variant = _ground_point(to)
+	if a == null or b == null:
+		return
+	var d: Vector3 = a - b
+	follow = null
+	target += Vector3(d.x, 0, d.z)
+	var size := Game.MAP_CELLS * Game.CELL
+	target.x = clampf(target.x, 0.0, size)
+	target.z = clampf(target.z, 0.0, size)
+	_apply()
+
+
+## Where a screen point's ray meets the horizontal plane at the view target's height.
+func _ground_point(screen: Vector2) -> Variant:
+	var origin := camera.project_ray_origin(screen)
+	var dir := camera.project_ray_normal(screen)
+	if dir.y > -0.02:
+		return null
+	var t := (target.y - origin.y) / dir.y
+	return origin + dir * minf(t, 2000.0)
 
 
 ## Centres the view on a world position.

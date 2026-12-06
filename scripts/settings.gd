@@ -1,16 +1,36 @@
 extends Node
-## Graphics options, autoloaded as `Settings` and saved to user://settings.cfg.
-## Defaults are chosen for integrated graphics.
+## Graphics and interface options, autoloaded as `Settings` and saved to
+## user://settings.cfg. A quality preset sets every graphics option at once;
+## changing one option by hand makes the preset "Custom".
+##
+## Presets are tuned for Intel UHD-class integrated graphics: Medium (the
+## default) should hold 60 fps comfortably; Ultra is the most it can manage.
 
 signal changed
 
 const PATH := "user://settings.cfg"
-const KEYS: Array[String] = ["shadows", "msaa", "render_scale", "view", "show_stats"]
+const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow"]
+const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "ui_scale", "show_stats"]
+const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra", "Custom"]
+const CUSTOM := 4
+const PRESETS := [
+	{"shadows": 0, "msaa": 0, "render_scale": 0.75, "view": 0, "clutter": 0, "water": 0, "effects": 0, "glow": 0},
+	{"shadows": 1, "msaa": 0, "render_scale": 1.0, "view": 1, "clutter": 1, "water": 1, "effects": 1, "glow": 0},
+	{"shadows": 2, "msaa": 1, "render_scale": 1.0, "view": 2, "clutter": 2, "water": 1, "effects": 1, "glow": 1},
+	{"shadows": 3, "msaa": 2, "render_scale": 1.0, "view": 3, "clutter": 3, "water": 1, "effects": 1, "glow": 1},
+]
+const UI_SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3]
 
-var shadows := 1          # 0 off, 1 low, 2 high
-var msaa := 0             # 0 off, 1 = 2x
+var preset := 1
+var shadows := 1          # 0 off, 1 low, 2 medium, 3 high
+var msaa := 0             # 0 off, 1 = 2x, 2 = 4x
 var render_scale := 1.0   # 3D resolution scale
-var view := 1             # 0 short, 1 normal, 2 far
+var view := 1             # render distance: 0 short .. 3 very far
+var clutter := 1          # ground detail (grass, flowers, stones): 0 off .. 3 dense
+var water := 1            # 0 simple, 1 detailed (shore foam, fine ripples)
+var effects := 1          # dust, splashes, fountain spray, birds
+var glow := 0             # soft glow around bright highlights
+var ui_scale := 1.0
 var show_stats := false
 
 
@@ -19,10 +39,39 @@ func _ready() -> void:
 	if cfg.load(PATH) == OK:
 		for k in KEYS:
 			set(k, cfg.get_value("graphics", k, get(k)))
+		if not cfg.has_section_key("graphics", "preset"):
+			# Settings from before presets existed: start from Medium.
+			apply_preset(1)
 
 
 func set_value(key: String, value: Variant) -> void:
 	set(key, value)
+	if key in GRAPHICS:
+		preset = _matching_preset()
+	_save()
+
+
+func apply_preset(index: int) -> void:
+	if index < 0 or index >= PRESETS.size():
+		return
+	preset = index
+	for k: String in PRESETS[index]:
+		set(k, PRESETS[index][k])
+	_save()
+
+
+func _matching_preset() -> int:
+	for i in PRESETS.size():
+		var same := true
+		for k: String in PRESETS[i]:
+			if not is_equal_approx(float(get(k)), float(PRESETS[i][k])):
+				same = false
+		if same:
+			return i
+	return CUSTOM
+
+
+func _save() -> void:
 	var cfg := ConfigFile.new()
 	for k in KEYS:
 		cfg.set_value("graphics", k, get(k))
@@ -30,5 +79,16 @@ func set_value(key: String, value: Variant) -> void:
 	changed.emit()
 
 
+## How far the world is drawn, in metres.
 func view_distance() -> float:
-	return [260.0, 420.0, 800.0][clampi(view, 0, 2)]
+	return [240.0, 380.0, 560.0, 850.0][clampi(view, 0, 3)]
+
+
+## How far ground clutter reaches, in metres (0 = none).
+func clutter_distance() -> float:
+	return [0.0, 45.0, 70.0, 100.0][clampi(clutter, 0, 3)]
+
+
+## Clutter pieces per grass tile.
+func clutter_density() -> float:
+	return [0.0, 2.0, 3.5, 5.0][clampi(clutter, 0, 3)]

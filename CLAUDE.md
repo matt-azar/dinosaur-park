@@ -4,21 +4,28 @@ An original dinosaur park management game (Godot 4, GDScript, full 3D).
 
 ## Rules
 - The game is **original**: same genre as classic park builders, but no names, characters, art, music, levels or look taken from any existing game or film. Dig sites, species write-ups and UI text are our own.
-- It must run well on a laptop with integrated graphics (i7-10510U, Intel UHD, 12 GB). Keep the Compatibility (OpenGL) renderer, low-poly flat-shaded vertex-coloured meshes, one shared material (`MeshBuilder.shared_material()`), merged meshes and MultiMesh. Target: under 300 draw calls.
+- It must run well on a laptop with integrated graphics (i7-10510U, Intel UHD, 12 GB). Keep the Compatibility (OpenGL) renderer, low-poly vertex-coloured meshes, the few shared materials in `util/looks.gd` (shaders in `shaders/`), merged meshes and MultiMesh. Measured: Medium about 200 draw calls, Ultra about 300.
+- Graphics presets (`Settings.PRESETS`): Medium is the default and must stay comfortable on that laptop (the user reported 50-60 fps before the shader work); Ultra is meant to be the most it can manage. Anything new and costly goes behind a setting.
+- Compatibility renderer gotchas: `FOG_MODE_DEPTH` breaks the final sRGB conversion (dark, oversaturated image); keep exponential fog. Sky reflections tint everything blue; `reflected_light_source` is disabled. Shaders convert vertex colours with `srgb_to_lin` (`shaders/common.gdshaderinc`).
 - Commit or push only when asked.
 
 ## Layout
 - `scenes/main.tscn`: a bare Node3D; `scripts/main.gd` builds the whole world in code.
 - Autoloads: `Game` (`scripts/game.gd`: state, balance constants, species/building/dig-site/objective data, money, feedback) and `Settings` (`scripts/settings.gd`: graphics options in `user://settings.cfg`).
-- `scripts/world/`: `terrain.gd` (height field, chunks, picking), `park_map.gd` (grid data, fences, paths, tour track, pathfinding graphs, regions), `park_visuals.gd` (fence mesh, tree MultiMeshes), `visitor_renderer.gd`.
-- `scripts/entities/`: `dinosaur.gd` + `dino_model.gd`, `visitor.gd`, `building.gd`, `vehicle.gd` (ranger and tour jeeps).
+- `scripts/world/`: `terrain.gd` (height field, chunks, picking), `park_map.gd` (grid data, fences, paths, tour track, pathfinding graphs, regions), `park_visuals.gd` (fence mesh, tree MultiMeshes), `visitor_renderer.gd` (guests + blob shadows), `clutter.gd` (grass/flower/stone chunks near the camera), `effects.gd` (dust, splashes, fountain spray, birds; `Game.fx`), `litter_renderer.gd`.
+- `scripts/entities/`: `dinosaur.gd` + `dino_model.gd` (one skinned mesh per animal built by `util/skin_builder.gd`: lofted body, 3-bone tail, neck, head, thigh+shin per leg), `visitor.gd`, `building.gd`, `vehicle.gd` (ranger and tour jeeps).
+- Staff: `staff.gd` crews Ranger Stations (jeeps: tranquilize, treat), Maintenance Workshops (trucks: fences, broken-down buildings), Cleaning Huts (`entities/cleaner.gd`, sweep `map.litter`) and tour stations.
+- Guests (`visitor.gd`): names, age group, local/tourist, needs (hunger, thirst, bladder, energy), cash and spending, price judgement (`price_limit`), resort stays (`resort_plan` explains the nights). Buildings carry a player-set `price` (fair price = the data default).
 - Systems: `park_sim.gd` (guest arrivals), `staff.gd` (jeeps and ranger jobs), `research.gd` (expeditions, labs, hatching), `events.gd` (weather, illness, objectives), `save_system.gd`.
-- UI: `scripts/ui/hud.gd` (bars, inspector, Feedback/Finances/Dinosaurs/Research window), `scripts/ui/menu.gd` (Esc: saves, graphics), `build_tool.gd` (mouse tools and preview), `camera_rig.gd`.
+- UI: `scripts/ui/hud.gd` (status top-left, management dock on the left with badges, speed top-right, build categories bottom with an item flyout only while building, inspector right, camera/help buttons bottom-right; `Settings.ui_scale`), `ui/icon_button.gd`, `scripts/ui/menu.gd` (Esc: tabs Game / Graphics / Interface / Controls), `build_tool.gd` (mouse tools and preview), `camera_rig.gd`.
+- Mouse: left-click always inspects; right-click uses the build tool; Ctrl + left-drag pans; Alt + left-drag or middle-drag orbits.
 
 ## Concepts
 - Grid is 128x128 cells of 2 m. Fences live on cell edges `Vector3i(x, z, dir)`.
 - Regions: areas dinosaurs can roam. A region containing a guest path reachable from the entrance is *public*; a dinosaur there is "loose". Tour track may cross fences (a gate) without making a region public.
 - All simulation uses `Game.sim_dt(delta)`. Money goes through `Game.spend/charge/earn` with a finance category.
+- New parks start with no entrance and the Park Entrance tool active; `BuildTool.place_entrance()` moves it and sets `map.entrance_cell` (the cell in front of its gate, `Building.front_cell`). `--demo` places it at `main.LANDING`.
+- Dinosaurs drink only from water reachable inside their region (`map.region_shore`); the Dig Pond terrain tool makes water.
 - Save = JSON in `user://saves/`; load sets `Game.pending_load` and reloads the scene. Visitors are not saved.
 - New state must be added to the owner's `to_dict()/from_dict()` (or `load_dict`) and, if it matters, to `_checksum()` in `main.gd`.
 - GDScript: `:=` cannot infer from Variant (use typed loops and explicit types); do not name a Node member `ready`; do not capture nodes that may be freed in timer lambdas.
@@ -28,7 +35,9 @@ Headless simulation (prints a `DAY` line per game day):
 
     godot --headless --path . --fixed-fps 60 -- --demo --speed=4 --simtest=20000 [--feedback] [--dinos]
 
-Other flags: `--breach` (escape and ranger recapture), `--storm`, `--sick`, `--research` (expeditions and hatching), `--savetest=3000` (must print `SAVETEST PASS`), `--juveniles`, `--window=feedback|finances|dinos|research|menu`.
+Economy: tune against `--scratch` (a starter park bought at full price, dinosaurs hatched from paid eggs), never against `--demo` (a free, pre-built showcase park for visual and system tests). Target: a starter park is clearly profitable by day 3 and pays back its cost within about a week.
+
+Other flags: `--scratch`, `--breach` (escape and ranger recapture), `--storm`, `--sick`, `--research` (expeditions and hatching), `--savetest=3000` (must print `SAVETEST PASS`), `--juveniles`, `--drypen` (no pond in the predator pen: thirst warning, then dehydration), `--move-entrance`, `--crowd=N` (frame-time test), `--select=guest|TYPE`, `--window=park|feedback|finances|dinos|research|goals|menu` (`--menutab=N`), `--tool=building:TYPE`, `--zoo` (one of each species, model check), `--preset=N` (applies and saves a graphics preset; screenshots print `RENDER draws=...`).
 
 Screenshot (software rendering is about 3 fps, keep frames near 130, and run one at a time):
 

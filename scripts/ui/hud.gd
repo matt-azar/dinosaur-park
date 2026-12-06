@@ -1,30 +1,44 @@
 class_name Hud
 extends CanvasLayer
-## The on-screen interface, built in code: a status bar along the top, a
-## build menu along the bottom, an inspector on the right, a message feed on
-## the left, an objectives tracker, and one pop-up window that shows guest
-## feedback, finances, the dinosaur list or research.
+## The on-screen interface, built in code and kept out of the way:
+##   top-left   park status (money, date and weather, guests, rating), each
+##              opening its own panel, plus the next objective;
+##   left       a short dock of management panels (Park, Dinosaurs, Research,
+##              Finances, Feedback, Goals) with red badges when something
+##              needs attention;
+##   top-right  game speed;
+##   bottom     one row of build categories; a category's items open in a
+##              flyout above it only while you are building;
+##   right      the inspector, only while something is selected;
+##   corners    camera and help buttons that expand when clicked.
+## UI scale comes from Settings.ui_scale.
+
+signal menu_requested
 
 var build_tool: BuildTool
+var rig: CameraRig
 
+var _root: Control
 var _money: Button
 var _clock: Label
-var _guests: Label
+var _guests: Button
 var _rating: Button
-var _dinos: Button
-var _weather: Label
+var _goal: Button
 var _fps: Label
-var _fee: Label
 var _speed_buttons: Array[Button] = []
+var _dock: Dictionary = {}          # window kind -> IconButton
 var _hint: Label
+var _hint_panel: PanelContainer
+var _flyout: PanelContainer
 var _items: HBoxContainer
 var _cat_buttons: Array[Button] = []
+var _camera_panel: PanelContainer
+var _help_panel: PanelContainer
 var _messages: VBoxContainer
 var _info: PanelContainer
 var _info_title: Label
 var _info_body: VBoxContainer
-var _goals: PanelContainer
-var _goals_body: VBoxContainer
+var _info_scroll: ScrollContainer
 var _window: PanelContainer
 var _window_title: Label
 var _window_body: VBoxContainer
@@ -37,154 +51,292 @@ var _shown_category := -1
 var _syncing := false
 var _fast_t := 0.0
 var _slow_t := 0.0
+var _fps_samples := 0.0
+var _fps_time := 0.0
+var _fps_advised := false
 
+const FEE_STEP := 5
+const FEE_MAX := 1000
 const SPEEDS: Array[float] = [0.0, 1.0, 2.0, 4.0]
 const GOOD := Color(0.55, 0.95, 0.55)
 const BAD := Color(1.0, 0.5, 0.45)
 const WARN := Color(1.0, 0.85, 0.35)
-const DIM := Color(0.75, 0.78, 0.75)
+const DIM := Color(0.72, 0.76, 0.74)
+const ACCENT := Color(0.98, 0.78, 0.36)
 const MESSAGE_COLORS := {"info": Color(0.92, 0.92, 0.92), "good": GOOD, "warn": WARN, "alert": BAD}
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Research", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives"}
 
 
 func _ready() -> void:
-	var root := Control.new()
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.theme = make_theme()
-	add_child(root)
+	_root = Control.new()
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.theme = make_theme()
+	add_child(_root)
 	_categories = _make_categories()
-	_build_top_bar(root)
-	_build_bottom(root)
-	_build_info(root)
-	_build_goals(root)
-	_build_window(root)
+	_build_status(_root)
+	_build_dock(_root)
+	_build_speed(_root)
+	_build_bottom(_root)
+	_build_corner_tools(_root)
+	_build_info(_root)
+	_build_window(_root)
 	_messages = VBoxContainer.new()
 	_messages.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_messages.position = Vector2(12, 52)
+	_messages.position = Vector2(14, 92)
 	_messages.custom_minimum_size = Vector2(560, 0)
-	root.add_child(_messages)
+	_messages.add_theme_constant_override("separation", 2)
+	_root.add_child(_messages)
 	Game.message_posted.connect(_on_message)
 	Game.selection_changed.connect(func(_o: Object) -> void: _update_info())
 	build_tool.tool_changed.connect(_on_tool_changed)
+	Settings.changed.connect(_apply_scale)
+	get_viewport().size_changed.connect(_apply_scale)
+	_apply_scale()
 	_show_category(0)
+
+
+## Scales the whole interface; the root is sized so anchors still fill the screen.
+func _apply_scale() -> void:
+	var s := Settings.ui_scale
+	scale = Vector2(s, s)
+	_root.position = Vector2.ZERO
+	_root.size = Vector2(get_viewport().get_visible_rect().size) / s
 
 
 static func make_theme() -> Theme:
 	var theme := Theme.new()
 	theme.default_font_size = 15
 	var panel := StyleBoxFlat.new()
-	panel.bg_color = Color(0.08, 0.1, 0.09, 0.88)
-	panel.set_corner_radius_all(6)
+	panel.bg_color = Color(0.07, 0.09, 0.085, 0.9)
+	panel.set_corner_radius_all(8)
 	panel.set_content_margin_all(8)
+	panel.border_color = Color(1, 1, 1, 0.07)
+	panel.set_border_width_all(1)
+	panel.shadow_color = Color(0, 0, 0, 0.25)
+	panel.shadow_size = 4
 	theme.set_stylebox("panel", "PanelContainer", panel)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(1, 1, 1, 0.06)
+	normal.set_corner_radius_all(6)
+	normal.content_margin_left = 10
+	normal.content_margin_right = 10
+	normal.content_margin_top = 4
+	normal.content_margin_bottom = 4
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(1, 1, 1, 0.14)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color(0.98, 0.78, 0.36, 0.28)
+	pressed.border_color = Color(0.98, 0.78, 0.36, 0.8)
+	pressed.set_border_width_all(1)
+	var disabled := normal.duplicate() as StyleBoxFlat
+	disabled.bg_color = Color(1, 1, 1, 0.03)
+	theme.set_stylebox("normal", "Button", normal)
+	theme.set_stylebox("hover", "Button", hover)
+	theme.set_stylebox("pressed", "Button", pressed)
+	theme.set_stylebox("hover_pressed", "Button", pressed)
+	theme.set_stylebox("disabled", "Button", disabled)
+	theme.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	theme.set_color("font_color", "Button", Color(0.92, 0.94, 0.92))
+	theme.set_color("font_hover_color", "Button", Color.WHITE)
+	theme.set_color("font_pressed_color", "Button", ACCENT)
+	theme.set_color("font_hover_pressed_color", "Button", ACCENT)
+	var tip := StyleBoxFlat.new()
+	tip.bg_color = Color(0.05, 0.06, 0.06, 0.96)
+	tip.set_corner_radius_all(6)
+	tip.set_content_margin_all(8)
+	theme.set_stylebox("panel", "TooltipPanel", tip)
+	theme.set_font_size("font_size", "TooltipLabel", 14)
 	return theme
 
 
-# --- Top bar -----------------------------------------------------------------
-
-func _build_top_bar(root: Control) -> void:
-	var bar := PanelContainer.new()
-	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	root.add_child(bar)
+## A rounded panel holding one row of controls.
+func _bar_panel(parent: Control, sep := 10) -> HBoxContainer:
+	var p := PanelContainer.new()
+	parent.add_child(p)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	bar.add_child(row)
-	_money = _button(row, "", func() -> void: _toggle_window("finances"), "Finances: where the money comes from and goes.")
+	row.add_theme_constant_override("separation", sep)
+	p.add_child(row)
+	return row
+
+
+# --- Status (top left) -------------------------------------------------------
+
+func _build_status(root: Control) -> void:
+	var col := VBoxContainer.new()
+	col.position = Vector2(10, 10)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 6)
+	root.add_child(col)
+	var row := _bar_panel(col, 4)
+	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var menu_b := IconButton.new("menu", "Menu: save, load, graphics settings, new park, quit (Esc).\nF5 quick-saves, F9 quick-loads.")
+	menu_b.pressed.connect(func() -> void: menu_requested.emit())
+	row.add_child(menu_b)
+	_money = _button(row, "", func() -> void: _toggle_window("finances"), "Money. Click for finances: where it comes from and goes.")
+	_money.add_theme_font_size_override("font_size", 17)
 	_clock = _label(row)
-	_guests = _label(row)
-	_rating = _button(row, "", func() -> void: _toggle_window("feedback"), "Guest feedback: why guests rate the park the way they do.")
-	_dinos = _button(row, "", func() -> void: _toggle_window("dinos"), "List of every dinosaur and how it is doing.")
-	_button(row, "Research", func() -> void: _toggle_window("research"), "Fossil expeditions, genomes and hatching.")
-	_weather = _label(row)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(spacer)
-	var fee_box := HBoxContainer.new()
-	row.add_child(fee_box)
-	_label(fee_box, "Ticket")
-	_button(fee_box, "-", func() -> void: Game.entrance_fee = maxi(0, Game.entrance_fee - 5), "Lower the ticket price.")
-	_fee = _label(fee_box)
-	_button(fee_box, "+", func() -> void: Game.entrance_fee = mini(300, Game.entrance_fee + 5), "Raise the ticket price. Guests judge it against how much they enjoyed the park.")
-	var speed_box := HBoxContainer.new()
-	row.add_child(speed_box)
-	var names: Array[String] = ["Pause", "1x", "2x", "4x"]
-	for i in names.size():
-		var s := SPEEDS[i]
-		var b := _button(speed_box, names[i], func() -> void: Game.set_speed(s), "Space pauses; keys 1, 2 and 3 set the speed.")
+	_clock.custom_minimum_size = Vector2(170, 0)
+	_clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_clock.mouse_filter = Control.MOUSE_FILTER_STOP
+	_guests = _button(row, "", func() -> void: _toggle_window("park"), "")
+	_rating = _button(row, "", func() -> void: _toggle_window("feedback"), "Park rating. Click to see why guests rate the park the way they do.")
+	_goal = _button(col, "", func() -> void: _toggle_window("goals"), "Your next objective. Click for all of them.")
+	_goal.flat = true
+	_goal.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_goal.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_goal.add_theme_font_size_override("font_size", 14)
+	_goal.add_theme_color_override("font_color", Color(0.95, 0.96, 0.9))
+	_goal.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	_goal.add_theme_constant_override("outline_size", 5)
+
+
+# --- Management dock (left) -------------------------------------------------
+
+func _build_dock(root: Control) -> void:
+	var p := PanelContainer.new()
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	p.offset_left = 10
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	root.add_child(p)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	p.add_child(col)
+	var entries := [
+		["park", "Park", "Ticket price, guest numbers and what brings guests in."],
+		["dinos", "Dinosaurs", "Every dinosaur and how it is doing. A red badge counts animals that need help."],
+		["research", "Research", "Fossil expeditions, genomes and hatching. A badge shows hatchlings ready to release."],
+		["finances", "Finances", "Income and costs, today and yesterday."],
+		["feedback", "Feedback", "What guests think of the park."],
+		["goals", "Goals", "Objectives and their rewards."],
+	]
+	for e: Array in entries:
+		var kind: String = e[0]
+		var b := IconButton.new("", e[2])
+		b.text = e[1]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(118, 32)
 		b.toggle_mode = true
+		b.pressed.connect(func() -> void: _toggle_window(kind))
+		col.add_child(b)
+		_dock[kind] = b
+
+
+# --- Speed (top right) -------------------------------------------------------
+
+func _build_speed(root: Control) -> void:
+	var holder := HBoxContainer.new()
+	holder.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	holder.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	holder.offset_right = -10
+	holder.offset_top = 10
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(holder)
+	_fps = Label.new()
+	_fps.modulate = DIM
+	_fps.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_fps.add_theme_constant_override("outline_size", 4)
+	holder.add_child(_fps)
+	var row := _bar_panel(holder, 2)
+	var kinds: Array[String] = ["pause", "play", "fast", "faster"]
+	var tips: Array[String] = ["Pause (Space)", "Normal speed (1)", "Fast (2)", "Fastest (3)"]
+	for i in kinds.size():
+		var sp := SPEEDS[i]
+		var b := IconButton.new(kinds[i], tips[i])
+		b.toggle_mode = true
+		b.pressed.connect(func() -> void: Game.set_speed(sp))
+		row.add_child(b)
 		_speed_buttons.append(b)
-	_fps = _label(row)
 
 
-# --- Build menu --------------------------------------------------------------
+# --- Build menu (bottom) -----------------------------------------------------
 
 ## [label, [[item label, tool, arg, cost, tooltip], ...]] per category.
 func _make_categories() -> Array:
 	var guest_b: Array = []
-	var ops_b: Array = []
+	var food_b: Array = []
+	var staff_b: Array = []
+	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance (free the first time, $%d to move). R rotates." % Game.ENTRANCE_MOVE_COST]]
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
 		var entry := [info["name"], "building", key, info["cost"], info["desc"]]
 		match info["kind"]:
-			"shop", "viewing", "shelter", "tour":
+			"shop":
+				food_b.append(entry)
+			"viewing", "shelter", "tour", "rest", "decor", "attraction", "resort":
 				guest_b.append(entry)
-			"feeder", "lab", "hatchery", "ranger":
+			"feeder", "lab", "hatchery":
 				ops_b.append(entry)
+			"ranger", "cleaning", "maintenance":
+				staff_b.append(entry)
 	return [
-		["Inspect", [["Inspect (I)", "select", "", 0, "Click things to see how they are doing."]]],
+		["Inspect", [["Inspect (I)", "select", "", 0, "Left-click things to see how they are doing (works with any tool). Build tools use the right button."]]],
 		["Terrain", [
-			["Raise", "raise", "", Game.COST_TERRAIN, "Hold to raise the ground."],
-			["Lower", "lower", "", Game.COST_TERRAIN, "Hold to lower the ground. Dig below sea level to make a lake for drinking."],
-			["Flatten", "flatten", "", Game.COST_TERRAIN, "Hold to level the ground to where you first clicked."]]],
-		["Paths & Fences", [
+			["Raise", "raise", "", Game.COST_TERRAIN, "Hold the right button to raise the ground."],
+			["Lower", "lower", "", Game.COST_TERRAIN, "Hold the right button to lower the ground. Dig below sea level to make a lake for drinking."],
+			["Flatten", "flatten", "", Game.COST_TERRAIN, "Hold the right button to level the ground to where you first clicked."],
+			["Dig Pond", "pond", "", Game.COST_TERRAIN, "Hold the right button to dig below the water line. Every enclosure needs water for its dinosaurs to drink."]]],
+		["Paths", [
 			["Path (P)", "path", "", Game.COST_PATH, "Guests only walk on paths. Connect them to the entrance."],
 			["Fence (F)", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure."],
 			["Tour Track (K)", "track", "", Game.COST_TRACK, "For safari jeeps. Start beside a Safari Tour Station; a loop works best."]]],
 		["Trees", [["Plant trees (T)", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for plant-eaters."]]],
-		["Guest Buildings", guest_b],
+		["Food & Shops", food_b],
+		["Facilities", guest_b],
 		["Operations", ops_b],
+		["Staff", staff_b],
 		["Bulldoze", [["Bulldoze (X)", "bulldoze", "", 0, "Remove fences, buildings, trees, track and paths."]]],
 	]
 
 
 func _build_bottom(root: Control) -> void:
 	var col := VBoxContainer.new()
-	col.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	col.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	col.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	col.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	col.offset_bottom = -10
+	col.alignment = BoxContainer.ALIGNMENT_END
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 6)
 	root.add_child(col)
-	var hint_panel := PanelContainer.new()
-	hint_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(hint_panel)
-	_hint = _label(hint_panel)
-	var items_panel := PanelContainer.new()
-	col.add_child(items_panel)
+	_hint_panel = PanelContainer.new()
+	_hint_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_hint_panel)
+	_hint = _label(_hint_panel)
+	_hint.add_theme_font_size_override("font_size", 14)
+	_flyout = PanelContainer.new()
+	_flyout.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(_flyout)
 	_items = HBoxContainer.new()
 	_items.add_theme_constant_override("separation", 6)
-	items_panel.add_child(_items)
-	var cats_panel := PanelContainer.new()
-	col.add_child(cats_panel)
-	var cats := HBoxContainer.new()
-	cats.add_theme_constant_override("separation", 6)
-	cats_panel.add_child(cats)
+	_flyout.add_child(_items)
+	var cats := _bar_panel(col, 4)
+	(cats.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	for i in _categories.size():
-		var b := _button(cats, _categories[i][0], func() -> void: _show_category(i))
+		var b := _button(cats, _categories[i][0], func() -> void: _on_category(i))
 		b.toggle_mode = true
 		b.button_group = _category_group
 		_cat_buttons.append(b)
+
+
+## A category button: open its items; clicking the open one again closes it.
+func _on_category(index: int) -> void:
+	if index == _shown_category and index != 0 and _flyout.visible:
+		build_tool.set_tool("select")
+		return
+	_show_category(index)
 
 
 ## Shows a category's items. `pick` >= 0 highlights that item without activating it;
 ## otherwise the first item is activated.
 func _show_category(index: int, pick := -1) -> void:
 	_shown_category = index
-	_cat_buttons[index].set_pressed_no_signal(true)
-	for c in _items.get_children():
-		_items.remove_child(c)
-		c.queue_free()
+	for i in _cat_buttons.size():
+		_cat_buttons[i].set_pressed_no_signal(i == index)
+	_clear(_items)
 	var entries: Array = _categories[index][1]
+	# Inspect has a single tool: no flyout needed.
+	_flyout.visible = index != 0
 	for k in entries.size():
 		var e: Array = entries[k]
 		var cost: int = e[3]
@@ -193,9 +345,11 @@ func _show_category(index: int, pick := -1) -> void:
 		var pick_tool := func() -> void:
 			if not _syncing:
 				build_tool.set_tool(t, a)
-		var b := _button(_items, e[0] if cost <= 0 else "%s  $%d" % [e[0], cost], pick_tool, e[4])
+		var b := _button(_items, String(e[0]) if cost <= 0 else "%s\n$%s" % [e[0], thousands(cost)], pick_tool, e[4])
 		b.toggle_mode = true
 		b.button_group = _tool_group
+		b.custom_minimum_size = Vector2(96, 46)
+		b.add_theme_font_size_override("font_size", 14)
 		if k == maxi(pick, 0):
 			b.set_pressed_no_signal(true)
 	if pick < 0 and not entries.is_empty():
@@ -212,14 +366,71 @@ func _on_tool_changed(tool: String) -> void:
 		var entries: Array = _categories[i][1]
 		for k in entries.size():
 			if entries[k][1] == tool and (tool != "building" or entries[k][2] == build_tool.arg):
-				if tool == "building" and i == _shown_category:
+				if tool == "building" and i == _shown_category and _flyout.visible:
 					return
 				_show_category(i, k)
 				return
 	# Tools with no menu entry ("dino", "move"): show nothing as selected.
+	_flyout.visible = false
 	var pressed := _tool_group.get_pressed_button()
 	if pressed != null:
 		pressed.set_pressed_no_signal(false)
+	var cat := _category_group.get_pressed_button()
+	if cat != null:
+		cat.set_pressed_no_signal(false)
+
+
+# --- Camera and help (bottom corners) ----------------------------------------
+
+func _build_corner_tools(root: Control) -> void:
+	var holder := VBoxContainer.new()
+	holder.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	holder.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	holder.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	holder.offset_right = -10
+	holder.offset_bottom = -10
+	holder.alignment = BoxContainer.ALIGNMENT_END
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(holder)
+	_camera_panel = PanelContainer.new()
+	holder.add_child(_camera_panel)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	_camera_panel.add_child(grid)
+	_button(grid, "Turn left", func() -> void: rig.rotate_by(PI / 4.0), "Q")
+	_button(grid, "Turn right", func() -> void: rig.rotate_by(-PI / 4.0), "E")
+	_button(grid, "Tilt up", func() -> void: rig.tilt_by(deg_to_rad(12.0)), "Z: look down more steeply")
+	_button(grid, "Tilt down", func() -> void: rig.tilt_by(deg_to_rad(-12.0)), "C: look out towards the horizon")
+	_button(grid, "Zoom in", func() -> void: rig.zoom_by(0.75), "Mouse wheel")
+	_button(grid, "Zoom out", func() -> void: rig.zoom_by(1.33), "Mouse wheel")
+	_button(grid, "Top view", func() -> void: rig.toggle_top_down(), "V")
+	_button(grid, "Reset", func() -> void: rig.reset_view(), "Home")
+	_camera_panel.visible = false
+	_help_panel = PanelContainer.new()
+	holder.add_child(_help_panel)
+	var help := VBoxContainer.new()
+	_help_panel.add_child(help)
+	for line: String in [
+		"Left-click: inspect anything (with any tool). Double-click: follow it.",
+		"Right-click: use the build tool. Esc: back to inspecting.",
+		"Ctrl + left-drag or WASD: pan.   Mouse wheel: zoom.",
+		"Middle-drag or Alt + left-drag: orbit.   Q / E: turn.   Z / C: tilt.",
+		"V: top-down view.   Home: reset the view.   R: rotate a building.",
+		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.",
+		"Hotkeys: I inspect, P path, F fence, K tour track, T trees, X bulldoze.",
+	]:
+		_text(help, line).custom_minimum_size = Vector2(470, 0)
+	_help_panel.visible = false
+	var row := _bar_panel(holder, 2)
+	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
+	var cam_b := IconButton.new("camera", "Camera controls")
+	cam_b.toggle_mode = true
+	cam_b.toggled.connect(func(on: bool) -> void: _camera_panel.visible = on)
+	row.add_child(cam_b)
+	var help_b := IconButton.new("help", "Controls")
+	help_b.toggle_mode = true
+	help_b.toggled.connect(func(on: bool) -> void: _help_panel.visible = on)
+	row.add_child(help_b)
 
 
 # --- Inspector ---------------------------------------------------------------
@@ -229,16 +440,126 @@ func _build_info(root: Control) -> void:
 	_info.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_info.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_info.offset_top = 56
-	_info.offset_right = -12
-	_info.custom_minimum_size = Vector2(310, 0)
+	_info.offset_right = -10
+	_info.custom_minimum_size = Vector2(330, 0)
 	root.add_child(_info)
 	var col := VBoxContainer.new()
 	_info.add_child(col)
-	_info_title = _label(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	_info_title = _label(head)
 	_info_title.add_theme_font_size_override("font_size", 18)
+	_info_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_info_title.add_theme_color_override("font_color", ACCENT)
+	var close := IconButton.new("close", "Close (Esc)")
+	close.pressed.connect(func() -> void: Game.select(null))
+	head.add_child(close)
+	_info_scroll = ScrollContainer.new()
+	_info_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(_info_scroll)
 	_info_body = VBoxContainer.new()
-	col.add_child(_info_body)
+	_info_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_info_scroll.add_child(_info_body)
 	_info.visible = false
+
+
+## Fits the inspector's scroll area to its content, up to the screen's height.
+func _fit_info() -> void:
+	var max_h := _root.size.y - 200.0
+	_info_scroll.custom_minimum_size = Vector2(320, minf(_info_body.get_combined_minimum_size().y, max_h))
+
+
+# --- Pop-up window -----------------------------------------------------------
+
+func _build_window(root: Control) -> void:
+	_window = PanelContainer.new()
+	_window.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
+	_window.offset_left = 142
+	_window.grow_vertical = Control.GROW_DIRECTION_BOTH
+	root.add_child(_window)
+	var col := VBoxContainer.new()
+	_window.add_child(col)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	_window_title = _label(head)
+	_window_title.add_theme_font_size_override("font_size", 18)
+	_window_title.add_theme_color_override("font_color", ACCENT)
+	_window_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var close := IconButton.new("close", "Close")
+	close.pressed.connect(func() -> void: _toggle_window(_window_kind))
+	head.add_child(close)
+	_window_scroll = ScrollContainer.new()
+	_window_scroll.custom_minimum_size = Vector2(560, 440)
+	_window_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(_window_scroll)
+	_window_body = VBoxContainer.new()
+	_window_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_window_scroll.add_child(_window_body)
+	_window.visible = false
+
+
+func open_window(kind: String) -> void:
+	if _window_kind != kind:
+		_toggle_window(kind)
+
+
+func _toggle_window(kind: String) -> void:
+	if _window_kind == kind:
+		_window_kind = ""
+		_window.visible = false
+	else:
+		_window_kind = kind
+		_window.visible = true
+		_window_scroll.scroll_vertical = 0
+		_fill_window()
+	for k: String in _dock:
+		(_dock[k] as Button).set_pressed_no_signal(k == _window_kind)
+
+
+func _fill_window() -> void:
+	var scroll := _window_scroll.scroll_vertical
+	_clear(_window_body)
+	_window_title.text = WINDOW_TITLES.get(_window_kind, "")
+	match _window_kind:
+		"park":
+			_fill_park(_window_body)
+		"feedback":
+			_fill_feedback(_window_body)
+		"finances":
+			_fill_finances(_window_body)
+		"dinos":
+			_fill_dinos(_window_body)
+		"research":
+			_fill_research(_window_body)
+		"goals":
+			_fill_goals(_window_body)
+	_window_scroll.set_deferred("scroll_vertical", scroll)
+
+
+func _fill_park(body: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	_label(row, "Ticket price").custom_minimum_size = Vector2(120, 0)
+	_button(row, "-", func() -> void:
+		Game.entrance_fee = maxi(0, Game.entrance_fee - FEE_STEP)
+		_fill_window(), "Lower the ticket price.")
+	var fee := _label(row, "$%d" % Game.entrance_fee)
+	fee.custom_minimum_size = Vector2(64, 0)
+	fee.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fee.add_theme_font_size_override("font_size", 18)
+	_button(row, "+", func() -> void:
+		Game.entrance_fee = mini(FEE_MAX, Game.entrance_fee + FEE_STEP)
+		_fill_window(), "Raise the ticket price. Guests judge it against how much they enjoyed the park.")
+	_text(body, "Guests think about $%d is fair. Higher prices bring fewer guests and worse value ratings." % int(Game.FEE_ANCHOR), DIM)
+	_text(body, "")
+	for line in guests_tooltip().split("\n"):
+		_text(body, line, DIM if line.begins_with("  ") else Color.WHITE)
+
+
+func _fill_goals(body: VBoxContainer) -> void:
+	for o in Game.OBJECTIVES:
+		var done := Game.events.objective_done(o["id"])
+		_text(body, "%s %s  ($%s)" % ["[done]" if done else "-", o["text"], thousands(int(o["reward"]))], GOOD if done else Color.WHITE)
 
 
 func _update_info() -> void:
@@ -248,6 +569,7 @@ func _update_info() -> void:
 		return
 	_info.visible = true
 	_clear(_info_body)
+	_fit_info.call_deferred()
 	var body := _info_body
 	if obj is Dinosaur:
 		var d := obj as Dinosaur
@@ -268,132 +590,154 @@ func _update_info() -> void:
 		for note in d.comfort_notes():
 			_text(body, "- " + note, WARN)
 		var stage := "Adult" if d.growth >= 1.0 else "Juvenile (%d%% grown)" % int(d.growth * 100.0)
-		_text(body, "%s, age %.1f of about %d days" % [stage, d.age, int(d.lifespan())], DIM)
+		_text(body, "%s, age %s. Natural lifespan about %d years." % [stage, age_text(d.age), roundi(d.lifespan() / Game.DAYS_PER_YEAR)], DIM)
 		_text(body, "Genome %d%% complete" % int(d.genome * 100.0), DIM)
 		var row := HBoxContainer.new()
 		body.add_child(row)
 		_button(row, "Follow", func() -> void: Game.follow_requested.emit(d), "Keep the camera on this dinosaur.")
 		if d.state == Dinosaur.State.SLEEP:
-			_button(row, "Move  $%d" % Game.MOVE_COST, func() -> void: build_tool.start_move(d), "Airlift this sleeping dinosaur to a spot you click.")
+			_button(row, "Move  $%d" % Game.MOVE_COST, func() -> void: build_tool.start_move(d), "Airlift this sleeping dinosaur to a spot you right-click.")
 		else:
 			_button(row, "Tranquilize", func() -> void: Game.staff.request_tranq(d), "Send a ranger to put it to sleep, so it can be moved.")
 	elif obj is Visitor:
-		var v := obj as Visitor
-		_info_title.text = v.display_name
-		_text(body, v.state_name())
-		_bar(body, "Happiness", v.happiness)
-		_bar(body, "Excitement", minf(v.excitement, 1.0))
-		_bar(body, "Fed", 1.0 - v.hunger)
-		_bar(body, "Comfort", 1.0 - v.bladder)
-		_text(body, "Cash $%d, in the park %d min" % [v.cash, int(v.time_in_park / 60.0)], DIM)
-		for key: String in v.thoughts:
-			_text(body, "\"%s\"" % Game.thought_text(key), GOOD if Game.thought_is_good(key) else BAD)
+		_fill_visitor(body, obj as Visitor)
+	elif obj is Cleaner:
+		var c := obj as Cleaner
+		_info_title.text = c.display_name
+		_text(body, "Cleaner from the Cleaning Hut", DIM)
+		_text(body, c.status)
+		_text(body, "Litter swept up: %d bags" % roundi(c.swept * 3.0))
 	elif obj is Vehicle:
 		var j := obj as Vehicle
-		_info_title.text = "Ranger jeep" if j.kind == "ranger" else "Safari tour jeep"
+		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep"}.get(j.kind, "Jeep")
 		_text(body, j.status)
 	elif obj is Building:
-		var b := obj as Building
-		_info_title.text = b.display_name()
-		_text(body, String(b.data["desc"]), DIM)
-		_text(body, "Upkeep: $%d / day" % (int(b.data.get("upkeep", 0)) + int(b.data.get("salaries", 0))))
-		match b.data.get("kind", ""):
-			"shop":
+		_fill_building(body, obj as Building)
+
+
+func _fill_visitor(body: VBoxContainer, v: Visitor) -> void:
+	_info_title.text = v.display_name
+	var since := "today" if v.arrived_day == Game.day else "since Day %d" % v.arrived_day
+	_text(body, "%s, %s. In the park %s." % [v.age_group, v.origin.to_lower(), since], DIM)
+	_text(body, v.state_name())
+	if v.staying:
+		var left := v.nights_left()
+		_text(body, "Staying at the %s: %d night%s booked, %d to go" % [v.room.display_name() if is_instance_valid(v.room) else "resort", v.nights, "" if v.nights == 1 else "s", left], GOOD)
+		_text(body, "Why %d night%s:" % [v.nights, "" if v.nights == 1 else "s"], DIM)
+		for line in v.stay_reasons:
+			_text(body, "  " + line, DIM)
+	else:
+		_text(body, "Plans to head home in about %s" % _park_hours(v.time_left()), DIM)
+	_bar(body, "Happiness", v.happiness)
+	_bar(body, "Excitement", minf(v.excitement, 1.0))
+	_bar(body, "Fed", 1.0 - v.hunger)
+	_bar(body, "Hydrated", 1.0 - v.thirst)
+	_bar(body, "Energy", v.energy)
+	_bar(body, "Comfort", 1.0 - v.bladder)
+	var spent_bits: Array[String] = []
+	for k: String in v.spent:
+		if int(v.spent[k]) > 0:
+			spent_bits.append("%s $%d" % [k.to_lower(), v.spent[k]])
+	_text(body, "Spent $%d: %s" % [v.total_spent(), ", ".join(spent_bits)])
+	_text(body, "Cash left $%d of $%d brought" % [v.cash, v.budget], DIM)
+	var fav := v.favourite_species()
+	if fav != "":
+		_text(body, "Favourite dinosaur: %s" % Game.SPECIES[fav]["name"])
+	var seen: Array[String] = []
+	for sp in v.species_seen():
+		seen.append(String(Game.SPECIES[sp]["name"]))
+	_text(body, "Seen: %s" % (", ".join(seen) if not seen.is_empty() else "no dinosaurs yet"), DIM)
+	var mood: Array[String] = []
+	for p in Game.PARTS:
+		var val := float(v.parts.get(p, 0.0)) * 5.0
+		if absf(val) >= 0.05:
+			mood.append("%s %+.1f" % [p, val])
+	if not mood.is_empty():
+		_text(body, "Stars from: " + ", ".join(mood), DIM)
+	for key: String in v.thoughts:
+		_text(body, "\"%s\"" % Game.thought_text(key), GOOD if Game.thought_is_good(key) else BAD)
+
+
+## Game-seconds as park hours (a 240-second day is the park's 16 open hours).
+func _park_hours(seconds: float) -> String:
+	var hours := seconds / Game.DAY_LENGTH * 16.0
+	if hours < 1.0:
+		return "%d min" % maxi(5, roundi(hours * 60.0 / 5.0) * 5)
+	if hours >= 16.0:
+		return "%.1f days" % (hours / 16.0)
+	return "%d h" % roundi(hours)
+
+
+## A dinosaur's age in game days, as days or years.
+static func age_text(days: float) -> String:
+	if days < Game.DAYS_PER_YEAR:
+		var n := maxi(0, floori(days))
+		return "%d day%s" % [n, "" if n == 1 else "s"]
+	return "%.1f years" % (days / Game.DAYS_PER_YEAR)
+
+
+static func price_step(fair: int) -> int:
+	return 1 if fair < 20 else (5 if fair < 200 else 10)
+
+
+func _fill_building(body: VBoxContainer, b: Building) -> void:
+	_info_title.text = b.display_name()
+	_text(body, String(b.data["desc"]), DIM)
+	_text(body, "Upkeep: $%d / day" % (int(b.data.get("upkeep", 0)) + int(b.data.get("salaries", 0))))
+	if b.broken:
+		_text(body, "BROKEN DOWN: guests can't use it", BAD)
+		if Game.count_buildings("maintenance") == 0:
+			var fix := func() -> void:
+				if Game.spend(Game.CONTRACTOR_COST, "Staff work"):
+					b.set_broken(false)
+					Game.post("A contractor fixed the %s." % b.display_name(), "good")
+			_button(body, "Call a contractor  $%d" % Game.CONTRACTOR_COST, fix, "Pay an outside firm to fix it now. A Maintenance Workshop does this automatically and cheaper.")
+		else:
+			_text(body, "A mechanic will fix it soon.", DIM)
+	if b.is_priced():
+		var row := HBoxContainer.new()
+		body.add_child(row)
+		_label(row, "Price per night" if b.data.get("kind", "") == "resort" else "Price").custom_minimum_size = Vector2(110, 0)
+		var step := price_step(b.fair_price())
+		_button(row, "-", func() -> void:
+			b.price = maxi(0, b.price - step)
+			_update_info(), "Lower the price.")
+		var pl := _label(row, "$%d" % b.price)
+		pl.custom_minimum_size = Vector2(56, 0)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var ratio := float(b.price) / maxf(1.0, b.fair_price())
+		pl.modulate = BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD)
+		_button(row, "+", func() -> void:
+			b.price = mini(b.fair_price() * 4, b.price + step)
+			_update_info(), "Raise the price.")
+		_text(body, "Guests think about $%d is fair. Tourists and happy guests pay more; above about %d%% of fair most refuse." % [b.fair_price(), 130], DIM)
+		_text(body, "Customers %d, turned away by price %d, takings $%s" % [b.customers, b.refusals, thousands(b.revenue)])
+	match b.data.get("kind", ""):
+		"entrance":
+			_button(body, "Move entrance  $%d" % Game.ENTRANCE_MOVE_COST, func() -> void: build_tool.set_tool("entrance"), "Pick a new spot for the entrance.")
+		"shop", "rest":
+			if not b.is_priced():
 				_text(body, "Customers served: %d" % b.customers)
-			"tour":
-				_text(body, "Open, %d guests waiting" % b.queue.size() if b.tour_open else "Closed: needs tour track beside it (6+ tiles)", GOOD if b.tour_open else WARN)
-
-
-# --- Objectives --------------------------------------------------------------
-
-func _build_goals(root: Control) -> void:
-	_goals = PanelContainer.new()
-	_goals.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_goals.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_goals.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_goals.offset_right = -12
-	_goals.offset_bottom = -150
-	_goals.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_goals)
-	_goals_body = VBoxContainer.new()
-	_goals_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_goals.add_child(_goals_body)
-
-
-func _update_goals() -> void:
-	_clear(_goals_body)
-	_text(_goals_body, "Objectives", DIM)
-	var shown := 0
-	for o in Game.OBJECTIVES:
-		if Game.events.objective_done(o["id"]):
-			continue
-		_text(_goals_body, "%s  ($%d)" % [o["text"], o["reward"]])
-		shown += 1
-		if shown >= 3:
-			break
-	if shown == 0:
-		_text(_goals_body, "All objectives complete!", GOOD)
-
-
-# --- Pop-up window -----------------------------------------------------------
-
-func _build_window(root: Control) -> void:
-	_window = PanelContainer.new()
-	_window.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
-	_window.offset_left = 12
-	_window.grow_vertical = Control.GROW_DIRECTION_BOTH
-	root.add_child(_window)
-	var col := VBoxContainer.new()
-	_window.add_child(col)
-	var head := HBoxContainer.new()
-	col.add_child(head)
-	_window_title = _label(head)
-	_window_title.add_theme_font_size_override("font_size", 18)
-	_window_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_button(head, "Close", func() -> void: _toggle_window(_window_kind))
-	_window_scroll = ScrollContainer.new()
-	_window_scroll.custom_minimum_size = Vector2(540, 430)
-	_window_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	col.add_child(_window_scroll)
-	_window_body = VBoxContainer.new()
-	_window_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_window_scroll.add_child(_window_body)
-	_window.visible = false
-
-
-func open_window(kind: String) -> void:
-	if _window_kind != kind:
-		_toggle_window(kind)
-
-
-func _toggle_window(kind: String) -> void:
-	if _window_kind == kind:
-		_window_kind = ""
-		_window.visible = false
-		return
-	_window_kind = kind
-	_window.visible = true
-	_window_scroll.scroll_vertical = 0
-	_fill_window()
-
-
-func _fill_window() -> void:
-	var scroll := _window_scroll.scroll_vertical
-	_clear(_window_body)
-	match _window_kind:
-		"feedback":
-			_window_title.text = "Guest Feedback"
-			_fill_feedback(_window_body)
-		"finances":
-			_window_title.text = "Finances"
-			_fill_finances(_window_body)
-		"dinos":
-			_window_title.text = "Dinosaurs"
-			_fill_dinos(_window_body)
-		"research":
-			_window_title.text = "Research"
-			_fill_research(_window_body)
-	_window_scroll.set_deferred("scroll_vertical", scroll)
+		"tour":
+			_text(body, "Open, %d guests waiting" % b.queue.size() if b.tour_open else "Closed: needs tour track beside it (6+ tiles)", GOOD if b.tour_open else WARN)
+		"resort":
+			_text(body, "Rooms: %d of %d booked" % [b.occupants.size(), b.rooms()], GOOD if b.occupants.size() > 0 else Color.WHITE)
+			for k in mini(b.occupants.size(), 8):
+				var g := b.occupants[k]
+				_text(body, "  %s: %d of %d nights left" % [g.display_name, g.nights_left(), g.nights], DIM)
+			if b.occupants.size() > 8:
+				_text(body, "  ...and %d more" % (b.occupants.size() - 8), DIM)
+			_text(body, "How guests decide: near the end of their day, happy guests may book (tourists far more than locals, fewer as the price rises). They stay 1 night, +1-2 if they loved the park, +1-2 for things they haven't seen yet, +1 for tourists, -1 per third over the fair price; locals stay 1 night, nobody more than 5 or longer than they can afford. Click a guest to see their reasons.", DIM)
+		"cleaning":
+			var stats := Game.map.litter_stats()
+			_text(body, "%d%% of path tiles are littered" % roundi(stats.y * 100.0), WARN if stats.y > 0.1 else GOOD)
+			for c in Game.staff.cleaners:
+				if c.home == b:
+					_text(body, "  %s: %s" % [c.display_name, c.status], DIM)
+		"maintenance", "ranger":
+			for v in Game.staff.vehicles:
+				if v.home == b:
+					_text(body, "  %s" % v.status, DIM)
 
 
 func _fill_feedback(body: VBoxContainer) -> void:
@@ -538,7 +882,7 @@ func _fill_research(body: VBoxContainer) -> void:
 			var release := func() -> void:
 				build_tool.set_tool("dino", sp)
 				_toggle_window("research")
-			var rb := _button(row, "Release (%d)" % waiting_n, release, "Click, then click inside an enclosure to release the hatchling.")
+			var rb := _button(row, "Release (%d)" % waiting_n, release, "Click, then right-click inside an enclosure to release the hatchling.")
 			rb.modulate = GOOD
 		var fossils := int(r.fossils[sp])
 		var note := String(info["desc"])
@@ -558,22 +902,28 @@ func _process(delta: float) -> void:
 	_money.text = "$%s" % thousands(Game.money)
 	_money.modulate = BAD if Game.money < 0 else Color.WHITE
 	var minutes := int(Game.day_time * 16.0 * 60.0) + 6 * 60
-	_clock.text = "Day %d  %02d:%02d" % [Game.day, minutes / 60, minutes % 60]
+	_clock.text = "Day %d  %02d:%02d  %s" % [Game.day, minutes / 60, minutes % 60, Game.events.weather_name()]
+	_clock.modulate = WARN if Game.events.weather == "storm" else Color.WHITE
 	_guests.text = "Guests %d" % Game.visitors.size()
-	_rating.text = "Rating %.1f / 5" % Game.rating if Game.has_rating() else "Rating -"
-	_dinos.text = "Dinosaurs %d" % Game.alive_dinosaurs()
-	_weather.text = Game.events.weather_name()
-	_weather.modulate = WARN if Game.events.weather == "storm" else DIM
-	_fee.text = "$%d" % Game.entrance_fee
-	_fps.text = "%d fps" % Engine.get_frames_per_second()
+	_rating.text = "Rating %.1f" % Game.rating if Game.has_rating() else "Rating -"
+	_rating.modulate = Color.WHITE if not Game.has_rating() else (GOOD if Game.rating >= 3.5 else (WARN if Game.rating >= 2.0 else BAD))
+	_fps.visible = Settings.show_stats
 	if Settings.show_stats:
-		_fps.text += "  %d draws  %dk tris" % [
+		_fps.text = "%d fps  %d draws  %dk tris  " % [Engine.get_frames_per_second(),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000]
 	for i in _speed_buttons.size():
 		_speed_buttons[i].set_pressed_no_signal(is_equal_approx(Game.speed, SPEEDS[i]))
+	# The hint only shows while building; inspecting needs no instructions on screen.
+	var building := build_tool.tool != "select"
 	_hint.text = Game.tool_hint
-	_hint.get_parent().visible = Game.tool_hint != ""
+	_hint_panel.visible = building and Game.tool_hint != ""
+	if not building and _flyout.visible and _shown_category != 0:
+		_flyout.visible = false
+		for i in _cat_buttons.size():
+			_cat_buttons[i].set_pressed_no_signal(i == 0)
+		_shown_category = 0
+	_watch_fps(delta)
 	# Panels are rebuilt on a timer, but never mid-click (that would eat the click).
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return
@@ -584,9 +934,82 @@ func _process(delta: float) -> void:
 	_slow_t -= delta
 	if _slow_t <= 0.0:
 		_slow_t = 1.0
-		_update_goals()
+		_update_goal_line()
+		_update_badges()
+		_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
 		if _window.visible:
 			_fill_window()
+
+
+func _update_goal_line() -> void:
+	for o in Game.OBJECTIVES:
+		if not Game.events.objective_done(o["id"]):
+			_goal.text = "Goal: %s  ($%s)" % [o["text"], thousands(int(o["reward"]))]
+			return
+	_goal.text = "All objectives complete!"
+
+
+## Red counts on the dock for things that need the player.
+func _update_badges() -> void:
+	var trouble := 0
+	for d in Game.dinosaurs:
+		if not d.dead and (d.loose or d.sick or not d.problems().is_empty()):
+			trouble += 1
+	(_dock["dinos"] as IconButton).set_badge(trouble)
+	var ready := 0
+	for sp: String in Game.SPECIES:
+		ready += Game.research.ready_count(sp)
+	(_dock["research"] as IconButton).set_badge(ready)
+	(_dock["finances"] as IconButton).set_badge(1 if Game.money < 0 else 0)
+
+
+## If the game runs slowly for a while, suggest a lower graphics preset (once).
+func _watch_fps(delta: float) -> void:
+	if _fps_advised or Game.speed <= 0.0 or Settings.preset == 0 or not get_window().has_focus():
+		return
+	_fps_time += delta
+	_fps_samples += Engine.get_frames_per_second() * delta
+	if _fps_time < 30.0:
+		return
+	var avg := _fps_samples / _fps_time
+	_fps_time = 0.0
+	_fps_samples = 0.0
+	if avg < 40.0:
+		_fps_advised = true
+		Game.post("The game is running at about %d fps. A lower graphics preset (Menu > Graphics) will make it smoother." % roundi(avg), "warn")
+
+
+## Explains how many guests can come and how fast, for the Guests counter.
+func guests_tooltip() -> String:
+	var r := ParkSim.report()
+	var lines: Array[String] = []
+	lines.append("Guests in the park: %d of %d allowed" % [Game.visitors.size(), r["cap"]])
+	if not ParkSim.entrance_open():
+		lines.append("No guests can arrive: build the park entrance first.")
+		return "\n".join(lines)
+	var per_day := float(r["rate"]) * Game.DAY_LENGTH
+	lines.append("Arriving: about %d per day (each pays the $%d ticket)" % [roundi(per_day), Game.entrance_fee])
+	lines.append("")
+	lines.append("Attraction %.1f = dinosaur wow %.1f x variety %.2f (%d species)" % [r["attraction"], r["base"], r["variety"], r["species"]])
+	var dinos: Array = r["dinos"]
+	if dinos.is_empty():
+		lines.append("  No dinosaurs on show yet. Guests come for dinosaurs!")
+	dinos.sort_custom(func(a: Array, b: Array) -> bool: return float(a[1]) > float(b[1]))
+	for k in mini(dinos.size(), 12):
+		var d: Array = dinos[k]
+		lines.append("  %s  +%.1f%s" % [d[0], d[1], "" if d[2] == "" else "  (%s)" % d[2]])
+	if dinos.size() > 12:
+		lines.append("  ...and %d more" % (dinos.size() - 12))
+	lines.append("")
+	lines.append("Guest cap = %d + %d per point of attraction (max %d)" % [ParkSim.BASE_CAP, int(ParkSim.CAP_PER_WOW), ParkSim.MAX_VISITORS])
+	lines.append("Arrival speed multipliers:")
+	lines.append("  Rating     x%.2f%s" % [r["rating_f"], "  (no rating yet)" if not Game.has_rating() else ""])
+	lines.append("  Ticket     x%.2f  (fair price about $%d)" % [r["price_f"], int(Game.FEE_ANCHOR)])
+	if float(r["storm_f"]) < 1.0:
+		lines.append("  Storm      x%.2f" % r["storm_f"])
+	lines.append("")
+	lines.append("More guests: more and bigger dinosaurs, more species, healthy adults, a better rating.")
+	return "\n".join(lines)
 
 
 # --- Small helpers -----------------------------------------------------------

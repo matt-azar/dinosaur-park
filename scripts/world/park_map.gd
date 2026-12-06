@@ -28,6 +28,9 @@ var path := PackedByteArray()
 var track := PackedByteArray()      # safari tour track
 var tree := PackedByteArray()
 var water := PackedByteArray()
+## Litter on path cells, 0 (clean) upwards; guests drop it, cleaners sweep it.
+var litter := PackedFloat32Array()
+var litter_version := 0
 var bld: Array = []                 # Building or null, per cell
 var fence_h := PackedFloat32Array() # fence health on dir-0 edges, index z*n + x
 var fence_v := PackedFloat32Array() # fence health on dir-1 edges, index z*(n+1) + x
@@ -56,6 +59,7 @@ func setup(t: Terrain) -> void:
 	track.resize(nn)
 	tree.resize(nn)
 	water.resize(nn)
+	litter.resize(nn)
 	region.resize(nn)
 	bld.resize(nn)
 	fence_h.resize((n + 1) * n)
@@ -120,6 +124,7 @@ func to_dict() -> Dictionary:
 		"fence_v": Marshalls.raw_to_base64(fence_v.to_byte_array()),
 		"entrance": [entrance_cell.x, entrance_cell.y],
 		"broken": broken_list,
+		"litter": Marshalls.raw_to_base64(litter.to_byte_array()),
 	}
 
 
@@ -141,6 +146,9 @@ func load_dict(d: Dictionary) -> void:
 		fence_h = fh
 	if fv.size() == fence_v.size():
 		fence_v = fv
+	var lt := Marshalls.base64_to_raw(d.get("litter", "")).to_float32_array()
+	if lt.size() == nn:
+		litter = lt
 	var e: Array = d.get("entrance", [-1, -1])
 	entrance_cell = Vector2i(int(e[0]), int(e[1]))
 	broken.clear()
@@ -533,10 +541,78 @@ func add_paths(cells: Array[Vector2i]) -> void:
 		trees_changed.emit()
 
 
+## Makes `c` the cell where guests enter and leave, laying a path there.
+func set_entrance(c: Vector2i) -> void:
+	entrance_cell = c
+	if can_place_path(c):
+		add_paths([c] as Array[Vector2i])
+	graph_version += 1
+	_regions_dirty = true
+
+
+# --- Litter ------------------------------------------------------------------
+
+## Drops litter on a path cell (litter off the paths is ignored).
+func add_litter(c: Vector2i, amount: float) -> void:
+	if not in_bounds(c):
+		return
+	var i := idx_v(c)
+	if path[i] == 0:
+		return
+	litter[i] = minf(3.0, litter[i] + amount)
+	litter_version += 1
+
+
+## How littered the ground around a cell is: the cell itself counts most.
+func litter_near(c: Vector2i) -> float:
+	if not in_bounds(c):
+		return 0.0
+	var total := litter[idx_v(c)]
+	for d in DIRS4:
+		var o := c + d
+		if in_bounds(o):
+			total += litter[idx_v(o)] * 0.5
+	return total / 3.0
+
+
+## Sweeps a cell and its neighbours. Returns how much was picked up.
+func sweep(c: Vector2i, amount: float) -> float:
+	var got := 0.0
+	for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var o := c + d
+		if not in_bounds(o):
+			continue
+		var i := idx_v(o)
+		var take := minf(litter[i], amount if d == Vector2i.ZERO else amount * 0.5)
+		litter[i] -= take
+		got += take
+	if got > 0.0:
+		litter_version += 1
+	return got
+
+
+## Average litter per path tile, and the share of path tiles that are noticeably dirty.
+func litter_stats() -> Vector2:
+	var total := 0.0
+	var tiles := 0
+	var dirty := 0
+	for i in path.size():
+		if path[i] == 1:
+			tiles += 1
+			total += litter[i]
+			if litter[i] > 0.6:
+				dirty += 1
+	if tiles == 0:
+		return Vector2.ZERO
+	return Vector2(total / tiles, float(dirty) / tiles)
+
+
 func remove_path(c: Vector2i) -> void:
 	if not in_bounds(c) or path[idx_v(c)] == 0 or c == entrance_cell:
 		return
 	path[idx_v(c)] = 0
+	litter[idx_v(c)] = 0.0
+	litter_version += 1
 	terrain.mark_cell_dirty(c.x, c.y)
 	_refresh_visitor_graph([c])
 	paths_changed.emit()

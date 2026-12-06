@@ -1,7 +1,8 @@
 class_name Vehicle
 extends Node3D
-## A jeep. Ranger jeeps take jobs from Staff (repair a fence, tranquilize and
-## return an escaped dinosaur, treat a sick one). Tour jeeps carry guests
+## A jeep. Ranger jeeps take jobs from Staff (tranquilize and return an
+## escaped dinosaur, treat a sick one); maintenance trucks repair fences and
+## fix broken-down buildings. Tour jeeps carry guests
 ## around the safari track from their station. Jeeps drive over any dry land
 ## and pass through fences (rangers use the gates).
 
@@ -165,6 +166,28 @@ func _process_ranger(dt: float) -> void:
 					Game.charge(Game.REPAIR_COST, "Staff work")
 					map.repair_fence(e)
 					_finish()
+		"fix":
+			var b: Building = job["target"]
+			if not is_instance_valid(b) or not b.broken:
+				_finish()
+				return
+			status = "Fixing the %s" % b.display_name()
+			if phase == "go":
+				if _route.is_empty() and _flat_dist(b.center()) > maxf(b.size.x, b.size.y) * Game.CELL:
+					var near := map.access_cells(b, "dino")
+					if near.is_empty() or not _go_to(near[0]):
+						# Nowhere to park beside it: work from where the jeep can get closest.
+						position = Vector3(b.center().x, position.y, b.center().z)
+				if _drive(dt, SPEED):
+					phase = "work"
+					_timer = 6.0
+			else:
+				_timer -= dt
+				if _timer <= 0.0:
+					Game.charge(Game.FIX_COST, "Staff work")
+					b.set_broken(false)
+					Game.post("Mechanics fixed the %s." % b.display_name(), "good")
+					_finish()
 		"treat":
 			var d: Dinosaur = job["target"]
 			if not is_instance_valid(d) or d.dead or not d.sick:
@@ -302,7 +325,7 @@ func _process_tour(dt: float) -> void:
 		while riders.size() < TOUR_SEATS and not home.queue.is_empty():
 			var v: Visitor = home.queue.pop_front()
 			if is_instance_valid(v) and not v.dead:
-				v.board_tour()
+				v.board_tour(home)
 				riders.append(v)
 		_route.clear()
 		for c in map.tour_route(_tour_start):
@@ -314,12 +337,17 @@ func _process_tour(dt: float) -> void:
 
 static func _make_mesh(k: String) -> ArrayMesh:
 	var mb := MeshBuilder.new()
-	var body := Color(0.25, 0.42, 0.25) if k == "ranger" else Color(0.9, 0.7, 0.2)
+	var body := Color(0.25, 0.42, 0.25) if k == "ranger" else (Color(0.9, 0.5, 0.12) if k == "maintenance" else Color(0.9, 0.7, 0.2))
 	var dark := Color(0.12, 0.12, 0.13)
 	var long := 3.2 if k == "ranger" else 4.2
 	mb.add_box(Transform3D(Basis(), Vector3(0, 0.85, 0)), Vector3(1.7, 0.7, long), body)
 	mb.add_box(Transform3D(Basis(), Vector3(0, 1.3, long * 0.3)), Vector3(1.6, 0.25, long * 0.35), body.darkened(0.1))
-	if k == "ranger":
+	if k == "maintenance":
+		mb.add_box(Transform3D(Basis(), Vector3(0, 1.55, 0.5)), Vector3(1.6, 0.75, 1.1), body.lightened(0.1))
+		mb.add_box(Transform3D(Basis(), Vector3(0, 1.45, -0.75)), Vector3(1.5, 0.5, 1.4), Color(0.5, 0.52, 0.55))
+		mb.add_box(Transform3D(Basis(), Vector3(0, 1.95, -0.75)), Vector3(1.3, 0.1, 1.2), Color(0.35, 0.36, 0.38))
+		mb.add_box(Transform3D(Basis(), Vector3(0, 2.0, 0.5)), Vector3(0.6, 0.12, 0.25), Color(0.95, 0.75, 0.1))
+	elif k == "ranger":
 		mb.add_box(Transform3D(Basis(), Vector3(0, 1.55, -0.3)), Vector3(1.6, 0.75, 1.5), body.lightened(0.1))
 		mb.add_box(Transform3D(Basis(), Vector3(0, 1.6, 0.47)), Vector3(1.4, 0.5, 0.05), Color(0.6, 0.75, 0.85))
 		mb.add_box(Transform3D(Basis(), Vector3(0, 2.0, -0.3)), Vector3(0.5, 0.12, 0.25), Color(0.9, 0.5, 0.1))

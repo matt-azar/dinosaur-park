@@ -8,6 +8,8 @@ var _slot_labels := {}
 var _speed_before := 1.0
 var _new_armed := false
 var _new_button: Button
+var _graphics_box: VBoxContainer
+var _tabs: TabContainer
 
 
 func _ready() -> void:
@@ -32,9 +34,35 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "Dinosaur Park"
 	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Hud.ACCENT)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
+	var tabs := TabContainer.new()
+	_tabs = tabs
+	tabs.custom_minimum_size = Vector2(540, 500)
+	col.add_child(tabs)
+	_build_game_tab(_tab(tabs, "Game"))
+	_graphics_box = _tab(tabs, "Graphics")
+	_build_graphics_tab()
+	_build_interface_tab(_tab(tabs, "Interface"))
+	_build_controls_tab(_tab(tabs, "Controls"))
 	_button(col, "Resume", close)
+	_root.visible = false
+
+
+func _tab(tabs: TabContainer, name: String) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = name
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tabs.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 8)
+	scroll.add_child(box)
+	return box
+
+
+func _build_game_tab(col: VBoxContainer) -> void:
 	_heading(col, "Save and load  (F5 quick-saves, F9 quick-loads)")
 	for slot in SaveSystem.SLOTS:
 		var row := HBoxContainer.new()
@@ -49,12 +77,6 @@ func _ready() -> void:
 		_button(row, "Load", func() -> void:
 			if SaveSystem.load_slot(slot, get_tree()):
 				close())
-	_heading(col, "Graphics")
-	_option(col, "Shadows", ["Off", "Low", "High"], Settings.shadows, func(i: int) -> void: Settings.set_value("shadows", i))
-	_option(col, "Anti-aliasing", ["Off", "2x"], Settings.msaa, func(i: int) -> void: Settings.set_value("msaa", i))
-	_option(col, "3D resolution", ["50%", "75%", "100%"], [0.5, 0.75, 1.0].find(Settings.render_scale), func(i: int) -> void: Settings.set_value("render_scale", [0.5, 0.75, 1.0][i]))
-	_option(col, "View distance", ["Short", "Normal", "Far"], Settings.view, func(i: int) -> void: Settings.set_value("view", i))
-	_option(col, "Performance stats", ["Hidden", "Shown"], 1 if Settings.show_stats else 0, func(i: int) -> void: Settings.set_value("show_stats", i == 1))
 	_heading(col, "")
 	_new_button = _button(col, "New park", func() -> void:
 		if _new_armed:
@@ -64,7 +86,53 @@ func _ready() -> void:
 			_new_armed = true
 			_new_button.text = "Click again to abandon this park and start a new one")
 	_button(col, "Quit", func() -> void: get_tree().quit())
-	_root.visible = false
+
+
+## Rebuilt whenever a setting changes, so the preset and the options stay in step.
+func _build_graphics_tab() -> void:
+	var col := _graphics_box
+	for c in col.get_children():
+		c.queue_free()
+	_option(col, "Quality preset", Settings.PRESET_NAMES.slice(0, 4) if Settings.preset != Settings.CUSTOM else Settings.PRESET_NAMES, Settings.preset, func(i: int) -> void:
+		if i < Settings.CUSTOM:
+			Settings.apply_preset(i)
+			_build_graphics_tab.call_deferred())
+	_heading(col, "Medium is the default and should run smoothly on integrated graphics. Ultra is the most your hardware may manage; if the game stutters, step down. F3 shows the frame rate.")
+	var set_and_refresh := func(key: String, value: Variant) -> void:
+		Settings.set_value(key, value)
+		_build_graphics_tab.call_deferred()
+	_option(col, "Render distance", ["Short", "Normal", "Far", "Very far"], Settings.view, func(i: int) -> void: set_and_refresh.call("view", i))
+	_option(col, "Shadows", ["Off", "Low", "Medium", "High"], Settings.shadows, func(i: int) -> void: set_and_refresh.call("shadows", i))
+	_option(col, "Ground detail (grass, flowers)", ["Off", "Low", "Medium", "Dense"], Settings.clutter, func(i: int) -> void: set_and_refresh.call("clutter", i))
+	_option(col, "Water", ["Simple", "Detailed"], Settings.water, func(i: int) -> void: set_and_refresh.call("water", i))
+	_option(col, "Effects (dust, spray, birds, cloud shadows)", ["Off", "On"], Settings.effects, func(i: int) -> void: set_and_refresh.call("effects", i))
+	_option(col, "Glow", ["Off", "On"], Settings.glow, func(i: int) -> void: set_and_refresh.call("glow", i))
+	_option(col, "Anti-aliasing", ["Off", "2x", "4x"], Settings.msaa, func(i: int) -> void: set_and_refresh.call("msaa", i))
+	_option(col, "3D resolution", ["50%", "75%", "100%"], [0.5, 0.75, 1.0].find(Settings.render_scale), func(i: int) -> void: set_and_refresh.call("render_scale", [0.5, 0.75, 1.0][i]))
+
+
+func _build_interface_tab(col: VBoxContainer) -> void:
+	_option(col, "Interface size", ["Small", "Normal", "Large", "Larger"], Settings.UI_SCALES.find(Settings.ui_scale), func(i: int) -> void: Settings.set_value("ui_scale", Settings.UI_SCALES[i]))
+	_option(col, "Frame rate and draw calls (F3)", ["Hidden", "Shown"], 1 if Settings.show_stats else 0, func(i: int) -> void: Settings.set_value("show_stats", i == 1))
+
+
+func _build_controls_tab(col: VBoxContainer) -> void:
+	for line: String in [
+		"Left-click: inspect a dinosaur, guest, vehicle or building (works with any tool).",
+		"Double-click: follow it with the camera.",
+		"Right-click: use the current build tool (hold or drag for paths, fences, terrain).",
+		"Esc: back to inspecting, then close the inspector, then this menu.",
+		"Ctrl + left-drag or WASD / arrows: pan.   Mouse wheel or + / -: zoom.",
+		"Middle-drag or Alt + left-drag: orbit.   Q / E: turn.   Z / C or Shift + wheel: tilt.",
+		"V: top-down view.   Home: reset the view.   R: rotate a building.",
+		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.",
+		"Hotkeys: I inspect, P path, F fence, K tour track, T trees, X bulldoze.",
+	]:
+		var l := Label.new()
+		l.text = line
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(480, 0)
+		col.add_child(l)
 
 
 func is_open() -> bool:
@@ -78,7 +146,9 @@ func toggle() -> void:
 		open()
 
 
-func open() -> void:
+func open(tab := -1) -> void:
+	if tab >= 0:
+		_tabs.current_tab = tab
 	_speed_before = Game.speed if Game.speed > 0.0 else _speed_before
 	Game.speed = 0.0
 	_new_armed = false
@@ -110,6 +180,8 @@ func _refresh() -> void:
 func _heading(parent: Node, text: String) -> void:
 	var l := Label.new()
 	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(480, 0)
 	l.modulate = Color(0.75, 0.78, 0.75)
 	parent.add_child(l)
 
@@ -134,6 +206,6 @@ func _option(parent: Node, text: String, choices: Array, current: int, cb: Calla
 	ob.focus_mode = Control.FOCUS_NONE
 	for c: String in choices:
 		ob.add_item(c)
-	ob.selected = maxi(current, 0)
+	ob.selected = clampi(current, 0, choices.size() - 1)
 	ob.item_selected.connect(cb)
 	row.add_child(ob)

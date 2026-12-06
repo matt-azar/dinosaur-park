@@ -1,13 +1,18 @@
 class_name Staff
 extends Node
-## Keeps each Ranger Station supplied with two ranger jeeps and each Safari
-## Tour Station with one tour jeep, and hands out ranger jobs by priority:
-## requested tranquilizing, escaped carnivores, broken fences, other escapees,
-## sick animals, then damaged fences.
+## Keeps every staff building crewed and hands out jobs:
+##   Ranger Station: two ranger jeeps. Jobs by priority: requested
+##     tranquilizing, escaped carnivores, other escapees, sick animals.
+##   Maintenance Workshop: two mechanics' trucks. Jobs by priority: broken
+##     fences, broken-down buildings, damaged fences.
+##   Cleaning Hut: two cleaners on foot, who find litter themselves.
+##   Safari Tour Station: one tour jeep.
 
-const RANGERS_PER_STATION := 2
+const CREW := {"ranger": 2, "maintenance": 2, "tour": 1}
+const CLEANERS_PER_HUT := 2
 
 var vehicles: Array[Vehicle] = []
+var cleaners: Array[Cleaner] = []
 var manual_tranq: Array[Dinosaur] = []
 var returned := 0   # escapees brought home, for objectives and tests
 
@@ -22,15 +27,20 @@ func _process(delta: float) -> void:
 	if _tick <= 0.0:
 		_tick = 0.5
 		_sync()
-		_assign()
+		_assign("ranger", _ranger_jobs())
+		_assign("maintenance", _maintenance_jobs())
+
+
+func count(kind: String) -> int:
+	var n := 0
+	for v in vehicles:
+		if v.kind == kind:
+			n += 1
+	return n
 
 
 func ranger_count() -> int:
-	var n := 0
-	for v in vehicles:
-		if v.kind == "ranger":
-			n += 1
-	return n
+	return count("ranger")
 
 
 func request_tranq(d: Dinosaur) -> void:
@@ -42,17 +52,46 @@ func request_tranq(d: Dinosaur) -> void:
 		Game.post("A ranger has been sent to tranquilize %s." % d.display_name)
 
 
-## Matches jeeps to stations as stations are built and demolished.
+## Tiles other cleaners are already heading for.
+func cleaner_targets(except: Cleaner) -> Dictionary:
+	var out := {}
+	for c in cleaners:
+		if c != except and c.target != ParkMap.NO_CELL:
+			out[c.target] = true
+	return out
+
+
+## Matches crews to buildings as they are built and demolished.
 func _sync() -> void:
 	for i in range(vehicles.size() - 1, -1, -1):
 		var v := vehicles[i]
 		if not is_instance_valid(v.home) or not Game.buildings.has(v.home):
 			v.dismiss()
+			if Game.selected == v:
+				Game.select(null)
 			v.queue_free()
 			vehicles.remove_at(i)
+	for i in range(cleaners.size() - 1, -1, -1):
+		var c := cleaners[i]
+		if not is_instance_valid(c.home) or not Game.buildings.has(c.home):
+			if Game.selected == c:
+				Game.select(null)
+			c.queue_free()
+			cleaners.remove_at(i)
 	for b in Game.buildings:
 		var kind: String = b.data.get("kind", "")
-		var want := RANGERS_PER_STATION if kind == "ranger" else (1 if kind == "tour" else 0)
+		if kind == "cleaning":
+			var have := 0
+			for c in cleaners:
+				if c.home == b:
+					have += 1
+			for k in range(have, CLEANERS_PER_HUT):
+				var c := Cleaner.new()
+				c.setup(b)
+				Game.entities.add_child(c)
+				cleaners.append(c)
+			continue
+		var want: int = CREW.get(kind, 0)
 		if want == 0:
 			continue
 		var have := 0
@@ -61,24 +100,12 @@ func _sync() -> void:
 				have += 1
 		for k in range(have, want):
 			var v := Vehicle.new()
-			v.setup("ranger" if kind == "ranger" else "tour", b)
+			v.setup(kind, b)
 			Game.entities.add_child(v)
 			vehicles.append(v)
 
 
-func _assign() -> void:
-	var idle: Array[Vehicle] = []
-	var claimed := {}
-	for v in vehicles:
-		if v.kind != "ranger":
-			continue
-		if v.has_job():
-			claimed[v.job["target"]] = true
-		else:
-			idle.append(v)
-	if idle.is_empty():
-		return
-	var map := Game.map
+func _ranger_jobs() -> Array[Dictionary]:
 	var jobs: Array[Dictionary] = []
 	for i in range(manual_tranq.size() - 1, -1, -1):
 		var d := manual_tranq[i]
@@ -97,21 +124,52 @@ func _assign() -> void:
 			jobs.append(j)
 		else:
 			later.append(j)
-	for e: Vector3i in map.broken:
-		jobs.append({"type": "repair", "target": e})
 	jobs.append_array(later)
 	for d in Game.dinosaurs:
 		if d.sick and not d.dead and not d.carried:
 			jobs.append({"type": "treat", "target": d})
+	return jobs
+
+
+func _maintenance_jobs() -> Array[Dictionary]:
+	var jobs: Array[Dictionary] = []
+	var map := Game.map
+	for e: Vector3i in map.broken:
+		jobs.append({"type": "repair", "target": e})
+	for b in Game.buildings:
+		if b.broken:
+			jobs.append({"type": "fix", "target": b})
 	for e: Vector3i in map.damaged:
 		jobs.append({"type": "repair", "target": e})
+	return jobs
+
+
+func _assign(kind: String, jobs: Array[Dictionary]) -> void:
+	var idle: Array[Vehicle] = []
+	var claimed := {}
+	for v in vehicles:
+		if v.kind != kind:
+			continue
+		if v.has_job():
+			claimed[v.job["target"]] = true
+		else:
+			idle.append(v)
+	if idle.is_empty():
+		return
+	var map := Game.map
 	for j in jobs:
 		if idle.is_empty():
 			break
 		var target: Variant = j["target"]
 		if claimed.has(target):
 			continue
-		var where: Vector3 = map.edge_midpoint(target) if target is Vector3i else (target as Dinosaur).position
+		var where: Vector3
+		if target is Vector3i:
+			where = map.edge_midpoint(target)
+		elif target is Building:
+			where = (target as Building).center()
+		else:
+			where = (target as Dinosaur).position
 		var best := 0
 		for k in idle.size():
 			if idle[k].position.distance_squared_to(where) < idle[best].position.distance_squared_to(where):

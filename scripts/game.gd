@@ -14,8 +14,11 @@ const WATER_LEVEL := 0.0
 const DAY_LENGTH := 240.0   # game-seconds per in-game day
 
 # --- Balance -----------------------------------------------------------------
-const START_MONEY := 150000
-const START_FEE := 50
+const START_MONEY := 250000
+const START_FEE := 100
+## The ticket price guests consider fair for an average visit. Guest value
+## judgements and how many guests turn up are both scaled from this.
+const FEE_ANCHOR := float(START_FEE)
 const COST_PATH := 15
 const COST_TRACK := 30
 const COST_FENCE := 60
@@ -24,19 +27,22 @@ const COST_TERRAIN := 10
 const DINO_UPKEEP := 120       # per dinosaur per day
 const HATCH_GENOME := 0.5      # genome needed before a species can be hatched
 const INCUBATION := 30.0       # game-seconds for an egg
+const DAYS_PER_YEAR := 365.0
 const GROW_DAYS := 2.0         # days for a hatchling to reach adult size
 const LAB_TIME := 18.0         # game-seconds for one lab to process one fossil
+const ENTRANCE_MOVE_COST := 1000
 const MOVE_COST := 500
 const TREAT_COST := 200
 const REPAIR_COST := 30
+const FIX_COST := 100          # a mechanic fixing a broken-down building
+const CONTRACTOR_COST := 600   # paying an outside firm when you have no mechanics
 const TRANQ_COST := 100
-const TOUR_FEE := 15
 const DEATH_COMPENSATION := 5000
 
 const SPECIES := {
 	"edmontosaurus": {
 		"name": "Edmontosaurus", "diet": "herbivore", "model": "hadrosaur",
-		"cost": 6000, "wow": 1.0, "scale": 1.0, "bulk": 1.0, "rarity": 1.0, "life_days": 22,
+		"cost": 6000, "wow": 1.0, "scale": 1.0, "bulk": 1.0, "rarity": 1.0, "life_years": 35,
 		"color": Color(0.62, 0.52, 0.36), "color2": Color(0.85, 0.78, 0.6),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"hunger_rate": 1.0 / 300.0, "thirst_rate": 1.0 / 260.0,
@@ -46,7 +52,7 @@ const SPECIES := {
 	},
 	"triceratops": {
 		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
-		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_days": 24,
+		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40,
 		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
 		"walk_speed": 2.0, "run_speed": 5.5,
 		"hunger_rate": 1.0 / 280.0, "thirst_rate": 1.0 / 260.0,
@@ -56,7 +62,7 @@ const SPECIES := {
 	},
 	"stegosaurus": {
 		"name": "Stegosaurus", "diet": "herbivore", "model": "stegosaur",
-		"cost": 11000, "wow": 1.6, "scale": 1.0, "bulk": 1.1, "rarity": 1.2, "life_days": 24,
+		"cost": 11000, "wow": 1.6, "scale": 1.0, "bulk": 1.1, "rarity": 1.2, "life_years": 35,
 		"color": Color(0.42, 0.5, 0.38), "color2": Color(0.85, 0.5, 0.25),
 		"walk_speed": 1.8, "run_speed": 4.5,
 		"hunger_rate": 1.0 / 300.0, "thirst_rate": 1.0 / 270.0,
@@ -66,7 +72,7 @@ const SPECIES := {
 	},
 	"brachiosaurus": {
 		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
-		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "life_days": 30,
+		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "life_years": 60,
 		"color": Color(0.5, 0.53, 0.5), "color2": Color(0.75, 0.74, 0.65),
 		"walk_speed": 2.0, "run_speed": 3.5,
 		"hunger_rate": 1.0 / 240.0, "thirst_rate": 1.0 / 240.0,
@@ -76,7 +82,7 @@ const SPECIES := {
 	},
 	"deinonychus": {
 		"name": "Deinonychus", "diet": "carnivore", "model": "raptor",
-		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "life_days": 16,
+		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "life_years": 20,
 		"color": Color(0.4, 0.36, 0.3), "color2": Color(0.75, 0.3, 0.2),
 		"walk_speed": 2.6, "run_speed": 9.0,
 		"hunger_rate": 1.0 / 280.0, "thirst_rate": 1.0 / 260.0,
@@ -86,7 +92,7 @@ const SPECIES := {
 	},
 	"allosaurus": {
 		"name": "Allosaurus", "diet": "carnivore", "model": "theropod",
-		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "life_days": 20,
+		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "life_years": 28,
 		"color": Color(0.56, 0.4, 0.27), "color2": Color(0.82, 0.68, 0.48),
 		"walk_speed": 2.5, "run_speed": 7.5,
 		"hunger_rate": 1.0 / 360.0, "thirst_rate": 1.0 / 260.0,
@@ -116,6 +122,36 @@ const BUILDINGS := {
 		"cost": 3500, "upkeep": 150, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
 		"desc": "Excited guests buy souvenirs here. Must touch a path.",
 	},
+	"drinks_stand": {
+		"name": "Drinks Stand", "kind": "shop", "serves": "thirst", "price": 6,
+		"cost": 1800, "upkeep": 90, "size": Vector2i(1, 1), "color": Color(0.3, 0.7, 0.85),
+		"desc": "Sells cold drinks to thirsty guests. Must touch a path.",
+	},
+	"restaurant": {
+		"name": "Restaurant", "kind": "shop", "serves": "meal", "price": 30,
+		"cost": 7000, "upkeep": 350, "size": Vector2i(3, 2), "color": Color(0.75, 0.25, 0.22),
+		"desc": "A sit-down meal: fills guests up, quenches thirst and rests tired feet. Must touch a path.",
+	},
+	"picnic_area": {
+		"name": "Picnic Area", "kind": "rest", "serves": "rest", "price": 0,
+		"cost": 800, "upkeep": 20, "size": Vector2i(2, 2), "color": Color(0.55, 0.38, 0.22),
+		"desc": "Benches and tables where tired guests sit down for free. Must touch a path.",
+	},
+	"garden": {
+		"name": "Fountain Garden", "kind": "decor",
+		"cost": 1200, "upkeep": 30, "size": Vector2i(2, 2), "color": Color(0.85, 0.4, 0.6),
+		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Must touch a path.",
+	},
+	"fossil_museum": {
+		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 15,
+		"cost": 12000, "upkeep": 450, "size": Vector2i(3, 3), "color": Color(0.8, 0.72, 0.55),
+		"desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must touch a path.",
+	},
+	"resort": {
+		"name": "Resort Hotel", "kind": "resort", "serves": "room", "price": 250, "rooms": 16,
+		"cost": 40000, "upkeep": 1200, "salaries": 400, "size": Vector2i(4, 3), "color": Color(0.35, 0.55, 0.7),
+		"desc": "Happy guests may book rooms (paid per night) to stay several days. Must touch a path.",
+	},
 	"viewing_platform": {
 		"name": "Viewing Platform", "kind": "viewing",
 		"cost": 1200, "upkeep": 40, "size": Vector2i(1, 1), "color": Color(0.6, 0.45, 0.3),
@@ -127,7 +163,7 @@ const BUILDINGS := {
 		"desc": "Keeps nearby guests happy during storms. Must touch a path.",
 	},
 	"tour_station": {
-		"name": "Safari Tour Station", "kind": "tour",
+		"name": "Safari Tour Station", "kind": "tour", "serves": "tour", "price": 25,
 		"cost": 5000, "upkeep": 250, "size": Vector2i(2, 2), "color": Color(0.9, 0.7, 0.2),
 		"desc": "Runs jeep tours along tour track, even through enclosures. Must touch a path and tour track.",
 	},
@@ -154,7 +190,17 @@ const BUILDINGS := {
 	"ranger_station": {
 		"name": "Ranger Station", "kind": "ranger", "salaries": 500,
 		"cost": 6000, "upkeep": 150, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.3),
-		"desc": "Two rangers in jeeps repair fences, tranquilize escapees and treat sick dinosaurs.",
+		"desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones.",
+	},
+	"cleaning_hut": {
+		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 300,
+		"cost": 2000, "upkeep": 50, "size": Vector2i(2, 2), "color": Color(0.35, 0.6, 0.85),
+		"desc": "Two cleaners sweep up the litter guests drop on the paths. Dirty paths upset guests. Must touch a path.",
+	},
+	"maintenance": {
+		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 600,
+		"cost": 5000, "upkeep": 150, "size": Vector2i(3, 2), "color": Color(0.85, 0.55, 0.15),
+		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours.",
 	},
 }
 
@@ -195,9 +241,27 @@ const THOUGHTS := {
 	"crowded": ["The park was too crowded", false],
 	"queue": ["The tour queue was too long", false],
 	"death": ["A guest was killed by a dinosaur", false],
+	"drink": ["Had a refreshing drink", true],
+	"no_drink": ["Was thirsty and couldn't find a drink", false],
+	"meal": ["Had a lovely meal at the restaurant", true],
+	"rested": ["Had a nice sit-down", true],
+	"no_seat": ["Got tired with nowhere to sit", false],
+	"garden": ["Loved the gardens", true],
+	"museum": ["The fossil museum was fascinating", true],
+	"resort": ["Stayed the night at the resort", true],
+	"pricey_food": ["The food was overpriced", false],
+	"pricey_drink": ["The drinks were overpriced", false],
+	"pricey_souvenir": ["The souvenirs were overpriced", false],
+	"pricey_tour": ["The safari tour cost too much", false],
+	"pricey_museum": ["The museum charged too much", false],
+	"pricey_room": ["The resort rooms were too expensive", false],
+	"dirty": ["The paths were covered in litter", false],
+	"broken": ["Something I wanted to use was broken", false],
 }
 
-const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding"]
+const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness"]
+## Money that counts as operating income (one-offs like rewards and refunds do not).
+const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort"]
 const BASE_HAPPINESS := 0.3
 
 const OBJECTIVES: Array[Dictionary] = [
@@ -234,6 +298,7 @@ var entities: Node3D
 var research: Research
 var events: Events
 var staff: Staff
+var fx: Effects
 var dinosaurs: Array[Dinosaur] = []
 var visitors: Array[Visitor] = []
 var buildings: Array[Building] = []
@@ -248,6 +313,24 @@ var _speed_before_pause := 1.0
 var _dino_counter := 0
 var _visitor_counter := 0
 var _no_money_warned_at := -10.0
+
+
+## Applies the render distance to every building and dinosaur.
+func apply_view_distance() -> void:
+	for b in buildings:
+		set_view_range(b)
+	for d in dinosaurs:
+		set_view_range(d)
+
+
+## Hides `node`'s meshes beyond the render distance (fog hides the cut).
+static func set_view_range(node: Node) -> void:
+	var d := Settings.view_distance() * 0.9
+	for c in node.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).visibility_range_end = d
+		if c.get_child_count() > 0:
+			set_view_range(c)
 
 
 func reset() -> void:
@@ -379,7 +462,7 @@ func _end_of_day() -> void:
 	var totals := finance_totals(finance_today)
 	# Operating income leaves out one-off money such as rewards and refunds.
 	var income := 0
-	for cat: String in ["Tickets", "Shops", "Tours"]:
+	for cat: String in INCOME_CATEGORIES:
 		income += int(finance_today.get(cat, 0))
 	var running := 0
 	for cat: String in ["Upkeep", "Salaries", "Staff work", "Compensation"]:
@@ -413,6 +496,15 @@ func next_dino_number() -> int:
 func next_visitor_number() -> int:
 	_visitor_counter += 1
 	return _visitor_counter
+
+
+## Guests on a day visit: resort guests have rooms and don't take up day-ticket places.
+func day_visitors() -> int:
+	var n := 0
+	for v in visitors:
+		if not v.staying:
+			n += 1
+	return n
 
 
 func alive_dinosaurs() -> int:

@@ -24,6 +24,8 @@ func setup(m: ParkMap, t: Terrain) -> void:
 	fence_mi.mesh = _fence_mesh
 	add_child(fence_mi)
 	_tree_meshes = [_conifer_mesh(), _cycad_mesh()]
+	for tm in _tree_meshes:
+		tm.surface_set_material(0, Looks.tree())
 	map.fences_changed.connect(func() -> void: _fence_dirty = true)
 	map.trees_changed.connect(func() -> void: _trees_dirty = true)
 	terrain.heights_changed.connect(func(_r: Rect2i) -> void:

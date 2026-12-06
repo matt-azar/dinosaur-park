@@ -70,6 +70,8 @@ func _process(delta: float) -> void:
 	if _ill_t <= 0.0:
 		_ill_t = 10.0
 		_roll_illness(10.0)
+		_roll_breakdowns(10.0)
+		_check_litter()
 	_obj_t -= dt
 	if _obj_t <= 0.0:
 		_obj_t = 2.0
@@ -104,8 +106,43 @@ func _lightning() -> void:
 	if edges.is_empty():
 		return
 	var e: Vector3i = edges[randi() % edges.size()]
-	if Game.map.damage_fence(e, randf_range(150.0, 450.0)):
+	# A strike weakens a sound fence; it takes a second strike on the same
+	# section (or an angry dinosaur) to break through.
+	var rangers := Game.count_buildings("maintenance") > 0
+	if Game.map.damage_fence(e, randf_range(120.0, 260.0)):
 		Game.post("Lightning destroyed a section of fence!", "alert")
+		if not rangers:
+			Game.post("With no Maintenance Workshop, nobody will fix it: drag the Fence tool over the gap to rebuild it.", "warn")
+	elif not rangers:
+		Game.post("Lightning damaged a fence. Drag the Fence tool along it to repair it ($%d a section), or build a Maintenance Workshop." % Game.REPAIR_COST, "warn")
+
+
+## Busy buildings wear out: each has about a 1-in-4 chance a day of breaking
+## down, more if it's been used heavily since it was last fixed.
+func _roll_breakdowns(seconds: float) -> void:
+	for b in Game.buildings:
+		if b.broken or not b.can_break():
+			continue
+		var per_day := 0.12 + minf(0.3, (b.customers - b.customers_at_fix) * 0.003)
+		if randf() < per_day * seconds / Game.DAY_LENGTH:
+			b.set_broken(true)
+			if Game.count_buildings("maintenance") > 0:
+				Game.post("The %s has broken down. A mechanic is on the way." % b.display_name(), "warn")
+			else:
+				Game.post("The %s has broken down. Build a Maintenance Workshop, or click it to call a contractor." % b.display_name(), "warn")
+
+
+var _litter_warned_day := 0
+
+
+func _check_litter() -> void:
+	var stats := Game.map.litter_stats()
+	if stats.y > 0.12 and _litter_warned_day != Game.day:
+		_litter_warned_day = Game.day
+		if Game.count_buildings("cleaning") == 0:
+			Game.post("Litter is piling up on the paths and guests don't like it. Build a Cleaning Hut.", "warn")
+		else:
+			Game.post("The cleaners can't keep up with the litter. Build another Cleaning Hut.", "warn")
 
 
 func _roll_illness(seconds: float) -> void:

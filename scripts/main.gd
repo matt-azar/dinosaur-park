@@ -15,8 +15,20 @@ extends Node3D
 ##   --savetest=N        after N frames save, reload and check the park survived
 ##   --sick              with --demo: make one dinosaur sick
 ##   --juveniles         with --demo: dinosaurs start as hatchlings
+##   --scratch           a starter park bought at full price by a scripted "player"
+##                       (economy test: everything is paid for, dinosaurs start as eggs)
+##   --crowd=N           with --demo: add N guests at once (performance test; frame time is printed)
+##   --select=guest|TYPE  select the biggest-spending guest or a building of TYPE just before the screenshot
+##   --zoo               one dinosaur of each species in a row around cell (40..90, 70), for model screenshots
+##   --tool=NAME[:ARG]   pick a build tool at start (e.g. building:restaurant), for UI screenshots
+##   --menutab=N         with --window=menu: open that menu tab
+##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
+##   --drypen            with --demo: no pond in the predator pen (thirst warnings)
+##   --move-entrance     with --demo: move the entrance to the west side
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research or menu
-##   --dinos --feedback  add per-dinosaur and guest-feedback detail to the daily report
+##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
+
+const LANDING := Vector2i(64, 7)   # middle of the flat area the generator leaves at the south edge
 
 var terrain: Terrain
 var map: ParkMap
@@ -24,6 +36,7 @@ var rig: CameraRig
 var build_tool: BuildTool
 var visuals: ParkVisuals
 var menu: Menu
+var hud: Hud
 var sun: DirectionalLight3D
 var env: Environment
 var sky_mat: ProceduralSkyMaterial
@@ -32,12 +45,25 @@ var ring: MeshInstance3D
 var _args := {}
 var _frame := 0
 var _sky_cloud := -1.0
+var _sky_golden := -1.0
+var _wind := 1.0
+var _cloud_offset := Vector2.ZERO
+var _height_tex: ImageTexture
+var _height_dirty := false
 var _test_t := 0.0
+var _scratch_t := 0.0
+var _frame_ms_avg := 0.0
+var _frame_ms_max := 0.0
+var _last_usec := 0
+var _scratch_pen := Vector2i.ZERO
+var _scratch_spent := 0
 var _loaded := false
 
 
 func _ready() -> void:
 	_parse_args()
+	if _args.has("preset"):
+		Settings.apply_preset(int(_args["preset"]))
 	var save: Dictionary = Game.pending_load
 	Game.pending_load = {}
 	_loaded = not save.is_empty()
@@ -72,6 +98,12 @@ func _ready() -> void:
 	add_child(entities)
 	Game.entities = entities
 	add_child(VisitorRenderer.new())
+	add_child(LitterRenderer.new())
+	var clutter := Clutter.new()
+	add_child(clutter)
+	clutter.setup(map, terrain)
+	Game.fx = Effects.new()
+	add_child(Game.fx)
 	Game.research = Research.new()
 	add_child(Game.research)
 	Game.events = Events.new()
@@ -83,29 +115,33 @@ func _ready() -> void:
 	if _loaded:
 		_restore(save)
 	else:
-		_place_entrance()
+		if _args.has("demo"):
+			_place_entrance()
 		_scatter_trees(seed_value)
 
 	rig = CameraRig.new()
 	add_child(rig)
-	rig.target = map.cell_center(map.entrance_cell + Vector2i(0, 16))
-	rig.yaw = PI
+	var start_cell := map.entrance_cell if map.in_bounds(map.entrance_cell) else LANDING
+	rig.target = map.cell_center(start_cell + Vector2i(0, 16))
+	rig.set_view(PI, rig.pitch)
 	build_tool = BuildTool.new()
 	add_child(build_tool)
 	build_tool.camera = rig.camera
-	var hud := Hud.new()
+	hud = Hud.new()
 	hud.build_tool = build_tool
+	hud.rig = rig
 	add_child(hud)
 	menu = Menu.new()
 	add_child(menu)
 	build_tool.menu_requested.connect(menu.open)
+	hud.menu_requested.connect(menu.toggle)
 	Game.follow_requested.connect(func(obj: Object) -> void:
 		if obj is Node3D:
 			rig.focus((obj as Node3D).position)
 			rig.follow = obj)
 	if _args.has("window"):
 		if _args["window"] == "menu":
-			menu.open.call_deferred()
+			menu.open.call_deferred(int(_args.get("menutab", "0")))
 		else:
 			hud.open_window.call_deferred(String(_args["window"]))
 	_add_selection_ring()
@@ -115,14 +151,23 @@ func _ready() -> void:
 
 	if _args.has("demo") and not _loaded:
 		_build_demo()
+	if _args.has("scratch") and not _loaded:
+		_build_scratch()
+	if _args.has("zoo"):
+		var k := 0
+		for sp: String in Game.SPECIES:
+			var c := Vector2i(40 + k * 9, 70)
+			for z in range(64, 77):
+				for x in range(c.x - 4, c.x + 5):
+					map.remove_tree(Vector2i(x, z))
+			BuildTool.spawn_dino(sp, c)
+			k += 1
 	if _args.has("speed"):
 		Game.set_speed(float(_args["speed"]))
 	if _args.has("cam"):
 		var p: PackedStringArray = String(_args["cam"]).split(",")
 		rig.target = map.cell_center(Vector2i(int(p[0]), int(p[1])))
-		rig.yaw = float(p[2])
-		rig.pitch = float(p[3])
-		rig.set_distance(float(p[4]))
+		rig.set_view(float(p[2]), float(p[3]), float(p[4]))
 	if _args.has("storm") and not _loaded:
 		Game.events.force_storm(120.0)
 	if _args.has("simtest") or _args.has("savetest"):
@@ -134,8 +179,12 @@ func _ready() -> void:
 			print("SAVETEST %s" % ("PASS" if now == Game.test_state["checksum"] else "FAIL"))
 			print("  before: ", Game.test_state["checksum"])
 			print("  after:  ", now)
-	else:
+	elif map.in_bounds(map.entrance_cell):
 		Game.post("Welcome! Fence an enclosure, then open Research to hatch your first dinosaurs.", "good")
+	if not map.in_bounds(map.entrance_cell):
+		build_tool.set_tool("entrance")
+		Game.post("Welcome! Start by choosing where to build your park entrance. R rotates it.", "good")
+	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 
 
 func _parse_args() -> void:
@@ -152,7 +201,7 @@ func _restore(save: Dictionary) -> void:
 	Game.from_dict(save["game"])
 	for b: Dictionary in save["buildings"]:
 		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)))
-		built.customers = int(b.get("customers", 0))
+		built.load_dict(b)
 	map.ensure_regions()
 	for d: Dictionary in save["dinosaurs"]:
 		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
@@ -165,17 +214,57 @@ func _restore(save: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_frame += 1
+	var now := Time.get_ticks_usec()
+	if _last_usec > 0:
+		var ms := (now - _last_usec) / 1000.0
+		_frame_ms_avg = lerpf(_frame_ms_avg, ms, 0.02)
+		_frame_ms_max = maxf(_frame_ms_max, ms)
+	_last_usec = now
+	if _args.has("crowd") and _frame == 5:
+		for k in int(_args["crowd"]):
+			var v := Visitor.new()
+			v.setup(map.entrance_cell, k)
+			Game.entities.add_child(v)
+			Game.visitors.append(v)
+			v.position = map.cell_center(map.cell_of(int(map.visitor_graph.get_point_ids()[randi() % map.visitor_graph.get_point_count()])))
 	_update_sky(delta)
+	if _height_dirty:
+		_update_height_texture()
 	_update_ring()
 	if _args.has("research"):
 		_test_t -= Game.sim_dt(delta)
 		if _test_t <= 0.0:
 			_test_t = 2.0
 			_research_test_step()
+	if _args.has("scratch"):
+		_scratch_t -= Game.sim_dt(delta)
+		if _scratch_t <= 0.0:
+			_scratch_t = 2.0
+			_scratch_step()
+	if _args.has("tool") and _frame == 20:
+		var tp: PackedStringArray = String(_args["tool"]).split(":")
+		build_tool.set_tool(tp[0], tp[1] if tp.size() > 1 else "")
+	if _args.has("select") and _frame == int(_args.get("frames", "90")) - 8:
+		var want := String(_args["select"])
+		var pick: Object = null
+		if want == "guest":
+			for v in Game.visitors:
+				if not v.hidden and (pick == null or v.total_spent() > (pick as Visitor).total_spent()):
+					pick = v
+		else:
+			for b in Game.buildings:
+				if b.type == want:
+					pick = b
+		Game.select(pick)
 	if _args.has("screenshot") and _frame == int(_args.get("frames", "90")):
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(String(_args["screenshot"]))
 		print("Saved screenshot to ", _args["screenshot"])
+		print("RENDER draws=%d objects=%d tris=%dk preset=%s" % [
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
+			Settings.PRESET_NAMES[Settings.preset]])
 		get_tree().quit()
 	if _args.has("simtest") and _frame >= int(_args["simtest"]):
 		_report_day(Game.day)
@@ -217,63 +306,108 @@ func _setup_environment() -> void:
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat.sun_angle_max = 18.0
+	sky_mat.sun_curve = 0.12
+	sky_mat.sky_curve = 0.12
+	sky_mat.ground_curve = 0.04
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.68, 0.78)
 	env.ambient_light_energy = 0.32
+	# No sky reflections on surfaces: they tint the whole park blue-grey. (Water fakes its own.)
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.0
+	# A touch more colour and contrast than the raw render: a warmer, livelier park.
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.05
+	env.adjustment_brightness = 1.0
+	# Glow only blooms highlights (sun glints on water, lit roofs), it doesn't restyle the image.
+	env.glow_intensity = 0.4
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 0.9
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
+	# Depth fog: the park near the camera stays crisp; haze builds towards the horizon.
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_blur = 1.2
 	add_child(sun)
 
 
 func _apply_settings() -> void:
-	sun.shadow_enabled = Settings.shadows > 0
-	RenderingServer.directional_shadow_atlas_set_size(2048 if Settings.shadows >= 2 else 1024, true)
-	sun.directional_shadow_max_distance = 180.0 if Settings.shadows >= 2 else 110.0
+	var sh := Settings.shadows
+	sun.shadow_enabled = sh > 0
+	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(sh, 0, 3)], true)
+	sun.directional_shadow_max_distance = [110.0, 110.0, 170.0, 260.0][clampi(sh, 0, 3)]
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if sh >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(sh, 0, 3)])
 	var vp := get_viewport()
-	vp.msaa_3d = Viewport.MSAA_2X if Settings.msaa > 0 else Viewport.MSAA_DISABLED
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(Settings.msaa, 0, 2)]
 	vp.scaling_3d_scale = Settings.render_scale
+	env.glow_enabled = Settings.glow > 0
 	var vd := Settings.view_distance()
 	rig.camera.far = vd * 2.0 + 300.0
 	visuals.set_tree_distance(vd)
+	Game.apply_view_distance()
+	var water_mat := Looks.water()
+	water_mat.set_shader_parameter("detail", 1.0 if Settings.water > 0 else 0.0)
+	Looks.terrain().set_shader_parameter("detail", 1.0 if Settings.water > 0 or Settings.clutter > 0 else 0.6)
 	_sky_cloud = -1.0
 
 
-## Sun position and colour through the day, dimmed and greyed by the weather.
+## Sun position and colour through the day, dimmed and greyed by the weather;
+## warm light at sunrise and sunset. Also drives the shaders' wind and cloud shadows.
 func _update_sky(delta: float) -> void:
 	var t := Game.day_time
 	var ev := Game.events
 	var cloud := ev.cloud if ev != null else 0.0
 	var storm := ev.storm if ev != null else 0.0
 	var flash := ev.flash if ev != null else 0.0
-	sun.rotation_degrees = Vector3(-lerpf(22.0, 158.0, t), -35.0, 0.0)
+	sun.rotation_degrees = Vector3(-lerpf(18.0, 162.0, t), -35.0, 0.0)
 	var e := sin(t * PI)
+	var golden := 1.0 - smoothstep(0.0, 0.22, t) + smoothstep(0.78, 1.0, t)
 	var dim := 1.0 - 0.3 * cloud - 0.4 * storm
-	sun.light_energy = (0.26 + 0.22 * e) * dim + flash * 1.5
-	sun.light_color = Color(1.0, 0.78, 0.58).lerp(Color(1.0, 0.98, 0.94), e).lerp(Color(0.8, 0.84, 0.9), cloud)
-	env.ambient_light_energy = 0.25 * (1.0 - 0.25 * storm) + flash * 0.6
+	sun.light_energy = (0.5 + 0.4 * e) * dim + flash * 1.5
+	sun.light_color = Color(1.0, 0.97, 0.9).lerp(Color(1.0, 0.68, 0.42), golden).lerp(Color(0.8, 0.84, 0.9), cloud)
+	env.ambient_light_color = Color(0.7, 0.74, 0.8).lerp(Color(0.78, 0.66, 0.64), golden * 0.6)
+	env.ambient_light_energy = 0.4 * (1.0 - 0.25 * storm) + flash * 0.6
 	var vd := Settings.view_distance()
-	env.fog_density = 0.75 / vd * (1.0 + 2.0 * storm)
-	# The sky is only repainted when the weather has visibly moved on.
+	env.fog_density = 0.35 / vd * (1.0 + 4.0 * storm)
+	# Shader globals: wind picks up with the weather; cloud shadows drift over the land.
+	var wind := 0.7 + 0.8 * cloud + 2.2 * storm
+	_wind = lerpf(_wind, wind, minf(1.0, delta * 0.5))
+	RenderingServer.global_shader_parameter_set("wind_strength", _wind)
+	var shadow_k := 0.0 if Settings.effects == 0 else clampf(0.22 + 0.25 * cloud - 0.4 * storm, 0.0, 0.5)
+	RenderingServer.global_shader_parameter_set("cloud_shadow", shadow_k)
+	if Game.speed > 0.0:
+		_cloud_offset += Vector2(0.004, 0.0025) * delta * (1.0 + _wind)
+	RenderingServer.global_shader_parameter_set("cloud_offset", _cloud_offset)
+	# The sky is only repainted when the weather or light has visibly moved on.
 	var mix := cloud * 0.6 + storm * 0.4
-	if absf(mix - _sky_cloud) > 0.03:
+	if absf(mix - _sky_cloud) > 0.03 or absf(golden - _sky_golden) > 0.04:
 		_sky_cloud = mix
+		_sky_golden = golden
 		var grey := Color(0.5, 0.53, 0.57).lerp(Color(0.3, 0.32, 0.36), storm)
-		sky_mat.sky_top_color = Color(0.32, 0.52, 0.82).lerp(grey, mix)
-		var horizon := Color(0.72, 0.8, 0.88).lerp(grey.lightened(0.15), mix)
+		var top := Color(0.24, 0.47, 0.82).lerp(Color(0.3, 0.36, 0.62), golden * 0.7)
+		var horizon := Color(0.7, 0.82, 0.92).lerp(Color(0.98, 0.72, 0.5), golden * 0.8)
+		sky_mat.sky_top_color = top.lerp(grey, mix)
+		horizon = horizon.lerp(grey.lightened(0.15), mix)
 		sky_mat.sky_horizon_color = horizon
 		sky_mat.ground_horizon_color = horizon
-		sky_mat.ground_bottom_color = Color(0.25, 0.35, 0.42).lerp(grey.darkened(0.3), mix)
-		env.fog_light_color = Color(0.7, 0.78, 0.86).lerp(grey, mix)
+		sky_mat.ground_bottom_color = Color(0.2, 0.33, 0.42).lerp(grey.darkened(0.3), mix)
+		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(grey, mix)
+		Looks.water().set_shader_parameter("sky_col", horizon.lerp(top, 0.3))
 	rain.emitting = storm > 0.25 and Game.speed > 0.0
 	if rain.emitting:
 		rain.position = rig.target + Vector3(0, 28, 0)
@@ -283,17 +417,32 @@ func _add_water() -> void:
 	var size := Game.MAP_CELLS * Game.CELL
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(size + 1200.0, size + 1200.0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.1, 0.3, 0.42, 0.85)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.12
-	mat.metallic_specular = 0.6
+	var mat := Looks.water()
+	mat.set_shader_parameter("cells", float(terrain.n))
+	mat.set_shader_parameter("cell_size", Game.CELL)
+	mat.set_shader_parameter("water_level", Game.WATER_LEVEL - 0.02)
+	Looks.terrain().set_shader_parameter("water_level", Game.WATER_LEVEL)
+	_update_height_texture()
+	terrain.heights_changed.connect(func(_r: Rect2i) -> void: _height_dirty = true)
 	plane.material = mat
 	var mi := MeshInstance3D.new()
 	mi.mesh = plane
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = Vector3(size * 0.5, Game.WATER_LEVEL - 0.02, size * 0.5)
 	add_child(mi)
+
+
+## The water shader reads the terrain's heights from a float texture to colour
+## deep and shallow water and to put foam on the shore.
+func _update_height_texture() -> void:
+	_height_dirty = false
+	var side := terrain.n + 1
+	var img := Image.create_from_data(side, side, false, Image.FORMAT_RF, terrain.heights.to_byte_array())
+	if _height_tex == null:
+		_height_tex = ImageTexture.create_from_image(img)
+		Looks.water().set_shader_parameter("height_tex", _height_tex)
+	else:
+		_height_tex.update(img)
 
 
 func _add_rain() -> void:
@@ -361,13 +510,12 @@ func _update_ring() -> void:
 	ring.scale = Vector3(radius, 1.0, radius)
 
 
+## The demo park's entrance, on the flat landing area the terrain generator leaves.
 func _place_entrance() -> void:
-	var ec := Vector2i(Game.MAP_CELLS / 2, 7)
-	map.entrance_cell = ec
-	BuildTool.spawn_building("entrance", ec + Vector2i(-1, -2))
+	BuildTool.place_entrance(LANDING + Vector2i(-1, -2))
 	var cells: Array[Vector2i] = []
-	for z in range(ec.y, ec.y + 6):
-		cells.append(Vector2i(ec.x, z))
+	for z in range(LANDING.y, LANDING.y + 6):
+		cells.append(Vector2i(LANDING.x, z))
 	map.add_paths(cells)
 
 
@@ -375,7 +523,7 @@ func _scatter_trees(seed_value: int) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value + 101
 	noise.frequency = 0.06
-	var ec := map.entrance_cell
+	var ec := LANDING
 	for z in map.n:
 		for x in map.n:
 			var c := Vector2i(x, z)
@@ -419,7 +567,8 @@ func _build_demo() -> void:
 	var cx := Game.MAP_CELLS / 2
 	terrain.blend_rect(Rect2i(cx - 22, 8, 46, 38), 1.8, 5.0)
 	terrain.apply_brush(Vector2(cx - 11, 23), 3.5, "flatten", 1.0, -1.4)
-	terrain.apply_brush(Vector2(cx + 13, 23), 3.0, "flatten", 1.0, -1.4)
+	if not _args.has("drypen"):
+		terrain.apply_brush(Vector2(cx + 13, 23), 3.0, "flatten", 1.0, -1.4)
 	map.add_paths(_line(Vector2i(cx, 13), Vector2i(cx, 41)))
 	var b0 := Vector2i(cx + 2, 18)
 	_fence_rect(Vector2i(cx - 18, 18), Vector2i(cx - 2, 38))
@@ -444,18 +593,136 @@ func _build_demo() -> void:
 	track.append_array(_line(Vector2i(cx - 13, 30), Vector2i(cx - 3, 30)))
 	track.append_array(_line(Vector2i(cx - 3, 31), Vector2i(cx - 3, 39)))
 	map.add_tracks(track)
+	# A guest street south of the enclosures with one of each newer building.
+	map.add_paths(_line(Vector2i(cx + 1, 41), Vector2i(cx + 24, 41)))
+	var street := ["drinks_stand", "restaurant", "picnic_area", "garden", "cleaning_hut", "fossil_museum", "resort", "maintenance"]
+	var sx := cx + 2
+	for k in street.size():
+		var t: String = street[k]
+		var south := k % 2 == 1
+		var b := _buy_building(t, Vector2i(sx, 42 if south else 39), t != "maintenance", false)
+		if b != null and south:
+			sx = b.origin.x + b.size.x + 1
 	var growth := 0.0 if _args.has("juveniles") else 1.0
 	var herd: Array[Dinosaur] = []
 	for i in 4:
 		herd.append(BuildTool.spawn_dino("edmontosaurus", Vector2i(cx - 12 + i * 2, 26 + (i % 2) * 2), 1.0, growth))
 	var allo := BuildTool.spawn_dino("allosaurus", Vector2i(cx + 10, 26), 1.0, growth)
 	map.ensure_regions()
+	if _args.has("move-entrance"):
+		# Re-site the gate west of the main path, facing east, and join it up.
+		BuildTool.place_entrance(Vector2i(cx - 9, 8), 1)
+		map.add_paths(_line(Vector2i(cx - 6, 9), Vector2i(cx - 1, 9)))
 	if _args.has("breach"):
 		for z in range(24, 30):
 			map.remove_fence(Vector3i(b0.x, z, 1), true)
 		allo.hunger = 0.7
 	if _args.has("sick"):
 		herd[0].make_sick()
+
+
+# --- From-scratch economy test ------------------------------------------------
+# A scripted player builds a modest starter park on a new map, paying full price
+# for everything (including terraforming), then hatches Edmontosaurus as money
+# allows. This, not the free --demo park, is what the economy is tuned against.
+
+func _pay(amount: int, category := "Construction") -> bool:
+	if Game.spend(amount, category, true):
+		_scratch_spent += amount
+		return true
+	return false
+
+
+func _buy_paths(cells: Array[Vector2i]) -> void:
+	var ok: Array[Vector2i] = []
+	for c in cells:
+		if map.can_place_path(c):
+			ok.append(c)
+	if _pay(ok.size() * Game.COST_PATH):
+		map.add_paths(ok)
+
+
+func _buy_fence_rect(p: Vector2i, q: Vector2i) -> void:
+	var edges: Array[Vector3i] = []
+	for pair: Array in [[p, Vector2i(q.x, p.y)], [Vector2i(q.x, p.y), q], [q, Vector2i(p.x, q.y)], [Vector2i(p.x, q.y), p]]:
+		for e in map.fence_line_edges(pair[0], pair[1]):
+			if map.can_place_fence(e):
+				edges.append(e)
+	if _pay(edges.size() * Game.COST_FENCE):
+		map.add_fences(edges)
+
+
+## Terraforming, charged like the brush tool: $10 per step, a step moving about 3 m of height in total.
+func _buy_terrain(edit: Callable) -> void:
+	var before := terrain.heights.duplicate()
+	edit.call()
+	var moved := 0.0
+	for i in before.size():
+		moved += absf(terrain.heights[i] - before[i])
+	_pay(ceili(moved / 3.0) * Game.COST_TERRAIN)
+
+
+## Buys a building at the first valid spot near `want`.
+func _buy_building(type: String, want: Vector2i, needs_path := true, pay := true) -> Building:
+	var size := Building.footprint(type, 0)
+	for radius in 4:
+		for dz in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				if maxi(absi(dx), absi(dz)) != radius:
+					continue
+				var o := want + Vector2i(dx, dz)
+				if not map.footprint_ok(o, size):
+					continue
+				if needs_path and not map.footprint_touches_path(o, size):
+					continue
+				if not pay or _pay(int(Game.BUILDINGS[type]["cost"])):
+					return BuildTool.spawn_building(type, o)
+				return null
+	print("SCRATCH could not place ", type)
+	return null
+
+
+func _build_scratch() -> void:
+	var cx := LANDING.x
+	BuildTool.place_entrance(LANDING + Vector2i(-1, -2))
+	# Level a site north of the gate and dig a pond for the herd.
+	_buy_terrain(func() -> void: terrain.blend_rect(Rect2i(cx - 20, 8, 34, 26), 1.6, 4.0))
+	_scratch_pen = Vector2i(cx - 10, 20)
+	_buy_terrain(func() -> void: terrain.apply_brush(Vector2(_scratch_pen.x - 3, _scratch_pen.y + 4), 3.0, "flatten", 1.0, -1.4))
+	_buy_paths(_line(Vector2i(cx, LANDING.y + 1), Vector2i(cx, 32)))
+	# One 20 x 20 enclosure west of the path: room for 8 Edmontosaurus.
+	_buy_fence_rect(Vector2i(cx - 21, 11), Vector2i(cx - 1, 31))
+	_buy_building("herbivore_feeder", _scratch_pen + Vector2i(4, -4), false)
+	_buy_building("hatchery", Vector2i(cx + 3, 10), false)
+	_buy_building("food_stand", Vector2i(cx + 1, 14))
+	_buy_building("restroom", Vector2i(cx + 1, 18))
+	_buy_building("viewing_platform", Vector2i(cx - 1, 22) + Vector2i(1, 0))
+	_buy_building("drinks_stand", Vector2i(cx + 1, 16))
+	_buy_building("picnic_area", Vector2i(cx + 1, 20))
+	print("SCRATCH starter park cost $%d" % _scratch_spent)
+
+
+func _scratch_step() -> void:
+	var r := Game.research
+	for sp: String in r.hatchlings.duplicate():
+		if r.take_ready(sp):
+			var c := map.nearest_walkable(_scratch_pen + Vector2i(randi_range(-4, 4), randi_range(-4, 4)))
+			BuildTool.spawn_dino(sp, c, float(r.genome[sp]), 0.0)
+	var herd := 0
+	for d in Game.dinosaurs:
+		if not d.dead:
+			herd += 1
+	herd += r.eggs.size() + r.hatchlings.size()
+	# A sensible player adds cleaners and mechanics once the herd is in.
+	if Game.day >= 2 and Game.count_buildings("cleaning") == 0 and Game.money > 30000:
+		_buy_building("cleaning_hut", Vector2i(LANDING.x + 1, 24))
+	if Game.day >= 2 and Game.count_buildings("maintenance") == 0 and Game.money > 40000:
+		_buy_building("maintenance", Vector2i(LANDING.x + 4, 28), false)
+	if Game.day >= 4 and Game.count_buildings("resort") == 0 and Game.money > 150000:
+		_buy_building("resort", Vector2i(LANDING.x + 2, 31))
+	# Keep $15k in reserve; grow the herd to what the enclosure can hold.
+	if herd < 8 and Game.money > 6000 + 15000 and r.hatch_problem("edmontosaurus") == "":
+		r.hatch("edmontosaurus")
 
 
 ## Sends dig teams and hatches whatever the labs unlock, releasing hatchlings
@@ -531,6 +798,32 @@ func _report_day(day: int) -> void:
 			print("  %s %s loose=%s carried=%s sleep=%.0f home=%s home_public=%s cell=%s hunger=%.2f health=%.2f" % [d.display_name, d.state_name(), d.loose, d.carried, d.sleep_left, d.home_cell, home_public, d.cell(), d.hunger, d.health])
 		for v in Game.staff.vehicles:
 			print("  jeep %s: %s phase=%s" % [v.kind, v.status, v.phase])
+	if _args.has("scratch"):
+		var parts: Array[String] = []
+		for k: String in Game.finance_yesterday:
+			parts.append("%s %+d" % [k, int(Game.finance_yesterday[k])])
+		print("  yesterday: ", ", ".join(parts))
+		var rep := ParkSim.report()
+		print("  attraction %.1f cap %d arrivals/day %d" % [rep["attraction"], rep["cap"], roundi(float(rep["rate"]) * Game.DAY_LENGTH)])
+	if _args.has("guests"):
+		print(hud.guests_tooltip())
+	if _args.has("scratch") or _args.has("crowd"):
+		var staying := 0
+		for v in Game.visitors:
+			if v.staying:
+				staying += 1
+		var ls := map.litter_stats()
+		var broken_b := 0
+		for b in Game.buildings:
+			if b.broken:
+				broken_b += 1
+		print("  resort guests %d, littered tiles %d%%, broken buildings %d, cleaners %d, frame %.2f ms (max %.1f)" % [staying, roundi(ls.y * 100.0), broken_b, Game.staff.cleaners.size(), _frame_ms_avg, _frame_ms_max])
+		_frame_ms_max = 0.0
+		var shown := 0
+		for v in Game.visitors:
+			if v.staying and shown < 3:
+				shown += 1
+				print("    %s (%s %s): %d nights: %s" % [v.display_name, v.age_group, v.origin, v.nights, "; ".join(v.stay_reasons)])
 	if _args.has("feedback"):
 		var s := Game.feedback_summary()
 		print("  parts: ", s["parts"])

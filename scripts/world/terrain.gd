@@ -229,6 +229,7 @@ func _build_chunk(c: Vector2i) -> void:
 	var mi: MeshInstance3D = _chunks.get(c)
 	if mi == null:
 		mi = MeshInstance3D.new()
+		mi.material_override = Looks.terrain()
 		add_child(mi)
 		_chunks[c] = mi
 		mi.mesh = ArrayMesh.new()

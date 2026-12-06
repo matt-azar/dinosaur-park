@@ -9,17 +9,8 @@ var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
 
-static var _material: StandardMaterial3D
-
-
-static func shared_material() -> StandardMaterial3D:
-	if _material == null:
-		_material = StandardMaterial3D.new()
-		_material.vertex_color_use_as_albedo = true
-		_material.vertex_color_is_srgb = true
-		_material.roughness = 1.0
-		_material.metallic_specular = 0.15
-	return _material
+static func shared_material() -> Material:
+	return Looks.world()
 
 
 ## Adds one triangle. If `outward` is given, the winding is fixed so the face

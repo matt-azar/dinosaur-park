@@ -1,0 +1,65 @@
+class_name IconButton
+extends Button
+## A small button with a vector icon drawn in code (so it never depends on the
+## font having the glyph): pause, play, fast, faster, menu, close, camera, help.
+
+var icon_kind := ""
+var badge := 0          # a red count in the corner when > 0
+
+
+func _init(kind := "", tip := "") -> void:
+	icon_kind = kind
+	tooltip_text = tip
+	focus_mode = Control.FOCUS_NONE
+	custom_minimum_size = Vector2(34, 30)
+
+
+func set_badge(n: int) -> void:
+	if n != badge:
+		badge = n
+		queue_redraw()
+
+
+func _draw() -> void:
+	var c := size * 0.5
+	var col := get_theme_color("font_pressed_color" if button_pressed else "font_color")
+	if disabled:
+		col = Color(col, 0.4)
+	var s := 7.0
+	match icon_kind:
+		"pause":
+			draw_rect(Rect2(c + Vector2(-s * 0.8, -s), Vector2(s * 0.55, s * 2.0)), col)
+			draw_rect(Rect2(c + Vector2(s * 0.25, -s), Vector2(s * 0.55, s * 2.0)), col)
+		"play":
+			_tri(c + Vector2(-s * 0.5, 0), s, col)
+		"fast":
+			_tri(c + Vector2(-s * 0.95, 0), s * 0.85, col)
+			_tri(c + Vector2(s * 0.05, 0), s * 0.85, col)
+		"faster":
+			_tri(c + Vector2(-s * 1.35, 0), s * 0.7, col)
+			_tri(c + Vector2(-s * 0.45, 0), s * 0.7, col)
+			_tri(c + Vector2(s * 0.45, 0), s * 0.7, col)
+		"menu":
+			for k in 3:
+				draw_rect(Rect2(c + Vector2(-s, -s * 0.8 + k * s * 0.7), Vector2(s * 2.0, 2.0)), col)
+		"close":
+			draw_line(c + Vector2(-s * 0.7, -s * 0.7), c + Vector2(s * 0.7, s * 0.7), col, 2.0, true)
+			draw_line(c + Vector2(-s * 0.7, s * 0.7), c + Vector2(s * 0.7, -s * 0.7), col, 2.0, true)
+		"camera":
+			draw_rect(Rect2(c + Vector2(-s, -s * 0.55), Vector2(s * 2.0, s * 1.4)), col, false, 2.0)
+			draw_circle(c + Vector2(0, 0.15 * s), s * 0.4, col, false, 2.0)
+			draw_rect(Rect2(c + Vector2(-s * 0.4, -s * 0.85), Vector2(s * 0.8, s * 0.3)), col)
+		"help":
+			draw_arc(c + Vector2(0, -s * 0.3), s * 0.5, PI, TAU + PI * 0.4, 10, col, 2.0, true)
+			draw_line(c + Vector2(s * 0.18, s * 0.05), c + Vector2(0, s * 0.45), col, 2.0, true)
+			draw_circle(c + Vector2(0, s * 0.85), 1.6, col)
+	if badge > 0:
+		var p := Vector2(size.x - 7, 7)
+		draw_circle(p, 7.0, Color(0.85, 0.25, 0.2))
+		var f := get_theme_default_font()
+		var t := str(mini(badge, 9))
+		draw_string(f, p + Vector2(-3.5, 4.5), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
+
+
+func _tri(left: Vector2, s: float, col: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([left + Vector2(0, -s), left + Vector2(s * 1.3, 0), left + Vector2(0, s)]), col)

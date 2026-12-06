@@ -19,11 +19,13 @@ var number := 0
 var variant := 0
 var hunger := 0.2
 var thirst := 0.2
+var _thirst_warned := false
 var comfort := 0.8
 var health := 1.0
 var growth := 1.0        # 0..1, hatchling to adult
 var age := 0.0           # days
 var genome := 1.0        # 0.5..1, fixed at hatching
+var life_factor := 1.0   # this animal's natural lifespan relative to its species
 var sick := false
 var state := State.IDLE
 var loose := false
@@ -36,6 +38,7 @@ var sleep_left := 0.0
 var home_cell := ParkMap.NO_CELL
 
 var model: DinoModel
+var _fx_t := 0.0
 var _route: Array[Vector3] = []
 var _route_version := -1
 var _goal_cell := ParkMap.NO_CELL
@@ -59,11 +62,13 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	display_name = "%s #%d" % [data["name"], num]
 	variant = num % DinoModel.VARIANTS
 	genome = genome_value
+	life_factor = randf_range(0.85, 1.15)
 	growth = growth_value
 	model = DinoModel.new()
 	add_child(model)
 	model.build(sp, data, variant)
 	model.set_size(size())
+	Game.set_view_range(self)
 	position = pos
 	_heading = randf() * TAU
 	rotation.y = _heading
@@ -76,7 +81,7 @@ func to_dict() -> Dictionary:
 	return {
 		"species": species, "number": number, "x": position.x, "z": position.z, "heading": _heading,
 		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health,
-		"growth": growth, "age": age, "genome": genome, "sick": sick,
+		"growth": growth, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
 		"dead": dead, "carcass": carcass, "cause": cause_of_death, "dead_time": _dead_time,
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y],
 	}
@@ -90,6 +95,7 @@ func load_dict(d: Dictionary) -> void:
 	comfort = float(d.get("comfort", 0.8))
 	health = float(d.get("health", 1.0))
 	age = float(d.get("age", 0.0))
+	life_factor = float(d.get("life_factor", 1.0))
 	sick = bool(d.get("sick", false))
 	var h: Array = d.get("home", [-1, -1])
 	home_cell = Vector2i(int(h[0]), int(h[1]))
@@ -132,8 +138,11 @@ func wow() -> float:
 	return w
 
 
+## Natural lifespan in game days: the species' years, shortened by up to 60%
+## for an incomplete genome, and varied a little per animal. Illness, hunger,
+## thirst and injury can of course end it much sooner.
 func lifespan() -> float:
-	return float(data["life_days"]) * lerpf(0.4, 1.0, (genome - 0.5) * 2.0)
+	return float(data["life_years"]) * Game.DAYS_PER_YEAR * life_factor * lerpf(0.4, 1.0, (genome - 0.5) * 2.0)
 
 
 func cell() -> Vector2i:
@@ -160,6 +169,8 @@ func problems() -> Array[String]:
 		out.append("Hungry")
 	if thirst > 0.75:
 		out.append("Thirsty")
+	if not carried and not has_water():
+		out.append("No water")
 	if comfort < 0.35:
 		out.append("Unhappy")
 	if health < 0.4:
@@ -210,7 +221,18 @@ func _process(delta: float) -> void:
 	var look_yaw := 0.0
 	if _look != Vector3.INF and state != State.EAT and state != State.DRINK:
 		look_yaw = wrapf(atan2(_look.x - position.x, _look.z - position.z) - _heading, -PI, PI)
-	model.animate(dt, _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"]))), state == State.EAT or state == State.DRINK, look_yaw, false)
+	var speed_f := _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"])))
+	model.animate(dt, speed_f, state == State.EAT or state == State.DRINK, look_yaw, false)
+	_fx_t -= dt
+	if _fx_t <= 0.0 and Game.fx != null:
+		_fx_t = 0.18
+		var k := size() * maxf(0.7, float(data["bulk"]))
+		if speed_f > 1.3:
+			Game.fx.dust(position + Vector3(0, 0.2, 0), k)
+		elif state == State.DRINK and randf() < 0.35:
+			var fwd := Vector3(sin(_heading), 0, cos(_heading))
+			var p := position + fwd * 3.0 * size()
+			Game.fx.splash(Vector3(p.x, Game.WATER_LEVEL, p.z), k)
 
 
 func remove() -> void:
@@ -231,6 +253,11 @@ func _update_needs(dt: float) -> void:
 	if growth < 1.0:
 		growth = minf(1.0, growth + day_dt / Game.GROW_DAYS)
 		model.set_size(size())
+	if thirst > 0.75 and not _thirst_warned and not loose and not has_water():
+		_thirst_warned = true
+		Game.post("%s is thirsty and has no water. Dig a pond inside its enclosure (Terrain)." % display_name, "warn")
+	elif thirst < 0.5:
+		_thirst_warned = false
 	if hunger >= 1.0 or thirst >= 1.0:
 		health -= dt / 90.0
 	elif sick:
@@ -294,6 +321,9 @@ func _compute_comfort() -> float:
 	if predators > 0 and not is_carnivore():
 		c -= 0.35
 		notes.append("Predators in its enclosure")
+	if not has_water():
+		c -= 0.1
+		notes.append("No water to drink in its enclosure")
 	if hunger > 0.6 or thirst > 0.6:
 		c -= maxf(0.0, hunger - 0.6) * 0.6 + maxf(0.0, thirst - 0.6) * 0.6
 		notes.append("Hungry or thirsty")
@@ -441,6 +471,12 @@ func _go_eat() -> bool:
 		state = State.TO_FOOD
 		return true
 	return false
+
+
+## Whether there is water this animal can reach from where it stands.
+func has_water() -> bool:
+	var r := Game.map.region_of(cell())
+	return r >= 0 and not (Game.map.region_shore.get(r, PackedInt32Array()) as PackedInt32Array).is_empty()
 
 
 func _go_drink() -> bool:
