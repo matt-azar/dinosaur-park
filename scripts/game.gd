@@ -303,6 +303,9 @@ var dinosaurs: Array[Dinosaur] = []
 var visitors: Array[Visitor] = []
 var buildings: Array[Building] = []
 var selected: Object = null
+## Player-set prices by building type (shops, tours, museum, resort). Every
+## building of a type charges the same; types not listed use the fair price.
+var type_prices := {}
 
 ## Set before reloading the scene to load a saved park. Survives reset().
 var pending_load := {}
@@ -333,7 +336,21 @@ static func set_view_range(node: Node) -> void:
 			set_view_range(c)
 
 
+## What buildings of `type` charge.
+func price_of(type: String) -> int:
+	return int(type_prices.get(type, BUILDINGS[type].get("price", 0)))
+
+
+## Sets the price for every building of `type`, built now or later.
+func set_type_price(type: String, value: int) -> void:
+	type_prices[type] = value
+	for b in buildings:
+		if b.type == type:
+			b.price = value
+
+
 func reset() -> void:
+	type_prices = {}
 	money = START_MONEY
 	speed = 1.0
 	day = 1
@@ -364,6 +381,7 @@ func to_dict() -> Dictionary:
 		"finance_today": finance_today, "finance_yesterday": finance_yesterday,
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
+		"prices": type_prices,
 	}
 
 
@@ -382,6 +400,10 @@ func from_dict(d: Dictionary) -> void:
 		feedback.append(f)
 	_dino_counter = int(d.get("dino_counter", 0))
 	_visitor_counter = int(d.get("visitor_counter", 0))
+	type_prices = {}
+	var saved: Dictionary = d.get("prices", {})
+	for k: String in saved:
+		type_prices[k] = int(saved[k])
 	_update_rating()
 
 
@@ -521,6 +543,14 @@ func species_on_show() -> Dictionary:
 		if not d.dead:
 			out[d.species] = true
 	return out
+
+
+func count_buildings_of_type(type: String) -> int:
+	var n := 0
+	for b in buildings:
+		if b.type == type:
+			n += 1
+	return n
 
 
 func count_buildings(kind: String) -> int:

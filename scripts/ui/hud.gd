@@ -413,8 +413,8 @@ func _build_corner_tools(root: Control) -> void:
 	for line: String in [
 		"Left-click: inspect anything (with any tool). Double-click: follow it.",
 		"Right-click: use the build tool. Esc: back to inspecting.",
-		"Ctrl + left-drag or WASD: pan.   Mouse wheel: zoom.",
-		"Middle-drag or Alt + left-drag: orbit.   Q / E: turn.   Z / C: tilt.",
+		"Left-drag or WASD: pan.   Mouse wheel: zoom.",
+		"Ctrl + left-drag (or middle-drag): turn and tilt.   Q / E: turn.   Z / C: tilt.",
 		"V: top-down view.   Home: reset the view.   R: rotate a building.",
 		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.",
 		"Hotkeys: I inspect, P path, F fence, K tour track, T trees, X bulldoze.",
@@ -551,6 +551,34 @@ func _fill_park(body: VBoxContainer) -> void:
 		Game.entrance_fee = mini(FEE_MAX, Game.entrance_fee + FEE_STEP)
 		_fill_window(), "Raise the ticket price. Guests judge it against how much they enjoyed the park.")
 	_text(body, "Guests think about $%d is fair. Higher prices bring fewer guests and worse value ratings." % int(Game.FEE_ANCHOR), DIM)
+	_text(body, "")
+	_text(body, "Prices (each applies to every building of that type, including ones you build later):", DIM)
+	for key: String in Game.BUILDINGS:
+		var info: Dictionary = Game.BUILDINGS[key]
+		var fair := int(info.get("price", 0))
+		if fair <= 0:
+			continue
+		var prow := HBoxContainer.new()
+		body.add_child(prow)
+		var built := Game.count_buildings_of_type(key)
+		var name_l := _label(prow, "%s%s" % [info["name"], "" if built == 0 else "  (%d)" % built])
+		name_l.custom_minimum_size = Vector2(230, 0)
+		if built == 0:
+			name_l.modulate = DIM
+		var step := price_step(fair)
+		var cur := Game.price_of(key)
+		_button(prow, "-", func() -> void:
+			Game.set_type_price(key, maxi(0, Game.price_of(key) - step))
+			_fill_window(), "Lower the price.")
+		var pl := _label(prow, "$%d" % cur)
+		pl.custom_minimum_size = Vector2(60, 0)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var ratio := float(cur) / maxf(1.0, fair)
+		pl.modulate = BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD)
+		_button(prow, "+", func() -> void:
+			Game.set_type_price(key, mini(fair * 4, Game.price_of(key) + step))
+			_fill_window(), "Raise the price.")
+		_label(prow, "fair $%d" % fair).modulate = DIM
 	_text(body, "")
 	for line in guests_tooltip().split("\n"):
 		_text(body, line, DIM if line.begins_with("  ") else Color.WHITE)
@@ -700,16 +728,19 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		_label(row, "Price per night" if b.data.get("kind", "") == "resort" else "Price").custom_minimum_size = Vector2(110, 0)
 		var step := price_step(b.fair_price())
 		_button(row, "-", func() -> void:
-			b.price = maxi(0, b.price - step)
-			_update_info(), "Lower the price.")
+			Game.set_type_price(b.type, maxi(0, b.price - step))
+			_update_info(), "Lower the price at every %s." % b.data["name"])
 		var pl := _label(row, "$%d" % b.price)
 		pl.custom_minimum_size = Vector2(56, 0)
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var ratio := float(b.price) / maxf(1.0, b.fair_price())
 		pl.modulate = BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD)
 		_button(row, "+", func() -> void:
-			b.price = mini(b.fair_price() * 4, b.price + step)
-			_update_info(), "Raise the price.")
+			Game.set_type_price(b.type, mini(b.fair_price() * 4, b.price + step))
+			_update_info(), "Raise the price at every %s." % b.data["name"])
+		var same := Game.count_buildings_of_type(b.type)
+		if same > 1:
+			_text(body, "Applies to all %d of your %s buildings." % [same, b.data["name"]], DIM)
 		_text(body, "Guests think about $%d is fair. Tourists and happy guests pay more; above about %d%% of fair most refuse." % [b.fair_price(), 130], DIM)
 		_text(body, "Customers %d, turned away by price %d, takings $%s" % [b.customers, b.refusals, thousands(b.revenue)])
 	match b.data.get("kind", ""):

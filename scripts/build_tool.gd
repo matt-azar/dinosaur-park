@@ -24,6 +24,8 @@ var _hover_valid := false
 var _hover_point := Vector3.ZERO
 var _hover_cell := Vector2i.ZERO
 var _hover_vertex := Vector2i.ZERO
+var _left_pressed := false
+var _left_double := false
 var _dragging := false
 var _drag_cell := Vector2i.ZERO
 var _drag_vertex := Vector2i.ZERO
@@ -66,12 +68,19 @@ func start_move(d: Dinosaur) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		# Left-click always inspects (Ctrl and Alt + left-drag move the camera);
-		# right-click uses the current build tool.
-		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and not mb.alt_pressed and not mb.ctrl_pressed:
-			_update_hover(mb.position)
-			if _hover_valid:
-				_select_at(mb.double_click)
+		# A left click (press and release without dragging) always inspects;
+		# left-drag moves the camera. Right-click uses the current build tool.
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_left_pressed = true
+				_left_double = mb.double_click
+			elif _left_pressed:
+				_left_pressed = false
+				var rig := camera.get_parent() as CameraRig
+				if rig == null or not rig.was_dragged:
+					_update_hover(mb.position)
+					if _hover_valid:
+						_select_at(_left_double)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and tool != "select":
 			_update_hover(mb.position)
 			_on_press(mb.double_click)
@@ -518,7 +527,7 @@ func _refresh_preview() -> void:
 	if _hover_valid:
 		match tool:
 			"select":
-				hint = "Left-click a dinosaur, guest, jeep or building to inspect it; double-click to follow. Ctrl + left-drag pans. Pick a build tool below, then right-click to use it."
+				hint = "Click a dinosaur, guest, jeep or building to inspect it; double-click to follow. Drag to pan, Ctrl + drag to turn and tilt. Pick a build tool below, then right-click to use it."
 			"pond":
 				var r := ceili(BRUSH_RADIUS + 0.5)
 				for dz in range(-r, r):

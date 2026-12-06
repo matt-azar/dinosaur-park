@@ -15,10 +15,10 @@ An original dinosaur park management game (Godot 4, GDScript, full 3D).
 - `scripts/world/`: `terrain.gd` (height field, chunks, picking), `park_map.gd` (grid data, fences, paths, tour track, pathfinding graphs, regions), `park_visuals.gd` (fence mesh, tree MultiMeshes), `visitor_renderer.gd` (guests + blob shadows), `clutter.gd` (grass/flower/stone chunks near the camera), `effects.gd` (dust, splashes, fountain spray, birds; `Game.fx`), `litter_renderer.gd`.
 - `scripts/entities/`: `dinosaur.gd` + `dino_model.gd` (one skinned mesh per animal built by `util/skin_builder.gd`: lofted body, 3-bone tail, neck, head, thigh+shin per leg), `visitor.gd`, `building.gd`, `vehicle.gd` (ranger and tour jeeps).
 - Staff: `staff.gd` crews Ranger Stations (jeeps: tranquilize, treat), Maintenance Workshops (trucks: fences, broken-down buildings), Cleaning Huts (`entities/cleaner.gd`, sweep `map.litter`) and tour stations.
-- Guests (`visitor.gd`): names, age group, local/tourist, needs (hunger, thirst, bladder, energy), cash and spending, price judgement (`price_limit`), resort stays (`resort_plan` explains the nights). Buildings carry a player-set `price` (fair price = the data default).
+- Guests (`visitor.gd`): names, age group, local/tourist, needs (hunger, thirst, bladder, energy), cash and spending, price judgement (`price_limit`), resort stays (`resort_plan` explains the nights). Prices are per building type (`Game.type_prices`, `Game.set_type_price`, saved with Game); fair price = the data default.
 - Systems: `park_sim.gd` (guest arrivals), `staff.gd` (jeeps and ranger jobs), `research.gd` (expeditions, labs, hatching), `events.gd` (weather, illness, objectives), `save_system.gd`.
 - UI: `scripts/ui/hud.gd` (status top-left, management dock on the left with badges, speed top-right, build categories bottom with an item flyout only while building, inspector right, camera/help buttons bottom-right; `Settings.ui_scale`), `ui/icon_button.gd`, `scripts/ui/menu.gd` (Esc: tabs Game / Graphics / Interface / Controls), `build_tool.gd` (mouse tools and preview), `camera_rig.gd`.
-- Mouse: left-click always inspects; right-click uses the build tool; Ctrl + left-drag pans; Alt + left-drag or middle-drag orbits.
+- Mouse: left click (press and release without moving) always inspects; left-drag pans; Ctrl (or Alt) + left-drag and middle-drag orbit; right-click uses the build tool. `CameraRig.was_dragged` tells the build tool a press was a drag.
 
 ## Concepts
 - Grid is 128x128 cells of 2 m. Fences live on cell edges `Vector3i(x, z, dir)`.

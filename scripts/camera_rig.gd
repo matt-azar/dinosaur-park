@@ -1,9 +1,11 @@
 class_name CameraRig
 extends Node3D
 ## Orbiting strategy camera.
-##   Pan:    Ctrl + left-drag (the map follows the mouse), WASD / arrow keys
-##   Rotate: Q / E, middle-drag, or Alt + left-drag (left-right)
-##   Tilt:   Z / C or Page Up / Page Down, middle-drag or Alt + left-drag (up-down), Shift + wheel
+##   Pan:    left-drag (the map follows the mouse), WASD / arrow keys
+##   Rotate: Q / E, Ctrl + left-drag, middle-drag or Alt + left-drag (left-right)
+##   Tilt:   Z / C or Page Up / Page Down, Ctrl / Alt + left-drag or middle-drag (up-down), Shift + wheel
+## A left press only becomes a drag after the mouse moves a few pixels, so a
+## plain click still reaches the build tool as "inspect" (see `was_dragged`).
 ##   Zoom:   mouse wheel, + / -        Top-down view: V        Reset view: Home
 
 const MIN_PITCH := deg_to_rad(8.0)
@@ -23,6 +25,13 @@ var _want_pitch := DEFAULT_PITCH
 var _home_yaw := 0.0
 var _rotating := false
 var _panning := false
+var _left_down := false
+var _left_orbit := false
+var _press_pos := Vector2.ZERO
+## True if the current (or last) left press moved far enough to be a camera drag.
+var was_dragged := false
+
+const DRAG_START := 6.0
 
 
 func _ready() -> void:
@@ -89,11 +98,27 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_MIDDLE:
 				_rotating = mb.pressed
 			MOUSE_BUTTON_LEFT:
-				# Ctrl + left-drag pans; Alt + left-drag orbits (for touchpads without a middle button).
-				_panning = mb.pressed and mb.ctrl_pressed
-				_rotating = mb.pressed and mb.alt_pressed and not mb.ctrl_pressed
+				if mb.pressed:
+					_left_down = true
+					_left_orbit = mb.ctrl_pressed or mb.alt_pressed
+					_press_pos = mb.position
+					was_dragged = false
+				else:
+					_left_down = false
+					_panning = false
+					if _left_orbit:
+						_rotating = false
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
+		# A left press turns into a drag once the mouse has moved: plain = pan,
+		# Ctrl (or Alt) = orbit.
+		if _left_down and not was_dragged and mm.position.distance_to(_press_pos) > DRAG_START:
+			was_dragged = true
+			if _left_orbit:
+				_rotating = true
+			else:
+				_panning = true
+				_drag_pan(_press_pos, mm.position - mm.relative)
 		if _rotating:
 			_want_yaw -= mm.relative.x * 0.006
 			_want_pitch = clampf(_want_pitch + mm.relative.y * 0.005, MIN_PITCH, MAX_PITCH)

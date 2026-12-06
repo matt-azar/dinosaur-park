@@ -48,7 +48,7 @@ func setup(t: String, o: Vector2i, r := 0) -> void:
 	origin = o
 	rot = r % 4
 	size = footprint(t, rot)
-	price = int(data.get("price", 0))
+	price = Game.price_of(t)
 	position = Vector3(o.x * Game.CELL, Game.terrain.vh(o.x, o.y), o.y * Game.CELL)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _make_mesh()
@@ -93,7 +93,7 @@ func to_dict() -> Dictionary:
 
 func load_dict(d: Dictionary) -> void:
 	customers = int(d.get("customers", 0))
-	price = int(d.get("price", price))
+	price = Game.price_of(type) if Game.type_prices.has(type) else int(d.get("price", price))
 	revenue = int(d.get("revenue", 0))
 	refusals = int(d.get("refusals", 0))
 	set_broken(bool(d.get("broken", false)))
