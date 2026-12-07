@@ -92,7 +92,66 @@ func _signature(c: Vector2i) -> int:
 		for x in range(c.x * CHUNK, mini((c.x + 1) * CHUNK, map.n)):
 			var i := map.idx(x, z)
 			h = (h * 31 + map.path[i] + map.track[i] * 2 + map.tree[i] * 4 + (8 if map.bld[i] != null else 0) + map.road[i] * 16) & 0x7fffffff
+	h = (h * 31 + _grass_signature(c)) & 0x7fffffff
 	return h
+
+
+# --- Grass length (landscapers) ------------------------------------------------
+# Grounds keeps how long the grass has grown on each 4 x 4 block. Tufts on a
+# freshly cut block are short and sparse, and grow taller and denser over the
+# days until a landscaper mows them again; a garden nobody tends gets weeds.
+# Chunks are rebuilt when a block's stage (or a garden's state) changes.
+
+## The stages of the chunk's grass blocks and gardens, hashed.
+func _grass_signature(c: Vector2i) -> int:
+	if Game.staff == null:
+		return 0
+	var g := Game.staff.grounds
+	var h := 7
+	var b0 := c * (CHUNK / Grounds.BLOCK)
+	for bz in range(b0.y, mini(b0.y + CHUNK / Grounds.BLOCK, g.n)):
+		for bx in range(b0.x, mini(b0.x + CHUNK / Grounds.BLOCK, g.n)):
+			h = h * 5 + g.stage(bz * g.n + bx)
+	for gb in _gardens(c):
+		h = h * 3 + (1 if g.care(gb) < 0.35 else 0)
+	return h & 0x7fffffff
+
+
+## How tall (and how many) tufts grow on a cell: 0.45 just cut .. 1.15 long.
+func _grass_scale(x: int, z: int) -> float:
+	if Game.staff == null:
+		return 1.0
+	var g := Game.staff.grounds
+	var stage := float(g.stage(g.block_of(Vector2i(x, z)))) / float(Grounds.STAGES - 1)
+	return lerpf(0.45, 1.15, stage)
+
+
+## Gardens with a cell in chunk `c`.
+func _gardens(c: Vector2i) -> Array[Building]:
+	var out: Array[Building] = []
+	var r := Rect2i(c * CHUNK, Vector2i(CHUNK, CHUNK))
+	for b in Game.buildings:
+		if b.data.get("kind", "") == "decor" and r.has_point(b.origin):
+			out.append(b)
+	return out
+
+
+## Tall weeds round the edge of a neglected garden.
+func _weeds(c: Vector2i, origin: Vector3) -> void:
+	if Game.staff == null:
+		return
+	for b in _gardens(c):
+		if Game.staff.grounds.care(b) >= 0.35:
+			continue
+		for cell in b.cells():
+			for j in 3:
+				var r1 := Terrain._hash01(cell.x * 7 + j * 3, cell.y * 13 + j)
+				var r2 := Terrain._hash01(cell.x * 11 + j, cell.y * 5 + j * 7)
+				# Along the beds' edges, not over the fountain in the middle.
+				var wx := (cell.x + (0.08 + r1 * 0.2 if j % 2 == 0 else 0.72 + r1 * 0.2)) * Game.CELL
+				var wz := (cell.y + r2) * Game.CELL
+				var p := Vector3(wx, terrain.height_at(wx, wz), wz) - origin
+				_cards(p, r2 * TAU, 0.7, 0.75 + r1 * 0.4, Tex.F_TUFT, Rect2(0, 0, 1, 1), 0.7 + r2 * 0.2)
 
 
 func _build(c: Vector2i) -> void:
@@ -112,7 +171,8 @@ func _build(c: Vector2i) -> void:
 			if h < Game.WATER_LEVEL + 0.3:
 				continue
 			var steep := terrain.cell_slope(cell) > 2.4
-			var count := _density * (0.5 if map.tree[i] == 1 else 1.0)
+			var grass := _grass_scale(x, z)
+			var count := _density * (0.5 if map.tree[i] == 1 else 1.0) * minf(1.0, 0.35 + 0.65 * grass)
 			var whole := int(count)
 			if Terrain._hash01(x * 3 + 1, z * 5 + 2) < count - whole:
 				whole += 1
@@ -126,10 +186,11 @@ func _build(c: Vector2i) -> void:
 				var yaw := r3 * TAU
 				if steep or r3 < 0.04:
 					_stone(p, yaw, 0.18 + r1 * 0.25)
-				elif r3 < 0.13 and map.tree[i] == 0:
+				elif r3 < 0.13 and map.tree[i] == 0 and grass > 0.7:
 					_cards(p, yaw, 0.55, 0.55, Tex.F_FLOWERS, Rect2(float(int(r2 * 4.0) % 2) * 0.5, float(int(r2 * 4.0) / 2) * 0.5, 0.5, 0.5), 1.0)
 				else:
-					_cards(p, yaw, 0.75 + r1 * 0.5, 0.5 + r2 * 0.45, Tex.F_TUFT, Rect2(0, 0, 1, 1), 0.82 + r1 * 0.3)
+					_cards(p, yaw, 0.75 + r1 * 0.5, (0.5 + r2 * 0.45) * grass, Tex.F_TUFT, Rect2(0, 0, 1, 1), 0.82 + r1 * 0.3 + (1.0 - grass) * 0.12)
+	_weeds(c, origin)
 	var mi: MeshInstance3D = _chunks.get(c)
 	if mi == null:
 		mi = MeshInstance3D.new()

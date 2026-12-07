@@ -17,8 +17,26 @@ const TERRAIN_SIZE_MAX := 10
 const PAINT_SIZE_MAX := 6
 const POND_DEPTH := -1.6
 ## Building kinds that guests (or cleaners) reach from a path.
-const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance"]
-const HOTKEYS := {KEY_I: "select", KEY_P: "path", KEY_F: "fence", KEY_T: "tree", KEY_X: "bulldoze", KEY_K: "track"}
+const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "landscaping", "guest_services", "clinic"]
+## Tool hotkeys: key -> [tool, arg, what it is called in the help]. R is
+## contextual: while placing a building or the entrance it rotates it.
+## (WASD, Q/E, Z/C, V, M, Space, 1-3, Tab, F3, F5 and F9 belong to the camera and the game.)
+const HOTKEYS := {
+	KEY_I: ["select", "", "inspect"],
+	KEY_P: ["path", "", "path"],
+	KEY_R: ["road", "", "road"],
+	KEY_F: ["fence", "", "fence"],
+	KEY_H: ["fence", "high", "high-security fence"],
+	KEY_B: ["bridge", "foot", "footbridge"],
+	KEY_K: ["track", "", "tour track"],
+	KEY_T: ["tree", "", "trees"],
+	KEY_U: ["raise", "", "raise ground"],
+	KEY_J: ["lower", "", "lower ground"],
+	KEY_L: ["flatten", "", "level ground"],
+	KEY_O: ["pond", "", "dig pond"],
+	KEY_X: ["bulldoze", "", "bulldoze"],
+	KEY_DELETE: ["bulldoze", "", ""],
+}
 
 var camera: Camera3D
 var tool := "select"
@@ -142,11 +160,37 @@ func _unhandled_input(event: InputEvent) -> void:
 				Game.select(null)
 			else:
 				menu_requested.emit()
-		elif k.keycode == KEY_R:
+		elif k.keycode == KEY_R and (tool == "building" or tool == "entrance"):
 			rot = (rot + 1) % 4
 			_preview_key = ""
-		elif HOTKEYS.has(k.keycode):
-			set_tool(HOTKEYS[k.keycode])
+		elif HOTKEYS.has(k.keycode) and not k.ctrl_pressed and not k.alt_pressed:
+			var h: Array = HOTKEYS[k.keycode]
+			set_tool(h[0], h[1])
+
+
+## The hotkey letter for a tool ("" if none).
+static func hotkey_for(t: String, a: String) -> String:
+	for key: int in HOTKEYS:
+		var h: Array = HOTKEYS[key]
+		if h[0] == t and h[1] == a and String(h[2]) != "":
+			return OS.get_keycode_string(key)
+	return ""
+
+
+## A build-menu label with its hotkey: "Path (P)".
+static func with_hotkey(label: String, t: String, a: String) -> String:
+	var key := hotkey_for(t, a)
+	return label if key == "" else "%s (%s)" % [label, key]
+
+
+## "I inspect, P path, ...", for the help panel and the Controls tab.
+static func hotkey_help() -> String:
+	var bits: Array[String] = []
+	for key: int in HOTKEYS:
+		var h: Array = HOTKEYS[key]
+		if String(h[2]) != "":
+			bits.append("%s %s" % [OS.get_keycode_string(key), h[2]])
+	return ", ".join(bits) + ", Delete bulldoze"
 
 
 ## Grows or shrinks the current tool's area. False if the tool has no area.
@@ -336,6 +380,7 @@ func _commit_line() -> void:
 			Game.map.add_roads(cells)
 		_:
 			Game.map.add_paths(cells)
+	Audio.ui("ui_build")
 
 
 func bridge_kind() -> int:
@@ -354,6 +399,7 @@ func _commit_bridge() -> void:
 	var cells: Array[Vector2i] = plan["cells"]
 	if Game.spend(bridge_cost(cells.size())):
 		Game.map.add_bridge(cells, bridge_kind())
+		Audio.ui("ui_build")
 
 
 ## The straight strip a causeway drag covers (the longer axis wins).
@@ -423,6 +469,7 @@ func _commit_fence() -> void:
 		return
 	if Game.spend(edges.size() * int(ParkMap.FENCE_TYPES[kind]["cost"])):
 		map.add_fences(edges, kind)
+		Audio.ui("ui_build")
 
 
 func _paint() -> void:
@@ -446,6 +493,7 @@ func _paint() -> void:
 	var e := map.fence_edge_near(_hover_point, 0.7)
 	if e != ParkMap.NO_EDGE:
 		map.remove_fence(e)
+		Audio.ui("ui_bulldoze")
 		_last_paint = Vector2i(-99, -99)
 		return
 	var b := map.building_at(c)
@@ -458,6 +506,7 @@ func _paint() -> void:
 		if Game.selected == b:
 			Game.select(null)
 		b.queue_free()
+		Audio.ui("ui_bulldoze")
 		Game.earn(int(b.data["cost"]) / 2, "Refunds")
 		Game.post("Demolished %s (refund $%d)." % [b.display_name(), int(b.data["cost"]) / 2])
 	elif map.tree[map.idx_v(c)] == 1:
@@ -521,6 +570,7 @@ func _place_building() -> void:
 	if not Game.spend(int(info["cost"])):
 		return
 	spawn_building(arg, origin, rot)
+	Audio.ui("ui_build")
 	if info["kind"] == "tour" and not Game.map.footprint_touches_track(origin, Building.footprint(arg, rot)):
 		Game.post("Now lay tour track starting beside the station.", "info")
 
@@ -571,6 +621,7 @@ func _place_entrance() -> void:
 	if not Game.spend(_entrance_cost()):
 		return
 	place_entrance(origin, rot)
+	Audio.ui("ui_build")
 	if first:
 		Game.post("Park entrance built. Lay paths from its gate to lead guests into the park.", "good")
 	else:
@@ -734,6 +785,19 @@ func _select_at(follow: bool) -> void:
 		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 0.9:
 			best_t = t
 			best = c
+	for w in Game.staff.walkers():
+		var p := w.position + Vector3(0, 1.0, 0)
+		var t := (p - from).dot(dir)
+		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 0.9:
+			best_t = t
+			best = w
+	if Game.medical != null:
+		for u in Game.medical.units():
+			var p := u.position + Vector3(0, 1.5, 0)
+			var t := (p - from).dot(dir)
+			if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < (4.0 if u is Helicopter else 2.0):
+				best_t = t
+				best = u
 	if best == null:
 		for v in Game.visitors:
 			if v.hidden:

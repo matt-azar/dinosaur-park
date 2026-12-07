@@ -1,0 +1,147 @@
+class_name Grounds
+extends RefCounted
+## Grass and garden upkeep, kept by landscapers (Staff, `Gardener`).
+##
+## Grass grows everywhere, in blocks of BLOCK x BLOCK cells: each block only
+## remembers when it was last cut (`cut_at`, in game days), so growth costs
+## nothing per frame. Long grass on a block guests walk through looks untidy
+## and costs them stars (`untidy_at`, Visitor "Scenery"). Gardens (buildings of
+## kind "decor") need tending too: `care` falls from 1 to 0 over CARE_DAYS
+## after a gardener last saw to them. Clutter draws the grass cards taller and
+## denser the longer a block has grown (`stage`).
+
+const BLOCK := 4
+## Days for cut grass to grow back to full length.
+const GROW_DAYS := 4.0
+## Grass shorter than this looks fine; it is fully untidy at UNTIDY_FULL.
+const UNTIDY_FROM := 0.55
+const UNTIDY_FULL := 0.9
+## Grass on a new park (and an old save) starts this long.
+const START_LENGTH := 0.3
+## Days for a tended garden to become fully neglected.
+const CARE_DAYS := 2.5
+## Visual stages clutter draws (signature buckets).
+const STAGES := 4
+
+var n := 0          # blocks per side
+var cut_at := PackedFloat32Array()
+## Garden origin (Vector2i) -> day it was last tended.
+var tended_at := {}
+
+
+func setup(cells: int) -> void:
+	n = ceili(float(cells) / BLOCK)
+	cut_at = PackedFloat32Array()
+	cut_at.resize(n * n)
+	cut_at.fill(now() - START_LENGTH * GROW_DAYS)
+	tended_at = {}
+
+
+static func now() -> float:
+	return float(Game.day) + Game.day_time
+
+
+func block_of(c: Vector2i) -> int:
+	return clampi(c.y / BLOCK, 0, n - 1) * n + clampi(c.x / BLOCK, 0, n - 1)
+
+
+func block_cell(b: int) -> Vector2i:
+	return Vector2i((b % n) * BLOCK, (b / n) * BLOCK)
+
+
+## Grass length on a block, 0 (just cut) .. 1 (fully grown).
+func length(b: int) -> float:
+	return clampf((now() - cut_at[b]) / GROW_DAYS, 0.0, 1.0)
+
+
+func length_at(c: Vector2i) -> float:
+	return length(block_of(c))
+
+
+## How untidy the grass beside cell `c` looks, 0..1.
+func untidy_at(c: Vector2i) -> float:
+	return clampf((length_at(c) - UNTIDY_FROM) / (UNTIDY_FULL - UNTIDY_FROM), 0.0, 1.0)
+
+
+## 0..STAGES-1 for clutter (changes about once a day on a block).
+func stage(b: int) -> int:
+	return mini(STAGES - 1, int(length(b) * STAGES))
+
+
+func cut(b: int) -> void:
+	cut_at[b] = now()
+
+
+## How well kept a garden is, 1 (just tended) .. 0 (neglected).
+func care(g: Building) -> float:
+	if not tended_at.has(g.origin):
+		tended_at[g.origin] = now()
+	return clampf(1.0 - (now() - float(tended_at[g.origin])) / CARE_DAYS, 0.0, 1.0)
+
+
+func tend(g: Building) -> void:
+	tended_at[g.origin] = now()
+
+
+## Share of the blocks with a guest path on them, within `radius` cells of
+## `center` (the whole map if radius < 0), whose grass is untidy.
+func untidy_share(map: ParkMap, center := Vector2i.ZERO, radius := -1) -> float:
+	var seen := 0
+	var bad := 0
+	var lo := Vector2i.ZERO
+	var hi := Vector2i(n - 1, n - 1)
+	if radius >= 0:
+		lo = (center - Vector2i(radius, radius)).clamp(Vector2i.ZERO, Vector2i(map.n - 1, map.n - 1)) / BLOCK
+		hi = (center + Vector2i(radius, radius)).clamp(Vector2i.ZERO, Vector2i(map.n - 1, map.n - 1)) / BLOCK
+	for bz in range(lo.y, hi.y + 1):
+		for bx in range(lo.x, hi.x + 1):
+			var b := bz * n + bx
+			if has_path(map, b):
+				seen += 1
+				if length(b) > UNTIDY_FROM:
+					bad += 1
+	return float(bad) / maxf(1.0, seen)
+
+
+## True if any cell of block `b` is a guest path.
+func has_path(map: ParkMap, b: int) -> bool:
+	var o := block_cell(b)
+	for z in range(o.y, mini(o.y + BLOCK, map.n)):
+		var row := z * map.n
+		for x in range(o.x, mini(o.x + BLOCK, map.n)):
+			if map.path[row + x] == 1:
+				return true
+	return false
+
+
+## A path cell in block `b` (to stand on while mowing it), or NO_CELL.
+func path_cell(map: ParkMap, b: int) -> Vector2i:
+	var o := block_cell(b)
+	var mid := o + Vector2i(BLOCK / 2, BLOCK / 2)
+	var best := ParkMap.NO_CELL
+	var best_d := 1 << 30
+	for z in range(o.y, mini(o.y + BLOCK, map.n)):
+		for x in range(o.x, mini(o.x + BLOCK, map.n)):
+			if map.path[z * map.n + x] == 1 and map.visitor_graph.has_point(z * map.n + x):
+				var d := Vector2i(x, z).distance_squared_to(mid)
+				if d < best_d:
+					best_d = d
+					best = Vector2i(x, z)
+	return best
+
+
+func to_dict() -> Dictionary:
+	var gardens: Array = []
+	for o: Vector2i in tended_at:
+		gardens.append([o.x, o.y, float(tended_at[o])])
+	return {"n": n, "cut": Marshalls.raw_to_base64(cut_at.to_byte_array()), "gardens": gardens}
+
+
+func from_dict(d: Dictionary) -> void:
+	if int(d.get("n", -1)) == n and d.has("cut"):
+		var a := Marshalls.base64_to_raw(String(d["cut"])).to_float32_array()
+		if a.size() == n * n:
+			cut_at = a
+	tended_at = {}
+	for g: Array in d.get("gardens", []):
+		tended_at[Vector2i(int(g[0]), int(g[1]))] = float(g[2])

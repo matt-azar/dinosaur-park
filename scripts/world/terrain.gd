@@ -11,8 +11,14 @@ const CHUNK := 32
 const MIN_H := -6.0
 const MAX_H := 24.0
 ## What cell_surface can answer: bare land, a guest path, tour track, the
-## forest floor under a tree, worn ground under a building, or a road.
-enum { SURFACE_NONE, SURFACE_PATH, SURFACE_TRACK, SURFACE_TREES, SURFACE_WORN, SURFACE_ROAD }
+## forest floor under a tree, worn ground under a building, a road, a road
+## with a path across it (a zebra crossing), or a bridge (drawn by
+## ParkVisuals; the ground under it is plain, but paths and roads run on to it).
+enum { SURFACE_NONE, SURFACE_PATH, SURFACE_TRACK, SURFACE_TREES, SURFACE_WORN, SURFACE_ROAD, SURFACE_CROSSING, SURFACE_BRIDGE }
+## How the terrain shader is told what is laid on a cell (UV2.y = way * 256 +
+## other * 16 + joined): the kind of way, the neighbours (bits 1 west, 2 east,
+## 4 north, 8 south) it runs on into, and for a crossing the path neighbours.
+enum { WAY_NONE, WAY_PATH, WAY_ROAD, WAY_TRACK, WAY_CROSSING }
 
 var n := 0
 var cell := 2.0
@@ -355,33 +361,35 @@ func _build_chunk(c: Vector2i) -> void:
 	uv2.resize(total)
 	var o := 0
 	var order: Array[int] = [0, 1, cw + 1, 0, cw + 1, cw]
+	var nb: Array[int] = [-1, 1, -kw, kw]
 	for z in d:
 		for x in w:
-			var kind := kinds[(z + 1) * kw + x + 1]
+			var ki := (z + 1) * kw + x + 1
+			var kind := kinds[ki]
 			var base := z * cw + x
+			# Paths, roads and track: which way they run on, for edging,
+			# kerbs, road markings and ruts (see _way_code).
+			var way := 0.0
+			if kind == SURFACE_PATH or kind == SURFACE_ROAD or kind == SURFACE_CROSSING or kind == SURFACE_TRACK:
+				way = _way_code(kind, kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
 			for k in 6:
 				var i := base + order[k]
 				verts[o] = c_pos[i]
 				normals[o] = c_nrm[i]
 				var cu := c_uv[i]
 				var col := c_col[i]
-				var path := 0.0
+				var rock := c_rock[i]
 				col.a = 1.0
 				match kind:
-					SURFACE_ROAD:
-						# Tarmac: the vertex alpha is the road weight (0 = road).
-						col = Color(0.5, 0.5, 0.5, 0.0)
-					SURFACE_PATH:
-						path = 1.0
-						col = Color(0.5, 0.5, 0.5)
-					SURFACE_TRACK:
-						cu.x = 1.0
-						col = Color(0.4, 0.38, 0.36)
+					SURFACE_ROAD, SURFACE_PATH, SURFACE_CROSSING, SURFACE_TRACK:
+						col = Color(0.5 + (col.r - 0.5) * 0.25, 0.5 + (col.g - 0.5) * 0.25, 0.5 + (col.b - 0.5) * 0.25)
+						cu = Vector2.ZERO
+						rock = 0.0
 					SURFACE_WORN:
 						cu.x = maxf(cu.x, 0.7)
 				colors[o] = col
 				uv[o] = cu
-				uv2[o] = Vector2(c_rock[i], path)
+				uv2[o] = Vector2(rock, way)
 				o += 1
 	var mi: MeshInstance3D = _chunks.get(c)
 	if mi == null:
@@ -400,6 +408,35 @@ func _build_chunk(c: Vector2i) -> void:
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+
+
+## The UV2.y code of a path, road, crossing or track cell from what lies on
+## its four neighbours (west, east, north, south).
+static func _way_code(kind: int, w: int, e: int, nn: int, s: int) -> float:
+	var way := WAY_PATH
+	match kind:
+		SURFACE_ROAD:
+			way = WAY_ROAD
+		SURFACE_CROSSING:
+			way = WAY_CROSSING
+		SURFACE_TRACK:
+			way = WAY_TRACK
+	var joined := 0
+	var other := 0
+	var bit := 1
+	for k: int in [w, e, nn, s]:
+		if k == SURFACE_BRIDGE or k == SURFACE_CROSSING:
+			joined |= bit
+		elif way == WAY_PATH and k == SURFACE_PATH:
+			joined |= bit
+		elif (way == WAY_ROAD or way == WAY_CROSSING) and k == SURFACE_ROAD:
+			joined |= bit
+		elif way == WAY_TRACK and k == SURFACE_TRACK:
+			joined |= bit
+		elif way == WAY_CROSSING and k == SURFACE_PATH:
+			other |= bit
+		bit <<= 1
+	return float(way * 256 + other * 16 + joined)
 
 
 static func _hash01(x: int, z: int) -> float:

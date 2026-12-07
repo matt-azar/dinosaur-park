@@ -64,16 +64,50 @@ func _all_chunks() -> Array:
 
 
 ## Where a fence stands at a corner: on the ground, or on the water surface
-## where the ground is under water (the posts go on down to the bed, `_piles`).
+## where the ground is under water (a concrete pier carries it up from the
+## bed, `_pier`).
 func _corner(v: Vector2i) -> Vector3:
 	return Vector3(v.x * Game.CELL, maxf(terrain.vh(v.x, v.y), Game.WATER_LEVEL), v.y * Game.CELL)
 
 
-## Posts carried down from the water surface to the bed at a corner under water.
-func _pile(mb: MeshBuilder, v: Vector2i, p: Vector3, width: float, col: Color) -> void:
+const _TIMBER := Color(0.55, 0.42, 0.29)
+const _RAIL := Color(0.66, 0.68, 0.7)
+const _WIRE := Color(0.45, 0.47, 0.5)
+const _HURT := Color(0.85, 0.3, 0.15)
+const _GATE := Color(0.93, 0.72, 0.16)
+const _CONCRETE := Color(0.68, 0.67, 0.63)
+const _STEEL := Color(0.47, 0.49, 0.52)
+const _DARK := Color(0.16, 0.16, 0.17)
+const _WEED := Color(0.27, 0.31, 0.22)
+
+
+## A concrete pier from the bed up to just above the water under a fence
+## post standing in water, green-stained where the water laps it.
+func _pier(mb: MeshBuilder, v: Vector2i, p: Vector3, width: float) -> void:
 	var bed := terrain.vh(v.x, v.y)
-	if bed < p.y - 0.05:
-		mb.add_box(Transform3D(Basis(), Vector3(p.x, (bed + p.y) * 0.5 - 0.1, p.z)), Vector3(width, p.y - bed + 0.2, width), col)
+	if bed >= p.y - 0.05:
+		return
+	var top := p.y + 0.15
+	var w := width + 0.14
+	mb.mat = Tex.S_CONCRETE
+	mb.add_box(Transform3D(Basis(), Vector3(p.x, (bed + top) * 0.5 - 0.1, p.z)), Vector3(w, top - bed + 0.2, w), _CONCRETE.darkened(0.12), MeshBuilder.NO_BOTTOM)
+	mb.mat = Tex.S_PLAIN
+	mb.add_box(Transform3D(Basis(), Vector3(p.x, p.y - 0.12, p.z)), Vector3(w + 0.03, 0.34, w + 0.03), _WEED, MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
+
+
+## A post standing at fence corner `v` (top `height` above `p`), on a
+## concrete foot on land or a pier in water, with a cap.
+func _post(mb: MeshBuilder, v: Vector2i, p: Vector3, width: float, height: float, col: Color, timber: bool) -> void:
+	_pier(mb, v, p, width)
+	if p.y <= Game.WATER_LEVEL + 0.01 and terrain.vh(v.x, v.y) < p.y - 0.05:
+		p.y += 0.15
+	else:
+		mb.mat = Tex.S_CONCRETE
+		mb.add_box(Transform3D(Basis(), p + Vector3(0, 0.04, 0)), Vector3(width + 0.16, 0.28, width + 0.16), _CONCRETE, MeshBuilder.NO_BOTTOM)
+	mb.mat = Tex.S_WOOD if timber else Tex.S_METAL
+	mb.add_box(Transform3D(Basis(), p + Vector3(0, height * 0.5, 0)), Vector3(width, height, width), col, MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
+	mb.mat = Tex.S_METAL
+	mb.add_box(Transform3D(Basis(), p + Vector3(0, height + 0.05, 0)), Vector3(width + 0.07, 0.1, width + 0.07), _DARK, MeshBuilder.NO_BOTTOM)
 
 
 func _rebuild_fences() -> void:
@@ -112,37 +146,16 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 			_fence_chunks.erase(c)
 		return
 	var mb := MeshBuilder.new()
-	mb.mat = Tex.S_METAL
-	var post_col := Color(0.42, 0.44, 0.47)
-	var rail_col := Color(0.6, 0.63, 0.66)
-	var hurt_col := Color(0.85, 0.3, 0.15)
-	var gate_col := Color(0.9, 0.7, 0.2)
-	var concrete := Color(0.66, 0.65, 0.62)
-	var hazard := Color(0.95, 0.78, 0.15)
 	var posts := {}
 	for e in edges:
 		var v := map.edge_vertices(e)
 		var a := _corner(v[0])
 		var b := _corner(v[1])
 		var hp := map.edge_hp(e) / map.edge_max_hp(e)
-		var gate := map.is_gate(e)
 		if map.edge_kind(e) == ParkMap.FENCE_HIGH:
-			_high_fence(mb, e, a, b, hp, gate, posts)
-			continue
-		var rc := rail_col if hp > 0.99 else rail_col.lerp(hurt_col, 1.0 - hp)
-		if gate:
-			rc = gate_col
-		for i in 2:
-			if gate or not posts.has(v[i]):
-				posts[v[i]] = true
-				var p := a if i == 0 else b
-				var ph := 4.4 if gate else 3.4
-				mb.add_box(Transform3D(Basis(), p + Vector3(0, ph * 0.5 - 0.2, 0)), Vector3(0.28, ph, 0.28), gate_col.darkened(0.3) if gate else post_col)
-				_pile(mb, v[i], p, 0.28, post_col)
-		if gate:
-			mb.add_beam(a + Vector3(0, 4.0, 0), b + Vector3(0, 4.0, 0), 0.2, 0.3, gate_col)
-		for h: float in [0.8, 1.7, 2.6]:
-			mb.add_beam(a + Vector3(0, h, 0), b + Vector3(0, h, 0), 0.1, 0.14, rc)
+			_high_fence(mb, e, a, b, hp, map.is_gate(e), posts)
+		else:
+			_basic_fence(mb, e, a, b, hp, map.is_gate(e), posts)
 	for b in bridges:
 		_bridge_cell(mb, b)
 	mb.mat = Tex.S_METAL
@@ -150,7 +163,7 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 		var high := int(map.broken.get(e, 0)) == ParkMap.FENCE_HIGH
 		var v := map.edge_vertices(e)
 		for i in 2:
-			mb.add_box(Transform3D(Basis(Vector3.FORWARD, 0.5), _corner(v[i]) + Vector3(0, 0.4, 0)), Vector3(0.44, 1.8, 0.44) if high else Vector3(0.28, 1.2, 0.28), hurt_col.darkened(0.3))
+			mb.add_box(Transform3D(Basis(Vector3.FORWARD, 0.5), _corner(v[i]) + Vector3(0, 0.4, 0)), Vector3(0.44, 1.8, 0.44) if high else Vector3(0.28, 1.2, 0.28), _HURT.darkened(0.3))
 	if mi == null:
 		mi = MeshInstance3D.new()
 		mi.mesh = ArrayMesh.new()
@@ -160,14 +173,105 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 	mb.commit(mi.mesh as ArrayMesh)
 
 
-## One cell of bridge: deck, side rails and piles down to the bed. Footbridges
-## are timber with a hand rail; road bridges concrete with a steel barrier.
+## An ordinary section: stained timber posts on concrete feet (piers in
+## water), three galvanised rails and two wires between them. A rail
+## reddens as the section is damaged.
+func _basic_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float, gate: bool, posts: Dictionary) -> void:
+	var v := map.edge_vertices(e)
+	for i in 2:
+		if not posts.has(v[i]):
+			posts[v[i]] = true
+			_post(mb, v[i], a if i == 0 else b, 0.26, 3.2, _TIMBER, true)
+	if gate:
+		_gate(mb, a, b, 3.2, 0.26, false)
+		return
+	var hurt := 1.0 - hp if hp < 0.99 else 0.0
+	mb.mat = Tex.S_METAL
+	for h: float in [0.75, 1.65, 2.55]:
+		var up := Vector3(0, h, 0)
+		mb.add_bar(a + up, b + up, 0.08, 0.13, _RAIL.lerp(_HURT, hurt))
+	mb.mat = Tex.S_PLAIN
+	for h: float in [1.2, 2.1]:
+		var up := Vector3(0, h, 0)
+		mb.add_bar(a + up, b + up, 0.03, 0.03, _WIRE.lerp(_HURT, hurt))
+
+
+## A high-security section: a concrete plinth, tall steel posts, five heavy
+## rails, a black-and-yellow hazard band and two wires over the top. About
+## twice the triangles of an ordinary one.
+func _high_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float, gate: bool, posts: Dictionary) -> void:
+	var v := map.edge_vertices(e)
+	var hurt := 1.0 - hp if hp < 0.99 else 0.0
+	if not gate:
+		mb.mat = Tex.S_CONCRETE
+		mb.add_beam(a + Vector3(0, 0.05, 0), b + Vector3(0, 0.05, 0), 0.5, 0.9, _CONCRETE)
+	for i in 2:
+		if not posts.has(v[i]):
+			posts[v[i]] = true
+			_post(mb, v[i], a if i == 0 else b, 0.4, 5.9, _STEEL, false)
+	if gate:
+		_gate(mb, a, b, 5.9, 0.4, true)
+		return
+	var rail := Color(0.5, 0.53, 0.56).lerp(_HURT, hurt)
+	mb.mat = Tex.S_METAL
+	for h: float in [1.0, 1.95, 2.9, 3.85, 4.8]:
+		var up := Vector3(0, h, 0)
+		mb.add_bar(a + up, b + up, 0.14, 0.2, rail)
+	_hazard_band(mb, a, b, 5.3, 0.16, 0.26)
+	mb.mat = Tex.S_PLAIN
+	for h: float in [5.62, 5.86]:
+		var up := Vector3(0, h, 0)
+		mb.add_bar(a + up, b + up, 0.035, 0.035, _WIRE.lerp(_HURT, hurt))
+
+
+## A yellow bar from a to b at height `h` with black chevrons painted on both faces.
+func _hazard_band(mb: MeshBuilder, a: Vector3, b: Vector3, h: float, w: float, tall: float) -> void:
+	var up := Vector3(0, h, 0)
+	mb.mat = Tex.S_PLAIN
+	mb.add_bar(a + up, b + up, w, tall, _GATE)
+	var dir := (b - a).normalized()
+	var nrm := dir.cross(Vector3.UP).normalized()
+	var mid := (a + b) * 0.5 + up
+	var length := a.distance_to(b)
+	for s: float in [1.0, -1.0]:
+		var basis := Basis(dir * s, (nrm * s).cross(dir * s), nrm * s)
+		mb.add_decal(Transform3D(basis, mid + nrm * s * (w * 0.5 + 0.006)), length, tall, _GATE, Tex.SIGN_HAZARD)
+
+
+## A gate where a road or track crosses a fence: taller posts, a lintel
+## with a hazard band, and a braced steel leaf, all in safety yellow.
+func _gate(mb: MeshBuilder, a: Vector3, b: Vector3, height: float, post_w: float, high: bool) -> void:
+	var top := height + (0.9 if high else 1.0)
+	mb.mat = Tex.S_METAL
+	for p: Vector3 in [a, b]:
+		mb.add_box(Transform3D(Basis(), p + Vector3(0, top * 0.5, 0)), Vector3(post_w + 0.08, top, post_w + 0.08), _GATE.darkened(0.4), MeshBuilder.NO_BOTTOM)
+	_hazard_band(mb, a, b, top - 0.3, post_w * 0.7, 0.42)
+	var dir := (b - a).normalized()
+	var l0 := a + dir * (post_w * 0.5 + 0.06)
+	var l1 := b - dir * (post_w * 0.5 + 0.06)
+	var low := Vector3(0, 0.3, 0)
+	var high_y := Vector3(0, top - 0.75, 0)
+	var t := 0.1 if high else 0.08
+	mb.mat = Tex.S_METAL
+	mb.add_bar(l0 + low, l1 + low, t, t, _GATE)
+	mb.add_bar(l0 + high_y, l1 + high_y, t, t, _GATE)
+	mb.add_bar(l0 + (low + high_y) * 0.5, l1 + (low + high_y) * 0.5, t, t, _GATE)
+	for p: Vector3 in [l0, l1, (l0 + l1) * 0.5]:
+		mb.add_bar(p + low, p + high_y, t, t, _GATE.darkened(0.1))
+	mb.add_bar(l0 + low, l1 + high_y, t * 0.8, t * 0.8, _GATE.darkened(0.15))
+
+
+## One cell of bridge: deck, edging, rails and supports. Footbridges are
+## timber: a planked deck on stringers, handrails on posts, round piles with
+## a cross-brace. Road bridges are concrete: a slab with a tarmac top, kerbs,
+## the centre line, a steel barrier, and a pier under each cell.
 func _bridge_cell(mb: MeshBuilder, c: Vector2i) -> void:
 	var b := map.bridge[map.idx_v(c)]
 	var road := b & 3 == ParkMap.BRIDGE_ROAD
 	var along_z := b & ParkMap.BRIDGE_ALONG_Z != 0
 	var fwd := Vector3(0, 0, 1) if along_z else Vector3(1, 0, 0)
 	var side := Vector3(1, 0, 0) if along_z else Vector3(0, 0, 1)
+	var step := Vector2i(0, 1) if along_z else Vector2i(1, 0)
 	var mid := Vector3((c.x + 0.5) * Game.CELL, 0, (c.y + 0.5) * Game.CELL)
 	var half := Game.CELL * 0.5
 	var p0 := mid - fwd * half
@@ -177,61 +281,98 @@ func _bridge_cell(mb: MeshBuilder, c: Vector2i) -> void:
 	p1.y = map.ground_y(p1.x - inset.x, p1.z - inset.z)
 	mid.y = map.deck[map.idx_v(c)]
 	var width := Game.CELL * (1.0 if road else 0.9)
-	var thick := 0.45 if road else 0.25
+	var thick := 0.45 if road else 0.14
 	var down := Vector3(0, thick * 0.5, 0)
-	mb.mat = Tex.S_STONE if road else Tex.S_WOOD
-	var deck_col := Color(0.62, 0.61, 0.58) if road else Color(0.55, 0.4, 0.27)
-	mb.add_beam(p0 - down, mid - down, width, thick, deck_col)
-	mb.add_beam(mid - down, p1 - down, width, thick, deck_col)
-	# Piles at the middle of the cell, under each side, down into the lake bed.
-	var pile_col := deck_col.darkened(0.25)
-	for s: float in [-1.0, 1.0]:
-		var foot := mid + side * s * width * 0.38
-		var bed := terrain.height_at(foot.x, foot.z) - 0.3
-		var top := mid.y - thick
-		if top > bed:
-			mb.add_box(Transform3D(Basis(), Vector3(foot.x, (top + bed) * 0.5, foot.z)), Vector3(0.35, top - bed, 0.35), pile_col)
-	# Rails along both edges.
-	mb.mat = Tex.S_METAL if road else Tex.S_WOOD
-	var rail_col := Color(0.6, 0.63, 0.66) if road else Color(0.45, 0.32, 0.2)
-	for s: float in [-1.0, 1.0]:
-		var o := side * s * (width * 0.5 - 0.06)
-		var heights: Array[float] = [0.5, 1.0]
-		if road:
-			heights = [0.45, 0.8]
-		for h: float in heights:
-			var up := Vector3(0, h, 0)
-			mb.add_beam(p0 + o + up, mid + o + up, 0.08, 0.1 if road else 0.08, rail_col)
-			mb.add_beam(mid + o + up, p1 + o + up, 0.08, 0.1 if road else 0.08, rail_col)
-		var post_h := 0.9 if road else 1.05
-		mb.add_box(Transform3D(Basis(), mid + o + Vector3(0, post_h * 0.5, 0)), Vector3(0.12, post_h, 0.12), rail_col.darkened(0.2))
+	var pts: Array[Vector3] = [p0, mid, p1]
+	# Planks run across a footbridge: turn the wood texture to suit.
+	mb.swap = not along_z and not road
+	mb.mat = Tex.S_CONCRETE if road else Tex.S_WOOD
+	var deck_col := _CONCRETE if road else Color(0.56, 0.42, 0.29)
+	for k in 2:
+		mb.add_beam(pts[k] - down, pts[k + 1] - down, width, thick, deck_col)
+	mb.swap = false
+	# Abutments where the bridge meets the bank.
+	for s: int in [-1, 1]:
+		if not map.is_bridge(c + step * s):
+			var end := p0 if s < 0 else p1
+			var bed := terrain.height_at(end.x, end.z) - 0.6
+			mb.mat = Tex.S_STONE
+			mb.add_box(Transform3D(Basis(), Vector3(end.x, (end.y - thick + bed) * 0.5, end.z) - fwd * s * 0.1), (side * (width + 0.4) + fwd * 0.5).abs() + Vector3(0, end.y - thick - bed, 0), Color(0.55, 0.54, 0.5), MeshBuilder.NO_BOTTOM)
+	if road:
+		_road_bridge(mb, pts, side, fwd, width, thick)
+	else:
+		_foot_bridge(mb, pts, side, width, thick)
 
 
-## A high-security section: a concrete footing, tall steel posts, five heavy
-## rails and a yellow hazard band. About twice the triangles of a basic one.
-func _high_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float, gate: bool, posts: Dictionary) -> void:
-	var v := map.edge_vertices(e)
-	var rail := Color(0.5, 0.53, 0.56).lerp(Color(0.85, 0.3, 0.15), 1.0 - hp) if hp < 0.99 else Color(0.5, 0.53, 0.56)
-	var gate_col := Color(0.9, 0.7, 0.2)
-	if gate:
-		rail = gate_col
+func _road_bridge(mb: MeshBuilder, pts: Array[Vector3], side: Vector3, fwd: Vector3, width: float, thick: float) -> void:
+	var mid := pts[1]
+	var lift := Vector3(0, 0.012, 0)
+	# Tarmac between the kerbs, and the dashed centre line.
 	mb.mat = Tex.S_STONE
-	mb.add_beam(a + Vector3(0, 0.15, 0), b + Vector3(0, 0.15, 0), 0.5, 0.7, Color(0.66, 0.65, 0.62))
-	mb.mat = Tex.S_METAL
-	for i in 2:
-		if gate or not posts.has(v[i]):
-			posts[v[i]] = true
-			var p := a if i == 0 else b
-			var ph := 6.4 if gate else 5.6
-			mb.add_box(Transform3D(Basis(), p + Vector3(0, ph * 0.5 - 0.2, 0)), Vector3(0.42, ph, 0.42), gate_col.darkened(0.3) if gate else Color(0.33, 0.35, 0.38))
-			mb.add_box(Transform3D(Basis(), p + Vector3(0, ph - 0.15, 0)), Vector3(0.56, 0.2, 0.56), Color(0.25, 0.26, 0.28))
-			_pile(mb, v[i], p, 0.42, Color(0.33, 0.35, 0.38))
-	if gate:
-		mb.add_beam(a + Vector3(0, 6.0, 0), b + Vector3(0, 6.0, 0), 0.26, 0.36, gate_col)
-	for h: float in [0.9, 1.9, 2.9, 3.9, 4.9]:
-		mb.add_beam(a + Vector3(0, h, 0), b + Vector3(0, h, 0), 0.14, 0.2, rail)
-	mb.mat = Tex.S_STRIPE
-	mb.add_beam(a + Vector3(0, 5.35, 0), b + Vector3(0, 5.35, 0), 0.16, 0.22, Color(0.95, 0.78, 0.15))
+	for k in 2:
+		mb.add_bar(pts[k] - Vector3(0, 0.02, 0) + lift, pts[k + 1] - Vector3(0, 0.02, 0) + lift, width - 0.5, 0.04, Color(0.27, 0.27, 0.28))
+	mb.mat = Tex.S_PLAIN
+	var paint := Color(0.9, 0.78, 0.35)
+	mb.add_bar(pts[0].lerp(pts[1], 0.0) + lift * 2.0, pts[0].lerp(pts[1], 0.5) + lift * 2.0, 0.08, 0.02, paint)
+	mb.add_bar(pts[1].lerp(pts[2], 0.5) + lift * 2.0, pts[2] + lift * 2.0, 0.08, 0.02, paint)
+	for s: float in [-1.0, 1.0]:
+		var o := side * s * (width * 0.5 - 0.15)
+		mb.mat = Tex.S_CONCRETE
+		for k in 2:
+			mb.add_bar(pts[k] + o + Vector3(0, 0.07, 0), pts[k + 1] + o + Vector3(0, 0.07, 0), 0.3, 0.18, _CONCRETE.lightened(0.05))
+		# Steel barrier: a post at each end of the cell, a deep rail and a top rail.
+		var ob := side * s * (width * 0.5 - 0.1)
+		mb.mat = Tex.S_METAL
+		for k in 2:
+			mb.add_bar(pts[k] + ob + Vector3(0, 0.55, 0), pts[k + 1] + ob + Vector3(0, 0.55, 0), 0.05, 0.3, Color(0.68, 0.7, 0.72))
+			mb.add_bar(pts[k] + ob + Vector3(0, 0.9, 0), pts[k + 1] + ob + Vector3(0, 0.9, 0), 0.07, 0.07, Color(0.6, 0.62, 0.64))
+		mb.add_box(Transform3D(Basis(), pts[0] + ob - side * s * 0.05 + Vector3(0, 0.5, 0)), Vector3(0.1, 0.84, 0.1), _STEEL, MeshBuilder.NO_BOTTOM)
+	# A pier: a cross-head under the deck on a column down to the bed.
+	var bed := terrain.height_at(mid.x, mid.z) - 0.3
+	var under := mid.y - thick
+	if under > bed:
+		mb.mat = Tex.S_CONCRETE
+		mb.add_box(Transform3D(Basis(), Vector3(mid.x, under - 0.2, mid.z)), (side * (width - 0.2) + fwd * 0.6).abs() + Vector3(0, 0.4, 0), _CONCRETE.darkened(0.08), MeshBuilder.NO_TOP)
+		if under - 0.4 > bed:
+			mb.add_box(Transform3D(Basis(), Vector3(mid.x, (under - 0.4 + bed) * 0.5, mid.z)), (side * 1.0 + fwd * 0.5).abs() + Vector3(0, under - 0.4 - bed, 0), _CONCRETE.darkened(0.15), MeshBuilder.NO_TOP | MeshBuilder.NO_BOTTOM)
+			mb.mat = Tex.S_PLAIN
+			mb.add_box(Transform3D(Basis(), Vector3(mid.x, Game.WATER_LEVEL - 0.1, mid.z)), (side * 1.04 + fwd * 0.54).abs() + Vector3(0, 0.3, 0), _WEED, MeshBuilder.NO_TOP | MeshBuilder.NO_BOTTOM)
+
+
+func _foot_bridge(mb: MeshBuilder, pts: Array[Vector3], side: Vector3, width: float, thick: float) -> void:
+	var mid := pts[1]
+	var wood := Color(0.45, 0.32, 0.2)
+	mb.mat = Tex.S_WOOD
+	for s: float in [-1.0, 1.0]:
+		var o := side * s * (width * 0.5 - 0.12)
+		# A stringer under each edge of the deck.
+		for k in 2:
+			mb.add_bar(pts[k] + o - Vector3(0, thick + 0.12, 0), pts[k + 1] + o - Vector3(0, thick + 0.12, 0), 0.12, 0.24, wood.darkened(0.2))
+		# Handrail: posts at the cell's end and middle, a top rail with a
+		# flat cap and a mid rail.
+		var oh := side * s * (width * 0.5 - 0.05)
+		for k in 2:
+			mb.add_bar(pts[k] + oh + Vector3(0, 1.0, 0), pts[k + 1] + oh + Vector3(0, 1.0, 0), 0.12, 0.06, wood.lightened(0.08))
+			mb.add_bar(pts[k] + oh + Vector3(0, 0.5, 0), pts[k + 1] + oh + Vector3(0, 0.5, 0), 0.05, 0.08, wood)
+		for k in 2:
+			mb.add_box(Transform3D(Basis(), pts[k] + oh + Vector3(0, 0.48, 0)), Vector3(0.1, 0.96, 0.1), wood.darkened(0.12), MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
+	# Round piles under both edges at the middle of the cell, braced across.
+	var bed := terrain.height_at(mid.x, mid.z) - 0.3
+	var top := mid.y - thick - 0.24
+	if top <= bed:
+		return
+	var feet: Array[Vector3] = []
+	for s: float in [-1.0, 1.0]:
+		var foot := mid + side * s * (width * 0.5 - 0.12)
+		feet.append(Vector3(foot.x, bed, foot.z))
+		mb.mat = Tex.S_WOOD
+		mb.add_cylinder(Transform3D(Basis(), Vector3(foot.x, bed, foot.z)), 0.16, 0.14, top - bed, 6, wood.darkened(0.25), false)
+		mb.mat = Tex.S_PLAIN
+		mb.add_cylinder(Transform3D(Basis(), Vector3(foot.x, Game.WATER_LEVEL - 0.25, foot.z)), 0.175, 0.175, 0.3, 6, _WEED, false)
+	mb.mat = Tex.S_WOOD
+	mb.add_bar(Vector3(feet[0].x, top - 0.05, feet[0].z), Vector3(feet[1].x, top - 0.05, feet[1].z), 0.12, 0.18, wood.darkened(0.2))
+	if top - bed > 1.2:
+		mb.add_bar(Vector3(feet[0].x, bed + 0.4, feet[0].z), Vector3(feet[1].x, top - 0.2, feet[1].z), 0.08, 0.1, wood.darkened(0.3))
 
 
 func _rebuild_trees() -> void:

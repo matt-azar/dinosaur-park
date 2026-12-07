@@ -1,5 +1,5 @@
 extends Node
-## Graphics and interface options, autoloaded as `Settings` and saved to
+## Graphics, interface and sound options, autoloaded as `Settings` and saved to
 ## user://settings.cfg. A quality preset sets every graphics option at once;
 ## changing one option by hand makes the preset "Custom".
 ##
@@ -11,6 +11,8 @@ signal changed
 const PATH := "user://settings.cfg"
 const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail"]
 const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "ui_scale", "show_stats", "show_minimap", "map_size"]
+## Sound options, saved in their own section ("audio").
+const AUDIO_KEYS: Array[String] = ["vol_master", "vol_effects", "vol_ambience", "vol_ui", "vol_music", "mute", "music"]
 const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra", "Custom"]
 const CUSTOM := 4
 const PRESETS := [
@@ -35,6 +37,14 @@ var ui_scale := 1.0
 var show_stats := false
 var show_minimap := true
 var map_size := 2         # index into Game.MAP_SIZES for the next new park
+# Sound (0..1 each; Audio applies them to its buses)
+var vol_master := 0.8
+var vol_effects := 1.0
+var vol_ambience := 0.8
+var vol_ui := 0.7
+var vol_music := 0.5
+var mute := false
+var music := false        # the optional background music loop
 
 
 func _ready() -> void:
@@ -42,6 +52,8 @@ func _ready() -> void:
 	if cfg.load(PATH) == OK:
 		for k in KEYS:
 			set(k, cfg.get_value("graphics", k, get(k)))
+		for k in AUDIO_KEYS:
+			set(k, cfg.get_value("audio", k, get(k)))
 		if not cfg.has_section_key("graphics", "preset"):
 			# Settings from before presets existed: start from Medium.
 			apply_preset(1)
@@ -78,6 +90,8 @@ func _save() -> void:
 	var cfg := ConfigFile.new()
 	for k in KEYS:
 		cfg.set_value("graphics", k, get(k))
+	for k in AUDIO_KEYS:
+		cfg.set_value("audio", k, get(k))
 	cfg.save(PATH)
 	changed.emit()
 

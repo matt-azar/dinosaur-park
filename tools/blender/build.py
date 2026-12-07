@@ -3,13 +3,16 @@
 
 Needs Blender's Python module (pip install bpy==5.3.0, Python 3.13):
 
-    python tools/blender/build.py [names...] [--tex=1024] [--keep=file.blend]
+    python tools/blender/build.py [names...] [--tex=1024] [--keep=file.blend] [--cache=DIR]
+    python tools/blender/build.py [names...] --repaint=DIR
 
 With no names every model is built. --keep saves the Blender scene for
-inspection.
+inspection. --cache saves the baked maps; --repaint paints the albedo again
+from them in a few seconds (for tuning colours without rebuilding).
 """
 
 import os
+import resource
 import sys
 import time
 
@@ -25,7 +28,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "assets", "models")
 
 
-def build(name, spec, tex=None, keep=None):
+def build(name, spec, tex=None, keep=None, cache=None):
     t0 = time.time()
     lib.reset()
     m = spec.model
@@ -44,6 +47,11 @@ def build(name, spec, tex=None, keep=None):
     jaw_lo = lib.retopo(jaw_s, spec.jaw_faces, name + "_jaw")
     lib.use_materials(body_lo, mats, lib.M_HIDE)
     lib.use_materials(jaw_lo, mats, lib.M_JAW)
+    # The sculpts carry the materials too: the cavity bake reads them.
+    lib.use_materials(body_hi, mats, lib.M_HIDE)
+    lib.use_materials(jaw_hi, mats, lib.M_JAW)
+    for _g, _b, _f, mat, hi, _sm in rigid:
+        lib.use_materials(hi, mats, mat)
     rigid_lo = []
     for g, bone, faces, mat, hi, sm in rigid:
         lo_g = lib.retopo(sm, faces, name + "_" + g)
@@ -64,6 +72,22 @@ def build(name, spec, tex=None, keep=None):
     lib.unwrap(lo)
     print(name, ": baking %dpx (%.1fs)" % (tex, time.time() - t0))
     maps = lib.bake_maps(lo, [body_hi, jaw_hi, hard_hi] + [r[4] for r in rigid], tex, mats, ray=spec.ray)
+    if cache:
+        os.makedirs(cache, exist_ok=True)
+        np.savez_compressed(os.path.join(cache, name + ".npz"), **maps)
+    paint_maps(name, spec, maps)
+    for o in [body_hi, jaw_hi, hard_hi, body_s, jaw_s] + [r[4] for r in rigid] + [r[5] for r in rigid]:
+        o.hide_set(True)
+    if keep:
+        bpy.ops.wm.save_as_mainfile(filepath=keep)
+    lib.export(lo, arm, os.path.join(OUT, name + ".glb"))
+    tris = sum(len(p.vertices) - 2 for p in lo.data.polygons)
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
+    print(name, ": done, %d triangles, %d vertices, %.1fs, peak memory %.0f MB" % (tris, len(lo.data.vertices), time.time() - t0, peak))
+
+
+def paint_maps(name, spec, maps):
+    """Paints the albedo from the baked maps and writes both textures."""
     rgb, kind = spec.paint(maps)
     ao = maps["ao"]
     # Eyes sit in sockets that the AO darkens to black; keep them bright.
@@ -71,15 +95,11 @@ def build(name, spec, tex=None, keep=None):
     ao = np.where(eye, np.maximum(ao, 0.85), ao)
     rgb = rgb * (0.5 + 0.5 * ao)[..., None]
     os.makedirs(OUT, exist_ok=True)
-    lib.save_png(os.path.join(OUT, name + "_albedo.png"), np.concatenate([np.clip(rgb, 0, 1), kind[..., None]], -1))
-    lib.save_png(os.path.join(OUT, name + "_normal.png"), maps["tnormal"])
-    for o in [body_hi, jaw_hi, hard_hi, body_s, jaw_s] + [r[4] for r in rigid] + [r[5] for r in rigid]:
-        o.hide_set(True)
-    if keep:
-        bpy.ops.wm.save_as_mainfile(filepath=keep)
-    lib.export(lo, arm, os.path.join(OUT, name + ".glb"))
-    tris = sum(len(p.vertices) - 2 for p in lo.data.polygons)
-    print(name, ": done, %d triangles, %d vertices, %.1fs" % (tris, len(lo.data.vertices), time.time() - t0))
+    # Keep the bake margin (8 px), fill the rest.
+    mask = lib.grow(maps["mask"], 8)
+    albedo = lib.fill(np.concatenate([np.clip(rgb, 0, 1), kind[..., None]], -1), mask)
+    lib.save_png(os.path.join(OUT, name + "_albedo.png"), albedo)
+    lib.save_png(os.path.join(OUT, name + "_normal.png"), lib.fill(maps["tnormal"], mask))
 
 
 def main():
@@ -87,7 +107,13 @@ def main():
     names = [a for a in args if not a.startswith("--")]
     opts = dict(a[2:].split("=", 1) for a in args if a.startswith("--") and "=" in a)
     for name in names or list(dinos.SPECS):
-        build(name, dinos.SPECS[name](), int(opts["tex"]) if "tex" in opts else None, opts.get("keep"))
+        if "repaint" in opts:
+            # Paint again from the maps a --cache=DIR build saved (no Blender work).
+            data = np.load(os.path.join(opts["repaint"], name + ".npz"))
+            paint_maps(name, dinos.SPECS[name](), {k: data[k] for k in data.files})
+            print(name, ": repainted")
+            continue
+        build(name, dinos.SPECS[name](), int(opts["tex"]) if "tex" in opts else None, opts.get("keep"), opts.get("cache"))
 
 
 main()

@@ -143,6 +143,17 @@ const BUILDINGS := {
 		"cost": 1500, "upkeep": 100, "size": Vector2i(2, 2), "color": Color(0.3, 0.52, 0.78),
 		"desc": "Guests get unhappy without one. Must touch a path.",
 	},
+	# Medical care (guests' emergencies: see Medical).
+	"first_aid": {
+		"name": "First Aid Clinic", "kind": "clinic", "serves": "first_aid", "salaries": 350,
+		"cost": 4000, "upkeep": 100, "size": Vector2i(3, 2), "color": Color(0.2, 0.55, 0.38),
+		"desc": "A paramedic in a buggy treats guests who are taken ill or hurt within about 180 m, and brings serious cases back here; guests close by are helped in on foot. Without help in time, guests think much the worse of the park. Must touch a path.",
+	},
+	"helipad": {
+		"name": "Emergency Helipad", "kind": "helipad", "salaries": 900,
+		"cost": 22000, "upkeep": 250, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
+		"desc": "An air ambulance with a ranger aboard. It flies seriously ill or injured guests to your First Aid Clinic (or to the mainland), reaching anywhere in the park in moments, and between emergencies flies to loose dinosaurs far faster than a jeep: the ranger darts them from the air and it lifts them home.",
+	},
 	"souvenir_shop": {
 		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 20,
 		"cost": 3500, "upkeep": 150, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
@@ -219,6 +230,14 @@ const BUILDINGS := {
 		"cost": 5000, "upkeep": 250, "size": Vector2i(2, 2), "color": Color(0.9, 0.7, 0.2),
 		"desc": "Runs jeep tours along tour track, even through enclosures. Must touch a path and tour track.",
 	},
+	"balloon_field": {
+		"name": "Balloon Ride", "kind": "attraction", "serves": "view", "price": 30,
+		# Seen from the balloon (Balloon.eye) while it is aloft; "balloon": basket places in parties, cruising height.
+		"view": {"range": 95.0, "bonus": 2.5, "height": 28.0, "time": 60.0},
+		"balloon": {"parties": 3, "altitude": 28.0},
+		"cost": 14000, "upkeep": 300, "salaries": 250, "size": Vector2i(4, 4), "color": Color(0.8, 0.3, 0.2),
+		"desc": "A hot air balloon that lifts a basket of guests (up to 3 parties, ticket per person) 28 m up and drifts out over the nearest dinosaurs and back: they see animals up to 95 m away, 2.5 times as thrilling. Must touch a path.",
+	},
 	"herbivore_feeder": {
 		"name": "Herbivore Feeder", "kind": "feeder", "diet": "herbivore",
 		"cost": 1500, "upkeep": 120, "size": Vector2i(1, 1), "color": Color(0.85, 0.75, 0.3),
@@ -252,17 +271,27 @@ const BUILDINGS := {
 	"bus_depot": {
 		"name": "Bus Depot", "kind": "bus_depot", "salaries": 400,
 		"cost": 6000, "upkeep": 150, "size": Vector2i(4, 2), "color": Color(0.2, 0.45, 0.75),
-		"desc": "Runs a park bus round every Bus Stop, so guests can reach the far side of a big park. Must touch a road.",
+		"desc": "Houses a park bus that runs round your Bus Stops in turn (build at least two), so guests can reach the far side of a big park. Must touch a road.",
 	},
 	"bus_stop": {
 		"name": "Bus Stop", "kind": "bus_stop",
 		"cost": 400, "upkeep": 10, "size": Vector2i(2, 1), "color": Color(0.2, 0.45, 0.75),
-		"desc": "Where guests catch the park bus. Must touch a path and a road. Guests take the bus when it saves them a long walk.",
+		"desc": "Where guests catch the park bus. Build two or more, each touching both a path and a road, and a Bus Depot. Guests take the bus when it saves them a long walk.",
 	},
 	"maintenance": {
 		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 600,
 		"cost": 5000, "upkeep": 150, "size": Vector2i(3, 2), "color": Color(0.85, 0.55, 0.15),
 		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours.",
+	},
+	"landscaping_shed": {
+		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 240,
+		"cost": 2500, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.36, 0.56, 0.26),
+		"desc": "Two landscapers mow the grass beside the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Must touch a path.",
+	},
+	"guest_office": {
+		"name": "Guest Services Office", "kind": "guest_services", "salaries": 300,
+		"cost": 3000, "upkeep": 80, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
+		"desc": "Two staff ask guests about their visit and write the Feedback report: what guests think and where the park loses stars. Without one you only see the rating. Must touch a path.",
 	},
 }
 
@@ -316,6 +345,9 @@ const TECH := {
 	"exhibits": {"name": "Exhibits", "cost": 10000, "days": 1.0, "needs": ["guest_services"],
 		"unlocks": ["fossil_museum", "viewing_tower"],
 		"desc": "A fossil museum that thrills guests even in a park with few dinosaurs, and a viewing tower that sees across a whole enclosure."},
+	"ballooning": {"name": "Ballooning", "cost": 9000, "days": 0.8, "needs": ["exhibits"],
+		"unlocks": ["balloon_field"],
+		"desc": "Hot air balloon rides: a basketful of guests drifts over the enclosures and sees the animals from above."},
 	"security": {"name": "Security", "cost": 12000, "days": 1.0, "needs": ["engineering"],
 		"unlocks": ["high_fence"],
 		"desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus."},
@@ -328,6 +360,12 @@ const TECH := {
 	"hospitality": {"name": "Hospitality", "cost": 20000, "days": 1.5, "needs": ["catering"],
 		"unlocks": ["resort"],
 		"desc": "A resort hotel where guests stay the night and spend well."},
+	"medical": {"name": "Medical Care", "cost": 3000, "days": 0.4,
+		"unlocks": ["first_aid"],
+		"desc": "First aid clinics with paramedics, for guests who are taken ill or hurt."},
+	"air_rescue": {"name": "Air Rescue", "cost": 15000, "days": 1.0, "needs": ["medical", "engineering"],
+		"unlocks": ["helipad"],
+		"desc": "An emergency helipad and air ambulance: guests flown to care in moments, and rangers flown to loose dinosaurs."},
 }
 
 
@@ -383,6 +421,7 @@ const THOUGHTS := {
 	"bus": ["Took the park bus", true],
 	"tower": ["The view from the tower was breathtaking", true],
 	"dome": ["Came face to face with dinosaurs in the viewing dome", true],
+	"balloon": ["Floated over the dinosaurs in a hot air balloon", true],
 	"bus_slow": ["Waited ages for a bus that never came", false],
 	"death": ["A guest was killed by a dinosaur", false],
 	"drink": ["Had a refreshing drink", true],
@@ -405,9 +444,17 @@ const THOUGHTS := {
 	"pricey_room": ["The resort rooms were too expensive", false],
 	"dirty": ["The paths were covered in litter", false],
 	"broken": ["Something I wanted to use was broken", false],
+	"overgrown": ["The grass by the paths was overgrown", false],
+	"neglected_garden": ["The gardens looked neglected", false],
+	"treated": ["Was well looked after by the park's first aiders", true],
+	"airlifted": ["Was flown to hospital by the park's air ambulance", true],
+	"no_help": ["Was taken ill and no first aid came in time", false],
+	"no_medic": ["Saw a guest collapse and no help came", false],
+	"medic_quick": ["Saw the medics help a guest who collapsed", true],
+	"met_owner": ["Met the park owner", true],
 }
 
-const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness"]
+const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]
 ## Money that counts as operating income (one-offs like rewards and refunds do not).
 const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort"]
 ## How a guest's happiness (0..1; the park rating is its average x 5 stars) is
@@ -423,10 +470,16 @@ const VALUE_HAPPINESS := 0.1
 const NEEDS_PENALTY := 0.6        # per point of unmet hunger / thirst / bladder / rest
 const DEAD_DINO_PENALTY := 0.04
 const SICK_DINO_PENALTY := 0.015
+const NO_HELP_PENALTY := 0.3       # taken ill and nobody came in time
+const NO_MEDIC_PENALTY := 0.05     # saw that happen to someone else
+const OWNER_HAPPINESS := 0.05      # talked to the park owner (walk mode)
 const STORM_PENALTY := 0.08
 const CROWD_PENALTY := 0.08
 const CROWD_START := 2.5          # guests per path tile before anyone minds
 const LITTER_PENALTY := 0.12
+## Scenery (landscapers): long grass beside the paths, and a neglected garden.
+const GRASS_PENALTY := 0.06
+const GARDEN_PENALTY := 0.03
 
 const OBJECTIVES: Array[Dictionary] = [
 	{"id": "first_dino", "text": "Release your first dinosaur", "reward": 2000},
@@ -466,6 +519,7 @@ var entities: Node3D
 var research: Research
 var events: Events
 var staff: Staff
+var medical: Medical
 ## The park's owner on foot (walk mode); always present, shown only while walking.
 var player: Player = null
 var fx: Effects
@@ -481,6 +535,10 @@ var type_prices := {}
 var pending_load := {}
 ## Scratch space for multi-stage automated tests. Survives reset().
 var test_state := {}
+## Exercises (scripts/exercises.gd): the scenario to set up on the next scene
+## load (survives reset()), and the one being played (null in a free park).
+var pending_exercise := ""
+var exercise: Exercises = null
 
 var _speed_before_pause := 1.0
 var _dino_counter := 0
@@ -647,7 +705,11 @@ func _end_of_day() -> void:
 	var salaries := 0
 	for b in buildings:
 		upkeep += int(b.data.get("upkeep", 0))
-		salaries += int(b.data.get("salaries", 0))
+		if staff == null or not staff.pays(b):
+			salaries += int(b.data.get("salaries", 0))
+	# Staff buildings' crews are paid per person employed (Staff window).
+	if staff != null:
+		salaries += staff.payroll()
 	charge(upkeep, "Upkeep")
 	if salaries > 0:
 		charge(salaries, "Salaries")
@@ -861,6 +923,8 @@ func rating_advice() -> Array:
 			bits.append("%d%% saw a sick dinosaur (rangers treat them)" % pct.call("sick_dino"))
 		if int(pct.call("death")) > 0:
 			bits.append("a guest was killed")
+		if int(pct.call("no_help")) + int(pct.call("no_medic")) > 0:
+			bits.append("%d%% were taken ill, or saw a guest collapse, and no first aid came in time (build a First Aid Clinic within about 180 m of where guests walk; an Emergency Helipad reaches anywhere)" % (int(pct.call("no_help")) + int(pct.call("no_medic"))))
 		out.append([lost, "Safety: %s." % "; ".join(bits)])
 	lost = -float(parts["Weather"]) * 5.0
 	if lost > 0.1:
@@ -871,6 +935,15 @@ func rating_advice() -> Array:
 	lost = -float(parts["Cleanliness"]) * 5.0
 	if lost > 0.1:
 		out.append([lost, "Cleanliness: %d%% complained about litter. Litter only builds up when there are too few cleaners for the number of guests: build another Cleaning Hut." % pct.call("dirty")])
+	lost = -float(parts.get("Scenery", 0.0)) * 5.0
+	if lost > 0.1:
+		var bits: Array[String] = []
+		if int(pct.call("overgrown")) > 0:
+			bits.append("%d%% found the grass by the paths overgrown" % pct.call("overgrown"))
+		if int(pct.call("neglected_garden")) > 0:
+			bits.append("%d%% thought the gardens looked neglected" % pct.call("neglected_garden"))
+		var fix := "Build a Landscaping Shed: its landscapers mow beside the paths and tend gardens within 80 m of it. Where they can't keep up, build another (or employ more in the Staff window)."
+		out.append([lost, "Scenery: %s. %s" % ["; ".join(bits) if not bits.is_empty() else "grass grows back over about four days", fix]])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
 	return out
 

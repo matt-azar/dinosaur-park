@@ -1,17 +1,21 @@
 class_name Player
 extends Node3D
-## The park's owner on foot (walk mode: Tab). Walks the park with WASD (Shift
-## runs), bumping into buildings, fences and open water on the grid (there is
+## The park's owner on foot (walk mode: Tab). Walks the park with WASD (R
+## switches to running and back, Shift runs while held), bumping into buildings, fences and open water on the grid (there is
 ## no physics); stands on bridge decks. E talks to the guest or staff member in
 ## front, or uses the building there: food, drinks, restrooms, seats, the
 ## safari tour, the bus, viewing platforms, towers and domes, and a night at the
 ## resort. Has light needs of their own. Nothing can hurt them.
+## A chat cheers a guest up for the rest of their visit (once each), and spurs a
+## member of staff on: they work and drive BOOST times as fast for BOOST_TIME.
 ## CameraRig places the camera; Hud shows the needs, the prompt and replies.
 
 const WALK_SPEED := 2.2
 const RUN_SPEED := 5.5
 const REACH := 3.0          # how far E reaches, metres
 const EYE := 1.65
+const BOOST := 1.3
+const BOOST_TIME := 120.0   # game-seconds
 
 var hunger := 0.1
 var thirst := 0.1
@@ -24,6 +28,10 @@ var wait_stop: Building = null    # the bus stop they are waiting at
 var view_eye := Vector3.INF       # where they look from up a tower or in a dome
 var heading := 0.0
 var moving := false
+## R toggles running (Shift runs while held either way).
+var run_on := false
+## Staff spurred on by a chat: Object -> game-seconds left.
+var boosts := {}
 ## The last line someone said to them (Hud shows it for a few seconds).
 var reply := ""
 var reply_t := 0.0
@@ -82,6 +90,13 @@ func _process(delta: float) -> void:
 		elif moving:
 			energy = maxf(0.0, energy - sdt / 700.0)
 	reply_t = maxf(0.0, reply_t - delta)
+	if sdt > 0.0 and not boosts.is_empty():
+		for o: Object in boosts.keys():
+			var left := float(boosts[o]) - sdt
+			if left <= 0.0 or not is_instance_valid(o):
+				boosts.erase(o)
+			else:
+				boosts[o] = left
 	moving = false
 	match busy:
 		"ride":
@@ -124,8 +139,26 @@ func _walk(delta: float) -> void:
 		input.x -= 1.0
 	if input == Vector2.ZERO:
 		return
-	var speed := RUN_SPEED if Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
+	var speed := RUN_SPEED if running() else WALK_SPEED
 	move(input.normalized(), speed * delta)
+
+
+func running() -> bool:
+	return run_on or Input.is_key_pressed(KEY_SHIFT)
+
+
+func toggle_run() -> void:
+	run_on = not run_on
+
+
+## How much faster a member of staff works just now (BOOST after a chat, else 1).
+static func work_boost(o: Object) -> float:
+	return BOOST if Game.player != null and Game.player.boosts.has(o) else 1.0
+
+
+## Game-seconds of boost left for `o`.
+static func boost_left(o: Object) -> float:
+	return float(Game.player.boosts.get(o, 0.0)) if Game.player != null else 0.0
 
 
 ## Steps `dist` metres along `input` (x = right, y = forward, relative to the
@@ -202,8 +235,14 @@ func target() -> Dictionary:
 			if d < best_d:
 				best = j
 				best_d = d
+	if Game.medical != null:
+		for u in Game.medical.units():
+			var d := Vector2(u.position.x - position.x, u.position.z - position.z).length() - (2.0 if u is Helicopter else 0.0)
+			if d < best_d and (u is Medic or u.position.y - Game.map.ground_y(u.position.x, u.position.z) < 1.0):
+				best = u
+				best_d = d
 	if best != null:
-		var name: String = best.display_name if best is Visitor else ("the %s" % ("cleaner" if best is Cleaner else "driver"))
+		var name: String = best.display_name if best is Visitor else ("the %s" % ("cleaner" if best is Cleaner else ("paramedic" if best is Medic else ("pilot" if best is Helicopter else "driver"))))
 		return {"obj": best, "prompt": "E: talk to %s" % name}
 	var b := _building_near()
 	if b != null:
@@ -249,6 +288,8 @@ func _building_action(b: Building) -> String:
 		"tour":
 			return "ride the safari tour" if b.tour_open else ""
 		"view":
+			if b.data.has("balloon"):
+				return "take a balloon ride" if not (b.get_node("Balloon") as Balloon).aloft() else ""
 			return "go up the tower" if kind == "tower" else ("go down to the viewing dome" if b.view_eye() != Vector3.INF else "")
 		"room":
 			return "sleep at the hotel until morning"
@@ -277,16 +318,31 @@ func interact() -> void:
 	var obj: Object = t["obj"]
 	if obj is Visitor:
 		var v := obj as Visitor
-		say(v.display_name, v.speech())
+		var first := v.meet_owner()
+		if v.party != null:
+			for m in v.party.members:
+				if m != v and is_instance_valid(m) and not m.dead and not m.hidden:
+					m.meet_owner()
+		say(v.display_name, ("You run this place? It's wonderful to meet you! " if first else "") + v.speech())
 		Game.select(v)
 	elif obj is Cleaner:
-		say("Cleaner", "Keeping the paths tidy. %s" % (obj as Cleaner).status)
+		say("Cleaner", "Keeping the paths tidy. %s%s" % [(obj as Cleaner).status, _spur(obj)])
 		Game.select(obj)
 	elif obj is Vehicle:
-		say("Driver", (obj as Vehicle).status)
+		say("Driver", (obj as Vehicle).status + _spur(obj))
+		Game.select(obj)
+	elif obj is Medic or obj is Helicopter:
+		say("Paramedic" if obj is Medic else "Pilot", String(obj.status) + _spur(obj))
 		Game.select(obj)
 	elif obj is Building:
 		_use(obj as Building)
+
+
+## A word of encouragement: the member of staff works faster for a while.
+func _spur(o: Object) -> String:
+	var fresh := not boosts.has(o)
+	boosts[o] = BOOST_TIME
+	return " Thanks, boss! I'll get a move on." if fresh else " Still on it, boss!"
 
 
 func _use(b: Building) -> void:
@@ -327,7 +383,7 @@ func _use(b: Building) -> void:
 		"view":
 			var e := b.view_eye()
 			if e != Vector3.INF:
-				_go_up(e, "From up here you can see the whole enclosure." if kind == "tower" else "Face to face with them, behind the glass.")
+				_go_up(e, "Up and away: the burner roars and the park drops below." if b.data.has("balloon") else ("From up here you can see the whole enclosure." if kind == "tower" else "Face to face with them, behind the glass."))
 		"room":
 			busy = "sleep"
 			_sleep_day = Game.day

@@ -2,3 +2,6 @@
 *.import
 export/
 __pycache__/
+# The dinosaur textures need their import settings (VRAM compression, mipmaps).
+!assets/models/*.png.import
+.claude/worktrees/

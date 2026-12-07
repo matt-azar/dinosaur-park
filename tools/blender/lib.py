@@ -178,7 +178,8 @@ def spike(base, bend, tip, r, segs=10):
         pts.append(p)
         rad.append(r * (1 - t) ** 0.85 + 0.0005)
     rad[-1] = 0.0
-    return tube(pts, rad, segs, steps=1)
+    # The third item, (base, tip), lets painters shade it from root to point.
+    return tube(pts, rad, segs, steps=1) + ((base, tip),)
 
 
 def mirror(fn, *args, **kw):
@@ -203,12 +204,33 @@ class Model:
         self.groups = {"body": [], "jaw": [], "carve": []}
         # Hard parts: (verts, faces, material id, bone name).
         self.hard = []
+        # Skin folds sculpted into the high mesh only (they reach the game
+        # through the normal map): see fold_displace.
+        self.folds = []
+        # Eyeballs (centre, radius) of the left eye, for painting the iris.
+        self.eyes = []
+        # (material id, base, tip) of hard parts with a direction (teeth,
+        # claws, horns, feathers), for painting along them.
+        self.axes = []
+
+    def fold(self, centre, radius, axis, wave, depth, facing=None, face_min=0.0, warp=1.0):
+        """Creases across `axis` every `wave` metres, `depth` deep, fading out
+        over the ellipsoid `radius` (x, y, z) round centre; mirrored in X.
+        facing: only where the surface normal points that way (dot above
+        face_min), e.g. (0, -1, 0) for belly scutes."""
+        for sx in ((1.0, -1.0) if abs(centre[0]) > 1e-3 else (1.0,)):
+            c = (centre[0] * sx, centre[1], centre[2])
+            ax = (axis[0] * sx, axis[1], axis[2])
+            fc = None if facing is None else (facing[0] * sx, facing[1], facing[2])
+            self.folds.append((c, radius, ax, wave, depth, fc, face_min, warp))
 
     def add(self, group, shape):
         self.groups.setdefault(group, []).append(shape)
 
     def part(self, shape, mat, bone):
         self.hard.append((shape[0], shape[1], mat, bone))
+        if len(shape) > 2:
+            self.axes.append((mat, v3(shape[2][0]), v3(shape[2][1])))
 
     def parts(self, shapes, mat, bone):
         for s in shapes:
@@ -232,7 +254,8 @@ def reset():
 def mesh_object(name, shapes, game=True):
     """An object from a list of (verts, faces)."""
     verts, faces = [], []
-    for vs, fs in shapes:
+    for shape in shapes:
+        vs, fs = shape[0], shape[1]
         off = len(verts)
         verts.extend(G(*v) if game else v for v in vs)
         faces.extend(tuple(i + off for i in f) for f in fs)
@@ -288,10 +311,58 @@ def sculpt(model, group, voxel, smooth=6, details=()):
     smooth_mesh.data = ob.data.copy()
     smooth_mesh.name = model.name + "_" + group + "_smooth"
     bpy.context.scene.collection.objects.link(smooth_mesh)
+    if model.folds and group in ("body", "jaw"):
+        fold_displace(ob, model.folds)
     for tex, strength in details:
         apply_mod(ob, 'DISPLACE', texture=tex, strength=strength, mid_level=0.5, texture_coords='OBJECT', direction='NORMAL')
     ob.data.shade_smooth()
     return ob, smooth_mesh
+
+
+def _warp(P, k):
+    """A cheap smooth pseudo-noise field (-1..1) from a few skewed sines."""
+    x, y, z = P[:, 0] * k, P[:, 1] * k, P[:, 2] * k
+    return (np.sin(x * 1.7 + y * 0.9 + 1.3) * np.sin(z * 1.3 - x * 0.7 + 0.4)
+            + 0.6 * np.sin(y * 2.3 - z * 1.9 + 2.1) * np.sin(x * 2.9 + z * 0.6)
+            + 0.35 * np.sin(z * 4.1 + y * 3.3 - x * 2.2)) / 1.95
+
+
+def fold_displace(ob, folds):
+    """Sculpts skin folds (Model.fold) into a high mesh along its normals:
+    rounded ridges between sharp creases, wavering a little, fading out at
+    the edge of each fold's reach."""
+    me = ob.data
+    n = len(me.vertices)
+    co = np.empty(n * 3, np.float32)
+    me.vertices.foreach_get("co", co)
+    co = co.reshape(n, 3)
+    nr = np.empty(n * 3, np.float32)
+    me.vertex_normals.foreach_get("vector", nr)
+    nr = nr.reshape(n, 3)
+    P = np.stack([co[:, 0], co[:, 2], -co[:, 1]], -1)
+    N = np.stack([nr[:, 0], nr[:, 2], -nr[:, 1]], -1)
+    off = np.zeros(n, np.float32)
+    for c, rad, ax, wave, depth, facing, face_min, warp in folds:
+        d = (P - np.array(c, np.float32)) / np.array(rad, np.float32)
+        r2 = (d * d).sum(1)
+        sel = r2 < 1.0
+        if not sel.any():
+            continue
+        Ps, Ns = P[sel], N[sel]
+        w = (1.0 - r2[sel]) ** 2
+        if facing is not None:
+            f = np.array(facing, np.float32)
+            f /= np.linalg.norm(f)
+            w = w * smoothstep(face_min, face_min + 0.35, Ns @ f)
+        a = np.array(ax, np.float32)
+        a /= np.linalg.norm(a)
+        ph = (Ps - np.array(c, np.float32)) @ a / wave + _warp(Ps, 3.0 / wave * 0.25) * 0.35 * warp
+        v = np.abs(np.sin(ph * math.pi))
+        # Rounded tops (v near 1), sharp creases (v near 0); deeper in the middle.
+        off[sel] += depth * w * (np.sqrt(v) - 0.65)
+    co += np.stack([nr[:, 0], nr[:, 1], nr[:, 2]], -1) * off[:, None]
+    me.vertices.foreach_set("co", co.ravel())
+    me.update()
 
 
 def retopo(src, faces, name):
@@ -494,7 +565,10 @@ def bake_maps(lo, hi_objs, size, mats, margin=12, ray=0.25, ao_dist=0.5):
         bake.cage_extrusion = ray
         bake.max_ray_distance = ray * 2.0
         bpy.ops.object.bake(type=kind, use_selected_to_active=selected, cage_extrusion=ray, max_ray_distance=ray * 2.0, margin=margin, **kw)
-        return _pixels(img)
+        px = _pixels(img)
+        # Free each bake image once read: at 2048 px they add up.
+        bpy.data.images.remove(img)
+        return px
 
     # Object-space position.
     img = new_image("pos", size, True)
@@ -534,6 +608,37 @@ def bake_maps(lo, hi_objs, size, mats, margin=12, ray=0.25, ao_dist=0.5):
         return comb.outputs[0]
     _emit(mats, noise_nodes)
     out["noise"] = run('EMIT', img)[..., :3]
+    # Finer channels: speckle noise, small cells (distance) and a random
+    # value per small cell, for spots, scale-by-scale colour and freckles.
+    img = new_image("noise2", size, True)
+    def noise2_nodes(nt, i):
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        n1 = nt.nodes.new("ShaderNodeTexNoise")
+        n1.inputs["Scale"].default_value = 9.0
+        n1.inputs["Detail"].default_value = 2.0
+        vo = nt.nodes.new("ShaderNodeTexVoronoi")
+        vo.inputs["Scale"].default_value = 4.0
+        vc = nt.nodes.new("ShaderNodeTexVoronoi")
+        vc.inputs["Scale"].default_value = 14.0
+        for nd in (n1, vo, vc):
+            nt.links.new(tc.outputs["Object"], nd.inputs["Vector"])
+        sep = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(vc.outputs["Color"], sep.inputs[0])
+        comb = nt.nodes.new("ShaderNodeCombineColor")
+        nt.links.new(n1.outputs["Fac"], comb.inputs[0])
+        nt.links.new(vo.outputs["Distance"], comb.inputs[1])
+        nt.links.new(sep.outputs[0], comb.inputs[2])
+        return comb.outputs[0]
+    _emit(mats, noise2_nodes)
+    out["noise2"] = run('EMIT', img)[..., :3]
+    # Cavity from the sculpt: creases between scales and folds read darker,
+    # ridges lighter (Cycles' pointiness, 0.5 = flat).
+    def cav_nodes(nt, i):
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        return geo.outputs["Pointiness"]
+    _emit(mats, cav_nodes)
+    img = new_image("cavity", size, True)
+    out["cavity"] = run('EMIT', img, selected=True)[..., 0]
     # From the sculpt: object-space normals, ambient occlusion, normal map.
     _diffuse(mats)
     img = new_image("onrm", size, True)
@@ -558,6 +663,35 @@ def bake_maps(lo, hi_objs, size, mats, margin=12, ray=0.25, ao_dist=0.5):
     img = new_image("tnrm", size, False)
     out["tnormal"] = run('NORMAL', img, selected=True, normal_space='TANGENT')[..., :3]
     return out
+
+
+def fill(a, mask):
+    """Fills everything outside mask (where no surface is) by pull-push
+    from the islands' own colours, so mipmaps never bleed the background
+    into the seams."""
+    c = np.where(mask[..., None], a, 0.0).astype(np.float32)
+    w = mask.astype(np.float32)
+    pyr = []
+    while True:
+        pyr.append((c, w))
+        if c.shape[0] < 2 or c.shape[1] < 2:
+            break
+        h2, w2 = c.shape[0] // 2, c.shape[1] // 2
+        c = c[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2, -1).sum((1, 3))
+        w = w[:h2 * 2, :w2 * 2].reshape(h2, 2, w2, 2).sum((1, 3))
+    out = pyr[-1][0] / np.maximum(pyr[-1][1], 1e-6)[..., None]
+    for c, w in reversed(pyr[:-1]):
+        up = np.repeat(np.repeat(out, 2, 0), 2, 1)[:c.shape[0], :c.shape[1]]
+        out = np.where((w > 0)[..., None], c / np.maximum(w, 1e-6)[..., None], up)
+    return out
+
+
+def grow(mask, r):
+    """The mask spread by r pixels (the bake margin)."""
+    m = mask.copy()
+    for _ in range(r):
+        m = m | np.roll(m, 1, 0) | np.roll(m, -1, 0) | np.roll(m, 1, 1) | np.roll(m, -1, 1)
+    return m
 
 
 def _blur(a, r):

@@ -21,6 +21,7 @@ extends Node3D
 ##   --crowd=N           with --demo: add N guests at once (performance test; frame time is printed)
 ##   --select=guest|TYPE|fence:X,Z,DIR  select the biggest-spending guest, a building of TYPE or a fence section just before the screenshot
 ##   --people            every Person type in two rows around cell (50..62, 60): standing and walking
+##   --peopletest        every Person type within the vertex budget, looks packed losslessly, baking works
 ##   --models[=MODE]     one posed dinosaur model of each species on dry ground (idle, walk, run, graze, roar, sleep); --only=SPECIES[,SPECIES] shows some, --turn=RADIANS faces them another way
 ##   --zoo               one dinosaur of each species in a row on open ground (prints the first cell), for model screenshots
 ##   --tool=NAME[:ARG]   pick a build tool at start (e.g. building:restaurant), for UI screenshots
@@ -37,6 +38,7 @@ extends Node3D
 ##   --viewtest          with --demo: guests use a viewing tower and a viewing dome
 ##   --walk[=first]      start in walk mode (third or first person), at the --cam target
 ##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
+##   --busfit[=watch]    (with --load) puts a Bus Stop near each Bus Depot where one fits (watch: doesn't), then reports bus use
 ##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
 ##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views
 ##   --bustest           with --demo: a guest takes the bus to a far path network
@@ -44,8 +46,23 @@ extends Node3D
 ##   --roadtest          with --demo: ranger routes keep to the service road
 ##   --fencetest         with --demo: a Tyrannosaurus breaks ordinary fence but not high-security fence
 ##   --brushtest         check the mouse wheel resizes an area tool's brush instead of zooming
+##   --soundtest         load and play every sound through Audio's pools, check voice limits and sound settings
+##   --mute              no sound (also off under --headless and --screenshot)
 ##   --noplatform        with --scratch: leave out the viewing platform (rating test)
+##   --buildings         every building type in two rows on open ground, a path in front (prints each one's cell), for model screenshots
+##   --buildingtris      print every building type's model triangle count, then quit
+##   --vehicletris       print every vehicle kind's model triangle count, then quit
+##   --vehicles          one parked model of each vehicle kind on a road beside a path (prints the cell); --turn=RADIANS turns them
+##   --disperse[=N]      print how far guests spread from the entrance (each day, and an average after N frames)
+##   --medtest           with --demo: guest emergencies treated by a First Aid Clinic and by the helicopter
+##   --hotkeytest        build-tool hotkeys: R rotates while placing, else picks the Road tool; walk-mode R toggles running
 ##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
+##   --stafftest         with --demo: staff counts change wages and service, survive saving; sandbox grants land in Grants
+##   --grasstest         with --demo: grass grows, guests mind long grass and neglected gardens, landscapers fix both
+##   --exercise=ID       start an exercise (scripts/exercises.gd) instead of a new park
+##   --exercisetest      every exercise sets up, evaluates, survives a save and load, can be failed and won
+##   --balloontest       with --demo: a party rides a Balloon Ride and comes back thrilled
+##   --balloons          with --demo: a Balloon Ride by the gate, its balloon up over the dinosaurs (camera aimed at it unless --cam)
 
 var _scroll_bottom := -1
 var _scroll_worst := 0
@@ -237,6 +254,62 @@ func _view_test() -> void:
 			print("VIEWTEST %s (built %s, entrance linked %s; %s)" % ["PASS" if ok else "FAIL", s["built"], s["linked"], "; ".join(notes)])
 			Game.test_state = {}
 			get_tree().quit()
+
+
+## --busfit: a Bus Stop beside a path and a road near each depot (free),
+## then each game day how many guests have ridden and how the stops are used.
+func _bus_fit() -> void:
+	if _frame == 30:
+		var placed := 0
+		var depots: Array[Building] = []
+		for b in Game.buildings:
+			if b.data.get("kind", "") == "bus_depot":
+				depots.append(b)
+		if _args["busfit"] == "watch":
+			depots.clear()
+		for b in depots:
+			if b.data.get("kind", "") != "bus_depot":
+				continue
+			var spot := ParkMap.NO_CELL
+			var size := Building.footprint("bus_stop", 0)
+			for r in range(1, 26):
+				for dz in range(-r, r + 1):
+					for dx in range(-r, r + 1):
+						var o := b.origin + Vector2i(dx, dz)
+						if spot == ParkMap.NO_CELL and maxi(absi(dx), absi(dz)) == r and map.footprint_ok(o, size) and map.footprint_touches_path(o, size) and map.footprint_touches_road(o, size):
+							spot = o
+			if spot != ParkMap.NO_CELL:
+				BuildTool.spawn_building("bus_stop", spot)
+				placed += 1
+				print("BUSFIT stop by the depot at (%d, %d): (%d, %d)" % [b.origin.x, b.origin.y, spot.x, spot.y])
+			else:
+				print("BUSFIT no spot touching both a path and a road within 25 tiles of the depot at (%d, %d)" % [b.origin.x, b.origin.y])
+		Game.staff._update_buses()
+		print("BUSFIT placed %d stops, route %d stops, buses %d" % [placed, Game.staff.bus_route.size(), Game.staff.vehicles.filter(func(v: Vehicle) -> bool: return v.kind == "bus").size()])
+		_view_t = 0.0
+	elif _frame > 30:
+		_view_t += get_process_delta_time() * Game.speed
+		if _view_t >= 120.0:
+			_view_t = 0.0
+			var rode := 0
+			var gave_up := 0
+			var riding := 0
+			var waiting := 0
+			for v in Game.visitors:
+				if v.thoughts.has("bus"):
+					rode += 1
+				if v.thoughts.has("bus_slow"):
+					gave_up += 1
+				if not v._bus.is_empty():
+					if v.state == Visitor.S.WAIT_BUS:
+						waiting += 1
+					elif v.hidden:
+						riding += 1
+			var statuses: Array[String] = []
+			for v in Game.staff.vehicles:
+				if v.kind == "bus":
+					statuses.append(v.status)
+			print("BUSFIT day %d %s: %d guests in the park have ridden, %d gave up waiting, %d riding, %d waiting; buses: %s" % [Game.day, hud._clock.text.get_slice(" ", 3), rode, gave_up, riding, waiting, ", ".join(statuses)])
 
 
 ## --fenceinspect (with --demo): divides the predator pen with a fence, then
@@ -601,6 +674,136 @@ func _fence_test() -> void:
 			get_tree().quit()
 
 
+## Places a building (free) at the nearest spot to `want`, within `radius`
+## cells, where it fits and touches a path.
+func _place_near(type: String, want: Vector2i, radius: int) -> Building:
+	var size := Building.footprint(type, 0)
+	for r in radius + 1:
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r:
+					continue
+				var o := want + Vector2i(dx, dz)
+				if map.footprint_ok(o, size) and map.footprint_touches_path(o, size):
+					return BuildTool.spawn_building(type, o)
+	print("could not place ", type)
+	return null
+
+
+## --stafftest (with --demo): laying staff off cuts the wage bill and the
+## service (fewer jeeps, cleaners, landscapers; staler reports), the day's
+## salaries match, the counts survive saving, and sandbox money lands in Grants.
+func _staff_test() -> void:
+	var st := Game.staff
+	var snap := func() -> Dictionary:
+		return {"rangers": st.count("ranger"), "cleaners": st.cleaners.size(), "gardeners": st.gardeners.size(),
+			"surveyors": st.surveyors.size(), "payroll": st.payroll(), "clean_cap": st.cleaning_capacity(),
+			"report_every": roundi(st.report_interval())}
+	if _frame == 20:
+		# The demo park has a shed and an office; a second shed doubles the landscapers.
+		Game.test_state = {"shed": _place_near("landscaping_shed", Vector2i(Game.map_cells / 2 + 1, 12), 12) != null,
+			"office": Game.count_buildings("guest_services") > 0}
+	elif _frame == 60:
+		Game.test_state["full"] = snap.call()
+		st.set_employed("ranger", 1)
+		st.set_employed("cleaning", 0)
+		st.set_employed("landscaping", 1)
+		st.set_employed("guest_services", 1)
+	elif _frame == 70:
+		var s := Game.test_state
+		var full: Dictionary = s["full"]
+		var cut: Dictionary = snap.call()
+		var ok: bool = s["shed"] and s["office"]
+		ok = ok and int(cut["rangers"]) == 1 and int(full["rangers"]) == 2
+		ok = ok and int(cut["cleaners"]) == 0 and int(full["cleaners"]) == 2 and int(cut["clean_cap"]) < int(full["clean_cap"])
+		ok = ok and int(cut["gardeners"]) == 1 and int(full["gardeners"]) == st.capacity("landscaping") and int(full["gardeners"]) >= 4
+		ok = ok and int(cut["surveyors"]) == 1 and int(full["surveyors"]) == st.capacity("guest_services")
+		ok = ok and int(cut["report_every"]) > int(full["report_every"])
+		var saved_wages: int = int(full["payroll"]) - int(cut["payroll"])
+		ok = ok and saved_wages == Staff.wage("ranger") + 2 * Staff.wage("cleaning") + (int(full["gardeners"]) - 1) * Staff.wage("landscaping") + (int(full["surveyors"]) - 1) * Staff.wage("guest_services")
+		# The end-of-day bill: the payroll plus other buildings' salaries.
+		var other := 0
+		for b in Game.buildings:
+			if not st.pays(b):
+				other += int(b.data.get("salaries", 0))
+		Game._end_of_day()
+		var charged := -int(Game.finance_yesterday.get("Salaries", 0))
+		ok = ok and charged == int(cut["payroll"]) + other
+		# Saved and loaded (through JSON) the counts stay; hiring again refills.
+		var d: Variant = JSON.parse_string(JSON.stringify(st.to_dict()))
+		for k in Staff.kinds():
+			st.set_employed(k, st.capacity(k))
+		var refilled := st.payroll() == int(full["payroll"])
+		st.from_dict(d)
+		var kept := st.employed("ranger") == 1 and st.employed("cleaning") == 0 and st.employed("landscaping") == 1
+		ok = ok and refilled and kept
+		# Sandbox money goes to Grants, not operating income.
+		var before := Game.money
+		Menu.grant(10000)
+		var granted := Game.money - before == 10000 and int(Game.finance_today.get(Menu.SANDBOX_CATEGORY, 0)) == 10000 and not Game.INCOME_CATEGORIES.has(Menu.SANDBOX_CATEGORY)
+		ok = ok and granted
+		print("STAFFTEST %s (all employed %s; cut %s; wages saved $%d/day; salaries charged $%d = payroll $%d + other $%d; refilled %s, kept after save %s; sandbox grant in %s %s)" % [
+			"PASS" if ok else "FAIL", full, cut, saved_wages, charged, cut["payroll"], other, refilled, kept, Menu.SANDBOX_CATEGORY, granted])
+		Game.test_state = {}
+		get_tree().quit()
+
+
+## --grasstest (with --demo): grass grows, guests walking past long grass
+## and a neglected garden complain and lose stars, and landscapers mow it and
+## tend the garden.
+func _grass_test() -> void:
+	var st := Game.staff
+	var g := st.grounds
+	var s := Game.test_state
+	if _frame == 20:
+		var shed := _place_near("landscaping_shed", Vector2i(Game.map_cells / 2 + 1, 12), 12)
+		st.set_employed("landscaping", 0)
+		var at := Grounds.now()
+		for b in g.n * g.n:
+			g.cut_at[b] = at - 0.9 * Grounds.GROW_DAYS
+		var garden: Building = null
+		for b in Game.buildings:
+			if b.data.get("kind", "") == "decor":
+				garden = b
+				g.tended_at[b.origin] = at - Grounds.CARE_DAYS
+		# One block cut now, to watch it grow back.
+		var probe := g.block_of(map.entrance_cell)
+		g.cut(probe)
+		Game.test_state = {"shed": shed, "garden": garden, "probe": probe, "t": 0.0, "phase": 1}
+	elif _frame > 20:
+		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
+		var shed: Building = s["shed"]
+		if int(s["phase"]) == 1 and float(s["t"]) > 90.0:
+			var moaning := 0
+			var scenery := 0.0
+			for v in Game.visitors:
+				if v.thoughts.has("overgrown"):
+					moaning += 1
+				scenery += float(v.parts.get("Scenery", 0.0))
+			s["moaning"] = moaning
+			s["guests"] = Game.visitors.size()
+			s["scenery"] = scenery / maxf(1.0, Game.visitors.size())
+			s["grown"] = g.length(int(s["probe"]))
+			s["share0"] = g.untidy_share(map, shed.origin, Gardener.WORK_RADIUS)
+			s["care0"] = g.care(s["garden"]) if s["garden"] != null else -1.0
+			st.set_employed("landscaping", st.capacity("landscaping"))
+			s["phase"] = 2
+			s["t"] = 0.0
+		elif int(s["phase"]) == 2 and float(s["t"]) > 240.0:
+			var share := g.untidy_share(map, shed.origin, Gardener.WORK_RADIUS)
+			var care: float = g.care(s["garden"]) if s["garden"] != null else -1.0
+			var mowed := 0
+			for w in st.gardeners:
+				mowed += w.mowed
+			var ok: bool = shed != null and float(s["grown"]) > 0.0 and int(s["moaning"]) > 0 and float(s["scenery"]) < -0.01
+			ok = ok and float(s["share0"]) > 0.9 and share < 0.5 and mowed > 0 and care > 0.5
+			print("GRASSTEST %s (probe block grew to %.3f after 90 s; %d of %d guests complained of overgrown grass, average Scenery %.1f stars; verges overgrown near the shed %d%% -> %d%% after 240 s of landscaping, %d blocks mowed; garden care %.2f -> %.2f)" % [
+				"PASS" if ok else "FAIL", float(s["grown"]), int(s["moaning"]), int(s["guests"]), float(s["scenery"]) * 5.0,
+				roundi(float(s["share0"]) * 100.0), roundi(share * 100.0), mowed, float(s["care0"]), care])
+			Game.test_state = {}
+			get_tree().quit()
+
+
 ## Middle of the flat area the generator leaves at the south edge (set in _ready).
 var LANDING := Vector2i(64, 7)
 
@@ -636,12 +839,25 @@ var _loaded := false
 
 func _ready() -> void:
 	_parse_args()
+	if _args.has("buildingtris"):
+		_building_tris()
+		set_process(false)
+		set_physics_process(false)
+		set_process_unhandled_input(false)
+		return
+	if _args.has("vehicletris"):
+		_vehicle_tris()
+		set_process(false)
+		set_physics_process(false)
+		set_process_unhandled_input(false)
+		return
 	if _args.has("preset"):
 		Settings.apply_preset(int(_args["preset"]))
 	var save: Dictionary = Game.pending_load
 	Game.pending_load = {}
 	_loaded = not save.is_empty()
 	Game.reset()
+	_take_exercise()
 	var seed_value := int(_args.get("seed", "7"))
 	seed(int(_args.get("rng", "12345")))
 	_setup_environment()
@@ -686,6 +902,8 @@ func _ready() -> void:
 	add_child(Game.events)
 	Game.staff = Staff.new()
 	add_child(Game.staff)
+	Game.medical = Medical.new()
+	add_child(Game.medical)
 	add_child(ParkSim.new())
 
 	if _loaded:
@@ -743,6 +961,12 @@ func _ready() -> void:
 		_build_demo()
 	if _args.has("scratch") and not _loaded:
 		_build_scratch()
+	if _args.has("exercise") and not _loaded:
+		_build_exercise(String(_args["exercise"]))
+	if _args.has("buildings"):
+		_building_row()
+	if _args.has("vehicles"):
+		_vehicle_row()
 	if _args.has("zoo"):
 		var spot := _dry_spot(-4, Game.SPECIES.size() * 9 - 4, -6, 7, 1.5)
 		print("ZOO at cell ", spot)
@@ -752,6 +976,12 @@ func _ready() -> void:
 			k += 1
 	if _args.has("people"):
 		_people_lineup()
+	if _args.has("peopletest"):
+		# Person meshes within budget, looks packed losslessly, baking works.
+		var report := Person.self_test()
+		for line: String in report:
+			print(line)
+		get_tree().quit()
 	if _args.has("models"):
 		_model_lineup(String(_args["models"]))
 	if _args.has("speed"):
@@ -774,12 +1004,15 @@ func _ready() -> void:
 			print("SAVETEST %s" % ("PASS" if now == Game.test_state["checksum"] else "FAIL"))
 			print("  before: ", Game.test_state["checksum"])
 			print("  after:  ", now)
-	elif map.in_bounds(map.entrance_cell):
+	elif map.in_bounds(map.entrance_cell) and Game.exercise == null:
 		Game.post("Welcome! Fence an enclosure, then open Research to hatch your first dinosaurs.", "good")
 	if not map.in_bounds(map.entrance_cell):
 		build_tool.set_tool("entrance")
 		Game.post("Welcome! Start by choosing where to build your park entrance. R rotates it.", "good")
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
+	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
+	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest"):
+		add_child(GuestTests.new(self, _args))
 
 
 func _parse_args() -> void:
@@ -805,6 +1038,8 @@ func _restore(save: Dictionary) -> void:
 		dino.load_dict(d)
 	Game.research.from_dict(save.get("research", {}))
 	Game.events.from_dict(save.get("events", {}))
+	Game.staff.from_dict(save.get("staff", {}))
+	_restore_exercise(save)
 
 
 func _process(delta: float) -> void:
@@ -878,6 +1113,8 @@ func _process(delta: float) -> void:
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
 			Settings.PRESET_NAMES[Settings.preset]])
 		get_tree().quit()
+	if _args.has("soundtest"):
+		Audio.test_step(_frame)
 	if _args.has("scrolltest"):
 		_scroll_test()
 	if _args.has("brushtest"):
@@ -894,6 +1131,12 @@ func _process(delta: float) -> void:
 		_view_test()
 	if _args.has("walktest"):
 		_walk_test()
+	if _args.has("exercisetest"):
+		_exercise_test()
+	if _args.has("balloontest"):
+		_balloon_test()
+	if _args.has("balloons") and _frame == 3:
+		_balloon_show()
 	if _args.has("waterfence") and _frame == 3:
 		var cross := _find_crossing(LANDING)
 		if not cross.is_empty():
@@ -908,6 +1151,12 @@ func _process(delta: float) -> void:
 					if map.is_water(cs[0]) and map.is_water(cs[1]):
 						wet += 1
 			print("WATERFENCE placed %d of %d sections (%d with water both sides) from (%d, %d) to (%d, %d)" % [placed, line.size(), wet, cross[0].x, cross[0].y, cross[1].x, cross[1].y])
+	if _args.has("busfit"):
+		_bus_fit()
+	if _args.has("stafftest"):
+		_staff_test()
+	if _args.has("grasstest"):
+		_grass_test()
 	if _args.has("fenceinspect") and _frame == 20:
 		_fence_inspect_test()
 	if _args.has("walk") and _frame == 10:
@@ -1425,6 +1674,9 @@ func _build_demo() -> void:
 		var b := _buy_building(t, Vector2i(sx, 42 if south else 39), t != "maintenance", false)
 		if b != null and south:
 			sx = b.origin.x + b.size.x + 1
+	# Landscapers and guest services, by the gate.
+	_place_near("landscaping_shed", Vector2i(cx - 4, 11), 8)
+	_place_near("guest_office", Vector2i(cx + 3, 8), 8)
 	var growth := 0.0 if _args.has("juveniles") else 1.0
 	var herd: Array[Dinosaur] = []
 	for i in 4:
@@ -1447,6 +1699,263 @@ func _build_demo() -> void:
 	map.upgrade_fences(map.fence_line_edges(Vector2i(cx - 18, 18), Vector2i(cx - 18, 30)))
 	if _args.has("sick"):
 		herd[0].make_sick()
+
+
+# --- Exercises ----------------------------------------------------------------
+# Scenarios (scripts/exercises.gd). The menu sets Game.pending_exercise and
+# reloads the scene; the island is made from the exercise's size and seed,
+# then _build_exercise lays the park out and hands over to an Exercises node.
+
+## Picks up the exercise chosen in the menu (or --exercise=ID) and sets the
+## island's size and seed from it. A loaded save brings its own.
+func _take_exercise() -> void:
+	Game.exercise = null
+	var id := Game.pending_exercise
+	Game.pending_exercise = ""
+	if id == "":
+		id = String(_args.get("exercise", ""))
+	_args.erase("exercise")
+	if _loaded or not Exercises.LIST.has(id):
+		return
+	var def: Dictionary = Exercises.LIST[id]
+	_args["exercise"] = id
+	_args["cells"] = str(def["cells"])
+	_args["seed"] = str(def["seed"])
+
+
+func _build_exercise(id: String) -> void:
+	var def: Dictionary = Exercises.LIST[id]
+	var r := Game.research
+	var unlock: Array = def.get("unlock", [])
+	if unlock.has("all"):
+		r.unlock_all()
+	else:
+		for t: String in unlock:
+			r.unlocked[t] = true
+		r.unlocked_changed.emit()
+	var genome: Dictionary = def.get("genome", {})
+	for sp: String in genome:
+		r.genome[sp] = float(genome[sp])
+	for step: Array in def["layout"]:
+		_exercise_step(step)
+	map.ensure_regions()
+	Game.entrance_fee = int(def.get("fee", Game.START_FEE))
+	var prices: Dictionary = def.get("prices", {})
+	for t: String in prices:
+		Game.set_type_price(t, int(prices[t]))
+	# The park's usual objectives (and their rewards) are not part of an exercise.
+	for o in Game.OBJECTIVES:
+		Game.events.completed[o["id"]] = true
+	var guests := int(def.get("guests", 0))
+	while Game.visitors.size() < guests and ParkSim.entrance_open():
+		ParkSim.spawn_party(Party.roll())
+	Game.money = int(def["money"])
+	Game.finance_today = {}
+	var ex := Exercises.new()
+	add_child(ex)
+	Game.exercise = ex
+	ex.start(id)
+
+
+## One layout step of an exercise; x is relative to the island's middle column
+## (the landing place), z is counted from the south shore.
+func _exercise_step(s: Array) -> void:
+	var cx := LANDING.x
+	match String(s[0]):
+		"kit":
+			for k: Array in Exercises.KITS[s[1]]:
+				_exercise_step(k)
+		"flat":
+			terrain.blend_rect(Rect2i(cx + int(s[1]), int(s[2]), int(s[3]) - int(s[1]), int(s[4]) - int(s[2])), 1.8, 5.0)
+		"pond":
+			terrain.apply_brush(Vector2(cx + float(s[1]), float(s[2])), float(s[3]), "flatten", 1.0, -1.4)
+		"entrance":
+			_place_entrance()
+		"path":
+			map.add_paths(_line(Vector2i(cx + int(s[1]), int(s[2])), Vector2i(cx + int(s[3]), int(s[4]))))
+		"road":
+			map.add_roads(_line(Vector2i(cx + int(s[1]), int(s[2])), Vector2i(cx + int(s[3]), int(s[4]))))
+		"fence":
+			_fence_rect(Vector2i(cx + int(s[1]), int(s[2])), Vector2i(cx + int(s[3]), int(s[4])))
+		"gap":
+			# A destroyed stretch of the north-south fence line at x, from z0 to z1.
+			for z in range(int(s[2]), int(s[3])):
+				map.remove_fence(Vector3i(cx + int(s[1]), z, 1), true)
+		"b":
+			if _buy_building(String(s[1]), Vector2i(cx + int(s[2]), int(s[3])), s.size() < 5 or bool(s[4]), false) == null:
+				print("EXERCISE could not place ", s)
+		"dino":
+			map.ensure_regions()
+			var n := int(s[4]) if s.size() > 4 else 1
+			for i in n:
+				var c := map.nearest_walkable(Vector2i(cx + int(s[2]) + (i % 3) * 2, int(s[3]) + (i / 3) * 2))
+				var d := BuildTool.spawn_dino(String(s[1]), c, 1.0, float(s[5]) if s.size() > 5 else 1.0)
+				if s.size() > 6:
+					d.hunger = float(s[6])
+		_:
+			push_error("Unknown exercise step %s" % [s])
+
+
+func _restore_exercise(save: Dictionary) -> void:
+	var d: Dictionary = save.get("exercise", {})
+	if d.is_empty() or not Exercises.LIST.has(String(d.get("id", ""))):
+		return
+	var ex := Exercises.new()
+	add_child(ex)
+	Game.exercise = ex
+	ex.from_dict(d)
+
+
+## --exercisetest: each exercise in turn is set up (checked, its goal
+## evaluated), saved and loaded (state compared), then failed by running out
+## of time and won by making its goal true.
+func _exercise_test() -> void:
+	var s := Game.test_state
+	if not s.has("ids"):
+		if _frame == 5:
+			Game.test_state = {"ids": Exercises.LIST.keys(), "i": 0, "notes": [], "ok": true}
+			Game.pending_exercise = String(Exercises.LIST.keys()[0])
+			get_tree().reload_current_scene.call_deferred()
+		return
+	if _frame != 30:
+		return
+	var ids: Array = s["ids"]
+	var id := String(ids[int(s["i"])])
+	var ex := Game.exercise
+	if not _loaded:
+		var lines: Array = ex.progress_lines() if ex != null else []
+		if ex != null:
+			ex.evaluate(1.0)
+		var placed := 0
+		for step: Array in Exercises.LIST[id]["layout"]:
+			if step[0] == "b":
+				placed += 1
+		var ok: bool = ex != null and ex.id == id and ex.status == "running" and map.in_bounds(map.entrance_cell) \
+			and Game.buildings.size() > placed and not lines.is_empty() and ex.goal_line() != "" and map.n == int(Exercises.LIST[id]["cells"])
+		s["setup"] = "set up %s (%d cells, %d buildings, %d dinosaurs, $%d; goal line: %s)" % [ok, map.n, Game.buildings.size(), Game.dinosaurs.size(), Game.money, ex.goal_line() if ex != null else "-"]
+		s["setup_ok"] = ok
+		s["snap"] = [ex.id, ex.status, ex.riders, ex.fired.size(), Game.buildings.size(), Game.dinosaurs.size()] if ex != null else []
+		SaveSystem.save("extest")
+		SaveSystem.load_slot("extest", get_tree())
+		return
+	var snap: Array = [ex.id, ex.status, ex.riders, ex.fired.size(), Game.buildings.size(), Game.dinosaurs.size()] if ex != null else []
+	var kept: bool = ex != null and snap == s["snap"]
+	var failed := false
+	var won := false
+	var why := ""
+	if ex != null:
+		Game.day = int(ex.def["days"]) + 1
+		ex.evaluate(1.0)
+		failed = ex.status == "lost"
+		why = ex.reason
+		Game.day = 1
+		ex.status = "running"
+		ex.hold_t = 0.0
+		ex.test_force_win()
+		ex.evaluate(1.0)
+		ex.evaluate(float(ex.def.get("hold", 0.0)) + 1.0)
+		won = ex.status == "won"
+	var ok: bool = s["setup_ok"] and kept and failed and won
+	s["ok"] = s["ok"] and ok
+	(s["notes"] as Array).append("%s %s: %s; saved and loaded %s; failed %s (%s); won %s" % [id, "ok" if ok else "FAILED", s["setup"], kept, failed, why, won])
+	s["i"] = int(s["i"]) + 1
+	if int(s["i"]) < ids.size():
+		Game.pending_exercise = String(ids[int(s["i"])])
+		get_tree().reload_current_scene.call_deferred()
+		return
+	for line: String in s["notes"]:
+		print("  ", line)
+	print("EXERCISETEST %s (%d exercises)" % ["PASS" if s["ok"] else "FAIL", ids.size()])
+	Game.test_state = {}
+	get_tree().quit()
+
+
+## --balloons (with --demo): a Balloon Ride beside a new path off the main
+## one, its balloon already up and circling, to look at.
+func _balloon_show() -> void:
+	var cx := LANDING.x
+	map.add_paths(_line(Vector2i(cx + 1, 12), Vector2i(cx + 16, 12)))
+	var size := Building.footprint("balloon_field", 0)
+	for r in range(0, 8):
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var o := Vector2i(cx + 9 + dx, 8 + dz)
+				if maxi(absi(dx), absi(dz)) == r and map.footprint_ok(o, size) and map.footprint_touches_path(o, size):
+					var field := BuildTool.spawn_building("balloon_field", o)
+					var spare := BuildTool.spawn_building("balloon_field", o + Vector2i(5, 0)) if map.footprint_ok(o + Vector2i(5, 0), size) else null
+					var bl: Balloon = field.get_node("Balloon")
+					bl.show_flight()
+					print("BALLOONS field at cell (%d, %d), second %s, balloon over cell (%d, %d)" % [o.x, o.y, spare != null, floori(bl.position.x / Game.CELL), floori(bl.position.z / Game.CELL)])
+					if not _args.has("cam"):
+						rig.target = bl.eye() + Vector3(0, 2.0, 0)
+						rig.lift = rig.target.y - terrain.height_at(rig.target.x, rig.target.z)
+						rig.set_view(2.5, 0.25, 30.0)
+					return
+
+
+## --balloontest (with --demo): a Balloon Ride off a new path near the gate;
+## a party is sent to it and must board, be flown out over the dinosaurs,
+## pay, come down more thrilled than it went up, and say so.
+func _balloon_test() -> void:
+	var s := Game.test_state
+	var cx := LANDING.x
+	if _frame == 20:
+		Game.research.unlock_all()
+		map.add_paths(_line(Vector2i(cx + 1, 12), Vector2i(cx + 16, 12)))
+		var field: Building = null
+		var size := Building.footprint("balloon_field", 0)
+		for r in range(0, 8):
+			for dz in range(-r, r + 1):
+				for dx in range(-r, r + 1):
+					var o := Vector2i(cx + 9 + dx, 8 + dz)
+					if field == null and maxi(absi(dx), absi(dz)) == r and map.footprint_ok(o, size) and map.footprint_touches_path(o, size):
+						field = BuildTool.spawn_building("balloon_field", o)
+		var info := Party.roll()
+		while (info["ages"] as Array).size() < 2:
+			info = Party.roll()
+		var party := ParkSim.spawn_party(info)
+		for v in party.members:
+			v.excitement = 0.0
+			v.cash = 500 if v == party.leader else 0
+		party.leader.state = Visitor.S.WALK
+		var going := field != null and party.leader._go_to(field)
+		# The park's owner (walk mode) steps into the basket too.
+		if field != null:
+			Game.player._use(field)
+		Game.test_state = {"field": field, "party": party, "going": going, "rev": field.revenue if field != null else 0, "t": 0.0, "board": -1.0, "land": -1.0, "alt": 0.0, "pl_alt": 0.0}
+		Game.set_speed(4.0)
+	elif _frame > 20 and s.has("party"):
+		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
+		var party: Party = s["party"]
+		var field: Building = s["field"]
+		var lead := party.leader
+		for v in party.members:
+			v.hunger = 0.0
+			v.thirst = 0.0
+			v.bladder = 0.0
+			v.energy = 1.0
+		var bl: Balloon = field.get_node("Balloon") if field != null else null
+		if bl != null:
+			s["alt"] = maxf(float(s["alt"]), bl._alt)
+			if Game.player.busy == "view":
+				s["pl_alt"] = maxf(float(s["pl_alt"]), Game.player.view_eye.y - field.position.y)
+			if bl.riders.has(lead) and float(s["board"]) < 0.0:
+				s["board"] = lead.excitement
+				s["aboard"] = bl._aboard()
+		var landed: bool = lead.thoughts.has("balloon")
+		if landed and float(s["land"]) < 0.0:
+			s["land"] = lead.excitement
+		if landed or float(s["t"]) > 500.0:
+			var all_thought := true
+			for v in party.members:
+				all_thought = all_thought and v.thoughts.has("balloon")
+			var paid: int = field.revenue - int(s["rev"]) if field != null else 0
+			var ok: bool = s["going"] and float(s["board"]) >= 0.0 and landed and all_thought and float(s["land"]) > float(s["board"]) + 0.05 \
+				and paid >= field.price * party.members.size() and float(s["alt"]) >= 20.0 and bl.flights >= 1 and float(s["pl_alt"]) >= 20.0 and Game.player.busy == ""
+			print("BALLOONTEST %s (party of %d went %s, boarded %s with %d aboard, rose to %.0f m, landed after %.0f s; excitement %.2f -> %.2f; all thought so %s; paid $%d; the player rode up to %.0f m and is down %s)" % [
+				"PASS" if ok else "FAIL", party.members.size(), s["going"], float(s["board"]) >= 0.0, int(s.get("aboard", 0)), s["alt"], s["t"], s["board"], s["land"], all_thought, paid, s["pl_alt"], Game.player.busy == ""])
+			Game.test_state = {}
+			get_tree().quit()
 
 
 # --- From-scratch economy test ------------------------------------------------
@@ -1547,7 +2056,7 @@ func _scratch_step() -> void:
 	herd += r.eggs.size() + r.hatchlings.size()
 	# Park development, cheapest first, keeping a reserve for the herd.
 	if r.project.is_empty():
-		for id: String in ["sanitation", "engineering", "guest_services", "catering", "hospitality"]:
+		for id: String in ["sanitation", "medical", "engineering", "guest_services", "catering", "hospitality"]:
 			if not r.unlocked.has(id):
 				if r.project_problem(id) == "" and Game.money > int(Game.TECH[id]["cost"]) + 20000:
 					r.start_project(id)
@@ -1555,8 +2064,15 @@ func _scratch_step() -> void:
 	# A sensible player adds cleaners and mechanics once the herd is in.
 	if Game.day >= 2 and r.is_unlocked("cleaning_hut") and Game.count_buildings("cleaning") == 0 and Game.money > 30000:
 		_buy_building("cleaning_hut", Vector2i(LANDING.x + 1, 24))
+	if Game.day >= 2 and r.is_unlocked("first_aid") and Game.count_buildings("clinic") == 0 and Game.money > 30000:
+		_buy_building("first_aid", Vector2i(LANDING.x + 1, 26))
 	if Game.day >= 2 and r.is_unlocked("maintenance") and Game.count_buildings("maintenance") == 0 and Game.money > 40000:
 		_buy_building("maintenance", Vector2i(LANDING.x + 4, 28), false)
+	# ...and landscapers before the verges grow long, and guest services to read the feedback.
+	if Game.day >= 2 and r.is_unlocked("landscaping_shed") and Game.count_buildings("landscaping") == 0 and Game.money > 30000:
+		_buy_building("landscaping_shed", Vector2i(LANDING.x + 1, 27))
+	if Game.day >= 3 and r.is_unlocked("guest_office") and Game.count_buildings("guest_services") == 0 and Game.money > 30000:
+		_buy_building("guest_office", Vector2i(LANDING.x - 1, 9))
 	if Game.day >= 4 and r.is_unlocked("resort") and Game.count_buildings("resort") == 0 and Game.money > 150000:
 		_buy_building("resort", Vector2i(LANDING.x + 2, 31))
 	# Keep $15k in reserve; grow the herd to what the enclosure can hold.
@@ -1587,6 +2103,85 @@ func _research_test_step() -> void:
 
 
 ## --bench: times the work that grows with the map (printed in milliseconds).
+## --buildings: every building type in two rows facing a path, to look at.
+func _building_row() -> void:
+	var spot := _dry_spot(-2, 50, -2, 22, 1.2)
+	terrain.blend_rect(Rect2i(spot.x - 2, spot.y - 2, 52, 24), 1.8, 5.0)
+	var x := spot.x
+	var z := spot.y
+	for t: String in Game.BUILDINGS:
+		var s: Vector2i = Game.BUILDINGS[t]["size"]
+		if x + s.x > spot.x + 48:
+			x = spot.x
+			z += 11
+		var b := BuildTool.spawn_building(t, Vector2i(x, z + 8 - s.y))
+		var at := b.center()
+		print("BUILDINGS %s at cell (%d, %d)" % [t, floori(at.x / Game.CELL), floori(at.z / Game.CELL)])
+		x += s.x + 1
+	for row in 2:
+		map.add_paths(_line(Vector2i(spot.x, spot.y + 8 + row * 11), Vector2i(spot.x + 48, spot.y + 8 + row * 11)))
+	# Clear the trees in front too, where the camera looks from.
+	for tz in range(spot.y - 2, mini(map.n, spot.y + 40)):
+		for tx in range(spot.x - 4, mini(map.n, spot.x + 54)):
+			map.remove_tree(Vector2i(tx, tz))
+
+
+## --buildingtris: builds each building type's model and prints its triangles.
+func _building_tris() -> void:
+	var total := 0
+	for t: String in Game.BUILDINGS:
+		var b := Building.new()
+		b.type = t
+		b.data = Game.BUILDINGS[t]
+		var m := b._make_mesh()
+		var n := 0
+		for s in m.get_surface_count():
+			n += m.surface_get_array_len(s) / 3
+		b.free()
+		total += n
+		print("BUILDINGTRIS %-18s %5d" % [t, n])
+	print("BUILDINGTRIS total %d" % total)
+	get_tree().quit.call_deferred()
+
+
+## --vehicles: one still model of each vehicle kind, 5 cells apart along a
+## road with a path beside it, for model and ground screenshots.
+func _vehicle_row() -> void:
+	var spot := _dry_spot(-4, 24, -4, 6, 1.0)
+	terrain.blend_rect(Rect2i(spot.x - 4, spot.y - 4, 30, 12), 1.8, 5.0)
+	for tz in range(spot.y - 6, mini(map.n, spot.y + 30)):
+		for tx in range(spot.x - 6, mini(map.n, spot.x + 30)):
+			map.remove_tree(Vector2i(tx, tz))
+	map.add_roads(_line(Vector2i(spot.x - 2, spot.y), Vector2i(spot.x + 21, spot.y)))
+	map.add_roads(_line(Vector2i(spot.x + 8, spot.y + 1), Vector2i(spot.x + 8, spot.y + 4)))
+	map.add_paths(_line(Vector2i(spot.x - 2, spot.y + 2), Vector2i(spot.x + 21, spot.y + 2)))
+	map.add_tracks(_line(Vector2i(spot.x - 2, spot.y - 2), Vector2i(spot.x + 21, spot.y - 2)))
+	map.add_tracks(_line(Vector2i(spot.x + 14, spot.y - 3), Vector2i(spot.x + 14, spot.y - 5)))
+	var turn := float(_args.get("turn", "1.1"))
+	var k := 0
+	for kind: String in ["ranger", "maintenance", "tour", "bus"]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = Vehicle._make_mesh(kind)
+		var c := Vector2i(spot.x + k * 5, spot.y)
+		var p := map.cell_center(c)
+		mi.position = Vector3(p.x, map.ground_y(p.x, p.z), p.z)
+		mi.rotation.y = turn
+		add_child(mi)
+		k += 1
+	print("VEHICLES at cell (%d, %d)" % [spot.x, spot.y])
+
+
+## --vehicletris: builds each vehicle kind's model and prints its triangles.
+func _vehicle_tris() -> void:
+	for k: String in ["ranger", "maintenance", "tour", "bus"]:
+		var m := Vehicle._make_mesh(k)
+		var n := 0
+		for s in m.get_surface_count():
+			n += m.surface_get_array_len(s) / 3
+		print("VEHICLETRIS %-12s %5d" % [k, n])
+	get_tree().quit.call_deferred()
+
+
 func _bench() -> void:
 	var t := Time.get_ticks_usec()
 	map._regions_dirty = true
@@ -1604,6 +2199,17 @@ func _bench() -> void:
 	map.rebuild_all()
 	var graphs := (Time.get_ticks_usec() - t) / 1000.0
 	print("BENCH cells=%d regions=%.1f trees=%.1f fences=%.1f graphs=%.1f ms" % [map.n, regions, trees, fences, graphs])
+
+
+## Staff employed per kind, the grass and the gardens (staff, landscapers).
+func _staff_checksum() -> String:
+	var hired: Array[String] = []
+	for k in Staff.kinds():
+		hired.append(str(Game.staff.employed(k)))
+	var grass := 0.0
+	for b in Game.staff.grounds.n * Game.staff.grounds.n:
+		grass += Game.staff.grounds.length(b)
+	return "staff=%s grass=%.2f gardens=%d " % [",".join(hired), grass, Game.staff.grounds.tended_at.size()]
 
 
 func _checksum() -> String:
@@ -1629,7 +2235,7 @@ func _checksum() -> String:
 		if map.edge_kind(e) == ParkMap.FENCE_HIGH:
 			high += 1
 	var project := "-" if Game.research.project.is_empty() else "%s:%.1f" % [Game.research.project["id"], float(Game.research.project["left"])]
-	return "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s high_fences=%d broken=%d roads=%d" % [
+	return _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s high_fences=%d broken=%d roads=%d" % [
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),
 		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size(),
 		Game.research.unlocked.size(), project, high, map.broken.size(), roads]

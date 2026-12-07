@@ -49,6 +49,14 @@ var _fall := 0.0
 var _roar := 0.0
 var _dead := false
 var _size := 1.0
+var _biped := true
+var _arms: Array[int] = []        # arm_* and forearm_* bones, if any
+var _body_kids: Array[int] = []   # bones parented to the body (breathing counter-scale)
+var _neck_yaw := 0.0              # the neck follows the head's turn more slowly
+var _glance := Vector2.ZERO       # idle look-about target (yaw, pitch)
+var _glance_t := 0.0
+var _tilt := 0.0
+var _lean := 0.0
 
 
 func build(_species: String, data: Dictionary, variant: int) -> void:
@@ -80,7 +88,14 @@ func build(_species: String, data: Dictionary, variant: int) -> void:
 		if bn.begins_with("thigh_"):
 			var tag := bn.substr(6)
 			_legs.append([i, _skel.find_bone("shin_" + tag), _skel.find_bone("foot_" + tag), PHASES.get(tag, 0.0)])
+			if tag.begins_with("hind") or tag.begins_with("front"):
+				_biped = false
+		elif bn.begins_with("arm_") or bn.begins_with("forearm_"):
+			_arms.append(i)
+		if _skel.get_bone_parent(i) == _body and i != _body:
+			_body_kids.append(i)
 	_body_rest = _skel.get_bone_rest(_body).origin
+	_glance_t = randf() * 3.0
 
 
 ## The scene and a few measurements for a model, loaded once.
@@ -171,60 +186,117 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		return
 	_time += dt
 	var moving := speed_factor > 0.05
-	var amp := clampf(speed_factor, 0.0, 2.2) * 0.32
+	var sf := clampf(speed_factor, 0.0, 2.2)
+	var amp := sf * 0.32
 	if moving:
 		_phase += dt * (3.0 + speed_factor * 2.2)
 	_crouch = lerpf(_crouch, 1.0 if sleeping else 0.0, minf(1.0, dt * 2.0))
+	var awake := 1.0 - _crouch
 	var k := 1.0 if moving else minf(1.0, dt * 6.0)
+	# Running bipeds lean into the stride, body level, tail out behind.
+	_lean = lerpf(_lean, clampf(speed_factor - 1.0, 0.0, 1.0) * (0.07 if _biped else 0.03), minf(1.0, dt * 3.0))
 	for leg: Array in _legs:
 		var p := _phase + float(leg[3])
 		var thigh := 0.0
 		var shin := 0.0
+		var lift := 0.0
 		if moving:
-			thigh = sin(p) * amp
+			# A longer stance than swing: the leg sweeps back slowly under
+			# load and swings forward quickly.
+			var sp := p + 0.35 * sin(p)
+			thigh = sin(sp) * amp - _lean
 			# The knee bends while the foot swings forward, lifting it clear.
-			shin = maxf(0.0, -cos(p)) * amp * 1.5
+			lift = maxf(0.0, -cos(sp))
+			shin = lift * lift * amp * 1.9 + amp * 0.12
 		thigh = lerpf(thigh, -0.7, _crouch)
 		shin = lerpf(shin, 1.5, _crouch)
-		# The foot stays level, then peels off the ground as it lifts.
-		var foot := -(thigh + shin) + maxf(0.0, cos(p + 0.6)) * amp * 0.5 * (1.0 - _crouch)
+		# The foot stays level in stance, then peels off the ground (toe
+		# down) as it lifts.
+		var foot := -(thigh + shin) + maxf(0.0, cos(p + 0.6)) * amp * 0.55 * awake
 		_turn(leg[0], Quaternion(Vector3.RIGHT, thigh), k)
 		_turn(leg[1], Quaternion(Vector3.RIGHT, shin), k)
 		_turn(leg[2], Quaternion(Vector3.RIGHT, foot), k)
-	var bob := absf(sin(_phase)) * 0.06 * clampf(speed_factor, 0.0, 2.0)
-	var breathe := sin(_time * 1.6) * 0.015
-	_skel.set_bone_pose_position(_body, _body_rest + Vector3(0, -_hip * 0.45 * _crouch + bob + breathe, 0))
-	_turn(_body, Quaternion(Vector3.BACK, sin(_phase) * 0.035 * clampf(speed_factor, 0.0, 1.5)))
+	# Weight: the body drops onto each planted foot and rides over it, and
+	# rolls and sways a little towards the leg that carries it; at rest it
+	# shifts slowly from foot to foot.
+	var s2 := sin(_phase)
+	var bob := (absf(s2) - 0.6) * 0.07 * clampf(speed_factor, 0.0, 2.0) * (_hip / 2.6)
+	var sway := s2 * (0.05 if _biped else 0.025) * clampf(speed_factor, 0.0, 1.5) * (_hip / 2.6)
+	var idle := (1.0 - clampf(speed_factor * 3.0, 0.0, 1.0)) * awake
+	var shift := sin(_time * 0.37) * 0.6 + sin(_time * 0.23 + 1.0) * 0.4
+	sway += shift * 0.025 * idle * (_hip / 2.6)
+	# Breathing: the chest swells (the body bone scales a little, its child
+	# bones scale back so legs and neck keep their size), slower and deeper
+	# asleep.
+	var br := sin(_time * lerpf(1.5, 0.9, _crouch) * (2.6 / maxf(_hip, 1.5)) ** 0.5)
+	var breathe := 1.0 + br * lerpf(0.009, 0.014, _crouch)
+	_skel.set_bone_pose_scale(_body, Vector3.ONE * breathe)
+	for c in _body_kids:
+		_skel.set_bone_pose_scale(c, Vector3.ONE / breathe)
+	_skel.set_bone_pose_position(_body, _body_rest + Vector3(sway, -_hip * 0.45 * _crouch + bob + br * 0.01, 0))
+	var roll := s2 * 0.04 * clampf(speed_factor, 0.0, 1.5) + shift * 0.015 * idle
+	var hips_yaw := cos(_phase) * (0.05 if _biped else 0.025) * clampf(speed_factor, 0.0, 1.5)
+	var body_pitch := _lean + cos(_phase * 2.0) * 0.012 * sf
+	_turn(_body, Quaternion.from_euler(Vector3(body_pitch, hips_yaw, roll)))
 	# Head: graze, sleep, roar or look about.
 	var roaring := 0.0
 	if _roar > 0.0:
 		_roar -= dt
 		var t := 1.8 - _roar
 		roaring = smoothstep(0.0, 0.35, t) * (1.0 - smoothstep(1.3, 1.8, t))
+	# Idle animals glance about: a new spot every few seconds, the head
+	# snapping there quickly and holding.
+	_glance_t -= dt
+	if _glance_t <= 0.0:
+		_glance_t = randf_range(1.5, 5.0)
+		_glance = Vector2(randf_range(-0.7, 0.7), randf_range(-0.12, 0.2)) if randf() < 0.75 else Vector2.ZERO
 	var want_pitch := 0.0
 	var want_jaw := 0.0
+	var want_yaw := clampf(look_yaw, -0.9, 0.9)
 	if sleeping:
 		want_pitch = _graze_pitch * 0.8
+		want_yaw = 0.0
 	elif grazing:
 		want_pitch = _graze_pitch + sin(_time * 5.0) * 0.06
 		want_jaw = (0.5 + 0.5 * sin(_time * 9.0)) * 0.14
+		want_yaw = sin(_time * 0.6) * 0.15
 	else:
-		want_pitch = sin(_phase * 2.0) * 0.04 * clampf(speed_factor, 0.0, 1.5) + sin(_time * 0.7) * 0.03
+		# The head stays steady while walking: counter the body's pitch.
+		want_pitch = sin(_phase * 2.0) * 0.02 * clampf(speed_factor, 0.0, 1.5) + sin(_time * 0.7) * 0.03 - body_pitch * 0.8
 		want_jaw = maxf(0.0, sin(_time * 0.37) - 0.93) * 0.8
+		if absf(look_yaw) < 0.01 and not moving:
+			want_yaw = _glance.x
+			want_pitch += _glance.y
 	want_pitch = lerpf(want_pitch, -0.45, roaring)
 	want_jaw = lerpf(want_jaw, 0.62 + sin(_time * 30.0) * 0.03, roaring)
+	want_yaw = want_yaw * (1.0 - roaring) + sin(_time * 7.0) * 0.06 * roaring
 	_head_pitch = lerpf(_head_pitch, want_pitch, minf(1.0, dt * (3.0 + roaring * 6.0)))
 	_jaw_open = lerpf(_jaw_open, want_jaw, minf(1.0, dt * 10.0))
-	_head_yaw = lerpf(_head_yaw, 0.0 if sleeping else clampf(look_yaw, -0.9, 0.9) * (1.0 - roaring), minf(1.0, dt * 2.5))
-	_turn(_neck1, Quaternion.from_euler(Vector3(_head_pitch * 0.45, _head_yaw * 0.35, 0)))
-	_turn(_neck2, Quaternion.from_euler(Vector3(_head_pitch * 0.35, _head_yaw * 0.35, 0)))
-	_turn(_head, Quaternion.from_euler(Vector3(_head_pitch * 0.2, _head_yaw * 0.3, 0)))
+	_head_yaw = lerpf(_head_yaw, want_yaw, minf(1.0, dt * 4.0))
+	_neck_yaw = lerpf(_neck_yaw, _head_yaw, minf(1.0, dt * 1.6))
+	_tilt = lerpf(_tilt, -_head_yaw * 0.25 - roll * 0.8, minf(1.0, dt * 3.0))
+	# The neck carries most of a slow turn, the head leads a quick one; both
+	# cancel some of the body's sway so the head stays on target.
+	_turn(_neck1, Quaternion.from_euler(Vector3(_head_pitch * 0.45, _neck_yaw * 0.4 - hips_yaw * 0.6, 0)))
+	_turn(_neck2, Quaternion.from_euler(Vector3(_head_pitch * 0.35, _neck_yaw * 0.35 - hips_yaw * 0.4, 0)))
+	_turn(_head, Quaternion.from_euler(Vector3(_head_pitch * 0.2, _head_yaw - _neck_yaw * 0.75, _tilt)))
 	_turn(_jaw, Quaternion(Vector3.RIGHT, _jaw_open))
-	# The tail swings in a travelling wave, lifts to roar and droops asleep.
-	var sway := (0.08 + 0.06 * clampf(speed_factor, 0.0, 2.0)) * (1.0 - _crouch)
+	# The tail swings in a wave travelling back from the hips (countering
+	# their turn as the animal walks), rises behind a running animal and to
+	# roar, and droops asleep.
+	var wag := (0.07 + 0.06 * clampf(speed_factor, 0.0, 2.0)) * awake
 	for i in _tail.size():
-		var yaw := sin(_time * 1.4 + _phase * 0.5 - i * 0.7) * sway * (0.6 + 0.25 * i)
-		_turn(_tail[i], Quaternion.from_euler(Vector3(0.09 * _crouch - 0.05 * roaring, yaw, 0)))
+		var lag := i * 0.7
+		var yaw := sin(_time * 1.3 - lag) * wag * (0.6 + 0.25 * i) * (1.0 - 0.6 * clampf(speed_factor, 0.0, 1.0))
+		yaw += -cos(_phase - lag * 0.6) * (0.05 if _biped else 0.035) * clampf(speed_factor, 0.0, 1.5) * (0.7 + 0.3 * i)
+		var pitch := 0.09 * _crouch - 0.05 * roaring - _lean * (0.6 if i == 0 else 0.15)
+		pitch += sin(_phase * 2.0 - lag) * 0.015 * sf + br * 0.006 * idle
+		_turn(_tail[i], Quaternion.from_euler(Vector3(pitch, yaw, 0)))
+	# Arms (the meat-eaters): held tucked, swinging a little against the stride.
+	for i in _arms.size():
+		var side := 1.0 if _skel.get_bone_name(_arms[i]).ends_with("_L") else -1.0
+		var a := (-sin(_phase) * 0.12 * side * clampf(speed_factor, 0.0, 1.5) + sin(_time * 0.9 + i) * 0.03) * awake + 0.25 * _crouch
+		_turn(_arms[i], Quaternion(Vector3.RIGHT, a))
 
 
 func set_dead(instant := false) -> void:

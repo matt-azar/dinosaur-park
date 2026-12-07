@@ -1,6 +1,7 @@
 class_name Menu
 extends CanvasLayer
-## The pause menu (Escape): save and load slots, graphics settings, new park, quit.
+## The pause menu (Escape): save and load slots, graphics, interface and sound
+## settings, new park, quit.
 ## The game is paused while it is open.
 
 var _root: Control
@@ -10,6 +11,8 @@ var _new_armed := false
 var _new_button: Button
 var _graphics_box: VBoxContainer
 var _tabs: TabContainer
+var _exercise_buttons := {}
+var _exercise_armed := ""
 
 
 func _ready() -> void:
@@ -42,9 +45,11 @@ func _ready() -> void:
 	tabs.custom_minimum_size = Vector2(540, 500)
 	col.add_child(tabs)
 	_build_game_tab(_tab(tabs, "Game"))
+	_build_exercises_tab(_tab(tabs, "Exercises"))
 	_graphics_box = _tab(tabs, "Graphics")
 	_build_graphics_tab()
 	_build_interface_tab(_tab(tabs, "Interface"))
+	_build_audio_tab(_tab(tabs, "Sound"))
 	_build_controls_tab(_tab(tabs, "Controls"))
 	_button(col, "Resume", close)
 	_root.visible = false
@@ -86,7 +91,86 @@ func _build_game_tab(col: VBoxContainer) -> void:
 		else:
 			_new_armed = true
 			_new_button.text = "Click again to abandon this park and start a new one")
+	_build_sandbox(col)
 	_button(col, "Quit", func() -> void: get_tree().quit())
+
+
+# --- Sandbox -------------------------------------------------------------------
+
+const SANDBOX_CATEGORY := "Grants"
+
+
+## Money for nothing, for trying things out. It is booked as "Grants" (not
+## operating income), so the Finances window shows where it came from.
+static func grant(amount: int) -> void:
+	Game.earn(amount, SANDBOX_CATEGORY)
+	Game.post("Sandbox: a grant of $%s." % Hud.thousands(amount), "good")
+
+
+func _build_sandbox(col: VBoxContainer) -> void:
+	_heading(col, "Sandbox  (for trying things out: grants show in Finances as \"%s\")" % SANDBOX_CATEGORY)
+	var row := HBoxContainer.new()
+	col.add_child(row)
+	for amount: int in [10000, 100000, 1000000]:
+		_button(row, "+$%s" % Hud.thousands(amount), func() -> void: grant(amount))
+	_button(col, "Unlock all park development", func() -> void:
+		Game.research.unlock_all()
+		Game.post("Sandbox: every park development project is unlocked.", "good"))
+
+## Exercises (scripts/exercises.gd): one entry each, started with a second click.
+func _build_exercises_tab(col: VBoxContainer) -> void:
+	_heading(col, "Exercises are ready-made parks, each with one assignment. Starting one leaves the park you are playing (save it first).")
+	for id: String in Exercises.LIST:
+		var def: Dictionary = Exercises.LIST[id]
+		var panel := PanelContainer.new()
+		col.add_child(panel)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 4)
+		panel.add_child(box)
+		var head := HBoxContainer.new()
+		box.add_child(head)
+		var t := Label.new()
+		t.text = String(def["title"])
+		t.add_theme_font_size_override("font_size", 18)
+		t.add_theme_color_override("font_color", Hud.ACCENT)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(t)
+		var sub := Label.new()
+		sub.text = String(def["lesson"])
+		sub.modulate = Color(0.75, 0.78, 0.75)
+		head.add_child(sub)
+		var goal := Label.new()
+		goal.text = "Goal: %s" % def["goal"]
+		goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		goal.custom_minimum_size = Vector2(470, 0)
+		box.add_child(goal)
+		_heading(box, String(def["brief"]))
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_END
+		box.add_child(row)
+		var size := Label.new()
+		size.text = "%s island, $%s to start  " % [Game.MAP_SIZE_NAMES[maxi(0, Game.MAP_SIZES.find(int(def["cells"])))].get_slice(" ", 0), Hud.thousands(int(def["money"]))]
+		size.modulate = Color(0.75, 0.78, 0.75)
+		row.add_child(size)
+		_exercise_buttons[id] = _button(row, "Start", func() -> void: _start_exercise(id))
+
+
+func _start_exercise(id: String) -> void:
+	if _exercise_armed != id:
+		_disarm_exercises()
+		_exercise_armed = id
+		(_exercise_buttons[id] as Button).text = "Click again to leave this park and start"
+		return
+	close()
+	Game.pending_load = {}
+	Game.pending_exercise = id
+	get_tree().reload_current_scene.call_deferred()
+
+
+func _disarm_exercises() -> void:
+	_exercise_armed = ""
+	for k: String in _exercise_buttons:
+		(_exercise_buttons[k] as Button).text = "Start"
 
 
 ## Rebuilt whenever a setting changes, so the preset and the options stay in step.
@@ -118,6 +202,45 @@ func _build_interface_tab(col: VBoxContainer) -> void:
 	_option(col, "Frame rate and draw calls (F3)", ["Hidden", "Shown"], 1 if Settings.show_stats else 0, func(i: int) -> void: Settings.set_value("show_stats", i == 1))
 
 
+func _build_audio_tab(col: VBoxContainer) -> void:
+	_option(col, "Sound", ["On", "Muted"], 1 if Settings.mute else 0, func(i: int) -> void: Settings.set_value("mute", i == 1))
+	_slider(col, "Master volume", "vol_master", "")
+	_slider(col, "Dinosaurs, vehicles and footsteps", "vol_effects", "Effects")
+	_slider(col, "Ambience (wind, birds, surf, rain, crowds)", "vol_ambience", "Ambience")
+	_slider(col, "Interface", "vol_ui", "UI")
+	_option(col, "Background music", ["Off", "On"], 1 if Settings.music else 0, func(i: int) -> void: Settings.set_value("music", i == 1))
+	_slider(col, "Music volume", "vol_music", "")
+	_heading(col, "Every sound in the game is synthesised for it. Calls and engines are heard near the camera; walking (Tab) brings the ambience closer.")
+
+
+## A 0-100% slider for a volume setting; letting go plays a sample on `bus`.
+func _slider(parent: Node, text: String, key: String, bus: String) -> void:
+	var row := HBoxContainer.new()
+	parent.add_child(row)
+	var l := Label.new()
+	l.text = text
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	var pct := Label.new()
+	pct.custom_minimum_size = Vector2(48, 0)
+	pct.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var s := HSlider.new()
+	s.focus_mode = Control.FOCUS_NONE
+	s.custom_minimum_size = Vector2(190, 0)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.min_value = 0
+	s.max_value = 100
+	s.step = 5
+	s.value = roundf(float(Settings.get(key)) * 100.0)
+	pct.text = "%d%%" % int(s.value)
+	s.value_changed.connect(func(v: float) -> void:
+		pct.text = "%d%%" % int(v)
+		Settings.set_value(key, v / 100.0))
+	s.drag_ended.connect(func(_changed: bool) -> void: Audio.preview(bus))
+	row.add_child(s)
+	row.add_child(pct)
+
+
 func _build_controls_tab(col: VBoxContainer) -> void:
 	for line: String in [
 		"Left-click: inspect a dinosaur, guest, vehicle or building (works with any tool).",
@@ -127,11 +250,11 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"Left-drag or WASD / arrows: pan.   Mouse wheel or + / -: zoom.",
 		"With a terrain, tree or bulldoze tool: mouse wheel sets the brush size, Ctrl + wheel zooms.",
 		"Ctrl + left-drag or middle-drag: turn and tilt.   Q / E: turn.   Z / C or Shift + wheel: tilt.",
-		"V: top-down view.   Home: reset the view.   R: rotate a building.",
+		"V: top-down view.   Home: reset the view.   R: rotate a building while placing it (otherwise R picks the Road tool).",
 		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.",
-		"Hotkeys: I inspect, P path, F fence, K tour track, T trees, X bulldoze.",
+		"Tool hotkeys: %s." % BuildTool.hotkey_help(),
 		"Tab: walk the park yourself (third person, then first person, then back).",
-		"Walking: WASD to move, Shift to run, the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance.",
+		"Walking: WASD to move, R to switch between walking and running (Shift runs while held), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. A chat cheers a guest up for the day and spurs staff on for a while.",
 	]:
 		var l := Label.new()
 		l.text = line
@@ -154,10 +277,12 @@ func toggle() -> void:
 func open(tab := -1) -> void:
 	if tab >= 0:
 		_tabs.current_tab = tab
+	Audio.ui("ui_open")
 	_speed_before = Game.speed if Game.speed > 0.0 else _speed_before
 	Game.speed = 0.0
 	_new_armed = false
 	_new_button.text = "New park"
+	_disarm_exercises()
 	_refresh()
 	_root.visible = true
 
@@ -166,6 +291,7 @@ func close() -> void:
 	if not is_open():
 		return
 	_root.visible = false
+	Audio.ui("ui_close")
 	Game.set_speed(_speed_before)
 
 

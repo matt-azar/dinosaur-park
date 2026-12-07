@@ -32,6 +32,8 @@ static func collect() -> Dictionary:
 		"dinosaurs": dinos,
 		"research": Game.research.to_dict(),
 		"events": Game.events.to_dict(),
+		"staff": Game.staff.to_dict(),
+		"exercise": Game.exercise.to_dict() if Game.exercise != null else {},
 	}
 
 

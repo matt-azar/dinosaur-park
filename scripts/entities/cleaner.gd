@@ -33,7 +33,7 @@ func setup(hut: Building) -> void:
 
 
 func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
+	var dt := Game.sim_dt(delta) * Player.work_boost(self)   # faster for a while after a chat with the owner
 	if dt <= 0.0:
 		return
 	var map := Game.map

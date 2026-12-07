@@ -1,6 +1,10 @@
-// Terrain: grass, dirt, sand, rock, paving and tarmac textures blended by
-// per-vertex weights (UV = dirt, sand; UV2 = rock, paving; 1 - COLOR.a = road). Noise breaks up the blend
-// edges and hides the tiling; the shore is wet and cloud shadows drift over.
+// Terrain: grass, dirt, sand and rock blended by per-vertex weights (UV =
+// dirt, sand; UV2.x = rock), noise breaking up the blend edges and hiding
+// the tiling. Paths, roads, zebra crossings and tour track are laid per cell
+// (UV2.y = Terrain._way_code): paving with edging stones, tarmac with kerbs
+// and a centre line, gravel with wheel ruts, drawn from where the fragment is
+// in its cell and which neighbours the way runs on into. The shore is wet
+// and cloud shadows drift over.
 shader_type spatial;
 render_mode cull_back;
 #include "res://shaders/common.gdshaderinc"
@@ -8,12 +12,50 @@ render_mode cull_back;
 uniform sampler2DArray ground_tex : filter_linear_mipmap, repeat_enable;
 uniform float water_level = 0.0;
 uniform float detail = 1.0;
+uniform float cell_size = 2.0;
 varying vec3 wpos;
 varying vec3 wnrm;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnrm = NORMAL;
+}
+
+// Bits of a neighbour mask: 1 west (-x), 2 east, 4 north (-z), 8 south.
+bool has(float mask, float b) {
+	return mod(floor(mask / b + 0.001), 2.0) > 0.5;
+}
+
+// Distance (in cells) to the nearest edge whose neighbour the way does not
+// run on into (`open`); y = 1 when that edge runs along z.
+vec2 edge_dist(vec2 f, float joined) {
+	vec2 d = vec2(1.0, 0.0);
+	if (!has(joined, 1.0) && f.x < d.x) { d = vec2(f.x, 1.0); }
+	if (!has(joined, 2.0) && 1.0 - f.x < d.x) { d = vec2(1.0 - f.x, 1.0); }
+	if (!has(joined, 4.0) && f.y < d.x) { d = vec2(f.y, 0.0); }
+	if (!has(joined, 8.0) && 1.0 - f.y < d.x) { d = vec2(1.0 - f.y, 0.0); }
+	return d;
+}
+
+// Across (0 on the centre line, in cells) and along a way that runs straight
+// through the cell or bends round a corner of it; z = 0 for junctions, ends
+// of nothing, and ways two or more cells wide.
+vec3 run(vec2 f, float joined) {
+	bool w = has(joined, 1.0);
+	bool e = has(joined, 2.0);
+	bool n = has(joined, 4.0);
+	bool s = has(joined, 8.0);
+	if ((n || s) && !(w || e)) {
+		return vec3(f.x - 0.5, f.y, 1.0);
+	}
+	if ((w || e) && !(n || s)) {
+		return vec3(f.y - 0.5, f.x, 1.0);
+	}
+	if (w != e && n != s) {
+		vec2 d = f - vec2(e ? 1.0 : 0.0, s ? 1.0 : 0.0);
+		return vec3(length(d) - 0.5, atan(d.y, d.x) * 0.6366, 1.0);
+	}
+	return vec3(0.0);
 }
 
 void fragment() {
@@ -33,13 +75,13 @@ void fragment() {
 	float w_dirt = smoothstep(0.3, 0.7, UV.x + jag);
 	float w_sand = smoothstep(0.3, 0.7, UV.y + jag);
 	float w_rock = smoothstep(0.3, 0.7, UV2.x + jag);
-	float w_path = UV2.y;
 	vec3 c = textureGrad(ground_tex, vec3(uv, 0.0), dx, dy).rgb;
 	// A second, larger grass sample hides the repeat when seen from far away.
 	if (detail > 0.5) {
 		c = mix(c, textureGrad(ground_tex, vec3(uv * 0.23 + 0.5, 0.0), dx * 0.23, dy * 0.23).rgb, 0.4);
 		c *= mix(vec3(0.8, 0.9, 0.78), vec3(1.2, 1.1, 0.96), smoothstep(0.25, 0.75, patch));
 	}
+	vec3 grass = c;
 	if (w_dirt > 0.003) {
 		c = mix(c, textureGrad(ground_tex, vec3(uv, 1.0), dx, dy).rgb, w_dirt);
 	}
@@ -49,12 +91,79 @@ void fragment() {
 	if (w_rock > 0.003) {
 		c = mix(c, textureGrad(ground_tex, vec3(uv * 0.6, 3.0), dx * 0.6, dy * 0.6).rgb, w_rock);
 	}
-	if (w_path > 0.003) {
-		c = mix(c, textureGrad(ground_tex, vec3(uv * 1.3, 4.0), dx * 1.3, dy * 1.3).rgb, w_path);
-	}
-	float w_road = 1.0 - COLOR.a;
-	if (w_road > 0.003) {
-		c = mix(c, textureGrad(ground_tex, vec3(uv * 0.8, 5.0), dx * 0.8, dy * 0.8).rgb, w_road);
+	float code = floor(UV2.y + 0.5);
+	if (code > 0.5) {
+		float way = floor(code / 256.0 + 0.001);
+		float other = floor(mod(code, 256.0) / 16.0 + 0.001);
+		float joined = mod(code, 16.0);
+		vec2 q = p / cell_size;
+		vec2 f = fract(q);
+		// About one pixel, in cells, to soften painted edges.
+		float aa = max(length(fwidth(q)), 0.004);
+		// Ways are laid 4 m to a texture tile (2 cells), lined up with the grid.
+		vec2 wuv = p * 0.25;
+		vec2 wdx = dx * (0.25 / 0.19);
+		vec2 wdy = dy * (0.25 / 0.19);
+		vec2 ed = edge_dist(f, joined);
+		vec3 r = run(f, joined);
+		if (way > 3.5 || abs(way - 2.0) < 0.5) {
+			// Tarmac, with concrete kerbs (block joints every 0.5 m) on open
+			// edges and a darker gutter inside them.
+			c = textureGrad(ground_tex, vec3(wuv, 5.0), wdx, wdy).rgb;
+			c *= 0.94 + 0.12 * macro;
+			vec2 eo = edge_dist(f, joined + (way > 3.5 ? other : 0.0));
+			float along = eo.y > 0.5 ? q.y : q.x;
+			float kerb = 1.0 - smoothstep(0.07 - aa, 0.07 + aa, eo.x);
+			float gutter = (1.0 - smoothstep(0.1, 0.16, eo.x)) * (1.0 - kerb);
+			vec3 stone = textureGrad(ground_tex, vec3(wuv * 2.0, 3.0), wdx * 2.0, wdy * 2.0).rgb;
+			vec3 kc = vec3(0.6, 0.59, 0.55) * (0.65 + 0.7 * stone.g);
+			float kj = 0.5 - abs(fract(along * 4.0) - 0.5);
+			kc *= 1.0 - 0.45 * (1.0 - smoothstep(0.03, 0.03 + aa * 6.0, kj));
+			kc *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, aa * 1.5, abs(eo.x - 0.07)));
+			c *= 1.0 - 0.22 * gutter;
+			c = mix(c, kc, kerb);
+			vec3 paint = vec3(0.86, 0.84, 0.76) * (0.9 + 0.1 * stone.r);
+			if (way > 3.5) {
+				// Zebra crossing: stripes along the road, side by side across it.
+				vec3 rr = run(f, joined);
+				if (rr.z > 0.5) {
+					float stripe = 1.0 - smoothstep(0.25 - aa * 3.0, 0.25 + aa * 3.0, abs(fract(rr.x * 3.0 + 0.5) - 0.5));
+					float ends = smoothstep(0.08, 0.1, rr.y) * (1.0 - smoothstep(0.9, 0.92, rr.y));
+					c = mix(c, paint, stripe * ends * (1.0 - kerb) * 0.92);
+				}
+			} else if (r.z > 0.5) {
+				// A dashed centre line, a dash a cell.
+				float line = 1.0 - smoothstep(0.022, 0.022 + aa * 1.5, abs(r.x));
+				float dash = step(abs(fract(r.y + 0.5) - 0.5), 0.25);
+				c = mix(c, vec3(0.9, 0.78, 0.35), line * dash * 0.9);
+			}
+		} else if (way > 2.5) {
+			// Tour track: packed gravel, two darker wheel ruts and a grassy
+			// crown between them; grass creeps in at the open edges.
+			vec3 grav = textureGrad(ground_tex, vec3(uv * 1.3, 1.0), dx * 1.3, dy * 1.3).rgb;
+			vec3 fine = textureGrad(ground_tex, vec3(uv * 1.7 + 0.3, 2.0), dx * 1.7, dy * 1.7).rgb;
+			c = mix(grav * 1.3, fine * vec3(0.86, 0.8, 0.7), 0.45);
+			if (r.z > 0.5) {
+				float rut = 1.0 - smoothstep(0.04, 0.09 + aa, abs(abs(r.x) - 0.4));
+				c = mix(c, grav * vec3(0.8, 0.74, 0.68), rut * 0.8);
+				float crown = 1.0 - smoothstep(0.05 + jag * 0.1, 0.13 + jag * 0.1, abs(r.x));
+				c = mix(c, grass * 0.85, crown * 0.6);
+			}
+			float fringe = 1.0 - smoothstep(0.0, 0.07, ed.x + jag * 0.06);
+			c = mix(c, grass * 0.9, fringe * 0.75);
+		} else {
+			// Paving, edged with a row of grey setts where it meets the ground.
+			vec3 stone = textureGrad(ground_tex, vec3(wuv * 2.0, 3.0), wdx * 2.0, wdy * 2.0).rgb;
+			c = textureGrad(ground_tex, vec3(wuv, 4.0), wdx, wdy).rgb;
+			c *= (0.92 + 0.16 * macro) * (0.78 + 0.5 * stone.g);
+			float along = ed.y > 0.5 ? q.y : q.x;
+			float edge = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, ed.x);
+			vec3 sc = vec3(0.56, 0.55, 0.52) * (0.7 + 0.6 * stone.g);
+			float sj = 0.5 - abs(fract(along * 8.0) - 0.5);
+			sc *= 1.0 - 0.5 * (1.0 - smoothstep(0.05, 0.05 + aa * 10.0, sj));
+			sc *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, aa * 1.5, abs(ed.x - 0.08)));
+			c = mix(c, sc, edge);
+		}
 	}
 	c = tex_to_lin(c) * COLOR.rgb * 2.0 * (0.9 + 0.2 * macro);
 	// Wet, darker ground just above the water line; dim, blue-green ground below it.

@@ -554,7 +554,7 @@ func _hunt_visitor() -> bool:
 	var best: Visitor = null
 	var best_d := 40.0 * 40.0
 	for v in Game.visitors:
-		if v.dead or v.hidden:
+		if v.dead or v.hidden or v.emergency != "":
 			continue
 		var dist := position.distance_squared_to(v.position)
 		if dist < best_d:
@@ -571,7 +571,7 @@ func _hunt_visitor() -> bool:
 func _valid_prey(t) -> bool:
 	if t == null or not is_instance_valid(t) or t.dead:
 		return false
-	if t is Visitor and t.hidden:
+	if t is Visitor and (t.hidden or t.emergency != ""):
 		return false
 	if t is Dinosaur and t.carried:
 		return false

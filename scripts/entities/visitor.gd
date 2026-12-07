@@ -12,13 +12,19 @@ extends Node3D
 ## explaining them; both feed the park's rating and the Guest Feedback panel.
 ## Drawn by VisitorRenderer, not by a mesh of its own.
 
-enum S { WALK, PAUSE, USE, LEAVE, FLEE, QUEUE, RIDE, WAIT_BUS }
-const STATE_NAMES: Array[String] = ["Walking", "Watching", "Using a building", "Leaving", "Fleeing!", "Queueing for the tour", "On the safari tour", "Waiting for the bus"]
+enum S { WALK, PAUSE, USE, LEAVE, FLEE, QUEUE, RIDE, WAIT_BUS, DOWN }
+const STATE_NAMES: Array[String] = ["Walking", "Watching", "Using a building", "Leaving", "Fleeing!", "Queueing for the tour", "On the safari tour", "Waiting for the bus", "Collapsed: needs first aid"]
 ## A walk longer than this many path cells makes a guest look for a bus.
 const BUS_WALK := 60
 ## Furthest a guest walks to or from a bus stop, in path cells.
 const STOP_WALK := 30
 const BUS_PATIENCE := 120.0
+## Bus trips are planned in cells of walking: a cell of bus route (as the crow
+## flies between stops) is worth this many, and each stop on the way this many.
+const BUS_CELL := 0.2
+const BUS_STOP_COST := 4.5
+## Planned and actual bus trips (wait + ride, in walking cells), for --disperse.
+static var bus_log: Array[Vector2] = []
 const RUN_SPEED := 3.8
 const VIEW_RANGE := 40.0
 const MAX_NIGHTS := 5
@@ -128,8 +134,23 @@ var _visited_museum := false
 var _viewed := false     # been up a viewing tower or into a dome
 var _considered_resort := false
 var _gripes := {}        # gripe thought key -> true
+## Scenery (landscapers): how overgrown the verges they walk past have been,
+## 0..1, and how well kept the first garden they saw was (-1: none yet).
+var scruff := 0.0
+var _garden_care := -1.0
 var _last_day := 0
 var _need_t := 0.0       # seconds until a pressing need may interrupt a stroll again
+## What they set off to do last ("exhibit", "stroll", or the service), for tests and the inspector.
+var plan := ""
+## A medical emergency (a Medical.KINDS key) while it lasts, else "".
+var emergency := ""
+## Talked to the park owner (walk mode): a lasting lift, once.
+var met_owner := false
+var _no_help := false       # fell ill and nobody came in time
+var _saw_no_help := false   # saw someone collapse and nobody came in time
+var _fright_t := -1.0       # seconds until a fright makes them collapse
+var _fright_rolled := false
+var _standing_by := false   # staying with a party member who is down
 var _follow_moving := false
 
 
@@ -187,6 +208,8 @@ func _need(field: String) -> float:
 
 
 func state_name() -> String:
+	if emergency != "" and activity != "":
+		return activity
 	if state == S.USE and activity != "":
 		return activity
 	if state == S.RIDE and not _bus.is_empty():
@@ -255,6 +278,11 @@ func _process(delta: float) -> void:
 		_think(0.5)
 		if dead:
 			return
+	if emergency != "":
+		_process_down(dt)
+		return
+	if not is_follower() and _stand_by(dt):
+		return
 	if is_follower():
 		_follow(dt)
 		_animate(dt, _follow_moving)
@@ -304,6 +332,10 @@ func _follow(dt: float) -> void:
 	state = lead.state
 	activity = lead.activity
 	hidden = lead.hidden
+	if lead.emergency != "" and not hidden:
+		# The leader is down (or being helped along): the party stays by them.
+		state = S.PAUSE
+		activity = ""
 	_follow_moving = false
 	if hidden:
 		position = lead.position
@@ -348,6 +380,13 @@ func _think(tdt: float) -> void:
 		_last_day = Game.day
 		if staying:
 			excitement *= 0.7
+	if emergency != "":
+		_update_happiness()
+		return
+	if not hidden and state != S.RIDE:
+		_roll_emergency(tdt)
+		if emergency != "":
+			return
 	var follower := is_follower()
 	if follower:
 		# The leader decides where to go; they only know what the leader knows.
@@ -361,6 +400,11 @@ func _think(tdt: float) -> void:
 		if threat != null:
 			fear = 1.0
 			thoughts["escape"] = true
+			# A bad fright can bring on a collapse a few seconds later.
+			if not _fright_rolled:
+				_fright_rolled = true
+				if randf() < Medical.FRIGHT_CHANCE:
+					_fright_t = randf_range(3.0, 10.0)
 			_leave_queue()
 			state = S.FLEE
 			_goal_building = null
@@ -426,6 +470,22 @@ func _think(tdt: float) -> void:
 					_saw_garden = true
 					thoughts["garden"] = true
 					break
+		# Scenery: long grass by the path; a garden nobody tends.
+		if not hidden and state != S.RIDE and Game.staff != null:
+			var grounds := Game.staff.grounds
+			scruff = lerpf(scruff, grounds.untidy_at(map.world_to_cell(position)), 0.04)
+			if scruff > 0.45:
+				thoughts["overgrown"] = true
+			elif scruff < 0.1:
+				thoughts.erase("overgrown")
+			if _saw_garden and _garden_care < 0.0:
+				for b in Game.buildings:
+					if b.data.get("kind", "") == "decor" and position.distance_to(b.center()) < 12.0:
+						_garden_care = grounds.care(b)
+						if _garden_care < 0.35:
+							thoughts.erase("garden")
+							thoughts["neglected_garden"] = true
+						break
 	if storming and state != S.RIDE and not hidden and not _sheltered():
 		# A severe storm soaks them through in half the time an ordinary one takes.
 		_soaked += tdt * Game.events.storm / 0.7
@@ -465,7 +525,7 @@ func _update_happiness() -> void:
 	var e := minf(excitement, 1.0)
 	parts["Dinosaurs"] = Game.DINO_HAPPINESS * e
 	var needs := maxf(0.0, hunger - 0.7) + maxf(0.0, thirst - 0.7) + maxf(0.0, bladder - 0.7) + maxf(0.0, 0.25 - energy)
-	parts["Amenities"] = minf(Game.AMENITY_HAPPINESS, amenity + (0.03 if _saw_garden else 0.0)) - needs * Game.NEEDS_PENALTY
+	parts["Amenities"] = minf(Game.AMENITY_HAPPINESS, amenity + (0.03 if _saw_garden else 0.0)) - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
 	var value := 0.0
 	if time_in_park > 45.0:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
@@ -481,13 +541,16 @@ func _update_happiness() -> void:
 	# Each kind of overpriced purchase takes a little off.
 	value -= minf(0.12, 0.04 * _gripes.size())
 	parts["Value"] = value
-	parts["Safety"] = -fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0)
+	parts["Safety"] = -fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0) \
+		- (Game.NO_HELP_PENALTY if _no_help else 0.0) - (Game.NO_MEDIC_PENALTY if _saw_no_help else 0.0)
 	parts["Weather"] = -Game.STORM_PENALTY * minf(1.0, _soaked / 15.0)
 	var crowd := -clampf((Game.crowding - Game.CROWD_START) * 0.06, 0.0, Game.CROWD_PENALTY)
 	if crowd < -0.03:
 		thoughts["crowded"] = true
 	parts["Crowding"] = crowd
 	parts["Cleanliness"] = -Game.LITTER_PENALTY * clampf(dirt * 1.5, 0.0, 1.0)
+	# Scenery (landscapers): overgrown verges, a neglected garden.
+	parts["Scenery"] = -Game.GRASS_PENALTY * clampf(scruff * 1.25, 0.0, 1.0) - (Game.GARDEN_PENALTY if thoughts.has("neglected_garden") else 0.0)
 	var total := Game.BASE_HAPPINESS
 	for k: String in parts:
 		total += float(parts[k])
@@ -611,6 +674,8 @@ func _wants(serves: String) -> bool:
 			return bladder > 0.3
 		"souvenir":
 			return not _bought_souvenir and excitement > 0.3
+		"first_aid":
+			return false
 	return true
 
 
@@ -672,37 +737,40 @@ func _choose_destination() -> void:
 			return
 		if _go_to_building("kind", "shelter") or _go_to_building("kind", "resort"):
 			return
-	if not _bought_souvenir and excitement > 0.45 and randf() < 0.5 and _go_to_service(["souvenir"]):
+	if not _bought_souvenir and excitement > 0.45 and randf() < 0.5 and _go_to_service(["souvenir"], true):
 		return
-	if not _visited_museum and randf() < (0.45 if excitement < 0.6 else 0.2) and _go_to_service(["museum"]):
+	if not _visited_museum and randf() < (0.45 if excitement < 0.6 else 0.2) and _go_to_service(["museum"], true):
 		return
-	if not rode_tour and randf() < 0.35 and _go_to_service(["tour"]):
+	if not rode_tour and randf() < 0.35 and _go_to_service(["tour"], true):
 		return
-	if not _viewed and excitement < excitement_cap() * 0.8 and randf() < 0.35 and _go_to_service(["view"]):
+	if not _viewed and excitement < excitement_cap() * 0.8 and randf() < 0.35 and _go_to_service(["view"], true):
 		return
 	var ids := map.visitor_graph.get_point_ids()
 	if ids.is_empty():
 		_exit_park()
 		return
 	# Mostly they make for an exhibit (they have a park map); otherwise they stroll.
-	if randf() < 0.75:
+	if randf() < 0.8:
 		var spot := _exhibit_spot()
 		if spot != ParkMap.NO_CELL and _route_to_cell(spot):
+			plan = "exhibit"
 			return
 	# Look at a few random spots and favour the one with the most dinosaurs in
-	# view, and nearer ones over a trek across the park.
+	# view, nearer ones over a trek across the park, and quieter ones.
 	var best := -1
 	var best_score := -INF
+	var per_m := _distance_cost()
 	for k in 4:
 		var id := int(ids[randi() % ids.size()])
 		var p := map.cell_center(map.cell_of(id))
-		var score := randf() * 0.5 - position.distance_to(p) * 0.006
+		var score := randf() * 0.5 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
 		for d in Game.dinosaurs:
 			if not d.dead and p.distance_to(d.position) < 30.0:
-				score += 1.0
+				score += 0.5
 		if score > best_score:
 			best_score = score
 			best = id
+	plan = "stroll"
 	if not _route_to_cell(map.cell_of(best)):
 		state = S.PAUSE
 		_wait = 2.0
@@ -733,49 +801,86 @@ func _seek_needs() -> bool:
 	return false
 
 
-## A path tile with a good view of a dinosaur: of three animals picked at
-## random, one of a species they haven't watched yet if possible, else the
-## nearest. Beside a viewing platform if the animal has one near. NO_CELL if
-## no dinosaur can be seen from the paths.
+## How much each metre of the way counts against a destination. A park bus
+## makes the far side cheaper to reach; with little time left, nearer is better.
+func _distance_cost() -> float:
+	var per_m := 0.004
+	if Game.staff != null and Game.staff.bus_route.size() >= 2:
+		per_m = 0.0025
+	if time_left() < Game.DAY_LENGTH * 0.2:
+		per_m *= 2.0
+	return per_m
+
+
+## A path tile with a good view of a dinosaur, or NO_CELL if none can be seen
+## from the paths. Of five animals picked at random they choose by: a species
+## they haven't watched yet (a strong pull), how impressive it is (the star
+## attractions draw a little more), how far it is, and how crowded it is there.
+## Beside a viewing platform if the animal has one near.
 func _exhibit_spot() -> Vector2i:
-	var map := Game.map
-	var pick: Dinosaur = null
-	var pick_score := -INF
 	var n := Game.dinosaurs.size()
 	if n == 0:
 		return ParkMap.NO_CELL
-	for k in 3:
+	var map := Game.map
+	var per_m := _distance_cost()
+	var best := ParkMap.NO_CELL
+	var best_score := -INF
+	for k in mini(5, n):
 		var d := Game.dinosaurs[randi() % n]
 		if d.dead or d.loose or d.carried:
 			continue
-		var score := -position.distance_to(d.position) * 0.01 + randf() * 0.3
+		var spot := _view_spot(d)
+		if spot == ParkMap.NO_CELL:
+			continue
+		var p := map.cell_center(spot)
+		var score := 0.3 * d.wow() + randf() * 0.4 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
 		if float(_seen.get(d.species, 0.0)) <= 5.0:
-			score += 2.0
-		if score > pick_score:
-			pick_score = score
-			pick = d
-	if pick == null:
-		return ParkMap.NO_CELL
-	var spots: Array[Vector2i] = []
-	for b in Game.buildings:
-		if b.data.get("kind", "") == "viewing" and b.center().distance_to(pick.position) < VIEW_RANGE:
-			spots.append_array(map.access_cells(b, "visitor"))
-	if not spots.is_empty() and randf() < 0.7:
-		return spots[randi() % spots.size()]
-	# Somewhere along the paths near the animal, not always the very closest tile.
-	var near := Vector2(pick.cell()) + Vector2(randf_range(-5.0, 5.0), randf_range(-5.0, 5.0))
-	var id := map.visitor_graph.get_closest_point(near)
-	if id < 0:
-		return ParkMap.NO_CELL
-	var c := map.cell_of(id)
-	if map.cell_center(c).distance_to(pick.position) > VIEW_RANGE * 0.8:
-		return ParkMap.NO_CELL
-	return c
+			score += 1.5
+		if score > best_score:
+			best_score = score
+			best = spot
+	return best
+
+
+## Where to watch `d` from: a viewing platform's path tile near it (usually),
+## else a path tile near the animal (not always the very closest). Remembered
+## for a few seconds per animal, as finding the nearest path tile is not cheap.
+static var _spots := {}   # dinosaur instance id -> [path cells, platform cells, game time]
+
+
+func _view_spot(d: Dinosaur) -> Vector2i:
+	var map := Game.map
+	var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
+	var id := d.get_instance_id()
+	var cached: Array = _spots.get(id, [])
+	if cached.is_empty() or now - float(cached[2]) > 8.0 or now < float(cached[2]):
+		var platforms: Array[Vector2i] = []
+		for b in Game.buildings:
+			if b.data.get("kind", "") == "viewing" and b.center().distance_to(d.position) < VIEW_RANGE:
+				platforms.append_array(map.access_cells(b, "visitor"))
+		var spots: Array[Vector2i] = []
+		for k in 3:
+			var near := Vector2(d.cell()) + Vector2(randf_range(-5.0, 5.0), randf_range(-5.0, 5.0))
+			var pid := map.visitor_graph.get_closest_point(near)
+			if pid >= 0:
+				var c := map.cell_of(pid)
+				if map.cell_center(c).distance_to(d.position) <= VIEW_RANGE * 0.8:
+					spots.append(c)
+		cached = [spots, platforms, now]
+		_spots[id] = cached
+	var plats: Array[Vector2i] = cached[1]
+	if not plats.is_empty() and randf() < 0.7:
+		return plats[randi() % plats.size()]
+	var path_spots: Array[Vector2i] = cached[0]
+	return ParkMap.NO_CELL if path_spots.is_empty() else path_spots[randi() % path_spots.size()]
 
 
 ## Heads for the nearest working building serving one of `serves` whose price
-## they accept. Broken-down buildings are skipped (and remembered).
-func _go_to_service(serves: Array) -> bool:
+## they accept. Broken-down buildings are skipped (and remembered). With
+## `spread` (attractions, not needs) they weigh distance against how crowded
+## it is there and how long the queue is, so they don't all make for the one
+## nearest the gate.
+func _go_to_service(serves: Array, spread := false) -> bool:
 	var map := Game.map
 	var best: Building = null
 	var best_cell := Vector2i.ZERO
@@ -809,6 +914,9 @@ func _go_to_service(serves: Array) -> bool:
 			if od < d:
 				d = od
 				c = o
+		if spread:
+			# A score in metres: nearer is better, but a crowd or a queue counts against it.
+			d = sqrt(d) + (ParkSim.crowd_cost(b.center()) + b.queue.size() * 0.08 + randf() * 0.3) / _distance_cost()
 		if d < best_d:
 			best_d = d
 			best = b
@@ -820,6 +928,7 @@ func _go_to_service(serves: Array) -> bool:
 		return false
 	_goal_building = best
 	_use = best_use
+	plan = best_use if best_use != "" else String(best.data.get("serves", best.data.get("kind", "")))
 	return true
 
 
@@ -869,6 +978,7 @@ func _route_to_cell(c: Vector2i) -> bool:
 		return walked and _walk_route(c)
 	plan["goal"] = c
 	plan["leaving"] = state == S.LEAVE
+	plan["t0"] = time_in_park + float(_route.size()) * Game.CELL / _speed
 	_bus = plan
 	return true
 
@@ -887,46 +997,77 @@ func _walk_len(a: Vector2i, b: Vector2i) -> int:
 
 
 ## The best pair of stops for a trip to `goal`, if the bus beats walking
-## `walk_len` cells (-1: no walking route). Tries the three stops nearest each
-## end as the crow flies; {} if none will do.
+## `walk_len` cells (-1: no walking route); {} if none will do. Tries the three
+## stops nearest each end as the crow flies, and reckons each trip in cells of
+## walking: the walks to and from the stops, the wait (longer behind a queue
+## the next bus can't take), and the ride round the loop in the bus's order.
 func _plan_bus(goal: Vector2i, walk_len: int) -> Dictionary:
 	var map := Game.map
 	var staff := Game.staff
+	var route := staff.bus_route
 	var me := map.world_to_cell(position)
-	var by_me := staff.bus_route.duplicate()
 	var my_p := Vector2(me)
+	var by_me := route.duplicate()
 	by_me.sort_custom(func(a: Building, b: Building) -> bool:
 		return Vector2(staff.stop_walk_cell(a)).distance_squared_to(my_p) < Vector2(staff.stop_walk_cell(b)).distance_squared_to(my_p))
-	var by_goal := staff.bus_route.duplicate()
 	var goal_p := Vector2(goal)
+	var by_goal := route.duplicate()
 	by_goal.sort_custom(func(a: Building, b: Building) -> bool:
 		return Vector2(staff.stop_walk_cell(a)).distance_squared_to(goal_p) < Vector2(staff.stop_walk_cell(b)).distance_squared_to(goal_p))
-	var from: Building = null
-	var l1 := -1
+	var start := me if map.is_visitor_cell(me) else map.cell_of(map.visitor_graph.get_closest_point(my_p))
+	var froms := {}
 	for k in mini(3, by_me.size()):
-		l1 = _walk_len(me if map.is_visitor_cell(me) else map.cell_of(map.visitor_graph.get_closest_point(my_p)), staff.stop_walk_cell(by_me[k]))
-		if l1 >= 0 and l1 <= STOP_WALK:
-			from = by_me[k]
-			break
-	if from == null:
+		var l := _walk_len(start, staff.stop_walk_cell(by_me[k]))
+		if l >= 0 and l <= STOP_WALK:
+			froms[by_me[k]] = l
+	if froms.is_empty():
 		return {}
-	var to: Building = null
-	var l2 := -1
+	var tos := {}
 	for k in mini(3, by_goal.size()):
-		if by_goal[k] == from:
-			continue
-		l2 = _walk_len(staff.stop_walk_cell(by_goal[k]), goal)
-		if l2 >= 0 and l2 <= STOP_WALK:
-			to = by_goal[k]
-			break
-	if to == null:
+		var l := _walk_len(staff.stop_walk_cell(by_goal[k]), goal)
+		if l >= 0 and l <= STOP_WALK:
+			tos[by_goal[k]] = l
+	if tos.is_empty():
 		return {}
-	# Riding is about five times faster than walking; allow for the wait.
-	var ride := Vector2(staff.stop_walk_cell(from)).distance_to(Vector2(staff.stop_walk_cell(to))) * 0.25
-	var cost := l1 + l2 + ride + 20.0
-	if walk_len >= 0 and cost >= walk_len * 0.85:
+	# The loop: each leg's length (riding is about five times faster than
+	# walking, plus the stop), and how often a bus comes by.
+	var legs: Array[float] = []
+	var loop := 0.0
+	for i in route.size():
+		var a := Vector2(staff.stop_walk_cell(route[i]))
+		var b := Vector2(staff.stop_walk_cell(route[(i + 1) % route.size()]))
+		legs.append(a.distance_to(b) * BUS_CELL + BUS_STOP_COST)
+		loop += legs[-1]
+	var buses := 0
+	for v in staff.vehicles:
+		if v.kind == "bus":
+			buses += 1
+	var headway := loop / maxf(1.0, buses)
+	var best := {}
+	var best_cost := INF
+	for from: Building in froms:
+		var queued := 0
+		for q: Visitor in from.queue:
+			if is_instance_valid(q):
+				queued += q.party_size()
+		var wait := headway * (0.5 + floorf(float(queued + party_size()) / Vehicle.BUS_SEATS))
+		var i0 := route.find(from)
+		for to: Building in tos:
+			if to == from:
+				continue
+			var ride := 0.0
+			var i := i0
+			while route[i] != to:
+				ride += legs[i]
+				i = (i + 1) % route.size()
+			var cost := float(froms[from]) + float(tos[to]) + wait + ride
+			if cost < best_cost:
+				best_cost = cost
+				best = {"from": from, "to": to, "est": wait + ride}
+	# A seat on the bus is worth a little extra walking, more so to tired feet.
+	if best.is_empty() or (walk_len >= 0 and best_cost >= walk_len * (1.05 + 0.3 * (1.0 - _need("energy")))):
 		return {}
-	return {"from": from, "to": to}
+	return best
 
 
 ## The stop this guest is riding to (for the bus), or null.
@@ -945,6 +1086,10 @@ func board_bus() -> void:
 
 ## Gets off at `c` and carries on to where they were going.
 func leave_bus(c: Vector2i) -> void:
+	# For --disperse: how long the wait and ride took against the plan (in walking cells).
+	bus_log.append(Vector2(float(_bus.get("est", 0.0)), (time_in_park - float(_bus.get("t0", time_in_park))) * _speed / Game.CELL))
+	if bus_log.size() > 400:
+		bus_log.pop_front()
 	var goal: Vector2i = _bus.get("goal", ParkMap.NO_CELL)
 	var leaving: bool = _bus.get("leaving", false)
 	_bus = {}
@@ -1027,7 +1172,7 @@ func _move(dt: float) -> void:
 	var tgt := _route[0]
 	var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
 	var dist := to.length()
-	var step := (RUN_SPEED if state == S.FLEE else _speed * (0.75 if energy < 0.2 else 1.0)) * dt
+	var step := (RUN_SPEED if state == S.FLEE else _speed * (0.75 if energy < 0.2 else 1.0) * (0.5 if emergency != "" else 1.0)) * dt
 	if dist <= step:
 		position.x = tgt.x
 		position.z = tgt.z
@@ -1059,6 +1204,9 @@ func _arrive() -> void:
 				# A day guest ducking into the resort out of the rain just waits in the lobby.
 				if kind == "resort" and _use == "" and room != b:
 					kind = "shelter"
+				if b.data.has("balloon"):
+					_queue_balloon(b)
+					return
 				match kind:
 					"tour":
 						state = S.QUEUE
@@ -1091,6 +1239,12 @@ func _arrive() -> void:
 								_wait = 25.0
 								hidden = true
 								activity = "Resting in their room"
+							"first_aid":
+								_wait = 15.0
+								hidden = true
+								activity = "Being treated at the %s" % b.display_name()
+								if Game.medical != null:
+									Game.medical.reached(Game.medical.case_of(self), b)
 			else:
 				_goal_building = null
 				state = S.PAUSE
@@ -1249,6 +1403,7 @@ func finish_tour(drop: Vector2i) -> void:
 
 func _leave() -> void:
 	state = S.LEAVE
+	plan = "leave"
 	_goal_building = null
 	hidden = false
 	if not _route_to_cell(Game.map.entrance_cell):
@@ -1281,7 +1436,22 @@ func _exit_park() -> void:
 	queue_free()
 
 
-func take_damage(_amount: float, _attacker: Node) -> void:
+## A dinosaur's blow. Most guests survive the first, badly hurt (an emergency:
+## see Medical); the rest are killed outright.
+func take_damage(_amount: float, attacker: Node) -> void:
+	if dead:
+		return
+	if emergency == "" and not hidden and Game.medical != null and randf() < Medical.MAUL_SURVIVE:
+		collapse("mauled")
+		rotation.x = -1.45
+		if attacker is Dinosaur:
+			var d := attacker as Dinosaur
+			d.hunger = maxf(0.0, d.hunger - 0.25)
+		return
+	_killed()
+
+
+func _killed() -> void:
 	if dead:
 		return
 	dead = true
@@ -1291,6 +1461,208 @@ func take_damage(_amount: float, _attacker: Node) -> void:
 		party.remove(self)
 	Game.visitor_killed(self)
 	queue_free()
+
+
+# --- Emergencies ---------------------------------------------------------------
+
+## The everyday chance of being taken ill (see Medical): higher for seniors,
+## the worn out and the parched, and in the heat of a clear afternoon; and a
+## collapse that a fright set off (`_fright_t`).
+func _roll_emergency(tdt: float) -> void:
+	if Game.medical == null:
+		return
+	if _fright_t >= 0.0:
+		_fright_t -= tdt
+		if _fright_t < 0.0:
+			collapse("fright_fall" if state == S.FLEE and randf() < 0.5 else "panic")
+		return
+	var hot := Game.events != null and Game.events.weather == "clear" and Game.day_time > 0.35 and Game.day_time < 0.7
+	var rate := Medical.RATE * (1.5 if hot else 1.0)
+	if age_group == "Senior":
+		rate *= 2.5
+	elif age_group == "Child":
+		rate *= 0.6
+	if energy < 0.15:
+		rate *= 2.0
+	if thirst > 0.85:
+		rate *= 2.0
+	if randf() >= rate * tdt:
+		return
+	var kinds: Array[String] = ["fall", "allergy", "asthma"]
+	if hot or thirst > 0.85:
+		kinds.append_array(["faint", "faint"])
+	if age_group == "Senior":
+		kinds.append_array(["heart", "fall"])
+	elif age_group == "Adult" and randf() < 0.15:
+		kinds.append("heart")
+	collapse(kinds[randi() % kinds.size()])
+
+
+## Something has happened to them (a Medical.KINDS key): they go down where
+## they are and wait for help.
+func collapse(kind: String) -> void:
+	if emergency != "" or dead or hidden or Game.medical == null:
+		return
+	emergency = kind
+	_leave_queue()
+	_drop_bus()
+	_route.clear()
+	_goal_building = null
+	_use = ""
+	activity = ""
+	state = S.DOWN
+	rotation.x = -1.45
+	bob = 0.0
+	stride = 0.0
+	Game.medical.report(self, kind)
+
+
+func _process_down(dt: float) -> void:
+	match state:
+		S.WALK:
+			# Helped along to the clinic.
+			rotation.x = 0.0
+			_move(dt)
+			_animate(dt, true)
+			return
+		S.USE:
+			_wait -= dt
+			if _wait <= 0.0:
+				hidden = false
+				activity = ""
+				_goal_building = null
+				_use = ""
+				Game.medical.treated_at_clinic(self)
+				return
+		S.DOWN, S.RIDE:
+			pass
+		_:
+			# Lost the way to the clinic: down again, and help is sent.
+			state = S.DOWN
+			rotation.x = -1.45
+			Game.medical.redispatch(self)
+	_animate(dt, false)
+
+
+## Treated and well enough to carry on with their day.
+func stand_up() -> void:
+	emergency = ""
+	hidden = false
+	activity = ""
+	rotation.x = 0.0
+	_goal_building = null
+	_use = ""
+	thoughts["treated"] = true
+	energy = maxf(energy, 0.5)
+	state = S.WALK
+	if not is_follower():
+		_choose_destination()
+
+
+## Walks (slowly, helped by their party) to the clinic `b`. False if they can't.
+func help_to(b: Building) -> bool:
+	var cells := Game.map.access_cells(b, "visitor")
+	if hidden or cells.is_empty() or not _walk_route(cells[0]):
+		return false
+	_goal_building = b
+	_use = "first_aid"
+	state = S.WALK
+	return true
+
+
+## Lifted into a paramedic's buggy or the air ambulance.
+func carry_off(what: String) -> void:
+	hidden = true
+	state = S.RIDE
+	activity = what
+	rotation.x = 0.0
+	_route.clear()
+
+
+## Brought to the clinic (or flown to hospital) and looked after; they go home.
+func to_hospital(by_air: bool) -> void:
+	emergency = ""
+	thoughts["airlifted" if by_air else "treated"] = true
+	_go_home_with_party()
+
+
+## Nobody reached them in time: an ambulance from the mainland takes them away.
+func evacuate() -> void:
+	emergency = ""
+	_no_help = true
+	thoughts["no_help"] = true
+	_go_home_with_party()
+
+
+func die_of_wounds() -> void:
+	emergency = ""
+	_killed()
+
+
+## The rest of the party goes too.
+func _go_home_with_party() -> void:
+	if party != null and is_follower():
+		var lead := party.leader
+		if lead.state != S.LEAVE and lead.state != S.FLEE:
+			lead._leave()
+	_exit_park()
+
+
+## They saw a guest collapse; `helped` if help reached them in time.
+func saw_emergency(helped: bool) -> void:
+	if helped:
+		thoughts["medic_quick"] = true
+	else:
+		_saw_no_help = true
+		thoughts["no_medic"] = true
+		thoughts.erase("medic_quick")
+
+
+## A member of their party is down: the leader (and so the party) stays by
+## them until help has come. True while they do.
+func _stand_by(dt: float) -> bool:
+	var down: Visitor = null
+	if party != null and state != S.FLEE and state != S.LEAVE and not hidden:
+		for m in party.members:
+			if m != self and is_instance_valid(m) and not m.dead and m.emergency != "" and not m.hidden:
+				down = m
+				break
+	if down == null:
+		if _standing_by:
+			_standing_by = false
+			activity = ""
+			if state == S.USE:
+				state = S.WALK
+				_choose_destination()
+		return false
+	if not _standing_by:
+		_standing_by = true
+		_leave_queue()
+		_drop_bus()
+		_route.clear()
+		_goal_building = null
+	state = S.USE
+	activity = "Staying with %s, who needs first aid" % down.first_name
+	var to := Vector3(down.position.x - position.x, 0, down.position.z - position.z)
+	var dist := to.length()
+	var moving := dist > 1.6
+	if moving:
+		position += to / dist * minf(dist - 1.5, _speed * dt)
+		rotation.y = atan2(to.x, to.z)
+		position.y = Game.map.ground_y(position.x, position.z)
+	_animate(dt, moving)
+	return true
+
+
+## Walk mode: the park's owner stops for a chat. A lasting lift, once per guest.
+## True if it was the first time.
+func meet_owner() -> bool:
+	if met_owner:
+		return false
+	met_owner = true
+	thoughts["met_owner"] = true
+	_update_happiness()
+	return true
 
 
 # --- Meshes ------------------------------------------------------------------
@@ -1322,3 +1694,44 @@ func speech() -> String:
 	if happiness < 0.4:
 		return "Honestly, I expected more."
 	return "Lovely day for it. Seen any dinosaurs yet?"
+
+
+# --- Balloon ride ------------------------------------------------------------
+# A party queues at a Balloon Ride field; its Balloon (entities/balloon.gd)
+# boards it, flies it (they see from Building.view_eye: the basket) and lands it.
+
+func _queue_balloon(b: Building) -> void:
+	state = S.QUEUE
+	_wait = 90.0
+	b.queue.append(self)
+
+
+func board_balloon(b: Building) -> void:
+	b.queue.erase(self)
+	state = S.USE
+	hidden = true
+	_wait = 240.0   # the balloon lands them well before; this only frees them if it vanishes
+	activity = "Floating over the park by balloon"
+	var fare := mini(b.price * party_size(), cash)
+	if fare > 0:
+		cash -= fare
+		spent["Tours"] = int(spent.get("Tours", 0)) + fare
+		b.revenue += fare
+		Game.earn(fare, "Tours")
+	b.customers += party_size()
+
+
+func finish_balloon(drop: Vector2i) -> void:
+	hidden = false
+	activity = ""
+	_goal_building = null
+	position = Game.map.cell_center(drop) + _offset
+	var group: Array[Visitor] = [self]
+	if party != null:
+		group.append_array(party.followers())
+	for g in group:
+		g._viewed = true
+		g.thoughts["balloon"] = true
+		g.amenity = minf(0.2, g.amenity + 0.04)
+	state = S.WALK
+	_choose_destination()

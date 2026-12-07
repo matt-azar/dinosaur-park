@@ -6,10 +6,36 @@ extends Node
 ##   Maintenance Workshop: two mechanics' trucks. Jobs by priority: broken
 ##     fences, broken-down buildings, damaged fences.
 ##   Cleaning Hut: two cleaners on foot, who find litter themselves.
-##   Safari Tour Station: one tour jeep.
+##   Landscaping Shed: two landscapers (`Gardener`) who mow the grass by the
+##     paths and tend the gardens (`grounds`).
+##   Guest Services Office: two employees (`Surveyor`) who ask guests about
+##     their visit; they write the Feedback window's `report`.
+##   Safari Tour Station: one tour jeep. Bus Depot: one bus.
+## The player chooses how many of each kind to employ (Staff window), from 0 to
+## the crew of every building of that kind (`capacity`); wages are paid per
+## person employed (`payroll`), and fewer staff means slower service.
 
+## Vehicle crews per building kind. (Any kind added here is employed, paid and
+## shown in the Staff window like the rest.)
 const CREW := {"ranger": 2, "maintenance": 2, "tour": 1, "bus_depot": 1}
+## Staff on foot per building kind.
+const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2}
 const CLEANERS_PER_HUT := 2
+## A day's pay for one person, for kinds whose building has no "salaries"
+## (otherwise a person costs the building's salaries / its crew).
+const WAGES := {"tour": 120}
+const ROLE_NAMES := {"ranger": "Rangers", "maintenance": "Mechanics", "tour": "Tour drivers",
+	"bus_depot": "Bus drivers", "cleaning": "Cleaners", "landscaping": "Landscapers", "guest_services": "Guest services"}
+## What fewer of them means, for the Staff window.
+const ROLE_NOTES := {
+	"ranger": "Ranger jeeps catch escaped dinosaurs and treat sick ones. Fewer means a longer wait.",
+	"maintenance": "Mechanics mend fences and fix broken-down buildings. Fewer means repairs wait.",
+	"tour": "A Safari Tour Station without its driver closes.",
+	"bus_depot": "Without a driver the park bus doesn't run.",
+	"cleaning": "Each cleaner keeps the paths clean for 45 more guests.",
+	"landscaping": "Landscapers mow the grass by the paths and tend the gardens within 80 m of their shed.",
+	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
+}
 ## Litter: guests use the bins, and the bins cope, as long as there are enough
 ## cleaners to empty them. A park manages FREE_GUESTS guests with no cleaners at
 ## all, and every cleaner looks after GUESTS_PER_CLEANER more. Beyond that the
@@ -21,6 +47,7 @@ var vehicles: Array[Vehicle] = []
 ## The stops the buses call at, in driving order (nearest next, from the first
 ## depot). Empty unless there is a depot and at least two usable stops.
 var bus_route: Array[Building] = []
+var _bus_warned := false
 var _stop_cells := {}   # stop -> {"walk": Vector2i, "road": Vector2i}
 var cleaners: Array[Cleaner] = []
 var manual_tranq: Array[Dinosaur] = []
@@ -28,8 +55,22 @@ var returned := 0   # escapees brought home, for objectives and tests
 ## 0 while the cleaners keep up; rises to 1 as guests outnumber what they can
 ## handle by half again. Scales how much litter guests drop.
 var litter_pressure := 0.0
+var gardeners: Array[Gardener] = []
+var surveyors: Array[Surveyor] = []
+## Grass and garden upkeep (landscapers).
+var grounds := Grounds.new()
+## Posts the player has left empty, per staff kind (missing: everyone employed).
+var unfilled := {}
+## The latest guest survey (guest services): {"at" (game days), "staff",
+## "summary", "advice", "stars", "rating"}, or {} if there has never been one.
+var report := {}
 
 var _tick := 0.0
+var _report_t := 0.0
+
+
+func _ready() -> void:
+	grounds.setup(Game.map.n)
 
 
 func _process(delta: float) -> void:
@@ -44,6 +85,145 @@ func _process(delta: float) -> void:
 		litter_pressure = clampf((Game.visitors.size() - capacity) / (capacity * 0.5), 0.0, 1.0)
 		_assign("ranger", _ranger_jobs())
 		_assign("maintenance", _maintenance_jobs())
+		_update_report(0.5)
+
+
+func to_dict() -> Dictionary:
+	return {"unfilled": unfilled, "grounds": grounds.to_dict()}
+
+
+## Old saves have no staff data: everyone employed, the grass freshly tidy.
+func from_dict(d: Dictionary) -> void:
+	unfilled = {}
+	var u: Dictionary = d.get("unfilled", {})
+	for k: String in u:
+		unfilled[k] = int(u[k])
+	grounds.setup(Game.map.n)
+	if d.has("grounds"):
+		grounds.from_dict(d["grounds"])
+
+
+# --- Employment ----------------------------------------------------------------
+
+## Every staff kind (building kinds with a crew), vehicle crews first.
+static func kinds() -> Array[String]:
+	var out: Array[String] = []
+	for k: String in CREW:
+		out.append(k)
+	for k: String in WALKERS:
+		out.append(k)
+	return out
+
+
+static func crew_size(kind: String) -> int:
+	return int(CREW.get(kind, WALKERS.get(kind, 0)))
+
+
+static func role_name(kind: String) -> String:
+	return String(ROLE_NAMES.get(kind, kind.capitalize()))
+
+
+## A day's pay for one person of `kind`.
+static func wage(kind: String) -> int:
+	if WAGES.has(kind):
+		return int(WAGES[kind])
+	for key: String in Game.BUILDINGS:
+		var info: Dictionary = Game.BUILDINGS[key]
+		if info.get("kind", "") == kind and info.has("salaries"):
+			return roundi(float(info["salaries"]) / maxf(1.0, crew_size(kind)))
+	return 0
+
+
+## Most that can be employed: the crew of every building of that kind.
+func capacity(kind: String) -> int:
+	return crew_size(kind) * Game.count_buildings(kind)
+
+
+func employed(kind: String) -> int:
+	var cap := capacity(kind)
+	return clampi(cap - int(unfilled.get(kind, 0)), 0, cap)
+
+
+## Hires or lays off staff of `kind` (takes effect at once; vehicles out on a
+## job finish it first).
+func set_employed(kind: String, count: int) -> void:
+	var cap := capacity(kind)
+	var left := cap - clampi(count, 0, cap)
+	if left <= 0:
+		unfilled.erase(kind)
+	else:
+		unfilled[kind] = left
+	_sync()
+
+
+## Daily wages of everyone employed.
+func payroll() -> int:
+	var total := 0
+	for k in kinds():
+		total += employed(k) * wage(k)
+	return total
+
+
+## True if a building's crew is paid per person here (not from its "salaries").
+func pays(b: Building) -> bool:
+	return crew_size(String(b.data.get("kind", ""))) > 0
+
+
+## How many of `kind`'s employees work from each of its buildings: spread
+## evenly, earlier buildings first.
+func _posts(kind: String) -> Dictionary:
+	var out := {}
+	var mine: Array[Building] = []
+	for b in Game.buildings:
+		if b.data.get("kind", "") == kind:
+			mine.append(b)
+	if mine.is_empty():
+		return out
+	var staff := employed(kind)
+	var each := staff / mine.size()
+	var extra := staff % mine.size()
+	for i in mine.size():
+		out[mine[i]] = mini(crew_size(kind), each + (1 if i < extra else 0))
+	return out
+
+
+# --- Guest services -------------------------------------------------------------
+
+## Game-seconds between reports: twice a day per employee.
+func report_interval() -> float:
+	return Game.DAY_LENGTH / (2.0 * maxf(1.0, employed("guest_services")))
+
+
+func _update_report(dt: float) -> void:
+	var staff := employed("guest_services")
+	if staff == 0:
+		return
+	_report_t -= dt
+	if _report_t > 0.0 and not report.is_empty():
+		return
+	_report_t = report_interval()
+	report = {"at": Grounds.now(), "staff": staff, "summary": Game.feedback_summary(),
+		"advice": Game.rating_advice(), "stars": Game.star_counts(), "rating": Game.rating}
+
+
+## Grass blocks and gardens other landscapers are already seeing to.
+func gardener_targets(except: Gardener) -> Dictionary:
+	var out := {}
+	for g in gardeners:
+		if g != except:
+			if g.job_block >= 0:
+				out[g.job_block] = true
+			if g.job_garden != null:
+				out[g.job_garden] = true
+	return out
+
+
+## All staff on foot except cleaners (for picking and the inspector).
+func walkers() -> Array[StaffWalker]:
+	var out: Array[StaffWalker] = []
+	out.append_array(gardeners)
+	out.append_array(surveyors)
+	return out
 
 
 func count(kind: String) -> int:
@@ -65,7 +245,10 @@ func ranger_count() -> int:
 
 func request_tranq(d: Dinosaur) -> void:
 	if ranger_count() == 0:
-		Game.post("You need a Ranger Station to tranquilize dinosaurs.", "warn")
+		if capacity("ranger") > 0:
+			Game.post("You have no rangers employed: hire some in the Staff window.", "warn")
+		else:
+			Game.post("You need a Ranger Station to tranquilize dinosaurs.", "warn")
 		return
 	if not manual_tranq.has(d):
 		manual_tranq.append(d)
@@ -82,48 +265,72 @@ func cleaner_targets(except: Cleaner) -> Dictionary:
 
 
 ## Matches crews to buildings as they are built and demolished.
+## Also lays off staff beyond what the player employs (a vehicle once it is
+## back from its job, so no dinosaur is dropped and no guest stranded).
 func _sync() -> void:
 	_update_buses()
+	var posts := {}   # building -> how many work from it
+	for k in kinds():
+		posts.merge(_posts(k))
+	var have := {}
 	for i in range(vehicles.size() - 1, -1, -1):
 		var v := vehicles[i]
-		if not is_instance_valid(v.home) or not Game.buildings.has(v.home):
+		var gone := not is_instance_valid(v.home) or not Game.buildings.has(v.home)
+		var n := 0 if gone else int(have.get(v.home, 0)) + 1
+		var surplus := not gone and n > int(posts.get(v.home, 0)) and not v.has_job() and v.carrying == null and v.riders.is_empty() and not v.player_aboard
+		if gone or surplus:
+			if surplus and v.kind == "tour":
+				v.home.tour_open = false
 			v.dismiss()
 			if Game.selected == v:
 				Game.select(null)
 			v.queue_free()
 			vehicles.remove_at(i)
-	for i in range(cleaners.size() - 1, -1, -1):
-		var c := cleaners[i]
-		if not is_instance_valid(c.home) or not Game.buildings.has(c.home):
-			if Game.selected == c:
-				Game.select(null)
-			c.queue_free()
-			cleaners.remove_at(i)
-	for b in Game.buildings:
+		else:
+			have[v.home] = n
+	_trim(cleaners, posts, have)
+	_trim(gardeners, posts, have)
+	_trim(surveyors, posts, have)
+	for b: Building in posts:
 		var kind: String = b.data.get("kind", "")
-		if kind == "cleaning":
-			var have := 0
-			for c in cleaners:
-				if c.home == b:
-					have += 1
-			for k in range(have, CLEANERS_PER_HUT):
+		for k in range(int(have.get(b, 0)), int(posts[b])):
+			if CREW.has(kind):
+				var v := Vehicle.new()
+				v.setup("bus" if kind == "bus_depot" else kind, b)
+				Game.entities.add_child(v)
+				vehicles.append(v)
+			elif kind == "cleaning":
 				var c := Cleaner.new()
 				c.setup(b)
 				Game.entities.add_child(c)
 				cleaners.append(c)
-			continue
-		var want: int = CREW.get(kind, 0)
-		if want == 0:
-			continue
-		var have := 0
-		for v in vehicles:
-			if v.home == b:
-				have += 1
-		for k in range(have, want):
-			var v := Vehicle.new()
-			v.setup("bus" if kind == "bus_depot" else kind, b)
-			Game.entities.add_child(v)
-			vehicles.append(v)
+			elif kind == "landscaping":
+				var g := Gardener.new()
+				g.setup(b)
+				Game.entities.add_child(g)
+				gardeners.append(g)
+			elif kind == "guest_services":
+				var s := Surveyor.new()
+				s.setup(b)
+				Game.entities.add_child(s)
+				surveyors.append(s)
+
+
+## Removes staff on foot whose building is gone or who are no longer employed,
+## counting the rest into `have` (building -> number).
+func _trim(list: Array, posts: Dictionary, have: Dictionary) -> void:
+	for i in range(list.size() - 1, -1, -1):
+		var w: Node3D = list[i]
+		var home: Variant = w.get("home")
+		var gone := not is_instance_valid(home) or not Game.buildings.has(home)
+		var n := int(have.get(home, 0)) + 1 if not gone else 0
+		if gone or n > int(posts.get(home, 0)):
+			if Game.selected == w:
+				Game.select(null)
+			w.queue_free()
+			list.remove_at(i)
+		else:
+			have[home] = n
 
 
 ## Where guests wait for the bus at a stop (a path cell beside it).
@@ -153,7 +360,9 @@ func _update_buses() -> void:
 				_stop_cells[b] = {"walk": walk[0], "road": road[0]}
 				stops.append(b)
 	var route: Array[Building] = []
-	if depot != null and stops.size() >= 2:
+	# No bus runs without a driver (Staff window): guests then walk.
+	var driven := employed("bus_depot") > 0
+	if depot != null and driven and stops.size() >= 2:
 		var at := Vector2(depot.origin)
 		while not stops.is_empty():
 			var best := 0
@@ -164,6 +373,22 @@ func _update_buses() -> void:
 			route.append(stops[best])
 			stops.remove_at(best)
 	bus_route = route
+	# Say once when a depot has nowhere to run its bus (again if it recurs).
+	var idle := depot != null and driven and route.size() < 2
+	if idle and not _bus_warned:
+		var usable := 0
+		var unusable := 0
+		for b in Game.buildings:
+			if b.data.get("kind", "") == "bus_stop":
+				if _stop_cells.has(b):
+					usable += 1
+				else:
+					unusable += 1
+		var why := "Build at least two Bus Stops (Paths menu), each touching both a guest path and a road."
+		if unusable > 0:
+			why += " %d of your stops can't be used: they need a path and a road right beside them." % unusable
+		Game.post("The park bus has no route (%d usable stop%s). %s" % [usable, "" if usable == 1 else "s", why], "warn")
+	_bus_warned = idle
 	var links := PackedInt32Array()
 	for b in route:
 		links.append(map.idx_v(stop_walk_cell(b)))

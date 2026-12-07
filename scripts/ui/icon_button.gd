@@ -56,6 +56,13 @@ func _draw() -> void:
 			draw_polyline(pts, col, 1.6, true)
 			draw_line(pts[1], pts[6], col, 1.2, true)
 			draw_line(pts[2], pts[5], col, 1.2, true)
+		"walk":
+			# A walking figure: head, body, a leg forward and one back.
+			draw_circle(c + Vector2(s * 0.1, -s * 0.75), s * 0.22, col)
+			draw_line(c + Vector2(s * 0.05, -s * 0.5), c + Vector2(-s * 0.05, s * 0.2), col, 2.2, true)
+			draw_line(c + Vector2(-s * 0.05, s * 0.2), c + Vector2(s * 0.4, s * 0.9), col, 2.2, true)
+			draw_line(c + Vector2(-s * 0.05, s * 0.2), c + Vector2(-s * 0.45, s * 0.9), col, 2.2, true)
+			draw_line(c + Vector2(-s * 0.45, -s * 0.15), c + Vector2(s * 0.45, -s * 0.25), col, 2.2, true)
 		"help":
 			draw_arc(c + Vector2(0, -s * 0.3), s * 0.5, PI, TAU + PI * 0.4, 10, col, 2.0, true)
 			draw_line(c + Vector2(s * 0.18, s * 0.05), c + Vector2(0, s * 0.45), col, 2.0, true)

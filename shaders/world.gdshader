@@ -1,7 +1,9 @@
 // The shared material for buildings, vehicles, fences, guests and staff:
 // vertex colours shaded by a detail texture chosen per face (UV.x is the
 // layer of Tex.surface: plain, wood, brick, shingle, metal, stone, stripe,
-// glass). The texture is laid on along the face's main axis, 2 m per tile.
+// glass, plaster, tile, concrete, thatch, leaf, and two sign atlases). The
+// texture is laid on along the face's main axis, 2 m per tile, and bumps the
+// surface when surface detail is on.
 shader_type spatial;
 render_mode cull_back;
 #include "res://shaders/common.gdshaderinc"
@@ -26,7 +28,21 @@ void fragment() {
 	float rough = 0.85;
 	float spec = 0.25;
 	vec3 glow = vec3(0.0);
-	if (layer > 6.5) {
+	// The sign atlases (layers 14, 15) carry real texture coordinates: the
+	// fraction of UV.x is u (scaled by 0.98), UV.y is v. Other layers are
+	// laid on along the face's main axis; UV.y = 1 turns them a quarter.
+	// From canvas (13) on, layers are paint, not shading.
+	bool is_paint = layer > 12.5;
+	bool is_sign = layer > 13.5;
+	vec3 an = abs(lnrm);
+	vec2 puv = an.y > 0.55 ? lpos.zx : (an.x > an.z ? lpos.zy : lpos.xy);
+	puv = (UV.y > 0.5 && !is_sign) ? puv.yx : puv;
+	vec2 tuv = is_sign ? vec2((UV.x - layer) / 0.98 + 0.5, UV.y) : puv * 0.5;
+	float d = texture(surface_tex, vec3(tuv, layer)).r;
+	if (is_paint) {
+		// 0.5 is the board's colour; above it white paint, below it dark.
+		c = d > 0.5 ? mix(c, vec3(0.86, 0.85, 0.8), d * 2.0 - 1.0) : c * d * 2.0;
+	} else if (abs(layer - 7.0) < 0.5) {
 		// Glass: dark, glossy, and mirroring the sky towards its top edge.
 		vec3 view_w = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
 		vec3 r = reflect(-view_w, n);
@@ -37,9 +53,6 @@ void fragment() {
 		rough = 0.08;
 		spec = 0.9;
 	} else if (surface_detail > 0.5) {
-		vec3 an = abs(lnrm);
-		vec2 uv = an.y > 0.55 ? lpos.zx : (an.x > an.z ? lpos.zy : lpos.xy);
-		float d = texture(surface_tex, vec3(uv * 0.5, layer)).r;
 		c *= d * 2.0;
 		if (layer > 3.5 && layer < 4.5) {
 			rough = 0.45;
@@ -47,6 +60,19 @@ void fragment() {
 		}
 		// Darker texels (joints, gaps, grain) are also duller.
 		rough = min(1.0, rough + (0.5 - d) * 0.3);
+		// Bump: the detail texture as a height field (dark is recessed),
+		// from its screen-space slope.
+		vec3 dpx = dFdx(VERTEX);
+		vec3 dpy = dFdy(VERTEX);
+		vec3 vn = normalize(NORMAL);
+		vec3 r1 = cross(dpy, vn);
+		vec3 r2 = cross(vn, dpx);
+		float det = dot(dpx, r1);
+		float bump = layer < 0.5 ? 0.004 : 0.012;
+		vec3 grad = sign(det) * (dFdx(d) * r1 + dFdy(d) * r2) * bump;
+		vn = normalize(abs(det) * vn - grad);
+		NORMAL = vn;
+		n = normalize((INV_VIEW_MATRIX * vec4(vn, 0.0)).xyz);
 	}
 	ALBEDO = c * cloud_factor(wpos.xz);
 	EMISSION = ALBEDO * hemi(n) + glow * cloud_factor(wpos.xz);

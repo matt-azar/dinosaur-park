@@ -1534,9 +1534,9 @@ func _on_heights_changed(rect: Rect2i) -> void:
 func _cell_surface(x: int, z: int) -> int:
 	var i := idx(x, z)
 	if bridge[i] != 0:
-		return Terrain.SURFACE_NONE
+		return Terrain.SURFACE_BRIDGE
 	if road[i] == 1:
-		return Terrain.SURFACE_ROAD
+		return Terrain.SURFACE_CROSSING if path[i] == 1 else Terrain.SURFACE_ROAD
 	if path[i] == 1:
 		return Terrain.SURFACE_PATH
 	if track[i] == 1:

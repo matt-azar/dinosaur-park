@@ -10,6 +10,18 @@ const CAP_PER_WOW := 14.0
 const BASE_RATE := 0.04
 const RATE_PER_WOW := 0.05
 const VARIETY_BONUS := 0.15
+## Guests are counted in square blocks of this many cells (32 m), so a guest
+## choosing where to go next can steer clear of the busiest parts of the park.
+const CROWD_BLOCK := 16
+## Guests in a block before it starts to put others off, and how much each
+## further guest counts against going there (in the units of Visitor scores).
+const CROWD_FREE := 8
+const CROWD_COST := 0.03
+const CROWD_COST_MAX := 1.2
+
+## Guests (in the open, not on buses or tours) per CROWD_BLOCK block.
+static var crowd := PackedInt32Array()
+static var crowd_side := 0
 
 var _spawn_acc := 0.0
 var _next_party := {}   # the party waiting to come in (Party.roll())
@@ -25,6 +37,7 @@ func _process(delta: float) -> void:
 	if _crowd_t <= 0.0:
 		_crowd_t = 2.0
 		Game.crowding = float(Game.visitors.size()) / maxf(8.0, map.visitor_graph.get_point_count())
+		count_crowds()
 	if not entrance_open():
 		return
 	var r := report()
@@ -39,6 +52,37 @@ func _process(delta: float) -> void:
 		if Game.day_visitors() + n <= int(r["cap"]):
 			spawn_party(_next_party)
 		_next_party = Party.roll()
+
+
+## Recounts the guests in each block.
+static func count_crowds() -> void:
+	var side := ceili(float(Game.map.n) / CROWD_BLOCK)
+	if crowd_side != side:
+		crowd_side = side
+		crowd.resize(side * side)
+	crowd.fill(0)
+	var scale := 1.0 / (Game.CELL * CROWD_BLOCK)
+	for v in Game.visitors:
+		if v.hidden or v.dead:
+			continue
+		var bx := clampi(int(v.position.x * scale), 0, side - 1)
+		var bz := clampi(int(v.position.z * scale), 0, side - 1)
+		crowd[bz * side + bx] += 1
+
+
+## Guests in the block around `p`.
+static func crowd_at(p: Vector3) -> int:
+	if crowd_side == 0:
+		return 0
+	var scale := 1.0 / (Game.CELL * CROWD_BLOCK)
+	var bx := clampi(int(p.x * scale), 0, crowd_side - 1)
+	var bz := clampi(int(p.z * scale), 0, crowd_side - 1)
+	return crowd[bz * crowd_side + bx]
+
+
+## How much the crowd at `p` puts a guest off going there.
+static func crowd_cost(p: Vector3) -> float:
+	return clampf((crowd_at(p) - CROWD_FREE) * CROWD_COST, 0.0, CROWD_COST_MAX)
 
 
 static func entrance_open() -> bool:

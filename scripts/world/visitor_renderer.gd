@@ -2,8 +2,12 @@ class_name VisitorRenderer
 extends Node3D
 ## Draws every guest with a handful of MultiMeshes (one per Person type)
 ## instead of one mesh node each, so hundreds of guests cost about a dozen
-## draw calls. Each frame's transforms, walk phases and colours are packed
-## into one buffer per type.
+## draw calls (types nobody is wearing are hidden). Each frame's transforms,
+## walk phases and looks are packed into one buffer per type; the person
+## shader does the walking, bobbing and idling.
+
+## Floats per instance in a MultiMesh buffer: a 3x4 transform, colour, custom data.
+const STRIDE := 20
 
 var _sets: Array[MultiMeshInstance3D] = []
 var _blobs: MultiMeshInstance3D   # soft round shadows under every guest
@@ -14,6 +18,8 @@ func _ready() -> void:
 	for mesh in Visitor.meshes():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		# Colours on too: without them this renderer reads the custom data as colours.
+		mm.use_colors = true
 		mm.use_custom_data = true
 		mm.mesh = mesh
 		var mmi := MultiMeshInstance3D.new()
@@ -87,10 +93,11 @@ func _process(_delta: float) -> void:
 	for k in _sets.size():
 		var group: Array = groups[k]
 		var buf := PackedFloat32Array()
-		buf.resize(group.size() * 16)
+		buf.resize(group.size() * STRIDE)
 		var o := 0
 		for v: Visitor in group:
-			var b := Basis(Vector3.UP, v.rotation.y).scaled(Vector3.ONE * v.scale_factor)
+			# rotation.x lays a guest who has collapsed on the ground.
+			var b := (Basis(Vector3.UP, v.rotation.y) * Basis(Vector3.RIGHT, v.rotation.x)).scaled(Vector3.ONE * v.scale_factor)
 			var p := v.position
 			# MultiMesh buffer layout: a 3x4 matrix, row by row.
 			buf[o] = b.x.x
@@ -100,20 +107,26 @@ func _process(_delta: float) -> void:
 			buf[o + 4] = b.x.y
 			buf[o + 5] = b.y.y
 			buf[o + 6] = b.z.y
-			buf[o + 7] = p.y + v.bob
+			buf[o + 7] = p.y
 			buf[o + 8] = b.x.z
 			buf[o + 9] = b.y.z
 			buf[o + 10] = b.z.z
 			buf[o + 11] = p.z
-			# Custom data: walk phase, stride, colours (see Person.custom).
+			# Colour (white: see _ready), then custom data: walk phase,
+			# stride, look (see Person.custom). The shader bobs the body.
+			buf[o + 12] = 1.0
+			buf[o + 13] = 1.0
+			buf[o + 14] = 1.0
+			buf[o + 15] = 1.0
 			var cd := Person.custom(v.walk_phase, v.stride, v.look)
-			buf[o + 12] = cd.r
-			buf[o + 13] = cd.g
-			buf[o + 14] = cd.b
-			buf[o + 15] = cd.a
-			o += 16
+			buf[o + 16] = cd.r
+			buf[o + 17] = cd.g
+			buf[o + 18] = cd.b
+			buf[o + 19] = cd.a
+			o += STRIDE
 		var mm := _sets[k].multimesh
 		if mm.instance_count != group.size():
 			mm.instance_count = group.size()
+		_sets[k].visible = not group.is_empty()
 		if not group.is_empty():
 			mm.buffer = buf

@@ -28,7 +28,10 @@ void fragment() {
 	float eye = 1.0 - smoothstep(0.08, 0.15, kind);
 	float wet = clamp(1.0 - hide - horn - eye, 0.0, 1.0);
 	vec3 c = a.rgb * mix(vec3(1.0), tint, hide);
-	vec3 nm = texture(normal_tex, UV).rgb * 2.0 - 1.0;
+	// The normal map is imported VRAM-compressed as two channels (RGTC):
+	// rebuild z from x and y.
+	vec3 nm = vec3(texture(normal_tex, UV).rg * 2.0 - 1.0, 0.0);
+	nm.z = sqrt(max(0.0, 1.0 - dot(nm.xy, nm.xy)));
 	float rough = mix(0.72, 0.42, horn);
 	rough = mix(rough, 0.3, wet);
 	rough = mix(rough, 0.05, eye);
