@@ -1,0 +1,403 @@
+class_name Player
+extends Node3D
+## The park's owner on foot (walk mode: Tab). Walks the park with WASD (Shift
+## runs), bumping into buildings, fences and open water on the grid (there is
+## no physics); stands on bridge decks. E talks to the guest or staff member in
+## front, or uses the building there: food, drinks, restrooms, seats, the
+## safari tour, the bus, viewing platforms, towers and domes, and a night at the
+## resort. Has light needs of their own. Nothing can hurt them.
+## CameraRig places the camera; Hud shows the needs, the prompt and replies.
+
+const WALK_SPEED := 2.2
+const RUN_SPEED := 5.5
+const REACH := 3.0          # how far E reaches, metres
+const EYE := 1.65
+
+var hunger := 0.1
+var thirst := 0.1
+var bladder := 0.1
+var energy := 1.0
+## What they are doing instead of walking: "", "sit", "ride", "bus_wait", "view", "sleep".
+var busy := ""
+var riding: Vehicle = null
+var wait_stop: Building = null    # the bus stop they are waiting at
+var view_eye := Vector3.INF       # where they look from up a tower or in a dome
+var heading := 0.0
+var moving := false
+## The last line someone said to them (Hud shows it for a few seconds).
+var reply := ""
+var reply_t := 0.0
+
+var rig: CameraRig = null
+var _model: MultiMeshInstance3D
+var _look := Vector4i(5, 1, 2, 3)
+var _type := 0
+var _phase := 0.0
+var _busy_t := 0.0
+var _speed_before := 1.0
+var _sleep_day := -1
+
+
+func _ready() -> void:
+	_type = Person.types_for("Adult")[0]
+	_model = Person.single(_type, _look)
+	add_child(_model)
+
+
+## Puts the player on the path (or open ground) nearest to `p`.
+func place_near(p: Vector3) -> void:
+	var map := Game.map
+	var c := map.world_to_cell(p)
+	var best := ParkMap.NO_CELL
+	var best_d := 1 << 30
+	for dz in range(-12, 13):
+		for dx in range(-12, 13):
+			var o := c + Vector2i(dx, dz)
+			var d := dx * dx + dz * dz
+			if d < best_d and map.is_visitor_cell(o):
+				best = o
+				best_d = d
+	if best == ParkMap.NO_CELL:
+		best = map.nearest_walkable(c, 12)
+	if best == ParkMap.NO_CELL:
+		best = c
+	position = map.cell_center(best)
+
+
+## Eye position for the first-person camera.
+func eye() -> Vector3:
+	if busy == "view" and view_eye != Vector3.INF:
+		return view_eye
+	return position + Vector3(0, EYE, 0)
+
+
+func _process(delta: float) -> void:
+	var sdt := Game.sim_dt(delta)
+	if sdt > 0.0 and rig.walking():
+		hunger = minf(1.0, hunger + sdt / 600.0)
+		thirst = minf(1.0, thirst + sdt / 500.0)
+		bladder = minf(1.0, bladder + sdt / 520.0)
+		if busy == "sit":
+			energy = minf(1.0, energy + sdt / 12.0)
+		elif moving:
+			energy = maxf(0.0, energy - sdt / 700.0)
+	reply_t = maxf(0.0, reply_t - delta)
+	moving = false
+	match busy:
+		"ride":
+			if not is_instance_valid(riding):
+				dismount(Game.map.world_to_cell(position))
+			else:
+				position = riding.position + Vector3(0, 0.9, 0)
+				heading = riding.rotation.y
+		"sit":
+			_busy_t -= delta
+			if _busy_t <= 0.0 or energy >= 1.0:
+				busy = ""
+		"sleep":
+			if Game.day != _sleep_day:
+				Game.set_speed(_speed_before)
+				energy = 1.0
+				busy = ""
+				say("You", "Slept well. Good morning!")
+		"":
+			if rig.walking():
+				_walk(delta)
+	if busy == "" or busy == "bus_wait":
+		position.y = Game.map.ground_y(position.x, position.z)
+	rotation.y = heading
+	_phase += delta * (9.0 if moving else 0.0)
+	var stride := 0.45 if moving else 0.0
+	_model.multimesh.set_instance_custom_data(0, Person.custom(_phase, stride, _look))
+	_model.visible = rig.walking() and rig.mode != "first" and busy != "view" and busy != "sleep"
+
+
+func _walk(delta: float) -> void:
+	var input := Vector2.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		input.y += 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		input.y -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		input.x += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		input.x -= 1.0
+	if input == Vector2.ZERO:
+		return
+	var speed := RUN_SPEED if Input.is_key_pressed(KEY_SHIFT) else WALK_SPEED
+	move(input.normalized(), speed * delta)
+
+
+## Steps `dist` metres along `input` (x = right, y = forward, relative to the
+## view). Moves along x and z separately so walls can be slid along.
+func move(input: Vector2, dist: float) -> void:
+	var yaw := rig.yaw
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var right := fwd.cross(Vector3.UP)
+	var dir := (right * input.x + fwd * input.y).normalized()
+	var step := dir * dist
+	var p := position
+	var nx := Vector3(p.x + step.x, p.y, p.z)
+	if can_move(p, nx):
+		p = nx
+	var nz := Vector3(p.x, p.y, p.z + step.z)
+	if can_move(p, nz):
+		p = nz
+	if p != position:
+		moving = true
+		heading = atan2(dir.x, dir.z)
+		position = p
+
+
+## Whether a step from `a` to `b` (one axis at a time) is allowed: not into a
+## building, open water (bridges are fine) or the map edge, not through a fence.
+func can_move(a: Vector3, b: Vector3) -> bool:
+	var map := Game.map
+	var ca := map.world_to_cell(a)
+	var cb := map.world_to_cell(b)
+	if ca == cb:
+		return true
+	if not map.in_bounds(cb) or map.building_at(cb) != null:
+		return false
+	if map.is_water(cb) and not map.is_bridge(cb):
+		return false
+	# Off the side of a bridge into the water is caught above; onto one from
+	# the side is not allowed either (decks have rails).
+	if map.is_bridge(cb) and not map.is_bridge(ca):
+		var along_z := map.bridge[map.idx_v(cb)] & ParkMap.BRIDGE_ALONG_Z != 0
+		if (along_z and ca.x != cb.x) or (not along_z and ca.y != cb.y):
+			return false
+	return map.fence_between(ca, cb) <= 0.0
+
+
+# --- Interacting -------------------------------------------------------------
+
+## The nearest thing E would use: {"obj": Object, "prompt": String} or {}.
+func target() -> Dictionary:
+	if busy == "view":
+		return {"obj": null, "prompt": "E or move: come back down"}
+	if busy == "ride" and is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
+		return {"obj": riding, "prompt": "E: get off at the %s" % riding.current_stop().display_name()}
+	if busy != "":
+		return {}
+	var fwd := Vector3(sin(heading), 0, cos(heading))
+	var best: Object = null
+	var best_d := REACH
+	for v in Game.visitors:
+		if v.hidden or v.dead:
+			continue
+		var to := v.position - position
+		var d := Vector2(to.x, to.z).length()
+		if d < best_d and (d < 1.0 or Vector3(to.x, 0, to.z).normalized().dot(fwd) > 0.3):
+			best = v
+			best_d = d
+	if Game.staff != null:
+		for c in Game.staff.cleaners:
+			var d := Vector2(c.position.x - position.x, c.position.z - position.z).length()
+			if d < best_d:
+				best = c
+				best_d = d
+		for j in Game.staff.vehicles:
+			var d := Vector2(j.position.x - position.x, j.position.z - position.z).length()
+			if d < best_d:
+				best = j
+				best_d = d
+	if best != null:
+		var name: String = best.display_name if best is Visitor else ("the %s" % ("cleaner" if best is Cleaner else "driver"))
+		return {"obj": best, "prompt": "E: talk to %s" % name}
+	var b := _building_near()
+	if b != null:
+		var what := _building_action(b)
+		if what != "":
+			return {"obj": b, "prompt": "E: %s" % what}
+	return {}
+
+
+## The building whose footprint is within reach.
+func _building_near() -> Building:
+	var best: Building = null
+	var best_d := 2.2
+	for b in Game.buildings:
+		var lo := b.position
+		var hi := b.position + Vector3(b.size.x * Game.CELL, 0, b.size.y * Game.CELL)
+		var q := Vector3(clampf(position.x, lo.x, hi.x), 0, clampf(position.z, lo.z, hi.z))
+		var d := Vector2(q.x - position.x, q.z - position.z).length()
+		if d < best_d:
+			best = b
+			best_d = d
+	return best
+
+
+## What E does at a building, in words ("" if nothing).
+func _building_action(b: Building) -> String:
+	var kind: String = b.data.get("kind", "")
+	match String(b.data.get("serves", "")):
+		"hunger":
+			return "get something to eat at the %s" % b.display_name()
+		"thirst":
+			return "buy a drink at the %s" % b.display_name()
+		"meal":
+			return "have a meal at the %s" % b.display_name()
+		"bladder":
+			return "use the restroom"
+		"rest":
+			return "sit down for a while"
+		"souvenir":
+			return "browse the souvenirs"
+		"museum":
+			return "look round the museum"
+		"tour":
+			return "ride the safari tour" if b.tour_open else ""
+		"view":
+			return "go up the tower" if kind == "tower" else ("go down to the viewing dome" if b.view_eye() != Vector3.INF else "")
+		"room":
+			return "sleep at the hotel until morning"
+	match kind:
+		"viewing":
+			return "climb the viewing platform"
+		"bus_stop":
+			return "wait for the bus" if Game.staff.bus_route.has(b) else ""
+		"shelter":
+			return "shelter from the weather"
+	return ""
+
+
+## E: talk to whoever is in front, or use the building there.
+func interact() -> void:
+	if busy == "view":
+		_come_down()
+		return
+	if busy == "ride":
+		if riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
+			dismount(Game.staff.stop_walk_cell(riding.current_stop()))
+		return
+	var t := target()
+	if t.is_empty():
+		return
+	var obj: Object = t["obj"]
+	if obj is Visitor:
+		var v := obj as Visitor
+		say(v.display_name, v.speech())
+		Game.select(v)
+	elif obj is Cleaner:
+		say("Cleaner", "Keeping the paths tidy. %s" % (obj as Cleaner).status)
+		Game.select(obj)
+	elif obj is Vehicle:
+		say("Driver", (obj as Vehicle).status)
+		Game.select(obj)
+	elif obj is Building:
+		_use(obj as Building)
+
+
+func _use(b: Building) -> void:
+	var kind: String = b.data.get("kind", "")
+	var serves := String(b.data.get("serves", ""))
+	if b.broken and serves != "":
+		say(b.display_name(), "Sorry, closed for repairs.")
+		return
+	match serves:
+		"hunger":
+			hunger = 0.0
+			b.customers += 1
+			say(b.display_name(), "Here you go, enjoy!")
+		"thirst":
+			thirst = 0.0
+			b.customers += 1
+			say(b.display_name(), "Nice and cold.")
+		"meal":
+			hunger = 0.0
+			thirst = 0.0
+			energy = minf(1.0, energy + 0.3)
+			b.customers += 1
+			say(b.display_name(), "That hit the spot.")
+		"bladder":
+			bladder = 0.0
+			say("You", "Much better.")
+		"rest":
+			busy = "sit"
+			_busy_t = 8.0
+			say("You", "A good place to sit and watch.")
+		"souvenir":
+			b.customers += 1
+			say(b.display_name(), "Every dinosaur in the park, in plush. Take one home!")
+		"museum":
+			say(b.display_name(), "Skeletons, casts and the dig-site finds: worth a look.")
+		"tour":
+			_board_tour(b)
+		"view":
+			var e := b.view_eye()
+			if e != Vector3.INF:
+				_go_up(e, "From up here you can see the whole enclosure." if kind == "tower" else "Face to face with them, behind the glass.")
+		"room":
+			busy = "sleep"
+			_sleep_day = Game.day
+			_speed_before = Game.speed
+			Game.set_speed(4.0)
+			say(b.display_name(), "Sweet dreams. See you at breakfast.")
+		_:
+			match kind:
+				"viewing":
+					_go_up(b.center() + Vector3(0, 3.6, 0), "A fine view over the fence.")
+				"bus_stop":
+					busy = "bus_wait"
+					wait_stop = b
+					say("You", "Waiting for the bus. (Move to give up.)")
+				"shelter":
+					say("You", "Dry in here, at least.")
+
+
+func _go_up(eye_at: Vector3, line: String) -> void:
+	busy = "view"
+	view_eye = eye_at
+	say("You", line)
+
+
+func _come_down() -> void:
+	busy = ""
+	view_eye = Vector3.INF
+
+
+func _board_tour(station: Building) -> void:
+	for v in Game.staff.vehicles:
+		if v.kind == "tour" and v.home == station and v.phase == "wait":
+			v.player_aboard = true
+			riding = v
+			busy = "ride"
+			say("Guide", "Welcome aboard! Hands inside the vehicle at all times.")
+			return
+	say("You", "The jeep is out on a tour: try again in a moment.")
+
+
+## Called by the bus when it calls at the stop they are waiting at. They ride
+## until they press E at another stop.
+func board_bus(bus: Vehicle) -> void:
+	riding = bus
+	wait_stop = null
+	busy = "ride"
+	say("Driver", "Hop on! Press E at the stop you want.")
+
+
+## Off the tour jeep or bus at `c`.
+func dismount(c: Vector2i) -> void:
+	if is_instance_valid(riding):
+		riding.player_aboard = false
+	riding = null
+	busy = ""
+	position = Game.map.cell_center(c)
+
+
+## Any key that moves them gets them out of a seat, off a viewing deck or away from the bus stop.
+func cancel_busy() -> void:
+	match busy:
+		"sit":
+			busy = ""
+		"view":
+			_come_down()
+		"bus_wait":
+			busy = ""
+			wait_stop = null
+
+
+func say(who: String, line: String) -> void:
+	reply = "%s: \"%s\"" % [who, line] if who != "You" else line
+	reply_t = 5.0

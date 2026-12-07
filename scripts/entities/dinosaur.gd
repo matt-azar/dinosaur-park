@@ -118,6 +118,17 @@ func is_carnivore() -> bool:
 
 
 ## Visual and physical size relative to the species' adult model.
+## Whether only a high-security fence holds this species.
+func needs_high_fence() -> bool:
+	return int(data.get("security", 0)) > 0
+
+
+## In an enclosure that has basic fence somewhere on its border.
+func in_weak_pen() -> bool:
+	var r := Game.map.region_of(cell())
+	return r >= 0 and not loose and Game.map.is_region_weak(r)
+
+
 func size() -> float:
 	return float(data["scale"]) * lerpf(0.4, 1.0, growth)
 
@@ -318,6 +329,9 @@ func _compute_comfort() -> float:
 	if forest < want_forest * 0.9:
 		c -= 0.3 * (1.0 - forest / want_forest)
 		notes.append("Wants more trees nearby")
+	if needs_high_fence() and in_weak_pen():
+		c -= 0.15
+		notes.append("Needs high-security fences: it can break ordinary ones")
 	if predators > 0 and not is_carnivore():
 		c -= 0.35
 		notes.append("Predators in its enclosure")
@@ -419,6 +433,10 @@ func _decide() -> void:
 	if is_carnivore() and loose and hunger > 0.3 and _hunt_visitor():
 		return
 	if comfort < 0.3 and growth > 0.6 and randf() < float(data["aggression"]) * 0.25 + 0.04 and _start_rampage():
+		return
+	# The biggest animals lean on ordinary fence about once a day, content or not
+	# (a decision comes every 0.7 s or so: about 340 a day).
+	if needs_high_fence() and growth > 0.6 and randf() < 1.0 / 340.0 and in_weak_pen() and _start_rampage(true):
 		return
 	if state == State.WANDER and not _route.is_empty():
 		return
@@ -632,19 +650,24 @@ func _wander() -> void:
 	state = State.IDLE
 
 
-func _start_rampage() -> bool:
+## Goes for the nearest fence; `testing`: the nearest basic fence, further
+## afield, by a big animal that doesn't need to be unhappy to try it.
+func _start_rampage(testing := false) -> bool:
 	var map := Game.map
 	var my := cell()
 	var r := map.region_of(my)
 	var best_e := ParkMap.NO_EDGE
 	var best_c := my
 	var best_d := 1 << 30
-	for dz in range(-10, 11):
-		for dx in range(-10, 11):
+	var reach := 24 if testing else 10
+	for dz in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
 			var c := my + Vector2i(dx, dz)
 			if map.region_of(c) != r:
 				continue
 			for e in map.cell_edges(c):
+				if testing and map.edge_kind(e) != ParkMap.FENCE_BASIC:
+					continue
 				if map.edge_hp(e) > 0.0 and dx * dx + dz * dz < best_d:
 					best_d = dx * dx + dz * dz
 					best_e = e
@@ -654,7 +677,10 @@ func _start_rampage() -> bool:
 	_target_edge = best_e
 	_timer = 40.0
 	state = State.RAMPAGE
-	Game.post("%s is unhappy and attacking a fence!" % display_name, "warn")
+	if testing:
+		Game.post("%s is leaning on an ordinary fence! %s need high-security fences." % [display_name, data["name"]], "alert")
+	else:
+		Game.post("%s is unhappy and attacking a fence!" % display_name, "warn")
 	return true
 
 
@@ -742,6 +768,8 @@ func _act(dt: float) -> void:
 			if _route.is_empty():
 				_face(map.edge_midpoint(_target_edge))
 				var dmg := (30.0 if is_carnivore() else 15.0) * bulk()
+				if needs_high_fence() and map.edge_kind(_target_edge) == ParkMap.FENCE_BASIC:
+					dmg *= 4.0
 				if map.damage_fence(_target_edge, dmg * dt):
 					Game.post("%s broke through a fence!" % display_name, "alert")
 					comfort = minf(1.0, comfort + 0.2)

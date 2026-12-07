@@ -23,6 +23,10 @@ const START_FEE := 100
 const FEE_ANCHOR := float(START_FEE)
 const COST_PATH := 15
 const COST_TRACK := 30
+const COST_ROAD := 25
+const COST_FOOTBRIDGE := 120   # per cell of water crossed
+const COST_ROAD_BRIDGE := 200
+const COST_CAUSEWAY := 90      # per cell of the line
 const COST_FENCE := 60
 const COST_TREE := 25
 const COST_TERRAIN := 10
@@ -79,8 +83,8 @@ const SPECIES := {
 		"walk_speed": 2.0, "run_speed": 3.5,
 		"hunger_rate": 1.0 / 240.0, "thirst_rate": 1.0 / 240.0,
 		"health": 900.0, "attack": 0.0, "defence": 18.0,
-		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15,
-		"desc": "A towering giant and a huge draw for guests. Needs lots of room and food.",
+		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15, "security": 1,
+		"desc": "A towering giant and a huge draw for guests. Needs lots of room and food, and high-security fences: it leans straight through ordinary ones.",
 	},
 	"deinonychus": {
 		"name": "Deinonychus", "diet": "carnivore", "model": "raptor",
@@ -109,8 +113,8 @@ const SPECIES := {
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"hunger_rate": 1.0 / 340.0, "thirst_rate": 1.0 / 220.0,
 		"health": 420.0, "attack": 60.0, "defence": 0.0,
-		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true,
-		"desc": "A sail-backed giant from the river deltas, longer than any other hunter. Miserable without a pond or lake in its enclosure.",
+		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true, "security": 1,
+		"desc": "A sail-backed giant from the river deltas, longer than any other hunter. Miserable without a pond or lake in its enclosure. Needs high-security fences.",
 	},
 	"tyrannosaurus": {
 		"name": "Tyrannosaurus", "diet": "carnivore", "model": "tyrannosaur",
@@ -119,8 +123,8 @@ const SPECIES := {
 		"walk_speed": 2.6, "run_speed": 7.0,
 		"hunger_rate": 1.0 / 330.0, "thirst_rate": 1.0 / 260.0,
 		"health": 480.0, "attack": 80.0, "defence": 0.0,
-		"space": 170, "social": Vector2i(1, 2), "forest": 0.1, "aggression": 0.8,
-		"desc": "The tyrant: the park's greatest draw and its greatest danger. Wants a huge enclosure, and wrecks weak fences when unhappy.",
+		"space": 170, "social": Vector2i(1, 2), "forest": 0.1, "aggression": 0.8, "security": 1,
+		"desc": "The tyrant: the park's greatest draw and its greatest danger. Wants a huge enclosure and high-security fences: it tests ordinary ones every day.",
 	},
 }
 
@@ -170,16 +174,40 @@ const BUILDINGS := {
 		"desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must touch a path.",
 	},
 	"resort": {
-		"name": "Resort Hotel", "kind": "resort", "serves": "room", "price": 250, "rooms": 16,
+		"name": "Resort Hotel", "kind": "resort", "serves": "room", "price": 250, "rooms": 48,
 		# Open to every guest, not just those staying: its restaurant, restrooms and lounge.
 		"also": ["meal", "bladder", "rest"], "meal_price": 30,
+		"cost": 90000, "upkeep": 3000, "salaries": 1000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
+		"desc": "A grand hotel round a pool courtyard: 48 rooms, booked by the party and paid per night, so happy guests stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms. Must touch a path.",
+	},
+	# The first, smaller hotel: no longer built, kept so older parks still load.
+	"resort_small": {
+		"name": "Small Resort Hotel", "kind": "resort", "serves": "room", "price": 250, "rooms": 16, "hidden": true,
+		"also": ["meal", "bladder", "rest"], "meal_price": 30,
 		"cost": 40000, "upkeep": 1200, "salaries": 400, "size": Vector2i(4, 3), "color": Color(0.35, 0.55, 0.7),
-		"desc": "Happy guests may book rooms (paid per night) to stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms. Must touch a path.",
+		"desc": "Happy guests may book rooms (paid per night) to stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms.",
 	},
 	"viewing_platform": {
 		"name": "Viewing Platform", "kind": "viewing",
 		"cost": 1200, "upkeep": 40, "size": Vector2i(1, 1), "color": Color(0.6, 0.45, 0.3),
 		"desc": "Guests on the path beside it enjoy dinosaurs twice as much.",
+	},
+	"viewing_tower": {
+		"name": "Viewing Tower", "kind": "tower", "serves": "view",
+		"view": {"range": 70.0, "bonus": 2.5, "height": 9.0, "time": 15.0},
+		"cost": 9000, "upkeep": 120, "size": Vector2i(3, 3), "color": Color(0.35, 0.55, 0.6),
+		"desc": "A lift up to a roofed deck 9 m high: guests see dinosaurs up to 70 m away and enjoy them 2.5 times as much. Must touch a path.",
+	},
+	"viewing_dome": {
+		"name": "Viewing Dome", "kind": "dome",
+		"cost": 15000, "upkeep": 200, "size": Vector2i(3, 3), "color": Color(0.55, 0.7, 0.75),
+		"desc": "A glass dome inside an enclosure, reached by a tunnel from a Dome Entrance outside the fence (within 30 tiles). Guests see the animals face to face, three times as thrilling.",
+	},
+	"dome_entrance": {
+		"name": "Dome Entrance", "kind": "dome_entrance", "serves": "view",
+		"view": {"range": 40.0, "bonus": 3.0, "height": 1.5, "time": 20.0},
+		"cost": 2500, "upkeep": 40, "size": Vector2i(1, 2), "color": Color(0.55, 0.7, 0.75),
+		"desc": "Stairs down to the tunnel that leads to the nearest Viewing Dome (within 30 tiles). Must touch a path.",
 	},
 	"shelter": {
 		"name": "Storm Shelter", "kind": "shelter",
@@ -221,6 +249,16 @@ const BUILDINGS := {
 		"cost": 2000, "upkeep": 50, "size": Vector2i(2, 2), "color": Color(0.35, 0.6, 0.85),
 		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner looks after 45 more; beyond that litter builds up and upsets guests. Must touch a path.",
 	},
+	"bus_depot": {
+		"name": "Bus Depot", "kind": "bus_depot", "salaries": 400,
+		"cost": 6000, "upkeep": 150, "size": Vector2i(4, 2), "color": Color(0.2, 0.45, 0.75),
+		"desc": "Runs a park bus round every Bus Stop, so guests can reach the far side of a big park. Must touch a road.",
+	},
+	"bus_stop": {
+		"name": "Bus Stop", "kind": "bus_stop",
+		"cost": 400, "upkeep": 10, "size": Vector2i(2, 1), "color": Color(0.2, 0.45, 0.75),
+		"desc": "Where guests catch the park bus. Must touch a path and a road. Guests take the bus when it saves them a long walk.",
+	},
 	"maintenance": {
 		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 600,
 		"cost": 5000, "upkeep": 150, "size": Vector2i(3, 2), "color": Color(0.85, 0.55, 0.15),
@@ -255,6 +293,76 @@ const DIG_SITES := {
 	},
 }
 
+## Park development: research projects that unlock buildings and tools. A
+## building type or tool that no project lists is available from the start.
+## "unlocks" holds building types and tool names ("track"); "needs" lists
+## projects that must be finished first. One project runs at a time.
+const TECH := {
+	"guest_services": {"name": "Guest Services", "cost": 4000, "days": 0.5,
+		"unlocks": ["souvenir_shop", "garden", "shelter"],
+		"desc": "Gift shops, gardens and storm shelters for a more comfortable visit."},
+	"sanitation": {"name": "Sanitation", "cost": 3000, "days": 0.4,
+		"unlocks": ["cleaning_hut"],
+		"desc": "Cleaning crews to keep the paths tidy as the crowds grow."},
+	"engineering": {"name": "Engineering", "cost": 5000, "days": 0.6,
+		"unlocks": ["maintenance", "road", "bridge_foot", "bridge_road", "causeway"],
+		"desc": "Mechanics to mend fences and fix broken-down buildings; service roads, bridges and causeways."},
+	"catering": {"name": "Catering", "cost": 8000, "days": 0.8, "needs": ["guest_services"],
+		"unlocks": ["restaurant"],
+		"desc": "Sit-down restaurants: a full meal, a drink and a rest in one stop."},
+	"safari": {"name": "Safari Tours", "cost": 8000, "days": 0.8, "needs": ["engineering"],
+		"unlocks": ["tour_station", "track"],
+		"desc": "Jeep tours that drive guests right through the enclosures."},
+	"exhibits": {"name": "Exhibits", "cost": 10000, "days": 1.0, "needs": ["guest_services"],
+		"unlocks": ["fossil_museum", "viewing_tower"],
+		"desc": "A fossil museum that thrills guests even in a park with few dinosaurs, and a viewing tower that sees across a whole enclosure."},
+	"security": {"name": "Security", "cost": 12000, "days": 1.0, "needs": ["engineering"],
+		"unlocks": ["high_fence"],
+		"desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus."},
+	"transit": {"name": "Transit", "cost": 10000, "days": 1.0, "needs": ["engineering"],
+		"unlocks": ["bus_depot", "bus_stop"],
+		"desc": "A park bus: guests walk only about 340 m in a day, so a big park needs one to get them to its far side."},
+	"immersion": {"name": "Immersion", "cost": 15000, "days": 1.2, "needs": ["exhibits", "security"],
+		"unlocks": ["viewing_dome", "dome_entrance"],
+		"desc": "A glass viewing dome inside an enclosure, reached by tunnel: the most thrilling way to see the animals."},
+	"hospitality": {"name": "Hospitality", "cost": 20000, "days": 1.5, "needs": ["catering"],
+		"unlocks": ["resort"],
+		"desc": "A resort hotel where guests stay the night and spend well."},
+}
+
+
+## The research project that unlocks a building type or tool, or "" if it is
+## available from the start.
+static func tech_for(key: String) -> String:
+	for id: String in TECH:
+		if (TECH[id]["unlocks"] as Array).has(key):
+			return id
+	return ""
+
+
+## Display names of what a project unlocks.
+static func tech_unlock_names(id: String) -> Array[String]:
+	var out: Array[String] = []
+	for key: String in TECH[id]["unlocks"]:
+		if BUILDINGS.has(key):
+			out.append(String(BUILDINGS[key]["name"]))
+		elif key == "track":
+			out.append("Tour Track")
+		elif key == "road":
+			out.append("Roads")
+		elif key == "bridge_foot":
+			out.append("Footbridges")
+		elif key == "bridge_road":
+			out.append("Road Bridges")
+		elif key == "causeway":
+			out.append("Causeways")
+		elif key == "high_fence":
+			out.append("High-Security Fence")
+		else:
+			out.append(key.capitalize())
+	return out
+
+
 ## Guest thoughts: key -> [text, is_positive]. "saw:<species>" is generated.
 const THOUGHTS := {
 	"platform": ["Great view from the viewing platform", true],
@@ -272,6 +380,10 @@ const THOUGHTS := {
 	"storm": ["Got soaked in a storm with no shelter", false],
 	"crowded": ["The park was too crowded", false],
 	"queue": ["The tour queue was too long", false],
+	"bus": ["Took the park bus", true],
+	"tower": ["The view from the tower was breathtaking", true],
+	"dome": ["Came face to face with dinosaurs in the viewing dome", true],
+	"bus_slow": ["Waited ages for a bus that never came", false],
 	"death": ["A guest was killed by a dinosaur", false],
 	"drink": ["Had a refreshing drink", true],
 	"no_drink": ["Was thirsty and couldn't find a drink", false],
@@ -320,6 +432,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{"id": "first_dino", "text": "Release your first dinosaur", "reward": 2000},
 	{"id": "guests30", "text": "Have 30 guests in the park at once", "reward": 3000},
 	{"id": "expedition", "text": "Complete a fossil expedition", "reward": 3000},
+	{"id": "tech1", "text": "Finish a park development project (Research)", "reward": 3000},
 	{"id": "species3", "text": "Exhibit 3 different species", "reward": 8000},
 	{"id": "rating3", "text": "Reach a park rating of 3.0", "reward": 5000},
 	{"id": "guests100", "text": "Have 100 guests in the park at once", "reward": 10000},
@@ -353,6 +466,8 @@ var entities: Node3D
 var research: Research
 var events: Events
 var staff: Staff
+## The park's owner on foot (walk mode); always present, shown only while walking.
+var player: Player = null
 var fx: Effects
 var dinosaurs: Array[Dinosaur] = []
 var visitors: Array[Visitor] = []

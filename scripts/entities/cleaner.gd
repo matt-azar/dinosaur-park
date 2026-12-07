@@ -72,7 +72,7 @@ func _process(delta: float) -> void:
 	else:
 		position += to / dist * step
 		rotation.y = atan2(to.x, to.z)
-	position.y = Game.terrain.height_at(position.x, position.z)
+	position.y = Game.map.ground_y(position.x, position.z)
 	_phase += dt * SPEED * 4.6
 	_body.position.y = absf(cos(_phase)) * 0.025
 	Person.set_pose(_body, _phase, 0.42)

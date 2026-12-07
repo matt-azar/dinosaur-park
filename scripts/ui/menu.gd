@@ -130,6 +130,8 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"V: top-down view.   Home: reset the view.   R: rotate a building.",
 		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.",
 		"Hotkeys: I inspect, P path, F fence, K tour track, T trees, X bulldoze.",
+		"Tab: walk the park yourself (third person, then first person, then back).",
+		"Walking: WASD to move, Shift to run, the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance.",
 	]:
 		var l := Label.new()
 		l.text = line

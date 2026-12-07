@@ -133,6 +133,34 @@ func center() -> Vector3:
 	return position + Vector3(size.x * Game.CELL * 0.5, 0, size.y * Game.CELL * 0.5)
 
 
+## The Viewing Dome a Dome Entrance leads to: the nearest within 30 tiles.
+func linked_dome() -> Building:
+	var best: Building = null
+	var best_d := (30.0 * Game.CELL) ** 2
+	for b in Game.buildings:
+		if b.data.get("kind", "") == "dome":
+			var d := center().distance_squared_to(b.center())
+			if d < best_d:
+				best_d = d
+				best = b
+	return best
+
+
+## Where a guest using this building sees dinosaurs from, or INF if it isn't
+## a viewing building (or a dome entrance with no dome).
+func view_eye() -> Vector3:
+	var v: Dictionary = data.get("view", {})
+	if v.is_empty():
+		return Vector3.INF
+	var at := center()
+	if data.get("kind", "") == "dome_entrance":
+		var dome := linked_dome()
+		if dome == null:
+			return Vector3.INF
+		at = dome.center()
+	return at + Vector3(0, float(v["height"]), 0)
+
+
 static func _at(p: Vector3) -> Transform3D:
 	return Transform3D(Basis(), p)
 
@@ -163,6 +191,110 @@ static func _door(mb: MeshBuilder, p: Vector3, w: float, h: float, col := Color(
 	mb.mat = Tex.S_METAL
 	mb.add_box(_at(p + Vector3(w * 0.32, h * 0.48, 0)), Vector3(0.08, 0.08, 0.2), Color(0.8, 0.72, 0.4))
 	mb.mat = keep
+
+
+## A plain window for big facades: glass and a sill (two boxes, not five).
+static func _flat_window(mb: MeshBuilder, p: Vector3, w: float, h: float, side := false) -> void:
+	var keep := mb.mat
+	mb.mat = Tex.S_GLASS
+	mb.add_box(_at(p), Vector3(0.1, h, w) if side else Vector3(w, h, 0.1), Color(0.36, 0.5, 0.64))
+	mb.mat = Tex.S_PLAIN
+	mb.add_box(_at(p - Vector3(0, h * 0.5 + 0.06, 0)), Vector3(0.22, 0.08, w + 0.2) if side else Vector3(w + 0.2, 0.08, 0.22), Color(0.82, 0.8, 0.74))
+	mb.mat = keep
+
+
+## The Resort Hotel (8 x 6 cells, front +z): a four-storey main block across
+## the back, three-storey wings either side of a pool courtyard, balconies on
+## the courtyard, and a canopied entrance at the front.
+static func _grand_resort(mb: MeshBuilder, w: float, d: float, col: Color, stone: Color, wood: Color) -> void:
+	var wall := Color(0.94, 0.9, 0.82)
+	var trim := col.darkened(0.2)
+	var storey := 2.5
+	var x0 := -w * 0.475
+	var x1 := w * 0.475
+	var back := -d * 0.48
+	var mid := back + 4.0          # front of the main block
+	var wing_w := 4.0
+	var wing_front := d * 0.38
+	var hx := w * 0.475 - wing_w   # inner face of each wing
+	# Plinth and courtyard paving.
+	mb.mat = Tex.S_STONE
+	mb.add_box(_at(Vector3(0, 0.15, 0)), Vector3(w * 0.97, 0.3, d * 0.97), stone)
+	mb.add_box(_at(Vector3(0, 0.32, (mid + d * 0.48) * 0.5)), Vector3(hx * 2.0, 0.06, d * 0.48 - mid), Color(0.86, 0.83, 0.74))
+	# Main block.
+	mb.mat = Tex.S_PLAIN
+	var main_h := storey * 4.0
+	mb.add_box(_at(Vector3(0, 0.3 + main_h * 0.5, (back + mid) * 0.5)), Vector3(x1 - x0, main_h, mid - back), wall)
+	mb.mat = Tex.S_STRIPE
+	mb.add_box(_at(Vector3(0, 0.3 + main_h + 0.15, (back + mid) * 0.5)), Vector3(x1 - x0 + 0.3, 0.3, mid - back + 0.3), trim)
+	mb.mat = Tex.S_SHINGLE
+	mb.add_roof(_at(Vector3(0, 0.6 + main_h, (back + mid) * 0.5)), Vector3(x1 - x0 + 0.2, 1.6, mid - back + 0.2), col)
+	# Wings.
+	var wing_h := storey * 3.0
+	for s: float in [-1.0, 1.0]:
+		var cxw := s * (hx + wing_w * 0.5)
+		mb.mat = Tex.S_PLAIN
+		mb.add_box(_at(Vector3(cxw, 0.3 + wing_h * 0.5, (mid + wing_front) * 0.5)), Vector3(wing_w, wing_h, wing_front - mid), wall)
+		mb.mat = Tex.S_STRIPE
+		mb.add_box(_at(Vector3(cxw, 0.3 + wing_h + 0.15, (mid + wing_front) * 0.5)), Vector3(wing_w + 0.3, 0.3, wing_front - mid + 0.3), trim)
+		mb.mat = Tex.S_SHINGLE
+		mb.add_roof(_at(Vector3(cxw, 0.6 + wing_h, (mid + wing_front) * 0.5)), Vector3(wing_w + 0.2, 1.3, wing_front - mid + 0.2), col)
+	# Windows: main block back and ends, its top storey and the courtyard face.
+	for f in 4:
+		var y := 0.3 + storey * (f + 0.55)
+		for k in 8:
+			var x := x0 + (k + 0.5) * (x1 - x0) / 8.0
+			_flat_window(mb, Vector3(x, y, back - 0.03), 1.0, 1.2)
+			if absf(x) < hx - 0.6 or f == 3:
+				_flat_window(mb, Vector3(x, y, mid + 0.03), 1.0, 1.2)
+		for s: float in [-1.0, 1.0]:
+			for k in 2:
+				_flat_window(mb, Vector3(s * (x1 + 0.03), y, back + 1.0 + k * 2.0), 1.0, 1.2, true)
+	# Wing windows, and balconies facing the pool.
+	for f in 3:
+		var y := 0.3 + storey * (f + 0.55)
+		for s: float in [-1.0, 1.0]:
+			for k in 3:
+				var z := mid + (k + 0.5) * (wing_front - mid) / 3.0
+				_flat_window(mb, Vector3(s * (x1 + 0.03), y, z), 1.0, 1.2, true)
+				_flat_window(mb, Vector3(s * (hx - 0.03), y, z), 1.0, 1.2, true)
+				if f > 0:
+					mb.mat = Tex.S_METAL
+					mb.add_box(_at(Vector3(s * (hx - 0.4), y - 0.72, z)), Vector3(0.8, 0.08, 1.3), Color(0.6, 0.6, 0.62))
+					mb.add_box(_at(Vector3(s * (hx - 0.78), y - 0.42, z)), Vector3(0.05, 0.55, 1.3), col)
+			for k in 2:
+				_flat_window(mb, Vector3(s * (hx + wing_w * (0.3 + 0.4 * k)), y, wing_front + 0.03), 1.0, 1.2)
+	# The pool, loungers and sunshades.
+	var pz := (mid + d * 0.48) * 0.5 - 0.6
+	mb.mat = Tex.S_STONE
+	mb.add_box(_at(Vector3(0, 0.38, pz)), Vector3(hx * 1.3 + 0.6, 0.1, 4.6), Color(0.92, 0.9, 0.84))
+	mb.mat = Tex.S_GLASS
+	mb.add_box(_at(Vector3(0, 0.42, pz)), Vector3(hx * 1.3, 0.08, 4.0), Color(0.35, 0.72, 0.9))
+	mb.mat = Tex.S_PLAIN
+	for k in 4:
+		var lx := (k - 1.5) * hx * 0.45
+		mb.add_box(Transform3D(Basis(Vector3.RIGHT, -0.15), Vector3(lx, 0.55, mid + 0.9)), Vector3(0.6, 0.12, 1.6), Color(0.97, 0.96, 0.92))
+	for s: float in [-1.0, 1.0]:
+		mb.mat = Tex.S_WOOD
+		mb.add_cylinder(_at(Vector3(s * hx * 0.8, 0.35, pz + 2.9)), 0.05, 0.05, 2.2, 5, wood)
+		mb.mat = Tex.S_STRIPE
+		mb.add_cylinder(_at(Vector3(s * hx * 0.8, 2.3, pz + 2.9)), 1.1, 0.05, 0.45, 8, Color(0.95, 0.9, 0.85))
+	# Entrance canopy across the courtyard's mouth, with a name board.
+	var fz := d * 0.44
+	mb.mat = Tex.S_METAL
+	for s: float in [-1.0, 1.0]:
+		mb.add_box(_at(Vector3(s * hx * 0.75, 1.75, fz)), Vector3(0.25, 2.9, 0.25), Color(0.85, 0.83, 0.78))
+	mb.mat = Tex.S_STRIPE
+	mb.add_box(_at(Vector3(0, 3.3, fz)), Vector3(hx * 1.7, 0.25, 1.6), col)
+	mb.mat = Tex.S_PLAIN
+	mb.add_box(_at(Vector3(0, 3.75, fz + 0.3)), Vector3(hx * 0.9, 0.6, 0.08), Color(0.95, 0.92, 0.82))
+	# Planters by the door.
+	mb.mat = Tex.S_STONE
+	for s: float in [-1.0, 1.0]:
+		mb.add_box(_at(Vector3(s * hx * 0.95, 0.6, fz + 0.4)), Vector3(0.8, 0.6, 0.8), stone.darkened(0.1))
+		mb.mat = Tex.S_PLAIN
+		mb.add_sphere(_at(Vector3(s * hx * 0.95, 1.2, fz + 0.4)), Vector3(0.5, 0.45, 0.5), 6, 4, Color(0.25, 0.5, 0.25))
+		mb.mat = Tex.S_STONE
 
 
 ## Builds the model centred on the origin, using the unrotated footprint.
@@ -452,6 +584,101 @@ func _make_mesh() -> ArrayMesh:
 				mb.add_cylinder(_at(Vector3(sx * w * 0.32, 0.0, d * 0.43)), 0.25, 0.22, 0.75, 8, Color(0.25, 0.55, 0.3))
 			mb.mat = Tex.S_WOOD
 			mb.add_beam(Vector3(w * 0.12, 0.05, d * 0.42), Vector3(w * 0.18, 1.5, d * 0.4), 0.05, 0.05, wood)
+		"bus_depot":
+			var metal := Color(0.62, 0.64, 0.67)
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.1, 0)), Vector3(w * 0.98, 0.2, d * 0.95), Color(0.48, 0.48, 0.48))
+			mb.mat = Tex.S_BRICK
+			mb.add_box(_at(Vector3(0, 2.0, -d * 0.08)), Vector3(w * 0.9, 4.0, d * 0.7), cream)
+			mb.mat = Tex.S_STRIPE
+			mb.add_box(_at(Vector3(0, 4.05, -d * 0.08)), Vector3(w * 0.94, 0.3, d * 0.76), col)
+			mb.mat = Tex.S_METAL
+			mb.add_box(_at(Vector3(0, 4.3, -d * 0.08)), Vector3(w * 0.9, 0.2, d * 0.7), metal.darkened(0.2))
+			# Two bus bays with roller doors.
+			for sx: float in [-1.0, 1.0]:
+				mb.add_box(_at(Vector3(sx * w * 0.22, 1.6, d * 0.27 + 0.01)), Vector3(w * 0.34, 3.2, 0.05), Color(0.42, 0.44, 0.47))
+				for k in 5:
+					mb.add_box(_at(Vector3(sx * w * 0.22, 0.35 + k * 0.6, d * 0.27 + 0.03)), Vector3(w * 0.34, 0.04, 0.03), metal.darkened(0.25))
+				mb.add_box(_at(Vector3(sx * w * 0.22, 3.3, d * 0.27 + 0.02)), Vector3(w * 0.38, 0.14, 0.06), col)
+			# The sign: a round blue board with a white band.
+			mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 3.6, d * 0.27 + 0.02)), 0.4, 0.4, 0.08, 12, col)
+			mb.mat = Tex.S_PLAIN
+			mb.add_box(_at(Vector3(0, 3.6, d * 0.27 + 0.08)), Vector3(0.62, 0.14, 0.03), Color(0.95, 0.95, 0.92))
+			for sx: float in [-1.0, 1.0]:
+				_window(mb, Vector3(sx * w * 0.45, 2.4, -d * 0.08), d * 0.36, 0.7, true)
+		"bus_stop":
+			# A glass-backed shelter with a bench, and a sign on a pole.
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.08, 0)), Vector3(w * 0.95, 0.16, d * 0.9), Color(0.6, 0.6, 0.58))
+			mb.mat = Tex.S_METAL
+			for sx: float in [-1.0, 1.0]:
+				mb.add_box(_at(Vector3(sx * w * 0.32, 1.25, -d * 0.3)), Vector3(0.1, 2.3, 0.1), Color(0.3, 0.32, 0.36))
+				mb.add_box(_at(Vector3(sx * w * 0.32, 1.25, d * 0.1)), Vector3(0.1, 2.3, 0.1), Color(0.3, 0.32, 0.36))
+			mb.add_box(Transform3D(Basis(Vector3.RIGHT, -0.08), Vector3(0, 2.45, -d * 0.1)), Vector3(w * 0.74, 0.1, d * 0.62), col)
+			mb.add_box(_at(Vector3(0, 0.5, -d * 0.18)), Vector3(w * 0.55, 0.08, 0.4), Color(0.55, 0.4, 0.27))
+			mb.add_box(_at(Vector3(0, 0.27, -d * 0.18)), Vector3(w * 0.5, 0.46, 0.06), Color(0.3, 0.32, 0.36))
+			mb.mat = Tex.S_GLASS
+			mb.add_box(_at(Vector3(0, 1.3, -d * 0.3)), Vector3(w * 0.62, 1.8, 0.05), Color(0.55, 0.7, 0.8))
+			mb.mat = Tex.S_METAL
+			mb.add_box(_at(Vector3(w * 0.44, 1.4, d * 0.3)), Vector3(0.08, 2.8, 0.08), Color(0.45, 0.47, 0.5))
+			mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(w * 0.44, 2.75, d * 0.3)), 0.32, 0.32, 0.06, 12, col)
+			mb.mat = Tex.S_PLAIN
+			mb.add_box(_at(Vector3(w * 0.44, 2.75, d * 0.3 + 0.04)), Vector3(0.48, 0.12, 0.02), Color(0.95, 0.95, 0.92))
+		"viewing_tower":
+			# Four legs, a glazed lift shaft and car, a roofed deck at 9 m.
+			var steel := Color(0.4, 0.43, 0.47)
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.1, 0)), Vector3(w * 0.9, 0.2, d * 0.9), stone)
+			mb.mat = Tex.S_METAL
+			for sx: float in [-1.0, 1.0]:
+				for sz: float in [-1.0, 1.0]:
+					mb.add_box(_at(Vector3(sx * w * 0.36, 4.5, sz * d * 0.36)), Vector3(0.3, 9.0, 0.3), steel)
+				mb.add_beam(Vector3(sx * w * 0.36, 0.5, -d * 0.36), Vector3(sx * w * 0.36, 8.5, d * 0.36), 0.1, 0.1, steel.darkened(0.2))
+				mb.add_beam(Vector3(-w * 0.36, 0.5, sx * d * 0.36), Vector3(w * 0.36, 8.5, sx * d * 0.36), 0.1, 0.1, steel.darkened(0.2))
+			mb.add_box(_at(Vector3(0, 5.0, d * 0.2)), Vector3(1.5, 10.0, 0.12), steel)
+			mb.mat = Tex.S_GLASS
+			mb.add_box(_at(Vector3(0, 5.0, 0)), Vector3(1.5, 10.0, 1.5), Color(0.55, 0.7, 0.8))
+			mb.mat = Tex.S_METAL
+			mb.add_box(_at(Vector3(0, 3.0, 0)), Vector3(1.2, 2.2, 1.2), col)
+			mb.mat = Tex.S_WOOD
+			mb.add_box(_at(Vector3(0, 9.0, 0)), Vector3(w * 0.95, 0.3, d * 0.95), wood)
+			mb.mat = Tex.S_METAL
+			for sx: float in [-1.0, 1.0]:
+				mb.add_beam(Vector3(sx * w * 0.47, 10.1, -d * 0.47), Vector3(sx * w * 0.47, 10.1, d * 0.47), 0.08, 0.08, steel)
+				mb.add_beam(Vector3(-w * 0.47, 10.1, sx * d * 0.47), Vector3(w * 0.47, 10.1, sx * d * 0.47), 0.08, 0.08, steel)
+				for sz: float in [-1.0, 1.0]:
+					mb.add_box(_at(Vector3(sx * w * 0.44, 10.6, sz * d * 0.44)), Vector3(0.14, 2.8, 0.14), steel)
+			mb.mat = Tex.S_SHINGLE
+			mb.add_roof(_at(Vector3(0, 12.0, 0)), Vector3(w * 1.02, 1.6, d * 1.02), col)
+			_door(mb, Vector3(0, 0.2, 0.76), 0.9, 1.9, Color(0.35, 0.38, 0.42))
+		"viewing_dome":
+			# A glass hemisphere on a concrete ring, with steel ribs.
+			mb.mat = Tex.S_STONE
+			mb.add_cylinder(_at(Vector3(0, 0.0, 0)), w * 0.48, w * 0.46, 0.6, 16, stone)
+			mb.mat = Tex.S_GLASS
+			mb.add_sphere(_at(Vector3(0, 0.6, 0)), Vector3(w * 0.44, 3.0, d * 0.44), 14, 7, Color(0.6, 0.76, 0.85))
+			mb.mat = Tex.S_METAL
+			for k in 6:
+				var a := k * PI / 6.0
+				var dir := Vector3(cos(a), 0, sin(a))
+				for s: float in [-1.0, 1.0]:
+					var p0 := dir * s * w * 0.44 + Vector3(0, 0.6, 0)
+					var p1 := dir * s * w * 0.3 + Vector3(0, 2.8, 0)
+					mb.add_beam(p0, p1, 0.08, 0.08, Color(0.35, 0.37, 0.4))
+					mb.add_beam(p1, Vector3(0, 3.6, 0), 0.08, 0.08, Color(0.35, 0.37, 0.4))
+		"dome_entrance":
+			# A kiosk over the stairs down to the tunnel.
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.1, 0)), Vector3(w * 0.9, 0.2, d * 0.92), stone)
+			mb.add_box(_at(Vector3(0, 1.1, -d * 0.3)), Vector3(w * 0.85, 2.2, d * 0.3), cream)
+			for sx: float in [-1.0, 1.0]:
+				mb.add_box(_at(Vector3(sx * w * 0.4, 1.1, d * 0.05)), Vector3(0.14, 2.2, d * 0.6), cream)
+			mb.mat = Tex.S_PLAIN
+			mb.add_box(_at(Vector3(0, 0.22, d * 0.05)), Vector3(w * 0.66, 0.04, d * 0.6), Color(0.08, 0.08, 0.09))
+			mb.mat = Tex.S_GLASS
+			mb.add_box(Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(0, 2.4, 0)), Vector3(w * 0.95, 0.1, d * 0.95), Color(0.6, 0.76, 0.85))
+			mb.mat = Tex.S_METAL
+			mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 2.0, -d * 0.13)), 0.3, 0.3, 0.06, 12, col)
 		"maintenance":
 			var metal := Color(0.6, 0.62, 0.65)
 			mb.mat = Tex.S_STONE
@@ -474,6 +701,8 @@ func _make_mesh() -> ArrayMesh:
 			mb.add_box(_at(Vector3(-w * 0.4, 0.35, d * 0.42)), Vector3(0.7, 0.7, 0.7), wood)
 			mb.add_box(_at(Vector3(-w * 0.4, 0.95, d * 0.42)), Vector3(0.5, 0.5, 0.5), wood.lightened(0.1))
 		"resort":
+			_grand_resort(mb, w, d, col, stone, wood)
+		"resort_small":
 			var wall := Color(0.93, 0.9, 0.84)
 			mb.mat = Tex.S_STONE
 			mb.add_box(_at(Vector3(0, 0.2, -d * 0.12)), Vector3(w * 0.93, 0.4, d * 0.58), stone)

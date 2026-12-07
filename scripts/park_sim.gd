@@ -12,6 +12,7 @@ const RATE_PER_WOW := 0.05
 const VARIETY_BONUS := 0.15
 
 var _spawn_acc := 0.0
+var _next_party := {}   # the party waiting to come in (Party.roll())
 var _crowd_t := 0.0
 
 
@@ -27,11 +28,17 @@ func _process(delta: float) -> void:
 	if not entrance_open():
 		return
 	var r := report()
+	# The rate is in guests per second; a party comes in once it has built up
+	# enough for all of them, so guest numbers stay as tuned.
 	_spawn_acc += float(r["rate"]) * dt
-	while _spawn_acc >= 1.0:
-		_spawn_acc -= 1.0
-		if Game.day_visitors() < int(r["cap"]):
-			_spawn()
+	if _next_party.is_empty():
+		_next_party = Party.roll()
+	while _spawn_acc >= (_next_party["ages"] as Array).size():
+		var n := (_next_party["ages"] as Array).size()
+		_spawn_acc -= n
+		if Game.day_visitors() + n <= int(r["cap"]):
+			spawn_party(_next_party)
+		_next_party = Party.roll()
 
 
 static func entrance_open() -> bool:
@@ -80,10 +87,27 @@ static func report() -> Dictionary:
 	}
 
 
-func _spawn() -> void:
-	var v := Visitor.new()
-	v.setup(Game.map.entrance_cell, Game.next_visitor_number())
-	Game.entities.add_child(v)
-	Game.visitors.append(v)
-	Game.visitors_total += 1
-	Game.earn(Game.entrance_fee, "Tickets")
+## Brings a party in at the gate: one surname (friends excepted), one home,
+## one purse (on the leader). Everyone pays the ticket.
+static func spawn_party(info: Dictionary) -> Party:
+	var party := Party.new()
+	party.kind = info["kind"]
+	party.surname = Visitor.LAST_NAMES[randi() % Visitor.LAST_NAMES.size()]
+	var from := "Tourist" if randf() < 0.45 else "Local"
+	for age: String in info["ages"]:
+		var v := Visitor.new()
+		v.setup(Game.map.entrance_cell, Game.next_visitor_number(), age, "" if party.kind == "friends" else party.surname, from)
+		v.party = party
+		party.members.append(v)
+		if party.leader == null:
+			party.leader = v
+		else:
+			party.leader.cash += v.cash
+			v.cash = 0
+			v.max_time = party.leader.max_time
+			v.position = party.leader.position + Party.SLOTS[mini(party.members.size() - 2, Party.SLOTS.size() - 1)]
+		Game.entities.add_child(v)
+		Game.visitors.append(v)
+		Game.visitors_total += 1
+		Game.earn(Game.entrance_fee, "Tickets")
+	return party

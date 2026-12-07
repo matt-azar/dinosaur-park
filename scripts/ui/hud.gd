@@ -32,7 +32,15 @@ var _hint_panel: PanelContainer
 var _flyout: PanelContainer
 var _items: HBoxContainer
 var _cat_buttons: Array[Button] = []
+var _item_buttons: Array = []      # [Button, key, label, tooltip] for the open flyout
 var _camera_panel: PanelContainer
+var _dock_panel: PanelContainer
+var _bottom_col: VBoxContainer
+var _walk_box: VBoxContainer
+var _walk_reply: Label
+var _walk_prompt: Label
+var _walk_needs: Label
+var _crosshair: Label
 var _help_panel: PanelContainer
 var _map_panel: PanelContainer
 var _map_button: IconButton
@@ -83,6 +91,7 @@ func _ready() -> void:
 	_build_corner_tools(_root)
 	_build_info(_root)
 	_build_window(_root)
+	_build_walk(_root)
 	_messages = VBoxContainer.new()
 	_messages.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_messages.position = Vector2(14, 92)
@@ -92,10 +101,76 @@ func _ready() -> void:
 	Game.message_posted.connect(_on_message)
 	Game.selection_changed.connect(func(_o: Object) -> void: _update_info())
 	build_tool.tool_changed.connect(_on_tool_changed)
+	Game.research.unlocked_changed.connect(_refresh_locks)
 	Settings.changed.connect(_apply_scale)
 	get_viewport().size_changed.connect(_apply_scale)
 	_apply_scale()
 	_show_category(0)
+
+
+## Walk mode's overlay: a crosshair, and at the bottom what was last said,
+## what E would do, and the player's needs.
+func _build_walk(root: Control) -> void:
+	_crosshair = Label.new()
+	_crosshair.text = "+"
+	_crosshair.add_theme_font_size_override("font_size", 22)
+	_crosshair.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	_crosshair.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	_crosshair.add_theme_constant_override("outline_size", 4)
+	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_crosshair.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_crosshair.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crosshair.visible = false
+	root.add_child(_crosshair)
+	_walk_box = VBoxContainer.new()
+	_walk_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_walk_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_walk_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_walk_box.offset_bottom = -14
+	_walk_box.alignment = BoxContainer.ALIGNMENT_END
+	_walk_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_walk_box.visible = false
+	root.add_child(_walk_box)
+	for k in 3:
+		var p := PanelContainer.new()
+		p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_walk_box.add_child(p)
+		var l := _label(p)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		match k:
+			0: _walk_reply = l
+			1: _walk_prompt = l
+			2: _walk_needs = l
+	_walk_needs.add_theme_font_size_override("font_size", 14)
+
+
+func set_walking(on: bool) -> void:
+	var started := on and not _walk_box.visible
+	_dock_panel.visible = not on
+	_bottom_col.visible = not on
+	_camera_panel.visible = not on
+	_crosshair.visible = on and rig.mode == "first"
+	_walk_box.visible = on
+	if started:
+		Game.post("Walking: WASD to move, Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu.")
+
+
+func _update_walk() -> void:
+	if not _walk_box.visible or Game.player == null:
+		return
+	var pl := Game.player
+	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep"
+	_walk_reply.text = pl.reply
+	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != ""
+	var t := pl.target()
+	_walk_prompt.text = String(t.get("prompt", ""))
+	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
+	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep"}
+	_walk_needs.text = "%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
+		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
+		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
 
 
 ## Scales the whole interface; the root is sized so anchors still fill the screen.
@@ -197,6 +272,7 @@ func _build_status(root: Control) -> void:
 
 func _build_dock(root: Control) -> void:
 	var p := PanelContainer.new()
+	_dock_panel = p
 	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	p.offset_left = 10
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
@@ -261,15 +337,17 @@ func _make_categories() -> Array:
 	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance (free the first time, $%d to move). R rotates." % Game.ENTRANCE_MOVE_COST]]
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
+		if info.get("hidden", false):
+			continue
 		var entry := [info["name"], "building", key, info["cost"], info["desc"]]
 		match info["kind"]:
 			"shop":
 				food_b.append(entry)
-			"viewing", "shelter", "tour", "rest", "decor", "attraction", "resort":
+			"viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "bus_stop", "tower", "dome", "dome_entrance":
 				guest_b.append(entry)
 			"feeder", "lab", "hatchery":
 				ops_b.append(entry)
-			"ranger", "cleaning", "maintenance":
+			"ranger", "cleaning", "maintenance", "bus_depot":
 				staff_b.append(entry)
 	return [
 		["Inspect", [["Inspect (I)", "select", "", 0, "Left-click things to see how they are doing (works with any tool). Build tools use the right button."]]],
@@ -277,10 +355,15 @@ func _make_categories() -> Array:
 			["Raise", "raise", "", Game.COST_TERRAIN, "Hold the right button to raise the ground."],
 			["Lower", "lower", "", Game.COST_TERRAIN, "Hold the right button to lower the ground. Dig below sea level to make a lake for drinking."],
 			["Flatten", "flatten", "", Game.COST_TERRAIN, "Hold the right button to level the ground to where you first clicked."],
-			["Dig Pond", "pond", "", Game.COST_TERRAIN, "Hold the right button to dig below the water line. Every enclosure needs water for its dinosaurs to drink."]]],
+			["Dig Pond", "pond", "", Game.COST_TERRAIN, "Hold the right button to dig below the water line. Every enclosure needs water for its dinosaurs to drink."],
+			["Causeway", "causeway", "", Game.COST_CAUSEWAY, "Right-drag a straight line across water to raise a strip of land over it: a land bridge anything can use, dinosaurs included."]]],
 		["Paths", [
 			["Path (P)", "path", "", Game.COST_PATH, "Guests only walk on paths. Connect them to the entrance."],
 			["Fence (F)", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure."],
+			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Drag along an ordinary fence to upgrade it."],
+			["Footbridge", "bridge", "foot", Game.COST_FOOTBRIDGE, "Carries a path over a lake or river, bank to bank in a straight line. Dinosaurs can't use it, so it can cross an enclosure's lake."],
+			["Road Bridge", "bridge", "road", Game.COST_ROAD_BRIDGE, "Carries a road over water, bank to bank in a straight line."],
+			["Road", "road", "", Game.COST_ROAD, "Service roads: rangers, mechanics and buses drive faster on them and keep to them. They may cross paths (a crossing) and fences (a gate)."],
 			["Tour Track (K)", "track", "", Game.COST_TRACK, "For safari jeeps. Start beside a Safari Tour Station; a loop works best."]]],
 		["Trees", [["Plant trees (T)", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for plant-eaters."]]],
 		["Food & Shops", food_b],
@@ -301,6 +384,7 @@ func _build_bottom(root: Control) -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 6)
 	root.add_child(col)
+	_bottom_col = col
 	_hint_panel = PanelContainer.new()
 	_hint_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -337,9 +421,11 @@ func _show_category(index: int, pick := -1) -> void:
 	for i in _cat_buttons.size():
 		_cat_buttons[i].set_pressed_no_signal(i == index)
 	_clear(_items)
+	_item_buttons.clear()
 	var entries: Array = _categories[index][1]
 	# Inspect has a single tool: no flyout needed.
 	_flyout.visible = index != 0
+	var first := -1
 	for k in entries.size():
 		var e: Array = entries[k]
 		var cost: int = e[3]
@@ -353,12 +439,31 @@ func _show_category(index: int, pick := -1) -> void:
 		b.button_group = _tool_group
 		b.custom_minimum_size = Vector2(96, 46)
 		b.add_theme_font_size_override("font_size", 14)
-		if k == maxi(pick, 0):
-			b.set_pressed_no_signal(true)
-	if pick < 0 and not entries.is_empty():
+		_item_buttons.append([b, BuildTool.lock_key(t, a), e[4]])
+		if first < 0 and Game.research.is_unlocked(BuildTool.lock_key(t, a)):
+			first = k
+	_refresh_locks()
+	var chosen := pick if pick >= 0 else first
+	if chosen >= 0:
+		(_item_buttons[chosen][0] as Button).set_pressed_no_signal(true)
+	if pick < 0 and first >= 0:
 		_syncing = true
-		build_tool.set_tool(entries[0][1], entries[0][2])
+		build_tool.set_tool(entries[first][1], entries[first][2])
 		_syncing = false
+
+
+## Greys out the open flyout's items that park development hasn't unlocked yet.
+func _refresh_locks() -> void:
+	for item: Array in _item_buttons:
+		var b: Button = item[0]
+		if not is_instance_valid(b):
+			continue
+		var key: String = item[1]
+		var locked := not Game.research.is_unlocked(key)
+		b.disabled = locked
+		b.tooltip_text = "Locked: research %s first (Research panel).\n%s" % [Game.TECH[Game.tech_for(key)]["name"], item[2]] if locked else String(item[2])
+	if _window.visible and _window_kind == "research":
+		_fill_window()
 
 
 ## Keeps the menu in step when the tool changes by hotkey, Escape or the game.
@@ -368,8 +473,8 @@ func _on_tool_changed(tool: String) -> void:
 	for i in _categories.size():
 		var entries: Array = _categories[i][1]
 		for k in entries.size():
-			if entries[k][1] == tool and (tool != "building" or entries[k][2] == build_tool.arg):
-				if tool == "building" and i == _shown_category and _flyout.visible:
+			if entries[k][1] == tool and ((tool != "building" and tool != "fence" and tool != "bridge") or entries[k][2] == build_tool.arg):
+				if (tool == "building" or tool == "fence" or tool == "bridge") and i == _shown_category and _flyout.visible:
 					return
 				_show_category(i, k)
 				return
@@ -422,6 +527,7 @@ func _build_corner_tools(root: Control) -> void:
 		"V: top-down view.   Home: reset the view.   R: rotate a building.",
 		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.   M: map.",
 		"Hotkeys: I inspect, P path, F fence, K tour track, T trees, X bulldoze.",
+		"Tab: walk the park (third person, first person, back).   Walking: WASD, Shift runs, E talks or uses.",
 	]:
 		_text(help, line).custom_minimum_size = Vector2(470, 0)
 	_help_panel.visible = false
@@ -640,6 +746,8 @@ func _update_info() -> void:
 		_bar(body, "Fed", 1.0 - d.hunger)
 		_bar(body, "Watered", 1.0 - d.thirst)
 		_bar(body, "Comfort", d.comfort)
+		if d.needs_high_fence():
+			_text(body, "Needs high-security fences.", WARN if d.in_weak_pen() else DIM)
 		for note in d.comfort_notes():
 			_text(body, "- " + note, WARN)
 		var stage := "Adult" if d.growth >= 1.0 else "Juvenile (%d%% grown)" % int(d.growth * 100.0)
@@ -673,6 +781,17 @@ func _fill_visitor(body: VBoxContainer, v: Visitor) -> void:
 	var since := "today" if v.arrived_day == Game.day else "since Day %d" % v.arrived_day
 	_text(body, "%s, %s. In the park %s." % [v.age_group, v.origin.to_lower(), since], DIM)
 	_text(body, v.state_name())
+	if v.party != null and v.party.size() > 1:
+		_text(body, "With %s%s" % [v.party.label(), ", leading the way" if v.party.leader == v else ""], DIM)
+		var row := HBoxContainer.new()
+		body.add_child(row)
+		for m in v.party.members:
+			if m == v or not is_instance_valid(m) or m.dead:
+				continue
+			var pick := func() -> void:
+				if is_instance_valid(m) and not m.dead:
+					Game.select(m)
+			_button(row, m.first_name, pick, "%s (%s)" % [m.display_name, m.age_group.to_lower()])
 	if v.staying:
 		var left := v.nights_left()
 		_text(body, "Staying at the %s: %d night%s booked, %d to go" % [v.room.display_name() if is_instance_valid(v.room) else "resort", v.nights, "" if v.nights == 1 else "s", left], GOOD)
@@ -776,6 +895,18 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				_text(body, "Customers served: %d" % b.customers)
 		"tour":
 			_text(body, "Open, %d guests waiting" % b.queue.size() if b.tour_open else "Closed: needs tour track beside it (6+ tiles)", GOOD if b.tour_open else WARN)
+		"dome_entrance":
+			var dome := b.linked_dome()
+			_text(body, "Leads to the %s" % dome.display_name() if dome != null else "No Viewing Dome within 30 tiles: build one inside an enclosure nearby", GOOD if dome != null else WARN)
+		"dome":
+			var linked := false
+			for o in Game.buildings:
+				if o.data.get("kind", "") == "dome_entrance" and o.linked_dome() == b:
+					linked = true
+			_text(body, "Reached by tunnel from a Dome Entrance" if linked else "No Dome Entrance within 30 tiles: build one beside a path outside the fence", GOOD if linked else WARN)
+		"bus_stop":
+			var served := Game.staff.bus_route.has(b)
+			_text(body, "On the bus route, %d guests waiting" % b.queue.size() if served else "Not served: needs a path and a road beside it, a Bus Depot, and at least two stops", GOOD if served else WARN)
 		"resort":
 			_text(body, "Rooms: %d of %d booked" % [b.occupants.size(), b.rooms()], GOOD if b.occupants.size() > 0 else Color.WHITE)
 			for k in mini(b.occupants.size(), 8):
@@ -918,8 +1049,45 @@ func _fill_dinos(body: VBoxContainer) -> void:
 			b.modulate = WARN
 
 
+## Park development: the projects that unlock more buildings and tools.
+func _fill_development(body: VBoxContainer) -> void:
+	var r := Game.research
+	_text(body, "Park development", ACCENT)
+	if not r.project.is_empty():
+		var p := r.project
+		_bar(body, String(Game.TECH[p["id"]]["name"]), 1.0 - float(p["left"]) / float(p["total"]), 200,
+			_park_hours(float(p["left"])))
+	var todo := 0
+	for id: String in Game.TECH:
+		if r.unlocked.has(id):
+			continue
+		todo += 1
+		var info: Dictionary = Game.TECH[id]
+		var row := HBoxContainer.new()
+		body.add_child(row)
+		var problem := r.project_problem(id)
+		var start := func() -> void:
+			r.start_project(id)
+			_fill_window()
+		var running: bool = not r.project.is_empty() and r.project["id"] == id
+		var b := _button(row, "Under way" if running else "Develop  $%s" % thousands(int(info["cost"])), start,
+			problem if problem != "" else "Takes about %s." % _park_hours(float(info["days"]) * Game.DAY_LENGTH))
+		b.disabled = problem != ""
+		b.custom_minimum_size = Vector2(130, 0)
+		var l := _label(row, "%s: %s Unlocks %s." % [info["name"], info["desc"], ", ".join(Game.tech_unlock_names(id))])
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if problem.begins_with("Needs"):
+			l.modulate = DIM
+	if todo == 0:
+		_text(body, "Everything has been developed.", GOOD)
+
+
 func _fill_research(body: VBoxContainer) -> void:
 	var r := Game.research
+	_fill_development(body)
+	_text(body, "")
+	_text(body, "Dinosaurs", ACCENT)
 	_text(body, "1. Send dig teams for fossils   2. A Fossil Lab extracts DNA   3. Hatch eggs in a Hatchery", DIM)
 	_text(body, "Dig sites", DIM)
 	for key: String in Game.DIG_SITES:
@@ -982,6 +1150,7 @@ func _fill_research(body: VBoxContainer) -> void:
 # --- Frame update ------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_update_walk()
 	_money.text = "$%s" % thousands(Game.money)
 	_money.modulate = BAD if Game.money < 0 else Color.WHITE
 	var minutes := int(Game.day_time * 16.0 * 60.0) + 6 * 60

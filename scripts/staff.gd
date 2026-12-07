@@ -8,7 +8,7 @@ extends Node
 ##   Cleaning Hut: two cleaners on foot, who find litter themselves.
 ##   Safari Tour Station: one tour jeep.
 
-const CREW := {"ranger": 2, "maintenance": 2, "tour": 1}
+const CREW := {"ranger": 2, "maintenance": 2, "tour": 1, "bus_depot": 1}
 const CLEANERS_PER_HUT := 2
 ## Litter: guests use the bins, and the bins cope, as long as there are enough
 ## cleaners to empty them. A park manages FREE_GUESTS guests with no cleaners at
@@ -18,6 +18,10 @@ const FREE_GUESTS := 30
 const GUESTS_PER_CLEANER := 45
 
 var vehicles: Array[Vehicle] = []
+## The stops the buses call at, in driving order (nearest next, from the first
+## depot). Empty unless there is a depot and at least two usable stops.
+var bus_route: Array[Building] = []
+var _stop_cells := {}   # stop -> {"walk": Vector2i, "road": Vector2i}
 var cleaners: Array[Cleaner] = []
 var manual_tranq: Array[Dinosaur] = []
 var returned := 0   # escapees brought home, for objectives and tests
@@ -79,6 +83,7 @@ func cleaner_targets(except: Cleaner) -> Dictionary:
 
 ## Matches crews to buildings as they are built and demolished.
 func _sync() -> void:
+	_update_buses()
 	for i in range(vehicles.size() - 1, -1, -1):
 		var v := vehicles[i]
 		if not is_instance_valid(v.home) or not Game.buildings.has(v.home):
@@ -116,9 +121,53 @@ func _sync() -> void:
 				have += 1
 		for k in range(have, want):
 			var v := Vehicle.new()
-			v.setup(kind, b)
+			v.setup("bus" if kind == "bus_depot" else kind, b)
 			Game.entities.add_child(v)
 			vehicles.append(v)
+
+
+## Where guests wait for the bus at a stop (a path cell beside it).
+func stop_walk_cell(b: Building) -> Vector2i:
+	return _stop_cells[b]["walk"] if _stop_cells.has(b) else ParkMap.NO_CELL
+
+
+## Where the bus pulls in at a stop (a road cell beside it).
+func stop_road_cell(b: Building) -> Vector2i:
+	return _stop_cells[b]["road"] if _stop_cells.has(b) else ParkMap.NO_CELL
+
+
+## Recomputes the bus route and tells the map which pavements it links.
+func _update_buses() -> void:
+	var map := Game.map
+	var depot: Building = null
+	var stops: Array[Building] = []
+	_stop_cells.clear()
+	for b in Game.buildings:
+		var kind: String = b.data.get("kind", "")
+		if kind == "bus_depot" and depot == null:
+			depot = b
+		elif kind == "bus_stop":
+			var walk := map.access_cells(b, "visitor")
+			var road := map.access_cells(b, "road")
+			if not walk.is_empty() and not road.is_empty():
+				_stop_cells[b] = {"walk": walk[0], "road": road[0]}
+				stops.append(b)
+	var route: Array[Building] = []
+	if depot != null and stops.size() >= 2:
+		var at := Vector2(depot.origin)
+		while not stops.is_empty():
+			var best := 0
+			for k in stops.size():
+				if Vector2(stops[k].origin).distance_squared_to(at) < Vector2(stops[best].origin).distance_squared_to(at):
+					best = k
+			at = Vector2(stops[best].origin)
+			route.append(stops[best])
+			stops.remove_at(best)
+	bus_route = route
+	var links := PackedInt32Array()
+	for b in route:
+		links.append(map.idx_v(stop_walk_cell(b)))
+	map.set_bus_links(links)
 
 
 func _ranger_jobs() -> Array[Dictionary]:

@@ -74,7 +74,7 @@ static func _texture(img: Image, mipmaps := true) -> ImageTexture:
 
 # --- Ground ------------------------------------------------------------------
 
-## Grass, forest-floor dirt, sand, rock and path paving; each tiles.
+## Grass, forest-floor dirt, sand, rock, path paving and road tarmac; each tiles.
 static func ground() -> Texture2DArray:
 	if _cache.has("ground"):
 		return _cache["ground"]
@@ -93,12 +93,14 @@ static func ground() -> Texture2DArray:
 	var sand := PackedByteArray()
 	var rock := PackedByteArray()
 	var paving := PackedByteArray()
-	for a: PackedByteArray in [grass, dirt, sand, rock, paving]:
+	var tarmac := PackedByteArray()
+	for a: PackedByteArray in [grass, dirt, sand, rock, paving, tarmac]:
 		a.resize(n * 3)
 	var r_grass := _ramp([Color(0.17, 0.29, 0.1), Color(0.25, 0.39, 0.14), Color(0.35, 0.48, 0.19), Color(0.46, 0.56, 0.25), Color(0.6, 0.64, 0.33)])
 	var r_dirt := _ramp([Color(0.2, 0.15, 0.1), Color(0.33, 0.25, 0.16), Color(0.44, 0.34, 0.22), Color(0.55, 0.45, 0.31)])
 	var r_sand := _ramp([Color(0.62, 0.54, 0.36), Color(0.76, 0.68, 0.47), Color(0.86, 0.79, 0.57), Color(0.93, 0.87, 0.67)])
 	var r_rock := _ramp([Color(0.2, 0.19, 0.18), Color(0.38, 0.36, 0.33), Color(0.52, 0.5, 0.45), Color(0.66, 0.63, 0.57)])
+	var r_tar := _ramp([Color(0.13, 0.13, 0.13), Color(0.24, 0.24, 0.23), Color(0.31, 0.31, 0.3), Color(0.42, 0.41, 0.39)])
 	var r_pave := _ramp([Color(0.32, 0.29, 0.25), Color(0.6, 0.54, 0.43), Color(0.72, 0.65, 0.51), Color(0.82, 0.75, 0.6)])
 	for i in n:
 		var o := i * 3
@@ -144,8 +146,16 @@ static func ground() -> Texture2DArray:
 		paving[o] = r_pave[k]
 		paving[o + 1] = r_pave[k + 1]
 		paving[o + 2] = r_pave[k + 2]
+		# Tarmac: fine aggregate, worn paler in patches, the odd dark crack.
+		t = (gr * 7 + fn * 4 + md * 3 + fb * 2) >> 4
+		if ck < 14:
+			t = t * (ck + 18) / 32
+		k = clampi(t, 0, 255) * 3
+		tarmac[o] = r_tar[k]
+		tarmac[o + 1] = r_tar[k + 1]
+		tarmac[o + 2] = r_tar[k + 2]
 	var images: Array[Image] = []
-	for a: PackedByteArray in [grass, dirt, sand, rock, paving]:
+	for a: PackedByteArray in [grass, dirt, sand, rock, paving, tarmac]:
 		images.append(Image.create_from_data(s, s, false, Image.FORMAT_RGB8, a))
 	_cache["rock_rgb"] = rock
 	_cache["ground"] = _array(images)

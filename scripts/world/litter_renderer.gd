@@ -41,7 +41,7 @@ func _process(delta: float) -> void:
 			var h := Terrain._hash01(c.x * 7 + k, c.y * 13 + k * 3)
 			var h2 := Terrain._hash01(c.x * 11 + k * 5, c.y * 3 + k)
 			var p := base + Vector3((h - 0.5) * 1.6, 0, (h2 - 0.5) * 1.6)
-			p.y = Game.terrain.height_at(p.x, p.z) + 0.02
+			p.y = Game.map.ground_y(p.x, p.z) + 0.02
 			xforms.append(Transform3D(Basis(Vector3.UP, h * TAU), p))
 	multimesh.instance_count = xforms.size()
 	for k in xforms.size():

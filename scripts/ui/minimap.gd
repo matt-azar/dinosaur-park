@@ -95,6 +95,14 @@ func _paint_rows(z0: int, z1: int) -> void:
 				r = 0.93
 				g = 0.9
 				b = 0.82
+			elif map.bridge[i] != 0:
+				r = 0.62
+				g = 0.5
+				b = 0.36
+			elif map.road[i] == 1:
+				r = 0.3
+				g = 0.3
+				b = 0.32
 			elif map.path[i] == 1:
 				r = 0.8
 				g = 0.72

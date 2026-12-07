@@ -4,6 +4,11 @@ extends Node
 ## Labs turn fossils into genome progress; once a species' genome is complete
 ## enough, Hatcheries can incubate its eggs, and the hatchlings are released
 ## by the player.
+##
+## Park development (Game.TECH): paid projects, one at a time, that unlock the
+## buildings and tools a new park doesn't start with.
+
+signal unlocked_changed
 
 const MAX_EXPEDITIONS := 2
 const EGGS_PER_HATCHERY := 2
@@ -14,6 +19,9 @@ var expeditions: Array[Dictionary] = []   # {"site", "left", "total"}
 var eggs: Array[Dictionary] = []          # {"species", "left"}
 var hatchlings: Array[String] = []             # hatchlings waiting to be released
 var completed := 0           # expeditions finished
+var unlocked := {}           # tech id -> true
+var project := {}            # the running project: {"id", "left", "total"}, or empty
+var projects_done := 0
 
 var _lab_progress := 0.0
 
@@ -26,7 +34,8 @@ func _ready() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"fossils": fossils, "genome": genome, "expeditions": expeditions, "eggs": eggs, "ready": hatchlings, "completed": completed}
+	return {"fossils": fossils, "genome": genome, "expeditions": expeditions, "eggs": eggs, "ready": hatchlings, "completed": completed,
+		"unlocked": unlocked.keys(), "project": project, "projects_done": projects_done}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -44,6 +53,18 @@ func from_dict(d: Dictionary) -> void:
 	for sp: String in d.get("ready", []):
 		hatchlings.append(sp)
 	completed = int(d.get("completed", 0))
+	unlocked.clear()
+	if d.has("unlocked"):
+		for id: String in d["unlocked"]:
+			if Game.TECH.has(id):
+				unlocked[id] = true
+	else:
+		# A park saved before park development existed keeps everything it had.
+		unlock_all()
+	var p: Dictionary = d.get("project", {})
+	project = p if Game.TECH.has(String(p.get("id", ""))) else {}
+	projects_done = int(d.get("projects_done", 0))
+	unlocked_changed.emit()
 
 
 func _process(delta: float) -> void:
@@ -63,6 +84,10 @@ func _process(delta: float) -> void:
 			eggs.remove_at(i)
 			hatchlings.append(String(egg["species"]))
 			Game.post("A %s has hatched and is ready to release (Research panel)." % Game.SPECIES[egg["species"]]["name"], "good")
+	if not project.is_empty():
+		project["left"] = float(project["left"]) - dt
+		if float(project["left"]) <= 0.0:
+			_finish_project()
 	var labs := Game.count_buildings("lab")
 	if labs > 0 and fossils_waiting() > 0:
 		_lab_progress += dt * labs / Game.LAB_TIME
@@ -166,6 +191,61 @@ func _process_fossil() -> void:
 		Game.post("%s genome is %d%% complete: it can now be hatched!" % [Game.SPECIES[best]["name"], int(float(genome[best]) * 100.0)], "good")
 	elif float(genome[best]) >= 1.0:
 		Game.post("%s genome is complete." % Game.SPECIES[best]["name"], "good")
+
+
+# --- Park development ---------------------------------------------------------
+
+## Whether a building type or tool may be used (see Game.TECH).
+func is_unlocked(key: String) -> bool:
+	var id := Game.tech_for(key)
+	return id == "" or unlocked.has(id)
+
+
+func unlock_all() -> void:
+	for id: String in Game.TECH:
+		unlocked[id] = true
+	unlocked_changed.emit()
+
+
+## Why a project can't be started, or "" if it can.
+func project_problem(id: String) -> String:
+	var info: Dictionary = Game.TECH[id]
+	if unlocked.has(id):
+		return "Already done."
+	if not project.is_empty():
+		return "%s is already under way: one project at a time." % Game.TECH[project["id"]]["name"]
+	var missing: Array[String] = []
+	for need: String in info.get("needs", []):
+		if not unlocked.has(need):
+			missing.append(String(Game.TECH[need]["name"]))
+	if not missing.is_empty():
+		return "Needs %s first." % " and ".join(missing)
+	if Game.money < int(info["cost"]):
+		return "Not enough money."
+	return ""
+
+
+func start_project(id: String) -> bool:
+	var problem := project_problem(id)
+	if problem != "":
+		Game.post(problem, "warn")
+		return false
+	var info: Dictionary = Game.TECH[id]
+	if not Game.spend(int(info["cost"]), "Research"):
+		return false
+	var total := float(info["days"]) * Game.DAY_LENGTH
+	project = {"id": id, "left": total, "total": total}
+	Game.post("Work has started on %s." % info["name"])
+	return true
+
+
+func _finish_project() -> void:
+	var id := String(project["id"])
+	project = {}
+	unlocked[id] = true
+	projects_done += 1
+	Game.post("Research complete: %s. You can now build: %s." % [Game.TECH[id]["name"], ", ".join(Game.tech_unlock_names(id))], "good")
+	unlocked_changed.emit()
 
 
 # --- Hatching ----------------------------------------------------------------

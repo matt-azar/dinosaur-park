@@ -5,7 +5,8 @@ extends RefCounted
 ## world from it).
 
 const DIR := "user://saves"
-const VERSION := 1
+## 2: the Resort Hotel grew to 8 x 6; version 1 resorts load as "resort_small".
+const VERSION := 2
 const SLOTS: Array[String] = ["slot1", "slot2", "slot3", "quick"]
 
 
@@ -50,9 +51,29 @@ static func read(slot: String) -> Dictionary:
 	if not FileAccess.file_exists(path(slot)):
 		return {}
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path(slot)))
-	if data is Dictionary and int((data as Dictionary).get("version", 0)) == VERSION:
-		return data
-	return {}
+	if not data is Dictionary:
+		return {}
+	var d: Dictionary = data
+	var version := int(d.get("version", 0))
+	if version == 1:
+		_migrate_v1(d)
+	elif version != VERSION:
+		return {}
+	return d
+
+
+## Version 1 saves: their 4 x 3 resorts (and the price set for them) become
+## the "resort_small" type, which still loads and works but is no longer built.
+static func _migrate_v1(d: Dictionary) -> void:
+	for b: Dictionary in d.get("buildings", []):
+		if String(b.get("type", "")) == "resort":
+			b["type"] = "resort_small"
+	var game: Dictionary = d.get("game", {})
+	var prices: Dictionary = game.get("prices", {})
+	if prices.has("resort"):
+		prices["resort_small"] = prices["resort"]
+		prices.erase("resort")
+	d["version"] = VERSION
 
 
 ## One-line description of a slot, or "" if it is empty.

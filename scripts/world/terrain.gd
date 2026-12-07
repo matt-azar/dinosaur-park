@@ -11,8 +11,8 @@ const CHUNK := 32
 const MIN_H := -6.0
 const MAX_H := 24.0
 ## What cell_surface can answer: bare land, a guest path, tour track, the
-## forest floor under a tree, or worn ground under a building.
-enum { SURFACE_NONE, SURFACE_PATH, SURFACE_TRACK, SURFACE_TREES, SURFACE_WORN }
+## forest floor under a tree, worn ground under a building, or a road.
+enum { SURFACE_NONE, SURFACE_PATH, SURFACE_TRACK, SURFACE_TREES, SURFACE_WORN, SURFACE_ROAD }
 
 var n := 0
 var cell := 2.0
@@ -240,6 +240,36 @@ func blend_rect(rect: Rect2i, h: float, blend: float) -> void:
 	_after_edit(x0, z0, x1, z1)
 
 
+## Raises corners inside `rect` to at least `h` (never lowers), easing back to
+## the ground over `blend` corners outside it. Locked corners are left alone.
+## Returns the total height added, in metres summed over corners.
+func raise_rect(rect: Rect2i, h: float, blend: float) -> float:
+	var b := ceili(blend)
+	var x0 := maxi(0, rect.position.x - b)
+	var z0 := maxi(0, rect.position.y - b)
+	var x1 := mini(n, rect.end.x + b)
+	var z1 := mini(n, rect.end.y + b)
+	var added := 0.0
+	for z in range(z0, z1 + 1):
+		for x in range(x0, x1 + 1):
+			if vertex_locked.is_valid() and vertex_locked.call(x, z):
+				continue
+			var dx := maxi(maxi(rect.position.x - x, x - rect.end.x), 0)
+			var dz := maxi(maxi(rect.position.y - z, z - rect.end.y), 0)
+			var d := sqrt(float(dx * dx + dz * dz))
+			if d > blend:
+				continue
+			var w := 1.0 - d / blend
+			w = w * w * (3.0 - 2.0 * w)
+			var i := _vi(x, z)
+			var nh := maxf(heights[i], lerpf(heights[i], h, w))
+			added += nh - heights[i]
+			heights[i] = nh
+	if added > 0.0:
+		_after_edit(x0, z0, x1, z1)
+	return added
+
+
 func _after_edit(x0: int, z0: int, x1: int, z1: int) -> void:
 	_mark_vertex_rect_dirty(x0, z0, x1, z1)
 	heights_changed.emit(Rect2i(x0 - 1, z0 - 1, x1 - x0 + 2, z1 - z0 + 2))
@@ -336,7 +366,11 @@ func _build_chunk(c: Vector2i) -> void:
 				var cu := c_uv[i]
 				var col := c_col[i]
 				var path := 0.0
+				col.a = 1.0
 				match kind:
+					SURFACE_ROAD:
+						# Tarmac: the vertex alpha is the road weight (0 = road).
+						col = Color(0.5, 0.5, 0.5, 0.0)
 					SURFACE_PATH:
 						path = 1.0
 						col = Color(0.5, 0.5, 0.5)

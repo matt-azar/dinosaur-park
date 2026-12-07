@@ -33,6 +33,14 @@ extends Node3D
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research or menu
 ##   --scrolltest        scroll the Research window to the bottom and check it stays there through refreshes
 ##   --load=SLOT         load a saved park at start (slot1, slot2, slot3, quick, test): for testing against a real park
+##   --bridges           builds a footbridge and a road bridge near the landing (prints where)
+##   --viewtest          with --demo: guests use a viewing tower and a viewing dome
+##   --walk[=first]      start in walk mode (third or first person), at the --cam target
+##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views
+##   --bustest           with --demo: a guest takes the bus to a far path network
+##   --bridgetest        bridges carry guests and vehicles, not dinosaurs
+##   --roadtest          with --demo: ranger routes keep to the service road
+##   --fencetest         with --demo: a Tyrannosaurus breaks ordinary fence but not high-security fence
 ##   --brushtest         check the mouse wheel resizes an area tool's brush instead of zooming
 ##   --noplatform        with --scratch: leave out the viewing platform (rating test)
 ##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
@@ -88,6 +96,417 @@ func _brush_test() -> void:
 			var c: bool = rig._want_distance < float(Game.test_state["zoom"])
 			print("BRUSHTEST %s (wheel resizes: %s, ctrl+wheel zooms: %s, other tools zoom: %s)" % [
 				"PASS" if Game.test_state["a"] and Game.test_state["b"] and c else "FAIL", Game.test_state["a"], Game.test_state["b"], c])
+			Game.test_state = {}
+			get_tree().quit()
+
+
+## The nearest straight crossing (land, 4-30 cells of water, land) to `near`
+## along x, as [bank_a, bank_b], or [] if none.
+func _find_crossing(near: Vector2i, skip_row := -1) -> Array[Vector2i]:
+	var best: Array[Vector2i] = []
+	var best_d := 1 << 30
+	for z in range(4, map.n - 4, 3):
+		if absi(z - skip_row) < 4:
+			continue
+		var x := 1
+		while x < map.n - 2:
+			if not map.is_water(Vector2i(x, z)) and map.is_water(Vector2i(x + 1, z)):
+				var e := x + 1
+				while e < map.n - 1 and map.is_water(Vector2i(e, z)):
+					e += 1
+				var run := e - x - 1
+				if run >= 4 and run <= 30 and e < map.n - 1:
+					var d := Vector2i(x, z).distance_squared_to(near)
+					if d < best_d:
+						best_d = d
+						best = [Vector2i(x, z), Vector2i(e, z)]
+				x = e
+			else:
+				x += 1
+	return best
+
+
+## --bridgetest: a footbridge carries guests (not dinosaurs) over a lake at
+## deck height, a road bridge carries vehicles, and both come down again.
+func _bridge_test() -> void:
+	var ok := true
+	var notes: Array[String] = []
+	var cross := _find_crossing(LANDING)
+	if cross.is_empty():
+		print("BRIDGETEST FAIL (no lake crossing found)")
+		get_tree().quit()
+		return
+	var a := cross[0]
+	var b := cross[1]
+	var plan := map.bridge_plan(a, b, ParkMap.BRIDGE_FOOT)
+	var cells: Array[Vector2i] = plan["cells"]
+	map.add_bridge(cells, ParkMap.BRIDGE_FOOT)
+	var mid := cells[cells.size() / 2]
+	var route := map.visitor_graph.get_id_path(map.idx_v(a), map.idx_v(b)) if map.visitor_graph.has_point(map.idx_v(a)) and map.visitor_graph.has_point(map.idx_v(b)) else PackedInt64Array()
+	var deck_y := map.cell_center(mid).y
+	ok = ok and route.size() == cells.size() + 2
+	ok = ok and deck_y > Game.WATER_LEVEL + 1.0
+	ok = ok and not map.is_walkable(mid)
+	ok = ok and map.dino_graph.get_point_connections(map.idx_v(mid)).is_empty()
+	# Heights along the deck change smoothly (no step over 0.6 m in half a cell).
+	var worst := 0.0
+	var prev := map.ground_y((a.x + 0.5) * Game.CELL, (a.y + 0.5) * Game.CELL)
+	for k in range(1, (cells.size() + 1) * 4 + 1):
+		var x := (a.x + 0.5 + k * 0.25) * Game.CELL
+		var y := map.ground_y(x, (a.y + 0.5) * Game.CELL)
+		worst = maxf(worst, absf(y - prev))
+		prev = y
+	ok = ok and worst < 0.6
+	notes.append("footbridge %d cells, guest route %d, deck %.1f m above water, worst step %.2f m" % [cells.size(), route.size(), deck_y - Game.WATER_LEVEL, worst])
+	# A road bridge on another crossing: the vehicle route keeps to it.
+	var cross2 := _find_crossing(LANDING, a.y)
+	if not cross2.is_empty():
+		var plan2 := map.bridge_plan(cross2[0], cross2[1], ParkMap.BRIDGE_ROAD)
+		var cells2: Array[Vector2i] = plan2["cells"]
+		map.add_bridge(cells2, ParkMap.BRIDGE_ROAD)
+		var vr := map.vehicle_route(cross2[0], cross2[1])
+		var straight := vr.size() == cells2.size() + 2
+		ok = ok and straight and map.is_drivable(cells2[0])
+		notes.append("road bridge %d cells, vehicle route %d" % [cells2.size(), vr.size()])
+		map.remove_bridge(cells2[0])
+		ok = ok and not map.is_drivable(cells2[0])
+	var removed := map.remove_bridge(mid)
+	ok = ok and removed == cells.size() and not map.visitor_graph.has_point(map.idx_v(mid))
+	# The deck holds the ground under it in place.
+	var c0 := cells[0]
+	ok = ok and not map.is_vertex_locked(c0.x, c0.y)
+	print("BRIDGETEST %s (%s)" % ["PASS" if ok else "FAIL", "; ".join(notes)])
+	get_tree().quit()
+
+
+## --viewtest (with --demo): a guest up a viewing tower and one in a viewing
+## dome (inside the herbivore pen, entered from outside) must get there, be
+## thrilled faster than from the path, and say so.
+var _view_guests: Array[Visitor] = []
+var _view_t := 0.0
+
+
+func _view_test() -> void:
+	var cx := Game.map_cells / 2
+	if _frame == 20:
+		Game.research.unlock_all()
+		var tower := _buy_building("viewing_tower", Vector2i(cx + 1, 24), true, false)
+		var dome := _buy_building("viewing_dome", Vector2i(cx - 10, 22), false, false)
+		var door := _buy_building("dome_entrance", Vector2i(cx - 1, 20), true, false)
+		Game.test_state = {"built": tower != null and dome != null and door != null, "linked": door != null and door.linked_dome() == dome, "gain": {}}
+		for b: Building in [tower, door]:
+			if b == null:
+				continue
+			var g := Visitor.new()
+			g.setup(map.entrance_cell, Game.next_visitor_number())
+			Game.entities.add_child(g)
+			Game.visitors.append(g)
+			g.state = Visitor.S.WALK
+			g.excitement = 0.0
+			g._go_to(b)
+			_view_guests.append(g)
+		_view_t = 0.0
+	elif _frame > 20:
+		_view_t += get_process_delta_time() * Game.speed
+		var s := Game.test_state
+		for g in _view_guests:
+			if not is_instance_valid(g):
+				continue
+			g.hunger = 0.0
+			g.thirst = 0.0
+			g.bladder = 0.0
+			g.energy = 1.0
+			if g.state == Visitor.S.USE and not s["gain"].has(g.activity):
+				s["gain"][g.activity] = [g.excitement, -1.0]
+			for key: String in s["gain"]:
+				if g.thoughts.has("dome" if key.begins_with("Down") else "tower") and float(s["gain"][key][1]) < 0.0 and key == ("Down in the viewing dome" if g.thoughts.has("dome") else "Up the viewing tower"):
+					s["gain"][key][1] = g.excitement
+		var done := 0
+		for key: String in s["gain"]:
+			if float(s["gain"][key][1]) >= 0.0:
+				done += 1
+		if done == 2 or _view_t > 200.0:
+			var ok: bool = s["built"] and s["linked"] and done == 2
+			var notes: Array[String] = []
+			for key: String in s["gain"]:
+				var pair: Array = s["gain"][key]
+				notes.append("%s: excitement %.2f -> %.2f" % [key, pair[0], pair[1]])
+				ok = ok and float(pair[1]) > float(pair[0]) + 0.05
+			print("VIEWTEST %s (built %s, entrance linked %s; %s)" % ["PASS" if ok else "FAIL", s["built"], s["linked"], "; ".join(notes)])
+			Game.test_state = {}
+			get_tree().quit()
+
+
+## --walktest (with --demo): Tab into walk mode, walk, bump into a building
+## and the water, buy a drink, talk to a guest, ride the safari tour, then
+## first person and back to the strategy view.
+func _walk_test() -> void:
+	var pl := Game.player
+	var s := Game.test_state
+	if _frame == 20:
+		rig.cycle_mode()
+		var c := map.world_to_cell(pl.position)
+		s["mode"] = rig.mode
+		s["on_path"] = map.is_visitor_cell(c)
+		# Walk: try each way for a second and keep the furthest.
+		var best := 0.0
+		for dir: Vector2 in [Vector2(0, 1), Vector2(1, 0), Vector2(0, -1), Vector2(-1, 0)]:
+			var from := pl.position
+			for k in 60:
+				pl.move(dir, Player.WALK_SPEED / 60.0)
+			best = maxf(best, from.distance_to(pl.position))
+			pl.position = from
+		s["walked"] = best
+		# Blocked by buildings and open water.
+		var bld: Building = null
+		for b in Game.buildings:
+			if b.type == "drinks_stand":
+				bld = b
+		var inside := map.cell_center(bld.origin)
+		var beside := inside + Vector3(-Game.CELL, 0, 0)
+		s["blocked_building"] = not pl.can_move(beside, inside) or map.building_at(map.world_to_cell(beside)) != null
+		var wet := ParkMap.NO_CELL
+		for z in range(map.n):
+			for x in range(1, map.n):
+				if wet == ParkMap.NO_CELL and map.is_water(Vector2i(x, z)) and not map.is_water(Vector2i(x - 1, z)) and not map.is_bridge(Vector2i(x, z)):
+					wet = Vector2i(x, z)
+		s["blocked_water"] = wet != ParkMap.NO_CELL and not pl.can_move(map.cell_center(wet - Vector2i(1, 0)), map.cell_center(wet))
+		# A drink at the stand.
+		var front := map.access_cells(bld, "visitor")
+		pl.position = map.cell_center(front[0])
+		pl.heading = (bld.center() - pl.position).signed_angle_to(Vector3.BACK, Vector3.DOWN)
+		pl.thirst = 0.8
+		var sold := bld.customers
+		var t := pl.target()
+		s["drink_prompt"] = String(t.get("prompt", ""))
+		pl.interact()
+		s["drank"] = pl.thirst == 0.0 and bld.customers == sold + 1
+		# A guest right in front of them.
+		var g := Visitor.new()
+		g.setup(front[0], Game.next_visitor_number())
+		Game.entities.add_child(g)
+		Game.visitors.append(g)
+		g.position = pl.position + Vector3(sin(pl.heading), 0, cos(pl.heading)) * 1.2
+		g.hunger = 0.9
+		pl.interact()
+		s["talk"] = pl.reply
+		s["selected"] = Game.selected == g
+		# On to the safari tour.
+		for b in Game.buildings:
+			if b.data.get("kind", "") == "tour":
+				pl.position = map.cell_center(map.access_cells(b, "visitor")[0])
+				pl.heading = (b.center() - pl.position).signed_angle_to(Vector3.BACK, Vector3.DOWN)
+				s["tour_prompt"] = String(pl.target().get("prompt", ""))
+				s["station"] = b
+		s["t"] = 0.0
+		s["rode"] = false
+		Game.speed = 4.0
+	elif _frame > 20 and s.has("station"):
+		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
+		if pl.busy == "" and not s["rode"] and float(s["t"]) > 0.5:
+			pl.interact()   # the jeep may be out: keep asking
+		if pl.busy == "ride":
+			s["rode"] = true
+			s["max_dist"] = maxf(float(s.get("max_dist", 0.0)), pl.position.distance_to((s["station"] as Building).center()))
+		var back := bool(s["rode"]) and pl.busy == ""
+		if back or float(s["t"]) > 400.0:
+			var feet: float = absf(pl.position.y - map.ground_y(pl.position.x, pl.position.z))
+			rig.cycle_mode()
+			var first: bool = rig.mode == "first" and is_equal_approx(rig.camera.near, 0.1) and rig.camera.position.distance_to(pl.eye()) < 0.01
+			rig.cycle_mode()
+			var orbit: bool = rig.mode == "orbit" and build_tool.is_processing()
+			var ok: bool = s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["blocked_building"] and s["blocked_water"] \
+				and s["drank"] and String(s["talk"]) != "" and s["selected"] and back and float(s.get("max_dist", 0.0)) > 10.0 and first and orbit and feet < 0.05
+			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s / water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [
+				"PASS" if ok else "FAIL", s["on_path"], s["walked"], s["blocked_building"], s["blocked_water"], s["drink_prompt"], s["drank"],
+				s["talk"], s["tour_prompt"], s["rode"], back, s["t"], s.get("max_dist", 0.0), feet, first, orbit])
+			Game.test_state = {}
+			get_tree().quit()
+
+
+## Builds `type` beside `near` (touching a path if `path`), with a road cell
+## laid against it. Free; for tests. Returns null if nothing fits.
+func _place_with_road(type: String, near: Vector2i, path: bool) -> Building:
+	var size := Building.footprint(type, 0)
+	for radius in range(1, 7):
+		for dz in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				var o := near + Vector2i(dx, dz)
+				if maxi(absi(dx), absi(dz)) != radius or not map.footprint_ok(o, size):
+					continue
+				if path and not map.footprint_touches_path(o, size):
+					continue
+				# A road cell against the far side (not on the path).
+				var road := ParkMap.NO_CELL
+				for x in range(o.x - 1, o.x + size.x + 1):
+					for z in range(o.y - 1, o.y + size.y + 1):
+						var c := Vector2i(x, z)
+						var inside := x >= o.x and x < o.x + size.x and z >= o.y and z < o.y + size.y
+						var corner := (x == o.x - 1 or x == o.x + size.x) and (z == o.y - 1 or z == o.y + size.y)
+						if not inside and not corner and road == ParkMap.NO_CELL and map.can_place_road(c) and map.path[map.idx_v(c)] == 0:
+							road = c
+				if road == ParkMap.NO_CELL:
+					continue
+				var b := BuildTool.spawn_building(type, o)
+				map.add_roads([road] as Array[Vector2i])
+				return b
+	return null
+
+
+## --bustest (with --demo): a path network 90 cells from the entrance, joined
+## to it only by the park bus. It must count as reachable, a guest sent there
+## must plan a bus trip, and must get there.
+var _bus_guest: Visitor
+var _bus_goal := ParkMap.NO_CELL
+var _bus_t := 0.0
+
+
+func _bus_test() -> void:
+	if _frame == 20:
+		Game.research.unlock_all()
+		var ent := map.entrance_cell
+		# A path cell on the demo's main path a little way in.
+		var near := ent
+		for k in range(4, 12):
+			var c := ent + Vector2i(0, k)
+			if map.is_visitor_cell(c):
+				near = c
+		var a := _place_with_road("bus_stop", near, true)
+		var depot := _place_with_road("bus_depot", near + Vector2i(8, 2), false)
+		# The far network: a straight path of 14 cells on open land.
+		var far := ParkMap.NO_CELL
+		for dz in range(0, 40, 2):
+			for dx in range(-40, 41, 4):
+				var o := Vector2i(ent.x + dx, ent.y + 90 + dz)
+				var ok := true
+				for k in 14:
+					if not map.can_place_path(o + Vector2i(k, 0)) or not map.footprint_ok(o + Vector2i(k, 1), Vector2i(1, 2)):
+						ok = false
+						break
+				if ok:
+					far = o
+					break
+			if far != ParkMap.NO_CELL:
+				break
+		if far == ParkMap.NO_CELL or a == null or depot == null:
+			print("BUSTEST FAIL (could not lay out the test: stop %s depot %s far %s)" % [a != null, depot != null, far])
+			get_tree().quit()
+			return
+		map.add_paths(_line(far, far + Vector2i(13, 0)))
+		var b := _place_with_road("bus_stop", far + Vector2i(2, 1), true)
+		_bus_goal = far + Vector2i(12, 0)
+		Game.test_state = {"stop_b": b != null}
+	elif _frame == 30:
+		var reach := map._visitor_reachable()
+		Game.test_state["reachable"] = reach.has(map.idx_v(_bus_goal))
+		Game.test_state["route"] = Game.staff.bus_route.size()
+		_bus_guest = Visitor.new()
+		_bus_guest.setup(map.entrance_cell, Game.next_visitor_number())
+		Game.entities.add_child(_bus_guest)
+		Game.visitors.append(_bus_guest)
+		_bus_guest.hunger = 0.0
+		_bus_guest.thirst = 0.0
+		_bus_guest.bladder = 0.0
+		_bus_guest.state = Visitor.S.WALK
+		var planned := _bus_guest._route_to_cell(_bus_goal)
+		Game.test_state["planned"] = planned and not _bus_guest._bus.is_empty()
+		_bus_t = 0.0
+	elif _frame > 30:
+		_bus_t += get_process_delta_time() * Game.speed
+		var g := _bus_guest
+		if is_instance_valid(g):
+			# Nothing else on their mind (a thirsty guest rightly heads off for a drink).
+			g.hunger = 0.0
+			g.thirst = 0.0
+			g.bladder = 0.0
+			g.energy = 1.0
+		var arrived := is_instance_valid(g) and not g.dead and map.world_to_cell(g.position).distance_to(_bus_goal) <= 2.0
+		if is_instance_valid(g) and not g.dead and g.state == Visitor.S.RIDE and not g._bus.is_empty():
+			Game.test_state["rode"] = true
+		if arrived or _bus_t > 400.0:
+			var s := Game.test_state
+			var ok: bool = s.get("stop_b", false) and s["reachable"] and s["planned"] and s.get("rode", false) and arrived
+			print("BUSTEST %s (stops on route %d, far network reachable %s, trip planned %s, rode %s, arrived %s after %.0f s)" % [
+				"PASS" if ok else "FAIL", s["route"], s["reachable"], s["planned"], s.get("rode", false), arrived, _bus_t])
+			Game.test_state = {}
+			get_tree().quit()
+
+
+## --roadtest (with --demo): a ranger's route from its station into the
+## herbivore pen must keep to the demo's service road, and the jeeps park on it.
+func _road_test() -> void:
+	var cx := Game.map_cells / 2
+	var t := Time.get_ticks_usec()
+	var from := Vector2i(cx - 6, 16)
+	var route := map.vehicle_route(from, Vector2i(cx - 12, 28))
+	var ms := (Time.get_ticks_usec() - t) / 1000.0
+	var on := 0
+	for p in route:
+		if map.is_road(map.world_to_cell(p)):
+			on += 1
+	var parked := 0
+	var rangers := 0
+	for v in Game.staff.vehicles:
+		if v.kind == "ranger":
+			rangers += 1
+			if map.is_road(v._park_cell()):
+				parked += 1
+	var share := float(on) / maxf(1.0, route.size())
+	var ok := route.size() > 10 and share > 0.6 and parked == rangers and rangers > 0
+	print("ROADTEST %s (route %d cells, %d%% on road, %.1f ms; %d of %d ranger jeeps park on the road)" % ["PASS" if ok else "FAIL", route.size(), roundi(share * 100.0), ms, parked, rangers])
+	get_tree().quit()
+
+
+## --fencetest (with --demo): a grown Tyrannosaurus in the ordinary-fenced
+## predator pen must break out when it tests the fence; once the pen is
+## upgraded to high-security it must not find a fence to test, and an angry
+## rampage must not get through either.
+var _fence_rex: Dinosaur
+var _fence_t := 0.0
+
+
+func _fence_test() -> void:
+	var cx := Game.map_cells / 2
+	var pen := [Vector2i(cx + 2, 18), Vector2i(cx + 18, 38)]
+	if _frame == 10:
+		_fence_rex = BuildTool.spawn_dino("tyrannosaurus", Vector2i(cx + 16, 21), 1.0, 1.0)
+		map.ensure_regions()
+		var weak := _fence_rex.in_weak_pen()
+		var started := _fence_rex._start_rampage(true)
+		Game.test_state = {"weak": weak, "started": started}
+		_fence_t = 0.0
+	elif _frame > 10 and not Game.test_state.has("broke"):
+		_fence_t += get_process_delta_time() * Game.speed
+		if not map.broken.is_empty():
+			Game.test_state["broke"] = _fence_t
+		elif _fence_t > 120.0:
+			Game.test_state["broke"] = -1.0
+		if Game.test_state.has("broke"):
+			# Mend the pen, upgrade it all and put the animal back.
+			for e: Vector3i in map.broken.keys():
+				map.repair_fence(e)
+			var edges: Array[Vector3i] = []
+			for pair: Array in [[pen[0], Vector2i(pen[1].x, pen[0].y)], [Vector2i(pen[1].x, pen[0].y), pen[1]], [pen[1], Vector2i(pen[0].x, pen[1].y)], [Vector2i(pen[0].x, pen[1].y), pen[0]]]:
+				edges.append_array(map.fence_line_edges(pair[0], pair[1]))
+			map.upgrade_fences(edges)
+			map.ensure_regions()
+			_fence_rex.place_at(Vector2i(cx + 16, 21))
+			_fence_rex.state = Dinosaur.State.IDLE
+			Game.test_state["weak_after"] = _fence_rex.in_weak_pen()
+			Game.test_state["test_after"] = _fence_rex._start_rampage(true)
+			Game.test_state["rampage"] = _fence_rex._start_rampage(false)
+			_fence_t = 0.0
+	elif Game.test_state.has("broke") and not Game.test_state.has("held"):
+		_fence_t += get_process_delta_time() * Game.speed
+		if not map.broken.is_empty():
+			Game.test_state["held"] = false
+		elif _fence_rex.state != Dinosaur.State.RAMPAGE and _fence_t > 5.0:
+			Game.test_state["held"] = true
+		if Game.test_state.has("held"):
+			var s := Game.test_state
+			var ok: bool = s["weak"] and s["started"] and float(s["broke"]) > 0.0 and not s["weak_after"] and not s["test_after"] and s["rampage"] and s["held"]
+			print("FENCETEST %s (weak pen %s, test started %s, broke out after %.1f s; upgraded: weak %s, test %s, rampage started %s, held %s)" % [
+				"PASS" if ok else "FAIL", s["weak"], s["started"], float(s["broke"]), s["weak_after"], s["test_after"], s["rampage"], s["held"]])
 			Game.test_state = {}
 			get_tree().quit()
 
@@ -200,6 +619,17 @@ func _ready() -> void:
 	add_child(hud)
 	menu = Menu.new()
 	add_child(menu)
+	rig.menu = menu
+	var player := Player.new()
+	player.rig = rig
+	add_child(player)
+	player.visible = true
+	Game.player = player
+	rig.player = player
+	rig.walk_changed.connect(func(m: String) -> void:
+		_apply_shadows()
+		build_tool.set_walking(m != "orbit")
+		hud.set_walking(m != "orbit"))
 	build_tool.menu_requested.connect(menu.open)
 	hud.menu_requested.connect(menu.toggle)
 	Game.follow_requested.connect(func(obj: Object) -> void:
@@ -216,6 +646,9 @@ func _ready() -> void:
 	Settings.changed.connect(_apply_settings)
 	_apply_settings()
 
+	# Test and showcase parks start with everything unlocked; --scratch researches as it goes.
+	if not _loaded and not _args.has("scratch") and (_args.has("demo") or _args.has("zoo") or _args.has("models") or _args.has("people")):
+		Game.research.unlock_all()
 	if _args.has("demo") and not _loaded:
 		_build_demo()
 	if _args.has("scratch") and not _loaded:
@@ -299,12 +732,14 @@ func _process(delta: float) -> void:
 		print("Saved map image to ", _args["mapimg"])
 		get_tree().quit()
 	if _args.has("crowd") and _frame == 5:
-		for k in int(_args["crowd"]):
-			var v := Visitor.new()
-			v.setup(map.entrance_cell, k)
-			Game.entities.add_child(v)
-			Game.visitors.append(v)
-			v.position = map.cell_center(map.cell_of(int(map.visitor_graph.get_point_ids()[randi() % map.visitor_graph.get_point_count()])))
+		# Parties dropped on random path tiles until there are N guests.
+		var want := int(_args["crowd"])
+		var ids := map.visitor_graph.get_point_ids()
+		while Game.visitors.size() < want:
+			var party := ParkSim.spawn_party(Party.roll())
+			var at := map.cell_center(map.cell_of(int(ids[randi() % ids.size()])))
+			for v in party.members:
+				v.position = at + (v.position - party.leader.position)
 	if _args.has("load") and not _loaded and _frame == 2:
 		SaveSystem.load_slot(String(_args["load"]), get_tree())
 		return
@@ -336,6 +771,9 @@ func _process(delta: float) -> void:
 			for b in Game.buildings:
 				if b.type == want:
 					pick = b
+			if pick != null:
+				var at := (pick as Building).center()
+				print("SELECT %s at cell (%d, %d)" % [want, floori(at.x / Game.CELL), floori(at.z / Game.CELL)])
 		Game.select(pick)
 	if _args.has("screenshot") and _frame == int(_args.get("frames", "90")):
 		var img := get_viewport().get_texture().get_image()
@@ -351,6 +789,31 @@ func _process(delta: float) -> void:
 		_scroll_test()
 	if _args.has("brushtest"):
 		_brush_test()
+	if _args.has("fencetest"):
+		_fence_test()
+	if _args.has("roadtest") and _frame == 30:
+		_road_test()
+	if _args.has("bridgetest") and _frame == 30:
+		_bridge_test()
+	if _args.has("bustest"):
+		_bus_test()
+	if _args.has("viewtest"):
+		_view_test()
+	if _args.has("walktest"):
+		_walk_test()
+	if _args.has("walk") and _frame == 10:
+		rig.cycle_mode()
+		if _args["walk"] == "first":
+			rig.cycle_mode()
+	if _args.has("bridges") and _frame == 3:
+		# A footbridge and a road bridge on the lake crossings nearest the landing, to look at.
+		var cross := _find_crossing(LANDING)
+		if not cross.is_empty():
+			map.add_bridge(map.bridge_plan(cross[0], cross[1], ParkMap.BRIDGE_FOOT)["cells"], ParkMap.BRIDGE_FOOT)
+			var cross2 := _find_crossing(LANDING, cross[0].y)
+			if not cross2.is_empty():
+				map.add_bridge(map.bridge_plan(cross2[0], cross2[1], ParkMap.BRIDGE_ROAD)["cells"], ParkMap.BRIDGE_ROAD)
+				print("BRIDGES foot %s-%s road %s-%s" % [cross[0], cross[1], cross2[0], cross2[1]])
 	if _args.has("simtest") and _frame >= int(_args["simtest"]):
 		_report_day(Game.day)
 		get_tree().quit()
@@ -445,13 +908,7 @@ func _add_sky() -> void:
 
 
 func _apply_settings() -> void:
-	var sh := Settings.shadows
-	sun.shadow_enabled = sh > 0
-	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(sh, 0, 3)], true)
-	sun.directional_shadow_max_distance = [110.0, 110.0, 170.0, 260.0][clampi(sh, 0, 3)]
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if sh >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	RenderingServer.directional_soft_shadow_filter_set_quality(
-		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(sh, 0, 3)])
+	_apply_shadows()
 	var vp := get_viewport()
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(Settings.msaa, 0, 2)]
 	vp.scaling_3d_scale = Settings.render_scale
@@ -466,6 +923,22 @@ func _apply_settings() -> void:
 	water_mat.set_shader_parameter("detail", 1.0 if Settings.water > 0 else 0.0)
 	Looks.terrain().set_shader_parameter("detail", float(Settings.detail))
 	_sky_cloud = -1.0
+
+
+## The sun's shadows from the Shadows setting (and walk mode).
+func _apply_shadows() -> void:
+	var sh := Settings.shadows
+	sun.shadow_enabled = sh > 0
+	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(sh, 0, 3)], true)
+	sun.directional_shadow_max_distance = [110.0, 110.0, 170.0, 260.0][clampi(sh, 0, 3)]
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if sh >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	# Walking: one unsplit shadow map over a shorter range. Split seams show
+	# as dark lines on the ground at eye height, and near shadows come out sharper.
+	if rig != null and rig.walking():
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		sun.directional_shadow_max_distance = [50.0, 50.0, 70.0, 90.0][clampi(sh, 0, 3)]
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(sh, 0, 3)])
 
 
 ## Sun position and colour through the day, dimmed and greyed by the weather;
@@ -830,7 +1303,7 @@ func _build_demo() -> void:
 	map.add_tracks(track)
 	# A guest street south of the enclosures with one of each newer building.
 	map.add_paths(_line(Vector2i(cx + 1, 41), Vector2i(cx + 24, 41)))
-	var street := ["drinks_stand", "restaurant", "picnic_area", "garden", "cleaning_hut", "fossil_museum", "resort", "maintenance"]
+	var street := ["drinks_stand", "restaurant", "picnic_area", "garden", "cleaning_hut", "fossil_museum", "maintenance", "resort"]
 	var sx := cx + 2
 	for k in street.size():
 		var t: String = street[k]
@@ -852,6 +1325,12 @@ func _build_demo() -> void:
 		for z in range(24, 30):
 			map.remove_fence(Vector3i(b0.x, z, 1), true)
 		allo.hunger = 0.7
+	# A service road from the ranger station round the herbivore pen, with a gate into it.
+	map.add_roads(_line(Vector2i(cx - 6, 16), Vector2i(cx - 20, 16)))
+	map.add_roads(_line(Vector2i(cx - 20, 17), Vector2i(cx - 20, 40)))
+	map.add_roads(_line(Vector2i(cx - 19, 28), Vector2i(cx - 16, 28)))
+	# A high-security stretch on the herbivore pen's far side, so saves and screenshots include both kinds.
+	map.upgrade_fences(map.fence_line_edges(Vector2i(cx - 18, 18), Vector2i(cx - 18, 30)))
 	if _args.has("sick"):
 		herd[0].make_sick()
 
@@ -899,6 +1378,9 @@ func _buy_terrain(edit: Callable) -> void:
 
 ## Buys a building at the first valid spot near `want`.
 func _buy_building(type: String, want: Vector2i, needs_path := true, pay := true) -> Building:
+	if pay and not Game.research.is_unlocked(type):
+		print("SCRATCH %s is not unlocked yet" % type)
+		return null
 	var size := Building.footprint(type, 0)
 	for radius in 4:
 		for dz in range(-radius, radius + 1):
@@ -949,12 +1431,19 @@ func _scratch_step() -> void:
 		if not d.dead:
 			herd += 1
 	herd += r.eggs.size() + r.hatchlings.size()
+	# Park development, cheapest first, keeping a reserve for the herd.
+	if r.project.is_empty():
+		for id: String in ["sanitation", "engineering", "guest_services", "catering", "hospitality"]:
+			if not r.unlocked.has(id):
+				if r.project_problem(id) == "" and Game.money > int(Game.TECH[id]["cost"]) + 20000:
+					r.start_project(id)
+				break
 	# A sensible player adds cleaners and mechanics once the herd is in.
-	if Game.day >= 2 and Game.count_buildings("cleaning") == 0 and Game.money > 30000:
+	if Game.day >= 2 and r.is_unlocked("cleaning_hut") and Game.count_buildings("cleaning") == 0 and Game.money > 30000:
 		_buy_building("cleaning_hut", Vector2i(LANDING.x + 1, 24))
-	if Game.day >= 2 and Game.count_buildings("maintenance") == 0 and Game.money > 40000:
+	if Game.day >= 2 and r.is_unlocked("maintenance") and Game.count_buildings("maintenance") == 0 and Game.money > 40000:
 		_buy_building("maintenance", Vector2i(LANDING.x + 4, 28), false)
-	if Game.day >= 4 and Game.count_buildings("resort") == 0 and Game.money > 150000:
+	if Game.day >= 4 and r.is_unlocked("resort") and Game.count_buildings("resort") == 0 and Game.money > 150000:
 		_buy_building("resort", Vector2i(LANDING.x + 2, 31))
 	# Keep $15k in reserve; grow the herd to what the enclosure can hold.
 	if herd < 8 and Game.money > 6000 + 15000 and r.hatch_problem("edmontosaurus") == "":
@@ -1010,18 +1499,26 @@ func _checksum() -> String:
 		pos += d.position.x + d.position.z
 		needs += d.hunger + d.thirst + d.health + d.growth + d.age
 	var paths := 0
+	var roads := 0
 	var tracks := 0
 	var trees := 0
 	for i in map.n * map.n:
 		paths += map.path[i]
+		roads += map.road[i]
 		tracks += map.track[i]
 		trees += map.tree[i]
 	var genome := 0.0
 	for sp: String in Game.research.genome:
 		genome += float(Game.research.genome[sp])
-	return "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d" % [
+	var high := 0
+	for e in map.all_fence_edges():
+		if map.edge_kind(e) == ParkMap.FENCE_HIGH:
+			high += 1
+	var project := "-" if Game.research.project.is_empty() else "%s:%.1f" % [Game.research.project["id"], float(Game.research.project["left"])]
+	return "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s high_fences=%d broken=%d roads=%d" % [
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),
-		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size()]
+		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size(),
+		Game.research.unlocked.size(), project, high, map.broken.size(), roads]
 
 
 func _report_day(day: int) -> void:
@@ -1074,6 +1571,29 @@ func _report_day(day: int) -> void:
 			if b.broken:
 				broken_b += 1
 		print("  resort guests %d, littered tiles %d%%, broken buildings %d, cleaners %d, frame %.2f ms (max %.1f)" % [staying, roundi(ls.y * 100.0), broken_b, Game.staff.cleaners.size(), _frame_ms_avg, _frame_ms_max])
+		# Parties: how many, their make-up, and whether followers keep up.
+		var kinds := {}
+		var members := 0
+		var leaders := 0
+		var children := 0
+		var near := 0
+		var seen := 0
+		for v in Game.visitors:
+			if v.age_group == "Child":
+				children += 1
+			if v.party == null:
+				continue
+			if v.party.leader == v:
+				leaders += 1
+				members += v.party.size()
+				kinds[v.party.kind] = int(kinds.get(v.party.kind, 0)) + 1
+			elif v.is_follower() and not v.hidden:
+				seen += 1
+				if v.position.distance_to(v.party.leader.position) < 3.0:
+					near += 1
+		print("  parties %d, mean size %.2f, children %d%%, followers within 3 m of leader %d%% (of %d), kinds %s" % [
+			leaders, float(members) / maxf(1.0, leaders), roundi(100.0 * children / maxf(1.0, Game.visitors.size())),
+			roundi(100.0 * near / maxf(1.0, seen)), seen, kinds])
 		_frame_ms_max = 0.0
 		var shown := 0
 		for v in Game.visitors:

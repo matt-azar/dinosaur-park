@@ -91,8 +91,13 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 				edges.append(Vector3i(x, z, 0))
 			if z < n and map.fence_v[z * (n + 1) + x] > 0.0:
 				edges.append(Vector3i(x, z, 1))
+	var bridges: Array[Vector2i] = []
+	for z in range(c.y * CHUNK, mini((c.y + 1) * CHUNK, n)):
+		for x in range(c.x * CHUNK, mini((c.x + 1) * CHUNK, n)):
+			if map.bridge[z * n + x] != 0:
+				bridges.append(Vector2i(x, z))
 	var mi: MeshInstance3D = _fence_chunks.get(c)
-	if edges.is_empty() and stumps.is_empty():
+	if edges.is_empty() and stumps.is_empty() and bridges.is_empty():
 		if mi != null:
 			mi.queue_free()
 			_fence_chunks.erase(c)
@@ -103,13 +108,18 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 	var rail_col := Color(0.6, 0.63, 0.66)
 	var hurt_col := Color(0.85, 0.3, 0.15)
 	var gate_col := Color(0.9, 0.7, 0.2)
+	var concrete := Color(0.66, 0.65, 0.62)
+	var hazard := Color(0.95, 0.78, 0.15)
 	var posts := {}
 	for e in edges:
 		var v := map.edge_vertices(e)
 		var a := _corner(v[0])
 		var b := _corner(v[1])
-		var hp := map.edge_hp(e) / ParkMap.FENCE_HP
+		var hp := map.edge_hp(e) / map.edge_max_hp(e)
 		var gate := map.is_gate(e)
+		if map.edge_kind(e) == ParkMap.FENCE_HIGH:
+			_high_fence(mb, e, a, b, hp, gate, posts)
+			continue
 		var rc := rail_col if hp > 0.99 else rail_col.lerp(hurt_col, 1.0 - hp)
 		if gate:
 			rc = gate_col
@@ -123,10 +133,14 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 			mb.add_beam(a + Vector3(0, 4.0, 0), b + Vector3(0, 4.0, 0), 0.2, 0.3, gate_col)
 		for h: float in [0.8, 1.7, 2.6]:
 			mb.add_beam(a + Vector3(0, h, 0), b + Vector3(0, h, 0), 0.1, 0.14, rc)
+	for b in bridges:
+		_bridge_cell(mb, b)
+	mb.mat = Tex.S_METAL
 	for e: Vector3i in stumps:
+		var high := int(map.broken.get(e, 0)) == ParkMap.FENCE_HIGH
 		var v := map.edge_vertices(e)
 		for i in 2:
-			mb.add_box(Transform3D(Basis(Vector3.FORWARD, 0.5), _corner(v[i]) + Vector3(0, 0.4, 0)), Vector3(0.28, 1.2, 0.28), hurt_col.darkened(0.3))
+			mb.add_box(Transform3D(Basis(Vector3.FORWARD, 0.5), _corner(v[i]) + Vector3(0, 0.4, 0)), Vector3(0.44, 1.8, 0.44) if high else Vector3(0.28, 1.2, 0.28), hurt_col.darkened(0.3))
 	if mi == null:
 		mi = MeshInstance3D.new()
 		mi.mesh = ArrayMesh.new()
@@ -134,6 +148,79 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 		add_child(mi)
 		_fence_chunks[c] = mi
 	mb.commit(mi.mesh as ArrayMesh)
+
+
+## One cell of bridge: deck, side rails and piles down to the bed. Footbridges
+## are timber with a hand rail; road bridges concrete with a steel barrier.
+func _bridge_cell(mb: MeshBuilder, c: Vector2i) -> void:
+	var b := map.bridge[map.idx_v(c)]
+	var road := b & 3 == ParkMap.BRIDGE_ROAD
+	var along_z := b & ParkMap.BRIDGE_ALONG_Z != 0
+	var fwd := Vector3(0, 0, 1) if along_z else Vector3(1, 0, 0)
+	var side := Vector3(1, 0, 0) if along_z else Vector3(0, 0, 1)
+	var mid := Vector3((c.x + 0.5) * Game.CELL, 0, (c.y + 0.5) * Game.CELL)
+	var half := Game.CELL * 0.5
+	var p0 := mid - fwd * half
+	var p1 := mid + fwd * half
+	var inset := fwd * 0.01
+	p0.y = map.ground_y(p0.x + inset.x, p0.z + inset.z)
+	p1.y = map.ground_y(p1.x - inset.x, p1.z - inset.z)
+	mid.y = map.deck[map.idx_v(c)]
+	var width := Game.CELL * (1.0 if road else 0.9)
+	var thick := 0.45 if road else 0.25
+	var down := Vector3(0, thick * 0.5, 0)
+	mb.mat = Tex.S_STONE if road else Tex.S_WOOD
+	var deck_col := Color(0.62, 0.61, 0.58) if road else Color(0.55, 0.4, 0.27)
+	mb.add_beam(p0 - down, mid - down, width, thick, deck_col)
+	mb.add_beam(mid - down, p1 - down, width, thick, deck_col)
+	# Piles at the middle of the cell, under each side, down into the lake bed.
+	var pile_col := deck_col.darkened(0.25)
+	for s: float in [-1.0, 1.0]:
+		var foot := mid + side * s * width * 0.38
+		var bed := terrain.height_at(foot.x, foot.z) - 0.3
+		var top := mid.y - thick
+		if top > bed:
+			mb.add_box(Transform3D(Basis(), Vector3(foot.x, (top + bed) * 0.5, foot.z)), Vector3(0.35, top - bed, 0.35), pile_col)
+	# Rails along both edges.
+	mb.mat = Tex.S_METAL if road else Tex.S_WOOD
+	var rail_col := Color(0.6, 0.63, 0.66) if road else Color(0.45, 0.32, 0.2)
+	for s: float in [-1.0, 1.0]:
+		var o := side * s * (width * 0.5 - 0.06)
+		var heights: Array[float] = [0.5, 1.0]
+		if road:
+			heights = [0.45, 0.8]
+		for h: float in heights:
+			var up := Vector3(0, h, 0)
+			mb.add_beam(p0 + o + up, mid + o + up, 0.08, 0.1 if road else 0.08, rail_col)
+			mb.add_beam(mid + o + up, p1 + o + up, 0.08, 0.1 if road else 0.08, rail_col)
+		var post_h := 0.9 if road else 1.05
+		mb.add_box(Transform3D(Basis(), mid + o + Vector3(0, post_h * 0.5, 0)), Vector3(0.12, post_h, 0.12), rail_col.darkened(0.2))
+
+
+## A high-security section: a concrete footing, tall steel posts, five heavy
+## rails and a yellow hazard band. About twice the triangles of a basic one.
+func _high_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float, gate: bool, posts: Dictionary) -> void:
+	var v := map.edge_vertices(e)
+	var rail := Color(0.5, 0.53, 0.56).lerp(Color(0.85, 0.3, 0.15), 1.0 - hp) if hp < 0.99 else Color(0.5, 0.53, 0.56)
+	var gate_col := Color(0.9, 0.7, 0.2)
+	if gate:
+		rail = gate_col
+	mb.mat = Tex.S_STONE
+	mb.add_beam(a + Vector3(0, 0.15, 0), b + Vector3(0, 0.15, 0), 0.5, 0.7, Color(0.66, 0.65, 0.62))
+	mb.mat = Tex.S_METAL
+	for i in 2:
+		if gate or not posts.has(v[i]):
+			posts[v[i]] = true
+			var p := a if i == 0 else b
+			var ph := 6.4 if gate else 5.6
+			mb.add_box(Transform3D(Basis(), p + Vector3(0, ph * 0.5 - 0.2, 0)), Vector3(0.42, ph, 0.42), gate_col.darkened(0.3) if gate else Color(0.33, 0.35, 0.38))
+			mb.add_box(Transform3D(Basis(), p + Vector3(0, ph - 0.15, 0)), Vector3(0.56, 0.2, 0.56), Color(0.25, 0.26, 0.28))
+	if gate:
+		mb.add_beam(a + Vector3(0, 6.0, 0), b + Vector3(0, 6.0, 0), 0.26, 0.36, gate_col)
+	for h: float in [0.9, 1.9, 2.9, 3.9, 4.9]:
+		mb.add_beam(a + Vector3(0, h, 0), b + Vector3(0, h, 0), 0.14, 0.2, rail)
+	mb.mat = Tex.S_STRIPE
+	mb.add_beam(a + Vector3(0, 5.35, 0), b + Vector3(0, 5.35, 0), 0.16, 0.22, Color(0.95, 0.78, 0.15))
 
 
 func _rebuild_trees() -> void:

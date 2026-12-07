@@ -9,6 +9,9 @@ extends Node3D
 ##   Zoom:   mouse wheel, + / -        Top-down view: V        Reset view: Home
 ## (While an area tool is active BuildTool takes the plain wheel to resize its
 ## brush; Ctrl + wheel still zooms.)
+## Tab cycles walk mode: third person (camera behind the Player), first person,
+## and back to this view. Walking, the mouse is captured and looks around; the
+## wheel sets the third-person distance.
 
 const MIN_PITCH := deg_to_rad(8.0)
 const MAX_PITCH := deg_to_rad(89.5)   # just short of straight down, so look_at stays stable
@@ -33,8 +36,18 @@ var _left_orbit := false
 var _press_pos := Vector2.ZERO
 ## True if the current (or last) left press moved far enough to be a camera drag.
 var was_dragged := false
+## "orbit" (the strategy view), "third" or "first" (walking as the Player).
+var mode := "orbit"
+var player: Player = null
+## Set by main: while it is open, the mouse is not captured.
+var menu: Menu = null
+var _walk_dist := 5.0
+var _walk_pitch := 0.25
+var _orbit_target := Vector3.ZERO
 
 const DRAG_START := 6.0
+
+signal walk_changed(mode: String)
 
 
 func _ready() -> void:
@@ -82,7 +95,51 @@ func reset_view() -> void:
 	_want_distance = DEFAULT_DISTANCE
 
 
+func walking() -> bool:
+	return mode != "orbit"
+
+
+## Tab: strategy view -> third person -> first person -> strategy view.
+func cycle_mode() -> void:
+	if player == null:
+		return
+	match mode:
+		"orbit":
+			_orbit_target = target
+			player.place_near(follow.position if follow != null and is_instance_valid(follow) else target)
+			player.heading = yaw + PI
+			_walk_pitch = 0.25
+			mode = "third"
+		"third":
+			mode = "first"
+			_walk_pitch = 0.0
+		_:
+			mode = "orbit"
+			follow = null
+			target = Vector3(player.position.x, target.y, player.position.z)
+			player.cancel_busy()
+	camera.near = 0.1 if mode == "first" else 0.3
+	_rotating = false
+	_panning = false
+	if mode == "orbit":
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		_walk_process()
+	walk_changed.emit(mode)
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_TAB:
+		if get_viewport().gui_get_focus_owner() is LineEdit or (menu != null and menu.is_open()):
+			return
+		cycle_mode()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if walking():
+		_walk_input(event)
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		match mb.button_index:
@@ -146,7 +203,65 @@ func _unhandled_input(event: InputEvent) -> void:
 				zoom_by(1.25)
 
 
+func _walk_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var mm := event as InputEventMouseMotion
+		var s := 0.0035
+		yaw -= mm.relative.x * s
+		_want_yaw = yaw
+		var lo := -1.35 if mode == "first" else -0.5
+		_walk_pitch = clampf(_walk_pitch + mm.relative.y * s * (-1.0 if mode == "first" else 1.0), lo, 1.3)
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		var mb := event as InputEventMouseButton
+		match mb.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				_walk_dist = maxf(2.0, _walk_dist * 0.88)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				_walk_dist = minf(14.0, _walk_dist * 1.12)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var k := (event as InputEventKey).keycode
+		if k == KEY_E or k == KEY_F:
+			player.interact()
+		elif k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+			player.cancel_busy()
+
+
+## Places the camera behind the player (third person) or at their eyes (first).
+func _walk_process() -> void:
+	var want := (menu == null or not menu.is_open()) and DisplayServer.window_is_focused()
+	var m := Input.MOUSE_MODE_CAPTURED if want else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != m:
+		Input.mouse_mode = m
+	target = player.position
+	if mode == "first" or player.busy == "view" or player.busy == "sleep":
+		camera.position = player.eye()
+		camera.rotation = Vector3(_walk_pitch, yaw, 0)
+		return
+	var head := player.position + Vector3(0, 1.5, 0)
+	var back := Vector3(sin(yaw) * cos(_walk_pitch), sin(_walk_pitch), cos(yaw) * cos(_walk_pitch))
+	# Pull in when a hill (or the sea), a building or a tree is in the way.
+	var dist := _walk_dist
+	var map := Game.map
+	var here := map.world_to_cell(head)
+	for k in range(1, 13):
+		var t := _walk_dist * k / 12.0
+		var q := head + back * t
+		var c := map.world_to_cell(q)
+		var solid := q.y < maxf(Game.terrain.height_at(q.x, q.z), Game.WATER_LEVEL) + 0.3
+		if not solid and c != here and map.in_bounds(c):
+			var ground := map.ground_y(q.x, q.z)
+			solid = (map.building_at(c) != null and q.y < ground + 7.0) or (map.tree[map.idx_v(c)] != 0 and q.y < ground + 9.0)
+		if solid:
+			dist = maxf(0.8, t - _walk_dist / 12.0)
+			break
+	camera.position = head + back * dist
+	camera.look_at(head, Vector3.UP)
+
+
 func _process(delta: float) -> void:
+	if walking():
+		_walk_process()
+		return
 	if _rotating and not (Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_rotating = false
 	if _panning and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):

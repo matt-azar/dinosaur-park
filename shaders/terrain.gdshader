@@ -1,5 +1,5 @@
-// Terrain: grass, dirt, sand, rock and paving textures blended by per-vertex
-// weights (UV = dirt, sand; UV2 = rock, paving). Noise breaks up the blend
+// Terrain: grass, dirt, sand, rock, paving and tarmac textures blended by
+// per-vertex weights (UV = dirt, sand; UV2 = rock, paving; 1 - COLOR.a = road). Noise breaks up the blend
 // edges and hides the tiling; the shore is wet and cloud shadows drift over.
 shader_type spatial;
 render_mode cull_back;
@@ -51,6 +51,10 @@ void fragment() {
 	}
 	if (w_path > 0.003) {
 		c = mix(c, textureGrad(ground_tex, vec3(uv * 1.3, 4.0), dx * 1.3, dy * 1.3).rgb, w_path);
+	}
+	float w_road = 1.0 - COLOR.a;
+	if (w_road > 0.003) {
+		c = mix(c, textureGrad(ground_tex, vec3(uv * 0.8, 5.0), dx * 0.8, dy * 0.8).rgb, w_road);
 	}
 	c = tex_to_lin(c) * COLOR.rgb * 2.0 * (0.9 + 0.2 * macro);
 	// Wet, darker ground just above the water line; dim, blue-green ground below it.

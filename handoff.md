@@ -37,15 +37,15 @@ yourself, leaving the hard labour for you.
 | 8 | Storms | Done |
 | 9 | Rating and feedback | Done (root cause found in the user's save; see 3.1) |
 | 10 | Wheel brush size | Done |
-| 12 | Resort | Function done (restaurant, restroom, lounge, shelter). **Size, rooms and model still to do** |
-| 13 | R&D unlocks | To do. Small. Do it first |
-| 5 | Fence kinds, viewing tower, dome | To do |
-| 3 | Roads | To do |
-| 7 | Bridges, land bridges | To do |
-| 2 | Buses | To do (needs roads) |
-| 6 | Families | To do |
-| 11 | Building detail (+ big resort) | To do |
-| 4 | First / third person | To do. Do it last |
+| 12 | Resort | Done (section 8) |
+| 13 | R&D unlocks | Done (section 8). Transit and Immersion projects come with buses and the dome |
+| 5 | Fence kinds, viewing tower, dome | Done (section 8) |
+| 3 | Roads | Done (section 8) |
+| 7 | Bridges, land bridges | Done (section 8) |
+| 2 | Buses | Done (section 8) |
+| 6 | Families | Done (section 8) |
+| 11 | Building detail (+ big resort) | Big resort done; **detail for the other buildings still to do** |
+| 4 | First / third person | Done (section 8) |
 
 Nothing is committed: the user commits only when asked. The working tree holds
 the changes in section 2. Ask before committing.
@@ -549,3 +549,149 @@ One change was made after these runs and only checked with a short run: the
 which caught guests who merely got hungry on the safari). Ratings are not
 affected; the share of guests making those comments will be lower than the
 figures in 3.1.
+
+## 8. Second session: R&D, fences, roads, bridges (2026-12-07)
+
+Built to the plans in section 4, with these differences and details.
+
+**#13 Park development.** `Game.TECH` (seven projects; Security added),
+`Game.tech_for(key)`, `Research.unlocked / project / projects_done`,
+`is_unlocked`, `project_problem`, `start_project`, `unlock_all`, signal
+`unlocked_changed`. Lock keys are building types or tool names:
+`BuildTool.lock_key(tool, arg)` (`"high_fence"`, `"bridge_foot"`,
+`"bridge_road"`, `"road"`, `"causeway"`, `"track"`). The flyout greys locked
+items rather than rebuilding categories (`Hud._refresh_locks`). Old saves
+(no `"unlocked"`) get everything. `--demo`, `--zoo`, `--models` unlock all;
+`--scratch` researches Sanitation, Engineering, Guest Services, Catering,
+Hospitality as money allows. Objective `tech1`. Transit (buses) is in
+`TECH`; the Immersion (dome) project is not yet: add it with the dome.
+
+Economy with R&D (`--scratch --simtest=30000`): ratings 4.57, 4.34, 4.19,
+4.10, 3.95, 4.14, 4.15 (days 3-9), profit 6.5k-18.6k a day, end money
+$207k vs $243k without R&D (the research spend). Target still met.
+
+**#5a Fences.** `ParkMap.FENCE_TYPES` (basic 400 hp $60; high 2,400 hp $180;
+2,400 because an enraged Tyrannosaurus deals about 1,600 before giving up),
+`fence_kind_h/_v` (saved), `edge_kind`, `edge_max_hp`, `upgrade_fences`,
+`broken` values are the kind, `region_weak` / `is_region_weak` (computed in
+`ensure_regions`). Species with `"security": 1` (Brachiosaurus, Spinosaurus,
+Tyrannosaurus): lose comfort in a weak pen, test basic fence about once a day
+when grown (`_start_rampage(true)`), and do 4x damage to it. The high fence
+tool drags over basic fence to upgrade it for the difference. Drawn with a
+concrete footing, steel posts, five rails and a hazard band. `--fencetest`.
+
+**#3 Roads.** `ParkMap.road` (saved), `add_roads`, `remove_road`,
+`can_place_road` (may cross paths; gates where a road crosses a fence),
+`OFFROAD_WEIGHT` 12 on `vehicle_grid` (set in bulk in `rebuild_all` with
+`fill_weight_scale_region`: no measurable cost in `--bench`). Staff vehicles
+park on a road beside home and drive at 60% off-road. Tarmac is the sixth
+ground layer; the road weight is `1 - COLOR.a` (terrain.gd sets alpha 0 on
+road vertices). The demo has a service road with a gate. `--roadtest`.
+Buses do not exist yet, so only rangers and mechanics use roads.
+
+**#7 Bridges.** `ParkMap.bridge` (kind 1 foot / 2 road, + 4 if it runs along
+z) and `deck` (saved). `bridge_plan(a, b, kind)`, `add_bridge`,
+`remove_bridge` (whole bridge; bulldoze does this), `bridge_cells`,
+`is_drivable`, `ground_y(x, z)` (deck slopes cell to cell and meets the bank
+at the ground height of the shared edge). Visitors, cleaners, vehicles,
+litter and `cell_center` use `ground_y`; dinosaurs keep `height_at`. Hover
+uses the water surface over water. Bridges are drawn in the fence chunk
+meshes (no extra draw calls). Causeway: `Terrain.raise_rect` (raise only,
+respects locked corners), refunded if it raised nothing. `--bridgetest`,
+`--bridges` (builds one of each near the landing and prints where).
+
+**#2 Buses.** Buildings `bus_depot` (one bus, `Staff.CREW`) and `bus_stop`
+(must touch a path and a road), research project Transit. `Staff.bus_route`
+(stops in nearest-next order from the first depot; empty unless a depot and
+two usable stops), `stop_walk_cell`, `stop_road_cell`, recomputed every
+staff tick (`_update_buses`); it hands `ParkMap.set_bus_links` the stops'
+pavement cells, and `_visitor_reachable` floods across them, so a network
+joined only by bus is reachable and its enclosures public. Vehicle kind
+`"bus"`: loops the route, 9 m/s (60% off-road), 6 s at each stop, 16 seats.
+Guests (`Visitor._route_to_cell`): walk if the route is 60 cells or less;
+otherwise (or with no walking route) `_plan_bus` tries the three stops
+nearest each end (at most 30 cells' walk each) and takes the bus if it beats
+85% of the walk. States `WAIT_BUS` (gives up after 120 s: "bus_slow" comment,
+no rating penalty) and `RIDE` (hidden). Repaths use `_walk_route` so a trip
+survives graph changes. Fare: free (no "Transport" income yet). `--bustest`.
+Not done: several depots each running their own loop (all buses share one
+route), and bus stops in `--scratch`.
+
+**#6 Families.** `scripts/entities/party.gd`: `Party.KINDS` (the mix in the
+plan, mean about 2.7, a third children), `roll`, `members`, `leader`,
+`followers`, `worst(field)`, `slot(m)`, `label`, `remove` (passes the lead
+and purse to the next adult; `Visitor.take_lead`). `ParkSim.spawn_party`
+(one surname except friends, one home, purse pooled on the leader, everyone
+pays the ticket); arrivals still run at the tuned guests-per-second rate.
+The leader runs the state machine using `_need(field)` (the party's worst);
+followers (`is_follower`) run `_follow` instead of the state machine: copy
+the leader's state, activity and hidden flag, walk to a slot behind them
+(1.3x speed to catch up, snap if over 10 m away), and perceive for
+themselves (excitement, comments, happiness). Services in `_finish_wait`
+apply to each follower who `_wants` it, paid per head from the purse
+(`_apply_service`). Tours seat whole parties (6 seats), buses count party
+sizes, one resort room per party, the party leaves together. `--scratch`
+prints a `parties` line each day: followers within 3 m of their leader 100%.
+Economy (`--scratch`): profit days 3-9 5.1k, 9.4k, 9.4k, 13.6k, 15.7k,
+9.7k, 11.2k; ratings 4.6 to 4.0; target still met.
+
+**#5b Viewing tower and dome.** `viewing_tower` (3 x 3, Exhibits project),
+`viewing_dome` (3 x 3, anywhere, e.g. inside a pen) and `dome_entrance`
+(1 x 2, touches a path; Immersion project, needs Exhibits and Security).
+Buildings with a `"view"` entry (`range`, `bonus`, `height`, `time`) serve
+`"view"`: `Building.view_eye()` is where a guest inside sees from (a dome
+entrance uses `linked_dome()`, the nearest dome within 30 tiles, worked out
+when needed, so nothing extra is saved). `Visitor._think` uses that eye,
+range and bonus while the guest (or their leader) is using it. Guests go
+once (`_viewed`), when below 80% of their excitement ceiling. Not done: a
+tower capacity limit (it holds any number), and a stair or tunnel mesh
+beyond the entrance kiosk. `--viewtest`.
+
+**#12 The big resort.** `resort` is now 8 x 6 cells, 48 rooms, $90,000,
+upkeep 3,000 and salaries 1,000 (`Building._grand_resort`: a four-storey
+main block, three-storey wings round a pool courtyard with balconies,
+loungers and sunshades, an entrance canopy; `_flat_window` is a two-box
+window for big facades). The old 4 x 3 hotel is the hidden type
+`resort_small` (`"hidden": true` keeps it out of the build menu).
+`SaveSystem.VERSION` is 2; `read()` runs `_migrate_v1` on version 1 saves:
+their `resort` buildings and price become `resort_small`. Checked on the
+Day 73 park (22 small hotels load). Every resort rule goes by `kind`, so both
+types work alike. `--scratch` (it buys the hotel once money is over
+$150,000, on day 5): profit days 6-10 18.4k, 26.3k, 16.1k, 17.1k, 18.0k
+(was 13.6k to 11.2k), about 100 guests staying, $217k on day 10 (was
+$196k), rating 3.9 to 4.3. The hotel pays back in about five days. The
+extra guests outrun two cleaners (litter 42% of tiles); the scripted park
+never adds a third.
+
+**#4 Walk mode.** `scripts/entities/player.gd` (`Player`, `Game.player`,
+always in the scene, drawn only while walking). Tab cycles
+`CameraRig.mode`: orbit, third, first. Entering drops the player on the
+nearest path to the view; leaving centres the view on them. Mouse captured
+(released while the menu is open or the window loses focus); third person
+pulls the camera in front of hills, buildings and trees; first person uses
+`camera.near` 0.1 (third keeps 0.3). Movement: WASD relative to the view,
+Shift runs, x then z so walls slide; blocked by buildings, open water, the
+map edge, fences, and stepping onto a bridge from the side; height from
+`ground_y`. E (or F) uses `Player.target()`: talk to a guest
+(`Visitor.speech()`: a pressing need, else their newest thought) or staff
+(their status), selecting them; at a building: eat, drink, restroom, sit,
+souvenirs, museum, tour (the jeep leaves 4 s after they board, even
+empty: `Vehicle.player_aboard`), viewing platform, tower and dome (camera
+to the view eye), bus stop (the bus picks them up; E at a later stop gets
+off), resort (sleep at speed 4 until the day turns). Needs grow only while
+walking. The player is invulnerable. In walk mode `BuildTool.set_walking`
+switches the tool off (Esc still opens the menu), the HUD hides the dock,
+build bar and camera buttons and shows a crosshair (first person), the
+prompt, the last reply and the needs; the sun uses one unsplit shadow map
+over a shorter range (`main._apply_shadows`). Flags: `--walk[=first]`
+(screenshots), `--walktest`. Not done: the player's bus ride is untested
+by a script; no collision with dinosaurs or guests; rain still follows
+`rig.target` (which tracks the player, so it works).
+
+Noticed, not fixed: at ground level a thin dark line can cross the view
+(seen from walk mode and from a very low orbit camera, never from the usual
+height); not tracked down: it is not the shadow splits, terrain chunk seams
+or the person shader.
+
+Noticed, not fixed: in `--demo --breach` the Allosaurus starts at hunger 0.7
+and starves on day 2 after recapture; the committed code does the same.

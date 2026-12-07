@@ -33,6 +33,7 @@ func setup(m: ParkMap, t: Terrain) -> void:
 				_dirty[Vector2i(cx, cz)] = true)
 	var changed := func() -> void: _check_t = minf(_check_t, 0.1)
 	map.paths_changed.connect(changed)
+	map.roads_changed.connect(changed)
 	map.trees_changed.connect(changed)
 
 
@@ -90,7 +91,7 @@ func _signature(c: Vector2i) -> int:
 	for z in range(c.y * CHUNK, mini((c.y + 1) * CHUNK, map.n)):
 		for x in range(c.x * CHUNK, mini((c.x + 1) * CHUNK, map.n)):
 			var i := map.idx(x, z)
-			h = (h * 31 + map.path[i] + map.track[i] * 2 + map.tree[i] * 4 + (8 if map.bld[i] != null else 0)) & 0x7fffffff
+			h = (h * 31 + map.path[i] + map.track[i] * 2 + map.tree[i] * 4 + (8 if map.bld[i] != null else 0) + map.road[i] * 16) & 0x7fffffff
 	return h
 
 
@@ -105,7 +106,7 @@ func _build(c: Vector2i) -> void:
 		for x in range(c.x * CHUNK, mini((c.x + 1) * CHUNK, map.n)):
 			var cell := Vector2i(x, z)
 			var i := map.idx(x, z)
-			if map.path[i] == 1 or map.track[i] == 1 or map.bld[i] != null or map.water[i] == 1:
+			if map.path[i] == 1 or map.track[i] == 1 or map.road[i] == 1 or map.bld[i] != null or map.water[i] == 1:
 				continue
 			var h := terrain.cell_height(cell)
 			if h < Game.WATER_LEVEL + 0.3:

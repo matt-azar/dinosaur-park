@@ -232,6 +232,8 @@ func _is_met(id: String) -> bool:
 			return Game.visitors.size() >= 100
 		"expedition":
 			return Game.research != null and Game.research.completed >= 1
+		"tech1":
+			return Game.research != null and Game.research.projects_done >= 1
 		"species3":
 			return Game.species_on_show().size() >= 3
 		"species6":
