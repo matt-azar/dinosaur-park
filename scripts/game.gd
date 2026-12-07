@@ -171,8 +171,10 @@ const BUILDINGS := {
 	},
 	"resort": {
 		"name": "Resort Hotel", "kind": "resort", "serves": "room", "price": 250, "rooms": 16,
+		# Open to every guest, not just those staying: its restaurant, restrooms and lounge.
+		"also": ["meal", "bladder", "rest"], "meal_price": 30,
 		"cost": 40000, "upkeep": 1200, "salaries": 400, "size": Vector2i(4, 3), "color": Color(0.35, 0.55, 0.7),
-		"desc": "Happy guests may book rooms (paid per night) to stay several days. Must touch a path.",
+		"desc": "Happy guests may book rooms (paid per night) to stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms. Must touch a path.",
 	},
 	"viewing_platform": {
 		"name": "Viewing Platform", "kind": "viewing",
@@ -217,7 +219,7 @@ const BUILDINGS := {
 	"cleaning_hut": {
 		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 300,
 		"cost": 2000, "upkeep": 50, "size": Vector2i(2, 2), "color": Color(0.35, 0.6, 0.85),
-		"desc": "Two cleaners sweep up the litter guests drop on the paths. Dirty paths upset guests. Must touch a path.",
+		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner looks after 45 more; beyond that litter builds up and upsets guests. Must touch a path.",
 	},
 	"maintenance": {
 		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 600,
@@ -276,6 +278,10 @@ const THOUGHTS := {
 	"meal": ["Had a lovely meal at the restaurant", true],
 	"rested": ["Had a nice sit-down", true],
 	"no_seat": ["Got tired with nowhere to sit", false],
+	"far_food": ["Got very hungry: food was too far to walk to", false],
+	"far_drink": ["Got very thirsty: drinks were too far to walk to", false],
+	"far_restroom": ["The restrooms were too far away", false],
+	"far_seat": ["Wore themselves out: too far between places to sit", false],
 	"garden": ["Loved the gardens", true],
 	"museum": ["The fossil museum was fascinating", true],
 	"resort": ["Stayed the night at the resort", true],
@@ -292,7 +298,23 @@ const THOUGHTS := {
 const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness"]
 ## Money that counts as operating income (one-offs like rewards and refunds do not).
 const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort"]
-const BASE_HAPPINESS := 0.3
+## How a guest's happiness (0..1; the park rating is its average x 5 stars) is
+## made up. A guest with no complaints who saw nothing scores BASE (2 stars);
+## dinosaurs add up to DINO_HAPPINESS (2.25 stars), amenities up to
+## AMENITY_HAPPINESS (1 star) and good value up to VALUE_HAPPINESS (half a
+## star), so a thrilled, well-looked-after guest tops 5. Problems take stars
+## off: the *_PENALTY values are the most each can cost.
+const BASE_HAPPINESS := 0.4
+const DINO_HAPPINESS := 0.45
+const AMENITY_HAPPINESS := 0.2
+const VALUE_HAPPINESS := 0.1
+const NEEDS_PENALTY := 0.6        # per point of unmet hunger / thirst / bladder / rest
+const DEAD_DINO_PENALTY := 0.04
+const SICK_DINO_PENALTY := 0.015
+const STORM_PENALTY := 0.08
+const CROWD_PENALTY := 0.08
+const CROWD_START := 2.5          # guests per path tile before anyone minds
+const LITTER_PENALTY := 0.12
 
 const OBJECTIVES: Array[Dictionary] = [
 	{"id": "first_dino", "text": "Release your first dinosaur", "reward": 2000},
@@ -651,6 +673,91 @@ func feedback_summary() -> Dictionary:
 	for p in PARTS:
 		parts[p] = parts[p] / maxf(1.0, n)
 	return {"count": n, "parts": parts, "thoughts": list}
+
+
+## How many of the last guests gave 1, 2, 3, 4 and 5 stars (rounded).
+func star_counts() -> Array[int]:
+	var out: Array[int] = [0, 0, 0, 0, 0]
+	var n := mini(50, feedback.size())
+	for i in range(feedback.size() - n, feedback.size()):
+		out[clampi(roundi(float(feedback[i]["h"]) * 5.0), 1, 5) - 1] += 1
+	return out
+
+
+## Where the park is losing stars, worst first: [[stars lost, what to do], ...].
+## Stars lost are against the best a part can score, averaged over recent guests.
+func rating_advice() -> Array:
+	var out: Array = []
+	var s := feedback_summary()
+	if int(s["count"]) == 0:
+		return out
+	var parts: Dictionary = s["parts"]
+	var said := {}
+	for t: Array in s["thoughts"]:
+		said[t[0]] = float(t[1])
+	var pct := func(key: String) -> int: return roundi(float(said.get(key, 0.0)) * 100.0)
+	var lost := (DINO_HAPPINESS - float(parts["Dinosaurs"])) * 5.0
+	if lost > 0.2:
+		var e := roundi(float(parts["Dinosaurs"]) / DINO_HAPPINESS * 100.0)
+		out.append([lost, "Dinosaurs: the average guest left %d%% thrilled. Excitement builds only while a guest is within 40 m of a dinosaur, faster the closer and the more impressive it is: run paths right along the enclosures and add Viewing Platforms beside them (they double it). One species can only thrill a guest about halfway; each further species they see raises that, up to four." % e])
+	lost = (AMENITY_HAPPINESS - float(parts["Amenities"])) * 5.0
+	if lost > 0.2:
+		var wants: Array[String] = []
+		for pair: Array in [["no_food", "food"], ["no_drink", "drinks"], ["no_restroom", "restrooms"], ["no_seat", "somewhere to sit"], ["broken", "working buildings (something was broken down)"]]:
+			if int(pct.call(pair[0])) >= 5:
+				wants.append("%s (%d%% of guests)" % [pair[1], pct.call(pair[0])])
+		var far: Array[String] = []
+		for pair: Array in [["far_food", "food"], ["far_drink", "drinks"], ["far_restroom", "restrooms"], ["far_seat", "seats"]]:
+			if int(pct.call(pair[0])) >= 5:
+				far.append("%s (%d%%)" % [pair[1], pct.call(pair[0])])
+		if not far.is_empty():
+			out.append([lost if wants.is_empty() else lost * 0.5, "Amenities: guests were on their way to these but it was too far, and they suffered before they got there: %s. A guest on foot covers only about 340 m in a whole day, so spread them out: something to eat, drink and sit on, and a restroom, every 60-80 m of path." % ", ".join(far)])
+			lost *= 0.5
+			if wants.is_empty():
+				lost = 0.0
+		if lost <= 0.0:
+			pass
+		elif wants.is_empty():
+			out.append([lost, "Amenities: nobody went without, but each thing a guest enjoys adds a little (a meal, a drink, a souvenir, a safari tour, a garden to walk past). Offer more kinds, close to where guests already walk."])
+		else:
+			out.append([lost, "Amenities: guests couldn't find %s. Build more, nearer the busy paths; a guest in need walks to the nearest one." % ", ".join(wants)])
+	lost = (VALUE_HAPPINESS - float(parts["Value"])) * 5.0
+	if lost > 0.2:
+		var pricey: Array[String] = []
+		for key: String in ["pricey_food", "pricey_drink", "pricey_souvenir", "pricey_tour", "pricey_museum", "pricey_room"]:
+			if int(pct.call(key)) >= 5:
+				pricey.append(String(THOUGHTS[key][0]).to_lower())
+		var text := "Value: "
+		if int(pct.call("expensive")) >= 10:
+			text += "%d%% thought the $%d ticket too dear for what they saw. Lower it, or give them more to see. " % [pct.call("expensive"), entrance_fee]
+		elif pricey.is_empty():
+			text += "guests judge the $%d ticket against how exciting the visit was; more excitement (or a lower price) makes it feel a bargain. " % entrance_fee
+		if not pricey.is_empty():
+			text += "Complaints: %s. Prices are set in the Park panel." % "; ".join(pricey)
+		out.append([lost, text.strip_edges()])
+	lost = -float(parts["Safety"]) * 5.0
+	if lost > 0.1:
+		var bits: Array[String] = []
+		if int(pct.call("escape")) > 0:
+			bits.append("%d%% were frightened by an escaped dinosaur (stronger fences, a Ranger Station)" % pct.call("escape"))
+		if int(pct.call("dead_dino")) > 0:
+			bits.append("%d%% saw a dead dinosaur (carcasses lie for a day and a half: keep animals fed, watered and apart from predators)" % pct.call("dead_dino"))
+		if int(pct.call("sick_dino")) > 0:
+			bits.append("%d%% saw a sick dinosaur (rangers treat them)" % pct.call("sick_dino"))
+		if int(pct.call("death")) > 0:
+			bits.append("a guest was killed")
+		out.append([lost, "Safety: %s." % "; ".join(bits)])
+	lost = -float(parts["Weather"]) * 5.0
+	if lost > 0.1:
+		out.append([lost, "Weather: %d%% got soaked in a storm. Guests within about 20 m of a Storm Shelter, Restaurant or Resort stay dry." % pct.call("storm")])
+	lost = -float(parts["Crowding"]) * 5.0
+	if lost > 0.1:
+		out.append([lost, "Crowding: there are %.1f guests per path tile right now, and guests mind above %.1f. Lay more paths, or widen the busy ones." % [crowding, CROWD_START]])
+	lost = -float(parts["Cleanliness"]) * 5.0
+	if lost > 0.1:
+		out.append([lost, "Cleanliness: %d%% complained about litter. Litter only builds up when there are too few cleaners for the number of guests: build another Cleaning Hut." % pct.call("dirty")])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+	return out
 
 
 func visitor_left(v: Visitor) -> void:

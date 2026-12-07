@@ -334,7 +334,7 @@ func _compute_comfort() -> float:
 	if sick:
 		c -= 0.2
 		notes.append("Sick")
-	if Game.events != null and Game.events.storm > 0.5:
+	if Game.events != null and Game.events.is_stormy():
 		c -= 0.15
 		notes.append("Frightened by the storm")
 	_comfort_notes = notes

@@ -95,6 +95,9 @@ var _route: Array[Vector3] = []
 var _route_version := -1
 var _goal_cell := ParkMap.NO_CELL
 var _goal_building: Building = null
+## Which of a building's extra services ("also" in its data) they are heading
+## there for, e.g. "meal" at the resort; "" for its main one.
+var _use := ""
 var _wait := 0.0
 var _tick := 0.0
 var _offset := Vector3.ZERO
@@ -115,6 +118,7 @@ var _visited_museum := false
 var _considered_resort := false
 var _gripes := {}        # gripe thought key -> true
 var _last_day := 0
+var _need_t := 0.0       # seconds until a pressing need may interrupt a stroll again
 
 
 
@@ -202,14 +206,18 @@ func _process(delta: float) -> void:
 	if dt <= 0.0 or dead:
 		return
 	time_in_park += dt
-	hunger = minf(1.0, hunger + dt / 220.0)
-	thirst = minf(1.0, thirst + dt / 200.0)
-	bladder = minf(1.0, bladder + dt / 200.0)
-	if state != S.USE and state != S.RIDE:
+	# Once they have set off for the exit their visit is over as far as needs go:
+	# a long walk back to the gate must not turn a good day into a hungry one.
+	if state != S.LEAVE:
+		hunger = minf(1.0, hunger + dt / 220.0)
+		thirst = minf(1.0, thirst + dt / 200.0)
+		bladder = minf(1.0, bladder + dt / 200.0)
+	if state != S.USE and state != S.RIDE and state != S.LEAVE:
 		energy = maxf(0.0, energy - _tire * dt * (2.5 if state == S.FLEE else 1.0))
 	if _litter_t >= 0.0 and not hidden:
 		_litter_t -= dt
-		if _litter_t < 0.0:
+		# The wrapper goes in a bin unless the bins are overflowing (too few cleaners).
+		if _litter_t < 0.0 and Game.staff != null and randf() < Game.staff.litter_pressure:
 			Game.map.add_litter(Game.map.world_to_cell(position), 0.3)
 	_tick -= dt
 	if _tick <= 0.0:
@@ -248,7 +256,7 @@ func _process(delta: float) -> void:
 
 func _think(tdt: float) -> void:
 	var map := Game.map
-	var storming := Game.events != null and Game.events.storm > 0.5
+	var storming := Game.events != null and Game.events.is_stormy()
 	# Overnight guests come down to breakfast keen to see more.
 	if Game.day != _last_day:
 		_last_day = Game.day
@@ -290,7 +298,8 @@ func _think(tdt: float) -> void:
 			var bonus := 2.0 if state == S.RIDE else map.viewing_bonus(map.world_to_cell(position))
 			if bonus > 1.0 and state != S.RIDE:
 				thoughts["platform"] = true
-			excitement = minf(1.2, excitement + gain * 0.012 * bonus * _thrill * tdt * (1.0 - excitement / 1.2))
+			var cap := excitement_cap()
+			excitement = minf(cap, excitement + gain * 0.012 * bonus * _thrill * tdt * maxf(0.0, 1.0 - excitement / cap))
 	if not hidden and state != S.RIDE:
 		var c := map.world_to_cell(position)
 		# Litter: what's underfoot shapes their view of the park's upkeep.
@@ -302,7 +311,7 @@ func _think(tdt: float) -> void:
 				thoughts["dirty"] = true
 		elif dirt < 0.1:
 			thoughts.erase("dirty")
-		if randf() < 0.004:
+		if Game.staff != null and randf() < 0.006 * Game.staff.litter_pressure:
 			map.add_litter(c, 0.15)
 		if not _saw_garden:
 			for b in Game.buildings:
@@ -311,17 +320,27 @@ func _think(tdt: float) -> void:
 					thoughts["garden"] = true
 					break
 	if storming and state != S.RIDE and not hidden and not _sheltered():
-		_soaked += tdt
+		# A severe storm soaks them through in half the time an ordinary one takes.
+		_soaked += tdt * Game.events.storm / 0.7
 		if _soaked > 15.0:
 			thoughts["storm"] = true
-	if hunger > 0.78 and _no_food:
-		thoughts["no_food"] = true
-	if thirst > 0.78 and _no_drink:
-		thoughts["no_drink"] = true
-	if bladder > 0.78 and _no_restroom:
-		thoughts["no_restroom"] = true
-	if energy < 0.2 and _no_seat:
-		thoughts["no_seat"] = true
+	# Every need that costs happiness leaves a comment saying why: nothing to
+	# be had at all, or (when they were on their way to one) too far to walk.
+	# ("Too far" waits until the need is really biting: a guest who got a bit
+	# hungry on the safari and then ate has nothing to complain about.)
+	if hunger > (0.78 if _no_food else 0.9):
+		thoughts["no_food" if _no_food else "far_food"] = true
+	if thirst > (0.78 if _no_drink else 0.9):
+		thoughts["no_drink" if _no_drink else "far_drink"] = true
+	if bladder > (0.78 if _no_restroom else 0.9):
+		thoughts["no_restroom" if _no_restroom else "far_restroom"] = true
+	if energy < (0.2 if _no_seat else 0.08):
+		thoughts["no_seat" if _no_seat else "far_seat"] = true
+	# A pressing need interrupts a stroll (not a trip to somewhere in particular).
+	_need_t -= tdt
+	if state == S.WALK and _goal_building == null and _need_t <= 0.0 and (hunger > 0.65 or thirst > 0.65 or bladder > 0.65 or energy < 0.25):
+		_need_t = 15.0
+		_seek_needs()
 	_update_happiness()
 	if state == S.WALK or state == S.PAUSE:
 		if not staying and not _considered_resort and time_in_park > max_time * 0.7:
@@ -335,15 +354,15 @@ func _think(tdt: float) -> void:
 
 func _update_happiness() -> void:
 	var e := minf(excitement, 1.0)
-	parts["Dinosaurs"] = 0.55 * e
+	parts["Dinosaurs"] = Game.DINO_HAPPINESS * e
 	var needs := maxf(0.0, hunger - 0.7) + maxf(0.0, thirst - 0.7) + maxf(0.0, bladder - 0.7) + maxf(0.0, 0.25 - energy)
-	parts["Amenities"] = amenity + (0.03 if _saw_garden else 0.0) - needs * 0.8
+	parts["Amenities"] = minf(Game.AMENITY_HAPPINESS, amenity + (0.03 if _saw_garden else 0.0)) - needs * Game.NEEDS_PENALTY
 	var value := 0.0
 	if time_in_park > 45.0:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
 		# to 180% for a thrilling one, plus a bit for a safari ride.
 		var worth := Game.FEE_ANCHOR * (0.4 + 1.4 * e + (0.24 if rode_tour else 0.0))
-		value = clampf((worth - Game.entrance_fee) / (Game.FEE_ANCHOR * 2.4), -0.25, 0.1)
+		value = clampf((worth - Game.entrance_fee) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
 		if value <= -0.08:
 			thoughts["expensive"] = true
 			thoughts.erase("value")
@@ -353,17 +372,24 @@ func _update_happiness() -> void:
 	# Each kind of overpriced purchase takes a little off.
 	value -= minf(0.12, 0.04 * _gripes.size())
 	parts["Value"] = value
-	parts["Safety"] = -fear * 0.8 - (0.1 if _saw_dead else 0.0) - (0.04 if _saw_sick else 0.0)
-	parts["Weather"] = -0.15 * minf(1.0, _soaked / 15.0)
-	var crowd := -clampf((Game.crowding - 1.5) * 0.1, 0.0, 0.12)
-	if crowd < -0.05:
+	parts["Safety"] = -fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0)
+	parts["Weather"] = -Game.STORM_PENALTY * minf(1.0, _soaked / 15.0)
+	var crowd := -clampf((Game.crowding - Game.CROWD_START) * 0.06, 0.0, Game.CROWD_PENALTY)
+	if crowd < -0.03:
 		thoughts["crowded"] = true
 	parts["Crowding"] = crowd
-	parts["Cleanliness"] = -0.18 * clampf(dirt * 1.5, 0.0, 1.0)
+	parts["Cleanliness"] = -Game.LITTER_PENALTY * clampf(dirt * 1.5, 0.0, 1.0)
 	var total := Game.BASE_HAPPINESS
 	for k: String in parts:
 		total += float(parts[k])
 	happiness = clampf(total, 0.0, 1.0)
+
+
+## How excited dinosaurs can make this guest (museums and tours add on top).
+## One species, however many animals, only goes so far: the ceiling rises
+## with each further species they have watched, and is reached at four.
+func excitement_cap() -> float:
+	return 1.2 * clampf(0.55 + 0.15 * (species_seen().size() - 1), 0.55, 1.0)
 
 
 func _sheltered() -> bool:
@@ -431,12 +457,15 @@ func _pay(b: Building, amount: int) -> void:
 func _finish_wait() -> void:
 	if state == S.USE and _goal_building != null and is_instance_valid(_goal_building):
 		var b := _goal_building
-		var serves: String = b.data.get("serves", "")
+		var serves: String = _use if _use != "" else String(b.data.get("serves", ""))
 		var ok := not b.broken
-		if ok and b.is_priced() and serves != "room":
-			ok = b.price <= cash
+		var cost := b.price
+		if _use != "":
+			cost = int(b.data.get("meal_price", 0)) if _use == "meal" else 0
+		if ok and cost > 0 and serves != "room":
+			ok = cost <= cash
 			if ok:
-				_pay(b, b.price)
+				_pay(b, cost)
 		if ok:
 			match serves:
 				"hunger":
@@ -489,28 +518,12 @@ func _finish_wait() -> void:
 
 func _choose_destination() -> void:
 	var map := Game.map
-	if energy < 0.3:
+	if _seek_needs():
+		return
+	if Game.events != null and Game.events.is_stormy() and not _sheltered():
 		if staying and is_instance_valid(room) and _go_to(room):
 			return
-		if _go_to_service(["rest", "meal"]):
-			return
-		_no_seat = true
-	if hunger > 0.6:
-		if _go_to_service(["hunger", "meal"]):
-			return
-		_no_food = true
-	if thirst > 0.6:
-		if _go_to_service(["thirst", "meal"]):
-			return
-		_no_drink = true
-	if bladder > 0.6:
-		if _go_to_service(["bladder"]):
-			return
-		_no_restroom = true
-	if Game.events != null and Game.events.storm > 0.5 and not _sheltered():
-		if staying and is_instance_valid(room) and _go_to(room):
-			return
-		if _go_to_building("kind", "shelter"):
+		if _go_to_building("kind", "shelter") or _go_to_building("kind", "resort"):
 			return
 	if not _bought_souvenir and excitement > 0.45 and randf() < 0.5 and _go_to_service(["souvenir"]):
 		return
@@ -522,13 +535,19 @@ func _choose_destination() -> void:
 	if ids.is_empty():
 		_exit_park()
 		return
-	# Look at a few random spots and favour the one with the most dinosaurs in view.
+	# Mostly they make for an exhibit (they have a park map); otherwise they stroll.
+	if randf() < 0.75:
+		var spot := _exhibit_spot()
+		if spot != ParkMap.NO_CELL and _route_to_cell(spot):
+			return
+	# Look at a few random spots and favour the one with the most dinosaurs in
+	# view, and nearer ones over a trek across the park.
 	var best := -1
-	var best_score := -1.0
+	var best_score := -INF
 	for k in 4:
 		var id := int(ids[randi() % ids.size()])
 		var p := map.cell_center(map.cell_of(id))
-		var score := randf() * 0.5
+		var score := randf() * 0.5 - position.distance_to(p) * 0.006
 		for d in Game.dinosaurs:
 			if not d.dead and p.distance_to(d.position) < 30.0:
 				score += 1.0
@@ -540,6 +559,71 @@ func _choose_destination() -> void:
 		_wait = 2.0
 
 
+## Heads for whatever they need most (a seat, food, a drink, a restroom).
+## False if nothing presses, or nothing that would help can be reached.
+func _seek_needs() -> bool:
+	_use = ""
+	if energy < 0.3:
+		if staying and is_instance_valid(room) and _go_to(room):
+			return true
+		if _go_to_service(["rest", "meal"]):
+			return true
+		_no_seat = true
+	if hunger > 0.6:
+		if _go_to_service(["hunger", "meal"]):
+			return true
+		_no_food = true
+	if thirst > 0.6:
+		if _go_to_service(["thirst", "meal"]):
+			return true
+		_no_drink = true
+	if bladder > 0.6:
+		if _go_to_service(["bladder"]):
+			return true
+		_no_restroom = true
+	return false
+
+
+## A path tile with a good view of a dinosaur: of three animals picked at
+## random, one of a species they haven't watched yet if possible, else the
+## nearest. Beside a viewing platform if the animal has one near. NO_CELL if
+## no dinosaur can be seen from the paths.
+func _exhibit_spot() -> Vector2i:
+	var map := Game.map
+	var pick: Dinosaur = null
+	var pick_score := -INF
+	var n := Game.dinosaurs.size()
+	if n == 0:
+		return ParkMap.NO_CELL
+	for k in 3:
+		var d := Game.dinosaurs[randi() % n]
+		if d.dead or d.loose or d.carried:
+			continue
+		var score := -position.distance_to(d.position) * 0.01 + randf() * 0.3
+		if float(_seen.get(d.species, 0.0)) <= 5.0:
+			score += 2.0
+		if score > pick_score:
+			pick_score = score
+			pick = d
+	if pick == null:
+		return ParkMap.NO_CELL
+	var spots: Array[Vector2i] = []
+	for b in Game.buildings:
+		if b.data.get("kind", "") == "viewing" and b.center().distance_to(pick.position) < VIEW_RANGE:
+			spots.append_array(map.access_cells(b, "visitor"))
+	if not spots.is_empty() and randf() < 0.7:
+		return spots[randi() % spots.size()]
+	# Somewhere along the paths near the animal, not always the very closest tile.
+	var near := Vector2(pick.cell()) + Vector2(randf_range(-5.0, 5.0), randf_range(-5.0, 5.0))
+	var id := map.visitor_graph.get_closest_point(near)
+	if id < 0:
+		return ParkMap.NO_CELL
+	var c := map.cell_of(id)
+	if map.cell_center(c).distance_to(pick.position) > VIEW_RANGE * 0.8:
+		return ParkMap.NO_CELL
+	return c
+
+
 ## Heads for the nearest working building serving one of `serves` whose price
 ## they accept. Broken-down buildings are skipped (and remembered).
 func _go_to_service(serves: Array) -> bool:
@@ -547,12 +631,18 @@ func _go_to_service(serves: Array) -> bool:
 	var best: Building = null
 	var best_cell := Vector2i.ZERO
 	var best_d := INF
+	var best_use := ""
 	var saw_broken := false
 	for b in Game.buildings:
-		if not serves.has(String(b.data.get("serves", ""))):
-			continue
-		if b.data.get("kind", "") == "resort":
-			continue
+		# Its main service, or one of its extras (the resort's restaurant, restrooms and lounge).
+		var use := ""
+		if not serves.has(String(b.data.get("serves", ""))) or b.data.get("kind", "") == "resort":
+			for extra: String in b.data.get("also", []):
+				if serves.has(extra):
+					use = extra
+					break
+			if use == "" or (use == "meal" and int(b.data.get("meal_price", 0)) > cash):
+				continue
 		if b.data.get("kind", "") == "tour" and not b.tour_open:
 			continue
 		if b.broken:
@@ -572,11 +662,13 @@ func _go_to_service(serves: Array) -> bool:
 			best_d = d
 			best = b
 			best_cell = c
+			best_use = use
 	if best == null and saw_broken:
 		thoughts["broken"] = true
-	if best == null or not _accepts_price(best) or not _route_to_cell(best_cell):
+	if best == null or (best_use == "" and not _accepts_price(best)) or not _route_to_cell(best_cell):
 		return false
 	_goal_building = best
+	_use = best_use
 	return true
 
 
@@ -670,7 +762,12 @@ func _arrive() -> void:
 		_:
 			if _goal_building != null and is_instance_valid(_goal_building):
 				var b := _goal_building
-				match b.data.get("kind", ""):
+				var kind: String = b.data.get("kind", "")
+				var serves: String = _use if _use != "" else String(b.data.get("serves", ""))
+				# A day guest ducking into the resort out of the rain just waits in the lobby.
+				if kind == "resort" and _use == "" and room != b:
+					kind = "shelter"
+				match kind:
 					"tour":
 						state = S.QUEUE
 						_wait = 80.0
@@ -684,10 +781,10 @@ func _arrive() -> void:
 						state = S.USE
 						_wait = 4.0
 						activity = "At the %s" % b.display_name()
-						match String(b.data.get("serves", "")):
+						match serves:
 							"meal":
 								_wait = 10.0
-								activity = "Eating at the Restaurant"
+								activity = "Eating at the %s" % b.display_name()
 							"rest":
 								_wait = 10.0
 								activity = "Sitting down for a rest"

@@ -67,7 +67,10 @@ static func report() -> Dictionary:
 	var attraction := base * variety
 	var rating_f := lerpf(0.4, 1.4, Game.rating / 5.0) if Game.has_rating() else 0.8
 	var price_f := clampf(1.6 - Game.entrance_fee / (Game.FEE_ANCHOR * 1.3), 0.1, 1.3)
-	var storm_f := 0.3 if Game.events != null and Game.events.storm > 0.5 else 1.0
+	# A storm keeps people at home (a severe one most of them); a shower doesn't.
+	var storm_f := 1.0
+	if Game.events != null and Game.events.is_stormy():
+		storm_f = 0.3 if Game.events.severity >= Events.SEVERE_MIN else 0.55
 	return {
 		"dinos": dinos, "base": base, "species": species, "variety": variety,
 		"attraction": attraction,

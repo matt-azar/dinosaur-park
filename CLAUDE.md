@@ -32,6 +32,12 @@ An original dinosaur park management game (Godot 4, GDScript, full 3D).
 - New parks start with no entrance and the Park Entrance tool active; `BuildTool.place_entrance()` moves it and sets `map.entrance_cell` (the cell in front of its gate, `Building.front_cell`). `--demo` places it at `main.LANDING`.
 - Dinosaurs drink only from water reachable inside their region (`map.region_shore`); the Dig Pond terrain tool makes water.
 - Save = JSON in `user://saves/`; load sets `Game.pending_load` and reloads the scene. Visitors are not saved.
+- Rating: a guest's happiness (0..1, x 5 = stars) is `Game.BASE_HAPPINESS` plus the parts in `Visitor._update_happiness`, weighted by the `*_HAPPINESS` / `*_PENALTY` constants in `Game`. Every penalty must leave a thought, and `Game.rating_advice()` (Feedback window, `--feedback`) must be able to say what to do about it. Needs stop growing once a guest heads for the exit; guests make for exhibits (`_exhibit_spot`), and one species only excites them about halfway (`excitement_cap`).
+- Guests walk about 340 m in a whole day: anything they need must be near, and a big park is not walkable end to end.
+- Litter appears only when guests outnumber what the cleaners can handle (`Staff.cleaning_capacity`, `litter_pressure`).
+- Storms have a `severity` (shower, storm, severe); test `Events.is_stormy()`, not `weather == "storm"`.
+- A building's `"also"` list gives extra services any guest may use (the resort: meal, restroom, rest); `Visitor._use` says which one they came for.
+- With a terrain, tree or bulldoze tool the mouse wheel sets the brush size (`BuildTool.terrain_size`, `paint_size`); Ctrl + wheel zooms.
 - New state must be added to the owner's `to_dict()/from_dict()` (or `load_dict`) and, if it matters, to `_checksum()` in `main.gd`.
 - GDScript: `:=` cannot infer from Variant (use typed loops and explicit types); do not name a Node member `ready`; do not capture nodes that may be freed in timer lambdas.
 
@@ -44,6 +50,8 @@ An original dinosaur park management game (Godot 4, GDScript, full 3D).
 - Heads: the skull is a `loft` with a narrow top (`top` ring value), the lower jaw is fitted under it by `jaw_under` so the upper lip overhangs; keep skull lengths true to the animal (an over-long skull reads as a crocodile).
 - `--models[=idle|walk|run|graze|roar|sleep]` lines the species up on open ground, 11 m apart, and prints `MODELS at cell (x, z)` to aim `--cam` at (`--only=SPECIES[,SPECIES]` for some, `--turn=RADIANS` to face them another way; `--turn=1.1` with a camera yaw of 0 gives a three-quarter side view); `--cam=x,z,yaw,pitch,dist[,height]` aims above the ground.
 
+`handoff.md` holds the plan for the features still to build (R&D unlocks, fence kinds, roads, bridges, buses, families, viewing tower and dome, building detail, walk mode) and the measurements behind it.
+
 ## Testing
 Headless simulation (prints a `DAY` line per game day):
 
@@ -51,7 +59,7 @@ Headless simulation (prints a `DAY` line per game day):
 
 Economy: tune against `--scratch` (a starter park bought at full price, dinosaurs hatched from paid eggs), never against `--demo` (a free, pre-built showcase park for visual and system tests). Target: a starter park is clearly profitable by day 3 and pays back its cost within about a week.
 
-Other flags: `--cells=N` (map size), `--mapimg=PATH` (saves the minimap picture of the island: the quick way to look at generated terrain), `--bench`, `--scrolltest`, `--scratch`, `--breach` (escape and ranger recapture), `--storm`, `--sick`, `--research` (expeditions and hatching), `--savetest=3000` (must print `SAVETEST PASS`), `--juveniles`, `--drypen` (no pond in the predator pen: thirst warning, then dehydration), `--move-entrance`, `--crowd=N` (frame-time test), `--select=guest|TYPE`, `--window=park|feedback|finances|dinos|research|goals|menu` (`--menutab=N`), `--tool=building:TYPE`, `--zoo` (one of each species, model check), `--preset=N` (applies and saves a graphics preset; screenshots print `RENDER draws=...`).
+Other flags: `--cells=N` (map size), `--mapimg=PATH` (saves the minimap picture of the island: the quick way to look at generated terrain), `--bench`, `--scrolltest`, `--scratch`, `--breach` (escape and ranger recapture), `--storm`, `--sick`, `--research` (expeditions and hatching), `--savetest=3000` (must print `SAVETEST PASS`), `--juveniles`, `--drypen` (no pond in the predator pen: thirst warning, then dehydration), `--move-entrance`, `--crowd=N` (frame-time test), `--select=guest|TYPE`, `--window=park|feedback|finances|dinos|research|goals|menu` (`--menutab=N`), `--tool=building:TYPE`, `--zoo` (one of each species, model check), `--load=SLOT` (start from a save: the way to test against a real, big park), `--brushtest` (must print `BRUSHTEST PASS`), `--noplatform` (with `--scratch`), `--preset=N` (applies and saves a graphics preset; screenshots print `RENDER draws=...`).
 
 Screenshot (software rendering is about 3 fps, keep frames near 130, and run one at a time):
 

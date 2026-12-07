@@ -417,6 +417,7 @@ func _build_corner_tools(root: Control) -> void:
 		"Left-click: inspect anything (with any tool). Double-click: follow it.",
 		"Right-click: use the build tool. Esc: back to inspecting.",
 		"Left-drag or WASD: pan.   Mouse wheel: zoom.",
+		"With a terrain, tree or bulldoze tool the wheel sets the brush size; Ctrl + wheel zooms.",
 		"Ctrl + left-drag (or middle-drag): turn and tilt.   Q / E: turn.   Z / C: tilt.",
 		"V: top-down view.   Home: reset the view.   R: rotate a building.",
 		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.   M: map.",
@@ -786,6 +787,9 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		"cleaning":
 			var stats := Game.map.litter_stats()
 			_text(body, "%d%% of path tiles are littered" % roundi(stats.y * 100.0), WARN if stats.y > 0.1 else GOOD)
+			var can := Game.staff.cleaning_capacity()
+			var guests := Game.visitors.size()
+			_text(body, "Your %d cleaners keep the park clean for about %d guests (%d here now). Litter only appears beyond that." % [Game.staff.cleaners.size(), can, guests], WARN if guests > can else DIM)
 			for c in Game.staff.cleaners:
 				if c.home == b:
 					_text(body, "  %s: %s" % [c.display_name, c.status], DIM)
@@ -801,14 +805,38 @@ func _fill_feedback(body: VBoxContainer) -> void:
 	if n == 0:
 		_text(body, "No guests have left yet. Their opinions will appear here.", DIM)
 		return
-	_text(body, "Park rating %.1f / 5, from the last %d guests to leave." % [Game.rating, mini(n, 50)])
-	_text(body, "What makes up the average guest's happiness:", DIM)
+	_text(body, "Park rating %.1f / 5: the average of the stars the last %d guests to leave would give." % [Game.rating, mini(n, 50)])
+	var counts := Game.star_counts()
+	var hist: Array[String] = []
+	for k in range(4, -1, -1):
+		hist.append("%d star%s: %d" % [k + 1, "" if k == 0 else "s", counts[k]])
+	_text(body, "   ".join(hist), DIM)
+	_text(body, "A guest with no complaints who saw no dinosaurs gives %.1f stars. Thrilling dinosaurs add up to %.2f, amenities up to %.1f, good value up to %.1f; problems take stars away." % [
+		Game.BASE_HAPPINESS * 5.0, Game.DINO_HAPPINESS * 5.0, Game.AMENITY_HAPPINESS * 5.0, Game.VALUE_HAPPINESS * 5.0], DIM)
+	var advice := Game.rating_advice()
+	_text(body, "")
+	if advice.is_empty():
+		_text(body, "Guests have nothing to complain about.", GOOD)
+	else:
+		_text(body, "Where stars are being lost, biggest first:", DIM)
+		for a: Array in advice:
+			var row := HBoxContainer.new()
+			body.add_child(row)
+			var lost := _label(row, "-%.1f" % float(a[0]))
+			lost.custom_minimum_size = Vector2(44, 0)
+			lost.modulate = BAD if float(a[0]) >= 0.4 else WARN
+			lost.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			var why := _label(row, String(a[1]))
+			why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			why.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_text(body, "")
+	_text(body, "What makes up the average guest's stars:", DIM)
 	var parts: Dictionary = s["parts"]
 	_signed_row(body, "Just being here", Game.BASE_HAPPINESS)
 	for p in Game.PARTS:
 		_signed_row(body, p, float(parts[p]))
 	_text(body, "")
-	_text(body, "What guests are saying:", DIM)
+	_text(body, "What guests are saying (share of guests; a comment is not a score: see above for what each costs):", DIM)
 	for t: Array in s["thoughts"]:
 		var key: String = t[0]
 		_text(body, "%3d%%  %s" % [int(round(float(t[1]) * 100.0)), Game.thought_text(key)], GOOD if Game.thought_is_good(key) else BAD)
@@ -958,7 +986,7 @@ func _process(delta: float) -> void:
 	_money.modulate = BAD if Game.money < 0 else Color.WHITE
 	var minutes := int(Game.day_time * 16.0 * 60.0) + 6 * 60
 	_clock.text = "Day %d  %02d:%02d  %s" % [Game.day, minutes / 60, minutes % 60, Game.events.weather_name()]
-	_clock.modulate = WARN if Game.events.weather == "storm" else Color.WHITE
+	_clock.modulate = WARN if Game.events.is_stormy() else Color.WHITE
 	_guests.text = "Guests %d" % Game.visitors.size()
 	_rating.text = "Rating %.1f" % Game.rating if Game.has_rating() else "Rating -"
 	_rating.modulate = Color.WHITE if not Game.has_rating() else (GOOD if Game.rating >= 3.5 else (WARN if Game.rating >= 2.0 else BAD))

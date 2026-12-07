@@ -10,11 +10,20 @@ extends Node
 
 const CREW := {"ranger": 2, "maintenance": 2, "tour": 1}
 const CLEANERS_PER_HUT := 2
+## Litter: guests use the bins, and the bins cope, as long as there are enough
+## cleaners to empty them. A park manages FREE_GUESTS guests with no cleaners at
+## all, and every cleaner looks after GUESTS_PER_CLEANER more. Beyond that the
+## bins overflow and guests start dropping litter (`litter_pressure` > 0).
+const FREE_GUESTS := 30
+const GUESTS_PER_CLEANER := 45
 
 var vehicles: Array[Vehicle] = []
 var cleaners: Array[Cleaner] = []
 var manual_tranq: Array[Dinosaur] = []
 var returned := 0   # escapees brought home, for objectives and tests
+## 0 while the cleaners keep up; rises to 1 as guests outnumber what they can
+## handle by half again. Scales how much litter guests drop.
+var litter_pressure := 0.0
 
 var _tick := 0.0
 
@@ -27,6 +36,8 @@ func _process(delta: float) -> void:
 	if _tick <= 0.0:
 		_tick = 0.5
 		_sync()
+		var capacity := cleaning_capacity()
+		litter_pressure = clampf((Game.visitors.size() - capacity) / (capacity * 0.5), 0.0, 1.0)
 		_assign("ranger", _ranger_jobs())
 		_assign("maintenance", _maintenance_jobs())
 
@@ -37,6 +48,11 @@ func count(kind: String) -> int:
 		if v.kind == kind:
 			n += 1
 	return n
+
+
+## How many guests the park's cleaners can keep the paths clean for.
+func cleaning_capacity() -> int:
+	return FREE_GUESTS + GUESTS_PER_CLEANER * cleaners.size()
 
 
 func ranger_count() -> int:

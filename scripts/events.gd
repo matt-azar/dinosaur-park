@@ -2,8 +2,25 @@ class_name Events
 extends Node
 ## Weather (clear, cloudy, storm, with lightning that damages fences),
 ## dinosaur illness, and the park's objectives.
+##
+## Storms are rare (about one every nine or ten days, never in the first two
+## days and never within STORM_GAP_DAYS of the last) and come in three
+## strengths, set by `severity`:
+##   rain shower   (below SHOWER_MAX): wet and grey, but nobody minds;
+##   storm         guests want shelter, fewer arrive, dinosaurs are uneasy,
+##                 the odd lightning strike weakens a fence;
+##   severe storm  (SEVERE_MIN and up): longer, with frequent, harder strikes.
+## `storm` eases towards the severity, so code that asks `storm > 0.5` ("is it
+## bad enough to matter?") is false all through a shower.
+
+const STORM_CHANCE := 0.3       # that a cloudy spell turns to rain, when one is allowed
+const STORM_GAP_DAYS := 5       # clear days guaranteed after a storm
+const FIRST_STORM_DAY := 3
+const SHOWER_MAX := 0.5
+const SEVERE_MIN := 0.85
 
 var weather := "clear"
+var severity := 0.0  # strength of the current (or coming) storm, 0.3..1
 var storm := 0.0     # 0..1, eased storm intensity (drives visuals and behaviour)
 var cloud := 0.0     # 0..1, eased overcast
 var flash := 0.0     # lightning flash brightness, fades in real time
@@ -11,6 +28,7 @@ var completed := {}  # objective id -> true
 
 var _left := 200.0
 var _next := "clear"
+var _last_storm_day := -100
 var _warned := false
 var _bolt := 6.0
 var _ill_t := 10.0
@@ -23,7 +41,8 @@ func _ready() -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"weather": weather, "left": _left, "next": _next, "completed": completed.keys()}
+	return {"weather": weather, "left": _left, "next": _next, "completed": completed.keys(),
+		"severity": severity, "last_storm_day": _last_storm_day}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -33,19 +52,55 @@ func from_dict(d: Dictionary) -> void:
 	completed.clear()
 	for id: String in d.get("completed", []):
 		completed[id] = true
-	storm = 1.0 if weather == "storm" else 0.0
+	severity = float(d.get("severity", 0.7))
+	_last_storm_day = int(d.get("last_storm_day", -100))
+	storm = severity if weather == "storm" else 0.0
 	cloud = 0.0 if weather == "clear" else 1.0
 
 
 func weather_name() -> String:
+	if weather == "storm":
+		return storm_name().capitalize()
 	return weather.capitalize()
 
 
-func force_storm(duration := 60.0) -> void:
+## What to call a storm of the current severity.
+func storm_name() -> String:
+	return "rain shower" if severity < SHOWER_MAX else ("severe storm" if severity >= SEVERE_MIN else "storm")
+
+
+## True while the weather is bad enough to bother guests and animals.
+func is_stormy() -> bool:
+	return storm > 0.5
+
+
+func force_storm(duration := 60.0, strength := 0.75) -> void:
 	weather = "storm"
+	severity = strength
 	_left = duration
 	_next = "cloudy"
-	Game.post("A storm has hit the park!", "warn")
+	_last_storm_day = Game.day
+	_announce_storm()
+
+
+## Picks how strong the next storm will be: half are only showers, about one
+## in eight is severe.
+func _roll_severity() -> float:
+	var r := randf()
+	if r < 0.5:
+		return randf_range(0.3, 0.45)
+	if r < 0.87:
+		return randf_range(0.6, 0.8)
+	return randf_range(0.9, 1.0)
+
+
+func _announce_storm() -> void:
+	if severity < SHOWER_MAX:
+		Game.post("A rain shower is passing over the park.")
+	elif severity >= SEVERE_MIN:
+		Game.post("A severe storm has hit the park! Expect lightning damage to fences.", "alert")
+	else:
+		Game.post("A storm has hit the park!", "warn")
 
 
 func _process(delta: float) -> void:
@@ -54,17 +109,18 @@ func _process(delta: float) -> void:
 	if dt <= 0.0:
 		return
 	_left -= dt
-	if _next == "storm" and not _warned and _left < 25.0:
+	if _next == "storm" and not _warned and _left < 25.0 and severity >= SHOWER_MAX:
 		_warned = true
-		Game.post("A storm is approaching. Guests will want shelter.", "warn")
+		Game.post("A %s is approaching. Guests will want shelter." % storm_name(), "warn")
 	if _left <= 0.0:
 		_advance_weather()
-	storm = move_toward(storm, 1.0 if weather == "storm" else 0.0, dt / 8.0)
+	storm = move_toward(storm, severity if weather == "storm" else 0.0, dt / 8.0)
 	cloud = move_toward(cloud, 0.0 if weather == "clear" else 1.0, dt / 10.0)
-	if weather == "storm" and storm > 0.6:
+	if weather == "storm" and storm > 0.55:
 		_bolt -= dt
 		if _bolt <= 0.0:
-			_bolt = randf_range(5.0, 11.0)
+			# Lightning comes thick and fast in a severe storm, now and then in an ordinary one.
+			_bolt = randf_range(5.0, 11.0) * (0.6 if severity >= SEVERE_MIN else 1.6)
 			_lightning()
 	_ill_t -= dt
 	if _ill_t <= 0.0:
@@ -88,19 +144,24 @@ func _advance_weather() -> void:
 			_next = "cloudy" if randf() < 0.65 else "clear"
 		"cloudy":
 			_left = randf_range(60.0, 140.0)
-			# No storms on the first day, to give a new park time to settle.
-			_next = "storm" if was != "storm" and Game.day > 1 and randf() < 0.4 else "clear"
+			# No storms in a new park's first days, and a good spell of calm after each one.
+			var allowed := was != "storm" and Game.day >= FIRST_STORM_DAY and Game.day - _last_storm_day > STORM_GAP_DAYS
+			_next = "storm" if allowed and randf() < STORM_CHANCE else "clear"
+			if _next == "storm":
+				severity = _roll_severity()
 		"storm":
-			_left = randf_range(45.0, 80.0)
+			_left = randf_range(40.0, 70.0) * (1.5 if severity >= SEVERE_MIN else 1.0)
 			_next = "cloudy"
-			Game.post("A storm has hit the park!", "warn")
-	if was == "storm":
+			_last_storm_day = Game.day
+			_announce_storm()
+	if was == "storm" and severity >= SHOWER_MAX:
 		Game.post("The storm has passed.", "good")
 
 
 func _lightning() -> void:
 	flash = 1.0
-	if randf() > 0.4:
+	var severe := severity >= SEVERE_MIN
+	if randf() > (0.5 if severe else 0.25):
 		return
 	var edges := Game.map.all_fence_edges()
 	if edges.is_empty():
@@ -109,7 +170,7 @@ func _lightning() -> void:
 	# A strike weakens a sound fence; it takes a second strike on the same
 	# section (or an angry dinosaur) to break through.
 	var rangers := Game.count_buildings("maintenance") > 0
-	if Game.map.damage_fence(e, randf_range(120.0, 260.0)):
+	if Game.map.damage_fence(e, randf_range(120.0, 260.0) * (1.3 if severe else 0.8)):
 		Game.post("Lightning destroyed a section of fence!", "alert")
 		if not rangers:
 			Game.post("With no Maintenance Workshop, nobody will fix it: drag the Fence tool over the gap to rebuild it.", "warn")
@@ -139,10 +200,11 @@ func _check_litter() -> void:
 	var stats := Game.map.litter_stats()
 	if stats.y > 0.12 and _litter_warned_day != Game.day:
 		_litter_warned_day = Game.day
+		var can := Game.staff.cleaning_capacity()
 		if Game.count_buildings("cleaning") == 0:
-			Game.post("Litter is piling up on the paths and guests don't like it. Build a Cleaning Hut.", "warn")
+			Game.post("The bins are overflowing: %d guests is more than a park without cleaners can cope with (about %d). Build a Cleaning Hut." % [Game.visitors.size(), can], "warn")
 		else:
-			Game.post("The cleaners can't keep up with the litter. Build another Cleaning Hut.", "warn")
+			Game.post("The cleaners can't keep up: %d guests, and your %d cleaners manage about %d. Build another Cleaning Hut." % [Game.visitors.size(), Game.staff.cleaners.size(), can], "warn")
 
 
 func _roll_illness(seconds: float) -> void:

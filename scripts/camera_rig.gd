@@ -7,6 +7,8 @@ extends Node3D
 ## A left press only becomes a drag after the mouse moves a few pixels, so a
 ## plain click still reaches the build tool as "inspect" (see `was_dragged`).
 ##   Zoom:   mouse wheel, + / -        Top-down view: V        Reset view: Home
+## (While an area tool is active BuildTool takes the plain wheel to resize its
+## brush; Ctrl + wheel still zooms.)
 
 const MIN_PITCH := deg_to_rad(8.0)
 const MAX_PITCH := deg_to_rad(89.5)   # just short of straight down, so look_at stays stable

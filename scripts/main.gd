@@ -32,6 +32,9 @@ extends Node3D
 ##   --move-entrance     with --demo: move the entrance to the west side
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research or menu
 ##   --scrolltest        scroll the Research window to the bottom and check it stays there through refreshes
+##   --load=SLOT         load a saved park at start (slot1, slot2, slot3, quick, test): for testing against a real park
+##   --brushtest         check the mouse wheel resizes an area tool's brush instead of zooming
+##   --noplatform        with --scratch: leave out the viewing platform (rating test)
 ##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
 
 var _scroll_bottom := -1
@@ -54,6 +57,39 @@ func _scroll_test() -> void:
 		var ok := _scroll_bottom > 0 and _scroll_worst <= 2
 		print("SCROLLTEST %s (moved up to %d px)" % ["PASS" if ok else "FAIL", _scroll_worst])
 		get_tree().quit()
+
+
+## --brushtest: the wheel must resize the brush of an area tool (and not zoom),
+## and zoom as usual with any other tool or with Ctrl held.
+func _brush_test() -> void:
+	var wheel := func(ctrl: bool) -> void:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_WHEEL_UP
+		ev.pressed = true
+		ev.ctrl_pressed = ctrl
+		ev.position = Vector2(800, 300)
+		Input.parse_input_event(ev)
+	match _frame:
+		20:
+			build_tool.set_tool("raise")
+			Game.test_state = {"size": build_tool.terrain_size, "zoom": rig._want_distance}
+		25:
+			wheel.call(false)
+		30:
+			var resized: bool = build_tool.terrain_size == int(Game.test_state["size"]) + 1 and is_equal_approx(rig._want_distance, float(Game.test_state["zoom"]))
+			Game.test_state["a"] = resized
+			wheel.call(true)
+		35:
+			Game.test_state["b"] = rig._want_distance < float(Game.test_state["zoom"]) and build_tool.terrain_size == int(Game.test_state["size"]) + 1
+			build_tool.set_tool("path")
+			Game.test_state["zoom"] = rig._want_distance
+			wheel.call(false)
+		40:
+			var c: bool = rig._want_distance < float(Game.test_state["zoom"])
+			print("BRUSHTEST %s (wheel resizes: %s, ctrl+wheel zooms: %s, other tools zoom: %s)" % [
+				"PASS" if Game.test_state["a"] and Game.test_state["b"] and c else "FAIL", Game.test_state["a"], Game.test_state["b"], c])
+			Game.test_state = {}
+			get_tree().quit()
 
 
 ## Middle of the flat area the generator leaves at the south edge (set in _ready).
@@ -269,6 +305,9 @@ func _process(delta: float) -> void:
 			Game.entities.add_child(v)
 			Game.visitors.append(v)
 			v.position = map.cell_center(map.cell_of(int(map.visitor_graph.get_point_ids()[randi() % map.visitor_graph.get_point_count()])))
+	if _args.has("load") and not _loaded and _frame == 2:
+		SaveSystem.load_slot(String(_args["load"]), get_tree())
+		return
 	_update_sky(delta)
 	if _height_dirty:
 		_update_height_texture()
@@ -310,6 +349,8 @@ func _process(delta: float) -> void:
 		get_tree().quit()
 	if _args.has("scrolltest"):
 		_scroll_test()
+	if _args.has("brushtest"):
+		_brush_test()
 	if _args.has("simtest") and _frame >= int(_args["simtest"]):
 		_report_day(Game.day)
 		get_tree().quit()
@@ -890,7 +931,8 @@ func _build_scratch() -> void:
 	_buy_building("hatchery", Vector2i(cx + 3, 10), false)
 	_buy_building("food_stand", Vector2i(cx + 1, 14))
 	_buy_building("restroom", Vector2i(cx + 1, 18))
-	_buy_building("viewing_platform", Vector2i(cx - 1, 22) + Vector2i(1, 0))
+	if not _args.has("noplatform"):
+		_buy_building("viewing_platform", Vector2i(cx - 1, 22) + Vector2i(1, 0))
 	_buy_building("drinks_stand", Vector2i(cx + 1, 16))
 	_buy_building("picnic_area", Vector2i(cx + 1, 20))
 	print("SCRATCH starter park cost $%d" % _scratch_spent)
@@ -1040,6 +1082,8 @@ func _report_day(day: int) -> void:
 				print("    %s (%s %s): %d nights: %s" % [v.display_name, v.age_group, v.origin, v.nights, "; ".join(v.stay_reasons)])
 	if _args.has("feedback"):
 		var s := Game.feedback_summary()
-		print("  parts: ", s["parts"])
+		print("  parts: ", s["parts"], " stars ", Game.star_counts())
+		for a: Array in Game.rating_advice():
+			print("  -%.1f %s" % [a[0], a[1]])
 		for t: Array in s["thoughts"]:
 			print("  %3d%% %s" % [int(float(t[1]) * 100.0), Game.thought_text(t[0])])

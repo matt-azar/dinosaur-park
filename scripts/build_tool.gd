@@ -9,6 +9,12 @@ signal tool_changed(tool: String)
 signal menu_requested
 
 const BRUSH_RADIUS := 2.5
+## Tools whose area the mouse wheel resizes: terrain brushes (a radius in grid
+## corners) and the painting tools (a radius in cells; 0 = one cell).
+const TERRAIN_TOOLS: Array[String] = ["raise", "lower", "flatten", "pond"]
+const PAINT_TOOLS: Array[String] = ["tree", "bulldoze"]
+const TERRAIN_SIZE_MAX := 10
+const PAINT_SIZE_MAX := 6
 const POND_DEPTH := -1.6
 ## Building kinds that guests (or cleaners) reach from a path.
 const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning"]
@@ -19,6 +25,8 @@ var tool := "select"
 var arg := ""              # building type or species, for those tools
 var move_target: Dinosaur  # for the "move" tool
 var rot := 0               # building rotation, in quarter turns
+var terrain_size := 2      # terrain brush size step (mouse wheel); 2 = BRUSH_RADIUS
+var paint_size := 0        # tree / bulldoze radius in cells (mouse wheel); 0 = one cell
 
 var _hover_valid := false
 var _hover_point := Vector3.ZERO
@@ -84,6 +92,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and tool != "select":
 			_update_hover(mb.position)
 			_on_press(mb.double_click)
+		elif mb.pressed and not mb.ctrl_pressed and not mb.shift_pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			# With an area tool the wheel resizes its area (Ctrl + wheel still zooms).
+			if resize_brush(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1):
+				get_viewport().set_input_as_handled()
 	elif event is InputEventKey:
 		var k := event as InputEventKey
 		if not k.pressed or k.echo:
@@ -102,6 +114,41 @@ func _unhandled_input(event: InputEvent) -> void:
 			_preview_key = ""
 		elif HOTKEYS.has(k.keycode):
 			set_tool(HOTKEYS[k.keycode])
+
+
+## Grows or shrinks the current tool's area. False if the tool has no area.
+func resize_brush(steps: int) -> bool:
+	if tool in TERRAIN_TOOLS:
+		terrain_size = clampi(terrain_size + steps, 0, TERRAIN_SIZE_MAX)
+	elif tool in PAINT_TOOLS:
+		paint_size = clampi(paint_size + steps, 0, PAINT_SIZE_MAX)
+	else:
+		return false
+	_preview_key = ""
+	return true
+
+
+## Radius of the terrain brush, in grid corners.
+func brush_radius() -> float:
+	return 1.0 + terrain_size * 0.75 + (0.5 if tool == "pond" else 0.0)
+
+
+## What one step of the terrain brush costs: in proportion to its area.
+func brush_cost() -> int:
+	var r := 1.0 + terrain_size * 0.75
+	return maxi(2, roundi(Game.COST_TERRAIN * r * r / (BRUSH_RADIUS * BRUSH_RADIUS)))
+
+
+## The cells the tree and bulldoze tools act on around the cursor.
+func _paint_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var r := paint_size
+	for dz in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var c := _hover_cell + Vector2i(dx, dz)
+			if dx * dx + dz * dz <= r * r + r and Game.map.in_bounds(c):
+				out.append(c)
+	return out
 
 
 func _process(delta: float) -> void:
@@ -180,19 +227,20 @@ func _on_release() -> void:
 func _apply_brush() -> void:
 	if not _hover_valid:
 		return
-	if not Game.spend(Game.COST_TERRAIN, "Construction", true):
+	if not Game.spend(brush_cost(), "Construction", true):
 		_dragging = false
 		return
 	var center := Vector2(_hover_point.x / Game.CELL, _hover_point.z / Game.CELL)
+	var radius := brush_radius()
 	match tool:
 		"raise":
-			Game.terrain.apply_brush(center, BRUSH_RADIUS, "raise", 0.35)
+			Game.terrain.apply_brush(center, radius, "raise", 0.35)
 		"lower":
-			Game.terrain.apply_brush(center, BRUSH_RADIUS, "lower", 0.35)
+			Game.terrain.apply_brush(center, radius, "lower", 0.35)
 		"flatten":
-			Game.terrain.apply_brush(center, BRUSH_RADIUS, "flatten", 0.5, _flatten_target)
+			Game.terrain.apply_brush(center, radius, "flatten", 0.5, _flatten_target)
 		"pond":
-			Game.terrain.apply_brush(center, BRUSH_RADIUS + 0.5, "flatten", 0.35, POND_DEPTH)
+			Game.terrain.apply_brush(center, radius, "flatten", 0.35, POND_DEPTH)
 
 
 func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
@@ -259,8 +307,15 @@ func _paint() -> void:
 	var map := Game.map
 	var c := _hover_cell
 	if tool == "tree":
-		if map.can_place_tree(c) and Game.spend(Game.COST_TREE, "Construction", true):
-			map.add_tree(c)
+		var planted := false
+		for pc in _paint_cells():
+			if map.can_place_tree(pc) and Game.spend(Game.COST_TREE, "Construction", true):
+				planted = map.add_tree(pc, false) or planted
+		if planted:
+			map.trees_changed.emit()
+		return
+	if paint_size > 0:
+		_bulldoze_area()
 		return
 	# Bulldoze: fence near the cursor first, then building, tree, track, path.
 	var e := map.fence_edge_near(_hover_point, 0.7)
@@ -286,6 +341,23 @@ func _paint() -> void:
 		map.remove_track(c)
 	elif map.path[map.idx_v(c)] == 1:
 		map.remove_path(c)
+
+
+## Clears fences, trees, track and paths in the brush's area. Buildings are only
+## demolished one at a time, by the single-cell brush, so a slip can't flatten a street.
+func _bulldoze_area() -> void:
+	var map := Game.map
+	for c in _paint_cells():
+		for e in map.cell_edges(c):
+			if map.edge_hp(e) > 0.0 or map.broken.has(e):
+				map.remove_fence(e)
+		var i := map.idx_v(c)
+		if map.tree[i] == 1:
+			map.remove_tree(c)
+		if map.is_track(c):
+			map.remove_track(c)
+		elif map.path[i] == 1:
+			map.remove_path(c)
 
 
 func _building_origin() -> Vector2i:
@@ -517,7 +589,7 @@ const NEUTRAL_COL := Color(1.0, 1.0, 1.0, 0.25)
 
 
 func _refresh_preview() -> void:
-	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [tool, arg, _hover_valid, _hover_cell, _hover_vertex, _dragging, _drag_cell, _drag_vertex, rot]
+	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d" % [tool, arg, _hover_valid, _hover_cell, _hover_vertex, _dragging, _drag_cell, _drag_vertex, rot, terrain_size, paint_size]
 	if key == _preview_key:
 		return
 	_preview_key = key
@@ -529,13 +601,8 @@ func _refresh_preview() -> void:
 			"select":
 				hint = "Click a dinosaur, guest, jeep or building to inspect it; double-click to follow. Drag to pan, Ctrl + drag to turn and tilt. Pick a build tool below, then right-click to use it."
 			"pond":
-				var r := ceili(BRUSH_RADIUS + 0.5)
-				for dz in range(-r, r):
-					for dx in range(-r, r):
-						var c := _hover_cell + Vector2i(dx, dz)
-						if map.in_bounds(c) and Vector2(c).distance_to(Vector2(_hover_cell)) <= BRUSH_RADIUS + 0.5:
-							_cell_quad(mb, c, Color(0.3, 0.6, 1.0, 0.45))
-				hint = "Dig a pond: hold the right button. Dinosaurs drink from water inside their enclosure. $%d per step." % Game.COST_TERRAIN
+				_brush_preview(mb, Color(0.3, 0.6, 1.0, 0.45))
+				hint = "Dig a pond: hold the right button. Dinosaurs drink from water inside their enclosure. $%d per step. Mouse wheel: size." % brush_cost()
 			"entrance":
 				var origin := _building_origin()
 				var size := Building.footprint("entrance", rot)
@@ -548,13 +615,8 @@ func _refresh_preview() -> void:
 				hint = "Park entrance%s. Guests arrive at the yellow gate square. R rotates. " % ("" if cost == 0 else ": $%d to move" % cost)
 				hint += problem if problem != "" else "Right-click to place."
 			"raise", "lower", "flatten":
-				var r := ceili(BRUSH_RADIUS)
-				for dz in range(-r, r):
-					for dx in range(-r, r):
-						var c := _hover_cell + Vector2i(dx, dz)
-						if map.in_bounds(c) and Vector2(c).distance_to(Vector2(_hover_cell)) <= BRUSH_RADIUS:
-							_cell_quad(mb, c, NEUTRAL_COL)
-				hint = "%s terrain: hold the right button. $%d per step." % [tool.capitalize(), Game.COST_TERRAIN]
+				_brush_preview(mb, NEUTRAL_COL)
+				hint = "%s terrain: hold the right button. $%d per step. Mouse wheel: size (Ctrl + wheel zooms)." % [tool.capitalize(), brush_cost()]
 			"path", "track":
 				var each := Game.COST_TRACK if tool == "track" else Game.COST_PATH
 				var cells: Array[Vector2i] = [_hover_cell]
@@ -592,15 +654,21 @@ func _refresh_preview() -> void:
 					mb.add_box(Transform3D(Basis(), p + Vector3(0, 1.5, 0)), Vector3(0.5, 3.0, 0.5), OK_COL)
 					hint = "Fence: right-drag between grid corners. $%d per section. Drag over a damaged or broken fence to repair it." % Game.COST_FENCE
 			"tree":
-				_cell_quad(mb, _hover_cell, OK_COL if map.can_place_tree(_hover_cell) else BAD_COL)
-				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover." % Game.COST_TREE
+				for c in _paint_cells():
+					_cell_quad(mb, c, OK_COL if map.can_place_tree(c) else BAD_COL)
+				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover. Mouse wheel: size." % Game.COST_TREE
 			"bulldoze":
 				var e := map.fence_edge_near(_hover_point, 0.7)
-				if e != ParkMap.NO_EDGE:
-					_edge_bar(mb, e, BAD_COL)
+				if paint_size > 0:
+					for c in _paint_cells():
+						_cell_quad(mb, c, BAD_COL)
+					hint = "Bulldoze area: right-click or right-drag to clear fences, trees, track and paths (buildings are left standing). Mouse wheel: size."
 				else:
-					_cell_quad(mb, _hover_cell, BAD_COL)
-				hint = "Bulldoze: right-click or right-drag to remove fences, buildings (50% refund), trees, track and paths."
+					if e != ParkMap.NO_EDGE:
+						_edge_bar(mb, e, BAD_COL)
+					else:
+						_cell_quad(mb, _hover_cell, BAD_COL)
+					hint = "Bulldoze: right-click or right-drag to remove fences, buildings (50% refund), trees, track and paths. Mouse wheel: size."
 			"building":
 				var info: Dictionary = Game.BUILDINGS[arg]
 				var origin := _building_origin()
@@ -632,6 +700,17 @@ func _refresh_preview() -> void:
 					hint += " WARNING: this spot is not enclosed!"
 	Game.tool_hint = hint
 	mb.commit(_preview_mesh)
+
+
+## Shades the cells the terrain brush reaches.
+func _brush_preview(mb: MeshBuilder, col: Color) -> void:
+	var radius := brush_radius()
+	var r := ceili(radius)
+	for dz in range(-r, r):
+		for dx in range(-r, r):
+			var c := _hover_cell + Vector2i(dx, dz)
+			if Game.map.in_bounds(c) and Vector2(c).distance_to(Vector2(_hover_cell)) <= radius:
+				_cell_quad(mb, c, col)
 
 
 func _cell_quad(mb: MeshBuilder, c: Vector2i, col: Color) -> void:

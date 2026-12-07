@@ -125,6 +125,7 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"Right-click: use the current build tool (hold or drag for paths, fences, terrain).",
 		"Esc: back to inspecting, then close the inspector, then this menu.",
 		"Left-drag or WASD / arrows: pan.   Mouse wheel or + / -: zoom.",
+		"With a terrain, tree or bulldoze tool: mouse wheel sets the brush size, Ctrl + wheel zooms.",
 		"Ctrl + left-drag or middle-drag: turn and tilt.   Q / E: turn.   Z / C or Shift + wheel: tilt.",
 		"V: top-down view.   Home: reset the view.   R: rotate a building.",
 		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.",
