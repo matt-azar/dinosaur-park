@@ -454,13 +454,16 @@ static func _figure(mb: MeshBuilder, p: Vector3, yaw: float, k: int, seated := f
 			mb.add_box(xf * _at(Vector3(s * 0.09, 0.07, 0.2)), Vector3(0.13, 0.14, 0.42), pants)
 			mb.add_box(xf * _at(Vector3(s * 0.09, -0.2, 0.38)), Vector3(0.11, 0.42, 0.12), pants)
 	else:
+		# Round, tapered limbs and body (about as many triangles as the old
+		# boxes) so the figures sit with the lofted guests in walk mode.
 		for s: float in [-1.0, 1.0]:
-			mb.add_box(xf * _at(Vector3(s * 0.09, 0.43, 0)), Vector3(0.13, 0.86, 0.14), pants, GND)
-	mb.add_box(xf * _at(Vector3(0, hip + 0.3, 0)), Vector3(0.36, 0.58, 0.21), shirt)
+			mb.add_cylinder(xf * _at(Vector3(s * 0.09, 0, 0)), 0.055, 0.075, 0.87, 5, pants, false)
+	mb.add_cylinder(xf * Transform3D(Basis.from_scale(Vector3(1.0, 1.0, 0.6)), Vector3(0, hip + 0.01, 0)), 0.15, 0.19, 0.58, 6, shirt)
 	for s: float in [-1.0, 1.0]:
-		mb.add_box(xf * Transform3D(Basis(Vector3.RIGHT, -0.5 if seated else 0.0), Vector3(s * 0.23, hip + 0.3, 0.06 if seated else 0.0)), Vector3(0.09, 0.52, 0.1), shirt.darkened(0.08))
+		var arm := Basis(Vector3.RIGHT, PI - (0.5 if seated else 0.0)) * Basis(Vector3.FORWARD, s * 0.08)
+		mb.add_cylinder(xf * Transform3D(arm, Vector3(s * 0.235, hip + 0.55, 0.0)), 0.055, 0.042, 0.52, 4, shirt.darkened(0.08), false)
 	mb.add_sphere(xf * _at(Vector3(0, hip + 0.73, 0)), Vector3(0.11, 0.13, 0.12), 6, 4, skin)
-	mb.add_box(xf * _at(Vector3(0, hip + 0.82, -0.02)), Vector3(0.23, 0.08, 0.24), hair)
+	mb.add_dome(xf * _at(Vector3(0, hip + 0.745, -0.012)), Vector3(0.122, 0.13, 0.13), 6, 2, hair)
 	mb.mat = keep
 
 
@@ -1893,6 +1896,61 @@ static func _m_guest_office(mb: MeshBuilder, w: float, d: float, col: Color) -> 
 	_bench(mb, Vector3(0.3, 0.14, 1.55), PI)
 	_planter(mb, Vector3(-0.75, 0.14, 1.6), Vector3(0.45, 0.35, 0.45), STONE, Color(0.95, 0.5, 0.3))
 
+## Park Headquarters (6 x 6 m): a two-storey plastered office under a hipped
+## slate roof, with a pillared porch and steps, the park badge over the door,
+## a clock in the roof, a flagpole, a bench and planters on the forecourt.
+static func _m_park_hq(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
+	var zc := -0.75
+	var bw := 4.6
+	var bd := 3.3
+	var front := zc + bd * 0.5
+	var floor_h := 2.45
+	var roof := Color(0.32, 0.34, 0.38)
+	# Forecourt, plinth, walls and the band between the storeys.
+	mb.mat = Tex.S_TILE
+	_box(mb, Vector3(0, 0.05, 0.1), Vector3(w * 0.96, 0.1, d * 0.94), Color(0.78, 0.74, 0.66), GND)
+	mb.mat = Tex.S_BRICK
+	_box(mb, Vector3(0, 0.4, zc), Vector3(bw + 0.08, 0.6, bd + 0.08), col, GND)
+	mb.mat = Tex.S_PLASTER
+	_box(mb, Vector3(0, 0.7 + floor_h, zc), Vector3(bw, floor_h * 2.0, bd), CREAM, GND)
+	mb.mat = Tex.S_PLAIN
+	_box(mb, Vector3(0, 0.7 + floor_h, zc), Vector3(bw + 0.1, 0.14, bd + 0.1), TRIM)
+	_box(mb, Vector3(0, 0.7 + floor_h * 2.0 + 0.08, zc), Vector3(bw + 0.3, 0.16, bd + 0.3), TRIM.darkened(0.08))
+	mb.mat = Tex.S_SHINGLE
+	var eave := 0.7 + floor_h * 2.0 + 0.16
+	mb.add_hip_roof(_at(Vector3(0, eave, zc)), Vector3(bw + 0.5, 1.5, bd + 0.5), roof)
+	# A clock in a little gable on the roof's front.
+	mb.mat = Tex.S_PLASTER
+	mb.tri(Vector3(-0.55, eave, front + 0.25), Vector3(0.55, eave, front + 0.25), Vector3(0, eave + 0.95, front - 0.1), CREAM, Vector3(0, 0.35, 1).normalized())
+	_sign(mb, Transform3D(Basis(Vector3.RIGHT, -0.36), Vector3(0, eave + 0.35, front + 0.16)), 0.42, 0.42, WHITE, Tex.SIGN_CLOCK, TRIM)
+	# The porch: steps, two pillars, a flat canopy with the park badge.
+	mb.mat = Tex.S_STONE
+	mb.add_steps(_at(Vector3(0, 0.1, front + 0.95)), 1.7, 3, 0.2, 0.3, STONE.lightened(0.1))
+	_box(mb, Vector3(0, 0.4, front + 0.25), Vector3(1.9, 0.6, 0.5), STONE.lightened(0.1), GND)
+	mb.mat = Tex.S_PLAIN
+	for sx: float in [-1.0, 1.0]:
+		mb.add_cylinder(_at(Vector3(sx * 0.78, 0.7, front + 0.35)), 0.11, 0.09, 2.35, 6, WHITE, false)
+	_box(mb, Vector3(0, 3.12, front + 0.3), Vector3(2.0, 0.18, 0.75), TRIM)
+	_sign(mb, _wall(Vector3(0, 3.5, front + 0.02), Vector3.BACK), 0.6, 0.48, col, Tex.SIGN_BADGE, TRIM)
+	_door_at(mb, _wall(Vector3(0, 0.7, front), Vector3.BACK), 1.0, 2.05, col.darkened(0.35), TRIM, true)
+	# Windows: two each side of the door, three upstairs; plain glazing round the sides and back.
+	for sx: float in [-1.0, 1.0]:
+		_win(mb, _wall(Vector3(sx * 1.55, 1.85, front), Vector3.BACK), 0.75, 1.0, TRIM, col.darkened(0.15))
+	for k in 3:
+		_win(mb, _wall(Vector3((k - 1) * 1.45, 4.25, front), Vector3.BACK), 0.75, 1.0, TRIM)
+	for sx: float in [-1.0, 1.0]:
+		for y: float in [1.85, 4.25]:
+			_glazing(mb, _wall(Vector3(sx * bw * 0.5, y, zc), Vector3(sx, 0, 0)), 1.1, 0.95)
+	for k in 2:
+		_glazing(mb, _wall(Vector3((k - 0.5) * 2.0, 4.25, zc - bd * 0.5), Vector3.FORWARD), 0.9, 0.95)
+	# Forecourt: flagpole, a bench, planters and a lamp.
+	_flag(mb, Vector3(-2.35, 0.1, 2.3), 5.2, col.lightened(0.15))
+	_bench(mb, Vector3(1.75, 0.1, 2.45), PI)
+	_planter(mb, Vector3(-1.2, 0.1, front + 0.5), Vector3(0.5, 0.4, 0.5), STONE, Color(0.95, 0.75, 0.3))
+	_planter(mb, Vector3(1.2, 0.1, front + 0.5), Vector3(0.5, 0.4, 0.5), STONE, Color(0.95, 0.75, 0.3))
+	_lamp(mb, Vector3(2.55, 0.1, 1.45), 2.6)
+
+
 ## Balloon Ride (8 x 8 m): a round launch pad ringed by a rope fence and
 ## sandbags, a ticket kiosk, the inflator fan, a windsock and a bench. The
 ## balloon itself is a Balloon node that stands on the pad between flights.
@@ -2014,6 +2072,8 @@ func _make_mesh() -> ArrayMesh:
 			_m_landscaping_shed(mb, w, d, col)
 		"guest_office":
 			_m_guest_office(mb, w, d, col)
+		"park_hq":
+			_m_park_hq(mb, w, d, col)
 		_:
 			mb.mat = Tex.S_PLASTER
 			_box(mb, Vector3(0, 1.0, 0), Vector3(w * 0.8, 2.0, d * 0.8), col, GND)

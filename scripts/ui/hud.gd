@@ -46,6 +46,9 @@ var _map_panel: PanelContainer
 var _map_button: IconButton
 var minimap: Minimap
 var _messages: VBoxContainer
+## Messages with buttons (the park manager's advice): right of the dock,
+## below the plain messages; hidden while a window or walk mode is up.
+var _advice: VBoxContainer
 var _info: PanelContainer
 var _info_title: Label
 var _info_body: VBoxContainer
@@ -75,7 +78,7 @@ const WARN := Color(1.0, 0.85, 0.35)
 const DIM := Color(0.72, 0.76, 0.74)
 const ACCENT := Color(0.98, 0.78, 0.36)
 const MESSAGE_COLORS := {"info": Color(0.92, 0.92, 0.92), "good": GOOD, "warn": WARN, "alert": BAD}
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Research", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "staff": "Staff"}
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Research", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "staff": "Staff", "manager": "Park Manager"}
 
 
 func _ready() -> void:
@@ -98,7 +101,14 @@ func _ready() -> void:
 	_messages.custom_minimum_size = Vector2(560, 0)
 	_messages.add_theme_constant_override("separation", 2)
 	_root.add_child(_messages)
+	_advice = VBoxContainer.new()
+	_advice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_advice.position = Vector2(142, 250)
+	_advice.add_theme_constant_override("separation", 6)
+	_root.add_child(_advice)
 	Game.message_posted.connect(_on_message)
+	Game.action_message_posted.connect(_on_action_message)
+	Game.manager.show_requested.connect(_show_advice)
 	Game.selection_changed.connect(func(_o: Object) -> void: _update_info())
 	build_tool.tool_changed.connect(_on_tool_changed)
 	Game.research.unlocked_changed.connect(_refresh_locks)
@@ -291,6 +301,7 @@ func _build_dock(root: Control) -> void:
 		["staff", "Staff", "How many of each kind of staff you employ, and their wages."],
 		["feedback", "Feedback", "What guests think of the park."],
 		["goals", "Goals", "Objectives and their rewards."],
+		["manager", "Manager", "Your park manager's advice (N). Needs a Park Headquarters. A badge counts new important advice."],
 	]
 	for e: Array in entries:
 		var kind: String = e[0]
@@ -356,7 +367,7 @@ func _make_categories() -> Array:
 				attr_b.append(entry)
 			"bus_stop", "bus_depot":
 				roads_b.append(entry)
-			"feeder", "lab", "hatchery":
+			"feeder", "lab", "hatchery", "hq":
 				ops_b.append(entry)
 			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "clinic", "helipad":
 				staff_b.append(entry)
@@ -558,7 +569,7 @@ func _build_corner_tools(root: Control) -> void:
 		"With a terrain, tree or bulldoze tool the wheel sets the brush size; Ctrl + wheel zooms.",
 		"Ctrl + left-drag (or middle-drag): turn and tilt.   Q / E: turn.   Z / C: tilt.",
 		"V: top-down view.   Home: reset the view.   R: rotate a building (while placing one).",
-		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.   M: map.",
+		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.   M: map.   N: park manager.",
 		"Tools: %s." % BuildTool.hotkey_help(),
 		"Tab: walk the park (third person, first person, back).   Walking: WASD, R or Shift runs, E talks or uses.",
 	]:
@@ -703,6 +714,8 @@ func _fill_window() -> void:
 			_fill_goals(_window_body)
 		"staff":
 			_fill_staff(_window_body)
+		"manager":
+			_fill_manager(_window_body)
 	_window_scroll.scroll_vertical = scroll
 
 
@@ -1136,6 +1149,14 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				if s.home == b:
 					_text(body, "  %s: %s (%d guests asked)" % [s.display_name, s.status, s.surveyed], DIM)
 			_button(body, "Read the report", func() -> void: open_window("feedback"), "Open the Feedback window.")
+		"hq":
+			var m := Game.manager
+			_text(body, "Park manager: %s" % (m.person_name if m.active() else "nobody employed (Staff window)"), GOOD if m.active() else WARN)
+			for w in Game.staff.managers:
+				_text(body, "  %s" % w.status, DIM)
+			if m.active():
+				_text(body, "%d piece%s of advice at the moment." % [m.items.size(), "" if m.items.size() == 1 else "s"])
+			_button(body, "Read the advice (N)", func() -> void: open_window("manager"), "Open the Manager window.")
 
 
 ## The rating and its spread are always shown; the rest is the latest report
@@ -1382,6 +1403,7 @@ func _fill_research(body: VBoxContainer) -> void:
 
 func _process(delta: float) -> void:
 	_update_walk()
+	_advice.visible = not _window.visible and not _walk_box.visible
 	_money.text = "$%s" % thousands(Game.money)
 	_money.modulate = BAD if Game.money < 0 else Color.WHITE
 	var minutes := int(Game.day_time * 16.0 * 60.0) + 6 * 60
@@ -1419,6 +1441,7 @@ func _process(delta: float) -> void:
 		_slow_t = 1.0
 		_update_goal_line()
 		_update_badges()
+		_drop_stale_messages()
 		_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
 		if _window.visible:
 			_fill_window()
@@ -1447,6 +1470,9 @@ func _update_badges() -> void:
 		ready += Game.research.ready_count(sp)
 	(_dock["research"] as IconButton).set_badge(ready)
 	(_dock["finances"] as IconButton).set_badge(1 if Game.money < 0 else 0)
+	if _window_kind == "manager":
+		Game.manager.mark_seen()
+	(_dock["manager"] as IconButton).set_badge(Game.manager.unseen_count())
 
 
 ## If the game runs slowly for a while, suggest a lower graphics preset (once).
@@ -1569,6 +1595,145 @@ func _on_message(text: String, kind: String) -> void:
 	fade.autostart = true
 	fade.timeout.connect(l.queue_free)
 	l.add_child(fade)
+
+
+# --- Messages with buttons (park manager's advice) ----------------------------
+
+## A message with buttons (Game.post_actions): who says it, a title, the
+## reason and a row of buttons. It stays up longer than a plain message, and
+## goes when a button is pressed or it no longer applies ("alive").
+func _on_action_message(msg: Dictionary) -> void:
+	var p := PanelContainer.new()
+	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	p.custom_minimum_size = Vector2(540, 0)
+	if msg.has("alive"):
+		p.set_meta("alive", msg["alive"])
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 3)
+	p.add_child(col)
+	var color: Color = MESSAGE_COLORS.get(String(msg.get("kind", "info")), Color.WHITE)
+	var head := HBoxContainer.new()
+	col.add_child(head)
+	if msg.has("icon"):
+		var ic := IconButton.new(String(msg["icon"]), String(msg.get("from", "")))
+		ic.flat = true
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.custom_minimum_size = Vector2(26, 24)
+		head.add_child(ic)
+	if msg.has("from"):
+		var who := _label(head, String(msg["from"]) + ":")
+		who.modulate = DIM
+		who.add_theme_font_size_override("font_size", 13)
+	if msg.has("title"):
+		var t := _label(head, String(msg["title"]))
+		t.modulate = color
+	var body := _label(col, String(msg.get("text", "")))
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(520, 0)
+	body.add_theme_font_size_override("font_size", 14)
+	var actions: Array = msg.get("actions", [])
+	if not actions.is_empty():
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		col.add_child(row)
+		for a: Array in actions:
+			var cb: Callable = a[1]
+			var b := _button(row, String(a[0]), func() -> void:
+				cb.call()
+				if is_instance_valid(p):
+					p.queue_free()
+				if _window.visible:
+					_fill_window(), String(a[2]) if a.size() > 2 else "")
+			b.add_theme_font_size_override("font_size", 14)
+	p.set_meta("rank", ["info", "good", "warn", "alert"].find(String(msg.get("kind", "info"))))
+	_advice.add_child(p)
+	# At most three: the oldest of the least pressing goes first.
+	while _advice.get_child_count() > 3:
+		var old: Node = null
+		for c in _advice.get_children():
+			if old == null or int(c.get_meta("rank", 0)) < int(old.get_meta("rank", 0)):
+				old = c
+		_advice.remove_child(old)
+		old.queue_free()
+	var fade := Timer.new()
+	fade.one_shot = true
+	fade.wait_time = 30.0
+	fade.autostart = true
+	fade.timeout.connect(p.queue_free)
+	p.add_child(fade)
+
+
+## Removes messages with buttons whose advice has been dealt with.
+func _drop_stale_messages() -> void:
+	for c in _advice.get_children():
+		if c.has_meta("alive") and not (c.get_meta("alive") as Callable).call():
+			c.queue_free()
+
+
+## "Show me" on a piece of advice: look at the place, open the window, pick the tool.
+func _show_advice(show: Dictionary) -> void:
+	if show.has("cell"):
+		if rig.walking():
+			rig.cycle_mode()
+			if rig.walking():
+				rig.cycle_mode()
+		rig.focus(Game.map.cell_center(show["cell"]))
+	if show.has("window"):
+		open_window(String(show["window"]))
+	if show.has("tool"):
+		var t: Array = show["tool"]
+		build_tool.set_tool(String(t[0]), String(t[1]))
+
+
+func toggle_manager() -> void:
+	_toggle_window("manager")
+
+
+## The Manager window: every piece of current advice with its buttons.
+func _fill_manager(body: VBoxContainer) -> void:
+	var m := Game.manager
+	if not m.active():
+		if Game.count_buildings("hq") == 0:
+			_text(body, "You have no park manager. Build a Park Headquarters (Operations, $%s) and its manager goes over the park every few hours: finances and prices, guest feedback, staff, fences, dinosaurs and research. You get advice on what to change, and simple changes take one click." % thousands(int(Game.BUILDINGS["park_hq"]["cost"])), DIM)
+		else:
+			_text(body, "Nobody is employed at the Park Headquarters: hire the park manager in the Staff window.", WARN)
+			_button(body, "Staff window", func() -> void: open_window("staff"))
+		return
+	m.mark_seen()
+	var head := HBoxContainer.new()
+	body.add_child(head)
+	var who := _text(head, "%s, park manager. Reviews the park every three park hours; one-click changes are checked again before they are made." % m.person_name, DIM)
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(head, "Review now", func() -> void:
+		m.review()
+		_fill_window(), "Ask the manager to go over the park again now.")
+	_text(body, "")
+	if m.items.is_empty():
+		_text(body, "Nothing needs your attention at the moment.", GOOD)
+		return
+	var labels := ["Suggestion", "Worth doing", "Important", "Urgent"]
+	var colors := [DIM, Color.WHITE, WARN, BAD]
+	for it: Dictionary in m.items:
+		var prio := clampi(int(it["prio"]), 0, 3)
+		var row := HBoxContainer.new()
+		body.add_child(row)
+		var tag := _label(row, String(labels[prio]))
+		tag.custom_minimum_size = Vector2(96, 0)
+		tag.modulate = colors[prio]
+		tag.add_theme_font_size_override("font_size", 13)
+		var title := _label(row, String(it["title"]))
+		title.modulate = colors[prio] if prio >= 2 else ACCENT
+		var why := _text(body, String(it["text"]))
+		why.add_theme_font_size_override("font_size", 14)
+		var buttons := HBoxContainer.new()
+		buttons.add_theme_constant_override("separation", 6)
+		body.add_child(buttons)
+		for a: Array in m.buttons(it):
+			var cb: Callable = a[1]
+			_button(buttons, String(a[0]), func() -> void:
+				cb.call()
+				_fill_window(), String(a[2]))
+		_text(body, "")
 
 
 func _label(parent: Node, text := "") -> Label:

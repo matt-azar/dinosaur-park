@@ -251,7 +251,7 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"With a terrain, tree or bulldoze tool: mouse wheel sets the brush size, Ctrl + wheel zooms.",
 		"Ctrl + left-drag or middle-drag: turn and tilt.   Q / E: turn.   Z / C or Shift + wheel: tilt.",
 		"V: top-down view.   Home: reset the view.   R: rotate a building while placing it (otherwise R picks the Road tool).",
-		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.",
+		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.   N: park manager's advice.",
 		"Tool hotkeys: %s." % BuildTool.hotkey_help(),
 		"Tab: walk the park yourself (third person, then first person, then back).",
 		"Walking: WASD to move, R to switch between walking and running (Shift runs while held), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. A chat cheers a guest up for the day and spurs staff on for a while.",

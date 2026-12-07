@@ -19,13 +19,13 @@ extends Node
 ## shown in the Staff window like the rest.)
 const CREW := {"ranger": 2, "maintenance": 2, "tour": 1, "bus_depot": 1}
 ## Staff on foot per building kind.
-const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2}
+const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2, "hq": 1}
 const CLEANERS_PER_HUT := 2
 ## A day's pay for one person, for kinds whose building has no "salaries"
 ## (otherwise a person costs the building's salaries / its crew).
 const WAGES := {"tour": 120}
 const ROLE_NAMES := {"ranger": "Rangers", "maintenance": "Mechanics", "tour": "Tour drivers",
-	"bus_depot": "Bus drivers", "cleaning": "Cleaners", "landscaping": "Landscapers", "guest_services": "Guest services"}
+	"bus_depot": "Bus drivers", "cleaning": "Cleaners", "landscaping": "Landscapers", "guest_services": "Guest services", "hq": "Park manager"}
 ## What fewer of them means, for the Staff window.
 const ROLE_NOTES := {
 	"ranger": "Ranger jeeps catch escaped dinosaurs and treat sick ones. Fewer means a longer wait.",
@@ -35,6 +35,7 @@ const ROLE_NOTES := {
 	"cleaning": "Each cleaner keeps the paths clean for 45 more guests.",
 	"landscaping": "Landscapers mow the grass by the paths and tend the gardens within 80 m of their shed.",
 	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
+	"hq": "Reviews the park every few hours and advises you (Manager window). Without one, no advice.",
 }
 ## Litter: guests use the bins, and the bins cope, as long as there are enough
 ## cleaners to empty them. A park manages FREE_GUESTS guests with no cleaners at
@@ -57,6 +58,10 @@ var returned := 0   # escapees brought home, for objectives and tests
 var litter_pressure := 0.0
 var gardeners: Array[Gardener] = []
 var surveyors: Array[Surveyor] = []
+## The park manager on foot (Park Headquarters; the advice is Game.manager's).
+var managers: Array[ParkManager] = []
+## Sick dinosaurs the player (or the manager) asked a ranger to treat first.
+var manual_treat: Array[Dinosaur] = []
 ## Grass and garden upkeep (landscapers).
 var grounds := Grounds.new()
 ## Posts the player has left empty, per staff kind (missing: everyone employed).
@@ -223,6 +228,7 @@ func walkers() -> Array[StaffWalker]:
 	var out: Array[StaffWalker] = []
 	out.append_array(gardeners)
 	out.append_array(surveyors)
+	out.append_array(managers)
 	return out
 
 
@@ -291,6 +297,7 @@ func _sync() -> void:
 	_trim(cleaners, posts, have)
 	_trim(gardeners, posts, have)
 	_trim(surveyors, posts, have)
+	_trim(managers, posts, have)
 	for b: Building in posts:
 		var kind: String = b.data.get("kind", "")
 		for k in range(int(have.get(b, 0)), int(posts[b])):
@@ -314,6 +321,11 @@ func _sync() -> void:
 				s.setup(b)
 				Game.entities.add_child(s)
 				surveyors.append(s)
+			elif kind == "hq":
+				var m := ParkManager.new()
+				m.setup(b)
+				Game.entities.add_child(m)
+				managers.append(m)
 
 
 ## Removes staff on foot whose building is gone or who are no longer employed,
@@ -395,8 +407,32 @@ func _update_buses() -> void:
 	map.set_bus_links(links)
 
 
+## Sends a ranger to treat a sick dinosaur ahead of other jobs (the manager's
+## one-click action; rangers treat sick animals anyway, in turn).
+func request_treat(d: Dinosaur) -> bool:
+	if ranger_count() == 0 or not d.sick or d.dead:
+		return false
+	if not manual_treat.has(d):
+		manual_treat.append(d)
+	return true
+
+
+## The ranger jeep already on its way to `d`, or null.
+func ranger_for(d: Dinosaur) -> Vehicle:
+	for v in vehicles:
+		if v.kind == "ranger" and v.has_job() and v.job.get("target") == d:
+			return v
+	return null
+
+
 func _ranger_jobs() -> Array[Dictionary]:
 	var jobs: Array[Dictionary] = []
+	for i in range(manual_treat.size() - 1, -1, -1):
+		var d := manual_treat[i]
+		if not is_instance_valid(d) or d.dead or not d.sick:
+			manual_treat.remove_at(i)
+		elif not d.carried:
+			jobs.append({"type": "treat", "target": d, "manual": true})
 	for i in range(manual_tranq.size() - 1, -1, -1):
 		var d := manual_tranq[i]
 		if not is_instance_valid(d) or d.dead or d.state == Dinosaur.State.SLEEP:
@@ -469,3 +505,4 @@ func _assign(kind: String, jobs: Array[Dictionary]) -> void:
 		claimed[target] = true
 		if j.has("manual"):
 			manual_tranq.erase(target)
+			manual_treat.erase(target)

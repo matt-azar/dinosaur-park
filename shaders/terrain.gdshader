@@ -125,12 +125,17 @@ void fragment() {
 			vec3 paint = vec3(0.86, 0.84, 0.76) * (0.9 + 0.1 * stone.r);
 			if (way > 3.5) {
 				// Zebra crossing: stripes along the road, side by side across it.
-				vec3 rr = run(f, joined);
-				if (rr.z > 0.5) {
-					float stripe = 1.0 - smoothstep(0.25 - aa * 3.0, 0.25 + aa * 3.0, abs(fract(rr.x * 3.0 + 0.5) - 0.5));
-					float ends = smoothstep(0.08, 0.1, rr.y) * (1.0 - smoothstep(0.9, 0.92, rr.y));
-					c = mix(c, paint, stripe * ends * (1.0 - kerb) * 0.92);
-				}
+				// way 4: the road runs along x, 5: along z (Terrain._way_code).
+				// The stripes stop short only where plain road carries on
+				// (`joined`), and run on into the rest of a wider crossing.
+				bool az = way > 4.5;
+				float across = az ? f.x : f.y;
+				float along = az ? f.y : f.x;
+				float stripe = 1.0 - smoothstep(0.25 - aa * 3.0, 0.25 + aa * 3.0, abs(fract((across - 0.5) * 3.0 + 0.5) - 0.5));
+				float ends = 1.0;
+				if (has(joined, az ? 4.0 : 1.0)) { ends *= smoothstep(0.08, 0.1, along); }
+				if (has(joined, az ? 8.0 : 2.0)) { ends *= 1.0 - smoothstep(0.9, 0.92, along); }
+				c = mix(c, paint, stripe * ends * (1.0 - kerb) * 0.92);
 			} else if (r.z > 0.5) {
 				// A dashed centre line, a dash a cell.
 				float line = 1.0 - smoothstep(0.022, 0.022 + aa * 1.5, abs(r.x));

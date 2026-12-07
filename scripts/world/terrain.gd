@@ -424,6 +424,25 @@ static func _way_code(kind: int, w: int, e: int, nn: int, s: int) -> float:
 	var joined := 0
 	var other := 0
 	var bit := 1
+	if way == WAY_CROSSING:
+		# A zebra crossing stripes along the road, so the code carries the
+		# road's axis (WAY_CROSSING: along x, WAY_CROSSING + 1: along z).
+		# `joined` holds only the road cells it runs on into along that axis
+		# (the stripes stop there); every other path or crossing neighbour,
+		# such as the rest of a crossing over a wide path or a road two cells
+		# wide, goes in `other` (no kerb, the stripes run on).
+		var rx := int(w == SURFACE_ROAD) + int(e == SURFACE_ROAD)
+		var rz := int(nn == SURFACE_ROAD) + int(s == SURFACE_ROAD)
+		var along_z := rz > rx or (rz == rx and int(w == SURFACE_PATH) + int(e == SURFACE_PATH) > int(nn == SURFACE_PATH) + int(s == SURFACE_PATH))
+		var ks: Array[int] = [w, e, nn, s]
+		for i in 4:
+			var k := ks[i]
+			if k == SURFACE_ROAD and (i >= 2) == along_z:
+				joined |= bit
+			elif k == SURFACE_ROAD or k == SURFACE_PATH or k == SURFACE_CROSSING or k == SURFACE_BRIDGE:
+				other |= bit
+			bit <<= 1
+		return float((way + int(along_z)) * 256 + other * 16 + joined)
 	for k: int in [w, e, nn, s]:
 		if k == SURFACE_BRIDGE or k == SURFACE_CROSSING:
 			joined |= bit

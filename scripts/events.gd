@@ -201,7 +201,11 @@ func _check_litter() -> void:
 	if stats.y > 0.12 and _litter_warned_day != Game.day:
 		_litter_warned_day = Game.day
 		var can := Game.staff.cleaning_capacity()
-		if Game.count_buildings("cleaning") == 0:
+		var hired := Game.staff.employed("cleaning")
+		var cap := Game.staff.capacity("cleaning")
+		if cap > 0 and hired < cap:
+			Game.post("The cleaners can't keep up: %d guests, and your %d cleaners manage about %d. You employ %d of the %d your huts can take: hire more in the Staff window." % [Game.visitors.size(), Game.staff.cleaners.size(), can, hired, cap], "warn")
+		elif Game.count_buildings("cleaning") == 0:
 			Game.post("The bins are overflowing: %d guests is more than a park without cleaners can cope with (about %d). Build a Cleaning Hut." % [Game.visitors.size(), can], "warn")
 		else:
 			Game.post("The cleaners can't keep up: %d guests, and your %d cleaners manage about %d. Build another Cleaning Hut." % [Game.visitors.size(), Game.staff.cleaners.size(), can], "warn")

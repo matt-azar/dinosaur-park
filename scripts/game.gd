@@ -7,6 +7,8 @@ signal message_posted(text: String, kind: String)
 signal day_started(day: int)
 signal selection_changed(obj: Object)
 signal follow_requested(obj: Object)
+## A message with buttons (see post_actions).
+signal action_message_posted(msg: Dictionary)
 
 const CELL := 2.0           # metres per grid cell
 ## Map sizes a new park can have, in cells per side (a cell is 2 m).
@@ -293,6 +295,12 @@ const BUILDINGS := {
 		"cost": 3000, "upkeep": 80, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
 		"desc": "Two staff ask guests about their visit and write the Feedback report: what guests think and where the park loses stars. Without one you only see the rating. Must touch a path.",
 	},
+	# The park manager's office (Manager): one per park.
+	"park_hq": {
+		"name": "Park Headquarters", "kind": "hq", "salaries": 450, "unique": true,
+		"cost": 6000, "upkeep": 80, "size": Vector2i(3, 3), "color": Color(0.55, 0.3, 0.22),
+		"desc": "Offices for a park manager, who goes over the accounts, guest feedback, staff, fences, dinosaurs and research every few hours and advises you what to change (Manager window, N). Simple fixes such as a price or a fence upgrade are one click. One per park. Must touch a path.",
+	},
 }
 
 const DIG_SITES := {
@@ -418,6 +426,7 @@ const THOUGHTS := {
 	"storm": ["Got soaked in a storm with no shelter", false],
 	"crowded": ["The park was too crowded", false],
 	"queue": ["The tour queue was too long", false],
+	"balloon_queue": ["The queue for the balloon ride was too long", false],
 	"bus": ["Took the park bus", true],
 	"tower": ["The view from the tower was breathtaking", true],
 	"dome": ["Came face to face with dinosaurs in the viewing dome", true],
@@ -520,6 +529,8 @@ var research: Research
 var events: Events
 var staff: Staff
 var medical: Medical
+## The park manager's advice (scripts/manager.gd); silent without a Park Headquarters.
+var manager: Manager
 ## The park's owner on foot (walk mode); always present, shown only while walking.
 var player: Player = null
 var fx: Effects
@@ -737,6 +748,15 @@ func post(text: String, kind := "info") -> void:
 	print("[%s] %s" % [kind, text])
 
 
+## A message with buttons. `msg`: "text", "kind" (as post), optional "title",
+## "from" (who says it: shown with their icon), "icon" (IconButton kind),
+## "actions" ([[label, Callable, tooltip], ...]; a button closes the message)
+## and "alive" (a Callable returning false once the message no longer applies).
+func post_actions(msg: Dictionary) -> void:
+	action_message_posted.emit(msg)
+	print("[%s] %s%s" % [msg.get("kind", "info"), (String(msg["title"]) + ": ") if msg.has("title") else "", msg.get("text", "")])
+
+
 func select(obj: Object) -> void:
 	selected = obj
 	selection_changed.emit(obj)
@@ -934,7 +954,7 @@ func rating_advice() -> Array:
 		out.append([lost, "Crowding: there are %.1f guests per path tile right now, and guests mind above %.1f. Lay more paths, or widen the busy ones." % [crowding, CROWD_START]])
 	lost = -float(parts["Cleanliness"]) * 5.0
 	if lost > 0.1:
-		out.append([lost, "Cleanliness: %d%% complained about litter. Litter only builds up when there are too few cleaners for the number of guests: build another Cleaning Hut." % pct.call("dirty")])
+		out.append([lost, "Cleanliness: %d%% complained about litter. Litter only builds up when there are too few cleaners for the number of guests: hire any cleaners laid off (Staff window), or build another Cleaning Hut." % pct.call("dirty")])
 	lost = -float(parts.get("Scenery", 0.0)) * 5.0
 	if lost > 0.1:
 		var bits: Array[String] = []

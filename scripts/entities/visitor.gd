@@ -295,8 +295,9 @@ func _process(delta: float) -> void:
 		S.QUEUE:
 			_wait -= dt
 			if _wait <= 0.0 or not is_instance_valid(_goal_building):
+				var balloon := is_instance_valid(_goal_building) and _goal_building.data.has("balloon")
 				_leave_queue()
-				thoughts["queue"] = true
+				thoughts["balloon_queue" if balloon else "queue"] = true
 				state = S.WALK
 				_choose_destination()
 		S.RIDE:

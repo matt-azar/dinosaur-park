@@ -17,10 +17,10 @@ const TERRAIN_SIZE_MAX := 10
 const PAINT_SIZE_MAX := 6
 const POND_DEPTH := -1.6
 ## Building kinds that guests (or cleaners) reach from a path.
-const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "landscaping", "guest_services", "clinic"]
+const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "landscaping", "guest_services", "clinic", "hq"]
 ## Tool hotkeys: key -> [tool, arg, what it is called in the help]. R is
 ## contextual: while placing a building or the entrance it rotates it.
-## (WASD, Q/E, Z/C, V, M, Space, 1-3, Tab, F3, F5 and F9 belong to the camera and the game.)
+## (WASD, Q/E, Z/C, V, M, N, Space, 1-3, Tab, F3, F5 and F9 belong to the camera and the game.)
 const HOTKEYS := {
 	KEY_I: ["select", "", "inspect"],
 	KEY_P: ["path", "", "path"],
@@ -550,6 +550,8 @@ func _building_origin() -> Vector2i:
 func _building_problem(origin: Vector2i) -> String:
 	var info: Dictionary = Game.BUILDINGS[arg]
 	var size := Building.footprint(arg, rot)
+	if info.get("unique", false) and Game.count_buildings_of_type(arg) > 0:
+		return "A park has only one %s." % info["name"]
 	if not Game.map.footprint_ok(origin, size):
 		return "Can't build there: needs clear, dry, fairly level ground."
 	var kind: String = info["kind"]

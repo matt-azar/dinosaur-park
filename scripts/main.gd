@@ -62,6 +62,9 @@ extends Node3D
 ##   --exercise=ID       start an exercise (scripts/exercises.gd) instead of a new park
 ##   --exercisetest      every exercise sets up, evaluates, survives a save and load, can be failed and won
 ##   --balloontest       with --demo: a party rides a Balloon Ride and comes back thrilled
+##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
+##   --managerdemo       with --demo: a Park Headquarters and a few problems to advise on, for screenshots
+##   --managerreport=N   (with --load=SLOT or --demo) a Park Headquarters if none, then after N frames prints the manager's advice
 ##   --balloons          with --demo: a Balloon Ride by the gate, its balloon up over the dinosaurs (camera aimed at it unless --cam)
 
 var _scroll_bottom := -1
@@ -904,6 +907,8 @@ func _ready() -> void:
 	add_child(Game.staff)
 	Game.medical = Medical.new()
 	add_child(Game.medical)
+	Game.manager = Manager.new()
+	add_child(Game.manager)
 	add_child(ParkSim.new())
 
 	if _loaded:
@@ -1013,6 +1018,9 @@ func _ready() -> void:
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
 	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest"):
 		add_child(GuestTests.new(self, _args))
+	# Park manager tests (scripts/manager_test.gd).
+	if _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo"):
+		add_child(ManagerTest.new(self, _args))
 
 
 func _parse_args() -> void:
@@ -1039,6 +1047,7 @@ func _restore(save: Dictionary) -> void:
 	Game.research.from_dict(save.get("research", {}))
 	Game.events.from_dict(save.get("events", {}))
 	Game.staff.from_dict(save.get("staff", {}))
+	Game.manager.from_dict(save.get("manager", {}))
 	_restore_exercise(save)
 
 
@@ -1200,6 +1209,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				Game.set_speed(4.0)
 			KEY_M:
 				hud.toggle_minimap()
+			KEY_N:
+				hud.toggle_manager()
 			KEY_F3:
 				Settings.set_value("show_stats", not Settings.show_stats)
 			KEY_F5:
@@ -2209,7 +2220,7 @@ func _staff_checksum() -> String:
 	var grass := 0.0
 	for b in Game.staff.grounds.n * Game.staff.grounds.n:
 		grass += Game.staff.grounds.length(b)
-	return "staff=%s grass=%.2f gardens=%d " % [",".join(hired), grass, Game.staff.grounds.tended_at.size()]
+	return "staff=%s grass=%.2f gardens=%d manager=%s/%d " % [",".join(hired), grass, Game.staff.grounds.tended_at.size(), Game.manager.person_name, Game.manager.dismissed.size()]
 
 
 func _checksum() -> String:

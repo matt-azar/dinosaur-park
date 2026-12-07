@@ -197,6 +197,7 @@ func start() -> void:
 	add_child(_music)
 	get_tree().node_added.connect(_on_node_added)
 	Game.message_posted.connect(_on_message)
+	Game.action_message_posted.connect(func(m: Dictionary) -> void: _on_message(String(m.get("text", "")), String(m.get("kind", "info"))))
 	Game.selection_changed.connect(func(obj: Object) -> void:
 		if obj != null:
 			ui("ui_select"))

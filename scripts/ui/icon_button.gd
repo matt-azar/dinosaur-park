@@ -63,6 +63,12 @@ func _draw() -> void:
 			draw_line(c + Vector2(-s * 0.05, s * 0.2), c + Vector2(s * 0.4, s * 0.9), col, 2.2, true)
 			draw_line(c + Vector2(-s * 0.05, s * 0.2), c + Vector2(-s * 0.45, s * 0.9), col, 2.2, true)
 			draw_line(c + Vector2(-s * 0.45, -s * 0.15), c + Vector2(s * 0.45, -s * 0.25), col, 2.2, true)
+		"manager":
+			# The park manager: head and shoulders, collar and tie.
+			draw_circle(c + Vector2(0, -s * 0.5), s * 0.38, col)
+			draw_arc(c + Vector2(0, s * 0.95), s * 0.85, PI, TAU, 12, col, 2.2, true)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.14, s * 0.12), c + Vector2(s * 0.14, s * 0.12),
+				c + Vector2(s * 0.09, s * 0.7), c + Vector2(0, s * 0.85), c + Vector2(-s * 0.09, s * 0.7)]), col)
 		"help":
 			draw_arc(c + Vector2(0, -s * 0.3), s * 0.5, PI, TAU + PI * 0.4, 10, col, 2.0, true)
 			draw_line(c + Vector2(s * 0.18, s * 0.05), c + Vector2(0, s * 0.45), col, 2.0, true)

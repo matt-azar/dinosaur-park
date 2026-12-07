@@ -7,6 +7,11 @@ extends Node3D
 ## two-bone neck, head and an opening jaw. Models face +Z with feet at y = 0.
 
 const VARIANTS := 3
+## Hide warmth per model (multiplies the variant tint).
+const WARMTH := {
+	"hadrosaur": Vector3(1.08, 1.0, 0.82), "sauropod": Vector3(1.07, 1.0, 0.84),
+	"ceratopsian": Vector3(1.04, 1.0, 0.9), "stegosaur": Vector3(1.05, 1.0, 0.86),
+}
 const DIR := "res://assets/models/"
 
 ## Per model: hip height (how far the body sinks to lie down) and how far
@@ -145,7 +150,11 @@ static func _material(model: String, variant: int, shared: Dictionary) -> Shader
 	m.set_shader_parameter("detail_scale", shared["detail"])
 	# Variants: the same animal a shade darker or lighter.
 	var tints := [Vector3.ONE, Vector3(0.84, 0.82, 0.8), Vector3(1.1, 1.08, 1.04)]
-	m.set_shader_parameter("tint", tints[variant % tints.size()])
+	var tint: Vector3 = tints[variant % tints.size()]
+	# The plant-eaters' khaki hides grey out in the haze at game distance:
+	# warm them (red up, blue down) so they read as tan, like the hunters.
+	tint *= WARMTH.get(model, Vector3.ONE) as Vector3
+	m.set_shader_parameter("tint", tint)
 	_shared[key] = m
 	return m
 
