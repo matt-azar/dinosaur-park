@@ -31,7 +31,30 @@ extends Node3D
 ##   --drypen            with --demo: no pond in the predator pen (thirst warnings)
 ##   --move-entrance     with --demo: move the entrance to the west side
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research or menu
+##   --scrolltest        scroll the Research window to the bottom and check it stays there through refreshes
 ##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
+
+var _scroll_bottom := -1
+var _scroll_worst := 0
+
+
+## The HUD rebuilds open windows every second; scrolling must survive that.
+func _scroll_test() -> void:
+	var sc: ScrollContainer = hud._window_scroll
+	if _frame == 10:
+		hud.open_window("research")
+	elif _frame == 40:
+		sc.scroll_vertical = 100000
+	elif _frame == 45:
+		_scroll_bottom = sc.scroll_vertical
+		print("SCROLLTEST bottom=%d of content %d, view %d" % [_scroll_bottom, int(hud._window_body.size.y), int(sc.size.y)])
+	elif _frame > 45 and _frame < 400:
+		_scroll_worst = maxi(_scroll_worst, absi(sc.scroll_vertical - _scroll_bottom))
+	elif _frame == 400:
+		var ok := _scroll_bottom > 0 and _scroll_worst <= 2
+		print("SCROLLTEST %s (moved up to %d px)" % ["PASS" if ok else "FAIL", _scroll_worst])
+		get_tree().quit()
+
 
 ## Middle of the flat area the generator leaves at the south edge (set in _ready).
 var LANDING := Vector2i(64, 7)
@@ -285,6 +308,8 @@ func _process(delta: float) -> void:
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
 			Settings.PRESET_NAMES[Settings.preset]])
 		get_tree().quit()
+	if _args.has("scrolltest"):
+		_scroll_test()
 	if _args.has("simtest") and _frame >= int(_args["simtest"]):
 		_report_day(Game.day)
 		get_tree().quit()

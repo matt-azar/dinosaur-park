@@ -488,7 +488,7 @@ func _build_info(root: Control) -> void:
 ## Fits the inspector's scroll area to its content, up to the screen's height.
 func _fit_info() -> void:
 	var max_h := _root.size.y - 200.0
-	_info_scroll.custom_minimum_size = Vector2(320, minf(_info_body.get_combined_minimum_size().y, max_h))
+	_info_scroll.custom_minimum_size = Vector2(320, minf(_info_body.get_minimum_size().y, max_h))
 
 
 # --- Pop-up window -----------------------------------------------------------
@@ -540,6 +540,7 @@ func _toggle_window(kind: String) -> void:
 
 func _fill_window() -> void:
 	var scroll := _window_scroll.scroll_vertical
+	_hold_height(_window_body)
 	_clear(_window_body)
 	_window_title.text = WINDOW_TITLES.get(_window_kind, "")
 	match _window_kind:
@@ -555,7 +556,7 @@ func _fill_window() -> void:
 			_fill_research(_window_body)
 		"goals":
 			_fill_goals(_window_body)
-	_window_scroll.set_deferred("scroll_vertical", scroll)
+	_window_scroll.scroll_vertical = scroll
 
 
 func _fill_park(body: VBoxContainer) -> void:
@@ -618,6 +619,7 @@ func _update_info() -> void:
 		_info.visible = false
 		return
 	_info.visible = true
+	_hold_height(_info_body)
 	_clear(_info_body)
 	_fit_info.call_deferred()
 	var body := _info_body
@@ -1066,6 +1068,22 @@ func guests_tooltip() -> String:
 
 
 # --- Small helpers -----------------------------------------------------------
+
+## Panels are rebuilt from scratch on a timer. While the old rows are gone and
+## the new ones not yet laid out, the scroll area would briefly be too short
+## and clamp the scroll position (the list jumped back up as you scrolled to
+## the bottom). So the panel keeps its height until the next frame, when the
+## new rows have been measured.
+func _hold_height(box: Control) -> void:
+	box.custom_minimum_size.y = box.size.y
+	if not get_tree().process_frame.is_connected(_release_heights):
+		get_tree().process_frame.connect(_release_heights, CONNECT_ONE_SHOT)
+
+
+func _release_heights() -> void:
+	_window_body.custom_minimum_size.y = 0.0
+	_info_body.custom_minimum_size.y = 0.0
+
 
 func _clear(box: Node) -> void:
 	for c in box.get_children():
