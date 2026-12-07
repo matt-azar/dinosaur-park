@@ -19,6 +19,7 @@ var yaw := 0.0
 var pitch := DEFAULT_PITCH
 var distance := DEFAULT_DISTANCE
 var follow: Node3D = null   # keeps the view centred on this object until the player pans
+var lift := 0.0   # how far above the ground the look-at point sits (screenshots)
 var _want_distance := DEFAULT_DISTANCE
 var _want_yaw := 0.0
 var _want_pitch := DEFAULT_PITCH
@@ -180,7 +181,7 @@ func _process(delta: float) -> void:
 	pitch = lerpf(pitch, _want_pitch, ease_t)
 	if Game.terrain != null:
 		var ground := maxf(Game.terrain.height_at(target.x, target.z), Game.WATER_LEVEL)
-		target.y = lerpf(target.y, ground, minf(1.0, delta * 5.0))
+		target.y = lerpf(target.y, ground + lift, minf(1.0, delta * 5.0))
 	_apply()
 
 

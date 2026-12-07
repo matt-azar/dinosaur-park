@@ -1,8 +1,9 @@
 class_name VisitorRenderer
 extends Node3D
-## Draws every guest with a handful of MultiMeshes (one per outfit) instead of
-## one mesh node each, so hundreds of guests cost about 8 draw calls. Each
-## frame's transforms are packed into one buffer per outfit.
+## Draws every guest with a handful of MultiMeshes (one per Person type)
+## instead of one mesh node each, so hundreds of guests cost about a dozen
+## draw calls. Each frame's transforms, walk phases and colours are packed
+## into one buffer per type.
 
 var _sets: Array[MultiMeshInstance3D] = []
 var _blobs: MultiMeshInstance3D   # soft round shadows under every guest
@@ -13,6 +14,7 @@ func _ready() -> void:
 	for mesh in Visitor.meshes():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
 		mm.mesh = mesh
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
@@ -50,6 +52,10 @@ static func blob_mesh() -> ArrayMesh:
 
 
 func _process(_delta: float) -> void:
+	var shadows := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Settings.shadows >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _sets.is_empty() and _sets[0].cast_shadow != shadows:
+		for mmi in _sets:
+			mmi.cast_shadow = shadows
 	var groups: Array[Array] = []
 	for k in _sets.size():
 		groups.append([])
@@ -81,7 +87,7 @@ func _process(_delta: float) -> void:
 	for k in _sets.size():
 		var group: Array = groups[k]
 		var buf := PackedFloat32Array()
-		buf.resize(group.size() * 12)
+		buf.resize(group.size() * 16)
 		var o := 0
 		for v: Visitor in group:
 			var b := Basis(Vector3.UP, v.rotation.y).scaled(Vector3.ONE * v.scale_factor)
@@ -99,7 +105,13 @@ func _process(_delta: float) -> void:
 			buf[o + 9] = b.y.z
 			buf[o + 10] = b.z.z
 			buf[o + 11] = p.z
-			o += 12
+			# Custom data: walk phase, stride, colours (see Person.custom).
+			var cd := Person.custom(v.walk_phase, v.stride, v.look)
+			buf[o + 12] = cd.r
+			buf[o + 13] = cd.g
+			buf[o + 14] = cd.b
+			buf[o + 15] = cd.a
+			o += 16
 		var mm := _sets[k].multimesh
 		if mm.instance_count != group.size():
 			mm.instance_count = group.size()

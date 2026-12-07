@@ -58,6 +58,10 @@ var variant := 0
 var scale_factor := 1.0
 var hidden := false      # riding a vehicle or indoors at the resort
 var bob := 0.0           # walking bounce, read by the renderer
+var stride := 0.0        # how far the legs swing (radians), read by the renderer
+var walk_phase := 0.0
+## Colours: Person palette indices (shirt, trousers, skin, hair).
+var look := Vector4i.ZERO
 var happiness := 0.6
 var parts := {}          # part name -> contribution to happiness
 var thoughts := {}       # thought key -> true
@@ -112,7 +116,6 @@ var _considered_resort := false
 var _gripes := {}        # gripe thought key -> true
 var _last_day := 0
 
-static var _meshes: Array[ArrayMesh] = []
 
 
 func setup(start: Vector2i, _number: int) -> void:
@@ -125,7 +128,9 @@ func setup(start: Vector2i, _number: int) -> void:
 	_tire = t["tire"]
 	_thrill = t["thrill"]
 	scale_factor = t["scale"]
-	variant = randi() % meshes().size()
+	var types := Person.types_for(age_group)
+	variant = types[randi() % types.size()]
+	look = Person.random_look(age_group)
 	hunger = randf() * 0.35
 	thirst = randf() * 0.3
 	bladder = randf() * 0.3
@@ -229,10 +234,14 @@ func _process(delta: float) -> void:
 		_:
 			_move(dt)
 	if state == S.WALK or state == S.LEAVE or state == S.FLEE:
-		_phase += dt * (16.0 if state == S.FLEE else 9.0)
-		bob = absf(sin(_phase)) * 0.07
+		var fleeing := state == S.FLEE
+		_phase += dt * (_speed * (5.2 if fleeing else 4.6))
+		bob = absf(cos(_phase)) * (0.05 if fleeing else 0.025)
+		stride = 0.62 if fleeing else (0.34 if age_group == "Senior" else 0.42)
 	else:
 		bob = 0.0
+		stride = 0.0
+	walk_phase = _phase
 
 
 # --- Thinking ----------------------------------------------------------------
@@ -870,40 +879,4 @@ func take_damage(_amount: float, _attacker: Node) -> void:
 # --- Meshes ------------------------------------------------------------------
 
 static func meshes() -> Array[ArrayMesh]:
-	if not _meshes.is_empty():
-		return _meshes
-	var shirts: Array[Color] = [
-		Color(0.85, 0.2, 0.2), Color(0.2, 0.4, 0.85), Color(0.95, 0.8, 0.2), Color(0.25, 0.65, 0.3),
-		Color(0.95, 0.95, 0.92), Color(0.55, 0.3, 0.7), Color(0.95, 0.5, 0.15), Color(0.2, 0.65, 0.65),
-	]
-	var skins: Array[Color] = [Color(0.95, 0.8, 0.65), Color(0.75, 0.55, 0.4), Color(0.45, 0.3, 0.2)]
-	var pants: Array[Color] = [Color(0.2, 0.22, 0.3), Color(0.6, 0.55, 0.4), Color(0.3, 0.3, 0.3)]
-	for i in shirts.size():
-		_meshes.append(person_mesh(shirts[i], skins[i % skins.size()], pants[(i / 2) % pants.size()], i % 2 == 0))
-	return _meshes
-
-
-## A low-poly person; also used for staff in uniform.
-static func person_mesh(shirt: Color, skin: Color, pant: Color, hat: bool, hat_col := Color(0, 0, 0, 0)) -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	mb.ground_shade = true
-	var at := func(p: Vector3) -> Transform3D: return Transform3D(Basis(), p)
-	var shoe := Color(0.16, 0.14, 0.13)
-	var hair := Color(0.2, 0.15, 0.1) if skin.r > 0.6 else Color(0.08, 0.07, 0.06)
-	for sx: float in [-1.0, 1.0]:
-		mb.add_cylinder(at.call(Vector3(sx * 0.11, 0.08, 0)), 0.08, 0.1, 0.78, 6, pant, false)
-		mb.add_box(at.call(Vector3(sx * 0.11, 0.05, 0.04)), Vector3(0.15, 0.1, 0.28), shoe)
-		# Arms: a sleeve, then bare skin to the hand.
-		mb.add_cylinder(at.call(Vector3(sx * 0.3, 1.12, 0)), 0.065, 0.075, 0.3, 5, shirt, false)
-		mb.add_cylinder(at.call(Vector3(sx * 0.3, 0.84, 0)), 0.05, 0.06, 0.28, 5, skin)
-	# Torso: wider at the shoulders, flattened front to back.
-	mb.add_cylinder(Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.62)), Vector3(0, 0.84, 0)), 0.2, 0.26, 0.6, 8, shirt)
-	mb.add_cylinder(at.call(Vector3(0, 1.42, 0)), 0.06, 0.06, 0.1, 5, skin, false)
-	mb.add_sphere(at.call(Vector3(0, 1.62, 0)), Vector3(0.135, 0.15, 0.14), 8, 5, skin)
-	if hat:
-		var hc := hat_col if hat_col.a > 0.0 else shirt.darkened(0.3)
-		mb.add_cylinder(at.call(Vector3(0, 1.69, 0)), 0.145, 0.13, 0.1, 8, hc)
-		mb.add_box(at.call(Vector3(0, 1.7, 0.15)), Vector3(0.24, 0.025, 0.16), hc)
-	else:
-		mb.add_sphere(at.call(Vector3(0, 1.66, -0.02)), Vector3(0.145, 0.13, 0.15), 8, 4, hair)
-	return mb.commit()
+	return Person.meshes()

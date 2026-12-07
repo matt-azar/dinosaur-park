@@ -1,0 +1,85 @@
+"""Builds the creature models: assets/models/<name>.glb plus
+<name>_albedo.png (rgb colour, alpha = surface kind) and <name>_normal.png.
+
+Needs Blender's Python module (pip install bpy==5.3.0, Python 3.13):
+
+    python tools/blender/build.py [names...] [--tex=1024] [--keep=file.blend]
+
+With no names every model is built. --keep saves the Blender scene for
+inspection.
+"""
+
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import bpy  # noqa: E402
+import numpy as np  # noqa: E402
+
+import dinos  # noqa: E402
+import lib  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+OUT = os.path.join(ROOT, "assets", "models")
+
+
+def build(name, spec, tex=None, keep=None):
+    t0 = time.time()
+    lib.reset()
+    m = spec.model
+    tex = tex or spec.tex
+    mats = lib.make_materials()
+    details = [
+        (lib.noise_texture("lumps", 'CLOUDS', 0.35, noise_depth=2), spec.details[0]),
+        (lib.noise_texture("scutes", 'VORONOI', 0.07), spec.details[1]),
+    ]
+    print(name, ": sculpting")
+    body_hi, body_s = lib.sculpt(m, "body", spec.voxel, details=details)
+    jaw_hi, jaw_s = lib.sculpt(m, "jaw", spec.voxel * 0.8, details=details[:1])
+    print(name, ": retopology (%.1fs)" % (time.time() - t0))
+    body_lo = lib.retopo(body_s, spec.faces, name + "_body")
+    jaw_lo = lib.retopo(jaw_s, spec.jaw_faces, name + "_jaw")
+    lib.use_materials(body_lo, mats, lib.M_HIDE)
+    lib.use_materials(jaw_lo, mats, lib.M_JAW)
+    hard = lib.hard_object(m, mats)
+    # A copy of the hard parts joins the sculpt so bakes onto them find themselves.
+    hard_hi = hard.copy()
+    hard_hi.data = hard.data.copy()
+    bpy.context.scene.collection.objects.link(hard_hi)
+    print(name, ": rigging (%.1fs)" % (time.time() - t0))
+    arm = lib.armature(name + "_rig", spec.bones)
+    lib.skin([body_lo], arm, no_auto={"jaw"})
+    lib.assign_group(jaw_lo, "jaw")
+    lo = lib.join([body_lo, jaw_lo, hard], name)
+    lib.unwrap(lo)
+    print(name, ": baking %dpx (%.1fs)" % (tex, time.time() - t0))
+    maps = lib.bake_maps(lo, [body_hi, jaw_hi, hard_hi], tex, mats, ray=spec.ray)
+    rgb, kind = spec.paint(maps)
+    ao = maps["ao"]
+    # Eyes sit in sockets that the AO darkens to black; keep them bright.
+    eye = (maps["id"] == lib.M_EYE) | (maps["id"] == lib.M_PUPIL)
+    ao = np.where(eye, np.maximum(ao, 0.85), ao)
+    rgb = rgb * (0.5 + 0.5 * ao)[..., None]
+    os.makedirs(OUT, exist_ok=True)
+    lib.save_png(os.path.join(OUT, name + "_albedo.png"), np.concatenate([np.clip(rgb, 0, 1), kind[..., None]], -1))
+    lib.save_png(os.path.join(OUT, name + "_normal.png"), maps["tnormal"])
+    for o in (body_hi, jaw_hi, hard_hi, body_s, jaw_s):
+        o.hide_set(True)
+    if keep:
+        bpy.ops.wm.save_as_mainfile(filepath=keep)
+    lib.export(lo, arm, os.path.join(OUT, name + ".glb"))
+    tris = sum(len(p.vertices) - 2 for p in lo.data.polygons)
+    print(name, ": done, %d triangles, %d vertices, %.1fs" % (tris, len(lo.data.vertices), time.time() - t0))
+
+
+def main():
+    args = sys.argv[1:]
+    names = [a for a in args if not a.startswith("--")]
+    opts = dict(a[2:].split("=", 1) for a in args if a.startswith("--") and "=" in a)
+    for name in names or list(dinos.SPECS):
+        build(name, dinos.SPECS[name](), int(opts["tex"]) if "tex" in opts else None, opts.get("keep"))
+
+
+main()

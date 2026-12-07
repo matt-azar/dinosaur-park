@@ -6,7 +6,7 @@ extends Node3D
 ##   --seed=N            terrain seed
 ##   --demo              start with a sample park
 ##   --speed=N           starting game speed
-##   --cam=x,z,yaw,pitch,dist   camera placement (cells, cells, radians, radians, metres)
+##   --cam=x,z,yaw,pitch,dist[,height]   camera placement (cells, cells, radians, radians, metres, metres above ground)
 ##   --frames=N --screenshot=PATH   save a PNG after N frames, then quit
 ##   --simtest=N         run N frames, print a daily report, then quit
 ##   --breach            with --demo: open the predator pen, no feeder (escape test)
@@ -19,6 +19,8 @@ extends Node3D
 ##                       (economy test: everything is paid for, dinosaurs start as eggs)
 ##   --crowd=N           with --demo: add N guests at once (performance test; frame time is printed)
 ##   --select=guest|TYPE  select the biggest-spending guest or a building of TYPE just before the screenshot
+##   --people            every Person type in two rows around cell (50..62, 60): standing and walking
+##   --models[=MODE]     one posed dinosaur model of each species on dry ground (idle, walk, run, graze, roar, sleep); --only=SPECIES shows one
 ##   --zoo               one dinosaur of each species in a row around cell (40..90, 70), for model screenshots
 ##   --tool=NAME[:ARG]   pick a build tool at start (e.g. building:restaurant), for UI screenshots
 ##   --menutab=N         with --window=menu: open that menu tab
@@ -162,11 +164,18 @@ func _ready() -> void:
 					map.remove_tree(Vector2i(x, z))
 			BuildTool.spawn_dino(sp, c)
 			k += 1
+	if _args.has("people"):
+		_people_lineup()
+	if _args.has("models"):
+		_model_lineup(String(_args["models"]))
 	if _args.has("speed"):
 		Game.set_speed(float(_args["speed"]))
 	if _args.has("cam"):
 		var p: PackedStringArray = String(_args["cam"]).split(",")
 		rig.target = map.cell_center(Vector2i(int(p[0]), int(p[1])))
+		if p.size() > 5:
+			rig.lift = float(p[5])
+			rig.target.y += rig.lift
 		rig.set_view(float(p[2]), float(p[3]), float(p[4]))
 	if _args.has("storm") and not _loaded:
 		Game.events.force_storm(120.0)
@@ -579,6 +588,115 @@ func _scatter_trees(seed_value: int) -> void:
 
 
 # --- Testing helpers ---------------------------------------------------------
+
+## Every person type, in a standing row and a walking row behind it, for model screenshots.
+## The first dry, gentle stretch of ground without paths or buildings that
+## covers cells (dx0..dx1, dz0..dz1) around it; its trees are cleared.
+func _dry_spot(dx0: int, dx1: int, dz0: int, dz1: int, max_slope := 0.6) -> Vector2i:
+	var spot := Vector2i(50, 60)
+	for z in range(24 - dz0, 110 - dz1, 2):
+		var found := false
+		for x in range(20 - dx0, 110 - dx1, 2):
+			var ok := true
+			for dz in range(dz0, dz1):
+				for dx in range(dx0, dx1):
+					var c := Vector2i(x + dx, z + dz)
+					var i := map.idx_v(c)
+					if terrain.cell_height(c) < Game.WATER_LEVEL + 0.8 or terrain.cell_slope(c) > max_slope or map.path[i] == 1 or map.bld[i] != null or map.water[i] == 1:
+						ok = false
+						break
+				if not ok:
+					break
+			if ok:
+				spot = Vector2i(x, z)
+				found = true
+				break
+		if found:
+			break
+	for z in range(spot.y + dz0, spot.y + dz1):
+		for x in range(spot.x + dx0, spot.x + dx1):
+			map.remove_tree(Vector2i(x, z))
+	return spot
+
+
+## --people: every guest type in two rows, standing and walking.
+func _people_lineup() -> void:
+	var spot := _dry_spot(-2, 18, -4, 4)
+	print("PEOPLE at cell ", spot)
+	var base := map.cell_center(spot)
+	var walkers: Array[MultiMeshInstance3D] = []
+	for i in Person.TYPES.size():
+		for row in 2:
+			var look := Vector4i((i * 5 + row * 3) % Person.GUEST_SHIRTS, (i + row) % Person.PANTS.size(), (i + row * 2) % Person.SKINS.size(), (i * 3 + row) % 6)
+			if Person.TYPES[i]["age"] == "Senior":
+				look.w = Person.HAIR_GREY + row
+			var mmi := Person.single(i, look)
+			var p := base + Vector3(i * 1.1, 0, -row * 2.0)
+			p.y = terrain.height_at(p.x, p.z)
+			var s := 0.72 if Person.TYPES[i]["age"] == "Child" else 1.0
+			mmi.transform = Transform3D(Basis(Vector3.UP, 0.25 if row == 0 else PI * 0.5).scaled(Vector3.ONE * s), p)
+			add_child(mmi)
+			if row == 1:
+				walkers.append(mmi)
+	var t := 0.0
+	get_tree().process_frame.connect(func() -> void:
+		t += get_process_delta_time()
+		for k in walkers.size():
+			Person.set_pose(walkers[k], t * 6.4 + k, 0.42))
+
+## --models[=idle|walk|run|graze|roar|sleep]: one dinosaur model of each
+## species side by side, posed but not simulated.
+func _model_lineup(mode: String) -> void:
+	var spot := _dry_spot(-2, 24, -5, 6, 1.2)
+	print("MODELS at cell ", spot)
+	for z in range(spot.y - 6, spot.y + 26):
+		for x in range(spot.x - 12, spot.x + 36):
+			map.remove_tree(Vector2i(x, z))
+	var t0 := Time.get_ticks_msec()
+	var base := map.cell_center(spot)
+	var models: Array[DinoModel] = []
+	var k := 0
+	for sp: String in Game.SPECIES:
+		if _args.has("only") and sp != _args["only"]:
+			continue
+		var data: Dictionary = Game.SPECIES[sp]
+		var m := DinoModel.new()
+		add_child(m)
+		m.build(sp, data, k % DinoModel.VARIANTS)
+		m.set_size(float(data["scale"]))
+		var p := base + Vector3(k * 9.0, 0, 0)
+		p.y = terrain.height_at(p.x, p.z)
+		m.position = p
+		m.rotation.y = 0.55
+		models.append(m)
+		k += 1
+	print("MODELS built in %d ms" % (Time.get_ticks_msec() - t0))
+	var t := 0.0
+	get_tree().process_frame.connect(func() -> void:
+		var dt := get_process_delta_time()
+		t += dt
+		_pose_models(models, mode, t, dt))
+
+
+func _pose_models(models: Array[DinoModel], mode: String, t: float, dt: float) -> void:
+	for i in models.size():
+		var m := models[i]
+		match mode:
+			"walk":
+				m.animate(dt, 1.0, false, 0.0, false)
+			"run":
+				m.animate(dt, 2.0, false, 0.0, false)
+			"graze":
+				m.animate(dt, 0.0, true, 0.0, false)
+			"sleep":
+				m.animate(dt, 0.0, false, 0.0, true)
+			"roar":
+				if t > 0.5:
+					m.roar()
+				m.animate(dt, 0.0, false, 0.0, false)
+			_:
+				m.animate(dt, 0.0, false, 0.5 * sin(t * 0.5 + i), false)
+
 
 func _fence_rect(p: Vector2i, q: Vector2i) -> void:
 	var edges: Array[Vector3i] = []

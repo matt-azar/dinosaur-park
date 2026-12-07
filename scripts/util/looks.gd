@@ -23,6 +23,8 @@ static func _mat(name: String) -> ShaderMaterial:
 				m.set_shader_parameter("foliage_tex", Tex.foliage())
 			"terrain":
 				m.set_shader_parameter("ground_tex", Tex.ground())
+			"person":
+				m.set_shader_parameter("palette", Person.palette())
 			"water":
 				m.set_shader_parameter("ripple_tex", Tex.water_normal())
 		_cache[name] = m
@@ -32,6 +34,11 @@ static func _mat(name: String) -> ShaderMaterial:
 ## Buildings, vehicles, fences, people: vertex colour times a surface texture.
 static func world() -> ShaderMaterial:
 	return _mat("world")
+
+
+## Guests and staff: palette colours and walking limbs.
+static func person() -> ShaderMaterial:
+	return _mat("person")
 
 
 ## Dinosaur hide.
