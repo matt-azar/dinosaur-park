@@ -26,7 +26,7 @@ def frame(d, up):
 
 
 class Spec:
-    def __init__(self, model, bones, paint, voxel=0.03, faces=7000, jaw_faces=900, tex=2048, details=(0.03, 0.012), ray=0.2):
+    def __init__(self, model, bones, paint, voxel=0.03, faces=7000, jaw_faces=900, tex=1024, details=(0.03, 0.012), ray=0.2, rigid=()):
         self.model = model
         self.bones = bones
         self.paint = paint
@@ -36,6 +36,9 @@ class Spec:
         self.tex = tex
         self.details = details
         self.ray = ray
+        # Extra sculpted pieces that move whole with one bone: (group, bone,
+        # faces, material id for painting).
+        self.rigid = list(rigid)
 
 
 # --- Shared parts ------------------------------------------------------------
@@ -451,7 +454,470 @@ def theropod(raptor=False):
     return Spec(m, bones, paint, voxel=0.025 if not raptor else 0.022, faces=8000, jaw_faces=900)
 
 
+# --- Shared head and body helpers -------------------------------------------
+
+def jaw_under(skull, rows, k=0.92, up=0.07, lip_at=0.79):
+    """A lower jaw fitted under a skull key: the upper lip overhangs it.
+    rows: [(z, depth below the lip)]. Returns the jaw key and lip(z) ->
+    (height, how far out) of the mouth line."""
+    def lip(z):
+        r = ring_at(skull, z)
+        dy = -lip_at * r[3]
+        return r[0] + dy, side_x(r, dy)
+    jaw = []
+    for i, (z, dn) in enumerate(rows):
+        ly, lx = lip(z)
+        last = i == len(rows) - 1
+        kk = 0.0 if last else (k * 0.85 if i == len(rows) - 2 else k)
+        jaw.append([z, ly - 0.012, lx * kk, 0.0 if last else up, 0.0 if last else dn, 2.6])
+    return jaw, lip
+
+
+def eye_at(skull, z, up=0.32, sink=0.025):
+    """The eyeball centre on a skull's side at z, `up` of the way to the top."""
+    r = ring_at(skull, z)
+    return (side_x(r, r[2] * up) - sink, r[0] + r[2] * up, z)
+
+
+def top_y(key):
+    """Arrays (z, top height) along a spine key, for painting."""
+    zs = np.array([r[0] for r in key], np.float32)
+    return zs, np.array([r[1] + r[3] for r in key], np.float32)
+
+
+def flanks(m, key, w, hips, shoulders, sx_list=(1.0, -1.0)):
+    """Muscle masses over the hips and shoulders: (centre, radii)."""
+    for sx in sx_list:
+        for c, r in hips + shoulders:
+            m.add("body", ellipsoid(V((sx * c[0], c[1], c[2])), r))
+
+
+def plate(base, h, ln, lean, th=0.035, n=7):
+    """A flat, rounded-diamond plate rising from base: h tall, ln long,
+    leaning by the vector lean per metre of height."""
+    rings = []
+    for k in range(n + 1):
+        t = k / n
+        c = base + V((0, h * t, 0)) + lean * (h * t)
+        half = ln * 0.5 * math.sin(math.pi * min(1.0, 0.15 + t * 0.85)) ** 0.55 * (1.0 - 0.2 * t)
+        rings.append([c, th * (1.0 - 0.7 * t), half, half, 2.0])
+    rings[-1][1:4] = [0.0, 0.0, 0.0]
+    return loft(catmull(rings, 2), 12)
+
+
+def mouth_lips(maps, c, kind, z0, z1, lip):
+    """Paints the inside of the mouth from z0 to z1: only what the lips
+    cover when it is shut (no red line along the mouth)."""
+    lz = np.linspace(z0, z1, 32)
+    ly = np.array([lip(z)[0] for z in lz])
+    lx = np.array([lip(z)[1] for z in lz])
+    P = maps["pos"]
+    y = np.interp(P[..., 2], lz, ly)
+    inner = (np.abs(P[..., 0]) < np.interp(P[..., 2], lz, lx) * 0.8) & (P[..., 1] > y - 0.06) & (P[..., 2] > z0) & (P[..., 2] < z1 - 0.07)
+    mouth(maps, c, kind, z0, min_y=float(ly.min()) - 0.06, where=inner)
+
+
+# --- Hadrosaur ---------------------------------------------------------------
+
+def hadrosaur():
+    m = lib.Model("hadrosaur")
+    j = {
+        "body": (0, 2.75, 0.0), "t1": (0, 2.82, -1.3), "t2": (0, 2.62, -2.7),
+        "t3": (0, 2.42, -4.0), "t4": (0, 2.25, -5.2), "tip": (0, 2.05, -6.6),
+        "n1": (0, 2.8, 1.5), "n2": (0, 3.15, 2.3), "head": (0, 3.62, 2.92),
+        "snout": (0, 3.42, 4.3), "jaw": (0, 3.5, 2.98), "jaw_tip": (0, 3.38, 4.22),
+    }
+    bones = spine_bones(j)
+    key = [
+        [-6.6, 2.05, 0.03, 0.03, 0.03],
+        [-5.6, 2.18, 0.12, 0.2, 0.17],
+        [-4.5, 2.35, 0.21, 0.35, 0.31],
+        [-3.4, 2.5, 0.33, 0.5, 0.48],
+        [-2.3, 2.68, 0.5, 0.66, 0.68],
+        [-1.2, 2.82, 0.68, 0.8, 0.88],
+        [-0.1, 2.84, 0.8, 0.84, 1.0],
+        [0.9, 2.74, 0.74, 0.76, 0.92],
+        [1.6, 2.8, 0.54, 0.56, 0.64],
+        [2.15, 3.08, 0.44, 0.48, 0.56],
+        [2.6, 3.42, 0.35, 0.38, 0.44],
+        [2.95, 3.62, 0.27, 0.3, 0.34],
+    ]
+    m.add("body", loft(spine(key, 4), 24))
+    # A long, low head: deep cheeks, a snout that slopes down and spreads
+    # into a broad flat bill.
+    skull = [
+        [2.82, 3.7, 0.22, 0.26, 0.2, 2.4, 0.7],
+        [3.08, 3.72, 0.25, 0.27, 0.2, 2.8, 0.55],
+        [3.38, 3.64, 0.21, 0.22, 0.17, 2.8, 0.5],
+        [3.68, 3.54, 0.155, 0.17, 0.12, 2.6, 0.6],
+        [3.94, 3.46, 0.15, 0.12, 0.085, 2.6, 0.85],
+        [4.12, 3.42, 0.19, 0.085, 0.06, 3.2, 1.0],
+        [4.25, 3.41, 0.2, 0.06, 0.045, 3.2],
+        [4.31, 3.405, 0.11, 0.035, 0.03],
+        [4.325, 3.405, 0.0, 0.0, 0.0],
+    ]
+    m.add("body", loft(spine(skull, 4), 28))
+    jaw, lip = jaw_under(skull, [(2.95, 0.15), (3.2, 0.17), (3.5, 0.12), (3.8, 0.08), (4.05, 0.06), (4.22, 0.05), (4.27, 0.0)], k=0.9, up=0.06)
+    m.add("jaw", loft(spine(jaw, 4), 20))
+    tongue(m, jaw)
+    ey = eye_at(skull, 3.12)
+    eyes(m, ey, 0.05, brow=0.6)
+    for sx in (1.0, -1.0):
+        # Cheek muscle, the long nasal hollow, nostrils near the bill.
+        m.add("body", ellipsoid(V((sx * 0.19, 3.62, 3.0)), (0.08, 0.15, 0.16)))
+        r = ring_at(skull, 3.7)
+        m.add("carve", ellipsoid(V((sx * (side_x(r, r[2] * 0.45) + 0.03), r[0] + r[2] * 0.45, 3.72)), (0.055, 0.05, 0.28), (-0.12, 0, 0)))
+        r = ring_at(skull, 4.02)
+        m.add("carve", ellipsoid(V((sx * (side_x(r, r[2] * 0.5) * 0.85), r[0] + r[2] * 0.5, 4.02)), (0.035, 0.022, 0.06)))
+        # Neck muscles into the shoulders.
+        m.add("body", tube([V((sx * 0.14, 3.55, 2.85)), V((sx * 0.24, 3.15, 2.25)), V((sx * 0.32, 2.75, 1.5))], [0.18, 0.24, 0.3], 12))
+    # A soft crest of skin along the back: a row of low bumps.
+    ridge(m, key, -5.8, 2.6, 30, 0.09)
+    m.add("body", ellipsoid(V((0, 2.15, 0.9)), (0.5, 0.55, 0.65)))
+    for sx in (1.0, -1.0):
+        m.add("body", ellipsoid(V((sx * 0.6, 2.5, -0.35)), (0.38, 0.8, 0.7), (-0.35, 0, sx * 0.08)))
+        m.add("body", ellipsoid(V((sx * 0.32, 2.62, -1.8)), (0.3, 0.42, 1.2), (0.08, 0, 0)))
+        m.add("body", ellipsoid(V((sx * 0.48, 2.55, 1.2)), (0.22, 0.32, 0.32)))
+    hoof = [(-0.32, 0.3, 0.075, 0.07), (0.0, 0.36, 0.08, 0.08), (0.32, 0.3, 0.075, 0.07)]
+    leg(m, bones, "hind", (0.62, 2.62, -0.45), (0.72, 1.6, 0.2), (0.68, 0.5, -0.4), (0.68, 0.1, 0.05),
+        [0.55, 0.45, 0.28, 0.2, 0.14, 0.16], hoof)
+    leg(m, bones, "front", (0.5, 2.45, 1.2), (0.56, 1.5, 1.0), (0.55, 0.45, 1.3), (0.55, 0.08, 1.42),
+        [0.26, 0.2, 0.15, 0.12, 0.1, 0.11], [(-0.3, 0.14, 0.045, 0.04), (0.0, 0.17, 0.048, 0.045), (0.3, 0.14, 0.045, 0.04)])
+    lz = np.linspace(2.95, 4.3, 24)
+    ly = np.array([lip(z)[0] for z in lz])
+
+    def paint(maps):
+        c1, c2 = (0.5, 0.42, 0.29), (0.8, 0.72, 0.55)
+        c = hide(maps, c1, c2, np.array(c1) * 0.72, "bands", np.array(c1) * 0.5, 2.2, 0.8)
+        kind = base_kind(maps)
+        P = maps["pos"]
+        # The bill: dark horn, top and bottom.
+        bill = smoothstep(3.86, 4.0, P[..., 2] + (maps["noise"][..., 0] - 0.5) * 0.04) * (maps["id"] != M_TONGUE)
+        c = lerp(c, C((0.3, 0.27, 0.24)), bill)
+        kind = np.where(bill > 0.5, 0.6, kind)
+        band = smoothstep(0.04, 0.015, np.abs(P[..., 1] - np.interp(P[..., 2], lz, ly))) * smoothstep(3.0, 3.15, P[..., 2]) * (1 - bill)
+        c = lerp(c, C((0.8, 0.74, 0.6)), band * 0.5)
+        mouth_lips(maps, c, kind, 2.95, 4.27, lip)
+        return finish(maps, c, kind, [
+            (M_CLAW, (0.25, 0.22, 0.2), 0.6), (M_EYE, (0.55, 0.4, 0.15), 0.0), (M_PUPIL, (0.02, 0.02, 0.02), 0.0),
+            (M_TONGUE, (0.72, 0.38, 0.36), 0.25)])
+
+    return Spec(m, bones, paint, voxel=0.026, faces=8000, jaw_faces=800)
+
+
+# --- Ceratopsian -------------------------------------------------------------
+
+def ceratopsian():
+    m = lib.Model("ceratopsian")
+    j = {
+        "body": (0, 2.2, 0.0), "t1": (0, 2.2, -1.8), "t2": (0, 2.0, -2.6),
+        "t3": (0, 1.85, -3.3), "t4": (0, 1.7, -3.9), "tip": (0, 1.55, -4.6),
+        "n1": (0, 2.1, 1.6), "n2": (0, 2.1, 2.0), "head": (0, 2.15, 2.3),
+        "snout": (0, 1.5, 4.22), "jaw": (0, 1.9, 2.55), "jaw_tip": (0, 1.42, 4.02),
+    }
+    bones = spine_bones(j)
+    key = [
+        [-4.6, 1.55, 0.03, 0.03, 0.03],
+        [-3.9, 1.72, 0.15, 0.19, 0.17],
+        [-3.0, 1.95, 0.32, 0.37, 0.34],
+        [-2.2, 2.18, 0.58, 0.62, 0.62],
+        [-1.3, 2.33, 0.92, 0.92, 0.98],
+        [-0.3, 2.36, 1.1, 0.96, 1.1],
+        [0.7, 2.3, 1.06, 0.92, 1.04],
+        [1.5, 2.2, 0.84, 0.78, 0.84],
+        [2.0, 2.15, 0.6, 0.6, 0.62],
+        [2.4, 2.15, 0.48, 0.5, 0.52],
+    ]
+    m.add("body", loft(spine(key, 4), 24))
+    # A great wedge of a head sloping down to a hooked beak.
+    skull = [
+        [2.2, 2.22, 0.46, 0.44, 0.4, 2.4, 0.75],
+        [2.65, 2.18, 0.52, 0.45, 0.42, 2.7, 0.6],
+        [3.15, 2.03, 0.4, 0.42, 0.34, 2.7, 0.5],
+        [3.55, 1.87, 0.28, 0.36, 0.26, 2.5, 0.5],
+        [3.9, 1.7, 0.18, 0.29, 0.19, 2.3, 0.55],
+        [4.1, 1.57, 0.1, 0.19, 0.11, 2.2, 0.6],
+        [4.2, 1.5, 0.04, 0.07, 0.04],
+        [4.22, 1.49, 0.0, 0.0, 0.0],
+    ]
+    m.add("body", loft(spine(skull, 4), 28))
+    jaw, lip = jaw_under(skull, [(2.5, 0.2), (2.95, 0.22), (3.4, 0.15), (3.75, 0.1), (3.98, 0.07), (4.08, 0.0)], k=0.9, up=0.08)
+    m.add("jaw", loft(spine(jaw, 4), 20))
+    tongue(m, jaw)
+    ey = eye_at(skull, 2.95, up=0.45)
+    eyes(m, ey, 0.05, brow=1.0)
+    for sx in (1.0, -1.0):
+        # Cheek horns (jugals) flaring out below the eye, nostrils, jaw muscle.
+        m.add("body", tube([V((sx * 0.4, 2.0, 2.75)), V((sx * 0.55, 1.88, 2.74)), V((sx * 0.64, 1.75, 2.7))], [0.12, 0.08, 0.03], 10))
+        r = ring_at(skull, 3.9)
+        m.add("carve", ellipsoid(V((sx * (side_x(r, r[2] * 0.3) + 0.01), r[0] + r[2] * 0.3, 3.88)), (0.05, 0.05, 0.08)))
+        m.add("body", ellipsoid(V((sx * 0.4, 2.15, 2.45)), (0.14, 0.25, 0.25)))
+    # The frill: a broad shield rising back over the neck, its rim set with
+    # knobs; it moves with the head.
+    base = V((0, 2.5, 2.5))
+    axis = V((0, 0.62, -0.78)).normalized()
+    prof = [(0.0, 0.42), (0.25, 0.72), (0.55, 0.95), (0.85, 1.05), (1.15, 0.98), (1.38, 0.72), (1.5, 0.35), (1.53, 0.0)]
+    rings = []
+    for d, hw in prof:
+        bend = V((0, 0, 0.14 * math.sin(math.pi * d / 1.53)))
+        th = 0.11 - 0.04 * d / 1.53
+        rings.append([base + axis * d * 1.05 + bend, hw, th, th, 2.2])
+    rings[-1][1:4] = [0.0, 0.0, 0.0]
+    m.add("frill", loft(catmull(rings, 4), 20))
+    # A thick root where the frill meets the skull.
+    m.add("frill", ellipsoid(base + axis * 0.1, (0.42, 0.2, 0.25), (-0.9, 0, 0)))
+    fine = catmull(rings, 3)
+    for k in range(2, len(fine) - 1, 2):
+        c, hw = fine[k][0], fine[k][1]
+        for sx in (1.0, -1.0):
+            p = c + V((sx * hw * 0.98, 0, 0))
+            m.add("frill", spike(p - V((sx * 0.03, 0, 0)), p + V((sx * 0.07, 0, 0)) + axis * 0.02, p + V((sx * 0.13, 0, 0)) + axis * 0.04, 0.06))
+    top = rings[-2][0]
+    m.add("frill", spike(top, top + axis * 0.1, top + axis * 0.2, 0.06))
+    # Brow horns and a short nose horn.
+    for sx in (1.0, -1.0):
+        m.part(spike(V((sx * 0.25, 2.5, 2.9)), V((sx * 0.33, 3.0, 3.3)), V((sx * 0.38, 3.18, 3.95)), 0.13, segs=12), M_HORN, "head")
+        m.add("body", ellipsoid(V((sx * 0.25, 2.48, 2.9)), (0.16, 0.12, 0.16)))
+    m.part(spike(V((0, 2.05, 3.62)), V((0, 2.3, 3.7)), V((0, 2.45, 3.84)), 0.09, segs=10), M_HORN, "head")
+    m.add("body", ellipsoid(V((0, 2.06, 3.62)), (0.1, 0.07, 0.12)))
+    # Body: shoulders, hips, a low ridge.
+    for sx in (1.0, -1.0):
+        m.add("body", ellipsoid(V((sx * 0.75, 1.95, -1.0)), (0.42, 0.62, 0.62), (-0.25, 0, 0)))
+        m.add("body", ellipsoid(V((sx * 0.78, 1.85, 1.15)), (0.36, 0.5, 0.45)))
+    ridge(m, key, -4.2, 1.8, 18, 0.07)
+    hind_toes = [(-0.45, 0.12, 0.09, 0.07), (-0.15, 0.15, 0.1, 0.08), (0.15, 0.15, 0.1, 0.08), (0.45, 0.12, 0.09, 0.07)]
+    front_toes = [(-0.5, 0.1, 0.075, 0.06), (-0.25, 0.12, 0.08, 0.06), (0.0, 0.13, 0.08, 0.06), (0.25, 0.12, 0.08, 0.06), (0.5, 0.1, 0.075, 0.06)]
+    leg(m, bones, "hind", (0.8, 2.0, -1.0), (0.9, 1.15, -0.65), (0.88, 0.45, -1.05), (0.88, 0.1, -0.88),
+        [0.6, 0.5, 0.36, 0.3, 0.24, 0.26], hind_toes)
+    leg(m, bones, "front", (0.85, 1.85, 1.15), (1.0, 1.1, 0.95), (0.92, 0.42, 1.3), (0.92, 0.09, 1.42),
+        [0.45, 0.38, 0.3, 0.24, 0.2, 0.22], front_toes)
+    lz = np.linspace(2.5, 4.1, 24)
+    ly = np.array([lip(z)[0] for z in lz])
+
+    def paint(maps):
+        c1, c2 = (0.4, 0.37, 0.31), (0.8, 0.62, 0.4)
+        c = hide(maps, c1, (0.66, 0.6, 0.5), np.array(c1) * 0.75, "dapple", np.array(c1) * 0.6, 1.0, 0.6)
+        kind = base_kind(maps)
+        P, ids = maps["pos"], maps["id"]
+        # The frill's front face: a warm display colour with darker streaks
+        # fanning out from the base and a pale scalloped rim.
+        rel = P - np.array([0, 2.5, 2.5], np.float32)
+        d = rel[..., 1] * 0.62 - rel[..., 2] * 0.78
+        N = maps["nrm"]
+        face = smoothstep(0.1, 0.4, N[..., 1] * 0.78 + N[..., 2] * 0.62) * (ids == M_PLATE)
+        f = smoothstep(0.3, 0.75, d) * face
+        ang = np.arctan2(P[..., 0], np.maximum(d, 0.01))
+        streak = smoothstep(0.3, 0.8, np.sin(ang * 9.0 + (maps["noise"][..., 0] - 0.5) * 2.0)) * smoothstep(0.5, 1.1, d)
+        fc = lerp(C(c2), C((0.55, 0.28, 0.16)), streak * 0.7)
+        rim = smoothstep(1.2, 1.45, d + 0.25 * np.abs(P[..., 0]))
+        fc = lerp(fc, C((0.88, 0.8, 0.6)), rim * 0.8)
+        c = lerp(c, fc, f)
+        # Beak.
+        beak = smoothstep(3.78, 3.88, P[..., 2]) * (ids != M_HORN) * (ids != M_TONGUE)
+        c = lerp(c, C((0.22, 0.2, 0.18)), beak)
+        kind = np.where(beak > 0.5, 0.6, kind)
+        mouth_lips(maps, c, kind, 2.5, 4.08, lip)
+        c, kind = finish(maps, c, kind, [
+            (M_CLAW, (0.28, 0.25, 0.22), 0.6), (M_EYE, (0.5, 0.36, 0.12), 0.0), (M_PUPIL, (0.02, 0.02, 0.02), 0.0),
+            (M_TONGUE, (0.7, 0.38, 0.36), 0.25)])
+        # Horns: pale, darkening to the tips.
+        horn = ids == M_HORN
+        t = smoothstep(2.5, 3.15, P[..., 1])[..., None]
+        hc = lerp(C((0.86, 0.8, 0.66)), C((0.3, 0.26, 0.22)), t[..., 0])
+        c[horn] = hc[horn]
+        kind[horn] = 0.6
+        return c, kind
+
+    return Spec(m, bones, paint, voxel=0.028, faces=8500, jaw_faces=900, rigid=[("frill", "head", 1400, M_PLATE)])
+
+
+# --- Stegosaur ---------------------------------------------------------------
+
+def stegosaur():
+    m = lib.Model("stegosaur")
+    j = {
+        "body": (0, 2.5, 0.0), "t1": (0, 2.75, -1.7), "t2": (0, 2.4, -3.0),
+        "t3": (0, 2.0, -3.9), "t4": (0, 1.75, -4.6), "tip": (0, 1.55, -5.4),
+        "n1": (0, 1.9, 1.3), "n2": (0, 1.62, 1.95), "head": (0, 1.48, 2.52),
+        "snout": (0, 1.3, 3.26), "jaw": (0, 1.4, 2.6), "jaw_tip": (0, 1.25, 3.2),
+    }
+    bones = spine_bones(j)
+    key = [
+        [-5.4, 1.55, 0.03, 0.03, 0.03],
+        [-4.6, 1.82, 0.13, 0.17, 0.15],
+        [-3.6, 2.2, 0.28, 0.34, 0.31],
+        [-2.6, 2.55, 0.46, 0.56, 0.54],
+        [-1.6, 2.78, 0.72, 0.88, 0.86],
+        [-0.5, 2.72, 0.88, 0.98, 1.0],
+        [0.5, 2.42, 0.82, 0.88, 0.92],
+        [1.2, 2.05, 0.58, 0.62, 0.66],
+        [1.75, 1.75, 0.34, 0.36, 0.38],
+        [2.25, 1.55, 0.25, 0.27, 0.29],
+        [2.55, 1.48, 0.21, 0.23, 0.23],
+    ]
+    m.add("body", loft(spine(key, 4), 24))
+    # A small, narrow, low head with a horny beak.
+    skull = [
+        [2.48, 1.48, 0.19, 0.2, 0.17, 2.4, 0.75],
+        [2.7, 1.47, 0.19, 0.19, 0.15, 2.6, 0.6],
+        [2.95, 1.4, 0.14, 0.14, 0.1, 2.6, 0.6],
+        [3.15, 1.33, 0.09, 0.09, 0.065, 2.4, 0.8],
+        [3.24, 1.31, 0.05, 0.05, 0.035],
+        [3.26, 1.31, 0.0, 0.0, 0.0],
+    ]
+    m.add("body", loft(spine(skull, 4), 24))
+    jaw, lip = jaw_under(skull, [(2.6, 0.12), (2.85, 0.1), (3.05, 0.065), (3.18, 0.045), (3.22, 0.0)], k=0.88, up=0.05)
+    m.add("jaw", loft(spine(jaw, 4), 18))
+    ey = eye_at(skull, 2.68, up=0.4)
+    eyes(m, ey, 0.04, brow=0.8)
+    for sx in (1.0, -1.0):
+        r = ring_at(skull, 3.12)
+        m.add("carve", ellipsoid(V((sx * (side_x(r, r[2] * 0.3) + 0.005), r[0] + r[2] * 0.3, 3.12)), (0.025, 0.02, 0.035)))
+    # Hips high, shoulders low.
+    for sx in (1.0, -1.0):
+        m.add("body", ellipsoid(V((sx * 0.68, 2.35, -1.1)), (0.38, 0.75, 0.7), (-0.25, 0, 0)))
+        m.add("body", ellipsoid(V((sx * 0.55, 1.75, 1.05)), (0.28, 0.4, 0.38)))
+        m.add("body", ellipsoid(V((sx * 0.3, 2.45, -2.4)), (0.28, 0.4, 1.0), (0.3, 0, 0)))
+    m.add("body", ellipsoid(V((0, 1.55, 0.8)), (0.45, 0.45, 0.6)))
+    # Two staggered rows of plates, biggest over the hips, each rigid on the
+    # bone of the back beneath it; four tail spikes.
+    zs = [z for z, _, _, _, _ in key]
+    def bone_at(z):
+        for bz, bn in [(1.3, "neck1"), (-1.7, "body"), (-3.0, "tail1"), (-3.9, "tail2"), (-4.6, "tail3")]:
+            if z > bz:
+                return bn
+        return "tail4"
+    plates = []
+    for k in range(15):
+        z = -4.3 + k * 0.43
+        f = min(1.0, max(0.0, (z + 4.6) / 6.6))
+        sz = 0.28 + 0.72 * math.sin(math.pi * f) ** 1.3
+        sx = 1.0 if k % 2 == 0 else -1.0
+        y = top_at(key, z) - 0.1
+        b = V((sx * 0.1, y, z))
+        plates.append((b, sz))
+        m.part(plate(b, 1.25 * sz, 1.05 * sz, V((sx * 0.14, 0, -0.12)), th=0.05 * (0.6 + 0.4 * sz)), M_PLATE, bone_at(z))
+    for k in range(2):
+        z = -4.6 - k * 0.42
+        ty = top_at(key, z) - 0.04
+        for sx in (1.0, -1.0):
+            p = V((sx * 0.05, ty, z))
+            m.part(spike(p, p + V((sx * 0.35, 0.3, -0.05)), p + V((sx * 0.8, 0.5, -0.2)), 0.08, segs=10), M_HORN, "tail4")
+            m.add("body", ellipsoid(p + V((sx * 0.06, 0.02, 0)), (0.09, 0.07, 0.1)))
+    hoof = [(-0.35, 0.12, 0.09, 0.07), (0.0, 0.14, 0.095, 0.08), (0.35, 0.12, 0.09, 0.07)]
+    leg(m, bones, "hind", (0.72, 2.45, -1.1), (0.8, 1.38, -0.75), (0.78, 0.45, -1.05), (0.78, 0.09, -0.86),
+        [0.6, 0.46, 0.36, 0.28, 0.22, 0.25], hoof)
+    leg(m, bones, "front", (0.62, 1.75, 1.05), (0.72, 1.0, 0.88), (0.7, 0.38, 1.18), (0.7, 0.08, 1.3),
+        [0.38, 0.3, 0.25, 0.2, 0.16, 0.18], [(-0.45, 0.09, 0.065, 0.05), (-0.15, 0.1, 0.07, 0.05), (0.15, 0.1, 0.07, 0.05), (0.45, 0.09, 0.065, 0.05)])
+    tz, ty_ = top_y(key)
+
+    def paint(maps):
+        c1, c2 = (0.36, 0.42, 0.31), (0.85, 0.5, 0.25)
+        c = hide(maps, c1, (0.66, 0.64, 0.5), np.array(c1) * 0.72, "spots", np.array(c1) * 0.55, 1.0, 0.7)
+        kind = base_kind(maps)
+        P, ids = maps["pos"], maps["id"]
+        beak = smoothstep(3.08, 3.15, P[..., 2]) * (P[..., 1] < 1.6)
+        c = lerp(c, C((0.22, 0.2, 0.18)), beak)
+        kind = np.where(beak > 0.5, 0.6, kind)
+        mouth_lips(maps, c, kind, 2.6, 3.22, lip)
+        c, kind = finish(maps, c, kind, [
+            (M_CLAW, (0.26, 0.24, 0.2), 0.6), (M_EYE, (0.5, 0.35, 0.1), 0.0), (M_PUPIL, (0.02, 0.02, 0.02), 0.0),
+            (M_HORN, (0.86, 0.8, 0.66), 0.6)])
+        # Plates: hide at the base, flushing to orange-red towards the edge.
+        pl = ids == M_PLATE
+        h = P[..., 1] - np.interp(P[..., 2], tz, ty_)
+        t = smoothstep(-0.05, 0.6, h)
+        pc = lerp(lerp(C(c1), C(c2), t), C((0.72, 0.28, 0.18)), smoothstep(0.5, 0.9, h) * 0.6)
+        pc = pc * (0.85 + 0.3 * maps["noise"][..., 1])[..., None]
+        c[pl] = pc[pl]
+        kind[pl] = 1.0
+        return c, kind
+
+    return Spec(m, bones, paint, voxel=0.026, faces=8000, jaw_faces=500)
+
+
+# --- Sauropod ----------------------------------------------------------------
+
+def sauropod():
+    m = lib.Model("sauropod")
+    j = {
+        "body": (0, 5.6, 0.0), "t1": (0, 5.6, -2.9), "t2": (0, 4.8, -5.4),
+        "t3": (0, 3.8, -7.6), "t4": (0, 3.1, -9.3), "tip": (0, 2.6, -11.2),
+        "n1": (0, 6.2, 2.4), "n2": (0, 8.5, 4.1), "head": (0, 11.02, 5.45),
+        "snout": (0, 10.86, 6.42), "jaw": (0, 10.82, 5.55), "jaw_tip": (0, 10.78, 6.36),
+    }
+    bones = spine_bones(j)
+    key = [
+        [-11.2, 2.6, 0.05, 0.05, 0.05],
+        [-9.6, 3.0, 0.2, 0.24, 0.22],
+        [-8.0, 3.6, 0.4, 0.46, 0.44],
+        [-6.3, 4.3, 0.64, 0.72, 0.7],
+        [-4.6, 4.95, 0.95, 1.05, 1.05],
+        [-2.9, 5.4, 1.3, 1.4, 1.45],
+        [-1.1, 5.65, 1.55, 1.6, 1.75],
+        [0.7, 5.8, 1.6, 1.65, 1.8],
+        [2.1, 6.05, 1.35, 1.4, 1.45],
+        [3.0, 6.7, 0.92, 0.95, 0.95],
+        [3.6, 7.6, 0.66, 0.68, 0.68],
+        [4.15, 8.65, 0.5, 0.52, 0.56],
+        [4.7, 9.7, 0.4, 0.42, 0.46],
+        [5.15, 10.5, 0.33, 0.35, 0.38],
+        [5.45, 10.98, 0.28, 0.3, 0.3],
+    ]
+    m.add("body", loft(spine(key, 4), 26))
+    # A small head with a tall arch over the nostrils and a broad, blunt muzzle.
+    skull = [
+        [5.38, 11.06, 0.25, 0.3, 0.24, 2.4, 0.7],
+        [5.62, 11.1, 0.27, 0.5, 0.22, 2.6, 0.5],
+        [5.88, 11.0, 0.25, 0.38, 0.18, 2.6, 0.55],
+        [6.12, 10.9, 0.22, 0.17, 0.13, 2.8, 0.8],
+        [6.32, 10.86, 0.19, 0.11, 0.09, 2.8, 0.9],
+        [6.41, 10.85, 0.1, 0.06, 0.05],
+        [6.44, 10.85, 0.0, 0.0, 0.0],
+    ]
+    m.add("body", loft(spine(skull, 4), 24))
+    jaw, lip = jaw_under(skull, [(5.5, 0.14), (5.8, 0.13), (6.1, 0.1), (6.3, 0.08), (6.38, 0.0)], k=0.9, up=0.06)
+    m.add("jaw", loft(spine(jaw, 4), 18))
+    ey = eye_at(skull, 5.52, up=0.3)
+    eyes(m, ey, 0.05, brow=0.7)
+    for sx in (1.0, -1.0):
+        m.add("carve", ellipsoid(V((sx * 0.1, 11.56, 5.68)), (0.06, 0.05, 0.1)))
+        # Neck: a ridge of muscle down each side.
+        m.add("body", tube([V((sx * 0.2, 10.6, 5.2)), V((sx * 0.32, 9.0, 4.4)), V((sx * 0.48, 7.4, 3.4)), V((sx * 0.75, 6.3, 2.3))], [0.18, 0.26, 0.38, 0.5], 12))
+        m.add("body", ellipsoid(V((sx * 1.1, 5.3, 2.0)), (0.6, 0.9, 0.8)))
+        m.add("body", ellipsoid(V((sx * 1.05, 5.1, -2.3)), (0.62, 1.0, 0.95), (-0.15, 0, 0)))
+    # Spoon-shaped teeth at the front of the mouth.
+    upper, lower = [], []
+    for k in range(6):
+        z = 5.95 + k * 0.08
+        ly, lx = lip(z)
+        upper.append(V((lx * 0.85, ly + 0.03, z)))
+        lower.append(V((lx * 0.7, ly - 0.01, z - 0.02)))
+    teeth(m, upper, 0.045, True, "head")
+    teeth(m, lower, 0.035, False, "jaw")
+    ridge(m, key, -10.0, 5.0, 34, 0.14)
+    leg(m, bones, "hind", (1.15, 5.4, -2.3), (1.22, 3.0, -1.95), (1.2, 0.9, -2.25), (1.2, 0.12, -2.05),
+        [0.95, 0.72, 0.6, 0.52, 0.48, 0.55], [(-0.5, 0.14, 0.1, 0.12), (-0.15, 0.16, 0.11, 0.14), (0.2, 0.16, 0.11, 0.12), (0.55, 0.13, 0.1, 0.0)])
+    leg(m, bones, "front", (1.15, 5.7, 2.0), (1.22, 3.3, 1.85), (1.2, 0.95, 2.05), (1.2, 0.12, 2.15),
+        [0.85, 0.66, 0.56, 0.5, 0.46, 0.52], [(-0.4, 0.12, 0.1, 0.0), (0.0, 0.14, 0.11, 0.12), (0.4, 0.12, 0.1, 0.0)])
+
+    def paint(maps):
+        c1, c2 = (0.42, 0.44, 0.41), (0.66, 0.65, 0.57)
+        c = hide(maps, c1, c2, np.array(c1) * 0.72, "dapple", np.array(c1) * 0.6, 1.0, 0.6)
+        kind = base_kind(maps)
+        mouth_lips(maps, c, kind, 5.5, 6.38, lip)
+        return finish(maps, c, kind, [
+            (M_TOOTH, (0.9, 0.88, 0.8), 0.6), (M_CLAW, (0.3, 0.28, 0.25), 0.6), (M_EYE, (0.45, 0.35, 0.15), 0.0),
+            (M_PUPIL, (0.02, 0.02, 0.02), 0.0)])
+
+    return Spec(m, bones, paint, voxel=0.045, faces=9000, jaw_faces=500, ray=0.35)
+
+
 SPECS = {
     "theropod": lambda: theropod(False),
     "raptor": lambda: theropod(True),
+    "hadrosaur": hadrosaur,
+    "ceratopsian": ceratopsian,
+    "stegosaur": stegosaur,
+    "sauropod": sauropod,
 }

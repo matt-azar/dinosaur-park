@@ -38,11 +38,17 @@ def build(name, spec, tex=None, keep=None):
     print(name, ": sculpting")
     body_hi, body_s = lib.sculpt(m, "body", spec.voxel, details=details)
     jaw_hi, jaw_s = lib.sculpt(m, "jaw", spec.voxel * 0.8, details=details[:1])
+    rigid = [(g, bone, faces, mat) + lib.sculpt(m, g, spec.voxel, details=details) for g, bone, faces, mat in spec.rigid]
     print(name, ": retopology (%.1fs)" % (time.time() - t0))
     body_lo = lib.retopo(body_s, spec.faces, name + "_body")
     jaw_lo = lib.retopo(jaw_s, spec.jaw_faces, name + "_jaw")
     lib.use_materials(body_lo, mats, lib.M_HIDE)
     lib.use_materials(jaw_lo, mats, lib.M_JAW)
+    rigid_lo = []
+    for g, bone, faces, mat, hi, sm in rigid:
+        lo_g = lib.retopo(sm, faces, name + "_" + g)
+        lib.use_materials(lo_g, mats, mat)
+        rigid_lo.append((lo_g, bone))
     hard = lib.hard_object(m, mats)
     # A copy of the hard parts joins the sculpt so bakes onto them find themselves.
     hard_hi = hard.copy()
@@ -52,10 +58,12 @@ def build(name, spec, tex=None, keep=None):
     arm = lib.armature(name + "_rig", spec.bones)
     lib.skin([body_lo], arm, no_auto={"jaw"})
     lib.assign_group(jaw_lo, "jaw")
-    lo = lib.join([body_lo, jaw_lo, hard], name)
+    for lo_g, bone in rigid_lo:
+        lib.assign_group(lo_g, bone)
+    lo = lib.join([body_lo, jaw_lo] + [o for o, _b in rigid_lo] + [hard], name)
     lib.unwrap(lo)
     print(name, ": baking %dpx (%.1fs)" % (tex, time.time() - t0))
-    maps = lib.bake_maps(lo, [body_hi, jaw_hi, hard_hi], tex, mats, ray=spec.ray)
+    maps = lib.bake_maps(lo, [body_hi, jaw_hi, hard_hi] + [r[4] for r in rigid], tex, mats, ray=spec.ray)
     rgb, kind = spec.paint(maps)
     ao = maps["ao"]
     # Eyes sit in sockets that the AO darkens to black; keep them bright.
@@ -65,7 +73,7 @@ def build(name, spec, tex=None, keep=None):
     os.makedirs(OUT, exist_ok=True)
     lib.save_png(os.path.join(OUT, name + "_albedo.png"), np.concatenate([np.clip(rgb, 0, 1), kind[..., None]], -1))
     lib.save_png(os.path.join(OUT, name + "_normal.png"), maps["tnormal"])
-    for o in (body_hi, jaw_hi, hard_hi, body_s, jaw_s):
+    for o in [body_hi, jaw_hi, hard_hi, body_s, jaw_s] + [r[4] for r in rigid] + [r[5] for r in rigid]:
         o.hide_set(True)
     if keep:
         bpy.ops.wm.save_as_mainfile(filepath=keep)
