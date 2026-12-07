@@ -18,7 +18,7 @@ func _ready() -> void:
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mb.commit()
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var big := Game.MAP_CELLS * Game.CELL
+	var big := Game.map_cells * Game.CELL
 	custom_aabb = AABB(Vector3(0, -20, 0), Vector3(big, 80, big))
 
 

@@ -10,7 +10,7 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail"]
-const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "ui_scale", "show_stats"]
+const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "ui_scale", "show_stats", "show_minimap", "map_size"]
 const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra", "Custom"]
 const CUSTOM := 4
 const PRESETS := [
@@ -33,6 +33,8 @@ var glow := 0             # soft glow around bright highlights
 var detail := 1           # surface detail: 0 plain colours, 1 detail textures and bump maps
 var ui_scale := 1.0
 var show_stats := false
+var show_minimap := true
+var map_size := 2         # index into Game.MAP_SIZES for the next new park
 
 
 func _ready() -> void:

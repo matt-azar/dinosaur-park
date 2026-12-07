@@ -10,7 +10,7 @@ var _blobs: MultiMeshInstance3D   # soft round shadows under every guest
 
 
 func _ready() -> void:
-	var big := Game.MAP_CELLS * Game.CELL
+	var big := Game.map_cells * Game.CELL
 	for mesh in Visitor.meshes():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D

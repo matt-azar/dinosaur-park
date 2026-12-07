@@ -31,7 +31,7 @@ func _ready() -> void:
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = _mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var big := Game.MAP_CELLS * Game.CELL
+	var big := Game.map_cells * Game.CELL
 	mmi.custom_aabb = AABB(Vector3(-50, -20, -50), Vector3(big + 100, 140, big + 100))
 	add_child(mmi)
 	# (Packed arrays are values, so each is resized by name.)
@@ -191,7 +191,7 @@ func _make_birds() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = m
-	var size := Game.MAP_CELLS * Game.CELL
+	var size := Game.map_cells * Game.CELL
 	for f in 4:
 		var n := randi_range(4, 7)
 		_flocks.append({
@@ -212,7 +212,7 @@ func _make_birds() -> void:
 
 func _update_birds(dt: float) -> void:
 	var mm := _birds.multimesh
-	var size := Game.MAP_CELLS * Game.CELL
+	var size := Game.map_cells * Game.CELL
 	var k := 0
 	for f in _flocks:
 		f["a"] = float(f["a"]) + float(f["w"]) * dt

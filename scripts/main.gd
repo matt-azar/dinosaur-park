@@ -4,6 +4,7 @@ extends Node3D
 ##
 ## Command-line options (after `--`), mostly for automated testing:
 ##   --seed=N            terrain seed
+##   --cells=N           map size in cells per side (default: the size chosen in the menu)
 ##   --demo              start with a sample park
 ##   --speed=N           starting game speed
 ##   --cam=x,z,yaw,pitch,dist[,height]   camera placement (cells, cells, radians, radians, metres, metres above ground)
@@ -20,17 +21,20 @@ extends Node3D
 ##   --crowd=N           with --demo: add N guests at once (performance test; frame time is printed)
 ##   --select=guest|TYPE  select the biggest-spending guest or a building of TYPE just before the screenshot
 ##   --people            every Person type in two rows around cell (50..62, 60): standing and walking
-##   --models[=MODE]     one posed dinosaur model of each species on dry ground (idle, walk, run, graze, roar, sleep); --only=SPECIES shows one
-##   --zoo               one dinosaur of each species in a row around cell (40..90, 70), for model screenshots
+##   --models[=MODE]     one posed dinosaur model of each species on dry ground (idle, walk, run, graze, roar, sleep); --only=SPECIES[,SPECIES] shows some, --turn=RADIANS faces them another way
+##   --zoo               one dinosaur of each species in a row on open ground (prints the first cell), for model screenshots
 ##   --tool=NAME[:ARG]   pick a build tool at start (e.g. building:restaurant), for UI screenshots
 ##   --menutab=N         with --window=menu: open that menu tab
 ##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
+##   --mapimg=PATH       save the minimap picture of the whole island as a PNG, then quit
+##   --bench             print how long the map-wide rebuilds take (regions, trees, fences, graphs)
 ##   --drypen            with --demo: no pond in the predator pen (thirst warnings)
 ##   --move-entrance     with --demo: move the entrance to the west side
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research or menu
 ##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
 
-const LANDING := Vector2i(64, 7)   # middle of the flat area the generator leaves at the south edge
+## Middle of the flat area the generator leaves at the south edge (set in _ready).
+var LANDING := Vector2i(64, 7)
 
 var terrain: Terrain
 var map: ParkMap
@@ -80,7 +84,9 @@ func _ready() -> void:
 	if _loaded:
 		terrain.load_heights(int(save["cells"]), Marshalls.base64_to_raw(save["terrain"]).to_float32_array())
 	else:
-		terrain.generate(Game.MAP_CELLS, seed_value)
+		terrain.generate(int(_args.get("cells", str(Game.MAP_SIZES[clampi(Settings.map_size, 0, Game.MAP_SIZES.size() - 1)]))), seed_value)
+	Game.map_cells = terrain.n
+	LANDING = Vector2i(terrain.n / 2, 7)
 	map = ParkMap.new()
 	map.name = "ParkMap"
 	add_child(map)
@@ -156,13 +162,11 @@ func _ready() -> void:
 	if _args.has("scratch") and not _loaded:
 		_build_scratch()
 	if _args.has("zoo"):
+		var spot := _dry_spot(-4, Game.SPECIES.size() * 9 - 4, -6, 7, 1.5)
+		print("ZOO at cell ", spot)
 		var k := 0
 		for sp: String in Game.SPECIES:
-			var c := Vector2i(40 + k * 9, 70)
-			for z in range(64, 77):
-				for x in range(c.x - 4, c.x + 5):
-					map.remove_tree(Vector2i(x, z))
-			BuildTool.spawn_dino(sp, c)
+			BuildTool.spawn_dino(sp, spot + Vector2i(k * 9, 0))
 			k += 1
 	if _args.has("people"):
 		_people_lineup()
@@ -229,6 +233,12 @@ func _process(delta: float) -> void:
 		_frame_ms_avg = lerpf(_frame_ms_avg, ms, 0.02)
 		_frame_ms_max = maxf(_frame_ms_max, ms)
 	_last_usec = now
+	if _args.has("bench") and _frame == 10:
+		_bench()
+	if _args.has("mapimg") and _frame == 3:
+		hud.minimap.save_png(String(_args["mapimg"]))
+		print("Saved map image to ", _args["mapimg"])
+		get_tree().quit()
 	if _args.has("crowd") and _frame == 5:
 		for k in int(_args["crowd"]):
 			var v := Visitor.new()
@@ -301,6 +311,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				Game.set_speed(2.0)
 			KEY_3:
 				Game.set_speed(4.0)
+			KEY_M:
+				hud.toggle_minimap()
 			KEY_F3:
 				Settings.set_value("show_stats", not Settings.show_stats)
 			KEY_F5:
@@ -462,7 +474,7 @@ static func _lin(c: Color) -> Vector3:
 
 
 func _add_water() -> void:
-	var size := Game.MAP_CELLS * Game.CELL
+	var size := Game.map_cells * Game.CELL
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(size + 1200.0, size + 1200.0)
 	var mat := Looks.water()
@@ -594,9 +606,9 @@ func _scatter_trees(seed_value: int) -> void:
 ## covers cells (dx0..dx1, dz0..dz1) around it; its trees are cleared.
 func _dry_spot(dx0: int, dx1: int, dz0: int, dz1: int, max_slope := 0.6) -> Vector2i:
 	var spot := Vector2i(50, 60)
-	for z in range(24 - dz0, 110 - dz1, 2):
+	for z in range(24 - dz0, map.n - 18 - dz1, 2):
 		var found := false
-		for x in range(20 - dx0, 110 - dx1, 2):
+		for x in range(20 - dx0, map.n - 18 - dx1, 2):
 			var ok := true
 			for dz in range(dz0, dz1):
 				for dx in range(dx0, dx1):
@@ -647,27 +659,27 @@ func _people_lineup() -> void:
 ## --models[=idle|walk|run|graze|roar|sleep]: one dinosaur model of each
 ## species side by side, posed but not simulated.
 func _model_lineup(mode: String) -> void:
-	var spot := _dry_spot(-2, 24, -5, 6, 1.2)
+	var spot := _dry_spot(-2, 44, -5, 6, 1.2)
 	print("MODELS at cell ", spot)
 	for z in range(spot.y - 6, spot.y + 26):
-		for x in range(spot.x - 12, spot.x + 36):
+		for x in range(spot.x - 12, spot.x + 56):
 			map.remove_tree(Vector2i(x, z))
 	var t0 := Time.get_ticks_msec()
 	var base := map.cell_center(spot)
 	var models: Array[DinoModel] = []
 	var k := 0
 	for sp: String in Game.SPECIES:
-		if _args.has("only") and sp != _args["only"]:
+		if _args.has("only") and not sp in String(_args["only"]).split(","):
 			continue
 		var data: Dictionary = Game.SPECIES[sp]
 		var m := DinoModel.new()
 		add_child(m)
 		m.build(sp, data, k % DinoModel.VARIANTS)
 		m.set_size(float(data["scale"]))
-		var p := base + Vector3(k * 9.0, 0, 0)
+		var p := base + Vector3(k * 11.0, 0, 0)
 		p.y = terrain.height_at(p.x, p.z)
 		m.position = p
-		m.rotation.y = 0.55
+		m.rotation.y = float(_args.get("turn", "0.55"))
 		models.append(m)
 		k += 1
 	print("MODELS built in %d ms" % (Time.get_ticks_msec() - t0))
@@ -721,7 +733,7 @@ func _line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 ## A small working park: two enclosures either side of a main path, guest
 ## buildings, a ranger station, a lab and hatchery, and a safari loop.
 func _build_demo() -> void:
-	var cx := Game.MAP_CELLS / 2
+	var cx := Game.map_cells / 2
 	terrain.blend_rect(Rect2i(cx - 22, 8, 46, 38), 1.8, 5.0)
 	terrain.apply_brush(Vector2(cx - 11, 23), 3.5, "flatten", 1.0, -1.4)
 	if not _args.has("drypen"):
@@ -900,8 +912,28 @@ func _research_test_step() -> void:
 	for sp: String in r.hatchlings.duplicate():
 		if r.take_ready(sp):
 			var carn: bool = Game.SPECIES[sp]["diet"] == "carnivore"
-			var c := Vector2i(Game.MAP_CELLS / 2 + (8 if carn else -8) + randi_range(-3, 3), 28 + randi_range(-3, 3))
+			var c := Vector2i(Game.map_cells / 2 + (8 if carn else -8) + randi_range(-3, 3), 28 + randi_range(-3, 3))
 			BuildTool.spawn_dino(sp, map.nearest_walkable(c), float(r.genome[sp]), 0.0)
+
+
+## --bench: times the work that grows with the map (printed in milliseconds).
+func _bench() -> void:
+	var t := Time.get_ticks_usec()
+	map._regions_dirty = true
+	map.ensure_regions()
+	var regions := (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	map.tree_dirty_all = true
+	map.fence_dirty_all = true
+	visuals._rebuild_trees()
+	var trees := (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	visuals._rebuild_fences()
+	var fences := (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	map.rebuild_all()
+	var graphs := (Time.get_ticks_usec() - t) / 1000.0
+	print("BENCH cells=%d regions=%.1f trees=%.1f fences=%.1f graphs=%.1f ms" % [map.n, regions, trees, fences, graphs])
 
 
 func _checksum() -> String:

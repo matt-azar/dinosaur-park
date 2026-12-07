@@ -913,9 +913,278 @@ def sauropod():
     return Spec(m, bones, paint, voxel=0.045, faces=9000, jaw_faces=500, ray=0.35)
 
 
+# --- Tyrannosaur and spinosaur ---------------------------------------------------
+
+def _hunter_head(m, skull, jaw_rows, eye_z, eye_r, brow, n_teeth, tooth, tooth_z, up=0.08, straight=False):
+    """The parts every big meat-eater's head shares: the lower jaw fitted
+    under the skull, tongue, eyes, nostrils, a hollow in front of each eye
+    and rows of teeth. Returns lip(z) and the eye's height."""
+    jaw, lip = jaw_under(skull, jaw_rows, k=0.93, up=up)
+    m.add("jaw", loft(spine(jaw, 4), 20))
+    tongue(m, jaw)
+    ey = eye_at(skull, eye_z)
+    eyes(m, ey, eye_r, brow=brow)
+    z0, z1 = skull[0][0], skull[-1][0]
+    ln = z1 - z0
+    for sx in (1.0, -1.0):
+        z = eye_z + ln * 0.2
+        r = ring_at(skull, z)
+        m.add("carve", ellipsoid(V((sx * (side_x(r, 0.02) + 0.04), r[0] + 0.02, z)), (0.07, r[2] * 0.33, ln * 0.1)))
+        z = z1 - ln * 0.1
+        r = ring_at(skull, z)
+        m.add("carve", ellipsoid(V((sx * (side_x(r, r[2] * 0.35) + 0.012), r[0] + r[2] * 0.35, z)), (0.03, 0.022, 0.05)))
+    upper, lower, usz, lsz = [], [], [], []
+    for k in range(n_teeth):
+        f = k / (n_teeth - 1)
+        z = tooth_z[0] + (tooth_z[1] - tooth_z[0]) * f
+        ly, lx = lip(z)
+        upper.append(V((lx * 0.95, ly + 0.035, z)))
+        if straight:
+            # Cones of much the same size, a little longer at the tip of the snout.
+            usz.append(tooth * (0.8 + 0.5 * smoothstep(0.75, 1.0, f)) * (1.0 - 0.12 * (k % 2)))
+        else:
+            usz.append(tooth * (0.75 + 0.5 * math.sin(math.pi * (0.25 + 0.6 * f))) * (1.0 - 0.15 * (k % 3 == 1)))
+        lower.append(V((lx * 0.72, ly - 0.01, z - 0.02)))
+        lsz.append(usz[-1] * 0.8)
+    teeth(m, upper, usz, True, "head")
+    teeth(m, lower, lsz, False, "jaw")
+    return lip, ey
+
+
+def _hunter_face(maps, c, kind, lip, ey, z0, z1, lip_col):
+    """Pale lips, a dark mask round the eye and the inside of the mouth."""
+    P = maps["pos"]
+    lz = np.linspace(z0, z1, 32)
+    ly = np.interp(P[..., 2], lz, np.array([lip(z)[0] for z in lz]))
+    on = smoothstep(z0 + 0.1, z0 + 0.3, P[..., 2]) * (P[..., 2] < z1 - 0.03) * (np.abs(P[..., 0]) > 0.04)
+    c = lerp(c, C(lip_col), smoothstep(0.05, 0.015, np.abs(P[..., 1] - ly)) * on * 0.55)
+    ed = np.sqrt((np.abs(P[..., 0]) - ey[0]) ** 2 + (P[..., 1] - ey[1]) ** 2 + ((P[..., 2] - ey[2]) * 0.7) ** 2)
+    c = c * (1.0 - 0.35 * smoothstep(0.13, 0.05, ed))[..., None]
+    mouth_lips(maps, c, kind, z0, z1, lip)
+    return c
+
+
+def tyrannosaur():
+    """The biggest land predator here: about 12.5 m, a huge deep skull with
+    wide cheeks and forward-facing eyes, a barrel chest, pillar legs and
+    arms so small they barely show."""
+    m = lib.Model("tyrannosaur")
+    j = {
+        "body": (0, 3.5, 0.0), "t1": (0, 3.5, -1.3), "t2": (0, 3.35, -2.8),
+        "t3": (0, 3.15, -4.3), "t4": (0, 2.95, -5.7), "tip": (0, 2.75, -7.4),
+        "n1": (0, 3.75, 1.5), "n2": (0, 4.2, 2.05), "head": (0, 4.62, 2.5),
+        "snout": (0, 4.46, 4.0), "jaw": (0, 4.38, 2.56), "jaw_tip": (0, 4.24, 3.92),
+    }
+    bones = spine_bones(j)
+    key = [
+        [-7.4, 2.74, 0.03, 0.03, 0.03],
+        [-6.4, 2.86, 0.14, 0.19, 0.19],
+        [-5.1, 3.02, 0.28, 0.38, 0.4],
+        [-3.8, 3.2, 0.46, 0.56, 0.64],
+        [-2.4, 3.38, 0.66, 0.72, 0.92],
+        [-1.1, 3.5, 0.82, 0.86, 1.18],
+        [0.1, 3.5, 0.92, 0.88, 1.42],
+        [1.0, 3.5, 0.86, 0.82, 1.38],
+        [1.6, 3.7, 0.7, 0.72, 1.06],
+        [2.0, 4.05, 0.58, 0.62, 0.82],
+        [2.3, 4.4, 0.52, 0.54, 0.66],
+        [2.6, 4.6, 0.46, 0.47, 0.54],
+    ]
+    m.add("body", loft(spine(key, 4), 24))
+    # The skull (about 1.5 m): very wide behind the eyes, pinched in front of
+    # them, with a deep, blunt snout.
+    skull = [
+        [2.42, 4.68, 0.38, 0.34, 0.3, 2.4, 0.7],
+        [2.68, 4.68, 0.52, 0.4, 0.35, 2.8, 0.55],
+        [3.0, 4.64, 0.42, 0.39, 0.34, 2.9, 0.45],
+        [3.3, 4.58, 0.32, 0.35, 0.31, 2.9, 0.5],
+        [3.62, 4.52, 0.28, 0.32, 0.28, 2.8, 0.6],
+        [3.84, 4.48, 0.23, 0.26, 0.23, 2.6, 0.7],
+        [3.95, 4.45, 0.13, 0.14, 0.13, 2.2],
+        [3.98, 4.44, 0.0, 0.0, 0.0],
+    ]
+    m.add("body", loft(spine(skull, 4), 28))
+    lip, ey = _hunter_head(m, skull, [(2.52, 0.22), (2.82, 0.28), (3.15, 0.24), (3.48, 0.2), (3.74, 0.17), (3.88, 0.1), (3.93, 0.0)],
+                           2.8, 0.06, 1.25, 11, 0.115, (2.98, 3.87), up=0.1)
+    for sx in (1.0, -1.0):
+        # Jaw muscles bulging at the back of the skull, over the jaw joint.
+        m.add("body", ellipsoid(V((sx * 0.36, 4.62, 2.6)), (0.14, 0.24, 0.24), (0.25, 0, 0)))
+        # Rough, lumpy nasals down the top of the snout.
+        pts = [V((sx * 0.09, 0, z)) for z in (3.05, 3.35, 3.65, 3.86)]
+        for p in pts:
+            r = ring_at(skull, p.z)
+            p.y = r[0] + r[2] - 0.015
+        m.add("body", tube(pts, [0.06, 0.055, 0.045, 0.03], 10))
+        for k in range(6):
+            p = pts[0].lerp(pts[2], k / 5)
+            m.add("body", ellipsoid(p + V((sx * 0.01, 0.035, 0)), (0.035, 0.028, 0.045), bands=5, segs=8))
+        # A knob of bone over and behind each eye.
+        r = ring_at(skull, 2.74)
+        cy = r[0] + r[2] * 0.8
+        cx = side_x(r, r[2] * 0.8) * sx
+        m.add("body", ellipsoid(V((cx * 0.96, cy + 0.03, 2.72)), (0.06, 0.06, 0.13), bands=6, segs=10))
+        # A bull neck running down into the shoulders.
+        m.add("body", tube([V((sx * 0.22, 4.45, 2.35)), V((sx * 0.33, 4.0, 1.95)), V((sx * 0.42, 3.5, 1.3))], [0.28, 0.33, 0.36], 12))
+    # Throat and dewlap, chest, hips, tail base and shoulders.
+    m.add("body", ellipsoid(V((0, 4.05, 2.35)), (0.3, 0.36, 0.42), (0.6, 0, 0)))
+    m.add("body", ellipsoid(V((0, 2.65, 1.05)), (0.6, 0.62, 0.8)))
+    for sx in (1.0, -1.0):
+        m.add("body", ellipsoid(V((sx * 0.7, 2.95, 0.15)), (0.5, 1.05, 0.82), (-0.42, 0, sx * 0.08)))
+        m.add("body", ellipsoid(V((sx * 0.38, 3.2, -1.8)), (0.38, 0.5, 1.4), (0.08, 0, 0)))
+        m.add("body", ellipsoid(V((sx * 0.56, 3.3, 1.35)), (0.26, 0.36, 0.4)))
+    ridge(m, key, -6.4, 2.2, 22, 0.08)
+    # Arms: tiny, with two clawed fingers.
+    for sx in (1.0, -1.0):
+        side = "L" if sx > 0 else "R"
+        sh = V((sx * 0.6, 3.0, 1.55))
+        el = V((sx * 0.68, 2.62, 1.66))
+        wr = V((sx * 0.62, 2.42, 1.98))
+        bones.append(("arm_" + side, "body", tuple(sh), tuple(el)))
+        bones.append(("forearm_" + side, "arm_" + side, tuple(el), tuple(wr)))
+        m.add("body", tube([sh + V((-sx * 0.06, 0.06, 0)), sh, sh.lerp(el, 0.5), el, el.lerp(wr, 0.5), wr], [0.19, 0.16, 0.12, 0.095, 0.08, 0.065], 14, steps=2))
+        for k in range(2):
+            d = V((sx * (k - 0.5) * 0.3, -0.5, 0.85)).normalized()
+            fe = wr + d * 0.17
+            m.add("body", tube([wr, wr.lerp(fe, 0.5) + V((0, 0.015, 0)), fe], [0.045, 0.037, 0.03], 10))
+            m.part(spike(fe - d * 0.02, fe + d * 0.07, fe + d * 0.13 + V((0, -0.07, 0)), 0.03), M_CLAW, "forearm_" + side)
+    toes = [(-0.3, 0.5, 0.095, 0.18), (0.0, 0.62, 0.1, 0.2), (0.3, 0.5, 0.095, 0.18), (math.pi * 0.85, 0.18, 0.06, 0.08)]
+    leg(m, bones, "", (0.7, 3.35, -0.15), (0.84, 2.0, 0.6), (0.78, 0.62, -0.38), (0.78, 0.12, 0.14),
+        [0.78, 0.62, 0.36, 0.27, 0.18, 0.2], toes)
+
+    def paint(maps):
+        c1, c2 = (0.37, 0.31, 0.22), (0.72, 0.64, 0.48)
+        c = hide(maps, c1, c2, np.array(c1) * 0.62, "dapple", np.array(c1) * 0.45, 1.0, 0.75)
+        kind = base_kind(maps)
+        P = maps["pos"]
+        # Old scars of colour: a rusty flush over the face and down the neck.
+        flush = smoothstep(2.0, 3.2, P[..., 2]) * smoothstep(4.2, 4.6, P[..., 1]) * (0.5 + 0.5 * maps["noise"][..., 0])
+        c = lerp(c, C((0.52, 0.27, 0.17)), flush * 0.45)
+        c = _hunter_face(maps, c, kind, lip, ey, 2.5, 3.93, (0.74, 0.66, 0.52))
+        return finish(maps, c, kind, [
+            (M_TOOTH, (0.93, 0.9, 0.8), 0.6), (M_CLAW, (0.14, 0.12, 0.1), 0.6), (M_EYE, (0.8, 0.5, 0.1), 0.0),
+            (M_PUPIL, (0.02, 0.02, 0.02), 0.0), (M_TONGUE, (0.7, 0.33, 0.33), 0.25)])
+
+    return Spec(m, bones, paint, voxel=0.03, faces=8500, jaw_faces=900, ray=0.25)
+
+
+def spinosaur():
+    """A fish-eater longer than any other predator: about 14 m, low on short
+    legs, with a long narrow snout, strong clawed arms, a tall sail on its
+    back and a deep, flat-sided tail for swimming."""
+    m = lib.Model("spinosaur")
+    j = {
+        "body": (0, 2.7, 0.0), "t1": (0, 2.72, -1.4), "t2": (0, 2.6, -3.0),
+        "t3": (0, 2.45, -4.6), "t4": (0, 2.3, -6.0), "tip": (0, 2.15, -7.8),
+        "n1": (0, 2.8, 2.7), "n2": (0, 3.15, 3.5), "head": (0, 3.58, 4.2),
+        "snout": (0, 3.4, 5.95), "jaw": (0, 3.42, 4.28), "jaw_tip": (0, 3.3, 5.88),
+    }
+    bones = spine_bones(j)
+    key = [
+        [-7.8, 2.15, 0.03, 0.05, 0.05],
+        [-6.8, 2.24, 0.09, 0.34, 0.26],
+        [-5.4, 2.38, 0.16, 0.5, 0.4],
+        [-4.0, 2.5, 0.27, 0.6, 0.52],
+        [-2.6, 2.62, 0.44, 0.66, 0.66],
+        [-1.2, 2.7, 0.62, 0.74, 0.84],
+        [0.0, 2.72, 0.72, 0.76, 0.98],
+        [1.3, 2.7, 0.74, 0.74, 1.0],
+        [2.3, 2.72, 0.64, 0.66, 0.9],
+        [3.0, 2.92, 0.46, 0.48, 0.62],
+        [3.6, 3.25, 0.34, 0.36, 0.42],
+        [4.05, 3.5, 0.28, 0.3, 0.34],
+        [4.3, 3.6, 0.25, 0.27, 0.3],
+    ]
+    m.add("body", loft(spine(key, 4), 24))
+    # The skull (about 1.75 m): long, low and narrow, pinched behind a
+    # spoon-shaped tip.
+    skull = [
+        [4.15, 3.62, 0.2, 0.2, 0.17, 2.4, 0.7],
+        [4.42, 3.62, 0.25, 0.22, 0.18, 2.8, 0.55],
+        [4.76, 3.57, 0.2, 0.19, 0.16, 2.8, 0.5],
+        [5.1, 3.5, 0.14, 0.15, 0.125, 2.6, 0.6],
+        [5.44, 3.45, 0.105, 0.115, 0.095, 2.6, 0.7],
+        [5.67, 3.42, 0.085, 0.095, 0.08, 2.6, 0.8],
+        [5.83, 3.4, 0.118, 0.088, 0.078, 2.6, 0.9],
+        [5.93, 3.39, 0.07, 0.05, 0.045, 2.2],
+        [5.96, 3.39, 0.0, 0.0, 0.0],
+    ]
+    m.add("body", loft(spine(skull, 4), 28))
+    lip, ey = _hunter_head(m, skull, [(4.26, 0.13), (4.56, 0.15), (4.95, 0.11), (5.35, 0.085), (5.66, 0.07), (5.84, 0.065), (5.91, 0.0)],
+                           4.5, 0.045, 0.8, 15, 0.062, (4.72, 5.88), up=0.055, straight=True)
+    # A low crest on the snout in front of the eyes.
+    r = ring_at(skull, 4.74)
+    m.add("body", plate(V((0, r[0] + r[2] - 0.05, 4.74)), 0.2, 0.5, V((0, 0, -0.25)), th=0.045))
+    for sx in (1.0, -1.0):
+        m.add("body", ellipsoid(V((sx * 0.17, 3.58, 4.3)), (0.08, 0.13, 0.15), (0.25, 0, 0)))
+        m.add("body", tube([V((sx * 0.13, 3.42, 4.05)), V((sx * 0.2, 3.1, 3.45)), V((sx * 0.3, 2.75, 2.6))], [0.17, 0.22, 0.28], 12))
+    # The sail: one tall fin from the hips to the shoulders, part of the body.
+    sail = []
+    for k in range(15):
+        f = k / 14
+        z = -2.1 + 5.0 * f
+        h = 0.05 + 1.95 * math.sin(math.pi * min(1.0, f * 1.08)) ** 0.62 * (1.0 - 0.1 * math.sin(math.pi * f * 3.0) ** 2)
+        base = top_at(key, z) - 0.25
+        sail.append([V((0, base + h * 0.5, z)), 0.085, h * 0.5, h * 0.5, 2.6])
+    sail[0][1:4] = [0.03, 0.03, 0.03]
+    sail[-1][1:4] = [0.03, 0.03, 0.03]
+    m.add("body", loft(catmull(sail, 3), 14))
+    sail_z = np.array([r[0].z for r in sail], np.float32)
+    sail_top = np.array([r[0].y + r[2] for r in sail], np.float32)
+    back_z, back_y = top_y(key)
+    # Body: a long chest, hips, tail base, shoulders.
+    m.add("body", ellipsoid(V((0, 2.1, 1.9)), (0.5, 0.5, 0.8)))
+    for sx in (1.0, -1.0):
+        m.add("body", ellipsoid(V((sx * 0.55, 2.3, 0.1)), (0.36, 0.72, 0.6), (-0.42, 0, sx * 0.08)))
+        m.add("body", ellipsoid(V((sx * 0.3, 2.5, -1.9)), (0.3, 0.44, 1.3), (0.08, 0, 0)))
+        m.add("body", ellipsoid(V((sx * 0.5, 2.45, 2.3)), (0.26, 0.36, 0.4)))
+    # Arms: long and strong, three fingers, the first with a great hooked claw.
+    for sx in (1.0, -1.0):
+        side = "L" if sx > 0 else "R"
+        sh = V((sx * 0.56, 2.35, 2.35))
+        el = V((sx * 0.68, 1.72, 2.25))
+        wr = V((sx * 0.62, 1.3, 2.85))
+        bones.append(("arm_" + side, "body", tuple(sh), tuple(el)))
+        bones.append(("forearm_" + side, "arm_" + side, tuple(el), tuple(wr)))
+        m.add("body", tube([sh + V((-sx * 0.06, 0.06, 0)), sh, sh.lerp(el, 0.5), el, el.lerp(wr, 0.5), wr], [0.24, 0.21, 0.16, 0.13, 0.11, 0.095], 14, steps=2))
+        for k in range(3):
+            d = V((math.sin((k - 1) * 0.3) * sx * 0.6, -0.55, 0.8)).normalized()
+            fl = 0.3 if k > 0 else 0.24
+            fe = wr + d * fl
+            m.add("body", tube([wr, wr.lerp(fe, 0.5) + V((0, 0.02, 0)), fe], [0.062, 0.05, 0.04], 10))
+            cl = 0.3 if k == 0 else 0.2
+            m.part(spike(fe - d * 0.02, fe + d * cl * 0.55, fe + d * cl + V((0, -cl * 0.6, 0)), 0.042 if k == 0 else 0.034), M_CLAW, "forearm_" + side)
+    toes = [(-0.32, 0.44, 0.075, 0.15), (0.0, 0.54, 0.08, 0.16), (0.32, 0.44, 0.075, 0.15), (math.pi * 0.85, 0.2, 0.055, 0.08)]
+    leg(m, bones, "", (0.55, 2.55, -0.15), (0.67, 1.55, 0.42), (0.62, 0.5, -0.3), (0.62, 0.1, 0.12),
+        [0.58, 0.46, 0.27, 0.2, 0.14, 0.16], toes)
+
+    def paint(maps):
+        c1, c2 = (0.35, 0.41, 0.4), (0.8, 0.76, 0.6)
+        c = hide(maps, c1, c2, np.array(c1) * 0.7, "bands", np.array(c1) * 0.45, 2.4, 0.8)
+        kind = base_kind(maps)
+        P, nz = maps["pos"], maps["noise"]
+        # The sail: dark bars over the tall spines, flushing orange to its edge.
+        back = np.interp(P[..., 2], back_z, back_y)
+        top = np.interp(P[..., 2], sail_z, sail_top)
+        on = smoothstep(0.02, 0.2, P[..., 1] - back) * (P[..., 2] > -2.1) * (P[..., 2] < 2.9) * (np.abs(P[..., 0]) < 0.2)
+        t = np.clip((P[..., 1] - back) / np.maximum(top - back, 0.05), 0.0, 1.0)
+        sc = lerp(C(c1) * 0.9, C((0.86, 0.48, 0.2)), smoothstep(0.25, 0.95, t))
+        bars = smoothstep(0.3, 0.75, np.sin(P[..., 2] * 9.0 + (nz[..., 0] - 0.5) * 1.5))
+        sc = lerp(sc, C((0.2, 0.17, 0.15)), bars * 0.55 * smoothstep(0.1, 0.4, t))
+        sc = sc * (0.88 + 0.24 * nz[..., 1])[..., None]
+        c = lerp(c, sc, on)
+        c = _hunter_face(maps, c, kind, lip, ey, 4.25, 5.91, (0.82, 0.78, 0.64))
+        return finish(maps, c, kind, [
+            (M_TOOTH, (0.93, 0.9, 0.8), 0.6), (M_CLAW, (0.15, 0.13, 0.11), 0.6), (M_EYE, (0.8, 0.62, 0.15), 0.0),
+            (M_PUPIL, (0.02, 0.02, 0.02), 0.0), (M_TONGUE, (0.7, 0.36, 0.36), 0.25)])
+
+    return Spec(m, bones, paint, voxel=0.03, faces=9000, jaw_faces=800, ray=0.25)
+
+
 SPECS = {
     "theropod": lambda: theropod(False),
     "raptor": lambda: theropod(True),
+    "tyrannosaur": tyrannosaur,
+    "spinosaur": spinosaur,
     "hadrosaur": hadrosaur,
     "ceratopsian": ceratopsian,
     "stegosaur": stegosaur,

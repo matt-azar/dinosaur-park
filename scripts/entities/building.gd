@@ -488,6 +488,7 @@ func _make_mesh() -> ArrayMesh:
 					var wx := (k - 2.5) * w * 0.14
 					var wy := 1.4 + floor_i * 1.7
 					_window(mb, Vector3(wx, wy, d * 0.155), 0.7, 0.9)
+					_window(mb, Vector3(wx, wy, -d * 0.395), 0.7, 0.9)
 					if floor_i > 0:
 						mb.mat = Tex.S_METAL
 						mb.add_box(_at(Vector3(wx, wy - 0.62, d * 0.155 + 0.25)), Vector3(1.0, 0.06, 0.5), Color(0.5, 0.5, 0.52))

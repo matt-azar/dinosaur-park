@@ -34,6 +34,9 @@ var _items: HBoxContainer
 var _cat_buttons: Array[Button] = []
 var _camera_panel: PanelContainer
 var _help_panel: PanelContainer
+var _map_panel: PanelContainer
+var _map_button: IconButton
+var minimap: Minimap
 var _messages: VBoxContainer
 var _info: PanelContainer
 var _info_title: Label
@@ -416,13 +419,28 @@ func _build_corner_tools(root: Control) -> void:
 		"Left-drag or WASD: pan.   Mouse wheel: zoom.",
 		"Ctrl + left-drag (or middle-drag): turn and tilt.   Q / E: turn.   Z / C: tilt.",
 		"V: top-down view.   Home: reset the view.   R: rotate a building.",
-		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.",
+		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.   M: map.",
 		"Hotkeys: I inspect, P path, F fence, K tour track, T trees, X bulldoze.",
 	]:
 		_text(help, line).custom_minimum_size = Vector2(470, 0)
 	_help_panel.visible = false
+	_map_panel = PanelContainer.new()
+	_map_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
+	holder.add_child(_map_panel)
+	minimap = Minimap.new()
+	minimap.rig = rig
+	_map_panel.add_child(minimap)
+	_map_panel.visible = Settings.show_minimap
 	var row := _bar_panel(holder, 2)
 	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
+	_map_button = IconButton.new("map", "Map (M)")
+	_map_button.toggle_mode = true
+	_map_button.button_pressed = Settings.show_minimap
+	_map_button.toggled.connect(func(on: bool) -> void:
+		_map_panel.visible = on
+		if on != Settings.show_minimap:
+			Settings.set_value("show_minimap", on))
+	row.add_child(_map_button)
 	var cam_b := IconButton.new("camera", "Camera controls")
 	cam_b.toggle_mode = true
 	cam_b.toggled.connect(func(on: bool) -> void: _camera_panel.visible = on)
@@ -431,6 +449,10 @@ func _build_corner_tools(root: Control) -> void:
 	help_b.toggle_mode = true
 	help_b.toggled.connect(func(on: bool) -> void: _help_panel.visible = on)
 	row.add_child(help_b)
+
+
+func toggle_minimap() -> void:
+	_map_button.button_pressed = not _map_button.button_pressed
 
 
 # --- Inspector ---------------------------------------------------------------

@@ -322,8 +322,12 @@ func _compute_comfort() -> float:
 		c -= 0.35
 		notes.append("Predators in its enclosure")
 	if not has_water():
-		c -= 0.1
-		notes.append("No water to drink in its enclosure")
+		if data.get("shore", false):
+			c -= 0.4
+			notes.append("Needs a pond or lake in its enclosure")
+		else:
+			c -= 0.1
+			notes.append("No water to drink in its enclosure")
 	if hunger > 0.6 or thirst > 0.6:
 		c -= maxf(0.0, hunger - 0.6) * 0.6 + maxf(0.0, thirst - 0.6) * 0.6
 		notes.append("Hungry or thirsty")

@@ -6,10 +6,16 @@ render_mode cull_disabled;
 #include "res://shaders/common.gdshaderinc"
 
 uniform sampler2DArray foliage_tex : filter_linear_mipmap, repeat_enable;
+// Distant forest is one MultiMesh per chunk whose mesh holds a simple tree of
+// every kind (UV2.x = kind); each instance draws only its own kind.
+uniform float lod_kinds = 0.0;
 varying vec3 wpos;
 varying vec3 wnrm;
 
 void vertex() {
+	if (lod_kinds > 0.5 && abs(UV2.x - INSTANCE_CUSTOM.x) > 0.5) {
+		VERTEX = vec3(0.0);
+	}
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float h = max(VERTEX.y - 0.9, 0.0);
 	float t = TIME;

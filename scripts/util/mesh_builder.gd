@@ -152,6 +152,23 @@ func add_roof(xf: Transform3D, size: Vector3, col: Color) -> void:
 	quad(p1, p2, r1, r0, col, xf.basis * Vector3(hgt, w, 0))
 	tri(p0, p1, r0, col.darkened(0.1), xf.basis * Vector3.FORWARD)
 	tri(p3, r1, p2, col.darkened(0.1), xf.basis * Vector3.BACK)
+	# Trim, so the roof has some thickness: a ridge cap, boards along the eaves
+	# and pale bargeboards up the gable ends.
+	var k := clampf(size.x / 4.0, 0.5, 1.0)
+	var keep := mat
+	var up := xf.basis * Vector3(0, 0.05 * k, 0)
+	add_beam(r0 + up, r1 + up, 0.22 * k, 0.12 * k, col.darkened(0.3))
+	var drop := xf.basis * Vector3(0, -0.07 * k, 0)
+	mat = Tex.S_PLAIN
+	var trim := Color(0.9, 0.87, 0.8)
+	add_beam(p0 + drop, p3 + drop, 0.07 * k, 0.2 * k, trim.darkened(0.25))
+	add_beam(p1 + drop, p2 + drop, 0.07 * k, 0.2 * k, trim.darkened(0.25))
+	for end: float in [-1.0, 1.0]:
+		var out := xf.basis * Vector3(0, 0, end * 0.05 * k)
+		var ridge := (r0 if end < 0.0 else r1) + out
+		add_beam((p0 if end < 0.0 else p3) + out, ridge, 0.09 * k, 0.2 * k, trim)
+		add_beam((p1 if end < 0.0 else p2) + out, ridge, 0.09 * k, 0.2 * k, trim)
+	mat = keep
 
 
 ## Adds a beam (box) running from `a` to `b`, `w` wide and `h` tall.

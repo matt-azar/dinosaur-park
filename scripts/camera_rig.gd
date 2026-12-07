@@ -191,7 +191,7 @@ func _pan(right: float, forward: float) -> void:
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 	var side := fwd.cross(Vector3.UP)
 	target += side * right + fwd * forward
-	var size := Game.MAP_CELLS * Game.CELL
+	var size := Game.map_cells * Game.CELL
 	target.x = clampf(target.x, 0.0, size)
 	target.z = clampf(target.z, 0.0, size)
 
@@ -206,7 +206,7 @@ func _drag_pan(from: Vector2, to: Vector2) -> void:
 	var d: Vector3 = a - b
 	follow = null
 	target += Vector3(d.x, 0, d.z)
-	var size := Game.MAP_CELLS * Game.CELL
+	var size := Game.map_cells * Game.CELL
 	target.x = clampf(target.x, 0.0, size)
 	target.z = clampf(target.z, 0.0, size)
 	_apply()

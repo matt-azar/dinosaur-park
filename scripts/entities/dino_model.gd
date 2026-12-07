@@ -14,6 +14,8 @@ const DIR := "res://assets/models/"
 const MODELS := {
 	"theropod": {"hip": 2.6, "graze": 0.75},
 	"raptor": {"hip": 2.6, "graze": 0.75},
+	"tyrannosaur": {"hip": 3.1, "graze": 0.7},
+	"spinosaur": {"hip": 2.3, "graze": 0.6},
 	"hadrosaur": {"hip": 2.4, "graze": 0.6},
 	"ceratopsian": {"hip": 1.9, "graze": 0.3},
 	"stegosaur": {"hip": 2.3, "graze": 0.25},

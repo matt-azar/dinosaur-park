@@ -77,7 +77,8 @@ func _build_game_tab(col: VBoxContainer) -> void:
 		_button(row, "Load", func() -> void:
 			if SaveSystem.load_slot(slot, get_tree()):
 				close())
-	_heading(col, "")
+	_heading(col, "New park")
+	_option(col, "Island size", Game.MAP_SIZE_NAMES, Settings.map_size, func(i: int) -> void: Settings.set_value("map_size", i))
 	_new_button = _button(col, "New park", func() -> void:
 		if _new_armed:
 			close()

@@ -9,7 +9,9 @@ signal selection_changed(obj: Object)
 signal follow_requested(obj: Object)
 
 const CELL := 2.0           # metres per grid cell
-const MAP_CELLS := 128      # map is MAP_CELLS x MAP_CELLS cells
+## Map sizes a new park can have, in cells per side (a cell is 2 m).
+const MAP_SIZES: Array[int] = [128, 192, 256, 384]
+const MAP_SIZE_NAMES: Array[String] = ["Small (256 m)", "Medium (384 m)", "Large (512 m)", "Huge (768 m)"]
 const WATER_LEVEL := 0.0
 const DAY_LENGTH := 240.0   # game-seconds per in-game day
 
@@ -99,6 +101,26 @@ const SPECIES := {
 		"health": 260.0, "attack": 45.0, "defence": 0.0,
 		"space": 120, "social": Vector2i(1, 3), "forest": 0.12, "aggression": 0.6,
 		"desc": "A big predator and a star attraction. Keep it fed, and keep the fences strong.",
+	},
+	"spinosaurus": {
+		"name": "Spinosaurus", "diet": "carnivore", "model": "spinosaur",
+		"cost": 30000, "wow": 3.8, "scale": 1.0, "bulk": 1.4, "rarity": 2.0, "life_years": 30,
+		"color": Color(0.35, 0.41, 0.4), "color2": Color(0.86, 0.48, 0.2),
+		"walk_speed": 2.2, "run_speed": 6.0,
+		"hunger_rate": 1.0 / 340.0, "thirst_rate": 1.0 / 220.0,
+		"health": 420.0, "attack": 60.0, "defence": 0.0,
+		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true,
+		"desc": "A sail-backed giant from the river deltas, longer than any other hunter. Miserable without a pond or lake in its enclosure.",
+	},
+	"tyrannosaurus": {
+		"name": "Tyrannosaurus", "diet": "carnivore", "model": "tyrannosaur",
+		"cost": 34000, "wow": 4.2, "scale": 1.0, "bulk": 1.5, "rarity": 2.2, "life_years": 30,
+		"color": Color(0.37, 0.31, 0.22), "color2": Color(0.72, 0.64, 0.48),
+		"walk_speed": 2.6, "run_speed": 7.0,
+		"hunger_rate": 1.0 / 330.0, "thirst_rate": 1.0 / 260.0,
+		"health": 480.0, "attack": 80.0, "defence": 0.0,
+		"space": 170, "social": Vector2i(1, 2), "forest": 0.1, "aggression": 0.8,
+		"desc": "The tyrant: the park's greatest draw and its greatest danger. Wants a huge enclosure, and wrecks weak fences when unhappy.",
 	},
 }
 
@@ -221,6 +243,14 @@ const DIG_SITES := {
 		"name": "Red Mesa Basin", "cost": 8000, "days": 1.0, "finds": Vector2i(3, 4),
 		"species": {"brachiosaurus": 3, "allosaurus": 2},
 	},
+	"amberdelta": {
+		"name": "Amber Delta Sandstones", "cost": 10000, "days": 1.2, "finds": Vector2i(3, 4),
+		"species": {"spinosaurus": 3, "deinonychus": 1, "edmontosaurus": 1},
+	},
+	"coldwater": {
+		"name": "Coldwater Coulee", "cost": 12000, "days": 1.3, "finds": Vector2i(3, 5),
+		"species": {"tyrannosaurus": 3, "triceratops": 2, "edmontosaurus": 1},
+	},
 }
 
 ## Guest thoughts: key -> [text, is_positive]. "saw:<species>" is generated.
@@ -273,7 +303,8 @@ const OBJECTIVES: Array[Dictionary] = [
 	{"id": "guests100", "text": "Have 100 guests in the park at once", "reward": 10000},
 	{"id": "profit5k", "text": "Earn a daily operating profit of $5,000", "reward": 10000},
 	{"id": "rating45", "text": "Reach a park rating of 4.5", "reward": 15000},
-	{"id": "species6", "text": "Exhibit all 6 species", "reward": 30000},
+	{"id": "species6", "text": "Exhibit 6 different species", "reward": 30000},
+	{"id": "species_all", "text": "Exhibit every species", "reward": 40000},
 ]
 
 # --- State -------------------------------------------------------------------
@@ -291,6 +322,8 @@ var finance_yesterday := {}
 var last_profit := 0
 var feedback: Array[Dictionary] = []   # last guests: {"h", "parts", "thoughts"}
 var tool_hint := ""
+## Cells per side of the park being played (set when its terrain is made).
+var map_cells := 256
 
 var terrain: Terrain
 var map: ParkMap

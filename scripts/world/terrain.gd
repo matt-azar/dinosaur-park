@@ -23,9 +23,13 @@ var cell_surface: Callable
 var vertex_locked: Callable
 
 var _chunks := {}   # Vector2i -> MeshInstance3D
+var _tint_noise: FastNoiseLite
 var _dirty := {}    # Vector2i -> true
 
 
+## An island: rolling ground, with a few ranges of hills and some low basins
+## that hold lakes, inside a ragged coast. The land around the landing place
+## at the middle of the south shore is kept gentle so a park can start there.
 func generate(cells: int, seed_value: int) -> void:
 	n = cells
 	cell = Game.CELL
@@ -35,11 +39,37 @@ func generate(cells: int, seed_value: int) -> void:
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.016
 	noise.fractal_octaves = 4
+	# Large features: hill country where it is high, lake basins where it is low.
+	var relief := FastNoiseLite.new()
+	relief.seed = seed_value + 31
+	relief.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	relief.frequency = 0.0065
+	relief.fractal_octaves = 2
+	var crag := FastNoiseLite.new()
+	crag.seed = seed_value + 57
+	crag.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	crag.frequency = 0.045
+	crag.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	crag.fractal_octaves = 2
+	var coast := FastNoiseLite.new()
+	coast.seed = seed_value + 83
+	coast.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	coast.frequency = 0.02
+	coast.fractal_octaves = 2
+	var home := Vector2(n * 0.5, 22.0)
+	var bay := n * 0.07
 	for z in n + 1:
 		for x in n + 1:
 			var h := noise.get_noise_2d(x, z) * 8.0 + 2.6
-			# Island: slope down into the sea near the map edge.
+			var calm := smoothstep(26.0, 64.0, Vector2(x, z).distance_to(home))
+			var r := relief.get_noise_2d(x, z)
+			var hill := smoothstep(0.12, 0.6, r) * calm
+			if hill > 0.0:
+				h += hill * (8.0 + 5.0 * crag.get_noise_2d(x, z))
+			h -= smoothstep(0.25, 0.6, -r) * calm * 5.0
+			# Island: the sea cuts bays into the coast, then the land slopes down into it.
 			var edge := float(mini(mini(x, z), mini(n - x, n - z)))
+			edge -= (coast.get_noise_2d(x, z) * 0.5 + 0.5) * bay * calm
 			h = lerpf(-4.0, h, smoothstep(0.0, 14.0, edge))
 			heights[_vi(x, z)] = clampf(h, MIN_H, MAX_H)
 	# A gentle, dry landing area at the south edge for the park entrance.
@@ -222,6 +252,12 @@ func rebuild_dirty() -> void:
 
 
 func _build_chunk(c: Vector2i) -> void:
+	if _tint_noise == null:
+		_tint_noise = FastNoiseLite.new()
+		_tint_noise.seed = 5
+		_tint_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		_tint_noise.frequency = 0.022
+		_tint_noise.fractal_octaves = 2
 	var x0 := c.x * CHUNK
 	var z0 := c.y * CHUNK
 	var w := mini(CHUNK, n - x0)
@@ -262,7 +298,8 @@ func _build_chunk(c: Vector2i) -> void:
 			c_pos[i] = Vector3(gx * cell, h, gz * cell)
 			c_nrm[i] = Vector3(-dx, 2.0 * cell, -dz).normalized()
 			var steep := sqrt(dx * dx + dz * dz) / (2.0 * cell)
-			c_rock[i] = smoothstep(0.75, 1.25, steep)
+			# Rock shows on steep ground, and more readily the higher it is.
+			c_rock[i] = smoothstep(0.75, 1.25, steep + maxf(0.0, h - 9.0) * 0.07)
 			var trees := 0
 			for k in 4:
 				if kinds[(z + (k >> 1)) * kw + x + (k & 1)] == SURFACE_TREES:
@@ -270,9 +307,10 @@ func _build_chunk(c: Vector2i) -> void:
 			var sand := 1.0 - smoothstep(wl + 0.15, wl + 0.75, h)
 			c_uv[i] = Vector2(trees * 0.22, sand)
 			# Lusher low down, drier and paler up high; every corner a little different.
-			var dry := clampf(h / 11.0, 0.0, 1.0)
+			# Broad patches of greener and drier grass keep big views from looking flat.
+			var dry := clampf(h / 11.0 + _tint_noise.get_noise_2d(gx, gz) * 0.45, 0.0, 1.0)
 			var rnd := (_hash01(gx, gz) - 0.5) * 0.1
-			var t := Color(0.46, 0.5, 0.46).lerp(Color(0.57, 0.53, 0.5), dry)
+			var t := Color(0.43, 0.5, 0.43).lerp(Color(0.62, 0.55, 0.46), dry)
 			c_col[i] = Color(t.r + rnd, t.g + rnd, t.b + rnd)
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()

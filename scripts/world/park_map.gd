@@ -49,6 +49,13 @@ var region_cells := {}    # region id -> PackedInt32Array of cell indices
 var region_public := {}   # region id -> bool (reachable from the visitor paths)
 var region_shore := {}    # region id -> PackedInt32Array of cells next to water
 var _regions_dirty := true
+## Chunks (of VIS_CHUNK cells) whose trees or fences changed since ParkVisuals
+## last drew them; `*_all` asks for everything.
+const VIS_CHUNK := 32
+var tree_dirty := {}
+var fence_dirty := {}
+var tree_dirty_all := true
+var fence_dirty_all := true
 
 
 func setup(t: Terrain) -> void:
@@ -74,39 +81,71 @@ func setup(t: Terrain) -> void:
 
 
 ## Rebuilds water flags and all three graphs from the cell and fence arrays.
+## Written with plain array indexing: on a large map this runs over every cell.
 func rebuild_all() -> void:
 	var nn := n * n
-	for i in nn:
-		water[i] = 1 if terrain.cell_height(cell_of(i)) < Game.WATER_LEVEL else 0
+	var hs := terrain.heights
+	var n1 := n + 1
+	var wl4: float = Game.WATER_LEVEL * 4.0
+	# 1 where a dinosaur can stand.
+	var walk := PackedByteArray()
+	walk.resize(nn)
+	for z in n:
+		for x in n:
+			var i := z * n + x
+			var v := z * n1 + x
+			var w := 1 if hs[v] + hs[v + 1] + hs[v + n1] + hs[v + n1 + 1] < wl4 else 0
+			water[i] = w
+			walk[i] = 1 if w == 0 and bld[i] == null else 0
+	# Open steps to the east and to the south of each cell.
+	var east := PackedByteArray()
+	var south := PackedByteArray()
+	east.resize(nn)
+	south.resize(nn)
 	dino_graph.clear()
 	dino_graph.reserve_space(nn)
 	visitor_graph.clear()
 	for z in n:
 		for x in n:
-			var c := Vector2i(x, z)
-			dino_graph.add_point(z * n + x, Vector2(x, z))
-			vehicle_grid.set_point_solid(c, not is_walkable(c))
-			if is_visitor_cell(c):
-				visitor_graph.add_point(z * n + x, Vector2(x, z))
-	var fwd: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 1)]
+			var i := z * n + x
+			dino_graph.add_point(i, Vector2(x, z))
+			var ok := walk[i] == 1
+			vehicle_grid.set_point_solid(Vector2i(x, z), not ok)
+			if ok and path[i] == 1:
+				visitor_graph.add_point(i, Vector2(x, z))
+			if ok and x < n - 1 and walk[i + 1] == 1 and fence_v[z * n1 + x + 1] <= 0.0:
+				east[i] = 1
+			if ok and z < n - 1 and walk[i + n] == 1 and fence_h[(z + 1) * n + x] <= 0.0:
+				south[i] = 1
 	for z in n:
 		for x in n:
-			var c := Vector2i(x, z)
-			var ic := idx_v(c)
-			for d in fwd:
-				var o := c + d
-				if not in_bounds(o):
-					continue
-				if can_step(c, o):
-					dino_graph.connect_points(ic, idx_v(o))
-				if (d.x == 0 or d.y == 0) and visitor_graph.has_point(ic) and visitor_graph.has_point(idx_v(o)) and fence_between(c, o) <= 0.0:
-					visitor_graph.connect_points(ic, idx_v(o))
+			var i := z * n + x
+			if walk[i] == 0:
+				continue
+			var e := east[i] == 1
+			var so := south[i] == 1
+			if e:
+				dino_graph.connect_points(i, i + 1)
+			if so:
+				dino_graph.connect_points(i, i + n)
+				# Diagonals need both side routes open (nothing squeezes past a fence corner).
+				if e and south[i + 1] == 1 and east[i + n] == 1:
+					dino_graph.connect_points(i, i + n + 1)
+				if x > 0 and east[i - 1] == 1 and south[i - 1] == 1 and east[i + n - 1] == 1:
+					dino_graph.connect_points(i, i + n - 1)
+			if path[i] == 1:
+				if e and path[i + 1] == 1:
+					visitor_graph.connect_points(i, i + 1)
+				if so and path[i + n] == 1:
+					visitor_graph.connect_points(i, i + n)
 	damaged.clear()
 	for e in all_fence_edges():
 		if edge_hp(e) < FENCE_HP:
 			damaged[e] = true
 	graph_version += 1
 	_regions_dirty = true
+	tree_dirty_all = true
+	fence_dirty_all = true
 	fences_changed.emit()
 	paths_changed.emit()
 	trees_changed.emit()
@@ -238,6 +277,22 @@ func nearest_walkable(c: Vector2i, radius := 4) -> Vector2i:
 	return NO_CELL
 
 
+# --- What the visuals must redraw -----------------------------------------------
+
+func _tree_changed(c: Vector2i) -> void:
+	tree_dirty[Vector2i(c.x / VIS_CHUNK, c.y / VIS_CHUNK)] = true
+
+
+func _fence_changed(e: Vector3i) -> void:
+	fence_dirty[Vector2i(e.x / VIS_CHUNK, e.y / VIS_CHUNK)] = true
+
+
+## A cell's fences may now draw differently (a gate appears where track crosses).
+func _cell_fences_changed(c: Vector2i) -> void:
+	for e in cell_edges(c):
+		_fence_changed(e)
+
+
 # --- Fences ------------------------------------------------------------------
 
 ## Fence health between two orthogonally adjacent cells (0 = no fence).
@@ -335,6 +390,7 @@ func add_fences(edges: Array[Vector3i]) -> void:
 	for e in edges:
 		if can_place_fence(e):
 			_set_edge_hp(e, FENCE_HP)
+			_fence_changed(e)
 			broken.erase(e)
 			touched.append_array(edge_cells(e))
 	_after_fence_change(touched)
@@ -343,13 +399,16 @@ func add_fences(edges: Array[Vector3i]) -> void:
 ## Removes a fence. `was_destroyed` marks it for rangers to rebuild.
 func remove_fence(e: Vector3i, was_destroyed := false) -> void:
 	if edge_hp(e) <= 0.0:
-		if not was_destroyed:
-			broken.erase(e)
+		if not was_destroyed and broken.erase(e):
+			_fence_changed(e)
+			fences_changed.emit()
 		return
 	_set_edge_hp(e, 0.0)
+	_fence_changed(e)
 	damaged.erase(e)
 	if was_destroyed:
 		broken[e] = true
+		_fence_changed(e)
 	else:
 		broken.erase(e)
 	_after_fence_change(edge_cells(e))
@@ -365,6 +424,7 @@ func damage_fence(e: Vector3i, amount: float) -> bool:
 		return true
 	var before := int(hp / FENCE_HP * 4.0)
 	_set_edge_hp(e, hp - amount)
+	_fence_changed(e)
 	damaged[e] = true
 	if int((hp - amount) / FENCE_HP * 4.0) != before:
 		fences_changed.emit()  # repaint the damage tint now and then
@@ -376,11 +436,13 @@ func repair_fence(e: Vector3i) -> void:
 	damaged.erase(e)
 	if edge_hp(e) > 0.0:
 		_set_edge_hp(e, FENCE_HP)
+		_fence_changed(e)
 		fences_changed.emit()
 	elif broken.has(e):
 		broken.erase(e)
 		if can_place_fence(e):
 			_set_edge_hp(e, FENCE_HP)
+			_fence_changed(e)
 			_after_fence_change(edge_cells(e))
 
 
@@ -530,6 +592,7 @@ func add_paths(cells: Array[Vector2i]) -> void:
 		path[i] = 1
 		if tree[i] == 1:
 			tree[i] = 0
+			_tree_changed(c)
 			trees_removed = true
 		placed.append(c)
 		terrain.mark_cell_dirty(c.x, c.y)
@@ -630,9 +693,11 @@ func add_tracks(cells: Array[Vector2i]) -> void:
 			continue
 		var i := idx_v(c)
 		track[i] = 1
+		_cell_fences_changed(c)
 		any = true
 		if tree[i] == 1:
 			tree[i] = 0
+			_tree_changed(c)
 			trees_removed = true
 		terrain.mark_cell_dirty(c.x, c.y)
 	if any:
@@ -644,6 +709,7 @@ func add_tracks(cells: Array[Vector2i]) -> void:
 func remove_track(c: Vector2i) -> void:
 	if is_track(c):
 		track[idx_v(c)] = 0
+		_cell_fences_changed(c)
 		terrain.mark_cell_dirty(c.x, c.y)
 		fences_changed.emit()
 
@@ -692,6 +758,7 @@ func add_tree(c: Vector2i, notify := true) -> bool:
 	if not can_place_tree(c):
 		return false
 	tree[idx_v(c)] = 1
+	_tree_changed(c)
 	terrain.mark_cell_dirty(c.x, c.y)
 	if notify:
 		trees_changed.emit()
@@ -701,6 +768,7 @@ func add_tree(c: Vector2i, notify := true) -> bool:
 func remove_tree(c: Vector2i) -> void:
 	if in_bounds(c) and tree[idx_v(c)] == 1:
 		tree[idx_v(c)] = 0
+		_tree_changed(c)
 		terrain.mark_cell_dirty(c.x, c.y)
 		trees_changed.emit()
 
@@ -762,6 +830,7 @@ func place_building(b: Building) -> void:
 		terrain.mark_cell_dirty(c.x, c.y)
 		if tree[i] == 1:
 			tree[i] = 0
+			_tree_changed(c)
 			trees_removed = true
 	_refresh_dino_graph(cells)
 	_refresh_visitor_graph(cells)
@@ -837,48 +906,79 @@ func ensure_regions() -> void:
 	if not _regions_dirty:
 		return
 	_regions_dirty = false
-	var reachable := _visitor_reachable()
+	var nn := n * n
+	var n1 := n + 1
+	var reach := PackedByteArray()
+	reach.resize(nn)
+	for i: int in _visitor_reachable():
+		reach[i] = 1
+	# Plain array work throughout: this floods the whole map.
+	var walk := PackedByteArray()
+	walk.resize(nn)
+	for i in nn:
+		walk[i] = 1 if water[i] == 0 and bld[i] == null else 0
 	region.fill(-1)
 	region_cells.clear()
 	region_public.clear()
 	region_shore.clear()
 	var next_id := 0
 	var queue := PackedInt32Array()
-	for start in n * n:
-		if region[start] != -1 or not is_walkable(cell_of(start)):
+	queue.resize(nn)
+	for start in nn:
+		if region[start] != -1 or walk[start] == 0:
 			continue
 		var rid := next_id
 		next_id += 1
-		var cells := PackedInt32Array()
 		var shore := PackedInt32Array()
 		var public := false
-		queue.clear()
-		queue.append(start)
+		queue[0] = start
 		region[start] = rid
 		var head := 0
-		while head < queue.size():
+		var tail := 1
+		while head < tail:
 			var i := queue[head]
 			head += 1
-			var c := cell_of(i)
-			cells.append(i)
-			if reachable.has(i):
+			var x := i % n
+			var z := i / n
+			if reach[i] == 1:
 				public = true
 			var near_water := false
-			for d in DIRS4:
-				var o := c + d
-				if not in_bounds(o):
-					continue
-				var io := idx_v(o)
-				if water[io] == 1:
-					if fence_between(c, o) <= 0.0:
-						near_water = true
-					continue
-				if region[io] == -1 and can_step_ortho(c, o):
-					region[io] = rid
-					queue.append(io)
+			# East, west, south, north: step if open, note unfenced water.
+			if x < n - 1 and fence_v[z * n1 + x + 1] <= 0.0:
+				if walk[i + 1] == 1:
+					if region[i + 1] == -1:
+						region[i + 1] = rid
+						queue[tail] = i + 1
+						tail += 1
+				elif water[i + 1] == 1:
+					near_water = true
+			if x > 0 and fence_v[z * n1 + x] <= 0.0:
+				if walk[i - 1] == 1:
+					if region[i - 1] == -1:
+						region[i - 1] = rid
+						queue[tail] = i - 1
+						tail += 1
+				elif water[i - 1] == 1:
+					near_water = true
+			if z < n - 1 and fence_h[(z + 1) * n + x] <= 0.0:
+				if walk[i + n] == 1:
+					if region[i + n] == -1:
+						region[i + n] = rid
+						queue[tail] = i + n
+						tail += 1
+				elif water[i + n] == 1:
+					near_water = true
+			if z > 0 and fence_h[z * n + x] <= 0.0:
+				if walk[i - n] == 1:
+					if region[i - n] == -1:
+						region[i - n] = rid
+						queue[tail] = i - n
+						tail += 1
+				elif water[i - n] == 1:
+					near_water = true
 			if near_water:
 				shore.append(i)
-		region_cells[rid] = cells
+		region_cells[rid] = queue.slice(0, tail)
 		region_public[rid] = public
 		region_shore[rid] = shore
 
@@ -920,6 +1020,7 @@ func _on_heights_changed(rect: Rect2i) -> void:
 				track[i] = 0
 				if tree[i] == 1:
 					tree[i] = 0
+					_tree_changed(c)
 					trees_removed = true
 				if path[i] == 1 and c != entrance_cell:
 					path[i] = 0

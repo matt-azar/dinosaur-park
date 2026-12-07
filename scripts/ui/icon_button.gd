@@ -1,7 +1,7 @@
 class_name IconButton
 extends Button
 ## A small button with a vector icon drawn in code (so it never depends on the
-## font having the glyph): pause, play, fast, faster, menu, close, camera, help.
+## font having the glyph): pause, play, fast, faster, menu, close, camera, map, help.
 
 var icon_kind := ""
 var badge := 0          # a red count in the corner when > 0
@@ -49,6 +49,13 @@ func _draw() -> void:
 			draw_rect(Rect2(c + Vector2(-s, -s * 0.55), Vector2(s * 2.0, s * 1.4)), col, false, 2.0)
 			draw_circle(c + Vector2(0, 0.15 * s), s * 0.4, col, false, 2.0)
 			draw_rect(Rect2(c + Vector2(-s * 0.4, -s * 0.85), Vector2(s * 0.8, s * 0.3)), col)
+		"map":
+			# A folded map with a marker on it.
+			var pts := PackedVector2Array([c + Vector2(-s, -s * 0.6), c + Vector2(-s * 0.33, -s * 0.9), c + Vector2(s * 0.33, -s * 0.6), c + Vector2(s, -s * 0.9),
+				c + Vector2(s, s * 0.6), c + Vector2(s * 0.33, s * 0.9), c + Vector2(-s * 0.33, s * 0.6), c + Vector2(-s, s * 0.9), c + Vector2(-s, -s * 0.6)])
+			draw_polyline(pts, col, 1.6, true)
+			draw_line(pts[1], pts[6], col, 1.2, true)
+			draw_line(pts[2], pts[5], col, 1.2, true)
 		"help":
 			draw_arc(c + Vector2(0, -s * 0.3), s * 0.5, PI, TAU + PI * 0.4, 10, col, 2.0, true)
 			draw_line(c + Vector2(s * 0.18, s * 0.05), c + Vector2(0, s * 0.45), col, 2.0, true)

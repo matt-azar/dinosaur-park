@@ -50,6 +50,15 @@ static func tree() -> ShaderMaterial:
 	return _mat("tree")
 
 
+## The same shader for the simple far-away trees (see ParkVisuals._far_mesh).
+static func tree_far() -> ShaderMaterial:
+	if not _cache.has("tree_far"):
+		var m := tree().duplicate() as ShaderMaterial
+		m.set_shader_parameter("lod_kinds", 1.0)
+		_cache["tree_far"] = m
+	return _cache["tree_far"]
+
+
 static func grass() -> ShaderMaterial:
 	return _mat("grass")
 
