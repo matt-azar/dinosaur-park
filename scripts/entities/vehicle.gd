@@ -170,11 +170,14 @@ func _process_ranger(dt: float) -> void:
 			if phase == "go":
 				if _route.is_empty() and _flat_dist(map.edge_midpoint(e)) > 5.0:
 					var cs := map.edge_cells(e)
-					var dest := map.nearest_walkable(cs[0])
+					var dest := map.nearest_walkable(cs[0], 12)
 					if dest == ParkMap.NO_CELL:
-						dest = map.nearest_walkable(cs[1])
+						dest = map.nearest_walkable(cs[1], 12)
 					if dest == ParkMap.NO_CELL or not _go_to(dest):
-						_finish()
+						# Out in a lake, or nowhere to drive to: the crew goes out
+						# by boat from where they are.
+						phase = "work"
+						_timer = 8.0
 						return
 				if _drive(dt, SPEED):
 					phase = "work"

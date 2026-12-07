@@ -79,6 +79,8 @@ var region_cells := {}    # region id -> PackedInt32Array of cell indices
 var region_public := {}   # region id -> bool (reachable from the visitor paths)
 var region_shore := {}    # region id -> PackedInt32Array of cells next to water
 var region_weak := {}
+## The biggest region: the open land outside the enclosures.
+var region_largest := -1
 ## Visitor-graph ids of the bus stops' pavement cells. Guests can ride between
 ## any two, so a path network joined to the entrance only by bus still counts
 ## as reachable (and its enclosures public).
@@ -587,7 +589,7 @@ func edge_midpoint(e: Vector3i) -> Vector3:
 	var v := edge_vertices(e)
 	var x := (v[0].x + v[1].x) * 0.5 * Game.CELL
 	var z := (v[0].y + v[1].y) * 0.5 * Game.CELL
-	return Vector3(x, ground_y(x, z), z)
+	return Vector3(x, maxf(ground_y(x, z), Game.WATER_LEVEL), z)
 
 
 ## The four edges around a cell.
@@ -624,9 +626,9 @@ func can_place_fence(e: Vector3i) -> bool:
 	var b0 := building_at(cs[0])
 	if b0 != null and b0 == building_at(cs[1]):
 		return false
-	if is_bridge(cs[0]) or is_bridge(cs[1]):
-		return false
-	return not (is_water(cs[0]) and is_water(cs[1]))
+	# Fences may stand in water (posts down to the bed, rails above the
+	# surface), but not across a bridge deck.
+	return not (is_bridge(cs[0]) or is_bridge(cs[1]))
 
 
 func add_fences(edges: Array[Vector3i], kind := FENCE_BASIC) -> void:
@@ -641,11 +643,23 @@ func add_fences(edges: Array[Vector3i], kind := FENCE_BASIC) -> void:
 	_after_fence_change(touched)
 
 
-## Turns standing basic fences into high-security ones, at full health.
+## Whether a fence section is ordinary and so needs upgrading: standing, or
+## destroyed and waiting to be rebuilt as it was.
+func needs_upgrade(e: Vector3i) -> bool:
+	if edge_hp(e) > 0.0:
+		return edge_kind(e) != FENCE_HIGH
+	return broken.has(e) and int(broken[e]) != FENCE_HIGH
+
+
+## Turns basic fences into high-security ones, at full health. A destroyed
+## basic section will be rebuilt as high-security.
 func upgrade_fences(edges: Array[Vector3i]) -> void:
 	var any := false
 	for e in edges:
-		if edge_hp(e) > 0.0 and edge_kind(e) != FENCE_HIGH:
+		if edge_hp(e) <= 0.0 and broken.has(e) and int(broken[e]) != FENCE_HIGH:
+			broken[e] = FENCE_HIGH
+			any = true
+		elif edge_hp(e) > 0.0 and edge_kind(e) != FENCE_HIGH:
 			_set_edge_kind(e, FENCE_HIGH)
 			_set_edge_hp(e, float(FENCE_TYPES[FENCE_HIGH]["hp"]))
 			damaged.erase(e)
@@ -708,6 +722,106 @@ func repair_fence(e: Vector3i) -> void:
 			_set_edge_hp(e, float(FENCE_TYPES[kind]["hp"]))
 			_fence_changed(e)
 			_after_fence_change(edge_cells(e))
+
+
+## Whether there is a fence on an edge, standing or destroyed and awaiting repair.
+func has_fence(e: Vector3i) -> bool:
+	return edge_hp(e) > 0.0 or broken.has(e)
+
+
+## The whole fence a section belongs to: every section joined to it end to
+## end (destroyed ones included), up to `limit` sections.
+func fence_run(e: Vector3i, limit := 20000) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	if not has_fence(e):
+		return out
+	var seen := {e: true}
+	var stack: Array[Vector3i] = [e]
+	while not stack.is_empty() and out.size() < limit:
+		var cur: Vector3i = stack.pop_back()
+		out.append(cur)
+		for v in edge_vertices(cur):
+			for o: Vector3i in [Vector3i(v.x - 1, v.y, 0), Vector3i(v.x, v.y, 0), Vector3i(v.x, v.y - 1, 1), Vector3i(v.x, v.y, 1)]:
+				if not seen.has(o) and edge_valid(o) and has_fence(o):
+					seen[o] = true
+					stack.append(o)
+	return out
+
+
+## Whether a region is an exhibit: an area fenced off from the open land
+## (not the biggest region) that guests cannot walk into.
+func is_exhibit(r: int) -> bool:
+	ensure_regions()
+	return r >= 0 and r != region_largest and region_cells.has(r) and not is_region_public(r)
+
+
+## The standing fence sections round a region: each separates one of its
+## cells from a cell outside it. A section dividing two exhibits is in both.
+func region_fence(r: int) -> Array[Vector3i]:
+	ensure_regions()
+	var out: Array[Vector3i] = []
+	var seen := {}
+	var cells: PackedInt32Array = region_cells.get(r, PackedInt32Array())
+	for i in cells:
+		var c := Vector2i(i % n, i / n)
+		for e in cell_edges(c):
+			if seen.has(e) or edge_hp(e) <= 0.0:
+				continue
+			seen[e] = true
+			var cs := edge_cells(e)
+			var other := cs[1] if cs[0] == c else cs[0]
+			if region_of(other) != r:
+				out.append(e)
+	# Sections in water or against a building (no ground an animal could
+	# stand on) that carry the fence on, across a pond, out into a lake or
+	# past a feeding station: any joined end to end through sections blocked
+	# on both sides, and those straight on along a line blocked on one side.
+	# So a divider is whole in both exhibits' fences even where it runs
+	# through a pond, but a neighbour's fence along the same shore is not
+	# taken in.
+	var stack: Array[Vector3i] = out.duplicate()
+	while not stack.is_empty():
+		var cur: Vector3i = stack.pop_back()
+		for v in edge_vertices(cur):
+			for o: Vector3i in [Vector3i(v.x - 1, v.y, 0), Vector3i(v.x, v.y, 0), Vector3i(v.x, v.y - 1, 1), Vector3i(v.x, v.y, 1)]:
+				if seen.has(o) or not edge_valid(o) or edge_hp(o) <= 0.0:
+					continue
+				var oc := edge_cells(o)
+				var wet := int(not _roams(oc[0])) + int(not _roams(oc[1]))
+				var straight := o.z == cur.z and (o.y == cur.y if o.z == 0 else o.x == cur.x)
+				if wet == 2 or (wet == 1 and straight):
+					seen[o] = true
+					out.append(o)
+					stack.append(o)
+	return out
+
+
+## Whether an animal could stand on a cell (land with no building).
+func _roams(c: Vector2i) -> bool:
+	return in_bounds(c) and not is_water(c) and building_at(c) == null
+
+
+## The dinosaurs living in a region.
+func region_dinosaurs(r: int) -> Array[Dinosaur]:
+	var out: Array[Dinosaur] = []
+	for d in Game.dinosaurs:
+		if not d.dead and not d.carried and region_of(world_to_cell(d.position)) == r:
+			out.append(d)
+	return out
+
+
+## "Triceratops exhibit", "Stegosaurus and Edmontosaurus exhibit", "Empty exhibit".
+func exhibit_name(r: int) -> String:
+	var names: Array[String] = []
+	for d in region_dinosaurs(r):
+		var s := String(d.data["name"])
+		if not names.has(s):
+			names.append(s)
+	if names.is_empty():
+		return "Empty exhibit"
+	if names.size() > 2:
+		return "Mixed exhibit (%s)" % ", ".join(names)
+	return "%s exhibit" % " and ".join(names)
 
 
 func all_fence_edges() -> Array[Vector3i]:
@@ -1265,6 +1379,8 @@ func ensure_regions() -> void:
 	region_public.clear()
 	region_shore.clear()
 	region_weak.clear()
+	region_largest = -1
+	var largest_size := 0
 	var next_id := 0
 	var queue := PackedInt32Array()
 	queue.resize(nn)
@@ -1337,6 +1453,9 @@ func ensure_regions() -> void:
 			if near_water:
 				shore.append(i)
 		region_cells[rid] = queue.slice(0, tail)
+		if tail > largest_size:
+			largest_size = tail
+			region_largest = rid
 		region_public[rid] = public
 		region_shore[rid] = shore
 		if weak:

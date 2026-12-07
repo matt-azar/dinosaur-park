@@ -688,6 +688,19 @@ over a shorter range (`main._apply_shadows`). Flags: `--walk[=first]`
 by a script; no collision with dinosaurs or guests; rain still follows
 `rig.target` (which tracks the player, so it works).
 
+**Fence inspection and water fences** (asked for after the plan). Clicking
+a fence opens it in the inspector (`FencePart`, `Hud._fill_fence`): its
+health or that it is destroyed; whether it is incomplete (the same area on
+both sides), separates open areas, is part of one exhibit's fence or
+divides two; for each exhibit its name (from the species inside), size, the
+state of its whole fence (sections, high-security, damaged) and an upgrade
+button with the total price for the sections still ordinary; and the fence
+line as a whole (with an upgrade for the line when it closes off nothing).
+`--fenceinspect` splits the demo's predator pen: the 20-section divider is
+in both halves' fences; upgrading the west half charged 56 sections, the
+east then 36. Fences can be built in water (`can_place_fence` only refuses
+bridge decks); they do not change regions, since animals never enter water.
+
 Noticed, not fixed: at ground level a thin dark line can cross the view
 (seen from walk mode and from a very low orbit camera, never from the usual
 height); not tracked down: it is not the shadow splits, terrain chunk seams

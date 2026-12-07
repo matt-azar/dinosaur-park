@@ -19,7 +19,7 @@ extends Node3D
 ##   --scratch           a starter park bought at full price by a scripted "player"
 ##                       (economy test: everything is paid for, dinosaurs start as eggs)
 ##   --crowd=N           with --demo: add N guests at once (performance test; frame time is printed)
-##   --select=guest|TYPE  select the biggest-spending guest or a building of TYPE just before the screenshot
+##   --select=guest|TYPE|fence:X,Z,DIR  select the biggest-spending guest, a building of TYPE or a fence section just before the screenshot
 ##   --people            every Person type in two rows around cell (50..62, 60): standing and walking
 ##   --models[=MODE]     one posed dinosaur model of each species on dry ground (idle, walk, run, graze, roar, sleep); --only=SPECIES[,SPECIES] shows some, --turn=RADIANS faces them another way
 ##   --zoo               one dinosaur of each species in a row on open ground (prints the first cell), for model screenshots
@@ -36,6 +36,8 @@ extends Node3D
 ##   --bridges           builds a footbridge and a road bridge near the landing (prints where)
 ##   --viewtest          with --demo: guests use a viewing tower and a viewing dome
 ##   --walk[=first]      start in walk mode (third or first person), at the --cam target
+##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
+##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
 ##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views
 ##   --bustest           with --demo: a guest takes the bus to a far path network
 ##   --bridgetest        bridges carry guests and vehicles, not dinosaurs
@@ -235,6 +237,94 @@ func _view_test() -> void:
 			print("VIEWTEST %s (built %s, entrance linked %s; %s)" % ["PASS" if ok else "FAIL", s["built"], s["linked"], "; ".join(notes)])
 			Game.test_state = {}
 			get_tree().quit()
+
+
+## --fenceinspect (with --demo): divides the predator pen with a fence, then
+## checks what the inspector knows about its sections, that each half is an
+## exhibit with the divider in both fences, that upgrading one half charges
+## for its sections and the other half then only for what is left, and that
+## a click on a fence picks it.
+func _fence_inspect_test() -> void:
+	var cx := Game.map_cells / 2
+	var notes: Array[String] = []
+	var ok := true
+	var outer := Vector3i(cx + 4, 18, 0)
+	map.ensure_regions()
+	var before := FencePart.new(outer).exhibits().size()
+	notes.append("pen exhibits before %d" % before)
+	ok = ok and before == 1
+	var divider := map.fence_line_edges(Vector2i(cx + 10, 18), Vector2i(cx + 10, 38))
+	map.add_fences(divider)
+	map.ensure_regions()
+	var mid := FencePart.new(divider[divider.size() / 2])
+	var halves := mid.exhibits()
+	notes.append("divider borders %d exhibits" % halves.size())
+	ok = ok and halves.size() == 2
+	if halves.size() != 2:
+		print("FENCEINSPECT FAIL (%s)" % ", ".join(notes))
+		get_tree().quit()
+		return
+	var west := halves[0]
+	var east := halves[1]
+	var fw := map.region_fence(west)
+	var fe := map.region_fence(east)
+	var shared := 0
+	for e in fw:
+		if fe.has(e):
+			shared += 1
+	notes.append("west fence %d, east %d, shared %d of %d divider sections" % [fw.size(), fe.size(), shared, divider.size()])
+	ok = ok and shared == divider.size()
+	# Upgrade the west half, then the east.
+	Game.money = 1000000
+	var sw := FencePart.survey(fw)
+	var se_before := FencePart.survey(fe)
+	var m0 := Game.money
+	FencePart.upgrade(sw["to_upgrade"])
+	var paid_w := m0 - Game.money
+	var se := FencePart.survey(fe)
+	notes.append("west paid $%d for %d; east then %d to upgrade ($%d), was %d" % [paid_w, (sw["to_upgrade"] as Array).size(), (se["to_upgrade"] as Array).size(), se["cost"], (se_before["to_upgrade"] as Array).size()])
+	ok = ok and paid_w == (sw["to_upgrade"] as Array).size() * BuildTool.upgrade_cost()
+	ok = ok and (se["to_upgrade"] as Array).size() == (se_before["to_upgrade"] as Array).size() - shared
+	var m1 := Game.money
+	FencePart.upgrade(se["to_upgrade"])
+	ok = ok and m1 - Game.money == int(se["cost"]) and (FencePart.survey(fe)["to_upgrade"] as Array).is_empty()
+	ok = ok and not map.is_region_weak(west) and not map.is_region_weak(east)
+	# A spur inside the east half closes nothing off.
+	var spur := map.fence_line_edges(Vector2i(cx + 14, 28), Vector2i(cx + 14, 32))
+	map.add_fences(spur)
+	map.ensure_regions()
+	var sp := FencePart.new(spur[1])
+	var spur_open: bool = sp.sides()[0] == sp.sides()[1] and sp.exhibits().is_empty()
+	notes.append("spur incomplete %s, its line %d sections" % [spur_open, sp.run().size()])
+	ok = ok and spur_open and sp.run().size() == spur.size()
+	# The whole line of the outer fence knows about the divider joined to it.
+	var line := FencePart.new(outer).run().size()
+	notes.append("outer line %d sections" % line)
+	ok = ok and line >= fw.size() + fe.size() - shared
+	# Damage shows up.
+	map.damage_fence(outer, 100.0)
+	var dmg := int(FencePart.survey(map.region_fence(west if fw.has(outer) else east))["damaged"])
+	notes.append("damaged %d" % dmg)
+	ok = ok and dmg == 1
+	# A click picks the section.
+	var at := map.edge_midpoint(outer) + Vector3(0, 1.5, 0)
+	var eye := at + Vector3(3, 12, 14)
+	var hit: Array = BuildTool.pick_fence(eye, (at - eye).normalized(), eye.distance_to(at) + 2.0)
+	var picked: bool = not hit.is_empty() and hit[0] == outer
+	notes.append("click picks it %s" % picked)
+	ok = ok and picked
+	# The inspector for the divider.
+	Game.select(mid)
+	hud._update_info()
+	var texts: Array[String] = []
+	for c in hud._info_body.get_children():
+		if c is Label:
+			texts.append((c as Label).text)
+		elif c is Button:
+			texts.append("[%s]" % (c as Button).text)
+	notes.append("inspector: %s | %s" % [hud._info_title.text, " / ".join(texts)])
+	print("FENCEINSPECT %s (%s)" % ["PASS" if ok else "FAIL", "; ".join(notes)])
+	get_tree().quit()
 
 
 ## --walktest (with --demo): Tab into walk mode, walk, bump into a building
@@ -763,7 +853,10 @@ func _process(delta: float) -> void:
 	if _args.has("select") and _frame == int(_args.get("frames", "90")) - 8:
 		var want := String(_args["select"])
 		var pick: Object = null
-		if want == "guest":
+		if want.begins_with("fence:"):
+			var p := want.substr(6).split(",")
+			pick = FencePart.new(Vector3i(int(p[0]), int(p[1]), int(p[2])))
+		elif want == "guest":
 			for v in Game.visitors:
 				if not v.hidden and (pick == null or v.total_spent() > (pick as Visitor).total_spent()):
 					pick = v
@@ -801,6 +894,22 @@ func _process(delta: float) -> void:
 		_view_test()
 	if _args.has("walktest"):
 		_walk_test()
+	if _args.has("waterfence") and _frame == 3:
+		var cross := _find_crossing(LANDING)
+		if not cross.is_empty():
+			var line := map.fence_line_edges(cross[0], cross[1] + Vector2i(1, 0))
+			map.add_fences(line)
+			var placed := 0
+			var wet := 0
+			for e in line:
+				if map.edge_hp(e) > 0.0:
+					placed += 1
+					var cs := map.edge_cells(e)
+					if map.is_water(cs[0]) and map.is_water(cs[1]):
+						wet += 1
+			print("WATERFENCE placed %d of %d sections (%d with water both sides) from (%d, %d) to (%d, %d)" % [placed, line.size(), wet, cross[0].x, cross[0].y, cross[1].x, cross[1].y])
+	if _args.has("fenceinspect") and _frame == 20:
+		_fence_inspect_test()
 	if _args.has("walk") and _frame == 10:
 		rig.cycle_mode()
 		if _args["walk"] == "first":
@@ -1087,6 +1196,11 @@ func _add_selection_ring() -> void:
 
 func _update_ring() -> void:
 	var obj: Object = Game.selected
+	if obj is FencePart and (obj as FencePart).exists():
+		ring.visible = true
+		ring.position = map.edge_midpoint((obj as FencePart).edge) + Vector3(0, 0.2, 0)
+		ring.scale = Vector3(1.6, 1.0, 1.6)
+		return
 	if obj == null or not is_instance_valid(obj) or not obj is Node3D:
 		ring.visible = false
 		return

@@ -675,6 +675,38 @@ func _place_move() -> void:
 	set_tool("select")
 
 
+## The fence section a ray meets first, within `max_t`: [edge, distance], or [].
+## Walks the ray where it is low enough to touch a fence, and looks for a
+## section within reach of each point, below its height.
+static func pick_fence(from: Vector3, dir: Vector3, max_t: float) -> Array:
+	var map := Game.map
+	var t := 0.0
+	if dir.y < -0.01:
+		# Skip the part of the ray that is far above any fence.
+		var top := Game.terrain.height_at(from.x + dir.x * max_t, from.z + dir.z * max_t) + 30.0
+		t = maxf(0.0, (from.y - top) / -dir.y)
+	while t < max_t:
+		var p := from + dir * t
+		var fx := p.x / Game.CELL
+		var fz := p.z / Game.CELL
+		var cands: Array[Vector3i] = []
+		if absf(fz - roundf(fz)) * Game.CELL < 0.3:
+			cands.append(Vector3i(floori(fx), roundi(fz), 0))
+		if absf(fx - roundf(fx)) * Game.CELL < 0.3:
+			cands.append(Vector3i(roundi(fx), floori(fz), 1))
+		for e in cands:
+			if not map.edge_valid(e) or not map.has_fence(e):
+				continue
+			var top_h := 0.7
+			if map.edge_hp(e) > 0.0:
+				top_h = 5.6 if map.edge_kind(e) == ParkMap.FENCE_HIGH else 3.0
+			var h := p.y - maxf(Game.terrain.height_at(p.x, p.z), Game.WATER_LEVEL)
+			if h > -0.3 and h < top_h:
+				return [e, t]
+		t += 0.12
+	return []
+
+
 func _select_at(follow: bool) -> void:
 	var mouse := get_viewport().get_mouse_position()
 	var from := camera.project_ray_origin(mouse)
@@ -713,6 +745,11 @@ func _select_at(follow: bool) -> void:
 				best = v
 	if best == null:
 		best = Game.map.building_at(_hover_cell)
+		# A fence in front of the building (or the ground) the mouse is over.
+		var max_t := from.distance_to(_hover_point) + 0.5 if _hover_valid else 400.0
+		var fence: Array = pick_fence(from, dir, max_t)
+		if not fence.is_empty():
+			best = FencePart.new(fence[0])
 	Game.select(best)
 	if follow and best != null and not best is Building:
 		Game.follow_requested.emit(best)
@@ -917,6 +954,6 @@ func _cell_quad(mb: MeshBuilder, c: Vector2i, col: Color, at := -INF) -> void:
 func _edge_bar(mb: MeshBuilder, e: Vector3i, col: Color) -> void:
 	var v := Game.map.edge_vertices(e)
 	var t := Game.terrain
-	var a := Vector3(v[0].x * Game.CELL, t.vh(v[0].x, v[0].y), v[0].y * Game.CELL)
-	var b := Vector3(v[1].x * Game.CELL, t.vh(v[1].x, v[1].y), v[1].y * Game.CELL)
+	var a := Vector3(v[0].x * Game.CELL, maxf(t.vh(v[0].x, v[0].y), Game.WATER_LEVEL), v[0].y * Game.CELL)
+	var b := Vector3(v[1].x * Game.CELL, maxf(t.vh(v[1].x, v[1].y), Game.WATER_LEVEL), v[1].y * Game.CELL)
 	mb.add_beam(a + Vector3(0, 1.5, 0), b + Vector3(0, 1.5, 0), 0.35, 3.0, col)

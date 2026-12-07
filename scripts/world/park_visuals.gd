@@ -63,8 +63,17 @@ func _all_chunks() -> Array:
 	return out
 
 
+## Where a fence stands at a corner: on the ground, or on the water surface
+## where the ground is under water (the posts go on down to the bed, `_piles`).
 func _corner(v: Vector2i) -> Vector3:
-	return Vector3(v.x * Game.CELL, terrain.vh(v.x, v.y), v.y * Game.CELL)
+	return Vector3(v.x * Game.CELL, maxf(terrain.vh(v.x, v.y), Game.WATER_LEVEL), v.y * Game.CELL)
+
+
+## Posts carried down from the water surface to the bed at a corner under water.
+func _pile(mb: MeshBuilder, v: Vector2i, p: Vector3, width: float, col: Color) -> void:
+	var bed := terrain.vh(v.x, v.y)
+	if bed < p.y - 0.05:
+		mb.add_box(Transform3D(Basis(), Vector3(p.x, (bed + p.y) * 0.5 - 0.1, p.z)), Vector3(width, p.y - bed + 0.2, width), col)
 
 
 func _rebuild_fences() -> void:
@@ -129,6 +138,7 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 				var p := a if i == 0 else b
 				var ph := 4.4 if gate else 3.4
 				mb.add_box(Transform3D(Basis(), p + Vector3(0, ph * 0.5 - 0.2, 0)), Vector3(0.28, ph, 0.28), gate_col.darkened(0.3) if gate else post_col)
+				_pile(mb, v[i], p, 0.28, post_col)
 		if gate:
 			mb.add_beam(a + Vector3(0, 4.0, 0), b + Vector3(0, 4.0, 0), 0.2, 0.3, gate_col)
 		for h: float in [0.8, 1.7, 2.6]:
@@ -215,6 +225,7 @@ func _high_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float
 			var ph := 6.4 if gate else 5.6
 			mb.add_box(Transform3D(Basis(), p + Vector3(0, ph * 0.5 - 0.2, 0)), Vector3(0.42, ph, 0.42), gate_col.darkened(0.3) if gate else Color(0.33, 0.35, 0.38))
 			mb.add_box(Transform3D(Basis(), p + Vector3(0, ph - 0.15, 0)), Vector3(0.56, 0.2, 0.56), Color(0.25, 0.26, 0.28))
+			_pile(mb, v[i], p, 0.42, Color(0.33, 0.35, 0.38))
 	if gate:
 		mb.add_beam(a + Vector3(0, 6.0, 0), b + Vector3(0, 6.0, 0), 0.26, 0.36, gate_col)
 	for h: float in [0.9, 1.9, 2.9, 3.9, 4.9]:

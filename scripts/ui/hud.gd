@@ -774,6 +774,8 @@ func _update_info() -> void:
 		_text(body, j.status)
 	elif obj is Building:
 		_fill_building(body, obj as Building)
+	elif obj is FencePart:
+		_fill_fence(body, obj as FencePart)
 
 
 func _fill_visitor(body: VBoxContainer, v: Visitor) -> void:
@@ -850,6 +852,80 @@ static func age_text(days: float) -> String:
 
 static func price_step(fair: int) -> int:
 	return 1 if fair < 20 else (5 if fair < 200 else 10)
+
+
+## A clicked fence section: its health, what it closes off, the state of
+## each exhibit's whole fence (with an upgrade for the sections still
+## ordinary), and the line of fence it belongs to.
+func _fill_fence(body: VBoxContainer, f: FencePart) -> void:
+	if not f.exists():
+		Game.select(null)
+		return
+	var map := Game.map
+	var high := f.kind() == ParkMap.FENCE_HIGH
+	_info_title.text = String(ParkMap.FENCE_TYPES[f.kind()]["name"])
+	if f.standing():
+		_bar(body, "Health", f.health())
+		if map.damaged.has(f.edge):
+			_text(body, "Damaged: a mechanic or ranger will patch it up.", WARN)
+	else:
+		_text(body, "Destroyed: waiting for a mechanic or ranger to rebuild it.", BAD)
+	# What it closes off.
+	var sides := f.sides()
+	var exhibits := f.exhibits()
+	if not f.standing():
+		_text(body, "While it is down, the area behind it is open.", BAD)
+	elif sides[0] == sides[1]:
+		_text(body, "Incomplete: the ground is open on both sides, so animals can walk round it. Close the gap to make an exhibit.", WARN)
+	elif exhibits.is_empty():
+		_text(body, "Separates two open areas: it does not close off an exhibit.", DIM)
+	elif exhibits.size() == 2:
+		_text(body, "Divides two exhibits: it is part of both fences.", GOOD)
+	else:
+		_text(body, "Part of an exhibit's fence.", GOOD)
+	for r in exhibits:
+		_fence_exhibit(body, r)
+	# The line of fence as a whole.
+	var line := FencePart.survey(f.run())
+	_text(body, "This fence line: %d sections, %d high-security%s%s." % [line["sections"], line["high"],
+		", %d damaged" % line["damaged"] if int(line["damaged"]) > 0 else "",
+		", %d destroyed" % line["destroyed"] if int(line["destroyed"]) > 0 else ""], DIM)
+	if exhibits.is_empty():
+		var todo: Array[Vector3i] = line["to_upgrade"]
+		if not todo.is_empty() and Game.research.is_unlocked("high_fence"):
+			var b := _button(body, "Upgrade this fence line: %d sections, $%s" % [todo.size(), thousands(int(line["cost"]))],
+				func() -> void: FencePart.upgrade(todo); _update_info(),
+				"Rebuild every ordinary section of this line as high-security fence ($%d a section)." % BuildTool.upgrade_cost())
+			b.disabled = int(line["cost"]) > Game.money
+
+
+## One exhibit's fence: its size, animals, soundness and the upgrade price.
+func _fence_exhibit(body: VBoxContainer, r: int) -> void:
+	var map := Game.map
+	var fence := map.region_fence(r)
+	var s := FencePart.survey(fence)
+	var head := _text(body, "%s, %d tiles" % [map.exhibit_name(r), map.region_size(r)])
+	head.add_theme_font_size_override("font_size", 16)
+	var parts: Array[String] = ["%d sections" % s["sections"]]
+	parts.append("all high-security" if int(s["high"]) == int(s["sections"]) else "%d high-security, %d ordinary" % [s["high"], s["sections"] - s["high"]])
+	if int(s["damaged"]) > 0:
+		parts.append("%d damaged" % s["damaged"])
+	_text(body, "  Fence: " + ", ".join(parts) + ".", WARN if int(s["damaged"]) > 0 else DIM)
+	var big := false
+	for d in map.region_dinosaurs(r):
+		big = big or d.needs_high_fence()
+	var todo: Array[Vector3i] = s["to_upgrade"]
+	if big and not todo.is_empty():
+		_text(body, "  Holds animals that break ordinary fence: upgrade it.", BAD)
+	if todo.is_empty():
+		return
+	if not Game.research.is_unlocked("high_fence"):
+		_text(body, "  High-security fence needs the %s project." % Game.TECH[Game.tech_for("high_fence")]["name"], DIM)
+		return
+	var b := _button(body, "Upgrade to high-security: %d sections, $%s" % [todo.size(), thousands(int(s["cost"]))],
+		func() -> void: FencePart.upgrade(todo); _update_info(),
+		"Rebuild this exhibit's ordinary fence sections as high-security fence ($%d a section). Sections already high-security, including any it shares with a neighbouring exhibit, cost nothing." % BuildTool.upgrade_cost())
+	b.disabled = int(s["cost"]) > Game.money
 
 
 func _fill_building(body: VBoxContainer, b: Building) -> void:
