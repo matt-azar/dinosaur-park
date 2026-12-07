@@ -1,8 +1,9 @@
 class_name Looks
 extends RefCounted
 ## The game's few shared materials, built once from the shaders in res://shaders.
-## Everything vertex-coloured uses world(); trees, ground clutter, terrain and
-## water have their own so they can sway, fade or ripple.
+## Their textures are painted in code by Tex. Buildings, vehicles, fences and
+## people use world(); dinosaurs, trees, ground clutter, terrain, water and
+## the sky have their own.
 
 static var _cache := {}
 
@@ -11,12 +12,31 @@ static func _mat(name: String) -> ShaderMaterial:
 	if not _cache.has(name):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/%s.gdshader" % name)
+		m.set_shader_parameter("noise_tex", Tex.clouds())
+		match name:
+			"world":
+				m.set_shader_parameter("surface_tex", Tex.surface())
+			"skin":
+				m.set_shader_parameter("scale_tex", Tex.scales()[0])
+				m.set_shader_parameter("scale_normal", Tex.scales()[1])
+			"tree", "grass":
+				m.set_shader_parameter("foliage_tex", Tex.foliage())
+			"terrain":
+				m.set_shader_parameter("ground_tex", Tex.ground())
+			"water":
+				m.set_shader_parameter("ripple_tex", Tex.water_normal())
 		_cache[name] = m
 	return _cache[name]
 
 
+## Buildings, vehicles, fences, people: vertex colour times a surface texture.
 static func world() -> ShaderMaterial:
 	return _mat("world")
+
+
+## Dinosaur hide.
+static func skin() -> ShaderMaterial:
+	return _mat("skin")
 
 
 static func tree() -> ShaderMaterial:
@@ -33,6 +53,10 @@ static func terrain() -> ShaderMaterial:
 
 static func water() -> ShaderMaterial:
 	return _mat("water")
+
+
+static func sky() -> ShaderMaterial:
+	return _mat("sky")
 
 
 static func birds() -> ShaderMaterial:

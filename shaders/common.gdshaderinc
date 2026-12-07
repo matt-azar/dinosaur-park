@@ -3,22 +3,26 @@
 global uniform float wind_strength;
 global uniform float cloud_shadow;
 global uniform vec2 cloud_offset;
+// Ambient light: from the sky above and bounced off the ground below (linear).
+global uniform vec3 amb_sky;
+global uniform vec3 amb_ground;
+// Horizontal direction away from the sun: sunlight bounced back off the land
+// softly lights the sides of things that face away from it.
+global uniform vec3 fill_dir;
+// 0 = plain surfaces (Low preset), 1 = detail textures and bump maps.
+global uniform float surface_detail;
+
+// Soft tiling noise (Tex.clouds): cloud shadows and large-scale variation.
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 
 // Mesh colours are authored in sRGB; lighting wants linear.
 vec3 srgb_to_lin(vec3 c) {
 	return mix(pow((c + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), c * (1.0 / 12.92), lessThan(c, vec3(0.04045)));
 }
 
-float hash2(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), u.x),
-			mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), u.x), u.y);
+// The same, cheaper: for texture colours, where the small error doesn't show.
+vec3 tex_to_lin(vec3 c) {
+	return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
 }
 
 // 1 in sunlight, less under a drifting cloud shadow.
@@ -26,7 +30,13 @@ float cloud_factor(vec2 xz) {
 	if (cloud_shadow <= 0.001) {
 		return 1.0;
 	}
-	vec2 p = xz * 0.005 + cloud_offset;
-	float n = vnoise(p) * 0.65 + vnoise(p * 2.3 + 7.0) * 0.35;
-	return 1.0 - cloud_shadow * smoothstep(0.52, 0.7, n);
+	float n = texture(noise_tex, xz * 0.0035 + cloud_offset).r;
+	return 1.0 - cloud_shadow * smoothstep(0.5, 0.68, n);
+}
+
+// Ambient light on a surface facing `n` (world space): sky light from above,
+// warmer bounce light from below. Added as emission; the environment's own
+// ambient light is off.
+vec3 hemi(vec3 n) {
+	return mix(amb_ground, amb_sky, n.y * 0.5 + 0.5) + amb_ground * max(dot(n, fill_dir), 0.0);
 }

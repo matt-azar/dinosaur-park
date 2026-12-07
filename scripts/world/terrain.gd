@@ -1,20 +1,24 @@
 class_name Terrain
 extends Node3D
 ## Height-field terrain. Heights live at the (n+1)^2 cell corners; the n^2
-## cells are drawn as flat-shaded, vertex-coloured triangles in square chunks
-## so an edit only rebuilds the chunks it touches.
+## cells are drawn as smooth-shaded triangles in square chunks so an edit only
+## rebuilds the chunks it touches. Each vertex carries a tint and the weights
+## of the ground textures the terrain shader blends (see _build_chunk).
 
 signal heights_changed(cell_rect: Rect2i)
 
 const CHUNK := 32
 const MIN_H := -6.0
 const MAX_H := 24.0
+## What cell_surface can answer: bare land, a guest path, tour track, the
+## forest floor under a tree, or worn ground under a building.
+enum { SURFACE_NONE, SURFACE_PATH, SURFACE_TRACK, SURFACE_TREES, SURFACE_WORN }
 
 var n := 0
 var cell := 2.0
 var heights := PackedFloat32Array()
-## Optional per-cell colour override: func(x: int, z: int) -> Variant (Color or null).
-var color_override: Callable
+## Optional: what lies on a cell, func(x: int, z: int) -> int (a SURFACE_* value).
+var cell_surface: Callable
 ## Optional lock test: func(x: int, z: int) -> bool. Locked corners can't be edited.
 var vertex_locked: Callable
 
@@ -129,8 +133,12 @@ func raycast(from: Vector3, dir: Vector3, max_dist := 1500.0) -> Variant:
 	return null
 
 
+## A cell's surface changed. Its neighbours' corners blend with it, so a cell
+## on a chunk's edge also redraws the chunk next door.
 func mark_cell_dirty(x: int, z: int) -> void:
-	_dirty[Vector2i(clampi(x, 0, n - 1) / CHUNK, clampi(z, 0, n - 1) / CHUNK)] = true
+	for oz in [-1, 1]:
+		for ox in [-1, 1]:
+			_dirty[Vector2i(clampi(x + ox, 0, n - 1) / CHUNK, clampi(z + oz, 0, n - 1) / CHUNK)] = true
 
 
 func _mark_vertex_rect_dirty(x0: int, z0: int, x1: int, z1: int) -> void:
@@ -214,18 +222,95 @@ func rebuild_dirty() -> void:
 
 
 func _build_chunk(c: Vector2i) -> void:
-	var mb := MeshBuilder.new()
 	var x0 := c.x * CHUNK
 	var z0 := c.y * CHUNK
-	for z in range(z0, mini(z0 + CHUNK, n)):
-		for x in range(x0, mini(x0 + CHUNK, n)):
-			var p00 := Vector3(x * cell, vh(x, z), z * cell)
-			var p10 := Vector3((x + 1) * cell, vh(x + 1, z), z * cell)
-			var p01 := Vector3(x * cell, vh(x, z + 1), (z + 1) * cell)
-			var p11 := Vector3((x + 1) * cell, vh(x + 1, z + 1), (z + 1) * cell)
-			var col := _cell_color(x, z)
-			mb.tri(p00, p10, p11, col, Vector3.UP)
-			mb.tri(p00, p11, p01, col.darkened(0.035), Vector3.UP)
+	var w := mini(CHUNK, n - x0)
+	var d := mini(CHUNK, n - z0)
+	# What covers each cell, with a one-cell border so corners can look around.
+	var kinds := PackedByteArray()
+	var kw := w + 2
+	kinds.resize(kw * (d + 2))
+	if cell_surface.is_valid():
+		for z in d + 2:
+			for x in kw:
+				var cx := x0 + x - 1
+				var cz := z0 + z - 1
+				if cx >= 0 and cz >= 0 and cx < n and cz < n:
+					kinds[z * kw + x] = cell_surface.call(cx, cz)
+	# Per corner: position, smooth normal, tint and how much dirt, sand and rock shows.
+	var cw := w + 1
+	var count := cw * (d + 1)
+	var c_pos := PackedVector3Array()
+	var c_nrm := PackedVector3Array()
+	var c_col := PackedColorArray()
+	var c_uv := PackedVector2Array()
+	var c_rock := PackedFloat32Array()
+	c_pos.resize(count)
+	c_nrm.resize(count)
+	c_col.resize(count)
+	c_uv.resize(count)
+	c_rock.resize(count)
+	var wl: float = Game.WATER_LEVEL
+	for z in d + 1:
+		for x in cw:
+			var gx := x0 + x
+			var gz := z0 + z
+			var h := vh(gx, gz)
+			var dx := vh(gx + 1, gz) - vh(gx - 1, gz)
+			var dz := vh(gx, gz + 1) - vh(gx, gz - 1)
+			var i := z * cw + x
+			c_pos[i] = Vector3(gx * cell, h, gz * cell)
+			c_nrm[i] = Vector3(-dx, 2.0 * cell, -dz).normalized()
+			var steep := sqrt(dx * dx + dz * dz) / (2.0 * cell)
+			c_rock[i] = smoothstep(0.75, 1.25, steep)
+			var trees := 0
+			for k in 4:
+				if kinds[(z + (k >> 1)) * kw + x + (k & 1)] == SURFACE_TREES:
+					trees += 1
+			var sand := 1.0 - smoothstep(wl + 0.15, wl + 0.75, h)
+			c_uv[i] = Vector2(trees * 0.22, sand)
+			# Lusher low down, drier and paler up high; every corner a little different.
+			var dry := clampf(h / 11.0, 0.0, 1.0)
+			var rnd := (_hash01(gx, gz) - 0.5) * 0.1
+			var t := Color(0.46, 0.5, 0.46).lerp(Color(0.57, 0.53, 0.5), dry)
+			c_col[i] = Color(t.r + rnd, t.g + rnd, t.b + rnd)
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var total := w * d * 6
+	verts.resize(total)
+	normals.resize(total)
+	colors.resize(total)
+	uv.resize(total)
+	uv2.resize(total)
+	var o := 0
+	var order: Array[int] = [0, 1, cw + 1, 0, cw + 1, cw]
+	for z in d:
+		for x in w:
+			var kind := kinds[(z + 1) * kw + x + 1]
+			var base := z * cw + x
+			for k in 6:
+				var i := base + order[k]
+				verts[o] = c_pos[i]
+				normals[o] = c_nrm[i]
+				var cu := c_uv[i]
+				var col := c_col[i]
+				var path := 0.0
+				match kind:
+					SURFACE_PATH:
+						path = 1.0
+						col = Color(0.5, 0.5, 0.5)
+					SURFACE_TRACK:
+						cu.x = 1.0
+						col = Color(0.4, 0.38, 0.36)
+					SURFACE_WORN:
+						cu.x = maxf(cu.x, 0.7)
+				colors[o] = col
+				uv[o] = cu
+				uv2[o] = Vector2(c_rock[i], path)
+				o += 1
 	var mi: MeshInstance3D = _chunks.get(c)
 	if mi == null:
 		mi = MeshInstance3D.new()
@@ -233,30 +318,16 @@ func _build_chunk(c: Vector2i) -> void:
 		add_child(mi)
 		_chunks[c] = mi
 		mi.mesh = ArrayMesh.new()
-	mb.commit(mi.mesh)
-
-
-func _cell_color(x: int, z: int) -> Color:
-	if color_override.is_valid():
-		var ov: Variant = color_override.call(x, z)
-		if ov != null:
-			return ov
-	var c := Vector2i(x, z)
-	var h := cell_height(c)
-	var slope := cell_slope(c)
-	var rnd := _hash01(x, z)
-	var col: Color
-	if h < Game.WATER_LEVEL - 1.0:
-		col = Color(0.45, 0.42, 0.33)
-	elif h < Game.WATER_LEVEL + 0.25:
-		col = Color(0.78, 0.71, 0.5)
-	elif slope > 2.4:
-		col = Color(0.52, 0.48, 0.42)
-	elif h > 10.0:
-		col = Color(0.46, 0.52, 0.34)
-	else:
-		col = Color(0.3, 0.46, 0.21).lerp(Color(0.4, 0.5, 0.25), clampf(h / 10.0, 0.0, 1.0))
-	return col.lightened((rnd - 0.5) * 0.07) if rnd > 0.5 else col.darkened((0.5 - rnd) * 0.07)
+	var mesh := mi.mesh as ArrayMesh
+	mesh.clear_surfaces()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 
 static func _hash01(x: int, z: int) -> float:

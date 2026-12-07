@@ -886,11 +886,24 @@ static func meshes() -> Array[ArrayMesh]:
 ## A low-poly person; also used for staff in uniform.
 static func person_mesh(shirt: Color, skin: Color, pant: Color, hat: bool, hat_col := Color(0, 0, 0, 0)) -> ArrayMesh:
 	var mb := MeshBuilder.new()
+	mb.ground_shade = true
+	var at := func(p: Vector3) -> Transform3D: return Transform3D(Basis(), p)
+	var shoe := Color(0.16, 0.14, 0.13)
+	var hair := Color(0.2, 0.15, 0.1) if skin.r > 0.6 else Color(0.08, 0.07, 0.06)
 	for sx: float in [-1.0, 1.0]:
-		mb.add_box(Transform3D(Basis(), Vector3(sx * 0.11, 0.42, 0)), Vector3(0.17, 0.84, 0.2), pant)
-		mb.add_box(Transform3D(Basis(), Vector3(sx * 0.31, 1.12, 0)), Vector3(0.12, 0.56, 0.14), shirt)
-	mb.add_box(Transform3D(Basis(), Vector3(0, 1.15, 0)), Vector3(0.48, 0.62, 0.26), shirt)
-	mb.add_box(Transform3D(Basis(), Vector3(0, 1.6, 0)), Vector3(0.26, 0.28, 0.26), skin)
+		mb.add_cylinder(at.call(Vector3(sx * 0.11, 0.08, 0)), 0.08, 0.1, 0.78, 6, pant, false)
+		mb.add_box(at.call(Vector3(sx * 0.11, 0.05, 0.04)), Vector3(0.15, 0.1, 0.28), shoe)
+		# Arms: a sleeve, then bare skin to the hand.
+		mb.add_cylinder(at.call(Vector3(sx * 0.3, 1.12, 0)), 0.065, 0.075, 0.3, 5, shirt, false)
+		mb.add_cylinder(at.call(Vector3(sx * 0.3, 0.84, 0)), 0.05, 0.06, 0.28, 5, skin)
+	# Torso: wider at the shoulders, flattened front to back.
+	mb.add_cylinder(Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.62)), Vector3(0, 0.84, 0)), 0.2, 0.26, 0.6, 8, shirt)
+	mb.add_cylinder(at.call(Vector3(0, 1.42, 0)), 0.06, 0.06, 0.1, 5, skin, false)
+	mb.add_sphere(at.call(Vector3(0, 1.62, 0)), Vector3(0.135, 0.15, 0.14), 8, 5, skin)
 	if hat:
-		mb.add_box(Transform3D(Basis(), Vector3(0, 1.77, 0.04)), Vector3(0.34, 0.07, 0.38), hat_col if hat_col.a > 0.0 else shirt.darkened(0.3))
+		var hc := hat_col if hat_col.a > 0.0 else shirt.darkened(0.3)
+		mb.add_cylinder(at.call(Vector3(0, 1.69, 0)), 0.145, 0.13, 0.1, 8, hc)
+		mb.add_box(at.call(Vector3(0, 1.7, 0.15)), Vector3(0.24, 0.025, 0.16), hc)
+	else:
+		mb.add_sphere(at.call(Vector3(0, 1.66, -0.02)), Vector3(0.145, 0.13, 0.15), 8, 4, hair)
 	return mb.commit()

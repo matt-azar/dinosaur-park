@@ -44,3 +44,19 @@ cloud_offset={
 "type": "vec2",
 "value": Vector2(0, 0)
 }
+amb_sky={
+"type": "vec3",
+"value": Vector3(0.2, 0.25, 0.35)
+}
+amb_ground={
+"type": "vec3",
+"value": Vector3(0.12, 0.11, 0.08)
+}
+surface_detail={
+"type": "float",
+"value": 1.0
+}
+fill_dir={
+"type": "vec3",
+"value": Vector3(0, 0, 1)
+}

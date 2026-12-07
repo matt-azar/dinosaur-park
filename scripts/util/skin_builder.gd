@@ -1,6 +1,7 @@
 class_name SkinBuilder
 extends RefCounted
-## Builds one skinned, vertex-coloured mesh for a dinosaur. Bodies are lofted
+## Builds one skinned, vertex-coloured mesh for a dinosaur, with UVs and
+## tangents for the scale texture and its bump map. Bodies are lofted
 ## tubes (a chain of elliptical rings) with smooth normals; small parts
 ## (horns, plates, claws) are flat-shaded triangles. Every vertex is tied to
 ## up to two bones so necks and tails bend smoothly.
@@ -11,12 +12,26 @@ var colors := PackedColorArray()
 var bones := PackedInt32Array()
 var weights := PackedFloat32Array()
 var indices := PackedInt32Array()
+var uvs := PackedVector2Array()
+var tangents := PackedFloat32Array()
+## Scale-texture repeats per metre of skin.
+var uv_scale := 1.2
 
 
-func _add(p: Vector3, n: Vector3, c: Color, b0: int, b1: int, w1: float) -> int:
+func _add(p: Vector3, n: Vector3, c: Color, b0: int, b1: int, w1: float, uv := Vector2.INF, tangent := Vector3.ZERO) -> int:
 	verts.append(p)
 	normals.append(n)
 	colors.append(c)
+	if uv == Vector2.INF:
+		# Small flat parts: lay the texture on along their main plane.
+		uv = Vector2(p.z + p.x, p.y) * uv_scale
+	if tangent == Vector3.ZERO:
+		tangent = n.cross(Vector3.UP)
+		if tangent.length() < 0.01:
+			tangent = Vector3.RIGHT
+	tangent = (tangent - n * n.dot(tangent)).normalized()
+	uvs.append(uv)
+	tangents.append_array([tangent.x, tangent.y, tangent.z, 1.0])
 	if b0 == b1 or w1 <= 0.001:
 		bones.append_array([b0, 0, 0, 0])
 		weights.append_array([1.0, 0.0, 0.0, 0.0])
@@ -52,12 +67,21 @@ static func chain_bones(chain: Array, t: float) -> Array:
 func loft(rings: Array, segs: int, chain: Array, paint: Callable, cap_ends := true) -> void:
 	var n := rings.size()
 	var first := verts.size()
+	# The texture wraps a whole number of times round the tube's thickest part.
+	var girth := 0.0
+	for r: Array in rings:
+		girth = maxf(girth, float(r[1]) + float(r[2]))
+	var wraps := maxf(1.0, roundf(girth * PI * uv_scale))
+	var length := 0.0
+	var cols := segs + 1
 	for i in n:
 		var r: Array = rings[i]
 		var c: Vector3 = r[0]
 		var prev: Vector3 = (rings[maxi(i - 1, 0)] as Array)[0]
 		var next: Vector3 = (rings[mini(i + 1, n - 1)] as Array)[0]
 		var t := (next - prev).normalized()
+		if i > 0:
+			length += c.distance_to(prev)
 		var side := Vector3.RIGHT
 		if absf(t.dot(side)) > 0.9:
 			side = Vector3.FORWARD
@@ -67,19 +91,20 @@ func loft(rings: Array, segs: int, chain: Array, paint: Callable, cap_ends := tr
 		var h: float = r[2]
 		var bb := chain_bones(chain, float(r[3]))
 		var along := float(i) / maxf(1.0, n - 1.0)
-		for j in segs:
+		# One extra column closes the tube so the texture meets itself cleanly.
+		for j in cols:
 			var a := TAU * j / segs - PI * 0.5
 			var ca := cos(a)
 			var sa := sin(a)
 			var p := c + side * ca * w + up * sa * h
 			var nrm := (side * ca / maxf(w, 0.01) + up * sa / maxf(h, 0.01)).normalized()
-			_add(p, nrm, paint.call(p, sa, along), bb[0], bb[1], bb[2])
+			_add(p, nrm, paint.call(p, sa, along), bb[0], bb[1], bb[2], Vector2(float(j) / segs * wraps, length * uv_scale), -side * sa + up * ca)
 	for i in n - 1:
 		for j in segs:
-			var a := first + i * segs + j
-			var b := first + i * segs + (j + 1) % segs
-			var c := first + (i + 1) * segs + (j + 1) % segs
-			var d := first + (i + 1) * segs + j
+			var a := first + i * cols + j
+			var b := first + i * cols + j + 1
+			var c := first + (i + 1) * cols + j + 1
+			var d := first + (i + 1) * cols + j
 			_tri(a, b, c)
 			_tri(a, c, d)
 	if cap_ends:
@@ -91,8 +116,8 @@ func loft(rings: Array, segs: int, chain: Array, paint: Callable, cap_ends := tr
 			var bb := chain_bones(chain, float(r[3]))
 			var centre := _add(r[0], out, paint.call(r[0], 0.0, float(end)), bb[0], bb[1], bb[2])
 			for j in segs:
-				var a := first + ri * segs + j
-				var b := first + ri * segs + (j + 1) % segs
+				var a := first + ri * cols + j
+				var b := first + ri * cols + j + 1
 				var ia := _add(verts[a], out, colors[a], bb[0], bb[1], bb[2])
 				var ib := _add(verts[b], out, colors[b], bb[0], bb[1], bb[2])
 				_tri(centre, ia, ib)
@@ -187,7 +212,9 @@ func commit() -> ArrayMesh:
 	arrays[Mesh.ARRAY_BONES] = bones
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TANGENT] = tangents
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, Looks.world())
+	mesh.surface_set_material(0, Looks.skin())
 	return mesh

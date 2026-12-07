@@ -68,7 +68,7 @@ func setup(t: Terrain) -> void:
 	vehicle_grid.cell_size = Vector2.ONE
 	vehicle_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	vehicle_grid.update()
-	terrain.color_override = _cell_color_override
+	terrain.cell_surface = _cell_surface
 	terrain.vertex_locked = is_vertex_locked
 	terrain.heights_changed.connect(_on_heights_changed)
 
@@ -759,10 +759,10 @@ func place_building(b: Building) -> void:
 	for c in cells:
 		var i := idx_v(c)
 		bld[i] = b
+		terrain.mark_cell_dirty(c.x, c.y)
 		if tree[i] == 1:
 			tree[i] = 0
 			trees_removed = true
-			terrain.mark_cell_dirty(c.x, c.y)
 	_refresh_dino_graph(cells)
 	_refresh_visitor_graph(cells)
 	if trees_removed:
@@ -774,6 +774,7 @@ func remove_building(b: Building) -> void:
 	for c in cells:
 		if bld[idx_v(c)] == b:
 			bld[idx_v(c)] = null
+			terrain.mark_cell_dirty(c.x, c.y)
 	_refresh_dino_graph(cells)
 	_refresh_visitor_graph(cells)
 
@@ -933,12 +934,14 @@ func _on_heights_changed(rect: Rect2i) -> void:
 		paths_changed.emit()
 
 
-func _cell_color_override(x: int, z: int) -> Variant:
+func _cell_surface(x: int, z: int) -> int:
 	var i := idx(x, z)
 	if path[i] == 1:
-		return Color(0.74, 0.66, 0.5).darkened(Terrain._hash01(x, z) * 0.06)
+		return Terrain.SURFACE_PATH
 	if track[i] == 1:
-		return Color(0.4, 0.33, 0.25).darkened(Terrain._hash01(x, z) * 0.1)
+		return Terrain.SURFACE_TRACK
+	if bld[i] != null:
+		return Terrain.SURFACE_WORN
 	if tree[i] == 1 and water[i] == 0:
-		return Color(0.26, 0.4, 0.18).darkened(Terrain._hash01(x, z) * 0.06)
-	return null
+		return Terrain.SURFACE_TREES
+	return Terrain.SURFACE_NONE

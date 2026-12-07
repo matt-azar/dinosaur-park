@@ -1,19 +1,22 @@
-// Water: colour from depth (read from a height texture of the terrain),
-// animated wave normals for sun glints, a sky reflection at grazing angles
-// and foam along the shore.
+// Water: colour from depth (read from a height texture of the terrain), two
+// layers of scrolling ripples (a normal map) that catch the sun, the sky and
+// its clouds mirrored at grazing angles, and foam along the shore.
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
 #include "res://shaders/common.gdshaderinc"
 
 uniform sampler2D height_tex : filter_linear, repeat_disable;
+uniform sampler2D ripple_tex : filter_linear_mipmap, repeat_enable;
 uniform float cells = 128.0;
 uniform float cell_size = 2.0;
 uniform float water_level = 0.0;
 uniform float detail = 1.0;
-uniform vec3 shallow_col : source_color = vec3(0.16, 0.55, 0.58);
-uniform vec3 deep_col : source_color = vec3(0.04, 0.2, 0.34);
+uniform vec3 shallow_col : source_color = vec3(0.16, 0.52, 0.5);
+uniform vec3 deep_col : source_color = vec3(0.03, 0.17, 0.3);
 uniform vec3 sky_col : source_color = vec3(0.6, 0.75, 0.9);
+uniform vec3 cloud_col : source_color = vec3(0.95, 0.96, 0.98);
 uniform vec3 foam_col : source_color = vec3(0.92, 0.95, 0.95);
+uniform float cloud_cover = 0.4;
 
 varying vec3 wpos;
 
@@ -35,23 +38,35 @@ void fragment() {
 	float d = clamp(depth / 3.0, 0.0, 1.0);
 	vec3 col = mix(shallow_col, deep_col, sqrt(d));
 	float t = TIME;
-	vec2 g = vec2(0.0);
-	g += vec2(0.8, 0.3) * cos(dot(p, vec2(0.8, 0.3)) * 0.9 + t * 1.3) * 0.9;
-	g += vec2(-0.4, 0.9) * cos(dot(p, vec2(-0.4, 0.9)) * 1.5 + t * 1.7) * 0.6;
-	g += vec2(0.6, -0.7) * cos(dot(p, vec2(0.6, -0.7)) * 2.7 + t * 2.2) * 0.35;
-	g += vec2(0.2, 0.95) * cos(dot(p, vec2(0.2, 0.95)) * 5.1 + t * 3.1) * 0.2 * detail;
-	vec3 nw = normalize(vec3(-g.x * 0.06, 1.0, -g.y * 0.06));
+	// Ripples: two layers sliding across each other.
+	vec2 r = texture(ripple_tex, p * 0.07 + vec2(t * 0.021, t * 0.013)).xy
+			+ texture(ripple_tex, p * 0.19 + vec2(-t * 0.026, t * 0.031)).xy - 1.0;
+	// Calmer in the shallows.
+	r *= 0.45 + 0.55 * d;
+	vec3 nw = normalize(vec3(r.x, 1.0, r.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	col = mix(col, sky_col, fres * 0.45);
+	vec3 view_w = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
+	float fres = pow(1.0 - clamp(dot(nw, view_w), 0.0, 1.0), 4.0);
+	// The mirrored sky, with clouds where the reflected ray meets the cloud layer.
+	vec3 refl = reflect(-view_w, nw);
+	vec3 sky = sky_col;
+	if (detail > 0.5) {
+		vec2 cuv = (p + refl.xz / max(refl.y, 0.08) * 300.0) * 0.0006 + cloud_offset * 2.0;
+		float cl = smoothstep(1.0 - cloud_cover - 0.12, 1.0 - cloud_cover + 0.18, texture(noise_tex, cuv).r);
+		sky = mix(sky, cloud_col, cl * 0.8);
+	}
+	float mirror = clamp(0.05 + fres * 0.6, 0.0, 1.0);
+	col = mix(col, sky, mirror);
 	float foam = 0.0;
 	if (detail > 0.5) {
-		float edge = 1.0 - smoothstep(0.0, 0.3, depth);
-		float nz = vnoise(p * 1.1 + vec2(t * 0.35, t * 0.22)) * 0.6 + vnoise(p * 2.7 - vec2(t * 0.3, 0.0)) * 0.4;
-		foam = edge * smoothstep(0.6, 0.85, nz + edge * 0.35) * 0.8;
+		float edge = 1.0 - smoothstep(0.0, 0.22, depth);
+		float nz = texture(noise_tex, p * 0.09 + vec2(t * 0.02, t * 0.012)).r * 0.6
+				+ texture(noise_tex, p * 0.31 - vec2(t * 0.025, 0.0)).r * 0.4;
+		foam = edge * smoothstep(0.5, 0.72, nz + edge * 0.3) * 0.8;
 	}
 	ALBEDO = mix(col, foam_col, foam) * cloud_factor(p);
-	ALPHA = clamp(mix(0.55, 0.93, d) + fres * 0.15 + foam * 0.4, 0.0, 1.0);
-	ROUGHNESS = mix(0.06, 0.5, foam);
-	SPECULAR = 0.6;
+	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0)) * 0.6;
+	ALPHA = clamp(mix(0.5, 0.95, d) + mirror * 0.3 + foam * 0.4, 0.0, 1.0);
+	ROUGHNESS = mix(0.08, 0.5, foam);
+	SPECULAR = 0.7;
 }

@@ -1,7 +1,7 @@
 class_name Clutter
 extends Node3D
-## Ground detail: grass tufts, small flowers and stones scattered over open
-## ground. Each 16x16-cell chunk is one merged mesh (one draw call), built only
+## Ground detail: grass tufts and flowers (crossed cut-out cards) and stones
+## scattered over open ground. Each 16x16-cell chunk is one merged mesh (one draw call), built only
 ## when the camera comes near and rebuilt when what's on its cells changes.
 ## The grass shader sways tufts in the wind and sinks them into the ground
 ## towards the edge of the clutter distance, so nothing pops in.
@@ -16,6 +16,12 @@ var _sigs := {}        # Vector2i -> int, a signature of the chunk's cells when 
 var _dirty := {}       # Vector2i -> true: terrain under it changed
 var _check_t := 0.0
 var _density := -1.0
+# The chunk being built.
+var _v: PackedVector3Array
+var _n: PackedVector3Array
+var _c: PackedColorArray
+var _uv: PackedVector2Array
+var _uv2: PackedVector2Array
 
 
 func setup(m: ParkMap, t: Terrain) -> void:
@@ -89,9 +95,11 @@ func _signature(c: Vector2i) -> int:
 
 
 func _build(c: Vector2i) -> void:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
+	_v = PackedVector3Array()
+	_n = PackedVector3Array()
+	_c = PackedColorArray()
+	_uv = PackedVector2Array()
+	_uv2 = PackedVector2Array()
 	var origin := Vector3(c.x * CHUNK * Game.CELL, 0, c.y * CHUNK * Game.CELL)
 	for z in range(c.y * CHUNK, mini((c.y + 1) * CHUNK, map.n)):
 		for x in range(c.x * CHUNK, mini((c.x + 1) * CHUNK, map.n)):
@@ -116,11 +124,11 @@ func _build(c: Vector2i) -> void:
 				var p := Vector3(wx, terrain.height_at(wx, wz), wz) - origin
 				var yaw := r3 * TAU
 				if steep or r3 < 0.04:
-					_stone(verts, normals, colors, p, yaw, 0.18 + r1 * 0.25)
+					_stone(p, yaw, 0.18 + r1 * 0.25)
 				elif r3 < 0.13 and map.tree[i] == 0:
-					_flower(verts, normals, colors, p, yaw, r2)
+					_cards(p, yaw, 0.55, 0.55, Tex.F_FLOWERS, Rect2(float(int(r2 * 4.0) % 2) * 0.5, float(int(r2 * 4.0) / 2) * 0.5, 0.5, 0.5), 1.0)
 				else:
-					_tuft(verts, normals, colors, p, yaw, 0.45 + r2 * 0.45, r1)
+					_cards(p, yaw, 0.75 + r1 * 0.5, 0.5 + r2 * 0.45, Tex.F_TUFT, Rect2(0, 0, 1, 1), 0.82 + r1 * 0.3)
 	var mi: MeshInstance3D = _chunks.get(c)
 	if mi == null:
 		mi = MeshInstance3D.new()
@@ -132,63 +140,56 @@ func _build(c: Vector2i) -> void:
 		_chunks[c] = mi
 	var mesh := mi.mesh as ArrayMesh
 	mesh.clear_surfaces()
-	if verts.is_empty():
+	if _v.is_empty():
 		return
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_VERTEX] = _v
+	arrays[Mesh.ARRAY_NORMAL] = _n
+	arrays[Mesh.ARRAY_COLOR] = _c
+	arrays[Mesh.ARRAY_TEX_UV] = _uv
+	arrays[Mesh.ARRAY_TEX_UV2] = _uv2
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 
-## Three blades leaning out from a point. Alpha in the colour = how much it sways.
-func _tuft(v: PackedVector3Array, nr: PackedVector3Array, cl: PackedColorArray, p: Vector3, yaw: float, height: float, tint: float) -> void:
-	var base := Color(0.24, 0.4, 0.15).lerp(Color(0.38, 0.5, 0.2), tint)
-	var tip := base.lightened(0.25)
-	for b in 3:
-		var a := yaw + TAU * b / 3.0
+## Two cards leaning out from a point, back to back (so they show from above as
+## well as from the side), each with `uv` of a foliage layer. Their tops sway
+## (alpha 1); normals point up so they are lit like the ground.
+func _cards(p: Vector3, yaw: float, width: float, height: float, layer: int, uv: Rect2, shade: float) -> void:
+	var base := Color(0.5 * shade, 0.5 * shade, 0.5 * shade, 0.0)
+	var tip := Color(0.5 * shade, 0.5 * shade, 0.5 * shade, 1.0)
+	var l := Vector2(layer, 0)
+	for b in 2:
+		var a := yaw + PI * b
 		var out := Vector3(cos(a), 0, sin(a))
-		var side := Vector3(-out.z, 0, out.x) * 0.09
-		var top := p + out * 0.22 + Vector3(0, height, 0)
-		var nrm := (out + Vector3.UP).normalized()
-		v.append_array([p - side, p + side, top])
-		nr.append_array([nrm, nrm, nrm])
-		cl.append_array([Color(base, 0.0), Color(base, 0.0), Color(tip, 1.0)])
+		var side := Vector3(-out.z, 0, out.x) * width * 0.5
+		var foot := p - out * width * 0.12
+		var up := Vector3(0, height * 0.88, 0) + out * height * 0.45
+		_v.append_array([foot - side, foot + side, foot + side + up, foot - side, foot + side + up, foot - side + up])
+		_n.append_array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+		_c.append_array([base, base, tip, base, tip, tip])
+		_uv.append_array([Vector2(uv.position.x, uv.end.y), uv.end, Vector2(uv.end.x, uv.position.y),
+			Vector2(uv.position.x, uv.end.y), Vector2(uv.end.x, uv.position.y), uv.position])
+		_uv2.append_array([l, l, l, l, l, l])
 
 
-func _flower(v: PackedVector3Array, nr: PackedVector3Array, cl: PackedColorArray, p: Vector3, yaw: float, pick: float) -> void:
-	var petals: Array[Color] = [Color(0.95, 0.85, 0.25), Color(0.92, 0.92, 0.95), Color(0.85, 0.35, 0.5), Color(0.6, 0.45, 0.9)]
-	var col := petals[int(pick * 4.0) % 4]
-	var stem := Color(0.25, 0.42, 0.15)
-	var top := p + Vector3(0, 0.45, 0)
-	var s := Vector3(cos(yaw), 0, sin(yaw)) * 0.03
-	v.append_array([p - s, p + s, top])
-	nr.append_array([Vector3.UP, Vector3.UP, Vector3.UP])
-	cl.append_array([Color(stem, 0.0), Color(stem, 0.0), Color(stem, 1.0)])
-	for k in 4:
-		var a := yaw + TAU * k / 4.0
-		var d0 := Vector3(cos(a), 0, sin(a)) * 0.14
-		var d1 := Vector3(cos(a + PI * 0.5), 0, sin(a + PI * 0.5)) * 0.14
-		v.append_array([top, top + d0 + Vector3(0, 0.03, 0), top + d1 + Vector3(0, 0.03, 0)])
-		nr.append_array([Vector3.UP, Vector3.UP, Vector3.UP])
-		cl.append_array([Color(col.darkened(0.2), 1.0), Color(col, 1.0), Color(col, 1.0)])
-
-
-func _stone(v: PackedVector3Array, nr: PackedVector3Array, cl: PackedColorArray, p: Vector3, yaw: float, size: float) -> void:
-	var col := Color(0.52, 0.5, 0.46).lerp(Color(0.62, 0.6, 0.55), Terrain._hash01(int(p.x * 10.0), int(p.z * 10.0)))
+## A low rounded rock.
+func _stone(p: Vector3, yaw: float, size: float) -> void:
+	var shade := 0.42 + 0.14 * Terrain._hash01(int(p.x * 10.0), int(p.z * 10.0))
+	var col := Color(shade, shade, shade * 0.96, 0.0)
+	var l := Vector2(Tex.F_STONE, 0)
 	var top := p + Vector3(0, size * 0.7, 0)
 	var ring: Array[Vector3] = []
-	for k in 5:
-		var a := yaw + TAU * k / 5.0
-		ring.append(p + Vector3(cos(a) * size, size * 0.15, sin(a) * size * 0.8))
-	for k in 5:
-		var a := ring[k]
-		var b := ring[(k + 1) % 5]
-		var nrm := (b - a).cross(top - a).normalized()
-		if nrm.y < 0.0:
-			nrm = -nrm
-		v.append_array([a, b, top])
-		nr.append_array([nrm, nrm, nrm])
-		var shade := col.darkened(0.12 * float(k % 2))
-		cl.append_array([Color(shade, 0.0), Color(shade, 0.0), Color(shade, 0.0)])
+	var ring_n: Array[Vector3] = []
+	for k in 6:
+		var a := yaw + TAU * k / 6.0
+		var d := Vector3(cos(a) * size, size * (0.1 + 0.15 * (k % 2)), sin(a) * size * 0.8)
+		ring.append(p + d)
+		ring_n.append((d + Vector3(0, size * 0.5, 0)).normalized())
+	for k in 6:
+		var j := (k + 1) % 6
+		_v.append_array([ring[k], ring[j], top])
+		_n.append_array([ring_n[k], ring_n[j], Vector3.UP])
+		_c.append_array([col, col, col])
+		_uv.append_array([Vector2(ring[k].x, ring[k].z), Vector2(ring[j].x, ring[j].z), Vector2(top.x, top.z)])
+		_uv2.append_array([l, l, l])

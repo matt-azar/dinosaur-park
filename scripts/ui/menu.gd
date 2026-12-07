@@ -106,6 +106,7 @@ func _build_graphics_tab() -> void:
 	_option(col, "Ground detail (grass, flowers)", ["Off", "Low", "Medium", "Dense"], Settings.clutter, func(i: int) -> void: set_and_refresh.call("clutter", i))
 	_option(col, "Water", ["Simple", "Detailed"], Settings.water, func(i: int) -> void: set_and_refresh.call("water", i))
 	_option(col, "Effects (dust, spray, birds, cloud shadows)", ["Off", "On"], Settings.effects, func(i: int) -> void: set_and_refresh.call("effects", i))
+	_option(col, "Surface detail", ["Plain", "Textured"], Settings.detail, func(i: int) -> void: set_and_refresh.call("detail", i))
 	_option(col, "Glow", ["Off", "On"], Settings.glow, func(i: int) -> void: set_and_refresh.call("glow", i))
 	_option(col, "Anti-aliasing", ["Off", "2x", "4x"], Settings.msaa, func(i: int) -> void: set_and_refresh.call("msaa", i))
 	_option(col, "3D resolution", ["50%", "75%", "100%"], [0.5, 0.75, 1.0].find(Settings.render_scale), func(i: int) -> void: set_and_refresh.call("render_scale", [0.5, 0.75, 1.0][i]))

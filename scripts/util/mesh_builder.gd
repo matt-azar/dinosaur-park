@@ -1,13 +1,20 @@
 class_name MeshBuilder
 extends RefCounted
-## Accumulates flat-shaded, vertex-coloured triangles and turns them into an
-## ArrayMesh. Nearly everything in the game is drawn with the single shared
-## vertex-colour material from shared_material(), which keeps material and
-## state changes to a minimum on integrated GPUs.
+## Accumulates vertex-coloured triangles and turns them into an ArrayMesh.
+## Nearly everything built here is drawn with the single shared material from
+## shared_material(), which keeps material and state changes to a minimum on
+## integrated GPUs. Set `mat` (a Tex.S_* surface) before adding parts to pick
+## the detail texture laid over their colour: wood, brick, shingles, metal...
 
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var colors := PackedColorArray()
+var uvs := PackedVector2Array()
+## The surface texture for whatever is added next (a Tex.S_* layer).
+var mat := 0
+## Bake soft shade into the colours near y = 0 (where a model meets the
+## ground) when committing. Only for models built standing on their own base.
+var ground_shade := false
 
 static func shared_material() -> Material:
 	return Looks.world()
@@ -32,6 +39,26 @@ func tri(a: Vector3, b: Vector3, c: Vector3, col: Color, outward := Vector3.ZERO
 	colors.append(col)
 	colors.append(col)
 	colors.append(col)
+	var uv := Vector2(mat, 0)
+	uvs.append(uv)
+	uvs.append(uv)
+	uvs.append(uv)
+
+
+## Adds a triangle with a normal per corner (for rounded shapes).
+func smooth_tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, col: Color) -> void:
+	if (c - a).cross(b - a).dot(na + nb + nc) < 0.0:
+		var t := b
+		b = c
+		c = t
+		var tn := nb
+		nb = nc
+		nc = tn
+	verts.append_array([a, b, c])
+	normals.append_array([na, nb, nc])
+	colors.append_array([col, col, col])
+	var uv := Vector2(mat, 0)
+	uvs.append_array([uv, uv, uv])
 
 
 ## Adds a planar quad given as a polygon (a, b, c, d in order around the edge).
@@ -59,28 +86,55 @@ func add_box(xf: Transform3D, size: Vector3, col: Color) -> void:
 			quad(pts[0], pts[1], pts[2], pts[3], col, xf.basis * out_local)
 
 
-## Adds a (possibly tapered) cylinder along local +Y, from y=0 to y=height.
-## A top radius of 0 makes a cone.
+## Adds a (possibly tapered) cylinder along local +Y, from y=0 to y=height,
+## with a smoothly shaded side. A top radius of 0 makes a cone.
 func add_cylinder(xf: Transform3D, r_bottom: float, r_top: float, height: float, segments: int, col: Color, caps := true) -> void:
 	var top_c := xf * Vector3(0, height, 0)
 	var bot_c := xf * Vector3.ZERO
+	# The side's normals lean up or down with the taper.
+	var lean := (r_bottom - r_top) / maxf(height, 0.001)
 	for i in segments:
 		var a0 := TAU * i / segments
 		var a1 := TAU * (i + 1) / segments
-		var b0 := xf * Vector3(cos(a0) * r_bottom, 0, sin(a0) * r_bottom)
-		var b1 := xf * Vector3(cos(a1) * r_bottom, 0, sin(a1) * r_bottom)
-		var mid := (a0 + a1) * 0.5
-		var out := xf.basis * Vector3(cos(mid), 0, sin(mid))
+		var d0 := Vector3(cos(a0), 0, sin(a0))
+		var d1 := Vector3(cos(a1), 0, sin(a1))
+		var n0 := (xf.basis * (d0 + Vector3(0, lean, 0))).normalized()
+		var n1 := (xf.basis * (d1 + Vector3(0, lean, 0))).normalized()
+		var b0 := xf * (d0 * r_bottom)
+		var b1 := xf * (d1 * r_bottom)
 		if r_top <= 0.001:
-			tri(b0, b1, top_c, col, out)
+			smooth_tri(b0, b1, top_c, n0, n1, (n0 + n1).normalized(), col)
 		else:
-			var t0 := xf * Vector3(cos(a0) * r_top, height, sin(a0) * r_top)
-			var t1 := xf * Vector3(cos(a1) * r_top, height, sin(a1) * r_top)
-			quad(b0, b1, t1, t0, col, out)
+			var t0 := xf * (d0 * r_top + Vector3(0, height, 0))
+			var t1 := xf * (d1 * r_top + Vector3(0, height, 0))
+			smooth_tri(b0, b1, t1, n0, n1, n1, col)
+			smooth_tri(b0, t1, t0, n0, n1, n0, col)
 			if caps:
 				tri(top_c, t0, t1, col, xf.basis * Vector3.UP)
 		if caps:
 			tri(bot_c, b0, b1, col, xf.basis * Vector3.DOWN)
+
+
+## Adds a ball (heads, bushes, domes): `rings` bands from pole to pole.
+func add_sphere(xf: Transform3D, radius: Vector3, segments: int, rings: int, col: Color) -> void:
+	for r in rings:
+		var p0 := PI * r / rings
+		var p1 := PI * (r + 1) / rings
+		for i in segments:
+			var a0 := TAU * i / segments
+			var a1 := TAU * (i + 1) / segments
+			var d: Array[Vector3] = [
+				Vector3(sin(p0) * cos(a0), cos(p0), sin(p0) * sin(a0)), Vector3(sin(p0) * cos(a1), cos(p0), sin(p0) * sin(a1)),
+				Vector3(sin(p1) * cos(a1), cos(p1), sin(p1) * sin(a1)), Vector3(sin(p1) * cos(a0), cos(p1), sin(p1) * sin(a0))]
+			var p: Array[Vector3] = []
+			var nr: Array[Vector3] = []
+			for k in 4:
+				p.append(xf * (d[k] * radius))
+				nr.append((xf.basis * (d[k] / radius)).normalized())
+			if r > 0:
+				smooth_tri(p[0], p[1], p[2], nr[0], nr[1], nr[2], col)
+			if r < rings - 1:
+				smooth_tri(p[0], p[2], p[3], nr[0], nr[2], nr[3], col)
 
 
 ## Adds a gable roof: base `size.x` by `size.z` at local y=0, ridge along Z.
@@ -124,7 +178,20 @@ func commit(mesh: ArrayMesh = null) -> ArrayMesh:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
+	if ground_shade:
+		# A cheap stand-in for ambient occlusion: darker towards the ground,
+		# and on faces that look down (eaves, undersides).
+		var shaded := colors.duplicate()
+		for i in shaded.size():
+			var k := 0.72 + 0.28 * clampf(verts[i].y / 2.2, 0.0, 1.0)
+			k *= 1.0 + 0.22 * minf(normals[i].y, 0.0)
+			var c := shaded[i]
+			shaded[i] = Color(c.r * k, c.g * k, c.b * k, c.a)
+		arrays[Mesh.ARRAY_COLOR] = shaded
+	else:
+		arrays[Mesh.ARRAY_COLOR] = colors
+	uvs.resize(verts.size())
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, shared_material())
 	return mesh

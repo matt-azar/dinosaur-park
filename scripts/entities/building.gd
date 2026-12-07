@@ -137,44 +137,106 @@ static func _at(p: Vector3) -> Transform3D:
 	return Transform3D(Basis(), p)
 
 
+## A window set into a wall: frame, glass and a glazing bar. `p` is its centre
+## on the wall's surface; the wall faces along Z, or along X with `side`.
+static func _window(mb: MeshBuilder, p: Vector3, w: float, h: float, side := false, frame := Color(0.93, 0.91, 0.86)) -> void:
+	var keep := mb.mat
+	mb.mat = Tex.S_PLAIN
+	mb.add_box(_at(p), Vector3(0.08, h + 0.18, w + 0.18) if side else Vector3(w + 0.18, h + 0.18, 0.08), frame)
+	mb.add_box(_at(p - Vector3(0, h * 0.5 + 0.1, 0)), Vector3(0.2, 0.07, w + 0.3) if side else Vector3(w + 0.3, 0.07, 0.2), frame.darkened(0.12))
+	mb.mat = Tex.S_GLASS
+	mb.add_box(_at(p), Vector3(0.12, h, w) if side else Vector3(w, h, 0.12), Color(0.36, 0.5, 0.64))
+	mb.mat = Tex.S_PLAIN
+	mb.add_box(_at(p), Vector3(0.15, h, 0.05) if side else Vector3(0.05, h, 0.15), frame)
+	if w > 1.3:
+		mb.add_box(_at(p), Vector3(0.15, 0.05, w) if side else Vector3(w, 0.05, 0.15), frame)
+	mb.mat = keep
+
+
+## A door in a wall facing along Z (`p` is the middle of its foot): frame, leaf, handle.
+static func _door(mb: MeshBuilder, p: Vector3, w: float, h: float, col := Color(0.34, 0.24, 0.16), frame := Color(0.93, 0.91, 0.86)) -> void:
+	var keep := mb.mat
+	mb.mat = Tex.S_PLAIN
+	mb.add_box(_at(p + Vector3(0, h * 0.5 + 0.05, 0)), Vector3(w + 0.22, h + 0.1, 0.08), frame)
+	mb.mat = Tex.S_WOOD
+	mb.add_box(_at(p + Vector3(0, h * 0.5, 0)), Vector3(w, h, 0.13), col)
+	mb.mat = Tex.S_METAL
+	mb.add_box(_at(p + Vector3(w * 0.32, h * 0.48, 0)), Vector3(0.08, 0.08, 0.2), Color(0.8, 0.72, 0.4))
+	mb.mat = keep
+
+
 ## Builds the model centred on the origin, using the unrotated footprint.
 func _make_mesh() -> ArrayMesh:
 	var base: Vector2i = data["size"]
 	var w := base.x * Game.CELL
 	var d := base.y * Game.CELL
 	var col: Color = data.get("color", Color.GRAY)
-	var wood := Color(0.5, 0.36, 0.22)
+	var wood := Color(0.52, 0.38, 0.24)
 	var cream := Color(0.93, 0.88, 0.75)
-	var door := Color(0.25, 0.25, 0.3)
+	var stone := Color(0.66, 0.63, 0.57)
 	var mb := MeshBuilder.new()
+	mb.ground_shade = true
 	match type:
 		"entrance":
-			var stone := Color(0.62, 0.58, 0.5)
+			var block := Color(0.7, 0.66, 0.57)
 			for sx: float in [-1.0, 1.0]:
-				mb.add_box(_at(Vector3(sx * (w * 0.5 - 0.6), 3.2, 0)), Vector3(1.1, 6.4, 1.1), stone)
-				mb.add_box(_at(Vector3(sx * (w * 0.5 - 0.6), 6.6, 0)), Vector3(1.4, 0.4, 1.4), stone.darkened(0.15))
-				mb.add_box(_at(Vector3(sx * (w * 0.5 + 0.9), 1.2, -0.8)), Vector3(1.4, 2.4, 1.4), Color(0.85, 0.82, 0.72))
-				mb.add_roof(_at(Vector3(sx * (w * 0.5 + 0.9), 2.4, -0.8)), Vector3(1.7, 0.8, 1.7), col)
+				mb.mat = Tex.S_BRICK
+				mb.add_box(_at(Vector3(sx * (w * 0.5 - 0.6), 0.3, 0)), Vector3(1.4, 0.6, 1.4), block.darkened(0.15))
+				mb.add_box(_at(Vector3(sx * (w * 0.5 - 0.6), 3.2, 0)), Vector3(1.1, 6.4, 1.1), block)
+				mb.mat = Tex.S_STONE
+				mb.add_box(_at(Vector3(sx * (w * 0.5 - 0.6), 6.6, 0)), Vector3(1.4, 0.4, 1.4), block.darkened(0.15))
+				# A torch bowl on each tower.
+				mb.add_cylinder(_at(Vector3(sx * (w * 0.5 - 0.6), 6.8, 0)), 0.3, 0.5, 0.4, 8, Color(0.3, 0.3, 0.32))
+				mb.mat = Tex.S_PLAIN
+				mb.add_sphere(_at(Vector3(sx * (w * 0.5 - 0.6), 7.3, 0)), Vector3(0.3, 0.4, 0.3), 6, 4, Color(1.0, 0.62, 0.15))
+				# Ticket booths.
+				mb.add_box(_at(Vector3(sx * (w * 0.5 + 0.9), 1.2, -0.8)), Vector3(1.4, 2.4, 1.4), Color(0.87, 0.84, 0.74))
+				_window(mb, Vector3(sx * (w * 0.5 + 0.9), 1.5, -0.1), 0.8, 0.7)
+				mb.mat = Tex.S_SHINGLE
+				mb.add_roof(_at(Vector3(sx * (w * 0.5 + 0.9), 2.4, -0.8)), Vector3(1.8, 0.8, 1.8), col)
+			mb.mat = Tex.S_WOOD
 			mb.add_box(_at(Vector3(0, 6.2, 0)), Vector3(w, 0.8, 1.0), wood)
 			mb.add_box(_at(Vector3(0, 5.1, 0)), Vector3(w * 0.62, 1.0, 0.2), Color(0.9, 0.72, 0.25))
+			mb.add_box(_at(Vector3(0, 5.1, 0)), Vector3(w * 0.66, 1.16, 0.12), wood.darkened(0.3))
+			mb.mat = Tex.S_SHINGLE
 			mb.add_roof(_at(Vector3(0, 6.6, 0)), Vector3(w + 0.6, 1.2, 1.6), col.darkened(0.2))
 		"food_stand", "souvenir_shop":
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.12, 0)), Vector3(w * 0.86, 0.24, d * 0.86), stone)
+			mb.mat = Tex.S_WOOD if type == "food_stand" else Tex.S_PLAIN
 			mb.add_box(_at(Vector3(0, 1.2, 0)), Vector3(w * 0.8, 2.4, d * 0.8), cream)
-			mb.add_box(_at(Vector3(0, 1.0, d * 0.4)), Vector3(w * 0.8, 0.15, 0.4), wood)
-			mb.add_box(_at(Vector3(0, 1.7, d * 0.405)), Vector3(w * 0.6, 0.9, 0.05), door)
+			mb.mat = Tex.S_WOOD
+			mb.add_box(_at(Vector3(0, 1.0, d * 0.4)), Vector3(w * 0.8, 0.15, 0.5), wood)
+			# The serving hatch, with an awning over it.
+			mb.mat = Tex.S_PLAIN
+			mb.add_box(_at(Vector3(0, 1.7, d * 0.405)), Vector3(w * 0.6, 0.9, 0.05), Color(0.16, 0.14, 0.14))
+			mb.mat = Tex.S_STRIPE
+			mb.add_box(Transform3D(Basis(Vector3.RIGHT, 0.45), Vector3(0, 2.3, d * 0.4 + 0.35)), Vector3(w * 0.72, 0.06, 0.9), col.lightened(0.35))
+			for sx: float in [-1.0, 1.0]:
+				_window(mb, Vector3(sx * w * 0.4, 1.6, 0), 0.8, 0.8, true)
+			mb.mat = Tex.S_SHINGLE
 			mb.add_roof(_at(Vector3(0, 2.4, 0)), Vector3(w * 0.98, 1.3, d * 0.98), col)
 			if type == "souvenir_shop":
+				mb.mat = Tex.S_WOOD
 				mb.add_box(_at(Vector3(0, 3.9, 0)), Vector3(0.15, 0.9, 0.15), wood)
+				mb.mat = Tex.S_PLAIN
 				mb.add_box(_at(Vector3(0, 4.5, 0)), Vector3(1.4, 0.7, 0.12), Color(0.95, 0.85, 0.3))
+				mb.add_box(_at(Vector3(0, 4.5, 0)), Vector3(1.55, 0.85, 0.06), wood.darkened(0.2))
 		"restroom":
-			mb.add_box(_at(Vector3(0, 1.3, 0)), Vector3(w * 0.8, 2.6, d * 0.8), Color(0.82, 0.84, 0.86))
+			mb.mat = Tex.S_BRICK
+			mb.add_box(_at(Vector3(0, 1.3, 0)), Vector3(w * 0.8, 2.6, d * 0.8), Color(0.84, 0.86, 0.88))
+			mb.mat = Tex.S_STRIPE
 			mb.add_box(_at(Vector3(0, 2.75, 0)), Vector3(w * 0.92, 0.3, d * 0.92), col)
-			mb.add_box(_at(Vector3(0, 1.0, d * 0.4)), Vector3(0.8, 2.0, 0.05), door)
+			_door(mb, Vector3(0, 0, d * 0.4), 0.8, 2.0, Color(0.3, 0.36, 0.45))
+			for sx: float in [-1.0, 1.0]:
+				_window(mb, Vector3(sx * w * 0.4, 2.0, 0), 0.9, 0.4, true)
 		"viewing_platform":
 			var deck_y := 2.6
+			mb.mat = Tex.S_WOOD
 			for sx: float in [-1.0, 1.0]:
 				for sz: float in [-1.0, 1.0]:
-					mb.add_box(_at(Vector3(sx * 0.75, deck_y * 0.5, sz * 0.75)), Vector3(0.18, deck_y, 0.18), wood)
+					mb.add_cylinder(_at(Vector3(sx * 0.75, 0, sz * 0.75)), 0.11, 0.1, deck_y, 6, wood, false)
+				mb.add_beam(Vector3(sx * 0.75, 0.3, -0.75), Vector3(sx * 0.75, deck_y - 0.2, 0.75), 0.07, 0.07, wood.darkened(0.15))
 			mb.add_box(_at(Vector3(0, deck_y, 0)), Vector3(w, 0.2, d), wood.lightened(0.15))
 			var r := w * 0.5
 			var corners: Array[Vector3] = [Vector3(-r, 0, -r), Vector3(r, 0, -r), Vector3(r, 0, r), Vector3(-r, 0, r)]
@@ -182,148 +244,266 @@ func _make_mesh() -> ArrayMesh:
 				var a := corners[i] + Vector3(0, deck_y + 0.9, 0)
 				var b := corners[(i + 1) % 4] + Vector3(0, deck_y + 0.9, 0)
 				mb.add_beam(a, b, 0.08, 0.1, wood.darkened(0.2))
-				mb.add_box(_at(corners[i] + Vector3(0, deck_y + 0.45, 0)), Vector3(0.1, 0.9, 0.1), wood.darkened(0.2))
-			mb.add_roof(_at(Vector3(0, deck_y + 2.0, 0)), Vector3(w * 1.05, 0.8, d * 1.05), col.darkened(0.3))
-			for sx: float in [-1.0, 1.0]:
-				mb.add_box(_at(Vector3(sx * (r - 0.05), deck_y + 1.4, 0)), Vector3(0.1, 1.2, 0.1), wood.darkened(0.2))
+				mb.add_beam(a - Vector3(0, 0.45, 0), b - Vector3(0, 0.45, 0), 0.05, 0.06, wood.darkened(0.2))
+				mb.add_box(_at(corners[i] + Vector3(0, deck_y + 1.05, 0)), Vector3(0.12, 2.1, 0.12), wood.darkened(0.2))
+			mb.mat = Tex.S_SHINGLE
+			mb.add_roof(_at(Vector3(0, deck_y + 2.0, 0)), Vector3(w * 1.1, 0.8, d * 1.1), col.darkened(0.3))
 		"shelter":
+			mb.mat = Tex.S_WOOD
 			for sx: float in [-1.0, 1.0]:
 				for sz: float in [-1.0, 1.0]:
-					mb.add_box(_at(Vector3(sx * (w * 0.5 - 0.4), 1.4, sz * (d * 0.5 - 0.4))), Vector3(0.22, 2.8, 0.22), wood)
-			mb.add_roof(_at(Vector3(0, 2.8, 0)), Vector3(w * 1.1, 1.2, d * 1.1), col)
+					mb.add_cylinder(_at(Vector3(sx * (w * 0.5 - 0.4), 0, sz * (d * 0.5 - 0.4))), 0.13, 0.11, 2.8, 6, wood, false)
+				mb.add_beam(Vector3(sx * (w * 0.5 - 0.4), 2.7, -d * 0.5 + 0.4), Vector3(sx * (w * 0.5 - 0.4), 2.7, d * 0.5 - 0.4), 0.14, 0.18, wood.darkened(0.15))
 			mb.add_box(_at(Vector3(0, 0.45, 0)), Vector3(w * 0.5, 0.12, 0.5), wood.lightened(0.1))
-		"tour_station":
-			mb.add_box(_at(Vector3(0, 0.15, 0)), Vector3(w * 0.95, 0.3, d * 0.95), Color(0.55, 0.53, 0.5))
-			mb.add_box(_at(Vector3(-w * 0.22, 1.4, 0)), Vector3(w * 0.4, 2.2, d * 0.6), cream)
-			mb.add_roof(_at(Vector3(0, 2.6, 0)), Vector3(w, 1.0, d * 0.8), col)
 			for sx: float in [-1.0, 1.0]:
-				mb.add_box(_at(Vector3(w * 0.42, 1.45, sx * d * 0.32)), Vector3(0.16, 2.3, 0.16), wood)
+				mb.add_box(_at(Vector3(sx * w * 0.2, 0.22, 0)), Vector3(0.1, 0.44, 0.4), wood.darkened(0.1))
+			mb.mat = Tex.S_SHINGLE
+			mb.add_roof(_at(Vector3(0, 2.8, 0)), Vector3(w * 1.1, 1.2, d * 1.1), col)
+		"tour_station":
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.15, 0)), Vector3(w * 0.95, 0.3, d * 0.95), Color(0.58, 0.56, 0.53))
+			mb.mat = Tex.S_WOOD
+			mb.add_box(_at(Vector3(-w * 0.22, 1.4, 0)), Vector3(w * 0.4, 2.2, d * 0.6), cream)
+			_window(mb, Vector3(-w * 0.22, 1.6, d * 0.3), w * 0.24, 0.8)
+			_window(mb, Vector3(-w * 0.02, 1.6, 0), d * 0.3, 0.8, true)
+			for sx: float in [-1.0, 1.0]:
+				mb.add_cylinder(_at(Vector3(w * 0.42, 0.3, sx * d * 0.32)), 0.1, 0.09, 2.3, 6, wood, false)
 			mb.add_box(_at(Vector3(w * 0.25, 3.9, 0)), Vector3(0.14, 1.2, 0.14), wood)
+			mb.mat = Tex.S_SHINGLE
+			mb.add_roof(_at(Vector3(0, 2.6, 0)), Vector3(w, 1.0, d * 0.8), col)
+			mb.mat = Tex.S_PLAIN
 			mb.add_box(_at(Vector3(w * 0.25, 4.5, 0)), Vector3(1.3, 0.6, 0.1), Color(0.2, 0.5, 0.3))
 		"herbivore_feeder":
-			mb.add_box(_at(Vector3(0, 1.6, 0)), Vector3(0.3, 3.2, 0.3), wood)
+			mb.mat = Tex.S_WOOD
+			mb.add_cylinder(_at(Vector3.ZERO), 0.18, 0.15, 3.2, 6, wood, false)
 			mb.add_box(_at(Vector3(0, 2.9, 0)), Vector3(1.4, 1.0, 1.4), col)
-			mb.add_roof(_at(Vector3(0, 3.4, 0)), Vector3(1.7, 0.7, 1.7), Color(0.4, 0.3, 0.2))
 			mb.add_box(_at(Vector3(0, 0.3, 0)), Vector3(1.7, 0.6, 0.9), wood.darkened(0.15))
+			mb.mat = Tex.S_PLAIN
+			mb.add_box(_at(Vector3(0, 0.58, 0)), Vector3(1.5, 0.1, 0.7), Color(0.4, 0.55, 0.2))
+			mb.mat = Tex.S_SHINGLE
+			mb.add_roof(_at(Vector3(0, 3.4, 0)), Vector3(1.7, 0.7, 1.7), Color(0.4, 0.3, 0.2))
 		"carnivore_feeder":
-			var metal := Color(0.32, 0.33, 0.35)
+			var metal := Color(0.4, 0.41, 0.44)
+			mb.mat = Tex.S_STONE
 			mb.add_box(_at(Vector3(0, 0.1, 0)), Vector3(w * 0.9, 0.2, d * 0.9), Color(0.5, 0.48, 0.45))
+			mb.mat = Tex.S_METAL
 			var r := w * 0.42
 			for i in 8:
 				var a := TAU * i / 8.0
-				mb.add_box(_at(Vector3(cos(a) * r, 1.4, sin(a) * r)), Vector3(0.12, 2.6, 0.12), metal)
+				mb.add_cylinder(_at(Vector3(cos(a) * r, 0.1, sin(a) * r)), 0.07, 0.07, 2.6, 5, metal, false)
 			mb.add_box(_at(Vector3(0, 2.75, 0)), Vector3(w * 0.9, 0.15, d * 0.9), metal)
-			mb.add_box(_at(Vector3(0, 0.75, 0)), Vector3(0.45, 0.45, 0.9), Color(0.92, 0.9, 0.85))
-			mb.add_box(_at(Vector3(0, 1.05, 0.5)), Vector3(0.3, 0.32, 0.35), Color(0.92, 0.9, 0.85))
+			mb.mat = Tex.S_PLAIN
+			mb.add_sphere(_at(Vector3(0, 0.78, 0)), Vector3(0.26, 0.26, 0.5), 7, 5, Color(0.92, 0.9, 0.85))
+			mb.add_sphere(_at(Vector3(0, 1.02, 0.5)), Vector3(0.17, 0.18, 0.2), 6, 4, Color(0.92, 0.9, 0.85))
 			for sx: float in [-1.0, 1.0]:
 				for sz: float in [-1.0, 1.0]:
 					mb.add_box(_at(Vector3(sx * 0.15, 0.32, sz * 0.3)), Vector3(0.09, 0.45, 0.09), Color(0.3, 0.27, 0.25))
 		"fossil_lab":
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.15, 0)), Vector3(w * 0.9, 0.3, d * 0.9), stone.darkened(0.1))
+			mb.mat = Tex.S_PLAIN
 			mb.add_box(_at(Vector3(0, 1.4, 0)), Vector3(w * 0.85, 2.8, d * 0.85), col)
-			mb.add_box(_at(Vector3(0, 2.95, 0)), Vector3(w * 0.92, 0.3, d * 0.92), Color(0.35, 0.4, 0.5))
-			mb.add_box(_at(Vector3(0, 1.6, d * 0.43)), Vector3(w * 0.6, 1.0, 0.05), Color(0.35, 0.55, 0.75))
-			mb.add_box(_at(Vector3(0, 0.9, -d * 0.43)), Vector3(0.9, 1.8, 0.05), door)
+			mb.mat = Tex.S_METAL
+			mb.add_box(_at(Vector3(0, 2.95, 0)), Vector3(w * 0.92, 0.3, d * 0.92), Color(0.38, 0.43, 0.52))
+			_window(mb, Vector3(0, 1.6, d * 0.425), w * 0.6, 1.0)
+			for sx: float in [-1.0, 1.0]:
+				_window(mb, Vector3(sx * w * 0.425, 1.6, 0), d * 0.45, 0.9, true)
+			_door(mb, Vector3(0, 0.3, -d * 0.425), 0.9, 1.8, Color(0.28, 0.3, 0.36))
 			# A fossil skull on the roof.
-			mb.add_box(_at(Vector3(0, 3.5, 0)), Vector3(0.7, 0.6, 1.2), Color(0.93, 0.9, 0.8))
-			mb.add_box(_at(Vector3(0, 3.25, 0.5)), Vector3(0.55, 0.2, 0.8), Color(0.85, 0.82, 0.72))
+			mb.mat = Tex.S_PLAIN
+			mb.add_sphere(_at(Vector3(0, 3.5, 0)), Vector3(0.4, 0.34, 0.62), 8, 5, Color(0.93, 0.9, 0.8))
+			mb.add_box(_at(Vector3(0, 3.25, 0.5)), Vector3(0.5, 0.18, 0.8), Color(0.85, 0.82, 0.72))
 		"hatchery":
-			mb.add_box(_at(Vector3(0, 0.9, 0)), Vector3(w * 0.9, 1.8, d * 0.9), Color(0.6, 0.62, 0.6))
-			mb.add_cylinder(_at(Vector3(0, 1.8, 0)), w * 0.36, w * 0.3, 1.0, 8, col)
-			mb.add_cylinder(_at(Vector3(0, 2.8, 0)), w * 0.3, w * 0.12, 0.9, 8, col.lightened(0.1))
-			mb.add_cylinder(_at(Vector3(0, 3.7, 0)), w * 0.12, 0.0, 0.3, 8, col.lightened(0.15))
-			mb.add_box(_at(Vector3(0, 0.8, d * 0.455)), Vector3(1.0, 1.6, 0.05), door)
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.9, 0)), Vector3(w * 0.9, 1.8, d * 0.9), Color(0.64, 0.66, 0.64))
+			mb.mat = Tex.S_METAL
+			mb.add_box(_at(Vector3(0, 1.85, 0)), Vector3(w * 0.94, 0.14, d * 0.94), Color(0.42, 0.44, 0.47))
+			# The incubator: a great egg under glass-smooth shell.
+			mb.mat = Tex.S_PLAIN
+			mb.add_sphere(_at(Vector3(0, 2.5, 0)), Vector3(w * 0.34, 1.3, w * 0.34), 12, 7, col.lightened(0.1))
+			_door(mb, Vector3(0, 0, d * 0.45), 1.0, 1.6, Color(0.28, 0.3, 0.36))
+			for sx: float in [-1.0, 1.0]:
+				_window(mb, Vector3(sx * w * 0.3, 1.1, d * 0.45), 0.7, 0.7)
+				_window(mb, Vector3(sx * w * 0.45, 1.1, 0), d * 0.4, 0.7, true)
 		"ranger_station":
+			mb.mat = Tex.S_WOOD
 			mb.add_box(_at(Vector3(-w * 0.15, 1.2, 0)), Vector3(w * 0.6, 2.4, d * 0.8), col)
-			mb.add_roof(_at(Vector3(-w * 0.15, 2.4, 0)), Vector3(w * 0.7, 1.0, d * 0.9), wood.darkened(0.2))
 			# Watchtower.
 			for sx: float in [-1.0, 1.0]:
 				for sz: float in [-1.0, 1.0]:
-					mb.add_box(_at(Vector3(w * 0.32 + sx * 0.4, 2.5, sz * 0.4)), Vector3(0.14, 5.0, 0.14), wood)
-			mb.add_box(_at(Vector3(w * 0.32, 5.0, 0)), Vector3(1.2, 0.15, 1.2), wood.lightened(0.1))
-			mb.add_roof(_at(Vector3(w * 0.32, 6.3, 0)), Vector3(1.5, 0.6, 1.5), col.darkened(0.2))
-			mb.add_box(_at(Vector3(-w * 0.15, 0.9, d * 0.405)), Vector3(0.9, 1.8, 0.05), door)
+					mb.add_cylinder(_at(Vector3(w * 0.32 + sx * 0.4, 0, sz * 0.4)), 0.09, 0.08, 5.0, 5, wood, false)
+				mb.add_beam(Vector3(w * 0.32 - 0.4, 0.4, sx * 0.4), Vector3(w * 0.32 + 0.4, 2.4, sx * 0.4), 0.06, 0.06, wood.darkened(0.15))
+				mb.add_beam(Vector3(w * 0.32 + 0.4, 2.6, sx * 0.4), Vector3(w * 0.32 - 0.4, 4.6, sx * 0.4), 0.06, 0.06, wood.darkened(0.15))
+			mb.add_box(_at(Vector3(w * 0.32, 5.0, 0)), Vector3(1.3, 0.15, 1.3), wood.lightened(0.1))
+			for sx: float in [-1.0, 1.0]:
+				mb.add_box(_at(Vector3(w * 0.32 + sx * 0.6, 5.45, 0)), Vector3(0.06, 0.8, 1.26), wood.darkened(0.1))
+				mb.add_box(_at(Vector3(w * 0.32, 5.45, sx * 0.6)), Vector3(1.26, 0.8, 0.06), wood.darkened(0.1))
+			_door(mb, Vector3(-w * 0.15, 0, d * 0.4), 0.9, 1.8)
+			_window(mb, Vector3(-w * 0.34, 1.5, d * 0.4), 0.7, 0.8)
+			_window(mb, Vector3(-w * 0.45, 1.5, 0), d * 0.4, 0.8, true)
+			mb.mat = Tex.S_SHINGLE
+			mb.add_roof(_at(Vector3(-w * 0.15, 2.4, 0)), Vector3(w * 0.7, 1.0, d * 0.9), wood.darkened(0.2))
+			mb.add_roof(_at(Vector3(w * 0.32, 6.3, 0)), Vector3(1.6, 0.6, 1.6), col.darkened(0.2))
 		"drinks_stand":
+			mb.mat = Tex.S_WOOD
 			mb.add_box(_at(Vector3(0, 0.6, 0)), Vector3(1.3, 1.2, 1.0), cream)
 			mb.add_box(_at(Vector3(0, 1.25, 0.1)), Vector3(1.4, 0.1, 1.2), wood)
 			for sx: float in [-1.0, 1.0]:
 				mb.add_box(_at(Vector3(sx * 0.6, 1.8, 0.45)), Vector3(0.08, 1.1, 0.08), wood)
+			mb.mat = Tex.S_STRIPE
 			mb.add_roof(_at(Vector3(0, 2.35, 0.05)), Vector3(1.8, 0.6, 1.6), col)
-			mb.add_cylinder(_at(Vector3(-0.35, 1.3, -0.2)), 0.18, 0.18, 0.45, 6, Color(0.9, 0.3, 0.25))
-			mb.add_cylinder(_at(Vector3(0.3, 1.3, -0.2)), 0.18, 0.18, 0.45, 6, Color(0.95, 0.85, 0.3))
+			mb.mat = Tex.S_METAL
+			mb.add_cylinder(_at(Vector3(-0.35, 1.3, -0.2)), 0.18, 0.18, 0.45, 8, Color(0.9, 0.3, 0.25))
+			mb.add_cylinder(_at(Vector3(0.3, 1.3, -0.2)), 0.18, 0.18, 0.45, 8, Color(0.95, 0.85, 0.3))
 		"restaurant":
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.15, -d * 0.1)), Vector3(w * 0.89, 0.3, d * 0.64), stone)
+			mb.mat = Tex.S_BRICK
 			mb.add_box(_at(Vector3(0, 1.5, -d * 0.1)), Vector3(w * 0.85, 3.0, d * 0.6), cream)
-			mb.add_roof(_at(Vector3(0, 3.0, -d * 0.1)), Vector3(w * 0.92, 1.3, d * 0.7), col)
-			mb.add_box(_at(Vector3(0, 1.0, d * 0.205)), Vector3(1.0, 2.0, 0.05), door)
+			_door(mb, Vector3(0, 0, d * 0.2), 1.0, 2.0)
 			for sx: float in [-1.0, 1.0]:
-				mb.add_box(_at(Vector3(sx * w * 0.28, 1.7, d * 0.205)), Vector3(1.2, 0.9, 0.05), Color(0.45, 0.6, 0.75))
+				_window(mb, Vector3(sx * w * 0.28, 1.7, d * 0.2), 1.4, 1.0)
+				_window(mb, Vector3(sx * w * 0.425, 1.7, -d * 0.1), d * 0.3, 1.0, true)
+			mb.add_box(_at(Vector3(w * 0.25, 4.0, -d * 0.25)), Vector3(0.6, 1.6, 0.6), Color(0.6, 0.4, 0.33))
+			mb.mat = Tex.S_SHINGLE
+			mb.add_roof(_at(Vector3(0, 3.0, -d * 0.1)), Vector3(w * 0.92, 1.3, d * 0.7), col)
 			# Terrace with tables and parasols.
+			mb.mat = Tex.S_WOOD
 			mb.add_box(_at(Vector3(0, 0.08, d * 0.36)), Vector3(w * 0.85, 0.16, d * 0.26), Color(0.7, 0.62, 0.5))
 			for sx: float in [-1.0, 0.0, 1.0]:
 				var p := Vector3(sx * w * 0.3, 0, d * 0.37)
-				mb.add_cylinder(_at(p + Vector3(0, 0.55, 0)), 0.35, 0.35, 0.08, 6, Color(0.95, 0.95, 0.9))
+				mb.mat = Tex.S_PLAIN
+				mb.add_cylinder(_at(p + Vector3(0, 0.55, 0)), 0.35, 0.35, 0.08, 8, Color(0.95, 0.95, 0.9))
+				mb.mat = Tex.S_WOOD
 				mb.add_box(_at(p + Vector3(0, 1.1, 0)), Vector3(0.06, 2.2, 0.06), wood)
-				mb.add_cylinder(_at(p + Vector3(0, 2.1, 0)), 0.9, 0.05, 0.4, 6, col.lightened(0.25))
+				mb.mat = Tex.S_STRIPE
+				mb.add_cylinder(_at(p + Vector3(0, 2.1, 0)), 0.9, 0.05, 0.4, 8, col.lightened(0.25))
 		"picnic_area":
+			mb.mat = Tex.S_WOOD
 			for sz: float in [-1.0, 1.0]:
 				var c := Vector3(0, 0, sz * d * 0.25)
 				mb.add_box(_at(c + Vector3(0, 0.75, 0)), Vector3(1.6, 0.08, 0.8), wood.lightened(0.1))
 				for sx: float in [-1.0, 1.0]:
 					mb.add_box(_at(c + Vector3(sx * 0.6, 0.37, 0)), Vector3(0.1, 0.74, 0.7), wood)
 					mb.add_box(_at(c + Vector3(0, 0.45, sx * 0.65)), Vector3(1.6, 0.07, 0.3), wood.lightened(0.05))
-			mb.add_box(_at(Vector3(w * 0.38, 0.45, 0)), Vector3(0.4, 0.9, 0.4), Color(0.3, 0.45, 0.3))
+			mb.mat = Tex.S_METAL
+			mb.add_cylinder(_at(Vector3(w * 0.38, 0, 0)), 0.22, 0.25, 0.9, 8, Color(0.3, 0.45, 0.3))
 		"garden":
+			var marble := Color(0.78, 0.76, 0.71)
+			mb.mat = Tex.S_PLAIN
 			mb.add_box(_at(Vector3(0, 0.06, 0)), Vector3(w * 0.95, 0.12, d * 0.95), Color(0.3, 0.5, 0.22))
-			mb.add_cylinder(_at(Vector3(0, 0.12, 0)), 1.1, 1.1, 0.45, 10, Color(0.75, 0.73, 0.68))
-			mb.add_cylinder(_at(Vector3(0, 0.5, 0)), 0.95, 0.95, 0.1, 10, Color(0.35, 0.6, 0.8))
-			mb.add_cylinder(_at(Vector3(0, 0.5, 0)), 0.18, 0.12, 1.1, 6, Color(0.75, 0.73, 0.68))
-			mb.add_cylinder(_at(Vector3(0, 1.6, 0)), 0.45, 0.45, 0.08, 8, Color(0.75, 0.73, 0.68))
+			mb.mat = Tex.S_STONE
+			mb.add_cylinder(_at(Vector3(0, 0.12, 0)), 1.15, 1.1, 0.45, 14, marble)
+			mb.add_cylinder(_at(Vector3(0, 0.5, 0)), 0.18, 0.12, 1.1, 8, marble)
+			mb.add_cylinder(_at(Vector3(0, 1.6, 0)), 0.3, 0.5, 0.12, 10, marble)
+			mb.mat = Tex.S_GLASS
+			mb.add_cylinder(_at(Vector3(0, 0.5, 0)), 0.98, 0.98, 0.1, 14, Color(0.4, 0.66, 0.85))
+			# Flower beds: mounds of leaves dotted with blooms.
+			mb.mat = Tex.S_PLAIN
 			var petals: Array[Color] = [col, Color(0.95, 0.85, 0.3), Color(0.95, 0.95, 0.95), Color(0.85, 0.3, 0.25)]
 			for i in 8:
 				var a := TAU * i / 8.0 + 0.4
-				mb.add_box(_at(Vector3(cos(a) * 1.5, 0.3, sin(a) * 1.5)), Vector3(0.45, 0.35, 0.45), petals[i % 4])
+				var bed := Vector3(cos(a) * 1.55, 0.12, sin(a) * 1.55)
+				mb.add_sphere(_at(bed), Vector3(0.36, 0.3, 0.36), 6, 4, Color(0.22, 0.42, 0.16))
+				for k in 4:
+					var b := a * 3.0 + k * 1.7
+					mb.add_sphere(_at(bed + Vector3(cos(b) * 0.2, 0.26, sin(b) * 0.2)), Vector3(0.1, 0.08, 0.1), 5, 3, petals[(i + k) % 4])
 		"fossil_museum":
-			var stone := Color(0.85, 0.8, 0.68)
-			mb.add_box(_at(Vector3(0, 0.25, 0)), Vector3(w * 0.9, 0.5, d * 0.9), stone.darkened(0.1))
-			mb.add_box(_at(Vector3(0, 2.2, -0.3)), Vector3(w * 0.78, 3.4, d * 0.65), stone)
+			var sandstone := Color(0.87, 0.82, 0.7)
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.25, 0)), Vector3(w * 0.9, 0.5, d * 0.9), sandstone.darkened(0.1))
+			mb.add_box(_at(Vector3(0, 0.12, d * 0.4)), Vector3(w * 0.5, 0.24, d * 0.2), sandstone.darkened(0.15))
+			mb.mat = Tex.S_BRICK
+			mb.add_box(_at(Vector3(0, 2.2, -0.3)), Vector3(w * 0.78, 3.4, d * 0.65), sandstone)
+			mb.mat = Tex.S_STONE
 			for i in 5:
-				mb.add_cylinder(_at(Vector3((i - 2) * w * 0.17, 0.5, d * 0.33)), 0.22, 0.22, 3.2, 6, Color(0.93, 0.9, 0.82))
-			mb.add_box(_at(Vector3(0, 3.85, d * 0.08)), Vector3(w * 0.85, 0.3, d * 0.6), stone.lightened(0.1))
-			mb.add_roof(_at(Vector3(0, 4.0, -0.1)), Vector3(w * 0.86, 1.2, d * 0.8), col.darkened(0.25))
-			mb.add_box(_at(Vector3(0, 1.2, d * 0.03)), Vector3(1.2, 1.9, 0.05), door)
-			# A skeleton on the lawn: spine, ribs and skull.
-			mb.add_beam(Vector3(-w * 0.35, 1.6, d * 0.42), Vector3(w * 0.15, 1.9, d * 0.42), 0.12, 0.12, Color(0.95, 0.93, 0.86))
-		"cleaning_hut":
-			mb.add_box(_at(Vector3(0, 1.2, 0)), Vector3(w * 0.8, 2.4, d * 0.75), Color(0.9, 0.92, 0.95))
-			mb.add_roof(_at(Vector3(0, 2.4, 0)), Vector3(w * 0.92, 1.0, d * 0.88), col)
-			mb.add_box(_at(Vector3(0, 0.9, d * 0.38)), Vector3(0.9, 1.8, 0.05), door)
-			# Bins and a broom by the door.
+				var cp := Vector3((i - 2) * w * 0.17, 0.5, d * 0.33)
+				mb.add_cylinder(_at(cp), 0.24, 0.2, 3.2, 10, Color(0.93, 0.9, 0.82), false)
+				mb.add_box(_at(cp + Vector3(0, 0.08, 0)), Vector3(0.6, 0.16, 0.6), Color(0.93, 0.9, 0.82))
+				mb.add_box(_at(cp + Vector3(0, 3.15, 0)), Vector3(0.56, 0.14, 0.56), Color(0.93, 0.9, 0.82))
+			mb.add_box(_at(Vector3(0, 3.85, d * 0.08)), Vector3(w * 0.85, 0.3, d * 0.6), sandstone.lightened(0.1))
+			_door(mb, Vector3(0, 0.5, -0.3 + d * 0.325), 1.3, 2.0)
 			for sx: float in [-1.0, 1.0]:
-				mb.add_cylinder(_at(Vector3(sx * w * 0.32, 0.0, d * 0.43)), 0.25, 0.22, 0.75, 6, Color(0.25, 0.55, 0.3))
+				_window(mb, Vector3(sx * w * 0.25, 2.3, -0.3 + d * 0.325), 0.9, 1.6)
+				_window(mb, Vector3(sx * w * 0.39, 2.3, -0.3), d * 0.3, 1.6, true)
+			mb.mat = Tex.S_SHINGLE
+			mb.add_roof(_at(Vector3(0, 4.0, -0.1)), Vector3(w * 0.86, 1.2, d * 0.8), col.darkened(0.25))
+			# A skeleton on the lawn: spine, ribs and skull.
+			mb.mat = Tex.S_PLAIN
+			var bone := Color(0.95, 0.93, 0.86)
+			mb.add_beam(Vector3(-w * 0.35, 1.6, d * 0.44), Vector3(w * 0.15, 1.9, d * 0.44), 0.12, 0.12, bone)
+			for k in 5:
+				var rx := lerpf(-w * 0.2, w * 0.05, k / 4.0)
+				mb.add_box(_at(Vector3(rx, 1.35, d * 0.44)), Vector3(0.06, 0.7, 0.5), bone)
+			mb.add_sphere(_at(Vector3(w * 0.2, 2.0, d * 0.44)), Vector3(0.3, 0.2, 0.18), 6, 4, bone)
+			for lx: float in [-w * 0.2, w * 0.05]:
+				mb.add_box(_at(Vector3(lx, 0.8, d * 0.44)), Vector3(0.1, 1.6, 0.1), bone.darkened(0.1))
+		"cleaning_hut":
+			mb.mat = Tex.S_WOOD
+			mb.add_box(_at(Vector3(0, 1.2, 0)), Vector3(w * 0.8, 2.4, d * 0.75), Color(0.9, 0.92, 0.95))
+			_door(mb, Vector3(0, 0, d * 0.375), 0.9, 1.8, Color(0.3, 0.42, 0.34))
+			for sx: float in [-1.0, 1.0]:
+				_window(mb, Vector3(sx * w * 0.4, 1.5, 0), 0.7, 0.7, true)
+			mb.mat = Tex.S_SHINGLE
+			mb.add_roof(_at(Vector3(0, 2.4, 0)), Vector3(w * 0.92, 1.0, d * 0.88), col)
+			# Bins and a broom by the door.
+			mb.mat = Tex.S_METAL
+			for sx: float in [-1.0, 1.0]:
+				mb.add_cylinder(_at(Vector3(sx * w * 0.32, 0.0, d * 0.43)), 0.25, 0.22, 0.75, 8, Color(0.25, 0.55, 0.3))
+			mb.mat = Tex.S_WOOD
 			mb.add_beam(Vector3(w * 0.12, 0.05, d * 0.42), Vector3(w * 0.18, 1.5, d * 0.4), 0.05, 0.05, wood)
 		"maintenance":
-			var metal := Color(0.55, 0.57, 0.6)
+			var metal := Color(0.6, 0.62, 0.65)
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.1, 0)), Vector3(w * 0.95, 0.2, d * 0.95), Color(0.5, 0.5, 0.5))
+			mb.mat = Tex.S_METAL
 			mb.add_box(_at(Vector3(0, 1.6, -d * 0.05)), Vector3(w * 0.85, 3.2, d * 0.75), metal)
+			mb.mat = Tex.S_STRIPE
 			mb.add_box(_at(Vector3(0, 3.3, -d * 0.05)), Vector3(w * 0.9, 0.2, d * 0.8), col)
-			mb.add_box(_at(Vector3(-w * 0.12, 1.3, d * 0.33)), Vector3(w * 0.45, 2.6, 0.05), Color(0.4, 0.42, 0.45))
+			# The roller door.
+			mb.add_box(_at(Vector3(-w * 0.12, 1.3, d * 0.33)), Vector3(w * 0.45, 2.6, 0.05), Color(0.42, 0.44, 0.47))
+			mb.mat = Tex.S_METAL
 			for k in 4:
 				mb.add_box(_at(Vector3(-w * 0.12, 0.4 + k * 0.6, d * 0.335)), Vector3(w * 0.45, 0.04, 0.03), metal.darkened(0.2))
-			mb.add_box(_at(Vector3(w * 0.28, 1.0, d * 0.33)), Vector3(0.8, 2.0, 0.05), door)
+			_door(mb, Vector3(w * 0.28, 0, d * 0.325), 0.8, 2.0, Color(0.3, 0.32, 0.38))
+			for sx: float in [-1.0, 1.0]:
+				_window(mb, Vector3(sx * w * 0.425, 2.2, -d * 0.05), d * 0.4, 0.6, true)
 			# Gear sign and a stack of crates.
-			mb.add_cylinder(_at(Vector3(w * 0.28, 3.5, 0)), 0.55, 0.55, 0.15, 8, col)
+			mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(w * 0.28, 2.75, d * 0.33)), 0.45, 0.45, 0.12, 10, col)
+			mb.mat = Tex.S_WOOD
 			mb.add_box(_at(Vector3(-w * 0.4, 0.35, d * 0.42)), Vector3(0.7, 0.7, 0.7), wood)
+			mb.add_box(_at(Vector3(-w * 0.4, 0.95, d * 0.42)), Vector3(0.5, 0.5, 0.5), wood.lightened(0.1))
 		"resort":
 			var wall := Color(0.93, 0.9, 0.84)
+			mb.mat = Tex.S_STONE
+			mb.add_box(_at(Vector3(0, 0.2, -d * 0.12)), Vector3(w * 0.93, 0.4, d * 0.58), stone)
+			mb.mat = Tex.S_PLAIN
 			mb.add_box(_at(Vector3(0, 3.0, -d * 0.12)), Vector3(w * 0.9, 6.0, d * 0.55), wall)
+			mb.mat = Tex.S_SHINGLE
 			mb.add_box(_at(Vector3(0, 6.15, -d * 0.12)), Vector3(w * 0.94, 0.3, d * 0.6), col.darkened(0.2))
+			mb.add_roof(_at(Vector3(0, 6.3, -d * 0.12)), Vector3(w * 0.94, 1.1, d * 0.6), col.darkened(0.2))
+			# Rooms: a window and a balcony each.
 			for floor_i in 3:
 				for k in 6:
-					mb.add_box(_at(Vector3((k - 2.5) * w * 0.14, 1.3 + floor_i * 1.6, d * 0.155)), Vector3(0.6, 0.8, 0.05), col)
-			mb.add_box(_at(Vector3(0, 0.9, d * 0.16)), Vector3(1.4, 1.8, 0.05), door)
+					var wx := (k - 2.5) * w * 0.14
+					var wy := 1.4 + floor_i * 1.7
+					_window(mb, Vector3(wx, wy, d * 0.155), 0.7, 0.9)
+					if floor_i > 0:
+						mb.mat = Tex.S_METAL
+						mb.add_box(_at(Vector3(wx, wy - 0.62, d * 0.155 + 0.25)), Vector3(1.0, 0.06, 0.5), Color(0.5, 0.5, 0.52))
+						mb.add_box(_at(Vector3(wx, wy - 0.32, d * 0.155 + 0.48)), Vector3(1.0, 0.55, 0.04), col)
+				for sx: float in [-1.0, 1.0]:
+					_window(mb, Vector3(sx * w * 0.45, 1.4 + floor_i * 1.7, -d * 0.12), 0.9, 0.9, true)
+			_door(mb, Vector3(0, 0, d * 0.155), 1.4, 1.8)
 			# Pool terrace in front.
+			mb.mat = Tex.S_STONE
 			mb.add_box(_at(Vector3(0, 0.08, d * 0.33)), Vector3(w * 0.9, 0.16, d * 0.3), Color(0.85, 0.82, 0.72))
-			mb.add_box(_at(Vector3(w * 0.12, 0.12, d * 0.33)), Vector3(w * 0.42, 0.1, d * 0.2), Color(0.35, 0.7, 0.85))
-			mb.add_cylinder(_at(Vector3(-w * 0.32, 0.1, d * 0.33)), 0.05, 0.05, 2.0, 4, wood)
-			mb.add_cylinder(_at(Vector3(-w * 0.32, 1.9, d * 0.33)), 1.0, 0.05, 0.4, 6, Color(0.95, 0.9, 0.85))
+			mb.mat = Tex.S_GLASS
+			mb.add_box(_at(Vector3(w * 0.12, 0.12, d * 0.33)), Vector3(w * 0.42, 0.1, d * 0.2), Color(0.4, 0.75, 0.9))
+			mb.mat = Tex.S_WOOD
+			mb.add_cylinder(_at(Vector3(-w * 0.32, 0.1, d * 0.33)), 0.05, 0.05, 2.0, 5, wood)
+			mb.mat = Tex.S_STRIPE
+			mb.add_cylinder(_at(Vector3(-w * 0.32, 1.9, d * 0.33)), 1.0, 0.05, 0.4, 8, Color(0.95, 0.9, 0.85))
 		_:
 			mb.add_box(_at(Vector3(0, 1.0, 0)), Vector3(w * 0.8, 2.0, d * 0.8), col)
 	return mb.commit()

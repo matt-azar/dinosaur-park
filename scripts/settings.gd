@@ -9,15 +9,15 @@ extends Node
 signal changed
 
 const PATH := "user://settings.cfg"
-const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow"]
-const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "ui_scale", "show_stats"]
+const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail"]
+const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "ui_scale", "show_stats"]
 const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra", "Custom"]
 const CUSTOM := 4
 const PRESETS := [
-	{"shadows": 0, "msaa": 0, "render_scale": 0.75, "view": 0, "clutter": 0, "water": 0, "effects": 0, "glow": 0},
-	{"shadows": 1, "msaa": 0, "render_scale": 1.0, "view": 1, "clutter": 1, "water": 1, "effects": 1, "glow": 0},
-	{"shadows": 2, "msaa": 1, "render_scale": 1.0, "view": 2, "clutter": 2, "water": 1, "effects": 1, "glow": 1},
-	{"shadows": 3, "msaa": 2, "render_scale": 1.0, "view": 3, "clutter": 3, "water": 1, "effects": 1, "glow": 1},
+	{"shadows": 0, "msaa": 0, "render_scale": 0.75, "view": 0, "clutter": 0, "water": 0, "effects": 0, "glow": 0, "detail": 0},
+	{"shadows": 1, "msaa": 0, "render_scale": 1.0, "view": 1, "clutter": 1, "water": 1, "effects": 1, "glow": 0, "detail": 1},
+	{"shadows": 2, "msaa": 1, "render_scale": 1.0, "view": 2, "clutter": 2, "water": 1, "effects": 1, "glow": 1, "detail": 1},
+	{"shadows": 3, "msaa": 2, "render_scale": 1.0, "view": 3, "clutter": 3, "water": 1, "effects": 1, "glow": 1, "detail": 1},
 ]
 const UI_SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3]
 
@@ -30,6 +30,7 @@ var clutter := 1          # ground detail (grass, flowers, stones): 0 off .. 3 d
 var water := 1            # 0 simple, 1 detailed (shore foam, fine ripples)
 var effects := 1          # dust, splashes, fountain spray, birds
 var glow := 0             # soft glow around bright highlights
+var detail := 1           # surface detail: 0 plain colours, 1 detail textures and bump maps
 var ui_scale := 1.0
 var show_stats := false
 
@@ -91,4 +92,4 @@ func clutter_distance() -> float:
 
 ## Clutter pieces per grass tile.
 func clutter_density() -> float:
-	return [0.0, 2.0, 3.5, 5.0][clampi(clutter, 0, 3)]
+	return [0.0, 1.5, 2.6, 4.0][clampi(clutter, 0, 3)]

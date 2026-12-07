@@ -1,10 +1,12 @@
-// Ground clutter (grass tufts, flowers, stones). The vertex colour's alpha
-// says how much a vertex sways; clutter shrinks into the ground with distance
-// so it never pops.
+// Ground clutter: grass tufts and flowers are cut-out cards, stones are solid
+// (UV2.x is the layer of Tex.foliage). The vertex colour is a tint and its
+// alpha says how much a vertex sways; clutter sinks into the ground with
+// distance so it never pops.
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/common.gdshaderinc"
 
+uniform sampler2DArray foliage_tex : filter_linear_mipmap, repeat_enable;
 uniform float fade_start = 40.0;
 uniform float fade_end = 60.0;
 varying vec3 wpos;
@@ -19,12 +21,20 @@ void vertex() {
 	VERTEX.x += s * sway * 0.07 * wind_strength;
 	VERTEX.z += cos(t * 1.3 + w.x * 0.27) * sway * 0.05 * wind_strength;
 	// Sink the whole tuft (not just squash it) as it fades out.
-	VERTEX.y -= (1.0 - k) * 0.8;
+	VERTEX.y -= (1.0 - k) * 0.9;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	ALBEDO = srgb_to_lin(COLOR.rgb) * cloud_factor(wpos.xz);
+	vec4 t = texture(foliage_tex, vec3(UV, floor(UV2.x + 0.5)));
+	ALPHA = t.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.4;
+	// The mesh's normals are meant as given, whichever side of a card is seen.
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
+	ALBEDO = tex_to_lin(t.rgb) * COLOR.rgb * 2.0 * cloud_factor(wpos.xz);
+	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0));
 	ROUGHNESS = 0.95;
-	SPECULAR = 0.15;
+	SPECULAR = 0.1;
 }

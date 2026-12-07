@@ -11,5 +11,6 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = srgb_to_lin(COLOR.rgb);
+	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0));
 	ROUGHNESS = 0.9;
 }

@@ -337,29 +337,59 @@ func _process_tour(dt: float) -> void:
 
 static func _make_mesh(k: String) -> ArrayMesh:
 	var mb := MeshBuilder.new()
-	var body := Color(0.25, 0.42, 0.25) if k == "ranger" else (Color(0.9, 0.5, 0.12) if k == "maintenance" else Color(0.9, 0.7, 0.2))
-	var dark := Color(0.12, 0.12, 0.13)
+	mb.ground_shade = true
+	var body := Color(0.3, 0.48, 0.28) if k == "ranger" else (Color(0.9, 0.5, 0.12) if k == "maintenance" else Color(0.9, 0.7, 0.2))
+	var dark := Color(0.13, 0.13, 0.14)
+	var glass := Color(0.5, 0.66, 0.8)
 	var long := 3.2 if k == "ranger" else 4.2
-	mb.add_box(Transform3D(Basis(), Vector3(0, 0.85, 0)), Vector3(1.7, 0.7, long), body)
-	mb.add_box(Transform3D(Basis(), Vector3(0, 1.3, long * 0.3)), Vector3(1.6, 0.25, long * 0.35), body.darkened(0.1))
+	var at := func(p: Vector3) -> Transform3D: return Transform3D(Basis(), p)
+	mb.mat = Tex.S_METAL
+	mb.add_box(at.call(Vector3(0, 0.85, 0)), Vector3(1.7, 0.7, long), body)
+	mb.add_box(at.call(Vector3(0, 1.3, long * 0.3)), Vector3(1.6, 0.25, long * 0.35), body.darkened(0.1))
+	# Bumpers, grille and headlights.
+	for sz: float in [-1.0, 1.0]:
+		mb.add_box(at.call(Vector3(0, 0.6, sz * (long * 0.5 + 0.06))), Vector3(1.8, 0.2, 0.14), Color(0.3, 0.3, 0.32))
+	mb.add_box(at.call(Vector3(0, 1.0, long * 0.5 + 0.01)), Vector3(0.8, 0.34, 0.04), dark)
+	mb.mat = Tex.S_PLAIN
+	for sx: float in [-1.0, 1.0]:
+		mb.add_box(at.call(Vector3(sx * 0.62, 1.02, long * 0.5 + 0.01)), Vector3(0.26, 0.2, 0.06), Color(1.0, 0.96, 0.75))
+		mb.add_box(at.call(Vector3(sx * 0.66, 1.0, -long * 0.5 - 0.01)), Vector3(0.2, 0.16, 0.06), Color(0.85, 0.15, 0.1))
 	if k == "maintenance":
-		mb.add_box(Transform3D(Basis(), Vector3(0, 1.55, 0.5)), Vector3(1.6, 0.75, 1.1), body.lightened(0.1))
-		mb.add_box(Transform3D(Basis(), Vector3(0, 1.45, -0.75)), Vector3(1.5, 0.5, 1.4), Color(0.5, 0.52, 0.55))
-		mb.add_box(Transform3D(Basis(), Vector3(0, 1.95, -0.75)), Vector3(1.3, 0.1, 1.2), Color(0.35, 0.36, 0.38))
-		mb.add_box(Transform3D(Basis(), Vector3(0, 2.0, 0.5)), Vector3(0.6, 0.12, 0.25), Color(0.95, 0.75, 0.1))
+		mb.mat = Tex.S_METAL
+		mb.add_box(at.call(Vector3(0, 1.55, 0.5)), Vector3(1.6, 0.75, 1.1), body.lightened(0.1))
+		mb.add_box(at.call(Vector3(0, 2.0, 0.5)), Vector3(0.6, 0.12, 0.25), Color(0.95, 0.75, 0.1))
+		# The load bed: tool chests and a ladder rack.
+		mb.add_box(at.call(Vector3(0, 1.45, -0.75)), Vector3(1.5, 0.5, 1.4), Color(0.55, 0.57, 0.6))
+		mb.add_box(at.call(Vector3(0, 1.95, -0.75)), Vector3(1.3, 0.1, 1.2), Color(0.38, 0.39, 0.42))
+		mb.mat = Tex.S_GLASS
+		mb.add_box(at.call(Vector3(0, 1.62, 0.5)), Vector3(1.64, 0.42, 1.14), glass)
 	elif k == "ranger":
-		mb.add_box(Transform3D(Basis(), Vector3(0, 1.55, -0.3)), Vector3(1.6, 0.75, 1.5), body.lightened(0.1))
-		mb.add_box(Transform3D(Basis(), Vector3(0, 1.6, 0.47)), Vector3(1.4, 0.5, 0.05), Color(0.6, 0.75, 0.85))
-		mb.add_box(Transform3D(Basis(), Vector3(0, 2.0, -0.3)), Vector3(0.5, 0.12, 0.25), Color(0.9, 0.5, 0.1))
+		mb.mat = Tex.S_METAL
+		mb.add_box(at.call(Vector3(0, 1.55, -0.3)), Vector3(1.6, 0.75, 1.5), body.lightened(0.1))
+		mb.add_box(at.call(Vector3(0, 2.0, -0.3)), Vector3(0.5, 0.12, 0.25), Color(0.9, 0.5, 0.1))
+		mb.add_box(at.call(Vector3(0, 1.3, -long * 0.5 - 0.12)), Vector3(0.7, 0.7, 0.22), dark)
+		mb.mat = Tex.S_GLASS
+		mb.add_box(at.call(Vector3(0, 1.62, -0.3)), Vector3(1.64, 0.42, 1.54), glass)
 	else:
 		# Open-topped, with a canopy and two rows of seats.
+		mb.mat = Tex.S_METAL
 		for sx: float in [-1.0, 1.0]:
 			for sz: float in [-1.0, 1.0]:
-				mb.add_box(Transform3D(Basis(), Vector3(sx * 0.78, 1.75, -0.4 + sz * 1.2)), Vector3(0.08, 1.1, 0.08), dark)
-		mb.add_box(Transform3D(Basis(), Vector3(0, 2.32, -0.4)), Vector3(1.8, 0.08, 2.7), Color(0.2, 0.5, 0.3))
+				mb.add_box(at.call(Vector3(sx * 0.78, 1.75, -0.4 + sz * 1.2)), Vector3(0.08, 1.1, 0.08), dark)
+		mb.mat = Tex.S_STRIPE
+		mb.add_box(at.call(Vector3(0, 2.32, -0.4)), Vector3(1.8, 0.08, 2.7), Color(0.2, 0.5, 0.3))
+		mb.mat = Tex.S_PLAIN
 		for sz: float in [-0.9, 0.3]:
-			mb.add_box(Transform3D(Basis(), Vector3(0, 1.4, sz)), Vector3(1.5, 0.4, 0.5), Color(0.5, 0.3, 0.2))
+			mb.add_box(at.call(Vector3(0, 1.4, sz)), Vector3(1.5, 0.4, 0.5), Color(0.5, 0.3, 0.2))
+			mb.add_box(at.call(Vector3(0, 1.75, sz - 0.22)), Vector3(1.5, 0.5, 0.1), Color(0.5, 0.3, 0.2))
+		mb.mat = Tex.S_GLASS
+		mb.add_box(Transform3D(Basis(Vector3.RIGHT, -0.3), Vector3(0, 1.65, long * 0.13)), Vector3(1.5, 0.6, 0.05), glass)
+	# Wheels: tyres with pale hubs.
+	var turn := Basis(Vector3.BACK, -PI * 0.5)
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			mb.add_box(Transform3D(Basis(), Vector3(sx * 0.85, 0.42, sz * long * 0.32)), Vector3(0.32, 0.84, 0.84), dark)
+			mb.mat = Tex.S_PLAIN
+			mb.add_cylinder(Transform3D(turn, Vector3(sx * 0.86 - 0.17, 0.45, sz * long * 0.32)), 0.45, 0.45, 0.34, 10, dark)
+			mb.mat = Tex.S_METAL
+			mb.add_cylinder(Transform3D(turn, Vector3(sx * 0.86 - 0.19, 0.45, sz * long * 0.32)), 0.22, 0.22, 0.38, 8, Color(0.7, 0.7, 0.72))
 	return mb.commit()

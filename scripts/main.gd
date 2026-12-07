@@ -39,7 +39,7 @@ var menu: Menu
 var hud: Hud
 var sun: DirectionalLight3D
 var env: Environment
-var sky_mat: ProceduralSkyMaterial
+var sky_dome: MeshInstance3D
 var rain: CPUParticles3D
 var ring: MeshInstance3D
 var _args := {}
@@ -303,27 +303,24 @@ func _unhandled_input(event: InputEvent) -> void:
 # --- World setup -------------------------------------------------------------
 
 func _setup_environment() -> void:
+	var made := Tex.warm_up()
+	if _args.has("simtest") or _args.has("screenshot"):
+		print("Textures painted in %d ms" % made)
 	env = Environment.new()
-	env.background_mode = Environment.BG_SKY
-	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sun_angle_max = 18.0
-	sky_mat.sun_curve = 0.12
-	sky_mat.sky_curve = 0.12
-	sky_mat.ground_curve = 0.04
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	env.sky = sky
+	# The sky is a dome mesh (see _add_sky); the background colour only shows for a frame.
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.55, 0.7, 0.85)
+	# Ambient light is added by the shaders (sky above, ground bounce below: `hemi`).
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.62, 0.68, 0.78)
-	env.ambient_light_energy = 0.32
-	# No sky reflections on surfaces: they tint the whole park blue-grey. (Water fakes its own.)
+	env.ambient_light_color = Color.BLACK
+	env.ambient_light_energy = 0.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
 	# A touch more colour and contrast than the raw render: a warmer, livelier park.
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
-	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.06
+	env.adjustment_contrast = 1.06
 	env.adjustment_brightness = 1.0
 	# Glow only blooms highlights (sun glints on water, lit roofs), it doesn't restyle the image.
 	env.glow_intensity = 0.4
@@ -342,6 +339,22 @@ func _setup_environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.2
 	add_child(sun)
+	_add_sky()
+
+
+## A dome that follows the camera, drawn behind everything by the sky shader.
+func _add_sky() -> void:
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 24
+	ball.rings = 12
+	sky_dome = MeshInstance3D.new()
+	sky_dome.mesh = ball
+	sky_dome.material_override = Looks.sky()
+	sky_dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sky_dome.extra_cull_margin = 16000.0
+	add_child(sky_dome)
 
 
 func _apply_settings() -> void:
@@ -358,11 +371,13 @@ func _apply_settings() -> void:
 	env.glow_enabled = Settings.glow > 0
 	var vd := Settings.view_distance()
 	rig.camera.far = vd * 2.0 + 300.0
+	sky_dome.scale = Vector3.ONE * rig.camera.far * 0.9
+	RenderingServer.global_shader_parameter_set("surface_detail", float(Settings.detail))
 	visuals.set_tree_distance(vd)
 	Game.apply_view_distance()
 	var water_mat := Looks.water()
 	water_mat.set_shader_parameter("detail", 1.0 if Settings.water > 0 else 0.0)
-	Looks.terrain().set_shader_parameter("detail", 1.0 if Settings.water > 0 or Settings.clutter > 0 else 0.6)
+	Looks.terrain().set_shader_parameter("detail", float(Settings.detail))
 	_sky_cloud = -1.0
 
 
@@ -378,39 +393,63 @@ func _update_sky(delta: float) -> void:
 	var e := sin(t * PI)
 	var golden := 1.0 - smoothstep(0.0, 0.22, t) + smoothstep(0.78, 1.0, t)
 	var dim := 1.0 - 0.3 * cloud - 0.4 * storm
-	sun.light_energy = (0.5 + 0.4 * e) * dim + flash * 1.5
-	sun.light_color = Color(1.0, 0.97, 0.9).lerp(Color(1.0, 0.68, 0.42), golden).lerp(Color(0.8, 0.84, 0.9), cloud)
-	env.ambient_light_color = Color(0.7, 0.74, 0.8).lerp(Color(0.78, 0.66, 0.64), golden * 0.6)
-	env.ambient_light_energy = 0.4 * (1.0 - 0.25 * storm) + flash * 0.6
+	sun.light_energy = (0.62 + 0.38 * e) * dim + flash * 1.5
+	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.66, 0.4), golden).lerp(Color(0.8, 0.84, 0.9), cloud)
+	var amb := (1.0 - 0.25 * storm) * (0.75 + 0.25 * e) + flash * 1.2
+	var amb_sky := Color(0.62, 0.7, 0.84).lerp(Color(0.72, 0.6, 0.66), golden * 0.6).lerp(Color(0.62, 0.66, 0.72), cloud * 0.7)
+	var amb_ground := Color(0.5, 0.46, 0.36).lerp(Color(0.5, 0.36, 0.26), golden * 0.6)
+	RenderingServer.global_shader_parameter_set("amb_sky", _lin(amb_sky) * 1.15 * amb)
+	RenderingServer.global_shader_parameter_set("amb_ground", _lin(amb_ground) * 1.45 * amb)
+	var away := -sun.global_basis.z
+	away.y = 0.0
+	RenderingServer.global_shader_parameter_set("fill_dir", away.normalized() if away.length() > 0.01 else Vector3.FORWARD)
 	var vd := Settings.view_distance()
 	env.fog_density = 0.35 / vd * (1.0 + 4.0 * storm)
 	# Shader globals: wind picks up with the weather; cloud shadows drift over the land.
 	var wind := 0.7 + 0.8 * cloud + 2.2 * storm
 	_wind = lerpf(_wind, wind, minf(1.0, delta * 0.5))
 	RenderingServer.global_shader_parameter_set("wind_strength", _wind)
-	var shadow_k := 0.0 if Settings.effects == 0 else clampf(0.22 + 0.25 * cloud - 0.4 * storm, 0.0, 0.5)
+	var shadow_k := 0.0 if Settings.effects == 0 else clampf(0.18 + 0.25 * cloud - 0.4 * storm, 0.0, 0.5)
 	RenderingServer.global_shader_parameter_set("cloud_shadow", shadow_k)
 	if Game.speed > 0.0:
 		_cloud_offset += Vector2(0.004, 0.0025) * delta * (1.0 + _wind)
 	RenderingServer.global_shader_parameter_set("cloud_offset", _cloud_offset)
+	sky_dome.position = rig.camera.global_position
+	var sky := Looks.sky()
+	sky.set_shader_parameter("sun_dir", sun.global_basis.z)
 	# The sky is only repainted when the weather or light has visibly moved on.
 	var mix := cloud * 0.6 + storm * 0.4
-	if absf(mix - _sky_cloud) > 0.03 or absf(golden - _sky_golden) > 0.04:
+	if absf(mix - _sky_cloud) > 0.02 or absf(golden - _sky_golden) > 0.03:
 		_sky_cloud = mix
 		_sky_golden = golden
 		var grey := Color(0.5, 0.53, 0.57).lerp(Color(0.3, 0.32, 0.36), storm)
-		var top := Color(0.24, 0.47, 0.82).lerp(Color(0.3, 0.36, 0.62), golden * 0.7)
-		var horizon := Color(0.7, 0.82, 0.92).lerp(Color(0.98, 0.72, 0.5), golden * 0.8)
-		sky_mat.sky_top_color = top.lerp(grey, mix)
+		var top := Color(0.2, 0.42, 0.8).lerp(Color(0.28, 0.33, 0.6), golden * 0.7)
+		var horizon := Color(0.72, 0.84, 0.94).lerp(Color(0.98, 0.72, 0.5), golden * 0.8)
+		top = top.lerp(grey, mix)
 		horizon = horizon.lerp(grey.lightened(0.15), mix)
-		sky_mat.sky_horizon_color = horizon
-		sky_mat.ground_horizon_color = horizon
-		sky_mat.ground_bottom_color = Color(0.2, 0.33, 0.42).lerp(grey.darkened(0.3), mix)
+		var cover := clampf(0.36 + 0.5 * cloud + 0.3 * storm, 0.0, 0.95)
+		var lit := Color(1.0, 0.99, 0.96).lerp(Color(1.0, 0.82, 0.66), golden * 0.7).lerp(grey.lightened(0.35), mix)
+		var dark := Color(0.62, 0.68, 0.78).lerp(Color(0.5, 0.42, 0.5), golden * 0.6).lerp(grey.darkened(0.25), mix)
+		sky.set_shader_parameter("top_col", top)
+		sky.set_shader_parameter("horizon_col", horizon)
+		sky.set_shader_parameter("cloud_lit", lit)
+		sky.set_shader_parameter("cloud_dark", dark)
+		sky.set_shader_parameter("sun_col", sun.light_color)
+		sky.set_shader_parameter("cover", cover)
+		env.background_color = horizon
 		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(grey, mix)
-		Looks.water().set_shader_parameter("sky_col", horizon.lerp(top, 0.3))
+		var water := Looks.water()
+		water.set_shader_parameter("sky_col", horizon.lerp(top, 0.45))
+		water.set_shader_parameter("cloud_col", lit)
+		water.set_shader_parameter("cloud_cover", cover)
 	rain.emitting = storm > 0.25 and Game.speed > 0.0
 	if rain.emitting:
 		rain.position = rig.target + Vector3(0, 28, 0)
+
+
+static func _lin(c: Color) -> Vector3:
+	var l := c.srgb_to_linear()
+	return Vector3(l.r, l.g, l.b)
 
 
 func _add_water() -> void:
