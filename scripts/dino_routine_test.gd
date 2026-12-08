@@ -179,6 +179,18 @@ func _check_swimming() -> void:
 	Game.terrain.apply_brush(Vector2(cx + 10, 25), 6.0, "flatten", 1.0, -2.8)
 	var better := spino._compute_comfort()
 	_check(habitat.parent.size() >= SpinoWater.REQUIRED and better > poor, "enlarging a pond improves welfare")
+	# An island in the pond is still inside the exhibit: only its own cells
+	# stop being water.
+	var full := habitat.parent.size()
+	var comfort := spino._compute_comfort()
+	for i in 4:
+		Game.terrain.apply_brush(Vector2(cx + 10, 25), 2.0, "flatten", 1.0, 1.0)
+	var with_island := spino._compute_comfort()
+	var left := habitat.parent.size()
+	var island := Game.map.region_of(Vector2i(cx + 10, 25))
+	_check(Game.map.is_walkable(Vector2i(cx + 10, 25)) and island != Game.map.region_of(spino.cell()), "the brush made an island in the pond")
+	_check(left >= SpinoWater.REQUIRED and left < full and full - left <= 16 and is_equal_approx(with_island, comfort),
+		"an island takes only its own cells from the swimming water (%d to %d)" % [full, left])
 	_check(spino._go_eat() and spino.state == Dinosaur.State.TO_SWIM, "hungry Spinosaurus chooses to fish")
 	var swam := false
 	var fished := false
