@@ -203,7 +203,7 @@ func _check_swimming() -> void:
 		fished = fished or (spino.state == Dinosaur.State.FISH and Game.map.is_water(spino.cell()))
 		if fished and spino.state == Dinosaur.State.IDLE:
 			break
-	_check(swam and fished and spino.hunger < 0.55 and Game.map.is_walkable(spino.cell()), "swims, catches food and returns to dry land")
+	_check(swam and fished and spino.hunger < 0.55 and Game.map.is_walkable(spino.cell()), "swims, catches food and returns to dry land (hunger %.2f, state %d, walkable %s)" % [spino.hunger, spino.state, Game.map.is_walkable(spino.cell())])
 	print("SPINOTEST water cells %d to %d, comfort %.2f to %.2f, swam %s, fished %s" % [small, habitat.parent.size(), poor, better, swam, fished])
 
 

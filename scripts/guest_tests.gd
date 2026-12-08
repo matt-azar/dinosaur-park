@@ -666,6 +666,19 @@ func _job(v: Node3D, word: String) -> bool:
 	return true
 
 
+## Moves every other dinosaur within `reach` metres of `d` out to that distance.
+func _clear_round(d: Dinosaur, reach: float) -> void:
+	for o in Game.dinosaurs:
+		if o == d or o.dead:
+			continue
+		var off := o.position - d.position
+		off.y = 0.0
+		if off.length() < reach:
+			var dir := off.normalized() if off.length() > 0.1 else Vector3(0, 0, 1)
+			var p := d.position + dir * reach
+			o.position = Vector3(p.x, Game.map.ground_y(p.x, p.z), p.z)
+
+
 func _put(v: Node3D, p: Vector3) -> void:
 	v.position = Vector3(p.x, Game.map.ground_y(p.x, p.z), p.z)
 	if v is Vehicle or v is Medic:
@@ -717,6 +730,9 @@ func _job_test() -> void:
 			break
 	var home := d.position
 	d.sick = true
+	# The jobs go to the nearest animal: stand the rest of the herd well clear,
+	# so the test does not depend on where they happened to wander.
+	_clear_round(d, 40.0)
 	pl.drive_vehicle(jeep)
 	_put(jeep, d.position + Vector3(4.0, 0, 0))
 	money = Game.money
@@ -749,6 +765,7 @@ func _job_test() -> void:
 		if o != d and not o.dead and o.state != Dinosaur.State.SLEEP:
 			d2 = o
 			break
+	_clear_round(d2, 60.0)
 	pl.board_heli(h)
 	if pl.busy != "fly":
 		print("  JOB could not board: phase %s task %s pilot %s busy %s" % [h.phase, h.task, h.pilot, pl.busy])

@@ -197,6 +197,12 @@ static func _ranger(j: Vehicle) -> Dictionary:
 	var d := _dino_near(j.position, JEEP_DART)
 	if d == null:
 		return {}
+	# A sick animal within reach comes before a healthy herd-mate standing nearer.
+	if not d.sick:
+		for o in Game.dinosaurs:
+			if o.sick and not o.dead and not o.carried and _flat(o.position, j.position) < JEEP_TREAT:
+				d = o
+				break
 	var dist := _flat(d.position, j.position)
 	if d.sick and dist < JEEP_TREAT:
 		return {"prompt": "F: treat %s (%s)" % [d.display_name, _money(Game.TREAT_COST)], "do": func() -> void:
