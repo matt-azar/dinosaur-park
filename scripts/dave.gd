@@ -1032,7 +1032,7 @@ func _a_safety(_q2: Dictionary) -> Dictionary:
 		if clinics + pads == 0:
 			text += " We have no medical cover at all."
 		else:
-			text += " Cover: %s and %s." % [_n(clinics, "First Aid Clinic"), _n(pads, "Emergency Helipad")]
+			text += " Cover: %s and %s." % [_n(clinics, "First Aid Clinic"), _n(pads, "Helipad")]
 	var advice := _advice(["loose:", "weakfence:", "medical"])
 	return _say(text + _advice_text(advice), {}, advice)
 
@@ -1264,7 +1264,7 @@ func _a_how_save(q: Dictionary) -> Dictionary:
 
 func _a_how_medical(_q2: Dictionary) -> Dictionary:
 	return _say(("Now and then a guest collapses, more often after a fright from a loose dinosaur, and one a dinosaur strikes is usually badly hurt, not killed. He has to be reached in time: "
-		+ "helped into a clinic close by, treated by a First Aid Clinic's paramedic (within about %d m), or flown out by an Emergency Helipad's air ambulance, which reaches anywhere. "
+		+ "helped into a clinic close by, treated by a First Aid Clinic's paramedic (within about %d m), or flown out by a Helipad's helicopter, which reaches anywhere. "
 		+ "If nobody comes, he and everyone who saw it think much the worse of the park.") % int(Medical.CLINIC_REACH), {"tool": ["building", "first_aid"]} if Game.research.is_unlocked("first_aid") else {"window": "engineering"})
 
 

@@ -56,6 +56,8 @@ extends Node3D
 ##   --vehicletris       print every vehicle kind's model triangle count, then quit
 ##   --vehicles          one parked model of each vehicle kind on a road beside a path (prints the cell); --turn=RADIANS turns them
 ##   --disperse[=N]      print how far guests spread from the entrance (each day, and an average after N frames)
+##   --flytest           with --demo: the owner flies the helicopter, a call takes it over, getting out, leaving walk mode in the air
+##   --fly[=first]       with --demo: a Helipad and the owner flying its helicopter over the park (to look at)
 ##   --medtest           with --demo: guest emergencies treated by a First Aid Clinic and by the helicopter
 ##   --partytest         with --demo: thousands of parties rolled: couples and parents are a man and a woman, friends have different surnames
 ##   --migratetest       with --load=SLOT of a save from the 240-second day: it loads into the 480-second day unchanged and saves as the new version
@@ -1106,7 +1108,7 @@ func _ready() -> void:
 		hud.show_welcome.call_deferred()
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
-	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
+	if _args.has("flytest") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("starttest") or _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
@@ -1348,7 +1350,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
 			KEY_SPACE:
-				Game.toggle_pause()
+				# Flying the helicopter, Space climbs.
+				if Game.player == null or Game.player.busy != "fly":
+					Game.toggle_pause()
 			KEY_1:
 				Game.set_speed(1.0)
 			KEY_2:

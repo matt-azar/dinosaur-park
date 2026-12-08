@@ -949,7 +949,7 @@ static func _m_first_aid(mb: MeshBuilder, w: float, d: float, col: Color) -> voi
 	_planter(mb, Vector3(2.15, 0.2, front + 1.25), Vector3(1.0, 0.42, 0.6), STONE.darkened(0.12), Color(0.9, 0.3, 0.35))
 
 
-## Emergency Helipad (8 x 8 m): a raised concrete pad with a yellow touchdown
+## Helipad (8 x 8 m): a raised concrete pad with a yellow touchdown
 ## ring and a white H, edge lights all round, a windsock on a pole and a
 ## striped fuel cabinet in the corner. The helicopter parks in the middle.
 static func _m_helipad(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
