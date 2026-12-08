@@ -161,6 +161,22 @@ func _brush_test() -> void:
 			e = e and Rocks.shape_of(map.rock[map.idx_v(at)]) == Rocks.SPIRE and Rocks.size_of(map.rock[map.idx_v(at)]) == build_tool.rock_size
 			map.add_paths([at] as Array[Vector2i])
 			e = e and map.rock[map.idx_v(at)] == 0
+			# The tree brush: every cell when small, a looser stand when big.
+			build_tool.set_tool("tree")
+			build_tool._hover_cell = at
+			build_tool.paint_size = 1
+			var all := build_tool._paint_cells()
+			var gaps := 0
+			for c in all:
+				gaps += int(build_tool.tree_gap(c))
+			e = e and gaps == 0
+			build_tool.paint_size = BuildTool.PAINT_SIZE_MAX
+			all = build_tool._paint_cells()
+			for c in all:
+				gaps += int(build_tool.tree_gap(c))
+			var share := 1.0 - float(gaps) / all.size()
+			e = e and share > 0.5 and share < 0.8
+			build_tool.paint_size = 0
 			var ok: bool = Game.test_state["a"] and Game.test_state["b"] and Game.test_state["c"] and Game.test_state["d"] and e
 			print("BRUSHTEST %s (wheel resizes: %s, ctrl+wheel zooms: %s, other tools zoom: %s, path width: %s, rocks: %s)" % [
 				"PASS" if ok else "FAIL", Game.test_state["a"], Game.test_state["b"], Game.test_state["c"], Game.test_state["d"], e])

@@ -285,6 +285,21 @@ func brush_cost() -> int:
 	return maxi(2, roundi(Game.COST_TERRAIN * r * r / (BRUSH_RADIUS * BRUSH_RADIUS)))
 
 
+## A bigger tree brush plants a little more thinly, for a natural stand: all
+## the cells up to a radius of one, then `TREE_THIN` fewer per step (about two
+## cells in three at the largest). Which cells stay bare depends only on the
+## cell, so going over a stand again does not fill it in.
+const TREE_THIN := 0.07
+
+func tree_density() -> float:
+	return 1.0 - TREE_THIN * maxi(0, paint_size - 1)
+
+
+## Whether the tree brush, at its present size, leaves cell `c` bare.
+func tree_gap(c: Vector2i) -> bool:
+	return Terrain._hash01(c.x * 29 + 7, c.y * 53 + 11) >= tree_density()
+
+
 ## The cells the tree and bulldoze tools act on around the cursor.
 func _paint_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -616,7 +631,7 @@ func _paint() -> void:
 	if tool == "tree":
 		var planted := false
 		for pc in _paint_cells():
-			if map.can_place_tree(pc) and Game.spend(Game.COST_TREE, "Construction", true):
+			if map.can_place_tree(pc) and not tree_gap(pc) and Game.spend(Game.COST_TREE, "Construction", true):
 				planted = map.add_tree(pc, false) or planted
 		if planted:
 			map.trees_changed.emit()
@@ -1282,8 +1297,13 @@ func _refresh_preview() -> void:
 						hint += " Drag along an ordinary fence to upgrade it ($%d a section)." % upgrade_cost()
 			"tree":
 				for c in _paint_cells():
-					_cell_quad(mb, c, OK_COL if map.can_place_tree(c) else BAD_COL)
+					if tree_gap(c):
+						_cell_quad(mb, c, Color(1.0, 1.0, 1.0, 0.1))
+					else:
+						_cell_quad(mb, c, OK_COL if map.can_place_tree(c) else BAD_COL)
 				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover. Mouse wheel: size." % Game.COST_TREE
+				if paint_size > 1:
+					hint += " A big brush plants a looser stand (about %d%% of the ground)." % roundi(tree_density() * 100.0)
 			"rock":
 				var ok := map.can_place_rock(_hover_cell)
 				var shape := rock_shape_at(_hover_cell)
