@@ -14,8 +14,8 @@ extends Node
 ## bad enough to matter?") is false all through a shower.
 
 const STORM_CHANCE := 0.3       # that a cloudy spell turns to rain, when one is allowed
-const STORM_GAP_DAYS := 5       # clear days guaranteed after a storm
-const FIRST_STORM_DAY := 3
+const STORM_GAP_DAYS := 2       # clear days guaranteed after a storm
+const FIRST_STORM_DAY := 2
 const SHOWER_MAX := 0.5
 const SEVERE_MIN := 0.85
 
@@ -179,12 +179,13 @@ func _lightning() -> void:
 
 
 ## Busy buildings wear out: each has about a 1-in-4 chance a day of breaking
-## down, more if it's been used heavily since it was last fixed.
+## down, up to more than three times that if it's been used heavily since it
+## was last fixed.
 func _roll_breakdowns(seconds: float) -> void:
 	for b in Game.buildings:
 		if b.broken or not b.can_break():
 			continue
-		var per_day := 0.12 + minf(0.3, (b.customers - b.customers_at_fix) * 0.003)
+		var per_day := 0.24 + minf(0.6, (b.customers - b.customers_at_fix) * 0.006)
 		if randf() < per_day * seconds / Game.DAY_LENGTH:
 			b.set_broken(true)
 			if Game.count_buildings("maintenance") > 0:
@@ -215,7 +216,7 @@ func _roll_illness(seconds: float) -> void:
 	for d in Game.dinosaurs:
 		if d.dead or d.sick:
 			continue
-		var per_day := 0.03 * (2.0 - d.genome) * (1.6 - d.comfort) * (1.5 if storm > 0.5 else 1.0)
+		var per_day := 0.06 * (2.0 - d.genome) * (1.6 - d.comfort) * (1.5 if storm > 0.5 else 1.0)
 		if randf() < per_day * seconds / Game.DAY_LENGTH:
 			d.make_sick()
 
@@ -249,7 +250,7 @@ func _is_met(id: String) -> bool:
 		"rating45":
 			return Game.feedback.size() >= 40 and Game.rating >= 4.5
 		"profit5k":
-			return Game.last_profit >= 5000
+			return Game.last_profit >= 10000
 	return false
 
 

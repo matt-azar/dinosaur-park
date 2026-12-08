@@ -12,14 +12,14 @@ extends RefCounted
 
 const BLOCK := 4
 ## Days for cut grass to grow back to full length.
-const GROW_DAYS := 4.0
+const GROW_DAYS := 2.0
 ## Grass shorter than this looks fine; it is fully untidy at UNTIDY_FULL.
 const UNTIDY_FROM := 0.55
 const UNTIDY_FULL := 0.9
 ## Grass on a new park (and an old save) starts this long.
 const START_LENGTH := 0.3
 ## Days for a tended garden to become fully neglected.
-const CARE_DAYS := 2.5
+const CARE_DAYS := 1.25
 ## Visual stages clutter draws (signature buckets).
 const STAGES := 4
 
@@ -145,3 +145,10 @@ func from_dict(d: Dictionary) -> void:
 	tended_at = {}
 	for g: Array in d.get("gardens", []):
 		tended_at[Vector2i(int(g[0]), int(g[1]))] = float(g[2])
+	# A save from when the day was shorter: the grass is as many game-seconds
+	# long as it was, which is fewer of today's days.
+	if not is_equal_approx(Game.loaded_day_length, Game.DAY_LENGTH):
+		for i in cut_at.size():
+			cut_at[i] = Game.day_rescale(cut_at[i])
+		for o: Vector2i in tended_at:
+			tended_at[o] = Game.day_rescale(float(tended_at[o]))

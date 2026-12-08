@@ -4,7 +4,6 @@ extends Node
 ## dinosaurs on show (and their variety), the park rating and the ticket price.
 ## `report()` explains the numbers for the Guests tooltip.
 
-const MAX_VISITORS := 600
 const BASE_CAP := 15
 const CAP_PER_WOW := 14.0
 const BASE_RATE := 0.04
@@ -90,7 +89,8 @@ static func entrance_open() -> bool:
 	return map.in_bounds(map.entrance_cell) and map.visitor_graph.has_point(map.idx_v(map.entrance_cell))
 
 
-## Attraction, guest cap and arrival rate, with what goes into them.
+## Attraction, the day guests it draws at once ("cap": the only limit on guest
+## numbers) and the arrival rate, with what goes into them.
 static func report() -> Dictionary:
 	var dinos: Array = []   # [name, wow, note]
 	var base := 0.0
@@ -125,7 +125,7 @@ static func report() -> Dictionary:
 	return {
 		"dinos": dinos, "base": base, "species": species, "variety": variety,
 		"attraction": attraction,
-		"cap": mini(MAX_VISITORS, BASE_CAP + int(attraction * CAP_PER_WOW)),
+		"cap": BASE_CAP + int(attraction * CAP_PER_WOW),
 		"rating_f": rating_f, "price_f": price_f, "storm_f": storm_f,
 		"rate": (BASE_RATE + attraction * RATE_PER_WOW) * rating_f * price_f * storm_f,
 	}

@@ -208,7 +208,7 @@ func _process(delta: float) -> void:
 	if dead:
 		_dead_time += dt
 		model.animate(dt, 0.0, false, 0.0, false)
-		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * 1.5:
+		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * 0.75:
 			remove()
 		return
 	_update_needs(dt)
@@ -434,8 +434,8 @@ func _decide() -> void:
 		return
 	if comfort < 0.3 and growth > 0.6 and randf() < float(data["aggression"]) * 0.25 + 0.04 and _start_rampage():
 		return
-	# The biggest animals lean on ordinary fence about once a day, content or not
-	# (a decision comes every 0.7 s or so: about 340 a day).
+	# The biggest animals lean on ordinary fence about twice a day, content or not
+	# (a decision comes every 0.7 s or so: about 690 a day).
 	if needs_high_fence() and growth > 0.6 and randf() < 1.0 / 340.0 and in_weak_pen() and _start_rampage(true):
 		return
 	if state == State.WANDER and not _route.is_empty():

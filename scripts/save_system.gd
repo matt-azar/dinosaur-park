@@ -6,7 +6,8 @@ extends RefCounted
 
 const DIR := "user://saves"
 ## 2: the Resort Hotel grew to 8 x 6; version 1 resorts load as "resort_small".
-const VERSION := 2
+## 3: the day went from 240 to 480 game-seconds (Game.DAY_LENGTH).
+const VERSION := 3
 const SLOTS: Array[String] = ["slot1", "slot2", "slot3", "quick"]
 
 
@@ -60,6 +61,9 @@ static func read(slot: String) -> Dictionary:
 	var version := int(d.get("version", 0))
 	if version == 1:
 		_migrate_v1(d)
+		version = 2
+	if version == 2:
+		_migrate_v2(d)
 	elif version != VERSION:
 		return {}
 	return d
@@ -76,6 +80,22 @@ static func _migrate_v1(d: Dictionary) -> void:
 	if prices.has("resort"):
 		prices["resort_small"] = prices["resort"]
 		prices.erase("resort")
+	d["version"] = VERSION
+
+
+## Version 2 saves were made with a day half as long (they have no
+## "day_length"). Day numbers, money, prices and everything timed in
+## game-seconds stay as they were; the grass and garden clocks, kept as moments
+## in days, are moved by Grounds.from_dict (Game.loaded_day_length), and advice
+## the manager was keeping quiet about comes back sooner by the same measure.
+static func _migrate_v2(d: Dictionary) -> void:
+	var now := float(d.get("game", {}).get("day", 1)) + float(d.get("game", {}).get("day_time", 0.0))
+	var manager: Dictionary = d.get("manager", {})
+	for key: String in ["dismissed", "posted"]:
+		var times: Variant = manager.get(key, {})
+		if times is Dictionary:
+			for id: String in times:
+				times[id] = now - (now - float(times[id])) * 0.5
 	d["version"] = VERSION
 
 

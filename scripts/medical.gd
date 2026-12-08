@@ -32,7 +32,7 @@ const GUEST_DAYS_PER_EMERGENCY := 1000.0
 ## the park: the multipliers (age, heat, exhaustion, thirst), and nothing while
 ## they are indoors or riding. Dividing by it makes the rate above come out
 ## true for the park as a whole. Measured: `--disperse` prints it (EMERGENCIES).
-const MEAN_RISK := 1.1
+const MEAN_RISK := 1.2
 ## Chance that a guest who flees a loose dinosaur collapses in the fright.
 const FRIGHT_CHANCE := 0.05
 ## Chance a guest attacked by a dinosaur survives the first blow, badly hurt.

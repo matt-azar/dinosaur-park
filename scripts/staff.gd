@@ -23,7 +23,7 @@ const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2, "hq": 1}
 const CLEANERS_PER_HUT := 2
 ## A day's pay for one person, for kinds whose building has no "salaries"
 ## (otherwise a person costs the building's salaries / its crew).
-const WAGES := {"tour": 120}
+const WAGES := {"tour": 240}
 const ROLE_NAMES := {"ranger": "Rangers", "maintenance": "Mechanics", "tour": "Tour drivers",
 	"bus_depot": "Bus drivers", "cleaning": "Cleaners", "landscaping": "Landscapers", "guest_services": "Guest services", "hq": "Park manager"}
 ## What fewer of them means, for the Staff window.
@@ -194,9 +194,9 @@ func _posts(kind: String) -> Dictionary:
 
 # --- Guest services -------------------------------------------------------------
 
-## Game-seconds between reports: twice a day per employee.
+## Game-seconds between reports: four times a day per employee.
 func report_interval() -> float:
-	return Game.DAY_LENGTH / (2.0 * maxf(1.0, employed("guest_services")))
+	return Game.DAY_LENGTH / (4.0 * maxf(1.0, employed("guest_services")))
 
 
 func _update_report(dt: float) -> void:

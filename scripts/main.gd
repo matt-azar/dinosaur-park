@@ -57,6 +57,7 @@ extends Node3D
 ##   --disperse[=N]      print how far guests spread from the entrance (each day, and an average after N frames)
 ##   --medtest           with --demo: guest emergencies treated by a First Aid Clinic and by the helicopter
 ##   --partytest         with --demo: thousands of parties rolled: couples and parents are a man and a woman, friends have different surnames
+##   --migratetest       with --load=SLOT of a save from the 240-second day: it loads into the 480-second day unchanged and saves as the new version
 ##   --hotkeytest        build-tool hotkeys: R rotates while placing, else picks the Road tool; walk-mode R toggles running
 ##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
 ##   --stafftest         with --demo: staff counts change wages and service, survive saving; sandbox grants land in Grants
@@ -1052,7 +1053,7 @@ func _ready() -> void:
 		Game.post("Welcome! Start by choosing where to build your park entrance. R rotates it.", "good")
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
-	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest"):
+	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest"):
 		add_child(GuestTests.new(self, _args))
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):

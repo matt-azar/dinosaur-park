@@ -734,7 +734,7 @@ func _a_needs(q: Dictionary) -> Dictionary:
 	if rows.is_empty():
 		text = "Guests are finding food, drink, restrooms and seats when they need them: no complaints to speak of."
 	else:
-		text = "Of the last %s, %s. A guest walks only about 340 m in a whole day, so these want to be every 60 to 80 m of path." % [_n(Game.feedback.size(), "guest"), _join(rows)]
+		text = "Of the last %s, %s. A guest walks only a few hundred metres in a whole day, so these want to be every 60 to 80 m of path." % [_n(Game.feedback.size(), "guest"), _join(rows)]
 	if type != "" and Game.BUILDINGS.has(type):
 		text += " We have %s." % _n(Game.count_buildings_of_type(type), _name_of(type), _name_of(type).trim_suffix("s") + "s")
 	var advice := _advice(["amenity:" + (only if NEED_THOUGHTS.has(only) else "")])
@@ -1051,7 +1051,7 @@ func _a_buses(_q2: Dictionary) -> Dictionary:
 	var stops := Game.count_buildings("bus_stop")
 	if depots == 0:
 		var id := Game.tech_for("bus_depot")
-		var text := "We run no bus. Guests on foot cover only about 340 m in a day, so on a big park a Bus Depot and two or more Bus Stops get them to the far side."
+		var text := "We run no bus. Guests on foot cover only a few hundred metres in a day, so on a big park a Bus Depot and two or more Bus Stops get them to the far side."
 		if id != "" and not Game.research.unlocked.has(id):
 			text += " It needs the %s project first." % Game.TECH[id]["name"]
 		return _say(text, {}, _advice(["build:bus"]))
@@ -1080,7 +1080,7 @@ func _a_how_excite(_q2: Dictionary) -> Dictionary:
 
 
 func _a_how_needs(_q2: Dictionary) -> Dictionary:
-	return _say("Guests get hungry, thirsty and tired and need restrooms, and a guest on foot covers only about 340 m in a whole day. So put food, drink, seats and restrooms every 60 to 80 m of path, not all by the gate. "
+	return _say("Guests get hungry, thirsty and tired and need restrooms, and a guest on foot covers only a few hundred metres in a whole day. So put food, drink, seats and restrooms every 60 to 80 m of path, not all by the gate. "
 		+ "They come in parties and the party goes at the pace of its worst need. They head for exhibits they haven't seen, weighing how far it is and how crowded. A bus network makes far places count as nearer.")
 
 

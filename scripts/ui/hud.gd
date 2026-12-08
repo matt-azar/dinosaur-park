@@ -1520,7 +1520,7 @@ func guests_tooltip() -> String:
 	var lines: Array[String] = []
 	var day_guests := Game.day_visitors()
 	lines.append("Guests in the park: %d (%d on a day ticket, %d staying at a resort)" % [Game.visitors.size(), day_guests, Game.visitors.size() - day_guests])
-	lines.append("Day guests your dinosaurs draw at once: about %d%s" % [int(r["cap"]), " (all the gate lets in at once)" if int(r["cap"]) >= ParkSim.MAX_VISITORS else ""])
+	lines.append("Day guests your dinosaurs draw at once: about %d" % int(r["cap"]))
 	if not ParkSim.entrance_open():
 		lines.append("No guests can arrive: build the park entrance first.")
 		return "\n".join(lines)

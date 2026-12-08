@@ -30,11 +30,11 @@ signal show_requested(show: Dictionary)
 ## The advice list changed (review, dismissal, action).
 signal changed
 
-## Game-seconds between reviews: three park hours (a day is 16).
+## Game-seconds between reviews: an hour and a half of the park's 16-hour day.
 const REVIEW := 45.0
 const MAX_ITEMS := 7
-const DISMISS_DAYS := 2.0
-const POST_DAYS := 1.0
+const DISMISS_DAYS := 1.0
+const POST_DAYS := 0.5
 const POSTS_PER_REVIEW := 2
 ## Days a piece of advice stays quiet after its one-click action was applied, by kind.
 const SETTLE := {"fee": 1.5, "price": 1.0, "staff": 0.5, "research": 0.25, "dig": 0.25, "hatch": 0.25,
@@ -859,7 +859,7 @@ func _amenities(out: Array[Dictionary], said: Dictionary) -> void:
 		var where := ("the nearest is %d m away as the crow flies, further along the paths" % roundi(dist[best])) if dist[best] < 9000.0 else "there are none"
 		_add(out, "amenity:" + need, "build", 2 if far + none >= 0.15 else 1, (far + none) * 10.0 + guests * 0.1,
 			"Build %s here" % _a(bname),
-			"%s%d guests on these paths are in need of %s right now and %s. A guest covers only about 340 m in a whole day: put %s every 60-80 m along the busy paths." % [
+			"%s%d guests on these paths are in need of %s right now and %s. A guest with needs to see to covers only a few hundred metres in a day: put %s every 60-80 m along the busy paths." % [
 				said_text, guests, info["what"], where, info["what"]],
 			{}, _show(cell, _tool(type)))
 
@@ -953,7 +953,7 @@ func _buses(out: Array[Dictionary], said: Dictionary) -> void:
 			far = maxf(far, float(said.get(k, 0.0)))
 		if far >= 0.15:
 			_add(out, "build:bus", "build", 1, far * 5.0, "Run a park bus",
-				"Guests on foot cover only about 340 m a day, and %d%% are missing out because things are too far. A Bus Depot and two or more Bus Stops (each by a path and a road) take them across the park." % _pct(far),
+				"Guests on foot cover only a few hundred metres a day, and %d%% are missing out because things are too far. A Bus Depot and two or more Bus Stops (each by a path and a road) take them across the park." % _pct(far),
 				{}, _show(ParkMap.NO_CELL, _tool("bus_depot")))
 
 
@@ -1033,7 +1033,7 @@ func _research_advice(out: Array[Dictionary], said: Dictionary, lost: Dictionary
 					for k: String in ["far_food", "far_drink", "far_restroom", "far_seat", "few_dinos"]:
 						far = maxf(far, float(said.get(k, 0.0)))
 					s = 1.5 + far * 4.0
-					why = "Guests walk only about 340 m a day, so a park this big needs a bus to get them to its far side."
+					why = "Guests walk only a few hundred metres a day, so a park this big needs a bus to get them to its far side."
 			"hospitality":
 				if guests >= 120:
 					s = 1.2

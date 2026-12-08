@@ -15,7 +15,14 @@ const CELL := 2.0           # metres per grid cell
 const MAP_SIZES: Array[int] = [128, 192, 256, 384]
 const MAP_SIZE_NAMES: Array[String] = ["Small (256 m)", "Medium (384 m)", "Large (512 m)", "Huge (768 m)"]
 const WATER_LEVEL := 0.0
-const DAY_LENGTH := 240.0   # game-seconds per in-game day
+## Game-seconds per in-game day. It was 240 until guests were found to run out
+## of day before they reached the far side of a big park; everything counted
+## per day (upkeep, wages, research and dig times, growth, breakdowns) was
+## re-tuned with it so that a minute of play costs and yields what it did.
+## Saves from the shorter day are converted on loading (SaveSystem._migrate_v2
+## and `loaded_day_length`).
+const DAY_LENGTH := 480.0
+const OLD_DAY_LENGTH := 240.0
 
 # --- Balance -----------------------------------------------------------------
 const START_MONEY := 250000
@@ -32,11 +39,11 @@ const COST_CAUSEWAY := 90      # per cell of the line
 const COST_FENCE := 60
 const COST_TREE := 25
 const COST_TERRAIN := 10
-const DINO_UPKEEP := 120       # per dinosaur per day
+const DINO_UPKEEP := 240       # per dinosaur per day
 const HATCH_GENOME := 0.5      # genome needed before a species can be hatched
 const INCUBATION := 30.0       # game-seconds for an egg
 const DAYS_PER_YEAR := 365.0
-const GROW_DAYS := 2.0         # days for a hatchling to reach adult size
+const GROW_DAYS := 1.0         # days for a hatchling to reach adult size
 const LAB_TIME := 18.0         # game-seconds for one lab to process one fossil
 const ENTRANCE_MOVE_COST := 1000
 const MOVE_COST := 500
@@ -137,99 +144,99 @@ const BUILDINGS := {
 	},
 	"food_stand": {
 		"name": "Food Stand", "kind": "shop", "serves": "hunger", "price": 12,
-		"cost": 2500, "upkeep": 150, "size": Vector2i(2, 2), "color": Color(0.85, 0.42, 0.2),
+		"cost": 2500, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.85, 0.42, 0.2),
 		"desc": "Feeds hungry guests and earns money. Must touch a path.",
 	},
 	"restroom": {
 		"name": "Restrooms", "kind": "shop", "serves": "bladder", "price": 0,
-		"cost": 1500, "upkeep": 100, "size": Vector2i(2, 2), "color": Color(0.3, 0.52, 0.78),
+		"cost": 1500, "upkeep": 200, "size": Vector2i(2, 2), "color": Color(0.3, 0.52, 0.78),
 		"desc": "Guests get unhappy without one. Must touch a path.",
 	},
 	# Medical care (guests' emergencies: see Medical).
 	"first_aid": {
-		"name": "First Aid Clinic", "kind": "clinic", "serves": "first_aid", "salaries": 350,
-		"cost": 4000, "upkeep": 100, "size": Vector2i(3, 2), "color": Color(0.2, 0.55, 0.38),
+		"name": "First Aid Clinic", "kind": "clinic", "serves": "first_aid", "salaries": 700,
+		"cost": 4000, "upkeep": 200, "size": Vector2i(3, 2), "color": Color(0.2, 0.55, 0.38),
 		"desc": "A paramedic in a buggy treats guests who are taken ill or hurt within about 180 m, and brings serious cases back here; guests close by are helped in on foot. Without help in time, guests think much the worse of the park. Must touch a path.",
 	},
 	"helipad": {
-		"name": "Emergency Helipad", "kind": "helipad", "salaries": 900,
-		"cost": 22000, "upkeep": 250, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
+		"name": "Emergency Helipad", "kind": "helipad", "salaries": 1800,
+		"cost": 22000, "upkeep": 500, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
 		"desc": "An air ambulance with a ranger aboard. It flies seriously ill or injured guests to your First Aid Clinic (or to the mainland), reaching anywhere in the park in moments, and between emergencies flies to loose dinosaurs far faster than a jeep: the ranger darts them from the air and it lifts them home.",
 	},
 	"souvenir_shop": {
 		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 20,
-		"cost": 3500, "upkeep": 150, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
+		"cost": 3500, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
 		"desc": "Excited guests buy souvenirs here. Must touch a path.",
 	},
 	"drinks_stand": {
 		"name": "Drinks Stand", "kind": "shop", "serves": "thirst", "price": 6,
-		"cost": 1800, "upkeep": 90, "size": Vector2i(1, 1), "color": Color(0.3, 0.7, 0.85),
+		"cost": 1800, "upkeep": 180, "size": Vector2i(1, 1), "color": Color(0.3, 0.7, 0.85),
 		"desc": "Sells cold drinks to thirsty guests. Must touch a path.",
 	},
 	"restaurant": {
 		"name": "Restaurant", "kind": "shop", "serves": "meal", "price": 30, "also": ["bladder"],
-		"cost": 7000, "upkeep": 350, "size": Vector2i(3, 2), "color": Color(0.75, 0.25, 0.22),
+		"cost": 7000, "upkeep": 700, "size": Vector2i(3, 2), "color": Color(0.75, 0.25, 0.22),
 		"desc": "A sit-down meal: fills guests up, quenches thirst and rests tired feet. Its restrooms are open to any guest. Must touch a path.",
 	},
 	"picnic_area": {
 		"name": "Picnic Area", "kind": "rest", "serves": "rest", "price": 0,
-		"cost": 800, "upkeep": 20, "size": Vector2i(2, 2), "color": Color(0.55, 0.38, 0.22),
+		"cost": 800, "upkeep": 40, "size": Vector2i(2, 2), "color": Color(0.55, 0.38, 0.22),
 		"desc": "Benches and tables where tired guests sit down for free. Must touch a path.",
 	},
 	"garden": {
 		"name": "Fountain Garden", "kind": "decor",
-		"cost": 1200, "upkeep": 30, "size": Vector2i(2, 2), "color": Color(0.85, 0.4, 0.6),
+		"cost": 1200, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.85, 0.4, 0.6),
 		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Must touch a path.",
 	},
 	"fossil_museum": {
 		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 15,
-		"cost": 12000, "upkeep": 450, "size": Vector2i(3, 3), "color": Color(0.8, 0.72, 0.55),
+		"cost": 12000, "upkeep": 900, "size": Vector2i(3, 3), "color": Color(0.8, 0.72, 0.55),
 		"desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must touch a path.",
 	},
 	"resort": {
 		"name": "Resort Hotel", "kind": "resort", "serves": "room", "price": 250, "rooms": 48,
 		# Open to every guest, not just those staying: its restaurant, restrooms and lounge.
 		"also": ["meal", "bladder", "rest"], "meal_price": 30,
-		"cost": 90000, "upkeep": 3000, "salaries": 1000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
+		"cost": 90000, "upkeep": 6000, "salaries": 2000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
 		"desc": "A grand hotel round a pool courtyard: 48 rooms, booked by the party and paid per night, so happy guests stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms. Must touch a path.",
 	},
 	# The first, smaller hotel: no longer built, kept so older parks still load.
 	"resort_small": {
 		"name": "Small Resort Hotel", "kind": "resort", "serves": "room", "price": 250, "rooms": 16, "hidden": true,
 		"also": ["meal", "bladder", "rest"], "meal_price": 30,
-		"cost": 40000, "upkeep": 1200, "salaries": 400, "size": Vector2i(4, 3), "color": Color(0.35, 0.55, 0.7),
+		"cost": 40000, "upkeep": 2400, "salaries": 800, "size": Vector2i(4, 3), "color": Color(0.35, 0.55, 0.7),
 		"desc": "Happy guests may book rooms (paid per night) to stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms.",
 	},
 	"viewing_platform": {
 		"name": "Viewing Platform", "kind": "viewing",
-		"cost": 1200, "upkeep": 40, "size": Vector2i(1, 1), "color": Color(0.6, 0.45, 0.3),
+		"cost": 1200, "upkeep": 80, "size": Vector2i(1, 1), "color": Color(0.6, 0.45, 0.3),
 		"desc": "Guests on the path beside it enjoy dinosaurs twice as much.",
 	},
 	"viewing_tower": {
 		"name": "Viewing Tower", "kind": "tower", "serves": "view",
 		"view": {"range": 70.0, "bonus": 2.5, "height": 9.0, "time": 15.0},
-		"cost": 9000, "upkeep": 120, "size": Vector2i(3, 3), "color": Color(0.35, 0.55, 0.6),
+		"cost": 9000, "upkeep": 240, "size": Vector2i(3, 3), "color": Color(0.35, 0.55, 0.6),
 		"desc": "A lift up to a roofed deck 9 m high: guests see dinosaurs up to 70 m away and enjoy them 2.5 times as much. Must touch a path.",
 	},
 	"viewing_dome": {
 		"name": "Viewing Dome", "kind": "dome",
-		"cost": 15000, "upkeep": 200, "size": Vector2i(3, 3), "color": Color(0.55, 0.7, 0.75),
+		"cost": 15000, "upkeep": 400, "size": Vector2i(3, 3), "color": Color(0.55, 0.7, 0.75),
 		"desc": "A glass dome inside an enclosure, reached by a tunnel from a Dome Entrance outside the fence (within 30 tiles). Guests see the animals face to face, three times as thrilling.",
 	},
 	"dome_entrance": {
 		"name": "Dome Entrance", "kind": "dome_entrance", "serves": "view",
 		"view": {"range": 40.0, "bonus": 3.0, "height": 1.5, "time": 20.0},
-		"cost": 2500, "upkeep": 40, "size": Vector2i(1, 2), "color": Color(0.55, 0.7, 0.75),
+		"cost": 2500, "upkeep": 80, "size": Vector2i(1, 2), "color": Color(0.55, 0.7, 0.75),
 		"desc": "Stairs down to the tunnel that leads to the nearest Viewing Dome (within 30 tiles). Must touch a path.",
 	},
 	"shelter": {
 		"name": "Storm Shelter", "kind": "shelter",
-		"cost": 1500, "upkeep": 30, "size": Vector2i(2, 2), "color": Color(0.35, 0.5, 0.4),
+		"cost": 1500, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.35, 0.5, 0.4),
 		"desc": "Keeps nearby guests happy during storms. Must touch a path.",
 	},
 	"tour_station": {
 		"name": "Safari Tour Station", "kind": "tour", "serves": "tour", "price": 25,
-		"cost": 5000, "upkeep": 250, "size": Vector2i(2, 2), "color": Color(0.9, 0.7, 0.2),
+		"cost": 5000, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.9, 0.7, 0.2),
 		"desc": "Runs jeep tours along tour track, even through enclosures. Must touch a path and tour track.",
 	},
 	"balloon_field": {
@@ -237,95 +244,95 @@ const BUILDINGS := {
 		# Seen from the balloon (Balloon.eye) while it is aloft; "balloon": basket places in parties, cruising height.
 		"view": {"range": 95.0, "bonus": 2.5, "height": 28.0, "time": 60.0},
 		"balloon": {"parties": 3, "altitude": 28.0},
-		"cost": 14000, "upkeep": 300, "salaries": 250, "size": Vector2i(4, 4), "color": Color(0.8, 0.3, 0.2),
+		"cost": 14000, "upkeep": 600, "salaries": 500, "size": Vector2i(4, 4), "color": Color(0.8, 0.3, 0.2),
 		"desc": "A hot air balloon that lifts a basket of guests (up to 3 parties, ticket per person) 28 m up and drifts out over the nearest dinosaurs and back: they see animals up to 95 m away, 2.5 times as thrilling. Must touch a path.",
 	},
 	"herbivore_feeder": {
 		"name": "Herbivore Feeder", "kind": "feeder", "diet": "herbivore",
-		"cost": 1500, "upkeep": 120, "size": Vector2i(1, 1), "color": Color(0.85, 0.75, 0.3),
+		"cost": 1500, "upkeep": 240, "size": Vector2i(1, 1), "color": Color(0.85, 0.75, 0.3),
 		"desc": "Feeds plant-eaters in the same enclosure.",
 	},
 	"carnivore_feeder": {
 		"name": "Livestock Feeder", "kind": "feeder", "diet": "carnivore",
-		"cost": 2500, "upkeep": 250, "size": Vector2i(2, 2), "color": Color(0.5, 0.3, 0.25),
+		"cost": 2500, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.5, 0.3, 0.25),
 		"desc": "Feeds meat-eaters in the same enclosure.",
 	},
 	"fossil_lab": {
 		"name": "Fossil Lab", "kind": "lab",
-		"cost": 8000, "upkeep": 350, "size": Vector2i(2, 2), "color": Color(0.75, 0.8, 0.85),
+		"cost": 8000, "upkeep": 700, "size": Vector2i(2, 2), "color": Color(0.75, 0.8, 0.85),
 		"desc": "Turns fossils from expeditions into genome progress. More labs work faster.",
 	},
 	"hatchery": {
 		"name": "Hatchery", "kind": "hatchery",
-		"cost": 10000, "upkeep": 400, "size": Vector2i(2, 2), "color": Color(0.85, 0.85, 0.7),
+		"cost": 10000, "upkeep": 800, "size": Vector2i(2, 2), "color": Color(0.85, 0.85, 0.7),
 		"desc": "Incubates dinosaur eggs, two at a time.",
 	},
 	"ranger_station": {
-		"name": "Ranger Station", "kind": "ranger", "salaries": 500,
-		"cost": 6000, "upkeep": 150, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.3),
+		"name": "Ranger Station", "kind": "ranger", "salaries": 1000,
+		"cost": 6000, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.3),
 		"desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones.",
 	},
 	"cleaning_hut": {
-		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 300,
-		"cost": 2000, "upkeep": 50, "size": Vector2i(2, 2), "color": Color(0.35, 0.6, 0.85),
+		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 600,
+		"cost": 2000, "upkeep": 100, "size": Vector2i(2, 2), "color": Color(0.35, 0.6, 0.85),
 		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner looks after 45 more; beyond that litter builds up and upsets guests. Must touch a path.",
 	},
 	"bus_depot": {
-		"name": "Bus Depot", "kind": "bus_depot", "salaries": 400,
-		"cost": 6000, "upkeep": 150, "size": Vector2i(4, 2), "color": Color(0.2, 0.45, 0.75),
+		"name": "Bus Depot", "kind": "bus_depot", "salaries": 800,
+		"cost": 6000, "upkeep": 300, "size": Vector2i(4, 2), "color": Color(0.2, 0.45, 0.75),
 		"desc": "Houses a park bus that runs round your Bus Stops in turn (build at least two), so guests can reach the far side of a big park. Must touch a road.",
 	},
 	"bus_stop": {
 		"name": "Bus Stop", "kind": "bus_stop",
-		"cost": 400, "upkeep": 10, "size": Vector2i(2, 1), "color": Color(0.2, 0.45, 0.75),
+		"cost": 400, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.2, 0.45, 0.75),
 		"desc": "Where guests catch the park bus. Build two or more, each touching both a path and a road, and a Bus Depot. Guests take the bus when it saves them a long walk.",
 	},
 	"maintenance": {
-		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 600,
-		"cost": 5000, "upkeep": 150, "size": Vector2i(3, 2), "color": Color(0.85, 0.55, 0.15),
+		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 1200,
+		"cost": 5000, "upkeep": 300, "size": Vector2i(3, 2), "color": Color(0.85, 0.55, 0.15),
 		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours.",
 	},
 	"landscaping_shed": {
-		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 240,
-		"cost": 2500, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.36, 0.56, 0.26),
+		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 480,
+		"cost": 2500, "upkeep": 120, "size": Vector2i(2, 2), "color": Color(0.36, 0.56, 0.26),
 		"desc": "Two landscapers mow the grass beside the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Must touch a path.",
 	},
 	"guest_office": {
-		"name": "Guest Services Office", "kind": "guest_services", "salaries": 300,
-		"cost": 3000, "upkeep": 80, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
+		"name": "Guest Services Office", "kind": "guest_services", "salaries": 600,
+		"cost": 3000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
 		"desc": "Two staff ask guests about their visit and write the Feedback report: what guests think and where the park loses stars. Without one you only see the rating. Must touch a path.",
 	},
 	# The park manager's office (Manager): one per park.
 	"park_hq": {
-		"name": "Park Headquarters", "kind": "hq", "salaries": 1000, "unique": true,
-		"cost": 40000, "upkeep": 80, "size": Vector2i(3, 3), "color": Color(0.55, 0.3, 0.22),
+		"name": "Park Headquarters", "kind": "hq", "salaries": 2000, "unique": true,
+		"cost": 40000, "upkeep": 160, "size": Vector2i(3, 3), "color": Color(0.55, 0.3, 0.22),
 		"desc": "Offices for a park manager, who goes over the accounts, guest feedback, staff, fences, dinosaurs and research every few hours and advises you what to change (Manager window, N). Simple fixes such as a price or a fence upgrade are one click. One per park. Must touch a path.",
 	},
 }
 
 const DIG_SITES := {
 	"ashfall": {
-		"name": "Ashfall Badlands", "cost": 3000, "days": 0.5, "finds": Vector2i(2, 3),
+		"name": "Ashfall Badlands", "cost": 3000, "days": 0.25, "finds": Vector2i(2, 3),
 		"species": {"triceratops": 3, "stegosaurus": 2, "edmontosaurus": 1},
 	},
 	"kestrel": {
-		"name": "Kestrel Ridge Quarry", "cost": 4500, "days": 0.7, "finds": Vector2i(2, 4),
+		"name": "Kestrel Ridge Quarry", "cost": 4500, "days": 0.35, "finds": Vector2i(2, 4),
 		"species": {"allosaurus": 3, "stegosaurus": 2, "deinonychus": 1},
 	},
 	"saltmarsh": {
-		"name": "Saltmarsh Flats", "cost": 5000, "days": 0.8, "finds": Vector2i(2, 4),
+		"name": "Saltmarsh Flats", "cost": 5000, "days": 0.4, "finds": Vector2i(2, 4),
 		"species": {"deinonychus": 3, "triceratops": 1, "brachiosaurus": 1},
 	},
 	"redmesa": {
-		"name": "Red Mesa Basin", "cost": 8000, "days": 1.0, "finds": Vector2i(3, 4),
+		"name": "Red Mesa Basin", "cost": 8000, "days": 0.5, "finds": Vector2i(3, 4),
 		"species": {"brachiosaurus": 3, "allosaurus": 2},
 	},
 	"amberdelta": {
-		"name": "Amber Delta Sandstones", "cost": 10000, "days": 1.2, "finds": Vector2i(3, 4),
+		"name": "Amber Delta Sandstones", "cost": 10000, "days": 0.6, "finds": Vector2i(3, 4),
 		"species": {"spinosaurus": 3, "deinonychus": 1, "edmontosaurus": 1},
 	},
 	"coldwater": {
-		"name": "Coldwater Coulee", "cost": 12000, "days": 1.3, "finds": Vector2i(3, 5),
+		"name": "Coldwater Coulee", "cost": 12000, "days": 0.65, "finds": Vector2i(3, 5),
 		"species": {"tyrannosaurus": 3, "triceratops": 2, "edmontosaurus": 1},
 	},
 }
@@ -335,43 +342,43 @@ const DIG_SITES := {
 ## "unlocks" holds building types and tool names ("track"); "needs" lists
 ## projects that must be finished first. One project runs at a time.
 const TECH := {
-	"guest_services": {"name": "Guest Services", "cost": 4000, "days": 0.5,
+	"guest_services": {"name": "Guest Services", "cost": 4000, "days": 0.25,
 		"unlocks": ["souvenir_shop", "garden", "shelter"],
 		"desc": "Gift shops, gardens and storm shelters for a more comfortable visit."},
-	"sanitation": {"name": "Sanitation", "cost": 3000, "days": 0.4,
+	"sanitation": {"name": "Sanitation", "cost": 3000, "days": 0.2,
 		"unlocks": ["cleaning_hut"],
 		"desc": "Cleaning crews to keep the paths tidy as the crowds grow."},
-	"engineering": {"name": "Engineering", "cost": 5000, "days": 0.6,
+	"engineering": {"name": "Engineering", "cost": 5000, "days": 0.3,
 		"unlocks": ["maintenance", "road", "bridge_foot", "bridge_road", "causeway"],
 		"desc": "Mechanics to mend fences and fix broken-down buildings; service roads, bridges and causeways."},
-	"catering": {"name": "Catering", "cost": 8000, "days": 0.8, "needs": ["guest_services"],
+	"catering": {"name": "Catering", "cost": 8000, "days": 0.4, "needs": ["guest_services"],
 		"unlocks": ["restaurant"],
 		"desc": "Sit-down restaurants: a full meal, a drink and a rest in one stop."},
-	"safari": {"name": "Safari Tours", "cost": 8000, "days": 0.8, "needs": ["engineering"],
+	"safari": {"name": "Safari Tours", "cost": 8000, "days": 0.4, "needs": ["engineering"],
 		"unlocks": ["tour_station", "track"],
 		"desc": "Jeep tours that drive guests right through the enclosures."},
-	"exhibits": {"name": "Exhibits", "cost": 10000, "days": 1.0, "needs": ["guest_services"],
+	"exhibits": {"name": "Exhibits", "cost": 10000, "days": 0.5, "needs": ["guest_services"],
 		"unlocks": ["fossil_museum", "viewing_tower"],
 		"desc": "A fossil museum that thrills guests even in a park with few dinosaurs, and a viewing tower that sees across a whole enclosure."},
-	"ballooning": {"name": "Ballooning", "cost": 9000, "days": 0.8, "needs": ["exhibits"],
+	"ballooning": {"name": "Ballooning", "cost": 9000, "days": 0.4, "needs": ["exhibits"],
 		"unlocks": ["balloon_field"],
 		"desc": "Hot air balloon rides: a basketful of guests drifts over the enclosures and sees the animals from above."},
-	"security": {"name": "Security", "cost": 12000, "days": 1.0, "needs": ["engineering"],
+	"security": {"name": "Security", "cost": 12000, "days": 0.5, "needs": ["engineering"],
 		"unlocks": ["high_fence"],
 		"desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus."},
-	"transit": {"name": "Transit", "cost": 10000, "days": 1.0, "needs": ["engineering"],
+	"transit": {"name": "Transit", "cost": 10000, "days": 0.5, "needs": ["engineering"],
 		"unlocks": ["bus_depot", "bus_stop"],
-		"desc": "A park bus: guests walk only about 340 m in a day, so a big park needs one to get them to its far side."},
-	"immersion": {"name": "Immersion", "cost": 15000, "days": 1.2, "needs": ["exhibits", "security"],
+		"desc": "A park bus: guests walk only a few hundred metres in a day, so a big park needs one to get them to its far side."},
+	"immersion": {"name": "Immersion", "cost": 15000, "days": 0.6, "needs": ["exhibits", "security"],
 		"unlocks": ["viewing_dome", "dome_entrance"],
 		"desc": "A glass viewing dome inside an enclosure, reached by tunnel: the most thrilling way to see the animals."},
-	"hospitality": {"name": "Hospitality", "cost": 20000, "days": 1.5, "needs": ["catering"],
+	"hospitality": {"name": "Hospitality", "cost": 20000, "days": 0.75, "needs": ["catering"],
 		"unlocks": ["resort"],
 		"desc": "A resort hotel where guests stay the night and spend well."},
-	"medical": {"name": "Medical Care", "cost": 3000, "days": 0.4,
+	"medical": {"name": "Medical Care", "cost": 3000, "days": 0.2,
 		"unlocks": ["first_aid"],
 		"desc": "First aid clinics with paramedics, for guests who are taken ill or hurt."},
-	"air_rescue": {"name": "Air Rescue", "cost": 15000, "days": 1.0, "needs": ["medical", "engineering"],
+	"air_rescue": {"name": "Air Rescue", "cost": 15000, "days": 0.5, "needs": ["medical", "engineering"],
 		"unlocks": ["helipad"],
 		"desc": "An emergency helipad and air ambulance: guests flown to care in moments, and rangers flown to loose dinosaurs."},
 }
@@ -498,7 +505,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{"id": "species3", "text": "Exhibit 3 different species", "reward": 8000},
 	{"id": "rating3", "text": "Reach a park rating of 3.0", "reward": 5000},
 	{"id": "guests100", "text": "Have 100 guests in the park at once", "reward": 10000},
-	{"id": "profit5k", "text": "Earn a daily operating profit of $5,000", "reward": 10000},
+	{"id": "profit5k", "text": "Earn a daily operating profit of $10,000", "reward": 10000},
 	{"id": "rating45", "text": "Reach a park rating of 4.5", "reward": 15000},
 	{"id": "species6", "text": "Exhibit 6 different species", "reward": 30000},
 	{"id": "species_all", "text": "Exhibit every species", "reward": 40000},
@@ -517,6 +524,9 @@ var crowding := 0.0          # guests per path tile
 var finance_today := {}      # category -> signed amount
 var finance_yesterday := {}
 var last_profit := 0
+## The day length of the save being loaded (older saves: OLD_DAY_LENGTH). State
+## kept as a moment in days (grass, garden care) is moved by `day_rescale`.
+var loaded_day_length := DAY_LENGTH
 var feedback: Array[Dictionary] = []   # last guests: {"h", "parts", "thoughts"}
 var tool_hint := ""
 ## Cells per side of the park being played (set when its terrain is made).
@@ -620,7 +630,7 @@ func to_dict() -> Dictionary:
 		"finance_today": finance_today, "finance_yesterday": finance_yesterday,
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
-		"prices": type_prices,
+		"prices": type_prices, "day_length": DAY_LENGTH,
 	}
 
 
@@ -628,6 +638,7 @@ func from_dict(d: Dictionary) -> void:
 	money = int(d.get("money", START_MONEY))
 	day = int(d.get("day", 1))
 	day_time = float(d.get("day_time", 0.3))
+	loaded_day_length = float(d.get("day_length", OLD_DAY_LENGTH))
 	entrance_fee = int(d.get("entrance_fee", START_FEE))
 	visitors_total = int(d.get("visitors_total", 0))
 	visitor_deaths = int(d.get("visitor_deaths", 0))
@@ -654,6 +665,13 @@ func _process(delta: float) -> void:
 		day_time -= 1.0
 		day += 1
 		_end_of_day()
+
+
+## A moment `at` (in days, as Game.day + Game.day_time) from a save made with
+## another day length, moved so that it is as long ago in game-seconds as it was.
+func day_rescale(at: float) -> float:
+	var now := float(day) + day_time
+	return now - (now - at) * loaded_day_length / DAY_LENGTH
 
 
 ## Converts a frame delta into simulation time (0 while paused).
@@ -908,7 +926,7 @@ func rating_advice() -> Array:
 			if int(pct.call(pair[0])) >= 5:
 				far.append("%s (%d%%)" % [pair[1], pct.call(pair[0])])
 		if not far.is_empty():
-			out.append([lost if wants.is_empty() else lost * 0.5, "Amenities: guests were on their way to these but it was too far, and they suffered before they got there: %s. A guest on foot covers only about 340 m in a whole day, so spread them out: something to eat, drink and sit on, and a restroom, every 60-80 m of path." % ", ".join(far)])
+			out.append([lost if wants.is_empty() else lost * 0.5, "Amenities: guests were on their way to these but it was too far, and they suffered before they got there: %s. A guest on foot with needs to see to covers only a few hundred metres in a day, so spread them out: something to eat, drink and sit on, and a restroom, every 60-80 m of path." % ", ".join(far)])
 			lost *= 0.5
 			if wants.is_empty():
 				lost = 0.0
@@ -938,7 +956,7 @@ func rating_advice() -> Array:
 		if int(pct.call("escape")) > 0:
 			bits.append("%d%% were frightened by an escaped dinosaur (stronger fences, a Ranger Station)" % pct.call("escape"))
 		if int(pct.call("dead_dino")) > 0:
-			bits.append("%d%% saw a dead dinosaur (carcasses lie for a day and a half: keep animals fed, watered and apart from predators)" % pct.call("dead_dino"))
+			bits.append("%d%% saw a dead dinosaur (carcasses lie for most of a day: keep animals fed, watered and apart from predators)" % pct.call("dead_dino"))
 		if int(pct.call("sick_dino")) > 0:
 			bits.append("%d%% saw a sick dinosaur (rangers treat them)" % pct.call("sick_dino"))
 		if int(pct.call("death")) > 0:

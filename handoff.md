@@ -165,7 +165,7 @@ Scripted parks after the changes, for reference (old in brackets):
 
 ### 3.2 Walking range: the case for buses
 
-- Guest speed 1.4 m/s (seniors 1.0), day 240 s, visits last 0.5-1.1 days.
+- Guest speed 1.4 m/s (seniors 1.0), day 240 s (480 s since section 10), visits last 0.5-1.1 days.
   A guest covers about 170-370 m in a whole visit, there and back.
 - Maps are 256 to 768 m a side. On the default 512 m map a guest who walks to
   the far side cannot get back in a day.
@@ -517,7 +517,7 @@ The last one runs the user's Day 73 park: copy `slot1.json` over `test.json`
 in the saves folder first (never write to `slot1`-`slot3` or `quick`; note
 that `--savetest` overwrites `test.json`). It is the best regression test
 for guest behaviour on a large park, and takes about ten minutes with 900
-guests. A day is 3,600 frames at `--speed=4`.
+guests. A day is 3,600 frames at `--speed=4` (7,200 since section 10).
 
 Reference results with the section 2 changes in place are appended below by
 the last runs (section 7).
@@ -738,11 +738,78 @@ costs alone, so their profit per day is not comparable; with a 600 day-guest
 ceiling (`ParkSim.MAX_VISITORS`) tickets per minute fell 32% at 480 s and
 resort and food income rose to make it up.
 
-Not done: the day is still 240 s. A full conversion to 480 s was written
-(daily costs and room rates x 2, research and growth days halved, ticket
-anchor $150, exercises re-timed, old saves converted) but stopped before it
-could be tuned or tested: a partial run on the user's park showed $36k-69k
-profit a day against $4k-16k before, so the ticket and room changes
-overshoot. It is kept as a patch outside the repository for whoever takes
-this on. Not run: 360 s, a larger walking budget, more buses, 480 s with the
-bus changes.
+Done since: see section 10. Not run: 360 s, a larger walking budget, more
+buses, 480 s with the bus changes.
+
+## 10. The 480-second day and no guest ceiling (2026-12-07)
+
+`Game.DAY_LENGTH` is 480 game-seconds and `ParkSim.MAX_VISITORS` is gone: the
+only limit on day guests is what the dinosaurs draw (`BASE_CAP` + attraction x
+`CAP_PER_WOW`), with resort guests on top.
+
+Scaled so that a minute of play costs what it did:
+
+- doubled: every building's `upkeep` and `salaries`, `DINO_UPKEEP`,
+  `Staff.WAGES`, breakdown and illness chances per day, the profit objective
+  ($10,000 a day);
+- halved: research and dig `days`, `Game.GROW_DAYS`, `Grounds.GROW_DAYS` and
+  `CARE_DAYS`, `Events.STORM_GAP_DAYS` (5 to 2) and `FIRST_STORM_DAY` (3 to
+  2), carcass time, `Manager.DISMISS_DAYS` and `POST_DAYS`, the guest
+  services report interval, exercise deadlines (5, 2, 4, 4, 5, 4 days to 3,
+  1, 2, 2, 3, 2; Storm Season's four storms fall in two days; Red Ink asks
+  for $5,000 a day);
+- left alone: everything timed in game-seconds (needs, walking, staff work,
+  incubation, lab time, weather), dinosaur lifespans (far longer than any
+  park), `Visitor.MAX_NIGHTS`, and the ticket and room prices. A first
+  version raised the ticket to $125-150 and doubled room rates; the user's
+  park then made $6k a minute against $1-4k before, so they went back. With
+  prices unchanged about a third fewer guests come through the gate in a
+  minute, each spends about twice as much inside, and more book rooms.
+- `Medical.GUEST_DAYS_PER_EMERGENCY` is still 1,000 (so emergencies are half
+  as frequent per minute of play); `MEAN_RISK` is 1.2 (guests are tired and
+  thirsty for more of a longer visit).
+
+Saves are version 3 and record `day_length`. A version 2 save loads through
+`SaveSystem._migrate_v2` (the manager's quiet periods) and
+`Grounds.from_dict` (grass and garden clocks, via `Game.day_rescale`); the
+day number, money, prices and research in progress are kept as they are.
+
+Measured (one run each, `--speed=8`; differences under about 10% are noise).
+
+User's park, three 480 s days from the old save (two whole days counted):
+
+| | 240 s day, 600 cap (four runs) | 480 s day, no cap |
+|---|---|---|
+| Day guests drawn at once | 600 (the cap) | 655 |
+| Guests in all | 880-1,030 | about 1,150 |
+| Income per day | $101k-114k | $218k |
+| Running costs per day | $97k | $195k |
+| Profit per day | $4k-17k | $23k |
+| Income per minute of play | $25.3k-28.5k | $27.2k |
+| Profit per minute of play | $1.1k-4.2k | $2.9k |
+| Day guests: median farthest point | 108-122 m | 140 m (147 m in the tuning run) |
+| Day guests who reached 250 m | 5-10% | 18% |
+| Day guests who saw the Tyrannosaurus | 4-12% (5% in the plain run) | 14% (22% in the tuning run, 21% in the six-day experiment) |
+| Rating (mean over the run) | 3.64-3.88 | about 3.6 |
+
+`--scratch`, nine days (starter park $29,325; the script buys more as money
+and days allow, and its purchases are gated by day number, so they come
+later in play time than before):
+
+| Day | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|
+| Profit, 240 s day | 92 | 4,074 | 8,644 | 8,580 | 12,496 | 20,910 | 16,798 | 17,320 | 14,970 |
+| Profit, 480 s day | 2,644 | 14,540 | 11,140 | 31,640 | 32,840 | 23,872 | 23,310 | 25,526 | 29,762 |
+
+The starter park is in profit from day 1 and has paid back its cost early on
+day 4 (about 25 minutes of play; it was day 5, about 19 minutes). Over the
+first 36 minutes of play it made about $76k against $104k before: the first
+quarter of an hour is level and the gap is the day-gated purchases.
+
+Not verified: each exercise was only checked to set up, fail and win
+(`--exercisetest`), not played, so the new deadlines and Red Ink's $5,000 are
+estimates; frame rate with the larger crowd was not measured (the draw rose
+from 600 to 655, which did not seem to need it; a park with more animals has
+no ceiling now); the user's save holds no grass data, so the grass-clock
+conversion in `Grounds.from_dict` ran on no real save (`--migratetest` checks
+the rest); emergencies came out at 3 in 2,250 guest-days, too few to judge.

@@ -40,6 +40,8 @@ func _process(delta: float) -> void:
 		_hotkey_test()
 	if _args.has("partytest") and _frame == 20:
 		_party_test()
+	if _args.has("migratetest") and _frame == 20:
+		_migrate_test()
 
 
 # --- Dispersal -----------------------------------------------------------------
@@ -528,4 +530,53 @@ func _party_test() -> void:
 	var ok := bad.is_empty() and couples > 0 and same_sex_pairs > 0 and int(kinds.get("friends", 0)) > 0
 	print("PARTYTEST %s (%d parties rolled, %.2f people each: %s; %d couples all one man and one woman; %d same-sex pairs, all friends with different surnames; %d guests brought in and checked; problems: %s)" % [
 		"PASS" if ok else "FAIL", rolls, float(people_n) / rolls, ", ".join(shares), couples, same_sex_pairs, spawned, bad])
+	get_tree().quit()
+
+
+# --- Old saves (--migratetest, with --load=SLOT of a version 2 save) -------------------
+# A save from the 240-second day loads into the 480-second one: same day
+# number, money and prices; the grass exactly as long as it was (its clock is
+# kept in days, which are now twice as long); and saving it again writes
+# version 3 with the new day length.
+
+func _migrate_test() -> void:
+	var slot := String(_args.get("load", ""))
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(SaveSystem.path(slot)))
+	if not raw is Dictionary:
+		print("MIGRATETEST FAIL (no save in slot '%s')" % slot)
+		get_tree().quit()
+		return
+	var old: Dictionary = raw
+	var og: Dictionary = old.get("game", {})
+	var old_len := float(og.get("day_length", Game.OLD_DAY_LENGTH))
+	var old_now := float(og.get("day", 1)) + float(og.get("day_time", 0.0))
+	# Mean grass length as the old game would have shown it (it took 4 days to grow then).
+	var old_grass := -1.0
+	var cut: Variant = (old.get("staff", {}) as Dictionary).get("grounds", {}).get("cut", "")
+	if cut is String and cut != "":
+		var a := Marshalls.base64_to_raw(String(cut)).to_float32_array()
+		var sum := 0.0
+		for x in a:
+			sum += clampf((old_now - x) / (Grounds.GROW_DAYS * Game.DAY_LENGTH / old_len), 0.0, 1.0)
+		old_grass = sum / maxf(1.0, a.size())
+	var grounds := Game.staff.grounds
+	var sum_now := 0.0
+	for b in grounds.cut_at.size():
+		sum_now += grounds.length(b)
+	var grass := sum_now / maxf(1.0, grounds.cut_at.size())
+	# The first frames of play move the clock a little: allow for that.
+	var same_grass := old_grass < 0.0 or absf(grass - old_grass) < 0.01
+	var kept := Game.day == int(og.get("day", 1)) and Game.entrance_fee == int(og.get("entrance_fee", 0)) and absi(Game.money - int(og.get("money", 0))) < 20000
+	var prices_kept := true
+	for k: String in og.get("prices", {}):
+		prices_kept = prices_kept and Game.price_of(k) == int(og["prices"][k])
+	SaveSystem.save("migrated")
+	var again := SaveSystem.read("migrated")
+	var raw2: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveSystem.path("migrated")))
+	var new_len := float((raw2.get("game", {}) as Dictionary).get("day_length", 0.0))
+	var ok := int(old.get("version", 0)) == 2 and is_equal_approx(old_len, Game.OLD_DAY_LENGTH) and is_equal_approx(Game.loaded_day_length, old_len) \
+		and kept and prices_kept and same_grass and int(raw2.get("version", 0)) == SaveSystem.VERSION and is_equal_approx(new_len, Game.DAY_LENGTH) and not again.is_empty()
+	print("MIGRATETEST %s (save version %d, day %.0f s -> loaded into a %.0f s day: day %d kept %s, ticket $%d, prices kept %s, %d buildings, %d dinosaurs; mean grass length %.3f then, %.3f now; saved again as version %d with day_length %.0f, reads back %s)" % [
+		"PASS" if ok else "FAIL", int(old.get("version", 0)), old_len, Game.DAY_LENGTH, Game.day, kept, Game.entrance_fee, prices_kept, Game.buildings.size(), Game.dinosaurs.size(),
+		old_grass, grass, int(raw2.get("version", 0)), new_len, not again.is_empty()])
 	get_tree().quit()
