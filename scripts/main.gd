@@ -572,6 +572,8 @@ func _bus_test() -> void:
 		var b := _place_with_road("bus_stop", far + Vector2i(2, 1), true)
 		_bus_goal = far + Vector2i(12, 0)
 		Game.test_state = {"stop_b": b != null}
+		# Staff the test route immediately, independent of the half-second staffing tick.
+		Game.staff.set_employed("bus_depot", 1)
 	elif _frame == 30:
 		var reach := map._visitor_reachable()
 		Game.test_state["reachable"] = reach.has(map.idx_v(_bus_goal))
@@ -2064,7 +2066,7 @@ func _balloon_test() -> void:
 		if bl != null:
 			s["alt"] = maxf(float(s["alt"]), bl._alt)
 			if Game.player.busy == "view":
-				s["pl_alt"] = maxf(float(s["pl_alt"]), Game.player.view_eye.y - field.position.y)
+				s["pl_alt"] = maxf(float(s["pl_alt"]), Game.player.eye().y - field.position.y)
 			if bl.riders.has(lead) and float(s["board"]) < 0.0:
 				s["board"] = lead.excitement
 				s["aboard"] = bl._aboard()

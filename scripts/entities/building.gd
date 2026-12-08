@@ -990,9 +990,9 @@ static func _m_balloon_field(mb: MeshBuilder, w: float, d: float, col: Color) ->
 ## Add a branch here for a new building type (and a _m_ function above).
 func _make_mesh() -> ArrayMesh:
 	if type in [
-		"entrance", "viewing_platform", "viewing_tower", "viewing_dome", "tour_station",
+		"entrance", "tour_station",
 		"fossil_museum", "herbivore_feeder", "carnivore_feeder", "food_stand", "drinks_stand",
-		"souvenir_shop", "restaurant", "restroom", "shelter", "hatchery", "fossil_lab",
+		"souvenir_shop", "restaurant", "shelter", "fossil_lab",
 		"ranger_station", "park_hq",
 	]:
 		return ParkArt.mesh(type)
@@ -1003,6 +1003,22 @@ func _make_mesh() -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	mb.ground_shade = true
 	match type:
+		"viewing_dome":
+			return RideModels.dome()
+		"viewing_platform", "viewing_tower":
+			return RideModels.deck(type == "viewing_tower")
+		"restroom":
+			mb.add_art(type, Transform3D.IDENTITY)
+			_sign(mb, _at(Vector3(0, 2.07, 1.60)), 0.54, 0.38, WOOD_DARK, Tex.SIGN_WC)
+		"hatchery":
+			mb.add_art(type, Transform3D.IDENTITY)
+			# A screened rooftop air handler for the incubation room.
+			mb.mat = Tex.S_METAL
+			_box(mb, Vector3(0, 2.52, 0), Vector3(3.32, 0.13, 3.05), WOOD_DARK)
+			_box(mb, Vector3(-0.32, 2.89, -0.30), Vector3(1.40, 0.63, 0.92), STEEL)
+			for i in 5:
+				_box(mb, Vector3(-0.32, 2.66 + i * 0.10, 0.17), Vector3(1.21, 0.045, 0.055), WOOD_DARK)
+			_sign(mb, _at(Vector3(-0.38, 2.12, 1.49)), 0.53, 0.34, WOOD_DARK, Tex.SIGN_EGG)
 		"first_aid":
 			_m_first_aid(mb, w, d, col)
 		"helipad":

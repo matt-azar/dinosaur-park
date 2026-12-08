@@ -244,6 +244,7 @@ class TexturedSurface:
 	var positions := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	var distant_indices := PackedInt32Array()
@@ -254,7 +255,14 @@ class TexturedSurface:
 		var normal_basis := xf.basis.inverse().transposed()
 		for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
 			positions.append(xf * point)
-			colors.append(tint)
+		if arrays[Mesh.ARRAY_COLOR] != null:
+			for col: Color in arrays[Mesh.ARRAY_COLOR]:
+				colors.append(col * tint)
+		else:
+			for i in arrays[Mesh.ARRAY_VERTEX].size():
+				colors.append(tint)
+		if arrays[Mesh.ARRAY_TEX_UV2] != null:
+			uv2.append_array(arrays[Mesh.ARRAY_TEX_UV2])
 		for normal: Vector3 in arrays[Mesh.ARRAY_NORMAL]:
 			normals.append((normal_basis * normal).normalized())
 		uv.append_array(arrays[Mesh.ARRAY_TEX_UV])
@@ -270,6 +278,8 @@ class TexturedSurface:
 		arrays[Mesh.ARRAY_VERTEX] = positions
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_TEX_UV] = uv
+		if not uv2.is_empty():
+			arrays[Mesh.ARRAY_TEX_UV2] = uv2
 		arrays[Mesh.ARRAY_COLOR] = colors
 		arrays[Mesh.ARRAY_INDEX] = indices
 		var lods := {}
@@ -285,13 +295,17 @@ static var _source_arrays := {}
 func add_art(key: String, xf: Transform3D, tint := Color.WHITE) -> void:
 	var model := ParkArt.mesh(key)
 	var material := model.surface_get_material(0)
-	if not _textured.has(material):
-		_textured[material] = TexturedSurface.new()
 	if not _source_arrays.has(key):
 		_source_arrays[key] = model.surface_get_arrays(0)
 	var arrays: Array = _source_arrays[key]
 	var distant: PackedInt32Array = model.get_meta("batch_lod", arrays[Mesh.ARRAY_INDEX])
-	_textured[material].append(arrays, distant, float(model.get_meta("lod_error", 0.0)), xf, tint)
+	add_textured(material, arrays, xf, distant, float(model.get_meta("lod_error", 0.0)), tint)
+
+
+func add_textured(material: Material, arrays: Array, xf: Transform3D, distant: PackedInt32Array, error := 0.0, tint := Color.WHITE) -> void:
+	if not _textured.has(material):
+		_textured[material] = TexturedSurface.new()
+	_textured[material].append(arrays, distant, error, xf, tint)
 
 
 ## Writes the accumulated surfaces into a new or reusable mesh.

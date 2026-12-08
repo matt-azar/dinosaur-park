@@ -3,8 +3,7 @@ extends RefCounted
 ## Textured park characters share one GPU-animated crowd mesh per saved type.
 ## UV carries the albedo atlas. UV2.x packs limb + 0.25 * influence, UV2.y
 ## is the knee/elbow height. COLOR.rgb masks shirt, trousers and skin tint.
-## COLOR.a stores half the hip/shoulder/neck height. CUSTOM0 is sampled sRGB
-## albedo for baking vehicle and building occupants into vertex-coloured meshes.
+## COLOR.a stores half the hip/shoulder/neck height. Static occupants keep their UVs and palette when their pose is baked.
 
 enum { UNI_NONE, UNI_RANGER, UNI_MECHANIC, UNI_CLEANER, UNI_DRIVER }
 
@@ -62,6 +61,7 @@ const MAX_TRIS := 1600
 const MAX_VERTS := 1100
 
 static var _meshes: Array[ArrayMesh] = []
+static var _posed_materials := {}
 static var _palette: ImageTexture
 
 
@@ -148,9 +148,8 @@ static func bake(mb: MeshBuilder, xf: Transform3D, type: int, look: Vector4i, se
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var rig: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 	var masks: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	var samples: PackedByteArray = arrays[Mesh.ARRAY_CUSTOM0]
-	var index: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var colors := PackedColorArray()
+	var packed := custom(0.0, 0.0, look)
+	var palette_uv := Vector2(packed.b, packed.a)
 	for i in verts.size():
 		var mask := masks[i]
 		var limb := floori(rig[i].x)
@@ -172,22 +171,19 @@ static func bake(mb: MeshBuilder, xf: Transform3D, type: int, look: Vector4i, se
 		var bend := knee * weight * (1.0 - smoothstep(rig[i].y - 0.035, rig[i].y + 0.035, v.y))
 		v = _rot_x(v, rig[i].y, bend)
 		n = _rot_x(n, 0.0, bend)
-		verts[i] = xf * _rot_x(v, pivot, hip * weight)
-		normals[i] = (xf.basis * _rot_x(n, 0.0, hip * weight)).normalized()
-		var c := Color8(samples[i * 4], samples[i * 4 + 1], samples[i * 4 + 2])
-		var light := c.get_luminance()
-		c = c.lerp(SHIRTS[look.x] * (0.40 + light), mask.r * 0.72)
-		c = c.lerp(PANTS[look.y] * (0.40 + light), mask.g * 0.63)
-		c = c.lerp(SKINS[look.z] * (0.32 + light), mask.b * 0.6)
-		if rig[i].y < 0.0:
-			c = c.lerp(HAIRS[look.w] * (0.35 + light), 0.6)
-		colors.append(Color(c, 1.0))
-	var surface_uv := Vector2(Tex.S_PLAIN, 1.0 if mb.swap else 0.0)
-	for i in index:
-		mb.verts.append(verts[i])
-		mb.normals.append(normals[i])
-		mb.colors.append(colors[i])
-		mb.uvs.append(surface_uv)
+		verts[i] = _rot_x(v, pivot, hip * weight)
+		normals[i] = _rot_x(n, 0.0, hip * weight)
+		masks[i] = Color(mask, float(rig[i].y < 0))
+		rig[i] = palette_uv
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = masks
+	arrays[Mesh.ARRAY_TEX_UV2] = rig
+	if not _posed_materials.has(type):
+		var mat := meshes()[type].surface_get_material(0).duplicate() as ShaderMaterial
+		mat.shader = preload("res://shaders/posed_person.gdshader")
+		_posed_materials[type] = mat
+	mb.add_textured(_posed_materials[type], arrays, xf, arrays[Mesh.ARRAY_INDEX])
 
 
 static func _rot_x(v: Vector3, pivot_y: float, angle: float) -> Vector3:
@@ -248,7 +244,9 @@ static func self_test() -> Array[String]:
 	for i in TYPES.size():
 		var mb := MeshBuilder.new()
 		bake(mb, Transform3D(), i, Vector4i(i % GUEST_SHIRTS, i % PANTS.size(), i % SKINS.size(), i % HAIRS.size()), i % 2 == 0)
-		if mb.verts.size() >= 3:
+		var posed := mb.commit()
+		if posed.get_surface_count() == 1 and posed.surface_get_array_len(0) == meshes()[i].surface_get_array_len(0) \
+				and posed.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV] == meshes()[i].surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
 			baked += 1
 	if baked != TYPES.size():
 		ok = false

@@ -214,7 +214,7 @@ const BUILDINGS := {
 	},
 	"viewing_tower": {
 		"name": "Viewing Tower", "kind": "tower", "serves": "view",
-		"view": {"range": 70.0, "bonus": 2.5, "height": 9.0, "time": 15.0},
+		"view": {"range": 70.0, "bonus": 2.5, "height": 10.15, "time": 15.0},
 		"cost": 9000, "upkeep": 240, "size": Vector2i(3, 3), "color": Color(0.35, 0.55, 0.6),
 		"desc": "A lift up to a roofed deck 9 m high: guests see dinosaurs up to 70 m away and enjoy them 2.5 times as much. Must touch a path.",
 	},
@@ -225,7 +225,7 @@ const BUILDINGS := {
 	},
 	"dome_entrance": {
 		"name": "Dome Entrance", "kind": "dome_entrance", "serves": "view",
-		"view": {"range": 40.0, "bonus": 3.0, "height": 1.5, "time": 20.0},
+		"view": {"range": 40.0, "bonus": 3.0, "height": 1.80, "time": 20.0},
 		"cost": 2500, "upkeep": 80, "size": Vector2i(1, 2), "color": Color(0.55, 0.7, 0.75),
 		"desc": "Stairs down to the tunnel that leads to the nearest Viewing Dome (within 30 tiles). Must touch a path.",
 	},

@@ -35,6 +35,15 @@ static func world() -> ShaderMaterial:
 	return _mat("world")
 
 
+## Eye-level surfaces use the same textures, with shallower relief in close-up.
+static func interior() -> ShaderMaterial:
+	if not _cache.has("interior"):
+		var mat := world().duplicate() as ShaderMaterial
+		mat.set_shader_parameter("interior", true)
+		_cache["interior"] = mat
+	return _cache["interior"]
+
+
 ## Dinosaur hide.
 static func skin() -> ShaderMaterial:
 	return _mat("skin")
