@@ -167,9 +167,9 @@ const BUILDINGS := {
 		"desc": "Sells cold drinks to thirsty guests. Must touch a path.",
 	},
 	"restaurant": {
-		"name": "Restaurant", "kind": "shop", "serves": "meal", "price": 30,
+		"name": "Restaurant", "kind": "shop", "serves": "meal", "price": 30, "also": ["bladder"],
 		"cost": 7000, "upkeep": 350, "size": Vector2i(3, 2), "color": Color(0.75, 0.25, 0.22),
-		"desc": "A sit-down meal: fills guests up, quenches thirst and rests tired feet. Must touch a path.",
+		"desc": "A sit-down meal: fills guests up, quenches thirst and rests tired feet. Its restrooms are open to any guest. Must touch a path.",
 	},
 	"picnic_area": {
 		"name": "Picnic Area", "kind": "rest", "serves": "rest", "price": 0,
@@ -297,8 +297,8 @@ const BUILDINGS := {
 	},
 	# The park manager's office (Manager): one per park.
 	"park_hq": {
-		"name": "Park Headquarters", "kind": "hq", "salaries": 450, "unique": true,
-		"cost": 6000, "upkeep": 80, "size": Vector2i(3, 3), "color": Color(0.55, 0.3, 0.22),
+		"name": "Park Headquarters", "kind": "hq", "salaries": 1000, "unique": true,
+		"cost": 40000, "upkeep": 80, "size": Vector2i(3, 3), "color": Color(0.55, 0.3, 0.22),
 		"desc": "Offices for a park manager, who goes over the accounts, guest feedback, staff, fences, dinosaurs and research every few hours and advises you what to change (Manager window, N). Simple fixes such as a price or a fence upgrade are one click. One per park. Must touch a path.",
 	},
 }
@@ -441,7 +441,7 @@ const THOUGHTS := {
 	"far_food": ["Got very hungry: food was too far to walk to", false],
 	"far_drink": ["Got very thirsty: drinks were too far to walk to", false],
 	"far_restroom": ["The restrooms were too far away", false],
-	"far_seat": ["Wore themselves out: too far between places to sit", false],
+	"far_seat": ["Got worn out: too far between places to sit", false],
 	"garden": ["Loved the gardens", true],
 	"museum": ["The fossil museum was fascinating", true],
 	"resort": ["Stayed the night at the resort", true],

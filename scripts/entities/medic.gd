@@ -28,7 +28,8 @@ static var _mesh: ArrayMesh
 
 func setup(clinic: Building) -> void:
 	home = clinic
-	display_name = "Paramedic %s" % Visitor.FIRST_NAMES[randi() % Visitor.FIRST_NAMES.size()]
+	var names := Visitor.MALE_NAMES + Visitor.FEMALE_NAMES
+	display_name = "Paramedic %s" % names[randi() % names.size()]
 	if _mesh == null:
 		_mesh = _make_mesh()
 	var mi := MeshInstance3D.new()

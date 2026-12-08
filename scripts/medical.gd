@@ -97,7 +97,7 @@ func report(v: Visitor, kind: String) -> void:
 	_dispatch(c)
 	var help := ""
 	if c["by"] is Building:
-		help = " Others are helping them to the clinic."
+		help = " Others are helping %s to the clinic." % v.him()
 	elif c["by"] is Medic:
 		help = " A paramedic is on the way."
 	elif c["by"] is Helicopter:
@@ -143,7 +143,7 @@ func treated_on_spot(c: Dictionary) -> void:
 	if is_instance_valid(c["guest"]) and not (c["guest"] as Visitor).dead:
 		var v: Visitor = c["guest"]
 		v.stand_up()
-		Game.post("%s has been treated by the paramedic and is back on their feet." % v.display_name, "good")
+		Game.post("%s has been treated by the paramedic and is back on %s feet." % [v.display_name, v.his()], "good")
 
 
 ## Treated at the clinic after walking in.
@@ -195,10 +195,10 @@ func _fail(c: Dictionary) -> void:
 	_close(c, false)
 	lost += 1
 	if String(c["kind"]) == "mauled":
-		Game.post("Nobody reached %s in time: they died of their injuries. A First Aid Clinic or an Emergency Helipad could have saved them." % v.display_name, "alert")
+		Game.post("Nobody reached %s in time: %s died of %s injuries. A First Aid Clinic or an Emergency Helipad could have saved %s." % [v.display_name, v.he(), v.his(), v.him()], "alert")
 		v.die_of_wounds()
 	else:
-		Game.post("Nobody reached %s in time: an ambulance from the mainland took them away. Build a First Aid Clinic within about %d m, or an Emergency Helipad." % [v.display_name, roundi(CLINIC_REACH)], "alert")
+		Game.post("Nobody reached %s in time: an ambulance from the mainland took %s away. Build a First Aid Clinic within about %d m, or an Emergency Helipad." % [v.display_name, v.him(), roundi(CLINIC_REACH)], "alert")
 		v.evacuate()
 	if is_instance_valid(by) and by is Medic:
 		(by as Medic)._finish()

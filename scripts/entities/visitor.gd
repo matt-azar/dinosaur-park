@@ -29,12 +29,15 @@ const RUN_SPEED := 3.8
 const VIEW_RANGE := 40.0
 const MAX_NIGHTS := 5
 
-const FIRST_NAMES: Array[String] = [
-	"Ada", "Ben", "Carla", "Dev", "Elena", "Femi", "Grace", "Hugo", "Iris", "Jonah",
-	"Kemi", "Leo", "Maya", "Nils", "Olivia", "Pavel", "Quinn", "Rosa", "Sami", "Tara",
-	"Umar", "Vera", "Wes", "Xenia", "Yusuf", "Zoe", "Amara", "Bruno", "Chloe", "Diego",
-	"Esme", "Farid", "Greta", "Hana", "Ivan", "Jade", "Kai", "Lina", "Marco", "Nora",
-	"Omar", "Priya", "Rafael", "Sofia", "Theo", "Uma", "Victor", "Wren", "Yara", "Zane",
+const MALE_NAMES: Array[String] = [
+	"Ben", "Dev", "Femi", "Hugo", "Jonah", "Leo", "Nils", "Pavel", "Sami", "Umar",
+	"Wes", "Yusuf", "Bruno", "Diego", "Farid", "Ivan", "Kai", "Marco", "Omar", "Rafael",
+	"Theo", "Victor", "Zane", "Tomas", "Arjun",
+]
+const FEMALE_NAMES: Array[String] = [
+	"Ada", "Carla", "Elena", "Grace", "Iris", "Kemi", "Maya", "Olivia", "Rosa", "Tara",
+	"Vera", "Xenia", "Zoe", "Amara", "Chloe", "Esme", "Greta", "Hana", "Jade", "Lina",
+	"Nora", "Priya", "Sofia", "Uma", "Yara",
 ]
 const LAST_NAMES: Array[String] = [
 	"Abbott", "Baker", "Castillo", "Dubois", "Eriksen", "Fischer", "Garcia", "Hughes", "Ito", "Jensen",
@@ -64,6 +67,8 @@ const SPEND_CATEGORIES := {
 var state := S.PAUSE
 var display_name := ""
 var first_name := ""
+## Follows the body type (Person.TYPES "build"); picks the first name and pronouns.
+var male := true
 ## The group they came with (null for a guest made on their own, e.g. by a test).
 var party: Party = null
 var age_group := "Adult"
@@ -157,18 +162,20 @@ var _follow_moving := false
 
 ## `age`, `surname` and `from` are given for party members; "" rolls them.
 func setup(start: Vector2i, _number: int, age := "", surname := "", from := "") -> void:
-	first_name = FIRST_NAMES[randi() % FIRST_NAMES.size()]
-	display_name = "%s %s" % [first_name, surname if surname != "" else LAST_NAMES[randi() % LAST_NAMES.size()]]
 	var roll := randf()
 	age_group = age if age != "" else ("Child" if roll < 0.2 else ("Senior" if roll > 0.85 else "Adult"))
+	var types := Person.types_for(age_group)
+	variant = types[randi() % types.size()]
+	male = String(Person.TYPES[variant]["build"]) == "m"
+	var names := MALE_NAMES if male else FEMALE_NAMES
+	first_name = names[randi() % names.size()]
+	display_name = "%s %s" % [first_name, surname if surname != "" else LAST_NAMES[randi() % LAST_NAMES.size()]]
 	origin = from if from != "" else ("Tourist" if randf() < 0.45 else "Local")
 	var t: Dictionary = AGE_TRAITS[age_group]
 	_speed = t["speed"]
 	_tire = t["tire"]
 	_thrill = t["thrill"]
 	scale_factor = t["scale"]
-	var types := Person.types_for(age_group)
-	variant = types[randi() % types.size()]
 	look = Person.random_look(age_group)
 	hunger = randf() * 0.35
 	thirst = randf() * 0.3
@@ -205,6 +212,19 @@ func party_size() -> int:
 ## A need as the group feels it: the worst of its members (just their own if alone).
 func _need(field: String) -> float:
 	return party.worst(field) if party != null else float(get(field))
+
+
+## Pronouns for text about this guest.
+func he() -> String:
+	return "he" if male else "she"
+
+
+func him() -> String:
+	return "him" if male else "her"
+
+
+func his() -> String:
+	return "his" if male else "her"
 
 
 func state_name() -> String:
@@ -261,10 +281,14 @@ func _process(delta: float) -> void:
 	time_in_park += dt
 	# Once they have set off for the exit their visit is over as far as needs go:
 	# a long walk back to the gate must not turn a good day into a hungry one.
-	if state != S.LEAVE:
-		hunger = minf(1.0, hunger + dt / 220.0)
-		thirst = minf(1.0, thirst + dt / 200.0)
-		bladder = minf(1.0, bladder + dt / 200.0)
+	# On a ride (the safari, the bus, the balloon) a minute is hours of park
+	# time, but there is nothing they can do about it and the ride is short to
+	# them: needs grow much more slowly aboard.
+	if state != S.LEAVE and _party_plan() != "leave":
+		var need_dt := dt * (0.35 if state == S.RIDE else 1.0)
+		hunger = minf(1.0, hunger + need_dt / 220.0)
+		thirst = minf(1.0, thirst + need_dt / 200.0)
+		bladder = minf(1.0, bladder + need_dt / 200.0)
 	if state != S.USE and state != S.RIDE and state != S.LEAVE:
 		energy = maxf(0.0, energy - _tire * dt * (2.5 if state == S.FLEE else 1.0))
 	if _litter_t >= 0.0 and not hidden:
@@ -496,22 +520,44 @@ func _think(tdt: float) -> void:
 	# be had at all, or (when they were on their way to one) too far to walk.
 	# ("Too far" waits until the need is really biting: a guest who got a bit
 	# hungry on the safari and then ate has nothing to complain about.)
-	if hunger > (0.78 if _no_food else 0.9):
+	# (Someone already on the way to it, or being served, only minds if it
+	# truly got too much.)
+	var seeing := _party_plan()
+	if hunger > (0.78 if _no_food else (0.9 if not (PLAN_SERVES["hunger"] as Array).has(seeing) else 0.99)):
 		thoughts["no_food" if _no_food else "far_food"] = true
-	if thirst > (0.78 if _no_drink else 0.9):
+	if thirst > (0.78 if _no_drink else (0.9 if not (PLAN_SERVES["thirst"] as Array).has(seeing) else 0.99)):
 		thoughts["no_drink" if _no_drink else "far_drink"] = true
-	if bladder > (0.78 if _no_restroom else 0.9):
+	if bladder > (0.78 if _no_restroom else (0.9 if not (PLAN_SERVES["bladder"] as Array).has(seeing) else 0.99)):
 		thoughts["no_restroom" if _no_restroom else "far_restroom"] = true
 	if energy < (0.2 if _no_seat else 0.08):
 		thoughts["no_seat" if _no_seat else "far_seat"] = true
-	# A pressing need interrupts a stroll (not a trip to somewhere in particular).
+	# A pressing need interrupts any walk (a stroll, or a trip to an exhibit or
+	# an attraction), unless they are already on their way to see to it: people
+	# stop at the restaurant they are passing rather than cross the park first.
 	_update_happiness()
 	if follower:
 		return
 	_need_t -= tdt
-	if state == S.WALK and _goal_building == null and _need_t <= 0.0 and (_need("hunger") > 0.65 or _need("thirst") > 0.65 or _need("bladder") > 0.65 or _need("energy") < 0.25):
-		_need_t = 15.0
-		_seek_needs()
+	# Waiting at a bus stop counts too: they step out of the queue to the
+	# restroom or the drinks stand rather than stand there in need.
+	if (state == S.WALK or state == S.WAIT_BUS) and _need_t <= 0.0:
+		var pressing := _pressing_need()
+		if pressing != "" and not (PLAN_SERVES[pressing] as Array).has(plan):
+			_need_t = 8.0
+			var was_use := _use
+			var was_plan := plan
+			var was_state := state
+			if _seek_needs():
+				if was_state == S.WAIT_BUS:
+					state = S.WALK
+			else:
+				_use = was_use
+				plan = was_plan
+				if was_state == S.WAIT_BUS and _bus.is_empty():
+					state = S.WALK
+					_choose_destination()
+				elif state == S.WALK and _route.is_empty():
+					_choose_destination()
 	if state == S.WALK or state == S.PAUSE:
 		if not staying and not _considered_resort and time_in_park > max_time * 0.7:
 			_consider_resort()
@@ -777,6 +823,33 @@ func _choose_destination() -> void:
 		_wait = 2.0
 
 
+## Which plans see to each need (`plan` is set by _go_to_service).
+const PLAN_SERVES := {
+	"hunger": ["hunger", "meal"], "thirst": ["thirst", "meal"],
+	"bladder": ["bladder"], "energy": ["rest", "meal", "room"],
+}
+
+
+## What their party is doing (the leader decides for followers).
+func _party_plan() -> String:
+	if party != null and is_instance_valid(party.leader) and party.leader != self:
+		return party.leader.plan
+	return plan
+
+
+## The need that should interrupt whatever they are doing, or "".
+func _pressing_need() -> String:
+	if _need("bladder") > 0.62:
+		return "bladder"
+	if _need("thirst") > 0.62:
+		return "thirst"
+	if _need("hunger") > 0.65:
+		return "hunger"
+	if _need("energy") < 0.25:
+		return "energy"
+	return ""
+
+
 ## Heads for whatever they need most (a seat, food, a drink, a restroom).
 ## False if nothing presses, or nothing that would help can be reached.
 func _seek_needs() -> bool:
@@ -787,15 +860,15 @@ func _seek_needs() -> bool:
 		if _go_to_service(["rest", "meal"]):
 			return true
 		_no_seat = true
-	if _need("hunger") > 0.6:
+	if _need("hunger") > 0.55:
 		if _go_to_service(["hunger", "meal"]):
 			return true
 		_no_food = true
-	if _need("thirst") > 0.6:
+	if _need("thirst") > 0.5:
 		if _go_to_service(["thirst", "meal"]):
 			return true
 		_no_drink = true
-	if _need("bladder") > 0.6:
+	if _need("bladder") > 0.5:
 		if _go_to_service(["bladder"]):
 			return true
 		_no_restroom = true
@@ -1239,7 +1312,7 @@ func _arrive() -> void:
 							"room":
 								_wait = 25.0
 								hidden = true
-								activity = "Resting in their room"
+								activity = "Resting in %s room" % his()
 							"first_aid":
 								_wait = 15.0
 								hidden = true

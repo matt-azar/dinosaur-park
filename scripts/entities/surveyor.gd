@@ -50,7 +50,7 @@ func _process(delta: float) -> void:
 		if _guest != null:
 			if _guest.position.distance_to(position) < 4.0:
 				_asking = ASK_TIME
-				status = "Asking %s about their visit" % _guest.display_name
+				status = "Asking %s about %s visit" % [_guest.display_name, _guest.his()]
 			elif not route_to(Game.map.world_to_cell(_guest.position)):
 				_guest = null
 		else:

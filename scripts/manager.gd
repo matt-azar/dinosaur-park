@@ -36,10 +36,11 @@ const POSTS_PER_REVIEW := 2
 const SETTLE := {"fee": 1.5, "price": 1.0, "staff": 0.5, "research": 0.25, "dig": 0.25, "hatch": 0.25,
 	"fence": 0.25, "repair": 0.25, "dino": 0.1, "contract": 0.25}
 ## Guests in need within this many metres of a place to see to it are on their way.
-const NEAR_M := 40.0
+const NEAR_M := 90.0
 ## Guest feedback needed before judging from it.
 const MIN_FEEDBACK := 10
-const NAMES: Array[String] = ["Rosa Delgado", "Tomas Brandt", "Priya Nair", "Owen Achterberg", "Mireille Fontaine", "Kwame Asante", "Signe Halvorsen", "Rafael Ibarra"]
+## The park manager.
+const NAME := "Dave"
 ## The amenity for each kind of need: thoughts about it, and what to build.
 const NEEDS := {
 	"hunger": {"far": "far_food", "none": "no_food", "build": "food_stand", "what": "food"},
@@ -95,7 +96,7 @@ func _process(delta: float) -> void:
 ## The manager's name, chosen when first needed.
 func ensure_name() -> String:
 	if person_name == "":
-		person_name = NAMES[randi() % NAMES.size()]
+		person_name = NAME
 	return person_name
 
 
@@ -109,7 +110,7 @@ func to_dict() -> Dictionary:
 
 
 func from_dict(d: Dictionary) -> void:
-	person_name = String(d.get("name", ""))
+	person_name = NAME if String(d.get("name", "")) != "" else ""
 	dismissed = {}
 	posted = {}
 	settled = {}
@@ -819,7 +820,9 @@ func _amenities(out: Array[Dictionary], said: Dictionary) -> void:
 		if best < 0:
 			continue
 		var guests := counts[best]
-		if guests < 3 or (far + none < 0.08 and guests < 8):
+		# Only worth building when a real share of guests minded, not because
+		# a few happen to need one at this moment.
+		if guests < 3 or far + none < 0.12:
 			continue
 		var cell := map.cell_of(_block_cell[best]) if _block_cell[best] >= 0 else ParkMap.NO_CELL
 		if cell == ParkMap.NO_CELL:
