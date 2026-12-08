@@ -5,6 +5,11 @@ extends Node3D
 ## fix broken-down buildings. Tour jeeps carry guests
 ## around the safari track from their station. Jeeps drive over any dry land
 ## and pass through fences (rangers use the gates).
+##
+## The route is still the pathfinding polyline. Speed eases up and down, the
+## nose steers toward a point ahead of the bumper, and the body (a child of
+## this node) pitches with the slope and leans in corners. Riders and cargo
+## stay on the node, so they are not swung around by that lean.
 
 const SPEED := 11.0
 ## Jeeps and trucks are slower off the road (and so keep to it where they can).
@@ -33,6 +38,12 @@ var _parked := false
 var _tour_start := ParkMap.NO_CELL
 var _stop_i := -1        # bus: index in Staff.bus_route of the stop it is heading for
 var _stop: Building = null
+var _speed := 0.0
+var _speed_prev := 0.0
+var _yaw_rate := 0.0
+var _pitch := 0.0
+var _roll := 0.0
+var _body: MeshInstance3D
 
 static var _meshes := {}
 
@@ -45,6 +56,7 @@ func setup(k: String, station: Building) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _meshes[k]
 	add_child(mi)
+	_body = mi
 	position = Game.map.cell_center(_park_cell())
 	phase = "wait" if k == "tour" else ""
 
@@ -89,10 +101,16 @@ func _process(delta: float) -> void:
 		_process_bus(dt)
 	else:
 		_process_ranger(dt)
-	position.y = Game.map.ground_y(position.x, position.z)
-	rotation.y = _heading
+	if _route.is_empty():
+		_speed = move_toward(_speed, 0.0, _brake_rate() * dt)
+		_yaw_rate = lerpf(_yaw_rate, 0.0, clampf(dt * 5.0, 0.0, 1.0))
+	_pose(dt)
 	if carrying != null and is_instance_valid(carrying):
 		carrying.position = position
+	if kind == "tour" or kind == "bus":
+		for v in riders:
+			if is_instance_valid(v):
+				v.position = position
 
 
 # --- Driving -----------------------------------------------------------------
@@ -116,10 +134,46 @@ func _go_to(c: Vector2i) -> bool:
 
 
 ## Advances along the route. Returns true when the route is finished.
+## The position stays on the polyline; speed and heading are what changed.
 func _drive(dt: float, speed: float) -> bool:
-	if kind != "tour" and not Game.map.is_road(cell()):
+	# A point we are already standing on must be dropped even with no speed,
+	# or braking to a stop leaves the route one step long and the vehicle never arrives.
+	while not _route.is_empty():
+		var here := _route[0]
+		if Vector2(here.x - position.x, here.z - position.z).length() > 0.08:
+			break
+		position.x = here.x
+		position.z = here.z
+		_route.pop_front()
+	if _route.is_empty():
+		return true
+	var offroad := kind != "tour" and not Game.map.is_road(cell())
+	if offroad:
 		speed *= OFFROAD_FACTOR
-	var budget := speed * dt
+	var aim := _aim_point()
+	var flat := Vector2(aim.x - position.x, aim.z - position.z)
+	var err := 0.0
+	if flat.length() > 0.05:
+		err = wrapf(atan2(flat.x, flat.y) - _heading, -PI, PI)
+	var remain := _route_left()
+	var corner := clampf(absf(err) / 1.15, 0.0, 1.0)
+	var top := speed * lerpf(1.0, 0.42, corner * corner)
+	var stop_v := sqrt(maxf(0.0, 2.0 * _brake_rate() * remain))
+	top = minf(top, stop_v)
+	if remain > 2.0:
+		top = maxf(top, minf(speed * 0.34, stop_v))
+	var rate := (_accel_rate() if top >= _speed else _brake_rate()) * (0.65 if offroad else 1.0)
+	_speed = move_toward(_speed, top, rate * dt)
+	if _speed < 1.1 and absf(err) > 0.01:
+		# At a crawl the wheels can be turned before the vehicle rolls.
+		_heading += err
+		_yaw_rate = 0.0
+	else:
+		var max_yaw := clampf(0.45 + _speed * 0.7 / _wheelbase(), 0.45, 2.8)
+		var yaw := clampf(err, -max_yaw * dt, max_yaw * dt)
+		_heading += yaw
+		_yaw_rate = yaw / maxf(dt, 0.001)
+	var budget := _speed * dt
 	while budget > 0.0 and not _route.is_empty():
 		var tgt := _route[0]
 		var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
@@ -131,10 +185,110 @@ func _drive(dt: float, speed: float) -> bool:
 			_route.pop_front()
 		else:
 			position += to / dist * budget
-			var diff := wrapf(atan2(to.x, to.z) - _heading, -PI, PI)
-			_heading += clampf(diff, -6.0 * dt, 6.0 * dt)
 			budget = 0.0
 	return _route.is_empty()
+
+
+func _accel_rate() -> float:
+	match kind:
+		"bus":
+			return 4.5
+		"maintenance":
+			return 5.5
+		"tour":
+			return 3.5
+		_:
+			return 8.0
+
+
+func _brake_rate() -> float:
+	match kind:
+		"bus":
+			return 8.0
+		"maintenance":
+			return 10.0
+		_:
+			return 14.0
+
+
+## Distance between the axles. The mesh lengths are in tools/environment/prepare.py.
+func _wheelbase() -> float:
+	match kind:
+		"bus":
+			return 5.0
+		"tour":
+			return 3.3
+		"maintenance":
+			return 3.0
+		_:
+			return 2.55
+
+
+func _track() -> float:
+	return 2.05 if kind == "bus" else 1.6
+
+
+## A point ahead along the route, so the nose starts turning before the corner.
+func _aim_point() -> Vector3:
+	var want := 1.8 + _speed * 0.25
+	var prev := position
+	for p: Vector3 in _route:
+		var step := Vector2(p.x - prev.x, p.z - prev.z)
+		var d := step.length()
+		if d >= want and d > 0.001:
+			var t := want / d
+			return Vector3(prev.x + (p.x - prev.x) * t, 0.0, prev.z + (p.z - prev.z) * t)
+		want -= d
+		prev = p
+	return prev
+
+
+func _route_left() -> float:
+	var left := 0.0
+	var prev := position
+	for p: Vector3 in _route:
+		left += Vector2(p.x - prev.x, p.z - prev.z).length()
+		prev = p
+	return left
+
+
+## Drops the speed after a teleport, so the body does not keep a lean it no longer earned.
+func _halt() -> void:
+	_speed = 0.0
+	_speed_prev = 0.0
+	_yaw_rate = 0.0
+
+
+## Sits the body on the ground under the wheels, plus a little dive, squat and lean.
+func _pose(dt: float) -> void:
+	var map := Game.map
+	var fwd := Vector3(sin(_heading), 0.0, cos(_heading))
+	var right := Vector3(fwd.z, 0.0, -fwd.x)
+	var wb := _wheelbase()
+	var tr := _track()
+	var fl := position + fwd * (wb * 0.5) - right * (tr * 0.5)
+	var fr := position + fwd * (wb * 0.5) + right * (tr * 0.5)
+	var bl := position - fwd * (wb * 0.5) - right * (tr * 0.5)
+	var br := position - fwd * (wb * 0.5) + right * (tr * 0.5)
+	var yfl := map.ground_y(fl.x, fl.z)
+	var yfr := map.ground_y(fr.x, fr.z)
+	var ybl := map.ground_y(bl.x, bl.z)
+	var ybr := map.ground_y(br.x, br.z)
+	position.y = (yfl + yfr + ybl + ybr) * 0.25
+	var pitch_t := atan2((ybl + ybr) - (yfl + yfr), wb * 2.0)
+	var roll_t := atan2((yfr + ybr) - (yfl + ybl), tr * 2.0)
+	var accel := (_speed - _speed_prev) / maxf(dt, 0.001)
+	_speed_prev = _speed
+	pitch_t -= clampf(accel, -9.0, 9.0) * 0.007
+	roll_t -= clampf(_yaw_rate * _speed, -18.0, 18.0) * 0.0045
+	pitch_t = clampf(pitch_t, -0.42, 0.42)
+	roll_t = clampf(roll_t, -0.28, 0.28)
+	var k := 1.0 - exp(-10.0 * dt)
+	_pitch = lerpf(_pitch, pitch_t, k)
+	_roll = lerpf(_roll, roll_t, k)
+	if _body != null:
+		_body.rotation = Vector3(_pitch, 0.0, _roll)
+	rotation.y = _heading
 
 
 func _flat_dist(p: Vector3) -> float:
@@ -200,6 +354,7 @@ func _process_ranger(dt: float) -> void:
 					if near.is_empty() or not _go_to(near[0]):
 						# Nowhere to park beside it: work from where the jeep can get closest.
 						position = Vector3(b.center().x, position.y, b.center().z)
+						_halt()
 				if _drive(dt, SPEED):
 					phase = "work"
 					_timer = 6.0
@@ -344,6 +499,7 @@ func _process_tour(dt: float) -> void:
 		home.tour_open = _tour_start != ParkMap.NO_CELL and map.tour_route(_tour_start).size() >= 6 and not map.access_cells(home, "visitor").is_empty()
 		if _tour_start != ParkMap.NO_CELL and _flat_dist(map.cell_center(_tour_start)) > 1.0:
 			position = map.cell_center(_tour_start)
+			_halt()
 	if not home.tour_open:
 		status = "No track: join tour track to this station"
 		return

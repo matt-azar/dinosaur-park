@@ -1,10 +1,10 @@
 // Terrain: grass, dirt, sand and rock blended by per-vertex weights (UV =
 // dirt, sand; UV2.x = rock), noise breaking up the blend edges and hiding
 // the tiling. Paths, roads, zebra crossings and tour track are laid per cell
-// (UV2.y = Terrain._way_code): paving with edging stones, tarmac with kerbs
-// and a centre line, gravel with wheel ruts, drawn from where the fragment is
-// in its cell and which neighbours the way runs on into. The shore is wet
-// and cloud shadows drift over.
+// (UV2.y = Terrain._way_code): paving with edging stones, tarmac with kerbs,
+// edge lines and a centre line, gravel with wheel ruts. A grass cell beside
+// a road carries a verge code (way 6) so the shoulder meets the kerb. The
+// shore is wet and cloud shadows drift over.
 shader_type spatial;
 render_mode cull_back;
 #include "res://shaders/common.gdshaderinc"
@@ -35,6 +35,17 @@ vec2 edge_dist(vec2 f, float joined) {
 	if (!has(joined, 4.0) && f.y < d.x) { d = vec2(f.y, 0.0); }
 	if (!has(joined, 8.0) && 1.0 - f.y < d.x) { d = vec2(1.0 - f.y, 0.0); }
 	return d;
+}
+
+// 1 beside each edge listed in `mask` (the same bit order as edge_dist),
+// falling off across `reach` cells. Used for the gravel shoulder.
+float edge_band(vec2 f, float mask, float reach) {
+	float band = 0.0;
+	if (has(mask, 1.0)) { band = max(band, 1.0 - smoothstep(0.02, reach, f.x)); }
+	if (has(mask, 2.0)) { band = max(band, 1.0 - smoothstep(0.02, reach, 1.0 - f.x)); }
+	if (has(mask, 4.0)) { band = max(band, 1.0 - smoothstep(0.02, reach, f.y)); }
+	if (has(mask, 8.0)) { band = max(band, 1.0 - smoothstep(0.02, reach, 1.0 - f.y)); }
+	return band;
 }
 
 // Across (0 on the centre line, in cells) and along a way that runs straight
@@ -91,6 +102,8 @@ void fragment() {
 	if (w_rock > 0.003) {
 		c = mix(c, textureGrad(ground_tex, vec3(uv * 0.6, 3.0), dx * 0.6, dy * 0.6).rgb, w_rock);
 	}
+	float rough = 0.95;
+	vec3 lit = wnrm;
 	float code = floor(UV2.y + 0.5);
 	if (code > 0.5) {
 		float way = floor(code / 256.0 + 0.001);
@@ -106,21 +119,37 @@ void fragment() {
 		vec2 wdy = dy * (0.25 / 0.19);
 		vec2 ed = edge_dist(f, joined);
 		vec3 r = run(f, joined);
-		if (way > 3.5 || abs(way - 2.0) < 0.5) {
+		if (way > 5.5) {
+			// Gravel shoulder on the grass beside a road, with a dark seam
+			// where it meets the kerb. Fades out at the waterline.
+			float band = edge_band(f, joined, 0.34 + jag * 0.06);
+			band *= smoothstep(water_level, water_level + 0.45, wpos.y);
+			if (band > 0.004) {
+				vec3 shoulder = vec3(0.40, 0.34, 0.24);
+				if (detail > 0.5) {
+					vec3 dirt = textureGrad(ground_tex, vec3(uv * 1.35, 1.0), dx * 1.35, dy * 1.35).rgb;
+					shoulder = mix(dirt, vec3(0.48, 0.42, 0.32), 0.35);
+				}
+				c = mix(c, shoulder * (0.82 + 0.36 * macro), band * 0.92);
+				c *= 1.0 - 0.45 * edge_band(f, joined, 0.07);
+			}
+		} else if (way > 3.5 || abs(way - 2.0) < 0.5) {
 			// Tarmac, with concrete kerbs (block joints every 0.5 m) on open
-			// edges and a darker gutter inside them.
+			// edges and a darker gutter inside them. Markings are wide enough
+			// to read from the strategy camera: a 2 m cell is only a few
+			// dozen pixels across at a normal zoom.
 			c = textureGrad(ground_tex, vec3(wuv, 5.0), wdx, wdy).rgb;
-			c *= 0.94 + 0.12 * macro;
+			c *= 0.86 + 0.1 * macro;
 			vec2 eo = edge_dist(f, joined + (way > 3.5 ? other : 0.0));
 			float along = eo.y > 0.5 ? q.y : q.x;
-			float kerb = 1.0 - smoothstep(0.07 - aa, 0.07 + aa, eo.x);
-			float gutter = (1.0 - smoothstep(0.1, 0.16, eo.x)) * (1.0 - kerb);
+			float kerb = 1.0 - smoothstep(0.14 - aa, 0.14 + aa, eo.x);
+			float gutter = (1.0 - smoothstep(0.16, 0.28, eo.x)) * (1.0 - kerb);
 			vec3 stone = textureGrad(ground_tex, vec3(wuv * 2.0, 3.0), wdx * 2.0, wdy * 2.0).rgb;
-			vec3 kc = vec3(0.6, 0.59, 0.55) * (0.65 + 0.7 * stone.g);
+			vec3 kc = vec3(0.78, 0.76, 0.70) * (0.72 + 0.5 * stone.g);
 			float kj = 0.5 - abs(fract(along * 4.0) - 0.5);
 			kc *= 1.0 - 0.45 * (1.0 - smoothstep(0.03, 0.03 + aa * 6.0, kj));
-			kc *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, aa * 1.5, abs(eo.x - 0.07)));
-			c *= 1.0 - 0.22 * gutter;
+			kc *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, aa * 1.5, abs(eo.x - 0.14)));
+			c *= 1.0 - 0.28 * gutter;
 			c = mix(c, kc, kerb);
 			vec3 paint = vec3(0.86, 0.84, 0.76) * (0.9 + 0.1 * stone.r);
 			if (way > 3.5) {
@@ -136,11 +165,31 @@ void fragment() {
 				if (has(joined, az ? 4.0 : 1.0)) { ends *= smoothstep(0.08, 0.1, along); }
 				if (has(joined, az ? 8.0 : 2.0)) { ends *= 1.0 - smoothstep(0.9, 0.92, along); }
 				c = mix(c, paint, stripe * ends * (1.0 - kerb) * 0.92);
-			} else if (r.z > 0.5) {
-				// A dashed centre line, a dash a cell.
-				float line = 1.0 - smoothstep(0.022, 0.022 + aa * 1.5, abs(r.x));
-				float dash = step(abs(fract(r.y + 0.5) - 0.5), 0.25);
-				c = mix(c, vec3(0.9, 0.78, 0.35), line * dash * 0.9);
+				rough = 0.62;
+			} else {
+				rough = 0.68;
+				if (r.z > 0.5) {
+					// Two darker wheel tracks, then a dashed centre line
+					// (a dash through the middle of each cell).
+					float track = 1.0 - smoothstep(0.05, 0.12, abs(abs(r.x) - 0.22));
+					c *= 1.0 - 0.18 * track;
+					float line = 1.0 - smoothstep(0.04, 0.04 + aa * 2.0, abs(r.x));
+					float dash = step(abs(fract(r.y + 0.5) - 0.5), 0.28);
+					c = mix(c, vec3(0.93, 0.78, 0.28), line * dash);
+					bool ns = (has(joined, 4.0) || has(joined, 8.0)) && !(has(joined, 1.0) || has(joined, 2.0));
+					bool ew = (has(joined, 1.0) || has(joined, 2.0)) && !(has(joined, 4.0) || has(joined, 8.0));
+					if (ns) { lit += vec3(r.x, 0.0, 0.0) * 0.55; }
+					else if (ew) { lit += vec3(0.0, 0.0, r.x) * 0.55; }
+				}
+				// White edge lines just inside the kerb (0.40 m from the cell edge).
+				float el = 1.0 - smoothstep(0.03, 0.03 + aa * 2.0, abs(eo.x - 0.20));
+				c = mix(c, vec3(0.84, 0.82, 0.76), el * (1.0 - kerb));
+			}
+			// The kerb face leans outward so the sun catches it.
+			if (eo.x < 0.2) {
+				float lip = 1.0 - smoothstep(0.0, 0.14, eo.x);
+				if (eo.y > 0.5) { lit += vec3(f.x < 0.5 ? -1.0 : 1.0, 0.45, 0.0) * lip; }
+				else { lit += vec3(0.0, 0.45, f.y < 0.5 ? -1.0 : 1.0) * lip; }
 			}
 		} else if (way > 2.5) {
 			// Tour track: packed gravel, two darker wheel ruts and a grassy
@@ -176,8 +225,11 @@ void fragment() {
 	c *= 1.0 - 0.3 * wet;
 	float deep = clamp((water_level - wpos.y) * 0.35, 0.0, 1.0);
 	c = mix(c, c * vec3(0.45, 0.75, 0.8), deep);
+	lit = normalize(lit);
 	ALBEDO = c * cloud_factor(p);
-	EMISSION = ALBEDO * hemi(normalize(wnrm));
-	ROUGHNESS = mix(0.95, 0.45, wet);
+	EMISSION = ALBEDO * hemi(lit);
+	// Terrain chunks sit at the origin, so object space is world space.
+	NORMAL = normalize((VIEW_MATRIX * vec4(lit, 0.0)).xyz);
+	ROUGHNESS = mix(rough, 0.45, wet);
 	SPECULAR = 0.1 + 0.3 * wet;
 }

@@ -18,7 +18,9 @@ enum { SURFACE_NONE, SURFACE_PATH, SURFACE_TRACK, SURFACE_TREES, SURFACE_WORN, S
 ## How the terrain shader is told what is laid on a cell (UV2.y = way * 256 +
 ## other * 16 + joined): the kind of way, the neighbours (bits 1 west, 2 east,
 ## 4 north, 8 south) it runs on into, and for a crossing the path neighbours.
-enum { WAY_NONE, WAY_PATH, WAY_ROAD, WAY_TRACK, WAY_CROSSING }
+## WAY_CROSSING_Z is a crossing whose stripes run along z. WAY_VERGE is bare
+## ground beside a road; `joined` is then the edges that touch the road.
+enum { WAY_NONE, WAY_PATH, WAY_ROAD, WAY_TRACK, WAY_CROSSING, WAY_CROSSING_Z, WAY_VERGE }
 
 var n := 0
 var cell := 2.0
@@ -368,10 +370,13 @@ func _build_chunk(c: Vector2i) -> void:
 			var kind := kinds[ki]
 			var base := z * cw + x
 			# Paths, roads and track: which way they run on, for edging,
-			# kerbs, road markings and ruts (see _way_code).
+			# kerbs, road markings and ruts (see _way_code). Bare ground
+			# beside a road gets a verge code so the shoulder can meet the kerb.
 			var way := 0.0
 			if kind == SURFACE_PATH or kind == SURFACE_ROAD or kind == SURFACE_CROSSING or kind == SURFACE_TRACK:
 				way = _way_code(kind, kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
+			elif kind == SURFACE_NONE or kind == SURFACE_TREES or kind == SURFACE_WORN:
+				way = _verge_code(kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
 			for k in 6:
 				var i := base + order[k]
 				verts[o] = c_pos[i]
@@ -456,6 +461,20 @@ static func _way_code(kind: int, w: int, e: int, nn: int, s: int) -> float:
 			other |= bit
 		bit <<= 1
 	return float(way * 256 + other * 16 + joined)
+
+
+## UV2.y for a grass, forest or worn cell. Zero unless a side touches a road
+## or a crossing; the bits then name those sides (west, east, north, south).
+static func _verge_code(w: int, e: int, nn: int, s: int) -> float:
+	var joined := 0
+	var bit := 1
+	for k: int in [w, e, nn, s]:
+		if k == SURFACE_ROAD or k == SURFACE_CROSSING:
+			joined |= bit
+		bit <<= 1
+	if joined == 0:
+		return 0.0
+	return float(WAY_VERGE * 256 + joined)
 
 
 static func _hash01(x: int, z: int) -> float:
