@@ -21,7 +21,7 @@ godot --headless --script tools/environment/pack.gd -- "$src"/*.json
 
 ## Entrance buildings, resort and landscape
 
-The buildings and landscape source archive contains seven building GLBs, three rock GLBs and their reference images under `models/`. The ground baker uses the reference sheet for ferns, shrubs and seed heads. Two open grass-blade textures are painted from a fixed seed. For river stone, basalt and sandstone, the baker removes broad lighting from the source textures and retains grain and strata within a muted colour range. These share a material at runtime so a mixed ground-detail chunk draws as one surface.
+The buildings and landscape source archive contains seven building GLBs and their reference images under `models/`. The game generates grass tufts, wildflowers and stones in `Tex.foliage()` and `Clutter`.
 
 Run the following from the project root after extracting the buildings and landscape sources. The tree bake reads the six near-tree assets already in the repository.
 
@@ -32,10 +32,8 @@ for name in hatchery fossil_lab ranger_station restroom shelter resort park_hq; 
     python tools/environment/prepare.py "$src" "$name" || exit 1
     set -- "$@" "$src/$name.json"
 done
-python tools/landscape/ground.py "$src"
 godot --headless --import
 godot --headless --script tools/environment/pack.gd -- "$@"
-godot --headless --script tools/landscape/pack_rocks.gd -- "$src/rocks.json"
 stage=$(mktemp -d)
 godot --headless --script tools/landscape/export_trees.gd -- "$stage"
 python tools/landscape/forest.py "$stage"

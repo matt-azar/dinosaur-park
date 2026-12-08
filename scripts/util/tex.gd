@@ -1,7 +1,7 @@
 class_name Tex
 extends RefCounted
 ## Procedural tiling ground, building surfaces, dinosaur scales, water and clouds.
-## Environment models, foliage and ground cover supply their own textures.
+## Grass, wildflowers and stones share a procedural texture array.
 ##
 ## Textures that are picked per vertex live in Texture2DArrays so one material
 ## (and one draw call) can cover many surfaces.
@@ -21,6 +21,9 @@ enum { SIGN_TEXT, SIGN_TITLE, SIGN_FOOD, SIGN_DRINK, SIGN_GIFT, SIGN_WC, SIGN_BO
 	SIGN_BUS, SIGN_WRENCH, SIGN_VIEW, SIGN_STAR, SIGN_LEAF, SIGN_CROSS, SIGN_BROOM, SIGN_JEEP,
 	SIGN_UMBRELLA, SIGN_BADGE, SIGN_CLAW, SIGN_ARROW, SIGN_INFO, SIGN_BOLT, SIGN_DINO, SIGN_TICKET,
 	SIGN_MENU, SIGN_HAZARD, SIGN_NOTICE, SIGN_CLOCK, SIGN_TRACK, SIGN_DOME, SIGN_BED, SIGN_SUN }
+
+## Layers of foliage(), shared by ground-detail chunks.
+enum { F_TUFT, F_FLOWERS, F_STONE }
 
 const GROUND_SIZE := 256
 const SURFACE_SIZE := 128
@@ -164,6 +167,7 @@ static func ground() -> Texture2DArray:
 		images.append(Image.create_from_data(s, s, false, Image.FORMAT_RGB8, a))
 	images.append(_paving(s))
 	images.append(Image.create_from_data(s, s, false, Image.FORMAT_RGB8, tarmac))
+	_cache["rock_rgb"] = rock
 	_cache["ground"] = _array(images)
 	return _cache["ground"]
 
@@ -507,6 +511,105 @@ static func _tri_dist(p: Vector2, a: Vector2, b: Vector2, c: Vector2) -> float:
 	return -d if inside else d
 
 
+# --- Ground cover ------------------------------------------------------------
+
+static func _put(a: PackedByteArray, i: int, c: Color, alpha: int) -> void:
+	var o := i * 4
+	a[o] = int(c.r * 255.0)
+	a[o + 1] = int(c.g * 255.0)
+	a[o + 2] = int(c.b * 255.0)
+	a[o + 3] = alpha
+
+
+static func _fill(a: PackedByteArray, n: int, c: Color) -> void:
+	a.resize(n * 4)
+	var r := int(c.r * 255.0)
+	var g := int(c.g * 255.0)
+	var b := int(c.b * 255.0)
+	for i in n:
+		var o := i * 4
+		a[o] = r
+		a[o + 1] = g
+		a[o + 2] = b
+
+
+## Grass, flowers and the same rock grain used by the terrain.
+static func foliage() -> Texture2DArray:
+	if _cache.has("foliage"):
+		return _cache["foliage"]
+	ground()
+	var s := GROUND_SIZE
+	var tuft := PackedByteArray()
+	var flowers := PackedByteArray()
+	_fill(tuft, s * s, Color(0.24, 0.4, 0.14))
+	_fill(flowers, s * s, Color(0.24, 0.4, 0.14))
+	# Grass tuft: a fan of blades from the bottom edge.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for b in 22:
+		var base_x := rng.randf_range(0.3, 0.7)
+		var lean := rng.randf_range(-0.34, 0.34) + (base_x - 0.5) * 0.7
+		var height := rng.randf_range(0.5, 0.97)
+		var width := rng.randf_range(0.022, 0.04)
+		var dark := Color(0.2, 0.36, 0.1).lerp(Color(0.26, 0.42, 0.13), rng.randf())
+		var light := Color(0.4, 0.56, 0.2).lerp(Color(0.54, 0.66, 0.26), rng.randf())
+		_blade(tuft, s, Rect2(0, 0, 1, 1), base_x, lean, height, width, dark, light)
+	# Flowers: four kinds, one per quarter of the image.
+	var petals: Array[Color] = [Color(0.98, 0.86, 0.22), Color(0.96, 0.96, 0.98), Color(0.9, 0.36, 0.52), Color(0.62, 0.46, 0.92)]
+	for q in 4:
+		var cell := Rect2((q % 2) * 0.5, (q / 2) * 0.5, 0.5, 0.5)
+		for b in 5:
+			_blade(flowers, s, cell, rng.randf_range(0.35, 0.65), rng.randf_range(-0.3, 0.3), rng.randf_range(0.35, 0.6), 0.035, Color(0.16, 0.3, 0.09), Color(0.36, 0.52, 0.18))
+		for f in 3:
+			var bx := 0.3 + 0.2 * f + rng.randf_range(-0.04, 0.04)
+			var top := rng.randf_range(0.62, 0.84)
+			_blade(flowers, s, cell, 0.5 + (bx - 0.5) * 0.3, (bx - 0.5) * 1.1, top, 0.022, Color(0.18, 0.32, 0.1), Color(0.3, 0.46, 0.16))
+			var centre := cell.position + Vector2(bx, 1.0 - top) * cell.size
+			_bloom(flowers, s, centre, 0.058, petals[q])
+	var stone := Image.create_from_data(s, s, false, Image.FORMAT_RGB8, _cache["rock_rgb"])
+	stone.convert(Image.FORMAT_RGBA8)
+	var images: Array[Image] = [
+		Image.create_from_data(s, s, false, Image.FORMAT_RGBA8, tuft),
+		Image.create_from_data(s, s, false, Image.FORMAT_RGBA8, flowers),
+		stone,
+	]
+	_cache["foliage"] = _array(images)
+	return _cache["foliage"]
+
+
+## Paints one grass blade into `cell` (a part of the image, in 0..1 units).
+static func _blade(a: PackedByteArray, s: int, cell: Rect2, base_x: float, lean: float, height: float, width: float, dark: Color, light: Color) -> void:
+	var y0 := int(cell.position.y * s)
+	var rows := int(cell.size.y * s)
+	var x0 := cell.position.x * s
+	var w := cell.size.x * s
+	for r in int(rows * height):
+		var t := float(r) / (rows * height)
+		var cx := x0 + (base_x + lean * t * t) * w
+		var half := maxf(0.6, width * w * (1.0 - t * 0.85))
+		var c := dark.lerp(light, t)
+		var y := y0 + rows - 1 - r
+		for x in range(maxi(int(x0), int(cx - half)), mini(int(x0 + w), int(cx + half) + 1)):
+			_put(a, y * s + x, c.darkened(0.12) if x < cx else c, 255)
+
+
+static func _bloom(a: PackedByteArray, s: int, centre: Vector2, radius: float, petal: Color) -> void:
+	var r := int(radius * s)
+	var cx := int(centre.x * s)
+	var cy := int(centre.y * s)
+	for y in range(cy - r, cy + r + 1):
+		for x in range(cx - r, cx + r + 1):
+			if x < 0 or y < 0 or x >= s or y >= s:
+				continue
+			var p := Vector2(x - cx, y - cy) / float(r)
+			var d := p.length()
+			var lobes := 0.72 + 0.28 * cos(p.angle() * 5.0)
+			if d < 0.3:
+				_put(a, y * s + x, Color(0.95, 0.7, 0.15) if petal.g < 0.9 or petal.b > 0.5 else Color(0.8, 0.45, 0.1), 255)
+			elif d < lobes:
+				_put(a, y * s + x, petal.darkened(0.25 * (1.0 - d)), 255)
+
+
 # --- Skin, water, sky --------------------------------------------------------
 
 ## Dinosaur hide: rounded scales. Returns [albedo detail (grey), normal map].
@@ -564,6 +667,7 @@ static func warm_up() -> int:
 	var t := Time.get_ticks_msec()
 	ground()
 	surface()
+	foliage()
 	scales()
 	water_normal()
 	clouds()
