@@ -21,6 +21,10 @@ extends Node
 ## is applied, that advice waits SETTLE days (by kind) for the change to show
 ## (guest opinions take a while to catch up with a new price).
 
+## Typed questions ("Ask Dave" in the Manager window) are answered by `dave`
+## (scripts/dave.gd) from the same state; `asked` keeps the last few answers
+## for the window (not saved).
+
 ## The Hud listens: move the camera, open a window or pick a tool.
 signal show_requested(show: Dictionary)
 ## The advice list changed (review, dismissal, action).
@@ -41,6 +45,8 @@ const NEAR_M := 90.0
 const MIN_FEEDBACK := 10
 ## The park manager.
 const NAME := "Dave"
+## Answers kept for the Manager window.
+const ASKED_KEPT := 3
 ## The amenity for each kind of need: thoughts about it, and what to build.
 const NEEDS := {
 	"hunger": {"far": "far_food", "none": "no_food", "build": "food_stand", "what": "food"},
@@ -58,6 +64,8 @@ var posted := {}      # id -> park day it was last posted as a message
 var settled := {}     # id -> park day until which it waits after its action (while the change shows)
 var seen := {}        # id -> true once shown in the Manager window (for the dock badge)
 var reviews := 0
+var dave := Dave.new()
+var asked: Array[Dictionary] = []   # Dave.answer() results, newest last
 
 var _t := 2.0
 var _active := false
@@ -91,6 +99,16 @@ func _process(delta: float) -> void:
 	if _t <= 0.0:
 		_t = REVIEW
 		review()
+
+
+## Answers a typed question (see Dave) and keeps it for the Manager window.
+func ask(text: String) -> Dictionary:
+	var a := dave.answer(text)
+	asked.append(a)
+	while asked.size() > ASKED_KEPT:
+		asked.pop_front()
+	changed.emit()
+	return a
 
 
 ## The manager's name, chosen when first needed.

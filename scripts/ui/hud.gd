@@ -58,6 +58,8 @@ var _window_title: Label
 var _window_body: VBoxContainer
 var _window_scroll: ScrollContainer
 var _window_kind := ""
+var _ask_row: HBoxContainer         # "Ask Dave": kept outside the body, which is rebuilt every second
+var _ask_edit: LineEdit
 var _tool_group := ButtonGroup.new()
 var _category_group := ButtonGroup.new()
 var _categories: Array = []
@@ -665,6 +667,23 @@ func _build_window(root: Control) -> void:
 	var close := IconButton.new("close", "Close")
 	close.pressed.connect(func() -> void: _toggle_window(_window_kind))
 	head.add_child(close)
+	# The question box of the Manager window. It is not part of the body:
+	# that is rebuilt on a timer, which would wipe what is being typed.
+	_ask_row = HBoxContainer.new()
+	_ask_row.visible = false
+	col.add_child(_ask_row)
+	_ask_edit = LineEdit.new()
+	_ask_edit.placeholder_text = "Ask %s about the park, or how something works..." % Manager.NAME
+	_ask_edit.max_length = 200
+	_ask_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ask_edit.keep_editing_on_text_submit = true
+	_ask_edit.text_submitted.connect(func(_t: String) -> void: _ask_dave())
+	_ask_edit.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+			_ask_edit.release_focus()
+			_ask_edit.accept_event())
+	_ask_row.add_child(_ask_edit)
+	_button(_ask_row, "Ask", _ask_dave, "Ask the park manager (Enter).")
 	_window_scroll = ScrollContainer.new()
 	_window_scroll.custom_minimum_size = Vector2(560, 440)
 	_window_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -682,6 +701,7 @@ func open_window(kind: String) -> void:
 
 func _toggle_window(kind: String) -> void:
 	Audio.ui("ui_close" if _window_kind == kind else "ui_open")
+	_ask_edit.release_focus()
 	if _window_kind == kind:
 		_window_kind = ""
 		_window.visible = false
@@ -699,6 +719,9 @@ func _fill_window() -> void:
 	_hold_height(_window_body)
 	_clear(_window_body)
 	_window_title.text = WINDOW_TITLES.get(_window_kind, "")
+	_ask_row.visible = _window_kind == "manager" and Game.manager != null and Game.manager.active()
+	if not _ask_row.visible:
+		_ask_edit.release_focus()
 	match _window_kind:
 		"park":
 			_fill_park(_window_body)
@@ -1689,6 +1712,59 @@ func toggle_manager() -> void:
 	_toggle_window("manager")
 
 
+## Puts the typed question to the manager and shows his answer at the top.
+func _ask_dave() -> void:
+	var text := _ask_edit.text.strip_edges()
+	if text == "" or Game.manager == null or not Game.manager.active():
+		return
+	Game.manager.ask(text)
+	_ask_edit.clear()
+	_fill_window()
+	_window_scroll.scroll_vertical = 0
+
+
+## A click outside the question box ends typing, so the keys work again.
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and _ask_edit != null and _ask_edit.has_focus() \
+			and not _ask_edit.get_global_rect().has_point((event as InputEventMouseButton).position):
+		_ask_edit.release_focus()
+
+
+## The answers to the last questions put to the manager, newest first, the
+## newest with its "Show me" and one-click buttons.
+func _fill_answers(body: VBoxContainer, m: Manager) -> void:
+	for k in range(m.asked.size() - 1, -1, -1):
+		var a: Dictionary = m.asked[k]
+		var newest := k == m.asked.size() - 1
+		var asked := _text(body, "You: %s" % String(a["q"]), DIM)
+		asked.add_theme_font_size_override("font_size", 13)
+		var said := _text(body, "%s: %s" % [m.person_name, String(a["text"])], Color.WHITE if newest else DIM)
+		said.add_theme_font_size_override("font_size", 14)
+		if newest:
+			var buttons := HBoxContainer.new()
+			buttons.add_theme_constant_override("separation", 6)
+			var it := m.find(String(a["advice"]))
+			if not it.is_empty():
+				for b: Array in m.buttons(it):
+					if String(b[0]) == "Dismiss":
+						continue
+					var cb: Callable = b[1]
+					_button(buttons, String(b[0]), func() -> void:
+						cb.call()
+						_fill_window(), String(b[2]))
+			elif not (a["show"] as Dictionary).is_empty():
+				var show: Dictionary = a["show"]
+				_button(buttons, "Show me", func() -> void: m.show_requested.emit(show), "Look at what this is about.")
+			if buttons.get_child_count() > 0:
+				body.add_child(buttons)
+			else:
+				buttons.free()
+		_text(body, "")
+	if m.asked.is_empty():
+		_text(body, "Type a question above: \"How much did we make yesterday?\", \"Are any dinosaurs sick?\", \"How do I unlock the viewing dome?\"", DIM).add_theme_font_size_override("font_size", 13)
+		_text(body, "")
+
+
 ## The Manager window: every piece of current advice with its buttons.
 func _fill_manager(body: VBoxContainer) -> void:
 	var m := Game.manager
@@ -1708,6 +1784,7 @@ func _fill_manager(body: VBoxContainer) -> void:
 		m.review()
 		_fill_window(), "Ask the manager to go over the park again now.")
 	_text(body, "")
+	_fill_answers(body, m)
 	if m.items.is_empty():
 		_text(body, "Nothing needs your attention at the moment.", GOOD)
 		return

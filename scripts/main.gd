@@ -65,6 +65,8 @@ extends Node3D
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
 ##   --managerdemo       with --demo: a Park Headquarters and a few problems to advise on, for screenshots
 ##   --managerreport=N   (with --load=SLOT or --demo) a Park Headquarters if none, then after N frames prints the manager's advice
+##   --asktest           with --demo: questions typed to the manager (the model loads and matches its Python reference, every kind is answered)
+##   --ask=QUESTION      (with --load=SLOT or --demo) prints the manager's answer to a typed question
 ##   --balloons          with --demo: a Balloon Ride by the gate, its balloon up over the dinosaurs (camera aimed at it unless --cam)
 
 var _scroll_bottom := -1
@@ -1019,7 +1021,7 @@ func _ready() -> void:
 	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest"):
 		add_child(GuestTests.new(self, _args))
 	# Park manager tests (scripts/manager_test.gd).
-	if _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo"):
+	if _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
 		add_child(ManagerTest.new(self, _args))
 
 
