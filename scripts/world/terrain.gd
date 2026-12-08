@@ -462,6 +462,19 @@ static func _way_code(kind: int, w: int, e: int, nn: int, s: int) -> float:
 		elif way == WAY_CROSSING and k == SURFACE_PATH:
 			other |= bit
 		bit <<= 1
+	if way == WAY_TRACK:
+		# One half of a track two cells wide on a straight run: `other` names
+		# the side its other half lies on, so the ruts and the grassy crown
+		# can be drawn for the pair (the crown along the edge they share).
+		match joined:
+			7:
+				other = 4
+			11:
+				other = 8
+			13:
+				other = 1
+			14:
+				other = 2
 	return float(way * 256 + other * 16 + joined)
 
 

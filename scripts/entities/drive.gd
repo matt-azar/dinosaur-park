@@ -113,6 +113,41 @@ func idle(dt: float) -> void:
 		_roll(dt)
 
 
+## The owner at the wheel (Player.busy "drive"): `throttle` 1 forward, -1 brake
+## and then reverse; `turn` 1 left, -1 right. Same car as `drive` (it rolls only
+## where it points and stops at water and buildings), but no lanes and no
+## looking out, except that it will not run a guest down.
+func manual(throttle: float, turn: float, dt: float, top: float) -> void:
+	var map := Game.map
+	held = 0.0
+	waiting_for = NONE
+	_known = 0
+	var here := map.world_to_cell(owner.position)
+	var fast := top * (1.0 if map.is_road(here) else offroad_factor)
+	if throttle > 0.0:
+		speed = move_toward(speed, fast, (accel if speed >= 0.0 else brake) * dt)
+	elif throttle < 0.0:
+		speed = move_toward(speed, -fast * 0.4, (brake if speed > 0.0 else accel * 0.6) * dt)
+	else:
+		speed = move_toward(speed, 0.0, 2.5 * dt)
+	if speed > 0.0:
+		speed = minf(speed, maxf(fast, speed - brake * dt))
+		# Somebody on foot just ahead: it stops (back up to go round).
+		var d := length * 0.5 + 0.8 + speed * 0.5
+		var ahead := map.world_to_cell(Vector3(owner.position.x + sin(heading) * d, 0.0, owner.position.z + cos(heading) * d))
+		if ahead != here and map.in_bounds(ahead) and not ParkSim.people_at(map.idx_v(ahead)).is_empty():
+			speed = move_toward(speed, 0.0, brake * 2.5 * dt)
+			waiting_for = PERSON
+	reversing = speed < -0.1
+	# Less lock the faster it goes, so it does not spin on the spot at speed.
+	var most := lock / (1.0 + absf(speed) * 0.10)
+	steer = move_toward(steer, clampf(turn, -1.0, 1.0) * most, 2.2 * dt)
+	yaw_rate = speed * tan(steer) / wheelbase
+	if absf(speed) > 0.01:
+		heading = wrapf(heading + yaw_rate * dt, -PI, PI)
+		_roll(dt)
+
+
 ## Advances the owner along `route`, dropping the points it has passed.
 ## True when the route is finished.
 func drive(route: Array[Vector3], dt: float, top: float) -> bool:
@@ -455,6 +490,8 @@ func _scan(route: Array[Vector3]) -> void:
 		if ci == seen:
 			continue
 		seen = ci
+		if map.bridge[ci] & ParkMap.BRIDGE_OVER != 0:
+			continue   # they are up on the footbridge over the road
 		for who in ParkSim.people_at(ci):
 			if not is_instance_valid(who):
 				continue

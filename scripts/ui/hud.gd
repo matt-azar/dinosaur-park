@@ -49,7 +49,14 @@ var _messages: VBoxContainer
 ## Messages with buttons (the park manager's advice): right of the dock,
 ## below the plain messages; hidden while a window or walk mode is up.
 ## Left edge of the advisers' messages: clear of the dock.
-const ADVICE_LEFT := 142.0
+## The advisers' cards sit in the bottom left corner of the screen, all one width.
+const ADVICE_LEFT := 12.0
+const ADVICE_WIDTH := 372.0
+const ADVICE_NARROW := 230.0
+const DOCK_RAISE := 80.0
+const ADVICE_FACE := 40.0
+## How solid an advice card is until the mouse is on it.
+const ADVICE_QUIET := 0.82
 var _advice: VBoxContainer
 var _welcome: CenterContainer   # the welcome to a new park (show_welcome)
 var _welcome_speed := 1.0
@@ -84,7 +91,7 @@ const WARN := Color(1.0, 0.85, 0.35)
 const DIM := Color(0.72, 0.76, 0.74)
 const ACCENT := Color(0.98, 0.78, 0.36)
 const MESSAGE_COLORS := {"info": Color(0.92, 0.92, 0.92), "good": GOOD, "warn": WARN, "alert": BAD}
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "staff": "Staff", "manager": "Park Manager"}
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager"}
 
 
 func _ready() -> void:
@@ -116,7 +123,7 @@ func _ready() -> void:
 	_advice.alignment = BoxContainer.ALIGNMENT_END
 	_advice.offset_left = ADVICE_LEFT
 	_advice.offset_bottom = -64
-	_advice.add_theme_constant_override("separation", 6)
+	_advice.add_theme_constant_override("separation", 4)
 	_root.add_child(_advice)
 	Game.message_posted.connect(_on_message)
 	Game.action_message_posted.connect(_on_action_message)
@@ -177,7 +184,7 @@ func set_walking(on: bool) -> void:
 	_crosshair.visible = on and rig.mode == "first"
 	_walk_box.visible = on
 	if started:
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. With a Helipad you can fly the helicopter.")
+		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. F beside a vehicle: drive it yourself; E beside the helicopter on its pad: fly it.")
 
 
 func _update_walk() -> void:
@@ -190,7 +197,7 @@ func _update_walk() -> void:
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
-	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter"}
+	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving"}
 	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
 		("Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy == "" else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
@@ -301,6 +308,9 @@ func _build_dock(root: Control) -> void:
 	_dock_panel = p
 	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	p.offset_left = 10
+	# A little above the middle: the bottom left corner is the advisers'.
+	p.offset_top = -DOCK_RAISE
+	p.offset_bottom = -DOCK_RAISE
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
 	root.add_child(p)
 	var col := VBoxContainer.new()
@@ -315,6 +325,7 @@ func _build_dock(root: Control) -> void:
 		["staff", "Staff", "How many of each kind of staff you employ, and their wages."],
 		["feedback", "Feedback", "What guests think of the park."],
 		["goals", "Goals", "Objectives and their rewards."],
+		["notices", "Notifications", "Everything that has been reported, newest first: also the small things the staff dealt with themselves, which do not pop up on the screen."],
 		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (N). A badge counts new important advice."],
 	]
 	for e: Array in entries:
@@ -366,7 +377,7 @@ func _make_categories() -> Array:
 	var roads_b: Array = []
 	var staff_b: Array = []
 	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance, a Welcome Center (free the first time, $%d to move). R rotates." % Game.ENTRANCE_MOVE_COST],
-		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center ($%s; $%d to move it later). Guests arrive through every entrance, each bringing its own stream of them, and leave by the nearest. At least %d m from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), Game.ENTRANCE_MOVE_COST, Game.ENTRANCE_GAP * int(Game.CELL)]]]
+		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center costs $%s to build, $%s a day to run and $%d to move. Guests arrive through every entrance, each bringing its own stream of them, and leave by the nearest. At least %d m from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP), Game.ENTRANCE_MOVE_COST, Game.ENTRANCE_GAP * int(Game.CELL)]]]
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
 		if info.get("hidden", false):
@@ -386,7 +397,7 @@ func _make_categories() -> Array:
 				ops_b.append(entry)
 			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "clinic", "helipad":
 				staff_b.append(entry)
-	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps. Start beside a Safari Tour Station; a loop works best. It may cross fences (a gate is added)."])
+	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps, two tiles wide. Start beside a Safari Tour Station; a loop works best. It may cross fences (a gate is added). Drag it straight across water and it builds a timber bridge."])
 	return [
 		["Inspect", [["Inspect", "select", "", 0, "Left-click things to see how they are doing (works with any tool). Build tools use the right button."]]],
 		["Terrain", [
@@ -398,14 +409,11 @@ func _make_categories() -> Array:
 			["Trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for plant-eaters. The mouse wheel sets how many are planted at once."],
 			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, R the shape."]]],
 		["Paths", [
-			["Path", "path", "", Game.COST_PATH, "Guests only walk on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells."],
-			["Footbridge", "bridge", "foot", Game.COST_FOOTBRIDGE, "Carries a path over a lake or river, bank to bank in a straight line. Dinosaurs can't use it, so it can cross an enclosure's lake."],
+			["Path", "path", "", Game.COST_PATH, "Guests only walk on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells. Drag it straight across water and it builds a footbridge (dinosaurs can't use one, so it can cross an enclosure's lake); drag it across a road and it builds an arched footbridge over the traffic."],
 			["Fence", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
 			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
 		["Roads", [
-			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide, with room for two buses to pass: traffic keeps to the right. Rangers, mechanics and buses drive faster on roads and keep to them. They may cross paths (a crossing) and fences (a gate)."],
-			["Service Lane", "road", "lane", Game.COST_ROAD, "A single-width road for tight places. Vehicles share it and pull onto the verge to pass each other."],
-			["Road Bridge", "bridge", "road", Game.COST_ROAD_BRIDGE, "Carries a road over water, bank to bank in a straight line."]] + roads_b],
+			["Road", "road", "", Game.COST_ROAD, "A two-lane road with room for two buses to pass: traffic keeps to the right. It is laid and bulldozed in whole pieces three tiles wide, so it is never narrower. Rangers, mechanics and buses drive faster on roads and keep to them. They may cross paths (a crossing) and fences (a gate). Drag it straight across water and it builds a bridge as wide as the road."]] + roads_b],
 		["Amenities", amen_b],
 		["Attractions", attr_b],
 		["Operations", ops_b],
@@ -753,6 +761,8 @@ func _fill_window() -> void:
 			_fill_development(_window_body)
 		"goals":
 			_fill_goals(_window_body)
+		"notices":
+			_fill_notices(_window_body)
 		"staff":
 			_fill_staff(_window_body)
 		"manager":
@@ -872,6 +882,24 @@ func _fill_goals(body: VBoxContainer) -> void:
 		_text(body, "%s %s%s" % ["[done]" if done else "-", o["text"], reward_text(o)], GOOD if done else Color.WHITE)
 
 
+## Everything posted this session, newest first; what the staff handled
+## themselves (never shown on the screen) is dimmed.
+func _fill_notices(body: VBoxContainer) -> void:
+	if Game.notices.is_empty():
+		_text(body, "Nothing has been reported yet.", DIM)
+		return
+	_text(body, "Newest first. Dimmed lines were handled by your staff and did not pop up.", DIM)
+	for i in range(Game.notices.size() - 1, -1, -1):
+		var n: Dictionary = Game.notices[i]
+		var minutes := int(float(n["time"]) * 16.0 * 60.0) + 6 * 60
+		var who := String(n.get("from", ""))
+		var line := _text(body, "Day %d %02d:%02d  %s%s" % [int(n["day"]), minutes / 60, minutes % 60,
+			(who + ": ") if who != "" else "", String(n["text"])],
+			MESSAGE_COLORS.get(String(n["kind"]), Color.WHITE))
+		if bool(n["minor"]):
+			line.modulate.a = 0.6
+
+
 func _update_info() -> void:
 	var obj: Object = Game.selected
 	if obj == null or not is_instance_valid(obj):
@@ -935,6 +963,7 @@ func _update_info() -> void:
 		var j := obj as Vehicle
 		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep"}.get(j.kind, "Jeep")
 		_text(body, j.status)
+		_drive_button(body, j)
 	elif obj is Medic or obj is Helicopter:
 		_info_title.text = obj.display_title()
 		for line: String in obj.lines():
@@ -942,6 +971,8 @@ func _update_info() -> void:
 				_text(body, line)
 		if obj is Helicopter:
 			_fly_button(body, obj as Helicopter)
+		else:
+			_drive_button(body, obj as Node3D)
 	elif obj is Building:
 		_fill_building(body, obj as Building)
 	elif obj is FencePart:
@@ -950,6 +981,20 @@ func _update_info() -> void:
 		var boost := Player.boost_left(obj)
 		if boost > 0.0:
 			_text(body, "Spurred on by a word from you: working %d%% faster for %s" % [roundi((Player.BOOST - 1.0) * 100.0), _park_hours(boost)], GOOD)
+
+
+## "Drive it yourself" on a vehicle or a paramedic's buggy.
+func _drive_button(body: VBoxContainer, v: Node3D) -> void:
+	if v.pilot != null:
+		_text(body, "You are driving it.", GOOD)
+		return
+	var go := func() -> void:
+		if not is_instance_valid(v) or v.pilot != null:
+			return
+		if not rig.walking():
+			rig.cycle_mode()
+		Game.player.drive_vehicle(v)
+	_button(body, "Drive it yourself", go, "Take the wheel. The driver rides along and goes on with the job when you get out.")
 
 
 ## "Fly it yourself" on a helicopter or its Helipad.
@@ -1132,9 +1177,12 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				_fly_button(body, h)
 	if Game.staff.pays(b):
 		var kind: String = b.data["kind"]
-		_text(body, "Upkeep: $%d / day. %s employed: %d of %d, $%d a day each (Staff window)." % [int(b.data.get("upkeep", 0)), Staff.role_name(kind), Game.staff.employed(kind), Game.staff.capacity(kind), Staff.wage(kind)])
+		_text(body, "Upkeep: $%d / day. %s employed: %d of %d, $%d a day each (Staff window)." % [b.daily_upkeep(), Staff.role_name(kind), Game.staff.employed(kind), Game.staff.capacity(kind), Staff.wage(kind)])
 	else:
-		_text(body, "Upkeep: $%d / day" % (int(b.data.get("upkeep", 0)) + int(b.data.get("salaries", 0))))
+		var costs := "Upkeep $%d/day" % b.daily_upkeep()
+		if b.data.has("salaries"):
+			costs += ", wages $%d/day" % int(b.data["salaries"])
+		_text(body, costs)
 	if b.broken:
 		_text(body, "BROKEN DOWN: guests can't use it", BAD)
 		if Game.staff.count("maintenance") == 0:
@@ -1696,7 +1744,7 @@ func guests_tooltip() -> String:
 	lines.append("")
 	lines.append("Day guests drawn = (%.1f + %.1f per point of attraction) x %d open entrance%s; resort guests come on top" % [ParkSim.BASE_CAP, ParkSim.CAP_PER_WOW, int(r["gates"]), "" if int(r["gates"]) == 1 else "s"])
 	if int(r["gates"]) == 1 and BuildTool.entrance_building(1) == null:
-		lines.append("A second entrance ($%s, Operations) brings a second stream of guests." % thousands(Game.SECOND_ENTRANCE_COST))
+		lines.append("A second entrance brings another stream of guests. In Operations, it costs $%s to build and $%s a day to run." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP)])
 	lines.append("Arrival speed multipliers:")
 	lines.append("  Rating     x%.2f%s" % [r["rating_f"], "  (no rating yet)" if not Game.has_rating() else ""])
 	lines.append("  Ticket     x%.2f  (fair price about $%d)" % [r["price_f"], int(Game.FEE_ANCHOR)])
@@ -1844,24 +1892,30 @@ func _close_welcome() -> void:
 
 # --- Messages with buttons (park manager's advice) ----------------------------
 
-## A message with buttons (Game.post_actions): who says it, a title, the
-## reason and a row of buttons. It stays up longer than a plain message, and
-## goes when a button is pressed or it no longer applies ("alive").
+## A message with buttons (Game.post_actions). It arrives as a slim card: who
+## says it (an adviser's face) and the title on one line, a little see-through.
+## Pointing at the card opens it (`_open_advice`): the reason and the buttons.
+## It goes when a button is pressed, when it no longer applies ("alive") or
+## after a while.
 func _on_action_message(msg: Dictionary) -> void:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	p.custom_minimum_size = Vector2(540, 0)
+	p.custom_minimum_size = Vector2(ADVICE_WIDTH, 0)
 	if msg.has("alive"):
 		p.set_meta("alive", msg["alive"])
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 3)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	var face := Portrait.has(String(msg.get("icon", "")))
 	if face:
 		# An adviser speaking: their face beside what they say.
 		var across := HBoxContainer.new()
-		across.add_theme_constant_override("separation", 10)
+		across.add_theme_constant_override("separation", 8)
 		p.add_child(across)
-		across.add_child(Portrait.new(String(msg["icon"]), 64.0))
+		var pic := Portrait.new(String(msg["icon"]), ADVICE_FACE)
+		pic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		pic.tooltip_text = String(msg.get("from", ""))
+		across.add_child(pic)
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		across.add_child(col)
 	else:
@@ -1875,22 +1929,39 @@ func _on_action_message(msg: Dictionary) -> void:
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ic.custom_minimum_size = Vector2(26, 24)
 		head.add_child(ic)
+	var who: Label = null
 	if msg.has("from"):
-		var who := _label(head, String(msg["from"]) + ":")
+		who = _label(head, String(msg["from"]) + ":")
 		who.modulate = DIM
 		who.add_theme_font_size_override("font_size", 13)
+		# The face says who it is until the card is opened.
+		who.visible = not face
 	if msg.has("title"):
 		var t := _label(head, String(msg["title"]))
 		t.modulate = color
-	var body := _label(col, String(msg.get("text", "")))
+		t.add_theme_font_size_override("font_size", 14)
+		# One width whatever the title: a long one is cut short until opened.
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.clip_text = true
+		t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		t.tooltip_text = String(msg["title"])
+		t.mouse_filter = Control.MOUSE_FILTER_PASS
+		p.set_meta("title", t)
+	var more := VBoxContainer.new()
+	more.add_theme_constant_override("separation", 3)
+	more.visible = false
+	col.add_child(more)
+	var body := _label(more, String(msg.get("text", "")))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(446 if face else 520, 0)
+	body.custom_minimum_size = Vector2(ADVICE_WIDTH - 72.0, 0)
+	p.set_meta("body", body)
 	body.add_theme_font_size_override("font_size", 14)
 	var actions: Array = msg.get("actions", [])
 	if not actions.is_empty():
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		col.add_child(row)
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 6)
+		row.add_theme_constant_override("v_separation", 4)
+		more.add_child(row)
 		for a: Array in actions:
 			var cb: Callable = a[1]
 			var b := _button(row, String(a[0]), func() -> void:
@@ -1901,6 +1972,8 @@ func _on_action_message(msg: Dictionary) -> void:
 					_fill_window(), String(a[2]) if a.size() > 2 else "")
 			b.add_theme_font_size_override("font_size", 14)
 	p.set_meta("rank", ["info", "good", "warn", "alert"].find(String(msg.get("kind", "info"))))
+	p.set_meta("more", more)
+	p.modulate.a = ADVICE_QUIET
 	_advice.add_child(p)
 	# At most three: the oldest of the least pressing goes first.
 	while _advice.get_child_count() > 3:
@@ -1911,6 +1984,7 @@ func _on_action_message(msg: Dictionary) -> void:
 		_advice.remove_child(old)
 		old.queue_free()
 	var fade := Timer.new()
+	fade.name = "Fade"
 	fade.one_shot = true
 	fade.wait_time = 30.0
 	fade.autostart = true
@@ -1918,12 +1992,50 @@ func _on_action_message(msg: Dictionary) -> void:
 	p.add_child(fade)
 
 
-## Keeps the advisers' messages in the bottom left: right of the dock, their
-## lowest edge just above the build bar or its open flyout.
+## Opens the advice card under the mouse (the reason and the buttons) and
+## closes the others. An open card does not time out.
+func _open_advice() -> void:
+	var at := _advice.get_global_mouse_position()
+	for c in _advice.get_children():
+		var card := c as Control
+		if card == null or not card.has_meta("more"):
+			continue
+		var open := _advice.visible and card.get_global_rect().has_point(at)
+		var more: Control = card.get_meta("more")
+		if more.visible == open:
+			continue
+		more.visible = open
+		if card.has_meta("title"):
+			# Opened, a long title is shown whole.
+			var t: Label = card.get_meta("title")
+			t.clip_text = not open
+			t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if open else TextServer.AUTOWRAP_OFF
+			t.custom_minimum_size.x = (card.custom_minimum_size.x - 72.0) if open else 0.0
+		card.modulate.a = 1.0 if open else ADVICE_QUIET
+		var fade := card.get_node_or_null("Fade") as Timer
+		if fade != null:
+			fade.paused = open
+
+
+## Keeps the advisers' messages in the bottom left corner of the screen, under
+## the dock. When the build bar or its flyout reaches towards that corner the
+## cards narrow to stay beside it; only with no room at all (`ADVICE_NARROW`)
+## do they stand on top of it instead.
 func _place_advice() -> void:
-	var floor_y := _root.size.y - 14.0
+	var floor_y := _root.size.y - 12.0
+	var w := ADVICE_WIDTH
 	if _bottom_col != null and _bottom_col.visible:
-		floor_y = _bottom_col.position.y - 8.0
+		var room := _bottom_col.position.x - ADVICE_LEFT - 8.0
+		if room < ADVICE_NARROW:
+			floor_y = _bottom_col.position.y - 8.0
+		else:
+			w = minf(w, room)
+	for c in _advice.get_children():
+		var card := c as Control
+		if card != null and card.has_meta("body") and card.custom_minimum_size.x != w:
+			card.custom_minimum_size.x = w
+			(card.get_meta("body") as Control).custom_minimum_size.x = w - 72.0
+	_open_advice()
 	var h := _advice.get_combined_minimum_size().y
 	_advice.offset_left = ADVICE_LEFT
 	_advice.offset_bottom = floor_y - _root.size.y

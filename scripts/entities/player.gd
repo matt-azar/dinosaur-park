@@ -23,10 +23,13 @@ var thirst := 0.1
 var bladder := 0.1
 var energy := 1.0
 ## What they are doing instead of walking: "", "sit", "ride", "bus_wait", "view", "sleep".
+## Walking along a road under the footbridge that crosses it (not up on its deck).
+var under_deck := false
 var busy := ""
 var riding: Vehicle = null
 var balloon: Balloon = null
 var heli: Helicopter = null       # the helicopter they are flying
+var driving: Node3D = null        # the Vehicle or Medic buggy they are driving (busy "drive")
 var wait_stop: Building = null    # the bus stop they are waiting at
 var view_eye := Vector3.INF       # where they look from up a tower or in a dome
 var heading := 0.0
@@ -85,6 +88,8 @@ func eye() -> Vector3:
 		return riding.passenger_eye()
 	if busy == "fly" and is_instance_valid(heli):
 		return heli.eye()
+	if busy == "drive" and is_instance_valid(driving):
+		return driving.driver_eye()
 	if busy == "view" and is_instance_valid(balloon):
 		return balloon.eye()
 	if busy == "view" and view_eye != Vector3.INF:
@@ -124,6 +129,12 @@ func _process(delta: float) -> void:
 			else:
 				position = heli.position
 				heading = heli.rotation.y
+		"drive":
+			if not is_instance_valid(driving):
+				end_drive()
+			else:
+				position = driving.position
+				heading = driving.rotation.y
 		"sit":
 			_busy_t -= delta
 			if _busy_t <= 0.0 or energy >= 1.0:
@@ -138,7 +149,9 @@ func _process(delta: float) -> void:
 			if rig.walking():
 				_walk(delta)
 	if busy == "" or busy == "bus_wait":
-		position.y = Game.map.ground_y(position.x, position.z)
+		if not Game.map.is_over(Game.map.world_to_cell(position)):
+			under_deck = false
+		position.y = Game.terrain.height_at(position.x, position.z) if under_deck else Game.map.ground_y(position.x, position.z)
 	rotation.y = heading
 	# Legs by the ground really covered: walking and running differ, and the
 	# stride stops when a wall does (see Gait).
@@ -148,8 +161,9 @@ func _process(delta: float) -> void:
 		_gait.step(delta, _gait_rest, heading)
 	_phase = _gait.phase
 	_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride, _look))
-	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride", "fly"]
-	var show_seat := rig.mode == "third" and busy == "ride" and is_instance_valid(riding)
+	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride", "fly", "drive"]
+	var at_wheel := busy == "drive" and is_instance_valid(driving)
+	var show_seat := rig.mode == "third" and ((busy == "ride" and is_instance_valid(riding)) or at_wheel)
 	if show_seat:
 		if _seated == null:
 			var mb := MeshBuilder.new()
@@ -157,7 +171,7 @@ func _process(delta: float) -> void:
 			_seated = MeshInstance3D.new()
 			_seated.mesh = mb.commit()
 			add_child(_seated)
-		_seated.global_transform = riding.passenger_mount()
+		_seated.global_transform = Transform3D(driving.global_transform.basis, driving.driver_eye()) if at_wheel else riding.passenger_mount()
 	if _seated != null:
 		_seated.visible = show_seat
 
@@ -234,7 +248,19 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 	if map.is_bridge(cb) and not map.is_bridge(ca):
 		var along_z := map.bridge[map.idx_v(cb)] & ParkMap.BRIDGE_ALONG_Z != 0
 		if (along_z and ca.x != cb.x) or (not along_z and ca.y != cb.y):
-			return false
+			# Except along a road, under the footbridge that crosses it.
+			if not (map.is_over(cb) and map.is_road(cb)):
+				return false
+			under_deck = true
+	elif map.is_over(ca):
+		var along_z := map.bridge[map.idx_v(ca)] & ParkMap.BRIDGE_ALONG_Z != 0
+		var sideways := (along_z and ca.x != cb.x) or (not along_z and ca.y != cb.y)
+		if under_deck:
+			# Down on the road: on along it, not through the ramps.
+			if not sideways and not map.is_road(cb):
+				return false
+		elif sideways:
+			return false   # up on the deck, between the rails
 	return map.fence_between(ca, cb) <= 0.0
 
 
@@ -246,6 +272,10 @@ func target() -> Dictionary:
 		return {"obj": null, "prompt": "E or move: come back down"}
 	if busy == "ride" and is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
 		return {"obj": riding, "prompt": "E: get off at the %s" % riding.current_stop().display_name()}
+	if busy == "drive" and is_instance_valid(driving):
+		if driving.can_get_out():
+			return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     E: get out"}
+		return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     Stop and press E to get out"}
 	if busy == "fly" and is_instance_valid(heli):
 		if heli.on_call():
 			return {"obj": heli, "prompt": "The pilot has the controls: %s" % heli.status.to_lower()}
@@ -292,6 +322,8 @@ func target() -> Dictionary:
 				best_d = d
 	if best is Helicopter and (best as Helicopter).can_board():
 		return {"obj": best, "prompt": "E: fly the helicopter"}
+	if best is Vehicle or best is Medic:
+		return {"obj": best, "prompt": "E: talk to the %s     F: drive it yourself" % ("paramedic" if best is Medic else "driver")}
 	if best != null:
 		var name: String = best.display_name if best is Visitor or best is StaffWalker else ("the %s" % ("cleaner" if best is Cleaner else ("paramedic" if best is Medic else ("pilot" if best is Helicopter else "driver"))))
 		return {"obj": best, "prompt": "E: talk to %s" % name}
@@ -362,6 +394,10 @@ func interact() -> void:
 	if busy == "fly":
 		if is_instance_valid(heli) and heli.can_alight():
 			end_flight()
+		return
+	if busy == "drive":
+		if is_instance_valid(driving) and driving.can_get_out():
+			end_drive()
 		return
 	if busy == "ride":
 		if is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
@@ -542,6 +578,49 @@ func dismount(c: Vector2i) -> void:
 	position = Game.map.cell_center(c)
 
 
+## F: take the wheel of the vehicle in front (or the helicopter's controls);
+## anything else as E.
+func take_wheel() -> void:
+	if busy == "":
+		var obj: Object = target().get("obj")
+		if obj is Vehicle or obj is Medic:
+			drive_vehicle(obj as Node3D)
+			return
+	interact()
+
+
+## Takes over a Vehicle or a Medic's buggy, whatever it is doing: the driver
+## says so if it is in the middle of something, and lets the owner have it.
+func drive_vehicle(v: Node3D) -> void:
+	if v.pilot != null:
+		return
+	cancel_busy()
+	if busy != "":
+		return
+	driving = v
+	busy = "drive"
+	var line: String = v.take_over(self)
+	position = v.position
+	rig.face_direction(v.global_transform.basis.z, 0.3 if rig.mode == "third" else -0.05)
+	say("Paramedic" if v is Medic else "Driver", line)
+	if Game.selected == v:
+		Game.select(null)
+
+
+## Out of the vehicle, beside it; its driver carries on with the job.
+func end_drive() -> void:
+	var v := driving
+	driving = null
+	busy = ""
+	if is_instance_valid(v):
+		v.hand_back()
+		var map := Game.map
+		var c := map.world_to_cell(v.position)
+		var side := Vector2i(roundi(cos(v.rotation.y)) * 2, -roundi(sin(v.rotation.y)) * 2)
+		var out := map.nearest_walkable(c + side, 6)
+		position = map.cell_center(out if out != ParkMap.NO_CELL else c)
+
+
 ## Takes the controls of a helicopter standing on its pad.
 func board_heli(h: Helicopter) -> void:
 	if not h.can_board():
@@ -554,6 +633,8 @@ func board_heli(h: Helicopter) -> void:
 	h.board(self)
 	position = h.position
 	rig.face_direction(h.global_transform.basis.z, 0.3 if rig.mode == "third" else -0.1)
+	if Game.selected == h:
+		Game.select(null)
 	say("Pilot", "She's all yours, boss. If a call comes in I'll take over.")
 
 

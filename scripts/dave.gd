@@ -215,13 +215,13 @@ static func _tool_text(key: String) -> String:
 		"road":
 			return "Service roads for the jeeps, trucks and buses, which are slow off them. %s a cell." % _m(Game.COST_ROAD)
 		"bridge_foot":
-			return "A path on a deck over water, %s for each cell crossed." % _m(Game.COST_FOOTBRIDGE)
+			return "A path on a deck: drag the Path tool straight across water and it builds one, or across a road for an arched one over the traffic. %s for each cell of bridge." % _m(Game.COST_FOOTBRIDGE)
 		"bridge_road":
-			return "A road on a deck over water, %s for each cell crossed." % _m(Game.COST_ROAD_BRIDGE)
+			return "A road on a deck over water, as wide as the road: drag the Road tool straight across the water and it builds one. %s for each cell of deck." % _m(Game.COST_ROAD_BRIDGE)
 		"causeway":
 			return "A bank of earth across water to build on, %s a cell." % _m(Game.COST_CAUSEWAY)
 		"track":
-			return "The track the safari jeeps follow; it may pass through a fence by a gate. %s a cell." % _m(Game.COST_TRACK)
+			return "The track the safari jeeps follow; it is two cells wide, may pass through a fence by a gate, and bridges water it is dragged across. %s a cell." % _m(Game.COST_TRACK)
 		"high_fence":
 			return "Six times as strong as ordinary fence, %s a section." % _m(int(ParkMap.FENCE_TYPES[1]["cost"]))
 	return ""
@@ -265,7 +265,7 @@ func _daily_costs() -> Vector3i:
 	var upkeep := 0
 	var wages := Game.staff.payroll()
 	for b in Game.buildings:
-		upkeep += int(b.data.get("upkeep", 0))
+		upkeep += b.daily_upkeep()
 		if not Game.staff.pays(b):
 			wages += int(b.data.get("salaries", 0))
 	return Vector3i(upkeep, Game.alive_dinosaurs() * Game.DINO_UPKEEP, wages)
@@ -1258,6 +1258,8 @@ func _a_building_info(q: Dictionary) -> Dictionary:
 	var text := "%s. %s It costs %s to build%s and stands on %d by %d cells." % [info["name"], info["desc"], _m(int(info["cost"])),
 		(", %s a day in upkeep" % _m(int(info["upkeep"]))) if int(info.get("upkeep", 0)) > 0 else "", size.x, size.y]
 	var kind := String(info.get("kind", ""))
+	if kind == "entrance":
+		text += " A second entrance costs %s to build and %s a day to run." % [_m(Game.SECOND_ENTRANCE_COST), _m(Game.SECOND_ENTRANCE_UPKEEP)]
 	if Staff.crew_size(kind) > 0:
 		text += " Its crew is %s at %s a day each." % [_n(Staff.crew_size(kind), "person", "people"), _m(Staff.wage(kind))]
 	elif int(info.get("salaries", 0)) > 0:

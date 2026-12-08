@@ -35,6 +35,7 @@ const COST_TRACK := 30
 const COST_ROAD := 25
 const COST_FOOTBRIDGE := 120   # per cell of water crossed
 const COST_ROAD_BRIDGE := 200
+const COST_TRACK_BRIDGE := 160
 const COST_CAUSEWAY := 90      # per cell of the line
 const COST_FENCE := 60
 const COST_TREE := 25
@@ -50,6 +51,7 @@ const ENTRANCE_MOVE_COST := 1000
 ## Guests come in through every open entrance (ParkSim): each brings its own
 ## stream of them.
 const SECOND_ENTRANCE_COST := 200000
+const SECOND_ENTRANCE_UPKEEP := 2000
 ## The two entrances' gates must be at least this many cells apart (60 m).
 const ENTRANCE_GAP := 30
 const MOVE_COST := 500
@@ -178,7 +180,7 @@ const BUILDINGS := {
 	},
 	"souvenir_shop": {
 		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 40,
-		"cost": 3500, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
+		"cost": 3500, "upkeep": 480, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
 		"desc": "Excited guests buy souvenirs here. Must touch a path.",
 	},
 	"drinks_stand": {
@@ -188,7 +190,7 @@ const BUILDINGS := {
 	},
 	"restaurant": {
 		"name": "Restaurant", "kind": "shop", "serves": "meal", "price": 60, "also": ["bladder"],
-		"cost": 7000, "upkeep": 700, "size": Vector2i(3, 2), "color": Color(0.75, 0.25, 0.22),
+		"cost": 7000, "upkeep": 1200, "size": Vector2i(3, 2), "color": Color(0.75, 0.25, 0.22),
 		"desc": "A sit-down meal: fills guests up, quenches thirst and rests tired feet. Its restrooms are open to any guest. Must touch a path.",
 	},
 	"picnic_area": {
@@ -203,7 +205,7 @@ const BUILDINGS := {
 	},
 	"fossil_museum": {
 		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 30,
-		"cost": 12000, "upkeep": 900, "size": Vector2i(3, 3), "color": Color(0.8, 0.72, 0.55),
+		"cost": 12000, "upkeep": 450, "size": Vector2i(3, 3), "color": Color(0.8, 0.72, 0.55),
 		"desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must touch a path.",
 	},
 	"resort": {
@@ -217,7 +219,7 @@ const BUILDINGS := {
 	"resort_small": {
 		"name": "Small Resort Hotel", "kind": "resort", "serves": "room", "price": 500, "rooms": 16, "hidden": true,
 		"also": ["meal", "bladder", "rest"], "meal_price": 60,
-		"cost": 40000, "upkeep": 2400, "salaries": 800, "size": Vector2i(4, 3), "color": Color(0.35, 0.55, 0.7),
+		"cost": 40000, "upkeep": 2200, "salaries": 800, "size": Vector2i(4, 3), "color": Color(0.35, 0.55, 0.7),
 		"desc": "Happy guests may book rooms (paid per night) to stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms.",
 	},
 	"viewing_platform": {
@@ -257,7 +259,7 @@ const BUILDINGS := {
 		# Seen from the balloon (Balloon.eye) while it is aloft; "balloon": basket places in parties, cruising height.
 		"view": {"range": 95.0, "bonus": 2.5, "height": 28.0, "time": 60.0},
 		"balloon": {"parties": 3, "altitude": 28.0},
-		"cost": 14000, "upkeep": 600, "salaries": 500, "size": Vector2i(4, 4), "color": Color(0.8, 0.3, 0.2),
+		"cost": 14000, "upkeep": 220, "salaries": 500, "size": Vector2i(4, 4), "color": Color(0.8, 0.3, 0.2),
 		"desc": "A hot air balloon that lifts a basket of guests (up to 3 parties, ticket per person) 28 m up and drifts out over the nearest dinosaurs and back: they see animals up to 95 m away, 2.5 times as thrilling. Must touch a path.",
 	},
 	"herbivore_feeder": {
@@ -680,6 +682,7 @@ func set_type_price(type: String, value: int) -> void:
 
 
 func reset() -> void:
+	notices.clear()
 	type_prices = {}
 	money = START_MONEY
 	speed = 1.0
@@ -814,7 +817,7 @@ func _end_of_day() -> void:
 	var upkeep := alive_dinosaurs() * DINO_UPKEEP
 	var salaries := 0
 	for b in buildings:
-		upkeep += int(b.data.get("upkeep", 0))
+		upkeep += b.daily_upkeep()
 		if staff == null or not staff.pays(b):
 			salaries += int(b.data.get("salaries", 0))
 	# Staff buildings' crews are paid per person employed (Staff window).
@@ -842,9 +845,26 @@ func _end_of_day() -> void:
 
 # --- Messages and selection --------------------------------------------------
 
-func post(text: String, kind := "info") -> void:
-	message_posted.emit(text, kind)
+## Every message of this session, oldest first (the Notifications window):
+## {"text", "kind", "day", "time" (day_time), "minor", "from"}. Not saved.
+var notices: Array[Dictionary] = []
+const NOTICES_KEPT := 200
+
+
+## A message for the player. A `minor` one is something the staff are already
+## dealing with (or have dealt with): it is only written to `notices`, with no
+## pop-up and no sound.
+func post(text: String, kind := "info", minor := false) -> void:
+	_note(text, kind, minor, "")
+	if not minor:
+		message_posted.emit(text, kind)
 	print("[%s] %s" % [kind, text])
+
+
+func _note(text: String, kind: String, minor: bool, from: String) -> void:
+	notices.append({"text": text, "kind": kind, "day": day, "time": day_time, "minor": minor, "from": from})
+	if notices.size() > NOTICES_KEPT:
+		notices.pop_front()
 
 
 ## A message with buttons. `msg`: "text", "kind" (as post), optional "title",
@@ -852,6 +872,10 @@ func post(text: String, kind := "info") -> void:
 ## "actions" ([[label, Callable, tooltip], ...]; a button closes the message)
 ## and "alive" (a Callable returning false once the message no longer applies).
 func post_actions(msg: Dictionary) -> void:
+	var said := String(msg.get("text", ""))
+	if msg.has("title"):
+		said = String(msg["title"]) + ". " + said
+	_note(said, String(msg.get("kind", "info")), false, String(msg.get("from", "")))
 	action_message_posted.emit(msg)
 	print("[%s] %s%s" % [msg.get("kind", "info"), (String(msg["title"]) + ": ") if msg.has("title") else "", msg.get("text", "")])
 

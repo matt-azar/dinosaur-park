@@ -122,7 +122,7 @@ func report(v: Visitor, kind: String) -> void:
 		help = " A paramedic is on the way."
 	elif c["by"] is Helicopter:
 		help = " The air ambulance is on its way."
-	Game.post("%s %s and needs first aid!%s" % [v.display_name, String(info[0]), help], "alert")
+	Game.post("%s %s and needs first aid!%s" % [v.display_name, String(info[0]), help], "alert", c["by"] != null)
 
 
 func case_of(v: Visitor) -> Dictionary:
@@ -163,7 +163,7 @@ func treated_on_spot(c: Dictionary) -> void:
 	if is_instance_valid(c["guest"]) and not (c["guest"] as Visitor).dead:
 		var v: Visitor = c["guest"]
 		v.stand_up()
-		Game.post("%s has been treated by the paramedic and is back on %s feet." % [v.display_name, v.his()], "good")
+		Game.post("%s has been treated by the paramedic and is back on %s feet." % [v.display_name, v.his()], "good", true)
 
 
 ## Treated at the clinic after walking in.
@@ -175,7 +175,7 @@ func treated_at_clinic(v: Visitor) -> void:
 	_close(c, true)
 	treated += 1
 	v.stand_up()
-	Game.post("%s has been patched up at the clinic." % v.display_name, "good")
+	Game.post("%s has been patched up at the clinic." % v.display_name, "good", true)
 
 
 ## Brought to a clinic (or the mainland) by buggy or helicopter: they go home looked after.
@@ -188,7 +188,7 @@ func delivered(c: Dictionary, by_air: bool) -> void:
 	if is_instance_valid(c["guest"]) and not (c["guest"] as Visitor).dead:
 		var v: Visitor = c["guest"]
 		var where := "the mainland hospital" if by_air and String(c.get("to", "")) == "mainland" else "the clinic"
-		Game.post("%s is in good hands at %s." % [v.display_name, where], "good")
+		Game.post("%s is in good hands at %s." % [v.display_name, where], "good", true)
 		v.to_hospital(by_air)
 
 

@@ -76,6 +76,13 @@ func setup(t: String, o: Vector2i, r := 0) -> void:
 	Game.set_view_range(self)
 
 
+## Only the second entrance pays upkeep, including a gatehouse from an older save.
+func daily_upkeep() -> int:
+	if data.get("kind") == "entrance" and gate_cell() == Game.map.entrance2_cell:
+		return Game.SECOND_ENTRANCE_UPKEEP
+	return int(data.get("upkeep", 0))
+
+
 func can_break() -> bool:
 	return String(data.get("kind", "")) in ["shop", "tour", "attraction", "resort"]
 

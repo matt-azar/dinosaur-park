@@ -46,6 +46,7 @@ var _walk_dist := 5.0
 var _walk_pitch := 0.25
 var _mount: Node3D
 var _mount_yaw := 0.0
+var _raise := 0.0   # extra tilt to see the helicopter over what stands behind it
 var _orbit_target := Vector3.ZERO
 
 const DRAG_START := 6.0
@@ -122,6 +123,8 @@ func cycle_mode() -> void:
 			follow = null
 			if player.busy == "fly":
 				player.end_flight()
+			elif player.busy == "drive":
+				player.end_drive()
 			target = Vector3(player.position.x, target.y, player.position.z)
 			player.cancel_busy()
 	camera.near = 0.1 if mode == "first" else 0.3
@@ -237,8 +240,10 @@ func _walk_input(event: InputEvent) -> void:
 				_walk_dist = minf(14.0, _walk_dist * 1.12)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
-		if k == KEY_E or k == KEY_F:
+		if k == KEY_E:
 			player.interact()
+		elif k == KEY_F:
+			player.take_wheel()
 		elif k == KEY_R:
 			player.toggle_run()
 		elif k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
@@ -254,8 +259,11 @@ func _walk_process() -> void:
 	target = player.position
 	var mount: Node3D = player.riding if is_instance_valid(player.riding) else player.balloon
 	var flying := player.busy == "fly" and is_instance_valid(player.heli)
+	var at_wheel := player.busy == "drive" and is_instance_valid(player.driving)
 	if flying:
 		mount = player.heli
+	elif at_wheel:
+		mount = player.driving
 	if is_instance_valid(mount):
 		# The forward axis is unambiguous even through a half-turn.
 		var angle := atan2(mount.global_transform.basis.z.x, mount.global_transform.basis.z.z)
@@ -270,11 +278,46 @@ func _walk_process() -> void:
 		camera.position = player.eye()
 		camera.rotation = Vector3(_walk_pitch, yaw, 0)
 		return
+	# The helicopter or car itself, not the player's copy of where it was: that
+	# may be a frame old, and at flying speed the view would shake.
 	var head := player.position + Vector3(0, 1.5, 0)
-	var back := Vector3(sin(yaw) * cos(_walk_pitch), sin(_walk_pitch), cos(yaw) * cos(_walk_pitch))
-	# Pull in when a hill (or the sea), a building or a tree is in the way.
-	var reach := _walk_dist * (3.2 if flying else 1.0)
+	if flying or at_wheel:
+		head = mount.global_position + Vector3(0, 2.2 if flying else 1.9, 0)
+		target = mount.global_position
+	var reach := _walk_dist * (3.2 if flying else (1.9 if at_wheel else 1.0))
+	var map := Game.map
+	var aloft := flying and head.y > map.ground_y(head.x, head.z) + 6.0
+	# The helicopter low down or on its pad: a tree or a building behind does
+	# not pull the camera in (it would end up in the cabin, or in the leaves),
+	# the camera looks over it from higher up instead.
+	var raise := 0.0
+	if flying and not aloft:
+		while raise < 1.2 - _walk_pitch and _view_blocked(head, _back(_walk_pitch + raise), reach, true, false) >= 0.0:
+			raise += 0.12
+	_raise = raise if not flying else lerpf(_raise, raise, minf(1.0, get_process_delta_time() * 4.0))
+	var back := _back(_walk_pitch + _raise)
+	# Otherwise pull in when a hill (or the sea), a building or a tree is in the way.
 	var dist := reach
+	var hit := _view_blocked(head, back, reach, flying, aloft)
+	if hit >= 0.0 and not (flying and not aloft):
+		dist = maxf(6.0 if aloft else (3.0 if at_wheel else 0.8), hit - reach / 12.0)
+	camera.position = head + back * dist
+	if flying or at_wheel:
+		# Kept out by the minimum distance, it must not end up under the ground.
+		camera.position.y = maxf(camera.position.y, maxf(Game.terrain.height_at(camera.position.x, camera.position.z), Game.WATER_LEVEL) + 1.0)
+	camera.look_at(head, Vector3.UP)
+
+
+func _back(tilt: float) -> Vector3:
+	return Vector3(sin(yaw) * cos(tilt), sin(tilt), cos(yaw) * cos(tilt))
+
+
+## How far along `back` from `head` the third-person view is blocked (-1: clear
+## out to `reach`). Aloft only the ground counts: over a forest every tree
+## behind would yank the view in and out. The pad the helicopter stands on is a
+## building that never blocks (it used to pull the camera inside the cabin);
+## low down, trees count a cell wider, for their crowns.
+func _view_blocked(head: Vector3, back: Vector3, reach: float, flying: bool, aloft: bool) -> float:
 	var map := Game.map
 	var here := map.world_to_cell(head)
 	for k in range(1, 13):
@@ -282,14 +325,19 @@ func _walk_process() -> void:
 		var q := head + back * t
 		var c := map.world_to_cell(q)
 		var solid := q.y < maxf(Game.terrain.height_at(q.x, q.z), Game.WATER_LEVEL) + 0.3
-		if not solid and c != here and map.in_bounds(c):
+		if not solid and c != here and map.in_bounds(c) and not aloft:
 			var ground := map.ground_y(q.x, q.z)
-			solid = (map.building_at(c) != null and q.y < ground + 7.0) or (map.tree[map.idx_v(c)] != 0 and q.y < ground + 9.0)
+			var b := map.building_at(c)
+			solid = b != null and q.y < ground + 7.0 and not (flying and b.data.get("kind", "") == "helipad")
+			if not solid and q.y < ground + 9.0:
+				solid = map.tree[map.idx_v(c)] != 0
+				if flying and not solid:
+					for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+						if map.in_bounds(c + o) and map.tree[map.idx_v(c + o)] != 0:
+							solid = true
 		if solid:
-			dist = maxf(0.8, t - reach / 12.0)
-			break
-	camera.position = head + back * dist
-	camera.look_at(head, Vector3.UP)
+			return t
+	return -1.0
 
 
 func _process(delta: float) -> void:

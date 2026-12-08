@@ -1,35 +1,103 @@
 # Dinosaur Park
 
-An original dinosaur park. Shape an island, fence the animals in, hatch them from eggs brought back from dig sites, and run the park the guests walk through: paths, shops, exhibits, staff and the ticket price.
+An original dinosaur park management game in full 3D, made with Godot 4 and GDScript. Shape an island, send dig teams for fossils, hatch the animals in your own hatchery, fence them in, and run the park the guests walk through: paths, roads and buses, shops, exhibits, staff and the ticket price.
+
+![A park with its exhibits, guests on the path and the management windows](docs/park.jpg)
+
+![The eight species, from Edmontosaurus to Tyrannosaurus](docs/species.jpg)
+
+Everything in it is our own: the species write-ups, dig sites, buildings, sounds and voices. It is built to run well on a laptop with integrated graphics.
 
 ## Running
 
-Use Godot 4.7. On a fresh checkout or after switching branches or pulling asset changes, import the assets from the project directory before launching:
+Use Godot 4.7. The quickest way is the launcher in the project directory, which imports new or changed assets first and then starts the game:
+
+```sh
+./play
+```
+
+To have it on your PATH as `dinopark`:
+
+```sh
+ln -s "$PWD/play" ~/.local/bin/dinopark
+```
+
+Without the launcher, import the assets on a fresh checkout or after pulling, then start the game:
 
 ```sh
 godot --headless --path . --import && godot --path .
 ```
 
-For subsequent launches, use `godot --path .`.
+Game flags go after the launcher's name (`./play --demo`, `./play --load=slot2`) or after `--` with Godot (`godot --path . -- --demo`). `--demo` starts in a ready-built showcase park. `CLAUDE.md` lists the rest, including the tests.
 
-A new park has no entrance. The Park Entrance tool starts selected: place the gate, then build from the bar along the bottom of the screen. Esc opens the menu (game, graphics, sound, controls).
+## Starting a park
+
+The game opens on the main menu: Continue, New park (four island sizes, from 128 to 384 cells a side), Load park, Exercises, Settings and Quit.
+
+A new park is a bare island and is not open yet. Dave, the park manager, and Paula, the head paleontologist, are with you from the first day and give one step at a time:
+
+1. Place the Park Headquarters. The investors have paid for it, so it is free.
+2. Fence the first enclosure.
+3. Build a Hatchery and hatch the first dinosaur. Paula offers the first egg.
+4. Release the animal into its enclosure.
+5. Place the entrance, a Welcome Center. The first one is free too, and it can only be placed once a living dinosaur is in an exhibit.
+
+After that, lay a path from the gate and the guests start to arrive.
+
+## Running the park
+
+- **Building.** The bar along the bottom has the build categories: Terrain (with trees and rocks), Paths, Roads (with the bus buildings), Amenities (with the shops), Attractions, Operations and Staff.
+- **Dinosaurs.** Eight species, from Edmontosaurus to Tyrannosaurus. Dig teams bring fossils from the dig sites, Fossil Labs decode them, and Paula's studies open new sites and new species. The top predators need high-security fence. This is the long climb of the game.
+- **Guests.** They come in parties of families, couples and friends, each with needs, money and opinions. They walk only so far in a day, so keep food, drink, restrooms and benches close, and give a big park a bus network. The Feedback window says what they think and what to do about it.
+- **Staff.** Rangers, mechanics, cleaners, landscapers, paramedics and guest services. The Staff window sets how many of each you employ.
+- **Advice.** Dave reviews the whole park and Paula the research. Their advice comes with a one-click button and a "Show me". You can also type a question to Dave in the Manager window ("Ask Dave"), and he answers from the park's own figures.
+- **Park development.** The Engineering window unlocks new buildings and tools, one project at a time, or two with an R&D Workshop.
+- **Attractions.** Viewing buildings, a Viewing Dome, safari tours on a tour track and a Balloon Ride.
+- **Trouble.** Storms, illness, breakouts and guest emergencies. A First Aid Clinic sends a paramedic, and a Helipad's helicopter reaches anywhere, darts loose dinosaurs and carries them home.
+- **Exercises.** Six short scenarios with a goal and a deadline: Red Ink, Fence Down, The Long Walk, Storm Season, Critics' Week and Apex Exhibit. They are on the main menu and in the Esc menu.
+
+A game day lasts eight minutes at normal speed. Esc opens the menu: Game (saving, loading and the sandbox options), Exercises, Graphics, Interface, Sound and Controls.
 
 ## Controls
 
-Left-click inspects a dinosaur, guest, vehicle or building, with any tool. Double-click follows it. Right-click uses the current build tool; hold or drag for paths, fences and terrain.
+Left-click inspects a dinosaur, guest, vehicle, building or fence, with any tool. Double-click follows it. Right-click uses the current build tool; hold or drag for paths, roads, fences and terrain.
 
-Left-drag, or WASD and the arrow keys, pans the view. The mouse wheel, or + and -, zooms. With a terrain, tree or bulldoze tool the wheel sets the brush size, and Ctrl with the wheel still zooms. Ctrl and left-drag, or a middle-drag, turns and tilts the camera. Q and E turn it, Z and C tilt it. V looks straight down, Home resets the view. While you are placing a building, R rotates it; otherwise R picks the Road tool.
+Left-drag, or WASD and the arrow keys, pans the view. The mouse wheel, or + and -, zooms. Ctrl and left-drag, or a middle-drag, turns and tilts the camera. Q and E turn it, Z and C tilt it. V looks straight down, Home resets the view.
 
-Space pauses. 1, 2 and 3 set the game speed. F5 and F9 quick-save and quick-load. M toggles the minimap, N the park manager's advice. Esc returns to inspecting, then closes the inspector, then the menu.
+With a build tool the wheel sets its size instead, and Ctrl with the wheel still zooms: the brush for terrain, trees and the bulldozer, the width of a path (one to four cells) and the size of a rock. While you are placing a building, R rotates it, and with the rock tool it changes the rock's shape; otherwise R picks the Road tool.
 
-Build tools: I inspect, P path, R road, F fence, H high-security fence, B footbridge, K tour track, T trees, U raise ground, J lower ground, L level ground, O dig pond, X or Delete bulldoze.
+Space pauses. 1, 2 and 3 set the game speed. F5 and F9 quick-save and quick-load. M toggles the minimap, N the park manager's advice. Esc returns to inspecting, then closes the inspector, then opens the menu.
 
-Tab walks the park: third person, then first person, then back. While walking, WASD moves, the mouse looks, R switches between walking and running (hold Shift to run), E talks to someone or uses what is in front of you, and the wheel sets the camera distance. Guests, staff and the park manager speak a short line aloud; the Sound tab of the menu has a volume for the voices and switches for the manager's spoken advice and for guests' remarks as you walk past.
+Build tools: I inspect, P path, R road, F fence, H high-security fence, K tour track, T trees, G rocks, U raise ground, J lower ground, L level ground, O dig pond, X or Delete bulldoze. Paths, roads and tour track dragged straight across water build their own bridge, and a path dragged across a road builds a footbridge over it.
+
+### Walking the park
+
+Tab walks the park: third person, then first person, then back. While walking, WASD moves, the mouse looks, R switches between walking and running (hold Shift to run), E talks to someone or uses what is in front of you, and the wheel sets the camera distance.
+
+Guests, staff and the advisers speak a short line aloud. Talking to a guest cheers their party up, and talking to staff makes them work faster for a while. The Sound tab of the menu has a volume for the voices and switches for the advisers' spoken advice and for guests' remarks as you walk past.
+
+### Flying the helicopter
+
+Press E beside a helicopter standing on its Helipad, or choose "Fly it yourself" in its inspector. W and S fly forward and back, A and D turn, Space climbs, and C or Ctrl descends. E gets out once it has landed on open dry ground. Emergencies come first: if a call comes in, the pilot flies the job with you aboard and then hands back.
 
 ## Watching the dinosaurs
 
 Click an animal to see its temperament, current activity, and the companion it recognizes. Double-click to follow it through the day. Early and late in the day, Edmontosaurus browse the trees. Around midday, tired animals return to familiar resting spots. Watchful individuals can alert a feeding or dozing herd, and juveniles try to stay close to adults.
 
+## For developers
+
+`scenes/main.tscn` is a bare node, and `scripts/main.gd` builds the whole world in code. `CLAUDE.md` describes the layout, the concepts, the tools that make the models, sounds and voices, and every test flag. `handoff.md` holds the plan for features still to build and the measurements behind it.
+
+After changing scripts, catch parse errors with an import, then run a headless simulation:
+
+```sh
+godot --headless --path . --import
+godot --headless --path . --fixed-fps 60 -- --demo --speed=4 --simtest=20000
+```
+
 ## Credits
 
-Voices generated with Kokoro-82M (Apache 2.0), whose training data includes Koniwa (CC BY 3.0) and SIWIS (CC BY 4.0). The clips are made once by `tools/speech/` and shipped as sound files; the game does not generate speech while it runs. See `tools/speech/README.md`.
+- **Dinosaur models.** Rigged and animated adaptations of generated meshes, most of them guided by Creative Commons artwork from Wikimedia Commons. The artists and licences are in `assets/models/CREDITS.md`.
+- **Voices.** Generated with Kokoro-82M (Apache 2.0), whose training data includes Koniwa (CC BY 3.0) and SIWIS (CC BY 4.0). The clips are made once by `tools/speech/` and shipped as sound files; the game does not generate speech while it runs. See `tools/speech/README.md`.
+- **Dave's question model.** A small classifier trained by `tools/dave/`, with word vectors distilled from mxbai-embed-large-v1 (Apache 2.0). No language model runs in the game. See `assets/dave/CREDITS.md`.
+- **Sounds.** Synthesised by `tools/sound/`; nothing is recorded or downloaded.

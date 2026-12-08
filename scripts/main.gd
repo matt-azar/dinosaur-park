@@ -59,6 +59,8 @@ extends Node3D
 ##   --disperse[=N]      print how far guests spread from the entrance (each day, and an average after N frames)
 ##   --flytest           with --demo: the owner flies the helicopter, a call takes it over, getting out, leaving walk mode in the air
 ##   --fly[=first]       with --demo: a Helipad and the owner flying its helicopter over the park (to look at)
+##   --drivetest         with --demo: the owner drives a jeep and takes a paramedic's buggy off a call, which it then finishes
+##   --drive[=first]     with --demo: the owner at the wheel of a ranger jeep (to look at)
 ##   --medtest           with --demo: guest emergencies treated by a First Aid Clinic and by the helicopter
 ##   --partytest         with --demo: thousands of parties rolled: couples and parents are a man and a woman, friends have different surnames
 ##   --migratetest       with --load=SLOT of a save from the 240-second day: it loads into the 480-second day unchanged and saves as the new version
@@ -82,6 +84,7 @@ extends Node3D
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
 ##   --titletest         with --title: the main menu, a new park from it and back again (prints TITLETEST PASS)
+##   --nohud             hide the whole interface (for screenshots of the park alone)
 ##   --loadtime          print how long each stage of loading took and the first frames (scripts/ui/loading_screen.gd)
 ##   --staged            load in stages behind the loading screen even headless or with --screenshot
 ##   --loadscreen[=K]    stop before loading stage K and keep the loading screen up (with --screenshot: save it after --frames)
@@ -160,6 +163,22 @@ func _brush_test() -> void:
 			e = e and Rocks.shape_of(map.rock[map.idx_v(at)]) == Rocks.SPIRE and Rocks.size_of(map.rock[map.idx_v(at)]) == build_tool.rock_size
 			map.add_paths([at] as Array[Vector2i])
 			e = e and map.rock[map.idx_v(at)] == 0
+			# The tree brush: every cell when small, a looser stand when big.
+			build_tool.set_tool("tree")
+			build_tool._hover_cell = at
+			build_tool.paint_size = 1
+			var all := build_tool._paint_cells()
+			var gaps := 0
+			for c in all:
+				gaps += int(build_tool.tree_gap(c))
+			e = e and gaps == 0
+			build_tool.paint_size = BuildTool.PAINT_SIZE_MAX
+			all = build_tool._paint_cells()
+			for c in all:
+				gaps += int(build_tool.tree_gap(c))
+			var share := 1.0 - float(gaps) / all.size()
+			e = e and share > 0.5 and share < 0.8
+			build_tool.paint_size = 0
 			var ok: bool = Game.test_state["a"] and Game.test_state["b"] and Game.test_state["c"] and Game.test_state["d"] and e
 			print("BRUSHTEST %s (wheel resizes: %s, ctrl+wheel zooms: %s, other tools zoom: %s, path width: %s, rocks: %s)" % [
 				"PASS" if ok else "FAIL", Game.test_state["a"], Game.test_state["b"], Game.test_state["c"], Game.test_state["d"], e])
@@ -209,7 +228,7 @@ func _rd_test() -> void:
 
 ## The nearest straight crossing (land, 4-30 cells of water, land) to `near`
 ## along x, as [bank_a, bank_b], or [] if none.
-func _find_crossing(near: Vector2i, skip_row := -1) -> Array[Vector2i]:
+func _find_crossing(near: Vector2i, skip_row := -1, road := false) -> Array[Vector2i]:
 	var best: Array[Vector2i] = []
 	var best_d := 1 << 30
 	for z in range(4, map.n - 4, 3):
@@ -224,7 +243,8 @@ func _find_crossing(near: Vector2i, skip_row := -1) -> Array[Vector2i]:
 				var run := e - x - 1
 				if run >= 4 and run <= 30 and e < map.n - 1:
 					var d := Vector2i(x, z).distance_squared_to(near)
-					if d < best_d:
+					# A road bridge is three cells wide: it needs banks that suit.
+					if d < best_d and not (road and map.bridge_plan(Vector2i(x, z), Vector2i(e, z), ParkMap.BRIDGE_ROAD)["problem"] != ""):
 						best_d = d
 						best = [Vector2i(x, z), Vector2i(e, z)]
 				x = e
@@ -266,24 +286,213 @@ func _bridge_test() -> void:
 	ok = ok and worst < 0.6
 	notes.append("footbridge %d cells, guest route %d, deck %.1f m above water, worst step %.2f m" % [cells.size(), route.size(), deck_y - Game.WATER_LEVEL, worst])
 	# A road bridge on another crossing: the vehicle route keeps to it.
-	var cross2 := _find_crossing(LANDING, a.y)
-	if not cross2.is_empty():
+	var cross2 := _find_crossing(LANDING, a.y, true)
+	if cross2.is_empty():
+		ok = false
+		notes.append("no crossing for a road bridge")
+	else:
+		# As wide as a road: three strips side by side, one bridge.
 		var plan2 := map.bridge_plan(cross2[0], cross2[1], ParkMap.BRIDGE_ROAD)
+		var line2: Array[Vector2i] = plan2["line"]
 		var cells2: Array[Vector2i] = plan2["cells"]
-		map.add_bridge(cells2, ParkMap.BRIDGE_ROAD)
+		map.build_bridge(plan2, ParkMap.BRIDGE_ROAD)
 		var vr := map.vehicle_route(cross2[0], cross2[1])
-		var straight := vr.size() == cells2.size() + 2
-		ok = ok and straight and map.is_drivable(cells2[0])
-		notes.append("road bridge %d cells, vehicle route %d" % [cells2.size(), vr.size()])
-		map.remove_bridge(cells2[0])
-		ok = ok and not map.is_drivable(cells2[0])
+		var straight := vr.size() == line2.size() + 2
+		var wide := cells2.size() >= line2.size() * 3 - 4
+		for c in line2:
+			for s: int in [-1, 1]:
+				var o := c + Vector2i(0, s)
+				wide = wide and (map.bridge[map.idx_v(o)] & 3 == ParkMap.BRIDGE_ROAD or map.is_road(o))
+				wide = wide and (not map.is_bridge(o) or absf(map.cell_center(o).y - map.cell_center(c).y) < 0.01)
+		for c in cells2:
+			wide = wide and map.is_drivable(c) and map.is_road(c)
+		# Traffic keeps to the right half of it.
+		var probe := Drive.new(self)
+		var lane := probe._lane_for(map.cell_center(line2[line2.size() / 2]), Vector2(1, 0))
+		probe.retire()
+		ok = ok and straight and wide and lane > 1.0
+		notes.append("road bridge %d cells long, %d in all, vehicle route %d, lane %.1f m right of the middle" % [line2.size(), cells2.size(), vr.size(), lane])
+		map.remove_road(line2[0])   # a road bridge is not bulldozed as road
+		ok = ok and map.is_drivable(line2[0])
+		var gone := map.remove_bridge(cells2[cells2.size() - 1])
+		ok = ok and gone == cells2.size() and not map.is_drivable(line2[0]) and not map.is_road(line2[0] + Vector2i(0, 1))
 	var removed := map.remove_bridge(mid)
 	ok = ok and removed == cells.size() and not map.visitor_graph.has_point(map.idx_v(mid))
 	# The deck holds the ground under it in place.
 	var c0 := cells[0]
 	ok = ok and not map.is_vertex_locked(c0.x, c0.y)
+	ok = _overpass_test(notes) and ok
+	ok = _auto_bridge_test(notes, a, b, cross2) and ok
 	print("BRIDGETEST %s (%s)" % ["PASS" if ok else "FAIL", "; ".join(notes)])
 	get_tree().quit()
+
+
+## Part of --bridgetest: a road laid in whole pieces, an arched footbridge
+## over it (guests above, vehicles beneath), and bulldozing that cuts the
+## road clean across and never leaves it narrower.
+func _overpass_test(notes: Array[String]) -> bool:
+	var ok := true
+	var spot := _dry_spot(-7, 8, -6, 7, 1.0)
+	var line := _line(spot + Vector2i(-6, 0), spot + Vector2i(6, 0))
+	var laid := map.lay_road(line)
+	ok = ok and laid == 13 * 3 + 6
+	# A piece that does not fit whole is not laid at all.
+	map.add_tracks([spot + Vector2i(0, 6)] as Array[Vector2i])
+	ok = ok and map.lay_road([spot + Vector2i(0, 5)] as Array[Vector2i]) == 0 and not map.is_road(spot + Vector2i(0, 4))
+	map.remove_track(spot + Vector2i(0, 6))
+	var a := spot + Vector2i(0, -2)
+	var b := spot + Vector2i(0, 2)
+	var plan := map.bridge_plan(a, b, ParkMap.BRIDGE_FOOT)
+	var cells: Array[Vector2i] = plan["cells"]
+	ok = ok and plan["problem"] == "" and bool(plan["over"]) and cells.size() == 3 + ParkMap.OVER_RAMP * 2
+	if not ok:
+		notes.append("footbridge over a road: %s" % plan["problem"])
+		return false
+	map.build_bridge(plan, ParkMap.BRIDGE_FOOT)
+	var e0 := cells[0] - Vector2i(0, 1)
+	var e1 := cells[cells.size() - 1] + Vector2i(0, 1)
+	var route := map.visitor_graph.get_id_path(map.idx_v(e0), map.idx_v(e1)) if map.visitor_graph.has_point(map.idx_v(e0)) and map.visitor_graph.has_point(map.idx_v(e1)) else PackedInt64Array()
+	var mid := map.cell_center(spot)
+	var room := mid.y - terrain.height_at(mid.x, mid.z)
+	var under := map.road_y(mid.x, mid.z) - terrain.height_at(mid.x, mid.z)
+	var vr := map.vehicle_route(spot + Vector2i(-6, 0), spot + Vector2i(6, 0))
+	var through := false
+	for p in vr:
+		through = through or map.world_to_cell(p).x == spot.x
+	ok = ok and route.size() == cells.size() + 2 and room > 3.5 and absf(under) < 0.01 and through
+	ok = ok and map.is_drivable(spot) and not map.is_drivable(a) and not map.is_walkable(a)
+	# No stepping onto the deck from the side, or off it onto the road.
+	ok = ok and map.visitor_graph.get_point_connections(map.idx_v(spot)).size() == 2
+	# Heights along the deck change smoothly.
+	var worst := 0.0
+	var x := (spot.x + 0.5) * Game.CELL
+	var prev := map.ground_y(x, (e0.y + 0.5) * Game.CELL)
+	for k in range(1, (cells.size() + 1) * 4 + 1):
+		var y := map.ground_y(x, (e0.y + 0.5 + k * 0.25) * Game.CELL)
+		worst = maxf(worst, absf(y - prev))
+		prev = y
+	ok = ok and worst < 0.75
+	# The tallest vehicle fits under it at the kerb.
+	var tall := 0.0
+	for kind: String in ["ranger", "maintenance", "tour", "bus"]:
+		var model := Vehicle._model(kind, Vehicle.driver_profile(kind))
+		tall = maxf(tall, (model.mesh.get_aabb().end.y) * model.scale.y + model.position.y)
+		model.free()
+	var edge := map.ground_y(x + 0.0, (spot.y - 1) * Game.CELL + 0.2) - terrain.height_at(x, (spot.y - 1) * Game.CELL + 0.2)
+	ok = ok and edge - 0.3 > tall
+	notes.append("footbridge over a road %d cells, guest route %d, %.1f m over the road (%.1f at the kerb, tallest vehicle %.1f), worst step %.2f m" % [cells.size(), route.size(), room, edge, tall, worst])
+	# Bulldozing beside the footbridge cuts the road clean across and leaves the bridge.
+	map.remove_road(spot + Vector2i(3, 1))
+	var cut := true
+	for dz in range(-1, 2):
+		cut = cut and not map.is_road(spot + Vector2i(3, dz)) and map.is_road(spot + Vector2i(2, dz)) and map.is_road(spot + Vector2i(4, dz))
+	ok = ok and cut and map.is_over(spot)
+	# Under it, the bridge comes down with the road.
+	map.remove_road(spot + Vector2i(0, -1))
+	ok = ok and not map.is_bridge(spot) and not map.is_bridge(a) and not map.is_road(spot) and map.is_walkable(a)
+	# Every road cell left is part of a whole piece.
+	var whole := true
+	for dz in range(-2, 3):
+		for dx in range(-8, 9):
+			var c := spot + Vector2i(dx, dz)
+			if not map.is_road(c):
+				continue
+			var covered := false
+			for ez in range(-1, 2):
+				for ex in range(-1, 2):
+					covered = covered or map.is_road_core(c + Vector2i(ex, ez))
+			whole = whole and covered
+	ok = ok and whole
+	notes.append("road cut clean across %s, whole pieces left %s" % [cut, whole])
+	return ok
+
+
+## Part of --bridgetest: there are no bridge tools. The road, track and path
+## tools dragged across water build their own bridge, and a path dragged
+## across a road goes over it.
+func _auto_bridge_test(notes: Array[String], a: Vector2i, b: Vector2i, cross2: Array[Vector2i]) -> bool:
+	var ok := true
+	Game.money = 5000000
+	# Road: three cells of deck wide, road pieces on both banks, one drive.
+	if cross2.is_empty():
+		return false
+	var before := Game.money
+	build_tool.set_tool("road")
+	build_tool._drag_cell = cross2[0] - Vector2i(3, 0)
+	build_tool._hover_cell = cross2[1] + Vector2i(3, 0)
+	var plan := build_tool.line_plan(build_tool._drag_cell, build_tool._hover_cell)
+	build_tool._commit_line()
+	var mid := (cross2[0] + cross2[1]) / 2
+	var road_ok: bool = plan["problem"] == "" and (plan["spans"] as Array).size() == 1 and before - Game.money == int(plan["cost"]) and int(plan["bridges"]) > 0
+	road_ok = road_ok and map.bridge[map.idx_v(mid)] & 3 == ParkMap.BRIDGE_ROAD and map.is_bridge(mid + Vector2i(0, 1)) and map.is_bridge(mid - Vector2i(0, 1))
+	road_ok = road_ok and map.is_road_core(cross2[0] - Vector2i(2, 0)) and map.is_road_core(cross2[1] + Vector2i(2, 0))
+	var vr := map.vehicle_route(cross2[0] - Vector2i(3, 0), cross2[1] + Vector2i(3, 0))
+	var on := 0
+	for p in vr:
+		on += int(map.is_road(map.world_to_cell(p)))
+	road_ok = road_ok and on == vr.size() and vr.size() > 0
+	# A drag that ends in the water builds no bridge.
+	map.remove_bridge(mid)
+	build_tool._hover_cell = mid
+	var short := build_tool.line_plan(build_tool._drag_cell, mid)
+	road_ok = road_ok and short["problem"] != "" and int(short["bridges"]) == 0
+	notes.append("road dragged over water: bridge %s, $%d" % [road_ok, int(plan["cost"])])
+	# Tour track: two cells wide with its own bridge, and the tour crosses it.
+	map.remove_path(a)   # left by the footbridge tested first
+	map.remove_path(b)
+	build_tool.set_tool("track")
+	build_tool._drag_cell = a - Vector2i(3, 0)
+	build_tool._hover_cell = b + Vector2i(3, 0)
+	plan = build_tool.line_plan(build_tool._drag_cell, build_tool._hover_cell)
+	build_tool._commit_line()
+	mid = (a + b) / 2
+	var track_ok: bool = plan["problem"] == "" and map.bridge[map.idx_v(mid)] & 3 == ParkMap.BRIDGE_TRACK and map.bridge[map.idx_v(mid + Vector2i(0, 1))] & 3 == ParkMap.BRIDGE_TRACK
+	track_ok = track_ok and not map.is_bridge(mid - Vector2i(0, 1)) and map.track_wide(a - Vector2i(2, 0)) and map.track_wide(mid)
+	var tour := map.tour_route(a - Vector2i(3, 0))
+	track_ok = track_ok and tour.has(b + Vector2i(3, 0)) and tour.has(mid) and not tour.has(mid + Vector2i(0, 1))
+	track_ok = track_ok and absf(map.track_point(mid).z - (mid.y + 1.0) * Game.CELL) < 0.01 and map.is_drivable(mid)
+	# Bulldozing the track takes its whole width; the bridge comes down in one.
+	map.remove_track(a - Vector2i(2, -1))
+	track_ok = track_ok and not map.is_track(a - Vector2i(2, 0)) and not map.is_track(a - Vector2i(2, -1)) and map.is_track(a - Vector2i(1, 0))
+	map.remove_bridge(mid)
+	track_ok = track_ok and not map.is_track(mid) and not map.is_bridge(mid + Vector2i(0, 1))
+	notes.append("track dragged over water: bridge %s, tour route %d cells" % [track_ok, tour.size()])
+	# Path: a footbridge over water, and over a road instead of a crossing.
+	for x in range(a.x - 4, b.x + 5):
+		for z in range(a.y, a.y + 2):
+			map.remove_track(Vector2i(x, z))
+	build_tool.set_tool("path")
+	build_tool.path_width = 2
+	build_tool._drag_cell = a - Vector2i(3, 0)
+	build_tool._hover_cell = b + Vector2i(3, 0)
+	build_tool._commit_line()
+	var path_ok := map.bridge[map.idx_v(mid)] == ParkMap.BRIDGE_FOOT and not map.is_bridge(mid + Vector2i(0, 1)) and map.is_visitor_cell(a - Vector2i(3, 0)) and map.is_visitor_cell(a - Vector2i(3, -1))
+	var spot := _dry_spot(-7, 8, -7, 8, 1.0)
+	map.lay_road(_line(spot + Vector2i(-6, 0), spot + Vector2i(6, 0)))
+	build_tool._drag_cell = spot + Vector2i(0, -6)
+	build_tool._hover_cell = spot + Vector2i(0, 6)
+	plan = build_tool.line_plan(build_tool._drag_cell, build_tool._hover_cell)
+	build_tool._commit_line()
+	var crossings := 0
+	for dx in range(-7, 8):
+		for dz in range(-1, 2):
+			var c := spot + Vector2i(dx, dz)
+			crossings += int(map.is_road(c) and map.path[map.idx_v(c)] == 1 and not map.is_over(c))
+	var e0 := spot + Vector2i(0, -6)
+	var e1 := spot + Vector2i(0, 6)
+	var walk := map.visitor_graph.get_id_path(map.idx_v(e0), map.idx_v(e1)) if map.visitor_graph.has_point(map.idx_v(e0)) and map.visitor_graph.has_point(map.idx_v(e1)) else PackedInt64Array()
+	path_ok = path_ok and plan["problem"] == "" and map.is_over(spot) and crossings == 0 and walk.size() == 13
+	# With no room for the ramps the path crosses on the level, as before.
+	var block := spot + Vector2i(4, 3)
+	map.add_tracks([block] as Array[Vector2i])
+	build_tool._drag_cell = spot + Vector2i(4, -3)
+	build_tool._hover_cell = spot + Vector2i(4, 2)
+	build_tool._commit_line()
+	path_ok = path_ok and map.is_track(block) and not map.is_over(spot + Vector2i(4, 0)) and map.is_visitor_cell(spot + Vector2i(4, 0)) and map.is_road(spot + Vector2i(4, 0))
+	build_tool.path_width = 1
+	build_tool.set_tool("select")
+	notes.append("path dragged over water and over a road: %s (guest route %d, level crossings %d)" % [path_ok, walk.size(), crossings])
+	return ok and road_ok and track_ok and path_ok
 
 
 ## --viewtest (with --demo): a guest up a viewing tower and one in a viewing
@@ -1069,6 +1278,7 @@ func _ready() -> void:
 	hud.build_tool = build_tool
 	hud.rig = rig
 	add_child(hud)
+	hud.visible = not _args.has("nohud")
 	menu = Menu.new()
 	add_child(menu)
 	rig.menu = menu
@@ -1160,7 +1370,7 @@ func _ready() -> void:
 		hud.show_welcome.call_deferred()
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
-	if _args.has("flytest") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
+	if _args.has("flytest") or _args.has("drivetest") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):
@@ -1239,6 +1449,13 @@ func _restore(save: Dictionary) -> void:
 		var lanes := map.widen_roads()
 		if lanes > 0:
 			print("Roads: %d squares of second lane added to the old single-width roads" % lanes)
+	if bool(save.get("widen_bridges", false)):
+		var half := map.widen_tracks()
+		if half > 0:
+			print("Tour track: %d squares added to make the old track two wide" % half)
+		var wide := map.widen_bridges()
+		if wide > 0:
+			print("Roads: %d old road bridge%s made as wide as the road" % [wide, "" if wide == 1 else "s"])
 	map.ensure_regions()
 	for d: Dictionary in save["dinosaurs"]:
 		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
@@ -1388,10 +1605,28 @@ func _process(delta: float) -> void:
 		var cross := _find_crossing(LANDING)
 		if not cross.is_empty():
 			map.add_bridge(map.bridge_plan(cross[0], cross[1], ParkMap.BRIDGE_FOOT)["cells"], ParkMap.BRIDGE_FOOT)
-			var cross2 := _find_crossing(LANDING, cross[0].y)
+			var cross2 := _find_crossing(LANDING, cross[0].y, true)
 			if not cross2.is_empty():
-				map.add_bridge(map.bridge_plan(cross2[0], cross2[1], ParkMap.BRIDGE_ROAD)["cells"], ParkMap.BRIDGE_ROAD)
+				map.build_bridge(map.bridge_plan(cross2[0], cross2[1], ParkMap.BRIDGE_ROAD), ParkMap.BRIDGE_ROAD)
+				map.lay_road(_line(cross2[0] - Vector2i(5, 0), cross2[0] - Vector2i(1, 0)))
+				map.lay_road(_line(cross2[1] + Vector2i(1, 0), cross2[1] + Vector2i(5, 0)))
 				print("BRIDGES foot %s-%s road %s-%s" % [cross[0], cross[1], cross2[0], cross2[1]])
+		# Tour track over water on its own bridge.
+		var cross3 := _find_crossing(LANDING + Vector2i(0, map.n / 3))
+		if not cross3.is_empty() and (cross.is_empty() or absi(cross3[0].y - cross[0].y) > 3):
+			var tplan := map.bridge_plan(cross3[0], cross3[1], ParkMap.BRIDGE_TRACK)
+			if tplan["problem"] == "":
+				map.build_bridge(tplan, ParkMap.BRIDGE_TRACK)
+				map.lay_track(_line(cross3[0] - Vector2i(6, 0), cross3[0]))
+				map.lay_track(_line(cross3[1], cross3[1] + Vector2i(6, 0)))
+				print("BRIDGES track %s-%s" % [cross3[0], cross3[1]])
+		# A road with an arched footbridge over it and a path up to each ramp.
+		var spot := _dry_spot(-9, 10, -9, 10, 1.0)
+		map.lay_road(_line(spot + Vector2i(-8, 0), spot + Vector2i(8, 0)))
+		map.build_bridge(map.bridge_plan(spot + Vector2i(0, -2), spot + Vector2i(0, 2), ParkMap.BRIDGE_FOOT), ParkMap.BRIDGE_FOOT)
+		map.add_paths(_line(spot + Vector2i(0, -9), spot + Vector2i(0, -6)))
+		map.add_paths(_line(spot + Vector2i(0, 6), spot + Vector2i(0, 9)))
+		print("BRIDGES footbridge over a road at %s" % spot)
 	if _args.has("rocks") and _frame == 3:
 		# Every rock shape (rows) in every size (columns) and paths one to four wide, to look at.
 		var at := LANDING + Vector2i(22, 10)
@@ -1791,7 +2026,7 @@ func _dry_spot(dx0: int, dx1: int, dz0: int, dz1: int, max_slope := 0.6) -> Vect
 				for dx in range(dx0, dx1):
 					var c := Vector2i(x + dx, z + dz)
 					var i := map.idx_v(c)
-					if terrain.cell_height(c) < Game.WATER_LEVEL + 0.8 or terrain.cell_slope(c) > max_slope or map.path[i] == 1 or map.bld[i] != null or map.water[i] == 1:
+					if terrain.cell_height(c) < Game.WATER_LEVEL + 0.8 or terrain.cell_slope(c) > max_slope or map.path[i] == 1 or map.road[i] == 1 or map.bld[i] != null or map.water[i] == 1:
 						ok = false
 						break
 				if not ok:
@@ -1974,6 +2209,7 @@ func _build_demo() -> void:
 	map.upgrade_fences(map.fence_line_edges(Vector2i(cx - 18, 18), Vector2i(cx - 18, 30)))
 	# The roads above are laid as single lines: give them their second lane.
 	map.widen_roads()
+	map.widen_tracks()
 	if _args.has("sick"):
 		herd[0].make_sick()
 
@@ -2019,6 +2255,7 @@ func _build_exercise(id: String) -> void:
 	for step: Array in def["layout"]:
 		_exercise_step(step)
 	map.widen_roads()
+	map.widen_tracks()
 	map.ensure_regions()
 	Game.entrance_fee = int(def.get("fee", Game.START_FEE))
 	var prices: Dictionary = def.get("prices", {})

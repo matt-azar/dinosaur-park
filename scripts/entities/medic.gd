@@ -26,6 +26,9 @@ var _sound := false
 var _drove := false
 ## Steering, speed, lanes and looking out for others: see Drive.
 var drive: Drive
+## The owner at the wheel (as Vehicle).
+var pilot: Player = null
+var test_input := Vector2.INF
 
 static var _mesh: ArrayMesh
 
@@ -62,6 +65,8 @@ func lines() -> Array[String]:
 
 
 func assign(c: Dictionary) -> void:
+	if pilot != null:
+		pilot.say("Paramedic", "Boss, a guest needs me! Hand her back, quick (stop, then E).")
 	case = c
 	phase = "go"
 	_route.clear()
@@ -71,6 +76,8 @@ func assign(c: Dictionary) -> void:
 
 ## Called before it is removed (its clinic was demolished).
 func dismiss() -> void:
+	if pilot != null:
+		pilot.end_drive()
 	drive.retire()
 	if cargo != null and is_instance_valid(cargo) and not cargo.dead:
 		cargo.to_hospital(false)
@@ -84,15 +91,28 @@ func cell() -> Vector2i:
 
 func _process(delta: float) -> void:
 	var dt := Game.sim_dt(delta) * Player.work_boost(self)
-	if dt <= 0.0:
+	if dt <= 0.0 and pilot == null:
 		return
 	var moving := not _route.is_empty()
-	_work(dt)
-	if not _drove:
-		drive.idle(dt)
+	if pilot != null:
+		var throttle := 0.0
+		var turn := 0.0
+		if test_input != Vector2.INF:
+			throttle = test_input.x
+			turn = test_input.y
+		elif pilot.rig != null and pilot.rig.walking() and not get_viewport().gui_get_focus_owner() is LineEdit:
+			throttle = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
+			turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
+		drive.manual(throttle, turn, minf(delta, 0.1), top_speed())
 		_heading = drive.heading
+		moving = absf(drive.speed) > 0.3
+	else:
+		_work(dt)
+		if not _drove:
+			drive.idle(dt)
+			_heading = drive.heading
 	_drove = false
-	position.y = Game.map.ground_y(position.x, position.z)
+	position.y = Game.map.road_y(position.x, position.z)
 	rotation.y = _heading
 	if cargo != null and is_instance_valid(cargo):
 		cargo.position = position
@@ -102,6 +122,41 @@ func _process(delta: float) -> void:
 			Audio.attach_loop(self, "engine_jeep", -3.0, 1.15)
 		else:
 			Audio.detach_loop(self)
+
+
+# The owner at the wheel: the same calls as Vehicle.
+
+func busy_with() -> String:
+	return status if not case.is_empty() else ""
+
+
+func take_over(pl: Player) -> String:
+	var doing := busy_with()
+	pilot = pl
+	_parked = false
+	if doing != "":
+		return "Boss, a guest is waiting on me: I'm %s. ... If you insist. She's yours, but be quick." % (doing.left(1).to_lower() + doing.substr(1))
+	return "The buggy's all yours, boss."
+
+
+func hand_back() -> void:
+	pilot = null
+	_repath = 0.0
+	_parked = false
+	if not _route.is_empty():
+		_go_to(Game.map.world_to_cell(_route[_route.size() - 1]))
+
+
+func can_get_out() -> bool:
+	return absf(drive.speed) < 0.6
+
+
+func driver_eye() -> Vector3:
+	return global_transform * Vector3(-0.3, 1.45, 0.0)
+
+
+func top_speed() -> float:
+	return SPEED * 1.2
 
 
 func _work(dt: float) -> void:

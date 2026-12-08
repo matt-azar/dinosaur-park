@@ -287,6 +287,17 @@ func _test() -> void:
 		m.review()
 		_check("advises without a headquarters, and asks for one", asked and hq != null and not m.has_item("build:hq") and int(Game.BUILDINGS["park_hq"]["cost"]) == 0,
 			"hq at %s" % (str(hq.origin) if hq != null else "-"))
+		# Minor news is kept for the Notifications window but does not pop up.
+		var heard: Array = []
+		var hear := func(t: String, _k: String) -> void: heard.append(t)
+		Game.message_posted.connect(hear)
+		Game.post("minor test notice", "good", true)
+		Game.post("major test notice", "warn")
+		Game.message_posted.disconnect(hear)
+		var last: Dictionary = Game.notices[-1]
+		var before: Dictionary = Game.notices[-2]
+		_check("minor notices are logged, not shown", heard == ["major test notice"] and bool(before["minor"])
+			and String(before["text"]) == "minor test notice" and not bool(last["minor"]), "%d kept" % Game.notices.size())
 		st.set_employed("hq", 0)
 		_check("the manager can't be laid off", st.employed("hq") == 1 and m.active())
 		# A second one is refused.

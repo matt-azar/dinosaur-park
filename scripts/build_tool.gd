@@ -31,7 +31,6 @@ const HOTKEYS := {
 	KEY_R: ["road", "", "road"],
 	KEY_F: ["fence", "", "fence"],
 	KEY_H: ["fence", "high", "high-security fence"],
-	KEY_B: ["bridge", "foot", "footbridge"],
 	KEY_K: ["track", "", "tour track"],
 	KEY_T: ["tree", "", "trees"],
 	KEY_G: ["rock", "", "rocks"],
@@ -53,7 +52,7 @@ var rot := 0               # building rotation, in quarter turns
 var terrain_size := 2      # terrain brush size step (mouse wheel); 2 = BRUSH_RADIUS
 var paint_size := 0        # tree / bulldoze radius in cells (mouse wheel); 0 = one cell
 ## Cells across a two-lane road (the Road tool).
-const ROAD_WIDTH := 3
+const ROAD_WIDTH := ParkMap.ROAD_WIDTH
 var path_width := 1        # how many cells wide the path tool lays (mouse wheel), 1..PATH_WIDTH_MAX
 var rock_size := 3         # the rock tool's size step (mouse wheel), 0..Rocks.SIZES - 1
 ## The Viewing Dome tool works in two stages: the entrance's place is chosen
@@ -285,6 +284,21 @@ func brush_cost() -> int:
 	return maxi(2, roundi(Game.COST_TERRAIN * r * r / (BRUSH_RADIUS * BRUSH_RADIUS)))
 
 
+## A bigger tree brush plants a little more thinly, for a natural stand: all
+## the cells up to a radius of one, then `TREE_THIN` fewer per step (about two
+## cells in three at the largest). Which cells stay bare depends only on the
+## cell, so going over a stand again does not fill it in.
+const TREE_THIN := 0.07
+
+func tree_density() -> float:
+	return 1.0 - TREE_THIN * maxi(0, paint_size - 1)
+
+
+## Whether the tree brush, at its present size, leaves cell `c` bare.
+func tree_gap(c: Vector2i) -> bool:
+	return Terrain._hash01(c.x * 29 + 7, c.y * 53 + 11) >= tree_density()
+
+
 ## The cells the tree and bulldoze tools act on around the cursor.
 func _paint_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -418,14 +432,14 @@ func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 ## The cells a drag of a line tool covers: the line, widened for a path to
 ## `path_width` cells and for a road to three (a square of that size at
 ## every step, so corners fill in). A road is two lanes, 6 m: two cells are
-## too narrow, a bus is 2.8 m across. With the argument "lane" the road tool
-## lays a single-width service lane, where traffic has to share.
+## too narrow, a bus is 2.8 m across. A road only goes down in whole pieces
+## (`_road_cells`), so it is never narrower than that.
 func _drag_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 	var line := _line_cells(a, b)
 	var wide := 1
 	if tool == "path":
 		wide = path_width
-	elif tool == "road" and arg != "lane":
+	elif tool == "road":
 		wide = ROAD_WIDTH
 	if wide <= 1:
 		return line
@@ -465,22 +479,207 @@ func _line_cost() -> int:
 	return Game.COST_PATH
 
 
-func _commit_line() -> void:
+## What a drag of the road tool would lay on dry ground: a whole piece
+## (three cells square) round each cell of `line` where all of it fits.
+## `planned` holds cells that will be road by then (a bridge about to be
+## built). Returns the new road cells, and the cells of pieces that do not fit.
+func _road_cells(line: Array[Vector2i], planned := {}) -> Array:
+	var map := Game.map
+	var fresh: Array[Vector2i] = []
+	var bad: Array[Vector2i] = []
+	var seen := {}
+	var lo := -((ROAD_WIDTH - 1) / 2)
+	for c in line:
+		var fits := map.can_place_road_piece(c, planned)
+		if not fits and map.is_road_core(c):
+			continue
+		for dz in range(lo, lo + ROAD_WIDTH):
+			for dx in range(lo, lo + ROAD_WIDTH):
+				var o := c + Vector2i(dx, dz)
+				if map.is_road(o) or planned.has(o):
+					continue
+				if fits and not seen.has(o):
+					seen[o] = true
+					fresh.append(o)
+				elif not fits:
+					bad.append(o)
+	var out_bad: Array[Vector2i] = []
+	for o in bad:
+		if not seen.has(o):
+			seen[o] = true
+			out_bad.append(o)
+	return [fresh, out_bad]
+
+
+## The kind of bridge the line tool in hand builds where its way leaves dry
+## ground: there are no bridge tools, a road, path or track dragged across
+## water bridges it, and a path dragged across a road goes over it.
+func line_bridge_kind() -> int:
+	match tool:
+		"road":
+			return ParkMap.BRIDGE_ROAD
+		"track":
+			return ParkMap.BRIDGE_TRACK
+	return ParkMap.BRIDGE_FOOT
+
+
+static func bridge_rate(kind: int) -> int:
+	match kind:
+		ParkMap.BRIDGE_ROAD:
+			return Game.COST_ROAD_BRIDGE
+		ParkMap.BRIDGE_TRACK:
+			return Game.COST_TRACK_BRIDGE
+	return Game.COST_FOOTBRIDGE
+
+
+## 1 if the line tool must bridge cell `c` (open water), 2 if a path should
+## go over it (road with no crossing on it yet), else 0.
+func _gap(c: Vector2i, kind: int) -> int:
+	var map := Game.map
+	if not map.in_bounds(c):
+		return 0
+	var i := map.idx_v(c)
+	if map.bridge[i] != 0:
+		return 0
+	if map.water[i] == 1:
+		return 1
+	if kind == ParkMap.BRIDGE_FOOT and map.road[i] == 1 and map.path[i] == 0:
+		return 2
+	return 0
+
+
+## Everything a drag of the path, road or track tool from `a` to `b` would
+## build: {"cells": new cells of the way on dry ground, "bad": cells it
+## cannot take, "spans": the bridges (ParkMap.bridge_plan results; with
+## "gap", the line cells crossed, and "crossing" true where a path meets a
+## road with no room for a footbridge and crosses on the level instead),
+## "line": the dry cells of the line, "cost": the whole price, "bridges":
+## the bridges' share of it, "problem": why a bridge cannot be built}.
+func line_plan(a: Vector2i, b: Vector2i) -> Dictionary:
+	var map := Game.map
+	var kind := line_bridge_kind()
+	var line := _line_cells(a, b)
+	var spans: Array[Dictionary] = []
+	var skip := {}       # line cells a bridge carries, or that cannot be crossed
+	var taken := {}      # every cell a planned bridge takes
+	var planned := {}    # cells that will be road once the bridges stand
+	var bad: Array[Vector2i] = []
+	var problem := ""
+	var bridges := 0
+	var k := 0
+	while k < line.size():
+		var g := _gap(line[k], kind)
+		if g == 0:
+			k += 1
+			continue
+		var j := k
+		while j < line.size() and _gap(line[j], kind) == g:
+			j += 1
+		var gap: Array[Vector2i] = line.slice(k, j)
+		var plan := {"cells": gap, "line": gap, "pave": [] as Array[Vector2i], "over": false, "problem": ""}
+		if k == 0 or j >= line.size():
+			plan["problem"] = "Carry on to the far side of the road." if g == 2 else "Carry on to dry ground on the far side: a bridge goes from bank to bank."
+		elif line[k - 1].x != line[j].x and line[k - 1].y != line[j].y:
+			plan["problem"] = "A bridge runs straight: turn the corner on dry ground."
+		else:
+			plan = map.bridge_plan(line[k - 1], line[j], kind)
+		var key := "bridge_foot" if kind == ParkMap.BRIDGE_FOOT else "bridge_road"
+		if plan["problem"] == "" and Game.research != null and not Game.research.is_unlocked(key):
+			plan["problem"] = "Bridges have not been developed yet: see the Engineering window."
+		plan["gap"] = gap
+		plan["crossing"] = g == 2 and plan["problem"] != ""
+		if plan["crossing"]:
+			pass   # the path is laid across the road as before
+		elif plan["problem"] == "":
+			var step := Vector2i(signi(line[j].x - line[k - 1].x), signi(line[j].y - line[k - 1].y))
+			var cells: Array[Vector2i] = plan["cells"]
+			bridges += cells.size() * bridge_rate(kind)
+			for c in gap:
+				skip[c] = true
+			for c in cells:
+				taken[c] = true
+				planned[c] = true
+				for o: Vector2i in [c + step, c - step]:
+					if map.can_place_road(o):
+						planned[o] = true
+			for c: Vector2i in plan["pave"]:
+				taken[c] = true
+				planned[c] = true
+		else:
+			problem = plan["problem"]
+			for c in gap:
+				skip[c] = true
+				bad.append(c)
+		spans.append(plan)
+		k = j
+	var dry: Array[Vector2i] = []
+	for c in line:
+		if not skip.has(c):
+			dry.append(c)
 	var cells: Array[Vector2i] = []
-	for c in _drag_cells(_drag_cell, _hover_cell):
-		if _can_place_line_cell(c):
-			cells.append(c)
-	if cells.is_empty():
+	match tool:
+		"road":
+			var laid: Array = _road_cells(dry, planned)
+			cells = laid[0]
+			bad.append_array(laid[1])
+		"track":
+			for c in map.track_cells(dry):
+				if not taken.has(c):
+					cells.append(c)
+			for c in dry:
+				if not map.is_track(c) and not map.can_place_track(c) and not taken.has(c):
+					bad.append(c)
+		_:
+			var seen := {}
+			var lo := -((path_width - 1) / 2)
+			for c in dry:
+				for dz in range(lo, lo + path_width):
+					for dx in range(lo, lo + path_width):
+						var o := c + Vector2i(dx, dz)
+						if seen.has(o) or taken.has(o):
+							continue
+						seen[o] = true
+						# Onto a road only where the line itself crosses it on the level.
+						if map.can_place_path(o) and (not map.is_road(o) or map.is_road(c)):
+							cells.append(o)
+						elif not (map.in_bounds(o) and map.path[map.idx_v(o)] == 1) and not map.is_road(o):
+							bad.append(o)
+	return {"cells": cells, "bad": bad, "spans": spans, "line": dry, "cost": cells.size() * _line_cost() + bridges, "bridges": bridges, "problem": problem}
+
+
+func _commit_line() -> void:
+	var map := Game.map
+	var plan := line_plan(_drag_cell, _hover_cell)
+	var cells: Array[Vector2i] = plan["cells"]
+	var kind := line_bridge_kind()
+	var built := 0
+	for span: Dictionary in plan["spans"]:
+		if span["problem"] == "":
+			built += 1
+	if cells.is_empty() and built == 0:
+		if plan["problem"] != "":
+			Game.post(plan["problem"], "warn")
+		elif tool == "road" and not map.is_road_core(_hover_cell):
+			Game.post("No room for a road here: it is three tiles wide and needs all of them clear.", "warn")
 		return
-	if not Game.spend(cells.size() * _line_cost()):
+	if not Game.spend(int(plan["cost"])):
 		return
+	for span: Dictionary in plan["spans"]:
+		if span["problem"] == "":
+			map.build_bridge(span, kind)
 	match tool:
 		"track":
-			Game.map.add_tracks(cells)
+			map.lay_track(plan["line"])
 		"road":
-			Game.map.add_roads(cells)
+			var fresh: Array[Vector2i] = []
+			for c in cells:
+				if map.can_place_road(c):
+					fresh.append(c)
+			map.add_roads(fresh)
 		_:
-			Game.map.add_paths(cells)
+			map.add_paths(cells)
+	if plan["problem"] != "":
+		Game.post(plan["problem"], "warn")
 	Audio.ui("ui_build")
 
 
@@ -499,7 +698,7 @@ func _commit_bridge() -> void:
 		return
 	var cells: Array[Vector2i] = plan["cells"]
 	if Game.spend(bridge_cost(cells.size())):
-		Game.map.add_bridge(cells, bridge_kind())
+		Game.map.build_bridge(plan, bridge_kind())
 		Audio.ui("ui_build")
 
 
@@ -582,7 +781,7 @@ func _paint() -> void:
 	if tool == "tree":
 		var planted := false
 		for pc in _paint_cells():
-			if map.can_place_tree(pc) and Game.spend(Game.COST_TREE, "Construction", true):
+			if map.can_place_tree(pc) and not tree_gap(pc) and Game.spend(Game.COST_TREE, "Construction", true):
 				planted = map.add_tree(pc, false) or planted
 		if planted:
 			map.trees_changed.emit()
@@ -623,10 +822,10 @@ func _paint() -> void:
 		map.remove_bridge(c)
 	elif map.is_track(c):
 		map.remove_track(c)
+	elif map.path[map.idx_v(c)] == 1:
+		map.remove_path(c)   # on a crossing the path goes first
 	elif map.is_road(c):
 		map.remove_road(c)
-	elif map.path[map.idx_v(c)] == 1:
-		map.remove_path(c)
 
 
 ## Clears fences, trees, track, roads and paths in the brush's area. Buildings are only
@@ -647,6 +846,7 @@ func _bulldoze_area() -> void:
 			map.remove_track(c)
 		elif map.is_road(c):
 			map.remove_road(c)
+			map.remove_path(c)
 		elif map.path[i] == 1:
 			map.remove_path(c)
 
@@ -1147,6 +1347,8 @@ func _refresh_preview() -> void:
 				var what := "Second entrance (Welcome Center)" if entrance_slot == 1 else "Park entrance (Welcome Center)"
 				var moving := entrance_building(entrance_slot) != null
 				hint = "%s%s. Guests arrive at the yellow gate square. R rotates. " % [what, "" if cost == 0 else (": $%d to move" if moving else ": $%d") % cost]
+				if entrance_slot == 1:
+					hint += "Upkeep $%d/day. " % Game.SECOND_ENTRANCE_UPKEEP
 				hint += problem if problem != "" else "Right-click to place."
 			"raise", "lower", "flatten":
 				_brush_preview(mb, NEUTRAL_COL)
@@ -1157,18 +1359,27 @@ func _refresh_preview() -> void:
 					var plan := map.bridge_plan(_drag_cell, _hover_cell, bridge_kind())
 					var cells: Array[Vector2i] = plan["cells"]
 					var ok: bool = plan["problem"] == ""
+					var over: bool = plan["over"]
 					for c in cells:
-						_cell_quad(mb, c, OK_COL if ok else BAD_COL, Game.WATER_LEVEL + ParkMap.DECK_CLEARANCE)
-					_cell_quad(mb, _drag_cell, OK_COL if ok else BAD_COL)
-					_cell_quad(mb, _hover_cell, OK_COL if ok else BAD_COL)
-					hint = "%s: %d cells, $%d" % [kind_name, cells.size(), bridge_cost(cells.size())] if ok else "%s: %s" % [kind_name, plan["problem"]]
+						if over:
+							_cell_quad(mb, c, OK_COL if ok else BAD_COL, maxf(Game.terrain.cell_height(c) + 0.3, Game.terrain.cell_height(c) + (ParkMap.OVER_RISE if map.is_road(c) else 0.3)))
+						else:
+							_cell_quad(mb, c, OK_COL if ok else BAD_COL, Game.WATER_LEVEL + ParkMap.DECK_CLEARANCE)
+					for c: Vector2i in plan["pave"]:
+						_cell_quad(mb, c, OK_COL if ok else BAD_COL)
+					if not over:
+						_cell_quad(mb, _drag_cell, OK_COL if ok else BAD_COL)
+						_cell_quad(mb, _hover_cell, OK_COL if ok else BAD_COL)
+					if over and ok:
+						hint = "Footbridge over the road: %d cells with its ramps, $%d" % [cells.size(), bridge_cost(cells.size())]
+					else:
+						hint = "%s: %d cells, $%d" % [kind_name, cells.size(), bridge_cost(cells.size())] if ok else "%s: %s" % [kind_name, plan["problem"]]
 				else:
 					_cell_quad(mb, _hover_cell, OK_COL if not map.is_water(_hover_cell) else BAD_COL)
-					hint = "%s: right-drag in a straight line from one bank, across the water, to the other. $%d per cell of water." % [kind_name, bridge_cost(1)]
 					if bridge_kind() == ParkMap.BRIDGE_FOOT:
-						hint += " Guests walk over it; dinosaurs can't use it, so it may cross an enclosure's lake."
+						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of ramp on each side). $%d per cell. Guests walk over it; dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_RAMP, bridge_cost(1)]
 					else:
-						hint += " Jeeps, trucks and buses drive over it."
+						hint = "Road bridge: right-drag in a straight line from one bank, across the water, to the other. It is as wide as a road, three tiles and two lanes. $%d per cell of deck." % bridge_cost(1)
 			"causeway":
 				var cells: Array[Vector2i] = [_hover_cell]
 				if _dragging:
@@ -1180,25 +1391,37 @@ func _refresh_preview() -> void:
 					hint += ": $%d" % (cells.size() * Game.COST_CAUSEWAY)
 			"path", "track", "road":
 				var each := _line_cost()
-				var cells: Array[Vector2i] = _drag_cells(_drag_cell if _dragging else _hover_cell, _hover_cell)
-				var count := 0
+				var plan := line_plan(_drag_cell if _dragging else _hover_cell, _hover_cell)
+				var cells: Array[Vector2i] = plan["cells"]
+				var count := cells.size()
 				for c in cells:
-					var ok := _can_place_line_cell(c)
-					if ok:
-						count += 1
-					var already := map.is_track(c) if tool == "track" else (map.is_road(c) if tool == "road" else (map.in_bounds(c) and map.path[map.idx_v(c)] == 1))
-					_cell_quad(mb, c, OK_COL if ok or already else BAD_COL)
+					_cell_quad(mb, c, OK_COL)
+				for c: Vector2i in plan["bad"]:
+					_cell_quad(mb, c, BAD_COL)
+				var span_cells := 0
+				for span: Dictionary in plan["spans"]:
+					if span["crossing"] or span["problem"] != "":
+						continue
+					for c: Vector2i in span["cells"]:
+						span_cells += 1
+						if span["over"]:
+							_cell_quad(mb, c, OK_COL, Game.terrain.cell_height(c) + (ParkMap.OVER_RISE if map.is_road(c) else 0.3))
+						else:
+							_cell_quad(mb, c, OK_COL, Game.WATER_LEVEL + ParkMap.DECK_CLEARANCE)
+					for c: Vector2i in span["pave"]:
+						_cell_quad(mb, c, OK_COL)
 				if tool == "road":
-					if arg == "lane":
-						hint = "Service lane: right-drag to lay a single-width road. Vehicles share it and pull onto the verge to pass. $%d per tile" % each
-					else:
-						hint = "Road: right-drag to lay a two-lane road, three tiles wide; traffic keeps to the right. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths and fences (a gate is added). $%d per tile" % each
+					hint = "Road: right-drag to lay a two-lane road in whole pieces three tiles wide; traffic keeps to the right. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added). $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
 				elif tool == "track":
-					hint = "Tour track: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). $%d per tile" % each
+					hint = "Tour track, two tiles wide: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added); dragged across water it builds a timber bridge ($%d per tile of deck). $%d per tile" % [Game.COST_TRACK_BRIDGE, each]
 				else:
-					hint = "Path, %d wide: right-drag to lay it. Mouse wheel: width, 1 to %d (Ctrl + wheel zooms). $%d per tile" % [path_width, PATH_WIDTH_MAX, each]
+					hint = "Path, %d wide: right-drag to lay it. Dragged across water it builds a footbridge, and across a road an arched one over the traffic ($%d per tile of bridge). Mouse wheel: width, 1 to %d (Ctrl + wheel zooms). $%d per tile" % [path_width, Game.COST_FOOTBRIDGE, PATH_WIDTH_MAX, each]
 				if _dragging:
 					hint += " (%d new tiles: $%d)" % [count, count * each]
+					if span_cells > 0:
+						hint += " + bridge, %d tiles: $%d" % [span_cells, int(plan["bridges"])]
+					if plan["problem"] != "":
+						hint += " | " + String(plan["problem"])
 			"fence":
 				var kind := fence_kind()
 				var each := int(ParkMap.FENCE_TYPES[kind]["cost"])
@@ -1231,8 +1454,13 @@ func _refresh_preview() -> void:
 						hint += " Drag along an ordinary fence to upgrade it ($%d a section)." % upgrade_cost()
 			"tree":
 				for c in _paint_cells():
-					_cell_quad(mb, c, OK_COL if map.can_place_tree(c) else BAD_COL)
+					if tree_gap(c):
+						_cell_quad(mb, c, Color(1.0, 1.0, 1.0, 0.1))
+					else:
+						_cell_quad(mb, c, OK_COL if map.can_place_tree(c) else BAD_COL)
 				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover. Mouse wheel: size." % Game.COST_TREE
+				if paint_size > 1:
+					hint += " A big brush plants a looser stand (about %d%% of the ground)." % roundi(tree_density() * 100.0)
 			"rock":
 				var ok := map.can_place_rock(_hover_cell)
 				var shape := rock_shape_at(_hover_cell)
@@ -1278,7 +1506,13 @@ func _refresh_preview() -> void:
 				mid += Vector3(front.x, 0, front.y) * (maxi(size.x, size.y) * Game.CELL * 0.5 + 0.6)
 				mid.y = map.ground_y(mid.x, mid.z) + 0.3
 				mb.add_box(Transform3D(Basis(), mid), Vector3(0.6, 0.3, 0.6), NEUTRAL_COL)
-				hint = "%s: %s, upkeep $%d/day. R rotates. " % [info["name"], "free (paid for by the investors)" if int(info["cost"]) == 0 else "$%d" % int(info["cost"]), int(info["upkeep"]) + int(info.get("salaries", 0))]
+				hint = "%s: %s, upkeep $%d/day" % [info["name"], "free (paid for by the investors)" if int(info["cost"]) == 0 else "$%d" % int(info["cost"]), int(info["upkeep"])]
+				var kind := String(info["kind"])
+				if Staff.crew_size(kind) > 0:
+					hint += ", $%d/day per employee" % Staff.wage(kind)
+				elif info.has("salaries"):
+					hint += ", wages $%d/day" % int(info["salaries"])
+				hint += ". R rotates. "
 				hint += problem if problem != "" else "Right-click to build."
 				if staged and problem != "":
 					hint = "Viewing Dome, step %d of 2 (the %s): %s" % [1 if type != arg else 2, "entrance" if type != arg else "dome", problem]
