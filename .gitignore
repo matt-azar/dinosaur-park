@@ -5,3 +5,6 @@ __pycache__/
 # The dinosaur textures need their import settings (VRAM compression, mipmaps).
 !assets/models/*.png.import
 .claude/worktrees/
+
+# Preserve the crowd texture mip settings in clean checkouts.
+!assets/people/*.jpg.import
