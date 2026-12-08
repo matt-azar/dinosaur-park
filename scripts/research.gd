@@ -350,10 +350,10 @@ func study_time(id: String) -> float:
 	return float(Game.PALEO[id]["days"]) * Game.DAY_LENGTH / maxf(1.0, study_rate())
 
 
-## Studies need the head paleontologist (a Fossil Lab, and her employed);
-## a study under way waits while she is not.
+## Studies need a Fossil Lab for the head paleontologist to work in; a study
+## under way waits while there is none.
 func team_at_work() -> bool:
-	return Game.staff != null and Game.staff.employed("lab") > 0
+	return Game.count_buildings("lab") > 0
 
 
 ## Why a study can't be started, or "" if it can.
@@ -373,9 +373,7 @@ func study_problem(id: String) -> String:
 	if sp != "" and not can_hatch(sp):
 		return "Needs the %s genome at %d%% first (%d%% now)." % [Game.SPECIES[sp]["name"], int(Game.HATCH_GENOME * 100.0), int(float(genome[sp]) * 100.0)]
 	if Game.count_buildings("lab") == 0:
-		return "Needs a Fossil Lab and its head paleontologist."
-	if not team_at_work():
-		return "Needs a head paleontologist: hire one in the Staff window."
+		return "Needs a Fossil Lab for the head paleontologist to work in."
 	if Game.money < int(info["cost"]):
 		return "Not enough money."
 	return ""
@@ -437,7 +435,7 @@ func hatch(sp: String) -> bool:
 	if not Game.spend(int(Game.SPECIES[sp]["cost"]), "Dinosaurs"):
 		return false
 	eggs.append({"species": sp, "left": Game.INCUBATION, "total": Game.INCUBATION})
-	Game.post("A %s egg is incubating." % Game.SPECIES[sp]["name"])
+	Game.post("A%s egg is incubating." % Advisor.an(String(Game.SPECIES[sp]["name"])).substr(1))
 	return true
 
 

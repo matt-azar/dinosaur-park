@@ -23,6 +23,10 @@ const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2, "hq": 1,
 ## Kinds with one post in the whole park, however many buildings they have
 ## (the head paleontologist works from the first Fossil Lab).
 const ONE_PER_PARK := ["lab"]
+## The advisers, Dave and Paula: with the park from its first day, never laid
+## off. They advise without a building; these posts are their desks (the Park
+## Headquarters, the first Fossil Lab), where they are seen and paid.
+const PERMANENT := ["hq", "lab"]
 const CLEANERS_PER_HUT := 2
 ## A day's pay for one person, for kinds whose building has no "salaries"
 ## (otherwise a person costs the building's salaries / its crew).
@@ -38,8 +42,8 @@ const ROLE_NOTES := {
 	"cleaning": "Each cleaner keeps the paths clean for 45 more guests.",
 	"landscaping": "Landscapers mow the grass by the paths and tend the gardens within 80 m of their shed.",
 	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
-	"hq": "Reviews the park every few hours and advises you (Manager window). Without one, no advice.",
-	"lab": "Runs the paleontology studies (new dig sites and species) and advises on digs and hatching (Paleontologist window). Without one, no studies.",
+	"hq": "Dave reviews the park every few hours and advises you (Manager window). He has been with the park from the start; his salary is paid from the Park Headquarters.",
+	"lab": "Paula advises on digs and hatching (Research window) and runs the paleontology studies once there is a Fossil Lab, where her salary is paid.",
 }
 ## Litter: guests use the bins, and the bins cope, as long as there are enough
 ## cleaners to empty them. A park manages FREE_GUESTS guests with no cleaners at
@@ -154,12 +158,16 @@ func capacity(kind: String) -> int:
 
 func employed(kind: String) -> int:
 	var cap := capacity(kind)
+	if PERMANENT.has(kind):
+		return cap
 	return clampi(cap - int(unfilled.get(kind, 0)), 0, cap)
 
 
 ## Hires or lays off staff of `kind` (takes effect at once; vehicles out on a
 ## job finish it first).
 func set_employed(kind: String, count: int) -> void:
+	if PERMANENT.has(kind):
+		return
 	var cap := capacity(kind)
 	var left := cap - clampi(count, 0, cap)
 	if left <= 0:

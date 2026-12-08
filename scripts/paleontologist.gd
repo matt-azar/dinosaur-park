@@ -1,8 +1,9 @@
 class_name Paleontologist
 extends Advisor
-## The head paleontologist (`Game.paleo`), Paula: works from the first Fossil
-## Lab once she is employed (Staff window, "lab"), runs the paleontology
-## studies (Game.PALEO: no studies without her) and advises on dinosaur
+## The head paleontologist (`Game.paleo`), Paula: with the park from its first
+## day (she has the first genome ready), works from the first Fossil Lab once
+## there is one, runs the paleontology studies (Game.PALEO: they need a lab)
+## and advises on dinosaur
 ## research only: which study to run next, where to send the dig teams, labs,
 ## which species to hatch and hatchlings to release. Park development and the
 ## rest of the park are the park manager's (Manager). Her advice is listed at
@@ -29,17 +30,15 @@ func ensure_name() -> String:
 	return person_name
 
 
-## At work with a Fossil Lab built and its head paleontologist employed.
-func active() -> bool:
-	return Game.staff != null and Game.staff.employed("lab") > 0
-
-
 func role() -> String:
 	return "Head Paleontologist"
 
 
+## A park being set up gets the welcome dialog instead (Hud.show_welcome).
 func welcome() -> String:
-	return "%s, your head paleontologist, has started at the Fossil Lab. She runs the paleontology studies and will advise you on digs and hatching (Research window)." % person_name
+	if not Advisor.park_open():
+		return ""
+	return "I'm %s, your head paleontologist. I'll advise you on digs, studies and hatching (Research window); the studies need a Fossil Lab. Questions for me can go through %s." % [person_name, Manager.NAME]
 
 
 func window_kind() -> String:
@@ -215,6 +214,9 @@ func _digs(out: Array[Dictionary]) -> void:
 	var r := Game.research
 	if r.expeditions.size() >= r.max_expeditions():
 		return
+	# Fossils are no use without a lab to decode them (see _labs).
+	if Game.count_buildings("lab") == 0:
+		return
 	var site := ""
 	var site_s := 0.0
 	for key: String in Game.DIG_SITES:
@@ -262,6 +264,16 @@ func _labs(out: Array[Dictionary]) -> void:
 	for id: String in Game.PALEO:
 		if not r.studied.has(id):
 			studies_left += 1
+	if labs == 0:
+		# The first lab: once the park is open and can afford it, or at once
+		# if fossils are waiting.
+		if waiting > 0 or (Advisor.park_open() and Game.alive_dinosaurs() > 0 and Game.money >= cost + RESERVE * 2):
+			_add(out, "build:lab", "build", 2 if waiting > 0 else 1, 4.0, "Build a Fossil Lab",
+				("%d fossils are waiting and there is no lab to decode them. " % waiting if waiting > 0 else "Guests come for new species, and so far we have one genome. ")
+				+ "With a Fossil Lab I can decode what the dig teams bring back and run the studies that open new dig sites and new species. It costs %s and %s a day to run, and my salary of %s a day is paid from it." % [
+					_money_text(cost), _money_text(upkeep), _money_text(Staff.wage("lab"))],
+				{}, _show(ParkMap.NO_CELL, _tool("fossil_lab")))
+		return
 	var faster := labs < Research.STUDY_LABS_MAX and studies_left > 0
 	if not faster and waiting < LAB_BACKLOG * labs:
 		return
@@ -316,10 +328,12 @@ func _hatch(out: Array[Dictionary]) -> void:
 	if int(info.get("security", 0)) > 0:
 		fence = " It needs high-security fences%s." % ("" if Game.research.is_unlocked("high_fence") else " (Security, park development)")
 	if Game.count_buildings("hatchery") == 0:
-		_add(out, "build:hatchery", "build", 1, pick_s, "Build a Hatchery",
-			"%s can be hatched. %s" % [info["name"], why], {}, _show(ParkMap.NO_CELL, _tool("hatchery")))
+		# Before the park is open the manager asks for the first one (Manager._startup).
+		if Advisor.park_open():
+			_add(out, "build:hatchery", "build", 1, pick_s, "Build a Hatchery",
+				"%s can be hatched. %s" % [info["name"], why], {}, _show(ParkMap.NO_CELL, _tool("hatchery")))
 	elif r.hatch_problem(pick) == "":
-		_add(out, "hatch:" + pick, "hatch", 2 if new_sp else 1, pick_s, "Hatch a %s" % info["name"],
-			"%s An egg costs %s and hatches in about %d park hours; have an enclosure ready for it.%s" % [why, _money_text(int(info["cost"])),
-				maxi(1, roundi(Game.INCUBATION / Game.DAY_LENGTH * 16.0)), fence],
+		_add(out, "hatch:" + pick, "hatch", 2 if new_sp else 1, pick_s, "Hatch %s" % Advisor.an(String(info["name"])),
+			"%s An egg costs %s and hatches in about %s; have an enclosure ready for it.%s" % [why, _money_text(int(info["cost"])),
+				Advisor.hours(maxi(1, roundi(Game.INCUBATION / Game.DAY_LENGTH * 16.0))), fence],
 			{"do": "hatch", "species": pick, "label": "Hatch (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "research"))

@@ -166,9 +166,9 @@ func _advice(prefixes: Array) -> String:
 
 ## Where the head paleontologist's advice on digs and hatching is.
 func _paula() -> String:
-	if Game.paleo != null and Game.paleo.active():
-		return " %s, our head paleontologist, has the details in the Research window." % Game.paleo.person_name
-	return " A head paleontologist (with a Fossil Lab) would run the studies and advise on all this."
+	if Game.paleo == null:
+		return ""
+	return " That's from %s, our head paleontologist: I put it to her for you. Her own advice is in the Research window." % Game.paleo.ensure_name()
 
 
 func _advice_text(id: String) -> String:
@@ -1276,9 +1276,9 @@ func _a_thanks(_q2: Dictionary) -> Dictionary:
 
 
 func _a_who(_q2: Dictionary) -> Dictionary:
-	return _say("%s, your park manager. I work from the Park Headquarters, go over the whole park every three park hours and tell you what I'd change. Ask me anything about the park or how it runs." % Manager.NAME)
+	return _say("%s, your park manager and chief adviser. I've been with the park since before it opened; my office is the Park Headquarters. I go over the whole park every three park hours and tell you what I'd change. Ask me anything about the park or how it runs, and what's %s's to answer I'll put to her." % [Manager.NAME, Paleontologist.NAME])
 
 
 func _a_help(_q2: Dictionary) -> Dictionary:
 	return _say("Ask me in your own words. About the park now: \"How much did we make yesterday?\", \"Why is the rating low?\", \"Are any dinosaurs sick?\", \"Do we have enough cleaners?\", \"What should I do next?\" "
-		+ "About how things work: \"How do I unlock the viewing dome?\", \"What does a triceratops need?\", \"How far do guests walk?\", \"What are the hotkeys?\" If you're just starting: place the entrance, lay a path, fence an enclosure with a pond, and send a dig team.")
+		+ "About how things work: \"How do I unlock the viewing dome?\", \"What does a triceratops need?\", \"How far do guests walk?\", \"What are the hotkeys?\" If you're just starting: build the Park Headquarters (free), fence an enclosure with a pond, hatch a dinosaur into it, then build the entrance (free too) and lay a path from its gate.")

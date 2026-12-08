@@ -68,6 +68,7 @@ extends Node3D
 ##   --exercisetest      every exercise sets up, evaluates, survives a save and load, can be failed and won
 ##   --balloontest       with --demo: a party rides a Balloon Ride and comes back thrilled
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
+##   --starttest         a new park (no --demo): Dave and Paula from the first day, the steps to opening, the entrance refused until then
 ##   --managerdemo       with --demo: a Park Headquarters and a few problems to advise on, for screenshots
 ##   --managerreport=N   (with --load=SLOT or --demo) a Park Headquarters if none, then after N frames prints the manager's advice
 ##   --asktest           with --demo: questions typed to the manager (the model loads and matches its Python reference, every kind is answered)
@@ -1057,15 +1058,17 @@ func _ready() -> void:
 			print("  after:  ", now)
 	elif map.in_bounds(map.entrance_cell) and Game.exercise == null:
 		Game.post("Welcome! Fence an enclosure, then open Research to hatch your first dinosaurs.", "good")
-	if not map.in_bounds(map.entrance_cell):
-		build_tool.set_tool("entrance")
-		Game.post("Welcome! Start by choosing where to build your park entrance. R rotates it.", "good")
+	if not map.in_bounds(map.entrance_cell) and Game.exercise == null and not _loaded:
+		# A new park: Dave and Paula say how to get it open (the Park
+		# Headquarters, a dinosaur in an exhibit, then the entrance).
+		Game.post("Welcome! The park is not open yet: %s, your park manager, will take you through it." % Manager.NAME, "good")
+		hud.show_welcome.call_deferred()
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
 	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
 	# Park manager tests (scripts/manager_test.gd).
-	if _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
+	if _args.has("starttest") or _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
 		add_child(ManagerTest.new(self, _args))
 	if _args.has("dinotest"):
 		add_child(DinoRoutineTest.new())
@@ -2184,6 +2187,7 @@ func _build_scratch() -> void:
 	_buy_fence_rect(Vector2i(cx - 21, 11), Vector2i(cx - 1, 31))
 	_buy_building("herbivore_feeder", _scratch_pen + Vector2i(4, -4), false)
 	_buy_building("hatchery", Vector2i(cx + 3, 10), false)
+	_buy_building("park_hq", Vector2i(cx + 8, 12), false)   # free: the investors' (and needed to open)
 	_buy_building("food_stand", Vector2i(cx + 1, 14))
 	_buy_building("restroom", Vector2i(cx + 1, 18))
 	if not _args.has("noplatform"):
