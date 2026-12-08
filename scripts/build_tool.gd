@@ -15,7 +15,11 @@ const TERRAIN_TOOLS: Array[String] = ["raise", "lower", "flatten", "pond"]
 const PAINT_TOOLS: Array[String] = ["tree", "bulldoze"]
 const TERRAIN_SIZE_MAX := 10
 const PAINT_SIZE_MAX := 6
+## The widest path the path tool lays, in cells (mouse wheel).
+const PATH_WIDTH_MAX := 4
 const POND_DEPTH := -1.6
+## How far, in tiles, a Dome Entrance may be from its dome (`Building.linked_dome`).
+const DOME_REACH := 30
 ## Building kinds that guests (or cleaners) reach from a path.
 const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "landscaping", "guest_services", "clinic"]
 ## Tool hotkeys: key -> [tool, arg, what it is called in the help]. R is
@@ -30,6 +34,7 @@ const HOTKEYS := {
 	KEY_B: ["bridge", "foot", "footbridge"],
 	KEY_K: ["track", "", "tour track"],
 	KEY_T: ["tree", "", "trees"],
+	KEY_G: ["rock", "", "rocks"],
 	KEY_U: ["raise", "", "raise ground"],
 	KEY_J: ["lower", "", "lower ground"],
 	KEY_L: ["flatten", "", "level ground"],
@@ -47,6 +52,15 @@ var move_target: Dinosaur  # for the "move" tool
 var rot := 0               # building rotation, in quarter turns
 var terrain_size := 2      # terrain brush size step (mouse wheel); 2 = BRUSH_RADIUS
 var paint_size := 0        # tree / bulldoze radius in cells (mouse wheel); 0 = one cell
+var path_width := 1        # how many cells wide the path tool lays (mouse wheel), 1..PATH_WIDTH_MAX
+var rock_size := 3         # the rock tool's size step (mouse wheel), 0..Rocks.SIZES - 1
+## The Viewing Dome tool works in two stages: the entrance's place is chosen
+## first (`door_spot`, its origin, with `door_rot`; nothing is built yet), then
+## the dome's, and both are built and paid for together. Clicking a dome that
+## already stands in the second stage gives that one the entrance instead.
+var door_spot := ParkMap.NO_CELL
+var door_rot := 0
+var rock_shape := -1       # the rock tool's shape (R cycles); -1 = mixed, a shape per cell
 
 var _hover_valid := false
 var _hover_point := Vector3.ZERO
@@ -97,12 +111,53 @@ func set_tool(t: String, a := "") -> void:
 		t = "select"
 		a = ""
 	tool = t
+	_forget_dome()
 	if t == "entrance":
 		entrance_slot = 1 if a == "2" else 0
 	arg = "entrance" if t == "entrance" else a
 	_dragging = false
 	_preview_key = ""
 	tool_changed.emit(t)
+
+
+func _forget_dome() -> void:
+	door_spot = ParkMap.NO_CELL
+	_preview_key = ""
+
+
+## The building type the building tool would set down now: the tool's own,
+## except that the Viewing Dome tool starts with the dome's entrance.
+func placing() -> String:
+	if tool == "building" and arg == "viewing_dome" and door_spot == ParkMap.NO_CELL:
+		return "dome_entrance"
+	return arg
+
+
+## The Viewing Dome under the cursor while the dome tool is choosing the
+## dome's place: clicking it gives that dome the entrance. Null otherwise.
+func _dome_under_cursor() -> Building:
+	if tool != "building" or arg != "viewing_dome" or door_spot == ParkMap.NO_CELL:
+		return null
+	var b := Game.map.building_at(_hover_cell)
+	return b if b != null and b.type == "viewing_dome" else null
+
+
+## Why the chosen entrance can't serve a dome at `origin` (of `size`), or "".
+func _door_problem(origin: Vector2i, size: Vector2i) -> String:
+	var door_size := Building.footprint("dome_entrance", door_rot)
+	if not Game.map.footprint_ok(door_spot, door_size) or not Game.map.footprint_touches_path(door_spot, door_size):
+		return "The entrance's place is no longer clear and beside a path. Press Esc and choose another."
+	if Rect2i(door_spot, door_size).intersects(Rect2i(origin, size)):
+		return "The dome goes inside an enclosure, away from its entrance."
+	var gap := (Vector2(door_spot) + Vector2(door_size) * 0.5).distance_to(Vector2(origin) + Vector2(size) * 0.5)
+	if gap >= DOME_REACH:
+		return "Too far from the entrance: the tunnel reaches %d tiles." % DOME_REACH
+	return ""
+
+
+## What the Viewing Dome tool charges for a dome with its entrance.
+static func dome_cost() -> int:
+	return int(Game.BUILDINGS["viewing_dome"]["cost"]) + int(Game.BUILDINGS["dome_entrance"]["cost"])
 
 
 func start_move(d: Dinosaur) -> void:
@@ -157,6 +212,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if k.keycode == KEY_ESCAPE:
 			if _dragging:
 				_dragging = false
+			elif door_spot != ParkMap.NO_CELL:
+				_forget_dome()  # back to choosing the entrance's place
 			elif tool != "select":
 				set_tool("select")
 			elif Game.selected != null:
@@ -165,6 +222,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				menu_requested.emit()
 		elif k.keycode == KEY_R and (tool == "building" or tool == "entrance"):
 			rot = (rot + 1) % 4
+			_preview_key = ""
+		elif k.keycode == KEY_R and tool == "rock":
+			rock_shape = rock_shape + 1 if rock_shape < Rocks.SHAPES - 1 else -1
 			_preview_key = ""
 		elif HOTKEYS.has(k.keycode) and not k.ctrl_pressed and not k.alt_pressed:
 			var h: Array = HOTKEYS[k.keycode]
@@ -202,6 +262,10 @@ func resize_brush(steps: int) -> bool:
 		terrain_size = clampi(terrain_size + steps, 0, TERRAIN_SIZE_MAX)
 	elif tool in PAINT_TOOLS:
 		paint_size = clampi(paint_size + steps, 0, PAINT_SIZE_MAX)
+	elif tool == "path":
+		path_width = clampi(path_width + steps, 1, PATH_WIDTH_MAX)
+	elif tool == "rock":
+		rock_size = clampi(rock_size + steps, 0, Rocks.SIZES - 1)
 	else:
 		return false
 	_preview_key = ""
@@ -243,7 +307,7 @@ func _process(delta: float) -> void:
 					if _brush_timer <= 0.0:
 						_brush_timer = 0.08
 						_apply_brush()
-				"tree", "bulldoze":
+				"tree", "bulldoze", "rock":
 					_paint()
 	_refresh_preview()
 
@@ -282,7 +346,7 @@ func _on_press(double_click: bool) -> void:
 		"fence":
 			_dragging = true
 			_drag_vertex = _hover_vertex
-		"tree", "bulldoze":
+		"tree", "bulldoze", "rock":
 			_dragging = true
 			_last_paint = Vector2i(-99, -99)
 			_paint()
@@ -349,6 +413,30 @@ func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 	return out
 
 
+## The cells a drag of a line tool covers: the line, widened for a path to
+## `path_width` cells (a square of that size at every step, so corners fill in).
+func _drag_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var line := _line_cells(a, b)
+	if tool != "path" or path_width <= 1:
+		return line
+	var out: Array[Vector2i] = []
+	var seen := {}
+	var lo := -((path_width - 1) / 2)
+	for c in line:
+		for dz in range(lo, lo + path_width):
+			for dx in range(lo, lo + path_width):
+				var o := c + Vector2i(dx, dz)
+				if not seen.has(o):
+					seen[o] = true
+					out.append(o)
+	return out
+
+
+## The shape the rock tool would set down on cell `c`.
+func rock_shape_at(c: Vector2i) -> int:
+	return rock_shape if rock_shape >= 0 else Rocks.mixed_shape(c)
+
+
 func _can_place_line_cell(c: Vector2i) -> bool:
 	match tool:
 		"track":
@@ -369,7 +457,7 @@ func _line_cost() -> int:
 
 func _commit_line() -> void:
 	var cells: Array[Vector2i] = []
-	for c in _line_cells(_drag_cell, _hover_cell):
+	for c in _drag_cells(_drag_cell, _hover_cell):
 		if _can_place_line_cell(c):
 			cells.append(c)
 	if cells.is_empty():
@@ -489,6 +577,11 @@ func _paint() -> void:
 		if planted:
 			map.trees_changed.emit()
 		return
+	if tool == "rock":
+		if map.can_place_rock(c) and Game.spend(Rocks.cost(rock_size), "Construction", true):
+			map.add_rock(c, rock_shape_at(c), rock_size)
+			Audio.ui("ui_build")
+		return
 	if paint_size > 0:
 		_bulldoze_area()
 		return
@@ -514,6 +607,8 @@ func _paint() -> void:
 		Game.post("Demolished %s (refund $%d)." % [b.display_name(), int(b.data["cost"]) / 2])
 	elif map.tree[map.idx_v(c)] == 1:
 		map.remove_tree(c)
+	elif map.rock[map.idx_v(c)] != 0:
+		map.remove_rock(c)
 	elif map.is_bridge(c):
 		map.remove_bridge(c)
 	elif map.is_track(c):
@@ -535,6 +630,7 @@ func _bulldoze_area() -> void:
 		var i := map.idx_v(c)
 		if map.tree[i] == 1:
 			map.remove_tree(c)
+		map.remove_rock(c)
 		if map.is_bridge(c):
 			map.remove_bridge(c)
 		elif map.is_track(c):
@@ -546,13 +642,18 @@ func _bulldoze_area() -> void:
 
 
 func _building_origin() -> Vector2i:
-	var size := Building.footprint(arg, rot)
+	var size := Building.footprint(placing(), rot)
 	return _hover_cell - Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
 
 
 func _building_problem(origin: Vector2i) -> String:
-	var info: Dictionary = Game.BUILDINGS[arg]
-	var size := Building.footprint(arg, rot)
+	var type := placing()
+	var info: Dictionary = Game.BUILDINGS[type]
+	var size := Building.footprint(type, rot)
+	if arg == "viewing_dome" and type == arg:
+		var door := _door_problem(origin, size)
+		if door != "":
+			return door
 	if info.get("unique", false) and Game.count_buildings_of_type(arg) > 0:
 		return "A park has only one %s." % info["name"]
 	if not Game.map.footprint_ok(origin, size):
@@ -567,9 +668,23 @@ func _building_problem(origin: Vector2i) -> String:
 
 func _place_building() -> void:
 	var origin := _building_origin()
+	var old := _dome_under_cursor()
+	if old != null:
+		# A dome that already stands: it gets the entrance, and only that is charged.
+		var why := _door_problem(old.origin, old.size)
+		if why != "":
+			Game.post(why, "warn")
+		elif Game.spend(int(Game.BUILDINGS["dome_entrance"]["cost"])):
+			spawn_building("dome_entrance", door_spot, door_rot)
+			Audio.ui("ui_build")
+			_forget_dome()
+		return
 	var problem := _building_problem(origin)
 	if problem != "":
 		Game.post(problem, "warn")
+		return
+	if arg == "viewing_dome":
+		_place_dome(origin)
 		return
 	var info: Dictionary = Game.BUILDINGS[arg]
 	if not Game.spend(int(info["cost"])):
@@ -578,6 +693,24 @@ func _place_building() -> void:
 	Audio.ui("ui_build")
 	if info["kind"] == "tour" and not Game.map.footprint_touches_track(origin, Building.footprint(arg, rot)):
 		Game.post("Now lay tour track starting beside the station.", "info")
+
+
+## The Viewing Dome tool's click, the place under the cursor being right for
+## it: the first chooses where the entrance goes, the second builds the dome
+## there and the entrance, and charges for both.
+func _place_dome(origin: Vector2i) -> void:
+	if door_spot == ParkMap.NO_CELL:
+		door_spot = origin
+		door_rot = rot
+		_preview_key = ""
+		Audio.ui("ui_build")
+		return
+	if not Game.spend(dome_cost()):
+		return
+	spawn_building("viewing_dome", origin, rot)
+	spawn_building("dome_entrance", door_spot, door_rot)
+	Audio.ui("ui_build")
+	_forget_dome()
 
 
 # --- Park entrance -----------------------------------------------------------
@@ -978,7 +1111,7 @@ const NEUTRAL_COL := Color(1.0, 1.0, 1.0, 0.25)
 
 
 func _refresh_preview() -> void:
-	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d" % [tool, arg, _hover_valid, _hover_cell, _hover_vertex, _dragging, _drag_cell, _drag_vertex, rot, terrain_size, paint_size]
+	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%s" % [tool, arg, _hover_valid, _hover_cell, _hover_vertex, _dragging, _drag_cell, _drag_vertex, rot, terrain_size, paint_size, path_width * 100 + rock_size * 10 + rock_shape, door_spot]
 	if key == _preview_key:
 		return
 	_preview_key = key
@@ -1037,9 +1170,7 @@ func _refresh_preview() -> void:
 					hint += ": $%d" % (cells.size() * Game.COST_CAUSEWAY)
 			"path", "track", "road":
 				var each := _line_cost()
-				var cells: Array[Vector2i] = [_hover_cell]
-				if _dragging:
-					cells = _line_cells(_drag_cell, _hover_cell)
+				var cells: Array[Vector2i] = _drag_cells(_drag_cell if _dragging else _hover_cell, _hover_cell)
 				var count := 0
 				for c in cells:
 					var ok := _can_place_line_cell(c)
@@ -1052,7 +1183,7 @@ func _refresh_preview() -> void:
 				elif tool == "track":
 					hint = "Tour track: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). $%d per tile" % each
 				else:
-					hint = "Path: right-drag to lay a path. $%d per tile" % each
+					hint = "Path, %d wide: right-drag to lay it. Mouse wheel: width, 1 to %d (Ctrl + wheel zooms). $%d per tile" % [path_width, PATH_WIDTH_MAX, each]
 				if _dragging:
 					hint += " (%d new tiles: $%d)" % [count, count * each]
 			"fence":
@@ -1089,23 +1220,42 @@ func _refresh_preview() -> void:
 				for c in _paint_cells():
 					_cell_quad(mb, c, OK_COL if map.can_place_tree(c) else BAD_COL)
 				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover. Mouse wheel: size." % Game.COST_TREE
+			"rock":
+				var ok := map.can_place_rock(_hover_cell)
+				var shape := rock_shape_at(_hover_cell)
+				Rocks.add(mb, Rocks.code(shape, rock_size), _hover_cell, ParkVisuals.rock_base(Game.terrain, _hover_cell), OK_COL if ok else BAD_COL)
+				hint = "Rocks (%s, about %s m): right-click or right-drag to set them down, on land or in water. $%d each. Mouse wheel: size. R: shape." % [
+					"mixed shapes" if rock_shape < 0 else Rocks.NAMES[rock_shape].to_lower(), String.num(Rocks.width(rock_size), 1), Rocks.cost(rock_size)]
 			"bulldoze":
 				var e := map.fence_edge_near(_hover_point, 0.7)
 				if paint_size > 0:
 					for c in _paint_cells():
 						_cell_quad(mb, c, BAD_COL)
-					hint = "Bulldoze area: right-click or right-drag to clear fences, trees, track, roads and paths (buildings are left standing). Mouse wheel: size."
+					hint = "Bulldoze area: right-click or right-drag to clear fences, trees, rocks, track, roads and paths (buildings are left standing). Mouse wheel: size."
 				else:
 					if e != ParkMap.NO_EDGE:
 						_edge_bar(mb, e, BAD_COL)
 					else:
 						_cell_quad(mb, _hover_cell, BAD_COL)
-					hint = "Bulldoze: right-click or right-drag to remove fences, buildings (50% refund), trees, track, roads and paths. Mouse wheel: size."
+					hint = "Bulldoze: right-click or right-drag to remove fences, buildings (50% refund), trees, rocks, track, roads and paths. Mouse wheel: size."
 			"building":
-				var info: Dictionary = Game.BUILDINGS[arg]
+				var type := placing()
+				var info: Dictionary = Game.BUILDINGS[type]
 				var origin := _building_origin()
-				var size := Building.footprint(arg, rot)
+				var size := Building.footprint(type, rot)
 				var problem := _building_problem(origin)
+				var staged := arg == "viewing_dome"
+				var old := _dome_under_cursor()
+				if staged and type == arg:
+					# The entrance's chosen place, while the dome is being placed.
+					var ds := Building.footprint("dome_entrance", door_rot)
+					for z in range(door_spot.y, door_spot.y + ds.y):
+						for x in range(door_spot.x, door_spot.x + ds.x):
+							_cell_quad(mb, Vector2i(x, z), Color(0.35, 0.6, 1.0, 0.5))
+					if old != null:
+						origin = old.origin
+						size = old.size
+						problem = _door_problem(origin, size)
 				for z in range(origin.y, origin.y + size.y):
 					for x in range(origin.x, origin.x + size.x):
 						_cell_quad(mb, Vector2i(x, z), OK_COL if problem == "" else BAD_COL)
@@ -1117,6 +1267,14 @@ func _refresh_preview() -> void:
 				mb.add_box(Transform3D(Basis(), mid), Vector3(0.6, 0.3, 0.6), NEUTRAL_COL)
 				hint = "%s: %s, upkeep $%d/day. R rotates. " % [info["name"], "free (paid for by the investors)" if int(info["cost"]) == 0 else "$%d" % int(info["cost"]), int(info["upkeep"]) + int(info.get("salaries", 0))]
 				hint += problem if problem != "" else "Right-click to build."
+				if staged and problem != "":
+					hint = "Viewing Dome, step %d of 2 (the %s): %s" % [1 if type != arg else 2, "entrance" if type != arg else "dome", problem]
+				elif staged and type != arg:
+					hint = "Viewing Dome, step 1 of 2: right-click beside a path, outside the fence, for the entrance. The dome comes next. $%d for both. R rotates." % dome_cost()
+				elif staged and old != null:
+					hint = "Viewing Dome, step 2 of 2: right-click to join the entrance (blue) to this dome. $%d for the entrance." % int(Game.BUILDINGS["dome_entrance"]["cost"])
+				elif staged:
+					hint = "Viewing Dome, step 2 of 2: right-click inside an enclosure, within %d tiles of the entrance (blue), for the dome. $%d for both. Esc goes back." % [DOME_REACH, dome_cost()]
 			"dino", "move":
 				var ok := map.is_walkable(_hover_cell)
 				for dz in range(-1, 2):

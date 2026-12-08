@@ -47,6 +47,8 @@ var road := PackedByteArray()
 var bridge := PackedByteArray()
 var deck := PackedFloat32Array()
 var tree := PackedByteArray()
+## Rocks set down as scenery: 0 = none, else Rocks.code(shape, size). Looks only.
+var rock := PackedByteArray()
 var water := PackedByteArray()
 ## Litter on path cells, 0 (clean) upwards; guests drop it, cleaners sweep it.
 var litter := PackedFloat32Array()
@@ -110,6 +112,7 @@ func setup(t: Terrain) -> void:
 	bridge.resize(nn)
 	deck.resize(nn)
 	tree.resize(nn)
+	rock.resize(nn)
 	water.resize(nn)
 	litter.resize(nn)
 	region.resize(nn)
@@ -218,6 +221,7 @@ func to_dict() -> Dictionary:
 		"bridge": Marshalls.raw_to_base64(bridge),
 		"deck": Marshalls.raw_to_base64(deck.to_byte_array()),
 		"tree": Marshalls.raw_to_base64(tree),
+		"rock": Marshalls.raw_to_base64(rock),
 		"fence_h": Marshalls.raw_to_base64(fence_h.to_byte_array()),
 		"fence_v": Marshalls.raw_to_base64(fence_v.to_byte_array()),
 		"fence_kind_h": Marshalls.raw_to_base64(fence_kind_h),
@@ -251,6 +255,9 @@ func load_dict(d: Dictionary) -> void:
 		deck = dk
 	if tr.size() == nn:
 		tree = tr
+	var rk := Marshalls.base64_to_raw(d.get("rock", ""))
+	if rk.size() == nn:
+		rock = rk
 	if fh.size() == fence_h.size():
 		fence_h = fh
 	if fv.size() == fence_v.size():
@@ -390,6 +397,9 @@ func add_bridge(cells: Array[Vector2i], kind: int) -> void:
 	for k in count:
 		var c := cells[k]
 		var i := idx_v(c)
+		if rock[i] != 0:
+			rock[i] = 0
+			_tree_changed(c)
 		# Rise from each bank half a metre a cell, level across the middle.
 		var t := (k + 1.0) / (count + 1.0)
 		var h := minf(top, minf(ha + (k + 1) * 0.5, hb + (count - k) * 0.5))
@@ -1007,6 +1017,9 @@ func add_roads(cells: Array[Vector2i]) -> void:
 		road[i] = 1
 		vehicle_grid.set_point_weight_scale(c, 1.0)
 		_cell_fences_changed(c)
+		if rock[i] != 0:
+			rock[i] = 0
+			_tree_changed(c)
 		if tree[i] == 1:
 			tree[i] = 0
 			_tree_changed(c)
@@ -1042,6 +1055,9 @@ func add_paths(cells: Array[Vector2i]) -> void:
 			continue
 		var i := idx_v(c)
 		path[i] = 1
+		if rock[i] != 0:
+			rock[i] = 0
+			_tree_changed(c)
 		if tree[i] == 1:
 			tree[i] = 0
 			_tree_changed(c)
@@ -1204,6 +1220,9 @@ func add_tracks(cells: Array[Vector2i]) -> void:
 		track[i] = 1
 		_cell_fences_changed(c)
 		any = true
+		if rock[i] != 0:
+			rock[i] = 0
+			_tree_changed(c)
 		if tree[i] == 1:
 			tree[i] = 0
 			_tree_changed(c)
@@ -1260,7 +1279,29 @@ func tour_route(start: Vector2i) -> Array[Vector2i]:
 
 
 func can_place_tree(c: Vector2i) -> bool:
-	return is_walkable(c) and path[idx_v(c)] == 0 and track[idx_v(c)] == 0 and road[idx_v(c)] == 0 and tree[idx_v(c)] == 0
+	return is_walkable(c) and path[idx_v(c)] == 0 and track[idx_v(c)] == 0 and road[idx_v(c)] == 0 and tree[idx_v(c)] == 0 and rock[idx_v(c)] == 0
+
+
+## Rocks go on open ground or in water, one to a cell.
+func can_place_rock(c: Vector2i) -> bool:
+	if not in_bounds(c):
+		return false
+	var i := idx_v(c)
+	return bld[i] == null and path[i] == 0 and track[i] == 0 and road[i] == 0 and bridge[i] == 0 and tree[i] == 0 and rock[i] == 0
+
+
+func add_rock(c: Vector2i, shape: int, size: int) -> bool:
+	if not can_place_rock(c):
+		return false
+	rock[idx_v(c)] = Rocks.code(shape, size)
+	_tree_changed(c)
+	return true
+
+
+func remove_rock(c: Vector2i) -> void:
+	if in_bounds(c) and rock[idx_v(c)] != 0:
+		rock[idx_v(c)] = 0
+		_tree_changed(c)
 
 
 func add_tree(c: Vector2i, notify := true) -> bool:
@@ -1341,6 +1382,9 @@ func place_building(b: Building) -> void:
 		var i := idx_v(c)
 		bld[i] = b
 		terrain.mark_cell_dirty(c.x, c.y)
+		if rock[i] != 0:
+			rock[i] = 0
+			_tree_changed(c)
 		if tree[i] == 1:
 			tree[i] = 0
 			_tree_changed(c)

@@ -34,6 +34,7 @@ extends Node3D
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research or menu
 ##   --scrolltest        scroll the Research window to the bottom and check it stays there through refreshes
 ##   --load=SLOT         load a saved park at start (slot1, slot2, slot3, quick, test): for testing against a real park
+##   --rocks             every rock shape in every size and paths one to four wide near the landing (prints where)
 ##   --bridges           builds a footbridge and a road bridge near the landing (prints where)
 ##   --viewtest          with --demo: guests use a viewing tower and a viewing dome
 ##   --walk[=first]      start in walk mode (third or first person), at the --cam target
@@ -125,13 +126,38 @@ func _brush_test() -> void:
 			wheel.call(true)
 		35:
 			Game.test_state["b"] = rig._want_distance < float(Game.test_state["zoom"]) and build_tool.terrain_size == int(Game.test_state["size"]) + 1
-			build_tool.set_tool("path")
+			build_tool.set_tool("fence")
 			Game.test_state["zoom"] = rig._want_distance
 			wheel.call(false)
 		40:
-			var c: bool = rig._want_distance < float(Game.test_state["zoom"])
-			print("BRUSHTEST %s (wheel resizes: %s, ctrl+wheel zooms: %s, other tools zoom: %s)" % [
-				"PASS" if Game.test_state["a"] and Game.test_state["b"] and c else "FAIL", Game.test_state["a"], Game.test_state["b"], c])
+			Game.test_state["c"] = rig._want_distance < float(Game.test_state["zoom"])
+			# The path tool: the wheel widens the path, up to four cells.
+			build_tool.set_tool("path")
+			Game.test_state["zoom"] = rig._want_distance
+			for k in 5:
+				wheel.call(false)
+		45:
+			var at := LANDING + Vector2i(9, 14)
+			build_tool._hover_cell = at
+			var wide := build_tool._drag_cells(at, at + Vector2i(5, 0))
+			Game.test_state["d"] = build_tool.path_width == BuildTool.PATH_WIDTH_MAX and wide.size() == 9 * 4 and is_equal_approx(rig._want_distance, float(Game.test_state["zoom"]))
+			# The rock tool: the wheel sets the size, R the shape; rocks are saved, and a path clears them.
+			build_tool.set_tool("rock")
+			Game.test_state["size"] = build_tool.rock_size
+			wheel.call(false)
+		50:
+			var at := LANDING + Vector2i(9, 14)
+			var e: bool = build_tool.rock_size == int(Game.test_state["size"]) + 1
+			e = e and map.add_rock(at, Rocks.SPIRE, build_tool.rock_size) and not map.can_place_rock(at) and not map.can_place_tree(at)
+			var saved := map.to_dict()
+			map.rock[map.idx_v(at)] = 0
+			map.load_dict(saved)
+			e = e and Rocks.shape_of(map.rock[map.idx_v(at)]) == Rocks.SPIRE and Rocks.size_of(map.rock[map.idx_v(at)]) == build_tool.rock_size
+			map.add_paths([at] as Array[Vector2i])
+			e = e and map.rock[map.idx_v(at)] == 0
+			var ok: bool = Game.test_state["a"] and Game.test_state["b"] and Game.test_state["c"] and Game.test_state["d"] and e
+			print("BRUSHTEST %s (wheel resizes: %s, ctrl+wheel zooms: %s, other tools zoom: %s, path width: %s, rocks: %s)" % [
+				"PASS" if ok else "FAIL", Game.test_state["a"], Game.test_state["b"], Game.test_state["c"], Game.test_state["d"], e])
 			Game.test_state = {}
 			get_tree().quit()
 
@@ -227,9 +253,25 @@ func _view_test() -> void:
 	if _frame == 20:
 		Game.research.unlock_all()
 		var tower := _buy_building("viewing_tower", Vector2i(cx + 1, 24), true, false)
-		var dome := _buy_building("viewing_dome", Vector2i(cx - 10, 22), false, false)
-		var door := _buy_building("dome_entrance", Vector2i(cx - 1, 20), true, false)
-		Game.test_state = {"built": tower != null and dome != null and door != null, "linked": door != null and door.linked_dome() == dome, "gain": {}}
+		# The Viewing Dome tool: the first click only chooses the entrance's
+		# place, the second builds the dome and the entrance and charges for both.
+		var door_at := _free_spot("dome_entrance", Vector2i(cx - 1, 20), true)
+		var dome_at := _free_spot("viewing_dome", Vector2i(cx - 10, 22), false)
+		var before := Game.buildings.size()
+		var money := Game.money
+		build_tool.set_tool("building", "viewing_dome")
+		build_tool.rot = 0
+		build_tool._hover_valid = true
+		build_tool._hover_cell = door_at
+		build_tool._place_building()
+		var staged: bool = Game.buildings.size() == before and build_tool.door_spot == door_at and Game.money == money
+		build_tool._hover_cell = dome_at + Vector2i.ONE
+		build_tool._place_building()
+		var dome := map.building_at(dome_at)
+		var door := map.building_at(door_at)
+		staged = staged and Game.money == money - BuildTool.dome_cost() and build_tool.door_spot == ParkMap.NO_CELL
+		build_tool.set_tool("select")
+		Game.test_state = {"built": staged and tower != null and dome != null and door != null and dome.type == "viewing_dome" and door.type == "dome_entrance", "linked": door != null and door.linked_dome() == dome, "gain": {}}
 		for b: Building in [tower, door]:
 			if b == null:
 				continue
@@ -1285,6 +1327,22 @@ func _process(delta: float) -> void:
 			if not cross2.is_empty():
 				map.add_bridge(map.bridge_plan(cross2[0], cross2[1], ParkMap.BRIDGE_ROAD)["cells"], ParkMap.BRIDGE_ROAD)
 				print("BRIDGES foot %s-%s road %s-%s" % [cross[0], cross[1], cross2[0], cross2[1]])
+	if _args.has("rocks") and _frame == 3:
+		# Every rock shape (rows) in every size (columns) and paths one to four wide, to look at.
+		var at := LANDING + Vector2i(22, 10)
+		for shape in Rocks.SHAPES:
+			var x := 0
+			for size in Rocks.SIZES:
+				map.add_rock(at + Vector2i(x, shape * 4), shape, size)
+				x += 2 + size / 2
+		build_tool.tool = "path"
+		for w in range(1, BuildTool.PATH_WIDTH_MAX + 1):
+			build_tool.path_width = w
+			var from := at + Vector2i(28, w * 5 - 5)
+			map.add_paths(build_tool._drag_cells(from, from + Vector2i(10, 0)))
+		build_tool.path_width = 1
+		build_tool.tool = "select"
+		print("ROCKS at cell %s" % at)
 	_peak_guests = maxi(_peak_guests, Game.visitors.size())
 	if _args.has("simtest") and _frame >= int(_args["simtest"]):
 		_report_day(Game.day)
@@ -2163,6 +2221,18 @@ func _buy_terrain(edit: Callable) -> void:
 
 
 ## Buys a building at the first valid spot near `want`.
+## The nearest clear place to `want` for a building of `type` (its origin).
+func _free_spot(type: String, want: Vector2i, needs_path: bool) -> Vector2i:
+	var size := Building.footprint(type, 0)
+	for radius in 4:
+		for dz in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				var o := want + Vector2i(dx, dz)
+				if maxi(absi(dx), absi(dz)) == radius and map.footprint_ok(o, size) and (not needs_path or map.footprint_touches_path(o, size)):
+					return o
+	return ParkMap.NO_CELL
+
+
 func _buy_building(type: String, want: Vector2i, needs_path := true, pay := true) -> Building:
 	if pay and not Game.research.is_unlocked(type):
 		print("SCRATCH %s is not unlocked yet" % type)
@@ -2398,7 +2468,7 @@ func _checksum() -> String:
 		paths += map.path[i]
 		roads += map.road[i]
 		tracks += map.track[i]
-		trees += map.tree[i]
+		trees += map.tree[i] + map.rock[i] * 1000
 	var genome := 0.0
 	for sp: String in Game.research.genome:
 		genome += float(Game.research.genome[sp])
