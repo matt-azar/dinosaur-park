@@ -37,6 +37,7 @@ func _process(_delta: float) -> void:
 		_check(not d.dead and not d.loose and d.health > 0.8, "%s healthy and contained" % d.display_name)
 	_check_interruptions()
 	_check_pack_hunt()
+	_check_swimming()
 	print("DINOTEST %s (day's activities %s; %d temperaments; midday rest %s; answered calls %s)" % [
 		"PASS" if failures.is_empty() else "FAIL", observed.values(), traits.size(), midpoint_nap, replied])
 	get_tree().quit(0 if failures.is_empty() else 1)
@@ -165,3 +166,27 @@ func _check_pack_hunt() -> void:
 	Game.map.remove_fence(fence)
 	first._act(0.1)
 	_check(prey.health < hp, "hunter can bite on clear ground")
+
+
+func _check_swimming() -> void:
+	var cx := Game.map_cells / 2
+	var spino := BuildTool.spawn_dino("spinosaurus", Vector2i(cx + 14, 30))
+	spino.hunger = 0.75
+	var habitat := spino.water_habitat
+	var poor := spino._compute_comfort()
+	var small := habitat.parent.size()
+	_check(small > 0 and small < SpinoWater.REQUIRED, "small pond counts only its swimming area")
+	Game.terrain.apply_brush(Vector2(cx + 10, 25), 6.0, "flatten", 1.0, -2.8)
+	var better := spino._compute_comfort()
+	_check(habitat.parent.size() >= SpinoWater.REQUIRED and better > poor, "enlarging a pond improves welfare")
+	_check(spino._go_eat() and spino.state == Dinosaur.State.TO_SWIM, "hungry Spinosaurus chooses to fish")
+	var swam := false
+	var fished := false
+	for i in 3600:
+		spino._process(1.0 / 120.0)
+		swam = swam or (spino.state == Dinosaur.State.SWIM and Game.map.is_water(spino.cell()))
+		fished = fished or (spino.state == Dinosaur.State.FISH and Game.map.is_water(spino.cell()))
+		if fished and spino.state == Dinosaur.State.IDLE:
+			break
+	_check(swam and fished and spino.hunger < 0.55 and Game.map.is_walkable(spino.cell()), "swims, catches food and returns to dry land")
+	print("SPINOTEST water cells %d to %d, comfort %.2f to %.2f, swam %s, fished %s" % [small, habitat.parent.size(), poor, better, swam, fished])

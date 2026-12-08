@@ -566,10 +566,11 @@ func _migrate_test() -> void:
 	var grass := sum_now / maxf(1.0, grounds.cut_at.size())
 	# The first frames of play move the clock a little: allow for that.
 	var same_grass := old_grass < 0.0 or absf(grass - old_grass) < 0.01
-	var kept := Game.day == int(og.get("day", 1)) and Game.entrance_fee == int(og.get("entrance_fee", 0)) and absi(Game.money - int(og.get("money", 0))) < 20000
+	var kept := Game.day == int(og.get("day", 1)) and Game.entrance_fee == int(og.get("entrance_fee", 0)) * 2 and absi(Game.money - int(og.get("money", 0))) < 20000
 	var prices_kept := true
 	for k: String in og.get("prices", {}):
-		prices_kept = prices_kept and Game.price_of(k) == int(og["prices"][k])
+		# Prices double on the way to version 4 (SaveSystem._migrate_v3).
+		prices_kept = prices_kept and Game.price_of(k) == int(og["prices"][k]) * 2
 	SaveSystem.save("migrated")
 	var again := SaveSystem.read("migrated")
 	var raw2: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveSystem.path("migrated")))

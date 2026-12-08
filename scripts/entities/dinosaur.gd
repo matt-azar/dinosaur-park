@@ -4,14 +4,15 @@ extends Node3D
 ## what it does with the rest of the day.
 
 enum State { IDLE, WANDER, TO_FOOD, EAT, TO_WATER, DRINK, HUNT, FLEE, RAMPAGE, SLEEP, DEAD,
-	TO_REST, DOZE, WATCH, FOLLOW, GREET, PATROL, INVESTIGATE }
+	TO_REST, DOZE, WATCH, FOLLOW, GREET, PATROL, INVESTIGATE, TO_SWIM, SWIM, FISH, RETURN_BANK }
 const STATE_NAMES: Array[String] = [
 	"Resting", "Exploring", "Going to eat", "Eating", "Going to drink",
 	"Drinking", "Hunting", "Fleeing", "Attacking a fence", "Tranquilized", "Dead",
 	"Returning to its resting spot", "Dozing", "Keeping watch", "Following",
-	"Exchanging calls", "Patrolling", "Investigating the ground",
+	"Exchanging calls", "Patrolling", "Investigating the ground", "Heading to the water", "Swimming", "Catching fish", "Swimming to shore",
 ]
 
+var water_habitat: SpinoWater
 var routine: DinoRoutine
 var species := ""
 var data: Dictionary = {}
@@ -62,6 +63,8 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	data = Game.SPECIES[sp]
 	number = num
 	routine = DinoRoutine.new(self)
+	if sp == "spinosaurus":
+		water_habitat = SpinoWater.new()
 	display_name = "%s #%d" % [data["name"], num]
 	variant = num % DinoModel.VARIANTS
 	genome = genome_value
@@ -82,6 +85,7 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 
 func to_dict() -> Dictionary:
 	return {
+		"swim_bank": [water_habitat.bank.x, water_habitat.bank.y] if water_habitat != null else [],
 		"species": species, "number": number, "x": position.x, "z": position.z, "heading": _heading,
 		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health,
 		"growth": growth, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
@@ -104,6 +108,10 @@ func load_dict(d: Dictionary) -> void:
 	sick = bool(d.get("sick", false))
 	var h: Array = d.get("home", [-1, -1])
 	home_cell = Vector2i(int(h[0]), int(h[1]))
+	if water_habitat != null:
+		var shore: Array = d.get("swim_bank", [])
+		if shore.size() == 2:
+			water_habitat.bank = Vector2i(int(shore[0]), int(shore[1]))
 	if bool(d.get("dead", false)):
 		dead = true
 		state = State.DEAD
@@ -133,7 +141,7 @@ func needs_high_fence() -> bool:
 
 ## In an enclosure that has basic fence somewhere on its border.
 func in_weak_pen() -> bool:
-	var r := Game.map.region_of(cell())
+	var r := exhibit_region()
 	return r >= 0 and not loose and Game.map.is_region_weak(r)
 
 
@@ -166,6 +174,12 @@ func lifespan() -> float:
 
 func cell() -> Vector2i:
 	return Game.map.world_to_cell(position)
+
+
+func exhibit_region() -> int:
+	if water_habitat != null and Game.map.is_water(cell()):
+		return Game.map.region_of(water_habitat.bank)
+	return Game.map.region_of(cell())
 
 
 func state_name() -> String:
@@ -235,8 +249,21 @@ func _process(delta: float) -> void:
 		if sleep_left <= 0.0:
 			state = State.IDLE
 		model.animate(dt, 0.0, false, 0.0, true)
-		position.y = Game.terrain.height_at(position.x, position.z)
+		position.y = _surface_height()
 		return
+	if water_habitat != null:
+		water_habitat.cooldown = maxf(0.0, water_habitat.cooldown - dt)
+		if Game.map.is_water(cell()) and state not in [State.SWIM, State.FISH, State.RETURN_BANK]:
+			state = State.RETURN_BANK
+			water_habitat.path.clear()
+		if state in [State.TO_SWIM, State.SWIM, State.FISH, State.RETURN_BANK]:
+			water_habitat.step(self, dt)
+			position.y = _surface_height()
+			var wet := Game.map.is_water(cell())
+			model.animate(dt, 0.0 if wet else _speed / float(data["walk_speed"]), state == State.FISH, 0.0, false,
+				DinoModel.Attention.SWIM if wet else DinoModel.Attention.NEUTRAL)
+			model.fishing_pose(_timer if state == State.FISH else -1.0)
+			return
 	_think -= dt
 	if _think <= 0.0:
 		_think = randf_range(0.5, 0.9)
@@ -267,6 +294,13 @@ func _process(delta: float) -> void:
 			var fwd := Vector3(sin(_heading), 0, cos(_heading))
 			var p := position + fwd * 3.0 * size()
 			Game.fx.splash(Vector3(p.x, Game.WATER_LEVEL, p.z), k)
+
+
+func _surface_height() -> float:
+	var ground := Game.terrain.height_at(position.x, position.z)
+	if water_habitat != null and Game.map.is_water(cell()):
+		return maxf(ground, Game.WATER_LEVEL - 1.5 * size())
+	return ground
 
 
 func remove() -> void:
@@ -320,12 +354,12 @@ func _update_needs(dt: float) -> void:
 func _compute_comfort() -> float:
 	var map := Game.map
 	var my := cell()
-	var r := map.region_of(my)
+	var r := exhibit_region()
 	var others := 0
 	var kin := 0
 	var predators := 0
 	for d in Game.dinosaurs:
-		if d == self or d.dead or d.carried or map.region_of(d.cell()) != r:
+		if d == self or d.dead or d.carried or d.exhibit_region() != r:
 			continue
 		others += 1
 		if d.species == species:
@@ -358,13 +392,15 @@ func _compute_comfort() -> float:
 	if predators > 0 and not is_carnivore():
 		c -= 0.35
 		notes.append("Predators in its enclosure")
-	if not has_water():
-		if data.get("shore", false):
-			c -= 0.4
-			notes.append("Needs a pond or lake in its enclosure")
-		else:
-			c -= 0.1
-			notes.append("No water to drink in its enclosure")
+	if water_habitat != null:
+		water_habitat.survey(r)
+		var area := water_habitat.parent.size()
+		if area < SpinoWater.REQUIRED:
+			c -= 0.75 * (1.0 - float(area) / SpinoWater.REQUIRED)
+			notes.append("Needs more enclosed swimming water (%d / %d m²)" % [area * 4, SpinoWater.REQUIRED * 4])
+	elif not has_water():
+		c -= 0.1
+		notes.append("No water to drink in its enclosure")
 	if hunger > 0.6 or thirst > 0.6:
 		c -= maxf(0.0, hunger - 0.6) * 0.6 + maxf(0.0, thirst - 0.6) * 0.6
 		notes.append("Hungry or thirsty")
@@ -407,6 +443,8 @@ func tranquilize(duration: float) -> void:
 	if dead:
 		return
 	state = State.SLEEP
+	if water_habitat != null:
+		model.fishing_pose(-1.0)
 	sleep_left = maxf(sleep_left, duration)
 	_route.clear()
 	_speed = 0.0
@@ -473,6 +511,8 @@ func _decide() -> void:
 	if needs_high_fence() and growth > 0.6 and randf() < 1.0 / 340.0 and in_weak_pen() and _start_rampage(true):
 		return
 	if state == State.IDLE:
+		if water_habitat != null and randf() < 0.55 and water_habitat.start(self):
+			return
 		_look = Vector3.INF
 		routine.choose()
 
@@ -482,6 +522,8 @@ func _go_eat(prefer_browse := false) -> bool:
 	var my_r := map.region_of(cell())
 	if my_r < 0:
 		return false
+	if water_habitat != null and water_habitat.start(self):
+		return true
 	if is_carnivore():
 		var carc := _find_carcass(my_r)
 		if carc != null and _route_to(carc.cell()):
@@ -549,6 +591,8 @@ func _go_browse(r: int) -> bool:
 
 ## Whether there is water this animal can reach from where it stands.
 func has_water() -> bool:
+	if water_habitat != null and Game.map.is_water(cell()):
+		return true
 	var r := Game.map.region_of(cell())
 	return r >= 0 and not (Game.map.region_shore.get(r, PackedInt32Array()) as PackedInt32Array).is_empty()
 

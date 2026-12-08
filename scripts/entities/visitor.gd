@@ -191,11 +191,11 @@ func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", 
 	bladder = randf() * 0.3
 	energy = randf_range(0.85, 1.0)
 	if age_group == "Child":
-		cash = randi_range(15, 60)
+		cash = randi_range(30, 120)
 	elif origin == "Tourist":
-		cash = randi_range(250, 1400)
+		cash = randi_range(500, 2800)
 	else:
-		cash = randi_range(60, 250)
+		cash = randi_range(120, 500)
 	if age_group == "Senior":
 		cash = int(cash * 1.2)
 	budget = cash

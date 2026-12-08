@@ -164,6 +164,13 @@ func _advice(prefixes: Array) -> String:
 	return ""
 
 
+## Where the head paleontologist's advice on digs and hatching is.
+func _paula() -> String:
+	if Game.paleo != null and Game.paleo.active():
+		return " %s, our head paleontologist, has the details in the Research window." % Game.paleo.person_name
+	return " A head paleontologist (with a Fossil Lab) would run the studies and advise on all this."
+
+
 func _advice_text(id: String) -> String:
 	if id == "" or Game.manager == null:
 		return ""
@@ -608,7 +615,7 @@ func _a_fences(q: Dictionary) -> Dictionary:
 	for d in _alive():
 		if d.carried or d.loose or not d.needs_high_fence():
 			continue
-		var r := map.region_of(d.cell())
+		var r := d.exhibit_region()
 		if r < 0 or seen.has(r) or not map.is_region_weak(r):
 			continue
 		seen[r] = true
@@ -813,7 +820,7 @@ func _a_digs(q: Dictionary) -> Dictionary:
 		out.append("%s (back in about %s)" % [Game.DIG_SITES[e["site"]]["name"], _time(float(e["left"]))])
 	var text := ""
 	if out.is_empty():
-		text = "No dig team is out. We can have %d away at once." % Research.MAX_EXPEDITIONS
+		text = "No dig team is out. We can have %d away at once." % r.max_expeditions()
 	else:
 		text = "%s out: %s." % [_n(out.size(), "team is", "teams are"), _join(out)]
 	var waiting := r.fossils_waiting()
@@ -822,12 +829,18 @@ func _a_digs(q: Dictionary) -> Dictionary:
 		text += " %s for %s%s." % [_n(waiting, "fossil is waiting", "fossils are waiting"), _n(labs, "Fossil Lab"), ": build one, or they just sit there" if labs == 0 else ""]
 	text += " %s finished so far." % _n(r.completed, "expedition")
 	var advice := _advice(["dig:", "build:lab"])
-	if advice == "" and out.size() < Research.MAX_EXPEDITIONS:
+	if advice == "" and out.size() < r.max_expeditions():
 		var sites: Array[String] = []
+		var closed := 0
 		for key: String in Game.DIG_SITES:
-			sites.append("%s %s" % [Game.DIG_SITES[key]["name"], _m(int(Game.DIG_SITES[key]["cost"]))])
-		text += " The sites: %s." % _join(sites)
-	return _say(text + _advice_text(advice), show, advice)
+			if r.site_open(key):
+				sites.append("%s %s" % [Game.DIG_SITES[key]["name"], _m(int(Game.DIG_SITES[key]["cost"]))])
+			else:
+				closed += 1
+		text += " The sites we can dig: %s." % _join(sites)
+		if closed > 0:
+			text += " %s still to be surveyed." % _n(closed, "site is", "sites are")
+	return _say(text + _advice_text(advice) + _paula(), show, advice)
 
 
 func _sites_for(sp: String) -> Array[String]:
@@ -867,7 +880,7 @@ func _a_genome(q: Dictionary) -> Dictionary:
 	var part: Array[String] = []
 	for key: String in Game.SPECIES:
 		var g := float(r.genome.get(key, 0.0))
-		if r.can_hatch(key):
+		if r.can_breed(key):
 			can.append("%s %d%%" % [_species_name(key), int(g * 100.0)])
 		elif g > 0.0:
 			part.append("%s %d%%" % [_species_name(key), int(g * 100.0)])
@@ -891,7 +904,7 @@ func _a_genome(q: Dictionary) -> Dictionary:
 	if not r.hatchlings.is_empty():
 		text += " %s waiting to be released." % _n(r.hatchlings.size(), "hatchling is", "hatchlings are")
 	var advice := _advice(["release:", "hatch:", "build:hatchery", "build:lab"])
-	return _say(text + _advice_text(advice), show, advice)
+	return _say(text + _advice_text(advice) + _paula(), show, advice)
 
 
 func _a_goals(_q2: Dictionary) -> Dictionary:
@@ -1119,9 +1132,9 @@ func _a_how_care(q: Dictionary) -> Dictionary:
 
 
 func _a_how_newdinos(_q2: Dictionary) -> Dictionary:
-	return _say("Three steps, all in the Research window. One: send a dig team to a site; it comes back with fossils. Two: a Fossil Lab turns each fossil into genome for its species. "
-		+ "Three: at %d%% genome you can hatch an egg in a Hatchery (two eggs each) for the species' price; it hatches in about %s. Then press Release and right-click inside an enclosure. A fuller genome makes better animals." % [
-		int(Game.HATCH_GENOME * 100.0), _time(Game.INCUBATION)], {"window": "research"})
+	return _say("Four steps, all in the Research window. One: send a dig team to a site; it comes back with fossils (only Ashfall is known at first: the head paleontologist's surveys open the others). Two: a Fossil Lab turns each fossil into genome for its species. "
+		+ "Three: at %d%% genome the paleontologists study the species' embryology. Four: hatch an egg in a Hatchery (two eggs each) for the species' price; it hatches in about %s. Then press Release and right-click inside an enclosure. Studies run one at a time, faster with more labs (up to %d), and the head paleontologist (%s) advises on all of it." % [
+		int(Game.HATCH_GENOME * 100.0), _time(Game.INCUBATION), Research.STUDY_LABS_MAX, Paleontologist.NAME], {"window": "research"})
 
 
 func _a_how_staff(q: Dictionary) -> Dictionary:

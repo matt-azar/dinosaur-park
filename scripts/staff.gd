@@ -19,13 +19,16 @@ extends Node
 ## shown in the Staff window like the rest.)
 const CREW := {"ranger": 2, "maintenance": 2, "tour": 1, "bus_depot": 1}
 ## Staff on foot per building kind.
-const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2, "hq": 1}
+const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2, "hq": 1, "lab": 1}
+## Kinds with one post in the whole park, however many buildings they have
+## (the head paleontologist works from the first Fossil Lab).
+const ONE_PER_PARK := ["lab"]
 const CLEANERS_PER_HUT := 2
 ## A day's pay for one person, for kinds whose building has no "salaries"
 ## (otherwise a person costs the building's salaries / its crew).
-const WAGES := {"tour": 240}
+const WAGES := {"tour": 240, "lab": 1600}
 const ROLE_NAMES := {"ranger": "Rangers", "maintenance": "Mechanics", "tour": "Tour drivers",
-	"bus_depot": "Bus drivers", "cleaning": "Cleaners", "landscaping": "Landscapers", "guest_services": "Guest services", "hq": "Park manager"}
+	"bus_depot": "Bus drivers", "cleaning": "Cleaners", "landscaping": "Landscapers", "guest_services": "Guest services", "hq": "Park manager", "lab": "Head paleontologist"}
 ## What fewer of them means, for the Staff window.
 const ROLE_NOTES := {
 	"ranger": "Ranger jeeps catch escaped dinosaurs and treat sick ones. Fewer means a longer wait.",
@@ -36,6 +39,7 @@ const ROLE_NOTES := {
 	"landscaping": "Landscapers mow the grass by the paths and tend the gardens within 80 m of their shed.",
 	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
 	"hq": "Reviews the park every few hours and advises you (Manager window). Without one, no advice.",
+	"lab": "Runs the paleontology studies (new dig sites and species) and advises on digs and hatching (Paleontologist window). Without one, no studies.",
 }
 ## Litter: guests use the bins, and the bins cope, as long as there are enough
 ## cleaners to empty them. A park manages FREE_GUESTS guests with no cleaners at
@@ -60,6 +64,8 @@ var gardeners: Array[Gardener] = []
 var surveyors: Array[Surveyor] = []
 ## The park manager on foot (Park Headquarters; the advice is Game.manager's).
 var managers: Array[ParkManager] = []
+## The head paleontologist on foot (a Fossil Lab; the advice is Game.paleo's).
+var paleontologists: Array[ParkManager] = []
 ## Sick dinosaurs the player (or the manager) asked a ranger to treat first.
 var manual_treat: Array[Dinosaur] = []
 ## Grass and garden upkeep (landscapers).
@@ -141,6 +147,8 @@ static func wage(kind: String) -> int:
 
 ## Most that can be employed: the crew of every building of that kind.
 func capacity(kind: String) -> int:
+	if ONE_PER_PARK.has(kind):
+		return mini(1, Game.count_buildings(kind))
 	return crew_size(kind) * Game.count_buildings(kind)
 
 
@@ -229,6 +237,7 @@ func walkers() -> Array[StaffWalker]:
 	out.append_array(gardeners)
 	out.append_array(surveyors)
 	out.append_array(managers)
+	out.append_array(paleontologists)
 	return out
 
 
@@ -298,6 +307,7 @@ func _sync() -> void:
 	_trim(gardeners, posts, have)
 	_trim(surveyors, posts, have)
 	_trim(managers, posts, have)
+	_trim(paleontologists, posts, have)
 	for b: Building in posts:
 		var kind: String = b.data.get("kind", "")
 		for k in range(int(have.get(b, 0)), int(posts[b])):
@@ -326,6 +336,11 @@ func _sync() -> void:
 				m.setup(b)
 				Game.entities.add_child(m)
 				managers.append(m)
+			elif kind == "lab":
+				var p := ParkManager.new()
+				p.setup(b, Game.paleo, Paleontologist.BODY, "In the lab, going over the fossils")
+				Game.entities.add_child(p)
+				paleontologists.append(p)
 
 
 ## Removes staff on foot whose building is gone or who are no longer employed,

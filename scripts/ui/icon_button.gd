@@ -69,6 +69,15 @@ func _draw() -> void:
 			draw_arc(c + Vector2(0, s * 0.95), s * 0.85, PI, TAU, 12, col, 2.2, true)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.14, s * 0.12), c + Vector2(s * 0.14, s * 0.12),
 				c + Vector2(s * 0.09, s * 0.7), c + Vector2(0, s * 0.85), c + Vector2(-s * 0.09, s * 0.7)]), col)
+		"paleo":
+			# The head paleontologist: a bone, knobbed at both ends.
+			var a := c + Vector2(-s * 0.62, s * 0.62)
+			var b := c + Vector2(s * 0.62, -s * 0.62)
+			draw_line(a, b, col, 3.0, true)
+			for e: Vector2 in [a, b]:
+				var side := (b - a).normalized().orthogonal() * s * 0.2
+				draw_circle(e + side, s * 0.24, col)
+				draw_circle(e - side, s * 0.24, col)
 		"help":
 			draw_arc(c + Vector2(0, -s * 0.3), s * 0.5, PI, TAU + PI * 0.4, 10, col, 2.0, true)
 			draw_line(c + Vector2(s * 0.18, s * 0.05), c + Vector2(0, s * 0.45), col, 2.0, true)
