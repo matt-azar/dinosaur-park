@@ -1,12 +1,15 @@
 class_name Clutter
 extends Node3D
-## Ground detail: grass tufts and flowers (crossed cut-out cards) and stones
+## Ground detail: ferns, shrubs, sedges, flowers and three textured rock meshes
 ## scattered over open ground. Each 16x16-cell chunk is one merged mesh (one draw call), built only
 ## when the camera comes near and rebuilt when what's on its cells changes.
 ## The grass shader sways tufts in the wind and sinks them into the ground
 ## towards the edge of the clutter distance, so nothing pops in.
 
 const CHUNK := 16
+enum Plant { FERN, SHRUB, SEDGE, FLOWERS }
+enum Rock { RIVER, BASALT, SANDSTONE }
+var _rocks: Array[Array] = []
 
 var map: ParkMap
 var terrain: Terrain
@@ -21,12 +24,15 @@ var _v: PackedVector3Array
 var _n: PackedVector3Array
 var _c: PackedColorArray
 var _uv: PackedVector2Array
-var _uv2: PackedVector2Array
+var _indices: PackedInt32Array
 
 
 func setup(m: ParkMap, t: Terrain) -> void:
 	map = m
 	terrain = t
+	var rock_mesh := load("res://assets/environment/ground_rocks.res") as ArrayMesh
+	for surface in rock_mesh.get_surface_count():
+		_rocks.append(rock_mesh.surface_get_arrays(surface))
 	terrain.heights_changed.connect(func(r: Rect2i) -> void:
 		for cz in range(maxi(0, (r.position.y - 1) / CHUNK), mini(_count(), (r.end.y + 1) / CHUNK + 1)):
 			for cx in range(maxi(0, (r.position.x - 1) / CHUNK), mini(_count(), (r.end.x + 1) / CHUNK + 1)):
@@ -85,13 +91,13 @@ func _process(delta: float) -> void:
 		_check_t = 0.05
 
 
-## Changes whenever a path, track, tree, building or fence-free status changes in the chunk.
+## Tracks changes in vegetation, ground access and landscaping inside this chunk.
 func _signature(c: Vector2i) -> int:
 	var h := 17
 	for z in range(c.y * CHUNK, mini((c.y + 1) * CHUNK, map.n)):
 		for x in range(c.x * CHUNK, mini((c.x + 1) * CHUNK, map.n)):
 			var i := map.idx(x, z)
-			h = (h * 31 + map.path[i] + map.track[i] * 2 + map.tree[i] * 4 + (8 if map.bld[i] != null else 0) + map.road[i] * 16) & 0x7fffffff
+			h = (h * 31 + map.path[i] + map.track[i] * 2 + map.tree[i] * 4 + (8 if map.bld[i] != null else 0) + map.road[i] * 16 + map.bridge[i] * 32 + map.water[i] * 128) & 0x7fffffff
 	h = (h * 31 + _grass_signature(c)) & 0x7fffffff
 	return h
 
@@ -151,7 +157,7 @@ func _weeds(c: Vector2i, origin: Vector3) -> void:
 				var wx := (cell.x + (0.08 + r1 * 0.2 if j % 2 == 0 else 0.72 + r1 * 0.2)) * Game.CELL
 				var wz := (cell.y + r2) * Game.CELL
 				var p := Vector3(wx, terrain.height_at(wx, wz), wz) - origin
-				_cards(p, r2 * TAU, 0.7, 0.75 + r1 * 0.4, Tex.F_TUFT, Rect2(0, 0, 1, 1), 0.7 + r2 * 0.2)
+				_cards(p, r2 * TAU, 0.7, 0.75 + r1 * 0.4, Plant.SEDGE, 0.7 + r2 * 0.2)
 
 
 func _build(c: Vector2i) -> void:
@@ -159,20 +165,23 @@ func _build(c: Vector2i) -> void:
 	_n = PackedVector3Array()
 	_c = PackedColorArray()
 	_uv = PackedVector2Array()
-	_uv2 = PackedVector2Array()
+	_indices = PackedInt32Array()
 	var origin := Vector3(c.x * CHUNK * Game.CELL, 0, c.y * CHUNK * Game.CELL)
 	for z in range(c.y * CHUNK, mini((c.y + 1) * CHUNK, map.n)):
 		for x in range(c.x * CHUNK, mini((c.x + 1) * CHUNK, map.n)):
 			var cell := Vector2i(x, z)
 			var i := map.idx(x, z)
-			if map.path[i] == 1 or map.track[i] == 1 or map.road[i] == 1 or map.bld[i] != null or map.water[i] == 1:
+			if map.path[i] == 1 or map.track[i] == 1 or map.road[i] == 1 or map.bld[i] != null or map.water[i] == 1 or map.bridge[i] != 0:
 				continue
 			var h := terrain.cell_height(cell)
 			if h < Game.WATER_LEVEL + 0.3:
 				continue
 			var steep := terrain.cell_slope(cell) > 2.4
 			var grass := _grass_scale(x, z)
-			var count := _density * (0.5 if map.tree[i] == 1 else 1.0) * minf(1.0, 0.35 + 0.65 * grass)
+			var beneath_tree := map.tree[i] == 1
+			var shore := h < Game.WATER_LEVEL + 1.15
+			var patch := Terrain._hash01(x / 3 + 57, z / 3 + 21)
+			var count := _density * (0.5 if beneath_tree else 1.0) * minf(1.0, 0.35 + 0.65 * grass)
 			var whole := int(count)
 			if Terrain._hash01(x * 3 + 1, z * 5 + 2) < count - whole:
 				whole += 1
@@ -183,13 +192,19 @@ func _build(c: Vector2i) -> void:
 				var wx := (x + r1) * Game.CELL
 				var wz := (z + r2) * Game.CELL
 				var p := Vector3(wx, terrain.height_at(wx, wz), wz) - origin
-				var yaw := r3 * TAU
-				if steep or r3 < 0.04:
-					_stone(p, yaw, 0.18 + r1 * 0.25)
-				elif r3 < 0.13 and map.tree[i] == 0 and grass > 0.7:
-					_cards(p, yaw, 0.55, 0.55, Tex.F_FLOWERS, Rect2(float(int(r2 * 4.0) % 2) * 0.5, float(int(r2 * 4.0) / 2) * 0.5, 0.5, 0.5), 1.0)
+				var yaw := Terrain._hash01(z + 37 * k, x + 69) * TAU
+				if steep or r3 < (0.22 if shore else 0.055):
+					var rock := Rock.RIVER if shore else (Rock.BASALT if patch < 0.48 else Rock.SANDSTONE)
+					_stone(p, yaw, (0.35 + r1 * 0.55) * (1.35 if steep else 1.0), rock)
+				elif (beneath_tree and r3 < 0.60) or (shore and r3 < 0.40):
+					_cards(p, yaw, 0.80 + 0.48 * r1, 0.58 + r2 * 0.25, Plant.FERN, 0.88 + r2 * 0.12)
+				elif r3 < 0.18 and patch > 0.44 and grass > 0.7:
+					_cards(p, yaw, 0.72 + r1 * 0.46, 0.62 + r2 * 0.34, Plant.SHRUB, 0.9 + r1 * 0.1)
+				elif r3 < 0.29 and not beneath_tree and grass > 0.7:
+					_cards(p, yaw, 0.62 + r1 * 0.18, 0.58 * grass, Plant.FLOWERS, 1.0)
 				else:
-					_cards(p, yaw, 0.75 + r1 * 0.5, (0.5 + r2 * 0.45) * grass, Tex.F_TUFT, Rect2(0, 0, 1, 1), 0.82 + r1 * 0.3 + (1.0 - grass) * 0.12)
+					_cards(p, yaw, 0.65 + r1 * 0.42, (0.42 + r2 * 0.35) * grass, Plant.SEDGE, 0.88 + r1 * 0.12)
+
 	_weeds(c, origin)
 	var mi: MeshInstance3D = _chunks.get(c)
 	if mi == null:
@@ -210,48 +225,43 @@ func _build(c: Vector2i) -> void:
 	arrays[Mesh.ARRAY_NORMAL] = _n
 	arrays[Mesh.ARRAY_COLOR] = _c
 	arrays[Mesh.ARRAY_TEX_UV] = _uv
-	arrays[Mesh.ARRAY_TEX_UV2] = _uv2
+	arrays[Mesh.ARRAY_INDEX] = _indices
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 
-## Two cards leaning out from a point, back to back (so they show from above as
-## well as from the side), each with `uv` of a foliage layer. Their tops sway
-## (alpha 1); normals point up so they are lit like the ground.
-func _cards(p: Vector3, yaw: float, width: float, height: float, layer: int, uv: Rect2, shade: float) -> void:
-	var base := Color(0.5 * shade, 0.5 * shade, 0.5 * shade, 0.0)
-	var tip := Color(0.5 * shade, 0.5 * shade, 0.5 * shade, 1.0)
-	var l := Vector2(layer, 0)
-	for b in 2:
-		var a := yaw + PI * b
+## Crossed, slightly leaning cutouts read from the path and from above.
+## All plants and rocks use the same atlas and one surface per chunk.
+func _cards(p: Vector3, yaw: float, width: float, height: float, tile: int, shade: float) -> void:
+	var base := Color(shade, shade, shade, 0.0)
+	var tip := Color(shade, shade, shade, 1.0)
+	var uv := Rect2(float(tile) / 4.0, 0.0, 0.25, 0.5)
+	var count := 3 if tile == Plant.FERN or tile == Plant.SHRUB else 2
+	for b in count:
+		var a := yaw + PI * b / count
 		var out := Vector3(cos(a), 0, sin(a))
 		var side := Vector3(-out.z, 0, out.x) * width * 0.5
-		var foot := p - out * width * 0.12
-		var up := Vector3(0, height * 0.88, 0) + out * height * 0.45
-		_v.append_array([foot - side, foot + side, foot + side + up, foot - side, foot + side + up, foot - side + up])
-		_n.append_array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
-		_c.append_array([base, base, tip, base, tip, tip])
-		_uv.append_array([Vector2(uv.position.x, uv.end.y), uv.end, Vector2(uv.end.x, uv.position.y),
-			Vector2(uv.position.x, uv.end.y), Vector2(uv.end.x, uv.position.y), uv.position])
-		_uv2.append_array([l, l, l, l, l, l])
+		var foot := p - out * width * 0.14 - Vector3.UP * height * 0.03
+		var up := Vector3.UP * height + out * width * 0.28
+		var first := _v.size()
+		_v.append_array([foot - side, foot + side, foot + side + up, foot - side + up])
+		_n.append_array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+		_c.append_array([base, base, tip, tip])
+		_uv.append_array([Vector2(uv.position.x, uv.end.y), uv.end, Vector2(uv.end.x, uv.position.y), uv.position])
+		_indices.append_array([first, first + 1, first + 2, first, first + 2, first + 3])
 
 
-## A low rounded rock.
-func _stone(p: Vector3, yaw: float, size: float) -> void:
-	var shade := 0.42 + 0.14 * Terrain._hash01(int(p.x * 10.0), int(p.z * 10.0))
-	var col := Color(shade, shade, shade * 0.96, 0.0)
-	var l := Vector2(Tex.F_STONE, 0)
-	var top := p + Vector3(0, size * 0.7, 0)
-	var ring: Array[Vector3] = []
-	var ring_n: Array[Vector3] = []
-	for k in 6:
-		var a := yaw + TAU * k / 6.0
-		var d := Vector3(cos(a) * size, size * (0.1 + 0.15 * (k % 2)), sin(a) * size * 0.8)
-		ring.append(p + d)
-		ring_n.append((d + Vector3(0, size * 0.5, 0)).normalized())
-	for k in 6:
-		var j := (k + 1) % 6
-		_v.append_array([ring[k], ring[j], top])
-		_n.append_array([ring_n[k], ring_n[j], Vector3.UP])
-		_c.append_array([col, col, col])
-		_uv.append_array([Vector2(ring[k].x, ring[k].z), Vector2(ring[j].x, ring[j].z), Vector2(top.x, top.z)])
-		_uv2.append_array([l, l, l])
+func _stone(p: Vector3, yaw: float, diameter: float, variant: int) -> void:
+	var arrays := _rocks[variant]
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var tex: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var basis := Basis(Vector3.UP, yaw)
+	var origin := p - Vector3.UP * (diameter * 0.10)
+	var offset := _v.size()
+	for i in verts.size():
+		_v.append(origin + (basis * verts[i]) * diameter)
+		_n.append(basis * normals[i])
+		_c.append(Color(0.92, 0.92, 0.92, 0.0))
+	_uv.append_array(tex)
+	for index: int in arrays[Mesh.ARRAY_INDEX]:
+		_indices.append(offset + index)

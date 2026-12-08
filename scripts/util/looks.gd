@@ -1,9 +1,7 @@
 class_name Looks
 extends RefCounted
-## The game's few shared materials, built once from the shaders in res://shaders.
-## Their textures are painted in code by Tex. Buildings, vehicles, fences and
-## people use world(); dinosaurs, trees, ground clutter, terrain, water and
-## the sky have their own.
+## Shared shader materials. Terrain and surface patterns come from Tex.
+## Trees and ground cover sample the environment atlases.
 
 static var _cache := {}
 
@@ -19,8 +17,11 @@ static func _mat(name: String) -> ShaderMaterial:
 			"skin":
 				m.set_shader_parameter("scale_tex", Tex.scales()[0])
 				m.set_shader_parameter("scale_normal", Tex.scales()[1])
-			"tree", "grass":
-				m.set_shader_parameter("foliage_tex", Tex.foliage())
+			"tree":
+				m.set_shader_parameter("views_tex", load("res://assets/environment/forest_views.png"))
+				m.set_shader_parameter("normals_tex", load("res://assets/environment/forest_normals.jpg"))
+			"grass":
+				m.set_shader_parameter("ground_details", load("res://assets/environment/ground_details.png"))
 			"terrain":
 				m.set_shader_parameter("ground_tex", Tex.ground())
 			"water":
@@ -39,17 +40,8 @@ static func skin() -> ShaderMaterial:
 	return _mat("skin")
 
 
-static func tree() -> ShaderMaterial:
-	return _mat("tree")
-
-
-## The same shader for the simple far-away trees (see ParkVisuals._far_mesh).
 static func tree_far() -> ShaderMaterial:
-	if not _cache.has("tree_far"):
-		var m := tree().duplicate() as ShaderMaterial
-		m.set_shader_parameter("lod_kinds", 1.0)
-		_cache["tree_far"] = m
-	return _cache["tree_far"]
+	return _mat("tree")
 
 
 static func grass() -> ShaderMaterial:

@@ -4,9 +4,9 @@ The fleet, landmarks, feeders, furniture, fence kit and six trees use individual
 
 The original coordinate system is converted to +Z forward. Dimensions in `prepare.py` are in metres. Modular pieces use a unit bounding box so the caller can fit them to a building or a sloping fence edge. The mesh reducer includes UV coordinates in its error metric to preserve texture seams. Furniture and fence pieces share one texture atlas.
 
-Trees use intersecting cutout layers sampled from the original textured mesh. Each layer bends to the sampled depth to preserve trunks and branch forks up close. Curved strips textured from the reference restore the fine cycad fronds. The park batches the two silhouettes for each tree kind by chunk. At a distance, each textured layer reduces to a coarser grid before the park switches to its far forest mesh.
+Trees use intersecting cutout layers sampled from the original textured mesh. Each layer bends to the sampled depth to preserve trunks and branch forks up close. Curved strips textured from the reference restore the fine cycad fronds. The park batches the two silhouettes for each tree kind by chunk. At a distance, each textured layer reduces to a coarser grid before the park switches to a single camera-facing quad per distant tree. All six installed meshes supply the distant tree atlas. Each has eight azimuths and three elevations with colour, coverage and object-space normals.
 
-To rebuild, use Python with NumPy, SciPy, Pillow and the meshoptimizer shared library (tested at commit `a225a57`), then run Godot from the project root. Set `MESHOPT_LIBRARY` to the shared library path if it is outside the system search path. The source archive contains the dense GLBs with 1K source maps, plus the 34 original reference images in `models/refs`. A standalone post mesh is included in `derived/high_post.glb`. The rebuild uses its reference photograph.
+To rebuild, use Python with NumPy, SciPy, Pillow and the meshoptimizer shared library (tested at commit `a225a57`), then run Godot from the project root. Set `MESHOPT_LIBRARY` to the shared library path if it is outside the system search path. The original environment source archive contains the dense GLBs with 1K source maps, plus the 34 original reference images in `models/refs`. A standalone post mesh is included in `derived/high_post.glb`. The rebuild uses its reference photograph.
 
 ```sh
 src=/absolute/path/to/source/models
@@ -17,4 +17,27 @@ done
 python tools/environment/prepare.py "$src" --atlas
 godot --headless --import
 godot --headless --script tools/environment/pack.gd -- "$src"/*.json
+```
+
+## Entrance buildings, resort and landscape
+
+The buildings and landscape source archive contains seven building GLBs, three rock GLBs and their reference images under `models/`. The four understory plants share one reference sheet. The ground baker combines them with textures sampled from river stone, basalt and sandstone. These share a material at runtime so a mixed ground-detail chunk draws as one surface.
+
+Run the following from the project root after extracting the buildings and landscape sources. The tree bake reads the six near-tree assets already in the repository.
+
+```sh
+src=/absolute/path/to/source/models
+set --
+for name in hatchery fossil_lab ranger_station restroom shelter resort park_hq; do
+    python tools/environment/prepare.py "$src" "$name" || exit 1
+    set -- "$@" "$src/$name.json"
+done
+python tools/landscape/ground.py "$src"
+godot --headless --import
+godot --headless --script tools/environment/pack.gd -- "$@"
+godot --headless --script tools/landscape/pack_rocks.gd -- "$src/rocks.json"
+stage=$(mktemp -d)
+godot --headless --script tools/landscape/export_trees.gd -- "$stage"
+python tools/landscape/forest.py "$stage"
+godot --headless --import
 ```

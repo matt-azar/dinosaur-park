@@ -12,8 +12,9 @@ var terrain: Terrain
 var _fence_chunks := {}  # Vector2i -> MeshInstance3D
 var _tree_meshes: Array[ArrayMesh] = []
 var _tree_chunks := {}   # Vector3i(cx, cz, kind) -> MultiMeshInstance3D
-var _far_mesh: ArrayMesh
-var _far_chunks := {}    # Vector2i -> MultiMeshInstance3D: every kind, as simple shapes
+var _tree_frames: Array[Transform3D] = []
+var _far_mesh: QuadMesh
+var _far_chunks := {}    # Vector2i -> MultiMeshInstance3D: one quad per tree, sharing the view atlas
 var _tree_distance := 400.0
 var _lod_distance := 180.0
 
@@ -22,9 +23,13 @@ func setup(m: ParkMap, t: Terrain) -> void:
 	map = m
 	terrain = t
 	for key: String in ["conifer_a", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b"]:
-		_tree_meshes.append(ParkArt.mesh(key))
-	_far_mesh = _far_tree_mesh()
-	_far_mesh.surface_set_material(0, Looks.tree_far())
+		var model := ParkArt.mesh(key)
+		_tree_meshes.append(model)
+		var box := model.get_aabb()
+		var span := box.size.length() * 1.035
+		_tree_frames.append(Transform3D(Basis.from_scale(Vector3.ONE * span), box.get_center()))
+	_far_mesh = QuadMesh.new()
+	_far_mesh.material = Looks.tree_far()
 	# Fences and trees stand on the ground: both follow a terrain edit.
 	terrain.heights_changed.connect(func(r: Rect2i) -> void:
 		for cz in range(maxi(0, r.position.y - 1) / CHUNK, r.end.y / CHUNK + 1):
@@ -377,7 +382,8 @@ func _rebuild_trees() -> void:
 		var origin := Vector3(c.x * CHUNK * Game.CELL + half, 0, c.y * CHUNK * Game.CELL + half)
 		var lists: Array = [[], [], [], [], [], []]
 		var all: Array = []
-		var all_kinds := PackedByteArray()
+		var variants := PackedByteArray()
+		var chunk_bounds := AABB()
 		for cz in range(c.y * CHUNK, mini((c.y + 1) * CHUNK, n)):
 			for cx in range(c.x * CHUNK, mini((c.x + 1) * CHUNK, n)):
 				if map.tree[cz * n + cx] == 0:
@@ -395,9 +401,14 @@ func _rebuild_trees() -> void:
 				var basis := Basis(Vector3.UP, r * TAU * 3.0).scaled(Vector3.ONE * (0.8 + r * 0.6))
 				var xf := Transform3D(basis, Vector3(x, terrain.height_at(x, z) - 0.1, z) - origin)
 				var variant := int(Terrain._hash01(cx + 83, cz + 47) >= 0.5)
-				lists[kind * 2 + variant].append(xf)
-				all.append(xf)
-				all_kinds.append(kind)
+				var model_index := kind * 2 + variant
+				lists[model_index].append(xf)
+				var frame := xf * _tree_frames[model_index]
+				var bounds := AABB(frame.origin - Vector3.ONE * frame.basis.x.length() * 0.5,
+					Vector3.ONE * frame.basis.x.length())
+				chunk_bounds = bounds if all.is_empty() else chunk_bounds.merge(bounds)
+				all.append(frame)
+				variants.append(model_index)
 		for kind in _tree_meshes.size():
 			var key := Vector3i(c.x, c.y, kind)
 			var list: Array = lists[kind]
@@ -414,6 +425,7 @@ func _rebuild_trees() -> void:
 				mmi.visibility_range_end = _lod_distance
 				add_child(mmi)
 				_tree_chunks[key] = mmi
+			mmi.custom_aabb = chunk_bounds
 			mmi.visible = not list.is_empty()
 			mmi.multimesh.instance_count = list.size()
 			for j in list.size():
@@ -437,129 +449,10 @@ func _rebuild_trees() -> void:
 			far.visibility_range_end = _tree_distance
 			add_child(far)
 			_far_chunks[c] = far
+		far.custom_aabb = chunk_bounds
 		far.visible = not all.is_empty()
 		far.multimesh.instance_count = all.size()
 		for j in all.size():
 			far.multimesh.set_instance_transform(j, all[j])
 			far.multimesh.set_instance_color(j, Color.WHITE)
-			far.multimesh.set_instance_custom_data(j, Color(all_kinds[j], 0, 0, 0))
-
-
-# --- Tree models ---------------------------------------------------------------
-# Trunks are smooth tubes of bark; foliage is cut-out cards from Tex.foliage.
-# A vertex colour is a tint (0.5 = as painted) and its alpha picks the texture.
-
-class TreeBuilder:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var uvs := PackedVector2Array()
-	var uv2s := PackedVector2Array()
-	## Which kind of tree the triangles added next belong to (far-away mesh only).
-	var kind := 0.0
-
-	static func tint(k: float, layer: int, warm := 0.0) -> Color:
-		return Color(0.5 * k + warm, 0.5 * k, 0.5 * k - warm, layer / 8.0)
-
-	func tri(p: Array[Vector3], nr: Array[Vector3], uv: Array[Vector2], col: Color) -> void:
-		verts.append_array(p)
-		normals.append_array(nr)
-		uvs.append_array(uv)
-		colors.append_array([col, col, col])
-		var k := Vector2(kind, 0)
-		uv2s.append_array([k, k, k])
-
-	## A quad a-b-c-d (a, b along the bottom edge of the texture; c, d the top).
-	func card(a: Vector3, b: Vector3, c: Vector3, d: Vector3, na: Vector3, nb: Vector3, nc: Vector3, nd: Vector3, col: Color, uv := Rect2(0, 0, 1, 1)) -> void:
-		var u0 := uv.position.x
-		var u1 := uv.end.x
-		var v0 := uv.position.y
-		var v1 := uv.end.y
-		tri([a, b, c], [na, nb, nc], [Vector2(u0, v1), Vector2(u1, v1), Vector2(u1, v0)], col)
-		tri([a, c, d], [na, nc, nd], [Vector2(u0, v1), Vector2(u1, v0), Vector2(u0, v0)], col)
-
-	## A bark tube through `points` with a radius at each.
-	func trunk(points: Array[Vector3], radii: Array[float], segs: int, shade: float) -> void:
-		var col := tint(shade, Tex.F_BARK)
-		var length := 0.0
-		for i in points.size() - 1:
-			var p0 := points[i]
-			var p1 := points[i + 1]
-			var l1 := length + p0.distance_to(p1)
-			for j in segs:
-				var a0 := TAU * j / segs
-				var a1 := TAU * (j + 1) / segs
-				var d0 := Vector3(cos(a0), 0, sin(a0))
-				var d1 := Vector3(cos(a1), 0, sin(a1))
-				var u0 := float(j) / segs * 2.0
-				var u1 := float(j + 1) / segs * 2.0
-				tri([p0 + d0 * radii[i], p1 + d1 * radii[i + 1], p0 + d1 * radii[i]], [d0, d1, d1],
-					[Vector2(u0, length * 0.5), Vector2(u1, l1 * 0.5), Vector2(u1, length * 0.5)], col)
-				tri([p0 + d0 * radii[i], p1 + d0 * radii[i + 1], p1 + d1 * radii[i + 1]], [d0, d0, d1],
-					[Vector2(u0, length * 0.5), Vector2(u0, l1 * 0.5), Vector2(u1, l1 * 0.5)], col)
-			length = l1
-
-	func commit() -> ArrayMesh:
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = verts
-		arrays[Mesh.ARRAY_NORMAL] = normals
-		arrays[Mesh.ARRAY_COLOR] = colors
-		arrays[Mesh.ARRAY_TEX_UV] = uvs
-		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		return mesh
-
-
-## The far-away mesh: one simple tree of each kind (about ten triangles each),
-## tagged by kind so the shader draws the right one per instance.
-func _far_tree_mesh() -> ArrayMesh:
-	var tb := TreeBuilder.new()
-	# Fir: two cones of needles.
-	tb.kind = 0.0
-	var tiers := [[0.5, 4.3, 1.95], [2.7, 6.2, 1.2]]
-	for t in tiers.size():
-		var y0: float = tiers[t][0]
-		var r: float = tiers[t][2]
-		var tip := Vector3(0, float(tiers[t][1]), 0)
-		var col := TreeBuilder.tint(0.82 + 0.14 * t, Tex.F_NEEDLES)
-		for j in 4:
-			var a0 := TAU * (j + t * 0.5) / 4.0
-			var a1 := TAU * (j + 1 + t * 0.5) / 4.0
-			var d0 := Vector3(cos(a0), 0, sin(a0))
-			var d1 := Vector3(cos(a1), 0, sin(a1))
-			var n0 := (d0 + Vector3(0, 0.75, 0)).normalized()
-			var n1 := (d1 + Vector3(0, 0.75, 0)).normalized()
-			tb.tri([d0 * r + Vector3(0, y0, 0), d1 * r + Vector3(0, y0, 0), tip], [n0, n1, (n0 + n1).normalized()],
-				[Vector2(j * 0.5, 1), Vector2(j * 0.5 + 0.5, 1), Vector2(j * 0.5 + 0.25, 0)], col)
-	# Cycad: a short trunk and five fronds, one card each.
-	tb.kind = 1.0
-	tb.trunk([Vector3(0, -0.2, 0), Vector3(0, 1.8, 0)], [0.4, 0.26], 3, 1.0)
-	var top := Vector3(0, 1.7, 0)
-	for i in 5:
-		var a := TAU * i / 5.0
-		var out := Vector3(cos(a), 0, sin(a))
-		var side := Vector3(-out.z, 0, out.x) * 0.6
-		var end := top + out * 2.3 + Vector3(0, 0.25, 0)
-		var nr := (Vector3.UP + out * 0.4).normalized()
-		tb.card(top - side * 0.5, top + side * 0.5, end + side, end - side, nr, nr, nr, nr, TreeBuilder.tint(0.86, Tex.F_FROND))
-	# Broadleaf: a trunk, two upright leaf cards crossed and one on top.
-	tb.kind = 2.0
-	tb.trunk([Vector3(0, -0.2, 0), Vector3(0.3, 4.0, 0.12)], [0.3, 0.1], 3, 0.85)
-	var centre := Vector3(0.25, 4.1, 0.1)
-	var clumps := [
-		[Vector3(0, 1.0, 0), Vector3(1.6, 0, 0.2), Vector3(-0.2, 0.1, 1.6), 1.14],
-		[Vector3(0, 0.1, 0), Vector3(2.1, 0, 0.4), Vector3(0, 1.6, 0), 0.9],
-		[Vector3(0, 0.1, 0), Vector3(-0.4, 0, 2.1), Vector3(0, 1.6, 0), 0.9],
-	]
-	for cl: Array in clumps:
-		var mid: Vector3 = centre + (cl[0] as Vector3)
-		var ax: Vector3 = cl[1]
-		var ay: Vector3 = cl[2]
-		var pts: Array[Vector3] = [mid - ax - ay, mid + ax - ay, mid + ax + ay, mid - ax + ay]
-		var nr: Array[Vector3] = []
-		for p in pts:
-			nr.append((p - centre + Vector3(0, 1.2, 0)).normalized())
-		tb.card(pts[0], pts[1], pts[2], pts[3], nr[0], nr[1], nr[2], nr[3], TreeBuilder.tint(float(cl[3]), Tex.F_LEAVES, 0.02))
-	return tb.commit()
+			far.multimesh.set_instance_custom_data(j, Color(float(variants[j]) / 5.0, 0, 0, 1))
