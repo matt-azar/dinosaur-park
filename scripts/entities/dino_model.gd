@@ -4,6 +4,8 @@ extends Node3D
 ## walk/run cycles drive the legs on the simulation clock. The upper body
 ## responds independently to gaze, feeding, calls, sleep and death.
 
+enum Attention { NEUTRAL, WATCH, INVESTIGATE, BROWSE }
+
 const VARIANTS := 3
 ## Hide warmth per model (multiplies the variant tint).
 const WARMTH := {
@@ -45,6 +47,7 @@ var _jaw_open := 0.0
 var _crouch := 0.0
 var _fall := 0.0
 var _roar := 0.0
+var _contact := 0.0
 var _dead := false
 var _size := 1.0
 var _biped := true
@@ -180,6 +183,11 @@ func roar() -> void:
 		_roar = 1.8
 
 
+## A short, open-mouthed call that keeps the head turned toward a companion.
+func contact_call() -> void:
+	_contact = 1.0
+
+
 ## Turns bone b by q, a rotation about axes of the model at rest (so +X
 ## pitches every bone the same way however Blender rolled it).
 func _turn(b: int, q: Quaternion) -> void:
@@ -192,7 +200,7 @@ func _turn(b: int, q: Quaternion) -> void:
 
 ## speed_factor: speed relative to walking. look_yaw: where the head should
 ## turn, relative to the body, in radians. sleeping: lie down.
-func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool) -> void:
+func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool, attention := Attention.NEUTRAL) -> void:
 	if _dead:
 		if _fall < 1.0:
 			_fall = minf(1.0, _fall + dt * 1.2)
@@ -275,6 +283,17 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	if sleeping:
 		want_pitch = _graze_pitch * 0.8
 		want_yaw = 0.0
+	elif attention == Attention.INVESTIGATE:
+		# Nose down, sweeping slowly from side to side, mouth shut.
+		want_pitch = _graze_pitch * (0.7 + 0.14 * sin(_time * 2.0))
+		want_yaw = 0.45 * sin(_time * 1.6)
+	elif attention == Attention.WATCH:
+		want_pitch = -0.22
+		if absf(look_yaw) < 0.01:
+			want_yaw = 0.72 * sin(_time * 0.8)
+	elif attention == Attention.BROWSE:
+		want_pitch = -0.1 + sin(_time * 2.5) * 0.09
+		want_jaw = (0.5 + 0.5 * sin(_time * 6.0)) * 0.18
 	elif grazing:
 		want_pitch = _graze_pitch + sin(_time * 5.0) * 0.06
 		want_jaw = (0.5 + 0.5 * sin(_time * 9.0)) * 0.14
@@ -286,6 +305,12 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		if absf(look_yaw) < 0.01 and not moving:
 			want_yaw = _glance.x
 			want_pitch += _glance.y
+	if _contact > 0.0:
+		_contact = maxf(0.0, _contact - dt)
+		if not sleeping:
+			var call_open := sin(PI * _contact)
+			want_pitch -= 0.16 * call_open
+			want_jaw += 0.32 * call_open
 	want_pitch = lerpf(want_pitch, -0.45, roaring)
 	want_jaw = lerpf(want_jaw, 0.62 + sin(_time * 30.0) * 0.03, roaring)
 	want_yaw = want_yaw * (1.0 - roaring) + sin(_time * 7.0) * 0.06 * roaring

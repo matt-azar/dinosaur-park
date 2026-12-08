@@ -71,6 +71,7 @@ extends Node3D
 ##   --asktest           with --demo: questions typed to the manager (the model loads and matches its Python reference, every kind is answered)
 ##   --ask=QUESTION      (with --load=SLOT or --demo) prints the manager's answer to a typed question
 ##   --daytime=T         start at time of day T (0 = 06:00 .. 1 = 22:00), to look at the light (with --speed=0 it stays)
+##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --loadtime          print how long each stage of loading took and the first frames (scripts/ui/loading_screen.gd)
 ##   --staged            load in stages behind the loading screen even headless or with --screenshot
@@ -1060,6 +1061,8 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
 		add_child(ManagerTest.new(self, _args))
+	if _args.has("dinotest"):
+		add_child(DinoRoutineTest.new())
 	# Day rollover test (scripts/day_test.gd).
 	if _args.has("daytest"):
 		add_child(DayTest.new(self, _args))
@@ -2345,9 +2348,13 @@ func _staff_checksum() -> String:
 func _checksum() -> String:
 	var pos := 0.0
 	var needs := 0.0
+	var habits := PackedStringArray()
 	for d in Game.dinosaurs:
 		pos += d.position.x + d.position.z
 		needs += d.hunger + d.thirst + d.health + d.growth + d.age
+		var habit := d.routine
+		habits.append("%d:%d:%.3f:%.3f:%s:%s:%d:%.2f" % [d.number, habit.temperament, habit.clock_offset,
+			habit.fatigue, habit.bed, habit.patrol_post, habit.familiar, habit.social_cooldown])
 	var paths := 0
 	var roads := 0
 	var tracks := 0
@@ -2365,7 +2372,7 @@ func _checksum() -> String:
 		if map.edge_kind(e) == ParkMap.FENCE_HIGH:
 			high += 1
 	var project := "-" if Game.research.project.is_empty() else "%s:%.1f" % [Game.research.project["id"], float(Game.research.project["left"])]
-	return _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s high_fences=%d broken=%d roads=%d" % [
+	return "habits=%d " % "|".join(habits).hash() + _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s high_fences=%d broken=%d roads=%d" % [
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),
 		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size(),
 		Game.research.unlocked.size(), project, high, map.broken.size(), roads]
