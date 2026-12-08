@@ -6,6 +6,7 @@ extends CanvasLayer
 
 var _root: Control
 var _slot_labels := {}
+var _slot_loads := {}
 var _speed_before := 1.0
 var _new_armed := false
 var _new_button: Button
@@ -13,6 +14,12 @@ var _graphics_box: VBoxContainer
 var _tabs: TabContainer
 var _exercise_buttons := {}
 var _exercise_armed := ""
+var _quit_armed := false
+var _quit_button: Button
+## Set before adding it to the tree: the main menu's version (scripts/ui/title.gd).
+## There is no park yet, so nothing to save or abandon: slots only load, an
+## exercise starts at once, and the new park is the title's own button.
+var title_mode := false
 
 
 func _ready() -> void:
@@ -27,6 +34,8 @@ func _ready() -> void:
 	_root.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if title_mode:
+		center.anchor_left = 0.3   # clear of the title and its buttons
 	_root.add_child(center)
 	var panel := PanelContainer.new()
 	center.add_child(panel)
@@ -44,14 +53,14 @@ func _ready() -> void:
 	_tabs = tabs
 	tabs.custom_minimum_size = Vector2(540, 500)
 	col.add_child(tabs)
-	_build_game_tab(_tab(tabs, "Game"))
+	_build_game_tab(_tab(tabs, "Load" if title_mode else "Game"))
 	_build_exercises_tab(_tab(tabs, "Exercises"))
 	_graphics_box = _tab(tabs, "Graphics")
 	_build_graphics_tab()
 	_build_interface_tab(_tab(tabs, "Interface"))
 	_build_audio_tab(_tab(tabs, "Sound"))
 	_build_controls_tab(_tab(tabs, "Controls"))
-	_button(col, "Resume", close)
+	_button(col, "Back" if title_mode else "Resume", close)
 	_root.visible = false
 
 
@@ -68,7 +77,7 @@ func _tab(tabs: TabContainer, name: String) -> VBoxContainer:
 
 
 func _build_game_tab(col: VBoxContainer) -> void:
-	_heading(col, "Save and load  (F5 quick-saves, F9 quick-loads)")
+	_heading(col, "Saved parks  (in the park, F5 quick-saves and F9 quick-loads)" if title_mode else "Save and load  (F5 quick-saves, F9 quick-loads)")
 	for slot in SaveSystem.SLOTS:
 		var row := HBoxContainer.new()
 		col.add_child(row)
@@ -76,12 +85,23 @@ func _build_game_tab(col: VBoxContainer) -> void:
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
 		_slot_labels[slot] = l
-		_button(row, "Save", func() -> void:
-			SaveSystem.save(slot)
-			_refresh())
-		_button(row, "Load", func() -> void:
-			if SaveSystem.load_slot(slot, get_tree()):
-				close())
+		if not title_mode:
+			_button(row, "Save", func() -> void:
+				SaveSystem.save(slot)
+				_refresh())
+		_slot_loads[slot] = _button(row, "Load", func() -> void:
+			var data := SaveSystem.read(slot)
+			if data.is_empty():
+				Game.post("No saved park in that slot.", "warn")
+				return
+			close()
+			Game.pending_load = data
+			if title_mode:
+				Title.start(get_tree())
+			else:
+				Loading.reload(get_tree()))
+	if title_mode:
+		return
 	_heading(col, "New park")
 	_option(col, "Island size", Game.MAP_SIZE_NAMES, Settings.map_size, func(i: int) -> void: Settings.set_value("map_size", i))
 	_new_button = _button(col, "New park", func() -> void:
@@ -92,7 +112,14 @@ func _build_game_tab(col: VBoxContainer) -> void:
 			_new_armed = true
 			_new_button.text = "Click again to abandon this park and start a new one")
 	_build_sandbox(col)
-	_button(col, "Quit", func() -> void: get_tree().quit())
+	_quit_button = _button(col, "Quit to main menu", func() -> void:
+		if _quit_armed:
+			close()
+			Title.open(get_tree())
+		else:
+			_quit_armed = true
+			_quit_button.text = "Click again to leave this park (save it first)")
+	_button(col, "Quit to desktop", func() -> void: get_tree().quit())
 
 
 # --- Sandbox -------------------------------------------------------------------
@@ -119,7 +146,7 @@ func _build_sandbox(col: VBoxContainer) -> void:
 
 ## Exercises (scripts/exercises.gd): one entry each, started with a second click.
 func _build_exercises_tab(col: VBoxContainer) -> void:
-	_heading(col, "Exercises are ready-made parks, each with one assignment. Starting one leaves the park you are playing (save it first).")
+	_heading(col, "Exercises are ready-made parks, each with one assignment." + ("" if title_mode else " Starting one leaves the park you are playing (save it first)."))
 	for id: String in Exercises.LIST:
 		var def: Dictionary = Exercises.LIST[id]
 		var panel := PanelContainer.new()
@@ -156,7 +183,7 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 
 
 func _start_exercise(id: String) -> void:
-	if _exercise_armed != id:
+	if _exercise_armed != id and not title_mode:
 		_disarm_exercises()
 		_exercise_armed = id
 		(_exercise_buttons[id] as Button).text = "Click again to leave this park and start"
@@ -164,7 +191,10 @@ func _start_exercise(id: String) -> void:
 	close()
 	Game.pending_load = {}
 	Game.pending_exercise = id
-	Loading.reload(get_tree())
+	if title_mode:
+		Title.start(get_tree())
+	else:
+		Loading.reload(get_tree())
 
 
 func _disarm_exercises() -> void:
@@ -284,7 +314,10 @@ func open(tab := -1) -> void:
 	_speed_before = Game.speed if Game.speed > 0.0 else _speed_before
 	Game.speed = 0.0
 	_new_armed = false
-	_new_button.text = "New park"
+	_quit_armed = false
+	if not title_mode:
+		_new_button.text = "New park"
+		_quit_button.text = "Quit to main menu"
 	_disarm_exercises()
 	_refresh()
 	_root.visible = true
@@ -295,7 +328,8 @@ func close() -> void:
 		return
 	_root.visible = false
 	Audio.ui("ui_close")
-	Game.set_speed(_speed_before)
+	if not title_mode:
+		Game.set_speed(_speed_before)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -307,8 +341,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _refresh() -> void:
 	for slot: String in _slot_labels:
 		var info := SaveSystem.info(slot)
-		var name := "Quick save" if slot == "quick" else "Slot %s" % slot.substr(4)
-		(_slot_labels[slot] as Label).text = "%s: %s" % [name, info if info != "" else "empty"]
+		(_slot_labels[slot] as Label).text = "%s: %s" % [SaveSystem.slot_name(slot), info if info != "" else "empty"]
+		(_slot_loads[slot] as Button).disabled = title_mode and info == ""
 
 
 func _heading(parent: Node, text: String) -> void:
