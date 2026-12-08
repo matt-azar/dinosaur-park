@@ -879,6 +879,19 @@ func _walk_test() -> void:
 		var c := map.world_to_cell(pl.position)
 		s["mode"] = rig.mode
 		s["on_path"] = map.is_visitor_cell(c)
+		# Holding Alt frees the pointer and the view stops following the mouse.
+		var mm := InputEventMouseMotion.new()
+		mm.relative = Vector2(40, 0)
+		var yaw0 := rig.yaw
+		rig.force_free = true
+		rig._walk_process()
+		var loose := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
+		rig._walk_input(mm)
+		var still := is_equal_approx(rig.yaw, yaw0)
+		rig.force_free = false
+		rig._walk_process()
+		print("WALKCURSOR free %s, view still %s, held again %s" % [loose, still, Input.mouse_mode == Input.MOUSE_MODE_CAPTURED])
+		s["cursor"] = loose and still and not rig.cursor_free()
 		# Walk: try each way for a second and keep the furthest.
 		var best := 0.0
 		for dir: Vector2 in [Vector2(0, 1), Vector2(1, 0), Vector2(0, -1), Vector2(-1, 0)]:
@@ -946,7 +959,7 @@ func _walk_test() -> void:
 			var first: bool = rig.mode == "first" and is_equal_approx(rig.camera.near, 0.1) and rig.camera.position.distance_to(pl.eye()) < 0.01
 			rig.cycle_mode()
 			var orbit: bool = rig.mode == "orbit" and build_tool.is_processing()
-			var ok: bool = s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["blocked_building"] and s["blocked_water"] \
+			var ok: bool = s["cursor"] and s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["blocked_building"] and s["blocked_water"] \
 				and s["drank"] and String(s["talk"]) != "" and s["selected"] and back and float(s.get("max_dist", 0.0)) > 10.0 and first and orbit and feet < 0.05
 			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s / water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [
 				"PASS" if ok else "FAIL", s["on_path"], s["walked"], s["blocked_building"], s["blocked_water"], s["drink_prompt"], s["drank"],

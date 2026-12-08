@@ -57,6 +57,9 @@ const DRAG_START := 6.0
 signal walk_changed(mode: String)
 
 
+## Tests set this to free the pointer as holding Alt does.
+var force_free := false
+
 func _ready() -> void:
 	process_priority = 1   # Follow the vehicle after its suspension and the basket after its sway.
 	camera.fov = 50.0
@@ -232,7 +235,7 @@ func _at_eye() -> bool:
 
 
 func _walk_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not cursor_free():
 		var mm := event as InputEventMouseMotion
 		var s := 0.0035
 		yaw -= mm.relative.x * s
@@ -260,12 +263,22 @@ func _walk_input(event: InputEvent) -> void:
 			player.cancel_busy()
 
 
+## Walking, driving, flying or indoors, holding Alt lets go of the mouse: the
+## view stops following it and the pointer can click what is on the screen
+## (advice cards, windows). Letting go of Alt gives the mouse back to the view.
+func cursor_free() -> bool:
+	return walking() and (force_free or Input.is_key_pressed(KEY_ALT))
+
+
 ## Places the camera behind the player (third person) or at their eyes (first).
 func _walk_process() -> void:
-	var want := (menu == null or not menu.is_open()) and DisplayServer.window_is_focused()
+	var want := (menu == null or not menu.is_open()) and DisplayServer.window_is_focused() and not cursor_free()
 	var m := Input.MOUSE_MODE_CAPTURED if want else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != m:
 		Input.mouse_mode = m
+		if not want and cursor_free():
+			# The pointer appears in the middle of the view, ready to move.
+			get_viewport().warp_mouse(get_viewport().get_visible_rect().size * 0.5)
 	target = player.position
 	var mount: Node3D = player.riding if is_instance_valid(player.riding) else player.balloon
 	var flying := player.busy == "fly" and is_instance_valid(player.heli)

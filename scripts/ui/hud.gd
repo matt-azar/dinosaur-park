@@ -58,6 +58,7 @@ const ADVICE_FACE := 40.0
 ## How solid an advice card is until the mouse is on it.
 const ADVICE_QUIET := 0.82
 var _advice: VBoxContainer
+var _advice_hint: Label
 var _welcome: CenterContainer   # the welcome to a new park (show_welcome)
 var _welcome_speed := 1.0
 var _info: PanelContainer
@@ -125,6 +126,15 @@ func _ready() -> void:
 	_advice.offset_bottom = -64
 	_advice.add_theme_constant_override("separation", 4)
 	_root.add_child(_advice)
+	# Walking, the mouse steers the view: say how to reach the cards.
+	_advice_hint = Label.new()
+	_advice_hint.text = "Hold Alt to use the mouse"
+	_advice_hint.add_theme_font_size_override("font_size", 13)
+	_advice_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_advice_hint.add_theme_constant_override("outline_size", 4)
+	_advice_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_advice_hint.visible = false
+	_root.add_child(_advice_hint)
 	Game.message_posted.connect(_on_message)
 	Game.action_message_posted.connect(_on_action_message)
 	Game.manager.show_requested.connect(_show_advice)
@@ -184,14 +194,14 @@ func set_walking(on: bool) -> void:
 	_crosshair.visible = on and rig.mode == "first"
 	_walk_box.visible = on
 	if started:
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. F beside a vehicle: drive it yourself; E beside the helicopter on its pad: fly it; E at a building: go inside.")
+		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. F beside a vehicle: drive it yourself; E beside the helicopter on its pad: fly it; E at a building: go inside. Hold Alt to free the mouse and click what is on the screen.")
 
 
 func _update_walk() -> void:
 	if not _walk_box.visible or Game.player == null:
 		return
 	var pl := Game.player
-	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep"
+	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep" and not rig.cursor_free()
 	_walk_reply.text = pl.reply
 	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != ""
 	var t := pl.target()
@@ -2040,6 +2050,12 @@ func _place_advice() -> void:
 	_advice.offset_left = ADVICE_LEFT
 	_advice.offset_bottom = floor_y - _root.size.y
 	_advice.offset_top = _advice.offset_bottom - h
+	var cards := 0
+	for c in _advice.get_children():
+		if not c.is_queued_for_deletion() and c.has_meta("more"):
+			cards += 1
+	_advice_hint.visible = cards > 0 and _advice.visible and rig != null and rig.walking() and not rig.cursor_free()
+	_advice_hint.position = Vector2(ADVICE_LEFT + 4.0, floor_y - h - 22.0)
 
 
 ## Removes messages with buttons whose advice has been dealt with.
