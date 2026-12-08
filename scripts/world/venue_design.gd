@@ -15,10 +15,6 @@ const OAK := Color("#5a4132")
 const ENAMEL := Color("#35564e")
 const BRASS := Color("#ceaa67")
 const SLATE := Color("#586565")
-const WAYFINDING := {"souvenir_shop": Tex.SIGN_GIFT, "shelter": Tex.SIGN_UMBRELLA,
-	"tour_station": Tex.SIGN_JEEP, "fossil_lab": Tex.SIGN_BONE, "park_hq": Tex.SIGN_BADGE,
-	"ranger_station": Tex.SIGN_BADGE, "restroom": Tex.SIGN_WC, "hatchery": Tex.SIGN_EGG,
-	"herbivore_feeder": Tex.SIGN_LEAF, "carnivore_feeder": Tex.SIGN_CLAW, "drinks_stand": Tex.SIGN_DRINK}
 
 static func themed(t: String) -> bool:
 	return t == "food_stand" or t == "restaurant"
@@ -31,15 +27,6 @@ static func resolve(key: String) -> String:
 static func box(m: MeshBuilder, p: Vector3, size: Vector3, col: Color, surface: int) -> void:
 	m.mat = surface
 	m.add_box(Building._at(p), size, col, MeshBuilder.NO_BOTTOM)
-
-
-static func marker(m: MeshBuilder, w: float, d: float, icon: int) -> void:
-	var p := Vector3(-w * 0.43, 0, d * 0.45)
-	box(m, p + Vector3.UP * 0.47, Vector3(0.16, 0.94, 0.14), OAK, Tex.S_WOOD)
-	Building._sign(m, Building._at(p + Vector3.UP * 1.08), 0.46, 0.44, ENAMEL, icon, BRASS, true)
-	box(m, p + Vector3(0.80, 1.08, 0), Vector3(1.2, 0.34, 0.08), ENAMEL, Tex.S_WOOD)
-	box(m, p + Vector3(0.80, 0.89, 0), Vector3(1.22, 0.035, 0.09), BRASS, Tex.S_METAL)
-	box(m, p + Vector3(1.32, 0.46, 0), Vector3(0.08, 0.92, 0.09), OAK, Tex.S_WOOD)
 
 
 ## Canvas cut to fit the elevation. The valance follows the same seams.

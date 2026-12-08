@@ -72,11 +72,6 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 		server.position = spot.at
 		server.rotation.y = spot.yaw
 		mi.add_child(server)
-	if VenueDesign.WAYFINDING.has(type):
-		var base: Vector2i = data["size"]
-		var plaque := Vector3(-base.x * Game.CELL * 0.43 + 0.80, 1.08, base.y * Game.CELL * 0.45 + 0.05)
-		var words := String(data["name"]).to_upper()
-		VenueDesign.lettering(mi, words, plaque, minf(0.12, 1.82 / words.length()))
 	if VenueDesign.themed(type):
 		var height := 2.60 if type == "food_stand" else 3.11
 		var face := (float(data["size"].y) * Game.CELL - 1.05) * 0.5 - 0.29
@@ -1186,8 +1181,6 @@ func _make_mesh() -> ArrayMesh:
 	var col: Color = data.get("color", Color.GRAY)
 	var mb := MeshBuilder.new()
 	mb.ground_shade = true
-	if VenueDesign.WAYFINDING.has(type):
-		VenueDesign.marker(mb, w, d, VenueDesign.WAYFINDING[type])
 	match type:
 		"fossil_museum":
 			VenueDesign.museum(mb)

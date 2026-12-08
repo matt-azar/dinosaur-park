@@ -1456,15 +1456,30 @@ func _venue_test() -> void:
 		for f in party.followers():
 			f._follow(0.1)
 		patrons._process(0)
-		if patrons._bodies.size() != 2 or not patrons._bodies.has(lead) or not patrons._bodies.has(party.members[1]):
+		if patrons._bodies.size() != 2 or patrons.figure(lead).is_empty() or patrons.figure(party.members[1]).is_empty():
 			bad.append("restaurant displayed %d of %d party members who ordered" % [patrons._bodies.size(), lead._service_party.size()])
-		elif patrons._bodies[lead].posed == null or patrons._bodies[lead].slot == patrons._bodies[party.members[1]].slot:
+		elif patrons.figure(lead).pose != "sit" or patrons.figure(lead).slot == patrons.figure(party.members[1]).slot:
 			bad.append("diners did not take separate seats")
+		elif patrons.figure(lead).stage != "in":
+			bad.append("a diner did not walk in")
+		else:
+			# They walk to their chairs, sit, and keep the same chairs through the meal.
+			var chair: int = patrons.figure(lead).slot
+			for i in 400:
+				patrons._process(0.1)
+			if patrons.figure(lead).get("stage") != "stay" or patrons.figure(lead).posed == null or patrons.figure(lead).slot != chair:
+				bad.append("a diner did not stay seated in his chair")
 		if not lead.hidden or not party.members[1].hidden or party.members[2].hidden:
 			bad.append("outdoor visibility did not match the bill")
 		lead._finish_wait()
-		patrons._process(0)
-		if not patrons._bodies.is_empty() or lead.cash != 0 or cafe.revenue - receipts != quoted * 2 or cafe.customers - sold != 2:
+		# The meal is paid; the figures finish at their own pace and walk out.
+		var left := false
+		for i in 3000:
+			patrons._process(0.1)
+			if patrons._bodies.is_empty():
+				left = true
+				break
+		if not left or lead.cash != 0 or cafe.revenue - receipts != quoted * 2 or cafe.customers - sold != 2:
 			bad.append("checkout or departure incorrect")
 		if party.members[1].hunger > 0 or party.members[2].hunger < 0.8:
 			bad.append("the wrong guests ate")
@@ -1477,15 +1492,15 @@ func _venue_test() -> void:
 		lead.staying = true
 		hotel.occupants.append(lead)
 		room._guests._process(0)
-		if room._guests._bodies.has(lead):
+		if not room._guests.figure(lead).is_empty():
 			bad.append("reservation alone created a hotel guest")
 		receipts = hotel.revenue
 		if not _visit(lead, hotel):
 			bad.append("could not reach hotel room")
 		lead._wait = lead.service_duration * 0.5
 		room._guests._process(0)
-		if room._guests._bodies.get(lead, {}).get("pose") != "sleep":
-			bad.append("booked guest did not reach a bed")
+		if room._guests.figure(lead).get("pose") != "private" or room.places.any(func(p: Dictionary) -> bool: return p.pose == "sleep"):
+			bad.append("booked guest did not head for the lift (no beds in the lobby)")
 		lead._finish_wait()
 		if hotel.revenue != receipts:
 			bad.append("room was billed twice")
@@ -1498,7 +1513,7 @@ func _venue_test() -> void:
 			lead._arrive()
 			lead._wait = lead.service_duration * 0.5
 			room._guests._process(0)
-			if room._guests._bodies.get(lead, {}).get("pose") != "sit":
+			if room._guests.figure(lead).get("pose") != "sit" or room._guests.figure(lead).get("use") != "meal":
 				bad.append("hotel diner did not reach a dining chair")
 			lead._finish_wait()
 			if lead.cash != 0 or hotel.revenue - receipts != int(hotel.data.meal_price):
@@ -1511,13 +1526,13 @@ func _venue_test() -> void:
 		if not _visit(lead, museum):
 			bad.append("could not enter museum")
 		room._guests._process(0)
-		if room._guests._bodies.get(lead, {}).get("use") != "museum":
+		if room._guests.figure(lead).get("use") != "museum":
 			bad.append("museum ticket did not create a visitor")
 		room.free()
 		room = Interior.open(museum)
 		add_child(room)
 		room._guests._process(0)
-		if not room._guests._bodies.has(lead) or lead.cash != museum.price:
+		if room._guests.figure(lead).get("stage") != "stay" or lead.cash != museum.price:
 			bad.append("reopening the museum changed the visit")
 		lead._finish_wait()
 		room.free()
