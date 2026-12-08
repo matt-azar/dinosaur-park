@@ -24,6 +24,7 @@ var energy := 1.0
 ## What they are doing instead of walking: "", "sit", "ride", "bus_wait", "view", "sleep".
 var busy := ""
 var riding: Vehicle = null
+var balloon: Balloon = null
 var wait_stop: Building = null    # the bus stop they are waiting at
 var view_eye := Vector3.INF       # where they look from up a tower or in a dome
 var heading := 0.0
@@ -38,6 +39,7 @@ var reply_t := 0.0
 
 var rig: CameraRig = null
 var _model: MultiMeshInstance3D
+var _seated: MeshInstance3D
 var _look := Vector4i(5, 1, 2, 3)
 var _type := 0
 var _phase := 0.0
@@ -74,6 +76,10 @@ func place_near(p: Vector3) -> void:
 
 ## Eye position for the first-person camera.
 func eye() -> Vector3:
+	if busy == "ride" and is_instance_valid(riding):
+		return riding.passenger_eye()
+	if busy == "view" and is_instance_valid(balloon):
+		return balloon.eye()
 	if busy == "view" and view_eye != Vector3.INF:
 		return view_eye
 	return position + Vector3(0, EYE, 0)
@@ -103,7 +109,7 @@ func _process(delta: float) -> void:
 			if not is_instance_valid(riding):
 				dismount(Game.map.world_to_cell(position))
 			else:
-				position = riding.position + Vector3(0, 0.9, 0)
+				position = riding.passenger_eye() - Vector3.UP * EYE
 				heading = riding.rotation.y
 		"sit":
 			_busy_t -= delta
@@ -124,7 +130,18 @@ func _process(delta: float) -> void:
 	_phase += delta * (9.0 if moving else 0.0)
 	var stride := 0.45 if moving else 0.0
 	_model.multimesh.set_instance_custom_data(0, Person.custom(_phase, stride, _look))
-	_model.visible = rig.walking() and rig.mode != "first" and busy != "view" and busy != "sleep"
+	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride"]
+	var show_seat := rig.mode == "third" and busy == "ride" and is_instance_valid(riding)
+	if show_seat:
+		if _seated == null:
+			var mb := MeshBuilder.new()
+			Person.bake(mb, Transform3D(Basis(), Vector3(0, -EYE, 0)), _type, _look, true)
+			_seated = MeshInstance3D.new()
+			_seated.mesh = mb.commit()
+			add_child(_seated)
+		_seated.global_transform = riding.passenger_mount()
+	if _seated != null:
+		_seated.visible = show_seat
 
 
 func _walk(delta: float) -> void:
@@ -315,7 +332,7 @@ func interact() -> void:
 		_come_down()
 		return
 	if busy == "ride":
-		if riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
+		if is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
 			dismount(Game.staff.stop_walk_cell(riding.current_stop()))
 		return
 	var t := target()
@@ -397,6 +414,12 @@ func _use(b: Building) -> void:
 		"tour":
 			_board_tour(b)
 		"view":
+			if b.data.has("balloon"):
+				var basket := b.get_node("Balloon") as Balloon
+				if basket.aloft():
+					return
+				balloon = basket
+				basket.board_player()
 			var e := b.view_eye()
 			if e != Vector3.INF:
 				_go_up(e, "Up and away: the burner roars and the park drops below." if b.data.has("balloon") else ("From up here you can see the whole enclosure." if kind == "tower" else "Face to face with them, behind the glass."))
@@ -409,7 +432,7 @@ func _use(b: Building) -> void:
 		_:
 			match kind:
 				"viewing":
-					_go_up(b.center() + Vector3(0, 3.6, 0), "A fine view over the fence.")
+					_go_up(b.center() + RideModels.PLATFORM_EYE.rotated(Vector3.UP, b.rot * PI / 2), "A fine view over the fence.")
 				"bus_stop":
 					busy = "bus_wait"
 					wait_stop = b
@@ -421,10 +444,24 @@ func _use(b: Building) -> void:
 func _go_up(eye_at: Vector3, line: String) -> void:
 	busy = "view"
 	view_eye = eye_at
+	if is_instance_valid(balloon):
+		rig.face_direction(balloon.global_transform.basis.z, -0.20)
+	else:
+		# Start with an exhibit in view. The player can look freely from here.
+		var nearest := 70.0
+		var aim := Vector3.ZERO
+		for d in Game.dinosaurs:
+			var offset := d.position + Vector3.UP * 1.5 - eye_at
+			if not d.dead and offset.length() < nearest:
+				nearest = offset.length()
+				aim = offset
+		if aim.length_squared() > 0.01:
+			rig.face_direction(aim, clampf(asin(aim.normalized().y), -0.5, 0.15))
 	say("You", line)
 
 
 func _come_down() -> void:
+	balloon = null
 	busy = ""
 	view_eye = Vector3.INF
 
@@ -435,6 +472,7 @@ func _board_tour(station: Building) -> void:
 			v.player_aboard = true
 			riding = v
 			busy = "ride"
+			rig.face_direction(v.global_transform.basis.z, -0.05)
 			say("Guide", "Welcome aboard! Hands inside the vehicle at all times.")
 			return
 	say("You", "The jeep is out on a tour: try again in a moment.")
@@ -446,6 +484,7 @@ func board_bus(bus: Vehicle) -> void:
 	riding = bus
 	wait_stop = null
 	busy = "ride"
+	rig.face_direction(bus.global_transform.basis.z, -0.05)
 	say("Driver", "Hop on! Press E at the stop you want.")
 
 

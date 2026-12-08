@@ -22,7 +22,7 @@ func _initialize() -> void:
 		if data.has("lod") and data.lod.size() < data.indices.size():
 			var distant := PackedInt32Array(data.lod)
 			lods[float(data.error)] = distant
-			if data.texture == "furniture" or data.texture in ["ranger", "tour", "maintenance", "balloon", "resort"]:
+			if data.texture == "furniture" or data.texture in ["ranger", "tour", "maintenance", "balloon", "resort", "bus", "viewing_dome", "viewing_platform", "viewing_tower", "restroom", "hatchery"]:
 				mesh.set_meta("batch_lod", distant)
 				mesh.set_meta("lod_error", float(data.error))
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)

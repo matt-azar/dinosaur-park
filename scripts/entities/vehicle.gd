@@ -61,6 +61,16 @@ func setup(k: String, station: Building) -> void:
 	phase = "wait" if k == "tour" else ""
 
 
+## World-space eye of the reserved passenger seat, including suspension travel.
+func passenger_mount() -> Transform3D:
+	var eye := RideModels.SHUTTLE_EYE if kind == "bus" else RideModels.SAFARI_EYE
+	return _body.global_transform * Transform3D(Basis(), eye)
+
+
+func passenger_eye() -> Vector3:
+	return passenger_mount().origin
+
+
 func has_job() -> bool:
 	return not job.is_empty()
 
@@ -626,17 +636,13 @@ func current_stop() -> Building:
 # The chassis faces +Z. Drivers are baked into the cached model for each role.
 
 static func _make_mesh(k: String) -> ArrayMesh:
-	if k == "bus":
-		return ParkArt.mesh("bus")
+	if k in ["bus", "tour"]:
+		return RideModels.vehicle(k == "bus")
 	var mb := MeshBuilder.new()
 	var role := Person.TYPE_RANGER
 	var seat := Vector3(0.40, 1.12, 0.05)
 	var look := Vector4i(1, 0, 1, 2)
-	if k == "tour":
-		role = Person.TYPE_DRIVER
-		seat = Vector3(0.42, 1.36, 0.55)
-		look = Vector4i(0, 0, 2, 1)
-	elif k == "maintenance":
+	if k == "maintenance":
 		role = Person.TYPE_MECHANIC
 		seat = Vector3(0.42, 1.30, 0.72)
 		look = Vector4i(2, 1, 3, 0)

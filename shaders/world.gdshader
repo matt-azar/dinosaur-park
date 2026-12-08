@@ -8,6 +8,8 @@ shader_type spatial;
 render_mode cull_back;
 #include "res://shaders/common.gdshaderinc"
 
+// Eye-level interiors use display-space vertex albedo on Compatibility.
+uniform bool interior = false;
 uniform sampler2DArray surface_tex : filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
 varying vec3 lpos;
@@ -23,7 +25,7 @@ void vertex() {
 
 void fragment() {
 	float layer = floor(UV.x + 0.5);
-	vec3 c = srgb_to_lin(COLOR.rgb);
+	vec3 c = (interior && OUTPUT_IS_SRGB) ? COLOR.rgb : srgb_to_lin(COLOR.rgb);
 	vec3 n = normalize(wnrm);
 	float rough = 0.85;
 	float spec = 0.25;
@@ -39,6 +41,16 @@ void fragment() {
 	puv = (UV.y > 0.5 && !is_sign) ? puv.yx : puv;
 	vec2 tuv = is_sign ? vec2((UV.x - layer) / 0.98 + 0.5, UV.y) : puv * 0.5;
 	float d = texture(surface_tex, vec3(tuv, layer)).r;
+	// At basket distance the over-under willow weave is visible. Filter it
+	// back to a uniform tone before the strands become smaller than a pixel.
+	if (interior && abs(layer - 11.0) < 0.5 && surface_detail > 0.5) {
+		vec2 reed = puv * vec2(16.0, 40.0);
+		vec2 crown = 1.0 - abs(fract(reed) * 2.0 - 1.0);
+		float over = mod(floor(reed.x) + floor(reed.y), 2.0);
+		float strand = mix(sqrt(crown.y), sqrt(crown.x), over * smoothstep(0.32, 0.68, crown.x));
+		float fade = smoothstep(0.30, 1.0, max(fwidth(reed.x), fwidth(reed.y)));
+		d = mix(0.33 + 0.26 * strand + 0.08 * d, 0.53, fade);
+	}
 	if (is_paint) {
 		// 0.5 is the board's colour; above it white paint, below it dark.
 		c = d > 0.5 ? mix(c, vec3(0.86, 0.85, 0.8), d * 2.0 - 1.0) : c * d * 2.0;
@@ -68,14 +80,18 @@ void fragment() {
 		vec3 r1 = cross(dpy, vn);
 		vec3 r2 = cross(vn, dpx);
 		float det = dot(dpx, r1);
-		float bump = layer < 0.5 ? 0.004 : 0.012;
+		float bump = interior ? 0.002 : (layer < 0.5 ? 0.004 : 0.012);
 		vec3 grad = sign(det) * (dFdx(d) * r1 + dFdy(d) * r2) * bump;
 		vn = normalize(abs(det) * vn - grad);
 		NORMAL = vn;
 		n = normalize((INV_VIEW_MATRIX * vec4(vn, 0.0)).xyz);
 	}
 	ALBEDO = c * cloud_factor(wpos.xz);
-	EMISSION = ALBEDO * hemi(n) + glow * cloud_factor(wpos.xz);
+	vec3 ambient = hemi(n);
+	if (interior && OUTPUT_IS_SRGB) {
+		ambient = sqrt(ambient);
+	}
+	EMISSION = ALBEDO * ambient + glow * cloud_factor(wpos.xz);
 	ROUGHNESS = rough;
 	SPECULAR = spec;
 }

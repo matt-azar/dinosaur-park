@@ -12,6 +12,7 @@ extends Node3D
 ## A textured envelope hangs above the basket, cables and burner; the burner flame is a tiny unshaded cone shown only while
 ## it burns, and the passengers a small mesh shown only while there are any.
 
+const PASSENGER_EYE := Vector3(-0.50, 1.77, 0.59)
 const BOARD_WAIT := 8.0     # game-seconds the pilot waits for more parties once one is aboard
 const CLIMB := 2.2          # m/s up
 const SINK := 1.6           # m/s down
@@ -39,14 +40,13 @@ var _angle := 0.0
 var _burn := 0.0
 var _burn_t := 0.0
 var _lure_t := 0.0
-var _player := false        # the park's owner (walk mode, Player) is aboard
 var _sway := 0.0
 var _flame: MeshInstance3D
-var _crowd: MeshInstance3D
+var _passengers: Array[MeshInstance3D] = []
 
 static var _mesh: ArrayMesh
 static var _flame_mesh: ArrayMesh
-static var _crowd_mesh: ArrayMesh
+static var _passenger_meshes: Array[ArrayMesh] = []
 
 
 func _ready() -> void:
@@ -66,17 +66,23 @@ func _ready() -> void:
 	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flame.visible = false
 	add_child(_flame)
-	_crowd = MeshInstance3D.new()
-	_crowd.mesh = _crowd_mesh
-	_crowd.visible = false
-	add_child(_crowd)
+	for mesh in _passenger_meshes:
+		var guest := MeshInstance3D.new()
+		guest.mesh = mesh
+		guest.visible = false
+		add_child(guest)
+		_passengers.append(guest)
 	_place()
 	Game.set_view_range(self)
 
 
 ## Where passengers see from: the basket, at eye height.
 func eye() -> Vector3:
-	return Vector3(_xz.x, _pad.y + _alt + 1.5, _xz.y)
+	return to_global(PASSENGER_EYE)
+
+
+func board_player() -> void:
+	_t = maxf(_t, BOARD_WAIT - 3.0)
 
 
 ## For screenshots (--balloons): already up and circling over the dinosaurs.
@@ -106,7 +112,9 @@ func _process(delta: float) -> void:
 		_fly(dt)
 	_burn = maxf(0.0, _burn - dt)
 	_flame.visible = _burn > 0.0 and fmod(Time.get_ticks_msec() * 0.001, 0.25) < 0.19
-	_crowd.visible = show_off or not riders.is_empty()
+	var count := _passengers.size() if show_off else _aboard()
+	for i in _passengers.size():
+		_passengers[i].visible = i < count
 	_place()
 
 
@@ -119,12 +127,6 @@ func _place() -> void:
 
 func _fly(dt: float) -> void:
 	_t += dt
-	if _player:
-		var pl := Game.player
-		if pl != null and pl.busy == "view":
-			pl.view_eye = eye()
-		else:
-			_player = false
 	# Keep the passengers aboard (their own timer only frees them if the balloon vanishes).
 	for v in riders:
 		if is_instance_valid(v):
@@ -135,12 +137,8 @@ func _fly(dt: float) -> void:
 			_lure(dt)
 			var aboard := _aboard()
 			status = "Boarding (%d of %d parties aboard, %d waiting)" % [riders.size(), capacity(), field.queue.size()] if aboard > 0 else "Waiting for passengers"
-			# The player who stepped into the basket (Player._go_up to our eye) comes too.
-			var pl := Game.player
-			if not _player and pl != null and pl.busy == "view" and pl.view_eye.distance_to(eye()) < 0.5:
-				_player = true
-				_t = maxf(0.0, BOARD_WAIT - 3.0)
-			if (not riders.is_empty() or _player) and not field.broken and (riders.size() >= capacity() or _t > BOARD_WAIT):
+			var owner_aboard := Game.player != null and Game.player.balloon == self
+			if (not riders.is_empty() or owner_aboard) and not field.broken and (riders.size() >= capacity() or _t > BOARD_WAIT):
 				phase = "up"
 				_t = 0.0
 				_burn = 3.0
@@ -289,13 +287,14 @@ func _land() -> void:
 		if is_instance_valid(v) and not v.dead:
 			v.finish_balloon(drop)
 	riders.clear()
-	if _player and Game.player != null:
+	if is_instance_valid(Game.player) and Game.player.balloon == self:
 		Game.player._come_down()
-	_player = false
 
 
 ## Lets everyone off where they are standing (the field is being removed).
 func _exit_tree() -> void:
+	if is_instance_valid(Game.player) and Game.player.balloon == self:
+		Game.player._come_down()
 	riders.clear()
 
 
@@ -313,29 +312,53 @@ static func _build_meshes() -> void:
 	var steel := Color(0.35, 0.36, 0.38)
 	for k in 8:
 		var a := TAU * (k + 0.5) / 8.0
-		var top := Vector3(cos(a) * 0.95, 3.62, sin(a) * 0.95)
+		var top := Vector3(cos(a) * 1.19, 3.60, sin(a) * 1.19)
 		var sx := signf(cos(a))
 		var sz := signf(sin(a))
-		mb.add_beam(top, Vector3(sx * 0.45, 2.35, sz * 0.45), 0.025, 0.025, steel)
+		mb.add_bar(top, Vector3(sx * 0.45, 2.35, sz * 0.45), 0.025, 0.025, steel)
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			mb.add_beam(Vector3(sx * 0.68, 1.15, sz * 0.68), Vector3(sx * 0.45, 2.35, sz * 0.45), 0.04, 0.04, steel)
+			mb.add_bar(Vector3(sx * 1.14, 1.02, sz * 0.90), Vector3(sx * 0.45, 2.35, sz * 0.45), 0.04, 0.04, steel)
 	# Burner: a frame and twin coils.
 	_ring_box(mb, 2.35, 0.48, 0.06, steel)
 	mb.add_cylinder(Transform3D(Basis(), Vector3(-0.17, 2.2, 0)), 0.15, 0.15, 0.32, 8, Color(0.55, 0.56, 0.58))
 	mb.add_cylinder(Transform3D(Basis(), Vector3(0.17, 2.2, 0)), 0.15, 0.15, 0.32, 8, Color(0.55, 0.56, 0.58))
-	# Basket: woven sides, a padded rim, a darker floor.
-	mb.mat = Tex.S_THATCH
-	mb.add_box(Transform3D(Basis(), Vector3(0, 0.55, 0)), Vector3(1.4, 1.1, 1.4), WICKER, MeshBuilder.NO_TOP)
-	mb.add_box(Transform3D(Basis(), Vector3(0, 0.6, 0)), Vector3(1.28, 1.0, 1.28), WICKER.darkened(0.35), MeshBuilder.NO_TOP | MeshBuilder.NO_BOTTOM)
-	mb.mat = Tex.S_PLAIN
-	_ring_box(mb, 1.12, 0.7, 0.09, LEATHER)
-	mb.add_box(Transform3D(Basis(), Vector3(0, 0.12, 0)), Vector3(1.28, 0.04, 1.28), WICKER.darkened(0.5), MeshBuilder.NO_BOTTOM)
-	# Fuel tanks in the corners.
+	# Solid, thin sides give the wicker an inside face when seen over the rim.
+	var half := Vector2(1.14, 0.90)
+	mb.mat = Tex.S_WOOD
+	mb.add_box(Transform3D(Basis(), Vector3.UP * 0.10), Vector3(2.34, 0.12, 1.86), LEATHER)
+	for axis in [0, 2]:
+		var along := Vector3.RIGHT if axis == 0 else Vector3.BACK
+		var across := Vector3.BACK if axis == 0 else Vector3.RIGHT
+		var length := half.x if axis == 0 else half.y
+		var width := half.y if axis == 0 else half.x
+		for side: float in [-1.0, 1.0]:
+			var mid := across * width * side
+			mb.mat = Tex.S_THATCH
+			mb.add_box(Transform3D(Basis(), mid + Vector3.UP * 0.55),
+				along * (length * 2.0 + 0.07) + across * 0.065 + Vector3.UP * 0.89, WICKER)
+			mb.mat = Tex.S_WOOD
+			for band in [0.24, 0.50, 0.77]:
+				mb.add_bar(mid - along * length + Vector3.UP * band, mid + along * length + Vector3.UP * band,
+					0.080, 0.026, WICKER.darkened(0.17))
+			for stake in range(-2, 3):
+				var foot := mid + along * length * stake / 2.0
+				mb.add_bar(foot + Vector3.UP * 0.14, foot + Vector3.UP, 0.085, 0.085, WICKER.darkened(0.13))
+			mb.mat = Tex.S_PLAIN
+			mb.add_bar(mid - along * length + Vector3.UP, mid + along * length + Vector3.UP, 0.13, 0.10, LEATHER)
+	# The propane cylinders are secured at the pilot's end of the basket.
 	mb.mat = Tex.S_METAL
-	for s: float in [-1.0, 1.0]:
-		mb.add_cylinder(Transform3D(Basis(), Vector3(s * 0.45, 0.14, -s * 0.45)), 0.15, 0.15, 0.75, 8, Color(0.78, 0.8, 0.8))
+	for x: float in [-0.82, 0.82]:
+		var p := Vector3(x, 0.17, -0.65)
+		mb.add_cylinder(Transform3D(Basis(), p), 0.15, 0.15, 0.58, 12, steel)
+		mb.add_cylinder(Transform3D(Basis(), p + Vector3.UP * 0.58), 0.15, 0.08, 0.065, 12, steel)
+		mb.add_cylinder(Transform3D(Basis(), p + Vector3.UP * 0.65), 0.045, 0.045, 0.045, 8, LEATHER)
+		for y in [0.17, 0.44]:
+			mb.add_cylinder(Transform3D(Basis(), p + Vector3.UP * y), 0.156, 0.156, 0.035, 12, LEATHER, false)
+	Person.bake(mb, Transform3D(Basis(Vector3.UP, 0.35), Vector3(0, 0.16, -0.58)),
+		Person.TYPE_RANGER, Vector4i(0, 0, 2, 1), false)
 	_mesh = mb.commit()
+	_mesh.surface_set_material(0, Looks.interior())
 
 	# Burner flame: a bright cone pointing up into the envelope.
 	var fb := MeshBuilder.new()
@@ -346,12 +369,11 @@ static func _build_meshes() -> void:
 	_flame_mesh.surface_set_material(0, Looks.soft())
 
 	# Passengers, shown while there are any.
-	var cb := MeshBuilder.new()
-	cb.ground_shade = false
-	var spots: Array[Vector3] = [Vector3(-0.35, 0.15, 0.35), Vector3(0.35, 0.15, 0.3), Vector3(0.3, 0.15, -0.35), Vector3(-0.3, 0.15, -0.3)]
+	var spots: Array[Vector3] = [Vector3(0.72, 0.16, 0.42), Vector3(-0.65, 0.16, -0.26), Vector3(0.64, 0.16, -0.29)]
 	for k in spots.size():
+		var cb := MeshBuilder.new()
 		Building._figure(cb, spots[k], atan2(spots[k].x, spots[k].z), k + 3)
-	_crowd_mesh = cb.commit()
+		_passenger_meshes.append(cb.commit())
 
 
 static func _ring_box(mb: MeshBuilder, y: float, half: float, t: float, col: Color) -> void:

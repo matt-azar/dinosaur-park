@@ -43,6 +43,8 @@ var player: Player = null
 var menu: Menu = null
 var _walk_dist := 5.0
 var _walk_pitch := 0.25
+var _mount: Node3D
+var _mount_yaw := 0.0
 var _orbit_target := Vector3.ZERO
 
 const DRAG_START := 6.0
@@ -51,6 +53,7 @@ signal walk_changed(mode: String)
 
 
 func _ready() -> void:
+	process_priority = 1   # Follow the vehicle after its suspension and the basket after its sway.
 	camera.fov = 50.0
 	camera.near = 0.3
 	camera.far = 1200.0
@@ -203,14 +206,25 @@ func _unhandled_input(event: InputEvent) -> void:
 				zoom_by(1.25)
 
 
+func face_direction(direction: Vector3, tilt: float) -> void:
+	yaw = atan2(-direction.x, -direction.z)
+	_want_yaw = yaw
+	_walk_pitch = tilt
+	_mount = null
+
+
+func _at_eye() -> bool:
+	return mode == "first" or player.busy in ["view", "sleep"]
+
+
 func _walk_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mm := event as InputEventMouseMotion
 		var s := 0.0035
 		yaw -= mm.relative.x * s
 		_want_yaw = yaw
-		var lo := -1.35 if mode == "first" else -0.5
-		_walk_pitch = clampf(_walk_pitch + mm.relative.y * s * (-1.0 if mode == "first" else 1.0), lo, 1.3)
+		var lo := -1.35 if _at_eye() else -0.5
+		_walk_pitch = clampf(_walk_pitch + mm.relative.y * s * (-1.0 if _at_eye() else 1.0), lo, 1.3)
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		var mb := event as InputEventMouseButton
 		match mb.button_index:
@@ -235,7 +249,18 @@ func _walk_process() -> void:
 	if Input.mouse_mode != m:
 		Input.mouse_mode = m
 	target = player.position
-	if mode == "first" or player.busy == "view" or player.busy == "sleep":
+	var mount: Node3D = player.riding if is_instance_valid(player.riding) else player.balloon
+	if is_instance_valid(mount):
+		# The forward axis is unambiguous even through a half-turn.
+		var angle := atan2(mount.global_transform.basis.z.x, mount.global_transform.basis.z.z)
+		if mount == _mount:
+			yaw += angle_difference(_mount_yaw, angle)
+			_want_yaw = yaw
+		_mount_yaw = angle
+	_mount = mount
+	var inside := _at_eye()
+	camera.near = 0.1 if inside else 0.3
+	if inside:
 		camera.position = player.eye()
 		camera.rotation = Vector3(_walk_pitch, yaw, 0)
 		return
