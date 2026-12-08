@@ -519,7 +519,7 @@ func _process_tranq(d: Dinosaur, dt: float) -> void:
 			if _timer <= 0.0:
 				d.tranquilize(90.0)
 				Game.charge(Game.TRANQ_COST, "Staff work")
-				Game.post("%s has been tranquilized." % d.display_name, "good")
+				Game.post("%s has been tranquilized." % d.display_name, "good", true)
 				phase = "decide"
 		"decide":
 			if bool(job.get("manual", false)) or not d.loose:

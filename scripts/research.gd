@@ -221,7 +221,7 @@ func send(site: String) -> bool:
 		return false
 	var total := float(info["days"]) * Game.DAY_LENGTH
 	expeditions.append({"site": site, "left": total, "total": total})
-	Game.post("A dig team has left for %s." % info["name"])
+	Game.post("A dig team has left for %s." % info["name"], "info", true)
 	return true
 
 
@@ -372,7 +372,7 @@ func start_project(id: String) -> bool:
 		project = {"id": id, "left": total, "total": total}
 	else:
 		project2 = {"id": id, "left": total, "total": total}
-	Game.post("Work has started on %s." % info["name"])
+	Game.post("Work has started on %s." % info["name"], "info", true)
 	return true
 
 
@@ -438,7 +438,7 @@ func start_study(id: String) -> bool:
 		return false
 	var total := float(info["days"]) * Game.DAY_LENGTH
 	study = {"id": id, "left": total, "total": total}
-	Game.post("The paleontologists have started on %s." % info["name"])
+	Game.post("The paleontologists have started on %s." % info["name"], "info", true)
 	return true
 
 
@@ -484,7 +484,7 @@ func hatch(sp: String) -> bool:
 	if not Game.spend(int(Game.SPECIES[sp]["cost"]), "Dinosaurs"):
 		return false
 	eggs.append({"species": sp, "left": Game.INCUBATION, "total": Game.INCUBATION})
-	Game.post("A%s egg is incubating." % Advisor.an(String(Game.SPECIES[sp]["name"])).substr(1))
+	Game.post("A%s egg is incubating." % Advisor.an(String(Game.SPECIES[sp]["name"])).substr(1), "info", true)
 	return true
 
 

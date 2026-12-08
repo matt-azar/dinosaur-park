@@ -156,7 +156,7 @@ func _do(a: Dictionary) -> bool:
 			var d := _dino(int(a["dino"]))
 			if d == null or not st.request_treat(d):
 				return false
-			Game.post("A ranger has been sent to treat %s." % d.display_name)
+			Game.post("A ranger has been sent to treat %s." % d.display_name, "info", true)
 			return true
 	return false
 

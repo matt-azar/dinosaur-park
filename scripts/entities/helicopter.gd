@@ -324,7 +324,7 @@ func _work_tranq(dt: float) -> void:
 				d.tranquilize(90.0)
 				darted += 1
 				Game.charge(Game.TRANQ_COST, "Staff work")
-				Game.post("%s has been darted from the helicopter." % d.display_name, "good")
+				Game.post("%s has been darted from the helicopter." % d.display_name, "good", true)
 				phase = "decide"
 		"decide":
 			# A ranger jeep already on the way does the carrying; with nowhere safe

@@ -278,7 +278,7 @@ func request_tranq(d: Dinosaur) -> void:
 		return
 	if not manual_tranq.has(d):
 		manual_tranq.append(d)
-		Game.post("A ranger has been sent to tranquilize %s." % d.display_name)
+		Game.post("A ranger has been sent to tranquilize %s." % d.display_name, "info", true)
 
 
 ## Tiles other cleaners are already heading for.
