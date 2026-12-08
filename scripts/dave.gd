@@ -55,6 +55,13 @@ var _q := ""    # the question being answered (for varying the wording)
 
 
 ## {"q", "text", "show", "advice", "intent", "conf", "sure"}.
+## Wordings that ask what the park has, and wordings that ask how to get it.
+const HAVE_CUES := ["do we have", "do i have", "does the park have", "have we got", "have i got", "weve got", "we have", "is there", "are there",
+	"how many", "do we own", "do i own", "have we built", "have i built", "did we build", "did i build", "got any", "in the park", "already"]
+const HOW_TO_CUES := ["unlock", "unlocked", "locked", "research", "researched", "available", "how do", "how can", "why", "can we", "can i", "could we", "could i",
+	"should we", "should i", "need", "cost", "costs"]
+
+
 func answer(text: String) -> Dictionary:
 	_q = text.strip_edges()
 	var c := brain.classify(_q)
@@ -74,6 +81,10 @@ func answer(text: String) -> Dictionary:
 			follow_up = false
 	if follow_up:
 		intent = last_intent   # "and the raptors?"
+	elif String(q["building"]) != "" and (intent in ["unlock", "other"] or float(c["conf"]) < brain.threshold) and _asks_if_we_have(c["words"]):
+		# "Do we have any maintenance workshops?" is about the park as it
+		# stands, whatever the classifier made of the building's name.
+		intent = "buildings"
 	elif float(c["conf"]) < brain.threshold or intent == "other":
 		out["sure"] = false
 		out["intent"] = "other"
@@ -85,6 +96,20 @@ func answer(text: String) -> Dictionary:
 	if not intent in ["hello", "thanks", "who", "help"]:
 		last_intent = intent
 	return out
+
+
+## True if the question asks whether (or how many of) something is in the
+## park ("do we have", "is there", "how many", "have we built"...), and not
+## how to get it ("how do I unlock", "why can't I build", "can we build").
+func _asks_if_we_have(words: Variant) -> bool:
+	var s := " " + " ".join(PackedStringArray(words)) + " "
+	for cue: String in HOW_TO_CUES:
+		if s.contains(" " + cue + " "):
+			return false
+	for cue: String in HAVE_CUES:
+		if s.contains(" " + cue + " "):
+			return true
+	return false
 
 
 func _unsure(c: Dictionary) -> String:
@@ -168,7 +193,7 @@ func _advice(prefixes: Array) -> String:
 func _paula() -> String:
 	if Game.paleo == null:
 		return ""
-	return " That's from %s, our head paleontologist: I put it to her for you. Her own advice is in the Research window." % Game.paleo.ensure_name()
+	return " That's from %s, our head paleontologist: I put it to her for you. Her own advice is in the Paleontology window." % Game.paleo.ensure_name()
 
 
 func _advice_text(id: String) -> String:
@@ -251,7 +276,7 @@ func _project_state(id: String) -> String:
 	var r := Game.research
 	if r.unlocked.has(id):
 		return "done"
-	if not r.project.is_empty() and String(r.project["id"]) == id:
+	if not r.running_project(id).is_empty():
 		return "running"
 	var problem := r.project_problem(id)
 	return "ready" if problem == "" else problem
@@ -265,10 +290,11 @@ func _project_line(id: String) -> String:
 		"done":
 			return "%s is done: it gave us %s." % [info["name"], gives]
 		"running":
-			var left := float(r.project["left"])
-			return "%s is under way, %d%% done, about %s to go. It gives us %s." % [info["name"], _pct(1.0 - left / maxf(1.0, float(r.project["total"]))), _time(left), gives]
+			var run := r.running_project(id)
+			var left := float(run["left"])
+			return "%s is under way, %d%% done, about %s to go. It gives us %s." % [info["name"], _pct(1.0 - left / maxf(1.0, float(run["total"]))), _time(left), gives]
 		"ready":
-			return "%s costs %s and takes about %s; it gives us %s. We can start it now (Research window)." % [info["name"], _m(int(info["cost"])), _time(float(info["days"]) * Game.DAY_LENGTH), gives]
+			return "%s costs %s and takes about %s; it gives us %s. We can start it now (Engineering window)." % [info["name"], _m(int(info["cost"])), _time(float(info["days"]) * Game.DAY_LENGTH), gives]
 	return "%s costs %s and takes about %s; it gives us %s. We can't start it yet: %s" % [info["name"], _m(int(info["cost"])), _time(float(info["days"]) * Game.DAY_LENGTH), gives, _project_state(id).to_lower()]
 
 
@@ -519,7 +545,7 @@ func _a_dinos(q: Dictionary) -> Dictionary:
 	for d in _alive():
 		counts[d.species] = int(counts.get(d.species, 0)) + 1
 	if counts.is_empty():
-		return _say("We have no dinosaurs yet. Send a dig team for fossils, let a Fossil Lab work on them, then hatch eggs in a Hatchery (Research window).", {"window": "research"})
+		return _say("We have no dinosaurs yet. Send a dig team for fossils, let a Fossil Lab work on them, then hatch eggs in a Hatchery (Paleontology window for the digs, Dinosaurs window for the eggs).", {"window": "research"})
 	var rows: Array[String] = []
 	var missing: Array[String] = []
 	for key: String in Game.SPECIES:
@@ -753,7 +779,7 @@ func _a_needs(q: Dictionary) -> Dictionary:
 
 func _a_research(q: Dictionary) -> Dictionary:
 	var r := Game.research
-	var show := {"window": "research"}
+	var show := {"window": "engineering"}
 	if String(q["tech"]) != "":
 		var id := String(q["tech"])
 		return _say("%s %s" % [String(Game.TECH[id]["desc"]), _project_line(id)], show)
@@ -768,10 +794,12 @@ func _a_research(q: Dictionary) -> Dictionary:
 	var text := ""
 	if not r.project.is_empty():
 		text = _project_line(String(r.project["id"]))
+		if not r.project2.is_empty():
+			text += " " + _project_line(String(r.project2["id"]))
 	else:
 		text = "Nothing is being developed at the moment."
 	text += " %d of %d projects are done." % [done, Game.TECH.size()]
-	if r.project.is_empty():
+	if r.project_slot_free():
 		if not ready.is_empty():
 			text += " We could start: %s." % _join(ready)
 		elif done < Game.TECH.size():
@@ -782,7 +810,7 @@ func _a_research(q: Dictionary) -> Dictionary:
 
 func _a_unlock(q: Dictionary) -> Dictionary:
 	var key := String(q["building"])
-	var show := {"window": "research"}
+	var show := {"window": "engineering"}
 	if key == "" and String(q["tech"]) != "":
 		return _a_research(q)
 	if key == "":
@@ -792,11 +820,16 @@ func _a_unlock(q: Dictionary) -> Dictionary:
 				locked += 1
 		if locked == 0:
 			return _say("Everything is unlocked: it's all in the build bar.")
-		return _say("Buildings are unlocked by park development projects in the Research window, one at a time, each for a fee. %d of %d are still to do. Tell me which building you're after and I'll say which project it needs." % [locked, Game.TECH.size()], show)
+		return _say("Buildings are unlocked by park development projects in the Engineering window, one at a time, each for a fee. %d of %d are still to do. Tell me which building you're after and I'll say which project it needs." % [locked, Game.TECH.size()], show)
 	var what := _name_of(key)
 	var id := Game.tech_for(key)
 	if id == "" or Game.research.unlocked.has(id):
 		var tool: Array = ["building", key] if Game.BUILDINGS.has(key) else []
+		var mine := _of_type(key) if Game.BUILDINGS.has(key) else ([] as Array[Building])
+		if not mine.is_empty():
+			# Already built: say so, and where, before how to build another.
+			return _say("We already have %s. %s %s, so you can build more from the build bar." % [_n(mine.size(), what, what.trim_suffix("s") + "s"), what,
+				"needs no research" if id == "" else "is unlocked (%s is done)" % Game.TECH[id]["name"]], {"cell": mine[0].origin})
 		return _say("%s %s: you can build it now from the build bar%s." % [what, "needs no research" if id == "" else "is unlocked (%s is done)" % Game.TECH[id]["name"],
 			"" if id != "" or key != "entrance" else " (it's the first thing a new park places)"], {"tool": tool} if not tool.is_empty() else {})
 	return _say("%s comes with the %s project. %s" % [what, Game.TECH[id]["name"], _project_line(id)], show, _advice(["research:" + id]))
@@ -874,7 +907,7 @@ func _a_genome(q: Dictionary) -> Dictionary:
 		if eggs > 0:
 			text += " %s in the hatchery." % _n(eggs, "egg is", "eggs are")
 		if r.ready_count(sp) > 0:
-			text += " %s waiting to be released (Research window, Release)." % _n(r.ready_count(sp), "hatchling is", "hatchlings are")
+			text += " %s waiting to be released (Dinosaurs window, Release)." % _n(r.ready_count(sp), "hatchling is", "hatchlings are")
 		return _say(text, show, _advice(["hatch:" + sp, "release:" + sp]))
 	var can: Array[String] = []
 	var part: Array[String] = []
@@ -966,7 +999,7 @@ func _a_buildings(q: Dictionary) -> Dictionary:
 			var id := Game.tech_for(type)
 			var locked := id != "" and not Game.research.unlocked.has(id)
 			return _say("We have no %s.%s" % [_name_of(type), (" It needs the %s project first." % Game.TECH[id]["name"]) if locked else " It costs %s to build." % _m(int(Game.BUILDINGS[type]["cost"]))],
-				{"window": "research"} if locked else {"tool": ["building", type]})
+				{"window": "engineering"} if locked else {"tool": ["building", type]})
 		var down := 0
 		for b in mine:
 			if b.broken:
@@ -1132,8 +1165,8 @@ func _a_how_care(q: Dictionary) -> Dictionary:
 
 
 func _a_how_newdinos(_q2: Dictionary) -> Dictionary:
-	return _say("Four steps, all in the Research window. One: send a dig team to a site; it comes back with fossils (only Ashfall is known at first: the head paleontologist's surveys open the others). Two: a Fossil Lab turns each fossil into genome for its species. "
-		+ "Three: at %d%% genome the paleontologists study the species' embryology. Four: hatch an egg in a Hatchery (two eggs each) for the species' price; it hatches in about %s. Then press Release and right-click inside an enclosure. Studies run one at a time, faster with more labs (up to %d), and the head paleontologist (%s) advises on all of it." % [
+	return _say("Four steps, the first three in the Paleontology window. One: send a dig team to a site; it comes back with fossils (only Ashfall is known at first: the head paleontologist's surveys open the others). Two: a Fossil Lab turns each fossil into genome for its species. "
+		+ "Three: at %d%% genome the paleontologists study the species' embryology. Four: in the Dinosaurs window, hatch an egg in a Hatchery (two eggs each) for the species' price; it hatches in about %s. Then press Release and right-click inside an enclosure. Studies run one at a time, faster with more labs (up to %d), and the head paleontologist (%s) advises on all of it." % [
 		int(Game.HATCH_GENOME * 100.0), _time(Game.INCUBATION), Research.STUDY_LABS_MAX, Paleontologist.NAME], {"window": "research"})
 
 
@@ -1236,7 +1269,7 @@ func _a_building_info(q: Dictionary) -> Dictionary:
 		text += " It needs the %s project first." % Game.TECH[id]["name"]
 	text += " We have %s." % ("none" if Game.count_buildings_of_type(key) == 0 else str(Game.count_buildings_of_type(key)))
 	var locked := id != "" and not Game.research.unlocked.has(id)
-	return _say(text, {"window": "research"} if locked else {"tool": ["building", key]})
+	return _say(text, {"window": "engineering"} if locked else {"tool": ["building", key]})
 
 
 func _a_how_storms(_q2: Dictionary) -> Dictionary:
@@ -1262,7 +1295,7 @@ func _a_how_save(q: Dictionary) -> Dictionary:
 func _a_how_medical(_q2: Dictionary) -> Dictionary:
 	return _say(("Now and then a guest collapses, more often after a fright from a loose dinosaur, and one a dinosaur strikes is usually badly hurt, not killed. He has to be reached in time: "
 		+ "helped into a clinic close by, treated by a First Aid Clinic's paramedic (within about %d m), or flown out by an Emergency Helipad's air ambulance, which reaches anywhere. "
-		+ "If nobody comes, he and everyone who saw it think much the worse of the park.") % int(Medical.CLINIC_REACH), {"tool": ["building", "first_aid"]} if Game.research.is_unlocked("first_aid") else {"window": "research"})
+		+ "If nobody comes, he and everyone who saw it think much the worse of the park.") % int(Medical.CLINIC_REACH), {"tool": ["building", "first_aid"]} if Game.research.is_unlocked("first_aid") else {"window": "engineering"})
 
 
 # --- Small talk --------------------------------------------------------------

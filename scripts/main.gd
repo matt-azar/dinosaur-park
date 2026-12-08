@@ -31,8 +31,8 @@ extends Node3D
 ##   --bench             print how long the map-wide rebuilds take (regions, trees, fences, graphs)
 ##   --drypen            with --demo: no pond in the predator pen (thirst warnings)
 ##   --move-entrance     with --demo: move the entrance to the west side
-##   --window=NAME       open a panel at start: feedback, finances, dinos, research or menu
-##   --scrolltest        scroll the Research window to the bottom and check it stays there through refreshes
+##   --window=NAME       open a panel at start: feedback, finances, dinos, research (Paleontology), engineering or menu
+##   --scrolltest        scroll the Paleontology window to the bottom and check it stays there through refreshes
 ##   --load=SLOT         load a saved park at start (slot1, slot2, slot3, quick, test): for testing against a real park
 ##   --rocks             every rock shape in every size and paths one to four wide near the landing (prints where)
 ##   --bridges           builds a footbridge and a road bridge near the landing (prints where)
@@ -47,6 +47,7 @@ extends Node3D
 ##   --roadtest          with --demo: ranger routes keep to the service road
 ##   --fencetest         with --demo: a Tyrannosaurus breaks ordinary fence but not high-security fence
 ##   --brushtest         check the mouse wheel resizes an area tool's brush instead of zooming
+##   --rdtest            a new park: one development project at a time, two with an R&D Workshop
 ##   --soundtest         load and play every sound through Audio's pools, check voice limits and sound settings
 ##   --speechtest        with --demo: every spoken line has its clips, guests and staff speak when talked to, the manager's headlines
 ##   --mute              no sound (also off under --headless and --screenshot)
@@ -160,6 +161,46 @@ func _brush_test() -> void:
 				"PASS" if ok else "FAIL", Game.test_state["a"], Game.test_state["b"], Game.test_state["c"], Game.test_state["d"], e])
 			Game.test_state = {}
 			get_tree().quit()
+
+
+## --rdtest (a new park): one project at a time without an R&D Workshop, two
+## with one; the second waits if the workshop goes; both survive saving.
+func _rd_test() -> void:
+	var r := Game.research
+	var ids: Array[String] = []
+	for id: String in Game.TECH:
+		if (Game.TECH[id].get("needs", []) as Array).is_empty() and not r.unlocked.has(id):
+			ids.append(id)
+	var fails: Array[String] = []
+	var check := func(what: String, ok: bool) -> void:
+		if not ok:
+			fails.append(what)
+	Game.money = 1000000
+	check.call("three projects to try", ids.size() >= 3)
+	check.call("one slot", r.project_slots() == 1)
+	check.call("first starts", r.start_project(ids[0]))
+	check.call("second refused", not r.start_project(ids[1]) and r.project2.is_empty())
+	var shop := BuildTool.spawn_building("rd_workshop", LANDING + Vector2i(8, 8))
+	check.call("two slots", r.project_slots() == 2 and Game.count_buildings("rd") == 1)
+	check.call("same one refused", not r.start_project(ids[0]))
+	var money := Game.money
+	check.call("second starts and is paid for", r.start_project(ids[1]) and money - Game.money == int(Game.TECH[ids[1]]["cost"]))
+	check.call("third refused", not r.start_project(ids[2]))
+	r.advance(1.0)
+	var saved := r.to_dict()
+	r.from_dict(JSON.parse_string(JSON.stringify(saved)))
+	check.call("both saved", String(r.project.get("id", "")) == ids[0] and String(r.project2.get("id", "")) == ids[1])
+	Game.buildings.erase(shop)
+	var left := float(r.project2["left"])
+	r.advance(1.0)
+	check.call("second waits without the workshop", is_equal_approx(float(r.project2["left"]), left))
+	Game.buildings.append(shop)
+	r.advance(float(r.project["left"]) + 0.1)
+	check.call("first done", r.unlocked.has(ids[0]))
+	r.advance(100000.0)
+	check.call("both done", r.unlocked.has(ids[1]) and r.projects().is_empty() and r.projects_done == 2)
+	print("RDTEST %s%s" % ["PASS" if fails.is_empty() else "FAIL", "" if fails.is_empty() else ": " + ", ".join(fails)])
+	get_tree().quit()
 
 
 ## The nearest straight crossing (land, 4-30 cells of water, land) to `near`
@@ -1274,6 +1315,8 @@ func _process(delta: float) -> void:
 		_scroll_test()
 	if _args.has("brushtest"):
 		_brush_test()
+	if _args.has("rdtest") and _frame == 20:
+		_rd_test()
 	if _args.has("fencetest"):
 		_fence_test()
 	if _args.has("roadtest") and _frame == 30:
@@ -2477,6 +2520,8 @@ func _checksum() -> String:
 		if map.edge_kind(e) == ParkMap.FENCE_HIGH:
 			high += 1
 	var project := "-" if Game.research.project.is_empty() else "%s:%.1f" % [Game.research.project["id"], float(Game.research.project["left"])]
+	if not Game.research.project2.is_empty():
+		project += "+%s:%.1f" % [Game.research.project2["id"], float(Game.research.project2["left"])]
 	var study := "-" if Game.research.study.is_empty() else "%s:%.1f" % [Game.research.study["id"], float(Game.research.study["left"])]
 	return "habits=%d " % "|".join(habits).hash() + _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d" % [
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),

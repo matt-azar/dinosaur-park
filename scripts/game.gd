@@ -167,12 +167,12 @@ const BUILDINGS := {
 	},
 	# Medical care (guests' emergencies: see Medical).
 	"first_aid": {
-		"name": "First Aid Clinic", "kind": "clinic", "serves": "first_aid", "salaries": 700,
+		"name": "First Aid Clinic", "kind": "clinic", "serves": "first_aid", "salaries": 350,
 		"cost": 4000, "upkeep": 200, "size": Vector2i(3, 2), "color": Color(0.2, 0.55, 0.38),
 		"desc": "A paramedic in a buggy treats guests who are taken ill or hurt within about 180 m, and brings serious cases back here; guests close by are helped in on foot. Without help in time, guests think much the worse of the park. Must touch a path.",
 	},
 	"helipad": {
-		"name": "Emergency Helipad", "kind": "helipad", "salaries": 1800,
+		"name": "Emergency Helipad", "kind": "helipad", "salaries": 400,
 		"cost": 22000, "upkeep": 500, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
 		"desc": "An air ambulance with a ranger aboard. It flies seriously ill or injured guests to your First Aid Clinic (or to the mainland), reaching anywhere in the park in moments, and between emergencies flies to loose dinosaurs far faster than a jeep: the ranger darts them from the air and it lifts them home.",
 	},
@@ -280,18 +280,23 @@ const BUILDINGS := {
 		"cost": 10000, "upkeep": 800, "size": Vector2i(2, 2), "color": Color(0.85, 0.85, 0.7),
 		"desc": "Incubates dinosaur eggs, two at a time.",
 	},
+	"rd_workshop": {
+		"name": "R&D Workshop", "kind": "rd", "unique": true,
+		"cost": 18000, "upkeep": 800, "size": Vector2i(3, 2), "color": Color(0.2, 0.5, 0.62),
+		"desc": "A second engineering team: with it two park development projects run at once (Engineering window). One per park.",
+	},
 	"ranger_station": {
-		"name": "Ranger Station", "kind": "ranger", "salaries": 1000,
+		"name": "Ranger Station", "kind": "ranger", "salaries": 400,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.3),
 		"desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones.",
 	},
 	"cleaning_hut": {
-		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 600,
+		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 160,
 		"cost": 2000, "upkeep": 100, "size": Vector2i(2, 2), "color": Color(0.35, 0.6, 0.85),
 		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner looks after 45 more; beyond that litter builds up and upsets guests. Must touch a path.",
 	},
 	"bus_depot": {
-		"name": "Bus Depot", "kind": "bus_depot", "salaries": 800,
+		"name": "Bus Depot", "kind": "bus_depot", "salaries": 120,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(4, 2), "color": Color(0.2, 0.45, 0.75),
 		"desc": "Houses a park bus that runs round your Bus Stops in turn (build at least two), so guests can reach the far side of a big park. Must touch a road.",
 	},
@@ -301,17 +306,17 @@ const BUILDINGS := {
 		"desc": "Where guests catch the park bus. Build two or more, each touching both a path and a road, and a Bus Depot. Guests take the bus when it saves them a long walk.",
 	},
 	"maintenance": {
-		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 1200,
+		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 300,
 		"cost": 5000, "upkeep": 300, "size": Vector2i(3, 2), "color": Color(0.85, 0.55, 0.15),
 		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours.",
 	},
 	"landscaping_shed": {
-		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 480,
+		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 160,
 		"cost": 2500, "upkeep": 120, "size": Vector2i(2, 2), "color": Color(0.36, 0.56, 0.26),
 		"desc": "Two landscapers mow the grass beside the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Must touch a path.",
 	},
 	"guest_office": {
-		"name": "Guest Services Office", "kind": "guest_services", "salaries": 600,
+		"name": "Guest Services Office", "kind": "guest_services", "salaries": 200,
 		"cost": 3000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
 		"desc": "Two staff ask guests about their visit and write the Feedback report: what guests think and where the park loses stars. Without one you only see the rating. Must touch a path.",
 	},

@@ -142,6 +142,18 @@ func _ask_test() -> void:
 	_check("takes a follow-up", String(a["intent"]) == "dinos" and String(a["text"]).contains("Deinonychus"), String(a["text"]))
 	a = m.ask("How many cleaners do we have?")
 	_check("counts staff", String(a["intent"]) == "staff" and String(a["text"]).contains("%d of the %d" % [Game.staff.employed("cleaning"), Game.staff.capacity("cleaning")]) or Game.staff.capacity("cleaning") == 0, String(a["text"]))
+	# "Do we have X" is answered from what is built, not from what is unlocked.
+	if Game.count_buildings_of_type("maintenance") == 0:
+		main._place_near("maintenance", Game.map.entrance_cell + Vector2i(6, 8), 40)
+	a = m.ask("Do we have any maintenance workshops in the park?")
+	_print_answer(a)
+	_check("says what we have built", String(a["intent"]) == "buildings" and String(a["text"]).begins_with("We have %d Maintenance Workshop" % Game.count_buildings_of_type("maintenance")) and (a["show"] as Dictionary).has("cell"), String(a["text"]))
+	a = m.ask("Have we got a helipad?")
+	_print_answer(a)
+	_check("and what we have not", String(a["intent"]) == "buildings" and String(a["text"]).begins_with("We have no ") == (Game.count_buildings_of_type("helipad") == 0), String(a["text"]))
+	a = m.ask("How do I unlock the maintenance workshop?")
+	_print_answer(a)
+	_check("how to get one still answers that, noting the one we have", String(a["intent"]) == "unlock" and String(a["text"]).begins_with("We already have"), String(a["text"]))
 	Game.research.unlocked.erase("immersion")
 	a = m.ask("How do I unlock the viewing dome?")
 	_check("knows what unlocks a building", String(a["intent"]) == "unlock" and String(a["text"]).contains("Immersion"), String(a["text"]))

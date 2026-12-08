@@ -30,6 +30,7 @@ var hatchlings: Array[String] = []             # hatchlings waiting to be releas
 var completed := 0           # expeditions finished
 var unlocked := {}           # tech id -> true
 var project := {}            # the running project: {"id", "left", "total"}, or empty
+var project2 := {}           # a second one beside it (needs an R&D Workshop); never set while `project` is empty
 var projects_done := 0
 var studied := {}            # paleontology study id -> true
 var study := {}              # the running study: {"id", "left", "total"}, or empty
@@ -46,7 +47,7 @@ func _ready() -> void:
 
 func to_dict() -> Dictionary:
 	return {"fossils": fossils, "genome": genome, "expeditions": expeditions, "eggs": eggs, "ready": hatchlings, "completed": completed,
-		"unlocked": unlocked.keys(), "project": project, "projects_done": projects_done,
+		"unlocked": unlocked.keys(), "project": project, "project2": project2, "projects_done": projects_done,
 		"studied": studied.keys(), "study": study}
 
 
@@ -75,6 +76,11 @@ func from_dict(d: Dictionary) -> void:
 		unlock_all()
 	var p: Dictionary = d.get("project", {})
 	project = p if Game.TECH.has(String(p.get("id", ""))) else {}
+	var p2: Dictionary = d.get("project2", {})
+	project2 = p2 if Game.TECH.has(String(p2.get("id", ""))) else {}
+	if project.is_empty():
+		project = project2
+		project2 = {}
 	projects_done = int(d.get("projects_done", 0))
 	studied.clear()
 	if d.has("studied"):
@@ -117,11 +123,21 @@ func advance(dt: float) -> void:
 		if float(egg["left"]) <= 0.0:
 			eggs.remove_at(i)
 			hatchlings.append(String(egg["species"]))
-			Game.post("A %s has hatched and is ready to release (Research panel)." % Game.SPECIES[egg["species"]]["name"], "good")
+			Game.post("A %s has hatched and is ready to release (Dinosaurs panel)." % Game.SPECIES[egg["species"]]["name"], "good")
+	# The second project waits if the R&D Workshop has gone.
+	if not project2.is_empty() and project_slots() >= 2:
+		project2["left"] = float(project2["left"]) - dt
+		if float(project2["left"]) <= 0.0:
+			var id2 := String(project2["id"])
+			project2 = {}
+			_finish_project(id2)
 	if not project.is_empty():
 		project["left"] = float(project["left"]) - dt
 		if float(project["left"]) <= 0.0:
-			_finish_project()
+			var id1 := String(project["id"])
+			project = project2
+			project2 = {}
+			_finish_project(id1)
 	if not study.is_empty() and team_at_work():
 		study["left"] = float(study["left"]) - dt * study_rate()
 		if float(study["left"]) <= 0.0:
@@ -293,13 +309,45 @@ func unlock_all() -> void:
 	unlocked_changed.emit()
 
 
+## How many projects may run at once: one, or two with an R&D Workshop.
+func project_slots() -> int:
+	return 2 if Game.count_buildings("rd") > 0 else 1
+
+
+## The projects under way (none, one or two).
+func projects() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if not project.is_empty():
+		out.append(project)
+	if not project2.is_empty():
+		out.append(project2)
+	return out
+
+
+## The running project `id`, or empty.
+func running_project(id: String) -> Dictionary:
+	for p in projects():
+		if String(p["id"]) == id:
+			return p
+	return {}
+
+
+## Whether another project could be started now.
+func project_slot_free() -> bool:
+	return projects().size() < project_slots()
+
+
 ## Why a project can't be started, or "" if it can.
 func project_problem(id: String) -> String:
 	var info: Dictionary = Game.TECH[id]
 	if unlocked.has(id):
 		return "Already done."
-	if not project.is_empty():
-		return "%s is already under way: one project at a time." % Game.TECH[project["id"]]["name"]
+	if not running_project(id).is_empty():
+		return "Already under way."
+	if not project_slot_free():
+		if project_slots() >= 2:
+			return "%s and %s are already under way: two projects at a time." % [Game.TECH[project["id"]]["name"], Game.TECH[project2["id"]]["name"]]
+		return "%s is already under way: one project at a time (two with an R&D Workshop)." % Game.TECH[project["id"]]["name"]
 	var missing: Array[String] = []
 	for need: String in info.get("needs", []):
 		if not unlocked.has(need):
@@ -320,14 +368,15 @@ func start_project(id: String) -> bool:
 	if not Game.spend(int(info["cost"]), "Research"):
 		return false
 	var total := float(info["days"]) * Game.DAY_LENGTH
-	project = {"id": id, "left": total, "total": total}
+	if project.is_empty():
+		project = {"id": id, "left": total, "total": total}
+	else:
+		project2 = {"id": id, "left": total, "total": total}
 	Game.post("Work has started on %s." % info["name"])
 	return true
 
 
-func _finish_project() -> void:
-	var id := String(project["id"])
-	project = {}
+func _finish_project(id: String) -> void:
 	unlocked[id] = true
 	projects_done += 1
 	Game.post("Research complete: %s. You can now build: %s." % [Game.TECH[id]["name"], ", ".join(Game.tech_unlock_names(id))], "good")
