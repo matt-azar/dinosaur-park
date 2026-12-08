@@ -10,7 +10,15 @@ const DIR := "user://saves"
 ## 6: roads are two lanes; older parks' single-width roads are widened on loading.
 ## 7: road bridges are as wide as the road and tour track is two cells; older ones are widened on loading.
 const VERSION := 7
-const SLOTS: Array[String] = ["slot1", "slot2", "slot3", "quick"]
+## Saves the automated tests write (and the copy of a park kept for testing):
+## real files, but not offered in the menu.
+const HIDDEN: Array[String] = ["test", "mtest", "extest", "migrated", "entrancetest", "slottest"]
+## The quick save (F5 / F9): one file, always overwritten.
+const QUICK := "quick"
+## The save this park was loaded from or last saved to ("" = never saved):
+## the menu's one-click Save overwrites it. Set by main when a park is built.
+static var current := ""
+static var _heads := {}   # slot -> [modified time, head]
 
 
 static func path(slot: String) -> String:
@@ -26,7 +34,7 @@ static func collect() -> Dictionary:
 		dinos.append(d.to_dict())
 	return {
 		"version": VERSION,
-		"summary": "Day %d, $%d, %d dinosaurs" % [Game.day, Game.money, Game.alive_dinosaurs()],
+		"summary": "Day %d, $%s, %d dinosaurs" % [Game.day, Hud.thousands(Game.money), Game.alive_dinosaurs()],
 		"cells": Game.terrain.n,
 		"terrain": Marshalls.raw_to_base64(Game.terrain.heights.to_byte_array()),
 		"map": Game.map.to_dict(),
@@ -42,16 +50,160 @@ static func collect() -> Dictionary:
 	}
 
 
-static func save(slot: String) -> bool:
+## Any number of saves may exist: a save is a file, `slot` its name without
+## ".json". `name` is what the player called it; left empty, a save that is
+## overwritten keeps its name. The file's first line is a short head (name,
+## summary, when) so the menu can list many saves without parsing each park.
+static func save(slot: String, name := "") -> bool:
 	DirAccess.make_dir_recursive_absolute(DIR)
+	if name.strip_edges() == "":
+		name = name_of(slot)
+	var data := collect()
+	data["name"] = name
+	data["saved_at"] = int(Time.get_unix_time_from_system())
+	if slot != QUICK and not HIDDEN.has(slot):
+		current = slot
+	data["park_slot"] = current   # a quick save remembers whose park it is
+	var top := {"name": name, "summary": data["summary"], "saved_at": data["saved_at"], "version": VERSION}
 	var f := FileAccess.open(path(slot), FileAccess.WRITE)
 	if f == null:
 		Game.post("Could not write the save file.", "alert")
 		return false
-	f.store_string(JSON.stringify(collect()))
+	f.store_string("{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)])
 	f.close()
-	Game.post("Park saved.", "good")
+	_heads.erase(slot)
+	Game.post("Park saved." if slot == QUICK or HIDDEN.has(slot) else "Park saved as \"%s\"." % name, "good")
 	return true
+
+
+## Saves under a new name in a file of its own; returns its slot ("" if it failed).
+static func save_new(name: String) -> String:
+	name = free_name(name)
+	var slot := new_slot(name)
+	return slot if save(slot, name) else ""
+
+
+## The one-click save: over this park's own save, or a new one the first time.
+static func save_current() -> bool:
+	if current != "" and exists(current):
+		return save(current)
+	return save_new("") != ""
+
+
+static func exists(slot: String) -> bool:
+	return FileAccess.file_exists(path(slot))
+
+
+static func delete(slot: String) -> void:
+	if exists(slot):
+		DirAccess.remove_absolute(path(slot))
+	_heads.erase(slot)
+	if current == slot:
+		current = ""
+
+
+## `name` if no listed save has it, else with the first free number after it
+## ("" gives "My park").
+static func free_name(name: String) -> String:
+	name = name.strip_edges().left(40)
+	if name == "":
+		name = "My park"
+	var taken := {}
+	for h: Dictionary in list():
+		taken[String(h["name"]).to_lower()] = true
+	var out := name
+	var k := 2
+	while taken.has(out.to_lower()):
+		out = "%s %d" % [name, k]
+		k += 1
+	return out
+
+
+## A file name for a new save called `name`, not in use.
+static func new_slot(name: String) -> String:
+	var base := ""
+	for ch in name.to_lower():
+		if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9"):
+			base += ch
+		elif not base.ends_with("-"):
+			base += "-"
+	base = base.trim_prefix("-").trim_suffix("-").left(32)
+	if base == "":
+		base = "save"
+	var slot := base
+	var k := 2
+	while exists(slot) or slot == QUICK or HIDDEN.has(slot):
+		slot = "%s-%d" % [base, k]
+		k += 1
+	return slot
+
+
+## What the menu shows of a save without loading it: {"slot", "name",
+## "summary", "saved_at" (unix time), "version", "ok" (this game can load
+## it)}, or {} if there is no such file or it is not a save.
+static func head(slot: String) -> Dictionary:
+	if not exists(slot):
+		return {}
+	var stamp := FileAccess.get_modified_time(path(slot))
+	if _heads.has(slot) and _heads[slot][0] == stamp:
+		return _heads[slot][1]
+	var top := {}
+	var f := FileAccess.open(path(slot), FileAccess.READ)
+	if f != null:
+		var line := f.get_line()
+		f.close()
+		if line.begins_with("{\"head\":") and line.ends_with(","):
+			var parsed: Variant = JSON.parse_string(line.trim_suffix(",") + "}")
+			if parsed is Dictionary and (parsed as Dictionary).get("head") is Dictionary:
+				top = parsed["head"]
+	if top.is_empty():
+		# A save from before heads: read it all, once.
+		var whole: Variant = JSON.parse_string(FileAccess.get_file_as_string(path(slot)))
+		if not whole is Dictionary or not (whole as Dictionary).has("summary"):
+			_heads[slot] = [stamp, {}]
+			return {}
+		top = {"summary": whole["summary"], "version": whole.get("version", 0)}
+	var version := int(top.get("version", 0))
+	var out := {
+		"slot": slot,
+		"name": String(top.get("name", old_name(slot))),
+		"summary": String(top.get("summary", "")),
+		"saved_at": int(top.get("saved_at", stamp)),
+		"version": version,
+		"ok": version >= 1 and version <= VERSION,
+	}
+	_heads[slot] = [stamp, out]
+	return out
+
+
+## Every save the menu offers, the newest first.
+static func list() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var dir := DirAccess.open(DIR)
+	if dir == null:
+		return out
+	for file in dir.get_files():
+		if not file.ends_with(".json") or HIDDEN.has(file.get_basename()):
+			continue
+		var h := head(file.get_basename())
+		if not h.is_empty():
+			out.append(h)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["saved_at"]) > int(b["saved_at"]) if a["saved_at"] != b["saved_at"] else String(a["slot"]) < String(b["slot"]))
+	return out
+
+
+## When a save was made, in the player's own time: "Today 14:05", "8 Dec 14:05".
+static func when(unix: int) -> String:
+	var bias := int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+	var t := Time.get_datetime_dict_from_unix_time(unix + bias)
+	var now := Time.get_datetime_dict_from_unix_time(int(Time.get_unix_time_from_system()) + bias)
+	var clock := "%02d:%02d" % [t["hour"], t["minute"]]
+	if t["year"] == now["year"] and t["month"] == now["month"] and t["day"] == now["day"]:
+		return "Today %s" % clock
+	var months := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+	var date := "%d %s" % [t["day"], months[int(t["month"]) - 1]]
+	return "%s %s" % [date, clock] if t["year"] == now["year"] else "%s %d" % [date, t["year"]]
 
 
 static func read(slot: String) -> Dictionary:
@@ -61,6 +213,8 @@ static func read(slot: String) -> Dictionary:
 	if not data is Dictionary:
 		return {}
 	var d: Dictionary = data
+	d.erase("head")
+	d["slot"] = slot   # not saved: tells main which save this park is (current)
 	var version := int(d.get("version", 0))
 	if version == 1:
 		_migrate_v1(d)
@@ -159,27 +313,29 @@ static func _migrate_v6(d: Dictionary) -> void:
 	d["version"] = VERSION
 
 
-## One-line description of a slot, or "" if it is empty.
-static func info(slot: String) -> String:
-	return String(read(slot).get("summary", ""))
+## The name a save is shown by: the one it was given, or for the fixed slots
+## of older versions "Slot 1".. and "Quick save".
+static func name_of(slot: String) -> String:
+	var h := head(slot)
+	return String(h["name"]) if not h.is_empty() else old_name(slot)
 
 
-static func slot_name(slot: String) -> String:
-	return "Quick save" if slot == "quick" else "Slot %s" % slot.substr(4)
+static func old_name(slot: String) -> String:
+	if slot == QUICK:
+		return "Quick save"
+	if slot.begins_with("slot") and slot.substr(4).is_valid_int():
+		return "Slot %s" % slot.substr(4)
+	return slot.capitalize()
 
 
 ## The save written last: {"slot", "data"} (the main menu's Continue), or {}.
 static func latest() -> Dictionary:
-	var order: Array[String] = []
-	for slot in SLOTS:
-		if FileAccess.file_exists(path(slot)):
-			order.append(slot)
-	order.sort_custom(func(a: String, b: String) -> bool:
-		return FileAccess.get_modified_time(path(a)) > FileAccess.get_modified_time(path(b)))
-	for slot in order:
-		var data := read(slot)
+	for h: Dictionary in list():
+		if not h["ok"]:
+			continue
+		var data := read(String(h["slot"]))
 		if not data.is_empty():
-			return {"slot": slot, "data": data}
+			return {"slot": h["slot"], "data": data}
 	return {}
 
 

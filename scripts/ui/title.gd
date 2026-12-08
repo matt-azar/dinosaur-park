@@ -259,7 +259,7 @@ func _build_ui() -> void:
 		var b := _entry("Continue", _on_continue)
 		b.name = "Continue"
 		var note := Label.new()
-		note.text = "%s: %s" % [SaveSystem.slot_name(String(_continue["slot"])), _continue["data"].get("summary", "")]
+		note.text = "%s: %s" % [SaveSystem.name_of(String(_continue["slot"])), _continue["data"].get("summary", "")]
 		note.add_theme_font_size_override("font_size", 14)
 		note.add_theme_color_override("font_color", DIM)
 		_buttons.add_child(note)

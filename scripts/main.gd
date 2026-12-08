@@ -73,6 +73,8 @@ extends Node3D
 ##   --entrancetest      with --demo: the Welcome Center, a second entrance bought and opened, guests through both, an old entrance grown backward
 ##   --hotkeytest        build-tool hotkeys: R rotates while placing, else picks the Road tool; walk-mode R toggles running
 ##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
+##   --slottest          with --demo: named saves are made, listed newest first, overwritten, kept apart and deleted (prints SLOTTEST PASS)
+##   --savebrowser=save|open  with --window=menu: the saves window, for pictures
 ##   --stafftest         with --demo: staff counts change wages and service, survive saving; sandbox grants land in Grants
 ##   --grasstest         with --demo: grass grows, guests mind long grass and neglected gardens, landscapers fix both
 ##   --exercise=ID       start an exercise (scripts/exercises.gd) instead of a new park
@@ -1175,6 +1177,54 @@ func _place_near(type: String, want: Vector2i, radius: int) -> Building:
 	return null
 
 
+## --slottest (with --demo): any number of named saves. Only saves the test
+## makes itself are touched; the player's own are left alone.
+func _slot_test() -> void:
+	var fails: Array[String] = []
+	var check := func(what: String, ok: bool) -> void:
+		if not ok:
+			fails.append(what)
+	var before := SaveSystem.list().size()
+	var was := SaveSystem.current
+	SaveSystem.current = ""
+	check.call("no save yet", SaveSystem.save_current() and SaveSystem.current != "")
+	var first := SaveSystem.current
+	var first_name := SaveSystem.name_of(first)
+	var a := SaveSystem.save_new("Slot Test: Alpha!")
+	var b := SaveSystem.save_new("Slot Test: Alpha!")
+	check.call("two files", a != "" and b != "" and a != b and a != first)
+	check.call("names kept apart", SaveSystem.name_of(a) == "Slot Test: Alpha!" and SaveSystem.name_of(b) == "Slot Test: Alpha! 2")
+	check.call("listed", SaveSystem.list().size() == before + 3)
+	check.call("current is the newest", SaveSystem.current == b)
+	var h := SaveSystem.head(a)
+	var whole := SaveSystem.read(a)
+	check.call("head matches the save", not whole.is_empty() and h["summary"] == whole["summary"] and h["name"] == whole["name"] and h["ok"] and whole["slot"] == a)
+	check.call("loads whole", whole.has("terrain") and whole.has("map") and not whole.has("head"))
+	Game.money += 12345
+	check.call("overwrite", SaveSystem.save(a) and SaveSystem.name_of(a) == "Slot Test: Alpha!" and int(SaveSystem.read(a)["game"]["money"]) == Game.money and SaveSystem.current == a)
+	check.call("one-click saves over this park's save", SaveSystem.save_current() and SaveSystem.list().size() == before + 3)
+	check.call("test saves hidden", SaveSystem.save("slottest") and SaveSystem.current == a and SaveSystem.list().all(func(x: Dictionary) -> bool: return x["slot"] != "slottest"))
+	# A save from before heads (plain JSON) is still listed and loads.
+	var old := SaveSystem.new_slot("slot test old")
+	var plain: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveSystem.path(a)))
+	plain.erase("head")
+	plain.erase("name")
+	var f := FileAccess.open(SaveSystem.path(old), FileAccess.WRITE)
+	f.store_string(JSON.stringify(plain))
+	f.close()
+	check.call("old save listed", SaveSystem.head(old).get("summary", "") == plain["summary"] and not SaveSystem.read(old).is_empty())
+	menu.open(0)
+	menu.open_browser("save")
+	check.call("window lists them", menu._browser_list.get_child_count() == SaveSystem.list().size())
+	menu.close()
+	for slot: String in [first, a, b, old, "slottest"]:
+		SaveSystem.delete(slot)
+	check.call("deleted", SaveSystem.list().size() == before and SaveSystem.current == "" and not SaveSystem.exists(a))
+	SaveSystem.current = was
+	print("SLOTTEST %s" % ("PASS" if fails.is_empty() else "FAIL: " + ", ".join(fails)), "  (first save named \"%s\")" % first_name)
+	get_tree().quit()
+
+
 ## --stafftest (with --demo): laying staff off cuts the wage bill and the
 ## service (fewer jeeps, cleaners, landscapers; staler reports), the day's
 ## salaries match, the counts survive saving, and sandbox money lands in Grants.
@@ -1356,6 +1406,10 @@ func _ready() -> void:
 		save = SaveSystem.read(String(_args["load"]))
 	Game.pending_load = {}
 	_loaded = not save.is_empty()
+	var from := String(save.get("slot", ""))
+	if from == SaveSystem.QUICK:
+		from = String(save.get("park_slot", ""))
+	SaveSystem.current = "" if SaveSystem.HIDDEN.has(from) else from
 	# The loading screen (scripts/ui/loading_screen.gd). A staged load draws a
 	# frame between the stages below; until it is done this node and its
 	# children do not process, so `_frame` counts from a finished park.
@@ -1471,6 +1525,8 @@ func _ready() -> void:
 	if _args.has("window"):
 		if _args["window"] == "menu":
 			menu.open.call_deferred(int(_args.get("menutab", "0")))
+			if _args.has("savebrowser"):
+				menu.open_browser.call_deferred(String(_args["savebrowser"]))
 		else:
 			hud.open_window.call_deferred(String(_args["window"]))
 	_add_selection_ring()
@@ -1766,6 +1822,8 @@ func _process(delta: float) -> void:
 		_bus_fit()
 	if _args.has("stafftest"):
 		_staff_test()
+	if _args.has("slottest") and _frame == 20:
+		_slot_test()
 	if _args.has("grasstest"):
 		_grass_test()
 	if _args.has("fenceinspect") and _frame == 20:
@@ -1853,9 +1911,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F3:
 				Settings.set_value("show_stats", not Settings.show_stats)
 			KEY_F5:
-				SaveSystem.save("quick")
+				SaveSystem.save(SaveSystem.QUICK)
 			KEY_F9:
-				SaveSystem.load_slot("quick", get_tree())
+				SaveSystem.load_slot(SaveSystem.QUICK, get_tree())
 
 
 # --- World setup -------------------------------------------------------------
