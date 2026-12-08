@@ -9,6 +9,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+from skin_mask import bake as bake_skin_mask
 from scipy.ndimage import distance_transform_edt
 from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
@@ -157,6 +159,7 @@ def pack(source, dest, slot):
     shirt = (1-smooth(neck-.06*h,neck,y))*smooth(hip-.02*h,hip+.07*h,y)*(1-skin)
     pants = smooth(.09*h,.18*h,y)*(1-smooth(hip-.02*h,hip+.07*h,y))*(1-skin)*(1-arm)
     masks = np.column_stack((shirt*(slot<12),pants*(slot<12),skin,pivot/2))
+    bake_skin_mask(dest / (source.stem + '_skin.png'), albedo, pos, uv, idx, limb, slot)
     records=np.column_stack((pos,n,uv,limb+weight*.25,bend,masks,rgb))
     output={'vertices':records.round(6).tolist(),'indices':idx.reshape(-1,3)[:,::-1].ravel().tolist()}
     source.with_suffix('.json').write_text(json.dumps(output,separators=(',',':')))

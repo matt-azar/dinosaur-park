@@ -52,9 +52,13 @@ func _process(delta: float) -> void:
 		_next_party = Party.roll()
 	while _spawn_acc >= (_next_party["ages"] as Array).size():
 		var n := (_next_party["ages"] as Array).size()
+		# Let the next group wait together. Rerolling at a nearly full gate
+		# preferentially admits lone adults and turns families away.
+		if Game.day_visitors() + n > int(r["cap"]):
+			_spawn_acc = n
+			break
 		_spawn_acc -= n
-		if Game.day_visitors() + n <= int(r["cap"]):
-			spawn_party(_next_party)
+		spawn_party(_next_party)
 		_next_party = Party.roll()
 
 
@@ -149,7 +153,7 @@ static func spawn_party(info: Dictionary) -> Party:
 	var gate: Vector2i = gates[randi() % gates.size()] if not gates.is_empty() else Game.map.entrance_cell
 	for who in people:
 		var v := Visitor.new()
-		v.setup(gate, Game.next_visitor_number(), who["age"], who["surname"], from, who["sex"])
+		v.setup(gate, Game.next_visitor_number(), who["age"], who["surname"], from, who["sex"], who["background"])
 		v.party = party
 		party.members.append(v)
 		if party.leader == null:

@@ -6,26 +6,27 @@ extends RefCounted
 ## group's money; the others follow a step behind and do what the leader does.
 ## Each member still has their own needs, excitement and opinion of the park.
 
-## [share, kind, ages]. "Adult" may be a senior for people on their own.
-## An estimate of a theme park's gate: mean party about 2.7, a third children.
+## [relative frequency per party, kind, ages]. Count individual slots: 696 children,
+## 1,500 adults and 279 seniors per 2,475 guests, matching the 1980 age bands.
 ## Who is who (see `roll` and `cast`): a couple, a pair of seniors, parents and
 ## grandparents are one man and one woman sharing the party's surname, and the
 ## children take it too; friends are any mix and each has their own surname, so
 ## two men or two women together are always friends, never namesakes.
 const KINDS: Array = [
-	[22, "couple", ["Adult", "Adult"]],
-	[20, "family", ["Adult", "Adult", "Child", "Child"]],
-	[16, "family", ["Adult", "Adult", "Child"]],
-	[12, "alone", ["Adult"]],
-	[5, "single_parent", ["Adult", "Child"]],
-	[5, "single_parent", ["Adult", "Child", "Child"]],
-	[6, "seniors", ["Senior", "Senior"]],
-	[5, "family", ["Adult", "Adult", "Child", "Child", "Child"]],
-	[3, "grandparents", ["Senior", "Senior", "Child"]],
-	[3, "friends", ["Adult", "Adult"]],
-	[1, "friends", ["Senior", "Senior"]],
-	[1, "friends", ["Adult", "Adult", "Adult"]],
-	[1, "friends", ["Adult", "Adult", "Adult", "Adult"]],
+	[226, "couple", ["Adult", "Adult"]],
+	[149, "family", ["Adult", "Adult", "Child", "Child"]],
+	[166, "family", ["Adult", "Adult", "Child"]],
+	[128, "alone", ["Adult"]],
+	[46, "single_parent", ["Adult", "Child"]],
+	[38, "single_parent", ["Adult", "Child", "Child"]],
+	[67, "seniors", ["Senior", "Senior"]],
+	[27, "family", ["Adult", "Adult", "Child", "Child", "Child"]],
+	[29, "grandparents", ["Senior", "Senior", "Child"]],
+	[34, "friends", ["Adult", "Adult"]],
+	[22, "friends", ["Senior", "Senior"]],
+	[12, "friends", ["Adult", "Adult", "Adult"]],
+	[12, "friends", ["Adult", "Adult", "Adult", "Adult"]],
+	[43, "alone", ["Senior"]],
 ]
 ## Kinds whose first two members are a pair: one man, one woman.
 const PAIRED: Array[String] = ["couple", "seniors", "family", "grandparents"]
@@ -34,6 +35,24 @@ const SLOTS: Array[Vector3] = [
 	Vector3(0.55, 0, -0.55), Vector3(-0.55, 0, -0.55), Vector3(0.0, 0, -1.1),
 	Vector3(0.55, 0, -1.6), Vector3(-0.55, 0, -1.6),
 ]
+
+## Match each age group's sex ratio after accounting for the paired slots.
+static var _unpaired_male := _unpaired_chances()
+
+static func _unpaired_chances() -> Dictionary:
+	var total := {"Child": 0, "Adult": 0, "Senior": 0}
+	var paired := total.duplicate()
+	for entry: Array in KINDS:
+		var ages: Array = entry[2]
+		for i in ages.size():
+			total[ages[i]] += entry[0]
+			if i < 2 and PAIRED.has(entry[1]):
+				paired[ages[i]] += entry[0]
+	var chances := {}
+	for age: String in total:
+		chances[age] = (total[age] * NpcProfile.MALE_SHARE[age] - paired[age] * 0.5) / (total[age] - paired[age])
+	return chances
+
 
 var members: Array[Visitor] = []
 var leader: Visitor = null
@@ -56,36 +75,46 @@ static func roll() -> Dictionary:
 			kind = k[1]
 			ages.assign(k[2])
 			break
-	if kind == "alone" and randf() < 0.2:
-		ages = ["Senior"]
 	var sexes: Array[String] = []
 	for i in ages.size():
-		sexes.append("m" if randf() < 0.5 else "f")
-	if PAIRED.has(kind):
-		# The pair: one of each, either may lead.
-		sexes[1] = "f" if sexes[0] == "m" else "m"
+		if PAIRED.has(kind) and i < 2:
+			if i == 0:
+				sexes.append("m" if randf() < 0.5 else "f")
+			else:
+				sexes.append("f" if sexes[0] == "m" else "m")
+		else:
+			sexes.append("m" if randf() < _unpaired_male[ages[i]] else "f")
 	return {"kind": kind, "ages": ages, "sexes": sexes}
 
 
-## Who comes in for a rolled party: [{"age", "sex", "surname"}] in order (the
+## Each cast member has an age, sex, surname and background, in order (the
 ## first leads). Everyone shares one surname, except friends, who each have
 ## their own.
 static func cast(info: Dictionary) -> Array[Dictionary]:
-	var names := Visitor.LAST_NAMES
 	var kind := String(info["kind"])
 	var ages: Array = info["ages"]
 	var sexes: Array = info.get("sexes", [])
-	var family := names[randi() % names.size()]
+	var household := NpcProfile.roll_background()
+	var family := NpcProfile.surname(household)
+	var adults: Array[NpcProfile.Background] = []
 	var used := {}
 	var out: Array[Dictionary] = []
 	for i in ages.size():
 		var surname := family
+		var group := household
 		if kind == "friends":
-			surname = names[randi() % names.size()]
+			group = NpcProfile.roll_background()
+			surname = NpcProfile.surname(group)
 			while used.has(surname):
-				surname = names[randi() % names.size()]
+				surname = NpcProfile.surname(group)
 			used[surname] = true
-		out.append({"age": String(ages[i]), "sex": String(sexes[i]) if i < sexes.size() else "", "surname": surname})
+		elif ages[i] == "Child" and not adults.is_empty():
+			group = adults.pick_random()
+		elif i > 0 and randf() < 0.20:
+			group = NpcProfile.roll_background()
+		if ages[i] != "Child":
+			adults.append(group)
+		out.append({"background": group, "age": String(ages[i]), "sex": String(sexes[i]) if i < sexes.size() else "", "surname": surname})
 	return out
 
 

@@ -4,15 +4,17 @@
     "m2": {"model": "am_fenrir", "lang": "en-us", "speed": 1.0, "who": "man"},
     "m3": {"model": "am_puck", "lang": "en-us", "speed": 1.0, "who": "man"},
     "f1": {"model": "af_heart", "lang": "en-us", "speed": 1.0, "who": "woman"},
-    "f2": {"model": "af_bella", "lang": "en-us", "speed": 1.0, "who": "woman (children borrow her, pitched up in the game)"},
+    "f2": {"model": "af_bella", "lang": "en-us", "speed": 1.0, "who": "woman"},
     "f3": {"model": "bf_emma", "lang": "en-gb", "speed": 1.0, "who": "woman"},
     "old_m": {"model": "bm_fable", "lang": "en-gb", "speed": 0.9, "who": "older man"},
     "old_f": {"model": "bf_isabella", "lang": "en-gb", "speed": 0.9, "who": "older woman"},
+    "boy": {"source_voice": "m3", "pitch": 1.54, "resonance": 1.19, "who": "boy"},
+    "girl": {"source_voice": "f2", "pitch": 1.18, "resonance": 1.10, "who": "girl"},
     "dave": {"model": "bm_george", "lang": "en-gb", "speed": 1.05, "who": "Dave, the park manager"},
     "paula": {"model": "af_sarah", "lang": "en-us", "speed": 1.0, "who": "Paula, the head paleontologist"}
   },
   "groups": {
-    "guest": ["m1", "m2", "m3", "f1", "f2", "f3", "old_m", "old_f"],
+    "guest": ["m1", "m2", "m3", "f1", "f2", "f3", "old_m", "old_f", "boy", "girl"],
     "staff": ["m2", "f1"],
     "dave": ["dave"],
     "paula": ["paula"]

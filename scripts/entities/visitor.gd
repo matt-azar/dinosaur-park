@@ -29,23 +29,6 @@ const RUN_SPEED := 3.8
 const VIEW_RANGE := 40.0
 const MAX_NIGHTS := 5
 
-const MALE_NAMES: Array[String] = [
-	"Ben", "Dev", "Femi", "Hugo", "Jonah", "Leo", "Nils", "Pavel", "Sami", "Umar",
-	"Wes", "Yusuf", "Bruno", "Diego", "Farid", "Ivan", "Kai", "Marco", "Omar", "Rafael",
-	"Theo", "Victor", "Zane", "Tomas", "Arjun",
-]
-const FEMALE_NAMES: Array[String] = [
-	"Ada", "Carla", "Elena", "Grace", "Iris", "Kemi", "Maya", "Olivia", "Rosa", "Tara",
-	"Vera", "Xenia", "Zoe", "Amara", "Chloe", "Esme", "Greta", "Hana", "Jade", "Lina",
-	"Nora", "Priya", "Sofia", "Uma", "Yara",
-]
-const LAST_NAMES: Array[String] = [
-	"Abbott", "Baker", "Castillo", "Dubois", "Eriksen", "Fischer", "Garcia", "Hughes", "Ito", "Jensen",
-	"Kowalski", "Lindqvist", "Moreau", "Nakamura", "Okafor", "Petrov", "Quintero", "Rossi", "Silva", "Tanaka",
-	"Ueda", "Varga", "Walsh", "Xu", "Yilmaz", "Zimmer", "Adeyemi", "Byrne", "Costa", "Delgado",
-	"Evans", "Ferreira", "Gupta", "Haddad", "Ibrahim", "Jovanovic", "Kim", "Larsen", "Mensah", "Novak",
-	"O'Neill", "Patel", "Reyes", "Schmidt", "Torres", "Ward", "Young", "Zhang", "Murphy", "Lopez",
-]
 ## Per age group: walking speed, energy drain per second, excitement multiplier,
 ## length-of-visit multiplier, model scale.
 const AGE_TRAITS := {
@@ -66,21 +49,28 @@ const SPEND_CATEGORIES := {
 
 var state := S.PAUSE
 var display_name := ""
-var first_name := ""
+var profile: NpcProfile
+var first_name: String:
+	get: return profile.first_name
 ## Follows the body type (Person.TYPES "build"); picks the first name and pronouns.
-var male := true
+var male: bool:
+	get: return profile.male
 ## The group they came with (null for a guest made on their own, e.g. by a test).
 var party: Party = null
 var age_group := "Adult"
 var origin := "Local"
-var variant := 0
+var variant: int:
+	get: return profile.variant
 var scale_factor := 1.0
+var body_scale: Vector3:
+	get: return Vector3(profile.frame, 1.0, profile.frame) * scale_factor
 var hidden := false      # riding a vehicle or indoors at the resort
 var bob := 0.0           # walking bounce, read by the renderer
 var stride := 0.0        # how far the legs swing (radians), read by the renderer
 var walk_phase := 0.0
 ## Colours: Person palette indices (shirt, trousers, skin, hair).
-var look := Vector4i.ZERO
+var look: Vector4i:
+	get: return profile.look
 var happiness := 0.6
 var parts := {}          # part name -> contribution to happiness
 var thoughts := {}       # thought key -> true
@@ -170,25 +160,17 @@ static var bus_trips := 0
 
 ## `age`, `surname`, `from` and `sex` ("m" or "f") are given for party
 ## members; "" rolls them.
-func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", sex := "") -> void:
+func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", sex := "", group: NpcProfile.Background = null) -> void:
 	came_in = start
-	var roll := randf()
-	age_group = age if age != "" else ("Child" if roll < 0.2 else ("Senior" if roll > 0.85 else "Adult"))
-	var types := Person.types_for(age_group)
-	if sex != "":
-		types = types.filter(func(t: int) -> bool: return String(Person.TYPES[t]["build"]) == sex)
-	variant = types[randi() % types.size()]
-	male = String(Person.TYPES[variant]["build"]) == "m"
-	var names := MALE_NAMES if male else FEMALE_NAMES
-	first_name = names[randi() % names.size()]
-	display_name = "%s %s" % [first_name, surname if surname != "" else LAST_NAMES[randi() % LAST_NAMES.size()]]
+	age_group = age if age != "" else NpcProfile.roll_age()
+	profile = NpcProfile.guest(age_group, sex, group)
+	display_name = "%s %s" % [first_name, surname if surname != "" else NpcProfile.surname(profile.background)]
 	origin = from if from != "" else ("Tourist" if randf() < 0.45 else "Local")
 	var t: Dictionary = AGE_TRAITS[age_group]
 	_speed = t["speed"]
 	_tire = t["tire"]
 	_thrill = t["thrill"]
-	scale_factor = t["scale"]
-	look = Person.random_look(age_group)
+	scale_factor = t["scale"] * profile.height
 	hunger = randf() * 0.35
 	thirst = randf() * 0.3
 	bladder = randf() * 0.3

@@ -97,7 +97,7 @@ func _process(_delta: float) -> void:
 		var o := 0
 		for v: Visitor in group:
 			# rotation.x lays a guest who has collapsed on the ground.
-			var b := (Basis(Vector3.UP, v.rotation.y) * Basis(Vector3.RIGHT, v.rotation.x)).scaled(Vector3.ONE * v.scale_factor)
+			var b := (Basis(Vector3.UP, v.rotation.y) * Basis(Vector3.RIGHT, v.rotation.x)).scaled_local(v.body_scale)
 			var p := v.position
 			# MultiMesh buffer layout: a 3x4 matrix, row by row.
 			buf[o] = b.x.x

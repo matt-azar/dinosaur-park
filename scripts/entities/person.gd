@@ -51,6 +51,7 @@ const TYPES: Array[Dictionary] = [
 	{"mesh": "driver", "age": "Staff", "build": "f", "hair": "ponytail", "hat": "peaked", "outfit": "trousers", "sleeves": "short", "extra": "", "uniform": UNI_DRIVER},
 ]
 ## Cleaners on foot (the uniform comes with the type: the look only gives skin and hair).
+const TYPE_POLO := 0
 const TYPE_STAFF := 12
 const TYPE_CLEANER := 12
 const TYPE_RANGER := 13
@@ -72,32 +73,18 @@ static func meshes() -> Array[ArrayMesh]:
 			var mat := mesh.surface_get_material(0) as ShaderMaterial
 			mat.set_shader_parameter("noise_tex", Tex.clouds())
 			mat.set_shader_parameter("palette", palette())
+			mat.set_shader_parameter("skin_mask", load("res://assets/people/%s_skin.png" % type.mesh))
 			_meshes.append(mesh)
 	return _meshes
 
 
 ## The types worn by an age group ("Child", "Adult", "Senior", "Staff").
-static func types_for(age: String) -> Array[int]:
+static func types_for(age: String, sex := "") -> Array[int]:
 	var out: Array[int] = []
 	for i in TYPES.size():
-		if TYPES[i]["age"] == age:
+		if TYPES[i]["age"] == age and (sex == "" or TYPES[i]["build"] == sex):
 			out.append(i)
 	return out
-
-
-## Random colours for a guest: Vector4i(shirt, pants, skin, hair).
-static func random_look(age: String) -> Vector4i:
-	var hair := randi() % 6
-	if age == "Senior":
-		hair = HAIR_GREY + randi() % 2
-	elif randf() < 0.08:
-		hair = HAIR_GREY
-	return Vector4i(randi() % GUEST_SHIRTS, randi() % PANTS.size(), randi() % SKINS.size(), hair)
-
-
-## A staff member's look (the uniform itself comes with the type).
-static func staff_look() -> Vector4i:
-	return Vector4i(SHIRT_CLEANER, 0, randi() % SKINS.size(), randi() % 6)
 
 
 ## Phase, stride and the four saved palette indices for the crowd shader.
@@ -221,7 +208,7 @@ static func self_test() -> Array[String]:
 			if fmod(entry.x, 1.0) > 0.1:
 				joints[floori(entry.x)] = true
 		var mat := mesh.surface_get_material(0) as ShaderMaterial
-		if not joints.has_all([1, 2, 3, 4, 5]) or mat.get_shader_parameter("albedo_tex") == null:
+		if not joints.has_all([1, 2, 3, 4, 5]) or mat.get_shader_parameter("albedo_tex") == null or mat.get_shader_parameter("skin_mask") == null:
 			out.append("PEOPLE missing joint weights or albedo for %s" % TYPES[i].mesh)
 			ok = false
 		if TYPES[i]["age"] != "Staff":

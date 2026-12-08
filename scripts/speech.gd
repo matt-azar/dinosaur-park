@@ -12,11 +12,9 @@ const MEN: Array[String] = ["m1", "m2", "m3"]
 const WOMEN: Array[String] = ["f1", "f2", "f3"]
 const OLD_MAN := "old_m"
 const OLD_WOMAN := "old_f"
-## Children borrow a light woman's voice played faster and higher (the model
-## has no child voices). 1.0 here makes them sound like her; "" for
-## CHILD_VOICE makes children silent.
-const CHILD_VOICE := "f2"
-const CHILD_PITCH := 1.15
+## Light American-English casts for the two child models.
+const BOY_VOICE := "boy"
+const GIRL_VOICE := "girl"
 const STAFF: Array[String] = ["m2", "f1"]
 const MANAGER := "dave"
 ## The head paleontologist (Paula): her own voice, at interface level like Dave's.
@@ -84,29 +82,33 @@ static func path(voice: String, id: String) -> String:
 	return "%s%s/%s.ogg" % [DIR, voice, id]
 
 
-## A guest always has the same voice: chosen by sex, age group and name.
+## A voice belongs to the individual, including two visitors with the same name.
 static func guest_voice(v: Visitor) -> String:
-	return voice_of(v.male, v.age_group, v.display_name)
+	return voice_of(v.male, v.age_group, v.profile.speaker)
 
 
-static func voice_of(male: bool, age: String, name: String) -> String:
+static func voice_of(male: bool, age: String, speaker: int) -> String:
 	match age:
 		"Child":
-			return CHILD_VOICE
+			return BOY_VOICE if male else GIRL_VOICE
 		"Senior":
-			return OLD_MAN if male else OLD_WOMAN
-	var pool := MEN if male else WOMEN
-	return pool[_hash(name) % pool.size()]
+			# The older casts have British accents. Most seniors draw from the
+			# US recordings, at a more measured pace.
+			if speaker % 8 == 0:
+				return OLD_MAN if male else OLD_WOMAN
+	if male:
+		return MEN[speaker % MEN.size()]
+	# f3 is British. The other adult voices are American English.
+	if speaker % 16 == 0:
+		return WOMEN[2]
+	return WOMEN[speaker % 2]
 
 
-## Playback pitch: a little different for everyone, higher for children.
 static func guest_pitch(v: Visitor) -> float:
-	var wobble := float((_hash(v.display_name) / 7) % 7 - 3) * 0.012
-	return (CHILD_PITCH if v.age_group == "Child" else 1.0) + wobble
-
-
-static func _hash(name: String) -> int:
-	return absi(name.hash())
+	var wobble := float((v.profile.speaker / 17) % 7 - 3) * 0.012
+	if v.age_group == "Senior":
+		return 0.96 + wobble
+	return 1.0 + wobble
 
 
 ## The line for what a guest says when spoken to (`Visitor.speech()`): the
@@ -143,7 +145,8 @@ static func remark(v: Visitor) -> String:
 static func staff_voice(o: Object) -> String:
 	if o is ParkManager:
 		return PALEO if _is_paleo(o) else MANAGER
-	return STAFF[absi(hash(o.get_instance_id())) % STAFF.size()]
+	var profile: NpcProfile = o.get("profile")
+	return STAFF[0] if profile.male else STAFF[1]
 
 
 ## What a member of staff says when the owner stops for a word. `fresh`: the

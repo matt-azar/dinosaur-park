@@ -5,8 +5,8 @@ extends Node3D
 
 const SPEED := 1.7
 const SWEEP_RATE := 0.6   # litter removed per second at the swept tile
-const NAMES: Array[String] = ["Alex", "Bea", "Cole", "Dana", "Eli", "Fran", "Gus", "Hal", "Ines", "Jo", "Kit", "Lou"]
 
+var profile: NpcProfile
 var home: Building
 var display_name := ""
 var status := "Idle"
@@ -24,8 +24,9 @@ var _stride := 0.0
 
 func setup(hut: Building) -> void:
 	home = hut
-	display_name = "Cleaner %s" % NAMES[randi() % NAMES.size()]
-	_body = Person.single(Person.TYPE_STAFF, Vector4i(Person.SHIRT_CLEANER, 0, randi() % Person.SKINS.size(), randi() % 6))
+	profile = NpcProfile.new(Person.TYPE_CLEANER)
+	_body = Person.single(profile.variant, profile.look)
+	display_name = "Cleaner %s" % profile.first_name
 	add_child(_body)
 	var cells := Game.map.access_cells(hut, "visitor")
 	var start := cells[0] if not cells.is_empty() else hut.origin

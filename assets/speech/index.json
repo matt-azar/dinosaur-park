@@ -11,7 +11,9 @@
    "f2",
    "f3",
    "old_m",
-   "old_f"
+   "old_f",
+   "boy",
+   "girl"
   ],
   "paula": [
    "paula"
@@ -153,7 +155,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "driver_hello": {
@@ -175,7 +179,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "greet": {
@@ -189,7 +195,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "hungry": {
@@ -203,7 +211,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "incredible": {
@@ -217,7 +227,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "landscaper_hello": {
@@ -239,7 +251,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "mechanic_hello": {
@@ -261,7 +275,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "paramedic_hello": {
@@ -353,7 +369,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "ranger_hello": {
@@ -375,7 +393,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "scared": {
@@ -389,7 +409,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "services_hello": {
@@ -435,7 +457,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "tired": {
@@ -449,7 +473,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "untidy": {
@@ -463,7 +489,9 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "value": {
@@ -477,15 +505,19 @@
     "f2",
     "f3",
     "old_m",
-    "old_f"
+    "old_f",
+    "boy",
+    "girl"
    ]
   }
  },
  "voices": [
+  "boy",
   "dave",
   "f1",
   "f2",
   "f3",
+  "girl",
   "m1",
   "m2",
   "m3",

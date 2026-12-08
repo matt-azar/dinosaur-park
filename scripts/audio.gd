@@ -1227,7 +1227,7 @@ func speech_test() -> String:
 			bytes += FileAccess.get_file_as_bytes(Speech.path(voice, id)).size()
 	if lines.size() < 30:
 		problems.append("only %d lines in the index" % lines.size())
-	# 2. Every kind of guest has a voice with every guest line; names spread
+	# 2. Every kind of guest has a voice with every guest line; speakers spread
 	# over the voices and one guest keeps the same voice.
 	var guest_lines: Array[String] = []
 	for id: String in lines:
@@ -1237,13 +1237,12 @@ func speech_test() -> String:
 	for age: String in ["Child", "Adult", "Senior"]:
 		for male: bool in [true, false]:
 			for n in 40:
-				var name := "Guest %d Test%d" % [n, n * 7]
-				var voice := Speech.voice_of(male, age, name)
+				var voice := Speech.voice_of(male, age, n)
 				used[voice] = true
-				if voice != Speech.voice_of(male, age, name):
-					problems.append("voice changes for " + name)
+				if voice != Speech.voice_of(male, age, n):
+					problems.append("voice changes for speaker %d" % n)
 				for id in guest_lines:
-					if n == 0 and not Speech.has_line(voice, id):
+					if not Speech.has_line(voice, id):
 						problems.append("%s %s (%s) has no %s" % [age, "man" if male else "woman", voice, id])
 	for v in Game.visitors:
 		if _speech_clip(Speech.guest_voice(v), "greet") == null:
@@ -1322,6 +1321,25 @@ func speech_test() -> String:
 			if not talked_staff:
 				problems.append("talking to staff (\"%s\")" % pl.reply)
 			worker.position = home
+		# Catch name/body/voice regressions even when the two advisers share a class.
+		var staff_cast: Array = Game.staff.walkers() + Game.staff.cleaners + Game.staff.vehicles
+		for employee in staff_cast:
+			var profile: NpcProfile = employee.profile
+			var voice := Speech.staff_voice(employee)
+			var expect := "m2" if profile.male else "f1"
+			if employee is ParkManager and employee.adviser is Manager:
+				expect = Speech.MANAGER
+				if not profile.male:
+					problems.append("Dave has the wrong body")
+			if employee is ParkManager and employee.adviser is Paleontologist:
+				expect = Speech.PALEO
+				if profile.male:
+					problems.append("Paula has the wrong body")
+			if expect != voice:
+				problems.append("staff body %d has voice %s" % [profile.variant, voice])
+			for line in Speech.staff_lines(employee, true):
+				if not Speech.has_line(voice, line):
+					problems.append("missing assigned staff line %s/%s" % [voice, line])
 		# Every kind of staff has its lines in both staff voices.
 		for id: String in ["ranger_hello", "mechanic_hello", "cleaner_hello", "landscaper_hello", "services_hello", "paramedic_hello", "driver_hello", "staff_busy", "staff_thanks", "staff_still"]:
 			for voice in Speech.STAFF:

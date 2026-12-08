@@ -394,10 +394,9 @@ static func _chair(mb: MeshBuilder, p: Vector3, yaw: float, col := WOOD) -> void
 ## Seats are anchored at hip height and standing figures at the soles.
 static func _figure(mb: MeshBuilder, p: Vector3, yaw: float, k: int, seated := false) -> void:
 	var adults := Person.types_for("Adult")
-	var look := Vector4i((k * 5 + 1) % Person.GUEST_SHIRTS, (k * 3 + 2) % Person.PANTS.size(),
-			(k * 2 + 1) % Person.SKINS.size(), (k * 7 + 3) % Person.HAIRS.size())
+	var profile := NpcProfile.new(adults[k % adults.size()])
 	var origin := p - Vector3.UP * 0.89 if seated else p
-	Person.bake(mb, _yaw(origin, yaw), adults[k % adults.size()], look, seated)
+	Person.bake(mb, _yaw(origin, yaw), profile.variant, profile.look, seated)
 
 
 ## A wooden crate.

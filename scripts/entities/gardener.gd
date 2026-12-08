@@ -5,7 +5,6 @@ extends StaffWalker
 ## Grounds block at a time), and tends the gardens (Fountain Gardens and other
 ## "decor" buildings) before they look neglected.
 
-const NAMES: Array[String] = ["Ada", "Bram", "Cora", "Dev", "Edda", "Finn", "Greta", "Hugo", "Iris", "Jory", "Kai", "Lena"]
 ## Cells from the shed a landscaper will work.
 const WORK_RADIUS := 40
 const MOW_TIME := 5.0
@@ -32,8 +31,8 @@ static var _mower_mesh: ArrayMesh
 
 func setup(shed: Building) -> void:
 	home = shed
-	display_name = "Landscaper %s" % NAMES[randi() % NAMES.size()]
-	_make_body(Person.TYPE_RANGER)
+	_make_body(NpcProfile.new(Person.TYPE_RANGER))
+	display_name = "Landscaper %s" % profile.first_name
 	if _mower_mesh == null:
 		_mower_mesh = _make_mower()
 	_mower = MeshInstance3D.new()

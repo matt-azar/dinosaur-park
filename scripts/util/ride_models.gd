@@ -13,6 +13,10 @@ const LINER := Color(0.73, 0.70, 0.60)
 static var _glass: ShaderMaterial
 
 
+const SHUTTLE_DRIVER := Vector3(0.53, 1.30, 2.52)
+const SAFARI_DRIVER := Vector3(0.45, 1.22, 0.29)
+
+
 static func _box(mb: MeshBuilder, p: Vector3, size: Vector3, col: Color) -> void:
 	mb.add_box(Transform3D(Basis(), p), size, col)
 
@@ -180,8 +184,6 @@ static func _controls(mb: MeshBuilder, driver: Vector3, dash_width: float) -> vo
 		mb.add_bar(p, q, 0.028, 0.028, RUBBER)
 		if i in [0, 8, 12]:
 			mb.add_bar(p, hub, 0.024, 0.024, FRAME)
-	Person.bake(mb, Transform3D(Basis(), driver + Vector3(0, -0.87, -0.01)),
-		Person.TYPE_DRIVER, Vector4i(0, 0, 2, 1), true, 0.90)
 
 
 static func _safari(mb: MeshBuilder, panes: MeshBuilder) -> void:
@@ -196,7 +198,7 @@ static func _safari(mb: MeshBuilder, panes: MeshBuilder) -> void:
 		mb.add_bar(Vector3(side * 0.84, 2.56, -2.49), Vector3(side * 0.84, 2.56, 0.80), 0.055, 0.055, FRAME)
 	_box(mb, Vector3(0, 1.13, -2.48), Vector3(1.68, 0.61, 0.09), SAGE)
 	_canvas_roof(mb)
-	var driver := Vector3(0.45, 1.22, 0.29)
+	var driver := SAFARI_DRIVER
 	for x: float in [-0.45, 0.45]:
 		for z: float in [0.29, -0.93, -2.06]:
 			_seat(mb, Vector3(x, 1.22, z), 0.68)
@@ -287,7 +289,7 @@ static func _shuttle(mb: MeshBuilder, panes: MeshBuilder) -> void:
 	# Door opposite the driver, with a distinct step and a grab pole.
 	_box(mb, Vector3(-0.77, 0.90, 1.63), Vector3(0.57, 0.09, 0.76), FRAME)
 	mb.add_bar(Vector3(-0.64, 0.96, 1.85), Vector3(-0.64, 2.75, 1.85), 0.035, 0.035, FRAME)
-	var driver := Vector3(0.53, 1.30, 2.52)
+	var driver := SHUTTLE_DRIVER
 	_seat(mb, driver, 0.64)
 	_box(mb, Vector3(0, 1.25, 3.20), Vector3(2.18, 0.78, 0.14), FRAME)
 	_box(mb, Vector3(0, 1.635, 3.41), Vector3(2.18, 0.07, 0.51), FRAME)

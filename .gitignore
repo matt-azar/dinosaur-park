@@ -10,6 +10,7 @@ tools/speech/cache/
 
 # Preserve the crowd texture mip settings in clean checkouts.
 !assets/people/*.jpg.import
+!assets/people/*_skin.png.import
 
 # Environment albedo maps use mipmaps at park camera distances.
 !assets/environment/*.jpg.import
