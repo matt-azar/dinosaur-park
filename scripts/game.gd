@@ -26,7 +26,7 @@ const OLD_DAY_LENGTH := 240.0
 
 # --- Balance -----------------------------------------------------------------
 const START_MONEY := 250000
-const START_FEE := 100
+const START_FEE := 200
 ## The ticket price guests consider fair for an average visit. Guest value
 ## judgements and how many guests turn up are both scaled from this.
 const FEE_ANCHOR := float(START_FEE)
@@ -44,7 +44,7 @@ const HATCH_GENOME := 0.5      # genome needed before a species can be hatched
 const INCUBATION := 30.0       # game-seconds for an egg
 const DAYS_PER_YEAR := 365.0
 const GROW_DAYS := 1.0         # days for a hatchling to reach adult size
-const LAB_TIME := 18.0         # game-seconds for one lab to process one fossil
+const LAB_TIME := 18.0         # game-seconds for one lab to process one fossil (x the species' rarity)
 const ENTRANCE_MOVE_COST := 1000
 const MOVE_COST := 500
 const TREAT_COST := 200
@@ -57,7 +57,7 @@ const DEATH_COMPENSATION := 5000
 const SPECIES := {
 	"edmontosaurus": {
 		"name": "Edmontosaurus", "diet": "herbivore", "model": "hadrosaur",
-		"cost": 6000, "wow": 1.0, "scale": 1.0, "bulk": 1.0, "rarity": 1.0, "life_years": 35,
+		"cost": 6000, "wow": 1.0, "scale": 1.0, "bulk": 1.0, "rarity": 1.0, "life_years": 35, "fossils": 6,
 		"color": Color(0.62, 0.52, 0.36), "color2": Color(0.85, 0.78, 0.6),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"hunger_rate": 1.0 / 300.0, "thirst_rate": 1.0 / 260.0,
@@ -67,7 +67,7 @@ const SPECIES := {
 	},
 	"triceratops": {
 		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
-		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40,
+		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
 		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
 		"walk_speed": 2.0, "run_speed": 5.5,
 		"hunger_rate": 1.0 / 280.0, "thirst_rate": 1.0 / 260.0,
@@ -77,7 +77,7 @@ const SPECIES := {
 	},
 	"stegosaurus": {
 		"name": "Stegosaurus", "diet": "herbivore", "model": "stegosaur",
-		"cost": 11000, "wow": 1.6, "scale": 1.0, "bulk": 1.1, "rarity": 1.2, "life_years": 35,
+		"cost": 11000, "wow": 1.6, "scale": 1.0, "bulk": 1.1, "rarity": 1.2, "life_years": 35, "fossils": 8,
 		"color": Color(0.42, 0.5, 0.38), "color2": Color(0.85, 0.5, 0.25),
 		"walk_speed": 1.8, "run_speed": 4.5,
 		"hunger_rate": 1.0 / 300.0, "thirst_rate": 1.0 / 270.0,
@@ -87,7 +87,7 @@ const SPECIES := {
 	},
 	"brachiosaurus": {
 		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
-		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "life_years": 60,
+		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "life_years": 60, "fossils": 14,
 		"color": Color(0.5, 0.53, 0.5), "color2": Color(0.75, 0.74, 0.65),
 		"walk_speed": 2.0, "run_speed": 3.5,
 		"hunger_rate": 1.0 / 240.0, "thirst_rate": 1.0 / 240.0,
@@ -97,7 +97,7 @@ const SPECIES := {
 	},
 	"deinonychus": {
 		"name": "Deinonychus", "diet": "carnivore", "model": "raptor",
-		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "life_years": 20,
+		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "life_years": 20, "fossils": 10,
 		"color": Color(0.4, 0.36, 0.3), "color2": Color(0.75, 0.3, 0.2),
 		"walk_speed": 2.6, "run_speed": 9.0,
 		"hunger_rate": 1.0 / 280.0, "thirst_rate": 1.0 / 260.0,
@@ -107,7 +107,7 @@ const SPECIES := {
 	},
 	"allosaurus": {
 		"name": "Allosaurus", "diet": "carnivore", "model": "theropod",
-		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "life_years": 28,
+		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "life_years": 28, "fossils": 12,
 		"color": Color(0.56, 0.4, 0.27), "color2": Color(0.82, 0.68, 0.48),
 		"walk_speed": 2.5, "run_speed": 7.5,
 		"hunger_rate": 1.0 / 360.0, "thirst_rate": 1.0 / 260.0,
@@ -117,7 +117,7 @@ const SPECIES := {
 	},
 	"spinosaurus": {
 		"name": "Spinosaurus", "diet": "carnivore", "model": "spinosaur",
-		"cost": 30000, "wow": 3.8, "scale": 1.0, "bulk": 1.4, "rarity": 2.0, "life_years": 30,
+		"cost": 30000, "wow": 3.8, "scale": 1.0, "bulk": 1.4, "rarity": 2.0, "life_years": 30, "fossils": 16,
 		"color": Color(0.35, 0.41, 0.4), "color2": Color(0.86, 0.48, 0.2),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"hunger_rate": 1.0 / 340.0, "thirst_rate": 1.0 / 220.0,
@@ -127,7 +127,7 @@ const SPECIES := {
 	},
 	"tyrannosaurus": {
 		"name": "Tyrannosaurus", "diet": "carnivore", "model": "tyrannosaur",
-		"cost": 34000, "wow": 4.2, "scale": 1.0, "bulk": 1.5, "rarity": 2.2, "life_years": 30,
+		"cost": 34000, "wow": 4.2, "scale": 1.0, "bulk": 1.5, "rarity": 2.2, "life_years": 30, "fossils": 16,
 		"color": Color(0.37, 0.31, 0.22), "color2": Color(0.72, 0.64, 0.48),
 		"walk_speed": 2.6, "run_speed": 7.0,
 		"hunger_rate": 1.0 / 330.0, "thirst_rate": 1.0 / 260.0,
@@ -143,7 +143,7 @@ const BUILDINGS := {
 		"size": Vector2i(3, 2), "color": Color(0.55, 0.42, 0.3), "desc": "Where guests arrive and leave.",
 	},
 	"food_stand": {
-		"name": "Food Stand", "kind": "shop", "serves": "hunger", "price": 12,
+		"name": "Food Stand", "kind": "shop", "serves": "hunger", "price": 24,
 		"cost": 2500, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.85, 0.42, 0.2),
 		"desc": "Feeds hungry guests and earns money. Must touch a path.",
 	},
@@ -164,17 +164,17 @@ const BUILDINGS := {
 		"desc": "An air ambulance with a ranger aboard. It flies seriously ill or injured guests to your First Aid Clinic (or to the mainland), reaching anywhere in the park in moments, and between emergencies flies to loose dinosaurs far faster than a jeep: the ranger darts them from the air and it lifts them home.",
 	},
 	"souvenir_shop": {
-		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 20,
+		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 40,
 		"cost": 3500, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
 		"desc": "Excited guests buy souvenirs here. Must touch a path.",
 	},
 	"drinks_stand": {
-		"name": "Drinks Stand", "kind": "shop", "serves": "thirst", "price": 6,
+		"name": "Drinks Stand", "kind": "shop", "serves": "thirst", "price": 12,
 		"cost": 1800, "upkeep": 180, "size": Vector2i(1, 1), "color": Color(0.3, 0.7, 0.85),
 		"desc": "Sells cold drinks to thirsty guests. Must touch a path.",
 	},
 	"restaurant": {
-		"name": "Restaurant", "kind": "shop", "serves": "meal", "price": 30, "also": ["bladder"],
+		"name": "Restaurant", "kind": "shop", "serves": "meal", "price": 60, "also": ["bladder"],
 		"cost": 7000, "upkeep": 700, "size": Vector2i(3, 2), "color": Color(0.75, 0.25, 0.22),
 		"desc": "A sit-down meal: fills guests up, quenches thirst and rests tired feet. Its restrooms are open to any guest. Must touch a path.",
 	},
@@ -189,21 +189,21 @@ const BUILDINGS := {
 		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Must touch a path.",
 	},
 	"fossil_museum": {
-		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 15,
+		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 30,
 		"cost": 12000, "upkeep": 900, "size": Vector2i(3, 3), "color": Color(0.8, 0.72, 0.55),
 		"desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must touch a path.",
 	},
 	"resort": {
-		"name": "Resort Hotel", "kind": "resort", "serves": "room", "price": 250, "rooms": 48,
+		"name": "Resort Hotel", "kind": "resort", "serves": "room", "price": 500, "rooms": 48,
 		# Open to every guest, not just those staying: its restaurant, restrooms and lounge.
-		"also": ["meal", "bladder", "rest"], "meal_price": 30,
+		"also": ["meal", "bladder", "rest"], "meal_price": 60,
 		"cost": 90000, "upkeep": 6000, "salaries": 2000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
 		"desc": "A grand hotel round a pool courtyard: 48 rooms, booked by the party and paid per night, so happy guests stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms. Must touch a path.",
 	},
 	# The first, smaller hotel: no longer built, kept so older parks still load.
 	"resort_small": {
-		"name": "Small Resort Hotel", "kind": "resort", "serves": "room", "price": 250, "rooms": 16, "hidden": true,
-		"also": ["meal", "bladder", "rest"], "meal_price": 30,
+		"name": "Small Resort Hotel", "kind": "resort", "serves": "room", "price": 500, "rooms": 16, "hidden": true,
+		"also": ["meal", "bladder", "rest"], "meal_price": 60,
 		"cost": 40000, "upkeep": 2400, "salaries": 800, "size": Vector2i(4, 3), "color": Color(0.35, 0.55, 0.7),
 		"desc": "Happy guests may book rooms (paid per night) to stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms.",
 	},
@@ -235,12 +235,12 @@ const BUILDINGS := {
 		"desc": "Keeps nearby guests happy during storms. Must touch a path.",
 	},
 	"tour_station": {
-		"name": "Safari Tour Station", "kind": "tour", "serves": "tour", "price": 25,
+		"name": "Safari Tour Station", "kind": "tour", "serves": "tour", "price": 50,
 		"cost": 5000, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.9, 0.7, 0.2),
 		"desc": "Runs jeep tours along tour track, even through enclosures. Must touch a path and tour track.",
 	},
 	"balloon_field": {
-		"name": "Balloon Ride", "kind": "attraction", "serves": "view", "price": 30,
+		"name": "Balloon Ride", "kind": "attraction", "serves": "view", "price": 60,
 		# Seen from the balloon (Balloon.eye) while it is aloft; "balloon": basket places in parties, cruising height.
 		"view": {"range": 95.0, "bonus": 2.5, "height": 28.0, "time": 60.0},
 		"balloon": {"parties": 3, "altitude": 28.0},
@@ -259,8 +259,8 @@ const BUILDINGS := {
 	},
 	"fossil_lab": {
 		"name": "Fossil Lab", "kind": "lab",
-		"cost": 8000, "upkeep": 700, "size": Vector2i(2, 2), "color": Color(0.75, 0.8, 0.85),
-		"desc": "Turns fossils from expeditions into genome progress. More labs work faster.",
+		"cost": 15000, "upkeep": 800, "size": Vector2i(2, 2), "color": Color(0.75, 0.8, 0.85),
+		"desc": "Turns fossils from expeditions into genome progress, and houses the head paleontologist, whose team runs the paleontology studies. More labs decode faster, and up to five make the studies faster.",
 	},
 	"hatchery": {
 		"name": "Hatchery", "kind": "hatchery",
@@ -310,32 +310,91 @@ const BUILDINGS := {
 	},
 }
 
+## Where dig teams go. Only Ashfall is known at the start; the others must be
+## surveyed first (a paleontology study, PALEO "survey"). Farther sites cost
+## more, take longer and bring back rarer bones.
 const DIG_SITES := {
 	"ashfall": {
-		"name": "Ashfall Badlands", "cost": 3000, "days": 0.25, "finds": Vector2i(2, 3),
+		"name": "Ashfall Badlands", "cost": 4000, "days": 0.4, "finds": Vector2i(2, 3),
 		"species": {"triceratops": 3, "stegosaurus": 2, "edmontosaurus": 1},
 	},
 	"kestrel": {
-		"name": "Kestrel Ridge Quarry", "cost": 4500, "days": 0.35, "finds": Vector2i(2, 4),
-		"species": {"allosaurus": 3, "stegosaurus": 2, "deinonychus": 1},
+		"name": "Kestrel Ridge Quarry", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
+		"species": {"allosaurus": 2, "stegosaurus": 1, "deinonychus": 2},
 	},
 	"saltmarsh": {
-		"name": "Saltmarsh Flats", "cost": 5000, "days": 0.4, "finds": Vector2i(2, 4),
+		"name": "Saltmarsh Flats", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
 		"species": {"deinonychus": 3, "triceratops": 1, "brachiosaurus": 1},
 	},
 	"redmesa": {
-		"name": "Red Mesa Basin", "cost": 8000, "days": 0.5, "finds": Vector2i(3, 4),
+		"name": "Red Mesa Basin", "cost": 9000, "days": 0.9, "finds": Vector2i(2, 4),
 		"species": {"brachiosaurus": 3, "allosaurus": 2},
 	},
 	"amberdelta": {
-		"name": "Amber Delta Sandstones", "cost": 10000, "days": 0.6, "finds": Vector2i(3, 4),
+		"name": "Amber Delta Sandstones", "cost": 12000, "days": 1.1, "finds": Vector2i(2, 4),
 		"species": {"spinosaurus": 3, "deinonychus": 1, "edmontosaurus": 1},
 	},
 	"coldwater": {
-		"name": "Coldwater Coulee", "cost": 12000, "days": 0.65, "finds": Vector2i(3, 5),
-		"species": {"tyrannosaurus": 3, "triceratops": 2, "edmontosaurus": 1},
+		"name": "Coldwater Coulee", "cost": 13000, "days": 1.1, "finds": Vector2i(2, 4),
+		"species": {"tyrannosaurus": 3, "triceratops": 1, "edmontosaurus": 1},
 	},
 }
+
+## The paleontology programme (Research.studies): the head paleontologist's
+## team runs one study at a time, beside park development. Two kinds:
+##   "site": a field survey that opens a dig site;
+##   "species": embryology, which must be done before the first egg of that
+##     species (and needs its genome at HATCH_GENOME first).
+## Others improve the work ("teams": extra dig teams). "needs" lists studies
+## to finish first. These carry the long climb to the top predators: about
+## 30 park days of studies with one Fossil Lab ($227k in all), faster with
+## more labs (Research.study_rate). Measured by --paleotest (modelled income):
+## both Spinosaurus and Tyrannosaurus can be hatched after about 4.5 hours of
+## play with one lab, 3.5 with two, 3.2 building up to five.
+const PALEO := {
+	"survey_kestrel": {"name": "Survey Kestrel Ridge", "site": "kestrel", "cost": 5000, "days": 1.3,
+		"desc": "Map the quarry's bone beds: Allosaurus, Deinonychus and Stegosaurus."},
+	"survey_saltmarsh": {"name": "Survey Saltmarsh Flats", "site": "saltmarsh", "cost": 5000, "days": 1.3,
+		"desc": "Find where the tidal flats hold bones: Deinonychus, with some Triceratops and Brachiosaurus."},
+	"field_camp": {"name": "Field Camp", "teams": 1, "cost": 13000, "days": 1.9, "needs": ["survey_kestrel"],
+		"desc": "A permanent camp and a third dig team in the field."},
+	"embryo_triceratops": {"name": "Ceratopsian Embryology", "species": "triceratops", "cost": 4000, "days": 0.9,
+		"desc": "Grow a viable Triceratops embryo from the decoded genome."},
+	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 5000, "days": 0.9,
+		"desc": "Grow a viable Stegosaurus embryo from the decoded genome."},
+	"embryo_deinonychus": {"name": "Raptor Embryology", "species": "deinonychus", "cost": 8000, "days": 1.6,
+		"desc": "The first meat-eater: a viable Deinonychus embryo."},
+	"survey_redmesa": {"name": "Survey Red Mesa Basin", "site": "redmesa", "cost": 14000, "days": 2.5, "needs": ["survey_kestrel"],
+		"desc": "A remote basin of giants: Brachiosaurus and Allosaurus."},
+	"embryo_allosaurus": {"name": "Large Theropod Embryology", "species": "allosaurus", "cost": 17000, "days": 2.5, "needs": ["embryo_deinonychus"],
+		"desc": "What the raptors taught, scaled up: a viable Allosaurus embryo."},
+	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 3.1, "needs": ["embryo_stegosaurus"],
+		"desc": "An egg for an animal that grows to fifty tonnes: a viable Brachiosaurus embryo."},
+	"survey_amberdelta": {"name": "Survey Amber Delta", "site": "amberdelta", "cost": 25000, "days": 3.1, "needs": ["survey_saltmarsh", "survey_redmesa"],
+		"desc": "An old river delta far inland: Spinosaurus."},
+	"survey_coldwater": {"name": "Survey Coldwater Coulee", "site": "coldwater", "cost": 28000, "days": 3.1, "needs": ["survey_redmesa"],
+		"desc": "A deep northern coulee: Tyrannosaurus."},
+	"embryo_spinosaurus": {"name": "Spinosaur Embryology", "species": "spinosaurus", "cost": 38000, "days": 3.8, "needs": ["embryo_allosaurus"],
+		"desc": "The strangest hunter of all: a viable Spinosaurus embryo."},
+	"embryo_tyrannosaurus": {"name": "Tyrannosaur Embryology", "species": "tyrannosaurus", "cost": 42000, "days": 4.4, "needs": ["embryo_allosaurus"],
+		"desc": "The tyrant: a viable Tyrannosaurus embryo."},
+}
+
+
+## The study that opens a dig site ("" if it is known from the start).
+static func survey_for(site: String) -> String:
+	for id: String in PALEO:
+		if String(PALEO[id].get("site", "")) == site:
+			return id
+	return ""
+
+
+## The embryology study a species needs before its first egg ("" if none).
+static func embryo_for(sp: String) -> String:
+	for id: String in PALEO:
+		if String(PALEO[id].get("species", "")) == sp:
+			return id
+	return ""
 
 ## Park development: research projects that unlock buildings and tools. A
 ## building type or tool that no project lists is available from the start.
@@ -541,6 +600,8 @@ var staff: Staff
 var medical: Medical
 ## The park manager's advice (scripts/manager.gd); silent without a Park Headquarters.
 var manager: Manager
+## The head paleontologist's advice on dinosaur research (scripts/paleontologist.gd); silent without one.
+var paleo: Paleontologist
 ## The park's owner on foot (walk mode); always present, shown only while walking.
 var player: Player = null
 var fx: Effects

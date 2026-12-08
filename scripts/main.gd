@@ -836,6 +836,8 @@ var rain: CPUParticles3D
 var ring: MeshInstance3D
 var _args := {}
 var _frame := 0
+## Most guests at once since the last FIN line (--fin).
+var _peak_guests := 0
 var _sky_cloud := -1.0
 var _sky_golden := -1.0
 var _sky_night := -1.0
@@ -943,6 +945,8 @@ func _ready() -> void:
 	add_child(Game.medical)
 	Game.manager = Manager.new()
 	add_child(Game.manager)
+	Game.paleo = Paleontologist.new()
+	add_child(Game.paleo)
 	add_child(ParkSim.new())
 
 	if Loading.stage("park"): await Loading.frame()
@@ -1060,6 +1064,9 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
 		add_child(ManagerTest.new(self, _args))
+	# Research pacing (scripts/paleo_test.gd).
+	if _args.has("paleotest"):
+		add_child(PaleoTest.new(self, _args))
 	# Day rollover test (scripts/day_test.gd).
 	if _args.has("daytest"):
 		add_child(DayTest.new(self, _args))
@@ -1129,6 +1136,7 @@ func _restore(save: Dictionary) -> void:
 	Game.events.from_dict(save.get("events", {}))
 	Game.staff.from_dict(save.get("staff", {}))
 	Game.manager.from_dict(save.get("manager", {}))
+	Game.paleo.from_dict(save.get("paleo", {}))
 	_restore_exercise(save)
 
 
@@ -1155,6 +1163,8 @@ func _process(delta: float) -> void:
 			var at := map.cell_center(map.cell_of(int(ids[randi() % ids.size()])))
 			for v in party.members:
 				v.position = at + (v.position - party.leader.position)
+	if _args.has("fee") and _frame == 5:
+		Game.entrance_fee = int(_args["fee"])
 	if _args.has("load") and not _loaded and _frame == 2:
 		SaveSystem.load_slot(String(_args["load"]), get_tree())
 		return
@@ -1264,6 +1274,7 @@ func _process(delta: float) -> void:
 			if not cross2.is_empty():
 				map.add_bridge(map.bridge_plan(cross2[0], cross2[1], ParkMap.BRIDGE_ROAD)["cells"], ParkMap.BRIDGE_ROAD)
 				print("BRIDGES foot %s-%s road %s-%s" % [cross[0], cross[1], cross2[0], cross2[1]])
+	_peak_guests = maxi(_peak_guests, Game.visitors.size())
 	if _args.has("simtest") and _frame >= int(_args["simtest"]):
 		_report_day(Game.day)
 		get_tree().quit()
@@ -1864,6 +1875,9 @@ func _build_exercise(id: String) -> void:
 	var genome: Dictionary = def.get("genome", {})
 	for sp: String in genome:
 		r.genome[sp] = float(genome[sp])
+		# A decoded genome in an exercise comes with its embryology done.
+		if r.can_hatch(sp) and Game.embryo_for(sp) != "":
+			r.studied[Game.embryo_for(sp)] = true
 	for step: Array in def["layout"]:
 		_exercise_step(step)
 	map.ensure_regions()
@@ -2365,10 +2379,11 @@ func _checksum() -> String:
 		if map.edge_kind(e) == ParkMap.FENCE_HIGH:
 			high += 1
 	var project := "-" if Game.research.project.is_empty() else "%s:%.1f" % [Game.research.project["id"], float(Game.research.project["left"])]
-	return _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s high_fences=%d broken=%d roads=%d" % [
+	var study := "-" if Game.research.study.is_empty() else "%s:%.1f" % [Game.research.study["id"], float(Game.research.study["left"])]
+	return _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d" % [
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),
 		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size(),
-		Game.research.unlocked.size(), project, high, map.broken.size(), roads]
+		Game.research.unlocked.size(), project, Game.research.studied.size(), study, Game.paleo.person_name, high, map.broken.size(), roads]
 
 
 func _report_day(day: int) -> void:
@@ -2395,6 +2410,12 @@ func _report_day(day: int) -> void:
 		Game.events.weather, map.broken.size(), map.damaged.size(), Game.staff.returned, Game.staff.vehicles.size(), riders,
 		" ".join(genome), Game.research.completed, Game.events.completed.size(),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+	if _args.has("fin"):
+		var f: Array[String] = []
+		for k: String in Game.finance_yesterday:
+			f.append("%s=%d" % [k, int(Game.finance_yesterday[k])])
+		print("FIN %d peak=%d %s" % [day - 1, _peak_guests, " ".join(f)])
+		_peak_guests = 0
 	if _args.has("dinos"):
 		for d in Game.dinosaurs:
 			var home_public := d.home_cell != ParkMap.NO_CELL and map.is_region_public(map.region_of(d.home_cell))

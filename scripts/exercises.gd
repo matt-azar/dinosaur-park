@@ -41,8 +41,8 @@ const LIST := {
 		"lesson": "Finances, prices and running costs",
 		"brief": "The previous owners built big and priced high. The park has a fine herd, but the ticket costs far more than guests think fair, the stands overcharge, and half the buildings cost more to run than they bring in: two labs and two hatcheries with nothing to hatch, three ranger stations for a herd of plant-eaters. The bank wants to see a profit before the week is out.",
 		"goal": "Make a daily operating profit of $5,000 by the end of day 3.",
-		"cells": 128, "seed": 3, "money": 9000, "fee": 210,
-		"prices": {"food_stand": 26, "drinks_stand": 14, "souvenir_shop": 45},
+		"cells": 128, "seed": 3, "money": 9000, "fee": 420,
+		"prices": {"food_stand": 52, "drinks_stand": 28, "souvenir_shop": 90},
 		"unlock": ["guest_services", "sanitation", "engineering", "catering"],
 		"guests": 12,
 		"layout": [
@@ -68,7 +68,7 @@ const LIST := {
 		"lesson": "Rangers, fences and escapes",
 		"brief": "A truck has flattened the side of the predator pen and the raptors are already out, with a hungry Allosaurus behind them. One Ranger Station, two jeeps. Close the gap, bring every animal back in, and keep the guests alive.",
 		"goal": "Get every dinosaur back behind a whole fence (and keep it so for 20 seconds) before day 2.",
-		"cells": 128, "seed": 5, "money": 26000, "fee": 100,
+		"cells": 128, "seed": 5, "money": 26000, "fee": 200,
 		"unlock": ["guest_services", "engineering"],
 		"guests": 16,
 		"layout": [
@@ -93,7 +93,7 @@ const LIST := {
 		"lesson": "Roads and the park bus",
 		"brief": "The best exhibits are in the north valley, 200 m from the gate: a long, tiring walk there and back, so hardly anyone goes. The road crews and the transit office are ready. Lay a service road, build a Bus Depot and a Bus Stop at each end, and get guests riding.",
 		"goal": "40 guests ride the park bus by the end of day 2.",
-		"cells": 256, "seed": 7, "money": 32000, "fee": 100,
+		"cells": 256, "seed": 7, "money": 32000, "fee": 200,
 		"unlock": ["guest_services", "sanitation", "engineering", "transit"],
 		"layout": [
 			["flat", -14, 8, 14, 24], ["entrance"], ["path", 0, 13, 0, 22], ["path", -6, 22, 6, 22],
@@ -117,7 +117,7 @@ const LIST := {
 		"lesson": "Weather, shelters and maintenance",
 		"brief": "The forecasters say four storms in two days, the last two severe. Lightning will chew at the fences and guests caught in the open will go home soaked and cross. There is no shelter in the park and nobody to mend anything.",
 		"goal": "Reach day 3 with a rating of 3 stars or more and no dinosaur loose.",
-		"cells": 192, "seed": 9, "money": 24000, "fee": 100,
+		"cells": 192, "seed": 9, "money": 24000, "fee": 200,
 		"unlock": ["guest_services", "sanitation", "engineering", "security"],
 		"guests": 20,
 		"layout": [
@@ -142,7 +142,7 @@ const LIST := {
 		"lesson": "Guest feedback and the park rating",
 		"brief": "A travel guide is sending reviewers for the next three days. The animals are fine, but the guests are not: food at one end, a single restroom, nowhere to sit or drink, and no good view of anything. Read the Feedback window, fix what it says, and win the guide's four stars.",
 		"goal": "Reach a park rating of 4 stars (from at least 30 guests) by the end of day 3.",
-		"cells": 192, "seed": 7, "money": 40000, "fee": 120,
+		"cells": 192, "seed": 7, "money": 40000, "fee": 240,
 		"unlock": ["guest_services", "sanitation", "engineering", "catering", "safari", "exhibits"],
 		"guests": 10,
 		"layout": [
@@ -165,7 +165,7 @@ const LIST := {
 		"lesson": "High-security fences and big predators",
 		"brief": "The Tyrannosaurus genome is ready and the investors want it on show. A tyrant leans through ordinary fence as if it were string, so its enclosure needs high-security fence all round, water, and a livestock feeder, and the egg alone costs $34,000. The budget is tight: plan the pen before you buy anything.",
 		"goal": "Keep a Tyrannosaurus on show, contained by high-security fence with water, for a full minute.",
-		"cells": 192, "seed": 21, "money": 62000, "fee": 100,
+		"cells": 192, "seed": 21, "money": 62000, "fee": 200,
 		"unlock": ["guest_services", "engineering", "security"],
 		"genome": {"tyrannosaurus": 1.0},
 		"guests": 10,

@@ -7,7 +7,7 @@ extends RefCounted
 const DIR := "user://saves"
 ## 2: the Resort Hotel grew to 8 x 6; version 1 resorts load as "resort_small".
 ## 3: the day went from 240 to 480 game-seconds (Game.DAY_LENGTH).
-const VERSION := 3
+const VERSION := 4
 const SLOTS: Array[String] = ["slot1", "slot2", "slot3", "quick"]
 
 
@@ -35,6 +35,7 @@ static func collect() -> Dictionary:
 		"events": Game.events.to_dict(),
 		"staff": Game.staff.to_dict(),
 		"manager": Game.manager.to_dict(),
+		"paleo": Game.paleo.to_dict(),
 		"exercise": Game.exercise.to_dict() if Game.exercise != null else {},
 	}
 
@@ -64,6 +65,9 @@ static func read(slot: String) -> Dictionary:
 		version = 2
 	if version == 2:
 		_migrate_v2(d)
+		version = 3
+	if version == 3:
+		_migrate_v3(d)
 	elif version != VERSION:
 		return {}
 	return d
@@ -96,6 +100,23 @@ static func _migrate_v2(d: Dictionary) -> void:
 		if times is Dictionary:
 			for id: String in times:
 				times[id] = now - (now - float(times[id])) * 0.5
+	d["version"] = VERSION
+
+
+## Version 3 saves were made when a guest was worth half as much: fair
+## prices (the ticket, every shop, ride and room) and guests' spending money
+## have doubled, and half as many guests come. The park's own prices are
+## doubled with them, so each stays as far from fair as the player set it.
+static func _migrate_v3(d: Dictionary) -> void:
+	var game: Dictionary = d.get("game", {})
+	if game.has("entrance_fee"):
+		game["entrance_fee"] = int(game["entrance_fee"]) * 2
+	var prices: Dictionary = game.get("prices", {})
+	for k: String in prices:
+		prices[k] = int(prices[k]) * 2
+	for b: Dictionary in d.get("buildings", []):
+		if b.has("price"):
+			b["price"] = int(b["price"]) * 2
 	d["version"] = VERSION
 
 

@@ -1,43 +1,20 @@
 class_name Manager
-extends Node
+extends Advisor
 ## The park manager (`Game.manager`): with a Park Headquarters built and its
 ## manager employed (Staff window), goes over the park every few park hours
-## and advises the player. It reads only what the player could find out:
-## money and the finance history, prices, guest feedback (in full, as if from
-## guest services), crowds, litter, grass, staff numbers, fences, dinosaurs,
-## research and objectives.
-##
-## Each piece of advice (`items`) is a Dictionary: "id" (stable: the same
-## problem keeps its id), "kind", "prio" (3 urgent, 2 important, 1 worth
-## doing, 0 a suggestion), "score" (orders items of one priority), "title",
-## "text" (the reason, with its numbers), "action" (a one-click change: {"do",
-## ..., "label"}, or empty) and "show" ({"cell", "tool": [tool, arg],
-## "window"}: where to look and what to pick, or empty).
-##
-## Not nagging: advice is recomputed from scratch at each review, so anything
-## resolved disappears; at most MAX_ITEMS are kept; each one is posted as a
-## message (with buttons) at most once in POST_DAYS and only POSTS_PER_REVIEW
-## at a time; a dismissed one stays quiet for DISMISS_DAYS; after its action
-## is applied, that advice waits SETTLE days (by kind) for the change to show
-## (guest opinions take a while to catch up with a new price).
+## and advises the player (see Advisor for how advice is kept and posted). It
+## reads only what the player could find out: money and the finance history,
+## prices, guest feedback (in full, as if from guest services), crowds,
+## litter, grass, staff numbers, fences, dinosaurs, park development and
+## objectives. Dinosaur research (digs, studies, hatching) is the head
+## paleontologist's (`Paleontologist`).
 
 ## Typed questions ("Ask Dave" in the Manager window) are answered by `dave`
 ## (scripts/dave.gd) from the same state; `asked` keeps the last few answers
 ## for the window (not saved).
 
-## The Hud listens: move the camera, open a window or pick a tool.
-signal show_requested(show: Dictionary)
-## The advice list changed (review, dismissal, action).
-signal changed
-
-## Game-seconds between reviews: an hour and a half of the park's 16-hour day.
-const REVIEW := 45.0
-const MAX_ITEMS := 7
-const DISMISS_DAYS := 1.0
-const POST_DAYS := 0.5
-const POSTS_PER_REVIEW := 2
 ## Days a piece of advice stays quiet after its one-click action was applied, by kind.
-const SETTLE := {"fee": 1.5, "price": 1.0, "staff": 0.5, "research": 0.25, "dig": 0.25, "hatch": 0.25,
+const SETTLE := {"fee": 1.5, "price": 1.0, "staff": 0.5, "research": 0.25,
 	"fence": 0.25, "repair": 0.25, "dino": 0.1, "contract": 0.25}
 ## Guests in need within this many metres of a place to see to it are on their way.
 const NEAR_M := 90.0
@@ -55,20 +32,9 @@ const NEEDS := {
 	"rest": {"far": "far_seat", "none": "no_seat", "build": "picnic_area", "what": "somewhere to sit"},
 }
 
-## The manager's name (chosen when first employed; saved).
-var person_name := ""
-## Current advice, most important first.
-var items: Array[Dictionary] = []
-var dismissed := {}   # id -> park day (Grounds.now) until which it stays quiet
-var posted := {}      # id -> park day it was last posted as a message
-var settled := {}     # id -> park day until which it waits after its action (while the change shows)
-var seen := {}        # id -> true once shown in the Manager window (for the dock badge)
-var reviews := 0
 var dave := Dave.new()
 var asked: Array[Dictionary] = []   # Dave.answer() results, newest last
 
-var _t := 2.0
-var _active := false
 var _peak := 0                 # most guests at once seen today (since the manager started)
 var _peak_before := 0          # and yesterday
 var _peak_day := -1
@@ -79,32 +45,13 @@ var _block_paths := PackedInt32Array()   # path cells per ParkSim crowd block
 var _block_cell := PackedInt32Array()    # a path cell (index) near each block's middle, or -1
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
-	var now_active := active()
-	if now_active != _active:
-		_active = now_active
-		if _active:
-			ensure_name()
-			Game.post("%s, your park manager, has started at the Park Headquarters and will go over the park every few hours (Manager window, N)." % person_name, "good")
-			_t = 3.0
-		else:
-			items.clear()
-			changed.emit()
-	if not _active:
-		return
+func _tick(dt: float) -> void:
 	if _peak_day != Game.day:
 		_peak_before = _peak if _peak_day >= 0 else 0
 		_peak = 0
 		_peak_day = Game.day
 	_peak = maxi(_peak, Game.visitors.size())
 	_watched += dt
-	_t -= dt
-	if _t <= 0.0:
-		_t = REVIEW
-		review()
 
 
 ## Answers a typed question (see Dave) and keeps it for the Manager window.
@@ -117,7 +64,6 @@ func ask(text: String) -> Dictionary:
 	return a
 
 
-## The manager's name, chosen when first needed.
 func ensure_name() -> String:
 	if person_name == "":
 		person_name = NAME
@@ -129,145 +75,24 @@ func active() -> bool:
 	return Game.staff != null and Game.staff.employed("hq") > 0
 
 
-func to_dict() -> Dictionary:
-	return {"name": person_name, "dismissed": dismissed, "posted": posted, "settled": settled, "reviews": reviews}
+func role() -> String:
+	return "Park Manager"
 
 
-func from_dict(d: Dictionary) -> void:
-	person_name = NAME if String(d.get("name", "")) != "" else ""
-	dismissed = {}
-	posted = {}
-	settled = {}
-	for k: String in d.get("dismissed", {}):
-		dismissed[k] = float(d["dismissed"][k])
-	for k: String in d.get("posted", {}):
-		posted[k] = float(d["posted"][k])
-	for k: String in d.get("settled", {}):
-		settled[k] = float(d["settled"][k])
-	reviews = int(d.get("reviews", 0))
-	# Already working when the park was saved: no second welcome.
-	_active = person_name != "" and active()
+func welcome() -> String:
+	return "%s, your park manager, has started at the Park Headquarters and will go over the park every few hours (Manager window, N)." % person_name
 
 
-# --- Reviewing -------------------------------------------------------------------
-
-## Goes over the park: recomputes the advice, drops what is resolved, dismissed
-## or settling, keeps the most important, and posts what is new.
-func review() -> void:
-	var now := Grounds.now()
-	for table: Dictionary in [dismissed, settled]:
-		for k: String in table.keys():
-			if float(table[k]) <= now:
-				table.erase(k)
-	var fresh: Array[Dictionary] = []
-	for it in survey():
-		if not dismissed.has(it["id"]) and not settled.has(it["id"]):
-			fresh.append(it)
-	fresh.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if int(a["prio"]) != int(b["prio"]):
-			return int(a["prio"]) > int(b["prio"])
-		return float(a["score"]) > float(b["score"]))
-	items = fresh.slice(0, MAX_ITEMS)
-	var sent := 0
-	for it in items:
-		var prio := int(it["prio"])
-		if prio < 1 or (sent >= POSTS_PER_REVIEW and prio < 3):
-			continue
-		var id := String(it["id"])
-		if posted.has(id) and now - float(posted[id]) < POST_DAYS:
-			continue
-		posted[id] = now
-		_post(it)
-		sent += 1
-	for k: String in posted.keys():
-		if now - float(posted[k]) > 5.0:
-			posted.erase(k)
-	reviews += 1
-	changed.emit()
+func window_kind() -> String:
+	return "manager"
 
 
-func has_item(id: String) -> bool:
-	return not find(id).is_empty()
+func icon() -> String:
+	return "manager"
 
 
-func find(id: String) -> Dictionary:
-	for it in items:
-		if it["id"] == id:
-			return it
-	return {}
-
-
-## The player waves it away: quiet for DISMISS_DAYS.
-func dismiss(id: String) -> void:
-	dismissed[id] = Grounds.now() + DISMISS_DAYS
-	_drop(id)
-
-
-## High-priority advice not yet seen in the Manager window (the dock badge).
-func unseen_count() -> int:
-	var n := 0
-	for it in items:
-		if int(it["prio"]) >= 2 and not seen.has(it["id"]):
-			n += 1
-	return n
-
-
-func mark_seen() -> void:
-	for it in items:
-		seen[it["id"]] = true
-
-
-## Applies an item's one-click action, after checking it still applies (the
-## park is surveyed again) and through the usual costs, as doing it by hand
-## would. Returns true if something was done.
-func apply(id: String) -> bool:
-	var it := {}
-	for f in survey():
-		if f["id"] == id:
-			it = f
-	if it.is_empty() or (it["action"] as Dictionary).is_empty():
-		Game.post("%s: that no longer needs doing." % _signature(), "info")
-		_drop(id)
-		return false
-	if not _do(it["action"]):
-		return false
-	settled[id] = Grounds.now() + float(SETTLE.get(String(it["kind"]), 0.5))
-	_drop(id)
-	return true
-
-
-func _drop(id: String) -> void:
-	for i in range(items.size() - 1, -1, -1):
-		if items[i]["id"] == id:
-			items.remove_at(i)
-	changed.emit()
-
-
-func _signature() -> String:
-	return "Manager %s" % person_name if person_name != "" else "The park manager"
-
-
-## Posts an item as a message with its buttons.
-func _post(it: Dictionary) -> void:
-	var id := String(it["id"])
-	var kind := "alert" if int(it["prio"]) >= 3 else ("warn" if int(it["prio"]) == 2 else "info")
-	Game.post_actions({"title": String(it["title"]), "text": String(it["text"]), "kind": kind,
-		"from": "Park Manager %s" % person_name, "icon": "manager", "actions": buttons(it),
-		"alive": func() -> bool: return has_item(id)})
-
-
-## [[label, Callable, tooltip], ...] for an item: apply, show me, dismiss.
-func buttons(it: Dictionary) -> Array:
-	var id := String(it["id"])
-	var out: Array = []
-	var action: Dictionary = it["action"]
-	if not action.is_empty():
-		out.append([String(action["label"]), func() -> void: apply(id), "Do it now (checked again first)."])
-	var show: Dictionary = it["show"]
-	if not show.is_empty():
-		out.append(["Show me", func() -> void: show_requested.emit(show), "Look at where this is about%s." % (" and pick the right tool" if show.has("tool") else "")])
-	out.append(["Dismiss", func() -> void: dismiss(id), "Not now: the manager won't raise this again for a couple of days."])
-	return out
+func settle_days(kind: String) -> float:
+	return float(SETTLE.get(kind, 0.5))
 
 
 # --- One-click actions -------------------------------------------------------------
@@ -413,37 +238,9 @@ func survey() -> Array[Dictionary]:
 	return out
 
 
-func _add(out: Array[Dictionary], id: String, kind: String, prio: int, score: float, title: String, text: String, action := {}, show := {}) -> void:
-	out.append({"id": id, "kind": kind, "prio": prio, "score": score, "title": title, "text": text, "action": action, "show": show})
-
-
 ## "a Food Stand", "Restrooms".
 static func _a(name: String) -> String:
 	return name if name.ends_with("s") else "a " + name
-
-
-func _pct(x: float) -> int:
-	return roundi(x * 100.0)
-
-
-func _money_text(v: int) -> String:
-	return ("-$" if v < 0 else "$") + Hud.thousands(absi(v))
-
-
-## A building tool to suggest, if it is unlocked.
-func _tool(type: String) -> Array:
-	return ["building", type] if Game.research.is_unlocked(type) else []
-
-
-func _show(cell: Vector2i, tool: Array = [], window := "") -> Dictionary:
-	var s := {}
-	if Game.map.in_bounds(cell):
-		s["cell"] = cell
-	if not tool.is_empty():
-		s["tool"] = tool
-	if window != "":
-		s["window"] = window
-	return s
 
 
 ## Loose and sick dinosaurs, fences too weak for what they hold, broken fences.
@@ -1011,7 +808,7 @@ func _research_advice(out: Array[Dictionary], said: Dictionary, lost: Dictionary
 						break
 				if s == 0.0:
 					for sp: String in Game.SPECIES:
-						if int(Game.SPECIES[sp].get("security", 0)) > 0 and r.can_hatch(sp):
+						if int(Game.SPECIES[sp].get("security", 0)) > 0 and r.can_breed(sp):
 							s = 2.0
 							why = "%s can now be hatched, and it needs high-security fences." % Game.SPECIES[sp]["name"]
 							break
@@ -1060,96 +857,31 @@ func _research_advice(out: Array[Dictionary], said: Dictionary, lost: Dictionary
 		{"do": "research", "id": best, "label": "Start (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "research"))
 
 
-## New dinosaurs: hatchlings to release, eggs to start, expeditions to send,
-## and guests who hardly see any.
+## New dinosaurs are the head paleontologist's business (Paleontologist):
+## without one at work, the manager says where to find one and points out
+## hatchlings waiting. Also guests who hardly see any dinosaurs.
 func _dino_supply(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> void:
 	var r := Game.research
 	var on_show := Game.species_on_show()
 	var species := on_show.size()
-	var goal := ""
-	for o in Game.OBJECTIVES:
-		if not Game.events.objective_done(o["id"]) and String(o["id"]).begins_with("species"):
-			goal = " (and the \"%s\" objective, worth %s)" % [o["text"], _money_text(int(o["reward"]))]
-			break
-	for sp: String in Game.SPECIES:
-		var waiting := r.ready_count(sp)
-		if waiting > 0:
-			_add(out, "release:" + sp, "dino", 2, 5.0, "Release the %s hatchling%s" % [Game.SPECIES[sp]["name"], "" if waiting == 1 else "s"],
-				"%d %s hatchling%s waiting in the hatchery. Guests come for dinosaurs: right-click inside a suitable enclosure to release %s." % [waiting, Game.SPECIES[sp]["name"], " is" if waiting == 1 else "s are", "it" if waiting == 1 else "them"],
-				{}, {"tool": ["dino", sp]})
-	if r.fossils_waiting() > 0 and Game.count_buildings("lab") == 0:
-		_add(out, "build:lab", "build", 2, 4.0, "Build a Fossil Lab",
-			"%d fossils are waiting and no lab is extracting their DNA." % r.fossils_waiting(), {}, _show(ParkMap.NO_CELL, _tool("fossil_lab")))
-	# The species most worth hatching: new to the park first, then the biggest draw.
-	var hatcheries := Game.count_buildings("hatchery")
-	var pick := ""
-	var pick_s := 0.0
-	for sp: String in Game.SPECIES:
-		if not r.can_hatch(sp):
-			continue
-		var info: Dictionary = Game.SPECIES[sp]
-		var have := 0
-		for d in Game.dinosaurs:
-			if not d.dead and d.species == sp:
-				have += 1
-		var social: Vector2i = info["social"]
-		var s := 0.0
-		if have == 0:
-			s = 3.0 + float(info["wow"])
-		elif have < social.x:
-			s = 2.0 + float(info["wow"]) * 0.5
-		if s > pick_s and Game.money >= int(info["cost"]) * 2 + 5000:
-			pick_s = s
-			pick = sp
-	if pick != "":
-		var info: Dictionary = Game.SPECIES[pick]
-		var new_sp: bool = not on_show.has(pick)
-		var why := ("A new species: guests are thrilled most by animals they haven't seen, and each species they see raises how excited they can get%s." % goal) if new_sp else ("A %s wants company: it is happier with at least %d of its kind." % [info["name"], (info["social"] as Vector2i).x])
-		if hatcheries == 0:
-			_add(out, "build:hatchery", "build", 1, pick_s, "Build a Hatchery",
-				"%s can be hatched. %s" % [info["name"], why], {}, _show(ParkMap.NO_CELL, _tool("hatchery")))
-		elif r.hatch_problem(pick) == "":
-			_add(out, "hatch:" + pick, "hatch", 2 if new_sp and species < 3 else 1, pick_s, "Hatch a %s" % info["name"],
-				"%s An egg costs %s and hatches in about %d park hours; make sure an enclosure is ready for it%s." % [why, _money_text(int(info["cost"])), roundi(Game.INCUBATION / Game.DAY_LENGTH * 16.0),
-					" (high-security fence)" if int(info.get("security", 0)) > 0 else ""],
-				{"do": "hatch", "species": pick, "label": "Hatch (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "research"))
-	# An expedition for a species not yet on show.
-	if r.expeditions.is_empty() and pick == "":
-		var site := ""
-		var site_s := 0.0
-		var site_for := ""
-		for key: String in Game.DIG_SITES:
-			var info: Dictionary = Game.DIG_SITES[key]
-			var weights: Dictionary = info["species"]
-			var total := 0.0
-			var s := 0.0
-			var best_sp := ""
-			var best_w := 0.0
-			for sp: String in weights:
-				total += float(weights[sp])
-				if float(r.genome[sp]) >= 1.0:
-					continue
-				var w := float(weights[sp]) * float(Game.SPECIES[sp]["wow"]) * (1.0 if on_show.has(sp) else 2.0)
-				s += w
-				if w > best_w:
-					best_w = w
-					best_sp = sp
-			s /= maxf(1.0, total)
-			if s > site_s and Game.money >= int(info["cost"]) * 3:
-				site_s = s
-				site = key
-				site_for = best_sp
-		if site != "" and site_s >= 0.5:
-			var info: Dictionary = Game.DIG_SITES[site]
-			var sp_name := String(Game.SPECIES[site_for]["name"])
-			var labs := Game.count_buildings("lab")
-			_add(out, "dig:" + site, "dig", 2 if species < 3 else 1, site_s,
-				"Send a dig team to %s" % info["name"],
-				"Best for %s (genome %d%%%s)%s. It costs %s and takes about %d park hours%s." % [
-					sp_name, _pct(float(r.genome[site_for])), ", not yet in the park" if not on_show.has(site_for) else "",
-					goal if not on_show.has(site_for) else "", _money_text(int(info["cost"])), roundi(float(info["days"]) * 16.0),
-					"; you will need a Fossil Lab to extract the DNA" if labs == 0 else ""],
-				{"do": "dig", "site": site, "label": "Send (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "research"))
+	var paula := Game.paleo != null and Game.paleo.active()
+	if not paula:
+		for sp: String in Game.SPECIES:
+			var waiting := r.ready_count(sp)
+			if waiting > 0:
+				_add(out, "release:" + sp, "dino", 2, 5.0, "Release the %s hatchling%s" % [Game.SPECIES[sp]["name"], "" if waiting == 1 else "s"],
+					"%d %s hatchling%s waiting in the hatchery. Guests come for dinosaurs: right-click inside a suitable enclosure to release %s." % [waiting, Game.SPECIES[sp]["name"], " is" if waiting == 1 else "s are", "it" if waiting == 1 else "them"],
+					{}, {"tool": ["dino", sp]})
+		if Game.count_buildings("lab") == 0:
+			if r.fossils_waiting() > 0 or (species < 3 and Game.visitors.size() >= 30 and Game.money >= 30000):
+				_add(out, "build:lab", "build", 2 if r.fossils_waiting() > 0 else 1, 4.0, "Build a Fossil Lab",
+					("%d fossils are waiting and no lab is extracting their DNA. " % r.fossils_waiting() if r.fossils_waiting() > 0 else "Guests come for new species. ")
+					+ "A Fossil Lab decodes fossils from the dig teams, and its head paleontologist runs the studies that open new dig sites and new species, and advises you on them.",
+					{}, _show(ParkMap.NO_CELL, _tool("fossil_lab")))
+		elif Game.staff.employed("lab") == 0:
+			_add(out, "staff:lab", "staff", 1, 3.0, "Hire a head paleontologist",
+				"The Fossil Lab has no head paleontologist: nobody runs the studies that open dig sites and new species, or advises you on them.",
+				{"do": "employ", "kind": "lab", "count": 1, "label": "Hire ($%s a day)" % Hud.thousands(Staff.wage("lab"))}, _show(ParkMap.NO_CELL, [], "staff"))
 	# Guests who leave having hardly seen a dinosaur.
 	var few := float(said.get("few_dinos", 0.0))
 	if few >= 0.15 and species >= 1:

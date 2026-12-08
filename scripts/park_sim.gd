@@ -4,10 +4,13 @@ extends Node
 ## dinosaurs on show (and their variety), the park rating and the ticket price.
 ## `report()` explains the numbers for the Guests tooltip.
 
-const BASE_CAP := 15
-const CAP_PER_WOW := 14.0
-const BASE_RATE := 0.04
-const RATE_PER_WOW := 0.05
+## Guest numbers were cut to 0.45 of these (15, 14, 0.04, 0.05) when a guest's
+## worth doubled (ticket, prices and spending money): a big park drew over
+## 1,000 guests at once, now about 450 (--load=test --fin compares).
+const BASE_CAP := 7
+const CAP_PER_WOW := 6.3
+const BASE_RATE := 0.018
+const RATE_PER_WOW := 0.0225
 const VARIETY_BONUS := 0.15
 ## Guests are counted in square blocks of this many cells (32 m), so a guest
 ## choosing where to go next can steer clear of the busiest parts of the park.

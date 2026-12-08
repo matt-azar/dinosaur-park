@@ -5,6 +5,11 @@ extends Node
 ## enough, Hatcheries can incubate its eggs, and the hatchlings are released
 ## by the player.
 ##
+## The paleontology programme (Game.PALEO, the head paleontologist's team):
+## paid studies, one at a time, that open dig sites (surveys), add dig teams,
+## and grow the first viable embryo of each species (embryology, needed before
+## its first egg). Genome per fossil: 1 / the species' "fossils".
+##
 ## Park development (Game.TECH): paid projects, one at a time, that unlock the
 ## buildings and tools a new park doesn't start with.
 
@@ -12,6 +17,10 @@ signal unlocked_changed
 
 const MAX_EXPEDITIONS := 2
 const EGGS_PER_HATCHERY := 2
+## Paleontology studies go faster with more Fossil Labs: each lab after the
+## first adds STUDY_LAB_GAIN of the one-lab speed, up to STUDY_LABS_MAX labs.
+const STUDY_LAB_GAIN := 0.25
+const STUDY_LABS_MAX := 5
 
 var fossils := {}            # species -> count waiting for a lab
 var genome := {}             # species -> 0..1
@@ -22,6 +31,8 @@ var completed := 0           # expeditions finished
 var unlocked := {}           # tech id -> true
 var project := {}            # the running project: {"id", "left", "total"}, or empty
 var projects_done := 0
+var studied := {}            # paleontology study id -> true
+var study := {}              # the running study: {"id", "left", "total"}, or empty
 
 var _lab_progress := 0.0
 
@@ -35,7 +46,8 @@ func _ready() -> void:
 
 func to_dict() -> Dictionary:
 	return {"fossils": fossils, "genome": genome, "expeditions": expeditions, "eggs": eggs, "ready": hatchlings, "completed": completed,
-		"unlocked": unlocked.keys(), "project": project, "projects_done": projects_done}
+		"unlocked": unlocked.keys(), "project": project, "projects_done": projects_done,
+		"studied": studied.keys(), "study": study}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -64,13 +76,35 @@ func from_dict(d: Dictionary) -> void:
 	var p: Dictionary = d.get("project", {})
 	project = p if Game.TECH.has(String(p.get("id", ""))) else {}
 	projects_done = int(d.get("projects_done", 0))
+	studied.clear()
+	if d.has("studied"):
+		for id: String in d["studied"]:
+			if Game.PALEO.has(id):
+				studied[id] = true
+	else:
+		# A park saved before the paleontology programme existed: every site
+		# known, and every species it could hatch (or already has) studied.
+		for id: String in Game.PALEO:
+			var sp := String(Game.PALEO[id].get("species", ""))
+			if sp == "" or float(genome.get(sp, 0.0)) >= Game.HATCH_GENOME:
+				studied[id] = true
+		for dino in Game.dinosaurs:
+			var e := Game.embryo_for(dino.species)
+			if e != "":
+				studied[e] = true
+	var s: Dictionary = d.get("study", {})
+	study = s if Game.PALEO.has(String(s.get("id", ""))) else {}
 	unlocked_changed.emit()
 
 
 func _process(delta: float) -> void:
 	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+	if dt > 0.0:
+		advance(dt)
+
+
+## Runs expeditions, eggs, projects, studies and the labs on by `dt` game-seconds.
+func advance(dt: float) -> void:
 	for i in range(expeditions.size() - 1, -1, -1):
 		var e := expeditions[i]
 		e["left"] = float(e["left"]) - dt
@@ -88,11 +122,16 @@ func _process(delta: float) -> void:
 		project["left"] = float(project["left"]) - dt
 		if float(project["left"]) <= 0.0:
 			_finish_project()
+	if not study.is_empty() and team_at_work():
+		study["left"] = float(study["left"]) - dt * study_rate()
+		if float(study["left"]) <= 0.0:
+			_finish_study()
 	var labs := Game.count_buildings("lab")
 	if labs > 0 and fossils_waiting() > 0:
-		_lab_progress += dt * labs / Game.LAB_TIME
-		while _lab_progress >= 1.0 and fossils_waiting() > 0:
-			_lab_progress -= 1.0
+		# The next fossil is the one closest to a milestone; rarer bones take longer.
+		_lab_progress += dt * labs / (Game.LAB_TIME * float(Game.SPECIES[_next_fossil()]["rarity"]))
+		if _lab_progress >= 1.0:
+			_lab_progress = 0.0
 			_process_fossil()
 	else:
 		_lab_progress = 0.0
@@ -105,8 +144,39 @@ func fossils_waiting() -> int:
 	return n
 
 
+## Genome enough to hatch (the embryology study is checked by hatch_problem).
 func can_hatch(sp: String) -> bool:
 	return float(genome.get(sp, 0.0)) >= Game.HATCH_GENOME
+
+
+## Genome added by one fossil of `sp`.
+static func per_fossil(sp: String) -> float:
+	return 1.0 / float(Game.SPECIES[sp].get("fossils", 8))
+
+
+## Fossils still to decode before `sp` can be hatched (0 once it can).
+func fossils_to_hatch(sp: String) -> int:
+	return maxi(0, ceili((Game.HATCH_GENOME - float(genome[sp])) / per_fossil(sp) - 0.001))
+
+
+## Whether the first egg of `sp` may be laid: genome and embryology both done.
+func can_breed(sp: String) -> bool:
+	var e := Game.embryo_for(sp)
+	return can_hatch(sp) and (e == "" or studied.has(e))
+
+
+## Whether dig teams may go to `site` (surveyed, or known from the start).
+func site_open(site: String) -> bool:
+	var s := Game.survey_for(site)
+	return s == "" or studied.has(s)
+
+
+## Dig teams: two, and one more per study that adds one.
+func max_expeditions() -> int:
+	var n := MAX_EXPEDITIONS
+	for id: String in studied:
+		n += int(Game.PALEO[id].get("teams", 0))
+	return n
 
 
 func ready_count(sp: String) -> int:
@@ -117,8 +187,10 @@ func ready_count(sp: String) -> int:
 
 ## Why an expedition can't be sent, or "" if it can.
 func send_problem(site: String) -> String:
-	if expeditions.size() >= MAX_EXPEDITIONS:
-		return "Both dig teams are already out."
+	if not site_open(site):
+		return "Not surveyed yet: study %s first." % Game.PALEO[Game.survey_for(site)]["name"]
+	if expeditions.size() >= max_expeditions():
+		return "All %d dig teams are already out." % max_expeditions()
 	if Game.money < int(Game.DIG_SITES[site]["cost"]):
 		return "Not enough money."
 	return ""
@@ -171,14 +243,20 @@ func _return_expedition(site: String) -> void:
 		Game.post("Build a Fossil Lab to extract DNA from fossils.", "warn")
 
 
-func _process_fossil() -> void:
-	# Work on whichever species is closest to its next milestone.
+## The species whose fossil a lab works on next: the one closest to its next
+## milestone ("" if none are waiting).
+func _next_fossil() -> String:
 	var best := ""
 	var best_g := -1.0
 	for sp: String in fossils:
 		if int(fossils[sp]) > 0 and float(genome[sp]) > best_g:
 			best_g = float(genome[sp])
 			best = sp
+	return best
+
+
+func _process_fossil() -> void:
+	var best := _next_fossil()
 	if best == "":
 		return
 	fossils[best] = int(fossils[best]) - 1
@@ -186,9 +264,13 @@ func _process_fossil() -> void:
 		Game.earn(int(1000 * float(Game.SPECIES[best]["rarity"])), "Research")
 		return
 	var before := float(genome[best])
-	genome[best] = minf(1.0, before + 0.25 / float(Game.SPECIES[best]["rarity"]))
+	genome[best] = minf(1.0, before + per_fossil(best) + 0.0001)
 	if before < Game.HATCH_GENOME and float(genome[best]) >= Game.HATCH_GENOME:
-		Game.post("%s genome is %d%% complete: it can now be hatched!" % [Game.SPECIES[best]["name"], int(float(genome[best]) * 100.0)], "good")
+		var e := Game.embryo_for(best)
+		if e == "" or studied.has(e):
+			Game.post("%s genome is %d%% complete: it can now be hatched!" % [Game.SPECIES[best]["name"], int(float(genome[best]) * 100.0)], "good")
+		else:
+			Game.post("%s genome is %d%% complete: the paleontologists can now study its embryology (Research)." % [Game.SPECIES[best]["name"], int(float(genome[best]) * 100.0)], "good")
 	elif float(genome[best]) >= 1.0:
 		Game.post("%s genome is complete." % Game.SPECIES[best]["name"], "good")
 
@@ -201,9 +283,13 @@ func is_unlocked(key: String) -> bool:
 	return id == "" or unlocked.has(id)
 
 
+## Every park development project and every paleontology study done (the
+## species still need their genomes).
 func unlock_all() -> void:
 	for id: String in Game.TECH:
 		unlocked[id] = true
+	for id: String in Game.PALEO:
+		studied[id] = true
 	unlocked_changed.emit()
 
 
@@ -248,12 +334,91 @@ func _finish_project() -> void:
 	unlocked_changed.emit()
 
 
+# --- Paleontology studies ------------------------------------------------------
+
+## How fast studies run: 1 with one Fossil Lab, more with more (0 with none).
+static func study_rate(labs := -1) -> float:
+	if labs < 0:
+		labs = Game.count_buildings("lab")
+	if labs <= 0:
+		return 0.0
+	return 1.0 + STUDY_LAB_GAIN * (mini(labs, STUDY_LABS_MAX) - 1)
+
+
+## Game-seconds a study would take at the present speed (one lab's if none).
+func study_time(id: String) -> float:
+	return float(Game.PALEO[id]["days"]) * Game.DAY_LENGTH / maxf(1.0, study_rate())
+
+
+## Studies need the head paleontologist (a Fossil Lab, and her employed);
+## a study under way waits while she is not.
+func team_at_work() -> bool:
+	return Game.staff != null and Game.staff.employed("lab") > 0
+
+
+## Why a study can't be started, or "" if it can.
+func study_problem(id: String) -> String:
+	var info: Dictionary = Game.PALEO[id]
+	if studied.has(id):
+		return "Already done."
+	if not study.is_empty():
+		return "%s is already under way: one study at a time." % Game.PALEO[study["id"]]["name"]
+	var missing: Array[String] = []
+	for need: String in info.get("needs", []):
+		if not studied.has(need):
+			missing.append(String(Game.PALEO[need]["name"]))
+	if not missing.is_empty():
+		return "Needs %s first." % " and ".join(missing)
+	var sp := String(info.get("species", ""))
+	if sp != "" and not can_hatch(sp):
+		return "Needs the %s genome at %d%% first (%d%% now)." % [Game.SPECIES[sp]["name"], int(Game.HATCH_GENOME * 100.0), int(float(genome[sp]) * 100.0)]
+	if Game.count_buildings("lab") == 0:
+		return "Needs a Fossil Lab and its head paleontologist."
+	if not team_at_work():
+		return "Needs a head paleontologist: hire one in the Staff window."
+	if Game.money < int(info["cost"]):
+		return "Not enough money."
+	return ""
+
+
+func start_study(id: String) -> bool:
+	var problem := study_problem(id)
+	if problem != "":
+		Game.post(problem, "warn")
+		return false
+	var info: Dictionary = Game.PALEO[id]
+	if not Game.spend(int(info["cost"]), "Research"):
+		return false
+	var total := float(info["days"]) * Game.DAY_LENGTH
+	study = {"id": id, "left": total, "total": total}
+	Game.post("The paleontologists have started on %s." % info["name"])
+	return true
+
+
+func _finish_study() -> void:
+	var id := String(study["id"])
+	study = {}
+	studied[id] = true
+	var info: Dictionary = Game.PALEO[id]
+	var text := "Study complete: %s." % info["name"]
+	if info.has("site"):
+		text += " Dig teams can now go to %s." % Game.DIG_SITES[info["site"]]["name"]
+	elif info.has("species"):
+		text += " %s eggs can now be hatched." % Game.SPECIES[info["species"]]["name"]
+	elif info.has("teams"):
+		text += " You now have %d dig teams." % max_expeditions()
+	Game.post(text, "good")
+	unlocked_changed.emit()
+
+
 # --- Hatching ----------------------------------------------------------------
 
 ## Why an egg can't be started, or "" if it can.
 func hatch_problem(sp: String) -> String:
 	if not can_hatch(sp):
 		return "Genome is only %d%% complete (needs %d%%)." % [int(float(genome[sp]) * 100.0), int(Game.HATCH_GENOME * 100.0)]
+	if not can_breed(sp):
+		return "Needs %s first (a paleontology study)." % Game.PALEO[Game.embryo_for(sp)]["name"]
 	var hatcheries := Game.count_buildings("hatchery")
 	if hatcheries == 0:
 		return "Build a Hatchery first."

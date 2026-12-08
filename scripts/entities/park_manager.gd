@@ -1,9 +1,10 @@
 class_name ParkManager
 extends StaffWalker
-## The park manager from the Park Headquarters, on foot: spends a while at the
-## desk going over the figures, then walks out to look at whatever the latest
-## advice is about (or the busiest paths nearby) and comes back. The advice
-## itself is Game.manager's (scripts/manager.gd).
+## An adviser on foot: the park manager from the Park Headquarters, or the
+## head paleontologist from a Fossil Lab. Spends a while at the desk, then
+## walks out to look at whatever the latest advice is about (or the busiest
+## paths nearby) and comes back. The advice itself is the `adviser`'s
+## (Game.manager, scripts/manager.gd; Game.paleo, scripts/paleontologist.gd).
 
 ## Cells from the headquarters the manager will walk to.
 const WORK_RADIUS := 60
@@ -14,15 +15,20 @@ var _desk := 0.0
 var _look := 0.0
 var _out := false
 var _what := ""
+var _desk_status := "At the desk, going over the figures"
+## Whose advice this person carries.
+var adviser: Advisor = null
 
 
-func setup(hq: Building) -> void:
+func setup(hq: Building, who: Advisor = null, body := Person.TYPE_DRIVER, desk := "At the desk, going over the figures") -> void:
 	home = hq
-	display_name = "Park Manager %s" % (Game.manager.ensure_name() if Game.manager != null else "")
-	_make_body(Person.TYPE_DRIVER)
+	adviser = who if who != null else Game.manager
+	display_name = "%s %s" % [adviser.role(), adviser.ensure_name()] if adviser != null else "Park Manager"
+	_desk_status = desk
+	_make_body(body)
 	_start_at_home()
 	_desk = randf() * 6.0
-	status = "Going over the figures"
+	status = desk
 
 
 func _process(delta: float) -> void:
@@ -45,7 +51,7 @@ func _process(delta: float) -> void:
 			status = "Looking into %s" % _what
 			return
 		_desk -= dt
-		status = "At the desk, going over the figures"
+		status = _desk_status
 		if _desk <= 0.0:
 			_desk = DESK_TIME
 			_go_out()
@@ -57,8 +63,8 @@ func _go_out() -> void:
 	if not is_instance_valid(home):
 		return
 	var map := Game.map
-	if Game.manager != null:
-		for it: Dictionary in Game.manager.items:
+	if adviser != null:
+		for it: Dictionary in adviser.items:
 			var show: Dictionary = it.get("show", {})
 			if show.has("cell"):
 				var c: Vector2i = show["cell"]
