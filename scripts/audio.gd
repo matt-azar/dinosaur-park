@@ -414,6 +414,8 @@ func _on_message(text: String, kind: String) -> void:
 				ui("msg_info")
 	if text.contains("your park manager, has started"):
 		manager_says("dave_hello")
+	elif text.contains("your head paleontologist, has started"):
+		manager_says("paula_hello", Speech.PALEO)
 
 
 # --- Every frame -------------------------------------------------------------
@@ -910,16 +912,17 @@ func talk(who: Object, first := false, spur := true) -> bool:
 	return say(who as Node3D, Speech.staff_voice(who), Speech.staff_lines(who, first, spur))
 
 
-## The manager says a headline (interface level, not from a place): each one
-## at most once in MANAGER_REPEAT_DAYS park days, one after another, and only
-## with the "Manager speaks" setting on.
-func manager_says(line: String) -> bool:
+## An adviser says a headline (interface level, not from a place): the
+## manager in his voice, the head paleontologist in hers (`voice`). Each line
+## at most once in MANAGER_REPEAT_DAYS park days, one after another (the two
+## never talk over each other), and only with the "Advisers speak" setting on.
+func manager_says(line: String, voice := Speech.MANAGER) -> bool:
 	if not enabled or line == "" or not Settings.manager_voice:
 		return false
 	var day := Grounds.now()
 	if _manager_said.has(line) and day >= float(_manager_said[line]) and day - float(_manager_said[line]) < MANAGER_REPEAT_DAYS:
 		return false
-	var clip := _speech_clip(Speech.MANAGER, line)
+	var clip := _speech_clip(voice, line)
 	if clip == null or _manager_queue.size() >= 2:
 		return false
 	_manager_said[line] = day
@@ -928,15 +931,21 @@ func manager_says(line: String) -> bool:
 	return true
 
 
-## Advice from the manager arrives as a message with buttons: find the item
-## it is about and say its headline.
+## Advice from an adviser arrives as a message with buttons (icon "manager"
+## for Dave, "paleo" for Paula): find the item it is about and say its headline.
 func _on_manager_message(m: Dictionary) -> void:
-	if String(m.get("icon", "")) != "manager" or Game.manager == null:
+	var icon := String(m.get("icon", ""))
+	var paleo := icon == "paleo"
+	var who: Advisor = Game.paleo if paleo else (Game.manager if icon == "manager" else null)
+	if who == null:
 		return
 	var title := String(m.get("title", ""))
-	for it in Game.manager.items:
+	for it in who.items:
 		if String(it.get("title", "")) == title:
-			manager_says(Speech.advice_line(it))
+			if paleo:
+				manager_says(Speech.paleo_line(it), Speech.PALEO)
+			else:
+				manager_says(Speech.advice_line(it))
 			return
 
 
@@ -1322,8 +1331,10 @@ func speech_test() -> String:
 				expect = Speech.MANAGER
 				if not profile.male:
 					problems.append("Dave has the wrong body")
-			if employee is ParkManager and employee.adviser is Paleontologist and profile.male:
-				problems.append("Paula has the wrong body")
+			if employee is ParkManager and employee.adviser is Paleontologist:
+				expect = Speech.PALEO
+				if profile.male:
+					problems.append("Paula has the wrong body")
 			if expect != voice:
 				problems.append("staff body %d has voice %s" % [profile.variant, voice])
 			for line in Speech.staff_lines(employee, true):
@@ -1398,6 +1409,37 @@ func speech_test() -> String:
 			problems.append("%d voices at once with the manager" % speaking())
 		mgr.items = keep_items
 		mgr.person_name = keep_name
+	# 5b. The head paleontologist: every kind of her advice has a headline in
+	# her voice, and a posted piece of advice is spoken by her.
+	for id: String in ["study:embryo_triceratops", "study:survey_kestrel", "study:field_camp", "dig:ashfall", "build:lab", "build:hatchery", "hatch:triceratops", "release:triceratops"]:
+		var line := Speech.paleo_line({"id": id})
+		if line == "" or not Speech.has_line(Speech.PALEO, line):
+			problems.append("no Paula headline for advice %s" % id)
+	for line: String in ["paula_hello", "paula_talk"]:
+		if not Speech.has_line(Speech.PALEO, line):
+			problems.append("no Paula line %s" % line)
+	var paleo := Game.paleo
+	if paleo == null:
+		problems.append("no paleontologist")
+	else:
+		var keep_items := paleo.items
+		var keep_name := paleo.person_name
+		paleo.person_name = Paleontologist.NAME
+		var dig := {"id": "dig:ashfall", "kind": "dig", "prio": 1, "score": 1.0, "title": "Send a dig team to Ashfall", "text": "Test.", "action": {}, "show": {}}
+		var test_items: Array[Dictionary] = [dig]
+		paleo.items = test_items
+		_manager_said.clear()
+		_manager_queue.clear()
+		_manager.stop()
+		_manager_next = 0.0
+		var before_p := int(stats["manager"])
+		paleo._post(dig)
+		_speech_tick(0.016)
+		if int(stats["manager"]) - before_p != 1 or _manager.stream != _speech_clip(Speech.PALEO, "paula_dig"):
+			problems.append("Paula's advice was not spoken in her voice")
+		_manager.stop()
+		paleo.items = keep_items
+		paleo.person_name = keep_name
 	if get_child_count() != players:
 		problems.append("player count changed %d -> %d" % [players, get_child_count()])
 	# 6. Settings: save, read back from disk, check the bus, restore.

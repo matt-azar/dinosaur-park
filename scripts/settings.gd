@@ -47,7 +47,7 @@ var vol_music := 0.5
 var mute := false
 var music := false        # the optional background music loop
 var vol_speech := 0.9     # spoken lines (guests, staff, the manager)
-var manager_voice := true # the manager says the headline of his advice aloud
+var manager_voice := true # the advisers (Dave, Paula) say the headline of their advice aloud
 var guest_remarks := true # guests near the walking player remark on things unasked
 
 

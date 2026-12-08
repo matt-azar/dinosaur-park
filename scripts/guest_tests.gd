@@ -42,6 +42,10 @@ func _process(delta: float) -> void:
 		_party_test()
 	if _args.has("migratetest") and _frame == 20:
 		_migrate_test()
+	if _args.has("entrancetest") and _frame == 20:
+		_entrance_test()
+	if _args.has("entrance2") and _frame == 20:
+		_second_entrance()
 
 
 # --- Dispersal -----------------------------------------------------------------
@@ -605,3 +609,150 @@ func _migrate_test() -> void:
 		"PASS" if ok else "FAIL", int(old.get("version", 0)), old_len, Game.DAY_LENGTH, Game.day, kept, Game.entrance_fee, prices_kept, Game.buildings.size(), Game.dinosaurs.size(),
 		old_grass, grass, int(raw2.get("version", 0)), new_len, not again.is_empty()])
 	get_tree().quit()
+
+
+# --- Entrances -------------------------------------------------------------------
+
+## A spot for a second Welcome Center (its origin, turned 0) on the south side
+## of a path cell the guests can reach, as far from the main gate as can be
+## found (NO_CELL if none). Leaves the build tool set for the second entrance.
+static func second_entrance_spot(bt: BuildTool) -> Vector2i:
+	var map := Game.map
+	bt.set_tool("entrance", "2")
+	bt.rot = 0
+	var best := ParkMap.NO_CELL
+	var best_d := 0.0
+	for i: int in map._visitor_reachable():
+		var p := Vector2i(i % map.n, i / map.n)
+		var g := p + Vector2i(0, -1)
+		var dist := Vector2(g - map.entrance_cell).length()
+		if dist < Game.ENTRANCE_GAP + 4 or dist <= best_d or map.path[map.idx_v(g)] == 1:
+			continue
+		var o := BuildTool.entrance_origin(g, 0)
+		if bt._entrance_problem(o) == "":
+			best = o
+			best_d = dist
+	return best
+
+
+## --entrance2 (with --load=SLOT or --demo): buys a second entrance where
+## second_entrance_spot finds room (money is added to cover it, as a grant).
+func _second_entrance() -> void:
+	var bt: BuildTool = main.build_tool
+	var origin := second_entrance_spot(bt)
+	if origin == ParkMap.NO_CELL:
+		print("ENTRANCE2 no room found")
+		return
+	Game.earn(Game.SECOND_ENTRANCE_COST, "Grants")
+	var size := Building.footprint("entrance", 0)
+	bt._hover_cell = origin + Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
+	bt._place_entrance()
+	print("ENTRANCE2 gate %s (main %s), open gates %d" % [Game.map.entrance2_cell, Game.map.entrance_cell, Game.map.open_gates().size()])
+
+## --entrancetest (with --demo): the main entrance is a Welcome Center with
+## its gate at the landing place and nothing built over it; a second entrance
+## is refused too close to the first, then bought ($SECOND_ENTRANCE_COST)
+## where a path passes; it opens once joined to the paths and doubles the
+## guests drawn; parties come in by both gates and leave by the nearer; the
+## gates are saved; an old 3 x 2 gatehouse grows backward into a Welcome
+## Center with its gate unchanged.
+func _entrance_test() -> void:
+	var map := Game.map
+	var bt: BuildTool = main.build_tool
+	var problems: Array[String] = []
+	var main_b := BuildTool.entrance_building(0)
+	if main_b == null or main_b.type != "entrance" or main_b.gate_cell() != main.LANDING:
+		problems.append("main entrance is not a Welcome Center at the landing (%s)" % [main_b.type if main_b != null else "none"])
+	for e: Building in Game.buildings:
+		if e.data.get("kind", "") != "entrance":
+			continue
+		for b: Building in Game.buildings:
+			if b != e and Rect2i(b.origin, b.size).intersects(Rect2i(e.origin, e.size)):
+				problems.append("%s overlaps the entrance" % b.type)
+	var cap1 := int(ParkSim.report()["cap"])
+	var gates1 := map.open_gates().size()
+	# Too close: right beside the main gate.
+	bt.set_tool("entrance", "2")
+	bt.rot = 0
+	var refused := 0
+	var allowed_near := 0
+	for dz in range(4, 26):
+		for dx in range(-20, 21, 2):
+			var g := map.entrance_cell + Vector2i(dx, dz)
+			if Vector2(g - map.entrance_cell).length() >= Game.ENTRANCE_GAP:
+				continue
+			var pr := bt._entrance_problem(BuildTool.entrance_origin(g, 0))
+			if pr.begins_with("Too close"):
+				refused += 1
+			elif pr == "":
+				allowed_near += 1
+	if refused == 0 or allowed_near > 0:
+		problems.append("near the first gate: %d refused as too close, %d allowed" % [refused, allowed_near])
+	var origin := second_entrance_spot(bt)
+	if origin == ParkMap.NO_CELL:
+		problems.append("no spot for a second entrance in the demo")
+	else:
+		Game.money = maxi(Game.money, Game.SECOND_ENTRANCE_COST + 50000)
+		var m0 := Game.money
+		var size := Building.footprint("entrance", 0)
+		bt._hover_cell = origin + Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
+		bt._place_entrance()
+		var second := BuildTool.entrance_building(1)
+		if second == null or m0 - Game.money != Game.SECOND_ENTRANCE_COST:
+			problems.append("second entrance not bought (cost %d)" % (m0 - Game.money))
+		else:
+			var open := map.open_gates()
+			var cap2 := int(ParkSim.report()["cap"])
+			if open.size() != 2 or gates1 != 1:
+				problems.append("open gates %d then %d" % [gates1, open.size()])
+			if absi(cap2 - cap1 * 2) > 2:
+				problems.append("cap %d with one gate, %d with two" % [cap1, cap2])
+			# Parties by both gates.
+			var by_gate := {}
+			var spawned: Array[Visitor] = []
+			for k in 40:
+				var party := ParkSim.spawn_party(Party.roll())
+				for v in party.members:
+					by_gate[v.came_in] = int(by_gate.get(v.came_in, 0)) + 1
+					spawned.append(v)
+			if int(by_gate.get(map.entrance_cell, 0)) == 0 or int(by_gate.get(map.entrance2_cell, 0)) == 0:
+				problems.append("guests came in by %s" % by_gate)
+			# One by the second gate leaves by it.
+			var leaver: Visitor = null
+			for v in spawned:
+				if v.came_in == map.entrance2_cell and not v.is_follower():
+					leaver = v
+					break
+			if leaver != null:
+				leaver._leave()
+				var goal := Vector2i(-1, -1)
+				if not leaver._bus.is_empty():
+					goal = leaver._bus["goal"]
+				elif not leaver._route.is_empty():
+					goal = map.world_to_cell(leaver._route[-1])
+				if goal != map.entrance2_cell:
+					problems.append("a guest by the second gate leaves by %s, not %s" % [goal, map.entrance2_cell])
+			# Saved.
+			if SaveSystem.save("entrancetest"):
+				var d := SaveSystem.read("entrancetest")
+				var e2: Array = d.get("map", {}).get("entrance2", [-1, -1])
+				if Vector2i(int(e2[0]), int(e2[1])) != map.entrance2_cell:
+					problems.append("second gate not saved")
+			else:
+				problems.append("save failed")
+	# An old gatehouse grows backward: put a 3 x 2 one where the main one is.
+	var gate := map.entrance_cell
+	var old := BuildTool.entrance_building(0)
+	map.remove_building(old)
+	Game.buildings.erase(old)
+	old.queue_free()
+	var small := BuildTool.spawn_building("entrance_small", gate + Vector2i(-1, -2), 0)
+	var small_ok := small.gate_cell() == gate and BuildTool.entrance_building(0) == small
+	var grown := BuildTool.grow_entrances()
+	var big := BuildTool.entrance_building(0)
+	if not small_ok or grown != 1 or big == null or big.type != "entrance" or big.gate_cell() != gate:
+		problems.append("old gatehouse did not grow (%s, grown %d)" % [small_ok, grown])
+	elif big.origin.y + big.size.y != small.origin.y + small.size.y:
+		problems.append("the grown entrance's front moved")
+	print("ENTRANCETEST %s (cap %d with one gate; %s)" % ["PASS" if problems.is_empty() else "FAIL", cap1, "; ".join(problems) if not problems.is_empty() else "second entrance, both gates, leaving, saving, growing all fine"])
+	main.get_tree().quit()

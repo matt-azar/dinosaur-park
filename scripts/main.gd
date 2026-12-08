@@ -58,6 +58,8 @@ extends Node3D
 ##   --medtest           with --demo: guest emergencies treated by a First Aid Clinic and by the helicopter
 ##   --partytest         with --demo: thousands of parties rolled: couples and parents are a man and a woman, friends have different surnames
 ##   --migratetest       with --load=SLOT of a save from the 240-second day: it loads into the 480-second day unchanged and saves as the new version
+##   --entrance2         with --load=SLOT or --demo: buy a second entrance far from the first (paid by a grant)
+##   --entrancetest      with --demo: the Welcome Center, a second entrance bought and opened, guests through both, an old entrance grown backward
 ##   --hotkeytest        build-tool hotkeys: R rotates while placing, else picks the Road tool; walk-mode R toggles running
 ##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
 ##   --stafftest         with --demo: staff counts change wages and service, survive saving; sandbox grants land in Grants
@@ -1060,7 +1062,7 @@ func _ready() -> void:
 		Game.post("Welcome! Start by choosing where to build your park entrance. R rotates it.", "good")
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
-	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest"):
+	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
@@ -1129,6 +1131,9 @@ func _restore(save: Dictionary) -> void:
 		built.load_dict(b)
 		done += 1
 		if Loading.part(0.8 * done / saved_buildings.size()): await Loading.frame()
+	var grown := BuildTool.grow_entrances()
+	if grown > 0:
+		print("Welcome Center: %d old entrance%s grown backward" % [grown, "" if grown == 1 else "s"])
 	map.ensure_regions()
 	for d: Dictionary in save["dinosaurs"]:
 		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
@@ -1615,7 +1620,7 @@ func _update_ring() -> void:
 
 ## The demo park's entrance, on the flat landing area the terrain generator leaves.
 func _place_entrance() -> void:
-	BuildTool.place_entrance(LANDING + Vector2i(-1, -2))
+	BuildTool.place_entrance(BuildTool.entrance_origin(LANDING))
 	var cells: Array[Vector2i] = []
 	for z in range(LANDING.y, LANDING.y + 6):
 		cells.append(Vector2i(LANDING.x, z))
@@ -2179,7 +2184,7 @@ func _buy_building(type: String, want: Vector2i, needs_path := true, pay := true
 
 func _build_scratch() -> void:
 	var cx := LANDING.x
-	BuildTool.place_entrance(LANDING + Vector2i(-1, -2))
+	BuildTool.place_entrance(BuildTool.entrance_origin(LANDING))
 	# Level a site north of the gate and dig a pond for the herd.
 	_buy_terrain(func() -> void: terrain.blend_rect(Rect2i(cx - 20, 8, 34, 26), 1.6, 4.0))
 	_scratch_pen = Vector2i(cx - 10, 20)

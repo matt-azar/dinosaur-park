@@ -355,7 +355,8 @@ func _make_categories() -> Array:
 	var attr_b: Array = []
 	var roads_b: Array = []
 	var staff_b: Array = []
-	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance (free the first time, $%d to move). R rotates." % Game.ENTRANCE_MOVE_COST]]
+	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance, a Welcome Center (free the first time, $%d to move). R rotates." % Game.ENTRANCE_MOVE_COST],
+		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center ($%s; $%d to move it later). Guests arrive through every entrance, each bringing its own stream of them, and leave by the nearest. At least %d m from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), Game.ENTRANCE_MOVE_COST, Game.ENTRANCE_GAP * int(Game.CELL)]]]
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
 		if info.get("hidden", false):
@@ -520,6 +521,8 @@ func _on_tool_changed(tool: String) -> void:
 	for i in _categories.size():
 		var entries: Array = _categories[i][1]
 		for k in entries.size():
+			if tool == "entrance" and entries[k][1] == tool and (entries[k][2] == "2") != (build_tool.entrance_slot == 1):
+				continue
 			if entries[k][1] == tool and ((tool != "building" and tool != "fence" and tool != "bridge") or entries[k][2] == build_tool.arg):
 				if (tool == "building" or tool == "fence" or tool == "bridge") and i == _shown_category and _flyout.visible:
 					return
@@ -1120,7 +1123,9 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		_text(body, "Customers %d, turned away by price %d, takings $%s" % [b.customers, b.refusals, thousands(b.revenue)])
 	match b.data.get("kind", ""):
 		"entrance":
-			_button(body, "Move entrance  $%d" % Game.ENTRANCE_MOVE_COST, func() -> void: build_tool.set_tool("entrance"), "Pick a new spot for the entrance.")
+			var slot := BuildTool.entrance_slot_of(b)
+			_text(body, "Main entrance" if slot == 0 else "Second entrance", DIM)
+			_button(body, "Move entrance  $%d" % Game.ENTRANCE_MOVE_COST, func() -> void: build_tool.set_tool("entrance", "2" if slot == 1 else ""), "Pick a new spot for this entrance.")
 		"shop", "rest":
 			if not b.is_priced():
 				_text(body, "Customers served: %d" % b.customers)
@@ -1623,7 +1628,9 @@ func guests_tooltip() -> String:
 	if dinos.size() > 12:
 		lines.append("  ...and %d more" % (dinos.size() - 12))
 	lines.append("")
-	lines.append("Day guests drawn = %d + %d per point of attraction; resort guests come on top" % [ParkSim.BASE_CAP, int(ParkSim.CAP_PER_WOW)])
+	lines.append("Day guests drawn = (%.1f + %.1f per point of attraction) x %d open entrance%s; resort guests come on top" % [ParkSim.BASE_CAP, ParkSim.CAP_PER_WOW, int(r["gates"]), "" if int(r["gates"]) == 1 else "s"])
+	if int(r["gates"]) == 1 and BuildTool.entrance_building(1) == null:
+		lines.append("A second entrance ($%s, Operations) brings a second stream of guests." % thousands(Game.SECOND_ENTRANCE_COST))
 	lines.append("Arrival speed multipliers:")
 	lines.append("  Rating     x%.2f%s" % [r["rating_f"], "  (no rating yet)" if not Game.has_rating() else ""])
 	lines.append("  Ticket     x%.2f  (fair price about $%d)" % [r["price_f"], int(Game.FEE_ANCHOR)])

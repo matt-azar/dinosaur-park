@@ -58,7 +58,12 @@ var fence_kind_h := PackedByteArray() # FENCE_BASIC / FENCE_HIGH, same indexing 
 var fence_kind_v := PackedByteArray()
 var broken := {}                    # edge -> fence kind: destroyed by dinosaurs or storms, awaiting repair
 var damaged := {}                   # edges standing but below full health
+## The gates where guests arrive and leave: the main entrance's, and the
+## second entrance's (NO_CELL until one is built). See gates().
 var entrance_cell := NO_CELL
+var entrance2_cell := NO_CELL
+var _open_gates: Array[Vector2i] = []
+var _open_key := Vector3i(-1, 0, 0)
 
 var dino_graph := AStar2D.new()
 var visitor_graph := AStar2D.new()
@@ -218,6 +223,7 @@ func to_dict() -> Dictionary:
 		"fence_kind_h": Marshalls.raw_to_base64(fence_kind_h),
 		"fence_kind_v": Marshalls.raw_to_base64(fence_kind_v),
 		"entrance": [entrance_cell.x, entrance_cell.y],
+		"entrance2": [entrance2_cell.x, entrance2_cell.y],
 		"broken": broken_list,
 		"litter": Marshalls.raw_to_base64(litter.to_byte_array()),
 	}
@@ -260,6 +266,8 @@ func load_dict(d: Dictionary) -> void:
 		litter = lt
 	var e: Array = d.get("entrance", [-1, -1])
 	entrance_cell = Vector2i(int(e[0]), int(e[1]))
+	var e2: Array = d.get("entrance2", [-1, -1])
+	entrance2_cell = Vector2i(int(e2[0]), int(e2[1]))
 	broken.clear()
 	for b: Array in d.get("broken", []):
 		broken[Vector3i(int(b[0]), int(b[1]), int(b[2]))] = int(b[3]) if b.size() > 3 else FENCE_BASIC
@@ -1048,9 +1056,66 @@ func add_paths(cells: Array[Vector2i]) -> void:
 		trees_changed.emit()
 
 
-## Makes `c` the cell where guests enter and leave, laying a path there.
-func set_entrance(c: Vector2i) -> void:
-	entrance_cell = c
+## The gates built (main first), each in bounds.
+func gates() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for c in [entrance_cell, entrance2_cell]:
+		if in_bounds(c):
+			out.append(c)
+	return out
+
+
+## Gate `slot` (0 the main entrance, 1 the second), NO_CELL if not built.
+func gate(slot: int) -> Vector2i:
+	return entrance2_cell if slot == 1 else entrance_cell
+
+
+func is_entrance_gate(c: Vector2i) -> bool:
+	return in_bounds(c) and (c == entrance_cell or c == entrance2_cell)
+
+
+## Gates guests can come in by now: the main gate once it is on the guest
+## path graph, the second gate once a path joins it to the main gate (so no
+## guests arrive into a stretch of path that leads nowhere). Kept until the
+## graph changes (ParkSim asks every frame).
+func open_gates() -> Array[Vector2i]:
+	var key := Vector3i(graph_version, entrance_cell.x * 4096 + entrance_cell.y, entrance2_cell.x * 4096 + entrance2_cell.y)
+	if key == _open_key:
+		return _open_gates.duplicate()
+	_open_key = key
+	_open_gates.clear()
+	var main_ok := in_bounds(entrance_cell) and visitor_graph.has_point(idx_v(entrance_cell))
+	if main_ok:
+		_open_gates.append(entrance_cell)
+		if in_bounds(entrance2_cell) and visitor_graph.has_point(idx_v(entrance2_cell)) \
+				and not visitor_graph.get_id_path(idx_v(entrance_cell), idx_v(entrance2_cell)).is_empty():
+			_open_gates.append(entrance2_cell)
+	return _open_gates.duplicate()
+
+
+## The gate nearest `p` in a straight line (NO_CELL if none).
+func nearest_gate(p: Vector3) -> Vector2i:
+	var best := NO_CELL
+	var best_d := INF
+	for c in gates():
+		var dist := cell_center(c).distance_squared_to(p)
+		if dist < best_d:
+			best_d = dist
+			best = c
+	return best
+
+
+## Makes `c` the cell where guests enter and leave by entrance `slot`
+## (0 main, 1 second; NO_CELL takes the gate away), laying a path there.
+func set_entrance(c: Vector2i, slot := 0) -> void:
+	if slot == 1:
+		entrance2_cell = c
+	else:
+		entrance_cell = c
+	if not in_bounds(c):
+		graph_version += 1
+		_regions_dirty = true
+		return
 	if can_place_path(c):
 		add_paths([c] as Array[Vector2i])
 	graph_version += 1
@@ -1115,7 +1180,7 @@ func litter_stats() -> Vector2:
 
 
 func remove_path(c: Vector2i) -> void:
-	if not in_bounds(c) or path[idx_v(c)] == 0 or c == entrance_cell:
+	if not in_bounds(c) or path[idx_v(c)] == 0 or is_entrance_gate(c):
 		return
 	path[idx_v(c)] = 0
 	litter[idx_v(c)] = 0.0
@@ -1464,13 +1529,12 @@ func ensure_regions() -> void:
 
 func _visitor_reachable() -> Dictionary:
 	var out := {}
-	if not in_bounds(entrance_cell):
-		return out
-	var start := idx_v(entrance_cell)
-	if not visitor_graph.has_point(start):
-		return out
-	var stack: Array[int] = [start]
-	out[start] = true
+	var stack: Array[int] = []
+	for g in gates():
+		var start := idx_v(g)
+		if visitor_graph.has_point(start) and not out.has(start):
+			out[start] = true
+			stack.append(start)
 	var rode := false
 	while not stack.is_empty():
 		var i: int = stack.pop_back()
@@ -1518,7 +1582,7 @@ func _on_heights_changed(rect: Rect2i) -> void:
 					tree[i] = 0
 					_tree_changed(c)
 					trees_removed = true
-				if path[i] == 1 and c != entrance_cell:
+				if path[i] == 1 and not is_entrance_gate(c):
 					path[i] = 0
 					paths_removed = true
 	if changed.is_empty():

@@ -10,12 +10,14 @@
     "old_f": {"model": "bf_isabella", "lang": "en-gb", "speed": 0.9, "who": "older woman"},
     "boy": {"source_voice": "m3", "pitch": 1.54, "resonance": 1.19, "who": "boy"},
     "girl": {"source_voice": "f2", "pitch": 1.18, "resonance": 1.10, "who": "girl"},
-    "dave": {"model": "bm_george", "lang": "en-gb", "speed": 1.05, "who": "Dave, the park manager"}
+    "dave": {"model": "bm_george", "lang": "en-gb", "speed": 1.05, "who": "Dave, the park manager"},
+    "paula": {"model": "af_sarah", "lang": "en-us", "speed": 1.0, "who": "Paula, the head paleontologist"}
   },
   "groups": {
     "guest": ["m1", "m2", "m3", "f1", "f2", "f3", "old_m", "old_f", "boy", "girl"],
     "staff": ["m2", "f1"],
-    "dave": ["dave"]
+    "dave": ["dave"],
+    "paula": ["paula"]
   },
   "lines": [
     {"id": "greet", "group": "guest", "text": "Lovely day for it. Seen any dinosaurs yet?"},
@@ -59,6 +61,16 @@
     {"id": "dave_staff", "group": "dave", "text": "We need to sort out the staffing."},
     {"id": "dave_build", "group": "dave", "text": "The guests need more facilities."},
     {"id": "dave_research", "group": "dave", "text": "We should research something new."},
-    {"id": "dave_dinos", "group": "dave", "text": "We need more dinosaurs."}
+    {"id": "dave_dinos", "group": "dave", "text": "We need more dinosaurs."},
+    {"id": "paula_hello", "group": "paula", "text": "Hello, boss. Paula here. Let's get these fossils talking."},
+    {"id": "paula_talk", "group": "paula", "text": "Good to see you, boss. The bones are coming along nicely."},
+    {"id": "paula_study", "group": "paula", "text": "The team is ready to start a new study."},
+    {"id": "paula_embryo", "group": "paula", "text": "We should work out how to raise a new species."},
+    {"id": "paula_survey", "group": "paula", "text": "There's a new dig site worth surveying."},
+    {"id": "paula_dig", "group": "paula", "text": "Let's send out a dig team."},
+    {"id": "paula_lab", "group": "paula", "text": "Another fossil lab would speed us up."},
+    {"id": "paula_hatchery", "group": "paula", "text": "We'll need a hatchery for the eggs."},
+    {"id": "paula_hatch", "group": "paula", "text": "We're ready to hatch an egg."},
+    {"id": "paula_release", "group": "paula", "text": "A hatchling is ready to go out."}
   ]
 }

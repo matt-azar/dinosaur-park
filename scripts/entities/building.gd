@@ -34,6 +34,11 @@ static func footprint(t: String, r: int) -> Vector2i:
 	return Vector2i(s.y, s.x) if r % 2 == 1 else s
 
 
+## Where guests come and go through an entrance (its front cell).
+func gate_cell() -> Vector2i:
+	return front_cell(type, origin, rot)
+
+
 ## The cell just outside the middle of a building's front (the side it faces).
 static func front_cell(t: String, o: Vector2i, r: int) -> Vector2i:
 	var s := footprint(t, r)
@@ -559,6 +564,97 @@ static func _m_resort_small(mb: MeshBuilder, w: float, d: float, col: Color) -> 
 
 ## Dome Entrance (2 x 4 m): stairs down into the tunnel, between low walls
 ## with glass balustrades, under an arched glass canopy, with a sign.
+## Welcome Center (10 x 12 m, a park entrance): a tiled forecourt with a
+## timber gateway on the gate side (front, +Z) under the park's sign, two
+## ticket booths either side of the walk in with turnstiles, and the hall
+## behind (information desk, shop) under a terracotta hip roof with a thatched
+## porch and flags. Guests come out through the gateway to the gate cell in
+## front of it.
+static func _m_welcome_center(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
+	var hw := w * 0.5
+	var hd := d * 0.5
+	var hall_z := -hd + 3.0           # the hall's centre
+	var hall_front := hall_z + 2.6
+	# Forecourt and the walk in from the hall doors to the gate.
+	mb.mat = Tex.S_TILE
+	_box(mb, Vector3(0, 0.06, 0), Vector3(w - 0.1, 0.12, d - 0.1), Color(0.82, 0.77, 0.68), GND)
+	mb.mat = Tex.S_STONE
+	_box(mb, Vector3(0, 0.13, (hall_front + hd) * 0.5), Vector3(2.6, 0.04, hd - hall_front), Color(0.72, 0.64, 0.52), GND)
+	# The hall: plastered walls on a stone plinth, a hip roof of terracotta.
+	mb.mat = Tex.S_STONE
+	_box(mb, Vector3(0, 0.45, hall_z), Vector3(w - 0.9, 0.7, 5.3), STONE, GND)
+	mb.mat = Tex.S_PLASTER
+	_box(mb, Vector3(0, 2.3, hall_z), Vector3(w - 1.0, 3.8, 5.2), CREAM, GND)
+	mb.mat = Tex.S_PLAIN
+	_box(mb, Vector3(0, 4.25, hall_z), Vector3(w - 0.7, 0.22, 5.5), WOOD_DARK)
+	mb.mat = Tex.S_SHINGLE
+	mb.add_hip_roof(_at(Vector3(0, 4.36, hall_z)), Vector3(w + 0.1, 2.3, 6.4), TERRA)
+	# Its front: tall glazing either side of glazed double doors under a thatched porch.
+	_glazing(mb, _wall(Vector3(-2.75, 2.0, hall_front), Vector3.BACK), 2.4, 2.2)
+	_glazing(mb, _wall(Vector3(2.75, 2.0, hall_front), Vector3.BACK), 2.4, 2.2)
+	_door_at(mb, _wall(Vector3(-0.55, 0.8, hall_front), Vector3.BACK), 1.05, 2.4, WOOD_DARK, TRIM, true)
+	_door_at(mb, _wall(Vector3(0.55, 0.8, hall_front), Vector3.BACK), 1.05, 2.4, WOOD_DARK, TRIM, true)
+	mb.mat = Tex.S_WOOD
+	for sx: float in [-1.0, 1.0]:
+		_box(mb, Vector3(sx * 1.45, 1.95, hall_front + 1.0), Vector3(0.3, 3.7, 0.3), WOOD, GND)
+	_box(mb, Vector3(0, 3.85, hall_front + 0.55), Vector3(3.4, 0.3, 1.4), WOOD_DARK)
+	mb.mat = Tex.S_THATCH
+	mb.add_hip_roof(_at(Vector3(0, 4.0, hall_front + 0.55)), Vector3(3.8, 1.1, 1.9), THATCH)
+	_sign(mb, _wall(Vector3(0, 3.35, hall_front + 0.02), Vector3.BACK), 1.6, 0.5, PARK_GREEN, Tex.SIGN_INFO, WOOD_DARK)
+	# Windows down the sides and along the back.
+	for sx: float in [-1.0, 1.0]:
+		for z: float in [hall_z - 1.3, hall_z + 1.1]:
+			_win(mb, _wall(Vector3(sx * (hw - 0.5), 2.3, z), Vector3(sx, 0, 0)), 1.1, 1.4, TRIM)
+	for x: float in [-2.6, 0.0, 2.6]:
+		_win(mb, _wall(Vector3(x, 2.3, hall_z - 2.6), Vector3.FORWARD), 1.2, 1.4, TRIM)
+	# Flags on the roof's front corners.
+	for sx: float in [-1.0, 1.0]:
+		var base := Vector3(sx * (hw - 0.7), 4.3, hall_front - 0.2)
+		mb.mat = Tex.S_METAL
+		mb.add_cylinder(_at(base), 0.05, 0.04, 3.2, 5, STEEL, false)
+		mb.mat = Tex.S_CANVAS
+		_box(mb, base + Vector3(sx * 0.55, 2.75, 0), Vector3(1.0, 0.6, 0.03), col.lightened(0.15) if sx < 0 else PARK_GREEN.lightened(0.1))
+	# Ticket booths either side of the walk, windows and awnings facing it.
+	for sx: float in [-1.0, 1.0]:
+		var bx := sx * 3.1
+		var bz := hd - 3.3
+		mb.mat = Tex.S_WOOD
+		_box(mb, Vector3(bx, 1.35, bz), Vector3(2.6, 2.5, 2.4), WOOD, GND)
+		mb.mat = Tex.S_PLAIN
+		_box(mb, Vector3(bx, 2.68, bz), Vector3(2.9, 0.16, 2.7), WOOD_DARK)
+		mb.mat = Tex.S_THATCH
+		mb.add_hip_roof(_at(Vector3(bx, 2.76, bz)), Vector3(3.1, 1.2, 2.9), THATCH)
+		var face := Vector3(-sx, 0, 0)
+		_glazing(mb, _wall(Vector3(bx - sx * 1.3, 1.55, bz), face), 1.4, 0.9)
+		mb.mat = Tex.S_PLAIN
+		_box(mb, Vector3(bx - sx * 1.45, 1.05, bz), Vector3(0.3, 0.08, 1.6), WHITE.darkened(0.1))
+		mb.add_awning(_wall(Vector3(bx - sx * 1.3, 2.35, bz), face), 1.8, 0.7, 0.3, col.lightened(0.2))
+		_sign(mb, _wall(Vector3(bx, 2.0, bz + 1.21), Vector3.BACK), 0.6, 0.42, col.darkened(0.2), Tex.SIGN_TICKET)
+		# Turnstiles across the walk beside the booth.
+		mb.mat = Tex.S_METAL
+		for k in 2:
+			_box(mb, Vector3(sx * (0.35 + k * 0.6), 0.55, bz - 0.4), Vector3(0.18, 0.9, 0.5), STEEL, GND)
+	# The gateway: two log pillars on stone bases, a double lintel, the park sign.
+	var gz := hd - 0.55
+	for sx: float in [-1.0, 1.0]:
+		mb.mat = Tex.S_STONE
+		_box(mb, Vector3(sx * 1.7, 0.45, gz), Vector3(0.9, 0.9, 0.9), STONE, GND)
+		mb.mat = Tex.S_WOOD
+		mb.add_cylinder(_at(Vector3(sx * 1.7, 0.9, gz)), 0.3, 0.26, 4.6, 8, WOOD)
+		_box(mb, Vector3(sx * 1.7, 5.55, gz), Vector3(0.75, 0.2, 0.75), WOOD_DARK)
+	mb.mat = Tex.S_WOOD
+	_box(mb, Vector3(0, 5.1, gz), Vector3(4.6, 0.34, 0.4), WOOD_DARK)
+	_box(mb, Vector3(0, 4.2, gz), Vector3(3.4, 0.22, 0.3), WOOD_DARK)
+	_sign(mb, _at(Vector3(0, 4.65, gz + 0.05)), 2.6, 0.55, PARK_GREEN, Tex.SIGN_TITLE, WOOD_DARK, true)
+	_sign(mb, _at(Vector3(0, 5.95, gz)), 1.0, 0.75, col.darkened(0.25), Tex.SIGN_DINO, WOOD_DARK, true)
+	# Palms, planters, lamps and benches on the forecourt.
+	for sx: float in [-1.0, 1.0]:
+		_palm(mb, Vector3(sx * (hw - 0.8), 0.12, hd - 0.9), 4.6, 0.7 * sx)
+		_planter(mb, Vector3(sx * 2.75, 0.12, hd - 0.6), Vector3(0.9, 0.45, 0.6), STONE, Color(0.95, 0.55, 0.3))
+		_lamp(mb, Vector3(sx * 1.6, 0.12, hall_front + 2.4), 2.8)
+		_bench(mb, Vector3(sx * (hw - 0.9), 0.12, hall_front + 0.9), -sx * PI * 0.5)
+
+
 static func _m_dome_entrance(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
 	mb.mat = Tex.S_STONE
 	_box(mb, Vector3(0, 0.1, -1.55), Vector3(w * 0.9, 0.2, 0.8), STONE, GND)
@@ -988,8 +1084,10 @@ static func _m_balloon_field(mb: MeshBuilder, w: float, d: float, col: Color) ->
 ## Builds the model centred on the origin, using the unrotated footprint.
 ## Add a branch here for a new building type (and a _m_ function above).
 func _make_mesh() -> ArrayMesh:
+	if type == "entrance_small":
+		return ParkArt.mesh("entrance")
 	if type in [
-		"entrance", "tour_station",
+		"tour_station",
 		"fossil_museum", "herbivore_feeder", "carnivore_feeder", "food_stand", "drinks_stand",
 		"souvenir_shop", "restaurant", "shelter", "fossil_lab",
 		"ranger_station", "park_hq",
@@ -1037,6 +1135,8 @@ func _make_mesh() -> ArrayMesh:
 			_m_resort_small(mb, w, d, col)
 		"dome_entrance":
 			_m_dome_entrance(mb, w, d, col)
+		"entrance":
+			_m_welcome_center(mb, w, d, col)
 		"balloon_field":
 			_m_balloon_field(mb, w, d, col)
 		"cleaning_hut":
