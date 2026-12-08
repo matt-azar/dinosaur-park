@@ -20,12 +20,16 @@ var _desk_status := "At the desk, going over the figures"
 var adviser: Advisor = null
 
 
-func setup(hq: Building, who: Advisor = null, body := Person.TYPE_DRIVER, desk := "At the desk, going over the figures") -> void:
+func setup(hq: Building, who: Advisor = null, body := Person.TYPE_POLO, desk := "At the desk, going over the figures") -> void:
 	home = hq
 	adviser = who if who != null else Game.manager
 	display_name = "%s %s" % [adviser.role(), adviser.ensure_name()] if adviser != null else "Park Manager"
 	_desk_status = desk
-	_make_body(body)
+	# The two named advisers keep their authored appearance when rehired.
+	var person := NpcProfile.new(body, NpcProfile.Background.new(NpcProfile.Race.WHITE))
+	person.first_name = adviser.ensure_name() if adviser != null else Manager.NAME
+	person.look = Vector4i(10, 2, 1, 2) if adviser is Paleontologist else Vector4i(9, 2, 1, 1)
+	_make_body(person)
 	_start_at_home()
 	_desk = randf() * 6.0
 	status = desk

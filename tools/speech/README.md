@@ -93,12 +93,15 @@ reading of the published licences, not legal advice):
 | `old_f` | `bf_isabella` (British), a little slower | older women |
 | `dave` | `bm_george` (British) | Dave, the park manager |
 
-Staff share `m2` and `f1`. The model has no child or elderly voices: the
-"older" voices are two calmer British voices at 0.9 speed, and children
-borrow `f2`, played 15% faster and higher by the game (`Speech.CHILD_PITCH`;
-set `Speech.CHILD_VOICE` to `""` to make children silent if that sounds
-wrong). The game also shifts every guest's pitch by up to 3.6% from their
-name, so two guests with the same voice do not sound identical.
+Staff use the voice bank for their body mesh. Dave has his own recordings.
+Most seniors use American English guest recordings at a slightly slower pace.
+Each guest keeps their voice and pitch variation for the visit.
+
+The two child banks (`boy` and `girl`) use performances from `m3` and `f2`.
+The build raises pitch and vocal resonance separately and preserves the timing
+of the words. Rebuilding them requires FFmpeg with the rubberband filter.
+With the source clips present, `build.py boy/ girl/` rebuilds these banks
+without loading the speech model.
 
 Kokoro is weaker on very short lines (its voice notes say under 10 to 20
 phonemes): keep lines to a full short sentence.

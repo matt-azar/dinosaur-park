@@ -471,7 +471,12 @@ func _hotkey_test() -> void:
 # brings some in at the gate and checks the guests themselves match.
 
 func _party_test() -> void:
-	var rolls := 6000
+	seed(1980)
+	var rolls := 60000
+	var background := PackedInt32Array()
+	background.resize(NpcProfile.POPULATION.size())
+	var ages := {"Child": 0, "Adult": 0, "Senior": 0}
+	var men := {"Child": 0, "Adult": 0, "Senior": 0}
 	var bad: Array[String] = []
 	var kinds := {}
 	var same_sex_pairs := 0
@@ -483,6 +488,11 @@ func _party_test() -> void:
 		var kind := String(info["kind"])
 		kinds[kind] = int(kinds.get(kind, 0)) + 1
 		people_n += people.size()
+		for person in people:
+			background[person.background.census_bin()] += 1
+			ages[person.age] += 1
+			if person.sex == "m":
+				men[person.age] += 1
 		var why := Party.problem(kind, people)
 		if why != "" and bad.size() < 5:
 			bad.append("%s: %s %s" % [kind, why, people])
@@ -490,6 +500,20 @@ func _party_test() -> void:
 			couples += 1
 		if people.size() == 2 and people[0]["age"] != "Child" and people[1]["age"] != "Child" and people[0]["sex"] == people[1]["sex"]:
 			same_sex_pairs += 1
+	# Household members are correlated draws. Check the person-weighted mix across parties.
+	for i in background.size():
+		var expected := float(NpcProfile.POPULATION[i]) / NpcProfile.TOTAL
+		var observed := float(background[i]) / people_n
+		var tolerance := 6.0 * sqrt(expected * (1.0 - expected) * 4.0 / people_n)
+		if absf(expected - observed) > tolerance or background[i] == 0:
+			bad.append("background %d: %.4f, expected %.4f" % [i, observed, expected])
+	for age: String in ages:
+		if absf(float(men[age]) / ages[age] - float(NpcProfile.MALE_SHARE[age])) > 0.015:
+			bad.append("male share for %s: %.4f" % [age, float(men[age]) / ages[age]])
+	if absf(float(ages.Child) / people_n - NpcProfile.CHILD_SHARE) > 0.007 \
+			or absf(float(ages.Senior) / people_n - NpcProfile.SENIOR_SHARE) > 0.007:
+		bad.append("age shares: %s" % ages)
+	print("POPULATION %d arrivals, backgrounds %s, ages %s, men by age %s" % [people_n, background, ages, men])
 	# Real guests: what was cast is what walks in.
 	var spawned := 0
 	var money := Game.money
@@ -501,7 +525,7 @@ func _party_test() -> void:
 		var people: Array[Dictionary] = []
 		for v in party.members:
 			var first := v.display_name.get_slice(" ", 0)
-			var names := Visitor.MALE_NAMES if v.male else Visitor.FEMALE_NAMES
+			var names := NpcProfile.MEN + NpcProfile.SPANISH_MEN if v.male else NpcProfile.WOMEN + NpcProfile.SPANISH_WOMEN
 			if first != v.first_name or not names.has(first):
 				bad.append("%s: first name and sex disagree" % v.display_name)
 			if v.male != (String(Person.TYPES[v.variant]["build"]) == "m") or String(Person.TYPES[v.variant]["age"]) != v.age_group:

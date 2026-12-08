@@ -11,4 +11,4 @@ godot --headless --import
 godot --headless --script tools/people/pack.gd -- /tmp/polo.json
 ```
 
-The Blender stage reduces geometry to the crowd budget and unwraps it. The Python stage transfers the source albedo into a 512-pixel atlas, lowers the arms from the reference pose, and binds the limbs using distances along the mesh surface. The native Godot mesh carries the joint data used for standing, walking and sitting. Buildings and vehicles use vertex-sampled colours so their occupants share the existing draw calls.
+The Blender stage reduces geometry to the crowd budget and unwraps it. The Python stage transfers the source albedo into a 512-pixel atlas, lowers the arms from the reference pose, and binds the limbs using distances along the mesh surface. The native Godot mesh carries the joint data used for standing, walking and sitting. The skin mask transfers the selected complexion across the face, neck and exposed limbs. Its red channel stores coverage and its green channel preserves the source skin shading. Walking characters and seated occupants sample the same textures and palette.

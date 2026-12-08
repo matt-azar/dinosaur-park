@@ -9,6 +9,7 @@ const SPEED := 10.0
 const OFFROAD_FACTOR := 0.65
 const TREAT_TIME := 8.0
 
+var profile: NpcProfile
 var home: Building
 var display_name := ""
 var case := {}
@@ -28,8 +29,8 @@ static var _mesh: ArrayMesh
 
 func setup(clinic: Building) -> void:
 	home = clinic
-	var names := Visitor.MALE_NAMES + Visitor.FEMALE_NAMES
-	display_name = "Paramedic %s" % names[randi() % names.size()]
+	profile = NpcProfile.new(Person.TYPE_DRIVER if randf() < 0.5 else Person.TYPE_CLEANER)
+	display_name = "Paramedic %s" % profile.first_name
 	if _mesh == null:
 		_mesh = _make_mesh()
 	var mi := MeshInstance3D.new()

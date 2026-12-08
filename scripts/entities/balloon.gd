@@ -42,11 +42,12 @@ var _burn_t := 0.0
 var _lure_t := 0.0
 var _sway := 0.0
 var _flame: MeshInstance3D
-var _passengers: Array[MeshInstance3D] = []
+const PASSENGER_SPOTS := [Vector3(0.72, 0.16, 0.42), Vector3(-0.65, 0.16, -0.26), Vector3(0.64, 0.16, -0.29)]
+var pilot: NpcProfile
+var _passengers: Array[MultiMeshInstance3D] = []
 
 static var _mesh: ArrayMesh
 static var _flame_mesh: ArrayMesh
-static var _passenger_meshes: Array[ArrayMesh] = []
 
 
 func _ready() -> void:
@@ -66,12 +67,11 @@ func _ready() -> void:
 	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flame.visible = false
 	add_child(_flame)
-	for mesh in _passenger_meshes:
-		var guest := MeshInstance3D.new()
-		guest.mesh = mesh
-		guest.visible = false
-		add_child(guest)
-		_passengers.append(guest)
+	pilot = NpcProfile.new(Person.TYPE_RANGER)
+	var crew := Person.single(pilot.variant, pilot.look)
+	crew.position = Vector3(0, 0.16, -0.58)
+	crew.rotation.y = 0.35
+	add_child(crew)
 	_place()
 	Game.set_view_range(self)
 
@@ -88,6 +88,10 @@ func board_player() -> void:
 ## For screenshots (--balloons): already up and circling over the dinosaurs.
 func show_flight() -> void:
 	show_off = true
+	_clear_passengers()
+	for spot: Vector3 in PASSENGER_SPOTS:
+		var guest := NpcProfile.guest("Adult", "", NpcProfile.roll_background())
+		_add_passenger(guest, Vector3(guest.frame, 1.0, guest.frame) * guest.height, spot)
 	_target = _pick_target()
 	_xz = _target + Vector2(CIRCLE_R, 0)
 	_alt = _altitude()
@@ -112,9 +116,6 @@ func _process(delta: float) -> void:
 		_fly(dt)
 	_burn = maxf(0.0, _burn - dt)
 	_flame.visible = _burn > 0.0 and fmod(Time.get_ticks_msec() * 0.001, 0.25) < 0.19
-	var count := _passengers.size() if show_off else _aboard()
-	for i in _passengers.size():
-		_passengers[i].visible = i < count
 	_place()
 
 
@@ -215,8 +216,32 @@ func _board() -> void:
 			continue
 		v.board_balloon(field)
 		riders.append(v)
+		_fill_spot(v)
+		if v.party != null:
+			for member in v.party.followers():
+				_fill_spot(member)
 		if riders.size() == 1:
 			_t = 0.0
+
+
+func _fill_spot(v: Visitor) -> void:
+	if _passengers.size() < PASSENGER_SPOTS.size():
+		_add_passenger(v.profile, v.body_scale, PASSENGER_SPOTS[_passengers.size()])
+
+
+func _add_passenger(person: NpcProfile, size: Vector3, spot: Vector3) -> void:
+	var body := Person.single(person.variant, person.look)
+	body.position = spot
+	body.scale = size
+	body.rotation.y = atan2(spot.x, spot.z)
+	add_child(body)
+	_passengers.append(body)
+
+
+func _clear_passengers() -> void:
+	for body in _passengers:
+		body.queue_free()
+	_passengers.clear()
 
 
 ## A balloon standing ready draws passers-by: now and then a party walking
@@ -287,6 +312,7 @@ func _land() -> void:
 		if is_instance_valid(v) and not v.dead:
 			v.finish_balloon(drop)
 	riders.clear()
+	_clear_passengers()
 	if is_instance_valid(Game.player) and Game.player.balloon == self:
 		Game.player._come_down()
 
@@ -355,8 +381,6 @@ static func _build_meshes() -> void:
 		mb.add_cylinder(Transform3D(Basis(), p + Vector3.UP * 0.65), 0.045, 0.045, 0.045, 8, LEATHER)
 		for y in [0.17, 0.44]:
 			mb.add_cylinder(Transform3D(Basis(), p + Vector3.UP * y), 0.156, 0.156, 0.035, 12, LEATHER, false)
-	Person.bake(mb, Transform3D(Basis(Vector3.UP, 0.35), Vector3(0, 0.16, -0.58)),
-		Person.TYPE_RANGER, Vector4i(0, 0, 2, 1), false)
 	_mesh = mb.commit()
 	_mesh.surface_set_material(0, Looks.interior())
 
@@ -367,14 +391,6 @@ static func _build_meshes() -> void:
 		fb.add_cylinder(Transform3D(Basis(), Vector3(x, 2.5, 0)), 0.07, 0.0, 0.7, 5, Color(0.55, 0.7, 1.0, 0.9), false)
 	_flame_mesh = fb.commit()
 	_flame_mesh.surface_set_material(0, Looks.soft())
-
-	# Passengers, shown while there are any.
-	var spots: Array[Vector3] = [Vector3(0.72, 0.16, 0.42), Vector3(-0.65, 0.16, -0.26), Vector3(0.64, 0.16, -0.29)]
-	for k in spots.size():
-		var cb := MeshBuilder.new()
-		Building._figure(cb, spots[k], atan2(spots[k].x, spots[k].z), k + 3)
-		_passenger_meshes.append(cb.commit())
-
 
 static func _ring_box(mb: MeshBuilder, y: float, half: float, t: float, col: Color) -> void:
 	var c: Array[Vector3] = [Vector3(-half, y, -half), Vector3(half, y, -half), Vector3(half, y, half), Vector3(-half, y, half)]

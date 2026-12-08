@@ -5,7 +5,6 @@ extends StaffWalker
 ## Feedback window's report (Staff.report); more of them keep it fresher and
 ## fuller.
 
-const NAMES: Array[String] = ["Amira", "Ben", "Chloe", "Dario", "Esme", "Felix", "Gwen", "Hector", "Isla", "Jonah", "Kira", "Leo"]
 const WORK_RADIUS := 60
 const ASK_TIME := 6.0
 
@@ -17,8 +16,8 @@ var _think := 0.0
 
 func setup(office: Building) -> void:
 	home = office
-	display_name = "Guest Services: %s" % NAMES[randi() % NAMES.size()]
-	_make_body(Person.TYPE_DRIVER)
+	_make_body(NpcProfile.new(Person.TYPE_DRIVER))
+	display_name = "Guest Services: %s" % profile.first_name
 	_start_at_home()
 	_think = randf() * 3.0
 

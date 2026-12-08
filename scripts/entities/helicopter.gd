@@ -22,6 +22,7 @@ const LOAD_TIME := 8.0
 const UNLOAD_TIME := 5.0
 const ROTOR_RADIUS := 4.3
 
+var profile: NpcProfile
 var home: Building
 ## {"type": "case", "case": Dictionary} or {"type": "tranq", "target": Dinosaur}; {} when free.
 var task := {}
@@ -45,6 +46,7 @@ static var _meshes: Array[ArrayMesh] = []
 
 
 func setup(pad: Building) -> void:
+	profile = NpcProfile.new(Person.TYPE_DRIVER if randf() < 0.5 else Person.TYPE_RANGER)
 	home = pad
 	if _meshes.is_empty():
 		_meshes = [_body_mesh(), _rotor_mesh(), _tail_rotor_mesh()]

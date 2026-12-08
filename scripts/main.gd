@@ -2087,6 +2087,16 @@ func _balloon_test() -> void:
 			if bl.riders.has(lead) and float(s["board"]) < 0.0:
 				s["board"] = lead.excitement
 				s["aboard"] = bl._aboard()
+				var seats_match := true
+				for i in mini(party.members.size(), bl.PASSENGER_SPOTS.size()):
+					var member := party.members[i]
+					if i >= bl._passengers.size():
+						seats_match = false
+						break
+					var body := bl._passengers[i]
+					seats_match = seats_match and body.multimesh.mesh == Person.meshes()[member.variant] \
+							and body.get_meta("look") == member.look and body.scale.is_equal_approx(member.body_scale)
+				s["seats_match"] = seats_match
 		var landed: bool = lead.thoughts.has("balloon")
 		if landed and float(s["land"]) < 0.0:
 			s["land"] = lead.excitement
@@ -2095,7 +2105,7 @@ func _balloon_test() -> void:
 			for v in party.members:
 				all_thought = all_thought and v.thoughts.has("balloon")
 			var paid: int = field.revenue - int(s["rev"]) if field != null else 0
-			var ok: bool = s["going"] and float(s["board"]) >= 0.0 and landed and all_thought and float(s["land"]) > float(s["board"]) + 0.05 \
+			var ok: bool = s["going"] and float(s["board"]) >= 0.0 and landed and s.get("seats_match", false) and all_thought and float(s["land"]) > float(s["board"]) + 0.05 \
 				and paid >= field.price * party.members.size() and float(s["alt"]) >= 20.0 and bl.flights >= 1 and float(s["pl_alt"]) >= 20.0 and Game.player.busy == ""
 			print("BALLOONTEST %s (party of %d went %s, boarded %s with %d aboard, rose to %.0f m, landed after %.0f s; excitement %.2f -> %.2f; all thought so %s; paid $%d; the player rode up to %.0f m and is down %s)" % [
 				"PASS" if ok else "FAIL", party.members.size(), s["going"], float(s["board"]) >= 0.0, int(s.get("aboard", 0)), s["alt"], s["t"], s["board"], s["land"], all_thought, paid, s["pl_alt"], Game.player.busy == ""])
@@ -2306,8 +2316,7 @@ func _vehicle_row() -> void:
 	var turn := float(_args.get("turn", "1.1"))
 	var k := 0
 	for kind: String in ["ranger", "maintenance", "tour", "bus"]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = Vehicle._make_mesh(kind)
+		var mi := Vehicle._model(kind, Vehicle.driver_profile(kind))
 		var c := Vector2i(spot.x + k * 5, spot.y)
 		var p := map.cell_center(c)
 		mi.position = Vector3(p.x, map.ground_y(p.x, p.z), p.z)
@@ -2320,11 +2329,14 @@ func _vehicle_row() -> void:
 ## --vehicletris: builds each vehicle kind's model and prints its triangles.
 func _vehicle_tris() -> void:
 	for k: String in ["ranger", "maintenance", "tour", "bus"]:
-		var m := Vehicle._make_mesh(k)
+		var body := Vehicle._model(k, Vehicle.driver_profile(k))
 		var n := 0
-		for s in m.get_surface_count():
-			var indices := m.surface_get_array_index_len(s)
-			n += (indices if indices > 0 else m.surface_get_array_len(s)) / 3
+		for instance: MeshInstance3D in [body, body.get_child(0)]:
+			var m := instance.mesh as ArrayMesh
+			for s in m.get_surface_count():
+				var indices := m.surface_get_array_index_len(s)
+				n += (indices if indices > 0 else m.surface_get_array_len(s)) / 3
+		body.free()
 		print("VEHICLETRIS %-12s %5d" % [k, n])
 	get_tree().quit.call_deferred()
 

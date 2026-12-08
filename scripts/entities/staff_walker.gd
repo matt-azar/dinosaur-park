@@ -5,6 +5,7 @@ extends Node3D
 
 const SPEED := 1.6
 
+var profile: NpcProfile
 var home: Building
 var display_name := ""
 var status := "Idle"
@@ -16,8 +17,9 @@ var _body: MultiMeshInstance3D
 var _phase := 0.0
 
 
-func _make_body(type: int) -> void:
-	_body = Person.single(type, Person.staff_look())
+func _make_body(person: NpcProfile) -> void:
+	profile = person
+	_body = Person.single(profile.variant, profile.look)
 	add_child(_body)
 
 

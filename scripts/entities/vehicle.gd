@@ -20,6 +20,7 @@ const BUS_SPEED := 9.0
 const BUS_SEATS := 16
 const BUS_DWELL := 6.0
 
+var profile: NpcProfile
 var kind := "ranger"
 var home: Building
 var job := {}            # {"type": "repair"|"tranq"|"treat", "target": ..., "manual": bool}
@@ -51,12 +52,9 @@ static var _meshes := {}
 func setup(k: String, station: Building) -> void:
 	kind = k
 	home = station
-	if not _meshes.has(k):
-		_meshes[k] = _make_mesh(k)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _meshes[k]
-	add_child(mi)
-	_body = mi
+	profile = driver_profile(k)
+	_body = _model(k, profile)
+	add_child(_body)
 	position = Game.map.cell_center(_park_cell())
 	phase = "wait" if k == "tour" else ""
 
@@ -633,19 +631,39 @@ func current_stop() -> Building:
 
 
 # --- Mesh --------------------------------------------------------------------
-# The chassis faces +Z. Drivers are baked into the cached model for each role.
+# The chassis is shared between vehicles. Each driver has their own seated mesh.
 
-static func _make_mesh(k: String) -> ArrayMesh:
-	if k in ["bus", "tour"]:
-		return RideModels.vehicle(k == "bus")
-	var mb := MeshBuilder.new()
-	var role := Person.TYPE_RANGER
+static func driver_profile(k: String) -> NpcProfile:
+	var type := Person.TYPE_DRIVER
+	if k == "ranger":
+		type = Person.TYPE_RANGER
+	elif k == "maintenance":
+		type = Person.TYPE_MECHANIC
+	return NpcProfile.new(type)
+
+
+static func _model(k: String, driver: NpcProfile) -> MeshInstance3D:
+	if not _meshes.has(k):
+		if k in ["bus", "tour"]:
+			_meshes[k] = RideModels.vehicle(k == "bus")
+		else:
+			var shell := MeshBuilder.new()
+			shell.add_art(k, Transform3D.IDENTITY)
+			_meshes[k] = shell.commit()
+	var body := MeshInstance3D.new()
+	body.mesh = _meshes[k]
 	var seat := Vector3(0.40, 1.12, 0.05)
-	var look := Vector4i(1, 0, 1, 2)
-	if k == "maintenance":
-		role = Person.TYPE_MECHANIC
+	var offset := Vector3(0, -0.9, 0.05)
+	var reach := 0.5
+	if k in ["bus", "tour"]:
+		seat = RideModels.SHUTTLE_DRIVER if k == "bus" else RideModels.SAFARI_DRIVER
+		offset = Vector3(0, -0.87, -0.01)
+		reach = 0.90
+	elif k == "maintenance":
 		seat = Vector3(0.42, 1.30, 0.72)
-		look = Vector4i(2, 1, 3, 0)
-	Person.bake(mb, Transform3D(Basis(), seat + Vector3(0, -0.9, 0.05)), role, look, true, 0.5)
-	mb.add_art(k, Transform3D.IDENTITY)
-	return mb.commit()
+	var mb := MeshBuilder.new()
+	Person.bake(mb, Transform3D(Basis(), seat + offset), driver.variant, driver.look, true, reach)
+	var person := MeshInstance3D.new()
+	person.mesh = mb.commit()
+	body.add_child(person)
+	return body

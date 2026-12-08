@@ -26,6 +26,7 @@ rewritten every time.
 import hashlib
 import json
 import os
+import subprocess
 import sys
 import time
 import urllib.request
@@ -91,6 +92,10 @@ def clips(data):
 
 def clip_hash(data, voice, text):
     v = data["voices"][voice]
+    if "source_voice" in v:
+        source = clip_hash(data, v["source_voice"], text)
+        recipe = f"child cast 1/{source}/{v['pitch']}/{v['resonance']}"
+        return hashlib.sha256(recipe.encode()).hexdigest()[:16]
     key = "|".join([PIPELINE, v["model"], v["lang"], "%.3f" % v["speed"], text, "%.1f" % RMS_DB])
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
@@ -118,6 +123,19 @@ def process(x, sr):
     a = max(0, loud[0] * win - lib.secs(LEAD))
     b = min(len(x), (loud[-1] + 1) * win + lib.secs(TAIL))
     return lib.finish(x[a:b], RMS_DB, fade_out=0.06)
+
+
+def child_take(voice, cid):
+    # Raise vocal pitch and vocal tract resonances separately, preserving timing.
+    # Small changes retain the consonants and pauses of the original performance.
+    source = os.path.join(OUT, voice["source_voice"], cid + ".ogg")
+    resonance = voice["resonance"]
+    filters = (f"asetrate={lib.SR * resonance:.0f},aresample={lib.SR},"
+               f"rubberband=tempo={1 / resonance:.5f}:pitch={voice['pitch'] / resonance:.5f}"
+               ":formant=preserved:pitchq=quality")
+    pcm = subprocess.check_output(["ffmpeg", "-v", "error", "-i", source, "-af", filters,
+                                   "-f", "f32le", "-ac", "1", "pipe:1"])
+    return lib.finish(np.frombuffer(pcm, dtype="<f4").astype(float), RMS_DB, fade_out=0.03)
 
 
 def measure(path, text):
@@ -215,28 +233,40 @@ def main():
                         os.remove(os.path.join(folder, name + ".import"))
                     manifest.pop("%s/%s" % (voice, name[:-4]), None)
 
-    if todo:
+    # A selected child clip also needs its matching adult take on a clean build.
+    for voice, cid, text in todo.copy():
+        source = data["voices"][voice].get("source_voice")
+        if source and (source, cid, text) not in todo:
+            path = os.path.join(OUT, source, cid + ".ogg")
+            if not os.path.exists(path) or manifest.get(f"{source}/{cid}") != clip_hash(data, source, text):
+                todo.append((source, cid, text))
+    todo.sort(key=lambda clip: "source_voice" in data["voices"][clip[0]])
+    if any("source_voice" not in data["voices"][v] for v, _, _ in todo):
         for name in MODEL_FILES:
             if not os.path.exists(os.path.join(CACHE, name)):
                 sys.exit("missing %s: run this script with --download first" % os.path.join(CACHE, name))
         from kokoro_onnx import Kokoro
         tts = Kokoro(os.path.join(CACHE, "kokoro-v1.0.onnx"), os.path.join(CACHE, "voices-v1.0.bin"))
-        for i, (voice, cid, text) in enumerate(todo):     # one clip at a time: little memory
-            v = data["voices"][voice]
+
+    for i, (voice, cid, text) in enumerate(todo):     # one clip at a time: little memory
+        v = data["voices"][voice]
+        if "source_voice" in v:
+            y = child_take(v, cid)
+        else:
             x, sr = tts.create(text, voice=v["model"], speed=float(v["speed"]), lang=v["lang"])
             y = process(x, sr)
-            os.makedirs(os.path.join(OUT, voice), exist_ok=True)
-            path = os.path.join(OUT, voice, cid + ".ogg")
-            for _ in range(4):
-                sf.write(path, y.astype(np.float32), lib.SR, format="OGG", subtype="VORBIS", compression_level=QUALITY)
-                if np.max(np.abs(sf.read(path)[0])) < 0.98:
-                    break
-                y = y * 0.9     # the encoder overshot the limiter's ceiling: a little quieter
-            manifest["%s/%s" % (voice, cid)] = clip_hash(data, voice, text)
-            with open(MANIFEST, "w") as f:
-                json.dump(manifest, f, indent=1, sort_keys=True)
-                f.write("\n")
-            print("made %d/%d %s/%s" % (i + 1, len(todo), voice, cid), flush=True)
+        os.makedirs(os.path.join(OUT, voice), exist_ok=True)
+        path = os.path.join(OUT, voice, cid + ".ogg")
+        for _ in range(4):
+            sf.write(path, y.astype(np.float32), lib.SR, format="OGG", subtype="VORBIS", compression_level=QUALITY)
+            if np.max(np.abs(sf.read(path)[0])) < 0.98:
+                break
+            y = y * 0.9     # the encoder overshot the limiter's ceiling: a little quieter
+        manifest["%s/%s" % (voice, cid)] = clip_hash(data, voice, text)
+        with open(MANIFEST, "w") as f:
+            json.dump(manifest, f, indent=1, sort_keys=True)
+            f.write("\n")
+        print("made %d/%d %s/%s" % (i + 1, len(todo), voice, cid), flush=True)
     write_index(data)
 
     print("%-24s %5s %6s %6s %5s %5s %4s %6s  %s" % ("clip", "secs", "peak", "rms", "ch/s", "pause", "clip", "bytes", "note"))
