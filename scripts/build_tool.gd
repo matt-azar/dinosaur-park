@@ -17,7 +17,7 @@ const TERRAIN_SIZE_MAX := 10
 const PAINT_SIZE_MAX := 6
 const POND_DEPTH := -1.6
 ## Building kinds that guests (or cleaners) reach from a path.
-const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "landscaping", "guest_services", "clinic", "hq"]
+const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "landscaping", "guest_services", "clinic"]
 ## Tool hotkeys: key -> [tool, arg, what it is called in the help]. R is
 ## contextual: while placing a building or the entrance it rotates it.
 ## (WASD, Q/E, Z/C, V, M, N, Space, 1-3, Tab, F3, F5 and F9 belong to the camera and the game.)
@@ -582,11 +582,35 @@ func _place_building() -> void:
 
 # --- Park entrance -----------------------------------------------------------
 
+## Why the park can't open yet (its first entrance can't be built), or "".
+## The investors' condition: a Park Headquarters, and something to show the
+## guests, which is at least one dinosaur living in an exhibit.
+static func opening_problem() -> String:
+	if Game.count_buildings("hq") == 0:
+		return "The park can't open yet: build the Park Headquarters first (Operations, free)."
+	if exhibit_dinosaurs() == 0:
+		return "The park can't open yet: guests come for dinosaurs. Fence an enclosure and release a dinosaur in it first."
+	return ""
+
+
+## Living dinosaurs in an exhibit (a fenced region; `ParkMap.is_exhibit`).
+static func exhibit_dinosaurs() -> int:
+	var n := 0
+	for d in Game.dinosaurs:
+		if not d.dead and Game.map.is_exhibit(d.exhibit_region()):
+			n += 1
+	return n
+
+
 func _entrance_problem(origin: Vector2i) -> String:
 	var map := Game.map
 	var slot := entrance_slot
 	if slot == 1 and entrance_building(0) == null:
 		return "Build the main entrance first."
+	if slot == 0 and entrance_building(0) == null:
+		var closed := opening_problem()
+		if closed != "":
+			return closed
 	var size := Building.footprint("entrance", rot)
 	var old := entrance_building(slot)
 	var lo := INF
@@ -638,7 +662,7 @@ func _place_entrance() -> void:
 	if first and entrance_slot == 1:
 		Game.post("Second entrance built. Guests now arrive through both Welcome Centers: lay paths from its gate into the park.", "good")
 	elif first:
-		Game.post("Park entrance built. Lay paths from its gate to lead guests into the park.", "good")
+		Game.post("The park is open! Lay paths from the Welcome Center's gate to lead guests to your dinosaurs.", "good")
 	else:
 		Game.post("The %s has moved. Connect its gate to your paths." % ("second entrance" if entrance_slot == 1 else "park entrance"), "good")
 	set_tool("path")
@@ -1091,7 +1115,7 @@ func _refresh_preview() -> void:
 				mid += Vector3(front.x, 0, front.y) * (maxi(size.x, size.y) * Game.CELL * 0.5 + 0.6)
 				mid.y = map.ground_y(mid.x, mid.z) + 0.3
 				mb.add_box(Transform3D(Basis(), mid), Vector3(0.6, 0.3, 0.6), NEUTRAL_COL)
-				hint = "%s: $%d, upkeep $%d/day. R rotates. " % [info["name"], info["cost"], int(info["upkeep"]) + int(info.get("salaries", 0))]
+				hint = "%s: %s, upkeep $%d/day. R rotates. " % [info["name"], "free (paid for by the investors)" if int(info["cost"]) == 0 else "$%d" % int(info["cost"]), int(info["upkeep"]) + int(info.get("salaries", 0))]
 				hint += problem if problem != "" else "Right-click to build."
 			"dino", "move":
 				var ok := map.is_walkable(_hover_cell)

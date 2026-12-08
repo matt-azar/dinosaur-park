@@ -229,6 +229,8 @@ func objective_done(id: String) -> bool:
 
 func _is_met(id: String) -> bool:
 	match id:
+		"open":
+			return Game.map.in_bounds(Game.map.entrance_cell)
 		"first_dino":
 			return Game.alive_dinosaurs() >= 1
 		"guests30":
@@ -260,5 +262,8 @@ func _check_objectives() -> void:
 		if completed.has(id) or not _is_met(id):
 			continue
 		completed[id] = true
+		if int(o["reward"]) <= 0:
+			# The opening has its own message; nothing to say in a park loaded already open.
+			continue
 		Game.earn(int(o["reward"]), "Rewards")
 		Game.post("Objective complete: %s. Reward $%d." % [o["text"], o["reward"]], "good")

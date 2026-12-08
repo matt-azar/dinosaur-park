@@ -1,8 +1,11 @@
 class_name Manager
 extends Advisor
-## The park manager (`Game.manager`): with a Park Headquarters built and its
-## manager employed (Staff window), goes over the park every few park hours
-## and advises the player (see Advisor for how advice is kept and posted). It
+## The park manager and chief adviser (`Game.manager`), Dave: with the park
+## from its first day, he goes over it every few park hours and advises the
+## player (see Advisor for how advice is kept and posted). Before the park is
+## open he says how to get it going, a step at a time (`_startup`): the Park
+## Headquarters (his office, free), an exhibit with a dinosaur, then the
+## entrance. It
 ## reads only what the player could find out: money and the finance history,
 ## prices, guest feedback (in full, as if from guest services), crowds,
 ## litter, grass, staff numbers, fences, dinosaurs, park development and
@@ -70,17 +73,15 @@ func ensure_name() -> String:
 	return person_name
 
 
-## Advice is given only with a Park Headquarters and its manager employed.
-func active() -> bool:
-	return Game.staff != null and Game.staff.employed("hq") > 0
-
-
 func role() -> String:
 	return "Park Manager"
 
 
+## A park being set up gets the welcome dialog instead (Hud.show_welcome).
 func welcome() -> String:
-	return "%s, your park manager, has started at the Park Headquarters and will go over the park every few hours (Manager window, N)." % person_name
+	if not Advisor.park_open():
+		return ""
+	return "I'm %s, your park manager and chief adviser. I go over the park every few hours and tell you what I'd change (Manager window, N), and you can ask me anything there." % person_name
 
 
 func window_kind() -> String:
@@ -208,7 +209,21 @@ func survey() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if Game.map == null or Game.staff == null or Game.research == null:
 		return out
+	if not Advisor.park_open():
+		# Not open yet: how to get there, and the animals' welfare meanwhile.
+		_startup(out)
+		_safety(out)
+		_dino_care(out)
+		return out
 	_refresh_blocks()
+	if Game.count_buildings("hq") == 0:
+		_add(out, "build:hq", "build", 1, 2.0, "Build the Park Headquarters",
+			"I have no office in the park. The investors pay for the Park Headquarters, so it costs you nothing to build (%s a day to run, and my salary)." % _money_text(int(Game.BUILDINGS["park_hq"]["upkeep"])),
+			{}, _show(ParkMap.NO_CELL, _tool("park_hq")))
+	if Game.map.visitor_graph.get_point_count() <= 1:
+		_add(out, "start:path", "build", 2, 9.0, "Lay a path from the gate",
+			"The park is open, but guests only walk on paths. Lay a path from the Welcome Center's gate to the dinosaurs, along the enclosure fence, and put a Viewing Platform beside it.",
+			{}, _show(Game.map.entrance_cell, ["path", ""]))
 	var fb := Game.feedback_summary()
 	var said := {}
 	if int(fb["count"]) >= MIN_FEEDBACK:
@@ -236,6 +251,57 @@ func survey() -> Array[Dictionary]:
 	_dino_supply(out, said, lost)
 	_comfort_and_crowds(out, said, lost)
 	return out
+
+
+## Before the park is open: the next step towards opening it, one at a time.
+## The investors have paid for the bare essentials (the Park Headquarters and
+## the entrance are free), but the entrance can't be built until there is a
+## headquarters and a dinosaur in an exhibit (BuildTool.opening_problem).
+func _startup(out: Array[Dictionary]) -> void:
+	var map := Game.map
+	var r := Game.research
+	if Game.count_buildings("hq") == 0:
+		_add(out, "start:hq", "build", 2, 9.0, "Build the Park Headquarters",
+			"First we need an office. The investors have paid for the bare essentials, so the Park Headquarters costs you nothing, and neither will the Park Entrance. Put it on level ground near where you mean guests to come in.",
+			{}, _show(ParkMap.NO_CELL, _tool("park_hq")))
+		return
+	if BuildTool.exhibit_dinosaurs() > 0:
+		_add(out, "start:entrance", "build", 2, 9.0, "Open the park: build the Park Entrance",
+			"We have an office and a dinosaur to show, so the investors will let us open. The Park Entrance is free. Guests arrive at its gate, so put it where a path can run from the gate to the enclosure.",
+			{}, _show(ParkMap.NO_CELL, ["entrance", ""]))
+		return
+	var exhibits := 0
+	map.ensure_regions()
+	for reg: int in map.region_cells:
+		if map.is_exhibit(reg):
+			exhibits += 1
+	if exhibits == 0:
+		_add(out, "start:fence", "build", 2, 9.0, "Fence the first enclosure",
+			"The investors won't let us open the gates with nothing to see: we need a dinosaur in an exhibit first. Drag a closed loop of fence, about 40 m a side for a small herd. Dig a pond inside it (Terrain, Dig Pond) and add a Herbivore Feeder (Operations): they need water and food.",
+			{}, _show(ParkMap.NO_CELL, ["fence", ""]))
+		return
+	if Game.alive_dinosaurs() > 0:
+		_add(out, "start:loose", "build", 2, 9.0, "Get a dinosaur into the enclosure",
+			"We have dinosaurs, but none of them is inside a closed fence, so there is nothing safe to show guests. Close the fence round them, or select one and move it into the enclosure.",
+			{}, _show(ParkMap.NO_CELL, ["fence", ""]))
+		return
+	var sp := "edmontosaurus"
+	var name := String(Game.SPECIES[sp]["name"])
+	if not r.hatchlings.is_empty():
+		return   # Paula says to release them
+	if not r.eggs.is_empty():
+		_add(out, "start:egg", "build", 1, 9.0, "The first egg is incubating",
+			"While we wait for it to hatch, see that the enclosure has a pond and a feeder. When %s says the hatchling is ready, release it inside the fence and we can open." % Game.paleo.ensure_name(),
+			{}, _show(ParkMap.NO_CELL, [], "research"))
+		return
+	if Game.count_buildings("hatchery") == 0:
+		_add(out, "start:hatchery", "build", 2, 9.0, "Build a Hatchery",
+			"Now a dinosaur for the enclosure. %s, our head paleontologist, already has the complete %s genome, but she needs a Hatchery (Operations, %s) for the egg." % [Game.paleo.ensure_name(), name, _money_text(int(Game.BUILDINGS["hatchery"]["cost"]))],
+			{}, _show(ParkMap.NO_CELL, _tool("hatchery")))
+		return
+	_add(out, "start:hatch", "build", 2, 9.0, "Have %s hatch the first dinosaur" % Game.paleo.ensure_name(),
+		"The Hatchery is ready. %s can start an %s egg now (%s): it is in the Research window." % [Game.paleo.ensure_name(), name, _money_text(int(Game.SPECIES[sp]["cost"]))],
+		{}, _show(ParkMap.NO_CELL, [], "research"))
 
 
 ## "a Food Stand", "Restrooms".
@@ -857,31 +923,12 @@ func _research_advice(out: Array[Dictionary], said: Dictionary, lost: Dictionary
 		{"do": "research", "id": best, "label": "Start (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "research"))
 
 
-## New dinosaurs are the head paleontologist's business (Paleontologist):
-## without one at work, the manager says where to find one and points out
-## hatchlings waiting. Also guests who hardly see any dinosaurs.
+## New dinosaurs are the head paleontologist's business (Paleontologist); the
+## manager speaks only of guests who hardly see any.
 func _dino_supply(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> void:
 	var r := Game.research
 	var on_show := Game.species_on_show()
 	var species := on_show.size()
-	var paula := Game.paleo != null and Game.paleo.active()
-	if not paula:
-		for sp: String in Game.SPECIES:
-			var waiting := r.ready_count(sp)
-			if waiting > 0:
-				_add(out, "release:" + sp, "dino", 2, 5.0, "Release the %s hatchling%s" % [Game.SPECIES[sp]["name"], "" if waiting == 1 else "s"],
-					"%d %s hatchling%s waiting in the hatchery. Guests come for dinosaurs: right-click inside a suitable enclosure to release %s." % [waiting, Game.SPECIES[sp]["name"], " is" if waiting == 1 else "s are", "it" if waiting == 1 else "them"],
-					{}, {"tool": ["dino", sp]})
-		if Game.count_buildings("lab") == 0:
-			if r.fossils_waiting() > 0 or (species < 3 and Game.visitors.size() >= 30 and Game.money >= 30000):
-				_add(out, "build:lab", "build", 2 if r.fossils_waiting() > 0 else 1, 4.0, "Build a Fossil Lab",
-					("%d fossils are waiting and no lab is extracting their DNA. " % r.fossils_waiting() if r.fossils_waiting() > 0 else "Guests come for new species. ")
-					+ "A Fossil Lab decodes fossils from the dig teams, and its head paleontologist runs the studies that open new dig sites and new species, and advises you on them.",
-					{}, _show(ParkMap.NO_CELL, _tool("fossil_lab")))
-		elif Game.staff.employed("lab") == 0:
-			_add(out, "staff:lab", "staff", 1, 3.0, "Hire a head paleontologist",
-				"The Fossil Lab has no head paleontologist: nobody runs the studies that open dig sites and new species, or advises you on them.",
-				{"do": "employ", "kind": "lab", "count": 1, "label": "Hire ($%s a day)" % Hud.thousands(Staff.wage("lab"))}, _show(ParkMap.NO_CELL, [], "staff"))
 	# Guests who leave having hardly seen a dinosaur.
 	var few := float(said.get("few_dinos", 0.0))
 	if few >= 0.15 and species >= 1:

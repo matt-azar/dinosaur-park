@@ -50,6 +50,8 @@ func _process(_delta: float) -> void:
 			_after_load()
 		else:
 			_test()
+	if _args.has("starttest"):
+		_start_test()
 	if _args.has("managerreport"):
 		_report()
 	if _args.has("managerdemo"):
@@ -70,7 +72,6 @@ func _ask_one() -> void:
 		return
 	if _frame == 5:
 		_ensure_hq()
-		Game.staff.set_employed("hq", Game.staff.capacity("hq"))
 	if _frame == int(_args.get("askframe", "60")):
 		Game.manager.review()
 		_print_answer(Game.manager.ask(String(_args["ask"])))
@@ -81,7 +82,6 @@ func _ask_test() -> void:
 	var m := Game.manager
 	if _frame == 10:
 		_ensure_hq()
-		Game.staff.set_employed("hq", Game.staff.capacity("hq"))
 		while Game.visitors.size() < 40:
 			ParkSim.spawn_party(Party.roll())
 		for k in 30:
@@ -165,7 +165,6 @@ func _finish_ask() -> void:
 func _demo() -> void:
 	if _frame == 10:
 		var hq := _ensure_hq()
-		Game.staff.set_employed("hq", Game.staff.capacity("hq"))
 		print("MANAGERDEMO headquarters at %s" % (str(hq.origin) if hq != null else "-"))
 		Game.entrance_fee = 320
 		for k in 60:
@@ -177,6 +176,63 @@ func _demo() -> void:
 			ParkSim.spawn_party(Party.roll())
 	elif _frame == 14:
 		Game.manager.review()
+
+
+## --starttest (a new park, no --demo): Dave and Paula are there from the
+## first day; the entrance is refused until there is a Park Headquarters and
+## a dinosaur in an exhibit; Dave's advice names each step in turn; the
+## headquarters is free; Paula offers the first egg.
+func _start_test() -> void:
+	if _frame != 20:
+		return
+	var m := Game.manager
+	var p := Game.paleo
+	var map := Game.map
+	var r := Game.research
+	var tool: BuildTool = main.build_tool
+	var land: Vector2i = main.LANDING
+	var cx := land.x
+	Game.terrain.blend_rect(Rect2i(cx - 24, 4, 48, 34), 1.6, 4.0)
+	var gate_at := BuildTool.entrance_origin(land)
+	tool.entrance_slot = 0
+	var step := func() -> String:
+		m.review()
+		p.review()
+		for it in m.items:
+			if String(it["id"]).begins_with("start:"):
+				return String(it["id"])
+		return ""
+	_check("both advisers at work in an empty park", m.active() and p.active() and m.person_name == Manager.NAME and p.person_name == Paleontologist.NAME and Game.buildings.is_empty())
+	_check("not open: the entrance is refused for want of an office", not Advisor.park_open() and tool._entrance_problem(gate_at).contains("Park Headquarters"), tool._entrance_problem(gate_at))
+	_check("step 1: the headquarters", step.call() == "start:hq", step.call())
+	var money := Game.money
+	tool.arg = "park_hq"
+	tool.rot = 0
+	var spot := Vector2i(cx + 8, 12)
+	var free: bool = tool._building_problem(spot) == "" and Game.spend(int(Game.BUILDINGS["park_hq"]["cost"]))
+	var hq := BuildTool.spawn_building("park_hq", spot)
+	_check("the headquarters is free and needs no path", free and hq != null and Game.money == money, tool._building_problem(spot))
+	_check("still refused: no dinosaur", tool._entrance_problem(gate_at).contains("dinosaur"), tool._entrance_problem(gate_at))
+	_check("step 2: an enclosure", step.call() == "start:fence", step.call())
+	main._buy_fence_rect(Vector2i(cx - 21, 11), Vector2i(cx - 1, 31))
+	_check("step 3: a hatchery", step.call() == "start:hatchery", step.call())
+	BuildTool.spawn_building("hatchery", Vector2i(cx + 8, 20))
+	_check("step 4: the egg, which Paula offers", step.call() == "start:hatch" and p.has_item("hatch:edmontosaurus"), step.call())
+	_check("Paula starts the egg", p.apply("hatch:edmontosaurus") and r.eggs.size() == 1)
+	_check("step 5: waiting for it", step.call() == "start:egg", step.call())
+	r.eggs.clear()
+	var loose := BuildTool.spawn_dino("edmontosaurus", Vector2i(cx + 16, 26))
+	_check("a dinosaur outside a fence does not count", BuildTool.exhibit_dinosaurs() == 0 and step.call() == "start:loose", step.call())
+	loose.position = map.cell_center(Vector2i(cx - 10, 20))
+	_check("step 6: the entrance", BuildTool.exhibit_dinosaurs() == 1 and BuildTool.opening_problem() == "" and step.call() == "start:entrance", step.call())
+	_check("the entrance may be built, free", tool._entrance_problem(gate_at) == "" and tool._entrance_cost() == 0, tool._entrance_problem(gate_at))
+	BuildTool.place_entrance(gate_at)
+	Game.events._check_objectives()
+	_check("open: the first objective is done, and a path is next", Advisor.park_open() and Game.events.objective_done("open") and step.call() == "start:path", step.call())
+	for line in _log:
+		print("  ", line)
+	print("STARTTEST %s" % ("PASS" if _ok else "FAIL"))
+	get_tree().quit()
 
 
 func _check(name: String, cond: bool, detail := "") -> void:
@@ -212,10 +268,15 @@ func _test() -> void:
 	var st := Game.staff
 	var map := Game.map
 	if _frame == 20:
-		var no_hq := not m.active()
+		# Dave advises from the start; without an office he asks for one (free).
+		m.review()
+		var asked := m.active() and Game.count_buildings("hq") == 0 and m.has_item("build:hq")
 		var hq := _ensure_hq()
-		st.set_employed("hq", st.capacity("hq"))
-		_check("advice needs a headquarters", no_hq and hq != null and m.active(), "hq at %s" % (str(hq.origin) if hq != null else "-"))
+		m.review()
+		_check("advises without a headquarters, and asks for one", asked and hq != null and not m.has_item("build:hq") and int(Game.BUILDINGS["park_hq"]["cost"]) == 0,
+			"hq at %s" % (str(hq.origin) if hq != null else "-"))
+		st.set_employed("hq", 0)
+		_check("the manager can't be laid off", st.employed("hq") == 1 and m.active())
 		# A second one is refused.
 		var tool: BuildTool = main.build_tool
 		tool.arg = "park_hq"
@@ -345,7 +406,6 @@ func _report() -> void:
 		return
 	if _frame == 5:
 		var hq := _ensure_hq()
-		Game.staff.set_employed("hq", Game.staff.capacity("hq"))
 		print("MANAGER headquarters at %s" % (str(hq.origin) if hq != null else "nowhere: no room"))
 	if _frame == at:
 		var m := Game.manager

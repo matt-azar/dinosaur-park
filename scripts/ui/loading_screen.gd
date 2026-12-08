@@ -48,7 +48,7 @@ const TIPS: Array[Array] = [
 	["Tip", "A Guest Services Office finds out what guests think. With two on its staff, the Feedback window shows everything."],
 	["Tip", "Service roads get ranger jeeps and maintenance trucks where they are going quickly."],
 	["Tip", "Tour track may pass through a fence: a gate lets the trucks in and keeps the animals where they are."],
-	["Tip", "The park manager at the Park Headquarters spots problems and offers one-click fixes. Press N for his advice."],
+	["Tip", "Dave, the park manager, spots problems and offers one-click fixes. Press N for his advice, or to ask him a question."],
 	["Tip", "Lightning can damage fences in a storm. A Maintenance Workshop sends a truck to mend them."],
 	["Tip", "Plant-eaters without a feeder browse on the trees in their pen."],
 	["Tip", "Space pauses the park. 1, 2 and 3 set how fast the day goes by."],

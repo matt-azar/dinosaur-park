@@ -315,11 +315,12 @@ const BUILDINGS := {
 		"cost": 3000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
 		"desc": "Two staff ask guests about their visit and write the Feedback report: what guests think and where the park loses stars. Without one you only see the rating. Must touch a path.",
 	},
-	# The park manager's office (Manager): one per park.
+	# The park manager's office (Manager): one per park, paid for by the
+	# investors, and needed before the park can open (BuildTool.opening_problem).
 	"park_hq": {
-		"name": "Park Headquarters", "kind": "hq", "salaries": 2000, "unique": true,
-		"cost": 40000, "upkeep": 160, "size": Vector2i(3, 3), "color": Color(0.55, 0.3, 0.22),
-		"desc": "Offices for a park manager, who goes over the accounts, guest feedback, staff, fences, dinosaurs and research every few hours and advises you what to change (Manager window, N). Simple fixes such as a price or a fence upgrade are one click. One per park. Must touch a path.",
+		"name": "Park Headquarters", "kind": "hq", "salaries": 500, "unique": true,
+		"cost": 0, "upkeep": 160, "size": Vector2i(3, 3), "color": Color(0.55, 0.3, 0.22),
+		"desc": "The park's offices, paid for by the investors: free. Dave, your park manager, works from here, and the park can't open without it. One per park.",
 	},
 }
 
@@ -570,6 +571,7 @@ const GRASS_PENALTY := 0.06
 const GARDEN_PENALTY := 0.03
 
 const OBJECTIVES: Array[Dictionary] = [
+	{"id": "open", "text": "Open the park: build the Park Entrance (it needs a Park Headquarters and a dinosaur in an exhibit first)", "reward": 0},
 	{"id": "first_dino", "text": "Release your first dinosaur", "reward": 2000},
 	{"id": "guests30", "text": "Have 30 guests in the park at once", "reward": 3000},
 	{"id": "expedition", "text": "Complete a fossil expedition", "reward": 3000},

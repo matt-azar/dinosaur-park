@@ -49,6 +49,8 @@ var _messages: VBoxContainer
 ## Messages with buttons (the park manager's advice): right of the dock,
 ## below the plain messages; hidden while a window or walk mode is up.
 var _advice: VBoxContainer
+var _welcome: CenterContainer   # the welcome to a new park (show_welcome)
+var _welcome_speed := 1.0
 var _info: PanelContainer
 var _info_title: Label
 var _info_body: VBoxContainer
@@ -304,7 +306,7 @@ func _build_dock(root: Control) -> void:
 		["staff", "Staff", "How many of each kind of staff you employ, and their wages."],
 		["feedback", "Feedback", "What guests think of the park."],
 		["goals", "Goals", "Objectives and their rewards."],
-		["manager", "Manager", "Your park manager's advice (N). Needs a Park Headquarters. A badge counts new important advice."],
+		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (N). A badge counts new important advice."],
 	]
 	for e: Array in entries:
 		var kind: String = e[0]
@@ -723,7 +725,7 @@ func _fill_window() -> void:
 	_hold_height(_window_body)
 	_clear(_window_body)
 	_window_title.text = WINDOW_TITLES.get(_window_kind, "")
-	_ask_row.visible = _window_kind == "manager" and Game.manager != null and Game.manager.active()
+	_ask_row.visible = _window_kind == "manager" and Game.manager != null
 	if not _ask_row.visible:
 		_ask_edit.release_focus()
 	match _window_kind:
@@ -816,6 +818,14 @@ func _fill_staff(body: VBoxContainer) -> void:
 		var row := HBoxContainer.new()
 		body.add_child(row)
 		_label(row, Staff.role_name(kind)).custom_minimum_size = Vector2(130, 0)
+		if Staff.PERMANENT.has(kind):
+			# Dave and Paula: with the park from the start, not hired or laid off.
+			var adviser: Advisor = Game.manager if kind == "hq" else Game.paleo
+			_label(row, adviser.ensure_name()).custom_minimum_size = Vector2(124, 0)
+			_label(row, "$%d each" % pay).custom_minimum_size = Vector2(90, 0)
+			_label(row, "$%s / day" % thousands(have * pay)).modulate = DIM
+			_text(body, "    " + String(Staff.ROLE_NOTES.get(kind, "")), DIM).add_theme_font_size_override("font_size", 13)
+			continue
 		_button(row, "-", func() -> void:
 			st.set_employed(kind, st.employed(kind) - 1)
 			_fill_window(), "Lay one off.")
@@ -847,7 +857,7 @@ func _fill_goals(body: VBoxContainer) -> void:
 		return
 	for o in Game.OBJECTIVES:
 		var done := Game.events.objective_done(o["id"])
-		_text(body, "%s %s  ($%s)" % ["[done]" if done else "-", o["text"], thousands(int(o["reward"]))], GOOD if done else Color.WHITE)
+		_text(body, "%s %s%s" % ["[done]" if done else "-", o["text"], reward_text(o)], GOOD if done else Color.WHITE)
 
 
 func _update_info() -> void:
@@ -1182,11 +1192,10 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			_button(body, "Read the report", func() -> void: open_window("feedback"), "Open the Feedback window.")
 		"hq":
 			var m := Game.manager
-			_text(body, "Park manager: %s" % (m.person_name if m.active() else "nobody employed (Staff window)"), GOOD if m.active() else WARN)
+			_text(body, "Park manager: %s" % m.ensure_name(), GOOD)
 			for w in Game.staff.managers:
 				_text(body, "  %s" % w.status, DIM)
-			if m.active():
-				_text(body, "%d piece%s of advice at the moment." % [m.items.size(), "" if m.items.size() == 1 else "s"])
+			_text(body, "%d piece%s of advice at the moment." % [m.items.size(), "" if m.items.size() == 1 else "s"])
 			_button(body, "Read the advice (N)", func() -> void: open_window("manager"), "Open the Manager window.")
 
 
@@ -1453,21 +1462,18 @@ func _fill_research(body: VBoxContainer) -> void:
 func _fill_paleontologist(body: VBoxContainer) -> void:
 	var p := Game.paleo
 	_text(body, "Head paleontologist", ACCENT)
-	if not p.active():
-		if Game.count_buildings("lab") == 0:
-			_text(body, "Build a Fossil Lab (Operations, $%s): its head paleontologist, Paula, runs the studies that open dig sites and new species, and advises you on digs and hatching." % thousands(int(Game.BUILDINGS["fossil_lab"]["cost"])), DIM)
-		else:
-			_text(body, "Nobody is employed as head paleontologist: hire Paula in the Staff window. Without her no studies run.", WARN)
-			_button(body, "Staff window", func() -> void: open_window("staff"))
-		return
 	p.mark_seen()
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
 	body.add_child(head)
-	var who := _text(head, "%s, head paleontologist. Goes over the fossils every three park hours." % p.person_name, DIM)
+	head.add_child(Portrait.new("paleo", 72.0))
+	var who := _text(head, "%s, head paleontologist. Goes over the fossils every three park hours.%s Ask %s (Manager window) if you have a question for her." % [p.ensure_name(),
+		"" if Game.count_buildings("lab") > 0 else " She needs a Fossil Lab (Operations, $%s) to decode fossils and run the studies." % thousands(int(Game.BUILDINGS["fossil_lab"]["cost"])),
+		Game.manager.ensure_name()], DIM)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(head, "Review now", func() -> void:
 		p.review()
-		_fill_window(), "Ask the head paleontologist to go over the research again now.")
+		_fill_window(), "Ask the head paleontologist to go over the research again now.").size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if p.items.is_empty():
 		_text(body, "Nothing to suggest at the moment.", GOOD)
 		return
@@ -1558,13 +1564,18 @@ func _process(delta: float) -> void:
 			_fill_window()
 
 
+## "  ($3,000)", or nothing for an objective without a reward.
+static func reward_text(o: Dictionary) -> String:
+	return "  ($%s)" % thousands(int(o["reward"])) if int(o["reward"]) > 0 else ""
+
+
 func _update_goal_line() -> void:
 	if Game.exercise != null:
 		_goal.text = Game.exercise.goal_line()
 		return
 	for o in Game.OBJECTIVES:
 		if not Game.events.objective_done(o["id"]):
-			_goal.text = "Goal: %s  ($%s)" % [o["text"], thousands(int(o["reward"]))]
+			_goal.text = "Goal: %s%s" % [o["text"], reward_text(o)]
 			return
 	_goal.text = "All objectives complete!"
 
@@ -1714,6 +1725,68 @@ func _on_message(text: String, kind: String) -> void:
 	l.add_child(fade)
 
 
+# --- The welcome to a new park ---------------------------------------------------
+
+## Dave and Paula introduce themselves and the way to opening day. Shown once,
+## when a new park starts (main); the game waits until it is closed.
+func show_welcome() -> void:
+	if DisplayServer.get_name() == "headless" or _welcome != null:
+		return
+	var dave := Game.manager.ensure_name()
+	var paula := Game.paleo.ensure_name()
+	_welcome = CenterContainer.new()
+	_welcome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_welcome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_welcome)
+	var panel := PanelContainer.new()
+	_welcome.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	panel.add_child(col)
+	var title := _label(col, "Welcome to your island")
+	title.add_theme_font_size_override("font_size", 22)
+	title.modulate = ACCENT
+	for part: Array in [
+		["manager", "%s, park manager" % dave,
+			"Morning, boss. I'm %s. I'll run the park with you and tell you what I'd do next, from today until the place runs itself. " % dave
+			+ "The investors have already paid for the bare essentials: the Park Headquarters and the Park Entrance cost you nothing. The rest comes out of the $%s they have put in the bank.\n\n" % thousands(Game.money)
+			+ "They have one condition. The gates stay shut until there is something to see, so the entrance can't be built before we have an office and at least one dinosaur in an exhibit. Start with the Park Headquarters (Operations). I'll take you through it a step at a time, and you can ask me anything in the Manager window (N)."],
+		["paleo", "%s, head paleontologist" % paula,
+			"And I'm %s. The dinosaurs are my side of things: digs, studies and hatching. I've brought one complete genome with me, %s, so give me a Hatchery and an enclosure and I'll have your first animal ready. If you have a question for me, ask %s. He knows where to find me." % [
+				paula, Game.SPECIES["edmontosaurus"]["name"], dave]]]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		col.add_child(row)
+		row.add_child(Portrait.new(String(part[0]), 112.0))
+		var says := VBoxContainer.new()
+		row.add_child(says)
+		var who := _label(says, String(part[1]))
+		who.modulate = DIM
+		who.add_theme_font_size_override("font_size", 13)
+		var text := _label(says, String(part[2]))
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.custom_minimum_size = Vector2(520, 0)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	col.add_child(row)
+	_button(row, "Let's build a park", _close_welcome, "Close this and start.")
+	if Game.speed > 0.0:
+		_welcome_speed = Game.speed
+		Game.speed = 0.0
+
+
+func _close_welcome() -> void:
+	if _welcome == null:
+		return
+	_welcome.queue_free()
+	_welcome = null
+	if Game.speed == 0.0:
+		Game.set_speed(_welcome_speed)
+	Game.manager.review()
+	if build_tool.tool == "select" and Game.count_buildings("hq") == 0:
+		build_tool.set_tool("building", "park_hq")
+
+
 # --- Messages with buttons (park manager's advice) ----------------------------
 
 ## A message with buttons (Game.post_actions): who says it, a title, the
@@ -1727,11 +1800,21 @@ func _on_action_message(msg: Dictionary) -> void:
 		p.set_meta("alive", msg["alive"])
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 3)
-	p.add_child(col)
+	var face := Portrait.has(String(msg.get("icon", "")))
+	if face:
+		# An adviser speaking: their face beside what they say.
+		var across := HBoxContainer.new()
+		across.add_theme_constant_override("separation", 10)
+		p.add_child(across)
+		across.add_child(Portrait.new(String(msg["icon"]), 64.0))
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		across.add_child(col)
+	else:
+		p.add_child(col)
 	var color: Color = MESSAGE_COLORS.get(String(msg.get("kind", "info")), Color.WHITE)
 	var head := HBoxContainer.new()
 	col.add_child(head)
-	if msg.has("icon"):
+	if msg.has("icon") and not face:
 		var ic := IconButton.new(String(msg["icon"]), String(msg.get("from", "")))
 		ic.flat = true
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1746,7 +1829,7 @@ func _on_action_message(msg: Dictionary) -> void:
 		t.modulate = color
 	var body := _label(col, String(msg.get("text", "")))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(520, 0)
+	body.custom_minimum_size = Vector2(446 if face else 520, 0)
 	body.add_theme_font_size_override("font_size", 14)
 	var actions: Array = msg.get("actions", [])
 	if not actions.is_empty():
@@ -1862,21 +1945,16 @@ func _fill_answers(body: VBoxContainer, m: Manager) -> void:
 ## The Manager window: every piece of current advice with its buttons.
 func _fill_manager(body: VBoxContainer) -> void:
 	var m := Game.manager
-	if not m.active():
-		if Game.count_buildings("hq") == 0:
-			_text(body, "You have no park manager. Build a Park Headquarters (Operations, $%s) and its manager goes over the park every few hours: finances and prices, guest feedback, staff, fences, dinosaurs and research. You get advice on what to change, and simple changes take one click." % thousands(int(Game.BUILDINGS["park_hq"]["cost"])), DIM)
-		else:
-			_text(body, "Nobody is employed at the Park Headquarters: hire the park manager in the Staff window.", WARN)
-			_button(body, "Staff window", func() -> void: open_window("staff"))
-		return
 	m.mark_seen()
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
 	body.add_child(head)
-	var who := _text(head, "%s, park manager. Reviews the park every three park hours; one-click changes are checked again before they are made." % m.person_name, DIM)
+	head.add_child(Portrait.new("manager", 72.0))
+	var who := _text(head, "%s, park manager and chief adviser. Reviews the park every three park hours; one-click changes are checked again before they are made. Questions about the dinosaur research go through him to %s, the head paleontologist." % [m.ensure_name(), Game.paleo.ensure_name()], DIM)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(head, "Review now", func() -> void:
 		m.review()
-		_fill_window(), "Ask the manager to go over the park again now.")
+		_fill_window(), "Ask the manager to go over the park again now.").size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_text(body, "")
 	_fill_answers(body, m)
 	if m.items.is_empty():

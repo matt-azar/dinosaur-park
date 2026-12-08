@@ -2,7 +2,8 @@ class_name Advisor
 extends Node
 ## What the park's advisers share: the park manager (`Manager`, Dave) and the
 ## head paleontologist (`Paleontologist`, Paula). An adviser goes over the park
-## every REVIEW game-seconds while `active()`, recomputing every piece of
+## every REVIEW game-seconds (from the park's first day: `active()` is true
+## whatever has been built), recomputing every piece of
 ## advice from scratch with `survey()`, so anything resolved disappears.
 ##
 ## Each piece of advice (`items`) is a Dictionary: "id" (stable: the same
@@ -27,6 +28,8 @@ signal changed
 
 ## Game-seconds between reviews: an hour and a half of the park's 16-hour day.
 const REVIEW := 45.0
+## And while the park is not yet open.
+const SETUP_REVIEW := 4.0
 const MAX_ITEMS := 7
 const DISMISS_DAYS := 1.0
 const POST_DAYS := 0.5
@@ -55,7 +58,10 @@ func _process(delta: float) -> void:
 		_active = now_active
 		if _active:
 			ensure_name()
-			Game.post(welcome(), "good")
+			var hello := welcome()
+			if hello != "":
+				Game.post_actions({"title": "%s here" % person_name, "text": hello, "kind": "good",
+					"from": "%s %s" % [role(), person_name], "icon": icon(), "actions": [["Right", func() -> void: pass, "Close this."]]})
 			_t = 3.0
 		else:
 			items.clear()
@@ -64,16 +70,18 @@ func _process(delta: float) -> void:
 		return
 	_tick(dt)
 	_t -= dt
+	_t = minf(_t, review_every())
 	if _t <= 0.0:
-		_t = REVIEW
+		_t = review_every()
 		review()
 
 
 # --- What a subclass provides ---------------------------------------------------
 
-## Whether the adviser is at work (building built, person employed).
+## Whether the adviser is at work. Dave and Paula are with the park from its
+## first day: they need no building and are never laid off.
 func active() -> bool:
-	return false
+	return Game.staff != null
 
 
 ## The adviser's name, chosen when first needed.
@@ -86,9 +94,20 @@ func role() -> String:
 	return ""
 
 
-## The message posted when the adviser starts work.
+## The message posted when the adviser starts work ("" for none).
 func welcome() -> String:
 	return "%s has started work." % person_name
+
+
+## Game-seconds between reviews (shorter while the park is being set up, so
+## the next step comes as soon as the last is done).
+func review_every() -> float:
+	return REVIEW if Advisor.park_open() else SETUP_REVIEW
+
+
+## True once the park has its entrance (or in an exercise, which lays its own).
+static func park_open() -> bool:
+	return Game.map == null or Game.map.in_bounds(Game.map.entrance_cell) or Game.exercise != null
 
 
 ## The Hud window that lists this adviser's advice.
@@ -270,6 +289,16 @@ func buttons(it: Dictionary) -> Array:
 
 func _add(out: Array[Dictionary], id: String, kind: String, prio: int, score: float, title: String, text: String, action := {}, show := {}) -> void:
 	out.append({"id": id, "kind": kind, "prio": prio, "score": score, "title": title, "text": text, "action": action, "show": show})
+
+
+## "a Triceratops", "an Edmontosaurus".
+static func an(name: String) -> String:
+	return ("an " if name.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + name
+
+
+## "1 park hour", "3 park hours".
+static func hours(n: int) -> String:
+	return "%d park hour%s" % [n, "" if n == 1 else "s"]
 
 
 func _pct(x: float) -> int:
