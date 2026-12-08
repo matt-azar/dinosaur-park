@@ -49,7 +49,11 @@ var _messages: VBoxContainer
 ## Messages with buttons (the park manager's advice): right of the dock,
 ## below the plain messages; hidden while a window or walk mode is up.
 ## Left edge of the advisers' messages: clear of the dock.
-const ADVICE_LEFT := 142.0
+## The advisers' cards sit in the bottom left corner of the screen, all one width.
+const ADVICE_LEFT := 12.0
+const ADVICE_WIDTH := 372.0
+const ADVICE_NARROW := 230.0
+const DOCK_RAISE := 80.0
 const ADVICE_FACE := 40.0
 ## How solid an advice card is until the mouse is on it.
 const ADVICE_QUIET := 0.82
@@ -304,6 +308,9 @@ func _build_dock(root: Control) -> void:
 	_dock_panel = p
 	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	p.offset_left = 10
+	# A little above the middle: the bottom left corner is the advisers'.
+	p.offset_top = -DOCK_RAISE
+	p.offset_bottom = -DOCK_RAISE
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
 	root.add_child(p)
 	var col := VBoxContainer.new()
@@ -1869,6 +1876,7 @@ func _close_welcome() -> void:
 func _on_action_message(msg: Dictionary) -> void:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	p.custom_minimum_size = Vector2(ADVICE_WIDTH, 0)
 	if msg.has("alive"):
 		p.set_meta("alive", msg["alive"])
 	var col := VBoxContainer.new()
@@ -1908,18 +1916,27 @@ func _on_action_message(msg: Dictionary) -> void:
 		var t := _label(head, String(msg["title"]))
 		t.modulate = color
 		t.add_theme_font_size_override("font_size", 14)
+		# One width whatever the title: a long one is cut short until opened.
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.clip_text = true
+		t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		t.tooltip_text = String(msg["title"])
+		t.mouse_filter = Control.MOUSE_FILTER_PASS
+		p.set_meta("title", t)
 	var more := VBoxContainer.new()
 	more.add_theme_constant_override("separation", 3)
 	more.visible = false
 	col.add_child(more)
 	var body := _label(more, String(msg.get("text", "")))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(400, 0)
+	body.custom_minimum_size = Vector2(ADVICE_WIDTH - 72.0, 0)
+	p.set_meta("body", body)
 	body.add_theme_font_size_override("font_size", 14)
 	var actions: Array = msg.get("actions", [])
 	if not actions.is_empty():
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 6)
+		row.add_theme_constant_override("v_separation", 4)
 		more.add_child(row)
 		for a: Array in actions:
 			var cb: Callable = a[1]
@@ -1932,8 +1949,6 @@ func _on_action_message(msg: Dictionary) -> void:
 			b.add_theme_font_size_override("font_size", 14)
 	p.set_meta("rank", ["info", "good", "warn", "alert"].find(String(msg.get("kind", "info"))))
 	p.set_meta("more", more)
-	if who != null and face:
-		p.set_meta("who", who)
 	p.modulate.a = ADVICE_QUIET
 	_advice.add_child(p)
 	# At most three: the oldest of the least pressing goes first.
@@ -1966,20 +1981,36 @@ func _open_advice() -> void:
 		if more.visible == open:
 			continue
 		more.visible = open
-		if card.has_meta("who"):
-			(card.get_meta("who") as Control).visible = open
+		if card.has_meta("title"):
+			# Opened, a long title is shown whole.
+			var t: Label = card.get_meta("title")
+			t.clip_text = not open
+			t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if open else TextServer.AUTOWRAP_OFF
+			t.custom_minimum_size.x = (card.custom_minimum_size.x - 72.0) if open else 0.0
 		card.modulate.a = 1.0 if open else ADVICE_QUIET
 		var fade := card.get_node_or_null("Fade") as Timer
 		if fade != null:
 			fade.paused = open
 
 
-## Keeps the advisers' messages in the bottom left: right of the dock, their
-## lowest edge just above the build bar or its open flyout.
+## Keeps the advisers' messages in the bottom left corner of the screen, under
+## the dock. When the build bar or its flyout reaches towards that corner the
+## cards narrow to stay beside it; only with no room at all (`ADVICE_NARROW`)
+## do they stand on top of it instead.
 func _place_advice() -> void:
-	var floor_y := _root.size.y - 14.0
+	var floor_y := _root.size.y - 12.0
+	var w := ADVICE_WIDTH
 	if _bottom_col != null and _bottom_col.visible:
-		floor_y = _bottom_col.position.y - 8.0
+		var room := _bottom_col.position.x - ADVICE_LEFT - 8.0
+		if room < ADVICE_NARROW:
+			floor_y = _bottom_col.position.y - 8.0
+		else:
+			w = minf(w, room)
+	for c in _advice.get_children():
+		var card := c as Control
+		if card != null and card.has_meta("body") and card.custom_minimum_size.x != w:
+			card.custom_minimum_size.x = w
+			(card.get_meta("body") as Control).custom_minimum_size.x = w - 72.0
 	_open_advice()
 	var h := _advice.get_combined_minimum_size().y
 	_advice.offset_left = ADVICE_LEFT
