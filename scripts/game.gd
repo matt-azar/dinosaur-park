@@ -281,7 +281,7 @@ const BUILDINGS := {
 		"desc": "Incubates dinosaur eggs, two at a time.",
 	},
 	"ranger_station": {
-		"name": "Ranger Station", "kind": "ranger", "salaries": 1000,
+		"name": "Ranger Station", "kind": "ranger", "salaries": 600,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.3),
 		"desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones.",
 	},
@@ -291,7 +291,7 @@ const BUILDINGS := {
 		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner looks after 45 more; beyond that litter builds up and upsets guests. Must touch a path.",
 	},
 	"bus_depot": {
-		"name": "Bus Depot", "kind": "bus_depot", "salaries": 800,
+		"name": "Bus Depot", "kind": "bus_depot", "salaries": 300,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(4, 2), "color": Color(0.2, 0.45, 0.75),
 		"desc": "Houses a park bus that runs round your Bus Stops in turn (build at least two), so guests can reach the far side of a big park. Must touch a road.",
 	},
@@ -301,7 +301,7 @@ const BUILDINGS := {
 		"desc": "Where guests catch the park bus. Build two or more, each touching both a path and a road, and a Bus Depot. Guests take the bus when it saves them a long walk.",
 	},
 	"maintenance": {
-		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 1200,
+		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 600,
 		"cost": 5000, "upkeep": 300, "size": Vector2i(3, 2), "color": Color(0.85, 0.55, 0.15),
 		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours.",
 	},

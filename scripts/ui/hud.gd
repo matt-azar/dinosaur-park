@@ -48,6 +48,8 @@ var minimap: Minimap
 var _messages: VBoxContainer
 ## Messages with buttons (the park manager's advice): right of the dock,
 ## below the plain messages; hidden while a window or walk mode is up.
+## Left edge of the advisers' messages: clear of the dock.
+const ADVICE_LEFT := 142.0
 var _advice: VBoxContainer
 var _welcome: CenterContainer   # the welcome to a new park (show_welcome)
 var _welcome_speed := 1.0
@@ -107,7 +109,13 @@ func _ready() -> void:
 	_root.add_child(_messages)
 	_advice = VBoxContainer.new()
 	_advice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_advice.position = Vector2(142, 250)
+	# Bottom left: beside the dock, stacked upward from just above the build
+	# bar (and its flyout when open; see _place_advice).
+	_advice.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_advice.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_advice.alignment = BoxContainer.ALIGNMENT_END
+	_advice.offset_left = ADVICE_LEFT
+	_advice.offset_bottom = -64
 	_advice.add_theme_constant_override("separation", 6)
 	_root.add_child(_advice)
 	Game.message_posted.connect(_on_message)
@@ -1521,6 +1529,7 @@ func _fill_studies(body: VBoxContainer) -> void:
 func _process(delta: float) -> void:
 	_update_walk()
 	_advice.visible = not _window.visible and not _walk_box.visible
+	_place_advice()
 	_money.text = "$%s" % thousands(Game.money)
 	_money.modulate = BAD if Game.money < 0 else Color.WHITE
 	var minutes := int(Game.day_time * 16.0 * 60.0) + 6 * 60
@@ -1861,6 +1870,18 @@ func _on_action_message(msg: Dictionary) -> void:
 	fade.autostart = true
 	fade.timeout.connect(p.queue_free)
 	p.add_child(fade)
+
+
+## Keeps the advisers' messages in the bottom left: right of the dock, their
+## lowest edge just above the build bar or its open flyout.
+func _place_advice() -> void:
+	var floor_y := _root.size.y - 14.0
+	if _bottom_col != null and _bottom_col.visible:
+		floor_y = _bottom_col.position.y - 8.0
+	var h := _advice.get_combined_minimum_size().y
+	_advice.offset_left = ADVICE_LEFT
+	_advice.offset_bottom = floor_y - _root.size.y
+	_advice.offset_top = _advice.offset_bottom - h
 
 
 ## Removes messages with buttons whose advice has been dealt with.
