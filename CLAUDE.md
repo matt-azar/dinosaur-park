@@ -120,6 +120,9 @@ An original dinosaur park management game (Godot 4, GDScript, full 3D).
 - `scripts/speech.gd` (`Speech`, static) says who speaks what: `guest_voice` (sex, age group and a hash of the name, so a guest keeps their voice; children borrow `f2` at `CHILD_PITCH`), `guest_line` (the line with the very words of `Visitor.speech()`, else `THOUGHT_LINES` for the newest thought), `staff_lines`, `advice_line` (the manager's headline from the advice id, `ADVICE_LINES`). New guest replies, thoughts and advice kinds need a line there or stay silent.
 - `Audio` plays them on the "Speech" bus (`Settings.vol_speech`): `MAX_SPEECH` (2) pooled positional players (`Audio.say(who, voice, ids)`; slot 0 is the conversation the player started, slot 1 unasked remarks) and one for the advisers (Dave and Paula take turns on it). Hooks: `Player.interact` calls `Audio.talk(who, first)` (Paula at her desk says `paula_talk`); the advisers' advice messages are watched (`_on_manager_message`, by icon `manager` or `paleo`) and `manager_says(line, voice)` speaks a headline at most once in `MANAGER_REPEAT_DAYS`, if `Settings.manager_voice`; guests within `REMARK_NEAR` of the walking player remark now and then (`Settings.guest_remarks`, never in the strategy view). Speech ducks nothing, a missing clip is silent, and the text is always shown.
 
+## Running
+`./play [game flags]` starts the game (`godot --path .`, flags after `--`); it is linked as `dinopark` in `~/.local/bin`.
+
 ## Testing
 Headless simulation (prints a `DAY` line per game day; a day is 7,200 frames at `--speed=4`):
 

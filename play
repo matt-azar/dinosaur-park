@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Starts Dinosaur Park. Any arguments go to the game, e.g.
+#   ./play                 a new park (or the menu's last choice)
+#   ./play --load=slot2    start from a saved park
+#   ./play --demo          the demo park
+# Installed as `dinopark` by linking it into a folder on PATH:
+#   ln -s "$PWD/play" ~/.local/bin/dinopark
+set -e
+here="$(dirname "$(readlink -f "$0")")"
+if [ $# -gt 0 ]; then
+	exec godot --path "$here" -- "$@"
+fi
+exec godot --path "$here"
