@@ -774,7 +774,7 @@ func _find_goat(r: int) -> Goat:
 	if Game.livestock == null:
 		return null
 	for d in Game.dinosaurs:
-		if d != self and d.species == species and d.state == State.HUNT and d._target is Goat and _valid_prey(d._target):
+		if d != self and d.species == species and d.state == State.HUNT and _valid_prey(d._target) and d._target is Goat:
 			return d._target as Goat
 	return Game.livestock.nearest(position, r, false)
 
@@ -993,11 +993,11 @@ func _act(dt: float) -> void:
 					_target.carcass -= bite
 					hunger -= bite * 1.2
 				"goat":
-					var goat := _target as Goat
-					if goat == null or not is_instance_valid(goat) or goat.meat <= 0.0:
+					if _target == null or not is_instance_valid(_target) or not (_target is Goat) or _target.meat <= 0.0:
 						state = State.IDLE
 						_target = null
 						return
+					var goat := _target as Goat
 					# A full stomach in about ten seconds, or as much as is left.
 					var kg := minf(minf(stomach() * dt / 10.0, goat.meat), hunger * stomach())
 					goat.meat -= kg
