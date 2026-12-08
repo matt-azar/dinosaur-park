@@ -2147,7 +2147,8 @@ func _building_tris() -> void:
 		var m := b._make_mesh()
 		var n := 0
 		for s in m.get_surface_count():
-			n += m.surface_get_array_len(s) / 3
+			var indices := m.surface_get_array_index_len(s)
+			n += (indices if indices > 0 else m.surface_get_array_len(s)) / 3
 		b.free()
 		total += n
 		print("BUILDINGTRIS %-18s %5d" % [t, n])
@@ -2188,7 +2189,8 @@ func _vehicle_tris() -> void:
 		var m := Vehicle._make_mesh(k)
 		var n := 0
 		for s in m.get_surface_count():
-			n += m.surface_get_array_len(s) / 3
+			var indices := m.surface_get_array_index_len(s)
+			n += (indices if indices > 0 else m.surface_get_array_len(s)) / 3
 		print("VEHICLETRIS %-12s %5d" % [k, n])
 	get_tree().quit.call_deferred()
 

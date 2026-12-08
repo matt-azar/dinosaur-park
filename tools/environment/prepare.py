@@ -1,0 +1,175 @@
+"""Fit reduced Hunyuan assets to park dimensions and transfer their original albedo.
+
+Run from the project root. The staging directory holds named source GLBs.
+Pass one asset name to build it, or --atlas after building the individual assets.
+"""
+
+import argparse
+import json
+import io
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from scipy.spatial import ConvexHull
+
+from simplify import simplify
+from high_post import build_post
+from foliage import build_tree
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rigging"))
+from rig import read_mesh
+
+# Width, height, depth (metres), triangle budget. Small modular assets are
+# normalized to unit size so their callers can fit them to paths and slopes.
+SPECS = {
+    "tour": (2.18, 2.70, 5.57, 3200),
+    "ranger": (2.10, 2.37, 4.01, 2600),
+    "maintenance": (2.17, 2.47, 4.93, 2800),
+    "bus": (2.68, 3.18, 7.93, 3200),
+    "helicopter": (2.2, 3.1, 8.16, 2600),
+    "balloon": (10.9, 13.8, 10.9, 1200),
+    "conifer_a": (4.0, 6.5, 4.0, 360),
+    "conifer_b": (3.0, 6.1, 3.0, 300),
+    "cycad_a": (4.2, 3.0, 4.2, 360),
+    "cycad_b": (4.4, 3.1, 4.0, 360),
+    "broadleaf_a": (4.8, 6.3, 4.5, 380),
+    "broadleaf_b": (3.7, 5.7, 3.9, 320),
+    "entrance": (5.95, 4.8, 3.25, 1500),
+    "viewing_platform": (1.98, 4.5, 1.98, 1500),
+    "viewing_tower": (5.3, 12.5, 5.3, 1500),
+    "viewing_dome": (5.8, 3.4, 5.8, 1500),
+    "tour_station": (3.9, 3.6, 3.9, 1500),
+    "fossil_museum": (5.9, 5.8, 5.8, 3400),
+    "herbivore_feeder": (1.95, 1.35, 1.8, 900),
+    "carnivore_feeder": (3.5, 2.0, 3.3, 1000),
+    "food_stand": (3.8, 3.6, 3.8, 1500),
+    "drinks_stand": (1.96, 2.85, 1.96, 1400),
+    "souvenir_shop": (3.9, 4.3, 3.9, 1500),
+    "restaurant": (5.85, 4.4, 3.9, 1500),
+}
+PROPS = [
+    "bench",
+    "bin",
+    "lamp",
+    "planter",
+    "table",
+    "parasol",
+    "fence_post",
+    "high_post",
+    "fence_panel",
+    "high_panel",
+]
+for name, triangles in zip(PROPS, [500, 360, 260, 480, 300, 320, 110, 64, 180, 210]):
+    SPECS[name] = (1, 1, 1, triangles)
+
+FLEET = {"tour", "ranger", "maintenance", "bus", "helicopter"}
+OUT = Path("assets/environment")
+# Quarter turns after squaring the footprint. Set from the +Z contact sheet.
+TURNS = {"bench": 2}
+
+
+def rotation(angle):
+    c, s = np.cos(angle), np.sin(angle)
+    return np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]])
+
+
+def square_footprint(pos):
+    points = pos[:, [0, 2]]
+    hull = points[ConvexHull(points).vertices]
+    edges = np.roll(hull, 1, axis=0) - hull
+    angles = np.arctan2(edges[:, 1], edges[:, 0])
+    angles = (angles + np.pi / 4) % (np.pi / 2) - np.pi / 4
+
+    def area(angle):
+        return np.ptp((pos @ rotation(angle))[:, [0, 2]], axis=0).prod()
+
+    return min(angles, key=area)
+
+
+def reduce_mesh(source, budget):
+    doc, pos, norm, uv, indices, images = read_mesh(source)
+    # Keep discontinuities and small components in the close view. The distant
+    # index buffer may collapse tiny UV islands to meet the runtime budget.
+    near = simplify(pos, norm, uv, indices, budget * 3, preserve_parts=True)
+    far = simplify(pos, norm, uv, near, budget)
+    used, remapped = np.unique(near.ravel(), return_inverse=True)
+    lod = np.searchsorted(used, far)
+    prim = doc["meshes"][0]["primitives"][0]
+    material = doc["materials"][prim.get("material", 0)]
+    texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+    image = Image.open(io.BytesIO(images[doc["textures"][texture]["source"]])).convert("RGB")
+    return pos[used], norm[used], uv[used], remapped.reshape(-1, 3), lod, image
+
+
+def build(stage, name):
+    width, height, depth, budget = SPECS[name]
+    source = stage / (name + ".glb")
+    if name == "high_post" and not source.exists():
+        build_post(stage, PROPS.index(name), budget)
+        return
+    if name.endswith(("_a", "_b")):
+        build_tree(source, OUT, np.array([width, height, depth]))
+        return
+    pos, norm, uv, indices, lod, image = reduce_mesh(source, budget)
+    prop = name in PROPS
+    pixels = 256 if prop else (768 if budget < 2000 else 1024)
+    image.resize((pixels, pixels), Image.Resampling.LANCZOS).save(
+        (stage if prop else OUT) / (name + ".jpg"), quality=93
+    )
+    angle = square_footprint(pos)
+    aligned = pos @ rotation(angle)
+    if name in FLEET and np.ptp(aligned[:, 0]) > np.ptp(aligned[:, 2]):
+        angle += np.pi / 2
+    if name in {"entrance", "bench", "fence_panel", "high_panel", "planter"} and np.ptp(
+        aligned[:, 0]
+    ) < np.ptp(aligned[:, 2]):
+        angle += np.pi / 2
+    basis = rotation(angle + TURNS.get(name, 0) * np.pi / 2)
+    pos = pos @ basis
+    scale = np.array([width, height, depth]) / np.ptp(pos, axis=0)
+    pos -= (pos.min(0) + pos.max(0)) / 2
+    pos[:, 1] -= pos[:, 1].min()
+    pos *= scale
+    if name == "helicopter":
+        pos[:, 2] -= 1.78
+    norm = (norm @ basis) / scale
+    norm /= np.maximum(np.linalg.norm(norm, axis=1, keepdims=True), 1e-9)
+    if prop:
+        slot = PROPS.index(name)
+        uv = (uv * 255 + 4.5 + np.array([slot % 4, slot // 4]) * 264) / 1056
+    rows = np.column_stack((pos, norm, uv))
+    if not np.isfinite(rows).all():
+        raise ValueError(f"Non-finite vertex data in {name}")
+    doc = {
+        "vertices": rows.round(6).tolist(),
+        "indices": indices.reshape(-1, 3)[:, ::-1].ravel().tolist(),
+        "texture": "furniture" if prop else name,
+        "tree": name.endswith(("_a", "_b")),
+    }
+    doc["lod"] = lod[:, ::-1].ravel().tolist()
+    # Godot uses an object-space geometric error and the camera's pixel threshold.
+    doc["error"] = max(width, height, depth) * (0.055 if prop else 0.025)
+    source.with_suffix(".json").write_text(json.dumps(doc, separators=(",", ":")))
+
+
+def atlas(stage):
+    sheet = Image.new("RGB", (1056, 1056))
+    for i, name in enumerate(PROPS):
+        tile = np.array(Image.open(stage / (name + ".jpg")))
+        padded = np.pad(tile, ((4, 4), (4, 4), (0, 0)), mode="edge")
+        sheet.paste(Image.fromarray(padded), (i % 4 * 264, i // 4 * 264))
+    sheet.save(OUT / "furniture.jpg", quality=93)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", type=Path)
+    parser.add_argument("name", nargs="?", choices=SPECS)
+    parser.add_argument("--atlas", action="store_true")
+    args = parser.parse_args()
+    if args.atlas:
+        atlas(args.stage)
+    else:
+        build(args.stage, args.name)

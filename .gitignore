@@ -8,3 +8,7 @@ __pycache__/
 
 # Preserve the crowd texture mip settings in clean checkouts.
 !assets/people/*.jpg.import
+
+# Environment albedo maps use mipmaps at park camera distances.
+!assets/environment/*.jpg.import
+!assets/environment/*.png.import
