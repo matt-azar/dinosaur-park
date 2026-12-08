@@ -433,6 +433,17 @@ func _dino_care(out: Array[Dictionary]) -> void:
 					"%s is %d%% hungry and there is no %s in its enclosure%s." % [d.display_name, _pct(d.hunger), String(Game.BUILDINGS[type]["name"]).to_lower(),
 						"" if d.is_carnivore() else " (plant-eaters browse trees, but not enough)"],
 					{}, _show(d.cell(), _tool(type)))
+		# Feeders that cannot keep up: each lets out so many goats a day and no more.
+		if d.is_carnivore() and not done.has("goats:%d" % r):
+			done["goats:%d" % r] = true
+			var feeders := Livestock.feeders_in(r)
+			var need := Livestock.demand(r)
+			var have := Livestock.supply() * feeders
+			if feeders > 0 and need > have:
+				_add(out, "goats:%d" % r, "dino", 2, 5.0, "Build another %s for the %s" % [Game.BUILDINGS["carnivore_feeder"]["name"], exhibit.trim_suffix(" exhibit")],
+					"The meat-eaters in there need about %d kg of goat a day and %s supply at most %d kg (%d goats a day each, %d kg a goat). They will go hungry." % [
+						roundi(need), "its %d feeders" % feeders if feeders > 1 else "its one feeder", roundi(have), roundi(Livestock.per_day()), roundi(Goat.MEAT)],
+					{}, _show(d.cell(), _tool("carnivore_feeder")))
 		if d.comfort < 0.35 and not done.has("comfort:%d:%s" % [r, d.species]):
 			done["comfort:%d:%s" % [r, d.species]] = true
 			var notes := d.comfort_notes()

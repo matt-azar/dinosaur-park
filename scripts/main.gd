@@ -90,6 +90,7 @@ extends Node3D
 ##   --asktest           with --demo: questions typed to the manager (the model loads and matches its Python reference, every kind is answered)
 ##   --ask=QUESTION      (with --load=SLOT or --demo) prints the manager's answer to a typed question
 ##   --daytime=T         start at time of day T (0 = 06:00 .. 1 = 22:00), to look at the light (with --speed=0 it stays)
+##   --goats             with --demo: every Livestock Feeder's goats out at once (to look at)
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
@@ -1486,6 +1487,8 @@ func _ready() -> void:
 	add_child(Game.staff)
 	Game.medical = Medical.new()
 	add_child(Game.medical)
+	Game.livestock = Livestock.new()
+	add_child(Game.livestock)
 	Game.manager = Manager.new()
 	add_child(Game.manager)
 	Game.paleo = Paleontologist.new()
@@ -1615,6 +1618,13 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("starttest") or _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
 		add_child(ManagerTest.new(self, _args))
+	if _args.has("goats"):
+		# For pictures: every Livestock Feeder's goats out at once.
+		for b in Game.buildings:
+			if Livestock.is_feeder(b):
+				var beside := map.access_cells(b, "dino")
+				for i in mini(Livestock.PER_FEEDER, beside.size()):
+					Game.livestock.release(b, beside[i * 2 % beside.size()])
 	if _args.has("dinotest"):
 		add_child(DinoRoutineTest.new())
 	# Research pacing (scripts/paleo_test.gd).

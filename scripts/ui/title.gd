@@ -73,6 +73,7 @@ func _ready() -> void:
 	Game.set_process(false)
 	Game.speed = 0.0
 	Audio.loading = true
+	Audio.menu = true
 	get_viewport().disable_3d = false
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(Settings.msaa, 0, 2)]
 	_build_stage()

@@ -94,6 +94,8 @@ const SOUNDS := {
 	"thunder_near": {"bus": "Ambience", "db": 4.0, "prio": 6},
 	"thunder_far": {"bus": "Ambience", "db": 0.0, "prio": 6},
 	"music_loop": {"bus": "Music", "db": -4.0, "loop": true},
+	# The main menu's theme: a Riff song, built by tools/music/build.py.
+	"music_menu": {"bus": "Music", "db": -8.0, "loop": true},
 }
 
 ## Each species' calls: idle, alarm (fleeing, hunting) and rage (rampage,
@@ -131,6 +133,12 @@ var _amb_now := {}
 var _fountain: AudioStreamPlayer3D
 var _fountain_want := 0.0
 var _music: AudioStreamPlayer
+var _music_name := ""           # the track in _music
+var _music_gain := 0.0          # 0..1, faded when the track changes
+const MUSIC_FADE := 1.5         # seconds
+## Set by the title screen: its theme plays, whatever the "Background music"
+## setting says, on through the loading screen until the park appears.
+var menu := false
 var _thunder_player: AudioStreamPlayer
 var _emitters := {}             # Node3D -> {"sound", "db", "pitch"}
 var _veh_last := {}             # Vehicle -> [position, speed, idle time]
@@ -240,8 +248,6 @@ func start() -> void:
 	add_child(_manager)
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Music"
-	_music.stream = streams.get("music_loop")
-	_music.volume_db = float(SOUNDS["music_loop"]["db"])
 	add_child(_music)
 	get_tree().node_added.connect(_on_node_added)
 	Game.message_posted.connect(_on_message)
@@ -301,12 +307,6 @@ func apply_settings() -> void:
 		if i >= 0:
 			AudioServer.set_bus_volume_db(i, slider_db(float(vols[b])))
 			AudioServer.set_bus_mute(i, float(vols[b]) <= 0.001)
-	if _music != null:
-		var on := Settings.music and not Settings.mute
-		if on and not _music.playing and _music.stream != null:
-			_music.play()
-		elif not on and _music.playing:
-			_music.stop()
 
 
 # --- Calls from the game -------------------------------------------------------
@@ -429,6 +429,7 @@ func _process(delta: float) -> void:
 
 func _tick(delta: float) -> void:
 	_now += delta
+	_music_tick(delta)
 	if loading:
 		_hush(delta)
 		return
@@ -464,6 +465,32 @@ func _tick(delta: float) -> void:
 	_player_steps()
 	_thunder(delta)
 	_speech_tick(delta)
+
+
+## The one music player: the menu's theme while the title is up and until the
+## park it started has been built, else the park's loop if the player wants
+## it. A change of track fades the old one out first.
+func _music_tick(delta: float) -> void:
+	if menu and not loading:
+		menu = false
+	var want := ""
+	if not Settings.mute:
+		want = "music_menu" if menu else ("music_loop" if Settings.music else "")
+	if want != "" and not streams.has(want):
+		want = ""
+	if want == _music_name:
+		_music_gain = minf(1.0, _music_gain + delta / MUSIC_FADE)
+	else:
+		_music_gain -= delta / MUSIC_FADE
+		if _music_gain <= 0.0 or not _music.playing:
+			_music_gain = 0.0 if _music.playing else 1.0
+			_music.stop()
+			_music_name = want
+			if want != "":
+				_music.stream = streams[want]
+				_music.play()
+	if _music_name != "":
+		_music.volume_db = float(SOUNDS[_music_name]["db"]) + linear_to_db(maxf(_music_gain, 0.001))
 
 
 ## Behind the loading screen: the old park's engines, calls and weather stop

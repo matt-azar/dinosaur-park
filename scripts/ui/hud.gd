@@ -951,6 +951,12 @@ func _update_info() -> void:
 			_text(body, "Needs high-security fences.", WARN if d.in_weak_pen() else DIM)
 		for note in d.comfort_notes():
 			_text(body, "- " + note, WARN)
+		var eats := "%d kg of plants" % roundi(d.food_per_day())
+		if d.swims():
+			eats = "%d kg: half fish it catches, half goats" % roundi(d.food_per_day())
+		elif d.is_carnivore():
+			eats = "%d kg of meat (a goat is %d kg)" % [roundi(d.food_per_day()), roundi(Goat.MEAT)]
+		_text(body, "Eats about %s a day." % eats, DIM)
 		var stage := "Adult" if d.growth >= 1.0 else "Juvenile (%d%% grown)" % int(d.growth * 100.0)
 		_text(body, "%s, age %s. Natural lifespan about %d years." % [stage, age_text(d.age), roundi(d.lifespan() / Game.DAYS_PER_YEAR)], DIM)
 		_text(body, "Genome %d%% complete" % int(d.genome * 100.0), DIM)
@@ -1194,6 +1200,20 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			if h.home == b:
 				_text(body, h.status)
 				_fly_button(body, h)
+	if Livestock.is_feeder(b) and Game.livestock != null:
+		var out := Game.livestock.alive(b)
+		var wait := Game.livestock.next_release(b)
+		var when := "no meat-eater in its enclosure" if out < Livestock.PER_FEEDER else "waiting until one is taken"
+		if wait >= 0.0:
+			when = "next in about %d park minutes" % maxi(1, roundi(wait / Game.DAY_LENGTH * 16.0 * 60.0))
+		_text(body, "Goats out: %d of %d (%s)." % [out, Livestock.PER_FEEDER, when])
+		for c in Game.map.access_cells(b, "dino"):
+			var r := Game.map.region_of(c)
+			if Game.map.is_exhibit(r) and Livestock.demand(r) > 0.0:
+				var have := Livestock.supply() * Livestock.feeders_in(r)
+				var need := Livestock.demand(r)
+				_text(body, "This enclosure's meat-eaters need %d kg of goat a day; its feeders supply up to %d kg." % [roundi(need), roundi(have)], WARN if need > have else DIM)
+				break
 	if Game.staff.pays(b):
 		var kind: String = b.data["kind"]
 		_text(body, "Upkeep: $%d / day. %s employed: %d of %d, $%d a day each (Staff window)." % [b.daily_upkeep(), Staff.role_name(kind), Game.staff.employed(kind), Game.staff.capacity(kind), Staff.wage(kind)])

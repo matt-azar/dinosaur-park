@@ -62,13 +62,19 @@ const CONTRACTOR_COST := 600   # paying an outside firm when you have no mechani
 const TRANQ_COST := 100
 const DEATH_COMPENSATION := 5000
 
+## Food (2026-12-08): `"mass"` is an adult's weight in kg and `"food"` what it eats a day,
+## in kg: meat for the hunters (a little under 1% of their weight for the giants, 4% for
+## the small, active raptor, as for big predators today), fresh plants for the rest (about
+## 1.5% to 3%, as for elephants and rhinos). `"meal"` is how many days of food a full
+## stomach holds: hunters gorge and then go days without, plant-eaters feed all day.
+## Hunger runs from 0 (full) to 1 (empty) over `meal` days (`Dinosaur.food_per_day`, `stomach`).
 const SPECIES := {
 	"edmontosaurus": {
 		"name": "Edmontosaurus", "diet": "herbivore", "model": "hadrosaur",
 		"cost": 6000, "wow": 1.0, "scale": 1.0, "bulk": 1.0, "rarity": 1.0, "life_years": 35, "fossils": 6,
 		"color": Color(0.62, 0.52, 0.36), "color2": Color(0.85, 0.78, 0.6),
 		"walk_speed": 2.2, "run_speed": 6.0,
-		"hunger_rate": 1.0 / 300.0, "thirst_rate": 1.0 / 260.0,
+		"mass": 4000, "food": 130, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 300.0, "attack": 0.0, "defence": 0.0,
 		"space": 50, "social": Vector2i(2, 8), "forest": 0.25, "aggression": 0.1, "wade": 0.14,
 		"desc": "A gentle duck-billed herd animal. Easy to keep, likes company and some tree cover.",
@@ -78,7 +84,7 @@ const SPECIES := {
 		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "life_years": 20, "fossils": 10,
 		"color": Color(0.4, 0.36, 0.3), "color2": Color(0.75, 0.3, 0.2),
 		"walk_speed": 2.6, "run_speed": 9.0,
-		"hunger_rate": 1.0 / 280.0, "thirst_rate": 1.0 / 260.0,
+		"mass": 75, "food": 3, "meal": 4.0, "thirst_rate": 1.0 / 260.0,
 		"health": 90.0, "attack": 16.0, "defence": 0.0,
 		"space": 35, "social": Vector2i(2, 6), "forest": 0.2, "aggression": 0.7,
 		"desc": "A small, fast pack hunter. Unhappy alone, and quick to test the fences.",
@@ -88,7 +94,7 @@ const SPECIES := {
 		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
 		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
 		"walk_speed": 2.0, "run_speed": 5.5,
-		"hunger_rate": 1.0 / 280.0, "thirst_rate": 1.0 / 260.0,
+		"mass": 7000, "food": 190, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 420.0, "attack": 0.0, "defence": 28.0,
 		"space": 60, "social": Vector2i(1, 5), "forest": 0.15, "aggression": 0.3,
 		"desc": "A horned tank. Stands its ground and fights back against predators.",
@@ -98,7 +104,7 @@ const SPECIES := {
 		"cost": 11000, "wow": 1.6, "scale": 1.0, "bulk": 1.1, "rarity": 1.2, "life_years": 35, "fossils": 8,
 		"color": Color(0.42, 0.5, 0.38), "color2": Color(0.85, 0.5, 0.25),
 		"walk_speed": 1.8, "run_speed": 4.5,
-		"hunger_rate": 1.0 / 300.0, "thirst_rate": 1.0 / 270.0,
+		"mass": 3500, "food": 110, "meal": 0.75, "thirst_rate": 1.0 / 270.0,
 		"health": 360.0, "attack": 0.0, "defence": 20.0,
 		"space": 55, "social": Vector2i(1, 6), "forest": 0.3, "aggression": 0.2,
 		"desc": "A plated browser with a spiked tail. Slow, but dangerous to attack. Loves forest.",
@@ -108,7 +114,7 @@ const SPECIES := {
 		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "life_years": 28, "fossils": 12,
 		"color": Color(0.56, 0.4, 0.27), "color2": Color(0.82, 0.68, 0.48),
 		"walk_speed": 2.5, "run_speed": 7.5,
-		"hunger_rate": 1.0 / 360.0, "thirst_rate": 1.0 / 260.0,
+		"mass": 1800, "food": 30, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
 		"health": 260.0, "attack": 45.0, "defence": 0.0,
 		"space": 120, "social": Vector2i(1, 3), "forest": 0.12, "aggression": 0.6,
 		"desc": "A big predator and a star attraction. Keep it fed, and keep the fences strong.",
@@ -118,7 +124,7 @@ const SPECIES := {
 		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "life_years": 60, "fossils": 14,
 		"color": Color(0.5, 0.53, 0.5), "color2": Color(0.75, 0.74, 0.65),
 		"walk_speed": 2.0, "run_speed": 3.5,
-		"hunger_rate": 1.0 / 240.0, "thirst_rate": 1.0 / 240.0,
+		"mass": 35000, "food": 500, "meal": 0.6, "thirst_rate": 1.0 / 240.0,
 		"health": 900.0, "attack": 0.0, "defence": 18.0,
 		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15, "security": 1, "wade": 0.12,
 		"desc": "A towering giant and a huge draw for guests. Needs lots of room and food, and high-security fences: it leans straight through ordinary ones.",
@@ -128,7 +134,7 @@ const SPECIES := {
 		"cost": 30000, "wow": 3.8, "scale": 1.0, "bulk": 1.4, "rarity": 2.0, "life_years": 30, "fossils": 16,
 		"color": Color(0.35, 0.41, 0.4), "color2": Color(0.86, 0.48, 0.2),
 		"walk_speed": 2.2, "run_speed": 6.0,
-		"hunger_rate": 1.0 / 340.0, "thirst_rate": 1.0 / 220.0,
+		"mass": 7000, "food": 70, "meal": 2.0, "thirst_rate": 1.0 / 220.0,
 		"health": 420.0, "attack": 60.0, "defence": 0.0,
 		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true, "aquatic": true, "security": 1,
 		"desc": "A sail-backed giant from the river deltas, longer than any other hunter. Semi-aquatic: it swims, catches fish and spends much of the day in the water. Needs at least 192 m² of enclosed swimming water and is happiest with 480 m² or more. Needs high-security fences.",
@@ -138,7 +144,7 @@ const SPECIES := {
 		"cost": 34000, "wow": 4.2, "scale": 1.0, "bulk": 1.5, "rarity": 2.2, "life_years": 30, "fossils": 16,
 		"color": Color(0.37, 0.31, 0.22), "color2": Color(0.72, 0.64, 0.48),
 		"walk_speed": 2.6, "run_speed": 7.0,
-		"hunger_rate": 1.0 / 330.0, "thirst_rate": 1.0 / 260.0,
+		"mass": 7500, "food": 75, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
 		"health": 480.0, "attack": 80.0, "defence": 0.0,
 		"space": 170, "social": Vector2i(1, 2), "forest": 0.1, "aggression": 0.8, "security": 1,
 		"desc": "The tyrant: the park's greatest draw and its greatest danger. Wants a huge enclosure and high-security fences: it tests ordinary ones every day.",
@@ -270,7 +276,7 @@ const BUILDINGS := {
 	"carnivore_feeder": {
 		"name": "Livestock Feeder", "kind": "feeder", "diet": "carnivore",
 		"cost": 2500, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.5, 0.3, 0.25),
-		"desc": "Feeds meat-eaters in the same enclosure.",
+		"desc": "Lets a live goat out into its enclosure four times a day, while a meat-eater lives there and fewer than three of its goats are about. Hungry meat-eaters hunt them: a goat is 45 kg of meat. One feeder keeps two of the biggest hunters fed.",
 	},
 	"fossil_lab": {
 		"name": "Fossil Lab", "kind": "lab",
@@ -628,6 +634,7 @@ var research: Research
 var events: Events
 var staff: Staff
 var medical: Medical
+var livestock: Livestock
 ## The park manager's advice (scripts/manager.gd); silent without a Park Headquarters.
 var manager: Manager
 ## The head paleontologist's advice on dinosaur research (scripts/paleontologist.gd); silent without one.
