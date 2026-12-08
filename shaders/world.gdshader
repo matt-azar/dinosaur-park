@@ -10,6 +10,7 @@ render_mode cull_back;
 
 // Eye-level interiors use display-space vertex albedo on Compatibility.
 uniform bool interior = false;
+uniform bool architecture = false;
 uniform sampler2DArray surface_tex : filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
 varying vec3 lpos;
@@ -25,7 +26,7 @@ void vertex() {
 
 void fragment() {
 	float layer = floor(UV.x + 0.5);
-	vec3 c = (interior && OUTPUT_IS_SRGB) ? COLOR.rgb : srgb_to_lin(COLOR.rgb);
+	vec3 c = ((interior || architecture) && OUTPUT_IS_SRGB) ? COLOR.rgb : srgb_to_lin(COLOR.rgb);
 	vec3 n = normalize(wnrm);
 	float rough = 0.85;
 	float spec = 0.25;
@@ -41,6 +42,16 @@ void fragment() {
 	puv = (UV.y > 0.5 && !is_sign) ? puv.yx : puv;
 	vec2 tuv = is_sign ? vec2((UV.x - layer) / 0.98 + 0.5, UV.y) : puv * 0.5;
 	float d = texture(surface_tex, vec3(tuv, layer)).r;
+	// A honed tile floor has shallow grout. The outdoor tile layer represents curved roof tiles.
+	if (interior && abs(layer - 9.0) < 0.5) {
+		vec2 tile = puv * 2.0;
+		vec2 edge = min(fract(tile), 1.0 - fract(tile));
+		vec2 grout = 1.0 - smoothstep(vec2(0.004), vec2(0.014) + fwidth(tile), edge);
+		float fade = 1.0 - smoothstep(0.08, 0.4, max(fwidth(tile.x), fwidth(tile.y)));
+		d = 0.51 - 0.055 * max(grout.x, grout.y) * fade;
+	} else if ((interior || architecture) && (abs(layer - 8.0) < 0.5 || abs(layer - 5.0) < 0.5)) {
+		d = mix(0.5, d, 0.32);
+	}
 	// At basket distance the over-under willow weave is visible. Filter it
 	// back to a uniform tone before the strands become smaller than a pixel.
 	if (interior && abs(layer - 11.0) < 0.5 && surface_detail > 0.5) {

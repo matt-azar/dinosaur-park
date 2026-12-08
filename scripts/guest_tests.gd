@@ -34,6 +34,8 @@ func _process(delta: float) -> void:
 	_frame += 1
 	if _args.has("disperse"):
 		_disperse(delta)
+	if _args.has("venuetest") and _frame == 20:
+		_venue_test()
 	if _args.has("medtest"):
 		_med_test()
 	if _args.has("hotkeytest"):
@@ -1400,3 +1402,169 @@ func _entrance_test() -> void:
 			problems.append("daily upkeep did not include exactly one second entrance")
 	print("ENTRANCETEST %s (cap %d with one gate; %s)" % ["PASS" if problems.is_empty() else "FAIL", cap1, "; ".join(problems) if not problems.is_empty() else "second entrance, both gates, leaving, saving, growing all fine"])
 	main.get_tree().quit()
+
+
+## Follow a party from the park path through a meal, a hotel stay and a museum
+## visit. Inspecting a room must neither populate it nor charge anybody.
+func _venue_test() -> void:
+	var bad: PackedStringArray = []
+	var venues := {}
+	for b in Game.buildings:
+		venues[b.type] = b
+	for kind in ["restaurant", "resort", "fossil_museum"]:
+		if not venues.has(kind):
+			bad.append("missing demo building " + kind)
+	if bad.is_empty():
+		var party := ParkSim.spawn_party({"kind": "friends", "ages": ["Adult", "Adult", "Adult"]})
+		var lead := party.leader
+		var cafe: Building = venues.restaurant
+		var hotel: Building = venues.resort
+		var museum: Building = venues.fossil_museum
+		for v in party.members:
+			v.hunger = 0.9
+		lead.cash = cafe.price * 2
+		var room := Interior.open(cafe)
+		add_child(room)
+		var patrons := room._guests
+		var receipts := cafe.revenue
+		var sold := cafe.customers
+		patrons._process(0)
+		if not patrons._bodies.is_empty():
+			bad.append("empty restaurant already has guests")
+		if not _visit(lead, cafe):
+			bad.append("could not arrive at restaurant on foot")
+		var quoted := cafe.price
+		cafe.price += 7
+		lead._wait = lead.service_duration * 0.5
+		for f in party.followers():
+			f._follow(0.1)
+		patrons._process(0)
+		if patrons._bodies.size() != 2 or not patrons._bodies.has(lead) or not patrons._bodies.has(party.members[1]):
+			bad.append("restaurant displayed %d of %d party members who ordered" % [patrons._bodies.size(), lead._service_party.size()])
+		elif patrons._bodies[lead].posed == null or patrons._bodies[lead].slot == patrons._bodies[party.members[1]].slot:
+			bad.append("diners did not take separate seats")
+		if not lead.hidden or not party.members[1].hidden or party.members[2].hidden:
+			bad.append("outdoor visibility did not match the bill")
+		lead._finish_wait()
+		patrons._process(0)
+		if not patrons._bodies.is_empty() or lead.cash != 0 or cafe.revenue - receipts != quoted * 2 or cafe.customers - sold != 2:
+			bad.append("checkout or departure incorrect")
+		if party.members[1].hunger > 0 or party.members[2].hunger < 0.8:
+			bad.append("the wrong guests ate")
+		cafe.price = quoted
+		room.free()
+
+		room = Interior.open(hotel)
+		add_child(room)
+		lead.room = hotel
+		lead.staying = true
+		hotel.occupants.append(lead)
+		room._guests._process(0)
+		if room._guests._bodies.has(lead):
+			bad.append("reservation alone created a hotel guest")
+		receipts = hotel.revenue
+		if not _visit(lead, hotel):
+			bad.append("could not reach hotel room")
+		lead._wait = lead.service_duration * 0.5
+		room._guests._process(0)
+		if room._guests._bodies.get(lead, {}).get("pose") != "sleep":
+			bad.append("booked guest did not reach a bed")
+		lead._finish_wait()
+		if hotel.revenue != receipts:
+			bad.append("room was billed twice")
+		lead.cash = int(hotel.data.meal_price)
+		lead.position = Game.map.cell_center(Game.map.access_cells(hotel, "visitor")[0])
+		lead.state = Visitor.S.WALK
+		if not lead._go_to_service(["meal"]) or lead._goal_building != hotel:
+			bad.append("hotel restaurant cannot be selected for a meal")
+		else:
+			lead._arrive()
+			lead._wait = lead.service_duration * 0.5
+			room._guests._process(0)
+			if room._guests._bodies.get(lead, {}).get("pose") != "sit":
+				bad.append("hotel diner did not reach a dining chair")
+			lead._finish_wait()
+			if lead.cash != 0 or hotel.revenue - receipts != int(hotel.data.meal_price):
+				bad.append("incorrect charge for hotel meal")
+		room.free()
+
+		room = Interior.open(museum)
+		add_child(room)
+		lead.cash = museum.price
+		if not _visit(lead, museum):
+			bad.append("could not enter museum")
+		room._guests._process(0)
+		if room._guests._bodies.get(lead, {}).get("use") != "museum":
+			bad.append("museum ticket did not create a visitor")
+		room.free()
+		room = Interior.open(museum)
+		add_child(room)
+		room._guests._process(0)
+		if not room._guests._bodies.has(lead) or lead.cash != museum.price:
+			bad.append("reopening the museum changed the visit")
+		lead._finish_wait()
+		room.free()
+
+		for type in ["restaurant", "food_stand"]:
+			var meshes := {}
+			for theme: String in VenueDesign.THEMES:
+				var sample := Building.new()
+				sample.setup(type, cafe.origin, 1, theme)
+				var saved := sample.to_dict()
+				var restored := Building.new()
+				restored.setup(type, cafe.origin, int(saved.rot), String(saved.food_theme))
+				if meshes.has(sample.shared_model()) or restored.shared_model() != sample.shared_model() or restored.food_theme != theme:
+					bad.append("%s lost its %s design" % [type, theme])
+				meshes[sample.shared_model()] = true
+				restored.free()
+				sample.free()
+		if not _place_themed_restaurant():
+			bad.append("theme selected in the build menu did not reach the preview, restaurant and park save")
+		if VenueDesign.resolve("") != VenueDesign.DEFAULT or VenueDesign.resolve("unknown") != VenueDesign.DEFAULT:
+			bad.append("legacy food theme has no fallback")
+	for problem in bad:
+		print("VENUETEST problem: ", problem)
+	print("VENUETEST ", "PASS" if bad.is_empty() else "FAIL")
+	get_tree().quit(0 if bad.is_empty() else 1)
+
+
+func _visit(guest: Visitor, b: Building) -> bool:
+	guest.state = Visitor.S.WALK
+	if not guest._go_to(b):
+		return false
+	for step in 2000:
+		guest._move(0.125)
+		if guest.state != Visitor.S.WALK:
+			break
+	return guest.state == Visitor.S.USE and guest._goal_building == b
+
+
+func _place_themed_restaurant() -> bool:
+	Game.research.unlock_all()
+	var tool: BuildTool = main.build_tool
+	var style: OptionButton = main.hud._food_style
+	tool.set_tool("building", "restaurant")
+	if not style.visible:
+		return false
+	for i in style.item_count:
+		if style.get_item_metadata(i) == "orchard":
+			style.select(i)
+			style.item_selected.emit(i)
+	var size := Building.footprint("restaurant", 0)
+	for id in Game.map.visitor_graph.get_point_ids():
+		var cell := Game.map.cell_of(id)
+		var origin := cell + Vector2i.RIGHT
+		if tool._building_problem(origin) != "":
+			continue
+		tool.rot = 0
+		tool._hover_valid = true
+		tool._hover_cell = origin + Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
+		tool._refresh_preview()
+		tool._place_building()
+		var b := Game.map.building_at(origin)
+		if b == null or b.food_theme != "orchard" or tool._food_preview.mesh != b.shared_model():
+			return false
+		var built := b.to_dict()
+		tool.set_tool("select")
+		return not style.visible and SaveSystem.collect().buildings.has(built)
+	return false

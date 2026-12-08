@@ -68,6 +68,7 @@ extends Node3D
 ##   --drivetest         with --demo: the owner drives a jeep and takes a paramedic's buggy off a call, which it then finishes
 ##   --drive[=first]     with --demo: the owner at the wheel of a ranger jeep (to look at)
 ##   --jobtest           with --demo: the owner does each vehicle's job himself (F): mend, treat, dart, load, sling, fly and drive guests to care
+##   --venuetest         with --demo: restaurant parties, hotel rooms and dining, museum tickets and saved food themes
 ##   --medtest           with --demo: guest emergencies treated by a First Aid Clinic and by the helicopter
 ##   --partytest         with --demo: thousands of parties rolled: couples and parents are a man and a woman, friends have different surnames
 ##   --migratetest       with --load=SLOT of a save from the 240-second day: it loads into the 480-second day unchanged and saves as the new version
@@ -771,7 +772,8 @@ func _interior_test() -> void:
 			if b.customers != sold + 1 or not pl.reply.begins_with(name1) or Speech.text("desk_" + Interior.staff_key(b)) == "":
 				bad.append("%s: no service over the counter (%s)" % [t, pl.reply])
 			print("INTERIOR %-16s counter  %s" % [t, pl.reply])
-			continue
+			if not Interior.has_room(b):
+				continue
 		if not Interior.has_room(b):
 			if t not in OPEN_AIR:
 				bad.append("%s has no room, no counter and is not listed as open-air" % t)
@@ -781,12 +783,15 @@ func _interior_test() -> void:
 		var from := map.cell_center(front[0]) if not front.is_empty() else b.center() + Vector3(0, 0, b.size.y * Game.CELL * 0.5 + 1.0)
 		pl.position = from
 		var prompt := "E: " + pl._building_action(b)
-		pl._use(b)
+		if t == "food_stand":
+			pl.take_wheel()
+		else:
+			pl._use(b)
 		if pl.busy != "inside" or pl.inside == null or not Game.indoors:
 			bad.append("%s: E at the door did not go in (%s)" % [t, prompt])
 			continue
 		var room := pl.inside
-		if not prompt.contains("go into"):
+		if not (prompt.contains("go into") or prompt.contains("go inside")):
 			bad.append("%s: prompt was '%s'" % [t, prompt])
 		if not room.can_stand(pl.position):
 			bad.append("%s: came in where nobody can stand" % t)
@@ -852,7 +857,10 @@ func _interior_test() -> void:
 			bad.append("%s: did not come out where he went in" % t)
 		# The same person next time.
 		pl.position = from
-		pl._use(b)
+		if t == "food_stand":
+			pl.take_wheel()
+		else:
+			pl._use(b)
 		if pl.inside == null or pl.inside.staff.is_empty() or pl.inside.staff[0].display_name != who:
 			bad.append("%s: someone else works here on the second visit" % t)
 		if pl.inside != null:
@@ -1599,7 +1607,7 @@ func _ready() -> void:
 		hud.show_welcome.call_deferred()
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
-	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
+	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("venuetest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):
@@ -1667,7 +1675,7 @@ func _restore(save: Dictionary) -> void:
 	var saved_buildings: Array = save["buildings"]
 	var done := 0
 	for b: Dictionary in saved_buildings:
-		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)))
+		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)), String(b.get("food_theme", VenueDesign.DEFAULT)))
 		built.load_dict(b)
 		done += 1
 		if Loading.part(0.8 * done / saved_buildings.size()): await Loading.frame()

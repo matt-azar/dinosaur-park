@@ -123,6 +123,9 @@ var _bus := {}
 ## Which of a building's extra services ("also" in its data) they are heading
 ## there for, e.g. "meal" at the resort; "" for its main one.
 var _use := ""
+var _service_party: Array[Visitor] = []
+var _service_price := 0
+var service_duration := 0.0
 var _wait := 0.0
 var _tick := 0.0
 var _offset := Vector3.ZERO
@@ -326,7 +329,7 @@ func _simulate(dt: float) -> void:
 	match state:
 		S.PAUSE, S.USE:
 			_wait -= dt
-			if _wait <= 0.0:
+			if _wait <= 0.0 or (not _service_party.is_empty() and (not is_instance_valid(_goal_building) or _goal_building.broken)):
 				_finish_wait()
 		S.QUEUE:
 			_wait -= dt
@@ -396,6 +399,10 @@ func _follow(dt: float) -> void:
 	state = lead.state
 	activity = lead.activity
 	hidden = lead.hidden
+	if lead.state == S.USE and is_instance_valid(lead._goal_building) and Interior.has_room(lead._goal_building) and not lead._service_party.has(self):
+		hidden = false
+		state = S.PAUSE
+		activity = ""
 	if lead.emergency != "" and not hidden:
 		# The leader is down (or being helped along): the party stays by them.
 		state = S.PAUSE
@@ -711,8 +718,8 @@ func _accepts_price(b: Building) -> bool:
 	return true
 
 
-func _pay(b: Building, amount: int) -> void:
-	var cat: String = SPEND_CATEGORIES.get(String(b.data.get("serves", "")), "Food & drink")
+func _pay(b: Building, amount: int, service := "") -> void:
+	var cat: String = SPEND_CATEGORIES.get(service if service != "" else String(b.data.get("serves", "")), "Food & drink")
 	cash -= amount
 	spent[cat] = int(spent.get(cat, 0)) + amount
 	b.revenue += amount
@@ -721,34 +728,58 @@ func _pay(b: Building, amount: int) -> void:
 
 # --- Choosing what to do -----------------------------------------------------
 
+## Choose the people using this amenity at its door. The shared purse covers
+## those people at the posted price, even if the owner changes it mid-visit.
+func _begin_service(b: Building, serves: String) -> bool:
+	_service_party.clear()
+	_service_price = b.price
+	if _use != "":
+		_service_price = int(b.data.get("meal_price", 0)) if serves == "meal" else 0
+	if serves == "room":
+		_service_price = 0   # all nights were paid when this party booked
+	if b.broken or _service_price > cash:
+		state = S.PAUSE
+		_wait = 0.5
+		_goal_building = null
+		return false
+	_service_party.append(self)
+	if party != null:
+		for f in party.followers():
+			if not f.dead and f.emergency == "" and f._wants(serves) and (_service_party.size() + 1) * _service_price <= cash:
+				_service_party.append(f)
+	hidden = Interior.has_room(b)
+	return true
+
+
+## A patient can visit the clinic separately from the party leader.
+func service_leader() -> Visitor:
+	return party.leader if is_follower() and emergency == "" else self
+
+
+## The simulation remains at the building's access cell. Only the active room
+## needs indoor bodies; a reservation or a trip towards the door is insufficient.
+func indoor_service_at(b: Building) -> String:
+	var lead := service_leader()
+	if dead or b.broken or not is_instance_valid(lead) or lead.dead or lead.state != S.USE or lead._goal_building != b or not lead._service_party.has(self):
+		return ""
+	return lead._use if lead._use != "" else String(b.data.get("serves", ""))
+
+
 func _finish_wait() -> void:
-	if state == S.USE and _goal_building != null and is_instance_valid(_goal_building):
+	if state == S.USE and is_instance_valid(_goal_building) and not _goal_building.broken:
 		var b := _goal_building
-		var serves: String = _use if _use != "" else String(b.data.get("serves", ""))
-		var ok := not b.broken
-		var cost := b.price
-		if _use != "":
-			cost = int(b.data.get("meal_price", 0)) if _use == "meal" else 0
-		if ok and cost > 0 and serves != "room":
-			ok = cost <= cash
-			if ok:
-				_pay(b, cost)
-		if ok:
-			_apply_service(serves)
+		var serves := _use if _use != "" else String(b.data.get("serves", ""))
+		for v in _service_party:
+			if not is_instance_valid(v) or v.dead or v.emergency != "" or _service_price > cash:
+				continue
+			if _service_price > 0:
+				_pay(b, _service_price, serves)
+				if v != self:
+					var cat: String = SPEND_CATEGORIES.get(serves, "Food & drink")
+					v.spent[cat] = int(v.spent.get(cat, 0)) + _service_price
+			v._apply_service(serves)
 			b.customers += 1
-			# The rest of the party: everyone who wants it, paid from the one purse.
-			if party != null:
-				var cat: String = SPEND_CATEGORIES.get(serves, "Food & drink")
-				for f in party.followers():
-					if not f._wants(serves):
-						continue
-					if cost > 0 and serves != "room":
-						if cost > cash:
-							continue
-						_pay(b, cost)
-						f.spent[cat] = int(f.spent.get(cat, 0)) + cost
-					f._apply_service(serves)
-					b.customers += 1
+	_service_party.clear()
 	hidden = false
 	activity = ""
 	_goal_building = null
@@ -777,6 +808,8 @@ func _wants(serves: String) -> bool:
 ## What a service does for this guest.
 func _apply_service(serves: String) -> void:
 	match serves:
+		"shelter":
+			energy = minf(1.0, energy + 0.15)
 		"hunger":
 			hunger = 0.0
 			amenity = minf(0.2, amenity + 0.05)
@@ -1060,6 +1093,7 @@ func _go_to(b: Building) -> bool:
 	if cells.is_empty() or not _route_to_cell(cells[0]):
 		return false
 	_goal_building = b
+	_use = ""
 	return true
 
 
@@ -1081,6 +1115,7 @@ func _go_to_building(field: String, value: String) -> bool:
 	if best == null or not _route_to_cell(best_cell):
 		return false
 	_goal_building = best
+	_use = ""
 	return true
 
 
@@ -1326,7 +1361,8 @@ func _arrive() -> void:
 				var serves: String = _use if _use != "" else String(b.data.get("serves", ""))
 				# A day guest ducking into the resort out of the rain just waits in the lobby.
 				if kind == "resort" and _use == "" and room != b:
-					kind = "shelter"
+					_use = "shelter"
+					serves = _use
 				if b.data.has("balloon"):
 					_queue_balloon(b)
 					return
@@ -1341,6 +1377,8 @@ func _arrive() -> void:
 						energy = minf(1.0, energy + 0.15)
 						_goal_building = null
 					_:
+						if not _begin_service(b, serves):
+							return
 						state = S.USE
 						_wait = 4.0
 						activity = "At the %s" % b.display_name()
@@ -1348,6 +1386,9 @@ func _arrive() -> void:
 							"meal":
 								_wait = 10.0
 								activity = "Eating at the %s" % b.display_name()
+							"shelter":
+								_wait = 10.0
+								activity = "Sheltering in the hotel lobby"
 							"rest":
 								_wait = 10.0
 								activity = "Sitting down for a rest"
@@ -1368,6 +1409,7 @@ func _arrive() -> void:
 								activity = "Being treated at the %s" % b.display_name()
 								if Game.medical != null:
 									Game.medical.reached(Game.medical.case_of(self), b)
+						service_duration = _wait
 			else:
 				_goal_building = null
 				state = S.PAUSE
@@ -1675,6 +1717,7 @@ func _process_down(dt: float) -> void:
 				activity = ""
 				_goal_building = null
 				_use = ""
+				_service_party.clear()
 				Game.medical.treated_at_clinic(self)
 				return
 		S.DOWN, S.RIDE:

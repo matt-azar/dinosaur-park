@@ -28,6 +28,7 @@ var _speed_buttons: Array[Button] = []
 var _dock: Dictionary = {}          # window kind -> IconButton
 var _hint: Label
 var _hint_panel: PanelContainer
+var _food_style: OptionButton
 var _flyout: PanelContainer
 var _items: HFlowContainer
 var _cat_buttons: Array[Button] = []
@@ -440,6 +441,16 @@ func _build_bottom(root: Control) -> void:
 	col.add_child(_hint_panel)
 	_hint = _label(_hint_panel)
 	_hint.add_theme_font_size_override("font_size", 14)
+	_food_style = OptionButton.new()
+	_food_style.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_food_style.tooltip_text = "Choose the kitchen and exterior for the next building."
+	for key: String in VenueDesign.THEMES:
+		_food_style.add_item(VenueDesign.THEMES[key].name)
+		_food_style.set_item_metadata(_food_style.item_count - 1, key)
+	_food_style.item_selected.connect(func(index: int) -> void:
+		build_tool.food_theme = String(_food_style.get_item_metadata(index)))
+	_food_style.hide()
+	col.add_child(_food_style)
 	_flyout = PanelContainer.new()
 	_flyout.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(_flyout)
@@ -537,6 +548,7 @@ func _refresh_locks() -> void:
 
 ## Keeps the menu in step when the tool changes by hotkey, Escape or the game.
 func _on_tool_changed(tool: String) -> void:
+	_food_style.visible = tool == "building" and VenueDesign.themed(build_tool.arg)
 	if _syncing:
 		return
 	for i in _categories.size():

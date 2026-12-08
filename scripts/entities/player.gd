@@ -428,6 +428,8 @@ func _building_near() -> Building:
 ## What E does at a building, in words ("" if nothing).
 func _building_action(b: Building) -> String:
 	var kind: String = b.data.get("kind", "")
+	if b.type == "food_stand":
+		return "order at the counter     F: go inside"
 	if Interior.has_room(b):
 		return "go into the %s" % b.display_name()
 	match String(b.data.get("serves", "")):
@@ -542,7 +544,7 @@ func _spur(o: Object) -> String:
 func _use(b: Building) -> void:
 	var kind: String = b.data.get("kind", "")
 	var serves := String(b.data.get("serves", ""))
-	if Interior.has_room(b):
+	if Interior.has_room(b) and not Interior.COUNTERS.has(b.type):
 		enter(b)
 		return
 	if Interior.COUNTERS.has(b.type) and not b.broken:
@@ -683,13 +685,21 @@ func _use_indoors(t: Dictionary) -> void:
 			say(e.display_name, line + (" " + fact if fact != "" else ""))
 			Audio.talk(e, true, false)
 			Speech.next_turn(e)
-			if e == inside.staff[0] and not b.broken:
+			if e.key == "restaurant" and b.data.get("kind") == "resort" and not b.broken:
+				hunger = 0.0
+				thirst = 0.0
+				energy = minf(1.0, energy + 0.3)
+				b.customers += 1
+			elif e == inside.staff[0] and not b.broken:
 				_served_indoors(b)
 
 
 ## What the person at the counter or desk does for the owner besides talking.
 func _served_indoors(b: Building) -> void:
 	match String(b.data.get("serves", "")):
+		"hunger":
+			hunger = 0.0
+			b.customers += 1
 		"meal":
 			hunger = 0.0
 			thirst = 0.0
@@ -767,6 +777,9 @@ func take_wheel() -> void:
 		return
 	if busy == "":
 		var obj: Object = target().get("obj")
+		if obj is Building and obj.type == "food_stand":
+			enter(obj)
+			return
 		if obj is Vehicle or obj is Medic:
 			drive_vehicle(obj as Node3D)
 			return

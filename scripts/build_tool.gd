@@ -46,6 +46,8 @@ var camera: Camera3D
 var tool := "select"
 var _walking := false
 var arg := ""              # building type or species, for those tools
+var food_theme := VenueDesign.DEFAULT
+var _food_preview: MeshInstance3D
 var entrance_slot := 0     # the "entrance" tool: 0 places or moves the main entrance, 1 the second
 var move_target: Dinosaur  # for the "move" tool
 var rot := 0               # building rotation, in quarter turns
@@ -899,7 +901,7 @@ func _place_building() -> void:
 	var info: Dictionary = Game.BUILDINGS[arg]
 	if not Game.spend(int(info["cost"])):
 		return
-	spawn_building(arg, origin, rot)
+	spawn_building(arg, origin, rot, food_theme)
 	Audio.ui("ui_build")
 	if info["kind"] == "tour" and not Game.map.footprint_touches_track(origin, Building.footprint(arg, rot)):
 		Game.post("Now lay tour track starting beside the station.", "info")
@@ -1153,7 +1155,7 @@ static func grow_problem(b: Building, origin: Vector2i) -> String:
 
 
 ## Places a building without charging for it (used by the tool, loading and scenarios).
-static func spawn_building(type: String, origin: Vector2i, r := 0) -> Building:
+static func spawn_building(type: String, origin: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> Building:
 	var size := Building.footprint(type, r)
 	var total := 0.0
 	var cells := 0
@@ -1163,7 +1165,7 @@ static func spawn_building(type: String, origin: Vector2i, r := 0) -> Building:
 			cells += 1
 	Game.terrain.set_rect_height(origin, size, total / cells)
 	var b := Building.new()
-	b.setup(type, origin, r)
+	b.setup(type, origin, r, theme_key)
 	Game.entities.add_child(b)
 	Game.map.place_building(b)
 	Game.buildings.append(b)
@@ -1322,9 +1324,31 @@ const NEUTRAL_COL := Color(1.0, 1.0, 1.0, 0.25)
 
 func _refresh_preview() -> void:
 	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%s" % [tool, arg, _hover_valid, _hover_cell, _hover_vertex, _dragging, _drag_cell, _drag_vertex, rot, terrain_size, paint_size, path_width * 100 + rock_size * 10 + rock_shape, door_spot]
+	key += "|" + food_theme
 	if key == _preview_key:
 		return
 	_preview_key = key
+	if _food_preview != null:
+		_food_preview.visible = false
+	if _hover_valid and tool == "building" and VenueDesign.themed(arg):
+		if _food_preview == null:
+			_food_preview = MeshInstance3D.new()
+			_food_preview.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_food_preview)
+		var model_key := arg + "/" + food_theme
+		if _food_preview.get_meta("model_key", "") != model_key:
+			var model := Building.new()
+			model.type = arg
+			model.data = Game.BUILDINGS[arg]
+			model.food_theme = food_theme
+			_food_preview.mesh = model.shared_model()
+			model.free()
+			_food_preview.set_meta("model_key", model_key)
+		var cells := Building.footprint(arg, rot)
+		var mid := (Vector2(_building_origin()) + Vector2(cells) * 0.5) * Game.CELL
+		_food_preview.position = Vector3(mid.x, Game.terrain.height_at(mid.x, mid.y) + 0.04, mid.y)
+		_food_preview.rotation.y = rot * PI * 0.5
+		_food_preview.visible = true
 	var mb := MeshBuilder.new()
 	var hint := ""
 	var map := Game.map
