@@ -8,7 +8,8 @@ const DIR := "user://saves"
 ## 2: the Resort Hotel grew to 8 x 6; version 1 resorts load as "resort_small".
 ## 3: the day went from 240 to 480 game-seconds (Game.DAY_LENGTH).
 ## 6: roads are two lanes; older parks' single-width roads are widened on loading.
-const VERSION := 6
+## 7: road bridges are as wide as the road; older ones are widened on loading.
+const VERSION := 7
 const SLOTS: Array[String] = ["slot1", "slot2", "slot3", "quick"]
 
 
@@ -75,6 +76,9 @@ static func read(slot: String) -> Dictionary:
 		version = 5
 	if version == 5:
 		_migrate_v5(d)
+		version = 6
+	if version == 6:
+		_migrate_v6(d)
 	elif version != VERSION:
 		return {}
 	return d
@@ -142,6 +146,14 @@ static func _migrate_v4(d: Dictionary) -> void:
 ## wherever the ground beside them is free (ParkMap.widen_roads), at no charge.
 static func _migrate_v5(d: Dictionary) -> void:
 	d["widen_roads"] = true
+	d["version"] = VERSION
+
+
+## Version 6 saves' road bridges are one cell wide. A road bridge is as wide
+## as the road now: main._restore gives each a strip on both sides where the
+## water and the banks allow (ParkMap.widen_bridges), at no charge.
+static func _migrate_v6(d: Dictionary) -> void:
+	d["widen_bridges"] = true
 	d["version"] = VERSION
 
 

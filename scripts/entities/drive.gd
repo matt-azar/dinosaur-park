@@ -455,6 +455,8 @@ func _scan(route: Array[Vector3]) -> void:
 		if ci == seen:
 			continue
 		seen = ci
+		if map.bridge[ci] & ParkMap.BRIDGE_OVER != 0:
+			continue   # they are up on the footbridge over the road
 		for who in ParkSim.people_at(ci):
 			if not is_instance_valid(who):
 				continue

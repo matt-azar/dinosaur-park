@@ -399,13 +399,12 @@ func _make_categories() -> Array:
 			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, R the shape."]]],
 		["Paths", [
 			["Path", "path", "", Game.COST_PATH, "Guests only walk on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells."],
-			["Footbridge", "bridge", "foot", Game.COST_FOOTBRIDGE, "Carries a path over a lake or river, bank to bank in a straight line. Dinosaurs can't use it, so it can cross an enclosure's lake."],
+			["Footbridge", "bridge", "foot", Game.COST_FOOTBRIDGE, "Carries a path over a lake or river, bank to bank in a straight line; dinosaurs can't use it, so it can cross an enclosure's lake. Dragged across a road it makes an arched bridge over it, so guests never hold up the traffic."],
 			["Fence", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
 			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
 		["Roads", [
-			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide, with room for two buses to pass: traffic keeps to the right. Rangers, mechanics and buses drive faster on roads and keep to them. They may cross paths (a crossing) and fences (a gate)."],
-			["Service Lane", "road", "lane", Game.COST_ROAD, "A single-width road for tight places. Vehicles share it and pull onto the verge to pass each other."],
-			["Road Bridge", "bridge", "road", Game.COST_ROAD_BRIDGE, "Carries a road over water, bank to bank in a straight line."]] + roads_b],
+			["Road", "road", "", Game.COST_ROAD, "A two-lane road with room for two buses to pass: traffic keeps to the right. It is laid and bulldozed in whole pieces three tiles wide, so it is never narrower. Rangers, mechanics and buses drive faster on roads and keep to them. They may cross paths (a crossing) and fences (a gate)."],
+			["Road Bridge", "bridge", "road", Game.COST_ROAD_BRIDGE, "Carries a road over water, bank to bank in a straight line. As wide as the road: three tiles, two lanes."]] + roads_b],
 		["Amenities", amen_b],
 		["Attractions", attr_b],
 		["Operations", ops_b],

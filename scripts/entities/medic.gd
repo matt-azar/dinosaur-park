@@ -92,7 +92,7 @@ func _process(delta: float) -> void:
 		drive.idle(dt)
 		_heading = drive.heading
 	_drove = false
-	position.y = Game.map.ground_y(position.x, position.z)
+	position.y = Game.map.road_y(position.x, position.z)
 	rotation.y = _heading
 	if cargo != null and is_instance_valid(cargo):
 		cargo.position = position

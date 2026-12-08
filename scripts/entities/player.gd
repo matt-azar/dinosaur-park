@@ -23,6 +23,8 @@ var thirst := 0.1
 var bladder := 0.1
 var energy := 1.0
 ## What they are doing instead of walking: "", "sit", "ride", "bus_wait", "view", "sleep".
+## Walking along a road under the footbridge that crosses it (not up on its deck).
+var under_deck := false
 var busy := ""
 var riding: Vehicle = null
 var balloon: Balloon = null
@@ -138,7 +140,9 @@ func _process(delta: float) -> void:
 			if rig.walking():
 				_walk(delta)
 	if busy == "" or busy == "bus_wait":
-		position.y = Game.map.ground_y(position.x, position.z)
+		if not Game.map.is_over(Game.map.world_to_cell(position)):
+			under_deck = false
+		position.y = Game.terrain.height_at(position.x, position.z) if under_deck else Game.map.ground_y(position.x, position.z)
 	rotation.y = heading
 	# Legs by the ground really covered: walking and running differ, and the
 	# stride stops when a wall does (see Gait).
@@ -234,7 +238,19 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 	if map.is_bridge(cb) and not map.is_bridge(ca):
 		var along_z := map.bridge[map.idx_v(cb)] & ParkMap.BRIDGE_ALONG_Z != 0
 		if (along_z and ca.x != cb.x) or (not along_z and ca.y != cb.y):
-			return false
+			# Except along a road, under the footbridge that crosses it.
+			if not (map.is_over(cb) and map.is_road(cb)):
+				return false
+			under_deck = true
+	elif map.is_over(ca):
+		var along_z := map.bridge[map.idx_v(ca)] & ParkMap.BRIDGE_ALONG_Z != 0
+		var sideways := (along_z and ca.x != cb.x) or (not along_z and ca.y != cb.y)
+		if under_deck:
+			# Down on the road: on along it, not through the ramps.
+			if not sideways and not map.is_road(cb):
+				return false
+		elif sideways:
+			return false   # up on the deck, between the rails
 	return map.fence_between(ca, cb) <= 0.0
 
 
