@@ -10,7 +10,7 @@ An original dinosaur park management game (Godot 4, GDScript, full 3D).
 - Compatibility renderer gotchas: `FOG_MODE_DEPTH` breaks the final sRGB conversion (dark, oversaturated image); keep exponential fog. Sky reflections tint everything blue; `reflected_light_source` is disabled. `source_color` is not applied to `sampler2DArray`, so shaders convert texture colours themselves (`tex_to_lin`) and vertex colours with `srgb_to_lin` (`shaders/common.gdshaderinc`). With `cull_disabled` the engine flips `NORMAL` on back faces; foliage shaders flip it back. Avoid anisotropic filtering and fetches inside branches without `textureGrad`.
 - Lighting: the environment's ambient light is off. Shaders add ambient themselves as emission (`hemi()`: sky colour from above, ground bounce from below and from the side away from the sun; globals `amb_sky`, `amb_ground`, `fill_dir` set in `main._update_sky`). The sky is a dome mesh that follows the camera (`shaders/sky.gdshader`), not an engine Sky.
 - The map is much bigger than the render distance, so anything spread over the map must be chunked and culled: trees and fences are drawn per 32-cell chunk (`ParkMap.VIS_CHUNK`), and beyond `ParkVisuals._lod_distance` forest is one MultiMesh per chunk of two-triangle camera-facing trees. The shader uses the instance rotation, view angle and variant in `INSTANCE_CUSTOM.x` to select the matching baked view. A MultiMesh with custom data but no colours gets the custom data as its colour in this renderer: enable both.
-- Commit or push only when asked.
+- Always commit and push finished work; open a pull request once enough pushed work has built up to warrant one.
 
 ## Layout
 - `scenes/main.tscn`: a bare Node3D; `scripts/main.gd` builds the whole world in code.
@@ -74,6 +74,12 @@ An original dinosaur park management game (Godot 4, GDScript, full 3D).
 - With a terrain, tree or bulldoze tool the mouse wheel sets the brush size (`BuildTool.terrain_size`, `paint_size`); Ctrl + wheel zooms.
 - New state must be added to the owner's `to_dict()/from_dict()` (or `load_dict`) and, if it matters, to `_checksum()` in `main.gd`.
 - GDScript: `:=` cannot infer from Variant (use typed loops and explicit types); do not name a Node member `ready`; do not capture nodes that may be freed in timer lambdas.
+
+## Main menu
+- `scenes/title.tscn` / `scripts/ui/title.gd` (`Title`): Continue (the save written last, `SaveSystem.latest`), New park (island size), Load park, Exercises, Settings, Quit, over one dinosaur (`DinoModel`, a different species each visit) on a dark stage with its own small environment and lights. The panels are the Esc menu itself with `Menu.title_mode` set (slots only load, an exercise starts at one click, no sandbox).
+- `scenes/main.tscn` is still the project's main scene. `main._ready` hands over to the title when `Title.wanted(_args)`: on screen and started with no game flags (`Title.NEUTRAL_FLAGS` do not count), or with `--title`. So headless runs, tests and any flagged run (`--demo`, `--load=...`) go straight to a park as before. A choice in the menu sets `Title.entered` and calls `Title.start` (`Loading.reload`, which changes to the main scene when the current scene is another). The Esc menu's "Quit to main menu" is `Title.open(tree)`.
+- While the title is up `Game` does not process and `Audio.loading` hushes the park's sounds (music plays on); `Loading.done` (or `Title.start`, when the load is not staged) turns them back on.
+- `--title --titletest` (headless or on screen) must print `TITLETEST PASS`: the menu's entries, a new park from it, and back to the menu. `--title --screenshot=PATH [--frames=N] [--only=SPECIES] [--titlepanel=new|load|exercises|settings]` saves a picture of it.
 
 ## Loading
 - `main._ready` builds the park in stages and reports each one: `if Loading.stage("island"): await Loading.frame()` (keys, labels and the bar's shares in `Loading.STAGES`; long loops call `Loading.part(fraction)` the same way). `stage` returns true only in a *staged* load, which draws a frame between stages so the loading screen shows and moves; everywhere else `_ready` runs in one go as it always did, so anything awaited in it must do nothing when `Loading.staged` is false.

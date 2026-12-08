@@ -63,6 +63,7 @@ const TIPS: Array[Array] = [
 	["Did you know?", "Fossil trackways show how fast a dinosaur was moving: the longer the stride, the quicker the pace."],
 ]
 
+const MAIN_SCENE := "res://scenes/main.tscn"
 const TIP_SECONDS := 7.0
 const FADE_SECONDS := 0.45
 const SLICE_MS := 33.0     # a long stage lets a frame through about this often
@@ -276,7 +277,7 @@ func done() -> void:
 ## exercise in Game.pending_exercise, or a new park).
 func reload(tree: SceneTree) -> void:
 	if not wants_stages():
-		tree.reload_current_scene.call_deferred()
+		_swap.call_deferred(tree)
 		return
 	if busy and _fade == 0:
 		return   # already on its way
@@ -292,7 +293,16 @@ func _start_reload(tree: SceneTree) -> void:
 	await tree.process_frame
 	await tree.process_frame
 	_drawn = true
-	tree.reload_current_scene()
+	_swap(tree)
+
+
+## The park's scene again, or for the first time when coming from the main
+## menu (scripts/ui/title.gd).
+func _swap(tree: SceneTree) -> void:
+	if tree.current_scene != null and tree.current_scene.scene_file_path == MAIN_SCENE:
+		tree.reload_current_scene()
+	else:
+		tree.change_scene_to_file(MAIN_SCENE)
 
 
 func _process(_delta: float) -> void:
