@@ -180,7 +180,7 @@ func set_walking(on: bool) -> void:
 	_crosshair.visible = on and rig.mode == "first"
 	_walk_box.visible = on
 	if started:
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. With a Helipad you can fly the helicopter.")
+		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. F beside a vehicle: drive it yourself; E beside the helicopter on its pad: fly it.")
 
 
 func _update_walk() -> void:
@@ -193,7 +193,7 @@ func _update_walk() -> void:
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
-	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter"}
+	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving"}
 	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
 		("Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy == "" else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
@@ -935,6 +935,7 @@ func _update_info() -> void:
 		var j := obj as Vehicle
 		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep"}.get(j.kind, "Jeep")
 		_text(body, j.status)
+		_drive_button(body, j)
 	elif obj is Medic or obj is Helicopter:
 		_info_title.text = obj.display_title()
 		for line: String in obj.lines():
@@ -942,6 +943,8 @@ func _update_info() -> void:
 				_text(body, line)
 		if obj is Helicopter:
 			_fly_button(body, obj as Helicopter)
+		else:
+			_drive_button(body, obj as Node3D)
 	elif obj is Building:
 		_fill_building(body, obj as Building)
 	elif obj is FencePart:
@@ -950,6 +953,20 @@ func _update_info() -> void:
 		var boost := Player.boost_left(obj)
 		if boost > 0.0:
 			_text(body, "Spurred on by a word from you: working %d%% faster for %s" % [roundi((Player.BOOST - 1.0) * 100.0), _park_hours(boost)], GOOD)
+
+
+## "Drive it yourself" on a vehicle or a paramedic's buggy.
+func _drive_button(body: VBoxContainer, v: Node3D) -> void:
+	if v.pilot != null:
+		_text(body, "You are driving it.", GOOD)
+		return
+	var go := func() -> void:
+		if not is_instance_valid(v) or v.pilot != null:
+			return
+		if not rig.walking():
+			rig.cycle_mode()
+		Game.player.drive_vehicle(v)
+	_button(body, "Drive it yourself", go, "Take the wheel. The driver rides along and goes on with the job when you get out.")
 
 
 ## "Fly it yourself" on a helicopter or its Helipad.

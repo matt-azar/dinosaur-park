@@ -205,7 +205,8 @@ func _process(delta: float) -> void:
 	var speed := Vector2(_vel.x, _vel.z).length()
 	if manual:
 		speed = Vector2(_vel.x, _vel.z).dot(Vector2(sin(_heading), cos(_heading)))
-	rotation = Vector3(-speed / CRUISE_SPEED * 0.22, _heading, _roll)
+	# Nose down into the way it is going (a positive turn about X dips +Z).
+	rotation = Vector3(speed / CRUISE_SPEED * 0.22, _heading, _roll)
 	if cargo != null and is_instance_valid(cargo):
 		cargo.position = position
 	if sling != null and is_instance_valid(sling):

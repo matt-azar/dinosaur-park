@@ -288,6 +288,7 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"Tool hotkeys: %s." % BuildTool.hotkey_help(),
 		"Tab: walk the park yourself (third person, then first person, then back).",
 		"Walking: WASD to move, R to switch between walking and running (Shift runs while held), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. A chat cheers a guest up for the day and spurs staff on for a while.",
+		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out; the driver goes on with the job.",
 		"Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, C or Ctrl: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out; the pilot flies it home. The pilot takes over if an emergency comes in.",
 	]:
 		var l := Label.new()

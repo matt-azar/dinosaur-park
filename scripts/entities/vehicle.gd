@@ -32,6 +32,11 @@ var carrying: Dinosaur = null
 var riders: Array[Visitor] = []
 ## The Player is on this tour jeep (they are not one of the riders).
 var player_aboard := false
+## The owner at the wheel (see "The owner at the wheel").
+var pilot: Player = null
+## --drivetest: (throttle, turn) in place of the keys.
+var test_input := Vector2.INF
+var _eye := Vector3(-0.4, 1.7, 0.1)
 
 var _route: Array[Vector3] = []
 var _heading := 0.0
@@ -82,6 +87,15 @@ func setup(k: String, station: Building) -> void:
 			drive.width = 2.2
 	position = Game.map.cell_center(_park_cell())
 	phase = "wait" if k == "tour" else ""
+	match k:
+		"bus":
+			_eye = Vector3(-RideModels.SHUTTLE_DRIVER.x, RideModels.SHUTTLE_DRIVER.y + 0.72, RideModels.SHUTTLE_DRIVER.z)
+		"tour":
+			_eye = Vector3(-RideModels.SAFARI_DRIVER.x, RideModels.SAFARI_DRIVER.y + 0.72, RideModels.SAFARI_DRIVER.z)
+		"maintenance":
+			_eye = Vector3(-0.42, 1.92, 0.77)
+		_:
+			_eye = Vector3(-0.40, 1.74, 0.10)
 
 
 ## World-space eye of the reserved passenger seat, including suspension travel.
@@ -99,6 +113,8 @@ func has_job() -> bool:
 
 
 func assign(j: Dictionary) -> void:
+	if pilot != null:
+		pilot.say("Driver", "Boss, a job has come in. Hand her back when you can (stop, then E).")
 	job = j
 	phase = "go"
 	_route.clear()
@@ -112,6 +128,8 @@ func cell() -> Vector2i:
 
 ## Called before the jeep is removed: lets go of passengers and cargo.
 func dismiss() -> void:
+	if pilot != null:
+		pilot.end_drive()
 	drive.retire()
 	if carrying != null and is_instance_valid(carrying):
 		carrying.place_at(Game.map.nearest_walkable(cell()))
@@ -126,6 +144,9 @@ func dismiss() -> void:
 
 
 func _process(delta: float) -> void:
+	if pilot != null:
+		_manual(minf(delta, 0.1))
+		return
 	var dt := Game.sim_dt(delta) * Player.work_boost(self)   # faster for a while after a chat with the owner
 	if dt <= 0.0:
 		return
@@ -143,6 +164,97 @@ func _process(delta: float) -> void:
 		_yaw_rate = drive.yaw_rate
 	_drove = false
 	_pose(dt)
+	if carrying != null and is_instance_valid(carrying):
+		carrying.position = position
+	if kind == "tour" or kind == "bus":
+		for v in riders:
+			if is_instance_valid(v):
+				v.position = position
+
+
+# --- The owner at the wheel ------------------------------------------------------
+
+## What it is in the middle of ("" when it has nothing on).
+func busy_with() -> String:
+	match kind:
+		"tour":
+			return status if phase == "drive" else ""
+		"bus":
+			return status if phase in ["drive", "dwell"] else ""
+	return status if not job.is_empty() or carrying != null else ""
+
+
+## The owner takes the wheel (the driver moves over and rides along). Returns
+## what the driver has to say about it.
+func take_over(pl: Player) -> String:
+	var doing := busy_with()
+	pilot = pl
+	_parked = false
+	drive.offroad_factor = 1.0 if kind == "tour" else OFFROAD_FACTOR
+	if doing != "":
+		return "Er, boss, I'm in the middle of something: %s. ... All right, you're the boss. She's yours." % (doing.left(1).to_lower() + doing.substr(1))
+	return "She's all yours, boss."
+
+
+## The owner gets out: the driver takes it from wherever it was left and goes
+## on with what it was doing.
+func hand_back() -> void:
+	pilot = null
+	_repath = 0.0
+	_parked = false
+	if not _route.is_empty():
+		var map := Game.map
+		if kind in ["tour", "bus"]:
+			# Back to where it left its round, then on along it.
+			var lead := map.vehicle_route(cell(), map.world_to_cell(_route[0]))
+			if lead.size() > 1:
+				lead.pop_front()
+			lead.append_array(_route)
+			_route = lead
+		else:
+			_go_to(map.world_to_cell(_route[_route.size() - 1]))
+	elif kind == "bus" and phase == "parked":
+		phase = ""
+
+
+func can_get_out() -> bool:
+	return absf(drive.speed) < 0.6
+
+
+## The owner's eyes: the seat beside the driver.
+func driver_eye() -> Vector3:
+	return _body.global_transform * _eye
+
+
+func top_speed() -> float:
+	match kind:
+		"tour":
+			return 9.0
+		"bus":
+			return 11.0
+	return 14.0
+
+
+## Driven by the owner, in real time (paused too): W / S, A / D.
+func _manual(dt: float) -> void:
+	var throttle := 0.0
+	var turn := 0.0
+	if test_input != Vector2.INF:
+		throttle = test_input.x
+		turn = test_input.y
+	elif pilot.rig != null and pilot.rig.walking() and not get_viewport().gui_get_focus_owner() is LineEdit:
+		throttle = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
+		turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
+	drive.manual(throttle, turn, dt, top_speed())
+	_heading = drive.heading
+	_speed = drive.speed
+	_yaw_rate = drive.yaw_rate
+	_drove = false
+	_pose(dt)
+	_carry_along()
+
+
+func _carry_along() -> void:
 	if carrying != null and is_instance_valid(carrying):
 		carrying.position = position
 	if kind == "tour" or kind == "bus":

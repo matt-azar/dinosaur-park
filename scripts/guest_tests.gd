@@ -42,6 +42,10 @@ func _process(delta: float) -> void:
 		_fly_test()
 	if _args.has("fly"):
 		_fly_look()
+	if _args.has("drivetest"):
+		_drive_test()
+	if _args.has("drive") and _frame == 40:
+		_drive_look()
 	if _args.has("partytest") and _frame == 20:
 		_party_test()
 	if _args.has("migratetest") and _frame == 20:
@@ -514,6 +518,137 @@ func _fly_test() -> void:
 			get_tree().quit()
 
 
+# --- Driving (--drivetest, with --demo) -----------------------------------------------
+# The owner takes the wheel of an idle ranger jeep (F), drives, steers, stops and
+# gets out, and the jeep goes home by itself; then takes a paramedic's buggy
+# off a call (the paramedic says so), drives it away, hands it back, and the
+# guest is still treated; leaving walk mode at the wheel hands back too.
+
+var _drv := {}
+
+
+func _ranger_jeep() -> Vehicle:
+	for v in Game.staff.vehicles:
+		if v.kind == "ranger":
+			return v
+	return null
+
+
+func _drive_test() -> void:
+	var s := _drv
+	var pl := Game.player
+	var rig: CameraRig = main.rig
+	var map := Game.map
+	var med := Game.medical
+	if _frame == 20:
+		Game.research.unlock_all()
+		s["clinic"] = main._place_with_road("first_aid", Vector2i(Game.map_cells / 2 - 3, 18), true)
+		s["stage"] = 1
+		s["t0"] = _frame
+		return
+	if not s.has("stage"):
+		return
+	var since := _frame - int(s["t0"])
+	var jeep := _ranger_jeep()
+	match int(s["stage"]):
+		1:
+			if since < 120 or jeep == null:
+				return
+			rig.cycle_mode()
+			pl.position = jeep.position + Vector3(2.0, 0, 0)
+			s["prompt"] = String(pl.target().get("prompt", "")).contains("F: drive it yourself")
+			s["idle"] = jeep.busy_with() == ""
+			pl.take_wheel()
+			s["aboard"] = pl.busy == "drive" and jeep.pilot == pl and pl.reply.contains("all yours")
+			s["from"] = jeep.position
+			s["h0"] = jeep.rotation.y
+			jeep.test_input = Vector2(1, 0)
+			_next_drive(2)
+		2:
+			if since == 150:
+				s["speed"] = jeep.drive.speed
+				jeep.test_input = Vector2(1, 1)
+			if since == 210:
+				jeep.test_input = Vector2(-1, 0)
+			if since < 211 or (jeep.drive.speed > 0.0 and since < 600):
+				return
+			jeep.test_input = Vector2.ZERO
+			var from: Vector3 = s["from"]
+			s["drove"] = Vector2(jeep.position.x - from.x, jeep.position.z - from.z).length()
+			s["turned"] = absf(angle_difference(float(s["h0"]), jeep.rotation.y))
+			s["with"] = pl.position.distance_to(jeep.position) < 0.1 and rig.camera.position.distance_to(jeep.position) < 25.0
+			s["dry"] = not map.is_water(jeep.cell()) and map.building_at(jeep.cell()) == null
+			_next_drive(3)
+		3:
+			if not jeep.can_get_out() and since < 300:
+				return
+			pl.interact()
+			s["out"] = pl.busy == "" and jeep.pilot == null and map.is_walkable(map.world_to_cell(pl.position))
+			_next_drive(4)
+		4:
+			if not jeep._parked and since < 4000:
+				return
+			s["home"] = jeep._parked
+			# A guest collapses along the paths: the paramedic sets out, and the owner takes the buggy.
+			var clinic: Building = s["clinic"]
+			var g := _spawn_guest_at(_path_cell_between(map.world_to_cell(clinic.center()), 30.0, 60.0))
+			g.collapse("faint")
+			s["g"] = g
+			_next_drive(5)
+		5:
+			if since < 20:
+				return
+			var m: Medic = med.medics[0]
+			s["called"] = m.busy_with() != ""
+			pl.drive_vehicle(m)
+			s["warned"] = pl.busy == "drive" and pl.reply.contains("a guest is waiting")
+			m.test_input = Vector2(-1, 0)
+			s["m0"] = m.position
+			_next_drive(6)
+		6:
+			if since < 120:
+				return
+			var m: Medic = med.medics[0]
+			var m0: Vector3 = s["m0"]
+			s["took"] = m.position.distance_to(m0) > 1.0 and not m.case.is_empty()
+			# Leaving walk mode at the wheel hands it back.
+			rig.cycle_mode()
+			if rig.walking():
+				rig.cycle_mode()
+			s["left"] = pl.busy == "" and m.pilot == null and not rig.walking()
+			_next_drive(7)
+		7:
+			var g: Visitor = s["g"]
+			var seen := not is_instance_valid(g) or g.emergency == ""
+			if not seen and since < 6000:
+				return
+			var ok: bool = s["prompt"] and s["idle"] and s["aboard"] and float(s["speed"]) > 5.0 and float(s["drove"]) > 12.0 and float(s["turned"]) > 0.3 \
+				and s["with"] and s["dry"] and s["out"] and s["home"] and s["called"] and s["warned"] and s["took"] and s["left"] and seen and med.lost == 0
+			print("DRIVETEST %s (prompt %s, idle %s, at the wheel %s; %.1f m/s, drove %.0f m, turned %.2f rad, player and camera with it %s, on dry ground %s; out %s, jeep went home %s; paramedic on a call %s, warned %s, taken %s, handed back on leaving walk mode %s, guest still seen to %s after %.0f s, lost %d)" % [
+				"PASS" if ok else "FAIL", s["prompt"], s["idle"], s["aboard"], s["speed"], s["drove"], s["turned"], s["with"], s["dry"], s["out"], s["home"],
+				s["called"], s["warned"], s["took"], s["left"], seen, since / 60.0, med.lost])
+			get_tree().quit()
+
+
+func _next_drive(stage: int) -> void:
+	_drv["stage"] = stage
+	_drv["t0"] = _frame
+
+
+## --drive[=first]: the owner at the wheel of a ranger jeep, rolling.
+func _drive_look() -> void:
+	var jeep := _ranger_jeep()
+	if jeep == null:
+		return
+	var rig: CameraRig = main.rig
+	rig.cycle_mode()
+	if String(_args["drive"]) == "first":
+		rig.cycle_mode()
+	Game.player.drive_vehicle(jeep)
+	jeep.test_input = Vector2(1, 0.2)
+	print("DRIVE jeep at ", jeep.position)
+
+
 ## --fly[=first]: a Helipad, and the owner in its helicopter 35 m over the park.
 func _fly_look() -> void:
 	if _frame == 20:
@@ -527,6 +662,8 @@ func _fly_look() -> void:
 	if String(_args["fly"]) == "first":
 		rig.cycle_mode()
 	Game.player.board_heli(h)
+	if String(_args["fly"]) == "pad":
+		return
 	var at: Vector3 = Game.map.cell_center(main.LANDING + Vector2i(-6, 4))
 	h.position = Vector3(at.x, h._ground(at.x, at.z) + 35.0, at.z)
 	h._heading = 0.25
