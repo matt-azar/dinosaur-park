@@ -6,8 +6,8 @@ import json
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image
-from scipy.ndimage import distance_transform_edt
+from PIL import Image, ImageDraw
+from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rigging"))
@@ -17,11 +17,46 @@ TILE, PAD = 256, 6
 ROCKS = ("river_stone", "basalt", "sandstone")
 
 
+def grass_blades(seed, clumps):
+    # Several open fans with separate roots leave the terrain visible between blades.
+    rng = np.random.default_rng(seed)
+    size = TILE * 3
+    image = Image.new("RGBA", (size, size))
+    draw = ImageDraw.Draw(image)
+    for cx in np.linspace(0.16, 0.84, clumps):
+        for _ in range(8):
+            root = cx + rng.uniform(-0.04, 0.04)
+            lean = rng.uniform(-0.20, 0.20)
+            height = rng.uniform(0.40, 0.92)
+            width = rng.uniform(0.009, 0.017)
+            light = rng.uniform(0.87, 1.09)
+            t = np.linspace(0, 1, 7)
+            x = root + lean * t**1.5
+            y = 0.97 - height * t + abs(lean) * t**3
+            radius = width * (1 - t) ** 0.72
+            left = list(zip((x - radius) * size, y * size))
+            right = list(zip((x + radius) * size, y * size))
+            for j in range(len(t) - 1):
+                rgb = (np.array([90, 119, 55]) + np.array([40, 37, 22]) * t[j]) * light
+                draw.polygon(
+                    [left[j], right[j], right[j + 1], left[j + 1]], fill=tuple(rgb.astype(int)) + (255,)
+                )
+    return image.resize((TILE, TILE), Image.Resampling.LANCZOS)
+
+
+def pad_cutout(tile):
+    # Extend leaf colours into transparent texels before mipmaps are generated.
+    data = np.array(tile)
+    nearest = distance_transform_edt(data[:, :, 3] < 16, return_indices=True, return_distances=False)
+    data[:, :, :3] = data[nearest[0], nearest[1], :3]
+    return Image.fromarray(data)
+
+
 def plants(reference):
     image = Image.open(reference).convert("RGB")
     w, h = image.size
     atlas = Image.new("RGBA", (4 * TILE, 2 * TILE))
-    for i in range(4):
+    for i in (0, 1, 3):
         x, y = i % 2 * w // 2, i // 2 * h // 2
         rgb = np.asarray(image.crop((x, y, x + w // 2, y + h // 2))).astype(float)
         # Chromatic foliage survives even where a fine leaf meets the white backdrop.
@@ -33,15 +68,19 @@ def plants(reference):
         yy, xx = np.where(mask)
         # Remove the white matte on antialiased edges before making mipmaps.
         rgb = (rgb - (1 - opacity[:, :, None]) * 247) / np.maximum(opacity[:, :, None], 0.001)
+        # The original reference is studio lit. Compress the contrast and bring
+        # the retained understory into the same olive range as the terrain.
+        lum = np.clip(rgb, 0, 255) @ [0.28, 0.57, 0.15]
+        rgb = np.clip(rgb - lum[:, :, None], -40, 40) * 0.40 + (35 + 0.45 * lum[:, :, None])
+        rgb *= [0.93, 1.0, 0.79]
         raw = np.dstack((np.clip(rgb, 0, 255), (opacity * 255))).astype(np.uint8)
         plant = Image.fromarray(raw).crop((xx.min(), yy.min(), xx.max() + 1, yy.max() + 1))
         plant.thumbnail((TILE - 2 * PAD, TILE - 2 * PAD), Image.Resampling.LANCZOS)
         tile = Image.new("RGBA", (TILE, TILE))
         tile.paste(plant, ((TILE - plant.width) // 2, TILE - PAD - plant.height))
-        data = np.array(tile)
-        nearest = distance_transform_edt(data[:, :, 3] < 16, return_indices=True, return_distances=False)
-        data[:, :, :3] = data[nearest[0], nearest[1], :3]
-        atlas.paste(Image.fromarray(data), (i * TILE, 0))
+        atlas.paste(pad_cutout(tile), (i * TILE, 0))
+    atlas.paste(pad_cutout(grass_blades(77, 4)), (2 * TILE, 0))
+    atlas.paste(pad_cutout(grass_blades(146, 3)), (3 * TILE, TILE))
     return atlas
 
 
@@ -77,7 +116,15 @@ def bake_rock(path, slot, atlas):
     inner = TILE - 2 * PAD
     y, x = np.mgrid[0:inner, 0:inner]
     _, near = tree.query(rays((x + 0.5) / inner, (y + 0.5) / inner), k=4)
-    tile = colors[near].mean(axis=2).astype(np.uint8)
+    tile = colors[near].mean(axis=2)
+    # Remove broad source illumination before the park sun lights the stone.
+    # Preserve grain and strata with a bounded contrast, including at the wrap seam.
+    lum = tile @ [0.28, 0.57, 0.15]
+    broad = gaussian_filter(lum, sigma=11, mode=("nearest", "wrap"))
+    grain = np.clip(lum - broad, -38, 38) * 0.42
+    strata = np.clip(broad - np.median(broad), -50, 50) * 0.22
+    tones = ((117, 119, 117), (96, 101, 101), (121, 113, 101))
+    tile = np.rint(tones[slot] + (grain + strata)[:, :, None]).astype(np.uint8)
     tile = np.pad(tile, ((PAD, PAD), (0, 0), (0, 0)), mode="edge")
     tile = np.pad(tile, ((0, 0), (PAD, PAD), (0, 0)), mode="wrap")
     atlas.paste(Image.fromarray(tile).convert("RGBA"), (slot * TILE, TILE))

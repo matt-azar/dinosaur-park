@@ -1,13 +1,13 @@
 class_name Clutter
 extends Node3D
-## Ground detail: ferns, shrubs, sedges, flowers and three textured rock meshes
+## Ground detail: ferns, shrubs, grass blades, flowers and three textured rock meshes
 ## scattered over open ground. Each 16x16-cell chunk is one merged mesh (one draw call), built only
 ## when the camera comes near and rebuilt when what's on its cells changes.
 ## The grass shader sways tufts in the wind and sinks them into the ground
 ## towards the edge of the clutter distance, so nothing pops in.
 
 const CHUNK := 16
-enum Plant { FERN, SHRUB, SEDGE, FLOWERS }
+enum Plant { FERN, SHRUB, GRASS, FLOWERS, FINE_GRASS = 7 }
 enum Rock { RIVER, BASALT, SANDSTONE }
 var _rocks: Array[Array] = []
 
@@ -157,7 +157,7 @@ func _weeds(c: Vector2i, origin: Vector3) -> void:
 				var wx := (cell.x + (0.08 + r1 * 0.2 if j % 2 == 0 else 0.72 + r1 * 0.2)) * Game.CELL
 				var wz := (cell.y + r2) * Game.CELL
 				var p := Vector3(wx, terrain.height_at(wx, wz), wz) - origin
-				_cards(p, r2 * TAU, 0.7, 0.75 + r1 * 0.4, Plant.SEDGE, 0.7 + r2 * 0.2)
+				_cards(p, r2 * TAU, 0.7, 0.75 + r1 * 0.4, Plant.GRASS, 0.7 + r2 * 0.2)
 
 
 func _build(c: Vector2i) -> void:
@@ -193,17 +193,20 @@ func _build(c: Vector2i) -> void:
 				var wz := (z + r2) * Game.CELL
 				var p := Vector3(wx, terrain.height_at(wx, wz), wz) - origin
 				var yaw := Terrain._hash01(z + 37 * k, x + 69) * TAU
-				if steep or r3 < (0.22 if shore else 0.055):
-					var rock := Rock.RIVER if shore else (Rock.BASALT if patch < 0.48 else Rock.SANDSTONE)
-					_stone(p, yaw, (0.35 + r1 * 0.55) * (1.35 if steep else 1.0), rock)
-				elif (beneath_tree and r3 < 0.60) or (shore and r3 < 0.40):
-					_cards(p, yaw, 0.80 + 0.48 * r1, 0.58 + r2 * 0.25, Plant.FERN, 0.88 + r2 * 0.12)
-				elif r3 < 0.18 and patch > 0.44 and grass > 0.7:
-					_cards(p, yaw, 0.72 + r1 * 0.46, 0.62 + r2 * 0.34, Plant.SHRUB, 0.9 + r1 * 0.1)
-				elif r3 < 0.29 and not beneath_tree and grass > 0.7:
-					_cards(p, yaw, 0.62 + r1 * 0.18, 0.58 * grass, Plant.FLOWERS, 1.0)
+				if steep or (shore and r3 < 0.13):
+					if not steep or r3 < 0.22:
+						var rock := Rock.RIVER if shore else (Rock.BASALT if patch < 0.48 else Rock.SANDSTONE)
+						_stone(p, yaw, 0.26 + 0.34 * r2, rock)
+					continue
+				if beneath_tree and patch > 0.40 and r3 < 0.30:
+					_cards(p, yaw, 0.52 + r1 * 0.32, 0.32 + r2 * 0.19, Plant.FERN, 0.9)
+				elif beneath_tree and patch > 0.66 and r3 > 0.9:
+					_cards(p, yaw, 0.42 + r1 * 0.28, 0.32 + r2 * 0.20, Plant.SHRUB, 0.88)
+				elif not beneath_tree and grass > 0.9 and patch > 0.72 and r3 > 0.94:
+					_cards(p, yaw, 0.40, 0.36 * grass, Plant.FLOWERS, 0.9)
 				else:
-					_cards(p, yaw, 0.65 + r1 * 0.42, (0.42 + r2 * 0.35) * grass, Plant.SEDGE, 0.88 + r1 * 0.12)
+					var blade := Plant.FINE_GRASS if r3 < 0.46 else Plant.GRASS
+					_cards(p, yaw, 0.48 + 0.35 * r1, (0.23 + 0.23 * r2) * grass, blade, 0.9 + 0.1 * r1)
 
 	_weeds(c, origin)
 	var mi: MeshInstance3D = _chunks.get(c)
@@ -234,7 +237,7 @@ func _build(c: Vector2i) -> void:
 func _cards(p: Vector3, yaw: float, width: float, height: float, tile: int, shade: float) -> void:
 	var base := Color(shade, shade, shade, 0.0)
 	var tip := Color(shade, shade, shade, 1.0)
-	var uv := Rect2(float(tile) / 4.0, 0.0, 0.25, 0.5)
+	var uv := Rect2(float(tile % 4) * 0.25, float(tile / 4) * 0.5, 0.25, 0.5)
 	var count := 3 if tile == Plant.FERN or tile == Plant.SHRUB else 2
 	for b in count:
 		var a := yaw + PI * b / count
@@ -256,7 +259,7 @@ func _stone(p: Vector3, yaw: float, diameter: float, variant: int) -> void:
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var tex: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var basis := Basis(Vector3.UP, yaw)
-	var origin := p - Vector3.UP * (diameter * 0.10)
+	var origin := p - Vector3.UP * (diameter * 0.20)
 	var offset := _v.size()
 	for i in verts.size():
 		_v.append(origin + (basis * verts[i]) * diameter)

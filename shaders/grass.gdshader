@@ -1,6 +1,6 @@
 // Chunk-batched understory and rocks. Vertex alpha controls wind sway.
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_disabled;
 #include "res://shaders/common.gdshaderinc"
 
 uniform sampler2D ground_details : filter_linear_mipmap, repeat_disable;
@@ -28,12 +28,10 @@ void fragment() {
 	vec4 t = texture(ground_details, UV);
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
-	// The mesh's normals are meant as given, whichever side of a card is seen.
-	if (!FRONT_FACING) {
-		NORMAL = -NORMAL;
-	}
+	// Both faces of a grass card follow the ground lighting. Rocks keep their mesh normals.
+	NORMAL = normalize((VIEW_MATRIX * vec4(wnrm, 0.0)).xyz);
 	ALBEDO = tex_to_lin(t.rgb) * COLOR.rgb * cloud_factor(wpos.xz);
 	EMISSION = ALBEDO * hemi(normalize(wnrm));
-	ROUGHNESS = 0.95;
-	SPECULAR = 0.1;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
 }
