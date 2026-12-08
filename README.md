@@ -4,11 +4,13 @@ An original dinosaur park. Shape an island, fence the animals in, hatch them fro
 
 ## Running
 
-Godot 4.7, from the project directory:
+Use Godot 4.7. On a fresh checkout or after switching branches or pulling asset changes, import the assets from the project directory before launching:
 
+```sh
+godot --headless --path . --import && godot --path .
 ```
-godot --path .
-```
+
+For subsequent launches, use `godot --path .`.
 
 A new park has no entrance. The Park Entrance tool starts selected: place the gate, then build from the bar along the bottom of the screen. Esc opens the menu (game, graphics, sound, controls).
 
