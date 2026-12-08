@@ -6,6 +6,7 @@ extends Node3D
 
 var type := ""
 var data: Dictionary = {}
+var food_theme := VenueDesign.DEFAULT
 var origin := Vector2i.ZERO
 var size := Vector2i.ONE
 var rot := 0
@@ -49,22 +50,41 @@ static func front_cell(t: String, o: Vector2i, r: int) -> Vector2i:
 	return Vector2i(floori(p.x), floori(p.y))
 
 
-func setup(t: String, o: Vector2i, r := 0) -> void:
+func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> void:
 	type = t
 	data = Game.BUILDINGS[t]
+	food_theme = VenueDesign.resolve(theme_key)
 	origin = o
 	rot = r % 4
 	size = footprint(t, rot)
 	price = Game.price_of(t)
 	position = Vector3(o.x * Game.CELL, Game.terrain.vh(o.x, o.y), o.y * Game.CELL)
 	var mi := MeshInstance3D.new()
-	# Every building of a type shares one mesh (it doesn't depend on the instance).
-	if not _models.has(t):
-		_models[t] = _make_mesh()
-	mi.mesh = _models[t]
+	mi.mesh = shared_model()
 	mi.position = Vector3(size.x * Game.CELL * 0.5, 0, size.y * Game.CELL * 0.5)
 	mi.rotation.y = rot * PI * 0.5
 	add_child(mi)
+	if Interior.COUNTERS.has(type):
+		var spot: Dictionary = Interior.COUNTERS[type]
+		var employee := Interior.cast(self)
+		var server := Person.single(employee.variant, employee.look)
+		server.scale = Vector3(employee.frame, employee.height, employee.frame)
+		server.position = spot.at
+		server.rotation.y = spot.yaw
+		mi.add_child(server)
+	if VenueDesign.WAYFINDING.has(type):
+		var base: Vector2i = data["size"]
+		var plaque := Vector3(-base.x * Game.CELL * 0.43 + 0.80, 1.08, base.y * Game.CELL * 0.45 + 0.05)
+		var words := String(data["name"]).to_upper()
+		VenueDesign.lettering(mi, words, plaque, minf(0.12, 1.82 / words.length()))
+	if VenueDesign.themed(type):
+		var height := 2.60 if type == "food_stand" else 3.11
+		var face := (float(data["size"].y) * Game.CELL - 1.05) * 0.5 - 0.29
+		VenueDesign.lettering(mi, String(VenueDesign.THEMES[food_theme].name).to_upper(), Vector3(0, height, face + 0.27), 0.22)
+	elif type == "fossil_museum":
+		VenueDesign.lettering(mi, "F O S S I L   M U S E U M", Vector3(0, 2.80, 2.775), 0.29)
+	elif type == "resort":
+		VenueDesign.lettering(mi, "P A R K   L O D G E", Vector3(0, 2.91, 2.255), 0.34)
 	if can_break():
 		_broken_sign = MeshInstance3D.new()
 		_broken_sign.mesh = _warning_sign()
@@ -74,6 +94,13 @@ func setup(t: String, o: Vector2i, r := 0) -> void:
 	if data.has("balloon"):
 		add_child(Balloon.new())
 	Game.set_view_range(self)
+
+
+func shared_model() -> ArrayMesh:
+	var key := type + "/" + food_theme if VenueDesign.themed(type) else type
+	if not _models.has(key):
+		_models[key] = _make_mesh()
+	return _models[key]
 
 
 ## Only the second entrance pays upkeep, including a gatehouse from an older save.
@@ -106,8 +133,11 @@ static func _warning_sign() -> ArrayMesh:
 
 
 func to_dict() -> Dictionary:
-	return {"type": type, "x": origin.x, "z": origin.y, "rot": rot, "customers": customers,
+	var saved := {"type": type, "x": origin.x, "z": origin.y, "rot": rot, "customers": customers,
 		"price": price, "revenue": revenue, "refusals": refusals, "broken": broken}
+	if VenueDesign.themed(type):
+		saved["food_theme"] = food_theme
+	return saved
 
 
 func load_dict(d: Dictionary) -> void:
@@ -137,6 +167,8 @@ func vacancies() -> int:
 
 
 func display_name() -> String:
+	if VenueDesign.themed(type):
+		return "%s (%s)" % [VenueDesign.THEMES[food_theme].name, data["name"]]
 	return data["name"]
 
 
@@ -393,17 +425,14 @@ static func _chair(mb: MeshBuilder, p: Vector3, yaw: float, col := WOOD) -> void
 	var xf := _yaw(p, yaw)
 	var keep := mb.mat
 	mb.mat = Tex.S_WOOD
-	mb.add_box(xf * _at(Vector3(0, 0.23, 0)), Vector3(0.42, 0.46, 0.42), col, GND)
-	mb.add_box(xf * _at(Vector3(0, 0.7, -0.19)), Vector3(0.42, 0.5, 0.05), col)
+	for x: float in [-0.18, 0.18]:
+		for z: float in [-0.18, 0.18]:
+			var h := 0.89 if z < 0 else 0.42
+			mb.add_box(xf * _at(Vector3(x, h * 0.5, z)), Vector3(0.052, h, 0.052), col, GND)
+	mb.add_box(xf * _at(Vector3(0, 0.425, 0)), Vector3(0.45, 0.07, 0.45), col.lightened(0.08))
+	for h: float in [0.67, 0.85]:
+		mb.add_box(xf * _at(Vector3(0, h, -0.18)), Vector3(0.40, 0.09, 0.045), col)
 	mb.mat = keep
-
-
-## Seats are anchored at hip height and standing figures at the soles.
-static func _figure(mb: MeshBuilder, p: Vector3, yaw: float, k: int, seated := false) -> void:
-	var adults := Person.types_for("Adult")
-	var profile := NpcProfile.new(adults[k % adults.size()])
-	var origin := p - Vector3.UP * 0.89 if seated else p
-	Person.bake(mb, _yaw(origin, yaw), profile.variant, profile.look, seated)
 
 
 ## A wooden crate.
@@ -449,9 +478,6 @@ static func _m_picnic_area(mb: MeshBuilder, w: float, d: float, col: Color) -> v
 			mb.add_beam(c + Vector3(sx * 0.6, 0.0, 0.55), c + Vector3(sx * 0.6, 0.72, 0), 0.07, 0.07, WOOD_DARK)
 			_box(mb, c + Vector3(0, 0.44, sx * 0.62), Vector3(1.6, 0.06, 0.3), WOOD.lightened(0.05))
 	# A family at the far table.
-	_figure(mb, Vector3(-0.9, 0.47, -1.6), 0.0, 4, true)
-	_figure(mb, Vector3(-0.05, 0.47, -1.6), 0.0, 9, true)
-	_figure(mb, Vector3(-0.5, 0.47, -0.3), PI, 7, true)
 	mb.mat = Tex.S_PLAIN
 	_box(mb, Vector3(-0.6, 0.79, -0.95), Vector3(0.3, 0.04, 0.22), Color(0.9, 0.3, 0.2))
 	_box(mb, Vector3(-0.2, 0.8, -0.9), Vector3(0.18, 0.06, 0.18), WHITE)
@@ -794,7 +820,6 @@ static func _m_bus_stop(mb: MeshBuilder, w: float, d: float, col: Color) -> void
 	_sign(mb, _wall(Vector3(0.75, 1.3, -0.72), Vector3.BACK), 0.75, 1.05, PARK_GREEN, Tex.SIGN_DINO, post)
 	_sign(mb, _wall(Vector3(-1.32, 1.4, 0.26), Vector3.BACK), 0.4, 0.55, WHITE, Tex.SIGN_NOTICE, post)
 	_bench(mb, Vector3(-0.35, 0.14, -0.5), 0.0, Color(0.6, 0.45, 0.3))
-	_figure(mb, Vector3(-0.6, 0.6, -0.44), 0.0, 8, true)
 	# The stop sign.
 	mb.mat = Tex.S_METAL
 	mb.add_cylinder(_at(Vector3(1.72, 0.14, 0.75)), 0.04, 0.04, 2.7, 5, Color(0.7, 0.72, 0.74), false)
@@ -1155,29 +1180,23 @@ static func _m_balloon_field(mb: MeshBuilder, w: float, d: float, col: Color) ->
 func _make_mesh() -> ArrayMesh:
 	if type == "entrance_small":
 		return ParkArt.mesh("entrance")
-	if Interior.COUNTERS.has(type):
-		# A stand served over its counter: whoever serves is part of the model
-		# (the same person at every stand of the type: Interior.cast).
-		var stand := MeshBuilder.new()
-		stand.add_art(type, Transform3D.IDENTITY)
-		var spot: Dictionary = Interior.COUNTERS[type]
-		var server := Interior.cast(self)
-		Person.bake(stand, _yaw(spot["at"], float(spot["yaw"])), server.variant, server.look, false)
-		return stand.commit()
-	if type in [
-		"tour_station",
-		"fossil_museum", "herbivore_feeder", "carnivore_feeder",
-		"souvenir_shop", "restaurant", "shelter", "fossil_lab",
-		"ranger_station", "park_hq",
-	]:
-		return ParkArt.mesh(type)
 	var base: Vector2i = data["size"]
 	var w := base.x * Game.CELL
 	var d := base.y * Game.CELL
 	var col: Color = data.get("color", Color.GRAY)
 	var mb := MeshBuilder.new()
 	mb.ground_shade = true
+	if VenueDesign.WAYFINDING.has(type):
+		VenueDesign.marker(mb, w, d, VenueDesign.WAYFINDING[type])
 	match type:
+		"fossil_museum":
+			VenueDesign.museum(mb)
+		"food_stand", "restaurant":
+			VenueDesign.food(mb, type == "food_stand", food_theme, w, d)
+		"drinks_stand":
+			mb.add_art(type, Transform3D.IDENTITY)
+		"tour_station", "herbivore_feeder", "carnivore_feeder", "souvenir_shop", "shelter", "fossil_lab", "ranger_station", "park_hq":
+			mb.add_art(type, Transform3D.IDENTITY)
 		"viewing_dome":
 			return RideModels.dome()
 		"viewing_platform", "viewing_tower":
@@ -1203,12 +1222,7 @@ func _make_mesh() -> ArrayMesh:
 		"garden":
 			_m_garden(mb, w, d, col)
 		"resort":
-			mb.add_art("resort", Transform3D.IDENTITY)
-			# Two café tables on the open end of the pool terrace.
-			for side in [-1.0, 1.0]:
-				var table := Vector3(side * 2.25, 0.16, d * 0.43)
-				_table(mb, table)
-				_chair(mb, table + Vector3(side * 0.57, 0, 0), -side * PI * 0.5)
+			VenueDesign.resort(mb)
 		"resort_small":
 			_m_resort_small(mb, w, d, col)
 		"dome_entrance":
@@ -1234,4 +1248,7 @@ func _make_mesh() -> ArrayMesh:
 		_:
 			mb.mat = Tex.S_PLASTER
 			_box(mb, Vector3(0, 1.0, 0), Vector3(w * 0.8, 2.0, d * 0.8), col, GND)
-	return mb.commit()
+	var mesh := mb.commit()
+	if VenueDesign.themed(type) or type in ["fossil_museum", "resort"]:
+		mesh.surface_set_material(0, Looks.architecture())
+	return mesh

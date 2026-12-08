@@ -327,6 +327,17 @@ func _hatch(out: Array[Dictionary]) -> void:
 	var fence := ""
 	if int(info.get("security", 0)) > 0:
 		fence = " It needs high-security fences%s." % ("" if Game.research.is_unlocked("high_fence") else " (Security, park development)")
+	# The first meat-eater comes early (Deinonychus is the second species): say
+	# what it takes before the egg is paid for.
+	if new_sp and String(info["diet"]) == "carnivore":
+		var meat := false
+		for d in Game.dinosaurs:
+			meat = meat or (not d.dead and d.is_carnivore())
+		if not meat:
+			fence += " It is a meat-eater: give it an enclosure of its own, away from the plant-eaters, with a %s%s%s." % [
+				Game.BUILDINGS["carnivore_feeder"]["name"],
+				"" if (info["social"] as Vector2i).x < 2 else ", and hatch a second soon, for it frets alone and tests the fence",
+				"" if Game.count_buildings("ranger") > 0 else "; and build a %s first, in case one gets out" % Game.BUILDINGS["ranger_station"]["name"]]
 	if Game.count_buildings("hatchery") == 0:
 		# Before the park is open the manager asks for the first one (Manager._startup).
 		if Advisor.park_open():

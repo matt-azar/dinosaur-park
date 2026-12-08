@@ -35,6 +35,14 @@ static func world() -> ShaderMaterial:
 	return _mat("world")
 
 
+static func architecture() -> ShaderMaterial:
+	if not _cache.has("architecture"):
+		var mat := world().duplicate() as ShaderMaterial
+		mat.set_shader_parameter("architecture", true)
+		_cache["architecture"] = mat
+	return _cache["architecture"]
+
+
 ## Eye-level surfaces use the same textures, with shallower relief in close-up.
 static func interior() -> ShaderMaterial:
 	if not _cache.has("interior"):

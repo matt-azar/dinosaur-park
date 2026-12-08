@@ -29,6 +29,8 @@ extends Node3D
 ##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
 ##   --mapimg=PATH       save the minimap picture of the whole island as a PNG, then quit
 ##   --bench             print how long the map-wide rebuilds take (regions, trees, fences, graphs)
+##   --wade              with --demo: every dinosaur goes into the water as soon as it can (to look at wading); prints where
+##   --swim              with --walk: the owner starts in the nearest deep water (to look at swimming); prints where
 ##   --drypen            with --demo: no pond in the predator pen (thirst warnings)
 ##   --move-entrance     with --demo: move the entrance to the west side
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research (Paleontology), engineering or menu
@@ -61,9 +63,12 @@ extends Node3D
 ##   --disperse[=N]      print how far guests spread from the entrance (each day, and an average after N frames)
 ##   --flytest           with --demo: the owner flies the helicopter, a call takes it over, getting out, leaving walk mode in the air
 ##   --fly[=first]       with --demo: a Helipad and the owner flying its helicopter over the park (to look at)
+##   --seattest          with --demo: passengers' places in a bus, standing when full, the limit, the driver's seat
+##   --seats[=tour][,N][,drive][,first]  with --demo: a bus or safari jeep with N people aboard, to look at
 ##   --drivetest         with --demo: the owner drives a jeep and takes a paramedic's buggy off a call, which it then finishes
 ##   --drive[=first]     with --demo: the owner at the wheel of a ranger jeep (to look at)
 ##   --jobtest           with --demo: the owner does each vehicle's job himself (F): mend, treat, dart, load, sling, fly and drive guests to care
+##   --venuetest         with --demo: restaurant parties, hotel rooms and dining, museum tickets and saved food themes
 ##   --medtest           with --demo: guest emergencies treated by a First Aid Clinic and by the helicopter
 ##   --partytest         with --demo: thousands of parties rolled: couples and parents are a man and a woman, friends have different surnames
 ##   --migratetest       with --load=SLOT of a save from the 240-second day: it loads into the 480-second day unchanged and saves as the new version
@@ -71,6 +76,8 @@ extends Node3D
 ##   --entrancetest      with --demo: the Welcome Center, a second entrance bought and opened, guests through both, an old entrance grown backward
 ##   --hotkeytest        build-tool hotkeys: R rotates while placing, else picks the Road tool; walk-mode R toggles running
 ##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
+##   --slottest          with --demo: named saves are made, listed newest first, overwritten, kept apart and deleted (prints SLOTTEST PASS)
+##   --savebrowser=save|open  with --window=menu: the saves window, for pictures
 ##   --stafftest         with --demo: staff counts change wages and service, survive saving; sandbox grants land in Grants
 ##   --grasstest         with --demo: grass grows, guests mind long grass and neglected gardens, landscapers fix both
 ##   --exercise=ID       start an exercise (scripts/exercises.gd) instead of a new park
@@ -765,7 +772,8 @@ func _interior_test() -> void:
 			if b.customers != sold + 1 or not pl.reply.begins_with(name1) or Speech.text("desk_" + Interior.staff_key(b)) == "":
 				bad.append("%s: no service over the counter (%s)" % [t, pl.reply])
 			print("INTERIOR %-16s counter  %s" % [t, pl.reply])
-			continue
+			if not Interior.has_room(b):
+				continue
 		if not Interior.has_room(b):
 			if t not in OPEN_AIR:
 				bad.append("%s has no room, no counter and is not listed as open-air" % t)
@@ -775,12 +783,15 @@ func _interior_test() -> void:
 		var from := map.cell_center(front[0]) if not front.is_empty() else b.center() + Vector3(0, 0, b.size.y * Game.CELL * 0.5 + 1.0)
 		pl.position = from
 		var prompt := "E: " + pl._building_action(b)
-		pl._use(b)
+		if t == "food_stand":
+			pl.take_wheel()
+		else:
+			pl._use(b)
 		if pl.busy != "inside" or pl.inside == null or not Game.indoors:
 			bad.append("%s: E at the door did not go in (%s)" % [t, prompt])
 			continue
 		var room := pl.inside
-		if not prompt.contains("go into"):
+		if not (prompt.contains("go into") or prompt.contains("go inside")):
 			bad.append("%s: prompt was '%s'" % [t, prompt])
 		if not room.can_stand(pl.position):
 			bad.append("%s: came in where nobody can stand" % t)
@@ -846,7 +857,10 @@ func _interior_test() -> void:
 			bad.append("%s: did not come out where he went in" % t)
 		# The same person next time.
 		pl.position = from
-		pl._use(b)
+		if t == "food_stand":
+			pl.take_wheel()
+		else:
+			pl._use(b)
 		if pl.inside == null or pl.inside.staff.is_empty() or pl.inside.staff[0].display_name != who:
 			bad.append("%s: someone else works here on the second visit" % t)
 		if pl.inside != null:
@@ -879,6 +893,19 @@ func _walk_test() -> void:
 		var c := map.world_to_cell(pl.position)
 		s["mode"] = rig.mode
 		s["on_path"] = map.is_visitor_cell(c)
+		# Holding Alt frees the pointer and the view stops following the mouse.
+		var mm := InputEventMouseMotion.new()
+		mm.relative = Vector2(40, 0)
+		var yaw0 := rig.yaw
+		rig.force_free = true
+		rig._walk_process()
+		var loose := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
+		rig._walk_input(mm)
+		var still := is_equal_approx(rig.yaw, yaw0)
+		rig.force_free = false
+		rig._walk_process()
+		print("WALKCURSOR free %s, view still %s, held again %s" % [loose, still, Input.mouse_mode == Input.MOUSE_MODE_CAPTURED])
+		s["cursor"] = loose and still and not rig.cursor_free()
 		# Walk: try each way for a second and keep the furthest.
 		var best := 0.0
 		for dir: Vector2 in [Vector2(0, 1), Vector2(1, 0), Vector2(0, -1), Vector2(-1, 0)]:
@@ -888,7 +915,7 @@ func _walk_test() -> void:
 			best = maxf(best, from.distance_to(pl.position))
 			pl.position = from
 		s["walked"] = best
-		# Blocked by buildings and open water.
+		# Blocked by buildings; open water can be walked into.
 		var bld: Building = null
 		for b in Game.buildings:
 			if b.type == "drinks_stand":
@@ -901,7 +928,8 @@ func _walk_test() -> void:
 			for x in range(1, map.n):
 				if wet == ParkMap.NO_CELL and map.is_water(Vector2i(x, z)) and not map.is_water(Vector2i(x - 1, z)) and not map.is_bridge(Vector2i(x, z)):
 					wet = Vector2i(x, z)
-		s["blocked_water"] = wet != ParkMap.NO_CELL and not pl.can_move(map.cell_center(wet - Vector2i(1, 0)), map.cell_center(wet))
+		# Water is no wall: the owner wades in and swims.
+		s["blocked_water"] = wet != ParkMap.NO_CELL and pl.can_move(map.cell_center(wet - Vector2i(1, 0)), map.cell_center(wet))
 		# A drink at the stand.
 		var front := map.access_cells(bld, "visitor")
 		pl.position = map.cell_center(front[0])
@@ -946,9 +974,9 @@ func _walk_test() -> void:
 			var first: bool = rig.mode == "first" and is_equal_approx(rig.camera.near, 0.1) and rig.camera.position.distance_to(pl.eye()) < 0.01
 			rig.cycle_mode()
 			var orbit: bool = rig.mode == "orbit" and build_tool.is_processing()
-			var ok: bool = s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["blocked_building"] and s["blocked_water"] \
+			var ok: bool = s["cursor"] and s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["blocked_building"] and s["blocked_water"] \
 				and s["drank"] and String(s["talk"]) != "" and s["selected"] and back and float(s.get("max_dist", 0.0)) > 10.0 and first and orbit and feet < 0.05
-			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s / water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [
+			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s, may enter water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [
 				"PASS" if ok else "FAIL", s["on_path"], s["walked"], s["blocked_building"], s["blocked_water"], s["drink_prompt"], s["drank"],
 				s["talk"], s["tour_prompt"], s["rode"], back, s["t"], s.get("max_dist", 0.0), feet, first, orbit])
 			Game.test_state = {}
@@ -1160,6 +1188,54 @@ func _place_near(type: String, want: Vector2i, radius: int) -> Building:
 	return null
 
 
+## --slottest (with --demo): any number of named saves. Only saves the test
+## makes itself are touched; the player's own are left alone.
+func _slot_test() -> void:
+	var fails: Array[String] = []
+	var check := func(what: String, ok: bool) -> void:
+		if not ok:
+			fails.append(what)
+	var before := SaveSystem.list().size()
+	var was := SaveSystem.current
+	SaveSystem.current = ""
+	check.call("no save yet", SaveSystem.save_current() and SaveSystem.current != "")
+	var first := SaveSystem.current
+	var first_name := SaveSystem.name_of(first)
+	var a := SaveSystem.save_new("Slot Test: Alpha!")
+	var b := SaveSystem.save_new("Slot Test: Alpha!")
+	check.call("two files", a != "" and b != "" and a != b and a != first)
+	check.call("names kept apart", SaveSystem.name_of(a) == "Slot Test: Alpha!" and SaveSystem.name_of(b) == "Slot Test: Alpha! 2")
+	check.call("listed", SaveSystem.list().size() == before + 3)
+	check.call("current is the newest", SaveSystem.current == b)
+	var h := SaveSystem.head(a)
+	var whole := SaveSystem.read(a)
+	check.call("head matches the save", not whole.is_empty() and h["summary"] == whole["summary"] and h["name"] == whole["name"] and h["ok"] and whole["slot"] == a)
+	check.call("loads whole", whole.has("terrain") and whole.has("map") and not whole.has("head"))
+	Game.money += 12345
+	check.call("overwrite", SaveSystem.save(a) and SaveSystem.name_of(a) == "Slot Test: Alpha!" and int(SaveSystem.read(a)["game"]["money"]) == Game.money and SaveSystem.current == a)
+	check.call("one-click saves over this park's save", SaveSystem.save_current() and SaveSystem.list().size() == before + 3)
+	check.call("test saves hidden", SaveSystem.save("slottest") and SaveSystem.current == a and SaveSystem.list().all(func(x: Dictionary) -> bool: return x["slot"] != "slottest"))
+	# A save from before heads (plain JSON) is still listed and loads.
+	var old := SaveSystem.new_slot("slot test old")
+	var plain: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SaveSystem.path(a)))
+	plain.erase("head")
+	plain.erase("name")
+	var f := FileAccess.open(SaveSystem.path(old), FileAccess.WRITE)
+	f.store_string(JSON.stringify(plain))
+	f.close()
+	check.call("old save listed", SaveSystem.head(old).get("summary", "") == plain["summary"] and not SaveSystem.read(old).is_empty())
+	menu.open(0)
+	menu.open_browser("save")
+	check.call("window lists them", menu._browser_list.get_child_count() == SaveSystem.list().size())
+	menu.close()
+	for slot: String in [first, a, b, old, "slottest"]:
+		SaveSystem.delete(slot)
+	check.call("deleted", SaveSystem.list().size() == before and SaveSystem.current == "" and not SaveSystem.exists(a))
+	SaveSystem.current = was
+	print("SLOTTEST %s" % ("PASS" if fails.is_empty() else "FAIL: " + ", ".join(fails)), "  (first save named \"%s\")" % first_name)
+	get_tree().quit()
+
+
 ## --stafftest (with --demo): laying staff off cuts the wage bill and the
 ## service (fewer jeeps, cleaners, landscapers; staler reports), the day's
 ## salaries match, the counts survive saving, and sandbox money lands in Grants.
@@ -1341,6 +1417,10 @@ func _ready() -> void:
 		save = SaveSystem.read(String(_args["load"]))
 	Game.pending_load = {}
 	_loaded = not save.is_empty()
+	var from := String(save.get("slot", ""))
+	if from == SaveSystem.QUICK:
+		from = String(save.get("park_slot", ""))
+	SaveSystem.current = "" if SaveSystem.HIDDEN.has(from) else from
 	# The loading screen (scripts/ui/loading_screen.gd). A staged load draws a
 	# frame between the stages below; until it is done this node and its
 	# children do not process, so `_frame` counts from a finished park.
@@ -1456,6 +1536,8 @@ func _ready() -> void:
 	if _args.has("window"):
 		if _args["window"] == "menu":
 			menu.open.call_deferred(int(_args.get("menutab", "0")))
+			if _args.has("savebrowser"):
+				menu.open_browser.call_deferred(String(_args["savebrowser"]))
 		else:
 			hud.open_window.call_deferred(String(_args["window"]))
 	_add_selection_ring()
@@ -1525,7 +1607,7 @@ func _ready() -> void:
 		hud.show_welcome.call_deferred()
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
-	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
+	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("venuetest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):
@@ -1593,7 +1675,7 @@ func _restore(save: Dictionary) -> void:
 	var saved_buildings: Array = save["buildings"]
 	var done := 0
 	for b: Dictionary in saved_buildings:
-		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)))
+		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)), String(b.get("food_theme", VenueDesign.DEFAULT)))
 		built.load_dict(b)
 		done += 1
 		if Loading.part(0.8 * done / saved_buildings.size()): await Loading.frame()
@@ -1751,10 +1833,33 @@ func _process(delta: float) -> void:
 		_bus_fit()
 	if _args.has("stafftest"):
 		_staff_test()
+	if _args.has("slottest") and _frame == 20:
+		_slot_test()
 	if _args.has("grasstest"):
 		_grass_test()
 	if _args.has("fenceinspect") and _frame == 20:
 		_fence_inspect_test()
+	if _args.has("swim") and _frame == 14 and Game.player != null:
+		# To look at: the walking owner starts out in the nearest deep water.
+		var here := map.world_to_cell(Game.player.position)
+		var best := ParkMap.NO_CELL
+		for dz in range(-40, 41):
+			for dx in range(-40, 41):
+				var c := here + Vector2i(dx, dz)
+				if map.is_water(c) and not map.is_bridge(c) and terrain.cell_height(c) < Game.WATER_LEVEL - 1.6 \
+						and (best == ParkMap.NO_CELL or here.distance_squared_to(c) < here.distance_squared_to(best)):
+					best = c
+		if best != ParkMap.NO_CELL:
+			Game.player.position = map.cell_center(best)
+			print("SWIM the owner is in the water at cell %s" % best)
+	if _args.has("wade") and _frame % 20 == 5:
+		# To look at: every dinosaur goes into the water as soon as it can.
+		for d in Game.dinosaurs:
+			if d.state in [Dinosaur.State.IDLE, Dinosaur.State.WANDER, Dinosaur.State.PATROL, Dinosaur.State.WATCH, Dinosaur.State.INVESTIGATE] and not d.dead:
+				d.water_habitat.cooldown = 0.0
+				if d.water_habitat.start(d) and not _args.has("wade_said"):
+					_args["wade_said"] = true
+					print("WADE %s makes for the water at cell %s" % [d.display_name, d.water_habitat.bank])
 	if _args.has("walk") and _frame == 10:
 		rig.cycle_mode()
 		if _args["walk"] == "first":
@@ -1838,9 +1943,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F3:
 				Settings.set_value("show_stats", not Settings.show_stats)
 			KEY_F5:
-				SaveSystem.save("quick")
+				SaveSystem.save(SaveSystem.QUICK)
 			KEY_F9:
-				SaveSystem.load_slot("quick", get_tree())
+				SaveSystem.load_slot(SaveSystem.QUICK, get_tree())
 
 
 # --- World setup -------------------------------------------------------------

@@ -28,6 +28,8 @@ var _drove := false
 var drive: Drive
 ## The owner at the wheel (as Vehicle).
 var pilot: Player = null
+var _driver: MeshInstance3D
+var _crew: MeshInstance3D
 var test_input := Vector2.INF
 
 static var _mesh: ArrayMesh
@@ -42,6 +44,17 @@ func setup(clinic: Building) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mesh
 	add_child(mi)
+	# The paramedic at the wheel, and on the other seat while the owner drives.
+	var plan := Seating.plan("medic")
+	var mb := MeshBuilder.new()
+	Person.bake(mb, Transform3D(Basis(), (plan["driver"] as Vector3) + (plan["sit"] as Vector3)), profile.variant, profile.look, true, plan["reach"])
+	_driver = MeshInstance3D.new()
+	_driver.mesh = mb.commit()
+	add_child(_driver)
+	_crew = MeshInstance3D.new()
+	_crew.mesh = Seating.mesh("medic", {}, [], profile)
+	_crew.visible = false
+	add_child(_crew)
 	drive = Drive.new(self)
 	drive.wheelbase = 1.9
 	drive.track = 1.3
@@ -133,6 +146,8 @@ func busy_with() -> String:
 func take_over(pl: Player) -> String:
 	var doing := busy_with()
 	pilot = pl
+	_driver.visible = false
+	_crew.visible = true
 	_parked = false
 	if doing != "":
 		return "Boss, a guest is waiting on me: I'm %s. ... If you insist. She's yours, but be quick." % (doing.left(1).to_lower() + doing.substr(1))
@@ -141,6 +156,8 @@ func take_over(pl: Player) -> String:
 
 func hand_back() -> void:
 	pilot = null
+	_driver.visible = true
+	_crew.visible = false
 	OwnerJobs.resume(self)
 	_repath = 0.0
 	_parked = false
@@ -153,11 +170,11 @@ func can_get_out() -> bool:
 
 
 func driver_eye() -> Vector3:
-	return global_transform * Vector3(-0.3, 1.45, 0.0)
+	return global_transform * Seating.eye("medic", Seating.plan("medic")["driver"])
 
 
 func top_speed() -> float:
-	return SPEED * 1.2
+	return SPEED * 1.8   # the owner's top speed, half as fast again as it was
 
 
 func _work(dt: float) -> void:
@@ -266,12 +283,12 @@ static func _make_mesh() -> ArrayMesh:
 	# Roll cage and roof.
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-0.35, 0.4]:
-			mb.add_box(at.call(Vector3(sx * 0.66, 1.45, sz)), Vector3(0.07, 0.95, 0.07), dark)
-	mb.add_box(at.call(Vector3(0, 1.95, 0.02)), Vector3(1.45, 0.08, 1.0), white)
+			mb.add_box(at.call(Vector3(sx * 0.66, 1.62, sz)), Vector3(0.07, 1.29, 0.07), dark)
+	mb.add_box(at.call(Vector3(0, 2.29, 0.02)), Vector3(1.45, 0.08, 1.0), white)
 	# Light bar: blue and white.
 	mb.mat = Tex.S_PLAIN
-	mb.add_box(at.call(Vector3(-0.35, 2.05, 0.02)), Vector3(0.5, 0.12, 0.2), Color(0.2, 0.4, 1.0))
-	mb.add_box(at.call(Vector3(0.35, 2.05, 0.02)), Vector3(0.5, 0.12, 0.2), Color(0.95, 0.95, 1.0))
+	mb.add_box(at.call(Vector3(-0.35, 2.39, 0.02)), Vector3(0.5, 0.12, 0.2), Color(0.2, 0.4, 1.0))
+	mb.add_box(at.call(Vector3(0.35, 2.39, 0.02)), Vector3(0.5, 0.12, 0.2), Color(0.95, 0.95, 1.0))
 	for sx: float in [-1.0, 1.0]:
 		mb.add_box(at.call(Vector3(sx * 0.5, 0.85, long * 0.5 + 0.01)), Vector3(0.22, 0.16, 0.05), Color(1.0, 0.96, 0.75))
 		mb.add_box(at.call(Vector3(sx * 0.55, 0.85, -long * 0.5 - 0.01)), Vector3(0.18, 0.14, 0.05), Color(0.85, 0.15, 0.1))

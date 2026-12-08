@@ -74,11 +74,13 @@ var _reverse := 0.0
 var _best := INF
 var _stall := 0.0
 var _slot := 0
+var _scan_in := 0.0
 
 
 func _init(node: Node3D) -> void:
 	owner = node
 	_slot = all.size() % 6
+	_scan_in = _slot / 60.0
 	all.append(self)
 
 
@@ -148,9 +150,22 @@ func manual(throttle: float, turn: float, dt: float, top: float) -> void:
 		_roll(dt)
 
 
+## The longest step the car is moved in one go. At the faster game speeds a
+## frame is several of these: taken whole, a car would see what is in its way
+## too late and stop inside it, or brush what it passes.
+const STEP := 0.034
+
 ## Advances the owner along `route`, dropping the points it has passed.
 ## True when the route is finished.
 func drive(route: Array[Vector3], dt: float, top: float) -> bool:
+	var steps := maxi(1, ceili(dt / STEP - 0.01))
+	for k in steps:
+		if _advance(route, dt / steps, top):
+			return true
+	return false
+
+
+func _advance(route: Array[Vector3], dt: float, top: float) -> bool:
 	if route.is_empty():
 		return true
 	var n := route.size()
@@ -160,7 +175,10 @@ func drive(route: Array[Vector3], dt: float, top: float) -> bool:
 		_best = INF
 		_stall = 0.0
 	_last = route[n - 1]
-	if (Engine.get_process_frames() + _slot) % 6 == 0:
+	# A look round ten times a game-second, not all vehicles in the same frame.
+	_scan_in -= dt
+	if _scan_in <= 0.0:
+		_scan_in += 0.1
 		_scan(route)
 	_pass = maxf(0.0, _pass - dt)
 	_creep = maxf(0.0, _creep - dt)

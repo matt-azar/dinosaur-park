@@ -34,6 +34,8 @@ func _process(delta: float) -> void:
 	_frame += 1
 	if _args.has("disperse"):
 		_disperse(delta)
+	if _args.has("venuetest") and _frame == 20:
+		_venue_test()
 	if _args.has("medtest"):
 		_med_test()
 	if _args.has("hotkeytest"):
@@ -48,6 +50,19 @@ func _process(delta: float) -> void:
 		_job_test()
 	if _args.has("drive") and _frame == 40:
 		_drive_look()
+	if (_args.has("seattest") or _args.has("seats")) and _frame == 20:
+		# The demo park has no buses: a depot and a stop a little way in.
+		Game.research.unlock_all()
+		var near: Vector2i = Game.map.entrance_cell
+		for k in range(4, 12):
+			if Game.map.is_visitor_cell(Game.map.entrance_cell + Vector2i(0, k)):
+				near = Game.map.entrance_cell + Vector2i(0, k)
+		main._place_with_road("bus_stop", near, true)
+		main._place_with_road("bus_depot", near + Vector2i(8, 2), false)
+	if _args.has("seattest") and _frame == 60:
+		_seat_test()
+	if _args.has("seats") and _frame == 40:
+		_seat_look()
 	if _args.has("partytest") and _frame == 20:
 		_party_test()
 	if _args.has("migratetest") and _frame == 20:
@@ -651,6 +666,19 @@ func _job(v: Node3D, word: String) -> bool:
 	return true
 
 
+## Moves every other dinosaur within `reach` metres of `d` out to that distance.
+func _clear_round(d: Dinosaur, reach: float) -> void:
+	for o in Game.dinosaurs:
+		if o == d or o.dead:
+			continue
+		var off := o.position - d.position
+		off.y = 0.0
+		if off.length() < reach:
+			var dir := off.normalized() if off.length() > 0.1 else Vector3(0, 0, 1)
+			var p := d.position + dir * reach
+			o.position = Vector3(p.x, Game.map.ground_y(p.x, p.z), p.z)
+
+
 func _put(v: Node3D, p: Vector3) -> void:
 	v.position = Vector3(p.x, Game.map.ground_y(p.x, p.z), p.z)
 	if v is Vehicle or v is Medic:
@@ -702,6 +730,9 @@ func _job_test() -> void:
 			break
 	var home := d.position
 	d.sick = true
+	# The jobs go to the nearest animal: stand the rest of the herd well clear,
+	# so the test does not depend on where they happened to wander.
+	_clear_round(d, 40.0)
 	pl.drive_vehicle(jeep)
 	_put(jeep, d.position + Vector3(4.0, 0, 0))
 	money = Game.money
@@ -734,6 +765,7 @@ func _job_test() -> void:
 		if o != d and not o.dead and o.state != Dinosaur.State.SLEEP:
 			d2 = o
 			break
+	_clear_round(d2, 60.0)
 	pl.board_heli(h)
 	if pl.busy != "fly":
 		print("  JOB could not board: phase %s task %s pilot %s busy %s" % [h.phase, h.task, h.pilot, pl.busy])
@@ -779,6 +811,216 @@ func _drive_look() -> void:
 	Game.player.drive_vehicle(jeep)
 	jeep.test_input = Vector2(1, 0.2)
 	print("DRIVE jeep at ", jeep.position)
+
+
+# --- Passengers (--seattest, --seats, with --demo) ------------------------------------
+
+func _vehicle_of(kind: String) -> Vehicle:
+	for v in Game.staff.vehicles:
+		if v.kind == kind:
+			return v
+	return null
+
+
+## Parties of guests who do nothing but ride: at least `n` people.
+func _passengers(n: int) -> Array[Visitor]:
+	var leaders: Array[Visitor] = []
+	var count := 0
+	var tries := 0
+	while count < n and tries < 400:
+		tries += 1
+		var party := ParkSim.spawn_party(Party.roll())
+		for m in party.members:
+			m.hidden = true
+			m.set_process(false)
+		if count + party.size() > n:
+			continue   # would not fit: left out of sight
+		leaders.append(party.leader)
+		count += party.size()
+	return leaders
+
+
+## --seattest: everyone aboard has a place of their own, parties sit together
+## and apart from each other, people stand only when the seats are full, the
+## bus refuses more than it holds, and the driver gives up the wheel.
+func _seat_test() -> void:
+	var fails: Array[String] = []
+	var bus := _vehicle_of("bus")
+	var jeep := _vehicle_of("tour")
+	if bus == null or jeep == null:
+		print("SEATTEST FAIL: the demo park has no bus or no safari jeep")
+		main.get_tree().quit()
+		return
+	var plan := Seating.plan("bus")
+	var seats: Array[Vector3] = plan["seats"]
+	if seats.size() != Vehicle.BUS_SEATS or Seating.capacity("bus") != Vehicle.BUS_ROOM:
+		fails.append("the bus plan has %d seats and room for %d" % [seats.size(), Seating.capacity("bus")])
+	if (Seating.plan("tour")["seats"] as Array).size() != Vehicle.TOUR_SEATS:
+		fails.append("the safari jeep's seats are not TOUR_SEATS")
+	# No two places share a spot, and none is the driver's or the crew's.
+	for kind: String in ["bus", "tour"]:
+		var pl := Seating.plan(kind)
+		var spots: Array[Vector3] = []
+		spots.append_array(pl["seats"])
+		spots.append(pl["driver"])
+		spots.append(pl["crew"])
+		for i in spots.size():
+			for j in i:
+				if absf(spots[i].x - spots[j].x) < 0.44 and absf(spots[i].z - spots[j].z) < 0.6:
+					fails.append("%s: seats %d and %d overlap" % [kind, i, j])
+	# A few parties in an empty bus: together, and not on top of each other.
+	var places := {}
+	var few := _passengers(7)
+	Seating.assign("bus", places, few)
+	var where := {}
+	for lead in few:
+		var group: Array[Visitor] = [lead]
+		var mine: Array[int] = []
+		for m in Seating.members(group):
+			if not places.has(m.get_instance_id()):
+				fails.append("a guest got no place")
+				continue
+			var at: int = places[m.get_instance_id()]
+			if where.has(at):
+				fails.append("two guests in place %d" % at)
+			where[at] = true
+			if at >= seats.size():
+				fails.append("a guest stands in a bus with free seats")
+			else:
+				mine.append(at)
+		for a in mine:
+			for b in mine:
+				if absf(seats[a].z - seats[b].z) > 0.9 * maxi(1, (mine.size() - 1) / 2) + 0.1:
+					fails.append("a party of %d is split up (rows %.1f and %.1f)" % [mine.size(), seats[a].z, seats[b].z])
+	print("SEATS 7 aboard: places ", places.values())
+	# Getting off frees the places; a full bus stands, the old and young sit.
+	few.pop_front()
+	Seating.assign("bus", places, few)
+	if places.size() != Seating.members(few).size():
+		fails.append("a place was kept for someone who got off")
+	places.clear()
+	var crowd := _passengers(Vehicle.BUS_ROOM)
+	Seating.assign("bus", places, crowd)
+	var sitting := 0
+	var standing := 0
+	var adult_standing := 0
+	var needy_standing := 0
+	var used := {}
+	for m in Seating.members(crowd):
+		if not places.has(m.get_instance_id()):
+			continue
+		var at: int = places[m.get_instance_id()]
+		if used.has(at):
+			fails.append("two guests in place %d of a full bus" % at)
+		used[at] = true
+		if at < seats.size():
+			sitting += 1
+		else:
+			standing += 1
+			if m.age_group == "Adult":
+				adult_standing += 1
+			else:
+				needy_standing += 1
+	var people := Seating.members(crowd).size()
+	print("SEATS %d aboard: %d sitting, %d standing (%d of them adults)" % [people, sitting, standing, adult_standing])
+	if sitting != mini(people, seats.size()) or sitting + standing != mini(people, Vehicle.BUS_ROOM):
+		fails.append("a full bus seats %d and stands %d of %d" % [sitting, standing, people])
+	# The bus itself: draws them, counts them, and takes no more than it holds.
+	bus.riders = crowd
+	bus._show_aboard()
+	if bus._people == null or bus._people.mesh == null:
+		fails.append("the bus draws no passengers")
+	else:
+		var tris := 0
+		for i in bus._people.mesh.get_surface_count():
+			tris += (bus._people.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+		print("SEATS a full bus's passengers: %d surfaces, %d triangles" % [bus._people.mesh.get_surface_count(), tris])
+	if bus.aboard() != people:
+		fails.append("the bus counts %d aboard, not %d" % [bus.aboard(), people])
+	var first := crowd[0]
+	if bus.place_of(first).distance_to(bus.position) > 5.0:
+		fails.append("a passenger's place is not in the bus")
+	var stop: Building = null
+	for b in Game.buildings:
+		if b.type == "bus_stop":
+			stop = b
+	if stop != null:
+		var extra := _passengers(2)
+		for v in extra:
+			v.set_process(true)
+			v.hidden = false
+			stop.queue.append(v)
+		var before := bus.aboard()
+		bus._call_at(stop)
+		if bus.aboard() > Vehicle.BUS_ROOM:
+			fails.append("the bus took %d aboard (it had %d)" % [bus.aboard(), before])
+	bus.riders = []
+	bus._show_aboard()
+	if bus._people.mesh != null:
+		fails.append("an empty bus still shows passengers")
+	# The owner at the wheel: in the driver's seat, the driver in the crew seat.
+	var owner: Player = Game.player
+	main.rig.cycle_mode()
+	for v: Vehicle in [bus, jeep, _vehicle_of("ranger")]:
+		if v == null:
+			continue
+		var seat: Vector3 = v._body.global_transform * Seating.eye(v.kind, Seating.plan(v.kind)["driver"])
+		owner.drive_vehicle(v)
+		v._show_aboard()
+		if v.pilot != owner or v._driver.visible or v._crew == null or not v._crew.visible:
+			fails.append("%s: the driver did not move over for the owner" % v.kind)
+		if v.driver_eye().distance_to(seat) > 0.05:
+			fails.append("%s: the owner is not in the driver's seat" % v.kind)
+		owner.end_drive()
+		v._show_aboard()
+		if not v._driver.visible or v._crew.visible:
+			fails.append("%s: the driver did not take the wheel back" % v.kind)
+	for m in Game.medical.medics:
+		owner.drive_vehicle(m)
+		if m._driver.visible or not m._crew.visible:
+			fails.append("buggy: the paramedic did not move over")
+		owner.end_drive()
+		if not m._driver.visible:
+			fails.append("buggy: the paramedic did not take the wheel back")
+		break
+	for f in fails:
+		print("SEATTEST FAIL: ", f)
+	if fails.is_empty():
+		print("SEATTEST PASS")
+	main.get_tree().quit()
+
+
+## --seats[=tour][,N][,drive][,first]: a bus (or safari jeep) standing with N
+## people aboard (default: full, some standing), to look at; `drive` puts the
+## owner at the wheel. Prints where it is.
+func _seat_look() -> void:
+	var opts: PackedStringArray = String(_args["seats"]).split(",")
+	var kind := "tour" if opts.has("tour") else "bus"
+	var v := _vehicle_of(kind)
+	if v == null:
+		print("SEATS no ", kind, " in this park")
+		return
+	var n := Vehicle.BUS_ROOM if kind == "bus" else Vehicle.TOUR_SEATS
+	for o in opts:
+		if o.is_valid_int() and String(_args["seats"]) != "1":
+			n = int(o)
+	# Out in the open, on the path inside the gate.
+	var c: Vector2i = main.LANDING + Vector2i(0, 13)
+	var at: Vector3 = Game.map.cell_center(c)
+	v.position = Vector3(at.x, Game.map.ground_y(at.x, at.z), at.z)
+	v.drive.halt()
+	seed(7)
+	v.riders = _passengers(n) if n > 0 else ([] as Array[Visitor])
+	v._show_aboard()
+	if opts.has("drive"):
+		main.rig.cycle_mode()
+		if opts.has("first"):
+			main.rig.cycle_mode()
+		Game.player.drive_vehicle(v)
+		v.test_input = Vector2.ZERO
+	else:
+		v.set_process(false)
+	print("SEATS %s at %s cell %s heading %.2f, %d aboard" % [kind, v.position, Game.map.world_to_cell(v.position), v.rotation.y, v.aboard()])
 
 
 ## --fly[=first]: a Helipad, and the owner in its helicopter 35 m over the park.
@@ -1177,3 +1419,169 @@ func _entrance_test() -> void:
 			problems.append("daily upkeep did not include exactly one second entrance")
 	print("ENTRANCETEST %s (cap %d with one gate; %s)" % ["PASS" if problems.is_empty() else "FAIL", cap1, "; ".join(problems) if not problems.is_empty() else "second entrance, both gates, leaving, saving, growing all fine"])
 	main.get_tree().quit()
+
+
+## Follow a party from the park path through a meal, a hotel stay and a museum
+## visit. Inspecting a room must neither populate it nor charge anybody.
+func _venue_test() -> void:
+	var bad: PackedStringArray = []
+	var venues := {}
+	for b in Game.buildings:
+		venues[b.type] = b
+	for kind in ["restaurant", "resort", "fossil_museum"]:
+		if not venues.has(kind):
+			bad.append("missing demo building " + kind)
+	if bad.is_empty():
+		var party := ParkSim.spawn_party({"kind": "friends", "ages": ["Adult", "Adult", "Adult"]})
+		var lead := party.leader
+		var cafe: Building = venues.restaurant
+		var hotel: Building = venues.resort
+		var museum: Building = venues.fossil_museum
+		for v in party.members:
+			v.hunger = 0.9
+		lead.cash = cafe.price * 2
+		var room := Interior.open(cafe)
+		add_child(room)
+		var patrons := room._guests
+		var receipts := cafe.revenue
+		var sold := cafe.customers
+		patrons._process(0)
+		if not patrons._bodies.is_empty():
+			bad.append("empty restaurant already has guests")
+		if not _visit(lead, cafe):
+			bad.append("could not arrive at restaurant on foot")
+		var quoted := cafe.price
+		cafe.price += 7
+		lead._wait = lead.service_duration * 0.5
+		for f in party.followers():
+			f._follow(0.1)
+		patrons._process(0)
+		if patrons._bodies.size() != 2 or not patrons._bodies.has(lead) or not patrons._bodies.has(party.members[1]):
+			bad.append("restaurant displayed %d of %d party members who ordered" % [patrons._bodies.size(), lead._service_party.size()])
+		elif patrons._bodies[lead].posed == null or patrons._bodies[lead].slot == patrons._bodies[party.members[1]].slot:
+			bad.append("diners did not take separate seats")
+		if not lead.hidden or not party.members[1].hidden or party.members[2].hidden:
+			bad.append("outdoor visibility did not match the bill")
+		lead._finish_wait()
+		patrons._process(0)
+		if not patrons._bodies.is_empty() or lead.cash != 0 or cafe.revenue - receipts != quoted * 2 or cafe.customers - sold != 2:
+			bad.append("checkout or departure incorrect")
+		if party.members[1].hunger > 0 or party.members[2].hunger < 0.8:
+			bad.append("the wrong guests ate")
+		cafe.price = quoted
+		room.free()
+
+		room = Interior.open(hotel)
+		add_child(room)
+		lead.room = hotel
+		lead.staying = true
+		hotel.occupants.append(lead)
+		room._guests._process(0)
+		if room._guests._bodies.has(lead):
+			bad.append("reservation alone created a hotel guest")
+		receipts = hotel.revenue
+		if not _visit(lead, hotel):
+			bad.append("could not reach hotel room")
+		lead._wait = lead.service_duration * 0.5
+		room._guests._process(0)
+		if room._guests._bodies.get(lead, {}).get("pose") != "sleep":
+			bad.append("booked guest did not reach a bed")
+		lead._finish_wait()
+		if hotel.revenue != receipts:
+			bad.append("room was billed twice")
+		lead.cash = int(hotel.data.meal_price)
+		lead.position = Game.map.cell_center(Game.map.access_cells(hotel, "visitor")[0])
+		lead.state = Visitor.S.WALK
+		if not lead._go_to_service(["meal"]) or lead._goal_building != hotel:
+			bad.append("hotel restaurant cannot be selected for a meal")
+		else:
+			lead._arrive()
+			lead._wait = lead.service_duration * 0.5
+			room._guests._process(0)
+			if room._guests._bodies.get(lead, {}).get("pose") != "sit":
+				bad.append("hotel diner did not reach a dining chair")
+			lead._finish_wait()
+			if lead.cash != 0 or hotel.revenue - receipts != int(hotel.data.meal_price):
+				bad.append("incorrect charge for hotel meal")
+		room.free()
+
+		room = Interior.open(museum)
+		add_child(room)
+		lead.cash = museum.price
+		if not _visit(lead, museum):
+			bad.append("could not enter museum")
+		room._guests._process(0)
+		if room._guests._bodies.get(lead, {}).get("use") != "museum":
+			bad.append("museum ticket did not create a visitor")
+		room.free()
+		room = Interior.open(museum)
+		add_child(room)
+		room._guests._process(0)
+		if not room._guests._bodies.has(lead) or lead.cash != museum.price:
+			bad.append("reopening the museum changed the visit")
+		lead._finish_wait()
+		room.free()
+
+		for type in ["restaurant", "food_stand"]:
+			var meshes := {}
+			for theme: String in VenueDesign.THEMES:
+				var sample := Building.new()
+				sample.setup(type, cafe.origin, 1, theme)
+				var saved := sample.to_dict()
+				var restored := Building.new()
+				restored.setup(type, cafe.origin, int(saved.rot), String(saved.food_theme))
+				if meshes.has(sample.shared_model()) or restored.shared_model() != sample.shared_model() or restored.food_theme != theme:
+					bad.append("%s lost its %s design" % [type, theme])
+				meshes[sample.shared_model()] = true
+				restored.free()
+				sample.free()
+		if not _place_themed_restaurant():
+			bad.append("theme selected in the build menu did not reach the preview, restaurant and park save")
+		if VenueDesign.resolve("") != VenueDesign.DEFAULT or VenueDesign.resolve("unknown") != VenueDesign.DEFAULT:
+			bad.append("legacy food theme has no fallback")
+	for problem in bad:
+		print("VENUETEST problem: ", problem)
+	print("VENUETEST ", "PASS" if bad.is_empty() else "FAIL")
+	get_tree().quit(0 if bad.is_empty() else 1)
+
+
+func _visit(guest: Visitor, b: Building) -> bool:
+	guest.state = Visitor.S.WALK
+	if not guest._go_to(b):
+		return false
+	for step in 2000:
+		guest._move(0.125)
+		if guest.state != Visitor.S.WALK:
+			break
+	return guest.state == Visitor.S.USE and guest._goal_building == b
+
+
+func _place_themed_restaurant() -> bool:
+	Game.research.unlock_all()
+	var tool: BuildTool = main.build_tool
+	var style: OptionButton = main.hud._food_style
+	tool.set_tool("building", "restaurant")
+	if not style.visible:
+		return false
+	for i in style.item_count:
+		if style.get_item_metadata(i) == "orchard":
+			style.select(i)
+			style.item_selected.emit(i)
+	var size := Building.footprint("restaurant", 0)
+	for id in Game.map.visitor_graph.get_point_ids():
+		var cell := Game.map.cell_of(id)
+		var origin := cell + Vector2i.RIGHT
+		if tool._building_problem(origin) != "":
+			continue
+		tool.rot = 0
+		tool._hover_valid = true
+		tool._hover_cell = origin + Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
+		tool._refresh_preview()
+		tool._place_building()
+		var b := Game.map.building_at(origin)
+		if b == null or b.food_theme != "orchard" or tool._food_preview.mesh != b.shared_model():
+			return false
+		var built := b.to_dict()
+		tool.set_tool("select")
+		return not style.visible and SaveSystem.collect().buildings.has(built)
+	return false

@@ -3,8 +3,6 @@ extends RefCounted
 ## Occupied spaces in +Z-forward model coordinates, shared by every instance.
 
 const PLATFORM_EYE := Vector3(0, 3.45, -0.36)
-const SAFARI_EYE := Vector3(-0.45, 1.98, 0.25)
-const SHUTTLE_EYE := Vector3(-0.76, 2.09, 0.41)
 const FRAME := Color(0.24, 0.27, 0.25)
 const RUBBER := Color(0.14, 0.15, 0.14)
 const SAGE := Color(0.42, 0.47, 0.37)
@@ -199,9 +197,12 @@ static func _safari(mb: MeshBuilder, panes: MeshBuilder) -> void:
 	_box(mb, Vector3(0, 1.13, -2.48), Vector3(1.68, 0.61, 0.09), SAGE)
 	_canvas_roof(mb)
 	var driver := SAFARI_DRIVER
+	# Two seats in front (the driver's and the crew seat) and two benches of
+	# three behind them: where Seating puts people.
 	for x: float in [-0.45, 0.45]:
-		for z: float in [0.29, -0.93, -2.06]:
-			_seat(mb, Vector3(x, 1.22, z), 0.68)
+		_seat(mb, Vector3(x, 1.22, 0.29), 0.68)
+	for z in Seating.SAFARI_ROWS:
+		_seat(mb, Vector3(0, Seating.SAFARI_Y, z), 1.50)
 	_box(mb, Vector3(0, 1.12, 1.05), Vector3(1.68, 0.65, 0.10), SAGE)
 	_controls(mb, driver, 1.58)
 	mb.mat = Tex.S_METAL
@@ -279,8 +280,6 @@ static func _shuttle(mb: MeshBuilder, panes: MeshBuilder) -> void:
 		mb.add_bar(Vector3(x * 0.76, 2.54, -3.40), Vector3(x * 0.76, 2.54, 1.58), 0.032, 0.032, FRAME)
 		for z: float in [-3.40, -0.88, 1.58]:
 			mb.add_bar(Vector3(x * 0.76, 2.54, z), Vector3(x * 0.76, 2.76, z), 0.032, 0.032, FRAME)
-		for z: float in [-2.91, -1.81, -0.70, 0.41]:
-			_seat(mb, Vector3(side * 0.73, 1.33, z), 0.64)
 	_windscreen(mb, panes, bottom, top, half)
 	for side: float in [-1.0, 1.0]:
 		_mirror(mb, Vector3(side * half, 2.13, 3.31), side, 0.19)
@@ -289,6 +288,13 @@ static func _shuttle(mb: MeshBuilder, panes: MeshBuilder) -> void:
 	# Door opposite the driver, with a distinct step and a grab pole.
 	_box(mb, Vector3(-0.77, 0.90, 1.63), Vector3(0.57, 0.09, 0.76), FRAME)
 	mb.add_bar(Vector3(-0.64, 0.96, 1.85), Vector3(-0.64, 2.75, 1.85), 0.035, 0.035, FRAME)
+	# One seat on the door side, a bench for two across the aisle, and a short
+	# bench behind the driver (its window seat is the crew's): see Seating.
+	var pair := (Seating.BUS_PAIR[0] + Seating.BUS_PAIR[1]) * 0.5
+	for z in Seating.BUS_ROWS:
+		_seat(mb, Vector3(Seating.BUS_SINGLE, Seating.BUS_Y, z), 0.54)
+		_seat(mb, Vector3(pair, Seating.BUS_Y, z), 1.02)
+	_seat(mb, Vector3(pair, Seating.BUS_Y, Seating.BUS_FRONT), 1.02)
 	var driver := SHUTTLE_DRIVER
 	_seat(mb, driver, 0.64)
 	_box(mb, Vector3(0, 1.25, 3.20), Vector3(2.18, 0.78, 0.14), FRAME)

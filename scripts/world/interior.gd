@@ -17,9 +17,8 @@ extends Node3D
 ## (Speech "desk_<key>") and a remark read from the park's state (`fact`).
 ## What the building sells is had from them (Player._use).
 ##
-## Stands with an open counter have no room: their server is part of the
-## building's model (COUNTERS, Building._make_mesh) and is spoken to from
-## outside.
+## Open counters have an employee who serves the owner from the path.
+## F also enters a food stand. Only visitors currently using a room appear inside.
 ##
 ## Room space: floor at y = 0, centre at the origin, the door in the +Z wall.
 
@@ -31,7 +30,7 @@ const REACH := 2.6         # how far E reaches indoors
 const ROOMS := {
 	"entrance": "hall", "entrance_small": "hall",
 	"restroom": "restroom", "first_aid": "clinic", "souvenir_shop": "shop",
-	"restaurant": "restaurant", "fossil_museum": "museum",
+	"food_stand": "food", "restaurant": "restaurant", "fossil_museum": "museum",
 	"resort": "lobby", "resort_small": "lobby",
 	"fossil_lab": "lab", "hatchery": "hatchery", "rd_workshop": "rd",
 	"ranger_station": "ranger", "cleaning_hut": "store", "bus_depot": "depot",
@@ -54,7 +53,7 @@ const ROLES := {
 	"shop": {"role": "Shopkeeper", "type": -1, "shirt": 6, "size": Vector3(7, 3.0, 6), "wall": Color(0.93, 0.87, 0.74), "dado": Color(0.6, 0.34, 0.52), "floor": Color(0.6, 0.44, 0.3), "floor_mat": "wood"},
 	"restaurant": {"role": "Waiter", "type": -1, "shirt": 1, "size": Vector3(10, 3.2, 8), "wall": Color(0.9, 0.82, 0.68), "dado": Color(0.5, 0.2, 0.18), "floor": Color(0.5, 0.36, 0.26), "floor_mat": "wood"},
 	"museum": {"role": "Museum guide", "type": -1, "shirt": 9, "size": Vector3(11, 5.2, 10), "wall": Color(0.88, 0.84, 0.74), "dado": Color(0.44, 0.4, 0.34), "floor": Color(0.72, 0.68, 0.6), "floor_mat": "tile"},
-	"lobby": {"role": "Receptionist", "type": -1, "shirt": 4, "size": Vector3(11, 3.6, 8), "wall": Color(0.92, 0.88, 0.78), "dado": Color(0.3, 0.44, 0.54), "floor": Color(0.72, 0.68, 0.6), "floor_mat": "tile"},
+	"lobby": {"role": "Receptionist", "type": -1, "shirt": 4, "size": Vector3(22, 4.0, 14), "wall": Color(0.92, 0.88, 0.78), "dado": Color(0.3, 0.44, 0.54), "floor": Color(0.72, 0.68, 0.6), "floor_mat": "tile"},
 	"lab": {"role": "Lab technician", "type": -1, "shirt": 0, "size": Vector3(7.5, 3.0, 6), "wall": Color(0.9, 0.92, 0.93), "dado": Color(0.62, 0.68, 0.74), "floor": Color(0.66, 0.68, 0.7), "floor_mat": "tile"},
 	"hatchery": {"role": "Hatchery keeper", "type": -1, "shirt": 0, "size": Vector3(7.5, 3.0, 6), "wall": Color(0.93, 0.91, 0.8), "dado": Color(0.72, 0.66, 0.42), "floor": Color(0.7, 0.68, 0.62), "floor_mat": "tile"},
 	"rd": {"role": "Engineer", "type": Person.TYPE_MECHANIC, "size": Vector3(8.5, 3.2, 6), "wall": Color(0.84, 0.86, 0.86), "dado": Color(0.2, 0.42, 0.52), "floor": Color(0.56, 0.56, 0.54), "floor_mat": "concrete"},
@@ -65,7 +64,7 @@ const ROLES := {
 	"shed": {"role": "Head landscaper", "type": -1, "shirt": 10, "size": Vector3(5.5, 2.8, 5), "wall": Color(0.62, 0.48, 0.32), "dado": Color(0.46, 0.34, 0.22), "floor": Color(0.52, 0.48, 0.42), "floor_mat": "concrete", "wall_mat": "wood"},
 	"office": {"role": "Guest services clerk", "type": -1, "shirt": 2, "size": Vector3(7, 2.9, 6), "wall": Color(0.9, 0.88, 0.8), "dado": Color(0.25, 0.46, 0.66), "floor": Color(0.42, 0.48, 0.56), "floor_mat": "canvas"},
 	"hq": {"role": "Office secretary", "type": -1, "shirt": 5, "size": Vector3(9, 3.2, 7), "wall": Color(0.9, 0.86, 0.76), "dado": Color(0.5, 0.28, 0.2), "floor": Color(0.5, 0.36, 0.26), "floor_mat": "wood"},
-	"food": {"role": "Cook", "type": -1, "shirt": 7},
+	"food": {"role": "Cook", "type": -1, "shirt": 7, "size": Vector3(6.4, 2.9, 5.8), "wall": VenueDesign.PLASTER, "dado": VenueDesign.OAK, "floor": VenueDesign.STONE, "floor_mat": "tile"},
 	"drinks": {"role": "Drinks seller", "type": -1, "shirt": 11},
 }
 const MATS := {"tile": Tex.S_TILE, "wood": Tex.S_WOOD, "stone": Tex.S_STONE, "concrete": Tex.S_CONCRETE, "canvas": Tex.S_CANVAS, "plaster": Tex.S_PLASTER}
@@ -87,7 +86,8 @@ var staff: Array[Employee] = []
 var uses: Array[Dictionary] = []
 var _blocks: Array[Rect2] = []
 var _mb: MeshBuilder
-var _people := 0
+var places: Array[Dictionary] = []
+var _guests: InteriorGuests
 
 
 # --- Who works where ---------------------------------------------------------
@@ -116,8 +116,6 @@ static func cast(b: Building, slot := 0, type := -2) -> NpcProfile:
 	var info: Dictionary = ROLES.get(k, {})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s %d %d %d" % [b.type, b.origin.x, b.origin.y, slot])
-	if COUNTERS.has(b.type):
-		rng.seed = hash("%s counter" % b.type)   # the figure is part of the type's shared model
 	if type == -2:
 		type = int(info.get("type", -1))
 	if type < 0:
@@ -244,7 +242,11 @@ func entry() -> Vector3:
 
 
 func _build() -> void:
-	var info: Dictionary = ROLES[key]
+	var info: Dictionary = ROLES[key].duplicate()
+	if VenueDesign.themed(building.type):
+		var palette: Dictionary = VenueDesign.THEMES[building.food_theme]
+		info["dado"] = palette.accent
+		info["floor_mat"] = "tile" if building.food_theme == "tidewater" else "wood"
 	var size: Vector3 = info["size"]
 	half = Vector2(size.x, size.z) * 0.5
 	height = size.y
@@ -258,6 +260,10 @@ func _build() -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	_mb = null
+	if building.data.has("serves") or key == "clinic":
+		_guests = InteriorGuests.new()
+		_guests.setup(self)
+		add_child(_guests)
 
 
 ## Floor, walls with a dado, ceiling with lights, the door and its mat.
@@ -446,31 +452,31 @@ func _bench(p: Vector3, yaw: float, length: float, top := WOOD, depth := 0.75, m
 	_block(p, Vector2(length, depth), yaw)
 
 
-## A round table with chairs and, perhaps, people at it.
-func _dining(p: Vector3, seats: int, diners: int) -> void:
+## Positions refer to real pieces of furniture. Indoor guests reserve these
+## only during a service visit. The approach point is on the aisle.
+func _place(service: String, at: Vector3, yaw: float, pose := "stand", approach := Vector3.INF) -> void:
+	places.append({"service": service, "at": at, "yaw": yaw, "pose": pose, "approach": at if approach == Vector3.INF else approach})
+
+
+func _dining(p: Vector3, seats: int) -> void:
 	Building._table(_mb, p)
 	_mb.mat = Tex.S_PLAIN
-	_mb.add_cylinder(Building._at(p + Vector3(0, 0.775, 0)), 0.4, 0.4, 0.012, 10, Color(0.93, 0.9, 0.84))
+	_mb.add_cylinder(Building._at(p + Vector3(0, 0.775, 0)), 0.4, 0.4, 0.012, 10, PAPER)
 	for i in seats:
 		var a := i * TAU / seats + 0.4
-		var at := p + Vector3(sin(a), 0, cos(a)) * 0.72
+		var out := Vector3(sin(a), 0, cos(a))
+		var at := p + out * 0.72
 		_chair(at, a + PI, WOOD_DARK)
-		if i < diners:
-			_person(at + Vector3(0, 0.47, 0), a + PI, true)
-			_box(p + Vector3(sin(a), 0, cos(a)) * 0.24 + Vector3(0, 0.79, 0), Vector3(0.2, 0.02, 0.2), WHITE, MeshBuilder.NO_BOTTOM)
+		_place("meal", at, a + PI, "sit", p + out * 1.28)
+		_mb.add_cylinder(Building._at(p + out * 0.24 + Vector3.UP * 0.79), 0.105, 0.11, 0.02, 10, WHITE)
 	_block(p, Vector2(1.9, 1.9))
 
 
-## A guest or colleague who is part of the room's mesh (not spoken to).
-func _person(p: Vector3, yaw: float, seated := false) -> void:
-	_people += 1
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("%s %d %d extra %d" % [building.type, building.origin.x, building.origin.y, _people])
-	var adults := Person.types_for("Adult")
-	var type := adults[rng.randi() % adults.size()]
-	var look := Vector4i(rng.randi() % Person.GUEST_SHIRTS, rng.randi() % Person.PANTS.size(), rng.randi() % Person.SKINS.size(), rng.randi() % Person.HAIRS.size())
-	var origin := p - Vector3.UP * 0.89 if seated else p
-	Person.bake(_mb, Building._yaw(origin, yaw), type, look, seated)
+func _caption(words: String, p: Vector3, width: float, yaw := 0.0, lettering := 0.11) -> void:
+	var xf := Building._yaw(p, yaw)
+	_mb.mat = Tex.S_WOOD
+	_mb.add_box(xf, Vector3(width, lettering * 2.1, 0.06), VenueDesign.ENAMEL)
+	VenueDesign.lettering(self, words, xf * Vector3(0, 0, 0.04), lettering, yaw)
 
 
 ## A potted plant.
@@ -578,8 +584,6 @@ func _room_hall() -> void:
 		_box(Vector3(x - 0.3, 1.075, -hd + 1.7), Vector3(0.3, 0.03, 0.22), PAPER)
 	_add_staff(Vector3(0, 0, -hd + 0.85), 0.0)
 	_add_staff(Vector3(-2.2, 0, -hd + 0.85), 0.0, 1)
-	_person(Vector3(-2.3, 0, -hd + 2.6), PI)
-	_person(Vector3(-1.9, 0, -hd + 3.4), PI + 0.3)
 	_picture(Vector3(0, 2.5, -hd), Vector3.BACK, 2.4, 1.0, Color(0.2, 0.4, 0.27), Tex.SIGN_TICKET)
 	_board(Vector3(-hw, 1.8, -1.0), Vector3.RIGHT, 2.6, 1.3, Color(0.5, 0.66, 0.5))
 	_picture(Vector3(hw, 1.9, -1.5), Vector3.LEFT, 1.2, 1.2, Color(0.25, 0.5, 0.72), Tex.SIGN_INFO)
@@ -589,7 +593,6 @@ func _room_hall() -> void:
 	_block(Vector3(-hw + 0.5, 0, 2.2), Vector2(0.6, 1.5))
 	Building._bench(_mb, Vector3(hw - 0.5, 0, 2.9), -PI * 0.5)
 	_block(Vector3(hw - 0.5, 0, 2.9), Vector2(0.6, 1.5))
-	_person(Vector3(-hw + 0.55, 0.47, 2.0), PI * 0.5, true)
 	_plant(Vector3(-hw + 0.5, 0, hd - 0.5), 1.5)
 	_plant(Vector3(hw - 0.5, 0, hd - 0.5), 1.5)
 	_rug(Vector3(0, 0, 0.8), Vector2(3.0, 4.6), Color(0.2, 0.4, 0.27))
@@ -616,6 +619,7 @@ func _room_restroom() -> void:
 		_lbox(door, Vector3(0, 0.9, 0), Vector3(0.9, 1.8, 0.04), Color(0.45, 0.62, 0.7))
 		_lbox(door, Vector3(0.3, 0.9, 0.03), Vector3(0.05, 0.1, 0.03), STEEL)
 		_block(Vector3(-hw + 0.8, 0, z), Vector2(1.7, 1.15))
+		_place("bladder", Vector3(-hw + 1.98, 0, z), -PI / 2, "private")
 	uses.append({"at": Vector3(-hw + 1.9, 0, -hd + 1.9), "prompt": "use the restroom", "do": "bladder", "reach": 1.6})
 	# Basins on a shelf, a long mirror over them.
 	_box(Vector3(hw - 0.3, 0.8, -0.6), Vector3(0.55, 0.1, 3.0), Color(0.88, 0.88, 0.86))
@@ -646,6 +650,7 @@ func _room_clinic() -> void:
 	var hd := half.y
 	for i in 2:
 		var x := -hw + 1.1 + i * 2.1
+		_place("first_aid", Vector3(x, 0, -hd + 1.15), 0, "sleep", Vector3(x, 0, -hd + 2.55))
 		_bed(Vector3(x, 0, -hd + 1.15), 0.0)
 		# A curtain on a rail.
 		_mb.mat = Tex.S_CANVAS
@@ -716,24 +721,70 @@ func _room_shop() -> void:
 	_counter(Vector3(hw - 1.3, 0, 1.2), PI, 2.0, Color(0.5, 0.3, 0.44))
 	_till(Vector3(hw - 0.9, 1.06, 1.2), 0.0)
 	_add_staff(Vector3(hw - 1.3, 0, 2.0), PI)
+	_place("souvenir", Vector3(hw - 1.3, 0, 0.35), 0)
+	_place("souvenir", Vector3(-0.3, 0, 1.45), PI)
+	for x: float in [-2.0, 0.0, 1.4]:
+		_place("souvenir", Vector3(x, 0, -hd + 1.10), PI)
 	_picture(Vector3(hw, 1.9, -0.2), Vector3.LEFT, 0.9, 1.2, Color(0.3, 0.55, 0.4))
 	_picture(Vector3(hw, 1.9, 2.3), Vector3.LEFT, 0.8, 0.6, Color(0.7, 0.35, 0.65), Tex.SIGN_GIFT)
-	_person(Vector3(-1.9, 0, 0.9), PI * 0.75)
 	_window(Vector3(-2.0, 1.9, hd), Vector3.FORWARD, 1.8, 1.2)
 
 
-## Restaurant: laid tables with diners, the bar and the kitchen hatch at the back.
+func _kitchen(p: Vector3) -> void:
+	var palette: Dictionary = VenueDesign.THEMES[building.food_theme]
+	var xf := Building._at(p)
+	_caption(String(palette.menu), p + Vector3.UP * 2.35, 2.22, 0.0, 0.16)
+	_caption(String(palette.special), p + Vector3.UP * 1.94, 1.52)
+	VenueDesign.kitchen_detail(_mb, xf * Vector3(0, 1.04, 0.38), building.food_theme)
+	match building.food_theme:
+		"juniper":
+			_mb.mat = Tex.S_BRICK
+			_lbox(xf, Vector3(0, 1.4, 0.12), Vector3(1.8, 0.8, 0.15), Color("#9b634f"))
+			_lbox(xf, Vector3(0, 1.68, 0.3), Vector3(1.92, 0.17, 0.49), STEEL)
+		"tidewater":
+			for i in 3:
+				var center := xf * Vector3((i - 1) * 0.55, 1.54, 0.12)
+				_mb.mat = Tex.S_METAL
+				_mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, PI / 2), center), 0.18, 0.18, 0.055, 16, VenueDesign.BRASS)
+				_mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, PI / 2), center + Vector3.BACK * 0.06), 0.135, 0.135, 0.02, 16, VenueDesign.ENAMEL)
+		"orchard":
+			VenueDesign.awning(_mb, p + Vector3(0, 1.76, 0.13), 1.82, 0.42, palette.accent, palette.light)
+
+
+func _room_food() -> void:
+	var palette: Dictionary = VenueDesign.THEMES[building.food_theme]
+	_counter(Vector3(0, 0, -0.55), 0, 4.3, palette.accent)
+	_till(Vector3(-1.36, 1.06, -0.55), 0)
+	_bench(Vector3(0, 0, -half.y + 0.4), 0, 3.8, VenueDesign.STONE)
+	_kitchen(Vector3(0, 0, -half.y + 0.05))
+	_add_staff(Vector3(0, 0, -1.4), 0)
+	_window(Vector3(2.1, 1.7, half.y), Vector3.FORWARD, 1.3, 0.85)
+	for x: float in [-1.35, -0.45, 0.45, 1.35]:
+		_place("hunger", Vector3(x, 0, 0.31), PI)
+
+
+func _washroom(door: Vector3, normal: Vector3) -> void:
+	var xf := Building._wall(door, normal)
+	Building._door_at(_mb, xf, 0.85, 2.0, VenueDesign.ENAMEL)
+	Building._sign(_mb, xf * Building._at(Vector3(0, 1.56, 0.10)), 0.28, 0.26, WOOD_DARK, Tex.SIGN_WC)
+	var outside := door + normal * 0.68
+	_place("bladder", outside, atan2(-normal.x, -normal.z), "private")
+	uses.append({"at": outside, "prompt": "use the restroom", "do": "bladder", "reach": 0.9})
+
+
+## Restaurant: laid tables, the bar and the kitchen hatch at the back.
 func _room_restaurant() -> void:
 	var hw := half.x
 	var hd := half.y
+	_washroom(Vector3(hw - 0.02, 0, 0.55), Vector3.LEFT)
 	var k := 0
 	for z: float in [-0.8, 1.9]:
 		for x: float in [-3.4, -1.0, 2.6]:
 			if z > 1.0 and absf(x) < 1.5:
 				continue
-			_dining(Vector3(x, 0, z), 3 + k % 2, [2, 0, 3, 1, 2][k % 5])
+			_dining(Vector3(x, 0, z), 3 + k % 2)
 			k += 1
-	_counter(Vector3(1.2, 0, -hd + 1.5), 0.0, 4.4, Color(0.4, 0.2, 0.16), Color(0.25, 0.2, 0.18))
+	_counter(Vector3(1.2, 0, -hd + 1.5), 0.0, 4.4, VenueDesign.THEMES[building.food_theme].accent, Color(0.25, 0.2, 0.18))
 	_till(Vector3(-0.5, 1.06, -hd + 1.5), PI)
 	# Bottles and glasses behind the bar, and the hatch to the kitchen.
 	_shelf(Vector3(2.2, 0, -hd + 0.2), 0.0, 2.2, 2.2, [Color(0.3, 0.5, 0.3), Color(0.6, 0.3, 0.15), Color(0.8, 0.75, 0.5), Color(0.5, 0.15, 0.2)], WOOD_DARK, 0.32)
@@ -746,8 +797,9 @@ func _room_restaurant() -> void:
 	_add_staff(Vector3(0.6, 0, -hd + 0.8), 0.0)
 	_add_staff(Vector3(-hw + 1.6, 0, -hd + 1.4), 0.6, 1, -2, "Waitress" if not cast(building, 1).male else "Waiter")
 	_picture(Vector3(-hw, 1.9, 0.5), Vector3.RIGHT, 1.6, 1.0, Color(0.55, 0.3, 0.25))
-	_picture(Vector3(hw, 1.9, 0.5), Vector3.LEFT, 0.8, 0.8, Color(0.75, 0.25, 0.22), Tex.SIGN_FOOD)
-	_board(Vector3(-3.0, 1.8, -hd), Vector3.BACK, 1.2, 0.9, Color(0.16, 0.2, 0.18))
+	_picture(Vector3(hw, 1.9, 2.2), Vector3.LEFT, 0.8, 0.8, VenueDesign.THEMES[building.food_theme].accent, Tex.SIGN_FOOD)
+	_bench(Vector3(-2.75, 0, -hd + 0.35), 0, 2.2)
+	_kitchen(Vector3(-2.75, 0, -hd + 0.05))
 	_plant(Vector3(hw - 0.5, 0, hd - 0.5), 1.4)
 	_plant(Vector3(-hw + 0.5, 0, hd - 0.5), 1.4)
 	for x: float in [-3.0, 3.0]:
@@ -772,7 +824,7 @@ func _room_museum() -> void:
 	# Glass cases with finds, down both sides.
 	for s: float in [-1.0, 1.0]:
 		for z: float in [-3.0, 0.0, 3.0]:
-			_case(Vector3(s * (hw - 0.6), 0, z), absi(roundi(z + s)))
+			_case(Vector3(s * (hw - 0.6), 0, z), 1 + roundi(z / 3.0) + (1 if s > 0 else 0))
 	# Slabs with fossils on the back wall, charts by the door.
 	_mb.mat = Tex.S_STONE
 	for i in 3:
@@ -786,9 +838,23 @@ func _room_museum() -> void:
 	_picture(Vector3(-3.4, 2.0, hd), Vector3.FORWARD, 1.5, 1.1, Color(0.85, 0.8, 0.62))
 	_picture(Vector3(3.4, 2.0, hd), Vector3.FORWARD, 1.0, 1.0, Color(0.8, 0.72, 0.55), Tex.SIGN_BONE)
 	_add_staff(Vector3(2.2, 0, 2.0), -0.4)
-	_person(Vector3(-2.0, 0, 1.6), PI)
-	_person(Vector3(-2.6, 0, 1.5), PI - 0.2)
-	_person(Vector3(hw - 1.5, 0, -2.9), PI * 0.5)
+	_caption("EDMONTOSAURUS  /  MOUNTED SKELETON", Vector3(0, 0.70, 0.98), 2.8)
+	# A floor slab records a sequence of three-toed tracks stepping across silt.
+	var slab := Vector3(-2.1, 0.10, 2.67)
+	_box(slab, Vector3(2.6, 0.18, 1.05), VenueDesign.STONE)
+	_block(slab, Vector2(2.6, 1.05))
+	for step in 5:
+		var p := slab + Vector3(-0.98 + step * 0.48, 0.10, -0.20 if step % 2 == 0 else 0.16)
+		for toe in [-0.58, 0.0, 0.58]:
+			_mb.add_beam(p, p + Vector3(cos(toe), 0.005, sin(toe)) * 0.24, 0.08, 0.015, WOOD_DARK)
+	_caption("TRACKWAY  /  THREE-TOED PRINTS", slab + Vector3(0, 0.21, 0.53), 2.2, 0, 0.095)
+	for i in 3:
+		_caption(["SKULL CAST", "NEST & EGGS", "FOSSIL TEETH"][i], Vector3(-hw + 1.035, 0.77, -3 + 3*i), 0.94, PI / 2, 0.10)
+	for side: float in [-1.0, 1.0]:
+		for z: float in [-3.0, 0.0, 2.4]:
+			_place("museum", Vector3(side * (hw - 1.64), 0, z), side * PI / 2)
+	for x: float in [-2.0, -0.7, 0.7, 1.6]:
+		_place("museum", Vector3(x, 0, -2.85), 0)
 	Building._bench(_mb, Vector3(-2.6, 0, hd - 0.45), PI)
 	_block(Vector3(-2.6, 0, hd - 0.45), Vector2(1.5, 0.6))
 	for x: float in [-3.5, 0.0, 3.5]:
@@ -904,14 +970,12 @@ func _room_lobby() -> void:
 	_mb.mat = Tex.S_WOOD
 	_box(Vector3(2.4, 0.2, 1.3), Vector3(1.1, 0.4, 0.6), WOOD_DARK, MeshBuilder.NO_BOTTOM)
 	_block(Vector3(2.4, 0, 1.3), Vector2(1.1, 0.6))
-	_person(Vector3(2.0, 0.47, -0.2), 0.0, true)
 	uses.append({"at": Vector3(2.9, 0, 0.45), "prompt": "sit down for a while", "do": "rest", "reach": 1.2})
 	# Luggage waiting by the desk.
 	_mb.mat = Tex.S_PLAIN
 	_box(Vector3(0.6, 0.3, -hd + 2.1), Vector3(0.5, 0.6, 0.24), Color(0.5, 0.3, 0.2), MeshBuilder.NO_BOTTOM)
 	_box(Vector3(1.0, 0.22, -hd + 2.2), Vector3(0.4, 0.44, 0.22), Color(0.2, 0.3, 0.45), MeshBuilder.NO_BOTTOM)
 	_block(Vector3(0.8, 0, -hd + 2.15), Vector2(0.9, 0.3))
-	_person(Vector3(-1.4, 0, -hd + 2.5), PI)
 	_plant(Vector3(-hw + 0.5, 0, hd - 0.5), 1.7)
 	_plant(Vector3(hw - 0.5, 0, hd - 0.5), 1.7)
 	_plant(Vector3(hw - 0.5, 0, -hd + 0.5), 1.7)
@@ -919,6 +983,41 @@ func _room_lobby() -> void:
 	_picture(Vector3(hw, 2.0, -1.4), Vector3.LEFT, 1.0, 1.3, Color(0.8, 0.7, 0.5))
 	for x: float in [-3.4, 3.4]:
 		_window(Vector3(x, 2.1, hd), Vector3.FORWARD, 2.2, 1.5)
+
+	_washroom(Vector3(hw - 0.02, 0, 3.7), Vector3.LEFT)
+	# Pendant lamps, a plate dresser and a brass service rail mark the dining wing.
+	_shelf(Vector3(hw - 0.3, 0, -1.0), -PI / 2, 2.75, 2.15, [WHITE, VenueDesign.BRASS, VenueDesign.ENAMEL], WOOD_DARK)
+	for z: float in [-2.7, 0.25, 3.15]:
+		_mb.mat = Tex.S_METAL
+		_mb.add_cylinder(Building._at(Vector3(7.9, 3.0, z)), 0.32, 0.12, 0.23, 14, VenueDesign.BRASS)
+		_box(Vector3(7.9, 3.63, z), Vector3(0.035, 0.81, 0.035), WOOD_DARK)
+	# The east wing is a public dining room. A timber screen leaves two
+	# openings to the lobby. Wait staff serve meals even to day visitors.
+	_rug(Vector3(7.65, 0, 0.5), Vector2(5.35, 9.8), Color("#866047"))
+	for z: float in [-2.7, 0.25, 3.15]:
+		_dining(Vector3(7.9, 0, z), 4)
+	for z: float in [-3.4, -2.65, -1.9, 1.45, 2.2, 2.95]:
+		_box(Vector3(5.55, 1.32, z), Vector3(0.14, 2.64, 0.14), WOOD)
+		_block(Vector3(5.55, 0, z), Vector2(0.14, 0.14))
+	_counter(Vector3(7.8, 0, -hd + 1.65), 0, 3.45, VenueDesign.ENAMEL)
+	_till(Vector3(9.05, 1.05, -hd + 1.65), 0)
+	_add_staff(Vector3(7.8, 0, -hd + 0.82), 0, 1, -2, "Restaurant host")
+	staff.back().key = "restaurant"
+	_caption("THE TERRACE ROOM", Vector3(7.8, 2.5, -hd + 0.07), 3.3, 0, 0.23)
+	# Two furnished ground-floor rooms; the lifts lead to the upper floors.
+	for z: float in [-2.7, 3.0]:
+		_bed(Vector3(-8.65, 0, z), 0, Color("#637d72"))
+		_bench(Vector3(-hw + 0.55, 0, z), PI / 2, 1.25)
+		_place("room", Vector3(-8.65, 0, z), 0, "sleep", Vector3(-7.8, 0, z))
+		_box(Vector3(-6.5, 1.35, z - 1.0), Vector3(0.16, 2.7, 2.1), VenueDesign.PLASTER)
+		_block(Vector3(-6.5, 0, z - 1.0), Vector2(0.16, 2.1))
+	_box(Vector3(-8.7, 1.35, 0.08), Vector3(4.45, 2.7, 0.15), VenueDesign.PLASTER)
+	_block(Vector3(-8.7, 0, 0.08), Vector2(4.45, 0.15))
+	_caption("GUEST ROOMS", Vector3(-8.4, 2.55, -hd + 0.08), 2.5, 0, 0.17)
+	for x: float in [-0.95, 0.0, 0.95]:
+		_place("shelter", Vector3(x, 0, 2.65), PI)
+	_place("rest", Vector3(2.2, 0, -0.17), 0, "sit", Vector3(1.45, 0, 0.38))
+	_place("rest", Vector3(4.08, 0, 1.28), -PI / 2, "sit", Vector3(3.75, 0, 2.6))
 
 
 ## Fossil Lab: benches with bones and microscopes, specimen drawers, a terminal.
@@ -1155,7 +1254,6 @@ func _room_depot() -> void:
 	_drum(Vector3(hw - 1.1, 0, -0.35), Color(0.2, 0.4, 0.66))
 	Building._bench(_mb, Vector3(-hw + 0.5, 0, 0.8), PI * 0.5)
 	_block(Vector3(-hw + 0.5, 0, 0.8), Vector2(0.6, 1.5))
-	_person(Vector3(-hw + 0.55, 0.47, 0.6), PI * 0.5, true)
 	_cabinet(Vector3(1.4, 0, -hd + 0.28), 0.0, 1.6, 1.9, Color(0.2, 0.4, 0.66), 3, 0.5)
 	_picture(Vector3(-hw, 1.9, -1.2), Vector3.RIGHT, 0.8, 0.8, Color(0.2, 0.45, 0.75), Tex.SIGN_BUS)
 	_add_staff(Vector3(-0.2, 0, -hd + 1.8), PI * 0.9)
@@ -1248,7 +1346,6 @@ func _room_office() -> void:
 	_box(Vector3(-0.3, 1.07, -0.15), Vector3(0.24, 0.02, 0.32), PAPER)
 	_desk(Vector3(-1.9, 0, -hd + 0.8), 0.0, WOOD, 2)
 	_chair(Vector3(-1.9, 0, -hd + 0.25), 0.0)
-	_person(Vector3(-1.9, 0.47, -hd + 0.3), 0.0, true)
 	_cabinet(Vector3(0.4, 0, -hd + 0.3), 0.0, 1.0, 1.4, Color(0.6, 0.62, 0.64), 2, 0.55)
 	_cabinet(Vector3(1.5, 0, -hd + 0.3), 0.0, 1.0, 1.4, Color(0.6, 0.62, 0.64), 2, 0.55)
 	# Lost property: hats, a bag, a toy.

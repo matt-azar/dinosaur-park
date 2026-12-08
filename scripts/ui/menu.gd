@@ -5,8 +5,20 @@ extends CanvasLayer
 ## The game is paused while it is open.
 
 var _root: Control
-var _slot_labels := {}
-var _slot_loads := {}
+## The Game tab's line about this park's own save, and its one-click button.
+var _current_label: Label
+var _current_save: Button
+## The saves window ("save": New Save or overwrite; "open": load), a panel
+## over the menu; on the title the list is the Load tab itself (_title_list).
+var _browser: Control
+var _browser_mode := ""
+var _browser_title: Label
+var _browser_new: HBoxContainer
+var _browser_name: LineEdit
+var _browser_list: VBoxContainer
+var _title_list: VBoxContainer
+## The button that asked "click again": "over:SLOT", "delete:SLOT", "load:SLOT".
+var _armed := ""
 var _speed_before := 1.0
 var _new_armed := false
 var _new_button: Button
@@ -77,31 +89,28 @@ func _tab(tabs: TabContainer, name: String) -> VBoxContainer:
 
 
 func _build_game_tab(col: VBoxContainer) -> void:
-	_heading(col, "Saved parks  (in the park, F5 quick-saves and F9 quick-loads)" if title_mode else "Save and load  (F5 quick-saves, F9 quick-loads)")
-	for slot in SaveSystem.SLOTS:
-		var row := HBoxContainer.new()
-		col.add_child(row)
-		var l := Label.new()
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-		_slot_labels[slot] = l
-		if not title_mode:
-			_button(row, "Save", func() -> void:
-				SaveSystem.save(slot)
-				_refresh())
-		_slot_loads[slot] = _button(row, "Load", func() -> void:
-			var data := SaveSystem.read(slot)
-			if data.is_empty():
-				Game.post("No saved park in that slot.", "warn")
-				return
-			close()
-			Game.pending_load = data
-			if title_mode:
-				Title.start(get_tree())
-			else:
-				Loading.reload(get_tree()))
 	if title_mode:
+		_heading(col, "Saved parks, the newest first  (in the park, F5 quick-saves and F9 quick-loads)")
+		_title_list = VBoxContainer.new()
+		_title_list.add_theme_constant_override("separation", 6)
+		col.add_child(_title_list)
 		return
+	_heading(col, "Save and load  (F5 quick-saves, F9 quick-loads)")
+	var row := HBoxContainer.new()
+	col.add_child(row)
+	_current_label = Label.new()
+	_current_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_current_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row.add_child(_current_label)
+	_current_save = _button(row, "Save", func() -> void:
+		SaveSystem.save_current()
+		_refresh())
+	_current_save.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var both := HBoxContainer.new()
+	col.add_child(both)
+	_button(both, "Save as...", func() -> void: open_browser("save")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(both, "Open...", func() -> void: open_browser("open")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_build_browser()
 	_heading(col, "New park")
 	_option(col, "Island size", Game.MAP_SIZE_NAMES, Settings.map_size, func(i: int) -> void: Settings.set_value("map_size", i))
 	_new_button = _button(col, "New park", func() -> void:
@@ -120,6 +129,156 @@ func _build_game_tab(col: VBoxContainer) -> void:
 			_quit_armed = true
 			_quit_button.text = "Click again to leave this park (save it first)")
 	_button(col, "Quit to desktop", func() -> void: get_tree().quit())
+
+
+# --- Saves -----------------------------------------------------------------------
+
+func _build_browser() -> void:
+	_browser = Control.new()
+	_browser.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_browser.visible = false
+	_root.add_child(_browser)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_browser.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_browser.add_child(center)
+	var panel := PanelContainer.new()
+	center.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	panel.add_child(col)
+	_browser_title = Label.new()
+	_browser_title.add_theme_font_size_override("font_size", 22)
+	_browser_title.add_theme_color_override("font_color", Hud.ACCENT)
+	_browser_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(_browser_title)
+	_browser_new = HBoxContainer.new()
+	col.add_child(_browser_new)
+	_browser_name = LineEdit.new()
+	_browser_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_browser_name.max_length = 40
+	_browser_name.text_submitted.connect(func(_t: String) -> void: _save_new())
+	_browser_new.add_child(_browser_name)
+	_button(_browser_new, "New Save", _save_new)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(580, 420)
+	col.add_child(scroll)
+	_browser_list = VBoxContainer.new()
+	_browser_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_browser_list.add_theme_constant_override("separation", 6)
+	scroll.add_child(_browser_list)
+	_button(col, "Back", close_browser)
+
+
+func open_browser(mode: String) -> void:
+	_browser_mode = mode
+	_armed = ""
+	_browser_title.text = "Save park" if mode == "save" else "Open park"
+	_browser_new.visible = mode == "save"
+	_browser_name.text = ""
+	_browser_name.placeholder_text = "Name for a new save (%s)" % SaveSystem.free_name(_park_name())
+	_fill_saves()
+	_browser.visible = true
+	Audio.ui("ui_open")
+
+
+func close_browser() -> void:
+	if _browser == null or not _browser.visible:
+		return
+	_browser.visible = false
+	_browser_name.release_focus()
+	_refresh()
+
+
+func browser_open() -> bool:
+	return _browser != null and _browser.visible
+
+
+## The name this park's save has ("" if it has none yet).
+func _park_name() -> String:
+	return SaveSystem.name_of(SaveSystem.current) if SaveSystem.current != "" and SaveSystem.exists(SaveSystem.current) else ""
+
+
+func _save_new() -> void:
+	var name := _browser_name.text.strip_edges()
+	if SaveSystem.save_new(name if name != "" else _park_name()) != "":
+		close_browser()
+
+
+## One row per save, the newest first, in the saves window or on the title's
+## Load tab. A button that destroys something (overwrite, delete, or in the
+## park loading over it) asks for a second click.
+func _fill_saves() -> void:
+	var box := _title_list if title_mode else _browser_list
+	var mode := "open" if title_mode else _browser_mode
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+	var saves := SaveSystem.list()
+	if saves.is_empty():
+		_heading(box, "No saved parks yet.")
+	for h: Dictionary in saves:
+		var slot := String(h["slot"])
+		var panel := PanelContainer.new()
+		box.add_child(panel)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		panel.add_child(row)
+		var text := VBoxContainer.new()
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.add_theme_constant_override("separation", 0)
+		row.add_child(text)
+		var name := Label.new()
+		name.text = String(h["name"]) + ("  (this park)" if slot == SaveSystem.current and not title_mode else "")
+		name.add_theme_color_override("font_color", Hud.ACCENT)
+		name.clip_text = true
+		text.add_child(name)
+		var sub := Label.new()
+		sub.text = "%s  -  %s" % [h["summary"], SaveSystem.when(int(h["saved_at"]))] if h["ok"] else "Made by a newer version of the game"
+		sub.modulate = Color(0.75, 0.78, 0.75)
+		sub.add_theme_font_size_override("font_size", 14)
+		sub.clip_text = true
+		text.add_child(sub)
+		if mode == "save":
+			_armed_button(row, "Overwrite", "Click again to overwrite", "over:" + slot, func() -> void:
+				if SaveSystem.save(slot):
+					close_browser())
+		else:
+			var b := _armed_button(row, "Load", "Click again to leave this park", "load:" + slot, func() -> void: _load(slot), not title_mode)
+			b.disabled = not h["ok"]
+		_armed_button(row, "Delete", "Click again to delete", "delete:" + slot, func() -> void:
+			SaveSystem.delete(slot)
+			_armed = ""
+			_fill_saves())
+
+
+## A button that acts at once, or (`confirm`) on the second click.
+func _armed_button(parent: Node, text: String, sure: String, key: String, cb: Callable, confirm := true) -> Button:
+	var b := _button(parent, sure if _armed == key else text, func() -> void:
+		if confirm and _armed != key:
+			_armed = key
+			_fill_saves.call_deferred()
+		else:
+			cb.call())
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return b
+
+
+func _load(slot: String) -> void:
+	var data := SaveSystem.read(slot)
+	if data.is_empty():
+		Game.post("That save could not be read.", "warn")
+		return
+	close()
+	Game.pending_load = data
+	if title_mode:
+		Title.start(get_tree())
+	else:
+		Loading.reload(get_tree())
 
 
 # --- Sandbox -------------------------------------------------------------------
@@ -287,7 +446,7 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.   N: park manager's advice.",
 		"Tool hotkeys: %s." % BuildTool.hotkey_help(),
 		"Tab: walk the park yourself (third person, then first person, then back).",
-		"Walking: WASD to move, R to switch between walking and running (Shift runs while held), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. A chat cheers a guest up for the day and spurs staff on for a while.",
+		"Walking: WASD to move, R to switch between walking and running (Shift runs while held), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. Walk into water to wade, and swim where it is too deep to stand. Hold Alt to free the mouse and click advice, buttons and windows (the same when driving, flying and indoors); let go to look round again. A chat cheers a guest up for the day and spurs staff on for a while.",
 		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out; the driver goes on with the job.",
 		"Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, C or Ctrl: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out; the pilot flies it home. The pilot points out calls as they come in: do them yourself, or press H and the pilot flies that one.",
 		"Doing the job yourself (F, when the prompt offers it): from the helicopter dart a dinosaur below, hover low over a sleeping one to sling it and set it down elsewhere, land by a guest who has collapsed to take him aboard and land by a First Aid Clinic to hand him over. Ranger jeep: dart, treat, load and let out dinosaurs. Maintenance truck: mend fences and fix buildings. Bus: stop at a Bus Stop to open the doors. Safari jeep: take guests aboard and let them off at its station. Paramedic's buggy: treat a guest or drive him to the clinic. Each costs what the crew's work costs.",
@@ -329,6 +488,7 @@ func open(tab := -1) -> void:
 func close() -> void:
 	if not is_open():
 		return
+	close_browser()
 	_root.visible = false
 	Audio.ui("ui_close")
 	if not title_mode:
@@ -337,15 +497,27 @@ func close() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if is_open() and event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_ESCAPE:
-		close()
+		if browser_open():
+			close_browser()
+		else:
+			close()
 		get_viewport().set_input_as_handled()
 
 
 func _refresh() -> void:
-	for slot: String in _slot_labels:
-		var info := SaveSystem.info(slot)
-		(_slot_labels[slot] as Label).text = "%s: %s" % [SaveSystem.slot_name(slot), info if info != "" else "empty"]
-		(_slot_loads[slot] as Button).disabled = title_mode and info == ""
+	_armed = ""
+	if title_mode:
+		_fill_saves()
+		return
+	var h := SaveSystem.head(SaveSystem.current) if SaveSystem.current != "" else {}
+	if h.is_empty():
+		_current_label.text = "This park has not been saved yet."
+		_current_save.text = "Save"
+		_current_save.tooltip_text = "Saves this park as a new save."
+	else:
+		_current_label.text = "%s\n%s  -  saved %s" % [h["name"], h["summary"], SaveSystem.when(int(h["saved_at"])).to_lower()]
+		_current_save.text = "Save"
+		_current_save.tooltip_text = "Saves over \"%s\" with the park as it is now." % h["name"]
 
 
 func _heading(parent: Node, text: String) -> void:

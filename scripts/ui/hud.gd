@@ -23,12 +23,12 @@ var _money: Button
 var _clock: Label
 var _guests: Button
 var _rating: Button
-var _goal: Button
 var _fps: Label
 var _speed_buttons: Array[Button] = []
 var _dock: Dictionary = {}          # window kind -> IconButton
 var _hint: Label
 var _hint_panel: PanelContainer
+var _food_style: OptionButton
 var _flyout: PanelContainer
 var _items: HFlowContainer
 var _cat_buttons: Array[Button] = []
@@ -58,6 +58,7 @@ const ADVICE_FACE := 40.0
 ## How solid an advice card is until the mouse is on it.
 const ADVICE_QUIET := 0.82
 var _advice: VBoxContainer
+var _advice_hint: Label
 var _welcome: CenterContainer   # the welcome to a new park (show_welcome)
 var _welcome_speed := 1.0
 var _info: PanelContainer
@@ -125,6 +126,15 @@ func _ready() -> void:
 	_advice.offset_bottom = -64
 	_advice.add_theme_constant_override("separation", 4)
 	_root.add_child(_advice)
+	# Walking, the mouse steers the view: say how to reach the cards.
+	_advice_hint = Label.new()
+	_advice_hint.text = "Hold Alt to use the mouse"
+	_advice_hint.add_theme_font_size_override("font_size", 13)
+	_advice_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_advice_hint.add_theme_constant_override("outline_size", 4)
+	_advice_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_advice_hint.visible = false
+	_root.add_child(_advice_hint)
 	Game.message_posted.connect(_on_message)
 	Game.action_message_posted.connect(_on_action_message)
 	Game.manager.show_requested.connect(_show_advice)
@@ -184,14 +194,14 @@ func set_walking(on: bool) -> void:
 	_crosshair.visible = on and rig.mode == "first"
 	_walk_box.visible = on
 	if started:
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. F beside a vehicle: drive it yourself; E beside the helicopter on its pad: fly it; E at a building: go inside.")
+		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. F beside a vehicle: drive it yourself; E beside the helicopter on its pad: fly it; E at a building: go inside. Hold Alt to free the mouse and click what is on the screen.")
 
 
 func _update_walk() -> void:
 	if not _walk_box.visible or Game.player == null:
 		return
 	var pl := Game.player
-	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep"
+	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep" and not rig.cursor_free()
 	_walk_reply.text = pl.reply
 	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != ""
 	var t := pl.target()
@@ -199,7 +209,7 @@ func _update_walk() -> void:
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
 	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
 	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
-		("Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside"] else "",
+		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
 		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
 
@@ -291,14 +301,6 @@ func _build_status(root: Control) -> void:
 	_clock.mouse_filter = Control.MOUSE_FILTER_STOP
 	_guests = _button(row, "", func() -> void: _toggle_window("park"), "")
 	_rating = _button(row, "", func() -> void: _toggle_window("feedback"), "Park rating. Click to see why guests rate the park the way they do.")
-	_goal = _button(col, "", func() -> void: _toggle_window("goals"), "Your next objective. Click for all of them.")
-	_goal.flat = true
-	_goal.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_goal.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_goal.add_theme_font_size_override("font_size", 14)
-	_goal.add_theme_color_override("font_color", Color(0.95, 0.96, 0.9))
-	_goal.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	_goal.add_theme_constant_override("outline_size", 5)
 
 
 # --- Management dock (left) -------------------------------------------------
@@ -439,6 +441,16 @@ func _build_bottom(root: Control) -> void:
 	col.add_child(_hint_panel)
 	_hint = _label(_hint_panel)
 	_hint.add_theme_font_size_override("font_size", 14)
+	_food_style = OptionButton.new()
+	_food_style.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_food_style.tooltip_text = "Choose the kitchen and exterior for the next building."
+	for key: String in VenueDesign.THEMES:
+		_food_style.add_item(VenueDesign.THEMES[key].name)
+		_food_style.set_item_metadata(_food_style.item_count - 1, key)
+	_food_style.item_selected.connect(func(index: int) -> void:
+		build_tool.food_theme = String(_food_style.get_item_metadata(index)))
+	_food_style.hide()
+	col.add_child(_food_style)
 	_flyout = PanelContainer.new()
 	_flyout.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(_flyout)
@@ -536,6 +548,7 @@ func _refresh_locks() -> void:
 
 ## Keeps the menu in step when the tool changes by hotkey, Escape or the game.
 func _on_tool_changed(tool: String) -> void:
+	_food_style.visible = tool == "building" and VenueDesign.themed(build_tool.arg)
 	if _syncing:
 		return
 	for i in _categories.size():
@@ -873,13 +886,19 @@ func _fill_staff(body: VBoxContainer) -> void:
 
 
 func _fill_goals(body: VBoxContainer) -> void:
+	# Goals live here only: nothing about them stays on the screen.
 	if Game.exercise != null:
+		_text(body, Game.exercise.goal_line(), WARN)
 		for line: Array in Game.exercise.progress_lines():
 			_text(body, String(line[0]), GOOD if line[1] else Color.WHITE)
 		return
+	var current := true
 	for o in Game.OBJECTIVES:
 		var done := Game.events.objective_done(o["id"])
-		_text(body, "%s %s%s" % ["[done]" if done else "-", o["text"], reward_text(o)], GOOD if done else Color.WHITE)
+		var mark := "[done]" if done else ("Now:" if current else "-")
+		_text(body, "%s %s%s" % [mark, o["text"], reward_text(o)], GOOD if done else (WARN if current else Color.WHITE))
+		if not done:
+			current = false
 
 
 ## Everything posted this session, newest first; what the staff handled
@@ -1662,7 +1681,6 @@ func _process(delta: float) -> void:
 	_slow_t -= delta
 	if _slow_t <= 0.0:
 		_slow_t = 1.0
-		_update_goal_line()
 		_update_badges()
 		_drop_stale_messages()
 		_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
@@ -1673,17 +1691,6 @@ func _process(delta: float) -> void:
 ## "  ($3,000)", or nothing for an objective without a reward.
 static func reward_text(o: Dictionary) -> String:
 	return "  ($%s)" % thousands(int(o["reward"])) if int(o["reward"]) > 0 else ""
-
-
-func _update_goal_line() -> void:
-	if Game.exercise != null:
-		_goal.text = Game.exercise.goal_line()
-		return
-	for o in Game.OBJECTIVES:
-		if not Game.events.objective_done(o["id"]):
-			_goal.text = "Goal: %s%s" % [o["text"], reward_text(o)]
-			return
-	_goal.text = "All objectives complete!"
 
 
 ## Red counts on the dock for things that need the player.
@@ -2040,6 +2047,12 @@ func _place_advice() -> void:
 	_advice.offset_left = ADVICE_LEFT
 	_advice.offset_bottom = floor_y - _root.size.y
 	_advice.offset_top = _advice.offset_bottom - h
+	var cards := 0
+	for c in _advice.get_children():
+		if not c.is_queued_for_deletion() and c.has_meta("more"):
+			cards += 1
+	_advice_hint.visible = cards > 0 and _advice.visible and rig != null and rig.walking() and not rig.cursor_free()
+	_advice_hint.position = Vector2(ADVICE_LEFT + 4.0, floor_y - h - 22.0)
 
 
 ## Removes messages with buttons whose advice has been dealt with.

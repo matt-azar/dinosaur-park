@@ -37,6 +37,7 @@ var _leg_slides: Array = []  # [bone, walk track, run track, rest position]: the
 var _walk_cadence := 1.0
 var _body_rest := Vector3.ZERO
 var _hip := 2.5
+var _head_y := 2.0
 var _graze_pitch := 0.5
 var _phase := 0.0
 var _stride := 0.0  # 0 standing as modelled .. 1 walking
@@ -113,6 +114,7 @@ func build(_species: String, data: Dictionary, variant: int) -> void:
 	var tag := "L" if _biped else "hind_L"
 	var hip_y := _skel.get_bone_global_rest(_skel.find_bone("thigh_" + tag)).origin.y
 	_hip = hip_y
+	_head_y = _skel.get_bone_global_rest(_head).origin.y
 	# During stance the planted foot travels twice the leg's swing radius.
 	var walk_stride := 2.0 * hip_y * sin(0.36) / 0.63
 	_walk_cadence = float(data["walk_speed"]) / (float(data["scale"]) * walk_stride)
@@ -175,6 +177,11 @@ static func _material(model: String, variant: int, shared: Dictionary) -> Shader
 	m.set_shader_parameter("tint", tint)
 	_shared[key] = m
 	return m
+
+
+## Height of the head above the ground as it stands, metres.
+func head_height() -> float:
+	return _head_y * _size
 
 
 func set_size(s: float) -> void:

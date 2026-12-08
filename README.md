@@ -47,6 +47,7 @@ After that, lay a path from the gate and the guests start to arrive.
 ## Running the park
 
 - **Building.** The bar along the bottom has the build categories: Terrain (with trees and rocks), Paths, Roads (with the bus buildings), Amenities (with the shops), Attractions, Operations and Staff.
+- **Food and lodging.** Choose Juniper Grill, Tidewater Café or Orchard Kitchen when placing a food stand or restaurant. In walk mode, E orders at a stand and F steps inside. The resort’s Terrace Room serves day guests and overnight guests. You can see the guests who are eating, visiting an exhibit or using a room. [See the buildings and interiors in-game](docs/park-venues.jpg).
 - **Dinosaurs.** Eight species, from Edmontosaurus to Tyrannosaurus. Dig teams bring fossils from the dig sites, Fossil Labs decode them, and Paula's studies open new sites and new species. The top predators need high-security fence. This is the long climb of the game.
 - **Guests.** They come in parties of families, couples and friends, each with needs, money and opinions. They walk only so far in a day, so keep food, drink, restrooms and benches close, and give a big park a bus network. The Feedback window says what they think and what to do about it.
 - **Staff.** Rangers, mechanics, cleaners, landscapers, paramedics and guest services. The Staff window sets how many of each you employ.

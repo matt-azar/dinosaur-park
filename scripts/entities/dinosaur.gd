@@ -4,15 +4,15 @@ extends Node3D
 ## what it does with the rest of the day.
 
 enum State { IDLE, WANDER, TO_FOOD, EAT, TO_WATER, DRINK, HUNT, FLEE, RAMPAGE, SLEEP, DEAD,
-	TO_REST, DOZE, WATCH, FOLLOW, GREET, PATROL, INVESTIGATE, TO_SWIM, SWIM, FISH, RETURN_BANK }
+	TO_REST, DOZE, WATCH, FOLLOW, GREET, PATROL, INVESTIGATE, TO_SWIM, SWIM, FISH, RETURN_BANK, WADE }
 const STATE_NAMES: Array[String] = [
 	"Resting", "Exploring", "Going to eat", "Eating", "Going to drink",
 	"Drinking", "Hunting", "Fleeing", "Attacking a fence", "Tranquilized", "Dead",
 	"Returning to its resting spot", "Dozing", "Keeping watch", "Following",
-	"Exchanging calls", "Patrolling", "Investigating the ground", "Heading to the water", "Swimming", "Catching fish", "Swimming to shore",
+	"Exchanging calls", "Patrolling", "Investigating the ground", "Heading to the water", "Swimming", "Catching fish", "Swimming to shore", "Wading",
 ]
 
-var water_habitat: SpinoWater
+var water_habitat: WaterHabitat
 var routine: DinoRoutine
 var species := ""
 var data: Dictionary = {}
@@ -67,8 +67,8 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	data = Game.SPECIES[sp]
 	number = num
 	routine = DinoRoutine.new(self)
-	if sp == "spinosaurus":
-		water_habitat = SpinoWater.new()
+	water_habitat = WaterHabitat.new()
+	water_habitat.swims = bool(data.get("aquatic", false))
 	display_name = "%s #%d" % [data["name"], num]
 	variant = num % DinoModel.VARIANTS
 	genome = genome_value
@@ -89,7 +89,7 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 
 func to_dict() -> Dictionary:
 	return {
-		"swim_bank": [water_habitat.bank.x, water_habitat.bank.y] if water_habitat != null else [],
+		"swim_bank": [water_habitat.bank.x, water_habitat.bank.y],
 		"species": species, "number": number, "x": position.x, "z": position.z, "heading": _heading,
 		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health,
 		"growth": growth, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
@@ -112,10 +112,9 @@ func load_dict(d: Dictionary) -> void:
 	sick = bool(d.get("sick", false))
 	var h: Array = d.get("home", [-1, -1])
 	home_cell = Vector2i(int(h[0]), int(h[1]))
-	if water_habitat != null:
-		var shore: Array = d.get("swim_bank", [])
-		if shore.size() == 2:
-			water_habitat.bank = Vector2i(int(shore[0]), int(shore[1]))
+	var shore: Array = d.get("swim_bank", [])
+	if shore.size() == 2:
+		water_habitat.bank = Vector2i(int(shore[0]), int(shore[1]))
 	if bool(d.get("dead", false)):
 		dead = true
 		state = State.DEAD
@@ -181,12 +180,34 @@ func cell() -> Vector2i:
 
 
 func exhibit_region() -> int:
-	if water_habitat != null and Game.map.is_water(cell()):
+	if _in_water():
 		return Game.map.region_of(water_habitat.bank)
 	return Game.map.region_of(cell())
 
 
+## Standing or swimming in open water (not up on a bridge).
+func _in_water() -> bool:
+	var c := cell()
+	return Game.map.is_water(c) and not Game.map.is_bridge(c)
+
+
+## Swimmers: only species with `"aquatic"`.
+func swims() -> bool:
+	return water_habitat.swims
+
+
+## The deepest water it will walk into, metres: up to its chin.
+func wade_depth() -> float:
+	return model.head_height() * 0.8
+
+
 func state_name() -> String:
+	if water_habitat.mode == "wade":
+		match state:
+			State.TO_SWIM:
+				return "Going for a wade"
+			State.RETURN_BANK:
+				return "Wading to the bank"
 	if state in [State.FOLLOW, State.GREET] and is_instance_valid(routine.partner):
 		var verb := "Following" if state == State.FOLLOW else "Exchanging calls with"
 		return "%s %s" % [verb, routine.partner.display_name]
@@ -255,19 +276,31 @@ func _process(delta: float) -> void:
 		model.animate(dt, 0.0, false, 0.0, true)
 		position.y = _surface_height()
 		return
-	if water_habitat != null:
-		water_habitat.cooldown = maxf(0.0, water_habitat.cooldown - dt)
-		if Game.map.is_water(cell()) and state not in [State.SWIM, State.FISH, State.RETURN_BANK]:
-			state = State.RETURN_BANK
-			water_habitat.path.clear()
-		if state in [State.TO_SWIM, State.SWIM, State.FISH, State.RETURN_BANK]:
-			water_habitat.step(self, dt)
-			position.y = _surface_height()
-			var wet := Game.map.is_water(cell())
-			model.animate(dt, 0.0 if wet else _speed / float(data["walk_speed"]), state == State.FISH, 0.0, false,
+	water_habitat.cooldown = maxf(0.0, water_habitat.cooldown - dt)
+	if _in_water() and state not in [State.SWIM, State.FISH, State.RETURN_BANK, State.WADE]:
+		# Woke up or was set down in the water: make for the bank.
+		state = State.RETURN_BANK
+		water_habitat.path.clear()
+		if water_habitat.mode == "":
+			water_habitat.mode = "swim" if swims() else "wade"
+			water_habitat._home = Game.map.region_of(home_cell)
+	if state in [State.TO_SWIM, State.SWIM, State.FISH, State.RETURN_BANK, State.WADE]:
+		water_habitat.step(self, dt)
+		position.y = _surface_height()
+		var wet := _in_water()
+		var walk_f := _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"])))
+		if water_habitat.mode == "swim" or state == State.FISH:
+			model.animate(dt, 0.0 if wet else walk_f, state == State.FISH, 0.0, false,
 				DinoModel.Attention.SWIM if wet else DinoModel.Attention.NEUTRAL)
 			model.fishing_pose(_timer if state == State.FISH else -1.0)
-			return
+		else:
+			# Wading: it walks on the bed, and now and then lowers its head to drink.
+			model.animate(dt, walk_f, wet and _speed < 0.05 and fmod(water_habitat._float, 6.0) > 3.5 and Game.WATER_LEVEL - position.y < wade_depth() * 0.5, 0.0, false)
+			_fx_t -= dt
+			if wet and _speed > 0.3 and _fx_t <= 0.0 and Game.fx != null:
+				_fx_t = 0.55
+				Game.fx.splash(Vector3(position.x, Game.WATER_LEVEL, position.z), size() * maxf(0.7, float(data["bulk"])) * 0.6)
+		return
 	_think -= dt
 	if _think <= 0.0:
 		_think = randf_range(0.5, 0.9)
@@ -304,10 +337,13 @@ func _process(delta: float) -> void:
 
 
 func _surface_height() -> float:
+	if not _in_water():
+		return Game.map.road_y(position.x, position.z)
 	var ground := Game.terrain.height_at(position.x, position.z)
-	if water_habitat != null and Game.map.is_water(cell()):
+	if swims() and water_habitat.mode != "wade":
 		return maxf(ground, Game.WATER_LEVEL - 1.5 * size())
-	return ground
+	# A wader stands on the bed, never deeper than its chin.
+	return maxf(ground, Game.WATER_LEVEL - wade_depth())
 
 
 func remove() -> void:
@@ -377,6 +413,8 @@ func _compute_comfort() -> float:
 	var c := 1.0
 	var needed := int(data["space"]) * (others + 1)
 	var room := map.region_size(r)
+	# Swimmers live in their pool as much as on the land round it.
+	room += swim_area(r)
 	if room < needed:
 		c -= 0.45 * (1.0 - float(room) / needed)
 		notes.append("Enclosure too small or crowded")
@@ -399,12 +437,14 @@ func _compute_comfort() -> float:
 	if predators > 0 and not is_carnivore():
 		c -= 0.35
 		notes.append("Predators in its enclosure")
-	if water_habitat != null:
-		water_habitat.survey(r)
-		var area := water_habitat.parent.size()
-		if area < SpinoWater.REQUIRED:
-			c -= 0.75 * (1.0 - float(area) / SpinoWater.REQUIRED)
-			notes.append("Needs more enclosed swimming water (%d / %d m²)" % [area * 4, SpinoWater.REQUIRED * 4])
+	if swims():
+		var area := swim_area(r)
+		if area < WaterHabitat.REQUIRED:
+			c -= 0.75 * (1.0 - float(area) / WaterHabitat.REQUIRED)
+			notes.append("Needs more enclosed swimming water (%d / %d m²)" % [area * 4, WaterHabitat.REQUIRED * 4])
+		elif area < WaterHabitat.LIKED:
+			c -= 0.15 * (1.0 - float(area - WaterHabitat.REQUIRED) / (WaterHabitat.LIKED - WaterHabitat.REQUIRED))
+			notes.append("Would like more swimming water (%d / %d m²)" % [area * 4, WaterHabitat.LIKED * 4])
 	elif not has_water():
 		c -= 0.1
 		notes.append("No water to drink in its enclosure")
@@ -450,8 +490,7 @@ func tranquilize(duration: float) -> void:
 	if dead:
 		return
 	state = State.SLEEP
-	if water_habitat != null:
-		model.fishing_pose(-1.0)
+	model.fishing_pose(-1.0)
 	sleep_left = maxf(sleep_left, duration)
 	_route.clear()
 	_speed = 0.0
@@ -518,7 +557,7 @@ func _decide() -> void:
 	if needs_high_fence() and growth > 0.6 and randf() < 1.0 / 340.0 and in_weak_pen() and _start_rampage(true):
 		return
 	if state == State.IDLE:
-		if water_habitat != null and randf() < 0.55 and water_habitat.start(self):
+		if randf() < water_chance() and water_habitat.start(self):
 			return
 		_look = Vector3.INF
 		routine.choose()
@@ -529,7 +568,7 @@ func _go_eat(prefer_browse := false) -> bool:
 	var my_r := map.region_of(cell())
 	if my_r < 0:
 		return false
-	if water_habitat != null and water_habitat.start(self):
+	if swims() and water_habitat.start(self):
 		return true
 	if is_carnivore():
 		var carc := _find_carcass(my_r)
@@ -596,9 +635,31 @@ func _go_browse(r: int) -> bool:
 	return true
 
 
+## Cells of swimming water enclosed in exhibit `r` (swimmers only).
+func swim_area(r: int) -> int:
+	if not swims():
+		return 0
+	water_habitat.survey(r)
+	return water_habitat.parent.size()
+
+
+## How likely an idle moment is spent going into the water: swimmers most of
+## the time, the rest now and then (species data `"wade"`), more in the
+## midday heat and when a little thirsty.
+func water_chance() -> float:
+	if swims():
+		return 0.65
+	var p := float(data.get("wade", 0.07))
+	if Game.day_time > 0.36 and Game.day_time < 0.62:
+		p *= 1.6
+	if thirst > 0.3:
+		p *= 1.5
+	return p if growth > 0.3 else 0.0
+
+
 ## Whether there is water this animal can reach from where it stands.
 func has_water() -> bool:
-	if water_habitat != null and Game.map.is_water(cell()):
+	if _in_water():
 		return true
 	var r := Game.map.region_of(cell())
 	return r >= 0 and not (Game.map.region_shore.get(r, PackedInt32Array()) as PackedInt32Array).is_empty()
@@ -1106,7 +1167,7 @@ func _move(dt: float) -> void:
 		else:
 			_speed = 0.0
 			_route.clear()
-	position.y = Game.terrain.height_at(position.x, position.z)
+	position.y = map.road_y(position.x, position.z)
 	rotation.y = _heading
 
 

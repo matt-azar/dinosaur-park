@@ -269,4 +269,10 @@ func _check_objectives() -> void:
 			# The opening has its own message; nothing to say in a park loaded already open.
 			continue
 		Game.earn(int(o["reward"]), "Rewards")
-		Game.post("Objective complete: %s. Reward $%d." % [o["text"], o["reward"]], "good")
+		# The goal line is no longer on the screen: say what comes next here.
+		var next := ""
+		for n in Game.OBJECTIVES:
+			if not completed.has(n["id"]):
+				next = " Next goal: %s." % n["text"]
+				break
+		Game.post("Objective complete: %s. Reward $%d.%s" % [o["text"], o["reward"], next], "good")

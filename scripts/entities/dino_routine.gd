@@ -114,6 +114,8 @@ func _seek_bed() -> bool:
 			if map.region_of(c) != r:
 				continue
 			var score := map.tree_fraction(c, 2) + randf() * 0.12
+			if animal.swims() and _by_water(c):
+				score += 0.6   # swimmers sleep on the bank
 			if score > best:
 				best = score
 				bed = c
@@ -124,6 +126,14 @@ func _seek_bed() -> bool:
 		animal.state = Dinosaur.State.TO_REST
 		return true
 	bed = ParkMap.NO_CELL
+	return false
+
+
+func _by_water(c: Vector2i) -> bool:
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
+			if Game.map.is_water(c + Vector2i(dx, dz)):
+				return true
 	return false
 
 

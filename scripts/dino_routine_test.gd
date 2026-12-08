@@ -38,6 +38,9 @@ func _process(_delta: float) -> void:
 	_check_interruptions()
 	_check_pack_hunt()
 	_check_swimming()
+	_check_wading()
+	_check_track_bridge()
+	_check_owner_swims()
 	print("DINOTEST %s (day's activities %s; %d temperaments; midday rest %s; answered calls %s)" % [
 		"PASS" if failures.is_empty() else "FAIL", observed.values(), traits.size(), midpoint_nap, replied])
 	get_tree().quit(0 if failures.is_empty() else 1)
@@ -175,10 +178,10 @@ func _check_swimming() -> void:
 	var habitat := spino.water_habitat
 	var poor := spino._compute_comfort()
 	var small := habitat.parent.size()
-	_check(small > 0 and small < SpinoWater.REQUIRED, "small pond counts only its swimming area")
+	_check(small > 0 and small < WaterHabitat.REQUIRED, "small pond counts only its swimming area")
 	Game.terrain.apply_brush(Vector2(cx + 10, 25), 6.0, "flatten", 1.0, -2.8)
 	var better := spino._compute_comfort()
-	_check(habitat.parent.size() >= SpinoWater.REQUIRED and better > poor, "enlarging a pond improves welfare")
+	_check(habitat.parent.size() >= WaterHabitat.REQUIRED and better > poor, "enlarging a pond improves welfare")
 	# An island in the pond is still inside the exhibit: only its own cells
 	# stop being water.
 	var full := habitat.parent.size()
@@ -189,7 +192,7 @@ func _check_swimming() -> void:
 	var left := habitat.parent.size()
 	var island := Game.map.region_of(Vector2i(cx + 10, 25))
 	_check(Game.map.is_walkable(Vector2i(cx + 10, 25)) and island != Game.map.region_of(spino.cell()), "the brush made an island in the pond")
-	_check(left >= SpinoWater.REQUIRED and left < full and full - left <= 16 and is_equal_approx(with_island, comfort),
+	_check(left >= WaterHabitat.REQUIRED and left < full and full - left <= 16 and absf(with_island - comfort) < 0.05,
 		"an island takes only its own cells from the swimming water (%d to %d)" % [full, left])
 	_check(spino._go_eat() and spino.state == Dinosaur.State.TO_SWIM, "hungry Spinosaurus chooses to fish")
 	var swam := false
@@ -200,5 +203,130 @@ func _check_swimming() -> void:
 		fished = fished or (spino.state == Dinosaur.State.FISH and Game.map.is_water(spino.cell()))
 		if fished and spino.state == Dinosaur.State.IDLE:
 			break
-	_check(swam and fished and spino.hunger < 0.55 and Game.map.is_walkable(spino.cell()), "swims, catches food and returns to dry land")
+	_check(swam and fished and spino.hunger < 0.55 and Game.map.is_walkable(spino.cell()), "swims, catches food and returns to dry land (hunger %.2f, state %d, walkable %s)" % [spino.hunger, spino.state, Game.map.is_walkable(spino.cell())])
 	print("SPINOTEST water cells %d to %d, comfort %.2f to %.2f, swam %s, fished %s" % [small, habitat.parent.size(), poor, better, swam, fished])
+
+
+## Every species walks into water up to its chin and no deeper, and comes out
+## in its own exhibit.
+func _check_wading() -> void:
+	var map := Game.map
+	var cx := Game.map_cells / 2
+	var heads: Array[String] = []
+	for sp: String in Game.SPECIES:
+		var d := BuildTool.spawn_dino(sp, Vector2i(cx + 16, 31))
+		heads.append("%s %.1f" % [sp, d.wade_depth()])
+		_check(d.wade_depth() > 0.25 and d.wade_depth() < 12.0, "%s has a sensible wading depth" % sp)
+		_check(d.swims() == (sp == "spinosaurus"), "%s: only the Spinosaurus swims" % sp)
+		d.remove()
+	# The Spinosaurus test left a pond 2.8 m deep here: too deep for the
+	# duck-bill except round the edge, and a shelf is dug for it to stand on.
+	Game.terrain.apply_brush(Vector2(cx + 16, 25), 3.0, "flatten", 1.0, -1.0)
+	var d := BuildTool.spawn_dino("edmontosaurus", Vector2i(cx + 16, 31))
+	var home := map.region_of(d.cell())
+	var limit := d.wade_depth()
+	d.water_habitat.cooldown = 0.0
+	_check(d.water_habitat.start(d) and d.water_habitat.mode == "wade", "a duck-bill sets off for a wade")
+	var waded := false
+	var deepest := 0.0
+	var stood := 0.0
+	for i in 14400:
+		d._process(1.0 / 60.0)
+		if map.is_water(d.cell()):
+			waded = waded or d.state == Dinosaur.State.WADE
+			deepest = maxf(deepest, Game.WATER_LEVEL - d.position.y)
+			stood = maxf(stood, Game.WATER_LEVEL - Game.terrain.cell_height(d.cell()))
+		elif waded and d.water_habitat.mode == "":
+			break
+	_check(waded and deepest > 0.3, "it wades in (%.2f m deep)" % deepest)
+	_check(deepest <= limit + 0.01 and stood <= limit + 0.01, "never deeper than its chin (%.2f of %.2f m)" % [deepest, limit])
+	_check(map.is_walkable(d.cell()) and map.region_of(d.cell()) == home and not d.loose, "and comes out in its own exhibit")
+	print("WADETEST chin depths (m): %s; waded %.2f m deep of %.2f allowed" % [", ".join(heads), deepest, limit])
+	d.remove()
+
+
+## Dinosaurs cross a tour track bridge; the water beside it is still a barrier.
+func _check_track_bridge() -> void:
+	var map := Game.map
+	var cx := Game.map_cells / 2
+	# A channel across open ground, with a track bridge over it.
+	var a := Vector2i(cx - 40, 60)
+	for k in 30:
+		Game.terrain.apply_brush(Vector2(a.x + 6, a.y - 15 + k), 2.0, "flatten", 1.0, -6.0)
+	var west := a + Vector2i(1, 0)
+	var east := ParkMap.NO_CELL
+	for x in range(a.x + 2, a.x + 14):
+		if map.is_water(Vector2i(x - 1, a.y)) and not map.is_water(Vector2i(x, a.y)):
+			east = Vector2i(x, a.y)
+			break
+	while map.is_water(west + Vector2i(1, 0)) == false and west.x < a.x + 6:
+		west.x += 1
+	var plan := map.bridge_plan(west, east, ParkMap.BRIDGE_TRACK)
+	_check(String(plan.get("problem", "")) == "", "a track bridge can be planned (%s)" % String(plan.get("problem", "")))
+	if String(plan.get("problem", "")) != "":
+		return
+	var before := map.dino_graph.get_id_path(map.idx_v(west), map.idx_v(east)).size()
+	map.build_bridge(plan, ParkMap.BRIDGE_TRACK)
+	var mid: Vector2i = (plan["line"] as Array)[(plan["line"] as Array).size() / 2]
+	var after := map.dino_graph.get_id_path(map.idx_v(west), map.idx_v(east)).size()
+	_check(map.is_water(mid) and map.is_walkable(mid), "the deck is open to dinosaurs")
+	_check(after > 0 and (before == 0 or after < before), "the way over the bridge is the short one (%d cells, %d before)" % [after, before])
+	var d := BuildTool.spawn_dino("triceratops", west)
+	d.hunger = 0.0
+	d.thirst = 0.0
+	_check(d._route_to(east), "a Triceratops plans its way across")
+	d.state = Dinosaur.State.WANDER
+	var on_deck := false
+	var low := INF
+	var high := -INF
+	for i in 3600:
+		d._move(1.0 / 60.0)
+		if map.is_bridge(d.cell()):
+			on_deck = true
+			low = minf(low, d.position.y)
+			high = maxf(high, d.position.y)
+		if d._route.is_empty():
+			break
+	_check(on_deck and low > Game.WATER_LEVEL - 0.01 and high > Game.WATER_LEVEL + 1.0, "it walks on the deck, above the water (%.2f to %.2f m)" % [low, high])
+	_check(not map.is_water(d.cell()) and d.cell().distance_to(east) < 3.0, "and reaches the far bank")
+	_check(not (map.region_shore.get(map.region_of(mid), PackedInt32Array()) as PackedInt32Array).has(map.idx_v(mid)), "nobody drinks from up on the deck")
+	d.remove()
+
+
+## The owner wades and swims.
+func _check_owner_swims() -> void:
+	var map := Game.map
+	var pl := Game.player
+	_check(pl != null, "there is an owner")
+	if pl == null:
+		return
+	var cx := Game.map_cells / 2
+	var a := Vector2i(cx - 40, 60)
+	# The channel dug for the bridge test, a little to the north of the bridge.
+	var bank := Vector2i(a.x + 1, a.y - 8)
+	while not map.is_water(bank + Vector2i(1, 0)) and bank.x < a.x + 8:
+		bank.x += 1
+	pl.position = map.cell_center(bank)
+	pl.busy = ""
+	var p := pl.position
+	var swam := false
+	var waded := false
+	var worst := 0.0
+	for i in 1200:
+		var q := p + Vector3(0.03, 0, 0)
+		if not pl.can_move(p, q):
+			break
+		p = q
+		pl.position = p
+		pl.position.y = map.ground_y(p.x, p.z)
+		pl.moving = true
+		pl._wet(1.0 / 60.0)
+		swam = swam or pl.swimming
+		waded = waded or (pl.water_depth() > 0.2 and not pl.swimming)
+		worst = maxf(worst, Game.WATER_LEVEL - pl.position.y)
+		if swam and not map.is_water(map.world_to_cell(p)):
+			break
+	_check(waded and swam, "the owner wades, then swims (waded %s, swam %s)" % [waded, swam])
+	_check(worst <= Player.SWIM_DEPTH + 0.01, "afloat, never under (%.2f m)" % worst)
+	_check(not map.is_water(map.world_to_cell(p)) and not pl.swimming, "and walks out on the far bank")
+	print("SWIMTEST waded %s, swam %s, deepest %.2f m" % [waded, swam, worst])

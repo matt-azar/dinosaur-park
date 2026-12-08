@@ -826,6 +826,8 @@ func _player_steps() -> void:
 	_step_i = step
 	if first:
 		return
+	if float(pl.water_depth()) > 0.3:
+		return   # wading or swimming: no footfalls
 	var c := Game.map.world_to_cell(pl.position)
 	var hard := Game.map.in_bounds(c) and (Game.map.path[Game.map.idx_v(c)] == 1 or Game.map.is_road(c))
 	var run: bool = pl.running() if pl.has_method("running") else Input.is_key_pressed(KEY_SHIFT)
