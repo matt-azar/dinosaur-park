@@ -6,6 +6,13 @@ extends RefCounted
 ## (`Audio.talk`, `Audio.say`, `Audio.manager_says`). Speech is an extra: a
 ## line or clip that is missing is simply not heard, and the text is always
 ## shown as before.
+##
+## Variety: a line may have other wordings, `<id>_v2`, `<id>_v3`... in
+## tools/speech/lines.json (`variants`, `pick`). What is shown on screen is
+## the text of the very line that is spoken (`text`). Who says which wording
+## depends on the speaker and on how often the player has spoken to them
+## (`turn`), never on the global RNG. A guest spoken to again moves on to
+## something else on their mind (`guest_id`).
 
 const DIR := "res://assets/speech/"
 const MEN: Array[String] = ["m1", "m2", "m3"]
@@ -49,11 +56,13 @@ const ADVICE_LINES := {
 	"shelter": "dave_build", "queue": "dave_build",
 }
 ## "build:<what>" advice that is not about guest facilities.
-const BUILD_LINES := {"lab": "dave_dinos", "hatchery": "dave_dinos", "cleaning": "dave_staff", "landscaping": "dave_staff",
+const BUILD_LINES := {"hq": "dave_start_hq", "lab": "dave_dinos", "hatchery": "dave_dinos", "cleaning": "dave_staff", "landscaping": "dave_staff",
 	"guest_office": "dave_staff", "bus_depot": "dave_staff"}
 
 static var _index := {}
 static var _by_text := {}
+static var _variants := {}   # line id -> every wording of it (itself first)
+static var _turns := {}      # instance id -> times the player has spoken to them
 static var _loaded := false
 
 
@@ -67,9 +76,59 @@ static func index() -> Dictionary:
 		if parsed is Dictionary:
 			_index = parsed
 			var lines: Dictionary = _index.get("lines", {})
-			for id: String in lines:
+			var ids: Array = lines.keys()
+			ids.sort()
+			for id: String in ids:
 				_by_text[String(lines[id].get("text", ""))] = id
+				var b := base(id)
+				if lines.has(b):
+					if not _variants.has(b):
+						_variants[b] = [b]
+					if id != b:
+						(_variants[b] as Array).append(id)
 	return _index
+
+
+## "tour_v3" -> "tour": the line a wording belongs to.
+static func base(id: String) -> String:
+	var at := id.rfind("_v")
+	if at > 0 and id.substr(at + 2).is_valid_int():
+		return id.substr(0, at)
+	return id
+
+
+## Every wording of a line, itself first ([] if there is no such line).
+static func variants(id: String) -> Array:
+	index()
+	return _variants.get(id, [])
+
+
+## One wording of line `id`, chosen by `n` (the line itself if it has no others).
+static func pick(id: String, n: int) -> String:
+	var list := variants(id)
+	if list.is_empty():
+		return id
+	return String(list[posmod(n, list.size())])
+
+
+## The words of a line ("" if it is not in the index).
+static func text(id: String) -> String:
+	var line: Dictionary = (index().get("lines", {}) as Dictionary).get(id, {})
+	return String(line.get("text", ""))
+
+
+## How often the player has spoken to `o`. The text shown and the clip played
+## for one conversation are chosen with the same turn; `next_turn` after both.
+static func turn(o: Object) -> int:
+	return int(_turns.get(o.get_instance_id(), 0)) if o != null else 0
+
+
+static func next_turn(o: Object) -> void:
+	if o == null:
+		return
+	if _turns.size() > 4000:
+		_turns.clear()
+	_turns[o.get_instance_id()] = turn(o) + 1
 
 
 static func has_line(voice: String, id: String) -> bool:
@@ -116,16 +175,120 @@ static func guest_pitch(v: Visitor) -> float:
 	return 1.0 + wobble
 
 
-## The line for what a guest says when spoken to (`Visitor.speech()`): the
-## line with those very words, else the one for their newest thought.
-static func guest_line(v: Visitor, said := "") -> String:
-	var text := said if said != "" else v.speech()
-	var id := line_for_text(text)
-	if id != "":
-		return id
-	if v.thoughts.is_empty():
-		return ""
-	return thought_line(String(v.thoughts.keys()[-1]))
+## The line a guest says when spoken to, and its words on screen
+## (`guest_text`, which is `Visitor.speech()`).
+static func guest_line(v: Visitor) -> String:
+	return guest_id(v, turn(v))
+
+
+static func guest_text(v: Visitor) -> String:
+	var said := text(guest_line(v))
+	return said if said != "" else _plain(v)
+
+
+## The greeting for the owner at their first meeting.
+static func owner_line(v: Visitor) -> String:
+	return pick("meet_owner", v.profile.speaker)
+
+
+static func owner_text(v: Visitor) -> String:
+	var said := text(owner_line(v))
+	return said if said != "" else "You run this place? It's wonderful to meet you!"
+
+
+## What is on a guest's mind the `n`-th time they speak: a pressing need
+## always comes first; otherwise they go round their newest thought, what is
+## going on round them (`_context`), their mood and a few older thoughts.
+static func guest_id(v: Visitor, n: int) -> String:
+	var who: int = v.profile.speaker
+	if v.fear > 0.5:
+		return pick("scared", who + n)
+	if v.hunger > 0.75:
+		return pick("hungry", who + n)
+	if v.thirst > 0.75:
+		return pick("thirsty", who + n)
+	if v.bladder > 0.8:
+		return pick("restroom", who + n)
+	if v.energy < 0.2:
+		return pick("tired", who + n)
+	var topics: Array[String] = []
+	var keys: Array = v.thoughts.keys()
+	if not keys.is_empty():
+		topics.append(thought_line(String(keys[-1])))
+	for topic in _context(v):
+		if not (topic in topics):
+			topics.append(topic)
+	topics.append("incredible" if v.excitement > 0.6 else ("let_down" if v.happiness < 0.4 else "greet"))
+	for i in range(2, mini(4, keys.size()) + 1):
+		var older := thought_line(String(keys[-i]))
+		if not (older in topics):
+			topics.append(older)
+	var at := posmod(n, topics.size())
+	# Another wording each time round.
+	return pick(topics[at], who + at + n / topics.size())
+
+
+## Things a guest may bring up that are not thoughts for the feedback: where
+## they are from, who they are with, the weather, the hour, a need coming on.
+static func _context(v: Visitor) -> Array[String]:
+	var out: Array[String] = []
+	if v.state == Visitor.S.LEAVE:
+		out.append("leaving")
+	elif v.time_in_park < 60.0 and v.thoughts.is_empty():
+		out.append("arrived")
+	if Game.events != null and Game.events.is_stormy():
+		out.append("rain")
+	if v.hunger > 0.5:
+		out.append("peckish")
+	if v.thirst > 0.5:
+		out.append("parched")
+	if v.energy < 0.4:
+		out.append("weary")
+	if v.age_group != "Child" and v.party != null:
+		for m in v.party.members:
+			if is_instance_valid(m) and m.age_group == "Child":
+				out.append("family")
+				break
+	var seen := 0
+	for key: String in v.thoughts:
+		if key.begins_with("saw:"):
+			seen += 1
+	if seen > 0 and v.state != Visitor.S.LEAVE:
+		var kinds := {}
+		for d in Game.dinosaurs:
+			if is_instance_valid(d):
+				kinds[d.species] = true
+		if kinds.size() > seen:
+			out.append("want_more")
+	if v.staying:
+		out.append("staying")
+	elif Game.day_time > 0.86 and v.state != Visitor.S.LEAVE:
+		out.append("evening")
+	out.append("tourist" if v.origin == "Tourist" else "local")
+	return out
+
+
+## The words before there were recorded lines: used when the index is missing.
+static func _plain(v: Visitor) -> String:
+	if v.fear > 0.5:
+		return "Did you see that? I want to get out of here!"
+	if v.hunger > 0.75:
+		return "I'm starving. Is there anywhere to eat round here?"
+	if v.thirst > 0.75:
+		return "I'm so thirsty. Where can I get a drink?"
+	if v.bladder > 0.8:
+		return "Excuse me, where are the restrooms?"
+	if v.energy < 0.2:
+		return "My feet are killing me. I need to sit down."
+	if not v.thoughts.is_empty():
+		var key: String = v.thoughts.keys()[-1]
+		if key.begins_with("saw:") or Game.THOUGHTS.has(key):
+			return "%s%s" % [Game.thought_text(key), "!" if Game.thought_is_good(key) else "."]
+	if v.excitement > 0.6:
+		return "This place is incredible!"
+	if v.happiness < 0.4:
+		return "Honestly, I expected more."
+	return "Lovely day for it. Seen any dinosaurs yet?"
 
 
 static func thought_line(key: String) -> String:
@@ -140,13 +303,15 @@ static func thought_line(key: String) -> String:
 
 
 ## What a guest might remark on unasked as the player walks past ("" =
-## nothing worth saying): what is pressing, else their newest thought.
+## nothing worth saying): as when spoken to, moving on as their visit goes by.
 static func remark(v: Visitor) -> String:
-	var id := line_for_text(v.speech())
-	if id == "greet" or id == "meet_owner":
-		id = ""
-	if (id == "" or id == "incredible") and not v.thoughts.is_empty():
-		id = thought_line(String(v.thoughts.keys()[-1]))
+	var n := int(v.time_in_park / 20.0)
+	var id := guest_id(v, n)
+	var topic := base(id)
+	if topic == "greet" or topic == "arrived" or topic == "tourist" or topic == "local":
+		if v.thoughts.is_empty():
+			return ""
+		id = pick(thought_line(String(v.thoughts.keys()[-1])), v.profile.speaker + n)
 	return id
 
 
@@ -159,15 +324,28 @@ static func staff_voice(o: Object) -> String:
 
 ## What a member of staff says when the owner stops for a word. `fresh`: the
 ## first word for a while (they are spurred on); `spur`: they promise to hurry.
+## The wording changes from one member of staff to the next and each time.
 static func staff_lines(o: Object, fresh: bool, spur := true) -> Array[String]:
+	var n := turn(o) + int(o.get_instance_id() % 5)
 	if o is ParkManager:
-		return [_adviser_line(o)]
+		return [pick(_adviser_line(o), turn(o))]
 	if not fresh and spur:
-		return ["staff_still"]
-	var out: Array[String] = [_staff_hello(o)]
+		return [pick("staff_still", n)]
+	var out: Array[String] = [pick(_staff_hello(o), n)]
 	if spur:
-		out.append("staff_thanks")
+		out.append(pick("staff_thanks", n))
 	return out
+
+
+## Those lines as the words shown on screen (`fallback` if one is not in the index).
+static func staff_text(o: Object, fresh: bool, spur: bool, fallback: String) -> String:
+	var parts: PackedStringArray = []
+	for id in staff_lines(o, fresh, spur):
+		var said := text(id)
+		if said == "":
+			return fallback
+		parts.append(said)
+	return " ".join(parts)
 
 
 ## A short line for what this person is doing. Unknown work keeps the old hello.
@@ -272,6 +450,10 @@ static func _is_paleo(o: Object) -> bool:
 ## she has none). Her advice ids: study:<id>, save:<id>, dig:<site>,
 ## build:lab, build:hatchery, hatch:<species>, release:<species>.
 static func paleo_line(item: Dictionary) -> String:
+	return _todays(_paleo_line(item))
+
+
+static func _paleo_line(item: Dictionary) -> String:
 	var id := String(item.get("id", ""))
 	match id.get_slice(":", 0):
 		"study":
@@ -294,10 +476,21 @@ static func paleo_line(item: Dictionary) -> String:
 
 ## The manager's spoken headline for a piece of advice ("" if he has none).
 static func advice_line(item: Dictionary) -> String:
+	return _todays(_advice_line(item))
+
+
+static func _advice_line(item: Dictionary) -> String:
 	var id := String(item.get("id", ""))
 	var head := id.get_slice(":", 0)
 	if head == "fee":
 		return "dave_fee_high" if String(item.get("title", "")).begins_with("Lower") else "dave_fee_low"
+	if head == "start":
+		return "dave_start_" + id.get_slice(":", 1)
 	if head == "build":
 		return String(BUILD_LINES.get(id.get_slice(":", 1), "dave_build"))
 	return String(ADVICE_LINES.get(head, ""))
+
+
+## An adviser's headline in today's wording.
+static func _todays(line: String) -> String:
+	return pick(line, Game.day) if line != "" else ""
