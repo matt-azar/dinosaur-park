@@ -50,6 +50,9 @@ var _messages: VBoxContainer
 ## below the plain messages; hidden while a window or walk mode is up.
 ## Left edge of the advisers' messages: clear of the dock.
 const ADVICE_LEFT := 142.0
+const ADVICE_FACE := 40.0
+## How solid an advice card is until the mouse is on it.
+const ADVICE_QUIET := 0.82
 var _advice: VBoxContainer
 var _welcome: CenterContainer   # the welcome to a new park (show_welcome)
 var _welcome_speed := 1.0
@@ -116,7 +119,7 @@ func _ready() -> void:
 	_advice.alignment = BoxContainer.ALIGNMENT_END
 	_advice.offset_left = ADVICE_LEFT
 	_advice.offset_bottom = -64
-	_advice.add_theme_constant_override("separation", 6)
+	_advice.add_theme_constant_override("separation", 4)
 	_root.add_child(_advice)
 	Game.message_posted.connect(_on_message)
 	Game.action_message_posted.connect(_on_action_message)
@@ -1843,24 +1846,29 @@ func _close_welcome() -> void:
 
 # --- Messages with buttons (park manager's advice) ----------------------------
 
-## A message with buttons (Game.post_actions): who says it, a title, the
-## reason and a row of buttons. It stays up longer than a plain message, and
-## goes when a button is pressed or it no longer applies ("alive").
+## A message with buttons (Game.post_actions). It arrives as a slim card: who
+## says it (an adviser's face) and the title on one line, a little see-through.
+## Pointing at the card opens it (`_open_advice`): the reason and the buttons.
+## It goes when a button is pressed, when it no longer applies ("alive") or
+## after a while.
 func _on_action_message(msg: Dictionary) -> void:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	p.custom_minimum_size = Vector2(540, 0)
 	if msg.has("alive"):
 		p.set_meta("alive", msg["alive"])
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 3)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	var face := Portrait.has(String(msg.get("icon", "")))
 	if face:
 		# An adviser speaking: their face beside what they say.
 		var across := HBoxContainer.new()
-		across.add_theme_constant_override("separation", 10)
+		across.add_theme_constant_override("separation", 8)
 		p.add_child(across)
-		across.add_child(Portrait.new(String(msg["icon"]), 64.0))
+		var pic := Portrait.new(String(msg["icon"]), ADVICE_FACE)
+		pic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		pic.tooltip_text = String(msg.get("from", ""))
+		across.add_child(pic)
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		across.add_child(col)
 	else:
@@ -1874,22 +1882,30 @@ func _on_action_message(msg: Dictionary) -> void:
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ic.custom_minimum_size = Vector2(26, 24)
 		head.add_child(ic)
+	var who: Label = null
 	if msg.has("from"):
-		var who := _label(head, String(msg["from"]) + ":")
+		who = _label(head, String(msg["from"]) + ":")
 		who.modulate = DIM
 		who.add_theme_font_size_override("font_size", 13)
+		# The face says who it is until the card is opened.
+		who.visible = not face
 	if msg.has("title"):
 		var t := _label(head, String(msg["title"]))
 		t.modulate = color
-	var body := _label(col, String(msg.get("text", "")))
+		t.add_theme_font_size_override("font_size", 14)
+	var more := VBoxContainer.new()
+	more.add_theme_constant_override("separation", 3)
+	more.visible = false
+	col.add_child(more)
+	var body := _label(more, String(msg.get("text", "")))
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(446 if face else 520, 0)
+	body.custom_minimum_size = Vector2(400, 0)
 	body.add_theme_font_size_override("font_size", 14)
 	var actions: Array = msg.get("actions", [])
 	if not actions.is_empty():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
-		col.add_child(row)
+		more.add_child(row)
 		for a: Array in actions:
 			var cb: Callable = a[1]
 			var b := _button(row, String(a[0]), func() -> void:
@@ -1900,6 +1916,10 @@ func _on_action_message(msg: Dictionary) -> void:
 					_fill_window(), String(a[2]) if a.size() > 2 else "")
 			b.add_theme_font_size_override("font_size", 14)
 	p.set_meta("rank", ["info", "good", "warn", "alert"].find(String(msg.get("kind", "info"))))
+	p.set_meta("more", more)
+	if who != null and face:
+		p.set_meta("who", who)
+	p.modulate.a = ADVICE_QUIET
 	_advice.add_child(p)
 	# At most three: the oldest of the least pressing goes first.
 	while _advice.get_child_count() > 3:
@@ -1910,11 +1930,33 @@ func _on_action_message(msg: Dictionary) -> void:
 		_advice.remove_child(old)
 		old.queue_free()
 	var fade := Timer.new()
+	fade.name = "Fade"
 	fade.one_shot = true
 	fade.wait_time = 30.0
 	fade.autostart = true
 	fade.timeout.connect(p.queue_free)
 	p.add_child(fade)
+
+
+## Opens the advice card under the mouse (the reason and the buttons) and
+## closes the others. An open card does not time out.
+func _open_advice() -> void:
+	var at := _advice.get_global_mouse_position()
+	for c in _advice.get_children():
+		var card := c as Control
+		if card == null or not card.has_meta("more"):
+			continue
+		var open := _advice.visible and card.get_global_rect().has_point(at)
+		var more: Control = card.get_meta("more")
+		if more.visible == open:
+			continue
+		more.visible = open
+		if card.has_meta("who"):
+			(card.get_meta("who") as Control).visible = open
+		card.modulate.a = 1.0 if open else ADVICE_QUIET
+		var fade := card.get_node_or_null("Fade") as Timer
+		if fade != null:
+			fade.paused = open
 
 
 ## Keeps the advisers' messages in the bottom left: right of the dock, their
@@ -1923,6 +1965,7 @@ func _place_advice() -> void:
 	var floor_y := _root.size.y - 14.0
 	if _bottom_col != null and _bottom_col.visible:
 		floor_y = _bottom_col.position.y - 8.0
+	_open_advice()
 	var h := _advice.get_combined_minimum_size().y
 	_advice.offset_left = ADVICE_LEFT
 	_advice.offset_bottom = floor_y - _root.size.y
