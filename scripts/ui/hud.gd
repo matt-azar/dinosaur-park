@@ -3,7 +3,7 @@ extends CanvasLayer
 ## The on-screen interface, built in code and kept out of the way:
 ##   top-left   park status (money, date and weather, guests, rating), each
 ##              opening its own panel, plus the next objective;
-##   left       a short dock of management panels (Park, Dinosaurs, Research,
+##   left       a short dock of management panels (Park, Dinosaurs, Paleontology, Engineering,
 ##              Finances, Feedback, Goals) with red badges when something
 ##              needs attention;
 ##   top-right  game speed;
@@ -82,7 +82,7 @@ const WARN := Color(1.0, 0.85, 0.35)
 const DIM := Color(0.72, 0.76, 0.74)
 const ACCENT := Color(0.98, 0.78, 0.36)
 const MESSAGE_COLORS := {"info": Color(0.92, 0.92, 0.92), "good": GOOD, "warn": WARN, "alert": BAD}
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Research", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "staff": "Staff", "manager": "Park Manager"}
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "staff": "Staff", "manager": "Park Manager"}
 
 
 func _ready() -> void:
@@ -300,8 +300,9 @@ func _build_dock(root: Control) -> void:
 	p.add_child(col)
 	var entries := [
 		["park", "Park", "Ticket price, guest numbers and what brings guests in."],
-		["dinos", "Dinosaurs", "Every dinosaur and how it is doing. A red badge counts animals that need help."],
-		["research", "Research", "Your head paleontologist's advice, studies, fossil expeditions, genomes and hatching, and park development. A badge counts hatchlings ready to release and new important advice."],
+		["dinos", "Dinosaurs", "Hatch eggs, release hatchlings, and see every dinosaur and how it is doing. A badge counts hatchlings ready to release and animals that need help."],
+		["research", "Paleontology", "Your head paleontologist's advice, her studies and surveys, the dig sites and how far each species' genome has come. A badge counts new important advice."],
+		["engineering", "Engineering", "Park development: the projects that unlock more buildings and tools."],
 		["finances", "Finances", "Income and costs, today and yesterday."],
 		["staff", "Staff", "How many of each kind of staff you employ, and their wages."],
 		["feedback", "Feedback", "What guests think of the park."],
@@ -373,7 +374,7 @@ func _make_categories() -> Array:
 				attr_b.append(entry)
 			"bus_stop", "bus_depot":
 				roads_b.append(entry)
-			"feeder", "lab", "hatchery", "hq":
+			"feeder", "lab", "hatchery", "hq", "rd":
 				ops_b.append(entry)
 			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "clinic", "helipad":
 				staff_b.append(entry)
@@ -511,8 +512,8 @@ func _refresh_locks() -> void:
 		var key: String = item[1]
 		var locked := not Game.research.is_unlocked(key)
 		b.disabled = locked
-		b.tooltip_text = "Locked: research %s first (Research panel).\n%s" % [Game.TECH[Game.tech_for(key)]["name"], item[2]] if locked else String(item[2])
-	if _window.visible and _window_kind == "research":
+		b.tooltip_text = "Locked: develop %s first (Engineering panel).\n%s" % [Game.TECH[Game.tech_for(key)]["name"], item[2]] if locked else String(item[2])
+	if _window.visible and _window_kind == "engineering":
 		_fill_window()
 
 
@@ -739,6 +740,8 @@ func _fill_window() -> void:
 			_fill_dinos(_window_body)
 		"research":
 			_fill_research(_window_body)
+		"engineering":
+			_fill_development(_window_body)
 		"goals":
 			_fill_goals(_window_body)
 		"staff":
@@ -1319,8 +1322,11 @@ func _money_cell(grid: GridContainer, v: int) -> void:
 
 
 func _fill_dinos(body: VBoxContainer) -> void:
+	_fill_hatching(body)
+	_text(body, "")
+	_text(body, "In the park", ACCENT)
 	if Game.dinosaurs.is_empty():
-		_text(body, "No dinosaurs yet. Open Research to hatch one.", DIM)
+		_text(body, "No dinosaurs yet.", DIM)
 		return
 	for d in Game.dinosaurs:
 		var problems := d.problems()
@@ -1341,14 +1347,56 @@ func _fill_dinos(body: VBoxContainer) -> void:
 			b.modulate = WARN
 
 
-## Park development: the projects that unlock more buildings and tools.
+## Eggs, at the head of the Dinosaurs window: a row for each species that has
+## its genome (or a hatchling waiting), then the eggs in the hatcheries.
+func _fill_hatching(body: VBoxContainer) -> void:
+	var r := Game.research
+	_text(body, "Hatchery", ACCENT)
+	var rows := 0
+	for sp: String in Game.SPECIES:
+		var waiting_n := r.ready_count(sp)
+		if not r.can_hatch(sp) and waiting_n == 0:
+			continue
+		rows += 1
+		var info: Dictionary = Game.SPECIES[sp]
+		var row := HBoxContainer.new()
+		body.add_child(row)
+		var problem := r.hatch_problem(sp)
+		var hatch := func() -> void:
+			r.hatch(sp)
+			_fill_window()
+		var hb := _button(row, "Hatch  $%s" % thousands(int(info["cost"])), hatch, problem if problem != "" else String(info["desc"]))
+		hb.disabled = problem != ""
+		hb.custom_minimum_size = Vector2(130, 0)
+		if waiting_n > 0:
+			var release := func() -> void:
+				build_tool.set_tool("dino", sp)
+				_toggle_window("dinos")
+			var rb := _button(row, "Release (%d)" % waiting_n, release, "Click, then right-click inside an enclosure to release the hatchling.")
+			rb.modulate = GOOD
+		var l := _label(row, "%s (%s)%s" % [info["name"], info["diet"], "" if problem == "" else "  -  " + problem])
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if problem != "":
+			l.modulate = DIM
+	if rows == 0:
+		_text(body, "No species can be hatched yet. Paleontology shows how far each genome has come.", DIM)
+	for egg in r.eggs:
+		_bar(body, "%s egg" % Game.SPECIES[egg["species"]]["name"], 1.0 - float(egg["left"]) / float(egg["total"]), 200, _park_hours(float(egg["left"])))
+
+
+## The Engineering window: the projects that unlock more buildings and tools.
 func _fill_development(body: VBoxContainer) -> void:
 	var r := Game.research
-	_text(body, "Park development", ACCENT)
-	if not r.project.is_empty():
-		var p := r.project
+	var two := r.project_slots() >= 2
+	_text(body, "Park development (%s)" % ("two projects at a time" if two else "one project at a time"), ACCENT)
+	if not two:
+		var shop: Dictionary = Game.BUILDINGS["rd_workshop"]
+		_text(body, "An %s (Operations, $%s) adds a second team, so two projects can run at once." % [shop["name"], thousands(int(shop["cost"]))], DIM)
+	for p in r.projects():
+		var held: bool = p == r.project2 and not two
 		_bar(body, String(Game.TECH[p["id"]]["name"]), 1.0 - float(p["left"]) / float(p["total"]), 200,
-			_park_hours(float(p["left"])))
+			"waiting for an R&D Workshop" if held else _park_hours(float(p["left"])))
 	var todo := 0
 	for id: String in Game.TECH:
 		if r.unlocked.has(id):
@@ -1361,7 +1409,7 @@ func _fill_development(body: VBoxContainer) -> void:
 		var start := func() -> void:
 			r.start_project(id)
 			_fill_window()
-		var running: bool = not r.project.is_empty() and r.project["id"] == id
+		var running: bool = not r.running_project(id).is_empty()
 		var b := _button(row, "Under way" if running else "Develop  $%s" % thousands(int(info["cost"])), start,
 			problem if problem != "" else "Takes about %s." % _park_hours(float(info["days"]) * Game.DAY_LENGTH))
 		b.disabled = problem != ""
@@ -1381,9 +1429,8 @@ func _fill_research(body: VBoxContainer) -> void:
 	_text(body, "")
 	_fill_studies(body)
 	_text(body, "")
-	_text(body, "Dinosaurs", ACCENT)
-	_text(body, "1. Send dig teams for fossils   2. A Fossil Lab decodes their DNA   3. Study the species' embryology   4. Hatch eggs in a Hatchery", DIM)
-	_text(body, "Dig sites (%d of %d teams out)" % [r.expeditions.size(), r.max_expeditions()], DIM)
+	_text(body, "Dig sites (%d of %d teams out)" % [r.expeditions.size(), r.max_expeditions()], ACCENT)
+	_text(body, "Dig teams bring fossils and a Fossil Lab decodes their DNA. Eggs are hatched in the Dinosaurs window.", DIM)
 	for key: String in Game.DIG_SITES:
 		var info: Dictionary = Game.DIG_SITES[key]
 		var likely: Array[String] = []
@@ -1414,27 +1461,11 @@ func _fill_research(body: VBoxContainer) -> void:
 		if labs == 0:
 			_text(body, "Build a Fossil Lab (Operations) to extract their DNA.", WARN)
 	_text(body, "")
-	_text(body, "Species", DIM)
+	_text(body, "Genome progress", ACCENT)
 	for sp: String in Game.SPECIES:
 		var info: Dictionary = Game.SPECIES[sp]
 		var g := float(r.genome[sp])
 		_bar(body, "%s (%s)" % [info["name"], info["diet"]], g, 220, "%d%%" % int(g * 100.0))
-		var row := HBoxContainer.new()
-		body.add_child(row)
-		var problem := r.hatch_problem(sp)
-		var hatch := func() -> void:
-			r.hatch(sp)
-			_fill_window()
-		var hb := _button(row, "Hatch  $%s" % thousands(int(info["cost"])), hatch, problem if problem != "" else String(info["desc"]))
-		hb.disabled = problem != ""
-		hb.custom_minimum_size = Vector2(130, 0)
-		var waiting_n := r.ready_count(sp)
-		if waiting_n > 0:
-			var release := func() -> void:
-				build_tool.set_tool("dino", sp)
-				_toggle_window("research")
-			var rb := _button(row, "Release (%d)" % waiting_n, release, "Click, then right-click inside an enclosure to release the hatchling.")
-			rb.modulate = GOOD
 		var bits: Array[String] = []
 		var left := r.fossils_to_hatch(sp)
 		if left > 0:
@@ -1445,20 +1476,14 @@ func _fill_research(body: VBoxContainer) -> void:
 		var fossils := int(r.fossils[sp])
 		if fossils > 0:
 			bits.append("%d fossils waiting" % fossils)
+		if bits.is_empty() and r.can_breed(sp):
+			bits.append("ready to hatch (Dinosaurs window)")
 		var note := "; ".join(bits)
 		if note != "":
-			note = note.substr(0, 1).to_upper() + note.substr(1) + ". "
-		var l := _label(row, note + String(info["desc"]))
-		l.modulate = DIM
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for egg in r.eggs:
-		_bar(body, "%s egg" % Game.SPECIES[egg["species"]]["name"], 1.0 - float(egg["left"]) / float(egg["total"]), 200)
-	_text(body, "")
-	_fill_development(body)
+			_text(body, note.substr(0, 1).to_upper() + note.substr(1) + ".", DIM).tooltip_text = String(info["desc"])
 
 
-## The head paleontologist's advice, at the top of the Research window.
+## The head paleontologist's advice, at the top of the Paleontology window.
 func _fill_paleontologist(body: VBoxContainer) -> void:
 	var p := Game.paleo
 	_text(body, "Head paleontologist", ACCENT)
@@ -1586,13 +1611,10 @@ func _update_badges() -> void:
 	for d in Game.dinosaurs:
 		if not d.dead and (d.loose or d.sick or not d.problems().is_empty()):
 			trouble += 1
-	(_dock["dinos"] as IconButton).set_badge(trouble)
-	var ready := 0
-	for sp: String in Game.SPECIES:
-		ready += Game.research.ready_count(sp)
+	(_dock["dinos"] as IconButton).set_badge(trouble + Game.research.hatchlings.size())
 	if _window_kind == "research":
 		Game.paleo.mark_seen()
-	(_dock["research"] as IconButton).set_badge(ready + Game.paleo.unseen_count())
+	(_dock["research"] as IconButton).set_badge(Game.paleo.unseen_count())
 	(_dock["finances"] as IconButton).set_badge(1 if Game.money < 0 else 0)
 	if _window_kind == "manager":
 		Game.manager.mark_seen()

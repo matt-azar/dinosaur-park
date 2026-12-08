@@ -93,7 +93,7 @@ func set_tool(t: String, a := "") -> void:
 	# Buildings and tools still waiting on park development can't be picked.
 	var key := lock_key(t, a)
 	if Game.research != null and not Game.research.is_unlocked(key):
-		Game.post("Research %s first (Research panel)." % Game.TECH[Game.tech_for(key)]["name"], "warn")
+		Game.post("Develop %s first (Engineering panel)." % Game.TECH[Game.tech_for(key)]["name"], "warn")
 		t = "select"
 		a = ""
 	tool = t
@@ -833,7 +833,7 @@ func _place_dino() -> void:
 		Game.post("Dinosaurs must be released on dry, open ground.", "warn")
 		return
 	if not Game.research.take_ready(arg):
-		Game.post("No %s hatchling is waiting. Hatch one in the Research panel." % Game.SPECIES[arg]["name"], "warn")
+		Game.post("No %s hatchling is waiting. Hatch one in the Dinosaurs panel." % Game.SPECIES[arg]["name"], "warn")
 		set_tool("select")
 		return
 	var d := spawn_dino(arg, c, float(Game.research.genome[arg]), 0.0)

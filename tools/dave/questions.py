@@ -63,6 +63,7 @@ ALIASES = {
         "bus_depot": ["bus depot", "bus garage"],
         "bus_stop": ["bus stop", "bus", "buses", "park bus", "park buses", "shuttle"],
         "maintenance": ["maintenance workshop", "workshop", "maintenance building"],
+        "rd_workshop": ["r d workshop", "rd workshop", "research workshop"],
         "landscaping_shed": ["landscaping shed", "gardeners shed", "landscapers shed"],
         "guest_office": ["guest services office", "guest office", "survey office"],
         "park_hq": ["park headquarters", "headquarters", "hq", "head office"],

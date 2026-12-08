@@ -844,6 +844,68 @@ static func _m_maintenance(mb: MeshBuilder, w: float, d: float, col: Color) -> v
 	_crate(mb, Vector3(-2.45, 0.84, 1.45), 0.5, -0.2)
 	_crate(mb, Vector3(-1.75, 0.14, 1.55), 0.5, 0.4)
 
+## R&D Workshop (6 x 4 m): a brick engineering shop under a two-bay sawtooth
+## roof with north lights, a glazed drawing office at the front corner, a
+## flue, and a test mast with a dish on the yard beside it.
+static func _m_rd_workshop(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
+	var cx := -0.55
+	var zc := -0.35
+	var hw := 2.2
+	var hd := 1.45
+	var front := zc + hd
+	var brick := Color(0.66, 0.42, 0.33)
+	mb.mat = Tex.S_CONCRETE
+	_box(mb, Vector3(0, 0.07, 0), Vector3(w * 0.97, 0.14, d * 0.95), STONE.darkened(0.1), GND)
+	mb.mat = Tex.S_BRICK
+	_box(mb, Vector3(cx, 1.54, zc), Vector3(hw * 2.0, 2.8, hd * 2.0), brick, GND)
+	# Sawtooth roof: two bays, each a slope up to a strip of north-light glass.
+	for i in 2:
+		var bx := cx - hw * 0.5 + i * hw
+		mb.mat = Tex.S_METAL
+		for s: float in [-1.0, 1.0]:
+			var z := zc + s * hd
+			mb.tri(Vector3(bx - hw * 0.5, 2.94, z), Vector3(bx + hw * 0.5, 3.84, z), Vector3(bx + hw * 0.5, 2.94, z), col.lightened(0.35), Vector3(0, 0, s))
+		mb.mat = Tex.S_STRIPE
+		mb.add_box(Transform3D(Basis(Vector3.BACK, atan2(0.9, hw)), Vector3(bx, 3.42, zc)), Vector3(hw * 1.1, 0.08, hd * 2.0 + 0.2), STEEL.lightened(0.2))
+		mb.mat = Tex.S_GLASS
+		_box(mb, Vector3(bx + hw * 0.5 - 0.02, 3.4, zc), Vector3(0.06, 0.8, hd * 2.0 - 0.1), GLASS)
+	# Front: wide workshop door, the drawing office's windows, signs.
+	mb.mat = Tex.S_STRIPE
+	mb.swap = true
+	_box(mb, Vector3(cx - 0.95, 1.3, front + 0.03), Vector3(1.9, 2.3, 0.06), Color(0.5, 0.53, 0.56), FLAT | GND)
+	mb.swap = false
+	mb.mat = Tex.S_PLAIN
+	_box(mb, Vector3(cx - 0.95, 2.52, front + 0.06), Vector3(2.2, 0.16, 0.12), col, FLAT)
+	_door_at(mb, _wall(Vector3(cx + 0.55, 0.14, front), Vector3.BACK), 0.8, 1.95, col.darkened(0.35), TRIM, true)
+	_win(mb, _wall(Vector3(cx + 1.5, 1.6, front), Vector3.BACK), 0.9, 1.0, TRIM)
+	_win(mb, _wall(Vector3(cx + hw, 1.6, zc + 0.6), Vector3.RIGHT), 1.2, 1.0, TRIM)
+	_win(mb, _wall(Vector3(cx - hw, 1.9, zc), Vector3.LEFT), 1.6, 0.7, TRIM)
+	_sign(mb, _wall(Vector3(cx + 0.55, 2.5, front), Vector3.BACK), 0.5, 0.5, col, Tex.SIGN_WRENCH, TRIM)
+	_sign(mb, _wall(Vector3(cx + 1.5, 2.5, front), Vector3.BACK), 0.5, 0.5, col, Tex.SIGN_BOLT, TRIM)
+	# Flue at the back.
+	mb.mat = Tex.S_METAL
+	mb.add_cylinder(_at(Vector3(cx - 1.6, 2.9, zc - 0.9)), 0.14, 0.14, 1.5, 6, STEEL)
+	mb.add_cylinder(_at(Vector3(cx - 1.6, 4.4, zc - 0.9)), 0.2, 0.2, 0.12, 6, SHADOW)
+	# Test yard: a lattice mast with a dish, a workbench and crates.
+	var mx := 2.35
+	var mz := -1.1
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		mb.add_beam(Vector3(mx + c.x * 0.28, 0.14, mz + c.y * 0.28), Vector3(mx + c.x * 0.08, 4.6, mz + c.y * 0.08), 0.06, 0.06, col)
+	for y: float in [1.2, 2.3, 3.4]:
+		var r := 0.28 - 0.2 * (y - 0.14) / 4.46
+		_box(mb, Vector3(mx, y, mz), Vector3(r * 2.0 + 0.06, 0.05, r * 2.0 + 0.06), col.darkened(0.2))
+	mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, 1.1), Vector3(mx, 4.3, mz + 0.22)), 0.06, 0.42, 0.16, 8, TRIM)
+	mb.add_cylinder(_at(Vector3(mx, 4.6, mz)), 0.02, 0.02, 0.7, 4, SHADOW, false)
+	mb.mat = Tex.S_WOOD
+	_box(mb, Vector3(mx + 0.05, 0.86, 0.75), Vector3(0.7, 0.07, 1.5), WOOD_DARK.lightened(0.2))
+	for s: float in [-1.0, 1.0]:
+		_box(mb, Vector3(mx + 0.05, 0.5, 0.75 + s * 0.65), Vector3(0.6, 0.72, 0.07), WOOD_DARK, GND)
+	mb.mat = Tex.S_METAL
+	_box(mb, Vector3(mx + 0.05, 1.02, 0.5), Vector3(0.36, 0.25, 0.42), STEEL.lightened(0.1))
+	_drum(mb, Vector3(mx - 0.1, 0.14, 1.72), col)
+	_crate(mb, Vector3(-2.55, 0.14, 1.5), 0.6, 0.15)
+
+
 ## First Aid Clinic (6 x 4 m): a white single-storey clinic with a green
 ## plinth, a flat roof and parapet, a canopy over glazed double doors, the
 ## green first-aid cross over the door and on a lit box on the roof, a bench
@@ -1147,6 +1209,8 @@ func _make_mesh() -> ArrayMesh:
 			_m_bus_stop(mb, w, d, col)
 		"maintenance":
 			_m_maintenance(mb, w, d, col)
+		"rd_workshop":
+			_m_rd_workshop(mb, w, d, col)
 		"landscaping_shed":
 			_m_landscaping_shed(mb, w, d, col)
 		"guest_office":

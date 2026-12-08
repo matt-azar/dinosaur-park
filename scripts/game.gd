@@ -280,6 +280,11 @@ const BUILDINGS := {
 		"cost": 10000, "upkeep": 800, "size": Vector2i(2, 2), "color": Color(0.85, 0.85, 0.7),
 		"desc": "Incubates dinosaur eggs, two at a time.",
 	},
+	"rd_workshop": {
+		"name": "R&D Workshop", "kind": "rd", "unique": true,
+		"cost": 18000, "upkeep": 800, "size": Vector2i(3, 2), "color": Color(0.2, 0.5, 0.62),
+		"desc": "A second engineering team: with it two park development projects run at once (Engineering window). One per park.",
+	},
 	"ranger_station": {
 		"name": "Ranger Station", "kind": "ranger", "salaries": 1000,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.3),
