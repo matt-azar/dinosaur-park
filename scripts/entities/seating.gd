@@ -61,7 +61,7 @@ static func plan(kind: String) -> Dictionary:
 		"maintenance":
 			p["driver"] = Vector3(0.42, 1.30, 0.72)
 		"medic":
-			p["driver"] = Vector3(0.32, 1.30, 0.0)
+			p["driver"] = Vector3(0.33, 0.82, -0.15)
 	if not p.has("crew"):
 		var d: Vector3 = p["driver"]
 		p["crew"] = Vector3(-d.x, d.y, d.z)

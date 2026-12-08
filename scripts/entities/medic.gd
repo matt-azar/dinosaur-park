@@ -266,43 +266,9 @@ func _drive(dt: float, speed: float) -> bool:
 	return done
 
 
-## A small white rapid-response buggy: a green band, the first-aid cross on the
-## bonnet sides, a light bar and a stretcher rack behind the seats.
+## The paramedics' buggy: an imported model like the rest of the fleet (cream
+## and sage green, crosses on the bonnet and sides, a stretcher on the deck).
 static func _make_mesh() -> ArrayMesh:
 	var mb := MeshBuilder.new()
-	mb.ground_shade = true
-	var white := Color(0.93, 0.93, 0.9)
-	var green := Color(0.16, 0.48, 0.3)
-	var dark := Color(0.13, 0.13, 0.14)
-	var at := func(p: Vector3) -> Transform3D: return Transform3D(Basis(), p)
-	var long := 3.0
-	mb.mat = Tex.S_METAL
-	mb.add_box(at.call(Vector3(0, 0.75, 0)), Vector3(1.5, 0.5, long), white)
-	mb.add_box(at.call(Vector3(0, 0.62, 0)), Vector3(1.52, 0.16, long + 0.02), green)
-	mb.add_box(at.call(Vector3(0, 1.08, 0.85)), Vector3(1.4, 0.2, 0.9), white)
-	# Roll cage and roof.
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-0.35, 0.4]:
-			mb.add_box(at.call(Vector3(sx * 0.66, 1.62, sz)), Vector3(0.07, 1.29, 0.07), dark)
-	mb.add_box(at.call(Vector3(0, 2.29, 0.02)), Vector3(1.45, 0.08, 1.0), white)
-	# Light bar: blue and white.
-	mb.mat = Tex.S_PLAIN
-	mb.add_box(at.call(Vector3(-0.35, 2.39, 0.02)), Vector3(0.5, 0.12, 0.2), Color(0.2, 0.4, 1.0))
-	mb.add_box(at.call(Vector3(0.35, 2.39, 0.02)), Vector3(0.5, 0.12, 0.2), Color(0.95, 0.95, 1.0))
-	for sx: float in [-1.0, 1.0]:
-		mb.add_box(at.call(Vector3(sx * 0.5, 0.85, long * 0.5 + 0.01)), Vector3(0.22, 0.16, 0.05), Color(1.0, 0.96, 0.75))
-		mb.add_box(at.call(Vector3(sx * 0.55, 0.85, -long * 0.5 - 0.01)), Vector3(0.18, 0.14, 0.05), Color(0.85, 0.15, 0.1))
-	# Seats and the stretcher on its rack at the back.
-	mb.add_box(at.call(Vector3(0, 1.15, 0.0)), Vector3(1.2, 0.3, 0.45), Color(0.2, 0.22, 0.24))
-	mb.add_box(at.call(Vector3(0, 1.1, -1.0)), Vector3(0.6, 0.12, 0.95), Color(0.9, 0.5, 0.15))
-	# First-aid cross on both sides of the bonnet.
-	mb.mat = Tex.S_METAL
-	for sx: float in [-1.0, 1.0]:
-		mb.add_sign(Transform3D(Basis(Vector3.UP, sx * PI * 0.5), Vector3(sx * 0.76, 0.85, 0.85)), 0.34, 0.34, green, Tex.SIGN_CROSS, white)
-	# Wheels.
-	var turn := Basis(Vector3.BACK, -PI * 0.5)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			mb.mat = Tex.S_PLAIN
-			mb.add_cylinder(Transform3D(turn, Vector3(sx * 0.72 - 0.14, 0.36, sz * long * 0.32)), 0.36, 0.36, 0.28, 8, dark)
+	mb.add_art("medic_buggy", Transform3D.IDENTITY)
 	return mb.commit()

@@ -42,7 +42,7 @@ SPECS = {
     "viewing_tower": (5.3, 12.5, 5.3, 1500),
     "viewing_dome": (5.8, 3.4, 5.8, 1500),
     "tour_station": (3.9, 3.6, 3.9, 1500),
-    "fossil_museum": (5.9, 5.8, 5.8, 3400),
+    "fossil_museum": (5.8, 0, 5.8, 2600),
     "herbivore_feeder": (1.95, 1.35, 1.8, 900),
     "carnivore_feeder": (3.5, 2.0, 3.3, 1000),
     "hatchery": (3.90, 4.00, 3.85, 2100),
@@ -56,6 +56,23 @@ SPECS = {
     "drinks_stand": (1.96, 2.85, 1.96, 1400),
     "souvenir_shop": (3.9, 4.3, 3.9, 1500),
     "restaurant": (5.85, 4.4, 3.9, 1500),
+    # Height 0: keep the source's proportions and fit it inside width x depth.
+    "medic_buggy": (1.5, 0, 3.0, 2400),
+    "welcome_center": (9.8, 0, 11.6, 3000),
+    "first_aid": (5.85, 0, 3.9, 1800),
+    "restaurant_tidewater": (5.85, 0, 3.9, 2000),
+    "restaurant_orchard": (5.85, 0, 3.9, 2000),
+    "food_stand_tidewater": (3.8, 0, 3.8, 1500),
+    "food_stand_orchard": (3.8, 0, 3.8, 1500),
+    "rd_workshop": (5.85, 0, 3.9, 1900),
+    "cleaning_hut": (3.8, 0, 3.8, 1500),
+    "bus_depot": (7.8, 0, 3.9, 2000),
+    "bus_stop": (3.8, 0, 1.9, 1100),
+    "maintenance_shop": (5.85, 0, 3.9, 2000),
+    "landscaping_shed": (3.8, 0, 3.8, 1800),
+    "guest_office": (3.8, 0, 3.8, 1500),
+    "dome_entrance": (1.9, 0, 3.8, 1300),
+    "balloon_kiosk": (1.7, 0, 1.7, 900),
 }
 PROPS = [
     "bench",
@@ -72,7 +89,7 @@ PROPS = [
 for name, triangles in zip(PROPS, [500, 360, 260, 480, 300, 320, 110, 64, 180, 210]):
     SPECS[name] = (1, 1, 1, triangles)
 
-FLEET = {"tour", "ranger", "maintenance", "bus", "helicopter"}
+FLEET = {"tour", "ranger", "maintenance", "bus", "helicopter", "medic_buggy"}
 OUT = Path("assets/environment")
 # Quarter turns after squaring the footprint. Set from the +Z contact sheet.
 TURNS = {"bench": 2}
@@ -123,6 +140,12 @@ def build(stage, name):
     pos, norm, uv, indices, lod, image = reduce_mesh(source, budget)
     prop = name in PROPS
     pixels = 256 if prop else (768 if budget < 2000 else 1024)
+    if height == 0:
+        # These bakes come out pale: deepen them to sit with the earlier models.
+        rgb = (np.asarray(image, np.float32) / 255) ** 1.35
+        grey = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
+        rgb = np.clip(grey[..., None] + (rgb - grey[..., None]) * 1.3, 0, 1)
+        image = Image.fromarray((rgb * 255).astype(np.uint8))
     image.resize((pixels, pixels), Image.Resampling.LANCZOS).save(
         (stage if prop else OUT) / (name + ".jpg"), quality=93
     )
@@ -137,6 +160,10 @@ def build(stage, name):
     basis = rotation(angle + TURNS.get(name, 0) * np.pi / 2)
     pos = pos @ basis
     scale = np.array([width, height, depth]) / np.ptp(pos, axis=0)
+    if height == 0:
+        # A little stretch (at most 15%) towards the footprint is not noticed.
+        fit = min(scale[0], scale[2])
+        scale = np.array([min(scale[0], fit * 1.15), fit * 1.05, min(scale[2], fit * 1.15)])
     pos -= (pos.min(0) + pos.max(0)) / 2
     pos[:, 1] -= pos[:, 1].min()
     pos *= scale
@@ -157,6 +184,8 @@ def build(stage, name):
         "tree": name.endswith(("_a", "_b")),
     }
     doc["lod"] = lod[:, ::-1].ravel().tolist()
+    # Buildings merged into one mesh by the game keep their distant indices.
+    doc["batch"] = height == 0
     # Godot uses an object-space geometric error and the camera's pixel threshold.
     doc["error"] = max(width, height, depth) * (0.055 if prop else 0.025)
     refine(name, doc)
@@ -177,8 +206,11 @@ if __name__ == "__main__":
     parser.add_argument("stage", type=Path)
     parser.add_argument("name", nargs="?", choices=SPECS)
     parser.add_argument("--atlas", action="store_true")
+    parser.add_argument("--turns", type=int, help="quarter turns to bring the front to +Z")
     args = parser.parse_args()
     if args.atlas:
         atlas(args.stage)
     else:
+        if args.turns is not None:
+            TURNS[args.name] = args.turns
         build(args.stage, args.name)

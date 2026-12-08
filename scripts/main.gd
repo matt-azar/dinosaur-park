@@ -2928,18 +2928,26 @@ func _research_test_step() -> void:
 ## --bench: times the work that grows with the map (printed in milliseconds).
 ## --buildings: every building type in two rows facing a path, to look at.
 func _building_row() -> void:
-	var spot := _dry_spot(-2, 50, -2, 22, 1.2)
-	terrain.blend_rect(Rect2i(spot.x - 2, spot.y - 2, 52, 24), 1.8, 5.0)
+	var spot := _dry_spot(-2, 50, -2, 33, 1.2)
+	terrain.blend_rect(Rect2i(spot.x - 2, spot.y - 2, 52, 35), 1.8, 5.0)
 	var x := spot.x
 	var z := spot.y
+	var list: Array = []
 	for t: String in Game.BUILDINGS:
+		list.append([t, VenueDesign.DEFAULT])
+		if VenueDesign.themed(t):
+			for theme: String in VenueDesign.THEMES:
+				if theme != VenueDesign.DEFAULT:
+					list.append([t, theme])
+	for item: Array in list:
+		var t: String = item[0]
 		var s: Vector2i = Game.BUILDINGS[t]["size"]
 		if x + s.x > spot.x + 48:
 			x = spot.x
 			z += 11
-		var b := BuildTool.spawn_building(t, Vector2i(x, z + 8 - s.y))
+		var b := BuildTool.spawn_building(t, Vector2i(x, z + 8 - s.y), 0, item[1])
 		var at := b.center()
-		print("BUILDINGS %s at cell (%d, %d)" % [t, floori(at.x / Game.CELL), floori(at.z / Game.CELL)])
+		print("BUILDINGS %s at cell (%d, %d)" % [t if item[1] == VenueDesign.DEFAULT else "%s/%s" % [t, item[1]], floori(at.x / Game.CELL), floori(at.z / Game.CELL)])
 		x += s.x + 1
 	for row in 2:
 		map.add_paths(_line(Vector2i(spot.x, spot.y + 8 + row * 11), Vector2i(spot.x + 48, spot.y + 8 + row * 11)))
@@ -2991,6 +2999,18 @@ func _vehicle_row() -> void:
 		mi.rotation.y = turn
 		add_child(mi)
 		k += 1
+	# The paramedics' buggy, with its driver.
+	var buggy := MeshInstance3D.new()
+	var bm := MeshBuilder.new()
+	bm.add_art("medic_buggy", Transform3D.IDENTITY)
+	var plan := Seating.plan("medic")
+	var who := NpcProfile.new(Person.TYPE_DRIVER)
+	Person.bake(bm, Transform3D(Basis(), (plan["driver"] as Vector3) + (plan["sit"] as Vector3)), who.variant, who.look, true, plan["reach"])
+	buggy.mesh = bm.commit()
+	var bp := map.cell_center(Vector2i(spot.x + k * 5, spot.y))
+	buggy.position = Vector3(bp.x, map.ground_y(bp.x, bp.z), bp.z)
+	buggy.rotation.y = turn
+	add_child(buggy)
 	print("VEHICLES at cell (%d, %d)" % [spot.x, spot.y])
 
 

@@ -41,3 +41,20 @@ godot --headless --script tools/landscape/export_trees.gd -- "$stage"
 python tools/landscape/forest.py "$stage"
 godot --headless --import
 ```
+
+## Art direction and the 2026-12-08 buildings
+
+Every building and vehicle is a weathered expedition outpost of the 1990s on a tropical island: cream plaster on pale limestone footings, dark stained timber posts and beams, faded sage-green corrugated metal roofs with rust streaks, small brass and dark green enamel details, chunky shapes, hand-painted textures. Park vehicles are cream and sage green. The wording is `STYLE` in `generate.py`; a new model must be generated with it so that it sits with the rest. No signposts or floating lettering in front of buildings: what a building is must read from its own model.
+
+`generate.py` makes a reference picture and then a mesh with fal (subjects in `prompts.json`). Seventeen models were made this way: the paramedics' buggy, the Welcome Center, First Aid Clinic, Fossil Museum, the Tidewater and Orchard restaurants and food stands, R&D Workshop, Cleaning Hut, Bus Depot, Bus Stop, Maintenance Workshop (`maintenance_shop`: `maintenance` is the truck), Landscaping Shed, Guest Services Office, Dome Entrance and the balloon ticket kiosk. Their references are in the project files under `art-refs/` and the dense GLBs under `art-sources/`.
+
+In `prepare.py` these have height 0 in `SPECS`: the source keeps its proportions (at most 15% stretch towards the footprint; fitting all three sizes warped the first museum), the bake is deepened (it comes out pale), and the mesh is marked `batch` so `pack.gd` keeps its distant indices. All seventeen came out facing +Z; `--turns=N` turns one that does not. `cutaways.py` opens the Tidewater stand's serving hatch.
+
+```sh
+stage=/absolute/path/to/stage
+python tools/environment/generate.py "$stage" ref NAME
+python tools/environment/generate.py "$stage" mesh NAME
+python tools/environment/prepare.py "$stage" NAME
+godot --headless --import
+godot --headless --script tools/environment/pack.gd -- "$stage/NAME.json"
+```
