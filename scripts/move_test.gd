@@ -43,6 +43,10 @@ var _slip_sum := 0.0
 const CASES: Array[String] = ["two lanes", "following", "crossing", "single lane", "corner", "turn round", "two buses"]
 
 
+## All cases have been run and their cars cleared.
+var _over := false
+
+
 func _init(m: Node) -> void:
 	main = m
 
@@ -77,7 +81,11 @@ func _process(delta: float) -> void:
 		car.position.y = Game.map.ground_y(car.position.x, car.position.z)
 		car.rotation.y = _drives[i].heading
 	_check(dt)
-	if not _done.has(false) or _t > 90.0:
+	if _over:
+		# Every case is over: the guests and the park's own traffic are watched a while longer.
+		if _frame > 2400:
+			_report()
+	elif not _done.has(false) or _t > 90.0:
 		_finish_case()
 		if _case + 1 < CASES.size():
 			_start(_case + 1)
@@ -85,6 +93,7 @@ func _process(delta: float) -> void:
 			_report()
 		else:
 			_clear()
+			_over = true
 
 
 # --- The test ground -------------------------------------------------------------
