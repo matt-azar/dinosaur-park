@@ -323,7 +323,7 @@ func _check(c: Array) -> Array:
 			for d in Game.dinosaurs:
 				if d.dead or d.species != sp:
 					continue
-				var r := Game.map.region_of(d.cell())
+				var r := d.exhibit_region()
 				if d.loose or d.carried or r < 0:
 					note = "loose!"
 				elif Game.map.is_region_weak(r):

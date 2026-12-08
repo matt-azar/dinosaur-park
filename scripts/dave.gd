@@ -615,7 +615,7 @@ func _a_fences(q: Dictionary) -> Dictionary:
 	for d in _alive():
 		if d.carried or d.loose or not d.needs_high_fence():
 			continue
-		var r := map.region_of(d.cell())
+		var r := d.exhibit_region()
 		if r < 0 or seen.has(r) or not map.is_region_weak(r):
 			continue
 		seen[r] = true

@@ -716,6 +716,12 @@ func _update_loops(delta: float) -> void:
 
 # --- Dinosaurs ---------------------------------------------------------------
 
+func contact_call(d: Dinosaur) -> void:
+	if enabled:
+		var info: Dictionary = CALLS[d.data["model"]]
+		_dino_call(d, String(info["idle"]), "contact")
+
+
 func _dino_calls() -> void:
 	var lp := _listener.global_position
 	var seen := {}
@@ -738,7 +744,7 @@ func _dino_calls() -> void:
 		st[5] = heavy
 		if heavy >= 0.8 and not d.dead and d.model != null and d.position.distance_to(lp) < STEP_HEAR and _step_dinos.size() < MAX_STEPPERS:
 			_step_dinos.append(d)
-		if d.dead or d.state == Dinosaur.State.SLEEP or d.carried:
+		if d.dead or d.state in [Dinosaur.State.SLEEP, Dinosaur.State.DOZE, Dinosaur.State.GREET] or d.carried:
 			continue
 		if d.position.distance_to(lp) > DINO_HEAR * 1.8:
 			continue
@@ -771,7 +777,7 @@ func _dino_call(d: Dinosaur, sound: String, kind: String) -> void:
 	if not at(sound, head, vol, pitch):
 		return
 	stats["calls"] += 1
-	if sound.begins_with("roar") and d.model != null:
+	if kind != "contact" and sound.begins_with("roar") and d.model != null:
 		stats["roars"] += 1
 		d.model.roar()   # see it roar when it is heard
 

@@ -4,6 +4,8 @@ extends Node3D
 ## walk/run cycles drive the legs on the simulation clock. The upper body
 ## responds independently to gaze, feeding, calls, sleep and death.
 
+enum Attention { NEUTRAL, WATCH, INVESTIGATE, BROWSE, SWIM }
+
 const VARIANTS := 3
 ## Hide warmth per model (multiplies the variant tint).
 const WARMTH := {
@@ -45,6 +47,8 @@ var _jaw_open := 0.0
 var _crouch := 0.0
 var _fall := 0.0
 var _roar := 0.0
+var _fish: MeshInstance3D
+var _contact := 0.0
 var _dead := false
 var _size := 1.0
 var _biped := true
@@ -180,6 +184,11 @@ func roar() -> void:
 		_roar = 1.8
 
 
+## A short, open-mouthed call that keeps the head turned toward a companion.
+func contact_call() -> void:
+	_contact = 1.0
+
+
 ## Turns bone b by q, a rotation about axes of the model at rest (so +X
 ## pitches every bone the same way however Blender rolled it).
 func _turn(b: int, q: Quaternion) -> void:
@@ -192,7 +201,7 @@ func _turn(b: int, q: Quaternion) -> void:
 
 ## speed_factor: speed relative to walking. look_yaw: where the head should
 ## turn, relative to the body, in radians. sleeping: lie down.
-func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool) -> void:
+func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool, attention := Attention.NEUTRAL) -> void:
 	if _dead:
 		if _fall < 1.0:
 			_fall = minf(1.0, _fall + dt * 1.2)
@@ -227,6 +236,8 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 			# leaning runner drives its leading foot into the ground.
 			pose = Quaternion(Vector3.RIGHT, -body_pitch) * pose
 		pose = Quaternion.IDENTITY.slerp(pose, striding).slerp(Quaternion(Vector3.RIGHT, leg[3]), _crouch)
+		if attention == Attention.SWIM:
+			pose = Quaternion(Vector3.RIGHT, leg[3] * 0.22 + sin(_time * 2.2 + leg[0]) * 0.09)
 		_skel.set_bone_pose_rotation(leg[0], pose)
 	# The clips also slide knees and ankles along their bones: both legs of a
 	# pair walk at one length whatever pose each was modelled in, and a planted
@@ -275,6 +286,17 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	if sleeping:
 		want_pitch = _graze_pitch * 0.8
 		want_yaw = 0.0
+	elif attention == Attention.INVESTIGATE:
+		# Nose down, sweeping slowly from side to side, mouth shut.
+		want_pitch = _graze_pitch * (0.7 + 0.14 * sin(_time * 2.0))
+		want_yaw = 0.45 * sin(_time * 1.6)
+	elif attention == Attention.WATCH:
+		want_pitch = -0.22
+		if absf(look_yaw) < 0.01:
+			want_yaw = 0.72 * sin(_time * 0.8)
+	elif attention == Attention.BROWSE:
+		want_pitch = -0.1 + sin(_time * 2.5) * 0.09
+		want_jaw = (0.5 + 0.5 * sin(_time * 6.0)) * 0.18
 	elif grazing:
 		want_pitch = _graze_pitch + sin(_time * 5.0) * 0.06
 		want_jaw = (0.5 + 0.5 * sin(_time * 9.0)) * 0.14
@@ -286,6 +308,12 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		if absf(look_yaw) < 0.01 and not moving:
 			want_yaw = _glance.x
 			want_pitch += _glance.y
+	if _contact > 0.0:
+		_contact = maxf(0.0, _contact - dt)
+		if not sleeping:
+			var call_open := sin(PI * _contact)
+			want_pitch -= 0.16 * call_open
+			want_jaw += 0.32 * call_open
 	want_pitch = lerpf(want_pitch, -0.45, roaring)
 	want_jaw = lerpf(want_jaw, 0.62 + sin(_time * 30.0) * 0.03, roaring)
 	want_yaw = want_yaw * (1.0 - roaring) + sin(_time * 7.0) * 0.06 * roaring
@@ -308,6 +336,8 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		var lag := i * 0.7
 		var yaw := sin(_time * 1.3 - lag) * wag * (0.6 + 0.25 * i) * (1.0 - 0.6 * clampf(speed_factor, 0.0, 1.0))
 		yaw += -cos(_phase - lag * 0.6) * (0.05 if _biped else 0.035) * clampf(speed_factor, 0.0, 1.5) * (0.7 + 0.3 * i)
+		if attention == Attention.SWIM:
+			yaw += sin(_time * 2.7 - lag) * (0.12 + i * 0.035)
 		var pitch := 0.09 * _crouch - 0.05 * roaring - _lean * (0.6 if i == 0 else 0.15)
 		pitch += sin(_phase * 2.0 - lag) * 0.015 * sf + br * 0.006 * idle
 		_turn(_tail[i], Quaternion.from_euler(Vector3(pitch, yaw, 0)))
@@ -319,8 +349,40 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 
 
 func set_dead(instant := false) -> void:
+	fishing_pose(-1.0)
 	_dead = true
 	if instant:
 		_fall = 1.0
 		rotation.z = PI * 0.5
 		position.y = 0.8 * _size
+
+
+## A silver fish flashes at the jaw as the animal lifts its catch.
+func fishing_pose(remaining: float) -> void:
+	if remaining < 0.0 or remaining > 1.1:
+		if _fish != null:
+			_fish.hide()
+		return
+	if _fish == null:
+		_fish = MeshInstance3D.new()
+		var body := SphereMesh.new()
+		body.radius = 0.15
+		body.height = 0.30
+		body.radial_segments = 8
+		body.rings = 4
+		_fish.mesh = body
+		var skin := StandardMaterial3D.new()
+		skin.albedo_color = Color(0.56, 0.72, 0.73)
+		_fish.material_override = skin
+		_skel.add_child(_fish)
+		_fish.scale = Vector3(3.4, 1, 0.8)
+		var tail := MeshInstance3D.new()
+		var fin := PrismMesh.new()
+		fin.size = Vector3(0.08, 0.30, 0.08)
+		tail.mesh = fin
+		tail.material_override = skin
+		tail.position.x = -0.15
+		_fish.add_child(tail)
+	_fish.show()
+	_fish.position = _skel.get_bone_global_pose(_jaw).origin + Vector3(0, -0.08, 0.35)
+	_fish.rotation.z = sin(remaining * 24.0) * 0.28

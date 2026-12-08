@@ -124,7 +124,7 @@ func _do(a: Dictionary) -> bool:
 			var d := _dino(int(a["dino"]))
 			if d == null:
 				return false
-			var reg := Game.map.region_of(d.cell())
+			var reg := d.exhibit_region()
 			return FencePart.upgrade(Game.map.region_fence(reg))
 		"repair":
 			return _repair_fences()
@@ -281,7 +281,7 @@ func _safety(out: Array[Dictionary]) -> void:
 	for d in Game.dinosaurs:
 		if d.dead or d.carried or d.loose or not d.needs_high_fence():
 			continue
-		var r := map.region_of(d.cell())
+		var r := d.exhibit_region()
 		if r < 0 or not map.is_region_weak(r):
 			continue
 		if not regions.has(r) or d.data["attack"] > (regions[r] as Dinosaur).data["attack"]:
@@ -342,7 +342,7 @@ func _dino_care(out: Array[Dictionary]) -> void:
 	for d in Game.dinosaurs:
 		if d.dead or d.carried or d.loose:
 			continue
-		var r := map.region_of(d.cell())
+		var r := d.exhibit_region()
 		var exhibit := map.exhibit_name(r)
 		if not d.has_water() and not done.has("water:%d" % r):
 			done["water:%d" % r] = true

@@ -123,7 +123,7 @@ const SPECIES := {
 		"hunger_rate": 1.0 / 340.0, "thirst_rate": 1.0 / 220.0,
 		"health": 420.0, "attack": 60.0, "defence": 0.0,
 		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true, "security": 1,
-		"desc": "A sail-backed giant from the river deltas, longer than any other hunter. Miserable without a pond or lake in its enclosure. Needs high-security fences.",
+		"desc": "A sail-backed giant from the river deltas, longer than any other hunter. Swims and catches fish. Needs at least 192 m² of enclosed swimming water. Needs high-security fences.",
 	},
 	"tyrannosaurus": {
 		"name": "Tyrannosaurus", "diet": "carnivore", "model": "tyrannosaur",

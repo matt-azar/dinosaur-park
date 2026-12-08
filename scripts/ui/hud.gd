@@ -860,11 +860,13 @@ func _update_info() -> void:
 	if obj is Dinosaur:
 		var d := obj as Dinosaur
 		_info_title.text = d.display_name
-		_text(body, "%s, %s" % [d.data["name"], d.data["diet"]], DIM)
+		_text(body, "%s %s" % [DinoRoutine.TRAITS[d.routine.temperament], d.data["diet"]], DIM)
 		if d.dead:
 			_text(body, "Dead: %s" % d.cause_of_death, BAD)
 			return
 		_text(body, d.state_name())
+		if d.routine.familiar >= 0 and d.state != Dinosaur.State.GREET:
+			_text(body, "Recognizes %s #%d" % [d.data["name"], d.routine.familiar], DIM)
 		if d.loose:
 			_text(body, "LOOSE IN THE PARK", BAD)
 		if d.sick:

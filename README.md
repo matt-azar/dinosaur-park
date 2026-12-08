@@ -26,6 +26,10 @@ Build tools: I inspect, P path, R road, F fence, H high-security fence, B footbr
 
 Tab walks the park: third person, then first person, then back. While walking, WASD moves, the mouse looks, R switches between walking and running (hold Shift to run), E talks to someone or uses what is in front of you, and the wheel sets the camera distance. Guests, staff and the park manager speak a short line aloud; the Sound tab of the menu has a volume for the voices and switches for the manager's spoken advice and for guests' remarks as you walk past.
 
+## Watching the dinosaurs
+
+Click an animal to see its temperament, current activity, and the companion it recognizes. Double-click to follow it through the day. Early and late in the day, Edmontosaurus browse the trees. Around midday, tired animals return to familiar resting spots. Watchful individuals can alert a feeding or dozing herd, and juveniles try to stay close to adults.
+
 ## Credits
 
 Voices generated with Kokoro-82M (Apache 2.0), whose training data includes Koniwa (CC BY 3.0) and SIWIS (CC BY 4.0). The clips are made once by `tools/speech/` and shipped as sound files; the game does not generate speech while it runs. See `tools/speech/README.md`.
