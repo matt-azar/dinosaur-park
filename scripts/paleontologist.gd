@@ -7,7 +7,7 @@ extends Advisor
 ## research only: which study to run next, where to send the dig teams, labs,
 ## which species to hatch and hatchlings to release. Park development and the
 ## rest of the park are the park manager's (Manager). Her advice is listed at
-## the top of the Research window and posted as messages with buttons, like
+## the top of the Paleontology window and posted as messages with buttons, like
 ## Dave's (see Advisor).
 
 const NAME := "Paula"
@@ -38,7 +38,7 @@ func role() -> String:
 func welcome() -> String:
 	if not Advisor.park_open():
 		return ""
-	return "I'm %s, your head paleontologist. I'll advise you on digs, studies and hatching (Research window); the studies need a Fossil Lab. Questions for me can go through %s." % [person_name, Manager.NAME]
+	return "I'm %s, your head paleontologist. I'll advise you on digs, studies and hatching (Paleontology window); the studies need a Fossil Lab. Questions for me can go through %s." % [person_name, Manager.NAME]
 
 
 func window_kind() -> String:
@@ -336,4 +336,4 @@ func _hatch(out: Array[Dictionary]) -> void:
 		_add(out, "hatch:" + pick, "hatch", 2 if new_sp else 1, pick_s, "Hatch %s" % Advisor.an(String(info["name"])),
 			"%s An egg costs %s and hatches in about %s; have an enclosure ready for it.%s" % [why, _money_text(int(info["cost"])),
 				Advisor.hours(maxi(1, roundi(Game.INCUBATION / Game.DAY_LENGTH * 16.0))), fence],
-			{"do": "hatch", "species": pick, "label": "Hatch (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "research"))
+			{"do": "hatch", "species": pick, "label": "Hatch (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "dinos"))

@@ -43,7 +43,7 @@ const ROLE_NOTES := {
 	"landscaping": "Landscapers mow the grass by the paths and tend the gardens within 80 m of their shed.",
 	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
 	"hq": "Dave reviews the park every few hours and advises you (Manager window). He has been with the park from the start; his salary is paid from the Park Headquarters.",
-	"lab": "Paula advises on digs and hatching (Research window) and runs the paleontology studies once there is a Fossil Lab, where her salary is paid.",
+	"lab": "Paula advises on digs and hatching (Paleontology window) and runs the paleontology studies once there is a Fossil Lab, where her salary is paid.",
 }
 ## Litter: guests use the bins, and the bins cope, as long as there are enough
 ## cleaners to empty them. A park manages FREE_GUESTS guests with no cleaners at

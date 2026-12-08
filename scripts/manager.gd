@@ -293,7 +293,7 @@ func _startup(out: Array[Dictionary]) -> void:
 	if not r.eggs.is_empty():
 		_add(out, "start:egg", "build", 1, 9.0, "The first egg is incubating",
 			"While we wait for it to hatch, see that the enclosure has a pond and a feeder. When %s says the hatchling is ready, release it inside the fence and we can open." % Game.paleo.ensure_name(),
-			{}, _show(ParkMap.NO_CELL, [], "research"))
+			{}, _show(ParkMap.NO_CELL, [], "dinos"))
 		return
 	if Game.count_buildings("hatchery") == 0:
 		_add(out, "start:hatchery", "build", 2, 9.0, "Build a Hatchery",
@@ -301,8 +301,8 @@ func _startup(out: Array[Dictionary]) -> void:
 			{}, _show(ParkMap.NO_CELL, _tool("hatchery")))
 		return
 	_add(out, "start:hatch", "build", 2, 9.0, "Have %s hatch the first dinosaur" % Game.paleo.ensure_name(),
-		"The Hatchery is ready. %s can start an %s egg now (%s): it is in the Research window." % [Game.paleo.ensure_name(), name, _money_text(int(Game.SPECIES[sp]["cost"]))],
-		{}, _show(ParkMap.NO_CELL, [], "research"))
+		"The Hatchery is ready. %s can start an %s egg now (%s): it is in the Dinosaurs window." % [Game.paleo.ensure_name(), name, _money_text(int(Game.SPECIES[sp]["cost"]))],
+		{}, _show(ParkMap.NO_CELL, [], "dinos"))
 
 
 ## "a Food Stand", "Restrooms".
@@ -824,7 +824,7 @@ func _buses(out: Array[Dictionary], said: Dictionary) -> void:
 ## The next park development project worth starting, if none is running.
 func _research_advice(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> void:
 	var r := Game.research
-	if not r.project.is_empty():
+	if not r.project_slot_free():
 		return
 	var st := Game.staff
 	var map := Game.map
@@ -921,7 +921,7 @@ func _research_advice(out: Array[Dictionary], said: Dictionary, lost: Dictionary
 	_add(out, "research:" + best, "research", 2 if best_s >= 3.0 else 1, best_s,
 		"Develop %s" % info["name"],
 		"%s It costs %s, takes about %d park hours and unlocks %s." % [best_why, _money_text(int(info["cost"])), roundi(float(info["days"]) * 16.0), ", ".join(Game.tech_unlock_names(best))],
-		{"do": "research", "id": best, "label": "Start (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "research"))
+		{"do": "research", "id": best, "label": "Start (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "engineering"))
 
 
 ## New dinosaurs are the head paleontologist's business (Paleontologist); the
