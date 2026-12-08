@@ -20,6 +20,8 @@ const TOUR_SPEED := 4.5
 const TOUR_SEATS := 6
 const BUS_SPEED := 9.0
 const BUS_SEATS := 16
+## Guests a bus takes in all: its seats and those standing in the aisle.
+const BUS_ROOM := 22
 const BUS_DWELL := 6.0
 
 var profile: NpcProfile
@@ -36,7 +38,14 @@ var player_aboard := false
 var pilot: Player = null
 ## --drivetest: (throttle, turn) in place of the keys.
 var test_input := Vector2.INF
-var _eye := Vector3(-0.4, 1.7, 0.1)
+var _eye := Vector3(0.4, 1.7, 0.1)
+## Who is aboard, drawn (see Seating): the driver at the wheel, the driver in
+## the crew seat while the owner drives, and the guests in their places.
+var _driver: MeshInstance3D
+var _crew: MeshInstance3D
+var _people: MeshInstance3D
+var _places := {}
+var _aboard_key := -1
 
 var _route: Array[Vector3] = []
 var _heading := 0.0
@@ -67,6 +76,7 @@ func setup(k: String, station: Building) -> void:
 	profile = driver_profile(k)
 	_body = _model(k, profile)
 	add_child(_body)
+	_driver = _body.get_child(0)
 	drive = Drive.new(self)
 	drive.wheelbase = _wheelbase()
 	drive.track = _track()
@@ -87,21 +97,12 @@ func setup(k: String, station: Building) -> void:
 			drive.width = 2.2
 	position = Game.map.cell_center(_park_cell())
 	phase = "wait" if k == "tour" else ""
-	match k:
-		"bus":
-			_eye = Vector3(-RideModels.SHUTTLE_DRIVER.x, RideModels.SHUTTLE_DRIVER.y + 0.72, RideModels.SHUTTLE_DRIVER.z)
-		"tour":
-			_eye = Vector3(-RideModels.SAFARI_DRIVER.x, RideModels.SAFARI_DRIVER.y + 0.72, RideModels.SAFARI_DRIVER.z)
-		"maintenance":
-			_eye = Vector3(-0.42, 1.92, 0.77)
-		_:
-			_eye = Vector3(-0.40, 1.74, 0.10)
+	_eye = Seating.eye(k, Seating.plan(k)["driver"])
 
 
 ## World-space eye of the reserved passenger seat, including suspension travel.
 func passenger_mount() -> Transform3D:
-	var eye := RideModels.SHUTTLE_EYE if kind == "bus" else RideModels.SAFARI_EYE
-	return _body.global_transform * Transform3D(Basis(), eye)
+	return _body.global_transform * Transform3D(Basis(), Seating.eye(kind, Seating.plan(kind)["crew"]))
 
 
 func passenger_eye() -> Vector3:
@@ -144,6 +145,7 @@ func dismiss() -> void:
 
 
 func _process(delta: float) -> void:
+	_show_aboard()
 	if pilot != null:
 		_manual(minf(delta, 0.1))
 		return
@@ -170,6 +172,55 @@ func _process(delta: float) -> void:
 		for v in riders:
 			if is_instance_valid(v):
 				v.position = position
+
+
+# --- Who is aboard ------------------------------------------------------------
+
+## Keeps the people drawn in step with who is really aboard: the guests in
+## their places (rebuilt only when somebody gets on or off) and the driver at
+## the wheel, or in the crew seat while the owner drives.
+func _show_aboard() -> void:
+	var owner_drives := pilot != null
+	if _driver.visible == owner_drives:
+		_driver.visible = not owner_drives
+		if owner_drives and _crew == null:
+			_crew = MeshInstance3D.new()
+			_crew.mesh = Seating.mesh(kind, {}, [], profile)
+			_body.add_child(_crew)
+		if _crew != null:
+			_crew.visible = owner_drives
+	if kind != "bus" and kind != "tour":
+		return
+	var k := Seating.key(riders)
+	if k == _aboard_key:
+		return
+	_aboard_key = k
+	Seating.assign(kind, _places, riders)
+	if _people == null:
+		_people = MeshInstance3D.new()
+		_people.visibility_range_end = Seating.SHOW_REACH
+		_body.add_child(_people)
+	_people.mesh = Seating.mesh(kind, _places, riders)
+
+
+## Guests aboard, counting everyone in each party.
+func aboard() -> int:
+	var n := 0
+	for v in riders:
+		if is_instance_valid(v) and not v.dead:
+			n += v.party_size()
+	return n
+
+
+## Where a guest aboard is sitting or standing, in the world (their feet).
+func place_of(v: Visitor) -> Vector3:
+	if not _places.has(v.get_instance_id()):
+		return position
+	var p := Seating.plan(kind)
+	var seats: Array[Vector3] = p["seats"]
+	var at: int = _places[v.get_instance_id()]
+	var local := seats[at] + (p["sit"] as Vector3) if at < seats.size() else (p["stand"] as Array[Vector3])[at - seats.size()]
+	return _body.global_transform * local
 
 
 # --- The owner at the wheel ------------------------------------------------------
@@ -222,18 +273,20 @@ func can_get_out() -> bool:
 	return absf(drive.speed) < 0.6
 
 
-## The owner's eyes: the seat beside the driver.
+## The owner's eyes: the driver's seat (the driver has moved to the crew seat).
 func driver_eye() -> Vector3:
 	return _body.global_transform * _eye
 
 
+## With the owner driving: half as fast again as it was (Matt, 2026-12-08).
+## The crews' own speeds (SPEED, TOUR_SPEED, BUS_SPEED) are unchanged.
 func top_speed() -> float:
 	match kind:
 		"tour":
-			return 9.0
+			return 13.5
 		"bus":
-			return 11.0
-	return 14.0
+			return 16.5
+	return 21.0
 
 
 ## Driven by the owner, in real time (paused too): W / S, A / D.
@@ -657,14 +710,14 @@ func _process_bus(dt: float) -> void:
 		return
 	if phase == "dwell":
 		_timer -= dt
-		status = "At the stop (%d aboard)" % riders.size()
+		status = "At the stop (%d aboard)" % aboard()
 		if _timer <= 0.0:
 			_next_stop(route)
 		return
 	if phase != "drive" or not is_instance_valid(_stop) or not route.has(_stop):
 		_next_stop(route)
 		return
-	status = "Driving to the next stop (%d aboard)" % riders.size()
+	status = "Driving to the next stop (%d aboard)%s" % [aboard(), ", some standing" if aboard() > BUS_SEATS else ""]
 	if _drive(dt, BUS_SPEED):
 		_call_at(_stop)
 
@@ -710,7 +763,7 @@ func _call_at(stop: Building) -> void:
 	var waiting := stop.queue.duplicate()
 	for v: Visitor in waiting:
 		if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop):
-			if seats + v.party_size() > BUS_SEATS:
+			if seats + v.party_size() > BUS_ROOM:
 				continue
 			stop.queue.erase(v)
 			v.board_bus()
@@ -745,17 +798,9 @@ static func _model(k: String, driver: NpcProfile) -> MeshInstance3D:
 			_meshes[k] = shell.commit()
 	var body := MeshInstance3D.new()
 	body.mesh = _meshes[k]
-	var seat := Vector3(0.40, 1.12, 0.05)
-	var offset := Vector3(0, -0.9, 0.05)
-	var reach := 0.5
-	if k in ["bus", "tour"]:
-		seat = RideModels.SHUTTLE_DRIVER if k == "bus" else RideModels.SAFARI_DRIVER
-		offset = Vector3(0, -0.87, -0.01)
-		reach = 0.90
-	elif k == "maintenance":
-		seat = Vector3(0.42, 1.30, 0.72)
+	var plan := Seating.plan(k)
 	var mb := MeshBuilder.new()
-	Person.bake(mb, Transform3D(Basis(), seat + offset), driver.variant, driver.look, true, reach)
+	Person.bake(mb, Transform3D(Basis(), (plan["driver"] as Vector3) + (plan["sit"] as Vector3)), driver.variant, driver.look, true, plan["reach"])
 	var person := MeshInstance3D.new()
 	person.mesh = mb.commit()
 	body.add_child(person)

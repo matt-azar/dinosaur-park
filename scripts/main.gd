@@ -61,6 +61,8 @@ extends Node3D
 ##   --disperse[=N]      print how far guests spread from the entrance (each day, and an average after N frames)
 ##   --flytest           with --demo: the owner flies the helicopter, a call takes it over, getting out, leaving walk mode in the air
 ##   --fly[=first]       with --demo: a Helipad and the owner flying its helicopter over the park (to look at)
+##   --seattest          with --demo: passengers' places in a bus, standing when full, the limit, the driver's seat
+##   --seats[=tour][,N][,drive][,first]  with --demo: a bus or safari jeep with N people aboard, to look at
 ##   --drivetest         with --demo: the owner drives a jeep and takes a paramedic's buggy off a call, which it then finishes
 ##   --drive[=first]     with --demo: the owner at the wheel of a ranger jeep (to look at)
 ##   --jobtest           with --demo: the owner does each vehicle's job himself (F): mend, treat, dart, load, sling, fly and drive guests to care
@@ -1538,7 +1540,7 @@ func _ready() -> void:
 		hud.show_welcome.call_deferred()
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
-	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
+	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):
