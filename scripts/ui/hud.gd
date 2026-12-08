@@ -401,7 +401,8 @@ func _make_categories() -> Array:
 			["Fence", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
 			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
 		["Roads", [
-			["Road", "road", "", Game.COST_ROAD, "Service roads: rangers, mechanics and buses drive faster on them and keep to them. They may cross paths (a crossing) and fences (a gate)."],
+			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide, with room for two buses to pass: traffic keeps to the right. Rangers, mechanics and buses drive faster on roads and keep to them. They may cross paths (a crossing) and fences (a gate)."],
+			["Service Lane", "road", "lane", Game.COST_ROAD, "A single-width road for tight places. Vehicles share it and pull onto the verge to pass each other."],
 			["Road Bridge", "bridge", "road", Game.COST_ROAD_BRIDGE, "Carries a road over water, bank to bank in a straight line."]] + roads_b],
 		["Trees", [["Plant trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for plant-eaters."]]],
 		["Shops", shops_b],

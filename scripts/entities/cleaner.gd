@@ -18,6 +18,7 @@ var _version := -1
 var _sweeping := 0.0
 var _think := 0.0
 var _phase := 0.0
+var _gait := Gait.new()
 var _body: MultiMeshInstance3D
 var _stride := 0.0
 
@@ -42,7 +43,7 @@ func _process(delta: float) -> void:
 		_sweeping -= dt
 		swept += map.sweep(target, SWEEP_RATE * dt)
 		_body.rotation.y += dt * 2.0
-		Person.set_pose(_body, 0.0, 0.0)
+		_step(dt)
 		if _sweeping <= 0.0 or map.litter_near(target) < 0.05:
 			_sweeping = 0.0
 			target = ParkMap.NO_CELL
@@ -52,7 +53,7 @@ func _process(delta: float) -> void:
 		_think = 1.5
 		_pick_target()
 	if _route.is_empty():
-		Person.set_pose(_body, 0.0, 0.0)
+		_step(dt)
 		if target != ParkMap.NO_CELL:
 			_sweeping = 3.0
 			status = "Sweeping"
@@ -74,9 +75,16 @@ func _process(delta: float) -> void:
 		position += to / dist * step
 		rotation.y = atan2(to.x, to.z)
 	position.y = Game.map.ground_y(position.x, position.z)
-	_phase += dt * SPEED * 4.6
-	_body.position.y = absf(cos(_phase)) * 0.025
-	Person.set_pose(_body, _phase, 0.42)
+	_step(dt)
+
+
+## Legs by the ground covered (see Gait); the body turns round to its heading.
+func _step(dt: float) -> void:
+	_gait.step(dt, position, rotation.y)
+	_phase = _gait.phase
+	if _sweeping <= 0.0:
+		_body.rotation.y = _gait.yaw - rotation.y
+	Person.set_pose(_body, _gait.phase, _gait.stride)
 
 
 ## The most littered path tile, discounted by distance and skipping tiles

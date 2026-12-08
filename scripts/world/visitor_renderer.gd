@@ -75,14 +75,15 @@ func _process(_delta: float) -> void:
 		if v.hidden or v.position.distance_to(cam_p) > reach:
 			continue
 		groups[v.variant].append(v)
+		var at := v.draw_pos if v._drawn else v.position
 		var s := 0.45 * v.scale_factor
 		var o := shown * 12
 		blob_buf[o] = s
-		blob_buf[o + 3] = v.position.x
+		blob_buf[o + 3] = at.x
 		blob_buf[o + 5] = 1.0
-		blob_buf[o + 7] = v.position.y + 0.05
+		blob_buf[o + 7] = at.y + 0.05
 		blob_buf[o + 10] = s
-		blob_buf[o + 11] = v.position.z
+		blob_buf[o + 11] = at.z
 		shown += 1
 	var bm := _blobs.multimesh
 	if bm.instance_count != shown:
@@ -97,8 +98,9 @@ func _process(_delta: float) -> void:
 		var o := 0
 		for v: Visitor in group:
 			# rotation.x lays a guest who has collapsed on the ground.
-			var b := (Basis(Vector3.UP, v.rotation.y) * Basis(Vector3.RIGHT, v.rotation.x)).scaled_local(v.body_scale)
-			var p := v.position
+			# Drawn where the guest's smoothed position and facing are (Visitor._present).
+			var b := (Basis(Vector3.UP, v.draw_yaw if v._drawn else v.rotation.y) * Basis(Vector3.RIGHT, v.rotation.x)).scaled_local(v.body_scale)
+			var p := v.draw_pos if v._drawn else v.position
 			# MultiMesh buffer layout: a 3x4 matrix, row by row.
 			buf[o] = b.x.x
 			buf[o + 1] = b.y.x

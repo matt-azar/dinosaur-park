@@ -43,6 +43,8 @@ var _seated: MeshInstance3D
 var _look := Vector4i(5, 1, 2, 3)
 var _type := 0
 var _phase := 0.0
+var _gait := Gait.new()
+var _gait_rest := Vector3.ZERO
 var _busy_t := 0.0
 var _speed_before := 1.0
 var _sleep_day := -1
@@ -127,9 +129,14 @@ func _process(delta: float) -> void:
 	if busy == "" or busy == "bus_wait":
 		position.y = Game.map.ground_y(position.x, position.z)
 	rotation.y = heading
-	_phase += delta * (9.0 if moving else 0.0)
-	var stride := 0.45 if moving else 0.0
-	_model.multimesh.set_instance_custom_data(0, Person.custom(_phase, stride, _look))
+	# Legs by the ground really covered: walking and running differ, and the
+	# stride stops when a wall does (see Gait).
+	if busy == "":
+		_gait.step(delta, position, heading)
+	else:
+		_gait.step(delta, _gait_rest, heading)
+	_phase = _gait.phase
+	_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride, _look))
 	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride"]
 	var show_seat := rig.mode == "third" and busy == "ride" and is_instance_valid(riding)
 	if show_seat:

@@ -375,6 +375,8 @@ func _build_chunk(c: Vector2i) -> void:
 			var way := 0.0
 			if kind == SURFACE_PATH or kind == SURFACE_ROAD or kind == SURFACE_CROSSING or kind == SURFACE_TRACK:
 				way = _way_code(kind, kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
+				if kind == SURFACE_ROAD:
+					way += 16.0 * _lane_marks(kinds, ki, kw, x0 + x, z0 + z)
 			elif kind == SURFACE_NONE or kind == SURFACE_TREES or kind == SURFACE_WORN:
 				way = _verge_code(kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
 			for k in 6:
@@ -461,6 +463,61 @@ static func _way_code(kind: int, w: int, e: int, nn: int, s: int) -> float:
 			other |= bit
 		bit <<= 1
 	return float(way * 256 + other * 16 + joined)
+
+
+## Markings for a cell of a road two or more cells wide (the `other` bits of
+## a road's way code; 0 on a single-width road, which keeps its own centre
+## dashes). The centre line goes down the middle of the road:
+##   one bit (1 west, 2 east, 4 north, 8 south): a road two cells wide; the
+##     line runs along that side of the cell, which it shares with the other lane;
+##   3 or 12: the middle cell of a road three cells wide; the line runs
+##     through the middle of the cell, along z (3) or along x (12);
+##   15: part of a wide road with no line of its own (the outer lanes of a
+##     three-cell road, the outside of a bend, the end of the road).
+func _lane_marks(kinds: PackedByteArray, ki: int, kw: int, cx: int, cz: int) -> int:
+	var w := _roadish(kinds[ki - 1])
+	var e := _roadish(kinds[ki + 1])
+	var nn := _roadish(kinds[ki - kw])
+	var s := _roadish(kinds[ki + kw])
+	var nw := _roadish(kinds[ki - kw - 1])
+	var ne := _roadish(kinds[ki - kw + 1])
+	var sw := _roadish(kinds[ki + kw - 1])
+	var se := _roadish(kinds[ki + kw + 1])
+	var count := int(w) + int(e) + int(nn) + int(s)
+	if count == 4:
+		var across_z := not _road_at(cx, cz - 2) and not _road_at(cx, cz + 2)
+		var across_x := not _road_at(cx - 2, cz) and not _road_at(cx + 2, cz)
+		if across_z and across_x:
+			return 15
+		if across_z and nw and ne and sw and se:
+			return 12
+		if across_x and nw and ne and sw and se:
+			return 3
+		return 15 if across_z or across_x else 0
+	if count == 3:
+		if not nn and sw and se:
+			return 15 if _road_at(cx, cz + 2) else 8
+		if not s and nw and ne:
+			return 15 if _road_at(cx, cz - 2) else 4
+		if not w and ne and se:
+			return 15 if _road_at(cx + 2, cz) else 2
+		if not e and nw and sw:
+			return 15 if _road_at(cx - 2, cz) else 1
+	elif count == 2:
+		if (w and nn and nw) or (w and s and sw) or (e and nn and ne) or (e and s and se):
+			return 15
+	return 0
+
+
+## Road (or a crossing) on a cell that may lie outside the chunk being meshed.
+func _road_at(cx: int, cz: int) -> bool:
+	if cx < 0 or cz < 0 or cx >= n or cz >= n or not cell_surface.is_valid():
+		return false
+	return _roadish(cell_surface.call(cx, cz))
+
+
+static func _roadish(k: int) -> bool:
+	return k == SURFACE_ROAD or k == SURFACE_CROSSING
 
 
 ## UV2.y for a grass, forest or worn cell. Zero unless a side touches a road

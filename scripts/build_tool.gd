@@ -349,6 +349,27 @@ func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 	return out
 
 
+## The cells a drag from `a` to `b` lays with the path, track or road tool.
+## A road is two lanes, three cells (6 m) wide: the line's cells and those all
+## round them. Two cells are too narrow: a bus is 2.8 m across. With the
+## tool's argument "lane" it is a single-width service lane, where traffic
+## has to share.
+func _way_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var line := _line_cells(a, b)
+	if tool != "road" or arg == "lane":
+		return line
+	var out: Array[Vector2i] = []
+	var seen := {}
+	for c in line:
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var t := c + Vector2i(dx, dz)
+				if not seen.has(t):
+					seen[t] = true
+					out.append(t)
+	return out
+
+
 func _can_place_line_cell(c: Vector2i) -> bool:
 	match tool:
 		"track":
@@ -369,7 +390,7 @@ func _line_cost() -> int:
 
 func _commit_line() -> void:
 	var cells: Array[Vector2i] = []
-	for c in _line_cells(_drag_cell, _hover_cell):
+	for c in _way_cells(_drag_cell, _hover_cell):
 		if _can_place_line_cell(c):
 			cells.append(c)
 	if cells.is_empty():
@@ -1037,9 +1058,7 @@ func _refresh_preview() -> void:
 					hint += ": $%d" % (cells.size() * Game.COST_CAUSEWAY)
 			"path", "track", "road":
 				var each := _line_cost()
-				var cells: Array[Vector2i] = [_hover_cell]
-				if _dragging:
-					cells = _line_cells(_drag_cell, _hover_cell)
+				var cells := _way_cells(_drag_cell if _dragging else _hover_cell, _hover_cell)
 				var count := 0
 				for c in cells:
 					var ok := _can_place_line_cell(c)
@@ -1048,7 +1067,10 @@ func _refresh_preview() -> void:
 					var already := map.is_track(c) if tool == "track" else (map.is_road(c) if tool == "road" else (map.in_bounds(c) and map.path[map.idx_v(c)] == 1))
 					_cell_quad(mb, c, OK_COL if ok or already else BAD_COL)
 				if tool == "road":
-					hint = "Road: right-drag to lay a service road. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths and fences (a gate is added). $%d per tile" % each
+					if arg == "lane":
+						hint = "Service lane: right-drag to lay a single-width road. Vehicles share it and pull onto the verge to pass. $%d per tile" % each
+					else:
+						hint = "Road: right-drag to lay a two-lane road, three tiles wide; traffic keeps to the right. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths and fences (a gate is added). $%d per tile" % each
 				elif tool == "track":
 					hint = "Tour track: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). $%d per tile" % each
 				else:

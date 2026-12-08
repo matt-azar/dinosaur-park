@@ -1108,6 +1108,9 @@ func _ready() -> void:
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
 	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
+	# How things move (scripts/move_test.gd).
+	if _args.has("movetest"):
+		add_child(MoveTest.new(self))
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("starttest") or _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
 		add_child(ManagerTest.new(self, _args))
@@ -1178,6 +1181,10 @@ func _restore(save: Dictionary) -> void:
 	var grown := BuildTool.grow_entrances()
 	if grown > 0:
 		print("Welcome Center: %d old entrance%s grown backward" % [grown, "" if grown == 1 else "s"])
+	if bool(save.get("widen_roads", false)):
+		var lanes := map.widen_roads()
+		if lanes > 0:
+			print("Roads: %d squares of second lane added to the old single-width roads" % lanes)
 	map.ensure_regions()
 	for d: Dictionary in save["dinosaurs"]:
 		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
@@ -1890,6 +1897,8 @@ func _build_demo() -> void:
 	map.add_roads(_line(Vector2i(cx - 19, 28), Vector2i(cx - 16, 28)))
 	# A high-security stretch on the herbivore pen's far side, so saves and screenshots include both kinds.
 	map.upgrade_fences(map.fence_line_edges(Vector2i(cx - 18, 18), Vector2i(cx - 18, 30)))
+	# The roads above are laid as single lines: give them their second lane.
+	map.widen_roads()
 	if _args.has("sick"):
 		herd[0].make_sick()
 
@@ -1934,6 +1943,7 @@ func _build_exercise(id: String) -> void:
 			r.studied[Game.embryo_for(sp)] = true
 	for step: Array in def["layout"]:
 		_exercise_step(step)
+	map.widen_roads()
 	map.ensure_regions()
 	Game.entrance_fee = int(def.get("fee", Game.START_FEE))
 	var prices: Dictionary = def.get("prices", {})

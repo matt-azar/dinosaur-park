@@ -1012,7 +1012,7 @@ func add_roads(cells: Array[Vector2i]) -> void:
 			_tree_changed(c)
 			trees_removed = true
 		placed.append(c)
-		terrain.mark_cell_dirty(c.x, c.y)
+		_road_marks_dirty(c)
 	if placed.is_empty():
 		return
 	graph_version += 1
@@ -1022,13 +1022,78 @@ func add_roads(cells: Array[Vector2i]) -> void:
 		trees_changed.emit()
 
 
+## Road markings depend on the road cells up to two away (Terrain._lane_marks).
+func _road_marks_dirty(c: Vector2i) -> void:
+	for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		terrain.mark_cell_dirty(clampi(c.x + d.x, 0, n - 1), clampi(c.y + d.y, 0, n - 1))
+
+
+## Makes single-width roads two lanes (old parks: roads used to be one cell
+## wide; a two-lane road is three). Each straight stretch grows a cell on
+## both sides where the ground is free, cell by cell; a side hemmed in by a
+## building, water, a path, track or a fence running alongside stays as it
+## is, so a stretch may come out two cells wide, or stay single. Lone free
+## cells are left (a lane one cell long is no use). Returns the cells added.
+func widen_roads() -> int:
+	var add: Array[Vector2i] = []
+	var taken := {}
+	for axis in 2:
+		var along := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
+		var across := Vector2i(0, 1) if axis == 0 else Vector2i(1, 0)
+		for z in n:
+			for x in n:
+				var c := Vector2i(x, z)
+				if not _single_lane(c, along, across) or _single_lane(c - along, along, across):
+					continue
+				var run: Array[Vector2i] = []
+				while _single_lane(c, along, across):
+					run.append(c)
+					c += along
+				if run.size() < 2:
+					continue
+				for side: Vector2i in [across, -across]:
+					var piece: Array[Vector2i] = []
+					for k in run.size() + 1:
+						if k < run.size() and _lane_free(run[k], run[k] + side) and not taken.has(run[k] + side):
+							piece.append(run[k])
+							continue
+						if piece.size() >= 2:
+							for r in piece:
+								taken[r + side] = true
+								add.append(r + side)
+						piece.clear()
+	# Corners and junctions: fill the notches where widened legs meet.
+	for c: Vector2i in taken.keys():
+		for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var t := c + d
+			if taken.has(t) or not in_bounds(t) or not can_place_road(t) or path[idx_v(t)] == 1 or bridge[idx_v(t)] != 0:
+				continue
+			for e: Vector2i in [Vector2i(d.y, d.x), Vector2i(-d.y, -d.x)]:
+				if (is_road(t + e) or taken.has(t + e)) and is_road(c + e) and fence_between(c, t) <= 0.0 and fence_between(t, t + e) <= 0.0:
+					taken[t] = true
+					add.append(t)
+					break
+	add_roads(add)
+	return add.size()
+
+
+## A road cell with no road on either side of it across the way it runs.
+func _single_lane(c: Vector2i, along: Vector2i, across: Vector2i) -> bool:
+	return is_road(c) and not is_road(c + across) and not is_road(c - across) and (is_road(c + along) or is_road(c - along)) and bridge[idx_v(c)] == 0
+
+
+## Whether `t`, beside road cell `c`, can become its second lane.
+func _lane_free(c: Vector2i, t: Vector2i) -> bool:
+	return in_bounds(t) and can_place_road(t) and path[idx_v(t)] == 0 and bridge[idx_v(t)] == 0 and fence_between(c, t) <= 0.0
+
+
 func remove_road(c: Vector2i) -> void:
 	if not is_road(c):
 		return
 	road[idx_v(c)] = 0
 	vehicle_grid.set_point_weight_scale(c, OFFROAD_WEIGHT)
 	_cell_fences_changed(c)
-	terrain.mark_cell_dirty(c.x, c.y)
+	_road_marks_dirty(c)
 	graph_version += 1
 	fences_changed.emit()
 	roads_changed.emit()
