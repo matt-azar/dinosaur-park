@@ -2,6 +2,10 @@
 
 An original dinosaur park management game in full 3D, made with Godot 4 and GDScript. Shape an island, send dig teams for fossils, hatch the animals in your own hatchery, fence them in, and run the park the guests walk through: paths, roads and buses, shops, exhibits, staff and the ticket price.
 
+![A park with its exhibits, guests on the path and the management windows](docs/park.jpg)
+
+![The eight species, from Edmontosaurus to Tyrannosaurus](docs/species.jpg)
+
 Everything in it is our own: the species write-ups, dig sites, buildings, sounds and voices. It is built to run well on a laptop with integrated graphics.
 
 ## Running

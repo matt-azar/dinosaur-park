@@ -82,6 +82,7 @@ extends Node3D
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
 ##   --titletest         with --title: the main menu, a new park from it and back again (prints TITLETEST PASS)
+##   --nohud             hide the whole interface (for screenshots of the park alone)
 ##   --loadtime          print how long each stage of loading took and the first frames (scripts/ui/loading_screen.gd)
 ##   --staged            load in stages behind the loading screen even headless or with --screenshot
 ##   --loadscreen[=K]    stop before loading stage K and keep the loading screen up (with --screenshot: save it after --frames)
@@ -1170,6 +1171,7 @@ func _ready() -> void:
 	hud.build_tool = build_tool
 	hud.rig = rig
 	add_child(hud)
+	hud.visible = not _args.has("nohud")
 	menu = Menu.new()
 	add_child(menu)
 	rig.menu = menu
