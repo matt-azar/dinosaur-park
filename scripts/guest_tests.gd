@@ -16,6 +16,13 @@ var _ratings: Array[float] = []
 var _sample_t := 0.0
 var _income := {}   # finance category -> total over the run (whole days)
 var _day := -1
+var _viewable := {}   # species -> (samples in view of a path, samples)
+var _day0 := -1     # the first whole day counted in _income
+var _t0 := 0.0
+var _money0 := 0
+var _guests0 := 0
+## Species whose nearest animal is further than this from the gate are "far".
+const FAR := 150.0
 
 
 func _init(m: Node, args: Dictionary) -> void:
@@ -31,6 +38,8 @@ func _process(delta: float) -> void:
 		_med_test()
 	if _args.has("hotkeytest"):
 		_hotkey_test()
+	if _args.has("partytest") and _frame == 20:
+		_party_test()
 
 
 # --- Dispersal -----------------------------------------------------------------
@@ -85,14 +94,34 @@ func _disperse(delta: float) -> void:
 	var end := int(_args.get("disperse", "1"))
 	if end <= 1:
 		end = 12000
+	if _frame == 1:
+		Visitor.log_exits = true
+		Visitor.exit_log.clear()
+		Visitor.bus_trips = 0
+		Medical.guest_seconds = 0.0
+		Medical.risk_seconds = 0.0
+		Medical.causes = {}
+		_t0 = (Game.day + Game.day_time) * Game.DAY_LENGTH
+		_money0 = Game.money
+		_guests0 = Game.visitors_total
 	if _day != Game.day:
-		if _day >= 0:
+		if _day >= 0 and _day0 < 0:
+			_day0 = Game.day   # the day that was running at the start is not a whole one
+		elif _day >= 0:
 			for k: String in Game.finance_yesterday:
 				_income[k] = int(_income.get(k, 0)) + int(Game.finance_yesterday[k])
 		_day = Game.day
 	_sample_t -= Game.sim_dt(delta)
 	if _sample_t <= 0.0 and Game.map.in_bounds(Game.map.entrance_cell):
 		_sample_t = 20.0
+		# How often each species can be watched from a path at all.
+		for dino in Game.dinosaurs:
+			if dino.dead:
+				continue
+			var pid := Game.map.visitor_graph.get_closest_point(Vector2(dino.cell()))
+			var ok := pid >= 0 and Game.map.cell_center(Game.map.cell_of(pid)).distance_to(dino.position) <= Visitor.VIEW_RANGE * 0.8
+			var tally: Vector2 = _viewable.get(dino.species, Vector2.ZERO)
+			_viewable[dino.species] = tally + Vector2(1.0 if ok else 0.0, 1.0)
 		var d := dispersal()
 		if int(d["n"]) >= 10:
 			_samples.append(Vector3(d["near"], d["mean"], d["n"]))
@@ -132,7 +161,112 @@ func _disperse(delta: float) -> void:
 		for k: String in _income:
 			fin.append("%s %+d" % [k, int(_income[k])])
 		print("DISPERSE FINANCE since start (deaths %d): %s" % [Game.visitor_deaths, ", ".join(fin)])
+		_reach_report()
 		get_tree().quit()
+
+
+## How far the guests who went home had got, what they saw, and what the park
+## earned (per day and per minute of play at normal speed).
+func _reach_report() -> void:
+	var map := Game.map
+	var gate := map.cell_center(map.entrance_cell)
+	var secs := (Game.day + Game.day_time) * Game.DAY_LENGTH - _t0
+	# Species on show: wow, and how far the nearest one is from the gate.
+	var near := {}
+	var count := {}
+	for d in Game.dinosaurs:
+		if d.dead:
+			continue
+		var dist := Vector2(d.position.x - gate.x, d.position.z - gate.z).length()
+		near[d.species] = minf(float(near.get(d.species, INF)), dist)
+		count[d.species] = int(count.get(d.species, 0)) + 1
+	var far_species: Array[String] = []
+	var best_species := ""
+	for sp: String in near:
+		if float(near[sp]) > FAR:
+			far_species.append(sp)
+		if best_species == "" or float(Game.SPECIES[sp]["wow"]) > float(Game.SPECIES[best_species]["wow"]):
+			best_species = sp
+	var groups := {"day": [], "resort": []}
+	for e in Visitor.exit_log:
+		(groups["resort" if int(e["nights"]) > 0 else "day"] as Array).append(e)
+	print("REACH over %.0f game-s (%.1f days of %.0f s, %.1f min of play at 1x): %d guests went home, %d arrived, bus trips %d (%.2f a guest)" % [
+		secs, secs / Game.DAY_LENGTH, Game.DAY_LENGTH, secs / 60.0, Visitor.exit_log.size(), Game.visitors_total - _guests0,
+		Visitor.bus_trips, Visitor.bus_trips / maxf(1.0, Visitor.exit_log.size())])
+	for g: String in groups:
+		var list: Array = groups[g]
+		if list.is_empty():
+			continue
+		var r: Array[float] = []
+		var t := 0.0
+		var seen := 0.0
+		var happy := 0.0
+		var spent := 0.0
+		var saw_far := 0
+		var saw_best := 0
+		var used := {"bus": 0, "tour": 0, "museum": 0, "view": 0}
+		var per := {}
+		var parts := {}
+		for e: Dictionary in list:
+			for k: String in e["parts"]:
+				parts[k] = float(parts.get(k, 0.0)) + float(e["parts"][k])
+			r.append(float(e["reach"]))
+			t += float(e["time"])
+			seen += (e["seen"] as Array).size()
+			happy += float(e["happy"])
+			spent += float(e["spent"])
+			var any_far := false
+			for sp: String in e["seen"]:
+				per[sp] = int(per.get(sp, 0)) + 1
+				any_far = any_far or far_species.has(sp)
+			saw_far += 1 if any_far else 0
+			saw_best += 1 if (e["seen"] as Array).has(best_species) else 0
+			for k: String in used:
+				used[k] = int(used[k]) + (1 if bool(e[k]) else 0)
+		r.sort()
+		var n := float(list.size())
+		var over := func(m: float) -> float:
+			var c := 0
+			for x in r:
+				if x >= m:
+					c += 1
+			return c / n * 100.0
+		print("REACH %s guests %d: farthest from the gate p10 %.0f, p25 %.0f, median %.0f, p75 %.0f, p90 %.0f m; reached 100 m %.0f%%, 150 m %.0f%%, 200 m %.0f%%, 250 m %.0f%%, 300 m %.0f%%" % [
+			g, list.size(), r[int(n * 0.1)], r[int(n * 0.25)], r[int(n * 0.5)], r[int(n * 0.75)], r[int(n * 0.9)],
+			over.call(100.0), over.call(150.0), over.call(200.0), over.call(250.0), over.call(300.0)])
+		print("REACH %s: stayed %.0f game-s, species seen %.2f of %d, saw a far species (over %d m: %s) %.0f%%, saw the best (%s) %.0f%%, happiness %.2f, spent $%.0f each; used bus %.0f%%, tour %.0f%%, museum %.0f%%, view %.0f%%" % [
+			g, t / n, seen / n, near.size(), int(FAR), ", ".join(far_species), saw_far / n * 100.0, best_species, saw_best / n * 100.0, happy / n, spent / n,
+			int(used["bus"]) / n * 100.0, int(used["tour"]) / n * 100.0, int(used["museum"]) / n * 100.0, int(used["view"]) / n * 100.0])
+		var rows: Array[String] = []
+		var order := near.keys()
+		order.sort_custom(func(a: String, b: String) -> bool: return float(near[a]) < float(near[b]))
+		for sp: String in order:
+			var tally: Vector2 = _viewable.get(sp, Vector2(0, 1))
+			rows.append("%s (wow %.1f, x%d, %.0f m, by a path %.0f%% of the time) %.0f%%" % [sp, float(Game.SPECIES[sp]["wow"]), int(count[sp]), float(near[sp]), tally.x / maxf(1.0, tally.y) * 100.0, int(per.get(sp, 0)) / n * 100.0])
+		print("REACH %s saw: %s" % [g, "; ".join(rows)])
+		var bits: Array[String] = []
+		for k: String in parts:
+			bits.append("%s %+.2f" % [k, float(parts[k]) / n])
+		print("REACH %s happiness parts (base %.2f): %s" % [g, Game.BASE_HAPPINESS, ", ".join(bits)])
+	var gdays := Medical.guest_seconds / Game.DAY_LENGTH
+	var ordinary := int(Medical.causes.get("ordinary", 0))
+	var rep := ParkSim.report()
+	print("EMERGENCIES %d ordinary in %.0f guest-days: %.2f per 1,000 guest-days (aim %.2f; expected %.1f); frights %d, mauled %d on top; mean risk %.3f (Medical.MEAN_RISK %.3f); day guests %d of cap %d, all guests %d" % [
+		ordinary, gdays, ordinary / maxf(1.0, gdays) * 1000.0, 1000.0 / Medical.GUEST_DAYS_PER_EMERGENCY, gdays / Medical.GUEST_DAYS_PER_EMERGENCY,
+		int(Medical.causes.get("fright", 0)), int(Medical.causes.get("mauled", 0)), Medical.risk_seconds / maxf(1.0, Medical.guest_seconds), Medical.MEAN_RISK,
+		Game.day_visitors(), int(rep["cap"]), Game.visitors.size()])
+	var income := 0
+	var costs := 0
+	for k: String in _income:
+		var v := int(_income[k])
+		if Game.INCOME_CATEGORIES.has(k):
+			income += v
+		elif ["Upkeep", "Salaries", "Staff work", "Compensation"].has(k):
+			costs -= v
+	var days := maxf(1.0, float(Game.day - _day0))
+	var whole := days * Game.DAY_LENGTH
+	print("REACH MONEY over %d whole days: income $%.0f a day, running costs $%.0f, profit $%.0f a day; per minute of play at 1x: income $%.0f, profit $%.0f; rating now %.2f" % [
+		int(days), income / days, costs / days, (income - costs) / days, income / whole * 60.0, (income - costs) / whole * 60.0, Game.rating])
 
 
 # --- Medical (--medtest, with --demo) ------------------------------------------------
@@ -325,4 +459,73 @@ func _hotkey_test() -> void:
 	var ok := keys_ok and rotates and rotates_gate and label and runs and walks and ignored and cheered and not again and spurred
 	print("HOTKEYTEST %s (keys %s; R rotates a building %s, the entrance %s; labels %s; walk mode: R runs %s and walks again %s, build keys ignored %s; talk: guest cheered %s (%.2f -> %.2f), only once %s; jeep spurred on %s; help: %s)" % [
 		"PASS" if ok else "FAIL", got, rotates, rotates_gate, label, runs, walks, ignored, cheered, h0, g.happiness, not again, spurred, BuildTool.hotkey_help()])
+	get_tree().quit()
+
+
+# --- Parties (--partytest, with --demo) ----------------------------------------------
+# Rolls thousands of parties and checks who is in them (Party.problem): couples
+# and parents are one man and one woman with one surname, children take it, and
+# friends (so any two men or two women together) each have their own. Then
+# brings some in at the gate and checks the guests themselves match.
+
+func _party_test() -> void:
+	var rolls := 6000
+	var bad: Array[String] = []
+	var kinds := {}
+	var same_sex_pairs := 0
+	var couples := 0
+	var people_n := 0
+	for i in rolls:
+		var info := Party.roll()
+		var people := Party.cast(info)
+		var kind := String(info["kind"])
+		kinds[kind] = int(kinds.get(kind, 0)) + 1
+		people_n += people.size()
+		var why := Party.problem(kind, people)
+		if why != "" and bad.size() < 5:
+			bad.append("%s: %s %s" % [kind, why, people])
+		if kind == "couple" or kind == "seniors":
+			couples += 1
+		if people.size() == 2 and people[0]["age"] != "Child" and people[1]["age"] != "Child" and people[0]["sex"] == people[1]["sex"]:
+			same_sex_pairs += 1
+	# Real guests: what was cast is what walks in.
+	var spawned := 0
+	var money := Game.money
+	var total := Game.visitors_total
+	var today := Game.finance_today.duplicate()
+	for i in 400:
+		var info := Party.roll()
+		var party := ParkSim.spawn_party(info)
+		var people: Array[Dictionary] = []
+		for v in party.members:
+			var first := v.display_name.get_slice(" ", 0)
+			var names := Visitor.MALE_NAMES if v.male else Visitor.FEMALE_NAMES
+			if first != v.first_name or not names.has(first):
+				bad.append("%s: first name and sex disagree" % v.display_name)
+			if v.male != (String(Person.TYPES[v.variant]["build"]) == "m") or String(Person.TYPES[v.variant]["age"]) != v.age_group:
+				bad.append("%s: wrong model for a %s %s" % [v.display_name, "male" if v.male else "female", v.age_group])
+			people.append({"age": v.age_group, "sex": "m" if v.male else "f", "surname": v.display_name.substr(first.length() + 1)})
+		var why := Party.problem(party.kind, people)
+		if why != "" and bad.size() < 8:
+			bad.append("spawned %s (%s): %s" % [party.kind, party.label(), why])
+		if (info["sexes"] as Array).size() != people.size():
+			bad.append("spawned %s: %d sexes for %d people" % [party.kind, (info["sexes"] as Array).size(), people.size()])
+		else:
+			for k in people.size():
+				if people[k]["sex"] != info["sexes"][k]:
+					bad.append("spawned %s: member %d is not the sex that was rolled" % [party.kind, k])
+		spawned += people.size()
+		for v in party.members.duplicate():
+			Game.visitors.erase(v)
+			v.dead = true
+			v.queue_free()
+	Game.money = money
+	Game.visitors_total = total
+	Game.finance_today = today
+	var shares: Array[String] = []
+	for k: String in kinds:
+		shares.append("%s %.0f%%" % [k, int(kinds[k]) * 100.0 / rolls])
+	var ok := bad.is_empty() and couples > 0 and same_sex_pairs > 0 and int(kinds.get("friends", 0)) > 0
+	print("PARTYTEST %s (%d parties rolled, %.2f people each: %s; %d couples all one man and one woman; %d same-sex pairs, all friends with different surnames; %d guests brought in and checked; problems: %s)" % [
+		"PASS" if ok else "FAIL", rolls, float(people_n) / rolls, ", ".join(shares), couples, same_sex_pairs, spawned, bad])
 	get_tree().quit()

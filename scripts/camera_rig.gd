@@ -268,26 +268,28 @@ func _process(delta: float) -> void:
 		_rotating = false
 	if _panning and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		_panning = false
-	var move := Vector2.ZERO
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		move.y += 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		move.y -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		move.x += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		move.x -= 1.0
-	if move != Vector2.ZERO:
-		var s := (20.0 + distance * 0.9) * delta
-		_pan(move.x * s, move.y * s)
-	if Input.is_key_pressed(KEY_Q):
-		_want_yaw += 1.6 * delta
-	if Input.is_key_pressed(KEY_E):
-		_want_yaw -= 1.6 * delta
-	if Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_PAGEUP):
-		tilt_by(1.2 * delta)
-	if Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_PAGEDOWN):
-		tilt_by(-1.2 * delta)
+	# Keys move the view, but not while a question is being typed.
+	if not get_viewport().gui_get_focus_owner() is LineEdit:
+		var move := Vector2.ZERO
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+			move.y += 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+			move.y -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			move.x += 1.0
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+			move.x -= 1.0
+		if move != Vector2.ZERO:
+			var s := (20.0 + distance * 0.9) * delta
+			_pan(move.x * s, move.y * s)
+		if Input.is_key_pressed(KEY_Q):
+			_want_yaw += 1.6 * delta
+		if Input.is_key_pressed(KEY_E):
+			_want_yaw -= 1.6 * delta
+		if Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_PAGEUP):
+			tilt_by(1.2 * delta)
+		if Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_PAGEDOWN):
+			tilt_by(-1.2 * delta)
 	if follow != null:
 		if is_instance_valid(follow) and follow.is_inside_tree():
 			target.x = lerpf(target.x, follow.position.x, minf(1.0, delta * 6.0))

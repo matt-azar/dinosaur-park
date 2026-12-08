@@ -22,9 +22,17 @@ extends Node
 ## Paramedics (Medic) and helicopters (Helicopter) are crewed here from the
 ## buildings, like Staff does for jeeps; they are not saved (nor are guests).
 
-## Chance per guest per game-second of an ordinary emergency (before the
-## multipliers in Visitor._roll_emergency): about one guest in 400 visits.
-const RATE := 1.0 / 90000.0
+## Ordinary emergencies (taken ill, a fall: nobody's fault): one for every this
+## many guest-days spent in the park. A guest who is in the park a whole day
+## has one chance in a thousand; a shorter visit has proportionally less.
+## Frights and dinosaur attacks (below) come on top: they happen only when a
+## dinosaur is loose, and are not part of this rate.
+const GUEST_DAYS_PER_EMERGENCY := 1000.0
+## The average of a guest's risk in Visitor._roll_emergency over their time in
+## the park: the multipliers (age, heat, exhaustion, thirst), and nothing while
+## they are indoors or riding. Dividing by it makes the rate above come out
+## true for the park as a whole. Measured: `--disperse` prints it (EMERGENCIES).
+const MEAN_RISK := 1.1
 ## Chance that a guest who flees a loose dinosaur collapses in the fright.
 const FRIGHT_CHANCE := 0.05
 ## Chance a guest attacked by a dinosaur survives the first blow, badly hurt.
@@ -57,6 +65,16 @@ var treated := 0
 var flown := 0
 var lost := 0
 var _sync_t := 0.0
+## Tallies for --disperse: guest-seconds in the park, the same weighted by
+## risk, and collapses by cause ("ordinary", "fright", "mauled").
+static var guest_seconds := 0.0
+static var risk_seconds := 0.0
+static var causes := {}
+
+
+## Chance per game-second of an ordinary emergency for a guest of average risk.
+static func base_rate() -> float:
+	return 1.0 / (GUEST_DAYS_PER_EMERGENCY * Game.DAY_LENGTH * MEAN_RISK)
 
 
 func _process(delta: float) -> void:
@@ -93,6 +111,8 @@ func report(v: Visitor, kind: String) -> void:
 			witnesses.append(o)
 	var c := {"guest": v, "kind": kind, "critical": bool(info[1]), "left": CRITICAL_LIMIT if bool(info[1]) else MINOR_LIMIT,
 		"by": null, "reached": false, "witnesses": witnesses, "warned": false}
+	var cause := "mauled" if kind == "mauled" else ("fright" if kind == "panic" or kind == "fright_fall" else "ordinary")
+	causes[cause] = int(causes.get(cause, 0)) + 1
 	cases.append(c)
 	_dispatch(c)
 	var help := ""

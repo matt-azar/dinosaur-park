@@ -1,0 +1,422 @@
+{
+ "groups": {
+  "dave": [
+   "dave"
+  ],
+  "guest": [
+   "m1",
+   "m2",
+   "m3",
+   "f1",
+   "f2",
+   "f3",
+   "old_m",
+   "old_f"
+  ],
+  "staff": [
+   "m2",
+   "f1"
+  ]
+ },
+ "lines": {
+  "cleaner_hello": {
+   "group": "staff",
+   "text": "Keeping the paths tidy.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "dave_broken": {
+   "group": "dave",
+   "text": "Some of our buildings have broken down.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_build": {
+   "group": "dave",
+   "text": "The guests need more facilities.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_care": {
+   "group": "dave",
+   "text": "The dinosaurs need looking after.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_dinos": {
+   "group": "dave",
+   "text": "We need more dinosaurs.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_fee_high": {
+   "group": "dave",
+   "text": "Your ticket price is too high.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_fee_low": {
+   "group": "dave",
+   "text": "We could charge more at the gate.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_fence": {
+   "group": "dave",
+   "text": "One of the fences needs upgrading.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_hello": {
+   "group": "dave",
+   "text": "Morning, boss. Dave here. I'll keep an eye on the park.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_loose": {
+   "group": "dave",
+   "text": "We've got a dinosaur on the loose!",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_money": {
+   "group": "dave",
+   "text": "We're losing money.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_price": {
+   "group": "dave",
+   "text": "Our prices need another look.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_repair": {
+   "group": "dave",
+   "text": "The fences need repairing.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_research": {
+   "group": "dave",
+   "text": "We should research something new.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_sick": {
+   "group": "dave",
+   "text": "One of the animals is sick.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_staff": {
+   "group": "dave",
+   "text": "We need to sort out the staffing.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_talk": {
+   "group": "dave",
+   "text": "Good to see you out here, boss.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dinos": {
+   "group": "guest",
+   "text": "The dinosaurs are amazing!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "driver_hello": {
+   "group": "staff",
+   "text": "Driver here. All aboard when you're ready.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "enjoyed": {
+   "group": "guest",
+   "text": "That was brilliant! I'd do it again.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "greet": {
+   "group": "guest",
+   "text": "Lovely day for it. Seen any dinosaurs yet?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "hungry": {
+   "group": "guest",
+   "text": "I'm starving. Is there anywhere to eat round here?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "incredible": {
+   "group": "guest",
+   "text": "This place is incredible!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "landscaper_hello": {
+   "group": "staff",
+   "text": "Just keeping the grass down, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "let_down": {
+   "group": "guest",
+   "text": "Honestly, I expected more.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "mechanic_hello": {
+   "group": "staff",
+   "text": "Maintenance. If it's broken, we'll fix it.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "meet_owner": {
+   "group": "guest",
+   "text": "You run this place? It's wonderful to meet you!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "paramedic_hello": {
+   "group": "staff",
+   "text": "Paramedic. We're ready if anyone needs us.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "pricey": {
+   "group": "guest",
+   "text": "It's all a bit expensive, to be honest.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "ranger_hello": {
+   "group": "staff",
+   "text": "Ranger here. Keeping an eye on the animals.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "restroom": {
+   "group": "guest",
+   "text": "Excuse me, where are the restrooms?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "scared": {
+   "group": "guest",
+   "text": "Did you see that? I want to get out of here!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "services_hello": {
+   "group": "staff",
+   "text": "Guest services. I'm finding out what people think.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "staff_busy": {
+   "group": "staff",
+   "text": "Can't stop, boss. There's a job on.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "staff_still": {
+   "group": "staff",
+   "text": "Still on it, boss!",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "staff_thanks": {
+   "group": "staff",
+   "text": "Thanks, boss! I'll get a move on.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "thirsty": {
+   "group": "guest",
+   "text": "I'm so thirsty. Where can I get a drink?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "tired": {
+   "group": "guest",
+   "text": "My feet are killing me. I need to sit down.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "untidy": {
+   "group": "guest",
+   "text": "The place could do with a tidy-up.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  },
+  "value": {
+   "group": "guest",
+   "text": "Great value for the ticket price!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f"
+   ]
+  }
+ },
+ "voices": [
+  "dave",
+  "f1",
+  "f2",
+  "f3",
+  "m1",
+  "m2",
+  "m3",
+  "old_f",
+  "old_m"
+ ]
+}

@@ -157,14 +157,23 @@ var _fright_t := -1.0       # seconds until a fright makes them collapse
 var _fright_rolled := false
 var _standing_by := false   # staying with a party member who is down
 var _follow_moving := false
+## Farthest they have been from the entrance on foot (metres, straight line).
+var reach := 0.0
+## For --disperse: with `log_exits`, one record per guest who went home.
+static var log_exits := false
+static var exit_log: Array[Dictionary] = []
+static var bus_trips := 0
 
 
 
-## `age`, `surname` and `from` are given for party members; "" rolls them.
-func setup(start: Vector2i, _number: int, age := "", surname := "", from := "") -> void:
+## `age`, `surname`, `from` and `sex` ("m" or "f") are given for party
+## members; "" rolls them.
+func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", sex := "") -> void:
 	var roll := randf()
 	age_group = age if age != "" else ("Child" if roll < 0.2 else ("Senior" if roll > 0.85 else "Adult"))
 	var types := Person.types_for(age_group)
+	if sex != "":
+		types = types.filter(func(t: int) -> bool: return String(Person.TYPES[t]["build"]) == sex)
 	variant = types[randi() % types.size()]
 	male = String(Person.TYPES[variant]["build"]) == "m"
 	var names := MALE_NAMES if male else FEMALE_NAMES
@@ -405,10 +414,13 @@ func _think(tdt: float) -> void:
 		_last_day = Game.day
 		if staying:
 			excitement *= 0.7
+	Medical.guest_seconds += tdt
 	if emergency != "":
 		_update_happiness()
 		return
 	if not hidden and state != S.RIDE:
+		var gate := map.cell_center(map.entrance_cell)
+		reach = maxf(reach, Vector2(position.x - gate.x, position.z - gate.z).length())
 		_roll_emergency(tdt)
 		if emergency != "":
 			return
@@ -1161,6 +1173,7 @@ func board_bus() -> void:
 ## Gets off at `c` and carries on to where they were going.
 func leave_bus(c: Vector2i) -> void:
 	# For --disperse: how long the wait and ride took against the plan (in walking cells).
+	bus_trips += 1
 	bus_log.append(Vector2(float(_bus.get("est", 0.0)), (time_in_park - float(_bus.get("t0", time_in_park))) * _speed / Game.CELL))
 	if bus_log.size() > 400:
 		bus_log.pop_front()
@@ -1506,6 +1519,10 @@ func _exit_park() -> void:
 	if fear <= 0.0 and excitement < 0.25:
 		thoughts["few_dinos"] = true
 	_update_happiness()
+	if log_exits:
+		exit_log.append({"reach": reach, "time": time_in_park, "nights": nights, "seen": species_seen(), "happy": happiness,
+			"spent": total_spent(), "bus": thoughts.has("bus"), "tour": rode_tour, "museum": _visited_museum, "view": _viewed,
+			"age": age_group, "lead": party == null or party.leader == self, "exc": excitement, "parts": parts.duplicate()})
 	Game.visitor_left(self)
 	queue_free()
 
@@ -1539,9 +1556,10 @@ func _killed() -> void:
 
 # --- Emergencies ---------------------------------------------------------------
 
-## The everyday chance of being taken ill (see Medical): higher for seniors,
-## the worn out and the parched, and in the heat of a clear afternoon; and a
-## collapse that a fright set off (`_fright_t`).
+## The everyday chance of being taken ill (Medical.GUEST_DAYS_PER_EMERGENCY: one
+## in a thousand for a day in the park): higher for seniors, the worn out and
+## the parched, and in the heat of a clear afternoon, lower for children. A
+## collapse that a fright set off (`_fright_t`) is separate and comes on top.
 func _roll_emergency(tdt: float) -> void:
 	if Game.medical == null:
 		return
@@ -1551,16 +1569,17 @@ func _roll_emergency(tdt: float) -> void:
 			collapse("fright_fall" if state == S.FLEE and randf() < 0.5 else "panic")
 		return
 	var hot := Game.events != null and Game.events.weather == "clear" and Game.day_time > 0.35 and Game.day_time < 0.7
-	var rate := Medical.RATE * (1.5 if hot else 1.0)
+	var risk := 1.5 if hot else 1.0
 	if age_group == "Senior":
-		rate *= 2.5
+		risk *= 2.5
 	elif age_group == "Child":
-		rate *= 0.6
+		risk *= 0.6
 	if energy < 0.15:
-		rate *= 2.0
+		risk *= 2.0
 	if thirst > 0.85:
-		rate *= 2.0
-	if randf() >= rate * tdt:
+		risk *= 2.0
+	Medical.risk_seconds += risk * tdt
+	if randf() >= Medical.base_rate() * risk * tdt:
 		return
 	var kinds: Array[String] = ["fall", "allergy", "asthma"]
 	if hot or thirst > 0.85:

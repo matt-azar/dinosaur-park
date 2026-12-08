@@ -12,7 +12,8 @@ const PATH := "user://settings.cfg"
 const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail"]
 const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "ui_scale", "show_stats", "show_minimap", "map_size"]
 ## Sound options, saved in their own section ("audio").
-const AUDIO_KEYS: Array[String] = ["vol_master", "vol_effects", "vol_ambience", "vol_ui", "vol_music", "mute", "music"]
+const AUDIO_KEYS: Array[String] = ["vol_master", "vol_effects", "vol_ambience", "vol_ui", "vol_music", "mute", "music",
+	"vol_speech", "manager_voice", "guest_remarks"]
 const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra", "Custom"]
 const CUSTOM := 4
 const PRESETS := [
@@ -45,6 +46,9 @@ var vol_ui := 0.7
 var vol_music := 0.5
 var mute := false
 var music := false        # the optional background music loop
+var vol_speech := 0.9     # spoken lines (guests, staff, the manager)
+var manager_voice := true # the manager says the headline of his advice aloud
+var guest_remarks := true # guests near the walking player remark on things unasked
 
 
 func _ready() -> void:

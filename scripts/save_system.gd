@@ -90,10 +90,10 @@ static func load_slot(slot: String, tree: SceneTree) -> bool:
 		Game.post("No saved park in that slot.", "warn")
 		return false
 	Game.pending_load = data
-	tree.reload_current_scene.call_deferred()
+	Loading.reload(tree)
 	return true
 
 
 static func new_park(tree: SceneTree) -> void:
 	Game.pending_load = {}
-	tree.reload_current_scene.call_deferred()
+	Loading.reload(tree)

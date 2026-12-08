@@ -1,0 +1,112 @@
+# Spoken lines
+
+The voices of guests, staff and the park manager are generated **once, on a
+developer's machine**, by a text-to-speech model, and shipped as sound files
+in `assets/speech/<voice>/<id>.ogg`. The game only plays those files: nothing
+is generated while it runs, no model ships with it, and it never needs a
+network.
+
+- `lines.json`: the voices, which group of voices speaks which line, and the
+  lines (`id`, `group`, `text`; an optional `say` gives a different spelling
+  to the model when it mispronounces something).
+- `build.py`: speaks, trims, levels and encodes the clips, and writes
+  `assets/speech/index.json`, the list the game reads (`scripts/speech.gd`).
+- `manifest.json`: a hash per clip (text, voice, model, processing), so a
+  rebuild only makes what changed.
+- `cache/`: the model files. Not in git (see `.gitignore`).
+
+## Building
+
+    # once: fetch the model files (about 354 MB) into tools/speech/cache/
+    uv run --python 3.12 --with kokoro-onnx==0.6.1 --with numpy --with scipy --with soundfile \
+        python tools/speech/build.py --download
+
+    # every clip whose text or voice changed since the last build
+    uv run --python 3.12 --with kokoro-onnx==0.6.1 --with numpy --with scipy --with soundfile \
+        python tools/speech/build.py
+
+    # one line in every voice, one clip, one whole voice
+    ... python tools/speech/build.py greet
+    ... python tools/speech/build.py dave/dave_fence
+    ... python tools/speech/build.py old_m/
+
+`--force` rebuilds even unchanged clips, `--list` prints every clip and its
+text, `--check` only measures what is on disk. Then run
+`godot --headless --path . --import` and
+`godot --headless --path . --fixed-fps 60 -- --demo --speechtest`.
+
+It runs on the CPU: about 550 MB of memory and 2 to 3 seconds a clip on an
+i7-10510U (the whole set in about seven minutes). Clips are made one at a
+time. The download is anonymous and is the only time the network is used;
+the text of the lines never leaves the machine.
+
+Each clip is resampled to 22.05 kHz mono, trimmed to the speech (20 ms
+before, 100 ms after), levelled to -20 dBFS RMS with the soft limiter of
+`tools/sound/lib.py`, and written as Vorbis. The table printed at the end
+gives each clip's length, peak, RMS, speaking rate, longest inner pause,
+clipped samples and size, and marks clips whose numbers look wrong (too
+fast or slow for the text, a long pause, clipping, wrong level).
+
+## Model, versions, licences
+
+| What | Version | Source | Licence |
+| ---- | ------- | ------ | ------- |
+| Kokoro-82M weights, ONNX export `kokoro-v1.0.onnx` (sha256 `7d5df8ec...36a6c5`) | v1.0 | https://huggingface.co/hexgrad/Kokoro-82M, file from https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0 | Apache 2.0 |
+| Kokoro voice packs `voices-v1.0.bin` (sha256 `bca610b8...1fbf7d`) | v1.0 | same (the voices are the `voices/*.pt` of the Kokoro-82M repository, listed in its VOICES.md) | Apache 2.0 (the repository's licence) |
+| `kokoro-onnx` (runs the model) | 0.6.1 | https://github.com/thewh1teagle/kokoro-onnx | MIT |
+| `onnxruntime` | 1.32.0 | https://onnxruntime.ai | MIT |
+| `phonemizer` + `espeakng-loader` (text to phonemes, with eSpeak NG) | 3.6.0, 0.2.4 | https://github.com/bootphon/phonemizer, https://github.com/espeak-ng/espeak-ng | GPL 3 or later |
+| `numpy`, `scipy`, `soundfile` | 2.5.5, 1.18.1, 0.14.0 | PyPI | BSD |
+
+The full sha256 sums are in `build.py` (`MODEL_FILES`), which checks them.
+
+What that means for shipping the clips (read on 2026-12-07; this is a
+reading of the published licences, not legal advice):
+
+- The model card says the weights are Apache 2.0, that the model "can be
+  deployed anywhere from production environments to personal projects", and
+  that it was "trained exclusively on permissive/non-copyrighted audio data"
+  (public domain audio, Apache/MIT audio, and synthetic audio from large
+  providers' TTS; no voice clones). Apache 2.0 puts no restriction on what
+  is made with the model, so the generated audio may be shipped and sold.
+- The voices are not separate datasets with their own terms (unlike Piper's,
+  whose licences vary by dataset): they are style vectors published in the
+  same repository under the same licence.
+- The model card lists two CC BY datasets in the training data and asks for
+  attribution: Koniwa `tnc` (CC BY 3.0, https://github.com/koniwa/koniwa)
+  and SIWIS (CC BY 4.0, https://datashare.ed.ac.uk/handle/10283/2353). The
+  game's credits should say: "Voices generated with Kokoro-82M (Apache 2.0),
+  whose training data includes Koniwa (CC BY 3.0) and SIWIS (CC BY 4.0)."
+- phonemizer and eSpeak NG are GPL, but they are tools run on the
+  developer's machine to turn text into phonemes. No part of them is in the
+  clips or in the game, so the GPL does not reach the game.
+- Nothing here is distributed with the game: not the model, not the voices,
+  not the tools. Only the `.ogg` files and `index.json`.
+
+## Voices
+
+| Voice | Kokoro voice | Who |
+| ----- | ------------ | --- |
+| `m1`, `m2`, `m3` | `am_michael`, `am_fenrir`, `am_puck` (American) | adult men |
+| `f1`, `f2`, `f3` | `af_heart`, `af_bella` (American), `bf_emma` (British) | adult women |
+| `old_m` | `bm_fable` (British), a little slower | older men |
+| `old_f` | `bf_isabella` (British), a little slower | older women |
+| `dave` | `bm_george` (British) | Dave, the park manager |
+
+Staff share `m2` and `f1`. The model has no child or elderly voices: the
+"older" voices are two calmer British voices at 0.9 speed, and children
+borrow `f2`, played 15% faster and higher by the game (`Speech.CHILD_PITCH`;
+set `Speech.CHILD_VOICE` to `""` to make children silent if that sounds
+wrong). The game also shifts every guest's pitch by up to 3.6% from their
+name, so two guests with the same voice do not sound identical.
+
+Kokoro is weaker on very short lines (its voice notes say under 10 to 20
+phonemes): keep lines to a full short sentence.
+
+## Adding a line
+
+Add it to `lines.json` and rebuild. A guest line is found by the game from
+its exact text (what `Visitor.speech()` shows) or through
+`Speech.THOUGHT_LINES`; a manager headline through `Speech.ADVICE_LINES`;
+staff lines through `Speech.staff_lines`. `--speechtest` fails if a line has
+no clip in one of its voices.

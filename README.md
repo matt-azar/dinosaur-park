@@ -24,4 +24,8 @@ Space pauses. 1, 2 and 3 set the game speed. F5 and F9 quick-save and quick-load
 
 Build tools: I inspect, P path, R road, F fence, H high-security fence, B footbridge, K tour track, T trees, U raise ground, J lower ground, L level ground, O dig pond, X or Delete bulldoze.
 
-Tab walks the park: third person, then first person, then back. While walking, WASD moves, the mouse looks, R switches between walking and running (hold Shift to run), E talks to someone or uses what is in front of you, and the wheel sets the camera distance.
+Tab walks the park: third person, then first person, then back. While walking, WASD moves, the mouse looks, R switches between walking and running (hold Shift to run), E talks to someone or uses what is in front of you, and the wheel sets the camera distance. Guests, staff and the park manager speak a short line aloud; the Sound tab of the menu has a volume for the voices and switches for the manager's spoken advice and for guests' remarks as you walk past.
+
+## Credits
+
+Voices generated with Kokoro-82M (Apache 2.0), whose training data includes Koniwa (CC BY 3.0) and SIWIS (CC BY 4.0). The clips are made once by `tools/speech/` and shipped as sound files; the game does not generate speech while it runs. See `tools/speech/README.md`.

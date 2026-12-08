@@ -14,6 +14,15 @@ extends Node
 ##   --managerreport=FRAMES (with --load=SLOT or --demo): a Park Headquarters
 ##     is put up if there is none, and after FRAMES frames every piece of
 ##     advice is printed (MANAGER lines).
+##   --asktest (with --demo): questions typed to the manager (Dave, DaveBrain).
+##     The model loads; every intent has an answer function; the stored test
+##     questions are read exactly as the Python reference read them
+##     (tools/dave/build.py); every kind of question gets an answer, printed
+##     as ASK lines to read through; figures in the answers match the park; a
+##     misspelt name, a follow-up ("and the raptors?") and an off-topic
+##     question behave. Prints ASKTEST and the time a question takes.
+##   --ask=QUESTION (with --demo or --load=SLOT): prints the manager's answer
+##     (ASK lines) after --askframe=N frames (60).
 
 var main: Node
 var _args := {}
@@ -45,6 +54,112 @@ func _process(_delta: float) -> void:
 		_report()
 	if _args.has("managerdemo"):
 		_demo()
+	if _args.has("asktest"):
+		_ask_test()
+	elif _args.has("ask"):
+		_ask_one()
+
+
+func _print_answer(a: Dictionary) -> void:
+	print("ASK \"%s\" -> [%s %.2f%s] %s%s%s" % [a["q"], a["intent"], float(a["conf"]), "" if a["sure"] else ", unsure", a["text"],
+		("  {show %s}" % str(a["show"])) if not (a["show"] as Dictionary).is_empty() else "", ("  {advice %s}" % a["advice"]) if String(a["advice"]) != "" else ""])
+
+
+func _ask_one() -> void:
+	if _args.has("load") and not main._loaded:
+		return
+	if _frame == 5:
+		_ensure_hq()
+		Game.staff.set_employed("hq", Game.staff.capacity("hq"))
+	if _frame == int(_args.get("askframe", "60")):
+		Game.manager.review()
+		_print_answer(Game.manager.ask(String(_args["ask"])))
+		get_tree().quit()
+
+
+func _ask_test() -> void:
+	var m := Game.manager
+	if _frame == 10:
+		_ensure_hq()
+		Game.staff.set_employed("hq", Game.staff.capacity("hq"))
+		while Game.visitors.size() < 40:
+			ParkSim.spawn_party(Party.roll())
+		for k in 30:
+			Game.record_feedback(0.55, {"Dinosaurs": Game.DINO_HAPPINESS * 0.6, "Amenities": 0.05, "Value": 0.0, "Cleanliness": -0.04}, ["far_restroom", "dirty", "food"])
+	if _frame != 40:
+		return
+	m.review()
+	var br := m.dave.brain
+	_check("the model loads", br.ensure_loaded(), "%d words x %d, %d intents%s" % [br.word_count, br.dim, br.intents.size(), ("; " + br.failed) if br.failed != "" else ""])
+	if not br.loaded:
+		_finish_ask()
+		return
+	var missing: Array[String] = []
+	for intent in br.intents:
+		if intent != "other" and not m.dave.has_method("_a_" + intent):
+			missing.append(intent)
+	_check("every intent has an answer", missing.is_empty(), ", ".join(missing))
+	# The game reads questions exactly as tools/dave/brain.py does.
+	var differ: Array[String] = []
+	var t0 := Time.get_ticks_usec()
+	for t: Dictionary in br.tests:
+		var c := br.classify(String(t["q"]))
+		if String(c["intent"]) != String(t["intent"]) or absf(float(c["conf"]) - float(t["conf"])) > 0.02:
+			differ.append("\"%s\": %s %.2f, Python %s %.2f" % [t["q"], c["intent"], float(c["conf"]), t["intent"], float(t["conf"])])
+	var per := float(Time.get_ticks_usec() - t0) / maxf(1.0, br.tests.size()) / 1000.0
+	_check("reads the test questions as the Python reference does", differ.is_empty() and not br.tests.is_empty(),
+		"%d questions, %.2f ms each%s" % [br.tests.size(), per, ("; " + "; ".join(differ.slice(0, 3))) if not differ.is_empty() else ""])
+	# One answer for every kind of question (to read through), none empty or
+	# with a format left unfilled.
+	var bad: Array[String] = []
+	var seen := {}
+	for t: Dictionary in br.tests:
+		var intent := String(t["intent"])
+		if seen.has(intent):
+			continue
+		seen[intent] = true
+		var a := m.ask(String(t["q"]))
+		_print_answer(a)
+		var text := String(a["text"])
+		if text.length() < 8 or text.contains("%s") or text.contains("%d") or text.contains("<null>"):
+			bad.append(intent)
+	_check("every kind of question is answered", bad.is_empty() and seen.size() >= br.intents.size() - 1, "%d kinds%s" % [seen.size(), ("; bad: " + ", ".join(bad)) if not bad.is_empty() else ""])
+	# Figures come from the park.
+	var a := m.ask("How much money do we have?")
+	_check("money is the park's", String(a["intent"]) == "money" and String(a["text"]).contains(Hud.thousands(absi(Game.money))), String(a["text"]))
+	a = m.ask("What's the ticket price?")
+	_check("the ticket price is the park's", String(a["intent"]) == "fee" and String(a["text"]).contains("$%s" % Hud.thousands(Game.entrance_fee)), String(a["text"]))
+	var trikes := 0
+	for d in Game.dinosaurs:
+		if not d.dead and d.species == "triceratops":
+			trikes += 1
+	a = m.ask("How many triceratops do we have?")
+	var right := String(a["text"])
+	_check("counts a species", String(a["intent"]) == "dinos" and (right.contains("%d Triceratops" % trikes) if trikes > 0 else right.contains("no Triceratops")), right)
+	a = m.ask("how many tricratops do we hvae")
+	_check("copes with misspelling", String(a["intent"]) == "dinos" and String(a["text"]) == right, String(a["text"]))
+	a = m.ask("and the raptors?")
+	_check("takes a follow-up", String(a["intent"]) == "dinos" and String(a["text"]).contains("Deinonychus"), String(a["text"]))
+	a = m.ask("How many cleaners do we have?")
+	_check("counts staff", String(a["intent"]) == "staff" and String(a["text"]).contains("%d of the %d" % [Game.staff.employed("cleaning"), Game.staff.capacity("cleaning")]) or Game.staff.capacity("cleaning") == 0, String(a["text"]))
+	Game.research.unlocked.erase("immersion")
+	a = m.ask("How do I unlock the viewing dome?")
+	_check("knows what unlocks a building", String(a["intent"]) == "unlock" and String(a["text"]).contains("Immersion"), String(a["text"]))
+	a = m.ask("What does a triceratops need?")
+	_check("explains a species' needs", String(a["intent"]) == "how_care" and String(a["text"]).contains("Herbivore Feeder"), String(a["text"]))
+	a = m.ask("What's the capital of Peru?")
+	_check("declines what is not park business", not bool(a["sure"]), String(a["text"]))
+	a = m.ask("xyzzy plugh")
+	_check("says so when it cannot read the question", not bool(a["sure"]), String(a["text"]))
+	_check("keeps only the last answers", m.asked.size() == Manager.ASKED_KEPT)
+	_finish_ask()
+
+
+func _finish_ask() -> void:
+	for line in _log:
+		print("  ", line)
+	print("ASKTEST %s (%d checks)" % ["PASS" if _ok else "FAIL", _log.size()])
+	get_tree().quit()
 
 
 func _demo() -> void:

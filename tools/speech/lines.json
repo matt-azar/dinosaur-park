@@ -1,0 +1,62 @@
+{
+  "voices": {
+    "m1": {"model": "am_michael", "lang": "en-us", "speed": 1.0, "who": "man"},
+    "m2": {"model": "am_fenrir", "lang": "en-us", "speed": 1.0, "who": "man"},
+    "m3": {"model": "am_puck", "lang": "en-us", "speed": 1.0, "who": "man"},
+    "f1": {"model": "af_heart", "lang": "en-us", "speed": 1.0, "who": "woman"},
+    "f2": {"model": "af_bella", "lang": "en-us", "speed": 1.0, "who": "woman (children borrow her, pitched up in the game)"},
+    "f3": {"model": "bf_emma", "lang": "en-gb", "speed": 1.0, "who": "woman"},
+    "old_m": {"model": "bm_fable", "lang": "en-gb", "speed": 0.9, "who": "older man"},
+    "old_f": {"model": "bf_isabella", "lang": "en-gb", "speed": 0.9, "who": "older woman"},
+    "dave": {"model": "bm_george", "lang": "en-gb", "speed": 1.05, "who": "Dave, the park manager"}
+  },
+  "groups": {
+    "guest": ["m1", "m2", "m3", "f1", "f2", "f3", "old_m", "old_f"],
+    "staff": ["m2", "f1"],
+    "dave": ["dave"]
+  },
+  "lines": [
+    {"id": "greet", "group": "guest", "text": "Lovely day for it. Seen any dinosaurs yet?"},
+    {"id": "meet_owner", "group": "guest", "text": "You run this place? It's wonderful to meet you!"},
+    {"id": "scared", "group": "guest", "text": "Did you see that? I want to get out of here!"},
+    {"id": "hungry", "group": "guest", "text": "I'm starving. Is there anywhere to eat round here?"},
+    {"id": "thirsty", "group": "guest", "text": "I'm so thirsty. Where can I get a drink?"},
+    {"id": "restroom", "group": "guest", "text": "Excuse me, where are the restrooms?"},
+    {"id": "tired", "group": "guest", "text": "My feet are killing me. I need to sit down."},
+    {"id": "incredible", "group": "guest", "text": "This place is incredible!"},
+    {"id": "dinos", "group": "guest", "text": "The dinosaurs are amazing!"},
+    {"id": "pricey", "group": "guest", "text": "It's all a bit expensive, to be honest."},
+    {"id": "value", "group": "guest", "text": "Great value for the ticket price!"},
+    {"id": "untidy", "group": "guest", "text": "The place could do with a tidy-up."},
+    {"id": "enjoyed", "group": "guest", "text": "That was brilliant! I'd do it again."},
+    {"id": "let_down", "group": "guest", "text": "Honestly, I expected more."},
+
+    {"id": "ranger_hello", "group": "staff", "text": "Ranger here. Keeping an eye on the animals."},
+    {"id": "mechanic_hello", "group": "staff", "text": "Maintenance. If it's broken, we'll fix it."},
+    {"id": "cleaner_hello", "group": "staff", "text": "Keeping the paths tidy."},
+    {"id": "landscaper_hello", "group": "staff", "text": "Just keeping the grass down, boss."},
+    {"id": "services_hello", "group": "staff", "text": "Guest services. I'm finding out what people think."},
+    {"id": "paramedic_hello", "group": "staff", "text": "Paramedic. We're ready if anyone needs us."},
+    {"id": "driver_hello", "group": "staff", "text": "Driver here. All aboard when you're ready."},
+    {"id": "staff_busy", "group": "staff", "text": "Can't stop, boss. There's a job on."},
+    {"id": "staff_thanks", "group": "staff", "text": "Thanks, boss! I'll get a move on."},
+    {"id": "staff_still", "group": "staff", "text": "Still on it, boss!"},
+
+    {"id": "dave_hello", "group": "dave", "text": "Morning, boss. Dave here. I'll keep an eye on the park."},
+    {"id": "dave_talk", "group": "dave", "text": "Good to see you out here, boss."},
+    {"id": "dave_loose", "group": "dave", "text": "We've got a dinosaur on the loose!"},
+    {"id": "dave_sick", "group": "dave", "text": "One of the animals is sick."},
+    {"id": "dave_fence", "group": "dave", "text": "One of the fences needs upgrading."},
+    {"id": "dave_repair", "group": "dave", "text": "The fences need repairing."},
+    {"id": "dave_broken", "group": "dave", "text": "Some of our buildings have broken down."},
+    {"id": "dave_care", "group": "dave", "text": "The dinosaurs need looking after."},
+    {"id": "dave_money", "group": "dave", "text": "We're losing money."},
+    {"id": "dave_fee_high", "group": "dave", "text": "Your ticket price is too high."},
+    {"id": "dave_fee_low", "group": "dave", "text": "We could charge more at the gate."},
+    {"id": "dave_price", "group": "dave", "text": "Our prices need another look."},
+    {"id": "dave_staff", "group": "dave", "text": "We need to sort out the staffing."},
+    {"id": "dave_build", "group": "dave", "text": "The guests need more facilities."},
+    {"id": "dave_research", "group": "dave", "text": "We should research something new."},
+    {"id": "dave_dinos", "group": "dave", "text": "We need more dinosaurs."}
+  ]
+}

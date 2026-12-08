@@ -2,6 +2,16 @@
 
 Run with Python 3, numpy, scipy and Pillow. Input is the directory containing
 the eight named source GLBs. Output is the game's assets/models directory.
+
+    python tools/rigging/rig.py SOURCE_DIR assets/models [names...]
+
+Without the source meshes, --rerig binds the models already in the output
+directory again (same mesh and textures, new skeleton, weights and clips):
+
+    python tools/rigging/rig.py --rerig assets/models [names...]
+
+Afterwards import the project and run tools/rigging/check.tscn, which measures
+that left and right legs do the same thing half a cycle apart.
 """
 
 import argparse
@@ -55,7 +65,11 @@ def read_mesh(path):
     prim = doc["meshes"][0]["primitives"][0]
     attr = prim["attributes"]
     world = np.eye(4)
-    (i,) = doc["scenes"][doc.get("scene", 0)]["nodes"]
+    if "skins" in doc:
+        # A model this script wrote: the mesh node sits beside its skeleton.
+        i = [n for n, node in enumerate(doc["nodes"]) if "mesh" in node][0]
+    else:
+        (i,) = doc["scenes"][doc.get("scene", 0)]["nodes"]
     while True:
         node = doc["nodes"][i]
         local = np.eye(4)
@@ -70,7 +84,7 @@ def read_mesh(path):
     verts = array(attr["POSITION"]) @ world[:3, :3].T + world[:3, 3]
     normals = array(attr["NORMAL"]) @ np.linalg.inv(world[:3, :3])
     normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
-    images = [view(img["bufferView"]) for img in doc["images"]]
+    images = [view(img["bufferView"]) for img in doc["images"] if "bufferView" in img]
     return doc, verts, normals, array(attr["TEXCOORD_0"]), array(prim["indices"]), images
 
 
@@ -179,11 +193,25 @@ def skeleton(model, v):
             x = np.median(unit[near, 0]) if near.any() else 0.5
         return lo + np.array([x, y, z]) * span
 
+    def spine(z, y):
+        # The trunk's joints lie on the centreline: halfway across the back
+        # above them. (A median of the vertices is pulled towards whichever
+        # leg or arm has the denser mesh: it put the Tyrannosaurus's body bone
+        # in its right hip, so the animal rolled and turned about one leg.)
+        back = unit[(abs(unit[:, 2] - z) < 0.035) & (unit[:, 1] > y) & (unit[:, 1] < y + 0.13)]
+        if len(back) < 8:
+            return point(z, y)
+        return point(z, y, (back[:, 0].min() + back[:, 0].max()) / 2)
+
     def bone(name, parent, start, end):
         joints[name] = (parent, start)
         segments.append((start, end))
 
-    root, hip, chest, neck, skull, hinge, nose = [point(*p) for p in SPINES[model]]
+    # The raptor's neck and head are turned aside: follow the mesh there.
+    straight = 3 if model == "raptor" else 7
+    root, hip, chest, neck, skull, hinge, nose = [
+        (spine if i < straight else point)(*p) for i, p in enumerate(SPINES[model])
+    ]
     bone("body", None, hip, chest)
     tail = [root]
     for f in [0.68, 0.41, 0.19, 0.014]:
@@ -205,7 +233,9 @@ def skeleton(model, v):
         tag = (("front_" if front else "hind_") if len(FEET[model]) == 4 else "") + side
         anchor = chest if front else hip
         start = anchor.copy()
-        start[0] = lo[0] + x * span[0]
+        # Hips and shoulders the same distance either side of the spine.
+        pair = FEET[model][i - i % 2 : i - i % 2 + 2]
+        start[0] += (pair[1][0] - pair[0][0]) * span[0] / 2 * (1 if side == "L" else -1)
         ankle = point(z, 0.09 if model != "sauropod" else 0.045, x)
         # Follow the lower limb above this particular ankle in the asymmetric rest pose.
         mid_y = (start[1] - lo[1]) / span[1] * 0.51
@@ -218,8 +248,12 @@ def skeleton(model, v):
         bone("foot_" + tag, "shin_" + tag, ankle, toe)
         legs.append(tag)
     if len(legs) == 2:
+        # Arms hang either side of the chest, as far out as the trunk is wide
+        # (the whole model's width would count a head or tail turned aside).
+        trunk = unit[(unit[:, 2] > SPINES[model][1][0]) & (unit[:, 2] < SPINES[model][2][0])]
+        reach = 0.27 * np.ptp(trunk[:, 0])
         for side, direction in [("R", -1), ("L", 1)]:
-            x = (chest[0] - lo[0]) / span[0] + 0.27 * direction
+            x = (chest[0] - lo[0]) / span[0] + reach * direction
             z, y = SPINES[model][2]
             shoulder = point(z, y, x)
             elbow = point(z - 0.018, y * 0.70, x)
@@ -227,6 +261,79 @@ def skeleton(model, v):
             bone("arm_" + side, "body", shoulder, elbow)
             bone("forearm_" + side, "arm_" + side, elbow, hand)
     return joints, segments, legs
+
+
+# Clip, half the stride as the leg's swing from the hip (radians), the share of
+# the cycle a foot is on the ground, and the speed factor DinoModel plays it at.
+GAITS = [("walk", 0.36, 0.63, 1.0), ("run", 0.63, 0.44, 2.0)]
+KEYS = 65
+# The body's rise and fall over a step, as DinoModel.animate() adds it
+# ("bob"): keep the two in step or planted feet sink and float.
+BOB = 0.07 / 2.6
+# How far a planted leg may lengthen (its knee and ankle slide along the bone)
+# to keep its foot on the ground before the foot lifts instead.
+STRETCH = 1.14
+
+
+def centre_of_mass(v, triangles):
+    a, b, c = (v[triangles.reshape(-1, 3)[:, k]].astype(float) for k in range(3))
+    volume = np.einsum("ij,ij->i", a, np.cross(b, c))
+    return ((a + b + c) / 4 * volume[:, None]).sum(0) / volume.sum()
+
+
+def stride(times, tag, rest, amplitude, duty, speed, stride_hip, balance):
+    """One leg's cycle: thigh, shin and foot angles about X and the leg's stretch.
+
+    The source meshes stand mid-stride, each leg in a different pose, so a
+    swing about the rest pose makes every animal limp. Instead both legs of a
+    pair follow the same path of the ankle past the hip: planted, it moves back
+    along the ground at the animal's speed; lifted, it swings forward with the
+    knee bent. Each leg turns to that path from wherever it was modelled, and
+    is stretched to fit: its knee and ankle slide along the bones.
+    """
+    front = tag.startswith("front")
+    phase = (0 if tag.endswith("L") else 0.5) + (0.25 if front else 0)
+    t = (times + phase) % 1
+    drop = np.mean([r[0][1] - r[2][1] for r in rest.values()])  # hip above ankle
+    # Mid-stance where the pair stands as modelled; bipeds halfway from there
+    # to under the centre of mass (all the way turns the legs far from the
+    # pose they were bound in). Never so far from under the hip that a
+    # walking leg cannot reach both ends of its step.
+    centre = np.mean([r[2][2] - r[0][2] for r in rest.values()])
+    if balance is not None:
+        centre = (centre + balance) / 2
+    centre = np.clip(centre, -0.12 * drop, 0.12 * drop)
+    half = stride_hip * np.sin(amplitude)  # DinoModel's cadence assumes this stride
+    swing = np.clip((t - duty) / (1 - duty), 0, 1)
+    ahead = centre + half * np.where(t < duty, 1 - 2 * t / duty, -np.cos(np.pi * swing))
+    lift = np.sin(np.pi * swing) ** 2
+    bob = (abs(np.sin(2 * np.pi * times)) - 0.6) * BOB * speed * stride_hip
+    height = drop + bob
+    planted = np.minimum(np.hypot(height, ahead), STRETCH * drop)
+    # Lifted, the ankle clears the ground by what bending a straight leg of
+    # the pair's proportions would shorten it (the knee angles the clips had
+    # before), and half as much again for the drooping toes.
+    share = np.mean([(r[0][1] - r[1][1]) / (r[0][1] - r[2][1]) for r in rest.values()])
+    flex = amplitude * (1.35 if front else 1.75) * lift
+    shorter = np.sqrt(share**2 + (1 - share) ** 2 + 2 * share * (1 - share) * np.cos(flex))
+    height = height - 1.5 * drop * (1 - shorter)
+    length = np.minimum(np.hypot(height, ahead), STRETCH * drop)
+    lean = np.arctan2(-ahead, height)  # about +X: positive puts the foot behind
+    # This leg, bent or slanted as it was modelled: bend its knee until it is
+    # as much shorter as the lift asks, turn it to point at the ankle's place
+    # and stretch it for the rest.
+    hip, knee, ankle = rest[tag]
+    upper, lower = (knee - hip)[1:], (ankle - knee)[1:]  # (y, z)
+    l1, l2, l0 = np.hypot(*upper), np.hypot(*lower), np.hypot(*(upper + lower))
+    cos_knee = ((length / planted * l0) ** 2 - l1**2 - l2**2) / (2 * l1 * l2)
+    bend = np.arccos(np.clip(cos_knee, -1, 1)) - np.arccos(np.clip((l0**2 - l1**2 - l2**2) / (2 * l1 * l2), -1, 1))
+    bend = np.maximum(bend, 0)
+    reach_y = upper[0] + lower[0] * np.cos(bend) - lower[1] * np.sin(bend)
+    reach_z = upper[1] + lower[0] * np.sin(bend) + lower[1] * np.cos(bend)
+    thigh = lean - np.arctan2(-reach_z, -reach_y)
+    # The sole stays as modelled (flat) on the ground; toes droop in the swing.
+    foot = -thigh - bend + 0.3 * amplitude * lift
+    return thigh, bend, foot, length / np.hypot(reach_y, reach_z)
 
 
 def bind(v, triangles, segments):
@@ -256,13 +363,169 @@ def bind(v, triangles, segments):
     return top[inverse], (w / w.sum(1, keepdims=True))[inverse]
 
 
-def write_model(model, path, output):
+# Hides to calm. The generated Tyrannosaurus came out flaky: raised scabs in
+# the mesh, pale and grey patches with hard, dark-edged borders in the colour,
+# sharp strokes in the normal map and a wet shine.
+#   smooth  rounds of mesh smoothing (the silhouette's lumps)
+#   blend   rounds of spreading the colour over the surface (the patch borders)
+#   mute    how far the broad colour is pulled towards the animal's overall colour
+#   fine    how much of the texture's own fine light and dark is kept
+#   bump    what is left of the normal map's strength
+#   rough   least roughness
+# Heads, hands and feet are left as they are (eyes, teeth, claws).
+HIDE = {"tyrannosaur": dict(smooth=10, blend=10, mute=0.2, fine=0.4, bump=0.4, rough=0.82)}
+KEEP = ("head", "jaw", "foot_", "forearm_")
+
+
+def raster(uv, triangles, size):
+    """Which triangle covers each texel, and where in it: (triangle or -1, three weights)."""
+    owner = np.full((size, size), -1, np.int32)
+    bary = np.zeros((size, size, 3), np.float32)
+    corners = uv[triangles.reshape(-1, 3)] * size - 0.5
+    for i, (a, b, c) in enumerate(corners):
+        lo = np.maximum(np.floor(np.minimum(np.minimum(a, b), c)).astype(int) - 1, 0)
+        hi = np.minimum(np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + 2, size)
+        det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if hi[0] <= lo[0] or hi[1] <= lo[1] or abs(det) < 1e-9:
+            continue
+        x, y = np.meshgrid(np.arange(lo[0], hi[0]), np.arange(lo[1], hi[1]))
+        w1 = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / det
+        w2 = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / det
+        w0 = 1 - w1 - w2
+        # Half a texel over the edge, so no seam is left uncovered.
+        margin = 0.75 * max(np.linalg.norm(b - a), np.linalg.norm(c - b), np.linalg.norm(a - c)) / abs(det)
+        inside = (w0 > -margin) & (w1 > -margin) & (w2 > -margin)
+        closer = inside & ((owner[y, x] < 0) | (np.minimum(np.minimum(w0, w1), w2) > 0))
+        owner[y[closer], x[closer]] = i
+        bary[y[closer], x[closer]] = np.clip(np.stack([w0, w1, w2], -1)[closer], 0, 1)
+    bary /= np.maximum(bary.sum(-1, keepdims=True), 1e-9)
+    return owner, bary
+
+
+def calm_hide(v, normals, uv, indices, keep, textures, smooth, blend, mute, fine, bump, rough):
+    """Make a flaky hide continuous. keep: per vertex, 1 where nothing may change."""
+    from scipy.ndimage import distance_transform_edt
+    from scipy.sparse import coo_matrix, diags
+
+    unique, inverse = np.unique(v.round(5), axis=0, return_inverse=True)
+    inverse = inverse.ravel()
+    faces = inverse[indices.reshape(-1, 3)]
+    edges = faces[:, [0, 1, 2]].ravel(), faces[:, [1, 2, 0]].ravel()
+    graph = coo_matrix((np.ones(len(edges[0])), edges), shape=(len(unique), len(unique))).tocsr()
+    graph = ((graph + graph.T) > 0).astype(float)
+    graph = diags(1 / np.maximum(np.asarray(graph.sum(1)).ravel(), 1)) @ graph
+
+    def weld(values):  # the mean over the vertices that share a place
+        total = np.zeros((len(unique),) + values.shape[1:])
+        np.add.at(total, inverse, values)
+        return total / np.bincount(inverse, minlength=len(unique)).reshape((-1,) + (1,) * (values.ndim - 1))
+
+    change = 1 - np.clip(weld(keep) * 1.5, 0, 1)
+    for _ in range(4):
+        change = np.minimum(change, 0.5 * change + 0.5 * (graph @ change))
+    # The mesh: Taubin smoothing (in, then out again, so it does not shrink).
+    points = weld(v.astype(float))
+    for _ in range(smooth):
+        for step in (0.5, -0.53):
+            points += step * change[:, None] * (graph @ points - points)
+    a, b, c = (points[faces[:, k]] for k in range(3))
+    facing = np.zeros_like(points)
+    for k in range(3):
+        np.add.at(facing, faces[:, k], np.cross(b - a, c - a))
+    facing /= np.maximum(np.linalg.norm(facing, axis=1, keepdims=True), 1e-12)
+    was = weld(normals.astype(float))
+    turned = was + (facing - was) * change[:, None]
+    turned /= np.maximum(np.linalg.norm(turned, axis=1, keepdims=True), 1e-12)
+    v = points[inverse].astype(np.float32)
+    normals = turned[inverse].astype(np.float32)
+
+    # The colour: each vertex takes the mean colour of the texture round it,
+    # that is spread over the surface (across the texture's seams), and the
+    # texture's own light and dark is put back on top, toned down.
+    size = textures["albedo"].size[0]
+    owner, bary = raster(uv, indices, size)
+    covered = owner >= 0
+    corner = indices.reshape(-1, 3)[owner[covered]]  # texel -> its three vertices
+    weight = bary[covered]
+    albedo = np.asarray(textures["albedo"], float) / 255
+    texel = albedo[covered]
+    total = np.zeros((len(unique), 3))
+    share = np.zeros(len(unique))
+    for k in range(3):
+        np.add.at(total, inverse[corner[:, k]], texel * weight[:, k : k + 1])
+        np.add.at(share, inverse[corner[:, k]], weight[:, k])
+    local = total / np.maximum(share, 1e-9)[:, None]
+    local[share < 1e-9] = local[share >= 1e-9].mean(0)
+    broad = local.copy()
+    for _ in range(blend):
+        broad = 0.5 * broad + 0.5 * (graph @ broad)
+    overall = (broad * change[:, None]).sum(0) / change.sum()
+    broad += (overall - broad) * mute
+
+    def spread(values):  # per welded vertex -> per covered texel
+        return sum(values[inverse[corner[:, k]]] * weight[:, k : k + 1] for k in range(3))
+
+    amount = spread(change[:, None])
+    detail = np.clip(texel / np.maximum(spread(local), 0.02), 0.8, 1.2) ** fine
+    albedo[covered] = texel + (np.clip(spread(broad) * detail, 0, 1) - texel) * amount
+    bumps = np.asarray(textures["normal"], float) / 127.5 - 1
+    slope = bumps[covered]
+    slope[:, :2] *= 1 + (bump - 1) * amount
+    slope[:, 2] = np.sqrt(np.maximum(1 - (slope[:, :2] ** 2).sum(1), 0.01))
+    bumps[covered] = slope / np.linalg.norm(slope, axis=1, keepdims=True)
+    orm = np.asarray(textures["orm"], float) / 255
+    gloss = orm[covered]
+    gloss[:, 1] += (np.maximum(gloss[:, 1], rough) - gloss[:, 1]) * amount[:, 0]
+    orm[covered] = gloss
+    # Texels no triangle uses take the nearest used one, so mipmaps and
+    # filtering do not pull the old colours in along the seams.
+    near = distance_transform_edt(~covered, return_distances=False, return_indices=True)
+    out = {}
+    for name, image in (("albedo", albedo), ("normal", bumps * 0.5 + 0.5), ("orm", orm)):
+        out[name] = Image.fromarray(np.uint8(np.clip(image[near[0], near[1]] * 255 + 0.5, 0, 255)))
+    return v, normals, out
+
+
+def write_model(model, path, output, rigged=False):
     doc, v, normals, uv, indices, images = read_mesh(path)
-    if model == "raptor":
+    if rigged:
+        pass  # scaled when it was first built
+    elif model == "raptor":
         v /= 0.42  # Dinosaur.size() applies the species scale on spawn.
     elif model == "tyrannosaur":
         v *= 11.373 / np.ptp(v[:, 2])
     v[:, 1] -= v[:, 1].min()
+    mat = doc["materials"][0]
+    pbr = mat["pbrMetallicRoughness"]
+    slots = [
+        ("albedo", pbr["baseColorTexture"]),
+        ("normal", mat["normalTexture"]),
+        ("orm", pbr["metallicRoughnessTexture"]),
+    ]
+    textures = {}
+    for suffix, tex in slots:
+        if rigged:
+            textures[suffix] = Image.open(output / f"{model}_{suffix}.png").convert("RGB")
+        else:
+            img = Image.open(io.BytesIO(images[doc["textures"][tex["index"]]["source"]])).convert("RGB")
+            img.thumbnail((1536, 1536), Image.Resampling.LANCZOS)
+            textures[suffix] = img
+    # A model's hide is calmed once: the mark is kept in the GLB.
+    marks = dict(doc["asset"].get("extras", {}))
+    calmed = model in HIDE and marks.get("hide") != "calmed"
+    if calmed:
+        joints, segments, legs = skeleton(model, v)
+        ids, weights = bind(v, indices, segments)
+        keep = np.zeros(len(v))
+        for i, name in enumerate(joints):
+            if name.startswith(KEEP):
+                keep += np.where(ids == i, weights, 0).sum(1)
+        v, normals, textures = calm_hide(v, normals, uv, indices, keep, textures, **HIDE[model])
+        v[:, 1] -= v[:, 1].min()
+        marks["hide"] = "calmed"
+    if calmed or not rigged:
+        for suffix, img in textures.items():
+            img.save(output / f"{model}_{suffix}.png")
     joints, segments, legs = skeleton(model, v)
     # Put the gameplay pivot at the hips rather than halfway along a long tail.
     center = joints["body"][1].copy()
@@ -313,48 +576,38 @@ def write_model(model, path, output):
     animations = []
     # Limb clips run on the simulation clock. The Godot controller layers gaze,
     # feeding, calls, breathing, banking, rest and death on the remaining bones.
-    times = np.linspace(0, 1, 33)
+    times = np.linspace(0, 1, KEYS)
     time_accessor = accessor(times, "<f4", 5126, "SCALAR", True)
-    for clip, amplitude, duty in [("walk", 0.36, 0.63), ("run", 0.63, 0.44)]:
+    stride_hip = joints["thigh_" + legs[1]][1][1]  # the leg DinoModel sets its cadence by
+    balance = centre_of_mass(v + center, indices)[2] - joints["body"][1][2]
+    print("%-12s hips %.2f m up, centre of mass %+.2f m ahead of them" % (model, stride_hip, balance))
+    for clip, amplitude, duty, speed in GAITS:
         channels, samplers = [], []
 
-        def track(name, angles):
-            keys = Rotation.from_rotvec(np.outer(angles, [1, 0, 0])).as_quat()
+        def track(name, path, keys):
+            shape = "VEC4" if path == "rotation" else "VEC3"
             samplers.append(
-                dict(input=time_accessor, output=accessor(keys, "<f4", 5126, "VEC4"), interpolation="LINEAR")
+                dict(input=time_accessor, output=accessor(keys, "<f4", 5126, shape), interpolation="LINEAR")
             )
-            channels.append(
-                dict(sampler=len(samplers) - 1, target=dict(node=names.index(name), path="rotation"))
-            )
+            channels.append(dict(sampler=len(samplers) - 1, target=dict(node=names.index(name), path=path)))
 
-        for tag in legs:
-            phase = (0 if tag.endswith("L") else 0.5) + (0.25 if tag.startswith("front") else 0)
-            t = (times + phase) % 1
-            # A steady backward sweep during stance, eased recovery with knee
-            # flexion and toe clearance during swing. The runtime scales cadence by the fitted hip height.
-            swing = np.clip((t - duty) / (1 - duty), 0, 1)
-            step = np.where(t < duty, -np.cos(np.pi * t / duty), np.cos(np.pi * swing))
-            lift = np.sin(np.pi * swing) ** 2
-            thigh = amplitude * step
-            shin = amplitude * (1.35 if tag.startswith("front") else 1.75) * lift
-            track("thigh_" + tag, thigh)
-            track("shin_" + tag, shin)
-            track("foot_" + tag, -thigh - shin + 0.3 * amplitude * lift)
+        for pair in range(0, len(legs), 2):
+            both = legs[pair : pair + 2]
+            rest = {tag: [joints[part + tag][1] for part in ("thigh_", "shin_", "foot_")] for tag in both}
+            for tag in both:
+                thigh, shin, foot, slide = stride(
+                    times, tag, rest, amplitude, duty, speed, stride_hip, balance if len(legs) == 2 else None
+                )
+                hip, knee, ankle = rest[tag]
+                print("    %-5s %-8s turns %+.0f..%+.0f degrees from its bound pose, length %.2f..%.2f" % (
+                    clip, tag, np.degrees(thigh.min()), np.degrees(thigh.max()), slide.min(), slide.max()))
+                track("thigh_" + tag, "rotation", Rotation.from_rotvec(np.outer(thigh, [1, 0, 0])).as_quat())
+                track("shin_" + tag, "rotation", Rotation.from_rotvec(np.outer(shin, [1, 0, 0])).as_quat())
+                track("foot_" + tag, "rotation", Rotation.from_rotvec(np.outer(foot, [1, 0, 0])).as_quat())
+                track("shin_" + tag, "translation", np.outer(slide, knee - hip))
+                track("foot_" + tag, "translation", np.outer(slide, ankle - knee))
         animations.append(dict(name=clip, samplers=samplers, channels=channels))
-    mat = doc["materials"][0]
-    pbr = mat["pbrMetallicRoughness"]
-    slots = [
-        ("albedo", pbr["baseColorTexture"]),
-        ("normal", mat["normalTexture"]),
-        ("orm", pbr["metallicRoughnessTexture"]),
-    ]
-    uris = []
-    for suffix, tex in slots:
-        img = Image.open(io.BytesIO(images[doc["textures"][tex["index"]]["source"]])).convert("RGB")
-        img.thumbnail((1536, 1536), Image.Resampling.LANCZOS)
-        name = f"{model}_{suffix}.png"
-        img.save(output / name)
-        uris.append(dict(uri=name))
+    uris = [dict(uri=f"{model}_{suffix}.png") for suffix, _ in slots]
     material = dict(
         name=model,
         doubleSided=mat.get("doubleSided", False),
@@ -363,6 +616,8 @@ def write_model(model, path, output):
     )
     binary.extend(bytes(-len(binary) % 4))
     asset = dict(doc["asset"], generator="Dinosaur Park creature rig builder")
+    if marks:
+        asset["extras"] = marks
     out = dict(
         asset=asset,
         nodes=nodes,
@@ -391,9 +646,13 @@ def write_model(model, path, output):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("sources", type=Path)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("--rerig", action="store_true", help="bind the models in OUTPUT again")
+    parser.add_argument("paths", type=Path, nargs="+", help="SOURCE_DIR OUTPUT [names], or with --rerig OUTPUT [names]")
     args = parser.parse_args()
-    args.output.mkdir(exist_ok=True, parents=True)
+    paths = args.paths[:1] * 2 + args.paths[1:] if args.rerig else args.paths
+    sources, output, only = paths[0], paths[1], [str(p) for p in paths[2:]]
+    output.mkdir(exist_ok=True, parents=True)
     for key, filename in FILES.items():
-        write_model(key, args.sources / (filename + ".glb"), args.output)
+        if only and key not in only:
+            continue
+        write_model(key, sources / ((key if args.rerig else filename) + ".glb"), output, args.rerig)

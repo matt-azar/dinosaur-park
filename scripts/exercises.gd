@@ -451,7 +451,7 @@ func _show_result() -> void:
 func restart() -> void:
 	Game.pending_load = {}
 	Game.pending_exercise = id
-	get_tree().reload_current_scene.call_deferred()
+	Loading.reload(get_tree())
 
 
 func _open_menu() -> void:

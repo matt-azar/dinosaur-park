@@ -235,6 +235,12 @@ func target() -> Dictionary:
 			if d < best_d:
 				best = j
 				best_d = d
+		# Staff on foot: landscapers, guest services, the park manager.
+		for w in Game.staff.walkers():
+			var d := Vector2(w.position.x - position.x, w.position.z - position.z).length()
+			if w.visible and d < best_d:
+				best = w
+				best_d = d
 	if Game.medical != null:
 		for u in Game.medical.units():
 			var d := Vector2(u.position.x - position.x, u.position.z - position.z).length() - (2.0 if u is Helicopter else 0.0)
@@ -242,7 +248,7 @@ func target() -> Dictionary:
 				best = u
 				best_d = d
 	if best != null:
-		var name: String = best.display_name if best is Visitor else ("the %s" % ("cleaner" if best is Cleaner else ("paramedic" if best is Medic else ("pilot" if best is Helicopter else "driver"))))
+		var name: String = best.display_name if best is Visitor or best is StaffWalker else ("the %s" % ("cleaner" if best is Cleaner else ("paramedic" if best is Medic else ("pilot" if best is Helicopter else "driver"))))
 		return {"obj": best, "prompt": "E: talk to %s" % name}
 	var b := _building_near()
 	if b != null:
@@ -316,7 +322,13 @@ func interact() -> void:
 	if t.is_empty():
 		return
 	var obj: Object = t["obj"]
-	if obj is Visitor:
+	var spoken_to := boosts.has(obj)   # staff: already spurred on (for the spoken line)
+	if obj is StaffWalker:
+		var w := obj as StaffWalker
+		say(w.display_name, w.status + ".")
+		Audio.talk(w, true, false)
+		Game.select(w)
+	elif obj is Visitor:
 		var v := obj as Visitor
 		var first := v.meet_owner()
 		if v.party != null:
@@ -324,15 +336,19 @@ func interact() -> void:
 				if m != v and is_instance_valid(m) and not m.dead and not m.hidden:
 					m.meet_owner()
 		say(v.display_name, ("You run this place? It's wonderful to meet you! " if first else "") + v.speech())
+		Audio.talk(v, first)
 		Game.select(v)
 	elif obj is Cleaner:
 		say("Cleaner", "Keeping the paths tidy. %s%s" % [(obj as Cleaner).status, _spur(obj)])
+		Audio.talk(obj, not spoken_to)
 		Game.select(obj)
 	elif obj is Vehicle:
 		say("Driver", (obj as Vehicle).status + _spur(obj))
+		Audio.talk(obj, not spoken_to)
 		Game.select(obj)
 	elif obj is Medic or obj is Helicopter:
 		say("Paramedic" if obj is Medic else "Pilot", String(obj.status) + _spur(obj))
+		Audio.talk(obj, not spoken_to)
 		Game.select(obj)
 	elif obj is Building:
 		_use(obj as Building)
