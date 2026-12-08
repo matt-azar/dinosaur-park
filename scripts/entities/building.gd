@@ -63,7 +63,7 @@ func setup(t: String, o: Vector2i, r := 0) -> void:
 	if can_break():
 		_broken_sign = MeshInstance3D.new()
 		_broken_sign.mesh = _warning_sign()
-		_broken_sign.position = mi.position + Vector3(0, 5.5, 0)
+		_broken_sign.position = mi.position + Vector3.UP * maxf(5.5, mi.mesh.get_aabb().end.y + 0.1)
 		_broken_sign.visible = false
 		add_child(_broken_sign)
 	if data.has("balloon"):
@@ -323,14 +323,6 @@ static func _lamp(mb: MeshBuilder, p: Vector3, h := 2.8) -> void:
 	mb.add_art("lamp", _at(p) * Transform3D(Basis.from_scale(Vector3(0.4, h + 0.4, 0.4)), Vector3.ZERO))
 
 
-## A bush: a ball of leaves.
-static func _bush(mb: MeshBuilder, p: Vector3, r: Vector3, col := LEAF) -> void:
-	var keep := mb.mat
-	mb.mat = Tex.S_LEAF
-	mb.add_sphere(_at(p), r, 6, 4, col)
-	mb.mat = keep
-
-
 ## A box planter with a bush in it, and blooms if `bloom` has alpha.
 static func _planter(mb: MeshBuilder, p: Vector3, size: Vector3, box_col := STONE, _bloom := Color(0, 0, 0, 0)) -> void:
 	mb.add_art("planter", _at(p) * Transform3D(Basis.from_scale(Vector3(size.x, size.y * 1.8, size.z)), Vector3.ZERO), Color.WHITE.lerp(box_col, 0.22))
@@ -403,18 +395,6 @@ static func _figure(mb: MeshBuilder, p: Vector3, yaw: float, k: int, seated := f
 	Person.bake(mb, _yaw(origin, yaw), adults[k % adults.size()], look, seated)
 
 
-## A flag on a pole, the pole's foot at `p`.
-static func _flag(mb: MeshBuilder, p: Vector3, h: float, col: Color) -> void:
-	var keep := mb.mat
-	mb.mat = Tex.S_METAL
-	mb.add_cylinder(_at(p), 0.04, 0.03, h, 5, Color(0.82, 0.82, 0.8), false)
-	mb.add_sphere(_at(p + Vector3(0, h, 0)), Vector3(0.06, 0.06, 0.06), 4, 2, Color(0.85, 0.72, 0.3))
-	mb.mat = Tex.S_PLAIN
-	mb.add_box(Transform3D(Basis(Vector3.UP, 0.25), p + Vector3(0.32, h - 0.32, 0.04)), Vector3(0.62, 0.48, 0.03), col)
-	mb.add_box(Transform3D(Basis(Vector3.UP, -0.2), p + Vector3(0.88, h - 0.34, 0.05)), Vector3(0.52, 0.46, 0.03), col.darkened(0.08))
-	mb.mat = keep
-
-
 ## A wooden crate.
 static func _crate(mb: MeshBuilder, p: Vector3, s: float, yaw := 0.0) -> void:
 	var keep := mb.mat
@@ -444,45 +424,6 @@ static func _lean_to_gables(mb: MeshBuilder, xh: float, z0: float, z1: float, y_
 # --- Buildings -----------------------------------------------------------------
 # One static function per type, called from _make_mesh: (mb, width, depth in
 # metres, the type's data colour).
-
-
-## Restrooms (4 x 4 m): a low pavilion with a tiled plinth band, two doors
-## under a WC sign, louvres high in the walls and a lean-to roof rising to
-## the front; a drinking fountain and a planter outside.
-static func _m_restroom(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	var zc := -0.3
-	var front := zc + 1.4
-	var pale := Color(0.9, 0.92, 0.92)
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(0, 0.1, 0), Vector3(w * 0.92, 0.2, d * 0.9), STONE, GND)
-	mb.mat = Tex.S_PLASTER
-	_box(mb, Vector3(0, 1.45, zc), Vector3(3.3, 2.5, 2.8), pale, GND)
-	mb.mat = Tex.S_BRICK
-	_box(mb, Vector3(0, 0.55, zc), Vector3(3.36, 0.7, 2.86), col.lightened(0.3), GND)
-	mb.mat = Tex.S_PLASTER
-	_lean_to_gables(mb, 1.65, front, zc - 1.4, 2.7, 3.15, pale)
-	for sx: float in [-1.0, 1.0]:
-		_door_at(mb, _wall(Vector3(sx * 0.85, 0.2, front), Vector3.BACK), 0.76, 1.85, col.darkened(0.2))
-		# High louvres on the sides.
-		mb.mat = Tex.S_PLAIN
-		_box(mb, Vector3(sx * 1.655, 2.2, zc), Vector3(0.02, 0.42, 1.7), SHADOW)
-		for k in 3:
-			_box(mb, Vector3(sx * 1.68, 2.36 - k * 0.14, zc), Vector3(0.05, 0.07, 1.72), TRIM)
-	_sign(mb, _wall(Vector3(0, 2.3, front), Vector3.BACK), 0.85, 0.6, col, Tex.SIGN_WC)
-	# Lean-to roof, high at the front, corrugated.
-	mb.mat = Tex.S_STRIPE
-	mb.add_shed_roof(_yaw(Vector3(0, 3.25, zc), PI), Vector3(3.8, 0.5, 3.4), col.darkened(0.15))
-	mb.mat = Tex.S_METAL
-	for sx: float in [-0.7, 0.8]:
-		mb.add_cylinder(_at(Vector3(sx, 2.9, zc - 0.6)), 0.12, 0.12, 0.55, 6, STEEL)
-		mb.add_cylinder(_at(Vector3(sx, 3.45, zc - 0.6)), 0.2, 0.02, 0.14, 6, STEEL.darkened(0.2))
-	# Drinking fountain, planter, bin.
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(1.5, 0.6, 1.5), Vector3(0.32, 0.8, 0.32), STONE.lightened(0.1), GND)
-	mb.mat = Tex.S_METAL
-	mb.add_cylinder(_at(Vector3(1.5, 1.0, 1.5)), 0.24, 0.2, 0.1, 6, Color(0.75, 0.77, 0.8))
-	_planter(mb, Vector3(-1.4, 0.2, 1.55), Vector3(0.9, 0.42, 0.6), STONE.darkened(0.12), Color(0.95, 0.8, 0.3))
-	_bush(mb, Vector3(-1.75, 0.2, -1.9 + 0.35), Vector3(0.3, 0.45, 0.3))
 
 
 ## Picnic Area (4 x 4 m): two picnic tables with a family at one, a shade
@@ -569,121 +510,6 @@ static func _m_garden(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
 		_lamp(mb, Vector3(sx * 0.6, 0.06, 1.75), 2.4)
 
 
-## Resort Hotel (16 x 12 m): a four-storey main block across the back and
-## three-storey wings either side of a pool courtyard, white render under
-## terracotta hip roofs, blue shutters and balconies on the courtyard, and a
-## canopied entrance with the hotel's name at the front.
-static func _m_resort(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	var wall := WHITE
-	var blue := col
-	var storey := 2.5
-	var x1 := w * 0.475
-	var back := -d * 0.48
-	var mid := back + 4.0          # front of the main block
-	var wing_w := 4.0
-	var wing_front := d * 0.38
-	var hx := x1 - wing_w          # inner face of each wing
-	var base := 0.3
-	# Plinth and courtyard paving.
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(0, 0.15, 0), Vector3(w * 0.97, 0.3, d * 0.97), STONE, GND)
-	_box(mb, Vector3(0, 0.32, (mid + d * 0.48) * 0.5), Vector3(hx * 2.0, 0.05, d * 0.48 - mid), Color(0.88, 0.84, 0.74), GND)
-	# Main block and wings: render, floor bands, roofs.
-	var main_h := storey * 4.0
-	var wing_h := storey * 3.0
-	var blocks: Array[Array] = [[Vector3(0, 0, (back + mid) * 0.5), Vector3(x1 * 2.0, main_h, mid - back)]]
-	for s: float in [-1.0, 1.0]:
-		blocks.append([Vector3(s * (hx + wing_w * 0.5), 0, (mid + wing_front) * 0.5), Vector3(wing_w, wing_h, wing_front - mid)])
-	for bl: Array in blocks:
-		var c: Vector3 = bl[0]
-		var sz: Vector3 = bl[1]
-		mb.mat = Tex.S_PLASTER
-		_box(mb, c + Vector3(0, base + sz.y * 0.5, 0), sz, wall, GND)
-		mb.mat = Tex.S_STONE
-		_box(mb, c + Vector3(0, base + 0.45, 0), sz + Vector3(0.08, -sz.y + 0.9, 0.08), STONE.darkened(0.05), GND)
-		mb.mat = Tex.S_PLAIN
-		for f in range(1, int(sz.y / storey) + 1):
-			_box(mb, c + Vector3(0, base + f * storey - 0.05, 0), Vector3(sz.x + 0.12, 0.12, sz.z + 0.12), TRIM.darkened(0.08))
-		mb.mat = Tex.S_TILE
-		mb.add_hip_roof(_at(c + Vector3(0, base + sz.y + 0.04, 0)), Vector3(sz.x + 0.4, 1.7 if sz.y > 9.0 else 1.4, sz.z + 0.4), TERRA)
-	# Windows: blue panels behind each one read as shutters from afar.
-	var wins: Array[Transform3D] = []
-	for f in 4:
-		var y := base + storey * (f + 0.5)
-		for k in 8:
-			var x := -x1 + (k + 0.5) * x1 / 4.0
-			wins.append(_wall(Vector3(x, y, back), Vector3.FORWARD))
-			if absf(x) < hx - 0.6 or f == 3:
-				wins.append(_wall(Vector3(x, y, mid), Vector3.BACK))
-		for s: float in [-1.0, 1.0]:
-			for k in 2:
-				wins.append(_wall(Vector3(s * x1, y, back + 1.0 + k * 2.0), Vector3(s, 0, 0)))
-	for f in 3:
-		var y := base + storey * (f + 0.5)
-		for s: float in [-1.0, 1.0]:
-			for k in 3:
-				var z := mid + (k + 0.5) * (wing_front - mid) / 3.0
-				wins.append(_wall(Vector3(s * x1, y, z), Vector3(s, 0, 0)))
-				wins.append(_wall(Vector3(s * hx, y, z), Vector3(-s, 0, 0)))
-			for k in 2:
-				wins.append(_wall(Vector3(s * (hx + wing_w * (0.27 + 0.46 * k)), y, wing_front), Vector3.BACK))
-	for xf in wins:
-		mb.mat = Tex.S_WOOD
-		mb.add_panel(xf * _at(Vector3(0, 0, 0.02)), 1.3, 1.2, blue)
-		_glazing(mb, xf * _at(Vector3(0, 0, 0.02)), 0.72, 1.15)
-	# Balconies on the courtyard faces of the wings.
-	for f in range(1, 3):
-		var y := base + storey * f + 0.02
-		for s: float in [-1.0, 1.0]:
-			for k in 3:
-				var z := mid + (k + 0.5) * (wing_front - mid) / 3.0
-				mb.mat = Tex.S_STONE
-				_box(mb, Vector3(s * (hx - 0.4), y, z), Vector3(0.8, 0.1, 1.5), TRIM.darkened(0.05))
-				mb.mat = Tex.S_METAL
-				_box(mb, Vector3(s * (hx - 0.78), y + 0.5, z), Vector3(0.05, 0.9, 1.5), blue.lightened(0.2), GND)
-				_box(mb, Vector3(s * (hx - 0.4), y + 0.95, z + 0.73), Vector3(0.8, 0.05, 0.05), blue.lightened(0.2))
-				_box(mb, Vector3(s * (hx - 0.4), y + 0.95, z - 0.73), Vector3(0.8, 0.05, 0.05), blue.lightened(0.2))
-	# Rooftop: the name board and the hotel's stars over the courtyard.
-	var top := base + main_h + 1.7
-	mb.mat = Tex.S_METAL
-	for sx: float in [-1.0, 1.0]:
-		_box(mb, Vector3(sx * 2.0, top - 0.5, mid - 1.4), Vector3(0.12, 1.5, 0.12), STEEL)
-	_sign(mb, _at(Vector3(0, top + 0.45, mid - 1.4)), 5.0, 0.9, blue.darkened(0.25), Tex.SIGN_TITLE, TRIM, true)
-	_sign(mb, _at(Vector3(0, top + 1.3, mid - 1.4)), 0.6, 0.6, Color(0.85, 0.65, 0.2), Tex.SIGN_STAR, TRIM, true)
-	# The pool, loungers with sunbathers, sunshades and palms.
-	var pz := (mid + d * 0.48) * 0.5 - 0.6
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(0, 0.38, pz), Vector3(hx * 1.3 + 0.6, 0.1, 4.6), Color(0.92, 0.9, 0.84))
-	mb.mat = Tex.S_GLASS
-	mb.add_panel(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.44, pz)), hx * 1.3, 4.0, Color(0.32, 0.72, 0.92))
-	for k in 4:
-		var lx := (k - 1.5) * hx * 0.45
-		mb.mat = Tex.S_PLAIN
-		mb.add_box(Transform3D(Basis(Vector3.RIGHT, -0.15), Vector3(lx, 0.55, mid + 0.9)), Vector3(0.6, 0.12, 1.6), WHITE)
-		if k % 2 == 1:
-			_figure(mb, Vector3(lx, 0.7, mid + 0.75), PI, k + 5, true)
-	for s: float in [-1.0, 1.0]:
-		var table := Vector3(s * hx * 0.8, 0.35, pz + 2.9)
-		_table(mb, table)
-		_parasol(mb, table, blue, 1.1, 2.3)
-		_chair(mb, table + Vector3(-s * 0.58, 0, 0), s * PI * 0.5)
-		_planter(mb, Vector3(s * (hx - 0.5), 0.35, pz - 1.2), Vector3(0.7, 0.5, 0.7), STONE.darkened(0.1))
-		_palm(mb, Vector3(s * (hx - 0.5), 0.85, pz - 1.2), 4.2, 1.0 + s)
-	# The entrance canopy across the courtyard's mouth.
-	var fz := d * 0.44
-	mb.mat = Tex.S_STONE
-	for s: float in [-1.0, 1.0]:
-		mb.add_cylinder(_at(Vector3(s * hx * 0.75, 0.3, fz)), 0.16, 0.14, 2.9, 8, TRIM, false)
-	mb.mat = Tex.S_PLAIN
-	_box(mb, Vector3(0, 3.3, fz), Vector3(hx * 1.75, 0.28, 1.7), TRIM.darkened(0.05))
-	mb.mat = Tex.S_METAL
-	_box(mb, Vector3(0, 3.3, fz + 0.86), Vector3(hx * 1.75, 0.36, 0.06), blue, FLAT)
-	_sign(mb, _wall(Vector3(0, 3.85, fz + 0.3), Vector3.BACK), hx * 0.9, 0.55, blue.darkened(0.2), Tex.SIGN_TITLE, TRIM)
-	for s: float in [-1.0, 1.0]:
-		_planter(mb, Vector3(s * hx * 0.95, 0.3, fz + 0.4), Vector3(0.8, 0.55, 0.8), STONE.darkened(0.1), Color(0.95, 0.4, 0.5))
-		_lamp(mb, Vector3(s * (hx + 0.6), 0.3, fz + 0.7), 2.6)
-
-
 ## The old 4 x 3 resort (8 x 6 m; saves from before the big one): a
 ## three-storey block with balconies at the front and a pool terrace.
 static func _m_resort_small(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
@@ -765,184 +591,6 @@ static func _m_dome_entrance(mb: MeshBuilder, w: float, d: float, col: Color) ->
 	_sign(mb, _at(Vector3(0, 3.38, 1.75)), 0.55, 0.55, col.darkened(0.35), Tex.SIGN_DOME, STEEL, true)
 	mb.mat = Tex.S_METAL
 	_box(mb, Vector3(0, 3.06, 1.75), Vector3(0.06, 0.12, 0.06), STEEL)
-
-
-## Storm Shelter (4 x 4 m): a stone-walled pavilion under a deep thatched
-## roof with a cupola, benches with guests waiting out the weather, a lantern.
-static func _m_shelter(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	var e := 1.62
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(0, 0.1, 0), Vector3(w * 0.95, 0.2, d * 0.95), STONE.darkened(0.05), GND)
-	_box(mb, Vector3(0, 0.7, -e), Vector3(3.4, 1.0, 0.3), STONE, GND)
-	for sx: float in [-1.0, 1.0]:
-		_box(mb, Vector3(sx * e, 0.7, -0.45), Vector3(0.3, 1.0, 2.1), STONE, GND)
-	mb.mat = Tex.S_WOOD
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			_box(mb, Vector3(sx * e, 1.4, sz * e), Vector3(0.24, 2.4, 0.24), WOOD_DARK, GND)
-	var c: Array[Vector3] = [Vector3(-e, 2.55, -e), Vector3(e, 2.55, -e), Vector3(e, 2.55, e), Vector3(-e, 2.55, e)]
-	for i in 4:
-		mb.add_beam(c[i], c[(i + 1) % 4], 0.2, 0.26, WOOD_DARK)
-	mb.mat = Tex.S_THATCH
-	mb.add_hip_roof(_at(Vector3(0, 2.62, 0)), Vector3(w * 0.99, 1.55, d * 0.99), THATCH)
-	mb.mat = Tex.S_WOOD
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			_box(mb, Vector3(sx * 0.4, 4.0, sz * 0.4), Vector3(0.08, 0.5, 0.08), WOOD_DARK)
-	mb.mat = Tex.S_THATCH
-	mb.add_hip_roof(_at(Vector3(0, 4.22, 0)), Vector3(1.2, 0.6, 1.2), THATCH.darkened(0.08))
-	_bench(mb, Vector3(0, 0.2, -1.2), 0.0)
-	_bench(mb, Vector3(-1.15, 0.2, 0.1), PI * 0.5)
-	_figure(mb, Vector3(0.35, 0.68, -1.15), 0.0, 3, true)
-	_figure(mb, Vector3(-1.1, 0.68, 0.4), PI * 0.5, 10, true)
-	mb.mat = Tex.S_METAL
-	mb.add_beam(Vector3(0, 2.55, 0), Vector3(0, 2.15, 0), 0.03, 0.03, SHADOW)
-	mb.mat = Tex.S_PLAIN
-	_box(mb, Vector3(0, 2.0, 0), Vector3(0.2, 0.28, 0.2), GLOW)
-	_sign(mb, _wall(Vector3(-e, 1.95, e + 0.12), Vector3.BACK), 0.5, 0.5, col, Tex.SIGN_UMBRELLA)
-
-
-## Fossil Lab (4 x 4 m): a white modern lab with a coloured parapet, north-
-## light skylights, a satellite dish, vents and a crate of finds outside.
-static func _m_fossil_lab(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	var zc := -0.2
-	var front := zc + 1.5
-	mb.mat = Tex.S_CONCRETE
-	_box(mb, Vector3(0, 0.12, 0), Vector3(w * 0.93, 0.24, d * 0.93), STONE, GND)
-	mb.mat = Tex.S_PLASTER
-	_box(mb, Vector3(0, 1.55, zc), Vector3(3.3, 2.65, 3.0), WHITE, GND)
-	mb.mat = Tex.S_METAL
-	_box(mb, Vector3(0, 3.0, zc), Vector3(3.42, 0.3, 3.12), col.darkened(0.25))
-	# North lights: two sawtooth skylights.
-	for k in 2:
-		var z := zc - 0.75 + k * 1.3
-		mb.add_box(Transform3D(Basis(Vector3.RIGHT, -0.6), Vector3(0, 3.35, z - 0.2)), Vector3(2.8, 0.08, 0.95), STEEL)
-		mb.mat = Tex.S_GLASS
-		mb.add_panel(_wall(Vector3(0, 3.3, z + 0.2), Vector3.BACK), 2.7, 0.5, GLASS)
-		mb.mat = Tex.S_METAL
-	# Front: window band, glazed door, sign.
-	_win(mb, _wall(Vector3(-0.6, 1.6, front), Vector3.BACK), 1.6, 0.95, TRIM)
-	_door_at(mb, _wall(Vector3(1.05, 0.24, front), Vector3.BACK), 0.8, 1.95, col.darkened(0.3), TRIM, true)
-	_sign(mb, _wall(Vector3(-0.6, 2.5, front), Vector3.BACK), 1.6, 0.36, col.darkened(0.35), Tex.SIGN_TEXT, TRIM)
-	_sign(mb, _wall(Vector3(1.05, 2.5, front), Vector3.BACK), 0.4, 0.4, col.darkened(0.35), Tex.SIGN_BONE, TRIM)
-	for sx: float in [-1.0, 1.0]:
-		_win(mb, _wall(Vector3(sx * 1.65, 1.7, zc), Vector3(sx, 0, 0)), 1.4, 0.8, TRIM)
-	# Dish and vents on the roof.
-	mb.mat = Tex.S_METAL
-	_box(mb, Vector3(1.1, 3.45, zc - 1.1), Vector3(0.1, 0.6, 0.1), STEEL)
-	mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, 0.7), Vector3(1.1, 3.7, zc - 1.1)), 0.05, 0.36, 0.14, 8, Color(0.85, 0.86, 0.86))
-	mb.add_beam(Vector3(1.1, 3.75, zc - 1.05), Vector3(1.1, 3.95, zc - 0.85), 0.03, 0.03, STEEL)
-	for sx: float in [-1.2, -0.8]:
-		mb.add_cylinder(_at(Vector3(sx, 3.1, zc - 1.2)), 0.1, 0.1, 0.6, 6, STEEL)
-	# An air conditioner on the side, a crate of fossils outside.
-	_box(mb, Vector3(-1.82, 1.0, zc - 0.8), Vector3(0.3, 0.6, 0.7), Color(0.82, 0.83, 0.82))
-	_crate(mb, Vector3(-1.4, 0.24, 1.55), 0.6, 0.2)
-	mb.mat = Tex.S_PLAIN
-	mb.add_beam(Vector3(-1.65, 0.86, 1.5), Vector3(-1.15, 0.95, 1.65), 0.08, 0.08, Color(0.93, 0.9, 0.8))
-	mb.add_sphere(_at(Vector3(-1.3, 0.9, 1.45)), Vector3(0.13, 0.1, 0.17), 5, 3, Color(0.93, 0.9, 0.8))
-	mb.mat = Tex.S_STONE
-	mb.add_box(_yaw(Vector3(-0.6, 0.45, 1.6), 0.5), Vector3(0.5, 0.42, 0.45), Color(0.62, 0.55, 0.45), GND)
-
-
-## Hatchery (4 x 4 m): a concrete base carrying a great incubator egg in a
-## steel cradle, heated by pipes and lamps; a beacon and an egg sign.
-static func _m_hatchery(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	mb.mat = Tex.S_CONCRETE
-	_box(mb, Vector3(0, 0.8, 0), Vector3(w * 0.9, 1.6, d * 0.9), Color(0.68, 0.7, 0.68), GND)
-	mb.mat = Tex.S_METAL
-	_box(mb, Vector3(0, 1.66, 0), Vector3(w * 0.94, 0.14, d * 0.94), Color(0.42, 0.44, 0.47))
-	_box(mb, Vector3(0, 0.12, 0), Vector3(w * 0.92, 0.24, d * 0.92), col.darkened(0.45), GND)
-	_door_at(mb, _wall(Vector3(0, 0.0, d * 0.45), Vector3.BACK), 1.0, 1.4, Color(0.28, 0.3, 0.36), TRIM)
-	_sign(mb, _wall(Vector3(0, 1.4, d * 0.45 + 0.02), Vector3.BACK), 0.32, 0.18, Color(0.85, 0.65, 0.2), Tex.SIGN_EGG, SHADOW)
-	for sx: float in [-1.0, 1.0]:
-		_win(mb, _wall(Vector3(sx * w * 0.3, 0.95, d * 0.45), Vector3.BACK), 0.6, 0.55, TRIM)
-		_win(mb, _wall(Vector3(sx * w * 0.45, 0.95, 0), Vector3(sx, 0, 0)), 1.4, 0.55, TRIM)
-	# The egg.
-	mb.mat = Tex.S_PLAIN
-	mb.add_sphere(_at(Vector3(0, 2.75, 0)), Vector3(w * 0.27, 1.25, w * 0.27), 12, 7, col.lightened(0.15))
-	for k in 5:
-		var a := k * TAU / 5.0 + 0.3
-		mb.add_sphere(_at(Vector3(cos(a) * 1.0, 2.6 + (k % 3) * 0.3, sin(a) * 1.0)), Vector3(0.12, 0.14, 0.12), 4, 2, col.darkened(0.15))
-	# Cradle: a collar and ribs.
-	mb.mat = Tex.S_METAL
-	var steel := Color(0.5, 0.53, 0.57)
-	mb.add_cylinder(_at(Vector3(0, 1.75, 0)), 1.25, 1.25, 0.25, 12, steel, false)
-	mb.add_cylinder(_at(Vector3(0, 2.4, 0)), 1.12, 1.12, 0.14, 12, steel, false)
-	for k in 6:
-		var a := k * TAU / 6.0
-		var dir := Vector3(cos(a), 0, sin(a))
-		mb.add_beam(dir * 1.22 + Vector3(0, 1.75, 0), dir * 1.12 + Vector3(0, 2.9, 0), 0.08, 0.08, steel)
-		mb.add_beam(dir * 1.12 + Vector3(0, 2.9, 0), dir * 0.62 + Vector3(0, 3.85, 0), 0.07, 0.07, steel)
-	mb.add_cylinder(_at(Vector3(0, 3.82, 0)), 0.66, 0.5, 0.14, 10, steel)
-	# Heating pipes and lamps, a beacon.
-	for sx: float in [-1.0, 1.0]:
-		mb.add_cylinder(_at(Vector3(sx * 1.5, 1.7, -1.4)), 0.08, 0.08, 1.0, 5, col.darkened(0.3), false)
-		mb.add_beam(Vector3(sx * 1.5, 2.65, -1.4), Vector3(sx * 0.85, 2.47, -0.75), 0.15, 0.15, col.darkened(0.3))
-		mb.mat = Tex.S_PLAIN
-		_box(mb, Vector3(sx * 1.05, 3.25, sx * 0.5), Vector3(0.22, 0.14, 0.22), GLOW)
-		mb.mat = Tex.S_METAL
-	mb.add_cylinder(_at(Vector3(1.55, 1.73, 1.55)), 0.12, 0.12, 0.2, 6, Color(0.95, 0.5, 0.1))
-
-
-## Ranger Station (4 x 4 m): a log cabin with a porch, steps and chimney, a
-## watchtower with a ladder and radio mast, and a flag.
-static func _m_ranger_station(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	var cx := -0.65
-	var zc := -0.55
-	var front := zc + 1.25
-	var logs := Color(0.48, 0.35, 0.23)
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(cx, 0.15, zc), Vector3(2.5, 0.3, 2.7), STONE, GND)
-	mb.mat = Tex.S_WOOD
-	_box(mb, Vector3(cx, 1.35, zc), Vector3(2.3, 2.1, 2.5), logs, GND)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			_box(mb, Vector3(cx + sx * 1.15, 1.35, zc + sz * 1.25), Vector3(0.2, 2.1, 0.2), logs.darkened(0.2), GND)
-	mb.mat = Tex.S_SHINGLE
-	mb.add_roof(_at(Vector3(cx, 2.4, zc + 0.15)), Vector3(2.75, 1.15, 3.2), col)
-	mb.mat = Tex.S_WOOD
-	mb.tri(Vector3(cx - 1.15, 2.4, front), Vector3(cx + 1.15, 2.4, front), Vector3(cx, 3.5, front), logs.lightened(0.05), Vector3.BACK)
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(cx - 0.6, 2.9, zc - 0.9), Vector3(0.45, 1.9, 0.45), STONE.darkened(0.1))
-	_sign(mb, _wall(Vector3(cx, 2.85, front + 0.01), Vector3.BACK), 0.5, 0.5, col.darkened(0.2), Tex.SIGN_BADGE, WOOD_DARK)
-	# Porch.
-	mb.mat = Tex.S_WOOD
-	_box(mb, Vector3(cx, 0.22, front + 0.4), Vector3(2.3, 0.14, 0.8), WOOD.lightened(0.05), GND)
-	for sx: float in [-1.0, 1.0]:
-		_box(mb, Vector3(cx + sx * 1.05, 1.3, front + 0.72), Vector3(0.12, 2.1, 0.12), WOOD_DARK, GND)
-	mb.add_steps(_at(Vector3(cx, 0, front + 1.0)), 0.9, 1, 0.15, 0.2, WOOD)
-	_door_at(mb, _wall(Vector3(cx + 0.35, 0.3, front), Vector3.BACK), 0.8, 1.85, WOOD_DARK, TRIM, true)
-	_win(mb, _wall(Vector3(cx - 0.55, 1.5, front), Vector3.BACK), 0.6, 0.7, TRIM, col)
-	_win(mb, _wall(Vector3(cx - 1.15, 1.5, zc), Vector3.LEFT), 0.8, 0.7, TRIM, col)
-	# Watchtower.
-	var tx := 1.3
-	var tz := -0.6
-	mb.mat = Tex.S_WOOD
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			mb.add_cylinder(_at(Vector3(tx + sx * 0.45, 0, tz + sz * 0.45)), 0.09, 0.08, 5.0, 5, WOOD, false)
-		mb.add_beam(Vector3(tx - 0.45, 0.4, tz + sx * 0.45), Vector3(tx + 0.45, 2.4, tz + sx * 0.45), 0.06, 0.06, WOOD_DARK)
-		mb.add_beam(Vector3(tx + 0.45, 2.6, tz + sx * 0.45), Vector3(tx - 0.45, 4.6, tz + sx * 0.45), 0.06, 0.06, WOOD_DARK)
-	_box(mb, Vector3(tx, 5.0, tz), Vector3(1.4, 0.15, 1.4), WOOD.lightened(0.1))
-	for sx: float in [-1.0, 1.0]:
-		_box(mb, Vector3(tx + sx * 0.66, 5.45, tz), Vector3(0.06, 0.8, 1.38), WOOD_DARK)
-		_box(mb, Vector3(tx, 5.45, tz + sx * 0.66), Vector3(1.38, 0.8, 0.06), WOOD_DARK)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			_box(mb, Vector3(tx + sx * 0.62, 6.0, tz + sz * 0.62), Vector3(0.07, 1.1, 0.07), WOOD_DARK)
-	mb.mat = Tex.S_SHINGLE
-	mb.add_hip_roof(_at(Vector3(tx, 6.5, tz)), Vector3(1.75, 0.7, 1.75), col.darkened(0.15))
-	mb.mat = Tex.S_WOOD
-	for sx: float in [-1.0, 1.0]:
-		mb.add_beam(Vector3(tx + sx * 0.22, 0, tz + 0.75), Vector3(tx + sx * 0.22, 5.1, tz + 0.5), 0.05, 0.06, WOOD_DARK)
-	for k in 8:
-		var t := (k + 0.5) / 8.5
-		_box(mb, Vector3(tx, t * 5.1, lerpf(tz + 0.75, tz + 0.5, t)), Vector3(0.44, 0.04, 0.05), WOOD)
-	mb.mat = Tex.S_METAL
-	mb.add_beam(Vector3(tx, 7.1, tz), Vector3(tx, 8.3, tz), 0.04, 0.04, STEEL)
-	for k in 2:
-		mb.add_beam(Vector3(tx - 0.25 + k * 0.05, 7.6 + k * 0.35, tz), Vector3(tx + 0.25 - k * 0.05, 7.6 + k * 0.35, tz), 0.03, 0.03, STEEL)
-	_flag(mb, Vector3(1.75, 0, 1.6), 3.8, col.lightened(0.1))
 
 
 ## Cleaning Hut (4 x 4 m): a board shed under a corrugated lean-to, double
@@ -1289,61 +937,6 @@ static func _m_guest_office(mb: MeshBuilder, w: float, d: float, col: Color) -> 
 	_bench(mb, Vector3(0.3, 0.14, 1.55), PI)
 	_planter(mb, Vector3(-0.75, 0.14, 1.6), Vector3(0.45, 0.35, 0.45), STONE, Color(0.95, 0.5, 0.3))
 
-## Park Headquarters (6 x 6 m): a two-storey plastered office under a hipped
-## slate roof, with a pillared porch and steps, the park badge over the door,
-## a clock in the roof, a flagpole, a bench and planters on the forecourt.
-static func _m_park_hq(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	var zc := -0.75
-	var bw := 4.6
-	var bd := 3.3
-	var front := zc + bd * 0.5
-	var floor_h := 2.45
-	var roof := Color(0.32, 0.34, 0.38)
-	# Forecourt, plinth, walls and the band between the storeys.
-	mb.mat = Tex.S_TILE
-	_box(mb, Vector3(0, 0.05, 0.1), Vector3(w * 0.96, 0.1, d * 0.94), Color(0.78, 0.74, 0.66), GND)
-	mb.mat = Tex.S_BRICK
-	_box(mb, Vector3(0, 0.4, zc), Vector3(bw + 0.08, 0.6, bd + 0.08), col, GND)
-	mb.mat = Tex.S_PLASTER
-	_box(mb, Vector3(0, 0.7 + floor_h, zc), Vector3(bw, floor_h * 2.0, bd), CREAM, GND)
-	mb.mat = Tex.S_PLAIN
-	_box(mb, Vector3(0, 0.7 + floor_h, zc), Vector3(bw + 0.1, 0.14, bd + 0.1), TRIM)
-	_box(mb, Vector3(0, 0.7 + floor_h * 2.0 + 0.08, zc), Vector3(bw + 0.3, 0.16, bd + 0.3), TRIM.darkened(0.08))
-	mb.mat = Tex.S_SHINGLE
-	var eave := 0.7 + floor_h * 2.0 + 0.16
-	mb.add_hip_roof(_at(Vector3(0, eave, zc)), Vector3(bw + 0.5, 1.5, bd + 0.5), roof)
-	# A clock in a little gable on the roof's front.
-	mb.mat = Tex.S_PLASTER
-	mb.tri(Vector3(-0.55, eave, front + 0.25), Vector3(0.55, eave, front + 0.25), Vector3(0, eave + 0.95, front - 0.1), CREAM, Vector3(0, 0.35, 1).normalized())
-	_sign(mb, Transform3D(Basis(Vector3.RIGHT, -0.36), Vector3(0, eave + 0.35, front + 0.16)), 0.42, 0.42, WHITE, Tex.SIGN_CLOCK, TRIM)
-	# The porch: steps, two pillars, a flat canopy with the park badge.
-	mb.mat = Tex.S_STONE
-	mb.add_steps(_at(Vector3(0, 0.1, front + 0.95)), 1.7, 3, 0.2, 0.3, STONE.lightened(0.1))
-	_box(mb, Vector3(0, 0.4, front + 0.25), Vector3(1.9, 0.6, 0.5), STONE.lightened(0.1), GND)
-	mb.mat = Tex.S_PLAIN
-	for sx: float in [-1.0, 1.0]:
-		mb.add_cylinder(_at(Vector3(sx * 0.78, 0.7, front + 0.35)), 0.11, 0.09, 2.35, 6, WHITE, false)
-	_box(mb, Vector3(0, 3.12, front + 0.3), Vector3(2.0, 0.18, 0.75), TRIM)
-	_sign(mb, _wall(Vector3(0, 3.5, front + 0.02), Vector3.BACK), 0.6, 0.48, col, Tex.SIGN_BADGE, TRIM)
-	_door_at(mb, _wall(Vector3(0, 0.7, front), Vector3.BACK), 1.0, 2.05, col.darkened(0.35), TRIM, true)
-	# Windows: two each side of the door, three upstairs; plain glazing round the sides and back.
-	for sx: float in [-1.0, 1.0]:
-		_win(mb, _wall(Vector3(sx * 1.55, 1.85, front), Vector3.BACK), 0.75, 1.0, TRIM, col.darkened(0.15))
-	for k in 3:
-		_win(mb, _wall(Vector3((k - 1) * 1.45, 4.25, front), Vector3.BACK), 0.75, 1.0, TRIM)
-	for sx: float in [-1.0, 1.0]:
-		for y: float in [1.85, 4.25]:
-			_glazing(mb, _wall(Vector3(sx * bw * 0.5, y, zc), Vector3(sx, 0, 0)), 1.1, 0.95)
-	for k in 2:
-		_glazing(mb, _wall(Vector3((k - 0.5) * 2.0, 4.25, zc - bd * 0.5), Vector3.FORWARD), 0.9, 0.95)
-	# Forecourt: flagpole, a bench, planters and a lamp.
-	_flag(mb, Vector3(-2.35, 0.1, 2.3), 5.2, col.lightened(0.15))
-	_bench(mb, Vector3(1.75, 0.1, 2.45), PI)
-	_planter(mb, Vector3(-1.2, 0.1, front + 0.5), Vector3(0.5, 0.4, 0.5), STONE, Color(0.95, 0.75, 0.3))
-	_planter(mb, Vector3(1.2, 0.1, front + 0.5), Vector3(0.5, 0.4, 0.5), STONE, Color(0.95, 0.75, 0.3))
-	_lamp(mb, Vector3(2.55, 0.1, 1.45), 2.6)
-
-
 ## Balloon Ride (8 x 8 m): a round launch pad ringed by a rope fence and
 ## sandbags, a ticket kiosk, the inflator fan, a windsock and a bench. The
 ## balloon itself is a Balloon node that stands on the pad between flights.
@@ -1396,7 +989,12 @@ static func _m_balloon_field(mb: MeshBuilder, w: float, d: float, col: Color) ->
 ## Builds the model centred on the origin, using the unrotated footprint.
 ## Add a branch here for a new building type (and a _m_ function above).
 func _make_mesh() -> ArrayMesh:
-	if type in ["entrance", "viewing_platform", "viewing_tower", "viewing_dome", "tour_station", "fossil_museum", "herbivore_feeder", "carnivore_feeder", "food_stand", "drinks_stand", "souvenir_shop", "restaurant"]:
+	if type in [
+		"entrance", "viewing_platform", "viewing_tower", "viewing_dome", "tour_station",
+		"fossil_museum", "herbivore_feeder", "carnivore_feeder", "food_stand", "drinks_stand",
+		"souvenir_shop", "restaurant", "restroom", "shelter", "hatchery", "fossil_lab",
+		"ranger_station", "park_hq",
+	]:
 		return ParkArt.mesh(type)
 	var base: Vector2i = data["size"]
 	var w := base.x * Game.CELL
@@ -1405,8 +1003,6 @@ func _make_mesh() -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	mb.ground_shade = true
 	match type:
-		"restroom":
-			_m_restroom(mb, w, d, col)
 		"first_aid":
 			_m_first_aid(mb, w, d, col)
 		"helipad":
@@ -1416,21 +1012,18 @@ func _make_mesh() -> ArrayMesh:
 		"garden":
 			_m_garden(mb, w, d, col)
 		"resort":
-			_m_resort(mb, w, d, col)
+			mb.add_art("resort", Transform3D.IDENTITY)
+			# Two café tables on the open end of the pool terrace.
+			for side in [-1.0, 1.0]:
+				var table := Vector3(side * 2.25, 0.16, d * 0.43)
+				_table(mb, table)
+				_chair(mb, table + Vector3(side * 0.57, 0, 0), -side * PI * 0.5)
 		"resort_small":
 			_m_resort_small(mb, w, d, col)
 		"dome_entrance":
 			_m_dome_entrance(mb, w, d, col)
-		"shelter":
-			_m_shelter(mb, w, d, col)
 		"balloon_field":
 			_m_balloon_field(mb, w, d, col)
-		"fossil_lab":
-			_m_fossil_lab(mb, w, d, col)
-		"hatchery":
-			_m_hatchery(mb, w, d, col)
-		"ranger_station":
-			_m_ranger_station(mb, w, d, col)
 		"cleaning_hut":
 			_m_cleaning_hut(mb, w, d, col)
 		"bus_depot":
@@ -1443,8 +1036,6 @@ func _make_mesh() -> ArrayMesh:
 			_m_landscaping_shed(mb, w, d, col)
 		"guest_office":
 			_m_guest_office(mb, w, d, col)
-		"park_hq":
-			_m_park_hq(mb, w, d, col)
 		_:
 			mb.mat = Tex.S_PLASTER
 			_box(mb, Vector3(0, 1.0, 0), Vector3(w * 0.8, 2.0, d * 0.8), col, GND)

@@ -887,7 +887,7 @@ func _ready() -> void:
 	if Loading.stage("textures"): await Loading.frame()
 	if Loading.staged:
 		# One texture set at a time (Tex keeps them; warm_up then finds them made).
-		var painters: Array[Callable] = [Tex.ground, Tex.surface, Tex.foliage, Tex.scales, Tex.water_normal, Tex.clouds]
+		var painters: Array[Callable] = [Tex.ground, Tex.surface, Tex.scales, Tex.water_normal, Tex.clouds]
 		for i in painters.size():
 			painters[i].call()
 			if Loading.part((i + 1.0) / painters.size()): await Loading.frame()
