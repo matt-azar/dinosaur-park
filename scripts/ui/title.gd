@@ -272,7 +272,8 @@ func _build_ui() -> void:
 	load_button.disabled = _continue.is_empty()
 	_entry("Exercises", func() -> void: _menu.open(1))
 	_entry("Settings", func() -> void: _menu.open(2))
-	_entry("Quit", func() -> void: get_tree().quit())
+	if not OS.has_feature("web"):  # a browser tab cannot be quit from inside
+		_entry("Quit", func() -> void: get_tree().quit())
 
 	var foot := Label.new()
 	foot.text = "Esc in the park opens the menu: save, load, settings and the way back here."
@@ -386,7 +387,9 @@ func _test() -> void:
 	for c in _buttons.get_children():
 		if c is Button:
 			names.append((c as Button).text)
-	var want: Array[String] = ["New park", "Load park", "Exercises", "Settings", "Quit"]
+	var want: Array[String] = ["New park", "Load park", "Exercises", "Settings"]
+	if not OS.has_feature("web"):
+		want.append("Quit")
 	if not _continue.is_empty():
 		want.push_front("Continue")
 	if names != want or _model == null or not _menu.title_mode:
