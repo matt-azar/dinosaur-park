@@ -73,6 +73,16 @@ const SPECIES := {
 		"space": 50, "social": Vector2i(2, 8), "forest": 0.25, "aggression": 0.1,
 		"desc": "A gentle duck-billed herd animal. Easy to keep, likes company and some tree cover.",
 	},
+	"deinonychus": {
+		"name": "Deinonychus", "diet": "carnivore", "model": "raptor",
+		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "life_years": 20, "fossils": 10,
+		"color": Color(0.4, 0.36, 0.3), "color2": Color(0.75, 0.3, 0.2),
+		"walk_speed": 2.6, "run_speed": 9.0,
+		"hunger_rate": 1.0 / 280.0, "thirst_rate": 1.0 / 260.0,
+		"health": 90.0, "attack": 16.0, "defence": 0.0,
+		"space": 35, "social": Vector2i(2, 6), "forest": 0.2, "aggression": 0.7,
+		"desc": "A small, fast pack hunter. Unhappy alone, and quick to test the fences.",
+	},
 	"triceratops": {
 		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
 		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
@@ -93,26 +103,6 @@ const SPECIES := {
 		"space": 55, "social": Vector2i(1, 6), "forest": 0.3, "aggression": 0.2,
 		"desc": "A plated browser with a spiked tail. Slow, but dangerous to attack. Loves forest.",
 	},
-	"brachiosaurus": {
-		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
-		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "life_years": 60, "fossils": 14,
-		"color": Color(0.5, 0.53, 0.5), "color2": Color(0.75, 0.74, 0.65),
-		"walk_speed": 2.0, "run_speed": 3.5,
-		"hunger_rate": 1.0 / 240.0, "thirst_rate": 1.0 / 240.0,
-		"health": 900.0, "attack": 0.0, "defence": 18.0,
-		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15, "security": 1,
-		"desc": "A towering giant and a huge draw for guests. Needs lots of room and food, and high-security fences: it leans straight through ordinary ones.",
-	},
-	"deinonychus": {
-		"name": "Deinonychus", "diet": "carnivore", "model": "raptor",
-		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "life_years": 20, "fossils": 10,
-		"color": Color(0.4, 0.36, 0.3), "color2": Color(0.75, 0.3, 0.2),
-		"walk_speed": 2.6, "run_speed": 9.0,
-		"hunger_rate": 1.0 / 280.0, "thirst_rate": 1.0 / 260.0,
-		"health": 90.0, "attack": 16.0, "defence": 0.0,
-		"space": 35, "social": Vector2i(2, 6), "forest": 0.2, "aggression": 0.7,
-		"desc": "A small, fast pack hunter. Unhappy alone, and quick to test the fences.",
-	},
 	"allosaurus": {
 		"name": "Allosaurus", "diet": "carnivore", "model": "theropod",
 		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "life_years": 28, "fossils": 12,
@@ -122,6 +112,16 @@ const SPECIES := {
 		"health": 260.0, "attack": 45.0, "defence": 0.0,
 		"space": 120, "social": Vector2i(1, 3), "forest": 0.12, "aggression": 0.6,
 		"desc": "A big predator and a star attraction. Keep it fed, and keep the fences strong.",
+	},
+	"brachiosaurus": {
+		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
+		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "life_years": 60, "fossils": 14,
+		"color": Color(0.5, 0.53, 0.5), "color2": Color(0.75, 0.74, 0.65),
+		"walk_speed": 2.0, "run_speed": 3.5,
+		"hunger_rate": 1.0 / 240.0, "thirst_rate": 1.0 / 240.0,
+		"health": 900.0, "attack": 0.0, "defence": 18.0,
+		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15, "security": 1,
+		"desc": "A towering giant and a huge draw for guests. Needs lots of room and food, and high-security fences: it leans straight through ordinary ones.",
 	},
 	"spinosaurus": {
 		"name": "Spinosaurus", "diet": "carnivore", "model": "spinosaur",
@@ -337,15 +337,15 @@ const BUILDINGS := {
 const DIG_SITES := {
 	"ashfall": {
 		"name": "Ashfall Badlands", "cost": 4000, "days": 0.4, "finds": Vector2i(2, 3),
-		"species": {"triceratops": 3, "stegosaurus": 2, "edmontosaurus": 1},
+		"species": {"deinonychus": 3, "triceratops": 1, "edmontosaurus": 1},
 	},
 	"kestrel": {
 		"name": "Kestrel Ridge Quarry", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
-		"species": {"allosaurus": 2, "stegosaurus": 1, "deinonychus": 2},
+		"species": {"triceratops": 3, "stegosaurus": 2, "deinonychus": 1},
 	},
 	"saltmarsh": {
 		"name": "Saltmarsh Flats", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
-		"species": {"deinonychus": 3, "triceratops": 1, "brachiosaurus": 1},
+		"species": {"allosaurus": 3, "stegosaurus": 2, "triceratops": 1},
 	},
 	"redmesa": {
 		"name": "Red Mesa Basin", "cost": 9000, "days": 0.9, "finds": Vector2i(2, 4),
@@ -367,37 +367,43 @@ const DIG_SITES := {
 ##   "species": embryology, which must be done before the first egg of that
 ##     species (and needs its genome at HATCH_GENOME first).
 ## Others improve the work ("teams": extra dig teams). "needs" lists studies
-## to finish first. These carry the long climb to the top predators: about
+## to finish first. The embryology studies are a chain, so species always
+## come in one order (Matt, 2026-12-08): Edmontosaurus (known from the start),
+## Deinonychus, Triceratops, Stegosaurus, Allosaurus, Brachiosaurus,
+## Spinosaurus, Tyrannosaurus; SPECIES is listed in that order and the dig
+## sites open in step with it. These carry the long climb to the top predators: about
 ## 30 park days of studies with one Fossil Lab ($227k in all), faster with
 ## more labs (Research.study_rate). Measured by --paleotest (modelled income):
-## both Spinosaurus and Tyrannosaurus can be hatched after about 4.5 hours of
-## play with one lab, 3.5 with two, 3.2 building up to five.
+## both Spinosaurus and Tyrannosaurus can be hatched after about 4.2 hours of
+## play with one lab, 3.4 with two, 2.9 building up to five. First eggs with
+## one lab, in minutes: Deinonychus 38, Triceratops 48, Stegosaurus 61,
+## Allosaurus 87, Brachiosaurus 112, Spinosaurus 215, Tyrannosaurus 251.
 const PALEO := {
 	"survey_kestrel": {"name": "Survey Kestrel Ridge", "site": "kestrel", "cost": 5000, "days": 1.3,
-		"desc": "Map the quarry's bone beds: Allosaurus, Deinonychus and Stegosaurus."},
+		"desc": "Map the quarry's bone beds: Triceratops and Stegosaurus, with a few Deinonychus."},
 	"survey_saltmarsh": {"name": "Survey Saltmarsh Flats", "site": "saltmarsh", "cost": 5000, "days": 1.3,
-		"desc": "Find where the tidal flats hold bones: Deinonychus, with some Triceratops and Brachiosaurus."},
+		"desc": "Find where the tidal flats hold bones: Allosaurus, with some Stegosaurus and Triceratops."},
 	"field_camp": {"name": "Field Camp", "teams": 1, "cost": 13000, "days": 1.9, "needs": ["survey_kestrel"],
 		"desc": "A permanent camp and a third dig team in the field."},
-	"embryo_triceratops": {"name": "Ceratopsian Embryology", "species": "triceratops", "cost": 4000, "days": 0.9,
+	"embryo_deinonychus": {"name": "Raptor Embryology", "species": "deinonychus", "cost": 4000, "days": 0.9,
+		"desc": "The park's second species and its first meat-eater: a viable Deinonychus embryo."},
+	"embryo_triceratops": {"name": "Ceratopsian Embryology", "species": "triceratops", "cost": 5000, "days": 1.2, "needs": ["embryo_deinonychus"],
 		"desc": "Grow a viable Triceratops embryo from the decoded genome."},
-	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 5000, "days": 0.9,
+	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 8000, "days": 1.6, "needs": ["embryo_triceratops"],
 		"desc": "Grow a viable Stegosaurus embryo from the decoded genome."},
-	"embryo_deinonychus": {"name": "Raptor Embryology", "species": "deinonychus", "cost": 8000, "days": 1.6,
-		"desc": "The first meat-eater: a viable Deinonychus embryo."},
 	"survey_redmesa": {"name": "Survey Red Mesa Basin", "site": "redmesa", "cost": 14000, "days": 2.5, "needs": ["survey_kestrel"],
 		"desc": "A remote basin of giants: Brachiosaurus and Allosaurus."},
-	"embryo_allosaurus": {"name": "Large Theropod Embryology", "species": "allosaurus", "cost": 17000, "days": 2.5, "needs": ["embryo_deinonychus"],
-		"desc": "What the raptors taught, scaled up: a viable Allosaurus embryo."},
-	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 3.1, "needs": ["embryo_stegosaurus"],
+	"embryo_allosaurus": {"name": "Large Theropod Embryology", "species": "allosaurus", "cost": 17000, "days": 2.5, "needs": ["embryo_stegosaurus"],
+		"desc": "The first big hunter: a viable Allosaurus embryo."},
+	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 3.1, "needs": ["embryo_allosaurus"],
 		"desc": "An egg for an animal that grows to fifty tonnes: a viable Brachiosaurus embryo."},
 	"survey_amberdelta": {"name": "Survey Amber Delta", "site": "amberdelta", "cost": 25000, "days": 3.1, "needs": ["survey_saltmarsh", "survey_redmesa"],
 		"desc": "An old river delta far inland: Spinosaurus."},
-	"survey_coldwater": {"name": "Survey Coldwater Coulee", "site": "coldwater", "cost": 28000, "days": 3.1, "needs": ["survey_redmesa"],
+	"survey_coldwater": {"name": "Survey Coldwater Coulee", "site": "coldwater", "cost": 28000, "days": 3.1, "needs": ["survey_amberdelta"],
 		"desc": "A deep northern coulee: Tyrannosaurus."},
-	"embryo_spinosaurus": {"name": "Spinosaur Embryology", "species": "spinosaurus", "cost": 38000, "days": 3.8, "needs": ["embryo_allosaurus"],
+	"embryo_spinosaurus": {"name": "Spinosaur Embryology", "species": "spinosaurus", "cost": 38000, "days": 3.8, "needs": ["embryo_brachiosaurus"],
 		"desc": "The strangest hunter of all: a viable Spinosaurus embryo."},
-	"embryo_tyrannosaurus": {"name": "Tyrannosaur Embryology", "species": "tyrannosaurus", "cost": 42000, "days": 4.4, "needs": ["embryo_allosaurus"],
+	"embryo_tyrannosaurus": {"name": "Tyrannosaur Embryology", "species": "tyrannosaurus", "cost": 42000, "days": 4.4, "needs": ["embryo_spinosaurus"],
 		"desc": "The tyrant: a viable Tyrannosaurus embryo."},
 }
 
