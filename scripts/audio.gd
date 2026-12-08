@@ -1314,6 +1314,13 @@ func speech_test() -> String:
 		for id: String in ["greet", "hungry", "tour", "dirty", "saw_triceratops", "staff_thanks", "cleaner_sweep", "dave_loose", "paula_dig"]:
 			if Speech.variants(id).size() < 3:
 				problems.append("line %s has only %d wordings" % [id, Speech.variants(id).size()])
+		# Meeting the owner is not what a guest tells the owner about.
+		g.thoughts["met_owner"] = true
+		if Speech.base(Speech.guest_id(g, 0)) != "saw_triceratops" or Speech.base(Speech.remark(g)) == "met_owner":
+			problems.append("a guest tells the owner about meeting the owner")
+		for n in 12:
+			if Speech.base(Speech.guest_id(g, n)) == "met_owner":
+				problems.append("a guest tells the owner about meeting the owner (turn %d)" % n)
 		var heard := {}
 		var topics := {}
 		var turns := Speech.turn(g)
