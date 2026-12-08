@@ -55,6 +55,13 @@ var _q := ""    # the question being answered (for varying the wording)
 
 
 ## {"q", "text", "show", "advice", "intent", "conf", "sure"}.
+## Wordings that ask what the park has, and wordings that ask how to get it.
+const HAVE_CUES := ["do we have", "do i have", "does the park have", "have we got", "have i got", "weve got", "we have", "is there", "are there",
+	"how many", "do we own", "do i own", "have we built", "have i built", "did we build", "did i build", "got any", "in the park", "already"]
+const HOW_TO_CUES := ["unlock", "unlocked", "locked", "research", "researched", "available", "how do", "how can", "why", "can we", "can i", "could we", "could i",
+	"should we", "should i", "need", "cost", "costs"]
+
+
 func answer(text: String) -> Dictionary:
 	_q = text.strip_edges()
 	var c := brain.classify(_q)
@@ -74,6 +81,10 @@ func answer(text: String) -> Dictionary:
 			follow_up = false
 	if follow_up:
 		intent = last_intent   # "and the raptors?"
+	elif String(q["building"]) != "" and (intent in ["unlock", "other"] or float(c["conf"]) < brain.threshold) and _asks_if_we_have(c["words"]):
+		# "Do we have any maintenance workshops?" is about the park as it
+		# stands, whatever the classifier made of the building's name.
+		intent = "buildings"
 	elif float(c["conf"]) < brain.threshold or intent == "other":
 		out["sure"] = false
 		out["intent"] = "other"
@@ -85,6 +96,20 @@ func answer(text: String) -> Dictionary:
 	if not intent in ["hello", "thanks", "who", "help"]:
 		last_intent = intent
 	return out
+
+
+## True if the question asks whether (or how many of) something is in the
+## park ("do we have", "is there", "how many", "have we built"...), and not
+## how to get it ("how do I unlock", "why can't I build", "can we build").
+func _asks_if_we_have(words: Variant) -> bool:
+	var s := " " + " ".join(PackedStringArray(words)) + " "
+	for cue: String in HOW_TO_CUES:
+		if s.contains(" " + cue + " "):
+			return false
+	for cue: String in HAVE_CUES:
+		if s.contains(" " + cue + " "):
+			return true
+	return false
 
 
 func _unsure(c: Dictionary) -> String:
@@ -800,6 +825,11 @@ func _a_unlock(q: Dictionary) -> Dictionary:
 	var id := Game.tech_for(key)
 	if id == "" or Game.research.unlocked.has(id):
 		var tool: Array = ["building", key] if Game.BUILDINGS.has(key) else []
+		var mine := _of_type(key) if Game.BUILDINGS.has(key) else ([] as Array[Building])
+		if not mine.is_empty():
+			# Already built: say so, and where, before how to build another.
+			return _say("We already have %s. %s %s, so you can build more from the build bar." % [_n(mine.size(), what, what.trim_suffix("s") + "s"), what,
+				"needs no research" if id == "" else "is unlocked (%s is done)" % Game.TECH[id]["name"]], {"cell": mine[0].origin})
 		return _say("%s %s: you can build it now from the build bar%s." % [what, "needs no research" if id == "" else "is unlocked (%s is done)" % Game.TECH[id]["name"],
 			"" if id != "" or key != "entrance" else " (it's the first thing a new park places)"], {"tool": tool} if not tool.is_empty() else {})
 	return _say("%s comes with the %s project. %s" % [what, Game.TECH[id]["name"], _project_line(id)], show, _advice(["research:" + id]))
