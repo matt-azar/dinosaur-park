@@ -14,6 +14,7 @@ var _tree_meshes: Array[ArrayMesh] = []
 var _tree_chunks := {}   # Vector3i(cx, cz, kind) -> MultiMeshInstance3D
 var _tree_frames: Array[Transform3D] = []
 var _far_mesh: QuadMesh
+var _rock_chunks := {}   # Vector2i -> MeshInstance3D: the chunk's rocks merged into one mesh
 var _far_chunks := {}    # Vector2i -> MultiMeshInstance3D: one quad per tree, sharing the view atlas
 var _tree_distance := 400.0
 var _lod_distance := 180.0
@@ -49,6 +50,8 @@ func set_tree_distance(d: float) -> void:
 		mmi.visibility_range_begin = _lod_distance
 		mmi.visibility_range_end = d
 	for mi: MeshInstance3D in _fence_chunks.values():
+		mi.visibility_range_end = d
+	for mi: MeshInstance3D in _rock_chunks.values():
 		mi.visibility_range_end = d
 
 
@@ -393,6 +396,41 @@ func _foot_bridge(mb: MeshBuilder, pts: Array[Vector3], side: Vector3, width: fl
 		mb.add_bar(Vector3(feet[0].x, bed + 0.4, feet[0].z), Vector3(feet[1].x, top - 0.2, feet[1].z), 0.08, 0.1, wood.darkened(0.3))
 
 
+## The rocks of chunk `c` (ParkMap.rock), merged into one mesh. They share the
+## trees' dirty marks: a rock set down, cleared or lifted by a terrain edit.
+func _rebuild_rocks(c: Vector2i) -> void:
+	var n := map.n
+	var mb: MeshBuilder = null
+	for cz in range(c.y * CHUNK, mini((c.y + 1) * CHUNK, n)):
+		for cx in range(c.x * CHUNK, mini((c.x + 1) * CHUNK, n)):
+			var v := map.rock[cz * n + cx]
+			if v == 0:
+				continue
+			if mb == null:
+				mb = MeshBuilder.new()
+			var cell := Vector2i(cx, cz)
+			Rocks.add(mb, v, cell, rock_base(terrain, cell))
+	var mi: MeshInstance3D = _rock_chunks.get(c)
+	if mb == null:
+		if mi != null:
+			mi.visible = false
+		return
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.visibility_range_end = _tree_distance
+		add_child(mi)
+		_rock_chunks[c] = mi
+	mi.mesh = mb.commit()
+	mi.visible = true
+
+
+## Where the rock of a cell stands: near the middle, on the ground (or the bed of a lake).
+static func rock_base(t: Terrain, c: Vector2i) -> Vector3:
+	var x := (c.x + 0.5) * Game.CELL + (Terrain._hash01(c.x * 3 + 2, c.y) - 0.5) * 0.6
+	var z := (c.y + 0.5) * Game.CELL + (Terrain._hash01(c.x, c.y * 7 + 4) - 0.5) * 0.6
+	return Vector3(x, t.height_at(x, z), z)
+
+
 func _rebuild_trees() -> void:
 	var todo: Array = _all_chunks() if map.tree_dirty_all else map.tree_dirty.keys()
 	map.tree_dirty_all = false
@@ -401,6 +439,7 @@ func _rebuild_trees() -> void:
 	var n := map.n
 	for c: Vector2i in todo:
 		var origin := Vector3(c.x * CHUNK * Game.CELL + half, 0, c.y * CHUNK * Game.CELL + half)
+		_rebuild_rocks(c)
 		var lists: Array = [[], [], [], [], [], []]
 		var all: Array = []
 		var variants := PackedByteArray()

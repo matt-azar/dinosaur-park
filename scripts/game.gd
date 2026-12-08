@@ -234,7 +234,7 @@ const BUILDINGS := {
 	"viewing_dome": {
 		"name": "Viewing Dome", "kind": "dome",
 		"cost": 15000, "upkeep": 400, "size": Vector2i(3, 3), "color": Color(0.55, 0.7, 0.75),
-		"desc": "A glass dome inside an enclosure, reached by a tunnel from a Dome Entrance outside the fence (within 30 tiles). Guests see the animals face to face, three times as thrilling.",
+		"desc": "A glass dome inside an enclosure, reached by a tunnel from its entrance outside the fence. Placed in two steps: first the entrance, beside a path, then the dome, within 30 tiles of it. Guests see the animals face to face, three times as thrilling. The price includes the entrance.",
 	},
 	"dome_entrance": {
 		"name": "Dome Entrance", "kind": "dome_entrance", "serves": "view",
