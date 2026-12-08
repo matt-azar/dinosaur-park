@@ -4,13 +4,15 @@ extends Node
 ## dinosaurs on show (and their variety), the park rating and the ticket price.
 ## `report()` explains the numbers for the Guests tooltip.
 
-## Guest numbers were cut to 0.45 of these (15, 14, 0.04, 0.05) when a guest's
-## worth doubled (ticket, prices and spending money): a big park drew over
-## 1,000 guests at once, now about 450 (--load=test --fin compares).
-const BASE_CAP := 7
-const CAP_PER_WOW := 6.3
-const BASE_RATE := 0.018
-const RATE_PER_WOW := 0.0225
+## Per open entrance: each gate brings its own stream of guests, so a park
+## with a second entrance draws twice as many (cap and rate both). Guest
+## numbers were cut to 0.45 of the first values (15, 14, 0.04, 0.05) when a
+## guest's worth doubled (ticket, prices and spending money), then to 0.3 of
+## them per entrance (two entrances: 0.6) when parks could have two.
+const BASE_CAP := 4.5
+const CAP_PER_WOW := 4.2
+const BASE_RATE := 0.012
+const RATE_PER_WOW := 0.015
 const VARIETY_BONUS := 0.15
 ## Guests are counted in square blocks of this many cells (32 m), so a guest
 ## choosing where to go next can steer clear of the busiest parts of the park.
@@ -88,8 +90,7 @@ static func crowd_cost(p: Vector3) -> float:
 
 
 static func entrance_open() -> bool:
-	var map := Game.map
-	return map.in_bounds(map.entrance_cell) and map.visitor_graph.has_point(map.idx_v(map.entrance_cell))
+	return not Game.map.open_gates().is_empty()
 
 
 ## Attraction, the day guests it draws at once ("cap": the only limit on guest
@@ -125,12 +126,13 @@ static func report() -> Dictionary:
 	var storm_f := 1.0
 	if Game.events != null and Game.events.is_stormy():
 		storm_f = 0.3 if Game.events.severity >= Events.SEVERE_MIN else 0.55
+	var gates := maxi(1, Game.map.open_gates().size())
 	return {
 		"dinos": dinos, "base": base, "species": species, "variety": variety,
-		"attraction": attraction,
-		"cap": BASE_CAP + int(attraction * CAP_PER_WOW),
+		"attraction": attraction, "gates": gates,
+		"cap": int((BASE_CAP + attraction * CAP_PER_WOW) * gates),
 		"rating_f": rating_f, "price_f": price_f, "storm_f": storm_f,
-		"rate": (BASE_RATE + attraction * RATE_PER_WOW) * rating_f * price_f * storm_f,
+		"rate": (BASE_RATE + attraction * RATE_PER_WOW) * gates * rating_f * price_f * storm_f,
 	}
 
 
@@ -142,9 +144,12 @@ static func spawn_party(info: Dictionary) -> Party:
 	var people := Party.cast(info)
 	party.surname = people[0]["surname"]
 	var from := "Tourist" if randf() < 0.45 else "Local"
+	# Each open gate brings its own stream: a party picks one at random.
+	var gates := Game.map.open_gates()
+	var gate: Vector2i = gates[randi() % gates.size()] if not gates.is_empty() else Game.map.entrance_cell
 	for who in people:
 		var v := Visitor.new()
-		v.setup(Game.map.entrance_cell, Game.next_visitor_number(), who["age"], who["surname"], from, who["sex"])
+		v.setup(gate, Game.next_visitor_number(), who["age"], who["surname"], from, who["sex"])
 		v.party = party
 		party.members.append(v)
 		if party.leader == null:

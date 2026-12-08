@@ -19,6 +19,8 @@ const CHILD_VOICE := "f2"
 const CHILD_PITCH := 1.15
 const STAFF: Array[String] = ["m2", "f1"]
 const MANAGER := "dave"
+## The head paleontologist (Paula): her own voice, at interface level like Dave's.
+const PALEO := "paula"
 
 ## Guest thought -> the line that says much the same. Thoughts not listed get
 ## "incredible" (good ones) or "let_down" (complaints).
@@ -140,7 +142,7 @@ static func remark(v: Visitor) -> String:
 
 static func staff_voice(o: Object) -> String:
 	if o is ParkManager:
-		return MANAGER
+		return PALEO if _is_paleo(o) else MANAGER
 	return STAFF[absi(hash(o.get_instance_id())) % STAFF.size()]
 
 
@@ -148,7 +150,7 @@ static func staff_voice(o: Object) -> String:
 ## first word for a while (they are spurred on); `spur`: they promise to hurry.
 static func staff_lines(o: Object, fresh: bool, spur := true) -> Array[String]:
 	if o is ParkManager:
-		return ["dave_talk"]
+		return ["paula_talk"] if _is_paleo(o) else ["dave_talk"]
 	if not fresh and spur:
 		return ["staff_still"]
 	var hello := "driver_hello"
@@ -169,6 +171,34 @@ static func staff_lines(o: Object, fresh: bool, spur := true) -> Array[String]:
 	if spur:
 		out.append("staff_thanks")
 	return out
+
+
+static func _is_paleo(o: Object) -> bool:
+	return Game.paleo != null and (o as ParkManager).adviser == Game.paleo
+
+
+## The head paleontologist's spoken headline for a piece of her advice ("" if
+## she has none). Her advice ids: study:<id>, save:<id>, dig:<site>,
+## build:lab, build:hatchery, hatch:<species>, release:<species>.
+static func paleo_line(item: Dictionary) -> String:
+	var id := String(item.get("id", ""))
+	match id.get_slice(":", 0):
+		"study":
+			var what := id.get_slice(":", 1)
+			if what.begins_with("embryo_"):
+				return "paula_embryo"
+			if what.begins_with("survey_"):
+				return "paula_survey"
+			return "paula_study"
+		"dig":
+			return "paula_dig"
+		"build":
+			return "paula_lab" if id == "build:lab" else "paula_hatchery"
+		"hatch":
+			return "paula_hatch"
+		"release":
+			return "paula_release"
+	return ""
 
 
 ## The manager's spoken headline for a piece of advice ("" if he has none).

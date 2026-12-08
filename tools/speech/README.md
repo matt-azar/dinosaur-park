@@ -1,6 +1,6 @@
 # Spoken lines
 
-The voices of guests, staff and the park manager are generated **once, on a
+The voices of guests, staff, the park manager and the head paleontologist are generated **once, on a
 developer's machine**, by a text-to-speech model, and shipped as sound files
 in `assets/speech/<voice>/<id>.ogg`. The game only plays those files: nothing
 is generated while it runs, no model ships with it, and it never needs a
@@ -92,6 +92,7 @@ reading of the published licences, not legal advice):
 | `old_m` | `bm_fable` (British), a little slower | older men |
 | `old_f` | `bf_isabella` (British), a little slower | older women |
 | `dave` | `bm_george` (British) | Dave, the park manager |
+| `paula` | `af_sarah` (American) | Paula, the head paleontologist |
 
 Staff share `m2` and `f1`. The model has no child or elderly voices: the
 "older" voices are two calmer British voices at 0.9 speed, and children

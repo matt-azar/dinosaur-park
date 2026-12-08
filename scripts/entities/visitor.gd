@@ -157,6 +157,8 @@ var _fright_t := -1.0       # seconds until a fright makes them collapse
 var _fright_rolled := false
 var _standing_by := false   # staying with a party member who is down
 var _follow_moving := false
+## The gate they came in by (for `reach`).
+var came_in := ParkMap.NO_CELL
 ## Farthest they have been from the entrance on foot (metres, straight line).
 var reach := 0.0
 ## For --disperse: with `log_exits`, one record per guest who went home.
@@ -169,6 +171,7 @@ static var bus_trips := 0
 ## `age`, `surname`, `from` and `sex` ("m" or "f") are given for party
 ## members; "" rolls them.
 func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", sex := "") -> void:
+	came_in = start
 	var roll := randf()
 	age_group = age if age != "" else ("Child" if roll < 0.2 else ("Senior" if roll > 0.85 else "Adult"))
 	var types := Person.types_for(age_group)
@@ -397,7 +400,7 @@ func take_lead(old: Visitor) -> void:
 	_goal_building = null
 	if old.state == S.LEAVE or old.state == S.FLEE:
 		state = old.state
-		if not _route_to_cell(Game.map.entrance_cell):
+		if not _route_out():
 			_exit_park()
 	else:
 		state = S.WALK
@@ -419,7 +422,7 @@ func _think(tdt: float) -> void:
 		_update_happiness()
 		return
 	if not hidden and state != S.RIDE:
-		var gate := map.cell_center(map.entrance_cell)
+		var gate := map.cell_center(came_in if map.in_bounds(came_in) else map.entrance_cell)
 		reach = maxf(reach, Vector2(position.x - gate.x, position.z - gate.z).length())
 		_roll_emergency(tdt)
 		if emergency != "":
@@ -445,7 +448,7 @@ func _think(tdt: float) -> void:
 			_leave_queue()
 			state = S.FLEE
 			_goal_building = null
-			if not _route_to_cell(map.entrance_cell):
+			if not _route_out():
 				_exit_park()
 				return
 	# Up a tower or in a dome they see from there, further and better.
@@ -1493,14 +1496,29 @@ func _leave() -> void:
 	plan = "leave"
 	_goal_building = null
 	hidden = false
-	if not _route_to_cell(Game.map.entrance_cell):
+	if not _route_out():
 		_exit_park()
 
 
-## Called when the entrance moves: anyone on their way out heads for the new one.
+## Heads for the way out: the nearest entrance's gate (in a straight line),
+## else another one they can reach. False if no gate can be reached.
+func _route_out() -> bool:
+	var map := Game.map
+	var gates := map.gates()
+	var here := position
+	gates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return map.cell_center(a).distance_squared_to(here) < map.cell_center(b).distance_squared_to(here))
+	for g in gates:
+		if _route_to_cell(g):
+			return true
+	return false
+
+
+## Called when an entrance moves or opens: anyone on their way out heads for
+## the nearest way out.
 func reroute_exit() -> void:
 	if state == S.LEAVE or state == S.FLEE:
-		if not _route_to_cell(Game.map.entrance_cell):
+		if not _route_out():
 			_exit_park()
 
 

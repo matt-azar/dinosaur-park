@@ -46,6 +46,12 @@ const DAYS_PER_YEAR := 365.0
 const GROW_DAYS := 1.0         # days for a hatchling to reach adult size
 const LAB_TIME := 18.0         # game-seconds for one lab to process one fossil (x the species' rarity)
 const ENTRANCE_MOVE_COST := 1000
+## A park may have a second entrance (another Welcome Center) for this much.
+## Guests come in through every open entrance (ParkSim): each brings its own
+## stream of them.
+const SECOND_ENTRANCE_COST := 200000
+## The two entrances' gates must be at least this many cells apart (60 m).
+const ENTRANCE_GAP := 30
 const MOVE_COST := 500
 const TREAT_COST := 200
 const REPAIR_COST := 30
@@ -138,8 +144,15 @@ const SPECIES := {
 }
 
 const BUILDINGS := {
+	# The gate is the cell in front of the middle of the front (Building.front_cell).
 	"entrance": {
-		"name": "Park Entrance", "kind": "entrance", "cost": 0, "upkeep": 0,
+		"name": "Welcome Center", "kind": "entrance", "cost": 0, "upkeep": 0,
+		"size": Vector2i(5, 6), "color": Color(0.55, 0.42, 0.3), "desc": "Where guests arrive and leave.",
+	},
+	# The old 3 x 2 gatehouse, kept by saved parks with no room behind it for a
+	# Welcome Center (BuildTool.grow_entrances); moving it builds a Welcome Center.
+	"entrance_small": {
+		"name": "Park Entrance", "kind": "entrance", "cost": 0, "upkeep": 0, "hidden": true,
 		"size": Vector2i(3, 2), "color": Color(0.55, 0.42, 0.3), "desc": "Where guests arrive and leave.",
 	},
 	"food_stand": {

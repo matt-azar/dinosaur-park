@@ -42,6 +42,7 @@ var camera: Camera3D
 var tool := "select"
 var _walking := false
 var arg := ""              # building type or species, for those tools
+var entrance_slot := 0     # the "entrance" tool: 0 places or moves the main entrance, 1 the second
 var move_target: Dinosaur  # for the "move" tool
 var rot := 0               # building rotation, in quarter turns
 var terrain_size := 2      # terrain brush size step (mouse wheel); 2 = BRUSH_RADIUS
@@ -96,6 +97,8 @@ func set_tool(t: String, a := "") -> void:
 		t = "select"
 		a = ""
 	tool = t
+	if t == "entrance":
+		entrance_slot = 1 if a == "2" else 0
 	arg = "entrance" if t == "entrance" else a
 	_dragging = false
 	_preview_key = ""
@@ -498,8 +501,8 @@ func _paint() -> void:
 		return
 	var b := map.building_at(c)
 	if b != null:
-		if b.type == "entrance":
-			Game.post("The entrance can't be demolished. Use Park Entrance (Operations) to move it.", "warn")
+		if b.data.get("kind", "") == "entrance":
+			Game.post("An entrance can't be demolished. Use Park Entrance (Operations) to move it.", "warn")
 			return
 		map.remove_building(b)
 		Game.buildings.erase(b)
@@ -581,8 +584,11 @@ func _place_building() -> void:
 
 func _entrance_problem(origin: Vector2i) -> String:
 	var map := Game.map
+	var slot := entrance_slot
+	if slot == 1 and entrance_building(0) == null:
+		return "Build the main entrance first."
 	var size := Building.footprint("entrance", rot)
-	var old := entrance_building()
+	var old := entrance_building(slot)
 	var lo := INF
 	var hi := -INF
 	for z in range(origin.y, origin.y + size.y):
@@ -591,7 +597,7 @@ func _entrance_problem(origin: Vector2i) -> String:
 			if not map.in_bounds(c) or map.is_water(c):
 				return "The entrance needs dry ground."
 			var b := map.building_at(c)
-			if (b != null and b != old) or map.is_track(c) or (map.path[map.idx_v(c)] == 1 and c != map.entrance_cell):
+			if (b != null and b != old) or map.is_track(c) or (map.path[map.idx_v(c)] == 1 and c != map.gate(slot)):
 				return "Something is in the way."
 			var h := Game.terrain.cell_height(c)
 			lo = minf(lo, h)
@@ -604,13 +610,18 @@ func _entrance_problem(origin: Vector2i) -> String:
 	var fb := map.building_at(front)
 	if fb != null and fb != old:
 		return "Guests need open ground in front of the gate."
-	if old != null and old.origin == origin and old.rot == rot:
+	var other := map.gate(1 - slot)
+	if map.in_bounds(other) and Vector2(front - other).length() < Game.ENTRANCE_GAP:
+		return "Too close to the other entrance: keep the gates at least %d m apart." % (Game.ENTRANCE_GAP * int(Game.CELL))
+	if old != null and old.type == "entrance" and old.origin == origin and old.rot == rot:
 		return "The entrance is already here."
 	return ""
 
 
 func _entrance_cost() -> int:
-	return 0 if entrance_building() == null else Game.ENTRANCE_MOVE_COST
+	if entrance_building(entrance_slot) != null:
+		return Game.ENTRANCE_MOVE_COST
+	return Game.SECOND_ENTRANCE_COST if entrance_slot == 1 else 0
 
 
 func _place_entrance() -> void:
@@ -619,45 +630,159 @@ func _place_entrance() -> void:
 	if problem != "":
 		Game.post(problem, "warn")
 		return
-	var first := entrance_building() == null
+	var first := entrance_building(entrance_slot) == null
 	if not Game.spend(_entrance_cost()):
 		return
-	place_entrance(origin, rot)
+	place_entrance(origin, rot, entrance_slot)
 	Audio.ui("ui_build")
-	if first:
+	if first and entrance_slot == 1:
+		Game.post("Second entrance built. Guests now arrive through both Welcome Centers: lay paths from its gate into the park.", "good")
+	elif first:
 		Game.post("Park entrance built. Lay paths from its gate to lead guests into the park.", "good")
 	else:
-		Game.post("The park entrance has moved. Connect its gate to your paths.", "good")
+		Game.post("The %s has moved. Connect its gate to your paths." % ("second entrance" if entrance_slot == 1 else "park entrance"), "good")
 	set_tool("path")
 
 
-static func entrance_building() -> Building:
+## The building of entrance `slot` (0 main, 1 second): the entrance whose
+## gate is that slot's gate cell.
+static func entrance_building(slot := 0) -> Building:
+	var g := Game.map.gate(slot)
+	if not Game.map.in_bounds(g):
+		return null
 	for b in Game.buildings:
-		if b.type == "entrance":
+		if b.data.get("kind", "") == "entrance" and b.gate_cell() == g:
 			return b
 	return null
 
 
-## Puts the entrance at `origin` (replacing the old one) and lays the path at its gate.
-static func place_entrance(origin: Vector2i, r := 0) -> Building:
+## Which entrance a building is (0 main, 1 second, -1 not an entrance).
+static func entrance_slot_of(b: Building) -> int:
+	for slot in 2:
+		if entrance_building(slot) == b:
+			return slot
+	return -1
+
+
+## Puts entrance `slot` (0 main, 1 second) at `origin` as a Welcome Center
+## (replacing the old one) and lays the path at its gate.
+static func place_entrance(origin: Vector2i, r := 0, slot := 0) -> Building:
 	var map := Game.map
-	var old := entrance_building()
+	var old := entrance_building(slot)
 	if old != null:
 		map.remove_building(old)
 		Game.buildings.erase(old)
 		if Game.selected == old:
 			Game.select(null)
 		old.queue_free()
-	map.entrance_cell = ParkMap.NO_CELL
+	map.set_entrance(ParkMap.NO_CELL, slot)
 	var size := Building.footprint("entrance", r)
 	for z in range(origin.y, origin.y + size.y):
 		for x in range(origin.x, origin.x + size.x):
 			map.remove_path(Vector2i(x, z))
 	var b := spawn_building("entrance", origin, r)
-	map.set_entrance(Building.front_cell("entrance", origin, r))
+	map.set_entrance(Building.front_cell("entrance", origin, r), slot)
 	for v in Game.visitors:
 		v.reroute_exit()
 	return b
+
+
+## Saved parks from before the Welcome Center have the old 3 x 2 gatehouse
+## ("entrance_small"). Each one becomes a Welcome Center grown backward, away
+## from the park: the gate stays on the same cell and the front on the same
+## line, so the paths, shops and fences beside and in front of it are
+## untouched. Only where the ground behind and beside it holds no building,
+## path, track, water or fence and is level enough (road squares and trees
+## there are cleared); otherwise the old gatehouse stays. Returns how many grew.
+static func grow_entrances() -> int:
+	var map := Game.map
+	var grown := 0
+	for b in Game.buildings.duplicate():
+		if b.type != "entrance_small":
+			continue
+		var slot := entrance_slot_of(b)
+		var origin := grown_origin(b)
+		var problem := "not an entrance gate" if slot < 0 else grow_problem(b, origin)
+		if problem != "":
+			print("Welcome Center: the old entrance at %s stays (%s)" % [b.origin, problem])
+			continue
+		map.remove_building(b)
+		Game.buildings.erase(b)
+		b.queue_free()
+		var roads := 0
+		var size := Building.footprint("entrance", b.rot)
+		for z in range(origin.y, origin.y + size.y):
+			for x in range(origin.x, origin.x + size.x):
+				if map.is_road(Vector2i(x, z)):
+					map.remove_road(Vector2i(x, z))
+					roads += 1
+		if roads > 0:
+			print("Welcome Center: %d road square%s cleared behind the entrance" % [roads, "" if roads == 1 else "s"])
+		var nb := spawn_building("entrance", origin, b.rot)
+		if nb.gate_cell() != map.gate(slot):
+			push_warning("grow_entrances: gate moved %s -> %s" % [map.gate(slot), nb.gate_cell()])
+		grown += 1
+	return grown
+
+
+## The origin of a Welcome Center turned `r` whose gate is `gate`.
+static func entrance_origin(gate: Vector2i, r := 0) -> Vector2i:
+	var s := Building.footprint("entrance", r)
+	match r % 4:
+		0:
+			return Vector2i(gate.x - s.x / 2, gate.y - s.y)
+		1:
+			return Vector2i(gate.x - s.x, gate.y - s.y / 2)
+		2:
+			return Vector2i(gate.x - s.x / 2, gate.y + 1)
+		_:
+			return Vector2i(gate.x + 1, gate.y - s.y / 2)
+
+
+## Where a Welcome Center goes to replace `b` with its gate and front kept.
+static func grown_origin(b: Building) -> Vector2i:
+	var big := Building.footprint("entrance", b.rot)
+	var small := b.size
+	var gate := b.gate_cell()
+	match b.rot % 4:
+		0:   # front +Z: the front row stays, it grows towards -Z
+			return Vector2i(gate.x - big.x / 2, b.origin.y + small.y - big.y)
+		1:   # front +X: grows towards -X
+			return Vector2i(b.origin.x + small.x - big.x, gate.y - big.y / 2)
+		2:   # front -Z: grows towards +Z
+			return Vector2i(gate.x - big.x / 2, b.origin.y)
+		_:   # front -X: grows towards +X
+			return Vector2i(b.origin.x, gate.y - big.y / 2)
+
+
+## Why the old gatehouse `b` can't grow into a Welcome Center at `origin` ("" if it can).
+static func grow_problem(b: Building, origin: Vector2i) -> String:
+	var map := Game.map
+	var size := Building.footprint("entrance", b.rot)
+	var lo := INF
+	var hi := -INF
+	for z in range(origin.y, origin.y + size.y):
+		for x in range(origin.x, origin.x + size.x):
+			var c := Vector2i(x, z)
+			if not map.in_bounds(c):
+				return "off the map at %s" % c
+			var other := map.building_at(c)
+			if other != null and other != b:
+				return "%s at %s" % [other.type, c]
+			var i := map.idx_v(c)
+			if other == null and (map.water[i] == 1 or map.path[i] == 1 or map.track[i] == 1):
+				return "%s at %s" % ["water" if map.water[i] == 1 else ("path" if map.path[i] == 1 else "track"), c]
+			for n in [c + Vector2i(1, 0), c + Vector2i(0, 1)]:
+				if n.x < origin.x + size.x and n.y < origin.y + size.y and map.fence_between(c, n) > 0.0:
+					return "a fence at %s" % c
+			var h := Game.terrain.cell_height(c)
+			lo = minf(lo, h)
+			hi = maxf(hi, h)
+	if hi - lo >= 2.5:
+		return "ground too steep (%.1f m)" % (hi - lo)
+	if Building.front_cell("entrance", origin, b.rot) != b.gate_cell():
+		return "gate would move"
+	return ""
 
 
 ## Places a building without charging for it (used by the tool, loading and scenarios).
@@ -852,7 +977,9 @@ func _refresh_preview() -> void:
 						_cell_quad(mb, Vector2i(x, z), OK_COL if problem == "" else BAD_COL)
 				_cell_quad(mb, Building.front_cell("entrance", origin, rot), Color(1.0, 0.95, 0.4, 0.6))
 				var cost := _entrance_cost()
-				hint = "Park entrance%s. Guests arrive at the yellow gate square. R rotates. " % ("" if cost == 0 else ": $%d to move" % cost)
+				var what := "Second entrance (Welcome Center)" if entrance_slot == 1 else "Park entrance (Welcome Center)"
+				var moving := entrance_building(entrance_slot) != null
+				hint = "%s%s. Guests arrive at the yellow gate square. R rotates. " % [what, "" if cost == 0 else (": $%d to move" if moving else ": $%d") % cost]
 				hint += problem if problem != "" else "Right-click to place."
 			"raise", "lower", "flatten":
 				_brush_preview(mb, NEUTRAL_COL)

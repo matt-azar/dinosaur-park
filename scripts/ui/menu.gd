@@ -211,7 +211,7 @@ func _build_audio_tab(col: VBoxContainer) -> void:
 	_option(col, "Background music", ["Off", "On"], 1 if Settings.music else 0, func(i: int) -> void: Settings.set_value("music", i == 1))
 	_slider(col, "Music volume", "vol_music", "")
 	_slider(col, "Voices (guests, staff, the manager)", "vol_speech", "Speech")
-	_option(col, "Manager speaks his advice", ["Off", "On"], 1 if Settings.manager_voice else 0, func(i: int) -> void: Settings.set_value("manager_voice", i == 1))
+	_option(col, "Advisers speak their advice", ["Off", "On"], 1 if Settings.manager_voice else 0, func(i: int) -> void: Settings.set_value("manager_voice", i == 1))
 	_option(col, "Guests remark as you walk past", ["Off", "On"], 1 if Settings.guest_remarks else 0, func(i: int) -> void: Settings.set_value("guest_remarks", i == 1))
 	_heading(col, "Every sound in the game is synthesised for it, and the voices are generated once by a text-to-speech model and shipped as clips. Calls and engines are heard near the camera; walking (Tab) brings the ambience closer.")
 

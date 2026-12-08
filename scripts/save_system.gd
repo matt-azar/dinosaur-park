@@ -7,7 +7,7 @@ extends RefCounted
 const DIR := "user://saves"
 ## 2: the Resort Hotel grew to 8 x 6; version 1 resorts load as "resort_small".
 ## 3: the day went from 240 to 480 game-seconds (Game.DAY_LENGTH).
-const VERSION := 4
+const VERSION := 5
 const SLOTS: Array[String] = ["slot1", "slot2", "slot3", "quick"]
 
 
@@ -68,6 +68,9 @@ static func read(slot: String) -> Dictionary:
 		version = 3
 	if version == 3:
 		_migrate_v3(d)
+		version = 4
+	if version == 4:
+		_migrate_v4(d)
 	elif version != VERSION:
 		return {}
 	return d
@@ -117,6 +120,16 @@ static func _migrate_v3(d: Dictionary) -> void:
 	for b: Dictionary in d.get("buildings", []):
 		if b.has("price"):
 			b["price"] = int(b["price"]) * 2
+	d["version"] = VERSION
+
+
+## Version 4 saves have the old 3 x 2 gatehouse as their entrance: it loads
+## as "entrance_small" and becomes a Welcome Center grown backward where
+## there is room (BuildTool.grow_entrances, after the buildings are placed).
+static func _migrate_v4(d: Dictionary) -> void:
+	for b: Dictionary in d.get("buildings", []):
+		if String(b.get("type", "")) == "entrance":
+			b["type"] = "entrance_small"
 	d["version"] = VERSION
 
 

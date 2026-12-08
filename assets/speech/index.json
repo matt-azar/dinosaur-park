@@ -13,6 +13,9 @@
    "old_m",
    "old_f"
   ],
+  "paula": [
+   "paula"
+  ],
   "staff": [
    "m2",
    "f1"
@@ -269,6 +272,76 @@
     "f1"
    ]
   },
+  "paula_dig": {
+   "group": "paula",
+   "text": "Let's send out a dig team.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "paula_embryo": {
+   "group": "paula",
+   "text": "We should work out how to raise a new species.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "paula_hatch": {
+   "group": "paula",
+   "text": "We're ready to hatch an egg.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "paula_hatchery": {
+   "group": "paula",
+   "text": "We'll need a hatchery for the eggs.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "paula_hello": {
+   "group": "paula",
+   "text": "Hello, boss. Paula here. Let's get these fossils talking.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "paula_lab": {
+   "group": "paula",
+   "text": "Another fossil lab would speed us up.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "paula_release": {
+   "group": "paula",
+   "text": "A hatchling is ready to go out.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "paula_study": {
+   "group": "paula",
+   "text": "The team is ready to start a new study.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "paula_survey": {
+   "group": "paula",
+   "text": "There's a new dig site worth surveying.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "paula_talk": {
+   "group": "paula",
+   "text": "Good to see you, boss. The bones are coming along nicely.",
+   "voices": [
+    "paula"
+   ]
+  },
   "pricey": {
    "group": "guest",
    "text": "It's all a bit expensive, to be honest.",
@@ -417,6 +490,7 @@
   "m2",
   "m3",
   "old_f",
-  "old_m"
+  "old_m",
+  "paula"
  ]
 }
