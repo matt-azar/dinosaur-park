@@ -21,9 +21,8 @@ var _lod_distance := 180.0
 func setup(m: ParkMap, t: Terrain) -> void:
 	map = m
 	terrain = t
-	_tree_meshes = [_conifer_mesh(), _cycad_mesh(), _broadleaf_mesh()]
-	for tm in _tree_meshes:
-		tm.surface_set_material(0, Looks.tree())
+	for key: String in ["conifer_a", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b"]:
+		_tree_meshes.append(ParkArt.mesh(key))
 	_far_mesh = _far_tree_mesh()
 	_far_mesh.surface_set_material(0, Looks.tree_far())
 	# Fences and trees stand on the ground: both follow a terrain edit.
@@ -70,8 +69,6 @@ func _corner(v: Vector2i) -> Vector3:
 	return Vector3(v.x * Game.CELL, maxf(terrain.vh(v.x, v.y), Game.WATER_LEVEL), v.y * Game.CELL)
 
 
-const _TIMBER := Color(0.55, 0.42, 0.29)
-const _RAIL := Color(0.66, 0.68, 0.7)
 const _WIRE := Color(0.45, 0.47, 0.5)
 const _HURT := Color(0.85, 0.3, 0.15)
 const _GATE := Color(0.93, 0.72, 0.16)
@@ -97,17 +94,15 @@ func _pier(mb: MeshBuilder, v: Vector2i, p: Vector3, width: float) -> void:
 
 ## A post standing at fence corner `v` (top `height` above `p`), on a
 ## concrete foot on land or a pier in water, with a cap.
-func _post(mb: MeshBuilder, v: Vector2i, p: Vector3, width: float, height: float, col: Color, timber: bool) -> void:
+func _post(mb: MeshBuilder, v: Vector2i, p: Vector3, width: float, height: float, timber: bool) -> void:
 	_pier(mb, v, p, width)
 	if p.y <= Game.WATER_LEVEL + 0.01 and terrain.vh(v.x, v.y) < p.y - 0.05:
 		p.y += 0.15
 	else:
 		mb.mat = Tex.S_CONCRETE
 		mb.add_box(Transform3D(Basis(), p + Vector3(0, 0.04, 0)), Vector3(width + 0.16, 0.28, width + 0.16), _CONCRETE, MeshBuilder.NO_BOTTOM)
-	mb.mat = Tex.S_WOOD if timber else Tex.S_METAL
-	mb.add_box(Transform3D(Basis(), p + Vector3(0, height * 0.5, 0)), Vector3(width, height, width), col, MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
-	mb.mat = Tex.S_METAL
-	mb.add_box(Transform3D(Basis(), p + Vector3(0, height + 0.05, 0)), Vector3(width + 0.07, 0.1, width + 0.07), _DARK, MeshBuilder.NO_BOTTOM)
+	var size := Vector3(width, height, width)
+	mb.add_art("fence_post" if timber else "high_post", Transform3D(Basis.from_scale(size), p))
 
 
 func _rebuild_fences() -> void:
@@ -181,19 +176,12 @@ func _basic_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: floa
 	for i in 2:
 		if not posts.has(v[i]):
 			posts[v[i]] = true
-			_post(mb, v[i], a if i == 0 else b, 0.26, 3.2, _TIMBER, true)
+			_post(mb, v[i], a if i == 0 else b, 0.26, 3.2, true)
 	if gate:
 		_gate(mb, a, b, 3.2, 0.26, false)
 		return
 	var hurt := 1.0 - hp if hp < 0.99 else 0.0
-	mb.mat = Tex.S_METAL
-	for h: float in [0.75, 1.65, 2.55]:
-		var up := Vector3(0, h, 0)
-		mb.add_bar(a + up, b + up, 0.08, 0.13, _RAIL.lerp(_HURT, hurt))
-	mb.mat = Tex.S_PLAIN
-	for h: float in [1.2, 2.1]:
-		var up := Vector3(0, h, 0)
-		mb.add_bar(a + up, b + up, 0.03, 0.03, _WIRE.lerp(_HURT, hurt))
+	_panel(mb, "fence_panel", a, b, 0.6, 2.05, 0.14, hurt)
 
 
 ## A high-security section: a concrete plinth, tall steel posts, five heavy
@@ -208,20 +196,24 @@ func _high_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float
 	for i in 2:
 		if not posts.has(v[i]):
 			posts[v[i]] = true
-			_post(mb, v[i], a if i == 0 else b, 0.4, 5.9, _STEEL, false)
+			_post(mb, v[i], a if i == 0 else b, 0.4, 5.9, false)
 	if gate:
 		_gate(mb, a, b, 5.9, 0.4, true)
 		return
-	var rail := Color(0.5, 0.53, 0.56).lerp(_HURT, hurt)
-	mb.mat = Tex.S_METAL
-	for h: float in [1.0, 1.95, 2.9, 3.85, 4.8]:
-		var up := Vector3(0, h, 0)
-		mb.add_bar(a + up, b + up, 0.14, 0.2, rail)
+	_panel(mb, "high_panel", a, b, 0.58, 4.4, 0.2, hurt)
 	_hazard_band(mb, a, b, 5.3, 0.16, 0.26)
 	mb.mat = Tex.S_PLAIN
 	for h: float in [5.62, 5.86]:
 		var up := Vector3(0, h, 0)
 		mb.add_bar(a + up, b + up, 0.035, 0.035, _WIRE.lerp(_HURT, hurt))
+
+
+## The local X axis spans the entire edge, including its rise on sloping ground.
+func _panel(mb: MeshBuilder, key: String, a: Vector3, b: Vector3, bottom: float, height: float, depth: float, damage: float) -> void:
+	var span := b - a
+	var basis := Basis(span, Vector3.UP * height, span.cross(Vector3.UP).normalized() * depth)
+	var xf := Transform3D(basis, (a + b) * 0.5 + Vector3.UP * bottom)
+	mb.add_art(key, xf, Color.WHITE.lerp(_HURT, damage))
 
 
 ## A yellow bar from a to b at height `h` with black chevrons painted on both faces.
@@ -383,7 +375,7 @@ func _rebuild_trees() -> void:
 	var n := map.n
 	for c: Vector2i in todo:
 		var origin := Vector3(c.x * CHUNK * Game.CELL + half, 0, c.y * CHUNK * Game.CELL + half)
-		var lists: Array = [[], [], []]
+		var lists: Array = [[], [], [], [], [], []]
 		var all: Array = []
 		var all_kinds := PackedByteArray()
 		for cz in range(c.y * CHUNK, mini((c.y + 1) * CHUNK, n)):
@@ -402,10 +394,11 @@ func _rebuild_trees() -> void:
 				var z := (cz + 0.5) * Game.CELL + Terrain._hash01(cx * 5, cz) - 0.5
 				var basis := Basis(Vector3.UP, r * TAU * 3.0).scaled(Vector3.ONE * (0.8 + r * 0.6))
 				var xf := Transform3D(basis, Vector3(x, terrain.height_at(x, z) - 0.1, z) - origin)
-				lists[kind].append(xf)
+				var variant := int(Terrain._hash01(cx + 83, cz + 47) >= 0.5)
+				lists[kind * 2 + variant].append(xf)
 				all.append(xf)
 				all_kinds.append(kind)
-		for kind in 3:
+		for kind in _tree_meshes.size():
 			var key := Vector3i(c.x, c.y, kind)
 			var list: Array = lists[kind]
 			var mmi: MultiMeshInstance3D = _tree_chunks.get(key)
@@ -517,97 +510,6 @@ class TreeBuilder:
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		return mesh
-
-
-## A fir: tiers of drooping boughs, each a cone of needles with a ragged hem.
-func _conifer_mesh() -> ArrayMesh:
-	var tb := TreeBuilder.new()
-	tb.trunk([Vector3(0, -0.2, 0), Vector3(0, 2.2, 0), Vector3(0, 4.6, 0)], [0.26, 0.17, 0.05], 6, 0.9)
-	var tiers := [[0.9, 3.1, 1.95], [1.9, 4.0, 1.6], [2.9, 4.8, 1.25], [3.8, 5.5, 0.9], [4.6, 6.2, 0.55]]
-	var segs := 8
-	for t in tiers.size():
-		var y0: float = tiers[t][0]
-		var y1: float = tiers[t][1]
-		var r: float = tiers[t][2]
-		var tip := Vector3(0, y1, 0)
-		var col := TreeBuilder.tint(0.8 + 0.1 * t, Tex.F_NEEDLES)
-		for j in segs:
-			var a0 := TAU * (j + t * 0.37) / segs
-			var a1 := TAU * (j + 1 + t * 0.37) / segs
-			var d0 := Vector3(cos(a0), 0, sin(a0))
-			var d1 := Vector3(cos(a1), 0, sin(a1))
-			var n0 := (d0 + Vector3(0, 0.75, 0)).normalized()
-			var n1 := (d1 + Vector3(0, 0.75, 0)).normalized()
-			var u0 := float(j) / segs * 2.0
-			var u1 := float(j + 1) / segs * 2.0
-			tb.tri([d0 * r + Vector3(0, y0, 0), d1 * r + Vector3(0, y0, 0), tip], [n0, n1, (n0 + n1).normalized()],
-				[Vector2(u0, 1), Vector2(u1, 1), Vector2((u0 + u1) * 0.5, 0)], col)
-	return tb.commit()
-
-
-## A cycad: a stout trunk under a crown of arching, feathery fronds.
-func _cycad_mesh() -> ArrayMesh:
-	var tb := TreeBuilder.new()
-	tb.trunk([Vector3(0, -0.2, 0), Vector3(0, 0.9, 0), Vector3(0, 1.8, 0)], [0.4, 0.34, 0.24], 7, 1.0)
-	var top := Vector3(0, 1.7, 0)
-	for ring in 2:
-		var count := 9 if ring == 0 else 6
-		var reach := 2.4 if ring == 0 else 1.7
-		var rise := 0.5 if ring == 0 else 1.3
-		var droop := 1.3 if ring == 0 else 0.5
-		var col := TreeBuilder.tint(0.78 + 0.14 * ring, Tex.F_FROND)
-		for i in count:
-			var a := TAU * (i + ring * 0.5) / count
-			var out := Vector3(cos(a), 0, sin(a))
-			var side := Vector3(-out.z, 0, out.x) * 0.55
-			# The frond arcs up and out, then droops: three bends along its length.
-			var prev := top
-			var prev_n := (Vector3.UP - out * 0.5).normalized()
-			for k in 3:
-				var t := (k + 1) / 3.0
-				var p := top + out * reach * t + Vector3(0, rise * sin(t * PI * 0.8) * 1.6 - droop * t * t, 0)
-				var nr := ((p - prev).cross(side)).normalized()
-				if nr.y < 0.0:
-					nr = -nr
-				var w0 := 1.0 if k > 0 else 0.5
-				var w1 := 1.0 if k < 2 else 0.6
-				tb.card(prev - side * w0, prev + side * w0, p + side * w1, p - side * w1, prev_n, prev_n, nr, nr, col,
-					Rect2(0, 1.0 - t, 1, 1.0 / 3.0))
-				prev = p
-				prev_n = nr
-	return tb.commit()
-
-
-## A broadleaf tree: a leaning trunk and a crown of overlapping leaf clumps,
-## lit as one round mass.
-func _broadleaf_mesh() -> ArrayMesh:
-	var tb := TreeBuilder.new()
-	tb.trunk([Vector3(0, -0.2, 0), Vector3(0.08, 1.4, 0.05), Vector3(0.22, 2.8, 0.1), Vector3(0.3, 4.0, 0.12)], [0.3, 0.22, 0.16, 0.06], 6, 0.85)
-	var centre := Vector3(0.25, 4.1, 0.1)
-	# Clumps as [offset, half-width axis, half-height axis, brightness]: one
-	# on top facing the sky, four leaning out like an umbrella, one underneath
-	# and two upright through the middle, so the crown has depth from any side.
-	var clumps := [
-		[Vector3(0, 1.0, 0), Vector3(1.5, 0, 0.2), Vector3(-0.2, 0.1, 1.5), 1.14],
-		[Vector3(0, -0.7, 0), Vector3(1.9, 0, 0), Vector3(0, -0.1, 1.9), 0.74],
-		[Vector3(0, 0.1, 0), Vector3(2.1, 0, 0.4), Vector3(0, 1.6, 0), 0.9],
-		[Vector3(0, 0.1, 0), Vector3(-0.4, 0, 2.1), Vector3(0, 1.6, 0), 0.9],
-	]
-	for k in 4:
-		var a := TAU * (k + 0.5) / 4.0
-		var out := Vector3(cos(a), 0, sin(a))
-		var side := Vector3(-out.z, 0, out.x)
-		clumps.append([out * 0.95 + Vector3(0, 0.15, 0), side * 1.65, (Vector3.UP * 0.75 - out * 0.66) * 1.6, 0.92 + 0.07 * k])
-	for cl: Array in clumps:
-		var mid: Vector3 = centre + (cl[0] as Vector3)
-		var ax: Vector3 = cl[1]
-		var ay: Vector3 = cl[2]
-		var pts: Array[Vector3] = [mid - ax - ay, mid + ax - ay, mid + ax + ay, mid - ax + ay]
-		var nr: Array[Vector3] = []
-		for p in pts:
-			nr.append((p - centre + Vector3(0, 1.2, 0)).normalized())
-		tb.card(pts[0], pts[1], pts[2], pts[3], nr[0], nr[1], nr[2], nr[3], TreeBuilder.tint(float(cl[3]), Tex.F_LEAVES, 0.02))
-	return tb.commit()
 
 
 ## The far-away mesh: one simple tree of each kind (about ten triangles each),

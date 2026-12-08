@@ -9,8 +9,7 @@ extends Node3D
 ## they see from the basket (Building.view_eye -> eye()), with the field's
 ## "view" range and bonus.
 ##
-## One mesh in the shared world material (envelope of coloured gores, basket,
-## cables, burner); the burner flame is a tiny unshaded cone shown only while
+## A textured envelope hangs above the basket, cables and burner; the burner flame is a tiny unshaded cone shown only while
 ## it burns, and the passengers a small mesh shown only while there are any.
 
 const BOARD_WAIT := 8.0     # game-seconds the pilot waits for more parties once one is aboard
@@ -302,50 +301,13 @@ func _exit_tree() -> void:
 
 # --- Model ---------------------------------------------------------------------
 
-## Envelope profile, basket floor at y = 0: [height, radius] from the mouth up.
-const PROFILE: Array[Vector2] = [
-	Vector2(3.6, 0.95), Vector2(4.7, 1.9), Vector2(6.1, 3.25), Vector2(7.8, 4.4), Vector2(9.7, 5.15),
-	Vector2(11.6, 5.45), Vector2(13.4, 5.2), Vector2(15.0, 4.4), Vector2(16.3, 3.1), Vector2(17.1, 1.6), Vector2(17.4, 0.0)]
-const GORES := 16
-## Gore colours, round the envelope; the band near the top is cream with a coral crown.
-const GORE_COLS: Array[Color] = [Color(0.86, 0.3, 0.22), Color(0.96, 0.76, 0.26), Color(0.16, 0.5, 0.56), Color(0.96, 0.76, 0.26)]
-const BAND := Color(0.95, 0.9, 0.78)
-const CROWN := Color(0.86, 0.3, 0.22)
 const WICKER := Color(0.66, 0.5, 0.3)
 const LEATHER := Color(0.3, 0.2, 0.14)
 
 
 static func _build_meshes() -> void:
 	var mb := MeshBuilder.new()
-	# Envelope: smooth gores, each ring band one colour per gore.
-	mb.mat = Tex.S_PLAIN
-	var nrm: Array[Vector2] = []   # (radial, up) normal per profile point
-	for i in PROFILE.size():
-		var a := PROFILE[maxi(0, i - 1)]
-		var b := PROFILE[mini(PROFILE.size() - 1, i + 1)]
-		var tng := b - a
-		nrm.append(Vector2(tng.x, -tng.y).normalized())
-	for r in PROFILE.size() - 1:
-		for g in GORES:
-			var a0 := TAU * g / GORES
-			var a1 := TAU * (g + 1) / GORES
-			var col := GORE_COLS[g % GORE_COLS.size()]
-			if r == 7:
-				col = BAND
-			elif r >= 8:
-				col = CROWN
-			elif r == 0:
-				col = col.darkened(0.15)
-			var p := [_rev(PROFILE[r], a0), _rev(PROFILE[r], a1), _rev(PROFILE[r + 1], a1), _rev(PROFILE[r + 1], a0)]
-			var n := [_revn(nrm[r], a0), _revn(nrm[r], a1), _revn(nrm[r + 1], a1), _revn(nrm[r + 1], a0)]
-			mb.smooth_tri(p[0], p[1], p[2], n[0], n[1], n[2], col)
-			if PROFILE[r + 1].y > 0.001:
-				mb.smooth_tri(p[0], p[2], p[3], n[0], n[2], n[3], col)
-	# The lit inside of the mouth, seen from below.
-	for k in 8:
-		var a0 := TAU * k / 8.0
-		var a1 := TAU * (k + 1) / 8.0
-		mb.tri(Vector3(0, 4.1, 0), Vector3(cos(a0) * 0.95, 3.62, sin(a0) * 0.95), Vector3(cos(a1) * 0.95, 3.62, sin(a1) * 0.95), Color(0.98, 0.6, 0.28), Vector3.DOWN)
+	mb.add_art("balloon", Transform3D(Basis(), Vector3.UP * 3.6))
 	# Cables from the mouth to the burner frame and the basket corners.
 	mb.mat = Tex.S_METAL
 	var steel := Color(0.35, 0.36, 0.38)
@@ -392,15 +354,6 @@ static func _build_meshes() -> void:
 	_crowd_mesh = cb.commit()
 
 
-static func _rev(p: Vector2, a: float) -> Vector3:
-	return Vector3(cos(a) * p.y, p.x, sin(a) * p.y)
-
-
-static func _revn(n: Vector2, a: float) -> Vector3:
-	return Vector3(cos(a) * n.x, n.y, sin(a) * n.x).normalized()
-
-
-## A square frame of four bars at height `y`, `half` out from the middle.
 static func _ring_box(mb: MeshBuilder, y: float, half: float, t: float, col: Color) -> void:
 	var c: Array[Vector3] = [Vector3(-half, y, -half), Vector3(half, y, -half), Vector3(half, y, half), Vector3(-half, y, half)]
 	for i in 4:

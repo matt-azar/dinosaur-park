@@ -1,0 +1,20 @@
+class_name ParkArt
+extends RefCounted
+## Shared textured meshes. Props on the same atlas also share their material,
+## allowing their transformed copies to form one surface in a building or chunk.
+
+static var _meshes := {}
+static var _materials := {}
+
+static func mesh(key: String) -> ArrayMesh:
+	if not _meshes.has(key):
+		var model := load("res://assets/environment/%s.res" % key) as ArrayMesh
+		var material := model.surface_get_material(0) as ShaderMaterial
+		var texture := material.get_shader_parameter("albedo_tex") as Texture2D
+		if _materials.has(texture):
+			model.surface_set_material(0, _materials[texture])
+		else:
+			material.set_shader_parameter("noise_tex", Tex.clouds())
+			_materials[texture] = material
+		_meshes[key] = model
+	return _meshes[key]

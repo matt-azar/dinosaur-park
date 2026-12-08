@@ -9,7 +9,7 @@ extends Node3D
 ##
 ## Flies straight lines above the terrain (climbing over hills), lands
 ## vertically, and tilts into its direction of travel. The body, the main
-## rotor and the tail rotor are three meshes built once with MeshBuilder.
+## rotor and the tail rotor are cached separately so each rotor can spin.
 
 const CRUISE_SPEED := 32.0     # m/s
 const ACCEL := 7.0
@@ -53,7 +53,7 @@ func setup(pad: Building) -> void:
 	add_child(body)
 	_rotor_mi = MeshInstance3D.new()
 	_rotor_mi.mesh = _meshes[1]
-	_rotor_mi.position = Vector3(0, 3.05, -0.1)
+	_rotor_mi.position = Vector3(0, 3.08, -0.64)
 	add_child(_rotor_mi)
 	_tail_mi = MeshInstance3D.new()
 	_tail_mi.mesh = _meshes[2]
@@ -395,46 +395,7 @@ func _offshore() -> Vector3:
 ## A light twin-skid helicopter: white with a park-green band, a dark canopy,
 ## an orange tail and the green first-aid cross on the doors. Faces +Z.
 static func _body_mesh() -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var white := Color(0.93, 0.93, 0.9)
-	var green := Color(0.16, 0.48, 0.3)
-	var orange := Color(0.95, 0.48, 0.12)
-	var dark := Color(0.14, 0.15, 0.16)
-	var glass := Color(0.22, 0.32, 0.4)
-	var at := func(p: Vector3) -> Transform3D: return Transform3D(Basis(), p)
-	var along := Basis(Vector3.RIGHT, PI * 0.5)   # a cylinder lying along +Z
-	mb.mat = Tex.S_METAL
-	# Cabin: a rounded pod, with the band round its waist.
-	mb.add_sphere(at.call(Vector3(0, 1.65, 0.2)), Vector3(1.05, 1.0, 2.0), 10, 6, white)
-	mb.add_sphere(at.call(Vector3(0, 1.3, 0.15)), Vector3(1.02, 0.62, 1.88), 10, 4, green)
-	# Canopy over the front seats.
-	mb.mat = Tex.S_GLASS
-	mb.add_sphere(at.call(Vector3(0, 1.9, 1.05)), Vector3(0.92, 0.78, 1.15), 10, 5, glass)
-	mb.mat = Tex.S_METAL
-	# Engine cowling and mast.
-	mb.add_box(at.call(Vector3(0, 2.62, -0.35)), Vector3(0.95, 0.5, 1.7), white.darkened(0.05))
-	mb.add_box(at.call(Vector3(0, 2.62, -1.25)), Vector3(0.6, 0.36, 0.3), dark)
-	mb.add_cylinder(at.call(Vector3(0, 2.85, -0.1)), 0.12, 0.1, 0.25, 6, dark)
-	# Tail boom, fin and tailplane.
-	mb.add_cylinder(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 2.0, -1.3)), 0.34, 0.14, 4.2, 7, white)
-	mb.add_box(Transform3D(Basis(Vector3.RIGHT, 0.35), Vector3(0, 2.6, -5.3)), Vector3(0.1, 1.25, 0.75), orange)
-	mb.add_box(at.call(Vector3(0, 2.05, -4.7)), Vector3(1.5, 0.07, 0.42), orange)
-	mb.add_box(at.call(Vector3(0, 2.0, -3.2)), Vector3(0.3, 0.3, 0.9), orange)
-	# Skids on struts.
-	for sx: float in [-1.0, 1.0]:
-		mb.add_cylinder(Transform3D(along, Vector3(sx * 0.9, 0.08, -1.3)), 0.06, 0.06, 3.3, 5, dark)
-		mb.add_box(Transform3D(Basis(Vector3.RIGHT, -0.6), Vector3(sx * 0.9, 0.2, 2.1)), Vector3(0.1, 0.1, 0.4), dark)
-		for sz: float in [-0.7, 0.9]:
-			mb.add_box(Transform3D(Basis(Vector3.BACK, sx * 0.35), Vector3(sx * 0.78, 0.45, sz)), Vector3(0.07, 0.85, 0.07), dark)
-	# The first-aid cross on both doors (white on green, the usual first-aid sign).
-	for sx: float in [-1.0, 1.0]:
-		var face := Basis(Vector3.UP, sx * PI * 0.5)
-		mb.add_sign(Transform3D(face, Vector3(sx * 1.06, 1.8, -0.1)), 0.62, 0.62, green, Tex.SIGN_CROSS, white)
-	# Lights: a red beacon on the cowling, landing light under the nose.
-	mb.mat = Tex.S_PLAIN
-	mb.add_box(at.call(Vector3(0, 2.92, -0.95)), Vector3(0.16, 0.12, 0.16), Color(0.95, 0.2, 0.15))
-	mb.add_box(at.call(Vector3(0, 0.75, 1.85)), Vector3(0.24, 0.1, 0.12), Color(1.0, 0.96, 0.8))
-	return mb.commit()
+	return ParkArt.mesh("helicopter")
 
 
 ## Four blades and a hub (spun about Y by the helicopter).
