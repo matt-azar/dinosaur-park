@@ -91,7 +91,7 @@ const WARN := Color(1.0, 0.85, 0.35)
 const DIM := Color(0.72, 0.76, 0.74)
 const ACCENT := Color(0.98, 0.78, 0.36)
 const MESSAGE_COLORS := {"info": Color(0.92, 0.92, 0.92), "good": GOOD, "warn": WARN, "alert": BAD}
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "staff": "Staff", "manager": "Park Manager"}
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager"}
 
 
 func _ready() -> void:
@@ -325,6 +325,7 @@ func _build_dock(root: Control) -> void:
 		["staff", "Staff", "How many of each kind of staff you employ, and their wages."],
 		["feedback", "Feedback", "What guests think of the park."],
 		["goals", "Goals", "Objectives and their rewards."],
+		["notices", "Notifications", "Everything that has been reported, newest first: also the small things the staff dealt with themselves, which do not pop up on the screen."],
 		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (N). A badge counts new important advice."],
 	]
 	for e: Array in entries:
@@ -760,6 +761,8 @@ func _fill_window() -> void:
 			_fill_development(_window_body)
 		"goals":
 			_fill_goals(_window_body)
+		"notices":
+			_fill_notices(_window_body)
 		"staff":
 			_fill_staff(_window_body)
 		"manager":
@@ -877,6 +880,24 @@ func _fill_goals(body: VBoxContainer) -> void:
 	for o in Game.OBJECTIVES:
 		var done := Game.events.objective_done(o["id"])
 		_text(body, "%s %s%s" % ["[done]" if done else "-", o["text"], reward_text(o)], GOOD if done else Color.WHITE)
+
+
+## Everything posted this session, newest first; what the staff handled
+## themselves (never shown on the screen) is dimmed.
+func _fill_notices(body: VBoxContainer) -> void:
+	if Game.notices.is_empty():
+		_text(body, "Nothing has been reported yet.", DIM)
+		return
+	_text(body, "Newest first. Dimmed lines were handled by your staff and did not pop up.", DIM)
+	for i in range(Game.notices.size() - 1, -1, -1):
+		var n: Dictionary = Game.notices[i]
+		var minutes := int(float(n["time"]) * 16.0 * 60.0) + 6 * 60
+		var who := String(n.get("from", ""))
+		var line := _text(body, "Day %d %02d:%02d  %s%s" % [int(n["day"]), minutes / 60, minutes % 60,
+			(who + ": ") if who != "" else "", String(n["text"])],
+			MESSAGE_COLORS.get(String(n["kind"]), Color.WHITE))
+		if bool(n["minor"]):
+			line.modulate.a = 0.6
 
 
 func _update_info() -> void:

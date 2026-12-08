@@ -681,6 +681,7 @@ func set_type_price(type: String, value: int) -> void:
 
 
 func reset() -> void:
+	notices.clear()
 	type_prices = {}
 	money = START_MONEY
 	speed = 1.0
@@ -843,9 +844,26 @@ func _end_of_day() -> void:
 
 # --- Messages and selection --------------------------------------------------
 
-func post(text: String, kind := "info") -> void:
-	message_posted.emit(text, kind)
+## Every message of this session, oldest first (the Notifications window):
+## {"text", "kind", "day", "time" (day_time), "minor", "from"}. Not saved.
+var notices: Array[Dictionary] = []
+const NOTICES_KEPT := 200
+
+
+## A message for the player. A `minor` one is something the staff are already
+## dealing with (or have dealt with): it is only written to `notices`, with no
+## pop-up and no sound.
+func post(text: String, kind := "info", minor := false) -> void:
+	_note(text, kind, minor, "")
+	if not minor:
+		message_posted.emit(text, kind)
 	print("[%s] %s" % [kind, text])
+
+
+func _note(text: String, kind: String, minor: bool, from: String) -> void:
+	notices.append({"text": text, "kind": kind, "day": day, "time": day_time, "minor": minor, "from": from})
+	if notices.size() > NOTICES_KEPT:
+		notices.pop_front()
 
 
 ## A message with buttons. `msg`: "text", "kind" (as post), optional "title",
@@ -853,6 +871,10 @@ func post(text: String, kind := "info") -> void:
 ## "actions" ([[label, Callable, tooltip], ...]; a button closes the message)
 ## and "alive" (a Callable returning false once the message no longer applies).
 func post_actions(msg: Dictionary) -> void:
+	var said := String(msg.get("text", ""))
+	if msg.has("title"):
+		said = String(msg["title"]) + ". " + said
+	_note(said, String(msg.get("kind", "info")), false, String(msg.get("from", "")))
 	action_message_posted.emit(msg)
 	print("[%s] %s%s" % [msg.get("kind", "info"), (String(msg["title"]) + ": ") if msg.has("title") else "", msg.get("text", "")])
 

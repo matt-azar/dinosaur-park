@@ -462,7 +462,7 @@ func _process_ranger(dt: float) -> void:
 				if _timer <= 0.0:
 					Game.charge(Game.FIX_COST, "Staff work")
 					b.set_broken(false)
-					Game.post("Mechanics fixed the %s." % b.display_name(), "good")
+					Game.post("Mechanics fixed the %s." % b.display_name(), "good", true)
 					_finish()
 		"treat":
 			var d: Dinosaur = job["target"]
@@ -479,7 +479,7 @@ func _process_ranger(dt: float) -> void:
 				if _timer <= 0.0:
 					d.cure()
 					Game.charge(Game.TREAT_COST, "Staff work")
-					Game.post("%s has been treated." % d.display_name, "good")
+					Game.post("%s has been treated." % d.display_name, "good", true)
 					_finish()
 		"tranq":
 			var d: Dinosaur = job["target"]

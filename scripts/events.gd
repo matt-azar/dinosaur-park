@@ -96,7 +96,7 @@ func _roll_severity() -> float:
 
 func _announce_storm() -> void:
 	if severity < SHOWER_MAX:
-		Game.post("A rain shower is passing over the park.")
+		Game.post("A rain shower is passing over the park.", "info", true)
 	elif severity >= SEVERE_MIN:
 		Game.post("A severe storm has hit the park! Expect lightning damage to fences.", "alert")
 	else:
@@ -188,8 +188,11 @@ func _roll_breakdowns(seconds: float) -> void:
 		var per_day := 0.24 + minf(0.6, (b.customers - b.customers_at_fix) * 0.006)
 		if randf() < per_day * seconds / Game.DAY_LENGTH:
 			b.set_broken(true)
-			if Game.count_buildings("maintenance") > 0:
-				Game.post("The %s has broken down. A mechanic is on the way." % b.display_name(), "warn")
+			if Game.staff.employed("maintenance") > 0:
+				# The mechanics have it in hand: no pop-up.
+				Game.post("The %s has broken down. A mechanic is on the way." % b.display_name(), "warn", true)
+			elif Game.count_buildings("maintenance") > 0:
+				Game.post("The %s has broken down and you employ no mechanics. Hire some in the Staff window, or click it to call a contractor." % b.display_name(), "warn")
 			else:
 				Game.post("The %s has broken down. Build a Maintenance Workshop, or click it to call a contractor." % b.display_name(), "warn")
 
