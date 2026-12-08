@@ -1347,6 +1347,8 @@ func _refresh_preview() -> void:
 				var what := "Second entrance (Welcome Center)" if entrance_slot == 1 else "Park entrance (Welcome Center)"
 				var moving := entrance_building(entrance_slot) != null
 				hint = "%s%s. Guests arrive at the yellow gate square. R rotates. " % [what, "" if cost == 0 else (": $%d to move" if moving else ": $%d") % cost]
+				if entrance_slot == 1:
+					hint += "Upkeep $%d/day. " % Game.SECOND_ENTRANCE_UPKEEP
 				hint += problem if problem != "" else "Right-click to place."
 			"raise", "lower", "flatten":
 				_brush_preview(mb, NEUTRAL_COL)
@@ -1504,7 +1506,13 @@ func _refresh_preview() -> void:
 				mid += Vector3(front.x, 0, front.y) * (maxi(size.x, size.y) * Game.CELL * 0.5 + 0.6)
 				mid.y = map.ground_y(mid.x, mid.z) + 0.3
 				mb.add_box(Transform3D(Basis(), mid), Vector3(0.6, 0.3, 0.6), NEUTRAL_COL)
-				hint = "%s: %s, upkeep $%d/day. R rotates. " % [info["name"], "free (paid for by the investors)" if int(info["cost"]) == 0 else "$%d" % int(info["cost"]), int(info["upkeep"]) + int(info.get("salaries", 0))]
+				hint = "%s: %s, upkeep $%d/day" % [info["name"], "free (paid for by the investors)" if int(info["cost"]) == 0 else "$%d" % int(info["cost"]), int(info["upkeep"])]
+				var kind := String(info["kind"])
+				if Staff.crew_size(kind) > 0:
+					hint += ", $%d/day per employee" % Staff.wage(kind)
+				elif info.has("salaries"):
+					hint += ", wages $%d/day" % int(info["salaries"])
+				hint += ". R rotates. "
 				hint += problem if problem != "" else "Right-click to build."
 				if staged and problem != "":
 					hint = "Viewing Dome, step %d of 2 (the %s): %s" % [1 if type != arg else 2, "entrance" if type != arg else "dome", problem]

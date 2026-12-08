@@ -377,7 +377,7 @@ func _make_categories() -> Array:
 	var roads_b: Array = []
 	var staff_b: Array = []
 	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance, a Welcome Center (free the first time, $%d to move). R rotates." % Game.ENTRANCE_MOVE_COST],
-		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center ($%s; $%d to move it later). Guests arrive through every entrance, each bringing its own stream of them, and leave by the nearest. At least %d m from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), Game.ENTRANCE_MOVE_COST, Game.ENTRANCE_GAP * int(Game.CELL)]]]
+		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center costs $%s to build, $%s a day to run and $%d to move. Guests arrive through every entrance, each bringing its own stream of them, and leave by the nearest. At least %d m from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP), Game.ENTRANCE_MOVE_COST, Game.ENTRANCE_GAP * int(Game.CELL)]]]
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
 		if info.get("hidden", false):
@@ -1177,9 +1177,12 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				_fly_button(body, h)
 	if Game.staff.pays(b):
 		var kind: String = b.data["kind"]
-		_text(body, "Upkeep: $%d / day. %s employed: %d of %d, $%d a day each (Staff window)." % [int(b.data.get("upkeep", 0)), Staff.role_name(kind), Game.staff.employed(kind), Game.staff.capacity(kind), Staff.wage(kind)])
+		_text(body, "Upkeep: $%d / day. %s employed: %d of %d, $%d a day each (Staff window)." % [b.daily_upkeep(), Staff.role_name(kind), Game.staff.employed(kind), Game.staff.capacity(kind), Staff.wage(kind)])
 	else:
-		_text(body, "Upkeep: $%d / day" % (int(b.data.get("upkeep", 0)) + int(b.data.get("salaries", 0))))
+		var costs := "Upkeep $%d/day" % b.daily_upkeep()
+		if b.data.has("salaries"):
+			costs += ", wages $%d/day" % int(b.data["salaries"])
+		_text(body, costs)
 	if b.broken:
 		_text(body, "BROKEN DOWN: guests can't use it", BAD)
 		if Game.staff.count("maintenance") == 0:
@@ -1741,7 +1744,7 @@ func guests_tooltip() -> String:
 	lines.append("")
 	lines.append("Day guests drawn = (%.1f + %.1f per point of attraction) x %d open entrance%s; resort guests come on top" % [ParkSim.BASE_CAP, ParkSim.CAP_PER_WOW, int(r["gates"]), "" if int(r["gates"]) == 1 else "s"])
 	if int(r["gates"]) == 1 and BuildTool.entrance_building(1) == null:
-		lines.append("A second entrance ($%s, Operations) brings a second stream of guests." % thousands(Game.SECOND_ENTRANCE_COST))
+		lines.append("A second entrance brings another stream of guests. In Operations, it costs $%s to build and $%s a day to run." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP)])
 	lines.append("Arrival speed multipliers:")
 	lines.append("  Rating     x%.2f%s" % [r["rating_f"], "  (no rating yet)" if not Game.has_rating() else ""])
 	lines.append("  Ticket     x%.2f  (fair price about $%d)" % [r["price_f"], int(Game.FEE_ANCHOR)])

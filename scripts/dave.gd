@@ -265,7 +265,7 @@ func _daily_costs() -> Vector3i:
 	var upkeep := 0
 	var wages := Game.staff.payroll()
 	for b in Game.buildings:
-		upkeep += int(b.data.get("upkeep", 0))
+		upkeep += b.daily_upkeep()
 		if not Game.staff.pays(b):
 			wages += int(b.data.get("salaries", 0))
 	return Vector3i(upkeep, Game.alive_dinosaurs() * Game.DINO_UPKEEP, wages)
@@ -1258,6 +1258,8 @@ func _a_building_info(q: Dictionary) -> Dictionary:
 	var text := "%s. %s It costs %s to build%s and stands on %d by %d cells." % [info["name"], info["desc"], _m(int(info["cost"])),
 		(", %s a day in upkeep" % _m(int(info["upkeep"]))) if int(info.get("upkeep", 0)) > 0 else "", size.x, size.y]
 	var kind := String(info.get("kind", ""))
+	if kind == "entrance":
+		text += " A second entrance costs %s to build and %s a day to run." % [_m(Game.SECOND_ENTRANCE_COST), _m(Game.SECOND_ENTRANCE_UPKEEP)]
 	if Staff.crew_size(kind) > 0:
 		text += " Its crew is %s at %s a day each." % [_n(Staff.crew_size(kind), "person", "people"), _m(Staff.wage(kind))]
 	elif int(info.get("salaries", 0)) > 0:

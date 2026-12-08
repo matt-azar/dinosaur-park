@@ -457,7 +457,7 @@ func _money(out: Array[Dictionary]) -> void:
 	var running := {}
 	var st := Game.staff
 	for b in Game.buildings:
-		var c := int(b.data.get("upkeep", 0)) + (0 if st.pays(b) else int(b.data.get("salaries", 0)))
+		var c := b.daily_upkeep() + (0 if st.pays(b) else int(b.data.get("salaries", 0)))
 		running[b.type] = int(running.get(b.type, 0)) + c
 	for b in Game.buildings:
 		var kind := String(b.data.get("kind", ""))

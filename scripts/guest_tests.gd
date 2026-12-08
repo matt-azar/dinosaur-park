@@ -946,6 +946,7 @@ func _entrance_test() -> void:
 		for b: Building in Game.buildings:
 			if b != e and Rect2i(b.origin, b.size).intersects(Rect2i(e.origin, e.size)):
 				problems.append("%s overlaps the entrance" % b.type)
+	var initial_costs := Game.manager.dave._daily_costs()
 	var cap1 := int(ParkSim.report()["cap"])
 	var gates1 := map.open_gates().size()
 	# Too close: right beside the main gate.
@@ -978,6 +979,11 @@ func _entrance_test() -> void:
 		if second == null or m0 - Game.money != Game.SECOND_ENTRANCE_COST:
 			problems.append("second entrance not bought (cost %d)" % (m0 - Game.money))
 		else:
+			var costs := Game.manager.dave._daily_costs()
+			if main_b.daily_upkeep() != 0 or second.daily_upkeep() != Game.SECOND_ENTRANCE_UPKEEP:
+				problems.append("wrong upkeep for the main or second entrance")
+			if costs.x - initial_costs.x != Game.SECOND_ENTRANCE_UPKEEP:
+				problems.append("the manager misquoted the second entrance's upkeep")
 			var open := map.open_gates()
 			var cap2 := int(ParkSim.report()["cap"])
 			if open.size() != 2 or gates1 != 1:
@@ -1024,12 +1030,18 @@ func _entrance_test() -> void:
 	Game.buildings.erase(old)
 	old.queue_free()
 	var small := BuildTool.spawn_building("entrance_small", gate + Vector2i(-1, -2), 0)
-	var small_ok := small.gate_cell() == gate and BuildTool.entrance_building(0) == small
+	var small_ok := small.gate_cell() == gate and BuildTool.entrance_building(0) == small and small.daily_upkeep() == 0
 	var grown := BuildTool.grow_entrances()
 	var big := BuildTool.entrance_building(0)
 	if not small_ok or grown != 1 or big == null or big.type != "entrance" or big.gate_cell() != gate:
 		problems.append("old gatehouse did not grow (%s, grown %d)" % [small_ok, grown])
 	elif big.origin.y + big.size.y != small.origin.y + small.size.y:
 		problems.append("the grown entrance's front moved")
+	if BuildTool.entrance_building(1) != null:
+		var expected := initial_costs.x + initial_costs.y + Game.SECOND_ENTRANCE_UPKEEP
+		var prior_upkeep := int(Game.finance_today.get("Upkeep", 0))
+		Game._end_of_day()
+		if prior_upkeep - int(Game.finance_yesterday.get("Upkeep", 0)) != expected:
+			problems.append("daily upkeep did not include exactly one second entrance")
 	print("ENTRANCETEST %s (cap %d with one gate; %s)" % ["PASS" if problems.is_empty() else "FAIL", cap1, "; ".join(problems) if not problems.is_empty() else "second entrance, both gates, leaving, saving, growing all fine"])
 	main.get_tree().quit()
