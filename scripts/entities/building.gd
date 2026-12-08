@@ -437,34 +437,13 @@ static func _chair(mb: MeshBuilder, p: Vector3, yaw: float, col := WOOD) -> void
 	mb.mat = keep
 
 
-## A guest, low-poly (the full Person mesh is far too heavy to bake into
-## buildings), facing local +Z after turning `yaw`. Seated figures sit with
-## their hips at `p`; standing ones stand on it. `k` picks the clothes.
+## Seats are anchored at hip height and standing figures at the soles.
 static func _figure(mb: MeshBuilder, p: Vector3, yaw: float, k: int, seated := false) -> void:
-	var shirt: Color = Person.SHIRTS[(k * 5 + 1) % Person.GUEST_SHIRTS]
-	var pants: Color = Person.PANTS[(k * 3 + 2) % Person.PANTS.size()]
-	var skin: Color = Person.SKINS[(k * 2 + 1) % Person.SKINS.size()]
-	var hair: Color = Person.HAIRS[(k * 7 + 3) % Person.HAIRS.size()]
-	var xf := _yaw(p, yaw)
-	var keep := mb.mat
-	mb.mat = Tex.S_PLAIN
-	var hip := 0.0 if seated else 0.86
-	if seated:
-		for s: float in [-1.0, 1.0]:
-			mb.add_box(xf * _at(Vector3(s * 0.09, 0.07, 0.2)), Vector3(0.13, 0.14, 0.42), pants)
-			mb.add_box(xf * _at(Vector3(s * 0.09, -0.2, 0.38)), Vector3(0.11, 0.42, 0.12), pants)
-	else:
-		# Round, tapered limbs and body (about as many triangles as the old
-		# boxes) so the figures sit with the lofted guests in walk mode.
-		for s: float in [-1.0, 1.0]:
-			mb.add_cylinder(xf * _at(Vector3(s * 0.09, 0, 0)), 0.055, 0.075, 0.87, 5, pants, false)
-	mb.add_cylinder(xf * Transform3D(Basis.from_scale(Vector3(1.0, 1.0, 0.6)), Vector3(0, hip + 0.01, 0)), 0.15, 0.19, 0.58, 6, shirt)
-	for s: float in [-1.0, 1.0]:
-		var arm := Basis(Vector3.RIGHT, PI - (0.5 if seated else 0.0)) * Basis(Vector3.FORWARD, s * 0.08)
-		mb.add_cylinder(xf * Transform3D(arm, Vector3(s * 0.235, hip + 0.55, 0.0)), 0.055, 0.042, 0.52, 4, shirt.darkened(0.08), false)
-	mb.add_sphere(xf * _at(Vector3(0, hip + 0.73, 0)), Vector3(0.11, 0.13, 0.12), 6, 4, skin)
-	mb.add_dome(xf * _at(Vector3(0, hip + 0.745, -0.012)), Vector3(0.122, 0.13, 0.13), 6, 2, hair)
-	mb.mat = keep
+	var adults := Person.types_for("Adult")
+	var look := Vector4i((k * 5 + 1) % Person.GUEST_SHIRTS, (k * 3 + 2) % Person.PANTS.size(),
+			(k * 2 + 1) % Person.SKINS.size(), (k * 7 + 3) % Person.HAIRS.size())
+	var origin := p - Vector3.UP * 0.89 if seated else p
+	Person.bake(mb, _yaw(origin, yaw), adults[k % adults.size()], look, seated)
 
 
 ## A flag on a pole, the pole's foot at `p`.
