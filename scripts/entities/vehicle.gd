@@ -6,10 +6,12 @@ extends Node3D
 ## around the safari track from their station. Jeeps drive over any dry land
 ## and pass through fences (rangers use the gates).
 ##
-## The route is still the pathfinding polyline. Speed eases up and down, the
-## nose steers toward a point ahead of the bumper, and the body (a child of
-## this node) pitches with the slope and leans in corners. Riders and cargo
-## stay on the node, so they are not swung around by that lean.
+## The route is the pathfinding polyline; `Drive` takes the vehicle along it
+## the way a car goes (it rolls only where it points, steers through corners
+## in arcs, keeps to its lane, slows and stops for what is in the way, backs
+## up to turn round). The body (a child of this node) is sprung: it pitches
+## with the slope, dives, squats and leans. Riders and cargo stay on the
+## node, so they are not swung around by that lean.
 
 const SPEED := 11.0
 ## Jeeps and trucks are slower off the road (and so keep to it where they can).
@@ -44,6 +46,11 @@ var _speed_prev := 0.0
 var _yaw_rate := 0.0
 var _pitch := 0.0
 var _roll := 0.0
+var _pitch_v := 0.0
+var _roll_v := 0.0
+var _drove := false
+## Steering, speed, lanes and looking out for others: see Drive.
+var drive: Drive
 var _body: MeshInstance3D
 
 static var _meshes := {}
@@ -55,6 +62,24 @@ func setup(k: String, station: Building) -> void:
 	profile = driver_profile(k)
 	_body = _model(k, profile)
 	add_child(_body)
+	drive = Drive.new(self)
+	drive.wheelbase = _wheelbase()
+	drive.track = _track()
+	drive.accel = _accel_rate()
+	drive.brake = _brake_rate()
+	match k:
+		"bus":
+			drive.length = 8.0
+			drive.width = 2.8
+			drive.lock = 0.85
+		"tour":
+			drive.length = 5.6
+			drive.width = 2.3
+			drive.lock = 0.9
+			drive.lanes = false
+		"maintenance":
+			drive.length = 4.9
+			drive.width = 2.2
 	position = Game.map.cell_center(_park_cell())
 	phase = "wait" if k == "tour" else ""
 
@@ -87,6 +112,7 @@ func cell() -> Vector2i:
 
 ## Called before the jeep is removed: lets go of passengers and cargo.
 func dismiss() -> void:
+	drive.retire()
 	if carrying != null and is_instance_valid(carrying):
 		carrying.place_at(Game.map.nearest_walkable(cell()))
 	carrying = null
@@ -109,9 +135,13 @@ func _process(delta: float) -> void:
 		_process_bus(dt)
 	else:
 		_process_ranger(dt)
-	if _route.is_empty():
-		_speed = move_toward(_speed, 0.0, _brake_rate() * dt)
-		_yaw_rate = lerpf(_yaw_rate, 0.0, clampf(dt * 5.0, 0.0, 1.0))
+	if not _drove:
+		# Nothing to drive to this frame: roll to a stop.
+		drive.idle(dt)
+		_heading = drive.heading
+		_speed = drive.speed
+		_yaw_rate = drive.yaw_rate
+	_drove = false
 	_pose(dt)
 	if carrying != null and is_instance_valid(carrying):
 		carrying.position = position
@@ -142,81 +172,38 @@ func _go_to(c: Vector2i) -> bool:
 
 
 ## Advances along the route. Returns true when the route is finished.
-## The position stays on the polyline; speed and heading are what changed.
+## `Drive` does the driving: steering, lanes, speed, and what is in the way.
 func _drive(dt: float, speed: float) -> bool:
-	# A point we are already standing on must be dropped even with no speed,
-	# or braking to a stop leaves the route one step long and the vehicle never arrives.
-	while not _route.is_empty():
-		var here := _route[0]
-		if Vector2(here.x - position.x, here.z - position.z).length() > 0.08:
-			break
-		position.x = here.x
-		position.z = here.z
-		_route.pop_front()
-	if _route.is_empty():
-		return true
-	var offroad := kind != "tour" and not Game.map.is_road(cell())
-	if offroad:
-		speed *= OFFROAD_FACTOR
-	var aim := _aim_point()
-	var flat := Vector2(aim.x - position.x, aim.z - position.z)
-	var err := 0.0
-	if flat.length() > 0.05:
-		err = wrapf(atan2(flat.x, flat.y) - _heading, -PI, PI)
-	var remain := _route_left()
-	var corner := clampf(absf(err) / 1.15, 0.0, 1.0)
-	var top := speed * lerpf(1.0, 0.42, corner * corner)
-	var stop_v := sqrt(maxf(0.0, 2.0 * _brake_rate() * remain))
-	top = minf(top, stop_v)
-	if remain > 2.0:
-		top = maxf(top, minf(speed * 0.34, stop_v))
-	var rate := (_accel_rate() if top >= _speed else _brake_rate()) * (0.65 if offroad else 1.0)
-	_speed = move_toward(_speed, top, rate * dt)
-	if _speed < 1.1 and absf(err) > 0.01:
-		# At a crawl the wheels can be turned before the vehicle rolls.
-		_heading += err
-		_yaw_rate = 0.0
-	else:
-		var max_yaw := clampf(0.45 + _speed * 0.7 / _wheelbase(), 0.45, 2.8)
-		var yaw := clampf(err, -max_yaw * dt, max_yaw * dt)
-		_heading += yaw
-		_yaw_rate = yaw / maxf(dt, 0.001)
-	var budget := _speed * dt
-	while budget > 0.0 and not _route.is_empty():
-		var tgt := _route[0]
-		var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
-		var dist := to.length()
-		if dist <= budget:
-			position.x = tgt.x
-			position.z = tgt.z
-			budget -= dist
-			_route.pop_front()
-		else:
-			position += to / dist * budget
-			budget = 0.0
-	return _route.is_empty()
+	if kind == "tour":
+		drive.offroad_factor = 1.0
+	var done := drive.drive(_route, dt, speed)
+	_heading = drive.heading
+	_speed = drive.speed
+	_yaw_rate = drive.yaw_rate
+	_drove = true
+	return done
 
 
 func _accel_rate() -> float:
 	match kind:
 		"bus":
-			return 4.5
+			return 3.2
 		"maintenance":
-			return 5.5
+			return 4.0
 		"tour":
-			return 3.5
+			return 2.6
 		_:
-			return 8.0
+			return 5.0
 
 
 func _brake_rate() -> float:
 	match kind:
 		"bus":
-			return 8.0
+			return 7.0
 		"maintenance":
-			return 10.0
+			return 8.5
 		_:
-			return 14.0
+			return 10.0
 
 
 ## Distance between the axles. The mesh lengths are in tools/environment/prepare.py.
@@ -236,44 +223,23 @@ func _track() -> float:
 	return 2.05 if kind == "bus" else 1.6
 
 
-## A point ahead along the route, so the nose starts turning before the corner.
-func _aim_point() -> Vector3:
-	var want := 1.8 + _speed * 0.25
-	var prev := position
-	for p: Vector3 in _route:
-		var step := Vector2(p.x - prev.x, p.z - prev.z)
-		var d := step.length()
-		if d >= want and d > 0.001:
-			var t := want / d
-			return Vector3(prev.x + (p.x - prev.x) * t, 0.0, prev.z + (p.z - prev.z) * t)
-		want -= d
-		prev = p
-	return prev
-
-
-func _route_left() -> float:
-	var left := 0.0
-	var prev := position
-	for p: Vector3 in _route:
-		left += Vector2(p.x - prev.x, p.z - prev.z).length()
-		prev = p
-	return left
-
-
 ## Drops the speed after a teleport, so the body does not keep a lean it no longer earned.
 func _halt() -> void:
+	drive.halt()
 	_speed = 0.0
 	_speed_prev = 0.0
 	_yaw_rate = 0.0
 
 
-## Sits the body on the ground under the wheels, plus a little dive, squat and lean.
+## Sits the body on the ground under the wheels. The body is sprung: it dives
+## under braking, squats pulling away, leans out of corners and rocks back
+## after each, and jolts over rough ground off the road.
 func _pose(dt: float) -> void:
 	var map := Game.map
 	var fwd := Vector3(sin(_heading), 0.0, cos(_heading))
 	var right := Vector3(fwd.z, 0.0, -fwd.x)
-	var wb := _wheelbase()
-	var tr := _track()
+	var wb := drive.wheelbase
+	var tr := drive.track
 	var fl := position + fwd * (wb * 0.5) - right * (tr * 0.5)
 	var fr := position + fwd * (wb * 0.5) + right * (tr * 0.5)
 	var bl := position - fwd * (wb * 0.5) - right * (tr * 0.5)
@@ -287,13 +253,26 @@ func _pose(dt: float) -> void:
 	var roll_t := atan2((yfr + ybr) - (yfl + ybl), tr * 2.0)
 	var accel := (_speed - _speed_prev) / maxf(dt, 0.001)
 	_speed_prev = _speed
-	pitch_t -= clampf(accel, -9.0, 9.0) * 0.007
-	roll_t -= clampf(_yaw_rate * _speed, -18.0, 18.0) * 0.0045
+	var soft := 0.7 if kind == "bus" else 1.0   # a long bus rocks less
+	pitch_t -= clampf(accel, -12.0, 12.0) * 0.0075 * soft
+	roll_t -= clampf(_yaw_rate * _speed, -9.0, 9.0) * 0.012 * soft
+	if kind != "tour" and absf(_speed) > 0.5 and not map.is_road(cell()):
+		# Rough ground: each wheel finds its own bumps as the metres go by.
+		var d := drive.travelled
+		var rough := minf(absf(_speed) / 6.0, 1.0) * 0.022
+		pitch_t += (sin(d * 1.9) + 0.6 * sin(d * 4.3 + 1.0)) * rough
+		roll_t += (sin(d * 1.3 + 2.0) + 0.6 * sin(d * 3.7)) * rough
 	pitch_t = clampf(pitch_t, -0.42, 0.42)
 	roll_t = clampf(roll_t, -0.28, 0.28)
-	var k := 1.0 - exp(-10.0 * dt)
-	_pitch = lerpf(_pitch, pitch_t, k)
-	_roll = lerpf(_roll, roll_t, k)
+	# Springs and dampers (a little under-damped, so it settles with one rock).
+	# Cut into short steps: fast-forward frames are long.
+	var steps := clampi(ceili(dt / 0.02), 1, 8)
+	var h := dt / steps
+	for i in steps:
+		_pitch_v += ((pitch_t - _pitch) * 90.0 - _pitch_v * 11.0) * h
+		_roll_v += ((roll_t - _roll) * 90.0 - _roll_v * 11.0) * h
+		_pitch += _pitch_v * h
+		_roll += _roll_v * h
 	if _body != null:
 		_body.rotation = Vector3(_pitch, 0.0, _roll)
 	rotation.y = _heading
@@ -400,6 +379,7 @@ func _process_ranger(dt: float) -> void:
 
 ## Drives towards a moving animal. Returns true once within `reach` metres.
 func _chase(d: Dinosaur, dt: float, reach: float) -> bool:
+	drive.ignore = d
 	if _flat_dist(d.position) < reach:
 		_route.clear()
 		return true

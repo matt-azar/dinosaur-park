@@ -35,7 +35,12 @@ void vertex() {
 	hair = texelFetch(palette, ivec2((wa >> 3) & 7, 3), 0).rgb;
 	hair_mask = float(UV2.y < 0.0);
 	masks = COLOR.rgb;
-	bool walking = stride > 0.001;
+	// `stride` is how far the legs swing (radians): 0 standing, about 0.42 at
+	// a walk, 0.62 running, and anything between while setting off, slowing
+	// or shuffling (Gait.swing). Every part of the pose blends on it, so
+	// starting and stopping take a step or two instead of a snap.
+	float walk = smoothstep(0.0, 0.2, stride);
+	float run = smoothstep(0.46, 0.6, stride);
 	float sn = stride / 0.42;
 	float t = TIME + phase * 5.3;   // each standing person idles on their own clock
 	vec3 v = VERTEX;
@@ -48,16 +53,22 @@ void vertex() {
 		float swing = 0.0;
 		float bend = 0.0;
 		if (limb <= 2) {
-			if (walking) {
-				swing = -sin(p) * stride;
-				bend = stride * (0.1 + 1.5 * pow(max(0.0, cos(p)), 1.5));
-			}
-		} else if (walking) {
-			swing = sin(p) * stride * 0.8;
-			bend = -0.2 - max(0.0, -swing) * 0.9;
+			// The thigh leads a little more than it trails; the knee folds as
+			// the foot comes through (higher when running) and gives slightly
+			// as the weight lands on it.
+			swing = -(sin(p) + 0.12 * walk) * stride;
+			float lift = pow(max(0.0, cos(p)), 1.5);
+			float land = pow(max(0.0, -sin(p + 0.5)), 4.0);
+			bend = stride * (0.1 + (1.5 + 1.3 * run) * lift + 0.35 * land);
 		} else {
-			swing = 0.03 * sin(t * 0.8 + (left ? 0.0 : 2.1));
-			bend = -0.14 - 0.05 * sin(t * 0.6 + (left ? 0.0 : 1.3));
+			// Arms: loose at a walk, the forearm trailing on the back swing;
+			// held bent and pumping at a run; hanging and drifting at rest.
+			float sw = sin(p) * stride * (0.8 + 0.5 * run);
+			float bw = mix(-0.2 - max(0.0, -sw) * 0.9, -1.25 - 0.25 * sin(p), run);
+			float si = 0.03 * sin(t * 0.8 + (left ? 0.0 : 2.1));
+			float bi = -0.14 - 0.05 * sin(t * 0.6 + (left ? 0.0 : 1.3));
+			swing = mix(si, sw, walk);
+			bend = mix(bi, bw, walk);
 		}
 		{
 			bend *= weight * (1.0 - smoothstep(UV2.y - 0.035, UV2.y + 0.035, rest.y));
@@ -68,15 +79,12 @@ void vertex() {
 		n = rot_x(n, 0.0, swing * weight);
 	}
 	// The shoulders turn against the hips; the head keeps looking ahead.
-	float twist = walking ? sin(phase) * stride * 0.22 : 0.0;
+	float twist = sin(phase) * stride * (0.22 + 0.1 * run);
 	if (limb == 5) {
-		float yaw = -twist;
-		float nod = 0.035 * sn * sin(2.0 * phase);
-		if (!walking) {
-			// Looking about: slow turns with pauses, and now and then up or down.
-			yaw = 0.55 * sin(t * 0.27) * smoothstep(-0.2, 0.6, sin(t * 0.13 + 1.3));
-			nod = 0.06 * sin(t * 0.31) - 0.02;
-		}
+		// Walking: steady, a slight nod. Standing: looking about, slow turns
+		// with pauses, and now and then up or down.
+		float yaw = mix(0.55 * sin(t * 0.27) * smoothstep(-0.2, 0.6, sin(t * 0.13 + 1.3)), -twist, walk);
+		float nod = mix(0.06 * sin(t * 0.31) - 0.02, 0.035 * sn * sin(2.0 * phase) - 0.1 * run, walk);
 		v = rot_x(v, pivot, nod * weight);
 		n = rot_x(n, 0.0, nod * weight);
 		v = rot_y(v, yaw * weight);
@@ -88,18 +96,17 @@ void vertex() {
 		n = rot_y(n, a);
 	}
 	float upper = smoothstep(0.35, 0.95, rest.y);
-	if (walking) {
-		// Weight over the standing leg, a slight lean, and the hips dip as the
-		// legs spread so both feet stay on the ground.
-		v.x -= 0.02 * sn * cos(phase) * upper;
-		v.z += 0.06 * sn * max(rest.y - 0.9, 0.0) * upper;
-		v.y -= 0.9 * (1.0 - cos(stride * abs(sin(phase))));
-	} else {
-		v.x += 0.012 * sin(t * 0.4) * upper;
-		// Breathing.
-		float chest = smoothstep(1.0, 1.2, rest.y) * (1.0 - smoothstep(1.3, 1.45, rest.y));
-		v.z += 0.004 * sin(t * 1.6) * chest * sign(rest.z) * (limb == 0 ? 1.0 : 0.0);
-	}
+	// Walking: weight over the standing leg, a lean into the stride (well
+	// forward at a run), and the hips dip as the legs spread so both feet
+	// stay on the ground; a runner also bounces off each step.
+	v.x -= 0.02 * sn * cos(phase) * upper * walk;
+	v.z += (0.06 * sn + 0.2 * run) * max(rest.y - 0.9, 0.0) * upper * walk;
+	v.y -= 0.9 * (1.0 - cos(stride * abs(sin(phase))));
+	v.y += 0.05 * run * abs(cos(phase));
+	// Standing: a slow shift of weight, and breathing.
+	v.x += 0.012 * sin(t * 0.4) * upper * (1.0 - walk);
+	float chest = smoothstep(1.0, 1.2, rest.y) * (1.0 - smoothstep(1.3, 1.45, rest.y));
+	v.z += 0.004 * sin(t * 1.6) * chest * sign(rest.z) * (limb == 0 ? 1.0 : 0.0) * (1.0 - walk);
 	VERTEX = v;
 	NORMAL = normalize(n);
 

@@ -1,0 +1,489 @@
+class_name Drive
+extends RefCounted
+## How a wheeled vehicle gets along its route (jeeps, trucks, buses, tour
+## jeeps, the paramedic buggy).
+##
+## The route is still the pathfinder's line of cell centres, but the vehicle
+## is not on rails: it has a heading, a speed and front wheels that turn, and
+## it only ever rolls the way it points (a bicycle model). It steers at a
+## point some way ahead on the route (pure pursuit), so corners become arcs;
+## it slows for bends, for the end of the route and for whatever is in the
+## way; it backs up to turn round when its goal is behind it.
+##
+## Lanes: on a road two or more cells wide (the Road tool lays three) it
+## keeps to the right half (`_lane_for`); on a single-width road it stays in the middle and pulls onto
+## the verge when something comes the other way.
+##
+## What is in the way (`_scan`, a few times a second): other vehicles ahead
+## in its corridor (it follows at their speed, or waits and then goes round a
+## parked one), guests on foot and dinosaurs (it stops, then edges past if
+## they do not move).
+##
+## If the arc would take it into water or a building, or it makes no headway,
+## it falls back to following the route line exactly for a few seconds
+## (`_rail`), so a vehicle always arrives.
+
+## Every vehicle on the ground, to look out for each other.
+static var all: Array[Drive] = []
+
+const NONE := 0
+const VEHICLE := 1
+const PERSON := 2
+const ANIMAL := 3
+
+var owner: Node3D
+var wheelbase := 2.55
+var track := 1.6
+var length := 4.2
+## Across the body (the jeep's model is 2.1 m, the bus 2.8 m).
+var width := 2.1
+var accel := 8.0
+var brake := 14.0
+## The most the front wheels turn (radians). More than a real jeep's: the
+## park's corners are one 2 m cell across.
+var lock := 0.8
+## Keeps to its side of the road. Off for tour jeeps (the track is one way).
+var lanes := true
+var offroad_factor := 0.6
+## A dinosaur it is driving up to on purpose.
+var ignore: Node3D = null
+## Stops for dinosaurs in its way (off only for the test cars of --movetest).
+var heeds_animals := true
+
+var heading := 0.0
+var speed := 0.0      # metres a second along the heading; negative backing up
+var steer := 0.0      # front wheel angle
+var yaw_rate := 0.0
+var lane := 0.0       # metres right of the route line it is aiming for
+var held := 0.0       # seconds it has stood waiting for something in the way
+var travelled := 0.0  # metres rolled (wheels, bumps)
+var reversing := false
+var waiting_for := NONE
+
+var _from := Vector3.ZERO
+var _known := 0
+var _last := Vector3.INF
+var _gap := INF
+var _gap_speed := 0.0
+var _gap_drive: Drive = null
+var _oncoming := false
+var _pass := 0.0
+var _creep := 0.0
+var _rail := 0.0
+var _reverse := 0.0
+var _best := INF
+var _stall := 0.0
+var _slot := 0
+
+
+func _init(node: Node3D) -> void:
+	owner = node
+	_slot = all.size() % 6
+	all.append(self)
+
+
+## Call when the vehicle is removed.
+func retire() -> void:
+	all.erase(self)
+
+
+## After a teleport: stands still, and the next route starts from here.
+func halt() -> void:
+	speed = 0.0
+	steer = 0.0
+	yaw_rate = 0.0
+	lane = 0.0
+	held = 0.0
+	reversing = false
+	_reverse = 0.0
+	_rail = 0.0
+	_known = 0
+
+
+## Rolls to a stop with no route to follow.
+func idle(dt: float) -> void:
+	speed = move_toward(speed, 0.0, brake * dt)
+	steer = move_toward(steer, 0.0, 1.5 * dt)
+	yaw_rate = speed * tan(steer) / wheelbase
+	held = 0.0
+	waiting_for = NONE
+	reversing = false
+	if absf(speed) > 0.01:
+		heading = wrapf(heading + yaw_rate * dt, -PI, PI)
+		_roll(dt)
+
+
+## Advances the owner along `route`, dropping the points it has passed.
+## True when the route is finished.
+func drive(route: Array[Vector3], dt: float, top: float) -> bool:
+	if route.is_empty():
+		return true
+	var n := route.size()
+	if n > _known or route[n - 1] != _last:
+		# A new route: its first leg starts where we are.
+		_from = owner.position
+		_best = INF
+		_stall = 0.0
+	_last = route[n - 1]
+	if (Engine.get_process_frames() + _slot) % 6 == 0:
+		_scan(route)
+	_pass = maxf(0.0, _pass - dt)
+	_creep = maxf(0.0, _creep - dt)
+	# Fast-forward makes long steps: cut them up so the steering keeps up.
+	var steps := clampi(ceili(dt / 0.05), 1, 4)
+	var done := false
+	for i in steps:
+		if _step(route, dt / steps, top):
+			done = true
+			break
+	_known = route.size()
+	return done
+
+
+func _step(route: Array[Vector3], dt: float, top: float) -> bool:
+	var map := Game.map
+	var pos := owner.position
+	# Points we have reached, or gone by on our way round a corner.
+	while not route.is_empty():
+		var p := route[0]
+		var seg := Vector2(p.x - _from.x, p.z - _from.z)
+		var rel := Vector2(p.x - pos.x, p.z - pos.z)
+		var sl := seg.length()
+		var final := route.size() == 1
+		var passed := false
+		if sl < 0.05:
+			passed = rel.length() < (0.4 if final else 1.5)
+		else:
+			passed = rel.dot(seg / sl) <= (0.15 if final else 0.7)
+		if not passed:
+			break
+		_from = p
+		route.pop_front()
+	if route.is_empty():
+		return true
+	var c0 := map.world_to_cell(pos)
+	var on_road := map.is_road(c0)
+	var vmax := top if on_road or offroad_factor >= 1.0 else top * offroad_factor
+	var remain := _remaining(route, pos)
+	if remain < _best - 0.3:
+		_best = remain
+		_stall = 0.0
+	elif held <= 0.0:
+		_stall += dt
+		if _stall > 4.0:
+			_stall = 0.0
+			_best = remain
+			_rail = 3.0
+	if _rail > 0.0:
+		_rail -= dt
+		return _on_rails(route, dt, minf(vmax, 5.0))
+
+	# Where to steer: a point ahead on the route, moved over into our lane.
+	var look := clampf(2.2 + absf(speed) * 0.4, 2.2, 6.5) + wheelbase * 0.25
+	var aim := _ahead(route, pos, look)
+	var dir := Vector2(aim[1].x, aim[1].z)
+	var want_lane := 0.0
+	if lanes:
+		want_lane = _lane_for(aim[2], dir)
+		if _oncoming and want_lane == 0.0:
+			want_lane = width * 0.5 + 0.2   # onto the verge to let it by
+	if _pass > 0.0:
+		want_lane -= 2.4   # out round whatever is parked in the way
+	lane = move_toward(lane, want_lane, 2.0 * dt)
+	var tx: float = aim[0].x - dir.y * lane
+	var tz: float = aim[0].z + dir.x * lane
+	var to := Vector2(tx - pos.x, tz - pos.z)
+	var ld := maxf(to.length(), 0.5)
+	var err := wrapf(atan2(to.x, to.y) - heading, -PI, PI)
+
+	# Facing the wrong way and standing: back up with the wheels turned.
+	if _reverse > 0.0:
+		_reverse -= dt
+		if absf(err) < 0.9 or not _clear(pos, -1.0):
+			_reverse = 0.0
+	elif absf(err) > 2.1 and absf(speed) < 1.0 and _clear(pos, -1.0):
+		_reverse = 3.0
+	reversing = _reverse > 0.0
+	var want_steer := clampf(atan2(2.0 * wheelbase * sin(err), ld), -lock, lock)
+	if reversing:
+		want_steer = -signf(err) * lock
+	steer = move_toward(steer, want_steer, 2.6 * dt)
+
+	# How fast: slower into bends (the one we are in and the one coming),
+	# no faster than we can stop by the end, or behind what is in the way.
+	var far := _ahead(route, pos, look + absf(speed) * 1.1 + 2.0)
+	var bend := absf(wrapf(atan2(far[1].x, far[1].z) - heading, -PI, PI))
+	var corner := maxf(clampf(absf(err) / 0.9, 0.0, 1.0), clampf(bend / 1.3, 0.0, 1.0))
+	var want := vmax * lerpf(1.0, 0.3, corner * corner)
+	want = minf(want, sqrt(5.0 * wheelbase / maxf(tan(absf(steer)), 0.08)))
+	want = maxf(want, minf(vmax, 2.2))
+	want = minf(want, sqrt(2.0 * brake * 0.55 * maxf(remain - 0.1, 0.0)))
+	if remain > 0.3:
+		want = maxf(want, minf(vmax, 0.9))
+	if _oncoming and not on_road:
+		want = minf(want, 6.0)
+	elif _oncoming and want_lane > 0.0 and lane < want_lane - 0.2:
+		want = minf(want, 5.0)
+	waiting_for = NONE
+	var blocked := false
+	if _gap < INF and not (_gap_drive != null and _pass > 0.0):
+		var safe := _gap_speed + sqrt(2.0 * brake * 0.6 * maxf(0.0, _gap - 1.2))
+		if _gap_drive == null and _creep > 0.0:
+			safe = maxf(safe, 1.2)   # they are not moving: edge past
+		if safe < want:
+			want = safe
+			blocked = safe < 0.5
+	if blocked and absf(speed) < 0.4:
+		held += dt
+		if _gap_drive != null and held > 1.0 and remain < 9.0 and absf(_gap_drive.speed) < 0.3:
+			# Someone is parked where we were going: this is near enough.
+			route.clear()
+			return true
+		waiting_for = VEHICLE if _gap_drive != null else PERSON
+		if _gap_drive != null:
+			# A parked or working vehicle: go round it. Two that wait for each
+			# other: the one made first goes, the other follows.
+			var o := _gap_drive
+			var first := o.held <= 0.0 or owner.get_instance_id() < o.owner.get_instance_id()
+			if held > (1.5 if first else 6.0):
+				_pass = 5.0
+				held = 0.0
+		elif held > 4.0:
+			_creep = 4.0
+			held = 0.0
+	else:
+		held = maxf(0.0, held - dt * 2.0)
+	if reversing:
+		want = -2.5
+	speed = move_toward(speed, want, (accel if absf(want) > absf(speed) else brake) * dt)
+
+	yaw_rate = speed * tan(steer) / wheelbase
+	heading = wrapf(heading + yaw_rate * dt, -PI, PI)
+	var nx := pos.x + sin(heading) * speed * dt
+	var nz := pos.z + cos(heading) * speed * dt
+	var c1 := map.world_to_cell(Vector3(nx, 0.0, nz))
+	if c1 != c0 and _solid(c1) and not _solid(c0):
+		# The arc would put us in a lake or through a wall: keep to the line.
+		_rail = 2.5
+		speed = minf(speed, 2.0)
+		return false
+	owner.position.x = nx
+	owner.position.z = nz
+	travelled += speed * dt
+	return false
+
+
+func _roll(dt: float) -> void:
+	var map := Game.map
+	var pos := owner.position
+	var nx := pos.x + sin(heading) * speed * dt
+	var nz := pos.z + cos(heading) * speed * dt
+	var c1 := map.world_to_cell(Vector3(nx, 0.0, nz))
+	if c1 != map.world_to_cell(pos) and _solid(c1):
+		speed = 0.0
+		return
+	owner.position.x = nx
+	owner.position.z = nz
+	travelled += speed * dt
+
+
+## The old way of driving: along the route line itself, the nose turning to
+## follow. Used only to get out of trouble.
+func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
+	reversing = false
+	_reverse = 0.0
+	speed = move_toward(maxf(speed, 0.0), top, accel * dt)
+	var budget := speed * dt
+	var turned := 0.0
+	while budget > 0.0 and not route.is_empty():
+		var tgt := route[0]
+		var to := Vector3(tgt.x - owner.position.x, 0, tgt.z - owner.position.z)
+		var dist := to.length()
+		if dist > 0.05:
+			var diff := wrapf(atan2(to.x, to.z) - heading, -PI, PI)
+			var turn := clampf(diff, -3.5 * dt - turned, 3.5 * dt - turned)
+			turned += absf(turn)
+			heading = wrapf(heading + turn, -PI, PI)
+		if dist <= budget:
+			owner.position.x = tgt.x
+			owner.position.z = tgt.z
+			budget -= dist
+			travelled += dist
+			_from = tgt
+			route.pop_front()
+		else:
+			owner.position += to / dist * budget
+			travelled += budget
+			budget = 0.0
+	steer = move_toward(steer, 0.0, 2.0 * dt)
+	yaw_rate = 0.0
+	lane = 0.0
+	return route.is_empty()
+
+
+func _solid(c: Vector2i) -> bool:
+	var g := Game.map.vehicle_grid
+	return not g.is_in_boundsv(c) or g.is_point_solid(c)
+
+
+## Room to roll a length forward (`way` 1) or back (-1).
+func _clear(pos: Vector3, way: float) -> bool:
+	var d := (length * 0.5 + 1.2) * way
+	return not _solid(Game.map.world_to_cell(Vector3(pos.x + sin(heading) * d, 0.0, pos.z + cos(heading) * d)))
+
+
+func _remaining(route: Array[Vector3], pos: Vector3) -> float:
+	var left := 0.0
+	var px := pos.x
+	var pz := pos.z
+	for p: Vector3 in route:
+		left += Vector2(p.x - px, p.z - pz).length()
+		px = p.x
+		pz = p.z
+	return left
+
+
+## The point `want` metres further along the route than we are:
+## [point, direction of the route there, the end of that leg].
+func _ahead(route: Array[Vector3], pos: Vector3, want: float) -> Array:
+	var a := _from
+	var b := route[0]
+	var ab := Vector3(b.x - a.x, 0.0, b.z - a.z)
+	var l := ab.length()
+	var s := 0.0
+	if l > 0.01:
+		s = clampf((Vector3(pos.x - a.x, 0.0, pos.z - a.z)).dot(ab) / l, 0.0, l)
+	var i := 0
+	var dir := ab / l if l > 0.01 else Vector3(sin(heading), 0.0, cos(heading))
+	while s + want > l and i + 1 < route.size():
+		want -= l - s
+		s = 0.0
+		a = b
+		i += 1
+		b = route[i]
+		ab = Vector3(b.x - a.x, 0.0, b.z - a.z)
+		l = ab.length()
+		if l > 0.01:
+			dir = ab / l
+	# Past the last point the line carries straight on, so the nose holds
+	# its course while we brake to it.
+	return [Vector3(a.x, 0.0, a.z) + dir * (s + want), dir, b]
+
+
+## How far right of the route line our lane is on the leg ending at `b`
+## (metres). A road is as wide as the road cells side by side across it: we
+## take the middle of its right half, whichever of its cells the route runs
+## down. 0 on a single-width road and off the road.
+func _lane_for(b: Vector3, dir: Vector2) -> float:
+	var map := Game.map
+	var c := map.world_to_cell(b)
+	if not map.is_road(c):
+		return 0.0
+	if absf(dir.x) > 0.35 and absf(dir.y) > 0.35:
+		return 0.0   # a diagonal short cut
+	var right := Vector2i(-roundi(dir.y), roundi(dir.x))
+	var r := 0
+	while r < 2 and map.is_road(c + right * (r + 1)):
+		r += 1
+	var l := 0
+	while l < 2 and map.is_road(c - right * (l + 1)):
+		l += 1
+	if r + l == 0:
+		return 0.0
+	# From the road's middle: half-way to its edge, or far enough out to
+	# clear our own twin coming the other way (a bus on a road too narrow for
+	# two puts its outer wheels on the verge rather than brush the other).
+	var middle := float(r - l) * (Game.CELL * 0.5)
+	var half := float(l + r + 1) * (Game.CELL * 0.5)
+	return middle + maxf(half * 0.5, width * 0.5 + 0.2)
+
+
+## Looks for what is in the way ahead: the nearest gap, how fast it is moving
+## off, and whether anything is coming the other way.
+func _scan(route: Array[Vector3]) -> void:
+	var map := Game.map
+	var pos := owner.position
+	var fwd := Vector2(sin(heading), cos(heading))
+	var right := Vector2(-fwd.y, fwd.x)
+	var half := width * 0.5
+	var reach := 4.0 + speed * speed / brake + length
+	_gap = INF
+	_gap_speed = 0.0
+	_gap_drive = null
+	_oncoming = false
+	if reversing:
+		return
+	for i in range(all.size() - 1, -1, -1):
+		var o := all[i]
+		if o == self:
+			continue
+		if not is_instance_valid(o.owner):
+			all.remove_at(i)
+			continue
+		if not o.owner.visible:
+			continue
+		var op := o.owner.position
+		var rel := Vector2(op.x - pos.x, op.z - pos.z)
+		var ahead := rel.dot(fwd)
+		if ahead <= 0.0 or ahead > 40.0:
+			continue
+		var side := rel.dot(right)
+		var facing := fwd.dot(Vector2(sin(o.heading), cos(o.heading)))
+		if facing < -0.4 and absf(o.speed) > 0.5:
+			# Coming the other way: make room, but only a head-on stops us.
+			if absf(side) < 3.4:
+				_oncoming = true
+			if absf(side) > half or ahead > 6.0:
+				continue
+		if ahead > reach + o.length * 0.5 or absf(side) > half + o.width * 0.5 + 0.25:
+			continue
+		var gap := ahead - (length + o.length) * 0.5
+		if gap < _gap:
+			_gap = gap
+			_gap_speed = maxf(0.0, o.speed * facing)
+			_gap_drive = o
+	# People on foot: the path cells our nose is about to cross.
+	var d := length * 0.5
+	var seen := -1
+	while d < reach:
+		var q := Vector3(pos.x + fwd.x * d, 0.0, pos.z + fwd.y * d)
+		var c := map.world_to_cell(q)
+		d += 1.5
+		if not map.in_bounds(c):
+			break
+		var ci := map.idx_v(c)
+		if ci == seen:
+			continue
+		seen = ci
+		for who in ParkSim.people_at(ci):
+			if not is_instance_valid(who):
+				continue
+			var v: Visitor = who
+			if v.hidden:
+				continue
+			var rel := Vector2(v.position.x - pos.x, v.position.z - pos.z)
+			var ahead := rel.dot(fwd)
+			if ahead <= 0.0 or absf(rel.dot(right)) > half + 0.4:
+				continue
+			var gap := ahead - length * 0.5
+			if gap < _gap:
+				_gap = gap
+				_gap_speed = 0.0
+				_gap_drive = null
+	if not heeds_animals:
+		return
+	for dn in Game.dinosaurs:
+		if dn == ignore or dn.carried or dn.dead:
+			continue
+		var rel := Vector2(dn.position.x - pos.x, dn.position.z - pos.z)
+		var ahead := rel.dot(fwd)
+		if ahead <= 0.0 or ahead > reach + 6.0:
+			continue
+		var girth := dn.size() * maxf(0.8, float(dn.data.get("bulk", 1.0)))
+		if absf(rel.dot(right)) > half + girth:
+			continue
+		var gap := ahead - length * 0.5 - girth
+		if gap < _gap:
+			_gap = gap
+			_gap_speed = 0.0
+			_gap_drive = null

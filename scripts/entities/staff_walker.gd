@@ -15,6 +15,7 @@ var _goal := ParkMap.NO_CELL
 var _version := -1
 var _body: MultiMeshInstance3D
 var _phase := 0.0
+var _gait := Gait.new()
 
 
 func _make_body(person: NpcProfile) -> void:
@@ -49,15 +50,22 @@ func _walk(dt: float, speed := SPEED) -> bool:
 		position += to / dist * step
 		rotation.y = atan2(to.x, to.z)
 	position.y = map.ground_y(position.x, position.z)
-	_phase += dt * speed * 4.6
-	_body.position.y = absf(cos(_phase)) * 0.025
-	Person.set_pose(_body, _phase, 0.42)
+	_stride(dt)
 	return _route.is_empty()
 
 
+## Standing: the legs come to rest (a step or two, not a snap).
 func _stand() -> void:
-	_body.position.y = 0.0
-	Person.set_pose(_body, 0.0, 0.0)
+	_stride(Game.sim_dt(get_process_delta_time()))
+
+
+## Walks the legs by the ground covered since the last frame and turns the
+## body round to the way it is going (see Gait).
+func _stride(dt: float) -> void:
+	_gait.step(dt, position, rotation.y)
+	_phase = _gait.phase
+	_body.rotation.y = _gait.yaw - rotation.y
+	Person.set_pose(_body, _gait.phase, _gait.stride)
 
 
 ## Plans a walk along the guest paths to cell `c`.

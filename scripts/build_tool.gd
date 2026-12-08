@@ -52,6 +52,8 @@ var move_target: Dinosaur  # for the "move" tool
 var rot := 0               # building rotation, in quarter turns
 var terrain_size := 2      # terrain brush size step (mouse wheel); 2 = BRUSH_RADIUS
 var paint_size := 0        # tree / bulldoze radius in cells (mouse wheel); 0 = one cell
+## Cells across a two-lane road (the Road tool).
+const ROAD_WIDTH := 3
 var path_width := 1        # how many cells wide the path tool lays (mouse wheel), 1..PATH_WIDTH_MAX
 var rock_size := 3         # the rock tool's size step (mouse wheel), 0..Rocks.SIZES - 1
 ## The Viewing Dome tool works in two stages: the entrance's place is chosen
@@ -414,17 +416,25 @@ func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 
 
 ## The cells a drag of a line tool covers: the line, widened for a path to
-## `path_width` cells (a square of that size at every step, so corners fill in).
+## `path_width` cells and for a road to three (a square of that size at
+## every step, so corners fill in). A road is two lanes, 6 m: two cells are
+## too narrow, a bus is 2.8 m across. With the argument "lane" the road tool
+## lays a single-width service lane, where traffic has to share.
 func _drag_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 	var line := _line_cells(a, b)
-	if tool != "path" or path_width <= 1:
+	var wide := 1
+	if tool == "path":
+		wide = path_width
+	elif tool == "road" and arg != "lane":
+		wide = ROAD_WIDTH
+	if wide <= 1:
 		return line
 	var out: Array[Vector2i] = []
 	var seen := {}
-	var lo := -((path_width - 1) / 2)
+	var lo := -((wide - 1) / 2)
 	for c in line:
-		for dz in range(lo, lo + path_width):
-			for dx in range(lo, lo + path_width):
+		for dz in range(lo, lo + wide):
+			for dx in range(lo, lo + wide):
 				var o := c + Vector2i(dx, dz)
 				if not seen.has(o):
 					seen[o] = true
@@ -1179,7 +1189,10 @@ func _refresh_preview() -> void:
 					var already := map.is_track(c) if tool == "track" else (map.is_road(c) if tool == "road" else (map.in_bounds(c) and map.path[map.idx_v(c)] == 1))
 					_cell_quad(mb, c, OK_COL if ok or already else BAD_COL)
 				if tool == "road":
-					hint = "Road: right-drag to lay a service road. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths and fences (a gate is added). $%d per tile" % each
+					if arg == "lane":
+						hint = "Service lane: right-drag to lay a single-width road. Vehicles share it and pull onto the verge to pass. $%d per tile" % each
+					else:
+						hint = "Road: right-drag to lay a two-lane road, three tiles wide; traffic keeps to the right. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths and fences (a gate is added). $%d per tile" % each
 				elif tool == "track":
 					hint = "Tour track: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). $%d per tile" % each
 				else:

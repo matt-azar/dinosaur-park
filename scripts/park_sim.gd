@@ -27,9 +27,26 @@ const CROWD_COST_MAX := 1.2
 static var crowd := PackedInt32Array()
 static var crowd_side := 0
 
+## Guests on foot by map cell (cell index -> Array of Visitor), rebuilt every
+## few frames: vehicles look here for people in their way, and guests who
+## stand or walk on top of each other are nudged apart (`_separate`).
+static var people := {}
+const _NOBODY: Array = []
+## Guests closer than this (metres) are eased apart, in the drawing only.
+const PERSONAL_SPACE := 0.6
+const PUSH_MAX := 0.36
+static var _cells: Array = []
+static var _frame := 0
+
 var _spawn_acc := 0.0
 var _next_party := {}   # the party waiting to come in (Party.roll())
 var _crowd_t := 0.0
+
+
+func _ready() -> void:
+	# The cells are static: drop what a park before this one left in them.
+	people.clear()
+	_cells.clear()
 
 
 func _process(delta: float) -> void:
@@ -37,6 +54,7 @@ func _process(delta: float) -> void:
 	if dt <= 0.0:
 		return
 	var map := Game.map
+	_separate()
 	_crowd_t -= dt
 	if _crowd_t <= 0.0:
 		_crowd_t = 2.0
@@ -60,6 +78,72 @@ func _process(delta: float) -> void:
 		_spawn_acc -= n
 		spawn_party(_next_party)
 		_next_party = Party.roll()
+
+
+## The guests standing in cell `i` (map.idx_v), as last counted.
+static func people_at(i: int) -> Array:
+	return people.get(i, _NOBODY)
+
+
+## Spread over six frames: one sorts the guests into cells, the next five each
+## take a fifth of the cells and push apart those who overlap. The push is a
+## target (`Visitor.push_to`) that the guest's drawn position eases towards;
+## where they are for the simulation does not change.
+static func _separate() -> void:
+	_frame += 1
+	var turn := _frame % 6
+	if turn == 0:
+		people.clear()
+		var n := Game.map.n
+		var inv := 1.0 / Game.CELL
+		for v in Game.visitors:
+			if v.hidden or v.dead:
+				continue
+			v.push_to = Vector2.ZERO
+			var key := clampi(int(v.position.z * inv), 0, n - 1) * n + clampi(int(v.position.x * inv), 0, n - 1)
+			var here = people.get(key)
+			if here == null:
+				people[key] = [v]
+			else:
+				here.append(v)
+		_cells = people.values()
+		return
+	var count := _cells.size()
+	var from := count * (turn - 1) / 5
+	var to := count * turn / 5
+	for k in range(from, to):
+		var here: Array = _cells[k]
+		var m := mini(here.size(), 8)
+		if m < 2:
+			continue
+		for i in m:
+			# Untyped until checked: a guest may have left since the cells were sorted.
+			var ai = here[i]
+			if not is_instance_valid(ai):
+				continue
+			var a: Visitor = ai
+			for j in range(i + 1, m):
+				var bj = here[j]
+				if not is_instance_valid(bj):
+					continue
+				var b: Visitor = bj
+				var dx := a.position.x - b.position.x
+				var dz := a.position.z - b.position.z
+				var d2 := dx * dx + dz * dz
+				if d2 >= PERSONAL_SPACE * PERSONAL_SPACE:
+					continue
+				var d := sqrt(d2)
+				var push := (PERSONAL_SPACE - d) * 0.5
+				if d < 0.02:
+					# On the same spot: part them the same way every time.
+					var ang := float((a.get_instance_id() ^ b.get_instance_id()) % 628) * 0.01
+					dx = cos(ang)
+					dz = sin(ang)
+					d = 1.0
+				var px := dx / d * push
+				var pz := dz / d * push
+				a.push_to = (a.push_to + Vector2(px, pz)).limit_length(PUSH_MAX)
+				b.push_to = (b.push_to - Vector2(px, pz)).limit_length(PUSH_MAX)
 
 
 ## Recounts the guests in each block.

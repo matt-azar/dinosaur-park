@@ -56,6 +56,10 @@ var _heading := 0.0
 var _speed := 0.0
 var _dead_time := 0.0
 var _look := Vector3.INF           # world point the head turns to
+## Which way to give ground to animals it is about to walk into (see _look_out).
+var _shy := Vector2.ZERO
+var _shy_t := 0.0
+var _turn := 0.0                   # smoothed turning rate, for the model
 
 
 func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value := 1.0) -> void:
@@ -269,7 +273,10 @@ func _process(delta: float) -> void:
 		_think = randf_range(0.5, 0.9)
 		_decide()
 	_act(dt)
+	var was := _heading
 	_move(dt)
+	_turn = lerpf(_turn, wrapf(_heading - was, -PI, PI) / dt, minf(1.0, dt * 6.0))
+	model.turn_rate = _turn
 	var look_yaw := 0.0
 	if _look != Vector3.INF and state != State.EAT and state != State.DRINK:
 		look_yaw = wrapf(atan2(_look.x - position.x, _look.z - position.z) - _heading, -PI, PI)
@@ -1018,9 +1025,44 @@ func _route_to(c: Vector2i) -> bool:
 	return true
 
 
+## How much room this animal takes up on the ground: about half its length (metres).
+func girth() -> float:
+	return clampf(model._hip * 0.55, 0.45, 2.6) * model._size
+
+
+## Finds the animals it is about to walk into (a few times a second): `_shy`
+## points away from them, longer the more they overlap. Its prey, its meal
+## and whatever else it is making for do not count.
+func _look_out() -> void:
+	_shy = Vector2.ZERO
+	var mine := girth()
+	for o in Game.dinosaurs:
+		if o == self or o == _target or o.dead or o.carried:
+			continue
+		var dx := position.x - o.position.x
+		var dz := position.z - o.position.z
+		var room := (mine + o.girth()) * 1.1
+		if absf(dx) > room or absf(dz) > room:
+			continue
+		var d := sqrt(dx * dx + dz * dz)
+		if d >= room:
+			continue
+		if d < 0.05:
+			var a := float(get_instance_id() % 628) * 0.01
+			dx = cos(a)
+			dz = sin(a)
+			d = 1.0
+		_shy += Vector2(dx, dz) / d * (1.0 - minf(d, room) / room)
+	_shy = _shy.limit_length(1.0)
+
+
 func _move(dt: float) -> void:
 	var map := Game.map
 	var want := 0.0
+	_shy_t -= dt
+	if _shy_t <= 0.0:
+		_shy_t = 0.25
+		_look_out()
 	if not _route.is_empty():
 		if _route_version != map.graph_version and not _route_to(_goal_cell):
 			_route.clear()
@@ -1034,10 +1076,25 @@ func _move(dt: float) -> void:
 			var run := state == State.HUNT or state == State.FLEE
 			want = float(data["run_speed"]) if run else float(data["walk_speed"])
 			want *= lerpf(0.6, 1.0, growth) * (0.6 if sick else 1.0)
-			var diff := wrapf(atan2(to.x, to.z) - _heading, -PI, PI)
-			_heading += clampf(diff, -2.6 * dt, 2.6 * dt)
+			# Steers round animals in its way instead of walking through them,
+			# and slows while it is close to one ahead.
+			var aim := Vector2(to.x, to.z) / dist
+			if _shy != Vector2.ZERO and not run:
+				var ahead := -_shy.dot(aim)   # > 0: they are in front
+				aim = (aim + _shy * 1.4).normalized()
+				want *= 1.0 - 0.5 * clampf(ahead, 0.0, 1.0)
+			var diff := wrapf(atan2(aim.x, aim.y) - _heading, -PI, PI)
+			# Big animals come round slowly; a running one swings wider.
+			var agility := clampf(3.4 - girth() * 0.55, 1.5, 3.2) * (0.8 if run else 1.0)
+			_heading += clampf(diff, -agility * dt, agility * dt)
 			var fwd := Vector3(sin(_heading), 0, cos(_heading))
 			want *= maxf(0.15, fwd.dot(to / dist))
+	elif _shy.length() > 0.3 and state in [State.IDLE, State.WATCH, State.GREET]:
+		# Standing on top of another: turn away and take a few steps clear.
+		var diff := wrapf(atan2(_shy.x, _shy.y) - _heading, -PI, PI)
+		_heading += clampf(diff, -2.0 * dt, 2.0 * dt)
+		if absf(diff) < 1.0:
+			want = float(data["walk_speed"]) * 0.5
 	_speed = move_toward(_speed, want, 5.0 * dt)
 	if _speed > 0.01:
 		var fwd := Vector3(sin(_heading), 0, cos(_heading))

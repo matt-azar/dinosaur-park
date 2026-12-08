@@ -84,8 +84,8 @@ func _working(dt: float) -> void:
 		var off := Vector3(sin(rotation.y), 0, cos(rotation.y)) * fmod(t, 1.25) * 1.2
 		position = _anchor + off
 		position.y = Game.map.ground_y(position.x, position.z)
-		_phase += dt * 5.0
-		Person.set_pose(_body, _phase, 0.3)
+		_stride(dt)
+		_body.rotation.y = 0.0   # pushing the mower: facing where it points
 	else:
 		rotation.y += dt * 0.4
 		_stand()

@@ -177,7 +177,7 @@ func set_walking(on: bool) -> void:
 	_crosshair.visible = on and rig.mode == "first"
 	_walk_box.visible = on
 	if started:
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu.")
+		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. With a Helipad you can fly the helicopter.")
 
 
 func _update_walk() -> void:
@@ -190,7 +190,7 @@ func _update_walk() -> void:
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
-	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep"}
+	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter"}
 	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
 		("Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy == "" else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
@@ -403,7 +403,8 @@ func _make_categories() -> Array:
 			["Fence", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
 			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
 		["Roads", [
-			["Road", "road", "", Game.COST_ROAD, "Service roads: rangers, mechanics and buses drive faster on them and keep to them. They may cross paths (a crossing) and fences (a gate)."],
+			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide, with room for two buses to pass: traffic keeps to the right. Rangers, mechanics and buses drive faster on roads and keep to them. They may cross paths (a crossing) and fences (a gate)."],
+			["Service Lane", "road", "lane", Game.COST_ROAD, "A single-width road for tight places. Vehicles share it and pull onto the verge to pass each other."],
 			["Road Bridge", "bridge", "road", Game.COST_ROAD_BRIDGE, "Carries a road over water, bank to bank in a straight line."]] + roads_b],
 		["Amenities", amen_b],
 		["Attractions", attr_b],
@@ -939,6 +940,8 @@ func _update_info() -> void:
 		for line: String in obj.lines():
 			if line != "":
 				_text(body, line)
+		if obj is Helicopter:
+			_fly_button(body, obj as Helicopter)
 	elif obj is Building:
 		_fill_building(body, obj as Building)
 	elif obj is FencePart:
@@ -947,6 +950,22 @@ func _update_info() -> void:
 		var boost := Player.boost_left(obj)
 		if boost > 0.0:
 			_text(body, "Spurred on by a word from you: working %d%% faster for %s" % [roundi((Player.BOOST - 1.0) * 100.0), _park_hours(boost)], GOOD)
+
+
+## "Fly it yourself" on a helicopter or its Helipad.
+func _fly_button(body: VBoxContainer, h: Helicopter) -> void:
+	if h.pilot != null:
+		return
+	var fly := func() -> void:
+		if not is_instance_valid(h) or not h.can_board():
+			return
+		if not rig.walking():
+			rig.cycle_mode()
+		Game.player.board_heli(h)
+	var b := _button(body, "Fly it yourself", fly, "Take the controls for a look at the park from above. The pilot takes over if an emergency comes in.")
+	b.disabled = not h.can_board()
+	if b.disabled:
+		b.tooltip_text = "It is out on a call: wait until it is back on its pad."
 
 
 func _fill_visitor(body: VBoxContainer, v: Visitor) -> void:
@@ -1106,6 +1125,11 @@ func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 func _fill_building(body: VBoxContainer, b: Building) -> void:
 	_info_title.text = b.display_name()
 	_text(body, String(b.data["desc"]), DIM)
+	if b.data.get("kind", "") == "helipad" and Game.medical != null:
+		for h in Game.medical.helis:
+			if h.home == b:
+				_text(body, h.status)
+				_fly_button(body, h)
 	if Game.staff.pays(b):
 		var kind: String = b.data["kind"]
 		_text(body, "Upkeep: $%d / day. %s employed: %d of %d, $%d a day each (Staff window)." % [int(b.data.get("upkeep", 0)), Staff.role_name(kind), Game.staff.employed(kind), Game.staff.capacity(kind), Staff.wage(kind)])

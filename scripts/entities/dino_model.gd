@@ -59,6 +59,10 @@ var _glance := Vector2.ZERO       # idle look-about target (yaw, pitch)
 var _glance_t := 0.0
 var _tilt := 0.0
 var _lean := 0.0
+## How fast the animal is turning (radians a second, positive to its left),
+## set by Dinosaur each frame: it banks into the turn and its head leads.
+var turn_rate := 0.0
+var _bank := 0.0
 
 
 func build(_species: String, data: Dictionary, variant: int) -> void:
@@ -266,6 +270,9 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		_skel.set_bone_pose_scale(c, Vector3.ONE / breathe)
 	_skel.set_bone_pose_position(_body, _body_rest + Vector3(sway, -_hip * 0.45 * _crouch + bob + br * 0.01, 0))
 	var roll := s2 * 0.04 * clampf(speed_factor, 0.0, 1.5) + shift * 0.015 * idle
+	# Leaning into a turn, more the faster it goes.
+	_bank = lerpf(_bank, clampf(-turn_rate * 0.1 * clampf(speed_factor, 0.0, 2.0), -0.16, 0.16), minf(1.0, dt * 4.0))
+	roll += _bank
 	var hips_yaw := cos(_phase) * (0.05 if _biped else 0.025) * clampf(speed_factor, 0.0, 1.5)
 	_turn(_body, Quaternion.from_euler(Vector3(body_pitch, hips_yaw, roll)))
 	# Head: graze, sleep, roar or look about.
@@ -308,6 +315,9 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		if absf(look_yaw) < 0.01 and not moving:
 			want_yaw = _glance.x
 			want_pitch += _glance.y
+		elif absf(look_yaw) < 0.01:
+			# Walking: it looks where it is turning to before the body gets there.
+			want_yaw = clampf(turn_rate * 0.45, -0.5, 0.5)
 	if _contact > 0.0:
 		_contact = maxf(0.0, _contact - dt)
 		if not sleeping:

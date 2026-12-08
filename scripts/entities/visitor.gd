@@ -25,6 +25,8 @@ const BUS_CELL := 0.2
 const BUS_STOP_COST := 4.5
 ## Planned and actual bus trips (wait + ride, in walking cells), for --disperse.
 static var bus_log: Array[Vector2] = []
+## How quickly the drawn guest catches up with the simulated one (1 / seconds).
+const LAG := 7.0
 const RUN_SPEED := 3.8
 const VIEW_RANGE := 40.0
 const MAX_NIGHTS := 5
@@ -65,9 +67,21 @@ var scale_factor := 1.0
 var body_scale: Vector3:
 	get: return Vector3(profile.frame, 1.0, profile.frame) * scale_factor
 var hidden := false      # riding a vehicle or indoors at the resort
-var bob := 0.0           # walking bounce, read by the renderer
+var bob := 0.0           # unused (the shader bobs the body); kept for old callers
 var stride := 0.0        # how far the legs swing (radians), read by the renderer
 var walk_phase := 0.0
+## Where and which way the guest is drawn: `position` and `rotation.y` are
+## where the simulation has them (on the route line, turning on the spot at
+## each cell); these follow a moment behind, rounding the corners, turning
+## over a few steps and standing clear of other guests (`push_to`, set by
+## ParkSim._separate). The legs are driven by how far `draw_pos` really moved
+## (`_present`), so a guest who moves always walks.
+var draw_pos := Vector3.ZERO
+var draw_yaw := 0.0
+var push_to := Vector2.ZERO
+var _push := Vector2.ZERO
+var _drawn := false
+var _pace := 0.0         # smoothed speed of draw_pos, metres a second
 ## Colours: Person palette indices (shirt, trousers, skin, hair).
 var look: Vector4i:
 	get: return profile.look
@@ -272,6 +286,11 @@ func _process(delta: float) -> void:
 	var dt := Game.sim_dt(delta)
 	if dt <= 0.0 or dead:
 		return
+	_simulate(dt)
+	_present(dt)
+
+
+func _simulate(dt: float) -> void:
 	time_in_park += dt
 	# Once they have set off for the exit their visit is over as far as needs go:
 	# a long walk back to the gate must not turn a good day into a hungry one.
@@ -303,7 +322,6 @@ func _process(delta: float) -> void:
 		return
 	if is_follower():
 		_follow(dt)
-		_animate(dt, _follow_moving)
 		return
 	match state:
 		S.PAUSE, S.USE:
@@ -328,18 +346,45 @@ func _process(delta: float) -> void:
 				_give_up_bus()
 		_:
 			_move(dt)
-	_animate(dt, state == S.WALK or state == S.LEAVE or state == S.FLEE)
 
 
-func _animate(dt: float, moving: bool) -> void:
-	if moving:
-		var fleeing := state == S.FLEE
-		_phase += dt * (_speed * (5.2 if fleeing else 4.6))
-		bob = absf(cos(_phase)) * (0.05 if fleeing else 0.025)
-		stride = 0.62 if fleeing else (0.34 if age_group == "Senior" else 0.42)
-	else:
-		bob = 0.0
+## Moves what is drawn after what was simulated, and walks the legs by the
+## distance covered. Nothing here feeds back into the simulation.
+func _present(dt: float) -> void:
+	if hidden:
+		_drawn = false
 		stride = 0.0
+		return
+	var p := position
+	if not _drawn or Vector2(p.x - draw_pos.x, p.z - draw_pos.z).length_squared() > 9.0:
+		# New here, or just off a bus or out of a building.
+		_drawn = true
+		draw_pos = p
+		draw_yaw = rotation.y
+		_push = Vector2.ZERO
+		_pace = 0.0
+		stride = 0.0
+		return
+	_push = _push.lerp(push_to, 1.0 - exp(-dt * 3.0))
+	var k := 1.0 - exp(-dt * LAG)
+	var dx := (p.x + _push.x - draw_pos.x) * k
+	var dz := (p.z + _push.y - draw_pos.z) * k
+	draw_pos.x += dx
+	draw_pos.z += dz
+	draw_pos.y = p.y
+	var dist := sqrt(dx * dx + dz * dz)
+	_pace = lerpf(_pace, dist / dt, 1.0 - exp(-dt * 8.0))
+	# Leg lengths: a child takes more, shorter steps over the same ground.
+	var pace := _pace / scale_factor
+	if pace < 0.1 or rotation.x != 0.0:
+		stride = move_toward(stride, 0.0, dt * 2.5)
+		draw_yaw = lerp_angle(draw_yaw, rotation.y, 1.0 - exp(-dt * 5.0))
+	else:
+		var want := Gait.swing(pace) * (0.86 if age_group == "Senior" else 1.0)
+		stride = move_toward(stride, want, dt * 2.5)
+		if dist > 0.0005:
+			draw_yaw = lerp_angle(draw_yaw, atan2(dx, dz), 1.0 - exp(-dt * 9.0))
+	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
 	walk_phase = _phase
 
 
@@ -359,18 +404,24 @@ func _follow(dt: float) -> void:
 	if hidden:
 		position = lead.position
 		return
-	var tgt := lead.position + party.slot(self).rotated(Vector3.UP, lead.rotation.y)
+	# Their place beside the leader turns with the way the leader is drawn
+	# facing (which comes round gradually), not with the route's square corners.
+	var tgt := lead.position + party.slot(self).rotated(Vector3.UP, lead.draw_yaw if lead._drawn else lead.rotation.y)
 	var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
 	var dist := to.length()
 	if dist > 10.0:
 		# Just off a bus or out of a building: rejoin at once.
 		position = tgt
-	elif dist > 0.12:
-		var speed := RUN_SPEED if state == S.FLEE else _speed * (1.3 if dist > 1.0 else 1.0)
+	elif dist > 0.06:
+		# The further behind, the faster: they settle into the leader's pace a
+		# short step back instead of stopping and starting.
+		var top := RUN_SPEED if state == S.FLEE else maxf(_speed, lead._speed) * 1.45
+		var speed := minf(top, dist * 3.2)
 		position += to / dist * minf(dist, speed * dt)
-		rotation.y = atan2(to.x, to.z)
-		_follow_moving = dist > 0.25
-	else:
+		if dist > 0.2:
+			rotation.y = atan2(to.x, to.z)
+		_follow_moving = speed > 0.2
+	if not _follow_moving:
 		rotation.y = lerp_angle(rotation.y, lead.rotation.y, minf(1.0, dt * 4.0))
 	position.y = Game.map.ground_y(position.x, position.z)
 
@@ -1616,7 +1667,6 @@ func _process_down(dt: float) -> void:
 			# Helped along to the clinic.
 			rotation.x = 0.0
 			_move(dt)
-			_animate(dt, true)
 			return
 		S.USE:
 			_wait -= dt
@@ -1634,7 +1684,6 @@ func _process_down(dt: float) -> void:
 			state = S.DOWN
 			rotation.x = -1.45
 			Game.medical.redispatch(self)
-	_animate(dt, false)
 
 
 ## Treated and well enough to carry on with their day.
@@ -1743,7 +1792,6 @@ func _stand_by(dt: float) -> bool:
 		position += to / dist * minf(dist - 1.5, _speed * dt)
 		rotation.y = atan2(to.x, to.z)
 		position.y = Game.map.ground_y(position.x, position.z)
-	_animate(dt, moving)
 	return true
 
 

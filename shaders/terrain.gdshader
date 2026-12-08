@@ -168,7 +168,29 @@ void fragment() {
 				rough = 0.62;
 			} else {
 				rough = 0.68;
-				if (r.z > 0.5) {
+				if (other > 14.5) {
+					// Part of a two-lane road with no line of its own.
+				} else if (other > 0.5) {
+					// A cell the centre line of a wide road runs along or through
+					// (Terrain._lane_marks): half the dashed line on the side two
+					// lanes share, or the whole line through a middle cell.
+					float dl = 1.0;
+					float al = 0.0;
+					bool mid = abs(other - 3.0) < 0.5 || abs(other - 12.0) < 0.5;
+					if (abs(other - 3.0) < 0.5) { dl = abs(f.x - 0.5); al = f.y; }
+					else if (mid) { dl = abs(f.y - 0.5); al = f.x; }
+					else if (has(other, 1.0)) { dl = f.x; al = f.y; }
+					else if (has(other, 2.0)) { dl = 1.0 - f.x; al = f.y; }
+					else if (has(other, 4.0)) { dl = f.y; al = f.x; }
+					else { dl = 1.0 - f.y; al = f.x; }
+					// (The middle cell of a three-cell road is straddled by both
+					// lanes: no wheel tracks of its own.)
+					float track = mid ? 0.0 : 1.0 - smoothstep(0.05, 0.12, abs(abs(dl - 0.5) - 0.22));
+					c *= 1.0 - 0.18 * track;
+					float line = 1.0 - smoothstep(0.04, 0.04 + aa * 2.0, dl);
+					float dash = step(abs(al - 0.5), 0.28);
+					c = mix(c, vec3(0.93, 0.78, 0.28), line * dash);
+				} else if (r.z > 0.5) {
 					// Two darker wheel tracks, then a dashed centre line
 					// (a dash through the middle of each cell).
 					float track = 1.0 - smoothstep(0.05, 0.12, abs(abs(r.x) - 0.22));

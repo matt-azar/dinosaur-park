@@ -23,6 +23,9 @@ var _timer := 0.0
 var _repath := 0.0
 var _parked := false
 var _sound := false
+var _drove := false
+## Steering, speed, lanes and looking out for others: see Drive.
+var drive: Drive
 
 static var _mesh: ArrayMesh
 
@@ -36,6 +39,13 @@ func setup(clinic: Building) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mesh
 	add_child(mi)
+	drive = Drive.new(self)
+	drive.wheelbase = 1.9
+	drive.track = 1.3
+	drive.length = 3.0
+	drive.width = 1.5
+	drive.accel = 6.0
+	drive.offroad_factor = OFFROAD_FACTOR
 	position = Game.map.cell_center(_park_cell())
 
 
@@ -61,6 +71,7 @@ func assign(c: Dictionary) -> void:
 
 ## Called before it is removed (its clinic was demolished).
 func dismiss() -> void:
+	drive.retire()
 	if cargo != null and is_instance_valid(cargo) and not cargo.dead:
 		cargo.to_hospital(false)
 	cargo = null
@@ -77,6 +88,10 @@ func _process(delta: float) -> void:
 		return
 	var moving := not _route.is_empty()
 	_work(dt)
+	if not _drove:
+		drive.idle(dt)
+		_heading = drive.heading
+	_drove = false
 	position.y = Game.map.ground_y(position.x, position.z)
 	rotation.y = _heading
 	if cargo != null and is_instance_valid(cargo):
@@ -121,6 +136,7 @@ func _work(dt: float) -> void:
 				if not _go_to(Game.map.world_to_cell(v.position)):
 					# Nowhere to drive to: the paramedic runs the rest of the way.
 					position = Vector3(v.position.x, position.y, v.position.z) + Vector3(2.0, 0, 0)
+					drive.halt()
 			_drive(dt, SPEED)
 		"treat":
 			status = "Treating %s" % v.display_name
@@ -168,26 +184,13 @@ func _go_to(c: Vector2i) -> bool:
 	return not _route.is_empty()
 
 
-## Advances along the route. True when it is finished.
+## Advances along the route. True when it is finished. Drives like the other
+## vehicles (see Drive): arcs through corners, its own lane, room for others.
 func _drive(dt: float, speed: float) -> bool:
-	if not Game.map.is_road(cell()):
-		speed *= OFFROAD_FACTOR
-	var budget := speed * dt
-	while budget > 0.0 and not _route.is_empty():
-		var tgt := _route[0]
-		var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
-		var dist := to.length()
-		if dist <= budget:
-			position.x = tgt.x
-			position.z = tgt.z
-			budget -= dist
-			_route.pop_front()
-		else:
-			position += to / dist * budget
-			var diff := wrapf(atan2(to.x, to.z) - _heading, -PI, PI)
-			_heading += clampf(diff, -6.0 * dt, 6.0 * dt)
-			budget = 0.0
-	return _route.is_empty()
+	var done := drive.drive(_route, dt, speed)
+	_heading = drive.heading
+	_drove = true
+	return done
 
 
 ## A small white rapid-response buggy: a green band, the first-aid cross on the

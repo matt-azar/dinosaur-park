@@ -38,6 +38,10 @@ func _process(delta: float) -> void:
 		_med_test()
 	if _args.has("hotkeytest"):
 		_hotkey_test()
+	if _args.has("flytest"):
+		_fly_test()
+	if _args.has("fly"):
+		_fly_look()
 	if _args.has("partytest") and _frame == 20:
 		_party_test()
 	if _args.has("migratetest") and _frame == 20:
@@ -278,7 +282,7 @@ func _reach_report() -> void:
 # --- Medical (--medtest, with --demo) ------------------------------------------------
 # 1. A guest collapses with no clinic or helipad: nobody comes, they leave with
 #    "no_help" and the rating advice says to build a clinic.
-# 2. With a First Aid Clinic and an Emergency Helipad: a minor case beside the
+# 2. With a First Aid Clinic and a Helipad: a minor case beside the
 #    clinic is helped in on foot, one along the street gets the paramedic, and a
 #    critical one far out on the island is flown in by the air ambulance.
 # 3. A dinosaur loose by the paths: the helicopter flies out and darts it.
@@ -400,6 +404,142 @@ func _med_test() -> void:
 					"PASS" if ok else "FAIL", s["no_help"], s["advice"], s["lost"], s["walked"], s["medic"], s["heli"], s["up1"], s["up2"], s["flown"], s["secs3"],
 					s["max_alt"], d.display_name, d.loose, darted, (_frame - int(s["t0"])) / 60.0 * Game.speed])
 				get_tree().quit()
+
+
+# --- Flying the helicopter (--flytest, with --demo) -----------------------------------
+# The owner boards the helicopter on its Helipad, climbs, flies forward and is
+# kept clear of the ground; an emergency far away takes it over with the owner
+# aboard and hands it back; out on open ground (the pilot flies it home); aboard
+# again and back to the strategy view in mid-air.
+
+var _fly := {}
+
+
+func _fly_test() -> void:
+	var s := _fly
+	var med := Game.medical
+	var pl := Game.player
+	var rig: CameraRig = main.rig
+	if _frame == 20:
+		Game.research.unlock_all()
+		s["name"] = String(Game.BUILDINGS["helipad"]["name"]) == "Helipad"
+		s["pad"] = BuildTool.spawn_building("helipad", main._dry_spot(0, 5, 0, 5, 1.0))
+		main._place_with_road("first_aid", Vector2i(Game.map_cells / 2 - 3, 18), true)
+		s["stage"] = 1
+		s["t0"] = _frame
+		return
+	if not s.has("stage") or med.helis.is_empty():
+		return
+	var h: Helicopter = med.helis[0]
+	var alt := h.position.y - h._floor(h.position.x, h.position.z)
+	var since := _frame - int(s["t0"])
+	match int(s["stage"]):
+		1:
+			if since < 60:
+				return
+			s["could"] = h.can_board()
+			rig.cycle_mode()
+			pl.place_near(h.position)
+			pl.position = h.position + Vector3(3.5, 0, 0)
+			pl.heading = -PI / 2
+			s["prompt"] = String(pl.target().get("prompt", "")) == "E: fly the helicopter"
+			pl.interact()
+			s["aboard"] = pl.busy == "fly" and h.pilot == pl and not h.can_board()
+			h.test_input = Vector3(0, 0, 1)
+			_next_fly(2)
+		2:
+			if alt < 30.0 and since < 900:
+				return
+			s["climbed"] = alt >= 30.0
+			s["from"] = h.position
+			h.test_input = Vector3(1, 0.15, 0)
+			s["low"] = INF
+			_next_fly(3)
+		3:
+			s["low"] = minf(float(s["low"]), alt)
+			if since == 200:
+				h.test_input = Vector3(1, 0, -1)   # hold it down: the ground and the trees must keep it up
+			if since < 500:
+				return
+			var from: Vector3 = s["from"]
+			s["flew"] = Vector2(h.position.x - from.x, h.position.z - from.z).length()
+			s["with"] = pl.position.distance_to(h.position) < 0.1 and rig.camera.position.distance_to(h.position) < 60.0
+			h.test_input = Vector3.ZERO
+			# A guest collapses far away: the pilot takes over.
+			var g := _spawn_guest_at(Game.map.nearest_walkable(Game.map.world_to_cell(Game.map.cell_center(main.LANDING)) + Vector2i(0, 120), 20))
+			g.collapse("heart")
+			s["g"] = g
+			_next_fly(4)
+		4:
+			if since == 30:
+				s["call"] = h.on_call() and pl.busy == "fly" and med.case_of(s["g"]).get("by") == h
+			if since < 30 or (h.on_call() and since < 8000):
+				return
+			s["back"] = not h.on_call() and h.pilot == pl and med.flown >= 1
+			s["secs"] = since / 60.0
+			h.test_input = Vector3(0, 0, -1)
+			_next_fly(5)
+		5:
+			if not h.can_alight() and since < 900:
+				return
+			s["down"] = h.can_alight()
+			pl.interact()
+			var c := Game.map.world_to_cell(pl.position)
+			s["out"] = pl.busy == "" and h.pilot == null and Game.map.is_walkable(c)
+			_next_fly(6)
+		6:
+			if h.phase != "parked" and since < 3000:
+				return
+			s["home"] = h.can_board()
+			pl.board_heli(h)
+			h.test_input = Vector3(0, 0, 1)
+			_next_fly(7)
+		7:
+			if since < 400:
+				return
+			s["up2"] = alt > 10.0
+			rig.cycle_mode()
+			if rig.walking():
+				rig.cycle_mode()
+			s["left"] = pl.busy == "" and h.pilot == null and not rig.walking()
+			_next_fly(8)
+		8:
+			if h.phase != "parked" and since < 3000:
+				return
+			var ok: bool = s["name"] and s["could"] and s["prompt"] and s["aboard"] and s["climbed"] and float(s["flew"]) > 150.0 and float(s["low"]) > -0.01 \
+				and s["with"] and s["call"] and s["back"] and s["down"] and s["out"] and s["home"] and s["up2"] and s["left"] and h.phase == "parked"
+			print("FLYTEST %s (named Helipad %s; boardable %s, prompt %s, aboard %s; climbed %s, flew %.0f m, lowest %.1f m over the floor, player and camera with it %s; call took it over %s, handed back %s after %.0f s; landed %s, out on foot %s, flew itself home %s; up again %s, left in the air %s, parked %s)" % [
+				"PASS" if ok else "FAIL", s["name"], s["could"], s["prompt"], s["aboard"], s["climbed"], s["flew"], s["low"], s["with"], s["call"], s["back"], s["secs"],
+				s["down"], s["out"], s["home"], s["up2"], s["left"], h.phase == "parked"])
+			get_tree().quit()
+
+
+## --fly[=first]: a Helipad, and the owner in its helicopter 35 m over the park.
+func _fly_look() -> void:
+	if _frame == 20:
+		Game.research.unlock_all()
+		BuildTool.spawn_building("helipad", main._dry_spot(0, 5, 0, 5, 1.0))
+	if _frame != 40 or Game.medical.helis.is_empty():
+		return
+	var h: Helicopter = Game.medical.helis[0]
+	var rig: CameraRig = main.rig
+	rig.cycle_mode()
+	if String(_args["fly"]) == "first":
+		rig.cycle_mode()
+	Game.player.board_heli(h)
+	var at: Vector3 = Game.map.cell_center(main.LANDING + Vector2i(-6, 4))
+	h.position = Vector3(at.x, h._ground(at.x, at.z) + 35.0, at.z)
+	h._heading = 0.25
+	h.rotation.y = 0.25
+	h.rotor = 1.0
+	h.test_input = Vector3(0.5, 0, 0)
+	rig.face_direction(Vector3(sin(0.25), 0, cos(0.25)), 0.3 if rig.mode == "third" else -0.3)
+	print("FLY helicopter at ", h.position)
+
+
+func _next_fly(stage: int) -> void:
+	_fly["stage"] = stage
+	_fly["t0"] = _frame
 
 
 # --- Hotkeys and walk mode (--hotkeytest, with --demo) -------------------------------
