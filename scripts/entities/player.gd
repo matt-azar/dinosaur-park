@@ -1,7 +1,7 @@
 class_name Player
 extends Node3D
 ## The park's owner on foot (walk mode: Tab). Walks the park with WASD (R
-## switches to running and back, Shift runs while held), bumping into buildings, fences and open water on the grid (there is
+## switches to running and back, Shift runs while held), bumping into buildings and fences on the grid, wading and swimming through water (there is
 ## no physics); stands on bridge decks. E talks to the guest or staff member in
 ## front, or uses the building there: food, drinks, restrooms, seats, the
 ## safari tour, the bus, viewing platforms, towers and domes, and a night at the
@@ -15,6 +15,10 @@ extends Node3D
 
 const WALK_SPEED := 2.2
 const RUN_SPEED := 5.5
+const SWIM_SPEED := 1.3
+const SWIM_FAST := 2.0      # with Shift or running on
+## Water deeper than this is swum, shallower is waded (metres).
+const SWIM_DEPTH := 1.15
 const REACH := 3.0          # how far E reaches, metres
 const EYE := 1.65
 const BOOST := 1.3
@@ -27,6 +31,10 @@ var energy := 1.0
 ## What they are doing instead of walking: "", "sit", "ride", "bus_wait", "view", "sleep".
 ## Walking along a road under the footbridge that crosses it (not up on its deck).
 var under_deck := false
+## In water too deep to stand in: they swim (see `_wet`). 0..1, eased, for the pose.
+var swimming := false
+var _swim := 0.0
+var _splash_t := 0.0
 var busy := ""
 var riding: Vehicle = null
 var balloon: Balloon = null
@@ -98,6 +106,10 @@ func eye() -> Vector3:
 		return balloon.eye()
 	if busy == "view" and view_eye != Vector3.INF:
 		return view_eye
+	if _swim > 0.0:
+		# The head leads, just above the water.
+		var fwd := Vector3(sin(heading), 0, cos(heading))
+		return position + fwd * (1.5 * _swim) + Vector3(0, lerpf(EYE, 0.55, _swim), 0)
 	return position + Vector3(0, EYE, 0)
 
 
@@ -162,7 +174,13 @@ func _process(delta: float) -> void:
 		if not Game.map.is_over(Game.map.world_to_cell(position)):
 			under_deck = false
 		position.y = Game.terrain.height_at(position.x, position.z) if under_deck else Game.map.ground_y(position.x, position.z)
+		_wet(delta)
+	else:
+		swimming = false
+		_swim = 0.0
 	rotation.y = heading
+	# Swimming: stretched out forward along the surface.
+	rotation.x = _swim * 1.25
 	# Legs by the ground really covered: walking and running differ, and the
 	# stride stops when a wall does (see Gait).
 	if busy == "" or busy == "inside":
@@ -199,7 +217,41 @@ func _walk(delta: float) -> void:
 	if input == Vector2.ZERO:
 		return
 	var speed := RUN_SPEED if running() else WALK_SPEED
+	var deep := water_depth()
+	if swimming:
+		speed = SWIM_FAST if running() else SWIM_SPEED
+	elif deep > 0.3:
+		# Wading: slower the deeper it gets.
+		speed = minf(speed, lerpf(WALK_SPEED, SWIM_SPEED, clampf(deep / SWIM_DEPTH, 0.0, 1.0)))
 	move(input.normalized(), speed * delta)
+
+
+## How deep the water is where they are (0 on land, on a bridge or indoors).
+func water_depth() -> float:
+	if inside != null or under_deck:
+		return 0.0
+	var c := Game.map.world_to_cell(position)
+	if not Game.map.is_water(c) or Game.map.is_bridge(c):
+		return 0.0
+	return maxf(0.0, Game.WATER_LEVEL - Game.terrain.height_at(position.x, position.z))
+
+
+## Wading and swimming: in water over SWIM_DEPTH they float at the surface
+## and swim; in the shallows they walk on the bed.
+func _wet(delta: float) -> void:
+	var deep := water_depth()
+	swimming = deep > SWIM_DEPTH
+	_swim = move_toward(_swim, 1.0 if swimming else 0.0, delta * 2.5)
+	if deep <= 0.0:
+		return
+	if swimming or _swim > 0.0:
+		# Shoulders at the surface standing; lying along it once stretched out.
+		var afloat := Game.WATER_LEVEL - lerpf(SWIM_DEPTH, 0.28, _swim)
+		position.y = maxf(position.y, afloat)
+	_splash_t -= delta
+	if moving and _splash_t <= 0.0 and Game.fx != null:
+		_splash_t = 0.5 if swimming else 0.7
+		Game.fx.splash(Vector3(position.x, Game.WATER_LEVEL, position.z), 0.35)
 
 
 func running() -> bool:
@@ -253,7 +305,8 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 		return true
 	if not map.in_bounds(cb) or map.building_at(cb) != null:
 		return false
-	if map.is_water(cb) and not map.is_bridge(cb):
+	# Open water is waded and swum; a bridge is not climbed onto from the water.
+	if map.is_water(ca) and not map.is_bridge(ca) and map.is_bridge(cb):
 		return false
 	# Off the side of a bridge into the water is caught above; onto one from
 	# the side is not allowed either (decks have rails).

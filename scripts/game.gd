@@ -70,7 +70,7 @@ const SPECIES := {
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"hunger_rate": 1.0 / 300.0, "thirst_rate": 1.0 / 260.0,
 		"health": 300.0, "attack": 0.0, "defence": 0.0,
-		"space": 50, "social": Vector2i(2, 8), "forest": 0.25, "aggression": 0.1,
+		"space": 50, "social": Vector2i(2, 8), "forest": 0.25, "aggression": 0.1, "wade": 0.14,
 		"desc": "A gentle duck-billed herd animal. Easy to keep, likes company and some tree cover.",
 	},
 	"deinonychus": {
@@ -120,7 +120,7 @@ const SPECIES := {
 		"walk_speed": 2.0, "run_speed": 3.5,
 		"hunger_rate": 1.0 / 240.0, "thirst_rate": 1.0 / 240.0,
 		"health": 900.0, "attack": 0.0, "defence": 18.0,
-		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15, "security": 1,
+		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15, "security": 1, "wade": 0.12,
 		"desc": "A towering giant and a huge draw for guests. Needs lots of room and food, and high-security fences: it leans straight through ordinary ones.",
 	},
 	"spinosaurus": {
@@ -130,8 +130,8 @@ const SPECIES := {
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"hunger_rate": 1.0 / 340.0, "thirst_rate": 1.0 / 220.0,
 		"health": 420.0, "attack": 60.0, "defence": 0.0,
-		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true, "security": 1,
-		"desc": "A sail-backed giant from the river deltas, longer than any other hunter. Swims and catches fish. Needs at least 192 m² of enclosed swimming water. Needs high-security fences.",
+		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true, "aquatic": true, "security": 1,
+		"desc": "A sail-backed giant from the river deltas, longer than any other hunter. Semi-aquatic: it swims, catches fish and spends much of the day in the water. Needs at least 192 m² of enclosed swimming water and is happiest with 480 m² or more. Needs high-security fences.",
 	},
 	"tyrannosaurus": {
 		"name": "Tyrannosaurus", "diet": "carnivore", "model": "tyrannosaur",

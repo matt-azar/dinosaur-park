@@ -169,7 +169,7 @@ func rebuild_all() -> void:
 			var v := z * n1 + x
 			var w := 1 if hs[v] + hs[v + 1] + hs[v + n1] + hs[v + n1 + 1] < wl4 else 0
 			water[i] = w
-			walk[i] = 1 if w == 0 and bld[i] == null else 0
+			walk[i] = 1 if (w == 0 or bridge[i] & 3 == BRIDGE_TRACK) and bld[i] == null else 0
 			vis[i] = 1 if path[i] == 1 and bld[i] == null and (w == 0 or bridge[i] & 3 == BRIDGE_FOOT) else 0
 			if bridge[i] & BRIDGE_OVER != 0 and road[i] == 0:
 				walk[i] = 0   # a ramp stands here
@@ -738,7 +738,9 @@ func is_walkable(c: Vector2i) -> bool:
 	if not in_bounds(c):
 		return false
 	var i := idx_v(c)
-	return water[i] == 0 and bld[i] == null and not (bridge[i] & BRIDGE_OVER != 0 and road[i] == 0)
+	var b := bridge[i]
+	# The deck of a tour track bridge is open ground to them, like the track.
+	return (water[i] == 0 or b & 3 == BRIDGE_TRACK) and bld[i] == null and not (b & BRIDGE_OVER != 0 and road[i] == 0)
 
 
 ## Visitors can stand here.
@@ -1973,7 +1975,7 @@ func ensure_regions() -> void:
 	var walk := PackedByteArray()
 	walk.resize(nn)
 	for i in nn:
-		walk[i] = 1 if water[i] == 0 and bld[i] == null else 0
+		walk[i] = 1 if (water[i] == 0 or bridge[i] & 3 == BRIDGE_TRACK) and bld[i] == null else 0
 	region.fill(-1)
 	region_cells.clear()
 	region_public.clear()
@@ -2050,8 +2052,8 @@ func ensure_regions() -> void:
 						near_water = true
 				elif fence_kind_h[z * n + x] == FENCE_BASIC:
 					weak = true
-			if near_water:
-				shore.append(i)
+			if near_water and water[i] == 0:
+				shore.append(i)   # not from up on a bridge deck
 		region_cells[rid] = queue.slice(0, tail)
 		if tail > largest_size:
 			largest_size = tail

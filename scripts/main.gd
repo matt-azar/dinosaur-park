@@ -29,6 +29,8 @@ extends Node3D
 ##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
 ##   --mapimg=PATH       save the minimap picture of the whole island as a PNG, then quit
 ##   --bench             print how long the map-wide rebuilds take (regions, trees, fences, graphs)
+##   --wade              with --demo: every dinosaur goes into the water as soon as it can (to look at wading); prints where
+##   --swim              with --walk: the owner starts in the nearest deep water (to look at swimming); prints where
 ##   --drypen            with --demo: no pond in the predator pen (thirst warnings)
 ##   --move-entrance     with --demo: move the entrance to the west side
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research (Paleontology), engineering or menu
@@ -905,7 +907,7 @@ func _walk_test() -> void:
 			best = maxf(best, from.distance_to(pl.position))
 			pl.position = from
 		s["walked"] = best
-		# Blocked by buildings and open water.
+		# Blocked by buildings; open water can be walked into.
 		var bld: Building = null
 		for b in Game.buildings:
 			if b.type == "drinks_stand":
@@ -918,7 +920,8 @@ func _walk_test() -> void:
 			for x in range(1, map.n):
 				if wet == ParkMap.NO_CELL and map.is_water(Vector2i(x, z)) and not map.is_water(Vector2i(x - 1, z)) and not map.is_bridge(Vector2i(x, z)):
 					wet = Vector2i(x, z)
-		s["blocked_water"] = wet != ParkMap.NO_CELL and not pl.can_move(map.cell_center(wet - Vector2i(1, 0)), map.cell_center(wet))
+		# Water is no wall: the owner wades in and swims.
+		s["blocked_water"] = wet != ParkMap.NO_CELL and pl.can_move(map.cell_center(wet - Vector2i(1, 0)), map.cell_center(wet))
 		# A drink at the stand.
 		var front := map.access_cells(bld, "visitor")
 		pl.position = map.cell_center(front[0])
@@ -965,7 +968,7 @@ func _walk_test() -> void:
 			var orbit: bool = rig.mode == "orbit" and build_tool.is_processing()
 			var ok: bool = s["cursor"] and s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["blocked_building"] and s["blocked_water"] \
 				and s["drank"] and String(s["talk"]) != "" and s["selected"] and back and float(s.get("max_dist", 0.0)) > 10.0 and first and orbit and feet < 0.05
-			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s / water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [
+			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s, may enter water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [
 				"PASS" if ok else "FAIL", s["on_path"], s["walked"], s["blocked_building"], s["blocked_water"], s["drink_prompt"], s["drank"],
 				s["talk"], s["tour_prompt"], s["rode"], back, s["t"], s.get("max_dist", 0.0), feet, first, orbit])
 			Game.test_state = {}
@@ -1828,6 +1831,27 @@ func _process(delta: float) -> void:
 		_grass_test()
 	if _args.has("fenceinspect") and _frame == 20:
 		_fence_inspect_test()
+	if _args.has("swim") and _frame == 14 and Game.player != null:
+		# To look at: the walking owner starts out in the nearest deep water.
+		var here := map.world_to_cell(Game.player.position)
+		var best := ParkMap.NO_CELL
+		for dz in range(-40, 41):
+			for dx in range(-40, 41):
+				var c := here + Vector2i(dx, dz)
+				if map.is_water(c) and not map.is_bridge(c) and terrain.cell_height(c) < Game.WATER_LEVEL - 1.6 \
+						and (best == ParkMap.NO_CELL or here.distance_squared_to(c) < here.distance_squared_to(best)):
+					best = c
+		if best != ParkMap.NO_CELL:
+			Game.player.position = map.cell_center(best)
+			print("SWIM the owner is in the water at cell %s" % best)
+	if _args.has("wade") and _frame % 20 == 5:
+		# To look at: every dinosaur goes into the water as soon as it can.
+		for d in Game.dinosaurs:
+			if d.state in [Dinosaur.State.IDLE, Dinosaur.State.WANDER, Dinosaur.State.PATROL, Dinosaur.State.WATCH, Dinosaur.State.INVESTIGATE] and not d.dead:
+				d.water_habitat.cooldown = 0.0
+				if d.water_habitat.start(d) and not _args.has("wade_said"):
+					_args["wade_said"] = true
+					print("WADE %s makes for the water at cell %s" % [d.display_name, d.water_habitat.bank])
 	if _args.has("walk") and _frame == 10:
 		rig.cycle_mode()
 		if _args["walk"] == "first":
