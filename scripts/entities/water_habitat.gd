@@ -17,6 +17,8 @@ extends RefCounted
 ## happiest with LIKED.
 const REQUIRED := 48
 const LIKED := 120
+## One catch, as a share of a day's food (a Spinosaurus: 21 kg of fish).
+const CATCH := 0.3
 const WADE_REACH := 9
 const WADE_CELLS := 260
 var swims := false
@@ -165,14 +167,18 @@ func step(d: Dinosaur, dt: float) -> void:
 		d._timer -= dt
 		if d._timer <= 0.0:
 			d.thirst = maxf(0.0, d.thirst - 0.4)
-			d.hunger = maxf(0.0, d.hunger - 0.38)
+			d.ate_fish(d.food_per_day() * CATCH)
 			if Game.fx != null:
 				Game.fx.splash(Vector3(d.position.x, Game.WATER_LEVEL, d.position.z), d.size())
-			d.state = Dinosaur.State.RETURN_BANK
+			# Fishes on until it is fed or has had its share of fish (the rest is goat).
+			if d.hunger > 0.25 and d.fish_due():
+				d._timer = 2.2
+			else:
+				d.state = Dinosaur.State.RETURN_BANK
 		return
 	if path.is_empty():
 		if d.state == Dinosaur.State.SWIM and map.is_water(c):
-			if d.hunger > 0.25:
+			if d.wants_fish():
 				d.state = Dinosaur.State.FISH
 				d._timer = 2.2
 			elif _float < 0.0:

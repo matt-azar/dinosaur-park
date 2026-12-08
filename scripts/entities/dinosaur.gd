@@ -46,7 +46,10 @@ var _route_version := -1
 var _goal_cell := ParkMap.NO_CELL
 var _target = null                 # Dinosaur, Visitor or Building, depending on state
 var _browse_tree := ParkMap.NO_CELL
-var _food_kind := ""               # "feeder", "carcass" or "browse"
+var _food_kind := ""               # "feeder", "carcass", "goat" or "browse"
+## Swimmers: kilograms of fish eaten less kilograms of goat, kept within a day's food
+## either way. At or below zero it fishes for its next meal, above it hunts (half and half).
+var fish_balance := 0.0
 var _target_edge := ParkMap.NO_EDGE
 var _timer := 0.0
 var _think := 0.0
@@ -95,7 +98,7 @@ func to_dict() -> Dictionary:
 		"growth": growth, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
 		"dead": dead, "carcass": carcass, "cause": cause_of_death, "dead_time": _dead_time,
 		"routine": routine.to_dict(), "doze": _timer if state == State.DOZE else 0.0,
-		"sleep": sleep_left, "home": [home_cell.x, home_cell.y],
+		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
 	}
 
 
@@ -105,6 +108,7 @@ func load_dict(d: Dictionary) -> void:
 	rotation.y = _heading
 	hunger = float(d.get("hunger", 0.2))
 	thirst = float(d.get("thirst", 0.2))
+	fish_balance = float(d.get("fish_balance", 0.0))
 	comfort = float(d.get("comfort", 0.8))
 	health = float(d.get("health", 1.0))
 	age = float(d.get("age", 0.0))
@@ -154,6 +158,37 @@ func size() -> float:
 
 func bulk() -> float:
 	return float(data["bulk"]) * lerpf(0.4, 1.0, growth)
+
+
+## Kilograms of food it needs a day (species data `"food"`; less while growing).
+func food_per_day() -> float:
+	return float(data["food"]) * lerpf(0.25, 1.0, growth)
+
+
+## Kilograms a full stomach holds: `"meal"` days of food.
+func stomach() -> float:
+	return food_per_day() * float(data["meal"])
+
+
+func eat_kg(kg: float) -> void:
+	hunger = maxf(0.0, hunger - kg / stomach())
+
+
+## Swimmers: whether to start fishing. Like hunting, only when hungry, and
+## only when fish, not goat, is due (see `fish_balance`); a starving one
+## takes whichever it can get.
+func wants_fish() -> bool:
+	return hunger > 0.75 or (hunger > 0.5 and fish_balance <= 0.0)
+
+
+## Whether to go on fishing after a catch: until it has had its share of fish.
+func fish_due() -> bool:
+	return fish_balance < food_per_day() * 0.5 or hunger > 0.75
+
+
+func ate_fish(kg: float) -> void:
+	eat_kg(kg)
+	fish_balance = minf(fish_balance + kg, food_per_day())
 
 
 func max_health() -> float:
@@ -356,8 +391,9 @@ func remove() -> void:
 # --- Needs -------------------------------------------------------------------
 
 func _update_needs(dt: float) -> void:
-	var slow := 0.3 if state == State.SLEEP else 1.0
-	hunger = minf(1.0, hunger + float(data["hunger_rate"]) * dt * slow)
+	var slow := 0.3 if state == State.SLEEP else 1.0   # thirst only
+	# A day's food a day, asleep or not: empty after `meal` days.
+	hunger = minf(1.0, hunger + dt / (float(data["meal"]) * Game.DAY_LENGTH))
 	thirst = minf(1.0, thirst + float(data["thirst_rate"]) * dt * slow)
 	var day_dt := dt / Game.DAY_LENGTH
 	age += day_dt
@@ -568,8 +604,12 @@ func _go_eat(prefer_browse := false) -> bool:
 	var my_r := map.region_of(cell())
 	if my_r < 0:
 		return false
-	if swims() and water_habitat.start(self):
-		return true
+	# A swimmer takes half its food from the water: fish when fish is due.
+	if swims() and fish_balance <= 0.0:
+		if water_habitat.start(self):
+			return true
+		if hunger < 0.75:
+			return false
 	if is_carnivore():
 		var carc := _find_carcass(my_r)
 		if carc != null and _route_to(carc.cell()):
@@ -577,13 +617,26 @@ func _go_eat(prefer_browse := false) -> bool:
 			_food_kind = "carcass"
 			state = State.TO_FOOD
 			return true
+		if Game.livestock != null:
+			var left := Game.livestock.nearest(position, my_r, true)
+			if left != null and _route_to(left.cell()):
+				_target = left
+				_food_kind = "goat"
+				state = State.TO_FOOD
+				return true
+			var goat := _find_goat(my_r)
+			if goat != null:
+				_target = goat
+				state = State.HUNT
+				_repath = 0.0
+				return true
 	if prefer_browse and _go_browse(my_r):
 		return true
 	var best_b: Building = null
 	var best_c := Vector2i.ZERO
 	var best_d := INF
 	for b in Game.buildings:
-		if b.data.get("kind", "") != "feeder" or b.data.get("diet", "") != data["diet"]:
+		if is_carnivore() or b.data.get("kind", "") != "feeder" or b.data.get("diet", "") != data["diet"]:
 			continue
 		for c in map.access_cells(b, "dino"):
 			if map.region_of(c) != my_r:
@@ -599,6 +652,13 @@ func _go_eat(prefer_browse := false) -> bool:
 		state = State.TO_FOOD
 		return true
 	if is_carnivore():
+		# Nothing else on land: a starving swimmer fishes whatever the balance.
+		if swims() and hunger > 0.75 and water_habitat.start(self):
+			return true
+		# With a Livestock Feeder it waits for the next goat before turning on
+		# the animals it lives with, until it is nearly starving.
+		if hunger < 0.85 and Livestock.feeders_in(my_r) > 0:
+			return false
 		var prey := _find_prey(my_r)
 		if prey != null:
 			_target = prey
@@ -707,6 +767,16 @@ func _find_carcass(r: int) -> Dinosaur:
 			best_d = dist
 			best = d
 	return best
+
+
+## A live goat in the region: the one a packmate is already after, else the nearest.
+func _find_goat(r: int) -> Goat:
+	if Game.livestock == null:
+		return null
+	for d in Game.dinosaurs:
+		if d != self and d.species == species and d.state == State.HUNT and d._target is Goat and _valid_prey(d._target):
+			return d._target as Goat
+	return Game.livestock.nearest(position, r, false)
 
 
 ## Nearest living herbivore in the region that is not far too big to tackle.
@@ -896,13 +966,13 @@ func _act(dt: float) -> void:
 				state = State.IDLE
 				return
 			if _route.is_empty():
-				if cell() != _goal_cell and _food_kind != "carcass":
+				if cell() != _goal_cell and _food_kind not in ["carcass", "goat"]:
 					state = State.IDLE
 					return
 				if _food_kind == "browse" and not _can_browse():
 					state = State.IDLE
 					return
-				if _food_kind == "carcass" and _flat_dist(_target.position) > 6.0:
+				if _food_kind in ["carcass", "goat"] and _flat_dist(_target.position) > (6.0 if _food_kind == "carcass" else 2.0 + 3.4 * size()):
 					if not _route_to(_target.cell()):
 						state = State.IDLE
 					return
@@ -922,6 +992,18 @@ func _act(dt: float) -> void:
 						return
 					_target.carcass -= bite
 					hunger -= bite * 1.2
+				"goat":
+					var goat := _target as Goat
+					if goat == null or not is_instance_valid(goat) or goat.meat <= 0.0:
+						state = State.IDLE
+						_target = null
+						return
+					# A full stomach in about ten seconds, or as much as is left.
+					var kg := minf(minf(stomach() * dt / 10.0, goat.meat), hunger * stomach())
+					goat.meat -= kg
+					eat_kg(kg)
+					if swims():
+						fish_balance = maxf(fish_balance - kg, -food_per_day())
 				"feeder":
 					if not is_instance_valid(_target) or _target.is_queued_for_deletion():
 						state = State.IDLE
@@ -971,6 +1053,9 @@ func _act(dt: float) -> void:
 				if _target.dead:
 					if _target is Dinosaur:
 						_food_kind = "carcass"
+						state = State.TO_FOOD
+					elif _target is Goat:
+						_food_kind = "goat"
 						state = State.TO_FOOD
 					else:
 						hunger = maxf(0.0, hunger - 0.35)
