@@ -109,8 +109,14 @@ phonemes): keep lines to a full short sentence.
 
 ## Adding a line
 
-Add it to `lines.json` and rebuild. A guest line is found by the game from
-its exact text (what `Visitor.speech()` shows) or through
-`Speech.THOUGHT_LINES`; a manager headline through `Speech.ADVICE_LINES`;
+Another wording of an existing line needs no code: add it as `<id>_v2`,
+`<id>_v3`... (same group) and rebuild. The game finds the wordings by that
+suffix and takes turns with them (`Speech.variants`, `Speech.pick`). The text
+shown on screen is read from the index, so it is always what is spoken.
+Guest lines are made in all ten guest voices: three wordings of a line are
+about 30 clips and 0.5 MB.
+
+Add it to `lines.json` and rebuild. A guest line is chosen by `Speech.guest_id` (needs, thoughts through
+`Speech.THOUGHT_LINES`, and the topics of `Speech._context`); a manager headline through `Speech.ADVICE_LINES`;
 staff lines through `Speech.staff_lines`. `--speechtest` fails if a line has
 no clip in one of its voices.

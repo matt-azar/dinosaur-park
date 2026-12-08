@@ -904,7 +904,7 @@ func talk(who: Object, first := false, spur := true) -> bool:
 		var v := who as Visitor
 		var ids: Array[String] = []
 		if first:
-			ids.append("meet_owner")
+			ids.append(Speech.owner_line(v))
 		var line := Speech.guest_line(v)
 		if line != "":
 			ids.append(line)
@@ -920,9 +920,11 @@ func manager_says(line: String, voice := Speech.MANAGER) -> bool:
 	if not enabled or line == "" or not Settings.manager_voice:
 		return false
 	var day := Grounds.now()
+	var said := line
+	line = Speech.base(line)   # one wording of a headline counts for them all
 	if _manager_said.has(line) and day >= float(_manager_said[line]) and day - float(_manager_said[line]) < MANAGER_REPEAT_DAYS:
 		return false
-	var clip := _speech_clip(voice, line)
+	var clip := _speech_clip(voice, said)
 	if clip == null or _manager_queue.size() >= 2:
 		return false
 	_manager_said[line] = day
@@ -1271,14 +1273,20 @@ func speech_test() -> String:
 		g.position = front
 		g.hunger = 0.9
 		var before := int(stats["speech"])
+		var greeting := Speech.owner_line(g)
+		var hungry := Speech.guest_line(g)
 		pl.interact()
 		said = pl.reply
 		# First meeting: the greeting for the owner, then the hungry line waits its turn.
 		talked_first = int(stats["speech"]) == before + 1 and _speech[0].playing and _speech_who[0] == g \
-				and _speech[0].stream == _speech_clip(Speech.guest_voice(g), "meet_owner") \
-				and _speech_queue[0].size() == 1 and _speech_queue[0][0] == _speech_clip(Speech.guest_voice(g), "hungry")
+				and _speech[0].stream == _speech_clip(Speech.guest_voice(g), greeting) \
+				and _speech_queue[0].size() == 1 and _speech_queue[0][0] == _speech_clip(Speech.guest_voice(g), hungry) \
+				and Speech.base(hungry) == "hungry" and said.ends_with(Speech.text(greeting) + " " + Speech.text(hungry) + "\"")
+		# Asked again: still hungry, in other words, and the words shown are the words heard.
+		var again := Speech.guest_line(g)
 		pl.interact()
-		talked_guest = int(stats["speech"]) == before + 2 and _speech[0].stream == _speech_clip(Speech.guest_voice(g), "hungry") and _speech_queue[0].is_empty()
+		talked_guest = int(stats["speech"]) == before + 2 and _speech[0].stream == _speech_clip(Speech.guest_voice(g), again) and _speech_queue[0].is_empty() \
+				and again != hungry and Speech.base(again) == "hungry" and pl.reply.ends_with("\"%s\"" % Speech.text(again))
 		if not talked_first or not talked_guest:
 			problems.append("talking to a guest: first %s, again %s (\"%s\")" % [talked_first, talked_guest, said])
 		# Every fixed reply of Visitor.speech() is a line.
@@ -1294,8 +1302,36 @@ func speech_test() -> String:
 				g.thoughts[key] = true
 			if Speech.guest_line(g) == "" and not key.begins_with("saw:"):
 				problems.append("no line for \"%s\"" % g.speech())
-		if Speech.thought_line("saw:triceratops") != "saw_triceratops" or Speech.guest_line(g) != "saw_triceratops" or Speech.remark(g) != "saw_triceratops":
+		if Speech.thought_line("saw:triceratops") != "saw_triceratops" or Speech.remark(g) == "":
 			problems.append("remark after seeing a dinosaur is \"%s\" (line %s)" % [Speech.remark(g), Speech.guest_line(g)])
+		# Variety: every line has its wordings, each wording is a line with its own
+		# words, and a guest asked eight times says at least four different things,
+		# beginning with the newest thought.
+		for id: String in lines:
+			var list := Speech.variants(Speech.base(id))
+			if not (id in list) or list[0] != Speech.base(id):
+				problems.append("line %s is not among the wordings of %s" % [id, Speech.base(id)])
+		for id: String in ["greet", "hungry", "tour", "dirty", "saw_triceratops", "staff_thanks", "cleaner_sweep", "dave_loose", "paula_dig"]:
+			if Speech.variants(id).size() < 3:
+				problems.append("line %s has only %d wordings" % [id, Speech.variants(id).size()])
+		var heard := {}
+		var topics := {}
+		var turns := Speech.turn(g)
+		for n in 8:
+			var id := Speech.guest_id(g, n)
+			if n == 0 and Speech.base(id) != "saw_triceratops":
+				problems.append("a guest's first words are %s, not the newest thought" % id)
+			if g.speech() != Speech.text(Speech.guest_line(g)) or Speech.text(id) == "":
+				problems.append("a guest's words on screen are not the line %s" % id)
+			heard[id] = true
+			topics[Speech.base(id)] = true
+			Speech.next_turn(g)
+		Speech._turns[g.get_instance_id()] = turns
+		if heard.size() < 6 or topics.size() < 4:
+			problems.append("a guest asked 8 times says only %d things on %d subjects" % [heard.size(), topics.size()])
+		for key: String in Game.THOUGHTS:
+			if Speech.variants(Speech.thought_line(key)).size() < 3:
+				problems.append("thought %s has fewer than 3 wordings" % key)
 		g.position = front + Vector3(500, 0, 0)
 		# Staff: a cleaner or a vehicle is brought in front of the player.
 		var worker: Node3D = null
@@ -1312,12 +1348,14 @@ func speech_test() -> String:
 			worker.position = front
 			pl.boosts.erase(worker)
 			before = int(stats["speech"])
-			pl.interact()
 			var want := Speech.staff_lines(worker, true)
+			pl.interact()
 			talked_staff = int(stats["speech"]) == before + 1 and _speech_who[0] == worker \
 					and _speech[0].stream == _speech_clip(Speech.staff_voice(worker), want[0]) and _speech_queue[0].size() == 1
+			var still := Speech.staff_lines(worker, false)
 			pl.interact()
-			talked_staff = talked_staff and _speech[0].stream == _speech_clip(Speech.staff_voice(worker), "staff_still")
+			talked_staff = talked_staff and Speech.base(still[0]) == "staff_still" and _speech[0].stream == _speech_clip(Speech.staff_voice(worker), still[0]) \
+					and pl.reply.ends_with("\"%s\"" % Speech.text(still[0]))
 			if not talked_staff:
 				problems.append("talking to staff (\"%s\")" % pl.reply)
 			worker.position = home
@@ -1371,7 +1409,8 @@ func speech_test() -> String:
 		["build:cleaning", "Build another Cleaning Hut"], ["amenity:hunger", "Food"], ["medical", "First aid"], ["build:landscaping", "Build a Landscaping Shed"],
 		["build:bus", "Run a park bus"], ["research:medical", "Research Medical Care"], ["release:triceratops", "Release the hatchling"],
 		["build:lab", "Build a Fossil Lab"], ["build:hatchery", "Build a Hatchery"], ["hatch:triceratops", "Hatch a Triceratops"],
-		["dig:badlands", "Dig"], ["few_dinos", "Bring the dinosaurs closer to the guests"], ["crowding", "Crowding"], ["shelter", "Weather"], ["queue", "Queue"]]
+		["dig:badlands", "Dig"], ["start:hq", ""], ["start:fence", ""], ["start:hatchery", ""], ["start:hatch", ""], ["start:egg", ""], ["start:loose", ""],
+		["start:entrance", ""], ["start:path", ""], ["build:hq", ""], ["few_dinos", "Bring the dinosaurs closer to the guests"], ["crowding", "Crowding"], ["shelter", "Weather"], ["queue", "Queue"]]
 	var headlines := {}
 	for a: Array in advice:
 		var line := Speech.advice_line({"id": a[0], "title": a[1]})
@@ -1399,7 +1438,7 @@ func speech_test() -> String:
 		mgr._post(fee)       # a repeat: not spoken again
 		spoken = int(stats["manager"]) - before_m
 		_speech_tick(0.016)   # he starts on the first
-		var first_ok := spoken == 1 and _manager.playing and _manager.stream == _speech_clip(Speech.MANAGER, "dave_fee_high")
+		var first_ok := spoken == 1 and _manager.playing and _manager.stream == _speech_clip(Speech.MANAGER, Speech.pick("dave_fee_high", Game.day))
 		mgr._post(fence)     # another kind: waits its turn
 		var second_ok := int(stats["manager"]) - before_m == 2 and _manager_queue.size() == 1
 		Settings.manager_voice = false
@@ -1439,7 +1478,7 @@ func speech_test() -> String:
 		var before_p := int(stats["manager"])
 		paleo._post(dig)
 		_speech_tick(0.016)
-		if int(stats["manager"]) - before_p != 1 or _manager.stream != _speech_clip(Speech.PALEO, "paula_dig"):
+		if int(stats["manager"]) - before_p != 1 or _manager.stream != _speech_clip(Speech.PALEO, Speech.pick("paula_dig", Game.day)):
 			problems.append("Paula's advice was not spoken in her voice")
 		_manager.stop()
 		paleo.items = keep_items

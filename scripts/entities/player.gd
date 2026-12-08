@@ -35,6 +35,7 @@ var run_on := false
 var boosts := {}
 ## The last line someone said to them (Hud shows it for a few seconds).
 var reply := ""
+var _served := -1          # counter replies heard, so they take turns
 var reply_t := 0.0
 
 var rig: CameraRig = null
@@ -349,8 +350,9 @@ func interact() -> void:
 	var spoken_to := boosts.has(obj)   # staff: already spurred on (for the spoken line)
 	if obj is StaffWalker:
 		var w := obj as StaffWalker
-		say(w.display_name, w.status + ".")
+		say(w.display_name, Speech.staff_text(w, true, false, w.status + "."))
 		Audio.talk(w, true, false)
+		Speech.next_turn(w)
 		Game.select(w)
 	elif obj is Visitor:
 		var v := obj as Visitor
@@ -359,23 +361,33 @@ func interact() -> void:
 			for m in v.party.members:
 				if m != v and is_instance_valid(m) and not m.dead and not m.hidden:
 					m.meet_owner()
-		say(v.display_name, ("You run this place? It's wonderful to meet you! " if first else "") + v.speech())
+		say(v.display_name, (Speech.owner_text(v) + " " if first else "") + v.speech())
 		Audio.talk(v, first)
+		Speech.next_turn(v)
 		Game.select(v)
 	elif obj is Cleaner:
-		say("Cleaner", "Keeping the paths tidy. %s%s" % [(obj as Cleaner).status, _spur(obj)])
+		say("Cleaner", Speech.staff_text(obj, not spoken_to, true, "Keeping the paths tidy. %s%s" % [(obj as Cleaner).status, _spur(obj)]))
 		Audio.talk(obj, not spoken_to)
+		Speech.next_turn(obj)
 		Game.select(obj)
 	elif obj is Vehicle:
-		say("Driver", (obj as Vehicle).status + _spur(obj))
+		say("Driver", Speech.staff_text(obj, not spoken_to, true, (obj as Vehicle).status + _spur(obj)))
 		Audio.talk(obj, not spoken_to)
+		Speech.next_turn(obj)
 		Game.select(obj)
 	elif obj is Medic or obj is Helicopter:
-		say("Paramedic" if obj is Medic else "Pilot", String(obj.status) + _spur(obj))
+		say("Paramedic" if obj is Medic else "Pilot", Speech.staff_text(obj, not spoken_to, true, String(obj.status) + _spur(obj)))
 		Audio.talk(obj, not spoken_to)
+		Speech.next_turn(obj)
 		Game.select(obj)
 	elif obj is Building:
 		_use(obj as Building)
+
+
+## What the person behind a counter says: another of `lines` each time.
+func _counter(lines: Array[String]) -> String:
+	_served += 1
+	return lines[_served % lines.size()]
 
 
 ## A word of encouragement: the member of staff works faster for a while.
@@ -395,17 +407,17 @@ func _use(b: Building) -> void:
 		"hunger":
 			hunger = 0.0
 			b.customers += 1
-			say(b.display_name(), "Here you go, enjoy!")
+			say(b.display_name(), _counter(["Here you go, enjoy!", "Fresh off the grill. Enjoy!", "There you are. Mind, it's hot!", "One for the boss. On the house!"]))
 		"thirst":
 			thirst = 0.0
 			b.customers += 1
-			say(b.display_name(), "Nice and cold.")
+			say(b.display_name(), _counter(["Nice and cold.", "Ice cold, just as it should be.", "That will cool you down.", "Thirsty work, running a park. Here you go."]))
 		"meal":
 			hunger = 0.0
 			thirst = 0.0
 			energy = minf(1.0, energy + 0.3)
 			b.customers += 1
-			say(b.display_name(), "That hit the spot.")
+			say(b.display_name(), _counter(["That hit the spot.", "Our best table for the owner. Enjoy your meal!", "The chef sends his compliments.", "A proper lunch. You look like you needed it."]))
 		"bladder":
 			bladder = 0.0
 			say("You", "Much better.")
@@ -415,9 +427,9 @@ func _use(b: Building) -> void:
 			say("You", "A good place to sit and watch.")
 		"souvenir":
 			b.customers += 1
-			say(b.display_name(), "Every dinosaur in the park, in plush. Take one home!")
+			say(b.display_name(), _counter(["Every dinosaur in the park, in plush. Take one home!", "Hats, mugs, posters: something for everyone.", "The model skeletons are selling well today.", "Have a look round. The plush ones go fastest."]))
 		"museum":
-			say(b.display_name(), "Skeletons, casts and the dig-site finds: worth a look.")
+			say(b.display_name(), _counter(["Skeletons, casts and the dig-site finds: worth a look.", "Everything in here came out of our own digs.", "Mind the casts, please. They took weeks to make.", "The guests love the big skeleton in the hall."]))
 		"tour":
 			_board_tour(b)
 		"view":
@@ -435,7 +447,7 @@ func _use(b: Building) -> void:
 			_sleep_day = Game.day
 			_speed_before = Game.speed
 			Game.set_speed(4.0)
-			say(b.display_name(), "Sweet dreams. See you at breakfast.")
+			say(b.display_name(), _counter(["Sweet dreams. See you at breakfast.", "Your room is ready. Sleep well!", "Good night. We'll wake you in the morning."]))
 		_:
 			match kind:
 				"viewing":

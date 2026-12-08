@@ -361,7 +361,6 @@ func _build_speed(root: Control) -> void:
 ## [label, [[item label, tool, arg, cost, tooltip], ...]] per category.
 func _make_categories() -> Array:
 	# Buildings sorted into small groups (no flyout over seven items), by kind.
-	var shops_b: Array = []
 	var amen_b: Array = []
 	var attr_b: Array = []
 	var roads_b: Array = []
@@ -373,12 +372,13 @@ func _make_categories() -> Array:
 		if info.get("hidden", false):
 			continue
 		var entry := [info["name"], "building", key, info["cost"], info["desc"]]
+		if key == "viewing_dome":
+			# One tool places the dome's entrance and then the dome, and charges for both.
+			entry[3] = BuildTool.dome_cost()
 		match info["kind"]:
-			"shop":
-				shops_b.append(entry)
-			"rest", "decor", "shelter", "resort":
+			"shop", "rest", "decor", "shelter", "resort":
 				amen_b.append(entry)
-			"viewing", "tower", "dome", "dome_entrance", "attraction", "tour":
+			"viewing", "tower", "dome", "attraction", "tour":
 				attr_b.append(entry)
 			"bus_stop", "bus_depot":
 				roads_b.append(entry)
@@ -394,9 +394,11 @@ func _make_categories() -> Array:
 			["Lower", "lower", "", Game.COST_TERRAIN, "Hold the right button to lower the ground. Dig below sea level to make a lake for drinking."],
 			["Flatten", "flatten", "", Game.COST_TERRAIN, "Hold the right button to level the ground to where you first clicked."],
 			["Dig Pond", "pond", "", Game.COST_TERRAIN, "Hold the right button to dig below the water line. Every enclosure needs water for its dinosaurs to drink."],
-			["Causeway", "causeway", "", Game.COST_CAUSEWAY, "Right-drag a straight line across water to raise a strip of land over it: a land bridge anything can use, dinosaurs included."]]],
+			["Causeway", "causeway", "", Game.COST_CAUSEWAY, "Right-drag a straight line across water to raise a strip of land over it: a land bridge anything can use, dinosaurs included."],
+			["Trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for plant-eaters. The mouse wheel sets how many are planted at once."],
+			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, R the shape."]]],
 		["Paths", [
-			["Path", "path", "", Game.COST_PATH, "Guests only walk on paths. Connect them to the entrance."],
+			["Path", "path", "", Game.COST_PATH, "Guests only walk on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells."],
 			["Footbridge", "bridge", "foot", Game.COST_FOOTBRIDGE, "Carries a path over a lake or river, bank to bank in a straight line. Dinosaurs can't use it, so it can cross an enclosure's lake."],
 			["Fence", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
 			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
@@ -404,13 +406,11 @@ func _make_categories() -> Array:
 			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide, with room for two buses to pass: traffic keeps to the right. Rangers, mechanics and buses drive faster on roads and keep to them. They may cross paths (a crossing) and fences (a gate)."],
 			["Service Lane", "road", "lane", Game.COST_ROAD, "A single-width road for tight places. Vehicles share it and pull onto the verge to pass each other."],
 			["Road Bridge", "bridge", "road", Game.COST_ROAD_BRIDGE, "Carries a road over water, bank to bank in a straight line."]] + roads_b],
-		["Trees", [["Plant trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for plant-eaters."]]],
-		["Shops", shops_b],
 		["Amenities", amen_b],
 		["Attractions", attr_b],
 		["Operations", ops_b],
 		["Staff", staff_b],
-		["Bulldoze", [["Bulldoze", "bulldoze", "", 0, "Remove fences, buildings, trees, track and paths."]]],
+		["Bulldoze", [["Bulldoze", "bulldoze", "", 0, "Remove fences, buildings, trees, rocks, track and paths."]]],
 	]
 
 
@@ -584,7 +584,7 @@ func _build_corner_tools(root: Control) -> void:
 		"Left-click: inspect anything (with any tool). Double-click: follow it.",
 		"Right-click: use the build tool. Esc: back to inspecting.",
 		"Left-drag or WASD: pan.   Mouse wheel: zoom.",
-		"With a terrain, tree or bulldoze tool the wheel sets the brush size; Ctrl + wheel zooms.",
+		"With a terrain, tree, rock, path or bulldoze tool the wheel sets its size or width; Ctrl + wheel zooms.",
 		"Ctrl + left-drag (or middle-drag): turn and tilt.   Q / E: turn.   Z / C: tilt.",
 		"V: top-down view.   Home: reset the view.   R: rotate a building (while placing one).",
 		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.   M: map.   N: park manager.",
@@ -1155,13 +1155,13 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			_text(body, "Open, %d guests waiting" % b.queue.size() if b.tour_open else "Closed: needs tour track beside it (6+ tiles)", GOOD if b.tour_open else WARN)
 		"dome_entrance":
 			var dome := b.linked_dome()
-			_text(body, "Leads to the %s" % dome.display_name() if dome != null else "No Viewing Dome within 30 tiles: build one inside an enclosure nearby", GOOD if dome != null else WARN)
+			_text(body, "Leads to the %s" % dome.display_name() if dome != null else "No Viewing Dome within 30 tiles: pick Viewing Dome (Attractions), choose a place for a new entrance, then click a dome to join them", GOOD if dome != null else WARN)
 		"dome":
 			var linked := false
 			for o in Game.buildings:
 				if o.data.get("kind", "") == "dome_entrance" and o.linked_dome() == b:
 					linked = true
-			_text(body, "Reached by tunnel from a Dome Entrance" if linked else "No Dome Entrance within 30 tiles: build one beside a path outside the fence", GOOD if linked else WARN)
+			_text(body, "Reached by tunnel from a Dome Entrance" if linked else "No entrance within 30 tiles: pick Viewing Dome (Attractions), choose a place for an entrance beside a path, then click this dome", GOOD if linked else WARN)
 		"bus_stop":
 			var served := Game.staff.bus_route.has(b)
 			_text(body, "On the bus route, %d guests waiting" % b.queue.size() if served else "Not served: needs a path and a road beside it, a Bus Depot, and at least two stops", GOOD if served else WARN)
