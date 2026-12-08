@@ -42,6 +42,8 @@ extends Node3D
 ##   --busfit[=watch]    (with --load) puts a Bus Stop near each Bus Depot where one fits (watch: doesn't), then reports bus use
 ##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
 ##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views
+##   --interiortest      with --buildings: every building's room, staff and door (see Interior)
+##   --interior=TYPE     with --demo: start inside a building of that type (,first for first person)
 ##   --bustest           with --demo: a guest takes the bus to a far path network
 ##   --bridgetest        bridges carry guests and vehicles, not dinosaurs
 ##   --roadtest          with --demo: ranger routes keep to the service road
@@ -711,6 +713,158 @@ func _fence_inspect_test() -> void:
 			texts.append("[%s]" % (c as Button).text)
 	notes.append("inspector: %s | %s" % [hud._info_title.text, " / ".join(texts)])
 	print("FENCEINSPECT %s (%s)" % ["PASS" if ok else "FAIL", "; ".join(notes)])
+	get_tree().quit()
+
+
+## --interior=TYPE[,first][,X,Z[,YAW]] (with --demo): puts the owner inside a
+## building of that type (built beside the landing if the park has none), at
+## X, Z metres from the middle of the room, looking along YAW: for pictures.
+func _show_interior(what: String) -> void:
+	var parts := what.split(",")
+	var b: Building = null
+	for o in Game.buildings:
+		if o.type == parts[0]:
+			b = o
+	if b == null:
+		b = BuildTool.spawn_building(parts[0], _dry_spot(6, 16, 4, 12, 1.5))
+	rig.cycle_mode()
+	var k := 1
+	if parts.size() > k and parts[k] == "first":
+		rig.cycle_mode()
+		k += 1
+	Game.player.enter(b)
+	if parts.size() > k + 1:
+		Game.player.position = Game.player.inside.position + Vector3(float(parts[k]), 0, float(parts[k + 1]))
+	if parts.size() > k + 2:
+		rig.yaw = float(parts[k + 2])
+		Game.player.heading = rig.yaw + PI
+	print("INTERIOR %s: %s" % [b.type, Game.player.reply])
+
+
+## --interiortest (with --buildings): every building type has a room, an open
+## counter or is known to have no inside; in each room the owner comes in at
+## the door, can walk about without leaving it or passing through furniture,
+## finds someone to talk to who answers by name, the same person next visit,
+## and goes out again by the door to where he came in.
+func _interior_test() -> void:
+	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "viewing_platform", "viewing_tower", "viewing_dome",
+			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder",
+			"tour_station", "helipad", "balloon_field"]
+	var pl := Game.player
+	var bad: PackedStringArray = []
+	rig.cycle_mode()
+	var rooms := 0
+	for b: Building in Game.buildings.duplicate():
+		var t: String = b.type
+		if Interior.COUNTERS.has(t):
+			var name1 := Interior.staff_name(b)
+			var front := map.access_cells(b, "visitor")
+			pl.position = map.cell_center(front[0]) if not front.is_empty() else b.center() + Vector3(0, 0, b.size.y * Game.CELL * 0.5 + 1.0)
+			var sold := b.customers
+			pl.interact()
+			if b.customers != sold + 1 or not pl.reply.begins_with(name1) or Speech.text("desk_" + Interior.staff_key(b)) == "":
+				bad.append("%s: no service over the counter (%s)" % [t, pl.reply])
+			print("INTERIOR %-16s counter  %s" % [t, pl.reply])
+			continue
+		if not Interior.has_room(b):
+			if t not in OPEN_AIR:
+				bad.append("%s has no room, no counter and is not listed as open-air" % t)
+			continue
+		rooms += 1
+		var front := map.access_cells(b, "visitor")
+		var from := map.cell_center(front[0]) if not front.is_empty() else b.center() + Vector3(0, 0, b.size.y * Game.CELL * 0.5 + 1.0)
+		pl.position = from
+		var prompt := "E: " + pl._building_action(b)
+		pl._use(b)
+		if pl.busy != "inside" or pl.inside == null or not Game.indoors:
+			bad.append("%s: E at the door did not go in (%s)" % [t, prompt])
+			continue
+		var room := pl.inside
+		if not prompt.contains("go into"):
+			bad.append("%s: prompt was '%s'" % [t, prompt])
+		if not room.can_stand(pl.position):
+			bad.append("%s: came in where nobody can stand" % t)
+		if room.staff.is_empty():
+			bad.append("%s: nobody works here" % t)
+			pl.leave_building()
+			continue
+		# Walk about for a while: never out of the room or into the furniture.
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(t)
+		var covered := {}
+		for k in 1500:
+			if k % 30 == 0:
+				rig.yaw = rng.randf() * TAU
+			pl.move(Vector2(0, 1), 0.06)
+			if not room.can_stand(pl.position):
+				bad.append("%s: walked to where nobody can stand" % t)
+				break
+			covered[Vector2i(floori(pl.position.x - room.position.x), floori(pl.position.z - room.position.z))] = true
+		if covered.size() < 6:
+			bad.append("%s: could hardly move (%d square metres)" % [t, covered.size()])
+		# The camera stays indoors.
+		var head := pl.position + Vector3(0, 1.5, 0)
+		for k in 8:
+			var back := Vector3(sin(k * 0.8), 0.25, cos(k * 0.8)).normalized()
+			var q := head + back * room.camera_reach(head, back, 4.0) - room.position
+			if absf(q.x) > room.half.x or absf(q.z) > room.half.y or q.y > room.height or q.y < 0.0:
+				bad.append("%s: the camera leaves the room" % t)
+				break
+		# Everyone who works here can be reached and answers.
+		var said := ""
+		for e in room.staff:
+			var found := false
+			for k in 48:
+				var q := e.global_position + Vector3(sin(k * TAU / 16), 0, cos(k * TAU / 16)) * (1.2 + 0.5 * (k / 16))
+				if found or not room.can_stand(q):
+					continue
+				pl.position = q
+				pl.heading = atan2(e.global_position.x - q.x, e.global_position.z - q.z)
+				found = pl.target().get("obj") == e
+			if not found:
+				bad.append("%s: cannot get a word with %s" % [t, e.display_name])
+				continue
+			pl.reply = ""
+			pl.interact()
+			if not pl.reply.begins_with(e.display_name) or pl.reply.length() < e.display_name.length() + 12:
+				bad.append("%s: %s said '%s'" % [t, e.display_name, pl.reply])
+			if e == room.staff[0]:
+				said = pl.reply
+				if Speech.text("desk_" + room.key) == "":
+					bad.append("%s: no spoken line desk_%s" % [t, room.key])
+		var who := room.staff[0].display_name
+		var uses := room.uses.size()
+		# Out by the door.
+		pl.position = room.position + Vector3(0, 0, room.half.y - 0.6)
+		var out := pl.target()
+		if String(out.get("do", "")) != "leave":
+			bad.append("%s: no way out at the door (%s)" % [t, out.get("prompt", "")])
+			pl.leave_building()
+		else:
+			pl.interact()
+		if pl.busy != "" or pl.inside != null or Game.indoors or pl.position.distance_to(from) > 4.0 or map.building_at(map.world_to_cell(pl.position)) != null:
+			bad.append("%s: did not come out where he went in" % t)
+		# The same person next time.
+		pl.position = from
+		pl._use(b)
+		if pl.inside == null or pl.inside.staff.is_empty() or pl.inside.staff[0].display_name != who:
+			bad.append("%s: someone else works here on the second visit" % t)
+		if pl.inside != null:
+			pl.leave_building()
+		print("INTERIOR %-16s %-10s staff %d  uses %d  %s" % [t, room.key, room.staff.size(), uses, said])
+	# Leaving walk mode from indoors puts him back outside.
+	for b in Game.buildings:
+		if b.type == "souvenir_shop":
+			pl.enter(b)
+	rig.cycle_mode()
+	rig.cycle_mode()
+	if pl.busy != "" or Game.indoors or rig.mode != "orbit":
+		bad.append("leaving walk mode indoors left him inside")
+	if rooms < Interior.ROOMS.size():
+		bad.append("only %d of %d room types were built: run with --buildings" % [rooms, Interior.ROOMS.size()])
+	for line in bad:
+		print("INTERIORTEST problem: ", line)
+	print("INTERIORTEST %s (%d rooms)" % ["PASS" if bad.is_empty() else "FAIL", rooms])
 	get_tree().quit()
 
 
@@ -1569,6 +1723,10 @@ func _process(delta: float) -> void:
 		_view_test()
 	if _args.has("walktest"):
 		_walk_test()
+	if _args.has("interiortest") and _frame == 20:
+		_interior_test()
+	if _args.has("interior") and _frame == 10:
+		_show_interior(String(_args["interior"]))
 	if _args.has("exercisetest"):
 		_exercise_test()
 	if _args.has("balloontest"):
@@ -1814,6 +1972,13 @@ func _update_sky(delta: float) -> void:
 	away.y = 0.0
 	# (The bounce from the side away from the sun goes with the sun: a shorter vector is a weaker fill.)
 	RenderingServer.global_shader_parameter_set("fill_dir", (away.normalized() if away.length() > 0.01 else Vector3.FORWARD) * sun_k)
+	sun.visible = not Game.indoors   # (hidden, it draws no shadow maps of the park overhead)
+	if Game.indoors:
+		# Inside a building (Interior, far below the island): no sun, the even
+		# light of ceiling lamps whatever the hour, a little stronger from the door's side.
+		RenderingServer.global_shader_parameter_set("amb_sky", _lin(Color(0.8, 0.77, 0.7)) * 1.0)
+		RenderingServer.global_shader_parameter_set("amb_ground", _lin(Color(0.66, 0.62, 0.56)) * 1.0)
+		RenderingServer.global_shader_parameter_set("fill_dir", Vector3(0.3, 0.0, 0.95).normalized() * 0.5)
 	var vd := Settings.view_distance()
 	env.fog_density = 0.35 / vd * (1.0 + 4.0 * storm)
 	# Shader globals: wind picks up with the weather; cloud shadows drift over the land.
@@ -1861,7 +2026,8 @@ func _update_sky(delta: float) -> void:
 		water.set_shader_parameter("sky_col", horizon.lerp(top, 0.45))
 		water.set_shader_parameter("cloud_col", lit)
 		water.set_shader_parameter("cloud_cover", cover)
-	rain.emitting = storm > 0.25 and Game.speed > 0.0
+	rain.emitting = storm > 0.25 and Game.speed > 0.0 and not Game.indoors
+	rain.visible = not Game.indoors
 	if rain.emitting:
 		rain.position = rig.target + Vector3(0, 28, 0)
 

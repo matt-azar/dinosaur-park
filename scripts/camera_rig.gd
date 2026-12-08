@@ -48,6 +48,9 @@ var _mount: Node3D
 var _mount_yaw := 0.0
 var _raise := 0.0   # extra tilt to see the helicopter over what stands behind it
 var _orbit_target := Vector3.ZERO
+## Third person indoors with no room for the camera behind the owner: his own view, and his figure hidden.
+var close_view := false
+var _far_outside := -1.0   # the camera's reach before the owner went indoors
 
 const DRAG_START := 6.0
 
@@ -121,6 +124,11 @@ func cycle_mode() -> void:
 		_:
 			mode = "orbit"
 			follow = null
+			if player.busy == "inside":
+				player.leave_building()
+			if _far_outside > 0.0:
+				camera.far = _far_outside
+				_far_outside = -1.0
 			if player.busy == "fly":
 				player.end_flight()
 			elif player.busy == "drive":
@@ -275,11 +283,35 @@ func _walk_process() -> void:
 		_mount_yaw = angle
 	_mount = mount
 	var inside := _at_eye()
-	camera.near = 0.1 if inside else 0.3
+	var room := player.inside
+	camera.near = 0.1 if inside or room != null else 0.3
+	# In a building nothing of the park is drawn: the room is far below it.
+	if room != null:
+		if _far_outside < 0.0:
+			_far_outside = camera.far
+		camera.far = 60.0
+	elif _far_outside > 0.0:
+		camera.far = _far_outside
+		_far_outside = -1.0
 	if inside:
 		camera.position = player.eye()
 		camera.rotation = Vector3(_walk_pitch, yaw, 0)
 		return
+	if room != null:
+		# Behind the owner as far as the walls and ceiling allow.
+		var at := player.position + Vector3(0, 1.5, 0)
+		var away := _back(_walk_pitch)
+		var dist := room.camera_reach(at, away, minf(_walk_dist, 4.0))
+		# Back against a wall there is no room behind him: look through his eyes.
+		close_view = dist < 1.3
+		if close_view:
+			camera.position = player.eye()
+			camera.rotation = Vector3(-_walk_pitch, yaw, 0)
+		else:
+			camera.position = at + away * dist
+			camera.look_at(at, Vector3.UP)
+		return
+	close_view = false
 	# The helicopter or car itself, not the player's copy of where it was: that
 	# may be a frame old, and at flying speed the view would shake.
 	var head := player.position + Vector3(0, 1.5, 0)

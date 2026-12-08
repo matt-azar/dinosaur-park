@@ -184,7 +184,7 @@ func set_walking(on: bool) -> void:
 	_crosshair.visible = on and rig.mode == "first"
 	_walk_box.visible = on
 	if started:
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. F beside a vehicle: drive it yourself; E beside the helicopter on its pad: fly it.")
+		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. F beside a vehicle: drive it yourself; E beside the helicopter on its pad: fly it; E at a building: go inside.")
 
 
 func _update_walk() -> void:
@@ -197,9 +197,9 @@ func _update_walk() -> void:
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
-	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving"}
+	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
 	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
-		("Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy == "" else "",
+		("Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
 		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
 

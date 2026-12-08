@@ -599,6 +599,8 @@ var day := 1
 var day_time := 0.3          # 0..1 through the current day
 var rating := 0.0            # 0..5
 var entrance_fee := START_FEE
+## The owner is inside a building (Interior): main lights the room, not the park.
+var indoors := false
 var visitors_total := 0
 var visitor_deaths := 0
 var crowding := 0.0          # guests per path tile

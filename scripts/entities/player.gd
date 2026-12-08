@@ -6,7 +6,9 @@ extends Node3D
 ## front, or uses the building there: food, drinks, restrooms, seats, the
 ## safari tour, the bus, viewing platforms, towers and domes, and a night at the
 ## resort, and takes the controls of a helicopter standing on its Helipad
-## (busy "fly"; see Helicopter). Has light needs of their own. Nothing can hurt them.
+## (busy "fly"; see Helicopter). E at a building with a room goes in (busy
+## "inside"; see Interior): they walk about it, talk to whoever works there and
+## leave by the door. Has light needs of their own. Nothing can hurt them.
 ## A chat cheers a guest up for the rest of their visit (once each), and spurs a
 ## member of staff on: they work and drive BOOST times as fast for BOOST_TIME.
 ## CameraRig places the camera; Hud shows the needs, the prompt and replies.
@@ -32,6 +34,7 @@ var heli: Helicopter = null       # the helicopter they are flying
 var driving: Node3D = null        # the Vehicle or Medic buggy they are driving (busy "drive")
 var wait_stop: Building = null    # the bus stop they are waiting at
 var view_eye := Vector3.INF       # where they look from up a tower or in a dome
+var inside: Interior = null       # the room they are in (busy "inside")
 var heading := 0.0
 var moving := false
 ## R toggles running (Shift runs while held either way).
@@ -54,6 +57,7 @@ var _gait_rest := Vector3.ZERO
 var _busy_t := 0.0
 var _speed_before := 1.0
 var _sleep_day := -1
+var _door_cell := Vector2i.ZERO   # where they stood when they went indoors
 
 
 func _ready() -> void:
@@ -145,6 +149,12 @@ func _process(delta: float) -> void:
 				energy = 1.0
 				busy = ""
 				say("You", "Slept well. Good morning!")
+		"inside":
+			if not is_instance_valid(inside) or not is_instance_valid(inside.building) or inside.building.is_queued_for_deletion():
+				leave_building()
+			elif rig.walking():
+				_walk(delta)
+				position.y = inside.position.y
 		"":
 			if rig.walking():
 				_walk(delta)
@@ -155,13 +165,13 @@ func _process(delta: float) -> void:
 	rotation.y = heading
 	# Legs by the ground really covered: walking and running differ, and the
 	# stride stops when a wall does (see Gait).
-	if busy == "":
+	if busy == "" or busy == "inside":
 		_gait.step(delta, position, heading)
 	else:
 		_gait.step(delta, _gait_rest, heading)
 	_phase = _gait.phase
 	_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride, _look))
-	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride", "fly", "drive"]
+	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside")
 	var at_wheel := busy == "drive" and is_instance_valid(driving)
 	var show_seat := rig.mode == "third" and ((busy == "ride" and is_instance_valid(riding)) or at_wheel)
 	if show_seat:
@@ -234,6 +244,8 @@ func move(input: Vector2, dist: float) -> void:
 ## Whether a step from `a` to `b` (one axis at a time) is allowed: not into a
 ## building, open water (bridges are fine) or the map edge, not through a fence.
 func can_move(a: Vector3, b: Vector3) -> bool:
+	if inside != null:
+		return inside.can_stand(b)
 	var map := Game.map
 	var ca := map.world_to_cell(a)
 	var cb := map.world_to_cell(b)
@@ -292,6 +304,8 @@ func target() -> Dictionary:
 		if heli.can_alight():
 			return {"obj": heli, "prompt": "Space: take off     E: get out"}
 		return {"obj": heli, "prompt": "W / S: forward, back     A / D: turn     Space: climb     C: descend     Land and press E to get out"}
+	if busy == "inside" and inside != null:
+		return inside.target(position, heading)
 	if busy != "":
 		return {}
 	var fwd := Vector3(sin(heading), 0, cos(heading))
@@ -361,6 +375,8 @@ func _building_near() -> Building:
 ## What E does at a building, in words ("" if nothing).
 func _building_action(b: Building) -> String:
 	var kind: String = b.data.get("kind", "")
+	if Interior.has_room(b):
+		return "go into the %s" % b.display_name()
 	match String(b.data.get("serves", "")):
 		"hunger":
 			return "get something to eat at the %s" % b.display_name()
@@ -415,6 +431,9 @@ func interact() -> void:
 	if t.is_empty():
 		return
 	var obj: Object = t["obj"]
+	if busy == "inside":
+		_use_indoors(t)
+		return
 	var spoken_to := boosts.has(obj)   # staff: already spurred on (for the spoken line)
 	if obj is StaffWalker:
 		var w := obj as StaffWalker
@@ -470,6 +489,22 @@ func _spur(o: Object) -> String:
 func _use(b: Building) -> void:
 	var kind: String = b.data.get("kind", "")
 	var serves := String(b.data.get("serves", ""))
+	if Interior.has_room(b):
+		enter(b)
+		return
+	if Interior.COUNTERS.has(b.type) and not b.broken:
+		# Served over the counter by whoever works the stand.
+		if serves == "hunger":
+			hunger = 0.0
+		elif serves == "thirst":
+			thirst = 0.0
+		b.customers += 1
+		_served += 1
+		var id := Speech.pick("desk_" + Interior.staff_key(b), _served)
+		say(Interior.staff_name(b), Speech.text(id))
+		var ids: Array[String] = [id]
+		Audio.say(b, Speech.STAFF[0] if Interior.cast(b).male else Speech.STAFF[1], ids)
+		return
 	if b.broken and serves != "":
 		say(b.display_name(), "Sorry, closed for repairs.")
 		return
@@ -528,6 +563,87 @@ func _use(b: Building) -> void:
 					say("You", "Waiting for the bus. (Move to give up.)")
 				"shelter":
 					say("You", "Dry in here, at least.")
+
+
+# --- Indoors -----------------------------------------------------------------
+
+## In at the door of `b`: into its room (Interior), which exists only while
+## they are in it.
+func enter(b: Building) -> void:
+	cancel_busy()
+	if busy != "" or not Interior.has_room(b):
+		return
+	inside = Interior.open(b)
+	get_parent().add_child(inside)
+	_door_cell = Game.map.world_to_cell(position)
+	busy = "inside"
+	position = inside.entry()
+	heading = PI
+	rig.face_direction(Vector3.FORWARD, 0.2 if rig.mode == "third" else 0.0)
+	Game.indoors = true
+	if Game.selected != null:
+		Game.select(null)
+	var who := inside.staff[0] if not inside.staff.is_empty() else null
+	say("You", "The %s.%s" % [b.display_name(), " %s is at work here." % who.display_name if who != null else ""])
+
+
+## Out again, to where they came in (or the nearest ground if that has gone).
+func leave_building() -> void:
+	if is_instance_valid(inside):
+		inside.queue_free()
+	inside = null
+	Game.indoors = false
+	if busy == "inside":
+		busy = ""
+	var map := Game.map
+	var out := _door_cell
+	if map.building_at(out) != null or not map.is_walkable(out):
+		out = map.nearest_walkable(out, 8)
+	position = map.cell_center(out if out != ParkMap.NO_CELL else _door_cell)
+	heading += PI
+
+
+## E indoors: a word with whoever works there (and what the building sells),
+## something in the room, or the door.
+func _use_indoors(t: Dictionary) -> void:
+	var b := inside.building
+	match String(t.get("do", "")):
+		"leave":
+			leave_building()
+		"bladder":
+			bladder = 0.0
+			say("You", "Much better.")
+		"sleep":
+			leave_building()
+			busy = "sleep"
+			_sleep_day = Game.day
+			_speed_before = Game.speed
+			Game.set_speed(4.0)
+			say("You", "Up to the room, and straight to sleep.")
+		"rest":
+			energy = minf(1.0, energy + 0.5)
+			say("You", "A comfortable seat. That's better.")
+		"talk":
+			var e := t["obj"] as Employee
+			var fact := Interior.fact(b) if e == inside.staff[0] else ""
+			var line := Speech.staff_text(e, true, false, e.role + ".")
+			say(e.display_name, line + (" " + fact if fact != "" else ""))
+			Audio.talk(e, true, false)
+			Speech.next_turn(e)
+			if e == inside.staff[0] and not b.broken:
+				_served_indoors(b)
+
+
+## What the person at the counter or desk does for the owner besides talking.
+func _served_indoors(b: Building) -> void:
+	match String(b.data.get("serves", "")):
+		"meal":
+			hunger = 0.0
+			thirst = 0.0
+			energy = minf(1.0, energy + 0.3)
+			b.customers += 1
+		"souvenir":
+			b.customers += 1
 
 
 func _go_up(eye_at: Vector3, line: String) -> void:

@@ -361,6 +361,8 @@ static func staff_text(o: Object, fresh: bool, spur: bool, fallback: String) -> 
 ## A short line for what this person is doing. Unknown work keeps the old hello.
 static func _staff_hello(o: Object) -> String:
 	var s := String(o.get("status"))
+	if o is Employee:
+		return "desk_" + (o as Employee).key
 	if o is Cleaner:
 		if s == "Sweeping":
 			return "cleaner_sweep"
