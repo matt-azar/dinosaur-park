@@ -11,7 +11,7 @@ extends Node
 ##   - else the clinic's paramedic drives out (clinics within CLINIC_REACH),
 ##     treats them on the spot, and takes a critical case back to the clinic;
 ##   - else (or for a critical case, when it is quicker) the Emergency
-##     Helipad's air ambulance lands beside them and flies them to a clinic, or
+##     Helipad's helicopter lands beside them and flies them to a clinic, or
 ##     to the mainland if the park has none.
 ## Treated guests carry on (minor) or go home looked after (critical). A guest
 ## nobody reaches in time is taken away by an ambulance from the mainland, or,
@@ -139,7 +139,7 @@ func case_text(v: Visitor) -> String:
 		return ""
 	var what := String(KINDS.get(String(c["kind"]), ["was taken ill"])[0])
 	var by: Object = c["by"]
-	var help := "No help is on the way: build a First Aid Clinic nearby, or an Emergency Helipad."
+	var help := "No help is on the way: build a First Aid Clinic nearby, or a Helipad."
 	if by is Building:
 		help = "Being helped to the %s." % (by as Building).display_name()
 	elif by is Medic:
@@ -215,10 +215,10 @@ func _fail(c: Dictionary) -> void:
 	_close(c, false)
 	lost += 1
 	if String(c["kind"]) == "mauled":
-		Game.post("Nobody reached %s in time: %s died of %s injuries. A First Aid Clinic or an Emergency Helipad could have saved %s." % [v.display_name, v.he(), v.his(), v.him()], "alert")
+		Game.post("Nobody reached %s in time: %s died of %s injuries. A First Aid Clinic or a Helipad could have saved %s." % [v.display_name, v.he(), v.his(), v.him()], "alert")
 		v.die_of_wounds()
 	else:
-		Game.post("Nobody reached %s in time: an ambulance from the mainland took %s away. Build a First Aid Clinic within about %d m, or an Emergency Helipad." % [v.display_name, v.him(), roundi(CLINIC_REACH)], "alert")
+		Game.post("Nobody reached %s in time: an ambulance from the mainland took %s away. Build a First Aid Clinic within about %d m, or a Helipad." % [v.display_name, v.him(), roundi(CLINIC_REACH)], "alert")
 		v.evacuate()
 	if is_instance_valid(by) and by is Medic:
 		(by as Medic)._finish()

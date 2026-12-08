@@ -905,7 +905,7 @@ func _research_advice(out: Array[Dictionary], said: Dictionary, lost: Dictionary
 			"air_rescue":
 				if r.unlocked.has("medical") and Game.map_cells >= 256 and guests >= 120:
 					s = 1.2 + float(said.get("no_help", 0.0)) * 20.0
-					why = "An air ambulance reaches any guest in moments and darts loose dinosaurs from the air."
+					why = "A helicopter reaches any guest in moments and darts loose dinosaurs from the air."
 			_:
 				if guests >= 100:
 					s = 0.8
