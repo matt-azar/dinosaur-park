@@ -708,3 +708,41 @@ or the person shader.
 
 Noticed, not fixed: in `--demo --breach` the Allosaurus starts at hunger 0.7
 and starves on day 2 after recapture; the committed code does the same.
+
+## 9. Guest reach and the length of the day (experiment, 2026-12-07)
+
+Question: guests rarely reach the far side of a big park, even with buses.
+Would a longer day help? Measured on the user's Day 96 park (256 cells, gate
+on the west edge, five buses on one 15-stop loop, Tyrannosaurus about 220 m
+from the gate) with `--load=test --speed=8 --disperse=N`, which now prints
+`REACH` lines (per departing guest: farthest point from the gate, species
+seen, bus use; money per day and per minute of play). One run per variant,
+so differences under about 10% are noise. Day guests only unless said.
+
+| Variant | Stay (game-s) | Median farthest | Reached 250 m | Saw Tyrannosaurus | Resort guests saw it | Species seen | Bus trips a guest | Income per minute |
+|---|---|---|---|---|---|---|---|---|
+| Day 240 s (now) | 279 | 117 m | 5% | 5% | 28% | 1.58 | 0.11 | $25.3k |
+| Day 480 s | 485 | 147 m | 19% | 21% | 50% | 2.15 | 0.24 | $26.1k |
+| Day 720 s | 664 | 176 m | 32% | 33% | 55% | 2.23 | 0.32 | $21.7k |
+| Day 240 s, visits twice as long | 465 | 147 m | 19% | 21% | 40% | 2.06 | 0.24 | $26.7k |
+| Day 240 s, walking 1.5x faster | 284 | 122 m | 10% | 12% | 52% | 1.75 | 0.15 | $28.5k |
+| Day 240 s, buses skip empty stops | 274 | 108 m | 5% | 4% | 33% | 1.38 | 0.15 | $27.7k |
+| The same, and new arrivals ignore 80% of the distance to an unseen species | 280 | 112 m | 6% | 8% | 42% | 1.71 | 0.15 | $27.4k |
+
+Time in the park is what limits guests: a bus trip to the far stops takes
+about 120 game-seconds each way, most of a day guest's visit. Bus and
+destination changes alone do nothing at 240 s. Doubling the day (or the
+visit) quadruples the share who see the far star; tripling it gives less
+again and costs 14% of income per minute. The longer-day runs left daily
+costs alone, so their profit per day is not comparable; with a 600 day-guest
+ceiling (`ParkSim.MAX_VISITORS`) tickets per minute fell 32% at 480 s and
+resort and food income rose to make it up.
+
+Not done: the day is still 240 s. A full conversion to 480 s was written
+(daily costs and room rates x 2, research and growth days halved, ticket
+anchor $150, exercises re-timed, old saves converted) but stopped before it
+could be tuned or tested: a partial run on the user's park showed $36k-69k
+profit a day against $4k-16k before, so the ticket and room changes
+overshoot. It is kept as a patch outside the repository for whoever takes
+this on. Not run: 360 s, a larger walking budget, more buses, 480 s with the
+bus changes.

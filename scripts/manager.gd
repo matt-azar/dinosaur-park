@@ -69,7 +69,9 @@ var asked: Array[Dictionary] = []   # Dave.answer() results, newest last
 
 var _t := 2.0
 var _active := false
-var _peak := 0                 # most guests at once seen (since the manager started)
+var _peak := 0                 # most guests at once seen today (since the manager started)
+var _peak_before := 0          # and yesterday
+var _peak_day := -1
 var _watched := 0.0            # game-seconds at work this session (a full day before judging yesterday's profit)
 var _takings := {}             # building type -> [takings, park day, price] when last noted
 var _blocks_version := -1
@@ -93,6 +95,10 @@ func _process(delta: float) -> void:
 			changed.emit()
 	if not _active:
 		return
+	if _peak_day != Game.day:
+		_peak_before = _peak if _peak_day >= 0 else 0
+		_peak = 0
+		_peak_day = Game.day
 	_peak = maxi(_peak, Game.visitors.size())
 	_watched += dt
 	_t -= dt
@@ -724,7 +730,7 @@ func _fee(out: Array[Dictionary], said: Dictionary) -> void:
 			var v := _fee_verdict(guests, best)
 			var per_day := float(rep["rate"]) * Game.DAY_LENGTH
 			_add(out, "fee", "fee", 1, 2.0, "Raise the ticket price to $%d" % best,
-				"The park is full (%d day guests, the most it draws is %d) and only %d%% of guests find the $%d ticket dear. At $%d still only %d%% would; it costs the average guest %.2f stars of value and brings in about %s a day more." % [
+				"The park is as busy as its dinosaurs can make it (%d day guests of the %d they draw) and only %d%% of guests find the $%d ticket dear. At $%d still only %d%% would; it costs the average guest %.2f stars of value and brings in about %s a day more." % [
 					Game.day_visitors(), cap, _pct(now.x), fee, best, _pct(v.x), (now.y - v.y) * 5.0, _money_text(roundi(per_day * (best - fee)))],
 				{"do": "fee", "value": best, "label": "Set to $%d" % best}, _show(ParkMap.NO_CELL, [], "park"))
 
@@ -733,16 +739,16 @@ func _fee(out: Array[Dictionary], said: Dictionary) -> void:
 func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> void:
 	var st := Game.staff
 	var map := Game.map
-	# Cleaners: enough for the most guests the park holds, with a margin.
-	var staying := Game.visitors.size() - Game.day_visitors()
-	var most := maxi(maxi(_peak, Game.visitors.size()), int(ParkSim.report()["cap"]) + staying)
+	# Cleaners: enough for the most guests the park has had since yesterday
+	# morning, with a margin.
+	var most := maxi(maxi(_peak, _peak_before), Game.visitors.size())
 	var need := clampi(ceili((most * 1.2 - Staff.FREE_GUESTS) / float(Staff.GUESTS_PER_CLEANER)), 0, st.capacity("cleaning"))
 	var cleaners := st.employed("cleaning")
 	if st.litter_pressure > 0.0 or float(said.get("dirty", 0.0)) >= 0.1:
 		if cleaners < st.capacity("cleaning"):
 			var want := maxi(need, mini(st.capacity("cleaning"), cleaners + 2))
 			_add(out, "staff:cleaning", "staff", 2, 6.0, "Hire cleaners",
-				"Litter is building up: %d guests and your %d cleaners keep the paths clean for about %d. Hiring %d more (%s a day) covers the most guests the park draws." % [
+				"Litter is building up: %d guests and your %d cleaners keep the paths clean for about %d. Hiring %d more (%s a day) covers the busiest the park has been lately." % [
 					Game.visitors.size(), cleaners, st.cleaning_capacity(), want - cleaners, _money_text((want - cleaners) * Staff.wage("cleaning"))],
 				{"do": "employ", "kind": "cleaning", "count": want, "label": "Hire %d (%s/day)" % [want - cleaners, _money_text((want - cleaners) * Staff.wage("cleaning"))]},
 				_show(ParkMap.NO_CELL, [], "staff"))
@@ -751,10 +757,10 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 				"Litter is building up: %d guests, and all %d cleaners your huts hold keep the paths clean for about %d. Each hut adds two cleaners (%d guests more)." % [
 					Game.visitors.size(), cleaners, st.cleaning_capacity(), 2 * Staff.GUESTS_PER_CLEANER],
 				{}, _show(_busiest_cell(), _tool("cleaning_hut")))
-	elif cleaners > need + 2 and Game.day >= 2:
+	elif cleaners > need + 2 and Game.day >= 2 and _watched >= Game.DAY_LENGTH:
 		var save := (cleaners - need) * Staff.wage("cleaning")
 		_add(out, "staff:cleaning", "staff", 2 if save >= 2000 else 1, save / 1000.0, "Lay off cleaners you don't need",
-			"%d cleaners keep the paths clean for about %d guests, but the park holds at most about %d. %d would do with a margin to spare, saving %s a day in wages." % [
+			"%d cleaners keep the paths clean for about %d guests, but the most the park has had since yesterday is %d. %d would do with a margin to spare, saving %s a day in wages." % [
 				cleaners, st.cleaning_capacity(), most, need, _money_text(save)],
 			{"do": "employ", "kind": "cleaning", "count": need, "label": "Keep %d (save %s/day)" % [need, _money_text(save)]}, _show(ParkMap.NO_CELL, [], "staff"))
 	# Rangers when animals need them.

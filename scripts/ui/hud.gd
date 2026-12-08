@@ -1518,7 +1518,9 @@ func _watch_fps(delta: float) -> void:
 func guests_tooltip() -> String:
 	var r := ParkSim.report()
 	var lines: Array[String] = []
-	lines.append("Guests in the park: %d of %d allowed" % [Game.visitors.size(), r["cap"]])
+	var day_guests := Game.day_visitors()
+	lines.append("Guests in the park: %d (%d on a day ticket, %d staying at a resort)" % [Game.visitors.size(), day_guests, Game.visitors.size() - day_guests])
+	lines.append("Day guests your dinosaurs draw at once: about %d%s" % [int(r["cap"]), " (all the gate lets in at once)" if int(r["cap"]) >= ParkSim.MAX_VISITORS else ""])
 	if not ParkSim.entrance_open():
 		lines.append("No guests can arrive: build the park entrance first.")
 		return "\n".join(lines)
@@ -1536,7 +1538,7 @@ func guests_tooltip() -> String:
 	if dinos.size() > 12:
 		lines.append("  ...and %d more" % (dinos.size() - 12))
 	lines.append("")
-	lines.append("Guest cap = %d + %d per point of attraction (max %d)" % [ParkSim.BASE_CAP, int(ParkSim.CAP_PER_WOW), ParkSim.MAX_VISITORS])
+	lines.append("Day guests drawn = %d + %d per point of attraction; resort guests come on top" % [ParkSim.BASE_CAP, int(ParkSim.CAP_PER_WOW)])
 	lines.append("Arrival speed multipliers:")
 	lines.append("  Rating     x%.2f%s" % [r["rating_f"], "  (no rating yet)" if not Game.has_rating() else ""])
 	lines.append("  Ticket     x%.2f  (fair price about $%d)" % [r["price_f"], int(Game.FEE_ANCHOR)])

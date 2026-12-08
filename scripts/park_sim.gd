@@ -131,16 +131,17 @@ static func report() -> Dictionary:
 	}
 
 
-## Brings a party in at the gate: one surname (friends excepted), one home,
-## one purse (on the leader). Everyone pays the ticket.
+## Brings a party in at the gate (who they are: Party.cast): one home, one
+## purse (on the leader). Everyone pays the ticket.
 static func spawn_party(info: Dictionary) -> Party:
 	var party := Party.new()
 	party.kind = info["kind"]
-	party.surname = Visitor.LAST_NAMES[randi() % Visitor.LAST_NAMES.size()]
+	var people := Party.cast(info)
+	party.surname = people[0]["surname"]
 	var from := "Tourist" if randf() < 0.45 else "Local"
-	for age: String in info["ages"]:
+	for who in people:
 		var v := Visitor.new()
-		v.setup(Game.map.entrance_cell, Game.next_visitor_number(), age, "" if party.kind == "friends" else party.surname, from)
+		v.setup(Game.map.entrance_cell, Game.next_visitor_number(), who["age"], who["surname"], from, who["sex"])
 		v.party = party
 		party.members.append(v)
 		if party.leader == null:
