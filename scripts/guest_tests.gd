@@ -44,6 +44,8 @@ func _process(delta: float) -> void:
 		_fly_look()
 	if _args.has("drivetest"):
 		_drive_test()
+	if _args.has("jobtest") and _frame == 150:
+		_job_test()
 	if _args.has("drive") and _frame == 40:
 		_drive_look()
 	if _args.has("partytest") and _frame == 20:
@@ -475,8 +477,12 @@ func _fly_test() -> void:
 			s["g"] = g
 			_next_fly(4)
 		4:
+			if since == 20:
+				# The owner keeps the controls: the pilot only points the call out, until H.
+				s["kept"] = not h.on_call() and not h.waiting_call().is_empty() and String(pl.target().get("prompt", "")).begins_with("H:")
+				pl.hand_call()
 			if since == 30:
-				s["call"] = h.on_call() and pl.busy == "fly" and med.case_of(s["g"]).get("by") == h
+				s["call"] = bool(s["kept"]) and h.on_call() and pl.busy == "fly" and med.case_of(s["g"]).get("by") == h
 			if since < 30 or (h.on_call() and since < 8000):
 				return
 			s["back"] = not h.on_call() and h.pilot == pl and med.flown >= 1
@@ -628,6 +634,132 @@ func _drive_test() -> void:
 				"PASS" if ok else "FAIL", s["prompt"], s["idle"], s["aboard"], s["speed"], s["drove"], s["turned"], s["with"], s["dry"], s["out"], s["home"],
 				s["called"], s["warned"], s["took"], s["left"], seen, since / 60.0, med.lost])
 			get_tree().quit()
+
+
+# --- Doing the job yourself (--jobtest, with --demo) ----------------------------------
+# The owner takes each vehicle over and does its work with F: the truck mends a
+# fence, the jeep treats, darts, loads and lets out a dinosaur, the buggy treats
+# a guest and drives another to the clinic, the helicopter darts, slings and sets
+# down a dinosaur and flies a guest to the clinic. Each is charged as the crew's.
+
+func _job(v: Node3D, word: String) -> bool:
+	var a := OwnerJobs.action(v)
+	if not String(a.get("prompt", "")).contains(word) or not a.has("do"):
+		print("  JOB wanted '%s', got '%s'" % [word, a.get("prompt", "")])
+		return false
+	Game.player.take_wheel()
+	return true
+
+
+func _put(v: Node3D, p: Vector3) -> void:
+	v.position = Vector3(p.x, Game.map.ground_y(p.x, p.z), p.z)
+	if v is Vehicle or v is Medic:
+		v.drive.halt()
+
+
+func _job_test() -> void:
+	var map := Game.map
+	var med := Game.medical
+	var pl := Game.player
+	var rig: CameraRig = main.rig
+	var r := {}
+	Game.research.unlock_all()
+	var clinic: Building = main._place_with_road("first_aid", Vector2i(Game.map_cells / 2 - 3, 18), true)
+	BuildTool.spawn_building("helipad", main._dry_spot(0, 5, 0, 5, 1.0))
+	med._sync()
+	rig.cycle_mode()
+	var truck: Vehicle = null
+	var jeep := _ranger_jeep()
+	for v in Game.staff.vehicles:
+		if v.kind == "maintenance":
+			truck = v
+	# Every vehicle answers without error, whatever it is doing.
+	for v in Game.staff.vehicles:
+		OwnerJobs.action(v)
+	# Maintenance truck: a damaged fence.
+	var edge := Vector3i(-1, -1, -1)
+	for e: Vector3i in map.fences.keys() if "fences" in map else []:
+		edge = e
+		break
+	if edge.x < 0:
+		for d in Game.dinosaurs:
+			var f := map.region_fence(map.region_of(d.cell()))
+			if not f.is_empty():
+				edge = f[0]
+				break
+	map.damage_fence(edge, 1.0)
+	var money := Game.money
+	if truck != null:
+		pl.drive_vehicle(truck)
+		_put(truck, map.edge_midpoint(edge) + Vector3(2.0, 0, 2.0))
+		r["mend"] = _job(truck, "mend the fence") and not map.damaged.has(edge) and Game.money == money - Game.REPAIR_COST
+		pl.end_drive()
+	# Ranger jeep: treat, dart, load, let out at home.
+	var d: Dinosaur = null
+	for o in Game.dinosaurs:
+		if not o.dead and o.state != Dinosaur.State.SLEEP and not o.is_carnivore():
+			d = o
+			break
+	var home := d.position
+	d.sick = true
+	pl.drive_vehicle(jeep)
+	_put(jeep, d.position + Vector3(4.0, 0, 0))
+	money = Game.money
+	r["treat"] = _job(jeep, "treat") and not d.sick and Game.money == money - Game.TREAT_COST
+	r["dart"] = _job(jeep, "dart") and d.state == Dinosaur.State.SLEEP and Game.money == money - Game.TREAT_COST - Game.TRANQ_COST
+	r["load"] = _job(jeep, "load") and jeep.carrying == d and d.carried
+	_put(jeep, home + Vector3(12.0, 0, 0))
+	r["out"] = _job(jeep, "out here") and jeep.carrying == null and not d.carried and d.visible and d.position.distance_to(jeep.position) < 8.0
+	pl.end_drive()
+	# Paramedic's buggy: one guest treated where he lies, one driven to the clinic.
+	var m: Medic = med.medics[0]
+	var cc := map.world_to_cell(clinic.center())
+	var g1 := _spawn_guest_at(_path_cell_between(cc, 30.0, 60.0))
+	g1.collapse("faint")
+	pl.drive_vehicle(m)
+	_put(m, g1.position + Vector3(2.5, 0, 0))
+	var treated := med.treated
+	r["aid"] = _job(m, "treat") and g1.emergency == "" and med.treated == treated + 1
+	var g2 := _spawn_guest_at(_path_cell_between(cc, 30.0, 60.0))
+	g2.collapse("heart")
+	_put(m, g2.position + Vector3(2.5, 0, 0))
+	r["lift"] = _job(m, "aboard") and m.cargo == g2
+	_put(m, clinic.center() + Vector3(0, 0, 8.0))
+	r["clinic"] = _job(m, "hand") and m.cargo == null and g2.emergency == "" and med.treated == treated + 2
+	pl.end_drive()
+	# Helicopter: dart from the air, sling, set down; a guest flown to the clinic.
+	var h: Helicopter = med.helis[0]
+	var d2: Dinosaur = null
+	for o in Game.dinosaurs:
+		if o != d and not o.dead and o.state != Dinosaur.State.SLEEP:
+			d2 = o
+			break
+	pl.board_heli(h)
+	if pl.busy != "fly":
+		print("  JOB could not board: phase %s task %s pilot %s busy %s" % [h.phase, h.task, h.pilot, pl.busy])
+	h.rotor = 1.0
+	h.position = d2.position + Vector3(6.0, 22.0, 0)
+	r["airdart"] = _job(h, "dart") and d2.state == Dinosaur.State.SLEEP and h.darted == 1
+	h.position = d2.position + Vector3(0, Helicopter.SLING + 2.0, 0)
+	r["sling"] = _job(h, "sling") and h.sling == d2 and d2.carried
+	h.position = home + Vector3(-14.0, Helicopter.SLING + 2.0, 0)
+	r["down"] = _job(h, "down here") and h.sling == null and not d2.carried
+	var g3 := _spawn_guest_at(map.nearest_walkable(cc + Vector2i(0, 120), 20))
+	g3.collapse("heart")
+	var spot := h._landing_spot(map.world_to_cell(g3.position))
+	h.position = spot
+	h._vel = Vector3.ZERO
+	r["called"] = not h.on_call() and med.case_of(g3).get("by") == null
+	r["aboard"] = _job(h, "aboard") and h.cargo == g3 and med.case_of(g3).get("by") == h
+	h.position = h._landing_spot(cc)
+	var flown := med.flown
+	r["flown"] = _job(h, "hand") and h.cargo == null and med.flown == flown + 1 and g3.emergency == ""
+	pl.end_flight()
+	var ok := truck != null
+	for k: String in ["mend", "treat", "dart", "load", "out", "aid", "lift", "clinic", "airdart", "sling", "down", "called", "aboard", "flown"]:
+		ok = ok and bool(r.get(k, false))
+	print("JOBTEST %s %s" % ["PASS" if ok else "FAIL", r])
+	get_tree().quit()
 
 
 func _next_drive(stage: int) -> void:

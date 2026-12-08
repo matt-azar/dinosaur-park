@@ -244,6 +244,8 @@ func _walk_input(event: InputEvent) -> void:
 			player.interact()
 		elif k == KEY_F:
 			player.take_wheel()
+		elif k == KEY_H:
+			player.hand_call()
 		elif k == KEY_R:
 			player.toggle_run()
 		elif k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:

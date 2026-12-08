@@ -994,7 +994,7 @@ func _drive_button(body: VBoxContainer, v: Node3D) -> void:
 		if not rig.walking():
 			rig.cycle_mode()
 		Game.player.drive_vehicle(v)
-	_button(body, "Drive it yourself", go, "Take the wheel. The driver rides along and goes on with the job when you get out.")
+	_button(body, "Drive it yourself", go, "Take the wheel, and do its work yourself if you like (F). The driver rides along and goes on with the job when you get out.")
 
 
 ## "Fly it yourself" on a helicopter or its Helipad.
@@ -1007,7 +1007,7 @@ func _fly_button(body: VBoxContainer, h: Helicopter) -> void:
 		if not rig.walking():
 			rig.cycle_mode()
 		Game.player.board_heli(h)
-	var b := _button(body, "Fly it yourself", fly, "Take the controls for a look at the park from above. The pilot takes over if an emergency comes in.")
+	var b := _button(body, "Fly it yourself", fly, "Take the controls for a look at the park from above, or to do its work yourself (F). The pilot points out calls; H lets the pilot fly one.")
 	b.disabled = not h.can_board()
 	if b.disabled:
 		b.tooltip_text = "It is out on a call: wait until it is back on its pad."

@@ -43,6 +43,10 @@ var rotor := 0.0               # rotor speed, 0..1
 var darted := 0                # animals darted from the air, all told
 ## The owner at the controls (or riding along while the pilot answers a call).
 var pilot: Player = null
+## The owner has told the pilot to take the calls (H): Medical may assign it.
+var yields := false
+var _told := {}                # calls the pilot has pointed out to the owner
+var _tell_t := 0.0
 var _auto := false             # the pilot has taken over from the owner for a call
 var _roll := 0.0
 ## --flytest: (forward, turn, up) in place of the keys.
@@ -91,6 +95,8 @@ func can_board() -> bool:
 
 func board(pl: Player) -> void:
 	pilot = pl
+	yields = false
+	_told.clear()
 	phase = "manual"
 	_auto = false
 	_vel = Vector3.ZERO
@@ -119,8 +125,10 @@ func can_alight() -> bool:
 ## home unless it already stands on its pad.
 func leave() -> void:
 	pilot = null
+	yields = false
 	_auto = false
 	_roll = 0.0
+	OwnerJobs.resume(self)
 	var pad := _pad_spot()
 	if task.is_empty() and Vector2(pad.x - position.x, pad.z - position.z).length() < 2.5 and position.y < pad.y + 0.3:
 		position = pad
@@ -129,16 +137,53 @@ func leave() -> void:
 		phase = "return"
 
 
+## On the ground (or as low as it can get), standing still.
+func landed() -> bool:
+	return position.y <= _floor(position.x, position.z) + 0.1 and Vector2(_vel.x, _vel.z).length() < 0.5
+
+
+## A call the owner has not taken: {"text": what the pilot says} or {}.
+## Guests nobody is coming for, and dinosaurs loose with nobody after them.
+func waiting_call() -> Dictionary:
+	if Game.medical != null:
+		for c in Game.medical.cases:
+			var g: Visitor = c["guest"]
+			if c["by"] == null and is_instance_valid(g) and not g.dead and not g.hidden:
+				return {"key": g, "text": "%s is down, %s. Land beside %s and press F, or H and I'll fly it." % [g.display_name, _bearing(g.position), g.him()]}
+	for d in Game.dinosaurs:
+		if d.loose and not d.dead and not d.carried and d.state != Dinosaur.State.SLEEP and (Game.staff == null or Game.staff.ranger_for(d) == null):
+			return {"key": d, "text": "%s is loose, %s. Get over it and press F to dart it, or H and I'll see to it." % [d.display_name, _bearing(d.position)]}
+	return {}
+
+
+## "240 m to the north-east" of the helicopter.
+func _bearing(p: Vector3) -> String:
+	var to := Vector2(p.x - position.x, p.z - position.z)
+	# The landing is at the south of the island, at low z: north is +Z, east +X.
+	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+	var a := atan2(to.x, to.y)
+	return "%d m to the %s" % [roundi(to.length() / 10.0) * 10, names[posmod(roundi(a / (PI / 4.0)), 8)]]
+
+
+## H: the pilot takes the calls until the next one is done.
+func hand_to_pilot() -> void:
+	yields = true
+	if pilot != null:
+		pilot.say("Pilot", "I have the controls.")
+
+
 func eye() -> Vector3:
 	return global_transform * COCKPIT
 
 
 func is_free() -> bool:
-	return task.is_empty()
+	return task.is_empty() and (pilot == null or yields)
 
 
 ## Whether it may be pulled off its current job for a medical emergency.
 func can_divert() -> bool:
+	if pilot != null and not yields:
+		return false   # the owner is flying it: he does the job himself, or hands it over (H)
 	return task.is_empty() or (String(task["type"]) == "tranq" and sling == null)
 
 
@@ -192,10 +237,18 @@ func _process(delta: float) -> void:
 			pilot.say("Pilot", "A call has come in: I have the controls. Hold on!")
 		else:
 			phase = "manual"
+			yields = false
 			pilot.say("Pilot", "All done. She's yours again, boss.")
 	if manual:
 		# The owner flies in real time, whatever the game speed (paused too).
 		_fly_manual(minf(delta, 0.1))
+		_tell_t -= delta
+		if _tell_t <= 0.0:
+			_tell_t = 2.0
+			var call := waiting_call()
+			if not call.is_empty() and not _told.has(call["key"]):
+				_told[call["key"]] = true
+				pilot.say("Pilot", "Boss: %s" % String(call["text"]))
 	elif dt > 0.0:
 		_work(dt)
 	# The rotors turn in real time too, so they don't freeze when paused... but slow.
@@ -468,7 +521,9 @@ func _fly_manual(dt: float) -> void:
 func steer(fwd: float, turn: float, up: float, dt: float) -> void:
 	if rotor < 1.0:
 		return
-	var floor_y := _floor(position.x, position.z)
+	# With an animal in the sling it stays high enough to keep it off the ground.
+	var hang := SLING + 0.5 if sling != null else 0.0
+	var floor_y := _floor(position.x, position.z) + hang
 	var airborne := position.y > floor_y + 0.4
 	_heading = wrapf(_heading + turn * TURN * dt * (1.0 if airborne else 0.0), -PI, PI)
 	_roll = lerpf(_roll, -turn * 0.25 * (1.0 if airborne else 0.0), minf(1.0, dt * 4.0))
@@ -480,7 +535,7 @@ func steer(fwd: float, turn: float, up: float, dt: float) -> void:
 	var size := Game.map.n * Game.CELL
 	next.x = clampf(next.x, -EDGE, size + EDGE)
 	next.z = clampf(next.z, -EDGE, size + EDGE)
-	var next_floor := _floor(next.x, next.z)
+	var next_floor := _floor(next.x, next.z) + hang
 	# A building or a tree ahead and higher than we are: stop short of it.
 	if next_floor > position.y + 0.6 and next_floor - _ground(next.x, next.z) > 1.5 and next_floor > floor_y + 1.0:
 		next = position

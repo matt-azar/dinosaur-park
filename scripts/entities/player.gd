@@ -273,6 +273,9 @@ func target() -> Dictionary:
 	if busy == "ride" and is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
 		return {"obj": riding, "prompt": "E: get off at the %s" % riding.current_stop().display_name()}
 	if busy == "drive" and is_instance_valid(driving):
+		var work := _job_line(driving)
+		if work != "":
+			return {"obj": driving, "prompt": work + ("     E: get out" if driving.can_get_out() else "")}
 		if driving.can_get_out():
 			return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     E: get out"}
 		return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     Stop and press E to get out"}
@@ -281,6 +284,11 @@ func target() -> Dictionary:
 			return {"obj": heli, "prompt": "The pilot has the controls: %s" % heli.status.to_lower()}
 		if heli.rotor < 1.0:
 			return {"obj": heli, "prompt": "The rotor is spinning up..."}
+		var work := _job_line(heli)
+		if work == "" and not heli.waiting_call().is_empty():
+			work = "H: let the pilot take the call"
+		if work != "":
+			return {"obj": heli, "prompt": work + ("     E: get out" if heli.can_alight() else "")}
 		if heli.can_alight():
 			return {"obj": heli, "prompt": "Space: take off     E: get out"}
 		return {"obj": heli, "prompt": "W / S: forward, back     A / D: turn     Space: climb     C: descend     Land and press E to get out"}
@@ -581,12 +589,31 @@ func dismount(c: Vector2i) -> void:
 ## F: take the wheel of the vehicle in front (or the helicopter's controls);
 ## anything else as E.
 func take_wheel() -> void:
+	if busy == "drive" or busy == "fly":
+		var v: Node3D = driving if busy == "drive" else heli
+		if is_instance_valid(v):
+			var job := OwnerJobs.action(v)
+			if job.has("do"):
+				(job["do"] as Callable).call()
+		return
 	if busy == "":
 		var obj: Object = target().get("obj")
 		if obj is Vehicle or obj is Medic:
 			drive_vehicle(obj as Node3D)
 			return
 	interact()
+
+
+## What F would do from the vehicle the owner has taken over (OwnerJobs), as
+## the prompt's text ("" if nothing just now).
+func _job_line(v: Node3D) -> String:
+	return String(OwnerJobs.action(v).get("prompt", ""))
+
+
+## H in the helicopter: the pilot takes the call that is waiting.
+func hand_call() -> void:
+	if busy == "fly" and is_instance_valid(heli) and not heli.on_call() and not heli.waiting_call().is_empty():
+		heli.hand_to_pilot()
 
 
 ## Takes over a Vehicle or a Medic's buggy, whatever it is doing: the driver

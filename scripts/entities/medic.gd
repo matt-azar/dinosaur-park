@@ -141,6 +141,7 @@ func take_over(pl: Player) -> String:
 
 func hand_back() -> void:
 	pilot = null
+	OwnerJobs.resume(self)
 	_repath = 0.0
 	_parked = false
 	if not _route.is_empty():
