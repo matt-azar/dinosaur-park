@@ -24,12 +24,155 @@
   ]
  },
  "lines": {
+  "airlifted": {
+   "group": "guest",
+   "text": "Was flown to hospital by the park's air ambulance!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "balloon": {
+   "group": "guest",
+   "text": "Floated over the dinosaurs in a hot air balloon!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "balloon_queue": {
+   "group": "guest",
+   "text": "The queue for the balloon ride was too long.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "broken": {
+   "group": "guest",
+   "text": "Something I wanted to use was broken.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "bus": {
+   "group": "guest",
+   "text": "Took the park bus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "bus_slow": {
+   "group": "guest",
+   "text": "Waited ages for a bus that never came.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "cleaner_clean": {
+   "group": "staff",
+   "text": "The paths are clean.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "cleaner_hello": {
    "group": "staff",
    "text": "Keeping the paths tidy.",
    "voices": [
     "m2",
     "f1"
+   ]
+  },
+  "cleaner_litter": {
+   "group": "staff",
+   "text": "I'm on my way to some litter.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "cleaner_sweep": {
+   "group": "staff",
+   "text": "I'm sweeping the litter off the paths.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "crowded": {
+   "group": "guest",
+   "text": "The park was too crowded.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "dave_back": {
+   "group": "dave",
+   "text": "I'm heading back to the office.",
+   "voices": [
+    "dave"
    ]
   },
   "dave_broken": {
@@ -49,6 +192,13 @@
   "dave_care": {
    "group": "dave",
    "text": "The dinosaurs need looking after.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dave_desk": {
+   "group": "dave",
+   "text": "I'm at the desk, going over the figures.",
    "voices": [
     "dave"
    ]
@@ -102,6 +252,13 @@
     "dave"
    ]
   },
+  "dave_out": {
+   "group": "dave",
+   "text": "I'm out looking into something for you.",
+   "voices": [
+    "dave"
+   ]
+  },
   "dave_price": {
    "group": "dave",
    "text": "Our prices need another look.",
@@ -144,6 +301,45 @@
     "dave"
    ]
   },
+  "dave_walk": {
+   "group": "dave",
+   "text": "I'm walking round the park.",
+   "voices": [
+    "dave"
+   ]
+  },
+  "dead_dino": {
+   "group": "guest",
+   "text": "Upset by a dead dinosaur.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "death": {
+   "group": "guest",
+   "text": "A guest was killed by a dinosaur.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
   "dinos": {
    "group": "guest",
    "text": "The dinosaurs are amazing!",
@@ -160,6 +356,62 @@
     "girl"
    ]
   },
+  "dirty": {
+   "group": "guest",
+   "text": "The paths were covered in litter.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "dome": {
+   "group": "guest",
+   "text": "Came face to face with dinosaurs in the viewing dome!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "drink": {
+   "group": "guest",
+   "text": "Had a refreshing drink!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "driver_board": {
+   "group": "staff",
+   "text": "Boarding now. All aboard when you're ready.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "driver_hello": {
    "group": "staff",
    "text": "Driver here. All aboard when you're ready.",
@@ -168,9 +420,169 @@
     "f1"
    ]
   },
+  "driver_route": {
+   "group": "staff",
+   "text": "I'm driving the park bus.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "driver_tour": {
+   "group": "staff",
+   "text": "We're out on the safari tour.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "enjoyed": {
    "group": "guest",
    "text": "That was brilliant! I'd do it again.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "escape": {
+   "group": "guest",
+   "text": "Terrified by an escaped dinosaur.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "expensive": {
+   "group": "guest",
+   "text": "The ticket was too expensive.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "far_drink": {
+   "group": "guest",
+   "text": "Got very thirsty: drinks were too far to walk to.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "far_food": {
+   "group": "guest",
+   "text": "Got very hungry: food was too far to walk to.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "far_restroom": {
+   "group": "guest",
+   "text": "The restrooms were too far away.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "far_seat": {
+   "group": "guest",
+   "text": "Got worn out: too far between places to sit.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "few_dinos": {
+   "group": "guest",
+   "text": "Hardly saw any dinosaurs.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "food": {
+   "group": "guest",
+   "text": "Enjoyed the food!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "garden": {
+   "group": "guest",
+   "text": "Loved the gardens!",
    "voices": [
     "m1",
     "m2",
@@ -232,9 +644,41 @@
     "girl"
    ]
   },
+  "landscaper_garden": {
+   "group": "staff",
+   "text": "I'm tending the garden.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "landscaper_hello": {
    "group": "staff",
    "text": "Just keeping the grass down, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "landscaper_mow": {
+   "group": "staff",
+   "text": "I'm mowing the grass along the paths.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "landscaper_off": {
+   "group": "staff",
+   "text": "I'm off to sort the grounds.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "landscaper_tidy": {
+   "group": "staff",
+   "text": "The grounds are tidy.",
    "voices": [
     "m2",
     "f1"
@@ -256,12 +700,60 @@
     "girl"
    ]
   },
+  "meal": {
+   "group": "guest",
+   "text": "Had a lovely meal at the restaurant!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "mechanic_fence": {
+   "group": "staff",
+   "text": "I'm repairing a fence.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "mechanic_fix": {
+   "group": "staff",
+   "text": "I'm fixing a building that broke down.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "mechanic_hello": {
    "group": "staff",
    "text": "Maintenance. If it's broken, we'll fix it.",
    "voices": [
     "m2",
     "f1"
+   ]
+  },
+  "medic_quick": {
+   "group": "guest",
+   "text": "Saw the medics help a guest who collapsed!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "meet_owner": {
@@ -280,12 +772,218 @@
     "girl"
    ]
   },
+  "met_owner": {
+   "group": "guest",
+   "text": "Met the park owner!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "museum": {
+   "group": "guest",
+   "text": "The fossil museum was fascinating!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "neglected_garden": {
+   "group": "guest",
+   "text": "The gardens looked neglected.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "no_drink": {
+   "group": "guest",
+   "text": "Was thirsty and couldn't find a drink.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "no_food": {
+   "group": "guest",
+   "text": "Was hungry and couldn't find food.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "no_help": {
+   "group": "guest",
+   "text": "Was taken ill and no first aid came in time.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "no_medic": {
+   "group": "guest",
+   "text": "Saw a guest collapse and no help came.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "no_restroom": {
+   "group": "guest",
+   "text": "Couldn't find a restroom.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "no_seat": {
+   "group": "guest",
+   "text": "Got tired with nowhere to sit.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "overgrown": {
+   "group": "guest",
+   "text": "The grass by the paths was overgrown.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "paramedic_drive": {
+   "group": "staff",
+   "text": "I'm taking a guest to the clinic.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "paramedic_hello": {
    "group": "staff",
    "text": "Paramedic. We're ready if anyone needs us.",
    "voices": [
     "m2",
     "f1"
+   ]
+  },
+  "paramedic_pad": {
+   "group": "staff",
+   "text": "I'm on the pad, ready to fly.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "paramedic_rush": {
+   "group": "staff",
+   "text": "I'm on my way to someone who needs help.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "paramedic_treat": {
+   "group": "staff",
+   "text": "I'm treating a guest now.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "paula_back": {
+   "group": "paula",
+   "text": "I'm heading back to the lab.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "paula_desk": {
+   "group": "paula",
+   "text": "I'm in the lab, going over the fossils.",
+   "voices": [
+    "paula"
    ]
   },
   "paula_dig": {
@@ -330,6 +1028,13 @@
     "paula"
    ]
   },
+  "paula_out": {
+   "group": "paula",
+   "text": "I'm out checking on the animals.",
+   "voices": [
+    "paula"
+   ]
+  },
   "paula_release": {
    "group": "paula",
    "text": "A hatchling is ready to go out.",
@@ -358,9 +1063,168 @@
     "paula"
    ]
   },
+  "paula_walk": {
+   "group": "paula",
+   "text": "I'm walking the park to see how the animals look.",
+   "voices": [
+    "paula"
+   ]
+  },
+  "pilot_back": {
+   "group": "staff",
+   "text": "I'm heading back to the helipad.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "pilot_ranger": {
+   "group": "staff",
+   "text": "I'm taking a ranger out to a dinosaur.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "pilot_sling": {
+   "group": "staff",
+   "text": "I'm bringing a dinosaur home.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "platform": {
+   "group": "guest",
+   "text": "Great view from the viewing platform!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
   "pricey": {
    "group": "guest",
    "text": "It's all a bit expensive, to be honest.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "pricey_drink": {
+   "group": "guest",
+   "text": "The drinks were overpriced.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "pricey_food": {
+   "group": "guest",
+   "text": "The food was overpriced.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "pricey_museum": {
+   "group": "guest",
+   "text": "The museum charged too much.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "pricey_room": {
+   "group": "guest",
+   "text": "The resort rooms were too expensive.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "pricey_souvenir": {
+   "group": "guest",
+   "text": "The souvenirs were overpriced.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "pricey_tour": {
+   "group": "guest",
+   "text": "The safari tour cost too much.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "queue": {
+   "group": "guest",
+   "text": "The tour queue was too long.",
    "voices": [
     "m1",
     "m2",
@@ -382,9 +1246,185 @@
     "f1"
    ]
   },
+  "ranger_job": {
+   "group": "staff",
+   "text": "I'm out after a dinosaur.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "ranger_treat": {
+   "group": "staff",
+   "text": "I'm treating one of the dinosaurs.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "resort": {
+   "group": "guest",
+   "text": "Stayed the night at the resort!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "rested": {
+   "group": "guest",
+   "text": "Had a nice sit-down!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
   "restroom": {
    "group": "guest",
    "text": "Excuse me, where are the restrooms?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_allosaurus": {
+   "group": "guest",
+   "text": "Loved seeing the Allosaurus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_brachiosaurus": {
+   "group": "guest",
+   "text": "Loved seeing the Brachiosaurus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_deinonychus": {
+   "group": "guest",
+   "text": "Loved seeing the Deinonychus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_edmontosaurus": {
+   "group": "guest",
+   "text": "Loved seeing the Edmontosaurus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_spinosaurus": {
+   "group": "guest",
+   "text": "Loved seeing the Spinosaurus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_stegosaurus": {
+   "group": "guest",
+   "text": "Loved seeing the Stegosaurus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_triceratops": {
+   "group": "guest",
+   "text": "Loved seeing the Triceratops!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_tyrannosaurus": {
+   "group": "guest",
+   "text": "Loved seeing the Tyrannosaurus!",
    "voices": [
     "m1",
     "m2",
@@ -414,12 +1454,68 @@
     "girl"
    ]
   },
+  "services_ask": {
+   "group": "staff",
+   "text": "I'm asking guests what they think of the park.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "services_hello": {
    "group": "staff",
    "text": "Guest services. I'm finding out what people think.",
    "voices": [
     "m2",
     "f1"
+   ]
+  },
+  "services_notes": {
+   "group": "staff",
+   "text": "I'm writing up what the guests told me.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "services_wait": {
+   "group": "staff",
+   "text": "I'm waiting for guests to come by.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "sick_dino": {
+   "group": "guest",
+   "text": "Worried about a sick dinosaur.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "souvenir": {
+   "group": "guest",
+   "text": "Bought a nice souvenir!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
    ]
   },
   "staff_busy": {
@@ -446,6 +1542,22 @@
     "f1"
    ]
   },
+  "storm": {
+   "group": "guest",
+   "text": "Got soaked in a storm with no shelter.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
   "thirsty": {
    "group": "guest",
    "text": "I'm so thirsty. Where can I get a drink?",
@@ -465,6 +1577,54 @@
   "tired": {
    "group": "guest",
    "text": "My feet are killing me. I need to sit down.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "tour": {
+   "group": "guest",
+   "text": "The safari tour was amazing!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "tower": {
+   "group": "guest",
+   "text": "The view from the tower was breathtaking!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "treated": {
+   "group": "guest",
+   "text": "Was well looked after by the park's first aiders!",
    "voices": [
     "m1",
     "m2",

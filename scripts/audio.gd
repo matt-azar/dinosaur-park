@@ -1294,8 +1294,8 @@ func speech_test() -> String:
 				g.thoughts[key] = true
 			if Speech.guest_line(g) == "" and not key.begins_with("saw:"):
 				problems.append("no line for \"%s\"" % g.speech())
-		if Speech.thought_line("saw:triceratops") != "dinos" or Speech.remark(g) == "" or Speech.remark(g) == "greet":
-			problems.append("remark after seeing a dinosaur is \"%s\"" % Speech.remark(g))
+		if Speech.thought_line("saw:triceratops") != "saw_triceratops" or Speech.guest_line(g) != "saw_triceratops" or Speech.remark(g) != "saw_triceratops":
+			problems.append("remark after seeing a dinosaur is \"%s\" (line %s)" % [Speech.remark(g), Speech.guest_line(g)])
 		g.position = front + Vector3(500, 0, 0)
 		# Staff: a cleaner or a vehicle is brought in front of the player.
 		var worker: Node3D = null
@@ -1341,7 +1341,11 @@ func speech_test() -> String:
 				if not Speech.has_line(voice, line):
 					problems.append("missing assigned staff line %s/%s" % [voice, line])
 		# Every kind of staff has its lines in both staff voices.
-		for id: String in ["ranger_hello", "mechanic_hello", "cleaner_hello", "landscaper_hello", "services_hello", "paramedic_hello", "driver_hello", "staff_busy", "staff_thanks", "staff_still"]:
+		for id: String in ["ranger_hello", "mechanic_hello", "cleaner_hello", "landscaper_hello", "services_hello", "paramedic_hello", "driver_hello", "staff_busy", "staff_thanks", "staff_still",
+				"cleaner_sweep", "cleaner_litter", "cleaner_clean", "landscaper_mow", "landscaper_garden", "landscaper_tidy", "landscaper_off",
+				"services_notes", "services_ask", "services_wait", "paramedic_rush", "paramedic_treat", "paramedic_drive", "paramedic_pad",
+				"pilot_ranger", "pilot_sling", "pilot_back", "mechanic_fence", "mechanic_fix", "ranger_treat", "ranger_job",
+				"driver_tour", "driver_board", "driver_route"]:
 			for voice in Speech.STAFF:
 				if not Speech.has_line(voice, id):
 					problems.append("staff line %s/%s" % [voice, id])

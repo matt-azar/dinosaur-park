@@ -1779,9 +1779,8 @@ func speech() -> String:
 		return "My feet are killing me. I need to sit down."
 	if not thoughts.is_empty():
 		var key: String = thoughts.keys()[-1]
-		var t: Array = Game.THOUGHTS.get(key, [])
-		if not t.is_empty():
-			return "%s%s" % [String(t[0]), "!" if bool(t[1]) else "."]
+		if key.begins_with("saw:") or Game.THOUGHTS.has(key):
+			return "%s%s" % [Game.thought_text(key), "!" if Game.thought_is_good(key) else "."]
 	if excitement > 0.6:
 		return "This place is incredible!"
 	if happiness < 0.4:
