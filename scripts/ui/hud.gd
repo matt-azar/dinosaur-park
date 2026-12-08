@@ -184,7 +184,7 @@ func set_walking(on: bool) -> void:
 	_crosshair.visible = on and rig.mode == "first"
 	_walk_box.visible = on
 	if started:
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. F beside a vehicle: drive it yourself; E beside the helicopter on its pad: fly it.")
+		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view; Esc for the menu. F beside a vehicle: drive it yourself; E beside the helicopter on its pad: fly it; E at a building: go inside.")
 
 
 func _update_walk() -> void:
@@ -197,9 +197,9 @@ func _update_walk() -> void:
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
-	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving"}
+	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
 	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
-		("Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy == "" else "",
+		("Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
 		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
 
@@ -994,7 +994,7 @@ func _drive_button(body: VBoxContainer, v: Node3D) -> void:
 		if not rig.walking():
 			rig.cycle_mode()
 		Game.player.drive_vehicle(v)
-	_button(body, "Drive it yourself", go, "Take the wheel. The driver rides along and goes on with the job when you get out.")
+	_button(body, "Drive it yourself", go, "Take the wheel, and do its work yourself if you like (F). The driver rides along and goes on with the job when you get out.")
 
 
 ## "Fly it yourself" on a helicopter or its Helipad.
@@ -1007,7 +1007,7 @@ func _fly_button(body: VBoxContainer, h: Helicopter) -> void:
 		if not rig.walking():
 			rig.cycle_mode()
 		Game.player.board_heli(h)
-	var b := _button(body, "Fly it yourself", fly, "Take the controls for a look at the park from above. The pilot takes over if an emergency comes in.")
+	var b := _button(body, "Fly it yourself", fly, "Take the controls for a look at the park from above, or to do its work yourself (F). The pilot points out calls; H lets the pilot fly one.")
 	b.disabled = not h.can_board()
 	if b.disabled:
 		b.tooltip_text = "It is out on a call: wait until it is back on its pad."

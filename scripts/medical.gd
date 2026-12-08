@@ -348,7 +348,7 @@ func _sync() -> void:
 	# Loose dinosaurs: carnivores first.
 	var taken := {}
 	for h in helis:
-		if not h.is_free() and String(h.task["type"]) == "tranq":
+		if not h.task.is_empty() and String(h.task["type"]) == "tranq":
 			taken[h.task["target"]] = true
 	for pass_n in 2:
 		for d in Game.dinosaurs:

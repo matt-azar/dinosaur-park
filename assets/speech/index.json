@@ -1102,6 +1102,462 @@
     "girl"
    ]
   },
+  "desk_clinic": {
+   "group": "staff",
+   "text": "The clinic's ready, boss. Beds made, kit checked.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_clinic_v2": {
+   "group": "staff",
+   "text": "First aid. Sunstroke and scraped knees, mostly.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_clinic_v3": {
+   "group": "staff",
+   "text": "We patch them up and send them back out smiling.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_depot": {
+   "group": "staff",
+   "text": "Bus depot. I keep the timetable, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_depot_v2": {
+   "group": "staff",
+   "text": "Dispatch here. The buses run from this desk.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_depot_v3": {
+   "group": "staff",
+   "text": "Keys, fuel and routes. That's my job.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_drinks": {
+   "group": "staff",
+   "text": "Nice and cold, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_drinks_v2": {
+   "group": "staff",
+   "text": "Ice cold, just as it should be.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_drinks_v3": {
+   "group": "staff",
+   "text": "That will cool you down.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_food": {
+   "group": "staff",
+   "text": "Fresh off the grill. Enjoy!",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_food_v2": {
+   "group": "staff",
+   "text": "There you are, boss. Mind, it's hot!",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_food_v3": {
+   "group": "staff",
+   "text": "One for the boss. On the house!",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_hall": {
+   "group": "staff",
+   "text": "Tickets and maps, boss. They all come through here.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_hall_v2": {
+   "group": "staff",
+   "text": "Welcome Center. Every visit starts at this desk.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_hall_v3": {
+   "group": "staff",
+   "text": "We keep the line moving, boss. Nobody waits long.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_hatchery": {
+   "group": "staff",
+   "text": "Keep your voice down, boss. The eggs like it quiet.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_hatchery_v2": {
+   "group": "staff",
+   "text": "Warm, steady, and watched all hours. That's a hatchery.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_hatchery_v3": {
+   "group": "staff",
+   "text": "Every egg gets turned by hand in here.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_hq": {
+   "group": "staff",
+   "text": "Headquarters, boss. Dave's desk is just over there.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_hq_v2": {
+   "group": "staff",
+   "text": "Front office. I keep Dave's diary, such as it is.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_hq_v3": {
+   "group": "staff",
+   "text": "Good to see you, boss. The paperwork never ends.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_lab": {
+   "group": "staff",
+   "text": "Fossil lab, boss. We read the bones, piece by piece.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_lab_v2": {
+   "group": "staff",
+   "text": "Careful near the bench. That one's a hundred million years old.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_lab_v3": {
+   "group": "staff",
+   "text": "Slow work, decoding, but we're getting there.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_lobby": {
+   "group": "staff",
+   "text": "Welcome to the hotel, boss. Your room is always ready.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_lobby_v2": {
+   "group": "staff",
+   "text": "Front desk. We've been checking guests in all day.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_lobby_v3": {
+   "group": "staff",
+   "text": "The beds here are the best in the park, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_museum": {
+   "group": "staff",
+   "text": "Everything in here came out of our own digs.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_museum_v2": {
+   "group": "staff",
+   "text": "Mind the casts, please. They took weeks to make.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_museum_v3": {
+   "group": "staff",
+   "text": "The guests love the big skeleton in the hall.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_office": {
+   "group": "staff",
+   "text": "Guest services, boss. We listen so you don't have to.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_office_v2": {
+   "group": "staff",
+   "text": "Every comment card ends up on this desk.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_office_v3": {
+   "group": "staff",
+   "text": "Lost children, lost hats. We sort it all out here.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_ranger": {
+   "group": "staff",
+   "text": "Ranger station. Radios on, darts ready.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_ranger_v2": {
+   "group": "staff",
+   "text": "We keep watch on every fence from here, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_ranger_v3": {
+   "group": "staff",
+   "text": "The jeeps are fuelled and ready to go.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_rd": {
+   "group": "staff",
+   "text": "Research and development, boss. Mind the drawings.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_rd_v2": {
+   "group": "staff",
+   "text": "We build tomorrow's park in here, one prototype at a time.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_rd_v3": {
+   "group": "staff",
+   "text": "There's always something on the drawing board, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_restaurant": {
+   "group": "staff",
+   "text": "Our best table for the owner. Enjoy your meal!",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_restaurant_v2": {
+   "group": "staff",
+   "text": "The kitchen's running smoothly, boss. Take a seat.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_restaurant_v3": {
+   "group": "staff",
+   "text": "The chef sends his compliments, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_restroom": {
+   "group": "staff",
+   "text": "Restrooms are spotless, boss. I see to that.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_restroom_v2": {
+   "group": "staff",
+   "text": "Just mopped in here. Mind the wet floor.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_restroom_v3": {
+   "group": "staff",
+   "text": "Soap, towels, everything's stocked, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_shed": {
+   "group": "staff",
+   "text": "Landscaping shed. Mowers, seed and shears.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_shed_v2": {
+   "group": "staff",
+   "text": "We keep the grass short and the gardens bright, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_shed_v3": {
+   "group": "staff",
+   "text": "Just sharpening the blades for the next round.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_shop": {
+   "group": "staff",
+   "text": "Welcome in, boss. The plush dinosaurs go fastest.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_shop_v2": {
+   "group": "staff",
+   "text": "Hats, mugs, posters. Something for everyone.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_shop_v3": {
+   "group": "staff",
+   "text": "The model skeletons are selling well today.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_store": {
+   "group": "staff",
+   "text": "Cleaning stores, boss. Brooms, bags and bin liners.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_store_v2": {
+   "group": "staff",
+   "text": "We keep the crews supplied from here.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_store_v3": {
+   "group": "staff",
+   "text": "A clean park starts in this hut, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_workshop": {
+   "group": "staff",
+   "text": "Workshop, boss. If it's broken, bring it here.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_workshop_v2": {
+   "group": "staff",
+   "text": "Mind the sparks. We're mending fence panels.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_workshop_v3": {
+   "group": "staff",
+   "text": "Tools down for a second. What can I do for you?",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "dinos": {
    "group": "guest",
    "text": "The dinosaurs are amazing!",

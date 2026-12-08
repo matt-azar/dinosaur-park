@@ -1155,9 +1155,18 @@ static func _m_balloon_field(mb: MeshBuilder, w: float, d: float, col: Color) ->
 func _make_mesh() -> ArrayMesh:
 	if type == "entrance_small":
 		return ParkArt.mesh("entrance")
+	if Interior.COUNTERS.has(type):
+		# A stand served over its counter: whoever serves is part of the model
+		# (the same person at every stand of the type: Interior.cast).
+		var stand := MeshBuilder.new()
+		stand.add_art(type, Transform3D.IDENTITY)
+		var spot: Dictionary = Interior.COUNTERS[type]
+		var server := Interior.cast(self)
+		Person.bake(stand, _yaw(spot["at"], float(spot["yaw"])), server.variant, server.look, false)
+		return stand.commit()
 	if type in [
 		"tour_station",
-		"fossil_museum", "herbivore_feeder", "carnivore_feeder", "food_stand", "drinks_stand",
+		"fossil_museum", "herbivore_feeder", "carnivore_feeder",
 		"souvenir_shop", "restaurant", "shelter", "fossil_lab",
 		"ranger_station", "park_hq",
 	]:

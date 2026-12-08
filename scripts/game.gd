@@ -176,7 +176,7 @@ const BUILDINGS := {
 	"helipad": {
 		"name": "Helipad", "kind": "helipad", "salaries": 400,
 		"cost": 22000, "upkeep": 500, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
-		"desc": "The park's helicopter, with a pilot and a ranger aboard. It flies seriously ill or injured guests to your First Aid Clinic (or to the mainland), reaching anywhere in the park in moments, and between emergencies flies to loose dinosaurs far faster than a jeep: the ranger darts them from the air and it lifts them home. When it stands on its pad you can fly it yourself for a look at the park from above (select it, or walk up and press E); the pilot takes over if a call comes in.",
+		"desc": "The park's helicopter, with a pilot and a ranger aboard. It flies seriously ill or injured guests to your First Aid Clinic (or to the mainland), reaching anywhere in the park in moments, and between emergencies flies to loose dinosaurs far faster than a jeep: the ranger darts them from the air and it lifts them home. When it stands on its pad you can fly it yourself for a look at the park from above (select it, or walk up and press E); and dart and move dinosaurs or fly guests to the clinic with your own hands (F).",
 	},
 	"souvenir_shop": {
 		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 40,
@@ -599,6 +599,8 @@ var day := 1
 var day_time := 0.3          # 0..1 through the current day
 var rating := 0.0            # 0..5
 var entrance_fee := START_FEE
+## The owner is inside a building (Interior): main lights the room, not the park.
+var indoors := false
 var visitors_total := 0
 var visitor_deaths := 0
 var crowding := 0.0          # guests per path tile
