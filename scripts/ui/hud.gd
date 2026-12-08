@@ -23,7 +23,6 @@ var _money: Button
 var _clock: Label
 var _guests: Button
 var _rating: Button
-var _goal: Button
 var _fps: Label
 var _speed_buttons: Array[Button] = []
 var _dock: Dictionary = {}          # window kind -> IconButton
@@ -301,14 +300,6 @@ func _build_status(root: Control) -> void:
 	_clock.mouse_filter = Control.MOUSE_FILTER_STOP
 	_guests = _button(row, "", func() -> void: _toggle_window("park"), "")
 	_rating = _button(row, "", func() -> void: _toggle_window("feedback"), "Park rating. Click to see why guests rate the park the way they do.")
-	_goal = _button(col, "", func() -> void: _toggle_window("goals"), "Your next objective. Click for all of them.")
-	_goal.flat = true
-	_goal.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_goal.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_goal.add_theme_font_size_override("font_size", 14)
-	_goal.add_theme_color_override("font_color", Color(0.95, 0.96, 0.9))
-	_goal.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	_goal.add_theme_constant_override("outline_size", 5)
 
 
 # --- Management dock (left) -------------------------------------------------
@@ -883,13 +874,19 @@ func _fill_staff(body: VBoxContainer) -> void:
 
 
 func _fill_goals(body: VBoxContainer) -> void:
+	# Goals live here only: nothing about them stays on the screen.
 	if Game.exercise != null:
+		_text(body, Game.exercise.goal_line(), WARN)
 		for line: Array in Game.exercise.progress_lines():
 			_text(body, String(line[0]), GOOD if line[1] else Color.WHITE)
 		return
+	var current := true
 	for o in Game.OBJECTIVES:
 		var done := Game.events.objective_done(o["id"])
-		_text(body, "%s %s%s" % ["[done]" if done else "-", o["text"], reward_text(o)], GOOD if done else Color.WHITE)
+		var mark := "[done]" if done else ("Now:" if current else "-")
+		_text(body, "%s %s%s" % [mark, o["text"], reward_text(o)], GOOD if done else (WARN if current else Color.WHITE))
+		if not done:
+			current = false
 
 
 ## Everything posted this session, newest first; what the staff handled
@@ -1672,7 +1669,6 @@ func _process(delta: float) -> void:
 	_slow_t -= delta
 	if _slow_t <= 0.0:
 		_slow_t = 1.0
-		_update_goal_line()
 		_update_badges()
 		_drop_stale_messages()
 		_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
@@ -1683,17 +1679,6 @@ func _process(delta: float) -> void:
 ## "  ($3,000)", or nothing for an objective without a reward.
 static func reward_text(o: Dictionary) -> String:
 	return "  ($%s)" % thousands(int(o["reward"])) if int(o["reward"]) > 0 else ""
-
-
-func _update_goal_line() -> void:
-	if Game.exercise != null:
-		_goal.text = Game.exercise.goal_line()
-		return
-	for o in Game.OBJECTIVES:
-		if not Game.events.objective_done(o["id"]):
-			_goal.text = "Goal: %s%s" % [o["text"], reward_text(o)]
-			return
-	_goal.text = "All objectives complete!"
 
 
 ## Red counts on the dock for things that need the player.
