@@ -1,7 +1,10 @@
 class_name Helicopter
 extends Node3D
-## The air ambulance from an Emergency Helipad, with a pilot and a ranger
-## aboard. Medical asks it to fly seriously ill or injured guests to a First
+## The park's helicopter from a Helipad, with a pilot and a ranger aboard.
+## Between calls the owner may take the controls for a look at the park from
+## above (`board`, `_fly_manual`; Player.busy "fly"): an emergency or a loose
+## dinosaur still comes first, the pilot takes over with the owner aboard and
+## hands the controls back afterwards. Medical asks it to fly seriously ill or injured guests to a First
 ## Aid Clinic (or off the island to the mainland when there is none); when it
 ## has nothing else to do it flies to loose dinosaurs, far faster than a jeep:
 ## the ranger darts the animal from the air and, if no ranger jeep is coming
@@ -21,6 +24,12 @@ const SPOOL_TIME := 3.0        # seconds for the rotor to reach full speed
 const LOAD_TIME := 8.0
 const UNLOAD_TIME := 5.0
 const ROTOR_RADIUS := 4.3
+const TURN := 1.5              # rad/s with the owner at the controls
+const CEILING := 140.0         # m above the sea, the highest the owner may take it
+const OVER_BUILDING := 9.0     # kept this far above the ground over buildings...
+const OVER_TREE := 10.0        # ...and over trees
+const EDGE := 120.0            # how far out to sea beyond the map it may go
+const COCKPIT := Vector3(0.0, 1.72, 1.35)   # the owner's eyes, in its own space
 
 var profile: NpcProfile
 var home: Building
@@ -32,6 +41,12 @@ var cargo: Visitor = null
 var sling: Dinosaur = null
 var rotor := 0.0               # rotor speed, 0..1
 var darted := 0                # animals darted from the air, all told
+## The owner at the controls (or riding along while the pilot answers a call).
+var pilot: Player = null
+var _auto := false             # the pilot has taken over from the owner for a call
+var _roll := 0.0
+## --flytest: (forward, turn, up) in place of the keys.
+var test_input := Vector3.INF
 
 var _vel := Vector3.ZERO
 var _goal := Vector3.ZERO      # x, z: where to; y: the height to be at there
@@ -66,7 +81,56 @@ func setup(pad: Building) -> void:
 
 
 func display_title() -> String:
-	return "Air ambulance"
+	return "Helicopter"
+
+
+## Whether the owner can take the controls now: on its pad with nothing to do.
+func can_board() -> bool:
+	return pilot == null and task.is_empty() and phase == "parked"
+
+
+func board(pl: Player) -> void:
+	pilot = pl
+	phase = "manual"
+	_auto = false
+	_vel = Vector3.ZERO
+
+
+## The pilot is flying it although the owner is aboard (a call came in).
+func on_call() -> bool:
+	return pilot != null and not task.is_empty()
+
+
+## Whether it stands on ground the owner can step out onto.
+func can_alight() -> bool:
+	if pilot == null or not task.is_empty() or Vector2(_vel.x, _vel.z).length() > 0.5:
+		return false
+	if position.y > _floor(position.x, position.z) + 0.1:
+		return false
+	var map := Game.map
+	var c := map.world_to_cell(position)
+	if not map.in_bounds(c) or map.is_water(c) or map.tree[map.idx_v(c)] != 0:
+		return false
+	var b := map.building_at(c)
+	return b == null or b.data.get("kind", "") == "helipad"
+
+
+## The owner gets out (or is put down, if it is in the air): the pilot flies it
+## home unless it already stands on its pad.
+func leave() -> void:
+	pilot = null
+	_auto = false
+	_roll = 0.0
+	var pad := _pad_spot()
+	if task.is_empty() and Vector2(pad.x - position.x, pad.z - position.z).length() < 2.5 and position.y < pad.y + 0.3:
+		position = pad
+		phase = "parked"
+	elif task.is_empty():
+		phase = "return"
+
+
+func eye() -> Vector3:
+	return global_transform * COCKPIT
 
 
 func is_free() -> bool:
@@ -103,6 +167,8 @@ func _drop_task() -> void:
 ## Called before it is removed (its helipad was demolished).
 func dismiss() -> void:
 	_drop_task()
+	if pilot != null:
+		pilot.end_flight()
 	if cargo != null and is_instance_valid(cargo) and not cargo.dead:
 		cargo.to_hospital(true)
 	cargo = null
@@ -119,14 +185,27 @@ func lines() -> Array[String]:
 
 func _process(delta: float) -> void:
 	var dt := Game.sim_dt(delta) * Player.work_boost(self)
-	if dt > 0.0:
+	var manual := pilot != null and task.is_empty()
+	if pilot != null and manual == _auto:
+		_auto = not manual
+		if _auto:
+			pilot.say("Pilot", "A call has come in: I have the controls. Hold on!")
+		else:
+			phase = "manual"
+			pilot.say("Pilot", "All done. She's yours again, boss.")
+	if manual:
+		# The owner flies in real time, whatever the game speed (paused too).
+		_fly_manual(minf(delta, 0.1))
+	elif dt > 0.0:
 		_work(dt)
 	# The rotors turn in real time too, so they don't freeze when paused... but slow.
-	var spin := rotor * (38.0 if dt > 0.0 else 0.0)
+	var spin := rotor * (38.0 if dt > 0.0 or manual else 0.0)
 	_rotor_mi.rotation.y = wrapf(_rotor_mi.rotation.y + spin * delta, 0.0, TAU)
 	_tail_mi.rotation.x = wrapf(_tail_mi.rotation.x + spin * 2.6 * delta, 0.0, TAU)
 	var speed := Vector2(_vel.x, _vel.z).length()
-	rotation = Vector3(-speed / CRUISE_SPEED * 0.22, _heading, 0.0)
+	if manual:
+		speed = Vector2(_vel.x, _vel.z).dot(Vector2(sin(_heading), cos(_heading)))
+	rotation = Vector3(-speed / CRUISE_SPEED * 0.22, _heading, _roll)
 	if cargo != null and is_instance_valid(cargo):
 		cargo.position = position
 	if sling != null and is_instance_valid(sling):
@@ -244,7 +323,7 @@ func _work_tranq(dt: float) -> void:
 				d.tranquilize(90.0)
 				darted += 1
 				Game.charge(Game.TRANQ_COST, "Staff work")
-				Game.post("%s has been darted from the air ambulance." % d.display_name, "good")
+				Game.post("%s has been darted from the helicopter." % d.display_name, "good")
 				phase = "decide"
 		"decide":
 			# A ranger jeep already on the way does the carrying; with nowhere safe
@@ -283,7 +362,7 @@ func _work_tranq(dt: float) -> void:
 				d.place_at(d.home_cell)
 				if Game.staff != null:
 					Game.staff.returned += 1
-				Game.post("The air ambulance lifted %s back into its enclosure." % d.display_name, "good")
+				Game.post("The helicopter lifted %s back into its enclosure." % d.display_name, "good")
 				task = {}
 				phase = "return"
 
@@ -343,6 +422,79 @@ func _fly(dt: float) -> bool:
 		position.y = _goal.y
 		_vel = Vector3.ZERO
 	return there
+
+
+## The lowest it may be at (x, z) with the owner flying: the ground or the sea,
+## and well clear of buildings (other than a helipad) and trees.
+func _floor(x: float, z: float) -> float:
+	var map := Game.map
+	var g := _ground(x, z)
+	var c := map.world_to_cell(Vector3(x, 0, z))
+	if not map.in_bounds(c):
+		return g + 1.0
+	var b := map.building_at(c)
+	if b != null:
+		return map.ground_y(x, z) + (0.3 if b.data.get("kind", "") == "helipad" else OVER_BUILDING)
+	if map.tree[map.idx_v(c)] != 0:
+		return g + OVER_TREE
+	if map.is_water(c):
+		return maxf(g, map.ground_y(x, z)) + 1.0
+	return g
+
+
+## The owner at the controls: W / S forward and back, A / D turn, Space up,
+## C or Ctrl down. It cannot be flown into a building or a tree (it stops short)
+## and the ground pushes it up.
+func _fly_manual(dt: float) -> void:
+	status = "You are flying it"
+	rotor = minf(1.0, rotor + dt / SPOOL_TIME)
+	var typing := get_viewport().gui_get_focus_owner() is LineEdit
+	var fwd := 0.0
+	var turn := 0.0
+	var up := 0.0
+	if not typing and pilot.rig != null and pilot.rig.walking():
+		fwd = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
+		turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
+		up = float(Input.is_key_pressed(KEY_SPACE)) - float(Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL))
+	if test_input != Vector3.INF:
+		fwd = test_input.x
+		turn = test_input.y
+		up = test_input.z
+	steer(fwd, turn, up, dt)
+
+
+## One step of the owner's flying.
+func steer(fwd: float, turn: float, up: float, dt: float) -> void:
+	if rotor < 1.0:
+		return
+	var floor_y := _floor(position.x, position.z)
+	var airborne := position.y > floor_y + 0.4
+	_heading = wrapf(_heading + turn * TURN * dt * (1.0 if airborne else 0.0), -PI, PI)
+	_roll = lerpf(_roll, -turn * 0.25 * (1.0 if airborne else 0.0), minf(1.0, dt * 4.0))
+	var dir := Vector2(sin(_heading), cos(_heading))
+	var want := dir * fwd * CRUISE_SPEED * (1.0 if fwd > 0.0 else 0.4) if airborne else Vector2.ZERO
+	var hv := Vector2(_vel.x, _vel.z).move_toward(want, ACCEL * (1.5 if airborne else 6.0) * dt)
+	var vy := move_toward(_vel.y, up * CLIMB, 16.0 * dt)
+	var next := position + Vector3(hv.x, 0, hv.y) * dt
+	var size := Game.map.n * Game.CELL
+	next.x = clampf(next.x, -EDGE, size + EDGE)
+	next.z = clampf(next.z, -EDGE, size + EDGE)
+	var next_floor := _floor(next.x, next.z)
+	# A building or a tree ahead and higher than we are: stop short of it.
+	if next_floor > position.y + 0.6 and next_floor - _ground(next.x, next.z) > 1.5 and next_floor > floor_y + 1.0:
+		next = position
+		next_floor = floor_y
+		hv = Vector2.ZERO
+	next.y = position.y + vy * dt
+	var top := Game.WATER_LEVEL + CEILING
+	if next.y <= next_floor:
+		next.y = next_floor
+		vy = maxf(vy, 0.0)
+	elif next.y >= top:
+		next.y = top
+		vy = minf(vy, 0.0)
+	position = next
+	_vel = Vector3(hv.x, vy, hv.y)
 
 
 func _pad_spot() -> Vector3:

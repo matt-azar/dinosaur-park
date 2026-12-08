@@ -57,6 +57,8 @@ extends Node3D
 ##   --vehicletris       print every vehicle kind's model triangle count, then quit
 ##   --vehicles          one parked model of each vehicle kind on a road beside a path (prints the cell); --turn=RADIANS turns them
 ##   --disperse[=N]      print how far guests spread from the entrance (each day, and an average after N frames)
+##   --flytest           with --demo: the owner flies the helicopter, a call takes it over, getting out, leaving walk mode in the air
+##   --fly[=first]       with --demo: a Helipad and the owner flying its helicopter over the park (to look at)
 ##   --medtest           with --demo: guest emergencies treated by a First Aid Clinic and by the helicopter
 ##   --partytest         with --demo: thousands of parties rolled: couples and parents are a man and a woman, friends have different surnames
 ##   --migratetest       with --load=SLOT of a save from the 240-second day: it loads into the 480-second day unchanged and saves as the new version
@@ -78,6 +80,8 @@ extends Node3D
 ##   --daytime=T         start at time of day T (0 = 06:00 .. 1 = 22:00), to look at the light (with --speed=0 it stays)
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
+##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
+##   --titletest         with --title: the main menu, a new park from it and back again (prints TITLETEST PASS)
 ##   --loadtime          print how long each stage of loading took and the first frames (scripts/ui/loading_screen.gd)
 ##   --staged            load in stages behind the loading screen even headless or with --screenshot
 ##   --loadscreen[=K]    stop before loading stage K and keep the loading screen up (with --screenshot: save it after --frames)
@@ -944,6 +948,14 @@ var _loaded := false
 
 func _ready() -> void:
 	_parse_args()
+	if Title.wanted(_args):
+		# The main menu comes first (scripts/ui/title.gd); it comes back here
+		# with Title.entered set once the player has chosen a park.
+		set_process(false)
+		set_physics_process(false)
+		set_process_unhandled_input(false)
+		get_tree().change_scene_to_file.call_deferred(Title.SCENE)
+		return
 	if _args.has("buildingtris"):
 		_building_tris()
 		set_process(false)
@@ -1148,7 +1160,7 @@ func _ready() -> void:
 		hud.show_welcome.call_deferred()
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
-	if _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
+	if _args.has("flytest") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):
@@ -1304,6 +1316,9 @@ func _process(delta: float) -> void:
 				var at := (pick as Building).center()
 				print("SELECT %s at cell (%d, %d)" % [want, floori(at.x / Game.CELL), floori(at.z / Game.CELL)])
 		Game.select(pick)
+	if _args.has("titletest") and _frame == 5:
+		print("TITLETEST park built (%d cells), back to the menu" % map.n)
+		Title.open(get_tree())
 	if _args.has("screenshot") and _frame == int(_args.get("frames", "90")):
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(String(_args["screenshot"]))
@@ -1413,7 +1428,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
 			KEY_SPACE:
-				Game.toggle_pause()
+				# Flying the helicopter, Space climbs.
+				if Game.player == null or Game.player.busy != "fly":
+					Game.toggle_pause()
 			KEY_1:
 				Game.set_speed(1.0)
 			KEY_2:

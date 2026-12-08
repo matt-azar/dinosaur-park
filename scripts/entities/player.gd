@@ -5,7 +5,8 @@ extends Node3D
 ## no physics); stands on bridge decks. E talks to the guest or staff member in
 ## front, or uses the building there: food, drinks, restrooms, seats, the
 ## safari tour, the bus, viewing platforms, towers and domes, and a night at the
-## resort. Has light needs of their own. Nothing can hurt them.
+## resort, and takes the controls of a helicopter standing on its Helipad
+## (busy "fly"; see Helicopter). Has light needs of their own. Nothing can hurt them.
 ## A chat cheers a guest up for the rest of their visit (once each), and spurs a
 ## member of staff on: they work and drive BOOST times as fast for BOOST_TIME.
 ## CameraRig places the camera; Hud shows the needs, the prompt and replies.
@@ -25,6 +26,7 @@ var energy := 1.0
 var busy := ""
 var riding: Vehicle = null
 var balloon: Balloon = null
+var heli: Helicopter = null       # the helicopter they are flying
 var wait_stop: Building = null    # the bus stop they are waiting at
 var view_eye := Vector3.INF       # where they look from up a tower or in a dome
 var heading := 0.0
@@ -81,6 +83,8 @@ func place_near(p: Vector3) -> void:
 func eye() -> Vector3:
 	if busy == "ride" and is_instance_valid(riding):
 		return riding.passenger_eye()
+	if busy == "fly" and is_instance_valid(heli):
+		return heli.eye()
 	if busy == "view" and is_instance_valid(balloon):
 		return balloon.eye()
 	if busy == "view" and view_eye != Vector3.INF:
@@ -114,6 +118,12 @@ func _process(delta: float) -> void:
 			else:
 				position = riding.passenger_eye() - Vector3.UP * EYE
 				heading = riding.rotation.y
+		"fly":
+			if not is_instance_valid(heli):
+				end_flight()
+			else:
+				position = heli.position
+				heading = heli.rotation.y
 		"sit":
 			_busy_t -= delta
 			if _busy_t <= 0.0 or energy >= 1.0:
@@ -138,7 +148,7 @@ func _process(delta: float) -> void:
 		_gait.step(delta, _gait_rest, heading)
 	_phase = _gait.phase
 	_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride, _look))
-	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride"]
+	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride", "fly"]
 	var show_seat := rig.mode == "third" and busy == "ride" and is_instance_valid(riding)
 	if show_seat:
 		if _seated == null:
@@ -236,6 +246,14 @@ func target() -> Dictionary:
 		return {"obj": null, "prompt": "E or move: come back down"}
 	if busy == "ride" and is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
 		return {"obj": riding, "prompt": "E: get off at the %s" % riding.current_stop().display_name()}
+	if busy == "fly" and is_instance_valid(heli):
+		if heli.on_call():
+			return {"obj": heli, "prompt": "The pilot has the controls: %s" % heli.status.to_lower()}
+		if heli.rotor < 1.0:
+			return {"obj": heli, "prompt": "The rotor is spinning up..."}
+		if heli.can_alight():
+			return {"obj": heli, "prompt": "Space: take off     E: get out"}
+		return {"obj": heli, "prompt": "W / S: forward, back     A / D: turn     Space: climb     C: descend     Land and press E to get out"}
 	if busy != "":
 		return {}
 	var fwd := Vector3(sin(heading), 0, cos(heading))
@@ -272,6 +290,8 @@ func target() -> Dictionary:
 			if d < best_d and (u is Medic or u.position.y - Game.map.ground_y(u.position.x, u.position.z) < 1.0):
 				best = u
 				best_d = d
+	if best is Helicopter and (best as Helicopter).can_board():
+		return {"obj": best, "prompt": "E: fly the helicopter"}
 	if best != null:
 		var name: String = best.display_name if best is Visitor or best is StaffWalker else ("the %s" % ("cleaner" if best is Cleaner else ("paramedic" if best is Medic else ("pilot" if best is Helicopter else "driver"))))
 		return {"obj": best, "prompt": "E: talk to %s" % name}
@@ -339,6 +359,10 @@ func interact() -> void:
 	if busy == "view":
 		_come_down()
 		return
+	if busy == "fly":
+		if is_instance_valid(heli) and heli.can_alight():
+			end_flight()
+		return
 	if busy == "ride":
 		if is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
 			dismount(Game.staff.stop_walk_cell(riding.current_stop()))
@@ -375,6 +399,8 @@ func interact() -> void:
 		Audio.talk(obj, not spoken_to)
 		Speech.next_turn(obj)
 		Game.select(obj)
+	elif obj is Helicopter and (obj as Helicopter).can_board():
+		board_heli(obj as Helicopter)
 	elif obj is Medic or obj is Helicopter:
 		say("Paramedic" if obj is Medic else "Pilot", Speech.staff_text(obj, not spoken_to, true, String(obj.status) + _spur(obj)))
 		Audio.talk(obj, not spoken_to)
@@ -514,6 +540,39 @@ func dismount(c: Vector2i) -> void:
 	riding = null
 	busy = ""
 	position = Game.map.cell_center(c)
+
+
+## Takes the controls of a helicopter standing on its pad.
+func board_heli(h: Helicopter) -> void:
+	if not h.can_board():
+		return
+	cancel_busy()
+	if busy != "":
+		return
+	heli = h
+	busy = "fly"
+	h.board(self)
+	position = h.position
+	rig.face_direction(h.global_transform.basis.z, 0.3 if rig.mode == "third" else -0.1)
+	say("Pilot", "She's all yours, boss. If a call comes in I'll take over.")
+
+
+## Out of the helicopter: beside it if it has landed, else set down on the
+## ground below (leaving walk mode in mid-air, or its helipad was demolished).
+## The pilot flies it home.
+func end_flight() -> void:
+	var h := heli
+	heli = null
+	busy = ""
+	if is_instance_valid(h):
+		var was_down := h.can_alight()
+		h.leave()
+		var c := Game.map.world_to_cell(h.position)
+		if was_down:
+			var out := Game.map.nearest_walkable(c + Vector2i(roundi(cos(h.rotation.y)) * 2, -roundi(sin(h.rotation.y)) * 2), 6)
+			position = Game.map.cell_center(out if out != ParkMap.NO_CELL else c)
+		else:
+			place_near(h.position)
 
 
 ## Any key that moves them gets them out of a seat, off a viewing deck or away from the bus stop.

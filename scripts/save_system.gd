@@ -150,6 +150,25 @@ static func info(slot: String) -> String:
 	return String(read(slot).get("summary", ""))
 
 
+static func slot_name(slot: String) -> String:
+	return "Quick save" if slot == "quick" else "Slot %s" % slot.substr(4)
+
+
+## The save written last: {"slot", "data"} (the main menu's Continue), or {}.
+static func latest() -> Dictionary:
+	var order: Array[String] = []
+	for slot in SLOTS:
+		if FileAccess.file_exists(path(slot)):
+			order.append(slot)
+	order.sort_custom(func(a: String, b: String) -> bool:
+		return FileAccess.get_modified_time(path(a)) > FileAccess.get_modified_time(path(b)))
+	for slot in order:
+		var data := read(slot)
+		if not data.is_empty():
+			return {"slot": slot, "data": data}
+	return {}
+
+
 static func load_slot(slot: String, tree: SceneTree) -> bool:
 	var data := read(slot)
 	if data.is_empty():

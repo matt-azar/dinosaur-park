@@ -172,9 +172,9 @@ const BUILDINGS := {
 		"desc": "A paramedic in a buggy treats guests who are taken ill or hurt within about 180 m, and brings serious cases back here; guests close by are helped in on foot. Without help in time, guests think much the worse of the park. Must touch a path.",
 	},
 	"helipad": {
-		"name": "Emergency Helipad", "kind": "helipad", "salaries": 400,
+		"name": "Helipad", "kind": "helipad", "salaries": 400,
 		"cost": 22000, "upkeep": 500, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
-		"desc": "An air ambulance with a ranger aboard. It flies seriously ill or injured guests to your First Aid Clinic (or to the mainland), reaching anywhere in the park in moments, and between emergencies flies to loose dinosaurs far faster than a jeep: the ranger darts them from the air and it lifts them home.",
+		"desc": "The park's helicopter, with a pilot and a ranger aboard. It flies seriously ill or injured guests to your First Aid Clinic (or to the mainland), reaching anywhere in the park in moments, and between emergencies flies to loose dinosaurs far faster than a jeep: the ranger darts them from the air and it lifts them home. When it stands on its pad you can fly it yourself for a look at the park from above (select it, or walk up and press E); the pilot takes over if a call comes in.",
 	},
 	"souvenir_shop": {
 		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 40,
@@ -458,7 +458,7 @@ const TECH := {
 		"desc": "First aid clinics with paramedics, for guests who are taken ill or hurt."},
 	"air_rescue": {"name": "Air Rescue", "cost": 15000, "days": 0.5, "needs": ["medical", "engineering"],
 		"unlocks": ["helipad"],
-		"desc": "An emergency helipad and air ambulance: guests flown to care in moments, and rangers flown to loose dinosaurs."},
+		"desc": "A helipad and the park's helicopter: guests flown to care in moments, rangers flown to loose dinosaurs, and yours to fly for a view of the park from above."},
 }
 
 
@@ -1043,7 +1043,7 @@ func rating_advice() -> Array:
 		if int(pct.call("death")) > 0:
 			bits.append("a guest was killed")
 		if int(pct.call("no_help")) + int(pct.call("no_medic")) > 0:
-			bits.append("%d%% were taken ill, or saw a guest collapse, and no first aid came in time (build a First Aid Clinic within about 180 m of where guests walk; an Emergency Helipad reaches anywhere)" % (int(pct.call("no_help")) + int(pct.call("no_medic"))))
+			bits.append("%d%% were taken ill, or saw a guest collapse, and no first aid came in time (build a First Aid Clinic within about 180 m of where guests walk; a Helipad's helicopter reaches anywhere)" % (int(pct.call("no_help")) + int(pct.call("no_medic"))))
 		out.append([lost, "Safety: %s." % "; ".join(bits)])
 	lost = -float(parts["Weather"]) * 5.0
 	if lost > 0.1:

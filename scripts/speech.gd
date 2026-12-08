@@ -212,7 +212,7 @@ static func guest_id(v: Visitor, n: int) -> String:
 	if v.energy < 0.2:
 		return pick("tired", who + n)
 	var topics: Array[String] = []
-	var keys: Array = v.thoughts.keys()
+	var keys := _told(v)
 	if not keys.is_empty():
 		topics.append(thought_line(String(keys[-1])))
 	for topic in _context(v):
@@ -228,13 +228,22 @@ static func guest_id(v: Visitor, n: int) -> String:
 	return pick(topics[at], who + at + n / topics.size())
 
 
+## The thoughts a guest would tell the owner about, oldest first: not that
+## they met the owner (talking to them makes that the newest thought, so it
+## used to be the answer to everything).
+static func _told(v: Visitor) -> Array:
+	var keys: Array = v.thoughts.keys()
+	keys.erase("met_owner")
+	return keys
+
+
 ## Things a guest may bring up that are not thoughts for the feedback: where
 ## they are from, who they are with, the weather, the hour, a need coming on.
 static func _context(v: Visitor) -> Array[String]:
 	var out: Array[String] = []
 	if v.state == Visitor.S.LEAVE:
 		out.append("leaving")
-	elif v.time_in_park < 60.0 and v.thoughts.is_empty():
+	elif v.time_in_park < 60.0 and _told(v).is_empty():
 		out.append("arrived")
 	if Game.events != null and Game.events.is_stormy():
 		out.append("rain")
@@ -280,8 +289,8 @@ static func _plain(v: Visitor) -> String:
 		return "Excuse me, where are the restrooms?"
 	if v.energy < 0.2:
 		return "My feet are killing me. I need to sit down."
-	if not v.thoughts.is_empty():
-		var key: String = v.thoughts.keys()[-1]
+	if not _told(v).is_empty():
+		var key: String = _told(v)[-1]
 		if key.begins_with("saw:") or Game.THOUGHTS.has(key):
 			return "%s%s" % [Game.thought_text(key), "!" if Game.thought_is_good(key) else "."]
 	if v.excitement > 0.6:
@@ -309,9 +318,10 @@ static func remark(v: Visitor) -> String:
 	var id := guest_id(v, n)
 	var topic := base(id)
 	if topic == "greet" or topic == "arrived" or topic == "tourist" or topic == "local":
-		if v.thoughts.is_empty():
+		var keys := _told(v)
+		if keys.is_empty():
 			return ""
-		id = pick(thought_line(String(v.thoughts.keys()[-1])), v.profile.speaker + n)
+		id = pick(thought_line(String(keys[-1])), v.profile.speaker + n)
 	return id
 
 

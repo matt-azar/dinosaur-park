@@ -32,6 +32,7 @@ func survey(r: int) -> void:
 			var cells: Array[Vector2i] = [first]
 			seen[first] = true
 			var enclosed := true
+			var landed := {}
 			var i := 0
 			while i < cells.size():
 				var c := cells[i]
@@ -40,14 +41,39 @@ func survey(r: int) -> void:
 					var next := c + step
 					if map.fence_between(c, next) > 0.0:
 						continue
-					if not map.in_bounds(next) or (map.is_walkable(next) and map.region_of(next) != r):
+					if not map.in_bounds(next):
 						enclosed = false
+					elif map.is_walkable(next):
+						# Dry land that is not the exhibit: the far bank, or an
+						# island (land cut off by water is a region of its own).
+						var other := map.region_of(next)
+						if other != r:
+							landed[other] = true
 					elif not seen.has(next) and _open_water(c, next):
 						seen[next] = true
 						roots[next] = c
 						cells.append(next)
+			for other: int in landed:
+				if not enclosed:
+					break
+				enclosed = _is_island(other, roots)
 			if enclosed:
 				parent.merge(roots)
+
+
+## Land in the pool `pool` (its cells as keys) that leads nowhere else: not the
+## open land, not where guests walk, and all the water it touches is that pool.
+func _is_island(r: int, pool: Dictionary) -> bool:
+	var map := Game.map
+	if r < 0 or r == map.region_largest or map.is_region_public(r):
+		return false
+	for id in map.region_shore.get(r, PackedInt32Array()):
+		var shore := map.cell_of(id)
+		for dir in ParkMap.DIRS4:
+			var next := shore + dir
+			if map.is_water(next) and map.fence_between(shore, next) <= 0.0 and not pool.has(next):
+				return false
+	return true
 
 
 func _open_water(a: Vector2i, b: Vector2i) -> bool:

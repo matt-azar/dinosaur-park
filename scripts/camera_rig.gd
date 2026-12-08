@@ -11,7 +11,8 @@ extends Node3D
 ## brush; Ctrl + wheel still zooms.)
 ## Tab cycles walk mode: third person (camera behind the Player), first person,
 ## and back to this view. Walking, the mouse is captured and looks around; the
-## wheel sets the third-person distance.
+## wheel sets the third-person distance. Flying the helicopter the camera sits
+## further back and turns with it.
 
 const MIN_PITCH := deg_to_rad(8.0)
 const MAX_PITCH := deg_to_rad(89.5)   # just short of straight down, so look_at stays stable
@@ -119,6 +120,8 @@ func cycle_mode() -> void:
 		_:
 			mode = "orbit"
 			follow = null
+			if player.busy == "fly":
+				player.end_flight()
 			target = Vector3(player.position.x, target.y, player.position.z)
 			player.cancel_busy()
 	camera.near = 0.1 if mode == "first" else 0.3
@@ -250,6 +253,9 @@ func _walk_process() -> void:
 		Input.mouse_mode = m
 	target = player.position
 	var mount: Node3D = player.riding if is_instance_valid(player.riding) else player.balloon
+	var flying := player.busy == "fly" and is_instance_valid(player.heli)
+	if flying:
+		mount = player.heli
 	if is_instance_valid(mount):
 		# The forward axis is unambiguous even through a half-turn.
 		var angle := atan2(mount.global_transform.basis.z.x, mount.global_transform.basis.z.z)
@@ -267,11 +273,12 @@ func _walk_process() -> void:
 	var head := player.position + Vector3(0, 1.5, 0)
 	var back := Vector3(sin(yaw) * cos(_walk_pitch), sin(_walk_pitch), cos(yaw) * cos(_walk_pitch))
 	# Pull in when a hill (or the sea), a building or a tree is in the way.
-	var dist := _walk_dist
+	var reach := _walk_dist * (3.2 if flying else 1.0)
+	var dist := reach
 	var map := Game.map
 	var here := map.world_to_cell(head)
 	for k in range(1, 13):
-		var t := _walk_dist * k / 12.0
+		var t := reach * k / 12.0
 		var q := head + back * t
 		var c := map.world_to_cell(q)
 		var solid := q.y < maxf(Game.terrain.height_at(q.x, q.z), Game.WATER_LEVEL) + 0.3
@@ -279,7 +286,7 @@ func _walk_process() -> void:
 			var ground := map.ground_y(q.x, q.z)
 			solid = (map.building_at(c) != null and q.y < ground + 7.0) or (map.tree[map.idx_v(c)] != 0 and q.y < ground + 9.0)
 		if solid:
-			dist = maxf(0.8, t - _walk_dist / 12.0)
+			dist = maxf(0.8, t - reach / 12.0)
 			break
 	camera.position = head + back * dist
 	camera.look_at(head, Vector3.UP)

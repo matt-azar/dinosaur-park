@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts Dinosaur Park. Arguments go to the game, e.g.
-#   ./play                 a new park (or the menu's last choice)
+#   ./play                 the main menu
 #   ./play --load=slot2    start from a saved park
 #   ./play --demo          the demo park
 # To give Godot itself options as well, put the game's after a `--`:
