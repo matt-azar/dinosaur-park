@@ -1764,28 +1764,10 @@ static func meshes() -> Array[ArrayMesh]:
 	return Person.meshes()
 
 
-## What they say when the player talks to them (walk mode): their most
-## pressing need, else their newest thought, else how the day is going.
+## What they say when the player talks to them (walk mode): a pressing need,
+## else what is on their mind (`Speech.guest_id`, another thing each time).
 func speech() -> String:
-	if fear > 0.5:
-		return "Did you see that? I want to get out of here!"
-	if hunger > 0.75:
-		return "I'm starving. Is there anywhere to eat round here?"
-	if thirst > 0.75:
-		return "I'm so thirsty. Where can I get a drink?"
-	if bladder > 0.8:
-		return "Excuse me, where are the restrooms?"
-	if energy < 0.2:
-		return "My feet are killing me. I need to sit down."
-	if not thoughts.is_empty():
-		var key: String = thoughts.keys()[-1]
-		if key.begins_with("saw:") or Game.THOUGHTS.has(key):
-			return "%s%s" % [Game.thought_text(key), "!" if Game.thought_is_good(key) else "."]
-	if excitement > 0.6:
-		return "This place is incredible!"
-	if happiness < 0.4:
-		return "Honestly, I expected more."
-	return "Lovely day for it. Seen any dinosaurs yet?"
+	return Speech.guest_text(self)
 
 
 # --- Balloon ride ------------------------------------------------------------
