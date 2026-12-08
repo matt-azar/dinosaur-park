@@ -1,7 +1,7 @@
 class_name Looks
 extends RefCounted
 ## Shared shader materials. Terrain and surface patterns come from Tex.
-## Trees and ground cover sample the environment atlases.
+## Ground detail uses Tex.foliage(). Trees use the environment atlases.
 
 static var _cache := {}
 
@@ -21,7 +21,7 @@ static func _mat(name: String) -> ShaderMaterial:
 				m.set_shader_parameter("views_tex", load("res://assets/environment/forest_views.png"))
 				m.set_shader_parameter("normals_tex", load("res://assets/environment/forest_normals.jpg"))
 			"grass":
-				m.set_shader_parameter("ground_details", load("res://assets/environment/ground_details.png"))
+				m.set_shader_parameter("foliage_tex", Tex.foliage())
 			"terrain":
 				m.set_shader_parameter("ground_tex", Tex.ground())
 			"water":
