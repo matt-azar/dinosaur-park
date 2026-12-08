@@ -297,28 +297,49 @@ func _bridge_cell(mb: MeshBuilder, c: Vector2i) -> void:
 			mb.add_box(Transform3D(Basis(), Vector3(end.x, (end.y - thick + bed) * 0.5, end.z) - fwd * s * 0.1), (side * (width + 0.4) + fwd * 0.5).abs() + Vector3(0, end.y - thick - bed, 0), Color(0.55, 0.54, 0.5), MeshBuilder.NO_BOTTOM)
 	if road:
 		_road_bridge(mb, pts, side, fwd, width, thick)
+		# A construction joint where the deck meets the bank, so the mesh
+		# road ends on a line instead of fading into the painted tarmac.
+		mb.mat = Tex.S_PLAIN
+		for s: int in [-1, 1]:
+			if not map.is_bridge(c + step * s):
+				var end := p0 if s < 0 else p1
+				var across := side * (width * 0.5 - 0.28)
+				mb.add_bar(end - across + Vector3(0, 0.015, 0), end + across + Vector3(0, 0.015, 0), 0.08, 0.02, Color(0.1, 0.1, 0.11))
 	else:
 		_foot_bridge(mb, pts, side, width, thick)
 
 
 func _road_bridge(mb: MeshBuilder, pts: Array[Vector3], side: Vector3, fwd: Vector3, width: float, thick: float) -> void:
 	var mid := pts[1]
-	var lift := Vector3(0, 0.012, 0)
-	# Tarmac between the kerbs, and the dashed centre line.
+	# Matches the terrain shader: a 0.28 m kerb on a 2 m cell, edge lines
+	# centred 0.40 m in from the cell edge, a 0.16 m centre dash through the
+	# middle of the cell. The tarmac bar is 0.04 m thick with its top flush
+	# with the deck, so the painted road and the deck meet at one height.
+	var kerb_w := 0.28
+	var half := width * 0.5
+	var tarmac_w := width - kerb_w * 2.0
+	var top := Vector3(0, -0.02, 0)
 	mb.mat = Tex.S_STONE
 	for k in 2:
-		mb.add_bar(pts[k] - Vector3(0, 0.02, 0) + lift, pts[k + 1] - Vector3(0, 0.02, 0) + lift, width - 0.5, 0.04, Color(0.27, 0.27, 0.28))
+		mb.add_bar(pts[k] + top, pts[k + 1] + top, tarmac_w, 0.04, Color(0.28, 0.28, 0.29))
 	mb.mat = Tex.S_PLAIN
-	var paint := Color(0.9, 0.78, 0.35)
-	mb.add_bar(pts[0].lerp(pts[1], 0.0) + lift * 2.0, pts[0].lerp(pts[1], 0.5) + lift * 2.0, 0.08, 0.02, paint)
-	mb.add_bar(pts[1].lerp(pts[2], 0.5) + lift * 2.0, pts[2] + lift * 2.0, 0.08, 0.02, paint)
+	var line_y := top + Vector3(0, 0.016, 0)
+	var edge_at := half - 0.40
+	var white := Color(0.84, 0.82, 0.76)
 	for s: float in [-1.0, 1.0]:
-		var o := side * s * (width * 0.5 - 0.15)
+		var o := side * s * edge_at
+		for k in 2:
+			mb.add_bar(pts[k] + o + line_y, pts[k + 1] + o + line_y, 0.12, 0.012, white)
+	var paint := Color(0.93, 0.78, 0.28)
+	mb.add_bar(pts[0].lerp(pts[1], 0.44) + line_y, pts[1] + line_y, 0.16, 0.012, paint)
+	mb.add_bar(pts[1] + line_y, pts[1].lerp(pts[2], 0.56) + line_y, 0.16, 0.012, paint)
+	for s: float in [-1.0, 1.0]:
+		var o := side * s * (half - kerb_w * 0.5)
 		mb.mat = Tex.S_CONCRETE
 		for k in 2:
-			mb.add_bar(pts[k] + o + Vector3(0, 0.07, 0), pts[k + 1] + o + Vector3(0, 0.07, 0), 0.3, 0.18, _CONCRETE.lightened(0.05))
+			mb.add_bar(pts[k] + o + Vector3(0, 0.05, 0), pts[k + 1] + o + Vector3(0, 0.05, 0), kerb_w, 0.14, _CONCRETE.lightened(0.12))
 		# Steel barrier: a post at each end of the cell, a deep rail and a top rail.
-		var ob := side * s * (width * 0.5 - 0.1)
+		var ob := side * s * (half - 0.08)
 		mb.mat = Tex.S_METAL
 		for k in 2:
 			mb.add_bar(pts[k] + ob + Vector3(0, 0.55, 0), pts[k + 1] + ob + Vector3(0, 0.55, 0), 0.05, 0.3, Color(0.68, 0.7, 0.72))
