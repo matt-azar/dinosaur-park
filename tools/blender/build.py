@@ -25,7 +25,10 @@ import dinos  # noqa: E402
 import lib  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-OUT = os.path.join(ROOT, "assets", "models")
+# The procedural models are retained for offline experiments.
+# Production assets come from tools/rigging/rig.py.
+OUT = os.path.join(ROOT, "export", "procedural-models")
+os.makedirs(OUT, exist_ok=True)
 
 
 def build(name, spec, tex=None, keep=None, cache=None):

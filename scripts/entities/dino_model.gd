@@ -1,10 +1,8 @@
 class_name DinoModel
 extends Node3D
-## A dinosaur: a model built in Blender by tools/blender/build.py
-## (assets/models/<model>.glb with a baked colour and normal map), drawn
-## with the creature shader in one draw call and animated here on its
-## skeleton: legs (thigh, shin, foot kept level), a four-bone tail, a
-## two-bone neck, head and an opening jaw. Models face +Z with feet at y = 0.
+## Skinned species assets face +Z with their feet at ground level. Imported
+## walk/run cycles drive the legs on the simulation clock. The upper body
+## responds independently to gaze, feeding, calls, sleep and death.
 
 const VARIANTS := 3
 ## Hide warmth per model (multiplies the variant tint).
@@ -14,21 +12,11 @@ const WARMTH := {
 }
 const DIR := "res://assets/models/"
 
-## Per model: hip height (how far the body sinks to lie down) and how far
-## the head dips to graze.
-const MODELS := {
-	"theropod": {"hip": 2.6, "graze": 0.75},
-	"raptor": {"hip": 2.6, "graze": 0.75},
-	"tyrannosaur": {"hip": 3.1, "graze": 0.7},
-	"spinosaur": {"hip": 2.3, "graze": 0.6},
-	"hadrosaur": {"hip": 2.4, "graze": 0.6},
-	"ceratopsian": {"hip": 1.9, "graze": 0.3},
-	"stegosaur": {"hip": 2.3, "graze": 0.25},
-	"sauropod": {"hip": 4.6, "graze": 0.25},
+## Head dip while grazing, in radians.
+const GRAZE_PITCH := {
+	"theropod": 0.75, "raptor": 0.75, "tyrannosaur": 0.7, "spinosaur": 0.6,
+	"hadrosaur": 0.6, "ceratopsian": 0.3, "stegosaur": 0.25, "sauropod": 0.25,
 }
-## Gait phase by leg tag: bipeds alternate, quadrupeds walk in a lateral sequence.
-const PHASES := {"L": 0.0, "R": PI, "hind_L": 0.0, "hind_R": PI, "front_L": PI * 0.5, "front_R": PI * 1.5}
-
 static var _shared := {}  # model -> {"scene", "detail"}; "model:variant" -> material
 
 var _skel: Skeleton3D
@@ -40,7 +28,10 @@ var _neck1 := -1
 var _neck2 := -1
 var _head := -1
 var _jaw := -1
-var _legs: Array = []          # [thigh, shin, foot, phase offset]
+var _walk: Animation
+var _run: Animation
+var _leg_tracks: Array = []  # [bone, walk track, run track, sleep angle]
+var _walk_cadence := 1.0
 var _body_rest := Vector3.ZERO
 var _hip := 2.5
 var _graze_pitch := 0.5
@@ -66,9 +57,7 @@ var _lean := 0.0
 
 func build(_species: String, data: Dictionary, variant: int) -> void:
 	var model := String(data["model"])
-	var info: Dictionary = MODELS.get(model, MODELS["hadrosaur"])
-	_hip = info["hip"]
-	_graze_pitch = info["graze"]
+	_graze_pitch = GRAZE_PITCH.get(model, 0.6)
 	_time = randf() * 10.0
 	_phase = randf() * TAU
 	var shared := _model(model)
@@ -90,15 +79,30 @@ func build(_species: String, data: Dictionary, variant: int) -> void:
 		_tail.append(_skel.find_bone("tail%d" % k))
 	for i in _skel.get_bone_count():
 		var bn := _skel.get_bone_name(i)
-		if bn.begins_with("thigh_"):
-			var tag := bn.substr(6)
-			_legs.append([i, _skel.find_bone("shin_" + tag), _skel.find_bone("foot_" + tag), PHASES.get(tag, 0.0)])
-			if tag.begins_with("hind") or tag.begins_with("front"):
-				_biped = false
+		if bn.begins_with("thigh_front"):
+			_biped = false
 		elif bn.begins_with("arm_") or bn.begins_with("forearm_"):
 			_arms.append(i)
 		if _skel.get_bone_parent(i) == _body and i != _body:
 			_body_kids.append(i)
+	var player := inst.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+	_walk = player.get_animation("walk")
+	_run = player.get_animation("run")
+	for track in _walk.get_track_count():
+		if _walk.track_get_type(track) != Animation.TYPE_ROTATION_3D:
+			continue
+		var path := _walk.track_get_path(track)
+		var bone_name := String(path.get_subname(0))
+		var tuck := 1.5 if bone_name.begins_with("shin_") else -0.7
+		if bone_name.begins_with("foot_"):
+			tuck = -0.8
+		_leg_tracks.append([_skel.find_bone(bone_name), track, _run.find_track(path, Animation.TYPE_ROTATION_3D), tuck])
+	var tag := "L" if _biped else "hind_L"
+	var hip_y := _skel.get_bone_global_rest(_skel.find_bone("thigh_" + tag)).origin.y
+	_hip = hip_y
+	# During stance the planted foot travels twice the leg's swing radius.
+	var walk_stride := 2.0 * hip_y * sin(0.36) / 0.63
+	_walk_cadence = float(data["walk_speed"]) / (float(data["scale"]) * walk_stride)
 	_body_rest = _skel.get_bone_rest(_body).origin
 	_glance_t = randf() * 3.0
 
@@ -143,6 +147,7 @@ static func _material(model: String, variant: int, shared: Dictionary) -> Shader
 		return _shared[key]
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/creature.gdshader")
+	m.set_shader_parameter("orm_tex", load(DIR + model + "_orm.png"))
 	m.set_shader_parameter("albedo_tex", load(DIR + model + "_albedo.png"))
 	m.set_shader_parameter("normal_tex", load(DIR + model + "_normal.png"))
 	m.set_shader_parameter("scale_tex", Tex.scales()[0])
@@ -172,13 +177,11 @@ func roar() -> void:
 
 ## Turns bone b by q, a rotation about axes of the model at rest (so +X
 ## pitches every bone the same way however Blender rolled it).
-func _turn(b: int, q: Quaternion, blend := 1.0) -> void:
+func _turn(b: int, q: Quaternion) -> void:
 	if b < 0:
 		return
 	var g := _grest[b]
 	var want := _rest_rot[b] * (g.inverse() * q * g)
-	if blend < 1.0:
-		want = _skel.get_bone_pose_rotation(b).slerp(want, blend)
 	_skel.set_bone_pose_rotation(b, want)
 
 
@@ -196,35 +199,22 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	_time += dt
 	var moving := speed_factor > 0.05
 	var sf := clampf(speed_factor, 0.0, 2.2)
-	var amp := sf * 0.32
+	var running := smoothstep(1.0, 1.8, sf)
 	if moving:
-		_phase += dt * (3.0 + speed_factor * 2.2)
+		_phase += TAU * dt * _walk_cadence * sf / lerpf(1.0, 2.4, running)
 	_crouch = lerpf(_crouch, 1.0 if sleeping else 0.0, minf(1.0, dt * 2.0))
 	var awake := 1.0 - _crouch
-	var k := 1.0 if moving else minf(1.0, dt * 6.0)
 	# Running bipeds lean into the stride, body level, tail out behind.
 	_lean = lerpf(_lean, clampf(speed_factor - 1.0, 0.0, 1.0) * (0.07 if _biped else 0.03), minf(1.0, dt * 3.0))
-	for leg: Array in _legs:
-		var p := _phase + float(leg[3])
-		var thigh := 0.0
-		var shin := 0.0
-		var lift := 0.0
+	var cycle := fposmod(_phase / TAU, 1.0)
+	for leg: Array in _leg_tracks:
+		var pose := Quaternion.IDENTITY
 		if moving:
-			# A longer stance than swing: the leg sweeps back slowly under
-			# load and swings forward quickly.
-			var sp := p + 0.35 * sin(p)
-			thigh = sin(sp) * amp - _lean
-			# The knee bends while the foot swings forward, lifting it clear.
-			lift = maxf(0.0, -cos(sp))
-			shin = lift * lift * amp * 1.9 + amp * 0.12
-		thigh = lerpf(thigh, -0.7, _crouch)
-		shin = lerpf(shin, 1.5, _crouch)
-		# The foot stays level in stance, then peels off the ground (toe
-		# down) as it lifts.
-		var foot := -(thigh + shin) + maxf(0.0, cos(p + 0.6)) * amp * 0.55 * awake
-		_turn(leg[0], Quaternion(Vector3.RIGHT, thigh), k)
-		_turn(leg[1], Quaternion(Vector3.RIGHT, shin), k)
-		_turn(leg[2], Quaternion(Vector3.RIGHT, foot), k)
+			pose = _walk.rotation_track_interpolate(leg[1], cycle * _walk.length)
+			if running > 0.0:
+				pose = pose.slerp(_run.rotation_track_interpolate(leg[2], cycle * _run.length), running)
+		pose = pose.slerp(Quaternion(Vector3.RIGHT, leg[3]), _crouch)
+		_skel.set_bone_pose_rotation(leg[0], _skel.get_bone_pose_rotation(leg[0]).slerp(pose, minf(1.0, dt * 14.0)))
 	# Weight: the body drops onto each planted foot and rides over it, and
 	# rolls and sways a little towards the leg that carries it; at rest it
 	# shifts slowly from foot to foot.
