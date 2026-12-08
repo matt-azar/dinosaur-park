@@ -240,14 +240,74 @@ func add_beam(a: Vector3, b: Vector3, w: float, h: float, col: Color) -> void:
 	add_box(Transform3D(Basis(dir, Vector3.UP * h, side), (a + b) * 0.5), Vector3.ONE, col)
 
 
-## Writes the accumulated geometry into `mesh` (or a new mesh) and returns it.
+class TexturedSurface:
+	var positions := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var distant_indices := PackedInt32Array()
+	var lod_error := 0.0
+
+	func append(arrays: Array, distant: PackedInt32Array, error: float, xf: Transform3D, tint: Color) -> void:
+		var offset := positions.size()
+		var normal_basis := xf.basis.inverse().transposed()
+		for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+			positions.append(xf * point)
+			colors.append(tint)
+		for normal: Vector3 in arrays[Mesh.ARRAY_NORMAL]:
+			normals.append((normal_basis * normal).normalized())
+		uv.append_array(arrays[Mesh.ARRAY_TEX_UV])
+		for index: int in arrays[Mesh.ARRAY_INDEX]:
+			indices.append(offset + index)
+		for index in distant:
+			distant_indices.append(offset + index)
+		lod_error = maxf(lod_error, error * xf.basis.get_scale().length() / sqrt(3.0))
+
+	func commit_to(mesh: ArrayMesh, material: Material) -> void:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = positions
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TEX_UV] = uv
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var lods := {}
+		if lod_error > 0.0 and distant_indices.size() < indices.size():
+			lods[lod_error] = distant_indices
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+
+
+var _textured := {}
+static var _source_arrays := {}
+
+func add_art(key: String, xf: Transform3D, tint := Color.WHITE) -> void:
+	var model := ParkArt.mesh(key)
+	var material := model.surface_get_material(0)
+	if not _textured.has(material):
+		_textured[material] = TexturedSurface.new()
+	if not _source_arrays.has(key):
+		_source_arrays[key] = model.surface_get_arrays(0)
+	var arrays: Array = _source_arrays[key]
+	var distant: PackedInt32Array = model.get_meta("batch_lod", arrays[Mesh.ARRAY_INDEX])
+	_textured[material].append(arrays, distant, float(model.get_meta("lod_error", 0.0)), xf, tint)
+
+
+## Writes the accumulated surfaces into a new or reusable mesh.
 func commit(mesh: ArrayMesh = null) -> ArrayMesh:
 	if mesh == null:
 		mesh = ArrayMesh.new()
 	else:
 		mesh.clear_surfaces()
-	if verts.is_empty():
-		return mesh
+	if not verts.is_empty():
+		_append_plain_surface(mesh)
+	for material: Material in _textured:
+		_textured[material].commit_to(mesh, material)
+	return mesh
+
+
+func _append_plain_surface(mesh: ArrayMesh) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -268,7 +328,6 @@ func commit(mesh: ArrayMesh = null) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, shared_material())
-	return mesh
 
 
 ## Adds a flat ring in the XZ plane, facing up.
