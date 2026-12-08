@@ -12,4 +12,4 @@ The production GLBs are rigged, animated adaptations of the approved generated m
 | Allosaurus | [Allosauruseuropaeuspaleoart.png](https://commons.wikimedia.org/wiki/File:Allosauruseuropaeuspaleoart.png) by Paleo lazo yt | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | Spinosaurus | [Spinosaurus aegyptiacus life reconstruction.png](https://commons.wikimedia.org/wiki/File:Spinosaurus_aegyptiacus_life_reconstruction.png) by Connor Ashbridge | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-The Tyrannosaurus uses the separately approved text-generated T-rex mesh. All eight have been oriented, scaled, skinned and animated for the game.
+The Tyrannosaurus uses the separately approved text-generated T-rex mesh; its mesh and textures have also been smoothed (`HIDE` in `tools/rigging/rig.py`). All eight have been oriented, scaled, skinned and animated for the game.

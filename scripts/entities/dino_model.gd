@@ -30,12 +30,14 @@ var _head := -1
 var _jaw := -1
 var _walk: Animation
 var _run: Animation
-var _leg_tracks: Array = []  # [bone, walk track, run track, sleep angle]
+var _leg_tracks: Array = []  # [bone, walk track, run track, sleep angle, is a thigh]
+var _leg_slides: Array = []  # [bone, walk track, run track, rest position]: the legs' stretch
 var _walk_cadence := 1.0
 var _body_rest := Vector3.ZERO
 var _hip := 2.5
 var _graze_pitch := 0.5
 var _phase := 0.0
+var _stride := 0.0  # 0 standing as modelled .. 1 walking
 var _time := 0.0
 var _head_pitch := 0.0
 var _head_yaw := 0.0
@@ -89,14 +91,17 @@ func build(_species: String, data: Dictionary, variant: int) -> void:
 	_walk = player.get_animation("walk")
 	_run = player.get_animation("run")
 	for track in _walk.get_track_count():
-		if _walk.track_get_type(track) != Animation.TYPE_ROTATION_3D:
-			continue
 		var path := _walk.track_get_path(track)
 		var bone_name := String(path.get_subname(0))
+		if _walk.track_get_type(track) == Animation.TYPE_POSITION_3D:
+			var slid := _skel.find_bone(bone_name)
+			_leg_slides.append([slid, track, _run.find_track(path, Animation.TYPE_POSITION_3D), _skel.get_bone_rest(slid).origin])
+		if _walk.track_get_type(track) != Animation.TYPE_ROTATION_3D:
+			continue
 		var tuck := 1.5 if bone_name.begins_with("shin_") else -0.7
 		if bone_name.begins_with("foot_"):
 			tuck = -0.8
-		_leg_tracks.append([_skel.find_bone(bone_name), track, _run.find_track(path, Animation.TYPE_ROTATION_3D), tuck])
+		_leg_tracks.append([_skel.find_bone(bone_name), track, _run.find_track(path, Animation.TYPE_ROTATION_3D), tuck, bone_name.begins_with("thigh_")])
 	var tag := "L" if _biped else "hind_L"
 	var hip_y := _skel.get_bone_global_rest(_skel.find_bone("thigh_" + tag)).origin.y
 	_hip = hip_y
@@ -207,14 +212,30 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	# Running bipeds lean into the stride, body level, tail out behind.
 	_lean = lerpf(_lean, clampf(speed_factor - 1.0, 0.0, 1.0) * (0.07 if _biped else 0.03), minf(1.0, dt * 3.0))
 	var cycle := fposmod(_phase / TAU, 1.0)
+	var body_pitch := _lean + cos(_phase * 2.0) * 0.012 * sf
+	# The legs follow the clips exactly while the animal moves (a pose that
+	# trails behind lifts planted feet and makes the two legs differ) and
+	# ease between the stride and the stance it was modelled in.
+	_stride = move_toward(_stride, 1.0 if moving else 0.0, dt * 5.0)
+	var striding := smoothstep(0.0, 1.0, _stride)
 	for leg: Array in _leg_tracks:
-		var pose := Quaternion.IDENTITY
-		if moving:
-			pose = _walk.rotation_track_interpolate(leg[1], cycle * _walk.length)
-			if running > 0.0:
-				pose = pose.slerp(_run.rotation_track_interpolate(leg[2], cycle * _run.length), running)
-		pose = pose.slerp(Quaternion(Vector3.RIGHT, leg[3]), _crouch)
-		_skel.set_bone_pose_rotation(leg[0], _skel.get_bone_pose_rotation(leg[0]).slerp(pose, minf(1.0, dt * 14.0)))
+		var pose := _walk.rotation_track_interpolate(leg[1], cycle * _walk.length)
+		if running > 0.0:
+			pose = pose.slerp(_run.rotation_track_interpolate(leg[2], cycle * _run.length), running)
+		if leg[4]:
+			# The legs hang from the body bone: take its pitch back out, or a
+			# leaning runner drives its leading foot into the ground.
+			pose = Quaternion(Vector3.RIGHT, -body_pitch) * pose
+		pose = Quaternion.IDENTITY.slerp(pose, striding).slerp(Quaternion(Vector3.RIGHT, leg[3]), _crouch)
+		_skel.set_bone_pose_rotation(leg[0], pose)
+	# The clips also slide knees and ankles along their bones: both legs of a
+	# pair walk at one length whatever pose each was modelled in, and a planted
+	# foot stays on the ground (see tools/rigging/rig.py, stride).
+	for leg: Array in _leg_slides:
+		var at := _walk.position_track_interpolate(leg[1], cycle * _walk.length)
+		if running > 0.0 and int(leg[2]) >= 0:
+			at = at.lerp(_run.position_track_interpolate(leg[2], cycle * _run.length), running)
+		_skel.set_bone_pose_position(leg[0], (leg[3] as Vector3).lerp(at, striding * (1.0 - _crouch)))
 	# Weight: the body drops onto each planted foot and rides over it, and
 	# rolls and sways a little towards the leg that carries it; at rest it
 	# shifts slowly from foot to foot.
@@ -235,7 +256,6 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	_skel.set_bone_pose_position(_body, _body_rest + Vector3(sway, -_hip * 0.45 * _crouch + bob + br * 0.01, 0))
 	var roll := s2 * 0.04 * clampf(speed_factor, 0.0, 1.5) + shift * 0.015 * idle
 	var hips_yaw := cos(_phase) * (0.05 if _biped else 0.025) * clampf(speed_factor, 0.0, 1.5)
-	var body_pitch := _lean + cos(_phase * 2.0) * 0.012 * sf
 	_turn(_body, Quaternion.from_euler(Vector3(body_pitch, hips_yaw, roll)))
 	# Head: graze, sleep, roar or look about.
 	var roaring := 0.0

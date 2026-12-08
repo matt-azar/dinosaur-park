@@ -47,6 +47,7 @@ extends Node3D
 ##   --fencetest         with --demo: a Tyrannosaurus breaks ordinary fence but not high-security fence
 ##   --brushtest         check the mouse wheel resizes an area tool's brush instead of zooming
 ##   --soundtest         load and play every sound through Audio's pools, check voice limits and sound settings
+##   --speechtest        with --demo: every spoken line has its clips, guests and staff speak when talked to, the manager's headlines
 ##   --mute              no sound (also off under --headless and --screenshot)
 ##   --noplatform        with --scratch: leave out the viewing platform (rating test)
 ##   --buildings         every building type in two rows on open ground, a path in front (prints each one's cell), for model screenshots
@@ -67,6 +68,11 @@ extends Node3D
 ##   --managerreport=N   (with --load=SLOT or --demo) a Park Headquarters if none, then after N frames prints the manager's advice
 ##   --asktest           with --demo: questions typed to the manager (the model loads and matches its Python reference, every kind is answered)
 ##   --ask=QUESTION      (with --load=SLOT or --demo) prints the manager's answer to a typed question
+##   --daytime=T         start at time of day T (0 = 06:00 .. 1 = 22:00), to look at the light (with --speed=0 it stays)
+##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
+##   --loadtime          print how long each stage of loading took and the first frames (scripts/ui/loading_screen.gd)
+##   --staged            load in stages behind the loading screen even headless or with --screenshot
+##   --loadscreen[=K]    stop before loading stage K and keep the loading screen up (with --screenshot: save it after --frames)
 ##   --balloons          with --demo: a Balloon Ride by the gate, its balloon up over the dinosaurs (camera aimed at it unless --cam)
 
 var _scroll_bottom := -1
@@ -828,6 +834,7 @@ var _args := {}
 var _frame := 0
 var _sky_cloud := -1.0
 var _sky_golden := -1.0
+var _sky_night := -1.0
 var _wind := 1.0
 var _cloud_offset := Vector2.ZERO
 var _height_tex: ImageTexture
@@ -859,14 +866,32 @@ func _ready() -> void:
 	if _args.has("preset"):
 		Settings.apply_preset(int(_args["preset"]))
 	var save: Dictionary = Game.pending_load
+	# On screen --load reads the save here, so the park is built once, behind
+	# the loading screen (headless it is loaded at frame 2, as it always was).
+	if save.is_empty() and _args.has("load") and Loading.wants_stages():
+		save = SaveSystem.read(String(_args["load"]))
 	Game.pending_load = {}
 	_loaded = not save.is_empty()
+	# The loading screen (scripts/ui/loading_screen.gd). A staged load draws a
+	# frame between the stages below; until it is done this node and its
+	# children do not process, so `_frame` counts from a finished park.
+	Loading.begin(_loaded)
+	if Loading.staged:
+		process_mode = Node.PROCESS_MODE_DISABLED
 	Game.reset()
 	_take_exercise()
 	var seed_value := int(_args.get("seed", "7"))
 	seed(int(_args.get("rng", "12345")))
+	if Loading.stage("textures"): await Loading.frame()
+	if Loading.staged:
+		# One texture set at a time (Tex keeps them; warm_up then finds them made).
+		var painters: Array[Callable] = [Tex.ground, Tex.surface, Tex.foliage, Tex.scales, Tex.water_normal, Tex.clouds]
+		for i in painters.size():
+			painters[i].call()
+			if Loading.part((i + 1.0) / painters.size()): await Loading.frame()
 	_setup_environment()
 
+	if Loading.stage("island"): await Loading.frame()
 	terrain = Terrain.new()
 	terrain.name = "Terrain"
 	add_child(terrain)
@@ -876,17 +901,20 @@ func _ready() -> void:
 		terrain.generate(int(_args.get("cells", str(Game.MAP_SIZES[clampi(Settings.map_size, 0, Game.MAP_SIZES.size() - 1)]))), seed_value)
 	Game.map_cells = terrain.n
 	LANDING = Vector2i(terrain.n / 2, 7)
+	if Loading.stage("survey"): await Loading.frame()
 	map = ParkMap.new()
 	map.name = "ParkMap"
 	add_child(map)
 	map.setup(terrain)
 	if _loaded:
 		map.load_dict(save["map"])
+	if Loading.part(0.3): await Loading.frame()
 	map.rebuild_all()
 	Game.terrain = terrain
 	Game.map = map
 	_add_water()
 
+	if Loading.stage("systems"): await Loading.frame()
 	visuals = ParkVisuals.new()
 	add_child(visuals)
 	visuals.setup(map, terrain)
@@ -913,13 +941,15 @@ func _ready() -> void:
 	add_child(Game.manager)
 	add_child(ParkSim.new())
 
+	if Loading.stage("park"): await Loading.frame()
 	if _loaded:
-		_restore(save)
+		await _restore(save)
 	else:
 		if _args.has("demo"):
 			_place_entrance()
-		_scatter_trees(seed_value)
+		await _scatter_trees(seed_value)
 
+	if Loading.stage("office"): await Loading.frame()
 	rig = CameraRig.new()
 	add_child(rig)
 	var start_cell := map.entrance_cell if map.in_bounds(map.entrance_cell) else LANDING
@@ -961,6 +991,7 @@ func _ready() -> void:
 	Settings.changed.connect(_apply_settings)
 	_apply_settings()
 
+	if Loading.stage("build"): await Loading.frame()
 	# Test and showcase parks start with everything unlocked; --scratch researches as it goes.
 	if not _loaded and not _args.has("scratch") and (_args.has("demo") or _args.has("zoo") or _args.has("models") or _args.has("people")):
 		Game.research.unlock_all()
@@ -993,6 +1024,8 @@ func _ready() -> void:
 		_model_lineup(String(_args["models"]))
 	if _args.has("speed"):
 		Game.set_speed(float(_args["speed"]))
+	if _args.has("daytime") and not _loaded:
+		Game.day_time = clampf(float(_args["daytime"]), 0.0, 0.9999)
 	if _args.has("cam"):
 		var p: PackedStringArray = String(_args["cam"]).split(",")
 		rig.target = map.cell_center(Vector2i(int(p[0]), int(p[1])))
@@ -1023,6 +1056,44 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
 		add_child(ManagerTest.new(self, _args))
+	# Day rollover test (scripts/day_test.gd).
+	if _args.has("daytest"):
+		add_child(DayTest.new(self, _args))
+	if Loading.staged:
+		await _prebuild()
+	if Loading.stage("gates"): await Loading.frame()
+	process_mode = Node.PROCESS_MODE_INHERIT
+	Loading.done()
+
+
+## Staged loads only: what the first frame would otherwise do in one long
+## step (meshing the ground, the forests and the fences), a few chunks at a
+## time with the loading screen moving. Loading in one go leaves it to the
+## first frame, as before.
+func _prebuild() -> void:
+	if Loading.stage("ground"): await Loading.frame()
+	var ground: Array = terrain._dirty.keys()
+	for i in ground.size():
+		terrain._build_chunk(ground[i])
+		terrain._dirty.erase(ground[i])
+		if Loading.part(float(i) / ground.size()): await Loading.frame()
+	if Loading.stage("forests"): await Loading.frame()
+	var chunks: Array = visuals._all_chunks()
+	if map.tree_dirty_all:
+		map.tree_dirty_all = false
+		map.tree_dirty.clear()
+		for i in chunks.size():
+			map.tree_dirty[chunks[i]] = true
+			visuals._rebuild_trees()
+			if Loading.part(float(i) / chunks.size()): await Loading.frame()
+	if Loading.stage("fences"): await Loading.frame()
+	if map.fence_dirty_all:
+		map.fence_dirty_all = false
+		map.fence_dirty.clear()
+		for i in chunks.size():
+			map.fence_dirty[chunks[i]] = true
+			visuals._rebuild_fences()
+			if Loading.part(float(i) / chunks.size()): await Loading.frame()
 
 
 func _parse_args() -> void:
@@ -1037,9 +1108,13 @@ func _parse_args() -> void:
 
 func _restore(save: Dictionary) -> void:
 	Game.from_dict(save["game"])
-	for b: Dictionary in save["buildings"]:
+	var saved_buildings: Array = save["buildings"]
+	var done := 0
+	for b: Dictionary in saved_buildings:
 		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)))
 		built.load_dict(b)
+		done += 1
+		if Loading.part(0.8 * done / saved_buildings.size()): await Loading.frame()
 	map.ensure_regions()
 	for d: Dictionary in save["dinosaurs"]:
 		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
@@ -1126,6 +1201,8 @@ func _process(delta: float) -> void:
 		get_tree().quit()
 	if _args.has("soundtest"):
 		Audio.test_step(_frame)
+	if _args.has("speechtest"):
+		Audio.speech_test_step(_frame)
 	if _args.has("scrolltest"):
 		_scroll_test()
 	if _args.has("brushtest"):
@@ -1320,20 +1397,36 @@ func _update_sky(delta: float) -> void:
 	var cloud := ev.cloud if ev != null else 0.0
 	var storm := ev.storm if ev != null else 0.0
 	var flash := ev.flash if ev != null else 0.0
-	sun.rotation_degrees = Vector3(-lerpf(18.0, 162.0, t), -35.0, 0.0)
+	# The day ends at 22:00 and the next begins at 06:00, with the sun on the
+	# other side of the sky. So that nothing snaps (every shadow used to flip
+	# in one frame, which read as the view jumping), the sun sets into a short
+	# twilight at the end of the day and rises out of it at the start: it sinks
+	# towards the horizon and its light fades to nothing, and only then does
+	# it change sides. `night` is 1 across the change, 0 for most of the day.
+	var night := night_at(t)
+	var sun_k := 1.0 - night
+	var sun_angle := lerpf(18.0, 162.0, t)
+	sun_angle = lerpf(sun_angle, 7.0 if t < 0.5 else 173.0, night)
+	sun.rotation_degrees = Vector3(-sun_angle, -35.0, 0.0)
 	var e := sin(t * PI)
 	var golden := 1.0 - smoothstep(0.0, 0.22, t) + smoothstep(0.78, 1.0, t)
 	var dim := 1.0 - 0.3 * cloud - 0.4 * storm
-	sun.light_energy = (0.62 + 0.38 * e) * dim + flash * 1.5
+	sun.light_energy = ((0.62 + 0.38 * e) * dim + flash * 1.5) * sun_k
 	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(1.0, 0.66, 0.4), golden).lerp(Color(0.8, 0.84, 0.9), cloud)
-	var amb := (1.0 - 0.25 * storm) * (0.75 + 0.25 * e) + flash * 1.2
+	var amb := (1.0 - 0.25 * storm) * (0.75 + 0.25 * e) * (1.0 + 0.9 * night) + flash * 1.2
 	var amb_sky := Color(0.62, 0.7, 0.84).lerp(Color(0.72, 0.6, 0.66), golden * 0.6).lerp(Color(0.62, 0.66, 0.72), cloud * 0.7)
 	var amb_ground := Color(0.5, 0.46, 0.36).lerp(Color(0.5, 0.36, 0.26), golden * 0.6)
+	if night > 0.0:
+		# With the sun gone the sky lights the park: brighter and bluer, so the
+		# twilight is soft and shadowless but never too dark to play in.
+		amb_sky = amb_sky.lerp(Color(0.5, 0.6, 0.86), night * 0.8)
+		amb_ground = amb_ground.lerp(Color(0.38, 0.4, 0.5), night * 0.8)
 	RenderingServer.global_shader_parameter_set("amb_sky", _lin(amb_sky) * 1.15 * amb)
 	RenderingServer.global_shader_parameter_set("amb_ground", _lin(amb_ground) * 1.45 * amb)
 	var away := -sun.global_basis.z
 	away.y = 0.0
-	RenderingServer.global_shader_parameter_set("fill_dir", away.normalized() if away.length() > 0.01 else Vector3.FORWARD)
+	# (The bounce from the side away from the sun goes with the sun: a shorter vector is a weaker fill.)
+	RenderingServer.global_shader_parameter_set("fill_dir", (away.normalized() if away.length() > 0.01 else Vector3.FORWARD) * sun_k)
 	var vd := Settings.view_distance()
 	env.fog_density = 0.35 / vd * (1.0 + 4.0 * storm)
 	# Shader globals: wind picks up with the weather; cloud shadows drift over the land.
@@ -1348,11 +1441,13 @@ func _update_sky(delta: float) -> void:
 	sky_dome.position = rig.camera.global_position
 	var sky := Looks.sky()
 	sky.set_shader_parameter("sun_dir", sun.global_basis.z)
+	sky.set_shader_parameter("sun_glow", sun_k)
 	# The sky is only repainted when the weather or light has visibly moved on.
 	var mix := cloud * 0.6 + storm * 0.4
-	if absf(mix - _sky_cloud) > 0.02 or absf(golden - _sky_golden) > 0.03:
+	if absf(mix - _sky_cloud) > 0.02 or absf(golden - _sky_golden) > 0.03 or absf(night - _sky_night) > 0.015 or (night == 0.0) != (_sky_night == 0.0):
 		_sky_cloud = mix
 		_sky_golden = golden
+		_sky_night = night
 		var grey := Color(0.5, 0.53, 0.57).lerp(Color(0.3, 0.32, 0.36), storm)
 		var top := Color(0.2, 0.42, 0.8).lerp(Color(0.28, 0.33, 0.6), golden * 0.7)
 		var horizon := Color(0.72, 0.84, 0.94).lerp(Color(0.98, 0.72, 0.5), golden * 0.8)
@@ -1361,6 +1456,12 @@ func _update_sky(delta: float) -> void:
 		var cover := clampf(0.36 + 0.5 * cloud + 0.3 * storm, 0.0, 0.95)
 		var lit := Color(1.0, 0.99, 0.96).lerp(Color(1.0, 0.82, 0.66), golden * 0.7).lerp(grey.lightened(0.35), mix)
 		var dark := Color(0.62, 0.68, 0.78).lerp(Color(0.5, 0.42, 0.5), golden * 0.6).lerp(grey.darkened(0.25), mix)
+		if night > 0.0:
+			# Twilight: a deep blue sky over a last band of colour, clouds in shade.
+			top = top.lerp(Color(0.1, 0.14, 0.32), night * 0.8)
+			horizon = horizon.lerp(Color(0.36, 0.34, 0.5), night * 0.7)
+			lit = lit.lerp(Color(0.4, 0.4, 0.52), night * 0.75)
+			dark = dark.lerp(Color(0.2, 0.22, 0.32), night * 0.75)
 		sky.set_shader_parameter("top_col", top)
 		sky.set_shader_parameter("horizon_col", horizon)
 		sky.set_shader_parameter("cloud_lit", lit)
@@ -1368,7 +1469,7 @@ func _update_sky(delta: float) -> void:
 		sky.set_shader_parameter("sun_col", sun.light_color)
 		sky.set_shader_parameter("cover", cover)
 		env.background_color = horizon
-		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(grey, mix)
+		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(grey, mix).lerp(Color(0.3, 0.31, 0.44), night * 0.7)
 		var water := Looks.water()
 		water.set_shader_parameter("sky_col", horizon.lerp(top, 0.45))
 		water.set_shader_parameter("cloud_col", lit)
@@ -1376,6 +1477,15 @@ func _update_sky(delta: float) -> void:
 	rain.emitting = storm > 0.25 and Game.speed > 0.0
 	if rain.emitting:
 		rain.position = rig.target + Vector3(0, 28, 0)
+
+
+## How far into the twilight at the day's change the time `t` (0..1) is:
+## 0 for all but about five game-seconds either side of it, rising to 1 a
+## little before the day ends and staying there until a little after the next
+## begins, so the sun has no light left when it changes sides even if a frame
+## runs long. Kept short: the park is dark and hard to read in it.
+static func night_at(t: float) -> float:
+	return 1.0 - smoothstep(0.005, 0.022, t) + smoothstep(0.978, 0.995, t)
 
 
 static func _lin(c: Color) -> Vector3:
@@ -1500,6 +1610,7 @@ func _scatter_trees(seed_value: int) -> void:
 	noise.frequency = 0.06
 	var ec := LANDING
 	for z in map.n:
+		if Loading.part(float(z) / map.n): await Loading.frame()
 		for x in map.n:
 			var c := Vector2i(x, z)
 			if absi(x - ec.x) < 9 and z < 22:

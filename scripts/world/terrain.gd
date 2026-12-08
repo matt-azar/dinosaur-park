@@ -80,8 +80,9 @@ func generate(cells: int, seed_value: int) -> void:
 			heights[_vi(x, z)] = clampf(h, MIN_H, MAX_H)
 	# A gentle, dry landing area at the south edge for the park entrance.
 	blend_rect(Rect2i(n / 2 - 8, 3, 17, 16), 1.2, 5.0)
+	# The chunks are meshed in the first frame (or by main._prebuild), once the
+	# map can say what lies on each cell: meshing here as well doubled the work.
 	_mark_all_dirty()
-	rebuild_dirty()
 
 
 ## Replaces the whole height field (used when loading a saved park).
@@ -90,7 +91,6 @@ func load_heights(cells: int, data: PackedFloat32Array) -> void:
 	cell = Game.CELL
 	heights = data
 	_mark_all_dirty()
-	rebuild_dirty()
 
 
 func _mark_all_dirty() -> void:

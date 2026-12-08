@@ -14,6 +14,12 @@ extends Node
 ## player are polled a few times a second near the listener. Other code calls
 ## `Audio.ui(name)`, `Audio.at(name, pos)` or `Audio.attach_loop(node, name)`.
 ##
+## Speech (bus "Speech"): spoken lines made once by tools/speech/ (see
+## scripts/speech.gd for who says what). MAX_SPEECH positional players, made
+## once, speak for guests and staff (`talk`, `say`); one more is the manager's
+## (`manager_says`, at interface level). Speech ducks nothing, a missing clip
+## is silently skipped, and at most MAX_SPEECH voices speak at once.
+##
 ## Off (no players, no processing) under --headless, --screenshot and --mute;
 ## --soundtest turns it on to test it.
 
@@ -28,7 +34,20 @@ const SCAN := 0.4               # seconds between looks round the listener
 const MAX_STEPPERS := 3         # animals whose footsteps are played at once
 const STEP_HEAR := 50.0
 const ENGINE_HEAR := 70.0
-const BUSES: Array[String] = ["Effects", "Ambience", "UI", "Music"]
+const BUSES: Array[String] = ["Effects", "Ambience", "UI", "Music", "Speech"]
+## Speech: voices at once, how far a spoken line carries (metres), and the
+## manager's headlines: park days before he says the same one again and
+## seconds of quiet he leaves between two.
+const MAX_SPEECH := 2
+const SPEECH_REACH := 30.0
+const SPEECH_DB := 1.0
+const MANAGER_DB := -1.0
+const MANAGER_REPEAT_DAYS := 2.0
+const MANAGER_GAP := 1.2
+## Unasked remarks from guests near the walking player: seconds between them
+## (real time) and how near the guest must be.
+const REMARK_EVERY := Vector2(22.0, 45.0)
+const REMARK_NEAR := 7.0
 const AMBIENCE: Array[String] = ["amb_wind", "amb_birds", "amb_night", "amb_jungle", "amb_surf", "amb_rain", "amb_crowd"]
 
 ## name -> bus, db (level), prio (UI: which sound wins a frame; 3D: which is
@@ -92,7 +111,8 @@ const CALLS := {
 
 var enabled := false
 var streams := {}               # name -> AudioStream
-var stats := {"ui": 0, "3d": 0, "stolen": 0, "culled": 0, "calls": 0, "roars": 0, "steps": 0, "loops": 0}
+var stats := {"ui": 0, "3d": 0, "stolen": 0, "culled": 0, "calls": 0, "roars": 0, "steps": 0, "loops": 0,
+	"speech": 0, "speech_missing": 0, "manager": 0, "remarks": 0}
 
 var _rng := RandomNumberGenerator.new()   # never the global one: tests replay seeds
 var _listener: AudioListener3D
@@ -127,6 +147,22 @@ var _thunder_at := -1.0
 var _thunder_near := false
 var _now := 0.0
 var _cam_id := 0
+# Speech
+var _speech: Array[AudioStreamPlayer3D] = []
+var _speech_queue: Array[Array] = []     # per player: streams still to say
+var _speech_who: Array = []              # per player: the speaker (Node3D, may be freed) or null
+var _speech_clips := {}                  # "voice/id" -> AudioStream, or null if there is none
+var _manager: AudioStreamPlayer
+var _manager_queue: Array[AudioStream] = []
+var _manager_said := {}                  # line -> park day it was last spoken
+var _manager_next := 0.0
+var _remark_t := 30.0
+## Set by the loading screen while a park is being built (see _hush).
+var loading := false:
+	set(v):
+		loading = v
+		_hushed = false
+var _hushed := false
 
 
 func _ready() -> void:
@@ -190,6 +226,18 @@ func start() -> void:
 	_thunder_player = AudioStreamPlayer.new()
 	_thunder_player.bus = "Ambience"
 	add_child(_thunder_player)
+	for i in MAX_SPEECH:
+		var p := _player3d("Speech")
+		p.max_distance = SPEECH_REACH
+		p.unit_size = 7.0
+		p.attenuation_filter_db = -6.0
+		_speech.append(p)
+		_speech_queue.append([])
+		_speech_who.append(null)
+	_manager = AudioStreamPlayer.new()
+	_manager.bus = "Speech"
+	_manager.volume_db = MANAGER_DB
+	add_child(_manager)
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Music"
 	_music.stream = streams.get("music_loop")
@@ -201,6 +249,7 @@ func start() -> void:
 	Game.selection_changed.connect(func(obj: Object) -> void:
 		if obj != null:
 			ui("ui_select"))
+	Game.action_message_posted.connect(_on_manager_message)
 	Settings.changed.connect(apply_settings)
 	apply_settings()
 	set_process(true)
@@ -245,7 +294,8 @@ static func slider_db(v: float) -> float:
 func apply_settings() -> void:
 	AudioServer.set_bus_mute(0, Settings.mute)
 	AudioServer.set_bus_volume_db(0, slider_db(Settings.vol_master))
-	var vols := {"Effects": Settings.vol_effects, "Ambience": Settings.vol_ambience, "UI": Settings.vol_ui, "Music": Settings.vol_music}
+	var vols := {"Effects": Settings.vol_effects, "Ambience": Settings.vol_ambience, "UI": Settings.vol_ui, "Music": Settings.vol_music,
+		"Speech": Settings.vol_speech}
 	for b: String in vols:
 		var i := AudioServer.get_bus_index(b)
 		if i >= 0:
@@ -362,6 +412,8 @@ func _on_message(text: String, kind: String) -> void:
 		_:
 			if _cool("msg_info", 2.0):
 				ui("msg_info")
+	if text.contains("your park manager, has started"):
+		manager_says("dave_hello")
 
 
 # --- Every frame -------------------------------------------------------------
@@ -375,6 +427,9 @@ func _process(delta: float) -> void:
 
 func _tick(delta: float) -> void:
 	_now += delta
+	if loading:
+		_hush(delta)
+		return
 	_flush_ui()
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or Game.map == null:
@@ -386,6 +441,7 @@ func _tick(delta: float) -> void:
 		_last_money = -1
 		_dino_last.clear()
 		_step_dinos.clear()
+		_manager_said.clear()
 	_place_listener(cam)
 	_watch_money()
 	_scan_t -= delta
@@ -405,6 +461,26 @@ func _tick(delta: float) -> void:
 	_dino_steps()
 	_player_steps()
 	_thunder(delta)
+	_speech_tick(delta)
+
+
+## Behind the loading screen: the old park's engines, calls and weather stop
+## and the ambience fades; the music plays on. A message chime asked for while
+## loading is kept for when the park appears.
+func _hush(delta: float) -> void:
+	_fade_ambience(delta, true)
+	if _hushed:
+		return
+	_hushed = true
+	for i in _loops.size():
+		_loops[i].stop()
+		_loop_owner[i] = null
+	for p in _voices:
+		p.stop()
+	_thunder_player.stop()
+	_thunder_at = -1.0
+	_emitters.clear()
+	_veh_last.clear()
 
 
 func _flush_ui() -> void:
@@ -763,6 +839,169 @@ func _thunder(delta: float) -> void:
 		thunder(_thunder_near)
 
 
+# --- Speech ------------------------------------------------------------------
+
+## The clip of a line in a voice, loaded the first time it is wanted (null if
+## there is none: speech is an extra and fails silently).
+func _speech_clip(voice: String, id: String) -> AudioStream:
+	var key := voice + "/" + id
+	if not _speech_clips.has(key):
+		var path := Speech.path(voice, id)
+		_speech_clips[key] = load(path) if voice != "" and id != "" and ResourceLoader.exists(path) else null
+		if _speech_clips[key] == null:
+			stats["speech_missing"] += 1
+	return _speech_clips[key]
+
+
+## `who` says the lines `ids` one after another in `voice`, heard from where
+## they stand. slot 0 is the conversation the player started (a new one cuts
+## the last short); slot 1 is for remarks nobody asked for. Returns false if
+## nothing was said (sound off, no such clips, too far away).
+func say(who: Node3D, voice: String, ids: Array[String], pitch := 1.0, volume_db := 0.0, slot := 0) -> bool:
+	if not enabled or who == null or slot < 0 or slot >= _speech.size():
+		return false
+	var clips: Array[AudioStream] = []
+	for id in ids:
+		var clip := _speech_clip(voice, id)
+		if clip != null:
+			clips.append(clip)
+	if clips.is_empty():
+		return false
+	var mouth := who.global_position + Vector3(0, 1.5, 0)
+	if mouth.distance_to(_listener.global_position) > SPEECH_REACH:
+		stats["culled"] += 1
+		return false
+	var p := _speech[slot]
+	p.stop()
+	p.global_position = mouth
+	p.pitch_scale = pitch
+	p.volume_db = SPEECH_DB + volume_db
+	p.stream = clips[0]
+	p.play()
+	clips.remove_at(0)
+	_speech_queue[slot] = clips
+	_speech_who[slot] = who
+	stats["speech"] += 1
+	return true
+
+
+## The player stopped for a word with a guest or a member of staff (walk
+## mode): they say aloud what the reply on screen says. `first`: a guest
+## meeting the owner for the first time, or staff spoken to afresh; `spur`:
+## staff who promise to get a move on.
+func talk(who: Object, first := false, spur := true) -> bool:
+	if not enabled or not (who is Node3D) or not is_instance_valid(who):
+		return false
+	if who is Visitor:
+		var v := who as Visitor
+		var ids: Array[String] = []
+		if first:
+			ids.append("meet_owner")
+		var line := Speech.guest_line(v)
+		if line != "":
+			ids.append(line)
+		return say(v, Speech.guest_voice(v), ids, Speech.guest_pitch(v))
+	return say(who as Node3D, Speech.staff_voice(who), Speech.staff_lines(who, first, spur))
+
+
+## The manager says a headline (interface level, not from a place): each one
+## at most once in MANAGER_REPEAT_DAYS park days, one after another, and only
+## with the "Manager speaks" setting on.
+func manager_says(line: String) -> bool:
+	if not enabled or line == "" or not Settings.manager_voice:
+		return false
+	var day := Grounds.now()
+	if _manager_said.has(line) and day >= float(_manager_said[line]) and day - float(_manager_said[line]) < MANAGER_REPEAT_DAYS:
+		return false
+	var clip := _speech_clip(Speech.MANAGER, line)
+	if clip == null or _manager_queue.size() >= 2:
+		return false
+	_manager_said[line] = day
+	_manager_queue.append(clip)
+	stats["manager"] += 1
+	return true
+
+
+## Advice from the manager arrives as a message with buttons: find the item
+## it is about and say its headline.
+func _on_manager_message(m: Dictionary) -> void:
+	if String(m.get("icon", "")) != "manager" or Game.manager == null:
+		return
+	var title := String(m.get("title", ""))
+	for it in Game.manager.items:
+		if String(it.get("title", "")) == title:
+			manager_says(Speech.advice_line(it))
+			return
+
+
+## How many voices are speaking now.
+func speaking() -> int:
+	var n := 1 if _manager != null and _manager.playing else 0
+	for p in _speech:
+		if p.playing:
+			n += 1
+	return n
+
+
+func _speech_tick(delta: float) -> void:
+	for i in _speech.size():
+		var p := _speech[i]
+		var who: Variant = _speech_who[i]
+		if who == null:
+			continue
+		if not is_instance_valid(who) or not (who as Node3D).is_inside_tree():
+			# The speaker left the park: stop mid-word.
+			p.stop()
+			_speech_queue[i].clear()
+			_speech_who[i] = null
+			continue
+		p.global_position = (who as Node3D).global_position + Vector3(0, 1.5, 0)
+		if not p.playing:
+			if _speech_queue[i].is_empty():
+				_speech_who[i] = null
+			else:
+				p.stream = _speech_queue[i].pop_front()
+				p.play()
+				stats["speech"] += 1
+	# The manager: one headline after another, and never a third voice.
+	if _manager.playing:
+		_manager_next = _now + MANAGER_GAP
+	elif not _manager_queue.is_empty() and _now >= _manager_next:
+		if _speech[0].playing and _speech[1].playing:
+			_speech[1].stop()
+			_speech_queue[1].clear()
+		_manager.stream = _manager_queue.pop_front()
+		_manager.volume_db = MANAGER_DB
+		_manager.pitch_scale = 1.0
+		_manager.play()
+	_remarks(delta)
+
+
+## Now and then a guest close to the walking player says what is on their
+## mind, unasked. Never in the strategy view, never over another voice.
+func _remarks(delta: float) -> void:
+	if not Settings.guest_remarks or not walking() or Game.speed <= 0.0 or Game.speed > 2.0:
+		return
+	_remark_t -= delta
+	if _remark_t > 0.0:
+		return
+	_remark_t = 3.0   # nobody suitable: look again soon
+	if speaking() > 0 or Game.player.busy != "":
+		return
+	var at_pos := Game.player.position
+	var near: Array[Visitor] = []
+	for v in Game.visitors:
+		if not v.dead and not v.hidden and absf(v.position.x - at_pos.x) < REMARK_NEAR and absf(v.position.z - at_pos.z) < REMARK_NEAR:
+			near.append(v)
+	if near.is_empty():
+		return
+	var pick := near[_rng.randi() % near.size()]
+	var line := Speech.remark(pick)
+	if line != "" and say(pick, Speech.guest_voice(pick), [line], Speech.guest_pitch(pick), -3.0, 1):
+		stats["remarks"] += 1
+		_remark_t = _rng.randf_range(REMARK_EVERY.x, REMARK_EVERY.y)
+
+
 ## Stops and lets go of everything (tests call it before quitting, so no
 ## stream is still held at exit).
 func shutdown() -> void:
@@ -774,6 +1013,10 @@ func shutdown() -> void:
 			(c as AudioStreamPlayer3D).stop()
 			(c as AudioStreamPlayer3D).stream = null
 	streams.clear()
+	_speech_clips.clear()
+	_manager_queue.clear()
+	for q in _speech_queue:
+		q.clear()
 	_emitters.clear()
 	enabled = false
 	set_process(false)
@@ -782,6 +1025,14 @@ func shutdown() -> void:
 ## Plays a sample on a bus so a volume slider can be judged ("" = UI).
 func preview(bus: String) -> void:
 	if not enabled:
+		return
+	if bus == "Speech":
+		var clip := _speech_clip("f1", "greet")
+		if clip != null:
+			_manager_queue.clear()
+			_manager.stream = clip
+			_manager.pitch_scale = 1.0
+			_manager.play()
 		return
 	var name: String = {"Effects": "honk_hadrosaur", "Ambience": "thunder_far"}.get(bus, "msg_good")
 	_thunder_player.bus = bus if bus in BUSES else "UI"
@@ -920,3 +1171,235 @@ func self_test() -> String:
 	for p in problems:
 		line += "\n  " + p
 	return line
+
+
+## --speechtest (with --demo), called every frame by main: the test at frame
+## 30, quits at frame 60.
+func speech_test_step(frame: int) -> void:
+	if frame == 30:
+		print(speech_test())
+		shutdown()
+	elif frame == 60:
+		get_tree().quit()
+
+
+## --speechtest: every line has a clip in each of its voices, every kind of
+## guest has a voice, talking to a guest and to staff (through Player.interact)
+## speaks, the manager's advice is spoken once, the voice limit holds, a
+## missing clip is silent and the speech settings save. Returns a line.
+func speech_test() -> String:
+	start()
+	var problems: Array[String] = []
+	var players := get_child_count()
+	# 1. The clips.
+	var idx := Speech.index()
+	var lines: Dictionary = idx.get("lines", {})
+	var groups: Dictionary = idx.get("groups", {})
+	var clips := 0
+	var secs := 0.0
+	var bytes := 0
+	for id: String in lines:
+		var voices: Array = groups.get(String(lines[id].get("group", "")), [])
+		if voices.is_empty():
+			problems.append("no voices for " + id)
+		for voice: String in voices:
+			var clip := _speech_clip(voice, id)
+			if clip == null or clip.get_length() < 0.3 or clip.get_length() > 6.0:
+				problems.append("clip %s/%s %s" % [voice, id, "missing" if clip == null else "%.2f s long" % clip.get_length()])
+				continue
+			clips += 1
+			secs += clip.get_length()
+			bytes += FileAccess.get_file_as_bytes(Speech.path(voice, id)).size()
+	if lines.size() < 30:
+		problems.append("only %d lines in the index" % lines.size())
+	# 2. Every kind of guest has a voice with every guest line; names spread
+	# over the voices and one guest keeps the same voice.
+	var guest_lines: Array[String] = []
+	for id: String in lines:
+		if String(lines[id].get("group", "")) == "guest":
+			guest_lines.append(id)
+	var used := {}
+	for age: String in ["Child", "Adult", "Senior"]:
+		for male: bool in [true, false]:
+			for n in 40:
+				var name := "Guest %d Test%d" % [n, n * 7]
+				var voice := Speech.voice_of(male, age, name)
+				used[voice] = true
+				if voice != Speech.voice_of(male, age, name):
+					problems.append("voice changes for " + name)
+				for id in guest_lines:
+					if n == 0 and not Speech.has_line(voice, id):
+						problems.append("%s %s (%s) has no %s" % [age, "man" if male else "woman", voice, id])
+	for v in Game.visitors:
+		if _speech_clip(Speech.guest_voice(v), "greet") == null:
+			problems.append("no voice for " + v.display_name)
+	for key: String in Game.THOUGHTS:
+		if not lines.has(Speech.thought_line(key)):
+			problems.append("thought %s has no line" % key)
+	# 3. Talking, the way the player does it: walk mode, a guest in front, E.
+	var pl := Game.player
+	var rig := _rig()
+	var talked_guest := false
+	var talked_first := false
+	var talked_staff := false
+	var said := ""
+	if pl == null or rig == null:
+		problems.append("no player")
+	else:
+		while not rig.walking():
+			rig.cycle_mode()
+		_listener.global_position = pl.position + Vector3(0, 1.6, 0)
+		var front := pl.position + Vector3(sin(pl.heading), 0, cos(pl.heading)) * 1.2
+		var g := Visitor.new()
+		g.setup(Game.map.world_to_cell(pl.position), Game.next_visitor_number())
+		Game.entities.add_child(g)
+		Game.visitors.append(g)
+		g.position = front
+		g.hunger = 0.9
+		var before := int(stats["speech"])
+		pl.interact()
+		said = pl.reply
+		# First meeting: the greeting for the owner, then the hungry line waits its turn.
+		talked_first = int(stats["speech"]) == before + 1 and _speech[0].playing and _speech_who[0] == g \
+				and _speech[0].stream == _speech_clip(Speech.guest_voice(g), "meet_owner") \
+				and _speech_queue[0].size() == 1 and _speech_queue[0][0] == _speech_clip(Speech.guest_voice(g), "hungry")
+		pl.interact()
+		talked_guest = int(stats["speech"]) == before + 2 and _speech[0].stream == _speech_clip(Speech.guest_voice(g), "hungry") and _speech_queue[0].is_empty()
+		if not talked_first or not talked_guest:
+			problems.append("talking to a guest: first %s, again %s (\"%s\")" % [talked_first, talked_guest, said])
+		# Every fixed reply of Visitor.speech() is a line.
+		g.hunger = 0.0
+		for need: String in ["fear", "thirst", "bladder"]:
+			g.set(need, 0.95)
+			if Speech.guest_line(g) == "":
+				problems.append("no line for \"%s\"" % g.speech())
+			g.set(need, 0.0)
+		g.thoughts.clear()
+		for key: String in ["", "tour", "dirty", "pricey_food", "saw:triceratops"]:
+			if key != "":
+				g.thoughts[key] = true
+			if Speech.guest_line(g) == "" and not key.begins_with("saw:"):
+				problems.append("no line for \"%s\"" % g.speech())
+		if Speech.thought_line("saw:triceratops") != "dinos" or Speech.remark(g) == "" or Speech.remark(g) == "greet":
+			problems.append("remark after seeing a dinosaur is \"%s\"" % Speech.remark(g))
+		g.position = front + Vector3(500, 0, 0)
+		# Staff: a cleaner or a vehicle is brought in front of the player.
+		var worker: Node3D = null
+		if Game.staff != null:
+			for c in Game.staff.cleaners:
+				worker = c
+			for veh in Game.staff.vehicles:
+				if worker == null:
+					worker = veh
+		if worker == null:
+			problems.append("no staff to talk to")
+		else:
+			var home := worker.position
+			worker.position = front
+			pl.boosts.erase(worker)
+			before = int(stats["speech"])
+			pl.interact()
+			var want := Speech.staff_lines(worker, true)
+			talked_staff = int(stats["speech"]) == before + 1 and _speech_who[0] == worker \
+					and _speech[0].stream == _speech_clip(Speech.staff_voice(worker), want[0]) and _speech_queue[0].size() == 1
+			pl.interact()
+			talked_staff = talked_staff and _speech[0].stream == _speech_clip(Speech.staff_voice(worker), "staff_still")
+			if not talked_staff:
+				problems.append("talking to staff (\"%s\")" % pl.reply)
+			worker.position = home
+		# Every kind of staff has its lines in both staff voices.
+		for id: String in ["ranger_hello", "mechanic_hello", "cleaner_hello", "landscaper_hello", "services_hello", "paramedic_hello", "driver_hello", "staff_busy", "staff_thanks", "staff_still"]:
+			for voice in Speech.STAFF:
+				if not Speech.has_line(voice, id):
+					problems.append("staff line %s/%s" % [voice, id])
+		# 4. The voice limit: many talkers, more than there are voices.
+		g.position = front
+		for i in 12:
+			say(g if i % 2 == 0 else pl, Speech.MEN[i % 3], ["greet"], 1.0, 0.0, i % MAX_SPEECH)
+		say(pl, "m1", ["greet"], 1.0, 0.0, 5)
+		if speaking() > MAX_SPEECH:
+			problems.append("%d voices at once" % speaking())
+		# Too far to hear, and a clip that does not exist: silent, no error.
+		g.position = front + Vector3(500, 0, 0)
+		var before_far := int(stats["speech"])
+		if say(g, "m1", ["greet"]) or say(pl, "m1", ["no_such_line"]) or say(pl, "nobody", ["greet"]) or int(stats["speech"]) != before_far:
+			problems.append("a far or missing line was spoken")
+	var voices_busy := speaking()
+	# 5. The manager: each headline once, a repeat is not spoken again, the
+	# toggle silences him. Every kind of advice has a headline.
+	var advice := [["loose:3", "Tranquilise Rex"], ["sick:2", "Treat Rex"], ["weakfence:1", "Upgrade the fence"], ["repair", "Repair the fences"],
+		["contract", "Fix the broken-down buildings"], ["water:1", "Dig a pond"], ["food:1", "Build a feeder"], ["comfort:1", "Rex is unhappy"],
+		["debt", "Get out of debt"], ["loss", "The park is losing money"], ["price:burger_stand", "Lower the Burger Stand price"],
+		["fee", "Lower the ticket price to $40"], ["fee", "Raise the ticket price to $60"], ["staff:cleaning", "Hire cleaners"],
+		["build:cleaning", "Build another Cleaning Hut"], ["amenity:hunger", "Food"], ["medical", "First aid"], ["build:landscaping", "Build a Landscaping Shed"],
+		["build:bus", "Run a park bus"], ["research:medical", "Research Medical Care"], ["release:triceratops", "Release the hatchling"],
+		["build:lab", "Build a Fossil Lab"], ["build:hatchery", "Build a Hatchery"], ["hatch:triceratops", "Hatch a Triceratops"],
+		["dig:badlands", "Dig"], ["few_dinos", "Bring the dinosaurs closer to the guests"], ["crowding", "Crowding"], ["shelter", "Weather"], ["queue", "Queue"]]
+	var headlines := {}
+	for a: Array in advice:
+		var line := Speech.advice_line({"id": a[0], "title": a[1]})
+		headlines[line] = true
+		if line == "" or not Speech.has_line(Speech.MANAGER, line):
+			problems.append("no headline for advice %s" % a[0])
+	var spoken := 0
+	var mgr := Game.manager
+	if mgr == null:
+		problems.append("no manager")
+	else:
+		var keep_items := mgr.items
+		var keep_name := mgr.person_name
+		mgr.person_name = Manager.NAME
+		var fee := {"id": "fee", "kind": "fee", "prio": 2, "score": 1.0, "title": "Lower the ticket price to $40", "text": "Test.", "action": {}, "show": {}}
+		var fence := {"id": "weakfence:1", "kind": "fence", "prio": 2, "score": 1.0, "title": "Upgrade the fence", "text": "Test.", "action": {}, "show": {}}
+		var test_items: Array[Dictionary] = [fee, fence]
+		mgr.items = test_items
+		_manager_said.clear()
+		_manager_queue.clear()
+		_manager.stop()
+		_manager_next = 0.0
+		var before_m := int(stats["manager"])
+		mgr._post(fee)
+		mgr._post(fee)       # a repeat: not spoken again
+		spoken = int(stats["manager"]) - before_m
+		_speech_tick(0.016)   # he starts on the first
+		var first_ok := spoken == 1 and _manager.playing and _manager.stream == _speech_clip(Speech.MANAGER, "dave_fee_high")
+		mgr._post(fence)     # another kind: waits its turn
+		var second_ok := int(stats["manager"]) - before_m == 2 and _manager_queue.size() == 1
+		Settings.manager_voice = false
+		_manager_said.clear()
+		mgr._post(fee)
+		var muted_ok := int(stats["manager"]) - before_m == 2
+		Settings.manager_voice = true
+		if not first_ok or not second_ok or not muted_ok:
+			problems.append("manager: first %s, second kind %s, toggle %s (spoken %d)" % [first_ok, second_ok, muted_ok, spoken])
+		if speaking() > MAX_SPEECH:
+			problems.append("%d voices at once with the manager" % speaking())
+		mgr.items = keep_items
+		mgr.person_name = keep_name
+	if get_child_count() != players:
+		problems.append("player count changed %d -> %d" % [players, get_child_count()])
+	# 6. Settings: save, read back from disk, check the bus, restore.
+	var keep := {}
+	for k in Settings.AUDIO_KEYS:
+		keep[k] = Settings.get(k)
+	Settings.set_value("vol_speech", 0.35)
+	Settings.set_value("manager_voice", false)
+	Settings.set_value("guest_remarks", false)
+	var cfg := ConfigFile.new()
+	cfg.load(Settings.PATH)
+	if not is_equal_approx(float(cfg.get_value("audio", "vol_speech", -1.0)), 0.35) or bool(cfg.get_value("audio", "manager_voice", true)) or bool(cfg.get_value("audio", "guest_remarks", true)):
+		problems.append("speech settings not saved")
+	var bus := AudioServer.get_bus_index("Speech")
+	if bus < 0 or not is_equal_approx(AudioServer.get_bus_volume_db(bus), slider_db(0.35)) or AudioServer.get_bus_send(bus) != &"Master":
+		problems.append("Speech bus volume not applied")
+	for k: String in keep:
+		Settings.set_value(k, keep[k])
+	cfg.load(Settings.PATH)
+	if not is_equal_approx(float(cfg.get_value("audio", "vol_speech", -1.0)), float(keep["vol_speech"])):
+		problems.append("speech settings not restored")
+	var out := "SPEECHTEST %s clips=%d (%d lines, %.0f s, %d KB) guest voices=%d talk: first meeting %s, again %s, staff %s (\"%s\"); manager headlines=%d spoken once %s; voices at once %d/%d; players=%d missing=%d" % [
+		"PASS" if problems.is_empty() else "FAIL", clips, lines.size(), secs, bytes / 1024, used.size(), talked_first, talked_guest, talked_staff, said,
+		headlines.size(), spoken == 1, voices_busy, MAX_SPEECH, players, int(stats["speech_missing"])]
+	for p in problems:
+		out += "\n  " + p
+	return out
