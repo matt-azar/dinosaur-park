@@ -273,7 +273,8 @@ func _startup(out: Array[Dictionary]) -> void:
 	var exhibits := 0
 	map.ensure_regions()
 	for reg: int in map.region_cells:
-		if map.is_exhibit(reg):
+		# Fenced by the player: land cut off by lakes alone is not an enclosure yet.
+		if map.is_exhibit(reg) and not map.region_fence(reg).is_empty():
 			exhibits += 1
 	if exhibits == 0:
 		_add(out, "start:fence", "build", 2, 9.0, "Fence the first enclosure",
