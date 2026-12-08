@@ -68,7 +68,7 @@ With a build tool the wheel sets its size instead, and Ctrl with the wheel still
 
 Space pauses. 1, 2 and 3 set the game speed. F5 and F9 quick-save and quick-load. M toggles the minimap, N the park manager's advice. Esc returns to inspecting, then closes the inspector, then opens the menu.
 
-Build tools: I inspect, P path, R road, F fence, H high-security fence, B footbridge, K tour track, T trees, G rocks, U raise ground, J lower ground, L level ground, O dig pond, X or Delete bulldoze.
+Build tools: I inspect, P path, R road, F fence, H high-security fence, K tour track, T trees, G rocks, U raise ground, J lower ground, L level ground, O dig pond, X or Delete bulldoze. Paths, roads and tour track dragged straight across water build their own bridge, and a path dragged across a road builds a footbridge over it.
 
 ### Walking the park
 

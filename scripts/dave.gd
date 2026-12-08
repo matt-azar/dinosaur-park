@@ -215,13 +215,13 @@ static func _tool_text(key: String) -> String:
 		"road":
 			return "Service roads for the jeeps, trucks and buses, which are slow off them. %s a cell." % _m(Game.COST_ROAD)
 		"bridge_foot":
-			return "A path on a deck over water, %s for each cell crossed." % _m(Game.COST_FOOTBRIDGE)
+			return "A path on a deck: drag the Path tool straight across water and it builds one, or across a road for an arched one over the traffic. %s for each cell of bridge." % _m(Game.COST_FOOTBRIDGE)
 		"bridge_road":
-			return "A road on a deck over water, %s for each cell crossed." % _m(Game.COST_ROAD_BRIDGE)
+			return "A road on a deck over water, as wide as the road: drag the Road tool straight across the water and it builds one. %s for each cell of deck." % _m(Game.COST_ROAD_BRIDGE)
 		"causeway":
 			return "A bank of earth across water to build on, %s a cell." % _m(Game.COST_CAUSEWAY)
 		"track":
-			return "The track the safari jeeps follow; it may pass through a fence by a gate. %s a cell." % _m(Game.COST_TRACK)
+			return "The track the safari jeeps follow; it is two cells wide, may pass through a fence by a gate, and bridges water it is dragged across. %s a cell." % _m(Game.COST_TRACK)
 		"high_fence":
 			return "Six times as strong as ordinary fence, %s a section." % _m(int(ParkMap.FENCE_TYPES[1]["cost"]))
 	return ""

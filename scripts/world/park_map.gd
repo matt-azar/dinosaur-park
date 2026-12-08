@@ -37,6 +37,11 @@ var n := 0
 var terrain: Terrain
 var path := PackedByteArray()
 var track := PackedByteArray()      # safari tour track
+## The line the tour jeeps follow (`tour_route`). Track is two cells wide:
+## each cell of the line has the three cells to its east and south as its
+## other half, so the middle of the track is a metre east and south of the
+## line (`track_wide`, `track_point`). Old parks' track is its own line.
+var track_mid := PackedByteArray()
 ## Service roads. Jeeps, trucks and buses drive fastest on them and keep to
 ## them where they can. A cell may be both road and path (a crossing).
 var road := PackedByteArray()
@@ -78,6 +83,8 @@ var vehicle_grid := AStarGrid2D.new()   # jeeps: blocked by water and buildings 
 const OFFROAD_WEIGHT := 12.0
 const BRIDGE_FOOT := 1
 const BRIDGE_ROAD := 2
+## A tour track bridge: two cells wide, like the track.
+const BRIDGE_TRACK := 3
 const BRIDGE_ALONG_Z := 4
 const BRIDGE_OVER := 8
 ## A footbridge over a road: cells of ramp on each side, the most road cells
@@ -121,6 +128,7 @@ func setup(t: Terrain) -> void:
 	var nn := n * n
 	path.resize(nn)
 	track.resize(nn)
+	track_mid.resize(nn)
 	road.resize(nn)
 	bridge.resize(nn)
 	deck.resize(nn)
@@ -178,7 +186,7 @@ func rebuild_all() -> void:
 			var i := z * n + x
 			dino_graph.add_point(i, Vector2(x, z))
 			var ok := walk[i] == 1
-			vehicle_grid.set_point_solid(Vector2i(x, z), not ok and bridge[i] & 3 != BRIDGE_ROAD)
+			vehicle_grid.set_point_solid(Vector2i(x, z), not ok and bridge[i] & 3 < BRIDGE_ROAD)
 			if vis[i] == 1:
 				visitor_graph.add_point(i, Vector2(x, z))
 			if ok and x < n - 1 and walk[i + 1] == 1 and fence_v[z * n1 + x + 1] <= 0.0:
@@ -232,6 +240,7 @@ func to_dict() -> Dictionary:
 	return {
 		"path": Marshalls.raw_to_base64(path),
 		"track": Marshalls.raw_to_base64(track),
+		"track_mid": Marshalls.raw_to_base64(track_mid),
 		"road": Marshalls.raw_to_base64(road),
 		"bridge": Marshalls.raw_to_base64(bridge),
 		"deck": Marshalls.raw_to_base64(deck.to_byte_array()),
@@ -260,6 +269,8 @@ func load_dict(d: Dictionary) -> void:
 		path = p
 	if tk.size() == nn:
 		track = tk
+		var tm := Marshalls.base64_to_raw(d.get("track_mid", ""))
+		track_mid = tm if tm.size() == nn else tk.duplicate()
 	var rd := Marshalls.base64_to_raw(d.get("road", ""))
 	if rd.size() == nn:
 		road = rd
@@ -451,10 +462,15 @@ func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false) -> Diction
 					out["problem"] = "The ramps need %d clear cells of dry ground on each side of the road." % OVER_RAMP
 	elif line.size() > BRIDGE_MAX:
 		out["problem"] = "Too long: at most %d cells of water." % BRIDGE_MAX
-	elif kind == BRIDGE_ROAD:
+	elif kind == BRIDGE_ROAD or kind == BRIDGE_TRACK:
 		var across := Vector2i(absi(d.y), absi(d.x))
 		var pave: Array[Vector2i] = []
-		for side: Vector2i in [across, -across]:
+		var sides: Array[Vector2i] = [across, -across]
+		var wide := "a road bridge is three cells wide"
+		if kind == BRIDGE_TRACK:
+			sides = [across]   # the track's other half lies east or south of its line
+			wide = "a track bridge is two cells wide"
+		for side: Vector2i in sides:
 			var count := line.size()
 			var first := -1
 			var last := -1
@@ -466,15 +482,15 @@ func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false) -> Diction
 			for k in count:
 				var t := line[k] + side
 				if not in_bounds(t) or building_at(t) != null or (bridge[idx_v(t)] != 0 and not (widen and bridge[idx_v(t)] & 3 == BRIDGE_ROAD)):
-					out["problem"] = "Something is in the way beside it: a road bridge is three cells wide."
+					out["problem"] = "Something is in the way beside it: %s." % wide
 				elif k >= first and k <= last and first >= 0:
 					if not is_water(t):
-						out["problem"] = "Land in the way beside it: a road bridge needs three cells of open water side by side."
+						out["problem"] = "Land in the way beside it: %s, all over open water." % wide
 					cells.append(t)
-				elif is_road(t) or can_place_road(t):
+				elif (is_track(t) or can_place_track(t)) if kind == BRIDGE_TRACK else (is_road(t) or can_place_road(t)):
 					pave.append(t)
 				else:
-					out["problem"] = "Something is in the way beside it: a road bridge is three cells wide."
+					out["problem"] = "Something is in the way beside it: %s." % wide
 			# Where this strip's water runs on past the middle's banks, so does its deck.
 			for way: int in [-1, 1]:
 				if first < 0 or (way < 0 and first > 0) or (way > 0 and last < count - 1):
@@ -483,12 +499,12 @@ func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false) -> Diction
 				var more := 0
 				while in_bounds(t) and is_water(t) and more <= ROAD_WIDTH:
 					if bridge[idx_v(t)] != 0 or building_at(t) != null:
-						out["problem"] = "Something is in the way beside it: a road bridge is three cells wide."
+						out["problem"] = "Something is in the way beside it: %s." % wide
 					cells.append(t)
 					t += d * way
 					more += 1
 				if more > ROAD_WIDTH or not in_bounds(t):
-					out["problem"] = "The bank is too ragged here for a bridge three cells wide: start where the shore is straighter."
+					out["problem"] = "The bank is too ragged here for a bridge that wide: cross where the shore is straighter."
 		out["pave"] = pave
 	out["cells"] = cells
 	return out
@@ -512,7 +528,10 @@ func build_bridge(plan: Dictionary, kind: int) -> void:
 	add_bridge(line, kind, cells)
 	var pave: Array[Vector2i] = plan.get("pave", [] as Array[Vector2i])
 	if not pave.is_empty():
-		add_roads(pave)
+		if kind == BRIDGE_TRACK:
+			add_tracks(pave, false)
+		else:
+			add_roads(pave)
 
 
 ## Builds a bridge over `line` (water, in a straight line between two banks).
@@ -549,6 +568,9 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = []) -
 		deck[i] = h
 		if kind == BRIDGE_FOOT:
 			path[i] = 1
+		elif kind == BRIDGE_TRACK:
+			track[i] = 1
+			track_mid[i] = 1 if line.has(c) else 0
 		else:
 			road[i] = 1
 		_cell_fences_changed(c)
@@ -558,10 +580,20 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = []) -
 	for c in cells:
 		for s: Vector2i in [step, -step]:
 			var o := c + s
-			if in_bounds(o) and bridge[idx_v(o)] == 0 and (can_place_path(o) if kind == BRIDGE_FOOT else can_place_road(o)):
+			if not in_bounds(o) or bridge[idx_v(o)] != 0:
+				continue
+			if kind == BRIDGE_TRACK:
+				if is_track(o) or can_place_track(o):
+					banks.append(o)
+					if line.has(c):
+						add_tracks([o] as Array[Vector2i], false)
+						track_mid[idx_v(o)] = 1
+			elif can_place_path(o) if kind == BRIDGE_FOOT else can_place_road(o):
 				banks.append(o)
 	if kind == BRIDGE_FOOT:
 		add_paths(banks)
+	elif kind == BRIDGE_TRACK:
+		add_tracks(banks, false)
 	else:
 		add_roads(banks)
 	_bridge_graphs(cells)
@@ -671,6 +703,8 @@ func remove_bridge(c: Vector2i) -> int:
 		path[i] = 0
 		if not over:
 			road[i] = 0
+			track[i] = 0
+			track_mid[i] = 0
 		_cell_fences_changed(b)
 		_road_marks_dirty(b)
 	if not cells.is_empty():
@@ -1151,7 +1185,7 @@ func _refresh_dino_graph(cells: Array[Vector2i]) -> void:
 
 ## Jeeps, trucks and buses can be here: open land, or a road bridge.
 func is_drivable(c: Vector2i) -> bool:
-	return is_walkable(c) or (in_bounds(c) and bridge[idx_v(c)] & 3 == BRIDGE_ROAD)
+	return is_walkable(c) or (in_bounds(c) and bridge[idx_v(c)] & 3 >= BRIDGE_ROAD)
 
 
 ## Graph updates after a bridge goes up or comes down.
@@ -1222,12 +1256,12 @@ func can_place_road(c: Vector2i) -> bool:
 ## A road is made of whole pieces, ROAD_WIDTH cells square. The piece round
 ## `c` can go down if every cell of it is road already or can take one (and
 ## at least one is new), so a road is never laid narrower than it should be.
-func can_place_road_piece(c: Vector2i) -> bool:
+func can_place_road_piece(c: Vector2i, planned := {}) -> bool:
 	var fresh := false
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
 			var t := c + Vector2i(dx, dz)
-			if is_road(t):
+			if is_road(t) or planned.has(t):
 				continue
 			if not can_place_road(t):
 				return false
@@ -1562,7 +1596,9 @@ func can_place_track(c: Vector2i) -> bool:
 	return is_walkable(c) and path[idx_v(c)] == 0 and track[idx_v(c)] == 0 and road[idx_v(c)] == 0
 
 
-func add_tracks(cells: Array[Vector2i]) -> void:
+## `mid`: the cells are the line the jeeps follow (a single-width track);
+## false for the other half of a wide track.
+func add_tracks(cells: Array[Vector2i], mid := true) -> void:
 	var trees_removed := false
 	var any := false
 	for c in cells:
@@ -1570,7 +1606,9 @@ func add_tracks(cells: Array[Vector2i]) -> void:
 			continue
 		var i := idx_v(c)
 		track[i] = 1
+		track_mid[i] = 1 if mid else 0
 		_cell_fences_changed(c)
+		_road_marks_dirty(c)
 		any = true
 		if rock[i] != 0:
 			rock[i] = 0
@@ -1586,12 +1624,105 @@ func add_tracks(cells: Array[Vector2i]) -> void:
 		trees_changed.emit()
 
 
+const TRACK_HALF: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
+
+
+## The new cells a two-cell-wide track along `line` would take: the line
+## itself and, for each of its cells, the three to its east and south where
+## they are free and no fence lies between.
+func track_cells(line: Array[Vector2i]) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var seen := {}
+	for c in line:
+		if not (can_place_track(c) or (is_track(c) and bridge[idx_v(c)] == 0)):
+			continue
+		if not is_track(c) and not seen.has(c):
+			seen[c] = true
+			out.append(c)
+		var open := [false, false]
+		for k in 3:
+			var t := c + TRACK_HALF[k]
+			var ok := can_place_track(t) or is_track(t)
+			if k < 2:
+				ok = ok and fence_between(c, t) <= 0.0
+				open[k] = ok
+			else:
+				ok = ok and open[0] and open[1] and fence_between(c + TRACK_HALF[0], t) <= 0.0 and fence_between(c + TRACK_HALF[1], t) <= 0.0
+			if ok and not is_track(t) and not seen.has(t):
+				seen[t] = true
+				out.append(t)
+	return out
+
+
+## Lays tour track two cells wide along `line` (the line the jeeps follow).
+## Returns how many cells became track.
+func lay_track(line: Array[Vector2i]) -> int:
+	var cells := track_cells(line)
+	add_tracks(cells, false)
+	for c in line:
+		if is_track(c) and bridge[idx_v(c)] == 0:
+			track_mid[idx_v(c)] = 1
+	return cells.size()
+
+
+## Old parks' track was one cell wide: its other half is added where the
+## ground is free. Returns the cells added.
+func widen_tracks() -> int:
+	var line: Array[Vector2i] = []
+	for i in n * n:
+		if track_mid[i] == 1 and bridge[i] == 0:
+			line.append(Vector2i(i % n, i / n))
+	return lay_track(line)
+
+
+## Whether the track is two cells wide at line cell `c`.
+func track_wide(c: Vector2i) -> bool:
+	return is_track(c + TRACK_HALF[0]) and is_track(c + TRACK_HALF[1]) and is_track(c + TRACK_HALF[2])
+
+
+## Where a tour jeep drives past line cell `c`: the middle of the track.
+func track_point(c: Vector2i) -> Vector3:
+	var p := cell_center(c)
+	if track_wide(c):
+		p.x += Game.CELL * 0.5
+		p.z += Game.CELL * 0.5
+		p.y = ground_y(p.x, p.z)
+	return p
+
+
+## Takes up the track at `c`: its whole width (the line cells whose track it
+## is part of, and their other halves that no remaining line cell needs).
 func remove_track(c: Vector2i) -> void:
-	if is_track(c):
-		track[idx_v(c)] = 0
-		_cell_fences_changed(c)
-		terrain.mark_cell_dirty(c.x, c.y)
-		fences_changed.emit()
+	if not is_track(c) or bridge[idx_v(c)] != 0:
+		return
+	var mids: Array[Vector2i] = []
+	if track_mid[idx_v(c)] == 1:
+		mids.append(c)
+	for o in TRACK_HALF:
+		var m := c - o
+		if in_bounds(m) and track_mid[idx_v(m)] == 1 and bridge[idx_v(m)] == 0:
+			mids.append(m)
+	var gone: Array[Vector2i] = [c]
+	for m in mids:
+		track_mid[idx_v(m)] = 0
+		gone.append(m)
+	for m in mids:
+		for o in TRACK_HALF:
+			var t := m + o
+			if not is_track(t) or track_mid[idx_v(t)] == 1 or bridge[idx_v(t)] != 0:
+				continue
+			var needed := false
+			for o2 in TRACK_HALF:
+				var m2 := t - o2
+				needed = needed or (in_bounds(m2) and track_mid[idx_v(m2)] == 1)
+			if not needed:
+				gone.append(t)
+	for t in gone:
+		track[idx_v(t)] = 0
+		track_mid[idx_v(t)] = 0
+		_cell_fences_changed(t)
+		_road_marks_dirty(t)
+	fences_changed.emit()
 
 
 ## The loop a tour jeep drives from `start`: follows the track until it dead-ends
@@ -1599,6 +1730,14 @@ func remove_track(c: Vector2i) -> void:
 func tour_route(start: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if not is_track(start):
+		return out
+	if track_mid[idx_v(start)] == 0:
+		# Beside the line (the track's other half): step across to it.
+		for o in TRACK_HALF:
+			if in_bounds(start - o) and track_mid[idx_v(start - o)] == 1:
+				start = start - o
+				break
+	if track_mid[idx_v(start)] == 0:
 		return out
 	var seen := {start: true}
 	out.append(start)
@@ -1612,7 +1751,7 @@ func tour_route(start: Vector2i) -> Array[Vector2i]:
 			if d == Vector2i.ZERO:
 				continue
 			var o := cur + d
-			if is_track(o) and not seen.has(o):
+			if in_bounds(o) and track_mid[idx_v(o)] == 1 and not seen.has(o):
 				next = o
 				last_dir = d
 				break
@@ -1974,6 +2113,7 @@ func _on_heights_changed(rect: Rect2i) -> void:
 				continue
 			if w == 1:
 				track[i] = 0
+				track_mid[i] = 0
 				if road[i] == 1:
 					drowned.append(c)
 				if tree[i] == 1:

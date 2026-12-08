@@ -35,6 +35,7 @@ const COST_TRACK := 30
 const COST_ROAD := 25
 const COST_FOOTBRIDGE := 120   # per cell of water crossed
 const COST_ROAD_BRIDGE := 200
+const COST_TRACK_BRIDGE := 160
 const COST_CAUSEWAY := 90      # per cell of the line
 const COST_FENCE := 60
 const COST_TREE := 25

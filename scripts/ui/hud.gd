@@ -389,7 +389,7 @@ func _make_categories() -> Array:
 				ops_b.append(entry)
 			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "clinic", "helipad":
 				staff_b.append(entry)
-	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps. Start beside a Safari Tour Station; a loop works best. It may cross fences (a gate is added)."])
+	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps, two tiles wide. Start beside a Safari Tour Station; a loop works best. It may cross fences (a gate is added). Drag it straight across water and it builds a timber bridge."])
 	return [
 		["Inspect", [["Inspect", "select", "", 0, "Left-click things to see how they are doing (works with any tool). Build tools use the right button."]]],
 		["Terrain", [
@@ -401,13 +401,11 @@ func _make_categories() -> Array:
 			["Trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for plant-eaters. The mouse wheel sets how many are planted at once."],
 			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, R the shape."]]],
 		["Paths", [
-			["Path", "path", "", Game.COST_PATH, "Guests only walk on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells."],
-			["Footbridge", "bridge", "foot", Game.COST_FOOTBRIDGE, "Carries a path over a lake or river, bank to bank in a straight line; dinosaurs can't use it, so it can cross an enclosure's lake. Dragged across a road it makes an arched bridge over it, so guests never hold up the traffic."],
+			["Path", "path", "", Game.COST_PATH, "Guests only walk on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells. Drag it straight across water and it builds a footbridge (dinosaurs can't use one, so it can cross an enclosure's lake); drag it across a road and it builds an arched footbridge over the traffic."],
 			["Fence", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
 			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
 		["Roads", [
-			["Road", "road", "", Game.COST_ROAD, "A two-lane road with room for two buses to pass: traffic keeps to the right. It is laid and bulldozed in whole pieces three tiles wide, so it is never narrower. Rangers, mechanics and buses drive faster on roads and keep to them. They may cross paths (a crossing) and fences (a gate)."],
-			["Road Bridge", "bridge", "road", Game.COST_ROAD_BRIDGE, "Carries a road over water, bank to bank in a straight line. As wide as the road: three tiles, two lanes."]] + roads_b],
+			["Road", "road", "", Game.COST_ROAD, "A two-lane road with room for two buses to pass: traffic keeps to the right. It is laid and bulldozed in whole pieces three tiles wide, so it is never narrower. Rangers, mechanics and buses drive faster on roads and keep to them. They may cross paths (a crossing) and fences (a gate). Drag it straight across water and it builds a bridge as wide as the road."]] + roads_b],
 		["Amenities", amen_b],
 		["Attractions", attr_b],
 		["Operations", ops_b],

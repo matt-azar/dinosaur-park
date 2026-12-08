@@ -559,7 +559,7 @@ func _hotkey_test() -> void:
 	var rig: CameraRig = main.rig
 	var pl := Game.player
 	var got := {}
-	for pair: Array in [[KEY_P, "path:"], [KEY_R, "road:"], [KEY_H, "fence:high"], [KEY_B, "bridge:foot"], [KEY_O, "pond:"], [KEY_DELETE, "bulldoze:"], [KEY_I, "select:"]]:
+	for pair: Array in [[KEY_P, "path:"], [KEY_R, "road:"], [KEY_H, "fence:high"], [KEY_K, "track:"], [KEY_O, "pond:"], [KEY_DELETE, "bulldoze:"], [KEY_I, "select:"]]:
 		_key(bt, pair[0])
 		got[OS.get_keycode_string(pair[0])] = "%s:%s" % [bt.tool, bt.arg] == pair[1]
 	var keys_ok := not got.values().has(false)

@@ -516,7 +516,7 @@ func _process_tour(dt: float) -> void:
 			seats += v.party_size()
 		_route.clear()
 		for c in map.tour_route(_tour_start):
-			_route.append(map.cell_center(c))
+			_route.append(map.track_point(c))   # down the middle of a wide track
 		phase = "drive"
 
 

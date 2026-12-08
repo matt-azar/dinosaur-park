@@ -219,7 +219,15 @@ void fragment() {
 			vec3 grav = textureGrad(ground_tex, vec3(uv * 1.3, 1.0), dx * 1.3, dy * 1.3).rgb;
 			vec3 fine = textureGrad(ground_tex, vec3(uv * 1.7 + 0.3, 2.0), dx * 1.7, dy * 1.7).rgb;
 			c = mix(grav * 1.3, fine * vec3(0.86, 0.8, 0.7), 0.45);
-			if (r.z > 0.5) {
+			if (other > 0.5) {
+				// Half of a track two cells wide: a rut in this cell, the
+				// grassy crown along the edge shared with the other half.
+				float ds = other > 7.5 ? 1.0 - f.y : (other > 3.5 ? f.y : (other > 1.5 ? 1.0 - f.x : f.x));
+				float rut = 1.0 - smoothstep(0.05, 0.11 + aa, abs(ds - 0.44));
+				c = mix(c, grav * vec3(0.8, 0.74, 0.68), rut * 0.8);
+				float crown = 1.0 - smoothstep(0.08 + jag * 0.1, 0.2 + jag * 0.1, ds);
+				c = mix(c, grass * 0.85, crown * 0.6);
+			} else if (r.z > 0.5) {
 				float rut = 1.0 - smoothstep(0.04, 0.09 + aa, abs(abs(r.x) - 0.4));
 				c = mix(c, grav * vec3(0.8, 0.74, 0.68), rut * 0.8);
 				float crown = 1.0 - smoothstep(0.05 + jag * 0.1, 0.13 + jag * 0.1, abs(r.x));
