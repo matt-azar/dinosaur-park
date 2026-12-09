@@ -149,7 +149,7 @@ func _process(delta: float) -> void:
 	if dt > 0.0:
 		_step(dt)
 	if not _sets.is_empty():
-		_draw()
+		_draw(delta)
 
 
 func _step(dt: float) -> void:
@@ -249,6 +249,7 @@ func _make(kind: String, c: Vector2i, from: Building) -> Stock:
 	_counter += 1
 	a.number = _counter
 	a.display_name = "%s %d" % [a.data["name"], a.number]
+	a.region = Game.map.region_of(c)
 	Game.entities.add_child(a)
 	animals.append(a)
 	_grid_t = 0.0
@@ -261,7 +262,10 @@ func birth(mother: Stock) -> int:
 	var n := mini(rng.randi_range(int(litter[0]), int(litter[1])), CEILING - count())
 	for i in maxi(n, 0):
 		var a := _make(mother.kind, mother.cell(), null)
-		a.position = mother.position + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
+		var at := mother.position + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
+		# Never the far side of a fence from her.
+		a.position = at if mother._clear(mother.position, at) else mother.position
+		a.region = mother.region
 		a.born = true
 		a.growth = 0.0
 		a.age = 0.0
@@ -316,7 +320,7 @@ func near(a: Stock, r: float, most := 1000) -> Array:
 			if cell == null:
 				continue
 			for o: Stock in cell:
-				if o != a and not o.dead and is_instance_valid(o) and o.position.distance_squared_to(a.position) < r * r:
+				if o != a and not o.dead and is_instance_valid(o) and o.region == a.region and o.position.distance_squared_to(a.position) < r * r:
 					out.append(o)
 					if out.size() >= most:
 						return out
@@ -380,7 +384,7 @@ func pick(from: Vector3, dir: Vector3, reach: float, slack: float, living := fal
 	return best
 
 
-func _draw() -> void:
+func _draw(step: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -404,10 +408,13 @@ func _draw() -> void:
 			basis = basis * Basis(Vector3.BACK, PI * 0.5)
 			at.y += 0.16 * s
 		mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3(s, s, s)), at))
-		var stride := 0.0 if a.dead else clampf(a.speed / float(a.data["run"]) * 1.3, 0.0, 1.0)
-		if stride > 0.0:
-			stride = maxf(stride, 0.35)
-		mm.set_instance_custom_data(i, Color(fposmod(a.phase * 0.5, 1.0), stride, 1.0 if a.head_down and a.speed < 0.05 else 0.0, 0.0))
+		# The stride grows with its pace and the head goes down and comes
+		# up over a moment: nothing snaps.
+		var stride := 0.0
+		if not a.dead:
+			stride = maxf(clampf(a.speed / float(a.data["run"]) * 1.3, 0.0, 1.0), 0.35 * clampf(a.speed / (0.5 * float(a.data["walk"])), 0.0, 1.0))
+		a.head = move_toward(a.head, 1.0 if a.head_down and a.speed < 0.05 and not a.dead else 0.0, step * 2.2)
+		mm.set_instance_custom_data(i, Color(fposmod(a.phase * 0.5, 1.0), stride, a.head * a.head * (3.0 - 2.0 * a.head), 0.0))
 		mm.set_instance_color(i, Color.WHITE)
 	for k in KINDS:
 		if _sets.has(k):
@@ -435,6 +442,7 @@ func from_dict(d: Dictionary) -> void:
 			continue
 		var a := Stock.new()
 		a.from_row(row)
+		a.region = Game.map.region_of(a.cell())
 		a._think = rng.randf() * 0.5
 		a._wait = rng.randf_range(1.0, 4.0)
 		a._lead_t = rng.randf_range(30.0, 90.0)

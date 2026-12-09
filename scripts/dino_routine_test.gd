@@ -357,6 +357,7 @@ func _check_herds(feeder: Building) -> void:
 	_check(ground != ParkMap.NO_CELL, "open ground for a herd")
 	if ground == ParkMap.NO_CELL:
 		return
+	_check_obstacles(feeder, ground)
 	var goats: Array[Stock] = []
 	var pigs: Array[Stock] = []
 	for i in 5:
@@ -384,6 +385,7 @@ func _check_herds(feeder: Building) -> void:
 	Game.day_time = 0.4
 	_run_stock(1.0)
 	var moved := goats[0]._anchor.distance_to(was)
+	goats[0]._lead_t = 1000.0       # no second move before they are counted
 	_run_stock(60.0)
 	var behind := 0.0
 	for g in goats:
@@ -463,10 +465,151 @@ func _check_herds(feeder: Building) -> void:
 	for i in 120:
 		stock._step(1.0 / 60.0)
 	var per := (Time.get_ticks_usec() - t0) / 120.0
+	var walking := 0
+	for a in stock.animals:
+		if a.speed > 0.05:
+			walking += 1
+	_run_stock(120.0)
+	var t1 := Time.get_ticks_usec()
+	for i in 120:
+		stock._step(1.0 / 60.0)
+	var settled := (Time.get_ticks_usec() - t1) / 120.0
+	var walking2 := 0
+	for a in stock.animals:
+		if a.speed > 0.05:
+			walking2 += 1
+	print("STOCKCOST let out on one spot %.0f us a frame (%d walking), two minutes on %.0f us (%d walking)" % [per, walking, settled, walking2])
 	print("STOCKTEST herd %.0f m, pigs %.0f m, led %.0f m, %d kids, %d animals step in %.0f us a frame" % [spread, pig_spread, moved, kids.size(), stock.count(), per])
 	_check(per < 4000.0, "three hundred animals cost under 4 ms a frame headless (%.0f us)" % per)
 	for g in stock.animals.duplicate():
 		g.remove()
+
+
+## Livestock and what stands in its way (Matt, 2026-12-09: they were getting
+## stuck on obstacles and glitching): round a fence to where it is going, a
+## herd parted by a pen's fence stays two herds and does not push at it, no
+## step crosses a fence, nobody spins or stands inside another.
+func _check_obstacles(feeder: Building, ground: Vector2i) -> void:
+	var stock := Game.livestock
+	var map := Game.map
+	# A wall 18 m long, north to south.
+	var wall: Array[Vector3i] = []
+	for z in range(ground.y - 4, ground.y + 5):
+		wall.append(Vector3i(ground.x, z, 1))
+	map.add_fences(wall)
+	map.ensure_regions()
+	var goat := stock.release(feeder, ground + Vector2i(-3, 0), "goat")
+	var want := map.cell_center(ground + Vector2i(3, 0))
+	goat._decide(0.5)
+	var set_out := goat._head_for(want, false)
+	var crossed := 0
+	var turn := 0.0
+	var took := 0.0
+	var last := goat.cell()
+	var facing := goat.heading
+	while took < 80.0 and goat._goal != Vector3.INF:
+		goat._hold = 1.0       # it has nobody to rejoin: only the walk is on test
+		goat._wait = 5.0
+		goat.step(0.05)
+		took += 0.05
+		if goat.cell() != last:
+			if not map.can_step(last, goat.cell()):
+				crossed += 1
+			last = goat.cell()
+		turn = maxf(turn, absf(wrapf(goat.heading - facing, -PI, PI)))
+		facing = goat.heading
+	var short := goat.position.distance_to(want)
+	_check(set_out and short < 1.0 and crossed == 0, "a goat walks round a fence to the far side (%.1f m short after %.0f s, %d steps through it)" % [short, took, crossed])
+	_check(turn < 0.5, "and never snaps round (%.2f rad in a step at most)" % turn)
+	goat.remove()
+	for e in wall:
+		map.remove_fence(e)
+	# A pen four cells square with two goats in it and three just outside.
+	var pen: Array[Vector3i] = []
+	var o := ground + Vector2i(2, 2)
+	for k in 4:
+		pen.append(Vector3i(o.x + k, o.y, 0))
+		pen.append(Vector3i(o.x + k, o.y + 4, 0))
+		pen.append(Vector3i(o.x, o.y + k, 1))
+		pen.append(Vector3i(o.x + 4, o.y + k, 1))
+	map.add_fences(pen)
+	map.ensure_regions()
+	var inside: Array[Stock] = [stock.release(feeder, o + Vector2i(1, 1), "goat"), stock.release(feeder, o + Vector2i(2, 2), "goat")]
+	var outside: Array[Stock] = []
+	for k in 3:
+		outside.append(stock.release(feeder, o + Vector2i(-2, k), "goat"))
+	var all: Array[Stock] = inside + outside
+	var pushing := 0.0
+	var moving := 0.0
+	crossed = 0
+	turn = 0.0
+	var cells := {}
+	var was := {}
+	var faced := {}
+	for a in all:
+		cells[a] = a.cell()
+	for i in 1200:
+		for a in all:
+			was[a] = a.position
+			faced[a] = a.heading
+		stock._step(0.05)
+		for a in all:
+			if a.cell() != cells[a]:
+				if not map.can_step(cells[a], a.cell()):
+					crossed += 1
+				cells[a] = a.cell()
+			turn = maxf(turn, absf(wrapf(a.heading - float(faced[a]), -PI, PI)))
+			if a.speed > 0.3:
+				moving += 0.05
+				if a.position.distance_to(was[a]) < a.speed * 0.05 * 0.2:
+					pushing += 0.05
+	var closest := INF
+	for a in all:
+		for b in all:
+			if a != b:
+				closest = minf(closest, a.position.distance_to(b.position))
+	_check(inside[0].herd == 2 and outside[0].herd == 3 and crossed == 0, "a pen's fence parts two herds (%d inside, %d outside, %d steps through it)" % [inside[0].herd, outside[0].herd, crossed])
+	_check(pushing < 0.08 * maxf(moving, 20.0), "and neither pushes at it (%.1f s of %.1f s walking without headway)" % [pushing, moving])
+	_check(turn < 0.5 and closest > 0.4, "nobody snaps round or stands in another (%.2f rad, nearest %.1f m)" % [turn, closest])
+	print("STOCKTEST obstacles: round the wall in %.0f s, pushing %.1f of %.1f s, sharpest turn %.2f rad, nearest %.1f m" % [took, pushing, moving, turn, closest])
+	for a in all:
+		a.remove()
+	for e in pen:
+		map.remove_fence(e)
+	map.ensure_regions()
+	# Six let out of the feeder itself, where it stands against its fence.
+	var c := stock._release_cell(feeder)
+	if c == ParkMap.NO_CELL:
+		return
+	all.clear()
+	for k in 6:
+		all.append(stock.release(feeder, c, "goat" if k % 2 == 0 else "pig"))
+	pushing = 0.0
+	moving = 0.0
+	crossed = 0
+	cells.clear()
+	for a in all:
+		cells[a] = a.cell()
+	for i in 1800:
+		for a in all:
+			if is_instance_valid(a):
+				was[a] = a.position
+		stock._step(0.05)
+		for a in all:
+			if not is_instance_valid(a) or a.dead or a.is_queued_for_deletion():
+				continue
+			if a.cell() != cells[a]:
+				if not map.can_step(cells[a], a.cell()):
+					crossed += 1
+				cells[a] = a.cell()
+			if a.speed > 0.3 and a.state != "flee":
+				moving += 0.05
+				if a.position.distance_to(was[a]) < a.speed * 0.05 * 0.2:
+					pushing += 0.05
+	_check(crossed == 0 and pushing < 0.08 * maxf(moving, 20.0), "six let out at the feeder walk clear of it and its fence (%.1f s of %.1f s without headway, %d steps through a fence)" % [pushing, moving, crossed])
+	for a in all:
+		if is_instance_valid(a):
+			a.remove()
 
 
 func _run_stock(seconds: float) -> void:
