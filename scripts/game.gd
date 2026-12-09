@@ -646,6 +646,9 @@ var selected: Object = null
 ## Player-set prices by building type (shops, tours, museum, resort). Every
 ## building of a type charges the same; types not listed use the fair price.
 var type_prices := {}
+## The day each type's price was last changed (type -> day), so the books can
+## show what a change did.
+var price_days := {}
 
 ## Set before reloading the scene to load a saved park. Survives reset().
 var pending_load := {}
@@ -687,6 +690,8 @@ func price_of(type: String) -> int:
 
 ## Sets the price for every building of `type`, built now or later.
 func set_type_price(type: String, value: int) -> void:
+	if value != price_of(type):
+		price_days[type] = day
 	type_prices[type] = value
 	for b in buildings:
 		if b.type == type:
@@ -698,6 +703,7 @@ func reset() -> void:
 	ParkSim.need_marks.clear()
 	notices.clear()
 	type_prices = {}
+	price_days = {}
 	money = START_MONEY
 	speed = 1.0
 	day = 1
@@ -728,7 +734,7 @@ func to_dict() -> Dictionary:
 		"finance_today": finance_today, "finance_yesterday": finance_yesterday,
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
-		"prices": type_prices, "day_length": DAY_LENGTH,
+		"prices": type_prices, "price_days": price_days, "day_length": DAY_LENGTH,
 	}
 
 
@@ -752,6 +758,10 @@ func from_dict(d: Dictionary) -> void:
 	var saved: Dictionary = d.get("prices", {})
 	for k: String in saved:
 		type_prices[k] = int(saved[k])
+	price_days = {}
+	var changed: Dictionary = d.get("price_days", {})
+	for k: String in changed:
+		price_days[k] = int(changed[k])
 	_update_rating()
 
 
@@ -851,8 +861,7 @@ func _end_of_day() -> void:
 	last_profit = income - running
 	post("Day %d: income $%d, running costs $%d, operating profit $%d." % [day - 1, income, running, last_profit])
 	for b in buildings:
-		b.income_yesterday = b.income_today
-		b.income_today = 0
+		b.close_day()
 	finance_yesterday = finance_today
 	finance_today = {}
 	if money < 0:

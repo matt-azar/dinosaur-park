@@ -1761,10 +1761,11 @@ func _ready() -> void:
 		var map_arg := String(_args["map"]).split(",")
 		hud.set_map_mode(map_arg[0])
 		hud.set_map_large(map_arg.size() > 1 and map_arg[1] == "large")
-	if _args.has("sighttest") or _args.has("exhibittest") or _args.has("maptest"):
+	if _args.has("sighttest") or _args.has("exhibittest") or _args.has("maptest") or _args.has("bookstest"):
 		var sight_test := SightTest.new()
 		sight_test.exhibits = _args.has("exhibittest")
 		sight_test.maps = _args.has("maptest")
+		sight_test.books = _args.has("bookstest")
 		sight_test.main = self
 		add_child(sight_test)
 	# How things move (scripts/move_test.gd).

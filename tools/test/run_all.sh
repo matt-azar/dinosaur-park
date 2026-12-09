@@ -64,6 +64,7 @@ dinotest     | --demo --dinotest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest
 maptest      | --demo --speed=4 --maptest
+bookstest    | --demo --bookstest
 movetest1    | --demo --movetest --speed=1             | MOVETEST PASS
 movetest2    | --demo --movetest --speed=2             | MOVETEST PASS
 movetest4    | --demo --movetest --speed=4             | MOVETEST PASS

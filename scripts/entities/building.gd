@@ -19,6 +19,12 @@ var price := 0
 var revenue := 0          # all-time takings
 var income_today := 0     # takings since the day began, and over the day before
 var income_yesterday := 0
+## The books: the last DAYS_KEPT finished days, oldest first, each
+## [income, customers, refusals, cost]. `close_day` (Game._end_of_day) adds one.
+const DAYS_KEPT := 7
+var days: Array = []
+var _day_customers := 0   # the all-time counters as the day began
+var _day_refusals := 0
 var refusals := 0         # guests who wanted it but thought the price too high
 ## Resort: guests currently booked in.
 var occupants: Array[Visitor] = []
@@ -111,6 +117,64 @@ func daily_upkeep() -> int:
 	return int(data.get("upkeep", 0))
 
 
+## What it costs to run for a day: upkeep and the wages of those who work
+## there (its share of the staff of its kind, or its own "salaries").
+func daily_cost() -> int:
+	var cost := daily_upkeep()
+	var staff := Game.staff
+	if staff == null or not staff.pays(self):
+		return cost + int(data.get("salaries", 0))
+	var kind := String(data.get("kind", ""))
+	return cost + roundi(float(staff.employed(kind) * Staff.wage(kind)) / maxf(1.0, Game.count_buildings(kind)))
+
+
+func customers_today() -> int:
+	return customers - _day_customers
+
+
+func refusals_today() -> int:
+	return refusals - _day_refusals
+
+
+## Ends the day in the books.
+func close_day() -> void:
+	days.append([income_today, customers_today(), refusals_today(), daily_cost()])
+	if days.size() > DAYS_KEPT:
+		days = days.slice(days.size() - DAYS_KEPT)
+	income_yesterday = income_today
+	income_today = 0
+	_day_customers = customers
+	_day_refusals = refusals
+
+
+## Income less cost on the finished day `back` days ago (1 = yesterday); 0 if not kept.
+func profit(back := 1) -> int:
+	if back < 1 or back > days.size():
+		return 0
+	var row: Array = days[days.size() - back]
+	return int(row[0]) - int(row[3])
+
+
+## Mean of column `col` (0 income, 1 customers, 2 refusals, 3 cost) over the days kept.
+func mean(col: int) -> float:
+	if days.is_empty():
+		return 0.0
+	var total := 0.0
+	for row: Array in days:
+		total += float(row[col])
+	return total / days.size()
+
+
+## Days in a row, counting back from yesterday, that it lost money.
+func losing_days() -> int:
+	var n := 0
+	for back in range(1, days.size() + 1):
+		if profit(back) >= 0:
+			break
+		n += 1
+	return n
+
+
 func can_break() -> bool:
 	return String(data.get("kind", "")) in ["shop", "tour", "attraction", "resort"]
 
@@ -136,7 +200,8 @@ static func _warning_sign() -> ArrayMesh:
 func to_dict() -> Dictionary:
 	var saved := {"type": type, "x": origin.x, "z": origin.y, "rot": rot, "customers": customers,
 		"price": price, "revenue": revenue, "refusals": refusals, "broken": broken,
-		"income": [income_today, income_yesterday]}
+		"income": [income_today, income_yesterday],
+		"days": days.duplicate(true), "day_start": [_day_customers, _day_refusals]}
 	if VenueDesign.themed(type):
 		saved["food_theme"] = food_theme
 	return saved
@@ -150,6 +215,13 @@ func load_dict(d: Dictionary) -> void:
 	if inc.size() == 2:
 		income_today = int(inc[0])
 		income_yesterday = int(inc[1])
+	days = []
+	for row: Array in d.get("days", []):
+		if row.size() == 4:
+			days.append([int(row[0]), int(row[1]), int(row[2]), int(row[3])])
+	var start: Array = d.get("day_start", [])
+	_day_customers = int(start[0]) if start.size() == 2 else int(d.get("customers", 0))
+	_day_refusals = int(start[1]) if start.size() == 2 else int(d.get("refusals", 0))
 	refusals = int(d.get("refusals", 0))
 	set_broken(bool(d.get("broken", false)))
 

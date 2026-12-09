@@ -1317,6 +1317,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			_text(body, "Applies to all %d of your %s buildings." % [same, b.data["name"]], DIM)
 		_text(body, "Guests think about $%d is fair. Tourists and happy guests pay more; above about %d%% of fair most refuse." % [b.fair_price(), 130], DIM)
 		_text(body, "Customers %d, turned away by price %d, takings $%s" % [b.customers, b.refusals, thousands(b.revenue)])
+		_building_books(body, b)
 	match b.data.get("kind", ""):
 		"entrance":
 			var slot := BuildTool.entrance_slot_of(b)
@@ -1495,6 +1496,93 @@ func _fill_finances(body: VBoxContainer) -> void:
 	_text(body, "")
 	_text(body, "Yesterday's operating profit (income minus running costs): $%s" % thousands(Game.last_profit), GOOD if Game.last_profit >= 0 else BAD)
 	_text(body, "Upkeep and salaries are charged at the end of each day.", DIM)
+	_fill_building_table(body)
+
+
+## The books of every building that sells something, worst first: yesterday's
+## income, running cost and profit, the mean income of the days kept, and
+## yesterday's customers and those the price turned away.
+func _fill_building_table(body: VBoxContainer) -> void:
+	var rows: Array[Building] = []
+	for b in Game.buildings:
+		if b.is_priced():
+			rows.append(b)
+	if rows.is_empty():
+		return
+	_text(body, "")
+	_text(body, "Buildings, yesterday", ACCENT)
+	if rows[0].days.is_empty():
+		_text(body, "Each building's income, cost and profit appear here after its first full day.", DIM)
+		return
+	rows.sort_custom(func(a: Building, b: Building) -> bool: return a.profit() < b.profit())
+	var grid := GridContainer.new()
+	grid.columns = 7
+	grid.add_theme_constant_override("h_separation", 14)
+	body.add_child(grid)
+	for head: String in ["", "Income", "Cost", "Profit", "%d-day income" % Building.DAYS_KEPT, "Sold", "Refused"]:
+		var hl := _label(grid, head)
+		hl.modulate = DIM
+		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for b in rows:
+		if b.days.is_empty():
+			continue
+		var day: Array = b.days[-1]
+		var name_b := _button(grid, String(b.data["name"]), func() -> void:
+			rig.focus(b.center())
+			Game.select(b), "Go to this one.")
+		name_b.flat = true
+		name_b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_money_cell(grid, int(day[0]))
+		_money_cell(grid, -int(day[3]))
+		_money_cell(grid, b.profit())
+		var avg := _label(grid, "$%s" % thousands(roundi(b.mean(0))))
+		avg.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		avg.modulate = DIM
+		var sold := _label(grid, str(int(day[1])))
+		sold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var refused := _label(grid, str(int(day[2])) if int(day[2]) > 0 else "-")
+		refused.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		refused.modulate = WARN if int(day[2]) > int(day[1]) / 3 and int(day[2]) > 2 else DIM
+	_text(body, "Worst first. Cost is upkeep plus the wages of those who work there. The map's Takings view shows where the money is made.", DIM)
+
+
+## A building's books in its inspector: today so far, a bar per finished day
+## (income, green; red where the day lost money) and when its price last changed.
+func _building_books(body: VBoxContainer, b: Building) -> void:
+	_text(body, "Today so far: $%s from %d customers, %d turned away. It costs $%s a day to run." % [
+		thousands(b.income_today), b.customers_today(), b.refusals_today(), thousands(b.daily_cost())], DIM)
+	if b.days.is_empty():
+		return
+	var most := 1.0
+	for row: Array in b.days:
+		most = maxf(most, maxf(float(row[0]), float(row[3])))
+	var bars := HBoxContainer.new()
+	bars.add_theme_constant_override("separation", 4)
+	bars.custom_minimum_size = Vector2(0, 46)
+	bars.alignment = BoxContainer.ALIGNMENT_BEGIN
+	body.add_child(bars)
+	var changed := int(Game.price_days.get(b.type, -1))
+	for k in b.days.size():
+		var row: Array = b.days[k]
+		var on_day := Game.day - (b.days.size() - k)
+		var bar := ColorRect.new()
+		bar.custom_minimum_size = Vector2(22, maxf(2.0, 44.0 * float(row[0]) / most))
+		bar.size_flags_vertical = Control.SIZE_SHRINK_END
+		bar.color = GOOD if int(row[0]) >= int(row[3]) else BAD
+		bar.tooltip_text = "Day %d: income $%s, cost $%s, %d sold, %d turned away%s" % [on_day, thousands(int(row[0])), thousands(int(row[3])), int(row[1]), int(row[2]),
+			". The price was changed this day." if on_day == changed else ""]
+		bars.add_child(bar)
+		if on_day == changed:
+			var mark := ColorRect.new()
+			mark.custom_minimum_size = Vector2(3, 44)
+			mark.color = ACCENT
+			mark.tooltip_text = "The price was changed on day %d." % changed
+			bars.add_child(mark)
+			bars.move_child(mark, bar.get_index())
+	var said := "Income per day, last %d: green made money, red lost it. Yesterday's profit $%s." % [b.days.size(), thousands(b.profit())]
+	if changed > 0:
+		said += " Price last changed on day %d (the yellow line, if it is that recent)." % changed
+	_text(body, said, DIM)
 
 
 func _money_cell(grid: GridContainer, v: int) -> void:

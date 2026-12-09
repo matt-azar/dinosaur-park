@@ -241,6 +241,7 @@ func survey() -> Array[Dictionary]:
 	_dino_care(out)
 	_money(out)
 	_prices(out, said)
+	_losing(out)
 	_fee(out, said)
 	_staffing(out, said, lost)
 	_amenities(out, said)
@@ -508,6 +509,27 @@ func _money(out: Array[Dictionary]) -> void:
 
 
 ## Shop, tour, museum and room prices against what guests think fair.
+## A building that has lost money three days running: is it the price (many
+## turned away) or the place (few came)?
+func _losing(out: Array[Dictionary]) -> void:
+	for b in Game.buildings:
+		if not b.is_priced() or b.losing_days() < 3:
+			continue
+		var sold := b.mean(1)
+		var refused := b.mean(2)
+		var why := ""
+		var show := _show(b.origin, [], "finances", "takings")
+		if refused > maxf(2.0, sold * 0.4):
+			why = "The price is the trouble: about %d guests a day came and were turned away by $%d, against %d who bought. %s" % [roundi(refused), b.price, roundi(sold), ("Lower it towards $%d." % b.fair_price()) if b.price > b.fair_price() else "Even the fair price is too much for the guests who pass it: try it lower, or move it."]
+		elif b.broken:
+			why = "It is broken down: get it fixed."
+		else:
+			why = "The place is the trouble: only about %d customers a day find it. Guests buy where they already walk: move it beside a busy path or an exhibit (the map's Guests view shows where they are), or remove it." % roundi(sold)
+		_add(out, "losing:%d:%d" % [b.origin.x, b.origin.y], "money", 1, 2.0 + float(-b.profit()) / 500.0, "This %s is losing money" % b.data["name"],
+			"It has lost money %d days running: yesterday it took $%s and cost $%s to run. %s" % [b.losing_days(), Hud.thousands(int(b.days[-1][0])), Hud.thousands(int(b.days[-1][3])), why],
+			{}, show)
+
+
 func _prices(out: Array[Dictionary], said: Dictionary) -> void:
 	var now := Grounds.now()
 	for type: String in Game.BUILDINGS:

@@ -827,7 +827,7 @@ supply deliveries. Staff zones: later, once overlays show where cover is thin.
 | 1 | `ParkMap.sight`, `Dinosaur.showing`, thoughts `hidden_dino`, `unhappy_dino`, `saw_hunt`, `saw_swim`, `--sighttest` | done |
 | 2 | `scripts/exhibit.gd`: the exhibit card (four scores, a mark out of 10), shown for a fence or an animal, scaling the guests an exhibit draws by 0.7 to 1.25, Dave's `exhibit:<region>` advice, `--exhibittest`. Left out: an "exhibit" intent for Dave's question box (needs `tools/dave/build.py`) | done |
 | 3 | Map overlays (`Minimap.MODES`: guests, unmet needs, viewing, takings, staff reach), a larger map that zooms to the park, "Show me" opening the matching overlay, `--maptest`. `Building.income_today` / `income_yesterday` came with it | done |
-| 4 | (next) `Building` keeps seven days of income, customers and refusals; a cost line (upkeep + wages); a Buildings table in Finances; price-change days in the inspector; Dave on a building losing money three days running | |
+| 4 | Building books: `Building.days` keeps seven days of income, customers, refusals and cost (upkeep + wages); a Buildings table in Finances; day bars and the price-change day in the inspector; Dave on a priced building losing money three days running (`Manager._losing`: price or place); `--bookstest` | done |
 | 5 | Optional: guest traits `nature` and `comfort` beside `_thrill` | |
 
 Measured for phase 1 (same seed, before and after):

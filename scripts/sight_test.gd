@@ -18,6 +18,7 @@ var _fails: Array[String] = []
 
 var exhibits := false     # --exhibittest instead: the exhibit card
 var maps := false         # --maptest instead: the map's overlays
+var books := false        # --bookstest instead: each building's books
 var main: Node
 var _map_step := -1
 var _map_wait := 0
@@ -27,6 +28,12 @@ func _process(_delta: float) -> void:
 	_frame += 1
 	if maps:
 		_run_maps()
+		return
+	if books:
+		if _frame == 30:
+			_run_books()
+			print("BOOKSTEST %s%s" % ["PASS" if _fails.is_empty() else "FAIL", "" if _fails.is_empty() else " " + "; ".join(_fails)])
+			get_tree().quit()
 		return
 	if _frame != (600 if exhibits else 30):
 		return
@@ -296,3 +303,89 @@ func _run_maps() -> void:
 	_check(mm.mode == "", "the map does not go back to the ground")
 	print("MAPTEST %s%s" % ["PASS" if _fails.is_empty() else "FAIL", "" if _fails.is_empty() else " " + "; ".join(_fails)])
 	get_tree().quit()
+
+
+## --bookstest (with --demo): a building's books (Building.days) take a row a
+## day and keep seven, the day's end closes them, they are saved, a price
+## change is dated, the Finances window lists them, and the manager speaks up
+## about one that loses money three days running, for the right reason.
+func _run_books() -> void:
+	var shop: Building = null
+	for b in Game.buildings:
+		if b.is_priced() and b.data.get("kind", "") == "shop":
+			shop = b
+			break
+	if shop == null:
+		_fails.append("no shop in the demo park")
+		return
+	var cost := shop.daily_cost()
+	_check(cost > 0 and cost >= shop.daily_upkeep(), "a shop costs nothing to run")
+	shop.days.clear()
+	shop.income_today = cost + 300
+	shop.customers += 5
+	shop.refusals += 1
+	_check(shop.customers_today() == 5 and shop.refusals_today() == 1, "today's customers are not counted from the day's start")
+	shop.close_day()
+	_check(shop.days.size() == 1 and shop.profit() == 300 and shop.income_today == 0 and shop.customers_today() == 0 and shop.income_yesterday == cost + 300,
+		"closing the day: %s, profit %d" % [shop.days, shop.profit()])
+	_check(shop.losing_days() == 0, "a day in profit counts as a loss")
+	var kept: Dictionary = shop.to_dict()
+	var days_before := shop.days.duplicate(true)
+	shop.days.clear()
+	shop.load_dict(kept)
+	_check(shop.days == days_before, "the books are not saved (%s)" % [shop.days])
+
+	# Three poor days nobody was turned away from: the place.
+	for i in 3:
+		shop.income_today = 40
+		shop.customers += 1
+		shop.close_day()
+	var place := _losing_advice(shop)
+	_check(shop.losing_days() == 3 and place.contains("place is the trouble"), "three losing days with few customers: \"%s\"" % place)
+	# Three more with many turned away: the price.
+	for i in 3:
+		shop.income_today = 40
+		shop.customers += 1
+		shop.refusals += 30
+		shop.close_day()
+	var price := _losing_advice(shop)
+	_check(price.contains("price is the trouble"), "losing days with many turned away: \"%s\"" % price)
+	print("BOOKS %s costs $%d a day; advice: %s" % [shop.data["name"], cost, price])
+	for i in 4:
+		shop.close_day()
+	_check(shop.days.size() == Building.DAYS_KEPT, "the books keep %d days" % shop.days.size())
+
+	# The day's end closes every building's books.
+	var before := shop.days[-1] as Array
+	shop.income_today = 777
+	Game._end_of_day()
+	_check(int(shop.days[-1][0]) == 777 and before != shop.days[-1], "the end of the day does not close the books")
+
+	# A price change is dated and saved.
+	var was := shop.price
+	Game.set_type_price(shop.type, was + 10)
+	_check(int(Game.price_days.get(shop.type, -1)) == Game.day, "a price change is not dated")
+	var game: Dictionary = Game.to_dict()
+	_check((game.get("price_days", {}) as Dictionary).has(shop.type), "price-change days are not saved")
+	Game.set_type_price(shop.type, was)
+
+	# The window and the inspector build.
+	var hud: Hud = main.hud
+	var box := VBoxContainer.new()
+	hud.add_child(box)
+	hud._fill_finances(box)
+	var found := false
+	for node in box.find_children("*", "Button", true, false):
+		found = found or (node as Button).text == String(shop.data["name"])
+	_check(found, "the Finances window does not list the shop")
+	var n := box.get_child_count()
+	hud._building_books(box, shop)
+	_check(box.get_child_count() >= n + 3, "the inspector shows no history")
+	box.queue_free()
+
+
+func _losing_advice(b: Building) -> String:
+	for item: Dictionary in Game.manager.survey():
+		if String(item["id"]) == "losing:%d:%d" % [b.origin.x, b.origin.y]:
+			return String(item["text"])
+	return ""
