@@ -17,6 +17,11 @@ STYLE = ("Single isolated 3D game asset reference render of {subject}. Three-qua
  "hand-painted textures like an early-2000s console game; palette of cream plaster, pale limestone footings, dark stained timber posts and beams, "
  "sage-green corrugated metal roofs in good condition, small brass and dark green enamel details; chunky readable shapes, "
  "soft even overcast lighting.")
+# Models made from a 4K reference ($0.16; Matt, 2026-12-09, the Resort Hotel at the most
+# detail). Do not raise the mesh's face_count: at 1,500,000 (+$0.15) the texture came back
+# as thousands of tiny islands, lost its colours (pool water, palms) and broke up when
+# reduced to game size. The default mesh with a 2048 px picture (prepare.py DETAIL) is sharper.
+DETAIL = {'resort'}
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
@@ -48,7 +53,7 @@ def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
     out = run('fal-ai/nano-banana-2', {'prompt': STYLE.format(subject=prompts[name]), 'aspect_ratio': '1:1',
-        'num_images': 1, 'output_format': 'jpeg', 'resolution': '1K'}, name)
+        'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))
     (SRC / 'refs' / (name + '.url')).write_text(url)

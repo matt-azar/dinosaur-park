@@ -41,6 +41,8 @@ OUTPOST = [
     "landscaping_shed", "guest_office", "dome_entrance", "balloon_kiosk",
 ]
 
+# (The resort made again on 2026-12-09 is listed in cleaned.json and must stay
+# as it is: it came out clean, and its plants would be taken for growth.)
 # Every building model. Vehicles, the balloon, feeders, furniture and foliage
 # are left as they are.
 BUILDINGS = [

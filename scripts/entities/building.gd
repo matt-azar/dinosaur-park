@@ -359,6 +359,27 @@ static func _planter(mb: MeshBuilder, p: Vector3, size: Vector3, box_col := STON
 	mb.add_art("planter", _at(p) * Transform3D(Basis.from_scale(Vector3(size.x, size.y * 1.8, size.z)), Vector3.ZERO), Color.WHITE.lerp(box_col, 0.22))
 
 
+## The generated hotel came back with a bare terrace where its reference had a
+## pool (the mesh generator dropped the water): a small tiled pool with a
+## stone coping on that terrace.
+## Places are those of `assets/environment/resort.res`; move them if the model
+## is made again.
+static func _resort_pool(mb: MeshBuilder) -> void:
+	var keep := mb.mat
+	var c := Vector3(5.45, 0.56, 4.55)
+	var hx := 0.95
+	var hz := 0.72
+	var rim := 0.16
+	mb.mat = Tex.S_STONE
+	var stone := Color(0.86, 0.82, 0.72)
+	for sx: float in [-1.0, 1.0]:
+		mb.add_box(_at(c + Vector3(sx * (hx + rim * 0.5), 0.06, 0)), Vector3(rim, 0.12, (hz + rim) * 2.0), stone)
+		mb.add_box(_at(c + Vector3(0, 0.06, sx * (hz + rim * 0.5))), Vector3(hx * 2.0, 0.12, rim), stone)
+	mb.mat = Tex.S_TILE
+	mb.add_box(_at(c + Vector3(0, 0.04, 0)), Vector3(hx * 2.0, 0.08, hz * 2.0), Color(0.2, 0.68, 0.72))
+	mb.mat = keep
+
+
 ## A palm: a leaning trunk and a crown of fronds (two-sided cut leaves).
 static func _palm(mb: MeshBuilder, p: Vector3, h: float, turn := 0.0) -> void:
 	var keep := mb.mat
@@ -701,6 +722,7 @@ func _make_mesh() -> ArrayMesh:
 			_m_garden(mb, w, d, col)
 		"resort":
 			mb.add_art("resort", Transform3D.IDENTITY)
+			_resort_pool(mb)
 		"balloon_field":
 			_m_balloon_field(mb, w, d, col)
 		_:
