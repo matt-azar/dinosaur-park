@@ -1064,7 +1064,7 @@ func _interior_test() -> void:
 
 ## --walktest (with --demo): Tab into walk mode, walk, bump into a building
 ## and the water, buy a drink, talk to a guest, ride the safari tour, then
-## first person and back to the strategy view.
+## first person and third with V, and Tab back to the strategy view.
 func _walk_test() -> void:
 	var pl := Game.player
 	var s := Game.test_state
@@ -1150,10 +1150,27 @@ func _walk_test() -> void:
 		var back := bool(s["rode"]) and pl.busy == ""
 		if back or float(s["t"]) > 400.0:
 			var feet: float = absf(pl.position.y - map.ground_y(pl.position.x, pl.position.z))
-			rig.cycle_mode()
+			# V switches the view and stays in walk mode. Tab leaves, and comes back to the view used last.
+			var kept: String = Settings.walk_view
+			rig.toggle_view()
 			var first: bool = rig.mode == "first" and is_equal_approx(rig.camera.near, 0.1) and rig.camera.position.distance_to(pl.eye()) < 0.01
-			rig.cycle_mode()
+			rig.toggle_view()
+			var third: bool = rig.mode == "third" and rig.walking()
+			rig.toggle_view()
+			rig.toggle_walk()
 			var orbit: bool = rig.mode == "orbit" and build_tool.is_processing()
+			rig.toggle_view()   # nothing in the strategy view
+			orbit = orbit and rig.mode == "orbit"
+			rig.toggle_walk()
+			var again: bool = rig.mode == "first"
+			rig.toggle_view()
+			rig.toggle_walk()
+			rig.toggle_walk()
+			again = again and rig.mode == "third"
+			rig.toggle_walk()
+			Settings.set_value("walk_view", kept)
+			print("WALKVIEW V to first %s, V back to third %s, Tab out %s, Tab in again in the view last used %s" % [first, third, orbit, again])
+			first = first and third and again
 			var ok: bool = s["cursor"] and s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["blocked_building"] and s["blocked_water"] \
 				and s["drank"] and String(s["talk"]) != "" and s["selected"] and back and float(s.get("max_dist", 0.0)) > 10.0 and first and orbit and feet < 0.05
 			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s, may enter water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [

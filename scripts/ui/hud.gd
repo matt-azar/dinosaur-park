@@ -210,7 +210,7 @@ func set_walking(on: bool) -> void:
 		_reticle.visible = false
 	_walk_box.visible = on
 	if started:
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Hold Alt to free the mouse and click what is on the screen.")
+		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Hold Alt to free the mouse and click what is on the screen.")
 
 
 ## The gun's sight: a ring, four ticks and a dot, dark under red.
@@ -649,7 +649,7 @@ func _build_corner_tools(root: Control) -> void:
 		"V: top-down view.   Home: reset the view.   R: rotate a building (while placing one).",
 		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.   M: map.   N: park manager.",
 		"Tools: %s." % BuildTool.hotkey_help(),
-		"Tab: walk the park (third person, first person, back).   Walking: WASD, R or Shift runs, E talks or uses.",
+		"Tab: walk the park, and back.   Walking: WASD, R or Shift runs, E talks or uses, V third or first person.",
 	]:
 		_text(help, line).custom_minimum_size = Vector2(470, 0)
 	_help_panel.visible = false
@@ -696,8 +696,8 @@ func _build_corner_tools(root: Control) -> void:
 	cam_b.toggle_mode = true
 	cam_b.toggled.connect(func(on: bool) -> void: _camera_panel.visible = on)
 	row.add_child(cam_b)
-	var walk_b := IconButton.new("walk", "Walk the park yourself (Tab): third person, then first person, then back to this view")
-	walk_b.pressed.connect(func() -> void: rig.cycle_mode())
+	var walk_b := IconButton.new("walk", "Walk the park yourself (Tab). Tab again comes back to this view. V switches between third and first person.")
+	walk_b.pressed.connect(func() -> void: rig.toggle_walk())
 	row.add_child(walk_b)
 	var help_b := IconButton.new("help", "Controls")
 	help_b.toggle_mode = true
@@ -1126,7 +1126,7 @@ func _drive_button(body: VBoxContainer, v: Node3D) -> void:
 		if not is_instance_valid(v) or v.pilot != null:
 			return
 		if not rig.walking():
-			rig.cycle_mode()
+			rig.toggle_walk()
 		Game.player.drive_vehicle(v)
 	_button(body, "Drive it yourself", go, "Take the wheel, and do its work yourself if you like (F). The driver rides along and goes on with the job when you get out.")
 
@@ -1139,7 +1139,7 @@ func _fly_button(body: VBoxContainer, h: Helicopter) -> void:
 		if not is_instance_valid(h) or not h.can_board():
 			return
 		if not rig.walking():
-			rig.cycle_mode()
+			rig.toggle_walk()
 		Game.player.board_heli(h)
 	var b := _button(body, "Fly it yourself", fly, "Take the controls to see the park from above or do its work yourself (F). The pilot points out calls. H lets the pilot fly one.")
 	b.disabled = not h.can_board()
@@ -2406,9 +2406,7 @@ func _drop_stale_messages() -> void:
 func _show_advice(show: Dictionary) -> void:
 	if show.has("cell"):
 		if rig.walking():
-			rig.cycle_mode()
-			if rig.walking():
-				rig.cycle_mode()
+			rig.toggle_walk()
 		rig.focus(Game.map.cell_center(show["cell"]))
 	if show.has("window"):
 		open_window(String(show["window"]))

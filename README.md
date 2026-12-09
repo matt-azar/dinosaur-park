@@ -73,7 +73,7 @@ Build tools: I inspect, P path, R road, F fence, H high-security fence, K tour t
 
 ### Walking the park
 
-Tab walks the park: third person, then first person, then back. While walking, WASD moves, the mouse looks, R switches between walking and running (hold Shift to run), E talks to someone or uses what is in front of you, and the wheel sets the camera distance.
+Tab walks the park, and Tab again goes back to the park view. V switches between third and first person, and the game remembers which you used last. While walking, WASD moves, the mouse looks, R switches between walking and running (hold Shift to run), E talks to someone or uses what is in front of you, and the wheel sets the camera distance.
 
 Guests, staff and the advisers speak a short line aloud. Talking to a guest cheers their party up, and talking to staff makes them work faster for a while. The Sound tab of the menu has a volume for the voices and switches for the advisers' spoken advice and for guests' remarks as you walk past.
 

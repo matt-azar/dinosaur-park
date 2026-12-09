@@ -9,8 +9,8 @@ extends Node3D
 ##   Zoom:   mouse wheel, + / -        Top-down view: V        Reset view: Home
 ## (While an area tool is active BuildTool takes the plain wheel to resize its
 ## brush; Ctrl + wheel still zooms.)
-## Tab cycles walk mode: third person (camera behind the Player), first person,
-## and back to this view. Walking, the mouse is captured and looks around; the
+## Tab enters and leaves walk mode. V there switches between third person
+## (camera behind the Player) and first person, and the choice is kept. Walking, the mouse is captured and looks around; the
 ## wheel sets the third-person distance. Flying the helicopter the camera sits
 ## further back and turns with it.
 
@@ -117,36 +117,64 @@ func walking() -> bool:
 	return mode != "orbit"
 
 
-## Tab: strategy view -> third person -> first person -> strategy view.
-func cycle_mode() -> void:
-	if player == null:
+## Tab: into walk mode, in the view last used there (`Settings.walk_view`), and back out.
+func toggle_walk() -> void:
+	if walking():
+		_set_mode("orbit")
+	else:
+		_set_mode("first" if Settings.walk_view == "first" else "third")
+
+
+## V while walking: third person <-> first person, without leaving walk mode. The choice is remembered.
+func toggle_view() -> void:
+	if not walking():
 		return
+	_set_mode("third" if mode == "first" else "first")
+	if Settings.walk_view != mode:
+		Settings.set_value("walk_view", mode)
+
+
+## Tests and demos: strategy view -> third person -> first person -> strategy view.
+func cycle_mode() -> void:
 	match mode:
 		"orbit":
+			_set_mode("third")
+		"third":
+			_set_mode("first")
+		_:
+			_set_mode("orbit")
+
+
+func _set_mode(to: String) -> void:
+	if player == null or to == mode:
+		return
+	if to == "orbit":
+		mode = "orbit"
+		follow = null
+		if player.busy == "inside":
+			player.leave_building()
+		if player.busy == "deck":
+			player.leave_deck()
+		if _far_outside > 0.0:
+			camera.far = _far_outside
+			_far_outside = -1.0
+		if player.busy == "fly":
+			player.end_flight()
+		elif player.busy == "drive":
+			player.end_drive()
+		target = Vector3(player.position.x, target.y, player.position.z)
+		player.cancel_busy()
+	else:
+		if mode == "orbit":
 			_orbit_target = target
 			player.place_near(follow.position if follow != null and is_instance_valid(follow) else target)
 			player.heading = yaw + PI
 			_walk_pitch = 0.25
-			mode = "third"
-		"third":
-			mode = "first"
+		elif to == "third":
+			_walk_pitch = 0.25
+		if to == "first":
 			_walk_pitch = 0.0
-		_:
-			mode = "orbit"
-			follow = null
-			if player.busy == "inside":
-				player.leave_building()
-			if player.busy == "deck":
-				player.leave_deck()
-			if _far_outside > 0.0:
-				camera.far = _far_outside
-				_far_outside = -1.0
-			if player.busy == "fly":
-				player.end_flight()
-			elif player.busy == "drive":
-				player.end_drive()
-			target = Vector3(player.position.x, target.y, player.position.z)
-			player.cancel_busy()
+		mode = to
 	camera.near = 0.1 if mode == "first" else 0.3
 	_rotating = false
 	_panning = false
@@ -158,11 +186,18 @@ func cycle_mode() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_TAB:
-		if get_viewport().gui_get_focus_owner() is LineEdit or (menu != null and menu.is_open()):
-			return
-		cycle_mode()
-		get_viewport().set_input_as_handled()
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var key := (event as InputEventKey).keycode
+	if key != KEY_TAB and not (key == KEY_V and walking()):
+		return
+	if get_viewport().gui_get_focus_owner() is LineEdit or (menu != null and menu.is_open()):
+		return
+	if key == KEY_TAB:
+		toggle_walk()
+	else:
+		toggle_view()
+	get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
