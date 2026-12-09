@@ -202,6 +202,9 @@ func _update_walk() -> void:
 		return
 	var pl := Game.player
 	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep" and not rig.cursor_free()
+	# The same cross is the gun's sight while the helicopter's gun is live.
+	var armed := pl.busy == "fly" and is_instance_valid(pl.heli) and pl.heli.gun_on
+	_crosshair.add_theme_color_override("font_color", Color(1.0, 0.45, 0.3, 0.95) if armed else Color(1, 1, 1, 0.85))
 	_walk_reply.text = pl.reply
 	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != ""
 	var t := pl.target()
@@ -1019,9 +1022,9 @@ func _update_info() -> void:
 		_exhibit_card(body, Exhibit.of_dino(d), true)
 		var eats := "%d kg of plants" % roundi(d.food_per_day())
 		if d.swims():
-			eats = "%d kg: half fish it catches, half goats" % roundi(d.food_per_day())
+			eats = "%d kg: half fish it catches, half goats and pigs" % roundi(d.food_per_day())
 		elif d.is_carnivore():
-			eats = "%d kg of meat (a goat is %d kg)" % [roundi(d.food_per_day()), roundi(Goat.MEAT)]
+			eats = "%d kg of meat (a goat is %d kg, a pig %d)" % [roundi(d.food_per_day()), roundi(float(Stock.KINDS["goat"]["meat"])), roundi(float(Stock.KINDS["pig"]["meat"]))]
 		_text(body, "Eats about %s a day." % eats, DIM)
 		var stage := "Adult" if d.growth >= 1.0 else "Juvenile (%d%% grown)" % int(d.growth * 100.0)
 		_text(body, "%s, age %s. Natural lifespan about %d years." % [stage, age_text(d.age), roundi(d.lifespan() / Game.DAYS_PER_YEAR)], DIM)
@@ -1033,6 +1036,8 @@ func _update_info() -> void:
 			_button(row, "Move  $%d" % Game.MOVE_COST, func() -> void: build_tool.start_move(d), "Airlift this sleeping dinosaur to a spot you right-click.")
 		else:
 			_button(row, "Tranquilize", func() -> void: Game.staff.request_tranq(d), "Send a ranger to put it to sleep, so it can be moved.")
+	elif obj is Stock:
+		_fill_stock(body, obj as Stock)
 	elif obj is Visitor:
 		_fill_visitor(body, obj as Visitor)
 	elif obj is Cleaner:
@@ -1277,6 +1282,27 @@ func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 	b.disabled = int(s["cost"]) > Game.money
 
 
+func _fill_stock(body: VBoxContainer, a: Stock) -> void:
+	_info_title.text = a.display_name
+	var stock := Game.livestock
+	_text(body, "%s. %s." % [a.title(), "Born in the park" if a.born else "Let out by a Livestock Feeder"], DIM)
+	_text(body, a.state_name(), BAD if a.dead else Color.WHITE)
+	if a.dead:
+		_text(body, "It was %s." % a.cause, DIM)
+		return
+	_bar(body, "Health", a.health)
+	var days := maxi(0, floori(a.age))
+	_text(body, "%s in the park. %s" % ["Less than a day" if days == 0 else "%d day%s" % [days, "" if days == 1 else "s"],
+		"Full grown." if a.growth >= 1.0 else "%d%% grown." % int(a.growth * 100.0)], DIM)
+	var kin: String = a.data["plural"]
+	_text(body, "Alone: no other %s nearby." % kin if a.herd <= 1 else "In a herd of %s %s." % ["%d or more" % a.herd if a.herd > Stock.HERD_SEEN else str(a.herd), kin], DIM)
+	var note := a.breeding_note()
+	if note != "":
+		_text(body, note, DIM if note.begins_with("Will have") else WARN)
+	_text(body, "A meat-eater gets %d kg of meat from it. The park has %d %s." % [roundi(a.full_meat()), stock.count(a.kind), kin], DIM)
+	_button(body, "Follow", func() -> void: Game.follow_requested.emit(a), "Keep the camera on this animal.")
+
+
 func _fill_building(body: VBoxContainer, b: Building) -> void:
 	_info_title.text = b.display_name()
 	_text(body, String(b.data["desc"]), DIM)
@@ -1286,18 +1312,21 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				_text(body, h.status)
 				_fly_button(body, h)
 	if Livestock.is_feeder(b) and Game.livestock != null:
-		var out := Game.livestock.alive(b)
-		var wait := Game.livestock.next_release(b)
-		var when := "no meat-eater in its enclosure" if out < Livestock.PER_FEEDER else "waiting until one is taken"
+		var stock := Game.livestock
+		var wait := stock.next_release(b)
+		var when := "It is switched off." if not b.feeder_on else ("The park is full of livestock: it lets no more out." if stock.full() else "It is walled in: no open ground beside it.")
 		if wait >= 0.0:
-			when = "next in about %d park minutes" % maxi(1, roundi(wait / Game.DAY_LENGTH * 16.0 * 60.0))
-		_text(body, "Goats out: %d of %d (%s)." % [out, Livestock.PER_FEEDER, when])
+			when = "Switched on: the next goat or pig in about %d park minutes." % maxi(1, roundi(wait / Game.DAY_LENGTH * 16.0 * 60.0))
+		_text(body, when, DIM if b.feeder_on and wait >= 0.0 else WARN)
+		_button(body, "Switch off" if b.feeder_on else "Switch on", func() -> void: b.feeder_on = not b.feeder_on; _update_info(),
+			"A feeder that is on lets a goat or a pig out four times a day, whether or not anything is there to eat it. Off, it lets none out; those already out stay.")
+		_text(body, "Livestock in the park: %d goats, %d pigs (%d from this feeder; the park holds %d at most)." % [stock.count("goat"), stock.count("pig"), stock.alive(b), Livestock.CEILING], DIM)
 		for c in Game.map.access_cells(b, "dino"):
 			var r := Game.map.region_of(c)
 			if Game.map.is_exhibit(r) and Livestock.demand(r) > 0.0:
 				var have := Livestock.supply() * Livestock.feeders_in(r)
 				var need := Livestock.demand(r)
-				_text(body, "This enclosure's meat-eaters need %d kg of goat a day; its feeders supply up to %d kg." % [roundi(need), roundi(have)], WARN if need > have else DIM)
+				_text(body, "This enclosure's meat-eaters need %d kg of meat a day; its feeders supply about %d kg." % [roundi(need), roundi(have)], WARN if need > have else DIM)
 				break
 	if Game.staff.pays(b):
 		var kind: String = b.data["kind"]

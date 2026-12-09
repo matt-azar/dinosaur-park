@@ -266,6 +266,10 @@ func _walk_input(event: InputEvent) -> void:
 			player.take_wheel()
 		elif k == KEY_H:
 			player.hand_call()
+		elif k == KEY_G:
+			# Only in the air: in the strategy view G is the rock tool.
+			if player.busy == "fly" and is_instance_valid(player.heli):
+				player.heli.toggle_gun()
 		elif k == KEY_R:
 			player.toggle_run()
 		elif k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:

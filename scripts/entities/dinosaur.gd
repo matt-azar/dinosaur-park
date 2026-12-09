@@ -848,12 +848,12 @@ func _find_carcass(r: int) -> Dinosaur:
 
 
 ## A live goat in the region: the one a packmate is already after, else the nearest.
-func _find_goat(r: int) -> Goat:
+func _find_goat(r: int) -> Stock:
 	if Game.livestock == null:
 		return null
 	for d in Game.dinosaurs:
-		if d != self and d.species == species and d.state == State.HUNT and _valid_prey(d._target) and d._target is Goat:
-			return d._target as Goat
+		if d != self and d.species == species and d.state == State.HUNT and _valid_prey(d._target) and d._target is Stock:
+			return d._target as Stock
 	return Game.livestock.nearest(position, r, false)
 
 
@@ -1071,11 +1071,11 @@ func _act(dt: float) -> void:
 					_target.carcass -= bite
 					hunger -= bite * 1.2
 				"goat":
-					if _target == null or not is_instance_valid(_target) or not (_target is Goat) or _target.meat <= 0.0:
+					if _target == null or not is_instance_valid(_target) or not (_target is Stock) or _target.meat <= 0.0:
 						state = State.IDLE
 						_target = null
 						return
-					var goat := _target as Goat
+					var goat := _target as Stock
 					# A full stomach in about ten seconds, or as much as is left.
 					var kg := minf(minf(stomach() * dt / 10.0, goat.meat), hunger * stomach())
 					goat.meat -= kg
@@ -1132,7 +1132,7 @@ func _act(dt: float) -> void:
 					if _target is Dinosaur:
 						_food_kind = "carcass"
 						state = State.TO_FOOD
-					elif _target is Goat:
+					elif _target is Stock:
 						_food_kind = "goat"
 						state = State.TO_FOOD
 					else:

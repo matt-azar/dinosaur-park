@@ -1,40 +1,94 @@
 class_name Livestock
 extends Node
-## Live prey for the meat-eaters (`Game.livestock`). Every Livestock Feeder
-## lets a goat out into its exhibit every `RELEASE_DAYS`, as long as a living
-## meat-eater is in there and fewer than `PER_FEEDER` of its goats are still
-## alive: so one feeder supplies at most `per_day()` goats (`supply()` kg of
-## meat) a day and goats never pile up. Goats are not saved: a loaded park's
-## feeders start again with their first goat.
+## The park's livestock (`Game.livestock`): goats and pigs (`Stock`), live
+## prey for the meat-eaters. Every Livestock Feeder that is switched on
+## (`Building.feeder_on`, the player's switch) lets one out every
+## `RELEASE_DAYS`, a goat or a pig with equal chance, wherever it stands: in an
+## exhibit they are hunted, outside one they wander the park in herds. Nothing
+## holds a feeder back but the park-wide `CEILING`, so the herds are the
+## player's to manage: switch feeders off, keep hunters, or shoot from the
+## helicopter. Adults that have been here `mature` days with `Stock.OTHERS` of
+## their kind about, one of them a grown male, have young (`birth`).
+##
+## This node steps every animal (those far from the camera in coarse steps)
+## and draws them: one MultiMesh per kind (`shaders/livestock.gdshader` swings
+## the legs and lowers the head), only the animals within `SHOW_REACH`.
+## Saved with the park (`to_dict`), carcasses apart.
 
-const PER_FEEDER := 3
 const RELEASE_DAYS := 0.25
-const FIRST := 8.0            # game-seconds until a feeder's first goat
+const FIRST := 8.0            # game-seconds until a feeder's first animal
+const CEILING := 300          # living animals in the whole park (Matt, 2026-12-09)
+const SHOW_REACH := 150.0
+const BUCKET := 16.0          # metres: the grid animals find each other by
+const KINDS: Array[String] = ["goat", "pig"]
 
-var goats: Array[Goat] = []
-var _timers := {}             # feeder instance id -> game-seconds to its next goat
+var animals: Array[Stock] = []
+var rng := RandomNumberGenerator.new()
+var released := 0             # animals let out since the park was loaded
+var born := 0                 # young born since then
+var shot := 0                 # shot by the owner since then
+var _timers := {}             # feeder instance id -> game-seconds to its next animal
 var _acc := 0.0
-var released := 0         # goats let out since the park was loaded
+var _counter := 0
+var _grid := {}               # Vector3i(kind index, bucket x, bucket z) -> Array[Stock]
+var _grid_t := 0.0
+var _hunts: Array[Vector3] = []   # where a hunter after livestock is, this moment
+var _hunt_t := 0.0
+var _far_t := 0.0
+var _full_told := false
+var _sets := {}               # kind -> MultiMeshInstance3D
+
+
+func _init() -> void:
+	rng.seed = 0x51ee9
+
+
+func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for k in KINDS:
+		var mesh: ArrayMesh = load("res://assets/environment/%s.res" % k)
+		if mesh == null:
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.use_colors = true      # this renderer: custom data alone becomes the colour
+		mm.mesh = mesh
+		mm.instance_count = CEILING + 40   # and the carcasses lying about
+		mm.visible_instance_count = 0
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.custom_aabb = AABB(Vector3(-4000, -200, -4000), Vector3(8000, 600, 8000))
+		add_child(mmi)
+		_sets[k] = mmi
 
 
 static func per_day() -> float:
 	return 1.0 / RELEASE_DAYS
 
 
-## Kilograms of meat one feeder can supply a day.
+## Kilograms of meat one feeder supplies a day, on average (half goats, half pigs).
 static func supply() -> float:
-	return per_day() * Goat.MEAT
+	return per_day() * mean_meat()
+
+
+static func mean_meat() -> float:
+	var kg := 0.0
+	for k in KINDS:
+		kg += float(Stock.KINDS[k]["meat"])
+	return kg / KINDS.size()
 
 
 static func is_feeder(b: Building) -> bool:
 	return b.data.get("kind", "") == "feeder" and b.data.get("diet", "") == "carnivore"
 
 
-## Livestock Feeders that open into exhibit region `r`.
+## Livestock Feeders, switched on, that open into exhibit region `r`.
 static func feeders_in(r: int) -> int:
 	var n := 0
 	for b in Game.buildings:
-		if is_feeder(b) and _opens_into(b, r):
+		if is_feeder(b) and b.feeder_on and _opens_into(b, r):
 			n += 1
 	return n
 
@@ -46,8 +100,8 @@ static func _opens_into(b: Building, r: int) -> bool:
 	return false
 
 
-## Kilograms of goat a day the meat-eaters living in region `r` need
-## (a Spinosaurus catches the other half of its food itself).
+## Kilograms of meat a day the meat-eaters living in region `r` need from the
+## feeders (a Spinosaurus catches the other half of its food itself).
 static func demand(r: int) -> float:
 	var kg := 0.0
 	for d in Game.dinosaurs:
@@ -56,83 +110,339 @@ static func demand(r: int) -> float:
 	return kg
 
 
-func alive(b: Building) -> int:
+## Living animals: all, or of one kind.
+func count(kind := "") -> int:
 	var n := 0
-	for g in goats:
-		if g.feeder == b and not g.dead:
+	for a in animals:
+		if not a.dead and (kind == "" or a.kind == kind):
 			n += 1
 	return n
 
 
-## Game-seconds until `b` lets its next goat out; -1 while it holds them back.
+func full() -> bool:
+	return count() >= CEILING
+
+
+## Living animals from feeder `b`.
+func alive(b: Building) -> int:
+	var n := 0
+	for a in animals:
+		if a.feeder == b and not a.dead:
+			n += 1
+	return n
+
+
+## Game-seconds until `b` lets its next animal out; -1 while it does not.
 func next_release(b: Building) -> float:
-	if alive(b) >= PER_FEEDER or _release_cell(b) == ParkMap.NO_CELL:
+	if not b.feeder_on or full() or _release_cell(b) == ParkMap.NO_CELL:
 		return -1.0
 	return maxf(0.0, float(_timers.get(b.get_instance_id(), FIRST)))
 
 
+## Dusk to dawn: the herds stand together and rest.
+func night() -> bool:
+	return Game.day_time > 0.93 or Game.day_time < 0.02
+
+
 func _process(delta: float) -> void:
-	_acc += Game.sim_dt(delta)
+	var dt := Game.sim_dt(delta)
+	if dt > 0.0:
+		_step(dt)
+	if not _sets.is_empty():
+		_draw()
+
+
+func _step(dt: float) -> void:
+	_grid_t -= dt
+	if _grid_t <= 0.0:
+		_grid_t = 1.0
+		_rebuild_grid()
+	_hunt_t -= dt
+	if _hunt_t <= 0.0:
+		_hunt_t = 0.3
+		_hunts.clear()
+		for d in Game.dinosaurs:
+			if not d.dead and d.state == Dinosaur.State.HUNT and d._target is Stock:
+				_hunts.append(d.position)
+	# Animals out of sight move in half-second steps, the rest every frame.
+	_far_t += dt
+	var far := _far_t >= 0.5
+	var far_dt := _far_t
+	if far:
+		_far_t = 0.0
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var eye := cam.global_position if cam != null else Vector3.INF
+	var i := animals.size() - 1
+	while i >= 0:
+		var a := animals[i]
+		i -= 1
+		if far:
+			a.near_camera = eye == Vector3.INF or a.position.distance_squared_to(eye) < SHOW_REACH * SHOW_REACH
+		if a.near_camera and eye != Vector3.INF:
+			a.step(dt)
+		elif far:
+			a.step(far_dt)
+	_acc += dt
 	if _acc < 1.0:
 		return
 	var step := _acc
 	_acc = 0.0
 	var seen := {}
+	var room := not full()
+	if room:
+		_full_told = false
 	for b in Game.buildings:
 		if not is_feeder(b) or b.is_queued_for_deletion():
 			continue
 		var id := b.get_instance_id()
 		seen[id] = true
 		var left := float(_timers.get(id, FIRST))
-		if alive(b) < PER_FEEDER:
+		if b.feeder_on and room:
 			var c := _release_cell(b)
 			if c != ParkMap.NO_CELL:
 				left -= step
 				if left <= 0.0:
 					release(b, c)
 					left = RELEASE_DAYS * Game.DAY_LENGTH
+					room = not full()
 		_timers[id] = left
 	for id: int in _timers.keys():
 		if not seen.has(id):
 			_timers.erase(id)
-	# A goat whose feeder was bulldozed stays to be hunted; nothing replaces it.
+	if not room and not _full_told:
+		_full_told = true
+		Game.post("The park is overrun: %d goats and pigs. The feeders let no more out and none are born until there are fewer. Switch feeders off, or thin the herds from the helicopter." % count(), "warn")
 
 
-## Where `b` would let a goat out: a cell beside it in an exhibit with a
-## living meat-eater. NO_CELL if there is none.
+## Where `b` lets an animal out: a walkable cell beside it, in an exhibit with
+## a living meat-eater if it opens into one, else any. NO_CELL if it is walled in.
 func _release_cell(b: Building) -> Vector2i:
 	var map := Game.map
 	var wanted := {}
 	for d in Game.dinosaurs:
 		if not d.dead and d.is_carnivore() and not d.loose and not d.carried:
 			wanted[d.exhibit_region()] = true
+	var any := ParkMap.NO_CELL
 	for c in map.access_cells(b, "dino"):
+		if not map.is_walkable(c):
+			continue
 		var r := map.region_of(c)
 		if r >= 0 and wanted.has(r) and map.is_exhibit(r):
 			return c
-	return ParkMap.NO_CELL
+		if any == ParkMap.NO_CELL and r >= 0:
+			any = c
+	return any
 
 
-func release(b: Building, c: Vector2i) -> Goat:
-	var g := Goat.new()
-	g.setup(b, c)
-	Game.entities.add_child(g)
-	goats.append(g)
+## Lets an animal out of `b` at `c`: `kind`, or a goat or a pig with equal chance.
+func release(b: Building, c: Vector2i, kind := "") -> Stock:
+	if kind == "":
+		kind = KINDS[rng.randi() % KINDS.size()]
+	var a := _make(kind, c, b)
 	released += 1
-	return g
+	return a
 
 
-## The nearest goat in region `r`: alive (to hunt) or a carcass with meat on it.
-func nearest(from: Vector3, r: int, carcass: bool) -> Goat:
-	var best: Goat = null
-	var best_d := INF
-	for g in goats:
-		if g.dead != carcass or (carcass and g.meat <= 0.05) or g.is_queued_for_deletion():
+func _make(kind: String, c: Vector2i, from: Building) -> Stock:
+	var a := Stock.new()
+	a.setup(kind, c, from, rng)
+	_counter += 1
+	a.number = _counter
+	a.display_name = "%s %d" % [a.data["name"], a.number]
+	Game.entities.add_child(a)
+	animals.append(a)
+	_grid_t = 0.0
+	return a
+
+
+## `mother` has her young beside her, as many as the park has room for.
+func birth(mother: Stock) -> int:
+	var litter: Array = mother.data["litter"]
+	var n := mini(rng.randi_range(int(litter[0]), int(litter[1])), CEILING - count())
+	for i in maxi(n, 0):
+		var a := _make(mother.kind, mother.cell(), null)
+		a.position = mother.position + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
+		a.born = true
+		a.growth = 0.0
+		a.age = 0.0
+		a.meat = a.full_meat()
+		a.mother = mother
+		a._anchor = mother._anchor
+		born += 1
+	return maxi(n, 0)
+
+
+## One has been killed: the herd about it bolts.
+func died(a: Stock) -> void:
+	if a.cause == "shot":
+		shot += 1
+	scare(a.position, 30.0)
+
+
+func forget(a: Stock) -> void:
+	animals.erase(a)
+	_grid_t = 0.0
+
+
+## A fright at `p` (gunfire): every animal within `r` runs from it.
+func scare(p: Vector3, r: float) -> void:
+	for a in animals:
+		if not a.dead and a.position.distance_squared_to(p) < r * r:
+			a.scare(p)
+
+
+func _rebuild_grid() -> void:
+	_grid.clear()
+	for a in animals:
+		if a.dead:
 			continue
-		if Game.map.region_of(g.cell()) != r:
+		var key := Vector3i(KINDS.find(a.kind), floori(a.position.x / BUCKET), floori(a.position.z / BUCKET))
+		if not _grid.has(key):
+			_grid[key] = []
+		(_grid[key] as Array).append(a)
+
+
+## The living animals of `a`'s kind within `r` metres of it (not itself).
+func near(a: Stock, r: float, most := 1000) -> Array:
+	var out := []
+	var k := KINDS.find(a.kind)
+	var x0 := floori((a.position.x - r) / BUCKET)
+	var x1 := floori((a.position.x + r) / BUCKET)
+	var z0 := floori((a.position.z - r) / BUCKET)
+	var z1 := floori((a.position.z + r) / BUCKET)
+	for bx in range(x0, x1 + 1):
+		for bz in range(z0, z1 + 1):
+			var cell: Variant = _grid.get(Vector3i(k, bx, bz))
+			if cell == null:
+				continue
+			for o: Stock in cell:
+				if o != a and not o.dead and is_instance_valid(o) and o.position.distance_squared_to(a.position) < r * r:
+					out.append(o)
+					if out.size() >= most:
+						return out
+	return out
+
+
+## The nearest living animal of `a`'s kind in the same region, within `r`.
+func nearest_kin(a: Stock, r: float) -> Stock:
+	var best: Stock = null
+	var best_d := r * r
+	var region := Game.map.region_of(a.cell())
+	for o in animals:
+		if o == a or o.dead or o.kind != a.kind:
 			continue
-		var dist := from.distance_squared_to(g.position)
+		var dist := o.position.distance_squared_to(a.position)
+		if dist < best_d and Game.map.region_of(o.cell()) == region:
+			best_d = dist
+			best = o
+	return best
+
+
+## Where the nearest dinosaur hunting livestock within `r` of `p` is (INF: none).
+func hunter_near(p: Vector3, r: float) -> Vector3:
+	var best := Vector3.INF
+	var best_d := r * r
+	for h in _hunts:
+		var dist := h.distance_squared_to(p)
 		if dist < best_d:
 			best_d = dist
-			best = g
+			best = h
 	return best
+
+
+## The nearest animal in region `r`: alive (to hunt) or a carcass with meat on it.
+func nearest(from: Vector3, r: int, carcass: bool) -> Stock:
+	var best: Stock = null
+	var best_d := INF
+	for a in animals:
+		if a.dead != carcass or (carcass and a.meat <= 0.05) or a.is_queued_for_deletion():
+			continue
+		var dist := from.distance_squared_to(a.position)
+		if dist < best_d and Game.map.region_of(a.cell()) == r:
+			best_d = dist
+			best = a
+	return best
+
+
+## The animal a ray from `from` along `dir` passes nearest to, within `slack`
+## metres of its body and `reach` along the ray. With `living` only the living.
+func pick(from: Vector3, dir: Vector3, reach: float, slack: float, living := false) -> Stock:
+	var best: Stock = null
+	var best_t := reach
+	for a in animals:
+		if living and a.dead:
+			continue
+		var p := a.position + Vector3(0, 0.4 * a.size(), 0)
+		var t := (p - from).dot(dir)
+		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < slack + 0.5 * a.size():
+			best_t = t
+			best = a
+	return best
+
+
+func _draw() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var eye := cam.global_position
+	var used := {}
+	for k in KINDS:
+		used[k] = 0
+	for a in animals:
+		if not _sets.has(a.kind) or a.position.distance_squared_to(eye) > SHOW_REACH * SHOW_REACH:
+			continue
+		var mm: MultiMesh = _sets[a.kind].multimesh
+		var i: int = used[a.kind]
+		if i >= mm.instance_count:
+			continue
+		used[a.kind] = i + 1
+		var s := a.size()
+		var basis := Basis(Vector3.UP, a.heading)
+		var at := a.position
+		if a.dead:
+			# Lies on its side.
+			basis = basis * Basis(Vector3.BACK, PI * 0.5)
+			at.y += 0.16 * s
+		mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3(s, s, s)), at))
+		var stride := 0.0 if a.dead else clampf(a.speed / float(a.data["run"]) * 1.3, 0.0, 1.0)
+		if stride > 0.0:
+			stride = maxf(stride, 0.35)
+		mm.set_instance_custom_data(i, Color(fposmod(a.phase * 0.5, 1.0), stride, 1.0 if a.head_down and a.speed < 0.05 else 0.0, 0.0))
+		mm.set_instance_color(i, Color.WHITE)
+	for k in KINDS:
+		if _sets.has(k):
+			(_sets[k].multimesh as MultiMesh).visible_instance_count = used[k]
+
+
+func to_dict() -> Dictionary:
+	var rows := []
+	for a in animals:
+		if not a.dead:
+			rows.append(a.to_row())
+	var timers := {}
+	for b in Game.buildings:
+		if is_feeder(b) and _timers.has(b.get_instance_id()):
+			timers["%d,%d" % [b.origin.x, b.origin.y]] = snappedf(float(_timers[b.get_instance_id()]), 0.1)
+	return {"animals": rows, "timers": timers, "counter": _counter}
+
+
+func from_dict(d: Dictionary) -> void:
+	for a in animals.duplicate():
+		a.remove()
+	_counter = int(d.get("counter", 0))
+	for row: Array in d.get("animals", []):
+		if row.size() < 13 or not Stock.KINDS.has(String(row[0])):
+			continue
+		var a := Stock.new()
+		a.from_row(row)
+		a._think = rng.randf() * 0.5
+		a._wait = rng.randf_range(1.0, 4.0)
+		a._lead_t = rng.randf_range(30.0, 90.0)
+		Game.entities.add_child(a)
+		animals.append(a)
+	var timers: Dictionary = d.get("timers", {})
+	for b in Game.buildings:
+		var key := "%d,%d" % [b.origin.x, b.origin.y]
+		if is_feeder(b) and timers.has(key):
+			_timers[b.get_instance_id()] = float(timers[key])
+	_grid_t = 0.0

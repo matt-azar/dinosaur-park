@@ -94,7 +94,7 @@ extends Node3D
 ##   --asktest           with --demo: questions typed to the manager (the model loads and matches its Python reference, every kind is answered)
 ##   --ask=QUESTION      (with --load=SLOT or --demo) prints the manager's answer to a typed question
 ##   --daytime=T         start at time of day T (0 = 06:00 .. 1 = 22:00), to look at the light (with --speed=0 it stays)
-##   --goats             with --demo: every Livestock Feeder's goats out at once (to look at)
+##   --goats[=poses]     with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
@@ -707,6 +707,10 @@ func _deck_walk_check(tower: Building, door: Building, notes: Array[String]) -> 
 				reach = maxf(reach, pl.position.distance_to(deck.world(deck.mid)))
 			good = good and reach > (0.3 if deck.kind == "platform" else 1.8)
 			pl.position = deck.entry()
+			# A guest who happens to be up here would be offered to talk to first.
+			for v in Game.visitors:
+				if v.on_deck == deck:
+					v.hidden = true
 			var t := pl.target()
 			good = good and String(t.get("do", "")) == "leave"
 			pl.interact()
@@ -1807,12 +1811,30 @@ func _ready() -> void:
 	if _args.has("starttest") or _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
 		add_child(ManagerTest.new(self, _args))
 	if _args.has("goats"):
-		# For pictures: every Livestock Feeder's goats out at once.
+		# For pictures: six goats and pigs out of every Livestock Feeder at once.
 		for b in Game.buildings:
 			if Livestock.is_feeder(b):
 				var beside := map.access_cells(b, "dino")
-				for i in mini(Livestock.PER_FEEDER, beside.size()):
-					Game.livestock.release(b, beside[i * 2 % beside.size()])
+				for i in 6:
+					Game.livestock.release(b, beside[i * 2 % beside.size()], Livestock.KINDS[i % 2])
+				print("GOATS at cell %s" % str(beside[0]))
+				if String(_args["goats"]) == "poses":
+					# With --speed=0: standing, head down, walking, running, young, dead, side on.
+					for g in Game.livestock.animals.duplicate():
+						g.remove()
+					for row in 2:
+						for i in 6:
+							var g := Game.livestock.release(b, beside[0], Livestock.KINDS[row])
+							g.position = map.cell_center(beside[0]) + Vector3(-4.0 + i * 1.7, 0, 3.0 + row * 2.2)
+							g.position.y = map.road_y(g.position.x, g.position.z)
+							g.heading = PI * 0.5
+							g.head_down = i == 1
+							g.speed = [0.0, 0.0, 1.0, 5.0, 0.0, 0.0][i]
+							g.phase = 0.5
+							g.growth = 0.0 if i == 4 else 1.0
+							if i == 5:
+								g.take_damage(1000.0, null)
+					break
 	if _args.has("dinotest"):
 		add_child(DinoRoutineTest.new())
 	# The giant (scripts/entities/titan.gd): --titan brings it at once,
@@ -1910,6 +1932,7 @@ func _restore(save: Dictionary) -> void:
 	Game.research.from_dict(save.get("research", {}))
 	Game.events.from_dict(save.get("events", {}))
 	Game.staff.from_dict(save.get("staff", {}))
+	Game.livestock.from_dict(save.get("livestock", {}))
 	Game.manager.from_dict(save.get("manager", {}))
 	Game.paleo.from_dict(save.get("paleo", {}))
 	_restore_exercise(save)
@@ -3291,10 +3314,10 @@ func _checksum() -> String:
 	if not Game.research.project2.is_empty():
 		project += "+%s:%.1f" % [Game.research.project2["id"], float(Game.research.project2["left"])]
 	var study := "-" if Game.research.study.is_empty() else "%s:%.1f" % [Game.research.study["id"], float(Game.research.study["left"])]
-	return "habits=%d " % "|".join(habits).hash() + _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d" % [
+	return "habits=%d " % "|".join(habits).hash() + _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d stock=%d" % [
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),
 		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size(),
-		Game.research.unlocked.size(), project, Game.research.studied.size(), study, Game.paleo.person_name, high, map.broken.size(), roads]
+		Game.research.unlocked.size(), project, Game.research.studied.size(), study, Game.paleo.person_name, high, map.broken.size(), roads, Game.livestock.count()]
 
 
 # The books must balance: over each day the park's money may change only by

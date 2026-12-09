@@ -83,6 +83,7 @@ const SOUNDS := {
 	"engine_jeep": {"bus": "Effects", "db": -5.0, "prio": 0, "dist": ENGINE_HEAR, "loop": true},
 	"engine_truck": {"bus": "Effects", "db": -5.0, "prio": 0, "dist": ENGINE_HEAR, "loop": true},
 	"rotor": {"bus": "Effects", "db": -2.0, "prio": 0, "dist": 160.0, "loop": true},
+	"minigun": {"bus": "Effects", "db": 0.0, "prio": 2, "dist": 220.0, "loop": true},
 	"amb_wind": {"bus": "Ambience", "db": -2.0, "loop": true},
 	"amb_birds": {"bus": "Ambience", "db": -1.0, "loop": true},
 	"amb_night": {"bus": "Ambience", "db": -2.0, "loop": true},

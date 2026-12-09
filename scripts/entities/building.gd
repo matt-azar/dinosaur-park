@@ -31,6 +31,8 @@ var occupants: Array[Visitor] = []
 ## Shops, stands, tours, the museum and the resort can break down; they stop
 ## working until a mechanic (or a paid contractor) fixes them.
 var broken := false
+## A Livestock Feeder lets animals out only while this is set (the player's switch).
+var feeder_on := true
 var customers_at_fix := 0
 var _broken_sign: MeshInstance3D
 static var _sign_mesh: ArrayMesh
@@ -204,10 +206,13 @@ func to_dict() -> Dictionary:
 		"days": days.duplicate(true), "day_start": [_day_customers, _day_refusals]}
 	if VenueDesign.themed(type):
 		saved["food_theme"] = food_theme
+	if not feeder_on:
+		saved["feeder_off"] = true
 	return saved
 
 
 func load_dict(d: Dictionary) -> void:
+	feeder_on = not bool(d.get("feeder_off", false))
 	customers = int(d.get("customers", 0))
 	price = Game.price_of(type) if Game.type_prices.has(type) else int(d.get("price", price))
 	revenue = int(d.get("revenue", 0))

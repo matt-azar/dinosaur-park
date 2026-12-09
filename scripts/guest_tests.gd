@@ -441,6 +441,51 @@ func _med_test() -> void:
 var _fly := {}
 
 
+## The helicopter's gun: off until armed, kills the goat it is aimed at and
+## nothing else, sets the rest running. "ok" or what went wrong.
+func _gun_check(h: Helicopter) -> String:
+	var stock := Game.livestock
+	var map := Game.map
+	var c := map.nearest_walkable(map.world_to_cell(h.position), 30)
+	if c == ParkMap.NO_CELL:
+		return "no ground below"
+	var goats: Array[Stock] = []
+	for i in 3:
+		goats.append(stock._make("goat", c, null))
+		goats[i].position += Vector3(i * 1.5, 0, 0)
+	var pig := stock._make("pig", c, null)
+	pig.position += Vector3(-1.5, 0, 0)
+	stock._rebuild_grid()
+	if h.gun_on:
+		return "armed before G"
+	h.test_aim = goats[0].position + Vector3(0, 0.4, 0)
+	h.test_fire = true
+	h._work_gun(0.1, true)
+	if h.firing or goats[0].health < 1.0:
+		return "fired while safe"
+	if not h.toggle_gun() or not String(Game.player.target().get("prompt", "")).begins_with("Gun live"):
+		return "G did not arm it"
+	for i in 6:
+		h._work_gun(0.1, true)
+	if not goats[0].dead or goats[0].cause != "shot" or h.gun_kills != 1:
+		return "the goat aimed at was not shot (health %.2f)" % goats[0].health
+	if goats[1].dead or goats[2].dead or pig.dead:
+		return "others were hit"
+	stock._step(0.6)
+	stock._step(0.6)
+	if goats[1].state != "flee" or pig.state != "flee":
+		return "the others did not run (%s, %s)" % [goats[1].state, pig.state]
+	h.test_fire = false
+	h._work_gun(0.1, true)
+	h.toggle_gun()
+	h.test_aim = Vector3.INF
+	if h.gun_on or h.firing:
+		return "G did not make it safe"
+	for a in stock.animals.duplicate():
+		a.remove()
+	return "ok"
+
+
 func _fly_test() -> void:
 	var s := _fly
 	var med := Game.medical
@@ -528,6 +573,7 @@ func _fly_test() -> void:
 			if since < 400:
 				return
 			s["up2"] = alt > 10.0
+			s["gun"] = _gun_check(h)
 			rig.cycle_mode()
 			if rig.walking():
 				rig.cycle_mode()
@@ -537,7 +583,8 @@ func _fly_test() -> void:
 			if h.phase != "parked" and since < 3000:
 				return
 			var ok: bool = s["name"] and s["could"] and s["prompt"] and s["aboard"] and s["climbed"] and float(s["flew"]) > 150.0 and float(s["low"]) > -0.01 \
-				and s["with"] and s["call"] and s["back"] and s["down"] and s["out"] and s["home"] and s["up2"] and s["left"] and h.phase == "parked"
+				and s["with"] and s["call"] and s["back"] and s["down"] and s["out"] and s["home"] and s["up2"] and s["left"] and h.phase == "parked" and String(s["gun"]) == "ok"
+			print("FLYGUN %s" % s["gun"])
 			print("FLYTEST %s (named Helipad %s; boardable %s, prompt %s, aboard %s; climbed %s, flew %.0f m, lowest %.1f m over the floor, player and camera with it %s; call took it over %s, handed back %s after %.0f s; landed %s, out on foot %s, flew itself home %s; up again %s, left in the air %s, parked %s)" % [
 				"PASS" if ok else "FAIL", s["name"], s["could"], s["prompt"], s["aboard"], s["climbed"], s["flew"], s["low"], s["with"], s["call"], s["back"], s["secs"],
 				s["down"], s["out"], s["home"], s["up2"], s["left"], h.phase == "parked"])
@@ -1169,7 +1216,7 @@ func _door_look(bus: Vehicle, n: int) -> void:
 	print("SEATS bus at its stop, cell %s (stop at %s, path cell %s), heading %.2f: %d walking" % [road, stop.origin, Game.staff.stop_walk_cell(stop), bus.rotation.y, bus._doors.size()])
 
 
-## --fly[=first]: a Helipad, and the owner in its helicopter 35 m over the park.
+## --fly[=first|pad|gun|gun3]: a Helipad, and the owner in its helicopter 35 m over the park.
 func _fly_look() -> void:
 	if _frame == 20:
 		Game.research.unlock_all()
@@ -1179,7 +1226,8 @@ func _fly_look() -> void:
 	var h: Helicopter = Game.medical.helis[0]
 	var rig: CameraRig = main.rig
 	rig.cycle_mode()
-	if String(_args["fly"]) == "first":
+	var gun := String(_args["fly"]).begins_with("gun")
+	if String(_args["fly"]) in ["first", "gun"]:
 		rig.cycle_mode()
 	Game.player.board_heli(h)
 	if String(_args["fly"]) == "pad":
@@ -1191,6 +1239,23 @@ func _fly_look() -> void:
 	h.rotor = 1.0
 	h.test_input = Vector3(0.5, 0, 0)
 	rig.face_direction(Vector3(sin(0.25), 0, cos(0.25)), 0.3 if rig.mode == "third" else -0.3)
+	if gun:
+		# --fly=gun (his own view) or gun3 (from behind): low over a herd, firing.
+		h.position.y = h._ground(at.x, at.z) + 16.0
+		h.test_input = Vector3.ZERO
+		h.toggle_gun()
+		h.test_fire = true
+		var ahead := at + Vector3(sin(0.25), 0, cos(0.25)) * 34.0
+		var c := Game.map.nearest_walkable(Game.map.world_to_cell(ahead), 12)
+		for i in 9:
+			var a := Game.livestock._make(Livestock.KINDS[i % 2], c, null)
+			a.position += Vector3((i % 3 - 1) * 2.4, 0, (i / 3 - 1) * 2.4)
+		rig.face_direction(Vector3(sin(0.25), 0, cos(0.25)), 0.45 if rig.mode == "third" else -0.42)
+		if String(_args["fly"]) == "gunf":
+			# From in front and below, to look at the gun itself.
+			rig._walk_dist = 2.6
+			h.test_aim = h.position + Vector3(sin(0.25), -0.3, cos(0.25)) * 40.0
+			rig.face_direction(-Vector3(sin(0.9), 0, cos(0.9)), -0.12)
 	print("FLY helicopter at ", h.position)
 
 

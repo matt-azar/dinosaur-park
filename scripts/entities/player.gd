@@ -376,11 +376,14 @@ func target() -> Dictionary:
 		var work := _job_line(heli)
 		if work == "" and not heli.waiting_call().is_empty():
 			work = "H: let the pilot take the call"
+		if heli.gun_on:
+			return {"obj": heli, "prompt": "Gun live: hold the left mouse button to fire%s     G: gun off%s" % [
+				" at the cross" if rig.mode == "first" else " (Tab: your own view, with the cross to aim by)", "     " + work if work != "" else ""]}
 		if work != "":
 			return {"obj": heli, "prompt": work + ("     E: get out" if heli.can_alight() else "")}
 		if heli.can_alight():
 			return {"obj": heli, "prompt": "Space: take off     E: get out"}
-		return {"obj": heli, "prompt": "W / S: forward, back     A / D: turn     Space: climb     C: descend     Land and press E to get out"}
+		return {"obj": heli, "prompt": "W / S: forward, back     A / D: turn     Space: climb     C: descend     G: gun     Land and press E to get out"}
 	if busy == "inside" and inside != null:
 		return inside.target(position, heading)
 	if busy == "deck" and deck != null:

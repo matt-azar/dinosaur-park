@@ -464,7 +464,7 @@ func _dino_care(out: Array[Dictionary]) -> void:
 					"%s is %d%% hungry and there is no %s in its enclosure%s." % [d.display_name, _pct(d.hunger), String(Game.BUILDINGS[type]["name"]).to_lower(),
 						"" if d.is_carnivore() else " (plant-eaters browse trees, but not enough)"],
 					{}, _show(d.cell(), _tool(type)))
-		# Feeders that cannot keep up: each lets out so many goats a day and no more.
+		# Feeders that cannot keep up: each lets out so many animals a day and no more.
 		if d.is_carnivore() and not done.has("goats:%d" % r):
 			done["goats:%d" % r] = true
 			var feeders := Livestock.feeders_in(r)
@@ -472,8 +472,8 @@ func _dino_care(out: Array[Dictionary]) -> void:
 			var have := Livestock.supply() * feeders
 			if feeders > 0 and need > have:
 				_add(out, "goats:%d" % r, "dino", 2, 5.0, "Build another %s for the %s" % [Game.BUILDINGS["carnivore_feeder"]["name"], exhibit.trim_suffix(" exhibit")],
-					"The meat-eaters in there need about %d kg of goat a day and %s supply at most %d kg (%d goats a day each, %d kg a goat). They will go hungry." % [
-						roundi(need), "its %d feeders" % feeders if feeders > 1 else "its one feeder", roundi(have), roundi(Livestock.per_day()), roundi(Goat.MEAT)],
+					"The meat-eaters in there need about %d kg of meat a day and %s supply about %d kg (%d goats or pigs a day each, about %d kg an animal). They will go hungry." % [
+						roundi(need), "its %d feeders" % feeders if feeders > 1 else "its one feeder", roundi(have), roundi(Livestock.per_day()), roundi(Livestock.mean_meat())],
 					{}, _show(d.cell(), _tool("carnivore_feeder")))
 		# An exhibit that shows poorly draws fewer guests (Exhibit). Welfare has
 		# its own advice below; this is for what guests can see and reach.

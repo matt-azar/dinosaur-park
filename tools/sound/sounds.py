@@ -422,6 +422,22 @@ def rotor():
     return out / (np.std(out) + 1e-9) + whine * 3 + wash, True
 
 
+def minigun():
+    """The helicopter's gun: fifty reports a second over the motor's whirr."""
+    seed(77)
+    dur = 1.0
+    n = secs(dur)
+    out = np.zeros(n)
+    shots = 50
+    for k in range(shots):
+        d = 0.03
+        s = bandpass(noise(d), 300, 4200) * env_perc(d, 0.0008, 0.007) + np.sin(2 * np.pi * 140 * t_axis(d)) * env_perc(d, 0.001, 0.012) * 0.8
+        place(out, s, int(k * n / shots), 1.0 + R().uniform(-0.12, 0.12), wrap=True)
+    t = np.arange(n) / SR
+    whirr = np.sin(2 * np.pi * 300 * t) * 0.06 + np.sin(2 * np.pi * 600 * t) * 0.03
+    return out / (np.std(out) + 1e-9) + whirr * 3, True
+
+
 # --- Ambience (loops) -----------------------------------------------------------
 
 def amb_wind():
@@ -752,6 +768,7 @@ SPECS = {
     "engine_jeep": (engine_jeep, -20),
     "engine_truck": (engine_truck, -19),
     "rotor": (rotor, -18),
+    "minigun": (minigun, -15),
     "amb_wind": (amb_wind, -24),
     "amb_birds": (amb_birds, -26),
     "amb_night": (amb_night, -28),

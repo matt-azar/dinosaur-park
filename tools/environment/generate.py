@@ -22,6 +22,16 @@ STYLE = ("Single isolated 3D game asset reference render of {subject}. Three-qua
 # as thousands of tiny islands, lost its colours (pool water, palms) and broke up when
 # reduced to game size. The default mesh with a 2048 px picture (prepare.py DETAIL) is sharper.
 DETAIL = {'resort'}
+# Livestock (goat, pig): one animal standing square, so the game can swing its legs
+# (shaders/livestock.gdshader turns everything below the belly about the hips).
+ANIMAL = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
+ "camera at the animal's own eye level, the whole animal in frame with margin, centred, on a plain flat light-grey studio "
+ "background, no ground, no grass, no people, no other animals, no collar, no lettering, no cast shadow. "
+ "The animal stands still and square in a neutral pose: all four legs straight, vertical and clearly apart from each other, "
+ "head level and looking straight ahead, mouth closed, tail down. "
+ "Art style: stylised realism with hand-painted textures like an early-2000s console game, chunky readable shapes, "
+ "healthy and clean, soft even overcast lighting.")
+ANIMALS = {'goat', 'pig'}
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
@@ -52,7 +62,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': STYLE.format(subject=prompts[name]), 'aspect_ratio': '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))

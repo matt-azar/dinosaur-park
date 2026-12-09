@@ -269,7 +269,7 @@ const BUILDINGS := {
 	"carnivore_feeder": {
 		"name": "Livestock Feeder", "kind": "feeder", "diet": "carnivore",
 		"cost": 2500, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.5, 0.3, 0.25),
-		"desc": "Lets a live goat out into its enclosure four times a day, while a meat-eater lives there and fewer than three of its goats are about. Hungry meat-eaters hunt them: a goat is 45 kg of meat. One feeder keeps two of the biggest hunters fed.",
+		"desc": "While it is switched on it lets a live goat or pig out four times a day, wherever it stands. Hungry meat-eaters hunt them: a goat is 45 kg of meat, a pig 90. Those nothing eats gather in herds, and herds left alone for a few days breed: switch the feeder off when there are enough.",
 	},
 	"fossil_lab": {
 		"name": "Fossil Lab", "kind": "lab",

@@ -60,3 +60,16 @@ python tools/environment/prepare.py "$stage" NAME
 godot --headless --import
 godot --headless --script tools/environment/pack.gd -- "$stage/NAME.json"
 ```
+
+## Livestock
+
+The goat and the pig (Matt, 2026-12-09) are generated like the buildings but with their own wording (`ANIMAL` in `generate.py`: one animal standing square, legs straight and apart, no ground) and fitted by `livestock.py`, not `prepare.py`: 700 triangles, a new 512 px picture (`rebake.py`, then one smooth normal per place), and UV2 weights for `shaders/livestock.gdshader` (how far down a leg, which diagonal pair, how much head and neck). `SPECS` there holds each animal's length, belly line, shoulder and where the neck starts; `pack.gd` writes the UV2 and the pivots into the mesh. Both came out facing +Z. References and dense GLBs are in the project files (`art-refs/`, `art-sources/`). Check with `--demo --goats=poses --speed=0`.
+
+```sh
+python tools/environment/generate.py "$stage" ref goat pig
+python tools/environment/generate.py "$stage" mesh goat pig
+python tools/environment/livestock.py "$stage" goat
+python tools/environment/livestock.py "$stage" pig
+godot --headless --import
+godot --headless --script tools/environment/pack.gd -- "$stage/goat.json" "$stage/pig.json"
+```

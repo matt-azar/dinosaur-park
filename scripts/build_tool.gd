@@ -1287,6 +1287,11 @@ func _select_at(follow: bool) -> void:
 		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 0.9:
 			best_t = t
 			best = w
+	if Game.livestock != null:
+		var stock := Game.livestock.pick(from, dir, best_t, 0.35)
+		if stock != null:
+			best_t = (stock.position - from).dot(dir)
+			best = stock
 	if Game.medical != null:
 		for u in Game.medical.units():
 			var p := u.position + Vector3(0, 1.5, 0)
