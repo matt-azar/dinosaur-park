@@ -92,7 +92,12 @@ const WARN := Color(1.0, 0.85, 0.35)
 const DIM := Color(0.72, 0.76, 0.74)
 const ACCENT := Color(0.98, 0.78, 0.36)
 const MESSAGE_COLORS := {"info": Color(0.92, 0.92, 0.92), "good": GOOD, "warn": WARN, "alert": BAD}
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager"}
+## Seconds an achievement's card stays up.
+const TOAST_TIME := 5.0
+var _toasts: Array[String] = []
+var _toast: PanelContainer = null
+var _toast_t := 0.0
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements"}
 
 
 func _ready() -> void:
@@ -126,6 +131,7 @@ func _ready() -> void:
 	_advice.offset_bottom = -64
 	_advice.add_theme_constant_override("separation", 4)
 	_root.add_child(_advice)
+	_root.add_child(TitanBar.new())
 	# Walking, the mouse steers the view: say how to reach the cards.
 	_advice_hint = Label.new()
 	_advice_hint.text = "Hold Alt to use the mouse"
@@ -137,6 +143,7 @@ func _ready() -> void:
 	_root.add_child(_advice_hint)
 	Game.message_posted.connect(_on_message)
 	Game.action_message_posted.connect(_on_action_message)
+	Achievements.unlocked.connect(_on_achievement)
 	Game.manager.show_requested.connect(_show_advice)
 	Game.paleo.show_requested.connect(_show_advice)
 	Game.selection_changed.connect(func(_o: Object) -> void: _update_info())
@@ -332,6 +339,7 @@ func _build_dock(root: Control) -> void:
 		["goals", "Goals", "Objectives and their rewards."],
 		["notices", "Notifications", "Everything that has been reported, newest first: also the small things the staff dealt with themselves, which do not pop up on the screen."],
 		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (N). A badge counts new important advice."],
+		["awards", "Achievements", "What you have achieved as a park owner. These are yours whatever park you play, and the last one is a secret."],
 	]
 	for e: Array in entries:
 		var kind: String = e[0]
@@ -446,12 +454,16 @@ func _build_bottom(root: Control) -> void:
 	_hint.add_theme_font_size_override("font_size", 14)
 	_food_style = OptionButton.new()
 	_food_style.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_food_style.tooltip_text = "Choose the kitchen and exterior for the next building."
 	for key: String in VenueDesign.THEMES:
 		_food_style.add_item(VenueDesign.THEMES[key].name)
 		_food_style.set_item_metadata(_food_style.item_count - 1, key)
 	_food_style.item_selected.connect(func(index: int) -> void:
 		build_tool.food_theme = String(_food_style.get_item_metadata(index)))
+	build_tool.style_changed.connect(func(key: String) -> void:
+		for i in _food_style.item_count:
+			if String(_food_style.get_item_metadata(i)) == key:
+				_food_style.select(i))
+	_food_style.tooltip_text = "Choose the kitchen and exterior for the next building. The mouse wheel goes through them while placing."
 	_food_style.hide()
 	col.add_child(_food_style)
 	_flyout = PanelContainer.new()
@@ -825,6 +837,8 @@ func _fill_window() -> void:
 			_fill_notices(_window_body)
 		"staff":
 			_fill_staff(_window_body)
+		"awards":
+			Achievements.fill(_window_body)
 		"manager":
 			_fill_manager(_window_body)
 	_window_scroll.scroll_vertical = scroll
@@ -1291,6 +1305,15 @@ func _fill_stock(body: VBoxContainer, a: Stock) -> void:
 		_text(body, "It was %s." % a.cause, DIM)
 		return
 	_bar(body, "Health", a.health)
+	if a.mother != null and is_instance_valid(a.mother) and not a.mother.dead:
+		_text(body, "Suckled by %s: it needs no grass or water of its own yet." % a.mother.display_name, DIM)
+	else:
+		_bar(body, "Food", 1.0 - a.hunger)
+		_bar(body, "Water", 1.0 - a.thirst)
+		if a.dry:
+			_text(body, "No water it can walk to: it drinks from ponds and lakes.", BAD)
+		elif a.hunger > Stock.SEEK_GRASS and stock.pasture(a.cell()) < 0.08:
+			_text(body, "The ground here is eaten bare.", WARN)
 	var days := maxi(0, floori(a.age))
 	_text(body, "%s in the park. %s" % ["Less than a day" if days == 0 else "%d day%s" % [days, "" if days == 1 else "s"],
 		"Full grown." if a.growth >= 1.0 else "%d%% grown." % int(a.growth * 100.0)], DIM)
@@ -1300,6 +1323,18 @@ func _fill_stock(body: VBoxContainer, a: Stock) -> void:
 	if note != "":
 		_text(body, note, DIM if note.begins_with("Will have") else WARN)
 	_text(body, "A meat-eater gets %d kg of meat from it. The park has %d %s." % [roundi(a.full_meat()), stock.count(a.kind), kin], DIM)
+	if stock.is_wild(a):
+		var to := stock.best_exhibit()
+		if Game.staff != null and Game.staff.catching(a):
+			_text(body, "Wild. Rangers are coming for it.", DIM)
+		elif Game.staff == null or Game.staff.ranger_count() == 0:
+			_text(body, "Wild: it lives outside any enclosure. Rangers could catch it for the meat-eaters, but the park employs none.", DIM)
+		elif to < 0:
+			_text(body, "Wild: it lives outside any enclosure. There is no meat-eaters' enclosure to take it to.", DIM)
+		else:
+			_text(body, "Wild: it lives outside any enclosure.", DIM)
+			_button(body, "Have rangers catch it", func() -> void: Game.staff.request_catch(a); _update_info(),
+				"Rangers drive out, take it aboard and let it out in the %s. Free. They also fetch wild ones by themselves when a meat-eaters' enclosure runs low." % Game.map.exhibit_name(to))
 	_button(body, "Follow", func() -> void: Game.follow_requested.emit(a), "Keep the camera on this animal.")
 
 
@@ -1315,11 +1350,16 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		var stock := Game.livestock
 		var wait := stock.next_release(b)
 		var when := "It is switched off." if not b.feeder_on else ("The park is full of livestock: it lets no more out." if stock.full() else "It is walled in: no open ground beside it.")
+		var lim := stock.limits(b)
+		if b.feeder_on and stock.paused(b):
+			when = "Paused by itself: this enclosure has enough goats and pigs. It starts again when %d or fewer are left." % lim.x
 		if wait >= 0.0:
 			when = "Switched on: the next goat or pig in about %d park minutes." % maxi(1, roundi(wait / Game.DAY_LENGTH * 16.0 * 60.0))
-		_text(body, when, DIM if b.feeder_on and wait >= 0.0 else WARN)
+		_text(body, when, DIM if b.feeder_on and (wait >= 0.0 or stock.paused(b)) else WARN)
+		if b.feeder_on and lim.y > 0 and not stock.paused(b):
+			_text(body, "It pauses itself at %d goats and pigs in this enclosure and starts again at %d." % [lim.y, lim.x], DIM)
 		_button(body, "Switch off" if b.feeder_on else "Switch on", func() -> void: b.feeder_on = not b.feeder_on; _update_info(),
-			"A feeder that is on lets a goat or a pig out four times a day, whether or not anything is there to eat it. Off, it lets none out; those already out stay.")
+			"A feeder that is on lets a goat or a pig out four times a day. In an enclosure it pauses itself when there are enough and starts again when they run low; out in the open it does not. Off, it lets none out; those already out stay.")
 		_text(body, "Livestock in the park: %d goats, %d pigs (%d from this feeder; the park holds %d at most)." % [stock.count("goat"), stock.count("pig"), stock.alive(b), Livestock.CEILING], DIM)
 		for c in Game.map.access_cells(b, "dino"):
 			var r := Game.map.region_of(c)
@@ -1872,6 +1912,7 @@ func _fill_studies(body: VBoxContainer) -> void:
 
 func _process(delta: float) -> void:
 	_update_walk()
+	_update_toast(delta)
 	_advice.visible = not _window.visible and not _walk_box.visible
 	_place_advice()
 	_money.text = "$%s" % thousands(Game.money)
@@ -2064,6 +2105,46 @@ func _on_message(text: String, kind: String) -> void:
 	fade.autostart = true
 	fade.timeout.connect(l.queue_free)
 	l.add_child(fade)
+
+
+# --- Achievements -------------------------------------------------------------
+
+## A small card at the top of the screen, in the middle, for a few seconds:
+## one at a time, never in the way of a click. It is also logged in the
+## Notifications window.
+func _on_achievement(id: String) -> void:
+	var a := Achievements.find(id)
+	Game.post("Achievement: %s. %s" % [a["title"], a["text"]], "good", true)
+	_toasts.append(id)
+
+
+func _update_toast(delta: float) -> void:
+	if _toast == null:
+		if _toasts.is_empty():
+			return
+		var a := Achievements.find(String(_toasts.pop_front()))
+		_toast = PanelContainer.new()
+		_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_toast.offset_top = 10
+		_toast.modulate.a = 0.0
+		_root.add_child(_toast)
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 8)
+		_toast.add_child(row)
+		row.add_child(Achievements.medal(true, false))
+		var l := _label(row, "Achievement:  %s" % a["title"])
+		l.modulate = ACCENT
+		_toast_t = 0.0
+		Audio.ui("msg_good")
+		return
+	_toast_t += delta
+	_toast.modulate.a = 0.92 * clampf(minf(_toast_t / 0.4, (TOAST_TIME - _toast_t) / 0.8), 0.0, 1.0)
+	if _toast_t >= TOAST_TIME:
+		_toast.queue_free()
+		_toast = null
 
 
 # --- The welcome to a new park ---------------------------------------------------

@@ -54,7 +54,7 @@ extends Node3D
 ##   --rdtest            a new park: one development project at a time, two with an R&D Workshop
 ##   --soundtest         load and play every sound through Audio's pools, check voice limits and sound settings
 ##   --speechtest        with --demo: every spoken line has its clips, guests and staff speak when talked to, the manager's headlines
-##   --titan[=X,Z]       bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z
+##   --titan[=X,Z[,H]]   bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z, with the share H of its health left
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
 ##   --mute              no sound (also off under --headless and --screenshot)
 ##   --noplatform        with --scratch: leave out the viewing platform (rating test)
@@ -86,6 +86,8 @@ extends Node3D
 ##   --exercisetest      every exercise sets up, evaluates, survives a save and load, can be failed and won
 ##   --balloontest       with --demo: a party rides a Balloon Ride and comes back thrilled
 ##   --history[=N]       N made-up days of park history (30), to look at the graphs with --window=park|finances
+##   --achievements[=N]  for pictures: the first N achievements shown as earned (nothing is written) and the card for the last
+##   --achievetest       with --demo: achievements are earned from the park, once, kept in their own file; the secret
 ##   --parktest          with --demo --speed=4: closing and reopening the park, the day-by-day history, newly hatched animals
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
 ##   --starttest         a new park (no --demo): Dave and Paula from the first day, the steps to opening, the entrance refused until then
@@ -196,6 +198,20 @@ func _brush_test() -> void:
 			var share := 1.0 - float(gaps) / all.size()
 			e = e and share > 0.5 and share < 0.8
 			build_tool.paint_size = 0
+			Game.test_state["e"] = e
+			# A building with styles: the wheel goes round them and does not zoom.
+			build_tool.set_tool("building", "restaurant")
+			Game.test_state["zoom"] = rig._want_distance
+			Game.test_state["style"] = build_tool.food_theme
+			wheel.call(false)
+		55:
+			var e: bool = Game.test_state["e"]
+			var f: bool = build_tool.food_theme != String(Game.test_state["style"]) and is_equal_approx(rig._want_distance, float(Game.test_state["zoom"]))
+			f = f and hud._food_style.get_item_metadata(hud._food_style.selected) == build_tool.food_theme
+			for k in VenueDesign.THEMES.size() - 1:
+				build_tool.resize_brush(1)
+			f = f and build_tool.food_theme == String(Game.test_state["style"])
+			e = e and f
 			var ok: bool = Game.test_state["a"] and Game.test_state["b"] and Game.test_state["c"] and Game.test_state["d"] and e
 			print("BRUSHTEST %s (wheel resizes: %s, ctrl+wheel zooms: %s, other tools zoom: %s, path width: %s, rocks: %s)" % [
 				"PASS" if ok else "FAIL", Game.test_state["a"], Game.test_state["b"], Game.test_state["c"], Game.test_state["d"], e])
@@ -361,7 +377,7 @@ func _overpass_test(notes: Array[String]) -> bool:
 	var b := spot + Vector2i(0, 2)
 	var plan := map.bridge_plan(a, b, ParkMap.BRIDGE_FOOT)
 	var cells: Array[Vector2i] = plan["cells"]
-	ok = ok and plan["problem"] == "" and bool(plan["over"]) and cells.size() == 3 + ParkMap.OVER_RAMP * 2
+	ok = ok and plan["problem"] == "" and bool(plan["over"]) and cells.size() == 3 + ParkMap.OVER_STAIRS * 2
 	if not ok:
 		notes.append("footbridge over a road: %s" % plan["problem"])
 		return false
@@ -389,6 +405,17 @@ func _overpass_test(notes: Array[String]) -> bool:
 		worst = maxf(worst, absf(y - prev))
 		prev = y
 	ok = ok and worst < 0.75
+	# A bridge from before the stairs (ramps two cells longer at each end) is cut back to this one.
+	var before := map.ground_y(x, (spot.y + 0.5) * Game.CELL)
+	var flag := map.bridge[map.idx_v(cells[0])]
+	for o: Vector2i in [e0, e0 - Vector2i(0, 1), e1, e1 + Vector2i(0, 1)]:
+		map.path[map.idx_v(o)] = 1
+		map.bridge[map.idx_v(o)] = flag
+		map.deck[map.idx_v(o)] = 1.0
+	ok = ok and map.restair() == 1 and map.restair() == 0 and not map.is_over(e0) and map.is_over(cells[0]) and map.is_visitor_cell(e0)
+	ok = ok and absf(map.ground_y(x, (spot.y + 0.5) * Game.CELL) - before) < 0.001
+	map.remove_path(e0 - Vector2i(0, 1))
+	map.remove_path(e1 + Vector2i(0, 1))
 	# The tallest vehicle fits under it at the kerb.
 	var tall := 0.0
 	for kind: String in ["ranger", "maintenance", "tour", "bus"]:
@@ -499,7 +526,7 @@ func _auto_bridge_test(notes: Array[String], a: Vector2i, b: Vector2i, cross2: A
 	var e1 := spot + Vector2i(0, 6)
 	var walk := map.visitor_graph.get_id_path(map.idx_v(e0), map.idx_v(e1)) if map.visitor_graph.has_point(map.idx_v(e0)) and map.visitor_graph.has_point(map.idx_v(e1)) else PackedInt64Array()
 	path_ok = path_ok and plan["problem"] == "" and map.is_over(spot) and crossings == 0 and walk.size() == 13
-	# With no room for the ramps the path crosses on the level, as before.
+	# With no room for the stairs the path crosses on the level, as before.
 	var block := spot + Vector2i(4, 3)
 	map.add_tracks([block] as Array[Vector2i])
 	build_tool._drag_cell = spot + Vector2i(4, -3)
@@ -1338,6 +1365,29 @@ func _place_near(type: String, want: Vector2i, radius: int) -> Building:
 	return null
 
 
+## Like `_place_near`, but at least three cells from any path, in the open
+## land outside every exhibit.
+func _place_off_path(type: String, want: Vector2i, radius: int) -> Building:
+	var size := Building.footprint(type, 0)
+	for r in radius + 1:
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r:
+					continue
+				var o := want + Vector2i(dx, dz)
+				if not map.footprint_ok(o, size) or map.is_exhibit(map.region_of(o)):
+					continue
+				var clear := true
+				for z in range(o.y - 3, o.y + size.y + 3):
+					for x in range(o.x - 3, o.x + size.x + 3):
+						if map.in_bounds(Vector2i(x, z)) and map.path[map.idx(x, z)] == 1:
+							clear = false
+				if clear:
+					return BuildTool.spawn_building(type, o)
+	print("could not place ", type)
+	return null
+
+
 ## --slottest (with --demo): any number of named saves. Only saves the test
 ## makes itself are touched; the player's own are left alone.
 func _slot_test() -> void:
@@ -1379,27 +1429,39 @@ func _slot_test() -> void:
 	var own := SaveSystem.list().filter(func(x: Dictionary) -> bool: return not SaveSystem.is_auto(String(x["slot"]))).size()
 	check.call("window lists them", menu._browser_list.get_child_count() == own)
 	menu.close()
-	# Autosaves: written in turn over the oldest, never this park's own save,
-	# and loading one leads back to the park's save. (The test uses files of
-	# its own, so the player's autosaves are left alone.)
-	var autos := SaveSystem.auto_slots
-	SaveSystem.auto_slots = ["autotest1", "autotest2"]
-	for s in SaveSystem.auto_slots:
-		SaveSystem.delete(s)
+	# The autosave: one file of its own, each written over the last through
+	# a temporary file, never this park's own save, and loading it leads back
+	# to the park's save. (The test uses a file of its own, so the player's
+	# autosave is left alone.)
+	var auto_was := SaveSystem.auto_slot
+	SaveSystem.auto_slot = "autotest"
+	SaveSystem.delete("autotest")
 	SaveSystem.current = a
+	var listed := SaveSystem.list().size()
+	var a_text := FileAccess.get_file_as_string(SaveSystem.path(a))
 	var auto_ms := Time.get_ticks_msec()
-	check.call("autosave written", SaveSystem.autosave() and SaveSystem.exists("autotest1") and not SaveSystem.exists("autotest2"))
+	check.call("autosave written", SaveSystem.autosave() and SaveSystem.exists("autotest"))
 	auto_ms = Time.get_ticks_msec() - auto_ms
 	check.call("autosave is not the park's save", SaveSystem.current == a)
-	check.call("second autosave", SaveSystem.autosave() and SaveSystem.exists("autotest2"))
-	var auto_head := SaveSystem.head("autotest1")
-	check.call("autosave named", String(auto_head.get("name", "")) == "Autosave: Slot Test: Alpha!")
-	check.call("autosave knows its park", String(SaveSystem.read("autotest2").get("park_slot", "")) == a)
-	check.call("no new save may take an autosave's file", not SaveSystem.is_auto(SaveSystem.new_slot("autotest1")))
+	check.call("autosave leaves the park's save alone", FileAccess.get_file_as_string(SaveSystem.path(a)) == a_text)
+	var day_was := Game.day
+	Game.day += 1
+	check.call("second autosave replaces the first", SaveSystem.autosave() and int(SaveSystem.read("autotest").get("game", {}).get("day", -1)) == Game.day)
+	Game.day = day_was
+	var files := 0
+	var left := false
+	for fname in DirAccess.get_files_at(SaveSystem.DIR):
+		if fname.begins_with("autotest"):
+			files += 1
+		if fname.ends_with(".tmp"):
+			left = true
+	check.call("one autosave file, nothing left over", files == 1 and not left and SaveSystem.list().size() == listed)
+	check.call("autosave named", String(SaveSystem.head("autotest").get("name", "")) == "Autosave: Slot Test: Alpha!")
+	check.call("autosave knows its park", String(SaveSystem.read("autotest").get("park_slot", "")) == a)
+	check.call("no save by hand may take the autosave's file", not SaveSystem.is_auto(SaveSystem.new_slot("autotest")) and not SaveSystem.is_auto(SaveSystem.new_slot("autosave")) and SaveSystem.is_auto("autosave"))
 	check.call("never autosaves in a test", not SaveSystem.auto_wanted())
-	for s in SaveSystem.auto_slots:
-		SaveSystem.delete(s)
-	SaveSystem.auto_slots = autos
+	SaveSystem.delete("autotest")
+	SaveSystem.auto_slot = auto_was
 	for slot: String in [first, a, b, old, "slottest"]:
 		SaveSystem.delete(slot)
 	check.call("deleted", SaveSystem.list().size() == before and SaveSystem.current == "" and not SaveSystem.exists(a))
@@ -1474,7 +1536,8 @@ func _grass_test() -> void:
 	var g := st.grounds
 	var s := Game.test_state
 	if _frame == 20:
-		var shed := _place_near("landscaping_shed", Vector2i(Game.map_cells / 2 + 1, 12), 12)
+		# The shed stands away from any path: landscapers cross open ground.
+		var shed := _place_off_path("landscaping_shed", Vector2i(Game.map_cells / 2 + 1, 12), 16)
 		st.set_employed("landscaping", 0)
 		var at := Grounds.now()
 		for b in g.n * g.n:
@@ -1487,10 +1550,16 @@ func _grass_test() -> void:
 		# One block cut now, to watch it grow back.
 		var probe := g.block_of(map.entrance_cell)
 		g.cut(probe)
-		Game.test_state = {"shed": shed, "garden": garden, "probe": probe, "t": 0.0, "phase": 1}
+		Game.test_state = {"shed": shed, "garden": garden, "probe": probe, "t": 0.0, "phase": 1, "off": 0, "pen": 0}
 	elif _frame > 20:
 		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
 		var shed: Building = s["shed"]
+		for w in st.gardeners:
+			var c := w.cell()
+			if map.in_bounds(c) and map.path[map.idx_v(c)] == 0:
+				s["off"] = int(s["off"]) + 1
+			if map.is_exhibit(map.region_of(c)):
+				s["pen"] = int(s["pen"]) + 1
 		if int(s["phase"]) == 1 and float(s["t"]) > 90.0:
 			var moaning := 0
 			var scenery := 0.0
@@ -1515,8 +1584,11 @@ func _grass_test() -> void:
 				mowed += w.mowed
 			var ok: bool = shed != null and float(s["grown"]) > 0.0 and int(s["moaning"]) > 0 and float(s["scenery"]) < -0.01
 			ok = ok and float(s["share0"]) > 0.9 and share < 0.5 and mowed > 0 and care > 0.5
-			print("GRASSTEST %s (probe block grew to %.3f after 90 s; %d of %d guests complained of overgrown grass, average Scenery %.1f stars; verges overgrown near the shed %d%% -> %d%% after 240 s of landscaping, %d blocks mowed; garden care %.2f -> %.2f)" % [
-				"PASS" if ok else "FAIL", float(s["grown"]), int(s["moaning"]), int(s["guests"]), float(s["scenery"]) * 5.0,
+			# The shed touches no path, they left the paths to work and never entered an exhibit.
+			ok = ok and not map.footprint_touches_path(shed.origin, shed.size) and int(s["off"]) > 0 and int(s["pen"]) == 0
+			ok = ok and BuildTool.PATH_KINDS.find("landscaping") < 0
+			print("GRASSTEST %s (shed off the paths, landscapers off them for %d frames, in an exhibit for %d; probe block grew to %.3f after 90 s; %d of %d guests complained of overgrown grass, average Scenery %.1f stars; verges overgrown near the shed %d%% -> %d%% after 240 s of landscaping, %d blocks mowed; garden care %.2f -> %.2f)" % [
+				"PASS" if ok else "FAIL", int(s["off"]), int(s["pen"]), float(s["grown"]), int(s["moaning"]), int(s["guests"]), float(s["scenery"]) * 5.0,
 				roundi(float(s["share0"]) * 100.0), roundi(share * 100.0), mowed, float(s["care0"]), care])
 			Game.test_state = {}
 			get_tree().quit()
@@ -1806,6 +1878,10 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("parktest"):
 		add_child(ParkTest.new(self))
+	if _args.has("achievetest"):
+		add_child(AchieveTest.new(self))
+	if _args.has("achievements"):
+		Achievements.preview(int(String(_args["achievements"])) if int(String(_args["achievements"])) > 0 else 9)
 	if _args.has("history"):
 		ParkTest.fill_history(maxi(int(String(_args["history"])), 2) if int(String(_args["history"])) > 1 else 30)
 	if _args.has("starttest") or _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
@@ -1844,9 +1920,12 @@ func _ready() -> void:
 	elif _args.has("titan"):
 		var where := ParkMap.NO_CELL
 		var xz: PackedStringArray = String(_args["titan"]).split(",")
-		if xz.size() == 2:
+		if xz.size() >= 2:
 			where = Vector2i(int(xz[0]), int(xz[1]))
-		Game.titan.summon.call_deferred(where)
+		var left := float(xz[2]) if xz.size() >= 3 else 1.0
+		(func() -> void:
+			if Game.titan.summon(where):
+				Game.titan.health = Titan.MAX_HEALTH * left).call_deferred()
 	# Research pacing (scripts/paleo_test.gd).
 	if _args.has("paleotest"):
 		add_child(PaleoTest.new(self, _args))
@@ -1923,6 +2002,9 @@ func _restore(save: Dictionary) -> void:
 		var wide := map.widen_bridges()
 		if wide > 0:
 			print("Roads: %d old road bridge%s made as wide as the road" % [wide, "" if wide == 1 else "s"])
+	var stairs := map.restair()
+	if stairs > 0:
+		print("Footbridges: %d over a road given stairs in place of the ramps" % stairs)
 	map.ensure_regions()
 	for d: Dictionary in save["dinosaurs"]:
 		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
@@ -2117,12 +2199,12 @@ func _process(delta: float) -> void:
 				map.lay_track(_line(cross3[0] - Vector2i(6, 0), cross3[0]))
 				map.lay_track(_line(cross3[1], cross3[1] + Vector2i(6, 0)))
 				print("BRIDGES track %s-%s" % [cross3[0], cross3[1]])
-		# A road with an arched footbridge over it and a path up to each ramp.
+		# A road with an arched footbridge over it and a path up to each flight of stairs.
 		var spot := _dry_spot(-9, 10, -9, 10, 1.0)
 		map.lay_road(_line(spot + Vector2i(-8, 0), spot + Vector2i(8, 0)))
 		map.build_bridge(map.bridge_plan(spot + Vector2i(0, -2), spot + Vector2i(0, 2), ParkMap.BRIDGE_FOOT), ParkMap.BRIDGE_FOOT)
-		map.add_paths(_line(spot + Vector2i(0, -9), spot + Vector2i(0, -6)))
-		map.add_paths(_line(spot + Vector2i(0, 6), spot + Vector2i(0, 9)))
+		map.add_paths(_line(spot + Vector2i(0, -9), spot + Vector2i(0, -4)))
+		map.add_paths(_line(spot + Vector2i(0, 4), spot + Vector2i(0, 9)))
 		print("BRIDGES footbridge over a road at %s" % spot)
 	if _args.has("rocks") and _frame == 3:
 		# Every rock shape (rows) in every size (columns) and paths one to four wide, to look at.

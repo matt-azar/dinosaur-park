@@ -8,11 +8,13 @@ extends Node
 ## with a second entrance draws twice as many (cap and rate both). Guest
 ## numbers were cut to 0.45 of the first values (15, 14, 0.04, 0.05) when a
 ## guest's worth doubled (ticket, prices and spending money), then to 0.3 of
-## them per entrance (two entrances: 0.6) when parks could have two.
-const BASE_CAP := 4.5
-const CAP_PER_WOW := 4.2
-const BASE_RATE := 0.012
-const RATE_PER_WOW := 0.015
+## them per entrance (two entrances: 0.6) when parks could have two, and
+## halved again (0.15) when the fair ticket went from $200 to $300 (Matt,
+## 2026-12-09; no other price changed).
+const BASE_CAP := 2.25
+const CAP_PER_WOW := 2.1
+const BASE_RATE := 0.006
+const RATE_PER_WOW := 0.0075
 const VARIETY_BONUS := 0.15
 ## Guests are counted in square blocks of this many cells (32 m), so a guest
 ## choosing where to go next can steer clear of the busiest parts of the park.

@@ -9,20 +9,26 @@ const DIR := "user://saves"
 ## 3: the day went from 240 to 480 game-seconds (Game.DAY_LENGTH).
 ## 6: roads are two lanes; older parks' single-width roads are widened on loading.
 ## 7: road bridges are as wide as the road and tour track is two cells; older ones are widened on loading.
-const VERSION := 7
+const VERSION := 8
 ## Saves the automated tests write (and the copy of a park kept for testing):
 ## real files, but not offered in the menu.
-const HIDDEN: Array[String] = ["test", "mtest", "extest", "migrated", "entrancetest", "slottest", "autotest1", "autotest2"]
+const HIDDEN: Array[String] = ["test", "mtest", "extest", "migrated", "entrancetest", "slottest", "autotest"]
 ## The quick save (F5 / F9): one file, always overwritten.
 const QUICK := "quick"
 ## The save this park was loaded from or last saved to ("" = never saved):
 ## the menu's one-click Save overwrites it. Set by main when a park is built.
 static var current := ""
-## Autosaves: the park is saved by itself at the end of each game day into
-## these files in turn, the oldest first (Settings.autosave; `auto_wanted`).
-## An autosave is listed and loaded like any save but is never this park's
-## own save (`current`): it carries that as `park_slot`, as a quick save does.
-static var auto_slots: Array[String] = ["auto1", "auto2", "auto3"]
+## The autosave: the park is saved by itself at the end of each game day into
+## this one file, each over the last (Settings.autosave; `auto_wanted`). It is
+## a slot of its own that no save made by hand can take or overwrite. It is
+## listed and loaded like any save but is never this park's own save
+## (`current`): it carries that as `park_slot`, as a quick save does.
+## (A var only so the test can use a file of its own.)
+const AUTO := "autosave"
+static var auto_slot := AUTO
+## The three rotating autosaves of the first version: still autosaves if a
+## player has them, and cleared away by the next autosave.
+const OLD_AUTO: Array[String] = ["auto1", "auto2", "auto3"]
 static var _heads := {}   # slot -> [modified time, head]
 
 
@@ -71,12 +77,9 @@ static func save(slot: String, name := "") -> bool:
 		current = slot
 	data["park_slot"] = current   # a quick save or autosave remembers whose park it is
 	var top := {"name": name, "summary": data["summary"], "saved_at": data["saved_at"], "version": VERSION}
-	var f := FileAccess.open(path(slot), FileAccess.WRITE)
-	if f == null:
+	if not _write(slot, "{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)]):
 		Game.post("Could not write the save file.", "alert")
 		return false
-	f.store_string("{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)])
-	f.close()
 	_heads.erase(slot)
 	if is_auto(slot):
 		Game.post("Autosaved.", "info", true)
@@ -85,8 +88,28 @@ static func save(slot: String, name := "") -> bool:
 	return true
 
 
+## Writes a save beside the old one and then puts it in its place, so a crash
+## or a full disk part-way never costs the save that was there (the autosave
+## above all: there is only one). The ".tmp" file is not listed as a save.
+static func _write(slot: String, text: String) -> bool:
+	var tmp := path(slot) + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(text)
+	var ok := f.get_error() == OK
+	f.close()
+	if ok and DirAccess.rename_absolute(tmp, path(slot)) != OK:
+		# Where a rename will not replace a file: take the old one away first.
+		DirAccess.remove_absolute(path(slot))
+		ok = DirAccess.rename_absolute(tmp, path(slot)) == OK
+	if not ok:
+		DirAccess.remove_absolute(tmp)
+	return ok
+
+
 static func is_auto(slot: String) -> bool:
-	return auto_slots.has(slot)
+	return slot == AUTO or slot == auto_slot or OLD_AUTO.has(slot)
 
 
 ## Whether this run saves by itself: the setting, and never in a headless run,
@@ -101,19 +124,15 @@ static func auto_wanted() -> bool:
 	return true
 
 
-## Saves the park over the oldest autosave (or one not yet written). The name
-## says whose park it is and the day, so the list reads "Autosave: My park".
+## Saves the park over the last autosave. The name says whose park it is, so
+## the list reads "Autosave: My park".
 static func autosave() -> bool:
-	var slot := ""
-	var oldest := INF
-	for s in auto_slots:
-		var t := float(FileAccess.get_modified_time(path(s))) if exists(s) else -1.0
-		# Files written within the same second: keep the order of the list.
-		if t < oldest:
-			oldest = t
-			slot = s
 	var own := name_of(current) if current != "" and exists(current) else "unsaved park"
-	return save(slot, "Autosave: %s" % own)
+	if not save(auto_slot, "Autosave: %s" % own):
+		return false
+	for s in OLD_AUTO:
+		delete(s)
+	return true
 
 
 ## Saves under a new name in a file of its own; returns its slot ("" if it failed).
@@ -271,6 +290,9 @@ static func read(slot: String) -> Dictionary:
 		version = 6
 	if version == 6:
 		_migrate_v6(d)
+		version = 7
+	if version == 7:
+		_migrate_v7(d)
 	elif version != VERSION:
 		return {}
 	return d
@@ -334,6 +356,17 @@ static func _migrate_v5(d: Dictionary) -> void:
 ## ground is free (widen_tracks), at no charge.
 static func _migrate_v6(d: Dictionary) -> void:
 	d["widen_bridges"] = true
+	d["version"] = VERSION
+
+
+## Version 7 saves were made when the fair ticket was $200: it is $300 now
+## (and half as many guests come). The park's ticket goes up by the same
+## half, so it stays as far from fair as the player set it. No other price
+## changed.
+static func _migrate_v7(d: Dictionary) -> void:
+	var game: Dictionary = d.get("game", {})
+	if game.has("entrance_fee"):
+		game["entrance_fee"] = int(round(float(game["entrance_fee"]) * 1.5))
 	d["version"] = VERSION
 
 

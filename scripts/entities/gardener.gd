@@ -1,9 +1,13 @@
 class_name Gardener
 extends StaffWalker
-## A landscaper from a Landscaping Shed. Pushes a mower along the guest paths
-## to the longest grass within WORK_RADIUS of the shed and cuts it (a
-## Grounds block at a time), and tends the gardens (Fountain Gardens and other
-## "decor" buildings) before they look neglected.
+## A landscaper from a Landscaping Shed. Pushes a mower straight over open
+## ground (`off_path`: the shed needs no path) to the longest grass within
+## WORK_RADIUS of the shed and cuts it (a Grounds block at a time, standing on
+## the grass itself), and tends the gardens (Fountain Gardens and other
+## "decor" buildings) before they look neglected. The grass guests walk
+## through comes first; with that short, the verges a block either side of the
+## paths. Fences stop him, so he enters no exhibit, and one whose shed stands
+## inside an exhibit with a living dinosaur stays in.
 
 ## Cells from the shed a landscaper will work.
 const WORK_RADIUS := 40
@@ -13,6 +17,9 @@ const TEND_TIME := 7.0
 const MOW_FROM := 0.35
 ## Gardens are tended once their care falls below this.
 const TEND_BELOW := 0.7
+## Verges (blocks beside a path block) are cut from this length, and only
+## when no grass on the paths wants cutting.
+const VERGE_FROM := 0.5
 
 var job_block := -1
 var job_garden: Building = null
@@ -24,6 +31,7 @@ var _anchor := Vector3.ZERO
 var _think := 0.0
 var _mower: MeshInstance3D
 var _blocks := PackedInt32Array()   # blocks with path within reach, by graph version
+var _verges := PackedInt32Array()   # blocks beside those, with no path of their own
 var _blocks_version := -1
 
 static var _mower_mesh: ArrayMesh
@@ -31,6 +39,7 @@ static var _mower_mesh: ArrayMesh
 
 func setup(shed: Building) -> void:
 	home = shed
+	off_path = true
 	_make_body(NpcProfile.new(Person.TYPE_RANGER))
 	display_name = "Landscaper %s" % profile.first_name
 	if _mower_mesh == null:
@@ -82,6 +91,10 @@ func _working(dt: float) -> void:
 		var dir := 1.0 if int(t / 1.25) % 2 == 0 else -1.0
 		rotation.y = (0.5 * PI if dir > 0.0 else -0.5 * PI) + int(t / 2.5) * 0.6
 		var off := Vector3(sin(rotation.y), 0, cos(rotation.y)) * fmod(t, 1.25) * 1.2
+		# Not through a fence or into water: he turns where his own ground ends.
+		var map := Game.map
+		if map.region_of(map.world_to_cell(_anchor + off)) != map.region_of(map.world_to_cell(_anchor)):
+			off = Vector3.ZERO
 		position = _anchor + off
 		position.y = Game.map.ground_y(position.x, position.z)
 		_stride(dt)
@@ -105,24 +118,77 @@ func _finish() -> void:
 	_think = 0.0
 
 
-## Path blocks within reach of the shed (rebuilt when the paths change).
+## Path blocks within reach of the shed (rebuilt when the paths change), and
+## into `_verges` the blocks next to them.
 func _reach() -> PackedInt32Array:
 	var map := Game.map
 	if _blocks_version == map.graph_version:
 		return _blocks
 	_blocks_version = map.graph_version
 	_blocks = PackedInt32Array()
+	_verges = PackedInt32Array()
 	var grounds := Game.staff.grounds
 	if not is_instance_valid(home):
 		return _blocks
 	var hb := home.origin / Grounds.BLOCK
 	var r := WORK_RADIUS / Grounds.BLOCK
-	for bz in range(maxi(0, hb.y - r), mini(grounds.n, hb.y + r + 1)):
-		for bx in range(maxi(0, hb.x - r), mini(grounds.n, hb.x + r + 1)):
+	var z0 := maxi(0, hb.y - r)
+	var z1 := mini(grounds.n, hb.y + r + 1)
+	var x0 := maxi(0, hb.x - r)
+	var x1 := mini(grounds.n, hb.x + r + 1)
+	var pathed := {}
+	for bz in range(z0, z1):
+		for bx in range(x0, x1):
 			var b := bz * grounds.n + bx
 			if grounds.has_path(map, b):
 				_blocks.append(b)
+				pathed[b] = true
+	var seen := {}
+	for b in _blocks:
+		var bx := b % grounds.n
+		var bz := b / grounds.n
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var x := bx + dx
+				var z := bz + dz
+				var v := z * grounds.n + x
+				if x < x0 or x >= x1 or z < z0 or z >= z1 or pathed.has(v) or seen.has(v):
+					continue
+				seen[v] = true
+				_verges.append(v)
 	return _blocks
+
+
+## Where to stand to mow block `b`: the open grass nearest its middle that is
+## in region `r` (the one the landscaper is in), else a path cell in it.
+func _mow_cell(b: int, r: int) -> Vector2i:
+	var map := Game.map
+	var grounds := Game.staff.grounds
+	var o := grounds.block_cell(b)
+	var mid := o + Vector2i(Grounds.BLOCK / 2, Grounds.BLOCK / 2)
+	var best := ParkMap.NO_CELL
+	var best_d := 1 << 30
+	if r >= 0:
+		for z in range(o.y, mini(o.y + Grounds.BLOCK, map.n)):
+			for x in range(o.x, mini(o.x + Grounds.BLOCK, map.n)):
+				var i := z * map.n + x
+				if map.region[i] != r or map.water[i] == 1 or map.path[i] == 1 or map.road[i] == 1 or map.track[i] == 1 or map.bridge[i] != 0:
+					continue
+				var d := Vector2i(x, z).distance_squared_to(mid)
+				if d < best_d:
+					best_d = d
+					best = Vector2i(x, z)
+	return best if best != ParkMap.NO_CELL else grounds.path_cell(map, b)
+
+
+## False where the landscaper will not work: an exhibit with a living dinosaur.
+static func safe_region(r: int) -> bool:
+	if not Game.map.is_exhibit(r):
+		return true
+	for d in Game.dinosaurs:
+		if not d.dead and d.exhibit_region() == r:
+			return false
+	return true
 
 
 ## The most pressing job nearby: a garden going untended, or the longest grass
@@ -134,6 +200,11 @@ func _pick() -> void:
 		return
 	var taken: Dictionary = Game.staff.gardener_targets(self)
 	var my := cell()
+	var region := map.region_of(my)
+	if not safe_region(region):
+		status = "Staying in: there are dinosaurs out here"
+		go_home()
+		return
 	var best_score := 0.0
 	var best_block := -1
 	var best_garden: Building = null
@@ -164,13 +235,30 @@ func _pick() -> void:
 		var at := grounds.block_cell(b) + Vector2i(Grounds.BLOCK / 2, Grounds.BLOCK / 2)
 		var score := len - Vector2(at - my).length() * 0.004
 		if score > best_score:
-			var c := grounds.path_cell(map, b)
+			var c := _mow_cell(b, region)
 			if c == ParkMap.NO_CELL:
 				continue
 			best_score = score
 			best_block = b
 			best_garden = null
 			best_cell = c
+	if best_cell == ParkMap.NO_CELL:
+		# Nothing on the paths wants doing: the verges beside them.
+		for b in _verges:
+			if taken.has(b):
+				continue
+			var len := grounds.length(b)
+			if len < VERGE_FROM:
+				continue
+			var at := grounds.block_cell(b) + Vector2i(Grounds.BLOCK / 2, Grounds.BLOCK / 2)
+			var score := len - Vector2(at - my).length() * 0.004
+			if score > best_score:
+				var c := _mow_cell(b, region)
+				if c == ParkMap.NO_CELL:
+					continue
+				best_score = score
+				best_block = b
+				best_cell = c
 	if best_cell != ParkMap.NO_CELL and route_to(best_cell):
 		job_block = best_block
 		job_garden = best_garden

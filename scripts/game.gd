@@ -26,7 +26,7 @@ const OLD_DAY_LENGTH := 240.0
 
 # --- Balance -----------------------------------------------------------------
 const START_MONEY := 250000
-const START_FEE := 200
+const START_FEE := 300
 ## The ticket price guests consider fair for an average visit. Guest value
 ## judgements and how many guests turn up are both scaled from this.
 const FEE_ANCHOR := float(START_FEE)
@@ -269,7 +269,7 @@ const BUILDINGS := {
 	"carnivore_feeder": {
 		"name": "Livestock Feeder", "kind": "feeder", "diet": "carnivore",
 		"cost": 2500, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.5, 0.3, 0.25),
-		"desc": "While it is switched on it lets a live goat or pig out four times a day, wherever it stands. Hungry meat-eaters hunt them: a goat is 45 kg of meat, a pig 90. Those nothing eats gather in herds, and herds left alone for a few days breed: switch the feeder off when there are enough.",
+		"desc": "While it is switched on it lets a live goat or pig out four times a day, wherever it stands; in an enclosure it pauses itself when there are enough and starts again when they run low. Hungry meat-eaters hunt them: a goat is 45 kg of meat, a pig 90. Those nothing eats gather in herds, graze, drink from any pond or lake they can walk to, and after a few days breed: switch the feeder off when there are enough.",
 	},
 	"fossil_lab": {
 		"name": "Fossil Lab", "kind": "lab",
@@ -314,7 +314,7 @@ const BUILDINGS := {
 	"landscaping_shed": {
 		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 160,
 		"cost": 2500, "upkeep": 120, "size": Vector2i(2, 2), "color": Color(0.36, 0.56, 0.26),
-		"desc": "Two landscapers mow the grass beside the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Must touch a path.",
+		"desc": "Two landscapers mow the grass along the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Needs no path: they walk over open ground.",
 	},
 	"guest_office": {
 		"name": "Guest Services Office", "kind": "guest_services", "salaries": 200,
@@ -551,6 +551,8 @@ const THOUGHTS := {
 	"dirty": ["The paths were covered in litter", false],
 	"broken": ["Something I wanted to use was broken", false],
 	"overgrown": ["The grass by the paths was overgrown", false],
+	"saw_wild": ["Spotted wild goats and pigs near the path", true],
+	"wild_pests": ["Goats and pigs were all over the place", false],
 	"neglected_garden": ["The gardens looked neglected", false],
 	"treated": ["Was well looked after by the park's first aiders", true],
 	"airlifted": ["Was flown to hospital by the park's air ambulance", true],
@@ -590,6 +592,14 @@ const CROWD_START := 2.5          # guests per path tile before anyone minds
 const LITTER_PENALTY := 0.12
 ## Scenery (landscapers): long grass beside the paths, and a neglected garden.
 const GRASS_PENALTY := 0.06
+# Wild goats and pigs (Matt, 2026-12-09), counted only within WILD_NEAR metres
+# of the guest: up to WILD_FEW are a pleasant sight, WILD_MANY or more a nuisance.
+const WILD_NEAR := 16.0
+const WILD_FEW := 4
+const WILD_MANY := 7
+const WILD_HAPPINESS := 0.02
+const WILD_PENALTY := 0.05
+const MEAT_REBATE := 100      # off the day's restaurant upkeep per goat or pig shot from the helicopter
 const GARDEN_PENALTY := 0.03
 
 const OBJECTIVES: Array[Dictionary] = [
@@ -622,6 +632,7 @@ var crowding := 0.0          # guests per path tile
 var finance_today := {}      # category -> signed amount
 var finance_yesterday := {}
 var last_profit := 0
+var meat_rebate := 0         # taken off yesterday's restaurant upkeep for livestock shot from the helicopter
 ## The park is closed for now (the player's switch in Park & Tickets, or Dave's
 ## advice when a dangerous animal is loose): nobody comes in, and day guests
 ## make for the gate (Visitor: thought "sent_home"). Resort guests stay.
@@ -872,6 +883,28 @@ static func finance_totals(f: Dictionary) -> Vector2i:
 	return Vector2i(income, costs)
 
 
+## What the day's shooting from the helicopter takes off the restaurants'
+## upkeep: MEAT_REBATE an animal, at most all of it. Starts the count again.
+func kitchen_rebate() -> int:
+	meat_rebate = 0
+	if livestock == null:
+		return 0
+	var shot: int = livestock.take_shot_today()
+	if shot <= 0:
+		return 0
+	var kitchens := 0
+	for b in buildings:
+		if b.type == "restaurant":
+			kitchens += b.daily_upkeep()
+	meat_rebate = mini(kitchens, shot * MEAT_REBATE)
+	var what := "%d goat%s and pig%s" % [shot, "" if shot == 1 else "s", "" if shot == 1 else "s"]
+	if meat_rebate > 0:
+		post("The %s shot from the helicopter today went to the restaurants' kitchens: $%d off their upkeep." % [what, meat_rebate], "good", true)
+	else:
+		post("The %s shot from the helicopter today went to waste: the park has no restaurant to take the meat." % what, "info", true)
+	return meat_rebate
+
+
 func _end_of_day() -> void:
 	var upkeep := alive_dinosaurs() * DINO_UPKEEP
 	var salaries := 0
@@ -882,6 +915,10 @@ func _end_of_day() -> void:
 	# Staff buildings' crews are paid per person employed (Staff window).
 	if staff != null:
 		salaries += staff.payroll()
+	# Goats and pigs shot from the helicopter go to the restaurants' kitchens
+	# (Matt, 2026-12-09): each takes MEAT_REBATE off the restaurants' upkeep
+	# for the day, down to nothing.
+	upkeep -= kitchen_rebate()
 	charge(upkeep, "Upkeep")
 	if salaries > 0:
 		charge(salaries, "Salaries")
@@ -1175,7 +1212,14 @@ func rating_advice() -> Array:
 		if int(pct.call("neglected_garden")) > 0:
 			bits.append("%d%% thought the gardens looked neglected" % pct.call("neglected_garden"))
 		var fix := "Build a Landscaping Shed: its landscapers mow beside the paths and tend gardens within 80 m of it. Where they can't keep up, build another (or employ more in the Staff window)."
-		out.append([lost, "Scenery: %s. %s" % ["; ".join(bits) if not bits.is_empty() else "grass grows back over about four days", fix]])
+		if int(pct.call("wild_pests")) > 0:
+			var pests := "%d%% were bothered by goats and pigs crowding round them. A few near the paths please guests; herds do not. Thin them from the helicopter (G arms its gun), have rangers catch them for the meat-eaters (select one), and switch off Livestock Feeders that stand outside an enclosure." % pct.call("wild_pests")
+			if bits.is_empty():
+				bits.append(pests.trim_suffix("."))
+				fix = ""
+			else:
+				fix += " Also, " + pests
+		out.append([lost, ("Scenery: %s. %s" % ["; ".join(bits) if not bits.is_empty() else "grass grows back over about four days", fix]).strip_edges()])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
 	return out
 

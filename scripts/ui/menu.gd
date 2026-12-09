@@ -30,6 +30,7 @@ var _quit_button: Button
 ## There is no park yet, so nothing to save or abandon: slots only load, an
 ## exercise starts at once, and the new park is the title's own button.
 var title_mode := false
+var _awards_box: VBoxContainer
 
 
 func _ready() -> void:
@@ -61,7 +62,7 @@ func _ready() -> void:
 	col.add_child(title)
 	var tabs := TabContainer.new()
 	_tabs = tabs
-	tabs.custom_minimum_size = Vector2(540, 500)
+	tabs.custom_minimum_size = Vector2(640, 500)
 	col.add_child(tabs)
 	_build_game_tab(_tab(tabs, "Load" if title_mode else "Game"))
 	_build_exercises_tab(_tab(tabs, "Exercises"))
@@ -70,6 +71,7 @@ func _ready() -> void:
 	_build_interface_tab(_tab(tabs, "Interface"))
 	_build_audio_tab(_tab(tabs, "Sound"))
 	_build_controls_tab(_tab(tabs, "Controls"))
+	_awards_box = _tab(tabs, "Achievements")
 	_button(col, "Back" if title_mode else "Resume", close)
 	_root.visible = false
 
@@ -442,6 +444,7 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"Esc: back to inspecting, then close the inspector, then this menu.",
 		"Left-drag or WASD / arrows: pan.   Mouse wheel or + / -: zoom.",
 		"With a terrain, tree, rock, path or bulldoze tool: mouse wheel sets its size or width, Ctrl + wheel zooms.",
+		"Placing a restaurant or food stand: mouse wheel goes through its styles, Ctrl + wheel zooms.",
 		"Ctrl + left-drag or middle-drag: turn and tilt.   Q / E: turn.   Z / C or Shift + wheel: tilt.",
 		"V: top-down view.   Home: reset the view.   R: rotate a building while placing it (otherwise R picks the Road tool).",
 		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.   N: park manager's advice.",
@@ -449,7 +452,7 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"Tab: walk the park yourself (third person, then first person, then back).",
 		"Walking: WASD to move, R to switch between walking and running (Shift runs while held), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. Walk into water to wade, and swim where it is too deep to stand. Hold Alt to free the mouse and click advice, buttons and windows (the same when driving, flying and indoors); let go to look round again. A chat cheers a guest up for the day and spurs staff on for a while.",
 		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out; the driver goes on with the job.",
-		"Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, C or Ctrl: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out; the pilot flies it home. The pilot points out calls as they come in: do them yourself, or press H and the pilot flies that one. G arms and disarms its gun (off until you arm it): hold the left mouse button to fire where you are looking, and in your own view (Tab) the cross in the middle of the screen is the sight. It kills goats and pigs only, for when the herds get out of hand.",
+		("Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, %s: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out; the pilot flies it home. The pilot points out calls as they come in: do them yourself, or press H and the pilot flies that one. G arms and disarms its gun (off until you arm it): hold the left mouse button to fire where you are looking, and in your own view (Tab) the cross in the middle of the screen is the sight. It kills goats and pigs only, for when the herds get out of hand." % ("C" if OS.has_feature("web") else "C or Ctrl")),
 		"Doing the job yourself (F, when the prompt offers it): from the helicopter dart a dinosaur below, hover low over a sleeping one to sling it and set it down elsewhere, land by a guest who has collapsed to take him aboard and land by a First Aid Clinic to hand him over. Ranger jeep: dart, treat, load and let out dinosaurs. Maintenance truck: mend fences and fix buildings. Bus: stop at a Bus Stop to open the doors. Safari jeep: take guests aboard and let them off at its station. Paramedic's buggy: treat a guest or drive him to the clinic. Each costs what the crew's work costs.",
 	]:
 		var l := Label.new()
@@ -504,6 +507,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _refresh() -> void:
+	for c in _awards_box.get_children():
+		_awards_box.remove_child(c)
+		c.queue_free()
+	Achievements.fill(_awards_box, 480.0)
 	_armed = ""
 	if title_mode:
 		_fill_saves()

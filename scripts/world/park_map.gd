@@ -50,7 +50,7 @@ var road := PackedByteArray()
 ## middle of the cell. Dinosaurs never use bridge cells (they are water), so a
 ## footbridge across an enclosure's lake is a safe walkway. A road bridge is
 ## as wide as the road: three cells side by side, all part of one bridge.
-## BRIDGE_OVER marks a footbridge over a road, on dry land: its ramp cells
+## BRIDGE_OVER marks a footbridge over a road, on dry land: its stair cells
 ## and the road cells it spans (those keep their road; guests are up on the
 ## deck, `ground_y`, and vehicles pass underneath, `road_y`).
 var bridge := PackedByteArray()
@@ -87,11 +87,14 @@ const BRIDGE_ROAD := 2
 const BRIDGE_TRACK := 3
 const BRIDGE_ALONG_Z := 4
 const BRIDGE_OVER := 8
-## A footbridge over a road: cells of ramp on each side, the most road cells
-## it spans, how high the arch rises and the least room left over the road.
-const OVER_RAMP := 4
+## A footbridge over a road: cells of stairs on each side, the most road cells
+## it spans, how high the deck is at its middle and the least room left over
+## the road. Two cells of stairs climb OVER_CLEAR in 4 m (it had ramps four
+## cells long until 2026-12-09; `restair` shortens old parks' bridges).
+const OVER_STAIRS := 2
+## How much higher the middle of the span is than its ends.
+const OVER_CAMBER := 0.2
 const OVER_MAX := 9
-const OVER_RISE := 4.0
 const OVER_CLEAR := 3.8
 ## How many cells a road and a road bridge are wide.
 const ROAD_WIDTH := 3
@@ -172,7 +175,7 @@ func rebuild_all() -> void:
 			walk[i] = 1 if (w == 0 or bridge[i] & 3 == BRIDGE_TRACK) and bld[i] == null else 0
 			vis[i] = 1 if path[i] == 1 and bld[i] == null and (w == 0 or bridge[i] & 3 == BRIDGE_FOOT) else 0
 			if bridge[i] & BRIDGE_OVER != 0 and road[i] == 0:
-				walk[i] = 0   # a ramp stands here
+				walk[i] = 0   # stairs stand here
 	# Open steps to the east and to the south of each cell.
 	var east := PackedByteArray()
 	var south := PackedByteArray()
@@ -351,6 +354,10 @@ func ground_y(x: float, z: float) -> float:
 	var step := Vector2i(0, 1 if f >= 0.0 else -1) if along_z else Vector2i(1 if f >= 0.0 else -1, 0)
 	var o := Vector2i(cx, cz) + step
 	if in_bounds(o) and bridge[o.y * n + o.x] != 0:
+		if b & BRIDGE_OVER != 0 and (road[i] == 1) != (road[o.y * n + o.x] == 1):
+			# Stairs meet the span at the span's height: the flight runs
+			# straight to the edge, and the span's end is a level landing.
+			return deck[i] if road[i] == 1 else lerpf(deck[i], deck[o.y * n + o.x], absf(f) * 2.0)
 		# Halfway to the next cell's deck at the shared edge.
 		return lerpf(deck[i], deck[o.y * n + o.x], absf(f))
 	# The last cell meets the bank at the ground's height on the shared edge.
@@ -378,7 +385,7 @@ func is_bridge(c: Vector2i) -> bool:
 	return in_bounds(c) and bridge[idx_v(c)] != 0
 
 
-## A cell of a footbridge over a road (a ramp, or the road it spans).
+## A cell of a footbridge over a road (its stairs, or the road it spans).
 func is_over(c: Vector2i) -> bool:
 	return in_bounds(c) and bridge[idx_v(c)] & BRIDGE_OVER != 0
 
@@ -405,7 +412,7 @@ func _deck_open(i: int, j: int, step_z: bool) -> bool:
 ##   than the middle where the shore is ragged), and dry ground inside the
 ##   span becomes road.
 ## - A footbridge whose line is road (kind BRIDGE_FOOT, on land) goes over
-##   it: OVER_RAMP cells of ramp on each side, from `a` and `b` outward.
+##   it: OVER_STAIRS cells of stairs on each side, from `a` and `b` outward.
 ## `widen` plans the side strips of a road bridge that already stands.
 func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false) -> Dictionary:
 	var out := {"cells": [] as Array[Vector2i], "line": [] as Array[Vector2i], "pave": [] as Array[Vector2i], "over": false, "problem": ""}
@@ -451,15 +458,15 @@ func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false) -> Diction
 		if line.size() > OVER_MAX:
 			out["problem"] = "Too wide: a footbridge spans at most %d cells of road." % OVER_MAX
 		cells.clear()
-		for k in range(OVER_RAMP - 1, -1, -1):
+		for k in range(OVER_STAIRS - 1, -1, -1):
 			cells.append(a - d * k)
 		cells.append_array(line)
-		for k in OVER_RAMP:
+		for k in OVER_STAIRS:
 			cells.append(b + d * k)
-		for k in OVER_RAMP:
+		for k in OVER_STAIRS:
 			for r: Vector2i in [a - d * k, b + d * k]:
 				if not _ramp_free(r):
-					out["problem"] = "The ramps need %d clear cells of dry ground on each side of the road." % OVER_RAMP
+					out["problem"] = "The stairs need %d clear cells of dry ground on each side of the road." % OVER_STAIRS
 	elif line.size() > BRIDGE_MAX:
 		out["problem"] = "Too long: at most %d cells of water." % BRIDGE_MAX
 	elif kind == BRIDGE_ROAD or kind == BRIDGE_TRACK:
@@ -602,26 +609,19 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = []) -
 	fences_changed.emit()
 
 
-## An arched footbridge over a road: `cells` in order, OVER_RAMP cells of
-## ramp, the road cells, OVER_RAMP cells of ramp.
+## A footbridge over a road: `cells` in order, OVER_STAIRS cells of stairs,
+## the road cells, OVER_STAIRS cells of stairs.
 func _add_overpass(cells: Array[Vector2i]) -> void:
 	var count := cells.size()
 	if count < 2:
 		return
 	var step := cells[1] - cells[0]
 	var along_z := step.x == 0
-	var ha := _bank_edge_y(cells[0], -step)
-	var hb := _bank_edge_y(cells[count - 1], step)
 	var trees_removed := false
 	for k in count:
 		var c := cells[k]
 		var i := idx_v(c)
-		var s := (k + 0.5) / count
-		var h := lerpf(ha, hb, s) + OVER_RISE * (1.0 - pow(absf(2.0 * s - 1.0), 2.5))
-		var ground := terrain.cell_height(c)
-		h = maxf(h, ground + (OVER_CLEAR if road[i] == 1 else 0.15))
 		bridge[i] = BRIDGE_FOOT | BRIDGE_OVER | (BRIDGE_ALONG_Z if along_z else 0)
-		deck[i] = h
 		path[i] = 1
 		if rock[i] != 0:
 			rock[i] = 0
@@ -632,6 +632,7 @@ func _add_overpass(cells: Array[Vector2i]) -> void:
 			trees_removed = true
 		_cell_fences_changed(c)
 		_road_marks_dirty(c)
+	_shape_overpass(cells)
 	var ends: Array[Vector2i] = []
 	for o: Vector2i in [cells[0] - step, cells[count - 1] + step]:
 		if can_place_path(o):
@@ -643,6 +644,89 @@ func _add_overpass(cells: Array[Vector2i]) -> void:
 	fences_changed.emit()
 	if trees_removed:
 		trees_changed.emit()
+
+
+## Sets the deck heights of a footbridge over a road (`cells` in order): the
+## span is level over the highest road cell but for a slight camber, and each
+## flight of stairs is a straight line from the ground at its foot to the
+## span's end (`ground_y` knows the stairs run to the shared edge).
+func _shape_overpass(cells: Array[Vector2i]) -> void:
+	var count := cells.size()
+	var step := cells[1] - cells[0]
+	var first := -1
+	var last := -1
+	var top := -1e9
+	for k in count:
+		if road[idx_v(cells[k])] == 1:
+			if first < 0:
+				first = k
+			last = k
+			top = maxf(top, terrain.cell_height(cells[k]) + OVER_CLEAR)
+	if first < 0:
+		return
+	var span := last - first + 1
+	for k in range(first, last + 1):
+		var t := (k - first + 0.5) / span
+		deck[idx_v(cells[k])] = top + OVER_CAMBER * (1.0 - pow(2.0 * t - 1.0, 2.0))
+	var ha := _bank_edge_y(cells[0], -step)
+	var hb := _bank_edge_y(cells[count - 1], step)
+	var ta := deck[idx_v(cells[first])]
+	var tb := deck[idx_v(cells[last])]
+	for k in first:
+		deck[idx_v(cells[k])] = lerpf(ha, ta, (k + 0.5) / first)
+	var after := count - 1 - last
+	for k in after:
+		deck[idx_v(cells[count - 1 - k])] = lerpf(hb, tb, (k + 0.5) / after)
+
+
+## Parks saved while footbridges over roads had ramps four cells long: each
+## gets stairs instead, and the outer cells of its ramps become plain path.
+## Returns how many bridges changed.
+func restair() -> int:
+	var changed := 0
+	for z in n:
+		for x in n:
+			var i := z * n + x
+			if bridge[i] & BRIDGE_OVER == 0 or road[i] == 1:
+				continue
+			var step := Vector2i(0, 1) if bridge[i] & BRIDGE_ALONG_Z != 0 else Vector2i(1, 0)
+			var c := Vector2i(x, z)
+			if is_over(c - step):
+				continue   # not the bridge's first cell
+			var cells: Array[Vector2i] = []
+			while is_over(c):
+				cells.append(c)
+				c += step
+			var first := -1
+			var last := -1
+			for k in cells.size():
+				if road[idx_v(cells[k])] == 1:
+					if first < 0:
+						first = k
+					last = k
+			if first < 0:
+				continue
+			var keep: Array[Vector2i] = []
+			for k in cells.size():
+				if k >= first - OVER_STAIRS and k <= last + OVER_STAIRS:
+					keep.append(cells[k])
+					continue
+				var j := idx_v(cells[k])
+				bridge[j] = 0
+				deck[j] = 0.0
+				_cell_fences_changed(cells[k])
+				_road_marks_dirty(cells[k])
+			if keep.size() == cells.size():
+				continue
+			_shape_overpass(keep)
+			for k2 in keep:
+				_road_marks_dirty(k2)
+			_bridge_graphs(cells)
+			changed += 1
+	if changed > 0:
+		paths_changed.emit()
+		fences_changed.emit()
+	return changed
 
 
 ## Old parks' road bridges were one cell wide: each gets a strip on both
@@ -2201,7 +2285,7 @@ func _on_heights_changed(rect: Rect2i) -> void:
 func _cell_surface(x: int, z: int) -> int:
 	var i := idx(x, z)
 	if bridge[i] & BRIDGE_OVER != 0:
-		# A footbridge over land: the road runs on under it, bare ground under its ramps.
+		# A footbridge over land: the road runs on under it, bare ground under its stairs.
 		return Terrain.SURFACE_ROAD if road[i] == 1 else Terrain.SURFACE_NONE
 	if bridge[i] != 0:
 		return Terrain.SURFACE_BRIDGE

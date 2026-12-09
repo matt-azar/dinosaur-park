@@ -20,6 +20,7 @@ const KINDS := {
 		"spread": 9.0,        # metres from the herd's middle it is content to be
 		"alarm": 18.0,        # metres at which a hunt sets it running
 		"hill": 1.0,          # new ground: goats climb, pigs keep to the hollows
+		"eat": 0.75,          # pasture it takes for a full stomach (1 = all a patch grows)
 		"graze": "Grazing", "length": 1.15,
 	},
 	"pig": {
@@ -31,14 +32,27 @@ const KINDS := {
 		"spread": 5.5,
 		"alarm": 12.0,
 		"hill": -1.0,
+		"eat": 1.1,
 		"graze": "Rooting about", "length": 1.35,
 	},
 }
 const SPOIL_DAYS := 0.5       # how long a carcass lies
 const YOUNG_SIZE := 0.45      # a newborn's size beside an adult's
 const OTHERS := 3             # others of its kind nearby before it breeds
+const HUNGER_DAYS := 1.5      # an empty stomach after this long without grazing
+const THIRST_DAYS := 1.0      # and parched after this long without water
+const MEAL_DAYS := 0.25       # head down on good grass this long fills it
+const DRINK_TIME := 8.0       # game-seconds at the water for a full drink
+const SEEK_WATER := 0.55      # thirst at which it sets out for water
+const SEEK_GRASS := 0.4       # hunger at which bare ground sends it looking
+const STARVE_DAYS := 2.0      # days from an empty stomach to death
+const PARCH_DAYS := 1.0       # days from parched to death
+const HEAL_DAYS := 1.0        # days to full health once fed and watered
+const WATER_REACH := 240.0    # metres it will walk to water
+const BREED_NEED := 0.7       # hungrier or thirstier than this she does not breed
 const SENSE := 32.0            # metres within which it knows its own kind
 const HERD_SEEN := 16         # others it takes account of at most
+const ROUTE_MOST := 160        # cells: the longest way round it will take
 const WANDER := 12            # cells the oldest of a herd leads it at a time
 
 var kind := "goat"
@@ -58,11 +72,17 @@ var cause := ""               # what killed it
 var herd := 1                 # itself and its kind nearby
 var mates := false            # an adult of the other sex among them
 var breed_t := 0.0            # days in a herd since her last young
-var state := "graze"          # graze, move, follow, rejoin, flee, rest
+var hunger := 0.0             # 0 full .. 1 empty stomach (the young are suckled)
+var thirst := 0.0             # 0 .. 1 parched
+var dry := false              # it looked for water and can reach none
+var state := "graze"          # graze, move, follow, rejoin, flee, rest, water, drink, forage
 var head_down := false
 var heading := 0.0
 var speed := 0.0
 var phase := 0.0
+var head := 0.0                # how far down its head is, as drawn (eased)
+var close := true              # set by Livestock: near enough to move every frame
+var owed := 0.0                # game-seconds not yet lived
 var near_camera := true       # set by Livestock: moved every frame, else in coarse steps
 
 var _goal := Vector3.INF
@@ -76,6 +96,13 @@ var _scare_t := 0.0
 var _side := 1.0
 var _dead_time := 0.0
 var _think := 0.0
+var region := -2              # the exhibit or country it is in (as it last looked)
+var _route: Array[Vector3] = []   # the way round to `_goal`, when it is not straight
+var _planned := false         # a way round has been looked for, for this goal
+var _stuck := 0.0             # game-seconds it has made no headway
+var _hold := 0.0              # game-seconds it stays put after giving up a goal
+var _water := Vector2i(-1, -1)    # the bank it is making for
+var _water_t := 0.0           # game-seconds until it looks for water again
 var _idle := 0.0              # game-seconds standing, not yet applied
 
 
@@ -127,6 +154,13 @@ func state_name() -> String:
 		"follow": return "Keeping close to its mother"
 		"rejoin": return "Looking for others of its kind" if herd <= 1 else "Catching up with the herd"
 		"move": return "Moving to new ground with the herd" if herd > 1 else "Wandering"
+		"water": return "Going to water"
+		"drink": return "Drinking"
+		"forage": return "Looking for better grazing"
+	if hunger >= 1.0:
+		return "Starving"
+	if thirst >= 1.0:
+		return "Dying of thirst"
 	return String(data["graze"])
 
 
@@ -142,6 +176,8 @@ func breeding_note() -> String:
 		return "Will not breed: she needs at least %d others of her kind nearby (%d now)." % [OTHERS, herd - 1]
 	if not mates:
 		return "Will not breed: no grown male in her herd."
+	if hunger > BREED_NEED or thirst > BREED_NEED:
+		return "Will not breed: she is going %s." % ("thirsty" if thirst > hunger else "hungry")
 	return "Will have %s in about %s." % [young, _days(float(data["breed"]) - breed_t)]
 
 
@@ -157,14 +193,20 @@ func take_damage(amount: float, attacker: Node) -> void:
 		return
 	health -= amount / (float(data["hp"]) * lerpf(0.4, 1.0, growth))
 	if health <= 0.0:
-		dead = true
-		health = 0.0
-		speed = 0.0
-		head_down = false
-		meat = full_meat()
-		cause = "killed by %s" % attacker.display_name if attacker is Dinosaur else "shot"
-		if Game.livestock != null:
-			Game.livestock.died(self)
+		_perish("killed by %s" % attacker.display_name if attacker is Dinosaur else "shot")
+
+
+func _perish(why: String) -> void:
+	dead = true
+	health = 0.0
+	speed = 0.0
+	head_down = false
+	_goal = Vector3.INF
+	_route.clear()
+	meat = full_meat() * (0.6 if why == "starved" else 1.0)
+	cause = why
+	if Game.livestock != null:
+		Game.livestock.died(self)
 
 
 ## Something frightening at `from` (a hunt, gunfire): run from it for a while.
@@ -212,14 +254,35 @@ func _decide(dt: float) -> void:
 	if not map.in_bounds(here) or not map.is_walkable(here):
 		remove()
 		return
+	region = map.region_of(here)
 	var days := dt / Game.DAY_LENGTH
 	age += days
 	if growth < 1.0:
 		growth = minf(1.0, growth + days / float(data["mature"]))
 		meat = full_meat()
+	# Food and water. The young are suckled: they want neither while their
+	# mother lives.
+	if mother == null or not is_instance_valid(mother) or mother.dead:
+		hunger = minf(1.0, hunger + days / HUNGER_DAYS)
+		thirst = minf(1.0, thirst + days / THIRST_DAYS)
+	else:
+		hunger = 0.0
+		thirst = 0.0
+	if thirst >= 1.0:
+		health -= days / PARCH_DAYS
+	if hunger >= 1.0:
+		health -= days / STARVE_DAYS
+	if hunger < 0.8 and thirst < 0.8:
+		health = minf(1.0, health + days / HEAL_DAYS)
+	if health <= 0.0:
+		_perish("died of thirst" if thirst >= 1.0 else "starved")
+		return
 	var spread: float = data["spread"]
 	var near := stock.near(self, SENSE, HERD_SEEN)
 	herd = near.size() + 1
+	# A big herd takes up more ground.
+	if near.size() >= HERD_SEEN:
+		spread *= 2.2
 	mates = false
 	var centre := position
 	var lead: Stock = self
@@ -231,7 +294,7 @@ func _decide(dt: float) -> void:
 			lead = o
 	centre /= float(herd)
 	_centre = centre
-	if not male and adult() and herd - 1 >= OTHERS and mates:
+	if not male and adult() and herd - 1 >= OTHERS and mates and hunger <= BREED_NEED and thirst <= BREED_NEED:
 		breed_t += days
 		if breed_t >= float(data["breed"]):
 			breed_t = 0.0
@@ -245,11 +308,14 @@ func _decide(dt: float) -> void:
 	if _scare_t > 0.0:
 		state = "flee"
 		_goal = Vector3.INF
+		_route.clear()
+		_hold = 0.0
 		head_down = false
 		return
 	if state == "flee":
 		state = "graze"
 		_wait = 2.0
+	_hold -= dt
 	# The herd grazes the ground its oldest member chose.
 	if lead != self and lead._anchor != Vector3.INF:
 		_anchor = lead._anchor
@@ -267,35 +333,100 @@ func _decide(dt: float) -> void:
 		mother = null
 	if mother != null:
 		var gap := position.distance_to(mother.position)
-		if gap > 2.2:
+		if gap > 2.2 and mother.region == region and _hold <= 0.0:
 			state = "follow"
-			_head_for(mother.position + Vector3(stock.rng.randf_range(-1.0, 1.0), 0, stock.rng.randf_range(-1.0, 1.0)), gap > 5.0)
+			# Its own place at her side, so it does not dither.
+			var a := float(number) * 2.4
+			if not _head_for(mother.position + Vector3(sin(a), 0, cos(a)) * 1.1, gap > 5.0):
+				_head_for(mother.position, gap > 5.0)
 			return
-	if herd <= 1:
+	# Water: it drinks where it stands by any, and sets out for the nearest
+	# bank it can walk to once it is thirsty; the herd comes with its oldest.
+	if thirst > 0.02 and (state == "drink" or thirst > 0.3) and _by_water(here):
+		if state != "drink":
+			_goal = Vector3.INF
+			_route.clear()
+		state = "drink"
+		head_down = true
+		dry = false
+		thirst = maxf(0.0, thirst - dt / DRINK_TIME)
+		if thirst <= 0.02:
+			state = "graze"
+			_water = Vector2i(-1, -1)
+			_wait = 1.0
+		return
+	if state == "drink":
+		state = "graze"
+	_water_t -= dt
+	if thirst > SEEK_WATER and _hold <= 0.0:
+		if _water.x < 0 and _water_t <= 0.0:
+			_find_water()
+		if _water.x >= 0:
+			state = "water"
+			var bank := map.cell_center(_water)
+			if _goal == Vector3.INF or _goal.distance_to(bank) > 1.5:
+				if not _head_for(bank, thirst > 0.8):
+					_water = Vector2i(-1, -1)
+			if lead == self:
+				_anchor = bank
+			return
+	if _hold > 0.0:
+		pass
+	elif herd <= 1:
 		# Alone: make for the nearest of its kind it can reach.
 		var other := stock.nearest_kin(self, 80.0)
 		if other != null:
 			state = "rejoin"
 			_head_for(other.position, true)
 			return
-	elif from_herd > spread * 1.3:
+	elif from_herd > spread * 1.3 and near.size() < HERD_SEEN:
 		state = "rejoin"
-		_head_for(centre, from_herd > spread * 2.2)
+		# The middle of the herd may be a pond or a shed: then the oldest.
+		if not _head_for(centre, from_herd > spread * 2.2):
+			_head_for((lead if lead != self else near[0] as Stock).position, from_herd > spread * 2.2)
 		return
-	if from_anchor > spread * 1.6:
+	elif from_anchor > spread * 1.6:
 		state = "move"
 		if _goal == Vector3.INF or _goal.distance_to(_anchor) > spread:
-			_head_for(_anchor + _scatter(spread * 0.7), false)
+			if not _head_for(_anchor + _scatter(spread * 0.7), false) and not _head_for(_anchor, false):
+				_anchor = position
 		return
 	if _goal != Vector3.INF:
 		return
+	# Not on top of one another.
+	for o: Stock in near:
+		var off := Vector3(position.x - o.position.x, 0, position.z - o.position.z)
+		if off.length() < 0.75 * maxf(size(), o.size()) and (number > o.number or o._goal != Vector3.INF):
+			if off.length() < 0.05:
+				off = _scatter(1.0)
+			state = "graze"
+			if _head_for(position + off.normalized() * 1.3, false):
+				return
 	if stock.night():
 		state = "rest"
 		head_down = false
 		return
 	state = "graze"
+	# Eating: head down on grass that has not been eaten off.
+	if head_down and hunger > 0.1:
+		var bite := minf(hunger, days / MEAL_DAYS)
+		var got := stock.graze(here, bite * float(data["eat"]) * size())
+		hunger = maxf(0.0, hunger - got / (float(data["eat"]) * size()))
+		if got < bite * 0.2 * float(data["eat"]) * size():
+			_wait = 0.0       # nothing here
+	if hunger > SEEK_GRASS and _hold <= 0.0 and stock.pasture(here) < 0.08:
+		var fresh := _fresh_ground(position, 10)
+		if fresh != Vector3.INF and _head_for(fresh, false):
+			state = "forage"
+			if lead == self:
+				_anchor = fresh
+			return
 	_wait -= dt
 	if _wait <= 0.0:
+		if hunger > SEEK_GRASS and stock.pasture(here) >= 0.08:
+			head_down = true
+			_wait = stock.rng.randf_range(6.0, 12.0)
+			return
 		if head_down and stock.rng.randf() < 0.45:
 			# Looks up and about.
 			head_down = false
@@ -316,42 +447,158 @@ func _scatter(r: float) -> Vector3:
 	return Vector3(sin(a) * d, 0, cos(a) * d)
 
 
-func _head_for(p: Vector3, trot: bool) -> void:
-	_goal = p
+## Sets out for `p`, straight there or round what is in the way. False if
+## it is nowhere it can go.
+func _head_for(p: Vector3, trot: bool) -> bool:
+	if not _ok(p):
+		return false
 	_trot = trot
 	head_down = false
+	if _goal != Vector3.INF and _goal.distance_to(p) < 1.5:
+		# Much the same place: the way there holds.
+		if _route.is_empty():
+			_goal = p
+		return true
+	_goal = p
+	_route.clear()
+	_planned = false
+	_stuck = 0.0
+	if not _clear(position, p):
+		_plan()
+	return true
 
 
 ## The oldest of a herd picks its next ground: somewhere it can stand in the
-## same enclosure (or the same open country), goats uphill, pigs down.
+## same enclosure (or the same open country), where the grass is good, goats
+## uphill, pigs down.
 func _new_ground() -> void:
-	var map := Game.map
-	var rng := Game.livestock.rng
-	var here := map.world_to_cell(_anchor)
-	var r := map.region_of(cell())
-	var best := Vector3.INF
-	var best_s := -INF
-	for k in 6:
-		var c := here + Vector2i(rng.randi_range(-WANDER, WANDER), rng.randi_range(-WANDER, WANDER))
-		if not map.in_bounds(c) or not map.is_walkable(c) or map.region_of(c) != r or map.building_at(c) != null:
-			continue
-		var p := map.cell_center(c)
-		var s := Game.terrain.height_at(p.x, p.z) * float(data["hill"]) * 0.4 + rng.randf() * 2.0
-		# Not onto the guests' paths if there is anywhere else.
-		if map.path[map.idx_v(c)] != 0 or map.road[map.idx_v(c)] != 0:
-			s -= 6.0
-		if s > best_s:
-			best_s = s
-			best = p
+	var best := _fresh_ground(_anchor, WANDER)
 	if best != Vector3.INF:
 		_anchor = best
 
 
-func _move(dt: float) -> void:
+## The best ground of a few looked at within `reach` cells of `from` (INF: none).
+func _fresh_ground(from: Vector3, reach: int) -> Vector3:
 	var map := Game.map
+	var stock := Game.livestock
+	var rng := stock.rng
+	var here := map.world_to_cell(from)
+	var r := map.region_of(cell())
+	var best := Vector3.INF
+	var best_s := -INF
+	for k in 6:
+		var c := here + Vector2i(rng.randi_range(-reach, reach), rng.randi_range(-reach, reach))
+		if not map.in_bounds(c) or not map.is_walkable(c) or map.region_of(c) != r or map.building_at(c) != null:
+			continue
+		var p := map.cell_center(c)
+		var s := Game.terrain.height_at(p.x, p.z) * float(data["hill"]) * 0.4 + rng.randf() * 2.0 + stock.pasture(c) * 8.0
+		if s > best_s:
+			best_s = s
+			best = p
+	return best
+
+
+## Whether open water lies beside cell `c`.
+func _by_water(c: Vector2i) -> bool:
+	var map := Game.map
+	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var q := c + d
+		if map.in_bounds(q) and map.water[map.idx_v(q)] != 0 and map.bridge[map.idx_v(q)] == 0:
+			return true
+	return false
+
+
+## Picks the bank it will drink at: a near one in the region it lives in, not
+## the very same cell as everyone else. None in reach: `dry`, and it looks
+## again in a while.
+func _find_water() -> void:
+	var map := Game.map
+	var shore: PackedInt32Array = map.region_shore.get(region, PackedInt32Array())
+	var best := -1
+	var best_d := WATER_REACH * WATER_REACH
+	for i in shore:
+		var c := map.cell_of(i)
+		var p := map.cell_center(c)
+		var dist := Vector2(p.x - position.x, p.z - position.z).length_squared() + float((i * 7 + number * 13) % 5) * 30.0
+		if dist < best_d:
+			best_d = dist
+			best = i
+	if best < 0:
+		dry = true
+		_water_t = 30.0
+		return
+	dry = false
+	_water = map.cell_of(best)
+
+
+## Whether it may stand at `p`: dry open ground in the region it lives in.
+func _ok(p: Vector3) -> bool:
+	var map := Game.map
+	var c := map.world_to_cell(p)
+	return map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == region
+
+
+## Whether it can walk straight from `a` to `b` (no fence, water or building between).
+func _clear(a: Vector3, b: Vector3) -> bool:
+	var map := Game.map
+	var c := map.world_to_cell(a)
+	var n := maxi(1, ceili(Vector2(b.x - a.x, b.z - a.z).length() / 0.5))
+	for i in range(1, n + 1):
+		var c1 := map.world_to_cell(a.lerp(b, float(i) / float(n)))
+		if c1 != c:
+			if not map.can_step(c, c1):
+				return false
+			c = c1
+	return true
+
+
+## Whether a step of `reach` metres along `d` keeps it, nose and all, on
+## ground it can get to from the cell it is in.
+func _open(here: Vector2i, d: Vector3, reach: float) -> bool:
+	var c1 := Game.map.world_to_cell(position + d * reach)
+	return c1 == here or Game.map.can_step(here, c1)
+
+
+## The way round to its goal, cell by cell, when the straight line is shut.
+func _plan() -> void:
+	var map := Game.map
+	_route.clear()
+	_planned = true
+	var ids := map.dino_graph.get_id_path(map.idx_v(cell()), map.idx_v(map.world_to_cell(_goal)))
+	if ids.size() < 2 or ids.size() > ROUTE_MOST:
+		_give_up()
+		return
+	for k in range(1, ids.size()):
+		_route.append(map.cell_center(map.cell_of(int(ids[k]))))
+	_pull()
+
+
+## Cuts the corners off its route: makes straight for the furthest point of
+## the next few it can walk to directly.
+func _pull() -> void:
+	var k := mini(_route.size() - 1, 6)
+	while k > 0:
+		if _clear(position, _route[k]):
+			for i in k:
+				_route.pop_front()
+			return
+		k -= 1
+
+
+## It cannot get there: stays where it is for a while instead of pushing on.
+func _give_up() -> void:
+	_goal = Vector3.INF
+	_route.clear()
+	_stuck = 0.0
+	_hold = Game.livestock.rng.randf_range(5.0, 10.0)
+	_water = Vector2i(-1, -1)
+
+
+func _move(dt: float) -> void:
 	var want := 0.0
 	var dir := Vector3.ZERO
-	if state == "flee":
+	var flee := state == "flee"
+	if flee:
 		var away := Vector3(position.x - _threat.x, 0, position.z - _threat.z)
 		if away.length() < 0.1:
 			away = Vector3(sin(heading), 0, cos(heading))
@@ -363,40 +610,84 @@ func _move(dt: float) -> void:
 				dir = (dir + to_herd.normalized() * 0.7).normalized()
 		want = float(data["run"]) * lerpf(0.7, 1.0, growth)
 	elif _goal != Vector3.INF:
-		var to := Vector3(_goal.x - position.x, 0, _goal.z - position.z)
-		if to.length() < 0.5:
-			_goal = Vector3.INF
-		else:
+		var to := Vector3.ZERO
+		while _goal != Vector3.INF:
+			var target: Vector3 = _goal if _route.is_empty() else _route[0]
+			to = Vector3(target.x - position.x, 0, target.z - position.z)
+			if to.length() >= (0.5 if _route.is_empty() else 0.8):
+				break
+			if _route.is_empty():
+				_goal = Vector3.INF
+			else:
+				_route.pop_front()
+				_pull()
+		if _goal != Vector3.INF:
 			dir = to.normalized()
 			want = float(data["walk"]) * (2.6 if _trot else 1.0)
-	speed = move_toward(speed, want, 8.0 * dt)
+			# Eases up as it arrives.
+			if _route.is_empty():
+				want *= clampf(to.length() / 1.2, 0.45, 1.0)
+	speed = move_toward(speed, want, (9.0 if flee else 3.0) * dt)
 	if speed <= 0.01 or dir == Vector3.ZERO:
+		_stuck = 0.0
 		return
 	var here := cell()
-	var moved := false
-	# Blocked by a fence, water or a building: turn along it.
-	for turn: float in [0.0, 1.0, -1.0, 2.1, -2.1]:
-		var d := dir.rotated(Vector3.UP, turn * _side)
-		var np := position + d * speed * dt
-		var c1 := map.world_to_cell(np)
-		if c1 == here or (map.can_step(here, c1) and map.region_of(c1) == map.region_of(here)):
-			position = np
-			var diff := wrapf(atan2(d.x, d.z) - heading, -PI, PI)
-			heading += clampf(diff, -9.0 * dt, 9.0 * dt)
-			moved = true
-			break
-	if not moved:
-		speed = 0.0
-		_goal = Vector3.INF
-		_side = -_side
+	var nose := 0.45 * size()
+	var d := dir
+	if not _open(here, d, speed * dt + nose):
+		if not flee and not _planned:
+			# The straight line is shut: find the way round.
+			_plan()
+			return
+		# Blocked by a fence, water or a building: along it, the same way
+		# round for as long as that way is open.
+		d = Vector3.ZERO
+		for side: float in [_side, -_side]:
+			for turn: float in [0.7, 1.3, 1.9, 2.5]:
+				var t := dir.rotated(Vector3.UP, turn * side)
+				if _open(here, t, speed * dt + nose):
+					d = t
+					break
+			if d != Vector3.ZERO:
+				_side = side
+				break
+		if d == Vector3.ZERO:
+			# Cornered.
+			speed = move_toward(speed, 0.0, 12.0 * dt)
+			_stuck += dt
+			if _stuck > 1.5 and not flee:
+				_give_up()
+			return
+		if not flee:
+			_stuck += dt * 0.6
+	# It turns as an animal does and walks the way it faces.
+	var diff := wrapf(atan2(d.x, d.z) - heading, -PI, PI)
+	var rate := 7.0 if flee else 3.2 + speed
+	heading = wrapf(heading + clampf(diff, -rate * dt, rate * dt), -PI, PI)
+	var fwd := Vector3(sin(heading), 0, cos(heading))
+	var go := speed * clampf(fwd.dot(d) * 1.4 - 0.4, 0.0, 1.0)
+	if go > 0.0 and _open(here, fwd, go * dt + nose):
+		position += fwd * go * dt
+		phase += go * dt / (0.9 if speed > 2.0 else 0.55) / size()
 	else:
-		phase += speed * dt / (0.9 if speed > 2.0 else 0.55) / size()
+		go = 0.0
+	if go < speed * 0.25:
+		_stuck += dt
+		if _stuck > 2.0:
+			if flee:
+				_side = -_side
+				_stuck = 0.0
+			else:
+				_give_up()
+	else:
+		_stuck = maxf(0.0, _stuck - dt * 2.0)
 
 
 func to_row() -> Array:
 	return [kind, snappedf(position.x, 0.01), snappedf(position.z, 0.01), snappedf(heading, 0.01), int(male), int(born),
 		snappedf(age, 0.001), snappedf(growth, 0.001), snappedf(health, 0.001), snappedf(breed_t, 0.001), number,
-		snappedf(_anchor.x, 0.1) if _anchor != Vector3.INF else -1.0, snappedf(_anchor.z, 0.1) if _anchor != Vector3.INF else -1.0]
+		snappedf(_anchor.x, 0.1) if _anchor != Vector3.INF else -1.0, snappedf(_anchor.z, 0.1) if _anchor != Vector3.INF else -1.0,
+		snappedf(hunger, 0.001), snappedf(thirst, 0.001)]
 
 
 func from_row(row: Array) -> void:
@@ -415,5 +706,8 @@ func from_row(row: Array) -> void:
 	number = int(row[10])
 	if float(row[11]) >= 0.0:
 		_anchor = Vector3(float(row[11]), 0, float(row[12]))
+	if row.size() > 14:
+		hunger = float(row[13])
+		thirst = float(row[14])
 	meat = full_meat()
 	display_name = "%s %d" % [data["name"], number]

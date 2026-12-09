@@ -357,6 +357,8 @@ func _check_herds(feeder: Building) -> void:
 	_check(ground != ParkMap.NO_CELL, "open ground for a herd")
 	if ground == ParkMap.NO_CELL:
 		return
+	_check_obstacles(feeder, ground)
+	_check_needs(feeder, ground)
 	var goats: Array[Stock] = []
 	var pigs: Array[Stock] = []
 	for i in 5:
@@ -384,6 +386,7 @@ func _check_herds(feeder: Building) -> void:
 	Game.day_time = 0.4
 	_run_stock(1.0)
 	var moved := goats[0]._anchor.distance_to(was)
+	goats[0]._lead_t = 1000.0       # no second move before they are counted
 	_run_stock(60.0)
 	var behind := 0.0
 	for g in goats:
@@ -424,6 +427,7 @@ func _check_herds(feeder: Building) -> void:
 	_check(kids.size() >= 1 and kids.size() <= 2 and kids[0].growth < 0.1 and kids[0].mother == goats[1], "she has her kids (%d)" % kids.size())
 	if not kids.is_empty():
 		_run_stock(30.0)
+		_check(kids[0].hunger == 0.0 and kids[0].thirst == 0.0, "a kid is suckled: no hunger or thirst of its own")
 		_check(kids[0].position.distance_to(goats[1].position) < 6.0 and kids[0].size() < 0.6, "a kid keeps by its mother (%.1f m)" % kids[0].position.distance_to(goats[1].position))
 		kids[0].age = 2.99
 		kids[0].growth = 0.999
@@ -444,6 +448,8 @@ func _check_herds(feeder: Building) -> void:
 	_check(hit == sow, "a click on a pig finds it")
 	# Saved and loaded.
 	var n := stock.count()
+	sow.hunger = 0.37
+	stock.graze(ground, 0.5)
 	var saved := stock.to_dict()
 	var who := sow.number
 	stock.from_dict(JSON.parse_string(JSON.stringify(saved)))
@@ -451,7 +457,7 @@ func _check_herds(feeder: Building) -> void:
 	for a in stock.animals:
 		if a.number == who:
 			again = a
-	_check(stock.count() == n and again != null and again.kind == "pig" and absf(again.age - 9.0) < 0.1, "the herds survive a save (%d animals)" % stock.count())
+	_check(stock.count() == n and again != null and again.kind == "pig" and absf(again.age - 9.0) < 0.1 and absf(again.hunger - 0.37) < 0.01 and stock.pasture(ground) < 0.6, "the herds, their hunger and the eaten grass survive a save (%d animals, hunger %.2f, grass %.2f)" % [stock.count(), again.hunger if again != null else -1.0, stock.pasture(ground)])
 	# The park's ceiling.
 	while stock.count() < Livestock.CEILING:
 		stock.release(feeder, ground, "goat")
@@ -463,10 +469,380 @@ func _check_herds(feeder: Building) -> void:
 	for i in 120:
 		stock._step(1.0 / 60.0)
 	var per := (Time.get_ticks_usec() - t0) / 120.0
+	var walking := 0
+	for a in stock.animals:
+		if a.speed > 0.05:
+			walking += 1
+	_run_stock(120.0)
+	var t1 := Time.get_ticks_usec()
+	for i in 120:
+		stock._step(1.0 / 60.0)
+	var settled := (Time.get_ticks_usec() - t1) / 120.0
+	var walking2 := 0
+	for a in stock.animals:
+		if a.speed > 0.05:
+			walking2 += 1
+	print("STOCKCOST let out on one spot %.0f us a frame (%d walking), two minutes on %.0f us (%d walking)" % [per, walking, settled, walking2])
 	print("STOCKTEST herd %.0f m, pigs %.0f m, led %.0f m, %d kids, %d animals step in %.0f us a frame" % [spread, pig_spread, moved, kids.size(), stock.count(), per])
 	_check(per < 4000.0, "three hundred animals cost under 4 ms a frame headless (%.0f us)" % per)
 	for g in stock.animals.duplicate():
 		g.remove()
+	# A feeder in an exhibit pauses itself at enough and starts again when few are left.
+	var cell := stock._release_cell(feeder)
+	var lim := stock.limits(feeder)
+	feeder.feeder_on = true
+	var let_out: Array[Stock] = []
+	for i in lim.y:
+		let_out.append(stock.release(feeder, cell, "goat"))
+	stock._acc = 2.0
+	stock._step(0.0)
+	var held := stock.paused(feeder) and stock.next_release(feeder) < 0.0
+	while let_out.size() > lim.x + 1:
+		(let_out.pop_back() as Stock).remove()
+	stock._acc = 2.0
+	stock._step(0.0)
+	var still := stock.paused(feeder)
+	(let_out.pop_back() as Stock).remove()
+	stock._acc = 2.0
+	stock._step(0.0)
+	_check(lim.y >= Livestock.STOCK_FLOOR and lim.x < lim.y and held and still and not stock.paused(feeder) and stock.next_release(feeder) >= 0.0,
+		"a feeder pauses itself at %d in its exhibit and starts again at %d (held %s, still %s, on again %s)" % [lim.y, lim.x, held, still, not stock.paused(feeder)])
+	print("STOCKTEST feeder pauses at %d, starts again at %d" % [lim.y, lim.x])
+	for g in stock.animals.duplicate():
+		g.remove()
+	_check_wild(feeder, ground)
+
+
+## Livestock and what stands in its way (Matt, 2026-12-09: they were getting
+## stuck on obstacles and glitching): round a fence to where it is going, a
+## herd parted by a pen's fence stays two herds and does not push at it, no
+## step crosses a fence, nobody spins or stands inside another.
+func _check_obstacles(feeder: Building, ground: Vector2i) -> void:
+	var stock := Game.livestock
+	var map := Game.map
+	stock.coarse = false
+	# A wall 18 m long, north to south.
+	var wall: Array[Vector3i] = []
+	for z in range(ground.y - 4, ground.y + 5):
+		wall.append(Vector3i(ground.x, z, 1))
+	map.add_fences(wall)
+	map.ensure_regions()
+	var goat := stock.release(feeder, ground + Vector2i(-3, 0), "goat")
+	var want := map.cell_center(ground + Vector2i(3, 0))
+	goat._decide(0.5)
+	var set_out := goat._head_for(want, false)
+	var crossed := 0
+	var turn := 0.0
+	var took := 0.0
+	var last := goat.cell()
+	var facing := goat.heading
+	while took < 80.0 and goat._goal != Vector3.INF:
+		goat._hold = 1.0       # it has nobody to rejoin: only the walk is on test
+		goat._wait = 5.0
+		goat.step(0.05)
+		took += 0.05
+		if goat.cell() != last:
+			if not map.can_step(last, goat.cell()):
+				crossed += 1
+			last = goat.cell()
+		turn = maxf(turn, absf(wrapf(goat.heading - facing, -PI, PI)))
+		facing = goat.heading
+	var short := goat.position.distance_to(want)
+	_check(set_out and short < 1.0 and crossed == 0, "a goat walks round a fence to the far side (%.1f m short after %.0f s, %d steps through it)" % [short, took, crossed])
+	_check(turn < 0.5, "and never snaps round (%.2f rad in a step at most)" % turn)
+	goat.remove()
+	for e in wall:
+		map.remove_fence(e)
+	# A pen four cells square with two goats in it and three just outside.
+	var pen: Array[Vector3i] = []
+	var o := ground + Vector2i(2, 2)
+	for k in 4:
+		pen.append(Vector3i(o.x + k, o.y, 0))
+		pen.append(Vector3i(o.x + k, o.y + 4, 0))
+		pen.append(Vector3i(o.x, o.y + k, 1))
+		pen.append(Vector3i(o.x + 4, o.y + k, 1))
+	map.add_fences(pen)
+	map.ensure_regions()
+	var inside: Array[Stock] = [stock.release(feeder, o + Vector2i(1, 1), "goat"), stock.release(feeder, o + Vector2i(2, 2), "goat")]
+	var outside: Array[Stock] = []
+	for k in 3:
+		outside.append(stock.release(feeder, o + Vector2i(-2, k), "goat"))
+	var all: Array[Stock] = inside + outside
+	var pushing := 0.0
+	var moving := 0.0
+	crossed = 0
+	turn = 0.0
+	var cells := {}
+	var was := {}
+	var faced := {}
+	for a in all:
+		cells[a] = a.cell()
+	for i in 1200:
+		for a in all:
+			was[a] = a.position
+			faced[a] = a.heading
+		stock._step(0.05)
+		for a in all:
+			if a.cell() != cells[a]:
+				if not map.can_step(cells[a], a.cell()):
+					crossed += 1
+				cells[a] = a.cell()
+			turn = maxf(turn, absf(wrapf(a.heading - float(faced[a]), -PI, PI)))
+			if a.speed > 0.3:
+				moving += 0.05
+				if a.position.distance_to(was[a]) < a.speed * 0.05 * 0.2 and absf(wrapf(a.heading - float(faced[a]), -PI, PI)) < 0.01:
+					pushing += 0.05
+	var closest := INF
+	for a in all:
+		for b in all:
+			if a != b and a.speed < 0.05 and b.speed < 0.05:
+				closest = minf(closest, a.position.distance_to(b.position))
+	_check(inside[0].herd == 2 and outside[0].herd == 3 and crossed == 0, "a pen's fence parts two herds (%d inside, %d outside, %d steps through it)" % [inside[0].herd, outside[0].herd, crossed])
+	_check(pushing < 0.08 * maxf(moving, 20.0), "and neither pushes at it (%.1f s of %.1f s walking without headway)" % [pushing, moving])
+	_check(turn < 0.5 and closest > 0.4, "nobody snaps round or stands in another (%.2f rad, nearest %.1f m)" % [turn, closest])
+	print("STOCKTEST obstacles: round the wall in %.0f s, pushing %.1f of %.1f s, sharpest turn %.2f rad, nearest %.1f m" % [took, pushing, moving, turn, closest])
+	for a in all:
+		a.remove()
+	for e in pen:
+		map.remove_fence(e)
+	map.ensure_regions()
+	# Six let out of the feeder itself, where it stands against its fence.
+	var c := stock._release_cell(feeder)
+	if c == ParkMap.NO_CELL:
+		return
+	all.clear()
+	for k in 6:
+		all.append(stock.release(feeder, c, "goat" if k % 2 == 0 else "pig"))
+	pushing = 0.0
+	moving = 0.0
+	crossed = 0
+	cells.clear()
+	for a in all:
+		cells[a] = a.cell()
+	for i in 1800:
+		for a in all:
+			if is_instance_valid(a):
+				was[a] = a.position
+				faced[a] = a.heading
+		stock._step(0.05)
+		for a in all:
+			if not is_instance_valid(a) or a.dead or a.is_queued_for_deletion():
+				continue
+			if a.cell() != cells[a]:
+				if not map.can_step(cells[a], a.cell()):
+					crossed += 1
+				cells[a] = a.cell()
+			if a.speed > 0.3 and a.state != "flee":
+				moving += 0.05
+				if a.position.distance_to(was[a]) < a.speed * 0.05 * 0.2 and absf(wrapf(a.heading - float(faced[a]), -PI, PI)) < 0.01:
+					pushing += 0.05
+	_check(crossed == 0 and pushing < 0.08 * maxf(moving, 20.0), "six let out at the feeder walk clear of it and its fence (%.1f s of %.1f s without headway, %d steps through a fence)" % [pushing, moving, crossed])
+	for a in all:
+		if is_instance_valid(a):
+			a.remove()
+	stock.coarse = true
+
+
+## Livestock needs grass and water (Matt, 2026-12-09): a thirsty goat walks
+## to the water and drinks, one penned away from any dies of thirst and the
+## player is told; a hungry one grazes its patch down, leaves bare ground for
+## better, and starves where there is none; the going-without stops breeding.
+func _check_needs(feeder: Building, ground: Vector2i) -> void:
+	var stock := Game.livestock
+	var map := Game.map
+	Game.day_time = 0.4
+	var goat := stock.release(feeder, ground, "goat")
+	goat.thirst = 0.9
+	var drank := false
+	var took := 0.0
+	var from := goat.position
+	while took < 400.0 and goat.thirst > 0.05:
+		stock._step(0.05)
+		took += 0.05
+		drank = drank or goat.state == "drink"
+	var walked := from.distance_to(goat.position)
+	_check(drank and goat.thirst <= 0.05 and not goat.dry, "a thirsty goat walks to water and drinks (%.0f m in %.0f s, thirst %.2f, %s)" % [walked, took, goat.thirst, goat.state_name()])
+	# Hungry: it eats, and its patch shows it.
+	goat.position = map.cell_center(ground)
+	goat._goal = Vector3.INF
+	goat._route.clear()
+	goat.hunger = 0.8
+	Game.day_time = 0.4
+	_run_stock(100.0)
+	var eaten := 1.0
+	for dx in range(-3, 4):
+		for dz in range(-3, 4):
+			eaten = minf(eaten, stock.pasture(ground + Vector2i(dx, dz) * Livestock.PATCH))
+	_check(goat.hunger < 0.55 and eaten < 0.9, "a hungry goat grazes (hunger 0.80 to %.2f, its patch down to %.2f)" % [goat.hunger, eaten])
+	# Bare ground all round where it stands: it goes to find better.
+	var here := goat.cell()
+	for dx in range(-2, 3):
+		for dz in range(-2, 3):
+			stock._pasture[Vector2i(here.x / Livestock.PATCH + dx, here.y / Livestock.PATCH + dz)] = Vector2(0.0, stock.clock)
+	goat.hunger = 0.8
+	goat._wait = 0.0
+	Game.day_time = 0.4
+	var was := goat.position
+	var foraged := false
+	for i in 1200:
+		stock._step(0.05)
+		foraged = foraged or goat.state == "forage"
+	_check(foraged and stock.pasture(goat.cell()) > 0.08 and goat.hunger < 0.8, "on ground eaten bare it leaves for better grazing (%.0f m off, hunger %.2f)" % [was.distance_to(goat.position), goat.hunger])
+	# A sow going thirsty does not breed.
+	var sow := stock.release(feeder, ground, "pig")
+	sow.male = false
+	sow.age = 5.0
+	sow.herd = 5
+	sow.mates = true
+	sow.thirst = 0.8
+	_check(sow.breeding_note().contains("thirsty"), "a sow going thirsty does not breed (%s)" % sow.breeding_note())
+	sow.remove()
+	# Penned with no water: it knows, it dies of it, and the player hears.
+	var pen: Array[Vector3i] = []
+	var o := ground + Vector2i(-2, -2)
+	for k in 4:
+		pen.append(Vector3i(o.x + k, o.y, 0))
+		pen.append(Vector3i(o.x + k, o.y + 4, 0))
+		pen.append(Vector3i(o.x, o.y + k, 1))
+		pen.append(Vector3i(o.x + 4, o.y + k, 1))
+	map.add_fences(pen)
+	map.ensure_regions()
+	goat.position = map.cell_center(ground)
+	goat._goal = Vector3.INF
+	goat._route.clear()
+	goat._water = Vector2i(-1, -1)
+	goat._water_t = 0.0
+	goat._hold = 0.0
+	goat.hunger = 0.0
+	goat.thirst = 0.9
+	_run_stock(3.0)
+	var knew := goat.dry
+	var notices := Game.notices.size()
+	goat.thirst = 1.0
+	goat.health = 0.0005
+	_run_stock(2.0)
+	var told := Game.notices.size() > notices
+	_check(knew and goat.dead and goat.cause == "died of thirst" and told, "penned away from water it dies of thirst and the player is told (knew %s, %s, told %s)" % [knew, goat.cause, told])
+	# And one with nothing to eat starves.
+	var thin := stock.release(feeder, ground, "goat")
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			stock._pasture[Vector2i(ground.x / Livestock.PATCH + dx, ground.y / Livestock.PATCH + dz)] = Vector2(0.0, stock.clock)
+	thin.hunger = 1.0
+	thin.health = 0.0005
+	_run_stock(2.0)
+	_check(thin.dead and thin.cause == "starved", "and on bare ground it starves (%s)" % thin.cause)
+	print("STOCKTEST needs: %.0f m to water in %.0f s, grazed to %.2f, patch %.2f" % [walked, took, goat.hunger, eaten])
+	for a in stock.animals.duplicate():
+		a.remove()
+	for e in pen:
+		map.remove_fence(e)
+	map.ensure_regions()
+	stock._pasture.clear()
+
+
+## Wild goats and pigs (Matt, 2026-12-09): counted only near a guest, a few
+## please him and a herd bothers him; the day's shooting comes off the
+## restaurants' upkeep; rangers catch one and let it out with the meat-eaters,
+## and fetch one by themselves for an exhibit that has run out.
+func _check_wild(feeder: Building, ground: Vector2i) -> void:
+	var stock := Game.livestock
+	var staff := Game.staff
+	var map := Game.map
+	var goat := stock.release(feeder, ground, "goat")
+	var far := stock.release(feeder, ground + Vector2i(9, 0), "pig")
+	stock._rebuild_grid()
+	var at := map.cell_center(ground)
+	_check(stock.is_wild(goat) and stock.wild_count == 2 and stock.wild_near(at, Game.WILD_NEAR) == 1 and stock.wild_near(at + Vector3(0, 0, 120), Game.WILD_NEAR) == 0,
+		"wild animals are counted only near where one stands (%d wild, %d near, %d far off)" % [stock.wild_count, stock.wild_near(at, Game.WILD_NEAR), stock.wild_near(at + Vector3(0, 0, 120), Game.WILD_NEAR)])
+	var guest := Visitor.new()
+	for i in 12:
+		guest.notice_wild(2)
+	var liked := guest.thoughts.has("saw_wild") and not guest.thoughts.has("wild_pests")
+	for i in 12:
+		guest.notice_wild(Game.WILD_MANY + 2)
+	var minded := guest.thoughts.has("wild_pests") and not guest.thoughts.has("saw_wild") and guest.pests > 0.8
+	for i in 20:
+		guest.notice_wild(0)
+	_check(liked and minded and not guest.thoughts.has("wild_pests"), "a guest likes a few wild animals near him, minds a herd, and forgets it once clear of them (liked %s, minded %s)" % [liked, minded])
+	guest.free()
+	# The kitchens.
+	var kitchens := 0
+	for b in Game.buildings:
+		if b.type == "restaurant":
+			kitchens += b.daily_upkeep()
+	stock.shot_today = 3
+	var off := Game.kitchen_rebate()
+	stock.shot_today = 100000
+	var most := Game.kitchen_rebate()
+	_check(off == mini(kitchens, 3 * Game.MEAT_REBATE) and most == kitchens and stock.shot_today == 0 and Game.kitchen_rebate() == 0,
+		"three shot take $%d off the restaurants' upkeep of $%d, and no number takes more than all of it ($%d)" % [off, kitchens, most])
+	# Rangers.
+	var jeep: Vehicle = null
+	for v in staff.vehicles:
+		if v.kind == "ranger":
+			jeep = v
+			break
+	var to := stock.best_exhibit()
+	_check(jeep != null and to >= 0, "the demo park has rangers and a meat-eaters' exhibit")
+	if jeep == null or to < 0:
+		return
+	var who := goat.number
+	var asked := staff.request_catch(goat)
+	var job := {}
+	for j in staff._ranger_jobs():
+		if j["type"] == "catch" and j["target"] == goat:
+			job = j
+	_check(asked and not job.is_empty() and staff.catching(goat), "rangers can be sent for a wild goat")
+	if job.is_empty():
+		return
+	jeep._finish()
+	jeep.assign(job)
+	staff.manual_catch.clear()
+	var before := staff.caught
+	var took := 0.0
+	while took < 400.0 and staff.caught == before:
+		jeep._process_ranger(0.1)
+		took += 0.1
+	var again: Stock = null
+	for a in stock.animals:
+		if a.number == who:
+			again = a
+	_check(staff.caught == before + 1 and again != null and again.region == to and not stock.is_wild(again) and jeep.caught.is_empty(),
+		"they catch it and let it out with the meat-eaters (%.0f s, %s)" % [took, map.exhibit_name(to) if again != null else "lost"])
+	# An exhibit with none left: they fetch the other wild one unasked.
+	for a in stock.animals.duplicate():
+		if not stock.is_wild(a):
+			a.remove()
+	stock._rebuild_grid()
+	var unasked := false
+	for j in staff._ranger_jobs():
+		if j["type"] == "catch" and j["target"] == far and not j.has("manual"):
+			unasked = true
+	_check(unasked, "and go for a wild one unasked when a meat-eaters' exhibit has run out")
+	# A dinosaur to dart calls a jeep off its catch.
+	var catch_job := {}
+	for j in staff._ranger_jobs():
+		if j["type"] == "catch":
+			catch_job = j
+	var rangers: Array[Vehicle] = []
+	for v in staff.vehicles:
+		if v.kind == "ranger":
+			rangers.append(v)
+	if not catch_job.is_empty() and not Game.dinosaurs.is_empty():
+		for v in rangers:
+			v._finish()
+			v.assign(catch_job.duplicate())
+		var beast: Dinosaur = Game.dinosaurs[0]
+		staff.manual_tranq.append(beast)
+		staff._assign("ranger", staff._ranger_jobs())
+		_check(staff.ranger_for(beast) != null, "a dinosaur to dart calls a jeep off catching livestock")
+		for v in rangers:
+			v._finish()
+		staff.manual_tranq.clear()
+	print("STOCKTEST wild: rebate $%d of $%d, caught in %.0f s" % [off, kitchens, took])
+	for a in stock.animals.duplicate():
+		a.remove()
 
 
 func _run_stock(seconds: float) -> void:

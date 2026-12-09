@@ -1,7 +1,8 @@
 class_name StaffWalker
 extends Node3D
-## A member of staff on foot who walks the guest paths (gardeners, guest
-## services). Subclasses decide where to go and what to do there.
+## A member of staff on foot who walks the guest paths (guest services, the
+## advisers) or, with `off_path`, straight over open ground as well
+## (landscapers). Subclasses decide where to go and what to do there.
 
 const SPEED := 1.6
 
@@ -9,6 +10,9 @@ var profile: NpcProfile
 var home: Building
 var display_name := ""
 var status := "Idle"
+## Walks over any open ground of the region he is in (fences, water and
+## buildings stop him, as they stop a dinosaur), not only along the paths.
+var off_path := false
 
 var _route: Array[Vector3] = []
 var _goal := ParkMap.NO_CELL
@@ -25,9 +29,17 @@ func _make_body(person: NpcProfile) -> void:
 
 
 func _start_at_home() -> void:
+	var start := home_cell()
+	position = Game.map.cell_center(start if start != ParkMap.NO_CELL else home.origin)
+
+
+## The cell at the building's door: on a path where it touches one, else (for
+## staff who leave the paths) any open ground beside it.
+func home_cell() -> Vector2i:
 	var cells := Game.map.access_cells(home, "visitor")
-	var start := cells[0] if not cells.is_empty() else home.origin
-	position = Game.map.cell_center(start)
+	if cells.is_empty() and off_path:
+		cells = Game.map.access_cells(home, "walk")
+	return cells[0] if not cells.is_empty() else ParkMap.NO_CELL
 
 
 ## Walks along the route. Returns true once there is nowhere left to go.
@@ -68,7 +80,9 @@ func _stride(dt: float) -> void:
 	Person.set_pose(_body, _gait.phase, _gait.stride)
 
 
-## Plans a walk along the guest paths to cell `c`.
+## Plans a walk to cell `c`: along the guest paths, or for `off_path` staff
+## the shortest way over open ground when both ends are in one region (so
+## never through a fence), and the paths (footbridges too) otherwise.
 func route_to(c: Vector2i) -> bool:
 	var map := Game.map
 	var g := map.visitor_graph
@@ -76,6 +90,15 @@ func route_to(c: Vector2i) -> bool:
 	if not map.in_bounds(my) or not map.in_bounds(c):
 		return false
 	var from_id := map.idx_v(my)
+	if off_path:
+		var r := map.region_of(my)
+		if r >= 0 and r == map.region_of(c):
+			var open := map.dino_graph.get_id_path(from_id, map.idx_v(c))
+			if not open.is_empty():
+				_take_route(open, c)
+				return true
+		if not g.has_point(from_id):
+			return false
 	if not g.has_point(from_id):
 		if g.get_point_count() == 0:
 			return false
@@ -86,21 +109,26 @@ func route_to(c: Vector2i) -> bool:
 	var ids := g.get_id_path(from_id, to_id)
 	if ids.is_empty():
 		return false
+	_take_route(ids, c)
+	return true
+
+
+func _take_route(ids: PackedInt64Array, c: Vector2i) -> void:
+	var map := Game.map
 	_route.clear()
 	for id in ids:
 		_route.append(map.cell_center(map.cell_of(int(id))))
 	_goal = c
 	_version = map.graph_version
-	return true
 
 
 ## Heads back to the building's door (if not there already).
 func go_home() -> void:
 	if not is_instance_valid(home):
 		return
-	var cells := Game.map.access_cells(home, "visitor")
-	if not cells.is_empty() and Game.map.world_to_cell(position) != cells[0]:
-		route_to(cells[0])
+	var c := home_cell()
+	if c != ParkMap.NO_CELL and Game.map.world_to_cell(position) != c:
+		route_to(c)
 
 
 func cell() -> Vector2i:

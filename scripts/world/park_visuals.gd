@@ -290,8 +290,12 @@ func _bridge_cell(mb: MeshBuilder, c: Vector2i) -> void:
 	mb.swap = not along_z and not road
 	mb.mat = Tex.S_CONCRETE if road else Tex.S_WOOD
 	var deck_col := _CONCRETE if road else Color(0.56, 0.42, 0.29)
-	for k in 2:
-		mb.add_beam(pts[k] - down, pts[k + 1] - down, width, thick, deck_col)
+	var stairs := b & ParkMap.BRIDGE_OVER != 0 and map.road[map.idx_v(c)] == 0
+	if stairs:
+		_stairs(mb, p0, p1, side, fwd, width - 0.3)
+	else:
+		for k in 2:
+			mb.add_beam(pts[k] - down, pts[k + 1] - down, width, thick, deck_col)
 	mb.swap = false
 	# Abutments where the bridge meets the bank.
 	for s: int in [-1, 1]:
@@ -320,6 +324,25 @@ func _bridge_cell(mb: MeshBuilder, c: Vector2i) -> void:
 		var sc := Vector2i(step.y, step.x)
 		var joins: Array[bool] = [trk and map.is_track(c - sc), trk and map.is_track(c + sc)]
 		_foot_bridge(mb, pts, side, width, thick, over, over and map.road[map.idx_v(c)] == 1, joins)
+
+
+## One cell of a flight of stairs from `p0` to `p1` (the ends of the cell on
+## the line people walk): timber treads with riser boards between the
+## stringers and handrails `_foot_bridge` adds. Each tread is level at the
+## line's height over its middle, so feet are never more than half a rise off.
+const STAIR_STEPS := 8
+func _stairs(mb: MeshBuilder, p0: Vector3, p1: Vector3, side: Vector3, fwd: Vector3, width: float) -> void:
+	var rise := absf(p1.y - p0.y) / STAIR_STEPS
+	var tread := Game.CELL / STAIR_STEPS
+	var up := 1.0 if p1.y >= p0.y else -1.0
+	var wood := Color(0.56, 0.42, 0.29)
+	mb.mat = Tex.S_WOOD
+	for k in STAIR_STEPS:
+		var m := p0.lerp(p1, (k + 0.5) / STAIR_STEPS)
+		mb.add_box(Transform3D(Basis(), m - Vector3(0, 0.03, 0)), (side * width + fwd * (tread + 0.03)).abs() + Vector3(0, 0.06, 0), wood, MeshBuilder.NO_BOTTOM)
+		# The riser under this tread's downhill edge.
+		var low := m - fwd * (up * tread * 0.5)
+		mb.add_box(Transform3D(Basis(), low - Vector3(0, 0.06 + rise * 0.5, 0)), (side * width + fwd * 0.03).abs() + Vector3(0, rise, 0), wood.darkened(0.22), MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
 
 
 func _road_bridge(mb: MeshBuilder, pts: Array[Vector3], side: Vector3, fwd: Vector3, width: float, thick: float, joins: Array[bool]) -> void:

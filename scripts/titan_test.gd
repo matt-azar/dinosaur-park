@@ -100,5 +100,32 @@ func _process(delta: float) -> void:
 			_check(int(tally["guests"]) <= Titan.MAX_GUESTS, "guests struck within the limit (%d)" % int(tally["guests"]))
 			_check(_scared or Game.visitors.is_empty(), "guests run from it")
 			_check(_top_speed < Titan.RUN * 1.2, "never faster than its run")
+			# Shot down: it comes again, has a lot of health, and only a hit hurts.
+			var secs := Titan.MAX_HEALTH / Helicopter.GUN_DAMAGE
+			_check(secs >= 30.0 and secs <= 120.0, "a significant amount of shooting to kill (%.0f s on target)" % secs)
+			_check(titan.summon() and is_equal_approx(titan.health, Titan.MAX_HEALTH), "comes again at full health")
+			var chest := titan.position + Vector3.UP * Titan.HEIGHT * 0.6
+			var from := chest + Vector3(40, 25, 10)
+			var hit := titan.ray_hit(from, (chest - from).normalized(), 180.0)
+			_check(hit > 30.0 and hit < from.distance_to(chest), "a shot at its chest hits (%.1f m)" % hit)
+			_check(titan.ray_hit(from, (chest + Vector3(0, 0, 25) - from).normalized(), 180.0) < 0.0, "a shot wide of it misses")
+			_check(titan.ray_hit(from, (chest - from).normalized(), 10.0) < 0.0, "out of reach is a miss")
+			_check(is_equal_approx(TitanBar.share(), 1.0), "the health bar starts full")
+			titan.take_damage(Titan.MAX_HEALTH * 0.25)
+			_check(absf(TitanBar.share() - 0.75) < 0.001, "the health bar follows its health")
+			titan.health = Titan.MAX_HEALTH
+			_check(not titan.take_damage(Titan.MAX_HEALTH - 10.0) and titan.mode == Titan.Mode.RAGE, "nearly dead it rages on")
+			_check(titan.take_damage(20.0) and titan.mode == Titan.Mode.DYING and titan.active(), "then it falls")
+			_check(not titan.scares(titan.position) and not titan.take_damage(100.0), "down, it frightens nobody and takes no more")
+			_stage = 2
+			_t = 0.0
+		2:
+			if titan.active() and _t < Titan.LIE + 10.0:
+				_check(titan.position.distance_to(_last) < 0.01 or _t < 0.5, "down, it does not move")
+				_last = titan.position
+				return
+			_check(not titan.active() and titan.model == null and titan.kills == 1, "its body goes after a while")
+			_check(titan.can_come() and titan.summon(), "killing it does not stop it coming back")
+			titan._gone()
 			print("TITANTEST %s" % ("PASS" if failures.is_empty() else "FAIL"))
 			get_tree().quit(0 if failures.is_empty() else 1)

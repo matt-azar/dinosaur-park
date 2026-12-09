@@ -452,9 +452,9 @@ func _gun_check(h: Helicopter) -> String:
 	var goats: Array[Stock] = []
 	for i in 3:
 		goats.append(stock._make("goat", c, null))
-		goats[i].position += Vector3(i * 1.5, 0, 0)
+		goats[i].position = map.cell_center(c) + Vector3(i * 3.0, 0, 0)
 	var pig := stock._make("pig", c, null)
-	pig.position += Vector3(-1.5, 0, 0)
+	pig.position = map.cell_center(c) + Vector3(-3.0, 0, 0)
 	stock._rebuild_grid()
 	if h.gun_on:
 		return "armed before G"
@@ -475,6 +475,27 @@ func _gun_check(h: Helicopter) -> String:
 	stock._step(0.6)
 	if goats[1].state != "flee" or pig.state != "flee":
 		return "the others did not run (%s, %s)" % [goats[1].state, pig.state]
+	# The giant is the one other thing it hurts.
+	var titan := Game.titan
+	if not titan.summon(c):
+		return "no giant to shoot at"
+	h.test_aim = titan.position + Vector3.UP * Titan.HEIGHT * 0.6
+	for i in 10:
+		h._work_gun(0.1, true)
+	if absf(Titan.MAX_HEALTH - titan.health - Helicopter.GUN_DAMAGE) > 1.0:
+		return "a second of fire took %.0f off the giant" % (Titan.MAX_HEALTH - titan.health)
+	h.test_aim = titan.position + Vector3(40, Titan.HEIGHT * 0.6, 0)
+	var before := titan.health
+	h._work_gun(0.1, true)
+	if titan.health != before:
+		return "a burst wide of the giant hurt it"
+	h.test_aim = titan.position + Vector3.UP * Titan.HEIGHT * 0.6
+	titan.health = Helicopter.GUN_DAMAGE * 0.15
+	for i in 3:
+		h._work_gun(0.1, true)
+	if titan.mode != Titan.Mode.DYING or titan.kills != 1:
+		return "the giant did not fall"
+	titan._gone()
 	h.test_fire = false
 	h._work_gun(0.1, true)
 	h.toggle_gun()
@@ -1456,7 +1477,7 @@ func _migrate_test() -> void:
 	var grass := sum_now / maxf(1.0, grounds.cut_at.size())
 	# The first frames of play move the clock a little: allow for that.
 	var same_grass := old_grass < 0.0 or absf(grass - old_grass) < 0.01
-	var kept := Game.day == int(og.get("day", 1)) and Game.entrance_fee == int(og.get("entrance_fee", 0)) * 2 and absi(Game.money - int(og.get("money", 0))) < 20000
+	var kept := Game.day == int(og.get("day", 1)) and Game.entrance_fee == int(og.get("entrance_fee", 0)) * 3 and absi(Game.money - int(og.get("money", 0))) < 20000
 	var prices_kept := true
 	for k: String in og.get("prices", {}):
 		# Prices double on the way to version 4 (SaveSystem._migrate_v3).

@@ -7,6 +7,8 @@ extends Node3D
 
 signal tool_changed(tool: String)
 signal menu_requested
+## The wheel chose another style for the building being placed.
+signal style_changed(key: String)
 
 const BRUSH_RADIUS := 2.5
 ## Tools whose area the mouse wheel resizes: terrain brushes (a radius in grid
@@ -21,7 +23,7 @@ const POND_DEPTH := -1.6
 ## How far, in tiles, a Dome Entrance may be from its dome (`Building.linked_dome`).
 const DOME_REACH := 30
 ## Building kinds that guests (or cleaners) reach from a path.
-const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "landscaping", "guest_services", "clinic"]
+const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "guest_services", "clinic"]
 ## Tool hotkeys: key -> [tool, arg, what it is called in the help]. R is
 ## contextual: while placing a building or the entrance it rotates it.
 ## (WASD, Q/E, Z/C, V, M, N, Space, 1-3, Tab, F3, F5 and F9 belong to the camera and the game.)
@@ -205,7 +207,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update_hover(mb.position)
 			_on_press(mb.double_click)
 		elif mb.pressed and not mb.ctrl_pressed and not mb.shift_pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-			# With an area tool the wheel resizes its area (Ctrl + wheel still zooms).
+			# With an area tool the wheel resizes its area, with a building that has
+			# styles it goes round them (Ctrl + wheel still zooms).
 			if resize_brush(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1):
 				get_viewport().set_input_as_handled()
 	elif event is InputEventKey:
@@ -269,6 +272,11 @@ func resize_brush(steps: int) -> bool:
 		path_width = clampi(path_width + steps, 1, PATH_WIDTH_MAX)
 	elif tool == "rock":
 		rock_size = clampi(rock_size + steps, 0, Rocks.SIZES - 1)
+	elif tool == "building" and VenueDesign.themed(arg):
+		# A building that comes in several styles: the wheel goes round them.
+		var keys: Array = VenueDesign.THEMES.keys()
+		food_theme = String(keys[posmod(keys.find(food_theme) - steps, keys.size())])
+		style_changed.emit(food_theme)
 	else:
 		return false
 	_preview_key = ""
@@ -1391,7 +1399,7 @@ func _refresh_preview() -> void:
 					var over: bool = plan["over"]
 					for c in cells:
 						if over:
-							_cell_quad(mb, c, OK_COL if ok else BAD_COL, maxf(Game.terrain.cell_height(c) + 0.3, Game.terrain.cell_height(c) + (ParkMap.OVER_RISE if map.is_road(c) else 0.3)))
+							_cell_quad(mb, c, OK_COL if ok else BAD_COL, maxf(Game.terrain.cell_height(c) + 0.3, Game.terrain.cell_height(c) + (ParkMap.OVER_CLEAR if map.is_road(c) else 0.3)))
 						else:
 							_cell_quad(mb, c, OK_COL if ok else BAD_COL, Game.WATER_LEVEL + ParkMap.DECK_CLEARANCE)
 					for c: Vector2i in plan["pave"]:
@@ -1400,13 +1408,13 @@ func _refresh_preview() -> void:
 						_cell_quad(mb, _drag_cell, OK_COL if ok else BAD_COL)
 						_cell_quad(mb, _hover_cell, OK_COL if ok else BAD_COL)
 					if over and ok:
-						hint = "Footbridge over the road: %d cells with its ramps, $%d" % [cells.size(), bridge_cost(cells.size())]
+						hint = "Footbridge over the road: %d cells with its stairs, $%d" % [cells.size(), bridge_cost(cells.size())]
 					else:
 						hint = "%s: %d cells, $%d" % [kind_name, cells.size(), bridge_cost(cells.size())] if ok else "%s: %s" % [kind_name, plan["problem"]]
 				else:
 					_cell_quad(mb, _hover_cell, OK_COL if not map.is_water(_hover_cell) else BAD_COL)
 					if bridge_kind() == ParkMap.BRIDGE_FOOT:
-						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of ramp on each side). $%d per cell. Guests walk over it; dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_RAMP, bridge_cost(1)]
+						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of stairs on each side). $%d per cell. Guests walk over it; dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_STAIRS, bridge_cost(1)]
 					else:
 						hint = "Road bridge: right-drag in a straight line from one bank, across the water, to the other. It is as wide as a road, three tiles and two lanes. $%d per cell of deck." % bridge_cost(1)
 			"causeway":
@@ -1434,7 +1442,7 @@ func _refresh_preview() -> void:
 					for c: Vector2i in span["cells"]:
 						span_cells += 1
 						if span["over"]:
-							_cell_quad(mb, c, OK_COL, Game.terrain.cell_height(c) + (ParkMap.OVER_RISE if map.is_road(c) else 0.3))
+							_cell_quad(mb, c, OK_COL, Game.terrain.cell_height(c) + (ParkMap.OVER_CLEAR if map.is_road(c) else 0.3))
 						else:
 							_cell_quad(mb, c, OK_COL, Game.WATER_LEVEL + ParkMap.DECK_CLEARANCE)
 					for c: Vector2i in span["pave"]:
@@ -1542,6 +1550,8 @@ func _refresh_preview() -> void:
 				elif info.has("salaries"):
 					hint += ", wages $%d/day" % int(info["salaries"])
 				hint += ". R rotates. "
+				if VenueDesign.themed(arg):
+					hint += "Mouse wheel: style, now %s (Ctrl + wheel zooms). " % VenueDesign.THEMES[food_theme].name
 				hint += problem if problem != "" else "Right-click to build."
 				if staged and problem != "":
 					hint = "Viewing Dome, step %d of 2 (the %s): %s" % [1 if type != arg else 2, "entrance" if type != arg else "dome", problem]

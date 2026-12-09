@@ -14,6 +14,7 @@ extends Node3D
 ## node, so they are not swung around by that lean.
 
 const SPEED := 11.0
+const CATCH_REACH := 7.0     # metres from a wild goat or pig at which rangers can take it
 ## Jeeps and trucks are slower off the road (and so keep to it where they can).
 const OFFROAD_FACTOR := 0.6
 const TOUR_SPEED := 4.5
@@ -27,6 +28,7 @@ const BUS_DWELL := 6.0
 var profile: NpcProfile
 var kind := "ranger"
 var home: Building
+var caught: Array = []   # a wild goat or pig in the back (its `Stock.to_row`), on its way to an exhibit
 var job := {}            # {"type": "repair"|"tranq"|"treat", "target": ..., "manual": bool}
 var phase := ""
 var status := "Idle"
@@ -141,6 +143,11 @@ func dismiss() -> void:
 	if carrying != null and is_instance_valid(carrying):
 		carrying.place_at(Game.map.nearest_walkable(cell()))
 	carrying = null
+	if not caught.is_empty() and Game.livestock != null:
+		var back := Game.map.nearest_walkable(cell())
+		if back != ParkMap.NO_CELL:
+			Game.livestock.put(caught, back)
+		caught = []
 	_clear_doors()
 	for v in riders:
 		if is_instance_valid(v) and not v.dead:
@@ -554,6 +561,76 @@ func _process_ranger(dt: float) -> void:
 				_finish()
 				return
 			_process_tranq(d, dt)
+		"catch":
+			_process_catch(dt)
+
+
+## Wild livestock for the meat-eaters: drives out to a goat or pig living
+## outside any exhibit, takes it aboard and lets it out in the exhibit the
+## job names. Free: the animal costs nothing and neither does the trip.
+func _process_catch(dt: float) -> void:
+	var stock := Game.livestock
+	if phase == "deliver":
+		status = "Taking a wild %s to an exhibit" % String(Stock.KINDS[String(caught[0])]["name"]).to_lower()
+		if _drive(dt, SPEED):
+			_let_out(job["target"])
+		return
+	var t: Variant = job["target"]
+	if not (t is Stock) or not is_instance_valid(t) or not stock.is_wild(t):
+		_finish()
+		return
+	var a: Stock = t
+	status = "Catching %s" % a.display_name
+	if phase == "go":
+		if _flat_dist(a.position) < CATCH_REACH:
+			_route.clear()
+			phase = "work"
+			_timer = 3.0
+			return
+		_repath -= dt
+		if _repath <= 0.0 or _route.is_empty():
+			_repath = 1.5
+			if not _go_to(a.cell()):
+				_finish()
+				return
+		_drive(dt, SPEED)
+	else:
+		_timer -= dt
+		if _timer > 0.0:
+			return
+		if _flat_dist(a.position) > CATCH_REACH * 2.0:
+			phase = "go"
+			return
+		var dest := stock.exhibit_cell(int(job["region"]), position)
+		if dest == ParkMap.NO_CELL:
+			_finish()
+			return
+		caught = a.to_row()
+		a.remove()
+		job["target"] = dest
+		phase = "deliver"
+		if not _go_to(dest):
+			_let_out(dest)
+
+
+## Called off a catch for something more pressing: an animal already aboard
+## goes free where the jeep stands, and the jeep is idle.
+func drop_catch() -> void:
+	if not caught.is_empty():
+		var back := Game.map.nearest_walkable(cell())
+		if back != ParkMap.NO_CELL:
+			Game.livestock.put(caught, back)
+		caught = []
+	_finish()
+
+
+func _let_out(c: Vector2i) -> void:
+	var a := Game.livestock.put(caught, c)
+	caught = []
+	Game.post("Rangers let %s, caught wild, out in the %s." % [a.display_name, Game.map.exhibit_name(a.region)], "good", true)
+	if Game.staff != null:
+		Game.staff.caught += 1
+	_finish()
 
 
 ## Drives towards a moving animal. Returns true once within `reach` metres.
