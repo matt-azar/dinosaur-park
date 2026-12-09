@@ -288,8 +288,13 @@ func _decide(dt: float) -> void:
 	var kin: Array[Stock] = []
 	var mate: Stock = null        # the nearest of its herd, when none is in sight
 	var mate_d := INF
-	for o: Stock in stock.band_of(self):
-		if o == self or o.dead or not is_instance_valid(o) or o.region != region:
+	for it: Variant in stock.band_of(self):
+		# The herd lists are rebuilt once a second: one killed and freed since
+		# is still in them, and cannot go into a typed variable.
+		if not is_instance_valid(it):
+			continue
+		var o: Stock = it
+		if o == self or o.dead or o.region != region:
 			continue
 		var gap2 := o.position.distance_squared_to(position)
 		if gap2 < SENSE * SENSE:

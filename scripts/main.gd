@@ -1269,6 +1269,23 @@ func _bus_test() -> void:
 		var planned := _bus_guest._route_to_cell(_bus_goal)
 		Game.test_state["planned"] = planned and not _bus_guest._bus.is_empty()
 		_bus_t = 0.0
+		# A stop taken away under a guest waiting at it, and under one on his way
+		# to it (Matt, 2026-12-09: an error every frame, and they never moved on).
+		var kept := true
+		for waiting: bool in [true, false]:
+			var gone := Building.new()
+			var w := Visitor.new()
+			w.setup(map.entrance_cell, Game.next_visitor_number())
+			Game.entities.add_child(w)
+			Game.visitors.append(w)
+			w._bus = {"from": gone, "to": gone, "goal": _bus_goal}
+			w.state = Visitor.S.WAIT_BUS if waiting else Visitor.S.WALK
+			w._wait = 50.0
+			w._route.clear()
+			gone.free()
+			w._simulate(0.1)
+			kept = kept and w._bus.is_empty() and w.state != Visitor.S.WAIT_BUS and w.bus_to() == null
+		Game.test_state["gone"] = kept
 	elif _frame > 30:
 		_bus_t += get_process_delta_time() * Game.speed
 		var g := _bus_guest
@@ -1283,9 +1300,9 @@ func _bus_test() -> void:
 			Game.test_state["rode"] = true
 		if arrived or _bus_t > 400.0:
 			var s := Game.test_state
-			var ok: bool = s.get("stop_b", false) and s["reachable"] and s["planned"] and s.get("rode", false) and arrived
-			print("BUSTEST %s (stops on route %d, far network reachable %s, trip planned %s, rode %s, arrived %s after %.0f s)" % [
-				"PASS" if ok else "FAIL", s["route"], s["reachable"], s["planned"], s.get("rode", false), arrived, _bus_t])
+			var ok: bool = s.get("stop_b", false) and s["reachable"] and s["planned"] and s.get("rode", false) and arrived and s.get("gone", false)
+			print("BUSTEST %s (stops on route %d, far network reachable %s, trip planned %s, rode %s, arrived %s after %.0f s, guests move on when their stop is removed %s)" % [
+				"PASS" if ok else "FAIL", s["route"], s["reachable"], s["planned"], s.get("rode", false), arrived, _bus_t, s.get("gone", false)])
 			Game.test_state = {}
 			get_tree().quit()
 

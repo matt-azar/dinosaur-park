@@ -376,7 +376,7 @@ func _simulate(dt: float) -> void:
 			pass
 		S.WAIT_BUS:
 			_wait -= dt
-			var stop: Building = _bus.get("from")
+			var stop := _bus_from()
 			if _wait <= 0.0 or not is_instance_valid(stop) or not Game.staff.bus_route.has(stop):
 				thoughts["bus_slow"] = true
 				_give_up_bus()
@@ -1489,6 +1489,14 @@ func bus_to() -> Building:
 	return to if is_instance_valid(to) else null
 
 
+## The stop this guest set out for or waits at, or null: also when the stop
+## has been taken away since (a freed building cannot be put in a typed
+## variable: that was an error every frame, and the guest stood there for good).
+func _bus_from() -> Building:
+	var from: Variant = _bus.get("from")
+	return from if is_instance_valid(from) else null
+
+
 func waiting_for_bus(stop: Building) -> bool:
 	return state == S.WAIT_BUS and _bus.get("from") == stop
 
@@ -1551,7 +1559,7 @@ func _give_up_bus() -> void:
 
 ## Forgets a bus trip (and their place in the stop's queue).
 func _drop_bus() -> void:
-	var stop: Building = _bus.get("from")
+	var stop := _bus_from()
 	if is_instance_valid(stop):
 		stop.queue.erase(self)
 	_bus = {}
@@ -1614,7 +1622,7 @@ func _move(dt: float) -> void:
 func _arrive() -> void:
 	# At the stop: wait for the bus (even on the way out).
 	if not _bus.is_empty() and state != S.RIDE and state != S.WAIT_BUS:
-		var stop: Building = _bus.get("from")
+		var stop := _bus_from()
 		if is_instance_valid(stop) and Game.map.world_to_cell(position) == Game.staff.stop_walk_cell(stop):
 			state = S.WAIT_BUS
 			_wait = BUS_PATIENCE
