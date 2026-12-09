@@ -7,8 +7,9 @@ extends Node
 ## exhibit they are hunted, outside one they wander the park in herds. Nothing
 ## holds a feeder back but the park-wide `CEILING`, so the herds are the
 ## player's to manage: switch feeders off, keep hunters, or shoot from the
-## helicopter. Adults that have been here `mature` days with `Stock.OTHERS` of
-## their kind about, one of them a grown male, have young (`birth`).
+## helicopter. A grown female that has been here `mature` days with a
+## grown male of her herd in sight has young (`birth`), and each lives
+## `Stock.life` days at most.
 ##
 ## This node steps every animal (those far from the camera in coarse steps)
 ## and draws them: one MultiMesh per kind (`shaders/livestock.gdshader` swings
@@ -46,6 +47,8 @@ var _grid_t := 0.0
 var _bands := 0               # herd numbers given out so far (saved)
 var _members := {}            # the same key -> Array[Stock], that herd
 var _grounds := {}            # Vector3i(kind index, region, band) -> the ground that herd grazes
+var starved := 0              # starved since then
+var aged := 0                 # died of old age since the park was loaded
 var splits := 0               # herds that have parted since the park was loaded
 var _hunts: Array[Vector3] = []   # where a hunter after livestock is, this moment
 var _hunt_t := 0.0
@@ -485,7 +488,12 @@ func birth(mother: Stock) -> int:
 
 ## One has been killed: the herd about it bolts.
 func died(a: Stock) -> void:
+	if a.cause == "died of old age":
+		aged += 1
+		return
 	if a.cause == "starved" or a.cause == "died of thirst":
+		if a.cause == "starved":
+			starved += 1
 		# Nothing to run from; the player is told once a day.
 		if _lost_day != Game.day:
 			_lost_day = Game.day

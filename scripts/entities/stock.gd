@@ -19,6 +19,7 @@ const KINDS := {
 		"litter": [1, 2],
 		"spread": 9.0,        # metres from the herd's middle it is content to be
 		"split": 16,          # a herd this big parts in two (Matt, 2026-12-09)
+		"life": [12.0, 18.0],  # days in the park it lives, if nothing kills it first
 		"alarm": 18.0,        # metres at which a hunt sets it running
 		"hill": 1.0,          # new ground: goats climb, pigs keep to the hollows
 		"eat": 0.75,          # pasture it takes for a full stomach (1 = all a patch grows)
@@ -32,6 +33,7 @@ const KINDS := {
 		"litter": [2, 4],
 		"spread": 5.5,
 		"split": 10,
+		"life": [10.0, 15.0],
 		"alarm": 12.0,
 		"hill": -1.0,
 		"eat": 1.1,
@@ -40,7 +42,6 @@ const KINDS := {
 }
 const SPOIL_DAYS := 0.5       # how long a carcass lies
 const YOUNG_SIZE := 0.45      # a newborn's size beside an adult's
-const OTHERS := 3             # others of its kind nearby before it breeds
 const HUNGER_DAYS := 1.5      # an empty stomach after this long without grazing
 const THIRST_DAYS := 1.0      # and parched after this long without water
 const MEAL_DAYS := 0.25       # head down on good grass this long fills it
@@ -74,6 +75,7 @@ var health := 1.0
 var meat := 45.0
 var cause := ""               # what killed it
 var herd := 1                 # itself and those of its herd nearby
+var life := 12.0              # days in the park it will live (saved)
 var band := 0                 # the herd it belongs to (0: none yet; `Livestock._band`)
 var mates := false            # an adult of the other sex among them
 var breed_t := 0.0            # days in a herd since her last young
@@ -120,6 +122,7 @@ func setup(k: String, c: Vector2i, from: Building, rng: RandomNumberGenerator) -
 	position.y = Game.map.road_y(position.x, position.z)
 	heading = rng.randf() * TAU
 	rotation.y = heading
+	life = rng.randf_range(float(data["life"][0]), float(data["life"][1]))
 	_side = 1.0 if rng.randf() < 0.5 else -1.0
 	_think = rng.randf() * 0.5
 	_wait = rng.randf_range(1.0, 4.0)
@@ -177,8 +180,6 @@ func breeding_note() -> String:
 	if not adult():
 		var left := float(data["mature"]) - age
 		return "Too young to breed: about %s more." % _days(maxf(left, (1.0 - growth) * float(data["mature"])))
-	if herd - 1 < OTHERS:
-		return "Will not breed: she needs at least %d others of her kind nearby (%d now)." % [OTHERS, herd - 1]
 	if not mates:
 		return "Will not breed: no grown male in her herd."
 	if hunger > BREED_NEED or thirst > BREED_NEED:
@@ -262,6 +263,9 @@ func _decide(dt: float) -> void:
 	region = map.region_of(here)
 	var days := dt / Game.DAY_LENGTH
 	age += days
+	if age >= life:
+		_perish("died of old age")
+		return
 	if growth < 1.0:
 		growth = minf(1.0, growth + days / float(data["mature"]))
 		meat = full_meat()
@@ -318,7 +322,7 @@ func _decide(dt: float) -> void:
 			lead = o
 	centre /= float(herd)
 	_centre = centre
-	if not male and adult() and herd - 1 >= OTHERS and mates and hunger <= BREED_NEED and thirst <= BREED_NEED:
+	if not male and adult() and mates and hunger <= BREED_NEED and thirst <= BREED_NEED:
 		breed_t += days
 		if breed_t >= float(data["breed"]):
 			breed_t = 0.0
@@ -714,7 +718,7 @@ func to_row() -> Array:
 	return [kind, snappedf(position.x, 0.01), snappedf(position.z, 0.01), snappedf(heading, 0.01), int(male), int(born),
 		snappedf(age, 0.001), snappedf(growth, 0.001), snappedf(health, 0.001), snappedf(breed_t, 0.001), number,
 		snappedf(_anchor.x, 0.1) if _anchor != Vector3.INF else -1.0, snappedf(_anchor.z, 0.1) if _anchor != Vector3.INF else -1.0,
-		snappedf(hunger, 0.001), snappedf(thirst, 0.001), band]
+		snappedf(hunger, 0.001), snappedf(thirst, 0.001), band, snappedf(life, 0.01)]
 
 
 func from_row(row: Array) -> void:
@@ -738,5 +742,11 @@ func from_row(row: Array) -> void:
 		thirst = float(row[14])
 	if row.size() > 15:
 		band = int(row[15])
+	if row.size() > 16:
+		life = float(row[16])
+	else:
+		# An older save: a life of its kind's length, by its number.
+		var span: Array = data["life"]
+		life = maxf(age + 1.0, lerpf(float(span[0]), float(span[1]), fmod(float(int(row[10])) * 0.618, 1.0)))
 	meat = full_meat()
 	display_name = "%s %d" % [data["name"], number]

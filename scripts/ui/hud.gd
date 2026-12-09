@@ -1344,7 +1344,7 @@ func _fill_stock(body: VBoxContainer, a: Stock) -> void:
 			_text(body, "The ground here is eaten bare.", WARN)
 	var days := maxi(0, floori(a.age))
 	_text(body, "%s in the park. %s" % ["Less than a day" if days == 0 else "%d day%s" % [days, "" if days == 1 else "s"],
-		"Full grown." if a.growth >= 1.0 else "%d%% grown." % int(a.growth * 100.0)], DIM)
+		"Old." if a.age > a.life - 1.5 else ("Full grown." if a.growth >= 1.0 else "%d%% grown." % int(a.growth * 100.0))], DIM)
 	var kin: String = a.data["plural"]
 	_text(body, "Alone: no other %s nearby." % kin if a.herd <= 1 else "In a herd of %s %s." % ["%d or more" % a.herd if a.herd > Stock.HERD_SEEN else str(a.herd), kin], DIM)
 	var note := a.breeding_note()

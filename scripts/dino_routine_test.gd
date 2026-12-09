@@ -556,6 +556,31 @@ func _check_herds(feeder: Building) -> void:
 	print("STOCKTEST split: %d and %d, %.0f m apart" % [int(halves.values()[0]), int(halves.values().max() if halves.size() < 2 else halves.values()[1]), gap])
 	for g in stock.animals.duplicate():
 		g.remove()
+	# Lives (Matt, 2026-12-09): a pair is enough to breed, each dies of old
+	# age in its time.
+	var nanny := stock.release(feeder, ground, "goat")
+	var billy := stock.release(feeder, ground + Vector2i(1, 0), "goat")
+	nanny.male = false
+	billy.male = true
+	nanny.life = 99.0
+	billy.life = 99.0
+	nanny.age = 4.0
+	billy.age = 4.0
+	nanny.breed_t = float(nanny.data["breed"]) - 0.01
+	var before_kids := stock.born
+	_run_stock(12.0)
+	_check(stock.born > before_kids, "a pair is enough to breed (%d born)" % (stock.born - before_kids))
+	billy.life = billy.age + 0.004
+	_run_stock(4.0)
+	_check(billy.dead and billy.cause == "died of old age" and not nanny.dead, "an animal dies of old age when its time is up (%s)" % billy.cause)
+	var span: Array = Stock.KINDS["goat"]["life"]
+	var fresh := stock.release(feeder, ground, "goat")
+	_check(fresh.life >= float(span[0]) and fresh.life <= float(span[1]), "and each is given a life of its kind's length (%.1f days)" % fresh.life)
+	for g in stock.animals.duplicate():
+		g.remove()
+	print("STOCKTEST lives: %d born to a pair" % (stock.born - before_kids))
+	for g in stock.animals.duplicate():
+		g.remove()
 	# A feeder in an exhibit pauses itself at enough and starts again when few are left.
 	var cell := stock._release_cell(feeder)
 	var lim := stock.limits(feeder)
@@ -1063,3 +1088,64 @@ func _check_owner_swims() -> void:
 	_check(worst <= Player.SWIM_DEPTH + 0.01, "afloat, never under (%.2f m)" % worst)
 	_check(not map.is_water(map.world_to_cell(p)) and not pl.swimming, "and walks out on the far bank")
 	print("SWIMTEST waded %s, swam %s, deepest %.2f m" % [waded, swam, worst])
+
+
+## `--stockrun=DAYS[,GOATS,PIGS]`: wild goats and pigs left to themselves in
+## the open country for that many days, nothing hunting them: a line a day of
+## how many live, were born and died of what, to tune their lives by.
+static func wild_run(arg: String) -> void:
+	var parts := arg.split(",")
+	var days := maxi(int(parts[0]), 1)
+	var n_goats := int(parts[1]) if parts.size() > 1 else 6
+	var n_pigs := int(parts[2]) if parts.size() > 2 else 6
+	var stock := Game.livestock
+	var map := Game.map
+	for a in stock.animals.duplicate():
+		a.remove()
+	for b in Game.buildings:
+		if Livestock.is_feeder(b):
+			b.feeder_on = false
+	var open_land: int = map.region_largest
+	var start := ParkMap.NO_CELL
+	for r in range(6, map.n / 2, 3):
+		for k in 16:
+			var c := Vector2i(map.n / 2, map.n / 2) + Vector2i(roundi(cos(k * TAU / 16.0) * r), roundi(sin(k * TAU / 16.0) * r))
+			if map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == open_land and map.building_at(c) == null:
+				start = c
+				break
+		if start != ParkMap.NO_CELL:
+			break
+	if start == ParkMap.NO_CELL:
+		print("STOCKRUN no open ground")
+		return
+	for i in n_goats:
+		stock.release(null, start + Vector2i(i % 3, i / 3), "goat").male = i % 2 == 0
+	for i in n_pigs:
+		stock.release(null, start + Vector2i(i % 3, i / 3), "pig").male = i % 2 == 0
+	print("STOCKRUN %d goats and %d pigs at (%d, %d), map %d cells, %d days" % [n_goats, n_pigs, start.x, start.y, map.n, days])
+	var born0 := 0
+	var aged0 := 0
+	var starved0 := 0
+	var t0 := Time.get_ticks_msec()
+	for day in days:
+		for i in int(Game.DAY_LENGTH / 0.05):
+			Game.day_time = float(i) * 0.05 / Game.DAY_LENGTH
+			stock._step(0.05)
+		Game.day += 1
+		var herds := {}
+		var hungry := 0
+		for a in stock.animals:
+			if a.dead:
+				continue
+			herds[stock._band_key(a)] = true
+			if a.hunger > 0.7:
+				hungry += 1
+		var bare := 0
+		for key: Vector2i in stock._pasture:
+			if stock.pasture(key * Livestock.PATCH) < 0.3:
+				bare += 1
+		print("STOCKRUN day %3d: %4d goats %4d pigs, %3d herds, born %3d, old age %3d, starved %3d, hungry %3d, bare patches %d" % [day + 1, stock.count("goat"), stock.count("pig"), herds.size(), stock.born - born0, stock.aged - aged0, stock.starved - starved0, hungry, bare])
+		born0 = stock.born
+		aged0 = stock.aged
+		starved0 = stock.starved
+	print("STOCKRUN took %d s" % ((Time.get_ticks_msec() - t0) / 1000))
