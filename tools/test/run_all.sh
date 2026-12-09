@@ -38,6 +38,7 @@ savetest     | --demo --savetest=3000
 brushtest    | --demo --brushtest
 speechtest   | --demo --speechtest
 fencetest    | --demo --fencetest
+containtest  | --demo --containtest
 roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest
 bustest      | --demo --bustest

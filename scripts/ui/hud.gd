@@ -1224,14 +1224,18 @@ func _fill_fence(body: VBoxContainer, f: FencePart) -> void:
 	var exhibits := f.exhibits()
 	if not f.standing():
 		_text(body, "While it is down, the area behind it is open.", BAD)
-	elif sides[0] == sides[1]:
-		_text(body, "Incomplete: the ground is open on both sides, so animals can walk round it. Close the gap to make an exhibit.", WARN)
-	elif exhibits.is_empty():
-		_text(body, "Separates two open areas: it does not close off an exhibit.", DIM)
 	elif exhibits.size() == 2:
 		_text(body, "Divides two exhibits: it is part of both fences.", GOOD)
-	else:
+	elif exhibits.size() == 1:
 		_text(body, "Part of an exhibit's fence.", GOOD)
+	elif not f.on_ground():
+		# In water or with a building across it: no animal can stand beside
+		# it, so it is not a gap (it used to read as "Incomplete").
+		_text(body, "Stands in water or against a building, where no animal can walk: it does not close off an exhibit by itself.", DIM)
+	elif sides[0] == sides[1]:
+		_text(body, "Incomplete: the ground is open on both sides, so animals can walk round it. Close the gap to make an exhibit.", WARN)
+	else:
+		_text(body, "Separates two open areas: it does not close off an exhibit.", DIM)
 	for r in exhibits:
 		_fence_exhibit(body, r)
 	# The line of fence as a whole.

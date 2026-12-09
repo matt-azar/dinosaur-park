@@ -1228,12 +1228,31 @@ func can_step_ortho(a: Vector2i, b: Vector2i) -> bool:
 
 ## Whether a dinosaur may step from `a` to the neighbouring cell `b`.
 ## Diagonal steps need both side routes open, so nothing squeezes past a fence corner.
+## Only for neighbours: cells further apart are never one step (a fence
+## between them would not be seen), so anything that moves must go cell by cell.
 func can_step(a: Vector2i, b: Vector2i) -> bool:
+	if absi(a.x - b.x) > 1 or absi(a.y - b.y) > 1:
+		return false
 	if a.x == b.x or a.y == b.y:
 		return can_step_ortho(a, b)
 	var c1 := Vector2i(b.x, a.y)
 	var c2 := Vector2i(a.x, b.y)
 	return can_step_ortho(a, c1) and can_step_ortho(c1, b) and can_step_ortho(a, c2) and can_step_ortho(c2, b)
+
+
+## Whether a fence stands between two cells, whatever the ground is: for
+## neighbours the section between them (any of the four round the shared
+## corner for a diagonal), and always for cells further apart, which no
+## single step may join.
+func fenced(a: Vector2i, b: Vector2i) -> bool:
+	var d := (b - a).abs()
+	if d.x > 1 or d.y > 1:
+		return true
+	if d.x + d.y == 1:
+		return fence_between(a, b) > 0.0
+	var c1 := Vector2i(b.x, a.y)
+	var c2 := Vector2i(a.x, b.y)
+	return fence_between(a, c1) > 0.0 or fence_between(c1, b) > 0.0 or fence_between(a, c2) > 0.0 or fence_between(c2, b) > 0.0
 
 
 func _neighbourhood(cells: Array[Vector2i]) -> Array[Vector2i]:

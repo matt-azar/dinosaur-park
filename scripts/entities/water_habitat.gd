@@ -31,7 +31,10 @@ var path: Array[Vector2i] = []
 var bank := ParkMap.NO_CELL
 var cooldown := 0.0
 var _float := -1.0
-var _home := -1          # the exhibit a wader went in from
+## A cell of the exhibit a wader went in from (the bank). The exhibit is
+## looked up from it each time: region numbers change whenever a fence, a
+## building or the ground changes anywhere in the park.
+var _home_cell := ParkMap.NO_CELL
 var _legs := 0
 
 
@@ -315,7 +318,7 @@ func _start_wade(d: Dinosaur) -> bool:
 		path.clear()
 		return false
 	mode = "wade"
-	_home = r
+	_home_cell = best
 	_legs = randi_range(0, 2)
 	trip_version = map.graph_version
 	d.state = Dinosaur.State.TO_SWIM
@@ -327,6 +330,7 @@ func _start_wade(d: Dinosaur) -> bool:
 func _wade_out(d: Dinosaur, from: Vector2i, far: bool) -> void:
 	var map := Game.map
 	path.clear()
+	var home := home_region()
 	for pass_no in 2:
 		var prev := _wade_flood(from, d.wade_depth() if pass_no == 0 else INF, 40)
 		var exits: Array[Vector2i] = []
@@ -336,7 +340,7 @@ func _wade_out(d: Dinosaur, from: Vector2i, far: bool) -> void:
 				var next := c + dir
 				if via.has(next) or map.fence_between(c, next) > 0.0 or not map.is_walkable(next) or map.is_bridge(next):
 					continue
-				if map.region_of(next) == _home or (pass_no == 1 and _home < 0):
+				if map.region_of(next) == home or (pass_no == 1 and home < 0):
 					via[next] = c
 					exits.append(next)
 		if exits.is_empty():
@@ -356,6 +360,11 @@ func _wade_out(d: Dinosaur, from: Vector2i, far: bool) -> void:
 		bank = out
 		return
 	_find_exit(from)
+
+
+## The exhibit a wader belongs to now, or -1.
+func home_region() -> int:
+	return Game.map.region_of(_home_cell) if _home_cell != ParkMap.NO_CELL else -1
 
 
 func _step_wade(d: Dinosaur, dt: float) -> void:

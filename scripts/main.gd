@@ -42,6 +42,8 @@ extends Node3D
 ##   --walk[=first]      start in walk mode (third or first person), at the --cam target
 ##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
 ##   --busfit[=watch]    (with --load) puts a Bus Stop near each Bus Depot where one fits (watch: doesn't), then reports bus use
+##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
+##   --regioncheck[=X0,Z0,X1,Z1]  with --load: exhibits, where each animal is, fence sections with no ground beside them, a text map
 ##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
 ##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views
 ##   --interiortest      with --buildings: every building's room, staff and door (see Interior)
@@ -1913,6 +1915,8 @@ func _ready() -> void:
 					break
 	if _args.has("dinotest"):
 		add_child(DinoRoutineTest.new())
+	if _args.has("containtest"):
+		add_child(ContainTest.new())
 	# The giant (scripts/entities/titan.gd): --titan brings it at once,
 	# --titantest (scripts/titan_test.gd) watches a whole visit.
 	if _args.has("titantest"):
@@ -2154,6 +2158,8 @@ func _process(delta: float) -> void:
 		_grass_test()
 	if _args.has("fenceinspect") and _frame == 20:
 		_fence_inspect_test()
+	if _args.has("regioncheck") and _frame == 20:
+		ContainTest.report(String(_args["regioncheck"]))
 	if _args.has("swim") and _frame == 14 and Game.player != null:
 		# To look at: the walking owner starts out in the nearest deep water.
 		var here := map.world_to_cell(Game.player.position)
@@ -3527,3 +3533,4 @@ func _report_day(day: int) -> void:
 			print("  -%.1f %s" % [a[0], a[1]])
 		for t: Array in s["thoughts"]:
 			print("  %3d%% %s" % [int(float(t[1]) * 100.0), Game.thought_text(t[0])])
+
