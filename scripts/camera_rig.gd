@@ -50,6 +50,7 @@ var _raise := 0.0   # extra tilt to see the helicopter over what stands behind i
 var _orbit_target := Vector3.ZERO
 ## Third person indoors with no room for the camera behind the owner: his own view, and his figure hidden.
 var close_view := false
+var _slope := 0.0          # the tilt of the view on a closed stair
 var _far_outside := -1.0   # the camera's reach before the owner went indoors
 
 const DRAG_START := 6.0
@@ -84,6 +85,12 @@ func set_view(new_yaw: float, new_pitch: float, new_distance := -1.0) -> void:
 
 
 func rotate_by(angle: float) -> void:
+	_want_yaw += angle
+
+
+## Turns the walk view at once (the owner's way went round a bend).
+func turn_by(angle: float) -> void:
+	yaw += angle
 	_want_yaw += angle
 
 
@@ -299,7 +306,9 @@ func _walk_process() -> void:
 	_mount = mount
 	var inside := _at_eye()
 	var room := player.inside
-	camera.near = 0.1 if inside or room != null else 0.3
+	# In a tunnel there is no room behind him: his own view.
+	var shut := not inside and player.enclosed()
+	camera.near = 0.1 if inside or shut or room != null else 0.3
 	# In a building nothing of the park is drawn: the room is far below it.
 	if room != null:
 		if _far_outside < 0.0:
@@ -308,9 +317,11 @@ func _walk_process() -> void:
 	elif _far_outside > 0.0:
 		camera.far = _far_outside
 		_far_outside = -1.0
-	if inside:
+	if inside or shut:
 		camera.position = player.eye()
-		camera.rotation = Vector3(_walk_pitch, yaw, 0)
+		# Down a stair he looks down it, up one up it.
+		_slope = lerpf(_slope, player.way_pitch() * 0.75 if shut else 0.0, minf(1.0, get_process_delta_time() * 5.0))
+		camera.rotation = Vector3(-_walk_pitch + 0.15 + _slope if shut else _walk_pitch, yaw, 0)
 		return
 	if room != null:
 		# Behind the owner as far as the walls and ceiling allow.
@@ -334,6 +345,9 @@ func _walk_process() -> void:
 		head = mount.global_position + Vector3(0, 2.2 if flying else 1.9, 0)
 		target = mount.global_position
 	var reach := _walk_dist * (3.2 if flying else (1.9 if at_wheel else 1.0))
+	if player.on_way():
+		# Close behind him on stairs: from further back the flights and landings are in the way.
+		reach = minf(reach, 2.2)
 	var map := Game.map
 	var aloft := flying and head.y > map.ground_y(head.x, head.z) + 6.0
 	# The helicopter low down or on its pad: a tree or a building behind does

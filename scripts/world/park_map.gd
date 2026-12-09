@@ -2212,7 +2212,7 @@ func _cell_surface(x: int, z: int) -> int:
 	if track[i] == 1:
 		return Terrain.SURFACE_TRACK
 	if bld[i] != null:
-		return Terrain.SURFACE_WORN
+		return Terrain.SURFACE_HOLE if (bld[i] as Building).opens_ground(Vector2i(x, z)) else Terrain.SURFACE_WORN
 	if tree[i] == 1 and water[i] == 0:
 		return Terrain.SURFACE_TREES
 	return Terrain.SURFACE_NONE

@@ -10,6 +10,8 @@ render_mode cull_back;
 
 // Eye-level interiors use display-space vertex albedo on Compatibility.
 uniform bool interior = false;
+// Under the ground: lit by its lamps, not by the sky (Looks.underground).
+uniform bool lamp_lit = false;
 uniform bool architecture = false;
 uniform sampler2DArray surface_tex : filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
@@ -101,6 +103,9 @@ void fragment() {
 	vec3 ambient = hemi(n);
 	if (interior && OUTPUT_IS_SRGB) {
 		ambient = sqrt(ambient);
+	}
+	if (lamp_lit) {
+		ambient = vec3(0.86, 0.80, 0.68) * (0.80 + 0.14 * n.y);
 	}
 	EMISSION = ALBEDO * ambient + glow * cloud_factor(wpos.xz);
 	ROUGHNESS = rough;

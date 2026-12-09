@@ -95,6 +95,14 @@ var _deck_t := 0.0       # until they stroll to another place at the rail
 var _deck_n := 0
 var _deck_yaw := 0.0     # which way they look from their place
 var _platform: Building = null   # the Viewing Platform the party has climbed to watch from
+## Game-seconds the party's walk up the stairs or through the tunnel takes,
+## each way (simulated: the stay is that much longer at both ends, and the
+## view counts only between them); what is drawn follows it (`_present_deck`).
+var _deck_walk := 0.0
+var _deck_el := 0.0      # drawing: seconds since they set off up
+const WAY_SPEED := 1.25  # metres a second on stairs and in tunnels
+const WAY_LONGEST := 30.0    # they hurry through a longer tunnel than this takes
+const WAY_LAG := 0.6     # seconds between one of a party and the next
 ## Colours: Person palette indices (shirt, trousers, skin, hair).
 var look: Vector4i:
 	get: return profile.look
@@ -472,9 +480,11 @@ func _deck_now() -> Deck:
 	return null
 
 
-## Drawn on a viewing deck: in at the stair head (or the dome's hatch), across
-## to a place at the rail, now and then on to another, and back to the stairs
-## just before the party leaves. Like `_present`, nothing here feeds back.
+## Drawn on the way to a viewing deck and on it: up the stairs (or down into
+## the tunnel and along it) one behind the other, across to a place at the
+## rail, now and then on to another, and back the same way in time to be at
+## the foot when the party leaves. Like `_present`, nothing here feeds back:
+## the times are the simulation's (`_deck_walk`, the leader's `_wait`).
 func _present_deck(deck: Deck, dt: float) -> void:
 	var lead := party.leader if is_follower() else self
 	if on_deck != deck:
@@ -484,17 +494,42 @@ func _present_deck(deck: Deck, dt: float) -> void:
 		_deck_spot = deck.claim(self)
 		_deck_n = get_instance_id() % 9973
 		_deck_t = 5.0 + float(_deck_n % 70) * 0.1
-		draw_pos = deck.entry()
+		_deck_el = 0.0
 		_deck_yaw = deck.look(_deck_spot)
-		draw_yaw = _deck_yaw
 		if deck.kind == "platform":
 			_deck_t = 0.0
+		if not _drawn:
+			draw_pos = position
+			draw_yaw = rotation.y
 		_drawn = true
-		_pace = 0.0
-		stride = 0.0
-	var leaving := lead._wait < (1.2 if deck.kind == "platform" else 3.0)
-	var goal := deck.entry() if leaving else deck.spot(_deck_spot, _deck_n)
-	if deck.kind == "platform":
+	_deck_el += dt
+	var way: Way = deck.way if deck.kind == "platform" else Deck.way_of(lead._goal_building)
+	var size := 1
+	var place := 0
+	if party != null:
+		size = party.members.size()
+		place = maxi(0, party.members.find(self))
+	var lags := WAY_LAG * (size - 1)
+	var walk := maxf(0.1, lead._deck_walk - lags)        # one person's time on the way
+	var up := _deck_el - WAY_LAG * place                 # seconds since this one set off
+	var left := lead._wait - WAY_LAG * (size - 1 - place)    # seconds until this one is down
+	var goal := Vector3.ZERO
+	var on_way := false
+	var leaving := false
+	if way != null and lead._deck_walk > 0.0 and left < walk:
+		on_way = true
+		leaving = true
+		goal = way.at(way.length * clampf(left / walk, 0.0, 1.0))
+	elif way != null and lead._deck_walk > 0.0 and up < walk:
+		on_way = true
+		goal = way.at(way.length * clampf(up / walk, 0.0, 1.0))
+	else:
+		leaving = left < walk + (1.2 if deck.kind == "platform" else 3.0)
+		goal = deck.entry() if leaving else deck.spot(_deck_spot, _deck_n)
+		goal.y = deck.floor_y()
+	if on_way:
+		pass
+	elif deck.kind == "platform":
 		# Too small to stroll on: they turn to the nearest animal instead.
 		_deck_t -= dt
 		if _deck_t <= 0.0:
@@ -514,24 +549,25 @@ func _present_deck(deck: Deck, dt: float) -> void:
 			if _deck_n % 3 != 0:
 				_deck_spot = deck.move(self, _deck_n)
 				_deck_yaw = deck.look(_deck_spot)
-	var to := Vector2(goal.x - draw_pos.x, goal.z - draw_pos.z)
+	var to := goal - draw_pos
 	var gap := to.length()
-	var dist := minf(gap, minf(1.0 * scale_factor, gap * 3.0 + 0.15) * dt)
+	# On the way the goal itself moves at walking pace: they keep up with it.
+	var speed := (2.2 if on_way else minf(1.0, gap * 3.0 + 0.15)) * scale_factor
+	var dist := minf(gap, speed * dt)
 	if gap > 0.02:
-		draw_pos.x += to.x / gap * dist
-		draw_pos.z += to.y / gap * dist
+		draw_pos += to / gap * dist
 	else:
 		dist = 0.0
-	draw_pos.y = deck.floor_y()
-	_pace = lerpf(_pace, dist / dt, 1.0 - exp(-dt * 8.0))
+	_pace = lerpf(_pace, dist / maxf(dt, 0.0001), 1.0 - exp(-dt * 8.0))
 	var pace := _pace / scale_factor
 	if pace < 0.1:
 		stride = move_toward(stride, 0.0, dt * 2.5)
-		if not leaving:
+		if not leaving and not on_way:
 			draw_yaw = lerp_angle(draw_yaw, _deck_yaw, 1.0 - exp(-dt * 4.0))
 	else:
-		stride = move_toward(stride, Gait.swing(pace) * (0.86 if age_group == "Senior" else 1.0), dt * 2.5)
-		draw_yaw = lerp_angle(draw_yaw, atan2(to.x, to.y), 1.0 - exp(-dt * 9.0))
+		stride = move_toward(stride, Gait.swing(minf(pace, 1.3)) * (0.86 if age_group == "Senior" else 1.0), dt * 2.5)
+		if Vector2(to.x, to.z).length() > 0.03:
+			draw_yaw = lerp_angle(draw_yaw, atan2(to.x, to.z), 1.0 - exp(-dt * 9.0))
 	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
 	walk_phase = _phase
 
@@ -642,8 +678,10 @@ func _think(tdt: float) -> void:
 	var view_bonus := 0.0
 	var at: Building = party.leader._goal_building if follower else _goal_building
 	if state == S.USE and is_instance_valid(at) and at.data.has("view"):
+		var lead := party.leader if follower else self
 		var e := at.view_eye()
-		if e != Vector3.INF:
+		# Not from the stairs or the tunnel on the way there and back.
+		if e != Vector3.INF and lead._wait >= lead._deck_walk and lead.service_duration - lead._wait >= lead._deck_walk:
 			eye = e
 			view_range = float(at.data["view"]["range"])
 			view_bonus = float(at.data["view"]["bonus"])
@@ -960,6 +998,7 @@ func _finish_wait() -> void:
 	activity = ""
 	_goal_building = null
 	_platform = null
+	_deck_walk = 0.0
 	state = S.WALK
 	_choose_destination()
 
@@ -1582,7 +1621,8 @@ func _arrive() -> void:
 								_wait = 15.0
 								activity = "Touring the Fossil Museum"
 							"view":
-								_wait = float(b.data["view"]["time"])
+								_deck_walk = _way_time(Deck.way_of(b))
+								_wait = float(b.data["view"]["time"]) + _deck_walk * 2.0
 								# Up on the deck or down in the dome they are seen there (Deck).
 								hidden = Deck.of(b) == null
 								activity = "Down in the viewing dome" if kind == "dome_entrance" else "Up the viewing tower"
@@ -1604,6 +1644,13 @@ func _arrive() -> void:
 				_platform = _platform_here()
 
 
+## How long the party takes over a way, one way (0 with none).
+func _way_time(way: Way) -> float:
+	if way == null:
+		return 0.0
+	return minf(way.length / WAY_SPEED, WAY_LONGEST) + WAY_LAG * (party_size() - 1)
+
+
 ## The Viewing Platform beside the path cell they have stopped on, if the
 ## whole party fits on its landing.
 func _platform_here() -> Building:
@@ -1615,7 +1662,8 @@ func _platform_here() -> Building:
 			var deck := Deck.of(b)
 			if deck != null and deck.free_spots() >= party_size():
 				# A while longer than a glance from the path: they climbed up for it.
-				_wait += 4.0
+				_deck_walk = _way_time(deck.way)
+				_wait += 4.0 + _deck_walk * 2.0
 				return b
 	return null
 

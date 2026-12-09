@@ -39,19 +39,87 @@ static func _glaze(mb: MeshBuilder, panes: MeshBuilder) -> ArrayMesh:
 	return model
 
 
+## Adds an imported model without the triangles whose middle `cut` says to leave out.
+static func _add_art_cut(mb: MeshBuilder, key: String, cut: Callable) -> void:
+	var model := ParkArt.mesh(key)
+	var arrays: Array = model.surface_get_arrays(0).duplicate()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var full: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var distant: PackedInt32Array = model.get_meta("batch_lod", full)
+	arrays[Mesh.ARRAY_INDEX] = _kept(points, full, cut)
+	mb.add_textured(model.surface_get_material(0), arrays, Transform3D.IDENTITY, _kept(points, distant, cut), float(model.get_meta("lod_error", 0.0)))
+
+
+static func _kept(points: PackedVector3Array, indices: PackedInt32Array, cut: Callable) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for i in range(0, indices.size(), 3):
+		var a := points[indices[i]]
+		var b := points[indices[i + 1]]
+		var c := points[indices[i + 2]]
+		if not cut.call((a + b + c) / 3.0, a, b, c):
+			out.append(indices[i])
+			out.append(indices[i + 1])
+			out.append(indices[i + 2])
+	return out
+
+
+## A stair down a closed shaft, from `top` toward -Z to the tunnel's floor
+## (Way.SHAFT_*): steps, side walls and a ceiling that follows the steps but
+## never rises over `cap`. `open`: no ceiling where it would be over `cap`
+## (the stair comes up through a floor there).
+static func shaft(mb: MeshBuilder, top: Vector3, cap: float, open: bool, shade := 1.0, sink := -INF) -> void:
+	var rise := Way.shaft_rise(top)
+	var half := Way.SHAFT_HALF
+	var wall := Color(0.66, 0.64, 0.58) * shade
+	var step_col := Color(0.50, 0.49, 0.46) * shade
+	var liner := LINER * shade
+	mb.mat = Tex.S_CONCRETE
+	for k in Way.SHAFT_STEPS:
+		var z0 := top.z - k * Way.SHAFT_GOING
+		var z1 := z0 - Way.SHAFT_GOING
+		var y := top.y - (k + 1) * rise
+		mb.quad(Vector3(-half, y + rise, z0), Vector3(half, y + rise, z0), Vector3(half, y, z0), Vector3(-half, y, z0), step_col.darkened(0.2), Vector3.FORWARD)
+		mb.quad(Vector3(-half, y, z0), Vector3(half, y, z0), Vector3(half, y, z1), Vector3(-half, y, z1), step_col, Vector3.UP)
+		# `sink`: from there on (toward -Z) the ceiling stays under the ground.
+		var c0 := minf(y + rise + Way.SHAFT_HEAD, cap if z0 > sink else minf(cap, -0.05))
+		var c1 := minf(y + Way.SHAFT_HEAD, cap if z1 > sink else minf(cap, -0.05))
+		for sx: float in [-1.0, 1.0]:
+			mb.quad(Vector3(sx * half, y, z0), Vector3(sx * half, y, z1), Vector3(sx * half, c1, z1), Vector3(sx * half, c0, z0), wall, Vector3(-sx, 0, 0))
+		if not open or y + rise + Way.SHAFT_HEAD <= cap + 0.001:
+			mb.quad(Vector3(-half, c0, z0), Vector3(half, c0, z0), Vector3(half, c1, z1), Vector3(-half, c1, z1), liner, Vector3.DOWN)
+
+
 static func dome() -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var panes := MeshBuilder.new()
 	mb.add_art("viewing_dome", Transform3D.IDENTITY)
 	mb.mat = Tex.S_CONCRETE
-	mb.add_cylinder(Transform3D.IDENTITY, 2.72, 2.72, 0.15, 32, Color(0.55, 0.54, 0.50))
+	var floor_col := Color(0.55, 0.54, 0.50)
+	var top := Way.DOME_TOP
+	mb.add_cylinder(Transform3D.IDENTITY, 2.72, 2.72, top.y, 32, floor_col, false)
+	# The floor, with a slot where the stairs from the tunnel come up.
+	var slot_end := Way.dome_slot_z()
+	var half := Way.SHAFT_HALF
+	var disc := PackedVector2Array()
+	for i in 32:
+		disc.append(Vector2(cos(i * TAU / 32), sin(i * TAU / 32)) * 2.72)
+	for part: Rect2 in [Rect2(-3, top.z, 6, 3), Rect2(-3, -3, 6, 3 + slot_end), Rect2(-3, slot_end, 3 - half, top.z - slot_end), Rect2(half, slot_end, 3 - half, top.z - slot_end)]:
+		var box := PackedVector2Array([part.position, Vector2(part.end.x, part.position.y), part.end, Vector2(part.position.x, part.end.y)])
+		for poly: PackedVector2Array in Geometry2D.intersect_polygons(disc, box):
+			for i in range(1, poly.size() - 1):
+				mb.tri(Vector3(poly[0].x, top.y, poly[0].y), Vector3(poly[i].x, top.y, poly[i].y), Vector3(poly[i + 1].x, top.y, poly[i + 1].y), floor_col, Vector3.UP)
+	shaft(mb, top, top.y, true)
+	# Ground the dome's rim does not cover, over the foot of the stairs.
+	mb.mat = Tex.S_PLAIN
+	mb.quad(Vector3(-1.02, 0.02, -3.02), Vector3(1.02, 0.02, -3.02), Vector3(1.02, 0.02, -2.5), Vector3(-1.02, 0.02, -2.5), Color(0.27, 0.17, 0.10), Vector3.UP)
+	mb.mat = Tex.S_CONCRETE
 	# The cut stone curb has an inner face, coping and a continuous handrail.
 	var base := Vector3.UP * 0.88
 	# Inner face of the parapet.
 	for i in 32:
 		var a := Vector3(cos(i * TAU / 32), 0, sin(i * TAU / 32))
 		var b := Vector3(cos((i + 1) * TAU / 32), 0, sin((i + 1) * TAU / 32))
-		mb.quad(a * 2.61 + Vector3.UP * 0.15, b * 2.61 + Vector3.UP * 0.15,
+		mb.quad(a * 2.61 + Vector3.UP * top.y, b * 2.61 + Vector3.UP * top.y,
 			b * 2.61 + base, a * 2.61 + base, LINER, -a)
 	mb.add_ring(base, 2.60, 2.85, 32, FRAME)
 	mb.mat = Tex.S_METAL
@@ -74,23 +142,91 @@ static func dome() -> ArrayMesh:
 				mb.add_bar(p, q, 0.055, 0.055, FRAME)
 			if j in [0, 3, 6]:
 				mb.add_bar(p, base + Vector3.UP * (RISE * sin(t)) + b * (RADIUS * cos(t)), 0.04, 0.045, FRAME)
-	# Flush tunnel access cover, hinges, and a recessed pull.
-	_box(mb, Vector3(0, 0.16, -1.05), Vector3(0.90, 0.032, 1.12), FRAME)
-	_box(mb, Vector3(0, 0.18, -1.05), Vector3(0.83, 0.02, 1.05), SAGE)
-	_box(mb, Vector3(0.25, 0.195, -1.05), Vector3(0.045, 0.012, 0.13), RUBBER)
+	# A guard rail round the stairwell, open at the head of the stairs.
+	var g := half + 0.05
+	_deck_rail(mb, Vector3(-g, top.y, top.z), Vector3(-g, top.y, slot_end - 0.05), FRAME, 0.04)
+	_deck_rail(mb, Vector3(g, top.y, top.z), Vector3(g, top.y, slot_end - 0.05), FRAME, 0.04)
+	_deck_rail(mb, Vector3(-g, top.y, slot_end - 0.05), Vector3(g, top.y, slot_end - 0.05), FRAME, 0.04)
 	return _glaze(mb, panes)
 
 
-## Retain the imported stair structure and roof. Build the occupied landing
-## between them, with a walk-through opening at the head of the stairs.
-static func deck(tower: bool) -> ArrayMesh:
+## The Dome Entrance: the imported hut, and behind its door a closed stair
+## down to the tunnel (the door itself stays a dark panel people walk into).
+const HUT_FRONT := 1.06         # just inside the model's door
+static var _hut_inside: ArrayMesh
+const DOOR_HALF := 0.36
+const DOOR_TOP := 1.55
+
+
+static func hut() -> ArrayMesh:
 	var mb := MeshBuilder.new()
-	mb.add_art("viewing_tower" if tower else "viewing_platform", Transform3D.IDENTITY)
-	var hw := 2.33 if tower else 0.92
-	var hd := 2.34 if tower else 0.57
-	var zc := 0.0 if tower else -0.37
-	var floor_y := 8.56 if tower else 1.86
-	var eaves := 10.93 if tower else 3.79
+	var top := Way.HUT_TOP
+	var half := Way.SHAFT_HALF
+	var cap := Way.HUT_CEILING
+	# What stood inside makes way for the stairs, and the door's leaf (a flat
+	# panel between the jambs, whatever triangles the level of detail has) is taken out.
+	_add_art_cut(mb, "dome_entrance", func(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> bool:
+		if absf(p.x) < half + 0.12 and p.z < 0.85 and p.z > -1.25 and p.y < 1.9:
+			return true
+		if p.y < 0.165:
+			return false
+		for q: Vector3 in [a, b, c]:
+			if absf(q.x) > DOOR_HALF + 0.05 or q.z < 0.95 or q.z > 1.2 or q.y > 1.6:
+				return false
+		return true)
+	mb.mat = Tex.S_CONCRETE
+	var paving := Color(0.55, 0.54, 0.50)
+	var wall := Color(0.66, 0.64, 0.58)
+	var front := HUT_FRONT
+	# Ground round the hut's base (the ground itself is left out under it).
+	for strip: Rect2 in [Rect2(-1.03, -2.03, 0.13, 4.06), Rect2(0.90, -2.03, 0.13, 4.06), Rect2(-0.90, front, 1.80, 2.03 - front), Rect2(-0.90, -2.03, 1.80, 0.43)]:
+		mb.quad(Vector3(strip.position.x, 0.03, strip.position.y), Vector3(strip.end.x, 0.03, strip.position.y), Vector3(strip.end.x, 0.03, strip.end.y), Vector3(strip.position.x, 0.03, strip.end.y), paving, Vector3.UP)
+	var model := mb.commit()
+	model.surface_set_material(0, Looks.interior())
+	return model
+
+
+## What is behind a Dome Entrance's door: a step of floor, walls, a ceiling
+## and the stair down to the tunnel. Its own mesh (Building puts it on
+## Tunnel.LAYER), so that the sun does not light it through the roof.
+static func hut_inside() -> ArrayMesh:
+	if _hut_inside != null:
+		return _hut_inside
+	var mb := MeshBuilder.new()
+	var top := Way.HUT_TOP
+	var half := Way.SHAFT_HALF
+	var cap := Way.HUT_CEILING
+	var front := HUT_FRONT
+	var paving := Color(0.40, 0.39, 0.36)
+	var wall := Color(0.44, 0.42, 0.38)
+	mb.mat = Tex.S_CONCRETE
+	# Inside the door: a step of floor, walls, a ceiling, and the doorway.
+	mb.quad(Vector3(-half, top.y, top.z), Vector3(half, top.y, top.z), Vector3(half, top.y, front), Vector3(-half, top.y, front), paving, Vector3.UP)
+	mb.quad(Vector3(-half, cap, top.z), Vector3(half, cap, top.z), Vector3(half, cap, front), Vector3(-half, cap, front), LINER.darkened(0.35), Vector3.DOWN)
+	for sx: float in [-1.0, 1.0]:
+		mb.quad(Vector3(sx * half, top.y, top.z), Vector3(sx * half, top.y, front), Vector3(sx * half, cap, front), Vector3(sx * half, cap, top.z), wall, Vector3(-sx, 0, 0))
+		mb.quad(Vector3(sx * half, top.y, front), Vector3(sx * DOOR_HALF, top.y, front), Vector3(sx * DOOR_HALF, cap, front), Vector3(sx * half, cap, front), wall, Vector3.FORWARD)
+	mb.quad(Vector3(-DOOR_HALF, DOOR_TOP, front), Vector3(DOOR_HALF, DOOR_TOP, front), Vector3(DOOR_HALF, cap, front), Vector3(-DOOR_HALF, cap, front), wall, Vector3.FORWARD)
+	# Dim, so that the doorway reads as a way in; and under the back wall's footing.
+	shaft(mb, top, cap, false, 0.5, -1.12)
+	_hut_inside = mb.commit()
+	_hut_inside.surface_set_material(0, Looks.underground())
+	return _hut_inside
+
+
+## Retain the imported roof and frame. Build the occupied landing between
+## them: a platform's, at the head of its own stairs, or a tower's deck with
+## the stairs that climb to it inside the frame (Way.TOWER_*).
+static func deck(tower: bool) -> ArrayMesh:
+	if tower:
+		return _tower()
+	var mb := MeshBuilder.new()
+	mb.add_art("viewing_platform", Transform3D.IDENTITY)
+	var hw := 0.92
+	var hd := 0.57
+	var zc := -0.37
+	var floor_y := 1.86
+	var eaves := 3.79
 	var boards := Color(0.57, 0.49, 0.37)
 	var posts := Color(0.38, 0.34, 0.26)
 	mb.mat = Tex.S_WOOD
@@ -113,13 +249,75 @@ static func deck(tower: bool) -> ArrayMesh:
 	return model
 
 
-static func _deck_rail(mb: MeshBuilder, a: Vector3, b: Vector3, col: Color) -> void:
+static func _tower() -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	var floor_y := Way.TOWER_FLOOR
+	# The frame, the bracing and the roof are the model's; what stood inside
+	# the frame makes way for stairs that can be climbed.
+	_add_art_cut(mb, "viewing_tower", func(p: Vector3, _a: Vector3, _b: Vector3, _c: Vector3) -> bool:
+		return p.y > 0.2 and p.y < floor_y + 2.2 and absf(p.x) < 2.12 and absf(p.z) < 2.12)
+	var hw := 2.33
+	var hd := 2.34
+	var eaves := 10.93
+	var boards := Color(0.57, 0.49, 0.37)
+	var posts := Color(0.38, 0.34, 0.26)
+	var run := Way.TOWER_RUN
+	var edge := Way.TOWER_EDGE
+	mb.mat = Tex.S_WOOD
+	# The deck, open over the last flight and the landing it starts from.
+	for part: Rect2 in [Rect2(-hw, -hd, hw - run, hd * 2.0), Rect2(-run, -hd, hw + run, hd), Rect2(-run, 1.0, hw + run, hd - 1.0)]:
+		_box(mb, Vector3(part.get_center().x, floor_y - 0.105, part.get_center().y), Vector3(part.size.x + 0.05, 0.21, part.size.y + 0.05), boards)
+	var corners: Array[Vector3] = [Vector3(-hw, floor_y, -hd), Vector3(hw, floor_y, -hd), Vector3(hw, floor_y, hd), Vector3(-hw, floor_y, hd)]
+	for i in 4:
+		var a := corners[i]
+		var b := corners[(i + 1) % 4]
+		mb.add_bar(a, Vector3(a.x, eaves, a.z), 0.115, 0.115, posts)
+		mb.add_bar(Vector3(a.x, eaves, a.z), Vector3(b.x, eaves, b.z), 0.12, 0.13, posts)
+		_deck_rail(mb, a, b, posts)
+	_deck_rail(mb, Vector3(-run, floor_y, 0), Vector3(hw, floor_y, 0), posts)
+	_deck_rail(mb, Vector3(-run, floor_y, 1.0), Vector3(hw, floor_y, 1.0), posts)
+	# Four flights in two lanes, a landing at each end.
+	var rise := floor_y / Way.TOWER_FLIGHTS
+	var step := rise / Way.TOWER_STEPS
+	var going := run * 2.0 / Way.TOWER_STEPS
+	for f in Way.TOWER_FLIGHTS:
+		var east := f % 2 == 0
+		var z := -Way.TOWER_LANE if east else Way.TOWER_LANE
+		var sx := 1.0 if east else -1.0
+		var low := f * rise
+		for k in Way.TOWER_STEPS:
+			_box(mb, Vector3(sx * (-run + (k + 0.5) * going), low + (k + 1) * step - 0.025, z), Vector3(going + 0.03, 0.05, 0.94), boards)
+		for side: float in [-0.5, 0.5]:
+			var a := Vector3(-sx * run, low, z + side)
+			var b := Vector3(sx * run, low + rise, z + side)
+			mb.add_bar(a + Vector3.DOWN * 0.08, b + Vector3.DOWN * 0.08, 0.06, 0.2, posts)
+			mb.add_bar(a + Vector3.UP * 1.0, b + Vector3.UP * 1.0, 0.06, 0.06, posts)
+			for t: float in [0.0, 0.5, 1.0]:
+				var p := a.lerp(b, t)
+				mb.add_bar(p, p + Vector3.UP * 1.0, 0.06, 0.06, posts)
+		if f < Way.TOWER_FLIGHTS - 1:
+			# The landing at the top of this flight, on beams across the frame.
+			var h := low + rise
+			var x0 := sx * run
+			var x1 := sx * edge
+			_box(mb, Vector3((x0 + x1) * 0.5, h - 0.04, 0), Vector3(absf(x1 - x0), 0.08, 2.0), boards)
+			for x: float in [x0 + sx * 0.12, x1 - sx * 0.12]:
+				mb.add_bar(Vector3(x, h - 0.15, -hd), Vector3(x, h - 0.15, hd), 0.1, 0.14, posts)
+			_deck_rail(mb, Vector3(x1, h, -1.0), Vector3(x1, h, 1.0), posts)
+			_deck_rail(mb, Vector3(x0, h, -1.0), Vector3(x1, h, -1.0), posts)
+			_deck_rail(mb, Vector3(x0, h, 1.0), Vector3(x1, h, 1.0), posts)
+	var model := mb.commit()
+	model.surface_set_material(0, Looks.interior())
+	return model
+
+
+static func _deck_rail(mb: MeshBuilder, a: Vector3, b: Vector3, col: Color, thick := 0.07) -> void:
 	var spans := maxi(1, ceili(a.distance_to(b) / 1.35))
 	for i in range(spans + 1):
 		var p := a.lerp(b, float(i) / spans)
-		mb.add_bar(p, p + Vector3.UP * 0.97, 0.07, 0.07, col)
+		mb.add_bar(p, p + Vector3.UP * 0.97, thick, thick, col)
 	for h in [0.45, 0.97]:
-		mb.add_bar(a + Vector3.UP * h, b + Vector3.UP * h, 0.08, 0.07, col)
+		mb.add_bar(a + Vector3.UP * h, b + Vector3.UP * h, thick + 0.01, thick, col)
 
 
 static func vehicle(bus: bool) -> ArrayMesh:

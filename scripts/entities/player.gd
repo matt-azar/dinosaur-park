@@ -49,6 +49,12 @@ var inside: Interior = null       # the room they are in (busy "inside")
 ## to the guests up there, and go back down at the stairs (or the hatch).
 var deck: Deck = null
 var _deck_from := Vector3.ZERO    # where they stood before they went up
+## The stairs or tunnel to that deck while they are on them (see Way): they
+## walk along it, forward or back, `_way_s` metres from its foot.
+var _way: Way = null
+var _deck_door: Building = null   # the building they went in by (a dome has several entrances)
+var _way_s := 0.0
+var _way_dir := 1.0
 var heading := 0.0
 var moving := false
 ## R toggles running (Shift runs while held either way).
@@ -176,9 +182,13 @@ func _process(delta: float) -> void:
 		"deck":
 			if deck == null or not is_instance_valid(deck.building) or deck.building.is_queued_for_deletion():
 				leave_deck()
+			elif _way != null:
+				if rig.walking():
+					_walk_way(delta)
 			elif rig.walking():
 				_walk(delta)
 				position.y = deck.floor_y()
+				_way_from_floor()
 		"":
 			if rig.walking():
 				_walk(delta)
@@ -201,7 +211,7 @@ func _process(delta: float) -> void:
 		_gait.step(delta, _gait_rest, heading)
 	_phase = _gait.phase
 	_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride, _look))
-	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside")
+	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed()
 	var at_wheel := busy == "drive" and is_instance_valid(driving)
 	var show_seat := rig.mode == "third" and ((busy == "ride" and is_instance_valid(riding)) or at_wheel)
 	if show_seat:
@@ -507,7 +517,11 @@ func interact() -> void:
 		return
 	if busy == "deck":
 		if String(t.get("do", "")) == "leave":
-			leave_deck()
+			var w := _door_way()
+			if w != null:
+				take_way(w)
+			else:
+				leave_deck()
 			return
 		if obj == null:
 			return
@@ -750,19 +764,37 @@ func _go_up(eye_at: Vector3, line: String) -> void:
 	say("You", line)
 
 
-## Up the stairs of a platform or tower, or down the tunnel into a dome: they
-## stand on its deck and walk about it (busy "deck").
+## Up the stairs of a platform or tower, or in at a dome's entrance: they walk
+## the stairs or the tunnel (`_way`) and then its deck (busy "deck").
 func walk_deck(b: Building, line := "") -> void:
 	var d := Deck.of(b)
 	if d == null or busy != "":
 		return
 	deck = d
+	_deck_door = b
 	busy = "deck"
 	_deck_from = position
-	position = d.entry()
 	under_deck = false
-	# Facing out over the rail, an exhibit in view if one is near.
-	var aim := d.world(d.mid) - d.world(d.door)
+	if Game.selected != null:
+		Game.select(null)
+	_way = Deck.way_of(b)
+	if _way != null:
+		_way_s = 0.0
+		_way_dir = 1.0
+		position = _way.at(0.0)
+		heading = _way.yaw(0.0)
+		rig.face_direction(Vector3(sin(heading), 0, cos(heading)), 0.25 if rig.mode == "third" else 0.0)
+	else:
+		_on_floor()
+	if line != "":
+		say("You", line)
+
+
+## Off the stairs onto the deck: facing out over the rail, an exhibit in view if one is near.
+func _on_floor() -> void:
+	_way = null
+	position = deck.entry()
+	var aim := deck.world(deck.mid) - deck.world(deck.door)
 	var nearest := 70.0
 	for dino in Game.dinosaurs:
 		var offset := dino.position - position
@@ -771,28 +803,121 @@ func walk_deck(b: Building, line := "") -> void:
 			aim = offset
 	aim.y = 0.0
 	heading = atan2(aim.x, aim.z)
-	rig.face_direction(aim, 0.25 if rig.mode == "third" else -0.1)
-	if Game.selected != null:
-		Game.select(null)
-	if line != "":
-		say("You", line)
 
 
-## Back down (or up the tunnel) to where they came from.
+## On the stairs or in the tunnel: forward and back along it, whichever way
+## the keys point by the view; the view turns with the bends.
+func _walk_way(delta: float) -> void:
+	var input := Vector2.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		input.y += 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		input.y -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		input.x += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		input.x -= 1.0
+	if input == Vector2.ZERO:
+		return
+	move_way(input.normalized(), (RUN_SPEED * 0.7 if running() else WALK_SPEED) * delta)
+
+
+## A step of `dist` metres along the way, by `input` as in `move`.
+func move_way(input: Vector2, dist: float) -> void:
+	var yaw := rig.yaw
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var dir := (fwd.cross(Vector3.UP) * input.x + fwd * input.y).normalized()
+	var along := _way.yaw(_way_s)
+	var push := dir.dot(Vector3(sin(along), 0, cos(along)))
+	# Across the way the keys mean what they last meant.
+	if absf(push) > 0.3:
+		_way_dir = signf(push)
+	_way_s += _way_dir * dist
+	moving = true
+	if _way_s >= _way.length:
+		_on_floor()
+		return
+	if _way_s <= 0.0:
+		position = _way.at(0.0)
+		_deck_from = position
+		leave_deck()
+		return
+	position = _way.at(_way_s)
+	var now := _way.yaw(_way_s)
+	rig.turn_by(angle_difference(along, now))
+	heading = now if _way_dir > 0.0 else now + PI
+
+
+## The way they came up by (a dome has an entrance or several, each with its tunnel).
+func _door_way() -> Way:
+	if deck == null:
+		return null
+	return Deck.way_of(_deck_door) if is_instance_valid(_deck_door) else deck.way
+
+
+## Walking off the floor at the head of the stairs puts them back on the way.
+func _way_from_floor() -> void:
+	var w := _door_way()
+	var input := Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_W)) - float(Input.is_key_pressed(KEY_S)))
+	if w == null or input == Vector2.ZERO or position.distance_to(deck.entry()) > 0.5:
+		return
+	var fwd := Vector3(-sin(rig.yaw), 0, -cos(rig.yaw))
+	var dir := (fwd.cross(Vector3.UP) * input.x + fwd * input.y).normalized()
+	var back := w.yaw(w.length) + PI
+	if dir.dot(Vector3(sin(back), 0, cos(back))) > 0.6:
+		take_way(w)
+
+
+## Onto the stairs or into the tunnel from the deck, to go back.
+func take_way(w: Way) -> void:
+	_way = w
+	_way_s = w.length - 0.02
+	_way_dir = -1.0
+	position = w.at(_way_s)
+
+
+## In the tunnel or on its closed stairs, where there is no room for a view from behind.
+func enclosed() -> bool:
+	return busy == "deck" and _way != null and deck != null and deck.kind == "dome" and _way_s > 1.3
+
+
+## How steeply the way climbs where they are, the way they are going (radians, down negative).
+func way_pitch() -> float:
+	if _way == null:
+		return 0.0
+	var a := _way.at(_way_s - 0.4)
+	var b := _way.at(_way_s + 0.4)
+	return atan2(b.y - a.y, maxf(0.05, Vector2(b.x - a.x, b.z - a.z).length())) * _way_dir
+
+
+## On the stairs or in the tunnel (not yet on the deck).
+func on_way() -> bool:
+	return busy == "deck" and _way != null
+
+
+## Off the deck: at the foot of the stairs (or outside the dome's entrance),
+## at once if they did not walk back.
 func leave_deck() -> void:
+	var w := _door_way()
+	var foot := w.at(0.0) if w != null else _deck_from
 	deck = null
+	_way = null
+	_deck_door = null
 	if busy == "deck":
 		busy = ""
 	var map := Game.map
-	var out := map.world_to_cell(_deck_from)
+	var out := map.world_to_cell(foot)
 	if map.building_at(out) != null or not map.is_walkable(out):
 		out = map.nearest_walkable(out, 8)
-		_deck_from = map.cell_center(out) if out != ParkMap.NO_CELL else _deck_from
-	position = _deck_from
+		foot = map.cell_center(out) if out != ParkMap.NO_CELL else _deck_from
+	position = foot
 
 
-## On a deck E talks to the guest in front, or goes back down at the stairs.
+## On a deck E talks to the guest in front, or takes the stairs back at their head.
 func _deck_target() -> Dictionary:
+	if _way != null:
+		var where := "tunnel" if deck.kind == "dome" else "stairs"
+		return {"obj": null, "prompt": "W / S: along the %s" % where}
 	var fwd := Vector3(sin(heading), 0, cos(heading))
 	var best: Visitor = null
 	var best_d := 1.6
@@ -801,15 +926,15 @@ func _deck_target() -> Dictionary:
 			continue
 		var to := v.draw_pos - position
 		var d := Vector2(to.x, to.z).length()
-		if d < best_d and (d < 0.6 or Vector3(to.x, 0, to.z).normalized().dot(fwd) > 0.3):
+		if absf(v.draw_pos.y - position.y) < 1.0 and d < best_d and (d < 0.6 or Vector3(to.x, 0, to.z).normalized().dot(fwd) > 0.3):
 			best = v
 			best_d = d
-	var way := "back up the tunnel" if deck.kind == "dome" else "go back down"
+	var back := "down into the tunnel" if deck.kind == "dome" else "down the stairs"
 	if best != null:
 		return {"obj": best, "prompt": "E: talk to %s" % best.display_name}
 	if deck.at_door(position):
-		return {"obj": deck.building, "do": "leave", "prompt": "E: %s" % way}
-	return {"obj": null, "prompt": "The %s: E there to %s" % ["hatch in the floor" if deck.kind == "dome" else "stairs", way]}
+		return {"obj": deck.building, "do": "leave", "prompt": "E: %s" % back}
+	return {"obj": null, "prompt": "Walk to the stairs to go back %s" % ("up the tunnel" if deck.kind == "dome" else "down")}
 
 
 func _come_down() -> void:

@@ -568,6 +568,14 @@ func _view_test() -> void:
 				var dk := g.on_deck
 				if absf(g.draw_pos.y - dk.floor_y()) < 0.01 and dk.can_stand(g.draw_pos) and g.draw_pos.distance_to(dk.spot(g._deck_spot)) < 0.1:
 					s["stood"][dk.kind] = true
+				# On the way there they are on the stairs, or under the ground in the tunnel.
+				var wy := Deck.way_of(g._goal_building)
+				if wy != null:
+					var mid := wy.at(wy.length * 0.5)
+					if g.draw_pos.distance_to(mid) < 0.3 and absf(mid.y - map.ground_y(mid.x, mid.z)) > 2.0:
+						s["stood"][dk.kind + (" back" if s["stood"].has(dk.kind) else " way")] = true
+					if g._wait < 0.4 and g.draw_pos.distance_to(wy.at(0.0)) < 0.6:
+						s["stood"][dk.kind + " foot"] = true
 			for key: String in s["gain"]:
 				if g.thoughts.has("dome" if key.begins_with("Down") else "tower") and float(s["gain"][key][1]) < 0.0 and key == ("Down in the viewing dome" if g.thoughts.has("dome") else "Up the viewing tower"):
 					s["gain"][key][1] = g.excitement
@@ -575,11 +583,13 @@ func _view_test() -> void:
 		for key: String in s["gain"]:
 			if float(s["gain"][key][1]) >= 0.0:
 				done += 1
-		if done == 2 or _view_t > 200.0:
+		if done == 2 or _view_t > 400.0:
 			var ok: bool = s["built"] and s["linked"] and done == 2
 			var notes: Array[String] = []
-			var stood: bool = s["stood"].has("tower") and s["stood"].has("dome")
-			notes.append("guests seen on the tower deck %s, in the dome %s" % [s["stood"].has("tower"), s["stood"].has("dome")])
+			var stood := true
+			for key: String in ["tower", "dome", "tower way", "dome way", "tower back", "dome back", "tower foot", "dome foot"]:
+				stood = stood and s["stood"].has(key)
+			notes.append("guests seen (deck, way there, way back, back at the foot): tower %s %s %s %s, dome %s %s %s %s" % [s["stood"].has("tower"), s["stood"].has("tower way"), s["stood"].has("tower back"), s["stood"].has("tower foot"), s["stood"].has("dome"), s["stood"].has("dome way"), s["stood"].has("dome back"), s["stood"].has("dome foot")])
 			var walked := _deck_walk_check(s["tower"], s["door"], notes)
 			ok = ok and stood and walked
 			for key: String in s["gain"]:
@@ -630,7 +640,20 @@ func _decks_show() -> void:
 			rig.cycle_mode()
 			if parts.has("first"):
 				rig.cycle_mode()
-			Game.player.walk_deck(Game.test_state[parts[0]])
+			var pl := Game.player
+			pl.walk_deck(Game.test_state[parts[0]])
+			# `at=F`: that far along the stairs or tunnel; else on the deck.
+			var along := -1.0
+			for part in parts:
+				if part.begins_with("at="):
+					along = float(part.substr(3))
+			if along >= 0.0 and pl.on_way():
+				pl.move_way(Vector2(0, 1), 0.02)
+				for k in int(pl._way.length * along / 0.1):
+					pl.move_way(Vector2(0, 1), 0.1)
+			elif pl.on_way():
+				pl._on_floor()
+				rig.face_direction(Vector3(sin(pl.heading), 0, cos(pl.heading)), 0.25 if rig.mode == "third" else -0.1)
 			if _args.has("turn"):
 				rig.yaw += float(_args["turn"])
 
@@ -659,6 +682,16 @@ func _deck_walk_check(tower: Building, door: Building, notes: Array[String]) -> 
 			var near := pl._building_near()
 			good = near == b and pl._building_action(b) != ""
 			pl._use(b)
+			# Up the stairs, or down and along the tunnel, a step at a time.
+			var way := Deck.way_of(b)
+			good = good and way != null and pl.on_way() and pl.position.distance_to(way.at(0.0)) < 0.01
+			var far := 0.0
+			var steps := 0
+			while good and pl.on_way() and steps < 4000:
+				pl.move_way(Vector2(0, 1), 0.1)
+				steps += 1
+				far = maxf(far, absf(pl.position.y - from.y))
+			good = good and steps > int(way.length * 9.0) and far > (1.5 if deck.kind == "platform" else 2.4)
 			good = good and pl.busy == "deck" and pl.deck == deck and absf(pl.position.y - deck.floor_y()) < 0.01 and deck.can_stand(pl.position)
 			# Every way as far as it goes: never off the floor.
 			var reach := 0.0
@@ -673,8 +706,15 @@ func _deck_walk_check(tower: Building, door: Building, notes: Array[String]) -> 
 			var t := pl.target()
 			good = good and String(t.get("do", "")) == "leave"
 			pl.interact()
-			good = good and pl.busy == "" and pl.deck == null and pl.position.distance_to(from) < 0.1
-			notes.append("owner on the %s %s (reach %.1f m)" % [deck.kind, good, reach])
+			good = good and pl.on_way()
+			# Back the way he came, facing down it.
+			rig.yaw = way.yaw(way.length)
+			steps = 0
+			while good and pl.on_way() and steps < 4000:
+				pl.move_way(Vector2(0, 1), 0.1)
+				steps += 1
+			good = good and steps > int(way.length * 9.0) and pl.busy == "" and pl.deck == null and pl.position.distance_to(from) < 4.5 and pl.position.distance_to(way.at(0.0)) < 2.1 and map.building_at(map.world_to_cell(pl.position)) == null
+			notes.append("owner on the %s %s (way %.1f m, reach %.1f m)" % [deck.kind, good, way.length, reach])
 		else:
 			notes.append("no deck for %s" % (b.type if b != null else "a missing building"))
 		ok = ok and good
@@ -2111,6 +2151,7 @@ func _setup_environment() -> void:
 	we.environment = env
 	add_child(we)
 	sun = DirectionalLight3D.new()
+	sun.light_cull_mask = 0xFFFFF & ~Tunnel.LAYER   # not through the ground into a tunnel
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.shadow_blur = 1.2

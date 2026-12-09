@@ -74,6 +74,18 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 		server.position = spot.at
 		server.rotation.y = spot.yaw
 		mi.add_child(server)
+	if type == "dome_entrance":
+		# The tunnel to its dome (dug, and dug again, as domes come and go).
+		var tunnel := Tunnel.new()
+		tunnel.name = "Tunnel"
+		tunnel.entrance = self
+		add_child(tunnel)
+		var within := MeshInstance3D.new()
+		within.mesh = RideModels.hut_inside()
+		within.transform = mi.transform
+		within.layers = Tunnel.LAYER
+		within.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(within)
 	if can_break():
 		_broken_sign = MeshInstance3D.new()
 		_broken_sign.mesh = _warning_sign()
@@ -176,6 +188,20 @@ func cells() -> Array[Vector2i]:
 
 func center() -> Vector3:
 	return position + Vector3(size.x * Game.CELL * 0.5, 0, size.y * Game.CELL * 0.5)
+
+
+## Whether the ground is left out under this cell of the building: stairs go
+## down through it (a Dome Entrance's hut; a Viewing Dome's middle and the
+## cell its stairs run under).
+func opens_ground(c: Vector2i) -> bool:
+	match type:
+		"dome_entrance":
+			return true
+		"viewing_dome":
+			var back := Basis(Vector3.UP, rot * PI * 0.5) * Vector3.FORWARD
+			var mid := origin + Vector2i(1, 1)
+			return c == mid or c == mid + Vector2i(roundi(back.x), roundi(back.z))
+	return false
 
 
 ## The Viewing Dome a Dome Entrance leads to: the nearest within 30 tiles.
@@ -685,6 +711,8 @@ func _make_mesh() -> ArrayMesh:
 	if type == "entrance":
 		_m_welcome_center(mb, w, d)
 		return mb.commit()
+	if type == "dome_entrance":
+		return RideModels.hut()
 	if ART.has(type):
 		mb.add_art(ART[type], Transform3D.IDENTITY)
 		return mb.commit()
