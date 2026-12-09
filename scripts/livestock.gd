@@ -95,7 +95,9 @@ func _ready() -> void:
 		_sets[k] = mmi
 	var vm := MultiMesh.new()
 	vm.transform_format = MultiMesh.TRANSFORM_3D
-	vm.mesh = Effects.bird_mesh(Color(0.13, 0.11, 0.1, 1.0), Color(0.2, 0.17, 0.15, 0.0))
+	# The generated vulture (tools/environment/vulture.py); the code-built bird if it is missing.
+	var bird: ArrayMesh = load("res://assets/environment/vulture.res") if ResourceLoader.exists("res://assets/environment/vulture.res") else null
+	vm.mesh = bird if bird != null else Effects.bird_mesh(Color(0.13, 0.11, 0.1, 1.0), Color(0.2, 0.17, 0.15, 0.0))
 	vm.instance_count = VULTURES * 40
 	vm.visible_instance_count = 0
 	_vultures = MultiMeshInstance3D.new()
@@ -912,7 +914,7 @@ func _draw(step: float) -> void:
 				var rad := lerpf(9.0, 4.0, down) + j * 0.6
 				at += Vector3(cos(turn) * rad, lerpf(16.0, 3.0 + j, down), sin(turn) * rad)
 				basis = Basis.looking_at(-Vector3(-sin(turn), 0, cos(turn)), Vector3.UP)
-			vm.set_instance_transform(n, Transform3D(basis.scaled(Vector3.ONE * 1.3), at))
+			vm.set_instance_transform(n, Transform3D(basis, at))
 			n += 1
 	vm.visible_instance_count = n
 
