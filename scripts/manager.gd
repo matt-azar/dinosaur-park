@@ -680,20 +680,21 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 	# Cleaners: enough for the most guests the park has had since yesterday
 	# morning, with a margin.
 	var most := maxi(maxi(_peak, _peak_before), Game.visitors.size())
-	var need := clampi(ceili((most * 1.2 - Staff.FREE_GUESTS) / float(Staff.GUESTS_PER_CLEANER)), 0, st.capacity("cleaning"))
+	var need_all := maxi(0, ceili((most * 1.2 - Staff.FREE_GUESTS) / float(Staff.GUESTS_PER_CLEANER)))
+	var need := mini(need_all, st.capacity("cleaning"))
 	var cleaners := st.employed("cleaning")
 	if st.litter_pressure > 0.0 or float(said.get("dirty", 0.0)) >= 0.1:
 		if cleaners < st.capacity("cleaning"):
 			var want := maxi(need, mini(st.capacity("cleaning"), cleaners + 2))
 			_add(out, "staff:cleaning", "staff", 2, 6.0, "Hire cleaners",
-				"Litter is building up: %d guests and your %d cleaners keep the paths clean for about %d. Hiring %d more (%s a day) covers the busiest the park has been lately." % [
-					Game.visitors.size(), cleaners, st.cleaning_capacity(), want - cleaners, _money_text((want - cleaners) * Staff.wage("cleaning"))],
+				"Litter is building up: %d guests and your %d cleaners keep the paths clean for about %d. The busiest the park has been lately (%d guests) needs %d cleaners. Hiring %d more costs %s a day." % [
+					Game.visitors.size(), cleaners, st.cleaning_capacity(), most, need_all, want - cleaners, _money_text((want - cleaners) * Staff.wage("cleaning"))],
 				{"do": "employ", "kind": "cleaning", "count": want, "label": "Hire %d (%s/day)" % [want - cleaners, _money_text((want - cleaners) * Staff.wage("cleaning"))]},
 				_show(ParkMap.NO_CELL, [], "staff"))
 		elif Game.research.is_unlocked("cleaning_hut"):
 			_add(out, "build:cleaning", "build", 2, 5.0, "Build another Cleaning Hut",
-				"Litter is building up: %d guests, and all %d cleaners your huts hold keep the paths clean for about %d. Each hut adds two cleaners (%d guests more)." % [
-					Game.visitors.size(), cleaners, st.cleaning_capacity(), 2 * Staff.GUESTS_PER_CLEANER],
+				"Litter is building up: %d guests, and all %d cleaners your huts hold keep the paths clean for about %d. The busiest the park has been lately (%d guests) needs %d cleaners: %d more hut%s. Each hut adds two cleaners (%d guests more)." % [
+					Game.visitors.size(), cleaners, st.cleaning_capacity(), most, need_all, maxi(1, ceili((need_all - cleaners) / 2.0)), "" if ceili((need_all - cleaners) / 2.0) <= 1 else "s", 2 * Staff.GUESTS_PER_CLEANER],
 				{}, _show(_busiest_cell(), _tool("cleaning_hut")))
 	elif cleaners > need + 2 and Game.day >= 2 and _watched >= Game.DAY_LENGTH:
 		var save := (cleaners - need) * Staff.wage("cleaning")

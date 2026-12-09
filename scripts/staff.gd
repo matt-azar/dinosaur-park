@@ -53,7 +53,8 @@ const ROLE_NOTES := {
 ## all, and every cleaner looks after GUESTS_PER_CLEANER more. Beyond that the
 ## bins overflow and guests start dropping litter (`litter_pressure` > 0).
 const FREE_GUESTS := 30
-const GUESTS_PER_CLEANER := 45
+## (80 since 2026-12-09, Matt: 45 needed seven huts for a park of 650.)
+const GUESTS_PER_CLEANER := 80
 
 var vehicles: Array[Vehicle] = []
 ## The stops the buses call at, in driving order (nearest next, from the first

@@ -294,7 +294,7 @@ const BUILDINGS := {
 	"cleaning_hut": {
 		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 160,
 		"cost": 2000, "upkeep": 100, "size": Vector2i(2, 2), "color": Color(0.35, 0.6, 0.85),
-		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner handles 45 more. Beyond that, litter builds up and upsets guests. Must touch a path.",
+		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner handles 80 more. Beyond that, guests start dropping litter. Cleaners sweep up whatever is dropped, wherever it lies. Must touch a path.",
 	},
 	"bus_depot": {
 		"name": "Bus Depot", "kind": "bus_depot", "salaries": 120,

@@ -83,6 +83,7 @@ extends Node3D
 ##   --slottest          with --demo: named saves are made, listed newest first, overwritten, kept apart and deleted (prints SLOTTEST PASS)
 ##   --savebrowser=save|open  with --window=menu: the saves window, for pictures
 ##   --stafftest         with --demo: staff counts change wages and service, survive saving; sandbox grants land in Grants
+##   --cleantest         with --demo: stray scraps everywhere are swept up, idle cleaners walk a round
 ##   --grasstest         with --demo: grass grows, guests mind long grass and neglected gardens, landscapers fix both
 ##   --exercise=ID       start an exercise (scripts/exercises.gd) instead of a new park
 ##   --exercisetest      every exercise sets up, evaluates, survives a save and load, can be failed and won
@@ -1530,6 +1531,44 @@ func _staff_test() -> void:
 		get_tree().quit()
 
 
+## --cleantest (with --demo): single stray scraps on every third path cell,
+## near the hut and far from it, are all swept up, and with the paths clean
+## the cleaners walk a round instead of standing at the hut.
+func _clean_test() -> void:
+	var st := Game.staff
+	var s := Game.test_state
+	if _frame == 20:
+		var k := 0
+		var put := 0
+		for id in map.visitor_graph.get_point_ids():
+			k += 1
+			if k % 3 == 0:
+				map.litter[id] = 0.15 if put % 2 == 0 else 0.3
+				put += 1
+		map.litter_version += 1
+		Game.test_state = {"put": put, "t": 0.0, "away": 0, "clean_at": -1.0}
+	elif _frame > 20:
+		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
+		var left := 0
+		for a in map.litter:
+			if a >= 0.15:
+				left += 1
+		if left == 0 and float(s["clean_at"]) < 0.0:
+			s["clean_at"] = float(s["t"])
+		if float(s["clean_at"]) >= 0.0:
+			for c in st.cleaners:
+				var home_cells := map.access_cells(c.home, "visitor")
+				if not home_cells.is_empty() and Vector2(map.world_to_cell(c.position) - home_cells[0]).length() > 6.0:
+					s["away"] = int(s["away"]) + 1
+		var done: bool = float(s["clean_at"]) >= 0.0 and float(s["t"]) > float(s["clean_at"]) + 60.0
+		if done or float(s["t"]) > 900.0:
+			var ok: bool = int(s["put"]) > 4 and left == 0 and st.litter_pressure <= 0.0 and not st.cleaners.is_empty() and (int(s["away"]) > 0 or Game.visitors.is_empty())
+			print("CLEANTEST %s (%d scraps put down, %d tiles still showing litter, clean after %.0f s with %d cleaners, %d guests; cleaner-frames out on a round afterwards %d)" % [
+				"PASS" if ok else "FAIL", int(s["put"]), left, float(s["clean_at"]), st.cleaners.size(), Game.visitors.size(), int(s["away"])])
+			Game.test_state = {}
+			get_tree().quit()
+
+
 ## --grasstest (with --demo): grass grows, guests walking past long grass
 ## and a neglected garden complain and lose stars, and landscapers mow it and
 ## tend the garden.
@@ -2156,6 +2195,8 @@ func _process(delta: float) -> void:
 		_slot_test()
 	if _args.has("grasstest"):
 		_grass_test()
+	if _args.has("cleantest"):
+		_clean_test()
 	if _args.has("fenceinspect") and _frame == 20:
 		_fence_inspect_test()
 	if _args.has("regioncheck") and _frame == 20:
