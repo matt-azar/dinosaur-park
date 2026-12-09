@@ -86,6 +86,8 @@ extends Node3D
 ##   --exercisetest      every exercise sets up, evaluates, survives a save and load, can be failed and won
 ##   --balloontest       with --demo: a party rides a Balloon Ride and comes back thrilled
 ##   --history[=N]       N made-up days of park history (30), to look at the graphs with --window=park|finances
+##   --achievements[=N]  for pictures: the first N achievements shown as earned (nothing is written) and the card for the last
+##   --achievetest       with --demo: achievements are earned from the park, once, kept in their own file; the secret
 ##   --parktest          with --demo --speed=4: closing and reopening the park, the day-by-day history, newly hatched animals
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
 ##   --starttest         a new park (no --demo): Dave and Paula from the first day, the steps to opening, the entrance refused until then
@@ -1851,6 +1853,10 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("parktest"):
 		add_child(ParkTest.new(self))
+	if _args.has("achievetest"):
+		add_child(AchieveTest.new(self))
+	if _args.has("achievements"):
+		Achievements.preview(int(String(_args["achievements"])) if int(String(_args["achievements"])) > 0 else 9)
 	if _args.has("history"):
 		ParkTest.fill_history(maxi(int(String(_args["history"])), 2) if int(String(_args["history"])) > 1 else 30)
 	if _args.has("starttest") or _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):

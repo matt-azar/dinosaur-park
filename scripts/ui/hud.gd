@@ -92,7 +92,12 @@ const WARN := Color(1.0, 0.85, 0.35)
 const DIM := Color(0.72, 0.76, 0.74)
 const ACCENT := Color(0.98, 0.78, 0.36)
 const MESSAGE_COLORS := {"info": Color(0.92, 0.92, 0.92), "good": GOOD, "warn": WARN, "alert": BAD}
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager"}
+## Seconds an achievement's card stays up.
+const TOAST_TIME := 5.0
+var _toasts: Array[String] = []
+var _toast: PanelContainer = null
+var _toast_t := 0.0
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements"}
 
 
 func _ready() -> void:
@@ -138,6 +143,7 @@ func _ready() -> void:
 	_root.add_child(_advice_hint)
 	Game.message_posted.connect(_on_message)
 	Game.action_message_posted.connect(_on_action_message)
+	Achievements.unlocked.connect(_on_achievement)
 	Game.manager.show_requested.connect(_show_advice)
 	Game.paleo.show_requested.connect(_show_advice)
 	Game.selection_changed.connect(func(_o: Object) -> void: _update_info())
@@ -333,6 +339,7 @@ func _build_dock(root: Control) -> void:
 		["goals", "Goals", "Objectives and their rewards."],
 		["notices", "Notifications", "Everything that has been reported, newest first: also the small things the staff dealt with themselves, which do not pop up on the screen."],
 		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (N). A badge counts new important advice."],
+		["awards", "Achievements", "What you have achieved as a park owner. These are yours whatever park you play, and the last one is a secret."],
 	]
 	for e: Array in entries:
 		var kind: String = e[0]
@@ -826,6 +833,8 @@ func _fill_window() -> void:
 			_fill_notices(_window_body)
 		"staff":
 			_fill_staff(_window_body)
+		"awards":
+			Achievements.fill(_window_body)
 		"manager":
 			_fill_manager(_window_body)
 	_window_scroll.scroll_vertical = scroll
@@ -1899,6 +1908,7 @@ func _fill_studies(body: VBoxContainer) -> void:
 
 func _process(delta: float) -> void:
 	_update_walk()
+	_update_toast(delta)
 	_advice.visible = not _window.visible and not _walk_box.visible
 	_place_advice()
 	_money.text = "$%s" % thousands(Game.money)
@@ -2091,6 +2101,46 @@ func _on_message(text: String, kind: String) -> void:
 	fade.autostart = true
 	fade.timeout.connect(l.queue_free)
 	l.add_child(fade)
+
+
+# --- Achievements -------------------------------------------------------------
+
+## A small card at the top of the screen, in the middle, for a few seconds:
+## one at a time, never in the way of a click. It is also logged in the
+## Notifications window.
+func _on_achievement(id: String) -> void:
+	var a := Achievements.find(id)
+	Game.post("Achievement: %s. %s" % [a["title"], a["text"]], "good", true)
+	_toasts.append(id)
+
+
+func _update_toast(delta: float) -> void:
+	if _toast == null:
+		if _toasts.is_empty():
+			return
+		var a := Achievements.find(String(_toasts.pop_front()))
+		_toast = PanelContainer.new()
+		_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		_toast.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_toast.offset_top = 10
+		_toast.modulate.a = 0.0
+		_root.add_child(_toast)
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 8)
+		_toast.add_child(row)
+		row.add_child(Achievements.medal(true, false))
+		var l := _label(row, "Achievement:  %s" % a["title"])
+		l.modulate = ACCENT
+		_toast_t = 0.0
+		Audio.ui("msg_good")
+		return
+	_toast_t += delta
+	_toast.modulate.a = 0.92 * clampf(minf(_toast_t / 0.4, (TOAST_TIME - _toast_t) / 0.8), 0.0, 1.0)
+	if _toast_t >= TOAST_TIME:
+		_toast.queue_free()
+		_toast = null
 
 
 # --- The welcome to a new park ---------------------------------------------------

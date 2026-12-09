@@ -30,6 +30,7 @@ var _quit_button: Button
 ## There is no park yet, so nothing to save or abandon: slots only load, an
 ## exercise starts at once, and the new park is the title's own button.
 var title_mode := false
+var _awards_box: VBoxContainer
 
 
 func _ready() -> void:
@@ -61,7 +62,7 @@ func _ready() -> void:
 	col.add_child(title)
 	var tabs := TabContainer.new()
 	_tabs = tabs
-	tabs.custom_minimum_size = Vector2(540, 500)
+	tabs.custom_minimum_size = Vector2(640, 500)
 	col.add_child(tabs)
 	_build_game_tab(_tab(tabs, "Load" if title_mode else "Game"))
 	_build_exercises_tab(_tab(tabs, "Exercises"))
@@ -70,6 +71,7 @@ func _ready() -> void:
 	_build_interface_tab(_tab(tabs, "Interface"))
 	_build_audio_tab(_tab(tabs, "Sound"))
 	_build_controls_tab(_tab(tabs, "Controls"))
+	_awards_box = _tab(tabs, "Achievements")
 	_button(col, "Back" if title_mode else "Resume", close)
 	_root.visible = false
 
@@ -504,6 +506,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _refresh() -> void:
+	for c in _awards_box.get_children():
+		_awards_box.remove_child(c)
+		c.queue_free()
+	Achievements.fill(_awards_box, 480.0)
 	_armed = ""
 	if title_mode:
 		_fill_saves()

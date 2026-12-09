@@ -17,6 +17,7 @@ Game="*res://scripts/game.gd"
 Settings="*res://scripts/settings.gd"
 Audio="*res://scripts/audio.gd"
 Loading="*res://scripts/ui/loading_screen.gd"
+Achievements="*res://scripts/achievements.gd"
 
 [debug]
 

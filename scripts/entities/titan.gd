@@ -491,6 +491,7 @@ func take_damage(amount: float, _attacker: Variant = null) -> bool:
 	if Game.fx != null:
 		for k in 5:
 			Game.fx.dust(position + Vector3(_rng.randf_range(-4, 4), 0.3, _rng.randf_range(-4, 4)), 5.0)
+	Achievements.unlock(Achievements.SECRET)
 	Game.post("%s is down, shot from the helicopter. %s The island's stories say it never stays dead." % [NAME, summary()], "good")
 	return true
 
