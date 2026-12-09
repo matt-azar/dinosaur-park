@@ -52,6 +52,15 @@ static func interior() -> ShaderMaterial:
 	return _cache["interior"]
 
 
+## Under the ground (a dome's tunnel): lamp light, the same day and night.
+static func underground() -> ShaderMaterial:
+	if not _cache.has("underground"):
+		var mat := interior().duplicate() as ShaderMaterial
+		mat.set_shader_parameter("lamp_lit", true)
+		_cache["underground"] = mat
+	return _cache["underground"]
+
+
 ## Dinosaur hide.
 static func skin() -> ShaderMaterial:
 	return _mat("skin")

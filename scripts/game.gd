@@ -221,13 +221,6 @@ const BUILDINGS := {
 		"cost": 90000, "upkeep": 6000, "salaries": 2000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
 		"desc": "A grand hotel round a pool courtyard: 48 rooms, booked by the party and paid per night, so happy guests stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms. Must touch a path.",
 	},
-	# The first, smaller hotel: no longer built, kept so older parks still load.
-	"resort_small": {
-		"name": "Small Resort Hotel", "kind": "resort", "serves": "room", "price": 500, "rooms": 16, "hidden": true,
-		"also": ["meal", "bladder", "rest"], "meal_price": 60,
-		"cost": 40000, "upkeep": 2200, "salaries": 800, "size": Vector2i(4, 3), "color": Color(0.35, 0.55, 0.7),
-		"desc": "Happy guests may book rooms (paid per night) to stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms.",
-	},
 	"viewing_platform": {
 		"name": "Viewing Platform", "kind": "viewing",
 		"cost": 1200, "upkeep": 80, "size": Vector2i(1, 1), "color": Color(0.6, 0.45, 0.3),
@@ -276,7 +269,7 @@ const BUILDINGS := {
 	"carnivore_feeder": {
 		"name": "Livestock Feeder", "kind": "feeder", "diet": "carnivore",
 		"cost": 2500, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.5, 0.3, 0.25),
-		"desc": "Lets a live goat out into its enclosure four times a day, while a meat-eater lives there and fewer than three of its goats are about. Hungry meat-eaters hunt them: a goat is 45 kg of meat. One feeder keeps two of the biggest hunters fed.",
+		"desc": "While it is switched on it lets a live goat or pig out four times a day, wherever it stands. Hungry meat-eaters hunt them: a goat is 45 kg of meat, a pig 90. Those nothing eats gather in herds, and herds left alone for a few days breed: switch the feeder off when there are enough.",
 	},
 	"fossil_lab": {
 		"name": "Fossil Lab", "kind": "lab",
@@ -515,7 +508,12 @@ const THOUGHTS := {
 	"food": ["Enjoyed the food", true],
 	"souvenir": ["Bought a nice souvenir", true],
 	"value": ["Great value for the ticket price", true],
+	"sent_home": ["The park closed early and we were sent home", false],
 	"few_dinos": ["Hardly saw any dinosaurs", false],
+	"hidden_dino": ["Could hardly see the dinosaurs for the trees", false],
+	"unhappy_dino": ["One of the dinosaurs looked miserable in its pen", false],
+	"saw_hunt": ["Watched a predator hunt and feed", true],
+	"saw_swim": ["Watched a dinosaur swim and fish", true],
 	"no_food": ["Was hungry and couldn't find food", false],
 	"no_restroom": ["Couldn't find a restroom", false],
 	"expensive": ["The ticket was too expensive", false],
@@ -582,6 +580,11 @@ const NO_HELP_PENALTY := 0.3       # taken ill and nobody came in time
 const NO_MEDIC_PENALTY := 0.05     # saw that happen to someone else
 const OWNER_HAPPINESS := 0.05      # talked to the park owner (walk mode)
 const STORM_PENALTY := 0.08
+const CLOSED_PENALTY := 0.05     # sent home early because the park was closed (Value)
+## A newly hatched animal is the talk of the mainland: it counts NEWBORN_WOW
+## times an adult at first, easing to the usual by NEWBORN_DAYS (Dinosaur.wow).
+const NEWBORN_WOW := 1.5
+const NEWBORN_DAYS := 2.0
 const CROWD_PENALTY := 0.08
 const CROWD_START := 2.5          # guests per path tile before anyone minds
 const LITTER_PENALTY := 0.12
@@ -619,6 +622,19 @@ var crowding := 0.0          # guests per path tile
 var finance_today := {}      # category -> signed amount
 var finance_yesterday := {}
 var last_profit := 0
+## The park is closed for now (the player's switch in Park & Tickets, or Dave's
+## advice when a dangerous animal is loose): nobody comes in, and day guests
+## make for the gate (Visitor: thought "sent_home"). Resort guests stay.
+var closed := false
+## One row per finished day, oldest first, the last HISTORY_DAYS: {"day",
+## "rating" (the day's mean, -1 with no guests), "guests" (most at once),
+## "profit" (operating), "money", "fee"}. The graphs in the Park & Tickets
+## and Finances windows (Hud.Graph) are drawn from it.
+var history: Array[Dictionary] = []
+const HISTORY_DAYS := 60
+var peak_today := 0
+var _rating_sum := 0.0
+var _rating_time := 0.0
 ## The day length of the save being loaded (older saves: OLD_DAY_LENGTH). State
 ## kept as a moment in days (grass, garden care) is moved by `day_rescale`.
 var loaded_day_length := DAY_LENGTH
@@ -635,6 +651,7 @@ var events: Events
 var staff: Staff
 var medical: Medical
 var livestock: Livestock
+var titan: Titan
 ## The park manager's advice (scripts/manager.gd); silent without a Park Headquarters.
 var manager: Manager
 ## The head paleontologist's advice on dinosaur research (scripts/paleontologist.gd); silent without one.
@@ -649,6 +666,9 @@ var selected: Object = null
 ## Player-set prices by building type (shops, tours, museum, resort). Every
 ## building of a type charges the same; types not listed use the fair price.
 var type_prices := {}
+## The day each type's price was last changed (type -> day), so the books can
+## show what a change did.
+var price_days := {}
 
 ## Set before reloading the scene to load a saved park. Survives reset().
 var pending_load := {}
@@ -690,6 +710,8 @@ func price_of(type: String) -> int:
 
 ## Sets the price for every building of `type`, built now or later.
 func set_type_price(type: String, value: int) -> void:
+	if value != price_of(type):
+		price_days[type] = day
 	type_prices[type] = value
 	for b in buildings:
 		if b.type == type:
@@ -697,8 +719,11 @@ func set_type_price(type: String, value: int) -> void:
 
 
 func reset() -> void:
+	Exhibit.clear()
+	ParkSim.need_marks.clear()
 	notices.clear()
 	type_prices = {}
+	price_days = {}
 	money = START_MONEY
 	speed = 1.0
 	day = 1
@@ -711,6 +736,11 @@ func reset() -> void:
 	finance_today = {}
 	finance_yesterday = {}
 	last_profit = 0
+	closed = false
+	history.clear()
+	peak_today = 0
+	_rating_sum = 0.0
+	_rating_time = 0.0
 	feedback.clear()
 	tool_hint = ""
 	dinosaurs.clear()
@@ -729,7 +759,8 @@ func to_dict() -> Dictionary:
 		"finance_today": finance_today, "finance_yesterday": finance_yesterday,
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
-		"prices": type_prices, "day_length": DAY_LENGTH,
+		"prices": type_prices, "price_days": price_days, "day_length": DAY_LENGTH,
+		"closed": closed, "history": history, "peak_today": peak_today,
 	}
 
 
@@ -744,6 +775,11 @@ func from_dict(d: Dictionary) -> void:
 	finance_today = d.get("finance_today", {})
 	finance_yesterday = d.get("finance_yesterday", {})
 	last_profit = int(d.get("last_profit", 0))
+	closed = bool(d.get("closed", false))
+	peak_today = int(d.get("peak_today", 0))
+	history.clear()
+	for row: Dictionary in d.get("history", []):
+		history.append(row)
 	feedback.clear()
 	for f: Dictionary in d.get("feedback", []):
 		feedback.append(f)
@@ -753,6 +789,10 @@ func from_dict(d: Dictionary) -> void:
 	var saved: Dictionary = d.get("prices", {})
 	for k: String in saved:
 		type_prices[k] = int(saved[k])
+	price_days = {}
+	var changed: Dictionary = d.get("price_days", {})
+	for k: String in changed:
+		price_days[k] = int(changed[k])
 	_update_rating()
 
 
@@ -760,6 +800,10 @@ func _process(delta: float) -> void:
 	if speed <= 0.0:
 		return
 	day_time += delta * speed / DAY_LENGTH
+	peak_today = maxi(peak_today, visitors.size())
+	if has_rating():
+		_rating_sum += rating * delta * speed
+		_rating_time += delta * speed
 	if day_time >= 1.0:
 		day_time -= 1.0
 		day += 1
@@ -851,11 +895,35 @@ func _end_of_day() -> void:
 		running -= int(finance_today.get(cat, 0))
 	last_profit = income - running
 	post("Day %d: income $%d, running costs $%d, operating profit $%d." % [day - 1, income, running, last_profit])
+	for b in buildings:
+		b.close_day()
 	finance_yesterday = finance_today
 	finance_today = {}
+	history.append({"day": day - 1, "rating": _rating_sum / _rating_time if _rating_time > 0.0 else -1.0,
+		"guests": peak_today, "profit": last_profit, "money": money, "fee": entrance_fee})
+	while history.size() > HISTORY_DAYS:
+		history.pop_front()
+	peak_today = visitors.size()
+	_rating_sum = 0.0
+	_rating_time = 0.0
 	if money < 0:
 		post("The park is in debt!", "alert")
 	day_started.emit(day)
+	if SaveSystem.auto_wanted():
+		SaveSystem.autosave()
+
+
+## Closes the park to new guests and sends the day guests home, or opens it
+## again. Closing costs the day's remaining ticket sales and a little of the
+## rating of those sent home early; it is for when staying open would cost more.
+func set_closed(on: bool) -> void:
+	if closed == on:
+		return
+	closed = on
+	if on:
+		post("The park is closed. No new guests are let in, and the day guests are making for the gate. Guests staying at a resort remain.", "warn")
+	else:
+		post("The park is open again.", "good")
 
 
 # --- Messages and selection --------------------------------------------------
@@ -1035,6 +1103,10 @@ func rating_advice() -> Array:
 	if lost > 0.2:
 		var e := roundi(float(parts["Dinosaurs"]) / DINO_HAPPINESS * 100.0)
 		out.append([lost, "Dinosaurs: the average guest left %d%% thrilled. Excitement builds only while a guest is within 40 m of a dinosaur, faster the closer and the more impressive it is: run paths right along the enclosures and add Viewing Platforms beside them (they double it). One species can only thrill a guest about halfway; each further species they see raises that, up to four." % e])
+		if int(pct.call("hidden_dino")) >= 5:
+			out.append([lost * 0.6, "Dinosaurs: %d%% of guests could hardly see the animals. Trees and hills between a path and an animal hide it: each 2 m of trees on the line of sight takes about a fifth of the view. Keep the cover the animals want at the back of the exhibit and thin it along the path side, put food and water where the path looks in, or build a Viewing Tower, which sees over the treetops." % pct.call("hidden_dino")])
+		if int(pct.call("unhappy_dino")) >= 5:
+			out.append([lost * 0.4, "Dinosaurs: %d%% of guests noticed an animal that looked miserable, and enjoyed it less. Select it to see what it lacks (room, company, trees, water)." % pct.call("unhappy_dino")])
 	lost = (AMENITY_HAPPINESS - float(parts["Amenities"])) * 5.0
 	if lost > 0.2:
 		var wants: Array[String] = []
@@ -1070,6 +1142,8 @@ func rating_advice() -> Array:
 		if not pricey.is_empty():
 			text += "Complaints: %s. Prices are set in the Park panel." % "; ".join(pricey)
 		out.append([lost, text.strip_edges()])
+	if int(pct.call("sent_home")) >= 5:
+		out.append([CLOSED_PENALTY * 5.0 * float(said.get("sent_home", 0.0)), "Value: %d%% of guests were sent home early when the park closed, and felt they had not had their money's worth. Close the park only when staying open would be worse (a dangerous animal loose among the guests), and reopen as soon as it is safe." % pct.call("sent_home")])
 	lost = -float(parts["Safety"]) * 5.0
 	if lost > 0.1:
 		var bits: Array[String] = []

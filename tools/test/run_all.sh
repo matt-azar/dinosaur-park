@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Runs every headless test of the game and prints one line each, then a total.
+#
+#   tools/test/run_all.sh [-j N] [-k PATTERN] [godot]
+#
+#   -j N        tests at a time (default 4)
+#   -k PATTERN  only tests whose name matches the grep pattern
+#   godot       the Godot 4.7 binary (default: godot)
+#
+# A test passes when its output has a line matching its PASS pattern and none
+# with FAIL, and it ends by itself within the time limit. Logs are kept in
+# $TMPDIR/dinopark-tests/<name>.log. Exit status: the number of failures.
+#
+# A new test: one line in TESTS below, "name | game flags | PASS pattern".
+# The pattern defaults to the name in capitals followed by " PASS".
+set -u
+cd "$(dirname "$0")/../.."
+
+JOBS=4
+ONLY=.
+while getopts "j:k:" opt; do
+	case $opt in
+		j) JOBS=$OPTARG ;;
+		k) ONLY=$OPTARG ;;
+		*) exit 64 ;;
+	esac
+done
+shift $((OPTIND - 1))
+GODOT=${1:-godot}
+LIMIT=${LIMIT:-900}
+OUT=${TMPDIR:-/tmp}/dinopark-tests
+mkdir -p "$OUT"
+
+TESTS='
+simtest      | --demo --speed=4 --simtest=15000        | LEDGER PASS
+scratch      | --scratch --speed=4 --simtest=15000     | LEDGER PASS
+savetest     | --demo --savetest=3000
+brushtest    | --demo --brushtest
+speechtest   | --demo --speechtest
+fencetest    | --demo --fencetest
+roadtest     | --demo --roadtest
+bridgetest   | --demo --bridgetest
+bustest      | --demo --bustest
+viewtest     | --demo --viewtest
+walktest     | --demo --walktest
+slottest     | --demo --slottest
+stafftest    | --demo --stafftest
+grasstest    | --demo --grasstest
+medtest      | --demo --medtest
+flytest      | --demo --flytest
+drivetest    | --demo --drivetest
+jobtest      | --demo --jobtest
+seattest     | --demo --seattest
+hotkeytest   | --demo --hotkeytest
+partytest    | --demo --partytest
+venuetest    | --demo --venuetest
+balloontest  | --demo --balloontest
+scrolltest   | --demo --scrolltest
+entrancetest | --demo --entrancetest
+managertest  | --demo --managertest
+asktest      | --demo --asktest
+daytest      | --demo --daytest
+dinotest     | --demo --dinotest
+titantest    | --demo --speed=4 --titantest
+sighttest    | --demo --sighttest
+exhibittest  | --demo --exhibittest
+maptest      | --demo --speed=4 --maptest
+bookstest    | --demo --bookstest
+parktest     | --demo --speed=4 --parktest
+movetest1    | --demo --movetest --speed=1             | MOVETEST PASS
+movetest2    | --demo --movetest --speed=2             | MOVETEST PASS
+movetest4    | --demo --movetest --speed=4             | MOVETEST PASS
+interiortest | --buildings --interiortest
+peopletest   | --peopletest
+exercisetest | --exercisetest
+starttest    | --starttest
+rdtest       | --rdtest
+soundtest    | --soundtest
+paleo-one    | --paleotest=one                         | PACETEST PASS
+paleo-two    | --paleotest=two                         | PACETEST PASS
+paleo-aggr   | --paleotest=aggressive                  | PACETEST PASS
+titletest    | --title --titletest
+rigtest      | SCENE tools/rigging/check.tscn
+'
+
+run_one() {
+	local name flags pass log start status
+	IFS='|' read -r name flags pass <<<"$1"
+	name=$(echo $name); flags=$(echo $flags); pass=$(echo $pass)
+	[ -n "$pass" ] || pass="${name^^} PASS"
+	log="$OUT/$name.log"
+	start=$(date +%s)
+	if [[ $flags == SCENE* ]]; then
+		timeout "$LIMIT" "$GODOT" --headless --path . ${flags#SCENE } >"$log" 2>&1
+	else
+		timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps 60 -- $flags >"$log" 2>&1
+	fi
+	status=$?
+	local verdict=PASS why=""
+	if [ $status -eq 124 ]; then verdict=FAIL; why="did not end in ${LIMIT}s"
+	elif ! grep -q "$pass" "$log"; then verdict=FAIL; why="no \"$pass\""
+	elif grep -q "FAIL" "$log"; then verdict=FAIL; why=$(grep -m1 "FAIL" "$log" | cut -c1-90)
+	elif grep -q "SCRIPT ERROR" "$log"; then verdict=FAIL; why=$(grep -m1 -A1 "SCRIPT ERROR" "$log" | tr '\n' ' ' | cut -c1-90)
+	fi
+	printf '%-4s %-13s %4ds  %s\n' "$verdict" "$name" $(($(date +%s) - start)) "$why"
+}
+export -f run_one
+export GODOT LIMIT OUT
+
+RESULT=$(echo "$TESTS" | grep -v '^\s*$' | grep -E "$ONLY" | xargs -d '\n' -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {} | tee /dev/stderr)
+FAILED=$(echo "$RESULT" | grep -c '^FAIL')
+TOTAL=$(echo "$RESULT" | grep -c .)
+echo "$((TOTAL - FAILED)) of $TOTAL passed. Logs: $OUT"
+exit "$FAILED"

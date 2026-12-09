@@ -184,6 +184,30 @@ func head_height() -> float:
 	return _head_y * _size
 
 
+## Slows the walk cycle for a model drawn `k` times the size its species data
+## says (the Titan), so its feet still hold the ground.
+func stride_scale(k: float) -> void:
+	_walk_cadence /= k
+
+
+## Gives this one animal its own copy of the hide, tinted (the others share a
+## material per variant), with room round it for a much bigger model
+## and its scale pattern `finer` times as fine.
+func own_hide(tint: Vector3, margin: float, finer := 3.0) -> void:
+	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		var m := (mi.material_override as ShaderMaterial).duplicate() as ShaderMaterial
+		m.set_shader_parameter("tint", tint)
+		# The scales would grow with the model: keep them nearer their size.
+		m.set_shader_parameter("detail_scale", float(m.get_shader_parameter("detail_scale")) * finer)
+		mi.material_override = m
+		mi.extra_cull_margin = margin
+
+
+## Footfalls so far: goes up by one each time a foot comes down.
+func step_count() -> int:
+	return floori(_phase / PI)
+
+
 func set_size(s: float) -> void:
 	_size = s
 	scale = Vector3.ONE * s

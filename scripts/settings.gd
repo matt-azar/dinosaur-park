@@ -10,7 +10,7 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail"]
-const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "ui_scale", "show_stats", "show_minimap", "map_size"]
+const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "ui_scale", "show_stats", "show_minimap", "map_size", "autosave"]
 ## Sound options, saved in their own section ("audio").
 const AUDIO_KEYS: Array[String] = ["vol_master", "vol_effects", "vol_ambience", "vol_ui", "vol_music", "mute", "music",
 	"vol_speech", "manager_voice", "guest_remarks"]
@@ -38,6 +38,7 @@ var ui_scale := 1.0
 var show_stats := false
 var show_minimap := true
 var map_size := 2         # index into Game.MAP_SIZES for the next new park
+var autosave := true      # the park is saved by itself at the end of each day (SaveSystem.autosave)
 # Sound (0..1 each; Audio applies them to its buses)
 var vol_master := 0.8
 var vol_effects := 1.0

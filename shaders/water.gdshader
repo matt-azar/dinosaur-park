@@ -35,6 +35,10 @@ float ground(vec2 xz) {
 void fragment() {
 	vec2 p = wpos.xz;
 	float depth = water_level - ground(p);
+	// No water surface under the land (a dome's tunnel runs below sea level).
+	if (depth < -0.6) {
+		discard;
+	}
 	float d = clamp(depth / 3.0, 0.0, 1.0);
 	vec3 col = mix(shallow_col, deep_col, sqrt(d));
 	float t = TIME;

@@ -198,7 +198,9 @@ func _check_swimming() -> void:
 	_check(spino._go_eat() and spino.state == Dinosaur.State.TO_SWIM, "hungry Spinosaurus chooses to fish")
 	var swam := false
 	var fished := false
-	for i in 3600:
+	# Long enough for the swim out, several catches and the swim back: how
+	# long that takes depends on where in the pond it finds its fishing spot.
+	for i in 14400:
 		spino._process(1.0 / 120.0)
 		swam = swam or (spino.state == Dinosaur.State.SWIM and Game.map.is_water(spino.cell()))
 		fished = fished or (spino.state == Dinosaur.State.FISH and Game.map.is_water(spino.cell()))
@@ -208,8 +210,8 @@ func _check_swimming() -> void:
 	print("SPINOTEST water cells %d to %d, comfort %.2f to %.2f, swam %s, fished %s" % [small, habitat.parent.size(), poor, better, swam, fished])
 
 
-## Livestock Feeders let goats out, only hungry meat-eaters hunt them, a meal
-## is counted in kilograms and a Spinosaurus takes half its food as fish.
+## Livestock Feeders let goats and pigs out, only hungry meat-eaters hunt them,
+## a meal is counted in kilograms and a Spinosaurus takes half its food as fish.
 func _check_goats() -> void:
 	var stock := Game.livestock
 	var feeder: Building = null
@@ -227,36 +229,48 @@ func _check_goats() -> void:
 	if feeder == null or allo == null or spino == null:
 		return
 	var in_day := stock.released
-	_check(in_day > 0 and in_day <= ceili(Livestock.per_day()) + 1, "the feeder let goats out during the day, no more than its rate (%d)" % in_day)
-	_check(stock.alive(feeder) <= Livestock.PER_FEEDER, "never more than %d goats about (%d)" % [Livestock.PER_FEEDER, stock.alive(feeder)])
+	_check(in_day > 0 and in_day <= ceili(Livestock.per_day()) + 1, "the feeder let animals out during the day, no more than its rate (%d)" % in_day)
 	for id: String in Game.SPECIES:
 		var info: Dictionary = Game.SPECIES[id]
 		var share := float(info["food"]) / float(info["mass"])
 		_check(share > 0.005 and share < 0.05, "%s eats a believable share of its weight a day (%.1f%%)" % [id, share * 100.0])
-	# A full feeder waits: no goat while three are about.
-	for g in stock.goats.duplicate():
+	for g in stock.animals.duplicate():
 		g.remove()
 	# The tests before this one moved the hunter: back beside its feeder.
 	var beside := Game.map.access_cells(feeder, "dino")
 	_stand(allo, beside[0] + Vector2i(0, 4))
 	var spot := stock._release_cell(feeder)
 	_check(spot != ParkMap.NO_CELL and Game.map.region_of(spot) == allo.exhibit_region(), "the feeder opens into the hunter's exhibit")
-	for i in Livestock.PER_FEEDER:
+	# The player's switch: off lets nothing out, on lets one out however many are about.
+	for i in 5:
 		stock.release(feeder, spot)
+	feeder.feeder_on = false
 	stock._timers[feeder.get_instance_id()] = 0.5
 	stock._acc = 2.0
-	stock._process(0.0)
-	_check(stock.goats.size() == Livestock.PER_FEEDER and stock.next_release(feeder) < 0.0, "a feeder with three goats out holds the next one back")
-	stock.goats[0].remove()
+	stock._step(0.0)
+	_check(stock.animals.size() == 5 and stock.next_release(feeder) < 0.0, "a feeder switched off lets nothing out")
+	feeder.feeder_on = true
 	stock._acc = 2.0
-	stock._process(0.0)
-	_check(stock.alive(feeder) == Livestock.PER_FEEDER and stock.next_release(feeder) < 0.0, "and lets one out when there is room")
-	for g in stock.goats.duplicate():
+	stock._step(0.0)
+	_check(stock.animals.size() == 6 and stock.next_release(feeder) > 0.0, "switched on it lets one out with five already about (%d)" % stock.animals.size())
+	# No meat-eater to feed: it lets them out all the same.
+	allo.carried = true
+	spino.carried = true
+	_check(stock._release_cell(feeder) != ParkMap.NO_CELL, "and with no meat-eater in the enclosure")
+	allo.carried = false
+	var kinds := {}
+	for i in 60:
+		var a := stock.release(feeder, spot)
+		kinds[a.kind] = int(kinds.get(a.kind, 0)) + 1
+		a.remove()
+	_check(int(kinds.get("goat", 0)) >= 18 and int(kinds.get("pig", 0)) >= 18, "goats and pigs come out about equally (%s of 60)" % str(kinds))
+	for g in stock.animals.duplicate():
 		g.remove()
 	# Fed: leaves the goat alone. Hungry: hunts it, kills it, eats its fill.
 	spino.carried = true
 	_stand(allo, spot + Vector2i(0, 4))
-	var goat := stock.release(feeder, spot)
+	var goat := stock.release(feeder, spot, "goat")
+	var full_meat := goat.meat
 	allo.hunger = 0.3
 	allo._decide()
 	_check(allo.state != Dinosaur.State.HUNT and allo._target != goat, "a fed hunter leaves the goat alone")
@@ -269,20 +283,22 @@ func _check_goats() -> void:
 	var ate := false
 	for i in 4800:
 		allo._process(1.0 / 120.0)
+		stock._hunt_t = 0.0
+		stock._step(0.0)
 		if is_instance_valid(goat) and not goat.is_queued_for_deletion():
-			goat._process(1.0 / 120.0)
+			goat.step(Game.sim_dt(1.0 / 120.0))
 			if not goat.dead:
 				fled = maxf(fled, goat.position.distance_to(from))
 		ate = ate or (allo.state == Dinosaur.State.EAT and allo._food_kind == "goat")
 		if ate and allo.state != Dinosaur.State.EAT:
 			break
 	var dt_scale := Game.sim_dt(1.0)
-	var eaten := Goat.MEAT - (goat.meat if is_instance_valid(goat) else 0.0)
+	var eaten := full_meat - (goat.meat if is_instance_valid(goat) else 0.0)
 	var expect := 0.6 - eaten / allo.stomach()
 	_check(goat.dead and ate and fled > 1.0, "the goat runs, is caught and eaten (ran %.1f m)" % fled)
 	_check(eaten > 20.0 and absf(allo.hunger - expect) < 0.08, "the meal counts in kilograms (%.0f kg, hunger %.2f, expected %.2f)" % [eaten, allo.hunger, expect])
 	# Half fish, half goat: fish when fish is due, else goats.
-	for g in stock.goats.duplicate():
+	for g in stock.animals.duplicate():
 		g.remove()
 	spino.carried = false
 	_stand(spino, spot + Vector2i(0, 4))
@@ -290,11 +306,11 @@ func _check_goats() -> void:
 	spino.hunger = 0.6
 	spino.fish_balance = 10.0
 	spino.water_habitat.cooldown = 0.0
-	_check(spino._go_eat() and spino.state == Dinosaur.State.HUNT and spino._target is Goat, "a Spinosaurus that has had its fish hunts a goat")
+	_check(spino._go_eat() and spino.state == Dinosaur.State.HUNT and spino._target is Stock, "a Spinosaurus that has had its fish hunts livestock")
 	spino.state = Dinosaur.State.IDLE
 	spino._target = null
 	spino.fish_balance = -10.0
-	_check(spino._go_eat() and spino.state == Dinosaur.State.TO_SWIM, "and one that has had its goat goes fishing")
+	_check(spino._go_eat() and spino.state == Dinosaur.State.TO_SWIM, "and one that has had its meat goes fishing")
 	spino.water_habitat.finish(spino)
 	# A year of its meals: the fish share comes out near half.
 	var fish := 0.0
@@ -307,14 +323,156 @@ func _check_goats() -> void:
 				fish += day * WaterHabitat.CATCH
 				bal += day * WaterHabitat.CATCH
 		else:
-			meat += Goat.MEAT
-			bal -= Goat.MEAT
+			meat += Livestock.mean_meat()
+			bal -= Livestock.mean_meat()
 	var fish_share := fish / (fish + meat)
 	_check(absf(fish_share - 0.5) < 0.05, "fish is half the diet (%.0f%%)" % (fish_share * 100.0))
-	print("GOATTEST %d goats let out in the day, ran %.1f m, %.0f kg eaten, hunger 0.60 to %.2f, fish share %.0f%% (speed %.0f)" % [in_day, fled, eaten, allo.hunger, fish_share * 100.0, dt_scale])
-	for g in stock.goats.duplicate():
+	print("GOATTEST %d animals let out in the day, ran %.1f m, %.0f kg eaten, hunger 0.60 to %.2f, fish share %.0f%% (speed %.0f)" % [in_day, fled, eaten, allo.hunger, fish_share * 100.0, dt_scale])
+	for g in stock.animals.duplicate():
 		g.remove()
 	spino.remove()
+	_check_herds(feeder)
+
+
+## Goats and pigs gather in herds of their own kind, bolt together, breed after
+## some days together, stop at the park's ceiling, can be picked and are saved.
+func _check_herds(feeder: Building) -> void:
+	var stock := Game.livestock
+	var map := Game.map
+	# Open country well away from the exhibits.
+	var ground := ParkMap.NO_CELL
+	for r in range(6, 60, 2):
+		for k in 16:
+			var c := Vector2i(map.n / 2 + roundi(cos(k * 0.39) * r), 30 + roundi(sin(k * 0.39) * r))
+			var ok := map.in_bounds(c) and map.region_of(c) == map.region_largest
+			for dx in range(-9, 10, 3):
+				for dz in range(-9, 10, 3):
+					var q := c + Vector2i(dx, dz)
+					ok = ok and map.in_bounds(q) and map.is_walkable(q) and map.region_of(q) == map.region_largest and map.building_at(q) == null
+			if ok:
+				ground = c
+				break
+		if ground != ParkMap.NO_CELL:
+			break
+	_check(ground != ParkMap.NO_CELL, "open ground for a herd")
+	if ground == ParkMap.NO_CELL:
+		return
+	var goats: Array[Stock] = []
+	var pigs: Array[Stock] = []
+	for i in 5:
+		var off := Vector2i(roundi(cos(i * 1.26) * 8.0), roundi(sin(i * 1.26) * 8.0))
+		goats.append(stock.release(feeder, ground + off, "goat"))
+		pigs.append(stock.release(feeder, ground - off, "pig"))
+	for i in 5:
+		goats[i].male = i == 0
+		pigs[i].male = i == 0
+	_run_stock(90.0)
+	var spread := 0.0
+	for g in goats:
+		for o in goats:
+			spread = maxf(spread, g.position.distance_to(o.position))
+	var pig_spread := 0.0
+	for g in pigs:
+		for o in pigs:
+			pig_spread = maxf(pig_spread, g.position.distance_to(o.position))
+	_check(spread < 26.0 and goats[1].herd == 5, "five goats let out 16 m apart gather into one herd (%.0f m across, herd %d)" % [spread, goats[1].herd])
+	_check(pig_spread < 20.0 and pigs[1].herd == 5, "and the pigs into their own (%.0f m across, herd %d)" % [pig_spread, pigs[1].herd])
+	# The herd moves with its oldest.
+	goats[0].age = 1.0
+	var was := goats[0]._anchor
+	goats[0]._lead_t = 0.0
+	Game.day_time = 0.4
+	_run_stock(1.0)
+	var moved := goats[0]._anchor.distance_to(was)
+	_run_stock(60.0)
+	var behind := 0.0
+	for g in goats:
+		behind = maxf(behind, g.position.distance_to(goats[0]._anchor))
+	_check(moved > 1.0 and behind < 22.0, "the oldest leads them to new ground %.0f m off and they follow (furthest %.0f m)" % [moved, behind])
+	# A fright: all of them run.
+	var mid := goats[0].position
+	stock.scare(mid, 30.0)
+	_run_stock(3.0)
+	var running := 0
+	for g in goats:
+		if g.state == "flee" and g.speed > 2.0:
+			running += 1
+	_check(running >= 4, "a fright sets the whole herd running (%d of 5)" % running)
+	_run_stock(45.0)
+	var after := 0.0
+	for g in goats:
+		for o in goats:
+			after = maxf(after, g.position.distance_to(o.position))
+	_check(after < 30.0, "and they are together again afterwards (%.0f m across)" % after)
+	# Too new to the park, then old enough: young are born.
+	var before := stock.count("goat")
+	for g in goats:
+		g.breed_t = 2.999
+	_run_stock(3.0)
+	_check(stock.count("goat") == before and goats[1].breeding_note().begins_with("Too young"), "newly let out they do not breed (%s)" % goats[1].breeding_note())
+	for g in goats:
+		g.age = 3.2
+		g.breed_t = 0.0
+	_run_stock(3.0)
+	_check(goats[1].breeding_note().begins_with("Will have"), "after several days together a nanny is due (%s)" % goats[1].breeding_note())
+	goats[1].breed_t = 2.9999
+	_run_stock(3.0)
+	var kids: Array[Stock] = []
+	for a in stock.animals:
+		if a.kind == "goat" and a.born:
+			kids.append(a)
+	_check(kids.size() >= 1 and kids.size() <= 2 and kids[0].growth < 0.1 and kids[0].mother == goats[1], "she has her kids (%d)" % kids.size())
+	if not kids.is_empty():
+		_run_stock(30.0)
+		_check(kids[0].position.distance_to(goats[1].position) < 6.0 and kids[0].size() < 0.6, "a kid keeps by its mother (%.1f m)" % kids[0].position.distance_to(goats[1].position))
+		kids[0].age = 2.99
+		kids[0].growth = 0.999
+		_run_stock(4.0)
+		_check(kids[0].growth >= 1.0 and kids[0].mother == null, "and grows up")
+	# A lone sow, however old, has none.
+	var sow := stock.release(feeder, ground + Vector2i(0, 60) if map.is_walkable(ground + Vector2i(0, 60)) else ground, "pig")
+	for g in pigs:
+		g.remove()
+	sow.male = false
+	sow.age = 9.0
+	sow.position = map.cell_center(ground)
+	_run_stock(3.0)
+	_check(sow.breed_t == 0.0 and sow.breeding_note().begins_with("Will not breed"), "a sow on her own does not breed (%s)" % sow.breeding_note())
+	# Picked by a ray, as a click or a bullet would.
+	var eye := sow.position + Vector3(0, 30, 20)
+	var hit := stock.pick(eye, (sow.position + Vector3(0, 0.4, 0) - eye).normalized(), 200.0, 0.3)
+	_check(hit == sow, "a click on a pig finds it")
+	# Saved and loaded.
+	var n := stock.count()
+	var saved := stock.to_dict()
+	var who := sow.number
+	stock.from_dict(JSON.parse_string(JSON.stringify(saved)))
+	var again: Stock = null
+	for a in stock.animals:
+		if a.number == who:
+			again = a
+	_check(stock.count() == n and again != null and again.kind == "pig" and absf(again.age - 9.0) < 0.1, "the herds survive a save (%d animals)" % stock.count())
+	# The park's ceiling.
+	while stock.count() < Livestock.CEILING:
+		stock.release(feeder, ground, "goat")
+	stock._timers[feeder.get_instance_id()] = 0.5
+	stock._acc = 2.0
+	stock._step(0.0)
+	_check(stock.count() == Livestock.CEILING and stock.next_release(feeder) < 0.0 and stock.birth(stock.animals[0]) == 0, "at %d the feeders stop and nothing is born" % Livestock.CEILING)
+	var t0 := Time.get_ticks_usec()
+	for i in 120:
+		stock._step(1.0 / 60.0)
+	var per := (Time.get_ticks_usec() - t0) / 120.0
+	print("STOCKTEST herd %.0f m, pigs %.0f m, led %.0f m, %d kids, %d animals step in %.0f us a frame" % [spread, pig_spread, moved, kids.size(), stock.count(), per])
+	_check(per < 4000.0, "three hundred animals cost under 4 ms a frame headless (%.0f us)" % per)
+	for g in stock.animals.duplicate():
+		g.remove()
+
+
+func _run_stock(seconds: float) -> void:
+	var stock := Game.livestock
+	for i in int(seconds * 20.0):
+		stock._step(0.05)
 
 
 ## Every species walks into water up to its chin and no deeper, and comes out

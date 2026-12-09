@@ -1,16 +1,30 @@
 class_name InteriorGuests
 extends Node3D
-## Presentation of the simulated visitors in the one room the player has open.
-## Routes and seat reservations are local to that room. Opening it never
-## advances guest AI, books a room, changes a price or rolls the game's RNG.
+## The visitors using the one room the player has open, as figures.
+##
+## A figure stands for a real visitor who is being served here (it appears only
+## when `Visitor.indoor_service_at` says so), but it keeps its own, calm pace:
+## it walks in at walking speed in real time, takes one free seat or place and
+## keeps it for a sensible while (`DWELL`), then walks out by the door. The
+## simulated visit is much shorter than that (a meal is ten game-seconds, and
+## the game may run at four times speed), so tying the figure to it made people
+## run in, sit for a moment and run out again. Nothing here feeds back into the
+## simulation: no guest AI, booking, price or the game's RNG.
 
 const CELL := 0.4
+const WALK := 1.2             # metres a second, real time
+## Real seconds a figure stays at its place at least: [shortest, longest].
+const DWELL := {"meal": [50.0, 85.0], "hunger": [9.0, 15.0], "thirst": [7.0, 11.0],
+	"rest": [30.0, 50.0], "shelter": [8.0, 12.0], "museum": [25.0, 40.0],
+	"souvenir": [14.0, 24.0], "first_aid": [20.0, 30.0], "room": [0.0, 0.0], "bladder": [6.0, 10.0]}
+
 var room: Interior
 var _grid := AStarGrid2D.new()
 var _open: Array[Vector2i] = []
-var _bodies := {}
+var _bodies := {}             # visitor instance id -> figure
 var _taken := {}
 var _door := Vector2i.ZERO
+var _seeded := false
 
 
 func setup(interior: Interior) -> void:
@@ -49,6 +63,12 @@ func setup(interior: Interior) -> void:
 	_open = reachable
 
 
+## The figure shown for a visitor ({} if none): `pose`, `use`, `slot`, `stage`
+## ("in", "stay", "out").
+func figure(v: Visitor) -> Dictionary:
+	return _bodies.get(v.get_instance_id(), {})
+
+
 func _nearest(p: Vector3) -> Vector2i:
 	var nearest := Vector2i.ZERO
 	var distance := INF
@@ -69,8 +89,12 @@ func _path(q: Vector3) -> Curve3D:
 	return path
 
 
-func _allocate(v: Visitor, use: String) -> void:
-	var start := Vector3(0, 0, room.half.y - 0.65)
+## A number in 0..1 that is this visitor's own (never the game's RNG).
+static func _own(id: int, salt: int) -> float:
+	return float(absi(hash(Vector2i(id, salt))) % 1000) / 999.0
+
+
+func _allocate(v: Visitor, use: String, seated_already: bool) -> void:
 	var slot := -1
 	var pose := "stand"
 	var at := Vector3.ZERO
@@ -86,74 +110,72 @@ func _allocate(v: Visitor, use: String) -> void:
 			facing = place.yaw
 			break
 	if slot < 0:
-		# Additional room guests take the lift. A restroom is private once
-		# through its door. Other overflow customers stand at free aisle spots.
-		if use == "room":
-			approach = Vector3(3.05, 0, -room.half.y + 0.70)
-			pose = "private"
+		# Hotel guests go up in the lift, and a restroom is private once through
+		# its door. Anyone else waits outside until a place is free: nobody
+		# stands about in the aisles.
+		if use == "room" and room.lift != Vector3.INF:
+			approach = room.lift
 		elif use == "bladder":
+			var found := false
 			for place in room.places:
 				if place.service == "bladder":
 					approach = place.approach
+					found = true
 					break
-			pose = "private"
+			if not found:
+				return
 		else:
-			for i in _open.size():
-				var index := (v.get_instance_id() % _open.size() + i) % _open.size()
-				var q := _grid.get_point_position(_open[index])
-				if q.length_squared() < 0.5 or q.distance_to(Vector2(start.x, start.z)) < 1.2:
-					continue
-				var clear := true
-				for other: Dictionary in _bodies.values():
-					if Vector2(other.at.x, other.at.z).distance_to(q) < 0.65:
-						clear = false
-						break
-				if clear:
-					approach = Vector3(q.x, 0, q.y)
-					break
+			return
+		pose = "private"
 		at = approach
 	var path := _path(approach)
 	if path.point_count == 0:
 		return
 	if slot >= 0:
 		_taken[slot] = true
+	var id := v.get_instance_id()
 	var model := Person.single(v.variant, v.look)
 	model.scale = v.body_scale
 	add_child(model)
-	_bodies[v] = {"walker": model, "posed": null, "pose": pose, "slot": slot, "use": use,
-		"at": at, "yaw": facing, "path": path}
+	var span: Array = DWELL.get(use, [10.0, 15.0])
+	var dwell := lerpf(float(span[0]), float(span[1]), _own(id, 1))
+	var item := {"walker": model, "posed": null, "pose": pose, "slot": slot, "use": use,
+		"at": at, "yaw": facing, "path": path, "length": path.get_baked_length(),
+		"stage": "in", "dist": 0.0, "stay": dwell,
+		"variant": v.variant, "look": v.look, "scale": v.body_scale, "factor": v.scale_factor}
+	if seated_already:
+		# Already here when the owner walked in: part of the way through.
+		item.stage = "stay"
+		item.dist = item.length
+		item.stay = dwell * _own(id, 2)
+	_bodies[id] = item
+	_draw_guest(item)
 
 
-func _discard(v: Variant) -> void:
-	var item: Dictionary = _bodies[v]
+func _discard(id: int) -> void:
+	var item: Dictionary = _bodies[id]
 	for key in ["walker", "posed"]:
 		var body := item[key] as Node3D
 		if body != null:
 			body.hide()
 			body.queue_free()
 	_taken.erase(item.slot)
-	_bodies.erase(v)
+	_bodies.erase(id)
 
 
-func _draw_guest(v: Visitor, item: Dictionary) -> void:
-	var lead := v.service_leader()
-	var duration := maxf(lead.service_duration, 0.01)
-	var elapsed := clampf(duration - lead._wait, 0, duration)
-	var path: Curve3D = item.path
-	var length := path.get_baked_length()
-	var travel := clampf(length / 1.65, 0.1, duration * 0.28)
-	var progress := clampf(minf(elapsed, lead._wait) / travel, 0, 1)
-	var moving := progress < 1.0
+func _draw_guest(item: Dictionary) -> void:
+	var moving: bool = item.stage != "stay"
 	var walker: MultiMeshInstance3D = item.walker
 	var at: Vector3 = item.at
 	var posed := item.posed as Node3D
+	var size: Vector3 = item.scale
 	if not moving and item.pose == "sit" and posed == null:
 		var mb := MeshBuilder.new()
-		Person.bake(mb, Transform3D.IDENTITY, v.variant, v.look, true)
+		Person.bake(mb, Transform3D.IDENTITY, item.variant, item.look, true)
 		var seat := MeshInstance3D.new()
 		seat.mesh = mb.commit()
-		seat.scale = v.body_scale
-		seat.position = at + Vector3.UP * (0.46 - 0.89 * v.body_scale.y)
+		seat.scale = size
+		seat.position = at + Vector3.UP * (0.46 - 0.89 * size.y)
 		seat.rotation.y = item.yaw
 		add_child(seat)
 		item.posed = seat
@@ -165,34 +187,61 @@ func _draw_guest(v: Visitor, item: Dictionary) -> void:
 		return
 	walker.rotation = Vector3.ZERO
 	if moving:
-		var dist := length * progress
+		var path: Curve3D = item.path
+		var length: float = item.length
+		var dist: float = clampf(item.dist, 0.0, length)
 		walker.position = path.sample_baked(dist)
 		var dir := path.sample_baked(minf(length, dist + 0.12)) - path.sample_baked(maxf(0, dist - 0.12))
-		if lead._wait < travel:
+		if item.stage == "out":
 			dir = -dir
-			dist = 2.0 * length - dist
-		walker.rotation.y = atan2(dir.x, dir.z)
-		Person.set_pose(walker, dist * Gait.cadence(0.75, v.scale_factor), 0.75)
+		if dir.length_squared() > 0.000001:
+			walker.rotation.y = atan2(dir.x, dir.z)
+		var covered: float = dist if item.stage == "in" else 2.0 * length - dist
+		Person.set_pose(walker, covered * Gait.cadence(0.75, item.factor), 0.75)
 	else:
 		walker.position = at
 		walker.rotation.y = item.yaw
 		if item.pose == "sleep":
 			walker.rotation.x = -PI / 2
-			walker.position += Vector3(0, 0.75, 0.74 * v.body_scale.y)
+			walker.position += Vector3(0, 0.75, 0.74 * size.y)
 		Person.set_pose(walker, 0.0, 0.0)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_instance_valid(room.building) or room.is_queued_for_deletion():
 		return
-	for v: Variant in _bodies.keys():
-		if not is_instance_valid(v) or v.indoor_service_at(room.building) != _bodies[v].use:
-			_discard(v)
+	var dt := delta if Game.sim_dt(1.0) > 0.0 else 0.0
+	var using := {}
 	for v in Game.visitors:
-		if not _bodies.has(v):
-			var use := v.indoor_service_at(room.building)
-			if use == "":
-				continue
-			_allocate(v, use)
-		if _bodies.has(v):
-			_draw_guest(v, _bodies[v])
+		var use := v.indoor_service_at(room.building)
+		if use == "":
+			continue
+		var id := v.get_instance_id()
+		using[id] = use
+		# Back for something else (a hotel guest down for dinner): a new figure.
+		if _bodies.has(id) and _bodies[id].use != use:
+			_discard(id)
+		if not _bodies.has(id):
+			_allocate(v, use, not _seeded)
+	_seeded = true
+	for id: int in _bodies.keys():
+		var item: Dictionary = _bodies[id]
+		var here: bool = using.get(id, "") == item.use
+		match item.stage:
+			"in":
+				item.dist += WALK * dt
+				if item.dist >= item.length:
+					item.dist = item.length
+					item.stage = "stay"
+			"stay":
+				item.stay -= dt
+				if item.stay <= 0.0 and not here:
+					item.stage = "out"
+					_taken.erase(item.slot)
+					item.slot = -1
+			"out":
+				item.dist -= WALK * dt
+				if item.dist <= 0.0:
+					_discard(id)
+					continue
+		_draw_guest(item)

@@ -32,6 +32,16 @@ def refine(name, doc):
         "hatchery": [[below(2.52)]],
         "balloon": [[above(0)]],
     }
+    # Serving hatches the generator closed: open them (the game adds the inside).
+    holes = {"food_stand_tidewater": ((-1.2, 1.2), (1.22, 2.12), (0.9, 1.5))}
+    if name in holes:
+        box = np.array(holes[name])
+        rows = np.array(doc["vertices"])[:, :3]
+        for key in ["indices", "lod"]:
+            tris = np.array(doc[key]).reshape(-1, 3)
+            mid = rows[tris].mean(1)
+            keep = ~np.all((mid > box[:, 0]) & (mid < box[:, 1]), axis=1)
+            doc[key] = tris[keep].ravel().tolist()
     if name not in pieces:
         return
     vertices = np.array(doc["vertices"])

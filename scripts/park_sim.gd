@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 		_crowd_t = 2.0
 		Game.crowding = float(Game.visitors.size()) / maxf(8.0, map.visitor_graph.get_point_count())
 		count_crowds()
-	if not entrance_open():
+	if not entrance_open() or Game.closed:
 		return
 	var r := report()
 	# The rate is in guests per second; a party comes in once it has built up
@@ -147,6 +147,19 @@ static func _separate() -> void:
 
 
 ## Recounts the guests in each block.
+## Where guests' needs went unmet lately: [x, z, kind, game-second], kind
+## "food", "drink", "restroom" or "seat". The newest NEED_MARKS, each kept a
+## day (the map's Unmet needs overlay). Not saved.
+const NEED_MARKS := 400
+static var need_marks: Array = []
+
+
+static func mark_need(at: Vector3, kind: String) -> void:
+	need_marks.append([at.x, at.z, kind, (Game.day + Game.day_time) * Game.DAY_LENGTH])
+	if need_marks.size() > NEED_MARKS:
+		need_marks = need_marks.slice(need_marks.size() - NEED_MARKS)
+
+
 static func count_crowds() -> void:
 	var side := ceili(float(Game.map.n) / CROWD_BLOCK)
 	if crowd_side != side:
@@ -194,9 +207,15 @@ static func report() -> Dictionary:
 		if d.loose:
 			note = "loose: counts for nothing"
 		else:
-			w = d.wow()
+			# How good its exhibit is to visit scales what it draws (Exhibit).
+			var card := Exhibit.of_dino(d)
+			w = d.wow() * (1.0 if card == null else card.draw())
 			var bits: Array[String] = []
-			if d.growth < 1.0:
+			if card != null and absf(card.draw() - 1.0) >= 0.05:
+				bits.append("exhibit %.1f / 10" % card.mark)
+			if d.newborn():
+				bits.append("newly hatched: a crowd-puller")
+			elif d.growth < 1.0:
 				bits.append("juvenile")
 			if d.sick:
 				bits.append("sick")

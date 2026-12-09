@@ -30,6 +30,13 @@ const OVER_BUILDING := 9.0     # kept this far above the ground over buildings..
 const OVER_TREE := 10.0        # ...and over trees
 const EDGE := 120.0            # how far out to sea beyond the map it may go
 const COCKPIT := Vector3(0.0, 1.72, 1.35)   # the owner's eyes, in its own space
+## The minigun under the nose (Matt, 2026-12-09: pest control when the goats
+## and pigs overrun the park). Only the owner fires it, only at livestock.
+const GUN_MOUNT := Vector3(0.0, 0.66, 1.75)
+const GUN_REACH := 180.0       # metres
+const GUN_DAMAGE := 220.0      # a second on what the burst is on (a goat has 40)
+const GUN_SPREAD := 0.9        # metres round the line of fire that count as a hit
+const GUN_SCARE := 45.0        # metres from the strike at which livestock bolts
 
 var profile: NpcProfile
 var home: Building
@@ -60,6 +67,21 @@ var _heading := 0.0
 var _rotor_mi: MeshInstance3D
 var _tail_mi: MeshInstance3D
 var _sound := false
+## The gun is armed (G while the owner flies; off whenever he takes the controls).
+var gun_on := false
+var firing := false
+var gun_kills := 0
+## --flytest: where to aim and whether to fire, in place of the view and the mouse.
+var test_aim := Vector3.INF
+var test_fire := false
+var _gun: MeshInstance3D
+var _barrels: MeshInstance3D
+var _tracer: MeshInstance3D
+var _flash: MeshInstance3D
+var _fx_t := 0.0
+var _scare_t := 0.0
+var _gun_sound := false
+var _strike := Vector3.INF     # where the burst is landing
 
 static var _meshes: Array[ArrayMesh] = []
 
@@ -80,6 +102,43 @@ func setup(pad: Building) -> void:
 	_tail_mi.mesh = _meshes[2]
 	_tail_mi.position = Vector3(0.22, 2.25, -5.35)
 	add_child(_tail_mi)
+	if _meshes.size() < 5:
+		_meshes.append(_gun_mesh())
+		_meshes.append(_barrel_mesh())
+	_gun = MeshInstance3D.new()
+	_gun.mesh = _meshes[3]
+	_gun.position = GUN_MOUNT
+	add_child(_gun)
+	_barrels = MeshInstance3D.new()
+	_barrels.mesh = _meshes[4]
+	_barrels.position = Vector3(0, -0.22, 0.2)
+	_gun.add_child(_barrels)
+	if DisplayServer.get_name() != "headless":
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.albedo_color = Color(1.0, 0.86, 0.45)
+		glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var streak := BoxMesh.new()
+		streak.size = Vector3(0.05, 0.05, 1.0)
+		_tracer = MeshInstance3D.new()
+		_tracer.mesh = streak
+		_tracer.material_override = glow
+		_tracer.top_level = true
+		_tracer.visible = false
+		_tracer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_tracer)
+		var burst := SphereMesh.new()
+		burst.radius = 0.16
+		burst.height = 0.32
+		burst.radial_segments = 6
+		burst.rings = 3
+		_flash = MeshInstance3D.new()
+		_flash.mesh = burst
+		_flash.material_override = glow
+		_flash.position = Vector3(0, -0.22, 1.25)
+		_flash.visible = false
+		_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_gun.add_child(_flash)
 	position = _pad_spot()
 	_heading = PI
 
@@ -95,6 +154,7 @@ func can_board() -> bool:
 
 func board(pl: Player) -> void:
 	pilot = pl
+	gun_on = false
 	yields = false
 	_told.clear()
 	phase = "manual"
@@ -260,6 +320,7 @@ func _process(delta: float) -> void:
 		speed = Vector2(_vel.x, _vel.z).dot(Vector2(sin(_heading), cos(_heading)))
 	# Nose down into the way it is going (a positive turn about X dips +Z).
 	rotation = Vector3(speed / CRUISE_SPEED * 0.22, _heading, _roll)
+	_work_gun(minf(delta, 0.1), manual)
 	if cargo != null and is_instance_valid(cargo):
 		cargo.position = position
 	if sling != null and is_instance_valid(sling):
@@ -553,6 +614,108 @@ func steer(fwd: float, turn: float, up: float, dt: float) -> void:
 	_vel = Vector3(hv.x, vy, hv.y)
 
 
+## G while flying: arms the gun or makes it safe.
+func toggle_gun() -> bool:
+	if pilot == null or on_call():
+		return false
+	gun_on = not gun_on
+	pilot.say("Pilot", "Gun's live, boss. Left mouse fires where you are looking; goats and pigs only, mind." if gun_on else "Gun's safe.")
+	return gun_on
+
+
+## Where the gun points: along the owner's view. Looking through his own eyes
+## the cross in the middle of the screen is exactly where the burst lands;
+## from behind the helicopter it lands ahead, a little above it on the screen.
+func gun_ray() -> Array:
+	var from := to_global(GUN_MOUNT + Vector3(0, -0.22, 1.1))
+	var fwd := global_transform.basis.z
+	var dir := (fwd + Vector3(0, -0.25, 0)).normalized()
+	if test_aim != Vector3.INF:
+		return [from, (test_aim - from).normalized()]
+	if pilot != null and pilot.rig != null and pilot.rig.camera != null and pilot.rig.walking():
+		var cam: Camera3D = pilot.rig.camera
+		dir = -cam.global_transform.basis.z
+		if pilot.rig.mode != "first":
+			# From behind, the middle of the view is the helicopter itself: the
+			# burst lands a little above it on the screen, out ahead.
+			dir = dir.rotated(cam.global_transform.basis.x, 0.2)
+		# From the eye, so the cross is true; the gun is a metre below it.
+		var aim := cam.global_position + dir * _ray_reach(cam.global_position, dir)
+		dir = (aim - from).normalized()
+	return [from, dir]
+
+
+## How far along a ray the ground or the water is (GUN_REACH if neither).
+func _ray_reach(from: Vector3, dir: Vector3) -> float:
+	var t := 2.0
+	while t < GUN_REACH:
+		var p := from + dir * t
+		if p.y <= maxf(Game.terrain.height_at(p.x, p.z), Game.WATER_LEVEL):
+			return t
+		t += 1.5
+	return GUN_REACH
+
+
+func _work_gun(dt: float, manual: bool) -> void:
+	if not manual:
+		gun_on = false
+	var want := false
+	if gun_on and rotor >= 1.0:
+		want = test_fire
+		if pilot.rig != null and pilot.rig.walking() and not pilot.rig.cursor_free() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			want = want or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	firing = want
+	_strike = Vector3.INF
+	if _gun_sound != firing:
+		_gun_sound = firing
+		if firing:
+			Audio.attach_loop(_gun, "minigun", 0.0, 1.0)
+		else:
+			Audio.detach_loop(_gun)
+	if _tracer != null:
+		_tracer.visible = false
+		_flash.visible = false
+	if not gun_on:
+		_gun.rotation = Vector3.ZERO
+		return
+	var ray := gun_ray()
+	var from: Vector3 = ray[0]
+	var dir: Vector3 = ray[1]
+	# The gun turns to where it points (in the helicopter's own space).
+	var local := global_transform.basis.inverse() * dir
+	_gun.rotation = Vector3(-asin(clampf(local.y, -1.0, 1.0)), atan2(local.x, local.z), 0)
+	if not firing:
+		return
+	_barrels.rotation.z = wrapf(_barrels.rotation.z + dt * 40.0, 0.0, TAU)
+	var reach := _ray_reach(from, dir)
+	var hit: Stock = Game.livestock.pick(from, dir, reach + 1.0, GUN_SPREAD, true) if Game.livestock != null else null
+	if hit != null:
+		reach = (hit.position - from).dot(dir)
+		hit.take_damage(GUN_DAMAGE * dt, self)
+		if hit.dead:
+			gun_kills += 1
+	_strike = from + dir * reach
+	_scare_t -= dt
+	if _scare_t <= 0.0 and Game.livestock != null:
+		_scare_t = 0.4
+		Game.livestock.scare(_strike, GUN_SCARE)
+	_fx_t -= dt
+	if _fx_t <= 0.0 and Game.fx != null and reach < GUN_REACH:
+		_fx_t = 0.06
+		var puff := _strike + Vector3(randf_range(-0.5, 0.5), 0.1, randf_range(-0.5, 0.5))
+		if _strike.y <= Game.WATER_LEVEL + 0.05:
+			Game.fx.splash(puff, 0.5)
+		else:
+			Game.fx.dust(puff, 0.45)
+	if _tracer != null:
+		# A streak part of the way along the line, somewhere else each frame.
+		var length := minf(reach * 0.45, 26.0)
+		var start := randf() * maxf(reach - length, 0.1)
+		_tracer.global_transform = Transform3D(Basis.looking_at(-dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT).scaled(Vector3(1, 1, length)), from + dir * (start + length * 0.5))
+		_tracer.visible = true
+		_flash.visible = Engine.get_process_frames() % 2 == 0
+
+
 func _pad_spot() -> Vector3:
 	var c := home.center() if is_instance_valid(home) else position
 	return Vector3(c.x, Game.map.ground_y(c.x, c.z) + 0.3, c.z)
@@ -606,6 +769,33 @@ func _offshore() -> Vector3:
 ## an orange tail and the green first-aid cross on the doors. Faces +Z.
 static func _body_mesh() -> ArrayMesh:
 	return ParkArt.mesh("helicopter")
+
+
+## The gun's cradle and motor under the nose, pointing +Z.
+static func _gun_mesh() -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	mb.mat = Tex.S_METAL
+	var dark := Color(0.16, 0.17, 0.18)
+	var steel := Color(0.56, 0.58, 0.58)
+	mb.add_cylinder(Transform3D(Basis(), Vector3(0, -0.05, 0)), 0.09, 0.09, 0.12, 8, steel)
+	mb.add_box(Transform3D(Basis(), Vector3(0, -0.22, -0.02)), Vector3(0.24, 0.24, 0.46), steel.darkened(0.25))
+	mb.add_box(Transform3D(Basis(), Vector3(0.2, -0.22, -0.08)), Vector3(0.16, 0.3, 0.34), Color(0.36, 0.42, 0.33))
+	mb.add_box(Transform3D(Basis(), Vector3(0, -0.22, -0.3)), Vector3(0.16, 0.16, 0.12), dark)
+	return mb.commit()
+
+
+## Six barrels in a ring (spun about Z while it fires).
+static func _barrel_mesh() -> ArrayMesh:
+	var mb := MeshBuilder.new()
+	mb.mat = Tex.S_METAL
+	var dark := Color(0.12, 0.12, 0.13)
+	for k in 6:
+		var a := k * TAU / 6.0
+		var o := Vector3(cos(a) * 0.045, sin(a) * 0.045, 0)
+		mb.add_bar(o * 1.5 + Vector3(0, 0, 0.0), o * 1.5 + Vector3(0, 0, 0.95), 0.04, 0.04, dark.lightened(0.25))
+	mb.add_box(Transform3D(Basis(), Vector3(0, 0, 0.4)), Vector3(0.19, 0.19, 0.04), Color(0.45, 0.46, 0.48))
+	mb.add_box(Transform3D(Basis(), Vector3(0, 0, 0.88)), Vector3(0.19, 0.19, 0.04), Color(0.45, 0.46, 0.48))
+	return mb.commit()
 
 
 ## Four blades and a hub (spun about Y by the helicopter).

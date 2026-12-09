@@ -14,7 +14,7 @@ const MAX_H := 24.0
 ## forest floor under a tree, worn ground under a building, a road, a road
 ## with a path across it (a zebra crossing), or a bridge (drawn by
 ## ParkVisuals; the ground under it is plain, but paths and roads run on to it).
-enum { SURFACE_NONE, SURFACE_PATH, SURFACE_TRACK, SURFACE_TREES, SURFACE_WORN, SURFACE_ROAD, SURFACE_CROSSING, SURFACE_BRIDGE }
+enum { SURFACE_NONE, SURFACE_PATH, SURFACE_TRACK, SURFACE_TREES, SURFACE_WORN, SURFACE_ROAD, SURFACE_CROSSING, SURFACE_BRIDGE, SURFACE_HOLE }
 ## How the terrain shader is told what is laid on a cell (UV2.y = way * 256 +
 ## other * 16 + joined): the kind of way, the neighbours (bits 1 west, 2 east,
 ## 4 north, 8 south) it runs on into, and for a crossing the path neighbours.
@@ -380,7 +380,8 @@ func _build_chunk(c: Vector2i) -> void:
 			elif kind == SURFACE_NONE or kind == SURFACE_TREES or kind == SURFACE_WORN:
 				way = _verge_code(kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
 			for k in 6:
-				var i := base + order[k]
+				# No ground where stairs go down through it (a building stands over the gap).
+				var i := base + (0 if kind == SURFACE_HOLE else order[k])
 				verts[o] = c_pos[i]
 				normals[o] = c_nrm[i]
 				var cu := c_uv[i]

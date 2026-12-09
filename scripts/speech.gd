@@ -44,13 +44,14 @@ const THOUGHT_LINES := {
 	"dirty": "dirty", "broken": "broken", "overgrown": "overgrown", "neglected_garden": "neglected_garden",
 	"treated": "treated", "airlifted": "airlifted", "no_help": "no_help", "no_medic": "no_medic",
 	"medic_quick": "medic_quick", "met_owner": "met_owner",
+	"hidden_dino": "hidden_dino", "unhappy_dino": "unhappy_dino", "saw_hunt": "saw_hunt", "saw_swim": "saw_swim",
 }
 
 ## The manager's advice, by the first part of its id -> his spoken headline.
 const ADVICE_LINES := {
 	"loose": "dave_loose", "sick": "dave_sick", "weakfence": "dave_fence", "repair": "dave_repair",
-	"contract": "dave_broken", "water": "dave_care", "food": "dave_care", "comfort": "dave_care",
-	"debt": "dave_money", "loss": "dave_money", "price": "dave_price", "staff": "dave_staff",
+	"contract": "dave_broken", "water": "dave_care", "food": "dave_care", "comfort": "dave_care", "exhibit": "dave_dinos",
+	"debt": "dave_money", "losing": "dave_money", "loss": "dave_money", "price": "dave_price", "staff": "dave_staff",
 	"research": "dave_research", "release": "dave_dinos", "hatch": "dave_dinos", "dig": "dave_dinos",
 	"few_dinos": "dave_dinos", "amenity": "dave_build", "medical": "dave_build", "crowding": "dave_build",
 	"shelter": "dave_build", "queue": "dave_build",

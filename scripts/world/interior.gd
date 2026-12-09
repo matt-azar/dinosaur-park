@@ -31,7 +31,7 @@ const ROOMS := {
 	"entrance": "hall", "entrance_small": "hall",
 	"restroom": "restroom", "first_aid": "clinic", "souvenir_shop": "shop",
 	"food_stand": "food", "restaurant": "restaurant", "fossil_museum": "museum",
-	"resort": "lobby", "resort_small": "lobby",
+	"resort": "lobby",
 	"fossil_lab": "lab", "hatchery": "hatchery", "rd_workshop": "rd",
 	"ranger_station": "ranger", "cleaning_hut": "store", "bus_depot": "depot",
 	"maintenance": "workshop", "landscaping_shed": "shed",
@@ -51,9 +51,9 @@ const ROLES := {
 	"restroom": {"role": "Restroom attendant", "type": Person.TYPE_CLEANER, "size": Vector3(6, 2.8, 5), "wall": Color(0.86, 0.9, 0.9), "dado": Color(0.45, 0.66, 0.72), "floor": Color(0.7, 0.74, 0.76), "floor_mat": "tile"},
 	"clinic": {"role": "Nurse", "type": -1, "shirt": 0, "size": Vector3(7, 2.9, 5.5), "wall": Color(0.92, 0.94, 0.92), "dado": Color(0.62, 0.8, 0.72), "floor": Color(0.78, 0.8, 0.78), "floor_mat": "tile"},
 	"shop": {"role": "Shopkeeper", "type": -1, "shirt": 6, "size": Vector3(7, 3.0, 6), "wall": Color(0.93, 0.87, 0.74), "dado": Color(0.6, 0.34, 0.52), "floor": Color(0.6, 0.44, 0.3), "floor_mat": "wood"},
-	"restaurant": {"role": "Waiter", "type": -1, "shirt": 1, "size": Vector3(10, 3.2, 8), "wall": Color(0.9, 0.82, 0.68), "dado": Color(0.5, 0.2, 0.18), "floor": Color(0.5, 0.36, 0.26), "floor_mat": "wood"},
+	"restaurant": {"role": "Waiter", "type": -1, "shirt": 1, "size": Vector3(10, 3.2, 8), "wall": Color(0.9, 0.82, 0.68), "dado": Color(0.5, 0.2, 0.18), "floor": Color(0.5, 0.36, 0.26), "floor_mat": "wood", "lights": "own"},
 	"museum": {"role": "Museum guide", "type": -1, "shirt": 9, "size": Vector3(11, 5.2, 10), "wall": Color(0.88, 0.84, 0.74), "dado": Color(0.44, 0.4, 0.34), "floor": Color(0.72, 0.68, 0.6), "floor_mat": "tile"},
-	"lobby": {"role": "Receptionist", "type": -1, "shirt": 4, "size": Vector3(22, 4.0, 14), "wall": Color(0.92, 0.88, 0.78), "dado": Color(0.3, 0.44, 0.54), "floor": Color(0.72, 0.68, 0.6), "floor_mat": "tile"},
+	"lobby": {"role": "Receptionist", "type": -1, "shirt": 4, "size": Vector3(24, 4.0, 14), "wall": Color(0.93, 0.87, 0.74), "dado": Color(0.34, 0.24, 0.17), "floor": Color(0.76, 0.7, 0.6), "floor_mat": "tile", "wall_mat": "plaster", "lights": "own"},
 	"lab": {"role": "Lab technician", "type": -1, "shirt": 0, "size": Vector3(7.5, 3.0, 6), "wall": Color(0.9, 0.92, 0.93), "dado": Color(0.62, 0.68, 0.74), "floor": Color(0.66, 0.68, 0.7), "floor_mat": "tile"},
 	"hatchery": {"role": "Hatchery keeper", "type": -1, "shirt": 0, "size": Vector3(7.5, 3.0, 6), "wall": Color(0.93, 0.91, 0.8), "dado": Color(0.72, 0.66, 0.42), "floor": Color(0.7, 0.68, 0.62), "floor_mat": "tile"},
 	"rd": {"role": "Engineer", "type": Person.TYPE_MECHANIC, "size": Vector3(8.5, 3.2, 6), "wall": Color(0.84, 0.86, 0.86), "dado": Color(0.2, 0.42, 0.52), "floor": Color(0.56, 0.56, 0.54), "floor_mat": "concrete"},
@@ -88,6 +88,8 @@ var _blocks: Array[Rect2] = []
 var _mb: MeshBuilder
 var places: Array[Dictionary] = []
 var _guests: InteriorGuests
+## Where hotel guests take the lift to their rooms (INF: no lift here).
+var lift := Vector3.INF
 
 
 # --- Who works where ---------------------------------------------------------
@@ -300,6 +302,8 @@ func _shell(info: Dictionary) -> void:
 	mb.mat = Tex.S_PLAIN
 	var nx := maxi(1, roundi(hw / 2.2))
 	var nz := maxi(1, roundi(hd / 2.2))
+	if info.get("lights", "panel") != "panel":
+		nx = 0
 	for ix in nx:
 		for iz in nz:
 			var p := Vector3((ix + 0.5) / nx * 2.0 * hw - hw, h - 0.05, (iz + 0.5) / nz * 2.0 * hd - hd)
@@ -458,17 +462,23 @@ func _place(service: String, at: Vector3, yaw: float, pose := "stand", approach 
 	places.append({"service": service, "at": at, "yaw": yaw, "pose": pose, "approach": at if approach == Vector3.INF else approach})
 
 
-func _dining(p: Vector3, seats: int) -> void:
+func _dining(p: Vector3, seats: int, cloth := PAPER, chairs := WOOD_DARK) -> void:
 	Building._table(_mb, p)
+	_mb.mat = Tex.S_CANVAS
+	_mb.add_cylinder(Building._at(p + Vector3(0, 0.62, 0)), 0.5, 0.46, 0.165, 12, cloth, false)
+	_mb.add_cylinder(Building._at(p + Vector3(0, 0.775, 0)), 0.46, 0.46, 0.012, 12, cloth)
+	# A small lamp in the middle.
 	_mb.mat = Tex.S_PLAIN
-	_mb.add_cylinder(Building._at(p + Vector3(0, 0.775, 0)), 0.4, 0.4, 0.012, 10, PAPER)
+	_mb.add_cylinder(Building._at(p + Vector3(0, 0.787, 0)), 0.05, 0.035, 0.05, 6, VenueDesign.BRASS)
+	_mb.add_cylinder(Building._at(p + Vector3(0, 0.837, 0)), 0.03, 0.045, 0.07, 6, Color(1.6, 1.3, 0.7))
 	for i in seats:
 		var a := i * TAU / seats + 0.4
 		var out := Vector3(sin(a), 0, cos(a))
 		var at := p + out * 0.72
-		_chair(at, a + PI, WOOD_DARK)
+		_chair(at, a + PI, chairs)
 		_place("meal", at, a + PI, "sit", p + out * 1.28)
-		_mb.add_cylinder(Building._at(p + out * 0.24 + Vector3.UP * 0.79), 0.105, 0.11, 0.02, 10, WHITE)
+		_mb.mat = Tex.S_PLAIN
+		_mb.add_cylinder(Building._at(p + out * 0.27 + Vector3.UP * 0.787), 0.105, 0.11, 0.02, 10, WHITE)
 	_block(p, Vector2(1.9, 1.9))
 
 
@@ -782,7 +792,8 @@ func _room_restaurant() -> void:
 		for x: float in [-3.4, -1.0, 2.6]:
 			if z > 1.0 and absf(x) < 1.5:
 				continue
-			_dining(Vector3(x, 0, z), 3 + k % 2)
+			_dining(Vector3(x, 0, z), 3 + k % 2, Color(VenueDesign.THEMES[building.food_theme].light).lightened(0.35))
+			_pendant(Vector3(x, 2.2, z), VenueDesign.THEMES[building.food_theme].accent.lightened(0.2))
 			k += 1
 	_counter(Vector3(1.2, 0, -hd + 1.5), 0.0, 4.4, VenueDesign.THEMES[building.food_theme].accent, Color(0.25, 0.2, 0.18))
 	_till(Vector3(-0.5, 1.06, -hd + 1.5), PI)
@@ -938,86 +949,260 @@ func _skeleton(p: Vector3) -> void:
 		_mb.add_beam(Vector3(spine[i].x, p.y, 0), spine[i] - Vector3(0, 0.06, 0), 0.05, 0.05, Color(0.2, 0.2, 0.22))
 
 
-## Resort Hotel: the front desk and key rack, sofas round a rug, luggage, the lifts.
+## A wall across the room from `a` to `b` (floor points), `h` high from `y0`.
+func _partition(a: Vector3, b: Vector3, col: Color, y0 := 0.0, h := -1.0, thick := 0.2) -> void:
+	var top := height if h < 0.0 else y0 + h
+	var mid := (a + b) * 0.5
+	var along := (b - a).length()
+	var yaw := atan2((b - a).x, (b - a).z) - PI * 0.5
+	_mb.mat = Tex.S_PLASTER
+	_mb.add_box(Building._yaw(mid + Vector3.UP * (y0 + top) * 0.5, yaw), Vector3(along, top - y0, thick), col)
+	if y0 < 0.1:
+		_mb.mat = Tex.S_WOOD
+		_mb.add_box(Building._yaw(mid + Vector3.UP * 0.5, yaw), Vector3(along + 0.02, 1.0, thick + 0.06), WOOD_DARK, MeshBuilder.NO_BOTTOM)
+		_block(mid, Vector2(along, thick), yaw)
+
+
+## A hanging lamp with a warm shade, its cord up to the ceiling.
+func _pendant(p: Vector3, shade := Color(0.86, 0.66, 0.3), r := 0.3) -> void:
+	_mb.mat = Tex.S_METAL
+	_box(Vector3(p.x, (p.y + height) * 0.5 + 0.1, p.z), Vector3(0.03, height - p.y - 0.2, 0.03), Color(0.2, 0.18, 0.16))
+	_mb.add_cylinder(Building._at(p), r, r * 0.35, 0.24, 12, shade)
+	_mb.mat = Tex.S_PLAIN
+	_mb.add_cylinder(Building._at(p + Vector3(0, -0.012, 0)), r * 0.8, r * 0.8, 0.012, 10, Color(1.7, 1.5, 1.05))
+
+
+## A ring of lamps on chains: the middle of a tall room.
+func _chandelier(p: Vector3, r := 0.9) -> void:
+	_mb.mat = Tex.S_METAL
+	_box(Vector3(p.x, (p.y + height) * 0.5 + 0.2, p.z), Vector3(0.05, height - p.y - 0.4, 0.05), VenueDesign.BRASS.darkened(0.3))
+	_mb.add_ring(p, r - 0.05, r + 0.05, 16, VenueDesign.BRASS)
+	_mb.add_cylinder(Building._at(p + Vector3(0, -0.03, 0)), r + 0.05, r + 0.05, 0.06, 16, VenueDesign.BRASS.darkened(0.15), false)
+	for i in 8:
+		var a := i * TAU / 8
+		var q := p + Vector3(cos(a), 0, sin(a)) * r
+		_mb.mat = Tex.S_METAL
+		_mb.add_beam(q, Vector3(p.x, p.y + 0.55, p.z), 0.025, 0.025, VenueDesign.BRASS.darkened(0.3))
+		_mb.mat = Tex.S_PLAIN
+		_mb.add_cylinder(Building._at(q + Vector3(0, 0.03, 0)), 0.07, 0.05, 0.16, 8, Color(1.7, 1.5, 1.05))
+
+
+## An armchair, its seat towards local +Z.
+func _armchair(p: Vector3, yaw: float, col: Color) -> void:
+	var xf := Building._yaw(p, yaw)
+	_mb.mat = Tex.S_CANVAS
+	_lbox(xf, Vector3(0, 0.23, 0.02), Vector3(0.74, 0.46, 0.74), col, MeshBuilder.NO_BOTTOM)
+	_lbox(xf, Vector3(0, 0.66, -0.3), Vector3(0.74, 0.62, 0.18), col.darkened(0.08))
+	for s: float in [-1.0, 1.0]:
+		_lbox(xf, Vector3(s * 0.38, 0.42, 0.02), Vector3(0.16, 0.5, 0.76), col.darkened(0.14), MeshBuilder.NO_BOTTOM)
+	_block(p, Vector2(0.9, 0.8), yaw)
+
+
+## A fireplace against a wall (`into`: the way the wall faces), with a fire.
+func _fireplace(p: Vector3, into: Vector3) -> void:
+	var xf := Building._wall(p + into * 0.01, into)
+	_mb.mat = Tex.S_STONE
+	for s: float in [-1.0, 1.0]:
+		_lbox(xf, Vector3(s * 0.95, 0.7, 0.25), Vector3(0.5, 1.4, 0.5), VenueDesign.STONE, MeshBuilder.NO_BOTTOM | MeshBuilder.NO_BACK)
+	_lbox(xf, Vector3(0, 1.55, 0.25), Vector3(2.4, 0.3, 0.5), VenueDesign.STONE, MeshBuilder.NO_BACK)
+	_lbox(xf, Vector3(0, height * 0.5 + 0.85, 0.16), Vector3(1.7, height - 1.7, 0.32), VenueDesign.STONE.darkened(0.06), MeshBuilder.NO_BACK)
+	_lbox(xf, Vector3(0, 0.05, 0.5), Vector3(2.6, 0.1, 1.0), VenueDesign.STONE.darkened(0.2), MeshBuilder.NO_BOTTOM | MeshBuilder.NO_BACK)
+	_mb.mat = Tex.S_WOOD
+	_lbox(xf, Vector3(0, 1.74, 0.3), Vector3(2.7, 0.09, 0.62), WOOD_DARK)
+	_mb.mat = Tex.S_PLAIN
+	_lbox(xf, Vector3(0, 0.7, 0.03), Vector3(1.4, 1.4, 0.04), Color(0.06, 0.05, 0.05), MeshBuilder.NO_BACK)
+	# Logs, embers and flames.
+	_mb.mat = Tex.S_WOOD
+	for i in 3:
+		_mb.add_beam(xf * Vector3(-0.45, 0.18 + i * 0.01, 0.2 + i * 0.09), xf * Vector3(0.45, 0.18, 0.3 - i * 0.07), 0.13, 0.13, Color(0.2, 0.13, 0.09))
+	_mb.mat = Tex.S_PLAIN
+	_lbox(xf, Vector3(0, 0.12, 0.26), Vector3(0.9, 0.05, 0.3), Color(1.8, 0.6, 0.15))
+	for i in 5:
+		var x := -0.36 + i * 0.18
+		var fh := 0.34 + 0.16 * ((i * 3) % 4) / 3.0
+		_mb.add_cylinder(xf * Building._at(Vector3(x, 0.24, 0.26)), 0.09, 0.0, fh, 5, Color(1.9, 1.05 + 0.2 * (i % 2), 0.25), false)
+	_block(p + into * 0.4, Vector2(2.6, 0.9), atan2(into.x, into.z))
+
+
+## A square timber post from floor to ceiling.
+func _post(p: Vector3, w := 0.26) -> void:
+	_mb.mat = Tex.S_WOOD
+	_box(Vector3(p.x, height * 0.5, p.z), Vector3(w, height, w), WOOD_DARK, MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
+	_box(Vector3(p.x, 0.18, p.z), Vector3(w + 0.12, 0.36, w + 0.12), VenueDesign.STONE, MeshBuilder.NO_BOTTOM)
+	_box(Vector3(p.x, height - 0.12, p.z), Vector3(w + 0.14, 0.24, w + 0.14), WOOD_DARK.lightened(0.08), MeshBuilder.NO_TOP)
+	_block(p, Vector2(w + 0.1, w + 0.1))
+
+
+## Resort Hotel: the lobby (reception, the lifts to the rooms, a lounge by the
+## fire) and, through an archway, the hotel's restaurant. The rooms themselves
+## are upstairs: a guest with a room walks to the lift.
 func _room_lobby() -> void:
 	var hw := half.x
 	var hd := half.y
-	_counter(Vector3(-2.2, 0, -hd + 1.5), 0.0, 4.0, Color(0.3, 0.22, 0.16), Color(0.86, 0.84, 0.8), 0.7)
-	_mb.mat = Tex.S_METAL
-	_mb.add_cylinder(Building._at(Vector3(-1.0, 1.06, -hd + 1.55)), 0.07, 0.02, 0.07, 8, Color(0.85, 0.72, 0.3))
-	_monitor(Building._yaw(Vector3(-3.2, 1.06, -hd + 1.4), PI))
-	# The key rack.
-	var rack := Building._wall(Vector3(-2.2, 1.8, -hd + 0.02), Vector3.BACK)
+	var wall_x := 3.6              # the wall between the lobby and the restaurant
+	var arch := Vector2(0.3, 3.5)  # the archway through it, along z
+	var blue := Color(0.24, 0.36, 0.42)
+	# --- The lobby -----------------------------------------------------------
+	var mid := (-hw + wall_x) * 0.5
+	_rug(Vector3(0, 0, 1.6), Vector2(2.2, 9.6), Color(0.5, 0.17, 0.17))
+	var desk := Vector3(-1.6, 0, -hd + 1.6)
+	_counter(desk, 0.0, 4.6, Color(0.3, 0.2, 0.14), Color(0.25, 0.3, 0.28), 0.75)
 	_mb.mat = Tex.S_WOOD
-	_lbox(rack, Vector3(0, 0, 0.02), Vector3(2.4, 1.0, 0.04), WOOD_DARK, MeshBuilder.NO_BACK)
+	for i in 6:
+		_box(desk + Vector3(-1.9 + i * 0.76, 0.5, 0.385), Vector3(0.6, 0.7, 0.02), Color(0.4, 0.28, 0.2), MeshBuilder.NO_BACK)
+	_mb.mat = Tex.S_METAL
+	_mb.add_cylinder(Building._at(desk + Vector3(1.2, 1.06, 0.1)), 0.07, 0.02, 0.07, 8, VenueDesign.BRASS)
+	_monitor(Building._yaw(desk + Vector3(-1.4, 1.06, -0.1), PI))
+	_pendant(desk + Vector3(-1.2, 2.5, 0.1), VenueDesign.ENAMEL.lightened(0.15), 0.26)
+	_pendant(desk + Vector3(1.2, 2.5, 0.1), VenueDesign.ENAMEL.lightened(0.15), 0.26)
+	# The key rack and the hotel's name behind the desk.
+	var rack := Building._wall(Vector3(desk.x, 1.75, -hd + 0.02), Vector3.BACK)
+	_mb.mat = Tex.S_WOOD
+	_lbox(rack, Vector3(0, 0, 0.02), Vector3(2.6, 1.0, 0.04), WOOD_DARK, MeshBuilder.NO_BACK)
 	_mb.mat = Tex.S_PLAIN
 	for r in 3:
 		for c in 8:
-			_lbox(rack, Vector3(-1.05 + c * 0.3, 0.3 - r * 0.3, 0.05), Vector3(0.05, 0.14, 0.02), Color(0.85, 0.72, 0.3) if (r * 3 + c) % 4 != 0 else WOOD, MeshBuilder.NO_BACK)
-	_add_staff(Vector3(-2.2, 0, -hd + 0.8), 0.0)
-	# The lifts.
-	for x: float in [2.2, 3.9]:
-		var lift := Building._wall(Vector3(x, 0, -hd + 0.02), Vector3.BACK)
+			_lbox(rack, Vector3(-1.05 + c * 0.3, 0.3 - r * 0.3, 0.05), Vector3(0.05, 0.14, 0.02), VenueDesign.BRASS if (r * 3 + c) % 4 != 0 else WOOD, MeshBuilder.NO_BACK)
+	_caption("RECEPTION", Vector3(desk.x, 2.75, -hd + 0.07), 2.2, 0, 0.16)
+	_add_staff(desk + Vector3(0, 0, -0.8), 0.0)
+	# The lifts, right of the desk.
+	for x: float in [1.5, 2.75]:
+		var door := Building._wall(Vector3(x, 0, -hd + 0.02), Vector3.BACK)
+		_mb.mat = Tex.S_WOOD
+		_lbox(door, Vector3(0, 1.15, 0.02), Vector3(1.16, 2.3, 0.05), WOOD_DARK, MeshBuilder.NO_BACK | MeshBuilder.NO_BOTTOM)
 		_mb.mat = Tex.S_METAL
-		_lbox(lift, Vector3(0, 1.1, 0.02), Vector3(1.3, 2.2, 0.04), Color(0.6, 0.6, 0.62), MeshBuilder.NO_BACK | MeshBuilder.NO_BOTTOM)
-		_lbox(lift, Vector3(0, 1.05, 0.05), Vector3(0.03, 2.1, 0.02), Color(0.25, 0.25, 0.27), MeshBuilder.NO_BACK)
+		_lbox(door, Vector3(0, 1.06, 0.045), Vector3(0.96, 2.1, 0.03), VenueDesign.BRASS.darkened(0.12), MeshBuilder.NO_BACK | MeshBuilder.NO_BOTTOM)
+		_lbox(door, Vector3(0, 1.05, 0.065), Vector3(0.025, 2.08, 0.02), Color(0.2, 0.17, 0.12), MeshBuilder.NO_BACK)
 		_mb.mat = Tex.S_PLAIN
-		_lbox(lift, Vector3(0, 2.4, 0.03), Vector3(0.5, 0.14, 0.03), Color(0.9, 0.7, 0.2), MeshBuilder.NO_BACK)
-	uses.append({"at": Vector3(3.05, 0, -hd + 0.5), "prompt": "go up to a room and sleep until morning", "do": "sleep", "reach": 1.5})
-	_rug(Vector3(2.4, 0, 1.2), Vector2(4.2, 3.4), Color(0.5, 0.18, 0.2))
-	_sofa(Vector3(2.4, 0, -0.3), 0.0, 2.2, Color(0.28, 0.42, 0.52))
-	_sofa(Vector3(4.2, 0, 1.3), -PI * 0.5, 2.0, Color(0.28, 0.42, 0.52))
+		_lbox(door, Vector3(0, 2.46, 0.05), Vector3(0.46, 0.13, 0.03), Color(1.5, 1.2, 0.6), MeshBuilder.NO_BACK)
+	_mb.mat = Tex.S_METAL
+	_box(Vector3(2.125, 1.2, -hd + 0.04), Vector3(0.1, 0.2, 0.04), VenueDesign.BRASS)
+	lift = Vector3(2.1, 0, -hd + 0.75)
+	uses.append({"at": Vector3(2.1, 0, -hd + 0.5), "prompt": "go up to a room and sleep until morning", "do": "sleep", "reach": 1.5})
+	_caption("ROOMS", Vector3(2.125, 2.78, -hd + 0.07), 1.2, 0, 0.13)
+	# A luggage trolley by the desk.
+	var trolley := Vector3(-4.9, 0, -hd + 2.4)
+	_mb.mat = Tex.S_METAL
+	_box(trolley + Vector3(0, 0.16, 0), Vector3(1.0, 0.06, 0.6), VenueDesign.BRASS)
+	for s: float in [-1.0, 1.0]:
+		_box(trolley + Vector3(s * 0.47, 0.95, 0), Vector3(0.04, 1.6, 0.04), VenueDesign.BRASS, MeshBuilder.NO_BOTTOM)
+	_box(trolley + Vector3(0, 1.74, 0), Vector3(0.98, 0.04, 0.04), VenueDesign.BRASS)
+	_mb.mat = Tex.S_CANVAS
+	_box(trolley + Vector3(-0.16, 0.42, 0), Vector3(0.56, 0.46, 0.4), Color(0.5, 0.3, 0.2))
+	_box(trolley + Vector3(0.24, 0.33, 0.02), Vector3(0.3, 0.28, 0.44), Color(0.2, 0.3, 0.42))
+	_box(trolley + Vector3(-0.1, 0.74, 0), Vector3(0.44, 0.18, 0.34), Color(0.36, 0.42, 0.3))
+	_block(trolley, Vector2(1.0, 0.6))
+	# The lounge: sofas and armchairs round the fire on the west wall.
+	var hearth := Vector3(-hw, 0, 0.6)
+	_fireplace(hearth, Vector3.RIGHT)
+	_picture(Vector3(-hw + 0.34, 2.75, 0.6), Vector3.RIGHT, 1.3, 0.9, Color(0.4, 0.52, 0.42))
+	_rug(Vector3(-8.3, 0, 0.6), Vector2(5.0, 5.4), Color(0.2, 0.34, 0.36))
+	_sofa(Vector3(-8.4, 0, -1.75), 0.0, 2.4, blue)
+	_sofa(Vector3(-8.4, 0, 2.95), PI, 2.4, blue)
+	_armchair(Vector3(-5.9, 0, -0.1), -PI * 0.5, Color(0.56, 0.3, 0.22))
+	_armchair(Vector3(-5.9, 0, 1.3), -PI * 0.5, Color(0.56, 0.3, 0.22))
 	_mb.mat = Tex.S_WOOD
-	_box(Vector3(2.4, 0.2, 1.3), Vector3(1.1, 0.4, 0.6), WOOD_DARK, MeshBuilder.NO_BOTTOM)
-	_block(Vector3(2.4, 0, 1.3), Vector2(1.1, 0.6))
-	uses.append({"at": Vector3(2.9, 0, 0.45), "prompt": "sit down for a while", "do": "rest", "reach": 1.2})
-	# Luggage waiting by the desk.
+	_box(Vector3(-8.4, 0.38, 0.6), Vector3(1.5, 0.07, 0.8), WOOD_DARK)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_box(Vector3(-8.4 + sx * 0.65, 0.17, 0.6 + sz * 0.32), Vector3(0.08, 0.35, 0.08), WOOD_DARK, MeshBuilder.NO_BOTTOM)
 	_mb.mat = Tex.S_PLAIN
-	_box(Vector3(0.6, 0.3, -hd + 2.1), Vector3(0.5, 0.6, 0.24), Color(0.5, 0.3, 0.2), MeshBuilder.NO_BOTTOM)
-	_box(Vector3(1.0, 0.22, -hd + 2.2), Vector3(0.4, 0.44, 0.22), Color(0.2, 0.3, 0.45), MeshBuilder.NO_BOTTOM)
-	_block(Vector3(0.8, 0, -hd + 2.15), Vector2(0.9, 0.3))
-	_plant(Vector3(-hw + 0.5, 0, hd - 0.5), 1.7)
-	_plant(Vector3(hw - 0.5, 0, hd - 0.5), 1.7)
-	_plant(Vector3(hw - 0.5, 0, -hd + 0.5), 1.7)
-	_picture(Vector3(-hw, 2.0, 0.6), Vector3.RIGHT, 2.0, 1.2, Color(0.35, 0.55, 0.7))
-	_picture(Vector3(hw, 2.0, -1.4), Vector3.LEFT, 1.0, 1.3, Color(0.8, 0.7, 0.5))
-	for x: float in [-3.4, 3.4]:
-		_window(Vector3(x, 2.1, hd), Vector3.FORWARD, 2.2, 1.5)
-
-	_washroom(Vector3(hw - 0.02, 0, 3.7), Vector3.LEFT)
-	# Pendant lamps, a plate dresser and a brass service rail mark the dining wing.
-	_shelf(Vector3(hw - 0.3, 0, -1.0), -PI / 2, 2.75, 2.15, [WHITE, VenueDesign.BRASS, VenueDesign.ENAMEL], WOOD_DARK)
-	for z: float in [-2.7, 0.25, 3.15]:
-		_mb.mat = Tex.S_METAL
-		_mb.add_cylinder(Building._at(Vector3(7.9, 3.0, z)), 0.32, 0.12, 0.23, 14, VenueDesign.BRASS)
-		_box(Vector3(7.9, 3.63, z), Vector3(0.035, 0.81, 0.035), WOOD_DARK)
-	# The east wing is a public dining room. A timber screen leaves two
-	# openings to the lobby. Wait staff serve meals even to day visitors.
-	_rug(Vector3(7.65, 0, 0.5), Vector2(5.35, 9.8), Color("#866047"))
-	for z: float in [-2.7, 0.25, 3.15]:
-		_dining(Vector3(7.9, 0, z), 4)
-	for z: float in [-3.4, -2.65, -1.9, 1.45, 2.2, 2.95]:
-		_box(Vector3(5.55, 1.32, z), Vector3(0.14, 2.64, 0.14), WOOD)
-		_block(Vector3(5.55, 0, z), Vector2(0.14, 0.14))
-	_counter(Vector3(7.8, 0, -hd + 1.65), 0, 3.45, VenueDesign.ENAMEL)
-	_till(Vector3(9.05, 1.05, -hd + 1.65), 0)
-	_add_staff(Vector3(7.8, 0, -hd + 0.82), 0, 1, -2, "Restaurant host")
+	_box(Vector3(-8.7, 0.425, 0.55), Vector3(0.34, 0.02, 0.26), PAPER)
+	_mb.add_cylinder(Building._at(Vector3(-8.0, 0.415, 0.7)), 0.09, 0.07, 0.14, 8, Color(0.3, 0.45, 0.5))
+	_block(Vector3(-8.4, 0, 0.6), Vector2(1.5, 0.8))
+	uses.append({"at": Vector3(-7.9, 0, -0.95), "prompt": "sit down for a while", "do": "rest", "reach": 1.3})
+	for x: float in [-9.1, -8.4, -7.7]:
+		_place("rest", Vector3(x, 0, -1.63), 0, "sit", Vector3(x, 0, -0.85))
+		_place("rest", Vector3(x, 0, 2.83), PI, "sit", Vector3(x, 0, 2.05))
+	for z: float in [-0.1, 1.3]:
+		_place("rest", Vector3(-5.86, 0, z), -PI * 0.5, "sit", Vector3(-6.75, 0, z))
+	# A side table with a lamp, bookshelves and a writing desk on the back wall.
+	_shelf(Vector3(-9.6, 0, -hd + 0.25), 0.0, 3.2, 2.3, [Color(0.5, 0.2, 0.18), Color(0.22, 0.34, 0.3), Color(0.7, 0.6, 0.4), Color(0.24, 0.28, 0.42)], WOOD_DARK, 0.36)
+	_desk(Vector3(-6.6, 0, -hd + 0.6), PI, WOOD_DARK, 1)
+	_chair(Vector3(-6.6, 0, -hd + 1.3), PI, WOOD_DARK)
+	# Posts carry the ceiling beams; a chandelier hangs over the way in.
+	for x: float in [-4.0, 3.0]:
+		for z: float in [-2.4, 3.4]:
+			if x < 0.0 or z < 0.0:
+				_post(Vector3(x, 0, z))
+	_mb.mat = Tex.S_WOOD
+	for z: float in [-2.4, 3.4]:
+		_box(Vector3(mid, height - 0.16, z), Vector3(wall_x + hw, 0.3, 0.24), WOOD_DARK, MeshBuilder.NO_TOP)
+	_chandelier(Vector3(0, 2.85, 1.2), 1.0)
+	_pendant(Vector3(-8.4, 2.6, 0.6), Color(0.8, 0.5, 0.26), 0.42)
+	_plant(Vector3(-hw + 0.55, 0, hd - 0.55), 1.9)
+	_plant(Vector3(wall_x - 0.6, 0, hd - 0.55), 1.9)
+	_plant(Vector3(-hw + 0.55, 0, -hd + 0.55), 1.7)
+	_plant(Vector3(-1.7, 0, hd - 0.5), 1.3)
+	_plant(Vector3(1.7, 0, hd - 0.5), 1.3)
+	_picture(Vector3(-hw, 2.1, -3.6), Vector3.RIGHT, 1.5, 1.0, Color(0.35, 0.5, 0.62))
+	_picture(Vector3(-hw, 2.1, 4.6), Vector3.RIGHT, 1.1, 1.4, Color(0.74, 0.62, 0.42), Tex.SIGN_DINO)
+	for x: float in [-9.0, -5.2, 2.6]:
+		_window(Vector3(x, 2.0, hd), Vector3.FORWARD, 2.0, 1.7)
+	Building._bench(_mb, Vector3(-4.2, 0, hd - 0.45), PI)
+	_block(Vector3(-4.2, 0, hd - 0.45), Vector2(1.5, 0.6))
+	for x: float in [-0.9, 0.0, 0.9]:
+		_place("shelter", Vector3(x - 2.6, 0, 4.3), PI * 0.5)
+	# --- The wall and its archway ---------------------------------------------
+	var cream := VenueDesign.PLASTER
+	_partition(Vector3(wall_x, 0, -hd), Vector3(wall_x, 0, arch.x), cream)
+	_partition(Vector3(wall_x, 0, arch.y), Vector3(wall_x, 0, hd), cream)
+	_partition(Vector3(wall_x, 0, arch.x), Vector3(wall_x, 0, arch.y), cream, 2.7)
+	_mb.mat = Tex.S_WOOD
+	for z: float in [arch.x, arch.y]:
+		_box(Vector3(wall_x, 1.35, z), Vector3(0.34, 2.7, 0.2), WOOD_DARK, MeshBuilder.NO_BOTTOM)
+	_box(Vector3(wall_x, 2.78, (arch.x + arch.y) * 0.5), Vector3(0.36, 0.2, arch.y - arch.x + 0.4), WOOD_DARK)
+	_caption("THE TERRACE ROOM", Vector3(wall_x - 0.14, 3.25, (arch.x + arch.y) * 0.5), 3.0, -PI * 0.5, 0.2)
+	_picture(Vector3(wall_x - 0.1, 1.9, -2.4), Vector3.LEFT, 0.7, 0.95, PAPER, Tex.SIGN_FOOD)
+	# --- The restaurant ---------------------------------------------------------
+	var east := (wall_x + hw) * 0.5
+	var wide := hw - wall_x - 0.1
+	_mb.mat = Tex.S_WOOD
+	_mb.quad(Vector3(wall_x + 0.1, 0.006, -hd), Vector3(hw, 0.006, -hd), Vector3(hw, 0.006, hd), Vector3(wall_x + 0.1, 0.006, hd), Color(0.5, 0.36, 0.26), Vector3.UP)
+	# Green panelling up to the rail, on the three outer walls and the partition.
+	_mb.mat = Tex.S_WOOD
+	_box(Vector3(east, 0.5, -hd + 0.03), Vector3(wide, 1.0, 0.06), VenueDesign.ENAMEL, MeshBuilder.NO_BACK | MeshBuilder.NO_BOTTOM)
+	_box(Vector3(east, 0.5, hd - 0.03), Vector3(wide, 1.0, 0.06), VenueDesign.ENAMEL, MeshBuilder.NO_BOTTOM)
+	_box(Vector3(hw - 0.03, 0.5, 0), Vector3(0.06, 1.0, hd * 2.0), VenueDesign.ENAMEL, MeshBuilder.NO_BOTTOM)
+	_box(Vector3(east, 1.02, -hd + 0.05), Vector3(wide, 0.06, 0.1), VenueDesign.BRASS.darkened(0.25))
+	_box(Vector3(hw - 0.05, 1.02, 0), Vector3(0.1, 0.06, hd * 2.0), VenueDesign.BRASS.darkened(0.25))
+	var cloth := Color(0.9, 0.87, 0.8)
+	for x: float in [6.3, 9.7]:
+		for z: float in [-2.6, 0.9, 4.4]:
+			_dining(Vector3(x, 0, z), 4, cloth, VenueDesign.ENAMEL)
+			_pendant(Vector3(x, 2.35, z))
+	# The bar and the pass to the kitchen across the back.
+	var bar := Vector3(east, 0, -hd + 1.7)
+	_counter(bar, 0, 5.2, VenueDesign.ENAMEL, Color(0.3, 0.22, 0.16))
+	_till(bar + Vector3(2.0, 1.06, 0), PI)
+	_mb.mat = Tex.S_METAL
+	for i in 4:
+		_mb.add_cylinder(Building._at(bar + Vector3(-2.0 + i * 0.5, 1.06, 0.05)), 0.12, 0.12, 0.03, 8, WHITE)
+	_box(bar + Vector3(0, 0.3, 0.44), Vector3(5.0, 0.04, 0.04), VenueDesign.BRASS)
+	_shelf(Vector3(east + 1.3, 0, -hd + 0.22), 0.0, 2.6, 2.3, [Color(0.3, 0.5, 0.3), Color(0.6, 0.3, 0.15), Color(0.8, 0.75, 0.5), Color(0.5, 0.15, 0.2)], WOOD_DARK, 0.32)
+	var pass_xf := Building._wall(Vector3(east - 1.6, 1.6, -hd + 0.02), Vector3.BACK)
+	_mb.mat = Tex.S_PLAIN
+	_lbox(pass_xf, Vector3(0, 0, 0.02), Vector3(1.9, 0.9, 0.03), Color(0.16, 0.15, 0.14), MeshBuilder.NO_BACK)
+	_mb.mat = Tex.S_METAL
+	_lbox(pass_xf, Vector3(0, -0.47, 0.12), Vector3(2.1, 0.06, 0.24), STEEL)
+	_lbox(pass_xf, Vector3(0, 0.35, 0.1), Vector3(1.9, 0.04, 0.04), STEEL)
+	for i in 3:
+		_mb.add_cylinder(pass_xf * Building._at(Vector3(-0.55 + i * 0.55, 0.22, 0.1)), 0.11, 0.04, 0.12, 8, Color(1.6, 0.9, 0.4))
+	_add_staff(bar + Vector3(0.6, 0, -0.85), 0, 1, -2, "Restaurant host")
 	staff.back().key = "restaurant"
-	_caption("THE TERRACE ROOM", Vector3(7.8, 2.5, -hd + 0.07), 3.3, 0, 0.23)
-	# Two furnished ground-floor rooms; the lifts lead to the upper floors.
-	for z: float in [-2.7, 3.0]:
-		_bed(Vector3(-8.65, 0, z), 0, Color("#637d72"))
-		_bench(Vector3(-hw + 0.55, 0, z), PI / 2, 1.25)
-		_place("room", Vector3(-8.65, 0, z), 0, "sleep", Vector3(-7.8, 0, z))
-		_box(Vector3(-6.5, 1.35, z - 1.0), Vector3(0.16, 2.7, 2.1), VenueDesign.PLASTER)
-		_block(Vector3(-6.5, 0, z - 1.0), Vector2(0.16, 2.1))
-	_box(Vector3(-8.7, 1.35, 0.08), Vector3(4.45, 2.7, 0.15), VenueDesign.PLASTER)
-	_block(Vector3(-8.7, 0, 0.08), Vector2(4.45, 0.15))
-	_caption("GUEST ROOMS", Vector3(-8.4, 2.55, -hd + 0.08), 2.5, 0, 0.17)
-	for x: float in [-0.95, 0.0, 0.95]:
-		_place("shelter", Vector3(x, 0, 2.65), PI)
-	_place("rest", Vector3(2.2, 0, -0.17), 0, "sit", Vector3(1.45, 0, 0.38))
-	_place("rest", Vector3(4.08, 0, 1.28), -PI / 2, "sit", Vector3(3.75, 0, 2.6))
+	_add_staff(Vector3(wall_x + 1.0, 0, -1.2), PI * 0.5, 2, -2, "Waitress" if not cast(building, 2).male else "Waiter")
+	staff.back().key = "restaurant"
+	# A dresser of plates, pictures, plants and tall windows.
+	_shelf(Vector3(wall_x + 0.32, 0, -4.2), PI * 0.5, 2.4, 2.1, [WHITE, VenueDesign.BRASS, Color(0.8, 0.84, 0.86)], WOOD_DARK)
+	for z: float in [-3.4, 0.9]:
+		_window(Vector3(hw, 2.0, z), Vector3.LEFT, 2.2, 1.7)
+	for x: float in [6.3, 9.7]:
+		_window(Vector3(x, 2.0, hd), Vector3.FORWARD, 2.0, 1.7)
+	_picture(Vector3(wall_x + 0.11, 2.0, 5.2), Vector3.RIGHT, 1.3, 0.9, Color(0.62, 0.4, 0.3))
+	_plant(Vector3(hw - 0.55, 0, hd - 0.55), 1.7)
+	_plant(Vector3(hw - 0.55, 0, -hd + 0.55), 1.7)
+	_plant(Vector3(wall_x + 0.6, 0, hd - 0.55), 1.5)
+	_washroom(Vector3(hw - 0.02, 0, 2.9), Vector3.LEFT)
 
 
 ## Fossil Lab: benches with bones and microscopes, specimen drawers, a terminal.

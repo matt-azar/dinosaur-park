@@ -41,3 +41,35 @@ godot --headless --script tools/landscape/export_trees.gd -- "$stage"
 python tools/landscape/forest.py "$stage"
 godot --headless --import
 ```
+
+## Art direction and the 2026-12-08 buildings
+
+Every building and vehicle belongs to an expedition outpost of the 1990s on a tropical island, well kept and in daily use (Matt, 2026-12-09: not dilapidated or grown over): cream plaster on pale limestone footings, dark stained timber posts and beams, sage-green corrugated metal roofs in good condition, small brass and dark green enamel details, chunky shapes, hand-painted textures. Park vehicles are cream and sage green. The wording is `STYLE` in `generate.py`; a new model must be generated with it so that it sits with the rest. The first seventeen were generated with "weathered", "faded" and "rust streaks" in the wording and came out derelict; `STYLE` now asks for the opposite, and `clean.py` took the rust, growth, soot and blotches out of every building's colour texture (the pictures only: a torn roof or a vine that is part of a mesh, as on the Cleaning Hut, needs the model made again). Run a new building through `clean.py NAME` once after `prepare.py`, before importing. No signposts or floating lettering in front of buildings: what a building is must read from its own model.
+
+`generate.py` makes a reference picture and then a mesh with fal (subjects in `prompts.json`). Seventeen models were made this way: the paramedics' buggy, the Welcome Center, First Aid Clinic, Fossil Museum, the Tidewater and Orchard restaurants and food stands, R&D Workshop, Cleaning Hut, Bus Depot, Bus Stop, Maintenance Workshop (`maintenance_shop`: `maintenance` is the truck), Landscaping Shed, Guest Services Office, Dome Entrance and the balloon ticket kiosk. Their references are in the project files under `art-refs/` and the dense GLBs under `art-sources/`.
+
+In `prepare.py` these have height 0 in `SPECS`: the source keeps its proportions (at most 15% stretch towards the footprint; fitting all three sizes warped the first museum), the bake is deepened (it comes out pale), and the mesh is marked `batch` so `pack.gd` keeps its distant indices. All seventeen came out facing +Z; `--turns=N` turns one that does not. `cutaways.py` opens the Tidewater stand's serving hatch.
+
+The Resort Hotel was made again on 2026-12-09 at the most detail (Matt): a 4K reference (`DETAIL` in `generate.py`, $0.16) and the default mesh. Asking fal for 1,500,000 faces (+$0.15) made it worse: the picture came back as thousands of scraps and without the pool's water. `prepare.py` gives the models in its own `DETAIL` (close-up triangles, picture size: the resort has 30,000 and 2048 px; the distant index buffer still meets the budget in `SPECS`) to `rebake.py`: it welds the source, simplifies its shape alone, lays the result out again in flat charts and paints a new picture from the dense source, because simplifying with the source's own scrappy layout smears the walls. No library is needed. It prints how full the picture is (the resort: faces 24%, about 27 texels a metre). The pool on the hotel's terrace is added in `Building._resort_pool`; do not run `clean.py` on the resort (it would take the plants for growth).
+
+```sh
+stage=/absolute/path/to/stage
+python tools/environment/generate.py "$stage" ref NAME
+python tools/environment/generate.py "$stage" mesh NAME
+python tools/environment/prepare.py "$stage" NAME
+godot --headless --import
+godot --headless --script tools/environment/pack.gd -- "$stage/NAME.json"
+```
+
+## Livestock
+
+The goat and the pig (Matt, 2026-12-09) are generated like the buildings but with their own wording (`ANIMAL` in `generate.py`: one animal standing square, legs straight and apart, no ground) and fitted by `livestock.py`, not `prepare.py`: 700 triangles, a new 512 px picture (`rebake.py`, then one smooth normal per place), and UV2 weights for `shaders/livestock.gdshader` (how far down a leg, which diagonal pair, how much head and neck). `SPECS` there holds each animal's length, belly line, shoulder and where the neck starts; `pack.gd` writes the UV2 and the pivots into the mesh. Both came out facing +Z. References and dense GLBs are in the project files (`art-refs/`, `art-sources/`). Check with `--demo --goats=poses --speed=0`.
+
+```sh
+python tools/environment/generate.py "$stage" ref goat pig
+python tools/environment/generate.py "$stage" mesh goat pig
+python tools/environment/livestock.py "$stage" goat
+python tools/environment/livestock.py "$stage" pig
+godot --headless --import
+godot --headless --script tools/environment/pack.gd -- "$stage/goat.json" "$stage/pig.json"
+```

@@ -25,6 +25,7 @@ var _thirst_warned := false
 var comfort := 0.8
 var health := 1.0
 var growth := 1.0        # 0..1, hatchling to adult
+var hatched := false     # came out of an egg here (it started small), rather than arriving grown
 var age := 0.0           # days
 var genome := 1.0        # 0.5..1, fixed at hatching
 var life_factor := 1.0   # this animal's natural lifespan relative to its species
@@ -77,6 +78,7 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	genome = genome_value
 	life_factor = randf_range(0.85, 1.15)
 	growth = growth_value
+	hatched = growth_value < 1.0
 	model = DinoModel.new()
 	add_child(model)
 	model.build(sp, data, variant)
@@ -95,10 +97,11 @@ func to_dict() -> Dictionary:
 		"swim_bank": [water_habitat.bank.x, water_habitat.bank.y],
 		"species": species, "number": number, "x": position.x, "z": position.z, "heading": _heading,
 		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health,
-		"growth": growth, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
+		"growth": growth, "hatched": hatched, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
 		"dead": dead, "carcass": carcass, "cause": cause_of_death, "dead_time": _dead_time,
 		"routine": routine.to_dict(), "doze": _timer if state == State.DOZE else 0.0,
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
+		"watch": [watch_raw, watch_clear, watch_show],
 	}
 
 
@@ -110,8 +113,14 @@ func load_dict(d: Dictionary) -> void:
 	thirst = float(d.get("thirst", 0.2))
 	fish_balance = float(d.get("fish_balance", 0.0))
 	comfort = float(d.get("comfort", 0.8))
+	var w: Array = d.get("watch", [])
+	if w.size() == 3:
+		watch_raw = float(w[0])
+		watch_clear = float(w[1])
+		watch_show = float(w[2])
 	health = float(d.get("health", 1.0))
 	age = float(d.get("age", 0.0))
+	hatched = bool(d.get("hatched", growth < 1.0))
 	life_factor = float(d.get("life_factor", 1.0))
 	sick = bool(d.get("sick", false))
 	var h: Array = d.get("home", [-1, -1])
@@ -195,12 +204,77 @@ func max_health() -> float:
 	return float(data["health"]) * lerpf(0.4, 1.0, growth)
 
 
+## Hatched in this park within the last few days: people come to see a baby
+## (it draws more than an adult at first, see Game.NEWBORN_WOW). Animals that
+## arrived full-grown (the demo's, a test's) are never newborn.
+func newborn() -> bool:
+	return hatched and age < Game.NEWBORN_DAYS and not dead
+
+
 ## How much guests enjoy seeing this animal.
 func wow() -> float:
-	var w := float(data["wow"]) * lerpf(0.6, 1.0, growth)
+	var f := lerpf(0.6, 1.0, growth)
+	if newborn():
+		f = maxf(f, lerpf(Game.NEWBORN_WOW, 1.0, age / Game.NEWBORN_DAYS))
+	var w := float(data["wow"]) * f
 	if sick or state == State.SLEEP:
 		w *= 0.5
 	return w
+
+
+## How good a show it is putting on right now, beside how impressive it is
+## (`wow`): a hunt, a meal, a swim or a herd calling to each other hold a
+## crowd; an animal asleep, or plainly miserable in its pen, does not. Only
+## what guests feel while watching: never guest numbers (`ParkSim.report`).
+const SHOW := {
+	State.HUNT: 1.6, State.RAMPAGE: 1.0, State.EAT: 1.25, State.DRINK: 1.1,
+	State.SWIM: 1.4, State.FISH: 1.5, State.WADE: 1.25, State.TO_SWIM: 1.1, State.RETURN_BANK: 1.2,
+	State.GREET: 1.2, State.FOLLOW: 1.1, State.PATROL: 1.05, State.FLEE: 1.2,
+	State.DOZE: 0.6, State.SLEEP: 1.0,
+}
+const UNHAPPY := 0.35          # comfort below which guests can tell
+const UNHAPPY_SHOW := 0.7
+
+
+func showing() -> float:
+	var f: float = SHOW.get(state, 1.0)
+	if state == State.EAT and is_carnivore():
+		f = 1.5
+	if comfort < UNHAPPY:
+		f *= UNHAPPY_SHOW
+	return f
+
+
+## What guests notice the animal doing, as a memory: "hunt", "swim" (real
+## swimming and fishing: wading is too common to remember) or "".
+func spectacle() -> String:
+	match state:
+		State.HUNT:
+			return "hunt"
+		State.EAT:
+			return "hunt" if is_carnivore() else ""
+		State.SWIM, State.FISH:
+			return "swim"
+	return ""
+
+
+## What guests have had of it lately (Exhibit): time looked at, weighted by
+## how near they stood; that times how clearly they saw it; and that times
+## what it was doing. All fade over Exhibit.WATCH_HALF_LIFE days.
+var watch_raw := 0.0
+var watch_clear := 0.0
+var watch_show := 0.0
+
+
+func watched(weight: float, clear: float) -> void:
+	watch_raw += weight
+	watch_clear += weight * clear
+	watch_show += weight * clear * showing()
+
+
+## The point guests look at: most of the way up to its head.
+func sight_point() -> Vector3:
+	return position + Vector3(0.0, (model.head_height() if model != null else 2.0) * 0.8, 0.0)
 
 
 ## Natural lifespan in game days: the species' years, shortened by up to 60%
@@ -428,6 +502,10 @@ func _update_needs(dt: float) -> void:
 	if _comfort_t <= 0.0:
 		_comfort_t = 3.0
 		comfort = _compute_comfort()
+		var fade := pow(0.5, 3.0 / (Exhibit.WATCH_HALF_LIFE * Game.DAY_LENGTH))
+		watch_raw *= fade
+		watch_clear *= fade
+		watch_show *= fade
 
 
 func _compute_comfort() -> float:
@@ -770,12 +848,12 @@ func _find_carcass(r: int) -> Dinosaur:
 
 
 ## A live goat in the region: the one a packmate is already after, else the nearest.
-func _find_goat(r: int) -> Goat:
+func _find_goat(r: int) -> Stock:
 	if Game.livestock == null:
 		return null
 	for d in Game.dinosaurs:
-		if d != self and d.species == species and d.state == State.HUNT and d._target is Goat and _valid_prey(d._target):
-			return d._target as Goat
+		if d != self and d.species == species and d.state == State.HUNT and _valid_prey(d._target) and d._target is Stock:
+			return d._target as Stock
 	return Game.livestock.nearest(position, r, false)
 
 
@@ -993,11 +1071,11 @@ func _act(dt: float) -> void:
 					_target.carcass -= bite
 					hunger -= bite * 1.2
 				"goat":
-					var goat := _target as Goat
-					if goat == null or not is_instance_valid(goat) or goat.meat <= 0.0:
+					if _target == null or not is_instance_valid(_target) or not (_target is Stock) or _target.meat <= 0.0:
 						state = State.IDLE
 						_target = null
 						return
+					var goat := _target as Stock
 					# A full stomach in about ten seconds, or as much as is left.
 					var kg := minf(minf(stomach() * dt / 10.0, goat.meat), hunger * stomach())
 					goat.meat -= kg
@@ -1054,7 +1132,7 @@ func _act(dt: float) -> void:
 					if _target is Dinosaur:
 						_food_kind = "carcass"
 						state = State.TO_FOOD
-					elif _target is Goat:
+					elif _target is Stock:
 						_food_kind = "goat"
 						state = State.TO_FOOD
 					else:

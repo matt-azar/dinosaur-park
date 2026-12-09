@@ -778,6 +778,7 @@ func nearest_walkable(c: Vector2i, radius := 4) -> Vector2i:
 # --- What the visuals must redraw -----------------------------------------------
 
 func _tree_changed(c: Vector2i) -> void:
+	_sight_cache.clear()
 	tree_dirty[Vector2i(c.x / VIS_CHUNK, c.y / VIS_CHUNK)] = true
 
 
@@ -1816,6 +1817,66 @@ func remove_tree(c: Vector2i) -> void:
 		trees_changed.emit()
 
 
+# --- Line of sight -----------------------------------------------------------
+
+## How much of the light one cell of trees lets through, how high a tree
+## stands over its ground, and the least that still counts as seeing.
+const SIGHT_TREE := 0.78
+const SIGHT_TREE_TOP := 8.0
+const SIGHT_MIN := 0.06
+const SIGHT_KEEP := 2.0        # game-seconds an answer is remembered
+
+var _sight_cache := {}
+var _sight_at := -100.0
+var sight_asked := 0           # counted for --sighttest and --crowd
+var sight_walked := 0
+
+
+## How well `target` can be seen from `eye` (world points), 0..1: every cell
+## of trees the line passes under the treetops dims it, and ground higher
+## than the line (a hill, a bank) hides it. From high up (a tower, a balloon)
+## the line clears the trees, and a tall animal's head shows over them.
+## Answers are kept per pair of cells for SIGHT_KEEP game-seconds, so a crowd
+## watching one animal walks the line once.
+func sight(eye: Vector3, target: Vector3) -> float:
+	sight_asked += 1
+	var cell := Game.CELL
+	var ax := clampi(int(eye.x / cell), 0, n - 1)
+	var az := clampi(int(eye.z / cell), 0, n - 1)
+	var bx := clampi(int(target.x / cell), 0, n - 1)
+	var bz := clampi(int(target.z / cell), 0, n - 1)
+	var steps := maxi(absi(bx - ax), absi(bz - az))
+	if steps < 2:
+		return 1.0
+	var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
+	if absf(now - _sight_at) > SIGHT_KEEP:
+		_sight_at = now
+		_sight_cache.clear()
+	var key := (((az * n + ax) * n * n + bz * n + bx) << 12) | ((int(eye.y + 16.0) & 63) << 6) | (int(target.y + 16.0) & 63)
+	var kept: Variant = _sight_cache.get(key)
+	if kept != null:
+		return kept
+	sight_walked += 1
+	var s := 1.0
+	var inv := 1.0 / steps
+	for i in range(1, steps):
+		var t := i * inv
+		var cx := ax + roundi((bx - ax) * t)
+		var cz := az + roundi((bz - az) * t)
+		var line_y := lerpf(eye.y, target.y, t)
+		var ground := terrain.vh(cx, cz)
+		if ground > line_y + 0.4:
+			s = 0.0
+			break
+		if tree[cz * n + cx] != 0 and line_y < ground + SIGHT_TREE_TOP:
+			s *= SIGHT_TREE
+			if s < SIGHT_MIN:
+				s = 0.0
+				break
+	_sight_cache[key] = s
+	return s
+
+
 ## Fraction of the land cells within `r` of `c` that hold a tree.
 func tree_fraction(c: Vector2i, r: int) -> float:
 	var trees := 0
@@ -2151,7 +2212,7 @@ func _cell_surface(x: int, z: int) -> int:
 	if track[i] == 1:
 		return Terrain.SURFACE_TRACK
 	if bld[i] != null:
-		return Terrain.SURFACE_WORN
+		return Terrain.SURFACE_HOLE if (bld[i] as Building).opens_ground(Vector2i(x, z)) else Terrain.SURFACE_WORN
 	if tree[i] == 1 and water[i] == 0:
 		return Terrain.SURFACE_TREES
 	return Terrain.SURFACE_NONE

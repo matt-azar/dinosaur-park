@@ -50,6 +50,7 @@ var _raise := 0.0   # extra tilt to see the helicopter over what stands behind i
 var _orbit_target := Vector3.ZERO
 ## Third person indoors with no room for the camera behind the owner: his own view, and his figure hidden.
 var close_view := false
+var _slope := 0.0          # the tilt of the view on a closed stair
 var _far_outside := -1.0   # the camera's reach before the owner went indoors
 
 const DRAG_START := 6.0
@@ -84,6 +85,12 @@ func set_view(new_yaw: float, new_pitch: float, new_distance := -1.0) -> void:
 
 
 func rotate_by(angle: float) -> void:
+	_want_yaw += angle
+
+
+## Turns the walk view at once (the owner's way went round a bend).
+func turn_by(angle: float) -> void:
+	yaw += angle
 	_want_yaw += angle
 
 
@@ -129,6 +136,8 @@ func cycle_mode() -> void:
 			follow = null
 			if player.busy == "inside":
 				player.leave_building()
+			if player.busy == "deck":
+				player.leave_deck()
 			if _far_outside > 0.0:
 				camera.far = _far_outside
 				_far_outside = -1.0
@@ -257,6 +266,10 @@ func _walk_input(event: InputEvent) -> void:
 			player.take_wheel()
 		elif k == KEY_H:
 			player.hand_call()
+		elif k == KEY_G:
+			# Only in the air: in the strategy view G is the rock tool.
+			if player.busy == "fly" and is_instance_valid(player.heli):
+				player.heli.toggle_gun()
 		elif k == KEY_R:
 			player.toggle_run()
 		elif k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
@@ -297,7 +310,9 @@ func _walk_process() -> void:
 	_mount = mount
 	var inside := _at_eye()
 	var room := player.inside
-	camera.near = 0.1 if inside or room != null else 0.3
+	# In a tunnel there is no room behind him: his own view.
+	var shut := not inside and player.enclosed()
+	camera.near = 0.1 if inside or shut or room != null else 0.3
 	# In a building nothing of the park is drawn: the room is far below it.
 	if room != null:
 		if _far_outside < 0.0:
@@ -306,9 +321,11 @@ func _walk_process() -> void:
 	elif _far_outside > 0.0:
 		camera.far = _far_outside
 		_far_outside = -1.0
-	if inside:
+	if inside or shut:
 		camera.position = player.eye()
-		camera.rotation = Vector3(_walk_pitch, yaw, 0)
+		# Down a stair he looks down it, up one up it.
+		_slope = lerpf(_slope, player.way_pitch() * 0.75 if shut else 0.0, minf(1.0, get_process_delta_time() * 5.0))
+		camera.rotation = Vector3(-_walk_pitch + 0.15 + _slope if shut else _walk_pitch, yaw, 0)
 		return
 	if room != null:
 		# Behind the owner as far as the walls and ceiling allow.
@@ -332,6 +349,9 @@ func _walk_process() -> void:
 		head = mount.global_position + Vector3(0, 2.2 if flying else 1.9, 0)
 		target = mount.global_position
 	var reach := _walk_dist * (3.2 if flying else (1.9 if at_wheel else 1.0))
+	if player.on_way():
+		# Close behind him on stairs: from further back the flights and landings are in the way.
+		reach = minf(reach, 2.2)
 	var map := Game.map
 	var aloft := flying and head.y > map.ground_y(head.x, head.z) + 6.0
 	# The helicopter low down or on its pad: a tree or a building behind does
@@ -375,7 +395,7 @@ func _view_blocked(head: Vector3, back: Vector3, reach: float, flying: bool, alo
 		if not solid and c != here and map.in_bounds(c) and not aloft:
 			var ground := map.ground_y(q.x, q.z)
 			var b := map.building_at(c)
-			solid = b != null and q.y < ground + 7.0 and not (flying and b.data.get("kind", "") == "helipad")
+			solid = b != null and q.y < ground + 7.0 and not (flying and b.data.get("kind", "") == "helipad") and not (player.deck != null and b == player.deck.building)
 			if not solid and q.y < ground + 9.0:
 				solid = map.tree[map.idx_v(c)] != 0
 				if flying and not solid:

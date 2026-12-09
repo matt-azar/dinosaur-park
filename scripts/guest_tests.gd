@@ -63,6 +63,11 @@ func _process(delta: float) -> void:
 		_seat_test()
 	if _args.has("seats") and _frame == 40:
 		_seat_look()
+	if _door_bus != null:
+		# (One stop is no route: the bus is held there and its doors run from here.)
+		_door_bus._show_aboard()
+		_door_bus._show_door()
+		_door_bus._tick_doors(Game.sim_dt(1.0 / 60.0))
 	if _args.has("partytest") and _frame == 20:
 		_party_test()
 	if _args.has("migratetest") and _frame == 20:
@@ -436,6 +441,51 @@ func _med_test() -> void:
 var _fly := {}
 
 
+## The helicopter's gun: off until armed, kills the goat it is aimed at and
+## nothing else, sets the rest running. "ok" or what went wrong.
+func _gun_check(h: Helicopter) -> String:
+	var stock := Game.livestock
+	var map := Game.map
+	var c := map.nearest_walkable(map.world_to_cell(h.position), 30)
+	if c == ParkMap.NO_CELL:
+		return "no ground below"
+	var goats: Array[Stock] = []
+	for i in 3:
+		goats.append(stock._make("goat", c, null))
+		goats[i].position += Vector3(i * 1.5, 0, 0)
+	var pig := stock._make("pig", c, null)
+	pig.position += Vector3(-1.5, 0, 0)
+	stock._rebuild_grid()
+	if h.gun_on:
+		return "armed before G"
+	h.test_aim = goats[0].position + Vector3(0, 0.4, 0)
+	h.test_fire = true
+	h._work_gun(0.1, true)
+	if h.firing or goats[0].health < 1.0:
+		return "fired while safe"
+	if not h.toggle_gun() or not String(Game.player.target().get("prompt", "")).begins_with("Gun live"):
+		return "G did not arm it"
+	for i in 6:
+		h._work_gun(0.1, true)
+	if not goats[0].dead or goats[0].cause != "shot" or h.gun_kills != 1:
+		return "the goat aimed at was not shot (health %.2f)" % goats[0].health
+	if goats[1].dead or goats[2].dead or pig.dead:
+		return "others were hit"
+	stock._step(0.6)
+	stock._step(0.6)
+	if goats[1].state != "flee" or pig.state != "flee":
+		return "the others did not run (%s, %s)" % [goats[1].state, pig.state]
+	h.test_fire = false
+	h._work_gun(0.1, true)
+	h.toggle_gun()
+	h.test_aim = Vector3.INF
+	if h.gun_on or h.firing:
+		return "G did not make it safe"
+	for a in stock.animals.duplicate():
+		a.remove()
+	return "ok"
+
+
 func _fly_test() -> void:
 	var s := _fly
 	var med := Game.medical
@@ -523,6 +573,7 @@ func _fly_test() -> void:
 			if since < 400:
 				return
 			s["up2"] = alt > 10.0
+			s["gun"] = _gun_check(h)
 			rig.cycle_mode()
 			if rig.walking():
 				rig.cycle_mode()
@@ -532,7 +583,8 @@ func _fly_test() -> void:
 			if h.phase != "parked" and since < 3000:
 				return
 			var ok: bool = s["name"] and s["could"] and s["prompt"] and s["aboard"] and s["climbed"] and float(s["flew"]) > 150.0 and float(s["low"]) > -0.01 \
-				and s["with"] and s["call"] and s["back"] and s["down"] and s["out"] and s["home"] and s["up2"] and s["left"] and h.phase == "parked"
+				and s["with"] and s["call"] and s["back"] and s["down"] and s["out"] and s["home"] and s["up2"] and s["left"] and h.phase == "parked" and String(s["gun"]) == "ok"
+			print("FLYGUN %s" % s["gun"])
 			print("FLYTEST %s (named Helipad %s; boardable %s, prompt %s, aboard %s; climbed %s, flew %.0f m, lowest %.1f m over the floor, player and camera with it %s; call took it over %s, handed back %s after %.0f s; landed %s, out on foot %s, flew itself home %s; up again %s, left in the air %s, parked %s)" % [
 				"PASS" if ok else "FAIL", s["name"], s["could"], s["prompt"], s["aboard"], s["climbed"], s["flew"], s["low"], s["with"], s["call"], s["back"], s["secs"],
 				s["down"], s["out"], s["home"], s["up2"], s["left"], h.phase == "parked"])
@@ -934,7 +986,9 @@ func _seat_test() -> void:
 		var tris := 0
 		for i in bus._people.mesh.get_surface_count():
 			tris += (bus._people.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-		print("SEATS a full bus's passengers: %d surfaces, %d triangles" % [bus._people.mesh.get_surface_count(), tris])
+		var t0 := Time.get_ticks_usec()
+		Seating.mesh("bus", bus._places, crowd)
+		print("SEATS a full bus's passengers: %d surfaces, %d triangles, %.1f ms to make" % [bus._people.mesh.get_surface_count(), tris, (Time.get_ticks_usec() - t0) / 1000.0])
 	if bus.aboard() != people:
 		fails.append("the bus counts %d aboard, not %d" % [bus.aboard(), people])
 	var first := crowd[0]
@@ -958,6 +1012,82 @@ func _seat_test() -> void:
 	bus._show_aboard()
 	if bus._people.mesh != null:
 		fails.append("an empty bus still shows passengers")
+	# Getting off and on is walked: seat, aisle, door, and the other way.
+	if stop != null:
+		bus._clear_doors()
+		seed(11)
+		var some := _passengers(7)
+		var off_n := 0
+		for k in some.size():
+			some[k].state = Visitor.S.RIDE
+			if k % 2 == 0:
+				some[k]._bus = {"to": stop}
+				off_n += some[k].party_size()
+		bus.riders = some.duplicate()
+		bus._aboard_key = -1
+		bus._show_aboard()
+		var on := _waiting(stop, 4, bus.global_transform * Vector3(-4.0, 0, 1.0))
+		var on_n := 0
+		for lead in on:
+			on_n += lead.party_size()
+		bus._call_at(stop)
+		bus._show_aboard()
+		if bus._doors.size() != off_n + on_n:
+			fails.append("%d walk at the door, not %d off and %d on" % [bus._doors.size(), off_n, on_n])
+		var walkers: Array[Visitor] = []
+		var last := {}
+		for w in bus._doors:
+			var v: Visitor = w["v"]
+			walkers.append(v)
+			last[v] = v.draw_pos
+			if not v.bus_walk:
+				fails.append("a passenger at the door is not drawn walking")
+		var t := 0.0
+		var jump := 0.0
+		var inside := 0
+		var took_off := 0.0
+		while not bus._doors.is_empty() and t < 60.0:
+			bus._tick_doors(0.1)
+			bus._show_aboard()
+			t += 0.1
+			for v in walkers:
+				if v.bus_walk:
+					var local: Vector3 = bus._body.global_transform.affine_inverse() * v.draw_pos
+					if t > 0.25:
+						jump = maxf(jump, Vector2(v.draw_pos.x - last[v].x, v.draw_pos.z - last[v].z).length())
+					if absf(local.x) < 1.0 and absf(local.z) < 3.7 and local.y > 0.8:
+						inside += 1
+				last[v] = v.draw_pos
+			if took_off == 0.0 and some[0].state != Visitor.S.RIDE:
+				took_off = t
+		print("SEATS doors: %d off and %d on walked in %.1f s (first party off after %.1f s), longest step %.2f m" % [off_n, on_n, t, took_off, jump])
+		if not bus._doors.is_empty():
+			fails.append("the doors never finished")
+		if jump > Vehicle.DOOR_PACE * 0.1 + 0.08:
+			fails.append("a passenger jumped %.2f m in a tenth of a second at the door" % jump)
+		if inside < (off_n + on_n) * 8:
+			fails.append("the passengers hardly walked inside the bus")
+		for k in some.size():
+			var lead := some[k]
+			if k % 2 == 0 and (lead.hidden or lead.state == Visitor.S.RIDE or bus.riders.has(lead)):
+				fails.append("a party that walked off is still aboard")
+			if k % 2 == 1 and (not lead.hidden or not bus.riders.has(lead)):
+				fails.append("a party staying aboard was put off")
+		for lead in on:
+			if not bus.riders.has(lead) or lead.state != Visitor.S.RIDE or lead.bus_walk or not bus._places.has(lead.get_instance_id()):
+				fails.append("a party that walked on is not in its places")
+		if not bus._boarding.is_empty():
+			fails.append("someone is still on the way to a seat")
+		# Driven off by the owner mid-way: nobody is left hanging in the air.
+		var more := _waiting(stop, 3, bus.global_transform * Vector3(-4.0, 0, 1.0))
+		bus._call_at(stop)
+		bus._tick_doors(0.1)
+		bus._clear_doors()
+		for lead in more:
+			if lead.bus_walk or not bus.riders.has(lead):
+				fails.append("clearing the doors left a passenger outside")
+		bus.riders = []
+		bus._show_aboard()
 	# The owner at the wheel: in the driver's seat, the driver in the crew seat.
 	var owner: Player = Game.player
 	main.rig.cycle_mode()
@@ -1012,6 +1142,9 @@ func _seat_look() -> void:
 	seed(7)
 	v.riders = _passengers(n) if n > 0 else ([] as Array[Visitor])
 	v._show_aboard()
+	if opts.has("doors"):
+		_door_look(v, n)
+		return
 	if opts.has("drive"):
 		main.rig.cycle_mode()
 		if opts.has("first"):
@@ -1023,7 +1156,67 @@ func _seat_look() -> void:
 	print("SEATS %s at %s cell %s heading %.2f, %d aboard" % [kind, v.position, Game.map.world_to_cell(v.position), v.rotation.y, v.aboard()])
 
 
-## --fly[=first]: a Helipad, and the owner in its helicopter 35 m over the park.
+var _door_bus: Vehicle = null
+
+
+## Parties of about `n` people waiting at `stop` for the bus.
+func _waiting(stop: Building, n: int, at: Vector3) -> Array[Visitor]:
+	var leads := _passengers(n)
+	for lead in leads:
+		lead._bus = {"from": stop}
+		lead.state = Visitor.S.WAIT_BUS
+		lead._wait = 600.0
+		stop.queue.append(lead)
+		for m in lead.party.members:
+			m.hidden = false
+			m.position = at + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))
+			m.position.y = Game.map.ground_y(m.position.x, m.position.z)
+			m.rotation.y = randf() * TAU
+			m.draw_pos = m.position
+			m.draw_yaw = m.rotation.y
+			m._drawn = true
+	return leads
+
+
+## --seats=doors[,N]: the bus at its stop with N aboard, about half of them
+## getting off and as many waiting to get on.
+func _door_look(bus: Vehicle, n: int) -> void:
+	var stop: Building = null
+	for b in Game.buildings:
+		if b.type == "bus_stop":
+			stop = b
+	# On the easternmost road that runs north-south, where its door is to the open side.
+	var map: ParkMap = Game.map
+	var road: Vector2i = main.LANDING + Vector2i(0, 13)
+	var runs: Array[Vector2i] = []
+	for x in range(4, map.n - 4):
+		for z in range(4, map.n - 4):
+			var c := Vector2i(x, z)
+			if map.is_road_core(c) and map.is_road(c + Vector2i(0, 3)) and map.is_road(c - Vector2i(0, 3)) and not map.is_road(c + Vector2i(2, 0)) and not map.is_road(c - Vector2i(2, 0)):
+				if runs.is_empty() or x > runs[0].x:
+					runs.clear()
+				if runs.is_empty() or x == runs[0].x:
+					runs.append(c)
+	if not runs.is_empty():
+		road = runs[runs.size() / 2]
+	var at: Vector3 = Game.map.cell_center(road)
+	bus.position = Vector3(at.x, Game.map.road_y(at.x, at.z), at.z)
+	bus.drive.halt()
+	bus._route.clear()
+	bus.riders = _passengers(n) if n > 0 else ([] as Array[Visitor])
+	for k in bus.riders.size():
+		if k % 2 == 0:
+			bus.riders[k]._bus = {"to": stop}
+	bus._show_aboard()
+	_waiting(stop, maxi(2, n / 2), bus.global_transform * Vector3(-4.6, 0, 0.5))
+	bus._stop = stop
+	bus.set_process(false)
+	bus._call_at(stop)
+	_door_bus = bus
+	print("SEATS bus at its stop, cell %s (stop at %s, path cell %s), heading %.2f: %d walking" % [road, stop.origin, Game.staff.stop_walk_cell(stop), bus.rotation.y, bus._doors.size()])
+
+
+## --fly[=first|pad|gun|gun3]: a Helipad, and the owner in its helicopter 35 m over the park.
 func _fly_look() -> void:
 	if _frame == 20:
 		Game.research.unlock_all()
@@ -1033,7 +1226,8 @@ func _fly_look() -> void:
 	var h: Helicopter = Game.medical.helis[0]
 	var rig: CameraRig = main.rig
 	rig.cycle_mode()
-	if String(_args["fly"]) == "first":
+	var gun := String(_args["fly"]).begins_with("gun")
+	if String(_args["fly"]) in ["first", "gun"]:
 		rig.cycle_mode()
 	Game.player.board_heli(h)
 	if String(_args["fly"]) == "pad":
@@ -1045,6 +1239,23 @@ func _fly_look() -> void:
 	h.rotor = 1.0
 	h.test_input = Vector3(0.5, 0, 0)
 	rig.face_direction(Vector3(sin(0.25), 0, cos(0.25)), 0.3 if rig.mode == "third" else -0.3)
+	if gun:
+		# --fly=gun (his own view) or gun3 (from behind): low over a herd, firing.
+		h.position.y = h._ground(at.x, at.z) + 16.0
+		h.test_input = Vector3.ZERO
+		h.toggle_gun()
+		h.test_fire = true
+		var ahead := at + Vector3(sin(0.25), 0, cos(0.25)) * 34.0
+		var c := Game.map.nearest_walkable(Game.map.world_to_cell(ahead), 12)
+		for i in 9:
+			var a := Game.livestock._make(Livestock.KINDS[i % 2], c, null)
+			a.position += Vector3((i % 3 - 1) * 2.4, 0, (i / 3 - 1) * 2.4)
+		rig.face_direction(Vector3(sin(0.25), 0, cos(0.25)), 0.45 if rig.mode == "third" else -0.42)
+		if String(_args["fly"]) == "gunf":
+			# From in front and below, to look at the gun itself.
+			rig._walk_dist = 2.6
+			h.test_aim = h.position + Vector3(sin(0.25), -0.3, cos(0.25)) * 40.0
+			rig.face_direction(-Vector3(sin(0.9), 0, cos(0.9)), -0.12)
 	print("FLY helicopter at ", h.position)
 
 
@@ -1456,15 +1667,30 @@ func _venue_test() -> void:
 		for f in party.followers():
 			f._follow(0.1)
 		patrons._process(0)
-		if patrons._bodies.size() != 2 or not patrons._bodies.has(lead) or not patrons._bodies.has(party.members[1]):
+		if patrons._bodies.size() != 2 or patrons.figure(lead).is_empty() or patrons.figure(party.members[1]).is_empty():
 			bad.append("restaurant displayed %d of %d party members who ordered" % [patrons._bodies.size(), lead._service_party.size()])
-		elif patrons._bodies[lead].posed == null or patrons._bodies[lead].slot == patrons._bodies[party.members[1]].slot:
+		elif patrons.figure(lead).pose != "sit" or patrons.figure(lead).slot == patrons.figure(party.members[1]).slot:
 			bad.append("diners did not take separate seats")
+		elif patrons.figure(lead).stage != "in":
+			bad.append("a diner did not walk in")
+		else:
+			# They walk to their chairs, sit, and keep the same chairs through the meal.
+			var chair: int = patrons.figure(lead).slot
+			for i in 400:
+				patrons._process(0.1)
+			if patrons.figure(lead).get("stage") != "stay" or patrons.figure(lead).posed == null or patrons.figure(lead).slot != chair:
+				bad.append("a diner did not stay seated in his chair")
 		if not lead.hidden or not party.members[1].hidden or party.members[2].hidden:
 			bad.append("outdoor visibility did not match the bill")
 		lead._finish_wait()
-		patrons._process(0)
-		if not patrons._bodies.is_empty() or lead.cash != 0 or cafe.revenue - receipts != quoted * 2 or cafe.customers - sold != 2:
+		# The meal is paid; the figures finish at their own pace and walk out.
+		var left := false
+		for i in 3000:
+			patrons._process(0.1)
+			if patrons._bodies.is_empty():
+				left = true
+				break
+		if not left or lead.cash != 0 or cafe.revenue - receipts != quoted * 2 or cafe.customers - sold != 2:
 			bad.append("checkout or departure incorrect")
 		if party.members[1].hunger > 0 or party.members[2].hunger < 0.8:
 			bad.append("the wrong guests ate")
@@ -1477,15 +1703,15 @@ func _venue_test() -> void:
 		lead.staying = true
 		hotel.occupants.append(lead)
 		room._guests._process(0)
-		if room._guests._bodies.has(lead):
+		if not room._guests.figure(lead).is_empty():
 			bad.append("reservation alone created a hotel guest")
 		receipts = hotel.revenue
 		if not _visit(lead, hotel):
 			bad.append("could not reach hotel room")
 		lead._wait = lead.service_duration * 0.5
 		room._guests._process(0)
-		if room._guests._bodies.get(lead, {}).get("pose") != "sleep":
-			bad.append("booked guest did not reach a bed")
+		if room._guests.figure(lead).get("pose") != "private" or room.places.any(func(p: Dictionary) -> bool: return p.pose == "sleep"):
+			bad.append("booked guest did not head for the lift (no beds in the lobby)")
 		lead._finish_wait()
 		if hotel.revenue != receipts:
 			bad.append("room was billed twice")
@@ -1498,7 +1724,7 @@ func _venue_test() -> void:
 			lead._arrive()
 			lead._wait = lead.service_duration * 0.5
 			room._guests._process(0)
-			if room._guests._bodies.get(lead, {}).get("pose") != "sit":
+			if room._guests.figure(lead).get("pose") != "sit" or room._guests.figure(lead).get("use") != "meal":
 				bad.append("hotel diner did not reach a dining chair")
 			lead._finish_wait()
 			if lead.cash != 0 or hotel.revenue - receipts != int(hotel.data.meal_price):
@@ -1511,13 +1737,13 @@ func _venue_test() -> void:
 		if not _visit(lead, museum):
 			bad.append("could not enter museum")
 		room._guests._process(0)
-		if room._guests._bodies.get(lead, {}).get("use") != "museum":
+		if room._guests.figure(lead).get("use") != "museum":
 			bad.append("museum ticket did not create a visitor")
 		room.free()
 		room = Interior.open(museum)
 		add_child(room)
 		room._guests._process(0)
-		if not room._guests._bodies.has(lead) or lead.cash != museum.price:
+		if room._guests.figure(lead).get("stage") != "stay" or lead.cash != museum.price:
 			bad.append("reopening the museum changed the visit")
 		lead._finish_wait()
 		room.free()

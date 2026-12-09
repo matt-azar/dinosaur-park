@@ -42,7 +42,7 @@ SPECS = {
     "viewing_tower": (5.3, 12.5, 5.3, 1500),
     "viewing_dome": (5.8, 3.4, 5.8, 1500),
     "tour_station": (3.9, 3.6, 3.9, 1500),
-    "fossil_museum": (5.9, 5.8, 5.8, 3400),
+    "fossil_museum": (5.8, 0, 5.8, 2600),
     "herbivore_feeder": (1.95, 1.35, 1.8, 900),
     "carnivore_feeder": (3.5, 2.0, 3.3, 1000),
     "hatchery": (3.90, 4.00, 3.85, 2100),
@@ -50,12 +50,29 @@ SPECS = {
     "ranger_station": (3.95, 6.60, 3.85, 2500),
     "restroom": (3.90, 3.10, 3.80, 1500),
     "shelter": (3.90, 4.15, 3.90, 1800),
-    "resort": (15.50, 9.50, 11.65, 5400),
+    "resort": (15.50, 0, 11.65, 5400),
     "park_hq": (5.80, 6.75, 5.70, 2700),
     "food_stand": (3.8, 3.6, 3.8, 1500),
     "drinks_stand": (1.96, 2.85, 1.96, 1400),
     "souvenir_shop": (3.9, 4.3, 3.9, 1500),
     "restaurant": (5.85, 4.4, 3.9, 1500),
+    # Height 0: keep the source's proportions and fit it inside width x depth.
+    "medic_buggy": (1.5, 0, 3.0, 2400),
+    "welcome_center": (9.8, 0, 11.6, 3000),
+    "first_aid": (5.85, 0, 3.9, 1800),
+    "restaurant_tidewater": (5.85, 0, 3.9, 2000),
+    "restaurant_orchard": (5.85, 0, 3.9, 2000),
+    "food_stand_tidewater": (3.8, 0, 3.8, 1500),
+    "food_stand_orchard": (3.8, 0, 3.8, 1500),
+    "rd_workshop": (5.85, 0, 3.9, 1900),
+    "cleaning_hut": (3.8, 0, 3.8, 1500),
+    "bus_depot": (7.8, 0, 3.9, 2000),
+    "bus_stop": (3.8, 0, 1.9, 1100),
+    "maintenance_shop": (5.85, 0, 3.9, 2000),
+    "landscaping_shed": (3.8, 0, 3.8, 1800),
+    "guest_office": (3.8, 0, 3.8, 1500),
+    "dome_entrance": (1.9, 0, 3.8, 1300),
+    "balloon_kiosk": (1.7, 0, 1.7, 900),
 }
 PROPS = [
     "bench",
@@ -72,10 +89,15 @@ PROPS = [
 for name, triangles in zip(PROPS, [500, 360, 260, 480, 300, 320, 110, 64, 180, 210]):
     SPECS[name] = (1, 1, 1, triangles)
 
-FLEET = {"tour", "ranger", "maintenance", "bus", "helicopter"}
+FLEET = {"tour", "ranger", "maintenance", "bus", "helicopter", "medic_buggy"}
 OUT = Path("assets/environment")
 # Quarter turns after squaring the footprint. Set from the +Z contact sheet.
 TURNS = {"bench": 2}
+# Models kept at more detail than the usual three times the budget and a
+# 1024 px picture: triangles close up, picture size. The distant index buffer
+# still meets the budget in SPECS (Matt, 2026-12-09: the Resort Hotel at the
+# highest detail, without costing the laptop anything at a distance).
+DETAIL = {"resort": (30000, 2048)}
 
 
 def rotation(angle):
@@ -96,18 +118,25 @@ def square_footprint(pos):
     return min(angles, key=area)
 
 
-def reduce_mesh(source, budget):
+def reduce_mesh(source, budget, detail=None):
     doc, pos, norm, uv, indices, images = read_mesh(source)
+    prim = doc["meshes"][0]["primitives"][0]
+    material = doc["materials"][prim.get("material", 0)]
+    texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
+    image = Image.open(io.BytesIO(images[doc["textures"][texture]["source"]])).convert("RGB")
+    if detail:
+        # A new layout and picture for the reduced shape (see rebake.py).
+        from rebake import rebake
+
+        pos, norm, uv, near, image = rebake(pos, norm, uv, indices, image, detail[0], detail[1])
+        far = simplify(pos, norm, uv, near, budget)
+        return pos, norm, uv, near, far, image
     # Keep discontinuities and small components in the close view. The distant
     # index buffer may collapse tiny UV islands to meet the runtime budget.
     near = simplify(pos, norm, uv, indices, budget * 3, preserve_parts=True)
     far = simplify(pos, norm, uv, near, budget)
     used, remapped = np.unique(near.ravel(), return_inverse=True)
     lod = np.searchsorted(used, far)
-    prim = doc["meshes"][0]["primitives"][0]
-    material = doc["materials"][prim.get("material", 0)]
-    texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
-    image = Image.open(io.BytesIO(images[doc["textures"][texture]["source"]])).convert("RGB")
     return pos[used], norm[used], uv[used], remapped.reshape(-1, 3), lod, image
 
 
@@ -120,9 +149,17 @@ def build(stage, name):
     if name.endswith(("_a", "_b")):
         build_tree(source, OUT, np.array([width, height, depth]))
         return
-    pos, norm, uv, indices, lod, image = reduce_mesh(source, budget)
+    pos, norm, uv, indices, lod, image = reduce_mesh(source, budget, DETAIL.get(name))
     prop = name in PROPS
     pixels = 256 if prop else (768 if budget < 2000 else 1024)
+    if name in DETAIL:
+        pixels = min(DETAIL[name][1], image.size[0])
+    if height == 0:
+        # These bakes come out pale: deepen them to sit with the earlier models.
+        rgb = (np.asarray(image, np.float32) / 255) ** (1.5 if name in DETAIL else 1.35)
+        grey = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
+        rgb = np.clip(grey[..., None] + (rgb - grey[..., None]) * (1.05 if name in DETAIL else 1.3), 0, 1)
+        image = Image.fromarray((rgb * 255).astype(np.uint8))
     image.resize((pixels, pixels), Image.Resampling.LANCZOS).save(
         (stage if prop else OUT) / (name + ".jpg"), quality=93
     )
@@ -137,6 +174,10 @@ def build(stage, name):
     basis = rotation(angle + TURNS.get(name, 0) * np.pi / 2)
     pos = pos @ basis
     scale = np.array([width, height, depth]) / np.ptp(pos, axis=0)
+    if height == 0:
+        # A little stretch (at most 15%) towards the footprint is not noticed.
+        fit = min(scale[0], scale[2])
+        scale = np.array([min(scale[0], fit * 1.15), fit * 1.05, min(scale[2], fit * 1.15)])
     pos -= (pos.min(0) + pos.max(0)) / 2
     pos[:, 1] -= pos[:, 1].min()
     pos *= scale
@@ -157,6 +198,8 @@ def build(stage, name):
         "tree": name.endswith(("_a", "_b")),
     }
     doc["lod"] = lod[:, ::-1].ravel().tolist()
+    # Buildings merged into one mesh by the game keep their distant indices.
+    doc["batch"] = height == 0
     # Godot uses an object-space geometric error and the camera's pixel threshold.
     doc["error"] = max(width, height, depth) * (0.055 if prop else 0.025)
     refine(name, doc)
@@ -177,8 +220,11 @@ if __name__ == "__main__":
     parser.add_argument("stage", type=Path)
     parser.add_argument("name", nargs="?", choices=SPECS)
     parser.add_argument("--atlas", action="store_true")
+    parser.add_argument("--turns", type=int, help="quarter turns to bring the front to +Z")
     args = parser.parse_args()
     if args.atlas:
         atlas(args.stage)
     else:
+        if args.turns is not None:
+            TURNS[args.name] = args.turns
         build(args.stage, args.name)

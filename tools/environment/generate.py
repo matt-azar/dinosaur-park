@@ -1,0 +1,85 @@
+"""Generate a park model with fal: a reference picture, then a mesh from it.
+
+    python tools/environment/generate.py STAGE ref NAME...    (Nano Banana 2, about $0.08 each)
+    python tools/environment/generate.py STAGE mesh NAME...   (Hunyuan 3D 3.1 Pro, about $0.38 each)
+
+Subjects are in prompts.json beside this file; STYLE is the park's art direction.
+Look at STAGE/refs/NAME.jpg before paying for the mesh. The requests carry no
+key: the session's network adds the Authorization header ("Key ...") for
+queue.fal.run, or set FAL_KEY.
+"""
+import json, os, sys, time, urllib.request, concurrent.futures as cf, pathlib
+SRC = pathlib.Path(sys.argv[1])
+STYLE = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
+ "camera slightly above eye level, the whole object in frame with margin, centred, on a plain flat light-grey studio "
+ "background, no ground plane beyond the object's own base, no people, no animals, no lettering or readable text, no cast shadow. "
+ "Art style: a tropical island dinosaur safari park built like a 1990s expedition outpost, well kept and in daily use: freshly painted, clean and in good repair, nothing broken, rusted, stained or overgrown; stylised realism with "
+ "hand-painted textures like an early-2000s console game; palette of cream plaster, pale limestone footings, dark stained timber posts and beams, "
+ "sage-green corrugated metal roofs in good condition, small brass and dark green enamel details; chunky readable shapes, "
+ "soft even overcast lighting.")
+# Models made from a 4K reference ($0.16; Matt, 2026-12-09, the Resort Hotel at the most
+# detail). Do not raise the mesh's face_count: at 1,500,000 (+$0.15) the texture came back
+# as thousands of tiny islands, lost its colours (pool water, palms) and broke up when
+# reduced to game size. The default mesh with a 2048 px picture (prepare.py DETAIL) is sharper.
+DETAIL = {'resort'}
+# Livestock (goat, pig): one animal standing square, so the game can swing its legs
+# (shaders/livestock.gdshader turns everything below the belly about the hips).
+ANIMAL = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
+ "camera at the animal's own eye level, the whole animal in frame with margin, centred, on a plain flat light-grey studio "
+ "background, no ground, no grass, no people, no other animals, no collar, no lettering, no cast shadow. "
+ "The animal stands still and square in a neutral pose: all four legs straight, vertical and clearly apart from each other, "
+ "head level and looking straight ahead, mouth closed, tail down. "
+ "Art style: stylised realism with hand-painted textures like an early-2000s console game, chunky readable shapes, "
+ "healthy and clean, soft even overcast lighting.")
+ANIMALS = {'goat', 'pig'}
+HEADERS = {'Content-Type': 'application/json'}
+if os.environ.get('FAL_KEY'):
+    HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
+
+
+def call(url, body=None):
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
+        headers=HEADERS, method='POST' if body is not None else 'GET')
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return json.loads(r.read())
+        except Exception as e:
+            err = e
+            if hasattr(e, 'read'):
+                print('HTTP', e.code, e.read()[:300], file=sys.stderr)
+                if e.code in (400, 401, 403, 422): raise
+            time.sleep(3 + attempt * 4)
+    raise err
+def run(model, body, label):
+    q = call('https://queue.fal.run/' + model, body)
+    while True:
+        time.sleep(4)
+        st = call(q['status_url'])
+        if st['status'] == 'COMPLETED': break
+        if st['status'] not in ('IN_QUEUE', 'IN_PROGRESS'): raise RuntimeError(f'{label}: {st}')
+    return call(q['response_url'])
+def fetch(url, path):
+    urllib.request.urlretrieve(url, path)
+def ref(name, prompts):
+    out = run('fal-ai/nano-banana-2', {'prompt': (ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '1:1',
+        'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
+    url = out['images'][0]['url']
+    fetch(url, SRC / 'refs' / (name + '.jpg'))
+    (SRC / 'refs' / (name + '.url')).write_text(url)
+    return name + ' ref ok'
+def mesh(name, prompts):
+    url = (SRC / 'refs' / (name + '.url')).read_text()
+    out = run('fal-ai/hunyuan-3d/v3.1/pro/image-to-3d', {'input_image_url': url, 'generate_type': 'Normal'}, name)
+    glb = (out.get('model_glb') or {}).get('url') or out['model_urls']['glb']['url']
+    fetch(glb, SRC / (name + '.glb'))
+    return name + ' mesh ok'
+if __name__ == '__main__':
+    (SRC / 'refs').mkdir(parents=True, exist_ok=True)
+    prompts = json.loads(pathlib.Path(__file__).with_name('prompts.json').read_text())
+    fn = {'ref': ref, 'mesh': mesh}[sys.argv[2]]
+    with cf.ThreadPoolExecutor(8) as ex:
+        futs = {ex.submit(fn, n, prompts): n for n in sys.argv[3:]}
+        for f in cf.as_completed(futs):
+            try: print(f.result(), flush=True)
+            except Exception as e: print(futs[f], 'FAILED', repr(e)[:300], flush=True)

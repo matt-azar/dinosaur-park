@@ -1287,6 +1287,11 @@ func _select_at(follow: bool) -> void:
 		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 0.9:
 			best_t = t
 			best = w
+	if Game.livestock != null:
+		var stock := Game.livestock.pick(from, dir, best_t, 0.35)
+		if stock != null:
+			best_t = (stock.position - from).dot(dir)
+			best = stock
 	if Game.medical != null:
 		for u in Game.medical.units():
 			var p := u.position + Vector3(0, 1.5, 0)
@@ -1355,7 +1360,7 @@ func _refresh_preview() -> void:
 	if _hover_valid:
 		match tool:
 			"select":
-				hint = "Click a dinosaur, guest, jeep or building to inspect it; double-click to follow. Drag to pan, Ctrl + drag to turn and tilt. Pick a build tool below, then right-click to use it."
+				hint = "Click a dinosaur, guest, vehicle or building to inspect it; double-click to follow. Drag to pan, Ctrl + drag to turn and tilt. Pick a build tool below, then right-click to use it."
 			"pond":
 				_brush_preview(mb, Color(0.3, 0.6, 1.0, 0.45))
 				hint = "Dig a pond: hold the right button. Dinosaurs drink from water inside their enclosure. $%d per step. Mouse wheel: size." % brush_cost()

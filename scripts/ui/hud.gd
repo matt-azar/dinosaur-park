@@ -202,14 +202,17 @@ func _update_walk() -> void:
 		return
 	var pl := Game.player
 	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep" and not rig.cursor_free()
+	# The same cross is the gun's sight while the helicopter's gun is live.
+	var armed := pl.busy == "fly" and is_instance_valid(pl.heli) and pl.heli.gun_on
+	_crosshair.add_theme_color_override("font_color", Color(1.0, 0.45, 0.3, 0.95) if armed else Color(1, 1, 1, 0.85))
 	_walk_reply.text = pl.reply
 	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != ""
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
-	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
+	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
 	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
-		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside"] else "",
+		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
 		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
 
@@ -617,9 +620,30 @@ func _build_corner_tools(root: Control) -> void:
 	_map_panel = PanelContainer.new()
 	_map_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	holder.add_child(_map_panel)
+	var map_col := VBoxContainer.new()
+	map_col.add_theme_constant_override("separation", 3)
+	_map_panel.add_child(map_col)
+	var map_row := HBoxContainer.new()
+	map_col.add_child(map_row)
+	_map_mode = OptionButton.new()
+	_map_mode.tooltip_text = "What the map shows: the ground, or what is going on in the park."
+	_map_mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for m in Minimap.MODES:
+		_map_mode.add_item(String(Minimap.MODE_NAMES[m]))
+	_map_mode.item_selected.connect(func(i: int) -> void: set_map_mode(Minimap.MODES[i]))
+	map_row.add_child(_map_mode)
+	_map_size = Button.new()
+	_map_size.text = "Larger"
+	_map_size.tooltip_text = "Make the map larger or smaller."
+	_map_size.pressed.connect(func() -> void: set_map_large(not minimap.large))
+	map_row.add_child(_map_size)
 	minimap = Minimap.new()
 	minimap.rig = rig
-	_map_panel.add_child(minimap)
+	map_col.add_child(minimap)
+	_map_legend = _text(map_col, "", DIM)
+	_map_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_map_legend.custom_minimum_size = Vector2(Minimap.SIDE, 0)
+	_map_legend.visible = false
 	_map_panel.visible = Settings.show_minimap
 	var row := _bar_panel(holder, 2)
 	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -643,6 +667,29 @@ func _build_corner_tools(root: Control) -> void:
 	help_b.toggle_mode = true
 	help_b.toggled.connect(func(on: bool) -> void: _help_panel.visible = on)
 	row.add_child(help_b)
+
+
+var _map_mode: OptionButton
+var _map_size: Button
+var _map_legend: Label
+
+
+## Sets what the map shows (Minimap.MODES) and opens the map if it is shut.
+func set_map_mode(mode: String) -> void:
+	minimap.mode = mode
+	_map_mode.select(Minimap.MODES.find(minimap.mode))
+	_map_legend.text = String(Minimap.LEGEND[minimap.mode])
+	_map_legend.visible = minimap.mode != ""
+	if minimap.mode != "" and not _map_button.button_pressed:
+		_map_button.button_pressed = true
+	_fit_flyout()
+
+
+func set_map_large(on: bool) -> void:
+	minimap.large = on
+	_map_size.text = "Smaller" if on else "Larger"
+	_map_legend.custom_minimum_size = Vector2(minimap.custom_minimum_size.x, 0)
+	_fit_flyout()
 
 
 func toggle_minimap() -> void:
@@ -784,6 +831,21 @@ func _fill_window() -> void:
 
 
 func _fill_park(body: VBoxContainer) -> void:
+	if Advisor.park_open():
+		var gate := HBoxContainer.new()
+		body.add_child(gate)
+		var state := _label(gate, "The park is closed" if Game.closed else "The park is open")
+		state.modulate = WARN if Game.closed else GOOD
+		state.custom_minimum_size = Vector2(190, 0)
+		if Game.closed:
+			_button(gate, "Reopen the park", func() -> void:
+				Game.set_closed(false)
+				_fill_window(), "Let guests in again.")
+		else:
+			_button(gate, "Close the park", func() -> void:
+				Game.set_closed(true)
+				_fill_window(), "Nobody else is let in and the day guests make for the gate (resort guests stay). For emergencies: it costs the rest of the day's tickets, and guests sent home early think less of the park.")
+		_text(body, "")
 	var row := HBoxContainer.new()
 	body.add_child(row)
 	_label(row, "Ticket price").custom_minimum_size = Vector2(120, 0)
@@ -798,6 +860,12 @@ func _fill_park(body: VBoxContainer) -> void:
 		Game.entrance_fee = mini(FEE_MAX, Game.entrance_fee + FEE_STEP)
 		_fill_window(), "Raise the ticket price. Guests judge it against how much they enjoyed the park.")
 	_text(body, "Guests think about $%d is fair. Higher prices bring fewer guests and worse value ratings." % int(Game.FEE_ANCHOR), DIM)
+	_text(body, "")
+	_text(body, "Guests and rating, day by day", ACCENT)
+	var graph := Graph.new()
+	graph.setup(Game.history, [["guests", "Most guests at once", ACCENT, "%d", 20.0], ["rating", "Rating", GOOD, "%.1f", 5.0]])
+	body.add_child(graph)
+	_text(body, "The left scale is guests, the right is stars. A tick along the bottom marks a day the ticket price changed. Point at a day for its figures.", DIM)
 	_text(body, "")
 	_text(body, "Prices (each applies to every building of that type, including ones you build later):", DIM)
 	for key: String in Game.BUILDINGS:
@@ -951,11 +1019,12 @@ func _update_info() -> void:
 			_text(body, "Needs high-security fences.", WARN if d.in_weak_pen() else DIM)
 		for note in d.comfort_notes():
 			_text(body, "- " + note, WARN)
+		_exhibit_card(body, Exhibit.of_dino(d), true)
 		var eats := "%d kg of plants" % roundi(d.food_per_day())
 		if d.swims():
-			eats = "%d kg: half fish it catches, half goats" % roundi(d.food_per_day())
+			eats = "%d kg: half fish it catches, half goats and pigs" % roundi(d.food_per_day())
 		elif d.is_carnivore():
-			eats = "%d kg of meat (a goat is %d kg)" % [roundi(d.food_per_day()), roundi(Goat.MEAT)]
+			eats = "%d kg of meat (a goat is %d kg, a pig %d)" % [roundi(d.food_per_day()), roundi(float(Stock.KINDS["goat"]["meat"])), roundi(float(Stock.KINDS["pig"]["meat"]))]
 		_text(body, "Eats about %s a day." % eats, DIM)
 		var stage := "Adult" if d.growth >= 1.0 else "Juvenile (%d%% grown)" % int(d.growth * 100.0)
 		_text(body, "%s, age %s. Natural lifespan about %d years." % [stage, age_text(d.age), roundi(d.lifespan() / Game.DAYS_PER_YEAR)], DIM)
@@ -967,6 +1036,8 @@ func _update_info() -> void:
 			_button(row, "Move  $%d" % Game.MOVE_COST, func() -> void: build_tool.start_move(d), "Airlift this sleeping dinosaur to a spot you right-click.")
 		else:
 			_button(row, "Tranquilize", func() -> void: Game.staff.request_tranq(d), "Send a ranger to put it to sleep, so it can be moved.")
+	elif obj is Stock:
+		_fill_stock(body, obj as Stock)
 	elif obj is Visitor:
 		_fill_visitor(body, obj as Visitor)
 	elif obj is Cleaner:
@@ -986,7 +1057,7 @@ func _update_info() -> void:
 			_text(body, "Guests asked about their visit: %d" % (w as Surveyor).surveyed)
 	elif obj is Vehicle:
 		var j := obj as Vehicle
-		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep"}.get(j.kind, "Jeep")
+		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep", "bus": "Park bus"}.get(j.kind, "Vehicle")
 		_text(body, j.status)
 		_drive_button(body, j)
 	elif obj is Medic or obj is Helicopter:
@@ -1163,6 +1234,24 @@ func _fill_fence(body: VBoxContainer, f: FencePart) -> void:
 			b.disabled = int(line["cost"]) > Game.money
 
 
+## An exhibit as something to visit (Exhibit): its mark, the four scores and
+## what holds the weakest back. `brief` (an animal's inspector): mark and cause only.
+func _exhibit_card(body: VBoxContainer, e: Exhibit, brief: bool) -> void:
+	if e == null:
+		return
+	var draw := roundi((e.draw() - 1.0) * 100.0)
+	_text(body, "As an exhibit: %.1f / 10%s" % [e.mark, "" if draw == 0 else " (draws %s%d%% guests)" % ["+" if draw > 0 else "", draw]],
+		GOOD if e.mark >= 8.8 else (WARN if e.mark < 6.0 else Color.WHITE))
+	if not brief:
+		for key in Exhibit.SCORES:
+			_bar(body, String(Exhibit.SCORE_NAMES[key]), e.score(key))
+		if not e.watched:
+			_text(body, "No guests have looked in yet: Visibility is an estimate from the paths.", DIM)
+	var weak := e.weakest()
+	if weak != "" and e.score(weak) < 0.75:
+		_text(body, "%s: %s" % [Exhibit.SCORE_NAMES[weak], e.cause(weak)], DIM)
+
+
 ## One exhibit's fence: its size, animals, soundness and the upgrade price.
 func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 	var map := Game.map
@@ -1175,6 +1264,7 @@ func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 	if int(s["damaged"]) > 0:
 		parts.append("%d damaged" % s["damaged"])
 	_text(body, "  Fence: " + ", ".join(parts) + ".", WARN if int(s["damaged"]) > 0 else DIM)
+	_exhibit_card(body, Exhibit.of(r), false)
 	var big := false
 	for d in map.region_dinosaurs(r):
 		big = big or d.needs_high_fence()
@@ -1192,6 +1282,27 @@ func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 	b.disabled = int(s["cost"]) > Game.money
 
 
+func _fill_stock(body: VBoxContainer, a: Stock) -> void:
+	_info_title.text = a.display_name
+	var stock := Game.livestock
+	_text(body, "%s. %s." % [a.title(), "Born in the park" if a.born else "Let out by a Livestock Feeder"], DIM)
+	_text(body, a.state_name(), BAD if a.dead else Color.WHITE)
+	if a.dead:
+		_text(body, "It was %s." % a.cause, DIM)
+		return
+	_bar(body, "Health", a.health)
+	var days := maxi(0, floori(a.age))
+	_text(body, "%s in the park. %s" % ["Less than a day" if days == 0 else "%d day%s" % [days, "" if days == 1 else "s"],
+		"Full grown." if a.growth >= 1.0 else "%d%% grown." % int(a.growth * 100.0)], DIM)
+	var kin: String = a.data["plural"]
+	_text(body, "Alone: no other %s nearby." % kin if a.herd <= 1 else "In a herd of %s %s." % ["%d or more" % a.herd if a.herd > Stock.HERD_SEEN else str(a.herd), kin], DIM)
+	var note := a.breeding_note()
+	if note != "":
+		_text(body, note, DIM if note.begins_with("Will have") else WARN)
+	_text(body, "A meat-eater gets %d kg of meat from it. The park has %d %s." % [roundi(a.full_meat()), stock.count(a.kind), kin], DIM)
+	_button(body, "Follow", func() -> void: Game.follow_requested.emit(a), "Keep the camera on this animal.")
+
+
 func _fill_building(body: VBoxContainer, b: Building) -> void:
 	_info_title.text = b.display_name()
 	_text(body, String(b.data["desc"]), DIM)
@@ -1201,18 +1312,21 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				_text(body, h.status)
 				_fly_button(body, h)
 	if Livestock.is_feeder(b) and Game.livestock != null:
-		var out := Game.livestock.alive(b)
-		var wait := Game.livestock.next_release(b)
-		var when := "no meat-eater in its enclosure" if out < Livestock.PER_FEEDER else "waiting until one is taken"
+		var stock := Game.livestock
+		var wait := stock.next_release(b)
+		var when := "It is switched off." if not b.feeder_on else ("The park is full of livestock: it lets no more out." if stock.full() else "It is walled in: no open ground beside it.")
 		if wait >= 0.0:
-			when = "next in about %d park minutes" % maxi(1, roundi(wait / Game.DAY_LENGTH * 16.0 * 60.0))
-		_text(body, "Goats out: %d of %d (%s)." % [out, Livestock.PER_FEEDER, when])
+			when = "Switched on: the next goat or pig in about %d park minutes." % maxi(1, roundi(wait / Game.DAY_LENGTH * 16.0 * 60.0))
+		_text(body, when, DIM if b.feeder_on and wait >= 0.0 else WARN)
+		_button(body, "Switch off" if b.feeder_on else "Switch on", func() -> void: b.feeder_on = not b.feeder_on; _update_info(),
+			"A feeder that is on lets a goat or a pig out four times a day, whether or not anything is there to eat it. Off, it lets none out; those already out stay.")
+		_text(body, "Livestock in the park: %d goats, %d pigs (%d from this feeder; the park holds %d at most)." % [stock.count("goat"), stock.count("pig"), stock.alive(b), Livestock.CEILING], DIM)
 		for c in Game.map.access_cells(b, "dino"):
 			var r := Game.map.region_of(c)
 			if Game.map.is_exhibit(r) and Livestock.demand(r) > 0.0:
 				var have := Livestock.supply() * Livestock.feeders_in(r)
 				var need := Livestock.demand(r)
-				_text(body, "This enclosure's meat-eaters need %d kg of goat a day; its feeders supply up to %d kg." % [roundi(need), roundi(have)], WARN if need > have else DIM)
+				_text(body, "This enclosure's meat-eaters need %d kg of meat a day; its feeders supply about %d kg." % [roundi(need), roundi(have)], WARN if need > have else DIM)
 				break
 	if Game.staff.pays(b):
 		var kind: String = b.data["kind"]
@@ -1253,6 +1367,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			_text(body, "Applies to all %d of your %s buildings." % [same, b.data["name"]], DIM)
 		_text(body, "Guests think about $%d is fair. Tourists and happy guests pay more; above about %d%% of fair most refuse." % [b.fair_price(), 130], DIM)
 		_text(body, "Customers %d, turned away by price %d, takings $%s" % [b.customers, b.refusals, thousands(b.revenue)])
+		_building_books(body, b)
 	match b.data.get("kind", ""):
 		"entrance":
 			var slot := BuildTool.entrance_slot_of(b)
@@ -1431,6 +1546,99 @@ func _fill_finances(body: VBoxContainer) -> void:
 	_text(body, "")
 	_text(body, "Yesterday's operating profit (income minus running costs): $%s" % thousands(Game.last_profit), GOOD if Game.last_profit >= 0 else BAD)
 	_text(body, "Upkeep and salaries are charged at the end of each day.", DIM)
+	_text(body, "")
+	_text(body, "Profit and money, day by day", ACCENT)
+	var graph := Graph.new()
+	graph.setup(Game.history, [["profit", "Operating profit", GOOD, "$", 1000.0], ["money", "Money at the day's end", ACCENT, "$", 1000.0]])
+	body.add_child(graph)
+	_text(body, "The left scale is the day's operating profit, the right is money in hand. Point at a day for its figures.", DIM)
+	_fill_building_table(body)
+
+
+## The books of every building that sells something, worst first: yesterday's
+## income, running cost and profit, the mean income of the days kept, and
+## yesterday's customers and those the price turned away.
+func _fill_building_table(body: VBoxContainer) -> void:
+	var rows: Array[Building] = []
+	for b in Game.buildings:
+		if b.is_priced():
+			rows.append(b)
+	if rows.is_empty():
+		return
+	_text(body, "")
+	_text(body, "Buildings, yesterday", ACCENT)
+	if rows[0].days.is_empty():
+		_text(body, "Each building's income, cost and profit appear here after its first full day.", DIM)
+		return
+	rows.sort_custom(func(a: Building, b: Building) -> bool: return a.profit() < b.profit())
+	var grid := GridContainer.new()
+	grid.columns = 7
+	grid.add_theme_constant_override("h_separation", 14)
+	body.add_child(grid)
+	for head: String in ["", "Income", "Cost", "Profit", "%d-day income" % Building.DAYS_KEPT, "Sold", "Refused"]:
+		var hl := _label(grid, head)
+		hl.modulate = DIM
+		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for b in rows:
+		if b.days.is_empty():
+			continue
+		var day: Array = b.days[-1]
+		var name_b := _button(grid, String(b.data["name"]), func() -> void:
+			rig.focus(b.center())
+			Game.select(b), "Go to this one.")
+		name_b.flat = true
+		name_b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_money_cell(grid, int(day[0]))
+		_money_cell(grid, -int(day[3]))
+		_money_cell(grid, b.profit())
+		var avg := _label(grid, "$%s" % thousands(roundi(b.mean(0))))
+		avg.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		avg.modulate = DIM
+		var sold := _label(grid, str(int(day[1])))
+		sold.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		var refused := _label(grid, str(int(day[2])) if int(day[2]) > 0 else "-")
+		refused.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		refused.modulate = WARN if int(day[2]) > int(day[1]) / 3 and int(day[2]) > 2 else DIM
+	_text(body, "Worst first. Cost is upkeep plus the wages of those who work there. The map's Takings view shows where the money is made.", DIM)
+
+
+## A building's books in its inspector: today so far, a bar per finished day
+## (income, green; red where the day lost money) and when its price last changed.
+func _building_books(body: VBoxContainer, b: Building) -> void:
+	_text(body, "Today so far: $%s from %d customers, %d turned away. It costs $%s a day to run." % [
+		thousands(b.income_today), b.customers_today(), b.refusals_today(), thousands(b.daily_cost())], DIM)
+	if b.days.is_empty():
+		return
+	var most := 1.0
+	for row: Array in b.days:
+		most = maxf(most, maxf(float(row[0]), float(row[3])))
+	var bars := HBoxContainer.new()
+	bars.add_theme_constant_override("separation", 4)
+	bars.custom_minimum_size = Vector2(0, 46)
+	bars.alignment = BoxContainer.ALIGNMENT_BEGIN
+	body.add_child(bars)
+	var changed := int(Game.price_days.get(b.type, -1))
+	for k in b.days.size():
+		var row: Array = b.days[k]
+		var on_day := Game.day - (b.days.size() - k)
+		var bar := ColorRect.new()
+		bar.custom_minimum_size = Vector2(22, maxf(2.0, 44.0 * float(row[0]) / most))
+		bar.size_flags_vertical = Control.SIZE_SHRINK_END
+		bar.color = GOOD if int(row[0]) >= int(row[3]) else BAD
+		bar.tooltip_text = "Day %d: income $%s, cost $%s, %d sold, %d turned away%s" % [on_day, thousands(int(row[0])), thousands(int(row[3])), int(row[1]), int(row[2]),
+			". The price was changed this day." if on_day == changed else ""]
+		bars.add_child(bar)
+		if on_day == changed:
+			var mark := ColorRect.new()
+			mark.custom_minimum_size = Vector2(3, 44)
+			mark.color = ACCENT
+			mark.tooltip_text = "The price was changed on day %d." % changed
+			bars.add_child(mark)
+			bars.move_child(mark, bar.get_index())
+	var said := "Income per day, last %d: green made money, red lost it. Yesterday's profit $%s." % [b.days.size(), thousands(b.profit())]
+	if changed > 0:
+		said += " Price last changed on day %d (the yellow line, if it is that recent)." % changed
+	_text(body, said, DIM)
 
 
 func _money_cell(grid: GridContainer, v: int) -> void:
@@ -1450,8 +1658,8 @@ func _fill_dinos(body: VBoxContainer) -> void:
 	for d in Game.dinosaurs:
 		var problems := d.problems()
 		var text := "%s  -  %s" % [d.display_name, d.state_name()]
-		if d.growth < 1.0 and not d.dead:
-			text += "  (juvenile)"
+		if (d.growth < 1.0 or d.newborn()) and not d.dead:
+			text += "  (newly hatched: a crowd-puller)" if d.newborn() else "  (juvenile)"
 		if not problems.is_empty():
 			text += "  -  " + ", ".join(problems)
 		var pick := func() -> void:
@@ -1671,7 +1879,7 @@ func _process(delta: float) -> void:
 	var minutes := int(Game.day_time * 16.0 * 60.0) + 6 * 60
 	_clock.text = "Day %d  %02d:%02d  %s" % [Game.day, minutes / 60, minutes % 60, Game.events.weather_name()]
 	_clock.modulate = WARN if Game.events.is_stormy() else Color.WHITE
-	_guests.text = "Guests %d" % Game.visitors.size()
+	_guests.text = "Guests %d%s" % [Game.visitors.size(), "  (closed)" if Game.closed else ""]
 	_rating.text = "Rating %.1f" % Game.rating if Game.has_rating() else "Rating -"
 	_rating.modulate = Color.WHITE if not Game.has_rating() else (GOOD if Game.rating >= 3.5 else (WARN if Game.rating >= 2.0 else BAD))
 	_fps.visible = Settings.show_stats
@@ -1754,6 +1962,9 @@ func guests_tooltip() -> String:
 	lines.append("Day guests your dinosaurs draw at once: about %d" % int(r["cap"]))
 	if not ParkSim.entrance_open():
 		lines.append("No guests can arrive: build the park entrance first.")
+		return "\n".join(lines)
+	if Game.closed:
+		lines.append("The park is closed: nobody is arriving.")
 		return "\n".join(lines)
 	var per_day := float(r["rate"]) * Game.DAY_LENGTH
 	lines.append("Arriving: about %d per day (each pays the $%d ticket)" % [roundi(per_day), Game.entrance_fee])
@@ -2092,6 +2303,8 @@ func _show_advice(show: Dictionary) -> void:
 		rig.focus(Game.map.cell_center(show["cell"]))
 	if show.has("window"):
 		open_window(String(show["window"]))
+	if show.has("map"):
+		set_map_mode(String(show["map"]))
 	if show.has("tool"):
 		var t: Array = show["tool"]
 		build_tool.set_tool(String(t[0]), String(t[1]))

@@ -2390,6 +2390,54 @@
     "girl"
    ]
   },
+  "hidden_dino": {
+   "group": "guest",
+   "text": "I could hardly see the dinosaurs for the trees.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "hidden_dino_v2": {
+   "group": "guest",
+   "text": "They're in there somewhere, behind all those trees.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "hidden_dino_v3": {
+   "group": "guest",
+   "text": "All we saw was a tail through the leaves.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
   "hungry": {
    "group": "guest",
    "text": "I'm starving. Is there anywhere to eat round here?",
@@ -4790,6 +4838,54 @@
     "girl"
    ]
   },
+  "saw_hunt": {
+   "group": "guest",
+   "text": "We watched a predator hunt and feed!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_hunt_v2": {
+   "group": "guest",
+   "text": "We saw it catch its dinner. I'll never forget that!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_hunt_v3": {
+   "group": "guest",
+   "text": "Did you see it hunt? Incredible!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
   "saw_spinosaurus": {
    "group": "guest",
    "text": "Loved seeing the Spinosaurus!",
@@ -4873,6 +4969,54 @@
   "saw_stegosaurus_v3": {
    "group": "guest",
    "text": "I never knew a Stegosaurus was that big.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_swim": {
+   "group": "guest",
+   "text": "We watched a dinosaur swim and fish!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_swim_v2": {
+   "group": "guest",
+   "text": "It swam right across the pool and caught a fish!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_swim_v3": {
+   "group": "guest",
+   "text": "I had no idea a dinosaur could swim like that!",
    "voices": [
     "m1",
     "m2",
@@ -5633,6 +5777,54 @@
   "treated_v3": {
    "group": "guest",
    "text": "I felt faint, and the medics came straight away.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "unhappy_dino": {
+   "group": "guest",
+   "text": "One of the dinosaurs looked miserable in its pen.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "unhappy_dino_v2": {
+   "group": "guest",
+   "text": "That animal didn't look happy at all.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "unhappy_dino_v3": {
+   "group": "guest",
+   "text": "Poor thing. It was just pacing up and down.",
    "voices": [
     "m1",
     "m2",

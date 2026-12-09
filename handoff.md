@@ -459,9 +459,8 @@ and bonus override, to the viewing part of `Visitor._think`.
   seated = true)` (it exists and is used only for vehicles).
 - Resort: 8 x 6 cells, four storeys, two wings round a pool terrace, an
   entrance canopy; 48 rooms, cost about $90,000, upkeep and salaries about
-  2.5x. Old saves hold 4 x 3 resorts (the user's Day 73 park has 22): keep the
-  old one as a hidden type `resort_small` so they still load, and map saved
-  `"resort"` entries to it when `save["version"]` is 1; bump `VERSION` to 2.
+  2.5x. (The old 4 x 3 resort was removed on 2026-12-09; version 1 saves
+  no longer load.)
 - Look at each with a screenshot (`--demo --select=TYPE --cam=...`), one at a
   time, about 130 frames.
 
@@ -651,12 +650,8 @@ beyond the entrance kiosk. `--viewtest`.
 upkeep 3,000 and salaries 1,000 (`Building._grand_resort`: a four-storey
 main block, three-storey wings round a pool courtyard with balconies,
 loungers and sunshades, an entrance canopy; `_flat_window` is a two-box
-window for big facades). The old 4 x 3 hotel is the hidden type
-`resort_small` (`"hidden": true` keeps it out of the build menu).
-`SaveSystem.VERSION` is 2; `read()` runs `_migrate_v1` on version 1 saves:
-their `resort` buildings and price become `resort_small`. Checked on the
-Day 73 park (22 small hotels load). Every resort rule goes by `kind`, so both
-types work alike. `--scratch` (it buys the hotel once money is over
+window for big facades). The old 4 x 3 hotel was removed for good on
+2026-12-09 (Matt): version 1 saves no longer load. `--scratch` (it buys the hotel once money is over
 $150,000, on day 5): profit days 6-10 18.4k, 26.3k, 16.1k, 17.1k, 18.0k
 (was 13.6k to 11.2k), about 100 guests staying, $217k on day 10 (was
 $196k), rating 3.9 to 4.3. The hotel pays back in about five days. The
@@ -813,3 +808,37 @@ from 600 to 655, which did not seem to need it; a park with more animals has
 no ceiling now); the user's save holds no grass data, so the grass-clock
 conversion in `Grounds.from_dict` ran on no real save (`--migratetest` checks
 the rest); emergencies came out at 3 in 2,250 guest-days, too few to judge.
+
+## 11. Exhibits that matter (plan agreed 2026-12-09)
+
+From a comparison with OpenRCT2's design, checked against `dev`. Matt agreed
+that trees and hills block the view and that exhibit quality changes how many
+guests come. Taken: exhibit quality, map overlays, per-building books, guest
+memories, a test runner. Dropped, with reasons: a game-action system (pays
+for undo, replays and multiplayer, none planned; Dave already acts through
+the player's own functions), a central scheduler (decisions are already
+staggered), content in `.tres` files, a split of simulation and scene (350 to
+700 guests by design), a new price model (limits already differ per guest),
+supply deliveries. Staff zones: later, once overlays show where cover is thin.
+
+| Phase | What | State |
+|---|---|---|
+| 0 | `tools/test/run_all.sh`; `LEDGER` check in `--simtest` | done |
+| 1 | `ParkMap.sight`, `Dinosaur.showing`, thoughts `hidden_dino`, `unhappy_dino`, `saw_hunt`, `saw_swim`, `--sighttest` | done |
+| 2 | `scripts/exhibit.gd`: the exhibit card (four scores, a mark out of 10), shown for a fence or an animal, scaling the guests an exhibit draws by 0.7 to 1.25, Dave's `exhibit:<region>` advice, `--exhibittest`. Left out: an "exhibit" intent for Dave's question box (needs `tools/dave/build.py`) | done |
+| 3 | Map overlays (`Minimap.MODES`: guests, unmet needs, viewing, takings, staff reach), a larger map that zooms to the park, "Show me" opening the matching overlay, `--maptest`. `Building.income_today` / `income_yesterday` came with it | done |
+| 4 | Building books: `Building.days` keeps seven days of income, customers, refusals and cost (upkeep + wages); a Buildings table in Finances; day bars and the price-change day in the inspector; Dave on a priced building losing money three days running (`Manager._losing`: price or place); `--bookstest` | done |
+| 5 | Optional: guest traits `nature` and `comfort` beside `_thrill` | |
+
+Measured for phase 1 (same seed, before and after):
+
+| | Before | After |
+|---|---|---|
+| `--scratch` profit, days 2 to 6 | 4,898 / 5,830 / 10,878 / 12,630 / 31,152 | 7,226 / 4,454 / 13,778 / 18,718 / 17,906 |
+| `--scratch` rating, days 3 to 7 | 4.89 / 4.79 / 4.70 / 4.68 / 4.37 | 4.62 / 4.91 / 4.90 / 4.56 / 4.27 |
+| `--demo` rating, day 3 | 4.65 | 4.77 |
+| A guest 20 m from one Edmontosaurus, 20 s | 0.110 excitement in the open | 0.013 through 9 cells of trees |
+
+Not measured: the user's Day 144 park (its save is not in the repository:
+run `--load=test --speed=4 --simtest=30000 --feedback` and look for
+"could hardly see the animals"), and the frame rate on the laptop.
