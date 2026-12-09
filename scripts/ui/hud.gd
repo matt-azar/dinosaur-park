@@ -207,9 +207,9 @@ func _update_walk() -> void:
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
-	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
+	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
 	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
-		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside"] else "",
+		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
 		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
 

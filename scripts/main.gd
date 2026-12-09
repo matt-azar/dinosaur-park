@@ -99,6 +99,8 @@ extends Node3D
 ##   --loadtime          print how long each stage of loading took and the first frames (scripts/ui/loading_screen.gd)
 ##   --staged            load in stages behind the loading screen even headless or with --screenshot
 ##   --loadscreen[=K]    stop before loading stage K and keep the loading screen up (with --screenshot: save it after --frames)
+##   --decks[=tower|dome|platform][,first]  with --demo: a Viewing Tower and a Viewing Dome with guests on them
+##                       (and on the demo's platforms), prints where; with a name the owner walks that deck
 ##   --balloons          with --demo: a Balloon Ride by the gate, its balloon up over the dinosaurs (camera aimed at it unless --cam)
 
 var _scroll_bottom := -1
@@ -536,7 +538,7 @@ func _view_test() -> void:
 		var door := map.building_at(door_at)
 		staged = staged and Game.money == money - BuildTool.dome_cost() and build_tool.door_spot == ParkMap.NO_CELL
 		build_tool.set_tool("select")
-		Game.test_state = {"built": staged and tower != null and dome != null and door != null and dome.type == "viewing_dome" and door.type == "dome_entrance", "linked": door != null and door.linked_dome() == dome, "gain": {}}
+		Game.test_state = {"built": staged and tower != null and dome != null and door != null and dome.type == "viewing_dome" and door.type == "dome_entrance", "linked": door != null and door.linked_dome() == dome, "gain": {}, "stood": {}, "tower": tower, "door": door}
 		for b: Building in [tower, door]:
 			if b == null:
 				continue
@@ -561,6 +563,11 @@ func _view_test() -> void:
 			g.energy = 1.0
 			if g.state == Visitor.S.USE and not s["gain"].has(g.activity):
 				s["gain"][g.activity] = [g.excitement, -1.0]
+			# Up there they are seen, standing on the deck itself.
+			if g.state == Visitor.S.USE and g.on_deck != null and not g.hidden:
+				var dk := g.on_deck
+				if absf(g.draw_pos.y - dk.floor_y()) < 0.01 and dk.can_stand(g.draw_pos) and g.draw_pos.distance_to(dk.spot(g._deck_spot)) < 0.1:
+					s["stood"][dk.kind] = true
 			for key: String in s["gain"]:
 				if g.thoughts.has("dome" if key.begins_with("Down") else "tower") and float(s["gain"][key][1]) < 0.0 and key == ("Down in the viewing dome" if g.thoughts.has("dome") else "Up the viewing tower"):
 					s["gain"][key][1] = g.excitement
@@ -571,6 +578,10 @@ func _view_test() -> void:
 		if done == 2 or _view_t > 200.0:
 			var ok: bool = s["built"] and s["linked"] and done == 2
 			var notes: Array[String] = []
+			var stood: bool = s["stood"].has("tower") and s["stood"].has("dome")
+			notes.append("guests seen on the tower deck %s, in the dome %s" % [s["stood"].has("tower"), s["stood"].has("dome")])
+			var walked := _deck_walk_check(s["tower"], s["door"], notes)
+			ok = ok and stood and walked
 			for key: String in s["gain"]:
 				var pair: Array = s["gain"][key]
 				notes.append("%s: excitement %.2f -> %.2f" % [key, pair[0], pair[1]])
@@ -578,6 +589,96 @@ func _view_test() -> void:
 			print("VIEWTEST %s (built %s, entrance linked %s; %s)" % ["PASS" if ok else "FAIL", s["built"], s["linked"], "; ".join(notes)])
 			Game.test_state = {}
 			get_tree().quit()
+
+
+## --decks[=tower|dome|platform][,first] (with --demo): a Viewing Tower by the
+## main path and a Viewing Dome in the herbivore pen, guests kept up on both and
+## on a platform, to look at. With a name the owner is walking that deck.
+func _decks_show() -> void:
+	var cx := Game.map_cells / 2
+	if _frame == 3:
+		Game.research.unlock_all()
+		var tower := _buy_building("viewing_tower", Vector2i(cx + 1, 24), true, false)
+		var door := BuildTool.spawn_building("dome_entrance", _free_spot("dome_entrance", Vector2i(cx - 1, 20), true))
+		var dome := BuildTool.spawn_building("viewing_dome", _free_spot("viewing_dome", Vector2i(cx - 10, 22), false))
+		var platform: Building = null
+		for b in Game.buildings:
+			if b.type == "viewing_platform" and platform == null:
+				platform = b
+		Game.test_state = {"tower": tower, "dome": door, "platform": platform}
+		for b: Building in [tower, door, platform]:
+			var access := map.access_cells(b, "visitor")
+			for i in (3 if b == platform else 9):
+				var g := Visitor.new()
+				g.setup(access[0], Game.next_visitor_number())
+				Game.entities.add_child(g)
+				Game.visitors.append(g)
+				_view_guests.append(g)
+				if b == platform:
+					g.state = Visitor.S.PAUSE
+					g._platform = b
+				else:
+					g.state = Visitor.S.WALK
+					g._go_to(b)
+		print("DECKS tower at cell %s, dome at cell %s, its entrance %s, platform %s" % [tower.origin + Vector2i.ONE, dome.origin + Vector2i.ONE, door.origin, platform.origin])
+	elif _frame > 3:
+		for g in _view_guests:
+			if is_instance_valid(g) and (g.state == Visitor.S.USE or g._platform != null):
+				g._wait = maxf(g._wait, 30.0)
+		var parts := String(_args["decks"]).split(",")
+		if _frame == 10 and Game.test_state.has(parts[0]):
+			rig.cycle_mode()
+			if parts.has("first"):
+				rig.cycle_mode()
+			Game.player.walk_deck(Game.test_state[parts[0]])
+			if _args.has("turn"):
+				rig.yaw += float(_args["turn"])
+
+
+## The owner on each kind of deck: up at E, walks it to the rails and no
+## further, and comes back down at the stairs to where he stood.
+func _deck_walk_check(tower: Building, door: Building, notes: Array[String]) -> bool:
+	var pl := Game.player
+	var ok := true
+	var platform: Building = null
+	for b in Game.buildings:
+		if b.type == "viewing_platform":
+			platform = b
+	if rig.mode == "orbit":
+		rig.cycle_mode()
+	for b: Building in [tower, door, platform]:
+		var deck := Deck.of(b)
+		var good := deck != null
+		for i in (deck.spots.size() if good else 0):
+			good = good and deck.can_stand(deck.spot(i))
+		if good:
+			var access := map.access_cells(b, "visitor")
+			pl.cancel_busy()
+			pl.position = map.cell_center(access[0])
+			var from := pl.position
+			var near := pl._building_near()
+			good = near == b and pl._building_action(b) != ""
+			pl._use(b)
+			good = good and pl.busy == "deck" and pl.deck == deck and absf(pl.position.y - deck.floor_y()) < 0.01 and deck.can_stand(pl.position)
+			# Every way as far as it goes: never off the floor.
+			var reach := 0.0
+			for k in 8:
+				rig.yaw = k * PI / 4
+				for step in 60:
+					pl.move(Vector2(0, 1), 0.1)
+				good = good and deck.can_stand(pl.position)
+				reach = maxf(reach, pl.position.distance_to(deck.world(deck.mid)))
+			good = good and reach > (0.3 if deck.kind == "platform" else 1.8)
+			pl.position = deck.entry()
+			var t := pl.target()
+			good = good and String(t.get("do", "")) == "leave"
+			pl.interact()
+			good = good and pl.busy == "" and pl.deck == null and pl.position.distance_to(from) < 0.1
+			notes.append("owner on the %s %s (reach %.1f m)" % [deck.kind, good, reach])
+		else:
+			notes.append("no deck for %s" % (b.type if b != null else "a missing building"))
+		ok = ok and good
+	return ok
 
 
 ## --busfit: a Bus Stop beside a path and a road near each depot (free),
@@ -1825,6 +1926,8 @@ func _process(delta: float) -> void:
 		_balloon_test()
 	if _args.has("balloons") and _frame == 3:
 		_balloon_show()
+	if _args.has("decks"):
+		_decks_show()
 	if _args.has("waterfence") and _frame == 3:
 		var cross := _find_crossing(LANDING)
 		if not cross.is_empty():

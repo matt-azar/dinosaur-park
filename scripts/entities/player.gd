@@ -28,7 +28,8 @@ var hunger := 0.1
 var thirst := 0.1
 var bladder := 0.1
 var energy := 1.0
-## What they are doing instead of walking: "", "sit", "ride", "bus_wait", "view", "sleep".
+## What they are doing instead of walking: "", "sit", "ride", "bus_wait", "view" (in
+## the balloon's basket), "deck" (walking a viewing deck), "sleep", "inside", "fly", "drive".
 ## Walking along a road under the footbridge that crosses it (not up on its deck).
 var under_deck := false
 ## In water too deep to stand in: they swim (see `_wet`). 0..1, eased, for the pose.
@@ -43,6 +44,11 @@ var driving: Node3D = null        # the Vehicle or Medic buggy they are driving 
 var wait_stop: Building = null    # the bus stop they are waiting at
 var view_eye := Vector3.INF       # where they look from up a tower or in a dome
 var inside: Interior = null       # the room they are in (busy "inside")
+## The viewing deck they are walking on (busy "deck"): a platform's landing, a
+## tower's deck or a dome's floor (see Deck). They walk about it freely, talk
+## to the guests up there, and go back down at the stairs (or the hatch).
+var deck: Deck = null
+var _deck_from := Vector3.ZERO    # where they stood before they went up
 var heading := 0.0
 var moving := false
 ## R toggles running (Shift runs while held either way).
@@ -167,6 +173,12 @@ func _process(delta: float) -> void:
 			elif rig.walking():
 				_walk(delta)
 				position.y = inside.position.y
+		"deck":
+			if deck == null or not is_instance_valid(deck.building) or deck.building.is_queued_for_deletion():
+				leave_deck()
+			elif rig.walking():
+				_walk(delta)
+				position.y = deck.floor_y()
 		"":
 			if rig.walking():
 				_walk(delta)
@@ -183,7 +195,7 @@ func _process(delta: float) -> void:
 	rotation.x = _swim * 1.25
 	# Legs by the ground really covered: walking and running differ, and the
 	# stride stops when a wall does (see Gait).
-	if busy == "" or busy == "inside":
+	if busy == "" or busy == "inside" or busy == "deck":
 		_gait.step(delta, position, heading)
 	else:
 		_gait.step(delta, _gait_rest, heading)
@@ -228,7 +240,7 @@ func _walk(delta: float) -> void:
 
 ## How deep the water is where they are (0 on land, on a bridge or indoors).
 func water_depth() -> float:
-	if inside != null or under_deck:
+	if inside != null or deck != null or under_deck:
 		return 0.0
 	var c := Game.map.world_to_cell(position)
 	if not Game.map.is_water(c) or Game.map.is_bridge(c):
@@ -298,6 +310,8 @@ func move(input: Vector2, dist: float) -> void:
 func can_move(a: Vector3, b: Vector3) -> bool:
 	if inside != null:
 		return inside.can_stand(b)
+	if deck != null:
+		return deck.can_stand(b)
 	var map := Game.map
 	var ca := map.world_to_cell(a)
 	var cb := map.world_to_cell(b)
@@ -359,13 +373,15 @@ func target() -> Dictionary:
 		return {"obj": heli, "prompt": "W / S: forward, back     A / D: turn     Space: climb     C: descend     Land and press E to get out"}
 	if busy == "inside" and inside != null:
 		return inside.target(position, heading)
+	if busy == "deck" and deck != null:
+		return _deck_target()
 	if busy != "":
 		return {}
 	var fwd := Vector3(sin(heading), 0, cos(heading))
 	var best: Object = null
 	var best_d := REACH
 	for v in Game.visitors:
-		if v.hidden or v.dead:
+		if v.hidden or v.dead or v.on_deck != null:
 			continue
 		var to := v.position - position
 		var d := Vector2(to.x, to.z).length()
@@ -452,7 +468,7 @@ func _building_action(b: Building) -> String:
 		"view":
 			if b.data.has("balloon"):
 				return "take a balloon ride" if not (b.get_node("Balloon") as Balloon).aloft() else ""
-			return "go up the tower" if kind == "tower" else ("go down to the viewing dome" if b.view_eye() != Vector3.INF else "")
+			return "climb the viewing tower" if kind == "tower" else ("go down the tunnel to the viewing dome" if b.view_eye() != Vector3.INF else "")
 		"room":
 			return "sleep at the hotel until morning"
 	match kind:
@@ -489,6 +505,12 @@ func interact() -> void:
 	if busy == "inside":
 		_use_indoors(t)
 		return
+	if busy == "deck":
+		if String(t.get("do", "")) == "leave":
+			leave_deck()
+			return
+		if obj == null:
+			return
 	var spoken_to := boosts.has(obj)   # staff: already spurred on (for the spoken line)
 	if obj is StaffWalker:
 		var w := obj as StaffWalker
@@ -599,9 +621,9 @@ func _use(b: Building) -> void:
 					return
 				balloon = basket
 				basket.board_player()
-			var e := b.view_eye()
-			if e != Vector3.INF:
-				_go_up(e, "Up and away: the burner roars and the park drops below." if b.data.has("balloon") else ("From up here you can see the whole enclosure." if kind == "tower" else "Face to face with them, behind the glass."))
+				_go_up(b.view_eye(), "Up and away: the burner roars and the park drops below.")
+			elif Deck.of(b) != null:
+				walk_deck(b, "From up here you can see the whole enclosure." if kind == "tower" else "Face to face with them, behind the glass.")
 		"room":
 			busy = "sleep"
 			_sleep_day = Game.day
@@ -611,7 +633,7 @@ func _use(b: Building) -> void:
 		_:
 			match kind:
 				"viewing":
-					_go_up(b.center() + RideModels.PLATFORM_EYE.rotated(Vector3.UP, b.rot * PI / 2), "A fine view over the fence.")
+					walk_deck(b, "A fine view over the fence.")
 				"bus_stop":
 					busy = "bus_wait"
 					wait_stop = b
@@ -726,6 +748,68 @@ func _go_up(eye_at: Vector3, line: String) -> void:
 		if aim.length_squared() > 0.01:
 			rig.face_direction(aim, clampf(asin(aim.normalized().y), -0.5, 0.15))
 	say("You", line)
+
+
+## Up the stairs of a platform or tower, or down the tunnel into a dome: they
+## stand on its deck and walk about it (busy "deck").
+func walk_deck(b: Building, line := "") -> void:
+	var d := Deck.of(b)
+	if d == null or busy != "":
+		return
+	deck = d
+	busy = "deck"
+	_deck_from = position
+	position = d.entry()
+	under_deck = false
+	# Facing out over the rail, an exhibit in view if one is near.
+	var aim := d.world(d.mid) - d.world(d.door)
+	var nearest := 70.0
+	for dino in Game.dinosaurs:
+		var offset := dino.position - position
+		if not dino.dead and offset.length() < nearest:
+			nearest = offset.length()
+			aim = offset
+	aim.y = 0.0
+	heading = atan2(aim.x, aim.z)
+	rig.face_direction(aim, 0.25 if rig.mode == "third" else -0.1)
+	if Game.selected != null:
+		Game.select(null)
+	if line != "":
+		say("You", line)
+
+
+## Back down (or up the tunnel) to where they came from.
+func leave_deck() -> void:
+	deck = null
+	if busy == "deck":
+		busy = ""
+	var map := Game.map
+	var out := map.world_to_cell(_deck_from)
+	if map.building_at(out) != null or not map.is_walkable(out):
+		out = map.nearest_walkable(out, 8)
+		_deck_from = map.cell_center(out) if out != ParkMap.NO_CELL else _deck_from
+	position = _deck_from
+
+
+## On a deck E talks to the guest in front, or goes back down at the stairs.
+func _deck_target() -> Dictionary:
+	var fwd := Vector3(sin(heading), 0, cos(heading))
+	var best: Visitor = null
+	var best_d := 1.6
+	for v in Game.visitors:
+		if v.on_deck != deck or v.hidden or v.dead:
+			continue
+		var to := v.draw_pos - position
+		var d := Vector2(to.x, to.z).length()
+		if d < best_d and (d < 0.6 or Vector3(to.x, 0, to.z).normalized().dot(fwd) > 0.3):
+			best = v
+			best_d = d
+	var way := "back up the tunnel" if deck.kind == "dome" else "go back down"
+	if best != null:
+		return {"obj": best, "prompt": "E: talk to %s" % best.display_name}
+	if deck.at_door(position):
+		return {"obj": deck.building, "do": "leave", "prompt": "E: %s" % way}
+	return {"obj": null, "prompt": "The %s: E there to %s" % ["hatch in the floor" if deck.kind == "dome" else "stairs", way]}
 
 
 func _come_down() -> void:

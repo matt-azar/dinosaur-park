@@ -129,6 +129,8 @@ func cycle_mode() -> void:
 			follow = null
 			if player.busy == "inside":
 				player.leave_building()
+			if player.busy == "deck":
+				player.leave_deck()
 			if _far_outside > 0.0:
 				camera.far = _far_outside
 				_far_outside = -1.0
@@ -375,7 +377,7 @@ func _view_blocked(head: Vector3, back: Vector3, reach: float, flying: bool, alo
 		if not solid and c != here and map.in_bounds(c) and not aloft:
 			var ground := map.ground_y(q.x, q.z)
 			var b := map.building_at(c)
-			solid = b != null and q.y < ground + 7.0 and not (flying and b.data.get("kind", "") == "helipad")
+			solid = b != null and q.y < ground + 7.0 and not (flying and b.data.get("kind", "") == "helipad") and not (player.deck != null and b == player.deck.building)
 			if not solid and q.y < ground + 9.0:
 				solid = map.tree[map.idx_v(c)] != 0
 				if flying and not solid:

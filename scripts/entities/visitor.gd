@@ -82,6 +82,15 @@ var push_to := Vector2.ZERO
 var _push := Vector2.ZERO
 var _drawn := false
 var _pace := 0.0         # smoothed speed of draw_pos, metres a second
+## The viewing deck (platform, tower, dome floor) they are drawn on just now,
+## and their place on it. Drawing only: the simulation keeps them at the path
+## cell beside the building (see `_deck_now`, `_present_deck`).
+var on_deck: Deck = null
+var _deck_spot := -1
+var _deck_t := 0.0       # until they stroll to another place at the rail
+var _deck_n := 0
+var _deck_yaw := 0.0     # which way they look from their place
+var _platform: Building = null   # the Viewing Platform the party has climbed to watch from
 ## Colours: Person palette indices (shirt, trousers, skin, hair).
 var look: Vector4i:
 	get: return profile.look
@@ -354,6 +363,15 @@ func _simulate(dt: float) -> void:
 ## Moves what is drawn after what was simulated, and walks the legs by the
 ## distance covered. Nothing here feeds back into the simulation.
 func _present(dt: float) -> void:
+	var deck: Deck = null if hidden else _deck_now()
+	if deck != null:
+		_present_deck(deck, dt)
+		return
+	if on_deck != null:
+		# Down the stairs again: drawn back where the simulation has them.
+		on_deck.release(self)
+		on_deck = null
+		_drawn = false
 	if hidden:
 		_drawn = false
 		stride = 0.0
@@ -387,6 +405,87 @@ func _present(dt: float) -> void:
 		stride = move_toward(stride, want, dt * 2.5)
 		if dist > 0.0005:
 			draw_yaw = lerp_angle(draw_yaw, atan2(dx, dz), 1.0 - exp(-dt * 9.0))
+	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
+	walk_phase = _phase
+
+
+## The viewing deck this guest is up on: the tower or dome the party is using,
+## or the Viewing Platform beside the path cell where it stopped to watch.
+func _deck_now() -> Deck:
+	if emergency != "" or dead:
+		return null
+	var lead := party.leader if is_follower() else self
+	if lead.emergency != "":
+		return null
+	if lead.state == S.USE:
+		var b := lead._goal_building
+		if lead._use == "" and is_instance_valid(b) and not b.broken and b.data.has("view") and not b.data.has("balloon"):
+			return Deck.of(b)
+	elif lead.state == S.PAUSE and is_instance_valid(lead._platform):
+		return Deck.of(lead._platform)
+	return null
+
+
+## Drawn on a viewing deck: in at the stair head (or the dome's hatch), across
+## to a place at the rail, now and then on to another, and back to the stairs
+## just before the party leaves. Like `_present`, nothing here feeds back.
+func _present_deck(deck: Deck, dt: float) -> void:
+	var lead := party.leader if is_follower() else self
+	if on_deck != deck:
+		if on_deck != null:
+			on_deck.release(self)
+		on_deck = deck
+		_deck_spot = deck.claim(self)
+		_deck_n = get_instance_id() % 9973
+		_deck_t = 5.0 + float(_deck_n % 70) * 0.1
+		draw_pos = deck.entry()
+		_deck_yaw = deck.look(_deck_spot)
+		draw_yaw = _deck_yaw
+		if deck.kind == "platform":
+			_deck_t = 0.0
+		_drawn = true
+		_pace = 0.0
+		stride = 0.0
+	var leaving := lead._wait < (1.2 if deck.kind == "platform" else 3.0)
+	var goal := deck.entry() if leaving else deck.spot(_deck_spot, _deck_n)
+	if deck.kind == "platform":
+		# Too small to stroll on: they turn to the nearest animal instead.
+		_deck_t -= dt
+		if _deck_t <= 0.0:
+			_deck_t = 1.5
+			var nearest := VIEW_RANGE * 2.0
+			for d in Game.dinosaurs:
+				var off := d.position - draw_pos
+				if not d.dead and off.length() < nearest:
+					nearest = off.length()
+					_deck_yaw = atan2(off.x, off.z)
+	elif not leaving:
+		_deck_t -= dt
+		if _deck_t <= 0.0:
+			# A look from somewhere else along the rail.
+			_deck_n += 131
+			_deck_t = 7.0 + float(_deck_n % 80) * 0.1
+			if _deck_n % 3 != 0:
+				_deck_spot = deck.move(self, _deck_n)
+				_deck_yaw = deck.look(_deck_spot)
+	var to := Vector2(goal.x - draw_pos.x, goal.z - draw_pos.z)
+	var gap := to.length()
+	var dist := minf(gap, minf(1.0 * scale_factor, gap * 3.0 + 0.15) * dt)
+	if gap > 0.02:
+		draw_pos.x += to.x / gap * dist
+		draw_pos.z += to.y / gap * dist
+	else:
+		dist = 0.0
+	draw_pos.y = deck.floor_y()
+	_pace = lerpf(_pace, dist / dt, 1.0 - exp(-dt * 8.0))
+	var pace := _pace / scale_factor
+	if pace < 0.1:
+		stride = move_toward(stride, 0.0, dt * 2.5)
+		if not leaving:
+			draw_yaw = lerp_angle(draw_yaw, _deck_yaw, 1.0 - exp(-dt * 4.0))
+	else:
+		stride = move_toward(stride, Gait.swing(pace) * (0.86 if age_group == "Senior" else 1.0), dt * 2.5)
+		draw_yaw = lerp_angle(draw_yaw, atan2(to.x, to.y), 1.0 - exp(-dt * 9.0))
 	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
 	walk_phase = _phase
 
@@ -566,7 +665,7 @@ func _think(tdt: float) -> void:
 							thoughts.erase("garden")
 							thoughts["neglected_garden"] = true
 						break
-	if storming and state != S.RIDE and not hidden and not _sheltered():
+	if storming and state != S.RIDE and not hidden and on_deck == null and not _sheltered():
 		# A severe storm soaks them through in half the time an ordinary one takes.
 		_soaked += tdt * Game.events.storm / 0.7
 		if _soaked > 15.0:
@@ -783,6 +882,7 @@ func _finish_wait() -> void:
 	hidden = false
 	activity = ""
 	_goal_building = null
+	_platform = null
 	state = S.WALK
 	_choose_destination()
 
@@ -1397,7 +1497,8 @@ func _arrive() -> void:
 								activity = "Touring the Fossil Museum"
 							"view":
 								_wait = float(b.data["view"]["time"])
-								hidden = true
+								# Up on the deck or down in the dome they are seen there (Deck).
+								hidden = Deck.of(b) == null
 								activity = "Down in the viewing dome" if kind == "dome_entrance" else "Up the viewing tower"
 							"room":
 								_wait = 25.0
@@ -1414,6 +1515,23 @@ func _arrive() -> void:
 				_goal_building = null
 				state = S.PAUSE
 				_wait = randf_range(3.0, 9.0)
+				_platform = _platform_here()
+
+
+## The Viewing Platform beside the path cell they have stopped on, if the
+## whole party fits on its landing.
+func _platform_here() -> Building:
+	var map := Game.map
+	var c := map.world_to_cell(position)
+	for d in ParkMap.DIRS4:
+		var b := map.building_at(c + d)
+		if b != null and b.data.get("kind", "") == "viewing":
+			var deck := Deck.of(b)
+			if deck != null and deck.free_spots() >= party_size():
+				# A while longer than a glance from the path: they climbed up for it.
+				_wait += 4.0
+				return b
+	return null
 
 
 func _leave_queue() -> void:
