@@ -444,6 +444,7 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"Esc: back to inspecting, then close the inspector, then this menu.",
 		"Left-drag or WASD / arrows: pan.   Mouse wheel or + / -: zoom.",
 		"With a terrain, tree, rock, path or bulldoze tool: mouse wheel sets its size or width, Ctrl + wheel zooms.",
+		"Placing a restaurant or food stand: mouse wheel goes through its styles, Ctrl + wheel zooms.",
 		"Ctrl + left-drag or middle-drag: turn and tilt.   Q / E: turn.   Z / C or Shift + wheel: tilt.",
 		"V: top-down view.   Home: reset the view.   R: rotate a building while placing it (otherwise R picks the Road tool).",
 		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.   N: park manager's advice.",

@@ -7,6 +7,8 @@ extends Node3D
 
 signal tool_changed(tool: String)
 signal menu_requested
+## The wheel chose another style for the building being placed.
+signal style_changed(key: String)
 
 const BRUSH_RADIUS := 2.5
 ## Tools whose area the mouse wheel resizes: terrain brushes (a radius in grid
@@ -205,7 +207,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_update_hover(mb.position)
 			_on_press(mb.double_click)
 		elif mb.pressed and not mb.ctrl_pressed and not mb.shift_pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-			# With an area tool the wheel resizes its area (Ctrl + wheel still zooms).
+			# With an area tool the wheel resizes its area, with a building that has
+			# styles it goes round them (Ctrl + wheel still zooms).
 			if resize_brush(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1):
 				get_viewport().set_input_as_handled()
 	elif event is InputEventKey:
@@ -269,6 +272,11 @@ func resize_brush(steps: int) -> bool:
 		path_width = clampi(path_width + steps, 1, PATH_WIDTH_MAX)
 	elif tool == "rock":
 		rock_size = clampi(rock_size + steps, 0, Rocks.SIZES - 1)
+	elif tool == "building" and VenueDesign.themed(arg):
+		# A building that comes in several styles: the wheel goes round them.
+		var keys: Array = VenueDesign.THEMES.keys()
+		food_theme = String(keys[posmod(keys.find(food_theme) - steps, keys.size())])
+		style_changed.emit(food_theme)
 	else:
 		return false
 	_preview_key = ""
@@ -1542,6 +1550,8 @@ func _refresh_preview() -> void:
 				elif info.has("salaries"):
 					hint += ", wages $%d/day" % int(info["salaries"])
 				hint += ". R rotates. "
+				if VenueDesign.themed(arg):
+					hint += "Mouse wheel: style, now %s (Ctrl + wheel zooms). " % VenueDesign.THEMES[food_theme].name
 				hint += problem if problem != "" else "Right-click to build."
 				if staged and problem != "":
 					hint = "Viewing Dome, step %d of 2 (the %s): %s" % [1 if type != arg else 2, "entrance" if type != arg else "dome", problem]

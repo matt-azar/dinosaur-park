@@ -198,6 +198,20 @@ func _brush_test() -> void:
 			var share := 1.0 - float(gaps) / all.size()
 			e = e and share > 0.5 and share < 0.8
 			build_tool.paint_size = 0
+			Game.test_state["e"] = e
+			# A building with styles: the wheel goes round them and does not zoom.
+			build_tool.set_tool("building", "restaurant")
+			Game.test_state["zoom"] = rig._want_distance
+			Game.test_state["style"] = build_tool.food_theme
+			wheel.call(false)
+		55:
+			var e: bool = Game.test_state["e"]
+			var f: bool = build_tool.food_theme != String(Game.test_state["style"]) and is_equal_approx(rig._want_distance, float(Game.test_state["zoom"]))
+			f = f and hud._food_style.get_item_metadata(hud._food_style.selected) == build_tool.food_theme
+			for k in VenueDesign.THEMES.size() - 1:
+				build_tool.resize_brush(1)
+			f = f and build_tool.food_theme == String(Game.test_state["style"])
+			e = e and f
 			var ok: bool = Game.test_state["a"] and Game.test_state["b"] and Game.test_state["c"] and Game.test_state["d"] and e
 			print("BRUSHTEST %s (wheel resizes: %s, ctrl+wheel zooms: %s, other tools zoom: %s, path width: %s, rocks: %s)" % [
 				"PASS" if ok else "FAIL", Game.test_state["a"], Game.test_state["b"], Game.test_state["c"], Game.test_state["d"], e])

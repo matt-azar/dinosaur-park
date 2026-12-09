@@ -454,12 +454,16 @@ func _build_bottom(root: Control) -> void:
 	_hint.add_theme_font_size_override("font_size", 14)
 	_food_style = OptionButton.new()
 	_food_style.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_food_style.tooltip_text = "Choose the kitchen and exterior for the next building."
 	for key: String in VenueDesign.THEMES:
 		_food_style.add_item(VenueDesign.THEMES[key].name)
 		_food_style.set_item_metadata(_food_style.item_count - 1, key)
 	_food_style.item_selected.connect(func(index: int) -> void:
 		build_tool.food_theme = String(_food_style.get_item_metadata(index)))
+	build_tool.style_changed.connect(func(key: String) -> void:
+		for i in _food_style.item_count:
+			if String(_food_style.get_item_metadata(i)) == key:
+				_food_style.select(i))
+	_food_style.tooltip_text = "Choose the kitchen and exterior for the next building. The mouse wheel goes through them while placing."
 	_food_style.hide()
 	col.add_child(_food_style)
 	_flyout = PanelContainer.new()
