@@ -195,12 +195,21 @@ func _brush_test() -> void:
 			for c in all:
 				gaps += int(build_tool.tree_gap(c))
 			e = e and gaps == 0
+			# A big brush plants thinly, and another stroke adds a different scatter.
 			build_tool.paint_size = BuildTool.PAINT_SIZE_MAX
 			all = build_tool._paint_cells()
+			var first := {}
 			for c in all:
-				gaps += int(build_tool.tree_gap(c))
-			var share := 1.0 - float(gaps) / all.size()
-			e = e and share > 0.5 and share < 0.8
+				if not build_tool.tree_gap(c):
+					first[c] = true
+			build_tool._dragging = true
+			build_tool._on_release()
+			var added := 0
+			for c in all:
+				if not build_tool.tree_gap(c) and not first.has(c):
+					added += 1
+			var share := float(first.size()) / all.size()
+			e = e and share > 0.06 and share < 0.25 and added > 0 and float(added) / all.size() < 0.25
 			build_tool.paint_size = 0
 			Game.test_state["e"] = e
 			# A building with styles: the wheel goes round them and does not zoom.

@@ -294,19 +294,23 @@ func brush_cost() -> int:
 	return maxi(2, roundi(Game.COST_TERRAIN * r * r / (BRUSH_RADIUS * BRUSH_RADIUS)))
 
 
-## A bigger tree brush plants a little more thinly, for a natural stand: all
-## the cells up to a radius of one, then `TREE_THIN` fewer per step (about two
-## cells in three at the largest). Which cells stay bare depends only on the
-## cell, so going over a stand again does not fill it in.
-const TREE_THIN := 0.07
+## A big tree brush plants thinly, for a natural stand (Matt, 2026-12-09: much
+## sparser over large patches; going over the area again makes it denser):
+## every cell up to a radius of one, then the share in `TREE_DENSITY` for the
+## size. Which cells are planted depends on the cell and on the stroke
+## (`_tree_stroke`, one per press of the button), so one drag never fills in
+## behind itself and each new stroke plants a different scatter on top.
+const TREE_DENSITY: Array[float] = [1.0, 1.0, 0.5, 0.36, 0.26, 0.19, 0.14]
+
+var _tree_stroke := 0
 
 func tree_density() -> float:
-	return 1.0 - TREE_THIN * maxi(0, paint_size - 1)
+	return TREE_DENSITY[clampi(paint_size, 0, TREE_DENSITY.size() - 1)]
 
 
-## Whether the tree brush, at its present size, leaves cell `c` bare.
+## Whether the tree brush, at its present size, leaves cell `c` bare in this stroke.
 func tree_gap(c: Vector2i) -> bool:
-	return Terrain._hash01(c.x * 29 + 7, c.y * 53 + 11) >= tree_density()
+	return Terrain._hash01(c.x * 29 + 7 + _tree_stroke * 131, c.y * 53 + 11 + _tree_stroke * 77) >= tree_density()
 
 
 ## The cells the tree and bulldoze tools act on around the cursor.
@@ -391,6 +395,10 @@ func _on_release() -> void:
 		return
 	_dragging = false
 	match tool:
+		"tree":
+			# The next stroke plants another scatter.
+			_tree_stroke += 1
+			_preview_key = ""
 		"path", "track", "road":
 			_commit_line()
 		"bridge":
@@ -1502,7 +1510,7 @@ func _refresh_preview() -> void:
 						_cell_quad(mb, c, OK_COL if map.can_place_tree(c) else BAD_COL)
 				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover. Mouse wheel: size." % Game.COST_TREE
 				if paint_size > 1:
-					hint += " A big brush plants a looser stand (about %d%% of the ground)." % roundi(tree_density() * 100.0)
+					hint += " A big brush plants a thin scatter (about %d%% of the ground): go over it again for a denser wood." % roundi(tree_density() * 100.0)
 			"rock":
 				var ok := map.can_place_rock(_hover_cell)
 				var shape := rock_shape_at(_hover_cell)
