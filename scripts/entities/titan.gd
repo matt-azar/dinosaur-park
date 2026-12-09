@@ -1,6 +1,6 @@
 class_name Titan
 extends Node3D
-## The island's legend, an easter egg: on about one day in a thousand a green
+## The island's legend, an easter egg: on about one day in a thousand a white
 ## tyrannosaur over thirty feet tall comes out of an empty corner of the map,
 ## charges the park, tears open the tyrannosaurs' exhibits, tramples fences,
 ## trees, some of the other dinosaurs and some guests, wrecks a few buildings
@@ -10,7 +10,7 @@ extends Node3D
 ## It is not a Dinosaur and not in `Game.dinosaurs`: nothing can dart, treat,
 ## carry or select it. One node (`Game.titan`) lives in every park and does
 ## nothing until `summon()`; the model (one skinned mesh, the Tyrannosaurus's,
-## with its own green material) exists only while it is here. It walks in
+## with its own white material) exists only while it is here. It walks in
 ## straight lines over everything, so it needs no pathfinding. Not saved: a
 ## park loaded in the middle of a visit finds it gone (the damage stays).
 
@@ -37,7 +37,7 @@ const SCARE := 50.0            # guests this near run for the gate
 const MAX_GUESTS := 8          # guests it strikes at most (most of them live: see Visitor.take_damage)
 const MAX_BUILDINGS := 5
 const MAX_DINOS := 4           # and never more than a third of the park's other dinosaurs (at least one)
-const TINT := Vector3(0.44, 0.84, 0.34)
+const TINT := Vector3(2.3, 2.5, 3.0)   # the brown hide times this is near white (Matt, 2026-12-09: white, not green)
 
 var display_name := NAME       # read by Dinosaur.take_damage for the cause of death
 var mode := Mode.AWAY
@@ -127,7 +127,7 @@ func summon(at := ParkMap.NO_CELL) -> bool:
 	rotation.y = _heading
 	_roar()
 	var centre := _park_centre()
-	Game.post("The ground is shaking. Something enormous is coming out of the wilds to the %s: %s, the island's old legend, a green tyrannosaur as tall as a house. No dart will stop it. It will leave when it has had enough." % [_compass(origin - centre), NAME], "alert")
+	Game.post("The ground is shaking. Something enormous is coming out of the wilds to the %s: %s, the island's old legend, a white tyrannosaur as tall as a house. No dart will stop it. It will leave when it has had enough." % [_compass(origin - centre), NAME], "alert")
 	return true
 
 

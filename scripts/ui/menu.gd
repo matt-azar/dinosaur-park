@@ -1,7 +1,7 @@
 class_name Menu
 extends CanvasLayer
 ## The pause menu (Escape): save and load slots, graphics, interface and sound
-## settings, new park, quit.
+## settings, sandbox, quit to the main menu (a new park is started there).
 ## The game is paused while it is open.
 
 var _root: Control
@@ -20,8 +20,6 @@ var _title_list: VBoxContainer
 ## The button that asked "click again": "over:SLOT", "delete:SLOT", "load:SLOT".
 var _armed := ""
 var _speed_before := 1.0
-var _new_armed := false
-var _new_button: Button
 var _graphics_box: VBoxContainer
 var _tabs: TabContainer
 var _exercise_buttons := {}
@@ -112,15 +110,6 @@ func _build_game_tab(col: VBoxContainer) -> void:
 	_button(both, "Open...", func() -> void: open_browser("open")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_option(col, "Autosave at the end of each day", ["Off", "On"], 1 if Settings.autosave else 0, func(i: int) -> void: Settings.set_value("autosave", i == 1))
 	_build_browser()
-	_heading(col, "New park")
-	_option(col, "Island size", Game.MAP_SIZE_NAMES, Settings.map_size, func(i: int) -> void: Settings.set_value("map_size", i))
-	_new_button = _button(col, "New park", func() -> void:
-		if _new_armed:
-			close()
-			SaveSystem.new_park(get_tree())
-		else:
-			_new_armed = true
-			_new_button.text = "Click again to abandon this park and start a new one")
 	_build_sandbox(col)
 	_quit_button = _button(col, "Quit to main menu", func() -> void:
 		if _quit_armed:
@@ -306,6 +295,14 @@ func _build_sandbox(col: VBoxContainer) -> void:
 	_button(col, "Unlock all park development", func() -> void:
 		Game.research.unlock_all()
 		Game.post("Sandbox: every park development project is unlocked.", "good"))
+	# The giant (entities/titan.gd) at once, instead of one day in a thousand.
+	_button(col, "Release %s" % Titan.NAME, func() -> void:
+		if Game.titan.active():
+			Game.post("Sandbox: %s is already here." % Titan.NAME, "warn")
+		elif Game.titan.summon():
+			close()
+		else:
+			Game.post("Sandbox: %s found no dry ground to come from." % Titan.NAME, "warn"))
 
 ## Exercises (scripts/exercises.gd): one entry each, started with a second click.
 func _build_exercises_tab(col: VBoxContainer) -> void:
@@ -479,10 +476,8 @@ func open(tab := -1) -> void:
 	Audio.ui("ui_open")
 	_speed_before = Game.speed if Game.speed > 0.0 else _speed_before
 	Game.speed = 0.0
-	_new_armed = false
 	_quit_armed = false
 	if not title_mode:
-		_new_button.text = "New park"
 		_quit_button.text = "Quit to main menu"
 	_disarm_exercises()
 	_refresh()
