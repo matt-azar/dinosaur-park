@@ -1,0 +1,452 @@
+class_name Titan
+extends Node3D
+## The island's legend, an easter egg: on about one day in a thousand a green
+## tyrannosaur a hundred feet tall comes out of an empty corner of the map,
+## charges the park, tears open the tyrannosaurs' exhibits, tramples fences,
+## trees, some of the other dinosaurs and some guests, wrecks a few buildings
+## (they stand, broken down, for the mechanics), and after a few in-game hours
+## walks back to where it came from and is gone.
+##
+## It is not a Dinosaur and not in `Game.dinosaurs`: nothing can dart, treat,
+## carry or select it. One node (`Game.titan`) lives in every park and does
+## nothing until `summon()`; the model (one skinned mesh, the Tyrannosaurus's,
+## with its own green material) exists only while it is here. It walks in
+## straight lines over everything, so it needs no pathfinding. Not saved: a
+## park loaded in the middle of a visit finds it gone (the damage stays).
+
+enum Mode { AWAY, RAGE, LEAVING }
+
+const NAME := "Old Moss"
+const CHANCE := 0.001          # that it comes, per game day
+const HEIGHT := 30.5           # metres to the top of the head: 100 feet
+const RUN := 13.0              # m/s
+const WALK := 7.5              # the model's walking speed at this size
+const TURN := 1.1              # radians a second
+## Game-seconds it stays once it has reached the park: a day's 16 hours take
+## Game.DAY_LENGTH, so this is a little over three of them.
+const STAY := 100.0
+const LIMIT := 260.0           # all told, however far it had to come
+const FOOT := 5.0              # metres round it that are trampled
+const TREAD := 3.0             # fences and trees go down this near its feet
+## It flattens at most this share of the park's fence sections (at least
+## MIN_FENCES) as it goes; after that it steps over them. An exhibit it has
+## come to tear open is opened whatever the count.
+const FENCE_SHARE := 0.2
+const MIN_FENCES := 24
+const SCARE := 75.0            # guests this near run for the gate
+const MAX_GUESTS := 8          # guests it strikes at most (most of them live: see Visitor.take_damage)
+const MAX_BUILDINGS := 5
+const MAX_DINOS := 4           # and never more than a third of the park's other dinosaurs (at least one)
+const TINT := Vector3(0.44, 0.84, 0.34)
+
+var display_name := NAME       # read by Dinosaur.take_damage for the cause of death
+var mode := Mode.AWAY
+var model: DinoModel
+var origin := Vector3.ZERO     # where it came from and goes back to
+var tally := {"fences": 0, "trees": 0, "buildings": 0, "dinosaurs": 0, "guests": 0, "freed": 0}
+var visits := 0
+
+var _rng := RandomNumberGenerator.new()
+var _due := -1.0               # game-seconds until a visit that was rolled this morning
+var _goal := Vector3.ZERO
+var _kind := ""                # what it is making for: "pen", "dino", "building", "guests", "fence"
+var _prey: Dinosaur
+var _pen := -1
+var _pen_edge := ParkMap.NO_EDGE
+var _heading := 0.0
+var _speed := 0.0
+var _stay := 0.0
+var _age := 0.0
+var _arrived := false
+var _opened := {}              # exhibit regions it has torn open
+var _dino_cap := 1
+var _fence_cap := MIN_FENCES
+var _step := 0
+var _tick := 0.0
+var _think := 0.0
+var _roar_t := 0.0
+var _scale := 1.0
+
+
+func _ready() -> void:
+	_rng.randomize()
+	Game.day_started.connect(_on_day)
+
+
+func active() -> bool:
+	return mode != Mode.AWAY
+
+
+## Whether a guest standing at `p` should run from it.
+func scares(p: Vector3) -> bool:
+	return mode != Mode.AWAY and Vector2(p.x - position.x, p.z - position.z).length_squared() < SCARE * SCARE
+
+
+## Only an open park that is not an exercise gets a visit.
+func can_come() -> bool:
+	return mode == Mode.AWAY and Game.exercise == null and Game.map.in_bounds(Game.map.entrance_cell)
+
+
+func _on_day(_day: int) -> void:
+	if can_come() and _due < 0.0 and _rng.randf() < CHANCE:
+		# Some time in the morning or afternoon, so it is gone before dark.
+		_due = _rng.randf_range(0.08, 0.5) * Game.DAY_LENGTH
+
+
+## Brings it now (at cell `at`, for pictures; otherwise somewhere empty).
+## Returns false if it is here already or finds no ground.
+func summon(at := ParkMap.NO_CELL) -> bool:
+	if mode != Mode.AWAY:
+		return false
+	var c := at if Game.map.in_bounds(at) else _empty_cell()
+	if c == ParkMap.NO_CELL:
+		return false
+	var map := Game.map
+	origin = map.cell_center(c)
+	origin.y = Game.terrain.height_at(origin.x, origin.z)
+	position = origin
+	for k: String in tally:
+		tally[k] = 0
+	_opened.clear()
+	_stay = STAY
+	_age = 0.0
+	_arrived = false
+	_prey = null
+	_speed = 0.0
+	var others := 0
+	for d in Game.dinosaurs:
+		if not d.dead and d.species != "tyrannosaurus":
+			others += 1
+	_dino_cap = clampi(others / 3, 1, MAX_DINOS)
+	_fence_cap = maxi(MIN_FENCES, int(map.all_fence_edges().size() * FENCE_SHARE))
+	_build_model()
+	mode = Mode.RAGE
+	visits += 1
+	_pick()
+	_heading = atan2(_goal.x - position.x, _goal.z - position.z)
+	rotation.y = _heading
+	_roar()
+	var centre := _park_centre()
+	Game.post("The ground is shaking. Something enormous is coming out of the wilds to the %s: %s, the island's old legend, a hundred feet of green tyrannosaur. No dart will stop it. It will leave when it has had enough." % [_compass(origin - centre), NAME], "alert")
+	return true
+
+
+func _build_model() -> void:
+	var data: Dictionary = (Game.SPECIES["tyrannosaurus"] as Dictionary).duplicate()
+	data["walk_speed"] = WALK
+	model = DinoModel.new()
+	add_child(model)
+	model.build("tyrannosaurus", data, 0)
+	_scale = HEIGHT / maxf(model.head_height(), 0.1)
+	model.set_size(_scale)
+	model.stride_scale(_scale)
+	model.own_hide(TINT, 60.0)
+
+
+## The middle of what has been built (the gate if nothing has).
+func _park_centre() -> Vector3:
+	var map := Game.map
+	var sum := map.cell_center(map.entrance_cell)
+	var count := 1
+	for b in Game.buildings:
+		sum += b.center()
+		count += 1
+	return sum / float(count)
+
+
+## Dry open ground as far as can be from every building, dinosaur and gate.
+func _empty_cell() -> Vector2i:
+	var map := Game.map
+	var keep: Array[Vector3] = [map.cell_center(map.entrance_cell)]
+	for b in Game.buildings:
+		keep.append(b.center())
+	for d in Game.dinosaurs:
+		if not d.dead:
+			keep.append(d.position)
+	var best := ParkMap.NO_CELL
+	var best_d := -1.0
+	for k in 300:
+		var c := Vector2i(_rng.randi_range(4, map.n - 5), _rng.randi_range(4, map.n - 5))
+		if map.is_water(c) or map.building_at(c) != null:
+			continue
+		var p := map.cell_center(c)
+		var near := INF
+		for q in keep:
+			near = minf(near, Vector2(p.x - q.x, p.z - q.z).length_squared())
+		if near > best_d:
+			best_d = near
+			best = c
+	return best
+
+
+static func _compass(v: Vector3) -> String:
+	# +Z is south, +X east.
+	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+	var a := atan2(v.x, -v.z)
+	return names[posmod(roundi(a / (TAU / 8.0)), 8)]
+
+
+func _process(delta: float) -> void:
+	var dt := Game.sim_dt(delta)
+	if dt <= 0.0:
+		return
+	if mode == Mode.AWAY:
+		if _due >= 0.0:
+			_due -= dt
+			if _due < 0.0 and can_come():
+				summon()
+		return
+	_age += dt
+	if _arrived:
+		_stay -= dt
+	if mode == Mode.RAGE and (_stay <= 0.0 or _age > LIMIT):
+		mode = Mode.LEAVING
+		_goal = origin
+		_kind = ""
+		_roar()
+		Game.post("%s has had enough and is heading back the way it came." % NAME, "warn")
+	if mode == Mode.RAGE:
+		_think -= dt
+		if _think <= 0.0:
+			_think = 1.0
+			_follow()
+	_walk(dt)
+	_tick -= dt
+	if _tick <= 0.0:
+		_tick = 0.2
+		_trample()
+	_roar_t -= dt
+	if _roar_t <= 0.0 and mode == Mode.RAGE:
+		_roar()
+	if _flat(_goal) < FOOT:
+		if mode == Mode.LEAVING:
+			_vanish()
+		else:
+			_reached()
+
+
+func _flat(p: Vector3) -> float:
+	return Vector2(p.x - position.x, p.z - position.z).length()
+
+
+func _walk(dt: float) -> void:
+	var want := atan2(_goal.x - position.x, _goal.z - position.z)
+	var off := wrapf(want - _heading, -PI, PI)
+	var turn := clampf(off, -TURN * dt, TURN * dt)
+	_heading += turn
+	# It slows to turn and comes to a walk on the way home.
+	var top := (WALK if mode == Mode.LEAVING else RUN) * clampf(1.2 - absf(off), 0.25, 1.0)
+	_speed = move_toward(_speed, top, 9.0 * dt)
+	var map := Game.map
+	var edge := map.n * Game.CELL - 4.0
+	position.x = clampf(position.x + sin(_heading) * _speed * dt, 4.0, edge)
+	position.z = clampf(position.z + cos(_heading) * _speed * dt, 4.0, edge)
+	# It wades the lakes on their beds; the sea would only be knee-deep.
+	position.y = Game.terrain.height_at(position.x, position.z)
+	rotation.y = _heading
+	model.turn_rate = turn / maxf(dt, 0.0001)
+	model.animate(dt, _speed / WALK, false, 0.0, false)
+	# A footfall: dust (or spray) and a thud.
+	var step := model.step_count()
+	if step != _step:
+		_step = step
+		var side := 1.0 if step % 2 == 0 else -1.0
+		var foot := position + Vector3(cos(_heading), 0, -sin(_heading)) * side * 0.35 * _scale
+		if Game.fx != null:
+			if position.y < Game.WATER_LEVEL - 0.3:
+				Game.fx.splash(Vector3(foot.x, Game.WATER_LEVEL, foot.z), 7.0)
+			else:
+				Game.fx.dust(foot, 7.0)
+		Audio.at("step_heavy" if step % 2 == 0 else "step_heavy2", foot, 8.0, 0.55)
+
+
+func _roar() -> void:
+	_roar_t = _rng.randf_range(14.0, 24.0)
+	if model != null:
+		model.roar()
+	Audio.at("roar_tyrannosaurus", position + Vector3.UP * HEIGHT * 0.8, 8.0, 0.6)
+
+
+# --- What it goes for ----------------------------------------------------------
+
+func _pick() -> void:
+	var map := Game.map
+	_prey = null
+	_pen = -1
+	# First of all, its own kind: the nearest exhibit holding a tyrannosaur.
+	var best := INF
+	for d in Game.dinosaurs:
+		if d.dead or d.species != "tyrannosaurus" or d.loose:
+			continue
+		var r := d.exhibit_region()
+		if r < 0 or _opened.has(r) or not map.is_exhibit(r):
+			continue
+		for e in map.region_fence(r):
+			var dist := _flat(map.edge_midpoint(e))
+			if dist < best:
+				best = dist
+				_pen = r
+				_pen_edge = e
+	if _pen >= 0:
+		_kind = "pen"
+		_goal = map.edge_midpoint(_pen_edge)
+		return
+	var choices: Array[String] = ["fence"]
+	if tally["dinosaurs"] < _dino_cap and _nearest_prey() != null:
+		choices.append_array(["dino", "dino"])
+	if tally["buildings"] < MAX_BUILDINGS and _a_building() != null:
+		choices.append_array(["building", "building"])
+	if tally["guests"] < MAX_GUESTS and not Game.visitors.is_empty():
+		choices.append("guests")
+	_kind = choices[_rng.randi() % choices.size()]
+	match _kind:
+		"dino":
+			_prey = _nearest_prey()
+			_goal = _prey.position
+		"building":
+			_goal = _a_building().center()
+		"guests":
+			var v: Visitor = Game.visitors[_rng.randi() % Game.visitors.size()]
+			_goal = v.position
+		_:
+			var edges := map.all_fence_edges()
+			if edges.is_empty():
+				_goal = _park_centre() + Vector3(_rng.randf_range(-30, 30), 0, _rng.randf_range(-30, 30))
+			else:
+				_goal = map.edge_midpoint(edges[_rng.randi() % edges.size()])
+
+
+func _nearest_prey() -> Dinosaur:
+	var best: Dinosaur = null
+	var best_d := INF
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or d.species == "tyrannosaurus":
+			continue
+		var dist := _flat(d.position)
+		if dist < best_d:
+			best_d = dist
+			best = d
+	return best
+
+
+func _a_building() -> Building:
+	var open: Array[Building] = []
+	for b in Game.buildings:
+		if b.can_break() and not b.broken:
+			open.append(b)
+	return null if open.is_empty() else open[_rng.randi() % open.size()]
+
+
+## Once a second: keeps after prey that moves, and gives up on what is gone.
+func _follow() -> void:
+	if _kind == "dino":
+		if is_instance_valid(_prey) and not _prey.dead and tally["dinosaurs"] < _dino_cap:
+			_goal = _prey.position
+		else:
+			_pick()
+
+
+func _reached() -> void:
+	_arrived = true
+	if _kind == "pen":
+		_open_pen()
+	_pick()
+	if _flat(_goal) < FOOT:
+		# Already standing on it: somewhere else, then.
+		_kind = "fence"
+		_goal = _park_centre() + Vector3(_rng.randf_range(-40, 40), 0, _rng.randf_range(-40, 40))
+
+
+## Tears a wide gap in the exhibit's fence where it stands.
+func _open_pen() -> void:
+	var map := Game.map
+	_opened[_pen] = true
+	var gone := 0
+	for e in map.region_fence(_pen):
+		if e == _pen_edge or _flat(map.edge_midpoint(e)) < FOOT * 2.4:
+			map.remove_fence(e, true)
+			gone += 1
+	tally["fences"] += gone
+	tally["freed"] += 1
+	_roar()
+	Game.post("%s has torn open the Tyrannosaurus exhibit!" % NAME, "alert")
+
+
+# --- What happens under its feet -------------------------------------------------
+
+func _trample() -> void:
+	var map := Game.map
+	var here := map.world_to_cell(position)
+	var reach := ceili(FOOT / Game.CELL)
+	if not _arrived and (map.building_at(here) != null or tally["fences"] > 0):
+		_arrived = true
+	for dz in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var c := here + Vector2i(dx, dz)
+			if not map.in_bounds(c) or _flat(map.cell_center(c)) > FOOT:
+				continue
+			var close := _flat(map.cell_center(c)) <= TREAD
+			if close and tally["fences"] < _fence_cap:
+				for e in map.cell_edges(c):
+					if map.edge_hp(e) > 0.0:
+						map.remove_fence(e, true)
+						tally["fences"] += 1
+			if close and map.tree[map.idx_v(c)] == 1:
+				map.remove_tree(c)
+				tally["trees"] += 1
+			var b := map.building_at(c)
+			if b != null and b.can_break() and not b.broken and tally["buildings"] < MAX_BUILDINGS:
+				b.set_broken(true)
+				tally["buildings"] += 1
+				_arrived = true
+				Game.post("%s has wrecked the %s. It still stands, but it is closed until a mechanic has put it right." % [NAME, b.display_name()], "alert")
+	for d in Game.dinosaurs:
+		if d.dead or d.carried:
+			continue
+		var dist := _flat(d.position)
+		if d.species == "tyrannosaurus":
+			continue
+		if dist < FOOT + d.girth() * 0.5 and tally["dinosaurs"] < _dino_cap:
+			d.take_damage(1.0e6, self)
+			tally["dinosaurs"] += 1
+			_arrived = true
+		elif dist < 45.0 and d.state != Dinosaur.State.FLEE and d.state != Dinosaur.State.SLEEP and _rng.randf() < 0.2:
+			d._flee_from(position)
+	if tally["guests"] < MAX_GUESTS:
+		for v: Visitor in Game.visitors.duplicate():
+			if v.dead or v.hidden or _flat(v.position) > FOOT * 0.8:
+				continue
+			v.take_damage(1.0e6, self)
+			tally["guests"] += 1
+			_arrived = true
+			if tally["guests"] >= MAX_GUESTS:
+				break
+
+
+func _vanish() -> void:
+	mode = Mode.AWAY
+	if Game.fx != null:
+		for k in 6:
+			Game.fx.dust(position + Vector3(_rng.randf_range(-6, 6), _rng.randf_range(0, 12), _rng.randf_range(-6, 6)), 9.0)
+	if model != null:
+		model.queue_free()
+		model = null
+	Game.post("%s is gone, as suddenly as it came. %s" % [NAME, summary()], "good")
+
+
+## What it did this visit, in a sentence.
+func summary() -> String:
+	var parts: Array[String] = []
+	if tally["fences"] > 0:
+		parts.append("%d fence section%s flattened" % [tally["fences"], "" if tally["fences"] == 1 else "s"])
+	if tally["buildings"] > 0:
+		parts.append("%d building%s broken down" % [tally["buildings"], "" if tally["buildings"] == 1 else "s"])
+	if tally["dinosaurs"] > 0:
+		parts.append("%d dinosaur%s killed" % [tally["dinosaurs"], "" if tally["dinosaurs"] == 1 else "s"])
+	if tally["guests"] > 0:
+		parts.append("%d guest%s struck" % [tally["guests"], "" if tally["guests"] == 1 else "s"])
+	if tally["freed"] > 0:
+		parts.append("%d Tyrannosaurus exhibit%s torn open" % [tally["freed"], "" if tally["freed"] == 1 else "s"])
+	if parts.is_empty():
+		return "It did no harm."
+	return "It left " + ", ".join(parts) + "."

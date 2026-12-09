@@ -658,7 +658,7 @@ func _think(tdt: float) -> void:
 		_no_seat = lead._no_seat
 	if state != S.FLEE and state != S.RIDE and not hidden and not follower:
 		var threat := _nearest_loose_carnivore(28.0)
-		if threat != null:
+		if threat != null or (Game.titan != null and Game.titan.scares(position)):
 			fear = 1.0
 			thoughts["escape"] = true
 			# A bad fright can bring on a collapse a few seconds later.

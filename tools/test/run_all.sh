@@ -61,6 +61,7 @@ managertest  | --demo --managertest
 asktest      | --demo --asktest
 daytest      | --demo --daytest
 dinotest     | --demo --dinotest
+titantest    | --demo --speed=4 --titantest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest
 maptest      | --demo --speed=4 --maptest
