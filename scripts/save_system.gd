@@ -149,6 +149,68 @@ static func save_current() -> bool:
 	return save_new("") != ""
 
 
+## The file an exported save is offered as: "<slot>.dinopark.json".
+static func export_name(slot: String) -> String:
+	return "%s.dinopark.json" % slot
+
+
+## A save's whole file as text, to hand to the player as a file of his own
+## (Menu: Export). It is the file as it lies in user://saves, so a save taken
+## out of the browser build loads on the desktop and the other way round.
+static func export_text(slot: String) -> String:
+	return FileAccess.get_file_as_string(path(slot)) if exists(slot) else ""
+
+
+## Why `text` cannot be taken in as a save ("" if it can).
+static func import_problem(text: String) -> String:
+	var json := JSON.new()   # (parse_string logs an error for a file that is not JSON)
+	var data: Variant = json.data if json.parse(text) == OK else null
+	if not data is Dictionary or not (data as Dictionary).has("summary"):
+		return "That file is not a saved park."
+	var version := int((data as Dictionary).get("version", 0))
+	if version > VERSION:
+		return "That save was made by a newer version of the game."
+	if version < 2:
+		return "That save is too old for this version of the game."
+	return ""
+
+
+## Takes a save file's text in as a new save of its own (Menu: Import): never
+## over a save that is here, under its own name or that name with a number.
+## Returns the new slot, or "" (see import_problem). `fallback` names a save
+## from before saves had names (the file's name will do).
+static func import_text(text: String, fallback := "") -> String:
+	if import_problem(text) != "":
+		return ""
+	DirAccess.make_dir_recursive_absolute(DIR)
+	var data: Dictionary = JSON.parse_string(text)
+	var top := {}
+	var cut := text.find("\n")
+	if text.begins_with("{\"head\":") and cut > 0 and text.substr(0, cut).strip_edges().ends_with(","):
+		var parsed: Variant = JSON.parse_string(text.substr(0, cut).strip_edges().trim_suffix(",") + "}")
+		if parsed is Dictionary and (parsed as Dictionary).get("head") is Dictionary:
+			top = parsed["head"]
+	var name := String(top.get("name", data.get("name", fallback))).trim_prefix("Autosave: ")
+	name = free_name(name if name.strip_edges() != "" else fallback)
+	var slot := new_slot(name)
+	var out := text
+	if top.is_empty():
+		# No head: give it one, so it is listed under its name.
+		top = {"summary": data["summary"], "saved_at": int(data.get("saved_at", Time.get_unix_time_from_system())), "version": int(data.get("version", 0))}
+		top["name"] = name
+		out = "{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)]
+	else:
+		top["name"] = name
+		for key: String in ["saved_at", "version"]:
+			if top.has(key):
+				top[key] = int(top[key])
+		out = "{\"head\":%s,\n%s" % [JSON.stringify(top), text.substr(cut + 1)]
+	if not _write(slot, out):
+		return ""
+	_heads.erase(slot)
+	return slot
+
+
 static func exists(slot: String) -> bool:
 	return FileAccess.file_exists(path(slot))
 
@@ -269,12 +331,49 @@ static func when(unix: int) -> String:
 static func read(slot: String) -> Dictionary:
 	if not FileAccess.file_exists(path(slot)):
 		return {}
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path(slot)))
+	return _parse(FileAccess.get_file_as_string(path(slot)), slot)
+
+
+## The park that comes with the game (Matt, 2026-12-09: his own park, for
+## players to carry on from): a save file in the game's own files, offered on
+## the title. It is only ever read: the park it starts belongs to no save
+## (`current` is ""), so the player's first Save makes one of his own.
+const SHOWCASE := "res://assets/parks/showcase.json"
+
+
+## The showcase park's summary ("Day 97, ..."), or "" if the game has none or
+## this version cannot load it.
+static func showcase_summary() -> String:
+	if not FileAccess.file_exists(SHOWCASE):
+		return ""
+	var f := FileAccess.open(SHOWCASE, FileAccess.READ)
+	if f == null:
+		return ""
+	var line := f.get_line()
+	f.close()
+	var parsed: Variant = JSON.parse_string(line.trim_suffix(",") + "}") if line.begins_with("{\"head\":") else null
+	if not parsed is Dictionary or not (parsed as Dictionary).get("head") is Dictionary:
+		return ""
+	var top: Dictionary = parsed["head"]
+	var version := int(top.get("version", 0))
+	return String(top.get("summary", "")) if version >= 2 and version <= VERSION else ""
+
+
+static func read_showcase() -> Dictionary:
+	if not FileAccess.file_exists(SHOWCASE):
+		return {}
+	return _parse(FileAccess.get_file_as_string(SHOWCASE), "")
+
+
+static func _parse(text: String, slot: String) -> Dictionary:
+	var data: Variant = JSON.parse_string(text)
 	if not data is Dictionary:
 		return {}
 	var d: Dictionary = data
 	d.erase("head")
 	d["slot"] = slot   # not saved: tells main which save this park is (current)
+	if slot == "":
+		d.erase("park_slot")
 	var version := int(d.get("version", 0))
 	if version == 2:
 		_migrate_v2(d)

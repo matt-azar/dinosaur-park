@@ -40,7 +40,7 @@ var _rolled := 0
 var _slid := 0
 var _slip_sum := 0.0
 
-const CASES: Array[String] = ["two lanes", "following", "crossing", "single lane", "corner", "turn round", "two buses"]
+const CASES: Array[String] = ["two lanes", "following", "crossing", "single lane", "corner", "turn round", "two buses", "bend"]
 
 
 ## All cases have been run and their cars cleared.
@@ -112,6 +112,10 @@ func _lay_out() -> void:
 		road.append(Vector2i(x, z0))
 		road.append(Vector2i(x, z0 + 1))
 		road.append(Vector2i(x, z0 + 6))
+	# The road turns south at its east end (a bend: ParkMap.bend_code).
+	for z in range(z0 + 2, z0 + 13):
+		for x in range(x0 + 38, x0 + 41):
+			road.append(Vector2i(x, z))
 	map.add_roads(road)
 	var path: Array[Vector2i] = []
 	for z in range(z0 - 2, z0 + 3):
@@ -206,6 +210,11 @@ func _start(k: int) -> void:
 		6:  # Two buses head-on: bodies 2.8 m across must not touch.
 			_car(_cell(1, 0), _cell(39, 0), Vehicle.BUS_SPEED, PI * 0.5, "bus")
 			_car(_cell(39, 0), _cell(1, 0), Vehicle.BUS_SPEED, -PI * 0.5, "bus")
+		7:  # Head-on round the bend: each keeps to its lane on the curve.
+			_car(_cell(20, 0), _cell(39, 11), Vehicle.SPEED, PI * 0.5)
+			_car(_cell(39, 11), _cell(20, 0), Vehicle.SPEED, PI)
+			_notes["rmin"] = INF
+			_notes["rmax"] = 0.0
 
 
 func _check(dt: float) -> void:
@@ -216,6 +225,14 @@ func _check(dt: float) -> void:
 			_notes["slip"] = maxf(_notes["slip"], 1.0 if d._rail > 0.0 else 0.0)
 		if d.reversing:
 			_notes["reversed"] = true
+	if _case == 7:
+		# How far each car is from the middle of the curve while it is in it.
+		var mid := Game.map.bend_centre(_cell(39, 0))
+		for car in _cars:
+			var rel := Vector2(car.position.x - mid.x, car.position.z - mid.y)
+			if rel.x > 0.0 and rel.y < 0.0 and mid != Vector2.INF:
+				_notes["rmin"] = minf(_notes["rmin"], rel.length())
+				_notes["rmax"] = maxf(_notes["rmax"], rel.length())
 	if _cars.size() == 2:
 		var a := _cars[0].position
 		var b := _cars[1].position
@@ -255,6 +272,13 @@ func _finish_case() -> void:
 		5:
 			ok = ok and bool(_notes["reversed"])
 			extra = "backed up %s" % _notes["reversed"]
+		7:
+			# The tarmac runs from 2 m to 8 m from the middle of the curve:
+			# a body 2.1 m across must stay between.
+			var lo := ParkMap.BEND_IN * Game.CELL + 1.05 - 0.25
+			var hi := ParkMap.BEND_OUT * Game.CELL - 1.05 + 0.25
+			ok = ok and float(_notes["rmin"]) >= lo and float(_notes["rmax"]) <= hi and float(_notes["near"]) > 2.3
+			extra = "passed %.1f m apart, %.1f to %.1f m from the middle of the curve (tarmac 2 to 8 m)" % [_notes["near"], _notes["rmin"], _notes["rmax"]]
 		6:
 			ok = ok and float(_notes["near"]) > 3.0
 			extra = "passed %.1f m apart (bodies 2.8 m across)" % float(_notes["near"])

@@ -101,7 +101,7 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(SIDE, SIDE)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	tooltip_text = "Map (M). Click to move the view; the wheel zooms the map."
+	tooltip_text = "Map (M). Click to move the view. The wheel zooms."
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 

@@ -75,6 +75,7 @@ var _best := INF
 var _stall := 0.0
 var _slot := 0
 var _scan_in := 0.0
+var _curving := false
 
 
 func _init(node: Node3D) -> void:
@@ -242,9 +243,34 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 			want_lane = width * 0.5 + 0.2   # onto the verge to let it by
 	if _pass > 0.0:
 		want_lane -= 2.4   # out round whatever is parked in the way
+	# Round a bend the road is a curve (ParkMap bends): our lane is a circle
+	# about its middle, whichever cells the route line cuts across.
+	var curve := _bend_at(route, aim[0]) if on_road else Vector2.INF
+	if curve != Vector2.INF and lanes:
+		want_lane = maxf(Game.CELL * 0.75, width * 0.5 + 0.2) - (2.4 if _pass > 0.0 else 0.0)
+	if (curve != Vector2.INF) != _curving:
+		# Into or out of the curve: the lane is the same strip of tarmac, but
+		# measured from the curve's middle instead of from the route line.
+		_curving = not _curving
+		if lanes and _pass <= 0.0 and not _oncoming:
+			lane = want_lane
 	lane = move_toward(lane, want_lane, 2.0 * dt)
 	var tx: float = aim[0].x - dir.y * lane
 	var tz: float = aim[0].z + dir.x * lane
+	if curve != Vector2.INF:
+		var out := Vector2(aim[0].x - curve.x, aim[0].z - curve.y)
+		var ol := out.length()
+		if ol > 0.1:
+			out /= ol
+			# Which way round: the right-hand lane is the outer one going
+			# anticlockwise (seen from above with z down), the inner one clockwise.
+			var tang := Vector2(-out.y, out.x)
+			var side := 1.0 if tang.dot(dir) < 0.0 else -1.0
+			var radius := ParkMap.BEND_MID * Game.CELL + side * lane
+			# Steering at a point ahead cuts the curve: aim that much wider.
+			radius = sqrt(radius * radius + look * look * 0.25)
+			tx = curve.x + out.x * radius
+			tz = curve.y + out.y * radius
 	var to := Vector2(tx - pos.x, tz - pos.z)
 	var ld := maxf(to.length(), 0.5)
 	var err := wrapf(atan2(to.x, to.y) - heading, -PI, PI)
@@ -421,6 +447,24 @@ func _ahead(route: Array[Vector3], pos: Vector3, want: float) -> Array:
 	# Past the last point the line carries straight on, so the nose holds
 	# its course while we brake to it.
 	return [Vector3(a.x, 0.0, a.z) + dir * (s + want), dir, b]
+
+
+## The middle of the bend the point `at` on our route lies in, if the route
+## goes on round it and out along the road (Vector2.INF otherwise: a route
+## that ends in the bend or leaves the road there is driven as it always was).
+func _bend_at(route: Array[Vector3], at: Vector3) -> Vector2:
+	var map := Game.map
+	var mid := map.bend_centre(map.world_to_cell(at))
+	if mid == Vector2.INF:
+		return mid
+	var inside := map.bend_centre(map.world_to_cell(owner.position)) == mid
+	for i in mini(route.size(), 16):
+		var rc := map.world_to_cell(route[i])
+		if map.bend_centre(rc) == mid:
+			inside = true
+		elif inside:
+			return mid if map.is_road(rc) else Vector2.INF
+	return Vector2.INF
 
 
 ## How far right of the route line our lane is on the leg ending at `b`

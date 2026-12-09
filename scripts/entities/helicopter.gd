@@ -36,6 +36,7 @@ const GUN_MOUNT := Vector3(0.0, 0.66, 1.75)
 const GUN_REACH := 180.0       # metres
 const GUN_DAMAGE := 220.0      # a second on what the burst is on (a goat has 40)
 const GUN_SPREAD := 0.9        # metres round the line of fire that count as a hit
+const TRACER_SPEED := 320.0    # metres a second the streaks fly, as drawn
 const GUN_SCARE := 45.0        # metres from the strike at which livestock bolts
 
 var profile: NpcProfile
@@ -77,6 +78,7 @@ var test_fire := false
 var _gun: MeshInstance3D
 var _barrels: MeshInstance3D
 var _tracer: MeshInstance3D
+var _tracer_t := 0.0
 var _flash: MeshInstance3D
 var _fx_t := 0.0
 var _scare_t := 0.0
@@ -446,7 +448,7 @@ func _work_tranq(dt: float) -> void:
 			var jeep := false
 			if Game.staff != null:
 				for j in Game.staff.vehicles:
-					if j.kind == "ranger" and j.has_job() and j.job.get("target") == d:
+					if j.kind == "ranger" and j.has_job() and is_same(j.job.get("target"), d):
 						jeep = true
 			if jeep or d.home_cell == ParkMap.NO_CELL or map.is_region_public(map.region_of(d.home_cell)) or not d.loose:
 				task = {}
@@ -619,7 +621,7 @@ func toggle_gun() -> bool:
 	if pilot == null or on_call():
 		return false
 	gun_on = not gun_on
-	var live := "Gun's live, boss. Left mouse fires where you are looking; goats and pigs only, mind."
+	var live := "Gun's live, boss. Left mouse fires where you are looking. Goats and pigs only, mind."
 	if Game.titan != null and Game.titan.active():
 		live = "Gun's live, boss. Left mouse fires where you are looking. Keep it on %s: it will take a lot of lead." % Titan.NAME
 	pilot.say("Pilot", live if gun_on else "Gun's safe.")
@@ -697,9 +699,37 @@ func _work_gun(dt: float, manual: bool) -> void:
 	if big >= 0.0 and (hit == null or big < (hit.position - from).dot(dir)):
 		hit = null
 		reach = big
-		Game.titan.take_damage(GUN_DAMAGE * dt, self)
 	if hit != null:
 		reach = (hit.position - from).dot(dir)
+	# Anything else alive in the line of fire (Matt, 2026-12-09): the park's
+	# dinosaurs, its guests and its staff on foot. The nearest thing takes it.
+	var other: Node3D = null
+	for d in Game.dinosaurs:
+		if d.dead or not d.visible:
+			continue
+		var tall := d.model.head_height() if d.model != null else 2.0
+		var t := _ray_ball(from, dir, d.position + Vector3.UP * tall * 0.45, maxf(d.girth(), tall * 0.35) + GUN_SPREAD * 0.5)
+		if t >= 0.0 and t < reach:
+			reach = t
+			other = d
+	for v in Game.visitors:
+		if v.dead or v.hidden:
+			continue
+		var t := _ray_ball(from, dir, v.position + Vector3.UP * 0.9, 0.5 + GUN_SPREAD * 0.5)
+		if t >= 0.0 and t < reach:
+			reach = t
+			other = v
+	if Game.staff != null:
+		for w in Game.staff.targets():
+			var t := _ray_ball(from, dir, w.position + Vector3.UP * 0.9, 0.5 + GUN_SPREAD * 0.5)
+			if t >= 0.0 and t < reach:
+				reach = t
+				other = w
+	if other != null:
+		other.call("shot", GUN_DAMAGE * dt)
+	elif big >= 0.0 and hit == null:
+		Game.titan.take_damage(GUN_DAMAGE * dt, self)
+	elif hit != null:
 		hit.take_damage(GUN_DAMAGE * dt, self)
 		if hit.dead:
 			gun_kills += 1
@@ -717,12 +747,31 @@ func _work_gun(dt: float, manual: bool) -> void:
 		else:
 			Game.fx.dust(puff, 0.45)
 	if _tracer != null:
-		# A streak part of the way along the line, somewhere else each frame.
-		var length := minf(reach * 0.45, 26.0)
-		var start := randf() * maxf(reach - length, 0.1)
-		_tracer.global_transform = Transform3D(Basis.looking_at(-dir, Vector3.UP if absf(dir.y) < 0.99 else Vector3.RIGHT).scaled(Vector3(1, 1, length)), from + dir * (start + length * 0.5))
+		# Rounds fly from the gun to where they strike, one streak after another.
+		# In the owner's own view the gun is under him, pointing straight ahead:
+		# they come up from the bottom of the screen and run in to the reticle
+		# (Matt, 2026-12-09).
+		var muzzle := from
+		if pilot != null and pilot.rig != null and pilot.rig.camera != null and pilot.rig.walking() and pilot.rig.mode == "first":
+			var cam: Camera3D = pilot.rig.camera
+			muzzle = cam.global_position - cam.global_transform.basis.y * 0.55 - cam.global_transform.basis.z * 0.9
+		var line := _strike - muzzle
+		var far := maxf(line.length(), 0.5)
+		var along := line / far
+		var length := minf(far * 0.3, 14.0)
+		_tracer_t = fmod(_tracer_t + dt * TRACER_SPEED / far, 1.0)
+		var start := _tracer_t * maxf(far - length, 0.1)
+		_tracer.global_transform = Transform3D(Basis.looking_at(-along, Vector3.UP if absf(along.y) < 0.99 else Vector3.RIGHT).scaled(Vector3(1, 1, length)), muzzle + along * (start + length * 0.5))
 		_tracer.visible = true
 		_flash.visible = Engine.get_process_frames() % 2 == 0
+
+
+## How far along the ray a ball of radius `r` at `c` is met (-1: not at all).
+func _ray_ball(from: Vector3, dir: Vector3, c: Vector3, r: float) -> float:
+	var t := (c - from).dot(dir)
+	if t < 0.0 or (from + dir * t).distance_squared_to(c) > r * r:
+		return -1.0
+	return t
 
 
 func _pad_spot() -> Vector3:

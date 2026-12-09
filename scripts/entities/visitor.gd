@@ -19,6 +19,8 @@ const BUS_WALK := 60
 ## Furthest a guest walks to or from a bus stop, in path cells.
 const STOP_WALK := 30
 const BUS_PATIENCE := 120.0
+## Game-seconds aboard after which a passenger gets off wherever the doors open.
+const BUS_RIDE_PATIENCE := 300.0
 ## Bus trips are planned in cells of walking: a cell of bus route (as the crow
 ## flies between stops) is worth this many, and each stop on the way this many.
 const BUS_CELL := 0.2
@@ -49,6 +51,7 @@ const SPEND_CATEGORIES := {
 	"souvenir": "Souvenirs", "tour": "Tours", "museum": "Museum", "room": "Resort",
 }
 
+var health := 1.0            # only the helicopter's gun takes it
 var state := S.PAUSE
 var display_name := ""
 var profile: NpcProfile
@@ -373,7 +376,7 @@ func _simulate(dt: float) -> void:
 			pass
 		S.WAIT_BUS:
 			_wait -= dt
-			var stop: Building = _bus.get("from")
+			var stop := _bus_from()
 			if _wait <= 0.0 or not is_instance_valid(stop) or not Game.staff.bus_route.has(stop):
 				thoughts["bus_slow"] = true
 				_give_up_bus()
@@ -1482,7 +1485,16 @@ func _plan_bus(goal: Vector2i, walk_len: int) -> Dictionary:
 
 ## The stop this guest is riding to (for the bus), or null.
 func bus_to() -> Building:
-	return _bus.get("to")
+	var to: Variant = _bus.get("to")
+	return to if is_instance_valid(to) else null
+
+
+## The stop this guest set out for or waits at, or null: also when the stop
+## has been taken away since (a freed building cannot be put in a typed
+## variable: that was an error every frame, and the guest stood there for good).
+func _bus_from() -> Building:
+	var from: Variant = _bus.get("from")
+	return from if is_instance_valid(from) else null
 
 
 func waiting_for_bus(stop: Building) -> bool:
@@ -1492,6 +1504,19 @@ func waiting_for_bus(stop: Building) -> bool:
 func board_bus() -> void:
 	state = S.RIDE
 	hidden = true
+	_bus["on"] = time_in_park
+
+
+## Aboard a bus that will not bring them where they meant to go: their stop is
+## gone or off the route, or the ride has gone on far too long (the owner at
+## the wheel going elsewhere). They get off wherever the doors next open.
+func bus_stranded() -> bool:
+	if not _bus.has("to"):
+		return _bus.has("on")   # boarded, and the plan has been lost since
+	var to: Variant = _bus["to"]
+	if not is_instance_valid(to) or Game.staff == null or not Game.staff.bus_route.has(to):
+		return true
+	return time_in_park - float(_bus.get("on", time_in_park)) > BUS_RIDE_PATIENCE
 
 
 ## Gets off at `c` and carries on to where they were going.
@@ -1534,7 +1559,7 @@ func _give_up_bus() -> void:
 
 ## Forgets a bus trip (and their place in the stop's queue).
 func _drop_bus() -> void:
-	var stop: Building = _bus.get("from")
+	var stop := _bus_from()
 	if is_instance_valid(stop):
 		stop.queue.erase(self)
 	_bus = {}
@@ -1597,7 +1622,7 @@ func _move(dt: float) -> void:
 func _arrive() -> void:
 	# At the stop: wait for the bus (even on the way out).
 	if not _bus.is_empty() and state != S.RIDE and state != S.WAIT_BUS:
-		var stop: Building = _bus.get("from")
+		var stop := _bus_from()
 		if is_instance_valid(stop) and Game.map.world_to_cell(position) == Game.staff.stop_walk_cell(stop):
 			state = S.WAIT_BUS
 			_wait = BUS_PATIENCE
@@ -1924,6 +1949,16 @@ func take_damage(_amount: float, attacker: Node) -> void:
 			d.hunger = maxf(0.0, d.hunger - 0.25)
 		return
 	_killed()
+
+
+## The helicopter's gun on him (Matt, 2026-12-09): `Game.SHOT_HP` of it kills,
+## with all that a guest's death costs the park.
+func shot(amount: float) -> void:
+	if dead or hidden:
+		return
+	health -= amount / Game.SHOT_HP
+	if health <= 0.0:
+		_killed()
 
 
 func _killed() -> void:

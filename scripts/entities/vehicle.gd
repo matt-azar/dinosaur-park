@@ -54,6 +54,8 @@ var _door_parties := {}
 var _boarding := {}
 var _door_clock := 0.0
 var _door_leaves: Array[MeshInstance3D] = []
+var door_open := 0.0
+var _still := 0.0
 
 var _route: Array[Vector3] = []
 var _heading := 0.0
@@ -161,7 +163,9 @@ func dismiss() -> void:
 func _process(delta: float) -> void:
 	_show_aboard()
 	if kind == "bus":
-		_show_door()
+		_show_door(delta)
+		if pilot != null:
+			_owner_stop(minf(delta, 0.1))
 		if not _doors.is_empty():
 			# In real time while the owner drives (he drives paused too).
 			_tick_doors(minf(delta, 0.1) if pilot != null else Game.sim_dt(delta))
@@ -565,7 +569,7 @@ func _process_ranger(dt: float) -> void:
 			_process_catch(dt)
 
 
-## Wild livestock for the meat-eaters: drives out to a goat or pig living
+## Wild livestock for the carnivores: drives out to a goat or pig living
 ## outside any exhibit, takes it aboard and lets it out in the exhibit the
 ## job names. Free: the animal costs nothing and neither does the trip.
 func _process_catch(dt: float) -> void:
@@ -810,6 +814,9 @@ func _process_bus(dt: float) -> void:
 		return
 	status = "Driving to the next stop (%d aboard)%s" % [aboard(), ", some standing" if aboard() > BUS_SEATS else ""]
 	if _drive(dt, BUS_SPEED):
+		var at := Game.map.cell_center(Game.staff.stop_road_cell(_stop))
+		if Vector2(at.x - position.x, at.z - position.z).length() > 14.0 and _go_to(Game.staff.stop_road_cell(_stop)):
+			return   # left somewhere else (by the owner): drive to the stop first
 		_call_at(_stop)
 
 
@@ -839,7 +846,7 @@ func _next_stop(route: Array[Building]) -> void:
 func _call_at(stop: Building) -> void:
 	_clear_doors()
 	phase = "dwell"
-	_timer = BUS_DWELL
+	_timer = BUS_DWELL if pilot == null else DOOR_SWING + 1.0
 	_door_clock = 0.0
 	var walk := Game.staff.stop_walk_cell(stop)
 	var off: Array[Visitor] = []
@@ -847,7 +854,7 @@ func _call_at(stop: Building) -> void:
 		var v := riders[i]
 		if not is_instance_valid(v) or v.dead:
 			riders.remove_at(i)
-		elif v.bus_to() == stop:
+		elif v.bus_to() == stop or v.bus_stranded():
 			riders.remove_at(i)
 			off.append(v)
 	var clear_at := _walk_off(off, walk)
@@ -875,6 +882,22 @@ func _call_at(stop: Building) -> void:
 	_aboard_key = -1
 
 
+## Everyone gets off here, by the path cell `cell`, and walks on from there
+## (the owner's doing, away from their stops: `OwnerJobs`).
+func let_off_here(cell: Vector2i) -> void:
+	_clear_doors()
+	phase = "dwell"
+	_timer = BUS_DWELL if pilot == null else DOOR_SWING + 1.0
+	_door_clock = 0.0
+	var off: Array[Visitor] = []
+	for v in riders:
+		if is_instance_valid(v) and not v.dead:
+			off.append(v)
+	riders.clear()
+	_walk_off(off, cell)
+	_aboard_key = -1
+
+
 # --- Bus doors ---------------------------------------------------------------------
 # Getting on and off is walked (Matt, 2026-12-09). The simulation still has a
 # riding party at the bus's own position; what is drawn of each passenger moves
@@ -889,8 +912,13 @@ const DOOR := Vector3(-0.77, Seating.BUS_FLOOR, 1.63)
 const DOOR_STEP := Vector3(-1.16, 0.5, 1.63)
 const DOOR_OUT := Vector3(-1.8, 0.0, 1.63)
 ## Seconds between two passengers setting off, and how fast they walk aboard.
-const DOOR_GAP := 0.5
-const DOOR_PACE := 1.25
+const DOOR_GAP := 0.4
+const DOOR_PACE := 1.6
+## Seconds the door takes to swing, how far it swings, and how near a stop's
+## road cell the owner must pull up for it to open.
+const DOOR_SWING := 0.6
+const DOOR_ANGLE := 1.45
+const STOP_NEAR := 14.0
 ## A passenger stands this far in front of his seat before sitting down.
 const SEAT_STAND := 0.3
 ## The doors never hold the bus longer than this.
@@ -932,9 +960,9 @@ func _walk_off(leads: Array[Visitor], cell: Vector2i) -> float:
 	var clear_at := 0.0
 	for k in all.size():
 		var w := all[k]
-		w["start"] = k * DOOR_GAP
+		w["start"] = DOOR_SWING + k * DOOR_GAP
 		var at: Vector3 = w["at"]
-		clear_at = maxf(clear_at, k * DOOR_GAP + (absf(at.x - Seating.BUS_AISLE) + absf(DOOR.z - at.z) + 2.2) / DOOR_PACE)
+		clear_at = maxf(clear_at, DOOR_SWING + k * DOOR_GAP + (absf(at.x - Seating.BUS_AISLE) + absf(DOOR.z - at.z) + 2.2) / DOOR_PACE)
 		_doors.append(w)
 	return clear_at
 
@@ -963,7 +991,7 @@ func _walk_on(leads: Array[Visitor], clear_at: float) -> void:
 		var pb: Vector3 = (b["pts"] as Array[Vector3])[5]
 		return pa.z < pb.z if absf(pa.z - pb.z) > 0.05 else absf(pa.x) > absf(pb.x))
 	for k in all.size():
-		all[k]["start"] = clear_at + k * DOOR_GAP
+		all[k]["start"] = maxf(clear_at, DOOR_SWING) + k * DOOR_GAP
 		_doors.append(all[k])
 
 
@@ -977,7 +1005,7 @@ func _door_world(at: Vector3) -> Vector3:
 
 
 func _tick_doors(dt: float) -> void:
-	if dt <= 0.0:
+	if dt <= 0.0 or _doors.is_empty():
 		return
 	_door_clock += dt
 	if (pilot != null and absf(drive.speed) > 0.5) or _door_clock > DOOR_LIMIT:
@@ -1081,18 +1109,85 @@ func _clear_doors() -> void:
 	_boarding.clear()
 
 
-## The door stands open while the bus is at a stop.
-func _show_door() -> void:
+## The door's two leaves swing out when the bus has stopped to let people off
+## and on, and shut again before it pulls away (`door_open`: 0 shut .. 1 open).
+func _show_door(delta := 1.0 / 60.0) -> void:
 	if _door_leaves.is_empty():
-		for open: bool in [false, true]:
+		for end: float in [-1.0, 1.0]:
 			var leaf := MeshInstance3D.new()
-			leaf.mesh = RideModels.shuttle_door(open)
+			leaf.mesh = RideModels.shuttle_leaf(end)
+			leaf.position = RideModels.door_hinge(end)
 			leaf.visibility_range_end = Seating.SHOW_REACH * 2.0
 			_body.add_child(leaf)
 			_door_leaves.append(leaf)
-	var open := (phase == "dwell" or not _doors.is_empty()) and absf(drive.speed) < 0.5
-	_door_leaves[0].visible = not open
-	_door_leaves[1].visible = open
+		var way := MeshInstance3D.new()
+		way.mesh = RideModels.shuttle_doorway()
+		way.visibility_range_end = Seating.SHOW_REACH * 2.0
+		_body.add_child(way)
+		_door_leaves.append(way)
+	var want := absf(drive.speed) < 0.5 and (not _doors.is_empty() or (phase == "dwell" and _timer > DOOR_SWING + 0.2))
+	# In real time while the owner drives, like the passengers.
+	var dt := minf(delta, 0.1) if pilot != null else Game.sim_dt(delta)
+	door_open = move_toward(door_open, 1.0 if want else 0.0, dt / DOOR_SWING)
+	var t := door_open * door_open * (3.0 - 2.0 * door_open)
+	_door_leaves[0].rotation.y = -DOOR_ANGLE * t
+	_door_leaves[1].rotation.y = DOOR_ANGLE * t
+	_door_leaves[2].visible = door_open > 0.03
+
+
+## The owner at the wheel: the doors open by themselves once he has stopped at
+## a Bus Stop where somebody wants to get off or can get on (Matt, 2026-12-09).
+func _owner_stop(dt: float) -> void:
+	if phase == "dwell":
+		_timer -= dt
+		if _timer <= 0.0 and _doors.is_empty():
+			phase = "drive"
+		return
+	if absf(drive.speed) > 0.3 or not _doors.is_empty() or Game.staff == null:
+		_still = 0.0
+		return
+	_still += dt
+	if _still < 0.5:
+		return
+	var stop := stop_here()
+	if stop != null and exchange_at(stop) != Vector2i.ZERO:
+		_still = 0.0
+		_stop = stop
+		_stop_i = Game.staff.bus_route.find(stop)
+		_call_at(stop)
+
+
+## The Bus Stop on the route the bus is standing at, or null.
+func stop_here() -> Building:
+	var best: Building = null
+	var best_d := STOP_NEAR
+	for stop in Game.staff.bus_route:
+		var rc := Game.staff.stop_road_cell(stop)
+		if rc == ParkMap.NO_CELL:
+			continue
+		var at := Game.map.cell_center(rc)
+		var d := Vector2(at.x - position.x, at.z - position.z).length()
+		if d < best_d:
+			best_d = d
+			best = stop
+	return best
+
+
+## (people who would get off, people who would get on) if the doors opened at `stop`.
+func exchange_at(stop: Building) -> Vector2i:
+	var off := 0
+	var seats := 0
+	for v in riders:
+		if is_instance_valid(v) and not v.dead:
+			if v.bus_to() == stop or v.bus_stranded():
+				off += v.party_size()
+			else:
+				seats += v.party_size()
+	var on := 0
+	for v: Visitor in stop.queue:
+		if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop) and seats + on + v.party_size() <= BUS_ROOM:
+			on += v.party_size()
+	return Vector2i(off, on)
 
 
 ## The stop the bus is driving to, or standing at while it dwells.

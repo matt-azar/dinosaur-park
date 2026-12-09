@@ -147,7 +147,7 @@ def leg(m, bones, kind, hip, knee, ankle, ball, r, toes, claw_mat=M_CLAW, mirror
         m.add("body", tube([kn.lerp(an, 0.45) + post * r[3] * 0.55, kn.lerp(an, 0.75) + post * r[4] * 0.5, an + post * r[4] * 0.55], [r[3] * 0.45, r[4] * 0.4, r[4] * 0.3], 10))
         if side == "L":
             # Skin creases round the knee and ankle (more of them on the
-            # pillar legs of the big plant-eaters).
+            # pillar legs of the big herbivores).
             kd = (td + sd).normalized()
             m.fold(tuple(kn), (r[2] * 2.2, r[2] * 2.2 + wrinkly * sl * 0.4, r[2] * 2.2 + wrinkly * sl * 0.2), tuple(kd), r[2] * 0.3, r[2] * 0.07)
             m.fold(tuple(an), (r[4] * 2.4, r[4] * 2.6 + wrinkly * sl * 0.4, r[4] * 2.4), tuple(sd), r[4] * 0.32, r[4] * 0.08)
@@ -1172,7 +1172,7 @@ def sauropod():
 # --- Tyrannosaur and spinosaur ---------------------------------------------------
 
 def _hunter_head(m, skull, jaw_rows, eye_z, eye_r, brow, n_teeth, tooth, tooth_z, up=0.08, straight=False):
-    """The parts every big meat-eater's head shares: the lower jaw fitted
+    """The parts every big carnivore's head shares: the lower jaw fitted
     under the skull, tongue, eyes, nostrils, a hollow in front of each eye
     and rows of teeth. Returns lip(z) and the eye's height."""
     jaw, lip = jaw_under(skull, jaw_rows, k=0.93, up=up)

@@ -105,12 +105,89 @@ void fragment() {
 	float rough = 0.95;
 	vec3 lit = wnrm;
 	float code = floor(UV2.y + 0.5);
+	vec3 tint = COLOR.rgb;
 	if (code > 0.5) {
+		// A bend or a fillet rides above the way code (ParkMap.bend_code).
+		float bendc = floor(code / 4096.0 + 0.001);
+		code -= bendc * 4096.0;
 		float way = floor(code / 256.0 + 0.001);
 		float other = floor(mod(code, 256.0) / 16.0 + 0.001);
 		float joined = mod(code, 16.0);
 		vec2 q = p / cell_size;
 		vec2 f = fract(q);
+		// Curves: `ea` is how far inside the curved edge of the tarmac we
+		// are (cells), `arc_r` the distance from the curve's middle, `arc_t`
+		// the way round it (0..1 over the quarter), `arc_out` the direction
+		// away from the middle, `verge_r` how far out on the grass beside it.
+		float ea = 9.0;
+		float arc_r = 0.0;
+		float arc_t = 0.0;
+		float arc_len = 1.0;
+		vec2 arc_out = vec2(0.0);
+		float arc_side = 1.0;
+		float verge_r = -1.0;
+		bool whole = false;
+		if (bendc > 0.5) {
+			float b = bendc - 1.0;
+			bool fillet = b > 99.5;
+			b = mod(b, 100.0);
+			float bq = floor(b / 25.0 + 0.001);
+			float iu = floor(mod(b, 25.0) / 5.0 + 0.001);
+			float iv = mod(b, 5.0);
+			bool flip_x = mod(bq, 2.0) > 0.5;
+			bool flip_z = bq > 1.5;
+			vec2 l = vec2((flip_x ? 1.0 - f.x : f.x) + iu, (flip_z ? 1.0 - f.y : f.y) + iv);
+			arc_r = length(l);
+			arc_t = atan(l.y, l.x) * 0.6366;
+			arc_out = (l / max(arc_r, 0.001)) * vec2(flip_x ? -1.0 : 1.0, flip_z ? -1.0 : 1.0);
+			bool dry = wpos.y > water_level + 0.05;
+			if (way > 5.5) {
+				if (iu + iv < 0.5) {
+					// The notch cell: tarmac outside the inner quarter circle.
+					if (dry) {
+						joined = 0.0;
+						if (arc_r >= 1.0) {
+							way = 2.0;
+							joined = 15.0;
+							other = 15.0;
+							tint = 0.5 + (tint - 0.5) * 0.25;
+							ea = arc_r - 1.0;
+							arc_side = -1.0;
+						} else {
+							verge_r = 1.0 - arc_r;
+						}
+					}
+				} else if (!fillet) {
+					// Ground outside a bend: the shoulder follows the curve.
+					float bu = flip_x ? 2.0 : 1.0;
+					float bv = flip_z ? 8.0 : 4.0;
+					if (iu > 3.5 && has(joined, bu)) { joined -= bu; }
+					if (iv > 3.5 && has(joined, bv)) { joined -= bv; }
+					verge_r = max(arc_r - 4.0, 0.0);
+				}
+			} else if (fillet) {
+				// A road cell beside a notch: no straight kerb towards it.
+				float bit = iu > 0.5 ? (flip_x ? 2.0 : 1.0) : (flip_z ? 8.0 : 4.0);
+				if (dry) {
+					if (!has(joined, bit)) { joined += bit; }
+					if (arc_r - 1.0 < 0.5) { ea = arc_r - 1.0; arc_side = -1.0; }
+				}
+			} else {
+				// A road cell of a whole bend: tarmac between the two curves.
+				joined = 15.0;
+				other = 15.0;
+				if (arc_r > 4.0) {
+					way = 6.0;
+					joined = 0.0;
+					verge_r = arc_r - 4.0;
+				} else {
+					whole = true;
+					tint = 0.5 + (tint - 0.5) * 0.25;
+					if (arc_r - 1.0 < 4.0 - arc_r) { ea = arc_r - 1.0; arc_side = -1.0; }
+					else { ea = 4.0 - arc_r; arc_len = 4.0; }
+				}
+			}
+		}
 		// About one pixel, in cells, to soften painted edges.
 		float aa = max(length(fwidth(q)), 0.004);
 		// Ways are laid 4 m to a texture tile (2 cells), lined up with the grid.
@@ -123,6 +200,11 @@ void fragment() {
 			// Gravel shoulder on the grass beside a road, with a dark seam
 			// where it meets the kerb. Fades out at the waterline.
 			float band = edge_band(f, joined, 0.34 + jag * 0.06);
+			float seam = edge_band(f, joined, 0.07);
+			if (verge_r > -0.5) {
+				band = max(band, 1.0 - smoothstep(0.02, 0.34 + jag * 0.06, verge_r));
+				seam = max(seam, 1.0 - smoothstep(0.02, 0.07, verge_r));
+			}
 			band *= smoothstep(water_level, water_level + 0.45, wpos.y);
 			if (band > 0.004) {
 				vec3 shoulder = vec3(0.40, 0.34, 0.24);
@@ -131,7 +213,7 @@ void fragment() {
 					shoulder = mix(dirt, vec3(0.48, 0.42, 0.32), 0.35);
 				}
 				c = mix(c, shoulder * (0.82 + 0.36 * macro), band * 0.92);
-				c *= 1.0 - 0.45 * edge_band(f, joined, 0.07);
+				c *= 1.0 - 0.45 * seam;
 			}
 		} else if (way > 3.5 || abs(way - 2.0) < 0.5) {
 			// Tarmac, with concrete kerbs (block joints every 0.5 m) on open
@@ -142,6 +224,11 @@ void fragment() {
 			c *= 0.86 + 0.1 * macro;
 			vec2 eo = edge_dist(f, joined + (way > 3.5 ? other : 0.0));
 			float along = eo.y > 0.5 ? q.y : q.x;
+			bool on_arc = ea < eo.x;
+			if (on_arc) {
+				eo.x = max(ea, 0.0);
+				along = arc_t * 1.5708 * arc_len;
+			}
 			float kerb = 1.0 - smoothstep(0.14 - aa, 0.14 + aa, eo.x);
 			float gutter = (1.0 - smoothstep(0.16, 0.28, eo.x)) * (1.0 - kerb);
 			vec3 stone = textureGrad(ground_tex, vec3(wuv * 2.0, 3.0), wdx * 2.0, wdy * 2.0).rgb;
@@ -168,7 +255,12 @@ void fragment() {
 				rough = 0.62;
 			} else {
 				rough = 0.68;
-				if (other > 14.5) {
+				if (whole) {
+					// Round a bend: the centre line follows the curve.
+					float line = 1.0 - smoothstep(0.04, 0.04 + aa * 2.0, abs(arc_r - 2.5));
+					float dash = step(abs(fract(arc_t * 4.0) - 0.5), 0.28);
+					c = mix(c, vec3(0.93, 0.78, 0.28), line * dash);
+				} else if (other > 14.5) {
 					// Part of a two-lane road with no line of its own.
 				} else if (other > 0.5) {
 					// A cell the centre line of a wide road runs along or through
@@ -210,7 +302,8 @@ void fragment() {
 			// The kerb face leans outward so the sun catches it.
 			if (eo.x < 0.2) {
 				float lip = 1.0 - smoothstep(0.0, 0.14, eo.x);
-				if (eo.y > 0.5) { lit += vec3(f.x < 0.5 ? -1.0 : 1.0, 0.45, 0.0) * lip; }
+				if (on_arc) { lit += vec3(arc_out.x * arc_side, 0.45, arc_out.y * arc_side) * lip; }
+				else if (eo.y > 0.5) { lit += vec3(f.x < 0.5 ? -1.0 : 1.0, 0.45, 0.0) * lip; }
 				else { lit += vec3(0.0, 0.45, f.y < 0.5 ? -1.0 : 1.0) * lip; }
 			}
 		} else if (way > 2.5) {
@@ -249,7 +342,7 @@ void fragment() {
 			c = mix(c, sc, edge);
 		}
 	}
-	c = tex_to_lin(c) * COLOR.rgb * 2.0 * (0.9 + 0.2 * macro);
+	c = tex_to_lin(c) * tint * 2.0 * (0.9 + 0.2 * macro);
 	// Wet, darker ground just above the water line; dim, blue-green ground below it.
 	float wet = 1.0 - smoothstep(water_level, water_level + 0.35, wpos.y);
 	c *= 1.0 - 0.3 * wet;

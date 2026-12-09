@@ -392,7 +392,7 @@ func _process(delta: float) -> void:
 		water_habitat.path.clear()
 		if water_habitat.mode == "":
 			water_habitat.mode = "swim" if swims() else "wade"
-			water_habitat._home = Game.map.region_of(home_cell)
+			water_habitat._home_cell = home_cell
 	if state in [State.TO_SWIM, State.SWIM, State.FISH, State.RETURN_BANK, State.WADE]:
 		water_habitat.step(self, dt)
 		position.y = _surface_height()
@@ -1206,6 +1206,15 @@ func take_damage(amount: float, attacker: Node) -> void:
 			_flee_from(foe.position)
 
 
+## The helicopter's gun on it (Matt, 2026-12-09: anything can be shot).
+func shot(amount: float) -> void:
+	if dead:
+		return
+	health -= amount / max_health()
+	if health <= 0.0:
+		die("shot from the helicopter")
+
+
 func die(reason: String) -> void:
 	if dead:
 		return
@@ -1280,7 +1289,18 @@ func _look_out() -> void:
 	_shy = _shy.limit_length(1.0)
 
 
+## A frame's movement, in steps short enough that it steers and reaches its
+## waypoints as it would at a good frame rate (at game speed 4 a slow frame is
+## half a second: a running animal used to overshoot every corner).
 func _move(dt: float) -> void:
+	var left := dt
+	while left > 0.0:
+		var h := minf(left, STEER / maxf(_speed, 3.0))
+		left -= h
+		_move_step(h)
+
+
+func _move_step(dt: float) -> void:
 	var map := Game.map
 	var want := 0.0
 	_shy_t -= dt
@@ -1321,17 +1341,40 @@ func _move(dt: float) -> void:
 			want = float(data["walk_speed"]) * 0.5
 	_speed = move_toward(_speed, want, 5.0 * dt)
 	if _speed > 0.01:
+		# In strides of under half a cell, each checked: at a fast game speed
+		# or in a slow frame one frame's run is longer than a cell, and a
+		# single check from end to end let a running animal through a fence
+		# it never touched.
 		var fwd := Vector3(sin(_heading), 0, cos(_heading))
-		var np := position + fwd * _speed * dt
-		var c0 := cell()
-		var c1 := map.world_to_cell(np)
-		if c1 == c0 or not map.is_walkable(c0) or map.can_step(c0, c1):
+		var left := _speed * dt
+		while left > 0.0:
+			var stride := minf(left, STRIDE)
+			left -= stride
+			var np := position + fwd * stride
+			if not _may_step(cell(), map.world_to_cell(np)):
+				_speed = 0.0
+				_route.clear()
+				break
 			position = np
-		else:
-			_speed = 0.0
-			_route.clear()
 	position.y = map.road_y(position.x, position.z)
 	rotation.y = _heading
+
+
+## The longest stretch of a move checked as one step (metres): under half a cell.
+const STRIDE := 0.9
+## The furthest it goes between looks at where it is heading (metres).
+const STEER := 0.45
+
+
+## One stride from cell `c0` into `c1`. An animal standing where it cannot
+## (a building put up over it) may walk off, but never through a fence.
+func _may_step(c0: Vector2i, c1: Vector2i) -> bool:
+	if c1 == c0:
+		return true
+	var map := Game.map
+	if map.is_walkable(c0):
+		return map.can_step(c0, c1)
+	return not map.fenced(c0, c1)
 
 
 ## Short-range contacts need clear ground even in one connected region, for

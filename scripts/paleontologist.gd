@@ -38,7 +38,7 @@ func role() -> String:
 func welcome() -> String:
 	if not Advisor.park_open():
 		return ""
-	return "I'm %s, your head paleontologist. I'll advise you on digs, studies and hatching (Paleontology window); the studies need a Fossil Lab. Questions for me can go through %s." % [person_name, Manager.NAME]
+	return "I'm %s, your head paleontologist. I'll advise you on digs, studies and hatching (Paleontology window). The studies need a Fossil Lab. Questions for me can go through %s." % [person_name, Manager.NAME]
 
 
 func window_kind() -> String:
@@ -205,7 +205,7 @@ func _next_study(out: Array[Dictionary]) -> void:
 	else:
 		_add(out, "save:" + best, "study", 0, best_s,
 			"Save up for %s" % info["name"],
-			"%s It costs %s and takes about %d park hours; we have %s. Meanwhile the team is idle." % [best_why, _money_text(cost), hours, _money_text(Game.money)],
+			"%s It costs %s and takes about %d park hours. We have %s. Meanwhile the team is idle." % [best_why, _money_text(cost), hours, _money_text(Game.money)],
 			{}, _show(ParkMap.NO_CELL, [], "research"))
 
 
@@ -245,7 +245,7 @@ func _digs(out: Array[Dictionary]) -> void:
 	if want != "":
 		var left := r.fossils_to_hatch(want)
 		why = "We need %s fossils: %s." % [Game.SPECIES[want]["name"],
-			("%d more to hatch one (genome %d%%)" % [left, _pct(float(r.genome[want]))]) if left > 0 else ("genome %d%%; a fuller genome means longer-lived animals" % _pct(float(r.genome[want])))]
+			("%d more to hatch one (genome %d%%)" % [left, _pct(float(r.genome[want]))]) if left > 0 else ("genome %d%%, and a fuller genome means longer-lived animals" % _pct(float(r.genome[want])))]
 	_add(out, "dig:" + site, "dig", 1, site_s,
 		"Send a dig team to %s" % info["name"],
 		"%s %d of %d teams are free. It costs %s and takes about %d park hours." % [why, free, r.max_expeditions(), _money_text(cost), roundi(float(info["days"]) * 16.0)],
@@ -281,7 +281,7 @@ func _labs(out: Array[Dictionary]) -> void:
 		return
 	var why := ""
 	if faster:
-		why = "With %d lab%s the studies run at %d%% of the speed %d labs would give; another makes them %d%% faster." % [labs, "" if labs == 1 else "s",
+		why = "With %d lab%s the studies run at %d%% of the speed %d labs would give. Another makes them %d%% faster." % [labs, "" if labs == 1 else "s",
 			_pct(Research.study_rate(labs) / Research.study_rate(Research.STUDY_LABS_MAX)), Research.STUDY_LABS_MAX,
 			_pct(Research.study_rate(labs + 1) / Research.study_rate(labs) - 1.0)]
 	if waiting >= LAB_BACKLOG * labs:
@@ -327,17 +327,17 @@ func _hatch(out: Array[Dictionary]) -> void:
 	var fence := ""
 	if int(info.get("security", 0)) > 0:
 		fence = " It needs high-security fences%s." % ("" if Game.research.is_unlocked("high_fence") else " (Security, park development)")
-	# The first meat-eater comes early (Deinonychus is the second species): say
+	# The first carnivore comes early (Deinonychus is the second species): say
 	# what it takes before the egg is paid for.
 	if new_sp and String(info["diet"]) == "carnivore":
 		var meat := false
 		for d in Game.dinosaurs:
 			meat = meat or (not d.dead and d.is_carnivore())
 		if not meat:
-			fence += " It is a meat-eater: give it an enclosure of its own, away from the plant-eaters, with a %s%s%s." % [
+			fence += " It is a carnivore: give it an enclosure of its own, away from the herbivores, with a %s%s%s." % [
 				Game.BUILDINGS["carnivore_feeder"]["name"],
 				"" if (info["social"] as Vector2i).x < 2 else ", and hatch a second soon, for it frets alone and tests the fence",
-				"" if Game.count_buildings("ranger") > 0 else "; and build a %s first, in case one gets out" % Game.BUILDINGS["ranger_station"]["name"]]
+				"" if Game.count_buildings("ranger") > 0 else ". Build a %s first, in case one gets out" % Game.BUILDINGS["ranger_station"]["name"]]
 	if Game.count_buildings("hatchery") == 0:
 		# Before the park is open the manager asks for the first one (Manager._startup).
 		if Advisor.park_open():
@@ -345,6 +345,6 @@ func _hatch(out: Array[Dictionary]) -> void:
 				"%s can be hatched. %s" % [info["name"], why], {}, _show(ParkMap.NO_CELL, _tool("hatchery")))
 	elif r.hatch_problem(pick) == "":
 		_add(out, "hatch:" + pick, "hatch", 2 if new_sp else 1, pick_s, "Hatch %s" % Advisor.an(String(info["name"])),
-			"%s An egg costs %s and hatches in about %s; have an enclosure ready for it.%s" % [why, _money_text(int(info["cost"])),
+			"%s An egg costs %s and hatches in about %s. Have an enclosure ready for it.%s" % [why, _money_text(int(info["cost"])),
 				Advisor.hours(maxi(1, roundi(Game.INCUBATION / Game.DAY_LENGTH * 16.0))), fence],
 			{"do": "hatch", "species": pick, "label": "Hatch (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "dinos"))

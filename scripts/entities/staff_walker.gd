@@ -10,6 +10,7 @@ var profile: NpcProfile
 var home: Building
 var display_name := ""
 var status := "Idle"
+var health := 1.0            # only the helicopter's gun takes it
 ## Walks over any open ground of the region he is in (fences, water and
 ## buildings stop him, as they stop a dinosaur), not only along the paths.
 var off_path := false
@@ -133,3 +134,10 @@ func go_home() -> void:
 
 func cell() -> Vector2i:
 	return Game.map.world_to_cell(position)
+
+
+## The helicopter's gun on him (Matt, 2026-12-09): see `Staff.lost`.
+func shot(amount: float) -> void:
+	health -= amount / Game.SHOT_HP
+	if health <= 0.0 and Game.staff != null:
+		Game.staff.lost(self)

@@ -36,12 +36,15 @@ extends Node3D
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research (Paleontology), engineering or menu
 ##   --scrolltest        scroll the Paleontology window to the bottom and check it stays there through refreshes
 ##   --load=SLOT         load a saved park at start (slot1, slot2, slot3, quick, test): for testing against a real park
+##   --litter            with --demo: litter of every amount on the paths round the landing (prints where)
 ##   --rocks             every rock shape in every size and paths one to four wide near the landing (prints where)
 ##   --bridges           builds a footbridge and a road bridge near the landing (prints where)
 ##   --viewtest          with --demo: guests use a viewing tower and a viewing dome
 ##   --walk[=first]      start in walk mode (third or first person), at the --cam target
 ##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
 ##   --busfit[=watch]    (with --load) puts a Bus Stop near each Bus Depot where one fits (watch: doesn't), then reports bus use
+##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
+##   --regioncheck[=X0,Z0,X1,Z1]  with --load: exhibits, where each animal is, fence sections with no ground beside them, a text map
 ##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
 ##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views
 ##   --interiortest      with --buildings: every building's room, staff and door (see Interior)
@@ -81,6 +84,7 @@ extends Node3D
 ##   --slottest          with --demo: named saves are made, listed newest first, overwritten, kept apart and deleted (prints SLOTTEST PASS)
 ##   --savebrowser=save|open  with --window=menu: the saves window, for pictures
 ##   --stafftest         with --demo: staff counts change wages and service, survive saving; sandbox grants land in Grants
+##   --cleantest         with --demo: stray scraps everywhere are swept up, idle cleaners walk a round
 ##   --grasstest         with --demo: grass grows, guests mind long grass and neglected gardens, landscapers fix both
 ##   --exercise=ID       start an exercise (scripts/exercises.gd) instead of a new park
 ##   --exercisetest      every exercise sets up, evaluates, survives a save and load, can be failed and won
@@ -96,7 +100,8 @@ extends Node3D
 ##   --asktest           with --demo: questions typed to the manager (the model loads and matches its Python reference, every kind is answered)
 ##   --ask=QUESTION      (with --load=SLOT or --demo) prints the manager's answer to a typed question
 ##   --daytime=T         start at time of day T (0 = 06:00 .. 1 = 22:00), to look at the light (with --speed=0 it stays)
-##   --goats[=poses]     with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
+##   --stockrun=DAYS[,GOATS,PIGS]  with --demo: a wild herd left alone that long; a STOCKRUN line a day, then quits
+##   --goats[=poses|vultures]    with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
@@ -191,12 +196,21 @@ func _brush_test() -> void:
 			for c in all:
 				gaps += int(build_tool.tree_gap(c))
 			e = e and gaps == 0
+			# A big brush plants thinly, and another stroke adds a different scatter.
 			build_tool.paint_size = BuildTool.PAINT_SIZE_MAX
 			all = build_tool._paint_cells()
+			var first := {}
 			for c in all:
-				gaps += int(build_tool.tree_gap(c))
-			var share := 1.0 - float(gaps) / all.size()
-			e = e and share > 0.5 and share < 0.8
+				if not build_tool.tree_gap(c):
+					first[c] = true
+			build_tool._dragging = true
+			build_tool._on_release()
+			var added := 0
+			for c in all:
+				if not build_tool.tree_gap(c) and not first.has(c):
+					added += 1
+			var share := float(first.size()) / all.size()
+			e = e and share > 0.06 and share < 0.25 and added > 0 and float(added) / all.size() < 0.25
 			build_tool.paint_size = 0
 			Game.test_state["e"] = e
 			# A building with styles: the wheel goes round them and does not zoom.
@@ -212,6 +226,27 @@ func _brush_test() -> void:
 				build_tool.resize_brush(1)
 			f = f and build_tool.food_theme == String(Game.test_state["style"])
 			e = e and f
+			# The bulldozer: a drag that moves onto a building leaves it, a click takes it.
+			var stand: Building = null
+			for b in Game.buildings:
+				if b.data.get("kind", "") != "entrance":
+					stand = b
+					break
+			if stand != null:
+				var n0 := Game.buildings.size()
+				build_tool.set_tool("bulldoze")
+				build_tool.paint_size = 0
+				build_tool._hover_valid = true
+				build_tool._hover_cell = stand.origin
+				build_tool._hover_point = map.cell_center(stand.origin)
+				build_tool._last_paint = Vector2i(-99, -99)
+				build_tool._paint()
+				var spared := Game.buildings.size() == n0
+				build_tool._last_paint = Vector2i(-99, -99)
+				build_tool._paint(true)
+				e = e and spared and Game.buildings.size() == n0 - 1
+			else:
+				e = false
 			var ok: bool = Game.test_state["a"] and Game.test_state["b"] and Game.test_state["c"] and Game.test_state["d"] and e
 			print("BRUSHTEST %s (wheel resizes: %s, ctrl+wheel zooms: %s, other tools zoom: %s, path width: %s, rocks: %s)" % [
 				"PASS" if ok else "FAIL", Game.test_state["a"], Game.test_state["b"], Game.test_state["c"], Game.test_state["d"], e])
@@ -1061,7 +1096,7 @@ func _interior_test() -> void:
 
 ## --walktest (with --demo): Tab into walk mode, walk, bump into a building
 ## and the water, buy a drink, talk to a guest, ride the safari tour, then
-## first person and back to the strategy view.
+## first person and third with V, and Tab back to the strategy view.
 func _walk_test() -> void:
 	var pl := Game.player
 	var s := Game.test_state
@@ -1147,10 +1182,27 @@ func _walk_test() -> void:
 		var back := bool(s["rode"]) and pl.busy == ""
 		if back or float(s["t"]) > 400.0:
 			var feet: float = absf(pl.position.y - map.ground_y(pl.position.x, pl.position.z))
-			rig.cycle_mode()
+			# V switches the view and stays in walk mode. Tab leaves, and comes back to the view used last.
+			var kept: String = Settings.walk_view
+			rig.toggle_view()
 			var first: bool = rig.mode == "first" and is_equal_approx(rig.camera.near, 0.1) and rig.camera.position.distance_to(pl.eye()) < 0.01
-			rig.cycle_mode()
+			rig.toggle_view()
+			var third: bool = rig.mode == "third" and rig.walking()
+			rig.toggle_view()
+			rig.toggle_walk()
 			var orbit: bool = rig.mode == "orbit" and build_tool.is_processing()
+			rig.toggle_view()   # nothing in the strategy view
+			orbit = orbit and rig.mode == "orbit"
+			rig.toggle_walk()
+			var again: bool = rig.mode == "first"
+			rig.toggle_view()
+			rig.toggle_walk()
+			rig.toggle_walk()
+			again = again and rig.mode == "third"
+			rig.toggle_walk()
+			Settings.set_value("walk_view", kept)
+			print("WALKVIEW V to first %s, V back to third %s, Tab out %s, Tab in again in the view last used %s" % [first, third, orbit, again])
+			first = first and third and again
 			var ok: bool = s["cursor"] and s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["blocked_building"] and s["blocked_water"] \
 				and s["drank"] and String(s["talk"]) != "" and s["selected"] and back and float(s.get("max_dist", 0.0)) > 10.0 and first and orbit and feet < 0.05
 			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s, may enter water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [
@@ -1249,6 +1301,23 @@ func _bus_test() -> void:
 		var planned := _bus_guest._route_to_cell(_bus_goal)
 		Game.test_state["planned"] = planned and not _bus_guest._bus.is_empty()
 		_bus_t = 0.0
+		# A stop taken away under a guest waiting at it, and under one on his way
+		# to it (Matt, 2026-12-09: an error every frame, and they never moved on).
+		var kept := true
+		for waiting: bool in [true, false]:
+			var gone := Building.new()
+			var w := Visitor.new()
+			w.setup(map.entrance_cell, Game.next_visitor_number())
+			Game.entities.add_child(w)
+			Game.visitors.append(w)
+			w._bus = {"from": gone, "to": gone, "goal": _bus_goal}
+			w.state = Visitor.S.WAIT_BUS if waiting else Visitor.S.WALK
+			w._wait = 50.0
+			w._route.clear()
+			gone.free()
+			w._simulate(0.1)
+			kept = kept and w._bus.is_empty() and w.state != Visitor.S.WAIT_BUS and w.bus_to() == null
+		Game.test_state["gone"] = kept
 	elif _frame > 30:
 		_bus_t += get_process_delta_time() * Game.speed
 		var g := _bus_guest
@@ -1263,9 +1332,9 @@ func _bus_test() -> void:
 			Game.test_state["rode"] = true
 		if arrived or _bus_t > 400.0:
 			var s := Game.test_state
-			var ok: bool = s.get("stop_b", false) and s["reachable"] and s["planned"] and s.get("rode", false) and arrived
-			print("BUSTEST %s (stops on route %d, far network reachable %s, trip planned %s, rode %s, arrived %s after %.0f s)" % [
-				"PASS" if ok else "FAIL", s["route"], s["reachable"], s["planned"], s.get("rode", false), arrived, _bus_t])
+			var ok: bool = s.get("stop_b", false) and s["reachable"] and s["planned"] and s.get("rode", false) and arrived and s.get("gone", false)
+			print("BUSTEST %s (stops on route %d, far network reachable %s, trip planned %s, rode %s, arrived %s after %.0f s, guests move on when their stop is removed %s)" % [
+				"PASS" if ok else "FAIL", s["route"], s["reachable"], s["planned"], s.get("rode", false), arrived, _bus_t, s.get("gone", false)])
 			Game.test_state = {}
 			get_tree().quit()
 
@@ -1462,6 +1531,24 @@ func _slot_test() -> void:
 	check.call("never autosaves in a test", not SaveSystem.auto_wanted())
 	SaveSystem.delete("autotest")
 	SaveSystem.auto_slot = auto_was
+	# Save files out and in again: a copy of its own, the same park, and
+	# anything that is not a save refused.
+	var count := SaveSystem.list().size()
+	var sent := SaveSystem.export_text(a)
+	menu.take_file(SaveSystem.export_name(a), sent)
+	var got := ""
+	for x: Dictionary in SaveSystem.list():
+		if String(x["name"]) == "Slot Test: Alpha! 3":
+			got = String(x["slot"])
+	check.call("imported as a save of its own", got != "" and got != a and SaveSystem.list().size() == count + 1 and SaveSystem.export_text(a) == sent)
+	check.call("imported park is the same", got != "" and int(SaveSystem.read(got)["game"]["money"]) == int(SaveSystem.read(a)["game"]["money"]) and SaveSystem.head(got)["summary"] == SaveSystem.head(a)["summary"])
+	var got_old := SaveSystem.import_text(SaveSystem.export_text(old), "Slot Test Plain")
+	check.call("a save with no head comes in under the file's name", got_old != "" and SaveSystem.name_of(got_old) == "Slot Test Plain" and not SaveSystem.read(got_old).is_empty())
+	menu.take_file("notes.json", "{\"hello\": 1}")
+	check.call("not a save: refused and said so", SaveSystem.list().size() == count + 2 and SaveSystem.import_problem("nonsense") != "" and menu._file_note.contains("not a saved park"))
+	for slot: String in [got, got_old]:
+		if slot != "":
+			SaveSystem.delete(slot)
 	for slot: String in [first, a, b, old, "slottest"]:
 		SaveSystem.delete(slot)
 	check.call("deleted", SaveSystem.list().size() == before and SaveSystem.current == "" and not SaveSystem.exists(a))
@@ -1526,6 +1613,44 @@ func _staff_test() -> void:
 			"PASS" if ok else "FAIL", full, cut, saved_wages, charged, cut["payroll"], other, refilled, kept, Menu.SANDBOX_CATEGORY, granted])
 		Game.test_state = {}
 		get_tree().quit()
+
+
+## --cleantest (with --demo): single stray scraps on every third path cell,
+## near the hut and far from it, are all swept up, and with the paths clean
+## the cleaners walk a round instead of standing at the hut.
+func _clean_test() -> void:
+	var st := Game.staff
+	var s := Game.test_state
+	if _frame == 20:
+		var k := 0
+		var put := 0
+		for id in map.visitor_graph.get_point_ids():
+			k += 1
+			if k % 3 == 0:
+				map.litter[id] = 0.15 if put % 2 == 0 else 0.3
+				put += 1
+		map.litter_version += 1
+		Game.test_state = {"put": put, "t": 0.0, "away": 0, "clean_at": -1.0}
+	elif _frame > 20:
+		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
+		var left := 0
+		for a in map.litter:
+			if a >= 0.15:
+				left += 1
+		if left == 0 and float(s["clean_at"]) < 0.0:
+			s["clean_at"] = float(s["t"])
+		if float(s["clean_at"]) >= 0.0:
+			for c in st.cleaners:
+				var home_cells := map.access_cells(c.home, "visitor")
+				if not home_cells.is_empty() and Vector2(map.world_to_cell(c.position) - home_cells[0]).length() > 6.0:
+					s["away"] = int(s["away"]) + 1
+		var done: bool = float(s["clean_at"]) >= 0.0 and float(s["t"]) > float(s["clean_at"]) + 60.0
+		if done or float(s["t"]) > 900.0:
+			var ok: bool = int(s["put"]) > 4 and left == 0 and st.litter_pressure <= 0.0 and not st.cleaners.is_empty() and (int(s["away"]) > 0 or Game.visitors.is_empty())
+			print("CLEANTEST %s (%d scraps put down, %d tiles still showing litter, clean after %.0f s with %d cleaners, %d guests; cleaner-frames out on a round afterwards %d)" % [
+				"PASS" if ok else "FAIL", int(s["put"]), left, float(s["clean_at"]), st.cleaners.size(), Game.visitors.size(), int(s["away"])])
+			Game.test_state = {}
+			get_tree().quit()
 
 
 ## --grasstest (with --demo): grass grows, guests walking past long grass
@@ -1886,6 +2011,10 @@ func _ready() -> void:
 		ParkTest.fill_history(maxi(int(String(_args["history"])), 2) if int(String(_args["history"])) > 1 else 30)
 	if _args.has("starttest") or _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
 		add_child(ManagerTest.new(self, _args))
+	if _args.has("stockrun"):
+		DinoRoutineTest.wild_run(String(_args["stockrun"]))
+		get_tree().quit()
+		return
 	if _args.has("goats"):
 		# For pictures: six goats and pigs out of every Livestock Feeder at once.
 		for b in Game.buildings:
@@ -1910,9 +2039,23 @@ func _ready() -> void:
 							g.growth = 0.0 if i == 4 else 1.0
 							if i == 5:
 								g.take_damage(1000.0, null)
-					break
+				elif String(_args["goats"]) == "vultures":
+					# With --speed=0: two carcasses in the open, vultures on one and coming down on the other.
+					for g in Game.livestock.animals.duplicate():
+						g.remove()
+					for i in 2:
+						var c := LANDING + Vector2i(23 - i * 4, 8)
+						var g := Game.livestock.release(b, c, Livestock.KINDS[i])
+						g.take_damage(1000.0, null)
+						g.lonely = true
+						g.vulture_t = 30.0 if i == 0 else 4.0
+					Game.livestock._rebuild_grid()
+					print("VULTURES at cell %s" % str(LANDING + Vector2i(21, 8)))
+				break
 	if _args.has("dinotest"):
 		add_child(DinoRoutineTest.new())
+	if _args.has("containtest"):
+		add_child(ContainTest.new())
 	# The giant (scripts/entities/titan.gd): --titan brings it at once,
 	# --titantest (scripts/titan_test.gd) watches a whole visit.
 	if _args.has("titantest"):
@@ -2152,8 +2295,12 @@ func _process(delta: float) -> void:
 		_slot_test()
 	if _args.has("grasstest"):
 		_grass_test()
+	if _args.has("cleantest"):
+		_clean_test()
 	if _args.has("fenceinspect") and _frame == 20:
 		_fence_inspect_test()
+	if _args.has("regioncheck") and _frame == 20:
+		ContainTest.report(String(_args["regioncheck"]))
 	if _args.has("swim") and _frame == 14 and Game.player != null:
 		# To look at: the walking owner starts out in the nearest deep water.
 		var here := map.world_to_cell(Game.player.position)
@@ -2206,6 +2353,16 @@ func _process(delta: float) -> void:
 		map.add_paths(_line(spot + Vector2i(0, -9), spot + Vector2i(0, -4)))
 		map.add_paths(_line(spot + Vector2i(0, 4), spot + Vector2i(0, 9)))
 		print("BRIDGES footbridge over a road at %s" % spot)
+	if _args.has("litter") and _frame == 3:
+		# Litter of every amount on the paths round the landing, to look at.
+		var lk := 0
+		for lz in range(LANDING.y - 2, LANDING.y + 14):
+			for lx in range(LANDING.x - 8, LANDING.x + 9):
+				if map.path[map.idx(lx, lz)] == 1:
+					lk += 1
+					map.litter[map.idx(lx, lz)] = [0.0, 0.15, 0.3, 0.6, 1.2, 2.5][lk % 6]
+		map.litter_version += 1
+		print("LITTER round cell ", LANDING)
 	if _args.has("rocks") and _frame == 3:
 		# Every rock shape (rows) in every size (columns) and paths one to four wide, to look at.
 		var at := LANDING + Vector2i(22, 10)
@@ -3527,3 +3684,4 @@ func _report_day(day: int) -> void:
 			print("  -%.1f %s" % [a[0], a[1]])
 		for t: Array in s["thoughts"]:
 			print("  %3d%% %s" % [int(float(t[1]) * 100.0), Game.thought_text(t[0])])
+

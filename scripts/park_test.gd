@@ -3,7 +3,7 @@ extends Node
 ## --parktest (with --demo --speed=4; added by main.gd): closing the park,
 ## the park's history and newly hatched animals.
 ##   A newly hatched animal counts for more than an adult and eases back to
-##   the usual; one that arrived grown never does. With a meat-eater loose
+##   the usual; one that arrived grown never does. With a carnivore loose
 ##   Dave advises closing the park, and his one click closes it: nobody else
 ##   comes in, day guests make for the gate and those sent home early say so.
 ##   With nothing loose he advises reopening, and guests come again. The day's
@@ -100,11 +100,11 @@ func _close() -> void:
 			hunter = d
 			break
 	if hunter == null:
-		_fails.append("no meat-eater in the demo park")
+		_fails.append("no carnivore in the demo park")
 		return
 	var was := hunter.loose
 	hunter.loose = true
-	_check("Dave advises closing with a meat-eater loose", _has(m.survey(), "close:park"))
+	_check("Dave advises closing with a carnivore loose", _has(m.survey(), "close:park"))
 	_check("his one click closes the park", m.apply("close:park") and Game.closed)
 	_check("no advice to reopen while it is loose", not _has(m.survey(), "open:park") and not _has(m.survey(), "close:park"))
 	hunter.loose = was

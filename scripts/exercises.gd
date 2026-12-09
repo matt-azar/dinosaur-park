@@ -39,7 +39,7 @@ const LIST := {
 	"turnaround": {
 		"title": "Red Ink",
 		"lesson": "Finances, prices and running costs",
-		"brief": "The previous owners built big and priced high. The park has a fine herd, but the ticket costs far more than guests think fair, the stands overcharge, and half the buildings cost more to run than they bring in: two labs and two hatcheries with nothing to hatch, three ranger stations for a herd of plant-eaters. The bank wants to see a profit before the week is out.",
+		"brief": "The previous owners built big and priced high. The park has a fine herd, but the ticket costs far more than guests think fair, the stands overcharge, and half the buildings cost more to run than they bring in: two labs and two hatcheries with nothing to hatch, three ranger stations for a herd of herbivores. The bank wants to see a profit before the week is out.",
 		"goal": "Make a daily operating profit of $5,000 by the end of day 3.",
 		"cells": 128, "seed": 3, "money": 9000, "fee": 630,
 		"prices": {"food_stand": 52, "drinks_stand": 28, "souvenir_shop": 90},
@@ -367,7 +367,7 @@ func goal_line() -> String:
 	var hold := float(def.get("hold", 0.0))
 	if parts.is_empty() and hold > 0.0:
 		parts.append("Hold on: %d s" % ceili(hold - hold_t))
-	return "%s: %s  (day %d of %d)" % [def["title"], "; ".join(parts) if not parts.is_empty() else def["goal"], mini(Game.day, int(def["days"])), int(def["days"])]
+	return "%s: %s  (day %d of %d)" % [def["title"], ", ".join(parts) if not parts.is_empty() else def["goal"], mini(Game.day, int(def["days"])), int(def["days"])]
 
 
 ## Lines for the Goals window: [text, done].
@@ -391,7 +391,7 @@ func progress_lines() -> Array:
 	for c: Array in def.get("lose", []):
 		fails.append(_lose_text(c))
 	if not fails.is_empty():
-		out.append(["  Fails if: %s" % "; ".join(fails), false])
+		out.append(["  Fails if: %s" % " or ".join(fails), false])
 	out.append(["", false])
 	out.append([String(def["brief"]), false])
 	return out

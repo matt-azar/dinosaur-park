@@ -1,15 +1,21 @@
 class_name Cleaner
 extends Node3D
-## A cleaner from a Cleaning Hut. Walks the paths to the worst litter nearby,
-## sweeps it up, and moves on; goes back to the hut when the paths are clean.
+## A cleaner from a Cleaning Hut. Walks the paths to the worst litter (any
+## scrap that shows, wherever it lies: nearer and worse first), sweeps it up,
+## and moves on. With the paths clean he walks a round among the guests
+## (`_patrol`) so as to be near the next thing dropped (Matt, 2026-12-09).
 
 const SPEED := 1.7
 const SWEEP_RATE := 0.6   # litter removed per second at the swept tile
+## Litter on a tile from which he sweeps it: just under what LitterRenderer
+## draws (0.15, one stray drop), so nothing that shows is ever left.
+const SWEEP_FROM := 0.14
 
 var profile: NpcProfile
 var home: Building
 var display_name := ""
 var status := "Idle"
+var health := 1.0            # only the helicopter's gun takes it
 var target := ParkMap.NO_CELL
 var swept := 0.0          # total litter picked up
 
@@ -21,10 +27,12 @@ var _phase := 0.0
 var _gait := Gait.new()
 var _body: MultiMeshInstance3D
 var _stride := 0.0
+var _rng := RandomNumberGenerator.new()
 
 
 func setup(hut: Building) -> void:
 	home = hut
+	_rng.seed = hash(hut.origin) + Game.staff.cleaners.size() * 7919 if Game.staff != null else hash(hut.origin)
 	profile = NpcProfile.new(Person.TYPE_CLEANER)
 	_body = Person.single(profile.variant, profile.look)
 	display_name = "Cleaner %s" % profile.first_name
@@ -93,11 +101,11 @@ func _pick_target() -> void:
 	var map := Game.map
 	var my := map.world_to_cell(position)
 	var best := ParkMap.NO_CELL
-	var best_score := 0.0
+	var best_score := -INF
 	var taken: Dictionary = Game.staff.cleaner_targets(self) if Game.staff != null else {}
 	for id in map.visitor_graph.get_point_ids():
 		var amount := map.litter[id]
-		if amount < 0.25:
+		if amount < SWEEP_FROM:
 			continue
 		var c := map.cell_of(id)
 		if taken.has(c):
@@ -112,6 +120,24 @@ func _pick_target() -> void:
 		return
 	target = ParkMap.NO_CELL
 	status = "Paths are clean"
+	if _route.is_empty():
+		_patrol()
+
+
+## Nothing to sweep: a walk to where some guest is (litter starts where the
+## guests are), or back to the hut when the park is empty.
+func _patrol() -> void:
+	var map := Game.map
+	var n := Game.visitors.size()
+	for k in 4:
+		if n == 0:
+			break
+		var v: Visitor = Game.visitors[_rng.randi() % n]
+		if not is_instance_valid(v) or v.hidden:
+			continue
+		var c := map.world_to_cell(v.position)
+		if map.in_bounds(c) and map.visitor_graph.has_point(map.idx_v(c)) and _route_to(c):
+			return
 	var home_cells: Array[Vector2i] = []
 	if is_instance_valid(home):
 		home_cells = map.access_cells(home, "visitor")
@@ -141,3 +167,10 @@ func _route_to(c: Vector2i) -> bool:
 		_route.append(map.cell_center(map.cell_of(int(id))))
 	_version = map.graph_version
 	return true
+
+
+## The helicopter's gun on him (Matt, 2026-12-09): see `Staff.lost`.
+func shot(amount: float) -> void:
+	health -= amount / Game.SHOT_HP
+	if health <= 0.0 and Game.staff != null:
+		Game.staff.lost(self)

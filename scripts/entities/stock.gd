@@ -18,6 +18,8 @@ const KINDS := {
 		"breed": 3.0,         # days in a herd between a female's births
 		"litter": [1, 2],
 		"spread": 9.0,        # metres from the herd's middle it is content to be
+		"split": 16,          # a herd this big parts in two (Matt, 2026-12-09)
+		"life": [24.0, 36.0],  # days in the park it lives, if nothing kills it first
 		"alarm": 18.0,        # metres at which a hunt sets it running
 		"hill": 1.0,          # new ground: goats climb, pigs keep to the hollows
 		"eat": 0.75,          # pasture it takes for a full stomach (1 = all a patch grows)
@@ -28,8 +30,10 @@ const KINDS := {
 		"meat": 90.0, "hp": 70.0, "walk": 0.8, "run": 4.3,
 		"mature": 3.0,
 		"breed": 3.0,
-		"litter": [2, 4],
+		"litter": [1, 2],
 		"spread": 5.5,
+		"split": 10,
+		"life": [15.0, 20.0],
 		"alarm": 12.0,
 		"hill": -1.0,
 		"eat": 1.1,
@@ -37,8 +41,11 @@ const KINDS := {
 	},
 }
 const SPOIL_DAYS := 0.5       # how long a carcass lies
+const VULTURE_WAIT := 8.0     # game-seconds a carcass lies alone before the vultures are down
+const VULTURE_RATE := 1.5     # kg of it they take a game-second
+const SCAVENGE_FROM := 0.3    # hunger at which a pig makes for a goat's carcass
+const SCAVENGE_KG := 8.0      # meat that fills a pig
 const YOUNG_SIZE := 0.45      # a newborn's size beside an adult's
-const OTHERS := 3             # others of its kind nearby before it breeds
 const HUNGER_DAYS := 1.5      # an empty stomach after this long without grazing
 const THIRST_DAYS := 1.0      # and parched after this long without water
 const MEAL_DAYS := 0.25       # head down on good grass this long fills it
@@ -50,6 +57,8 @@ const PARCH_DAYS := 1.0       # days from parched to death
 const HEAL_DAYS := 1.0        # days to full health once fed and watered
 const WATER_REACH := 240.0    # metres it will walk to water
 const BREED_NEED := 0.7       # hungrier or thirstier than this she does not breed
+const SMALL := 4               # a herd under this joins a neighbour that has room
+const JOIN_REACH := 80.0       # metres within which it does
 const SENSE := 32.0            # metres within which it knows its own kind
 const HERD_SEEN := 16         # others it takes account of at most
 const ROUTE_MOST := 160        # cells: the longest way round it will take
@@ -66,10 +75,16 @@ var growth := 1.0             # 0 newborn .. 1 adult
 var feeder: Building          # the feeder that let it out, while that stands
 var mother: Stock
 var dead := false
+var lonely := false           # a carcass in the wild with nothing alive near it (`Livestock` says)
+var vulture_t := 0.0          # game-seconds the vultures have had it to themselves
+var _carrion: Stock           # the carcass a pig is eating of
+var _carrion_t := 0.0
 var health := 1.0
 var meat := 45.0
 var cause := ""               # what killed it
-var herd := 1                 # itself and its kind nearby
+var herd := 1                 # itself and those of its herd nearby
+var life := 12.0              # days in the park it will live (saved)
+var band := 0                 # the herd it belongs to (0: none yet; `Livestock._band`)
 var mates := false            # an adult of the other sex among them
 var breed_t := 0.0            # days in a herd since her last young
 var hunger := 0.0             # 0 full .. 1 empty stomach (the young are suckled)
@@ -115,6 +130,7 @@ func setup(k: String, c: Vector2i, from: Building, rng: RandomNumberGenerator) -
 	position.y = Game.map.road_y(position.x, position.z)
 	heading = rng.randf() * TAU
 	rotation.y = heading
+	life = rng.randf_range(float(data["life"][0]), float(data["life"][1]))
 	_side = 1.0 if rng.randf() < 0.5 else -1.0
 	_think = rng.randf() * 0.5
 	_wait = rng.randf_range(1.0, 4.0)
@@ -134,7 +150,7 @@ func size() -> float:
 	return lerpf(YOUNG_SIZE, 1.0, growth)
 
 
-## Kilograms a meat-eater gets from it at its present size.
+## Kilograms a carnivore gets from it at its present size.
 func full_meat() -> float:
 	return float(data["meat"]) * lerpf(0.2, 1.0, growth)
 
@@ -157,6 +173,7 @@ func state_name() -> String:
 		"water": return "Going to water"
 		"drink": return "Drinking"
 		"forage": return "Looking for better grazing"
+		"scavenge": return "Eating a carcass"
 	if hunger >= 1.0:
 		return "Starving"
 	if thirst >= 1.0:
@@ -172,8 +189,6 @@ func breeding_note() -> String:
 	if not adult():
 		var left := float(data["mature"]) - age
 		return "Too young to breed: about %s more." % _days(maxf(left, (1.0 - growth) * float(data["mature"])))
-	if herd - 1 < OTHERS:
-		return "Will not breed: she needs at least %d others of her kind nearby (%d now)." % [OTHERS, herd - 1]
 	if not mates:
 		return "Will not breed: no grown male in her herd."
 	if hunger > BREED_NEED or thirst > BREED_NEED:
@@ -227,6 +242,13 @@ func remove() -> void:
 func step(dt: float) -> void:
 	if dead:
 		_dead_time += dt
+		# Vultures come down on one left alone in the wild and strip it.
+		if lonely:
+			vulture_t += dt
+			if vulture_t > VULTURE_WAIT:
+				meat -= VULTURE_RATE * dt
+		else:
+			vulture_t = 0.0
 		if meat <= 0.05 or _dead_time > Game.DAY_LENGTH * SPOIL_DAYS:
 			remove()
 		return
@@ -257,6 +279,9 @@ func _decide(dt: float) -> void:
 	region = map.region_of(here)
 	var days := dt / Game.DAY_LENGTH
 	age += days
+	if age >= life:
+		_perish("died of old age")
+		return
 	if growth < 1.0:
 		growth = minf(1.0, growth + days / float(data["mature"]))
 		meat = full_meat()
@@ -278,15 +303,34 @@ func _decide(dt: float) -> void:
 		_perish("died of thirst" if thirst >= 1.0 else "starved")
 		return
 	var spread: float = data["spread"]
-	var near := stock.near(self, SENSE, HERD_SEEN)
-	herd = near.size() + 1
+	# Those of its kind about it, and of them its own herd.
+	# (Its herd is a short list kept by `Livestock`: no search of the ground.)
+	var kin: Array[Stock] = []
+	var mate: Stock = null        # the nearest of its herd, when none is in sight
+	var mate_d := INF
+	for it: Variant in stock.band_of(self):
+		# The herd lists are rebuilt once a second: one killed and freed since
+		# is still in them, and cannot go into a typed variable.
+		if not is_instance_valid(it):
+			continue
+		var o: Stock = it
+		if o == self or o.dead or o.region != region:
+			continue
+		var gap2 := o.position.distance_squared_to(position)
+		if gap2 < SENSE * SENSE:
+			if kin.size() < HERD_SEEN:
+				kin.append(o)
+		elif gap2 < mate_d:
+			mate_d = gap2
+			mate = o
+	herd = kin.size() + 1
 	# A big herd takes up more ground.
-	if near.size() >= HERD_SEEN:
+	if kin.size() >= HERD_SEEN:
 		spread *= 2.2
 	mates = false
 	var centre := position
 	var lead: Stock = self
-	for o: Stock in near:
+	for o: Stock in kin:
 		centre += o.position
 		if o.adult() and o.male != male:
 			mates = true
@@ -294,7 +338,7 @@ func _decide(dt: float) -> void:
 			lead = o
 	centre /= float(herd)
 	_centre = centre
-	if not male and adult() and herd - 1 >= OTHERS and mates and hunger <= BREED_NEED and thirst <= BREED_NEED:
+	if not male and adult() and mates and hunger <= BREED_NEED and thirst <= BREED_NEED:
 		breed_t += days
 		if breed_t >= float(data["breed"]):
 			breed_t = 0.0
@@ -370,20 +414,51 @@ func _decide(dt: float) -> void:
 			if lead == self:
 				_anchor = bank
 			return
+	# A hungry pig eats of a goat's carcass in sight (Matt, 2026-12-09).
+	if kind == "pig" and mother == null and _hold <= 0.0 and (hunger > SCAVENGE_FROM or state == "scavenge"):
+		if _carrion != null and (not is_instance_valid(_carrion) or _carrion.meat <= 0.05 or _carrion.is_queued_for_deletion()):
+			_carrion = null
+		if _carrion == null:
+			_carrion_t -= dt
+			if _carrion_t <= 0.0:
+				_carrion_t = 2.0
+				_carrion = stock.carrion(self)
+		if _carrion != null:
+			state = "scavenge"
+			if position.distance_to(_carrion.position) < 2.0:
+				_goal = Vector3.INF
+				_route.clear()
+				head_down = true
+				var kg := minf(_carrion.meat, minf(hunger, days / MEAL_DAYS) * SCAVENGE_KG)
+				_carrion.meat -= kg
+				hunger = maxf(0.0, hunger - kg / SCAVENGE_KG)
+				if hunger <= 0.05:
+					_carrion = null
+					state = "graze"
+					_wait = 2.0
+				return
+			var side := float(number) * 2.4
+			if _goal != Vector3.INF and _goal.distance_to(_carrion.position) < 2.0:
+				return
+			if _head_for(_carrion.position + Vector3(sin(side), 0, cos(side)) * 1.1, hunger > 0.8) or _head_for(_carrion.position, hunger > 0.8):
+				return
+			_carrion = null
+		if state == "scavenge":
+			state = "graze"
 	if _hold > 0.0:
 		pass
-	elif herd <= 1:
-		# Alone: make for the nearest of its kind it can reach.
-		var other := stock.nearest_kin(self, 80.0)
+	elif herd <= 1 and band != 0:
+		# Alone: back to its herd, or to the nearest of its kind it can reach.
+		var other := mate if mate != null else stock.nearest_kin(self, 80.0)
 		if other != null:
 			state = "rejoin"
 			_head_for(other.position, true)
 			return
-	elif from_herd > spread * 1.3 and near.size() < HERD_SEEN:
+	elif from_herd > spread * 1.3 and kin.size() < HERD_SEEN:
 		state = "rejoin"
 		# The middle of the herd may be a pond or a shed: then the oldest.
 		if not _head_for(centre, from_herd > spread * 2.2):
-			_head_for((lead if lead != self else near[0] as Stock).position, from_herd > spread * 2.2)
+			_head_for((lead if lead != self else kin[0]).position, from_herd > spread * 2.2)
 		return
 	elif from_anchor > spread * 1.6:
 		state = "move"
@@ -393,8 +468,8 @@ func _decide(dt: float) -> void:
 		return
 	if _goal != Vector3.INF:
 		return
-	# Not on top of one another.
-	for o: Stock in near:
+	# Not on top of one another, whatever herd the other is of.
+	for o: Stock in stock.near(self, 1.6, 6):
 		var off := Vector3(position.x - o.position.x, 0, position.z - o.position.z)
 		if off.length() < 0.75 * maxf(size(), o.size()) and (number > o.number or o._goal != Vector3.INF):
 			if off.length() < 0.05:
@@ -492,6 +567,9 @@ func _fresh_ground(from: Vector3, reach: int) -> Vector3:
 			continue
 		var p := map.cell_center(c)
 		var s := Game.terrain.height_at(p.x, p.z) * float(data["hill"]) * 0.4 + rng.randf() * 2.0 + stock.pasture(c) * 8.0
+		# Not the ground another herd has.
+		if stock.ground_taken(self, p):
+			s -= 6.0
 		if s > best_s:
 			best_s = s
 			best = p
@@ -687,7 +765,7 @@ func to_row() -> Array:
 	return [kind, snappedf(position.x, 0.01), snappedf(position.z, 0.01), snappedf(heading, 0.01), int(male), int(born),
 		snappedf(age, 0.001), snappedf(growth, 0.001), snappedf(health, 0.001), snappedf(breed_t, 0.001), number,
 		snappedf(_anchor.x, 0.1) if _anchor != Vector3.INF else -1.0, snappedf(_anchor.z, 0.1) if _anchor != Vector3.INF else -1.0,
-		snappedf(hunger, 0.001), snappedf(thirst, 0.001)]
+		snappedf(hunger, 0.001), snappedf(thirst, 0.001), band, snappedf(life, 0.01)]
 
 
 func from_row(row: Array) -> void:
@@ -709,5 +787,13 @@ func from_row(row: Array) -> void:
 	if row.size() > 14:
 		hunger = float(row[13])
 		thirst = float(row[14])
+	if row.size() > 15:
+		band = int(row[15])
+	if row.size() > 16:
+		life = float(row[16])
+	else:
+		# An older save: a life of its kind's length, by its number.
+		var span: Array = data["life"]
+		life = maxf(age + 1.0, lerpf(float(span[0]), float(span[1]), fmod(float(int(row[10])) * 0.618, 1.0)))
 	meat = full_meat()
 	display_name = "%s %d" % [data["name"], number]

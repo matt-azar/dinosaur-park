@@ -294,19 +294,23 @@ func brush_cost() -> int:
 	return maxi(2, roundi(Game.COST_TERRAIN * r * r / (BRUSH_RADIUS * BRUSH_RADIUS)))
 
 
-## A bigger tree brush plants a little more thinly, for a natural stand: all
-## the cells up to a radius of one, then `TREE_THIN` fewer per step (about two
-## cells in three at the largest). Which cells stay bare depends only on the
-## cell, so going over a stand again does not fill it in.
-const TREE_THIN := 0.07
+## A big tree brush plants thinly, for a natural stand (Matt, 2026-12-09: much
+## sparser over large patches; going over the area again makes it denser):
+## every cell up to a radius of one, then the share in `TREE_DENSITY` for the
+## size. Which cells are planted depends on the cell and on the stroke
+## (`_tree_stroke`, one per press of the button), so one drag never fills in
+## behind itself and each new stroke plants a different scatter on top.
+const TREE_DENSITY: Array[float] = [1.0, 1.0, 0.5, 0.36, 0.26, 0.19, 0.14]
+
+var _tree_stroke := 0
 
 func tree_density() -> float:
-	return 1.0 - TREE_THIN * maxi(0, paint_size - 1)
+	return TREE_DENSITY[clampi(paint_size, 0, TREE_DENSITY.size() - 1)]
 
 
-## Whether the tree brush, at its present size, leaves cell `c` bare.
+## Whether the tree brush, at its present size, leaves cell `c` bare in this stroke.
 func tree_gap(c: Vector2i) -> bool:
-	return Terrain._hash01(c.x * 29 + 7, c.y * 53 + 11) >= tree_density()
+	return Terrain._hash01(c.x * 29 + 7 + _tree_stroke * 131, c.y * 53 + 11 + _tree_stroke * 77) >= tree_density()
 
 
 ## The cells the tree and bulldoze tools act on around the cursor.
@@ -375,7 +379,7 @@ func _on_press(double_click: bool) -> void:
 		"tree", "bulldoze", "rock":
 			_dragging = true
 			_last_paint = Vector2i(-99, -99)
-			_paint()
+			_paint(true)
 		"building":
 			_place_building()
 		"entrance":
@@ -391,6 +395,10 @@ func _on_release() -> void:
 		return
 	_dragging = false
 	match tool:
+		"tree":
+			# The next stroke plants another scatter.
+			_tree_stroke += 1
+			_preview_key = ""
 		"path", "track", "road":
 			_commit_line()
 		"bridge":
@@ -782,7 +790,8 @@ func _commit_fence() -> void:
 		Audio.ui("ui_build")
 
 
-func _paint() -> void:
+## `pressed`: this is the click itself, not the drag moving on to another cell.
+func _paint(pressed := false) -> void:
 	if not _hover_valid or _hover_cell == _last_paint:
 		return
 	_last_paint = _hover_cell
@@ -813,6 +822,10 @@ func _paint() -> void:
 		return
 	var b := map.building_at(c)
 	if b != null:
+		# A building goes only for a click on it: a drag along a path that
+		# strays onto the bus stop or stand beside it must not take that too.
+		if not pressed:
+			return
 		if b.data.get("kind", "") == "entrance":
 			Game.post("An entrance can't be demolished. Use Park Entrance (Operations) to move it.", "warn")
 			return
@@ -1368,7 +1381,7 @@ func _refresh_preview() -> void:
 	if _hover_valid:
 		match tool:
 			"select":
-				hint = "Click a dinosaur, guest, vehicle or building to inspect it; double-click to follow. Drag to pan, Ctrl + drag to turn and tilt. Pick a build tool below, then right-click to use it."
+				hint = "Click a dinosaur, guest, vehicle or building to inspect it. Double-click to follow. Drag to pan, Ctrl + drag to turn and tilt. Pick a build tool below, then right-click to use it."
 			"pond":
 				_brush_preview(mb, Color(0.3, 0.6, 1.0, 0.45))
 				hint = "Dig a pond: hold the right button. Dinosaurs drink from water inside their enclosure. $%d per step. Mouse wheel: size." % brush_cost()
@@ -1414,7 +1427,7 @@ func _refresh_preview() -> void:
 				else:
 					_cell_quad(mb, _hover_cell, OK_COL if not map.is_water(_hover_cell) else BAD_COL)
 					if bridge_kind() == ParkMap.BRIDGE_FOOT:
-						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of stairs on each side). $%d per cell. Guests walk over it; dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_STAIRS, bridge_cost(1)]
+						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of stairs on each side). $%d per cell. Guests walk over it. Dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_STAIRS, bridge_cost(1)]
 					else:
 						hint = "Road bridge: right-drag in a straight line from one bank, across the water, to the other. It is as wide as a road, three tiles and two lanes. $%d per cell of deck." % bridge_cost(1)
 			"causeway":
@@ -1448,9 +1461,9 @@ func _refresh_preview() -> void:
 					for c: Vector2i in span["pave"]:
 						_cell_quad(mb, c, OK_COL)
 				if tool == "road":
-					hint = "Road: right-drag to lay a two-lane road in whole pieces three tiles wide; traffic keeps to the right. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added). $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
+					hint = "Road: right-drag to lay a two-lane road in pieces three tiles wide. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added). $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
 				elif tool == "track":
-					hint = "Tour track, two tiles wide: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added); dragged across water it builds a timber bridge ($%d per tile of deck). $%d per tile" % [Game.COST_TRACK_BRIDGE, each]
+					hint = "Tour track, two tiles wide: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). Dragged across water it builds a timber bridge ($%d per tile of deck). $%d per tile" % [Game.COST_TRACK_BRIDGE, each]
 				else:
 					hint = "Path, %d wide: right-drag to lay it. Dragged across water it builds a footbridge, and across a road an arched one over the traffic ($%d per tile of bridge). Mouse wheel: width, 1 to %d (Ctrl + wheel zooms). $%d per tile" % [path_width, Game.COST_FOOTBRIDGE, PATH_WIDTH_MAX, each]
 				if _dragging:
@@ -1497,7 +1510,7 @@ func _refresh_preview() -> void:
 						_cell_quad(mb, c, OK_COL if map.can_place_tree(c) else BAD_COL)
 				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover. Mouse wheel: size." % Game.COST_TREE
 				if paint_size > 1:
-					hint += " A big brush plants a looser stand (about %d%% of the ground)." % roundi(tree_density() * 100.0)
+					hint += " A big brush plants a thin scatter (about %d%% of the ground): go over it again for a denser wood." % roundi(tree_density() * 100.0)
 			"rock":
 				var ok := map.can_place_rock(_hover_cell)
 				var shape := rock_shape_at(_hover_cell)
@@ -1515,7 +1528,7 @@ func _refresh_preview() -> void:
 						_edge_bar(mb, e, BAD_COL)
 					else:
 						_cell_quad(mb, _hover_cell, BAD_COL)
-					hint = "Bulldoze: right-click or right-drag to remove fences, buildings (50% refund), trees, rocks, track, roads and paths. Mouse wheel: size."
+					hint = "Bulldoze: right-click or right-drag to remove fences, trees, rocks, track, roads and paths. A building takes a click of its own (50% refund). Mouse wheel: size."
 			"building":
 				var type := placing()
 				var info: Dictionary = Game.BUILDINGS[type]

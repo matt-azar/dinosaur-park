@@ -6,6 +6,8 @@ extends RefCounted
 ## which, how sound the exhibit's fence is, and upgrade it all at once.
 
 var edge: Vector3i
+var _carried: Array[int] = []
+var _carried_at := -1
 
 
 func _init(e: Vector3i) -> void:
@@ -43,17 +45,42 @@ func sides() -> Array[int]:
 
 
 ## The distinct exhibits this section closes off (0, 1, or 2 if it divides two).
+## A section with no ground on one side or on either (it stands in water, or a
+## building sits across it) belongs to the exhibits whose fence it carries
+## on: `ParkMap.region_fence` follows the line through water and past
+## buildings, and this must agree with it.
 func exhibits() -> Array[int]:
 	var out: Array[int] = []
 	if not standing():
 		return out
+	var map := Game.map
 	var s := sides()
-	if s[0] == s[1]:
+	if s[0] >= 0 and s[1] >= 0:
+		if s[0] != s[1]:
+			for r in s:
+				if map.is_exhibit(r) and not out.has(r):
+					out.append(r)
 		return out
-	for r in s:
-		if Game.map.is_exhibit(r) and not out.has(r):
-			out.append(r)
-	return out
+	if _carried_at != map.graph_version:
+		_carried_at = map.graph_version
+		_carried.clear()
+		# The exhibits anywhere along this line of fence whose fence takes it in.
+		var near := {}
+		for e in map.fence_run(edge):
+			for c in map.edge_cells(e):
+				var r := map.region_of(c)
+				if r >= 0 and not near.has(r) and map.is_exhibit(r):
+					near[r] = true
+		for r: int in near:
+			if map.region_fence(r).has(edge):
+				_carried.append(r)
+	return _carried.duplicate()
+
+
+## Whether the section has ground an animal could stand on at both sides.
+func on_ground() -> bool:
+	var s := sides()
+	return s[0] >= 0 and s[1] >= 0
 
 
 ## {sections, high, damaged, destroyed, to_upgrade, cost} for a set of sections.

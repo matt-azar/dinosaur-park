@@ -907,7 +907,7 @@ func _case(p: Vector3, what: int) -> void:
 	_block(p, Vector2(0.8, 1.4))
 
 
-## A mounted skeleton of a big plant-eater, about 6 m long, facing +X.
+## A mounted skeleton of a big herbivore, about 6 m long, facing +X.
 func _skeleton(p: Vector3) -> void:
 	_mb.mat = Tex.S_PLAIN
 	var spine: Array[Vector3] = []

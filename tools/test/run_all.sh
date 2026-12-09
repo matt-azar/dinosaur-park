@@ -38,6 +38,7 @@ savetest     | --demo --savetest=3000
 brushtest    | --demo --brushtest
 speechtest   | --demo --speechtest
 fencetest    | --demo --fencetest
+containtest  | --demo --containtest
 roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest
 bustest      | --demo --bustest
@@ -46,6 +47,7 @@ walktest     | --demo --walktest
 slottest     | --demo --slottest
 stafftest    | --demo --stafftest
 grasstest    | --demo --grasstest
+cleantest    | --demo --speed=4 --cleantest
 medtest      | --demo --medtest
 flytest      | --demo --flytest
 drivetest    | --demo --drivetest

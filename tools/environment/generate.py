@@ -32,6 +32,14 @@ ANIMAL = ("Single isolated 3D game asset reference render of {subject}. Three-qu
  "Art style: stylised realism with hand-painted textures like an early-2000s console game, chunky readable shapes, "
  "healthy and clean, soft even overcast lighting.")
 ANIMALS = {'goat', 'pig'}
+# The vulture: soaring, wings flat and wide, so the game can flap them by distance from the body
+# (shaders/vulture.gdshader).
+BIRD = ("Single isolated 3D game asset reference render of {subject}. Seen from above and slightly from the front-left, "
+ "the whole bird in frame with margin, centred, on a plain flat light-grey studio background, no ground, no sky, no other animals, no lettering, no cast shadow. "
+ "The bird is gliding: both wings fully spread out flat and level to the sides, perfectly symmetrical, wing tips with separated finger feathers, "
+ "neck stretched forward, legs tucked against the body, tail fanned straight back. "
+ "Art style: stylised realism with hand-painted textures like an early-2000s console game, chunky readable shapes, soft even overcast lighting.")
+BIRDS = {'vulture'}
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
@@ -62,7 +70,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))

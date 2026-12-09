@@ -459,36 +459,51 @@ static func _mirror(mb: MeshBuilder, anchor: Vector3, side: float, width: float)
 	_box(mb, p + Vector3.FORWARD * 0.027, Vector3(width * 0.85, width * 1.12, 0.008), Color(0.56, 0.62, 0.63))
 
 
-## The bus's two door leaves, shut across the doorway or folded back inside it.
-static func shuttle_door(open: bool) -> ArrayMesh:
-	var key := "open" if open else "shut"
+## Just outside the body's skin, which has no opening of its own: shut, the
+## leaves cover it; open, the doorway is a dark panel the passengers step through.
+const DOOR_X := -1.15
+
+
+## One leaf of the bus's door (`end` -1: the rear one, +1: the front one), with
+## its hinge at the origin and the leaf along the bus's side: `Vehicle` hangs
+## it at `door_hinge(end)` and turns it outward to open.
+static func shuttle_leaf(end: float) -> ArrayMesh:
+	var key := "leaf%d" % int(end)
 	if _doors.has(key):
 		return _doors[key]
 	var mb := MeshBuilder.new()
 	var panes := MeshBuilder.new()
 	mb.mat = Tex.S_METAL
-	# Just outside the body's skin, which has no opening of its own: shut, the
-	# leaves cover it; open, the doorway is a dark panel the passengers step through.
-	var x := -1.15
 	var w := (DOOR_Z1 - DOOR_Z0) * 0.5
-	if open:
-		mb.quad(Vector3(x, 0.86, DOOR_Z0), Vector3(x, 0.86, DOOR_Z1), Vector3(x, 1.64, DOOR_Z1), Vector3(x, 1.64, DOOR_Z0), RUBBER, Vector3.LEFT)
-	for end: float in [-1.0, 1.0]:
-		# Each leaf hangs from its own side of the doorway.
-		var hinge := Vector3(x, 0.0, DOOR_Z0 if end < 0.0 else DOOR_Z1)
-		var along := Vector3(0, 0, -end) if not open else Vector3(0.96, 0, -end * 0.28).normalized()
-		var a := hinge + along * 0.03
-		var b := hinge + along * (w - 0.01)
-		var out := Vector3(-1, 0, 0) if not open else Vector3(0, 0, end)
-		for y: float in [0.92, 1.62, 2.74]:
-			mb.add_bar(a + Vector3.UP * y, b + Vector3.UP * y, 0.05, 0.035, FRAME)
-		for p: Vector3 in [a, b]:
-			mb.add_bar(p + Vector3.UP * 0.92, p + Vector3.UP * 2.74, 0.035, 0.035, FRAME)
-		mb.quad(a + Vector3.UP * 0.92, b + Vector3.UP * 0.92, b + Vector3.UP * 1.62, a + Vector3.UP * 1.62, SAGE, out)
-		mb.quad(b + Vector3.UP * 0.92, a + Vector3.UP * 0.92, a + Vector3.UP * 1.62, b + Vector3.UP * 1.62, SAGE, -out)
-		panes.quad(a + Vector3.UP * 1.62, b + Vector3.UP * 1.62, b + Vector3.UP * 2.74, a + Vector3.UP * 2.74, Color.WHITE, out)
+	var along := Vector3(0, 0, -end)
+	var a := along * 0.03
+	var b := along * (w - 0.01)
+	for y: float in [0.92, 1.62, 2.74]:
+		mb.add_bar(a + Vector3.UP * y, b + Vector3.UP * y, 0.05, 0.035, FRAME)
+	for p: Vector3 in [a, b]:
+		mb.add_bar(p + Vector3.UP * 0.92, p + Vector3.UP * 2.74, 0.035, 0.035, FRAME)
+	mb.quad(a + Vector3.UP * 0.92, b + Vector3.UP * 0.92, b + Vector3.UP * 1.62, a + Vector3.UP * 1.62, SAGE, Vector3.LEFT)
+	mb.quad(b + Vector3.UP * 0.92, a + Vector3.UP * 0.92, a + Vector3.UP * 1.62, b + Vector3.UP * 1.62, SAGE, Vector3.RIGHT)
+	panes.quad(a + Vector3.UP * 1.62, b + Vector3.UP * 1.62, b + Vector3.UP * 2.74, a + Vector3.UP * 2.74, Color.WHITE, Vector3.LEFT)
 	_doors[key] = _glaze(mb, panes)
 	return _doors[key]
+
+
+static func door_hinge(end: float) -> Vector3:
+	return Vector3(DOOR_X, 0.0, DOOR_Z0 if end < 0.0 else DOOR_Z1)
+
+
+## The dark of the open doorway, below the windows.
+static func shuttle_doorway() -> ArrayMesh:
+	if _doors.has("way"):
+		return _doors["way"]
+	var mb := MeshBuilder.new()
+	mb.mat = Tex.S_METAL
+	mb.quad(Vector3(DOOR_X, 0.86, DOOR_Z0), Vector3(DOOR_X, 0.86, DOOR_Z1), Vector3(DOOR_X, 1.64, DOOR_Z1), Vector3(DOOR_X, 1.64, DOOR_Z0), RUBBER, Vector3.LEFT)
+	var m := mb.commit()
+	m.surface_set_material(0, Looks.interior())
+	_doors["way"] = m
+	return m
 
 
 static func _shuttle(mb: MeshBuilder, panes: MeshBuilder) -> void:
@@ -533,7 +548,7 @@ static func _shuttle(mb: MeshBuilder, panes: MeshBuilder) -> void:
 	_windscreen(mb, panes, Vector3(0, 1.65, -3.77), Vector3(0, 2.76, -3.73), half)
 	_box(mb, Vector3(0, 1.28, -3.70), Vector3(2.15, 0.72, 0.11), SAGE)
 	# Door opposite the driver, with a step below the sill and a grab pole
-	# (its leaves are apart: `shuttle_door`).
+	# (its leaves are apart: `shuttle_leaf`).
 	_box(mb, Vector3(-0.77, 0.90, 1.63), Vector3(0.57, 0.09, 0.76), FRAME)
 	_box(mb, Vector3(-1.16, 0.47, 1.63), Vector3(0.34, 0.06, DOOR_Z1 - DOOR_Z0 - 0.06), FRAME)
 	for z: float in [DOOR_Z0 + 0.06, DOOR_Z1 - 0.06]:

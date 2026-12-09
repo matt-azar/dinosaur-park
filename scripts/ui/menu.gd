@@ -19,6 +19,12 @@ var _browser_list: VBoxContainer
 var _title_list: VBoxContainer
 ## The button that asked "click again": "over:SLOT", "delete:SLOT", "load:SLOT".
 var _armed := ""
+## Save files in and out (Export / Import): what the last one came to, shown
+## under the list; the desktop's file dialog; the browser's file-chosen callback
+## (kept here: JavaScriptBridge callbacks die with their last reference).
+var _file_note := ""
+var _file_dialog: FileDialog
+var _picked_cb: Variant
 var _speed_before := 1.0
 var _graphics_box: VBoxContainer
 var _tabs: TabContainer
@@ -94,6 +100,7 @@ func _build_game_tab(col: VBoxContainer) -> void:
 		_title_list = VBoxContainer.new()
 		_title_list.add_theme_constant_override("separation", 6)
 		col.add_child(_title_list)
+		_button(col, IMPORT_LABEL, import_save).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		return
 	_heading(col, "Save and load  (F5 quick-saves, F9 quick-loads)")
 	var row := HBoxContainer.new()
@@ -163,12 +170,16 @@ func _build_browser() -> void:
 	_browser_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_browser_list.add_theme_constant_override("separation", 6)
 	scroll.add_child(_browser_list)
-	_button(col, "Back", close_browser)
+	var foot := HBoxContainer.new()
+	col.add_child(foot)
+	_button(foot, "Back", close_browser).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(foot, IMPORT_LABEL, import_save)
 
 
 func open_browser(mode: String) -> void:
 	_browser_mode = mode
 	_armed = ""
+	_file_note = ""
 	_browser_title.text = "Save park" if mode == "save" else "Open park"
 	_browser_new.visible = mode == "save"
 	_browser_name.text = ""
@@ -213,6 +224,8 @@ func _fill_saves() -> void:
 	var saves := SaveSystem.list()
 	if saves.is_empty():
 		_heading(box, "No saved parks yet.")
+	if _file_note != "":
+		_heading(box, _file_note)
 	for h: Dictionary in saves:
 		var slot := String(h["slot"])
 		# An autosave can be opened or deleted, never saved over by hand.
@@ -245,6 +258,9 @@ func _fill_saves() -> void:
 		else:
 			var b := _armed_button(row, "Load", "Click again to leave this park", "load:" + slot, func() -> void: _load(slot), not title_mode)
 			b.disabled = not h["ok"]
+		var ex := _button(row, "Export", func() -> void: export_save(slot))
+		ex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ex.tooltip_text = "Keep this save as a file of your own. It loads in the desktop and the browser game alike."
 		_armed_button(row, "Delete", "Click again to delete", "delete:" + slot, func() -> void:
 			SaveSystem.delete(slot)
 			_armed = ""
@@ -261,6 +277,96 @@ func _armed_button(parent: Node, text: String, sure: String, key: String, cb: Ca
 			cb.call())
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return b
+
+
+# --- Save files in and out ------------------------------------------------------
+# A save can be taken out as a file and put back in (Matt, 2026-12-09: the
+# browser keeps saves in the site's storage, which goes when the player clears
+# his browsing data). In the browser Export is a download and Import the
+# browser's own file chooser; on the desktop both are the system's file dialog.
+# The file is the save as it lies in user://saves, the same for both.
+
+const IMPORT_LABEL := "Import a save file..."
+
+
+func export_save(slot: String) -> void:
+	var text := SaveSystem.export_text(slot)
+	if text == "":
+		_file_done("That save could not be read.")
+		return
+	var fname := SaveSystem.export_name(slot)
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(text.to_utf8_buffer(), fname, "application/json")
+		_file_done("\"%s\" was downloaded as %s. Keep that file: it can be imported again here or in the desktop game." % [SaveSystem.name_of(slot), fname])
+		return
+	_ask_file(FileDialog.FILE_MODE_SAVE_FILE, fname, func(path: String) -> void:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			_file_done("Could not write %s." % path)
+			return
+		f.store_string(text)
+		f.close()
+		_file_done("\"%s\" was exported to %s." % [SaveSystem.name_of(slot), path]))
+
+
+func import_save() -> void:
+	if OS.has_feature("web"):
+		_picked_cb = JavaScriptBridge.create_callback(func(args: Array) -> void:
+			if args.size() >= 2:
+				take_file(String(args[0]), String(args[1])))
+		var window: JavaScriptObject = JavaScriptBridge.get_interface("window")
+		window.dinoparkPicked = _picked_cb
+		JavaScriptBridge.eval("""
+			(function () {
+				var input = document.createElement('input');
+				input.type = 'file';
+				input.accept = '.json,application/json';
+				input.onchange = function () {
+					var file = input.files[0];
+					if (!file) return;
+					var reader = new FileReader();
+					reader.onload = function () { window.dinoparkPicked(file.name, reader.result); };
+					reader.readAsText(file);
+				};
+				input.click();
+			})();
+		""", true)
+		return
+	_ask_file(FileDialog.FILE_MODE_OPEN_FILE, "", func(path: String) -> void:
+		take_file(path.get_file(), FileAccess.get_file_as_string(path)))
+
+
+## A chosen file's name and text: taken in as a new save, or refused with why.
+func take_file(fname: String, text: String) -> void:
+	var problem := SaveSystem.import_problem(text)
+	if problem != "":
+		_file_done(problem)
+		return
+	var slot := SaveSystem.import_text(text, fname.get_basename().trim_suffix(".dinopark"))
+	_file_done("Imported as \"%s\"." % SaveSystem.name_of(slot) if slot != "" else "Could not write the save file.")
+
+
+func _file_done(note: String) -> void:
+	_file_note = note
+	_armed = ""
+	if title_mode or browser_open():
+		_fill_saves()
+
+
+func _ask_file(mode: FileDialog.FileMode, fname: String, cb: Callable) -> void:
+	if _file_dialog != null:
+		_file_dialog.queue_free()
+	_file_dialog = FileDialog.new()
+	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_file_dialog.file_mode = mode
+	_file_dialog.use_native_dialog = true
+	_file_dialog.filters = PackedStringArray(["*.json ; Saved parks"])
+	_file_dialog.current_dir = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+	if fname != "":
+		_file_dialog.current_file = fname
+	_file_dialog.file_selected.connect(cb)
+	add_child(_file_dialog)
+	_file_dialog.popup_centered_ratio(0.6)
 
 
 func _load(slot: String) -> void:
@@ -374,7 +480,7 @@ func _build_graphics_tab() -> void:
 		if i < Settings.CUSTOM:
 			Settings.apply_preset(i)
 			_build_graphics_tab.call_deferred())
-	_heading(col, "Medium is the default and should run smoothly on integrated graphics. Ultra is the most your hardware may manage; if the game stutters, step down. F3 shows the frame rate.")
+	_heading(col, "Medium is the default and should run smoothly on integrated graphics. Ultra is the most your hardware may manage. If the game stutters, step down. F3 shows the frame rate.")
 	var set_and_refresh := func(key: String, value: Variant) -> void:
 		Settings.set_value(key, value)
 		_build_graphics_tab.call_deferred()
@@ -405,7 +511,7 @@ func _build_audio_tab(col: VBoxContainer) -> void:
 	_slider(col, "Voices (guests, staff, the manager)", "vol_speech", "Speech")
 	_option(col, "Advisers speak their advice", ["Off", "On"], 1 if Settings.manager_voice else 0, func(i: int) -> void: Settings.set_value("manager_voice", i == 1))
 	_option(col, "Guests remark as you walk past", ["Off", "On"], 1 if Settings.guest_remarks else 0, func(i: int) -> void: Settings.set_value("guest_remarks", i == 1))
-	_heading(col, "Every sound in the game is synthesised for it, and the voices are generated once by a text-to-speech model and shipped as clips. Calls and engines are heard near the camera; walking (Tab) brings the ambience closer.")
+	_heading(col, "Every sound is synthesised for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (Tab) brings the ambience closer.")
 
 
 ## A 0-100% slider for a volume setting; letting go plays a sample on `bus`.
@@ -449,11 +555,12 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"V: top-down view.   Home: reset the view.   R: rotate a building while placing it (otherwise R picks the Road tool).",
 		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.   N: park manager's advice.",
 		"Tool hotkeys: %s." % BuildTool.hotkey_help(),
-		"Tab: walk the park yourself (third person, then first person, then back).",
-		"Walking: WASD to move, R to switch between walking and running (Shift runs while held), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. Walk into water to wade, and swim where it is too deep to stand. Hold Alt to free the mouse and click advice, buttons and windows (the same when driving, flying and indoors); let go to look round again. A chat cheers a guest up for the day and spurs staff on for a while.",
-		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out; the driver goes on with the job.",
-		("Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, %s: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out; the pilot flies it home. The pilot points out calls as they come in: do them yourself, or press H and the pilot flies that one. G arms and disarms its gun (off until you arm it): hold the left mouse button to fire where you are looking, and in your own view (Tab) the cross in the middle of the screen is the sight. It kills goats and pigs only, for when the herds get out of hand." % ("C" if OS.has_feature("web") else "C or Ctrl")),
-		"Doing the job yourself (F, when the prompt offers it): from the helicopter dart a dinosaur below, hover low over a sleeping one to sling it and set it down elsewhere, land by a guest who has collapsed to take him aboard and land by a First Aid Clinic to hand him over. Ranger jeep: dart, treat, load and let out dinosaurs. Maintenance truck: mend fences and fix buildings. Bus: stop at a Bus Stop to open the doors. Safari jeep: take guests aboard and let them off at its station. Paramedic's buggy: treat a guest or drive him to the clinic. Each costs what the crew's work costs.",
+		"Tab: walk the park yourself. Tab again goes back to the park view.",
+		"V while walking, driving, flying or indoors: switch between third person and first person. The game remembers your choice.",
+		"Walking: WASD to move, R to switch between walking and running (hold Shift to run), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. Walk into water to wade, and swim where it is too deep to stand. Hold Alt to free the mouse and click advice, buttons and windows (the same when driving, flying and indoors). Let go to look round again. A chat cheers a guest up for the day and spurs staff on for a while.",
+		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out. The driver goes on with the job.",
+		("Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, %s: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out. The pilot flies it home. The pilot points out calls as they come in. Do them yourself, or press H and the pilot flies that one. G arms and disarms the gun. Hold the left mouse button to fire where you are looking. In your own view (V) a reticle in the middle of the screen is the sight. It kills any animal or person it hits, and each death costs what it always does." % ("C" if OS.has_feature("web") else "C or Ctrl")),
+		"Doing the job yourself (F, when the prompt offers it): from the helicopter dart a dinosaur below, hover low over a sleeping one to sling it and set it down elsewhere, land by a guest who has collapsed to take him aboard and land by a First Aid Clinic to hand him over. Ranger jeep: dart, treat, load and let out dinosaurs. Maintenance truck: mend fences and fix buildings. Bus: stop at a Bus Stop and the doors open by themselves for anyone getting off or on there (passengers get off only at the stop they are riding to, and the prompt says where that is and when the doors are shut again), or stop beside a path anywhere and press F to let everyone off to walk. Safari jeep: take guests aboard and let them off at its station. Paramedic's buggy: treat a guest or drive him to the clinic. Each costs what the crew's work costs.",
 	]:
 		var l := Label.new()
 		l.text = line

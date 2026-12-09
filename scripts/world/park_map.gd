@@ -150,6 +150,7 @@ func setup(t: Terrain) -> void:
 	vehicle_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	vehicle_grid.update()
 	terrain.cell_surface = _cell_surface
+	terrain.cell_bend = bend_code
 	terrain.vertex_locked = is_vertex_locked
 	terrain.heights_changed.connect(_on_heights_changed)
 
@@ -1228,12 +1229,31 @@ func can_step_ortho(a: Vector2i, b: Vector2i) -> bool:
 
 ## Whether a dinosaur may step from `a` to the neighbouring cell `b`.
 ## Diagonal steps need both side routes open, so nothing squeezes past a fence corner.
+## Only for neighbours: cells further apart are never one step (a fence
+## between them would not be seen), so anything that moves must go cell by cell.
 func can_step(a: Vector2i, b: Vector2i) -> bool:
+	if absi(a.x - b.x) > 1 or absi(a.y - b.y) > 1:
+		return false
 	if a.x == b.x or a.y == b.y:
 		return can_step_ortho(a, b)
 	var c1 := Vector2i(b.x, a.y)
 	var c2 := Vector2i(a.x, b.y)
 	return can_step_ortho(a, c1) and can_step_ortho(c1, b) and can_step_ortho(a, c2) and can_step_ortho(c2, b)
+
+
+## Whether a fence stands between two cells, whatever the ground is: for
+## neighbours the section between them (any of the four round the shared
+## corner for a diagonal), and always for cells further apart, which no
+## single step may join.
+func fenced(a: Vector2i, b: Vector2i) -> bool:
+	var d := (b - a).abs()
+	if d.x > 1 or d.y > 1:
+		return true
+	if d.x + d.y == 1:
+		return fence_between(a, b) > 0.0
+	var c1 := Vector2i(b.x, a.y)
+	var c2 := Vector2i(a.x, b.y)
+	return fence_between(a, c1) > 0.0 or fence_between(c1, b) > 0.0 or fence_between(a, c2) > 0.0 or fence_between(c2, b) > 0.0
 
 
 func _neighbourhood(cells: Array[Vector2i]) -> Array[Vector2i]:
@@ -1413,7 +1433,127 @@ func add_roads(cells: Array[Vector2i]) -> void:
 ## Road markings depend on the road cells up to two away (Terrain._lane_marks).
 func _road_marks_dirty(c: Vector2i) -> void:
 	for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		terrain.mark_cell_dirty(clampi(c.x + d.x, 0, n - 1), clampi(c.y + d.y, 0, n - 1))
+		_surface_dirty(clampi(c.x + d.x, 0, n - 1), clampi(c.y + d.y, 0, n - 1))
+
+
+## What lies on a cell changed: the ground there is drawn again, and bends
+## (which are read off the cells round about) are worked out afresh.
+func _surface_dirty(x: int, z: int) -> void:
+	_bends.clear()
+	terrain.mark_cell_dirty(x, z)
+
+
+# --- Bends ---------------------------------------------------------------------
+# A road three cells wide that turns a right angle is drawn, and driven, as a
+# curve: a quarter ring round a point C one cell out from the inside corner,
+# from BEND_IN to BEND_OUT cells from it, so the road keeps its width all the
+# way round. Nothing is stored: a bend is read off `road` (the cells stay
+# road cells; only the drawing and `Drive` know about the curve). Any other
+# inside corner of road (a junction's, a wider road's) gets the inner quarter
+# circle alone, a fillet.
+#
+# `bend_code(x, z)` is 0, or 1 + kind * 100 + quadrant * 25 + iu * 5 + iv:
+# kind 0 a whole bend, 1 a fillet; quadrant bit 0: the bend lies to the west
+# of C, bit 1: to the north; (iu, iv) the cell's place counted from the notch
+# cell (0, 0), the bare cell in the inside corner, whose far corner is C.
+# In a whole bend cells 1..3 are the road and 4 the ground just outside it.
+
+const BEND_IN := 1.0
+const BEND_OUT := 4.0
+const BEND_MID := 2.5
+
+var _bends := {}   # cell index -> bend code (a cache, dropped when a surface changes)
+
+
+func bend_code(x: int, z: int) -> int:
+	if x < 0 or z < 0 or x >= n or z >= n:
+		return 0
+	var i := z * n + x
+	var got: int = _bends.get(i, -1)
+	if got < 0:
+		got = _find_bend(x, z)
+		_bends[i] = got
+	return got
+
+
+## The middle of the curve a road cell of a whole bend belongs to (world x, z),
+## or Vector2.INF.
+func bend_centre(c: Vector2i) -> Vector2:
+	var code := bend_code(c.x, c.y)
+	if code == 0 or code > 100 or road[c.y * n + c.x] == 0:
+		return Vector2.INF
+	code -= 1
+	var q := code / 25
+	var sx := -1 if q & 1 else 1
+	var sz := -1 if q & 2 else 1
+	var gx := c.x - (code % 25) / 5 * sx
+	var gz := c.y - (code % 5) * sz
+	return Vector2(gx + (1 if sx < 0 else 0), gz + (1 if sz < 0 else 0)) * Game.CELL
+
+
+## 1 plain road, 0 ground a curve may be drawn on, 2 anything else.
+func _bend_kind(x: int, z: int) -> int:
+	if x < 0 or z < 0 or x >= n or z >= n:
+		return 2
+	var i := z * n + x
+	if bridge[i] != 0:
+		return 2
+	if road[i] == 1:
+		return 2 if path[i] == 1 else 1
+	return 2 if path[i] == 1 or track[i] == 1 else 0
+
+
+func _find_bend(x: int, z: int) -> int:
+	var mine := _bend_kind(x, z)
+	if mine == 2:
+		return 0
+	for q in 4:
+		var sx := -1 if q & 1 else 1
+		var sz := -1 if q & 2 else 1
+		for iu in 5:
+			for iv in 5:
+				var outside := iu == 4 or iv == 4
+				if (iu == 4 and iv == 4) or (mine == 1) == (outside or iu + iv == 0):
+					continue
+				var gx := x - iu * sx
+				var gz := z - iv * sz
+				# Cheap first: the outside corner cell and the ground beyond it.
+				if _bend_kind(gx + 3 * sx, gz + 3 * sz) != 1 or _bend_kind(gx + 4 * sx, gz + 3 * sz) == 1 or _bend_kind(gx + 3 * sx, gz + 4 * sz) == 1:
+					continue
+				if _is_bend(gx, gz, sx, sz):
+					return 1 + q * 25 + iu * 5 + iv
+	# An inside corner on its own: the notch cell and the road cells on its two sides.
+	for q in 4:
+		var sx := -1 if q & 1 else 1
+		var sz := -1 if q & 2 else 1
+		for k in 3:
+			var iu := 1 if k == 1 else 0
+			var iv := 1 if k == 2 else 0
+			if (mine == 1) == (k == 0):
+				continue
+			var gx := x - iu * sx
+			var gz := z - iv * sz
+			if _bend_kind(gx, gz) == 0 and _bend_kind(gx + sx, gz) == 1 and _bend_kind(gx, gz + sz) == 1 and _bend_kind(gx + sx, gz + sz) == 1:
+				return 101 + q * 25 + iu * 5 + iv
+	return 0
+
+
+## A clean right-angle turn of a three-cell road whose notch cell is (gx, gz).
+func _is_bend(gx: int, gz: int, sx: int, sz: int) -> bool:
+	if _bend_kind(gx, gz) != 0:
+		return false
+	for iu in 5:
+		for iv in 5:
+			if iu + iv == 0:
+				continue
+			var k := _bend_kind(gx + iu * sx, gz + iv * sz)
+			if iu == 4 or iv == 4:
+				# Nothing to drive on outside the curve (a bridge counts).
+				if k == 1 or bridge[idx(clampi(gx + iu * sx, 0, n - 1), clampi(gz + iv * sz, 0, n - 1))] != 0 or is_road(Vector2i(gx + iu * sx, gz + iv * sz)):
+					return false
+			elif k != 1:
+				return false
+	return true
 
 
 ## Makes single-width roads two lanes (old parks: roads used to be one cell
@@ -1536,7 +1676,7 @@ func add_paths(cells: Array[Vector2i]) -> void:
 			_tree_changed(c)
 			trees_removed = true
 		placed.append(c)
-		terrain.mark_cell_dirty(c.x, c.y)
+		_surface_dirty(c.x, c.y)
 	if placed.is_empty():
 		return
 	_refresh_visitor_graph(placed)
@@ -1674,7 +1814,7 @@ func remove_path(c: Vector2i) -> void:
 	path[idx_v(c)] = 0
 	litter[idx_v(c)] = 0.0
 	litter_version += 1
-	terrain.mark_cell_dirty(c.x, c.y)
+	_surface_dirty(c.x, c.y)
 	_refresh_visitor_graph([c])
 	paths_changed.emit()
 
@@ -1704,7 +1844,7 @@ func add_tracks(cells: Array[Vector2i], mid := true) -> void:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
-		terrain.mark_cell_dirty(c.x, c.y)
+		_surface_dirty(c.x, c.y)
 	if any:
 		fences_changed.emit()  # gates may have appeared
 	if trees_removed:
@@ -1887,7 +2027,7 @@ func add_tree(c: Vector2i, notify := true) -> bool:
 		return false
 	tree[idx_v(c)] = 1
 	_tree_changed(c)
-	terrain.mark_cell_dirty(c.x, c.y)
+	_surface_dirty(c.x, c.y)
 	if notify:
 		trees_changed.emit()
 	return true
@@ -1897,7 +2037,7 @@ func remove_tree(c: Vector2i) -> void:
 	if in_bounds(c) and tree[idx_v(c)] == 1:
 		tree[idx_v(c)] = 0
 		_tree_changed(c)
-		terrain.mark_cell_dirty(c.x, c.y)
+		_surface_dirty(c.x, c.y)
 		trees_changed.emit()
 
 
@@ -2019,7 +2159,7 @@ func place_building(b: Building) -> void:
 	for c in cells:
 		var i := idx_v(c)
 		bld[i] = b
-		terrain.mark_cell_dirty(c.x, c.y)
+		_surface_dirty(c.x, c.y)
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
@@ -2038,7 +2178,7 @@ func remove_building(b: Building) -> void:
 	for c in cells:
 		if bld[idx_v(c)] == b:
 			bld[idx_v(c)] = null
-			terrain.mark_cell_dirty(c.x, c.y)
+			_surface_dirty(c.x, c.y)
 	_refresh_dino_graph(cells)
 	_refresh_visitor_graph(cells)
 

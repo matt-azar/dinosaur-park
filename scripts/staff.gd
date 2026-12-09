@@ -43,9 +43,9 @@ const ROLE_NOTES := {
 	"tour": "A Safari Tour Station without its driver closes.",
 	"bus_depot": "Without a driver the park bus doesn't run.",
 	"cleaning": "Each cleaner keeps the paths clean for 45 more guests.",
-	"landscaping": "Landscapers mow the grass along the paths and tend the gardens within 80 m of their shed. They walk over open ground, so the shed needs no path.",
+	"landscaping": "Landscapers mow the grass along the paths and tend the gardens within 80 m of their shed. The shed needs no path.",
 	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
-	"hq": "Dave reviews the park every few hours and advises you (Manager window). He has been with the park from the start; his salary is paid from the Park Headquarters.",
+	"hq": "Dave reviews the park every few hours and advises you (Manager window). His salary is paid from the Park Headquarters.",
 	"lab": "Paula advises on digs and hatching (Paleontology window) and runs the paleontology studies once there is a Fossil Lab, where her salary is paid.",
 }
 ## Litter: guests use the bins, and the bins cope, as long as there are enough
@@ -53,7 +53,8 @@ const ROLE_NOTES := {
 ## all, and every cleaner looks after GUESTS_PER_CLEANER more. Beyond that the
 ## bins overflow and guests start dropping litter (`litter_pressure` > 0).
 const FREE_GUESTS := 30
-const GUESTS_PER_CLEANER := 45
+## (80 since 2026-12-09, Matt: 45 needed seven huts for a park of 650.)
+const GUESTS_PER_CLEANER := 80
 
 var vehicles: Array[Vehicle] = []
 ## The stops the buses call at, in driving order (nearest next, from the first
@@ -62,6 +63,7 @@ var bus_route: Array[Building] = []
 var _bus_warned := false
 var _stop_cells := {}   # stop -> {"walk": Vector2i, "road": Vector2i}
 var cleaners: Array[Cleaner] = []
+var staff_deaths := 0         # killed since the park was loaded
 var manual_tranq: Array[Dinosaur] = []
 var returned := 0   # escapees brought home, for objectives and tests
 ## 0 while the cleaners keep up; rises to 1 as guests outnumber what they can
@@ -373,6 +375,41 @@ func _trim(list: Array, posts: Dictionary, have: Dictionary) -> void:
 			have[home] = n
 
 
+## Staff on foot the helicopter's gun can hit: everyone but the two advisers,
+## whom the park cannot do without.
+func targets() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	out.append_array(cleaners)
+	out.append_array(gardeners)
+	out.append_array(surveyors)
+	return out
+
+
+## A member of staff has been killed (the owner's gun: nothing else harms
+## them): compensation as for a guest, and his place stays empty until the
+## player hires again in the Staff window.
+func lost(w: Node3D) -> void:
+	var list: Array = cleaners
+	if w is Gardener:
+		list = gardeners
+	elif w is Surveyor:
+		list = surveyors
+	if not list.has(w):
+		return
+	list.erase(w)
+	var home: Variant = w.get("home")
+	var kind: String = (home as Building).data.get("kind", "") if is_instance_valid(home) else ""
+	if kind != "":
+		unfilled[kind] = int(unfilled.get(kind, 0)) + 1
+	staff_deaths += 1
+	if Game.selected == w:
+		Game.select(null)
+	Game.charge(Game.DEATH_COMPENSATION, "Compensation")
+	Game.post("%s was killed! Compensation paid: $%d. The post is empty until you hire again." % [String(w.get("display_name")), Game.DEATH_COMPENSATION], "alert")
+	w.queue_free()
+	_sync()
+
+
 ## Where guests wait for the bus at a stop (a path cell beside it).
 func stop_walk_cell(b: Building) -> Vector2i:
 	return _stop_cells[b]["walk"] if _stop_cells.has(b) else ParkMap.NO_CELL
@@ -445,7 +482,7 @@ func request_treat(d: Dinosaur) -> bool:
 	return true
 
 
-## Sends rangers for a wild goat or pig, to let it out in the meat-eaters'
+## Sends rangers for a wild goat or pig, to let it out in the carnivores'
 ## exhibit that most needs one. False if there are no rangers or no such exhibit.
 func request_catch(a: Stock) -> bool:
 	var stock := Game.livestock
@@ -461,12 +498,12 @@ func catching(a: Stock) -> bool:
 	if manual_catch.has(a):
 		return true
 	for v in vehicles:
-		if v.kind == "ranger" and v.has_job() and is_instance_valid(v.job.get("target")) and v.job.get("target") == a:
+		if v.kind == "ranger" and v.has_job() and is_same(v.job.get("target"), a):
 			return true
 	return false
 
 
-## Wild livestock for the meat-eaters (Matt, 2026-12-09): the ones the player
+## Wild livestock for the carnivores (Matt, 2026-12-09): the ones the player
 ## pointed out, and one for each of their exhibits that has run low.
 func _catch_jobs(jobs: Array[Dictionary]) -> void:
 	var stock := Game.livestock
@@ -521,10 +558,12 @@ func _recall_catchers(jobs: Array[Dictionary]) -> void:
 		waiting -= 1
 
 
-## The ranger jeep already on its way to `d`, or null.
+## The ranger jeep already on its way to `d`, or null. A job's target is not
+## always an animal (a jeep carrying caught livestock has the cell it is bound
+## for), and `==` between a cell and an object is an error: hence `is_same`.
 func ranger_for(d: Dinosaur) -> Vehicle:
 	for v in vehicles:
-		if v.kind == "ranger" and v.has_job() and v.job.get("target") == d:
+		if v.kind == "ranger" and v.has_job() and is_same(v.job.get("target"), d):
 			return v
 	return null
 

@@ -410,7 +410,7 @@ func _med_test() -> void:
 				s["flown"] = med.flown
 				s["treated"] = med.treated
 				s["secs3"] = (_frame - int(s["t0"])) / 60.0 * Game.speed
-				# A loose plant-eater by the paths, for the helicopter.
+				# A loose herbivore by the paths, for the helicopter.
 				var dc := map.nearest_walkable(Vector2i(cx + 12, 8), 10)
 				var d := BuildTool.spawn_dino("edmontosaurus", dc)
 				map.ensure_regions()
@@ -496,6 +496,52 @@ func _gun_check(h: Helicopter) -> String:
 	if titan.mode != Titan.Mode.DYING or titan.kills != 1:
 		return "the giant did not fall"
 	titan._gone()
+	# Anything alive can be shot (Matt, 2026-12-09): a guest, a member of staff
+	# and one of the park's dinosaurs, each with what its death costs.
+	var at := map.cell_center(c)
+	var guest := Visitor.new()
+	guest.setup(c, Game.next_visitor_number(), "Adult")
+	Game.entities.add_child(guest)
+	Game.visitors.append(guest)
+	guest.position = at + Vector3(6, 0, 0)
+	var deaths := Game.visitor_deaths
+	var money := Game.money
+	h.test_aim = guest.position + Vector3.UP * 0.9
+	h._work_gun(0.1, true)
+	if guest.health >= 1.0 or guest.dead:
+		return "a guest took no harm, or fell to one round"
+	for i in 6:
+		h._work_gun(0.1, true)
+	if not guest.dead or Game.visitor_deaths != deaths + 1 or Game.money != money - Game.DEATH_COMPENSATION:
+		return "a shot guest did not die at the usual cost"
+	if Game.staff.targets().is_empty():
+		return "no staff on foot to test"
+	var worker: Node3D = Game.staff.targets()[0]
+	var post: String = (worker.get("home") as Building).data.get("kind", "")
+	var staffed := Game.staff.employed(post)
+	worker.position = at + Vector3(-6, 0, 0)
+	money = Game.money
+	h.test_aim = worker.position + Vector3.UP * 0.9
+	for i in 7:
+		h._work_gun(0.1, true)
+	if Game.staff.targets().has(worker) or Game.staff.employed(post) != staffed - 1 or Game.money != money - Game.DEATH_COMPENSATION or Game.staff.staff_deaths != 1:
+		return "shot staff: the post was not left empty at the usual cost"
+	Game.staff.set_employed(post, staffed)
+	if Game.dinosaurs.is_empty():
+		return "no dinosaur to test"
+	var beast: Dinosaur = Game.dinosaurs[0]
+	beast.position = at + Vector3(0, 0, 8)
+	h.test_aim = beast.position + Vector3.UP * beast.model.head_height() * 0.45
+	h._work_gun(0.1, true)
+	if beast.health >= 1.0 or beast.dead:
+		return "a dinosaur took no harm, or fell to one round"
+	for i in 80:
+		h._work_gun(0.1, true)
+	if not beast.dead or beast.cause_of_death != "shot from the helicopter":
+		return "a shot dinosaur did not die"
+	for manager in Game.staff.managers:
+		if Game.staff.targets().has(manager):
+			return "an adviser can be shot"
 	h.test_fire = false
 	h._work_gun(0.1, true)
 	h.toggle_gun()
@@ -1099,6 +1145,84 @@ func _seat_test() -> void:
 				fails.append("a party that walked on is not in its places")
 		if not bus._boarding.is_empty():
 			fails.append("someone is still on the way to a seat")
+		# Riders get off only at their own stop, unless it is gone from the route
+		# or the ride has gone on far too long; the owner may turn everyone out.
+		bus.riders = []
+		bus._clear_doors()
+		var stay := _passengers(3)
+		stay.append_array(_passengers(3))
+		stay.append_array(_passengers(3))
+		var depot: Building = null
+		for b in Game.buildings:
+			if b.type == "bus_depot":
+				depot = b
+		for k in stay.size():
+			stay[k].state = Visitor.S.RIDE
+			stay[k]._bus = {"to": depot, "on": stay[k].time_in_park} if k == 0 else {"to": stop, "on": stay[k].time_in_park - (400.0 if k == 1 else 0.0)}
+		# (With one stop this park has no route, so a rider for the stop itself
+		# is stranded too; --bustest covers riders who reach their own stop.)
+		var free := Visitor.new()
+		if not stay[0].bus_stranded() or not stay[1].bus_stranded() or free.bus_stranded():
+			fails.append("who is stranded aboard is wrong")
+		free.free()
+		bus.riders = stay.duplicate()
+		bus._show_aboard()
+		var hint: Dictionary = OwnerJobs._bus(bus)
+		print("SEATS owner's prompt: ", hint.get("prompt", ""))
+		if not String(hint.get("prompt", "")).contains("aboard"):
+			fails.append("the owner is not told where his passengers are going")
+		var here: Vector2i = Game.staff.stop_walk_cell(stop)
+		bus.let_off_here(here)
+		var n := 0
+		while not bus._doors.is_empty() and n < 600:
+			bus._tick_doors(0.1)
+			n += 1
+		for lead in stay:
+			if lead.hidden or lead.state == Visitor.S.RIDE or bus.riders.has(lead):
+				fails.append("a passenger stayed aboard when everyone was let off")
+				break
+		# The owner pulls up at a stop: the doors swing open by themselves, the
+		# passenger for it walks off, and they shut again.
+		var was_route: Array[Building] = Game.staff.bus_route
+		var one: Array[Building] = [stop]
+		Game.staff.bus_route = one
+		var rc: Vector3 = Game.map.cell_center(Game.staff.stop_road_cell(stop))
+		bus.position = Vector3(rc.x, Game.map.road_y(rc.x, rc.z), rc.z)
+		bus.drive.halt()
+		bus._clear_doors()
+		bus.phase = "drive"
+		var fare := _passengers(2)
+		for lead in fare:
+			lead.state = Visitor.S.RIDE
+			lead._bus = {"to": stop, "on": lead.time_in_park}
+		if fare[0].bus_stranded():
+			fails.append("a rider bound for a stop on the route counts as stranded")
+		bus.riders = fare.duplicate()
+		bus._show_aboard()
+		if bus.stop_here() != stop or bus.exchange_at(stop).x == 0:
+			fails.append("the bus does not know it is at its stop")
+		for k in 4:
+			bus._owner_stop(0.2)
+		if bus._doors.is_empty() or bus.phase != "dwell":
+			fails.append("the doors did not open by themselves at the stop")
+		var widest := 0.0
+		var ticks := 0
+		while (not bus._doors.is_empty() or bus.door_open > 0.0 or bus.phase == "dwell") and ticks < 600:
+			bus._owner_stop(0.1)
+			bus._tick_doors(0.1)
+			bus._show_door(0.1)
+			widest = maxf(widest, bus.door_open)
+			ticks += 1
+		print("SEATS owner's stop: doors opened to %.2f and shut after %.1f s, %d aboard" % [widest, ticks * 0.1, bus.aboard()])
+		if widest < 0.99 or bus.door_open > 0.0 or ticks >= 600:
+			fails.append("the doors did not swing open and shut")
+		if bus.aboard() != 0:
+			fails.append("the passenger for the stop stayed aboard")
+		for k in 10:
+			bus._owner_stop(0.2)
+		if not bus._doors.is_empty() or bus.phase == "dwell":
+			fails.append("the doors opened again with nobody for the stop")
+		Game.staff.bus_route = was_route
 		# Driven off by the owner mid-way: nobody is left hanging in the air.
 		var more := _waiting(stop, 3, bus.global_transform * Vector3(-4.0, 0, 1.0))
 		bus._call_at(stop)
