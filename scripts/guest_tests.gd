@@ -475,6 +475,27 @@ func _gun_check(h: Helicopter) -> String:
 	stock._step(0.6)
 	if goats[1].state != "flee" or pig.state != "flee":
 		return "the others did not run (%s, %s)" % [goats[1].state, pig.state]
+	# The giant is the one other thing it hurts.
+	var titan := Game.titan
+	if not titan.summon(c):
+		return "no giant to shoot at"
+	h.test_aim = titan.position + Vector3.UP * Titan.HEIGHT * 0.6
+	for i in 10:
+		h._work_gun(0.1, true)
+	if absf(Titan.MAX_HEALTH - titan.health - Helicopter.GUN_DAMAGE) > 1.0:
+		return "a second of fire took %.0f off the giant" % (Titan.MAX_HEALTH - titan.health)
+	h.test_aim = titan.position + Vector3(40, Titan.HEIGHT * 0.6, 0)
+	var before := titan.health
+	h._work_gun(0.1, true)
+	if titan.health != before:
+		return "a burst wide of the giant hurt it"
+	h.test_aim = titan.position + Vector3.UP * Titan.HEIGHT * 0.6
+	titan.health = Helicopter.GUN_DAMAGE * 0.15
+	for i in 3:
+		h._work_gun(0.1, true)
+	if titan.mode != Titan.Mode.DYING or titan.kills != 1:
+		return "the giant did not fall"
+	titan._gone()
 	h.test_fire = false
 	h._work_gun(0.1, true)
 	h.toggle_gun()

@@ -14,7 +14,7 @@ extends Node3D
 ## straight lines over everything, so it needs no pathfinding. Not saved: a
 ## park loaded in the middle of a visit finds it gone (the damage stays).
 
-enum Mode { AWAY, RAGE, LEAVING }
+enum Mode { AWAY, RAGE, LEAVING, DYING }
 
 const NAME := "Moby"
 const CHANCE := 0.001          # that it comes, per game day
@@ -37,6 +37,8 @@ const SCARE := 50.0            # guests this near run for the gate
 const MAX_GUESTS := 8          # guests it strikes at most (most of them live: see Visitor.take_damage)
 const MAX_BUILDINGS := 5
 const MAX_DINOS := 4           # and never more than a third of the park's other dinosaurs (at least one)
+const MAX_HEALTH := 12000.0    # nothing hurts it but the helicopter's gun: about 55 seconds of fire on target (Matt, 2026-12-09)
+const LIE := 14.0              # game-seconds its body lies before it is gone
 const TINT := Vector3(2.3, 2.5, 3.0)   # the brown hide times this is near white (Matt, 2026-12-09: white, not green)
 
 var display_name := NAME       # read by Dinosaur.take_damage for the cause of death
@@ -45,6 +47,8 @@ var model: DinoModel
 var origin := Vector3.ZERO     # where it came from and goes back to
 var tally := {"fences": 0, "trees": 0, "buildings": 0, "dinosaurs": 0, "guests": 0, "freed": 0}
 var visits := 0
+var health := MAX_HEALTH
+var kills := 0                 # times it has been shot down (it comes back all the same)
 
 var _rng := RandomNumberGenerator.new()
 var _due := -1.0               # game-seconds until a visit that was rolled this morning
@@ -66,6 +70,9 @@ var _tick := 0.0
 var _think := 0.0
 var _roar_t := 0.0
 var _scale := 1.0
+var _lie := 0.0
+var _half := false
+var _flinch := 0.0
 
 
 func _ready() -> void:
@@ -79,7 +86,7 @@ func active() -> bool:
 
 ## Whether a guest standing at `p` should run from it.
 func scares(p: Vector3) -> bool:
-	return mode != Mode.AWAY and Vector2(p.x - position.x, p.z - position.z).length_squared() < SCARE * SCARE
+	return mode != Mode.AWAY and mode != Mode.DYING and Vector2(p.x - position.x, p.z - position.z).length_squared() < SCARE * SCARE
 
 
 ## Only an open park that is not an exercise gets a visit.
@@ -109,6 +116,8 @@ func summon(at := ParkMap.NO_CELL) -> bool:
 		tally[k] = 0
 	_opened.clear()
 	_stay = STAY
+	health = MAX_HEALTH
+	_half = false
 	_age = 0.0
 	_arrived = false
 	_prey = null
@@ -127,7 +136,7 @@ func summon(at := ParkMap.NO_CELL) -> bool:
 	rotation.y = _heading
 	_roar()
 	var centre := _park_centre()
-	Game.post("The ground is shaking. Something enormous is coming out of the wilds to the %s: %s, the island's old legend, a white tyrannosaur as tall as a house. No dart will stop it. It will leave when it has had enough." % [_compass(origin - centre), NAME], "alert")
+	Game.post("The ground is shaking. Something enormous is coming out of the wilds to the %s: %s, the island's old legend, a white tyrannosaur as tall as a house. No dart will stop it. It will leave when it has had enough, unless the helicopter's gun brings it down first." % [_compass(origin - centre), NAME], "alert")
 	return true
 
 
@@ -196,7 +205,14 @@ func _process(delta: float) -> void:
 			if _due < 0.0 and can_come():
 				summon()
 		return
+	if mode == Mode.DYING:
+		model.animate(dt, 0.0, false, 0.0, false)
+		_lie -= dt
+		if _lie <= 0.0:
+			_gone()
+		return
 	_age += dt
+	_flinch = maxf(0.0, _flinch - dt)
 	if _arrived:
 		_stay -= dt
 	if mode == Mode.RAGE and (_stay <= 0.0 or _age > LIMIT):
@@ -236,6 +252,8 @@ func _walk(dt: float) -> void:
 	_heading += turn
 	# It slows to turn and eases off on the way home.
 	var top := (RUN * 0.75 if mode == Mode.LEAVING else RUN) * clampf(1.2 - absf(off), 0.25, 1.0)
+	if _half:
+		top *= 0.8          # hurt, it slows
 	_speed = move_toward(_speed, top, 9.0 * dt)
 	var map := Game.map
 	var edge := map.n * Game.CELL - 4.0
@@ -423,7 +441,61 @@ func _trample() -> void:
 				break
 
 
-func _vanish() -> void:
+# --- Shot at --------------------------------------------------------------------
+
+## Where a ray meets its body: the distance along `dir` (a unit vector), or -1.
+## The body is taken as four balls from the tail to the head, `slack` wider.
+func ray_hit(from: Vector3, dir: Vector3, reach: float, slack := 0.0) -> float:
+	if mode == Mode.AWAY or mode == Mode.DYING:
+		return -1.0
+	var along := Vector3(sin(_heading), 0, cos(_heading))
+	var r := HEIGHT * 0.2 + slack
+	var best := -1.0
+	for k in 4:
+		var c := position + along * (k - 1.5) * HEIGHT * 0.3 + Vector3.UP * HEIGHT * (0.5 + 0.1 * k)
+		var t := (c - from).dot(dir)
+		if t < 0.0 or t > reach + r:
+			continue
+		var off := (from + dir * t).distance_to(c)
+		if off > r:
+			continue
+		var d := maxf(0.0, t - sqrt(r * r - off * off))
+		if d <= reach and (best < 0.0 or d < best):
+			best = d
+	return best
+
+
+## Only the helicopter's gun calls this. Returns true when this killed it.
+func take_damage(amount: float, _attacker: Variant = null) -> bool:
+	if mode == Mode.AWAY or mode == Mode.DYING:
+		return false
+	health -= amount
+	if _flinch <= 0.0:
+		# It answers being shot, but not with every round.
+		_flinch = 6.0
+		_roar()
+	if not _half and health <= MAX_HEALTH * 0.5:
+		_half = true
+		Game.post("%s is bleeding and slowing. Keep the gun on it." % NAME, "warn")
+	if health > 0.0:
+		return false
+	health = 0.0
+	mode = Mode.DYING
+	_lie = LIE
+	_speed = 0.0
+	_prey = null
+	kills += 1
+	model.turn_rate = 0.0
+	model.set_dead()
+	Audio.at("roar_tyrannosaurus", position + Vector3.UP * HEIGHT * 0.5, 6.0, 0.6)
+	if Game.fx != null:
+		for k in 5:
+			Game.fx.dust(position + Vector3(_rng.randf_range(-4, 4), 0.3, _rng.randf_range(-4, 4)), 5.0)
+	Game.post("%s is down, shot from the helicopter. %s The island's stories say it never stays dead." % [NAME, summary()], "good")
+	return true
+
+
+func _gone() -> void:
 	mode = Mode.AWAY
 	if Game.fx != null:
 		for k in 6:
@@ -431,6 +503,10 @@ func _vanish() -> void:
 	if model != null:
 		model.queue_free()
 		model = null
+
+
+func _vanish() -> void:
+	_gone()
 	Game.post("%s is gone, as suddenly as it came. %s" % [NAME, summary()], "good")
 
 
