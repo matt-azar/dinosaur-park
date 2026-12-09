@@ -178,7 +178,7 @@ func _demo() -> void:
 	if _frame == 10:
 		var hq := _ensure_hq()
 		print("MANAGERDEMO headquarters at %s" % (str(hq.origin) if hq != null else "-"))
-		Game.entrance_fee = 320
+		Game.entrance_fee = 480
 		for k in 60:
 			Game.record_feedback(0.5, {"Dinosaurs": Game.DINO_HAPPINESS * 0.6, "Value": -0.15}, ["expensive"])
 		BuildTool.spawn_dino("tyrannosaurus", Vector2i(Game.map_cells / 2 + 12, 30))
@@ -307,7 +307,7 @@ func _test() -> void:
 		# Situations: a dear ticket guests complain of, a Tyrannosaurus behind
 		# ordinary fence, no cleaners with a crowd, no rangers and a sick
 		# animal, Medical Care not developed, an overpriced shop.
-		Game.entrance_fee = 320
+		Game.entrance_fee = 480
 		Game.feedback.clear()
 		for k in 60:
 			Game.record_feedback(0.5, {"Dinosaurs": Game.DINO_HAPPINESS * 0.6, "Value": -0.15}, ["expensive"])
@@ -343,7 +343,7 @@ func _test() -> void:
 		var money := Game.money
 		var fee_item := m.find("fee")
 		var want_fee := int(fee_item["action"]["value"]) if not fee_item.is_empty() else -1
-		_check("fee applied", m.apply("fee") and Game.entrance_fee == want_fee and Game.money == money and want_fee < 320, "$320 -> $%d" % Game.entrance_fee)
+		_check("fee applied", m.apply("fee") and Game.entrance_fee == want_fee and Game.money == money and want_fee < 480, "$480 -> $%d" % Game.entrance_fee)
 		_check("fee re-checked", not m.apply("fee"))
 		# Fence upgrade: refused without the money, then charged in Construction.
 		var rex := m._dino(int(Game.test_state["rex"]))

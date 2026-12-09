@@ -26,7 +26,7 @@ const OLD_DAY_LENGTH := 240.0
 
 # --- Balance -----------------------------------------------------------------
 const START_MONEY := 250000
-const START_FEE := 200
+const START_FEE := 300
 ## The ticket price guests consider fair for an average visit. Guest value
 ## judgements and how many guests turn up are both scaled from this.
 const FEE_ANCHOR := float(START_FEE)

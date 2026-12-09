@@ -9,7 +9,7 @@ const DIR := "user://saves"
 ## 3: the day went from 240 to 480 game-seconds (Game.DAY_LENGTH).
 ## 6: roads are two lanes; older parks' single-width roads are widened on loading.
 ## 7: road bridges are as wide as the road and tour track is two cells; older ones are widened on loading.
-const VERSION := 7
+const VERSION := 8
 ## Saves the automated tests write (and the copy of a park kept for testing):
 ## real files, but not offered in the menu.
 const HIDDEN: Array[String] = ["test", "mtest", "extest", "migrated", "entrancetest", "slottest", "autotest"]
@@ -290,6 +290,9 @@ static func read(slot: String) -> Dictionary:
 		version = 6
 	if version == 6:
 		_migrate_v6(d)
+		version = 7
+	if version == 7:
+		_migrate_v7(d)
 	elif version != VERSION:
 		return {}
 	return d
@@ -353,6 +356,17 @@ static func _migrate_v5(d: Dictionary) -> void:
 ## ground is free (widen_tracks), at no charge.
 static func _migrate_v6(d: Dictionary) -> void:
 	d["widen_bridges"] = true
+	d["version"] = VERSION
+
+
+## Version 7 saves were made when the fair ticket was $200: it is $300 now
+## (and half as many guests come). The park's ticket goes up by the same
+## half, so it stays as far from fair as the player set it. No other price
+## changed.
+static func _migrate_v7(d: Dictionary) -> void:
+	var game: Dictionary = d.get("game", {})
+	if game.has("entrance_fee"):
+		game["entrance_fee"] = int(round(float(game["entrance_fee"]) * 1.5))
 	d["version"] = VERSION
 
 
