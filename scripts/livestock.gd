@@ -17,7 +17,8 @@ extends Node
 
 const RELEASE_DAYS := 0.25
 const FIRST := 8.0            # game-seconds until a feeder's first animal
-const CEILING := 300          # living animals in the whole park (Matt, 2026-12-09)
+const CEILING := 1000         # living animals in the whole park (Matt, 2026-12-09: it was 300)
+const FAR_SLICES := 10        # animals out of sight take their half-second steps in this many turns
 const SHOW_REACH := 150.0
 const CLOSE_REACH := 60.0      # metres within which an animal is moved every frame
 const BUCKET := 16.0          # metres: the grid animals find each other by
@@ -42,9 +43,15 @@ var _acc := 0.0
 var _counter := 0
 var _grid := {}               # Vector3i(kind index, bucket x, bucket z) -> Array[Stock]
 var _grid_t := 0.0
+var _bands := 0               # herd numbers given out so far (saved)
+var _members := {}            # the same key -> Array[Stock], that herd
+var _grounds := {}            # Vector3i(kind index, region, band) -> the ground that herd grazes
+var splits := 0               # herds that have parted since the park was loaded
 var _hunts: Array[Vector3] = []   # where a hunter after livestock is, this moment
 var _hunt_t := 0.0
 var _far_t := 0.0
+var _slice := 0
+var _band_t := 0.5
 var _full_told := false
 var clock := 0.0              # game-seconds the park's pasture has known (saved)
 var lost := {}                # cause -> animals lost to hunger or thirst today
@@ -283,6 +290,7 @@ func put(row: Array, c: Vector2i) -> Stock:
 	a.position.y = Game.map.road_y(a.position.x, a.position.z)
 	a._anchor = a.position
 	a.region = Game.map.region_of(c)
+	a.band = 0
 	a._think = rng.randf() * 0.5
 	a._wait = rng.randf_range(1.0, 4.0)
 	a._lead_t = rng.randf_range(30.0, 90.0)
@@ -329,6 +337,11 @@ func _step(dt: float) -> void:
 	if _grid_t <= 0.0:
 		_grid_t = 1.0
 		_rebuild_grid()
+	# The herds half a second after the grid, so the two never share a frame.
+	_band_t -= dt
+	if _band_t <= 0.0:
+		_band_t = 1.0
+		_band()
 	_hunt_t -= dt
 	if _hunt_t <= 0.0:
 		_hunt_t = 0.3
@@ -336,11 +349,13 @@ func _step(dt: float) -> void:
 		for d in Game.dinosaurs:
 			if not d.dead and d.state == Dinosaur.State.HUNT and d._target is Stock:
 				_hunts.append(d.position)
-	# Animals out of sight move in half-second steps, the rest every frame.
+	# Animals out of sight move in half-second steps, the rest every frame;
+	# a tenth of them at a time, so a thousand never step in one frame.
 	_far_t += dt
-	var far := _far_t >= 0.5
+	var far := _far_t >= 0.5 / FAR_SLICES
 	if far:
 		_far_t = 0.0
+		_slice = (_slice + 1) % FAR_SLICES
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var eye := cam.global_position if cam != null else Vector3.INF
 	_turn += 1
@@ -348,14 +363,15 @@ func _step(dt: float) -> void:
 	while i >= 0:
 		var a := animals[i]
 		i -= 1
-		if far:
+		var due := far and (i + 1) % FAR_SLICES == _slice
+		if due:
 			var gap := 0.0 if eye == Vector3.INF else a.position.distance_squared_to(eye)
 			a.near_camera = gap < SHOW_REACH * SHOW_REACH
 			a.close = gap < CLOSE_REACH * CLOSE_REACH
 		# Close to the camera every frame, further off every third, out of
 		# sight in half-second steps.
 		a.owed += dt
-		if far or (a.near_camera and eye != Vector3.INF and (a.close or not coarse or (i + _turn) % 3 == 0)):
+		if due or (a.near_camera and eye != Vector3.INF and (a.close or not coarse or (i + _turn) % 3 == 0)):
 			a.step(a.owed)
 			a.owed = 0.0
 	_acc += dt
@@ -462,6 +478,7 @@ func birth(mother: Stock) -> int:
 		a.meat = a.full_meat()
 		a.mother = mother
 		a._anchor = mother._anchor
+		a.band = mother.band
 		born += 1
 	return maxi(n, 0)
 
@@ -536,6 +553,153 @@ func _rebuild_grid() -> void:
 			if not _wild.has(wkey):
 				_wild[wkey] = []
 			(_wild[wkey] as Array).append(a)
+
+
+## Herds (Matt, 2026-12-09: a herd that gets too big parts in two). Every
+## animal has a herd number, `Stock.band`, and heeds only its own herd. Once a
+## second: one with none joins the nearest herd of its kind with room, or
+## starts one; a herd too small to breed joins a neighbour with room; and one
+## that has reached its kind's `split` parts down the middle, the half
+## further out leaving behind its own oldest for ground of its own.
+func _band() -> void:
+	var groups := {}
+	for a in animals:
+		if a.dead or a.band == 0 or a.is_queued_for_deletion():
+			continue
+		var key := _band_key(a)
+		if not groups.has(key):
+			groups[key] = []
+		(groups[key] as Array).append(a)
+	for a in animals:
+		if a.dead or a.band != 0 or a.is_queued_for_deletion():
+			continue
+		var split := int(a.data["split"])
+		var best: Stock = null
+		var best_d := INF
+		for o: Stock in near(a, Stock.SENSE):
+			var dist := o.position.distance_squared_to(a.position)
+			if o.band != 0 and dist < best_d and (groups.get(_band_key(o), []) as Array).size() < split:
+				best_d = dist
+				best = o
+		if best != null:
+			a.band = best.band
+			a._anchor = best._anchor
+		else:
+			_bands += 1
+			a.band = _bands
+		var key := _band_key(a)
+		if not groups.has(key):
+			groups[key] = []
+		(groups[key] as Array).append(a)
+	for key: Vector3i in groups.keys():
+		var g: Array = groups[key]
+		if g.is_empty():
+			continue
+		var first: Stock = g[0]
+		var split := int(first.data["split"])
+		if g.size() < Stock.SMALL:
+			# Too few to breed: in with a neighbour.
+			var best: Stock = null
+			var best_d := Stock.JOIN_REACH * Stock.JOIN_REACH
+			for o: Stock in near(first, Stock.JOIN_REACH):
+				var dist := o.position.distance_squared_to(first.position)
+				if o.band != first.band and o.band != 0 and dist < best_d and (groups.get(_band_key(o), []) as Array).size() + g.size() <= split:
+					best_d = dist
+					best = o
+			if best != null:
+				var to: Array = groups.get(_band_key(best), [])
+				for a: Stock in g:
+					a.band = best.band
+					a._anchor = best._anchor
+					to.append(a)
+				g.clear()
+		elif g.size() >= split:
+			_part(g)
+	_grounds.clear()
+	_members.clear()
+	for a in animals:
+		if a.dead or a.band == 0 or a.is_queued_for_deletion():
+			continue
+		var key := _band_key(a)
+		if not _members.has(key):
+			_members[key] = []
+		(_members[key] as Array).append(a)
+		if not _grounds.has(key) and a._anchor != Vector3.INF:
+			_grounds[key] = a._anchor
+
+
+## The herd `a` belongs to, itself among them, as of the last second.
+func band_of(a: Stock) -> Array:
+	return _members.get(_band_key(a), [])
+
+
+func _band_key(a: Stock) -> Vector3i:
+	return Vector3i(KINDS.find(a.kind), a.region, a.band)
+
+
+## Parts herd `g` in two: the half furthest out along its longest line goes
+## (the young with their mothers), behind its oldest, to ground of its own.
+func _part(g: Array) -> void:
+	var centre := Vector3.ZERO
+	for a: Stock in g:
+		centre += a.position
+	centre /= float(g.size())
+	var far: Stock = g[0]
+	for a: Stock in g:
+		if a.position.distance_squared_to(centre) > far.position.distance_squared_to(centre):
+			far = a
+	var dir := Vector3(far.position.x - centre.x, 0, far.position.z - centre.z)
+	if dir.length() < 0.1:
+		var turn := rng.randf() * TAU
+		dir = Vector3(sin(turn), 0, cos(turn))
+	dir = dir.normalized()
+	var order := g.duplicate()
+	order.sort_custom(func(a: Stock, b: Stock) -> bool:
+		var da := (a.position - centre).dot(dir)
+		var db := (b.position - centre).dot(dir)
+		return da > db if da != db else a.number < b.number)
+	_bands += 1
+	var gone: Array[Stock] = []
+	for i in order.size() / 2:
+		var a: Stock = order[i]
+		a.band = _bands
+		gone.append(a)
+	for a: Stock in g:
+		if a.mother != null and is_instance_valid(a.mother) and not a.mother.dead and a.mother.band != a.band and g.has(a.mother):
+			a.band = a.mother.band
+			if a.band == _bands:
+				gone.append(a)
+			else:
+				gone.erase(a)
+	if gone.is_empty() or gone.size() == g.size():
+		return
+	var lead: Stock = gone[0]
+	for a in gone:
+		if a.age > lead.age or (a.age == lead.age and a.number < lead.number):
+			lead = a
+	# Somewhere out the way they already stand, as far as a herd wanders.
+	var spread: float = lead.data["spread"]
+	var ground := Vector3.INF
+	for reach: float in [5.0, 3.5, 2.0]:
+		ground = lead._fresh_ground(centre + dir * spread * reach, 4)
+		if ground != Vector3.INF:
+			break
+	if ground == Vector3.INF:
+		ground = lead.position
+	for a in gone:
+		a._anchor = ground
+	lead._lead_t = rng.randf_range(90.0, 160.0)
+	splits += 1
+
+
+## Whether another herd of `a`'s kind grazes within reach of `p`.
+func ground_taken(a: Stock, p: Vector3) -> bool:
+	var k := KINDS.find(a.kind)
+	var apart: float = float(a.data["spread"]) * 3.0
+	for key: Vector3i in _grounds:
+		if key.x == k and key.y == a.region and key.z != a.band and (_grounds[key] as Vector3).distance_squared_to(p) < apart * apart:
+			return true
+	return false
 
 
 ## The living animals of `a`'s kind within `r` metres of it (not itself).
@@ -674,7 +838,7 @@ func to_dict() -> Dictionary:
 		for v in Game.staff.vehicles:
 			if not v.caught.is_empty():
 				rows.append(v.caught)
-	return {"animals": rows, "timers": timers, "counter": _counter, "pasture": eaten, "shot_today": shot_today}
+	return {"animals": rows, "timers": timers, "counter": _counter, "pasture": eaten, "shot_today": shot_today, "bands": _bands}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -683,6 +847,7 @@ func from_dict(d: Dictionary) -> void:
 	_counter = int(d.get("counter", 0))
 	_pasture.clear()
 	shot_today = int(d.get("shot_today", 0))
+	_bands = int(d.get("bands", 0))
 	clock = 0.0
 	for row: Array in d.get("pasture", []):
 		_pasture[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), 0.0)

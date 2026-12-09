@@ -484,7 +484,76 @@ func _check_herds(feeder: Building) -> void:
 			walking2 += 1
 	print("STOCKCOST let out on one spot %.0f us a frame (%d walking), two minutes on %.0f us (%d walking)" % [per, walking, settled, walking2])
 	print("STOCKTEST herd %.0f m, pigs %.0f m, led %.0f m, %d kids, %d animals step in %.0f us a frame" % [spread, pig_spread, moved, kids.size(), stock.count(), per])
-	_check(per < 4000.0, "three hundred animals cost under 4 ms a frame headless (%.0f us)" % per)
+	# As played: the camera over them, the far ones in turns.
+	stock.coarse = true
+	var worst := 0.0
+	var t2 := Time.get_ticks_usec()
+	for i in 240:
+		var f0 := Time.get_ticks_usec()
+		stock._step(1.0 / 60.0)
+		worst = maxf(worst, float(Time.get_ticks_usec() - f0))
+	var played := (Time.get_ticks_usec() - t2) / 240.0
+	var g0 := Time.get_ticks_usec()
+	stock._rebuild_grid()
+	var g1 := Time.get_ticks_usec()
+	stock._band()
+	print("STOCKCOST once a second: grid and herds %d us, of which herds %d us" % [g1 - g0, Time.get_ticks_usec() - g1])
+	stock.coarse = false
+	var shown := 0
+	for a in stock.animals:
+		if a.near_camera:
+			shown += 1
+	print("STOCKCOST as played: %d animals, %d in view, %.0f us a frame, worst frame %.0f us" % [stock.count(), shown, played, worst])
+	_check(per < 20000.0 and played < 8000.0, "a thousand animals in one crowd cost under 8 ms a frame as played (%.0f us; every one every frame %.0f us)" % [played, per])
+	var biggest := 0
+	var sizes := {}
+	for a in stock.animals:
+		var key := stock._band_key(a)
+		sizes[key] = int(sizes.get(key, 0)) + 1
+		biggest = maxi(biggest, int(sizes[key]))
+	_check(biggest <= int(Stock.KINDS["goat"]["split"]) and sizes.size() >= 15, "a thousand are many herds, none over the size at which one parts (%d herds, biggest %d)" % [sizes.size(), biggest])
+	for g in stock.animals.duplicate():
+		g.remove()
+	# A herd that grows too big parts in two, and the two keep apart.
+	var split := int(Stock.KINDS["goat"]["split"])
+	var crowd: Array[Stock] = []
+	for i in split - 1:
+		crowd.append(stock.release(feeder, ground + Vector2i(i % 4, i / 4), "goat"))
+	_run_stock(4.0)
+	var one := true
+	for a in crowd:
+		if a.band == 0 or a.band != crowd[0].band:
+			one = false
+	var parted := stock.splits
+	crowd.append(stock.release(feeder, ground + Vector2i(1, 1), "goat"))
+	_run_stock(4.0)
+	var halves := {}
+	for a in crowd:
+		halves[a.band] = int(halves.get(a.band, 0)) + 1
+	_check(one and stock.splits == parted + 1 and halves.size() == 2 and int(halves.values().min()) >= split / 2 - 1,
+		"a herd of %d goats is one herd, and at %d it parts in two (%s)" % [split - 1, split, str(halves.values())])
+	_run_stock(150.0)
+	var mids := {}
+	for a in crowd:
+		mids[a.band] = (mids.get(a.band, Vector3.ZERO) as Vector3) + a.position / float(halves.get(a.band, 1))
+	var gap := 0.0
+	if mids.size() == 2:
+		gap = (mids.values()[0] as Vector3).distance_to(mids.values()[1])
+	var left := {}
+	for a in crowd:
+		left[a.band] = true
+	_check(left.size() == 2 and gap > float(Stock.KINDS["goat"]["spread"]) * 1.5, "the two graze apart afterwards (%.0f m between them)" % gap)
+	# Too few to breed: they join a neighbour with room.
+	var lone := stock.release(feeder, stock.animals[0].cell(), "goat")
+	lone.band = 9999
+	_run_stock(3.0)
+	_check(left.has(lone.band), "a goat by itself joins the herd beside it")
+	var row := crowd[0].to_row()
+	var copy := Stock.new()
+	copy.from_row(row)
+	_check(copy.band == crowd[0].band and crowd[0].band > 0, "an animal's herd is saved")
+	copy.free()
+	print("STOCKTEST split: %d and %d, %.0f m apart" % [int(halves.values()[0]), int(halves.values().max() if halves.size() < 2 else halves.values()[1]), gap])
 	for g in stock.animals.duplicate():
 		g.remove()
 	# A feeder in an exhibit pauses itself at enough and starts again when few are left.

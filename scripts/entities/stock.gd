@@ -18,6 +18,7 @@ const KINDS := {
 		"breed": 3.0,         # days in a herd between a female's births
 		"litter": [1, 2],
 		"spread": 9.0,        # metres from the herd's middle it is content to be
+		"split": 16,          # a herd this big parts in two (Matt, 2026-12-09)
 		"alarm": 18.0,        # metres at which a hunt sets it running
 		"hill": 1.0,          # new ground: goats climb, pigs keep to the hollows
 		"eat": 0.75,          # pasture it takes for a full stomach (1 = all a patch grows)
@@ -30,6 +31,7 @@ const KINDS := {
 		"breed": 3.0,
 		"litter": [2, 4],
 		"spread": 5.5,
+		"split": 10,
 		"alarm": 12.0,
 		"hill": -1.0,
 		"eat": 1.1,
@@ -50,6 +52,8 @@ const PARCH_DAYS := 1.0       # days from parched to death
 const HEAL_DAYS := 1.0        # days to full health once fed and watered
 const WATER_REACH := 240.0    # metres it will walk to water
 const BREED_NEED := 0.7       # hungrier or thirstier than this she does not breed
+const SMALL := 4               # a herd under this joins a neighbour that has room
+const JOIN_REACH := 80.0       # metres within which it does
 const SENSE := 32.0            # metres within which it knows its own kind
 const HERD_SEEN := 16         # others it takes account of at most
 const ROUTE_MOST := 160        # cells: the longest way round it will take
@@ -69,7 +73,8 @@ var dead := false
 var health := 1.0
 var meat := 45.0
 var cause := ""               # what killed it
-var herd := 1                 # itself and its kind nearby
+var herd := 1                 # itself and those of its herd nearby
+var band := 0                 # the herd it belongs to (0: none yet; `Livestock._band`)
 var mates := false            # an adult of the other sex among them
 var breed_t := 0.0            # days in a herd since her last young
 var hunger := 0.0             # 0 full .. 1 empty stomach (the young are suckled)
@@ -278,15 +283,29 @@ func _decide(dt: float) -> void:
 		_perish("died of thirst" if thirst >= 1.0 else "starved")
 		return
 	var spread: float = data["spread"]
-	var near := stock.near(self, SENSE, HERD_SEEN)
-	herd = near.size() + 1
+	# Those of its kind about it, and of them its own herd.
+	# (Its herd is a short list kept by `Livestock`: no search of the ground.)
+	var kin: Array[Stock] = []
+	var mate: Stock = null        # the nearest of its herd, when none is in sight
+	var mate_d := INF
+	for o: Stock in stock.band_of(self):
+		if o == self or o.dead or not is_instance_valid(o) or o.region != region:
+			continue
+		var gap2 := o.position.distance_squared_to(position)
+		if gap2 < SENSE * SENSE:
+			if kin.size() < HERD_SEEN:
+				kin.append(o)
+		elif gap2 < mate_d:
+			mate_d = gap2
+			mate = o
+	herd = kin.size() + 1
 	# A big herd takes up more ground.
-	if near.size() >= HERD_SEEN:
+	if kin.size() >= HERD_SEEN:
 		spread *= 2.2
 	mates = false
 	var centre := position
 	var lead: Stock = self
-	for o: Stock in near:
+	for o: Stock in kin:
 		centre += o.position
 		if o.adult() and o.male != male:
 			mates = true
@@ -372,18 +391,18 @@ func _decide(dt: float) -> void:
 			return
 	if _hold > 0.0:
 		pass
-	elif herd <= 1:
-		# Alone: make for the nearest of its kind it can reach.
-		var other := stock.nearest_kin(self, 80.0)
+	elif herd <= 1 and band != 0:
+		# Alone: back to its herd, or to the nearest of its kind it can reach.
+		var other := mate if mate != null else stock.nearest_kin(self, 80.0)
 		if other != null:
 			state = "rejoin"
 			_head_for(other.position, true)
 			return
-	elif from_herd > spread * 1.3 and near.size() < HERD_SEEN:
+	elif from_herd > spread * 1.3 and kin.size() < HERD_SEEN:
 		state = "rejoin"
 		# The middle of the herd may be a pond or a shed: then the oldest.
 		if not _head_for(centre, from_herd > spread * 2.2):
-			_head_for((lead if lead != self else near[0] as Stock).position, from_herd > spread * 2.2)
+			_head_for((lead if lead != self else kin[0]).position, from_herd > spread * 2.2)
 		return
 	elif from_anchor > spread * 1.6:
 		state = "move"
@@ -393,8 +412,8 @@ func _decide(dt: float) -> void:
 		return
 	if _goal != Vector3.INF:
 		return
-	# Not on top of one another.
-	for o: Stock in near:
+	# Not on top of one another, whatever herd the other is of.
+	for o: Stock in stock.near(self, 1.6, 6):
 		var off := Vector3(position.x - o.position.x, 0, position.z - o.position.z)
 		if off.length() < 0.75 * maxf(size(), o.size()) and (number > o.number or o._goal != Vector3.INF):
 			if off.length() < 0.05:
@@ -492,6 +511,9 @@ func _fresh_ground(from: Vector3, reach: int) -> Vector3:
 			continue
 		var p := map.cell_center(c)
 		var s := Game.terrain.height_at(p.x, p.z) * float(data["hill"]) * 0.4 + rng.randf() * 2.0 + stock.pasture(c) * 8.0
+		# Not the ground another herd has.
+		if stock.ground_taken(self, p):
+			s -= 6.0
 		if s > best_s:
 			best_s = s
 			best = p
@@ -687,7 +709,7 @@ func to_row() -> Array:
 	return [kind, snappedf(position.x, 0.01), snappedf(position.z, 0.01), snappedf(heading, 0.01), int(male), int(born),
 		snappedf(age, 0.001), snappedf(growth, 0.001), snappedf(health, 0.001), snappedf(breed_t, 0.001), number,
 		snappedf(_anchor.x, 0.1) if _anchor != Vector3.INF else -1.0, snappedf(_anchor.z, 0.1) if _anchor != Vector3.INF else -1.0,
-		snappedf(hunger, 0.001), snappedf(thirst, 0.001)]
+		snappedf(hunger, 0.001), snappedf(thirst, 0.001), band]
 
 
 func from_row(row: Array) -> void:
@@ -709,5 +731,7 @@ func from_row(row: Array) -> void:
 	if row.size() > 14:
 		hunger = float(row[13])
 		thirst = float(row[14])
+	if row.size() > 15:
+		band = int(row[15])
 	meat = full_meat()
 	display_name = "%s %d" % [data["name"], number]
