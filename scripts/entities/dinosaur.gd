@@ -17,6 +17,8 @@ var routine: DinoRoutine
 var species := ""
 var data: Dictionary = {}
 var display_name := ""
+## The name the player gave it ("" = none: the species and its number).
+var custom_name := ""
 var number := 0
 var variant := 0
 var hunger := 0.2
@@ -92,8 +94,28 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	thirst = randf_range(0.1, 0.3)
 
 
+const NAME_MAX := 24
+
+
+func default_name() -> String:
+	return "%s #%d" % [data["name"], number]
+
+
+## The player's name for it, tidied. An empty one gives back the usual name.
+func rename(text: String) -> void:
+	var clean := ""
+	for ch in text:
+		if ch.unicode_at(0) >= 32:
+			clean += ch
+	custom_name = " ".join(clean.split(" ", false)).left(NAME_MAX)
+	if custom_name == default_name():
+		custom_name = ""
+	display_name = custom_name if custom_name != "" else default_name()
+
+
 func to_dict() -> Dictionary:
 	return {
+		"name": custom_name,
 		"swim_bank": [water_habitat.bank.x, water_habitat.bank.y],
 		"species": species, "number": number, "x": position.x, "z": position.z, "heading": _heading,
 		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health,
@@ -107,6 +129,7 @@ func to_dict() -> Dictionary:
 
 func load_dict(d: Dictionary) -> void:
 	routine.load_dict(d.get("routine", {}))
+	rename(String(d.get("name", "")))
 	_heading = float(d.get("heading", 0.0))
 	rotation.y = _heading
 	hunger = float(d.get("hunger", 0.2))

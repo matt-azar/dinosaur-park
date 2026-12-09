@@ -19,7 +19,7 @@ extends Node3D
 ##   --scratch           a starter park bought at full price by a scripted "player"
 ##                       (economy test: everything is paid for, dinosaurs start as eggs)
 ##   --crowd=N           with --demo: add N guests at once (performance test; frame time is printed)
-##   --select=guest|TYPE|fence:X,Z,DIR  select the biggest-spending guest, a building of TYPE or a fence section just before the screenshot
+##   --select=guest|dino[:NAME|:?]|TYPE|fence:X,Z,DIR  select the biggest-spending guest, a building of TYPE or a fence section just before the screenshot
 ##   --people            every Person type in two rows around cell (50..62, 60): standing and walking
 ##   --peopletest        every Person type within the vertex budget, looks packed losslessly, baking works
 ##   --models[=MODE]     one posed dinosaur model of each species on dry ground (idle, walk, run, graze, roar, sleep); --only=SPECIES[,SPECIES] shows some, --turn=RADIANS faces them another way
@@ -2214,6 +2214,14 @@ func _process(delta: float) -> void:
 		if want.begins_with("fence:"):
 			var p := want.substr(6).split(",")
 			pick = FencePart.new(Vector3i(int(p[0]), int(p[1]), int(p[2])))
+		elif want.begins_with("dino"):
+			# "dino": the first living dinosaur, "dino:NAME": renamed, "dino:?": with the name box open.
+			for d in Game.dinosaurs:
+				if not d.dead:
+					pick = d
+					break
+			if pick != null and want.length() > 5 and want != "dino:?":
+				(pick as Dinosaur).rename(want.substr(5))
 		elif want == "guest":
 			for v in Game.visitors:
 				if not v.hidden and (pick == null or v.total_spent() > (pick as Visitor).total_spent()):
@@ -2226,6 +2234,8 @@ func _process(delta: float) -> void:
 				var at := (pick as Building).center()
 				print("SELECT %s at cell (%d, %d)" % [want, floori(at.x / Game.CELL), floori(at.z / Game.CELL)])
 		Game.select(pick)
+		if want == "dino:?":
+			hud._start_rename.call_deferred()
 	if _args.has("titletest") and _frame == 5:
 		print("TITLETEST park built (%d cells), back to the menu" % map.n)
 		Title.open(get_tree())

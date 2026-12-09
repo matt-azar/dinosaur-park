@@ -83,6 +83,16 @@ func _newborn() -> void:
 	_check("halfway it still draws more", baby.wow() > full * 1.1 and baby.wow() < full * Game.NEWBORN_WOW)
 	var kept := baby.to_dict()
 	_check("saved as hatched", bool(kept.get("hatched", false)))
+	var usual := baby.display_name
+	baby.rename("  Old   Blue\n ")
+	_check("the player's name is tidied (%s)" % baby.display_name, baby.display_name == "Old Blue" and baby.default_name() == usual)
+	var named: Variant = JSON.parse_string(JSON.stringify(baby.to_dict()))
+	baby.rename("")
+	_check("an empty name gives back the usual one", baby.display_name == usual and baby.custom_name == "")
+	baby.load_dict(named)
+	_check("the name is saved", baby.display_name == "Old Blue")
+	baby.load_dict(kept)
+	_check("a save without a name keeps the usual one", baby.display_name == usual)
 	baby.age = Game.NEWBORN_DAYS + 0.01
 	_check("then it is an adult like any other", not baby.newborn() and is_equal_approx(baby.wow(), full))
 	var before := float(ParkSim.report()["base"])

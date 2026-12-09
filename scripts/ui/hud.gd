@@ -64,6 +64,9 @@ var _welcome: CenterContainer   # the welcome to a new park (show_welcome)
 var _welcome_speed := 1.0
 var _info: PanelContainer
 var _info_title: Label
+var _name_edit: LineEdit            # renaming the selected dinosaur, in place of the title
+var _name_button: Button
+var _name_for: Dinosaur
 var _info_body: VBoxContainer
 var _info_scroll: ScrollContainer
 var _window: PanelContainer
@@ -750,6 +753,19 @@ func _build_info(root: Control) -> void:
 	_info_title.add_theme_font_size_override("font_size", 18)
 	_info_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_info_title.add_theme_color_override("font_color", ACCENT)
+	_name_edit = LineEdit.new()
+	_name_edit.max_length = Dinosaur.NAME_MAX
+	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name_edit.visible = false
+	_name_edit.text_submitted.connect(func(_t: String) -> void: _end_rename(true))
+	_name_edit.focus_exited.connect(func() -> void: _end_rename(true))
+	_name_edit.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventKey and event.pressed and (event as InputEventKey).keycode == KEY_ESCAPE:
+			_name_edit.accept_event()
+			_end_rename(false))
+	head.add_child(_name_edit)
+	_name_button = _button(head, "Rename", _start_rename, "Give this dinosaur a name of your own. Leave it empty for its usual name.")
+	_name_button.visible = false
 	var close := IconButton.new("close", "Close (Esc)")
 	close.pressed.connect(func() -> void: Game.select(null))
 	head.add_child(close)
@@ -760,6 +776,35 @@ func _build_info(root: Control) -> void:
 	_info_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_info_scroll.add_child(_info_body)
 	_info.visible = false
+
+
+## The title gives way to a box holding the dinosaur's name. Enter or a click
+## elsewhere keeps what was typed, Esc leaves the name as it was.
+func _start_rename() -> void:
+	var d := Game.selected as Dinosaur
+	if d == null or not is_instance_valid(d):
+		return
+	_name_for = d
+	_name_edit.text = d.custom_name
+	_name_edit.placeholder_text = d.default_name()
+	_info_title.visible = false
+	_name_button.visible = false
+	_name_edit.visible = true
+	_name_edit.grab_focus()
+	_name_edit.select_all()
+
+
+func _end_rename(keep: bool) -> void:
+	if not _name_edit.visible:
+		return
+	_name_edit.visible = false
+	var d := _name_for
+	_name_for = null
+	if keep and d != null and is_instance_valid(d):
+		d.rename(_name_edit.text)
+	_name_edit.release_focus()
+	_info_title.visible = true
+	_update_info()
 
 
 ## Fits the inspector's scroll area to its content, up to the screen's height.
@@ -1027,6 +1072,10 @@ func _fill_notices(body: VBoxContainer) -> void:
 
 func _update_info() -> void:
 	var obj: Object = Game.selected
+	if _name_edit.visible and obj != _name_for:
+		_end_rename(true)
+		return
+	_name_button.visible = obj is Dinosaur and is_instance_valid(obj) and not _name_edit.visible
 	if obj == null or not is_instance_valid(obj):
 		_info.visible = false
 		return
@@ -1039,12 +1088,18 @@ func _update_info() -> void:
 		var d := obj as Dinosaur
 		_info_title.text = d.display_name
 		_text(body, "%s %s" % [DinoRoutine.TRAITS[d.routine.temperament], d.data["diet"]], DIM)
+		if d.custom_name != "":
+			_text(body, d.default_name(), DIM)
 		if d.dead:
 			_text(body, "Dead: %s" % d.cause_of_death, BAD)
 			return
 		_text(body, d.state_name())
 		if d.routine.familiar >= 0 and d.state != Dinosaur.State.GREET:
-			_text(body, "Recognizes %s #%d" % [d.data["name"], d.routine.familiar], DIM)
+			var friend := "%s #%d" % [d.data["name"], d.routine.familiar]
+			for o: Dinosaur in Game.dinosaurs:
+				if o.species == d.species and o.number == d.routine.familiar:
+					friend = o.display_name
+			_text(body, "Recognizes %s" % friend, DIM)
 		if d.loose:
 			_text(body, "LOOSE IN THE PARK", BAD)
 		if d.sick:
@@ -2437,6 +2492,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and _ask_edit != null and _ask_edit.has_focus() \
 			and not _ask_edit.get_global_rect().has_point((event as InputEventMouseButton).position):
 		_ask_edit.release_focus()
+	if event is InputEventMouseButton and event.pressed and _name_edit != null and _name_edit.visible \
+			and not _name_edit.get_global_rect().has_point((event as InputEventMouseButton).position):
+		_end_rename(true)
 
 
 ## The answers to the last questions put to the manager, newest first, the
