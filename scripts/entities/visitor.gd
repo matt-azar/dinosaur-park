@@ -19,6 +19,8 @@ const BUS_WALK := 60
 ## Furthest a guest walks to or from a bus stop, in path cells.
 const STOP_WALK := 30
 const BUS_PATIENCE := 120.0
+## Game-seconds aboard after which a passenger gets off wherever the doors open.
+const BUS_RIDE_PATIENCE := 300.0
 ## Bus trips are planned in cells of walking: a cell of bus route (as the crow
 ## flies between stops) is worth this many, and each stop on the way this many.
 const BUS_CELL := 0.2
@@ -1482,7 +1484,8 @@ func _plan_bus(goal: Vector2i, walk_len: int) -> Dictionary:
 
 ## The stop this guest is riding to (for the bus), or null.
 func bus_to() -> Building:
-	return _bus.get("to")
+	var to: Variant = _bus.get("to")
+	return to if is_instance_valid(to) else null
 
 
 func waiting_for_bus(stop: Building) -> bool:
@@ -1492,6 +1495,19 @@ func waiting_for_bus(stop: Building) -> bool:
 func board_bus() -> void:
 	state = S.RIDE
 	hidden = true
+	_bus["on"] = time_in_park
+
+
+## Aboard a bus that will not bring them where they meant to go: their stop is
+## gone or off the route, or the ride has gone on far too long (the owner at
+## the wheel going elsewhere). They get off wherever the doors next open.
+func bus_stranded() -> bool:
+	if not _bus.has("to"):
+		return false
+	var to: Variant = _bus["to"]
+	if not is_instance_valid(to) or Game.staff == null or not Game.staff.bus_route.has(to):
+		return true
+	return time_in_park - float(_bus.get("on", time_in_park)) > BUS_RIDE_PATIENCE
 
 
 ## Gets off at `c` and carries on to where they were going.

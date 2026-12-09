@@ -1099,6 +1099,42 @@ func _seat_test() -> void:
 				fails.append("a party that walked on is not in its places")
 		if not bus._boarding.is_empty():
 			fails.append("someone is still on the way to a seat")
+		# Riders get off only at their own stop, unless it is gone from the route
+		# or the ride has gone on far too long; the owner may turn everyone out.
+		bus.riders = []
+		bus._clear_doors()
+		var stay := _passengers(3)
+		stay.append_array(_passengers(3))
+		stay.append_array(_passengers(3))
+		var depot: Building = null
+		for b in Game.buildings:
+			if b.type == "bus_depot":
+				depot = b
+		for k in stay.size():
+			stay[k].state = Visitor.S.RIDE
+			stay[k]._bus = {"to": depot, "on": stay[k].time_in_park} if k == 0 else {"to": stop, "on": stay[k].time_in_park - (400.0 if k == 1 else 0.0)}
+		# (With one stop this park has no route, so a rider for the stop itself
+		# is stranded too; --bustest covers riders who reach their own stop.)
+		var free := Visitor.new()
+		if not stay[0].bus_stranded() or not stay[1].bus_stranded() or free.bus_stranded():
+			fails.append("who is stranded aboard is wrong")
+		free.free()
+		bus.riders = stay.duplicate()
+		bus._show_aboard()
+		var hint: Dictionary = OwnerJobs._bus(bus)
+		print("SEATS owner's prompt: ", hint.get("prompt", ""))
+		if not String(hint.get("prompt", "")).contains("aboard"):
+			fails.append("the owner is not told where his passengers are going")
+		var here: Vector2i = Game.staff.stop_walk_cell(stop)
+		bus.let_off_here(here)
+		var n := 0
+		while not bus._doors.is_empty() and n < 600:
+			bus._tick_doors(0.1)
+			n += 1
+		for lead in stay:
+			if lead.hidden or lead.state == Visitor.S.RIDE or bus.riders.has(lead):
+				fails.append("a passenger stayed aboard when everyone was let off")
+				break
 		# Driven off by the owner mid-way: nobody is left hanging in the air.
 		var more := _waiting(stop, 3, bus.global_transform * Vector3(-4.0, 0, 1.0))
 		bus._call_at(stop)

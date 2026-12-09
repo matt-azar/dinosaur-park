@@ -250,27 +250,91 @@ static func _bus(j: Vehicle) -> Dictionary:
 	if Game.staff == null:
 		return {}
 	var map := Game.map
+	var aboard := j.aboard()
 	for stop in Game.staff.bus_route:
 		var rc := Game.staff.stop_road_cell(stop)
 		if rc == ParkMap.NO_CELL or _flat(map.cell_center(rc), j.position) > STOP_REACH:
 			continue
 		if not j.can_get_out():
 			return {"prompt": "Stop at the %s to open the doors" % stop.display_name()}
+		if not j._doors.is_empty():
+			return {"prompt": "Passengers are getting off and on"}
 		var off := 0
 		for v in j.riders:
-			if is_instance_valid(v) and v.bus_to() == stop:
+			if is_instance_valid(v) and (v.bus_to() == stop or v.bus_stranded()):
 				off += v.party_size()
 		var on := 0
 		for v in stop.queue:
 			if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop):
 				on += v.party_size()
 		if off == 0 and on == 0:
-			return {"prompt": "%s: nobody for this stop" % stop.display_name()}
+			if aboard == 0:
+				return {"prompt": "%s: nobody for this stop" % stop.display_name()}
+			# They are all going somewhere else, but the owner may turn them out.
+			return {"prompt": "Nobody for this stop. %s. F: everyone off here" % _bound(j), "do": func() -> void:
+				j.let_off_here(Game.staff.stop_walk_cell(stop))}
 		return {"prompt": "F: open the doors (%d off, %d waiting)" % [off, on], "do": func() -> void:
 			j._stop = stop
 			j._stop_i = Game.staff.bus_route.find(stop)
 			j._call_at(stop)}
-	return {}
+	if aboard == 0:
+		return {}
+	if not j._doors.is_empty():
+		return {"prompt": "Passengers are getting off"}
+	# Away from the stops: where they want to go, and the choice to let them
+	# all off beside a path, to walk the rest.
+	var path := _path_near(j.position)
+	if j.can_get_out() and path != ParkMap.NO_CELL:
+		return {"prompt": "%s. F: everyone off here" % _bound(j), "do": func() -> void: j.let_off_here(path)}
+	return {"prompt": _bound(j)}
+
+
+## "14 aboard: 6 for the stop 120 m to the north-east, 8 for other stops".
+static func _bound(j: Vehicle) -> String:
+	var want := {}
+	var total := 0
+	for v in j.riders:
+		if is_instance_valid(v) and not v.dead:
+			var to := v.bus_to()
+			total += v.party_size()
+			if to != null:
+				want[to] = int(want.get(to, 0)) + v.party_size()
+	var best: Building = null
+	var best_d := INF
+	for stop: Building in want:
+		var rc := Game.staff.stop_road_cell(stop)
+		if rc == ParkMap.NO_CELL:
+			continue
+		var d := _flat(Game.map.cell_center(rc), j.position)
+		if d < best_d:
+			best_d = d
+			best = stop
+	if best == null:
+		return "%d aboard" % total
+	var at := Game.map.cell_center(Game.staff.stop_road_cell(best))
+	var to := Vector2(at.x - j.position.x, at.z - j.position.z)
+	# North is +Z, east +X (the landing is at the south of the island).
+	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+	var where := "%d m to the %s" % [roundi(to.length() / 10.0) * 10, names[posmod(roundi(atan2(to.x, to.y) / (PI / 4.0)), 8)]]
+	var rest := total - int(want[best])
+	return "%d aboard: %d for the stop %s%s" % [total, int(want[best]), where, ", %d for other stops" % rest if rest > 0 else ""]
+
+
+## A guest path cell within a few steps of the bus, or NO_CELL.
+static func _path_near(p: Vector3) -> Vector2i:
+	var map := Game.map
+	var c := map.world_to_cell(p)
+	var best := ParkMap.NO_CELL
+	var best_d := INF
+	for dx in range(-5, 6):
+		for dz in range(-5, 6):
+			var o := c + Vector2i(dx, dz)
+			if map.in_bounds(o) and map.is_visitor_cell(o):
+				var d := _flat(map.cell_center(o), p)
+				if d < best_d:
+					best_d = d
+					best = o
+	return best
 
 
 # --- Safari jeep -----------------------------------------------------------------------

@@ -810,6 +810,9 @@ func _process_bus(dt: float) -> void:
 		return
 	status = "Driving to the next stop (%d aboard)%s" % [aboard(), ", some standing" if aboard() > BUS_SEATS else ""]
 	if _drive(dt, BUS_SPEED):
+		var at := Game.map.cell_center(Game.staff.stop_road_cell(_stop))
+		if Vector2(at.x - position.x, at.z - position.z).length() > 14.0 and _go_to(Game.staff.stop_road_cell(_stop)):
+			return   # left somewhere else (by the owner): drive to the stop first
 		_call_at(_stop)
 
 
@@ -847,7 +850,7 @@ func _call_at(stop: Building) -> void:
 		var v := riders[i]
 		if not is_instance_valid(v) or v.dead:
 			riders.remove_at(i)
-		elif v.bus_to() == stop:
+		elif v.bus_to() == stop or v.bus_stranded():
 			riders.remove_at(i)
 			off.append(v)
 	var clear_at := _walk_off(off, walk)
@@ -872,6 +875,22 @@ func _call_at(stop: Building) -> void:
 	# The places of those getting off are free for those getting on.
 	Seating.assign(kind, _places, riders)
 	_walk_on(on, clear_at)
+	_aboard_key = -1
+
+
+## Everyone gets off here, by the path cell `cell`, and walks on from there
+## (the owner's doing, away from their stops: `OwnerJobs`).
+func let_off_here(cell: Vector2i) -> void:
+	_clear_doors()
+	phase = "dwell"
+	_timer = BUS_DWELL
+	_door_clock = 0.0
+	var off: Array[Visitor] = []
+	for v in riders:
+		if is_instance_valid(v) and not v.dead:
+			off.append(v)
+	riders.clear()
+	_walk_off(off, cell)
 	_aboard_key = -1
 
 
