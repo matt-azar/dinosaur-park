@@ -819,6 +819,9 @@ func _think(tdt: float) -> void:
 				elif state == S.WALK and _route.is_empty():
 					_choose_destination()
 	if state == S.WALK or state == S.PAUSE:
+		if Game.closed and not staying:
+			_sent_home()
+			return
 		if not staying and not _considered_resort and time_in_park > max_time * 0.7:
 			_consider_resort()
 			if staying:
@@ -847,6 +850,8 @@ func _update_happiness() -> void:
 			thoughts.erase("expensive")
 	# Each kind of overpriced purchase takes a little off.
 	value -= minf(0.12, 0.04 * _gripes.size())
+	if thoughts.has("sent_home"):
+		value -= Game.CLOSED_PENALTY
 	parts["Value"] = value
 	parts["Safety"] = -fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0) \
 		- (Game.NO_HELP_PENALTY if _no_help else 0.0) - (Game.NO_MEDIC_PENALTY if _saw_no_help else 0.0)
@@ -1817,6 +1822,17 @@ func finish_tour(drop: Vector2i) -> void:
 
 
 # --- Leaving -----------------------------------------------------------------
+
+## The park has closed (Game.closed): the party makes for the gate. Those with
+## much of their day still ahead mind it (thought "sent_home", Value).
+func _sent_home() -> void:
+	if time_in_park < max_time * 0.7:
+		thoughts["sent_home"] = true
+		if party != null:
+			for f in party.followers():
+				f.thoughts["sent_home"] = true
+	_leave()
+
 
 func _leave() -> void:
 	state = S.LEAVE

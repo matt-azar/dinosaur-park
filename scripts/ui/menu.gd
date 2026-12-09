@@ -110,6 +110,7 @@ func _build_game_tab(col: VBoxContainer) -> void:
 	col.add_child(both)
 	_button(both, "Save as...", func() -> void: open_browser("save")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(both, "Open...", func() -> void: open_browser("open")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_option(col, "Autosave at the end of each day", ["Off", "On"], 1 if Settings.autosave else 0, func(i: int) -> void: Settings.set_value("autosave", i == 1))
 	_build_browser()
 	_heading(col, "New park")
 	_option(col, "Island size", Game.MAP_SIZE_NAMES, Settings.map_size, func(i: int) -> void: Settings.set_value("map_size", i))
@@ -223,6 +224,9 @@ func _fill_saves() -> void:
 		_heading(box, "No saved parks yet.")
 	for h: Dictionary in saves:
 		var slot := String(h["slot"])
+		# An autosave can be opened or deleted, never saved over by hand.
+		if mode == "save" and SaveSystem.is_auto(slot):
+			continue
 		var panel := PanelContainer.new()
 		box.add_child(panel)
 		var row := HBoxContainer.new()

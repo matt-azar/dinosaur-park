@@ -25,6 +25,7 @@ var _thirst_warned := false
 var comfort := 0.8
 var health := 1.0
 var growth := 1.0        # 0..1, hatchling to adult
+var hatched := false     # came out of an egg here (it started small), rather than arriving grown
 var age := 0.0           # days
 var genome := 1.0        # 0.5..1, fixed at hatching
 var life_factor := 1.0   # this animal's natural lifespan relative to its species
@@ -77,6 +78,7 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	genome = genome_value
 	life_factor = randf_range(0.85, 1.15)
 	growth = growth_value
+	hatched = growth_value < 1.0
 	model = DinoModel.new()
 	add_child(model)
 	model.build(sp, data, variant)
@@ -95,7 +97,7 @@ func to_dict() -> Dictionary:
 		"swim_bank": [water_habitat.bank.x, water_habitat.bank.y],
 		"species": species, "number": number, "x": position.x, "z": position.z, "heading": _heading,
 		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health,
-		"growth": growth, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
+		"growth": growth, "hatched": hatched, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
 		"dead": dead, "carcass": carcass, "cause": cause_of_death, "dead_time": _dead_time,
 		"routine": routine.to_dict(), "doze": _timer if state == State.DOZE else 0.0,
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
@@ -118,6 +120,7 @@ func load_dict(d: Dictionary) -> void:
 		watch_show = float(w[2])
 	health = float(d.get("health", 1.0))
 	age = float(d.get("age", 0.0))
+	hatched = bool(d.get("hatched", growth < 1.0))
 	life_factor = float(d.get("life_factor", 1.0))
 	sick = bool(d.get("sick", false))
 	var h: Array = d.get("home", [-1, -1])
@@ -201,9 +204,19 @@ func max_health() -> float:
 	return float(data["health"]) * lerpf(0.4, 1.0, growth)
 
 
+## Hatched in this park within the last few days: people come to see a baby
+## (it draws more than an adult at first, see Game.NEWBORN_WOW). Animals that
+## arrived full-grown (the demo's, a test's) are never newborn.
+func newborn() -> bool:
+	return hatched and age < Game.NEWBORN_DAYS and not dead
+
+
 ## How much guests enjoy seeing this animal.
 func wow() -> float:
-	var w := float(data["wow"]) * lerpf(0.6, 1.0, growth)
+	var f := lerpf(0.6, 1.0, growth)
+	if newborn():
+		f = maxf(f, lerpf(Game.NEWBORN_WOW, 1.0, age / Game.NEWBORN_DAYS))
+	var w := float(data["wow"]) * f
 	if sick or state == State.SLEEP:
 		w *= 0.5
 	return w

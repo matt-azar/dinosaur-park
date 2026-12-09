@@ -83,6 +83,8 @@ extends Node3D
 ##   --exercise=ID       start an exercise (scripts/exercises.gd) instead of a new park
 ##   --exercisetest      every exercise sets up, evaluates, survives a save and load, can be failed and won
 ##   --balloontest       with --demo: a party rides a Balloon Ride and comes back thrilled
+##   --history[=N]       N made-up days of park history (30), to look at the graphs with --window=park|finances
+##   --parktest          with --demo --speed=4: closing and reopening the park, the day-by-day history, newly hatched animals
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
 ##   --starttest         a new park (no --demo): Dave and Paula from the first day, the steps to opening, the entrance refused until then
 ##   --managerdemo       with --demo: a Park Headquarters and a few problems to advise on, for screenshots
@@ -1368,13 +1370,35 @@ func _slot_test() -> void:
 	check.call("old save listed", SaveSystem.head(old).get("summary", "") == plain["summary"] and not SaveSystem.read(old).is_empty())
 	menu.open(0)
 	menu.open_browser("save")
-	check.call("window lists them", menu._browser_list.get_child_count() == SaveSystem.list().size())
+	var own := SaveSystem.list().filter(func(x: Dictionary) -> bool: return not SaveSystem.is_auto(String(x["slot"]))).size()
+	check.call("window lists them", menu._browser_list.get_child_count() == own)
 	menu.close()
+	# Autosaves: written in turn over the oldest, never this park's own save,
+	# and loading one leads back to the park's save. (The test uses files of
+	# its own, so the player's autosaves are left alone.)
+	var autos := SaveSystem.auto_slots
+	SaveSystem.auto_slots = ["autotest1", "autotest2"]
+	for s in SaveSystem.auto_slots:
+		SaveSystem.delete(s)
+	SaveSystem.current = a
+	var auto_ms := Time.get_ticks_msec()
+	check.call("autosave written", SaveSystem.autosave() and SaveSystem.exists("autotest1") and not SaveSystem.exists("autotest2"))
+	auto_ms = Time.get_ticks_msec() - auto_ms
+	check.call("autosave is not the park's save", SaveSystem.current == a)
+	check.call("second autosave", SaveSystem.autosave() and SaveSystem.exists("autotest2"))
+	var auto_head := SaveSystem.head("autotest1")
+	check.call("autosave named", String(auto_head.get("name", "")) == "Autosave: Slot Test: Alpha!")
+	check.call("autosave knows its park", String(SaveSystem.read("autotest2").get("park_slot", "")) == a)
+	check.call("no new save may take an autosave's file", not SaveSystem.is_auto(SaveSystem.new_slot("autotest1")))
+	check.call("never autosaves in a test", not SaveSystem.auto_wanted())
+	for s in SaveSystem.auto_slots:
+		SaveSystem.delete(s)
+	SaveSystem.auto_slots = autos
 	for slot: String in [first, a, b, old, "slottest"]:
 		SaveSystem.delete(slot)
 	check.call("deleted", SaveSystem.list().size() == before and SaveSystem.current == "" and not SaveSystem.exists(a))
 	SaveSystem.current = was
-	print("SLOTTEST %s" % ("PASS" if fails.is_empty() else "FAIL: " + ", ".join(fails)), "  (first save named \"%s\")" % first_name)
+	print("SLOTTEST %s" % ("PASS" if fails.is_empty() else "FAIL: " + ", ".join(fails)), "  (first save named \"%s\"; an autosave took %d ms)" % [first_name, auto_ms])
 	get_tree().quit()
 
 
@@ -1560,7 +1584,7 @@ func _ready() -> void:
 	Game.pending_load = {}
 	_loaded = not save.is_empty()
 	var from := String(save.get("slot", ""))
-	if from == SaveSystem.QUICK:
+	if from == SaveSystem.QUICK or SaveSystem.is_auto(from):
 		from = String(save.get("park_slot", ""))
 	SaveSystem.current = "" if SaveSystem.HIDDEN.has(from) else from
 	# The loading screen (scripts/ui/loading_screen.gd). A staged load draws a
@@ -1772,6 +1796,10 @@ func _ready() -> void:
 	if _args.has("movetest"):
 		add_child(MoveTest.new(self))
 	# Park manager tests (scripts/manager_test.gd).
+	if _args.has("parktest"):
+		add_child(ParkTest.new(self))
+	if _args.has("history"):
+		ParkTest.fill_history(maxi(int(String(_args["history"])), 2) if int(String(_args["history"])) > 1 else 30)
 	if _args.has("starttest") or _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
 		add_child(ManagerTest.new(self, _args))
 	if _args.has("goats"):

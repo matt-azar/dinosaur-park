@@ -12,12 +12,17 @@ const DIR := "user://saves"
 const VERSION := 7
 ## Saves the automated tests write (and the copy of a park kept for testing):
 ## real files, but not offered in the menu.
-const HIDDEN: Array[String] = ["test", "mtest", "extest", "migrated", "entrancetest", "slottest"]
+const HIDDEN: Array[String] = ["test", "mtest", "extest", "migrated", "entrancetest", "slottest", "autotest1", "autotest2"]
 ## The quick save (F5 / F9): one file, always overwritten.
 const QUICK := "quick"
 ## The save this park was loaded from or last saved to ("" = never saved):
 ## the menu's one-click Save overwrites it. Set by main when a park is built.
 static var current := ""
+## Autosaves: the park is saved by itself at the end of each game day into
+## these files in turn, the oldest first (Settings.autosave; `auto_wanted`).
+## An autosave is listed and loaded like any save but is never this park's
+## own save (`current`): it carries that as `park_slot`, as a quick save does.
+static var auto_slots: Array[String] = ["auto1", "auto2", "auto3"]
 static var _heads := {}   # slot -> [modified time, head]
 
 
@@ -61,9 +66,9 @@ static func save(slot: String, name := "") -> bool:
 	var data := collect()
 	data["name"] = name
 	data["saved_at"] = int(Time.get_unix_time_from_system())
-	if slot != QUICK and not HIDDEN.has(slot):
+	if slot != QUICK and not HIDDEN.has(slot) and not is_auto(slot):
 		current = slot
-	data["park_slot"] = current   # a quick save remembers whose park it is
+	data["park_slot"] = current   # a quick save or autosave remembers whose park it is
 	var top := {"name": name, "summary": data["summary"], "saved_at": data["saved_at"], "version": VERSION}
 	var f := FileAccess.open(path(slot), FileAccess.WRITE)
 	if f == null:
@@ -72,8 +77,42 @@ static func save(slot: String, name := "") -> bool:
 	f.store_string("{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)])
 	f.close()
 	_heads.erase(slot)
-	Game.post("Park saved." if slot == QUICK or HIDDEN.has(slot) else "Park saved as \"%s\"." % name, "good")
+	if is_auto(slot):
+		Game.post("Autosaved.", "info", true)
+	else:
+		Game.post("Park saved." if slot == QUICK or HIDDEN.has(slot) else "Park saved as \"%s\"." % name, "good")
 	return true
+
+
+static func is_auto(slot: String) -> bool:
+	return auto_slots.has(slot)
+
+
+## Whether this run saves by itself: the setting, and never in a headless run,
+## a test or a screenshot (their parks are not the player's).
+static func auto_wanted() -> bool:
+	if not Settings.autosave or DisplayServer.get_name() == "headless" or Game.map == null:
+		return false
+	for arg in OS.get_cmdline_user_args():
+		var flag := arg.split("=")[0]
+		if flag.ends_with("test") or flag in ["--screenshot", "--frames", "--bench", "--loadtime"]:
+			return false
+	return true
+
+
+## Saves the park over the oldest autosave (or one not yet written). The name
+## says whose park it is and the day, so the list reads "Autosave: My park".
+static func autosave() -> bool:
+	var slot := ""
+	var oldest := INF
+	for s in auto_slots:
+		var t := float(FileAccess.get_modified_time(path(s))) if exists(s) else -1.0
+		# Files written within the same second: keep the order of the list.
+		if t < oldest:
+			oldest = t
+			slot = s
+	var own := name_of(current) if current != "" and exists(current) else "unsaved park"
+	return save(slot, "Autosave: %s" % own)
 
 
 ## Saves under a new name in a file of its own; returns its slot ("" if it failed).
@@ -110,7 +149,8 @@ static func free_name(name: String) -> String:
 		name = "My park"
 	var taken := {}
 	for h: Dictionary in list():
-		taken[String(h["name"]).to_lower()] = true
+		if not is_auto(String(h["slot"])):
+			taken[String(h["name"]).to_lower()] = true
 	var out := name
 	var k := 2
 	while taken.has(out.to_lower()):
@@ -132,7 +172,7 @@ static func new_slot(name: String) -> String:
 		base = "save"
 	var slot := base
 	var k := 2
-	while exists(slot) or slot == QUICK or HIDDEN.has(slot):
+	while exists(slot) or slot == QUICK or HIDDEN.has(slot) or is_auto(slot):
 		slot = "%s-%d" % [base, k]
 		k += 1
 	return slot

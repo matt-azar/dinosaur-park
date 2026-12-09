@@ -18,7 +18,7 @@ extends Advisor
 
 ## Days a piece of advice stays quiet after its one-click action was applied, by kind.
 const SETTLE := {"fee": 1.5, "price": 1.0, "staff": 0.5, "research": 0.25,
-	"fence": 0.25, "repair": 0.25, "dino": 0.1, "contract": 0.25}
+	"fence": 0.25, "repair": 0.25, "dino": 0.1, "contract": 0.25, "park": 0.02}
 ## Guests in need within this many metres of a place to see to it are on their way.
 const NEAR_M := 90.0
 ## Guest feedback needed before judging from it.
@@ -151,6 +151,12 @@ func _do(a: Dictionary) -> bool:
 			if d == null or not d.loose:
 				return false
 			st.request_tranq(d)
+			return true
+		"close":
+			Game.set_closed(true)
+			return true
+		"open":
+			Game.set_closed(false)
 			return true
 		"treat":
 			var d := _dino(int(a["dino"]))
@@ -320,6 +326,7 @@ func _safety(out: Array[Dictionary]) -> void:
 	for h in Game.medical.helis if Game.medical != null else []:
 		if not h.is_free() and h.task.has("target"):
 			heli_busy[h.task["target"]] = true
+	_closing(out)
 	for d in Game.dinosaurs:
 		if d.dead or d.carried:
 			continue
@@ -394,6 +401,29 @@ func _safety(out: Array[Dictionary]) -> void:
 				broken_b.size(), " is" if broken_b.size() == 1 else "s are", broken_b[0].display_name(), "it" if broken_b.size() == 1 else "them",
 				"it" if broken_b.size() == 1 else "them", _money_text(cost)],
 			{"do": "contract", "label": "Call contractors (%s)" % _money_text(cost)}, _show(broken_b[0].origin, _tool("maintenance")))
+
+
+## Closing the park while a dangerous animal is among the guests, and opening
+## it again once every animal is back behind a fence.
+func _closing(out: Array[Dictionary]) -> void:
+	if not Advisor.park_open():
+		return
+	var danger: Dinosaur = null
+	var any_loose := false
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or not d.loose or d.state == Dinosaur.State.SLEEP:
+			continue
+		any_loose = true
+		if (d.is_carnivore() or d.needs_high_fence()) and (danger == null or float(d.data["wow"]) > float(danger.data["wow"])):
+			danger = d
+	if not Game.closed and danger != null and Game.day_visitors() > 0:
+		_add(out, "close:park", "park", 3, 9.5, "Close the park",
+			"%s is loose with %d guests in the park. Close it: nobody else is let in and the day guests make for the gate, out of harm's way. It costs the rest of today's tickets, and those sent home early think a little less of the park." % [danger.display_name, Game.day_visitors()],
+			{"do": "close", "label": "Close the park"}, _show(danger.cell(), [], "park"))
+	elif Game.closed and not any_loose:
+		_add(out, "open:park", "park", 2, 9.0, "Reopen the park",
+			"The park is closed and every animal is behind a fence. Each hour closed is tickets not sold.",
+			{"do": "open", "label": "Reopen the park"}, _show(ParkMap.NO_CELL, [], "park"))
 
 
 func _first_number(ds: Array[Dinosaur]) -> int:

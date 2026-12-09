@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 		_crowd_t = 2.0
 		Game.crowding = float(Game.visitors.size()) / maxf(8.0, map.visitor_graph.get_point_count())
 		count_crowds()
-	if not entrance_open():
+	if not entrance_open() or Game.closed:
 		return
 	var r := report()
 	# The rate is in guests per second; a party comes in once it has built up
@@ -213,7 +213,9 @@ static func report() -> Dictionary:
 			var bits: Array[String] = []
 			if card != null and absf(card.draw() - 1.0) >= 0.05:
 				bits.append("exhibit %.1f / 10" % card.mark)
-			if d.growth < 1.0:
+			if d.newborn():
+				bits.append("newly hatched: a crowd-puller")
+			elif d.growth < 1.0:
 				bits.append("juvenile")
 			if d.sick:
 				bits.append("sick")

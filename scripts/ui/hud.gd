@@ -828,6 +828,21 @@ func _fill_window() -> void:
 
 
 func _fill_park(body: VBoxContainer) -> void:
+	if Advisor.park_open():
+		var gate := HBoxContainer.new()
+		body.add_child(gate)
+		var state := _label(gate, "The park is closed" if Game.closed else "The park is open")
+		state.modulate = WARN if Game.closed else GOOD
+		state.custom_minimum_size = Vector2(190, 0)
+		if Game.closed:
+			_button(gate, "Reopen the park", func() -> void:
+				Game.set_closed(false)
+				_fill_window(), "Let guests in again.")
+		else:
+			_button(gate, "Close the park", func() -> void:
+				Game.set_closed(true)
+				_fill_window(), "Nobody else is let in and the day guests make for the gate (resort guests stay). For emergencies: it costs the rest of the day's tickets, and guests sent home early think less of the park.")
+		_text(body, "")
 	var row := HBoxContainer.new()
 	body.add_child(row)
 	_label(row, "Ticket price").custom_minimum_size = Vector2(120, 0)
@@ -842,6 +857,12 @@ func _fill_park(body: VBoxContainer) -> void:
 		Game.entrance_fee = mini(FEE_MAX, Game.entrance_fee + FEE_STEP)
 		_fill_window(), "Raise the ticket price. Guests judge it against how much they enjoyed the park.")
 	_text(body, "Guests think about $%d is fair. Higher prices bring fewer guests and worse value ratings." % int(Game.FEE_ANCHOR), DIM)
+	_text(body, "")
+	_text(body, "Guests and rating, day by day", ACCENT)
+	var graph := Graph.new()
+	graph.setup(Game.history, [["guests", "Most guests at once", ACCENT, "%d", 20.0], ["rating", "Rating", GOOD, "%.1f", 5.0]])
+	body.add_child(graph)
+	_text(body, "The left scale is guests, the right is stars. A tick along the bottom marks a day the ticket price changed. Point at a day for its figures.", DIM)
 	_text(body, "")
 	_text(body, "Prices (each applies to every building of that type, including ones you build later):", DIM)
 	for key: String in Game.BUILDINGS:
@@ -1496,6 +1517,12 @@ func _fill_finances(body: VBoxContainer) -> void:
 	_text(body, "")
 	_text(body, "Yesterday's operating profit (income minus running costs): $%s" % thousands(Game.last_profit), GOOD if Game.last_profit >= 0 else BAD)
 	_text(body, "Upkeep and salaries are charged at the end of each day.", DIM)
+	_text(body, "")
+	_text(body, "Profit and money, day by day", ACCENT)
+	var graph := Graph.new()
+	graph.setup(Game.history, [["profit", "Operating profit", GOOD, "$", 1000.0], ["money", "Money at the day's end", ACCENT, "$", 1000.0]])
+	body.add_child(graph)
+	_text(body, "The left scale is the day's operating profit, the right is money in hand. Point at a day for its figures.", DIM)
 	_fill_building_table(body)
 
 
@@ -1602,8 +1629,8 @@ func _fill_dinos(body: VBoxContainer) -> void:
 	for d in Game.dinosaurs:
 		var problems := d.problems()
 		var text := "%s  -  %s" % [d.display_name, d.state_name()]
-		if d.growth < 1.0 and not d.dead:
-			text += "  (juvenile)"
+		if (d.growth < 1.0 or d.newborn()) and not d.dead:
+			text += "  (newly hatched: a crowd-puller)" if d.newborn() else "  (juvenile)"
 		if not problems.is_empty():
 			text += "  -  " + ", ".join(problems)
 		var pick := func() -> void:
@@ -1823,7 +1850,7 @@ func _process(delta: float) -> void:
 	var minutes := int(Game.day_time * 16.0 * 60.0) + 6 * 60
 	_clock.text = "Day %d  %02d:%02d  %s" % [Game.day, minutes / 60, minutes % 60, Game.events.weather_name()]
 	_clock.modulate = WARN if Game.events.is_stormy() else Color.WHITE
-	_guests.text = "Guests %d" % Game.visitors.size()
+	_guests.text = "Guests %d%s" % [Game.visitors.size(), "  (closed)" if Game.closed else ""]
 	_rating.text = "Rating %.1f" % Game.rating if Game.has_rating() else "Rating -"
 	_rating.modulate = Color.WHITE if not Game.has_rating() else (GOOD if Game.rating >= 3.5 else (WARN if Game.rating >= 2.0 else BAD))
 	_fps.visible = Settings.show_stats
@@ -1906,6 +1933,9 @@ func guests_tooltip() -> String:
 	lines.append("Day guests your dinosaurs draw at once: about %d" % int(r["cap"]))
 	if not ParkSim.entrance_open():
 		lines.append("No guests can arrive: build the park entrance first.")
+		return "\n".join(lines)
+	if Game.closed:
+		lines.append("The park is closed: nobody is arriving.")
 		return "\n".join(lines)
 	var per_day := float(r["rate"]) * Game.DAY_LENGTH
 	lines.append("Arriving: about %d per day (each pays the $%d ticket)" % [roundi(per_day), Game.entrance_fee])

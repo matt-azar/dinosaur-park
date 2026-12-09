@@ -508,6 +508,7 @@ const THOUGHTS := {
 	"food": ["Enjoyed the food", true],
 	"souvenir": ["Bought a nice souvenir", true],
 	"value": ["Great value for the ticket price", true],
+	"sent_home": ["The park closed early and we were sent home", false],
 	"few_dinos": ["Hardly saw any dinosaurs", false],
 	"hidden_dino": ["Could hardly see the dinosaurs for the trees", false],
 	"unhappy_dino": ["One of the dinosaurs looked miserable in its pen", false],
@@ -579,6 +580,11 @@ const NO_HELP_PENALTY := 0.3       # taken ill and nobody came in time
 const NO_MEDIC_PENALTY := 0.05     # saw that happen to someone else
 const OWNER_HAPPINESS := 0.05      # talked to the park owner (walk mode)
 const STORM_PENALTY := 0.08
+const CLOSED_PENALTY := 0.05     # sent home early because the park was closed (Value)
+## A newly hatched animal is the talk of the mainland: it counts NEWBORN_WOW
+## times an adult at first, easing to the usual by NEWBORN_DAYS (Dinosaur.wow).
+const NEWBORN_WOW := 1.5
+const NEWBORN_DAYS := 2.0
 const CROWD_PENALTY := 0.08
 const CROWD_START := 2.5          # guests per path tile before anyone minds
 const LITTER_PENALTY := 0.12
@@ -616,6 +622,19 @@ var crowding := 0.0          # guests per path tile
 var finance_today := {}      # category -> signed amount
 var finance_yesterday := {}
 var last_profit := 0
+## The park is closed for now (the player's switch in Park & Tickets, or Dave's
+## advice when a dangerous animal is loose): nobody comes in, and day guests
+## make for the gate (Visitor: thought "sent_home"). Resort guests stay.
+var closed := false
+## One row per finished day, oldest first, the last HISTORY_DAYS: {"day",
+## "rating" (the day's mean, -1 with no guests), "guests" (most at once),
+## "profit" (operating), "money", "fee"}. The graphs in the Park & Tickets
+## and Finances windows (Hud.Graph) are drawn from it.
+var history: Array[Dictionary] = []
+const HISTORY_DAYS := 60
+var peak_today := 0
+var _rating_sum := 0.0
+var _rating_time := 0.0
 ## The day length of the save being loaded (older saves: OLD_DAY_LENGTH). State
 ## kept as a moment in days (grass, garden care) is moved by `day_rescale`.
 var loaded_day_length := DAY_LENGTH
@@ -716,6 +735,11 @@ func reset() -> void:
 	finance_today = {}
 	finance_yesterday = {}
 	last_profit = 0
+	closed = false
+	history.clear()
+	peak_today = 0
+	_rating_sum = 0.0
+	_rating_time = 0.0
 	feedback.clear()
 	tool_hint = ""
 	dinosaurs.clear()
@@ -735,6 +759,7 @@ func to_dict() -> Dictionary:
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
 		"prices": type_prices, "price_days": price_days, "day_length": DAY_LENGTH,
+		"closed": closed, "history": history, "peak_today": peak_today,
 	}
 
 
@@ -749,6 +774,11 @@ func from_dict(d: Dictionary) -> void:
 	finance_today = d.get("finance_today", {})
 	finance_yesterday = d.get("finance_yesterday", {})
 	last_profit = int(d.get("last_profit", 0))
+	closed = bool(d.get("closed", false))
+	peak_today = int(d.get("peak_today", 0))
+	history.clear()
+	for row: Dictionary in d.get("history", []):
+		history.append(row)
 	feedback.clear()
 	for f: Dictionary in d.get("feedback", []):
 		feedback.append(f)
@@ -769,6 +799,10 @@ func _process(delta: float) -> void:
 	if speed <= 0.0:
 		return
 	day_time += delta * speed / DAY_LENGTH
+	peak_today = maxi(peak_today, visitors.size())
+	if has_rating():
+		_rating_sum += rating * delta * speed
+		_rating_time += delta * speed
 	if day_time >= 1.0:
 		day_time -= 1.0
 		day += 1
@@ -864,9 +898,31 @@ func _end_of_day() -> void:
 		b.close_day()
 	finance_yesterday = finance_today
 	finance_today = {}
+	history.append({"day": day - 1, "rating": _rating_sum / _rating_time if _rating_time > 0.0 else -1.0,
+		"guests": peak_today, "profit": last_profit, "money": money, "fee": entrance_fee})
+	while history.size() > HISTORY_DAYS:
+		history.pop_front()
+	peak_today = visitors.size()
+	_rating_sum = 0.0
+	_rating_time = 0.0
 	if money < 0:
 		post("The park is in debt!", "alert")
 	day_started.emit(day)
+	if SaveSystem.auto_wanted():
+		SaveSystem.autosave()
+
+
+## Closes the park to new guests and sends the day guests home, or opens it
+## again. Closing costs the day's remaining ticket sales and a little of the
+## rating of those sent home early; it is for when staying open would cost more.
+func set_closed(on: bool) -> void:
+	if closed == on:
+		return
+	closed = on
+	if on:
+		post("The park is closed. No new guests are let in, and the day guests are making for the gate. Guests staying at a resort remain.", "warn")
+	else:
+		post("The park is open again.", "good")
 
 
 # --- Messages and selection --------------------------------------------------
@@ -1085,6 +1141,8 @@ func rating_advice() -> Array:
 		if not pricey.is_empty():
 			text += "Complaints: %s. Prices are set in the Park panel." % "; ".join(pricey)
 		out.append([lost, text.strip_edges()])
+	if int(pct.call("sent_home")) >= 5:
+		out.append([CLOSED_PENALTY * 5.0 * float(said.get("sent_home", 0.0)), "Value: %d%% of guests were sent home early when the park closed, and felt they had not had their money's worth. Close the park only when staying open would be worse (a dangerous animal loose among the guests), and reopen as soon as it is safe." % pct.call("sent_home")])
 	lost = -float(parts["Safety"]) * 5.0
 	if lost > 0.1:
 		var bits: Array[String] = []
