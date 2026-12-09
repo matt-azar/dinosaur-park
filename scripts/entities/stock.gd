@@ -19,7 +19,7 @@ const KINDS := {
 		"litter": [1, 2],
 		"spread": 9.0,        # metres from the herd's middle it is content to be
 		"split": 16,          # a herd this big parts in two (Matt, 2026-12-09)
-		"life": [12.0, 18.0],  # days in the park it lives, if nothing kills it first
+		"life": [24.0, 36.0],  # days in the park it lives, if nothing kills it first
 		"alarm": 18.0,        # metres at which a hunt sets it running
 		"hill": 1.0,          # new ground: goats climb, pigs keep to the hollows
 		"eat": 0.75,          # pasture it takes for a full stomach (1 = all a patch grows)
@@ -33,7 +33,7 @@ const KINDS := {
 		"litter": [2, 4],
 		"spread": 5.5,
 		"split": 10,
-		"life": [10.0, 15.0],
+		"life": [20.0, 30.0],
 		"alarm": 12.0,
 		"hill": -1.0,
 		"eat": 1.1,
@@ -41,6 +41,10 @@ const KINDS := {
 	},
 }
 const SPOIL_DAYS := 0.5       # how long a carcass lies
+const VULTURE_WAIT := 8.0     # game-seconds a carcass lies alone before the vultures are down
+const VULTURE_RATE := 1.5     # kg of it they take a game-second
+const SCAVENGE_FROM := 0.3    # hunger at which a pig makes for a goat's carcass
+const SCAVENGE_KG := 8.0      # meat that fills a pig
 const YOUNG_SIZE := 0.45      # a newborn's size beside an adult's
 const HUNGER_DAYS := 1.5      # an empty stomach after this long without grazing
 const THIRST_DAYS := 1.0      # and parched after this long without water
@@ -71,6 +75,10 @@ var growth := 1.0             # 0 newborn .. 1 adult
 var feeder: Building          # the feeder that let it out, while that stands
 var mother: Stock
 var dead := false
+var lonely := false           # a carcass in the wild with nothing alive near it (`Livestock` says)
+var vulture_t := 0.0          # game-seconds the vultures have had it to themselves
+var _carrion: Stock           # the carcass a pig is eating of
+var _carrion_t := 0.0
 var health := 1.0
 var meat := 45.0
 var cause := ""               # what killed it
@@ -165,6 +173,7 @@ func state_name() -> String:
 		"water": return "Going to water"
 		"drink": return "Drinking"
 		"forage": return "Looking for better grazing"
+		"scavenge": return "Eating a carcass"
 	if hunger >= 1.0:
 		return "Starving"
 	if thirst >= 1.0:
@@ -233,6 +242,13 @@ func remove() -> void:
 func step(dt: float) -> void:
 	if dead:
 		_dead_time += dt
+		# Vultures come down on one left alone in the wild and strip it.
+		if lonely:
+			vulture_t += dt
+			if vulture_t > VULTURE_WAIT:
+				meat -= VULTURE_RATE * dt
+		else:
+			vulture_t = 0.0
 		if meat <= 0.05 or _dead_time > Game.DAY_LENGTH * SPOIL_DAYS:
 			remove()
 		return
@@ -398,6 +414,37 @@ func _decide(dt: float) -> void:
 			if lead == self:
 				_anchor = bank
 			return
+	# A hungry pig eats of a goat's carcass in sight (Matt, 2026-12-09).
+	if kind == "pig" and mother == null and _hold <= 0.0 and (hunger > SCAVENGE_FROM or state == "scavenge"):
+		if _carrion != null and (not is_instance_valid(_carrion) or _carrion.meat <= 0.05 or _carrion.is_queued_for_deletion()):
+			_carrion = null
+		if _carrion == null:
+			_carrion_t -= dt
+			if _carrion_t <= 0.0:
+				_carrion_t = 2.0
+				_carrion = stock.carrion(self)
+		if _carrion != null:
+			state = "scavenge"
+			if position.distance_to(_carrion.position) < 2.0:
+				_goal = Vector3.INF
+				_route.clear()
+				head_down = true
+				var kg := minf(_carrion.meat, minf(hunger, days / MEAL_DAYS) * SCAVENGE_KG)
+				_carrion.meat -= kg
+				hunger = maxf(0.0, hunger - kg / SCAVENGE_KG)
+				if hunger <= 0.05:
+					_carrion = null
+					state = "graze"
+					_wait = 2.0
+				return
+			var side := float(number) * 2.4
+			if _goal != Vector3.INF and _goal.distance_to(_carrion.position) < 2.0:
+				return
+			if _head_for(_carrion.position + Vector3(sin(side), 0, cos(side)) * 1.1, hunger > 0.8) or _head_for(_carrion.position, hunger > 0.8):
+				return
+			_carrion = null
+		if state == "scavenge":
+			state = "graze"
 	if _hold > 0.0:
 		pass
 	elif herd <= 1 and band != 0:

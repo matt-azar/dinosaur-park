@@ -954,6 +954,28 @@ func _check_wild(feeder: Building, ground: Vector2i) -> void:
 		for v in rangers:
 			v._finish()
 		staff.manual_tranq.clear()
+	for a in stock.animals.duplicate():
+		a.remove()
+	# Carcasses (Matt, 2026-12-09): a hungry pig eats of a goat's, and
+	# vultures strip one left alone in the wild, never with a live animal by it.
+	var body := stock.release(feeder, ground, "goat")
+	body._perish("shot")
+	var hog := stock.release(feeder, ground + Vector2i(4, 0), "pig")
+	hog.life = 99.0
+	hog.hunger = 0.9
+	var meat0 := body.meat
+	_run_stock(20.0)
+	_check(hog.state == "scavenge" and body.meat < meat0 and hog.hunger < 0.9 and not body.lonely and body.vulture_t == 0.0,
+		"a hungry pig eats of a goat's carcass, and no vultures come while it is there (%s, %.1f kg gone, hunger %.2f)" % [hog.state, meat0 - body.meat, hog.hunger])
+	hog.remove()
+	var meat1 := body.meat
+	_run_stock(Stock.VULTURE_WAIT + 12.0)
+	_check(body.lonely and body.meat < meat1 - 8.0, "vultures strip a carcass left alone in the wild (%.0f kg in 12 s)" % (meat1 - body.meat))
+	var gone := 0.0
+	while is_instance_valid(body) and not body.is_queued_for_deletion() and gone < 120.0:
+		_run_stock(2.0)
+		gone += 2.0
+	_check(gone < 60.0, "and it is gone within a minute (%.0f s more)" % gone)
 	print("STOCKTEST wild: rebate $%d of $%d, caught in %.0f s" % [off, kitchens, took])
 	for a in stock.animals.duplicate():
 		a.remove()

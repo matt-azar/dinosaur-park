@@ -100,7 +100,7 @@ extends Node3D
 ##   --ask=QUESTION      (with --load=SLOT or --demo) prints the manager's answer to a typed question
 ##   --daytime=T         start at time of day T (0 = 06:00 .. 1 = 22:00), to look at the light (with --speed=0 it stays)
 ##   --stockrun=DAYS[,GOATS,PIGS]  with --demo: a wild herd left alone that long; a STOCKRUN line a day, then quits
-##   --goats[=poses]     with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
+##   --goats[=poses|vultures]    with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
@@ -2029,7 +2029,19 @@ func _ready() -> void:
 							g.growth = 0.0 if i == 4 else 1.0
 							if i == 5:
 								g.take_damage(1000.0, null)
-					break
+				elif String(_args["goats"]) == "vultures":
+					# With --speed=0: two carcasses in the open, vultures on one and coming down on the other.
+					for g in Game.livestock.animals.duplicate():
+						g.remove()
+					for i in 2:
+						var c := LANDING + Vector2i(23 - i * 4, 8)
+						var g := Game.livestock.release(b, c, Livestock.KINDS[i])
+						g.take_damage(1000.0, null)
+						g.lonely = true
+						g.vulture_t = 30.0 if i == 0 else 4.0
+					Game.livestock._rebuild_grid()
+					print("VULTURES at cell %s" % str(LANDING + Vector2i(21, 8)))
+				break
 	if _args.has("dinotest"):
 		add_child(DinoRoutineTest.new())
 	if _args.has("containtest"):

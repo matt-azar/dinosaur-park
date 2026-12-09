@@ -164,11 +164,10 @@ func _update_fountains(dt: float) -> void:
 
 # --- Birds -------------------------------------------------------------------
 
-func _make_birds() -> void:
+## The bird everything that flies here is drawn with: a slim body and two
+## wings whose tips (alpha 0) the shader flaps.
+static func bird_mesh(body := Color(0.35, 0.32, 0.3, 1.0), wing := Color(0.45, 0.42, 0.4, 0.0)) -> ArrayMesh:
 	var mb := MeshBuilder.new()
-	var body := Color(0.35, 0.32, 0.3, 1.0)
-	var wing := Color(0.45, 0.42, 0.4, 0.0)   # alpha 0 marks flapping wing tips
-	# Body: a slim diamond; wings: two triangles whose tips (alpha 0) flap.
 	mb.tri(Vector3(0, 0, 0.5), Vector3(0.12, 0, 0), Vector3(0, 0, -0.45), body, Vector3.UP)
 	mb.tri(Vector3(0, 0, 0.5), Vector3(-0.12, 0, 0), Vector3(0, 0, -0.45), body, Vector3.UP)
 	var m := mb.commit()
@@ -188,6 +187,11 @@ func _make_birds() -> void:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	m.surface_set_material(0, Looks.birds())
 	m.surface_set_material(1, Looks.birds())
+	return m
+
+
+func _make_birds() -> void:
+	var m := bird_mesh()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = m

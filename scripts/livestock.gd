@@ -23,13 +23,15 @@ const FAR_SLICES := 10        # animals out of sight take their half-second step
 const SHOW_REACH := 150.0
 const CLOSE_REACH := 60.0      # metres within which an animal is moved every frame
 const BUCKET := 16.0          # metres: the grid animals find each other by
+const VULTURE_CLEAR := 12.0   # metres: nothing alive this near a carcass, or no vultures
+const VULTURES := 5           # birds drawn at one
 const KINDS: Array[String] = ["goat", "pig"]
 const STOCK_DAYS := 2.0       # days of meat an exhibit's feeders keep on the hoof
 const STOCK_LEAST := 6        # animals they keep at least, whatever lives there
 const STOCK_FLOOR := 3        # and the least a small exhibit's limit can be
 const GRASS_SHARE := 0.75     # of the animals the exhibit's grass could feed
 const PATCH := 4              # cells: a patch of pasture is this many square (8 m)
-const REGROW_DAYS := 2.0      # days for an eaten-off patch to grow back
+const REGROW_DAYS := 12.0     # days for an eaten-off patch to grow back
 
 var animals: Array[Stock] = []
 var rng := RandomNumberGenerator.new()
@@ -63,6 +65,8 @@ var _pasture := {}            # block (PATCH cells square) -> Vector2(grass left
 var coarse := true            # tests turn this off to see every animal move every step
 var _turn := 0
 var _paused := {}             # feeder instance id -> true while it holds back by itself
+var _carcasses: Array[Stock] = []   # the dead lying about, as of the last second
+var _vultures: MultiMeshInstance3D
 var _sets := {}               # kind -> MultiMeshInstance3D
 
 
@@ -89,6 +93,16 @@ func _ready() -> void:
 		mmi.custom_aabb = AABB(Vector3(-4000, -200, -4000), Vector3(8000, 600, 8000))
 		add_child(mmi)
 		_sets[k] = mmi
+	var vm := MultiMesh.new()
+	vm.transform_format = MultiMesh.TRANSFORM_3D
+	vm.mesh = Effects.bird_mesh(Color(0.13, 0.11, 0.1, 1.0), Color(0.2, 0.17, 0.15, 0.0))
+	vm.instance_count = VULTURES * 40
+	vm.visible_instance_count = 0
+	_vultures = MultiMeshInstance3D.new()
+	_vultures.multimesh = vm
+	_vultures.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_vultures.custom_aabb = AABB(Vector3(-4000, -200, -4000), Vector3(8000, 600, 8000))
+	add_child(_vultures)
 
 
 static func per_day() -> float:
@@ -340,6 +354,7 @@ func _step(dt: float) -> void:
 	if _grid_t <= 0.0:
 		_grid_t = 1.0
 		_rebuild_grid()
+		_watch_carcasses()
 	# The herds half a second after the grid, so the two never share a frame.
 	_band_t -= dt
 	if _band_t <= 0.0:
@@ -553,8 +568,11 @@ func _rebuild_grid() -> void:
 	_grid.clear()
 	_wild.clear()
 	wild_count = 0
+	_carcasses.clear()
 	for a in animals:
 		if a.dead:
+			if not a.is_queued_for_deletion():
+				_carcasses.append(a)
 			continue
 		var key := Vector3i(KINDS.find(a.kind), floori(a.position.x / BUCKET), floori(a.position.z / BUCKET))
 		if not _grid.has(key):
@@ -566,6 +584,50 @@ func _rebuild_grid() -> void:
 			if not _wild.has(wkey):
 				_wild[wkey] = []
 			(_wild[wkey] as Array).append(a)
+
+
+## Vultures (Matt, 2026-12-09) come to a carcass in the wild only while no
+## living animal, livestock or dinosaur, is within `VULTURE_CLEAR` of it.
+func _watch_carcasses() -> void:
+	for a in _carcasses:
+		a.lonely = _left_alone(a)
+
+
+func _left_alone(a: Stock) -> bool:
+	if a.region < 0 or Game.map.is_exhibit(a.region):
+		return false
+	var r := VULTURE_CLEAR
+	var x0 := floori((a.position.x - r) / BUCKET)
+	var x1 := floori((a.position.x + r) / BUCKET)
+	var z0 := floori((a.position.z - r) / BUCKET)
+	var z1 := floori((a.position.z + r) / BUCKET)
+	for k in KINDS.size():
+		for bx in range(x0, x1 + 1):
+			for bz in range(z0, z1 + 1):
+				var cell: Variant = _grid.get(Vector3i(k, bx, bz))
+				if cell == null:
+					continue
+				for o: Stock in cell:
+					if is_instance_valid(o) and not o.dead and o.position.distance_squared_to(a.position) < r * r:
+						return false
+	for d: Dinosaur in Game.dinosaurs:
+		if not d.dead and d.position.distance_squared_to(a.position) < r * r:
+			return false
+	return true
+
+
+## The nearest goat's carcass with meat on it that pig `a` can see and reach.
+func carrion(a: Stock) -> Stock:
+	var best: Stock = null
+	var best_d := Stock.SENSE * Stock.SENSE
+	for c in _carcasses:
+		if c.kind != "goat" or c.meat <= 0.05 or c.region != a.region or not is_instance_valid(c):
+			continue
+		var dist := c.position.distance_squared_to(a.position)
+		if dist < best_d:
+			best_d = dist
+			best = c
+	return best
 
 
 ## Herds (Matt, 2026-12-09: a herd that gets too big parts in two). Every
@@ -828,6 +890,31 @@ func _draw(step: float) -> void:
 	for k in KINDS:
 		if _sets.has(k):
 			(_sets[k].multimesh as MultiMesh).visible_instance_count = used[k]
+	# Vultures: circling down over a carcass left alone, then on it and about it.
+	var vm := _vultures.multimesh
+	var n := 0
+	for a in _carcasses:
+		if a.vulture_t <= 0.0 or n + VULTURES > vm.instance_count or not is_instance_valid(a):
+			continue
+		if a.position.distance_squared_to(eye) > SHOW_REACH * SHOW_REACH:
+			continue
+		var down := clampf(a.vulture_t / Stock.VULTURE_WAIT, 0.0, 1.0)
+		for j in VULTURES:
+			var turn := clock * (0.5 + 0.07 * j) + j * TAU / VULTURES + a.number
+			var at := a.position
+			var basis: Basis
+			if j < 3 and down >= 1.0:
+				# Down and feeding: reared up at its side, wings going.
+				var side := j * TAU / 3.0 + a.number
+				at += Vector3(sin(side), 0.0, cos(side)) * 0.9 + Vector3(0, 0.35, 0)
+				basis = Basis(Vector3.UP, side + PI) * Basis(Vector3.RIGHT, -0.9)
+			else:
+				var rad := lerpf(9.0, 4.0, down) + j * 0.6
+				at += Vector3(cos(turn) * rad, lerpf(16.0, 3.0 + j, down), sin(turn) * rad)
+				basis = Basis.looking_at(-Vector3(-sin(turn), 0, cos(turn)), Vector3.UP)
+			vm.set_instance_transform(n, Transform3D(basis.scaled(Vector3.ONE * 1.3), at))
+			n += 1
+	vm.visible_instance_count = n
 
 
 func to_dict() -> Dictionary:
