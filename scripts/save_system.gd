@@ -45,7 +45,7 @@ static func collect() -> Dictionary:
 		dinos.append(d.to_dict())
 	return {
 		"version": VERSION,
-		"summary": "Day %d, $%s, %d dinosaurs" % [Game.day, Hud.thousands(Game.money), Game.alive_dinosaurs()],
+		"summary": ("Nature reserve, day %d, %d dinosaurs" % [Game.day, Game.alive_dinosaurs()]) if Game.reserve else "Day %d, $%s, %d dinosaurs" % [Game.day, Hud.thousands(Game.money), Game.alive_dinosaurs()],
 		"cells": Game.terrain.n,
 		"terrain": Marshalls.raw_to_base64(Game.terrain.heights.to_byte_array()),
 		"map": Game.map.to_dict(),
@@ -56,6 +56,7 @@ static func collect() -> Dictionary:
 		"events": Game.events.to_dict(),
 		"staff": Game.staff.to_dict(),
 		"livestock": Game.livestock.to_dict() if Game.livestock != null else {},
+		"wildlife": Game.wildlife.to_dict() if Game.wildlife != null else {},
 		"manager": Game.manager.to_dict(),
 		"paleo": Game.paleo.to_dict(),
 		"exercise": Game.exercise.to_dict() if Game.exercise != null else {},

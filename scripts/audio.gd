@@ -780,7 +780,7 @@ func _dino_calls() -> void:
 			continue
 		var kind := ""
 		if d.state != was:
-			if d.state == Dinosaur.State.RAMPAGE:
+			if d.state == Dinosaur.State.RAMPAGE or d.state == Dinosaur.State.FIGHT:
 				kind = "rage"
 			elif d.state == Dinosaur.State.FLEE or d.state == Dinosaur.State.HUNT:
 				kind = "alarm"

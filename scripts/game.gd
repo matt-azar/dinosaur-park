@@ -638,6 +638,11 @@ var meat_rebate := 0         # taken off yesterday's restaurant upkeep for lives
 ## advice when a dangerous animal is loose): nobody comes in, and day guests
 ## make for the gate (Visitor: thought "sent_home"). Resort guests stay.
 var closed := false
+## A nature reserve (Matt, 2026-12-09): no park, no guests, no money. The
+## island belongs to the animals (scripts/wildlife.gd, `Game.wildlife`): the
+## player shapes the ground, releases dinosaurs and livestock and watches.
+## Chosen with the new park (`pending_reserve`), saved.
+var reserve := false
 ## One row per finished day, oldest first, the last HISTORY_DAYS: {"day",
 ## "rating" (the day's mean, -1 with no guests), "guests" (most at once),
 ## "profit" (operating), "money", "fee"}. The graphs in the Park & Tickets
@@ -690,6 +695,9 @@ var test_state := {}
 ## load (survives reset()), and the one being played (null in a free park).
 var pending_exercise := ""
 var exercise: Exercises = null
+## The next new park is a nature reserve (the title's New park choice). Survives reset().
+var pending_reserve := false
+var wildlife: Wildlife
 
 var _speed_before_pause := 1.0
 var _dino_counter := 0
@@ -749,6 +757,7 @@ func reset() -> void:
 	finance_yesterday = {}
 	last_profit = 0
 	closed = false
+	reserve = false
 	history.clear()
 	peak_today = 0
 	_rating_sum = 0.0
@@ -772,7 +781,7 @@ func to_dict() -> Dictionary:
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
 		"prices": type_prices, "price_days": price_days, "day_length": DAY_LENGTH,
-		"closed": closed, "history": history, "peak_today": peak_today,
+		"closed": closed, "history": history, "peak_today": peak_today, "reserve": reserve,
 	}
 
 
@@ -788,6 +797,7 @@ func from_dict(d: Dictionary) -> void:
 	finance_yesterday = d.get("finance_yesterday", {})
 	last_profit = int(d.get("last_profit", 0))
 	closed = bool(d.get("closed", false))
+	reserve = bool(d.get("reserve", false))
 	peak_today = int(d.get("peak_today", 0))
 	history.clear()
 	for row: Dictionary in d.get("history", []):
@@ -851,6 +861,8 @@ func toggle_pause() -> void:
 # --- Money -------------------------------------------------------------------
 
 func spend(amount: int, category := "Construction", quiet := false) -> bool:
+	if reserve:
+		return true   # a reserve has no money: everything is free
 	if amount > money:
 		var now := Time.get_ticks_msec() / 1000.0
 		if not quiet or now - _no_money_warned_at > 3.0:
@@ -863,11 +875,15 @@ func spend(amount: int, category := "Construction", quiet := false) -> bool:
 
 ## Takes money even if that puts the park in debt (upkeep, compensation).
 func charge(amount: int, category: String) -> void:
+	if reserve:
+		return
 	money -= amount
 	finance_today[category] = int(finance_today.get(category, 0)) - amount
 
 
 func earn(amount: int, category := "Other") -> void:
+	if reserve:
+		return
 	money += amount
 	finance_today[category] = int(finance_today.get(category, 0)) + amount
 
@@ -907,6 +923,12 @@ func kitchen_rebate() -> int:
 
 
 func _end_of_day() -> void:
+	if reserve:
+		# No books to close: the day's count of animals is Wildlife's.
+		day_started.emit(day)
+		if SaveSystem.auto_wanted():
+			SaveSystem.autosave()
+		return
 	var upkeep := alive_dinosaurs() * DINO_UPKEEP
 	var salaries := 0
 	for b in buildings:

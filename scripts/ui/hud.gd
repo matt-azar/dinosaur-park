@@ -23,6 +23,7 @@ var _money: Button
 var _clock: Label
 var _guests: Button
 var _rating: Button
+var _wild: Button            # a nature reserve's count of dinosaurs, in place of money
 var _fps: Label
 var _speed_buttons: Array[Button] = []
 var _dock: Dictionary = {}          # window kind -> IconButton
@@ -101,7 +102,7 @@ const TOAST_TIME := 5.0
 var _toasts: Array[String] = []
 var _toast: PanelContainer = null
 var _toast_t := 0.0
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements"}
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements", "reserve": "Nature Reserve"}
 
 
 func _ready() -> void:
@@ -338,6 +339,12 @@ func _build_status(root: Control) -> void:
 	_clock.mouse_filter = Control.MOUSE_FILTER_STOP
 	_guests = _button(row, "", func() -> void: _toggle_window("park"), "")
 	_rating = _button(row, "", func() -> void: _toggle_window("feedback"), "Park rating. Click to see why guests rate the park the way they do.")
+	if Game.reserve:
+		# No money, guests or rating in a reserve: the animals are the count.
+		_money.visible = false
+		_guests.visible = false
+		_rating.visible = false
+		_wild = _button(row, "", func() -> void: _toggle_window("reserve"), "The animals on the island. Click for each species, births and deaths.")
 
 
 # --- Management dock (left) -------------------------------------------------
@@ -368,6 +375,12 @@ func _build_dock(root: Control) -> void:
 		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (N). A badge counts new important advice."],
 		["awards", "Achievements", "What you have achieved as a park owner. These are yours whatever park you play, and the last one is a secret."],
 	]
+	if Game.reserve:
+		entries = [
+			["reserve", "Reserve", "Every species on the island: how many, how they are made up, births and deaths, and how the numbers have gone."],
+			["dinos", "Dinosaurs", "Every dinosaur and how it is doing."],
+			["notices", "Notifications", "What has happened on the island, newest first."],
+		]
 	for e: Array in entries:
 		var kind: String = e[0]
 		var b := IconButton.new("", e[2])
@@ -411,6 +424,8 @@ func _build_speed(root: Control) -> void:
 
 ## [label, [[item label, tool, arg, cost, tooltip], ...]] per category.
 func _make_categories() -> Array:
+	if Game.reserve:
+		return _reserve_categories()
 	# Buildings sorted into small groups (no flyout over seven items), by kind.
 	var amen_b: Array = []
 	var attr_b: Array = []
@@ -459,6 +474,38 @@ func _make_categories() -> Array:
 		["Operations", ops_b],
 		["Staff", staff_b],
 		["Bulldoze", [["Bulldoze", "bulldoze", "", 0, "Remove fences, buildings, trees, rocks, track and paths."]]],
+	]
+
+
+## A nature reserve's tools: the ground, the animals and the Livestock Feeder.
+func _reserve_categories() -> Array:
+	var plants: Array = []
+	var hunters: Array = []
+	for sp: String in Game.SPECIES:
+		var info: Dictionary = Game.SPECIES[sp]
+		var e: Dictionary = Wildlife.ECO[sp]
+		var group := Wildlife.group_word(sp)
+		var tip := "Right-click on dry ground to release a grown %s. They are released male and female in turn. Lives in a %s of up to %d, about %d days." % [
+			info["name"], group, int(e["herd"]), (int(e["life"][0]) + int(e["life"][1])) / 2]
+		var entry := [info["name"], "dino", sp, 0, tip]
+		if info["diet"] == "carnivore":
+			hunters.append(entry)
+		else:
+			plants.append(entry)
+	var feeder: Dictionary = Game.BUILDINGS["carnivore_feeder"]
+	hunters.append([feeder["name"], "building", "carnivore_feeder", 0, "Switched on, it lets out a live goat or pig four times a day. They form herds, graze, drink and breed, and carnivores hunt them. Switch it off when there are enough."])
+	return [
+		["Inspect", [["Inspect", "select", "", 0, "Left-click an animal to see how it is doing (works with any tool). The other tools use the right button."]]],
+		["Terrain", [
+			["Raise", "raise", "", 0, "Hold the right button to raise the ground."],
+			["Lower", "lower", "", 0, "Hold the right button to lower the ground. Dig below sea level to make a lake."],
+			["Flatten", "flatten", "", 0, "Hold the right button to level the ground to where you first clicked."],
+			["Dig Pond", "pond", "", 0, "Hold the right button to dig below the water line. Animals need water within reach."],
+			["Trees", "tree", "", 0, "Cover for the animals, and food for the browsers. The mouse wheel sets how many are planted at once."],
+			["Rocks", "rock", "", 0, "Boulders, slabs, standing stones, outcrops and crags, on land or in water. The mouse wheel sets the size, R the shape."]]],
+		["Herbivores", plants],
+		["Carnivores", hunters],
+		["Bulldoze", [["Bulldoze", "bulldoze", "", 0, "Remove trees, rocks and feeders."]]],
 	]
 
 
@@ -908,6 +955,8 @@ func _fill_window() -> void:
 			_fill_staff(_window_body)
 		"awards":
 			Achievements.fill(_window_body)
+		"reserve":
+			_fill_reserve(_window_body)
 		"manager":
 			_fill_manager(_window_body)
 	_window_scroll.scroll_vertical = scroll
@@ -1087,11 +1136,14 @@ func _update_info() -> void:
 	if obj is Dinosaur:
 		var d := obj as Dinosaur
 		_info_title.text = d.display_name
-		_text(body, "%s %s" % [DinoRoutine.TRAITS[d.routine.temperament], d.data["diet"]], DIM)
+		_text(body, "%s %s%s" % [DinoRoutine.TRAITS[d.routine.temperament], d.data["diet"], (", male" if d.male else ", female") if Game.reserve else ""], DIM)
 		if d.custom_name != "":
 			_text(body, d.default_name(), DIM)
 		if d.dead:
 			_text(body, "Dead: %s" % d.cause_of_death, BAD)
+			return
+		if Game.reserve:
+			_fill_wild_dino(body, d)
 			return
 		_text(body, d.state_name())
 		if d.routine.familiar >= 0 and d.state != Dinosaur.State.GREET:
@@ -1170,6 +1222,46 @@ func _update_info() -> void:
 		var boost := Player.boost_left(obj)
 		if boost > 0.0:
 			_text(body, "Spurred on by a word from you: working %d%% faster for %s" % [roundi((Player.BOOST - 1.0) * 100.0), _park_hours(boost)], GOOD)
+
+
+## A dinosaur in a nature reserve: no exhibit, no rangers. Its herd, its age
+## against its lifespan, and for a female what stands between her and a clutch.
+func _fill_wild_dino(body: VBoxContainer, d: Dinosaur) -> void:
+	_text(body, d.state_name())
+	_bar(body, "Health", d.health)
+	_bar(body, "Fed", 1.0 - d.hunger)
+	_bar(body, "Watered", 1.0 - d.thirst)
+	_bar(body, "Comfort", d.comfort)
+	for note in d.comfort_notes():
+		_text(body, "- " + note, WARN)
+	var w := Game.wildlife
+	var group := Wildlife.group_word(d.species)
+	var b := w.band_of(d)
+	if not b.is_empty():
+		_text(body, "%s of %d (%d grown males, %d grown females)" % [group.capitalize(), (b["members"] as Array).size(), int(b["males"]), int(b["females"])], DIM)
+	var stage := "Adult" if d.growth >= 1.0 else "Young (%d%% grown)" % int(d.growth * 100.0)
+	_text(body, "%s, %d days old. Lives about %d days." % [stage, int(d.age), roundi(d.lifespan())], DIM)
+	if d.growth >= 1.0 and not d.male:
+		var block := w.breeding_block(d)
+		if block != "":
+			_text(body, block + ".", DIM)
+		else:
+			var left := maxf(0.0, float(Wildlife.ECO[d.species]["breed"]) - d.breed_t)
+			_text(body, "Lays her next eggs in about %s." % ("a day" if left < 1.5 else "%d days" % roundi(left)), GOOD)
+	elif d.growth >= 1.0 and d.is_carnivore():
+		if d.beaten > 0.0:
+			_text(body, "Beaten by a rival. He keeps his head down for now.", WARN)
+		elif d.wins > 0:
+			_text(body, "Has won %d fight%s." % [d.wins, "" if d.wins == 1 else "s"], DIM)
+	var eats := "%d kg of plants" % roundi(d.food_per_day())
+	if d.swims():
+		eats = "%d kg of fish and meat" % roundi(d.food_per_day())
+	elif d.is_carnivore():
+		eats = "%d kg of meat" % roundi(d.food_per_day())
+	_text(body, "Eats about %s a day." % eats, DIM)
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	_button(row, "Follow", func() -> void: Game.follow_requested.emit(d), "Keep the camera on this dinosaur.")
 
 
 ## "Drive it yourself" on a vehicle or a paramedic's buggy.
@@ -1771,10 +1863,71 @@ func _money_cell(grid: GridContainer, v: int) -> void:
 	l.custom_minimum_size = Vector2(100, 0)
 
 
-func _fill_dinos(body: VBoxContainer) -> void:
-	_fill_hatching(body)
+## The Reserve window: the count by species, the day so far and the history.
+func _fill_reserve(body: VBoxContainer) -> void:
+	var w := Game.wildlife
+	var now := w.census()
+	_text(body, "%d herbivores, %d carnivores, %d goats and pigs" % [int(now["herbivores"]), int(now["carnivores"]), int(now["livestock"])], ACCENT)
+	var died := 0
+	var causes: Array[String] = []
+	for cause: String in w.died_today:
+		died += int(w.died_today[cause])
+		causes.append("%d %s" % [int(w.died_today[cause]), cause])
+	_text(body, "Today: %d hatched, %d died%s. %d eggs in %d nests." % [w.born_today, died, " (%s)" % ", ".join(causes) if died > 0 else "", w.eggs(), w.nests.size()], DIM)
+	if w.full():
+		_text(body, "The island is full: no more eggs are laid until numbers fall.", WARN)
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 16)
+	body.add_child(grid)
+	for head: String in ["Species", "Males", "Females", "Young", "Eggs", "Herds"]:
+		_label(grid, head).modulate = DIM
+	for sp: String in Game.SPECIES:
+		var m := 0
+		var f := 0
+		var young := 0
+		for d in Game.dinosaurs:
+			if d.dead or d.species != sp:
+				continue
+			if d.growth < 1.0:
+				young += 1
+			elif d.male:
+				m += 1
+			else:
+				f += 1
+		var herds := 0
+		for id: int in w.bands:
+			if w.bands[id]["species"] == sp:
+				herds += 1
+		var name_l := _label(grid, String(Game.SPECIES[sp]["name"]))
+		if m + f + young == 0:
+			name_l.modulate = DIM
+		for v: int in [m, f, young, w.eggs(sp), herds]:
+			var l := _label(grid, str(v) if m + f + young + w.eggs(sp) > 0 else "-")
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if w.history.size() >= 2:
+		_text(body, "")
+		var g := Graph.new()
+		g.setup(w.history, [["herbivores", "Herbivores", GOOD, "%d"], ["carnivores", "Carnivores", BAD, "%d"]])
+		body.add_child(g)
+		var g2 := Graph.new()
+		g2.setup(w.history, [["born", "Hatched in the day", ACCENT, "%d"], ["died", "Died", DIM, "%d"]])
+		body.add_child(g2)
+	else:
+		_text(body, "The graphs start after two days.", DIM)
 	_text(body, "")
-	_text(body, "In the park", ACCENT)
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	_button(row, "Stock the island", func() -> void:
+		var n: int = Game.wildlife.stock_island()
+		Game.post("%d animals released across the island." % n, "good"), "Releases herds of each herbivore, a raptor pack and a pair of each big carnivore, spread over the island.")
+
+
+func _fill_dinos(body: VBoxContainer) -> void:
+	if not Game.reserve:
+		_fill_hatching(body)
+		_text(body, "")
+	_text(body, "On the island" if Game.reserve else "In the park", ACCENT)
 	if Game.dinosaurs.is_empty():
 		_text(body, "No dinosaurs yet.", DIM)
 		return
@@ -1998,6 +2151,8 @@ func _process(delta: float) -> void:
 	_update_toast(delta)
 	_advice.visible = not _window.visible and not _walk_box.visible
 	_place_advice()
+	if _wild != null:
+		_wild.text = "Dinosaurs %d" % Game.alive_dinosaurs()
 	_money.text = "$%s" % thousands(Game.money)
 	_money.modulate = BAD if Game.money < 0 else Color.WHITE
 	var minutes := int(Game.day_time * 16.0 * 60.0) + 6 * 60
@@ -2051,6 +2206,8 @@ func _update_badges() -> void:
 	for d in Game.dinosaurs:
 		if not d.dead and (d.loose or d.sick or not d.problems().is_empty()):
 			trouble += 1
+	if Game.reserve:
+		return
 	(_dock["dinos"] as IconButton).set_badge(trouble + Game.research.hatchlings.size())
 	if _window_kind == "research":
 		Game.paleo.mark_seen()
@@ -2234,6 +2391,51 @@ func _update_toast(delta: float) -> void:
 
 ## Dave and Paula introduce themselves and the way to opening day. Shown once,
 ## when a new park starts (main); the game waits until it is closed.
+## A new nature reserve: what it is, and the offer to stock it.
+func show_reserve_welcome() -> void:
+	if DisplayServer.get_name() == "headless" or _welcome != null:
+		return
+	_welcome = CenterContainer.new()
+	_welcome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_welcome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_welcome)
+	var panel := PanelContainer.new()
+	_welcome.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	panel.add_child(col)
+	var title := _label(col, "A nature reserve")
+	title.add_theme_font_size_override("font_size", 22)
+	title.modulate = ACCENT
+	var text := _label(col, "No park, no guests and no money. The island belongs to the animals.\n\n"
+		+ "Release dinosaurs from the Herbivores and Carnivores tabs. They form herds and packs, graze, hunt, fight their rivals, breed, grow old and die. "
+		+ "The Livestock Feeder adds goats and pigs. Terrain shapes the ground, the water and the forest.\n\n"
+		+ "The Reserve window shows how the numbers go.")
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size = Vector2(520, 0)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 8)
+	col.add_child(row)
+	_button(row, "Stock the island for me", func() -> void:
+		var n: int = Game.wildlife.stock_island()
+		Game.post("%d animals released across the island." % n, "good")
+		_close_reserve_welcome(), "Releases herds of each herbivore, a raptor pack and a pair of each big carnivore.")
+	_button(row, "Start with an empty island", _close_reserve_welcome, "Close this and release what you like.")
+	if Game.speed > 0.0:
+		_welcome_speed = Game.speed
+		Game.speed = 0.0
+
+
+func _close_reserve_welcome() -> void:
+	if _welcome == null:
+		return
+	_welcome.queue_free()
+	_welcome = null
+	if Game.speed == 0.0:
+		Game.set_speed(_welcome_speed)
+
+
 func show_welcome() -> void:
 	if DisplayServer.get_name() == "headless" or _welcome != null:
 		return

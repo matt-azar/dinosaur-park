@@ -58,6 +58,9 @@ extends Node3D
 ##   --soundtest         load and play every sound through Audio's pools, check voice limits and sound settings
 ##   --speechtest        with --demo: every spoken line has its clips, guests and staff speak when talked to, the manager's headlines
 ##   --titan[=X,Z[,H]]   bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z, with the share H of its health left
+##   --reserve           a new park as a nature reserve (Wildlife); --stock[=look] releases the starting herds
+##   --reservetest       with --reserve --speed=4: the reserve's rules; prints RESERVETEST PASS
+##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
 ##   --mute              no sound (also off under --headless and --screenshot)
 ##   --noplatform        with --scratch: leave out the viewing platform (rating test)
@@ -1797,6 +1800,11 @@ func _ready() -> void:
 	if Loading.staged:
 		process_mode = Node.PROCESS_MODE_DISABLED
 	Game.reset()
+	# A nature reserve (the title's choice, or --reserve); a save says so itself.
+	Game.reserve = not _loaded and (Game.pending_reserve or _args.has("reserve"))
+	Game.pending_reserve = false
+	if Game.reserve:
+		Game.pending_exercise = ""
 	_take_exercise()
 	var seed_value := int(_args.get("seed", "7"))
 	seed(int(_args.get("rng", "12345")))
@@ -1857,6 +1865,8 @@ func _ready() -> void:
 	add_child(Game.medical)
 	Game.livestock = Livestock.new()
 	add_child(Game.livestock)
+	Game.wildlife = Wildlife.new()
+	add_child(Game.wildlife)
 	Game.titan = Titan.new()
 	add_child(Game.titan)
 	Game.manager = Manager.new()
@@ -1920,6 +1930,8 @@ func _ready() -> void:
 
 	if Loading.stage("build"): await Loading.frame()
 	# Test and showcase parks start with everything unlocked; --scratch researches as it goes.
+	if Game.reserve:
+		Game.research.unlock_all()
 	if not _loaded and not _args.has("scratch") and (_args.has("demo") or _args.has("zoo") or _args.has("models") or _args.has("people")):
 		Game.research.unlock_all()
 	if _args.has("demo") and not _loaded:
@@ -1962,6 +1974,29 @@ func _ready() -> void:
 		rig.set_view(float(p[2]), float(p[3]), float(p[4]))
 	if _args.has("storm") and not _loaded:
 		Game.events.force_storm(120.0)
+	if Game.reserve and _args.has("stock") and not _loaded:
+		print("STOCK %d animals" % Game.wildlife.stock_island())
+		if String(_args["stock"]) == "look" and not Game.dinosaurs.is_empty():
+			# For pictures: the camera on the first herd, the Reserve window's numbers ready.
+			rig.target = Game.dinosaurs[0].position
+			rig.set_view(PI, 0.7, 45.0)
+	if _args.has("reserverun"):
+		# --reserve --stock --reserverun=DAYS: a line a day of who lives, to tune the ecology.
+		var last_day := int(_args["reserverun"])
+		var t0 := Time.get_ticks_msec()
+		Game.day_started.connect(func(day: int) -> void:
+			var row: Dictionary = Game.wildlife.history[-1] if not Game.wildlife.history.is_empty() else {}
+			var parts: Array[String] = []
+			for sp: String in Game.SPECIES:
+				parts.append("%s=%d" % [sp.substr(0, 4), int(row.get(sp, 0))])
+			var causes: Array[String] = []
+			for key: String in row:
+				if key.begins_with("died_"):
+					causes.append("%s=%d" % [key.substr(5), int(row[key])])
+			print("RESERVE day=%d herb=%d carn=%d stock=%d born=%d died=%d (%s) eggs=%d herds=%d | %s | %ds" % [day - 1, int(row.get("herbivores", 0)), int(row.get("carnivores", 0)), int(row.get("livestock", 0)),
+				int(row.get("born", 0)), int(row.get("died", 0)), " ".join(causes), Game.wildlife.eggs(), Game.wildlife.bands.size(), " ".join(parts), (Time.get_ticks_msec() - t0) / 1000])
+			if day > last_day:
+				get_tree().quit())
 	if _args.has("simtest") or _args.has("savetest"):
 		_ledger_base = Game.money - _ledger_sum(Game.finance_today)
 		Game.day_started.connect(_ledger_day)
@@ -1975,7 +2010,11 @@ func _ready() -> void:
 			print("  after:  ", now)
 	elif map.in_bounds(map.entrance_cell) and Game.exercise == null:
 		Game.post("Welcome! Fence an enclosure, then open Research to hatch your first dinosaurs.", "good")
-	if not map.in_bounds(map.entrance_cell) and Game.exercise == null and not _loaded:
+	if Game.reserve and not _loaded:
+		Game.post("Welcome to the reserve. Release animals from the Herbivores and Carnivores tabs.", "good")
+		if not _args.has("stock"):
+			hud.show_reserve_welcome.call_deferred()
+	elif not map.in_bounds(map.entrance_cell) and Game.exercise == null and not _loaded:
 		# A new park: Dave and Paula say how to get it open (the Park
 		# Headquarters, a dinosaur in an exhibit, then the entrance).
 		Game.post("Welcome! The park is not open yet: %s, your park manager, will take you through it." % Manager.NAME, "good")
@@ -2060,6 +2099,9 @@ func _ready() -> void:
 	# --titantest (scripts/titan_test.gd) watches a whole visit.
 	if _args.has("titantest"):
 		add_child(TitanTest.new())
+	# --reserve --reservetest (scripts/reserve_test.gd): the nature reserve.
+	if _args.has("reservetest"):
+		add_child(ReserveTest.new())
 	elif _args.has("titan"):
 		var where := ParkMap.NO_CELL
 		var xz: PackedStringArray = String(_args["titan"]).split(",")
@@ -2158,6 +2200,7 @@ func _restore(save: Dictionary) -> void:
 	Game.events.from_dict(save.get("events", {}))
 	Game.staff.from_dict(save.get("staff", {}))
 	Game.livestock.from_dict(save.get("livestock", {}))
+	Game.wildlife.from_dict(save.get("wildlife", {}))
 	Game.manager.from_dict(save.get("manager", {}))
 	Game.paleo.from_dict(save.get("paleo", {}))
 	_restore_exercise(save)
