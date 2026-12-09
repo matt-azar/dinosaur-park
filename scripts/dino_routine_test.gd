@@ -198,7 +198,9 @@ func _check_swimming() -> void:
 	_check(spino._go_eat() and spino.state == Dinosaur.State.TO_SWIM, "hungry Spinosaurus chooses to fish")
 	var swam := false
 	var fished := false
-	for i in 3600:
+	# Long enough for the swim out, several catches and the swim back: how
+	# long that takes depends on where in the pond it finds its fishing spot.
+	for i in 14400:
 		spino._process(1.0 / 120.0)
 		swam = swam or (spino.state == Dinosaur.State.SWIM and Game.map.is_water(spino.cell()))
 		fished = fished or (spino.state == Dinosaur.State.FISH and Game.map.is_water(spino.cell()))

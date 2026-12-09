@@ -1694,6 +1694,8 @@ func _ready() -> void:
 	if _args.has("storm") and not _loaded:
 		Game.events.force_storm(120.0)
 	if _args.has("simtest") or _args.has("savetest"):
+		_ledger_base = Game.money - _ledger_sum(Game.finance_today)
+		Game.day_started.connect(_ledger_day)
 		Game.day_started.connect(_report_day)
 	if _loaded:
 		Game.post("Park loaded.", "good")
@@ -2023,6 +2025,7 @@ func _process(delta: float) -> void:
 	_peak_guests = maxi(_peak_guests, Game.visitors.size())
 	if _args.has("simtest") and _frame >= int(_args["simtest"]):
 		_report_day(Game.day)
+		print("LEDGER %s (%d days checked)" % ["PASS" if _ledger_bad == 0 and _ledger_days > 0 else ("FAIL" if _ledger_bad > 0 else "NONE"), _ledger_days])
 		get_tree().quit()
 	if _args.has("savetest"):
 		var n := int(_args["savetest"])
@@ -3196,6 +3199,30 @@ func _checksum() -> String:
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),
 		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size(),
 		Game.research.unlocked.size(), project, Game.research.studied.size(), study, Game.paleo.person_name, high, map.broken.size(), roads]
+
+
+# The books must balance: over each day the park's money may change only by
+# what went through Game.earn / charge / spend (the finance categories).
+var _ledger_base := 0
+var _ledger_days := 0
+var _ledger_bad := 0
+
+
+func _ledger_sum(f: Dictionary) -> int:
+	var total := 0
+	for k: String in f:
+		total += int(f[k])
+	return total
+
+
+func _ledger_day(day: int) -> void:
+	var expected := _ledger_base + _ledger_sum(Game.finance_yesterday)
+	var start := Game.money - _ledger_sum(Game.finance_today)
+	_ledger_days += 1
+	if start != expected:
+		_ledger_bad += 1
+		print("LEDGER FAIL day %d: money is $%d but the day's categories add up to $%d (off by $%d)" % [day - 1, start, expected, start - expected])
+	_ledger_base = start
 
 
 func _report_day(day: int) -> void:
