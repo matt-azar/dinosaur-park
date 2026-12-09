@@ -27,6 +27,8 @@ var cell := 2.0
 var heights := PackedFloat32Array()
 ## Optional: what lies on a cell, func(x: int, z: int) -> int (a SURFACE_* value).
 var cell_surface: Callable
+## Optional: the bend a cell is part of, func(x: int, z: int) -> int (ParkMap.bend_code).
+var cell_bend: Callable
 ## Optional lock test: func(x: int, z: int) -> bool. Locked corners can't be edited.
 var vertex_locked: Callable
 
@@ -174,8 +176,9 @@ func raycast(from: Vector3, dir: Vector3, max_dist := 1500.0) -> Variant:
 ## A cell's surface changed. Its neighbours' corners blend with it, so a cell
 ## on a chunk's edge also redraws the chunk next door.
 func mark_cell_dirty(x: int, z: int) -> void:
-	for oz in [-1, 1]:
-		for ox in [-1, 1]:
+	# (Six cells: a bend in a road is read off the cells that far away.)
+	for oz in [-6, 6]:
+		for ox in [-6, 6]:
 			_dirty[Vector2i(clampi(x + ox, 0, n - 1) / CHUNK, clampi(z + oz, 0, n - 1) / CHUNK)] = true
 
 
@@ -364,6 +367,7 @@ func _build_chunk(c: Vector2i) -> void:
 	var o := 0
 	var order: Array[int] = [0, 1, cw + 1, 0, cw + 1, cw]
 	var nb: Array[int] = [-1, 1, -kw, kw]
+	var bends := cell_bend.is_valid()
 	for z in d:
 		for x in w:
 			var ki := (z + 1) * kw + x + 1
@@ -373,12 +377,22 @@ func _build_chunk(c: Vector2i) -> void:
 			# kerbs, road markings and ruts (see _way_code). Bare ground
 			# beside a road gets a verge code so the shoulder can meet the kerb.
 			var way := 0.0
+			var bend := 0
 			if kind == SURFACE_PATH or kind == SURFACE_ROAD or kind == SURFACE_CROSSING or kind == SURFACE_TRACK:
 				way = _way_code(kind, kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
 				if kind == SURFACE_ROAD:
 					way += 16.0 * _lane_marks(kinds, ki, kw, x0 + x, z0 + z)
+					if bends:
+						bend = cell_bend.call(x0 + x, z0 + z)
 			elif kind == SURFACE_NONE or kind == SURFACE_TREES or kind == SURFACE_WORN:
 				way = _verge_code(kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
+				if bends and way > 0.0:
+					bend = cell_bend.call(x0 + x, z0 + z)
+			# A bend or a fillet the cell is part of rides above the way code
+			# (the shader draws the curve; a whole bend's road cells keep the
+			# ground's own tint for the grass outside the curve).
+			way += 4096.0 * bend
+			var curved := bend > 0 and bend <= 100 and kind == SURFACE_ROAD
 			for k in 6:
 				# No ground where stairs go down through it (a building stands over the gap).
 				var i := base + (0 if kind == SURFACE_HOLE else order[k])
@@ -390,7 +404,8 @@ func _build_chunk(c: Vector2i) -> void:
 				col.a = 1.0
 				match kind:
 					SURFACE_ROAD, SURFACE_PATH, SURFACE_CROSSING, SURFACE_TRACK:
-						col = Color(0.5 + (col.r - 0.5) * 0.25, 0.5 + (col.g - 0.5) * 0.25, 0.5 + (col.b - 0.5) * 0.25)
+						if not curved:
+							col = Color(0.5 + (col.r - 0.5) * 0.25, 0.5 + (col.g - 0.5) * 0.25, 0.5 + (col.b - 0.5) * 0.25)
 						cu = Vector2.ZERO
 						rock = 0.0
 					SURFACE_WORN:
