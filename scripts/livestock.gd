@@ -19,8 +19,11 @@ const RELEASE_DAYS := 0.25
 const FIRST := 8.0            # game-seconds until a feeder's first animal
 const CEILING := 300          # living animals in the whole park (Matt, 2026-12-09)
 const SHOW_REACH := 150.0
+const CLOSE_REACH := 60.0      # metres within which an animal is moved every frame
 const BUCKET := 16.0          # metres: the grid animals find each other by
 const KINDS: Array[String] = ["goat", "pig"]
+const PATCH := 4              # cells: a patch of pasture is this many square (8 m)
+const REGROW_DAYS := 2.0      # days for an eaten-off patch to grow back
 
 var animals: Array[Stock] = []
 var rng := RandomNumberGenerator.new()
@@ -36,6 +39,12 @@ var _hunts: Array[Vector3] = []   # where a hunter after livestock is, this mome
 var _hunt_t := 0.0
 var _far_t := 0.0
 var _full_told := false
+var clock := 0.0              # game-seconds the park's pasture has known (saved)
+var lost := {}                # cause -> animals lost to hunger or thirst today
+var _lost_day := -1
+var _pasture := {}            # block (PATCH cells square) -> Vector2(grass left 0..1, clock then)
+var coarse := true            # tests turn this off to see every animal move every step
+var _turn := 0
 var _sets := {}               # kind -> MultiMeshInstance3D
 
 
@@ -153,6 +162,7 @@ func _process(delta: float) -> void:
 
 
 func _step(dt: float) -> void:
+	clock += dt
 	_grid_t -= dt
 	if _grid_t <= 0.0:
 		_grid_t = 1.0
@@ -167,21 +177,25 @@ func _step(dt: float) -> void:
 	# Animals out of sight move in half-second steps, the rest every frame.
 	_far_t += dt
 	var far := _far_t >= 0.5
-	var far_dt := _far_t
 	if far:
 		_far_t = 0.0
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var eye := cam.global_position if cam != null else Vector3.INF
+	_turn += 1
 	var i := animals.size() - 1
 	while i >= 0:
 		var a := animals[i]
 		i -= 1
 		if far:
-			a.near_camera = eye == Vector3.INF or a.position.distance_squared_to(eye) < SHOW_REACH * SHOW_REACH
-		if a.near_camera and eye != Vector3.INF:
-			a.step(dt)
-		elif far:
-			a.step(far_dt)
+			var gap := 0.0 if eye == Vector3.INF else a.position.distance_squared_to(eye)
+			a.near_camera = gap < SHOW_REACH * SHOW_REACH
+			a.close = gap < CLOSE_REACH * CLOSE_REACH
+		# Close to the camera every frame, further off every third, out of
+		# sight in half-second steps.
+		a.owed += dt
+		if far or (a.near_camera and eye != Vector3.INF and (a.close or not coarse or (i + _turn) % 3 == 0)):
+			a.step(a.owed)
+			a.owed = 0.0
 	_acc += dt
 	if _acc < 1.0:
 		return
@@ -278,9 +292,42 @@ func birth(mother: Stock) -> int:
 
 ## One has been killed: the herd about it bolts.
 func died(a: Stock) -> void:
+	if a.cause == "starved" or a.cause == "died of thirst":
+		# Nothing to run from; the player is told once a day.
+		if _lost_day != Game.day:
+			_lost_day = Game.day
+			lost.clear()
+		lost[a.cause] = int(lost.get(a.cause, 0)) + 1
+		if int(lost[a.cause]) == 1:
+			if a.cause == "starved":
+				Game.post("Livestock are starving: %s has died. They live on grass, and where too many graze one piece of ground it is eaten bare. Give them more room, switch feeders off or thin the herd." % a.display_name, "warn")
+			else:
+				Game.post("Livestock are dying of thirst: %s has died. They drink from ponds and lakes they can walk to: dig a pond where they are kept." % a.display_name, "warn")
+		return
 	if a.cause == "shot":
 		shot += 1
 	scare(a.position, 30.0)
+
+
+## Grass left on the patch cell `c` is in, 0..1; none on paving, road or track.
+func pasture(c: Vector2i) -> float:
+	var map := Game.map
+	var i := map.idx_v(c)
+	if map.path[i] != 0 or map.road[i] != 0 or map.track[i] != 0:
+		return 0.0
+	var e: Variant = _pasture.get(Vector2i(c.x / PATCH, c.y / PATCH))
+	if e == null:
+		return 1.0
+	return minf(1.0, (e as Vector2).x + (clock - (e as Vector2).y) / (REGROW_DAYS * Game.DAY_LENGTH))
+
+
+## An animal at `c` eats up to `want` of its patch: what it got.
+func graze(c: Vector2i, want: float) -> float:
+	var have := pasture(c)
+	var got := minf(have, want)
+	if got > 0.0:
+		_pasture[Vector2i(c.x / PATCH, c.y / PATCH)] = Vector2(have - got, clock)
+	return got
 
 
 func forget(a: Stock) -> void:
@@ -430,13 +477,24 @@ func to_dict() -> Dictionary:
 	for b in Game.buildings:
 		if is_feeder(b) and _timers.has(b.get_instance_id()):
 			timers["%d,%d" % [b.origin.x, b.origin.y]] = snappedf(float(_timers[b.get_instance_id()]), 0.1)
-	return {"animals": rows, "timers": timers, "counter": _counter}
+	# Pasture that has been eaten into, as it stands now.
+	var eaten := []
+	for b: Vector2i in _pasture:
+		var e: Vector2 = _pasture[b]
+		var left := minf(1.0, e.x + (clock - e.y) / (REGROW_DAYS * Game.DAY_LENGTH))
+		if left < 0.97:
+			eaten.append([b.x, b.y, snappedf(left, 0.01)])
+	return {"animals": rows, "timers": timers, "counter": _counter, "pasture": eaten}
 
 
 func from_dict(d: Dictionary) -> void:
 	for a in animals.duplicate():
 		a.remove()
 	_counter = int(d.get("counter", 0))
+	_pasture.clear()
+	clock = 0.0
+	for row: Array in d.get("pasture", []):
+		_pasture[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), 0.0)
 	for row: Array in d.get("animals", []):
 		if row.size() < 13 or not Stock.KINDS.has(String(row[0])):
 			continue

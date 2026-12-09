@@ -1291,6 +1291,15 @@ func _fill_stock(body: VBoxContainer, a: Stock) -> void:
 		_text(body, "It was %s." % a.cause, DIM)
 		return
 	_bar(body, "Health", a.health)
+	if a.mother != null and is_instance_valid(a.mother) and not a.mother.dead:
+		_text(body, "Suckled by %s: it needs no grass or water of its own yet." % a.mother.display_name, DIM)
+	else:
+		_bar(body, "Food", 1.0 - a.hunger)
+		_bar(body, "Water", 1.0 - a.thirst)
+		if a.dry:
+			_text(body, "No water it can walk to: it drinks from ponds and lakes.", BAD)
+		elif a.hunger > Stock.SEEK_GRASS and stock.pasture(a.cell()) < 0.08:
+			_text(body, "The ground here is eaten bare.", WARN)
 	var days := maxi(0, floori(a.age))
 	_text(body, "%s in the park. %s" % ["Less than a day" if days == 0 else "%d day%s" % [days, "" if days == 1 else "s"],
 		"Full grown." if a.growth >= 1.0 else "%d%% grown." % int(a.growth * 100.0)], DIM)
