@@ -5,7 +5,7 @@ extends RefCounted
 ## world from it).
 
 const DIR := "user://saves"
-## 2: the Resort Hotel grew to 8 x 6; version 1 resorts load as "resort_small".
+## 2: the Resort Hotel grew to 8 x 6 (version 1 saves no longer load).
 ## 3: the day went from 240 to 480 game-seconds (Game.DAY_LENGTH).
 ## 6: roads are two lanes; older parks' single-width roads are widened on loading.
 ## 7: road bridges are as wide as the road and tour track is two cells; older ones are widened on loading.
@@ -216,9 +216,6 @@ static func read(slot: String) -> Dictionary:
 	d.erase("head")
 	d["slot"] = slot   # not saved: tells main which save this park is (current)
 	var version := int(d.get("version", 0))
-	if version == 1:
-		_migrate_v1(d)
-		version = 2
 	if version == 2:
 		_migrate_v2(d)
 		version = 3
@@ -236,20 +233,6 @@ static func read(slot: String) -> Dictionary:
 	elif version != VERSION:
 		return {}
 	return d
-
-
-## Version 1 saves: their 4 x 3 resorts (and the price set for them) become
-## the "resort_small" type, which still loads and works but is no longer built.
-static func _migrate_v1(d: Dictionary) -> void:
-	for b: Dictionary in d.get("buildings", []):
-		if String(b.get("type", "")) == "resort":
-			b["type"] = "resort_small"
-	var game: Dictionary = d.get("game", {})
-	var prices: Dictionary = game.get("prices", {})
-	if prices.has("resort"):
-		prices["resort_small"] = prices["resort"]
-		prices.erase("resort")
-	d["version"] = VERSION
 
 
 ## Version 2 saves were made with a day half as long (they have no

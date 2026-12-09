@@ -221,13 +221,6 @@ const BUILDINGS := {
 		"cost": 90000, "upkeep": 6000, "salaries": 2000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
 		"desc": "A grand hotel round a pool courtyard: 48 rooms, booked by the party and paid per night, so happy guests stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms. Must touch a path.",
 	},
-	# The first, smaller hotel: no longer built, kept so older parks still load.
-	"resort_small": {
-		"name": "Small Resort Hotel", "kind": "resort", "serves": "room", "price": 500, "rooms": 16, "hidden": true,
-		"also": ["meal", "bladder", "rest"], "meal_price": 60,
-		"cost": 40000, "upkeep": 2200, "salaries": 800, "size": Vector2i(4, 3), "color": Color(0.35, 0.55, 0.7),
-		"desc": "Happy guests may book rooms (paid per night) to stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms.",
-	},
 	"viewing_platform": {
 		"name": "Viewing Platform", "kind": "viewing",
 		"cost": 1200, "upkeep": 80, "size": Vector2i(1, 1), "color": Color(0.6, 0.45, 0.3),

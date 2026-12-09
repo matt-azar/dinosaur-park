@@ -459,9 +459,8 @@ and bonus override, to the viewing part of `Visitor._think`.
   seated = true)` (it exists and is used only for vehicles).
 - Resort: 8 x 6 cells, four storeys, two wings round a pool terrace, an
   entrance canopy; 48 rooms, cost about $90,000, upkeep and salaries about
-  2.5x. Old saves hold 4 x 3 resorts (the user's Day 73 park has 22): keep the
-  old one as a hidden type `resort_small` so they still load, and map saved
-  `"resort"` entries to it when `save["version"]` is 1; bump `VERSION` to 2.
+  2.5x. (The old 4 x 3 resort was removed on 2026-12-09; version 1 saves
+  no longer load.)
 - Look at each with a screenshot (`--demo --select=TYPE --cam=...`), one at a
   time, about 130 frames.
 
@@ -651,12 +650,8 @@ beyond the entrance kiosk. `--viewtest`.
 upkeep 3,000 and salaries 1,000 (`Building._grand_resort`: a four-storey
 main block, three-storey wings round a pool courtyard with balconies,
 loungers and sunshades, an entrance canopy; `_flat_window` is a two-box
-window for big facades). The old 4 x 3 hotel is the hidden type
-`resort_small` (`"hidden": true` keeps it out of the build menu).
-`SaveSystem.VERSION` is 2; `read()` runs `_migrate_v1` on version 1 saves:
-their `resort` buildings and price become `resort_small`. Checked on the
-Day 73 park (22 small hotels load). Every resort rule goes by `kind`, so both
-types work alike. `--scratch` (it buys the hotel once money is over
+window for big facades). The old 4 x 3 hotel was removed for good on
+2026-12-09 (Matt): version 1 saves no longer load. `--scratch` (it buys the hotel once money is over
 $150,000, on day 5): profit days 6-10 18.4k, 26.3k, 16.1k, 17.1k, 18.0k
 (was 13.6k to 11.2k), about 100 guests staying, $217k on day 10 (was
 $196k), rating 3.9 to 4.3. The hotel pays back in about five days. The

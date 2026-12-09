@@ -31,7 +31,7 @@ const ROOMS := {
 	"entrance": "hall", "entrance_small": "hall",
 	"restroom": "restroom", "first_aid": "clinic", "souvenir_shop": "shop",
 	"food_stand": "food", "restaurant": "restaurant", "fossil_museum": "museum",
-	"resort": "lobby", "resort_small": "lobby",
+	"resort": "lobby",
 	"fossil_lab": "lab", "hatchery": "hatchery", "rd_workshop": "rd",
 	"ranger_station": "ranger", "cleaning_hut": "store", "bus_depot": "depot",
 	"maintenance": "workshop", "landscaping_shed": "shed",

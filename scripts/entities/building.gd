@@ -534,54 +534,6 @@ static func _m_garden(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
 		_lamp(mb, Vector3(sx * 0.6, 0.06, 1.75), 2.4)
 
 
-## The old 4 x 3 resort (8 x 6 m; saves from before the big one): a
-## three-storey block with balconies at the front and a pool terrace.
-static func _m_resort_small(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	var zc := -d * 0.12
-	var bd := d * 0.55
-	var front := zc + bd * 0.5
-	var bw := w * 0.9
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(0, 0.2, zc), Vector3(w * 0.93, 0.4, d * 0.58), STONE, GND)
-	mb.mat = Tex.S_PLASTER
-	_box(mb, Vector3(0, 3.2, zc), Vector3(bw, 5.6, bd), WHITE, GND)
-	mb.mat = Tex.S_PLAIN
-	for f in range(1, 4):
-		_box(mb, Vector3(0, 0.4 + f * 1.85, zc), Vector3(bw + 0.1, 0.1, bd + 0.1), TRIM.darkened(0.08))
-	mb.mat = Tex.S_TILE
-	mb.add_hip_roof(_at(Vector3(0, 6.0, zc)), Vector3(bw + 0.4, 1.3, bd + 0.4), TERRA)
-	for f in 3:
-		var wy := 1.35 + f * 1.85
-		for k in 6:
-			var wx := (k - 2.5) * bw / 6.0
-			for out: float in [1.0, -1.0]:
-				var xf := _wall(Vector3(wx, wy, zc + out * bd * 0.5), Vector3(0, 0, out))
-				mb.mat = Tex.S_WOOD
-				mb.add_panel(xf * _at(Vector3(0, 0, 0.02)), 0.85, 0.95, col)
-				_glazing(mb, xf * _at(Vector3(0, 0, 0.02)), 0.5, 0.9)
-			if f > 0:
-				mb.mat = Tex.S_STONE
-				_box(mb, Vector3(wx, wy - 0.55, front + 0.3), Vector3(1.0, 0.08, 0.6), TRIM.darkened(0.05))
-				mb.mat = Tex.S_METAL
-				_box(mb, Vector3(wx, wy - 0.15, front + 0.58), Vector3(1.0, 0.7, 0.04), col.lightened(0.2))
-		for sx: float in [-1.0, 1.0]:
-			_win(mb, _wall(Vector3(sx * bw * 0.5, wy, zc), Vector3(sx, 0, 0)), 0.8, 0.95, TRIM, col)
-	_door_at(mb, _wall(Vector3(0, 0.4, front), Vector3.BACK), 1.3, 1.9, WOOD_DARK, TRIM, true)
-	mb.mat = Tex.S_PLAIN
-	_box(mb, Vector3(0, 2.45, front + 0.5), Vector3(2.0, 0.14, 1.0), TRIM.darkened(0.05))
-	_sign(mb, _wall(Vector3(0, 2.75, front + 0.97), Vector3.BACK), 1.6, 0.36, col.darkened(0.2), Tex.SIGN_TITLE, TRIM)
-	# Pool terrace in front.
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(0, 0.08, d * 0.33), Vector3(w * 0.9, 0.16, d * 0.3), Color(0.85, 0.82, 0.72), GND)
-	mb.mat = Tex.S_GLASS
-	mb.add_panel(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(w * 0.14, 0.17, d * 0.33)), w * 0.42, d * 0.2, Color(0.32, 0.72, 0.92))
-	_parasol(mb, Vector3(-w * 0.3, 0.16, d * 0.33), col, 0.95, 2.2)
-	mb.mat = Tex.S_PLAIN
-	mb.add_box(Transform3D(Basis(Vector3.RIGHT, -0.15), Vector3(-w * 0.18, 0.3, d * 0.36)), Vector3(0.55, 0.12, 1.4), WHITE)
-	_planter(mb, Vector3(w * 0.43, 0.16, d * 0.42), Vector3(0.5, 0.4, 0.5))
-	_palm(mb, Vector3(w * 0.43, 0.5, d * 0.42), 3.6, 2.0)
-
-
 ## Dome Entrance (2 x 4 m): stairs down into the tunnel, between low walls
 ## with glass balustrades, under an arched glass canopy, with a sign.
 ## Welcome Center (10 x 12 m, a park entrance): a tiled forecourt with a
@@ -749,8 +701,6 @@ func _make_mesh() -> ArrayMesh:
 			_m_garden(mb, w, d, col)
 		"resort":
 			mb.add_art("resort", Transform3D.IDENTITY)
-		"resort_small":
-			_m_resort_small(mb, w, d, col)
 		"balloon_field":
 			_m_balloon_field(mb, w, d, col)
 		_:
