@@ -1324,11 +1324,16 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		var stock := Game.livestock
 		var wait := stock.next_release(b)
 		var when := "It is switched off." if not b.feeder_on else ("The park is full of livestock: it lets no more out." if stock.full() else "It is walled in: no open ground beside it.")
+		var lim := stock.limits(b)
+		if b.feeder_on and stock.paused(b):
+			when = "Paused by itself: this enclosure has enough goats and pigs. It starts again when %d or fewer are left." % lim.x
 		if wait >= 0.0:
 			when = "Switched on: the next goat or pig in about %d park minutes." % maxi(1, roundi(wait / Game.DAY_LENGTH * 16.0 * 60.0))
-		_text(body, when, DIM if b.feeder_on and wait >= 0.0 else WARN)
+		_text(body, when, DIM if b.feeder_on and (wait >= 0.0 or stock.paused(b)) else WARN)
+		if b.feeder_on and lim.y > 0 and not stock.paused(b):
+			_text(body, "It pauses itself at %d goats and pigs in this enclosure and starts again at %d." % [lim.y, lim.x], DIM)
 		_button(body, "Switch off" if b.feeder_on else "Switch on", func() -> void: b.feeder_on = not b.feeder_on; _update_info(),
-			"A feeder that is on lets a goat or a pig out four times a day, whether or not anything is there to eat it. Off, it lets none out; those already out stay.")
+			"A feeder that is on lets a goat or a pig out four times a day. In an enclosure it pauses itself when there are enough and starts again when they run low; out in the open it does not. Off, it lets none out; those already out stay.")
 		_text(body, "Livestock in the park: %d goats, %d pigs (%d from this feeder; the park holds %d at most)." % [stock.count("goat"), stock.count("pig"), stock.alive(b), Livestock.CEILING], DIM)
 		for c in Game.map.access_cells(b, "dino"):
 			var r := Game.map.region_of(c)

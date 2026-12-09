@@ -22,6 +22,10 @@ const SHOW_REACH := 150.0
 const CLOSE_REACH := 60.0      # metres within which an animal is moved every frame
 const BUCKET := 16.0          # metres: the grid animals find each other by
 const KINDS: Array[String] = ["goat", "pig"]
+const STOCK_DAYS := 2.0       # days of meat an exhibit's feeders keep on the hoof
+const STOCK_LEAST := 6        # animals they keep at least, whatever lives there
+const STOCK_FLOOR := 3        # and the least a small exhibit's limit can be
+const GRASS_SHARE := 0.75     # of the animals the exhibit's grass could feed
 const PATCH := 4              # cells: a patch of pasture is this many square (8 m)
 const REGROW_DAYS := 2.0      # days for an eaten-off patch to grow back
 
@@ -45,6 +49,7 @@ var _lost_day := -1
 var _pasture := {}            # block (PATCH cells square) -> Vector2(grass left 0..1, clock then)
 var coarse := true            # tests turn this off to see every animal move every step
 var _turn := 0
+var _paused := {}             # feeder instance id -> true while it holds back by itself
 var _sets := {}               # kind -> MultiMeshInstance3D
 
 
@@ -142,8 +147,40 @@ func alive(b: Building) -> int:
 
 
 ## Game-seconds until `b` lets its next animal out; -1 while it does not.
+## Living goats and pigs in region `r`.
+func in_region(r: int) -> int:
+	var n := 0
+	for a in animals:
+		if not a.dead and a.region == r:
+			n += 1
+	return n
+
+
+## The numbers a feeder that opens into an exhibit keeps it between:
+## (starts again at, pauses at); zero for one that stands in the open. Enough
+## is `STOCK_DAYS` days of meat for the meat-eaters living there, at least
+## `STOCK_LEAST` animals, and never more than the exhibit's grass can feed.
+func limits(b: Building, c := Vector2i(-9, -9)) -> Vector2i:
+	if c == Vector2i(-9, -9):
+		c = _release_cell(b)
+	if c == ParkMap.NO_CELL:
+		return Vector2i.ZERO
+	var r := Game.map.region_of(c)
+	if not Game.map.is_exhibit(r):
+		return Vector2i.ZERO
+	var high := maxi(STOCK_LEAST, ceili(demand(r) * STOCK_DAYS / mean_meat()))
+	var grass := floori(Game.map.region_size(r) / float(PATCH * PATCH) * GRASS_SHARE)
+	high = maxi(STOCK_FLOOR, mini(high, grass))
+	return Vector2i(maxi(1, high / 3), high)
+
+
+## Whether `b` has paused itself because its exhibit has enough.
+func paused(b: Building) -> bool:
+	return _paused.has(b.get_instance_id())
+
+
 func next_release(b: Building) -> float:
-	if not b.feeder_on or full() or _release_cell(b) == ParkMap.NO_CELL:
+	if not b.feeder_on or paused(b) or full() or _release_cell(b) == ParkMap.NO_CELL:
 		return -1.0
 	return maxf(0.0, float(_timers.get(b.get_instance_id(), FIRST)))
 
@@ -211,8 +248,21 @@ func _step(dt: float) -> void:
 		var id := b.get_instance_id()
 		seen[id] = true
 		var left := float(_timers.get(id, FIRST))
-		if b.feeder_on and room:
-			var c := _release_cell(b)
+		var c := _release_cell(b)
+		# A feeder in an exhibit pauses itself when the exhibit has enough
+		# and starts again when they run low (Matt, 2026-12-09).
+		var lim := limits(b, c)
+		if lim.y > 0 and b.feeder_on:
+			var n := in_region(Game.map.region_of(c))
+			if n >= lim.y:
+				_paused[id] = true
+			elif n <= lim.x:
+				_paused.erase(id)
+		else:
+			_paused.erase(id)
+		if _paused.has(id):
+			left = minf(left, FIRST)
+		elif b.feeder_on and room:
 			if c != ParkMap.NO_CELL:
 				left -= step
 				if left <= 0.0:
@@ -223,6 +273,7 @@ func _step(dt: float) -> void:
 	for id: int in _timers.keys():
 		if not seen.has(id):
 			_timers.erase(id)
+			_paused.erase(id)
 	if not room and not _full_told:
 		_full_told = true
 		Game.post("The park is overrun: %d goats and pigs. The feeders let no more out and none are born until there are fewer. Switch feeders off, or thin the herds from the helicopter." % count(), "warn")

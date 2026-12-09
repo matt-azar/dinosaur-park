@@ -269,7 +269,7 @@ const BUILDINGS := {
 	"carnivore_feeder": {
 		"name": "Livestock Feeder", "kind": "feeder", "diet": "carnivore",
 		"cost": 2500, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.5, 0.3, 0.25),
-		"desc": "While it is switched on it lets a live goat or pig out four times a day, wherever it stands. Hungry meat-eaters hunt them: a goat is 45 kg of meat, a pig 90. Those nothing eats gather in herds, graze, drink from any pond or lake they can walk to, and after a few days breed: switch the feeder off when there are enough.",
+		"desc": "While it is switched on it lets a live goat or pig out four times a day, wherever it stands; in an enclosure it pauses itself when there are enough and starts again when they run low. Hungry meat-eaters hunt them: a goat is 45 kg of meat, a pig 90. Those nothing eats gather in herds, graze, drink from any pond or lake they can walk to, and after a few days breed: switch the feeder off when there are enough.",
 	},
 	"fossil_lab": {
 		"name": "Fossil Lab", "kind": "lab",

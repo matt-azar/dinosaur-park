@@ -487,6 +487,29 @@ func _check_herds(feeder: Building) -> void:
 	_check(per < 4000.0, "three hundred animals cost under 4 ms a frame headless (%.0f us)" % per)
 	for g in stock.animals.duplicate():
 		g.remove()
+	# A feeder in an exhibit pauses itself at enough and starts again when few are left.
+	var cell := stock._release_cell(feeder)
+	var lim := stock.limits(feeder)
+	feeder.feeder_on = true
+	var let_out: Array[Stock] = []
+	for i in lim.y:
+		let_out.append(stock.release(feeder, cell, "goat"))
+	stock._acc = 2.0
+	stock._step(0.0)
+	var held := stock.paused(feeder) and stock.next_release(feeder) < 0.0
+	while let_out.size() > lim.x + 1:
+		(let_out.pop_back() as Stock).remove()
+	stock._acc = 2.0
+	stock._step(0.0)
+	var still := stock.paused(feeder)
+	(let_out.pop_back() as Stock).remove()
+	stock._acc = 2.0
+	stock._step(0.0)
+	_check(lim.y >= Livestock.STOCK_FLOOR and lim.x < lim.y and held and still and not stock.paused(feeder) and stock.next_release(feeder) >= 0.0,
+		"a feeder pauses itself at %d in its exhibit and starts again at %d (held %s, still %s, on again %s)" % [lim.y, lim.x, held, still, not stock.paused(feeder)])
+	print("STOCKTEST feeder pauses at %d, starts again at %d" % [lim.y, lim.x])
+	for g in stock.animals.duplicate():
+		g.remove()
 
 
 ## Livestock and what stands in its way (Matt, 2026-12-09: they were getting
