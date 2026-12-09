@@ -215,6 +215,27 @@ func _brush_test() -> void:
 				build_tool.resize_brush(1)
 			f = f and build_tool.food_theme == String(Game.test_state["style"])
 			e = e and f
+			# The bulldozer: a drag that moves onto a building leaves it, a click takes it.
+			var stand: Building = null
+			for b in Game.buildings:
+				if b.data.get("kind", "") != "entrance":
+					stand = b
+					break
+			if stand != null:
+				var n0 := Game.buildings.size()
+				build_tool.set_tool("bulldoze")
+				build_tool.paint_size = 0
+				build_tool._hover_valid = true
+				build_tool._hover_cell = stand.origin
+				build_tool._hover_point = map.cell_center(stand.origin)
+				build_tool._last_paint = Vector2i(-99, -99)
+				build_tool._paint()
+				var spared := Game.buildings.size() == n0
+				build_tool._last_paint = Vector2i(-99, -99)
+				build_tool._paint(true)
+				e = e and spared and Game.buildings.size() == n0 - 1
+			else:
+				e = false
 			var ok: bool = Game.test_state["a"] and Game.test_state["b"] and Game.test_state["c"] and Game.test_state["d"] and e
 			print("BRUSHTEST %s (wheel resizes: %s, ctrl+wheel zooms: %s, other tools zoom: %s, path width: %s, rocks: %s)" % [
 				"PASS" if ok else "FAIL", Game.test_state["a"], Game.test_state["b"], Game.test_state["c"], Game.test_state["d"], e])

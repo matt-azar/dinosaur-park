@@ -375,7 +375,7 @@ func _on_press(double_click: bool) -> void:
 		"tree", "bulldoze", "rock":
 			_dragging = true
 			_last_paint = Vector2i(-99, -99)
-			_paint()
+			_paint(true)
 		"building":
 			_place_building()
 		"entrance":
@@ -782,7 +782,8 @@ func _commit_fence() -> void:
 		Audio.ui("ui_build")
 
 
-func _paint() -> void:
+## `pressed`: this is the click itself, not the drag moving on to another cell.
+func _paint(pressed := false) -> void:
 	if not _hover_valid or _hover_cell == _last_paint:
 		return
 	_last_paint = _hover_cell
@@ -813,6 +814,10 @@ func _paint() -> void:
 		return
 	var b := map.building_at(c)
 	if b != null:
+		# A building goes only for a click on it: a drag along a path that
+		# strays onto the bus stop or stand beside it must not take that too.
+		if not pressed:
+			return
 		if b.data.get("kind", "") == "entrance":
 			Game.post("An entrance can't be demolished. Use Park Entrance (Operations) to move it.", "warn")
 			return
@@ -1515,7 +1520,7 @@ func _refresh_preview() -> void:
 						_edge_bar(mb, e, BAD_COL)
 					else:
 						_cell_quad(mb, _hover_cell, BAD_COL)
-					hint = "Bulldoze: right-click or right-drag to remove fences, buildings (50% refund), trees, rocks, track, roads and paths. Mouse wheel: size."
+					hint = "Bulldoze: right-click or right-drag to remove fences, trees, rocks, track, roads and paths. A building takes a click of its own (50% refund). Mouse wheel: size."
 			"building":
 				var type := placing()
 				var info: Dictionary = Game.BUILDINGS[type]
