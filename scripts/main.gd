@@ -1402,27 +1402,39 @@ func _slot_test() -> void:
 	var own := SaveSystem.list().filter(func(x: Dictionary) -> bool: return not SaveSystem.is_auto(String(x["slot"]))).size()
 	check.call("window lists them", menu._browser_list.get_child_count() == own)
 	menu.close()
-	# Autosaves: written in turn over the oldest, never this park's own save,
-	# and loading one leads back to the park's save. (The test uses files of
-	# its own, so the player's autosaves are left alone.)
-	var autos := SaveSystem.auto_slots
-	SaveSystem.auto_slots = ["autotest1", "autotest2"]
-	for s in SaveSystem.auto_slots:
-		SaveSystem.delete(s)
+	# The autosave: one file of its own, each written over the last through
+	# a temporary file, never this park's own save, and loading it leads back
+	# to the park's save. (The test uses a file of its own, so the player's
+	# autosave is left alone.)
+	var auto_was := SaveSystem.auto_slot
+	SaveSystem.auto_slot = "autotest"
+	SaveSystem.delete("autotest")
 	SaveSystem.current = a
+	var listed := SaveSystem.list().size()
+	var a_text := FileAccess.get_file_as_string(SaveSystem.path(a))
 	var auto_ms := Time.get_ticks_msec()
-	check.call("autosave written", SaveSystem.autosave() and SaveSystem.exists("autotest1") and not SaveSystem.exists("autotest2"))
+	check.call("autosave written", SaveSystem.autosave() and SaveSystem.exists("autotest"))
 	auto_ms = Time.get_ticks_msec() - auto_ms
 	check.call("autosave is not the park's save", SaveSystem.current == a)
-	check.call("second autosave", SaveSystem.autosave() and SaveSystem.exists("autotest2"))
-	var auto_head := SaveSystem.head("autotest1")
-	check.call("autosave named", String(auto_head.get("name", "")) == "Autosave: Slot Test: Alpha!")
-	check.call("autosave knows its park", String(SaveSystem.read("autotest2").get("park_slot", "")) == a)
-	check.call("no new save may take an autosave's file", not SaveSystem.is_auto(SaveSystem.new_slot("autotest1")))
+	check.call("autosave leaves the park's save alone", FileAccess.get_file_as_string(SaveSystem.path(a)) == a_text)
+	var day_was := Game.day
+	Game.day += 1
+	check.call("second autosave replaces the first", SaveSystem.autosave() and int(SaveSystem.read("autotest").get("game", {}).get("day", -1)) == Game.day)
+	Game.day = day_was
+	var files := 0
+	var left := false
+	for fname in DirAccess.get_files_at(SaveSystem.DIR):
+		if fname.begins_with("autotest"):
+			files += 1
+		if fname.ends_with(".tmp"):
+			left = true
+	check.call("one autosave file, nothing left over", files == 1 and not left and SaveSystem.list().size() == listed)
+	check.call("autosave named", String(SaveSystem.head("autotest").get("name", "")) == "Autosave: Slot Test: Alpha!")
+	check.call("autosave knows its park", String(SaveSystem.read("autotest").get("park_slot", "")) == a)
+	check.call("no save by hand may take the autosave's file", not SaveSystem.is_auto(SaveSystem.new_slot("autotest")) and not SaveSystem.is_auto(SaveSystem.new_slot("autosave")) and SaveSystem.is_auto("autosave"))
 	check.call("never autosaves in a test", not SaveSystem.auto_wanted())
-	for s in SaveSystem.auto_slots:
-		SaveSystem.delete(s)
-	SaveSystem.auto_slots = autos
+	SaveSystem.delete("autotest")
+	SaveSystem.auto_slot = auto_was
 	for slot: String in [first, a, b, old, "slottest"]:
 		SaveSystem.delete(slot)
 	check.call("deleted", SaveSystem.list().size() == before and SaveSystem.current == "" and not SaveSystem.exists(a))
