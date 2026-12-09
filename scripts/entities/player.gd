@@ -378,7 +378,7 @@ func target() -> Dictionary:
 			work = "H: let the pilot take the call"
 		if heli.gun_on:
 			return {"obj": heli, "prompt": "Gun live: hold the left mouse button to fire%s     G: gun off%s" % [
-				" at the cross" if rig.mode == "first" else " (Tab: your own view, with the cross to aim by)", "     " + work if work != "" else ""]}
+				" at the reticle" if rig.mode == "first" else " (Tab: your own view, with a reticle to aim by)", "     " + work if work != "" else ""]}
 		if work != "":
 			return {"obj": heli, "prompt": work + ("     E: get out" if heli.can_alight() else "")}
 		if heli.can_alight():

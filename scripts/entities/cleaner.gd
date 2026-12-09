@@ -15,6 +15,7 @@ var profile: NpcProfile
 var home: Building
 var display_name := ""
 var status := "Idle"
+var health := 1.0            # only the helicopter's gun takes it
 var target := ParkMap.NO_CELL
 var swept := 0.0          # total litter picked up
 
@@ -166,3 +167,10 @@ func _route_to(c: Vector2i) -> bool:
 		_route.append(map.cell_center(map.cell_of(int(id))))
 	_version = map.graph_version
 	return true
+
+
+## The helicopter's gun on him (Matt, 2026-12-09): see `Staff.lost`.
+func shot(amount: float) -> void:
+	health -= amount / Game.SHOT_HP
+	if health <= 0.0 and Game.staff != null:
+		Game.staff.lost(self)

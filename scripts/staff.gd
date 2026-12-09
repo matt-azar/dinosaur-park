@@ -63,6 +63,7 @@ var bus_route: Array[Building] = []
 var _bus_warned := false
 var _stop_cells := {}   # stop -> {"walk": Vector2i, "road": Vector2i}
 var cleaners: Array[Cleaner] = []
+var staff_deaths := 0         # killed since the park was loaded
 var manual_tranq: Array[Dinosaur] = []
 var returned := 0   # escapees brought home, for objectives and tests
 ## 0 while the cleaners keep up; rises to 1 as guests outnumber what they can
@@ -372,6 +373,41 @@ func _trim(list: Array, posts: Dictionary, have: Dictionary) -> void:
 			list.remove_at(i)
 		else:
 			have[home] = n
+
+
+## Staff on foot the helicopter's gun can hit: everyone but the two advisers,
+## whom the park cannot do without.
+func targets() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	out.append_array(cleaners)
+	out.append_array(gardeners)
+	out.append_array(surveyors)
+	return out
+
+
+## A member of staff has been killed (the owner's gun: nothing else harms
+## them): compensation as for a guest, and his place stays empty until the
+## player hires again in the Staff window.
+func lost(w: Node3D) -> void:
+	var list: Array = cleaners
+	if w is Gardener:
+		list = gardeners
+	elif w is Surveyor:
+		list = surveyors
+	if not list.has(w):
+		return
+	list.erase(w)
+	var home: Variant = w.get("home")
+	var kind: String = (home as Building).data.get("kind", "") if is_instance_valid(home) else ""
+	if kind != "":
+		unfilled[kind] = int(unfilled.get(kind, 0)) + 1
+	staff_deaths += 1
+	if Game.selected == w:
+		Game.select(null)
+	Game.charge(Game.DEATH_COMPENSATION, "Compensation")
+	Game.post("%s was killed! Compensation paid: $%d. The post is empty until you hire again." % [String(w.get("display_name")), Game.DEATH_COMPENSATION], "alert")
+	w.queue_free()
+	_sync()
 
 
 ## Where guests wait for the bus at a stop (a path cell beside it).

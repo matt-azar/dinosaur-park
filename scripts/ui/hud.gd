@@ -41,6 +41,7 @@ var _walk_reply: Label
 var _walk_prompt: Label
 var _walk_needs: Label
 var _crosshair: Label
+var _reticle: Control        # the gun's sight, in place of the cross while it is live
 var _help_panel: PanelContainer
 var _map_panel: PanelContainer
 var _map_button: IconButton
@@ -170,6 +171,12 @@ func _build_walk(root: Control) -> void:
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_crosshair.visible = false
 	root.add_child(_crosshair)
+	_reticle = Control.new()
+	_reticle.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reticle.visible = false
+	_reticle.draw.connect(_draw_reticle)
+	root.add_child(_reticle)
 	_walk_box = VBoxContainer.new()
 	_walk_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_walk_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -199,9 +206,24 @@ func set_walking(on: bool) -> void:
 	_bottom_col.visible = not on
 	_camera_panel.visible = not on
 	_crosshair.visible = on and rig.mode == "first"
+	if not on:
+		_reticle.visible = false
 	_walk_box.visible = on
 	if started:
 		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. Tab changes the view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Hold Alt to free the mouse and click what is on the screen.")
+
+
+## The gun's sight: a ring, four ticks and a dot, dark under red.
+func _draw_reticle() -> void:
+	var s: float = Settings.ui_scale
+	for layer in 2:
+		var col := Color(0, 0, 0, 0.55) if layer == 0 else Color(1.0, 0.32, 0.22, 0.95)
+		var w := (4.0 if layer == 0 else 2.0) * s
+		_reticle.draw_arc(Vector2.ZERO, 15.0 * s, 0.0, TAU, 40, col, w, true)
+		for k in 4:
+			var d := Vector2.RIGHT.rotated(k * PI * 0.5)
+			_reticle.draw_line(d * 9.0 * s, d * 24.0 * s, col, w, true)
+		_reticle.draw_circle(Vector2.ZERO, (2.6 if layer == 0 else 1.6) * s, col)
 
 
 func _update_walk() -> void:
@@ -209,9 +231,11 @@ func _update_walk() -> void:
 		return
 	var pl := Game.player
 	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep" and not rig.cursor_free()
-	# The same cross is the gun's sight while the helicopter's gun is live.
+	# While the helicopter's gun is live a reticle takes the cross's place (Matt, 2026-12-09).
 	var armed := pl.busy == "fly" and is_instance_valid(pl.heli) and pl.heli.gun_on
-	_crosshair.add_theme_color_override("font_color", Color(1.0, 0.45, 0.3, 0.95) if armed else Color(1, 1, 1, 0.85))
+	_reticle.visible = _crosshair.visible and armed
+	if armed:
+		_crosshair.visible = false
 	_walk_reply.text = pl.reply
 	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != ""
 	var t := pl.target()

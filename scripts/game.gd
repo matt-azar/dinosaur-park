@@ -61,6 +61,7 @@ const FIX_COST := 100          # a mechanic fixing a broken-down building
 const CONTRACTOR_COST := 600   # paying an outside firm when you have no mechanics
 const TRANQ_COST := 100
 const DEATH_COMPENSATION := 5000
+const SHOT_HP := 60.0          # what the helicopter's gun must do to a guest or a member of staff
 
 ## Food (2026-12-08): `"mass"` is an adult's weight in kg and `"food"` what it eats a day,
 ## in kg: meat for the hunters (a little under 1% of their weight for the giants, 4% for

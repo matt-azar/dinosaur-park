@@ -1206,6 +1206,15 @@ func take_damage(amount: float, attacker: Node) -> void:
 			_flee_from(foe.position)
 
 
+## The helicopter's gun on it (Matt, 2026-12-09: anything can be shot).
+func shot(amount: float) -> void:
+	if dead:
+		return
+	health -= amount / max_health()
+	if health <= 0.0:
+		die("shot from the helicopter")
+
+
 func die(reason: String) -> void:
 	if dead:
 		return

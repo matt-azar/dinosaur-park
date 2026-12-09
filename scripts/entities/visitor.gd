@@ -51,6 +51,7 @@ const SPEND_CATEGORIES := {
 	"souvenir": "Souvenirs", "tour": "Tours", "museum": "Museum", "room": "Resort",
 }
 
+var health := 1.0            # only the helicopter's gun takes it
 var state := S.PAUSE
 var display_name := ""
 var profile: NpcProfile
@@ -1940,6 +1941,16 @@ func take_damage(_amount: float, attacker: Node) -> void:
 			d.hunger = maxf(0.0, d.hunger - 0.25)
 		return
 	_killed()
+
+
+## The helicopter's gun on him (Matt, 2026-12-09): `Game.SHOT_HP` of it kills,
+## with all that a guest's death costs the park.
+func shot(amount: float) -> void:
+	if dead or hidden:
+		return
+	health -= amount / Game.SHOT_HP
+	if health <= 0.0:
+		_killed()
 
 
 func _killed() -> void:

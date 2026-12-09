@@ -496,6 +496,52 @@ func _gun_check(h: Helicopter) -> String:
 	if titan.mode != Titan.Mode.DYING or titan.kills != 1:
 		return "the giant did not fall"
 	titan._gone()
+	# Anything alive can be shot (Matt, 2026-12-09): a guest, a member of staff
+	# and one of the park's dinosaurs, each with what its death costs.
+	var at := map.cell_center(c)
+	var guest := Visitor.new()
+	guest.setup(c, Game.next_visitor_number(), "Adult")
+	Game.entities.add_child(guest)
+	Game.visitors.append(guest)
+	guest.position = at + Vector3(6, 0, 0)
+	var deaths := Game.visitor_deaths
+	var money := Game.money
+	h.test_aim = guest.position + Vector3.UP * 0.9
+	h._work_gun(0.1, true)
+	if guest.health >= 1.0 or guest.dead:
+		return "a guest took no harm, or fell to one round"
+	for i in 6:
+		h._work_gun(0.1, true)
+	if not guest.dead or Game.visitor_deaths != deaths + 1 or Game.money != money - Game.DEATH_COMPENSATION:
+		return "a shot guest did not die at the usual cost"
+	if Game.staff.targets().is_empty():
+		return "no staff on foot to test"
+	var worker: Node3D = Game.staff.targets()[0]
+	var post: String = (worker.get("home") as Building).data.get("kind", "")
+	var staffed := Game.staff.employed(post)
+	worker.position = at + Vector3(-6, 0, 0)
+	money = Game.money
+	h.test_aim = worker.position + Vector3.UP * 0.9
+	for i in 7:
+		h._work_gun(0.1, true)
+	if Game.staff.targets().has(worker) or Game.staff.employed(post) != staffed - 1 or Game.money != money - Game.DEATH_COMPENSATION or Game.staff.staff_deaths != 1:
+		return "shot staff: the post was not left empty at the usual cost"
+	Game.staff.set_employed(post, staffed)
+	if Game.dinosaurs.is_empty():
+		return "no dinosaur to test"
+	var beast: Dinosaur = Game.dinosaurs[0]
+	beast.position = at + Vector3(0, 0, 8)
+	h.test_aim = beast.position + Vector3.UP * beast.model.head_height() * 0.45
+	h._work_gun(0.1, true)
+	if beast.health >= 1.0 or beast.dead:
+		return "a dinosaur took no harm, or fell to one round"
+	for i in 80:
+		h._work_gun(0.1, true)
+	if not beast.dead or beast.cause_of_death != "shot from the helicopter":
+		return "a shot dinosaur did not die"
+	for manager in Game.staff.managers:
+		if Game.staff.targets().has(manager):
+			return "an adviser can be shot"
 	h.test_fire = false
 	h._work_gun(0.1, true)
 	h.toggle_gun()
