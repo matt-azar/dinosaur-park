@@ -32,6 +32,8 @@ const DRAW_HIGH := 1.25
 const KEEP := 4.0
 const WATCH_HALF_LIFE := 0.5     # days
 const WATCHED_ENOUGH := 3.0      # weighted seconds of looking before guests' own figures are used
+const ROAD_FRONT := 0.25          # a road cell on a bus park, against a path cell (riders pass quickly)
+const TRACK_FRONT := 0.6          # a cell of the tour's line
 const FRONT_REACH := 14          # cells from an animal that count as a place to watch it from
 const FRONT_FULL := 40.0         # such cells for full marks
 const FRONT_PER_BUILDING := 8.0  # what a platform, tower or dome entrance in reach is worth
@@ -49,6 +51,7 @@ var access := 0.0
 var mark := 0.0
 var watched := false             # visibility and showing come from real guests
 var front := 0                   # path cells with a view
+var ride_front := 0.0            # bus road and tour track with a view, in path cells' worth
 var viewing := 0                 # viewing buildings in reach
 var _at := -100.0
 
@@ -175,10 +178,27 @@ func _measure(before: Exhibit) -> void:
 	var in_reach := 0
 	var best_sum := 0.0
 	front = 0
+	ride_front = 0.0
+	# Riders watch too: road counts once buses run a route, track once there
+	# is a tour station. A road is three cells wide and only the tour's line
+	# is counted, so a cell of either is worth ROAD_FRONT / TRACK_FRONT.
+	var buses: bool = Game.staff != null and Game.staff.bus_route.size() >= 2
+	var tours := false
+	for tb in Game.buildings:
+		if tb.type == "tour_station":
+			tours = true
+			break
 	for z in range(maxi(0, cc.y - box), mini(n, cc.y + box + 1)):
 		for x in range(maxi(0, cc.x - box), mini(n, cc.x + box + 1)):
-			if map.path[z * n + x] == 0:
-				continue
+			var i := z * n + x
+			var ride := 0.0
+			if map.path[i] == 0:
+				if buses and map.road[i] != 0:
+					ride = ROAD_FRONT
+				elif tours and map.track_mid[i] != 0:
+					ride = TRACK_FRONT
+				else:
+					continue
 			var p := Vector3((x + 0.5) * cell, 0.0, (z + 0.5) * cell)
 			p.y = map.ground_y(p.x, p.z)
 			var best := -1.0
@@ -190,6 +210,9 @@ func _measure(before: Exhibit) -> void:
 					break
 			if best < 0.0:
 				continue
+			if ride > 0.0:
+				ride_front += ride * best
+				continue
 			in_reach += 1
 			best_sum += best
 			if best >= 0.5:
@@ -200,7 +223,7 @@ func _measure(before: Exhibit) -> void:
 			var at := b.center()
 			if absf(at.x - centre.x) < reach + spread * cell and absf(at.z - centre.z) < reach + spread * cell:
 				viewing += 1
-	access = clampf((front + viewing * FRONT_PER_BUILDING) / FRONT_FULL, 0.0, 1.0)
+	access = clampf((front + ride_front + viewing * FRONT_PER_BUILDING) / FRONT_FULL, 0.0, 1.0)
 
 	watched = raw >= WATCHED_ENOUGH
 	if watched:

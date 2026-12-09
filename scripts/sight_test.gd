@@ -171,6 +171,20 @@ func _run() -> void:
 	_check(c.thoughts.has("saw_hunt") and c.thoughts.has("unhappy_dino"), "a guest with a clear view of a miserable hunter notes neither")
 	animal.state = Dinosaur.State.IDLE
 	animal.comfort = 0.9
+
+	# From a bus going by: passengers are hidden riders, and still watch.
+	var seen0 := animal.watch_raw
+	var rider := _guest(from)
+	rider.board_bus()
+	var e_bus := _watch(rider)
+	_set_trees(between, true)
+	var rider2 := _guest(from)
+	rider2.board_bus()
+	var e_bus_wood := _watch(rider2)
+	_set_trees(between, false)
+	print("SIGHT from a bus after 20 s: open %.3f, through the wood %.3f; the animal was watched %.2f more" % [e_bus, e_bus_wood, animal.watch_raw - seen0])
+	_check(e_bus > 0.02 and e_bus >= e_bus_wood * 2.0, "a bus passenger with a clear view gains %.3f, behind a wood %.3f" % [e_bus, e_bus_wood])
+	_check(animal.watch_raw > seen0, "bus passengers' looks do not reach the exhibit card")
 	Game.dinosaurs = herd
 
 	# A bank of earth.
