@@ -13,9 +13,9 @@ SRC = pathlib.Path(sys.argv[1])
 STYLE = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
  "camera slightly above eye level, the whole object in frame with margin, centred, on a plain flat light-grey studio "
  "background, no ground plane beyond the object's own base, no people, no animals, no lettering or readable text, no cast shadow. "
- "Art style: a tropical island dinosaur safari park built like a weathered 1990s expedition outpost; stylised realism with "
+ "Art style: a tropical island dinosaur safari park built like a 1990s expedition outpost, well kept and in daily use: freshly painted, clean and in good repair, nothing broken, rusted, stained or overgrown; stylised realism with "
  "hand-painted textures like an early-2000s console game; palette of cream plaster, pale limestone footings, dark stained timber posts and beams, "
- "faded sage-green corrugated metal roofs with rust streaks, small brass and dark green enamel details; chunky readable shapes, "
+ "sage-green corrugated metal roofs in good condition, small brass and dark green enamel details; chunky readable shapes, "
  "soft even overcast lighting.")
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
