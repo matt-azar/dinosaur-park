@@ -684,7 +684,8 @@ func _think(tdt: float) -> void:
 		var lead := party.leader if follower else self
 		var e := at.view_eye()
 		# Not from the stairs or the tunnel on the way there and back.
-		if e != Vector3.INF and lead._wait >= lead._deck_walk and lead.service_duration - lead._wait >= lead._deck_walk:
+		# (A balloon has no walk, and its riders no service_duration.)
+		if e != Vector3.INF and (lead._deck_walk <= 0.0 or (lead._wait >= lead._deck_walk and lead.service_duration - lead._wait >= lead._deck_walk)):
 			eye = e
 			view_range = float(at.data["view"]["range"])
 			view_bonus = float(at.data["view"]["bonus"])
