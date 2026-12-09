@@ -36,6 +36,7 @@ extends Node3D
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research (Paleontology), engineering or menu
 ##   --scrolltest        scroll the Paleontology window to the bottom and check it stays there through refreshes
 ##   --load=SLOT         load a saved park at start (slot1, slot2, slot3, quick, test): for testing against a real park
+##   --litter            with --demo: litter of every amount on the paths round the landing (prints where)
 ##   --rocks             every rock shape in every size and paths one to four wide near the landing (prints where)
 ##   --bridges           builds a footbridge and a road bridge near the landing (prints where)
 ##   --viewtest          with --demo: guests use a viewing tower and a viewing dome
@@ -2352,6 +2353,16 @@ func _process(delta: float) -> void:
 		map.add_paths(_line(spot + Vector2i(0, -9), spot + Vector2i(0, -4)))
 		map.add_paths(_line(spot + Vector2i(0, 4), spot + Vector2i(0, 9)))
 		print("BRIDGES footbridge over a road at %s" % spot)
+	if _args.has("litter") and _frame == 3:
+		# Litter of every amount on the paths round the landing, to look at.
+		var lk := 0
+		for lz in range(LANDING.y - 2, LANDING.y + 14):
+			for lx in range(LANDING.x - 8, LANDING.x + 9):
+				if map.path[map.idx(lx, lz)] == 1:
+					lk += 1
+					map.litter[map.idx(lx, lz)] = [0.0, 0.15, 0.3, 0.6, 1.2, 2.5][lk % 6]
+		map.litter_version += 1
+		print("LITTER round cell ", LANDING)
 	if _args.has("rocks") and _frame == 3:
 		# Every rock shape (rows) in every size (columns) and paths one to four wide, to look at.
 		var at := LANDING + Vector2i(22, 10)
