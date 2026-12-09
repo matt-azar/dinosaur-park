@@ -54,7 +54,7 @@ func _process(delta: float) -> void:
 				near = minf(near, titan.origin.distance_to(b.center()))
 			_far = near
 			_check(near > 60.0, "comes from an empty part of the map (%d m from the nearest building)" % int(near))
-			_check(absf(titan.model.head_height() - Titan.HEIGHT) < 0.5, "a hundred feet tall (%.1f m)" % titan.model.head_height())
+			_check(absf(titan.model.head_height() - Titan.HEIGHT) < 0.5, "as tall as it should be (%.1f m)" % titan.model.head_height())
 			_last = titan.position
 			_stage = 1
 			_t = 0.0

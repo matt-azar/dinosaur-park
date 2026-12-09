@@ -1,7 +1,7 @@
 class_name Titan
 extends Node3D
 ## The island's legend, an easter egg: on about one day in a thousand a green
-## tyrannosaur a hundred feet tall comes out of an empty corner of the map,
+## tyrannosaur over thirty feet tall comes out of an empty corner of the map,
 ## charges the park, tears open the tyrannosaurs' exhibits, tramples fences,
 ## trees, some of the other dinosaurs and some guests, wrecks a few buildings
 ## (they stand, broken down, for the mechanics), and after a few in-game hours
@@ -16,24 +16,24 @@ extends Node3D
 
 enum Mode { AWAY, RAGE, LEAVING }
 
-const NAME := "Old Moss"
+const NAME := "Moby"
 const CHANCE := 0.001          # that it comes, per game day
-const HEIGHT := 30.5           # metres to the top of the head: 100 feet
-const RUN := 13.0              # m/s
-const WALK := 7.5              # the model's walking speed at this size
+const HEIGHT := 10.2           # metres to the top of the head: a third of the 100 feet first asked for (Matt, 2026-12-09)
+const RUN := 11.0              # m/s
+const WALK := 4.5              # the model's walking speed at this size
 const TURN := 1.1              # radians a second
 ## Game-seconds it stays once it has reached the park: a day's 16 hours take
 ## Game.DAY_LENGTH, so this is a little over three of them.
 const STAY := 100.0
 const LIMIT := 260.0           # all told, however far it had to come
-const FOOT := 5.0              # metres round it that are trampled
-const TREAD := 3.0             # fences and trees go down this near its feet
+const FOOT := 3.0              # metres round it that are trampled
+const TREAD := 1.8             # fences and trees go down this near its feet
 ## It flattens at most this share of the park's fence sections (at least
 ## MIN_FENCES) as it goes; after that it steps over them. An exhibit it has
 ## come to tear open is opened whatever the count.
 const FENCE_SHARE := 0.2
 const MIN_FENCES := 24
-const SCARE := 75.0            # guests this near run for the gate
+const SCARE := 50.0            # guests this near run for the gate
 const MAX_GUESTS := 8          # guests it strikes at most (most of them live: see Visitor.take_damage)
 const MAX_BUILDINGS := 5
 const MAX_DINOS := 4           # and never more than a third of the park's other dinosaurs (at least one)
@@ -127,7 +127,7 @@ func summon(at := ParkMap.NO_CELL) -> bool:
 	rotation.y = _heading
 	_roar()
 	var centre := _park_centre()
-	Game.post("The ground is shaking. Something enormous is coming out of the wilds to the %s: %s, the island's old legend, a hundred feet of green tyrannosaur. No dart will stop it. It will leave when it has had enough." % [_compass(origin - centre), NAME], "alert")
+	Game.post("The ground is shaking. Something enormous is coming out of the wilds to the %s: %s, the island's old legend, a green tyrannosaur as tall as a house. No dart will stop it. It will leave when it has had enough." % [_compass(origin - centre), NAME], "alert")
 	return true
 
 
@@ -140,7 +140,7 @@ func _build_model() -> void:
 	_scale = HEIGHT / maxf(model.head_height(), 0.1)
 	model.set_size(_scale)
 	model.stride_scale(_scale)
-	model.own_hide(TINT, 60.0)
+	model.own_hide(TINT, 20.0, 1.8)
 
 
 ## The middle of what has been built (the gate if nothing has).
@@ -234,8 +234,8 @@ func _walk(dt: float) -> void:
 	var off := wrapf(want - _heading, -PI, PI)
 	var turn := clampf(off, -TURN * dt, TURN * dt)
 	_heading += turn
-	# It slows to turn and comes to a walk on the way home.
-	var top := (WALK if mode == Mode.LEAVING else RUN) * clampf(1.2 - absf(off), 0.25, 1.0)
+	# It slows to turn and eases off on the way home.
+	var top := (RUN * 0.75 if mode == Mode.LEAVING else RUN) * clampf(1.2 - absf(off), 0.25, 1.0)
 	_speed = move_toward(_speed, top, 9.0 * dt)
 	var map := Game.map
 	var edge := map.n * Game.CELL - 4.0
@@ -254,17 +254,17 @@ func _walk(dt: float) -> void:
 		var foot := position + Vector3(cos(_heading), 0, -sin(_heading)) * side * 0.35 * _scale
 		if Game.fx != null:
 			if position.y < Game.WATER_LEVEL - 0.3:
-				Game.fx.splash(Vector3(foot.x, Game.WATER_LEVEL, foot.z), 7.0)
+				Game.fx.splash(Vector3(foot.x, Game.WATER_LEVEL, foot.z), 3.5)
 			else:
-				Game.fx.dust(foot, 7.0)
-		Audio.at("step_heavy" if step % 2 == 0 else "step_heavy2", foot, 8.0, 0.55)
+				Game.fx.dust(foot, 3.5)
+		Audio.at("step_heavy" if step % 2 == 0 else "step_heavy2", foot, 6.0, 0.75)
 
 
 func _roar() -> void:
 	_roar_t = _rng.randf_range(14.0, 24.0)
 	if model != null:
 		model.roar()
-	Audio.at("roar_tyrannosaurus", position + Vector3.UP * HEIGHT * 0.8, 8.0, 0.6)
+	Audio.at("roar_tyrannosaurus", position + Vector3.UP * HEIGHT * 0.8, 6.0, 0.8)
 
 
 # --- What it goes for ----------------------------------------------------------
@@ -427,7 +427,7 @@ func _vanish() -> void:
 	mode = Mode.AWAY
 	if Game.fx != null:
 		for k in 6:
-			Game.fx.dust(position + Vector3(_rng.randf_range(-6, 6), _rng.randf_range(0, 12), _rng.randf_range(-6, 6)), 9.0)
+			Game.fx.dust(position + Vector3(_rng.randf_range(-3, 3), _rng.randf_range(0, 5), _rng.randf_range(-3, 3)), 5.0)
 	if model != null:
 		model.queue_free()
 		model = null
