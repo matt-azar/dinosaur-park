@@ -126,6 +126,7 @@ func _ready() -> void:
 	_advice.offset_bottom = -64
 	_advice.add_theme_constant_override("separation", 4)
 	_root.add_child(_advice)
+	_root.add_child(TitanBar.new())
 	# Walking, the mouse steers the view: say how to reach the cards.
 	_advice_hint = Label.new()
 	_advice_hint.text = "Hold Alt to use the mouse"

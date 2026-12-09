@@ -54,7 +54,7 @@ extends Node3D
 ##   --rdtest            a new park: one development project at a time, two with an R&D Workshop
 ##   --soundtest         load and play every sound through Audio's pools, check voice limits and sound settings
 ##   --speechtest        with --demo: every spoken line has its clips, guests and staff speak when talked to, the manager's headlines
-##   --titan[=X,Z]       bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z
+##   --titan[=X,Z[,H]]   bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z, with the share H of its health left
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
 ##   --mute              no sound (also off under --headless and --screenshot)
 ##   --noplatform        with --scratch: leave out the viewing platform (rating test)
@@ -1889,9 +1889,12 @@ func _ready() -> void:
 	elif _args.has("titan"):
 		var where := ParkMap.NO_CELL
 		var xz: PackedStringArray = String(_args["titan"]).split(",")
-		if xz.size() == 2:
+		if xz.size() >= 2:
 			where = Vector2i(int(xz[0]), int(xz[1]))
-		Game.titan.summon.call_deferred(where)
+		var left := float(xz[2]) if xz.size() >= 3 else 1.0
+		(func() -> void:
+			if Game.titan.summon(where):
+				Game.titan.health = Titan.MAX_HEALTH * left).call_deferred()
 	# Research pacing (scripts/paleo_test.gd).
 	if _args.has("paleotest"):
 		add_child(PaleoTest.new(self, _args))
