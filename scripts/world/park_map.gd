@@ -2440,3 +2440,12 @@ func _cell_surface(x: int, z: int) -> int:
 	if tree[i] == 1 and water[i] == 0:
 		return Terrain.SURFACE_TREES
 	return Terrain.SURFACE_NONE
+
+
+## The compass point ("north-east") of the direction (dx, dz) on the ground.
+## North is +Z and east is -X: the landing is in the south at low z, and the
+## map and the opening view show +Z up the screen with +X to the left. Every
+## text that names a direction must use this.
+static func compass(dx: float, dz: float) -> String:
+	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+	return names[posmod(roundi(atan2(-dx, dz) / (PI / 4.0)), 8)]

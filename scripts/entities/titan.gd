@@ -189,10 +189,7 @@ func _empty_cell() -> Vector2i:
 
 
 static func _compass(v: Vector3) -> String:
-	# +Z is south, +X east.
-	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
-	var a := atan2(v.x, -v.z)
-	return names[posmod(roundi(a / (TAU / 8.0)), 8)]
+	return ParkMap.compass(v.x, v.z)
 
 
 func _process(delta: float) -> void:
