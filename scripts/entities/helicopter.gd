@@ -446,7 +446,7 @@ func _work_tranq(dt: float) -> void:
 			var jeep := false
 			if Game.staff != null:
 				for j in Game.staff.vehicles:
-					if j.kind == "ranger" and j.has_job() and j.job.get("target") == d:
+					if j.kind == "ranger" and j.has_job() and is_same(j.job.get("target"), d):
 						jeep = true
 			if jeep or d.home_cell == ParkMap.NO_CELL or map.is_region_public(map.region_of(d.home_cell)) or not d.loose:
 				task = {}

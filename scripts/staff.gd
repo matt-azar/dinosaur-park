@@ -461,7 +461,7 @@ func catching(a: Stock) -> bool:
 	if manual_catch.has(a):
 		return true
 	for v in vehicles:
-		if v.kind == "ranger" and v.has_job() and is_instance_valid(v.job.get("target")) and v.job.get("target") == a:
+		if v.kind == "ranger" and v.has_job() and is_same(v.job.get("target"), a):
 			return true
 	return false
 
@@ -521,10 +521,12 @@ func _recall_catchers(jobs: Array[Dictionary]) -> void:
 		waiting -= 1
 
 
-## The ranger jeep already on its way to `d`, or null.
+## The ranger jeep already on its way to `d`, or null. A job's target is not
+## always an animal (a jeep carrying caught livestock has the cell it is bound
+## for), and `==` between a cell and an object is an error: hence `is_same`.
 func ranger_for(d: Dinosaur) -> Vehicle:
 	for v in vehicles:
-		if v.kind == "ranger" and v.has_job() and v.job.get("target") == d:
+		if v.kind == "ranger" and v.has_job() and is_same(v.job.get("target"), d):
 			return v
 	return null
 

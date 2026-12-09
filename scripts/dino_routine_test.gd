@@ -840,6 +840,26 @@ func _check_wild(feeder: Building, ground: Vector2i) -> void:
 		for v in rangers:
 			v._finish()
 		staff.manual_tranq.clear()
+		# The same with the animal already aboard: the job's target is then the
+		# cell the jeep is bound for, not an animal (it once stopped the rangers
+		# with an error every frame: Matt, 2026-12-09).
+		var carrier: Vehicle = rangers[0]
+		for v in rangers:
+			v.assign(catch_job.duplicate())
+		var living := stock.count()
+		var t := 0.0
+		while t < 400.0 and carrier.phase != "deliver":
+			carrier._process_ranger(0.1)
+			t += 0.1
+		var aboard := carrier.phase == "deliver" and carrier.job.get("target") is Vector2i and not carrier.caught.is_empty()
+		staff.manual_tranq.append(beast)
+		var free := staff.ranger_for(beast) == null
+		staff._assign("ranger", staff._ranger_jobs())
+		_check(aboard and free and staff.ranger_for(beast) != null and carrier.caught.is_empty() and stock.count() == living,
+			"and a jeep with the animal already aboard lets it go and takes the dinosaur (aboard %s, %d of %d alive)" % [aboard, stock.count(), living])
+		for v in rangers:
+			v._finish()
+		staff.manual_tranq.clear()
 	print("STOCKTEST wild: rebate $%d of $%d, caught in %.0f s" % [off, kitchens, took])
 	for a in stock.animals.duplicate():
 		a.remove()
