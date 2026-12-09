@@ -33,6 +33,9 @@ var animals: Array[Stock] = []
 var rng := RandomNumberGenerator.new()
 var released := 0             # animals let out since the park was loaded
 var born := 0                 # young born since then
+var shot_today := 0           # and today: the restaurants' kitchens take them (saved)
+var wild_count := 0           # living outside any exhibit, as of the last second
+var _wild := {}               # bucket -> Array[Stock] of the wild ones
 var shot := 0                 # shot by the owner since then
 var _timers := {}             # feeder instance id -> game-seconds to its next animal
 var _acc := 0.0
@@ -165,13 +168,135 @@ func limits(b: Building, c := Vector2i(-9, -9)) -> Vector2i:
 		c = _release_cell(b)
 	if c == ParkMap.NO_CELL:
 		return Vector2i.ZERO
-	var r := Game.map.region_of(c)
+	return limits_region(Game.map.region_of(c))
+
+
+## The same for exhibit `r` itself (zero if it is not an exhibit).
+func limits_region(r: int) -> Vector2i:
 	if not Game.map.is_exhibit(r):
 		return Vector2i.ZERO
 	var high := maxi(STOCK_LEAST, ceili(demand(r) * STOCK_DAYS / mean_meat()))
 	var grass := floori(Game.map.region_size(r) / float(PATCH * PATCH) * GRASS_SHARE)
 	high = maxi(STOCK_FLOOR, mini(high, grass))
 	return Vector2i(maxi(1, high / 3), high)
+
+
+## Wild: living outside any exhibit, in the open country or about the park.
+func is_wild(a: Stock) -> bool:
+	return not a.dead and a.region >= 0 and not Game.map.is_exhibit(a.region)
+
+
+## Wild goats and pigs within `r` metres of `p` (as of the last second).
+func wild_near(p: Vector3, r: float) -> int:
+	if wild_count == 0:
+		return 0
+	var n := 0
+	var x0 := floori((p.x - r) / BUCKET)
+	var x1 := floori((p.x + r) / BUCKET)
+	var z0 := floori((p.z - r) / BUCKET)
+	var z1 := floori((p.z + r) / BUCKET)
+	for bx in range(x0, x1 + 1):
+		for bz in range(z0, z1 + 1):
+			var cell: Variant = _wild.get(Vector2i(bx, bz))
+			if cell == null:
+				continue
+			for a: Stock in cell:
+				if is_instance_valid(a) and not a.dead and Vector2(a.position.x - p.x, a.position.z - p.z).length_squared() < r * r:
+					n += 1
+	return n
+
+
+## The wild animal nearest `p`, grown ones first (null: none).
+func wild_nearest(p: Vector3) -> Stock:
+	var best: Stock = null
+	var best_d := INF
+	for a in animals:
+		if not is_wild(a) or a.is_queued_for_deletion():
+			continue
+		var dist := a.position.distance_squared_to(p) + (0.0 if a.growth >= 1.0 else 1.0e6)
+		if dist < best_d:
+			best_d = dist
+			best = a
+	return best
+
+
+## Exhibits with a meat-eater living in them: region -> true.
+func hunters_exhibits() -> Dictionary:
+	var out := {}
+	for d in Game.dinosaurs:
+		if not d.dead and d.is_carnivore() and not d.loose and not d.carried:
+			var r := d.exhibit_region()
+			if Game.map.is_exhibit(r):
+				out[r] = true
+	return out
+
+
+## Meat-eaters' exhibits that have run low on livestock (at or under the
+## number at which their feeders start again).
+func needy() -> Array[int]:
+	var out: Array[int] = []
+	for r: int in hunters_exhibits():
+		if in_region(r) <= limits_region(r).x:
+			out.append(r)
+	return out
+
+
+## The meat-eaters' exhibit that could best do with another animal (-1: none).
+func best_exhibit() -> int:
+	var best := -1
+	var best_s := INF
+	for r: int in hunters_exhibits():
+		var s := float(in_region(r)) / float(maxi(1, limits_region(r).y))
+		if s < best_s:
+			best_s = s
+			best = r
+	return best
+
+
+## Where to let an animal out in exhibit `r`: at a feeder that opens into it,
+## else the open cell of it nearest `near`.
+func exhibit_cell(r: int, near: Vector3) -> Vector2i:
+	var map := Game.map
+	for b in Game.buildings:
+		if is_feeder(b):
+			for c in map.access_cells(b, "dino"):
+				if map.is_walkable(c) and map.region_of(c) == r:
+					return c
+	var cells: PackedInt32Array = map.region_cells.get(r, PackedInt32Array())
+	var best := ParkMap.NO_CELL
+	var best_d := INF
+	var stride := maxi(1, cells.size() / 60)
+	for k in range(0, cells.size(), stride):
+		var c := map.cell_of(cells[k])
+		var dist := map.cell_center(c).distance_squared_to(near)
+		if dist < best_d and map.is_walkable(c):
+			best_d = dist
+			best = c
+	return best
+
+
+## Puts an animal that was carried (its `to_row`) down at cell `c`.
+func put(row: Array, c: Vector2i) -> Stock:
+	var a := Stock.new()
+	a.from_row(row)
+	a.position = Game.map.cell_center(c)
+	a.position.y = Game.map.road_y(a.position.x, a.position.z)
+	a._anchor = a.position
+	a.region = Game.map.region_of(c)
+	a._think = rng.randf() * 0.5
+	a._wait = rng.randf_range(1.0, 4.0)
+	a._lead_t = rng.randf_range(30.0, 90.0)
+	Game.entities.add_child(a)
+	animals.append(a)
+	_grid_t = 0.0
+	return a
+
+
+## Animals shot from the helicopter today: the count, which starts again.
+func take_shot_today() -> int:
+	var n := shot_today
+	shot_today = 0
+	return n
 
 
 ## Whether `b` has paused itself because its exhibit has enough.
@@ -357,6 +482,7 @@ func died(a: Stock) -> void:
 		return
 	if a.cause == "shot":
 		shot += 1
+		shot_today += 1
 	scare(a.position, 30.0)
 
 
@@ -395,6 +521,8 @@ func scare(p: Vector3, r: float) -> void:
 
 func _rebuild_grid() -> void:
 	_grid.clear()
+	_wild.clear()
+	wild_count = 0
 	for a in animals:
 		if a.dead:
 			continue
@@ -402,6 +530,12 @@ func _rebuild_grid() -> void:
 		if not _grid.has(key):
 			_grid[key] = []
 		(_grid[key] as Array).append(a)
+		if is_wild(a):
+			wild_count += 1
+			var wkey := Vector2i(key.y, key.z)
+			if not _wild.has(wkey):
+				_wild[wkey] = []
+			(_wild[wkey] as Array).append(a)
 
 
 ## The living animals of `a`'s kind within `r` metres of it (not itself).
@@ -535,7 +669,12 @@ func to_dict() -> Dictionary:
 		var left := minf(1.0, e.x + (clock - e.y) / (REGROW_DAYS * Game.DAY_LENGTH))
 		if left < 0.97:
 			eaten.append([b.x, b.y, snappedf(left, 0.01)])
-	return {"animals": rows, "timers": timers, "counter": _counter, "pasture": eaten}
+	# One in the back of a ranger's jeep is saved where it was caught.
+	if Game.staff != null:
+		for v in Game.staff.vehicles:
+			if not v.caught.is_empty():
+				rows.append(v.caught)
+	return {"animals": rows, "timers": timers, "counter": _counter, "pasture": eaten, "shot_today": shot_today}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -543,6 +682,7 @@ func from_dict(d: Dictionary) -> void:
 		a.remove()
 	_counter = int(d.get("counter", 0))
 	_pasture.clear()
+	shot_today = int(d.get("shot_today", 0))
 	clock = 0.0
 	for row: Array in d.get("pasture", []):
 		_pasture[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), 0.0)

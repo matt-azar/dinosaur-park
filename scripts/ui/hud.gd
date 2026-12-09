@@ -1309,6 +1309,18 @@ func _fill_stock(body: VBoxContainer, a: Stock) -> void:
 	if note != "":
 		_text(body, note, DIM if note.begins_with("Will have") else WARN)
 	_text(body, "A meat-eater gets %d kg of meat from it. The park has %d %s." % [roundi(a.full_meat()), stock.count(a.kind), kin], DIM)
+	if stock.is_wild(a):
+		var to := stock.best_exhibit()
+		if Game.staff != null and Game.staff.catching(a):
+			_text(body, "Wild. Rangers are coming for it.", DIM)
+		elif Game.staff == null or Game.staff.ranger_count() == 0:
+			_text(body, "Wild: it lives outside any enclosure. Rangers could catch it for the meat-eaters, but the park employs none.", DIM)
+		elif to < 0:
+			_text(body, "Wild: it lives outside any enclosure. There is no meat-eaters' enclosure to take it to.", DIM)
+		else:
+			_text(body, "Wild: it lives outside any enclosure.", DIM)
+			_button(body, "Have rangers catch it", func() -> void: Game.staff.request_catch(a); _update_info(),
+				"Rangers drive out, take it aboard and let it out in the %s. Free. They also fetch wild ones by themselves when a meat-eaters' enclosure runs low." % Game.map.exhibit_name(to))
 	_button(body, "Follow", func() -> void: Game.follow_requested.emit(a), "Keep the camera on this animal.")
 
 

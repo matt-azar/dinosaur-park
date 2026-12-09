@@ -177,6 +177,9 @@ var _gripes := {}        # gripe thought key -> true
 ## 0..1, and how well kept the first garden they saw was (-1: none yet).
 var scruff := 0.0
 var _garden_care := -1.0
+## Wild goats and pigs near them: how much of a nuisance they have been, 0..1.
+var pests := 0.0
+var _wild_t := 0.0
 var _last_day := 0
 var _need_t := 0.0       # seconds until a pressing need may interrupt a stroll again
 ## What they set off to do last ("exhibit", "stroll", or the service), for tests and the inspector.
@@ -755,6 +758,12 @@ func _think(tdt: float) -> void:
 					_saw_garden = true
 					thoughts["garden"] = true
 					break
+		# Wild goats and pigs, only those near this guest: a few are a
+		# pleasant sight, a herd round his feet is not.
+		_wild_t -= tdt
+		if _wild_t <= 0.0 and Game.livestock != null:
+			_wild_t = 2.0
+			notice_wild(Game.livestock.wild_near(position, Game.WILD_NEAR))
 		# Scenery: long grass by the path; a garden nobody tends.
 		if not hidden and state != S.RIDE and Game.staff != null:
 			var grounds := Game.staff.grounds
@@ -831,6 +840,18 @@ func _think(tdt: float) -> void:
 			_leave()
 
 
+## `wild` goats and pigs are near him just now (looked at every two seconds).
+func notice_wild(wild: int) -> void:
+	pests = lerpf(pests, 1.0 if wild >= Game.WILD_MANY else 0.0, 0.2)
+	if pests > 0.45:
+		thoughts["wild_pests"] = true
+		thoughts.erase("saw_wild")
+	elif pests < 0.1:
+		thoughts.erase("wild_pests")
+		if wild >= 1 and wild <= Game.WILD_FEW:
+			thoughts["saw_wild"] = true
+
+
 func _update_happiness() -> void:
 	var e := minf(excitement, 1.0)
 	parts["Dinosaurs"] = Game.DINO_HAPPINESS * e
@@ -862,7 +883,8 @@ func _update_happiness() -> void:
 	parts["Crowding"] = crowd
 	parts["Cleanliness"] = -Game.LITTER_PENALTY * clampf(dirt * 1.5, 0.0, 1.0)
 	# Scenery (landscapers): overgrown verges, a neglected garden.
-	parts["Scenery"] = -Game.GRASS_PENALTY * clampf(scruff * 1.25, 0.0, 1.0) - (Game.GARDEN_PENALTY if thoughts.has("neglected_garden") else 0.0)
+	parts["Scenery"] = -Game.GRASS_PENALTY * clampf(scruff * 1.25, 0.0, 1.0) - (Game.GARDEN_PENALTY if thoughts.has("neglected_garden") else 0.0) \
+		- Game.WILD_PENALTY * clampf(pests * 1.25, 0.0, 1.0) + (Game.WILD_HAPPINESS if thoughts.has("saw_wild") else 0.0)
 	var total := Game.BASE_HAPPINESS
 	for k: String in parts:
 		total += float(parts[k])

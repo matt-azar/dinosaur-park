@@ -510,6 +510,7 @@ func _check_herds(feeder: Building) -> void:
 	print("STOCKTEST feeder pauses at %d, starts again at %d" % [lim.y, lim.x])
 	for g in stock.animals.duplicate():
 		g.remove()
+	_check_wild(feeder, ground)
 
 
 ## Livestock and what stands in its way (Matt, 2026-12-09: they were getting
@@ -738,6 +739,90 @@ func _check_needs(feeder: Building, ground: Vector2i) -> void:
 		map.remove_fence(e)
 	map.ensure_regions()
 	stock._pasture.clear()
+
+
+## Wild goats and pigs (Matt, 2026-12-09): counted only near a guest, a few
+## please him and a herd bothers him; the day's shooting comes off the
+## restaurants' upkeep; rangers catch one and let it out with the meat-eaters,
+## and fetch one by themselves for an exhibit that has run out.
+func _check_wild(feeder: Building, ground: Vector2i) -> void:
+	var stock := Game.livestock
+	var staff := Game.staff
+	var map := Game.map
+	var goat := stock.release(feeder, ground, "goat")
+	var far := stock.release(feeder, ground + Vector2i(9, 0), "pig")
+	stock._rebuild_grid()
+	var at := map.cell_center(ground)
+	_check(stock.is_wild(goat) and stock.wild_count == 2 and stock.wild_near(at, Game.WILD_NEAR) == 1 and stock.wild_near(at + Vector3(0, 0, 120), Game.WILD_NEAR) == 0,
+		"wild animals are counted only near where one stands (%d wild, %d near, %d far off)" % [stock.wild_count, stock.wild_near(at, Game.WILD_NEAR), stock.wild_near(at + Vector3(0, 0, 120), Game.WILD_NEAR)])
+	var guest := Visitor.new()
+	for i in 12:
+		guest.notice_wild(2)
+	var liked := guest.thoughts.has("saw_wild") and not guest.thoughts.has("wild_pests")
+	for i in 12:
+		guest.notice_wild(Game.WILD_MANY + 2)
+	var minded := guest.thoughts.has("wild_pests") and not guest.thoughts.has("saw_wild") and guest.pests > 0.8
+	for i in 20:
+		guest.notice_wild(0)
+	_check(liked and minded and not guest.thoughts.has("wild_pests"), "a guest likes a few wild animals near him, minds a herd, and forgets it once clear of them (liked %s, minded %s)" % [liked, minded])
+	guest.free()
+	# The kitchens.
+	var kitchens := 0
+	for b in Game.buildings:
+		if b.type == "restaurant":
+			kitchens += b.daily_upkeep()
+	stock.shot_today = 3
+	var off := Game.kitchen_rebate()
+	stock.shot_today = 100000
+	var most := Game.kitchen_rebate()
+	_check(off == mini(kitchens, 3 * Game.MEAT_REBATE) and most == kitchens and stock.shot_today == 0 and Game.kitchen_rebate() == 0,
+		"three shot take $%d off the restaurants' upkeep of $%d, and no number takes more than all of it ($%d)" % [off, kitchens, most])
+	# Rangers.
+	var jeep: Vehicle = null
+	for v in staff.vehicles:
+		if v.kind == "ranger":
+			jeep = v
+			break
+	var to := stock.best_exhibit()
+	_check(jeep != null and to >= 0, "the demo park has rangers and a meat-eaters' exhibit")
+	if jeep == null or to < 0:
+		return
+	var who := goat.number
+	var asked := staff.request_catch(goat)
+	var job := {}
+	for j in staff._ranger_jobs():
+		if j["type"] == "catch" and j["target"] == goat:
+			job = j
+	_check(asked and not job.is_empty() and staff.catching(goat), "rangers can be sent for a wild goat")
+	if job.is_empty():
+		return
+	jeep._finish()
+	jeep.assign(job)
+	staff.manual_catch.clear()
+	var before := staff.caught
+	var took := 0.0
+	while took < 400.0 and staff.caught == before:
+		jeep._process_ranger(0.1)
+		took += 0.1
+	var again: Stock = null
+	for a in stock.animals:
+		if a.number == who:
+			again = a
+	_check(staff.caught == before + 1 and again != null and again.region == to and not stock.is_wild(again) and jeep.caught.is_empty(),
+		"they catch it and let it out with the meat-eaters (%.0f s, %s)" % [took, map.exhibit_name(to) if again != null else "lost"])
+	# An exhibit with none left: they fetch the other wild one unasked.
+	for a in stock.animals.duplicate():
+		if not stock.is_wild(a):
+			a.remove()
+	stock._rebuild_grid()
+	var unasked := false
+	for j in staff._ranger_jobs():
+		if j["type"] == "catch" and j["target"] == far and not j.has("manual"):
+			unasked = true
+	_check(unasked, "and go for a wild one unasked when a meat-eaters' exhibit has run out")
+	print("STOCKTEST wild: rebate $%d of $%d, caught in %.0f s" % [off, kitchens, took])
+	for a in stock.animals.duplicate():
+		a.remove()
 
 
 func _run_stock(seconds: float) -> void:

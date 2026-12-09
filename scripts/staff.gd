@@ -75,6 +75,8 @@ var managers: Array[ParkManager] = []
 var paleontologists: Array[ParkManager] = []
 ## Sick dinosaurs the player (or the manager) asked a ranger to treat first.
 var manual_treat: Array[Dinosaur] = []
+var manual_catch: Array[Stock] = []   # wild goats and pigs the player sent rangers for
+var caught := 0     # wild animals rangers have let out in exhibits, for tests
 ## Grass and garden upkeep (landscapers).
 var grounds := Grounds.new()
 ## Posts the player has left empty, per staff kind (missing: everyone employed).
@@ -443,6 +445,57 @@ func request_treat(d: Dinosaur) -> bool:
 	return true
 
 
+## Sends rangers for a wild goat or pig, to let it out in the meat-eaters'
+## exhibit that most needs one. False if there are no rangers or no such exhibit.
+func request_catch(a: Stock) -> bool:
+	var stock := Game.livestock
+	if ranger_count() == 0 or stock == null or not stock.is_wild(a) or stock.best_exhibit() < 0:
+		return false
+	if not manual_catch.has(a):
+		manual_catch.append(a)
+	return true
+
+
+## Whether rangers have been sent for `a` or are on their way to it.
+func catching(a: Stock) -> bool:
+	if manual_catch.has(a):
+		return true
+	for v in vehicles:
+		if v.kind == "ranger" and v.has_job() and is_instance_valid(v.job.get("target")) and v.job.get("target") == a:
+			return true
+	return false
+
+
+## Wild livestock for the meat-eaters (Matt, 2026-12-09): the ones the player
+## pointed out, and one for each of their exhibits that has run low.
+func _catch_jobs(jobs: Array[Dictionary]) -> void:
+	var stock := Game.livestock
+	if stock == null:
+		return
+	for i in range(manual_catch.size() - 1, -1, -1):
+		var a := manual_catch[i]
+		var r := stock.best_exhibit()
+		if not is_instance_valid(a) or not stock.is_wild(a) or r < 0:
+			manual_catch.remove_at(i)
+		else:
+			jobs.append({"type": "catch", "target": a, "region": r, "manual": true})
+	if stock.wild_count == 0:
+		return
+	var busy := {}
+	for v in vehicles:
+		if v.kind == "ranger" and v.has_job() and v.job.get("type") == "catch":
+			busy[int(v.job.get("region", -1))] = true
+	for r in stock.needy():
+		if busy.has(r):
+			continue
+		var cells: PackedInt32Array = Game.map.region_cells.get(r, PackedInt32Array())
+		if cells.is_empty():
+			continue
+		var a := stock.wild_nearest(Game.map.cell_center(Game.map.cell_of(cells[cells.size() / 2])))
+		if a != null and not manual_catch.has(a):
+			jobs.append({"type": "catch", "target": a, "region": r})
+
+
 ## The ranger jeep already on its way to `d`, or null.
 func ranger_for(d: Dinosaur) -> Vehicle:
 	for v in vehicles:
@@ -480,6 +533,7 @@ func _ranger_jobs() -> Array[Dictionary]:
 	for d in Game.dinosaurs:
 		if d.sick and not d.dead and not d.carried:
 			jobs.append({"type": "treat", "target": d})
+	_catch_jobs(jobs)
 	return jobs
 
 
@@ -520,6 +574,8 @@ func _assign(kind: String, jobs: Array[Dictionary]) -> void:
 			where = map.edge_midpoint(target)
 		elif target is Building:
 			where = (target as Building).center()
+		elif target is Stock:
+			where = (target as Stock).position
 		else:
 			where = (target as Dinosaur).position
 		var best := 0
@@ -530,5 +586,8 @@ func _assign(kind: String, jobs: Array[Dictionary]) -> void:
 		idle.remove_at(best)
 		claimed[target] = true
 		if j.has("manual"):
-			manual_tranq.erase(target)
-			manual_treat.erase(target)
+			if target is Stock:
+				manual_catch.erase(target)
+			else:
+				manual_tranq.erase(target)
+				manual_treat.erase(target)
