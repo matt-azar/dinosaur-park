@@ -613,6 +613,17 @@ func _process_catch(dt: float) -> void:
 			_let_out(dest)
 
 
+## Called off a catch for something more pressing: an animal already aboard
+## goes free where the jeep stands, and the jeep is idle.
+func drop_catch() -> void:
+	if not caught.is_empty():
+		var back := Game.map.nearest_walkable(cell())
+		if back != ParkMap.NO_CELL:
+			Game.livestock.put(caught, back)
+		caught = []
+	_finish()
+
+
 func _let_out(c: Vector2i) -> void:
 	var a := Game.livestock.put(caught, c)
 	caught = []

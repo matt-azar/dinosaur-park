@@ -820,6 +820,26 @@ func _check_wild(feeder: Building, ground: Vector2i) -> void:
 		if j["type"] == "catch" and j["target"] == far and not j.has("manual"):
 			unasked = true
 	_check(unasked, "and go for a wild one unasked when a meat-eaters' exhibit has run out")
+	# A dinosaur to dart calls a jeep off its catch.
+	var catch_job := {}
+	for j in staff._ranger_jobs():
+		if j["type"] == "catch":
+			catch_job = j
+	var rangers: Array[Vehicle] = []
+	for v in staff.vehicles:
+		if v.kind == "ranger":
+			rangers.append(v)
+	if not catch_job.is_empty() and not Game.dinosaurs.is_empty():
+		for v in rangers:
+			v._finish()
+			v.assign(catch_job.duplicate())
+		var beast: Dinosaur = Game.dinosaurs[0]
+		staff.manual_tranq.append(beast)
+		staff._assign("ranger", staff._ranger_jobs())
+		_check(staff.ranger_for(beast) != null, "a dinosaur to dart calls a jeep off catching livestock")
+		for v in rangers:
+			v._finish()
+		staff.manual_tranq.clear()
 	print("STOCKTEST wild: rebate $%d of $%d, caught in %.0f s" % [off, kitchens, took])
 	for a in stock.animals.duplicate():
 		a.remove()

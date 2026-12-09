@@ -496,6 +496,31 @@ func _catch_jobs(jobs: Array[Dictionary]) -> void:
 			jobs.append({"type": "catch", "target": a, "region": r})
 
 
+## A dinosaur to dart or treat comes before livestock (Matt, 2026-12-09): for
+## each such job nobody has and no idle jeep can take, a jeep out catching
+## is called off (an animal already aboard is let go where the jeep is).
+func _recall_catchers(jobs: Array[Dictionary]) -> void:
+	var waiting := 0
+	for j in jobs:
+		if j["type"] != "catch" and ranger_for(j["target"]) == null:
+			waiting += 1
+	if waiting == 0:
+		return
+	var catchers: Array[Vehicle] = []
+	for v in vehicles:
+		if v.kind != "ranger":
+			continue
+		if not v.has_job():
+			waiting -= 1
+		elif v.job.get("type") == "catch":
+			catchers.append(v)
+	for v in catchers:
+		if waiting <= 0:
+			break
+		v.drop_catch()
+		waiting -= 1
+
+
 ## The ranger jeep already on its way to `d`, or null.
 func ranger_for(d: Dinosaur) -> Vehicle:
 	for v in vehicles:
@@ -553,6 +578,8 @@ func _maintenance_jobs() -> Array[Dictionary]:
 func _assign(kind: String, jobs: Array[Dictionary]) -> void:
 	var idle: Array[Vehicle] = []
 	var claimed := {}
+	if kind == "ranger":
+		_recall_catchers(jobs)
 	for v in vehicles:
 		if v.kind != kind:
 			continue
