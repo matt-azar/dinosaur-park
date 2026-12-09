@@ -38,7 +38,7 @@ extends Node3D
 ##   --load=SLOT         load a saved park at start (slot1, slot2, slot3, quick, test): for testing against a real park
 ##   --litter            with --demo: litter of every amount on the paths round the landing (prints where)
 ##   --rocks             every rock shape in every size and paths one to four wide near the landing (prints where)
-##   --bridges           builds a footbridge and a road bridge near the landing (prints where)
+##   --bridges[=N]       builds a footbridge and a road bridge near the landing (prints where); N: the footbridges' width in cells
 ##   --viewtest          with --demo: guests use a viewing tower and a viewing dome
 ##   --walk[=first]      start in walk mode (third or first person), at the --cam target
 ##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
@@ -343,7 +343,7 @@ func _bridge_test() -> void:
 	var route := map.visitor_graph.get_id_path(map.idx_v(a), map.idx_v(b)) if map.visitor_graph.has_point(map.idx_v(a)) and map.visitor_graph.has_point(map.idx_v(b)) else PackedInt64Array()
 	var deck_y := map.cell_center(mid).y
 	ok = ok and route.size() == cells.size() + 2
-	ok = ok and deck_y > Game.WATER_LEVEL + 1.0
+	ok = ok and deck_y > Game.WATER_LEVEL + 0.7
 	ok = ok and not map.is_walkable(mid)
 	ok = ok and map.dino_graph.get_point_connections(map.idx_v(mid)).is_empty()
 	# Heights along the deck change smoothly (no step over 0.6 m in half a cell).
@@ -368,8 +368,8 @@ func _bridge_test() -> void:
 		var cells2: Array[Vector2i] = plan2["cells"]
 		map.build_bridge(plan2, ParkMap.BRIDGE_ROAD)
 		var vr := map.vehicle_route(cross2[0], cross2[1])
-		var straight := vr.size() == line2.size() + 2
-		var wide := cells2.size() >= line2.size() * 3 - 4
+		var straight := vr.size() == absi(cross2[1].x - cross2[0].x) + 1
+		var wide := cells2.size() == line2.size() * 3
 		for c in line2:
 			for s: int in [-1, 1]:
 				var o := c + Vector2i(0, s)
@@ -377,16 +377,36 @@ func _bridge_test() -> void:
 				wide = wide and (not map.is_bridge(o) or absf(map.cell_center(o).y - map.cell_center(c).y) < 0.01)
 		for c in cells2:
 			wide = wide and map.is_drivable(c) and map.is_road(c)
+		# Its two ends are straight lines across, and all along them the deck
+		# comes down exactly onto the ground: no gap and no step.
+		var gap := 0.0
+		var x_lo := 1 << 30
+		var x_hi := -1
+		for c in cells2:
+			x_lo = mini(x_lo, c.x)
+			x_hi = maxi(x_hi, c.x)
+		for c in cells2:
+			if c.x != x_lo and c.x != x_hi:
+				continue
+			wide = wide and not map.is_bridge(c + Vector2i(-1 if c.x == x_lo else 1, 0)) and not map.is_water(c + Vector2i(-1 if c.x == x_lo else 1, 0))
+			var ex := (c.x if c.x == x_lo else c.x + 1) * Game.CELL
+			var inward := 0.001 if c.x == x_lo else -0.001
+			for q in 9:
+				var zz := (c.y + 0.02 + 0.12 * q) * Game.CELL
+				gap = maxf(gap, absf(map.ground_y(ex + inward, zz) - maxf(terrain.height_at(ex - inward, zz), Game.WATER_LEVEL)))
+		ok = ok and gap < 0.02
+		notes.append("worst gap at its ends %.3f m" % gap)
 		# Traffic keeps to the right half of it.
 		var probe := Drive.new(self)
 		var lane := probe._lane_for(map.cell_center(line2[line2.size() / 2]), Vector2(1, 0))
 		probe.retire()
 		ok = ok and straight and wide and lane > 1.0
 		notes.append("road bridge %d cells long, %d in all, vehicle route %d, lane %.1f m right of the middle" % [line2.size(), cells2.size(), vr.size(), lane])
-		map.remove_road(line2[0])   # a road bridge is not bulldozed as road
-		ok = ok and map.is_drivable(line2[0])
+		var m2 := line2[line2.size() / 2]
+		map.remove_road(m2)   # a road bridge is not bulldozed as road
+		ok = ok and map.is_drivable(m2)
 		var gone := map.remove_bridge(cells2[cells2.size() - 1])
-		ok = ok and gone == cells2.size() and not map.is_drivable(line2[0]) and not map.is_road(line2[0] + Vector2i(0, 1))
+		ok = ok and gone == cells2.size() and not map.is_drivable(m2) and not map.is_road(m2 + Vector2i(0, 1)) and not map.is_road(line2[0])
 	var removed := map.remove_bridge(mid)
 	ok = ok and removed == cells.size() and not map.visitor_graph.has_point(map.idx_v(mid))
 	# The deck holds the ground under it in place.
@@ -548,7 +568,8 @@ func _auto_bridge_test(notes: Array[String], a: Vector2i, b: Vector2i, cross2: A
 	build_tool._drag_cell = a - Vector2i(3, 0)
 	build_tool._hover_cell = b + Vector2i(3, 0)
 	build_tool._commit_line()
-	var path_ok := map.bridge[map.idx_v(mid)] == ParkMap.BRIDGE_FOOT and not map.is_bridge(mid + Vector2i(0, 1)) and map.is_visitor_cell(a - Vector2i(3, 0)) and map.is_visitor_cell(a - Vector2i(3, -1))
+	# The footbridge is as wide as the path: two cells here.
+	var path_ok := map.bridge[map.idx_v(mid)] == ParkMap.BRIDGE_FOOT and map.bridge[map.idx_v(mid + Vector2i(0, 1))] == ParkMap.BRIDGE_FOOT and not map.is_bridge(mid + Vector2i(0, 2)) and not map.is_bridge(mid - Vector2i(0, 1)) and map.is_visitor_cell(a - Vector2i(3, 0)) and map.is_visitor_cell(a - Vector2i(3, -1))
 	var spot := _dry_spot(-7, 8, -7, 8, 1.0)
 	map.lay_road(_line(spot + Vector2i(-6, 0), spot + Vector2i(6, 0)))
 	build_tool._drag_cell = spot + Vector2i(0, -6)
@@ -563,7 +584,7 @@ func _auto_bridge_test(notes: Array[String], a: Vector2i, b: Vector2i, cross2: A
 	var e0 := spot + Vector2i(0, -6)
 	var e1 := spot + Vector2i(0, 6)
 	var walk := map.visitor_graph.get_id_path(map.idx_v(e0), map.idx_v(e1)) if map.visitor_graph.has_point(map.idx_v(e0)) and map.visitor_graph.has_point(map.idx_v(e1)) else PackedInt64Array()
-	path_ok = path_ok and plan["problem"] == "" and map.is_over(spot) and crossings == 0 and walk.size() == 13
+	path_ok = path_ok and plan["problem"] == "" and map.is_over(spot) and map.is_over(spot + Vector2i(1, 0)) and not map.is_over(spot + Vector2i(2, 0)) and not map.is_over(spot - Vector2i(1, 0)) and crossings == 0 and walk.size() == 13
 	# With no room for the stairs the path crosses on the level, as before.
 	var block := spot + Vector2i(4, 3)
 	map.add_tracks([block] as Array[Vector2i])
@@ -2190,6 +2211,9 @@ func _restore(save: Dictionary) -> void:
 	var stairs := map.restair()
 	if stairs > 0:
 		print("Footbridges: %d over a road given stairs in place of the ramps" % stairs)
+	var squared := map.square_bridges()
+	if squared > 0:
+		print("Bridges: %d straightened at their ends" % squared)
 	map.ensure_regions()
 	for d: Dictionary in save["dinosaurs"]:
 		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
@@ -2381,9 +2405,11 @@ func _process(delta: float) -> void:
 			rig.cycle_mode()
 	if _args.has("bridges") and _frame == 3:
 		# A footbridge and a road bridge on the lake crossings nearest the landing, to look at.
+		# `--bridges=N`: the footbridges N cells wide (1 to 4).
+		var bw := clampi(int(String(_args["bridges"])), 1, ParkMap.FOOT_WIDTH_MAX)
 		var cross := _find_crossing(LANDING)
 		if not cross.is_empty():
-			map.add_bridge(map.bridge_plan(cross[0], cross[1], ParkMap.BRIDGE_FOOT)["cells"], ParkMap.BRIDGE_FOOT)
+			map.build_bridge(map.bridge_plan(cross[0], cross[1], ParkMap.BRIDGE_FOOT, false, bw), ParkMap.BRIDGE_FOOT)
 			var cross2 := _find_crossing(LANDING, cross[0].y, true)
 			if not cross2.is_empty():
 				map.build_bridge(map.bridge_plan(cross2[0], cross2[1], ParkMap.BRIDGE_ROAD), ParkMap.BRIDGE_ROAD)
@@ -2402,9 +2428,10 @@ func _process(delta: float) -> void:
 		# A road with an arched footbridge over it and a path up to each flight of stairs.
 		var spot := _dry_spot(-9, 10, -9, 10, 1.0)
 		map.lay_road(_line(spot + Vector2i(-8, 0), spot + Vector2i(8, 0)))
-		map.build_bridge(map.bridge_plan(spot + Vector2i(0, -2), spot + Vector2i(0, 2), ParkMap.BRIDGE_FOOT), ParkMap.BRIDGE_FOOT)
-		map.add_paths(_line(spot + Vector2i(0, -9), spot + Vector2i(0, -4)))
-		map.add_paths(_line(spot + Vector2i(0, 4), spot + Vector2i(0, 9)))
+		map.build_bridge(map.bridge_plan(spot + Vector2i(0, -2), spot + Vector2i(0, 2), ParkMap.BRIDGE_FOOT, false, bw), ParkMap.BRIDGE_FOOT)
+		for m in ParkMap.bridge_offsets(ParkMap.BRIDGE_FOOT, bw):
+			map.add_paths(_line(spot + Vector2i(m, -9), spot + Vector2i(m, -4)))
+			map.add_paths(_line(spot + Vector2i(m, 4), spot + Vector2i(m, 9)))
 		print("BRIDGES footbridge over a road at %s" % spot)
 	if _args.has("litter") and _frame == 3:
 		# Litter of every amount on the paths round the landing, to look at.

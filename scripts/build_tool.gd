@@ -608,7 +608,7 @@ func line_plan(a: Vector2i, b: Vector2i) -> Dictionary:
 		elif line[k - 1].x != line[j].x and line[k - 1].y != line[j].y:
 			plan["problem"] = "A bridge runs straight: turn the corner on dry ground."
 		else:
-			plan = map.bridge_plan(line[k - 1], line[j], kind)
+			plan = map.bridge_plan(line[k - 1], line[j], kind, false, path_width)
 		var key := "bridge_foot" if kind == ParkMap.BRIDGE_FOOT else "bridge_road"
 		if plan["problem"] == "" and Game.research != null and not Game.research.is_unlocked(key):
 			plan["problem"] = "Bridges have not been developed yet: see the Engineering window."
@@ -1477,7 +1477,7 @@ func _refresh_preview() -> void:
 				elif tool == "track":
 					hint = "Tour track, two tiles wide: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). Dragged across water it builds a timber bridge ($%d per tile of deck). $%d per tile" % [Game.COST_TRACK_BRIDGE, each]
 				else:
-					hint = "Path, %d wide: right-drag to lay it. Dragged across water it builds a footbridge, and across a road an arched one over the traffic ($%d per tile of bridge). Mouse wheel: width, 1 to %d (Ctrl + wheel zooms). $%d per tile" % [path_width, Game.COST_FOOTBRIDGE, PATH_WIDTH_MAX, each]
+					hint = "Path, %d wide: right-drag to lay it. Dragged across water it builds a footbridge as wide as the path, and across a road one over the traffic ($%d per tile of bridge). Mouse wheel: width, 1 to %d (Ctrl + wheel zooms). $%d per tile" % [path_width, Game.COST_FOOTBRIDGE, PATH_WIDTH_MAX, each]
 				if _dragging:
 					hint += " (%d new tiles: $%d)" % [count, count * each]
 					if span_cells > 0:
