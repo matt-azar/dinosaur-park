@@ -452,9 +452,9 @@ func _gun_check(h: Helicopter) -> String:
 	var goats: Array[Stock] = []
 	for i in 3:
 		goats.append(stock._make("goat", c, null))
-		goats[i].position += Vector3(i * 1.5, 0, 0)
+		goats[i].position = map.cell_center(c) + Vector3(i * 3.0, 0, 0)
 	var pig := stock._make("pig", c, null)
-	pig.position += Vector3(-1.5, 0, 0)
+	pig.position = map.cell_center(c) + Vector3(-3.0, 0, 0)
 	stock._rebuild_grid()
 	if h.gun_on:
 		return "armed before G"
