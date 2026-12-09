@@ -345,7 +345,7 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 		var along_z := map.bridge[map.idx_v(ca)] & ParkMap.BRIDGE_ALONG_Z != 0
 		var sideways := (along_z and ca.x != cb.x) or (not along_z and ca.y != cb.y)
 		if under_deck:
-			# Down on the road: on along it, not through the ramps.
+			# Down on the road: on along it, not through the stairs.
 			if not sideways and not map.is_road(cb):
 				return false
 		elif sideways:

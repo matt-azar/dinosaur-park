@@ -1391,7 +1391,7 @@ func _refresh_preview() -> void:
 					var over: bool = plan["over"]
 					for c in cells:
 						if over:
-							_cell_quad(mb, c, OK_COL if ok else BAD_COL, maxf(Game.terrain.cell_height(c) + 0.3, Game.terrain.cell_height(c) + (ParkMap.OVER_RISE if map.is_road(c) else 0.3)))
+							_cell_quad(mb, c, OK_COL if ok else BAD_COL, maxf(Game.terrain.cell_height(c) + 0.3, Game.terrain.cell_height(c) + (ParkMap.OVER_CLEAR if map.is_road(c) else 0.3)))
 						else:
 							_cell_quad(mb, c, OK_COL if ok else BAD_COL, Game.WATER_LEVEL + ParkMap.DECK_CLEARANCE)
 					for c: Vector2i in plan["pave"]:
@@ -1400,13 +1400,13 @@ func _refresh_preview() -> void:
 						_cell_quad(mb, _drag_cell, OK_COL if ok else BAD_COL)
 						_cell_quad(mb, _hover_cell, OK_COL if ok else BAD_COL)
 					if over and ok:
-						hint = "Footbridge over the road: %d cells with its ramps, $%d" % [cells.size(), bridge_cost(cells.size())]
+						hint = "Footbridge over the road: %d cells with its stairs, $%d" % [cells.size(), bridge_cost(cells.size())]
 					else:
 						hint = "%s: %d cells, $%d" % [kind_name, cells.size(), bridge_cost(cells.size())] if ok else "%s: %s" % [kind_name, plan["problem"]]
 				else:
 					_cell_quad(mb, _hover_cell, OK_COL if not map.is_water(_hover_cell) else BAD_COL)
 					if bridge_kind() == ParkMap.BRIDGE_FOOT:
-						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of ramp on each side). $%d per cell. Guests walk over it; dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_RAMP, bridge_cost(1)]
+						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of stairs on each side). $%d per cell. Guests walk over it; dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_STAIRS, bridge_cost(1)]
 					else:
 						hint = "Road bridge: right-drag in a straight line from one bank, across the water, to the other. It is as wide as a road, three tiles and two lanes. $%d per cell of deck." % bridge_cost(1)
 			"causeway":
@@ -1434,7 +1434,7 @@ func _refresh_preview() -> void:
 					for c: Vector2i in span["cells"]:
 						span_cells += 1
 						if span["over"]:
-							_cell_quad(mb, c, OK_COL, Game.terrain.cell_height(c) + (ParkMap.OVER_RISE if map.is_road(c) else 0.3))
+							_cell_quad(mb, c, OK_COL, Game.terrain.cell_height(c) + (ParkMap.OVER_CLEAR if map.is_road(c) else 0.3))
 						else:
 							_cell_quad(mb, c, OK_COL, Game.WATER_LEVEL + ParkMap.DECK_CLEARANCE)
 					for c: Vector2i in span["pave"]:

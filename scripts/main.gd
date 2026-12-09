@@ -363,7 +363,7 @@ func _overpass_test(notes: Array[String]) -> bool:
 	var b := spot + Vector2i(0, 2)
 	var plan := map.bridge_plan(a, b, ParkMap.BRIDGE_FOOT)
 	var cells: Array[Vector2i] = plan["cells"]
-	ok = ok and plan["problem"] == "" and bool(plan["over"]) and cells.size() == 3 + ParkMap.OVER_RAMP * 2
+	ok = ok and plan["problem"] == "" and bool(plan["over"]) and cells.size() == 3 + ParkMap.OVER_STAIRS * 2
 	if not ok:
 		notes.append("footbridge over a road: %s" % plan["problem"])
 		return false
@@ -391,6 +391,17 @@ func _overpass_test(notes: Array[String]) -> bool:
 		worst = maxf(worst, absf(y - prev))
 		prev = y
 	ok = ok and worst < 0.75
+	# A bridge from before the stairs (ramps two cells longer at each end) is cut back to this one.
+	var before := map.ground_y(x, (spot.y + 0.5) * Game.CELL)
+	var flag := map.bridge[map.idx_v(cells[0])]
+	for o: Vector2i in [e0, e0 - Vector2i(0, 1), e1, e1 + Vector2i(0, 1)]:
+		map.path[map.idx_v(o)] = 1
+		map.bridge[map.idx_v(o)] = flag
+		map.deck[map.idx_v(o)] = 1.0
+	ok = ok and map.restair() == 1 and map.restair() == 0 and not map.is_over(e0) and map.is_over(cells[0]) and map.is_visitor_cell(e0)
+	ok = ok and absf(map.ground_y(x, (spot.y + 0.5) * Game.CELL) - before) < 0.001
+	map.remove_path(e0 - Vector2i(0, 1))
+	map.remove_path(e1 + Vector2i(0, 1))
 	# The tallest vehicle fits under it at the kerb.
 	var tall := 0.0
 	for kind: String in ["ranger", "maintenance", "tour", "bus"]:
@@ -501,7 +512,7 @@ func _auto_bridge_test(notes: Array[String], a: Vector2i, b: Vector2i, cross2: A
 	var e1 := spot + Vector2i(0, 6)
 	var walk := map.visitor_graph.get_id_path(map.idx_v(e0), map.idx_v(e1)) if map.visitor_graph.has_point(map.idx_v(e0)) and map.visitor_graph.has_point(map.idx_v(e1)) else PackedInt64Array()
 	path_ok = path_ok and plan["problem"] == "" and map.is_over(spot) and crossings == 0 and walk.size() == 13
-	# With no room for the ramps the path crosses on the level, as before.
+	# With no room for the stairs the path crosses on the level, as before.
 	var block := spot + Vector2i(4, 3)
 	map.add_tracks([block] as Array[Vector2i])
 	build_tool._drag_cell = spot + Vector2i(4, -3)
@@ -1977,6 +1988,9 @@ func _restore(save: Dictionary) -> void:
 		var wide := map.widen_bridges()
 		if wide > 0:
 			print("Roads: %d old road bridge%s made as wide as the road" % [wide, "" if wide == 1 else "s"])
+	var stairs := map.restair()
+	if stairs > 0:
+		print("Footbridges: %d over a road given stairs in place of the ramps" % stairs)
 	map.ensure_regions()
 	for d: Dictionary in save["dinosaurs"]:
 		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
@@ -2171,12 +2185,12 @@ func _process(delta: float) -> void:
 				map.lay_track(_line(cross3[0] - Vector2i(6, 0), cross3[0]))
 				map.lay_track(_line(cross3[1], cross3[1] + Vector2i(6, 0)))
 				print("BRIDGES track %s-%s" % [cross3[0], cross3[1]])
-		# A road with an arched footbridge over it and a path up to each ramp.
+		# A road with an arched footbridge over it and a path up to each flight of stairs.
 		var spot := _dry_spot(-9, 10, -9, 10, 1.0)
 		map.lay_road(_line(spot + Vector2i(-8, 0), spot + Vector2i(8, 0)))
 		map.build_bridge(map.bridge_plan(spot + Vector2i(0, -2), spot + Vector2i(0, 2), ParkMap.BRIDGE_FOOT), ParkMap.BRIDGE_FOOT)
-		map.add_paths(_line(spot + Vector2i(0, -9), spot + Vector2i(0, -6)))
-		map.add_paths(_line(spot + Vector2i(0, 6), spot + Vector2i(0, 9)))
+		map.add_paths(_line(spot + Vector2i(0, -9), spot + Vector2i(0, -4)))
+		map.add_paths(_line(spot + Vector2i(0, 4), spot + Vector2i(0, 9)))
 		print("BRIDGES footbridge over a road at %s" % spot)
 	if _args.has("rocks") and _frame == 3:
 		# Every rock shape (rows) in every size (columns) and paths one to four wide, to look at.
