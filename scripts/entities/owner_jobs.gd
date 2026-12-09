@@ -249,44 +249,42 @@ static func _mechanic(j: Vehicle) -> Dictionary:
 static func _bus(j: Vehicle) -> Dictionary:
 	if Game.staff == null:
 		return {}
-	var map := Game.map
 	var aboard := j.aboard()
-	for stop in Game.staff.bus_route:
-		var rc := Game.staff.stop_road_cell(stop)
-		if rc == ParkMap.NO_CELL or _flat(map.cell_center(rc), j.position) > STOP_REACH:
-			continue
-		if not j.can_get_out():
-			return {"prompt": "Stop at the %s to open the doors" % stop.display_name()}
-		if not j._doors.is_empty():
-			return {"prompt": "Passengers are getting off and on"}
+	if not j._doors.is_empty():
 		var off := 0
-		for v in j.riders:
-			if is_instance_valid(v) and (v.bus_to() == stop or v.bus_stranded()):
-				off += v.party_size()
 		var on := 0
-		for v in stop.queue:
-			if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop):
-				on += v.party_size()
-		if off == 0 and on == 0:
-			if aboard == 0:
-				return {"prompt": "%s: nobody for this stop" % stop.display_name()}
-			# They are all going somewhere else, but the owner may turn them out.
-			return {"prompt": "Nobody for this stop. %s. F: everyone off here" % _bound(j), "do": func() -> void:
-				j.let_off_here(Game.staff.stop_walk_cell(stop))}
-		return {"prompt": "F: open the doors (%d off, %d waiting)" % [off, on], "do": func() -> void:
-			j._stop = stop
-			j._stop_i = Game.staff.bus_route.find(stop)
-			j._call_at(stop)}
+		for w in j._doors:
+			if not w["done"]:
+				if w["on"]:
+					on += 1
+				else:
+					off += 1
+		return {"prompt": "Doors open: %d getting off, %d getting on" % [off, on]}
+	if j.door_open > 0.05:
+		return {"prompt": "Doors closing"}
+	var stop := j.stop_here()
+	if stop != null:
+		# The doors open by themselves once the bus stands still here.
+		var ex := j.exchange_at(stop)
+		if ex != Vector2i.ZERO:
+			if not j.can_get_out():
+				return {"prompt": "Stop here and the doors open (%d off, %d waiting)" % [ex.x, ex.y]}
+			return {"prompt": "Doors opening (%d off, %d waiting)" % [ex.x, ex.y]}
+		if aboard == 0:
+			return {"prompt": "Doors shut. Nobody aboard, nobody waiting at this stop"}
+		if not j.can_get_out():
+			return {"prompt": "Doors shut. Nobody for this stop. %s" % _bound(j)}
+		# They are all going somewhere else, but the owner may turn them out.
+		return {"prompt": "Doors shut. Nobody for this stop. %s. F: everyone off here" % _bound(j), "do": func() -> void:
+			j.let_off_here(Game.staff.stop_walk_cell(stop))}
 	if aboard == 0:
 		return {}
-	if not j._doors.is_empty():
-		return {"prompt": "Passengers are getting off"}
 	# Away from the stops: where they want to go, and the choice to let them
 	# all off beside a path, to walk the rest.
 	var path := _path_near(j.position)
 	if j.can_get_out() and path != ParkMap.NO_CELL:
-		return {"prompt": "%s. F: everyone off here" % _bound(j), "do": func() -> void: j.let_off_here(path)}
-	return {"prompt": _bound(j)}
+		return {"prompt": "Doors shut. %s. F: everyone off here" % _bound(j), "do": func() -> void: j.let_off_here(path)}
+	return {"prompt": "Doors shut. %s" % _bound(j)}
 
 
 ## "14 aboard: 6 for the stop 120 m to the north-east, 8 for other stops".

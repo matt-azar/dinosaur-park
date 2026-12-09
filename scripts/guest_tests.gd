@@ -1135,6 +1135,48 @@ func _seat_test() -> void:
 			if lead.hidden or lead.state == Visitor.S.RIDE or bus.riders.has(lead):
 				fails.append("a passenger stayed aboard when everyone was let off")
 				break
+		# The owner pulls up at a stop: the doors swing open by themselves, the
+		# passenger for it walks off, and they shut again.
+		var was_route: Array[Building] = Game.staff.bus_route
+		var one: Array[Building] = [stop]
+		Game.staff.bus_route = one
+		var rc: Vector3 = Game.map.cell_center(Game.staff.stop_road_cell(stop))
+		bus.position = Vector3(rc.x, Game.map.road_y(rc.x, rc.z), rc.z)
+		bus.drive.halt()
+		bus._clear_doors()
+		bus.phase = "drive"
+		var fare := _passengers(2)
+		for lead in fare:
+			lead.state = Visitor.S.RIDE
+			lead._bus = {"to": stop, "on": lead.time_in_park}
+		if fare[0].bus_stranded():
+			fails.append("a rider bound for a stop on the route counts as stranded")
+		bus.riders = fare.duplicate()
+		bus._show_aboard()
+		if bus.stop_here() != stop or bus.exchange_at(stop).x == 0:
+			fails.append("the bus does not know it is at its stop")
+		for k in 4:
+			bus._owner_stop(0.2)
+		if bus._doors.is_empty() or bus.phase != "dwell":
+			fails.append("the doors did not open by themselves at the stop")
+		var widest := 0.0
+		var ticks := 0
+		while (not bus._doors.is_empty() or bus.door_open > 0.0 or bus.phase == "dwell") and ticks < 600:
+			bus._owner_stop(0.1)
+			bus._tick_doors(0.1)
+			bus._show_door(0.1)
+			widest = maxf(widest, bus.door_open)
+			ticks += 1
+		print("SEATS owner's stop: doors opened to %.2f and shut after %.1f s, %d aboard" % [widest, ticks * 0.1, bus.aboard()])
+		if widest < 0.99 or bus.door_open > 0.0 or ticks >= 600:
+			fails.append("the doors did not swing open and shut")
+		if bus.aboard() != 0:
+			fails.append("the passenger for the stop stayed aboard")
+		for k in 10:
+			bus._owner_stop(0.2)
+		if not bus._doors.is_empty() or bus.phase == "dwell":
+			fails.append("the doors opened again with nobody for the stop")
+		Game.staff.bus_route = was_route
 		# Driven off by the owner mid-way: nobody is left hanging in the air.
 		var more := _waiting(stop, 3, bus.global_transform * Vector3(-4.0, 0, 1.0))
 		bus._call_at(stop)

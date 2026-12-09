@@ -1503,7 +1503,7 @@ func board_bus() -> void:
 ## the wheel going elsewhere). They get off wherever the doors next open.
 func bus_stranded() -> bool:
 	if not _bus.has("to"):
-		return false
+		return _bus.has("on")   # boarded, and the plan has been lost since
 	var to: Variant = _bus["to"]
 	if not is_instance_valid(to) or Game.staff == null or not Game.staff.bus_route.has(to):
 		return true
