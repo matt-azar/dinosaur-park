@@ -419,7 +419,7 @@ func _make_categories() -> Array:
 			["Flatten", "flatten", "", Game.COST_TERRAIN, "Hold the right button to level the ground to where you first clicked."],
 			["Dig Pond", "pond", "", Game.COST_TERRAIN, "Hold the right button to dig below the water line. Every enclosure needs water for its dinosaurs to drink."],
 			["Causeway", "causeway", "", Game.COST_CAUSEWAY, "Right-drag a straight line across water to raise a strip of land over it: a land bridge anything can use, dinosaurs included."],
-			["Trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for plant-eaters. The mouse wheel sets how many are planted at once."],
+			["Trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for herbivores. The mouse wheel sets how many are planted at once."],
 			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, R the shape."]]],
 		["Paths", [
 			["Path", "path", "", Game.COST_PATH, "Guests walk only on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells. Dragged across water it builds a footbridge, which dinosaurs can't use. Dragged across a road it builds a footbridge over the traffic."],

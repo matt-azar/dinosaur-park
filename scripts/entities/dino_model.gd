@@ -171,7 +171,7 @@ static func _material(model: String, variant: int, shared: Dictionary) -> Shader
 	# Variants: the same animal a shade darker or lighter.
 	var tints := [Vector3.ONE, Vector3(0.84, 0.82, 0.8), Vector3(1.1, 1.08, 1.04)]
 	var tint: Vector3 = tints[variant % tints.size()]
-	# The plant-eaters' khaki hides grey out in the haze at game distance:
+	# The herbivores' khaki hides grey out in the haze at game distance:
 	# warm them (red up, blue down) so they read as tan, like the hunters.
 	tint *= WARMTH.get(model, Vector3.ONE) as Vector3
 	m.set_shader_parameter("tint", tint)

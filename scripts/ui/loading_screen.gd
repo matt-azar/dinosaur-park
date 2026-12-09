@@ -50,7 +50,7 @@ const TIPS: Array[Array] = [
 	["Tip", "Tour track may pass through a fence: a gate lets the trucks in and keeps the animals where they are."],
 	["Tip", "Dave, the park manager, spots problems and offers one-click fixes. Press N for his advice, or to ask him a question."],
 	["Tip", "Lightning can damage fences in a storm. A Maintenance Workshop sends a truck to mend them."],
-	["Tip", "Plant-eaters without a feeder browse on the trees in their pen."],
+	["Tip", "Herbivores without a feeder browse on the trees in their pen."],
 	["Tip", "Space pauses the park. 1, 2 and 3 set how fast the day goes by."],
 	["Did you know?", "The plates of Stegosaurus were not joined to its skeleton. They grew from the skin."],
 	["Did you know?", "Brachiosaurus had front legs longer than its hind legs, so its back sloped up towards the neck."],

@@ -334,7 +334,7 @@ func _hatch(out: Array[Dictionary]) -> void:
 		for d in Game.dinosaurs:
 			meat = meat or (not d.dead and d.is_carnivore())
 		if not meat:
-			fence += " It is a carnivore: give it an enclosure of its own, away from the plant-eaters, with a %s%s%s." % [
+			fence += " It is a carnivore: give it an enclosure of its own, away from the herbivores, with a %s%s%s." % [
 				Game.BUILDINGS["carnivore_feeder"]["name"],
 				"" if (info["social"] as Vector2i).x < 2 else ", and hatch a second soon, for it frets alone and tests the fence",
 				"" if Game.count_buildings("ranger") > 0 else ". Build a %s first, in case one gets out" % Game.BUILDINGS["ranger_station"]["name"]]

@@ -402,7 +402,7 @@ static func _sign_shapes(k: int) -> Array:
 		SIGN_BOLT:
 			out = [["t", w, 0.6, 0.08, 0.26, 0.58, 0.54, 0.58], ["t", w, 0.46, 0.42, 0.74, 0.42, 0.4, 0.92]]
 		SIGN_DINO:
-			# A long-necked plant-eater in profile.
+			# A long-necked herbivore in profile.
 			out = [["c", w, 0.42, 0.64, 0.2], ["l", w, 0.5, 0.56, 0.72, 0.2, 0.08], ["c", w, 0.76, 0.18, 0.08], ["l", w, 0.26, 0.68, 0.06, 0.84, 0.06],
 				["r", w, 0.3, 0.68, 0.38, 0.9], ["r", w, 0.47, 0.68, 0.55, 0.9]]
 		SIGN_TICKET:

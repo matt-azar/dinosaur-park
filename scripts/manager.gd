@@ -462,7 +462,7 @@ func _dino_care(out: Array[Dictionary]) -> void:
 				var type := "carnivore_feeder" if d.is_carnivore() else "herbivore_feeder"
 				_add(out, "food:%d" % d.number, "dino", 2, 6.0, "Build a %s for the %s" % [Game.BUILDINGS[type]["name"], exhibit.trim_suffix(" exhibit")],
 					"%s is %d%% hungry and there is no %s in its enclosure%s." % [d.display_name, _pct(d.hunger), String(Game.BUILDINGS[type]["name"]).to_lower(),
-						"" if d.is_carnivore() else " (plant-eaters browse trees, but not enough)"],
+						"" if d.is_carnivore() else " (herbivores browse trees, but not enough)"],
 					{}, _show(d.cell(), _tool(type)))
 		# Feeders that cannot keep up: each lets out so many animals a day and no more.
 		if d.is_carnivore() and not done.has("goats:%d" % r):

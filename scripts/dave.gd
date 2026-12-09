@@ -1165,7 +1165,7 @@ func _a_how_care(q: Dictionary) -> Dictionary:
 			"some tree cover" if float(info["forest"]) >= 0.2 else "mostly open ground", _name_of("carnivore_feeder" if meat else "herbivore_feeder"),
 			eats, " It needs high-security fence." if int(info.get("security", 0)) > 0 else "", String(info["desc"])])
 	return _say("Every dinosaur needs water it can reach inside its own fence (Dig Pond), food (a Herbivore Feeder, or for carnivores a Livestock Feeder, which lets out live goats and pigs for them to hunt), enough room, the right company for its species and the tree cover it likes. "
-		+ "Short of those its comfort drops, and unhappy animals test the fences. Carnivores kill plant-eaters they share a pen with. Rangers treat the sick. Each animal costs %s a day to keep, and they do grow old. Click one to see what it lacks." % _m(Game.DINO_UPKEEP),
+		+ "Short of those its comfort drops, and unhappy animals test the fences. Carnivores kill herbivores they share a pen with. Rangers treat the sick. Each animal costs %s a day to keep, and they do grow old. Click one to see what it lacks." % _m(Game.DINO_UPKEEP),
 		{"window": "dinos"})
 
 

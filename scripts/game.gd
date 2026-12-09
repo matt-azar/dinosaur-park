@@ -66,7 +66,7 @@ const DEATH_COMPENSATION := 5000
 ## in kg: meat for the hunters (a little under 1% of their weight for the giants, 4% for
 ## the small, active raptor, as for big predators today), fresh plants for the rest (about
 ## 1.5% to 3%, as for elephants and rhinos). `"meal"` is how many days of food a full
-## stomach holds: hunters gorge and then go days without, plant-eaters feed all day.
+## stomach holds: hunters gorge and then go days without, herbivores feed all day.
 ## Hunger runs from 0 (full) to 1 (empty) over `meal` days (`Dinosaur.food_per_day`, `stomach`).
 const SPECIES := {
 	"edmontosaurus": {
@@ -264,7 +264,7 @@ const BUILDINGS := {
 	"herbivore_feeder": {
 		"name": "Herbivore Feeder", "kind": "feeder", "diet": "herbivore",
 		"cost": 1500, "upkeep": 240, "size": Vector2i(1, 1), "color": Color(0.85, 0.75, 0.3),
-		"desc": "Feeds plant-eaters in the same enclosure.",
+		"desc": "Feeds herbivores in the same enclosure.",
 	},
 	"carnivore_feeder": {
 		"name": "Livestock Feeder", "kind": "feeder", "diet": "carnivore",

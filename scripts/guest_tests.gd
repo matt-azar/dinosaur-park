@@ -410,7 +410,7 @@ func _med_test() -> void:
 				s["flown"] = med.flown
 				s["treated"] = med.treated
 				s["secs3"] = (_frame - int(s["t0"])) / 60.0 * Game.speed
-				# A loose plant-eater by the paths, for the helicopter.
+				# A loose herbivore by the paths, for the helicopter.
 				var dc := map.nearest_walkable(Vector2i(cx + 12, 8), 10)
 				var d := BuildTool.spawn_dino("edmontosaurus", dc)
 				map.ensure_regions()
