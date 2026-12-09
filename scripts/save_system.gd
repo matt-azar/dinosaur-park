@@ -331,12 +331,49 @@ static func when(unix: int) -> String:
 static func read(slot: String) -> Dictionary:
 	if not FileAccess.file_exists(path(slot)):
 		return {}
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path(slot)))
+	return _parse(FileAccess.get_file_as_string(path(slot)), slot)
+
+
+## The park that comes with the game (Matt, 2026-12-09: his own park, for
+## players to carry on from): a save file in the game's own files, offered on
+## the title. It is only ever read: the park it starts belongs to no save
+## (`current` is ""), so the player's first Save makes one of his own.
+const SHOWCASE := "res://assets/parks/showcase.json"
+
+
+## The showcase park's summary ("Day 97, ..."), or "" if the game has none or
+## this version cannot load it.
+static func showcase_summary() -> String:
+	if not FileAccess.file_exists(SHOWCASE):
+		return ""
+	var f := FileAccess.open(SHOWCASE, FileAccess.READ)
+	if f == null:
+		return ""
+	var line := f.get_line()
+	f.close()
+	var parsed: Variant = JSON.parse_string(line.trim_suffix(",") + "}") if line.begins_with("{\"head\":") else null
+	if not parsed is Dictionary or not (parsed as Dictionary).get("head") is Dictionary:
+		return ""
+	var top: Dictionary = parsed["head"]
+	var version := int(top.get("version", 0))
+	return String(top.get("summary", "")) if version >= 2 and version <= VERSION else ""
+
+
+static func read_showcase() -> Dictionary:
+	if not FileAccess.file_exists(SHOWCASE):
+		return {}
+	return _parse(FileAccess.get_file_as_string(SHOWCASE), "")
+
+
+static func _parse(text: String, slot: String) -> Dictionary:
+	var data: Variant = JSON.parse_string(text)
 	if not data is Dictionary:
 		return {}
 	var d: Dictionary = data
 	d.erase("head")
 	d["slot"] = slot   # not saved: tells main which save this park is (current)
+	if slot == "":
+		d.erase("park_slot")
 	var version := int(d.get("version", 0))
 	if version == 2:
 		_migrate_v2(d)

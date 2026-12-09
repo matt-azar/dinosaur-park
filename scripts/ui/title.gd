@@ -268,6 +268,14 @@ func _build_ui() -> void:
 	_new_row = _make_new_row()
 	_buttons.add_child(_new_row)
 	_new_row.visible = false
+	var showcase := SaveSystem.showcase_summary()
+	if showcase != "":
+		_entry(SHOWCASE_LABEL, _on_showcase).name = "Showcase"
+		var about := Label.new()
+		about.text = "A park already built, to carry on from: %s" % showcase
+		about.add_theme_font_size_override("font_size", 14)
+		about.add_theme_color_override("font_color", DIM)
+		_buttons.add_child(about)
 	var load_button := _entry("Load park", func() -> void: _menu.open(0))
 	load_button.disabled = _continue.is_empty()
 	_entry("Exercises", func() -> void: _menu.open(1))
@@ -350,6 +358,20 @@ func _on_continue() -> void:
 	start(get_tree())
 
 
+const SHOWCASE_LABEL := "Showcase park"
+
+
+## The park that comes with the game. It is read, never written: saving in it
+## makes a save of the player's own.
+func _on_showcase() -> void:
+	var data := SaveSystem.read_showcase()
+	if data.is_empty():
+		return
+	Game.pending_load = data
+	Game.pending_exercise = ""
+	start(get_tree())
+
+
 func _on_new() -> void:
 	Game.pending_load = {}
 	Game.pending_exercise = ""
@@ -390,6 +412,12 @@ func _test() -> void:
 	var want: Array[String] = ["New park", "Load park", "Exercises", "Settings"]
 	if not OS.has_feature("web"):
 		want.append("Quit")
+	if SaveSystem.showcase_summary() != "":
+		want.insert(1, SHOWCASE_LABEL)
+		if SaveSystem.read_showcase().is_empty():
+			print("TITLETEST FAIL: the showcase park does not load")
+			get_tree().quit()
+			return
 	if not _continue.is_empty():
 		want.push_front("Continue")
 	if names != want or _model == null or not _menu.title_mode:

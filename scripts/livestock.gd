@@ -526,6 +526,11 @@ func graze(c: Vector2i, want: float) -> float:
 
 func forget(a: Stock) -> void:
 	animals.erase(a)
+	# Out of its herd's list too, at once: the lists are made again only once
+	# a second, and a herd mate deciding before then met a freed animal
+	# (an error each time on Matt's Day 48 park, and its decision lost).
+	for g: Array in _members.values():
+		g.erase(a)
 	_grid_t = 0.0
 
 
