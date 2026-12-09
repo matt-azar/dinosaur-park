@@ -1,0 +1,175 @@
+class_name SightTest
+extends Node
+## --sighttest (with --demo): what stands between a guest and an animal.
+##
+##   - `ParkMap.sight` is 1 over open ground, falls by `SIGHT_TREE` for each
+##     cell of trees on the line, is 1 again from high above them, and 0
+##     behind a bank of earth;
+##   - two guests the same distance from the same animal: the one looking
+##     through trees is thrilled less than half as fast, and says so;
+##   - an animal hunting holds a crowd better than one dozing, a miserable
+##     one worse (`Dinosaur.showing`);
+##   - what a look costs (microseconds, walked and remembered).
+## Prints `SIGHT` lines and `SIGHTTEST PASS` or `FAIL`.
+
+var _frame := 0
+var _fails: Array[String] = []
+
+
+func _process(_delta: float) -> void:
+	_frame += 1
+	if _frame != 30:
+		return
+	_run()
+	print("SIGHTTEST %s%s" % ["PASS" if _fails.is_empty() else "FAIL", "" if _fails.is_empty() else " " + "; ".join(_fails)])
+	get_tree().quit()
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_fails.append(what)
+
+
+func _line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var steps := maxi(absi(b.x - a.x), absi(b.y - a.y))
+	for i in range(1, steps):
+		var t := float(i) / steps
+		out.append(Vector2i(a.x + roundi((b.x - a.x) * t), a.y + roundi((b.y - a.y) * t)))
+	return out
+
+
+func _set_trees(cells: Array[Vector2i], on: bool) -> void:
+	var map := Game.map
+	for c in cells:
+		map.tree[c.y * map.n + c.x] = 1 if on else 0
+	map._sight_cache.clear()
+
+
+func _guest(at: Vector3) -> Visitor:
+	var g := Visitor.new()
+	g.setup(Game.map.world_to_cell(at), Game.next_visitor_number(), "Adult")
+	Game.entities.add_child(g)
+	Game.visitors.append(g)
+	g.position = at
+	return g
+
+
+func _watch(g: Visitor) -> float:
+	for i in 40:
+		g._think(0.5)
+	return g.excitement
+
+
+func _run() -> void:
+	var map := Game.map
+	# An animal in its exhibit and a place 20 m from it with open ground between.
+	var animal: Dinosaur = null
+	var from := Vector3.ZERO
+	var between: Array[Vector2i] = []
+	for d in Game.dinosaurs:
+		if d.dead or d.loose or d.carried or d.state == Dinosaur.State.SLEEP or map.is_water(d.cell()):
+			continue
+		for k in 8:
+			var dir := Vector3(cos(k * TAU / 8.0), 0.0, sin(k * TAU / 8.0))
+			var p := d.position + dir * 20.0
+			var c := map.world_to_cell(p)
+			if not map.in_bounds(c) or map.is_water(c):
+				continue
+			p.y = map.ground_y(p.x, p.z)
+			var cells := _line(c, d.cell())
+			var kept := PackedByteArray()
+			for cc in cells:
+				kept.append(map.tree[cc.y * map.n + cc.x])
+			_set_trees(cells, false)
+			var open := map.sight(p + Visitor.EYE, d.sight_point())
+			for i in cells.size():
+				map.tree[cells[i].y * map.n + cells[i].x] = kept[i]
+			map._sight_cache.clear()
+			if open >= 1.0 and cells.size() >= 8:
+				animal = d
+				from = p
+				between = cells
+				break
+		if animal != null:
+			break
+	if animal == null:
+		_fails.append("no animal with open ground 20 m from it")
+		return
+	var eye := from + Visitor.EYE
+	var target := animal.sight_point()
+	var kept := PackedByteArray()
+	for c in between:
+		kept.append(map.tree[c.y * map.n + c.x])
+	animal.state = Dinosaur.State.IDLE
+	animal.comfort = 0.9
+
+	# The line itself.
+	_set_trees(between, false)
+	var open := map.sight(eye, target)
+	var three: Array[Vector2i] = [between[3], between[4], between[5]]
+	_set_trees(three, true)
+	var thin := map.sight(eye, target)
+	var above := map.sight(eye + Vector3(0.0, 30.0, 0.0), target)
+	_set_trees(between, true)
+	var thick := map.sight(eye, target)
+	print("SIGHT %s at cell %s from %d cells off: open %.2f, three cells of trees %.2f, from 30 m up %.2f, %d cells of trees %.2f" % [
+		animal.species, animal.cell(), between.size() + 1, open, thin, above, between.size(), thick])
+	_check(is_equal_approx(open, 1.0), "open ground is not a clear view (%.2f)" % open)
+	_check(absf(thin - pow(ParkMap.SIGHT_TREE, 3.0)) < 0.01, "three cells of trees give %.2f" % thin)
+	_check(is_equal_approx(above, 1.0), "from high up the trees still hide it (%.2f)" % above)
+	_check(thick < 0.15, "a wood between still shows it (%.2f)" % thick)
+
+	# Two guests, same place, same animal: open ground against a wood.
+	var herd := Game.dinosaurs
+	var alone: Array[Dinosaur] = [animal]
+	Game.dinosaurs = alone
+	_set_trees(between, false)
+	var a := _guest(from)
+	var e_open := _watch(a)
+	_set_trees(between, true)
+	var b := _guest(from)
+	var e_wood := _watch(b)
+	print("SIGHT excitement after 20 s: open %.3f, through the wood %.3f; thoughts open %s, wood %s" % [e_open, e_wood, a.thoughts.keys(), b.thoughts.keys()])
+	_check(e_open > 0.02 and e_open >= e_wood * 2.0, "the open view thrills %.3f, the hidden one %.3f" % [e_open, e_wood])
+	_check(b.thoughts.has("hidden_dino") and not a.thoughts.has("hidden_dino"), "only the guest behind the wood should say it was hidden")
+
+	# What it is doing.
+	_set_trees(between, false)
+	animal.state = Dinosaur.State.DOZE
+	var dozing := animal.showing()
+	animal.state = Dinosaur.State.HUNT
+	var hunting := animal.showing()
+	animal.comfort = 0.2
+	var miserable := animal.showing()
+	var c := _guest(from)
+	c._think(0.5)
+	print("SIGHT show: dozing %.2f, hunting %.2f, hunting and miserable %.2f; a guest watching thinks %s" % [dozing, hunting, miserable, c.thoughts.keys()])
+	_check(hunting > 1.0 and dozing < 1.0 and miserable < hunting, "show factors out of order")
+	_check(c.thoughts.has("saw_hunt") and c.thoughts.has("unhappy_dino"), "a guest with a clear view of a miserable hunter notes neither")
+	animal.state = Dinosaur.State.IDLE
+	animal.comfort = 0.9
+	Game.dinosaurs = herd
+
+	# A bank of earth.
+	var mid := between[between.size() / 2]
+	for i in 8:
+		Game.terrain.apply_brush(Vector2(mid.x, mid.y), 2.0, "flatten", 1.0, map.terrain.vh(mid.x, mid.y) + 10.0)
+	map._sight_cache.clear()
+	var bank := map.sight(eye, target)
+	print("SIGHT behind a bank of earth %.2f" % bank)
+	_check(bank == 0.0, "a bank of earth does not hide it (%.2f)" % bank)
+
+	# Cost.
+	var t0 := Time.get_ticks_usec()
+	for i in 20000:
+		map._sight_cache.clear()
+		map.sight(eye, target)
+	var walked := (Time.get_ticks_usec() - t0) / 20000.0
+	t0 = Time.get_ticks_usec()
+	for i in 20000:
+		map.sight(eye, target)
+	var kept_cost := (Time.get_ticks_usec() - t0) / 20000.0
+	print("SIGHT cost: %.2f us walked (%d cells), %.2f us remembered" % [walked, between.size(), kept_cost])
+	for i in between.size():
+		map.tree[between[i].y * map.n + between[i].x] = kept[i]

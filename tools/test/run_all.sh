@@ -61,6 +61,7 @@ managertest  | --demo --managertest
 asktest      | --demo --asktest
 daytest      | --demo --daytest
 dinotest     | --demo --dinotest
+sighttest    | --demo --sighttest
 movetest1    | --demo --movetest --speed=1             | MOVETEST PASS
 movetest2    | --demo --movetest --speed=2             | MOVETEST PASS
 movetest4    | --demo --movetest --speed=4             | MOVETEST PASS

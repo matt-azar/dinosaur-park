@@ -44,6 +44,7 @@ const THOUGHT_LINES := {
 	"dirty": "dirty", "broken": "broken", "overgrown": "overgrown", "neglected_garden": "neglected_garden",
 	"treated": "treated", "airlifted": "airlifted", "no_help": "no_help", "no_medic": "no_medic",
 	"medic_quick": "medic_quick", "met_owner": "met_owner",
+	"hidden_dino": "hidden_dino", "unhappy_dino": "unhappy_dino", "saw_hunt": "saw_hunt", "saw_swim": "saw_swim",
 }
 
 ## The manager's advice, by the first part of its id -> his spoken headline.

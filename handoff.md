@@ -808,3 +808,37 @@ from 600 to 655, which did not seem to need it; a park with more animals has
 no ceiling now); the user's save holds no grass data, so the grass-clock
 conversion in `Grounds.from_dict` ran on no real save (`--migratetest` checks
 the rest); emergencies came out at 3 in 2,250 guest-days, too few to judge.
+
+## 11. Exhibits that matter (plan agreed 2026-12-09)
+
+From a comparison with OpenRCT2's design, checked against `dev`. Matt agreed
+that trees and hills block the view and that exhibit quality changes how many
+guests come. Taken: exhibit quality, map overlays, per-building books, guest
+memories, a test runner. Dropped, with reasons: a game-action system (pays
+for undo, replays and multiplayer, none planned; Dave already acts through
+the player's own functions), a central scheduler (decisions are already
+staggered), content in `.tres` files, a split of simulation and scene (350 to
+700 guests by design), a new price model (limits already differ per guest),
+supply deliveries. Staff zones: later, once overlays show where cover is thin.
+
+| Phase | What | State |
+|---|---|---|
+| 0 | `tools/test/run_all.sh`; `LEDGER` check in `--simtest` | done |
+| 1 | `ParkMap.sight`, `Dinosaur.showing`, thoughts `hidden_dino`, `unhappy_dino`, `saw_hunt`, `saw_swim`, `--sighttest` | done |
+| 2 | `scripts/exhibit.gd`: one `Exhibit` per exhibit region with four scores (Welfare = mean comfort; Visibility and Show = averages of what guests there really got; Access = viewing places against guests wanting them) and a mark out of 10, refreshed one exhibit a second; shown in the fence inspector with the weakest score's cause; `ParkSim.report` scales each animal's draw by its exhibit's mark, 0.7 to 1.25, centred so today's parks come out where they are; Dave advice `exhibit:<region>:<score>`; an "exhibit" intent for the question box | next |
+| 3 | Minimap modes and a large view: guests (crowd blocks), unmet needs (where "too far" thoughts were formed), viewing (path cells by sight of an animal), takings, staff reach. Tints in the map picture, since the terrain's vertex channels are full (3.6) | |
+| 4 | `Building` keeps seven days of income, customers and refusals; a cost line (upkeep + wages); a Buildings table in Finances; price-change days in the inspector; Dave on a building losing money three days running | |
+| 5 | Optional: guest traits `nature` and `comfort` beside `_thrill` | |
+
+Measured for phase 1 (same seed, before and after):
+
+| | Before | After |
+|---|---|---|
+| `--scratch` profit, days 2 to 6 | 4,898 / 5,830 / 10,878 / 12,630 / 31,152 | 7,226 / 4,454 / 13,778 / 18,718 / 17,906 |
+| `--scratch` rating, days 3 to 7 | 4.89 / 4.79 / 4.70 / 4.68 / 4.37 | 4.62 / 4.91 / 4.90 / 4.56 / 4.27 |
+| `--demo` rating, day 3 | 4.65 | 4.77 |
+| A guest 20 m from one Edmontosaurus, 20 s | 0.110 excitement in the open | 0.013 through 9 cells of trees |
+
+Not measured: the user's Day 144 park (its save is not in the repository:
+run `--load=test --speed=4 --simtest=30000 --feedback` and look for
+"could hardly see the animals"), and the frame rate on the laptop.

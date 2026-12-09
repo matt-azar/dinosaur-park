@@ -147,6 +147,12 @@ var _no_food := false
 var _no_drink := false
 var _no_restroom := false
 var _no_seat := false
+## Eye level above where a guest stands, and the sight below which an animal
+## near enough to enjoy counts as hidden.
+const EYE := Vector3(0.0, 1.6, 0.0)
+const HIDDEN_SIGHT := 0.35
+var _hid_t := 0.0            # seconds near an animal they could hardly see
+var _clear_t := 0.0          # seconds with a clear view of one
 var _saw_dead := false
 var _saw_sick := false
 var _saw_garden := false
@@ -615,13 +621,34 @@ func _think(tdt: float) -> void:
 			if d.sick and dist < 25.0 and not _saw_sick:
 				_saw_sick = true
 				thoughts["sick_dino"] = true
-			var g := d.wow() * (1.0 - dist / view_range)
+			var raw := d.wow() * (1.0 - dist / view_range)
+			if raw <= 0.02:
+				continue
+			# What stands between: trees and hills (ParkMap.sight).
+			var clear := map.sight(eye + EYE, d.sight_point())
+			var g := raw * clear * d.showing()
 			gain += g
+			if raw > 0.25:
+				if clear < HIDDEN_SIGHT:
+					_hid_t += tdt
+				elif clear > 0.7:
+					_clear_t += tdt
 			if g > 0.25:
 				var seen := float(_seen.get(d.species, 0.0)) + tdt
 				_seen[d.species] = seen
 				if seen > 5.0:
 					thoughts["saw:" + d.species] = true
+				if clear > 0.5:
+					var what := d.spectacle()
+					if what != "":
+						thoughts["saw_" + what] = true
+					if d.comfort < Dinosaur.UNHAPPY and dist < 30.0:
+						thoughts["unhappy_dino"] = true
+		# Mostly peering through trees at animals that were near enough to enjoy.
+		if _hid_t > 8.0 and _hid_t > _clear_t:
+			thoughts["hidden_dino"] = true
+		else:
+			thoughts.erase("hidden_dino")
 		if gain > 0.0:
 			var bonus := 2.0 if state == S.RIDE else map.viewing_bonus(map.world_to_cell(position))
 			if view_bonus > 0.0:
@@ -1121,6 +1148,15 @@ func _view_spot(d: Dinosaur) -> Vector2i:
 				var c := map.cell_of(pid)
 				if map.cell_center(c).distance_to(d.position) <= VIEW_RANGE * 0.8:
 					spots.append(c)
+		# Of those, the ones with a view of it, if any has one: people find
+		# the gap in the trees. With none they still go, and say so.
+		var open_spots: Array[Vector2i] = []
+		for c in spots:
+			var from := map.cell_center(c)
+			if map.sight(Vector3(from.x, map.ground_y(from.x, from.z), from.z) + EYE, d.sight_point()) >= 0.5:
+				open_spots.append(c)
+		if not open_spots.is_empty():
+			spots = open_spots
 		cached = [spots, platforms, now]
 		_spots[id] = cached
 	var plats: Array[Vector2i] = cached[1]

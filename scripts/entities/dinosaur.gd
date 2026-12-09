@@ -203,6 +203,47 @@ func wow() -> float:
 	return w
 
 
+## How good a show it is putting on right now, beside how impressive it is
+## (`wow`): a hunt, a meal, a swim or a herd calling to each other hold a
+## crowd; an animal asleep, or plainly miserable in its pen, does not. Only
+## what guests feel while watching: never guest numbers (`ParkSim.report`).
+const SHOW := {
+	State.HUNT: 1.6, State.RAMPAGE: 1.0, State.EAT: 1.25, State.DRINK: 1.1,
+	State.SWIM: 1.4, State.FISH: 1.5, State.WADE: 1.25, State.TO_SWIM: 1.1, State.RETURN_BANK: 1.2,
+	State.GREET: 1.2, State.FOLLOW: 1.1, State.PATROL: 1.05, State.FLEE: 1.2,
+	State.DOZE: 0.6, State.SLEEP: 1.0,
+}
+const UNHAPPY := 0.35          # comfort below which guests can tell
+const UNHAPPY_SHOW := 0.7
+
+
+func showing() -> float:
+	var f: float = SHOW.get(state, 1.0)
+	if state == State.EAT and is_carnivore():
+		f = 1.5
+	if comfort < UNHAPPY:
+		f *= UNHAPPY_SHOW
+	return f
+
+
+## What guests notice the animal doing, as a memory: "hunt", "swim" (real
+## swimming and fishing: wading is too common to remember) or "".
+func spectacle() -> String:
+	match state:
+		State.HUNT:
+			return "hunt"
+		State.EAT:
+			return "hunt" if is_carnivore() else ""
+		State.SWIM, State.FISH:
+			return "swim"
+	return ""
+
+
+## The point guests look at: most of the way up to its head.
+func sight_point() -> Vector3:
+	return position + Vector3(0.0, (model.head_height() if model != null else 2.0) * 0.8, 0.0)
+
+
 ## Natural lifespan in game days: the species' years, shortened by up to 60%
 ## for an incomplete genome, and varied a little per animal. Illness, hunger,
 ## thirst and injury can of course end it much sooner.

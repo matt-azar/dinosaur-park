@@ -509,6 +509,10 @@ const THOUGHTS := {
 	"souvenir": ["Bought a nice souvenir", true],
 	"value": ["Great value for the ticket price", true],
 	"few_dinos": ["Hardly saw any dinosaurs", false],
+	"hidden_dino": ["Could hardly see the dinosaurs for the trees", false],
+	"unhappy_dino": ["One of the dinosaurs looked miserable in its pen", false],
+	"saw_hunt": ["Watched a predator hunt and feed", true],
+	"saw_swim": ["Watched a dinosaur swim and fish", true],
 	"no_food": ["Was hungry and couldn't find food", false],
 	"no_restroom": ["Couldn't find a restroom", false],
 	"expensive": ["The ticket was too expensive", false],
@@ -1028,6 +1032,10 @@ func rating_advice() -> Array:
 	if lost > 0.2:
 		var e := roundi(float(parts["Dinosaurs"]) / DINO_HAPPINESS * 100.0)
 		out.append([lost, "Dinosaurs: the average guest left %d%% thrilled. Excitement builds only while a guest is within 40 m of a dinosaur, faster the closer and the more impressive it is: run paths right along the enclosures and add Viewing Platforms beside them (they double it). One species can only thrill a guest about halfway; each further species they see raises that, up to four." % e])
+		if int(pct.call("hidden_dino")) >= 5:
+			out.append([lost * 0.6, "Dinosaurs: %d%% of guests could hardly see the animals. Trees and hills between a path and an animal hide it: each 2 m of trees on the line of sight takes about a fifth of the view. Keep the cover the animals want at the back of the exhibit and thin it along the path side, put food and water where the path looks in, or build a Viewing Tower, which sees over the treetops." % pct.call("hidden_dino")])
+		if int(pct.call("unhappy_dino")) >= 5:
+			out.append([lost * 0.4, "Dinosaurs: %d%% of guests noticed an animal that looked miserable, and enjoyed it less. Select it to see what it lacks (room, company, trees, water)." % pct.call("unhappy_dino")])
 	lost = (AMENITY_HAPPINESS - float(parts["Amenities"])) * 5.0
 	if lost > 0.2:
 		var wants: Array[String] = []
