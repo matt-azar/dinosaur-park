@@ -7,6 +7,10 @@ config/name="Dinosaur Park"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 
+[audio]
+
+general/default_playback_type.web=0
+
 [autoload]
 
 Game="*res://scripts/game.gd"
