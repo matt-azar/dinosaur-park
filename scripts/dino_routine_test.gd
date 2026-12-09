@@ -398,7 +398,12 @@ func _check_herds(feeder: Building) -> void:
 		if g.state == "flee" and g.speed > 2.0:
 			running += 1
 	_check(running >= 4, "a fright sets the whole herd running (%d of 5)" % running)
-	_run_stock(12.0)
+	_run_stock(45.0)
+	var after := 0.0
+	for g in goats:
+		for o in goats:
+			after = maxf(after, g.position.distance_to(o.position))
+	_check(after < 30.0, "and they are together again afterwards (%.0f m across)" % after)
 	# Too new to the park, then old enough: young are born.
 	var before := stock.count("goat")
 	for g in goats:

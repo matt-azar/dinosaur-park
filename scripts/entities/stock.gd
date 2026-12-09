@@ -71,6 +71,7 @@ var _wait := 1.0
 var _anchor := Vector3.INF    # the ground its herd is grazing
 var _lead_t := 0.0
 var _threat := Vector3.INF
+var _centre := Vector3.INF    # the middle of the herd, as it last saw it
 var _scare_t := 0.0
 var _side := 1.0
 var _dead_time := 0.0
@@ -229,6 +230,7 @@ func _decide(dt: float) -> void:
 		if o.age > lead.age or (o.age == lead.age and o.number < lead.number):
 			lead = o
 	centre /= float(herd)
+	_centre = centre
 	if not male and adult() and herd - 1 >= OTHERS and mates:
 		breed_t += days
 		if breed_t >= float(data["breed"]):
@@ -274,7 +276,7 @@ func _decide(dt: float) -> void:
 		var other := stock.nearest_kin(self, 80.0)
 		if other != null:
 			state = "rejoin"
-			_head_for(other.position, false)
+			_head_for(other.position, true)
 			return
 	elif from_herd > spread * 1.3:
 		state = "rejoin"
@@ -354,6 +356,11 @@ func _move(dt: float) -> void:
 		if away.length() < 0.1:
 			away = Vector3(sin(heading), 0, cos(heading))
 		dir = away.normalized()
+		# They bolt together: each leans towards the middle of the herd.
+		if herd > 1 and _centre != Vector3.INF:
+			var to_herd := Vector3(_centre.x - position.x, 0, _centre.z - position.z)
+			if to_herd.length() > 2.0 and to_herd.normalized().dot(dir) > -0.5:
+				dir = (dir + to_herd.normalized() * 0.7).normalized()
 		want = float(data["run"]) * lerpf(0.7, 1.0, growth)
 	elif _goal != Vector3.INF:
 		var to := Vector3(_goal.x - position.x, 0, _goal.z - position.z)
