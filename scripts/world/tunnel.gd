@@ -159,6 +159,7 @@ func _dig() -> void:
 	for end: int in [0, count - 1]:
 		var lip := Vector3.UP * (Way.SHAFT_HEAD - Way.shaft_rise(Way.HUT_TOP))
 		mb.quad(left[end] + lip, right[end] + lip, right[end] + up, left[end] + up, wall, d1 if end == 0 else d2)
+	_dress(mb, mid, left, right, d1, d2)
 	_mesh = MeshInstance3D.new()
 	var mesh := mb.commit()
 	mesh.surface_set_material(0, Looks.underground())
@@ -173,6 +174,102 @@ func _dig() -> void:
 	pts.append(far * Way.DOME_TOP)
 	pts.append(far * (Way.DOME_TOP + Vector3(0, 0, 0.32)))
 	way = Way.from(pts)
+
+
+
+## What makes the passage the park's own (Matt, 2026-12-09): timber frames at
+## every cross-section, a painted band and a skirting along both walls, a
+## cable run under the ceiling, framed pictures of what the park is about on
+## alternate walls, the way to the dome and the way out signed at each end, a
+## trail of footprints on the floor and a warning band over each stair's
+## mouth. All in the passage's one mesh.
+func _dress(mb: MeshBuilder, mid: Array[Vector3], left: PackedVector3Array, right: PackedVector3Array, d1: Vector3, d2: Vector3) -> void:
+	var count := mid.size()
+	var timber := Color(0.36, 0.26, 0.17)
+	var band := Color(0.40, 0.52, 0.42)
+	var up := Vector3.UP
+	var lip := Way.SHAFT_HEAD - Way.shaft_rise(Way.HUT_TOP)
+	# Over each stair's mouth: mind your head.
+	for end: int in [0, count - 1]:
+		var face := d1 if end == 0 else d2
+		var at := mid[end] + up * (lip + 0.14) + face * 0.012
+		mb.add_decal(_facing(at, face), Way.SHAFT_HALF * 2.0, 0.2, Color(0.93, 0.76, 0.2), Tex.SIGN_HAZARD)
+	# Frames: a post against each wall and a beam under the ceiling.
+	mb.mat = Tex.S_WOOD
+	for i in range(1, count - 1):
+		# Every other one on a straight run, and one at each bend.
+		var bend := _flat(mid[i] - mid[i - 1]).dot(_flat(mid[i + 1] - mid[i])) < 0.95
+		if i % 2 == 0 and not bend and i != count - 2:
+			continue
+		var across := (right[i] - left[i]).normalized()
+		mb.add_bar(left[i] + across * 0.07, left[i] + across * 0.07 + up * HEIGHT, 0.14, 0.14, timber)
+		mb.add_bar(right[i] - across * 0.07, right[i] - across * 0.07 + up * HEIGHT, 0.14, 0.14, timber)
+		mb.add_bar(left[i] + up * (HEIGHT - 0.08), right[i] + up * (HEIGHT - 0.08), 0.14, 0.16, timber)
+	var posters: Array[Array] = [
+		[Tex.SIGN_DINO, Color(0.33, 0.47, 0.38)], [Tex.SIGN_BONE, Color(0.62, 0.36, 0.24)], [Tex.SIGN_EGG, Color(0.24, 0.34, 0.48)],
+		[Tex.SIGN_TRACK, Color(0.66, 0.52, 0.22)], [Tex.SIGN_CLAW, Color(0.45, 0.24, 0.22)], [Tex.SIGN_LEAF, Color(0.30, 0.44, 0.26)],
+		[Tex.SIGN_NOTICE, Color(0.88, 0.84, 0.72)], [Tex.SIGN_STAR, Color(0.28, 0.30, 0.44)]]
+	var hung := 0
+	var trail := 0.0
+	# The first and last stretches long enough for a board carry the way signs.
+	var first := -1
+	var last := -1
+	for i in range(1, count - 2):
+		if _gap(mid[i], mid[i + 1]) >= 1.0:
+			first = i if first < 0 else first
+			last = i
+	for i in range(1, count - 2):
+		var a := mid[i]
+		var b := mid[i + 1]
+		var along := _flat(b - a)
+		for wall: PackedVector3Array in [left, right]:
+			var inward := _flat((a + b) * 0.5 - (wall[i] + wall[i + 1]) * 0.5)
+			var w0 := wall[i] + inward * 0.012
+			var w1 := wall[i + 1] + inward * 0.012
+			mb.mat = Tex.S_PLAIN
+			mb.quad(w0 + up * 0.98, w1 + up * 0.98, w1 + up * 1.12, w0 + up * 1.12, band, inward)
+			mb.mat = Tex.S_WOOD
+			mb.quad(w0, w1, w1 + up * 0.14, w0 + up * 0.14, timber.darkened(0.2), inward)
+		# The cable run, in the corner over the left wall.
+		var side := _flat(right[i] - left[i])
+		mb.mat = Tex.S_METAL
+		mb.add_bar(left[i] + side * 0.16 + up * (HEIGHT - 0.24), left[i + 1] + side * 0.16 + up * (HEIGHT - 0.24), 0.05, 0.05, Color(0.30, 0.31, 0.32))
+		if _gap(a, b) < 1.0:
+			continue
+		# A footprint on the floor every other stretch, toes toward the dome.
+		trail += _gap(a, b)
+		if trail > 2.4:
+			trail = 0.0
+			var foot := (a + b) * 0.5 + up * 0.012 + side * (0.22 if hung % 2 == 0 else -0.22)
+			var rise := (a - b).normalized()
+			mb.add_decal(Transform3D(Basis(rise.cross(up).normalized(), rise, rise.cross(up).normalized().cross(rise)), foot), 0.42, 0.42, Color(0.47, 0.46, 0.43), Tex.SIGN_TRACK)
+		# Pictures, on one wall and then the other; the ends carry the signs.
+		var on_left := hung % 2 == 0
+		var wall := left if on_left else right
+		var inward := side if on_left else -side
+		var at := (wall[i] + wall[i + 1]) * 0.5 + inward * 0.045
+		at.y = (a.y + b.y) * 0.5 + 1.62
+		mb.mat = Tex.S_WOOD
+		if i == first or (i == last and last > first):
+			# Which way: to the dome going in, to daylight coming back.
+			var to_dome := i == first
+			var heading := along if to_dome else -along
+			var board := _facing(at, inward)
+			var arrow := board
+			if (board.basis.x).dot(heading) < 0.0:
+				arrow = Transform3D(board.basis.rotated(board.basis.z, PI), board.origin)
+			mb.add_sign(Transform3D(board.basis, at - heading * 0.27), 0.44, 0.44, Color(0.24, 0.36, 0.30), Tex.SIGN_DOME if to_dome else Tex.SIGN_SUN, timber, false, 0.04)
+			mb.add_sign(Transform3D(arrow.basis, at + heading * 0.27), 0.44, 0.44, Color(0.24, 0.36, 0.30), Tex.SIGN_ARROW, timber, false, 0.04)
+		else:
+			var poster: Array = posters[hung % posters.size()]
+			mb.add_sign(_facing(at, inward), 0.62, 0.62, poster[1], poster[0], timber, false, 0.05)
+		hung += 1
+	mb.mat = Tex.S_CONCRETE
+
+
+## A board at `at` whose face looks along `out` (level).
+static func _facing(at: Vector3, out: Vector3) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP.cross(out).normalized(), Vector3.UP, out), at)
 
 
 static func _flat(v: Vector3) -> Vector3:
