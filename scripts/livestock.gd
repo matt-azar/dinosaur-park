@@ -24,7 +24,7 @@ const SHOW_REACH := 150.0
 const CLOSE_REACH := 60.0      # metres within which an animal is moved every frame
 const BUCKET := 16.0          # metres: the grid animals find each other by
 const VULTURE_CLEAR := 12.0   # metres: nothing alive this near a carcass, or no vultures
-const VULTURES := 5           # birds drawn at one
+const VULTURES := 2           # birds drawn at one, at most
 const KINDS: Array[String] = ["goat", "pig"]
 const STOCK_DAYS := 2.0       # days of meat an exhibit's feeders keep on the hoof
 const STOCK_LEAST := 6        # animals they keep at least, whatever lives there
@@ -892,27 +892,31 @@ func _draw(step: float) -> void:
 	for k in KINDS:
 		if _sets.has(k):
 			(_sets[k].multimesh as MultiMesh).visible_instance_count = used[k]
-	# Vultures: circling down over a carcass left alone, then on it and about it.
+	# Vultures: one or two circle down over a carcass left alone, then stand on it.
 	var vm := _vultures.multimesh
 	var n := 0
 	for a in _carcasses:
-		if a.vulture_t <= 0.0 or n + VULTURES > vm.instance_count or not is_instance_valid(a):
+		if not is_instance_valid(a) or n + VULTURES > vm.instance_count:
 			continue
-		if a.position.distance_squared_to(eye) > SHOW_REACH * SHOW_REACH:
+		var since := a.vulture_t - (a.vulture_wait() - Stock.VULTURE_GLIDE)
+		if since <= 0.0 or a.position.distance_squared_to(eye) > SHOW_REACH * SHOW_REACH:
 			continue
-		var down := clampf(a.vulture_t / Stock.VULTURE_WAIT, 0.0, 1.0)
-		for j in VULTURES:
-			var turn := clock * (0.5 + 0.07 * j) + j * TAU / VULTURES + a.number
+		for j in a.vulture_count():
+			# The second comes a little behind the first.
+			var down := clampf((since - j * 4.0) / Stock.VULTURE_GLIDE, 0.0, 1.0)
+			if down <= 0.0:
+				continue
 			var at := a.position
 			var basis: Basis
-			if j < 3 and down >= 1.0:
+			if down >= 1.0:
 				# Down and feeding: reared up at its side, wings going.
-				var side := j * TAU / 3.0 + a.number
+				var side := j * PI + a.number
 				at += Vector3(sin(side), 0.0, cos(side)) * 0.9 + Vector3(0, 0.35, 0)
 				basis = Basis(Vector3.UP, side + PI) * Basis(Vector3.RIGHT, -0.9)
 			else:
-				var rad := lerpf(9.0, 4.0, down) + j * 0.6
-				at += Vector3(cos(turn) * rad, lerpf(16.0, 3.0 + j, down), sin(turn) * rad)
+				var turn := clock * 0.5 + j * PI + a.number
+				var rad := lerpf(9.0, 1.5, down)
+				at += Vector3(cos(turn) * rad, lerpf(18.0, 0.6, down), sin(turn) * rad)
 				basis = Basis.looking_at(-Vector3(-sin(turn), 0, cos(turn)), Vector3.UP)
 			vm.set_instance_transform(n, Transform3D(basis, at))
 			n += 1

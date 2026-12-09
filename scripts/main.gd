@@ -2048,7 +2048,7 @@ func _ready() -> void:
 						var g := Game.livestock.release(b, c, Livestock.KINDS[i])
 						g.take_damage(1000.0, null)
 						g.lonely = true
-						g.vulture_t = 30.0 if i == 0 else 4.0
+						g.vulture_t = g.vulture_wait() + (30.0 if i == 0 else -4.0)
 					Game.livestock._rebuild_grid()
 					print("VULTURES at cell %s" % str(LANDING + Vector2i(21, 8)))
 				break

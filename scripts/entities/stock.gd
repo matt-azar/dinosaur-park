@@ -41,7 +41,9 @@ const KINDS := {
 	},
 }
 const SPOIL_DAYS := 0.5       # how long a carcass lies
-const VULTURE_WAIT := 8.0     # game-seconds a carcass lies alone before the vultures are down
+const VULTURE_WAIT := 60.0    # game-seconds (a minute at normal speed) a carcass lies alone before a vulture is down
+const VULTURE_STAGGER := 60   # and up to this many more, by the carcass, so they do not all come at once
+const VULTURE_GLIDE := 10.0   # of that, the last seconds it is seen circling down
 const VULTURE_RATE := 1.5     # kg of it they take a game-second
 const SCAVENGE_FROM := 0.3    # hunger at which a pig makes for a goat's carcass
 const SCAVENGE_KG := 8.0      # meat that fills a pig
@@ -238,6 +240,15 @@ func remove() -> void:
 	queue_free()
 
 
+## How long this carcass must lie alone before its vultures are on it, and how many come.
+func vulture_wait() -> float:
+	return VULTURE_WAIT + float((number * 37) % VULTURE_STAGGER)
+
+
+func vulture_count() -> int:
+	return 1 + (number / 2) % 2
+
+
 ## `dt` game-seconds of its life.
 func step(dt: float) -> void:
 	if dead:
@@ -245,7 +256,7 @@ func step(dt: float) -> void:
 		# Vultures come down on one left alone in the wild and strip it.
 		if lonely:
 			vulture_t += dt
-			if vulture_t > VULTURE_WAIT:
+			if vulture_t > vulture_wait():
 				meat -= VULTURE_RATE * dt
 		else:
 			vulture_t = 0.0
