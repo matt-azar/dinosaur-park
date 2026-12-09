@@ -3633,7 +3633,15 @@ func _checksum() -> String:
 	if not Game.research.project2.is_empty():
 		project += "+%s:%.1f" % [Game.research.project2["id"], float(Game.research.project2["left"])]
 	var study := "-" if Game.research.study.is_empty() else "%s:%.1f" % [Game.research.study["id"], float(Game.research.study["left"])]
-	return "habits=%d " % "|".join(habits).hash() + _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d stock=%d" % [
+	var wild := ""
+	if Game.reserve:
+		var males := 0
+		var herds := 0
+		for d in Game.dinosaurs:
+			males += 1 if d.male else 0
+			herds += d.band
+		wild = "reserve males=%d herds=%d/%d nests=%d eggs=%d days=%d " % [males, Game.wildlife.bands.size(), herds, Game.wildlife.nests.size(), Game.wildlife.eggs(), Game.wildlife.history.size()]
+	return wild + "habits=%d " % "|".join(habits).hash() + _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d stock=%d" % [
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),
 		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size(),
 		Game.research.unlocked.size(), project, Game.research.studied.size(), study, Game.paleo.person_name, high, map.broken.size(), roads, Game.livestock.count()]

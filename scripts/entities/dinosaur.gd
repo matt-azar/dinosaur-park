@@ -81,6 +81,7 @@ var wins := 0
 var _hunt_t := 0.0
 var _hunt_rest := 0.0
 var _prowl_t := 0.0
+var _mum: Dinosaur
 var _edge := 1.0                   # this fight's luck and strength
 var _roar_t := 0.0
 
@@ -428,9 +429,18 @@ func _process(delta: float) -> void:
 	var dt := Game.sim_dt(delta)
 	if dt <= 0.0:
 		return
+	_lod = _watch_level()
+	if _lod == 3 and Game.reserve:
+		_sim_owed += dt
+		if (Engine.get_process_frames() + number) % 3 != 0:
+			return
+		dt = _sim_owed
+		_sim_owed = 0.0
+	var adt := _pose_dt(dt)
 	if dead:
 		_dead_time += dt
-		model.animate(dt, 0.0, false, 0.0, false)
+		if adt > 0.0:
+			model.animate(adt, 0.0, false, 0.0, false)
 		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * 0.75:
 			remove()
 		return
@@ -444,7 +454,8 @@ func _process(delta: float) -> void:
 		sleep_left -= dt
 		if sleep_left <= 0.0:
 			state = State.IDLE
-		model.animate(dt, 0.0, false, 0.0, true)
+		if adt > 0.0:
+			model.animate(adt, 0.0, false, 0.0, true)
 		position.y = _surface_height()
 		return
 	water_habitat.cooldown = maxf(0.0, water_habitat.cooldown - dt)
@@ -461,12 +472,14 @@ func _process(delta: float) -> void:
 		var wet := _in_water()
 		var walk_f := _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"])))
 		if water_habitat.mode == "swim" or state == State.FISH:
-			model.animate(dt, 0.0 if wet else walk_f, state == State.FISH, 0.0, false,
-				DinoModel.Attention.SWIM if wet else DinoModel.Attention.NEUTRAL)
-			model.fishing_pose(_timer if state == State.FISH else -1.0)
+			if adt > 0.0:
+				model.animate(adt, 0.0 if wet else walk_f, state == State.FISH, 0.0, false,
+					DinoModel.Attention.SWIM if wet else DinoModel.Attention.NEUTRAL)
+				model.fishing_pose(_timer if state == State.FISH else -1.0)
 		else:
 			# Wading: it walks on the bed, and now and then lowers its head to drink.
-			model.animate(dt, walk_f, wet and _speed < 0.05 and fmod(water_habitat._float, 6.0) > 3.5 and Game.WATER_LEVEL - position.y < wade_depth() * 0.5, 0.0, false)
+			if adt > 0.0:
+				model.animate(adt, walk_f, wet and _speed < 0.05 and fmod(water_habitat._float, 6.0) > 3.5 and Game.WATER_LEVEL - position.y < wade_depth() * 0.5, 0.0, false)
 			_fx_t -= dt
 			if wet and _speed > 0.3 and _fx_t <= 0.0 and Game.fx != null:
 				_fx_t = 0.55
@@ -494,7 +507,8 @@ func _process(delta: float) -> void:
 		State.EAT:
 			if _food_kind == "browse":
 				attention = DinoModel.Attention.BROWSE
-	model.animate(dt, speed_f, state == State.EAT or state == State.DRINK, look_yaw, state == State.DOZE, attention)
+	if adt > 0.0:
+		model.animate(adt, speed_f, state == State.EAT or state == State.DRINK, look_yaw, state == State.DOZE, attention)
 	_fx_t -= dt
 	if _fx_t <= 0.0 and Game.fx != null:
 		_fx_t = 0.18
@@ -505,6 +519,60 @@ func _process(delta: float) -> void:
 			var fwd := Vector3(sin(_heading), 0, cos(_heading))
 			var p := position + fwd * 3.0 * size()
 			Game.fx.splash(Vector3(p.x, Game.WATER_LEVEL, p.z), k)
+
+
+## How closely an animal is being watched, worked out once a frame per
+## animal: 0 within POSE_NEAR of the camera, 1 in view within POSE_FULL, 2 in
+## view further off, 3 behind the camera or beyond the render distance.
+## Posing the skeleton is the dearest thing an animal does (about 35
+## microseconds), and a reserve holds hundreds: 0 and 1 are posed every frame
+## (footsteps are heard near the camera), 2 every third frame, 3 twice a
+## second so it is not found frozen when the view turns. In a reserve an
+## animal at 3 also lives in steps of three frames (`_sim_owed`). Its
+## decisions and movement are made for long steps anyway (game speed 4).
+const POSE_NEAR := 70.0
+const POSE_FULL := 160.0
+static var _cam_frame := -1
+static var _cam_at := Vector3.ZERO
+static var _cam_fwd := Vector3.FORWARD
+static var _cam_far := 400.0
+static var _cam_ok := false
+var _pose_owed := 0.0
+var _sim_owed := 0.0
+var _lod := 0
+
+
+func _watch_level() -> int:
+	var f := Engine.get_process_frames()
+	if f != _cam_frame:
+		_cam_frame = f
+		var cam := get_viewport().get_camera_3d()
+		_cam_ok = cam != null
+		if _cam_ok:
+			_cam_at = cam.global_position
+			_cam_fwd = -cam.global_transform.basis.z
+			_cam_far = Settings.view_distance()
+	if not _cam_ok:
+		return 0
+	var to := position - _cam_at
+	var d2 := to.length_squared()
+	if d2 < POSE_NEAR * POSE_NEAR:
+		return 0
+	if d2 > _cam_far * _cam_far or to.dot(_cam_fwd) < 0.2 * sqrt(d2):
+		return 3
+	return 2 if d2 > POSE_FULL * POSE_FULL else 1
+
+
+## The time to pose the skeleton by this frame, 0 to leave it as it is.
+func _pose_dt(dt: float) -> float:
+	if _lod < 2:
+		return dt
+	_pose_owed += dt
+	if (Engine.get_process_frames() + number) % (30 if _lod == 3 else 3) != 0:
+		return 0.0
+	var owed := minf(_pose_owed, 0.5)
+	_pose_owed = 0.0
+	return owed
 
 
 func _surface_height() -> float:
@@ -545,6 +613,13 @@ func _update_needs(dt: float) -> void:
 		Game.post("%s is thirsty and has no water. Dig a pond inside its enclosure (Terrain)." % display_name, "warn")
 	elif thirst < 0.5:
 		_thirst_warned = false
+	if Game.reserve and growth < 0.5 and is_carnivore():
+		# A hunter's young are fed by their mother while she is near: no
+		# hungrier than she is (a little, so they still go to her kills).
+		if not is_instance_valid(_mum) or _mum.number != mother:
+			_mum = Game.wildlife.by_number(mother) if mother >= 0 else null
+		if _mum != null and not _mum.dead and position.distance_squared_to(_mum.position) < Wildlife.FED_REACH * Wildlife.FED_REACH:
+			hunger = minf(hunger, maxf(_mum.hunger, 0.45))
 	if Game.reserve and hunger >= 1.0 and thirst < 1.0:
 		health -= dt / Wildlife.STARVE   # a wild animal lasts longer on an empty stomach
 	elif hunger >= 1.0 or thirst >= 1.0:
@@ -729,7 +804,7 @@ func _decide() -> void:
 		return
 	if not is_carnivore():
 		var alert := routine.temperament == DinoRoutine.Temperament.WATCHFUL or state == State.WATCH
-		var threat := _nearest_threat(25.0 if alert else 16.0)
+		var threat := _nearest_threat((25.0 if alert else 16.0) if not Game.reserve else Wildlife.ALERT + (10.0 if alert else 0.0))
 		if threat != null:
 			if float(data["defence"]) >= 20.0 and growth > 0.7:
 				_route.clear()
@@ -909,7 +984,7 @@ func _wild_eat(r: int) -> bool:
 		state = State.EAT
 		_timer = 8.0
 		return true
-	var fresh: Vector2i = Game.wildlife.fresh_ground(self, here, 16 if hunger > 0.7 else 9)
+	var fresh: Vector2i = Game.wildlife.fresh_ground(self, here, 28 if hunger > 0.7 else 9)
 	if fresh != ParkMap.NO_CELL and _route_to(fresh):
 		_target = null
 		_food_kind = "graze"
@@ -1539,24 +1614,56 @@ func girth() -> float:
 func _look_out() -> void:
 	_shy = Vector2.ZERO
 	var mine := girth()
-	for o in Game.dinosaurs:
-		if o == self or o == _target or o.dead or o.carried:
-			continue
-		var dx := position.x - o.position.x
-		var dz := position.z - o.position.z
-		var room := (mine + o.girth()) * 1.1
-		if absf(dx) > room or absf(dz) > room:
-			continue
-		var d := sqrt(dx * dx + dz * dz)
-		if d >= room:
-			continue
-		if d < 0.05:
-			var a := float(get_instance_id() % 628) * 0.01
-			dx = cos(a)
-			dz = sin(a)
-			d = 1.0
-		_shy += Vector2(dx, dz) / d * (1.0 - minf(d, room) / room)
+	var f := Engine.get_process_frames()
+	if f - _near_frame >= 6 or f < _near_frame:
+		# Where everyone stands, in squares of NEAR_CELL metres, made again
+		# every few frames: looking at every animal from every animal was
+		# the second dearest thing they did.
+		_near_frame = f
+		_near.clear()
+		for o in Game.dinosaurs:
+			if o.dead or o.carried:
+				continue
+			var key := Vector2i(floori(o.position.x / NEAR_CELL), floori(o.position.z / NEAR_CELL))
+			if _near.has(key):
+				(_near[key] as Array).append(o)
+			else:
+				_near[key] = [o]
+	var kx := floori(position.x / NEAR_CELL)
+	var kz := floori(position.z / NEAR_CELL)
+	for gz in range(kz - 1, kz + 2):
+		for gx in range(kx - 1, kx + 2):
+			var here: Variant = _near.get(Vector2i(gx, gz))
+			if here == null:
+				continue
+			for other: Variant in here:
+				# The squares outlive an animal by a few frames, and a park by a reload.
+				if not is_instance_valid(other):
+					continue
+				var o := other as Dinosaur
+				if o == self or o == _target or o.dead or o.carried or o.is_queued_for_deletion():
+					continue
+				var dx := position.x - o.position.x
+				var dz := position.z - o.position.z
+				var room := (mine + o.girth()) * 1.1
+				if absf(dx) > room or absf(dz) > room:
+					continue
+				var d := sqrt(dx * dx + dz * dz)
+				if d >= room:
+					continue
+				if d < 0.05:
+					var a := float(get_instance_id() % 628) * 0.01
+					dx = cos(a)
+					dz = sin(a)
+					d = 1.0
+				_shy += Vector2(dx, dz) / d * (1.0 - minf(d, room) / room)
 	_shy = _shy.limit_length(1.0)
+
+
+## Squares for `_look_out`: wider than two of the biggest animals side by side.
+const NEAR_CELL := 8.0
+static var _near := {}
+static var _near_frame := -100
 
 
 ## A frame's movement, in steps short enough that it steers and reaches its
@@ -1577,6 +1684,9 @@ func _move_step(dt: float) -> void:
 	if _shy_t <= 0.0:
 		_shy_t = 0.25
 		_look_out()
+	if _route.is_empty() and _speed < 0.01 and _shy == Vector2.ZERO:
+		rotation.y = _heading
+		return   # standing still with room round it: nothing to move
 	if not _route.is_empty():
 		if _route_version != map.graph_version and not _route_to(_goal_cell):
 			_route.clear()

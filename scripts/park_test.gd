@@ -51,7 +51,7 @@ func _process(_delta: float) -> void:
 				_stage = 2
 				_mark = _frame
 		2:
-			if _frame >= _mark + 900:
+			if _frame >= _mark + 2400:   # the rate is about a guest every 14 s since the cut
 				_check("guests come again once open", Game.visitors_total > _total)
 				_stage = 3
 		3:

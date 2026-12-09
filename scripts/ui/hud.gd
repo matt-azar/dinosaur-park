@@ -378,7 +378,6 @@ func _build_dock(root: Control) -> void:
 	if Game.reserve:
 		entries = [
 			["reserve", "Reserve", "Every species on the island: how many, how they are made up, births and deaths, and how the numbers have gone."],
-			["dinos", "Dinosaurs", "Every dinosaur and how it is doing."],
 			["notices", "Notifications", "What has happened on the island, newest first."],
 		]
 	for e: Array in entries:
@@ -1899,9 +1898,13 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		for id: int in w.bands:
 			if w.bands[id]["species"] == sp:
 				herds += 1
-		var name_l := _label(grid, String(Game.SPECIES[sp]["name"]))
+		# The name goes to one of them, the next each time.
+		var name_l := _button(grid, String(Game.SPECIES[sp]["name"]), func() -> void: _next_of(sp), "Click to follow one. Click again for the next.")
+		name_l.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		name_l.flat = true
 		if m + f + young == 0:
 			name_l.modulate = DIM
+			name_l.disabled = true
 		for v: int in [m, f, young, w.eggs(sp), herds]:
 			var l := _label(grid, str(v) if m + f + young + w.eggs(sp) > 0 else "-")
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1921,6 +1924,26 @@ func _fill_reserve(body: VBoxContainer) -> void:
 	_button(row, "Stock the island", func() -> void:
 		var n: int = Game.wildlife.stock_island()
 		Game.post("%d animals released across the island." % n, "good"), "Releases herds of each herbivore, a raptor pack and a pair of each big carnivore, spread over the island.")
+
+
+## Selects and follows the next living animal of a species (the Reserve window).
+func _next_of(sp: String) -> void:
+	var after := -1
+	if Game.selected is Dinosaur and is_instance_valid(Game.selected) and (Game.selected as Dinosaur).species == sp:
+		after = (Game.selected as Dinosaur).number
+	var first: Dinosaur = null
+	var next: Dinosaur = null
+	for d in Game.dinosaurs:
+		if d.dead or d.species != sp:
+			continue
+		if first == null or d.number < first.number:
+			first = d
+		if d.number > after and (next == null or d.number < next.number):
+			next = d
+	var pick := next if next != null else first
+	if pick != null:
+		Game.select(pick)
+		Game.follow_requested.emit(pick)
 
 
 func _fill_dinos(body: VBoxContainer) -> void:

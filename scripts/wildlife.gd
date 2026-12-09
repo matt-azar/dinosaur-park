@@ -29,23 +29,25 @@ extends Node3D
 ## `clutch` eggs, `breed` days between clutches, `incubate` days in the nest,
 ## `herd` most grown animals in a herd or pack, `males` most grown males in it,
 ## `spread` cells its members keep within of the anchor, `range` cells of
-## territory (carnivores). The figures are ours, tuned with `--reserverun`.
+## territory (carnivores), `safe` a grown one is too big for any hunter. The
+## figures are ours, tuned with `--reserverun`.
 const ECO := {
 	"edmontosaurus": {"life": [30, 40], "grow": 5.0, "clutch": [2, 4], "breed": 5.0, "incubate": 1.5, "herd": 14, "males": 99, "spread": 7},
 	"deinonychus": {"life": [20, 28], "grow": 4.0, "clutch": [2, 4], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 3, "spread": 6, "range": 22},
 	"triceratops": {"life": [32, 44], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 8, "males": 99, "spread": 7},
 	"stegosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 99, "spread": 7},
-	"allosaurus": {"life": [28, 36], "grow": 6.0, "clutch": [1, 3], "breed": 8.0, "incubate": 2.0, "herd": 3, "males": 1, "spread": 6, "range": 28},
-	"brachiosaurus": {"life": [50, 64], "grow": 9.0, "clutch": [1, 2], "breed": 9.0, "incubate": 2.0, "herd": 6, "males": 99, "spread": 9},
-	"spinosaurus": {"life": [30, 40], "grow": 7.0, "clutch": [1, 2], "breed": 10.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 32},
-	"tyrannosaurus": {"life": [32, 42], "grow": 8.0, "clutch": [1, 2], "breed": 10.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 36},
+	"allosaurus": {"life": [28, 36], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 2.0, "herd": 3, "males": 1, "spread": 6, "range": 28},
+	"brachiosaurus": {"life": [50, 64], "grow": 9.0, "clutch": [1, 2], "breed": 9.0, "incubate": 2.0, "herd": 6, "males": 99, "spread": 9, "safe": true},
+	"spinosaurus": {"life": [30, 40], "grow": 7.0, "clutch": [1, 2], "breed": 7.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 32},
+	"tyrannosaurus": {"life": [32, 42], "grow": 8.0, "clutch": [1, 2], "breed": 7.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 36},
 }
 const CEILING := 240          # living dinosaurs and eggs: no clutch is laid at it
-const PASTURE_KG := 60.0      # kilograms of plants a whole patch of pasture is to a dinosaur
+const PASTURE_KG := 90.0      # kilograms of plants a whole patch of pasture is to a dinosaur
 const SENSE := 70.0           # metres a hunter notices prey or a carcass at
-const SCENT := 320.0          # metres a starving hunter's herd moves toward prey from
+const SCENT := 2000.0         # metres a hungry hunter finds its way to prey from: the whole island
+const PACK_REACH := 60.0      # metres within which packmates count on each other in a hunt
 const SCAVENGE := 0.4         # hunger at which a hunter goes to a carcass in reach
-const HUNT_FROM := 0.65       # and at which it hunts
+const HUNT_FROM := 0.7       # and at which it hunts
 const CHASE := 32.0           # game-seconds a hunt lasts before the hunter gives up
 const HUNT_REST := 45.0       # and how long it rests before the next
 const JOIN_REACH := 60.0      # metres within which an animal joins a herd, or herds merge
@@ -55,6 +57,8 @@ const FIGHT_TIME := 30.0      # game-seconds a fight lasts at most
 const FIGHT_HIT := 0.12       # share of its attack a fighter lands on a rival
 const BEATEN_DAYS := 2.0      # a beaten male neither challenges nor sires for this long
 const STARVE := 300.0         # game-seconds from an empty stomach to death
+const ALERT := 28.0           # metres at which prey sees a hunter coming (the watchful: 10 more)
+const FED_REACH := 50.0       # metres within which a hunter's young share what their mother eats
 const THIRST := 0.4           # thirst grows this much slower: one long drink a day
 const HISTORY_DAYS := 120
 
@@ -130,7 +134,7 @@ func release(sp: String, c: Vector2i, male_value := -1) -> Dinosaur:
 				else:
 					f += 1
 		d.male = m < f if m != f else rng.randf() < 0.5
-	d.age = rng.randf_range(grow_days(sp), life_days(d) * 0.4)
+	d.age = rng.randf_range(grow_days(sp), maxf(grow_days(sp) + 1.0, life_days(d) * 0.25))
 	d.breed_t = rng.randf_range(0.0, float(ECO[sp]["breed"]) * 0.7)
 	return d
 
@@ -141,7 +145,7 @@ func release(sp: String, c: Vector2i, male_value := -1) -> Dinosaur:
 func stock_island() -> int:
 	var plan := [["edmontosaurus", 12], ["triceratops", 8], ["stegosaurus", 6], ["brachiosaurus", 6],
 		["edmontosaurus", 10], ["triceratops", 6],
-		["deinonychus", 5], ["allosaurus", 2], ["tyrannosaurus", 2], ["spinosaurus", 2]]
+		["deinonychus", 5], ["allosaurus", 3], ["tyrannosaurus", 2], ["spinosaurus", 2]]
 	var taken: Array[Vector2i] = []
 	var n := 0
 	for row: Array in plan:
@@ -593,7 +597,7 @@ func _move_anchors(dt: float) -> void:
 		b["move_t"] = rng.randf_range(90.0, 150.0)
 		var best := ParkMap.NO_CELL
 		var best_s := -INF
-		var reach := 22 if bare else 12
+		var reach := 30 if bare else 12
 		var r := map.region_of(lead.cell())
 		for k in 8:
 			var c := anchor + Vector2i(rng.randi_range(-reach, reach), rng.randi_range(-reach, reach))
@@ -618,15 +622,20 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 	var best := ParkMap.NO_CELL
 	var best_d := SCENT * SCENT
 	var r := Game.map.region_of(h.cell())
+	var might := _might(h)
 	for id: int in bands:
 		var b: Dictionary = bands[id]
 		if territorial(b["species"]) or (b["members"] as Array).is_empty():
 			continue
 		var dist := h.position.distance_squared_to(b["centre"])
-		var at := Game.map.world_to_cell(b["centre"])
-		if dist < best_d and Game.map.region_of(at) == r:
-			best_d = dist
-			best = at
+		if dist >= best_d:
+			continue
+		# Only a herd with something in it the hunter could take.
+		for m: Dinosaur in b["members"]:
+			if _takes(h, m, might) and Game.map.region_of(m.cell()) == r:
+				best_d = dist
+				best = m.cell()
+				break
 	if Game.livestock != null:
 		var a := Game.livestock.nearest(h.position, r, false)
 		if a != null and h.position.distance_squared_to(a.position) < best_d:
@@ -646,36 +655,19 @@ func prowl_cell(h: Dinosaur) -> Vector2i:
 ## the likeliest animal it can tackle within SENSE (the young and the hurt
 ## first, livestock for the small hunters). A Dinosaur, a Stock or null.
 func prey_for(h: Dinosaur) -> Object:
-	var limit := h.max_health() * (2.2 if h.hunger > 0.85 else 1.6)
 	var r := Game.map.region_of(h.cell())
-	var bite := float(h.data["attack"]) * lerpf(0.4, 1.0, h.growth)
 	for m in Game.dinosaurs:
-		if m == h or m.dead or m.band != h.band or m.species != h.species or m.growth < 0.5:
-			continue
-		if m.state == Dinosaur.State.SLEEP or h.position.distance_squared_to(m.position) > 30.0 * 30.0:
-			continue
-		if m.state == Dinosaur.State.HUNT and h._valid_prey(m._target):
+		if m != h and not m.dead and m.band == h.band and m.species == h.species and m.state == Dinosaur.State.HUNT \
+				and h._valid_prey(m._target) and h.position.distance_squared_to(m.position) < PACK_REACH * PACK_REACH:
 			return m._target
-		limit += m.max_health() * 1.1
-		bite += float(m.data["attack"]) * lerpf(0.4, 1.0, m.growth)
+	var might := _might(h)
 	var best: Object = null
 	var best_s := SENSE
 	for d in Game.dinosaurs:
-		if d.dead or d.carried or d.species == h.species or d.max_health() > limit:
-			continue
-		if d.is_carnivore() and d.max_health() > h.max_health() * 0.4:
-			continue
 		var dist := h.position.distance_to(d.position)
-		if dist >= SENSE or Game.map.region_of(d.cell()) != r:
+		if dist >= SENSE or not _takes(h, d, might) or Game.map.region_of(d.cell()) != r:
 			continue
-		# Prey that hits back is left alone by a hunter already hurt, and is
-		# never the first choice.
 		var defence := float(d.data["defence"]) * (1.0 if d.growth > 0.7 else 0.0)
-		if defence >= 18.0 and h.health < 0.55 and h.hunger < 0.85:
-			continue
-		# Nor does it take on what would hurt it badly before it fell.
-		if defence * d.max_health() * d.health / maxf(1.0, bite) > h.health * h.max_health() * 0.6:
-			continue
 		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defence / 25.0)
 		if s < best_s:
 			best_s = s
@@ -687,6 +679,37 @@ func prey_for(h: Dinosaur) -> Object:
 			if s < best_s:
 				best = a
 	return best
+
+
+## What a hunter can bring to a hunt with the packmates near it: the most
+## health its prey may have, and the damage a second they do together.
+func _might(h: Dinosaur) -> Vector2:
+	var limit := h.max_health() * (2.2 if h.hunger > 0.85 else 1.6)
+	var bite := float(h.data["attack"]) * lerpf(0.4, 1.0, h.growth)
+	for m in Game.dinosaurs:
+		if m == h or m.dead or m.band != h.band or m.species != h.species or m.growth < 0.5:
+			continue
+		if m.state == Dinosaur.State.SLEEP or h.position.distance_squared_to(m.position) > PACK_REACH * PACK_REACH:
+			continue
+		limit += m.max_health() * 1.1
+		bite += float(m.data["attack"]) * lerpf(0.4, 1.0, m.growth)
+	return Vector2(limit, bite)
+
+
+## Whether hunter `h` would go after `d`: another species, not too big, not a
+## hunter near its own size, and not prey that would hurt it badly before it
+## fell (a hunter already hurt leaves alone anything that hits back).
+func _takes(h: Dinosaur, d: Dinosaur, might: Vector2) -> bool:
+	if d.dead or d.carried or d.species == h.species or d.max_health() > might.x:
+		return false
+	if d.is_carnivore() and d.max_health() > h.max_health() * 0.4:
+		return false
+	if ECO[d.species].get("safe", false) and d.growth >= 0.8 and d.health > 0.4:
+		return false
+	var defence := float(d.data["defence"]) * (1.0 if d.growth > 0.7 else 0.0)
+	if defence >= 18.0 and h.health < 0.55 and h.hunger < 0.85:
+		return false
+	return defence * d.max_health() * d.health / maxf(1.0, might.y) <= h.health * h.max_health() * 0.6
 
 
 # --- Rivals ------------------------------------------------------------------

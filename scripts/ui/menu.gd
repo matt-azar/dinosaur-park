@@ -119,7 +119,8 @@ func _build_game_tab(col: VBoxContainer) -> void:
 	_button(both, "Open...", func() -> void: open_browser("open")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_option(col, "Autosave at the end of each day", ["Off", "On"], 1 if Settings.autosave else 0, func(i: int) -> void: Settings.set_value("autosave", i == 1))
 	_build_browser()
-	_build_sandbox(col)
+	if not Game.reserve:
+		_build_sandbox(col)
 	_quit_button = _button(col, "Quit to main menu", func() -> void:
 		if _quit_armed:
 			close()
