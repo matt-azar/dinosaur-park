@@ -825,8 +825,8 @@ supply deliveries. Staff zones: later, once overlays show where cover is thin.
 |---|---|---|
 | 0 | `tools/test/run_all.sh`; `LEDGER` check in `--simtest` | done |
 | 1 | `ParkMap.sight`, `Dinosaur.showing`, thoughts `hidden_dino`, `unhappy_dino`, `saw_hunt`, `saw_swim`, `--sighttest` | done |
-| 2 | `scripts/exhibit.gd`: one `Exhibit` per exhibit region with four scores (Welfare = mean comfort; Visibility and Show = averages of what guests there really got; Access = viewing places against guests wanting them) and a mark out of 10, refreshed one exhibit a second; shown in the fence inspector with the weakest score's cause; `ParkSim.report` scales each animal's draw by its exhibit's mark, 0.7 to 1.25, centred so today's parks come out where they are; Dave advice `exhibit:<region>:<score>`; an "exhibit" intent for the question box | next |
-| 3 | Minimap modes and a large view: guests (crowd blocks), unmet needs (where "too far" thoughts were formed), viewing (path cells by sight of an animal), takings, staff reach. Tints in the map picture, since the terrain's vertex channels are full (3.6) | |
+| 2 | `scripts/exhibit.gd`: the exhibit card (four scores, a mark out of 10), shown for a fence or an animal, scaling the guests an exhibit draws by 0.7 to 1.25, Dave's `exhibit:<region>` advice, `--exhibittest`. Left out: an "exhibit" intent for Dave's question box (needs `tools/dave/build.py`) | done |
+| 3 | Minimap modes and a large view (next): guests (crowd blocks), unmet needs (where "too far" thoughts were formed), viewing (path cells by sight of an animal), takings, staff reach. Tints in the map picture, since the terrain's vertex channels are full (3.6) | |
 | 4 | `Building` keeps seven days of income, customers and refusals; a cost line (upkeep + wages); a Buildings table in Finances; price-change days in the inspector; Dave on a building losing money three days running | |
 | 5 | Optional: guest traits `nature` and `comfort` beside `_thrill` | |
 

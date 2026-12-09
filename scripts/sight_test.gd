@@ -16,9 +16,17 @@ var _frame := 0
 var _fails: Array[String] = []
 
 
+var exhibits := false     # --exhibittest instead: the exhibit card
+
+
 func _process(_delta: float) -> void:
 	_frame += 1
-	if _frame != 30:
+	if _frame != (600 if exhibits else 30):
+		return
+	if exhibits:
+		_run_exhibits()
+		print("EXHIBITTEST %s%s" % ["PASS" if _fails.is_empty() else "FAIL", "" if _fails.is_empty() else " " + "; ".join(_fails)])
+		get_tree().quit()
 		return
 	_run()
 	print("SIGHTTEST %s%s" % ["PASS" if _fails.is_empty() else "FAIL", "" if _fails.is_empty() else " " + "; ".join(_fails)])
@@ -173,3 +181,67 @@ func _run() -> void:
 	print("SIGHT cost: %.2f us walked (%d cells), %.2f us remembered" % [walked, between.size(), kept_cost])
 	for i in between.size():
 		map.tree[between[i].y * map.n + between[i].x] = kept[i]
+
+
+## --exhibittest (with --demo): the card of an exhibit (Exhibit) reads the
+## park, a wood planted all over it hides the animals and costs the mark and
+## the guests it draws, Dave says so, and what guests saw is saved.
+func _run_exhibits() -> void:
+	var map := Game.map
+	var card: Exhibit = null
+	for d in Game.dinosaurs:
+		card = Exhibit.of_dino(d)
+		if card != null:
+			break
+	if card == null:
+		_fails.append("no exhibit with an animal in it")
+		return
+	var r := card.region
+	var before := card.mark
+	var draw := card.draw()
+	var drawn := float(ParkSim.report()["attraction"])
+	print("EXHIBIT %s: %.1f / 10 (draw x%.2f) welfare %.2f visibility %.2f show %.2f access %.2f, %d path tiles and %d viewing buildings with a view, weakest %s" % [
+		map.exhibit_name(r), card.mark, draw, card.welfare, card.visibility, card.showing, card.access, card.front, card.viewing, card.weakest()])
+	_check(card.mark > 6.0 and card.mark <= 10.0, "the showcase exhibit scores %.1f" % card.mark)
+	_check(absf(draw - 1.0) < 0.15, "the showcase exhibit draws x%.2f: today's parks should come out near 1" % draw)
+	for key in Exhibit.SCORES:
+		_check(card.score(key) >= 0.0 and card.score(key) <= 1.0 and card.cause(key) != "", "score %s out of range or without words" % key)
+
+	# What guests saw is on the animals, and saved.
+	var one := card.animals[0]
+	one.watch_raw = 12.0
+	one.watch_clear = 6.0
+	one.watch_show = 5.0
+	var kept: Dictionary = one.to_dict()
+	_check(kept.has("watch") and float(kept["watch"][1]) == 6.0, "what guests saw of an animal is not saved")
+
+	# A wood over the whole exhibit.
+	var cells: PackedInt32Array = map.region_cells[r]
+	var was := PackedByteArray()
+	for i in cells:
+		was.append(map.tree[i])
+		map.tree[i] = 1
+	for d in card.animals:
+		d.watch_raw = 0.0
+		d.watch_clear = 0.0
+		d.watch_show = 0.0
+	map._sight_cache.clear()
+	Exhibit.clear()
+	var wood := Exhibit.of(r)
+	var drawn_wood := float(ParkSim.report()["attraction"])
+	print("EXHIBIT under trees: %.1f / 10 (draw x%.2f) visibility %.2f access %.2f, weakest %s; the park's draw %.2f to %.2f" % [
+		wood.mark, wood.draw(), wood.visibility, wood.access, wood.weakest(), drawn, drawn_wood])
+	print("EXHIBIT why: %s" % wood.cause(wood.weakest()))
+	_check(wood.visibility < card.visibility * 0.5 and wood.mark < before - 1.5, "a wood over the exhibit costs too little (%.1f to %.1f)" % [before, wood.mark])
+	_check(wood.draw() < draw and drawn_wood < drawn, "a hidden exhibit draws as many guests")
+	_check(wood.draw() >= Exhibit.DRAW_LOW, "draw below its floor")
+	var advised := false
+	for item: Dictionary in Game.manager.survey():
+		if String(item["id"]) == "exhibit:%d" % r:
+			advised = true
+			print("EXHIBIT advice: %s. %s" % [item["title"], item["text"]])
+	_check(advised or wood.mark >= 6.0 or wood.weakest() == "welfare", "the manager says nothing about an exhibit at %.1f" % wood.mark)
+	for k in cells.size():
+		map.tree[cells[k]] = was[k]
+	map._sight_cache.clear()
+	Exhibit.clear()

@@ -951,6 +951,7 @@ func _update_info() -> void:
 			_text(body, "Needs high-security fences.", WARN if d.in_weak_pen() else DIM)
 		for note in d.comfort_notes():
 			_text(body, "- " + note, WARN)
+		_exhibit_card(body, Exhibit.of_dino(d), true)
 		var eats := "%d kg of plants" % roundi(d.food_per_day())
 		if d.swims():
 			eats = "%d kg: half fish it catches, half goats" % roundi(d.food_per_day())
@@ -1163,6 +1164,24 @@ func _fill_fence(body: VBoxContainer, f: FencePart) -> void:
 			b.disabled = int(line["cost"]) > Game.money
 
 
+## An exhibit as something to visit (Exhibit): its mark, the four scores and
+## what holds the weakest back. `brief` (an animal's inspector): mark and cause only.
+func _exhibit_card(body: VBoxContainer, e: Exhibit, brief: bool) -> void:
+	if e == null:
+		return
+	var draw := roundi((e.draw() - 1.0) * 100.0)
+	_text(body, "As an exhibit: %.1f / 10%s" % [e.mark, "" if draw == 0 else " (draws %s%d%% guests)" % ["+" if draw > 0 else "", draw]],
+		GOOD if e.mark >= 8.8 else (WARN if e.mark < 6.0 else Color.WHITE))
+	if not brief:
+		for key in Exhibit.SCORES:
+			_bar(body, String(Exhibit.SCORE_NAMES[key]), e.score(key))
+		if not e.watched:
+			_text(body, "No guests have looked in yet: Visibility is an estimate from the paths.", DIM)
+	var weak := e.weakest()
+	if weak != "" and e.score(weak) < 0.75:
+		_text(body, "%s: %s" % [Exhibit.SCORE_NAMES[weak], e.cause(weak)], DIM)
+
+
 ## One exhibit's fence: its size, animals, soundness and the upgrade price.
 func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 	var map := Game.map
@@ -1175,6 +1194,7 @@ func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 	if int(s["damaged"]) > 0:
 		parts.append("%d damaged" % s["damaged"])
 	_text(body, "  Fence: " + ", ".join(parts) + ".", WARN if int(s["damaged"]) > 0 else DIM)
+	_exhibit_card(body, Exhibit.of(r), false)
 	var big := false
 	for d in map.region_dinosaurs(r):
 		big = big or d.needs_high_fence()

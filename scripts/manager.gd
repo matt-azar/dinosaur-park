@@ -444,6 +444,17 @@ func _dino_care(out: Array[Dictionary]) -> void:
 					"The meat-eaters in there need about %d kg of goat a day and %s supply at most %d kg (%d goats a day each, %d kg a goat). They will go hungry." % [
 						roundi(need), "its %d feeders" % feeders if feeders > 1 else "its one feeder", roundi(have), roundi(Livestock.per_day()), roundi(Goat.MEAT)],
 					{}, _show(d.cell(), _tool("carnivore_feeder")))
+		# An exhibit that shows poorly draws fewer guests (Exhibit). Welfare has
+		# its own advice below; this is for what guests can see and reach.
+		if Advisor.park_open() and not done.has("exhibit:%d" % r):
+			done["exhibit:%d" % r] = true
+			var card := Exhibit.of(r)
+			if card != null and card.mark < 6.0 and card.weakest() != "welfare":
+				var weak := card.weakest()
+				_add(out, "exhibit:%d" % r, "dino", 1, 2.5 + (6.0 - card.mark) * 0.4, "The %s shows poorly" % exhibit,
+					"As something to visit it scores %.1f out of 10, so its animals draw %d%% fewer guests than they could. %s is weakest (%d%%). %s" % [
+						card.mark, roundi((1.0 - card.draw()) * 100.0), Exhibit.SCORE_NAMES[weak], _pct(card.score(weak)), card.cause(weak)],
+					{}, _show(d.cell()))
 		if d.comfort < 0.35 and not done.has("comfort:%d:%s" % [r, d.species]):
 			done["comfort:%d:%s" % [r, d.species]] = true
 			var notes := d.comfort_notes()

@@ -667,6 +667,7 @@ func _think(tdt: float) -> void:
 			# What stands between: trees and hills (ParkMap.sight).
 			var clear := map.sight(eye + EYE, d.sight_point())
 			var g := raw * clear * d.showing()
+			d.watched(raw * tdt, clear)
 			gain += g
 			if raw > 0.25:
 				if clear < HIDDEN_SIGHT:

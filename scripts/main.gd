@@ -1716,8 +1716,10 @@ func _ready() -> void:
 	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("venuetest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
 	# Line of sight (scripts/sight_test.gd).
-	if _args.has("sighttest"):
-		add_child(SightTest.new())
+	if _args.has("sighttest") or _args.has("exhibittest"):
+		var sight_test := SightTest.new()
+		sight_test.exhibits = _args.has("exhibittest")
+		add_child(sight_test)
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):
 		add_child(MoveTest.new(self))
@@ -3229,6 +3231,15 @@ func _ledger_day(day: int) -> void:
 
 
 func _report_day(day: int) -> void:
+	if _args.has("exhibits"):
+		var told := {}
+		for d in Game.dinosaurs:
+			var e := Exhibit.of_dino(d)
+			if e != null and not told.has(e.region):
+				told[e.region] = true
+				print("EXHIBIT day %d %s: %.1f / 10, draw x%.2f | welfare %.2f visibility %.2f show %.2f access %.2f | %d animals, %d path tiles and %d viewing buildings with a view, %s" % [
+					day - 1, map.exhibit_name(e.region), e.mark, e.draw(), e.welfare, e.visibility, e.showing, e.access,
+					e.animals.size(), e.front, e.viewing, "watched" if e.watched else "not watched yet"])
 	var states := {}
 	var comfort := 0.0
 	var alive := 0

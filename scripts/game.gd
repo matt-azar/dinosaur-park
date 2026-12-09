@@ -694,6 +694,7 @@ func set_type_price(type: String, value: int) -> void:
 
 
 func reset() -> void:
+	Exhibit.clear()
 	notices.clear()
 	type_prices = {}
 	money = START_MONEY

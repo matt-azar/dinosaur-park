@@ -194,8 +194,12 @@ static func report() -> Dictionary:
 		if d.loose:
 			note = "loose: counts for nothing"
 		else:
-			w = d.wow()
+			# How good its exhibit is to visit scales what it draws (Exhibit).
+			var card := Exhibit.of_dino(d)
+			w = d.wow() * (1.0 if card == null else card.draw())
 			var bits: Array[String] = []
+			if card != null and absf(card.draw() - 1.0) >= 0.05:
+				bits.append("exhibit %.1f / 10" % card.mark)
 			if d.growth < 1.0:
 				bits.append("juvenile")
 			if d.sick:

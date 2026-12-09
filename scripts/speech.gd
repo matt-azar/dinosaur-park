@@ -50,7 +50,7 @@ const THOUGHT_LINES := {
 ## The manager's advice, by the first part of its id -> his spoken headline.
 const ADVICE_LINES := {
 	"loose": "dave_loose", "sick": "dave_sick", "weakfence": "dave_fence", "repair": "dave_repair",
-	"contract": "dave_broken", "water": "dave_care", "food": "dave_care", "comfort": "dave_care",
+	"contract": "dave_broken", "water": "dave_care", "food": "dave_care", "comfort": "dave_care", "exhibit": "dave_dinos",
 	"debt": "dave_money", "loss": "dave_money", "price": "dave_price", "staff": "dave_staff",
 	"research": "dave_research", "release": "dave_dinos", "hatch": "dave_dinos", "dig": "dave_dinos",
 	"few_dinos": "dave_dinos", "amenity": "dave_build", "medical": "dave_build", "crowding": "dave_build",

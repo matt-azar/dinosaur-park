@@ -99,6 +99,7 @@ func to_dict() -> Dictionary:
 		"dead": dead, "carcass": carcass, "cause": cause_of_death, "dead_time": _dead_time,
 		"routine": routine.to_dict(), "doze": _timer if state == State.DOZE else 0.0,
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
+		"watch": [watch_raw, watch_clear, watch_show],
 	}
 
 
@@ -110,6 +111,11 @@ func load_dict(d: Dictionary) -> void:
 	thirst = float(d.get("thirst", 0.2))
 	fish_balance = float(d.get("fish_balance", 0.0))
 	comfort = float(d.get("comfort", 0.8))
+	var w: Array = d.get("watch", [])
+	if w.size() == 3:
+		watch_raw = float(w[0])
+		watch_clear = float(w[1])
+		watch_show = float(w[2])
 	health = float(d.get("health", 1.0))
 	age = float(d.get("age", 0.0))
 	life_factor = float(d.get("life_factor", 1.0))
@@ -237,6 +243,20 @@ func spectacle() -> String:
 		State.SWIM, State.FISH:
 			return "swim"
 	return ""
+
+
+## What guests have had of it lately (Exhibit): time looked at, weighted by
+## how near they stood; that times how clearly they saw it; and that times
+## what it was doing. All fade over Exhibit.WATCH_HALF_LIFE days.
+var watch_raw := 0.0
+var watch_clear := 0.0
+var watch_show := 0.0
+
+
+func watched(weight: float, clear: float) -> void:
+	watch_raw += weight
+	watch_clear += weight * clear
+	watch_show += weight * clear * showing()
 
 
 ## The point guests look at: most of the way up to its head.
@@ -469,6 +489,10 @@ func _update_needs(dt: float) -> void:
 	if _comfort_t <= 0.0:
 		_comfort_t = 3.0
 		comfort = _compute_comfort()
+		var fade := pow(0.5, 3.0 / (Exhibit.WATCH_HALF_LIFE * Game.DAY_LENGTH))
+		watch_raw *= fade
+		watch_clear *= fade
+		watch_show *= fade
 
 
 func _compute_comfort() -> float:
