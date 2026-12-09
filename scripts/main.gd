@@ -1338,6 +1338,29 @@ func _place_near(type: String, want: Vector2i, radius: int) -> Building:
 	return null
 
 
+## Like `_place_near`, but at least three cells from any path, in the open
+## land outside every exhibit.
+func _place_off_path(type: String, want: Vector2i, radius: int) -> Building:
+	var size := Building.footprint(type, 0)
+	for r in radius + 1:
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r:
+					continue
+				var o := want + Vector2i(dx, dz)
+				if not map.footprint_ok(o, size) or map.is_exhibit(map.region_of(o)):
+					continue
+				var clear := true
+				for z in range(o.y - 3, o.y + size.y + 3):
+					for x in range(o.x - 3, o.x + size.x + 3):
+						if map.in_bounds(Vector2i(x, z)) and map.path[map.idx(x, z)] == 1:
+							clear = false
+				if clear:
+					return BuildTool.spawn_building(type, o)
+	print("could not place ", type)
+	return null
+
+
 ## --slottest (with --demo): any number of named saves. Only saves the test
 ## makes itself are touched; the player's own are left alone.
 func _slot_test() -> void:
@@ -1474,7 +1497,8 @@ func _grass_test() -> void:
 	var g := st.grounds
 	var s := Game.test_state
 	if _frame == 20:
-		var shed := _place_near("landscaping_shed", Vector2i(Game.map_cells / 2 + 1, 12), 12)
+		# The shed stands away from any path: landscapers cross open ground.
+		var shed := _place_off_path("landscaping_shed", Vector2i(Game.map_cells / 2 + 1, 12), 16)
 		st.set_employed("landscaping", 0)
 		var at := Grounds.now()
 		for b in g.n * g.n:
@@ -1487,10 +1511,16 @@ func _grass_test() -> void:
 		# One block cut now, to watch it grow back.
 		var probe := g.block_of(map.entrance_cell)
 		g.cut(probe)
-		Game.test_state = {"shed": shed, "garden": garden, "probe": probe, "t": 0.0, "phase": 1}
+		Game.test_state = {"shed": shed, "garden": garden, "probe": probe, "t": 0.0, "phase": 1, "off": 0, "pen": 0}
 	elif _frame > 20:
 		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
 		var shed: Building = s["shed"]
+		for w in st.gardeners:
+			var c := w.cell()
+			if map.in_bounds(c) and map.path[map.idx_v(c)] == 0:
+				s["off"] = int(s["off"]) + 1
+			if map.is_exhibit(map.region_of(c)):
+				s["pen"] = int(s["pen"]) + 1
 		if int(s["phase"]) == 1 and float(s["t"]) > 90.0:
 			var moaning := 0
 			var scenery := 0.0
@@ -1515,8 +1545,11 @@ func _grass_test() -> void:
 				mowed += w.mowed
 			var ok: bool = shed != null and float(s["grown"]) > 0.0 and int(s["moaning"]) > 0 and float(s["scenery"]) < -0.01
 			ok = ok and float(s["share0"]) > 0.9 and share < 0.5 and mowed > 0 and care > 0.5
-			print("GRASSTEST %s (probe block grew to %.3f after 90 s; %d of %d guests complained of overgrown grass, average Scenery %.1f stars; verges overgrown near the shed %d%% -> %d%% after 240 s of landscaping, %d blocks mowed; garden care %.2f -> %.2f)" % [
-				"PASS" if ok else "FAIL", float(s["grown"]), int(s["moaning"]), int(s["guests"]), float(s["scenery"]) * 5.0,
+			# The shed touches no path, they left the paths to work and never entered an exhibit.
+			ok = ok and not map.footprint_touches_path(shed.origin, shed.size) and int(s["off"]) > 0 and int(s["pen"]) == 0
+			ok = ok and BuildTool.PATH_KINDS.find("landscaping") < 0
+			print("GRASSTEST %s (shed off the paths, landscapers off them for %d frames, in an exhibit for %d; probe block grew to %.3f after 90 s; %d of %d guests complained of overgrown grass, average Scenery %.1f stars; verges overgrown near the shed %d%% -> %d%% after 240 s of landscaping, %d blocks mowed; garden care %.2f -> %.2f)" % [
+				"PASS" if ok else "FAIL", int(s["off"]), int(s["pen"]), float(s["grown"]), int(s["moaning"]), int(s["guests"]), float(s["scenery"]) * 5.0,
 				roundi(float(s["share0"]) * 100.0), roundi(share * 100.0), mowed, float(s["care0"]), care])
 			Game.test_state = {}
 			get_tree().quit()

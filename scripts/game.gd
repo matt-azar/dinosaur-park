@@ -314,7 +314,7 @@ const BUILDINGS := {
 	"landscaping_shed": {
 		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 160,
 		"cost": 2500, "upkeep": 120, "size": Vector2i(2, 2), "color": Color(0.36, 0.56, 0.26),
-		"desc": "Two landscapers mow the grass beside the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Must touch a path.",
+		"desc": "Two landscapers mow the grass along the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Needs no path: they walk over open ground.",
 	},
 	"guest_office": {
 		"name": "Guest Services Office", "kind": "guest_services", "salaries": 200,

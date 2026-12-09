@@ -43,7 +43,7 @@ const ROLE_NOTES := {
 	"tour": "A Safari Tour Station without its driver closes.",
 	"bus_depot": "Without a driver the park bus doesn't run.",
 	"cleaning": "Each cleaner keeps the paths clean for 45 more guests.",
-	"landscaping": "Landscapers mow the grass by the paths and tend the gardens within 80 m of their shed.",
+	"landscaping": "Landscapers mow the grass along the paths and tend the gardens within 80 m of their shed. They walk over open ground, so the shed needs no path.",
 	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
 	"hq": "Dave reviews the park every few hours and advises you (Manager window). He has been with the park from the start; his salary is paid from the Park Headquarters.",
 	"lab": "Paula advises on digs and hatching (Paleontology window) and runs the paleontology studies once there is a Fossil Lab, where her salary is paid.",
