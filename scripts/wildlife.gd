@@ -33,14 +33,18 @@ extends Node3D
 ## figures are ours, tuned with `--reserverun`.
 const ECO := {
 	"edmontosaurus": {"life": [30, 40], "grow": 5.0, "clutch": [2, 4], "breed": 5.0, "incubate": 1.5, "herd": 14, "males": 99, "spread": 7},
-	"deinonychus": {"life": [20, 28], "grow": 4.0, "clutch": [2, 4], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 3, "spread": 6, "range": 22},
-	"triceratops": {"life": [32, 44], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 8, "males": 99, "spread": 7},
+	"deinonychus": {"life": [24, 32], "grow": 4.0, "clutch": [3, 5], "breed": 4.0, "incubate": 1.5, "herd": 6, "males": 3, "spread": 6, "range": 22},
+	"triceratops": {"life": [32, 44], "grow": 6.0, "clutch": [2, 3], "breed": 5.0, "incubate": 1.5, "herd": 8, "males": 99, "spread": 7},
 	"stegosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 99, "spread": 7},
-	"allosaurus": {"life": [28, 36], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 2.0, "herd": 3, "males": 1, "spread": 6, "range": 28},
+	"allosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [2, 3], "breed": 4.5, "incubate": 2.0, "herd": 3, "males": 1, "spread": 6, "range": 28},
 	"brachiosaurus": {"life": [50, 64], "grow": 9.0, "clutch": [1, 2], "breed": 9.0, "incubate": 2.0, "herd": 6, "males": 99, "spread": 9, "safe": true},
-	"spinosaurus": {"life": [30, 40], "grow": 7.0, "clutch": [1, 2], "breed": 7.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 32},
-	"tyrannosaurus": {"life": [32, 42], "grow": 8.0, "clutch": [1, 2], "breed": 7.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 36},
+	"spinosaurus": {"life": [30, 40], "grow": 7.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 32},
+	"tyrannosaurus": {"life": [32, 42], "grow": 8.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 36},
 }
+## Under this many of a species, hunters look elsewhere first.
+const RARE := 16.0
+var _pop: Dictionary = {}
+var _pop_day := -1
 const CEILING := 240          # living dinosaurs and eggs: no clutch is laid at it
 const PASTURE_KG := 90.0      # kilograms of plants a whole patch of pasture is to a dinosaur
 const SENSE := 70.0           # metres a hunter notices prey or a carcass at
@@ -655,6 +659,12 @@ func prowl_cell(h: Dinosaur) -> Vector2i:
 ## the likeliest animal it can tackle within SENSE (the young and the hurt
 ## first, livestock for the small hunters). A Dinosaur, a Stock or null.
 func prey_for(h: Dinosaur) -> Object:
+	if _pop_day != Game.day or _pop.is_empty():
+		_pop_day = Game.day
+		_pop.clear()
+		for d in Game.dinosaurs:
+			if not d.dead:
+				_pop[d.species] = int(_pop.get(d.species, 0)) + 1
 	var r := Game.map.region_of(h.cell())
 	for m in Game.dinosaurs:
 		if m != h and not m.dead and m.band == h.band and m.species == h.species and m.state == Dinosaur.State.HUNT \
@@ -669,6 +679,8 @@ func prey_for(h: Dinosaur) -> Object:
 			continue
 		var defence := float(d.data["defence"]) * (1.0 if d.growth > 0.7 else 0.0)
 		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defence / 25.0)
+		# Hunters go for what there is most of, so a species grown scarce gets a rest.
+		s *= clampf(RARE / maxf(1.0, float(_pop.get(d.species, 0))), 1.0, 3.0)
 		if s < best_s:
 			best_s = s
 			best = d
@@ -709,7 +721,7 @@ func _takes(h: Dinosaur, d: Dinosaur, might: Vector2) -> bool:
 	var defence := float(d.data["defence"]) * (1.0 if d.growth > 0.7 else 0.0)
 	if defence >= 18.0 and h.health < 0.55 and h.hunger < 0.85:
 		return false
-	return defence * d.max_health() * d.health / maxf(1.0, might.y) <= h.health * h.max_health() * 0.6
+	return defence * d.max_health() * d.health / maxf(1.0, might.y) <= h.health * h.max_health() * (0.6 if h.hunger >= 0.85 else 0.4)
 
 
 # --- Rivals ------------------------------------------------------------------
@@ -808,7 +820,8 @@ func breeding_block(f: Dinosaur) -> String:
 		return "Not grown yet"
 	if f.age > life_days(f) * 0.9:
 		return "Too old to breed"
-	if f.hunger > 0.6 or f.thirst > 0.7:
+	# A hunter is hungry most of the time between kills: only a starving one waits.
+	if f.hunger > (0.85 if f.is_carnivore() else 0.6) or f.thirst > 0.7:
 		return "Too hungry or thirsty to breed"
 	if f.health < 0.5:
 		return "Too hurt to breed"
