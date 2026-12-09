@@ -695,6 +695,7 @@ func set_type_price(type: String, value: int) -> void:
 
 func reset() -> void:
 	Exhibit.clear()
+	ParkSim.need_marks.clear()
 	notices.clear()
 	type_prices = {}
 	money = START_MONEY
@@ -849,6 +850,9 @@ func _end_of_day() -> void:
 		running -= int(finance_today.get(cat, 0))
 	last_profit = income - running
 	post("Day %d: income $%d, running costs $%d, operating profit $%d." % [day - 1, income, running, last_profit])
+	for b in buildings:
+		b.income_yesterday = b.income_today
+		b.income_today = 0
 	finance_yesterday = finance_today
 	finance_today = {}
 	if money < 0:

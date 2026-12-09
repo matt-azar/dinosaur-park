@@ -314,8 +314,10 @@ func _tool(type: String) -> Array:
 	return ["building", type] if Game.research.is_unlocked(type) else []
 
 
-func _show(cell: Vector2i, tool: Array = [], window := "") -> Dictionary:
+func _show(cell: Vector2i, tool: Array = [], window := "", overlay := "") -> Dictionary:
 	var s := {}
+	if overlay != "":
+		s["map"] = overlay
 	if Game.map.in_bounds(cell):
 		s["cell"] = cell
 	if not tool.is_empty():

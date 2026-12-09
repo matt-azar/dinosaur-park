@@ -1716,9 +1716,16 @@ func _ready() -> void:
 	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("venuetest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
 		add_child(GuestTests.new(self, _args))
 	# Line of sight (scripts/sight_test.gd).
-	if _args.has("sighttest") or _args.has("exhibittest"):
+	if _args.has("map"):
+		# For pictures: --map=MODE[,large] (Minimap.MODES).
+		var map_arg := String(_args["map"]).split(",")
+		hud.set_map_mode(map_arg[0])
+		hud.set_map_large(map_arg.size() > 1 and map_arg[1] == "large")
+	if _args.has("sighttest") or _args.has("exhibittest") or _args.has("maptest"):
 		var sight_test := SightTest.new()
 		sight_test.exhibits = _args.has("exhibittest")
+		sight_test.maps = _args.has("maptest")
+		sight_test.main = self
 		add_child(sight_test)
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):

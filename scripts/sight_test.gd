@@ -17,10 +17,17 @@ var _fails: Array[String] = []
 
 
 var exhibits := false     # --exhibittest instead: the exhibit card
+var maps := false         # --maptest instead: the map's overlays
+var main: Node
+var _map_step := -1
+var _map_wait := 0
 
 
 func _process(_delta: float) -> void:
 	_frame += 1
+	if maps:
+		_run_maps()
+		return
 	if _frame != (600 if exhibits else 30):
 		return
 	if exhibits:
@@ -245,3 +252,47 @@ func _run_exhibits() -> void:
 		map.tree[cells[k]] = was[k]
 	map._sight_cache.clear()
 	Exhibit.clear()
+
+
+## --maptest (with --demo): each overlay of the map draws something once
+## there are guests, takings and an unmet need; the manager's "Show me" can
+## open one; the large view; a building's daily income is saved.
+func _run_maps() -> void:
+	if _frame < 1500:
+		return
+	var hud: Hud = main.hud
+	var mm := hud.minimap
+	if _map_step < 0:
+		_map_step = 1
+		_map_wait = 0
+		var shop: Building = null
+		for b in Game.buildings:
+			if b.is_priced():
+				shop = b
+				break
+		_check(shop != null, "no priced building in the demo park")
+		if shop != null:
+			shop.income_today += 500
+			var kept: Dictionary = shop.to_dict()
+			_check(kept.has("income") and int(kept["income"][0]) == shop.income_today, "a building's income today is not saved")
+			ParkSim.mark_need(shop.center(), "food")
+		hud.set_map_large(true)
+		_check(is_equal_approx(mm.custom_minimum_size.x, Minimap.SIDE_LARGE), "the large map is not large")
+		hud._show_advice({"map": Minimap.MODES[1]})
+		_check(mm.mode == Minimap.MODES[1] and mm.is_visible_in_tree(), "Show me did not open the %s overlay" % Minimap.MODES[1])
+		return
+	_map_wait += 1
+	if _map_wait < 45:
+		return
+	var mode := Minimap.MODES[_map_step]
+	print("MAP %s: %d drawn (%s)" % [Minimap.MODE_NAMES[mode], mm.drawn, Minimap.LEGEND[mode]])
+	_check(mm.mode == mode and mm.drawn > 0, "the %s overlay drew nothing" % mode)
+	_map_step += 1
+	_map_wait = 0
+	if _map_step < Minimap.MODES.size():
+		hud.set_map_mode(Minimap.MODES[_map_step])
+		return
+	hud.set_map_mode("")
+	_check(mm.mode == "", "the map does not go back to the ground")
+	print("MAPTEST %s%s" % ["PASS" if _fails.is_empty() else "FAIL", "" if _fails.is_empty() else " " + "; ".join(_fails)])
+	get_tree().quit()

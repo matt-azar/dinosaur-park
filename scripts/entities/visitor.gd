@@ -746,13 +746,13 @@ func _think(tdt: float) -> void:
 	# truly got too much.)
 	var seeing := _party_plan()
 	if hunger > (0.78 if _no_food else (0.9 if not (PLAN_SERVES["hunger"] as Array).has(seeing) else 0.99)):
-		thoughts["no_food" if _no_food else "far_food"] = true
+		_gripe_need("no_food" if _no_food else "far_food", "food")
 	if thirst > (0.78 if _no_drink else (0.9 if not (PLAN_SERVES["thirst"] as Array).has(seeing) else 0.99)):
-		thoughts["no_drink" if _no_drink else "far_drink"] = true
+		_gripe_need("no_drink" if _no_drink else "far_drink", "drink")
 	if bladder > (0.78 if _no_restroom else (0.9 if not (PLAN_SERVES["bladder"] as Array).has(seeing) else 0.99)):
-		thoughts["no_restroom" if _no_restroom else "far_restroom"] = true
+		_gripe_need("no_restroom" if _no_restroom else "far_restroom", "restroom")
 	if energy < (0.2 if _no_seat else 0.08):
-		thoughts["no_seat" if _no_seat else "far_seat"] = true
+		_gripe_need("no_seat" if _no_seat else "far_seat", "seat")
 	# A pressing need interrupts any walk (a stroll, or a trip to an exhibit or
 	# an attraction), unless they are already on their way to see to it: people
 	# stop at the restaurant they are passing rather than cross the park first.
@@ -848,6 +848,14 @@ func _nearest_loose_carnivore(radius: float) -> Dinosaur:
 	return null
 
 
+## A need that went unmet: the thought, and (the first time) a mark on the
+## map where it came to that (the Unmet needs overlay, ParkSim.need_marks).
+func _gripe_need(key: String, kind: String) -> void:
+	if not thoughts.has(key):
+		ParkSim.mark_need(position, kind)
+	thoughts[key] = true
+
+
 # --- Prices ------------------------------------------------------------------
 
 ## The most this guest will pay at `b` right now: the fair price, scaled by how
@@ -890,6 +898,7 @@ func _pay(b: Building, amount: int, service := "") -> void:
 	cash -= amount
 	spent[cat] = int(spent.get(cat, 0)) + amount
 	b.revenue += amount
+	b.income_today += amount
 	Game.earn(amount, cat)
 
 
@@ -2077,6 +2086,7 @@ func board_balloon(b: Building) -> void:
 		cash -= fare
 		spent["Tours"] = int(spent.get("Tours", 0)) + fare
 		b.revenue += fare
+		b.income_today += fare
 		Game.earn(fare, "Tours")
 	b.customers += party_size()
 

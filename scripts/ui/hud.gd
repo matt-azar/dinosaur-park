@@ -617,9 +617,30 @@ func _build_corner_tools(root: Control) -> void:
 	_map_panel = PanelContainer.new()
 	_map_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	holder.add_child(_map_panel)
+	var map_col := VBoxContainer.new()
+	map_col.add_theme_constant_override("separation", 3)
+	_map_panel.add_child(map_col)
+	var map_row := HBoxContainer.new()
+	map_col.add_child(map_row)
+	_map_mode = OptionButton.new()
+	_map_mode.tooltip_text = "What the map shows: the ground, or what is going on in the park."
+	_map_mode.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for m in Minimap.MODES:
+		_map_mode.add_item(String(Minimap.MODE_NAMES[m]))
+	_map_mode.item_selected.connect(func(i: int) -> void: set_map_mode(Minimap.MODES[i]))
+	map_row.add_child(_map_mode)
+	_map_size = Button.new()
+	_map_size.text = "Larger"
+	_map_size.tooltip_text = "Make the map larger or smaller."
+	_map_size.pressed.connect(func() -> void: set_map_large(not minimap.large))
+	map_row.add_child(_map_size)
 	minimap = Minimap.new()
 	minimap.rig = rig
-	_map_panel.add_child(minimap)
+	map_col.add_child(minimap)
+	_map_legend = _text(map_col, "", DIM)
+	_map_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_map_legend.custom_minimum_size = Vector2(Minimap.SIDE, 0)
+	_map_legend.visible = false
 	_map_panel.visible = Settings.show_minimap
 	var row := _bar_panel(holder, 2)
 	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -643,6 +664,29 @@ func _build_corner_tools(root: Control) -> void:
 	help_b.toggle_mode = true
 	help_b.toggled.connect(func(on: bool) -> void: _help_panel.visible = on)
 	row.add_child(help_b)
+
+
+var _map_mode: OptionButton
+var _map_size: Button
+var _map_legend: Label
+
+
+## Sets what the map shows (Minimap.MODES) and opens the map if it is shut.
+func set_map_mode(mode: String) -> void:
+	minimap.mode = mode
+	_map_mode.select(Minimap.MODES.find(minimap.mode))
+	_map_legend.text = String(Minimap.LEGEND[minimap.mode])
+	_map_legend.visible = minimap.mode != ""
+	if minimap.mode != "" and not _map_button.button_pressed:
+		_map_button.button_pressed = true
+	_fit_flyout()
+
+
+func set_map_large(on: bool) -> void:
+	minimap.large = on
+	_map_size.text = "Smaller" if on else "Larger"
+	_map_legend.custom_minimum_size = Vector2(minimap.custom_minimum_size.x, 0)
+	_fit_flyout()
 
 
 func toggle_minimap() -> void:
@@ -2112,6 +2156,8 @@ func _show_advice(show: Dictionary) -> void:
 		rig.focus(Game.map.cell_center(show["cell"]))
 	if show.has("window"):
 		open_window(String(show["window"]))
+	if show.has("map"):
+		set_map_mode(String(show["map"]))
 	if show.has("tool"):
 		var t: Array = show["tool"]
 		build_tool.set_tool(String(t[0]), String(t[1]))

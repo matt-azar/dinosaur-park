@@ -454,7 +454,7 @@ func _dino_care(out: Array[Dictionary]) -> void:
 				_add(out, "exhibit:%d" % r, "dino", 1, 2.5 + (6.0 - card.mark) * 0.4, "The %s shows poorly" % exhibit,
 					"As something to visit it scores %.1f out of 10, so its animals draw %d%% fewer guests than they could. %s is weakest (%d%%). %s" % [
 						card.mark, roundi((1.0 - card.draw()) * 100.0), Exhibit.SCORE_NAMES[weak], _pct(card.score(weak)), card.cause(weak)],
-					{}, _show(d.cell()))
+					{}, _show(d.cell(), [], "", "viewing"))
 		if d.comfort < 0.35 and not done.has("comfort:%d:%s" % [r, d.species]):
 			done["comfort:%d:%s" % [r, d.species]] = true
 			var notes := d.comfort_notes()
@@ -747,7 +747,7 @@ func _amenities(out: Array[Dictionary], said: Dictionary) -> void:
 			"Build %s here" % _a(bname),
 			"%s%d guests on these paths are in need of %s right now and %s. A guest with needs to see to covers only a few hundred metres in a day: put %s every 60-80 m along the busy paths." % [
 				said_text, guests, info["what"], where, info["what"]],
-			{}, _show(cell, _tool(type)))
+			{}, _show(cell, _tool(type), "", "needs"))
 
 
 ## Whether guests with `need` can see to it at `b`.
@@ -786,7 +786,7 @@ func _medical(out: Array[Dictionary], said: Dictionary) -> void:
 		"%sGuests here (%d now) are beyond the reach of %s. A clinic's paramedic covers about %d m; a guest taken ill with no help in time knocks stars off the park." % [
 			("%d%% of guests were taken ill, or saw someone collapse, with no help coming. " % _pct(missed)) if missed >= 0.01 else "",
 			int(spot["guests"]), "any clinic" if clinics == 0 else "your clinics", roundi(Medical.CLINIC_REACH)],
-		{}, _show(Vector2i(spot["cell"]), _tool("first_aid")))
+		{}, _show(Vector2i(spot["cell"]), _tool("first_aid"), "", "staff"))
 
 
 ## Long grass and neglected gardens.
@@ -967,7 +967,7 @@ func _comfort_and_crowds(out: Array[Dictionary], said: Dictionary, lost: Diction
 		var c := _busiest_cell()
 		_add(out, "crowding", "build", 1, float(lost["Crowding"]) * 5.0, "Ease the crowds here",
 			"Crowding costs %.1f stars: the busiest paths have %d guests in a 32 m square. Widen them, and spread attractions so guests have somewhere else to go." % [float(lost["Crowding"]), ParkSim.crowd_at(Game.map.cell_center(c))],
-			{}, _show(c, ["path", ""]))
+			{}, _show(c, ["path", ""], "", "guests"))
 	if float(lost.get("Weather", 0.0)) >= 0.1 and Game.research.is_unlocked("shelter"):
 		var spot := _worst_block(func(b: Building) -> bool: return b.data.get("kind", "") in ["shelter", "resort"] or String(b.data.get("serves", "")) == "meal", 20.0)
 		if not spot.is_empty():

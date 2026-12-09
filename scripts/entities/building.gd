@@ -17,6 +17,8 @@ var tour_open := false
 ## Shops, tours, the museum and the resort: the player-set price, and how it is going.
 var price := 0
 var revenue := 0          # all-time takings
+var income_today := 0     # takings since the day began, and over the day before
+var income_yesterday := 0
 var refusals := 0         # guests who wanted it but thought the price too high
 ## Resort: guests currently booked in.
 var occupants: Array[Visitor] = []
@@ -121,7 +123,8 @@ static func _warning_sign() -> ArrayMesh:
 
 func to_dict() -> Dictionary:
 	var saved := {"type": type, "x": origin.x, "z": origin.y, "rot": rot, "customers": customers,
-		"price": price, "revenue": revenue, "refusals": refusals, "broken": broken}
+		"price": price, "revenue": revenue, "refusals": refusals, "broken": broken,
+		"income": [income_today, income_yesterday]}
 	if VenueDesign.themed(type):
 		saved["food_theme"] = food_theme
 	return saved
@@ -131,6 +134,10 @@ func load_dict(d: Dictionary) -> void:
 	customers = int(d.get("customers", 0))
 	price = Game.price_of(type) if Game.type_prices.has(type) else int(d.get("price", price))
 	revenue = int(d.get("revenue", 0))
+	var inc: Array = d.get("income", [])
+	if inc.size() == 2:
+		income_today = int(inc[0])
+		income_yesterday = int(inc[1])
 	refusals = int(d.get("refusals", 0))
 	set_broken(bool(d.get("broken", false)))
 
