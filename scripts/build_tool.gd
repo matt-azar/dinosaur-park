@@ -1355,7 +1355,7 @@ func _refresh_preview() -> void:
 	if _hover_valid:
 		match tool:
 			"select":
-				hint = "Click a dinosaur, guest, jeep or building to inspect it; double-click to follow. Drag to pan, Ctrl + drag to turn and tilt. Pick a build tool below, then right-click to use it."
+				hint = "Click a dinosaur, guest, vehicle or building to inspect it; double-click to follow. Drag to pan, Ctrl + drag to turn and tilt. Pick a build tool below, then right-click to use it."
 			"pond":
 				_brush_preview(mb, Color(0.3, 0.6, 1.0, 0.45))
 				hint = "Dig a pond: hold the right button. Dinosaurs drink from water inside their enclosure. $%d per step. Mouse wheel: size." % brush_cost()

@@ -63,6 +63,11 @@ func _process(delta: float) -> void:
 		_seat_test()
 	if _args.has("seats") and _frame == 40:
 		_seat_look()
+	if _door_bus != null:
+		# (One stop is no route: the bus is held there and its doors run from here.)
+		_door_bus._show_aboard()
+		_door_bus._show_door()
+		_door_bus._tick_doors(Game.sim_dt(1.0 / 60.0))
 	if _args.has("partytest") and _frame == 20:
 		_party_test()
 	if _args.has("migratetest") and _frame == 20:
@@ -934,7 +939,9 @@ func _seat_test() -> void:
 		var tris := 0
 		for i in bus._people.mesh.get_surface_count():
 			tris += (bus._people.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
-		print("SEATS a full bus's passengers: %d surfaces, %d triangles" % [bus._people.mesh.get_surface_count(), tris])
+		var t0 := Time.get_ticks_usec()
+		Seating.mesh("bus", bus._places, crowd)
+		print("SEATS a full bus's passengers: %d surfaces, %d triangles, %.1f ms to make" % [bus._people.mesh.get_surface_count(), tris, (Time.get_ticks_usec() - t0) / 1000.0])
 	if bus.aboard() != people:
 		fails.append("the bus counts %d aboard, not %d" % [bus.aboard(), people])
 	var first := crowd[0]
@@ -958,6 +965,82 @@ func _seat_test() -> void:
 	bus._show_aboard()
 	if bus._people.mesh != null:
 		fails.append("an empty bus still shows passengers")
+	# Getting off and on is walked: seat, aisle, door, and the other way.
+	if stop != null:
+		bus._clear_doors()
+		seed(11)
+		var some := _passengers(7)
+		var off_n := 0
+		for k in some.size():
+			some[k].state = Visitor.S.RIDE
+			if k % 2 == 0:
+				some[k]._bus = {"to": stop}
+				off_n += some[k].party_size()
+		bus.riders = some.duplicate()
+		bus._aboard_key = -1
+		bus._show_aboard()
+		var on := _waiting(stop, 4, bus.global_transform * Vector3(-4.0, 0, 1.0))
+		var on_n := 0
+		for lead in on:
+			on_n += lead.party_size()
+		bus._call_at(stop)
+		bus._show_aboard()
+		if bus._doors.size() != off_n + on_n:
+			fails.append("%d walk at the door, not %d off and %d on" % [bus._doors.size(), off_n, on_n])
+		var walkers: Array[Visitor] = []
+		var last := {}
+		for w in bus._doors:
+			var v: Visitor = w["v"]
+			walkers.append(v)
+			last[v] = v.draw_pos
+			if not v.bus_walk:
+				fails.append("a passenger at the door is not drawn walking")
+		var t := 0.0
+		var jump := 0.0
+		var inside := 0
+		var took_off := 0.0
+		while not bus._doors.is_empty() and t < 60.0:
+			bus._tick_doors(0.1)
+			bus._show_aboard()
+			t += 0.1
+			for v in walkers:
+				if v.bus_walk:
+					var local: Vector3 = bus._body.global_transform.affine_inverse() * v.draw_pos
+					if t > 0.25:
+						jump = maxf(jump, Vector2(v.draw_pos.x - last[v].x, v.draw_pos.z - last[v].z).length())
+					if absf(local.x) < 1.0 and absf(local.z) < 3.7 and local.y > 0.8:
+						inside += 1
+				last[v] = v.draw_pos
+			if took_off == 0.0 and some[0].state != Visitor.S.RIDE:
+				took_off = t
+		print("SEATS doors: %d off and %d on walked in %.1f s (first party off after %.1f s), longest step %.2f m" % [off_n, on_n, t, took_off, jump])
+		if not bus._doors.is_empty():
+			fails.append("the doors never finished")
+		if jump > Vehicle.DOOR_PACE * 0.1 + 0.08:
+			fails.append("a passenger jumped %.2f m in a tenth of a second at the door" % jump)
+		if inside < (off_n + on_n) * 8:
+			fails.append("the passengers hardly walked inside the bus")
+		for k in some.size():
+			var lead := some[k]
+			if k % 2 == 0 and (lead.hidden or lead.state == Visitor.S.RIDE or bus.riders.has(lead)):
+				fails.append("a party that walked off is still aboard")
+			if k % 2 == 1 and (not lead.hidden or not bus.riders.has(lead)):
+				fails.append("a party staying aboard was put off")
+		for lead in on:
+			if not bus.riders.has(lead) or lead.state != Visitor.S.RIDE or lead.bus_walk or not bus._places.has(lead.get_instance_id()):
+				fails.append("a party that walked on is not in its places")
+		if not bus._boarding.is_empty():
+			fails.append("someone is still on the way to a seat")
+		# Driven off by the owner mid-way: nobody is left hanging in the air.
+		var more := _waiting(stop, 3, bus.global_transform * Vector3(-4.0, 0, 1.0))
+		bus._call_at(stop)
+		bus._tick_doors(0.1)
+		bus._clear_doors()
+		for lead in more:
+			if lead.bus_walk or not bus.riders.has(lead):
+				fails.append("clearing the doors left a passenger outside")
+		bus.riders = []
+		bus._show_aboard()
 	# The owner at the wheel: in the driver's seat, the driver in the crew seat.
 	var owner: Player = Game.player
 	main.rig.cycle_mode()
@@ -1012,6 +1095,9 @@ func _seat_look() -> void:
 	seed(7)
 	v.riders = _passengers(n) if n > 0 else ([] as Array[Visitor])
 	v._show_aboard()
+	if opts.has("doors"):
+		_door_look(v, n)
+		return
 	if opts.has("drive"):
 		main.rig.cycle_mode()
 		if opts.has("first"):
@@ -1021,6 +1107,66 @@ func _seat_look() -> void:
 	else:
 		v.set_process(false)
 	print("SEATS %s at %s cell %s heading %.2f, %d aboard" % [kind, v.position, Game.map.world_to_cell(v.position), v.rotation.y, v.aboard()])
+
+
+var _door_bus: Vehicle = null
+
+
+## Parties of about `n` people waiting at `stop` for the bus.
+func _waiting(stop: Building, n: int, at: Vector3) -> Array[Visitor]:
+	var leads := _passengers(n)
+	for lead in leads:
+		lead._bus = {"from": stop}
+		lead.state = Visitor.S.WAIT_BUS
+		lead._wait = 600.0
+		stop.queue.append(lead)
+		for m in lead.party.members:
+			m.hidden = false
+			m.position = at + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))
+			m.position.y = Game.map.ground_y(m.position.x, m.position.z)
+			m.rotation.y = randf() * TAU
+			m.draw_pos = m.position
+			m.draw_yaw = m.rotation.y
+			m._drawn = true
+	return leads
+
+
+## --seats=doors[,N]: the bus at its stop with N aboard, about half of them
+## getting off and as many waiting to get on.
+func _door_look(bus: Vehicle, n: int) -> void:
+	var stop: Building = null
+	for b in Game.buildings:
+		if b.type == "bus_stop":
+			stop = b
+	# On the easternmost road that runs north-south, where its door is to the open side.
+	var map: ParkMap = Game.map
+	var road: Vector2i = main.LANDING + Vector2i(0, 13)
+	var runs: Array[Vector2i] = []
+	for x in range(4, map.n - 4):
+		for z in range(4, map.n - 4):
+			var c := Vector2i(x, z)
+			if map.is_road_core(c) and map.is_road(c + Vector2i(0, 3)) and map.is_road(c - Vector2i(0, 3)) and not map.is_road(c + Vector2i(2, 0)) and not map.is_road(c - Vector2i(2, 0)):
+				if runs.is_empty() or x > runs[0].x:
+					runs.clear()
+				if runs.is_empty() or x == runs[0].x:
+					runs.append(c)
+	if not runs.is_empty():
+		road = runs[runs.size() / 2]
+	var at: Vector3 = Game.map.cell_center(road)
+	bus.position = Vector3(at.x, Game.map.road_y(at.x, at.z), at.z)
+	bus.drive.halt()
+	bus._route.clear()
+	bus.riders = _passengers(n) if n > 0 else ([] as Array[Visitor])
+	for k in bus.riders.size():
+		if k % 2 == 0:
+			bus.riders[k]._bus = {"to": stop}
+	bus._show_aboard()
+	_waiting(stop, maxi(2, n / 2), bus.global_transform * Vector3(-4.6, 0, 0.5))
+	bus._stop = stop
+	bus.set_process(false)
+	bus._call_at(stop)
+	_door_bus = bus
+	print("SEATS bus at its stop, cell %s (stop at %s, path cell %s), heading %.2f: %d walking" % [road, stop.origin, Game.staff.stop_walk_cell(stop), bus.rotation.y, bus._doors.size()])
 
 
 ## --fly[=first]: a Helipad, and the owner in its helicopter 35 m over the park.

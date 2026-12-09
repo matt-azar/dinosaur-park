@@ -9,9 +9,13 @@ const SAGE := Color(0.42, 0.47, 0.37)
 const VINYL := Color(0.32, 0.38, 0.33)
 const LINER := Color(0.73, 0.70, 0.60)
 static var _glass: ShaderMaterial
+static var _doors := {}
 
 
 const SHUTTLE_DRIVER := Vector3(0.53, 1.30, 2.52)
+## The bus's doorway, along its side (see `Vehicle.DOOR`).
+const DOOR_Z0 := 1.22
+const DOOR_Z1 := 2.04
 const SAFARI_DRIVER := Vector3(0.45, 1.22, 0.29)
 
 
@@ -257,6 +261,38 @@ static func _mirror(mb: MeshBuilder, anchor: Vector3, side: float, width: float)
 	_box(mb, p + Vector3.FORWARD * 0.027, Vector3(width * 0.85, width * 1.12, 0.008), Color(0.56, 0.62, 0.63))
 
 
+## The bus's two door leaves, shut across the doorway or folded back inside it.
+static func shuttle_door(open: bool) -> ArrayMesh:
+	var key := "open" if open else "shut"
+	if _doors.has(key):
+		return _doors[key]
+	var mb := MeshBuilder.new()
+	var panes := MeshBuilder.new()
+	mb.mat = Tex.S_METAL
+	# Just outside the body's skin, which has no opening of its own: shut, the
+	# leaves cover it; open, the doorway is a dark panel the passengers step through.
+	var x := -1.15
+	var w := (DOOR_Z1 - DOOR_Z0) * 0.5
+	if open:
+		mb.quad(Vector3(x, 0.86, DOOR_Z0), Vector3(x, 0.86, DOOR_Z1), Vector3(x, 1.64, DOOR_Z1), Vector3(x, 1.64, DOOR_Z0), RUBBER, Vector3.LEFT)
+	for end: float in [-1.0, 1.0]:
+		# Each leaf hangs from its own side of the doorway.
+		var hinge := Vector3(x, 0.0, DOOR_Z0 if end < 0.0 else DOOR_Z1)
+		var along := Vector3(0, 0, -end) if not open else Vector3(0.96, 0, -end * 0.28).normalized()
+		var a := hinge + along * 0.03
+		var b := hinge + along * (w - 0.01)
+		var out := Vector3(-1, 0, 0) if not open else Vector3(0, 0, end)
+		for y: float in [0.92, 1.62, 2.74]:
+			mb.add_bar(a + Vector3.UP * y, b + Vector3.UP * y, 0.05, 0.035, FRAME)
+		for p: Vector3 in [a, b]:
+			mb.add_bar(p + Vector3.UP * 0.92, p + Vector3.UP * 2.74, 0.035, 0.035, FRAME)
+		mb.quad(a + Vector3.UP * 0.92, b + Vector3.UP * 0.92, b + Vector3.UP * 1.62, a + Vector3.UP * 1.62, SAGE, out)
+		mb.quad(b + Vector3.UP * 0.92, a + Vector3.UP * 0.92, a + Vector3.UP * 1.62, b + Vector3.UP * 1.62, SAGE, -out)
+		panes.quad(a + Vector3.UP * 1.62, b + Vector3.UP * 1.62, b + Vector3.UP * 2.74, a + Vector3.UP * 2.74, Color.WHITE, out)
+	_doors[key] = _glaze(mb, panes)
+	return _doors[key]
+
+
 static func _shuttle(mb: MeshBuilder, panes: MeshBuilder) -> void:
 	mb.mat = Tex.S_METAL
 	_box(mb, Vector3(0, 0.88, -0.10), Vector3(2.16, 0.14, 7.30), RUBBER)
@@ -266,12 +302,25 @@ static func _shuttle(mb: MeshBuilder, panes: MeshBuilder) -> void:
 	var top := Vector3(0, 2.76, 2.99)
 	for side: float in [-1.0, 1.0]:
 		var x := side * half
-		_box(mb, Vector3(x, 1.27, -0.30), Vector3(0.105, 0.74, 6.88), SAGE)
-		_box(mb, Vector3(x, 1.65, -0.30), Vector3(0.14, 0.055, 6.88), RUBBER)
+		if side < 0.0:
+			# The doorway, opposite the driver: the wall stops either side of it.
+			for run: Vector2 in [Vector2(-3.74, DOOR_Z0), Vector2(DOOR_Z1, 3.14)]:
+				_box(mb, Vector3(x, 1.27, (run.x + run.y) * 0.5), Vector3(0.105, 0.74, run.y - run.x), SAGE)
+				_box(mb, Vector3(x, 1.65, (run.x + run.y) * 0.5), Vector3(0.14, 0.055, run.y - run.x), RUBBER)
+		else:
+			_box(mb, Vector3(x, 1.27, -0.30), Vector3(0.105, 0.74, 6.88), SAGE)
+			_box(mb, Vector3(x, 1.65, -0.30), Vector3(0.14, 0.055, 6.88), RUBBER)
 		var rear := -3.76
-		for z: float in [-2.30, -0.87, 0.75, 1.65, 2.99]:
-			panes.quad(Vector3(x, 1.65, rear), Vector3(x, 1.65, z), Vector3(x, 2.76, z), Vector3(x, 2.76, rear), Color.WHITE, Vector3.RIGHT * side)
+		var posts: Array[float] = [-2.30, -0.87, 0.75, 1.65, 2.99]
+		if side < 0.0:
+			posts = [-2.30, -0.87, DOOR_Z0, DOOR_Z1, 2.99]
+		for z in posts:
+			if side > 0.0 or z != DOOR_Z1:
+				panes.quad(Vector3(x, 1.65, rear), Vector3(x, 1.65, z), Vector3(x, 2.76, z), Vector3(x, 2.76, rear), Color.WHITE, Vector3.RIGHT * side)
+			var foot := 0.9 if side < 0.0 and (z == DOOR_Z0 or z == DOOR_Z1) else 1.64
 			mb.add_bar(Vector3(x, 1.64, rear), Vector3(x, 2.77, rear), 0.065, 0.065, FRAME)
+			if foot < 1.64:
+				mb.add_bar(Vector3(x, foot, z), Vector3(x, 2.77, z), 0.065, 0.065, FRAME)
 			rear = z
 		mb.add_bar(Vector3(x, 1.64, rear), Vector3(x, 2.77, rear), 0.06, 0.06, FRAME)
 		panes.tri(Vector3(x, 1.65, rear), bottom + Vector3.RIGHT * x, top + Vector3.RIGHT * x, Color.WHITE, Vector3.RIGHT * side)
@@ -285,8 +334,12 @@ static func _shuttle(mb: MeshBuilder, panes: MeshBuilder) -> void:
 		_mirror(mb, Vector3(side * half, 2.13, 3.31), side, 0.19)
 	_windscreen(mb, panes, Vector3(0, 1.65, -3.77), Vector3(0, 2.76, -3.73), half)
 	_box(mb, Vector3(0, 1.28, -3.70), Vector3(2.15, 0.72, 0.11), SAGE)
-	# Door opposite the driver, with a distinct step and a grab pole.
+	# Door opposite the driver, with a step below the sill and a grab pole
+	# (its leaves are apart: `shuttle_door`).
 	_box(mb, Vector3(-0.77, 0.90, 1.63), Vector3(0.57, 0.09, 0.76), FRAME)
+	_box(mb, Vector3(-1.16, 0.47, 1.63), Vector3(0.34, 0.06, DOOR_Z1 - DOOR_Z0 - 0.06), FRAME)
+	for z: float in [DOOR_Z0 + 0.06, DOOR_Z1 - 0.06]:
+		mb.add_bar(Vector3(-1.05, 0.84, z), Vector3(-1.30, 0.47, z), 0.03, 0.03, FRAME)
 	mb.add_bar(Vector3(-0.64, 0.96, 1.85), Vector3(-0.64, 2.75, 1.85), 0.035, 0.035, FRAME)
 	# One seat on the door side, a bench for two across the aisle, and a short
 	# bench behind the driver (its window seat is the crew's): see Seating.

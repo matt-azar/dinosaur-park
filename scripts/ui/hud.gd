@@ -986,7 +986,7 @@ func _update_info() -> void:
 			_text(body, "Guests asked about their visit: %d" % (w as Surveyor).surveyed)
 	elif obj is Vehicle:
 		var j := obj as Vehicle
-		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep"}.get(j.kind, "Jeep")
+		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep", "bus": "Park bus"}.get(j.kind, "Vehicle")
 		_text(body, j.status)
 		_drive_button(body, j)
 	elif obj is Medic or obj is Helicopter:

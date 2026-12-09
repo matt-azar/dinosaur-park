@@ -76,6 +76,10 @@ var walk_phase := 0.0
 ## over a few steps and standing clear of other guests (`push_to`, set by
 ## ParkSim._separate). The legs are driven by how far `draw_pos` really moved
 ## (`_present`), so a guest who moves always walks.
+## Getting on or off a bus: drawn by the bus (`Vehicle._tick_doors`) though
+## `hidden`; then `rejoin`: walks from the bus door to where the party now is.
+var bus_walk := false
+var rejoin := false
 var draw_pos := Vector3.ZERO
 var draw_yaw := 0.0
 var push_to := Vector2.ZERO
@@ -369,6 +373,8 @@ func _simulate(dt: float) -> void:
 ## Moves what is drawn after what was simulated, and walks the legs by the
 ## distance covered. Nothing here feeds back into the simulation.
 func _present(dt: float) -> void:
+	if bus_walk:
+		return
 	var deck: Deck = null if hidden else _deck_now()
 	if deck != null:
 		_present_deck(deck, dt)
@@ -383,6 +389,17 @@ func _present(dt: float) -> void:
 		stride = 0.0
 		return
 	var p := position
+	if rejoin:
+		var gap := Vector2(p.x - draw_pos.x, p.z - draw_pos.z)
+		var g := gap.length()
+		if not _drawn or g < 0.45 or g > 30.0:
+			rejoin = false
+		else:
+			var step := minf(g, maxf(_speed * 1.45, 1.9 * scale_factor) * dt)
+			var to := draw_pos + Vector3(gap.x, 0.0, gap.y) / g * step
+			to.y = Game.map.ground_y(to.x, to.z)
+			present_step(to, dt)
+			return
 	if not _drawn or Vector2(p.x - draw_pos.x, p.z - draw_pos.z).length_squared() > 9.0:
 		# New here, or just off a bus or out of a building.
 		_drawn = true
@@ -409,6 +426,29 @@ func _present(dt: float) -> void:
 	else:
 		var want := Gait.swing(pace) * (0.86 if age_group == "Senior" else 1.0)
 		stride = move_toward(stride, want, dt * 2.5)
+		if dist > 0.0005:
+			draw_yaw = lerp_angle(draw_yaw, atan2(dx, dz), 1.0 - exp(-dt * 9.0))
+	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
+	walk_phase = _phase
+
+
+## Drawn at `to` (a short step from where they were drawn), walking the legs
+## by the ground covered; standing, they turn to `face` if it is given.
+func present_step(to: Vector3, dt: float, face := NAN) -> void:
+	var dx := to.x - draw_pos.x
+	var dz := to.z - draw_pos.z
+	var dist := sqrt(dx * dx + dz * dz)
+	draw_pos = to
+	_drawn = true
+	_push = Vector2.ZERO
+	_pace = lerpf(_pace, dist / dt, 1.0 - exp(-dt * 8.0))
+	var pace := _pace / scale_factor
+	if pace < 0.1:
+		stride = move_toward(stride, 0.0, dt * 2.5)
+		if not is_nan(face):
+			draw_yaw = lerp_angle(draw_yaw, face, 1.0 - exp(-dt * 5.0))
+	else:
+		stride = move_toward(stride, Gait.swing(pace) * (0.86 if age_group == "Senior" else 1.0), dt * 2.5)
 		if dist > 0.0005:
 			draw_yaw = lerp_angle(draw_yaw, atan2(dx, dz), 1.0 - exp(-dt * 9.0))
 	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)

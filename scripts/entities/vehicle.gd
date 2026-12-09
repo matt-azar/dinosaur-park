@@ -46,6 +46,12 @@ var _crew: MeshInstance3D
 var _people: MeshInstance3D
 var _places := {}
 var _aboard_key := -1
+## Passengers on their way to or from their places at a stop (see "Bus doors").
+var _doors: Array[Dictionary] = []
+var _door_parties := {}
+var _boarding := {}
+var _door_clock := 0.0
+var _door_leaves: Array[MeshInstance3D] = []
 
 var _route: Array[Vector3] = []
 var _heading := 0.0
@@ -135,6 +141,7 @@ func dismiss() -> void:
 	if carrying != null and is_instance_valid(carrying):
 		carrying.place_at(Game.map.nearest_walkable(cell()))
 	carrying = null
+	_clear_doors()
 	for v in riders:
 		if is_instance_valid(v) and not v.dead:
 			if kind == "bus":
@@ -146,6 +153,11 @@ func dismiss() -> void:
 
 func _process(delta: float) -> void:
 	_show_aboard()
+	if kind == "bus":
+		_show_door()
+		if not _doors.is_empty():
+			# In real time while the owner drives (he drives paused too).
+			_tick_doors(minf(delta, 0.1) if pilot != null else Game.sim_dt(delta))
 	if pilot != null:
 		_manual(minf(delta, 0.1))
 		return
@@ -191,7 +203,8 @@ func _show_aboard() -> void:
 			_crew.visible = owner_drives
 	if kind != "bus" and kind != "tour":
 		return
-	var k := Seating.key(riders)
+	# Those still walking to their seats are drawn by the crowd until they sit.
+	var k := (Seating.key(riders) * 31 + _boarding.size()) % 2147483647
 	if k == _aboard_key:
 		return
 	_aboard_key = k
@@ -200,7 +213,7 @@ func _show_aboard() -> void:
 		_people = MeshInstance3D.new()
 		_people.visibility_range_end = Seating.SHOW_REACH
 		_body.add_child(_people)
-	_people.mesh = Seating.mesh(kind, _places, riders)
+	_people.mesh = Seating.mesh(kind, _places, riders, null, _boarding)
 
 
 ## Guests aboard, counting everyone in each party.
@@ -696,6 +709,7 @@ func _process_bus(dt: float) -> void:
 	if route.size() < 2:
 		status = "No route: build two Bus Stops beside paths and roads"
 		if not riders.is_empty() and _route.is_empty():
+			_clear_doors()
 			for v in riders:
 				if is_instance_valid(v) and not v.dead:
 					v.leave_bus(cell())
@@ -711,7 +725,7 @@ func _process_bus(dt: float) -> void:
 	if phase == "dwell":
 		_timer -= dt
 		status = "At the stop (%d aboard)" % aboard()
-		if _timer <= 0.0:
+		if _timer <= 0.0 and _doors.is_empty():
 			_next_stop(route)
 		return
 	if phase != "drive" or not is_instance_valid(_stop) or not route.has(_stop):
@@ -741,18 +755,25 @@ func _next_stop(route: Array[Building]) -> void:
 		_call_at(_stop)
 
 
-## Sets down whoever is getting off here and takes on whoever is waiting.
+## Sets down whoever is getting off here and takes on whoever is waiting. They
+## walk: out of their seats, down the aisle and out of the door, then the new
+## passengers in by the door and along the aisle to their places (`_tick_doors`);
+## the bus waits for them.
 func _call_at(stop: Building) -> void:
+	_clear_doors()
 	phase = "dwell"
 	_timer = BUS_DWELL
+	_door_clock = 0.0
 	var walk := Game.staff.stop_walk_cell(stop)
+	var off: Array[Visitor] = []
 	for i in range(riders.size() - 1, -1, -1):
 		var v := riders[i]
 		if not is_instance_valid(v) or v.dead:
 			riders.remove_at(i)
 		elif v.bus_to() == stop:
 			riders.remove_at(i)
-			v.leave_bus(walk)
+			off.append(v)
+	var clear_at := _walk_off(off, walk)
 	var seats := 0
 	for v in riders:
 		if is_instance_valid(v):
@@ -760,6 +781,7 @@ func _call_at(stop: Building) -> void:
 	var pl := Game.player
 	if pl != null and pl.busy == "bus_wait" and pl.wait_stop == stop:
 		pl.board_bus(self)
+	var on: Array[Visitor] = []
 	var waiting := stop.queue.duplicate()
 	for v: Visitor in waiting:
 		if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop):
@@ -768,7 +790,232 @@ func _call_at(stop: Building) -> void:
 			stop.queue.erase(v)
 			v.board_bus()
 			riders.append(v)
+			on.append(v)
 			seats += v.party_size()
+	# The places of those getting off are free for those getting on.
+	Seating.assign(kind, _places, riders)
+	_walk_on(on, clear_at)
+	_aboard_key = -1
+
+
+# --- Bus doors ---------------------------------------------------------------------
+# Getting on and off is walked (Matt, 2026-12-09). The simulation still has a
+# riding party at the bus's own position; what is drawn of each passenger moves
+# in the bus's space along a few points (seat, aisle, door, step, ground), one
+# passenger through the door at a time. A party getting off leaves the bus in
+# the simulation (`Visitor.leave_bus`) when its last member is on the ground; a
+# party getting on is aboard at once and joins the seated mesh when all of it
+# has reached its places.
+
+## The door is opposite the driver, between the front bench and the first row.
+const DOOR := Vector3(-0.77, Seating.BUS_FLOOR, 1.63)
+const DOOR_STEP := Vector3(-1.16, 0.5, 1.63)
+const DOOR_OUT := Vector3(-1.8, 0.0, 1.63)
+## Seconds between two passengers setting off, and how fast they walk aboard.
+const DOOR_GAP := 0.5
+const DOOR_PACE := 1.25
+## A passenger stands this far in front of his seat before sitting down.
+const SEAT_STAND := 0.3
+## The doors never hold the bus longer than this.
+const DOOR_LIMIT := 45.0
+
+
+## Where a place is entered from on foot, in the bus's space.
+func _place_stand(at: int) -> Vector3:
+	var p := Seating.plan(kind)
+	var seats: Array[Vector3] = p["seats"]
+	if at < seats.size():
+		return Vector3(seats[at].x, Seating.BUS_FLOOR, seats[at].z + SEAT_STAND)
+	return (p["stand"] as Array[Vector3])[at - seats.size()]
+
+
+## Those getting off stand up at once and file out, nearest the door first.
+## Returns the time on the door clock when the doorway is clear again.
+func _walk_off(leads: Array[Visitor], cell: Vector2i) -> float:
+	var all: Array[Dictionary] = []
+	for lead in leads:
+		var group: Array[Visitor] = [lead]
+		var n := 0
+		for m in Seating.members(group):
+			if not _places.has(m.get_instance_id()):
+				continue
+			var from := _place_stand(_places[m.get_instance_id()])
+			var aisle := Vector3(Seating.BUS_AISLE, from.y, from.z)
+			# Clear of the door, in a loose group, until the party is together.
+			var wait := Vector3(DOOR_OUT.x - 0.75 - 0.55 * (n % 2), 0.0, DOOR_OUT.z - 0.7 - 0.6 * (n / 2) - 0.35 * (all.size() % 3))
+			var pts: Array[Vector3] = [aisle, Vector3(aisle.x, aisle.y, DOOR.z), DOOR, DOOR_STEP, DOOR_OUT, wait]
+			all.append({"v": m, "lead": lead.get_instance_id(), "on": false, "pts": pts, "i": 0, "at": from, "done": false})
+			m.bus_walk = true
+			n += 1
+		if n == 0:
+			lead.leave_bus(cell)
+		else:
+			_door_parties[lead.get_instance_id()] = {"lead": lead, "on": false, "left": n, "cell": cell}
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["at"] as Vector3).z > (b["at"] as Vector3).z)
+	var clear_at := 0.0
+	for k in all.size():
+		var w := all[k]
+		w["start"] = k * DOOR_GAP
+		var at: Vector3 = w["at"]
+		clear_at = maxf(clear_at, k * DOOR_GAP + (absf(at.x - Seating.BUS_AISLE) + absf(DOOR.z - at.z) + 2.2) / DOOR_PACE)
+		_doors.append(w)
+	return clear_at
+
+
+## Those getting on follow, the ones who sit furthest back first.
+func _walk_on(leads: Array[Visitor], clear_at: float) -> void:
+	var all: Array[Dictionary] = []
+	for lead in leads:
+		var group: Array[Visitor] = [lead]
+		var n := 0
+		for m in Seating.members(group):
+			if not _places.has(m.get_instance_id()) or not m._drawn:
+				continue   # no place, or not on screen: simply aboard
+			var to := _place_stand(_places[m.get_instance_id()])
+			var aisle := Vector3(Seating.BUS_AISLE, to.y, to.z)
+			var pts: Array[Vector3] = [DOOR_OUT, DOOR_STEP, DOOR, Vector3(aisle.x, aisle.y, DOOR.z), aisle, to]
+			all.append({"v": m, "lead": lead.get_instance_id(), "on": true, "pts": pts, "i": 0, "done": false})
+			m.bus_walk = true
+			_boarding[m.get_instance_id()] = true
+			n += 1
+		if n > 0:
+			_door_parties[lead.get_instance_id()] = {"lead": lead, "on": true, "left": n}
+	# Window seats before aisle seats in a row, so nobody climbs over anybody.
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var pa: Vector3 = (a["pts"] as Array[Vector3])[5]
+		var pb: Vector3 = (b["pts"] as Array[Vector3])[5]
+		return pa.z < pb.z if absf(pa.z - pb.z) > 0.05 else absf(pa.x) > absf(pb.x))
+	for k in all.size():
+		all[k]["start"] = clear_at + k * DOOR_GAP
+		_doors.append(all[k])
+
+
+## A point of the bus's space in the world; below the floor it comes down to the ground.
+func _door_world(at: Vector3) -> Vector3:
+	var p: Vector3 = _body.global_transform * at
+	var f := clampf(at.y / Seating.BUS_FLOOR, 0.0, 1.0)
+	if f < 1.0:
+		p.y = lerpf(Game.map.ground_y(p.x, p.z), p.y, f)
+	return p
+
+
+func _tick_doors(dt: float) -> void:
+	if dt <= 0.0:
+		return
+	_door_clock += dt
+	if (pilot != null and absf(drive.speed) > 0.5) or _door_clock > DOOR_LIMIT:
+		_clear_doors()   # the owner drove off, or something held them up
+		return
+	var basis := _body.global_transform.basis
+	var ahead := atan2(basis.z.x, basis.z.z)
+	var finished: Array[int] = []
+	for w in _doors:
+		var v: Visitor = w["v"]
+		var party: Dictionary = _door_parties.get(w["lead"], {})
+		if not is_instance_valid(v) or v.dead or party.is_empty() or not is_instance_valid(party["lead"]):
+			if not w["done"]:
+				w["done"] = true
+				if not party.is_empty():
+					party["left"] -= 1
+		elif w["done"]:
+			v.present_step(_door_world(w["at"]), dt, ahead if w["on"] else NAN)
+			continue
+		elif _door_clock < float(w["start"]):
+			if w["on"]:
+				v.present_step(v.draw_pos, dt)   # still waiting at the stop
+			else:
+				v.present_step(_door_world(w["at"]), dt, ahead)   # standing at his seat
+			continue
+		else:
+			var pts: Array[Vector3] = w["pts"]
+			if not w.has("at"):
+				# Sets off from where he is standing, round the bus if need be.
+				var from: Vector3 = _body.global_transform.affine_inverse() * v.draw_pos
+				from.y = 0.0
+				w["at"] = from
+				if from.x > -1.35:
+					var end := 4.8 if from.z > 0.3 else -4.7
+					pts.insert(0, Vector3(DOOR_OUT.x, 0.0, end))
+					if absf(from.z) < absf(end):
+						pts.insert(0, Vector3(maxf(from.x, 1.75), 0.0, end))
+			var at: Vector3 = w["at"]
+			var left := DOOR_PACE * dt
+			var i: int = w["i"]
+			while left > 0.0 and i < pts.size():
+				var to := pts[i] - at
+				var d := to.length()
+				if d <= left:
+					at = pts[i]
+					left -= d
+					i += 1
+				else:
+					at += to / d * left
+					left = 0.0
+			w["at"] = at
+			w["i"] = i
+			v.present_step(_door_world(at), dt)
+			if i >= pts.size():
+				w["done"] = true
+				party["left"] -= 1
+		if not party.is_empty() and int(party["left"]) <= 0 and not finished.has(w["lead"]):
+			finished.append(w["lead"])
+	for id in finished:
+		_door_party_done(id, true)
+	if _doors.is_empty():
+		_timer = maxf(_timer, 1.2)   # the doors close, then it pulls away
+
+
+## The whole party is on the ground, or at its places.
+func _door_party_done(id: int, walked: bool) -> void:
+	var party: Dictionary = _door_parties[id]
+	_door_parties.erase(id)
+	var lead: Visitor = party["lead"]
+	var got_off: bool = not party["on"] and is_instance_valid(lead) and not lead.dead
+	if got_off:
+		lead.leave_bus(party["cell"])
+	for i in range(_doors.size() - 1, -1, -1):
+		var w := _doors[i]
+		if w["lead"] != id:
+			continue
+		_doors.remove_at(i)
+		var v: Visitor = w["v"]
+		if not is_instance_valid(v):
+			continue
+		v.bus_walk = false
+		_boarding.erase(v.get_instance_id())
+		if got_off:
+			# Walks from the door to where the simulation has put the party.
+			v.hidden = false
+			v.position = lead.position
+			v.rejoin = walked
+			if not walked:
+				v._drawn = false
+	_aboard_key = -1
+
+
+## Everyone still on the way is put where they were going.
+func _clear_doors() -> void:
+	for id: int in _door_parties.keys():
+		_door_party_done(id, false)
+	for w in _doors:
+		if is_instance_valid(w["v"]):
+			(w["v"] as Visitor).bus_walk = false
+	_doors.clear()
+	_boarding.clear()
+
+
+## The door stands open while the bus is at a stop.
+func _show_door() -> void:
+	if _door_leaves.is_empty():
+		for open: bool in [false, true]:
+			var leaf := MeshInstance3D.new()
+			leaf.mesh = RideModels.shuttle_door(open)
+			leaf.visibility_range_end = Seating.SHOW_REACH * 2.0
+			_body.add_child(leaf)
+			_door_leaves.append(leaf)
+	var open := (phase == "dwell" or not _doors.is_empty()) and absf(drive.speed) < 0.5
+	_door_leaves[0].visible = not open
+	_door_leaves[1].visible = open
 
 
 ## The stop the bus is driving to, or standing at while it dwells.

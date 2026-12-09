@@ -199,8 +199,8 @@ static func _apart(a: Vector3, b: Vector3) -> float:
 
 
 ## One mesh of everyone in `places` (plus the crew member in the crew seat,
-## if `crew` is given), in the vehicle's own space; null when nobody is aboard.
-static func mesh(kind: String, places: Dictionary, riders: Array[Visitor], crew: NpcProfile = null) -> ArrayMesh:
+## if `crew` is given), in the vehicle's own space; null when nobody is shown.
+static func mesh(kind: String, places: Dictionary, riders: Array[Visitor], crew: NpcProfile = null, skip := {}) -> ArrayMesh:
 	var p := plan(kind)
 	var seats: Array[Vector3] = p["seats"]
 	var stand: Array[Vector3] = p["stand"]
@@ -208,8 +208,8 @@ static func mesh(kind: String, places: Dictionary, riders: Array[Visitor], crew:
 	var mb := MeshBuilder.new()
 	var any := false
 	for m in members(riders):
-		if not places.has(m.get_instance_id()):
-			continue
+		if not places.has(m.get_instance_id()) or skip.has(m.get_instance_id()):
+			continue   # (`skip`: still walking to their places)
 		var at: int = places[m.get_instance_id()]
 		var size := m.body_scale
 		var basis := Basis().scaled(size)

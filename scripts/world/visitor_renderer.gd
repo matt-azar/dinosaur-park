@@ -72,7 +72,7 @@ func _process(_delta: float) -> void:
 	var shown := 0
 	blob_buf.resize(Game.visitors.size() * 12)
 	for v in Game.visitors:
-		if v.hidden or v.position.distance_to(cam_p) > reach:
+		if (v.hidden and not v.bus_walk) or v.position.distance_to(cam_p) > reach:
 			continue
 		groups[v.variant].append(v)
 		var at := v.draw_pos if v._drawn else v.position
