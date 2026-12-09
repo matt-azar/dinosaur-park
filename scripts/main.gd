@@ -1482,6 +1482,24 @@ func _slot_test() -> void:
 	check.call("never autosaves in a test", not SaveSystem.auto_wanted())
 	SaveSystem.delete("autotest")
 	SaveSystem.auto_slot = auto_was
+	# Save files out and in again: a copy of its own, the same park, and
+	# anything that is not a save refused.
+	var count := SaveSystem.list().size()
+	var sent := SaveSystem.export_text(a)
+	menu.take_file(SaveSystem.export_name(a), sent)
+	var got := ""
+	for x: Dictionary in SaveSystem.list():
+		if String(x["name"]) == "Slot Test: Alpha! 3":
+			got = String(x["slot"])
+	check.call("imported as a save of its own", got != "" and got != a and SaveSystem.list().size() == count + 1 and SaveSystem.export_text(a) == sent)
+	check.call("imported park is the same", got != "" and int(SaveSystem.read(got)["game"]["money"]) == int(SaveSystem.read(a)["game"]["money"]) and SaveSystem.head(got)["summary"] == SaveSystem.head(a)["summary"])
+	var got_old := SaveSystem.import_text(SaveSystem.export_text(old), "Slot Test Plain")
+	check.call("a save with no head comes in under the file's name", got_old != "" and SaveSystem.name_of(got_old) == "Slot Test Plain" and not SaveSystem.read(got_old).is_empty())
+	menu.take_file("notes.json", "{\"hello\": 1}")
+	check.call("not a save: refused and said so", SaveSystem.list().size() == count + 2 and SaveSystem.import_problem("nonsense") != "" and menu._file_note.contains("not a saved park"))
+	for slot: String in [got, got_old]:
+		if slot != "":
+			SaveSystem.delete(slot)
 	for slot: String in [first, a, b, old, "slottest"]:
 		SaveSystem.delete(slot)
 	check.call("deleted", SaveSystem.list().size() == before and SaveSystem.current == "" and not SaveSystem.exists(a))

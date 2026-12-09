@@ -149,6 +149,68 @@ static func save_current() -> bool:
 	return save_new("") != ""
 
 
+## The file an exported save is offered as: "<slot>.dinopark.json".
+static func export_name(slot: String) -> String:
+	return "%s.dinopark.json" % slot
+
+
+## A save's whole file as text, to hand to the player as a file of his own
+## (Menu: Export). It is the file as it lies in user://saves, so a save taken
+## out of the browser build loads on the desktop and the other way round.
+static func export_text(slot: String) -> String:
+	return FileAccess.get_file_as_string(path(slot)) if exists(slot) else ""
+
+
+## Why `text` cannot be taken in as a save ("" if it can).
+static func import_problem(text: String) -> String:
+	var json := JSON.new()   # (parse_string logs an error for a file that is not JSON)
+	var data: Variant = json.data if json.parse(text) == OK else null
+	if not data is Dictionary or not (data as Dictionary).has("summary"):
+		return "That file is not a saved park."
+	var version := int((data as Dictionary).get("version", 0))
+	if version > VERSION:
+		return "That save was made by a newer version of the game."
+	if version < 2:
+		return "That save is too old for this version of the game."
+	return ""
+
+
+## Takes a save file's text in as a new save of its own (Menu: Import): never
+## over a save that is here, under its own name or that name with a number.
+## Returns the new slot, or "" (see import_problem). `fallback` names a save
+## from before saves had names (the file's name will do).
+static func import_text(text: String, fallback := "") -> String:
+	if import_problem(text) != "":
+		return ""
+	DirAccess.make_dir_recursive_absolute(DIR)
+	var data: Dictionary = JSON.parse_string(text)
+	var top := {}
+	var cut := text.find("\n")
+	if text.begins_with("{\"head\":") and cut > 0 and text.substr(0, cut).strip_edges().ends_with(","):
+		var parsed: Variant = JSON.parse_string(text.substr(0, cut).strip_edges().trim_suffix(",") + "}")
+		if parsed is Dictionary and (parsed as Dictionary).get("head") is Dictionary:
+			top = parsed["head"]
+	var name := String(top.get("name", data.get("name", fallback))).trim_prefix("Autosave: ")
+	name = free_name(name if name.strip_edges() != "" else fallback)
+	var slot := new_slot(name)
+	var out := text
+	if top.is_empty():
+		# No head: give it one, so it is listed under its name.
+		top = {"summary": data["summary"], "saved_at": int(data.get("saved_at", Time.get_unix_time_from_system())), "version": int(data.get("version", 0))}
+		top["name"] = name
+		out = "{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)]
+	else:
+		top["name"] = name
+		for key: String in ["saved_at", "version"]:
+			if top.has(key):
+				top[key] = int(top[key])
+		out = "{\"head\":%s,\n%s" % [JSON.stringify(top), text.substr(cut + 1)]
+	if not _write(slot, out):
+		return ""
+	_heads.erase(slot)
+	return slot
+
+
 static func exists(slot: String) -> bool:
 	return FileAccess.file_exists(path(slot))
 

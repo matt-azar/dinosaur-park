@@ -19,6 +19,12 @@ var _browser_list: VBoxContainer
 var _title_list: VBoxContainer
 ## The button that asked "click again": "over:SLOT", "delete:SLOT", "load:SLOT".
 var _armed := ""
+## Save files in and out (Export / Import): what the last one came to, shown
+## under the list; the desktop's file dialog; the browser's file-chosen callback
+## (kept here: JavaScriptBridge callbacks die with their last reference).
+var _file_note := ""
+var _file_dialog: FileDialog
+var _picked_cb: Variant
 var _speed_before := 1.0
 var _graphics_box: VBoxContainer
 var _tabs: TabContainer
@@ -94,6 +100,7 @@ func _build_game_tab(col: VBoxContainer) -> void:
 		_title_list = VBoxContainer.new()
 		_title_list.add_theme_constant_override("separation", 6)
 		col.add_child(_title_list)
+		_button(col, IMPORT_LABEL, import_save).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		return
 	_heading(col, "Save and load  (F5 quick-saves, F9 quick-loads)")
 	var row := HBoxContainer.new()
@@ -163,12 +170,16 @@ func _build_browser() -> void:
 	_browser_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_browser_list.add_theme_constant_override("separation", 6)
 	scroll.add_child(_browser_list)
-	_button(col, "Back", close_browser)
+	var foot := HBoxContainer.new()
+	col.add_child(foot)
+	_button(foot, "Back", close_browser).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(foot, IMPORT_LABEL, import_save)
 
 
 func open_browser(mode: String) -> void:
 	_browser_mode = mode
 	_armed = ""
+	_file_note = ""
 	_browser_title.text = "Save park" if mode == "save" else "Open park"
 	_browser_new.visible = mode == "save"
 	_browser_name.text = ""
@@ -213,6 +224,8 @@ func _fill_saves() -> void:
 	var saves := SaveSystem.list()
 	if saves.is_empty():
 		_heading(box, "No saved parks yet.")
+	if _file_note != "":
+		_heading(box, _file_note)
 	for h: Dictionary in saves:
 		var slot := String(h["slot"])
 		# An autosave can be opened or deleted, never saved over by hand.
@@ -245,6 +258,9 @@ func _fill_saves() -> void:
 		else:
 			var b := _armed_button(row, "Load", "Click again to leave this park", "load:" + slot, func() -> void: _load(slot), not title_mode)
 			b.disabled = not h["ok"]
+		var ex := _button(row, "Export", func() -> void: export_save(slot))
+		ex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ex.tooltip_text = "Keep this save as a file of your own. It loads in the desktop and the browser game alike."
 		_armed_button(row, "Delete", "Click again to delete", "delete:" + slot, func() -> void:
 			SaveSystem.delete(slot)
 			_armed = ""
@@ -261,6 +277,96 @@ func _armed_button(parent: Node, text: String, sure: String, key: String, cb: Ca
 			cb.call())
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return b
+
+
+# --- Save files in and out ------------------------------------------------------
+# A save can be taken out as a file and put back in (Matt, 2026-12-09: the
+# browser keeps saves in the site's storage, which goes when the player clears
+# his browsing data). In the browser Export is a download and Import the
+# browser's own file chooser; on the desktop both are the system's file dialog.
+# The file is the save as it lies in user://saves, the same for both.
+
+const IMPORT_LABEL := "Import a save file..."
+
+
+func export_save(slot: String) -> void:
+	var text := SaveSystem.export_text(slot)
+	if text == "":
+		_file_done("That save could not be read.")
+		return
+	var fname := SaveSystem.export_name(slot)
+	if OS.has_feature("web"):
+		JavaScriptBridge.download_buffer(text.to_utf8_buffer(), fname, "application/json")
+		_file_done("\"%s\" was downloaded as %s. Keep that file: it can be imported again here or in the desktop game." % [SaveSystem.name_of(slot), fname])
+		return
+	_ask_file(FileDialog.FILE_MODE_SAVE_FILE, fname, func(path: String) -> void:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		if f == null:
+			_file_done("Could not write %s." % path)
+			return
+		f.store_string(text)
+		f.close()
+		_file_done("\"%s\" was exported to %s." % [SaveSystem.name_of(slot), path]))
+
+
+func import_save() -> void:
+	if OS.has_feature("web"):
+		_picked_cb = JavaScriptBridge.create_callback(func(args: Array) -> void:
+			if args.size() >= 2:
+				take_file(String(args[0]), String(args[1])))
+		var window: JavaScriptObject = JavaScriptBridge.get_interface("window")
+		window.dinoparkPicked = _picked_cb
+		JavaScriptBridge.eval("""
+			(function () {
+				var input = document.createElement('input');
+				input.type = 'file';
+				input.accept = '.json,application/json';
+				input.onchange = function () {
+					var file = input.files[0];
+					if (!file) return;
+					var reader = new FileReader();
+					reader.onload = function () { window.dinoparkPicked(file.name, reader.result); };
+					reader.readAsText(file);
+				};
+				input.click();
+			})();
+		""", true)
+		return
+	_ask_file(FileDialog.FILE_MODE_OPEN_FILE, "", func(path: String) -> void:
+		take_file(path.get_file(), FileAccess.get_file_as_string(path)))
+
+
+## A chosen file's name and text: taken in as a new save, or refused with why.
+func take_file(fname: String, text: String) -> void:
+	var problem := SaveSystem.import_problem(text)
+	if problem != "":
+		_file_done(problem)
+		return
+	var slot := SaveSystem.import_text(text, fname.get_basename().trim_suffix(".dinopark"))
+	_file_done("Imported as \"%s\"." % SaveSystem.name_of(slot) if slot != "" else "Could not write the save file.")
+
+
+func _file_done(note: String) -> void:
+	_file_note = note
+	_armed = ""
+	if title_mode or browser_open():
+		_fill_saves()
+
+
+func _ask_file(mode: FileDialog.FileMode, fname: String, cb: Callable) -> void:
+	if _file_dialog != null:
+		_file_dialog.queue_free()
+	_file_dialog = FileDialog.new()
+	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_file_dialog.file_mode = mode
+	_file_dialog.use_native_dialog = true
+	_file_dialog.filters = PackedStringArray(["*.json ; Saved parks"])
+	_file_dialog.current_dir = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+	if fname != "":
+		_file_dialog.current_file = fname
+	_file_dialog.file_selected.connect(cb)
+	add_child(_file_dialog)
+	_file_dialog.popup_centered_ratio(0.6)
 
 
 func _load(slot: String) -> void:
