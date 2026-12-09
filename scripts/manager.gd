@@ -119,7 +119,7 @@ func _do(a: Dictionary) -> bool:
 			var before := st.employed(k)
 			st.set_employed(k, int(a["count"]))
 			var now := st.employed(k)
-			Game.post("%s: %d employed (was %d); wages now $%s a day in all." % [Staff.role_name(k), now, before, Hud.thousands(st.payroll())], "good")
+			Game.post("%s: %d employed (was %d). Wages now $%s a day in all." % [Staff.role_name(k), now, before, Hud.thousands(st.payroll())], "good")
 			return now != before
 		"upgrade":
 			var d := _dino(int(a["dino"]))
@@ -333,10 +333,10 @@ func _safety(out: Array[Dictionary]) -> void:
 		if d.loose and d.state != Dinosaur.State.SLEEP:
 			if st.ranger_for(d) != null or heli_busy.has(d):
 				continue
-			var what := "%s is loose among the guests%s." % [d.display_name, " and it is a meat-eater" if d.is_carnivore() else ""]
+			var what := "%s is loose among the guests%s." % [d.display_name, " and it is a carnivore" if d.is_carnivore() else ""]
 			if rangers > 0:
 				_add(out, "loose:%d" % d.number, "dino", 3, 10.0 if d.is_carnivore() else 8.0, "Tranquilise %s" % d.display_name,
-					what + " Send a ranger to dart it now, ahead of other jobs; it can then be moved home.",
+					what + " Send a ranger to dart it now, ahead of other jobs. It can then be moved home.",
 					{"do": "tranq", "dino": d.number, "label": "Send a ranger"}, _show(d.cell()))
 			elif st.capacity("ranger") == 0:
 				_add(out, "loose:%d" % d.number, "dino", 3, 9.0, "Build a Ranger Station",
@@ -388,7 +388,7 @@ func _safety(out: Array[Dictionary]) -> void:
 				where = map.edge_cells(e)[0]
 				break
 		_add(out, "repair", "repair", 3 if destroyed > 0 else 2, 7.0, "Repair the fences",
-			"%d fence section%s damaged and %d destroyed, and you have no mechanics to mend them. Patching and rebuilding them now costs %s; a Maintenance Workshop would do it as they break." % [damaged, " is" if damaged == 1 else "s are", destroyed, _money_text(cost.x + cost.y)],
+			"%d fence section%s damaged and %d destroyed, and you have no mechanics to mend them. Patching and rebuilding them now costs %s. A Maintenance Workshop would do it as they break." % [damaged, " is" if damaged == 1 else "s are", destroyed, _money_text(cost.x + cost.y)],
 			{"do": "repair", "label": "Repair (%s)" % _money_text(cost.x + cost.y)}, _show(where, _tool("maintenance")))
 	var broken_b: Array[Building] = []
 	for b in Game.buildings:
@@ -397,7 +397,7 @@ func _safety(out: Array[Dictionary]) -> void:
 	if not broken_b.is_empty() and st.count("maintenance") == 0 and st.capacity("maintenance") == 0:
 		var cost := broken_b.size() * Game.CONTRACTOR_COST
 		_add(out, "contract", "contract", 2, 4.0, "Fix the broken-down buildings",
-			"%d building%s broken down (the %s first), and guests who wanted %s go without. Contractors can fix %s now for %s; a Maintenance Workshop's mechanics do it cheaper." % [
+			"%d building%s broken down (the %s first), and guests who wanted %s go without. Contractors can fix %s now for %s. A Maintenance Workshop's mechanics do it cheaper." % [
 				broken_b.size(), " is" if broken_b.size() == 1 else "s are", broken_b[0].display_name(), "it" if broken_b.size() == 1 else "them",
 				"it" if broken_b.size() == 1 else "them", _money_text(cost)],
 			{"do": "contract", "label": "Call contractors (%s)" % _money_text(cost)}, _show(broken_b[0].origin, _tool("maintenance")))
@@ -472,7 +472,7 @@ func _dino_care(out: Array[Dictionary]) -> void:
 			var have := Livestock.supply() * feeders
 			if feeders > 0 and need > have:
 				_add(out, "goats:%d" % r, "dino", 2, 5.0, "Build another %s for the %s" % [Game.BUILDINGS["carnivore_feeder"]["name"], exhibit.trim_suffix(" exhibit")],
-					"The meat-eaters in there need about %d kg of meat a day and %s supply about %d kg (%d goats or pigs a day each, about %d kg an animal). They will go hungry." % [
+					"The carnivores in there need about %d kg of meat a day and %s supply about %d kg (%d goats or pigs a day each, about %d kg an animal). They will go hungry." % [
 						roundi(need), "its %d feeders" % feeders if feeders > 1 else "its one feeder", roundi(have), roundi(Livestock.per_day()), roundi(Livestock.mean_meat())],
 					{}, _show(d.cell(), _tool("carnivore_feeder")))
 		# An exhibit that shows poorly draws fewer guests (Exhibit). Welfare has
@@ -490,7 +490,7 @@ func _dino_care(out: Array[Dictionary]) -> void:
 			done["comfort:%d:%s" % [r, d.species]] = true
 			var notes := d.comfort_notes()
 			_add(out, "comfort:%d" % d.number, "dino", 1, 3.0, "%s is unhappy" % d.display_name,
-				"Comfort %d%%%s. Unhappy animals test the fences and thrill guests less." % [_pct(d.comfort), (": " + "; ".join(notes).to_lower()) if not notes.is_empty() else ""],
+				"Comfort %d%%%s. Unhappy animals test the fences and thrill guests less." % [_pct(d.comfort), (": " + ", ".join(notes).to_lower()) if not notes.is_empty() else ""],
 				{}, _show(d.cell()))
 
 
@@ -534,7 +534,7 @@ func _money(out: Array[Dictionary]) -> void:
 			{}, _show(ParkMap.NO_CELL, [], "finances"))
 	elif Game.last_profit < 0 and Game.day > 3 and not Game.dinosaurs.is_empty() and _watched >= Game.DAY_LENGTH:
 		_add(out, "loss", "money", 2, 4.0, "The park is losing money",
-			"Yesterday's operating profit was %s.%s%s More guests come for more and bigger dinosaurs; staff and buildings you don't need cost money every day." % [_money_text(Game.last_profit), biggest, dearest],
+			"Yesterday's operating profit was %s.%s%s More guests come for more and bigger dinosaurs. Staff and buildings you don't need cost money every day." % [_money_text(Game.last_profit), biggest, dearest],
 			{}, _show(ParkMap.NO_CELL, [], "finances"))
 
 
@@ -668,7 +668,7 @@ func _fee(out: Array[Dictionary], said: Dictionary) -> void:
 			var v := _fee_verdict(guests, best)
 			var per_day := float(rep["rate"]) * Game.DAY_LENGTH
 			_add(out, "fee", "fee", 1, 2.0, "Raise the ticket price to $%d" % best,
-				"The park is as busy as its dinosaurs can make it (%d day guests of the %d they draw) and only %d%% of guests find the $%d ticket dear. At $%d still only %d%% would; it costs the average guest %.2f stars of value and brings in about %s a day more." % [
+				"The park is as busy as its dinosaurs can make it (%d day guests of the %d they draw) and only %d%% of guests find the $%d ticket dear. At $%d still only %d%% would. The rise costs the average guest %.2f stars of value and brings in about %s a day more." % [
 					Game.day_visitors(), cap, _pct(now.x), fee, best, _pct(v.x), (now.y - v.y) * 5.0, _money_text(roundi(per_day * (best - fee)))],
 				{"do": "fee", "value": best, "label": "Set to $%d" % best}, _show(ParkMap.NO_CELL, [], "park"))
 
@@ -728,7 +728,7 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 	if tours < st.capacity("tour"):
 		var want := st.capacity("tour")
 		_add(out, "staff:tour", "staff", 1, 2.0, "Staff the safari tours",
-			"%d of your %d Safari Tour Stations have no driver, so they are closed. A driver costs %s a day; tours earn from every guest who rides." % [want - tours, want, _money_text(Staff.wage("tour"))],
+			"%d of your %d Safari Tour Stations have no driver, so they are closed. A driver costs %s a day. Tours earn from every guest who rides." % [want - tours, want, _money_text(Staff.wage("tour"))],
 			{"do": "employ", "kind": "tour", "count": want, "label": "Hire %d (%s/day)" % [want - tours, _money_text((want - tours) * Staff.wage("tour"))]},
 			_show(ParkMap.NO_CELL, [], "staff"))
 	# Guest services: someone to ask guests (the manager reads feedback anyway).
@@ -835,7 +835,7 @@ func _medical(out: Array[Dictionary], said: Dictionary) -> void:
 		return
 	_add(out, "medical", "build", 2 if missed >= 0.03 or clinics == 0 else 1, 3.0 + missed * 10.0,
 		"Build a First Aid Clinic here" if clinics > 0 else "Build a First Aid Clinic",
-		"%sGuests here (%d now) are beyond the reach of %s. A clinic's paramedic covers about %d m; a guest taken ill with no help in time knocks stars off the park." % [
+		"%sGuests here (%d now) are beyond the reach of %s. A clinic's paramedic covers about %d m. A guest taken ill with no help in time knocks stars off the park." % [
 			("%d%% of guests were taken ill, or saw someone collapse, with no help coming. " % _pct(missed)) if missed >= 0.01 else "",
 			int(spot["guests"]), "any clinic" if clinics == 0 else "your clinics", roundi(Medical.CLINIC_REACH)],
 		{}, _show(Vector2i(spot["cell"]), _tool("first_aid"), "", "staff"))
@@ -1024,7 +1024,7 @@ func _comfort_and_crowds(out: Array[Dictionary], said: Dictionary, lost: Diction
 		var spot := _worst_block(func(b: Building) -> bool: return b.data.get("kind", "") in ["shelter", "resort"] or String(b.data.get("serves", "")) == "meal", 20.0)
 		if not spot.is_empty():
 			_add(out, "shelter", "build", 1, float(lost["Weather"]) * 5.0, "Build a Storm Shelter here",
-				"%d%% of guests got soaked in a storm (%.1f stars lost). Guests within about 20 m of a Storm Shelter, Restaurant or Resort stay dry; these paths have none." % [_pct(float(said.get("storm", 0.0))), float(lost["Weather"])],
+				"%d%% of guests got soaked in a storm (%.1f stars lost). Guests within about 20 m of a Storm Shelter, Restaurant or Resort stay dry. These paths have none." % [_pct(float(said.get("storm", 0.0))), float(lost["Weather"])],
 				{}, _show(Vector2i(spot["cell"]), _tool("shelter")))
 	if float(said.get("queue", 0.0)) >= 0.08:
 		var worst: Building = null

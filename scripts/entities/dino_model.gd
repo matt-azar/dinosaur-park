@@ -382,7 +382,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		var pitch := 0.09 * _crouch - 0.05 * roaring - _lean * (0.6 if i == 0 else 0.15)
 		pitch += sin(_phase * 2.0 - lag) * 0.015 * sf + br * 0.006 * idle
 		_turn(_tail[i], Quaternion.from_euler(Vector3(pitch, yaw, 0)))
-	# Arms (the meat-eaters): held tucked, swinging a little against the stride.
+	# Arms (the carnivores): held tucked, swinging a little against the stride.
 	for i in _arms.size():
 		var side := 1.0 if _skel.get_bone_name(_arms[i]).ends_with("_L") else -1.0
 		var a := (-sin(_phase) * 0.12 * side * clampf(speed_factor, 0.0, 1.5) + sin(_time * 0.9 + i) * 0.03) * awake + 0.25 * _crouch

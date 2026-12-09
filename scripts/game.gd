@@ -127,7 +127,7 @@ const SPECIES := {
 		"mass": 35000, "food": 500, "meal": 0.6, "thirst_rate": 1.0 / 240.0,
 		"health": 900.0, "attack": 0.0, "defence": 18.0,
 		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15, "security": 1, "wade": 0.12,
-		"desc": "A towering giant and a huge draw for guests. Needs lots of room and food, and high-security fences: it leans straight through ordinary ones.",
+		"desc": "A towering giant and a huge draw. Needs lots of room, lots of food and high-security fences.",
 	},
 	"spinosaurus": {
 		"name": "Spinosaurus", "diet": "carnivore", "model": "spinosaur",
@@ -137,7 +137,7 @@ const SPECIES := {
 		"mass": 7000, "food": 70, "meal": 2.0, "thirst_rate": 1.0 / 220.0,
 		"health": 420.0, "attack": 60.0, "defence": 0.0,
 		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true, "aquatic": true, "security": 1,
-		"desc": "A sail-backed giant from the river deltas, longer than any other hunter. Semi-aquatic: it swims, catches fish and spends much of the day in the water. Needs at least 192 m² of enclosed swimming water and is happiest with 480 m² or more. Needs high-security fences.",
+		"desc": "A sail-backed river giant, longer than any other hunter. It swims and catches fish. Needs high-security fences and at least 192 m² of enclosed water, and is happiest with 480 m².",
 	},
 	"tyrannosaurus": {
 		"name": "Tyrannosaurus", "diet": "carnivore", "model": "tyrannosaur",
@@ -147,7 +147,7 @@ const SPECIES := {
 		"mass": 7500, "food": 75, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
 		"health": 480.0, "attack": 80.0, "defence": 0.0,
 		"space": 170, "social": Vector2i(1, 2), "forest": 0.1, "aggression": 0.8, "security": 1,
-		"desc": "The tyrant: the park's greatest draw and its greatest danger. Wants a huge enclosure and high-security fences: it tests ordinary ones every day.",
+		"desc": "The park's greatest draw and its greatest danger. Needs a huge enclosure and high-security fences.",
 	},
 }
 
@@ -177,12 +177,12 @@ const BUILDINGS := {
 	"first_aid": {
 		"name": "First Aid Clinic", "kind": "clinic", "serves": "first_aid", "salaries": 350,
 		"cost": 4000, "upkeep": 200, "size": Vector2i(3, 2), "color": Color(0.2, 0.55, 0.38),
-		"desc": "A paramedic in a buggy treats guests who are taken ill or hurt within about 180 m, and brings serious cases back here; guests close by are helped in on foot. Without help in time, guests think much the worse of the park. Must touch a path.",
+		"desc": "A paramedic in a buggy treats guests who fall ill or are hurt within about 180 m and brings serious cases here. Guests left without help think much worse of the park. Must touch a path.",
 	},
 	"helipad": {
 		"name": "Helipad", "kind": "helipad", "salaries": 400,
 		"cost": 22000, "upkeep": 500, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
-		"desc": "The park's helicopter, with a pilot and a ranger aboard. It flies seriously ill or injured guests to your First Aid Clinic (or to the mainland), reaching anywhere in the park in moments, and between emergencies flies to loose dinosaurs far faster than a jeep: the ranger darts them from the air and it lifts them home. When it stands on its pad you can fly it yourself for a look at the park from above (select it, or walk up and press E); and dart and move dinosaurs or fly guests to the clinic with your own hands (F).",
+		"desc": "The park's helicopter flies seriously ill or injured guests to your First Aid Clinic or the mainland from anywhere in the park. Its ranger darts loose dinosaurs from the air and it lifts them home. On its pad you can fly it yourself (select it, or walk up and press E) and do its work with F.",
 	},
 	"souvenir_shop": {
 		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 40,
@@ -197,7 +197,7 @@ const BUILDINGS := {
 	"restaurant": {
 		"name": "Restaurant", "kind": "shop", "serves": "meal", "price": 60, "also": ["bladder"],
 		"cost": 7000, "upkeep": 1200, "size": Vector2i(3, 2), "color": Color(0.75, 0.25, 0.22),
-		"desc": "A sit-down meal: fills guests up, quenches thirst and rests tired feet. Its restrooms are open to any guest. Must touch a path.",
+		"desc": "A sit-down meal that feeds guests, quenches thirst and rests tired feet. Any guest can use its restrooms. Must touch a path.",
 	},
 	"picnic_area": {
 		"name": "Picnic Area", "kind": "rest", "serves": "rest", "price": 0,
@@ -219,7 +219,7 @@ const BUILDINGS := {
 		# Open to every guest, not just those staying: its restaurant, restrooms and lounge.
 		"also": ["meal", "bladder", "rest"], "meal_price": 60,
 		"cost": 90000, "upkeep": 6000, "salaries": 2000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
-		"desc": "A grand hotel round a pool courtyard: 48 rooms, booked by the party and paid per night, so happy guests stay several days. Any guest can also eat in its restaurant, use its restrooms, rest in the lounge and shelter there from storms. Must touch a path.",
+		"desc": "A grand hotel with 48 rooms round a pool. Parties pay per night, and happy guests stay several days. Any guest can eat, rest, use the restrooms and shelter from storms here. Must touch a path.",
 	},
 	"viewing_platform": {
 		"name": "Viewing Platform", "kind": "viewing",
@@ -230,12 +230,12 @@ const BUILDINGS := {
 		"name": "Viewing Tower", "kind": "tower", "serves": "view",
 		"view": {"range": 70.0, "bonus": 2.5, "height": 10.15, "time": 15.0},
 		"cost": 9000, "upkeep": 240, "size": Vector2i(3, 3), "color": Color(0.35, 0.55, 0.6),
-		"desc": "A lift up to a roofed deck 9 m high: guests see dinosaurs up to 70 m away and enjoy them 2.5 times as much. Must touch a path.",
+		"desc": "Stairs up to a roofed deck 9 m high. Guests see dinosaurs up to 70 m away and enjoy them 2.5 times as much. Must touch a path.",
 	},
 	"viewing_dome": {
 		"name": "Viewing Dome", "kind": "dome",
 		"cost": 15000, "upkeep": 400, "size": Vector2i(3, 3), "color": Color(0.55, 0.7, 0.75),
-		"desc": "A glass dome inside an enclosure, reached by a tunnel from its entrance outside the fence. Placed in two steps: first the entrance, beside a path, then the dome, within 30 tiles of it. Guests see the animals face to face, three times as thrilling. The price includes the entrance.",
+		"desc": "A glass dome inside an enclosure, reached by tunnel from an entrance outside the fence. Place the entrance beside a path first, then the dome within 30 tiles. Guests see the animals face to face, three times as thrilling. The price includes the entrance.",
 	},
 	"dome_entrance": {
 		"name": "Dome Entrance", "kind": "dome_entrance", "serves": "view",
@@ -259,7 +259,7 @@ const BUILDINGS := {
 		"view": {"range": 95.0, "bonus": 2.5, "height": 28.0, "time": 60.0},
 		"balloon": {"parties": 3, "altitude": 28.0},
 		"cost": 14000, "upkeep": 220, "salaries": 500, "size": Vector2i(4, 4), "color": Color(0.8, 0.3, 0.2),
-		"desc": "A hot air balloon that lifts a basket of guests (up to 3 parties, ticket per person) 28 m up and drifts out over the nearest dinosaurs and back: they see animals up to 95 m away, 2.5 times as thrilling. Must touch a path.",
+		"desc": "A hot air balloon lifts up to 3 parties 28 m up and drifts over the nearest dinosaurs. Guests see animals up to 95 m away, 2.5 times as thrilling. Ticket per person. Must touch a path.",
 	},
 	"herbivore_feeder": {
 		"name": "Herbivore Feeder", "kind": "feeder", "diet": "herbivore",
@@ -269,12 +269,12 @@ const BUILDINGS := {
 	"carnivore_feeder": {
 		"name": "Livestock Feeder", "kind": "feeder", "diet": "carnivore",
 		"cost": 2500, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.5, 0.3, 0.25),
-		"desc": "While it is switched on it lets a live goat or pig out four times a day, wherever it stands; in an enclosure it pauses itself when there are enough and starts again when they run low. Hungry meat-eaters hunt them: a goat is 45 kg of meat, a pig 90. Those nothing eats gather in herds, graze, drink from any pond or lake they can walk to, and after a few days breed: switch the feeder off when there are enough.",
+		"desc": "Switched on, it lets out a live goat or pig four times a day for hungry carnivores to hunt. A goat is 45 kg of meat, a pig 90. In an enclosure it pauses when there are enough. Uneaten animals form herds, graze, drink and breed, so switch it off when there are enough.",
 	},
 	"fossil_lab": {
 		"name": "Fossil Lab", "kind": "lab",
 		"cost": 15000, "upkeep": 800, "size": Vector2i(2, 2), "color": Color(0.75, 0.8, 0.85),
-		"desc": "Turns fossils from expeditions into genome progress, and houses the head paleontologist, whose team runs the paleontology studies. More labs decode faster, and up to five make the studies faster.",
+		"desc": "Turns fossils into genome progress and houses the head paleontologist's team, which runs the studies. More labs decode faster, and up to five speed up the studies.",
 	},
 	"hatchery": {
 		"name": "Hatchery", "kind": "hatchery",
@@ -284,7 +284,7 @@ const BUILDINGS := {
 	"rd_workshop": {
 		"name": "R&D Workshop", "kind": "rd", "unique": true,
 		"cost": 18000, "upkeep": 800, "size": Vector2i(3, 2), "color": Color(0.2, 0.5, 0.62),
-		"desc": "A second engineering team: with it two park development projects run at once (Engineering window). One per park.",
+		"desc": "A second engineering team. Two park development projects run at once (Engineering window). One per park.",
 	},
 	"ranger_station": {
 		"name": "Ranger Station", "kind": "ranger", "salaries": 400,
@@ -294,7 +294,7 @@ const BUILDINGS := {
 	"cleaning_hut": {
 		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 160,
 		"cost": 2000, "upkeep": 100, "size": Vector2i(2, 2), "color": Color(0.35, 0.6, 0.85),
-		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner looks after 45 more; beyond that litter builds up and upsets guests. Must touch a path.",
+		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner handles 45 more. Beyond that, litter builds up and upsets guests. Must touch a path.",
 	},
 	"bus_depot": {
 		"name": "Bus Depot", "kind": "bus_depot", "salaries": 120,
@@ -314,19 +314,19 @@ const BUILDINGS := {
 	"landscaping_shed": {
 		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 160,
 		"cost": 2500, "upkeep": 120, "size": Vector2i(2, 2), "color": Color(0.36, 0.56, 0.26),
-		"desc": "Two landscapers mow the grass along the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Needs no path: they walk over open ground.",
+		"desc": "Two landscapers mow the grass along the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Needs no path.",
 	},
 	"guest_office": {
 		"name": "Guest Services Office", "kind": "guest_services", "salaries": 200,
 		"cost": 3000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
-		"desc": "Two staff ask guests about their visit and write the Feedback report: what guests think and where the park loses stars. Without one you only see the rating. Must touch a path.",
+		"desc": "Two staff survey guests and write the Feedback report: what guests think and where the park loses stars. Without one you see only the rating. Must touch a path.",
 	},
 	# The park manager's office (Manager): one per park, paid for by the
 	# investors, and needed before the park can open (BuildTool.opening_problem).
 	"park_hq": {
 		"name": "Park Headquarters", "kind": "hq", "salaries": 500, "unique": true,
 		"cost": 0, "upkeep": 160, "size": Vector2i(3, 3), "color": Color(0.55, 0.3, 0.22),
-		"desc": "The park's offices, paid for by the investors: free. Dave, your park manager, works from here, and the park can't open without it. One per park.",
+		"desc": "The park's offices, free from the investors. Dave, your park manager, works here. The park can't open without it. One per park.",
 	},
 }
 
@@ -385,7 +385,7 @@ const PALEO := {
 	"field_camp": {"name": "Field Camp", "teams": 1, "cost": 13000, "days": 1.9, "needs": ["survey_kestrel"],
 		"desc": "A permanent camp and a third dig team in the field."},
 	"embryo_deinonychus": {"name": "Raptor Embryology", "species": "deinonychus", "cost": 4000, "days": 0.9,
-		"desc": "The park's second species and its first meat-eater: a viable Deinonychus embryo."},
+		"desc": "The park's second species and its first carnivore: a viable Deinonychus embryo."},
 	"embryo_triceratops": {"name": "Ceratopsian Embryology", "species": "triceratops", "cost": 5000, "days": 1.2, "needs": ["embryo_deinonychus"],
 		"desc": "Grow a viable Triceratops embryo from the decoded genome."},
 	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 8000, "days": 1.6, "needs": ["embryo_triceratops"],
@@ -435,7 +435,7 @@ const TECH := {
 		"desc": "Cleaning crews to keep the paths tidy as the crowds grow."},
 	"engineering": {"name": "Engineering", "cost": 5000, "days": 0.3,
 		"unlocks": ["maintenance", "road", "bridge_foot", "bridge_road", "causeway"],
-		"desc": "Mechanics to mend fences and fix broken-down buildings; service roads, bridges and causeways."},
+		"desc": "Mechanics to mend fences and fix broken-down buildings. Also service roads, bridges and causeways."},
 	"catering": {"name": "Catering", "cost": 8000, "days": 0.4, "needs": ["guest_services"],
 		"unlocks": ["restaurant"],
 		"desc": "Sit-down restaurants: a full meal, a drink and a rest in one stop."},
@@ -453,7 +453,7 @@ const TECH := {
 		"desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus."},
 	"transit": {"name": "Transit", "cost": 10000, "days": 0.5, "needs": ["engineering"],
 		"unlocks": ["bus_depot", "bus_stop"],
-		"desc": "A park bus: guests walk only a few hundred metres in a day, so a big park needs one to get them to its far side."},
+		"desc": "A park bus. Guests walk only a few hundred metres a day, so a big park needs one to reach its far side."},
 	"immersion": {"name": "Immersion", "cost": 15000, "days": 0.6, "needs": ["exhibits", "security"],
 		"unlocks": ["viewing_dome", "dome_entrance"],
 		"desc": "A glass viewing dome inside an enclosure, reached by tunnel: the most thrilling way to see the animals."},
@@ -465,7 +465,7 @@ const TECH := {
 		"desc": "First aid clinics with paramedics, for guests who are taken ill or hurt."},
 	"air_rescue": {"name": "Air Rescue", "cost": 15000, "days": 0.5, "needs": ["medical", "engineering"],
 		"unlocks": ["helipad"],
-		"desc": "A helipad and the park's helicopter: guests flown to care in moments, rangers flown to loose dinosaurs, and yours to fly for a view of the park from above."},
+		"desc": "A helipad and the park's helicopter. It flies guests to care and rangers to loose dinosaurs, and you can fly it yourself."},
 }
 
 
@@ -1139,9 +1139,9 @@ func rating_advice() -> Array:
 	var lost := (DINO_HAPPINESS - float(parts["Dinosaurs"])) * 5.0
 	if lost > 0.2:
 		var e := roundi(float(parts["Dinosaurs"]) / DINO_HAPPINESS * 100.0)
-		out.append([lost, "Dinosaurs: the average guest left %d%% thrilled. Excitement builds only while a guest is within 40 m of a dinosaur, faster the closer and the more impressive it is: run paths right along the enclosures and add Viewing Platforms beside them (they double it). One species can only thrill a guest about halfway; each further species they see raises that, up to four." % e])
+		out.append([lost, "Dinosaurs: the average guest left %d%% thrilled. Excitement builds only within 40 m of a dinosaur, faster the closer and more impressive it is. Run paths along the enclosures and add Viewing Platforms (they double it). One species thrills a guest only about halfway. Each further species raises that, up to four." % e])
 		if int(pct.call("hidden_dino")) >= 5:
-			out.append([lost * 0.6, "Dinosaurs: %d%% of guests could hardly see the animals. Trees and hills between a path and an animal hide it: each 2 m of trees on the line of sight takes about a fifth of the view. Keep the cover the animals want at the back of the exhibit and thin it along the path side, put food and water where the path looks in, or build a Viewing Tower, which sees over the treetops." % pct.call("hidden_dino")])
+			out.append([lost * 0.6, "Dinosaurs: %d%% of guests could hardly see the animals. Trees and hills between a path and an animal hide it. Each 2 m of trees in the way takes about a fifth of the view. Keep cover at the back of the exhibit, thin it by the path, put food and water where the path looks in, or build a Viewing Tower, which sees over the treetops." % pct.call("hidden_dino")])
 		if int(pct.call("unhappy_dino")) >= 5:
 			out.append([lost * 0.4, "Dinosaurs: %d%% of guests noticed an animal that looked miserable, and enjoyed it less. Select it to see what it lacks (room, company, trees, water)." % pct.call("unhappy_dino")])
 	lost = (AMENITY_HAPPINESS - float(parts["Amenities"])) * 5.0
@@ -1155,16 +1155,16 @@ func rating_advice() -> Array:
 			if int(pct.call(pair[0])) >= 5:
 				far.append("%s (%d%%)" % [pair[1], pct.call(pair[0])])
 		if not far.is_empty():
-			out.append([lost if wants.is_empty() else lost * 0.5, "Amenities: guests were on their way to these but it was too far, and they suffered before they got there: %s. A guest on foot with needs to see to covers only a few hundred metres in a day, so spread them out: something to eat, drink and sit on, and a restroom, every 60-80 m of path." % ", ".join(far)])
+			out.append([lost if wants.is_empty() else lost * 0.5, "Amenities: these were too far for guests who needed them: %s. A guest covers only a few hundred metres a day. Put food, drink, seats and a restroom every 60-80 m of path." % ", ".join(far)])
 			lost *= 0.5
 			if wants.is_empty():
 				lost = 0.0
 		if lost <= 0.0:
 			pass
 		elif wants.is_empty():
-			out.append([lost, "Amenities: nobody went without, but each thing a guest enjoys adds a little (a meal, a drink, a souvenir, a safari tour, a garden to walk past). Offer more kinds, close to where guests already walk."])
+			out.append([lost, "Amenities: nobody went without, but each thing a guest enjoys adds a little (a meal, a drink, a souvenir, a safari tour, a garden). Offer more kinds, close to where guests already walk."])
 		else:
-			out.append([lost, "Amenities: guests couldn't find %s. Build more, nearer the busy paths; a guest in need walks to the nearest one." % ", ".join(wants)])
+			out.append([lost, "Amenities: guests couldn't find %s. Build more, nearer the busy paths. A guest in need walks to the nearest one." % ", ".join(wants)])
 	lost = (VALUE_HAPPINESS - float(parts["Value"])) * 5.0
 	if lost > 0.2:
 		var pricey: Array[String] = []
@@ -1175,12 +1175,12 @@ func rating_advice() -> Array:
 		if int(pct.call("expensive")) >= 10:
 			text += "%d%% thought the $%d ticket too dear for what they saw. Lower it, or give them more to see. " % [pct.call("expensive"), entrance_fee]
 		elif pricey.is_empty():
-			text += "guests judge the $%d ticket against how exciting the visit was; more excitement (or a lower price) makes it feel a bargain. " % entrance_fee
+			text += "guests judge the $%d ticket against how exciting the visit was. More excitement or a lower price makes it feel a bargain. " % entrance_fee
 		if not pricey.is_empty():
-			text += "Complaints: %s. Prices are set in the Park panel." % "; ".join(pricey)
+			text += "Complaints: %s. Prices are set in the Park panel." % ", ".join(pricey)
 		out.append([lost, text.strip_edges()])
 	if int(pct.call("sent_home")) >= 5:
-		out.append([CLOSED_PENALTY * 5.0 * float(said.get("sent_home", 0.0)), "Value: %d%% of guests were sent home early when the park closed, and felt they had not had their money's worth. Close the park only when staying open would be worse (a dangerous animal loose among the guests), and reopen as soon as it is safe." % pct.call("sent_home")])
+		out.append([CLOSED_PENALTY * 5.0 * float(said.get("sent_home", 0.0)), "Value: %d%% of guests were sent home early when the park closed and felt short-changed. Close the park only for a dangerous animal loose among the guests, and reopen as soon as it is safe." % pct.call("sent_home")])
 	lost = -float(parts["Safety"]) * 5.0
 	if lost > 0.1:
 		var bits: Array[String] = []
@@ -1191,10 +1191,10 @@ func rating_advice() -> Array:
 		if int(pct.call("sick_dino")) > 0:
 			bits.append("%d%% saw a sick dinosaur (rangers treat them)" % pct.call("sick_dino"))
 		if int(pct.call("death")) > 0:
-			bits.append("a guest was killed")
+			bits.append("A guest was killed")
 		if int(pct.call("no_help")) + int(pct.call("no_medic")) > 0:
-			bits.append("%d%% were taken ill, or saw a guest collapse, and no first aid came in time (build a First Aid Clinic within about 180 m of where guests walk; a Helipad's helicopter reaches anywhere)" % (int(pct.call("no_help")) + int(pct.call("no_medic"))))
-		out.append([lost, "Safety: %s." % "; ".join(bits)])
+			bits.append("%d%% were taken ill, or saw a guest collapse, and no first aid came in time (build a First Aid Clinic within about 180 m of where guests walk, or a Helipad, whose helicopter reaches anywhere)" % (int(pct.call("no_help")) + int(pct.call("no_medic"))))
+		out.append([lost, "Safety: %s." % ". ".join(bits)])
 	lost = -float(parts["Weather"]) * 5.0
 	if lost > 0.1:
 		out.append([lost, "Weather: %d%% got soaked in a storm. Guests within about 20 m of a Storm Shelter, Restaurant or Resort stay dry." % pct.call("storm")])
@@ -1203,7 +1203,7 @@ func rating_advice() -> Array:
 		out.append([lost, "Crowding: there are %.1f guests per path tile right now, and guests mind above %.1f. Lay more paths, or widen the busy ones." % [crowding, CROWD_START]])
 	lost = -float(parts["Cleanliness"]) * 5.0
 	if lost > 0.1:
-		out.append([lost, "Cleanliness: %d%% complained about litter. Litter only builds up when there are too few cleaners for the number of guests: hire any cleaners laid off (Staff window), or build another Cleaning Hut." % pct.call("dirty")])
+		out.append([lost, "Cleanliness: %d%% complained about litter. Litter builds up only when there are too few cleaners for the guests. Rehire any cleaners laid off (Staff window) or build another Cleaning Hut." % pct.call("dirty")])
 	lost = -float(parts.get("Scenery", 0.0)) * 5.0
 	if lost > 0.1:
 		var bits: Array[String] = []
@@ -1213,13 +1213,13 @@ func rating_advice() -> Array:
 			bits.append("%d%% thought the gardens looked neglected" % pct.call("neglected_garden"))
 		var fix := "Build a Landscaping Shed: its landscapers mow beside the paths and tend gardens within 80 m of it. Where they can't keep up, build another (or employ more in the Staff window)."
 		if int(pct.call("wild_pests")) > 0:
-			var pests := "%d%% were bothered by goats and pigs crowding round them. A few near the paths please guests; herds do not. Thin them from the helicopter (G arms its gun), have rangers catch them for the meat-eaters (select one), and switch off Livestock Feeders that stand outside an enclosure." % pct.call("wild_pests")
+			var pests := "%d%% were bothered by goats and pigs crowding round them. A few near the paths please guests. Herds do not. Thin them from the helicopter (G arms its gun), have rangers catch them for the carnivores (select one), and switch off Livestock Feeders that stand outside an enclosure." % pct.call("wild_pests")
 			if bits.is_empty():
 				bits.append(pests.trim_suffix("."))
 				fix = ""
 			else:
 				fix += " Also, " + pests
-		out.append([lost, ("Scenery: %s. %s" % ["; ".join(bits) if not bits.is_empty() else "grass grows back over about four days", fix]).strip_edges()])
+		out.append([lost, ("Scenery: %s. %s" % [" and ".join(bits) if not bits.is_empty() else "grass grows back over about four days", fix]).strip_edges()])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
 	return out
 

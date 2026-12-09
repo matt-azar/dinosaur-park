@@ -367,7 +367,7 @@ func goal_line() -> String:
 	var hold := float(def.get("hold", 0.0))
 	if parts.is_empty() and hold > 0.0:
 		parts.append("Hold on: %d s" % ceili(hold - hold_t))
-	return "%s: %s  (day %d of %d)" % [def["title"], "; ".join(parts) if not parts.is_empty() else def["goal"], mini(Game.day, int(def["days"])), int(def["days"])]
+	return "%s: %s  (day %d of %d)" % [def["title"], ", ".join(parts) if not parts.is_empty() else def["goal"], mini(Game.day, int(def["days"])), int(def["days"])]
 
 
 ## Lines for the Goals window: [text, done].
@@ -391,7 +391,7 @@ func progress_lines() -> Array:
 	for c: Array in def.get("lose", []):
 		fails.append(_lose_text(c))
 	if not fails.is_empty():
-		out.append(["  Fails if: %s" % "; ".join(fails), false])
+		out.append(["  Fails if: %s" % " or ".join(fails), false])
 	out.append(["", false])
 	out.append([String(def["brief"]), false])
 	return out

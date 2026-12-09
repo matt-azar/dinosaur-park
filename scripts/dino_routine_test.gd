@@ -210,7 +210,7 @@ func _check_swimming() -> void:
 	print("SPINOTEST water cells %d to %d, comfort %.2f to %.2f, swam %s, fished %s" % [small, habitat.parent.size(), poor, better, swam, fished])
 
 
-## Livestock Feeders let goats and pigs out, only hungry meat-eaters hunt them,
+## Livestock Feeders let goats and pigs out, only hungry carnivores hunt them,
 ## a meal is counted in kilograms and a Spinosaurus takes half its food as fish.
 func _check_goats() -> void:
 	var stock := Game.livestock
@@ -253,10 +253,10 @@ func _check_goats() -> void:
 	stock._acc = 2.0
 	stock._step(0.0)
 	_check(stock.animals.size() == 6 and stock.next_release(feeder) > 0.0, "switched on it lets one out with five already about (%d)" % stock.animals.size())
-	# No meat-eater to feed: it lets them out all the same.
+	# No carnivore to feed: it lets them out all the same.
 	allo.carried = true
 	spino.carried = true
-	_check(stock._release_cell(feeder) != ParkMap.NO_CELL, "and with no meat-eater in the enclosure")
+	_check(stock._release_cell(feeder) != ParkMap.NO_CELL, "and with no carnivore in the enclosure")
 	allo.carried = false
 	var kinds := {}
 	for i in 60:
@@ -743,7 +743,7 @@ func _check_needs(feeder: Building, ground: Vector2i) -> void:
 
 ## Wild goats and pigs (Matt, 2026-12-09): counted only near a guest, a few
 ## please him and a herd bothers him; the day's shooting comes off the
-## restaurants' upkeep; rangers catch one and let it out with the meat-eaters,
+## restaurants' upkeep; rangers catch one and let it out with the carnivores,
 ## and fetch one by themselves for an exhibit that has run out.
 func _check_wild(feeder: Building, ground: Vector2i) -> void:
 	var stock := Game.livestock
@@ -784,7 +784,7 @@ func _check_wild(feeder: Building, ground: Vector2i) -> void:
 			jeep = v
 			break
 	var to := stock.best_exhibit()
-	_check(jeep != null and to >= 0, "the demo park has rangers and a meat-eaters' exhibit")
+	_check(jeep != null and to >= 0, "the demo park has rangers and a carnivores' exhibit")
 	if jeep == null or to < 0:
 		return
 	var who := goat.number
@@ -809,7 +809,7 @@ func _check_wild(feeder: Building, ground: Vector2i) -> void:
 		if a.number == who:
 			again = a
 	_check(staff.caught == before + 1 and again != null and again.region == to and not stock.is_wild(again) and jeep.caught.is_empty(),
-		"they catch it and let it out with the meat-eaters (%.0f s, %s)" % [took, map.exhibit_name(to) if again != null else "lost"])
+		"they catch it and let it out with the carnivores (%.0f s, %s)" % [took, map.exhibit_name(to) if again != null else "lost"])
 	# An exhibit with none left: they fetch the other wild one unasked.
 	for a in stock.animals.duplicate():
 		if not stock.is_wild(a):
@@ -819,7 +819,7 @@ func _check_wild(feeder: Building, ground: Vector2i) -> void:
 	for j in staff._ranger_jobs():
 		if j["type"] == "catch" and j["target"] == far and not j.has("manual"):
 			unasked = true
-	_check(unasked, "and go for a wild one unasked when a meat-eaters' exhibit has run out")
+	_check(unasked, "and go for a wild one unasked when a carnivores' exhibit has run out")
 	# A dinosaur to dart calls a jeep off its catch.
 	var catch_job := {}
 	for j in staff._ranger_jobs():

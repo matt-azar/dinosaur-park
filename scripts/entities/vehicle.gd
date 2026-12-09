@@ -569,7 +569,7 @@ func _process_ranger(dt: float) -> void:
 			_process_catch(dt)
 
 
-## Wild livestock for the meat-eaters: drives out to a goat or pig living
+## Wild livestock for the carnivores: drives out to a goat or pig living
 ## outside any exhibit, takes it aboard and lets it out in the exhibit the
 ## job names. Free: the animal costs nothing and neither does the trip.
 func _process_catch(dt: float) -> void:

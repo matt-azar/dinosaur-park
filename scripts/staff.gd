@@ -43,9 +43,9 @@ const ROLE_NOTES := {
 	"tour": "A Safari Tour Station without its driver closes.",
 	"bus_depot": "Without a driver the park bus doesn't run.",
 	"cleaning": "Each cleaner keeps the paths clean for 45 more guests.",
-	"landscaping": "Landscapers mow the grass along the paths and tend the gardens within 80 m of their shed. They walk over open ground, so the shed needs no path.",
+	"landscaping": "Landscapers mow the grass along the paths and tend the gardens within 80 m of their shed. The shed needs no path.",
 	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
-	"hq": "Dave reviews the park every few hours and advises you (Manager window). He has been with the park from the start; his salary is paid from the Park Headquarters.",
+	"hq": "Dave reviews the park every few hours and advises you (Manager window). His salary is paid from the Park Headquarters.",
 	"lab": "Paula advises on digs and hatching (Paleontology window) and runs the paleontology studies once there is a Fossil Lab, where her salary is paid.",
 }
 ## Litter: guests use the bins, and the bins cope, as long as there are enough
@@ -445,7 +445,7 @@ func request_treat(d: Dinosaur) -> bool:
 	return true
 
 
-## Sends rangers for a wild goat or pig, to let it out in the meat-eaters'
+## Sends rangers for a wild goat or pig, to let it out in the carnivores'
 ## exhibit that most needs one. False if there are no rangers or no such exhibit.
 func request_catch(a: Stock) -> bool:
 	var stock := Game.livestock
@@ -466,7 +466,7 @@ func catching(a: Stock) -> bool:
 	return false
 
 
-## Wild livestock for the meat-eaters (Matt, 2026-12-09): the ones the player
+## Wild livestock for the carnivores (Matt, 2026-12-09): the ones the player
 ## pointed out, and one for each of their exhibits that has run low.
 func _catch_jobs(jobs: Array[Dictionary]) -> void:
 	var stock := Game.livestock

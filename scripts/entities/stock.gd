@@ -134,7 +134,7 @@ func size() -> float:
 	return lerpf(YOUNG_SIZE, 1.0, growth)
 
 
-## Kilograms a meat-eater gets from it at its present size.
+## Kilograms a carnivore gets from it at its present size.
 func full_meat() -> float:
 	return float(data["meat"]) * lerpf(0.2, 1.0, growth)
 

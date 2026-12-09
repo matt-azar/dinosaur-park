@@ -38,7 +38,7 @@ const STAGES: Array[Array] = [
 ## Our own tips and facts (nothing quoted from anywhere).
 const TIPS: Array[Array] = [
 	["Tip", "Guests walk only a few hundred metres in a day. Keep food, drinks and restrooms close to the exhibits."],
-	["Tip", "The biggest meat-eaters break ordinary fence. Give them high-security fence before they hatch."],
+	["Tip", "The biggest carnivores break ordinary fence. Give them high-security fence before they hatch."],
 	["Tip", "Dinosaurs drink only from water inside their own enclosure. The Dig Pond tool makes some."],
 	["Tip", "One species thrills a guest only so far. A second and a third fill the rest."],
 	["Tip", "A Bus Depot and a few stops carry guests to the far end of a big island."],

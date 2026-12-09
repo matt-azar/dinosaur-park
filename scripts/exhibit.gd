@@ -135,10 +135,10 @@ func cause(key: String) -> String:
 		"visibility":
 			if front == 0 and viewing == 0:
 				return "No guest path comes within sight of the animals. Run a path along the fence where they spend their time."
-			return "Guests %s only about %d%% of what there is to see: trees and ground are in the way. Keep the cover at the back and thin it between the path and where they feed and drink, or build a Viewing Tower: it sees over the treetops." % [
+			return "Guests %s only about %d%% of what there is to see: trees and ground are in the way. Keep the cover at the back and thin it between the path and where they feed and drink, or build a Viewing Tower, which sees over the treetops." % [
 				"see" if watched else "would see", roundi(visibility * 100.0)]
 		"showing":
-			return "Guests mostly see them dozing or standing about. A feeder and water near the path side bring the hunting, feeding and wading into view; a herd does more than one animal; a miserable animal shows worst of all."
+			return "Guests mostly see them dozing or standing about. A feeder and water near the path bring hunting, feeding and wading into view. A herd shows more than one animal. A miserable animal shows worst."
 	return "Only %d path tile%s and %d viewing building%s have a view in. More path along the fence, or a Viewing Platform, lets more guests watch at once." % [
 		front, "" if front == 1 else "s", viewing, "" if viewing == 1 else "s"]
 

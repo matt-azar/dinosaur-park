@@ -141,7 +141,7 @@ func title_of(a: Dictionary) -> String:
 
 func text_of(a: Dictionary) -> String:
 	if a.get("secret", false) and not has(a["id"]):
-		return "A secret. It is there to be earned; how is for you to find out."
+		return "A secret. Find out how to earn it."
 	return String(a["text"])
 
 

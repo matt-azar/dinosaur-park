@@ -1,7 +1,7 @@
 class_name Livestock
 extends Node
 ## The park's livestock (`Game.livestock`): goats and pigs (`Stock`), live
-## prey for the meat-eaters. Every Livestock Feeder that is switched on
+## prey for the carnivores. Every Livestock Feeder that is switched on
 ## (`Building.feeder_on`, the player's switch) lets one out every
 ## `RELEASE_DAYS`, a goat or a pig with equal chance, wherever it stands: in an
 ## exhibit they are hunted, outside one they wander the park in herds. Nothing
@@ -117,7 +117,7 @@ static func _opens_into(b: Building, r: int) -> bool:
 	return false
 
 
-## Kilograms of meat a day the meat-eaters living in region `r` need from the
+## Kilograms of meat a day the carnivores living in region `r` need from the
 ## feeders (a Spinosaurus catches the other half of its food itself).
 static func demand(r: int) -> float:
 	var kg := 0.0
@@ -161,7 +161,7 @@ func in_region(r: int) -> int:
 
 ## The numbers a feeder that opens into an exhibit keeps it between:
 ## (starts again at, pauses at); zero for one that stands in the open. Enough
-## is `STOCK_DAYS` days of meat for the meat-eaters living there, at least
+## is `STOCK_DAYS` days of meat for the carnivores living there, at least
 ## `STOCK_LEAST` animals, and never more than the exhibit's grass can feed.
 func limits(b: Building, c := Vector2i(-9, -9)) -> Vector2i:
 	if c == Vector2i(-9, -9):
@@ -220,7 +220,7 @@ func wild_nearest(p: Vector3) -> Stock:
 	return best
 
 
-## Exhibits with a meat-eater living in them: region -> true.
+## Exhibits with a carnivore living in them: region -> true.
 func hunters_exhibits() -> Dictionary:
 	var out := {}
 	for d in Game.dinosaurs:
@@ -231,7 +231,7 @@ func hunters_exhibits() -> Dictionary:
 	return out
 
 
-## Meat-eaters' exhibits that have run low on livestock (at or under the
+## Carnivores' exhibits that have run low on livestock (at or under the
 ## number at which their feeders start again).
 func needy() -> Array[int]:
 	var out: Array[int] = []
@@ -241,7 +241,7 @@ func needy() -> Array[int]:
 	return out
 
 
-## The meat-eaters' exhibit that could best do with another animal (-1: none).
+## The carnivores' exhibit that could best do with another animal (-1: none).
 func best_exhibit() -> int:
 	var best := -1
 	var best_s := INF
@@ -405,7 +405,7 @@ func _step(dt: float) -> void:
 
 
 ## Where `b` lets an animal out: a walkable cell beside it, in an exhibit with
-## a living meat-eater if it opens into one, else any. NO_CELL if it is walled in.
+## a living carnivore if it opens into one, else any. NO_CELL if it is walled in.
 func _release_cell(b: Building) -> Vector2i:
 	var map := Game.map
 	var wanted := {}

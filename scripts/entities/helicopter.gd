@@ -619,7 +619,7 @@ func toggle_gun() -> bool:
 	if pilot == null or on_call():
 		return false
 	gun_on = not gun_on
-	var live := "Gun's live, boss. Left mouse fires where you are looking; goats and pigs only, mind."
+	var live := "Gun's live, boss. Left mouse fires where you are looking. Goats and pigs only, mind."
 	if Game.titan != null and Game.titan.active():
 		live = "Gun's live, boss. Left mouse fires where you are looking. Keep it on %s: it will take a lot of lead." % Titan.NAME
 	pilot.say("Pilot", live if gun_on else "Gun's safe.")

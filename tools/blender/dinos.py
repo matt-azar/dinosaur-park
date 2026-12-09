@@ -1172,7 +1172,7 @@ def sauropod():
 # --- Tyrannosaur and spinosaur ---------------------------------------------------
 
 def _hunter_head(m, skull, jaw_rows, eye_z, eye_r, brow, n_teeth, tooth, tooth_z, up=0.08, straight=False):
-    """The parts every big meat-eater's head shares: the lower jaw fitted
+    """The parts every big carnivore's head shares: the lower jaw fitted
     under the skull, tongue, eyes, nostrils, a hollow in front of each eye
     and rows of teeth. Returns lip(z) and the eye's height."""
     jaw, lip = jaw_under(skull, jaw_rows, k=0.93, up=up)

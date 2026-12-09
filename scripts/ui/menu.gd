@@ -374,7 +374,7 @@ func _build_graphics_tab() -> void:
 		if i < Settings.CUSTOM:
 			Settings.apply_preset(i)
 			_build_graphics_tab.call_deferred())
-	_heading(col, "Medium is the default and should run smoothly on integrated graphics. Ultra is the most your hardware may manage; if the game stutters, step down. F3 shows the frame rate.")
+	_heading(col, "Medium is the default and should run smoothly on integrated graphics. Ultra is the most your hardware may manage. If the game stutters, step down. F3 shows the frame rate.")
 	var set_and_refresh := func(key: String, value: Variant) -> void:
 		Settings.set_value(key, value)
 		_build_graphics_tab.call_deferred()
@@ -405,7 +405,7 @@ func _build_audio_tab(col: VBoxContainer) -> void:
 	_slider(col, "Voices (guests, staff, the manager)", "vol_speech", "Speech")
 	_option(col, "Advisers speak their advice", ["Off", "On"], 1 if Settings.manager_voice else 0, func(i: int) -> void: Settings.set_value("manager_voice", i == 1))
 	_option(col, "Guests remark as you walk past", ["Off", "On"], 1 if Settings.guest_remarks else 0, func(i: int) -> void: Settings.set_value("guest_remarks", i == 1))
-	_heading(col, "Every sound in the game is synthesised for it, and the voices are generated once by a text-to-speech model and shipped as clips. Calls and engines are heard near the camera; walking (Tab) brings the ambience closer.")
+	_heading(col, "Every sound is synthesised for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (Tab) brings the ambience closer.")
 
 
 ## A 0-100% slider for a volume setting; letting go plays a sample on `bus`.
@@ -450,10 +450,10 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.   N: park manager's advice.",
 		"Tool hotkeys: %s." % BuildTool.hotkey_help(),
 		"Tab: walk the park yourself (third person, then first person, then back).",
-		"Walking: WASD to move, R to switch between walking and running (Shift runs while held), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. Walk into water to wade, and swim where it is too deep to stand. Hold Alt to free the mouse and click advice, buttons and windows (the same when driving, flying and indoors); let go to look round again. A chat cheers a guest up for the day and spurs staff on for a while.",
-		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out; the driver goes on with the job.",
-		("Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, %s: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out; the pilot flies it home. The pilot points out calls as they come in: do them yourself, or press H and the pilot flies that one. G arms and disarms its gun (off until you arm it): hold the left mouse button to fire where you are looking, and in your own view (Tab) the cross in the middle of the screen is the sight. It kills goats and pigs only, for when the herds get out of hand." % ("C" if OS.has_feature("web") else "C or Ctrl")),
-		"Doing the job yourself (F, when the prompt offers it): from the helicopter dart a dinosaur below, hover low over a sleeping one to sling it and set it down elsewhere, land by a guest who has collapsed to take him aboard and land by a First Aid Clinic to hand him over. Ranger jeep: dart, treat, load and let out dinosaurs. Maintenance truck: mend fences and fix buildings. Bus: stop at a Bus Stop and the doors open by themselves for anyone getting off or on there (passengers get off only at the stop they are riding to; the prompt says where that is and when the doors are shut again), or stop beside a path anywhere and press F to let everyone off to walk. Safari jeep: take guests aboard and let them off at its station. Paramedic's buggy: treat a guest or drive him to the clinic. Each costs what the crew's work costs.",
+		"Walking: WASD to move, R to switch between walking and running (hold Shift to run), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. Walk into water to wade, and swim where it is too deep to stand. Hold Alt to free the mouse and click advice, buttons and windows (the same when driving, flying and indoors). Let go to look round again. A chat cheers a guest up for the day and spurs staff on for a while.",
+		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out. The driver goes on with the job.",
+		("Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, %s: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out. The pilot flies it home. The pilot points out calls as they come in. Do them yourself, or press H and the pilot flies that one. G arms and disarms the gun. Hold the left mouse button to fire where you are looking. In your own view (Tab) the cross in the middle of the screen is the sight. It kills goats and pigs only." % ("C" if OS.has_feature("web") else "C or Ctrl")),
+		"Doing the job yourself (F, when the prompt offers it): from the helicopter dart a dinosaur below, hover low over a sleeping one to sling it and set it down elsewhere, land by a guest who has collapsed to take him aboard and land by a First Aid Clinic to hand him over. Ranger jeep: dart, treat, load and let out dinosaurs. Maintenance truck: mend fences and fix buildings. Bus: stop at a Bus Stop and the doors open by themselves for anyone getting off or on there (passengers get off only at the stop they are riding to, and the prompt says where that is and when the doors are shut again), or stop beside a path anywhere and press F to let everyone off to walk. Safari jeep: take guests aboard and let them off at its station. Paramedic's buggy: treat a guest or drive him to the clinic. Each costs what the crew's work costs.",
 	]:
 		var l := Label.new()
 		l.text = line

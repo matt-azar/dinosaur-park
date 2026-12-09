@@ -1368,7 +1368,7 @@ func _refresh_preview() -> void:
 	if _hover_valid:
 		match tool:
 			"select":
-				hint = "Click a dinosaur, guest, vehicle or building to inspect it; double-click to follow. Drag to pan, Ctrl + drag to turn and tilt. Pick a build tool below, then right-click to use it."
+				hint = "Click a dinosaur, guest, vehicle or building to inspect it. Double-click to follow. Drag to pan, Ctrl + drag to turn and tilt. Pick a build tool below, then right-click to use it."
 			"pond":
 				_brush_preview(mb, Color(0.3, 0.6, 1.0, 0.45))
 				hint = "Dig a pond: hold the right button. Dinosaurs drink from water inside their enclosure. $%d per step. Mouse wheel: size." % brush_cost()
@@ -1414,7 +1414,7 @@ func _refresh_preview() -> void:
 				else:
 					_cell_quad(mb, _hover_cell, OK_COL if not map.is_water(_hover_cell) else BAD_COL)
 					if bridge_kind() == ParkMap.BRIDGE_FOOT:
-						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of stairs on each side). $%d per cell. Guests walk over it; dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_STAIRS, bridge_cost(1)]
+						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of stairs on each side). $%d per cell. Guests walk over it. Dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_STAIRS, bridge_cost(1)]
 					else:
 						hint = "Road bridge: right-drag in a straight line from one bank, across the water, to the other. It is as wide as a road, three tiles and two lanes. $%d per cell of deck." % bridge_cost(1)
 			"causeway":
@@ -1448,9 +1448,9 @@ func _refresh_preview() -> void:
 					for c: Vector2i in span["pave"]:
 						_cell_quad(mb, c, OK_COL)
 				if tool == "road":
-					hint = "Road: right-drag to lay a two-lane road in whole pieces three tiles wide; traffic keeps to the right. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added). $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
+					hint = "Road: right-drag to lay a two-lane road in pieces three tiles wide. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added). $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
 				elif tool == "track":
-					hint = "Tour track, two tiles wide: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added); dragged across water it builds a timber bridge ($%d per tile of deck). $%d per tile" % [Game.COST_TRACK_BRIDGE, each]
+					hint = "Tour track, two tiles wide: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). Dragged across water it builds a timber bridge ($%d per tile of deck). $%d per tile" % [Game.COST_TRACK_BRIDGE, each]
 				else:
 					hint = "Path, %d wide: right-drag to lay it. Dragged across water it builds a footbridge, and across a road an arched one over the traffic ($%d per tile of bridge). Mouse wheel: width, 1 to %d (Ctrl + wheel zooms). $%d per tile" % [path_width, Game.COST_FOOTBRIDGE, PATH_WIDTH_MAX, each]
 				if _dragging:
