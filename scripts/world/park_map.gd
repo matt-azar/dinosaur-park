@@ -109,6 +109,8 @@ var graph_version := 0
 var region := PackedInt32Array()
 var region_cells := {}    # region id -> PackedInt32Array of cell indices
 var region_public := {}   # region id -> bool (reachable from the visitor paths)
+var sea := PackedByteArray()   # 1 = water joined to the map's edge
+var fresh_shore := {}     # region id -> the shore cells beside water that is not sea
 var region_shore := {}    # region id -> PackedInt32Array of cells next to water
 var region_weak := {}
 ## The biggest region: the open land outside the enclosures.
@@ -2591,6 +2593,71 @@ func ensure_regions() -> void:
 		region_shore[rid] = shore
 		if weak:
 			region_weak[rid] = true
+	_mark_sea(nn)
+
+
+## The sea is the water joined to the map's edge. `fresh_shore` keeps the banks
+## of each region that lie beside water that is not sea (lakes, dug ponds).
+func _mark_sea(nn: int) -> void:
+	sea.resize(nn)
+	sea.fill(0)
+	var queue := PackedInt32Array()
+	queue.resize(nn)
+	var tail := 0
+	for k in n:
+		for i: int in [k, (n - 1) * n + k, k * n, k * n + n - 1]:
+			if water[i] == 1 and sea[i] == 0:
+				sea[i] = 1
+				queue[tail] = i
+				tail += 1
+	var head := 0
+	while head < tail:
+		var i := queue[head]
+		head += 1
+		var x := i % n
+		if x > 0 and water[i - 1] == 1 and sea[i - 1] == 0:
+			sea[i - 1] = 1
+			queue[tail] = i - 1
+			tail += 1
+		if x < n - 1 and water[i + 1] == 1 and sea[i + 1] == 0:
+			sea[i + 1] = 1
+			queue[tail] = i + 1
+			tail += 1
+		if i >= n and water[i - n] == 1 and sea[i - n] == 0:
+			sea[i - n] = 1
+			queue[tail] = i - n
+			tail += 1
+		if i < nn - n and water[i + n] == 1 and sea[i + n] == 0:
+			sea[i + n] = 1
+			queue[tail] = i + n
+			tail += 1
+	fresh_shore.clear()
+	for rid: int in region_shore:
+		var fresh := PackedInt32Array()
+		for i: int in region_shore[rid]:
+			if is_fresh(cell_of(i + 1)) or is_fresh(cell_of(i - 1)) or is_fresh(cell_of(i + n)) or is_fresh(cell_of(i - n)):
+				fresh.append(i)
+		fresh_shore[rid] = fresh
+
+
+## Water an animal can drink: any in a park, only water that is not sea in a
+## nature reserve (Matt, 2026-12-10).
+func is_fresh(c: Vector2i) -> bool:
+	if not in_bounds(c):
+		return false
+	var i := idx_v(c)
+	return water[i] == 1 and sea[i] == 0
+
+
+func is_sea(c: Vector2i) -> bool:
+	return in_bounds(c) and sea[idx_v(c)] == 1
+
+
+## The banks of region `r` where its animals can drink.
+func drink_shore(r: int) -> PackedInt32Array:
+	if Game.reserve:
+		return fresh_shore.get(r, PackedInt32Array())
+	return region_shore.get(r, PackedInt32Array())
 
 
 func _visitor_reachable() -> Dictionary:

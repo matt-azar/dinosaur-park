@@ -84,6 +84,7 @@ var _carrion_t := 0.0
 var health := 1.0
 var meat := 45.0
 var cause := ""               # what killed it
+var by_hand := false          # released by hand in a nature reserve (not saved)
 var herd := 1                 # itself and those of its herd nearby
 var life := 12.0              # days in the park it will live (saved)
 var band := 0                 # the herd it belongs to (0: none yet; `Livestock._band`)
@@ -592,7 +593,8 @@ func _by_water(c: Vector2i) -> bool:
 	var map := Game.map
 	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var q := c + d
-		if map.in_bounds(q) and map.water[map.idx_v(q)] != 0 and map.bridge[map.idx_v(q)] == 0:
+		if map.in_bounds(q) and map.water[map.idx_v(q)] != 0 and map.bridge[map.idx_v(q)] == 0 \
+				and not (Game.reserve and map.sea[map.idx_v(q)] == 1):
 			return true
 	return false
 
@@ -602,7 +604,7 @@ func _by_water(c: Vector2i) -> bool:
 ## again in a while.
 func _find_water() -> void:
 	var map := Game.map
-	var shore: PackedInt32Array = map.region_shore.get(region, PackedInt32Array())
+	var shore: PackedInt32Array = map.drink_shore(region)
 	var best := -1
 	var best_d := WATER_REACH * WATER_REACH
 	for i in shore:

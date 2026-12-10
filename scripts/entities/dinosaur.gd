@@ -1046,13 +1046,13 @@ func has_water() -> bool:
 	if _in_water():
 		return true
 	var r := Game.map.region_of(cell())
-	return r >= 0 and not (Game.map.region_shore.get(r, PackedInt32Array()) as PackedInt32Array).is_empty()
+	return r >= 0 and not Game.map.drink_shore(r).is_empty()
 
 
 func _go_drink(near := ParkMap.NO_CELL) -> bool:
 	var map := Game.map
 	var r := map.region_of(cell())
-	var shore: PackedInt32Array = map.region_shore.get(r, PackedInt32Array())
+	var shore: PackedInt32Array = map.drink_shore(r)
 	if shore.is_empty():
 		return false
 	# Drinking neighbours occupy a little shoreline. A herd can gather at
@@ -1520,7 +1520,8 @@ func _drinking_edge() -> Vector2i:
 	var here := cell()
 	for dir in ParkMap.DIRS4:
 		var water := here + dir
-		if Game.map.is_water(water) and Game.map.fence_between(here, water) <= 0.0:
+		if Game.map.is_water(water) and Game.map.fence_between(here, water) <= 0.0 \
+				and not (Game.reserve and Game.map.is_sea(water)):
 			return water
 	return ParkMap.NO_CELL
 

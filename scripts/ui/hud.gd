@@ -491,6 +491,10 @@ func _reserve_categories() -> Array:
 			hunters.append(entry)
 		else:
 			plants.append(entry)
+	for kind in Livestock.KINDS:
+		var k: Dictionary = Stock.KINDS[kind]
+		plants.append([k["name"], "stock", kind, 0, "Right-click on dry ground to release a grown %s. They are released male and female in turn. They graze, drink, form herds and breed, and carnivores hunt them. Lives about %d days." % [
+			String(k["name"]).to_lower(), (int(k["life"][0]) + int(k["life"][1])) / 2]])
 	var feeder: Dictionary = Game.BUILDINGS["carnivore_feeder"]
 	hunters.append([feeder["name"], "building", "carnivore_feeder", 0, "Switched on, it lets out a live goat or pig four times a day. They form herds, graze, drink and breed, and carnivores hunt them. Switch it off when there are enough."])
 	return [
@@ -1473,7 +1477,7 @@ func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 func _fill_stock(body: VBoxContainer, a: Stock) -> void:
 	_info_title.text = a.display_name
 	var stock := Game.livestock
-	_text(body, "%s. %s." % [a.title(), "Born in the park" if a.born else "Let out by a Livestock Feeder"], DIM)
+	_text(body, "%s. %s." % [a.title(), "Born in the park" if a.born else ("Released by hand" if a.by_hand or (Game.reserve and a.feeder == null) else "Let out by a Livestock Feeder")], DIM)
 	_text(body, a.state_name(), BAD if a.dead else Color.WHITE)
 	if a.dead:
 		_text(body, "It was %s." % a.cause, DIM)
@@ -1872,9 +1876,11 @@ func _fill_reserve(body: VBoxContainer) -> void:
 	for cause: String in w.died_today:
 		died += int(w.died_today[cause])
 		causes.append("%d %s" % [int(w.died_today[cause]), cause])
-	_text(body, "Today: %d hatched, %d died%s. %d eggs in %d nests." % [w.born_today, died, " (%s)" % ", ".join(causes) if died > 0 else "", w.eggs(), w.nests.size()], DIM)
+	_text(body, "Today: %d born, %d died%s. %d eggs in %d nests." % [w.born_today, died, " (%s)" % ", ".join(causes) if died > 0 else "", w.eggs(), w.nests.size()], DIM)
 	if w.full():
 		_text(body, "The island is full: no more eggs are laid until numbers fall.", WARN)
+	if not w.has_fresh_water():
+		_text(body, "No fresh water on the island. Animals cannot drink from the sea. Dig a pond.", WARN)
 	var grid := GridContainer.new()
 	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 16)
@@ -1908,13 +1914,40 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		for v: int in [m, f, young, w.eggs(sp), herds]:
 			var l := _label(grid, str(v) if m + f + young + w.eggs(sp) > 0 else "-")
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	for kind in Livestock.KINDS:
+		var m := 0
+		var f := 0
+		var young := 0
+		var herds := {}
+		for a in Game.livestock.animals:
+			if a.dead or a.kind != kind:
+				continue
+			herds[Vector2i(a.region, a.band)] = true
+			if not a.adult():
+				young += 1
+			elif a.male:
+				m += 1
+			else:
+				f += 1
+		var name_l := _button(grid, String(Stock.KINDS[kind]["plural"]).capitalize(), func() -> void: _next_stock(kind), "Click to follow one. Click again for the next.")
+		name_l.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		name_l.flat = true
+		if m + f + young == 0:
+			name_l.modulate = DIM
+			name_l.disabled = true
+		for v: int in [m, f, young, -1, herds.size()]:
+			var l := _label(grid, str(v) if v >= 0 and m + f + young > 0 else "-")
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	if w.history.size() >= 2:
 		_text(body, "")
+		var g0 := Graph.new()
+		g0.setup(w.history, [["goat", "Goats", ACCENT, "%d"], ["pig", "Pigs", WARN, "%d"]])
+		body.add_child(g0)
 		var g := Graph.new()
 		g.setup(w.history, [["herbivores", "Herbivores", GOOD, "%d"], ["carnivores", "Carnivores", BAD, "%d"]])
 		body.add_child(g)
 		var g2 := Graph.new()
-		g2.setup(w.history, [["born", "Hatched in the day", ACCENT, "%d"], ["died", "Died", DIM, "%d"]])
+		g2.setup(w.history, [["born", "Born in the day", ACCENT, "%d"], ["died", "Died", DIM, "%d"]])
 		body.add_child(g2)
 	else:
 		_text(body, "The graphs start after two days.", DIM)
@@ -1927,6 +1960,25 @@ func _fill_reserve(body: VBoxContainer) -> void:
 
 
 ## Selects and follows the next living animal of a species (the Reserve window).
+func _next_stock(kind: String) -> void:
+	var after := -1
+	if Game.selected is Stock and is_instance_valid(Game.selected) and (Game.selected as Stock).kind == kind:
+		after = (Game.selected as Stock).number
+	var first: Stock = null
+	var next: Stock = null
+	for a in Game.livestock.animals:
+		if a.dead or a.kind != kind:
+			continue
+		if first == null or a.number < first.number:
+			first = a
+		if a.number > after and (next == null or a.number < next.number):
+			next = a
+	var pick := next if next != null else first
+	if pick != null:
+		Game.select(pick)
+		Game.follow_requested.emit(pick)
+
+
 func _next_of(sp: String) -> void:
 	var after := -1
 	if Game.selected is Dinosaur and is_instance_valid(Game.selected) and (Game.selected as Dinosaur).species == sp:

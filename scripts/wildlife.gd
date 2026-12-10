@@ -212,6 +212,14 @@ func _near_cell(c: Vector2i, reach: int) -> Vector2i:
 	return c
 
 
+## Whether any bank of the island lies beside water that is not sea.
+func has_fresh_water() -> bool:
+	for r: int in Game.map.fresh_shore:
+		if not (Game.map.fresh_shore[r] as PackedInt32Array).is_empty():
+			return true
+	return false
+
+
 ## Whether there is open water within about `reach` cells of `c` (probes on rings).
 func water_near(c: Vector2i, reach: int) -> bool:
 	var map := Game.map
@@ -220,7 +228,7 @@ func water_near(c: Vector2i, reach: int) -> bool:
 		for k in 12:
 			var a := TAU * k / 12.0
 			var o := c + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
-			if map.in_bounds(o) and map.is_water(o):
+			if map.in_bounds(o) and map.is_fresh(o):
 				return true
 		r += 5
 	return false
@@ -929,10 +937,26 @@ func note_death(d: Dinosaur, reason: String) -> void:
 		(bands[d.band]["members"] as Array).erase(d)
 
 
+func note_stock_death(a: Stock) -> void:
+	var cause := "killed"
+	match a.cause:
+		"starved":
+			cause = "starved"
+		"died of thirst":
+			cause = "thirst"
+		"died of old age":
+			cause = "old age"
+		"shot":
+			cause = "shot"
+	died_today[cause] = int(died_today.get(cause, 0)) + 1
+
+
 func census() -> Dictionary:
 	var row := {"herbivores": 0, "carnivores": 0, "livestock": Game.livestock.count() if Game.livestock != null else 0}
 	for sp: String in Game.SPECIES:
 		row[sp] = 0
+	for kind in Livestock.KINDS:
+		row[kind] = Game.livestock.count(kind) if Game.livestock != null else 0
 	for d in Game.dinosaurs:
 		if d.dead:
 			continue
@@ -955,7 +979,7 @@ func _close_day(day: int) -> void:
 	history.append(row)
 	while history.size() > HISTORY_DAYS:
 		history.pop_front()
-	Game.post("Day %d: %d herbivores, %d carnivores, %d born, %d died." % [day - 1, int(row["herbivores"]), int(row["carnivores"]), born_today, died], "info", true)
+	Game.post("Day %d: %d herbivores, %d carnivores, %d goats and pigs, %d born, %d died." % [day - 1, int(row["herbivores"]), int(row["carnivores"]), int(row["livestock"]), born_today, died], "info", true)
 	born_today = 0
 	died_today = {}
 

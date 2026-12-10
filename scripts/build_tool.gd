@@ -110,7 +110,7 @@ static func lock_key(t: String, a: String) -> String:
 
 ## The tools a nature reserve has (Hud._reserve_categories). Hotkeys for the
 ## rest do nothing there.
-const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino"]
+const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino", "stock"]
 
 
 func set_tool(t: String, a := "") -> void:
@@ -394,6 +394,8 @@ func _on_press(double_click: bool) -> void:
 			_place_entrance()
 		"dino":
 			_place_dino()
+		"stock":
+			_place_stock()
 		"move":
 			_place_move()
 
@@ -1201,6 +1203,21 @@ static func spawn_building(type: String, origin: Vector2i, r := 0, theme_key := 
 	return b
 
 
+## A reserve's goats and pigs are released by hand like its dinosaurs (Matt, 2026-12-10).
+func _place_stock() -> void:
+	var c := _hover_cell
+	if not Game.reserve or not Stock.KINDS.has(arg):
+		return
+	if not Game.map.is_walkable(c):
+		Game.post("Animals must be released on dry, open ground.", "warn")
+		return
+	var a: Stock = Game.livestock.release_grown(arg, c)
+	if a == null:
+		Game.post("The island has all the goats and pigs it can hold.", "warn")
+		return
+	Game.post("%s released, a %s." % [a.display_name, "male" if a.male else "female"], "good", true)
+
+
 func _place_dino() -> void:
 	var c := _hover_cell
 	if not Game.map.is_walkable(c):
@@ -1586,14 +1603,16 @@ func _refresh_preview() -> void:
 					hint = "Viewing Dome, step 2 of 2: right-click to join the entrance (blue) to this dome. $%d for the entrance." % int(Game.BUILDINGS["dome_entrance"]["cost"])
 				elif staged:
 					hint = "Viewing Dome, step 2 of 2: right-click inside an enclosure, within %d tiles of the entrance (blue), for the dome. $%d for both. Esc goes back." % [DOME_REACH, dome_cost()]
-			"dino", "move":
+			"dino", "move", "stock":
 				var ok := map.is_walkable(_hover_cell)
 				for dz in range(-1, 2):
 					for dx in range(-1, 2):
 						var c := _hover_cell + Vector2i(dx, dz)
 						if map.in_bounds(c):
 							_cell_quad(mb, c, OK_COL if ok else BAD_COL)
-				if tool == "dino" and Game.reserve:
+				if tool == "stock":
+					hint = "Release a %s: right-click on dry ground. %d on the island." % [String(Stock.KINDS[arg]["name"]).to_lower(), Game.livestock.count(arg)]
+				elif tool == "dino" and Game.reserve:
 					hint = "Release %s: right-click on dry ground. %d on the island." % [Game.SPECIES[arg]["name"], Game.wildlife.count(arg)]
 				elif tool == "dino":
 					hint = "Release %s hatchling (%d waiting): right-click inside an enclosure." % [Game.SPECIES[arg]["name"], Game.research.ready_count(arg)]
