@@ -18,6 +18,7 @@ const DIR := "res://assets/models/"
 const GRAZE_PITCH := {
 	"theropod": 0.75, "raptor": 0.75, "tyrannosaur": 0.7, "spinosaur": 0.6,
 	"hadrosaur": 0.6, "ceratopsian": 0.3, "stegosaur": 0.25, "sauropod": 0.25,
+	"crocodilian": 0.12, "ankylosaur": 0.2,
 }
 static var _shared := {}  # model -> {"scene", "detail"}; "model:variant" -> material
 

@@ -5097,6 +5097,54 @@
     "girl"
    ]
   },
+  "saw_ankylosaurus": {
+   "group": "guest",
+   "text": "Loved seeing the Ankylosaurus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_ankylosaurus_v2": {
+   "group": "guest",
+   "text": "The Ankylosaurus looks like a walking tank!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_ankylosaurus_v3": {
+   "group": "guest",
+   "text": "Did you see the club on that Ankylosaurus's tail?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
   "saw_brachiosaurus": {
    "group": "guest",
    "text": "Loved seeing the Brachiosaurus!",
@@ -5180,6 +5228,54 @@
   "saw_deinonychus_v3": {
    "group": "guest",
    "text": "The Deinonychus kept staring at me. It gave me chills.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_deinosuchus": {
+   "group": "guest",
+   "text": "Loved seeing the Deinosuchus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_deinosuchus_v2": {
+   "group": "guest",
+   "text": "That Deinosuchus is as long as a bus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_deinosuchus_v3": {
+   "group": "guest",
+   "text": "I only saw the eyes of the Deinosuchus above the water. That was enough.",
    "voices": [
     "m1",
     "m2",

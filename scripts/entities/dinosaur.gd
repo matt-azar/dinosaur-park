@@ -4,12 +4,12 @@ extends Node3D
 ## what it does with the rest of the day.
 
 enum State { IDLE, WANDER, TO_FOOD, EAT, TO_WATER, DRINK, HUNT, FLEE, RAMPAGE, SLEEP, DEAD,
-	TO_REST, DOZE, WATCH, FOLLOW, GREET, PATROL, INVESTIGATE, TO_SWIM, SWIM, FISH, RETURN_BANK, WADE, FIGHT }
+	TO_REST, DOZE, WATCH, FOLLOW, GREET, PATROL, INVESTIGATE, TO_SWIM, SWIM, FISH, RETURN_BANK, WADE, FIGHT, AMBUSH }
 const STATE_NAMES: Array[String] = [
 	"Resting", "Exploring", "Going to eat", "Eating", "Going to drink",
 	"Drinking", "Hunting", "Fleeing", "Attacking a fence", "Tranquilized", "Dead",
 	"Returning to its resting spot", "Dozing", "Keeping watch", "Following",
-	"Exchanging calls", "Patrolling", "Investigating the ground", "Heading to the water", "Swimming", "Catching fish", "Swimming to shore", "Wading", "Fighting a rival",
+	"Exchanging calls", "Patrolling", "Investigating the ground", "Heading to the water", "Swimming", "Catching fish", "Swimming to shore", "Wading", "Fighting a rival", "Lunging from the water",
 ]
 
 var water_habitat: WaterHabitat
@@ -337,7 +337,7 @@ func wow() -> float:
 ## crowd; an animal asleep, or plainly miserable in its pen, does not. Only
 ## what guests feel while watching: never guest numbers (`ParkSim.report`).
 const SHOW := {
-	State.HUNT: 1.6, State.RAMPAGE: 1.0, State.EAT: 1.25, State.DRINK: 1.1,
+	State.HUNT: 1.6, State.AMBUSH: 1.6, State.RAMPAGE: 1.0, State.EAT: 1.25, State.DRINK: 1.1,
 	State.SWIM: 1.4, State.FISH: 1.5, State.WADE: 1.25, State.TO_SWIM: 1.1, State.RETURN_BANK: 1.2,
 	State.GREET: 1.2, State.FOLLOW: 1.1, State.PATROL: 1.05, State.FLEE: 1.2,
 	State.DOZE: 0.6, State.SLEEP: 1.0,
@@ -359,7 +359,7 @@ func showing() -> float:
 ## swimming and fishing: wading is too common to remember) or "".
 func spectacle() -> String:
 	match state:
-		State.HUNT:
+		State.HUNT, State.AMBUSH:
 			return "hunt"
 		State.EAT:
 			return "hunt" if is_carnivore() else ""
@@ -512,14 +512,14 @@ func _process(delta: float) -> void:
 		position.y = _surface_height()
 		return
 	water_habitat.cooldown = maxf(0.0, water_habitat.cooldown - dt)
-	if _in_water() and state not in [State.SWIM, State.FISH, State.RETURN_BANK, State.WADE]:
+	if _in_water() and state not in [State.SWIM, State.FISH, State.RETURN_BANK, State.WADE, State.AMBUSH]:
 		# Woke up or was set down in the water: make for the bank.
 		state = State.RETURN_BANK
 		water_habitat.path.clear()
 		if water_habitat.mode == "":
 			water_habitat.mode = "swim" if swims() else "wade"
 			water_habitat._home_cell = home_cell
-	if state in [State.TO_SWIM, State.SWIM, State.FISH, State.RETURN_BANK, State.WADE]:
+	if state in [State.TO_SWIM, State.SWIM, State.FISH, State.RETURN_BANK, State.WADE, State.AMBUSH]:
 		water_habitat.step(self, dt)
 		position.y = _surface_height()
 		var wet := _in_water()
@@ -633,7 +633,7 @@ func _surface_height() -> float:
 		return Game.map.road_y(position.x, position.z)
 	var ground := Game.terrain.height_at(position.x, position.z)
 	if swims() and water_habitat.mode != "wade":
-		return maxf(ground, Game.WATER_LEVEL - 1.5 * size())
+		return maxf(ground, Game.WATER_LEVEL - float(data.get("float", 1.5)) * size())
 	# A wader stands on the bed, never deeper than its chin.
 	return maxf(ground, Game.WATER_LEVEL - wade_depth())
 
@@ -939,6 +939,9 @@ func _go_eat(prefer_browse := false) -> bool:
 				_food_kind = "goat"
 				state = State.TO_FOOD
 				return true
+			# An ambusher waits for its meat in the water until it is really hungry.
+			if hunger < 0.75 and water_habitat.lurk(self) > 0:
+				return state == State.TO_SWIM
 			var goat := _find_goat(my_r)
 			if goat != null:
 				_target = goat
@@ -1006,6 +1009,8 @@ func _wild_eat(r: int) -> bool:
 			_food_kind = "goat"
 			state = State.TO_FOOD
 			return true
+		if hunger < 0.85 and water_habitat.lurk(self) > 0:
+			return state == State.TO_SWIM
 		if _hunt_rest <= 0.0 and growth > 0.3 and hunger > Wildlife.HUNT_FROM:
 			var prey: Object = Game.wildlife.prey_for(self)
 			if prey != null:
@@ -1092,7 +1097,7 @@ func swim_area(r: int) -> int:
 ## midday heat and when a little thirsty.
 func water_chance() -> float:
 	if swims():
-		return 0.65
+		return 0.9 if data.get("ambush", false) else 0.65
 	var p := float(data.get("wade", 0.07))
 	if Game.day_time > 0.36 and Game.day_time < 0.62:
 		p *= 1.6

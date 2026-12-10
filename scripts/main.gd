@@ -2426,6 +2426,47 @@ func _process(delta: float) -> void:
 				if d.water_habitat.start(d) and not _args.has("wade_said"):
 					_args["wade_said"] = true
 					print("WADE %s makes for the water at cell %s" % [d.display_name, d.water_habitat.bank])
+	if _args.has("lurk") and _frame == 3:
+		# To look at: a Deinosuchus lying in wait in the predators' pond (made bigger for it).
+		# `--lurk=goat`: a goat comes to the bank once it floats, for the lunge.
+		var lx := Game.map_cells / 2
+		Game.terrain.apply_brush(Vector2(lx + 10, 25), 6.0, "flatten", 1.0, -2.8)
+		var croc := BuildTool.spawn_dino("deinosuchus", Vector2i(lx + 14, 30))
+		croc.hunger = 0.6
+		croc.fish_balance = 10.0
+		var wh := croc.water_habitat
+		if wh.has_pool(croc):
+			# Straight into the middle of the pond, floating.
+			var at := Vector2i(lx + 10, 25)
+			var best: Vector2i = wh.parent.keys()[0]
+			for k: Vector2i in wh.parent:
+				if k.distance_squared_to(at) < best.distance_squared_to(at):
+					best = k
+			wh.bank = best
+			while wh.parent.has(wh.bank):
+				wh.bank = wh.parent[wh.bank]
+			wh.mode = "swim"
+			wh.trip_version = wh.version
+			croc.position = map.cell_center(best)
+			croc.state = Dinosaur.State.SWIM
+		_args["lurk_croc"] = croc
+		print("LURK a Deinosuchus makes for the pond at cell (%d, 25)" % (lx + 10))
+	if _args.has("lurk_croc") and String(_args["lurk"]) == "goat" and not _args.has("lurk_goat"):
+		var croc: Dinosaur = _args["lurk_croc"]
+		if croc.state == Dinosaur.State.SWIM and croc.water_habitat.path.is_empty():
+			var home := map.region_of(croc.water_habitat.bank)
+			var here := croc.cell()
+			var spot := ParkMap.NO_CELL
+			for dz in range(-6, 7):
+				for dx in range(-6, 7):
+					var c := here + Vector2i(dx, dz)
+					if map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == home \
+							and (spot == ParkMap.NO_CELL or c.distance_squared_to(here) < spot.distance_squared_to(here)):
+						spot = c
+			if spot != ParkMap.NO_CELL:
+				_args["lurk_goat"] = true
+				Game.livestock.release_grown("goat", spot)
+				print("LURK a goat on the bank at cell %s, frame %d" % [spot, _frame])
 	if _args.has("walk") and _frame == 10:
 		rig.cycle_mode()
 		if _args["walk"] == "first":

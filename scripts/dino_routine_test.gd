@@ -42,6 +42,7 @@ func _process(_delta: float) -> void:
 	_check_wading()
 	_check_track_bridge()
 	_check_owner_swims()
+	_check_ambush()
 	print("DINOTEST %s (day's activities %s; %d temperaments; midday rest %s; answered calls %s)" % [
 		"PASS" if failures.is_empty() else "FAIL", observed.values(), traits.size(), midpoint_nap, replied])
 	get_tree().quit(0 if failures.is_empty() else 1)
@@ -208,6 +209,57 @@ func _check_swimming() -> void:
 			break
 	_check(swam and fished and spino.hunger < 0.55 and Game.map.is_walkable(spino.cell()), "swims, catches food and returns to dry land (hunger %.2f, state %d, walkable %s)" % [spino.hunger, spino.state, Game.map.is_walkable(spino.cell())])
 	print("SPINOTEST water cells %d to %d, comfort %.2f to %.2f, swam %s, fished %s" % [small, habitat.parent.size(), poor, better, swam, fished])
+
+
+## A Deinosuchus hungry for meat lies in its pool and surges at what comes to
+## the bank: out on its own exhibit's land, with a strike as it lands.
+func _check_ambush() -> void:
+	var map := Game.map
+	var cx := Game.map_cells / 2
+	for g in Game.livestock.animals.duplicate():
+		g.remove()
+	var croc := BuildTool.spawn_dino("deinosuchus", Vector2i(cx + 14, 30))
+	var home := map.region_of(croc.cell())
+	_check(croc.swims() and croc.water_habitat.has_pool(croc), "the Deinosuchus has the pond to swim in")
+	croc.hunger = 0.6
+	croc.fish_balance = 10.0   # meat is due, not fish
+	_check(croc._go_eat() and croc.state == Dinosaur.State.TO_SWIM, "hungry for meat it goes to lie in wait (state %d)" % croc.state)
+	for i in 7200:
+		croc._process(1.0 / 120.0)
+		if croc.state == Dinosaur.State.SWIM and croc.water_habitat.path.is_empty():
+			break
+	_check(croc.state == Dinosaur.State.SWIM and map.is_water(croc.cell()), "it floats in the pond")
+	for i in 600:
+		croc._process(1.0 / 120.0)
+	_check(croc.state == Dinosaur.State.SWIM, "with nothing on the bank it waits (state %d)" % croc.state)
+	# A goat on the nearest bank of its exhibit.
+	var spot := ParkMap.NO_CELL
+	var here := croc.cell()
+	for dz in range(-6, 7):
+		for dx in range(-6, 7):
+			var c := here + Vector2i(dx, dz)
+			if map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == home \
+					and (spot == ParkMap.NO_CELL or c.distance_squared_to(here) < spot.distance_squared_to(here)):
+				spot = c
+	_check(spot != ParkMap.NO_CELL, "there is a bank within reach of where it floats")
+	if spot == ParkMap.NO_CELL:
+		return
+	var goat := Game.livestock.release_grown("goat", spot)
+	var lunged := false
+	var landed := false
+	for i in 1200:
+		croc._process(1.0 / 120.0)
+		lunged = lunged or croc.state == Dinosaur.State.AMBUSH
+		if lunged and croc.state != Dinosaur.State.AMBUSH:
+			landed = true
+			break
+	_check(lunged and landed, "it surges at the goat and lands (lunged %s, state %d)" % [lunged, croc.state])
+	_check(goat.dead or goat.health < 1.0, "the first strike comes as it lands")
+	_check(map.is_walkable(croc.cell()) and map.region_of(croc.cell()) == home, "it comes out on its own exhibit's land")
+	_check(croc.state in [Dinosaur.State.HUNT, Dinosaur.State.TO_FOOD, Dinosaur.State.EAT], "and the hunt goes on from there (state %d)" % croc.state)
+	print("AMBUSHTEST lunged %s, goat dead %s, croc on land %s" % [lunged, goat.dead, map.is_walkable(croc.cell())])
+	goat.remove()
+	croc.remove()
 
 
 ## Livestock Feeders let goats and pigs out, only hungry carnivores hunt them,
@@ -997,7 +1049,7 @@ func _check_wading() -> void:
 		var d := BuildTool.spawn_dino(sp, Vector2i(cx + 16, 31))
 		heads.append("%s %.1f" % [sp, d.wade_depth()])
 		_check(d.wade_depth() > 0.25 and d.wade_depth() < 12.0, "%s has a sensible wading depth" % sp)
-		_check(d.swims() == (sp == "spinosaurus"), "%s: only the Spinosaurus swims" % sp)
+		_check(d.swims() == (sp in ["spinosaurus", "deinosuchus"]), "%s: only the Spinosaurus and the Deinosuchus swim" % sp)
 		d.remove()
 	# The Spinosaurus test left a pond 2.8 m deep here: too deep for the
 	# duck-bill except round the edge, and a shelf is dug for it to stand on.

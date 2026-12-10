@@ -109,6 +109,9 @@ const CALLS := {
 	"raptor": {"idle": "call_raptor", "alarm": "screech_raptor", "rage": "screech_raptor", "pitch": 1.0, "every": 30.0},
 	"theropod": {"idle": "roar_allosaurus", "alarm": "roar_allosaurus", "rage": "roar_allosaurus", "pitch": 1.0, "every": 80.0},
 	"spinosaur": {"idle": "roar_spinosaurus", "alarm": "roar_spinosaurus", "rage": "roar_spinosaurus", "pitch": 1.0, "every": 80.0},
+	# The two of 2026-12-10 borrow a call at another pitch (no sounds of their own yet).
+	"crocodilian": {"idle": "roar_spinosaurus", "alarm": "roar_spinosaurus", "rage": "roar_spinosaurus", "pitch": 0.72, "every": 120.0},
+	"ankylosaur": {"idle": "grunt_ceratopsian", "alarm": "grunt_ceratopsian", "rage": "grunt_ceratopsian", "pitch": 0.8, "every": 50.0},
 	"tyrannosaur": {"idle": "roar_tyrannosaurus", "alarm": "roar_tyrannosaurus", "rage": "roar_tyrannosaurus", "pitch": 1.0, "every": 90.0},
 }
 

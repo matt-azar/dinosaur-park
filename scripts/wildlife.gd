@@ -37,6 +37,8 @@ const ECO := {
 	"triceratops": {"life": [32, 44], "grow": 6.0, "clutch": [2, 3], "breed": 5.0, "incubate": 1.5, "herd": 8, "males": 99, "spread": 7},
 	"stegosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 99, "spread": 7, "browse": 0.6},
 	"allosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [2, 3], "breed": 4.5, "incubate": 2.0, "herd": 3, "males": 1, "spread": 6, "range": 28},
+	"deinosuchus": {"life": [40, 52], "grow": 8.0, "clutch": [2, 4], "breed": 6.0, "incubate": 2.0, "herd": 3, "males": 1, "spread": 5, "range": 20},
+	"ankylosaurus": {"life": [32, 44], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 5, "males": 99, "spread": 7, "browse": 0.15},
 	"brachiosaurus": {"life": [50, 64], "grow": 9.0, "clutch": [1, 2], "breed": 9.0, "incubate": 2.0, "herd": 6, "males": 99, "spread": 9, "safe": true, "browse": 1.0},
 	"spinosaurus": {"life": [30, 40], "grow": 7.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 32, "run": 5.0},
 	"tyrannosaurus": {"life": [32, 42], "grow": 8.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 36, "run": 5.0},
@@ -165,8 +167,8 @@ func release(sp: String, c: Vector2i, male_value := -1) -> Dinosaur:
 ## Returns how many were released.
 func stock_island() -> int:
 	var plan := [["edmontosaurus", 12], ["triceratops", 8], ["stegosaurus", 6], ["brachiosaurus", 6],
-		["edmontosaurus", 10], ["triceratops", 6],
-		["deinonychus", 5], ["allosaurus", 3], ["tyrannosaurus", 2], ["spinosaurus", 2]]
+		["edmontosaurus", 10], ["triceratops", 6], ["ankylosaurus", 5],
+		["deinonychus", 5], ["allosaurus", 3], ["tyrannosaurus", 2], ["spinosaurus", 2], ["deinosuchus", 3]]
 	var taken: Array[Vector2i] = []
 	var n := 0
 	for row: Array in plan:
