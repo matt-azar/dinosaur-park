@@ -90,6 +90,8 @@ var last_talk := {}             # character id -> the day the owner last spoke t
 var chase_day := 0              # 1 to 3 while The Chase runs
 var moby_health := Titan.MAX_HEALTH   # what he has left between the days of The Chase
 var built := 0                  # buildings and fence sections the park had on the last night looked at
+var wild := ParkMap.NO_CELL      # a cell of Moby's side of the line, from the last time the peace held
+var wild_size := 0              # and how many cells that side had
 var grew := true                # whether the park had grown that day
 
 var _rng := RandomNumberGenerator.new()
@@ -98,6 +100,7 @@ var _tooth_node: MeshInstance3D
 var _stranger: Node3D           # the ragged man at the gate, while he stands there
 var _stranger_body: MultiMeshInstance3D
 var _slow := 0
+var _wild_cells := PackedInt32Array()   # his side's cells when the peace last held (not saved)
 var _epilogue := false          # the morning after it died is still to be written
 
 
@@ -629,13 +632,13 @@ func line_status() -> Dictionary:
 			if r < 0:
 				continue
 			if feeder:
-				fed[r] = true
+				fed[r] = c
 			else:
 				taken[r] = true
 	for d in Game.dinosaurs:
 		if not d.dead:
 			taken[d.exhibit_region()] = true
-	var out := {"split": false, "feeder": false, "region": -1}
+	var out := {"split": false, "feeder": false, "region": -1, "cell": Vector2i(-1, -1)}
 	for r: int in map.region_cells:
 		if taken.has(r) or map.is_region_public(r) or map.region_size(r) < land * WILD_SHARE:
 			continue
@@ -643,6 +646,7 @@ func line_status() -> Dictionary:
 		if fed.has(r):
 			out["feeder"] = true
 			out["region"] = r
+			out["cell"] = fed[r]
 	return out
 
 
@@ -709,6 +713,10 @@ func _rachel() -> void:
 
 func _make_peace() -> void:
 	stage = 6
+	var st := line_status()
+	wild = st["cell"]
+	wild_size = Game.map.region_size(st["region"]) if int(st["region"]) >= 0 else 0
+	flags.erase("line_down")
 	_reopen()
 	flags.erase("breach")
 	quests["choice"] = "done"
@@ -726,18 +734,154 @@ func _make_peace() -> void:
 
 
 ## While the peace holds: the line must stand, the feeder must stay, and
-## nothing of the park's may be built beyond it. Broken, the owner has until
-## the next morning to put it right.
+## nothing of the park's may be built beyond it. Only what the owner does
+## counts (Matt, 2026-12-10): a section of the line destroyed by a storm or
+## an animal is no breach, and nothing is held against him until it is
+## mended (`flags.line_down`). A breach is told with its cause
+## (`breach_cause`), and the owner has until the next morning to put it right.
 func _watch_line() -> void:
-	var ok: bool = line_status()["feeder"]
-	if ok and flags.has("breach"):
-		flags.erase("breach")
-		quests["line"] = "done"
-		Game.post("The line stands again, and the wild beyond it is Moby's.", "good")
-	elif not ok and not flags.has("breach"):
-		flags["breach"] = true
-		quests["line"] = "open"
-		Game.post("You have crossed the line you drew for Moby. Put it right before morning, or he will take it as your answer.", "alert")
+	var st := line_status()
+	var ok: bool = st["feeder"]
+	if ok:
+		wild = st["cell"]
+		wild_size = Game.map.region_size(st["region"])
+		_wild_cells = Game.map.region_cells[st["region"]]
+		if flags.has("line_down"):
+			flags.erase("line_down")
+			Game.post("The fence line is mended. The wild beyond it is Moby's again.", "good")
+		if flags.has("breach"):
+			flags.erase("breach")
+			quests["line"] = "done"
+			Game.post("The line stands again, and the wild beyond it is Moby's.", "good")
+		return
+	if flags.has("breach"):
+		return
+	if _line_damaged():
+		if not flags.has("line_down"):
+			flags["line_down"] = true
+			Game.post("Part of the fence line is down. That is not your doing, and Moby will not hold it against you. Have the mechanics mend it.", "warn")
+		return
+	flags.erase("line_down")
+	flags["breach"] = true
+	quests["line"] = "open"
+	Game.post("%s That breaks the peace with Moby. Put it right before morning, or he will take it as your answer." % breach_cause(), "alert")
+
+
+## The wild side as it is now: the region of the cell remembered from the
+## last time the peace held (-1 if that ground is gone).
+func wild_region() -> int:
+	if wild.x < 0:
+		return -1
+	Game.map.ensure_regions()
+	return Game.map.region_of(wild)
+
+
+## A destroyed section of fence lies open into the wild side: the line is
+## down through no doing of the owner's.
+func _line_damaged() -> bool:
+	var map := Game.map
+	var w := wild_region()
+	if w < 0:
+		return false
+	if map.broken.is_empty():
+		return false
+	# His side as it was when the peace last held: a destroyed section with
+	# one foot in it is a hole in the line. (After loading a park whose line
+	# was already down there is no such record: any hole into his side counts.)
+	var was := {}
+	for i in _wild_cells:
+		was[i] = true
+	for e: Vector3i in map.broken:
+		var cells := map.edge_cells(e)
+		if not map.in_bounds(cells[0]) or not map.in_bounds(cells[1]):
+			continue
+		if map.region_of(cells[0]) != w or map.region_of(cells[1]) != w:
+			continue
+		if was.is_empty() or was.has(map.idx_v(cells[0])) != was.has(map.idx_v(cells[1])):
+			return true
+	return false
+
+
+## What the owner did to break the peace, as a sentence.
+func breach_cause() -> String:
+	var map := Game.map
+	var w := wild_region()
+	if w < 0:
+		return "You built over the ground you left to Moby."
+	if wild_size > 0 and map.region_size(w) > wild_size * 1.05 + 8:
+		return "You opened the fence line."
+	var on := false
+	var off := false
+	var stands := ""
+	for b in Game.buildings:
+		for c in map.access_cells(b, "dino"):
+			if map.region_of(c) != w:
+				continue
+			if not Livestock.is_feeder(b):
+				stands = b.display_name()
+			elif b.feeder_on:
+				on = true
+			else:
+				off = true
+			break
+	if stands != "":
+		return "The %s stands beyond the line." % stands
+	for d in Game.dinosaurs:
+		if not d.dead and d.exhibit_region() == w:
+			return "%s is beyond the line." % d.display_name
+	if map.is_region_public(w):
+		return "A guest path now reaches beyond the line."
+	if not on:
+		return "You switched off the feeder beyond the line." if off else "You removed the feeder beyond the line."
+	return "You fenced off the wild side. Less than a quarter of the island is left to Moby."
+
+
+## Building, moving or releasing something on this cell would break the
+## peace: it lies beyond the line. "" or the warning for the tool's hint.
+static func warn_beyond(cells: Array, feeder := false) -> String:
+	var p: Plot = Game.plot
+	if p == null or p.stage != 6 or feeder or p.flags.has("line_down"):
+		return ""
+	var w := p.wild_region()
+	if w < 0:
+		return ""
+	for c: Vector2i in cells:
+		if Game.map.region_of(c) == w:
+			return " WARNING: this is beyond the line. It breaks the peace with Moby."
+	return ""
+
+
+## Taking this building away, or switching it off, would break the peace:
+## it is the only feeder left on Moby's side.
+static func is_offering(b: Building) -> bool:
+	var p: Plot = Game.plot
+	if p == null or p.stage != 6 or not Livestock.is_feeder(b) or not b.feeder_on:
+		return false
+	var w := p.wild_region()
+	var mine := false
+	for o in Game.buildings:
+		if not Livestock.is_feeder(o) or not o.feeder_on:
+			continue
+		for c in Game.map.access_cells(o, "dino"):
+			if Game.map.region_of(c) == w:
+				if o == b:
+					mine = true
+				else:
+					return false
+				break
+	return mine
+
+
+## Taking this fence section down would open the line.
+static func is_line(e: Vector3i) -> bool:
+	var p: Plot = Game.plot
+	if p == null or p.stage != 6:
+		return false
+	var w := p.wild_region()
+	var cells := Game.map.edge_cells(e)
+	if w < 0 or cells.size() != 2:
+		return false
+	return (Game.map.region_of(cells[0]) == w) != (Game.map.region_of(cells[1]) == w)
 
 
 # --- The Chase ---------------------------------------------------------------
@@ -983,7 +1127,7 @@ func demo(n: int) -> void:
 func to_dict() -> Dictionary:
 	return {"journal": journal, "unread": unread, "quests": quests, "order": quests.keys(), "flags": flags.keys(), "stage": stage,
 		"incidents": incidents, "tooth": [tooth.x, tooth.y], "talk": last_talk, "epilogue": _epilogue,
-		"chase_day": chase_day, "moby_health": moby_health, "built": built, "grew": grew}
+		"chase_day": chase_day, "moby_health": moby_health, "built": built, "grew": grew, "wild": [wild.x, wild.y], "wild_size": wild_size}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -1001,6 +1145,9 @@ func from_dict(d: Dictionary) -> void:
 		flags[f] = true
 	stage = int(d.get("stage", 0))
 	chase_day = int(d.get("chase_day", 0))
+	var wc: Array = d.get("wild", [])
+	wild = Vector2i(int(wc[0]), int(wc[1])) if wc.size() == 2 else ParkMap.NO_CELL
+	wild_size = int(d.get("wild_size", 0))
 	moby_health = float(d.get("moby_health", Titan.MAX_HEALTH))
 	if stage == 4 and chase_day > 0:
 		chase_day -= 1  # the giant is not saved: a day of The Chase loaded part-way starts again next morning

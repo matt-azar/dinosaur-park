@@ -1649,6 +1649,8 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		_text(body, when, DIM if b.feeder_on and (wait >= 0.0 or stock.paused(b)) else WARN)
 		if b.feeder_on and lim.y > 0 and not stock.paused(b):
 			_text(body, "It pauses itself at %d goats and pigs in this enclosure and starts again at %d." % [lim.y, lim.x], DIM)
+		if Plot.is_offering(b):
+			_text(body, "This feeder is the offering to Moby. Switching it off, moving it off his side or removing it breaks the peace.", WARN)
 		_button(body, "Switch off" if b.feeder_on else "Switch on", func() -> void: b.feeder_on = not b.feeder_on; _update_info(),
 			"On, it lets a goat or a pig out four times a day. In an enclosure it pauses when there are enough and restarts when they run low. In the open it never pauses. Off, it lets none out. Those already out stay.")
 		_text(body, "Livestock in the park: %d goats, %d pigs (%d from this feeder)." % [stock.count("goat"), stock.count("pig"), stock.alive(b)], DIM)

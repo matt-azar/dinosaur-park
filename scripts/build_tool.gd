@@ -953,6 +953,14 @@ static func site_problem(type: String, origin: Vector2i, r: int, moving: Buildin
 	return ""
 
 
+static func _rect_cells(origin: Vector2i, size: Vector2i) -> Array:
+	var out := []
+	for z in range(origin.y, origin.y + size.y):
+		for x in range(origin.x, origin.x + size.x):
+			out.append(Vector2i(x, z))
+	return out
+
+
 # --- Moving a building ---------------------------------------------------------
 
 ## What it costs to move `b`: a share of its price (Game.BUILDING_MOVE_SHARE),
@@ -1721,6 +1729,12 @@ func _refresh_preview() -> void:
 					else:
 						_cell_quad(mb, _hover_cell, BAD_COL)
 					hint = "Bulldoze: right-click or right-drag to remove fences, trees, rocks, track, roads and paths. A building takes a click of its own (50% refund). Mouse wheel: size."
+					if e != ParkMap.NO_EDGE and Plot.is_line(e):
+						hint += " WARNING: this fence is the line. Removing it breaks the peace with Moby."
+					elif e == ParkMap.NO_EDGE:
+						var hb: Building = map.building_at(_hover_cell)
+						if hb != null and Plot.is_offering(hb):
+							hint += " WARNING: this feeder is the offering to Moby. Removing it breaks the peace."
 			"building":
 				var type := placing()
 				var info: Dictionary = Game.BUILDINGS[type]
@@ -1760,6 +1774,8 @@ func _refresh_preview() -> void:
 				if arg in GARDEN_SIZES:
 					hint += "Mouse wheel: size, now %d x %d (Ctrl + wheel zooms). " % [size.x, size.y]
 				hint += problem if problem != "" else "Right-click to build."
+				if problem == "":
+					hint += Plot.warn_beyond(_rect_cells(origin, size), info.get("kind", "") == "feeder" and info.get("diet", "") == "carnivore")
 				if staged and problem != "":
 					hint = "Viewing Dome, step %d of 2 (the %s): %s" % [1 if type != arg else 2, "entrance" if type != arg else "dome", problem]
 				elif staged and type != arg:
@@ -1786,6 +1802,10 @@ func _refresh_preview() -> void:
 					mid.y = map.ground_y(mid.x, mid.z) + 0.3
 					mb.add_box(Transform3D(Basis(), mid), Vector3(0.6, 0.3, 0.6), NEUTRAL_COL)
 					hint = "Move the %s: $%d. R rotates. %s" % [moving.display_name(), move_cost(moving), problem if problem != "" else "Right-click to set it down. Esc cancels."]
+					if problem == "":
+						hint += Plot.warn_beyond(_rect_cells(origin, size), Livestock.is_feeder(moving))
+						if Plot.is_offering(moving) and Plot.warn_beyond(_rect_cells(origin, size)) == "":
+							hint += " WARNING: this feeder is the offering to Moby. Moving it off his side breaks the peace."
 				else:
 					hint = "That building is gone. Press Esc."
 			"dino", "move", "stock":

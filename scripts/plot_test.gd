@@ -261,14 +261,41 @@ func _finale() -> void:
 	var hut := BuildTool.spawn_building("restroom", wild + Vector2i(6, 0), 0)
 	map.ensure_regions()
 	plot._watch_line()
+	_check("the tool does not warn beyond the line", Plot.warn_beyond([plot.wild]) != "" and Plot.warn_beyond([plot.wild], true) == ""
+		and Plot.warn_beyond([Vector2i(wild.x, z - 6)]) == "")
+	_check("the offering is not known", Plot.is_offering(feeder))
 	_check("building beyond the line is not noticed", plot.flags.has("breach") and plot.quests.get("line", "") == "open")
+	_check("the breach does not name the building", String(Game.notices[-1]["text"]).contains(hut.display_name() + " stands beyond the line"))
 	_take(hut)
 	map.ensure_regions()
 	plot._watch_line()
 	_check("a breach put right is not forgiven", not plot.flags.has("breach") and plot.stage == 6)
+	# Only the owner's own doing counts: a section a storm took is no breach.
+	var gap := ParkMap.NO_EDGE
+	for x in range(map.n / 4, map.n * 3 / 4):
+		if map.is_walkable(Vector2i(x, z)) and map.is_walkable(Vector2i(x, z - 1)):
+			gap = Vector3i(x, z, 0)
+			break
+	_check("the line is not known", Plot.is_line(gap) and not Plot.is_line(Vector3i(gap.x, z + 5, 0)))
+	map.remove_fence(gap, true)
+	map.ensure_regions()
+	plot._watch_line()
+	_check("storm damage to the line is held against the owner", not plot.flags.has("breach") and plot.flags.has("line_down") and plot.stage == 6)
+	map.repair_fence(gap)
+	map.ensure_regions()
+	plot._watch_line()
+	_check("the mended line is not seen", not plot.flags.has("line_down") and not plot.flags.has("breach"))
+	map.remove_fence(gap)
+	map.ensure_regions()
+	plot._watch_line()
+	_check("opening the line is not a breach", plot.flags.has("breach") and String(Game.notices[-1]["text"]).begins_with("You opened the fence line."))
+	map.add_fences([gap])
+	map.ensure_regions()
+	plot._watch_line()
+	_check("the line closed again is not forgiven", not plot.flags.has("breach"))
 	feeder.feeder_on = false
 	plot._watch_line()
-	_check("taking the offering away is not a breach", plot.flags.has("breach"))
+	_check("taking the offering away is not a breach", plot.flags.has("breach") and String(Game.notices[-1]["text"]).begins_with("You switched off the feeder"))
 	# Left until morning: The Chase, three days.
 	plot._on_day(Game.day)
 	_check("the breach does not begin The Chase", plot.stage == 4 and plot.chase_day == 1 and titan.active() and titan.chase == 1 and Plot.holds("hunt"))
