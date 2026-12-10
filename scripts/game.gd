@@ -120,16 +120,6 @@ const SPECIES := {
 		"space": 120, "social": Vector2i(1, 3), "forest": 0.12, "aggression": 0.6,
 		"desc": "A big predator and a star attraction. Keep it fed, and keep the fences strong.",
 	},
-	"deinosuchus": {
-		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
-		"cost": 22000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
-		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
-		"walk_speed": 1.5, "run_speed": 5.0,
-		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
-		"health": 460.0, "attack": 70.0, "defence": 8.0,
-		"space": 110, "social": Vector2i(1, 3), "forest": 0.0, "aggression": 0.45, "shore": true, "aquatic": true, "ambush": true, "float": 1.7,
-		"desc": "A giant alligator relative, 12 m long. It lies low in the water and lunges at prey that comes to the bank. It also catches fish. Needs at least 192 m² of enclosed water, and is happiest with 480 m².",
-	},
 	"ankylosaurus": {
 		"name": "Ankylosaurus", "diet": "herbivore", "model": "ankylosaur",
 		"cost": 20000, "wow": 2.3, "scale": 1.0, "bulk": 1.3, "rarity": 1.5, "life_years": 40, "fossils": 12,
@@ -139,6 +129,16 @@ const SPECIES := {
 		"health": 440.0, "attack": 0.0, "defence": 34.0,
 		"space": 60, "social": Vector2i(1, 4), "forest": 0.2, "aggression": 0.25,
 		"desc": "A living tank with a bone club on its tail. No animal in the park is harder to bring down.",
+	},
+	"deinosuchus": {
+		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
+		"cost": 22000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
+		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
+		"walk_speed": 1.5, "run_speed": 5.0,
+		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
+		"health": 460.0, "attack": 70.0, "defence": 8.0,
+		"space": 110, "social": Vector2i(1, 3), "forest": 0.0, "aggression": 0.45, "shore": true, "aquatic": true, "ambush": true, "float": 1.7,
+		"desc": "A giant alligator relative, 12 m long. It lies low in the water and lunges at prey that comes to the bank. It also catches fish. Needs at least 192 m² of enclosed water, and is happiest with 480 m².",
 	},
 	"brachiosaurus": {
 		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
@@ -374,7 +374,7 @@ const DIG_SITES := {
 	},
 	"cypressbend": {
 		"name": "Cypress Bend Clay Beds", "cost": 8000, "days": 0.8, "finds": Vector2i(2, 4),
-		"species": {"deinosuchus": 3, "ankylosaurus": 3},
+		"species": {"ankylosaurus": 3, "deinosuchus": 3},
 	},
 	"redmesa": {
 		"name": "Red Mesa Basin", "cost": 9000, "days": 0.9, "finds": Vector2i(2, 4),
@@ -398,8 +398,8 @@ const DIG_SITES := {
 ## Others improve the work ("teams": extra dig teams). "needs" lists studies
 ## to finish first. The embryology studies are a chain, so species always
 ## come in one order (Matt, 2026-12-08): Edmontosaurus (known from the start),
-## Deinonychus, Triceratops, Stegosaurus, Allosaurus, Deinosuchus and
-## Ankylosaurus (2026-12-10: "between Allosaurus and Brachiosaurus"), Brachiosaurus,
+## Deinonychus, Triceratops, Stegosaurus, Allosaurus, Ankylosaurus and
+## Deinosuchus (2026-12-10, in that order at his word), Brachiosaurus,
 ## Spinosaurus, Tyrannosaurus; SPECIES is listed in that order and the dig
 ## sites open in step with it. These carry the long climb to the top predators: about
 ## 33 park days of studies with one Fossil Lab ($258k in all), faster with
@@ -408,8 +408,8 @@ const DIG_SITES := {
 ## shortened to make room: both Spinosaurus and Tyrannosaurus can be hatched
 ## after about 4.3 hours of play with one lab, 3.7 with two, 3.4 building up
 ## to five. First eggs with one lab, in minutes: Deinonychus 26, Triceratops 53,
-## Stegosaurus 85, Allosaurus 109, Deinosuchus 124, Ankylosaurus 141,
-## Brachiosaurus 188, Spinosaurus 225, Tyrannosaurus 260. (The advice picks
+## Stegosaurus 85, Allosaurus 109, Ankylosaurus 124, Deinosuchus 141,
+## Brachiosaurus 191, Spinosaurus 225, Tyrannosaurus 258. (The advice picks
 ## studies by worth, so the early figures move a good deal with any change.)
 const PALEO := {
 	"survey_kestrel": {"name": "Survey Kestrel Ridge", "site": "kestrel", "cost": 5000, "days": 1.3,
@@ -430,11 +430,11 @@ const PALEO := {
 		"desc": "The first big hunter: a viable Allosaurus embryo."},
 	"survey_cypressbend": {"name": "Survey Cypress Bend", "site": "cypressbend", "cost": 6000, "days": 1.0, "needs": ["survey_saltmarsh"],
 		"desc": "An old river mouth full of armour and teeth: the giant alligator Deinosuchus and Ankylosaurus."},
-	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 12000, "days": 1.8, "needs": ["embryo_allosaurus"],
-		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
-	"embryo_ankylosaurus": {"name": "Ankylosaur Embryology", "species": "ankylosaurus", "cost": 13000, "days": 2.0, "needs": ["embryo_deinosuchus"],
+	"embryo_ankylosaurus": {"name": "Ankylosaur Embryology", "species": "ankylosaurus", "cost": 12000, "days": 1.8, "needs": ["embryo_allosaurus"],
 		"desc": "Armour that grows with the animal: a viable Ankylosaurus embryo."},
-	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 2.6, "needs": ["embryo_ankylosaurus"],
+	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 13000, "days": 2.0, "needs": ["embryo_ankylosaurus"],
+		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
+	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 2.6, "needs": ["embryo_deinosuchus"],
 		"desc": "An egg for an animal that grows to fifty tonnes: a viable Brachiosaurus embryo."},
 	"survey_amberdelta": {"name": "Survey Amber Delta", "site": "amberdelta", "cost": 25000, "days": 2.6, "needs": ["survey_saltmarsh", "survey_redmesa"],
 		"desc": "An old river delta far inland: Spinosaurus."},
