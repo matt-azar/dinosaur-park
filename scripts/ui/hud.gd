@@ -1180,7 +1180,7 @@ func _fill_goals(body: VBoxContainer) -> void:
 	var current := true
 	for o in Game.OBJECTIVES:
 		var done := Game.events.objective_done(o["id"])
-		var mark := "[done]" if done else ("Now:" if current else "-")
+		var mark := "[done]" if done else ("[now]" if current else "-")
 		_text(body, "%s %s%s" % [mark, o["text"], reward_text(o)], GOOD if done else (WARN if current else Color.WHITE))
 		if not done:
 			current = false
@@ -1193,7 +1193,7 @@ func _fill_story(body: VBoxContainer, story: Array) -> void:
 		_text(body, "No story goals yet. Talk to the people who work in your buildings (Tab to walk, E to talk).", DIM)
 		return
 	for line: Array in story:
-		_text(body, "%s %s" % ["[done]" if line[1] else "Now:", line[0]], GOOD if line[1] else WARN)
+		_text(body, "%s %s" % ["[done]" if line[1] else "[now]", line[0]], GOOD if line[1] else WARN)
 		var targets: Array = line[2]
 		if not targets.is_empty():
 			var shows := HBoxContainer.new()
