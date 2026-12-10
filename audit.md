@@ -1,6 +1,6 @@
 # Audit (2026-12-10)
 
-Source plus runtime, on `dev` at `34bc83e` ("Security cart, guests who make a scene, and theft from shops and the museum"). Line numbers were re-read on that commit. Nothing here was fixed.
+Source plus runtime. The stress runs, and the first reading of the code, were on `dev` at `34bc83e` ("Security cart, guests who make a scene, and theft from shops and the museum"). Two commits landed while this was being written (`42aa771` and `f2796d6`, Deinosuchus and Ankylosaurus). This file was rebased onto `f2796d6`. Line numbers below were checked again after that rebase. Those two commits change one finding, reserve swimming, and that item says so. The runs were not repeated on the new species. Nothing here was fixed.
 
 A headless Godot 4.7.2 stress pass was run after `godot --headless --path . --import`. The first attempt, before that import, never entered the simulation: `.godot/global_script_class_cache.cfg` was from 2026-12-09 and did not name `Security`, `Guard`, `StaffStory` or `SecurityCart`. Each process printed parse errors and then sat at about 99% CPU until it was killed. After the import, the same commands ran. A failed autoload did not exit on its own.
 
@@ -38,11 +38,13 @@ Labels: **Reproduced** means the stress log showed the failure. **Source only** 
 
 `Dinosaur.to_dict` (`scripts/entities/dinosaur.gd:146`) has no `carried` or `loose`. `BuildTool.spawn_dino` (`scripts/build_tool.gd:1253`) sets `loose` from the cell before `load_dict`. A carried animal's position is the vehicle's. **Reproduced** for the save shape: a carried allosaurus's dictionary had no carried flag, and loading that dictionary on a public cell made the new animal loose, with no "escaped" notice. The harness did not drive a jeep or fly a sling; it set `carried` and saved. Confidence high on the save, medium on a real haul landing in the open (the vehicle copies its position onto the animal, and staff jobs are not saved).
 
-### A nature reserve never lets an animal into the water, and a hungry Spinosaurus skips the goat
+### Reserve wading is still refused, and a hungry swimmer can skip the goat
 
-`WaterHabitat.survey` (`scripts/entities/water_habitat.gd:48`) and `_start_wade` (`:275`) return immediately unless the region `is_exhibit`. A reserve is one unfenced island, so it is `region_largest` and not an exhibit. **Source only** for "they never swim". `--reserverun=3` does not print a swimming count. `--reservetest` does not assert it.
+On `34bc83e`, `WaterHabitat.survey` and `_start_wade` both returned unless the region was an exhibit. A reserve is one unfenced island, so nothing entered the water. **Source only** on that commit, and `--reserverun=3` does not print a swimming count.
 
-`Dinosaur._wild_eat` (`scripts/entities/dinosaur.gd:990`) is the reserve meal. If the animal swims, fish is due, and `water_habitat.start` fails, hunger under 0.6 returns false before the carcass and the goat. **Reproduced.** A spinosaurus at hunger 0.5 with `fish_balance` 0, standing in the open beside a goat, with `Game.reserve` set only for the call: `start` was false, `_go_eat` was false, and it did not take the goat. Confidence high.
+`f2796d6` changed the swim path. `survey` (`scripts/entities/water_habitat.gd:64`) now runs for a reserve region and skips the sea, and `start` (`:142`) can send a swimmer into an enclosed lake. `_start_wade` (`:443`) still returns false unless `is_exhibit`, so an animal that only wades still does not enter the water. That wade refusal was not re-run after the rebase.
+
+`Dinosaur._wild_eat` (`scripts/entities/dinosaur.gd:993`) is unchanged. If the animal swims, fish is due, and `water_habitat.start` fails, hunger under 0.6 returns false before the carcass and the goat. **Reproduced on `34bc83e`.** A spinosaurus at hunger 0.5 with `fish_balance` 0, standing in the open beside a goat, with `Game.reserve` set only for the call: `start` was false (survey bailed out), `_go_eat` was false, and it did not take the goat. On the current tip `start` can succeed when a lake is enclosed in the island, and this skip remains only when that swim cannot be started. Confidence high for the run on `34bc83e`, and for the current `if` still being there.
 
 ## Money, fences, guests
 
@@ -70,7 +72,7 @@ The timeout thought was **not reproduced** by the harness. It called `_queue_bal
 
 ### A mid-day save drops the day's rating average
 
-`Game.to_dict` (`scripts/game.gd:790`) saves `peak_today` and does not save `_rating_sum` or `_rating_time` (`:663`). `from_dict` does not restore them. The history row is written at the end of the day (`:980`), and the autosave runs then, so an end-of-day autosave is fine. **Reproduced.** Sum 9 over 2 seconds was absent from the dictionary, and `from_dict` left both fields at 0. Confidence high. Guests themselves are not saved; that is documented and is not a bug.
+`Game.to_dict` (`scripts/game.gd:824`) saves `peak_today` and does not save `_rating_sum` or `_rating_time` (`:697`). `from_dict` does not restore them. The history row is written at the end of the day (`:1014`), and the autosave runs then, so an end-of-day autosave is fine. **Reproduced.** Sum 9 over 2 seconds was absent from the dictionary, and `from_dict` left both fields at 0. Confidence high. Guests themselves are not saved; that is documented and is not a bug.
 
 ### Young goats and pigs lose their mother on save
 
@@ -102,7 +104,7 @@ The timeout thought was **not reproduced** by the harness. It called `_queue_bal
 
 ### Kitchen rebate is real cash and is missing from the building's books
 
-`Game.kitchen_rebate` (`scripts/game.gd:923`) subtracts `MEAT_REBATE` ($100) a head, capped at the restaurants' upkeep, from the day's cash. `Building.daily_cost` (`scripts/entities/building.gd:151`) does not subtract it. Dave quotes `days[-1][3]`, which is that cost (`manager.gd:559`). **Reproduced.** Ten animals shot produced a $1,000 rebate, and that restaurant's `daily_cost` stayed $1,200, equal to its upkeep. The ledger still balances. A restaurant that broke even only because of the meat can be advised as losing money. Confidence high.
+`Game.kitchen_rebate` (`scripts/game.gd:957`) subtracts `MEAT_REBATE` ($100) a head, capped at the restaurants' upkeep, from the day's cash. `Building.daily_cost` (`scripts/entities/building.gd:151`) does not subtract it. Dave quotes `days[-1][3]`, which is that cost (`manager.gd:559`). **Reproduced.** Ten animals shot produced a $1,000 rebate, and that restaurant's `daily_cost` stayed $1,200, equal to its upkeep. The ledger still balances. A restaurant that broke even only because of the meat can be advised as losing money. Confidence high.
 
 ### Heavy use stops counting toward breakdowns after every load
 
@@ -110,7 +112,7 @@ The timeout thought was **not reproduced** by the harness. It called `_queue_bal
 
 ### A nest on water with no nearby bank is deleted with no message
 
-`Wildlife._tick_nests` (`scripts/wildlife.gd:890`) erases the nest before the walkable check. If the cell is not walkable and `nearest_walkable` within 4 cells fails, it `continue`s with no post. **Reproduced.** A deinonychus nest with `left` 0 on open water and no bank within 4 cells was removed, the dinosaur count did not change, and no hatch notice was posted. Confidence high. Most shores have a bank inside 4 cells, so this is the narrow case.
+`Wildlife._tick_nests` (`scripts/wildlife.gd:892`) erases the nest before the walkable check. If the cell is not walkable and `nearest_walkable` within 4 cells fails, it `continue`s with no post. **Reproduced.** A deinonychus nest with `left` 0 on open water and no bank within 4 cells was removed, the dinosaur count did not change, and no hatch notice was posted. Confidence high. Most shores have a bank inside 4 cells, so this is the narrow case.
 
 ### The fossil lab takes the fullest genome, not the one closest to hatching
 
@@ -122,11 +124,11 @@ The timeout thought was **not reproduced** by the harness. It called `_queue_bal
 
 ### A carcass is not a meal in kilograms, and a body in the pond is never eaten
 
-`die` (`dinosaur.gd:1643`) sets `carcass = max_health() / 100`. The eat step (`:1376`) subtracts `dt / 6` from that and `dt / 6 * 1.2` from hunger. The goat branch beside it uses kilograms and, for a swimmer, moves `fish_balance`. **Reproduced.** A deinonychus carcass was 0.84, against a goat's 45 kg. Ten bites of half a second took a tyrannosaurus from hunger 1.00 to 0.00 and left `fish_balance` at 21. The harness check failed only because a scrap of carcass was still above 0 when hunger hit the stop at 0.02 (`:1414`). Confidence high.
+`die` (`dinosaur.gd:1648`) sets `carcass = max_health() / 100`. The eat step (`:1381`) subtracts `dt / 6` from that and `dt / 6 * 1.2` from hunger. The goat branch beside it uses kilograms and, for a swimmer, moves `fish_balance`. **Reproduced.** A deinonychus carcass was 0.84, against a goat's 45 kg. Ten bites of half a second took a tyrannosaurus from hunger 1.00 to 0.00 and left `fish_balance` at 21. The harness check failed only because a scrap of carcass was still above 0 when hunger hit the stop at 0.02 (`:1419`). Confidence high.
 
-`_find_carcass` (`:1147`) requires `region_of(d.cell()) == r`. A body on water is region -1. **Reproduced.** An allosaurus on the bank did not find a deinonychus that had been moved onto water and then killed. Confidence high.
+`_find_carcass` (`dinosaur.gd:1152`) requires `region_of(d.cell()) == r`. A body on water is region -1. **Reproduced.** An allosaurus on the bank did not find a deinonychus that had been moved onto water and then killed. Confidence high.
 
-Killing a guest subtracts a flat 0.35 hunger (`:1469`), not a meal in kilograms. **Source only.** The harness did not stage a guest kill.
+Killing a guest subtracts a flat 0.35 hunger (`:1474`), not a meal in kilograms. **Source only.** The harness did not stage a guest kill.
 
 ### The staff window and Dave still say 45 guests a cleaner
 
