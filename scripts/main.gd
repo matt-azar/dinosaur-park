@@ -100,6 +100,7 @@ extends Node3D
 ##   --achievetest       with --demo: achievements are earned from the park, once, kept in their own file; the secret
 ##   --talk[=I,J...]     with --interior=TYPE: in conversation with the person at the desk, those choices asked
 ##   --plottest          with --demo: the island's story: staff remember the owner, the journal, Rupert's goals, the tooth, the nights, the call and the end (prints PLOTTEST PASS)
+##   --story=N           with --demo: the island's story told up to stage N (0: the stranger at the gate; 3: the choice; 7: Rachel's son), for pictures with --window=journal or goals
 ##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
 ##   --kids              with --demo: a Fossil Dig Pit and a Dinosaur Playground with families at play, prints the cell
 ##   --relocatetest      with --demo: moving a building keeps its books, staff, story and guests
@@ -2106,6 +2107,8 @@ func _ready() -> void:
 		add_child(StoryTest.new(self))
 	if _args.has("plottest"):
 		add_child(PlotTest.new(self))
+	if _args.has("story"):
+		Game.plot.demo(int(_args["story"]))
 	if _args.has("achievetest"):
 		add_child(AchieveTest.new(self))
 	if _args.has("achievements"):

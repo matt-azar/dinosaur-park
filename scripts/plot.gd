@@ -919,6 +919,29 @@ func _process(delta: float) -> void:
 		write("By the sea", "The hotel stands by the sea now. Rupert has not said anything yet. I am told he opened every window on the ground floor and stood at the desk with his eyes shut. The night desk has never run better.")
 
 
+## --story=N: the story told up to stage `n`, for pictures.
+func demo(n: int) -> void:
+	_on_day(Game.day)
+	Game.day = maxi(Game.day, STRANGER_DAY)
+	_show_stranger()
+	if n < 1:
+		return
+	for node: String in ["b1", "a1", "z"]:
+		_heard("rupert", node)
+	_heard(STRANGER, "z")
+	find_tooth()
+	_heard("ansel", "m1")
+	for k in INCIDENTS_TO_LOG if n >= 2 else 1:
+		incident()
+	if n >= 3:
+		_heard("rupert", "m2")
+	if n >= 7:
+		decide(false)
+		chase_day = 1
+		write(chase_title(), "First light. Rupert had him on the set before anybody saw him.")
+		_rachel()
+
+
 # --- Saving ------------------------------------------------------------------
 
 func to_dict() -> Dictionary:
