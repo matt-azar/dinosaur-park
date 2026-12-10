@@ -86,6 +86,8 @@ SPECS = {
     "gazebo": (3.8, 0, 3.8, 1600),
     "fossil_display": (3.8, 0, 1.9, 1200),
     "egg_sculpture": (1.8, 0, 1.8, 700),
+    "grand_fountain": (5.6, 0, 5.6, 1600),
+    "garden_bed": (3.9, 0, 3.9, 700),
 }
 PROPS = [
     "bench",
@@ -115,7 +117,9 @@ DETAIL = {"resort": (30000, 2048)}
 # small parts that the usual route cannot reduce (the statue stayed at 31,000
 # triangles). The same new layout brings them to a building's usual size.
 DETAIL.update({"garden": (6000, 1024), "flower_garden": (5000, 1024), "topiary": (4500, 1024),
-    "statue": (4500, 1024), "gazebo": (6000, 1024), "fossil_display": (4000, 1024), "egg_sculpture": (2400, 768)})
+    "statue": (4500, 1024), "gazebo": (6000, 1024), "fossil_display": (4000, 1024), "egg_sculpture": (2400, 768),
+    # The Grand Garden's parts: one fountain and twelve of the bed in one building.
+    "grand_fountain": (4000, 1024), "garden_bed": (900, 512)})
 
 
 def rotation(angle):

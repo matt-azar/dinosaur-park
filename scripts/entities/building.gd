@@ -294,9 +294,43 @@ func display_name() -> String:
 
 func cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
+	var open: bool = data.has("walks")
 	for z in range(origin.y, origin.y + size.y):
 		for x in range(origin.x, origin.x + size.x):
+			if open and is_walk(type, x - origin.x, z - origin.y):
+				continue
 			out.append(Vector2i(x, z))
+	return out
+
+
+## The Grand Garden (Matt, 2026-12-10: 9 x 9, a footpath from each side to a
+## fountain in the middle and a loop round it like a traffic circle) is the one
+## building with real footpaths inside its footprint (data `"walks"`): those
+## cells are not the building's (`cells()` leaves them out), they are ordinary
+## path laid with it (`BuildTool.spawn_building`) and taken up with it. The
+## plan is the same whichever way it is turned.
+const GRAND := 9          # cells a side
+const GRAND_RING := 2     # the loop runs this many cells in from the edge
+
+static func is_walk(t: String, x: int, z: int) -> bool:
+	if not Game.BUILDINGS[t].has("walks"):
+		return false
+	var lo := GRAND_RING
+	var hi := GRAND - 1 - GRAND_RING
+	var mid := GRAND / 2
+	if x >= lo and x <= hi and z >= lo and z <= hi:
+		return x == lo or x == hi or z == lo or z == hi
+	return x == mid or z == mid
+
+
+## The path cells laid with this building, inside its footprint.
+func walk_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if data.has("walks"):
+		for z in size.y:
+			for x in size.x:
+				if is_walk(type, x, z):
+					out.append(origin + Vector2i(x, z))
 	return out
 
 
@@ -798,6 +832,8 @@ func _make_mesh() -> ArrayMesh:
 				_box(mb, Vector3(0.8, 1.9, -1.2), Vector3(1.0, 0.06, 0.3), WOOD)
 		"garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo":
 			mb.add_art(type, Transform3D.IDENTITY)
+		"grand_garden":
+			_m_grand_garden(mb)
 		"drinks_stand", "fossil_museum", "tour_station", "herbivore_feeder", "carnivore_feeder", "souvenir_shop", "shelter", "fossil_lab", "ranger_station", "park_hq":
 			mb.add_art(type, Transform3D.IDENTITY)
 		"viewing_dome":
@@ -829,3 +865,24 @@ func _make_mesh() -> ArrayMesh:
 			mb.mat = Tex.S_PLASTER
 			_box(mb, Vector3(0, 1.0, 0), Vector3(w * 0.8, 2.0, d * 0.8), col, GND)
 	return mb.commit()
+
+
+## The Grand Garden: the big fountain in the middle and twelve hedged flower
+## beds, three to a corner, in the cells its footpaths leave. The paths
+## themselves are the map's own.
+func _m_grand_garden(mb: MeshBuilder) -> void:
+	# Paving under the fountain, out to the loop.
+	mb.mat = Tex.S_STONE
+	_box(mb, Vector3(0, 0.03, 0), Vector3(3 * Game.CELL, 0.06, 3 * Game.CELL), Color(0.78, 0.74, 0.64))
+	mb.add_art("grand_fountain", Transform3D.IDENTITY)
+	var half := GRAND * 0.5
+	var k := 0
+	for oz: int in [0, 2, 5, 7]:
+		for ox: int in [0, 2, 5, 7]:
+			var inner_x := ox == 2 or ox == 5
+			var inner_z := oz == 2 or oz == 5
+			if inner_x and inner_z:
+				continue
+			var at := Vector3((ox + 1.0 - half) * Game.CELL, 0, (oz + 1.0 - half) * Game.CELL)
+			mb.add_art("garden_bed", Transform3D(Basis(Vector3.UP, (k % 4) * PI * 0.5), at))
+			k += 1

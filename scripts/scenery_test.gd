@@ -130,7 +130,9 @@ func _decorations(c: Vector2i) -> void:
 	for type: String in Game.BUILDINGS:
 		if Game.BUILDINGS[type].has("scenery"):
 			kinds.append(type)
+	kinds.erase("grand_garden")   # 9 x 9, with paths of its own: `_grand`
 	_check("seven kinds of decoration (%d)" % kinds.size(), kinds.size() == 7)
+	_grand(c + Vector2i(-4, 4))
 	var built := {}
 	var x := -24
 	for type in kinds:
@@ -169,6 +171,90 @@ func _decorations(c: Vector2i) -> void:
 	for v: Visitor in [g, h]:
 		Game.visitors.erase(v)
 		v.queue_free()
+
+
+## The Grand Garden (Matt, 2026-12-10): 9 x 9, a path from the middle of each
+## side to a loop round the fountain, all of it real path guests can walk.
+func _grand(o: Vector2i) -> void:
+	var map := Game.map
+	var tool: BuildTool = main.build_tool
+	tool.set_tool("building", "garden")
+	tool.resize_brush(1)
+	_check("the wheel turns the Fountain Garden into the Grand Garden", tool.arg == "grand_garden")
+	tool.resize_brush(1)
+	_check("and stops there", tool.arg == "grand_garden")
+	tool.resize_brush(-1)
+	_check("and back", tool.arg == "garden")
+	tool.set_tool("select")
+	# The nearest ground level enough for it.
+	var want := o
+	var best := INF
+	for dz in range(-24, 8):
+		for dx in range(-24, 20):
+			var at := want + Vector2i(dx, dz)
+			if Vector2(dx, dz).length() < best and map.footprint_ok(at, Vector2i(9, 9)):
+				best = Vector2(dx, dz).length()
+				o = at
+	_check("the ground is free for it", map.footprint_ok(o, Vector2i(9, 9)))
+	var b := BuildTool.spawn_building("grand_garden", o)
+	var walks := b.walk_cells()
+	_check("24 cells of footpath (%d) and 57 of garden (%d)" % [walks.size(), b.cells().size()], walks.size() == 24 and b.cells().size() == 57)
+	var laid := true
+	for w in walks:
+		laid = laid and map.path[map.idx_v(w)] == 1 and map.building_at(w) == null
+	_check("the footpaths are real path", laid)
+	var mid := o + Vector2i(4, 4)
+	_check("the fountain is in the middle", map.building_at(mid) == b)
+	for side: Vector2i in [Vector2i(4, 0), Vector2i(4, 8), Vector2i(0, 4), Vector2i(8, 4)]:
+		_check("a path comes in from the side at %s" % side, map.path[map.idx_v(o + side)] == 1)
+	# The loop: every ring cell has exactly two ring neighbours, or three where an arm joins.
+	var ring := 0
+	var loop := true
+	for w in walks:
+		var l := w - o
+		if l.x < 2 or l.x > 6 or l.y < 2 or l.y > 6:
+			continue
+		ring += 1
+		var n := 0
+		for d in ParkMap.DIRS4:
+			if map.path[map.idx_v(w + d)] == 1:
+				n += 1
+		loop = loop and n >= 2
+	_check("a loop of 16 cells round the fountain (%d)" % ring, ring == 16 and loop)
+	var route := map.visitor_graph.get_id_path(map.idx_v(o + Vector2i(4, 0)), map.idx_v(o + Vector2i(4, 8)))
+	_check("guests can walk through from one side to the other (%d cells)" % route.size(), route.size() >= 13)
+	var g := _guest(map.cell_center(o + Vector2i(4, 1)))
+	g._notice_scenery()
+	_check("a guest on its path enjoys the garden", g.thoughts.has("garden") and g._scenery.has("grand_garden"))
+	Game.visitors.erase(g)
+	g.queue_free()
+	_check("it needs tending", b.data.get("tend", false))
+	# Bulldozed, its paths go with it.
+	tool.set_tool("bulldoze")
+	tool._hover_cell = mid
+	tool._hover_point = b.center()
+	tool._hover_valid = true
+	tool.paint_size = 0
+	tool._paint(true)
+	var gone := not Game.buildings.has(b)
+	for w in walks:
+		gone = gone and map.path[map.idx_v(w)] == 0
+	_check("bulldozed, its footpaths go with it", gone)
+	tool.set_tool("select")
+
+
+## --grand: a Grand Garden on open ground, to look at.
+static func look_grand() -> void:
+	var c := clearing(24)
+	if c == ParkMap.NO_CELL:
+		return
+	BuildTool.spawn_building("grand_garden", c - Vector2i(4, 4))
+	var cells: Array[Vector2i] = []
+	for k in range(5, 12):
+		cells.append(c + Vector2i(0, -k))
+		cells.append(c + Vector2i(k, 0))
+	Game.map.add_paths(cells)
+	print("GRAND at cell ", c)
 
 
 ## --giants: giant trees round a hungry Brachiosaurus on open ground, to look at.

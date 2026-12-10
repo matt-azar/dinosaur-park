@@ -80,6 +80,8 @@ Two giant trees (`giant_a`, an araucaria, `giant_b`, a redwood) have their own w
 
 Seven decorations (`garden`, `flower_garden`, `topiary`, `statue`, `gazebo`, `fossil_display`, `egg_sculpture`) use the buildings' `STYLE`. They are in `prepare.py`'s `DETAIL`, so `rebake.py` lays them out again: petals, leaves and twigs are thousands of small parts and the usual route left the statue at 31,000 triangles. Do not run `clean.py` on them (it takes plants for growth). The first topiary came with two roofed wall pieces the style wording invited, and its subject now says "only plants, mulch and the stone kerb, no walls, no roofs".
 
+The Grand Garden's parts are `grand_fountain` and `garden_bed` (twelve beds in one building, so the bed is kept to 900 triangles and a 512 px picture). The giants' leaves are lightened when baked (`foliage.py` `LEAF_LIFT`), so bake the distant atlas again after changing it.
+
 ```sh
 python tools/environment/generate.py "$stage" ref giant_a giant_b
 python tools/environment/generate.py "$stage" mesh giant_a giant_b

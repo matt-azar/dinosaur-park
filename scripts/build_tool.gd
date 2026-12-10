@@ -10,6 +10,9 @@ signal menu_requested
 ## The wheel chose another style for the building being placed.
 signal style_changed(key: String)
 
+## The garden the wheel goes through while placing one, smallest first.
+const GARDEN_SIZES: Array[String] = ["garden", "grand_garden"]
+
 const BRUSH_RADIUS := 2.5
 ## Tools whose area the mouse wheel resizes: terrain brushes (a radius in grid
 ## corners) and the painting tools (a radius in cells; 0 = one cell).
@@ -285,6 +288,12 @@ func resize_brush(steps: int) -> bool:
 		var keys: Array = VenueDesign.THEMES.keys()
 		food_theme = String(keys[posmod(keys.find(food_theme) - steps, keys.size())])
 		style_changed.emit(food_theme)
+	elif tool == "building" and arg in GARDEN_SIZES:
+		# The Fountain Garden comes in two sizes (Matt, 2026-12-10): the wheel
+		# switches to the 9 x 9 Grand Garden and back.
+		var next: String = GARDEN_SIZES[clampi(GARDEN_SIZES.find(arg) + steps, 0, GARDEN_SIZES.size() - 1)]
+		if next != arg:
+			set_tool("building", next)
 	else:
 		return false
 	_preview_key = ""
@@ -850,6 +859,8 @@ func _paint(pressed := false) -> void:
 			Game.post("An entrance can't be demolished. Use Park Entrance (Operations) to move it.", "warn")
 			return
 		map.remove_building(b)
+		for w in b.walk_cells():
+			map.remove_path(w)
 		Game.buildings.erase(b)
 		if Game.selected == b:
 			Game.select(null)
@@ -912,7 +923,7 @@ func _building_problem(origin: Vector2i) -> String:
 	if not Game.map.footprint_ok(origin, size):
 		return "Can't build there: needs clear, dry, fairly level ground."
 	var kind: String = info["kind"]
-	if (kind in PATH_KINDS or kind == "bus_stop") and not Game.map.footprint_touches_path(origin, size):
+	if (kind in PATH_KINDS or kind == "bus_stop") and not info.has("walks") and not Game.map.footprint_touches_path(origin, size):
 		return "%s must be built next to a path." % info["name"]
 	if (kind == "bus_stop" or kind == "bus_depot") and not Game.map.footprint_touches_road(origin, size):
 		return "%s must be built next to a road." % info["name"]
@@ -1210,6 +1221,8 @@ static func spawn_building(type: String, origin: Vector2i, r := 0, theme_key := 
 	Game.entities.add_child(b)
 	Game.map.place_building(b)
 	Game.buildings.append(b)
+	if b.data.has("walks"):
+		Game.map.add_paths(b.walk_cells())
 	return b
 
 
@@ -1606,6 +1619,8 @@ func _refresh_preview() -> void:
 				hint += ". R rotates. "
 				if VenueDesign.themed(arg):
 					hint += "Mouse wheel: style, now %s (Ctrl + wheel zooms). " % VenueDesign.THEMES[food_theme].name
+				if arg in GARDEN_SIZES:
+					hint += "Mouse wheel: size, now %d x %d (Ctrl + wheel zooms). " % [size.x, size.y]
 				hint += problem if problem != "" else "Right-click to build."
 				if staged and problem != "":
 					hint = "Viewing Dome, step %d of 2 (the %s): %s" % [1 if type != arg else 2, "entrance" if type != arg else "dome", problem]

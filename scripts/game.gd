@@ -232,7 +232,12 @@ const BUILDINGS := {
 	"garden": {
 		"name": "Fountain Garden", "kind": "decor", "scenery": "garden", "tend": true,
 		"cost": 1200, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.85, 0.4, 0.6),
-		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must touch a path.",
+		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must touch a path. The mouse wheel switches to the 9 x 9 Grand Garden.",
+	},
+	"grand_garden": {
+		"name": "Grand Garden", "kind": "decor", "scenery": "garden", "tend": true, "walks": true,
+		"cost": 9000, "upkeep": 300, "size": Vector2i(9, 9), "color": Color(0.8, 0.5, 0.7),
+		"desc": "A large formal garden. A footpath from each side leads to a loop round the fountain in the middle, and guests walk through it. Landscapers keep it tidy.",
 	},
 	"flower_garden": {
 		"name": "Flower Garden", "kind": "decor", "scenery": "garden", "tend": true,
@@ -502,7 +507,7 @@ static func embryo_for(sp: String) -> String:
 ## projects that must be finished first. One project runs at a time.
 const TECH := {
 	"guest_services": {"name": "Guest Services", "cost": 4000, "days": 0.25,
-		"unlocks": ["souvenir_shop", "garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "shelter"],
+		"unlocks": ["souvenir_shop", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "shelter"],
 		"desc": "Gift shops, gardens, sculptures and storm shelters for a more comfortable visit."},
 	"sanitation": {"name": "Sanitation", "cost": 3000, "days": 0.2,
 		"unlocks": ["cleaning_hut"],

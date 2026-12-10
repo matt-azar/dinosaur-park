@@ -48,6 +48,7 @@ ALIASES = {
         "picnic_area": ["picnic area", "picnic spot", "picnic table"],
         "garden": ["fountain garden", "garden", "fountain"],
         "flower_garden": ["flower garden", "flower beds", "flower bed"],
+        "grand_garden": ["grand garden", "large garden", "big garden"],
         "topiary": ["topiary garden", "topiary", "hedge dinosaur"],
         "statue": ["bronze statue", "statue", "monument"],
         "fossil_display": ["fossil display", "fossil slab"],

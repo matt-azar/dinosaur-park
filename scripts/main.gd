@@ -102,6 +102,7 @@ extends Node3D
 ##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
 ##   --scenerytest       with --demo: giant trees only a Brachiosaurus feeds from, the decorations and what guests make of them
 ##   --giants            with --demo: giant trees round a hungry Brachiosaurus, prints the cell
+##   --grand             with --demo: a Grand Garden on open ground, prints the cell
 ##   --parktest          with --demo --speed=4: closing and reopening the park, the day-by-day history, newly hatched animals
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
 ##   --starttest         a new park (no --demo): Dave and Paula from the first day, the steps to opening, the entrance refused until then
@@ -1009,7 +1010,7 @@ func _show_interior(what: String) -> void:
 ## finds someone to talk to who answers by name, the same person next visit,
 ## and goes out again by the door to where he came in.
 func _interior_test() -> void:
-	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "viewing_platform", "viewing_tower", "viewing_dome",
+	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "viewing_platform", "viewing_tower", "viewing_dome",
 			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder",
 			"tour_station", "helipad", "balloon_field"]
 	var pl := Game.player
@@ -2089,6 +2090,8 @@ func _ready() -> void:
 		add_child(SceneryTest.new(self))
 	if _args.has("giants"):
 		SceneryTest.look()
+	if _args.has("grand"):
+		SceneryTest.look_grand()
 	if _args.has("storytest"):
 		add_child(StoryTest.new(self))
 	if _args.has("achievetest"):

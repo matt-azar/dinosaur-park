@@ -617,13 +617,13 @@ func _scan_ambience(cam: Camera3D) -> void:
 	var best: Building = null
 	var best_d := float(SOUNDS["amb_fountain"]["dist"])
 	for b in Game.buildings:
-		if b.type == "garden":
-			var d := b.global_position.distance_to(lp)
+		if b.type == "garden" or b.type == "grand_garden":
+			var d := b.center().distance_to(lp)
 			if d < best_d:
 				best_d = d
 				best = b
 	if best != null:
-		_fountain.global_position = best.global_position + Vector3(0, 1, 0)
+		_fountain.global_position = best.center() + Vector3(0, 1, 0)
 		_fountain_want = 1.0 - 0.5 * storm
 	else:
 		_fountain_want = 0.0
