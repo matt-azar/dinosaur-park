@@ -103,6 +103,7 @@ func _ready() -> void:
 	mat.vertex_color_is_srgb = true
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.disable_fog = true  # previews stay clear from far off (the Measure tool's line)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _preview_mesh
 	mi.material_override = mat
@@ -1883,7 +1884,7 @@ func _refresh_preview() -> void:
 				if ok and map.is_region_public(map.region_of(_hover_cell)):
 					hint += " WARNING: this spot is not enclosed!"
 	if tool == "measure":
-		hint = "Measure: right-click a place on the ground, then right-click another. Esc clears the line."
+		hint = "Measure: right-click a place on the ground, then right-click another. The small peaks mark height above the sea."
 		var m := measure()
 		if not m.is_empty():
 			_measure_line(mb, m["a"], m["b"], bool(m["set"]))

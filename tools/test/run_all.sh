@@ -36,6 +36,7 @@ simtest      | --demo --speed=4 --simtest=15000        | LEDGER PASS
 scratch      | --scratch --speed=4 --simtest=15000     | LEDGER PASS
 savetest     | --demo --savetest=3000
 brushtest    | --demo --brushtest
+measuretest  | --demo --measuretest
 speechtest   | --demo --speechtest
 fencetest    | --demo --fencetest
 containtest  | --demo --containtest

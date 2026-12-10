@@ -56,6 +56,7 @@ extends Node3D
 ##   --bridgetest        bridges carry guests and vehicles, not dinosaurs
 ##   --roadtest          with --demo: ranger routes keep to the service road
 ##   --fencetest         with --demo: a Tyrannosaurus breaks ordinary fence but not high-security fence
+##   --measuretest       the Measure tool (B): two points, distance, bearing, height; --measure[=...] for pictures
 ##   --brushtest         check the mouse wheel resizes an area tool's brush instead of zooming
 ##   --rdtest            a new park: one development project at a time, two with an R&D Workshop
 ##   --soundtest         load and play every sound through Audio's pools, check voice limits and sound settings
@@ -149,6 +150,45 @@ func _scroll_test() -> void:
 		var ok := _scroll_bottom > 0 and _scroll_worst <= 2
 		print("SCROLLTEST %s (moved up to %d px)" % ["PASS" if ok else "FAIL", _scroll_worst])
 		get_tree().quit()
+
+
+## --measuretest: the Measure tool's key, its two points, the figures it gives,
+## the compass and Esc.
+func _measure_test() -> void:
+	var key := func(code: int) -> void:
+		var ev := InputEventKey.new()
+		ev.keycode = code
+		ev.pressed = true
+		build_tool._unhandled_input(ev)
+	var t := build_tool
+	key.call(KEY_B)
+	var picked := t.tool == "measure" and t.measure().is_empty()
+	# 30 m north and 40 m west of the first point, 6 m higher: 50 m on the level.
+	var a := Vector3(200.0, 2.0, 200.0)
+	var b := a + Vector3(40.0, 6.0, 30.0)
+	t._hover_valid = true
+	t._hover_point = a
+	t._on_press(false)
+	t._hover_point = b
+	var m1 := t.measure()
+	var follows: bool = not m1.is_empty() and not bool(m1["set"]) and is_equal_approx(float(m1["run"]), 50.0)
+	t._on_press(false)
+	t._hover_point = a + Vector3(5, 0, 5)
+	var m := t.measure()
+	var fixed: bool = not m.is_empty() and bool(m["set"]) and is_equal_approx(float(m["run"]), 50.0) and is_equal_approx(float(m["rise"]), 6.0)
+	var deg := rad_to_deg(float(m.get("bearing", 0.0)))
+	var points: bool = absf(deg - (360.0 - rad_to_deg(atan2(40.0, 30.0)))) < 0.01 and MeasureView.point_name(m["bearing"]) == "north-west" \
+		and MeasureView.point_name(BuildTool.bearing(-1.0, 0.0)) == "east" and MeasureView.degrees(BuildTool.bearing(0.0, -1.0)) == "180°"
+	var height := is_equal_approx(t.pointer_height(), 2.0 - Game.WATER_LEVEL)
+	var text := MeasureView.metres(86.44) == "86.4 m" and MeasureView.metres(1240.2) == "1,240 m"
+	key.call(KEY_ESCAPE)
+	var cleared := t.tool == "measure" and t.measure_stage == 0
+	key.call(KEY_ESCAPE)
+	var left := t.tool == "select"
+	var ok: bool = picked and follows and fixed and points and height and text and cleared and left
+	print("MEASURETEST %s (B picks it: %s, line follows the pointer: %s, 50 m and 6 m up: %s, bearing %.1f and compass: %s, pointer height: %s, text: %s, Esc clears: %s, then leaves: %s)" % [
+		"PASS" if ok else "FAIL", picked, follows, fixed, deg, points, height, text, cleared, left])
+	get_tree().quit()
 
 
 ## --brushtest: the wheel must resize the brush of an area tool (and not zoom),
@@ -2334,24 +2374,23 @@ func _process(delta: float) -> void:
 		var tp: PackedStringArray = String(_args["tool"]).split(":")
 		build_tool.set_tool(tp[0], tp[1] if tp.size() > 1 else "")
 	if _args.has("measure") and _frame == 20:
-		# --measure=LOOK[,X0,Z0,X1,Z1[,PX,PY]]: the Measure tool with that look, a
+		# --measure[=X0,Z0,X1,Z1[,PX,PY]] or --measure=PX,PY: the Measure tool, with a
 		# line between those cells and the pointer at that place on the screen.
 		var mp: PackedStringArray = String(_args["measure"]).split(",")
-		MeasureView.look = int(mp[0])
 		build_tool.set_tool("measure")
-		if mp.size() >= 5:
+		if mp.size() >= 4:
 			for k in 2:
-				var w := Vector2(float(mp[1 + k * 2]) + 0.5, float(mp[2 + k * 2]) + 0.5) * Game.CELL
+				var w := Vector2(float(mp[k * 2]) + 0.5, float(mp[1 + k * 2]) + 0.5) * Game.CELL
 				var p := Vector3(w.x, BuildTool.surface_y(w.x, w.y), w.y)
 				if k == 0:
 					build_tool.measure_a = p
 				else:
 					build_tool.measure_b = p
-			build_tool.measure_stage = 2 if mp.size() < 8 or mp[7] != "open" else 1
-		if mp.size() >= 7:
-			build_tool.fake_pointer = Vector2(float(mp[5]), float(mp[6]))
-		elif mp.size() == 3:
-			build_tool.fake_pointer = Vector2(float(mp[1]), float(mp[2]))
+			build_tool.measure_stage = 2
+		if mp.size() == 6 or mp.size() == 2:
+			build_tool.fake_pointer = Vector2(float(mp[mp.size() - 2]), float(mp[mp.size() - 1]))
+	if _args.has("measuretest") and _frame == 20:
+		_measure_test()
 	if _args.has("select") and _frame == int(_args.get("frames", "90")) - 8:
 		var want := String(_args["select"])
 		var pick: Object = null
