@@ -2350,6 +2350,8 @@ func _process(delta: float) -> void:
 			build_tool.measure_stage = 2 if mp.size() < 8 or mp[7] != "open" else 1
 		if mp.size() >= 7:
 			build_tool.fake_pointer = Vector2(float(mp[5]), float(mp[6]))
+		elif mp.size() == 3:
+			build_tool.fake_pointer = Vector2(float(mp[1]), float(mp[2]))
 	if _args.has("select") and _frame == int(_args.get("frames", "90")) - 8:
 		var want := String(_args["select"])
 		var pick: Object = null
