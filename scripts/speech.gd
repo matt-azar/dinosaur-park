@@ -66,6 +66,22 @@ static var _by_text := {}
 static var _variants := {}   # line id -> every wording of it (itself first)
 static var _turns := {}      # instance id -> times the player has spoken to them
 static var _loaded := false
+static var _mounted := false
+
+
+## The browser build keeps the clips and their index in a pack of their own,
+## speech.pck beside index.pck (itch.io allows no file over 200 MB;
+## tools/web/pack_speech.gd writes it). Loads it once, before anything reads a
+## clip; where the clips are in the game's own files this does nothing.
+static func mount() -> void:
+	if _mounted:
+		return
+	_mounted = true
+	if FileAccess.file_exists(DIR + "index.json"):
+		return
+	for p: String in ["speech.pck", "res://speech.pck", OS.get_executable_path().get_base_dir().path_join("speech.pck")]:
+		if ProjectSettings.load_resource_pack(p):
+			return
 
 
 ## The index written by tools/speech/build.py: {"lines": {id: {"text", "group",
@@ -73,6 +89,7 @@ static var _loaded := false
 static func index() -> Dictionary:
 	if not _loaded:
 		_loaded = true
+		mount()
 		var text := FileAccess.get_file_as_string(DIR + "index.json") if FileAccess.file_exists(DIR + "index.json") else ""
 		var parsed: Variant = JSON.parse_string(text) if text != "" else null
 		if parsed is Dictionary:

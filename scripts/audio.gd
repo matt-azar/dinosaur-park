@@ -887,6 +887,7 @@ func _thunder(delta: float) -> void:
 func _speech_clip(voice: String, id: String) -> AudioStream:
 	var key := voice + "/" + id
 	if not _speech_clips.has(key):
+		Speech.mount()
 		var path := Speech.path(voice, id)
 		_speech_clips[key] = load(path) if voice != "" and id != "" and ResourceLoader.exists(path) else null
 		if _speech_clips[key] == null:
