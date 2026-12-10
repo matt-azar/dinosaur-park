@@ -65,7 +65,9 @@ const TYPE_GUARD := 16
 ## How the arms are held while standing (person.gdshader `arm_pose`): the
 ## first three are kept up for as long as someone stands, the rest are
 ## gestures that come up for a few seconds and go down again.
-enum { POSE_NONE, POSE_HIPS, POSE_FOLDED, POSE_POINT, POSE_CAMERA, POSE_SHADE, POSE_BEHIND, POSE_CHEER }
+enum { POSE_NONE, POSE_HIPS, POSE_FOLDED, POSE_POINT, POSE_CAMERA, POSE_SHADE, POSE_BEHIND, POSE_CHEER, POSE_SIT }
+## A seated figure (POSE_SIT) is drawn this far (metres, at full size) below the seat it is on.
+const SIT_DROP := 0.42
 ## Seed bit: a child who skips (the low three bits are the way of walking).
 const SEED_SKIP := 8
 

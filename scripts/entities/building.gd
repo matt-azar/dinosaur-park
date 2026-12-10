@@ -389,6 +389,64 @@ func walk_cells() -> Array[Vector2i]:
 	return out
 
 
+## Places to sit (Matt, 2026-12-10: resting guests sit down), in the model's
+## own space: [where on the seat, the way a sitter faces]. The Grand Garden's
+## four benches and the Picnic Area's two tables with a bench each side.
+## The Gazebo's seats are inside the model and have not been found.
+static func seat_plan(t: String) -> Array:
+	var out: Array = []
+	match t:
+		"grand_garden":
+			for sx: float in [-1.0, 1.0]:
+				for sz: float in [-1.0, 1.0]:
+					var yaw := atan2(-sx, -sz)
+					var along := Vector3(cos(yaw), 0.0, -sin(yaw))
+					for k: float in [-0.38, 0.38]:
+						out.append([Vector3(sx * GRAND_BENCH, 0.5, sz * GRAND_BENCH) + along * k, yaw])
+		"picnic_area":
+			for bench: Array in [[-1.3, 1.0], [-0.25, -1.0], [0.4, 1.0], [1.45, -1.0]]:
+				for z: float in [0.22, 0.82]:
+					out.append([Vector3(bench[0], 0.42, z), PI * 0.5 * float(bench[1])])
+	return out
+
+
+## Who sits where (seat number > Visitor). Drawing only, never saved.
+var sitters := {}
+
+
+func _sitter(k: int) -> Visitor:
+	var v = sitters.get(k)
+	if v == null or not is_instance_valid(v) or v._seat != k or v._seat_at != self:
+		return null
+	return v
+
+
+## A free seat for `v`, the nearest within `reach` metres (-1: none).
+func take_seat(v: Visitor, reach: float) -> int:
+	var plan := seat_plan(type)
+	var best := -1
+	var best_d := reach * reach
+	for k in plan.size():
+		if _sitter(k) != null:
+			continue
+		var at := seat(k)
+		var dx: float = at[0].x - v.position.x
+		var dz: float = at[0].z - v.position.z
+		if dx * dx + dz * dz < best_d:
+			best_d = dx * dx + dz * dz
+			best = k
+	if best >= 0:
+		sitters[best] = v
+	return best
+
+
+## Seat `k` in the world: [where, the way a sitter faces].
+func seat(k: int) -> Array:
+	var s: Array = seat_plan(type)[k]
+	var turn := Basis(Vector3.UP, rot * PI * 0.5)
+	return [center() + turn * s[0], float(s[1]) + rot * PI * 0.5]
+
+
 func center() -> Vector3:
 	return position + Vector3(size.x * Game.CELL * 0.5, 0, size.y * Game.CELL * 0.5)
 

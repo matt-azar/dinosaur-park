@@ -110,6 +110,8 @@ extends Node3D
 ##   --relocatetest      with --demo: moving a building keeps its books, staff, story and guests
 ##   --scenerytest       with --demo: giant trees only a Brachiosaurus feeds from, the decorations and what guests make of them
 ##   --giants            with --demo: giant trees round a hungry Brachiosaurus, prints the cell
+##   --crowdtest         with --demo: lanes, watchers at the path's edge, lines, panic that spreads, seats (Crowd)
+##   --crowdlook         with --demo: a wide path with people passing, watching, in line and sitting, prints the cell
 ##   --grand             with --demo: a Grand Garden on open ground, prints the cell
 ##   --parktest          with --demo --speed=4: closing and reopening the park, the day-by-day history, newly hatched animals
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
@@ -2164,6 +2166,10 @@ func _ready() -> void:
 		add_child(SceneryTest.new(self))
 	if _args.has("giants"):
 		SceneryTest.look()
+	if _args.has("crowdtest"):
+		add_child(CrowdTest.new(self))
+	if _args.has("crowdlook"):
+		CrowdTest.look()
 	if _args.has("grand"):
 		SceneryTest.look_grand()
 	if _args.has("kids"):

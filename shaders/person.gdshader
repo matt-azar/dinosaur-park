@@ -63,6 +63,8 @@ vec4 arm_pose(int pose, bool left, out float turn) {
 		return vec4(-0.34, -0.1, 0.0, 0.75);
 	} else if (pose == 7) {   // both arms up
 		return vec4(2.65, 0.35, 0.0, 0.0);
+	} else if (pose == 8) {   // seated: hands on the knees
+		return vec4(0.5, 0.55, 0.0, 0.0);
 	}
 	return vec4(0.0);
 }
@@ -83,7 +85,7 @@ void vertex() {
 	int za = int(INSTANCE_CUSTOM.z + 0.5);
 	int wa = int(INSTANCE_CUSTOM.w + 0.5);
 	int seed = (za >> 7) & 15;
-	int pose = (wa >> 6) & 7;
+	int pose = (wa >> 6) & 15;
 	shirt = texelFetch(palette, ivec2(za & 15, 0), 0).rgb;
 	pants = texelFetch(palette, ivec2((za >> 4) & 7, 1), 0).rgb;
 	skin = texelFetch(palette, ivec2(wa & 7, 2), 0).rgb;
@@ -112,6 +114,7 @@ void vertex() {
 	float sn = stride / 0.42;
 	// Each standing person idles on their own clock.
 	float t = TIME + float(seed) * 1.7 + float(za & 127) * 0.37 + float(wa & 63) * 0.91;
+	float sit = float(pose == 8) * (1.0 - walk);
 	vec3 v = VERTEX;
 	vec3 n = NORMAL;
 
@@ -134,6 +137,9 @@ void vertex() {
 			// The ankle: toes held up as the foot swings through, so the foot
 			// does not hang from a bent knee, and the sole comes nearer flat
 			// as the heel lands.
+			// Seated (Person.POSE_SIT): thighs level, shins hanging.
+			swing = mix(swing, -1.45, sit);
+			bend = mix(bend, 1.45, sit);
 			float foot = (1.0 - smoothstep(0.075, 0.115, rest.y)) * weight;
 			float toes = -0.55 * bend * smoothstep(-0.2, 0.5, cos(p)) + 0.35 * stride * pow(max(0.0, sin(p)), 2.0);
 			v = rot_xz(v, 0.085, mid_z - 0.02, toes * foot);
@@ -236,6 +242,7 @@ void vertex() {
 	v.x += 0.012 * sin(t * 0.4) * upper * (1.0 - walk);
 	float chest = smoothstep(1.0, 1.2, rest.y) * (1.0 - smoothstep(1.3, 1.45, rest.y));
 	v.z += 0.004 * sin(t * 1.6) * chest * sign(rest.z - mid_z) * (limb == 0 ? 1.0 : 0.0) * (1.0 - walk);
+	v.y -= 0.38 * sit;
 	VERTEX = v;
 	NORMAL = normalize(n);
 
