@@ -114,6 +114,20 @@ static func life_days(d: Dinosaur) -> float:
 	return lerpf(float(life[0]), float(life[1]), clampf((d.life_factor - 0.85) / 0.3, 0.0, 1.0))
 
 
+## A hatchling's traits: halfway between its mother's and father's (`genes`:
+## her build, pace and lifespan factor, then his), with a little chance.
+func inherit(d: Dinosaur, genes: Array) -> void:
+	if genes.size() < 6:
+		return
+	d.build = clampf((float(genes[0]) + float(genes[3])) * 0.5 + rng.randfn(0.0, MUTATION), Dinosaur.TRAIT_LOW, Dinosaur.TRAIT_HIGH)
+	d.pace = clampf((float(genes[1]) + float(genes[4])) * 0.5 + rng.randfn(0.0, MUTATION), Dinosaur.TRAIT_LOW, Dinosaur.TRAIT_HIGH)
+	d.life_factor = clampf((float(genes[2]) + float(genes[5])) * 0.5 + rng.randfn(0.0, MUTATION), 0.85, 1.15)
+	d.model.set_size(d.size())
+
+
+const MUTATION := 0.03        # how far a hatchling's trait strays from its parents' mean (one deviation)
+
+
 static func grow_days(sp: String) -> float:
 	return float(ECO[sp]["grow"])
 
@@ -858,8 +872,11 @@ func _breed(days: float) -> void:
 		var n := mini(rng.randi_range(int(clutch[0]), int(clutch[1])), CEILING - count() - eggs())
 		if n <= 0:
 			continue
+		var father := _sire(f)
 		nests.append({"species": f.species, "x": f.position.x, "z": f.position.z, "eggs": n,
-			"left": float(e["incubate"]), "band": f.band, "mother": f.number})
+			"left": float(e["incubate"]), "band": f.band, "mother": f.number,
+			"sire": father.number if father != null else -1,
+			"genes": [f.build, f.pace, f.life_factor] + ([father.build, father.pace, father.life_factor] if father != null else [f.build, f.pace, f.life_factor])})
 		_draw_nests()
 		Game.post("%s laid %d egg%s." % [f.display_name, n, "" if n == 1 else "s"], "info", true)
 
@@ -883,6 +900,8 @@ func _tick_nests(days: float) -> void:
 			d.position += Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
 			d.male = rng.randf() < 0.5
 			d.mother = int(nest["mother"])
+			d.sire = int(nest.get("sire", -1))
+			inherit(d, nest.get("genes", []))
 			d.band = int(nest["band"]) if bands.has(int(nest["band"])) and bands[int(nest["band"])]["species"] == sp else 0
 			d.hunger = 0.3
 			born_today += 1

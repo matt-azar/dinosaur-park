@@ -31,6 +31,15 @@ var hatched := false     # came out of an egg here (it started small), rather th
 var age := 0.0           # days
 var genome := 1.0        # 0.5..1, fixed at hatching
 var life_factor := 1.0   # this animal's natural lifespan relative to its species
+## Its own build and pace relative to its species (Matt, 2026-12-10: variation
+## within a species, inherited). A bigger animal weighs more, takes more
+## killing and eats more. `life_factor` is the third trait. In a reserve a
+## hatchling gets its parents' (Wildlife.inherit).
+var build := 1.0
+var pace := 1.0
+var sire := -1           # its father's number (reserve hatchlings)
+const TRAIT_LOW := 0.8
+const TRAIT_HIGH := 1.25
 var sick := false
 var state := State.IDLE
 var loose := false
@@ -97,6 +106,8 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	variant = num % DinoModel.VARIANTS
 	genome = genome_value
 	life_factor = randf_range(0.85, 1.15)
+	build = trait_of(sp, num, "build", 0.92, 1.08)
+	pace = trait_of(sp, num, "pace", 0.94, 1.06)
 	male = sex_of(sp, num)
 	growth = growth_value
 	hatched = growth_value < 1.0
@@ -139,6 +150,7 @@ func to_dict() -> Dictionary:
 		"species": species, "number": number, "x": position.x, "z": position.z, "heading": _heading,
 		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health,
 		"growth": growth, "hatched": hatched, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
+		"build": build, "pace": pace, "sire": sire,
 		"dead": dead, "carcass": carcass, "cause": cause_of_death, "dead_time": _dead_time,
 		"routine": routine.to_dict(), "doze": _timer if state == State.DOZE else 0.0,
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
@@ -173,6 +185,11 @@ func load_dict(d: Dictionary) -> void:
 	age = float(d.get("age", 0.0))
 	hatched = bool(d.get("hatched", growth < 1.0))
 	life_factor = float(d.get("life_factor", 1.0))
+	build = float(d.get("build", build))
+	pace = float(d.get("pace", pace))
+	sire = int(d.get("sire", -1))
+	if model != null:
+		model.set_size(size())
 	sick = bool(d.get("sick", false))
 	var h: Array = d.get("home", [-1, -1])
 	home_cell = Vector2i(int(h[0]), int(h[1]))
@@ -198,6 +215,36 @@ func load_dict(d: Dictionary) -> void:
 
 ## The sex an animal has until something says otherwise: always the same for
 ## the same animal, so older saves agree with themselves (no random number used).
+## A founder's trait: fixed by species and number, so it needs no saving in
+## old parks and takes nothing from the random numbers.
+static func trait_of(sp: String, num: int, what: String, low: float, high: float) -> float:
+	return lerpf(low, high, float(absi(("%s/%d/%s" % [sp, num, what]).hash()) % 1000) / 999.0)
+
+
+## Body weight in kilograms: the species' adult mass, by its build and growth.
+func weight_kg() -> float:
+	var g := lerpf(0.4, 1.0, growth)
+	return float(data["mass"]) * build * build * build * g * g * g
+
+
+static func weight_text(kg: float) -> String:
+	if kg >= 1000.0:
+		return "%.1f t" % (kg / 1000.0)
+	return "%d kg" % roundi(kg)
+
+
+static func trait_word(v: float, low: String, high: String) -> String:
+	var pct := roundi((v - 1.0) * 100.0)
+	if pct == 0:
+		return "average"
+	return "%s (%s%d%%)" % [high if pct > 0 else low, "+" if pct > 0 else "", pct]
+
+
+## One line on how it differs from its species.
+func traits_text() -> String:
+	return "Build %s. Pace %s." % [trait_word(build, "small", "large"), trait_word(pace, "slow", "quick")]
+
+
 static func sex_of(sp: String, num: int) -> bool:
 	return ("%s/%d/sex" % [sp, num]).hash() % 2 == 0
 
@@ -219,7 +266,7 @@ func in_weak_pen() -> bool:
 
 
 func size() -> float:
-	return float(data["scale"]) * lerpf(0.4, 1.0, growth)
+	return float(data["scale"]) * lerpf(0.4, 1.0, growth) * build
 
 
 func bulk() -> float:
@@ -228,7 +275,7 @@ func bulk() -> float:
 
 ## Kilograms of food it needs a day (species data `"food"`; less while growing).
 func food_per_day() -> float:
-	return float(data["food"]) * lerpf(0.25, 1.0, growth)
+	return float(data["food"]) * lerpf(0.25, 1.0, growth) * build * build
 
 
 ## Kilograms a full stomach holds: `"meal"` days of food.
@@ -257,8 +304,14 @@ func ate_fish(kg: float) -> void:
 	fish_balance = minf(fish_balance + kg, food_per_day())
 
 
-func max_health() -> float:
+## Its species' health at its age, whatever its own build: what a park's
+## hunters judge prey by (so who hunts what there does not turn on a few percent).
+func rated_health() -> float:
 	return float(data["health"]) * lerpf(0.4, 1.0, growth)
+
+
+func max_health() -> float:
+	return float(data["health"]) * lerpf(0.4, 1.0, growth) * build * build
 
 
 ## Hatched in this park within the last few days: people come to see a baby
@@ -1114,18 +1167,18 @@ func _find_goat(r: int) -> Stock:
 func _find_prey(r: int) -> Dinosaur:
 	var best: Dinosaur = null
 	var best_d := INF
-	var limit := max_health() * (4.0 if hunger > 0.85 else 2.4)
+	var limit := rated_health() * (4.0 if hunger > 0.85 else 2.4)
 	var ally := _hunting_partner(r)
 	if ally != null:
-		limit += ally.max_health() * 1.1
+		limit += ally.rated_health() * 1.1
 		if ally.state == State.HUNT and _valid_prey(ally._target) and ally._target is Dinosaur:
 			var quarry := ally._target as Dinosaur
-			if quarry.max_health() <= limit:
+			if quarry.rated_health() <= limit:
 				return quarry
 	for d in Game.dinosaurs:
 		if d.dead or d.is_carnivore() or d.carried or Game.map.region_of(d.cell()) != r:
 			continue
-		if d.max_health() > limit:
+		if d.rated_health() > limit:
 			continue
 		var dist := position.distance_squared_to(d.position)
 		if dist < best_d:
@@ -1722,6 +1775,8 @@ func _move_step(dt: float) -> void:
 			want = float(data["run_speed"]) if run else float(data["walk_speed"])
 			if run and Game.reserve:
 				want = Wildlife.run_speed(species, want)
+			if run:
+				want *= pace
 			want *= lerpf(0.6, 1.0, growth) * (0.6 if sick else 1.0)
 			# Steers round animals in its way instead of walking through them,
 			# and slows while it is close to one ahead.

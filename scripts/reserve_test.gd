@@ -148,6 +148,17 @@ func _process(delta: float) -> void:
 					young = d
 			_check(young != null and young.growth < 0.1 and young.band == _hen.band, "hatchlings are small and in their mother's herd")
 			_check(w.born_today >= 2, "births are counted")
+			var dad := w.by_number(young.sire)
+			_check(dad != null and dad.male, "a hatchling knows its father")
+			if dad != null:
+				var mid := (_hen.build + dad.build) * 0.5
+				_check(absf(young.build - mid) < 0.12 and young.weight_kg() < _hen.weight_kg() * 0.2, "it has its parents' build, and a hatchling's weight (%.2f, parents %.2f)" % [young.build, mid])
+			var row: Dictionary = young.to_dict()
+			var was := young.build
+			young.build = 1.0
+			young.load_dict(row)
+			_check(is_equal_approx(young.build, was), "traits are saved")
+			_check(absf(_hen.weight_kg() - float(_hen.data["mass"]) * pow(_hen.build, 3.0)) < 1.0, "a grown animal weighs its species' mass by its build")
 			# Sixteen grown animals are too many for one herd.
 			for k in 10:
 				_herd.append(w.release("edmontosaurus", w._near_cell(_spot, 3)))

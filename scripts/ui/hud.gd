@@ -1176,6 +1176,7 @@ func _update_info() -> void:
 		_text(body, "Eats about %s a day." % eats, DIM)
 		var stage := "Adult" if d.growth >= 1.0 else "Juvenile (%d%% grown)" % int(d.growth * 100.0)
 		_text(body, "%s, age %s. Natural lifespan about %d years." % [stage, age_text(d.age), roundi(d.lifespan() / Game.DAYS_PER_YEAR)], DIM)
+		_text(body, "Weighs %s. %s" % [Dinosaur.weight_text(d.weight_kg()), d.traits_text()], DIM)
 		_text(body, "Genome %d%% complete" % int(d.genome * 100.0), DIM)
 		var row := HBoxContainer.new()
 		body.add_child(row)
@@ -1244,6 +1245,11 @@ func _fill_wild_dino(body: VBoxContainer, d: Dinosaur) -> void:
 		_text(body, "%s of %d (%d grown males, %d grown females)" % [group.capitalize(), (b["members"] as Array).size(), int(b["males"]), int(b["females"])], DIM)
 	var stage := "Adult" if d.growth >= 1.0 else "Young (%d%% grown)" % int(d.growth * 100.0)
 	_text(body, "%s, %d days old. Lives about %d days." % [stage, int(d.age), roundi(d.lifespan())], DIM)
+	_text(body, "Weighs %s. %s" % [Dinosaur.weight_text(d.weight_kg()), d.traits_text()], DIM)
+	var dam := w.by_number(d.mother) if d.mother >= 0 else null
+	var dad := w.by_number(d.sire) if d.sire >= 0 else null
+	if d.mother >= 0 or d.sire >= 0:
+		_text(body, "Hatched here. Mother %s, father %s." % [dam.display_name if dam != null and not dam.dead else "dead", dad.display_name if dad != null and not dad.dead else "dead or unknown"], DIM)
 	if d.growth >= 1.0 and not d.male:
 		var block := w.breeding_block(d)
 		if block != "":
