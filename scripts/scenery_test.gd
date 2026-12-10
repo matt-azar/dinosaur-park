@@ -203,6 +203,7 @@ func _play_areas(c: Vector2i) -> void:
 	var x := -8
 	for type: String in ["dig_pit", "playground"]:
 		_check("%s is unlocked by a project" % type, Game.tech_for(type) != "")
+		_check("%s has a model" % type, ResourceLoader.exists("res://assets/environment/%s.res" % type))
 		_check("%s is free to use" % type, int(Game.BUILDINGS[type].get("price", 1)) == 0)
 		var b: Building = main._buy_building(type, c + Vector2i(x, 0), false, false)
 		_check("%s is built" % type, b != null)
