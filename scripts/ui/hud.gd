@@ -158,6 +158,11 @@ func _ready() -> void:
 	Game.paleo.show_requested.connect(_show_advice)
 	Game.selection_changed.connect(func(_o: Object) -> void: _update_info())
 	build_tool.tool_changed.connect(_on_tool_changed)
+	var measure := MeasureView.new()
+	measure.tool = build_tool
+	measure.camera = build_tool.camera
+	_root.add_child(measure)
+	_root.move_child(measure, 0)  # under the panels
 	Game.research.unlocked_changed.connect(_refresh_locks)
 	Settings.changed.connect(_apply_scale)
 	get_viewport().size_changed.connect(_apply_scale)

@@ -2333,6 +2333,23 @@ func _process(delta: float) -> void:
 	if _args.has("tool") and _frame == 20:
 		var tp: PackedStringArray = String(_args["tool"]).split(":")
 		build_tool.set_tool(tp[0], tp[1] if tp.size() > 1 else "")
+	if _args.has("measure") and _frame == 20:
+		# --measure=LOOK[,X0,Z0,X1,Z1[,PX,PY]]: the Measure tool with that look, a
+		# line between those cells and the pointer at that place on the screen.
+		var mp: PackedStringArray = String(_args["measure"]).split(",")
+		MeasureView.look = int(mp[0])
+		build_tool.set_tool("measure")
+		if mp.size() >= 5:
+			for k in 2:
+				var w := Vector2(float(mp[1 + k * 2]) + 0.5, float(mp[2 + k * 2]) + 0.5) * Game.CELL
+				var p := Vector3(w.x, BuildTool.surface_y(w.x, w.y), w.y)
+				if k == 0:
+					build_tool.measure_a = p
+				else:
+					build_tool.measure_b = p
+			build_tool.measure_stage = 2 if mp.size() < 8 or mp[7] != "open" else 1
+		if mp.size() >= 7:
+			build_tool.fake_pointer = Vector2(float(mp[5]), float(mp[6]))
 	if _args.has("select") and _frame == int(_args.get("frames", "90")) - 8:
 		var want := String(_args["select"])
 		var pick: Object = null
