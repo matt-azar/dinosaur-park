@@ -15,9 +15,9 @@ dest_files=["res://.godot/imported/topiary.jpg-ede1b6b804920ffb3c1fc2d5ca65625d.
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.7
+compress/lossy_quality=0.9
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
