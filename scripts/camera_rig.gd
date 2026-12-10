@@ -189,6 +189,12 @@ func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var key := (event as InputEventKey).keycode
+	# In a conversation the number keys ask (they are the game's speeds otherwise).
+	if walking() and player != null and not player.talk.is_empty() and key >= KEY_1 and key <= KEY_9 \
+			and not (get_viewport().gui_get_focus_owner() is LineEdit) and not (menu != null and menu.is_open()):
+		player.choose(key - KEY_1)
+		get_viewport().set_input_as_handled()
+		return
 	if key != KEY_TAB and not (key == KEY_V and walking()):
 		return
 	if get_viewport().gui_get_focus_owner() is LineEdit or (menu != null and menu.is_open()):

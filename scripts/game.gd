@@ -686,6 +686,8 @@ var type_prices := {}
 ## The day each type's price was last changed (type -> day), so the books can
 ## show what a change did.
 var price_days := {}
+## What the owner has heard of each staff character's story (StaffStory): id -> [node].
+var stories := {}
 
 ## Set before reloading the scene to load a saved park. Survives reset().
 var pending_load := {}
@@ -744,6 +746,7 @@ func reset() -> void:
 	notices.clear()
 	type_prices = {}
 	price_days = {}
+	stories = {}
 	money = START_MONEY
 	speed = 1.0
 	day = 1
@@ -781,7 +784,7 @@ func to_dict() -> Dictionary:
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
 		"prices": type_prices, "price_days": price_days, "day_length": DAY_LENGTH,
-		"closed": closed, "history": history, "peak_today": peak_today, "reserve": reserve,
+		"closed": closed, "history": history, "peak_today": peak_today, "reserve": reserve, "stories": stories,
 	}
 
 
@@ -815,6 +818,10 @@ func from_dict(d: Dictionary) -> void:
 	var changed: Dictionary = d.get("price_days", {})
 	for k: String in changed:
 		price_days[k] = int(changed[k])
+	stories = {}
+	var told: Dictionary = d.get("stories", {})
+	for k: String in told:
+		stories[k] = (told[k] as Array).duplicate()
 	_update_rating()
 
 

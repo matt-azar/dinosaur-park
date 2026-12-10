@@ -120,16 +120,28 @@ static func cast(b: Building, slot := 0, type := -2) -> NpcProfile:
 	rng.seed = hash("%s %d %d %d" % [b.type, b.origin.x, b.origin.y, slot])
 	if type == -2:
 		type = int(info.get("type", -1))
+	# The one at the counter or desk may be a character with a story (StaffStory):
+	# the name, sex and age are theirs, the rest is cast as for anyone.
+	var who: Dictionary = StaffStory.of(b) if slot == 0 else {}
+	if not who.is_empty():
+		var sex := String(who.get("sex", "m"))
+		if String(who.get("age", "")) == "senior":
+			type = Person.types_for("Senior", sex)[0]
+		elif type < 0 or String(Person.TYPES[type]["build"]) != sex:
+			type = Person.TYPE_POLO if sex == "m" else [6, 7][rng.randi() % 2]
 	if type < 0:
 		# Plain clothes: the types without a rucksack, a camera or a sun hat.
 		type = [Person.TYPE_POLO, 6, Person.TYPE_POLO, 7][rng.randi() % 4]
-	var p := NpcProfile.new(type)
-	# The constructor rolled the global dice; everything it chose is chosen again here.
+	var p := NpcProfile.new(type, null, true)
 	var tone := rng.randi() % Person.SKINS.size()
 	var hair := rng.randi() % Person.HAIRS.size()
 	p.look = Vector4i(int(info.get("shirt", 0)) if slot == 0 else rng.randi() % Person.GUEST_SHIRTS, rng.randi() % Person.PANTS.size(), tone, hair)
+	if String(who.get("age", "")) == "senior":
+		p.look.w = Person.HAIR_GREY + rng.randi() % (Person.HAIRS.size() - Person.HAIR_GREY)
 	var names: Array = NpcProfile.MEN if p.male else NpcProfile.WOMEN
 	p.first_name = names[rng.randi() % names.size()]
+	if not who.is_empty():
+		p.first_name = String(who["name"])
 	p.speaker = rng.randi()
 	p.height = 1.0 + rng.randf_range(-0.05, 0.05)
 	p.frame = rng.randf_range(0.95, 1.05)

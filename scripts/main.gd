@@ -95,6 +95,8 @@ extends Node3D
 ##   --history[=N]       N made-up days of park history (30), to look at the graphs with --window=park|finances
 ##   --achievements[=N]  for pictures: the first N achievements shown as earned (nothing is written) and the card for the last
 ##   --achievetest       with --demo: achievements are earned from the park, once, kept in their own file; the secret
+##   --talk[=I,J...]     with --interior=TYPE: in conversation with the person at the desk, those choices asked
+##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
 ##   --parktest          with --demo --speed=4: closing and reopening the park, the day-by-day history, newly hatched animals
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
 ##   --starttest         a new park (no --demo): Dave and Paula from the first day, the steps to opening, the entrance refused until then
@@ -982,6 +984,18 @@ func _show_interior(what: String) -> void:
 		rig.yaw = float(parts[k + 2])
 		Game.player.heading = rig.yaw + PI
 	print("INTERIOR %s: %s" % [b.type, Game.player.reply])
+	# --talk[=I,J...]: in conversation with whoever is at the desk, having asked those choices.
+	if _args.has("talk") and not Game.player.inside.staff.is_empty():
+		var pl := Game.player
+		var e := pl.inside.staff[0]
+		var out := Vector3(sin(e.rotation.y), 0, cos(e.rotation.y))
+		if parts.size() <= k + 1:
+			pl.position = pl.inside.position + e.position + out * 1.9
+			rig.yaw = atan2(out.x, out.z)
+			pl.heading = rig.yaw + PI
+		pl._use_indoors({"do": "talk", "obj": e})
+		for pick in String(_args["talk"]).split(",", false):
+			pl.choose(int(pick))
 
 
 ## --interiortest (with --buildings): every building type has a room, an open
@@ -2063,6 +2077,8 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("parktest"):
 		add_child(ParkTest.new(self))
+	if _args.has("storytest"):
+		add_child(StoryTest.new(self))
 	if _args.has("achievetest"):
 		add_child(AchieveTest.new(self))
 	if _args.has("achievements"):

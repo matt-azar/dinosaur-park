@@ -923,6 +923,15 @@ func say(who: Node3D, voice: String, ids: Array[String], pitch := 1.0, volume_db
 	return true
 
 
+## Cuts short the conversation the player started (he walked off).
+func hush() -> void:
+	if _speech.is_empty():
+		return
+	_speech[0].stop()
+	_speech_queue[0] = []
+	_speech_who[0] = null
+
+
 ## The player stopped for a word with a guest or a member of staff (walk
 ## mode): they say aloud what the reply on screen says. `first`: a guest
 ## meeting the owner for the first time, or staff spoken to afresh; `spur`:
@@ -1251,7 +1260,8 @@ func speech_test() -> String:
 			problems.append("no voices for " + id)
 		for voice: String in voices:
 			var clip := _speech_clip(voice, id)
-			if clip == null or clip.get_length() < 0.3 or clip.get_length() > 6.0:
+			# A staff character's line (StaffStory) is a few sentences, everything else one.
+			if clip == null or clip.get_length() < 0.3 or clip.get_length() > (20.0 if id.begins_with("st_") else 6.0):
 				problems.append("clip %s/%s %s" % [voice, id, "missing" if clip == null else "%.2f s long" % clip.get_length()])
 				continue
 			clips += 1

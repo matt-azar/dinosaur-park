@@ -33,6 +33,9 @@ var occupants: Array[Visitor] = []
 var broken := false
 ## A Livestock Feeder lets animals out only while this is set (the player's switch).
 var feeder_on := true
+## The staff character who works here (StaffStory.of): "" not yet chosen, "-" a plain employee. Saved.
+var persona := ""
+var _server: Node3D
 var customers_at_fix := 0
 var _broken_sign: MeshInstance3D
 static var _sign_mesh: ArrayMesh
@@ -75,13 +78,16 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 	mi.rotation.y = rot * PI * 0.5
 	add_child(mi)
 	if Interior.COUNTERS.has(type):
-		var spot: Dictionary = Interior.COUNTERS[type]
-		var employee := Interior.cast(self)
-		var server := Person.single(employee.variant, employee.look)
-		server.scale = Vector3(employee.frame, employee.height, employee.frame)
-		server.position = spot.at
-		server.rotation.y = spot.yaw
-		mi.add_child(server)
+		# Whoever serves is known only once the building stands in the park (or is loaded).
+		_show_server.call_deferred()
+		# The server used to be cast here with the shared dice. The cast no longer
+		# rolls them, so this roll keeps everything else's luck (and the tests
+		# that lean on it, --exhibittest for one) as it was.
+		var old := RandomNumberGenerator.new()
+		old.seed = hash("%s %d %d %d" % [type, origin.x, origin.y, 0])
+		NpcProfile.new([Person.TYPE_POLO, 6, Person.TYPE_POLO, 7][old.randi() % 4])
+	elif Interior.has_room(self):
+		_settle.call_deferred()
 	if type == "dome_entrance":
 		# The tunnel to its dome (dug, and dug again, as domes come and go).
 		var tunnel := Tunnel.new()
@@ -103,6 +109,27 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 	if data.has("balloon"):
 		add_child(Balloon.new())
 	Game.set_view_range(self)
+
+
+## Whoever works here is chosen as soon as the building stands (StaffStory).
+func _settle() -> void:
+	StaffStory.of(self)
+
+
+## The server at an open counter: the building's own person (Interior.cast).
+func _show_server() -> void:
+	if not Interior.COUNTERS.has(type) or get_child_count() == 0:
+		return
+	var mi := get_child(0) as MeshInstance3D
+	if _server != null:
+		_server.queue_free()
+	var spot: Dictionary = Interior.COUNTERS[type]
+	var employee := Interior.cast(self)
+	_server = Person.single(employee.variant, employee.look)
+	_server.scale = Vector3(employee.frame, employee.height, employee.frame)
+	_server.position = spot.at
+	_server.rotation.y = spot.yaw
+	mi.add_child(_server)
 
 
 func shared_model() -> ArrayMesh:
@@ -208,10 +235,13 @@ func to_dict() -> Dictionary:
 		saved["food_theme"] = food_theme
 	if not feeder_on:
 		saved["feeder_off"] = true
+	if persona != "":
+		saved["persona"] = persona
 	return saved
 
 
 func load_dict(d: Dictionary) -> void:
+	persona = String(d.get("persona", ""))
 	feeder_on = not bool(d.get("feeder_off", false))
 	customers = int(d.get("customers", 0))
 	price = Game.price_of(type) if Game.type_prices.has(type) else int(d.get("price", price))

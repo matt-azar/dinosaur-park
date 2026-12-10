@@ -64,6 +64,13 @@ var boosts := {}
 ## The last line someone said to them (Hud shows it for a few seconds).
 var reply := ""
 var _served := -1          # counter replies heard, so they take turns
+## The conversation with a staff character (StaffStory), {} when there is
+## none: "id", "who" (Node3D), "name", "node" (the line just said), "text",
+## "fact" (a remark on the park, shown with the greeting), "at" (where it began).
+var talk := {}
+## Counts up whenever the conversation changes (the Hud redraws its panel).
+var talk_rev := 0
+const TALK_REACH := 3.2    # walking this far from where it began ends it
 var reply_t := 0.0
 
 var rig: CameraRig = null
@@ -136,6 +143,10 @@ func _process(delta: float) -> void:
 		elif moving:
 			energy = maxf(0.0, energy - sdt / 700.0)
 	reply_t = maxf(0.0, reply_t - delta)
+	if not talk.is_empty():
+		var who: Variant = talk["who"]
+		if not is_instance_valid(who) or not rig.walking() or position.distance_to(talk["at"]) > TALK_REACH or busy not in ["", "inside"]:
+			end_talk()
 	if sdt > 0.0 and not boosts.is_empty():
 		for o: Object in boosts.keys():
 			var left := float(boosts[o]) - sdt
@@ -512,6 +523,12 @@ func interact() -> void:
 			dismount(Game.staff.stop_walk_cell(riding.current_stop()))
 		return
 	var t := target()
+	if not talk.is_empty():
+		# E on the one he is talking to says goodbye. On anything else it does that instead.
+		var same: bool = t.get("obj") == talk["who"] and position.distance_to(talk["at"]) <= TALK_REACH
+		end_talk()
+		if same or t.is_empty():
+			return
 	if t.is_empty():
 		return
 	var obj: Object = t["obj"]
@@ -594,6 +611,10 @@ func _use(b: Building) -> void:
 			thirst = 0.0
 		b.customers += 1
 		_served += 1
+		var story := StaffStory.of(b)
+		if not story.is_empty():
+			start_talk(b, String(story["id"]), Interior.staff_name(b))
+			return
 		var id := Speech.pick("desk_" + Interior.staff_key(b), _served)
 		say(Interior.staff_name(b), Speech.text(id))
 		var ids: Array[String] = [id]
@@ -720,10 +741,14 @@ func _use_indoors(t: Dictionary) -> void:
 		"talk":
 			var e := t["obj"] as Employee
 			var fact := Interior.fact(b) if e == inside.staff[0] else ""
-			var line := Speech.staff_text(e, true, false, e.role + ".")
-			say(e.display_name, line + (" " + fact if fact != "" else ""))
-			Audio.talk(e, true, false)
-			Speech.next_turn(e)
+			var story := StaffStory.of(b) if e == inside.staff[0] else {}
+			if not story.is_empty():
+				start_talk(e, String(story["id"]), e.display_name, fact)
+			else:
+				var line := Speech.staff_text(e, true, false, e.role + ".")
+				say(e.display_name, line + (" " + fact if fact != "" else ""))
+				Audio.talk(e, true, false)
+				Speech.next_turn(e)
 			if e.key == "restaurant" and b.data.get("kind") == "resort" and not b.broken:
 				hunger = 0.0
 				thirst = 0.0
@@ -1087,6 +1112,57 @@ func cancel_busy() -> void:
 		"bus_wait":
 			busy = ""
 			wait_stop = null
+
+
+# --- Staff with a story ------------------------------------------------------
+
+## Begins a conversation with the character `id`, who stands at `who`: they
+## greet the owner, and the Hud offers what he may ask (1 to 9, or a click).
+func start_talk(who: Node3D, id: String, called: String, fact := "") -> void:
+	talk = {"id": id, "who": who, "name": called, "node": "", "text": "", "fact": fact, "at": position}
+	_say_node("hello")
+
+
+## What the owner may ask now: [{"node", "ask", "heard"}] (StaffStory.choices).
+func talk_choices() -> Array[Dictionary]:
+	if talk.is_empty():
+		return []
+	return StaffStory.choices(String(talk["id"]), String(talk["node"]))
+
+
+## Asks choice `i` of `talk_choices`. One past the last says goodbye.
+func choose(i: int) -> void:
+	var list := talk_choices()
+	if talk.is_empty() or i < 0 or i > list.size():
+		return
+	if i == list.size():
+		end_talk()
+		return
+	_say_node(String(list[i]["node"]))
+
+
+func _say_node(node: String) -> void:
+	var id := String(talk["id"])
+	var t := StaffStory.tree(id)
+	if not t.has(node):
+		return
+	talk["node"] = node
+	talk["text"] = String(t[node]["say"])
+	if node != "hello":
+		StaffStory.mark(id, node)
+	talk_rev += 1
+	reply = "%s: \"%s\"" % [talk["name"], talk["text"]]
+	reply_t = 0.0
+	var ids: Array[String] = [StaffStory.line(id, node)]
+	Audio.say(talk["who"] as Node3D, StaffStory.voice(id), ids)
+
+
+func end_talk() -> void:
+	if talk.is_empty():
+		return
+	talk = {}
+	talk_rev += 1
+	Audio.hush()
 
 
 func say(who: String, line: String) -> void:

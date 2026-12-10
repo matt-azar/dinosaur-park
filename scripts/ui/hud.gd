@@ -39,6 +39,9 @@ var _dock_panel: PanelContainer
 var _bottom_col: VBoxContainer
 var _walk_box: VBoxContainer
 var _walk_reply: Label
+var _talk_panel: PanelContainer   # the conversation with a staff character (Player.talk)
+var _talk_body: VBoxContainer
+var _talk_rev := -1
 var _walk_prompt: Label
 var _walk_needs: Label
 var _crosshair: Label
@@ -190,6 +193,17 @@ func _build_walk(root: Control) -> void:
 	_walk_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_walk_box.visible = false
 	root.add_child(_walk_box)
+	_talk_panel = PanelContainer.new()
+	_talk_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_talk_panel.visible = false
+	_walk_box.add_child(_talk_panel)
+	var talk_margin := MarginContainer.new()
+	for side: String in ["left", "right", "top", "bottom"]:
+		talk_margin.add_theme_constant_override("margin_" + side, 10)
+	_talk_panel.add_child(talk_margin)
+	_talk_body = VBoxContainer.new()
+	_talk_body.add_theme_constant_override("separation", 4)
+	talk_margin.add_child(_talk_body)
 	for k in 3:
 		var p := PanelContainer.new()
 		p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -240,16 +254,57 @@ func _update_walk() -> void:
 	_reticle.visible = _crosshair.visible and armed
 	if armed:
 		_crosshair.visible = false
+	var talking := not pl.talk.is_empty()
+	_talk_panel.visible = talking
+	if talking and _talk_rev != pl.talk_rev:
+		_talk_rev = pl.talk_rev
+		_fill_talk(pl)
 	_walk_reply.text = pl.reply
-	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != ""
+	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != "" and not talking
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
+	if talking:
+		_walk_prompt.text = "1 to %d: ask     E: goodbye     Hold Alt to click" % (pl.talk_choices().size() + 1)
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
 	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
 	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
 		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
 		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
+
+
+## The conversation panel: who speaks, what they just said, and what the
+## owner may ask next (number keys, or a click with Alt held).
+func _fill_talk(pl: Player) -> void:
+	for c in _talk_body.get_children():
+		_talk_body.remove_child(c)
+		c.queue_free()
+	var id := String(pl.talk["id"])
+	var head := HBoxContainer.new()
+	_talk_body.add_child(head)
+	var who := _label(head, String(pl.talk["name"]))
+	who.modulate = ACCENT
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var got := StaffStory.progress(id)
+	var how := _label(head, "Story told" if StaffStory.complete(id) else "Story %d of %d" % [got.x, got.y])
+	how.modulate = DIM
+	how.add_theme_font_size_override("font_size", 13)
+	var said := _text(_talk_body, "\"%s\"" % String(pl.talk["text"]))
+	said.custom_minimum_size = Vector2(560, 0)
+	if String(pl.talk["node"]) == "hello" and String(pl.talk["fact"]) != "":
+		var fact := _text(_talk_body, String(pl.talk["fact"]), DIM)
+		fact.custom_minimum_size = Vector2(560, 0)
+		fact.add_theme_font_size_override("font_size", 14)
+	var list := pl.talk_choices()
+	for i in list.size() + 1:
+		var bye := i == list.size()
+		var heard := not bye and bool(list[i]["heard"])
+		var b := _button(_talk_body, "%d.  %s" % [i + 1, "Goodbye" if bye else String(list[i]["ask"])], pl.choose.bind(i))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.flat = true
+		b.modulate = DIM if heard or bye else Color.WHITE
+		if heard:
+			b.tooltip_text = "Asked before"
 
 
 ## Scales the whole interface; the root is sized so anchors still fill the screen.

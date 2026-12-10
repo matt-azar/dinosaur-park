@@ -114,8 +114,17 @@ static func guest(age: String, sex: String, group: Background = null) -> NpcProf
 	return NpcProfile.new(types.pick_random(), group)
 
 
-func _init(type: int, group: Background = null) -> void:
+## `plain`: no dice at all (the caller chooses everything itself, as Interior.cast does from its own seed).
+func _init(type: int, group: Background = null, plain := false) -> void:
 	variant = type
+	if plain:
+		background = group if group != null else Background.new(Race.WHITE)
+		look = Vector4i.ZERO
+		first_name = ""
+		speaker = 0
+		height = 1.0
+		frame = 1.0
+		return
 	background = group if group != null else roll_background()
 	var race := background.race
 	var tones: Array = HISPANIC_WHITE_TONES if race == Race.WHITE and background.origin != Origin.NON_HISPANIC else TONES[race]

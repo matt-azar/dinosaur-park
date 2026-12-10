@@ -55,6 +55,7 @@ jobtest      | --demo --jobtest
 seattest     | --demo --seattest
 hotkeytest   | --demo --hotkeytest
 partytest    | --demo --partytest
+storytest    | --demo --storytest
 venuetest    | --demo --venuetest
 balloontest  | --demo --balloontest
 scrolltest   | --demo --scrolltest

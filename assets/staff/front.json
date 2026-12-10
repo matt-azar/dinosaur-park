@@ -1,0 +1,91 @@
+[
+{"id": "winifred", "role": "hall", "name": "Winifred", "sex": "f", "age": "senior", "voice": "bf_isabella", "speed": 0.94,
+ "hello": "Good day, boss. Winifred, tickets. I have sold tickets all my life, and these are the first worth the money.",
+ "topics": [
+  {"ask": "All your life?", "say": "Forty-one years at a railway station window on the mainland. Then they put in a machine. It never once asked a child where he was off to.",
+   "then": [{"ask": "So why come here?", "say": "My grandson sent me the newspaper cutting. Dinosaurs, Gran, it said in the margin. I wrote to Dave that same evening, in my best handwriting."}]},
+  {"ask": "What do guests ask you most?", "say": "Whether the animals are real. I tell them to stand by the fence and feel the ground move. Nobody has come back for a refund yet.",
+   "then": [{"ask": "And the oddest question?", "say": "A gentleman asked if the Stegosaurus was vegetarian by choice. I said I would pass his question on to her."}]},
+  {"ask": "What is in the tin under your desk?", "say": "You have sharp eyes. That tin is private, boss. Ask me again when we know each other better."}],
+ "last": {"ask": "The tin, Winifred. Go on.", "say": "Very well. It is the first ticket I ever sold here, to a little girl in a yellow raincoat. She asked me to keep it safe until she comes back to work here. I intend to."}},
+
+{"id": "tobias", "role": "hall", "name": "Tobias", "sex": "m", "voice": "am_puck", "speed": 1.04,
+ "hello": "Hey, boss! Tobias, front desk. Welcome to the best first job anybody ever had.",
+ "topics": [
+  {"ask": "This is your first job?", "say": "First real one. I delivered papers before this. Now I stamp tickets with a Triceratops on them. That is a serious promotion.",
+   "then": [{"ask": "How did you land it?", "say": "I rode the supply boat over and sat on the dock for two days until Dave gave in. He says it was the cheapest interview he ever held."}]},
+  {"ask": "What is the notebook for?", "say": "I count things. Hats, mostly. Every guest who walks in wearing a dinosaur hat gets a mark. We passed one thousand some time ago.",
+   "then": [{"ask": "Why count hats?", "say": "Because one day somebody will ask how it all started, and I will have the numbers. Somebody ought to be writing this place down."}]},
+  {"ask": "Do you get out into the park?", "say": "Every lunch break. I eat my sandwich at the nearest fence. The animals have started to recognise the sandwich."}],
+ "last": {"ask": "What will you do with the notebook?", "say": "Truth is, boss, I am saving up for college. History. The notebook is practice. If I ever write a book about this park, you are in chapter one."}},
+
+{"id": "odette", "role": "hq", "name": "Odette", "sex": "f", "voice": "bf_emma", "speed": 1.0,
+ "hello": "Good to see you, boss. Odette, front office. If Dave has promised you something, I am the one who wrote it down.",
+ "topics": [
+  {"ask": "How long have you worked with Dave?", "say": "Eleven years and three businesses. A pier, a boating lake and a hotel with a view of a gasworks. This is the first one I would have paid to visit.",
+   "then": [{"ask": "What happened to the others?", "say": "The pier burned, the lake leaked and the hotel still had that view. None of it was his fault. He simply attracts weather."}]},
+  {"ask": "What is Dave really like?", "say": "He worries so that you need not. Every night he walks the whole fence line before bed. He thinks nobody knows.",
+   "then": [{"ask": "And you know because...", "say": "Because I leave a flask of tea by the gate, and every morning it is empty. We have never spoken of it, and we never will."}]},
+  {"ask": "Is that a typewriter?", "say": "It is. The computer is for the accounts. Anything that matters I type, with a carbon copy. Paper does not crash."}],
+ "last": {"ask": "Why follow him through three failures?", "say": "When the pier burned, he paid every one of us before he paid himself, and he sold his car to do it. You do not leave a man like that. You get him a better filing system."}},
+
+{"id": "lucinda", "role": "lobby", "name": "Lucinda", "sex": "f", "voice": "af_heart", "speed": 0.98,
+ "hello": "Welcome to the hotel, boss. Lucinda, reception. Tell me how you slept and I will tell you which room you were in.",
+ "topics": [
+  {"ask": "You know the rooms that well?", "say": "I have slept in every one of them. One night each, before we opened. You cannot sell a bed you have not tried.",
+   "then": [{"ask": "Which is the best?", "say": "The corner room on the top floor. At dawn you hear the Brachiosaurus calling before the birds start. I keep it free for honeymoons."}]},
+  {"ask": "Where did you learn the trade?", "say": "A big city hotel with a marble lobby. Nine hundred rooms, and nobody ever looked up from the desk. Here I know every guest by the second morning.",
+   "then": [{"ask": "Do you miss the city?", "say": "I miss the bakery on my old corner. That is the whole list, boss."}]},
+  {"ask": "What is the bell for?", "say": "Tradition. The first guest of every season rings it. The rest of the year it is strictly for emergencies and small children."}],
+ "last": {"ask": "Any guest you will never forget?", "say": "An old man who came alone and booked for two. His wife had always wanted to see a dinosaur. He sat on the terrace every evening and described them to her chair. I never charged him for the second breakfast."}},
+
+{"id": "rupert", "role": "lobby", "name": "Rupert", "sex": "m", "voice": "bm_lewis", "speed": 0.98,
+ "hello": "Good evening, boss. Or morning. Rupert, front desk. I work nights by nature, so it is all one to me.",
+ "topics": [
+  {"ask": "What happens here at night?", "say": "More than you would think. The park makes noises after dark that are in no brochure. I keep a log of them, with the times.",
+   "then": [{"ask": "What is the strangest entry?", "say": "Three in the morning, last storm season. Something very large, far off to the north, answering the thunder. None of ours. I wrote it down and locked the front door."}]},
+  {"ask": "Why nights?", "say": "I was a ship's radio operator for twenty years. You learn to like the hours when everyone else is asleep and the air is clear.",
+   "then": [{"ask": "Why leave the sea?", "say": "They replaced us all with satellites. A hotel desk is the nearest thing to a radio room. You sit, you listen, and now and then somebody needs you badly."}]},
+  {"ask": "Do the guests sleep well?", "say": "The first night, hardly at all. They lie awake listening. By the third night they sleep like children. I find that rather wonderful."}],
+ "last": {"ask": "Do you still listen to the radio?", "say": "Every night, on the old set under this desk. Shipping, weather, fishermen arguing. If anything ever goes wrong on this island, boss, I mean to be the first to hear it and the last to sign off."}},
+
+{"id": "philippa", "role": "office", "name": "Philippa", "sex": "f", "voice": "af_bella", "speed": 1.02,
+ "hello": "Hello, boss! Philippa, guest services. I have heard forty complaints today and enjoyed every one.",
+ "topics": [
+  {"ask": "You enjoy complaints?", "say": "A complaint is a guest who still cares. The ones who say nothing and never come back, those are the ones who worry me.",
+   "then": [{"ask": "What is the best one so far?", "say": "A lady wrote that the Tyrannosaurus looked at her in a judgmental manner. I wrote back that he looks at everybody that way. She has visited twice since."}]},
+  {"ask": "What did you do before?", "say": "Lost luggage, at an airport. Seven years of telling people their suitcase had gone to another continent. After that, a queue for the restrooms is a holiday.",
+   "then": [{"ask": "What did that teach you?", "say": "Nobody is really angry about the suitcase. They are tired, or scared, or their feet hurt. Fix that first and the suitcase can wait."}]},
+  {"ask": "What is in the lost property box?", "say": "Eleven sun hats, one glass eye and a set of bagpipes. Nobody has claimed the bagpipes. I am learning to play them."}],
+ "last": {"ask": "How are the bagpipes coming along?", "say": "Badly, boss. I practise out by the far fence at closing time. The Edmontosaurus herd sings along now. It may be the only audience I ever get, and it is the best one."}},
+
+{"id": "gideon", "role": "office", "name": "Gideon", "sex": "m", "voice": "am_michael", "speed": 0.97,
+ "hello": "Morning, boss. Gideon, guest services. Take a seat. Everybody does, sooner or later.",
+ "topics": [
+  {"ask": "What comes across this desk?", "say": "Lost children, mostly. They are never worried. It is the parents who need the chair and the glass of water.",
+   "then": [{"ask": "Where do the children turn up?", "say": "Nine times in ten, nose against the hatchery window. I have stopped searching anywhere else first."}]},
+  {"ask": "You seem very calm.", "say": "I was a schoolteacher for thirty years. Thirty children and one of me. A park full of dinosaurs is quiet by comparison.",
+   "then": [{"ask": "What did you teach?", "say": "Geography. I spent thirty years pointing at maps of places I had never been. One day I looked at the map and thought, well, go on then."}]},
+  {"ask": "Who drew the map on the wall?", "say": "I did. Every path in the park, walked and measured. The printed one has the lake in the wrong place. Do not tell Dave."}],
+ "last": {"ask": "Was the island on your school maps?", "say": "It was a dot with no name, boss. I used to tell the children that the dots with no names were the ones worth visiting. It took me thirty years to take my own advice."}},
+
+{"id": "cornelius", "role": "museum", "name": "Cornelius", "sex": "m", "age": "senior", "voice": "bm_fable", "speed": 0.9,
+ "hello": "Ah, boss. Cornelius, museum guide. Mind the rope, and I shall tell you something the labels leave out.",
+ "topics": [
+  {"ask": "Go on, then.", "say": "The big skeleton in the hall has one rib made of plaster. I carved it myself. The real one is in a box under my bed, because I broke it.",
+   "then": [{"ask": "You broke a fossil?", "say": "In nineteen fifty-eight, on my first dig. I sat on it. Seventy million years it lasted, and then it met me. I have carried it from job to job ever since."}]},
+  {"ask": "How long have you worked with bones?", "say": "Fifty years in museums. Dust, glass cases and whispering. Then Paula telephoned and said, Cornelius, would you care to see one breathe?",
+   "then": [{"ask": "And what was that like?", "say": "I stood at the fence and wept like a boy, boss. Fifty years I had the colour wrong. They are so much brighter than we ever painted them."}]},
+  {"ask": "Which exhibit do guests like best?", "say": "The tooth they may touch. A thousand small hands a day. It is wearing quite smooth, and I cannot think of a better end for a tooth."}],
+ "last": {"ask": "Will you ever return the rib?", "say": "I have decided, boss. When I retire, the plaster comes out and the real rib goes back in, with a small label. Broken by a young fool, mended by an old one."}},
+
+{"id": "marisol", "role": "museum", "name": "Marisol", "sex": "f", "voice": "af_nova", "speed": 1.0,
+ "hello": "Hi, boss. Marisol, museum. Stand right there a moment. The light is perfect on the skull.",
+ "topics": [
+  {"ask": "Are you sketching the fossils?", "say": "Every one of them. I paint the murals too. Whatever the lab finds out about an animal, I put on the wall before the week is over.",
+   "then": [{"ask": "What if the lab changes its mind?", "say": "Then I repaint. The Deinonychus has had three different coats so far. Science is hard on an artist, boss."}]},
+  {"ask": "Where did you train?", "say": "Nowhere. I painted signs for fairgrounds. Tigers, strong men, the lady with the beard. Then real monsters turned up, and somebody had to paint them honestly.",
+   "then": [{"ask": "How are they different to paint?", "say": "A fairground tiger has to look fierce. A real animal just has to look like it is thinking about something else. That is much harder."}]},
+  {"ask": "Which mural is your favourite?", "say": "The small one by the door. A hatchling, life size, at a child's eye level. The children stop and stare straight back at it."}],
+ "last": {"ask": "Is there something hidden in the murals?", "say": "You noticed. In every mural there is one small person at the back, in a yellow coat. That is my mother. She never saw this place, so I walk her through it one wall at a time."}}
+]
