@@ -94,6 +94,12 @@ var _data := PackedByteArray()
 var _tex: ImageTexture
 var _row := 0
 var _upload_in := 0
+## The map is painted again quickly (ROWS_PER_FRAME) for this many passes after
+## something on it changed, and otherwise a row a frame, which costs a sixth
+## and still puts right anything that changed without saying so.
+var _fast := 2
+var _changes := -1
+var _heights_from: Terrain
 var _dragging := false
 
 
@@ -135,12 +141,25 @@ func _process(_delta: float) -> void:
 		return
 	if _tex == null:
 		paint_all()
-	var to := mini(_n, _row + ROWS_PER_FRAME)
+	var map := Game.map
+	if map.changes != _changes:
+		_changes = map.changes
+		_fast = 2
+	if _heights_from != Game.terrain:
+		_heights_from = Game.terrain
+		Game.terrain.heights_changed.connect(func(_r: Rect2i) -> void: _fast = 2)
+	var to := mini(_n, _row + (ROWS_PER_FRAME if _fast > 0 else 1))
 	_paint_rows(_row, to)
 	_row = 0 if to >= _n else to
+	if _row == 0:
+		if _fast > 0:
+			_fast -= 1
+		else:
+			_upload_in = 0   # a slow pass is shown when it is whole
 	if mode == "viewing":
 		_survey_views()
-	_upload_in -= 1
+	if _fast > 0 or _row == 0:
+		_upload_in -= 1
 	if _upload_in <= 0:
 		_upload_in = 12
 		_upload()

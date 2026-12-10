@@ -245,6 +245,8 @@ func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", 
 	_last_day = Game.day
 	_offset = Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
 	_tick = randf() * 0.5
+	_slots += 1
+	_slot = _slots
 	position = Game.map.cell_center(start) + _offset
 	_wait = randf_range(0.2, 1.0)
 
@@ -323,10 +325,31 @@ func nights_left() -> int:
 	return ceili(time_left() / Game.DAY_LENGTH) if staying else 0
 
 
+## Guests further than this from the camera are stepped only every
+## `FAR_EVERY`th frame, with the time they are owed (as livestock and
+## dinosaurs out of view are). At that distance they are a few pixels.
+const FAR_REACH := 150.0
+const FAR_EVERY := 4
+## Where the camera is (set each frame by ParkSim); INF = step everyone fully.
+static var eye := Vector3.INF
+static var _slots := 0
+var _slot := 0           # which of the FAR_EVERY frames is this guest's
+var _far := false
+var _owed := 0.0
+
+
 func _process(delta: float) -> void:
 	var dt := Game.sim_dt(delta)
 	if dt <= 0.0 or dead:
 		return
+	if _far:
+		_owed += dt
+		if (Engine.get_process_frames() + _slot) % FAR_EVERY != 0:
+			return
+		dt = _owed
+		_owed = 0.0
+	# A guest who is down is always followed closely (Medical's clock, the crews).
+	_far = eye != Vector3.INF and emergency == "" and position.distance_squared_to(eye) > FAR_REACH * FAR_REACH
 	_simulate(dt)
 	_present(dt)
 
@@ -352,8 +375,12 @@ func _simulate(dt: float) -> void:
 			Game.map.add_litter(Game.map.world_to_cell(position), 0.3)
 	_tick -= dt
 	if _tick <= 0.0:
-		_tick = 0.5
-		_think(0.5)
+		# Twice a game-second at normal speed. At the faster speeds that would
+		# be up to eight times a real second each, so the step grows with the
+		# speed (at most four a real second); everything in _think goes by `tdt`.
+		var every := clampf(0.25 * Game.speed, 0.5, 1.0)
+		_tick = every
+		_think(every)
 		if dead:
 			return
 	if emergency != "":
@@ -797,14 +824,17 @@ func _think(tdt: float) -> void:
 		var c := map.world_to_cell(position)
 		# Litter: what's underfoot shapes their view of the park's upkeep.
 		var here := map.litter_near(c)
-		dirt = lerpf(dirt, minf(1.0, here), 0.04)
+		# (Rates given per half second, the usual step.)
+		var steps := tdt / 0.5
+		var ease_k := 1.0 - pow(0.96, steps)
+		dirt = lerpf(dirt, minf(1.0, here), ease_k)
 		if here > 0.6:
 			_dirty_t += tdt
 			if _dirty_t > 8.0:
 				thoughts["dirty"] = true
 		elif dirt < 0.1:
 			thoughts.erase("dirty")
-		if Game.staff != null and randf() < 0.006 * Game.staff.litter_pressure:
+		if Game.staff != null and randf() < 0.006 * steps * Game.staff.litter_pressure:
 			map.add_litter(c, 0.15)
 		_scenery_t -= tdt
 		if _scenery_t <= 0.0:
@@ -822,7 +852,7 @@ func _think(tdt: float) -> void:
 		# Scenery: long grass by the path; a garden nobody tends.
 		if not hidden and state != S.RIDE and Game.staff != null:
 			var grounds := Game.staff.grounds
-			scruff = lerpf(scruff, grounds.untidy_at(map.world_to_cell(position)), 0.04)
+			scruff = lerpf(scruff, grounds.untidy_at(map.world_to_cell(position)), 1.0 - pow(0.96, tdt / 0.5))
 			if scruff > 0.45:
 				thoughts["overgrown"] = true
 			elif scruff < 0.1:
@@ -1766,17 +1796,24 @@ func _move(dt: float) -> void:
 	if _route.is_empty():
 		_arrive()
 		return
-	var tgt := _route[0]
-	var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
-	var dist := to.length()
 	var step := (RUN_SPEED if state == S.FLEE else _speed * (0.75 if energy < 0.2 else 1.0) * (0.5 if emergency != "" else 1.0)) * dt
-	if dist <= step:
-		position.x = tgt.x
-		position.z = tgt.z
-		_route.pop_front()
-	else:
-		position += to / dist * step
-		rotation.y = atan2(to.x, to.z)
+	# What is left of a step past a waypoint goes on toward the next one, so a
+	# long step (a fast game speed, a guest far from the camera) loses no ground.
+	while not _route.is_empty():
+		var tgt := _route[0]
+		var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
+		var dist := to.length()
+		if dist <= step:
+			position.x = tgt.x
+			position.z = tgt.z
+			_route.pop_front()
+			step -= dist
+			if step < 0.02:
+				break
+		else:
+			position += to / dist * step
+			rotation.y = atan2(to.x, to.z)
+			break
 	position.y = Game.map.ground_y(position.x, position.z)
 
 

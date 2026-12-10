@@ -51,6 +51,10 @@ static var _cells: Array = []
 static var _frame := 0
 
 var _spawn_acc := 0.0
+## What the dinosaurs draw, worked out once a game-second: it changes only
+## when an animal, an exhibit's mark, the rating, the ticket or the weather does.
+var _drawn := {}
+var _drawn_t := 0.0
 var _next_party := {}   # the party waiting to come in (Party.roll())
 var _crowd_t := 0.0
 
@@ -66,6 +70,9 @@ func _process(delta: float) -> void:
 	if dt <= 0.0:
 		return
 	var map := Game.map
+	# Guests far from the camera are stepped less often (Visitor._process).
+	var cam := get_viewport().get_camera_3d()
+	Visitor.eye = cam.global_position if cam != null else Vector3.INF
 	_separate()
 	_crowd_t -= dt
 	if _crowd_t <= 0.0:
@@ -74,7 +81,11 @@ func _process(delta: float) -> void:
 		count_crowds()
 	if not entrance_open() or Game.closed:
 		return
-	var r := report()
+	_drawn_t -= dt
+	if _drawn_t <= 0.0 or _drawn.is_empty():
+		_drawn_t = 1.0
+		_drawn = report()
+	var r := _drawn
 	# The rate is in guests per second; a party comes in once it has built up
 	# enough for all of them, so guest numbers stay as tuned.
 	_spawn_acc += float(r["rate"]) * dt

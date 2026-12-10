@@ -105,6 +105,9 @@ const BRIDGE_MAX := 60      # water cells in one bridge
 const DECK_CLEARANCE := 1.3
 ## Bumped whenever a graph changes; movers compare it to re-plan routes.
 var graph_version := 0
+## Counts every change to what stands on the map (trees, fences, surfaces,
+## buildings): the minimap repaints quickly only after one.
+var changes := 0
 
 var region := PackedInt32Array()
 var region_cells := {}    # region id -> PackedInt32Array of cell indices
@@ -1109,11 +1112,13 @@ func nearest_walkable(c: Vector2i, radius := 4) -> Vector2i:
 # --- What the visuals must redraw -----------------------------------------------
 
 func _tree_changed(c: Vector2i) -> void:
+	changes += 1
 	_sight_cache.clear()
 	tree_dirty[Vector2i(c.x / VIS_CHUNK, c.y / VIS_CHUNK)] = true
 
 
 func _fence_changed(e: Vector3i) -> void:
+	changes += 1
 	fence_dirty[Vector2i(e.x / VIS_CHUNK, e.y / VIS_CHUNK)] = true
 
 
@@ -1700,6 +1705,7 @@ func _road_marks_dirty(c: Vector2i) -> void:
 ## What lies on a cell changed: the ground there is drawn again, and bends
 ## (which are read off the cells round about) are worked out afresh.
 func _surface_dirty(x: int, z: int) -> void:
+	changes += 1
 	_bends.clear()
 	terrain.mark_cell_dirty(x, z)
 
