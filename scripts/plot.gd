@@ -490,7 +490,7 @@ func tooth_hint() -> String:
 	var from := map.cell_center(map.entrance_cell) if map.in_bounds(map.entrance_cell) else map.cell_center(Vector2i(map.n / 2, map.n / 2))
 	var to := map.cell_center(tooth)
 	var dist := Vector2(to.x - from.x, to.z - from.z).length()
-	return "about %d m to the %s of %s" % [maxi(50, roundi(dist / 50.0) * 50), ParkMap.compass(to.x - from.x, to.z - from.z),
+	return "about %s to the %s of %s" % [Units.dist(maxf(dist, 50.0), false, 50), ParkMap.compass(to.x - from.x, to.z - from.z),
 		"the park entrance" if map.in_bounds(map.entrance_cell) else "the middle of the island"]
 
 
@@ -1107,8 +1107,8 @@ func _quest_text(id: String) -> String:
 			if done:
 				return "Rupert can hear the surf from his desk. His hotel earns %d%% more." % roundi(ROOM_BONUS * 100)
 			if StaffStory.at_work("rupert") == null:
-				return "Rupert works the night desk of a Resort Hotel. Build one within %d m of the sea." % (SEA_NEAR * 2)
-			return "Move Rupert's Resort Hotel to within %d m of the sea." % (SEA_NEAR * 2)
+				return "Rupert works the night desk of a Resort Hotel. Build one within %s of the sea." % Units.dist(SEA_NEAR * 2, false, 10)
+			return "Move Rupert's Resort Hotel to within %s of the sea." % Units.dist(SEA_NEAR * 2, false, 10)
 		"noises":
 			if done:
 				return "You found a giant tooth in the wilds."

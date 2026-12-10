@@ -1241,7 +1241,7 @@ func _entrance_problem(origin: Vector2i) -> String:
 		return "Guests need open ground in front of the gate."
 	var other := map.gate(1 - slot)
 	if map.in_bounds(other) and Vector2(front - other).length() < Game.ENTRANCE_GAP:
-		return "Too close to the other entrance: keep the gates at least %d m apart." % (Game.ENTRANCE_GAP * int(Game.CELL))
+		return "Too close to the other entrance: keep the gates at least %s apart." % Units.dist(Game.ENTRANCE_GAP * Game.CELL, false, 10)
 	if old != null and old.type == "entrance" and old.origin == origin and old.rot == rot:
 		return "The entrance is already here."
 	return ""
@@ -1408,7 +1408,7 @@ static func grow_problem(b: Building, origin: Vector2i) -> String:
 			lo = minf(lo, h)
 			hi = maxf(hi, h)
 	if hi - lo >= 2.5:
-		return "ground too steep (%.1f m)" % (hi - lo)
+		return "ground too steep (%s)" % Units.height(hi - lo, true)
 	if Building.front_cell("entrance", origin, b.rot) != b.gate_cell():
 		return "gate would move"
 	return ""
@@ -1773,8 +1773,8 @@ func _refresh_preview() -> void:
 				var ok := map.can_place_rock(_hover_cell)
 				var shape := rock_shape_at(_hover_cell)
 				Rocks.add(mb, Rocks.code(shape, rock_size), _hover_cell, ParkVisuals.rock_base(Game.terrain, _hover_cell), OK_COL if ok else BAD_COL)
-				hint = "Rocks (%s, about %s m): right-click or right-drag to set them down, on land or in water. $%d each. Mouse wheel: size. R: shape." % [
-					"mixed shapes" if rock_shape < 0 else Rocks.NAMES[rock_shape].to_lower(), String.num(Rocks.width(rock_size), 1), Rocks.cost(rock_size)]
+				hint = "Rocks (%s, about %s): right-click or right-drag to set them down, on land or in water. $%d each. Mouse wheel: size. R: shape." % [
+					"mixed shapes" if rock_shape < 0 else Rocks.NAMES[rock_shape].to_lower(), Units.dist(Rocks.width(rock_size), true), Rocks.cost(rock_size)]
 			"bulldoze":
 				var e := map.fence_edge_near(_hover_point, 0.7)
 				if paint_size > 0:

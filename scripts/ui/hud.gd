@@ -50,6 +50,7 @@ var _help_panel: PanelContainer
 var _map_panel: PanelContainer
 var _map_button: IconButton
 var minimap: Minimap
+var compass: CompassButton
 var _messages: VBoxContainer
 ## Messages with buttons (the park manager's advice): right of the dock,
 ## below the plain messages; hidden while a window or walk mode is up.
@@ -494,7 +495,7 @@ func _make_categories() -> Array:
 	var roads_b: Array = []
 	var staff_b: Array = []
 	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance, a Welcome Center (free the first time, $%d to move). R rotates." % Game.ENTRANCE_MOVE_COST],
-		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center costs $%s to build, $%s a day to run and $%d to move. Each entrance brings its own stream of guests, and they leave by the nearest. It must be at least %d m from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP), Game.ENTRANCE_MOVE_COST, Game.ENTRANCE_GAP * int(Game.CELL)]]]
+		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center costs $%s to build, $%s a day to run and $%d to move. Each entrance brings its own stream of guests, and they leave by the nearest. It must be at least %s from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP), Game.ENTRANCE_MOVE_COST, Units.dist(Game.ENTRANCE_GAP * Game.CELL, false, 10)]]]
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
 		if info.get("hidden", false):
@@ -801,6 +802,10 @@ func _build_corner_tools(root: Control) -> void:
 	_map_panel.visible = Settings.show_minimap
 	var row := _bar_panel(holder, 2)
 	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
+	compass = CompassButton.new()
+	compass.rig = rig
+	compass.camera = build_tool.camera
+	row.add_child(compass)
 	_map_button = IconButton.new("map", "Map (M)")
 	_map_button.toggle_mode = true
 	_map_button.button_pressed = Settings.show_minimap

@@ -36,17 +36,6 @@ func _process(_delta: float) -> void:
 
 # --- Figures ------------------------------------------------------------------
 
-## "86.4 m", or "1,240 m" from a hundred metres.
-static func metres(v: float) -> String:
-	if absf(v) < 100.0:
-		return "%.1f m" % v
-	var n := roundi(absf(v))
-	var s := str(n)
-	if n >= 1000:
-		s = "%d,%03d" % [n / 1000, n % 1000]
-	return ("-" if v < 0.0 else "") + s + " m"
-
-
 ## "045°"
 static func degrees(bearing: float) -> String:
 	return "%03d°" % (roundi(rad_to_deg(bearing)) % 360)
@@ -99,7 +88,7 @@ func _pointer_at() -> Vector2:
 ## A height above the sea, centred on `at`, with the small peak that marks a
 ## spot height on a map in front of it.
 func _height(at: Vector2, v: float, size: int, col: Color) -> void:
-	var s := metres(v)
+	var s := Units.height(v, true)
 	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var t := size * 0.62
 	var left := at.x - (w + t + 4.0) * 0.5
@@ -167,7 +156,7 @@ func _draw_ground(m: Dictionary) -> void:
 		mid.y = BuildTool.surface_y(mid.x, mid.z)
 		if _shows(mid):
 			var at2 := _screen(mid)
-			var big := metres(m["run"])
+			var big := Units.dist(m["run"], true)
 			var small := "%s %s" % [degrees(m["bearing"]), point_name(m["bearing"])]
 			var w := maxf(_font.get_string_size(big, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x, _font.get_string_size(small, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 22.0
 			var pill := Rect2(at2 - Vector2(w * 0.5, 62.0), Vector2(w, 50.0))

@@ -821,7 +821,7 @@ func _amenities(out: Array[Dictionary], said: Dictionary) -> void:
 		var said_text := ""
 		if far + none >= 0.05:
 			said_text = "%d%% of guests who left %s. " % [_pct(far + none), ("went without %s or found them too far away" % info["what"]) if none > 0.02 else ("found %s too far away" % info["what"])]
-		var where := ("the nearest is %d m away as the crow flies, further along the paths" % roundi(dist[best])) if dist[best] < 9000.0 else "there are none"
+		var where := ("the nearest is %s away as the crow flies, further along the paths" % Units.dist(dist[best])) if dist[best] < 9000.0 else "there are none"
 		_add(out, "amenity:" + need, "build", 2 if far + none >= 0.15 else 1, (far + none) * 10.0 + guests * 0.1,
 			"Build %s here" % _a(bname),
 			"%s%d guests on these paths are in need of %s right now and %s. A guest with needs to see to covers only a few hundred metres in a day: put %s every 60-80 m along the busy paths." % [
@@ -862,9 +862,9 @@ func _medical(out: Array[Dictionary], said: Dictionary) -> void:
 		return
 	_add(out, "medical", "build", 2 if missed >= 0.03 or clinics == 0 else 1, 3.0 + missed * 10.0,
 		"Build a First Aid Clinic here" if clinics > 0 else "Build a First Aid Clinic",
-		"%sGuests here (%d now) are beyond the reach of %s. A clinic's paramedic covers about %d m. A guest taken ill with no help in time knocks stars off the park." % [
+		"%sGuests here (%d now) are beyond the reach of %s. A clinic's paramedic covers about %s. A guest taken ill with no help in time knocks stars off the park." % [
 			("%d%% of guests were taken ill, or saw someone collapse, with no help coming. " % _pct(missed)) if missed >= 0.01 else "",
-			int(spot["guests"]), "any clinic" if clinics == 0 else "your clinics", roundi(Medical.CLINIC_REACH)],
+			int(spot["guests"]), "any clinic" if clinics == 0 else "your clinics", Units.dist(Medical.CLINIC_REACH, false, 10)],
 		{}, _show(Vector2i(spot["cell"]), _tool("first_aid"), "", "staff"))
 
 

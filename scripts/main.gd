@@ -26,6 +26,7 @@ extends Node3D
 ##   --zoo               one dinosaur of each species in a row on open ground (prints the first cell), for model screenshots
 ##   --tool=NAME[:ARG]   pick a build tool at start (e.g. building:restaurant), for UI screenshots
 ##   --menutab=N         with --window=menu: open that menu tab
+##   --units=D,H         distances in metres, yards or feet (0, 1, 2) and heights in metres or feet (0, 1) for this run
 ##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
 ##   --mapimg=PATH       save the minimap picture of the whole island as a PNG, then quit
 ##   --bench             print how long the map-wide rebuilds take (regions, trees, fences, graphs)
@@ -180,14 +181,33 @@ func _measure_test() -> void:
 	var points: bool = absf(deg - (360.0 - rad_to_deg(atan2(40.0, 30.0)))) < 0.01 and MeasureView.point_name(m["bearing"]) == "north-west" \
 		and MeasureView.point_name(BuildTool.bearing(-1.0, 0.0)) == "east" and MeasureView.degrees(BuildTool.bearing(0.0, -1.0)) == "180°"
 	var height := is_equal_approx(t.pointer_height(), 2.0 - Game.WATER_LEVEL)
-	var text := MeasureView.metres(86.44) == "86.4 m" and MeasureView.metres(1240.2) == "1,240 m"
+	var text := Units.dist(86.44, true) == "86.4 m" and Units.dist(1240.2, true) == "1,240 m" and Units.dist(243.0, false, 10) == "240 m"
+	# Units are the player's choice, distances and heights apart (not saved here).
+	var du := Settings.dist_unit
+	var hu := Settings.height_unit
+	Settings.dist_unit = 1
+	Settings.height_unit = 1
+	var units := Units.dist(100.0) == "109 yd" and Units.height(100.0) == "328 ft" and Units.height(2.0, true) == "6.6 ft"
+	Settings.dist_unit = 2
+	Settings.height_unit = 0
+	units = units and Units.dist(1000.0) == "3,281 ft" and Units.height(100.0) == "100 m"
+	Settings.dist_unit = du
+	Settings.height_unit = hu
+	units = units and Settings.KEYS.has("dist_unit") and Settings.KEYS.has("height_unit")
+	# The compass by the map button reads the view and turns it north.
+	var needle := false
+	if hud != null and hud.compass != null:
+		rig.yaw = PI * 0.5
+		rig._want_yaw = PI * 0.5
+		hud.compass.face_north()
+		needle = absf(wrapf(rig._want_yaw - PI, -PI, PI)) < 0.001
 	key.call(KEY_ESCAPE)
 	var cleared := t.tool == "measure" and t.measure_stage == 0
 	key.call(KEY_ESCAPE)
 	var left := t.tool == "select"
-	var ok: bool = picked and follows and fixed and points and height and text and cleared and left
-	print("MEASURETEST %s (B picks it: %s, line follows the pointer: %s, 50 m and 6 m up: %s, bearing %.1f and compass: %s, pointer height: %s, text: %s, Esc clears: %s, then leaves: %s)" % [
-		"PASS" if ok else "FAIL", picked, follows, fixed, deg, points, height, text, cleared, left])
+	var ok: bool = picked and follows and fixed and points and height and text and units and needle and cleared and left
+	print("MEASURETEST %s (B picks it: %s, line follows the pointer: %s, 50 m and 6 m up: %s, bearing %.1f and compass: %s, pointer height: %s, text: %s, units: %s, compass button: %s, Esc clears: %s, then leaves: %s)" % [
+		"PASS" if ok else "FAIL", picked, follows, fixed, deg, points, height, text, units, needle, cleared, left])
 	get_tree().quit()
 
 
@@ -2373,6 +2393,11 @@ func _process(delta: float) -> void:
 	if _args.has("tool") and _frame == 20:
 		var tp: PackedStringArray = String(_args["tool"]).split(":")
 		build_tool.set_tool(tp[0], tp[1] if tp.size() > 1 else "")
+	if _args.has("units") and _frame == 1:
+		# --units=D,H: show distances (0 m, 1 yd, 2 ft) and heights (0 m, 1 ft) that way, not saved.
+		var un: PackedStringArray = String(_args["units"]).split(",")
+		Settings.dist_unit = clampi(int(un[0]), 0, 2)
+		Settings.height_unit = clampi(int(un[1]) if un.size() > 1 else 0, 0, 1)
 	if _args.has("measure") and _frame == 20:
 		# --measure[=X0,Z0,X1,Z1[,PX,PY]] or --measure=PX,PY: the Measure tool, with a
 		# line between those cells and the pointer at that place on the screen.

@@ -221,7 +221,7 @@ func waiting_call() -> Dictionary:
 ## "240 m to the north-east" of the helicopter.
 func _bearing(p: Vector3) -> String:
 	var to := Vector2(p.x - position.x, p.z - position.z)
-	return "%d m to the %s" % [roundi(to.length() / 10.0) * 10, ParkMap.compass(to.x, to.y)]
+	return "%s to the %s" % [Units.dist(to.length(), false, 10), ParkMap.compass(to.x, to.y)]
 
 
 ## H: the pilot takes the calls until the next one is done.
@@ -281,7 +281,7 @@ func dismiss() -> void:
 
 func lines() -> Array[String]:
 	var out: Array[String] = [status]
-	out.append("Rotor %d%%, %d m up" % [roundi(rotor * 100.0), roundi(position.y - _ground(position.x, position.z))])
+	out.append("Rotor %d%%, %s up" % [roundi(rotor * 100.0), Units.height(position.y - _ground(position.x, position.z))])
 	return out
 
 
