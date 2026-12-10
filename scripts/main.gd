@@ -198,15 +198,18 @@ func _measure_test() -> void:
 	var cleared := t.tool == "measure" and t.measure_stage == 0
 	key.call(KEY_ESCAPE)
 	var left := t.tool == "select"
-	# A click on the compass by the map button picks the tool and puts it away.
+	# By the map button: the ruler picks the tool and puts it away, the compass turns the view north.
 	var needle := false
-	if hud != null and hud.compass != null:
-		hud.compass.open_measure()
-		var up := t.tool == "measure"
-		hud.compass.open_measure()
-		needle = up and t.tool == "select"
+	if hud != null and hud.compass != null and hud.ruler != null:
+		hud.toggle_measure()
+		var up := t.tool == "measure" and hud.ruler.button_pressed
+		hud.toggle_measure()
+		rig.yaw = PI * 0.5
+		rig._want_yaw = PI * 0.5
+		hud.compass.face_north()
+		needle = up and t.tool == "select" and not hud.ruler.button_pressed and absf(wrapf(rig._want_yaw - PI, -PI, PI)) < 0.001
 	var ok: bool = picked and follows and fixed and points and height and text and units and needle and cleared and left
-	print("MEASURETEST %s (B picks it: %s, line follows the pointer: %s, 50 m and 6 m up: %s, bearing %.1f and compass: %s, pointer height: %s, text: %s, units: %s, compass button: %s, Esc clears: %s, then leaves: %s)" % [
+	print("MEASURETEST %s (B picks it: %s, line follows the pointer: %s, 50 m and 6 m up: %s, bearing %.1f and compass: %s, pointer height: %s, text: %s, units: %s, ruler and compass buttons: %s, Esc clears: %s, then leaves: %s)" % [
 		"PASS" if ok else "FAIL", picked, follows, fixed, deg, points, height, text, units, needle, cleared, left])
 	get_tree().quit()
 

@@ -51,6 +51,7 @@ var _map_panel: PanelContainer
 var _map_button: IconButton
 var minimap: Minimap
 var compass: CompassButton
+var ruler: IconButton
 var _messages: VBoxContainer
 ## Messages with buttons (the park manager's advice): right of the dock,
 ## below the plain messages; hidden while a window or walk mode is up.
@@ -705,7 +706,15 @@ func _refresh_locks() -> void:
 
 
 ## Keeps the menu in step when the tool changes by hotkey, Escape or the game.
+## The ruler button by the compass: picks the Measure tool, or puts it away.
+func toggle_measure() -> void:
+	build_tool.set_tool("select" if build_tool.tool == "measure" else "measure")
+	ruler.set_pressed_no_signal(build_tool.tool == "measure")
+
+
 func _on_tool_changed(tool: String) -> void:
+	if ruler != null:
+		ruler.set_pressed_no_signal(tool == "measure")
 	_food_style.visible = tool == "building" and VenueDesign.themed(build_tool.arg)
 	if _syncing:
 		return
@@ -803,9 +812,13 @@ func _build_corner_tools(root: Control) -> void:
 	var row := _bar_panel(holder, 2)
 	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
 	compass = CompassButton.new()
-	compass.tool = build_tool
+	compass.rig = rig
 	compass.camera = build_tool.camera
 	row.add_child(compass)
+	ruler = IconButton.new("ruler", "Measure distance, bearing and height (B)")
+	ruler.toggle_mode = true
+	ruler.pressed.connect(toggle_measure)
+	row.add_child(ruler)
 	_map_button = IconButton.new("map", "Map (M)")
 	_map_button.toggle_mode = true
 	_map_button.button_pressed = Settings.show_minimap
