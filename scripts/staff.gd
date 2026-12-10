@@ -21,7 +21,7 @@ extends Node
 ## shown in the Staff window like the rest.)
 const CREW := {"ranger": 2, "maintenance": 2, "tour": 1, "bus_depot": 1}
 ## Staff on foot per building kind.
-const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2, "security": 2, "hq": 1, "lab": 1}
+const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2, "security": 3, "hq": 1, "lab": 1}
 ## Kinds with one post in the whole park, however many buildings they have
 ## (the head paleontologist works from the first Fossil Lab).
 const ONE_PER_PARK := ["lab"]
@@ -30,6 +30,8 @@ const ONE_PER_PARK := ["lab"]
 ## Headquarters, the first Fossil Lab), where they are seen and paid.
 const PERMANENT := ["hq", "lab"]
 const CLEANERS_PER_HUT := 2
+## Of a Security Post's three, two walk and the third drives its cart.
+const GUARDS_ON_FOOT := 2
 ## A day's pay for one person, for kinds whose building has no "salaries"
 ## (otherwise a person costs the building's salaries / its crew).
 ## The scale (Matt, 2026-12-08): Dave $500, Paula $300, nobody else over $200:
@@ -37,7 +39,7 @@ const CLEANERS_PER_HUT := 2
 ## $100, cleaners and landscapers $80. Security guards $120 (ours, 2026-12-10).
 const WAGES := {"tour": 120, "lab": 300}
 const ROLE_NAMES := {"ranger": "Rangers", "maintenance": "Mechanics", "tour": "Tour drivers",
-	"bus_depot": "Bus drivers", "cleaning": "Cleaners", "landscaping": "Landscapers", "guest_services": "Guest services", "security": "Security guards", "hq": "Park manager", "lab": "Head paleontologist"}
+	"bus_depot": "Bus drivers", "cleaning": "Cleaners", "landscaping": "Landscapers", "guest_services": "Guest services", "security": "Security", "hq": "Park manager", "lab": "Head paleontologist"}
 ## What fewer of them means, for the Staff window.
 const ROLE_NOTES := {
 	"ranger": "Ranger jeeps catch escaped dinosaurs and treat sick ones. Fewer means a longer wait.",
@@ -47,7 +49,7 @@ const ROLE_NOTES := {
 	"cleaning": "Each cleaner keeps the paths clean for 45 more guests.",
 	"landscaping": "Landscapers mow the grass along the paths and tend the gardens within 80 m of their shed. The shed needs no path.",
 	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
-	"security": "Guards patrol among the guests within 140 m of their post. They keep a loose dinosaur off the guests near them and give first aid until the medics come.",
+	"security": "Two guards patrol within 140 m of their post and the third drives its cart. They stop theft, calm guests who make a scene, keep a loose dinosaur off the guests near them and give first aid.",
 	"hq": "Dave reviews the park every few hours and advises you (Manager window). His salary is paid from the Park Headquarters.",
 	"lab": "Paula advises on digs and hatching (Paleontology window) and runs the paleontology studies once there is a Fossil Lab, where her salary is paid.",
 }
@@ -328,7 +330,26 @@ func _sync() -> void:
 	_trim(cleaners, posts, have)
 	_trim(gardeners, posts, have)
 	_trim(surveyors, posts, have)
-	_trim(guards, posts, have)
+	# A Security Post: two guards on foot, and its third employee has the cart.
+	var foot := {}
+	for b: Building in posts:
+		if b.data.get("kind", "") == "security":
+			foot[b] = mini(GUARDS_ON_FOOT, int(posts[b]))
+	_trim(guards, foot, have)
+	var carted := {}
+	if Game.security != null:
+		var carts := Game.security.carts
+		for i in range(carts.size() - 1, -1, -1):
+			var c := carts[i]
+			var gone := not is_instance_valid(c.home) or not Game.buildings.has(c.home)
+			if gone or (int(posts.get(c.home, 0)) <= GUARDS_ON_FOOT and c.is_free() and c.pilot == null):
+				c.dismiss()
+				if Game.selected == c:
+					Game.select(null)
+				c.queue_free()
+				carts.remove_at(i)
+			else:
+				carted[c.home] = true
 	_trim(managers, posts, have)
 	_trim(paleontologists, posts, have)
 	for b: Building in posts:
@@ -355,10 +376,17 @@ func _sync() -> void:
 				Game.entities.add_child(s)
 				surveyors.append(s)
 			elif kind == "security":
-				var s := Guard.new()
-				s.setup(b)
-				Game.entities.add_child(s)
-				guards.append(s)
+				if k < GUARDS_ON_FOOT:
+					var s := Guard.new()
+					s.setup(b)
+					Game.entities.add_child(s)
+					guards.append(s)
+				elif not carted.has(b) and Game.security != null:
+					var cart := SecurityCart.new()
+					cart.setup(b)
+					Game.entities.add_child(cart)
+					Game.security.carts.append(cart)
+					carted[b] = true
 			elif kind == "hq":
 				var m := ParkManager.new()
 				m.setup(b)
@@ -434,7 +462,21 @@ func guard_near(p: Vector3, reach: float) -> bool:
 	for g in guards:
 		if g.position.distance_squared_to(p) < r2:
 			return true
+	if Game.security != null:
+		for c in Game.security.carts:
+			if c.pilot == null and c.position.distance_squared_to(p) < r2:
+				return true
 	return false
+
+
+## The buildings of `kind` with at least one employee.
+func staffed(kind: String) -> Array[Building]:
+	var out: Array[Building] = []
+	var posts := _posts(kind)
+	for b: Building in posts:
+		if int(posts[b]) > 0:
+			out.append(b)
+	return out
 
 
 ## A guest took fright beside a guard and kept his head: the nearest guard's tally.

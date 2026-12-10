@@ -743,8 +743,19 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 	# Security: guards for a park that keeps carnivores beside its guests.
 	if st.capacity("security") > 0 and st.employed("security") == 0:
 		_add(out, "staff:security", "staff", 0, 1.0, "Staff the Security Post",
-			"Nobody works at the Security Post, so no guard stands between the guests and a loose dinosaur.",
-			{"do": "employ", "kind": "security", "count": 2, "label": "Hire 2 (%s/day)" % _money_text(2 * Staff.wage("security"))}, _show(ParkMap.NO_CELL, [], "staff"))
+			"Nobody works at the Security Post, so nothing stops thieves or a guest making a scene, and no guard stands between the guests and a loose dinosaur.",
+			{"do": "employ", "kind": "security", "count": 3, "label": "Hire 3 (%s/day)" % _money_text(3 * Staff.wage("security"))}, _show(ParkMap.NO_CELL, [], "staff"))
+	elif Game.security != null and Game.visitors.size() >= Security.MIN_GUESTS and Game.research.is_unlocked("security_post") and Game.security.exposed() != null:
+		# Thieves and scenes: the costliest building no post covers.
+		var open_b := Game.security.exposed()
+		var risk := "a guest who makes a scene there costs $%s in refunds if security is not there quickly" % Hud.thousands(Security.SCENE_COST)
+		if open_b.type == "fossil_museum":
+			risk = "thieves can take an exhibit worth $%s" % Hud.thousands(int(Security.THEFT[open_b.type][0]))
+		elif Security.THEFT.has(open_b.type):
+			risk = "thieves can take souvenirs worth $%s" % Hud.thousands(int(Security.THEFT[open_b.type][0]))
+		var lost_now := Game.security.thefts + Game.security.ignored
+		_add(out, "security:cover:%d:%d" % [open_b.origin.x, open_b.origin.y], "build", 1 if not Game.security.last_loss.is_empty() and Game.day - int(Game.security.last_loss[0]) <= 2 else 0, 0.7, "Put security near the %s" % open_b.display_name(),
+			"No staffed Security Post covers the %s, so %s.%s A post stops theft within 140 m and its cart answers a scene within 240 m." % [open_b.display_name(), risk, (" Lost so far: $%s." % Hud.thousands(Game.security.losses)) if lost_now > 0 else ""], {}, _show(open_b.origin, _tool("security_post")))
 	elif Game.count_buildings("security") == 0 and Game.visitors.size() >= 40 and Game.research.is_unlocked("security_post"):
 		var hunter: Dinosaur = null
 		for d in Game.dinosaurs:

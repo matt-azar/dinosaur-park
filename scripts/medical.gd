@@ -368,11 +368,16 @@ func _sync() -> void:
 			taken[d] = true
 
 
-## Everything that can be inspected or talked to: paramedics and helicopters.
+## Everything that can be inspected or talked to: paramedics, helicopters and
+## the security carts.
 func units() -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for m in medics:
 		out.append(m)
 	for h in helis:
 		out.append(h)
+	# The Security Posts' carts are picked and spoken to the same way.
+	if Game.security != null:
+		for c in Game.security.carts:
+			out.append(c)
 	return out

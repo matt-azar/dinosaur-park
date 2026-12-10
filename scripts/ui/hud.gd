@@ -1260,7 +1260,7 @@ func _update_info() -> void:
 		elif w is Surveyor:
 			_text(body, "Guests asked about their visit: %d" % (w as Surveyor).surveyed)
 		elif w is Guard:
-			_text(body, "Guests kept calm in a scare: %d, given first aid: %d" % [(w as Guard).calmed, (w as Guard).aided])
+			_text(body, "Guests kept calm in a scare: %d, given first aid: %d, scenes settled: %d" % [(w as Guard).calmed, (w as Guard).aided, (w as Guard).settled])
 	elif obj is Vehicle:
 		var j := obj as Vehicle
 		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep", "bus": "Park bus"}.get(j.kind, "Vehicle")
@@ -1712,6 +1712,11 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			for g in Game.staff.guards:
 				if g.home == b:
 					_text(body, "  %s: %s" % [g.display_name, g.status], DIM)
+			if Game.security != null:
+				for c in Game.security.carts:
+					if c.home == b:
+						_text(body, "  %s: %s" % [c.display_name, c.status], DIM)
+				_text(body, "Thefts prevented: %d" % int(Game.security.kept.get(b, 0)), DIM)
 			if Game.staff.capacity("security") > 0 and Game.staff.employed("security") == 0:
 				_text(body, "No guards are employed. Hire them in the Staff window.", WARN)
 		"hq":

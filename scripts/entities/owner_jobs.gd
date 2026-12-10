@@ -32,6 +32,8 @@ const SLEEP := 90.0
 static func action(v: Node3D) -> Dictionary:
 	if v is Helicopter:
 		return _heli(v as Helicopter)
+	if v is SecurityCart:
+		return _cart(v as SecurityCart)
 	if v is Medic:
 		return _medic(v as Medic)
 	if v is Vehicle:
@@ -405,6 +407,26 @@ static func _medic(m: Medic) -> Dictionary:
 			(was as Medic)._finish()}
 
 
+# --- Security cart --------------------------------------------------------------------
+
+## A guest making a scene: stopped at the door, the owner settles it himself.
+static func _cart(c: SecurityCart) -> Dictionary:
+	var sec := Game.security
+	if sec == null:
+		return {}
+	for s: Dictionary in sec.scenes:
+		var b: Building = s["building"]
+		var far := _flat(b.center(), c.position)
+		if far < 14.0 + (b.data["size"] as Vector2i).length():
+			if not c.can_get_out():
+				return {"prompt": "Stop at the %s" % b.display_name()}
+			return {"prompt": "F: calm the guest in the %s" % b.display_name(), "do": func() -> void:
+				c.settled += 1
+				sec.settle_now(s)}
+		return {"prompt": "A guest is making a scene in the %s: %d m %s" % [b.display_name(), roundi(far), ParkMap.compass(b.center().x - c.position.x, b.center().z - c.position.z)]}
+	return {}
+
+
 # --- Handing back half-done work -------------------------------------------------------
 
 ## The owner got out with an animal or a guest aboard: the crew takes it from here.
@@ -437,7 +459,7 @@ static func resume(v: Node3D) -> void:
 				c["to"] = "mainland"
 				var off := h._offshore()
 				h._set_goal(Vector3(off.x, h._ground(off.x, off.z) + Helicopter.CRUISE_HEIGHT, off.z), false)
-	elif v is Medic:
+	elif v is Medic and not v is SecurityCart:
 		var m := v as Medic
 		if m.cargo != null and is_instance_valid(m.cargo):
 			var c := Game.medical.case_of(m.cargo)

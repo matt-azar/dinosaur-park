@@ -2729,6 +2729,22 @@
     "f1"
    ]
   },
+  "guard_scene": {
+   "group": "staff",
+   "text": "A guest is making a scene, boss. I'll have him calm in a moment.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_scene_v2": {
+   "group": "staff",
+   "text": "Trouble with a guest indoors. I'm dealing with it.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "hidden_dino": {
    "group": "guest",
    "text": "I could hardly see the dinosaurs for the trees.",
@@ -4972,6 +4988,54 @@
   "restroom_v3": {
    "group": "guest",
    "text": "Sorry, can't stop. I'm looking for a restroom!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "rowdy_guest": {
+   "group": "guest",
+   "text": "A man was shouting at the staff and nobody came to stop him.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "rowdy_guest_v2": {
+   "group": "guest",
+   "text": "Someone made an ugly scene in there. Where was security?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "rowdy_guest_v3": {
+   "group": "guest",
+   "text": "That guest ruined it for everyone and no guard showed up.",
    "voices": [
     "m1",
     "m2",

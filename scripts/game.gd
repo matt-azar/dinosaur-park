@@ -323,9 +323,9 @@ const BUILDINGS := {
 		"desc": "Two staff survey guests and write the Feedback report: what guests think and where the park loses stars. Without one you see only the rating. Must touch a path.",
 	},
 	"security_post": {
-		"name": "Security Post", "kind": "security", "salaries": 240,
+		"name": "Security Post", "kind": "security", "salaries": 360,
 		"cost": 4000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.22, 0.3, 0.5),
-		"desc": "Two guards patrol among the guests within 140 m. Guests feel safer near them. When a dinosaur is loose it will not attack guests beside a guard, and they do not panic. Guards give first aid until the medics come. Must touch a path.",
+		"desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum in their round. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must touch a path.",
 	},
 	# The park manager's office (Manager): one per park, paid for by the
 	# investors, and needed before the park can open (BuildTool.opening_problem).
@@ -568,6 +568,7 @@ const THOUGHTS := {
 	"met_owner": ["Met the park owner", true],
 	"saw_guard": ["Felt safe with security about", true],
 	"guard_help": ["Security kept us safe when a dinosaur got out", true],
+	"rowdy_guest": ["A guest made an ugly scene and nobody dealt with it", false],
 }
 
 const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]
@@ -590,6 +591,7 @@ const NO_HELP_PENALTY := 0.3       # taken ill and nobody came in time
 const NO_MEDIC_PENALTY := 0.05     # saw that happen to someone else
 const OWNER_HAPPINESS := 0.05      # talked to the park owner (walk mode)
 const GUARD_HAPPINESS := 0.03      # passed a security guard on his round (Safety)
+const ROWDY_PENALTY := 0.06        # near a guest's scene that security did not come to (Safety)
 const STORM_PENALTY := 0.08
 const CLOSED_PENALTY := 0.05     # sent home early because the park was closed (Value)
 ## A newly hatched animal is the talk of the mainland: it counts NEWBORN_WOW
@@ -675,6 +677,7 @@ var research: Research
 var events: Events
 var staff: Staff
 var medical: Medical
+var security: Security
 var livestock: Livestock
 var titan: Titan
 ## The park manager's advice (scripts/manager.gd); silent without a Park Headquarters.
@@ -1217,6 +1220,8 @@ func rating_advice() -> Array:
 		if not pricey.is_empty():
 			text += "Complaints: %s. Prices are set in the Park panel." % ", ".join(pricey)
 		out.append([lost, text.strip_edges()])
+	if int(pct.call("rowdy_guest")) >= 3:
+		out.append([ROWDY_PENALTY * 5.0 * float(said.get("rowdy_guest", 0.0)), "Safety: %d%% of guests were near a guest who made a scene that security did not reach in time. Build a Security Post within 240 m of your restaurants and the hotel, and keep it staffed." % pct.call("rowdy_guest")])
 	if int(pct.call("sent_home")) >= 5:
 		out.append([CLOSED_PENALTY * 5.0 * float(said.get("sent_home", 0.0)), "Value: %d%% of guests were sent home early when the park closed and felt short-changed. Close the park only for a dangerous animal loose among the guests, and reopen as soon as it is safe." % pct.call("sent_home")])
 	lost = -float(parts["Safety"]) * 5.0

@@ -27,10 +27,14 @@ const RUN := 3.4
 ## How near a loose animal must be to a guest for him to need a guard.
 const THREAT_NEAR := 60.0
 
-## What he is about: "patrol", "alert" (a dinosaur is loose) or "aid".
+## What he is about: "patrol", "alert" (a dinosaur is loose), "scene" (a guest
+## making one: Security) or "aid".
 var mode := "patrol"
 var calmed := 0                # guests who kept their heads beside him
 var aided := 0                 # guests given first aid
+var settled := 0               # scenes calmed (Security)
+## The scene he is walking to or dealing with, else empty.
+var scene := {}
 ## The guest he is making for or standing by (alert, aid), else null.
 var ward: Visitor = null
 var _think := 0.0
@@ -69,6 +73,16 @@ func _process(delta: float) -> void:
 		status = "Giving %s first aid" % ward.display_name
 		_stand()
 		return
+	if mode == "scene" and not scene.is_empty():
+		var sb: Building = scene["building"]
+		if bool(scene["reached"]):
+			_route.clear()
+			status = "Calming a guest in the %s" % sb.display_name()
+			_stand()
+			return
+		if _route.is_empty() or position.distance_to(sb.center()) < 3.0 + (sb.data["size"] as Vector2i).length():
+			Game.security.reached(scene, self)
+			return
 	if _pause > 0.0 and mode == "patrol":
 		_pause -= dt
 		_stand()
@@ -95,6 +109,20 @@ func _decide() -> void:
 		else:
 			status = "Watching for the loose dinosaur"
 		return
+	scene = Game.security.scene_for(self) if Game.security != null else {}
+	if not scene.is_empty():
+		var sb: Building = scene["building"]
+		if mode != "scene" or (_route.is_empty() and not bool(scene["reached"])):
+			mode = "scene"
+			ward = null
+			status = "Going to a scene in the %s" % sb.display_name()
+			var doors := Game.map.access_cells(sb, "visitor")
+			if doors.is_empty() or not route_to(doors[0]):
+				scene["by"] = null
+				scene = {}
+				mode = "patrol"
+		if mode == "scene":
+			return
 	var down := _case()
 	if down != null:
 		if mode != "aid" or ward != down:

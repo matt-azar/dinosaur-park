@@ -438,9 +438,9 @@ func target() -> Dictionary:
 	if best is Helicopter and (best as Helicopter).can_board():
 		return {"obj": best, "prompt": "E: fly the helicopter"}
 	if best is Vehicle or best is Medic:
-		return {"obj": best, "prompt": "E: talk to the %s     F: drive it yourself" % ("paramedic" if best is Medic else "driver")}
+		return {"obj": best, "prompt": "E: talk to the %s     F: drive it yourself" % ((best as Medic).crew_word() if best is Medic else "driver")}
 	if best != null:
-		var name: String = best.display_name if best is Visitor or best is StaffWalker else ("the %s" % ("cleaner" if best is Cleaner else ("paramedic" if best is Medic else ("pilot" if best is Helicopter else "driver"))))
+		var name: String = best.display_name if best is Visitor or best is StaffWalker else ("the %s" % ("cleaner" if best is Cleaner else ((best as Medic).crew_word() if best is Medic else ("pilot" if best is Helicopter else "driver"))))
 		return {"obj": best, "prompt": "E: talk to %s" % name}
 	var b := _building_near()
 	if b != null:
@@ -576,7 +576,7 @@ func interact() -> void:
 	elif obj is Helicopter and (obj as Helicopter).can_board():
 		board_heli(obj as Helicopter)
 	elif obj is Medic or obj is Helicopter:
-		say("Paramedic" if obj is Medic else "Pilot", Speech.staff_text(obj, not spoken_to, true, String(obj.status) + _spur(obj)))
+		say((obj as Medic).crew_word().capitalize() if obj is Medic else "Pilot", Speech.staff_text(obj, not spoken_to, true, String(obj.status) + _spur(obj)))
 		Audio.talk(obj, not spoken_to)
 		Speech.next_turn(obj)
 		Game.select(obj)
@@ -1048,7 +1048,7 @@ func drive_vehicle(v: Node3D) -> void:
 	var line: String = v.take_over(self)
 	position = v.position
 	rig.face_direction(v.global_transform.basis.z, 0.3 if rig.mode == "third" else -0.05)
-	say("Paramedic" if v is Medic else "Driver", line)
+	say((v as Medic).crew_word().capitalize() if v is Medic else "Driver", line)
 	if Game.selected == v:
 		Game.select(null)
 

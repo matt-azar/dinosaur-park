@@ -1900,6 +1900,8 @@ func _ready() -> void:
 	add_child(Game.staff)
 	Game.medical = Medical.new()
 	add_child(Game.medical)
+	Game.security = Security.new()
+	add_child(Game.security)
 	Game.livestock = Livestock.new()
 	add_child(Game.livestock)
 	Game.wildlife = Wildlife.new()
@@ -2247,6 +2249,7 @@ func _restore(save: Dictionary) -> void:
 	Game.research.from_dict(save.get("research", {}))
 	Game.events.from_dict(save.get("events", {}))
 	Game.staff.from_dict(save.get("staff", {}))
+	Game.security.from_dict(save.get("security", {}))
 	Game.livestock.from_dict(save.get("livestock", {}))
 	Game.wildlife.from_dict(save.get("wildlife", {}))
 	Game.manager.from_dict(save.get("manager", {}))
@@ -3579,6 +3582,17 @@ func _vehicle_row() -> void:
 	buggy.position = Vector3(bp.x, map.ground_y(bp.x, bp.z), bp.z)
 	buggy.rotation.y = turn
 	add_child(buggy)
+	# The Security Post's cart, with its officer.
+	var cart := MeshInstance3D.new()
+	var cm := MeshBuilder.new()
+	cm.add_art("security_cart", Transform3D.IDENTITY)
+	var officer := NpcProfile.new(Person.TYPE_GUARD)
+	Person.bake(cm, Transform3D(Basis(), (plan["driver"] as Vector3) + (plan["sit"] as Vector3)), officer.variant, officer.look, true, plan["reach"])
+	cart.mesh = cm.commit()
+	var cp := map.cell_center(Vector2i(spot.x + k * 5 + 4, spot.y))
+	cart.position = Vector3(cp.x, map.ground_y(cp.x, cp.z), cp.z)
+	cart.rotation.y = turn
+	add_child(cart)
 	print("VEHICLES at cell (%d, %d)" % [spot.x, spot.y])
 
 

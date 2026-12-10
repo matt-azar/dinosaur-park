@@ -58,6 +58,7 @@ SPECS = {
     "restaurant": (5.85, 4.4, 3.9, 1500),
     # Height 0: keep the source's proportions and fit it inside width x depth.
     "medic_buggy": (1.5, 0, 3.0, 2400),
+    "security_cart": (1.5, 0, 3.0, 2400),
     "welcome_center": (9.8, 0, 11.6, 3000),
     "first_aid": (5.85, 0, 3.9, 1800),
     "restaurant_tidewater": (5.85, 0, 3.9, 2000),
@@ -90,7 +91,7 @@ PROPS = [
 for name, triangles in zip(PROPS, [500, 360, 260, 480, 300, 320, 110, 64, 180, 210]):
     SPECS[name] = (1, 1, 1, triangles)
 
-FLEET = {"tour", "ranger", "maintenance", "bus", "helicopter", "medic_buggy"}
+FLEET = {"tour", "ranger", "maintenance", "bus", "helicopter", "medic_buggy", "security_cart"}
 OUT = Path("assets/environment")
 # Quarter turns after squaring the footprint. Set from the +Z contact sheet.
 TURNS = {"bench": 2}

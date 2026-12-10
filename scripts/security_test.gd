@@ -11,6 +11,10 @@ extends Node
 ##    a guest who takes fright there keeps his head, one out of reach does
 ##    not, and the guards turn out.
 ##  - Dave asks for guards when the post stands empty.
+##  - The post's third employee has its cart. Thieves take from a shop and the
+##    museum only while no staffed post covers them. A guest's scene in a
+##    restaurant is settled by security in time, and costs refunds and the
+##    guests' temper when there is none.
 
 var main: Node
 var _frame := 0
@@ -74,14 +78,15 @@ func _process(_delta: float) -> void:
 	match _stage:
 		0:
 			var post: Building = s["post"]
-			_check(st.guards.size() == 2 and st.capacity("security") == 2 and st.employed("security") == 2, "two guards work from it")
-			_check(st.payroll() - int(s["pay0"]) == 2 * Staff.wage("security") and Staff.wage("security") == 120, "each is paid $120 a day")
+			_check(st.guards.size() == 2 and st.capacity("security") == 3 and st.employed("security") == 3, "two guards work from it on foot")
+			_check(Game.security.carts.size() == 1 and Game.security.carts[0].home == post and Game.medical.units().has(Game.security.carts[0]), "and the third has its cart")
+			_check(st.payroll() - int(s["pay0"]) == 3 * Staff.wage("security") and Staff.wage("security") == 120, "each is paid $120 a day")
 			var g0 := st.guards[0]
 			_check(g0.profile.variant == Person.TYPE_GUARD and Person.meshes()[Person.TYPE_GUARD] != Person.meshes()[Person.TYPE_RANGER] and g0.display_name.begins_with("Security: "), "in the guards' own uniform")
 			_check(st.targets().has(g0) and st.walkers().has(g0), "selectable, and not safe from the owner's gun")
 			_check(Interior.has_room(post) and Interior.role(post) == "Duty guard", "the post has its guardroom and duty guard")
 			st.set_employed("security", 1)
-			_check(st.guards.size() == 1, "laying one off leaves one")
+			_check(st.guards.size() == 1 and Game.security.carts.is_empty(), "with one employed there is one guard and no cart")
 			var d: Variant = JSON.parse_string(JSON.stringify(st.to_dict()))
 			st.set_employed("security", 2)
 			st.from_dict(d)
@@ -184,6 +189,9 @@ func _process(_delta: float) -> void:
 				_check(is_equal_approx(near.fear, Guard.FEAR) and near.thoughts.has("guard_help") and near._fright_t < 0.0, "the guest beside the guard keeps his head")
 				_check(is_equal_approx(far.fear, 1.0) and not far.thoughts.has("guard_help"), "the other takes the whole fright")
 				_check(guard.mode == "alert" and guard.calmed >= 1 and Speech._staff_hello(guard) == "guard_alert", "the guard turns out (%s)" % guard.status)
+				for veh in st.vehicles:
+					if veh.job.get("target") == d:
+						veh._finish()
 				d.queue_free()
 				Game.dinosaurs.erase(d)
 				st.set_employed("security", 0)
@@ -193,4 +201,68 @@ func _process(_delta: float) -> void:
 					if String(it["id"]) == "staff:security":
 						found = true
 				_check(found and st.guards.is_empty(), "with nobody at the post Dave asks for guards")
+				# Thieves and scenes (Security).
+				var sec := Game.security
+				var post: Building = s["post"]
+				var shop: Building = main._place_near("souvenir_shop", post.origin + Vector2i(5, 0), 16)
+				var museum: Building = main._place_near("fossil_museum", post.origin + Vector2i(-6, 0), 18)
+				var diner: Building = main._place_near("restaurant", post.origin + Vector2i(0, 34), 20)
+				s["diner"] = diner
+				_check(shop != null and museum != null and diner != null, "a shop, a museum and a restaurant by the post")
+				if shop == null or museum == null or diner == null:
+					_finish()
+					return
+				var m0 := Game.money
+				_check(not sec.covered(shop) and sec.exposed() != null and sec.exposed().type == "fossil_museum", "with the post empty nothing is covered, a museum worst")
+				_check(sec.theft(shop) and Game.money == m0 - 1000, "thieves take $1,000 of souvenirs")
+				_check(sec.theft(museum) and Game.money == m0 - 6000 and sec.thefts == 2, "and a $5,000 exhibit from the museum")
+				_check(String(Game.notices[Game.notices.size() - 1]["text"]).contains("stolen") and not bool(Game.notices[Game.notices.size() - 1]["minor"]), "the player is told afterwards")
+				var cover_advice := false
+				for it in Game.manager.survey():
+					if String(it["id"]).begins_with("security:cover"):
+						cover_advice = true
+				_check(cover_advice or Game.visitors.size() < Security.MIN_GUESTS, "Dave says what is not covered")
+				st.set_employed("security", 3)
+				st._sync()
+				m0 = Game.money
+				var n0 := Game.notices.size()
+				_check(sec.covered(shop) and not sec.theft(shop) and not sec.theft(museum) and Game.money == m0 and Game.notices.size() == n0 and sec.prevented == 2, "with the post staffed nothing is stolen and nothing is said")
+				_check(sec.carts.size() == 1, "the cart is back")
+				s["scene"] = sec.start_scene(diner)
+				s["money"] = Game.money
+				_check((s["scene"] as Dictionary)["by"] == sec.carts[0] and not sec.carts[0].is_free(), "a guest makes a scene in the restaurant: the cart is sent")
+				Game.set_speed(4.0)
+				_stage = 6
+				_t0 = _frame
+		6:
+			var sec := Game.security
+			if sec.settled >= 1 or sec.ignored >= 1 or _frame > _t0 + 1500:
+				_check(sec.settled == 1 and sec.ignored == 0 and Game.money == int(s["money"]), "security settles it in time and it costs nothing (%.0f game-seconds)" % ((_frame - _t0) / 60.0 * Game.speed))
+				_check(sec.carts[0].settled + st.guards[0].settled + st.guards[1].settled == 1, "whoever got there has it on his tally (cart %d, guards %d)" % [sec.carts[0].settled, st.guards[0].settled + st.guards[1].settled])
+				# Again with nobody employed.
+				st.set_employed("security", 0)
+				st._sync()
+				var diner: Building = s["diner"]
+				var by := _guest(Game.map.access_cells(diner, "visitor")[0] if not Game.map.access_cells(diner, "visitor").is_empty() else diner.origin)
+				s["by"] = by
+				var sc := sec.start_scene(diner)
+				sc["left"] = 3.0
+				s["money"] = Game.money
+				_stage = 7
+				_t0 = _frame
+		7:
+			var sec := Game.security
+			var by: Visitor = s["by"]
+			if is_instance_valid(by):
+				by.position = (s["diner"] as Building).center()
+			if sec.ignored >= 1 or _frame > _t0 + 600:
+				by._update_happiness()
+				_check(sec.ignored == 1 and Game.money == int(s["money"]) - Security.SCENE_COST, "with no security it costs $1,000 in refunds")
+				_check(by.thoughts.has("rowdy_guest") and float(by.parts["Safety"]) < 0.0, "and the guests around are angry")
+				_check(Speech.THOUGHT_LINES.has("rowdy_guest") and Game.rating_advice() != null, "with the words for it")
+				var d: Variant = JSON.parse_string(JSON.stringify(sec.to_dict()))
+				var fresh := Security.new()
+				fresh.from_dict(d)
+				_check(fresh.thefts == 2 and fresh.prevented == 2 and fresh.settled == 1 and fresh.ignored == 1 and fresh.losses == 7000, "the tallies are saved")
+				fresh.free()
 				_finish()
