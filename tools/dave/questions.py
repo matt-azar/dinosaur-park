@@ -77,6 +77,7 @@ ALIASES = {
         "rd_workshop": ["r d workshop", "rd workshop", "research workshop"],
         "landscaping_shed": ["landscaping shed", "gardeners shed", "landscapers shed"],
         "guest_office": ["guest services office", "guest office", "survey office"],
+        "staff_lodge": ["employee lodge", "employees lodge", "staff lodge", "lodge", "staff housing", "employee housing", "staff apartments", "staff quarters", "dormitory"],
         "security_post": ["security post", "guard post", "guardhouse", "security building", "security office"],
         "park_hq": ["park headquarters", "headquarters", "hq", "head office"],
         "road": ["road", "service road"],

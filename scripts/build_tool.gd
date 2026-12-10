@@ -44,6 +44,7 @@ const HOTKEYS := {
 	KEY_L: ["flatten", "", "level ground"],
 	KEY_O: ["pond", "", "dig pond"],
 	KEY_X: ["bulldoze", "", "bulldoze"],
+	KEY_B: ["measure", "", "measure"],
 	KEY_DELETE: ["bulldoze", "", ""],
 }
 
@@ -70,6 +71,14 @@ var rock_size := 3         # the rock tool's size step (mouse wheel), 0..Rocks.S
 var door_spot := ParkMap.NO_CELL
 var door_rot := 0
 var rock_shape := -1       # the rock tool's shape (R cycles); -1 = mixed, a shape per cell
+## The Measure tool: 0 = nothing set, 1 = the first point is set and the line
+## follows the pointer, 2 = both points are set. Points are on the ground, or on
+## the surface of water.
+var measure_stage := 0
+var measure_a := Vector3.ZERO
+var measure_b := Vector3.ZERO
+## Tests and pictures: a place on the screen that stands in for the pointer.
+var fake_pointer := Vector2(-1, -1)
 
 var _hover_valid := false
 var _hover_point := Vector3.ZERO
@@ -94,6 +103,7 @@ func _ready() -> void:
 	mat.vertex_color_is_srgb = true
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.disable_fog = true  # previews stay clear from far off (the Measure tool's line)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _preview_mesh
 	mi.material_override = mat
@@ -114,7 +124,7 @@ static func lock_key(t: String, a: String) -> String:
 
 ## The tools a nature reserve has (Hud._reserve_categories). Hotkeys for the
 ## rest do nothing there.
-const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino", "stock", "relocate"]
+const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino", "stock", "relocate", "measure"]
 
 
 func set_tool(t: String, a := "") -> void:
@@ -128,6 +138,7 @@ func set_tool(t: String, a := "") -> void:
 		t = "select"
 		a = ""
 	tool = t
+	measure_stage = 0
 	_forget_dome()
 	if t == "entrance":
 		entrance_slot = 1 if a == "2" else 0
@@ -243,6 +254,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				_dragging = false
 			elif door_spot != ParkMap.NO_CELL:
 				_forget_dome()  # back to choosing the entrance's place
+			elif tool == "measure" and measure_stage > 0:
+				measure_stage = 0  # the line goes, the tool stays
+				_preview_key = ""
 			elif tool != "select":
 				set_tool("select")
 			elif Game.selected != null:
@@ -364,7 +378,7 @@ func _paint_cells() -> Array[Vector2i]:
 
 
 func _process(delta: float) -> void:
-	_update_hover(get_viewport().get_mouse_position())
+	_update_hover(fake_pointer if fake_pointer.x >= 0.0 else get_viewport().get_mouse_position())
 	if _dragging:
 		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 			_on_release()
@@ -430,6 +444,47 @@ func _on_press(double_click: bool) -> void:
 			_place_move()
 		"relocate":
 			_place_relocate()
+		"measure":
+			if measure_stage == 1:
+				measure_b = _hover_point
+				measure_stage = 2
+			else:
+				measure_a = _hover_point
+				measure_stage = 1
+			_preview_key = ""
+
+
+## The Measure tool's line as it stands: {} with no first point, else `a`, `b`
+## (the pointer until the second point is set), `set` (both are), `run` (metres
+## over the ground, level), `rise` (metres, b above a), `length` (metres point to
+## point) and `bearing` (radians clockwise from north, from a to b).
+func measure() -> Dictionary:
+	if tool != "measure" or measure_stage == 0 or (measure_stage == 1 and not _hover_valid):
+		return {}
+	var b := measure_b if measure_stage == 2 else _hover_point
+	var d := b - measure_a
+	return {"a": measure_a, "b": b, "set": measure_stage == 2, "run": Vector2(d.x, d.z).length(), "rise": d.y,
+		"length": d.length(), "bearing": bearing(d.x, d.z)}
+
+
+## The compass bearing of the direction (dx, dz) on the ground: radians
+## clockwise from north, 0 to TAU (north is +Z, east -X, as ParkMap.compass).
+static func bearing(dx: float, dz: float) -> float:
+	return fposmod(atan2(-dx, dz), TAU)
+
+
+## Metres above the sea at the pointer (0 over water), or NAN off the island.
+func pointer_height() -> float:
+	return _hover_point.y - Game.WATER_LEVEL if _hover_valid else NAN
+
+
+func pointer_point() -> Vector3:
+	return _hover_point
+
+
+## The ground (or water) surface under a point of the measured line.
+static func surface_y(x: float, z: float) -> float:
+	return maxf(Game.terrain.height_at(x, z), Game.WATER_LEVEL)
 
 
 func _on_release() -> void:
@@ -1186,7 +1241,7 @@ func _entrance_problem(origin: Vector2i) -> String:
 		return "Guests need open ground in front of the gate."
 	var other := map.gate(1 - slot)
 	if map.in_bounds(other) and Vector2(front - other).length() < Game.ENTRANCE_GAP:
-		return "Too close to the other entrance: keep the gates at least %d m apart." % (Game.ENTRANCE_GAP * int(Game.CELL))
+		return "Too close to the other entrance: keep the gates at least %s apart." % Units.dist(Game.ENTRANCE_GAP * Game.CELL, false, 10)
 	if old != null and old.type == "entrance" and old.origin == origin and old.rot == rot:
 		return "The entrance is already here."
 	return ""
@@ -1353,7 +1408,7 @@ static func grow_problem(b: Building, origin: Vector2i) -> String:
 			lo = minf(lo, h)
 			hi = maxf(hi, h)
 	if hi - lo >= 2.5:
-		return "ground too steep (%.1f m)" % (hi - lo)
+		return "ground too steep (%s)" % Units.height(hi - lo, true)
 	if Building.front_cell("entrance", origin, b.rot) != b.gate_cell():
 		return "gate would move"
 	return ""
@@ -1549,6 +1604,9 @@ const NEUTRAL_COL := Color(1.0, 1.0, 1.0, 0.25)
 func _refresh_preview() -> void:
 	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%s" % [tool, arg, _hover_valid, _hover_cell, _hover_vertex, _dragging, _drag_cell, _drag_vertex, rot, terrain_size, paint_size, path_width * 100 + rock_size * 10 + rock_shape, door_spot]
 	key += "|" + food_theme
+	if tool == "measure":
+		# The line follows the pointer exactly, and its width the camera.
+		key += "|%s|%d|%.2f|%.1f" % [measure_stage, int(measure_b.length_squared() * 10.0), _hover_point.length_squared(), camera.global_position.length_squared() if camera != null else 0.0]
 	if key == _preview_key:
 		return
 	_preview_key = key
@@ -1715,8 +1773,8 @@ func _refresh_preview() -> void:
 				var ok := map.can_place_rock(_hover_cell)
 				var shape := rock_shape_at(_hover_cell)
 				Rocks.add(mb, Rocks.code(shape, rock_size), _hover_cell, ParkVisuals.rock_base(Game.terrain, _hover_cell), OK_COL if ok else BAD_COL)
-				hint = "Rocks (%s, about %s m): right-click or right-drag to set them down, on land or in water. $%d each. Mouse wheel: size. R: shape." % [
-					"mixed shapes" if rock_shape < 0 else Rocks.NAMES[rock_shape].to_lower(), String.num(Rocks.width(rock_size), 1), Rocks.cost(rock_size)]
+				hint = "Rocks (%s, about %s): right-click or right-drag to set them down, on land or in water. $%d each. Mouse wheel: size. R: shape." % [
+					"mixed shapes" if rock_shape < 0 else Rocks.NAMES[rock_shape].to_lower(), Units.dist(Rocks.width(rock_size), true), Rocks.cost(rock_size)]
 			"bulldoze":
 				var e := map.fence_edge_near(_hover_point, 0.7)
 				if paint_size > 0:
@@ -1825,8 +1883,41 @@ func _refresh_preview() -> void:
 					hint = "Move: right-click where to set the dinosaur down. $%d." % Game.MOVE_COST
 				if ok and map.is_region_public(map.region_of(_hover_cell)):
 					hint += " WARNING: this spot is not enclosed!"
+	if tool == "measure":
+		hint = "Measure: right-click a place on the ground, then right-click another. The small peaks mark height above the sea."
+		var m := measure()
+		if not m.is_empty():
+			_measure_line(mb, m["a"], m["b"], bool(m["set"]))
+			if bool(m["set"]):
+				hint = "Measure: right-click to start a new line. Esc clears it."
+			else:
+				hint = "Measure: right-click to set the second point. Esc clears the line."
 	Game.tool_hint = hint
 	mb.commit(_preview_mesh)
+
+
+## The measured line, laid over the ground from `a` to `b`, with a pin at each
+## end. As wide on the screen at any zoom.
+func _measure_line(mb: MeshBuilder, a: Vector3, b: Vector3, fixed: bool) -> void:
+	var col := Color(1.0, 0.86, 0.35, 0.95) if fixed else Color(1.0, 0.95, 0.75, 0.85)
+	var eye := camera.global_position
+	var w := clampf(eye.distance_to((a + b) * 0.5) * 0.004, 0.08, 1.2)
+	var flat := Vector2(b.x - a.x, b.z - a.z)
+	var steps := clampi(ceili(flat.length()), 1, 600)
+	var side := Vector3(-flat.y, 0.0, flat.x).normalized() * w if flat.length() > 0.01 else Vector3(w, 0.0, 0.0)
+	var prev := Vector3.ZERO
+	for i in steps + 1:
+		var f := float(i) / steps
+		var p := a.lerp(b, f)
+		p.y = surface_y(p.x, p.z) + 0.15 + w * 0.5
+		if i > 0:
+			mb.quad(prev - side, prev + side, p + side, p - side, col, Vector3.UP)
+		prev = p
+	for end: Vector3 in [a, b]:
+		var foot := Vector3(end.x, surface_y(end.x, end.z), end.z)
+		var pin := Transform3D(Basis.IDENTITY, foot)
+		mb.add_cylinder(pin, w * 0.6, w * 0.6, w * 14.0, 8, Color(0.98, 0.96, 0.9, 0.95))
+		mb.add_cylinder(Transform3D(Basis.IDENTITY, foot + Vector3(0, w * 14.0, 0)), w * 2.2, w * 2.2, w * 2.2, 10, Color(0.85, 0.2, 0.15, 0.95))
 
 
 ## Shades the cells the terrain brush reaches.

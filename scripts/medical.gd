@@ -220,7 +220,7 @@ func _fail(c: Dictionary) -> void:
 		Game.post("Nobody reached %s in time: %s died of %s injuries. A First Aid Clinic or a Helipad could have saved %s." % [v.display_name, v.he(), v.his(), v.him()], "alert")
 		v.die_of_wounds()
 	else:
-		Game.post("Nobody reached %s in time: an ambulance from the mainland took %s away. Build a First Aid Clinic within about %d m, or a Helipad." % [v.display_name, v.him(), roundi(CLINIC_REACH)], "alert")
+		Game.post("Nobody reached %s in time: an ambulance from the mainland took %s away. Build a First Aid Clinic within about %s, or a Helipad." % [v.display_name, v.him(), Units.dist(CLINIC_REACH, false, 10)], "alert")
 		v.evacuate()
 	if is_instance_valid(by) and by is Medic:
 		(by as Medic)._finish()

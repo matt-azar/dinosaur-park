@@ -26,6 +26,7 @@ extends Node3D
 ##   --zoo               one dinosaur of each species in a row on open ground (prints the first cell), for model screenshots
 ##   --tool=NAME[:ARG]   pick a build tool at start (e.g. building:restaurant), for UI screenshots
 ##   --menutab=N         with --window=menu: open that menu tab
+##   --units=D,H         distances in metres, yards or feet (0, 1, 2) and heights in metres or feet (0, 1) for this run
 ##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
 ##   --mapimg=PATH       save the minimap picture of the whole island as a PNG, then quit
 ##   --bench             print how long the map-wide rebuilds take (regions, trees, fences, graphs)
@@ -44,6 +45,8 @@ extends Node3D
 ##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
 ##   --busfit[=watch]    (with --load) puts a Bus Stop near each Bus Depot where one fits (watch: doesn't), then reports bus use
 ##   --security          with --demo: a Security Post by the landing, to look at (prints its cell)
+##   --lodgetest         with --demo: staff housing: free hotel rooms without a lodge, twelve to a lodge, their rent, Dave's advice
+##   --lodge             with --demo: an Employee Lodge by the landing, to look at (prints its cell)
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
 ##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
 ##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
@@ -56,6 +59,7 @@ extends Node3D
 ##   --bridgetest        bridges carry guests and vehicles, not dinosaurs
 ##   --roadtest          with --demo: ranger routes keep to the service road
 ##   --fencetest         with --demo: a Tyrannosaurus breaks ordinary fence but not high-security fence
+##   --measuretest       the Measure tool (B): two points, distance, bearing, height; --measure[=...] for pictures
 ##   --brushtest         check the mouse wheel resizes an area tool's brush instead of zooming
 ##   --rdtest            a new park: one development project at a time, two with an R&D Workshop
 ##   --soundtest         load and play every sound through Audio's pools, check voice limits and sound settings
@@ -106,6 +110,8 @@ extends Node3D
 ##   --relocatetest      with --demo: moving a building keeps its books, staff, story and guests
 ##   --scenerytest       with --demo: giant trees only a Brachiosaurus feeds from, the decorations and what guests make of them
 ##   --giants            with --demo: giant trees round a hungry Brachiosaurus, prints the cell
+##   --crowdtest         with --demo: lanes, watchers at the path's edge, lines, panic that spreads, seats (Crowd)
+##   --crowdlook         with --demo: a wide path with people passing, watching, in line and sitting, prints the cell
 ##   --grand             with --demo: a Grand Garden on open ground, prints the cell
 ##   --parktest          with --demo --speed=4: closing and reopening the park, the day-by-day history, newly hatched animals
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
@@ -149,6 +155,67 @@ func _scroll_test() -> void:
 		var ok := _scroll_bottom > 0 and _scroll_worst <= 2
 		print("SCROLLTEST %s (moved up to %d px)" % ["PASS" if ok else "FAIL", _scroll_worst])
 		get_tree().quit()
+
+
+## --measuretest: the Measure tool's key, its two points, the figures it gives,
+## the compass and Esc.
+func _measure_test() -> void:
+	var key := func(code: int) -> void:
+		var ev := InputEventKey.new()
+		ev.keycode = code
+		ev.pressed = true
+		build_tool._unhandled_input(ev)
+	var t := build_tool
+	key.call(KEY_B)
+	var picked := t.tool == "measure" and t.measure().is_empty()
+	# 30 m north and 40 m west of the first point, 6 m higher: 50 m on the level.
+	var a := Vector3(200.0, 2.0, 200.0)
+	var b := a + Vector3(40.0, 6.0, 30.0)
+	t._hover_valid = true
+	t._hover_point = a
+	t._on_press(false)
+	t._hover_point = b
+	var m1 := t.measure()
+	var follows: bool = not m1.is_empty() and not bool(m1["set"]) and is_equal_approx(float(m1["run"]), 50.0)
+	t._on_press(false)
+	t._hover_point = a + Vector3(5, 0, 5)
+	var m := t.measure()
+	var fixed: bool = not m.is_empty() and bool(m["set"]) and is_equal_approx(float(m["run"]), 50.0) and is_equal_approx(float(m["rise"]), 6.0)
+	var deg := rad_to_deg(float(m.get("bearing", 0.0)))
+	var points: bool = absf(deg - (360.0 - rad_to_deg(atan2(40.0, 30.0)))) < 0.01 and MeasureView.point_name(m["bearing"]) == "north-west" \
+		and MeasureView.point_name(BuildTool.bearing(-1.0, 0.0)) == "east" and MeasureView.degrees(BuildTool.bearing(0.0, -1.0)) == "180°"
+	var height := is_equal_approx(t.pointer_height(), 2.0 - Game.WATER_LEVEL)
+	var text := Units.dist(86.44, true) == "86.4 m" and Units.dist(1240.2, true) == "1,240 m" and Units.dist(243.0, false, 10) == "240 m"
+	# Units are the player's choice, distances and heights apart (not saved here).
+	var du := Settings.dist_unit
+	var hu := Settings.height_unit
+	Settings.dist_unit = 1
+	Settings.height_unit = 1
+	var units := Units.dist(100.0) == "109 yd" and Units.height(100.0) == "328 ft" and Units.height(2.0, true) == "6.6 ft"
+	Settings.dist_unit = 2
+	Settings.height_unit = 0
+	units = units and Units.dist(1000.0) == "3,281 ft" and Units.height(100.0) == "100 m"
+	Settings.dist_unit = du
+	Settings.height_unit = hu
+	units = units and Settings.KEYS.has("dist_unit") and Settings.KEYS.has("height_unit")
+	key.call(KEY_ESCAPE)
+	var cleared := t.tool == "measure" and t.measure_stage == 0
+	key.call(KEY_ESCAPE)
+	var left := t.tool == "select"
+	# By the map button: the ruler picks the tool and puts it away, the compass turns the view north.
+	var needle := false
+	if hud != null and hud.compass != null and hud.ruler != null:
+		hud.toggle_measure()
+		var up := t.tool == "measure" and hud.ruler.button_pressed
+		hud.toggle_measure()
+		rig.yaw = PI * 0.5
+		rig._want_yaw = PI * 0.5
+		hud.compass.face_north()
+		needle = up and t.tool == "select" and not hud.ruler.button_pressed and absf(wrapf(rig._want_yaw - PI, -PI, PI)) < 0.001
+	var ok: bool = picked and follows and fixed and points and height and text and units and needle and cleared and left
+	print("MEASURETEST %s (B picks it: %s, line follows the pointer: %s, 50 m and 6 m up: %s, bearing %.1f and compass: %s, pointer height: %s, text: %s, units: %s, ruler and compass buttons: %s, Esc clears: %s, then leaves: %s)" % [
+		"PASS" if ok else "FAIL", picked, follows, fixed, deg, points, height, text, units, needle, cleared, left])
+	get_tree().quit()
 
 
 ## --brushtest: the wheel must resize the brush of an area tool (and not zoom),
@@ -494,7 +561,7 @@ func _overpass_test(notes: Array[String]) -> bool:
 		model.free()
 	var edge := map.ground_y(x + 0.0, (spot.y - 1) * Game.CELL + 0.2) - terrain.height_at(x, (spot.y - 1) * Game.CELL + 0.2)
 	ok = ok and edge - 0.3 > tall
-	notes.append("footbridge over a road %d cells, guest route %d, %.1f m over the road (%.1f at the kerb, tallest vehicle %.1f), worst step %.2f m" % [cells.size(), route.size(), room, edge, tall, worst])
+	notes.append("footbridge over a road %d cells, guest route %d, %.1f m over the road (%.1f at the curb, tallest vehicle %.1f), worst step %.2f m" % [cells.size(), route.size(), room, edge, tall, worst])
 	# Bulldozing beside the footbridge cuts the road clean across and leaves the bridge.
 	map.remove_road(spot + Vector2i(3, 1))
 	var cut := true
@@ -1055,8 +1122,8 @@ func _interior_test() -> void:
 			bad.append("%s: prompt was '%s'" % [t, prompt])
 		if not room.can_stand(pl.position):
 			bad.append("%s: came in where nobody can stand" % t)
-		if room.staff.is_empty():
-			bad.append("%s: nobody works here" % t)
+		if room.staff.is_empty() != (room.key in Interior.UNSTAFFED):
+			bad.append("%s: %s" % [t, "nobody works here" if room.staff.is_empty() else "somebody works here"])
 			pl.leave_building()
 			continue
 		# Walk about for a while: never out of the room or into the furniture.
@@ -1072,7 +1139,7 @@ func _interior_test() -> void:
 				break
 			covered[Vector2i(floori(pl.position.x - room.position.x), floori(pl.position.z - room.position.z))] = true
 		if covered.size() < 6:
-			bad.append("%s: could hardly move (%d square metres)" % [t, covered.size()])
+			bad.append("%s: could hardly move (%d square meters)" % [t, covered.size()])
 		# The camera stays indoors.
 		var head := pl.position + Vector3(0, 1.5, 0)
 		for k in 8:
@@ -1103,7 +1170,7 @@ func _interior_test() -> void:
 				said = pl.reply
 				if Speech.text("desk_" + room.key) == "":
 					bad.append("%s: no spoken line desk_%s" % [t, room.key])
-		var who := room.staff[0].display_name
+		var who := room.staff[0].display_name if not room.staff.is_empty() else ""
 		var uses := room.uses.size()
 		# Out by the door.
 		pl.position = room.position + Vector3(0, 0, room.half.y - 0.6)
@@ -1121,7 +1188,7 @@ func _interior_test() -> void:
 			pl.take_wheel()
 		else:
 			pl._use(b)
-		if pl.inside == null or pl.inside.staff.is_empty() or pl.inside.staff[0].display_name != who:
+		if pl.inside == null or (who != "" and (pl.inside.staff.is_empty() or pl.inside.staff[0].display_name != who)):
 			bad.append("%s: someone else works here on the second visit" % t)
 		if pl.inside != null:
 			pl.leave_building()
@@ -1695,7 +1762,7 @@ func _clean_test() -> void:
 		var done: bool = float(s["clean_at"]) >= 0.0 and float(s["t"]) > float(s["clean_at"]) + 60.0
 		if done or float(s["t"]) > 900.0:
 			var ok: bool = int(s["put"]) > 4 and left == 0 and st.litter_pressure <= 0.0 and not st.cleaners.is_empty() and (int(s["away"]) > 0 or Game.visitors.is_empty())
-			print("CLEANTEST %s (%d scraps put down, %d tiles still showing litter, clean after %.0f s with %d cleaners, %d guests; cleaner-frames out on a round afterwards %d)" % [
+			print("CLEANTEST %s (%d scraps put down, %d tiles still showing litter, clean after %.0f s with %d cleaners, %d guests; cleaner-frames out on a round afterward %d)" % [
 				"PASS" if ok else "FAIL", int(s["put"]), left, float(s["clean_at"]), st.cleaners.size(), Game.visitors.size(), int(s["away"])])
 			Game.test_state = {}
 			get_tree().quit()
@@ -2099,6 +2166,10 @@ func _ready() -> void:
 		add_child(SceneryTest.new(self))
 	if _args.has("giants"):
 		SceneryTest.look()
+	if _args.has("crowdtest"):
+		add_child(CrowdTest.new(self))
+	if _args.has("crowdlook"):
+		CrowdTest.look()
 	if _args.has("grand"):
 		SceneryTest.look_grand()
 	if _args.has("kids"):
@@ -2109,6 +2180,8 @@ func _ready() -> void:
 		add_child(PlotTest.new(self))
 	if _args.has("story"):
 		Game.plot.demo(int(_args["story"]))
+		if hud != null:
+			hud.goals_tab = 1
 	if _args.has("achievetest"):
 		add_child(AchieveTest.new(self))
 	if _args.has("achievements"):
@@ -2166,6 +2239,12 @@ func _ready() -> void:
 		add_child(SecurityTest.new(self))
 	if _args.has("audittest"):
 		add_child(AuditTest.new(self))
+	if _args.has("lodgetest"):
+		add_child(LodgeTest.new(self))
+	if _args.has("lodge"):
+		# For pictures: an Employee Lodge by the landing (prints its cell).
+		var lodge := _place_near("staff_lodge", Vector2i(Game.map_cells / 2 + 4, 16), 14)
+		print("LODGE at cell ", lodge.origin if lodge != null else ParkMap.NO_CELL)
 	if _args.has("security"):
 		# For pictures: a Security Post by the landing (prints its cell).
 		var post := _place_near("security_post", Vector2i(Game.map_cells / 2 + 2, 14), 14)
@@ -2331,6 +2410,29 @@ func _process(delta: float) -> void:
 	if _args.has("tool") and _frame == 20:
 		var tp: PackedStringArray = String(_args["tool"]).split(":")
 		build_tool.set_tool(tp[0], tp[1] if tp.size() > 1 else "")
+	if _args.has("units") and _frame == 1:
+		# --units=D,H: show distances (0 m, 1 yd, 2 ft) and heights (0 m, 1 ft) that way, not saved.
+		var un: PackedStringArray = String(_args["units"]).split(",")
+		Settings.dist_unit = clampi(int(un[0]), 0, 2)
+		Settings.height_unit = clampi(int(un[1]) if un.size() > 1 else 0, 0, 1)
+	if _args.has("measure") and _frame == 20:
+		# --measure[=X0,Z0,X1,Z1[,PX,PY]] or --measure=PX,PY: the Measure tool, with a
+		# line between those cells and the pointer at that place on the screen.
+		var mp: PackedStringArray = String(_args["measure"]).split(",")
+		build_tool.set_tool("measure")
+		if mp.size() >= 4:
+			for k in 2:
+				var w := Vector2(float(mp[k * 2]) + 0.5, float(mp[1 + k * 2]) + 0.5) * Game.CELL
+				var p := Vector3(w.x, BuildTool.surface_y(w.x, w.y), w.y)
+				if k == 0:
+					build_tool.measure_a = p
+				else:
+					build_tool.measure_b = p
+			build_tool.measure_stage = 2
+		if mp.size() == 6 or mp.size() == 2:
+			build_tool.fake_pointer = Vector2(float(mp[mp.size() - 2]), float(mp[mp.size() - 1]))
+	if _args.has("measuretest") and _frame == 20:
+		_measure_test()
 	if _args.has("select") and _frame == int(_args.get("frames", "90")) - 8:
 		var want := String(_args["select"])
 		var pick: Object = null
@@ -2994,11 +3096,18 @@ func _people_lineup() -> void:
 			add_child(mmi)
 			if row == 1:
 				walkers.append(mmi)
+			else:
+				# The standing row shows the standing poses in turn.
+				Person.set_pose(mmi, 0.0, 0.0, i % 8, i % 8)
 	var t := 0.0
 	get_tree().process_frame.connect(func() -> void:
 		t += get_process_delta_time()
 		for k in walkers.size():
-			Person.set_pose(walkers[k], t * 6.4 + k, 0.42))
+			# Each in their own way of walking, the children skipping.
+			var gait := 1 + k % 7
+			if Person.TYPES[k]["age"] == "Child":
+				gait |= Person.SEED_SKIP
+			Person.set_pose(walkers[k], t * 6.4 + k, 0.42, gait))
 
 ## --models[=idle|walk|run|graze|roar|sleep]: one dinosaur model of each
 ## species side by side, posed but not simulated.

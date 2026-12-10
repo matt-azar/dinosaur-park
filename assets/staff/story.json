@@ -6,7 +6,7 @@
    "then": [{"ask": "What happened to the other two?", "say": "Nothing happened to them. They went home and took up quiet trades. They do not answer letters about this place. Ask yourself why."}]},
   {"ask": "Why stand at my gate?", "say": "I count the posts. Every time I come there are more of them, and further out. You count the guests going in. Somebody ought to count the other thing.",
    "then": [{"ask": "What other thing?", "say": "How far it is from your last fence to the high ground in the north. It was a long way once. It is shorter every month. You have not measured it. Something has."}]},
-  {"ask": "Have you seen my dinosaurs?", "say": "From the road. Fine animals. Every colour but one. Have you noticed that? Not one of them is white."}],
+  {"ask": "Have you seen my dinosaurs?", "say": "From the road. Fine animals. Every color but one. Have you noticed that? Not one of them is white."}],
  "last": {"ask": "What do you want me to do?", "say": "Stop while it will still let you. That is all. You will not. They never do. So when the nights begin, remember a ragged man told you at your own gate, and that his name was Elijah. Good morning to you."},
  "again": "Still building, owner? Yes. I can see the new posts from here.",
  "told": "I have said what I came to say. Count your posts, owner. Something else is counting them.",

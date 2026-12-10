@@ -237,7 +237,7 @@ func _turn(b: int, q: Quaternion) -> void:
 
 ## speed_factor: speed relative to walking. look_yaw: where the head should
 ## turn, relative to the body, in radians. sleeping: lie down.
-func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool, attention := Attention.NEUTRAL) -> void:
+func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool, attention := Attention.NEUTRAL, look_pitch := 0.0) -> void:
 	if _dead:
 		if _fall < 1.0:
 			_fall = minf(1.0, _fall + dt * 1.2)
@@ -261,7 +261,8 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	# The legs follow the clips exactly while the animal moves (a pose that
 	# trails behind lifts planted feet and makes the two legs differ) and
 	# ease between the stride and the stance it was modelled in.
-	_stride = move_toward(_stride, 1.0 if moving else 0.0, dt * 5.0)
+	# (a big animal takes longer over its first and last step)
+	_stride = move_toward(_stride, 1.0 if moving else 0.0, dt * clampf(9.0 / maxf(_hip * _size, 0.5), 1.6, 5.0))
 	var striding := smoothstep(0.0, 1.0, _stride)
 	for leg: Array in _leg_tracks:
 		var pose := _walk.rotation_track_interpolate(leg[1], cycle * _walk.length)
@@ -350,6 +351,9 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		elif absf(look_yaw) < 0.01:
 			# Walking: it looks where it is turning to before the body gets there.
 			want_yaw = clampf(turn_rate * 0.45, -0.5, 0.5)
+	if not sleeping and not grazing and attention != Attention.INVESTIGATE and attention != Attention.BROWSE:
+		# Looking at something above or below it (positive: down).
+		want_pitch += look_pitch
 	if _contact > 0.0:
 		_contact = maxf(0.0, _contact - dt)
 		if not sleeping:

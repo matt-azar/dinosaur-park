@@ -30,7 +30,7 @@ The game now has a storyline about Moby, a giant white tyrannosaur that lives in
 
 ### Two new species
 
-- **Ankylosaurus** is a 7.5 m herbivore with the highest defence in the game.
+- **Ankylosaurus** is a 7.5 m herbivore with the highest defense in the game.
 - **Deinosuchus** is a 12 m crocodile. It needs a pool in its exhibit. When hungry it floats there and ambushes prey that comes to the bank.
 - Both come from a new dig site, Cypress Bend.
 

@@ -34,6 +34,15 @@ const NONE := "-"
 
 static var _chars := {}      # id -> character
 static var _roles := {}      # role -> [id] in file order
+## Characters whose id changed (Matt, 2026-12-10: all landscapers and rangers
+## are men, so three became someone else with the same story). Saves made
+## before are read through `now`.
+const RENAMED := {"ottoline": "otis", "xiomara": "joaquin", "marguerite": "marcel"}
+
+
+## The id a saved character goes by today.
+static func now(id: String) -> String:
+	return String(RENAMED.get(id, id))
 static var _trees := {}      # id -> {node id: {"ask", "say", "kids": [node id], "up": node id}}
 static var _loaded := false
 

@@ -39,7 +39,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "day30", "title": "A Month on the Island", "text": "Keep a park running to day 30.", "day": 30},
 	{"id": "day100", "title": "Here to Stay", "text": "Keep a park running to day 100.", "day": 100},
 	{"id": "goals", "title": "Everything on the List", "text": "Complete every objective in the Goals window."},
-	{"id": "exercise", "title": "Passed with Honours", "text": "Win an exercise."},
+	{"id": "exercise", "title": "Passed with Honors", "text": "Win an exercise."},
 	{"id": "pilot", "title": "Taking the Controls", "text": "Fly the helicopter yourself."},
 	{"id": SECRET, "title": "The White Whale", "text": "Bring Moby down with the helicopter's gun.", "secret": true},
 ]

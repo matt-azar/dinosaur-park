@@ -223,6 +223,73 @@ func _posts(kind: String) -> Dictionary:
 	return out
 
 
+# --- Housing -------------------------------------------------------------------
+# (Matt, 2026-12-10. The figures are ours.) Everyone on the payroll needs a
+# bed. Employee Lodges come first: a lodger pays LODGE_RENT a day. Those left
+# over take free rooms at the Resort Hotels, STAFF_PER_ROOM to a room and
+# without paying, so those rooms earn nothing. They never turn out a guest who
+# has booked: they take rooms as they fall free. With no room anywhere they
+# come over from the mainland each morning, at no cost.
+
+const LODGE_RENT := 20
+const STAFF_PER_ROOM := 2
+## Where the staff sleep, worked out twice a game-second and never saved:
+## "staff" (everyone employed), "beds" (in all lodges), "lodged", "hotel"
+## (employees in hotel rooms), "rooms" (the rooms they hold), "none".
+var housing := {"staff": 0, "beds": 0, "lodged": 0, "hotel": 0, "rooms": 0, "none": 0}
+
+
+## Everyone on the payroll.
+func headcount() -> int:
+	var n := 0
+	for k in kinds():
+		n += employed(k)
+	return n
+
+
+## A day's rent from the employees living in lodges.
+func rent() -> int:
+	return int(housing["lodged"]) * LODGE_RENT
+
+
+## Gives every employee a bed: lodges in the order built, then hotel rooms
+## that are free (`Building.staff_rooms`, which `vacancies` leaves out).
+func _house() -> void:
+	var left := headcount()
+	var out := {"staff": left, "beds": 0, "lodged": 0, "hotel": 0, "rooms": 0, "none": 0}
+	for b in Game.buildings:
+		if b.beds() > 0:
+			b.residents = mini(left, b.beds())
+			left -= b.residents
+			out["beds"] += b.beds()
+			out["lodged"] += b.residents
+	for b in Game.buildings:
+		if b.rooms() > 0:
+			var want := ceili(float(left) / STAFF_PER_ROOM)
+			b.staff_rooms = clampi(want, 0, b.rooms() - b.occupants.size())
+			var here := mini(left, b.staff_rooms * STAFF_PER_ROOM)
+			left -= here
+			out["hotel"] += here
+			out["rooms"] += b.staff_rooms
+	out["none"] = left
+	housing = out
+
+
+## One line on where the staff sleep, for the Staff window and Dave.
+func housing_text() -> String:
+	var h := housing
+	if int(h["staff"]) == 0:
+		return "Nobody is employed yet."
+	var bits: Array[String] = []
+	if int(h["lodged"]) > 0:
+		bits.append("%d in Employee Lodges ($%d rent a day)" % [int(h["lodged"]), rent()])
+	if int(h["hotel"]) > 0:
+		bits.append("%d in %d free hotel room%s" % [int(h["hotel"]), int(h["rooms"]), "" if int(h["rooms"]) == 1 else "s"])
+	if int(h["none"]) > 0:
+		bits.append("%d coming over from the mainland each day" % int(h["none"]))
+	return "Housing: %s." % ", ".join(bits)
+
+
 # --- Guest services -------------------------------------------------------------
 
 ## Game-seconds between reports: four times a day per employee.
@@ -410,6 +477,7 @@ func _sync() -> void:
 				p.setup(b, Game.paleo, Paleontologist.BODY, "In the lab, going over the fossils")
 				Game.entities.add_child(p)
 				paleontologists.append(p)
+	_house()
 
 
 ## Removes staff on foot whose building is gone or who are no longer employed,

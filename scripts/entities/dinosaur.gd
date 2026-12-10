@@ -574,8 +574,18 @@ func _process(delta: float) -> void:
 	_turn = lerpf(_turn, wrapf(_heading - was, -PI, PI) / dt, minf(1.0, dt * 6.0))
 	model.turn_rate = _turn
 	var look_yaw := 0.0
-	if _look != Vector3.INF and state != State.EAT and state != State.DRINK:
-		look_yaw = wrapf(atan2(_look.x - position.x, _look.z - position.z) - _heading, -PI, PI)
+	var look_pitch := 0.0
+	# What its business has it looking at (a point on the ground: lifted a
+	# little), or else whatever catches its eye.
+	var aim := _look + Vector3(0, 1.0, 0) if _look != Vector3.INF else Vector3.INF
+	if aim == Vector3.INF and _lod <= 1 and state in [State.IDLE, State.WATCH, State.WANDER, State.PATROL]:
+		aim = _gaze_point(dt)
+	if aim != Vector3.INF and state != State.EAT and state != State.DRINK:
+		look_yaw = wrapf(atan2(aim.x - position.x, aim.z - position.z) - _heading, -PI, PI)
+		if absf(look_yaw) < 1.3:
+			# Up at a helicopter or a tower, down at people by the fence.
+			var flat := maxf(2.0, Vector2(aim.x - position.x, aim.z - position.z).length())
+			look_pitch = clampf(atan2(position.y + model.head_height() * 0.9 - aim.y, flat) * 0.8, -GAZE_UP, GAZE_DOWN)
 	var speed_f := _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"])))
 	var attention := DinoModel.Attention.NEUTRAL
 	match state:
@@ -589,7 +599,7 @@ func _process(delta: float) -> void:
 	if adt > 0.0:
 		# Feeding in a giant tree's crown the head stays up where the leaves are.
 		var head_up := state == State.EAT and _food_kind == "browse" and Game.map.is_giant(_browse_tree)
-		model.animate(adt, speed_f, (state == State.EAT and not head_up) or state == State.DRINK, look_yaw, state == State.DOZE, attention)
+		model.animate(adt, speed_f, (state == State.EAT and not head_up) or state == State.DRINK, look_yaw, state == State.DOZE, attention, look_pitch)
 	_fx_t -= dt
 	if _fx_t <= 0.0 and Game.fx != null:
 		_fx_t = 0.18
@@ -1738,6 +1748,81 @@ func _route_to(c: Vector2i) -> bool:
 
 
 ## How much room this animal takes up on the ground: about half its length (metres).
+## How far the head tips up and down to look at something, and how far off
+## a guest, a vehicle and a helicopter in the air catch its eye (metres).
+const GAZE_UP := 0.55
+const GAZE_DOWN := 0.4
+const GAZE_GUEST := 28.0
+const GAZE_VEHICLE := 45.0
+const GAZE_HELI := 110.0
+var _gaze: Node3D
+var _gaze_t := 0.0
+var _gaze_n := 0
+
+
+## Where an animal with nothing to look at is looking (Vector3.INF: nowhere
+## in particular). A few seconds on something that moves near it, then a few
+## of its own business. Only asked for animals near the camera. No RNG.
+func _gaze_point(dt: float) -> Vector3:
+	_gaze_t -= dt
+	if _gaze_t <= 0.0:
+		_gaze_n += 1
+		var h := hash(number * 7919 + _gaze_n * 31)
+		_gaze = _interest() if h % 4 != 0 else null
+		_gaze_t = 2.5 + float((h >> 4) % 100) * (0.04 if _gaze != null else 0.02)
+	if not is_instance_valid(_gaze) or not _gaze.is_inside_tree():
+		_gaze = null
+		return Vector3.INF
+	var p := _gaze.position
+	if p.distance_squared_to(position) > GAZE_HELI * GAZE_HELI:
+		_gaze = null
+		return Vector3.INF
+	return p + Vector3(0, 1.6, 0)
+
+
+## The likeliest thing to look at: a helicopter in the air, the owner on
+## foot, a vehicle on the move, else the nearest guest.
+func _interest() -> Node3D:
+	if Game.medical != null:
+		for h in Game.medical.helis:
+			if is_instance_valid(h) and h.position.y - position.y > 6.0 and h.position.distance_to(position) < GAZE_HELI:
+				return h
+	var pl := Game.player
+	if pl != null and pl.rig != null and pl.rig.mode != "orbit" and pl.busy == "" and pl.position.distance_to(position) < GAZE_GUEST:
+		return pl
+	var best: Node3D = null
+	var best_d := GAZE_VEHICLE * GAZE_VEHICLE
+	if Game.staff != null:
+		for v in Game.staff.vehicles:
+			if is_instance_valid(v) and absf(v._speed) > 1.0:
+				var d2 := v.position.distance_squared_to(position)
+				if d2 < best_d:
+					best_d = d2
+					best = v
+	if best != null:
+		return best
+	best_d = GAZE_GUEST * GAZE_GUEST
+	for g in Game.visitors:
+		if g.hidden:
+			continue
+		var d2 := g.position.distance_squared_to(position)
+		if d2 < best_d:
+			best_d = d2
+			best = g
+	return best
+
+
+## How fast it gathers speed, metres a second each second: a raptor is at a
+## walk in half a second, a Brachiosaurus takes about two. Running for its
+## life or its meal every animal bursts off as it always did (hunts, above
+## all the reserve's, are balanced on that: with weight in the chase a
+## Tyrannosaurus never caught anything in --reservetest).
+func quickness() -> float:
+	if state == State.HUNT or state == State.FLEE or state == State.FIGHT:
+		return QUICK_MOST
+	return clampf(6.5 / (0.5 + girth()), QUICK_LEAST, QUICK_MOST)
+
+
 func girth() -> float:
 	return clampf(model._hip * 0.55, 0.45, 2.6) * model._size
 
@@ -1857,7 +1942,16 @@ func _move_step(dt: float) -> void:
 		_heading += clampf(diff, -2.0 * dt, 2.0 * dt)
 		if absf(diff) < 1.0:
 			want = float(data["walk_speed"]) * 0.5
-	_speed = move_toward(_speed, want, 5.0 * dt)
+	# Weight: a big animal gathers way slowly and takes longer to pull up, and
+	# a walking one eases down as it comes to the end of its route instead of
+	# stopping dead (a runner keeps its pace to the last: it has prey to reach).
+	var gain := quickness()
+	var brake := maxf(gain * BRAKE, 2.0) if gain < QUICK_MOST else gain
+	if want > 0.0 and _route.size() == 1 and state not in [State.HUNT, State.FLEE, State.FIGHT]:
+		var last := _route[0]
+		var room := maxf(0.0, Vector2(last.x - position.x, last.z - position.z).length() - 0.8)
+		want = minf(want, sqrt(2.0 * brake * room) + 0.35)
+	_speed = move_toward(_speed, want, (gain if want > _speed else brake) * dt)
 	if _speed > 0.01:
 		# In strides of under half a cell, each checked: at a fast game speed
 		# or in a slow frame one frame's run is longer than a cell, and a
@@ -1878,6 +1972,11 @@ func _move_step(dt: float) -> void:
 	rotation.y = _heading
 
 
+## Limits of `quickness()`, and how much quicker an animal pulls up than it
+## sets off.
+const QUICK_LEAST := 1.0
+const QUICK_MOST := 5.0
+const BRAKE := 1.6
 ## The longest stretch of a move checked as one step (metres): under half a cell.
 const STRIDE := 0.9
 ## The furthest it goes between looks at where it is heading (metres).

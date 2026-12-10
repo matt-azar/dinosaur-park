@@ -498,6 +498,8 @@ func _build_graphics_tab() -> void:
 
 func _build_interface_tab(col: VBoxContainer) -> void:
 	_option(col, "Interface size", ["Small", "Normal", "Large", "Larger"], Settings.UI_SCALES.find(Settings.ui_scale), func(i: int) -> void: Settings.set_value("ui_scale", Settings.UI_SCALES[i]))
+	_option(col, "Distances", Units.DIST_NAMES, Settings.dist_unit, func(i: int) -> void: Settings.set_value("dist_unit", i))
+	_option(col, "Elevations", Units.HEIGHT_NAMES, Settings.height_unit, func(i: int) -> void: Settings.set_value("height_unit", i))
 	_option(col, "Frame rate and draw calls (F3)", ["Hidden", "Shown"], 1 if Settings.show_stats else 0, func(i: int) -> void: Settings.set_value("show_stats", i == 1))
 
 
@@ -512,7 +514,7 @@ func _build_audio_tab(col: VBoxContainer) -> void:
 	_slider(col, "Voices (guests, staff, the manager)", "vol_speech", "Speech")
 	_option(col, "Advisers speak their advice", ["Off", "On"], 1 if Settings.manager_voice else 0, func(i: int) -> void: Settings.set_value("manager_voice", i == 1))
 	_option(col, "Guests remark as you walk past", ["Off", "On"], 1 if Settings.guest_remarks else 0, func(i: int) -> void: Settings.set_value("guest_remarks", i == 1))
-	_heading(col, "Every sound is synthesised for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (Tab) brings the ambience closer.")
+	_heading(col, "Every sound is synthesized for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (Tab) brings the ambience closer.")
 
 
 ## A 0-100% slider for a volume setting; letting go plays a sample on `bus`.

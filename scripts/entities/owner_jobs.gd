@@ -313,7 +313,7 @@ static func _bound(j: Vehicle) -> String:
 		return "%d aboard" % total
 	var at := Game.map.cell_center(Game.staff.stop_road_cell(best))
 	var to := Vector2(at.x - j.position.x, at.z - j.position.z)
-	var where := "%d m to the %s" % [roundi(to.length() / 10.0) * 10, ParkMap.compass(to.x, to.y)]
+	var where := "%s to the %s" % [Units.dist(to.length(), false, 10), ParkMap.compass(to.x, to.y)]
 	var rest := total - int(want[best])
 	return "%d aboard: %d for the stop %s%s" % [total, int(want[best]), where, ", %d for other stops" % rest if rest > 0 else ""]
 
@@ -423,7 +423,7 @@ static func _cart(c: SecurityCart) -> Dictionary:
 			return {"prompt": "F: calm the guest in the %s" % b.display_name(), "do": func() -> void:
 				c.settled += 1
 				sec.settle_now(s)}
-		return {"prompt": "A guest is making a scene in the %s: %d m %s" % [b.display_name(), roundi(far), ParkMap.compass(b.center().x - c.position.x, b.center().z - c.position.z)]}
+		return {"prompt": "A guest is making a scene in the %s: %s %s" % [b.display_name(), Units.dist(far), ParkMap.compass(b.center().x - c.position.x, b.center().z - c.position.z)]}
 	return {}
 
 

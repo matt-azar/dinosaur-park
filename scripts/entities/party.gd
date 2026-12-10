@@ -36,6 +36,10 @@ const SLOTS: Array[Vector3] = [
 	Vector3(0.55, 0, -1.6), Vector3(-0.55, 0, -1.6),
 ]
 
+## A party of two walks side by side (the follower on the leader's left, toward
+## the middle of the path: Crowd keeps the leader to the right).
+const BESIDE := Vector3(0.62, 0, -0.08)
+
 ## Match each age group's sex ratio after accounting for the paired slots.
 static var _unpaired_male := _unpaired_chances()
 
@@ -192,7 +196,10 @@ func worst(field: String) -> float:
 
 ## Where member `m` walks relative to the leader (leader's frame).
 func slot(m: Visitor) -> Vector3:
-	var k := followers().find(m)
+	var all := followers()
+	if all.size() == 1:
+		return BESIDE   # two walk side by side
+	var k := all.find(m)
 	return SLOTS[clampi(k, 0, SLOTS.size() - 1)]
 
 

@@ -56,6 +56,16 @@ func _draw() -> void:
 			draw_polyline(pts, col, 1.6, true)
 			draw_line(pts[1], pts[6], col, 1.2, true)
 			draw_line(pts[2], pts[5], col, 1.2, true)
+		"ruler":
+			# A ruler lying on a slant, with its marks along one edge.
+			var along := Vector2(1, -0.55).normalized()
+			var across := Vector2(-along.y, along.x)
+			var a0 := c - along * s * 1.05
+			var w := across * s * 0.32
+			draw_polyline(PackedVector2Array([a0 - w, a0 + along * s * 2.1 - w, a0 + along * s * 2.1 + w, a0 + w, a0 - w]), col, 1.6, true)
+			for i in range(1, 6):
+				var at := a0 + along * (s * 2.1 * i / 6.0) - w
+				draw_line(at, at + across * s * (0.36 if i % 2 == 1 else 0.24), col, 1.2, true)
 		"walk":
 			# A walking figure: head, body, a leg forward and one back.
 			draw_circle(c + Vector2(s * 0.1, -s * 0.75), s * 0.22, col)

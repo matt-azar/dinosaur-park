@@ -62,6 +62,15 @@ const TYPE_MECHANIC := 14
 const TYPE_DRIVER := 15
 const TYPE_GUARD := 16
 
+## How the arms are held while standing (person.gdshader `arm_pose`): the
+## first three are kept up for as long as someone stands, the rest are
+## gestures that come up for a few seconds and go down again.
+enum { POSE_NONE, POSE_HIPS, POSE_FOLDED, POSE_POINT, POSE_CAMERA, POSE_SHADE, POSE_BEHIND, POSE_CHEER, POSE_SIT }
+## A seated figure (POSE_SIT) is drawn this far (metres, at full size) below the seat it is on.
+const SIT_DROP := 0.42
+## Seed bit: a child who skips (the low three bits are the way of walking).
+const SEED_SKIP := 8
+
 const MAX_TRIS := 1600
 const MAX_VERTS := 1100
 
@@ -81,6 +90,27 @@ static func meshes() -> Array[ArrayMesh]:
 				mat = mat.duplicate() as ShaderMaterial
 				mat.set_shader_parameter("albedo_tex", load("res://assets/people/%s.jpg" % type.tex))
 				mesh.surface_set_material(0, mat)
+			# Where this body's limbs hang, for the shader's joints (one mesh
+			# stands 11 cm forward of the others).
+			var arrays := mesh.surface_get_arrays(0)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var rig: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+			var leg_z := 0.0
+			var legs := 0
+			var arm_x := 0.0
+			var arms := 0
+			for i in verts.size():
+				var limb := floori(rig[i].x)
+				if rig[i].x - limb < 0.22:
+					continue
+				if limb == 1 and verts[i].y > 0.25:
+					leg_z += verts[i].z
+					legs += 1
+				elif limb == 3 or limb == 4:
+					arm_x += absf(verts[i].x)
+					arms += 1
+			mat.set_shader_parameter("mid_z", leg_z / maxi(legs, 1))
+			mat.set_shader_parameter("arm_x", arm_x / maxi(arms, 1) if arms > 0 else 0.21)
 			mat.set_shader_parameter("noise_tex", Tex.clouds())
 			mat.set_shader_parameter("palette", palette())
 			mat.set_shader_parameter("skin_mask", load("res://assets/people/%s_skin.png" % type.mesh))
@@ -97,9 +127,18 @@ static func types_for(age: String, sex := "") -> Array[int]:
 	return out
 
 
-## Phase, stride and the four saved palette indices for the crowd shader.
-static func custom(phase: float, stride: float, look: Vector4i) -> Color:
-	return Color(fposmod(phase, TAU), stride, look.x | (look.y << 4), look.z | (look.w << 3))
+## Phase, stride and the four saved palette indices for the crowd shader,
+## with the person's own way of walking (`gait`, 0-15), the pose of the arms
+## while standing (`pose`, POSE_*) and, for someone standing still, how far
+## the head is turned to what they watch (`head`, radians, `head_k` of it on).
+## The two whole numbers stay under 2,048: this renderer keeps custom data
+## as half floats.
+static func custom(phase: float, stride: float, look: Vector4i, gait := 0, pose := 0, head := 0.0, head_k := 0.0) -> Color:
+	var za := look.x | (look.y << 4) | (gait << 7)
+	var wa := look.z | (look.w << 3) | (pose << 6)
+	if stride <= 0.0 and head_k > 0.0:
+		return Color(head, -1.0 - head_k, za, wa)
+	return Color(fposmod(phase, TAU), stride, za, wa)
 
 
 ## One palette row each for shirts, trousers, skin and hair.
@@ -134,8 +173,8 @@ static func single(type: int, look: Vector4i) -> MultiMeshInstance3D:
 	return mmi
 
 
-static func set_pose(mmi: MultiMeshInstance3D, phase: float, stride: float) -> void:
-	mmi.multimesh.set_instance_custom_data(0, custom(phase, stride, mmi.get_meta("look")))
+static func set_pose(mmi: MultiMeshInstance3D, phase: float, stride: float, gait := 0, pose := 0) -> void:
+	mmi.multimesh.set_instance_custom_data(0, custom(phase, stride, mmi.get_meta("look"), gait, pose))
 
 
 ## Pose the same weighted vertices on the CPU for a static seated passenger.

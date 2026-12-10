@@ -37,7 +37,7 @@ const STAGES: Array[Array] = [
 
 ## Our own tips and facts (nothing quoted from anywhere).
 const TIPS: Array[Array] = [
-	["Tip", "Guests walk only a few hundred metres in a day. Keep food, drinks and restrooms close to the exhibits."],
+	["Tip", "Guests walk only a few hundred meters in a day. Keep food, drinks and restrooms close to the exhibits."],
 	["Tip", "The biggest carnivores break ordinary fence. Give them high-security fence before they hatch."],
 	["Tip", "Dinosaurs drink only from water inside their own enclosure. The Dig Pond tool makes some."],
 	["Tip", "One species thrills a guest only so far. A second and a third fill the rest."],
@@ -53,7 +53,7 @@ const TIPS: Array[Array] = [
 	["Tip", "Herbivores without a feeder browse on the trees in their pen."],
 	["Tip", "Space pauses the park. 1, 2 and 3 set how fast the day goes by."],
 	["Did you know?", "The plates of Stegosaurus were not joined to its skeleton. They grew from the skin."],
-	["Did you know?", "Brachiosaurus had front legs longer than its hind legs, so its back sloped up towards the neck."],
+	["Did you know?", "Brachiosaurus had front legs longer than its hind legs, so its back sloped up toward the neck."],
 	["Did you know?", "The skull of Triceratops was among the largest of any land animal: nearly a third as long as its body."],
 	["Did you know?", "Edmontosaurus chewed with hundreds of tightly packed teeth, replaced all through its life."],
 	["Did you know?", "Deinonychus means \"terrible claw\", after the curved claw on each second toe."],

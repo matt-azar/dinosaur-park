@@ -36,6 +36,7 @@ const ROOMS := {
 	"ranger_station": "ranger", "cleaning_hut": "store", "bus_depot": "depot",
 	"maintenance": "workshop", "landscaping_shed": "shed",
 	"guest_office": "office", "park_hq": "hq", "security_post": "guard",
+	"staff_lodge": "lodge",
 }
 ## Stands served over an open counter: type -> key. `at`, `yaw`: where the
 ## server stands in the building's model.
@@ -64,10 +65,13 @@ const ROLES := {
 	"shed": {"role": "Head landscaper", "type": -1, "shirt": 10, "size": Vector3(5.5, 2.8, 5), "wall": Color(0.62, 0.48, 0.32), "dado": Color(0.46, 0.34, 0.22), "floor": Color(0.52, 0.48, 0.42), "floor_mat": "concrete", "wall_mat": "wood"},
 	"office": {"role": "Guest services clerk", "type": -1, "shirt": 2, "size": Vector3(7, 2.9, 6), "wall": Color(0.9, 0.88, 0.8), "dado": Color(0.25, 0.46, 0.66), "floor": Color(0.42, 0.48, 0.56), "floor_mat": "canvas"},
 	"guard": {"role": "Duty guard", "type": Person.TYPE_GUARD, "size": Vector3(6, 2.9, 5.5), "wall": Color(0.88, 0.88, 0.84), "dado": Color(0.2, 0.28, 0.46), "floor": Color(0.52, 0.54, 0.56), "floor_mat": "concrete"},
+	"lodge": {"role": "Lodge warden", "type": -1, "shirt": 8, "size": Vector3(8, 2.9, 6.5), "wall": Color(0.92, 0.87, 0.74), "dado": Color(0.42, 0.52, 0.42), "floor": Color(0.5, 0.38, 0.27), "floor_mat": "wood"},
 	"hq": {"role": "Office secretary", "type": -1, "shirt": 5, "size": Vector3(9, 3.2, 7), "wall": Color(0.9, 0.86, 0.76), "dado": Color(0.5, 0.28, 0.2), "floor": Color(0.5, 0.36, 0.26), "floor_mat": "wood"},
 	"food": {"role": "Cook", "type": -1, "shirt": 7, "size": Vector3(6.4, 2.9, 5.8), "wall": VenueDesign.PLASTER, "dado": VenueDesign.OAK, "floor": VenueDesign.STONE, "floor_mat": "tile"},
 	"drinks": {"role": "Drinks seller", "type": -1, "shirt": 11},
 }
+## Rooms where nobody works (Matt, 2026-12-10: restrooms need no attendant).
+const UNSTAFFED: Array[String] = ["restroom"]
 const MATS := {"tile": Tex.S_TILE, "wood": Tex.S_WOOD, "stone": Tex.S_STONE, "concrete": Tex.S_CONCRETE, "canvas": Tex.S_CANVAS, "plaster": Tex.S_PLASTER}
 
 const WOOD := Building.WOOD
@@ -241,6 +245,13 @@ static func fact(b: Building) -> String:
 			if out > 0:
 				return "%d animal%s loose! Every guard is out with the guests." % [out, "" if out == 1 else "s"]
 			return "%d guard%s on the paths and nothing loose." % [st.guards.size(), "" if st.guards.size() == 1 else "s"]
+		"lodge":
+			if st == null:
+				return ""
+			var h := st.housing
+			if int(h["hotel"]) > 0:
+				return "%d of %d beds taken here, and %d of the staff are up at the hotel." % [b.residents, b.beds(), int(h["hotel"])]
+			return "%d of %d beds taken here." % [b.residents, b.beds()]
 		"hq":
 			var n := Game.manager.items.size() if Game.manager != null else 0
 			return "%s has %d thing%s on his list for you." % [Manager.NAME, n, "" if n == 1 else "s"]
@@ -669,12 +680,12 @@ func _room_restroom() -> void:
 	_mb.mat = Tex.S_PLAIN
 	_box(Vector3(hw - 0.15, 1.3, 1.5), Vector3(0.26, 0.36, 0.3), Color(0.9, 0.9, 0.9))
 	_picture(Vector3(0, 2.0, -hd), Vector3.BACK, 0.7, 0.5, Building.WOOD_DARK, Tex.SIGN_WC)
-	# The attendant's bucket, mop and wet-floor sign.
+	# Nobody works in here (Matt, 2026-12-10: restrooms need no attendant). The
+	# cleaners' bucket, mop and wet-floor sign stay.
 	_mb.mat = Tex.S_PLAIN
 	_mb.add_cylinder(Building._at(Vector3(0.9, 0, -hd + 0.5)), 0.16, 0.2, 0.32, 8, Color(0.85, 0.7, 0.15))
 	_handle(Vector3(1.3, 0, -hd + 0.25), Vector3(0, 0, -0.1), Color(0.85, 0.85, 0.8), Vector3(0.34, 0.1, 0.14))
 	_box(Vector3(1.2, 0.3, 0.2), Vector3(0.3, 0.6, 0.04), Color(0.95, 0.8, 0.1))
-	_add_staff(Vector3(0.4, 0, -hd + 0.9), 0.2)
 	_window(Vector3(1.6, 2.1, hd), Vector3.FORWARD, 1.0, 0.6)
 
 
@@ -1353,7 +1364,7 @@ func _room_rd() -> void:
 	_shelf(Vector3(-hw + 0.22, 0, 0.6), PI * 0.5, 2.2, 2.0, [Color(0.3, 0.36, 0.5), Color(0.6, 0.6, 0.58), Color(0.74, 0.48, 0.16)], STEEL)
 	_crate(Vector3(-hw + 0.5, 0, 2.4), 0.7)
 	_add_staff(Vector3(-1.8, 0, -hd + 1.9), PI)
-	_add_staff(Vector3(2.0, 0, 0.8), PI, 1, -2, "Draughtsman" if cast(building, 1).male else "Draughtswoman")
+	_add_staff(Vector3(2.0, 0, 0.8), PI, 1, -2, "Draftsman" if cast(building, 1).male else "Draftswoman")
 	_window(Vector3(2.6, 2.0, hd), Vector3.FORWARD, 1.8, 1.1)
 	_window(Vector3(-2.6, 2.0, hd), Vector3.FORWARD, 1.8, 1.1)
 
@@ -1566,6 +1577,56 @@ func _room_office() -> void:
 	_plant(Vector3(-hw + 0.5, 0, hd - 0.5), 1.3)
 	_window(Vector3(-2.0, 1.9, hd), Vector3.FORWARD, 1.5, 1.0)
 	_window(Vector3(2.0, 1.9, hd), Vector3.FORWARD, 1.5, 1.0)
+
+
+## Employee Lodge: the common room on the ground floor. The warden's desk
+## with the pigeonholes for the post, sofas round a rug, the table where the
+## staff eat, the notice board with the rota. The apartments are upstairs.
+func _room_lodge() -> void:
+	var hw := half.x
+	var hd := half.y
+	var green := Color(0.42, 0.52, 0.42)
+	_counter(Vector3(-2.2, 0, -1.4), 0.0, 2.4, green)
+	_mb.mat = Tex.S_PLAIN
+	_box(Vector3(-2.6, 1.07, -1.35), Vector3(0.3, 0.03, 0.4), PAPER)
+	_box(Vector3(-1.6, 1.12, -1.35), Vector3(0.12, 0.14, 0.12), Color(0.85, 0.72, 0.3))
+	# Pigeonholes for the residents' post, twelve of them, behind the desk.
+	var post := Building._wall(Vector3(-2.2, 1.75, -hd + 0.02), Vector3.BACK)
+	_mb.mat = Tex.S_WOOD
+	_lbox(post, Vector3(0, 0, 0.1), Vector3(2.0, 1.0, 0.2), WOOD_DARK, MeshBuilder.NO_BACK)
+	_mb.mat = Tex.S_PLAIN
+	for i in 12:
+		var at := Vector3(-0.8 + (i % 6) * 0.32, 0.24 - (i / 6) * 0.46, 0.21)
+		_lbox(post, at, Vector3(0.26, 0.36, 0.02), Color(0.2, 0.15, 0.1), MeshBuilder.NO_BACK)
+		if i % 3 != 1:
+			_lbox(post, at + Vector3(0, -0.1, 0.01), Vector3(0.2, 0.1, 0.02), PAPER, MeshBuilder.NO_BACK)
+	_add_staff(Vector3(-2.2, 0, -2.2), 0.0)
+	# The sitting corner.
+	var blue := Color(0.3, 0.42, 0.52)
+	_rug(Vector3(2.0, 0, 1.2), Vector2(3.0, 2.4), Color(0.6, 0.3, 0.24))
+	_sofa(Vector3(hw - 0.55, 0, 1.2), -PI * 0.5, 2.2, blue)
+	_sofa(Vector3(1.9, 0, hd - 0.6), PI, 2.0, blue)
+	_mb.mat = Tex.S_WOOD
+	_box(Vector3(1.9, 0.22, 1.2), Vector3(1.0, 0.44, 0.6), WOOD, MeshBuilder.NO_BOTTOM)
+	_block(Vector3(1.9, 0, 1.2), Vector2(1.0, 0.6))
+	uses.append({"at": Vector3(2.6, 0, 1.2), "prompt": "sit down for a while", "do": "rest", "reach": 1.4})
+	# The table where the staff eat, and a shelf of books and board games.
+	_mb.mat = Tex.S_WOOD
+	_box(Vector3(1.6, 0.74, -2.0), Vector3(2.2, 0.07, 1.0), WOOD)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_box(Vector3(1.6 + sx * 1.0, 0.36, -2.0 + sz * 0.4), Vector3(0.08, 0.72, 0.08), WOOD_DARK, MeshBuilder.NO_BOTTOM)
+	_block(Vector3(1.6, 0, -2.0), Vector2(2.2, 1.0))
+	for sx: float in [-0.6, 0.6]:
+		_chair(Vector3(1.6 + sx, 0, -1.2), PI)
+		_chair(Vector3(1.6 + sx, 0, -2.8), 0.0)
+	_shelf(Vector3(-hw + 0.22, 0, 0.6), PI * 0.5, 1.8, 1.9, [Color(0.6, 0.25, 0.2), Color(0.25, 0.4, 0.6), Color(0.8, 0.7, 0.35), Color(0.35, 0.55, 0.4)])
+	_board(Vector3(0.2, 1.8, -hd), Vector3.BACK, 1.8, 1.1)
+	_picture(Vector3(hw, 1.9, -1.8), Vector3.LEFT, 1.4, 1.0, Color(0.5, 0.66, 0.45))
+	_plant(Vector3(-hw + 0.5, 0, hd - 0.5), 1.4)
+	_plant(Vector3(hw - 0.5, 0, -hd + 0.5), 1.2)
+	_window(Vector3(-2.4, 1.9, hd), Vector3.FORWARD, 1.5, 1.0)
+	_window(Vector3(2.4, 1.9, hd), Vector3.FORWARD, 1.5, 1.0)
 
 
 ## Security Post: the duty desk with its radio, the board of keys, lockers,

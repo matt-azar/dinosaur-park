@@ -50,6 +50,8 @@ var _help_panel: PanelContainer
 var _map_panel: PanelContainer
 var _map_button: IconButton
 var minimap: Minimap
+var compass: CompassButton
+var ruler: IconButton
 var _messages: VBoxContainer
 ## Messages with buttons (the park manager's advice): right of the dock,
 ## below the plain messages; hidden while a window or walk mode is up.
@@ -78,6 +80,7 @@ var _window_title: Label
 var _window_body: VBoxContainer
 var _window_scroll: ScrollContainer
 var _window_kind := ""
+var goals_tab := 0         # the Goals window's tab: 0 park objectives, 1 story
 var _hunt_armed := 0      # ticks until which a second click on "Hunt Moby" begins The Chase
 var _ask_row: HBoxContainer         # "Ask Dave": kept outside the body, which is rebuilt every second
 var _ask_edit: LineEdit
@@ -157,6 +160,11 @@ func _ready() -> void:
 	Game.paleo.show_requested.connect(_show_advice)
 	Game.selection_changed.connect(func(_o: Object) -> void: _update_info())
 	build_tool.tool_changed.connect(_on_tool_changed)
+	var measure := MeasureView.new()
+	measure.tool = build_tool
+	measure.camera = build_tool.camera
+	_root.add_child(measure)
+	_root.move_child(measure, 0)  # under the panels
 	Game.research.unlocked_changed.connect(_refresh_locks)
 	Settings.changed.connect(_apply_scale)
 	get_viewport().size_changed.connect(_apply_scale)
@@ -488,7 +496,7 @@ func _make_categories() -> Array:
 	var roads_b: Array = []
 	var staff_b: Array = []
 	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance, a Welcome Center (free the first time, $%d to move). R rotates." % Game.ENTRANCE_MOVE_COST],
-		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center costs $%s to build, $%s a day to run and $%d to move. Each entrance brings its own stream of guests, and they leave by the nearest. It must be at least %d m from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP), Game.ENTRANCE_MOVE_COST, Game.ENTRANCE_GAP * int(Game.CELL)]]]
+		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center costs $%s to build, $%s a day to run and $%d to move. Each entrance brings its own stream of guests, and they leave by the nearest. It must be at least %s from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP), Game.ENTRANCE_MOVE_COST, Units.dist(Game.ENTRANCE_GAP * Game.CELL, false, 10)]]]
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
 		if info.get("hidden", false):
@@ -506,7 +514,7 @@ func _make_categories() -> Array:
 				roads_b.append(entry)
 			"feeder", "lab", "hatchery", "hq", "rd":
 				ops_b.append(entry)
-			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "security", "clinic", "helipad":
+			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "security", "clinic", "helipad", "lodge":
 				staff_b.append(entry)
 	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps, two tiles wide. Start beside a Safari Tour Station. A loop works best. It may cross fences (a gate is added). Drag it straight across water and it builds a timber bridge."])
 	return [
@@ -698,7 +706,15 @@ func _refresh_locks() -> void:
 
 
 ## Keeps the menu in step when the tool changes by hotkey, Escape or the game.
+## The ruler button by the compass: picks the Measure tool, or puts it away.
+func toggle_measure() -> void:
+	build_tool.set_tool("select" if build_tool.tool == "measure" else "measure")
+	ruler.set_pressed_no_signal(build_tool.tool == "measure")
+
+
 func _on_tool_changed(tool: String) -> void:
+	if ruler != null:
+		ruler.set_pressed_no_signal(tool == "measure")
 	_food_style.visible = tool == "building" and VenueDesign.themed(build_tool.arg)
 	if _syncing:
 		return
@@ -742,7 +758,7 @@ func _build_corner_tools(root: Control) -> void:
 	_button(grid, "Turn left", func() -> void: rig.rotate_by(PI / 4.0), "Q")
 	_button(grid, "Turn right", func() -> void: rig.rotate_by(-PI / 4.0), "E")
 	_button(grid, "Tilt up", func() -> void: rig.tilt_by(deg_to_rad(12.0)), "Z: look down more steeply")
-	_button(grid, "Tilt down", func() -> void: rig.tilt_by(deg_to_rad(-12.0)), "C: look out towards the horizon")
+	_button(grid, "Tilt down", func() -> void: rig.tilt_by(deg_to_rad(-12.0)), "C: look out toward the horizon")
 	_button(grid, "Zoom in", func() -> void: rig.zoom_by(0.75), "Mouse wheel")
 	_button(grid, "Zoom out", func() -> void: rig.zoom_by(1.33), "Mouse wheel")
 	_button(grid, "Top view", func() -> void: rig.toggle_top_down(), "V")
@@ -795,6 +811,14 @@ func _build_corner_tools(root: Control) -> void:
 	_map_panel.visible = Settings.show_minimap
 	var row := _bar_panel(holder, 2)
 	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
+	compass = CompassButton.new()
+	compass.rig = rig
+	compass.camera = build_tool.camera
+	row.add_child(compass)
+	ruler = IconButton.new("ruler", "Measure distance, bearing and height (B)")
+	ruler.toggle_mode = true
+	ruler.pressed.connect(toggle_measure)
+	row.add_child(ruler)
 	_map_button = IconButton.new("map", "Map (M)")
 	_map_button.toggle_mode = true
 	_map_button.button_pressed = Settings.show_minimap
@@ -1146,6 +1170,11 @@ func _fill_staff(body: VBoxContainer) -> void:
 		_text(body, "You have no staff buildings yet (Staff category of the build menu).", DIM)
 	_text(body, "")
 	_text(body, "Wages: $%s a day." % thousands(st.payroll()))
+	if st.headcount() > 0:
+		var h := st.housing
+		_text(body, st.housing_text(), WARN if int(h["rooms"]) > 0 else Color.WHITE)
+		if int(h["lodged"]) < int(h["staff"]):
+			_text(body, "    An Employee Lodge houses 12, and each pays $%d a day in rent. Without a bed there they take free Resort Hotel rooms, two to a room." % Staff.LODGE_RENT, DIM).add_theme_font_size_override("font_size", 13)
 	if not missing.is_empty():
 		_text(body, "")
 		_text(body, "Not built yet: %s." % ", ".join(missing), DIM)
@@ -1158,51 +1187,74 @@ func _fill_goals(body: VBoxContainer) -> void:
 		for line: Array in Game.exercise.progress_lines():
 			_text(body, String(line[0]), GOOD if line[1] else Color.WHITE)
 		return
+	# Two tabs (Matt, 2026-12-10): the park's objectives, and the story.
+	var story: Array = Game.plot.quest_lines() if Game.plot != null else []
+	var open_story := 0
+	for line: Array in story:
+		if not line[1]:
+			open_story += 1
+	var tabs := HBoxContainer.new()
+	body.add_child(tabs)
+	var names := ["Park objectives", "Story (%d)" % open_story if open_story > 0 else "Story"]
+	for i in names.size():
+		var tab := _button(tabs, names[i], func() -> void:
+			goals_tab = i
+			_fill_window())
+		tab.toggle_mode = true
+		tab.button_pressed = goals_tab == i
+	if goals_tab == 1:
+		_fill_story(body, story)
+		return
 	var current := true
 	for o in Game.OBJECTIVES:
 		var done := Game.events.objective_done(o["id"])
-		var mark := "[done]" if done else ("Now:" if current else "-")
+		var mark := "[done]" if done else ("[now]" if current else "-")
 		_text(body, "%s %s%s" % [mark, o["text"], reward_text(o)], GOOD if done else (WARN if current else Color.WHITE))
 		if not done:
 			current = false
-	var story: Array = Game.plot.quest_lines() if Game.plot != null else []
-	if not story.is_empty():
-		_text(body, "Story", ACCENT)
-		for line: Array in story:
-			_text(body, "%s %s" % ["[done]" if line[1] else "Now:", line[0]], GOOD if line[1] else WARN)
-			var targets: Array = line[2]
-			if not targets.is_empty():
-				var shows := HBoxContainer.new()
-				body.add_child(shows)
-				for t: Dictionary in targets:
-					var pos: Vector3 = t["pos"]
-					_button(shows, String(t["label"]), func() -> void:
-						if rig.walking():
-							rig.toggle_walk()
-						rig.focus(pos), "Look at where this goal sends you.")
-		var plot := Game.plot
-		if plot.stage == 3 or plot.stage == 7:
-			# The story's choices: the line or the hunt, and after the first day
-			# of The Chase the search or the hunt. The hunt takes a second click.
-			var lost := plot.stage == 7
-			var row := HBoxContainer.new()
-			body.add_child(row)
-			if lost or not plot.quests.has("line"):
-				_button(row, "Turn back and search" if lost else "Make peace", func() -> void:
-					Game.plot.decide(true)
-					_fill_window()).tooltip_text = "Fence the island in two at the edge of the park and leave a Livestock Feeder on the wild side. Then build nothing beyond the line." + (" The helicopter searches for the boy." if lost else "")
-			var sure := _hunt_armed > Time.get_ticks_msec()
-			var hunt := "Go on with The Chase" if lost or plot.flags.has("rachel") else "Hunt Moby"
-			var tip := "The Chase lasts three days. He comes each morning, and only the helicopter's gun hurts him. This cannot be taken back."
-			if lost or plot.flags.has("rachel"):
-				tip = "The helicopter hunts, and the search for Rachel's son is called off. This cannot be taken back."
-			_button(row, "Click again to be sure" if sure else hunt, func() -> void:
-				if _hunt_armed > Time.get_ticks_msec():
-					_hunt_armed = 0
-					Game.plot.decide(false)
-				else:
-					_hunt_armed = Time.get_ticks_msec() + 4000
-				_fill_window()).tooltip_text = tip
+
+
+## The Goals window's Story tab: the story goals in the order they came up,
+## "Show me" where one sends the owner somewhere, and the story's choices.
+func _fill_story(body: VBoxContainer, story: Array) -> void:
+	if story.is_empty():
+		_text(body, "No story goals yet. Talk to the people who work in your buildings (Tab to walk, E to talk).", DIM)
+		return
+	for line: Array in story:
+		_text(body, "%s %s" % ["[done]" if line[1] else "[now]", line[0]], GOOD if line[1] else WARN)
+		var targets: Array = line[2]
+		if not targets.is_empty():
+			var shows := HBoxContainer.new()
+			body.add_child(shows)
+			for t: Dictionary in targets:
+				var pos: Vector3 = t["pos"]
+				_button(shows, String(t["label"]), func() -> void:
+					if rig.walking():
+						rig.toggle_walk()
+					rig.focus(pos), "Look at where this goal sends you.")
+	var plot := Game.plot
+	if plot.stage == 3 or plot.stage == 7:
+		# The story's choices: the line or the hunt, and after the first day
+		# of The Chase the search or the hunt. The hunt takes a second click.
+		var lost := plot.stage == 7
+		var row := HBoxContainer.new()
+		body.add_child(row)
+		if lost or not plot.quests.has("line"):
+			_button(row, "Turn back and search" if lost else "Make peace", func() -> void:
+				Game.plot.decide(true)
+				_fill_window()).tooltip_text = "Fence the island in two at the edge of the park and leave a Livestock Feeder on the wild side. Then build nothing beyond the line." + (" The helicopter searches for the boy." if lost else "")
+		var sure := _hunt_armed > Time.get_ticks_msec()
+		var hunt := "Go on with The Chase" if lost or plot.flags.has("rachel") else "Hunt Moby"
+		var tip := "The Chase lasts three days. He comes each morning, and only the helicopter's gun hurts him. This cannot be taken back."
+		if lost or plot.flags.has("rachel"):
+			tip = "The helicopter hunts, and the search for Rachel's son is called off. This cannot be taken back."
+		_button(row, "Click again to be sure" if sure else hunt, func() -> void:
+			if _hunt_armed > Time.get_ticks_msec():
+				_hunt_armed = 0
+				Game.plot.decide(false)
+			else:
+				_hunt_armed = Time.get_ticks_msec() + 4000
+			_fill_window()).tooltip_text = tip
 
 
 ## The owner's journal, newest entry first.
@@ -1462,7 +1514,7 @@ func _fill_visitor(body: VBoxContainer, v: Visitor) -> void:
 	_text(body, "Cash left $%d of $%d brought" % [v.cash, v.budget], DIM)
 	var fav := v.favourite_species()
 	if fav != "":
-		_text(body, "Favourite dinosaur: %s" % Game.SPECIES[fav]["name"])
+		_text(body, "Favorite dinosaur: %s" % Game.SPECIES[fav]["name"])
 	var seen: Array[String] = []
 	for sp in v.species_seen():
 		seen.append(String(Game.SPECIES[sp]["name"]))
@@ -1593,7 +1645,7 @@ func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 		return
 	var b := _button(body, "Upgrade to high-security: %d sections, $%s" % [todo.size(), thousands(int(s["cost"]))],
 		func() -> void: FencePart.upgrade(todo); _update_info(),
-		"Rebuild this exhibit's ordinary fence sections as high-security fence ($%d a section). Sections already high-security, including any it shares with a neighbouring exhibit, cost nothing." % BuildTool.upgrade_cost())
+		"Rebuild this exhibit's ordinary fence sections as high-security fence ($%d a section). Sections already high-security, including any it shares with a neighboring exhibit, cost nothing." % BuildTool.upgrade_cost())
 	b.disabled = int(s["cost"]) > Game.money
 
 
@@ -1738,6 +1790,8 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			_text(body, "On the bus route, %d guests waiting" % b.queue.size() if served else "Not served: needs a path and a road beside it, a Bus Depot, and at least two stops", GOOD if served else WARN)
 		"resort":
 			_text(body, "Rooms: %d of %d booked" % [b.occupants.size(), b.rooms()], GOOD if b.occupants.size() > 0 else Color.WHITE)
+			if b.staff_rooms > 0:
+				_text(body, "Employees hold %d room%s free of charge. Build an Employee Lodge to get %s back." % [b.staff_rooms, "" if b.staff_rooms == 1 else "s", "it" if b.staff_rooms == 1 else "them"], WARN)
 			for k in mini(b.occupants.size(), 8):
 				var g := b.occupants[k]
 				_text(body, "  %s: %d of %d nights left" % [g.display_name, g.nights_left(), g.nights], DIM)
@@ -1753,6 +1807,14 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			for c in Game.staff.cleaners:
 				if c.home == b:
 					_text(body, "  %s: %s" % [c.display_name, c.status], DIM)
+		"lodge":
+			_text(body, "Residents: %d of %d" % [b.residents, b.beds()], GOOD if b.residents > 0 else Color.WHITE)
+			_text(body, "Rent: $%d a day ($%d each)" % [b.residents * Staff.LODGE_RENT, Staff.LODGE_RENT])
+			var h := Game.staff.housing
+			if int(h["hotel"]) > 0:
+				_text(body, "%d more employees are in %d free hotel room%s." % [int(h["hotel"]), int(h["rooms"]), "" if int(h["rooms"]) == 1 else "s"], WARN)
+			elif int(h["none"]) > 0:
+				_text(body, "%d more employees have no bed in the park." % int(h["none"]), DIM)
 		"maintenance", "ranger":
 			for v in Game.staff.vehicles:
 				if v.home == b:

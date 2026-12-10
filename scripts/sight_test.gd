@@ -297,6 +297,14 @@ func _run_maps() -> void:
 			var kept: Dictionary = shop.to_dict()
 			_check(kept.has("income") and int(kept["income"][0]) == shop.income_today, "a building's income today is not saved")
 			ParkSim.mark_need(shop.center(), "food")
+		# So early in the day the park may hold nobody out of doors: one guest
+		# at the gate, so the guests overlay has something to draw.
+		var g := Visitor.new()
+		g.setup(Game.map.entrance_cell, Game.next_visitor_number(), "Adult")
+		Game.entities.add_child(g)
+		Game.visitors.append(g)
+		g.state = Visitor.S.PAUSE
+		g._wait = 600.0
 		hud.set_map_large(true)
 		_check(is_equal_approx(mm.custom_minimum_size.x, Minimap.SIDE_LARGE), "the large map is not large")
 		hud._show_advice({"map": Minimap.MODES[1]})

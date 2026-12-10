@@ -30,6 +30,8 @@ static var bus_log: Array[Vector2] = []
 ## How quickly the drawn guest catches up with the simulated one (1 / seconds).
 const LAG := 7.0
 const RUN_SPEED := 3.8
+## Caught in a storm, people on foot walk this much faster (Matt, 2026-12-10).
+const RAIN_HURRY := 1.25
 const VIEW_RANGE := 40.0
 const MAX_NIGHTS := 5
 
@@ -72,6 +74,19 @@ var body_scale: Vector3:
 var hidden := false      # riding a vehicle or indoors at the resort
 var bob := 0.0           # unused (the shader bobs the body); kept for old callers
 var stride := 0.0        # how far the legs swing (radians), read by the renderer
+## Drawing only (see _present): this guest's own way of walking and length
+## of stride, how the arms are held while standing (Person.POSE_*), how far
+## the head is turned to the animal being watched and how much of that is on.
+var gait := 0
+var pose := 0
+var head_yaw := 0.0
+var head_k := 0.0
+var walk_yaw := 0.0      # draw_yaw, but held while they stand turned to an animal
+var _stride_k := 1.0
+var _stops := 0
+var _pose_set := false
+## The animal this guest has the best view of just now (null: none).
+var _eyed: Dinosaur
 var walk_phase := 0.0
 ## Where and which way the guest is drawn: `position` and `rotation.y` are
 ## where the simulation has them (on the route line, turning on the spot at
@@ -87,6 +102,20 @@ var draw_pos := Vector3.ZERO
 var draw_yaw := 0.0
 var push_to := Vector2.ZERO
 var _push := Vector2.ZERO
+var _hurry := false      # walking in a storm (set in `_think`)
+## Where the crowd has them within their cell (`Crowd.place`): the offset
+## wanted and the one drawn, whether it is an exact place (a line), and the
+## way they face there (NAN: as simulated).
+## The seat they are drawn on (`_present_sit`), -1 none.
+var _seat := -1
+var _seat_at: Building
+var _sat := false
+const SEAT_REACH := 9.0      # metres from the path to a seat they will walk to
+var _place := Vector2.ZERO
+var _placed := Vector2.ZERO
+var _place_t := 0.0
+var _firm := false
+var _face := NAN
 var _drawn := false
 var _pace := 0.0         # smoothed speed of draw_pos, metres a second
 ## The viewing deck (platform, tower, dome floor) they are drawn on just now,
@@ -226,6 +255,12 @@ func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", 
 	_tire = t["tire"]
 	_thrill = t["thrill"]
 	scale_factor = t["scale"] * profile.height
+	# Their own way of walking: a hash of who they are, never the global RNG.
+	var gh := hash(_number * 2654435 + 97)
+	gait = 1 + gh % 7
+	if age_group == "Child" and (gh >> 5) % 2 == 0:
+		gait |= Person.SEED_SKIP
+	_stride_k = (0.9 + 0.2 * float((gh >> 8) % 100) / 99.0) * (0.86 if age_group == "Senior" else 1.0)
 	hunger = randf() * 0.35
 	thirst = randf() * 0.3
 	bladder = randf() * 0.3
@@ -443,6 +478,17 @@ func _present(dt: float) -> void:
 			# Back to the party at a walk.
 			_at_play = false
 			rejoin = true
+	var bench := _sitting_at()
+	if bench != null and _present_sit(bench, dt):
+		return
+	if _seat >= 0:
+		# Up again and back to the party at a walk.
+		_seat = -1
+		_seat_at = null
+		_sat = false
+		_pose_set = false
+		pose = Person.POSE_NONE
+		rejoin = true
 	var p := position
 	if rejoin:
 		var gap := Vector2(p.x - draw_pos.x, p.z - draw_pos.z)
@@ -455,36 +501,180 @@ func _present(dt: float) -> void:
 			to.y = Game.map.ground_y(to.x, to.z)
 			present_step(to, dt)
 			return
-	if not _drawn or Vector2(p.x - draw_pos.x, p.z - draw_pos.z).length_squared() > 9.0:
+	if not _far:
+		_place_t -= dt
+		if _place_t <= 0.0:
+			_place_t = Crowd.EVERY * (0.8 + 0.4 * float(_slot % 8) / 8.0)
+			Crowd.place(self)
+	if not _drawn or Vector2(p.x + _placed.x - draw_pos.x, p.z + _placed.y - draw_pos.z).length_squared() > 9.0:
 		# New here, or just off a bus or out of a building.
 		_drawn = true
-		draw_pos = p
+		_placed = _place if _firm else Vector2.ZERO
+		draw_pos = p + Vector3(_placed.x, 0.0, _placed.y)
 		draw_yaw = rotation.y
+		walk_yaw = draw_yaw
 		_push = Vector2.ZERO
 		_pace = 0.0
 		stride = 0.0
 		return
-	_push = _push.lerp(push_to, 1.0 - exp(-dt * 3.0))
+	_push = _push.lerp(Vector2.ZERO if _firm else push_to, 1.0 - exp(-dt * 3.0))
+	_placed = _placed.move_toward(_place, dt * (1.6 if _firm else 0.7))
 	var k := 1.0 - exp(-dt * LAG)
-	var dx := (p.x + _push.x - draw_pos.x) * k
-	var dz := (p.z + _push.y - draw_pos.z) * k
+	var dx := (p.x + _push.x + _placed.x - draw_pos.x) * k
+	var dz := (p.z + _push.y + _placed.y - draw_pos.z) * k
 	draw_pos.x += dx
 	draw_pos.z += dz
-	draw_pos.y = p.y
+	draw_pos.y = p.y if _placed.length_squared() < 0.04 else Game.map.ground_y(draw_pos.x, draw_pos.z)
 	var dist := sqrt(dx * dx + dz * dz)
 	_pace = lerpf(_pace, dist / dt, 1.0 - exp(-dt * 8.0))
 	# Leg lengths: a child takes more, shorter steps over the same ground.
 	var pace := _pace / scale_factor
 	if pace < 0.1 or rotation.x != 0.0:
 		stride = move_toward(stride, 0.0, dt * 2.5)
-		draw_yaw = lerp_angle(draw_yaw, rotation.y, 1.0 - exp(-dt * 5.0))
+		_stand(dt)
 	else:
-		var want := Gait.swing(pace) * (0.86 if age_group == "Senior" else 1.0)
+		var want := Gait.swing(pace) * _stride_k
 		stride = move_toward(stride, want, dt * 2.5)
 		if dist > 0.0005:
 			draw_yaw = lerp_angle(draw_yaw, atan2(dx, dz), 1.0 - exp(-dt * 9.0))
+		walk_yaw = draw_yaw
+		head_k = 0.0
+		head_yaw = 0.0
+		if stride > 0.2:
+			_pose_set = false
 	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
 	walk_phase = _phase
+
+
+## How far the head turns on the neck to follow an animal (radians): the body
+## turns for the rest.
+const HEAD_TURN := 0.75
+## Further off than this (metres) nobody turns to look.
+const WATCH_REACH := 70.0
+
+
+## Standing (drawing only): the arms settle into a pose chosen as they stop,
+## and someone with a view of an animal turns to it and follows it with the
+## head.
+func _stand(dt: float) -> void:
+	var lying := rotation.x != 0.0
+	if not _pose_set:
+		_pose_set = true
+		_stops += 1
+		pose = Person.POSE_NONE if lying else _choose_pose()
+	elif lying:
+		pose = Person.POSE_NONE
+	var d := _eyed
+	var watching := not lying and stride <= 0.0 and state in [S.PAUSE, S.WAIT_BUS, S.QUEUE] and emergency == "" \
+			and is_instance_valid(d) and not d.dead
+	var to_it := 0.0
+	if watching:
+		var dx := d.position.x - draw_pos.x
+		var dz := d.position.z - draw_pos.z
+		watching = dx * dx + dz * dz < WATCH_REACH * WATCH_REACH
+		to_it = atan2(dx, dz)
+	if watching and state == S.PAUSE:
+		# The whole body comes round to face it, unhurried.
+		draw_yaw = lerp_angle(draw_yaw, to_it, 1.0 - exp(-dt * 2.2))
+	else:
+		var face := rotation.y if is_nan(_face) else _face
+		if is_nan(_face) and not watching and not lying and state == S.PAUSE and party != null and party.members.size() > 1:
+			# A party that has stopped with nothing to look at turns to itself.
+			var mx := 0.0
+			var mz := 0.0
+			var n := 0
+			for m in party.members:
+				if is_instance_valid(m) and m._drawn:
+					mx += m.draw_pos.x
+					mz += m.draw_pos.z
+					n += 1
+			if n > 1:
+				mx = mx / n - draw_pos.x
+				mz = mz / n - draw_pos.z
+				if mx * mx + mz * mz > 0.04:
+					face = atan2(mx, mz)
+		draw_yaw = lerp_angle(draw_yaw, face, 1.0 - exp(-dt * (5.0 if face == rotation.y else 2.5)))
+		if not watching and is_nan(_face):
+			walk_yaw = lerp_angle(walk_yaw, rotation.y, 1.0 - exp(-dt * 5.0))
+	head_k = move_toward(head_k, 1.0 if watching else 0.0, dt * 1.8)
+	var want := clampf(wrapf(to_it - draw_yaw, -PI, PI), -HEAD_TURN, HEAD_TURN) if watching else 0.0
+	head_yaw = lerpf(head_yaw, want, 1.0 - exp(-dt * 4.0))
+
+
+## The pose for this stop, from who they are, what they are doing and a hash
+## (never the global RNG): people with an animal in view point, shade their
+## eyes or lift a camera, the rest stand easy in a few ways.
+func _choose_pose() -> int:
+	var h := hash(get_instance_id() * 31 + _stops * 977)
+	var pick: Array[int]
+	if state == S.DOWN or emergency != "" or state == S.FLEE:
+		return Person.POSE_NONE
+	if _hurry:
+		# Out in a storm: arms in, or a hand over the eyes.
+		return [Person.POSE_FOLDED, Person.POSE_SHADE, Person.POSE_FOLDED][h % 3]
+	if is_instance_valid(_eyed) and not _eyed.dead and state == S.PAUSE:
+		match age_group:
+			"Child":
+				pick = [Person.POSE_POINT, Person.POSE_CHEER, Person.POSE_POINT, Person.POSE_NONE, Person.POSE_SHADE]
+			"Senior":
+				pick = [Person.POSE_BEHIND, Person.POSE_SHADE, Person.POSE_FOLDED, Person.POSE_POINT, Person.POSE_NONE, Person.POSE_HIPS]
+			_:
+				pick = [Person.POSE_CAMERA, Person.POSE_POINT, Person.POSE_SHADE, Person.POSE_HIPS, Person.POSE_FOLDED, Person.POSE_NONE, Person.POSE_CAMERA]
+				if String(Person.TYPES[variant].get("extra", "")) == "camera":
+					pick = [Person.POSE_CAMERA, Person.POSE_CAMERA, Person.POSE_POINT, Person.POSE_SHADE]
+	else:
+		match age_group:
+			"Child":
+				pick = [Person.POSE_NONE, Person.POSE_NONE, Person.POSE_HIPS]
+			"Senior":
+				pick = [Person.POSE_BEHIND, Person.POSE_NONE, Person.POSE_FOLDED, Person.POSE_HIPS]
+			_:
+				pick = [Person.POSE_NONE, Person.POSE_HIPS, Person.POSE_FOLDED, Person.POSE_NONE, Person.POSE_NONE]
+	return pick[h % pick.size()]
+
+
+## The building with seats this guest's party is resting at (null if none).
+func _sitting_at() -> Building:
+	var lead := service_leader()
+	if not is_instance_valid(lead) or lead.state != S.USE or lead.hidden or emergency != "" or not is_instance_valid(lead._goal_building):
+		return null
+	var b := lead._goal_building
+	if b.broken or (lead._use if lead._use != "" else String(b.data.get("serves", ""))) != "rest":
+		return null
+	return b if not Building.seat_plan(b.type).is_empty() else null
+
+
+## Resting guests walk to a free seat and sit down (drawing only: the
+## simulation keeps them on the path). False: no seat, they stand as before.
+func _present_sit(b: Building, dt: float) -> bool:
+	if _seat < 0 or _seat_at != b:
+		_seat_at = b
+		_seat = b.take_seat(self, SEAT_REACH)
+		_sat = false
+		if _seat < 0:
+			_seat_at = null
+			return false
+	if not _drawn:
+		draw_pos = position
+		draw_yaw = rotation.y
+	var s := b.seat(_seat)
+	var at: Vector3 = s[0]
+	var gap := Vector2(at.x - draw_pos.x, at.z - draw_pos.z)
+	var g := gap.length()
+	if not _sat and g > 0.12:
+		var step := minf(g, 1.9 * scale_factor * dt)
+		var to := draw_pos + Vector3(gap.x, 0.0, gap.y) / g * step
+		to.y = Game.map.ground_y(to.x, to.z)
+		present_step(to, dt)
+		return true
+	_sat = true
+	draw_pos = Vector3(at.x, at.y - Person.SIT_DROP * scale_factor, at.z)
+	draw_yaw = lerp_angle(draw_yaw, float(s[1]), 1.0 - exp(-dt * 8.0))
+	stride = move_toward(stride, 0.0, dt * 2.5)
+	pose = Person.POSE_SIT
+	head_k = 0.0
+	head_yaw = 0.0
+	return true
 
 
 ## The play area this guest's party is using right now (null if none).
@@ -534,9 +724,11 @@ func present_step(to: Vector3, dt: float, face := NAN) -> void:
 		if not is_nan(face):
 			draw_yaw = lerp_angle(draw_yaw, face, 1.0 - exp(-dt * 5.0))
 	else:
-		stride = move_toward(stride, Gait.swing(pace) * (0.86 if age_group == "Senior" else 1.0), dt * 2.5)
+		stride = move_toward(stride, Gait.swing(pace) * _stride_k, dt * 2.5)
+		head_k = 0.0
 		if dist > 0.0005:
 			draw_yaw = lerp_angle(draw_yaw, atan2(dx, dz), 1.0 - exp(-dt * 9.0))
+	walk_yaw = draw_yaw
 	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
 	walk_phase = _phase
 
@@ -672,7 +864,7 @@ func _follow(dt: float) -> void:
 		return
 	# Their place beside the leader turns with the way the leader is drawn
 	# facing (which comes round gradually), not with the route's square corners.
-	var tgt := lead.position + party.slot(self).rotated(Vector3.UP, lead.draw_yaw if lead._drawn else lead.rotation.y)
+	var tgt := lead.position + party.slot(self).rotated(Vector3.UP, lead.walk_yaw if lead._drawn else lead.rotation.y)
 	var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
 	var dist := to.length()
 	if dist > 10.0:
@@ -711,6 +903,7 @@ func take_lead(old: Visitor) -> void:
 func _think(tdt: float) -> void:
 	var map := Game.map
 	var storming := Game.events != null and Game.events.is_stormy()
+	_hurry = storming and state != S.FLEE and emergency == ""
 	# Overnight guests come down to breakfast keen to see more.
 	if Game.day != _last_day:
 		_last_day = Game.day
@@ -736,16 +929,21 @@ func _think(tdt: float) -> void:
 		_no_seat = lead._no_seat
 	if state != S.FLEE and state != S.RIDE and not hidden and not follower:
 		var threat := _nearest_loose_carnivore(28.0)
-		if threat != null or (Game.titan != null and Game.titan.scares(position)):
+		var seen := threat != null or (Game.titan != null and Game.titan.scares(position))
+		# Panic spreads (Crowd): people running set off those who saw nothing,
+		# except beside a guard.
+		var caught := -1 if seen else Crowd.spooked(position)
+		var guarded := (seen or caught >= 0) and Game.staff != null and Game.staff.guard_near(position, Guard.CALM)
+		if seen or (caught >= 0 and not guarded):
 			# Beside a security guard they keep their heads (Guard).
-			var guarded := Game.staff != null and Game.staff.guard_near(position, Guard.CALM)
-			fear = Guard.FEAR if guarded else 1.0
+			fear = maxf(fear, (Guard.FEAR if guarded else 1.0) * (1.0 if seen else Crowd.PANIC_FEAR))
 			thoughts["escape"] = true
+			Crowd.alarm(position, caught + 1)
 			if guarded:
 				thoughts["guard_help"] = true
 				Game.staff.note_calmed(position)
 			# A bad fright can bring on a collapse a few seconds later.
-			if not _fright_rolled:
+			if seen and not _fright_rolled:
 				_fright_rolled = true
 				if not guarded and randf() < Medical.FRIGHT_CHANCE:
 					_fright_t = randf_range(3.0, 10.0)
@@ -771,6 +969,8 @@ func _think(tdt: float) -> void:
 			view_bonus = float(at.data["view"]["bonus"])
 	if (state != S.FLEE and not hidden) or state == S.RIDE or view_bonus > 0.0:
 		var gain := 0.0
+		var best_g := 0.08
+		_eyed = null
 		for d in Game.dinosaurs:
 			var dist := eye.distance_to(d.position)
 			if dist > view_range:
@@ -791,6 +991,9 @@ func _think(tdt: float) -> void:
 			var g := raw * clear * d.showing()
 			d.watched(raw * tdt, clear)
 			gain += g
+			if g > best_g:
+				best_g = g
+				_eyed = d
 			if raw > 0.25:
 				if clear < HIDDEN_SIGHT:
 					_hid_t += tdt
@@ -1797,6 +2000,8 @@ func _move(dt: float) -> void:
 		_arrive()
 		return
 	var step := (RUN_SPEED if state == S.FLEE else _speed * (0.75 if energy < 0.2 else 1.0) * (0.5 if emergency != "" else 1.0)) * dt
+	if _hurry:
+		step *= RAIN_HURRY
 	# What is left of a step past a waypoint goes on toward the next one, so a
 	# long step (a fast game speed, a guest far from the camera) loses no ground.
 	while not _route.is_empty():
@@ -2023,7 +2228,7 @@ func resort_plan(b: Building) -> Dictionary:
 	n += novelty
 	if origin == "Tourist":
 		n += 1
-		reasons.append("+1 tourist: travelled a long way")
+		reasons.append("+1 tourist: traveled a long way")
 	var penalty := maxi(0, roundi((r - 1.0) * 3.0))
 	if penalty > 0:
 		n -= penalty

@@ -74,6 +74,7 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	Visitor.eye = cam.global_position if cam != null else Vector3.INF
 	_separate()
+	Crowd.tick(dt)
 	_crowd_t -= dt
 	if _crowd_t <= 0.0:
 		_crowd_t = 2.0

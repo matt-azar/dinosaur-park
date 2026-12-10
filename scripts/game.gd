@@ -405,6 +405,13 @@ const BUILDINGS := {
 		"cost": 4000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.22, 0.3, 0.5),
 		"desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum in their round. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must touch a path.",
 	},
+	# Staff housing (Matt, 2026-12-10; `Staff._house`): three floors of
+	# apartments. Staff with no bed in a lodge take Resort Hotel rooms free.
+	"staff_lodge": {
+		"name": "Employee Lodge", "kind": "lodge", "beds": 12,
+		"cost": 8000, "upkeep": 120, "size": Vector2i(5, 4), "color": Color(0.9, 0.85, 0.72),
+		"desc": "Three floors of apartments that house 12 employees. Each pays $20 a day in rent. Employees with no bed in a lodge take Resort Hotel rooms, two to a room, and pay nothing. Needs no path.",
+	},
 	# The park manager's office (Manager): one per park, paid for by the
 	# investors, and needed before the park can open (BuildTool.opening_problem).
 	"park_hq": {
@@ -487,13 +494,13 @@ const PALEO := {
 	"embryo_allosaurus": {"name": "Large Theropod Embryology", "species": "allosaurus", "cost": 17000, "days": 2.5, "needs": ["embryo_stegosaurus"],
 		"desc": "The first big hunter: a viable Allosaurus embryo."},
 	"survey_cypressbend": {"name": "Survey Cypress Bend", "site": "cypressbend", "cost": 6000, "days": 1.0, "needs": ["survey_saltmarsh"],
-		"desc": "An old river mouth full of armour and teeth: the giant alligator Deinosuchus and Ankylosaurus."},
+		"desc": "An old river mouth full of armor and teeth: the giant alligator Deinosuchus and Ankylosaurus."},
 	"embryo_ankylosaurus": {"name": "Ankylosaur Embryology", "species": "ankylosaurus", "cost": 12000, "days": 1.8, "needs": ["embryo_allosaurus"],
-		"desc": "Armour that grows with the animal: a viable Ankylosaurus embryo."},
+		"desc": "Armor that grows with the animal: a viable Ankylosaurus embryo."},
 	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 13000, "days": 2.0, "needs": ["embryo_ankylosaurus"],
 		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
 	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 2.6, "needs": ["embryo_deinosuchus"],
-		"desc": "An egg for an animal that grows to fifty tonnes: a viable Brachiosaurus embryo."},
+		"desc": "An egg for an animal that grows to fifty tons: a viable Brachiosaurus embryo."},
 	"survey_amberdelta": {"name": "Survey Amber Delta", "site": "amberdelta", "cost": 25000, "days": 2.6, "needs": ["survey_saltmarsh", "survey_redmesa"],
 		"desc": "An old river delta far inland: Spinosaurus."},
 	"survey_coldwater": {"name": "Survey Coldwater Coulee", "site": "coldwater", "cost": 28000, "days": 2.6, "needs": ["survey_amberdelta"],
@@ -551,7 +558,7 @@ const TECH := {
 		"desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Also Security Posts, whose guards protect guests when a dinosaur gets out."},
 	"transit": {"name": "Transit", "cost": 10000, "days": 0.5, "needs": ["engineering"],
 		"unlocks": ["bus_depot", "bus_stop"],
-		"desc": "A park bus. Guests walk only a few hundred metres a day, so a big park needs one to reach its far side."},
+		"desc": "A park bus. Guests walk only a few hundred meters a day, so a big park needs one to reach its far side."},
 	"immersion": {"name": "Immersion", "cost": 15000, "days": 0.6, "needs": ["exhibits", "security"],
 		"unlocks": ["viewing_dome", "dome_entrance"],
 		"desc": "A glass viewing dome inside an enclosure, reached by tunnel: the most thrilling way to see the animals."},
@@ -670,7 +677,7 @@ const THOUGHTS := {
 
 const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]
 ## Money that counts as operating income (one-offs like rewards and refunds do not).
-const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort"]
+const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort", "Staff rent"]
 ## How a guest's happiness (0..1; the park rating is its average x 5 stars) is
 ## made up. A guest with no complaints who saw nothing scores BASE (2 stars);
 ## dinosaurs add up to DINO_HAPPINESS (2.25 stars), amenities up to
@@ -947,7 +954,7 @@ func from_dict(d: Dictionary) -> void:
 	stories = {}
 	var told: Dictionary = d.get("stories", {})
 	for k: String in told:
-		stories[k] = (told[k] as Array).duplicate()
+		stories[StaffStory.now(k)] = (told[k] as Array).duplicate()
 	_update_rating()
 
 
@@ -1087,6 +1094,9 @@ func _end_of_day() -> void:
 	# for the day, down to nothing.
 	upkeep -= kitchen_rebate()
 	charge(upkeep, "Upkeep")
+	# Employees in the lodges pay rent (Matt, 2026-12-10).
+	if staff != null and staff.rent() > 0:
+		earn(staff.rent(), "Staff rent")
 	if salaries > 0:
 		charge(salaries, "Salaries")
 	var totals := finance_totals(finance_today)
@@ -1325,7 +1335,7 @@ func rating_advice() -> Array:
 			if int(pct.call(pair[0])) >= 5:
 				far.append("%s (%d%%)" % [pair[1], pct.call(pair[0])])
 		if not far.is_empty():
-			out.append([lost if wants.is_empty() else lost * 0.5, "Amenities: these were too far for guests who needed them: %s. A guest covers only a few hundred metres a day. Put food, drink, seats and a restroom every 60-80 m of path." % ", ".join(far)])
+			out.append([lost if wants.is_empty() else lost * 0.5, "Amenities: these were too far for guests who needed them: %s. A guest covers only a few hundred meters a day. Put food, drink, seats and a restroom every 60-80 m of path." % ", ".join(far)])
 			lost *= 0.5
 			if wants.is_empty():
 				lost = 0.0

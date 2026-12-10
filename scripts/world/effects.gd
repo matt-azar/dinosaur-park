@@ -146,7 +146,7 @@ func _process(delta: float) -> void:
 
 ## The top bowl of the Fountain Garden's fountain, in the model's own space.
 const GRAND_FOUNTAIN := 2.9   # the height of the Grand Garden's fountain top
-const FOUNTAIN := Vector3(-0.03, 1.2, 0.06)
+const FOUNTAIN := Vector3(-0.04, 1.02, 0.03)
 
 ## Garden fountains near the camera throw up a little spray.
 func _update_fountains(dt: float) -> void:

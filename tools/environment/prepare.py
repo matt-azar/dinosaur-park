@@ -75,6 +75,7 @@ SPECS = {
     "dome_entrance": (1.9, 0, 3.8, 1300),
     "balloon_kiosk": (1.7, 0, 1.7, 900),
     "security_post": (3.8, 0, 3.8, 1600),
+    "staff_lodge": (9.6, 0, 7.4, 2200),
     # Giant trees (2026-12-10): the height sets the size, crowns begin about 9 m up.
     "giant_a": (8.0, 16.0, 8.0, 420),
     "giant_b": (6.5, 19.0, 6.5, 420),
@@ -91,6 +92,9 @@ SPECS = {
     # Play areas (2026-12-10).
     "dig_pit": (5.8, 0, 5.8, 1500),
     "playground": (5.8, 0, 5.8, 1600),
+    # The last two open-air buildings (Matt, 2026-12-10).
+    "helipad": (7.8, 0, 7.8, 1400),
+    "picnic_area": (3.8, 0, 3.8, 1500),
 }
 PROPS = [
     "bench",
@@ -123,7 +127,10 @@ DETAIL.update({"garden": (6000, 1024), "flower_garden": (5000, 1024), "topiary":
     "statue": (4500, 1024), "gazebo": (6000, 1024), "fossil_display": (4000, 1024), "egg_sculpture": (2400, 768),
     # The Grand Garden's parts: one fountain and twelve of the bed in one building.
     "grand_fountain": (4000, 1024), "garden_bed": (900, 512),
-    "dig_pit": (5000, 1024), "playground": (5500, 1024)})
+    "dig_pit": (5000, 1024), "playground": (5500, 1024),
+    "helipad": (3500, 1024), "picnic_area": (5000, 1024),
+    # The Employee Lodge: the usual route smeared its plain back wall.
+    "staff_lodge": (6000, 1024)})
 
 
 def rotation(angle):

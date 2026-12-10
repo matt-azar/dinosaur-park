@@ -28,6 +28,10 @@ var _day_refusals := 0
 var refusals := 0         # guests who wanted it but thought the price too high
 ## Resort: guests currently booked in.
 var occupants: Array[Visitor] = []
+## Housing, set by `Staff._house` and never saved: hotel rooms the park's own
+## employees have taken (free), and the employees living in a lodge.
+var staff_rooms := 0
+var residents := 0
 ## Shops, stands, tours, the museum and the resort can break down; they stop
 ## working until a mechanic (or a paid contractor) fixes them.
 var broken := false
@@ -285,7 +289,7 @@ func to_dict() -> Dictionary:
 
 
 func load_dict(d: Dictionary) -> void:
-	persona = String(d.get("persona", ""))
+	persona = StaffStory.now(String(d.get("persona", "")))
 	var first: Array = d.get("founded", [])
 	if first.size() == 2:
 		founded = Vector2i(int(first[0]), int(first[1]))
@@ -327,7 +331,12 @@ func rooms() -> int:
 
 
 func vacancies() -> int:
-	return rooms() - occupants.size()
+	return rooms() - occupants.size() - staff_rooms
+
+
+## Employees a lodge has beds for.
+func beds() -> int:
+	return int(data.get("beds", 0))
 
 
 func display_name() -> String:
@@ -378,6 +387,64 @@ func walk_cells() -> Array[Vector2i]:
 				if is_walk(type, x, z):
 					out.append(origin + Vector2i(x, z))
 	return out
+
+
+## Places to sit (Matt, 2026-12-10: resting guests sit down), in the model's
+## own space: [where on the seat, the way a sitter faces]. The Grand Garden's
+## four benches and the Picnic Area's two tables with a bench each side.
+## The Gazebo's seats are inside the model and have not been found.
+static func seat_plan(t: String) -> Array:
+	var out: Array = []
+	match t:
+		"grand_garden":
+			for sx: float in [-1.0, 1.0]:
+				for sz: float in [-1.0, 1.0]:
+					var yaw := atan2(-sx, -sz)
+					var along := Vector3(cos(yaw), 0.0, -sin(yaw))
+					for k: float in [-0.38, 0.38]:
+						out.append([Vector3(sx * GRAND_BENCH, 0.5, sz * GRAND_BENCH) + along * k, yaw])
+		"picnic_area":
+			for bench: Array in [[-1.3, 1.0], [-0.25, -1.0], [0.4, 1.0], [1.45, -1.0]]:
+				for z: float in [0.22, 0.82]:
+					out.append([Vector3(bench[0], 0.42, z), PI * 0.5 * float(bench[1])])
+	return out
+
+
+## Who sits where (seat number > Visitor). Drawing only, never saved.
+var sitters := {}
+
+
+func _sitter(k: int) -> Visitor:
+	var v = sitters.get(k)
+	if v == null or not is_instance_valid(v) or v._seat != k or v._seat_at != self:
+		return null
+	return v
+
+
+## A free seat for `v`, the nearest within `reach` metres (-1: none).
+func take_seat(v: Visitor, reach: float) -> int:
+	var plan := seat_plan(type)
+	var best := -1
+	var best_d := reach * reach
+	for k in plan.size():
+		if _sitter(k) != null:
+			continue
+		var at := seat(k)
+		var dx: float = at[0].x - v.position.x
+		var dz: float = at[0].z - v.position.z
+		if dx * dx + dz * dz < best_d:
+			best_d = dx * dx + dz * dz
+			best = k
+	if best >= 0:
+		sitters[best] = v
+	return best
+
+
+## Seat `k` in the world: [where, the way a sitter faces].
+func seat(k: int) -> Array:
+	var s: Array = seat_plan(type)[k]
+	var turn := Basis(Vector3.UP, rot * PI * 0.5)
+	return [center() + turn * s[0], float(s[1]) + rot * PI * 0.5]
 
 
 func center() -> Vector3:
@@ -704,35 +771,6 @@ static func _lean_to_gables(mb: MeshBuilder, xh: float, z0: float, z1: float, y_
 # metres, the type's data colour).
 
 
-## Picnic Area (4 x 4 m): two picnic tables with a family at one, a shade
-## tree, a grill, a blanket on the grass, a bin and a sign.
-static func _m_picnic_area(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	for k in 2:
-		var c := Vector3(-0.45, 0, -0.95 if k == 0 else 0.95)
-		mb.mat = Tex.S_WOOD
-		_box(mb, c + Vector3(0, 0.74, 0), Vector3(1.6, 0.07, 0.78), WOOD.lightened(0.12))
-		for sx: float in [-1.0, 1.0]:
-			mb.add_beam(c + Vector3(sx * 0.6, 0.0, -0.55), c + Vector3(sx * 0.6, 0.72, 0), 0.07, 0.07, WOOD_DARK)
-			mb.add_beam(c + Vector3(sx * 0.6, 0.0, 0.55), c + Vector3(sx * 0.6, 0.72, 0), 0.07, 0.07, WOOD_DARK)
-			_box(mb, c + Vector3(0, 0.44, sx * 0.62), Vector3(1.6, 0.06, 0.3), WOOD.lightened(0.05))
-	# A family at the far table.
-	mb.mat = Tex.S_PLAIN
-	_box(mb, Vector3(-0.6, 0.79, -0.95), Vector3(0.3, 0.04, 0.22), Color(0.9, 0.3, 0.2))
-	_box(mb, Vector3(-0.2, 0.8, -0.9), Vector3(0.18, 0.06, 0.18), WHITE)
-	_tree(mb, Vector3(1.3, 0, 1.25), 4.2)
-	# The grill.
-	mb.mat = Tex.S_METAL
-	for sx: float in [-1.0, 1.0]:
-		mb.add_beam(Vector3(1.3 + sx * 0.2, 0, -1.4), Vector3(1.3 + sx * 0.1, 0.62, -1.4), 0.04, 0.04, SHADOW)
-	_box(mb, Vector3(1.3, 0.72, -1.4), Vector3(0.62, 0.22, 0.4), Color(0.18, 0.18, 0.2))
-	mb.add_cylinder(_at(Vector3(1.48, 0.83, -1.48)), 0.04, 0.04, 0.45, 4, SHADOW, false)
-	# A blanket, a bin, a sign.
-	mb.mat = Tex.S_CANVAS
-	mb.add_box(_yaw(Vector3(1.1, 0.015, 0.0), 0.3), Vector3(1.2, 0.03, 0.9), Color(0.82, 0.22, 0.2), GND)
-	_bin(mb, Vector3(1.75, 0, -0.5))
-	_sign_post(mb, Vector3(-1.8, 0, 1.75), 0.0, 1.0, 0.5, 0.5, PARK_GREEN, Tex.SIGN_SUN)
-
-
 ## Dome Entrance (2 x 4 m): stairs down into the tunnel, between low walls
 ## with glass balustrades, under an arched glass canopy, with a sign.
 ## Welcome Center (10 x 12 m, a park entrance): a tiled forecourt with a
@@ -757,40 +795,22 @@ static func _m_welcome_center(mb: MeshBuilder, w: float, d: float) -> void:
 		_bench(mb, Vector3(side * 3.4, 0.1, front + court * 0.5), -side * PI * 0.5)
 
 
-## Helipad (8 x 8 m): a raised concrete pad with a yellow touchdown
-## ring and a white H, edge lights all round, a windsock on a pole and a
-## striped fuel cabinet in the corner. The helicopter parks in the middle.
-static func _m_helipad(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	var top := 0.3
-	var concrete := Color(0.6, 0.6, 0.58)
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(0, top * 0.5, 0), Vector3(w * 0.96, top, d * 0.96), concrete, GND)
-	_box(mb, Vector3(0, top + 0.01, 0), Vector3(w * 0.86, 0.02, d * 0.86), concrete.darkened(0.12), GND)
+## Helipad (8 x 8 m): the fal model (limestone kerb, steps, edge lights, a
+## windsock and a roofed fuel store in the back corners) with the landing
+## surface and its markings laid over the model's own top: a ring and an H
+## painted on a flat top come out of the model's reduction smeared. The model
+## is sunk so the surface is the `PAD_TOP` the helicopter stands at.
+static func _m_helipad(mb: MeshBuilder) -> void:
+	mb.add_art("helipad", _at(Vector3(0, PAD_TOP - 0.02 - 0.444, 0)))
+	var concrete := Color(0.56, 0.56, 0.54)
+	mb.mat = Tex.S_CONCRETE
+	mb.add_box(_at(Vector3(-0.035, PAD_TOP - 0.01, -0.24)), Vector3(7.0, 0.02, 6.5), concrete, GND)
 	mb.mat = Tex.S_PLAIN
-	mb.add_ring(Vector3(0, top + 0.03, 0), 2.55, 2.85, 24, Color(0.95, 0.8, 0.15))
+	mb.add_ring(Vector3(0, PAD_TOP + 0.012, 0), 2.5, 2.8, 32, Color(0.95, 0.8, 0.15))
 	var white := Color(0.95, 0.95, 0.93)
 	for sx: float in [-1.0, 1.0]:
-		_box(mb, Vector3(sx * 0.75, top + 0.035, 0), Vector3(0.32, 0.02, 2.4), white, GND)
-	_box(mb, Vector3(0, top + 0.035, 0), Vector3(1.2, 0.02, 0.32), white, GND)
-	# Edge lights, green on the pad's rim.
-	for k in 12:
-		var a := TAU * k / 12.0
-		var p := Vector3(cos(a), 0, sin(a)) * 3.55
-		_box(mb, Vector3(p.x, top + 0.08, p.z), Vector3(0.16, 0.14, 0.16), Color(0.35, 0.95, 0.45), GND)
-	# Windsock on a pole in one corner, a fuel cabinet in the opposite one.
-	var corner := Vector3(w * 0.5 - 0.35, top, -d * 0.5 + 0.35)
-	mb.mat = Tex.S_METAL
-	mb.add_cylinder(_at(corner), 0.05, 0.04, 3.4, 5, STEEL)
-	mb.mat = Tex.S_STRIPE
-	mb.add_cylinder(Transform3D(Basis(Vector3.BACK, -PI * 0.5 + 0.25), corner + Vector3(0.05, 3.25, 0)), 0.24, 0.1, 1.2, 6, col)
-	var cab := Vector3(-w * 0.5 + 0.55, top, d * 0.5 - 0.55)
-	mb.mat = Tex.S_METAL
-	_box(mb, cab + Vector3(0, 0.45, 0), Vector3(0.75, 0.9, 0.6), Color(0.8, 0.2, 0.15), GND)
-	mb.mat = Tex.S_STRIPE
-	_box(mb, cab + Vector3(0, 0.95, 0), Vector3(0.8, 0.1, 0.65), Color(0.95, 0.8, 0.15))
-	# Steps up to the pad on the side guests see.
-	mb.mat = Tex.S_STONE
-	_box(mb, Vector3(0, 0.08, d * 0.5 - 0.05), Vector3(1.4, 0.16, 0.3), concrete.lightened(0.05), GND)
+		_box(mb, Vector3(sx * 0.75, PAD_TOP + 0.008, 0), Vector3(0.32, 0.016, 2.4), white, GND)
+	_box(mb, Vector3(0, PAD_TOP + 0.008, 0), Vector3(1.2, 0.016, 0.32), white, GND)
 
 
 ## Balloon Ride (8 x 8 m): a round launch pad ringed by a rope fence and
@@ -836,7 +856,11 @@ static func _m_balloon_field(mb: MeshBuilder, w: float, d: float, col: Color) ->
 	_lamp(mb, Vector3(hw - 0.4, 0.06, hd - 0.4), 2.6)
 
 
+const LODGE_TALL := 1.25
+
 ## Building types whose model is an imported mesh under another name.
+## How high a Helipad's top stands over its ground.
+const PAD_TOP := 0.3
 const ART := {"entrance": "welcome_center", "maintenance": "maintenance_shop",
 	"first_aid": "first_aid", "rd_workshop": "rd_workshop", "cleaning_hut": "cleaning_hut",
 	"bus_depot": "bus_depot", "bus_stop": "bus_stop", "landscaping_shed": "landscaping_shed",
@@ -901,10 +925,19 @@ func _make_mesh() -> ArrayMesh:
 			for i in 5:
 				_box(mb, Vector3(-0.32, 2.66 + i * 0.10, 0.17), Vector3(1.21, 0.045, 0.055), WOOD_DARK)
 			_sign(mb, _at(Vector3(-0.38, 2.12, 1.49)), 0.53, 0.34, WOOD_DARK, Tex.SIGN_EGG)
+		"staff_lodge":
+			# The model's floors came out too low for people: it is drawn a
+			# quarter taller. Its back wall came bare, so the windows there
+			# are added (places measured on the model: wall, bands, eaves).
+			mb.add_art(type, Transform3D(Basis.from_scale(Vector3(1, LODGE_TALL, 1)), Vector3.ZERO))
+			for y: float in [1.28, 3.1, 5.05]:
+				for x: float in [-3.3, -1.1, 1.1, 3.3]:
+					_win(mb, _wall(Vector3(x, y * LODGE_TALL, -2.79), Vector3.FORWARD), 0.7, 1.0, TRIM, Color(0.36, 0.44, 0.36))
 		"helipad":
-			_m_helipad(mb, w, d, col)
+			_m_helipad(mb)
 		"picnic_area":
-			_m_picnic_area(mb, w, d, col)
+			# Its pale paving glares in full sun, like the dig pit's sand.
+			mb.add_art(type, Transform3D.IDENTITY, Color(0.86, 0.84, 0.8))
 		"resort":
 			mb.add_art("resort", Transform3D.IDENTITY)
 			_resort_pool(mb)

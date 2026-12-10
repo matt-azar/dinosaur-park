@@ -36,10 +36,12 @@ simtest      | --demo --speed=4 --simtest=15000        | LEDGER PASS
 scratch      | --scratch --speed=4 --simtest=15000     | LEDGER PASS
 savetest     | --demo --savetest=3000
 brushtest    | --demo --brushtest
+measuretest  | --demo --measuretest
 speechtest   | --demo --speechtest
 fencetest    | --demo --fencetest
 containtest  | --demo --containtest
 securitytest | --demo --securitytest
+lodgetest    | --demo --lodgetest
 audittest    | --demo --audittest
 roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest
@@ -75,6 +77,7 @@ maptest      | --demo --speed=4 --maptest
 bookstest    | --demo --bookstest
 parktest     | --demo --speed=4 --parktest
 scenerytest  | --demo --scenerytest
+crowdtest    | --demo --crowdtest
 relocatetest | --demo --speed=4 --relocatetest
 achievetest  | --demo --achievetest
 movetest1    | --demo --movetest --speed=1             | MOVETEST PASS
