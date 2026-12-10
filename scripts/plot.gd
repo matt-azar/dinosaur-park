@@ -471,7 +471,10 @@ func night_chance() -> float:
 func _on_day(_day: int) -> void:
 	if not active():
 		return
-	if journal.is_empty():
+	if journal.is_empty() and Game.day > 3:
+		# A park older than the journal (a save from before it, the showcase park).
+		write("A late start", "I have run this park for %d days and written none of it down. I mean to start now, with what happens on this island and what the people who work here tell me." % (Game.day - 1))
+	elif journal.is_empty():
 		write("Day one", "The investors paid for an office and a gate. The rest is up to me. I mean to write down what happens on this island, and what the people who work here tell me.")
 	if _epilogue:
 		_epilogue = false
@@ -1010,8 +1013,55 @@ func over() -> bool:
 func quest_lines() -> Array:
 	var out := []
 	for id: String in quests:
-		out.append(["%s: %s" % [QUEST_TITLES[id], _quest_text(id)], String(quests[id]) == "done"])
+		out.append(["%s: %s" % [QUEST_TITLES[id], _quest_text(id)], String(quests[id]) == "done", quest_targets(id)])
 	return out
+
+
+## Where an open story goal sends the owner, for its "Show me" buttons
+## (Matt, 2026-12-10): `[{"label", "pos"}]`. A goal whose point is the
+## search (the tooth) has none, and neither has a person not yet at work.
+func quest_targets(id: String) -> Array:
+	var out := []
+	if String(quests.get(id, "")) == "done":
+		return out
+	match id:
+		"sea", "log":
+			_target(out, "Show me", StaffStory.at_work("rupert"))
+		"read":
+			_target(out, "Show me", StaffStory.at_work("ansel"))
+		"seen":
+			for w in WITNESSES:
+				var part := w.split(":")
+				if StaffStory.has_heard(part[0], part[1]):
+					continue
+				var who: Dictionary = StaffStory.character(part[0])
+				_target(out, "Show me %s" % String(who.get("name", "")).get_slice(" ", 0), StaffStory.at_work(part[0]))
+		"line":
+			if stage == 6 and flags.has("breach"):
+				var w := wild_region()
+				for b in Game.buildings:
+					if w < 0 or out.size() > 0:
+						break
+					for c in Game.map.access_cells(b, "dino"):
+						if Game.map.region_of(c) == w and (not Livestock.is_feeder(b) or not b.feeder_on):
+							_target(out, "Show me", b)
+							break
+				if out.is_empty() and wild.x >= 0:
+					out.append({"label": "Show me", "pos": Game.map.cell_center(wild)})
+		"chase":
+			if stage == 4 and Game.titan != null and Game.titan.active():
+				out.append({"label": "Show me Moby", "pos": Game.titan.global_position})
+			elif stage == 4:
+				for b in Game.buildings:
+					if b.type == "helipad":
+						_target(out, "Show me", b)
+						break
+	return out
+
+
+func _target(out: Array, label: String, b: Building) -> void:
+	if b != null:
+		out.append({"label": label, "pos": b.center()})
 
 
 func _quest_text(id: String) -> String:
