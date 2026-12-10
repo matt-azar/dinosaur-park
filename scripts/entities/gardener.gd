@@ -75,12 +75,27 @@ func _process(delta: float) -> void:
 		_think = 2.0
 		_pick()
 	if _walk(dt):
-		if has_job():
+		if has_job() and not _there():
+			# The way went (a path taken up, a fence put across): the job is
+			# not done, and he looks for another.
+			job_block = -1
+			job_garden = null
+			status = "Looking for work"
+			_think = 0.0
+		elif has_job():
 			_work = MOW_TIME if job_block >= 0 else TEND_TIME
 			_anchor = position
 			status = "Mowing the grass" if job_block >= 0 else "Tending the %s" % job_garden.display_name()
 		else:
 			_stand()
+
+
+## Whether he has got to where his job is.
+func _there() -> bool:
+	if _goal == ParkMap.NO_CELL:
+		return false
+	var at := Game.map.cell_center(_goal)
+	return Vector2(at.x - position.x, at.z - position.z).length() < 3.0
 
 
 ## Mowing: pushing the mower back and forth beside the path. Tending: kneeling

@@ -294,7 +294,7 @@ static func head(slot: String) -> Dictionary:
 		"summary": String(top.get("summary", "")),
 		"saved_at": int(top.get("saved_at", stamp)),
 		"version": version,
-		"ok": version >= 1 and version <= VERSION,
+		"ok": version >= 2 and version <= VERSION,
 	}
 	_heads[slot] = [stamp, out]
 	return out
@@ -407,7 +407,7 @@ static func _parse(text: String, slot: String) -> Dictionary:
 static func _migrate_v2(d: Dictionary) -> void:
 	var now := float(d.get("game", {}).get("day", 1)) + float(d.get("game", {}).get("day_time", 0.0))
 	var manager: Dictionary = d.get("manager", {})
-	for key: String in ["dismissed", "posted"]:
+	for key: String in ["dismissed", "posted", "settled"]:
 		var times: Variant = manager.get(key, {})
 		if times is Dictionary:
 			for id: String in times:

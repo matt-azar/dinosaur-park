@@ -40,6 +40,7 @@ speechtest   | --demo --speechtest
 fencetest    | --demo --fencetest
 containtest  | --demo --containtest
 securitytest | --demo --securitytest
+audittest    | --demo --audittest
 roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest
 bustest      | --demo --bustest

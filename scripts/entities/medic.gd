@@ -244,7 +244,15 @@ func _work(dt: float) -> void:
 					_finish()
 		"carry":
 			status = "Driving %s to the clinic" % v.display_name
-			if _route.is_empty() or _drive(dt, SPEED):
+			var park := _park_cell()
+			if _route.is_empty() and park != ParkMap.NO_CELL and cell().distance_squared_to(park) > 9 and not _go_to(park):
+				# No way back to the clinic (the road was cut, or it is gone): he
+				# does what he can where he stands.
+				cargo = null
+				v.position = position
+				Game.medical.treated_on_spot(case)
+				_finish()
+			elif _route.is_empty() or _drive(dt, SPEED):
 				cargo = null
 				Game.medical.delivered(case, false)
 				_finish()

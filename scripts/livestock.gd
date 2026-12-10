@@ -990,6 +990,14 @@ func from_dict(d: Dictionary) -> void:
 		a._lead_t = rng.randf_range(30.0, 90.0)
 		Game.entities.add_child(a)
 		animals.append(a)
+	# The young find their mothers again (saved by her number).
+	var by_number := {}
+	for a in animals:
+		by_number[a.number] = a
+	for a in animals:
+		if a.mother_number >= 0 and a.growth < 1.0 and by_number.has(a.mother_number) and by_number[a.mother_number] != a:
+			a.mother = by_number[a.mother_number]
+		a.mother_number = -1
 	var timers: Dictionary = d.get("timers", {})
 	for b in Game.buildings:
 		var key := "%d,%d" % [b.origin.x, b.origin.y]

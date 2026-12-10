@@ -440,6 +440,9 @@ func _start_wade(d: Dinosaur) -> bool:
 	var map := Game.map
 	var here := d.cell()
 	var r := map.region_of(here)
+	# Exhibits only. In a reserve nothing wades (only swimmers use the lakes):
+	# tried on 2026-12-10, prey standing in a lake could not be hunted and
+	# --reservetest's hunt failed, so it waits for the ecology to be tuned for it.
 	if r < 0 or not map.is_exhibit(r):
 		return false
 	var limit := d.wade_depth()

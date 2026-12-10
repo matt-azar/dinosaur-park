@@ -76,6 +76,7 @@ var age := 0.0                # days in the park
 var growth := 1.0             # 0 newborn .. 1 adult
 var feeder: Building          # the feeder that let it out, while that stands
 var mother: Stock
+var mother_number := -1    # hers in a save, until Livestock.from_dict finds her again
 var dead := false
 var lonely := false           # a carcass in the wild with nothing alive near it (`Livestock` says)
 var vulture_t := 0.0          # game-seconds the vultures have had it to themselves
@@ -778,7 +779,8 @@ func to_row() -> Array:
 	return [kind, snappedf(position.x, 0.01), snappedf(position.z, 0.01), snappedf(heading, 0.01), int(male), int(born),
 		snappedf(age, 0.001), snappedf(growth, 0.001), snappedf(health, 0.001), snappedf(breed_t, 0.001), number,
 		snappedf(_anchor.x, 0.1) if _anchor != Vector3.INF else -1.0, snappedf(_anchor.z, 0.1) if _anchor != Vector3.INF else -1.0,
-		snappedf(hunger, 0.001), snappedf(thirst, 0.001), band, snappedf(life, 0.01)]
+		snappedf(hunger, 0.001), snappedf(thirst, 0.001), band, snappedf(life, 0.01),
+		mother.number if mother != null and is_instance_valid(mother) and not mother.dead else -1]
 
 
 func from_row(row: Array) -> void:
@@ -808,5 +810,6 @@ func from_row(row: Array) -> void:
 		# An older save: a life of its kind's length, by its number.
 		var span: Array = data["life"]
 		life = maxf(age + 1.0, lerpf(float(span[0]), float(span[1]), fmod(float(int(row[10])) * 0.618, 1.0)))
+	mother_number = int(row[17]) if row.size() > 17 else -1
 	meat = full_meat()
 	display_name = "%s %d" % [data["name"], number]

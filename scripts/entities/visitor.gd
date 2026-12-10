@@ -962,7 +962,9 @@ func _accepts_price(b: Building) -> bool:
 			_gripes[gripe] = true
 			thoughts[gripe] = true
 		return false
-	if b.price > cash:
+	# A ride sells a ticket to each of the party.
+	var heads := party_size() if b.data.get("kind", "") == "tour" or b.data.has("balloon") else 1
+	if b.price * heads > cash:
 		return false
 	if b.price > b.fair_price() * 1.3 and gripe != "":
 		_gripes[gripe] = true
@@ -1070,6 +1072,7 @@ func _apply_service(serves: String) -> void:
 			amenity = minf(0.2, amenity + 0.05)
 			thoughts["food"] = true
 			thoughts.erase("no_food")
+			_no_food = false
 			_litter_t = randf_range(8.0, 40.0)
 		"meal":
 			hunger = 0.0
@@ -1079,16 +1082,20 @@ func _apply_service(serves: String) -> void:
 			thoughts["meal"] = true
 			thoughts.erase("no_food")
 			thoughts.erase("no_drink")
+			_no_food = false
+			_no_drink = false
 		"thirst":
 			thirst = 0.0
 			amenity = minf(0.2, amenity + 0.03)
 			thoughts["drink"] = true
 			thoughts.erase("no_drink")
+			_no_drink = false
 			_litter_t = randf_range(8.0, 40.0)
 		"bladder":
 			bladder = 0.0
 			amenity = minf(0.2, amenity + 0.04)
 			thoughts.erase("no_restroom")
+			_no_restroom = false
 		"souvenir":
 			_bought_souvenir = true
 			amenity = minf(0.2, amenity + 0.04)
@@ -1097,6 +1104,7 @@ func _apply_service(serves: String) -> void:
 			energy = minf(1.0, energy + 0.5)
 			thoughts["rested"] = true
 			thoughts.erase("no_seat")
+			_no_seat = false
 		"view":
 			_viewed = true
 			amenity = minf(0.2, amenity + 0.03)
@@ -1310,11 +1318,14 @@ func _go_to_service(serves: Array, spread := false) -> bool:
 		# Its main service, or one of its extras (the resort's restaurant, restrooms and lounge).
 		var use := ""
 		if not serves.has(String(b.data.get("serves", ""))) or b.data.get("kind", "") == "resort":
-			for extra: String in b.data.get("also", []):
-				if serves.has(extra):
-					use = extra
+			# The first thing asked for that it offers and they can pay for (a
+			# tired guest takes the free lounge, not a meal he did not want).
+			var also: Array = b.data.get("also", [])
+			for want: String in serves:
+				if also.has(want) and not (want == "meal" and int(b.data.get("meal_price", 0)) > cash):
+					use = want
 					break
-			if use == "" or (use == "meal" and int(b.data.get("meal_price", 0)) > cash):
+			if use == "":
 				continue
 		if b.data.get("kind", "") == "tour" and not b.tour_open:
 			continue
@@ -1573,6 +1584,36 @@ func _drop_bus() -> void:
 	_bus = {}
 
 
+## From a cell off the paths: the cells to walk, the last of them on a path,
+## over open ground only. Empty if no path is within `WAY_BACK_CELLS` that way.
+const WAY_BACK_CELLS := 600
+func _way_to_paths(from: Vector2i) -> Array[Vector2i]:
+	var map := Game.map
+	var g := map.visitor_graph
+	var prev := {from: from}
+	var queue: Array[Vector2i] = [from]
+	var head := 0
+	while head < queue.size() and queue.size() < WAY_BACK_CELLS:
+		var c := queue[head]
+		head += 1
+		for dir in ParkMap.DIRS4:
+			var o: Vector2i = c + dir
+			if prev.has(o) or not map.in_bounds(o) or map.fence_between(c, o) > 0.0:
+				continue
+			var on_path := g.has_point(map.idx_v(o))
+			if not on_path and not map.is_walkable(o):
+				continue
+			prev[o] = c
+			if on_path:
+				var out: Array[Vector2i] = []
+				while o != from:
+					out.push_front(o)
+					o = prev[o]
+				return out
+			queue.append(o)
+	return []
+
+
 ## A walking route to `c` along the paths.
 func _walk_route(c: Vector2i) -> bool:
 	var map := Game.map
@@ -1583,8 +1624,17 @@ func _walk_route(c: Vector2i) -> bool:
 	if from_id < 0 or not g.has_point(from_id):
 		if g.get_point_count() == 0:
 			return false
-		from_id = g.get_closest_point(Vector2(my))
-		prefix.append(map.cell_center(map.cell_of(from_id)) + _offset)
+		# Off the paths (the one underfoot was taken up): back to the nearest
+		# he can walk to without crossing a fence, water or a building. Only
+		# with none in reach does he make straight for the closest.
+		var back := _way_to_paths(my) if from_id >= 0 else ([] as Array[Vector2i])
+		if back.is_empty():
+			from_id = g.get_closest_point(Vector2(my))
+			prefix.append(map.cell_center(map.cell_of(from_id)) + _offset)
+		else:
+			from_id = map.idx_v(back[-1])
+			for k in back.size() - 1:
+				prefix.append(map.cell_center(back[k]) + _offset)
 	if not map.in_bounds(c):
 		return false
 	var to_id := map.idx_v(c)
@@ -1858,8 +1908,10 @@ func board_tour(station: Building) -> void:
 	state = S.RIDE
 	hidden = true
 	_goal_building = null
-	if is_instance_valid(station) and station.price > 0:
-		_pay(station, mini(station.price * party_size(), cash))
+	if is_instance_valid(station):
+		if station.price > 0:
+			_pay(station, mini(station.price * party_size(), cash))
+		station.customers += party_size()
 
 
 func finish_tour(drop: Vector2i) -> void:

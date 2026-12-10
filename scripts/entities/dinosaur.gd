@@ -144,10 +144,15 @@ func rename(text: String) -> void:
 
 
 func to_dict() -> Dictionary:
+	# Jobs are not saved, so one being carried would wake where the jeep or the
+	# helicopter happened to be: it is saved back in its exhibit, asleep.
+	var at := position
+	if carried and not dead and Game.map.is_walkable(home_cell) and Game.map.is_exhibit(Game.map.region_of(home_cell)):
+		at = Game.map.cell_center(home_cell)
 	return {
 		"name": custom_name,
 		"swim_bank": [water_habitat.bank.x, water_habitat.bank.y],
-		"species": species, "number": number, "x": position.x, "z": position.z, "heading": _heading,
+		"species": species, "number": number, "x": at.x, "z": at.z, "heading": _heading,
 		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health,
 		"growth": growth, "hatched": hatched, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
 		"build": build, "pace": pace, "sire": sire,
@@ -804,13 +809,20 @@ func _wild_comfort() -> float:
 func _update_loose() -> void:
 	var c := cell()
 	var r := Game.map.region_of(c)
+	if r < 0 and _in_water():
+		# Open water is no region: a wader or swimmer is where its bank is, and a
+		# loose animal in a lake has not been contained by walking into it.
+		var b := water_habitat.bank
+		if water_habitat.mode == "" or not Game.map.in_bounds(b) or Game.map.region_of(b) < 0:
+			return
+		r = Game.map.region_of(b)
 	var now := r >= 0 and Game.map.is_region_public(r)
 	if now and not loose:
 		Game.post("%s has escaped into the park!" % display_name, "alert" if is_carnivore() else "warn")
 	elif loose and not now:
 		Game.post("%s is contained again." % display_name, "good")
 	loose = now
-	if not now and r >= 0:
+	if not now and r >= 0 and Game.map.region_of(c) == r:
 		home_cell = c
 
 
@@ -993,7 +1005,9 @@ func _wild_eat(r: int) -> bool:
 	if swims() and fish_balance <= 0.0:
 		if water_habitat.start(self):
 			return true
-		if hunger < 0.6:
+		# Fish is due and there is water for it: it waits for that until it is
+		# hungrier. With no water to fish in it takes meat like any hunter.
+		if hunger < 0.6 and water_habitat.has_pool(self):
 			return false
 	if is_carnivore():
 		var sense := Wildlife.SENSE
@@ -1386,6 +1400,8 @@ func _act(dt: float) -> void:
 						return
 					_target.carcass -= bite
 					hunger -= bite * 1.2
+					if swims():
+						fish_balance = maxf(fish_balance - bite * 1.2 * stomach(), -food_per_day())
 				"goat":
 					if _target == null or not is_instance_valid(_target) or not (_target is Stock) or _target.meat <= 0.0:
 						state = State.IDLE

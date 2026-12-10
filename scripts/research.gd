@@ -48,7 +48,7 @@ func _ready() -> void:
 func to_dict() -> Dictionary:
 	return {"fossils": fossils, "genome": genome, "expeditions": expeditions, "eggs": eggs, "ready": hatchlings, "completed": completed,
 		"unlocked": unlocked.keys(), "project": project, "project2": project2, "projects_done": projects_done,
-		"studied": studied.keys(), "study": study}
+		"studied": studied.keys(), "study": study, "lab_progress": _lab_progress}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -82,6 +82,7 @@ func from_dict(d: Dictionary) -> void:
 		project = project2
 		project2 = {}
 	projects_done = int(d.get("projects_done", 0))
+	_lab_progress = clampf(float(d.get("lab_progress", 0.0)), 0.0, 1.0)
 	studied.clear()
 	if d.has("studied"):
 		for id: String in d["studied"]:
@@ -260,13 +261,18 @@ func _return_expedition(site: String) -> void:
 
 
 ## The species whose fossil a lab works on next: the one closest to its next
-## milestone ("" if none are waiting).
+## milestone, its first egg (HATCH_GENOME) or the whole genome ("" if none are
+## waiting). Duplicates of a finished genome, which are only sold, come last.
 func _next_fossil() -> String:
 	var best := ""
-	var best_g := -1.0
+	var best_gap := INF
 	for sp: String in fossils:
-		if int(fossils[sp]) > 0 and float(genome[sp]) > best_g:
-			best_g = float(genome[sp])
+		if int(fossils[sp]) <= 0:
+			continue
+		var g := float(genome[sp])
+		var gap := 2.0 if g >= 1.0 else ((Game.HATCH_GENOME if g < Game.HATCH_GENOME else 1.0) - g)
+		if gap < best_gap:
+			best_gap = gap
 			best = sp
 	return best
 

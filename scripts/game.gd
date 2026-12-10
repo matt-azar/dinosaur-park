@@ -829,7 +829,7 @@ func to_dict() -> Dictionary:
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
 		"prices": type_prices, "price_days": price_days, "day_length": DAY_LENGTH,
-		"closed": closed, "history": history, "peak_today": peak_today, "reserve": reserve, "stories": stories,
+		"closed": closed, "history": history, "peak_today": peak_today, "rating_day": [_rating_sum, _rating_time], "reserve": reserve, "stories": stories,
 	}
 
 
@@ -847,6 +847,9 @@ func from_dict(d: Dictionary) -> void:
 	closed = bool(d.get("closed", false))
 	reserve = bool(d.get("reserve", false))
 	peak_today = int(d.get("peak_today", 0))
+	var rated: Array = d.get("rating_day", [])
+	_rating_sum = float(rated[0]) if rated.size() == 2 else 0.0
+	_rating_time = float(rated[1]) if rated.size() == 2 else 0.0
 	history.clear()
 	for row: Dictionary in d.get("history", []):
 		history.append(row)
@@ -950,6 +953,17 @@ static func finance_totals(f: Dictionary) -> Vector2i:
 		else:
 			costs -= v
 	return Vector2i(income, costs)
+
+
+## A restaurant's part of the day's meat rebate, by its upkeep (for its books).
+func rebate_share(b: Building) -> int:
+	if meat_rebate <= 0 or b.type != "restaurant":
+		return 0
+	var kitchens := 0
+	for o in buildings:
+		if o.type == "restaurant":
+			kitchens += o.daily_upkeep()
+	return roundi(float(meat_rebate) * b.daily_upkeep() / kitchens) if kitchens > 0 else 0
 
 
 ## What the day's shooting from the helicopter takes off the restaurants'

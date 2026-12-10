@@ -37,6 +37,7 @@ var feeder_on := true
 var persona := ""
 var _server: Node3D
 var customers_at_fix := 0
+var dome_at := ParkMap.NO_CELL   # a Dome Entrance: the origin of the dome it was built for
 var _broken_sign: MeshInstance3D
 static var _sign_mesh: ArrayMesh
 ## Built models by type (see _make_mesh).
@@ -167,7 +168,7 @@ func refusals_today() -> int:
 
 ## Ends the day in the books.
 func close_day() -> void:
-	days.append([income_today, customers_today(), refusals_today(), daily_cost()])
+	days.append([income_today, customers_today(), refusals_today(), daily_cost() - Game.rebate_share(self)])
 	if days.size() > DAYS_KEPT:
 		days = days.slice(days.size() - DAYS_KEPT)
 	income_yesterday = income_today
@@ -230,18 +231,23 @@ func to_dict() -> Dictionary:
 	var saved := {"type": type, "x": origin.x, "z": origin.y, "rot": rot, "customers": customers,
 		"price": price, "revenue": revenue, "refusals": refusals, "broken": broken,
 		"income": [income_today, income_yesterday],
-		"days": days.duplicate(true), "day_start": [_day_customers, _day_refusals]}
+		"days": days.duplicate(true), "day_start": [_day_customers, _day_refusals], "at_fix": customers_at_fix}
 	if VenueDesign.themed(type):
 		saved["food_theme"] = food_theme
 	if not feeder_on:
 		saved["feeder_off"] = true
 	if persona != "":
 		saved["persona"] = persona
+	if dome_at != ParkMap.NO_CELL:
+		saved["dome"] = [dome_at.x, dome_at.y]
 	return saved
 
 
 func load_dict(d: Dictionary) -> void:
 	persona = String(d.get("persona", ""))
+	var dome: Array = d.get("dome", [])
+	if dome.size() == 2:
+		dome_at = Vector2i(int(dome[0]), int(dome[1]))
 	feeder_on = not bool(d.get("feeder_off", false))
 	customers = int(d.get("customers", 0))
 	price = Game.price_of(type) if Game.type_prices.has(type) else int(d.get("price", price))
@@ -259,6 +265,7 @@ func load_dict(d: Dictionary) -> void:
 	_day_refusals = int(start[1]) if start.size() == 2 else int(d.get("refusals", 0))
 	refusals = int(d.get("refusals", 0))
 	set_broken(bool(d.get("broken", false)))
+	customers_at_fix = clampi(int(d.get("at_fix", customers)), 0, customers)
 
 
 ## Whether the player can set a price for this building.
@@ -311,13 +318,16 @@ func opens_ground(c: Vector2i) -> bool:
 	return false
 
 
-## The Viewing Dome a Dome Entrance leads to: the nearest within 30 tiles.
+## The Viewing Dome a Dome Entrance leads to: the one it was built for
+## (`dome_at`, saved) while that stands, else the nearest within 30 tiles.
 func linked_dome() -> Building:
 	var best: Building = null
 	var best_d := (30.0 * Game.CELL) ** 2
 	for b in Game.buildings:
 		if b.data.get("kind", "") == "dome":
 			var d := center().distance_squared_to(b.center())
+			if b.origin == dome_at and d < (30.0 * Game.CELL) ** 2:
+				return b
 			if d < best_d:
 				best_d = d
 				best = b

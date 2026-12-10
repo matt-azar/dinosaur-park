@@ -893,8 +893,9 @@ func _tick_nests(days: float) -> void:
 		changed = true
 		var c := Game.map.world_to_cell(Vector3(float(nest["x"]), 0, float(nest["z"])))
 		if not Game.map.is_walkable(c):
-			c = Game.map.nearest_walkable(c, 4)
+			c = Game.map.nearest_walkable(c, 12)
 			if c == ParkMap.NO_CELL:
+				Game.post("A %s nest was lost to the water." % String(Game.SPECIES[String(nest["species"])]["name"]), "info", true)
 				continue
 		var sp: String = nest["species"]
 		for k in int(nest["eggs"]):

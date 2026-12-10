@@ -1262,7 +1262,15 @@ func upgrade_fences(edges: Array[Vector3i]) -> void:
 	var any := false
 	for e in edges:
 		if edge_hp(e) <= 0.0 and broken.has(e) and int(broken[e]) != FENCE_HIGH:
+			# Paid for like the rest, so it is put up now, not left as a hole to
+			# pay for again.
 			broken[e] = FENCE_HIGH
+			if can_place_fence(e):
+				broken.erase(e)
+				_set_edge_kind(e, FENCE_HIGH)
+				_set_edge_hp(e, float(FENCE_TYPES[FENCE_HIGH]["hp"]))
+				_after_fence_change(edge_cells(e))
+			_fence_changed(e)
 			any = true
 		elif edge_hp(e) > 0.0 and edge_kind(e) != FENCE_HIGH:
 			_set_edge_kind(e, FENCE_HIGH)
@@ -1312,14 +1320,17 @@ func damage_fence(e: Vector3i, amount: float) -> bool:
 	return false
 
 
-## Restores a damaged fence to full health, or rebuilds a destroyed one.
-func repair_fence(e: Vector3i) -> void:
+## Restores a damaged fence to full health, or rebuilds a destroyed one. False
+## if it could not be rebuilt (something has been built across it since: the
+## section is then forgotten).
+func repair_fence(e: Vector3i) -> bool:
 	damaged.erase(e)
 	if edge_hp(e) > 0.0:
 		_set_edge_hp(e, edge_max_hp(e))
 		_fence_changed(e)
 		fences_changed.emit()
-	elif broken.has(e):
+		return true
+	if broken.has(e):
 		var kind := int(broken[e])
 		broken.erase(e)
 		if can_place_fence(e):
@@ -1327,6 +1338,10 @@ func repair_fence(e: Vector3i) -> void:
 			_set_edge_hp(e, float(FENCE_TYPES[kind]["hp"]))
 			_fence_changed(e)
 			_after_fence_change(edge_cells(e))
+			return true
+		_fence_changed(e)
+		fences_changed.emit()
+	return false
 
 
 ## Whether there is a fence on an edge, standing or destroyed and awaiting repair.
@@ -1410,7 +1425,7 @@ func _roams(c: Vector2i) -> bool:
 func region_dinosaurs(r: int) -> Array[Dinosaur]:
 	var out: Array[Dinosaur] = []
 	for d in Game.dinosaurs:
-		if not d.dead and not d.carried and region_of(world_to_cell(d.position)) == r:
+		if not d.dead and not d.carried and d.exhibit_region() == r:
 			out.append(d)
 	return out
 
@@ -2506,7 +2521,13 @@ func ensure_regions() -> void:
 	var walk := PackedByteArray()
 	walk.resize(nn)
 	for i in nn:
-		walk[i] = 1 if (water[i] == 0 or bridge[i] & 3 == BRIDGE_TRACK) and bld[i] == null else 0
+		# The same rule as `is_walkable`: a deck or a stair is no ground to stand
+		# on, dry or not, so it is in no region and cannot join two of them.
+		var b := bridge[i]
+		if b != 0 and b & 3 != BRIDGE_TRACK and not (b & BRIDGE_OVER != 0 and road[i] == 1):
+			walk[i] = 0
+		else:
+			walk[i] = 1 if (water[i] == 0 or b & 3 == BRIDGE_TRACK) and bld[i] == null else 0
 	region.fill(-1)
 	region_cells.clear()
 	region_public.clear()

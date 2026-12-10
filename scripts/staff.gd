@@ -46,7 +46,7 @@ const ROLE_NOTES := {
 	"maintenance": "Mechanics mend fences and fix broken-down buildings. Fewer means repairs wait.",
 	"tour": "A Safari Tour Station without its driver closes.",
 	"bus_depot": "Without a driver the park bus doesn't run.",
-	"cleaning": "Each cleaner keeps the paths clean for 45 more guests.",
+	"cleaning": "Each cleaner keeps the paths clean for %d more guests." % GUESTS_PER_CLEANER,
 	"landscaping": "Landscapers mow the grass along the paths and tend the gardens within 80 m of their shed. The shed needs no path.",
 	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
 	"security": "Two guards patrol within 140 m of their post and the third drives its cart. They stop theft, calm guests who make a scene, keep a loose dinosaur off the guests near them and give first aid.",
@@ -620,6 +620,13 @@ func catching(a: Stock) -> bool:
 	return false
 
 
+## A cell of region `r`. Jobs remember an exhibit by one, because regions are
+## numbered afresh whenever anything is built.
+func _region_cell(r: int) -> Vector2i:
+	var cells: PackedInt32Array = Game.map.region_cells.get(r, PackedInt32Array())
+	return Game.map.cell_of(cells[cells.size() / 2]) if not cells.is_empty() else ParkMap.NO_CELL
+
+
 ## Wild livestock for the carnivores (Matt, 2026-12-09): the ones the player
 ## pointed out, and one for each of their exhibits that has run low.
 func _catch_jobs(jobs: Array[Dictionary]) -> void:
@@ -632,13 +639,13 @@ func _catch_jobs(jobs: Array[Dictionary]) -> void:
 		if not is_instance_valid(a) or not stock.is_wild(a) or r < 0:
 			manual_catch.remove_at(i)
 		else:
-			jobs.append({"type": "catch", "target": a, "region": r, "manual": true})
+			jobs.append({"type": "catch", "target": a, "region": r, "home": _region_cell(r), "manual": true})
 	if stock.wild_count == 0:
 		return
 	var busy := {}
 	for v in vehicles:
 		if v.kind == "ranger" and v.has_job() and v.job.get("type") == "catch":
-			busy[int(v.job.get("region", -1))] = true
+			busy[v.catch_region()] = true
 	for r in stock.needy():
 		if busy.has(r):
 			continue
@@ -647,7 +654,7 @@ func _catch_jobs(jobs: Array[Dictionary]) -> void:
 			continue
 		var a := stock.wild_nearest(Game.map.cell_center(Game.map.cell_of(cells[cells.size() / 2])))
 		if a != null and not manual_catch.has(a):
-			jobs.append({"type": "catch", "target": a, "region": r})
+			jobs.append({"type": "catch", "target": a, "region": r, "home": Game.map.cell_of(cells[cells.size() / 2])})
 
 
 ## A dinosaur to dart or treat comes before livestock (Matt, 2026-12-09): for

@@ -918,7 +918,7 @@ func _place_building() -> void:
 		if why != "":
 			Game.post(why, "warn")
 		elif Game.spend(int(Game.BUILDINGS["dome_entrance"]["cost"])):
-			spawn_building("dome_entrance", door_spot, door_rot)
+			spawn_building("dome_entrance", door_spot, door_rot).dome_at = old.origin
 			Audio.ui("ui_build")
 			_forget_dome()
 		return
@@ -951,7 +951,7 @@ func _place_dome(origin: Vector2i) -> void:
 	if not Game.spend(dome_cost()):
 		return
 	spawn_building("viewing_dome", origin, rot)
-	spawn_building("dome_entrance", door_spot, door_rot)
+	spawn_building("dome_entrance", door_spot, door_rot).dome_at = origin
 	Audio.ui("ui_build")
 	_forget_dome()
 

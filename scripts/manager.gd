@@ -186,8 +186,8 @@ func _repair_fences() -> bool:
 		mended += 1
 	var rebuilt := 0
 	for e: Vector3i in map.broken.keys():
-		map.repair_fence(e)
-		rebuilt += 1
+		if map.repair_fence(e):
+			rebuilt += 1
 	Game.post("Fences repaired: %d damaged section%s patched up, %d destroyed rebuilt ($%s)." % [mended, "" if mended == 1 else "s", rebuilt, Hud.thousands(cost.x + cost.y)], "good")
 	return true
 
