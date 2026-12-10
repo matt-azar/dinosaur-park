@@ -60,6 +60,9 @@
   "c_fenwick": [
    "c_fenwick"
   ],
+  "c_ferdinand": [
+   "c_ferdinand"
+  ],
   "c_florian": [
    "c_florian"
   ],
@@ -80,6 +83,9 @@
   ],
   "c_ignatius": [
    "c_ignatius"
+  ],
+  "c_imogen": [
+   "c_imogen"
   ],
   "c_ingrid": [
    "c_ingrid"
@@ -107,6 +113,9 @@
   ],
   "c_ludmila": [
    "c_ludmila"
+  ],
+  "c_magnus": [
+   "c_magnus"
   ],
   "c_marguerite": [
    "c_marguerite"
@@ -6724,6 +6733,55 @@
     "c_fenwick"
    ]
   },
+  "st_ferdinand_a": {
+   "group": "c_ferdinand",
+   "text": "Here, since the first fence post. Before that, thirty years as a harbour constable. Smugglers, stowaways, and one very determined seal.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_a1": {
+   "group": "c_ferdinand",
+   "text": "He slept in the customs shed every winter and bit anyone who objected. I have dealt with carnivores before, you see. That one simply had better whiskers.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_b": {
+   "group": "c_ferdinand",
+   "text": "Fast legs, and no idea where to stand. I teach them one thing. Stand where the guests can see you and the animal cannot reach you. Everything else is running.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_b1": {
+   "group": "c_ferdinand",
+   "text": "They do after their first escape. Nothing improves the hearing like an Allosaurus.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_c": {
+   "group": "c_ferdinand",
+   "text": "Because the medics have to drive, boss, and I am already there. I hold a hand and keep them talking until the buggy comes. It is mostly the hand that does it.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_hello": {
+   "group": "c_ferdinand",
+   "text": "Good day, boss. Ferdinand, duty guard. Forgive me if I do not get up. The knees have filed a complaint.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_z": {
+   "group": "c_ferdinand",
+   "text": "My wife loved this island. We came over on the first boat of guests, and she said it was the best day she ever had. She is gone now. So I walk the paths she walked, and I make sure everybody else gets their best day too.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
   "st_florian_a": {
    "group": "c_florian",
    "text": "Only the ones who need it. I can tell what a person wants from the door. It is a gift. I once sold a snow globe to a man who came in for directions.",
@@ -7065,6 +7123,55 @@
    "text": "I already do, boss. The cleaners and I meet behind the hut on Thursdays. Last week, what is a clean floor, really? It ran to two hours, and Kazimir brought charts. It is the best class I have ever had.",
    "voices": [
     "c_ignatius"
+   ]
+  },
+  "st_imogen_a": {
+   "group": "c_imogen",
+   "text": "I was a crowd steward at a football ground. Forty thousand people who all want the same exit. After that, a park full of happy families is a holiday.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_a1": {
+   "group": "c_imogen",
+   "text": "People do not panic because of danger. They panic because nobody looks like they are in charge. So I stand up straight and point somewhere. It hardly matters where.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_b": {
+   "group": "c_imogen",
+   "text": "It is. Nothing with ears that good enjoys it. A Deinonychus pulls a face like a cat tasting lemon, and finds somewhere else to be.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_b1": {
+   "group": "c_imogen",
+   "text": "Twice. Both times my knees shook so hard I thought the guests could hear them. But my arm stayed still, and the arm is what the animal watches.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_c": {
+   "group": "c_imogen",
+   "text": "Only the brave ones. There is always an uncle who wants a photograph from the wrong side of the rail. I have a special voice for uncles.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_hello": {
+   "group": "c_imogen",
+   "text": "Hello, boss. Imogen, duty guard. Mind the bucket. It is for fires, although mostly it catches the drip from the roof.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_z": {
+   "group": "c_imogen",
+   "text": "There was a crush at a gate one winter, boss. Nobody died, but it was near. I was nineteen, and I froze. I took this job to find out whether I would freeze again. I have not. I think about that gate every time I do not.",
+   "voices": [
+    "c_imogen"
    ]
   },
   "st_ingrid_a": {
@@ -7506,6 +7613,55 @@
    "text": "The keepers use it now, boss, to get medicine into the big ones. A sick animal will drink it when it will not touch anything else. Twenty years I made people want things they did not need. This is the first formula I ever signed with my own name.",
    "voices": [
     "c_ludmila"
+   ]
+  },
+  "st_magnus_a": {
+   "group": "c_magnus",
+   "text": "A museum on the mainland. Eleven halls, one torch, and a stuffed bear that I swear moved every Tuesday. After that, living dinosaurs are almost a comfort.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_a1": {
+   "group": "c_magnus",
+   "text": "Because they breathe, boss. You can hear where they are. It was the quiet things in the dark that worried me.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_b": {
+   "group": "c_magnus",
+   "text": "We walk, and we are seen walking. A guest who has seen a guard twice stops looking over his shoulder. That is most of the job.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_b1": {
+   "group": "c_magnus",
+   "text": "Then we stand between it and the guests with a flare and an air horn, and we do not run. The rangers bring it home. We just make sure nobody is in its way.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_c": {
+   "group": "c_magnus",
+   "text": "Every lock in the park. Two hundred and six keys, counted at the start of each shift. I have never once been short.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_hello": {
+   "group": "c_magnus",
+   "text": "Evening, boss. Or morning. Magnus, duty guard. I worked nights for twenty years, so I never quite know.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_z": {
+   "group": "c_magnus",
+   "text": "Once, boss. Last spring I counted two hundred and seven. An old iron key, no tag, and it fits nothing we have built. I hung it at the end of the row. Somebody locked something on this island before we came.",
+   "voices": [
+    "c_magnus"
    ]
   },
   "st_marguerite_a": {
@@ -9405,6 +9561,7 @@
   "c_esperanza",
   "c_ezekiel",
   "c_fenwick",
+  "c_ferdinand",
   "c_florian",
   "c_genevieve",
   "c_gideon",
@@ -9412,6 +9569,7 @@
   "c_hollis",
   "c_horatio",
   "c_ignatius",
+  "c_imogen",
   "c_ingrid",
   "c_jasper",
   "c_jericho",
@@ -9421,6 +9579,7 @@
   "c_leopold",
   "c_lucinda",
   "c_ludmila",
+  "c_magnus",
   "c_marguerite",
   "c_marisol",
   "c_marjorie",
