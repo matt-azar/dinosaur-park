@@ -1243,6 +1243,8 @@ func from_dict(d: Dictionary) -> void:
 			quests[id] = String(saved[id])
 	flags = {}
 	for f: String in d.get("flags", []):
+		if f.begins_with("told:"):
+			f = "told:" + StaffStory.now(f.substr(5))
 		flags[f] = true
 	stage = int(d.get("stage", 0))
 	chase_day = int(d.get("chase_day", 0))
@@ -1260,7 +1262,7 @@ func from_dict(d: Dictionary) -> void:
 	last_talk = {}
 	var talk: Dictionary = d.get("talk", {})
 	for id: String in talk:
-		last_talk[id] = int(talk[id])
+		last_talk[StaffStory.now(id)] = int(talk[id])
 	_epilogue = bool(d.get("epilogue", false))
 	# A park saved before Starbuck's warning gated the nights: one where they
 	# had begun keeps them, one where they had not waits for him.

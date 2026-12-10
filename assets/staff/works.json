@@ -126,8 +126,8 @@
  "told": "Checked the fence, boss. Then checked it again. Still got something to get up for.",
  "journal": "Hollis has fifty years with elephants, zoos and now my dinosaurs. He stays alive by being scared at the right times. He tried retiring to a house with a garden and lasted a month. Too quiet, he says, and nothing in it wanted to eat him."},
 
-{"id": "marguerite", "role": "ranger", "name": "Marguerite", "sex": "f", "voice": "af_alloy", "mix": "af_bella:0.4", "speed": 1.0,
- "hello": "Boss. Marguerite, duty ranger. You have picked a good moment. The Allosaurus has just eaten, so we can all relax for an hour.",
+{"id": "marcel", "role": "ranger", "name": "Marcel", "sex": "m", "voice": "am_adam", "mix": "am_eric:0.4", "speed": 1.0,
+ "hello": "Boss. Marcel, duty ranger. You have picked a good moment. The Allosaurus has just eaten, so we can all relax for an hour.",
  "topics": [
   {"ask": "You know their mealtimes?", "say": "I know everything about them. I keep a card for each animal. What it eats, when it sleeps, which leg it favors. You cannot protect what you do not know.",
    "then": [{"ask": "What is on the Allosaurus card?", "say": "Left-footed. Hates rain. Afraid of the lawnmower, of all things. If he ever gets out, I am not fetching a dart gun. I am fetching a landscaper."}]},
@@ -137,7 +137,7 @@
  "last": {"ask": "Why keep cards on every animal?", "say": "There was a horse, boss. Nobody had written down that he was frightened of umbrellas. One wet race day was all it took. So now I write everything down. Nothing in my care gets hurt by a thing we could have known."},
  "again": "Boss. Back again. I have you on a card now too. Takes tea, asks good questions.",
  "told": "A new card this week, boss. The young Triceratops dislikes wheelbarrows. It is written down, so now we know.",
- "journal": "Marguerite keeps a card on every animal. What it eats, which leg it favors, what frightens it. She once nursed a racehorse that nobody knew was afraid of umbrellas, and one wet race day was all it took. Now she writes everything down. Nothing in her care gets hurt by a thing we could have known."},
+ "journal": "Marcel keeps a card on every animal. What it eats, which leg it favors, what frightens it. He once nursed a racehorse that nobody knew was afraid of umbrellas, and one wet race day was all it took. Now he writes everything down. Nothing in his care gets hurt by a thing we could have known."},
 
 {"id": "barnaby", "role": "workshop", "name": "Barnaby", "sex": "m", "voice": "am_adam", "mix": "am_fenrir:0.5", "speed": 1.0,
  "hello": "Boss. Barnaby, workshop foreman. If you have broken something, put it on the bench and say nothing. I prefer to guess.",
@@ -151,19 +151,6 @@
  "again": "Boss. Back again. Nothing on the bench, I see. Either you broke nothing or you are hiding it.",
  "told": "Nothing new on the wall this week, boss. My pin is still top left. It keeps me honest.",
  "journal": "Barnaby welded ship hulls from sixteen and now keeps my fences up. On his workshop wall hangs every part that ever failed in service. The first one, top left, is a hinge pin he fitted himself in a hurry. A foreman who hides his own mistakes, he says, is building the next one."},
-
-{"id": "rosalind", "role": "workshop", "name": "Rosalind", "sex": "f", "voice": "bf_alice", "mix": "bf_emma:0.4", "speed": 1.02,
- "hello": "Hello, boss. Rosalind, workshop. Stand clear of the vice, would you? I am about to use language.",
- "topics": [
-  {"ask": "What has upset you?", "say": "The safari jeep gearbox. Third time this month. The drivers say it just happens. Gearboxes do not just happen, boss. People happen to gearboxes.",
-   "then": [{"ask": "Can you fix it for good?", "say": "I can fix the gearbox. I cannot fix a driver who brakes for every butterfly. Mind you, I would not really want to."}]},
-  {"ask": "How did you become a mechanic?", "say": "My father raced motorcycles and could not mend a puncture. Somebody in the family had to. I was rebuilding engines before I could ride a bicycle.",
-   "then": [{"ask": "Did he win?", "say": "Twice. Both times on engines I built, and both times he thanked the tires. I let him. That is fathers for you."}]},
-  {"ask": "What is your favorite tool?", "say": "This spanner. It was my grandmother's. She built aircraft in the war, and it has not slipped once in fifty years."}],
- "last": {"ask": "What would your grandmother make of this?", "say": "She would walk straight past the dinosaurs, boss, and ask who torqued the wheel nuts on that bus. Then she would check them herself. I do the same every morning. It is how I say hello to her."},
- "again": "Hello again, boss. The vice is clear this time. The language may still happen.",
- "told": "Wheel nuts all checked this morning, boss. She would have found nothing to say. That is the highest praise there is.",
- "journal": "Rosalind was rebuilding engines before she could ride a bicycle. Her spanner was her grandmother's, who built aircraft in the war. Every morning she checks the wheel nuts on the buses herself. It is how she says hello to her."},
 
 {"id": "wendell", "role": "workshop", "name": "Wendell", "sex": "m", "voice": "am_echo", "mix": "am_michael:0.4", "speed": 0.97,
  "hello": "Afternoon, boss. Wendell, workshop. Is it afternoon? I have been under a truck since breakfast.",

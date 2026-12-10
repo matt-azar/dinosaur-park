@@ -947,7 +947,7 @@ func from_dict(d: Dictionary) -> void:
 	stories = {}
 	var told: Dictionary = d.get("stories", {})
 	for k: String in told:
-		stories[k] = (told[k] as Array).duplicate()
+		stories[StaffStory.now(k)] = (told[k] as Array).duplicate()
 	_update_rating()
 
 

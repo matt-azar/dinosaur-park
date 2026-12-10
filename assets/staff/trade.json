@@ -256,7 +256,7 @@
  "topics": [
   {"ask": "You look after people.", "say": "I drove a long-haul truck for sixteen years. You learn what a cold drink and a kind word are worth at the end of a long road. Most of these guests have walked further than they think.",
    "then": [{"ask": "Why stop driving?", "say": "I had seen every road twice, and none of them led anywhere I wanted to stay. Then I delivered a load of fence posts to this island. The ferry went back without my truck."}]},
-  {"ask": "What became of the truck?", "say": "The workshop has her. She hauls feed now. I visit on Fridays and sit in the cab for a bit. Rosalind keeps the engine better than I ever did.",
+  {"ask": "What became of the truck?", "say": "The workshop has her. She hauls feed now. I visit on Fridays and sit in the cab for a bit. Wendell keeps the engine better than I ever did.",
    "then": [{"ask": "Do you miss the road?", "say": "I miss the radio at night, boss, and the other drivers talking. So I got a set for the stand. Rupert at the hotel talks back on the night shift. Neither of us sleeps much."}]},
   {"ask": "What do tired guests need most?", "say": "To be told the exit is closer than it looks. It never is. But they walk better for hearing it."}],
  "last": {"ask": "Is this where you wanted to stay?", "say": "Sixteen years, I never unpacked a bag properly. Last spring I planted tomatoes behind my cabin, boss. You do not plant tomatoes unless you mean to be there in August. So I suppose that is my answer."},

@@ -44,7 +44,7 @@ func _data() -> void:
 	var lines: Dictionary = Speech.index().get("lines", {})
 	var clips := 0
 	for role: String in Interior.ROLES:
-		_check("no character for the role %s" % role, StaffStory.roles().has(role))
+		_check("%s character for the role %s" % ["a" if role in Interior.UNSTAFFED else "no", role], StaffStory.roles().has(role) != (role in Interior.UNSTAFFED))
 	for id: String in StaffStory.ids():
 		var c := StaffStory.character(id)
 		var t := StaffStory.tree(id)

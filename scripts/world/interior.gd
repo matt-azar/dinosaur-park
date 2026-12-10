@@ -68,6 +68,8 @@ const ROLES := {
 	"food": {"role": "Cook", "type": -1, "shirt": 7, "size": Vector3(6.4, 2.9, 5.8), "wall": VenueDesign.PLASTER, "dado": VenueDesign.OAK, "floor": VenueDesign.STONE, "floor_mat": "tile"},
 	"drinks": {"role": "Drinks seller", "type": -1, "shirt": 11},
 }
+## Rooms where nobody works (Matt, 2026-12-10: restrooms need no attendant).
+const UNSTAFFED: Array[String] = ["restroom"]
 const MATS := {"tile": Tex.S_TILE, "wood": Tex.S_WOOD, "stone": Tex.S_STONE, "concrete": Tex.S_CONCRETE, "canvas": Tex.S_CANVAS, "plaster": Tex.S_PLASTER}
 
 const WOOD := Building.WOOD
@@ -669,12 +671,12 @@ func _room_restroom() -> void:
 	_mb.mat = Tex.S_PLAIN
 	_box(Vector3(hw - 0.15, 1.3, 1.5), Vector3(0.26, 0.36, 0.3), Color(0.9, 0.9, 0.9))
 	_picture(Vector3(0, 2.0, -hd), Vector3.BACK, 0.7, 0.5, Building.WOOD_DARK, Tex.SIGN_WC)
-	# The attendant's bucket, mop and wet-floor sign.
+	# Nobody works in here (Matt, 2026-12-10: restrooms need no attendant). The
+	# cleaners' bucket, mop and wet-floor sign stay.
 	_mb.mat = Tex.S_PLAIN
 	_mb.add_cylinder(Building._at(Vector3(0.9, 0, -hd + 0.5)), 0.16, 0.2, 0.32, 8, Color(0.85, 0.7, 0.15))
 	_handle(Vector3(1.3, 0, -hd + 0.25), Vector3(0, 0, -0.1), Color(0.85, 0.85, 0.8), Vector3(0.34, 0.1, 0.14))
 	_box(Vector3(1.2, 0.3, 0.2), Vector3(0.3, 0.6, 0.04), Color(0.95, 0.8, 0.1))
-	_add_staff(Vector3(0.4, 0, -hd + 0.9), 0.2)
 	_window(Vector3(1.6, 2.1, hd), Vector3.FORWARD, 1.0, 0.6)
 
 

@@ -285,7 +285,7 @@ func to_dict() -> Dictionary:
 
 
 func load_dict(d: Dictionary) -> void:
-	persona = String(d.get("persona", ""))
+	persona = StaffStory.now(String(d.get("persona", "")))
 	var first: Array = d.get("founded", [])
 	if first.size() == 2:
 		founded = Vector2i(int(first[0]), int(first[1]))

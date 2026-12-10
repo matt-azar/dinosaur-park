@@ -1118,8 +1118,8 @@ func _interior_test() -> void:
 			bad.append("%s: prompt was '%s'" % [t, prompt])
 		if not room.can_stand(pl.position):
 			bad.append("%s: came in where nobody can stand" % t)
-		if room.staff.is_empty():
-			bad.append("%s: nobody works here" % t)
+		if room.staff.is_empty() != (room.key in Interior.UNSTAFFED):
+			bad.append("%s: %s" % [t, "nobody works here" if room.staff.is_empty() else "somebody works here"])
 			pl.leave_building()
 			continue
 		# Walk about for a while: never out of the room or into the furniture.
@@ -1166,7 +1166,7 @@ func _interior_test() -> void:
 				said = pl.reply
 				if Speech.text("desk_" + room.key) == "":
 					bad.append("%s: no spoken line desk_%s" % [t, room.key])
-		var who := room.staff[0].display_name
+		var who := room.staff[0].display_name if not room.staff.is_empty() else ""
 		var uses := room.uses.size()
 		# Out by the door.
 		pl.position = room.position + Vector3(0, 0, room.half.y - 0.6)
@@ -1184,7 +1184,7 @@ func _interior_test() -> void:
 			pl.take_wheel()
 		else:
 			pl._use(b)
-		if pl.inside == null or pl.inside.staff.is_empty() or pl.inside.staff[0].display_name != who:
+		if pl.inside == null or (who != "" and (pl.inside.staff.is_empty() or pl.inside.staff[0].display_name != who)):
 			bad.append("%s: someone else works here on the second visit" % t)
 		if pl.inside != null:
 			pl.leave_building()
