@@ -121,6 +121,8 @@ func _rupert() -> void:
 	_check("Rupert's wish is not a goal", plot.quests.get("sea", "") == "open")
 	_check("the goal is not listed", plot.quest_lines().size() == 1 and not plot.quest_lines()[0][1])
 	_check("his hotel earns more before it is moved", Plot.room_bonus(hotel, 1000) == 0)
+	var shows: Array = plot.quest_lines()[0][2]
+	_check("the goal does not show Rupert's hotel", shows.size() == 1 and (shows[0]["pos"] as Vector3).distance_to(hotel.center()) < 0.1)
 	hotel.origin = _shore()
 	plot._tick = 0.0
 	plot._process(0.1)
@@ -143,6 +145,7 @@ func _tooth() -> void:
 	var r := map.region_of(plot.tooth)
 	_check("the tooth lies in an exhibit", r < 0 or not map.is_exhibit(r))
 	_check("the goal does not say where to look", plot.quest_lines()[1][0].contains(" m to the "))
+	_check("the search is shown", (plot.quest_lines()[1][2] as Array).is_empty() and (plot.quest_lines()[0][2] as Array).is_empty())
 	var at := map.cell_center(plot.tooth)
 	_check("the tooth can be picked up from afar", not plot.near_tooth(at + Vector3(20, 0, 0)) and plot.near_tooth(at + Vector3(1, 0, 1)))
 	_check("nights come before the tooth", plot.night_chance() == 0.0)
@@ -257,6 +260,12 @@ func _finale() -> void:
 	_check("the story is not saved", copy.stage == 6 and copy.incidents == plot.incidents and copy.journal.size() == plot.journal.size()
 		and copy.quests.keys() == plot.quests.keys() and copy.flags.has("sea_done") and copy.flags.has("tooth"))
 	copy.free()
+	# A park saved before the story (the showcase park) starts it from nothing.
+	var blank := Plot.new()
+	blank.from_dict({})
+	_check("a save with no story has story progress", blank.stage == 0 and blank.quests.is_empty() and blank.flags.is_empty()
+		and blank.journal.is_empty() and blank.incidents == 0 and blank.tooth == ParkMap.NO_CELL)
+	blank.free()
 	# Building beyond the line is a breach, put right in time it is forgiven.
 	var hut := BuildTool.spawn_building("restroom", wild + Vector2i(6, 0), 0)
 	map.ensure_regions()

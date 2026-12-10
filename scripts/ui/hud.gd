@@ -1170,6 +1170,16 @@ func _fill_goals(body: VBoxContainer) -> void:
 		_text(body, "Story", ACCENT)
 		for line: Array in story:
 			_text(body, "%s %s" % ["[done]" if line[1] else "Now:", line[0]], GOOD if line[1] else WARN)
+			var targets: Array = line[2]
+			if not targets.is_empty():
+				var shows := HBoxContainer.new()
+				body.add_child(shows)
+				for t: Dictionary in targets:
+					var pos: Vector3 = t["pos"]
+					_button(shows, String(t["label"]), func() -> void:
+						if rig.walking():
+							rig.toggle_walk()
+						rig.focus(pos), "Look at where this goal sends you.")
 		var plot := Game.plot
 		if plot.stage == 3 or plot.stage == 7:
 			# The story's choices: the line or the hunt, and after the first day
