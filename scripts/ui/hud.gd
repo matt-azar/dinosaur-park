@@ -803,7 +803,7 @@ func _build_corner_tools(root: Control) -> void:
 	var row := _bar_panel(holder, 2)
 	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_END
 	compass = CompassButton.new()
-	compass.rig = rig
+	compass.tool = build_tool
 	compass.camera = build_tool.camera
 	row.add_child(compass)
 	_map_button = IconButton.new("map", "Map (M)")

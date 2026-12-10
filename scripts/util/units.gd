@@ -5,8 +5,8 @@ class_name Units
 ## The game itself counts in metres: every length the player reads goes
 ## through here on its way to the screen.
 
-const DIST_NAMES := ["Metres", "Yards", "Feet"]
-const HEIGHT_NAMES := ["Metres", "Feet"]
+const DIST_NAMES := ["Meters", "Yards", "Feet"]
+const HEIGHT_NAMES := ["Meters", "Feet"]
 const PER_METRE := [1.0, 1.0936133, 3.2808399]
 const SHORT := ["m", "yd", "ft"]
 

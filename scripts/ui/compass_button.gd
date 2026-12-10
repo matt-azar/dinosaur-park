@@ -2,9 +2,9 @@ class_name CompassButton
 extends Button
 ## The small compass beside the map button (Matt, 2026-12-10): a ring and a
 ## needle whose red end points north on the screen, whatever way the view is
-## turned. A click turns the strategy view to face north.
+## turned. A click picks the Measure tool, and puts it away again.
 
-var rig: CameraRig
+var tool: BuildTool
 var camera: Camera3D
 var _last := -9.0
 
@@ -12,8 +12,8 @@ var _last := -9.0
 func _init() -> void:
 	custom_minimum_size = Vector2(34, 30)
 	focus_mode = Control.FOCUS_NONE
-	tooltip_text = "Compass. The red end points north. Click to face north."
-	pressed.connect(face_north)
+	tooltip_text = "Compass. The red end points north. Click to measure (B)."
+	pressed.connect(open_measure)
 
 
 ## Bearing the view faces, clockwise from north, in radians.
@@ -26,10 +26,10 @@ func heading() -> float:
 	return BuildTool.bearing(f.x, f.z)
 
 
-func face_north() -> void:
-	if rig == null or rig.mode != "orbit":
+func open_measure() -> void:
+	if tool == null:
 		return
-	rig.rotate_by(wrapf(PI - rig._want_yaw, -PI, PI))
+	tool.set_tool("select" if tool.tool == "measure" else "measure")
 
 
 func _process(_delta: float) -> void:
