@@ -1123,6 +1123,9 @@ func _end_of_day() -> void:
 func set_closed(on: bool) -> void:
 	if closed == on:
 		return
+	if not on and plot != null and plot.shut():
+		post(Plot.SHUT_TEXT, "warn")
+		return
 	closed = on
 	if on:
 		post("The park is closed. No new guests are let in, and the day guests are making for the gate. Guests staying at a resort remain.", "warn")

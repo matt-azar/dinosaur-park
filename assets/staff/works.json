@@ -93,7 +93,7 @@
  "told": "The dart is still loaded, boss. I walked the north line at dawn. Nothing new. I do not find that comforting.",
  "key": true,
  "greet": [
-  {"when": "killed once", "say": "Boss. I unloaded that dart this morning. First time in three years the rack is empty. I walked the north line anyway. Old habits."}],
+  {"when": "beaten once", "say": "Boss. I keep the dart loaded still. I walked the north line this morning. The tracks go up into the hills and they do not come back. That is all a track can tell you."}],
  "more": [
   {"when": "tooth !over", "ask": "I found a tooth to go with your tracks.", "say": "Then it is real, boss, and it is one animal. Same ground, same size. I have doubled the fence checks. Darts will not do it. If it comes in, you want the gun on the helicopter. I never thought I would say that about an animal."},
   {"when": "decide", "ask": "Could we kill it?", "say": "With the gun on the helicopter, boss, and three days of nerve. An animal that size does not go down in one. It will come, take its hurt and go, and come again angrier. By the third day one of you is finished. I will stand by if you say hunt. I would rather you built the fence."}],
@@ -297,7 +297,7 @@
   {"when": "chase", "say": "I am at my post, boss, and I will do my work. Do not ask me to be glad of it."},
   {"when": "peace once", "say": "The line is on the chart now, boss. I drew it in ink. North of it I have written one word. His. See that it stays true."},
   {"when": "search", "say": "I fly again at first light, boss. I have nothing to tell you yet. When I do, you will not need to ask."},
-  {"when": "killed once", "say": "It is done, then. I have drawn the blank square in. There is nothing in it now. I thought I would feel safer."}],
+  {"when": "beaten once", "say": "It is not done, boss. Do not let anyone tell you it is done. I have left the square blank. Whatever is in it now has earned that much."}],
  "more": [
   {"when": "tooth !over", "ask": "I found a tooth in the wilds.", "say": "Then you have been in the blank square, boss. Put it back where it lay, if you want my advice. Some things on an island are better left where they are."},
   {"when": "decide", "ask": "Should we hunt it?", "say": "No. I will say it plainly, boss. It is an animal. It broke your fences because it has no other way to tell you. To be angry at a dumb thing for that is madness. Build the fence. Leave it the feeder. I came here to keep animals and people apart, not to settle a score."},

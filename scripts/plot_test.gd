@@ -286,20 +286,35 @@ func _finale() -> void:
 	_check("the second day does not leave him a third", is_equal_approx(plot.moby_health, Titan.MAX_HEALTH / 3.0))
 	plot._on_day(Game.day)
 	_check("the third day does not come", plot.chase_day == 3 and titan.chase == 3 and plot.chase_title() == "The Chase\u2014Third Day")
+	# Brought to nothing he does not die: he tears the headquarters down and runs.
+	var hq: Building = null
+	for b in Game.buildings:
+		if b.type == "park_hq":
+			hq = b
+	if hq == null:
+		hq = BuildTool.spawn_building("park_hq", main.LANDING + Vector2i(20, 6), 0)
 	var money := Game.money
+	_check("the gun kills him on the third day", not titan.take_damage(1.0e9) and titan.mode == Titan.Mode.LAST and titan.health == 0.0 and titan.active())
+	_check("the story ends before he has gone", plot.stage == 4 and plot.flags.has("beaten"))
+	titan.position = hq.center()
+	titan._wreck(hq)
+	var left := false
+	for b in Game.buildings:
+		left = left or b.type == "park_hq"
+	_check("the headquarters still stands", not left and titan.mode == Titan.Mode.LEAVING and plot.journal[-1]["title"] == "The headquarters")
 	titan.take_damage(1.0e9)
-	_check("his death does not end the story", plot.over() and Plot.holds("killed") and plot.quests.get("chase", "") == "done" and Game.money == money + Plot.REWARD)
-	_check("the nights go on after his death", plot.night_chance() == 0.0)
+	titan._vanish()
+	_check("his going does not end the story", plot.over() and Plot.holds("beaten") and plot.quests.get("chase", "") == "done" and Game.money == money and plot.journal[-1]["title"] in ["Into the trees", "The search"])
+	_check("the nights go on after he has gone", plot.night_chance() == 0.0)
 	_check("Rupert has nothing to say about it", StaffStory.greeting("rupert") == "g3")
-	titan._gone()
-	_check("he can come back from the dead", not titan.can_come())
+	_check("he comes again afterwards", not titan.can_come())
 	# The other ending: he walks away on the third day.
 	var other := Plot.new()
 	other.stage = 4
 	other.chase_day = 3
 	Game.plot = other
 	other.moby_left()
-	_check("walking away on the third day does not end it", other.over() and other.flags.has("escaped") and not Plot.holds("killed"))
+	_check("walking away on the third day does not end it", other.over() and other.flags.has("escaped") and not Plot.holds("beaten"))
 	_check("the search that was given up is not written", not other.flags.has("rachel_left"))
 	other.free()
 	# The hunt chosen outright: after the first day Rachel's son is lost, and
@@ -312,6 +327,9 @@ func _finale() -> void:
 	other.quests["chase"] = "open"
 	titan.health = Titan.MAX_HEALTH * 2.0 / 3.0
 	other.moby_left()
+	_check("the park stays open with the boy missing", Game.closed and other.shut())
+	Game.set_closed(false)
+	_check("the player can open the park during the search", Game.closed)
 	_check("the lost boy does not stop The Chase", other.stage == 7 and other.quests.get("rachel", "") == "open" and Plot.holds("lost") and other.journal[-1]["title"] == "Rachel")
 	other._on_day(Game.day)
 	_check("he comes while the owner decides", other.chase_day == 1 and not titan.active())
@@ -326,6 +344,7 @@ func _finale() -> void:
 	other._slow = 1
 	other._tick = 0.0
 	other._process(0.1)
+	_check("the park stays closed after peace", not Game.closed and not other.shut())
 	_check("the line after turning back is no peace", other.stage == 6 and Plot.holds("search") and other.quests.get("chase", "") == "done" and not other.flags.has("gave_up"))
 	_check("Starbuck says the boy is found, or lost", StaffStory.greeting("starbuck") in ["g2", "g3"])
 	# Turned back and then hunting after all: the search is given up, the second day comes.

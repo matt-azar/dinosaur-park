@@ -421,7 +421,7 @@ func _closing(out: Array[Dictionary]) -> void:
 		_add(out, "close:park", "park", 3, 9.5, "Close the park",
 			"%s is loose with %d guests in the park. Close it: nobody else is let in and the day guests make for the gate, out of harm's way. It costs the rest of today's tickets, and those sent home early think a little less of the park." % [danger.display_name, Game.day_visitors()],
 			{"do": "close", "label": "Close the park"}, _show(danger.cell(), [], "park"))
-	elif Game.closed and not any_loose:
+	elif Game.closed and not any_loose and not (Game.plot != null and Game.plot.shut()):
 		_add(out, "open:park", "park", 2, 9.0, "Reopen the park",
 			"The park is closed and every animal is behind a fence. Each hour closed is tickets not sold.",
 			{"do": "open", "label": "Reopen the park"}, _show(ParkMap.NO_CELL, [], "park"))

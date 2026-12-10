@@ -1033,7 +1033,9 @@ func _fill_park(body: VBoxContainer) -> void:
 		var state := _label(gate, "The park is closed" if Game.closed else "The park is open")
 		state.modulate = WARN if Game.closed else GOOD
 		state.custom_minimum_size = Vector2(190, 0)
-		if Game.closed:
+		if Game.closed and Game.plot != null and Game.plot.shut():
+			_text(body, Plot.SHUT_TEXT, WARN)
+		elif Game.closed:
 			_button(gate, "Reopen the park", func() -> void:
 				Game.set_closed(false)
 				_fill_window(), "Let guests in again.")

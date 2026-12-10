@@ -45,7 +45,9 @@ extends Node3D
 ##     two days he turns away at two thirds and one third of his health
 ##     (`Titan.summon_chase`), on the third he makes for the headquarters and
 ##     stays twice as long.
-##   5 over: shot down on the third day (`moby_killed`, the reward), or he
+##   5 over: brought to nothing on the third day he does not die: he tears
+##     the headquarters down and runs for the wilds (`flags.beaten`), and
+##     whether he lives is never said. Or he
 ##     walked away alive (`flags.escaped`). Either way he never comes again.
 ## Conditions the staff's lines go by: `holds`.
 
@@ -58,10 +60,10 @@ const CHANCE_STEP := 0.11       # more with every incident
 const CHANCE_MOST := 0.8
 const QUIET := 0.5              # of that chance after a day on which nothing new was built
 const WILD_SHARE := 0.25        # of the island's land the wild side of the line must be
-const REWARD := 50000           # for bringing it down
 const STRANGER := "elijah"      # the ragged man at the gate (assets/staff/story.json)
 const STRANGER_DAY := 2         # the first day he stands there
 const STRANGER_REACH := 2.6     # metres from which the owner speaks to him
+const SHUT_TEXT := "The park stays closed while Rachel's son is missing. It opens again when the fence and the peace offering stand, or when The Chase is over."
 const WITNESSES: Array[String] = ["silas:z", "horatio:z"]
 
 const QUEST_TITLES := {
@@ -148,8 +150,8 @@ static func holds(word: String) -> bool:
 			return p.stage == 6
 		"over":
 			return p.stage == 5
-		"killed":
-			return p.stage == 5 and not p.flags.has("escaped")
+		"beaten":
+			return p.stage == 5 and p.flags.has("beaten")
 	return false
 
 
@@ -470,7 +472,7 @@ func _on_day(_day: int) -> void:
 		write("Day one", "The investors paid for an office and a gate. The rest is up to me. I mean to write down what happens on this island, and what the people who work here tell me.")
 	if _epilogue:
 		_epilogue = false
-		write("A quiet night", "The first quiet night. Nothing in Rupert's log. Every animal was at its fence this morning. I kept the tooth. It is on my desk at headquarters.")
+		write("A quiet night", "The first quiet night. Nothing in Rupert's log. Every animal was at its fence this morning. I kept the tooth. " + ("I found it in what is left of my office." if flags.has("beaten") else "It is on my desk at headquarters."))
 	# He minds the park growing: a day with nothing new built is a quieter night.
 	var now := Game.buildings.size() + Game.map.all_fence_edges().size()
 	grew = now > built
@@ -693,6 +695,7 @@ func _rachel() -> void:
 	if flags.has("rachel"):
 		return
 	flags["rachel"] = true
+	_shut()
 	if flags.has("final"):
 		flags["gave_up"] = true
 		write("Rachel", "A boy of nine ran from the gate when Moby came, out through a gap in the fence and into the wilds. His mother is Rachel. She came to my office and asked for the helicopter. I had a line once that I could have gone back to. I broke it. He is coming again in the morning whatever I do, and the helicopter is all that stands between him and the park. I told her no.")
@@ -706,6 +709,7 @@ func _rachel() -> void:
 
 func _make_peace() -> void:
 	stage = 6
+	_reopen()
 	flags.erase("breach")
 	quests["choice"] = "done"
 	if quests.has("rachel"):
@@ -791,8 +795,18 @@ func moby_left() -> void:
 	elif chase_day == 2:
 		write("Second night", "Twice now he has had enough and left on his own feet. He is bleeding from a dozen places, and he limps. Half my fences are down. Odette asked me tonight which of us I thought was chasing the other. I had no answer." if hurt
 			else "He came and went again as he pleased. Odette asked me tonight which of us I thought was chasing the other. I had no answer.")
+	elif flags.has("beaten"):
+		stage = 5
+		_reopen()
+		_epilogue = true
+		for id: String in quests:
+			quests[id] = "done"
+		Game.post("Moby has gone back into the wilds. Nobody knows whether he lives.", "warn")
+		write("Into the trees", "He is gone into the wilds with three days of wounds on him. Starbuck followed the blood as far as the north ridge and lost it on the rock. There is no body. Rupert has heard nothing since. Silas says an animal hurt like that goes somewhere quiet to die. Starbuck says this one would not give us even that. I am building the headquarters again. Not where it was.")
+		_after_rachel()
 	else:
 		stage = 5
+		_reopen()
 		flags["escaped"] = true
 		_epilogue = true
 		quests["chase"] = "done"
@@ -801,18 +815,37 @@ func moby_left() -> void:
 		_after_rachel()
 
 
-## He was shot down. Once the story has begun, that is the end of it.
-func moby_killed() -> void:
-	if not active() or stage < 1 or stage == 5:
+## The third day's gun has brought him to nothing: he does not fall (Matt,
+## 2026-12-10), he goes for the headquarters (`Titan.Mode.LAST`).
+func moby_beaten() -> void:
+	if stage == 4:
+		flags["beaten"] = true
+
+
+func hq_wrecked() -> void:
+	if stage != 4:
 		return
-	stage = 5
-	_epilogue = true
-	for id: String in quests:
-		quests[id] = "done"
-	Game.earn(REWARD, "Rewards")
-	Game.post("Moby is dead, and the nights are quiet again. The investors have sent $%s." % Hud.thousands(REWARD), "good")
-	_after_rachel.call_deferred()
-	write("Signal ceased", "Moby is dead. It took everything the gun had. He lies where he fell, white as the tooth. He was here before any of us, and he only ever wanted us to stop. Rupert logged the time and wrote, signal ceased. I do not feel like a man who has won anything. But the nights are quiet.")
+	write("The headquarters", "He had nothing left. I saw it from the helicopter. The gun had found him a hundred times and he was down on one knee in the road. Then he got up. He never looked at the helicopter again. He went straight through the fences to my headquarters and took it apart, roof to footings, the way a man tears up a letter. Then he ran for the trees.")
+
+
+## The park is closed from the night the boy goes missing until the line
+## and the offering stand or The Chase is over (Matt, 2026-12-10). The
+## player cannot open it meanwhile (`Game.set_closed`).
+func shut() -> bool:
+	return active() and flags.has("rachel") and (stage == 4 or stage == 7 or stage == 3)
+
+
+func _shut() -> void:
+	if not Game.closed:
+		flags["shut"] = true    # closed by the story: opened again by it
+		Game.set_closed(true)
+	Game.post(SHUT_TEXT, "alert")
+
+
+func _reopen() -> void:
+	if flags.has("shut"):
+		flags.erase("shut")
+		Game.set_closed(false)
 
 
 ## What the hunt cost: the search that was never flown.
@@ -884,7 +917,7 @@ func _quest_text(id: String) -> String:
 			if done:
 				if stage == 6:
 					return "You turned back after the first day."
-				return "He walked away alive." if flags.has("escaped") else "Moby is dead."
+				return "He walked away unbeaten." if flags.has("escaped") else "He tore down the headquarters and ran for the wilds. Nobody has seen him since."
 			if stage == 7 or (stage == 3 and flags.has("turned")):
 				return "Moby is keeping to the wilds, wounded."
 			if chase_day < 1:
@@ -907,6 +940,9 @@ func _process(delta: float) -> void:
 		return
 	_tick = 1.0
 	_show_stranger()
+	if shut() and not Game.closed:
+		flags["shut"] = true
+		Game.set_closed(true)
 	_slow += 1
 	if _slow % 2 == 0:
 		if (stage == 3 or stage == 7) and bool(line_status()["feeder"]):

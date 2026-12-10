@@ -7671,7 +7671,7 @@
   },
   "st_horatio_g1": {
    "group": "c_horatio",
-   "text": "I heard, boss. The whole island heard. I went up the light and wrote it in the old log. Large seal, deceased. Then I crossed out seal.",
+   "text": "I heard, boss. The whole island heard. I went up the light and looked north until dark. Nothing white on the rocks, and nothing in the water. In the old log I wrote, not seen. I did not write gone.",
    "voices": [
     "c_horatio"
    ]
@@ -9400,7 +9400,7 @@
   },
   "st_rupert_g3": {
    "group": "c_rupert",
-   "text": "It is in the log, boss. The last entry on the matter. Time, bearing, and the words, signal ceased. I underlined it twice. Then I unlocked the front door.",
+   "text": "It is in the log, boss. Time, bearing, and then nothing. I have not written signal ceased. I have left the line open. I listen for him every night, and I could not tell you what I hope to hear.",
    "voices": [
     "c_rupert"
    ]
@@ -9561,7 +9561,7 @@
   },
   "st_silas_g1": {
    "group": "c_silas",
-   "text": "Boss. I unloaded that dart this morning. First time in three years the rack is empty. I walked the north line anyway. Old habits.",
+   "text": "Boss. I keep the dart loaded still. I walked the north line this morning. The tracks go up into the hills and they do not come back. That is all a track can tell you.",
    "voices": [
     "c_silas"
    ]
@@ -9666,7 +9666,7 @@
   },
   "st_starbuck_g4": {
    "group": "c_starbuck",
-   "text": "It is done, then. I have drawn the blank square in. There is nothing in it now. I thought I would feel safer.",
+   "text": "It is not done, boss. Do not let anyone tell you it is done. I have left the square blank. Whatever is in it now has earned that much.",
    "voices": [
     "c_starbuck"
    ]

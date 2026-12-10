@@ -66,7 +66,7 @@
  "greet": [
   {"when": "sea_done once", "say": "Boss. Come to the window a moment. Listen. That is surf. I have not heard surf from a desk in eleven years. I am not a man for speeches. Thank you. That is the whole message."},
   {"when": "hunt", "say": "It is coming, boss. I can hear it without the set. Why are you standing at my desk? Go. Go!"},
-  {"when": "killed once", "say": "It is in the log, boss. The last entry on the matter. Time, bearing, and the words, signal ceased. I underlined it twice. Then I unlocked the front door."},
+  {"when": "beaten once", "say": "It is in the log, boss. Time, bearing, and then nothing. I have not written signal ceased. I have left the line open. I listen for him every night, and I could not tell you what I hope to hear."},
   {"when": "peace once", "say": "Nothing in the log but surf, boss. Last night it called once, a long way off, and nothing answered, because nothing needed to. I wrote, all well. I have waited three years to write that."},
   {"when": "sea_done", "say": "Good evening, boss. The tide is on the turn. I can tell you that without looking now. I am still grateful. I expect I always will be."}],
  "more": [

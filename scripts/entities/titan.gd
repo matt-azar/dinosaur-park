@@ -14,7 +14,7 @@ extends Node3D
 ## straight lines over everything, so it needs no pathfinding. Not saved: a
 ## park loaded in the middle of a visit finds it gone (the damage stays).
 
-enum Mode { AWAY, RAGE, LEAVING, DYING }
+enum Mode { AWAY, RAGE, LEAVING, DYING, LAST }  # LAST: beaten on the third day of The Chase, he makes for the headquarters
 
 const NAME := "Moby"
 const CHANCE := 0.001          # that it comes, per game day
@@ -269,7 +269,13 @@ func _process(delta: float) -> void:
 	_roar_t -= dt
 	if _roar_t <= 0.0 and mode == Mode.RAGE:
 		_roar()
-	if _flat(_goal) < FOOT:
+	if mode == Mode.LAST:
+		var hq := _headquarters()
+		if hq == null or _flat(hq.center()) < FOOT + 2.0:
+			_wreck(hq)
+		else:
+			_goal = hq.center()
+	elif _flat(_goal) < FOOT:
 		if mode == Mode.LEAVING:
 			_vanish()
 		else:
@@ -286,7 +292,7 @@ func _walk(dt: float) -> void:
 	var turn := clampf(off, -TURN * dt, TURN * dt)
 	_heading += turn
 	# It slows to turn and eases off on the way home.
-	var top := (RUN * 0.75 if mode == Mode.LEAVING else RUN) * clampf(1.2 - absf(off), 0.25, 1.0)
+	var top := (RUN * 0.75 if mode == Mode.LEAVING and not (chase == 3 and health <= 0.0) else RUN) * clampf(1.2 - absf(off), 0.25, 1.0)
 	if _half:
 		top *= 0.8          # hurt, it slows
 	_speed = move_toward(_speed, top, 9.0 * dt)
@@ -502,7 +508,7 @@ func ray_hit(from: Vector3, dir: Vector3, reach: float, slack := 0.0) -> float:
 
 ## Only the helicopter's gun calls this. Returns true when this killed it.
 func take_damage(amount: float, _attacker: Variant = null) -> bool:
-	if mode == Mode.AWAY or mode == Mode.DYING:
+	if mode == Mode.AWAY or mode == Mode.DYING or mode == Mode.LAST or (chase == 3 and health <= 0.0):
 		return false
 	health -= amount
 	if _flinch <= 0.0:
@@ -524,6 +530,22 @@ func take_damage(amount: float, _attacker: Variant = null) -> bool:
 	if health > 0.0:
 		return false
 	health = 0.0
+	if chase == 3:
+		# The end of The Chase (Matt, 2026-12-10): he does not die. With
+		# nothing left he goes straight for the headquarters, destroys it and
+		# runs back into the wilds. Nothing hurts him any more.
+		mode = Mode.LAST
+		_kind = ""
+		_prey = null
+		_half = false
+		var hq := _headquarters()
+		_goal = hq.center() if hq != null else origin
+		_roar()
+		Achievements.unlock(Achievements.SECRET)
+		Game.post("%s should be dead. He is on his feet and making for the headquarters." % NAME, "alert")
+		if Game.plot != null:
+			Game.plot.moby_beaten()
+		return false
 	mode = Mode.DYING
 	_lie = LIE
 	_speed = 0.0
@@ -536,11 +558,39 @@ func take_damage(amount: float, _attacker: Variant = null) -> bool:
 		for k in 5:
 			Game.fx.dust(position + Vector3(_rng.randf_range(-4, 4), 0.3, _rng.randf_range(-4, 4)), 5.0)
 	Achievements.unlock(Achievements.SECRET)
-	var story := Game.plot != null and Game.plot.active() and Game.plot.stage >= 1 and Game.plot.stage != 5
-	Game.post("%s is down, shot from the helicopter. %s%s" % [NAME, summary(), "" if story else " The island's stories say it never stays dead."], "good")
-	if Game.plot != null:
-		Game.plot.moby_killed()
+	Game.post("%s is down, shot from the helicopter. %s The island's stories say it never stays dead." % [NAME, summary()], "good")
 	return true
+
+
+func _headquarters() -> Building:
+	for b in Game.buildings:
+		if b.type == "park_hq":
+			return b
+	return null
+
+
+## The last thing he does: the headquarters is torn down (nothing is left of
+## it, and it is free to build again), and he runs for the wilds.
+func _wreck(hq: Building) -> void:
+	mode = Mode.LEAVING
+	_goal = origin
+	_roar()
+	if hq == null:
+		return
+	var at := hq.center()
+	if Game.player != null and Game.player.inside != null and Game.player.busy == "inside":
+		Game.player.leave_building()
+	Game.map.remove_building(hq)
+	Game.buildings.erase(hq)
+	if Game.selected == hq:
+		Game.select(null)
+	hq.queue_free()
+	if Game.fx != null:
+		for k in 10:
+			Game.fx.dust(at + Vector3(_rng.randf_range(-6, 6), _rng.randf_range(0.3, 4.0), _rng.randf_range(-6, 6)), 6.0)
+	Game.post("%s has torn the Park Headquarters down and is running for the wilds." % NAME, "alert")
+	if Game.plot != null:
+		Game.plot.hq_wrecked()
 
 
 func _gone() -> void:

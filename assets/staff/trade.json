@@ -220,7 +220,7 @@
  "told": "I went up the light on Sunday, boss, and looked along the north shore a good while. Nothing. I wound the clock and came down.",
  "key": true,
  "greet": [
-  {"when": "killed once", "say": "I heard, boss. The whole island heard. I went up the light and wrote it in the old log. Large seal, deceased. Then I crossed out seal."}],
+  {"when": "beaten once", "say": "I heard, boss. The whole island heard. I went up the light and looked north until dark. Nothing white on the rocks, and nothing in the water. In the old log I wrote, not seen. I did not write gone."}],
  "more": [
   {"when": "tooth !over", "ask": "Did your large seal have teeth like this?", "say": "Let me see. Ah. No seal ever carried that, boss. I shall go up the light tonight and correct the log. Thirty years late, but a keeper corrects his log."}],
  "journal": "Horatio kept the lighthouse on the north point for thirty-one years, before any of us came. One winter night under a full moon he saw something walking the north shore. Pale as the foam, and taller than his front door is wide. He logged it as a large seal. He has never believed his own handwriting."},
