@@ -75,6 +75,17 @@ SPECS = {
     "dome_entrance": (1.9, 0, 3.8, 1300),
     "balloon_kiosk": (1.7, 0, 1.7, 900),
     "security_post": (3.8, 0, 3.8, 1600),
+    # Giant trees (2026-12-10): the height sets the size, crowns begin about 9 m up.
+    "giant_a": (8.0, 16.0, 8.0, 420),
+    "giant_b": (6.5, 19.0, 6.5, 420),
+    # Decorations (2026-12-10). Not for clean.py: it would take the plants for growth.
+    "garden": (3.8, 0, 3.8, 1500),
+    "flower_garden": (5.8, 0, 5.8, 1600),
+    "topiary": (3.8, 0, 3.8, 1500),
+    "statue": (3.8, 0, 3.8, 1500),
+    "gazebo": (3.8, 0, 3.8, 1600),
+    "fossil_display": (3.8, 0, 1.9, 1200),
+    "egg_sculpture": (1.8, 0, 1.8, 700),
 }
 PROPS = [
     "bench",
@@ -100,6 +111,11 @@ TURNS = {"bench": 2}
 # still meets the budget in SPECS (Matt, 2026-12-09: the Resort Hotel at the
 # highest detail, without costing the laptop anything at a distance).
 DETAIL = {"resort": (30000, 2048)}
+# The decorations of 2026-12-10 are all leaves, petals and twigs: thousands of
+# small parts that the usual route cannot reduce (the statue stayed at 31,000
+# triangles). The same new layout brings them to a building's usual size.
+DETAIL.update({"garden": (6000, 1024), "flower_garden": (5000, 1024), "topiary": (4500, 1024),
+    "statue": (4500, 1024), "gazebo": (6000, 1024), "fossil_display": (4000, 1024), "egg_sculpture": (2400, 768)})
 
 
 def rotation(angle):

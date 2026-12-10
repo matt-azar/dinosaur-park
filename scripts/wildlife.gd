@@ -998,11 +998,16 @@ func browse(c: Vector2i) -> float:
 	return minf(1.0, (e as Vector2).x + (_leaf_clock() - (e as Vector2).y) / (BROWSE_DAYS * Game.DAY_LENGTH))
 
 
+## `want` and the answer are in ordinary trees' worth of leaves. A giant tree
+## carries `GIANT_LEAVES` times as much.
+const GIANT_LEAVES := 5.0
+
 func take_browse(c: Vector2i, want: float) -> float:
 	var have := browse(c)
-	var got := minf(have, want)
+	var k := GIANT_LEAVES if Game.map.is_giant(c) else 1.0
+	var got := minf(have * k, want)
 	if got > 0.0:
-		_browse[c] = Vector2(have - got, _leaf_clock())
+		_browse[c] = Vector2(have - got / k, _leaf_clock())
 	return got
 
 

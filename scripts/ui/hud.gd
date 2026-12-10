@@ -516,6 +516,7 @@ func _make_categories() -> Array:
 			["Dig Pond", "pond", "", Game.COST_TERRAIN, "Hold the right button to dig below the water line. Every enclosure needs water for its dinosaurs to drink."],
 			["Causeway", "causeway", "", Game.COST_CAUSEWAY, "Right-drag a straight line across water to raise a strip of land over it: a land bridge anything can use, dinosaurs included."],
 			["Trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for herbivores. The mouse wheel sets how many are planted at once."],
+			["Giant Trees", "tree", "giant", Game.COST_GIANT_TREE, "Towering conifers whose leaves only a grown Brachiosaurus can reach. It feeds from them before any feeder. Guests on the ground see under the crowns."],
 			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, R the shape."]]],
 		["Paths", [
 			["Path", "path", "", Game.COST_PATH, "Guests walk only on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells. Dragged across water it builds a footbridge, which dinosaurs can't use. Dragged across a road it builds a footbridge over the traffic."],
@@ -560,6 +561,7 @@ func _reserve_categories() -> Array:
 			["Flatten", "flatten", "", 0, "Hold the right button to level the ground to where you first clicked."],
 			["Dig Pond", "pond", "", 0, "Hold the right button to dig below the water line. Animals need water within reach."],
 			["Trees", "tree", "", 0, "Cover for the animals, and food for the browsers. The mouse wheel sets how many are planted at once."],
+			["Giant Trees", "tree", "giant", 0, "Towering conifers whose leaves only a grown Brachiosaurus can reach."],
 			["Rocks", "rock", "", 0, "Boulders, slabs, standing stones, outcrops and crags, on land or in water. The mouse wheel sets the size, R the shape."]]],
 		["Herbivores", plants],
 		["Carnivores", hunters],
@@ -1700,7 +1702,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				if g.home == b:
 					_text(body, "  %s: %s (mowed %d, gardens tended %d)" % [g.display_name, g.status, g.mowed, g.tended], DIM)
 			for o in Game.buildings:
-				if o.data.get("kind", "") == "decor" and Vector2(o.origin - b.origin).length() <= Gardener.WORK_RADIUS:
+				if o.data.get("tend", false) and Vector2(o.origin - b.origin).length() <= Gardener.WORK_RADIUS:
 					var care := grounds.care(o)
 					_text(body, "  %s: %s" % [o.display_name(), "well kept" if care > 0.5 else ("needs tending" if care > 0.0 else "neglected")], GOOD if care > 0.5 else WARN)
 		"guest_services":

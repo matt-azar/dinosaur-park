@@ -51,6 +51,14 @@ DINO = ("Single isolated 3D game asset reference render of {subject}. Three-quar
  "Art style: a scientifically careful life reconstruction, stylised realism with hand-painted scaly hide like an early-2000s console game, "
  "chunky readable shapes, matte dry skin, soft even overcast lighting.")
 DINOS = {'deinosuchus', 'ankylosaurus'}
+# The giant trees (Matt, 2026-12-10: trees only the Brachiosaurus can reach): seen from the
+# side, the whole height in frame, a clean silhouette for foliage.py to slice into layers.
+TREE = ("Single isolated 3D game asset reference render of {subject}. Seen straight from the side with the camera at half the tree's height, "
+ "the whole tree from the base of the trunk to the very top in frame with margin, centred, perfectly upright, on a plain flat light-grey studio "
+ "background, no ground, no grass, no rocks, no other plants, no people, no animals, no lettering, no cast shadow. "
+ "Art style: stylised realism with hand-painted textures like an early-2000s console game, chunky readable shapes with a clean silhouette, "
+ "dense opaque clumps of foliage, healthy, soft even overcast lighting.")
+TREES = {'giant_a', 'giant_b'}
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
@@ -81,7 +89,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (TREE if name in TREES else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))

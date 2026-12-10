@@ -355,6 +355,8 @@ func showing() -> float:
 	var f: float = SHOW.get(state, 1.0)
 	if state == State.EAT and is_carnivore():
 		f = 1.5
+	elif state == State.EAT and _food_kind == "browse" and Game.map.is_giant(_browse_tree):
+		f = GIANT_SHOW   # head up in the crown of a giant tree
 	if comfort < UNHAPPY:
 		f *= UNHAPPY_SHOW
 	return f
@@ -420,6 +422,25 @@ func _in_water() -> bool:
 ## Swimmers: only species with `"aquatic"`.
 func swims() -> bool:
 	return water_habitat.swims
+
+
+## Whether its head comes up to the crowns of the giant trees (ParkMap
+## "Giant trees"): of the roster only a Brachiosaurus past about half grown.
+func reaches_giants() -> bool:
+	return not is_carnivore() and model != null and model.head_height() >= ParkMap.GIANT_REACH
+
+
+## Guests' gain from an animal feeding in a giant's crown, and how much faster
+## than from an ordinary tree its leaves fill it (a feeder is 1.5).
+const GIANT_SHOW := 1.45
+const GIANT_BITE := 1.8
+
+
+## A giant tree of its exhibit within `radius` cells, for an animal that reaches them.
+func _nearest_giant(r: int, radius: int) -> Vector2i:
+	if not reaches_giants():
+		return ParkMap.NO_CELL
+	return _nearest_tree(r, radius, true)
 
 
 ## The deepest water it will walk into, metres: up to its chin.
@@ -566,7 +587,9 @@ func _process(delta: float) -> void:
 			if _food_kind == "browse":
 				attention = DinoModel.Attention.BROWSE
 	if adt > 0.0:
-		model.animate(adt, speed_f, state == State.EAT or state == State.DRINK, look_yaw, state == State.DOZE, attention)
+		# Feeding in a giant tree's crown the head stays up where the leaves are.
+		var head_up := state == State.EAT and _food_kind == "browse" and Game.map.is_giant(_browse_tree)
+		model.animate(adt, speed_f, (state == State.EAT and not head_up) or state == State.DRINK, look_yaw, state == State.DOZE, attention)
 	_fx_t -= dt
 	if _fx_t <= 0.0 and Game.fx != null:
 		_fx_t = 0.18
@@ -962,6 +985,9 @@ func _go_eat(prefer_browse := false) -> bool:
 				return true
 	if prefer_browse and _go_browse(my_r):
 		return true
+	# A giant tree in reach is what a Brachiosaurus would rather eat from.
+	if _nearest_giant(my_r, 16) != ParkMap.NO_CELL and _go_browse(my_r):
+		return true
 	var best_b: Building = null
 	var best_c := Vector2i.ZERO
 	var best_d := INF
@@ -1071,7 +1097,9 @@ func _wild_eat(r: int) -> bool:
 
 
 func _go_browse(r: int) -> bool:
-	var tree_c := _nearest_tree(r, 10)
+	var tree_c := _nearest_giant(r, 24 if Game.reserve else 16)
+	if tree_c == ParkMap.NO_CELL:
+		tree_c = _nearest_tree(r, 10)
 	if tree_c == ParkMap.NO_CELL and Game.reserve and hunger > 0.5:
 		tree_c = _nearest_tree(r, 24)
 	if tree_c == ParkMap.NO_CELL:
@@ -1260,15 +1288,23 @@ func _valid_prey(t) -> bool:
 	return Game.map.region_of(Game.map.world_to_cell(t.position)) == Game.map.region_of(cell())
 
 
-func _nearest_tree(r: int, radius: int) -> Vector2i:
+## The nearest tree of exhibit `r` it can feed from: giants only for those
+## that reach them (`giants`: only giants).
+func _nearest_tree(r: int, radius: int, giants := false) -> Vector2i:
 	var map := Game.map
 	var my := cell()
 	var best := ParkMap.NO_CELL
 	var best_d := 1 << 30
+	var tall := reaches_giants()
 	for dz in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var c := my + Vector2i(dx, dz)
-			if not map.in_bounds(c) or map.tree[map.idx_v(c)] == 0 or map.region_of(c) != r:
+			if not map.in_bounds(c):
+				continue
+			var kind := map.tree[map.idx_v(c)]
+			if kind == 0 or map.region_of(c) != r:
+				continue
+			if (kind == ParkMap.TREE_GIANT and not tall) or (giants and kind != ParkMap.TREE_GIANT):
 				continue
 			if Game.reserve and Game.wildlife.browse(c) < 0.25:
 				continue   # stripped: its leaves grow back in a few days
@@ -1427,7 +1463,7 @@ func _act(dt: float) -> void:
 						if not _strip(_browse_tree, dt):
 							return
 					else:
-						hunger -= bite * 0.8
+						hunger -= bite * (GIANT_BITE if map.is_giant(_browse_tree) else 0.8)
 				"graze":
 					if not _crop(cell(), dt):
 						return

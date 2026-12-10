@@ -631,7 +631,7 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = []) -
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		if tree[i] == 1:
+		if tree[i] != 0:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
@@ -811,7 +811,7 @@ func _add_overpass(strips: Array) -> void:
 			if rock[i] != 0:
 				rock[i] = 0
 				_tree_changed(c)
-			if tree[i] == 1:
+			if tree[i] != 0:
 				tree[i] = 0
 				_tree_changed(c)
 				trees_removed = true
@@ -1676,7 +1676,7 @@ func add_roads(cells: Array[Vector2i]) -> void:
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		if tree[i] == 1:
+		if tree[i] != 0:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
@@ -1932,7 +1932,7 @@ func add_paths(cells: Array[Vector2i]) -> void:
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		if tree[i] == 1:
+		if tree[i] != 0:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
@@ -2101,7 +2101,7 @@ func add_tracks(cells: Array[Vector2i], mid := true) -> void:
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		if tree[i] == 1:
+		if tree[i] != 0:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
@@ -2257,8 +2257,36 @@ func tour_route(start: Vector2i) -> Array[Vector2i]:
 	return out
 
 
-func can_place_tree(c: Vector2i) -> bool:
-	return is_walkable(c) and path[idx_v(c)] == 0 and track[idx_v(c)] == 0 and road[idx_v(c)] == 0 and tree[idx_v(c)] == 0 and rock[idx_v(c)] == 0
+## Giant trees (Matt, 2026-12-10: taller trees only the Brachiosaurus can
+## reach). `tree` holds TREE or TREE_GIANT on a cell. A giant's crown begins
+## about `GIANT_CROWN` metres up, so only an animal whose head comes to
+## `GIANT_REACH` feeds from one (`Dinosaur.reaches_giants`), and no two stand
+## within `GIANT_GAP` cells of each other: their crowns are 8 m across.
+const TREE := 1
+const TREE_GIANT := 2
+const GIANT_CROWN := 9.0
+const GIANT_REACH := 7.0
+const GIANT_GAP := 2
+const GIANT_TOP := 17.0
+
+
+func can_place_tree(c: Vector2i, kind := TREE) -> bool:
+	if not (is_walkable(c) and path[idx_v(c)] == 0 and track[idx_v(c)] == 0 and road[idx_v(c)] == 0 and tree[idx_v(c)] == 0 and rock[idx_v(c)] == 0):
+		return false
+	return kind != TREE_GIANT or not giant_near(c, GIANT_GAP)
+
+
+func is_giant(c: Vector2i) -> bool:
+	return in_bounds(c) and tree[idx_v(c)] == TREE_GIANT
+
+
+## Whether a giant tree stands within `r` cells of `c` (the cell itself too).
+func giant_near(c: Vector2i, r: int) -> bool:
+	for z in range(maxi(0, c.y - r), mini(n, c.y + r + 1)):
+		for x in range(maxi(0, c.x - r), mini(n, c.x + r + 1)):
+			if tree[z * n + x] == TREE_GIANT:
+				return true
+	return false
 
 
 ## Rocks go on open ground or in water, one to a cell.
@@ -2283,10 +2311,10 @@ func remove_rock(c: Vector2i) -> void:
 		_tree_changed(c)
 
 
-func add_tree(c: Vector2i, notify := true) -> bool:
-	if not can_place_tree(c):
+func add_tree(c: Vector2i, notify := true, kind := TREE) -> bool:
+	if not can_place_tree(c, kind):
 		return false
-	tree[idx_v(c)] = 1
+	tree[idx_v(c)] = kind
 	_tree_changed(c)
 	_surface_dirty(c.x, c.y)
 	if notify:
@@ -2295,7 +2323,7 @@ func add_tree(c: Vector2i, notify := true) -> bool:
 
 
 func remove_tree(c: Vector2i) -> void:
-	if in_bounds(c) and tree[idx_v(c)] == 1:
+	if in_bounds(c) and tree[idx_v(c)] != 0:
 		tree[idx_v(c)] = 0
 		_tree_changed(c)
 		_surface_dirty(c.x, c.y)
@@ -2353,7 +2381,9 @@ func sight(eye: Vector3, target: Vector3) -> float:
 		if ground > line_y + 0.4:
 			s = 0.0
 			break
-		if tree[cz * n + cx] != 0 and line_y < ground + SIGHT_TREE_TOP:
+		var tr := tree[cz * n + cx]
+		# A giant's trunk is bare: only its crown, high up, is in the way.
+		if tr != 0 and (line_y < ground + SIGHT_TREE_TOP if tr == TREE else (line_y > ground + GIANT_CROWN - 1.0 and line_y < ground + GIANT_TOP)):
 			s *= SIGHT_TREE
 			if s < SIGHT_MIN:
 				s = 0.0
@@ -2371,7 +2401,7 @@ func tree_fraction(c: Vector2i, r: int) -> float:
 			var i := z * n + x
 			if water[i] == 0:
 				land += 1
-				trees += tree[i]
+				trees += 1 if tree[i] != 0 else 0
 	return float(trees) / maxf(1.0, land)
 
 
@@ -2424,7 +2454,7 @@ func place_building(b: Building) -> void:
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		if tree[i] == 1:
+		if tree[i] != 0:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
@@ -2735,7 +2765,7 @@ func _on_heights_changed(rect: Rect2i) -> void:
 				track_mid[i] = 0
 				if road[i] == 1:
 					drowned.append(c)
-				if tree[i] == 1:
+				if tree[i] != 0:
 					tree[i] = 0
 					_tree_changed(c)
 					trees_removed = true
@@ -2769,7 +2799,7 @@ func _cell_surface(x: int, z: int) -> int:
 		return Terrain.SURFACE_TRACK
 	if bld[i] != null:
 		return Terrain.SURFACE_HOLE if (bld[i] as Building).opens_ground(Vector2i(x, z)) else Terrain.SURFACE_WORN
-	if tree[i] == 1 and water[i] == 0:
+	if tree[i] != 0 and water[i] == 0:
 		return Terrain.SURFACE_TREES
 	return Terrain.SURFACE_NONE
 

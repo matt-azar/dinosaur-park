@@ -100,6 +100,8 @@ extends Node3D
 ##   --achievetest       with --demo: achievements are earned from the park, once, kept in their own file; the secret
 ##   --talk[=I,J...]     with --interior=TYPE: in conversation with the person at the desk, those choices asked
 ##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
+##   --scenerytest       with --demo: giant trees only a Brachiosaurus feeds from, the decorations and what guests make of them
+##   --giants            with --demo: giant trees round a hungry Brachiosaurus, prints the cell
 ##   --parktest          with --demo --speed=4: closing and reopening the park, the day-by-day history, newly hatched animals
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
 ##   --starttest         a new park (no --demo): Dave and Paula from the first day, the steps to opening, the entrance refused until then
@@ -1007,7 +1009,7 @@ func _show_interior(what: String) -> void:
 ## finds someone to talk to who answers by name, the same person next visit,
 ## and goes out again by the door to where he came in.
 func _interior_test() -> void:
-	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "viewing_platform", "viewing_tower", "viewing_dome",
+	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "viewing_platform", "viewing_tower", "viewing_dome",
 			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder",
 			"tour_station", "helipad", "balloon_field"]
 	var pl := Game.player
@@ -1710,7 +1712,7 @@ func _grass_test() -> void:
 			g.cut_at[b] = at - 0.9 * Grounds.GROW_DAYS
 		var garden: Building = null
 		for b in Game.buildings:
-			if b.data.get("kind", "") == "decor":
+			if b.data.get("tend", false):
 				garden = b
 				g.tended_at[b.origin] = at - Grounds.CARE_DAYS
 		# One block cut now, to watch it grow back.
@@ -2082,6 +2084,11 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("parktest"):
 		add_child(ParkTest.new(self))
+	# Giant trees and decorations (scripts/scenery_test.gd).
+	if _args.has("scenerytest"):
+		add_child(SceneryTest.new(self))
+	if _args.has("giants"):
+		SceneryTest.look()
 	if _args.has("storytest"):
 		add_child(StoryTest.new(self))
 	if _args.has("achievetest"):
@@ -2887,6 +2894,9 @@ func _place_entrance() -> void:
 	map.add_paths(cells)
 
 
+## The share of a new island's trees that are giants (ParkMap "Giant trees").
+const GIANT_SHARE := 0.012
+
 func _scatter_trees(seed_value: int) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value + 101
@@ -2905,6 +2915,12 @@ func _scatter_trees(seed_value: int) -> void:
 			var forest := noise.get_noise_2d(x, z)
 			if (forest > 0.2 and randf() < 0.5) or randf() < 0.015:
 				map.add_tree(c, false)
+	# A few giants stand over the woods (chosen by the cell, not the RNG, so the
+	# rest of the island comes out as it did before there were any).
+	for z in map.n:
+		for x in map.n:
+			if map.tree[z * map.n + x] == ParkMap.TREE and Terrain._hash01(x * 17 + 5, z * 31 + 9) < GIANT_SHARE and not map.giant_near(Vector2i(x, z), ParkMap.GIANT_GAP):
+				map.tree[z * map.n + x] = ParkMap.TREE_GIANT
 	map.trees_changed.emit()
 
 

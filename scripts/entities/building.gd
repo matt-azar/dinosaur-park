@@ -653,58 +653,6 @@ static func _m_picnic_area(mb: MeshBuilder, w: float, d: float, col: Color) -> v
 	_sign_post(mb, Vector3(-1.8, 0, 1.75), 0.0, 1.0, 0.5, 0.5, PARK_GREEN, Tex.SIGN_SUN)
 
 
-## Fountain Garden (4 x 4 m): clipped hedges round a paved cross, flower
-## beds, and a fountain whose bronze long-necked dinosaur spouts water.
-static func _m_garden(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	mb.mat = Tex.S_PLAIN
-	_box(mb, Vector3(0, 0.03, 0), Vector3(w * 0.97, 0.06, d * 0.97), Color(0.3, 0.5, 0.22), GND)
-	mb.mat = Tex.S_STONE
-	var pave := Color(0.82, 0.78, 0.7)
-	_box(mb, Vector3(0, 0.05, 0), Vector3(w * 0.97, 0.06, 0.9), pave, GND)
-	_box(mb, Vector3(0, 0.05, 0), Vector3(0.9, 0.06, d * 0.97), pave, GND)
-	# Hedges round the edge, broken by the paths.
-	mb.mat = Tex.S_LEAF
-	for k in 4:
-		var a := k * PI * 0.5
-		var out := Vector3(sin(a), 0, cos(a))
-		var along := Vector3(cos(a), 0, -sin(a))
-		for s: float in [-1.0, 1.0]:
-			var p := out * 1.72 + along * s * 1.2 + Vector3(0, 0.3, 0)
-			mb.add_box(Transform3D(Basis(Vector3.UP, a), p), Vector3(1.3, 0.55, 0.4), LEAF.darkened(0.1), GND)
-	# Flower beds in the quarters.
-	var petals: Array[Color] = [col, Color(0.95, 0.85, 0.3), Color(0.96, 0.96, 0.95), Color(0.85, 0.3, 0.25)]
-	for q in 4:
-		var c := Vector3(1.0 if q % 2 == 0 else -1.0, 0, 1.0 if q < 2 else -1.0) * 0.98
-		mb.mat = Tex.S_LEAF
-		mb.add_box(_at(c + Vector3(0, 0.14, 0)), Vector3(0.9, 0.2, 0.9), LEAF.lightened(0.05), GND)
-		mb.mat = Tex.S_PLAIN
-		for k in 5:
-			var b := q * 1.3 + k * 1.26
-			var r := 0.14 + 0.18 * (k % 2)
-			mb.add_sphere(_at(c + Vector3(cos(b) * r, 0.27, sin(b) * r)), Vector3(0.11, 0.08, 0.11), 4, 2, petals[(q + k) % 4])
-	# The fountain.
-	var stone := Color(0.8, 0.78, 0.72)
-	mb.mat = Tex.S_STONE
-	mb.add_cylinder(_at(Vector3(0, 0.06, 0)), 0.98, 0.95, 0.4, 10, stone)
-	mb.mat = Tex.S_GLASS
-	mb.add_cylinder(_at(Vector3(0, 0.4, 0)), 0.84, 0.84, 0.04, 10, Color(0.4, 0.66, 0.85))
-	mb.mat = Tex.S_STONE
-	mb.add_cylinder(_at(Vector3(0, 0.4, 0)), 0.32, 0.26, 0.55, 8, stone)
-	var bronze := Color(0.36, 0.55, 0.48)
-	mb.mat = Tex.S_METAL
-	mb.add_sphere(_at(Vector3(0, 1.12, -0.08)), Vector3(0.24, 0.2, 0.36), 7, 4, bronze)
-	mb.add_beam(Vector3(0, 1.2, 0.18), Vector3(0, 1.62, 0.32), 0.1, 0.1, bronze)
-	mb.add_sphere(_at(Vector3(0, 1.68, 0.38)), Vector3(0.07, 0.07, 0.11), 5, 3, bronze)
-	mb.add_beam(Vector3(0, 1.08, -0.38), Vector3(0.16, 0.98, -0.66), 0.08, 0.07, bronze)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			_box(mb, Vector3(sx * 0.13, 0.98, -0.08 + sz * 0.18), Vector3(0.08, 0.2, 0.08), bronze)
-	_bench(mb, Vector3(-1.0, 0.06, -1.25), PI * 0.25)
-	_bench(mb, Vector3(1.0, 0.06, -1.25), -PI * 0.25)
-	for sx: float in [-1.0, 1.0]:
-		_lamp(mb, Vector3(sx * 0.6, 0.06, 1.75), 2.4)
-
-
 ## Dome Entrance (2 x 4 m): stairs down into the tunnel, between low walls
 ## with glass balustrades, under an arched glass canopy, with a sign.
 ## Welcome Center (10 x 12 m, a park entrance): a tiled forecourt with a
@@ -848,6 +796,8 @@ func _make_mesh() -> ArrayMesh:
 				mb.mat = Tex.S_METAL
 				_box(mb, Vector3(-0.7, 1.25, -1.05), Vector3(1.2, 0.7, 0.45), STEEL)
 				_box(mb, Vector3(0.8, 1.9, -1.2), Vector3(1.0, 0.06, 0.3), WOOD)
+		"garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo":
+			mb.add_art(type, Transform3D.IDENTITY)
 		"drinks_stand", "fossil_museum", "tour_station", "herbivore_feeder", "carnivore_feeder", "souvenir_shop", "shelter", "fossil_lab", "ranger_station", "park_hq":
 			mb.add_art(type, Transform3D.IDENTITY)
 		"viewing_dome":
@@ -870,8 +820,6 @@ func _make_mesh() -> ArrayMesh:
 			_m_helipad(mb, w, d, col)
 		"picnic_area":
 			_m_picnic_area(mb, w, d, col)
-		"garden":
-			_m_garden(mb, w, d, col)
 		"resort":
 			mb.add_art("resort", Transform3D.IDENTITY)
 			_resort_pool(mb)

@@ -312,6 +312,15 @@ const TREE_DENSITY: Array[float] = [1.0, 1.0, 0.5, 0.36, 0.26, 0.19, 0.14]
 
 var _tree_stroke := 0
 
+## The tree tool plants ordinary trees, or giants with `arg` "giant".
+func tree_kind() -> int:
+	return ParkMap.TREE_GIANT if arg == "giant" else ParkMap.TREE
+
+
+func tree_cost() -> int:
+	return Game.COST_GIANT_TREE if arg == "giant" else Game.COST_TREE
+
+
 func tree_density() -> float:
 	return TREE_DENSITY[clampi(paint_size, 0, TREE_DENSITY.size() - 1)]
 
@@ -809,9 +818,10 @@ func _paint(pressed := false) -> void:
 	var c := _hover_cell
 	if tool == "tree":
 		var planted := false
+		var kind := tree_kind()
 		for pc in _paint_cells():
-			if map.can_place_tree(pc) and not tree_gap(pc) and Game.spend(Game.COST_TREE, "Construction", true):
-				planted = map.add_tree(pc, false) or planted
+			if map.can_place_tree(pc, kind) and not tree_gap(pc) and Game.spend(tree_cost(), "Construction", true):
+				planted = map.add_tree(pc, false, kind) or planted
 		if planted:
 			map.trees_changed.emit()
 		return
@@ -847,7 +857,7 @@ func _paint(pressed := false) -> void:
 		Audio.ui("ui_bulldoze")
 		Game.earn(int(b.data["cost"]) / 2, "Refunds")
 		Game.post("Demolished %s (refund $%d)." % [b.display_name(), int(b.data["cost"]) / 2])
-	elif map.tree[map.idx_v(c)] == 1:
+	elif map.tree[map.idx_v(c)] != 0:
 		map.remove_tree(c)
 	elif map.rock[map.idx_v(c)] != 0:
 		map.remove_rock(c)
@@ -870,7 +880,7 @@ func _bulldoze_area() -> void:
 			if map.edge_hp(e) > 0.0 or map.broken.has(e):
 				map.remove_fence(e)
 		var i := map.idx_v(c)
-		if map.tree[i] == 1:
+		if map.tree[i] != 0:
 			map.remove_tree(c)
 		map.remove_rock(c)
 		if map.is_bridge(c):
@@ -1536,9 +1546,11 @@ func _refresh_preview() -> void:
 					if tree_gap(c):
 						_cell_quad(mb, c, Color(1.0, 1.0, 1.0, 0.1))
 					else:
-						_cell_quad(mb, c, OK_COL if map.can_place_tree(c) else BAD_COL)
+						_cell_quad(mb, c, OK_COL if map.can_place_tree(c, tree_kind()) else BAD_COL)
 				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover. Mouse wheel: size." % Game.COST_TREE
-				if paint_size > 1:
+				if arg == "giant":
+					hint = "Giant trees: right-click or right-drag to plant. $%d each. Only a grown Brachiosaurus reaches the leaves. They stand at least %d cells apart and do not hide animals from guests on the ground. Mouse wheel: size." % [Game.COST_GIANT_TREE, ParkMap.GIANT_GAP + 1]
+				elif paint_size > 1:
 					hint += " A big brush plants a thin scatter (about %d%% of the ground): go over it again for a denser wood." % roundi(tree_density() * 100.0)
 			"rock":
 				var ok := map.can_place_rock(_hover_cell)

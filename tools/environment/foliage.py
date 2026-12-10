@@ -108,7 +108,8 @@ def build_tree(source, output, size):
     size = extent * (size[1] / extent[1])
     points = np.clip((np.vstack(points) - verts.min(0)) / extent, 0, 1)
     colors = np.vstack(colors)
-    tile = 192
+    # A giant tree is three times the height: a bigger picture per layer.
+    tile = 320 if size[1] > 12 else 192
     atlas = np.zeros((tile * 3, tile * 4, 4), dtype=np.uint8)
     rows, indices, distant = [], [], []
     for direction, (horizontal, vertical, depth) in enumerate([(0, 1, 2), (2, 1, 0), (0, 2, 1)]):
@@ -141,6 +142,12 @@ def build_tree(source, output, size):
                     unit[[horizontal, vertical, depth]] = a, b, np.median(block)
                     pos = (unit - [0.5, 0, 0.5]) * size
                     normal = unit - [0.5, 0.35, 0.5]
+                    if size[1] > 12:
+                        # A giant: its bare trunk faces sideways (an upward normal
+                        # lit it sky blue), its crown is a ball high up.
+                        normal = (unit - [0.5, 0.78, 0.5]) * size
+                        if b < 0.55:
+                            normal[1] = 0
                     normal /= max(np.linalg.norm(normal), 0.001)
                     tex = [
                         (layer * tile + 2.5 + a * (tile - 5)) / (4 * tile),

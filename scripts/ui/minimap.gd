@@ -203,7 +203,7 @@ func _paint_rows(z0: int, z1: int) -> void:
 					r = 0.8
 					g = 0.75
 					b = 0.55
-				elif map.tree[i] == 1:
+				elif map.tree[i] != 0:
 					r = 0.13
 					g = 0.3
 					b = 0.14

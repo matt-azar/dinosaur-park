@@ -73,3 +73,20 @@ python tools/environment/livestock.py "$stage" pig
 godot --headless --import
 godot --headless --script tools/environment/pack.gd -- "$stage/goat.json" "$stage/pig.json"
 ```
+
+## Giant trees and decorations (2026-12-10)
+
+Two giant trees (`giant_a`, an araucaria, `giant_b`, a redwood) have their own wording in `generate.py` (`TREE`: seen from the side, the whole height, a 9:16 picture). `prepare.py` sends any name ending `_a` or `_b` to `foliage.py`, which gives a tree over 12 m a 320 px tile a layer and trunk normals that face sideways (an upward normal lit the bare trunk sky blue). After packing, bake the distant atlas again: it now holds eight trees (`tools/landscape/forest.py` `KEYS`, `shaders/tree.gdshader`).
+
+Seven decorations (`garden`, `flower_garden`, `topiary`, `statue`, `gazebo`, `fossil_display`, `egg_sculpture`) use the buildings' `STYLE`. They are in `prepare.py`'s `DETAIL`, so `rebake.py` lays them out again: petals, leaves and twigs are thousands of small parts and the usual route left the statue at 31,000 triangles. Do not run `clean.py` on them (it takes plants for growth). The first topiary came with two roofed wall pieces the style wording invited, and its subject now says "only plants, mulch and the stone kerb, no walls, no roofs".
+
+```sh
+python tools/environment/generate.py "$stage" ref giant_a giant_b
+python tools/environment/generate.py "$stage" mesh giant_a giant_b
+python tools/environment/prepare.py "$stage" giant_a && python tools/environment/prepare.py "$stage" giant_b
+godot --headless --import
+godot --headless --script tools/environment/pack.gd -- "$stage/giant_a.json" "$stage/giant_b.json"
+godot --headless --script tools/landscape/export_trees.gd -- "$treestage"
+python tools/landscape/forest.py "$treestage"
+godot --headless --import
+```

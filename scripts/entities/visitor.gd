@@ -171,6 +171,8 @@ var _clear_t := 0.0          # seconds with a clear view of one
 var _saw_dead := false
 var _saw_sick := false
 var _saw_garden := false
+var _scenery := {}       # kinds of decoration walked past (building type -> true)
+var _scenery_t := 0.0
 var _bought_souvenir := false
 var _visited_museum := false
 var _viewed := false     # been up a viewing tower or into a dome
@@ -761,12 +763,10 @@ func _think(tdt: float) -> void:
 			thoughts.erase("dirty")
 		if Game.staff != null and randf() < 0.006 * Game.staff.litter_pressure:
 			map.add_litter(c, 0.15)
-		if not _saw_garden:
-			for b in Game.buildings:
-				if b.data.get("kind", "") == "decor" and position.distance_to(b.center()) < 12.0:
-					_saw_garden = true
-					thoughts["garden"] = true
-					break
+		_scenery_t -= tdt
+		if _scenery_t <= 0.0:
+			_scenery_t = 2.0
+			_notice_scenery()
 		# Wild goats and pigs, only those near this guest: a few are a
 		# pleasant sight, a herd round his feet is not.
 		_wild_t -= tdt
@@ -784,14 +784,6 @@ func _think(tdt: float) -> void:
 				thoughts["overgrown"] = true
 			elif scruff < 0.1:
 				thoughts.erase("overgrown")
-			if _saw_garden and _garden_care < 0.0:
-				for b in Game.buildings:
-					if b.data.get("kind", "") == "decor" and position.distance_to(b.center()) < 12.0:
-						_garden_care = grounds.care(b)
-						if _garden_care < 0.35:
-							thoughts.erase("garden")
-							thoughts["neglected_garden"] = true
-						break
 	if storming and state != S.RIDE and not hidden and on_deck == null and not _sheltered():
 		# A severe storm soaks them through in half the time an ordinary one takes.
 		_soaked += tdt * Game.events.storm / 0.7
@@ -868,7 +860,7 @@ func _update_happiness() -> void:
 	var e := minf(excitement, 1.0)
 	parts["Dinosaurs"] = Game.DINO_HAPPINESS * e
 	var needs := maxf(0.0, hunger - 0.7) + maxf(0.0, thirst - 0.7) + maxf(0.0, bladder - 0.7) + maxf(0.0, 0.25 - energy)
-	parts["Amenities"] = minf(Game.AMENITY_HAPPINESS, amenity + (0.03 if _saw_garden else 0.0)) - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
+	parts["Amenities"] = minf(Game.AMENITY_HAPPINESS, amenity + Game.scenery_gain(_scenery.size())) - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
 	var value := 0.0
 	if time_in_park > 45.0:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
@@ -2287,3 +2279,26 @@ func finish_balloon(drop: Vector2i) -> void:
 		g.amenity = minf(0.2, g.amenity + 0.04)
 	state = S.WALK
 	_choose_destination()
+
+
+# --- Decorations --------------------------------------------------------------
+
+## Decorations within Game.SCENERY_NEAR (looked for every two seconds): each
+## kind seen for the first time adds to the visit (`Game.scenery_gain`) and
+## leaves its thought. The first planted one he passes is judged for its care.
+func _notice_scenery() -> void:
+	var near := Game.SCENERY_NEAR * Game.SCENERY_NEAR
+	for b in Game.buildings:
+		if not b.data.has("scenery") or position.distance_squared_to(b.center()) > near:
+			continue
+		var planted: bool = b.data.get("tend", false)
+		if not _scenery.has(b.type):
+			_scenery[b.type] = true
+			_saw_garden = true
+			if not (planted and thoughts.has("neglected_garden")):
+				thoughts[String(b.data["scenery"])] = true
+		if planted and _garden_care < 0.0 and Game.staff != null:
+			_garden_care = Game.staff.grounds.care(b)
+			if _garden_care < 0.35:
+				thoughts.erase("garden")
+				thoughts["neglected_garden"] = true

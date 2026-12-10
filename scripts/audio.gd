@@ -585,7 +585,7 @@ func _scan_ambience(cam: Camera3D) -> void:
 		for dx in range(-12, 13, 3):
 			var o := c + Vector2i(dx, dz)
 			samples += 1
-			if map.in_bounds(o) and map.tree[map.idx_v(o)] == 1:
+			if map.in_bounds(o) and map.tree[map.idx_v(o)] != 0:
 				trees += 1
 	var wooded := clampf(float(trees) / float(samples) * 3.0, 0.0, 1.0)
 	var sea := 0

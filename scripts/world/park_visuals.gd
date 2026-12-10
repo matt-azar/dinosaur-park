@@ -20,10 +20,17 @@ var _tree_distance := 400.0
 var _lod_distance := 180.0
 
 
+## The tree models, two silhouettes a kind: the last pair are the giants
+## (ParkMap.TREE_GIANT). The distant atlas has their views in this order
+## (tools/landscape/forest.py KEYS, `shaders/tree.gdshader`).
+const TREE_KEYS: Array[String] = ["conifer_a", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b", "giant_a", "giant_b"]
+const GIANT_KIND := 3
+
+
 func setup(m: ParkMap, t: Terrain) -> void:
 	map = m
 	terrain = t
-	for key: String in ["conifer_a", "conifer_b", "cycad_a", "cycad_b", "broadleaf_a", "broadleaf_b"]:
+	for key: String in TREE_KEYS:
 		var model := ParkArt.mesh(key)
 		_tree_meshes.append(model)
 		var box := model.get_aabb()
@@ -580,13 +587,16 @@ func _rebuild_trees() -> void:
 	for c: Vector2i in todo:
 		var origin := Vector3(c.x * CHUNK * Game.CELL + half, 0, c.y * CHUNK * Game.CELL + half)
 		_rebuild_rocks(c)
-		var lists: Array = [[], [], [], [], [], []]
+		var lists: Array = []
+		for _k in TREE_KEYS.size():
+			lists.append([])
 		var all: Array = []
 		var variants := PackedByteArray()
 		var chunk_bounds := AABB()
 		for cz in range(c.y * CHUNK, mini((c.y + 1) * CHUNK, n)):
 			for cx in range(c.x * CHUNK, mini((c.x + 1) * CHUNK, n)):
-				if map.tree[cz * n + cx] == 0:
+				var planted := map.tree[cz * n + cx]
+				if planted == 0:
 					continue
 				var r := Terrain._hash01(cx * 7 + 3, cz * 13 + 5)
 				# Trees of a kind grow in stands: the mix shifts from place to place.
@@ -598,7 +608,11 @@ func _rebuild_trees() -> void:
 					kind = 2
 				var x := (cx + 0.5) * Game.CELL + Terrain._hash01(cx, cz * 3) - 0.5
 				var z := (cz + 0.5) * Game.CELL + Terrain._hash01(cx * 5, cz) - 0.5
-				var basis := Basis(Vector3.UP, r * TAU * 3.0).scaled(Vector3.ONE * (0.8 + r * 0.6))
+				var grow := 0.8 + r * 0.6
+				if planted == ParkMap.TREE_GIANT:
+					kind = GIANT_KIND
+					grow = 0.92 + r * 0.2
+				var basis := Basis(Vector3.UP, r * TAU * 3.0).scaled(Vector3.ONE * grow)
 				var xf := Transform3D(basis, Vector3(x, terrain.height_at(x, z) - 0.1, z) - origin)
 				var variant := int(Terrain._hash01(cx + 83, cz + 47) >= 0.5)
 				var model_index := kind * 2 + variant
@@ -655,4 +669,4 @@ func _rebuild_trees() -> void:
 		for j in all.size():
 			far.multimesh.set_instance_transform(j, all[j])
 			far.multimesh.set_instance_color(j, Color.WHITE)
-			far.multimesh.set_instance_custom_data(j, Color(float(variants[j]) / 5.0, 0, 0, 1))
+			far.multimesh.set_instance_custom_data(j, Color(float(variants[j]) / float(TREE_KEYS.size() - 1), 0, 0, 1))

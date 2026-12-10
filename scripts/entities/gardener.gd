@@ -225,7 +225,7 @@ func _pick() -> void:
 	var best_garden: Building = null
 	var best_cell := ParkMap.NO_CELL
 	for g in Game.buildings:
-		if g.data.get("kind", "") != "decor" or taken.has(g):
+		if not g.data.get("tend", false) or taken.has(g):
 			continue
 		if Vector2(g.origin - home.origin).length() > WORK_RADIUS:
 			continue

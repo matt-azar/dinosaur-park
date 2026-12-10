@@ -39,6 +39,7 @@ const COST_TRACK_BRIDGE := 160
 const COST_CAUSEWAY := 90      # per cell of the line
 const COST_FENCE := 60
 const COST_TREE := 25
+const COST_GIANT_TREE := 150
 const COST_TERRAIN := 10
 const DINO_UPKEEP := 240       # per dinosaur per day
 const HATCH_GENOME := 0.5      # genome needed before a species can be hatched
@@ -225,10 +226,43 @@ const BUILDINGS := {
 		"cost": 800, "upkeep": 40, "size": Vector2i(2, 2), "color": Color(0.55, 0.38, 0.22),
 		"desc": "Benches and tables where tired guests sit down for free. Must touch a path.",
 	},
+	# Decorations (Matt, 2026-12-10): `"scenery"` is the thought a guest who walks
+	# past takes away, and each kind he sees adds to his visit (`SCENERY_GAIN`).
+	# Those with `"tend"` are planted and need a landscaper (`Grounds.care`).
 	"garden": {
-		"name": "Fountain Garden", "kind": "decor",
+		"name": "Fountain Garden", "kind": "decor", "scenery": "garden", "tend": true,
 		"cost": 1200, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.85, 0.4, 0.6),
-		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Must touch a path.",
+		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must touch a path.",
+	},
+	"flower_garden": {
+		"name": "Flower Garden", "kind": "decor", "scenery": "garden", "tend": true,
+		"cost": 2400, "upkeep": 100, "size": Vector2i(3, 3), "color": Color(0.9, 0.5, 0.3),
+		"desc": "Formal flower beds round a sundial. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it tidy. Must touch a path.",
+	},
+	"topiary": {
+		"name": "Topiary Garden", "kind": "decor", "scenery": "garden", "tend": true,
+		"cost": 1800, "upkeep": 80, "size": Vector2i(2, 2), "color": Color(0.3, 0.6, 0.3),
+		"desc": "A hedge clipped into a long-necked dinosaur. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it trimmed. Must touch a path.",
+	},
+	"statue": {
+		"name": "Bronze Statue", "kind": "decor", "scenery": "sculpture",
+		"cost": 3000, "upkeep": 20, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.4),
+		"desc": "A life-size bronze horned dinosaur on a limestone plinth. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
+	},
+	"fossil_display": {
+		"name": "Fossil Display", "kind": "decor", "scenery": "sculpture",
+		"cost": 2200, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.85, 0.75, 0.5),
+		"desc": "A limestone slab with a fossil skeleton, under its own little roof. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
+	},
+	"egg_sculpture": {
+		"name": "Egg Sculpture", "kind": "decor", "scenery": "sculpture",
+		"cost": 900, "upkeep": 10, "size": Vector2i(1, 1), "color": Color(0.9, 0.87, 0.75),
+		"desc": "Three giant stone eggs in a nest. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
+	},
+	"gazebo": {
+		"name": "Gazebo", "kind": "rest", "serves": "rest", "price": 0, "scenery": "gazebo",
+		"cost": 1600, "upkeep": 50, "size": Vector2i(2, 2), "color": Color(0.5, 0.62, 0.5),
+		"desc": "A timber pavilion with benches where tired guests sit down for free. It counts as a decoration too. Must touch a path.",
 	},
 	"fossil_museum": {
 		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 30,
@@ -468,8 +502,8 @@ static func embryo_for(sp: String) -> String:
 ## projects that must be finished first. One project runs at a time.
 const TECH := {
 	"guest_services": {"name": "Guest Services", "cost": 4000, "days": 0.25,
-		"unlocks": ["souvenir_shop", "garden", "shelter"],
-		"desc": "Gift shops, gardens and storm shelters for a more comfortable visit."},
+		"unlocks": ["souvenir_shop", "garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "shelter"],
+		"desc": "Gift shops, gardens, sculptures and storm shelters for a more comfortable visit."},
 	"sanitation": {"name": "Sanitation", "cost": 3000, "days": 0.2,
 		"unlocks": ["cleaning_hut"],
 		"desc": "Cleaning crews to keep the paths tidy as the crowds grow."},
@@ -580,6 +614,8 @@ const THOUGHTS := {
 	"far_restroom": ["The restrooms were too far away", false],
 	"far_seat": ["Got worn out: too far between places to sit", false],
 	"garden": ["Loved the gardens", true],
+	"sculpture": ["Liked the sculptures", true],
+	"gazebo": ["The gazebo was a pretty spot", true],
 	"museum": ["The fossil museum was fascinating", true],
 	"resort": ["Stayed the night at the resort", true],
 	"pricey_food": ["The food was overpriced", false],
@@ -646,6 +682,13 @@ const WILD_HAPPINESS := 0.02
 const WILD_PENALTY := 0.05
 const MEAT_REBATE := 100      # off the day's restaurant upkeep per goat or pig shot from the helicopter
 const GARDEN_PENALTY := 0.03
+## What the decorations a guest has walked past add to Amenities, by how many
+## kinds he has seen (the last figure for that many or more).
+const SCENERY_GAIN: Array[float] = [0.0, 0.03, 0.045, 0.055, 0.06]
+const SCENERY_NEAR := 12.0
+
+static func scenery_gain(kinds: int) -> float:
+	return SCENERY_GAIN[clampi(kinds, 0, SCENERY_GAIN.size() - 1)]
 
 const OBJECTIVES: Array[Dictionary] = [
 	{"id": "open", "text": "Open the park: build the Park Entrance (it needs a Park Headquarters and a dinosaur in an exhibit first)", "reward": 0},
@@ -1251,7 +1294,7 @@ func rating_advice() -> Array:
 		if lost <= 0.0:
 			pass
 		elif wants.is_empty():
-			out.append([lost, "Amenities: nobody went without, but each thing a guest enjoys adds a little (a meal, a drink, a souvenir, a safari tour, a garden). Offer more kinds, close to where guests already walk."])
+			out.append([lost, "Amenities: nobody went without, but each thing a guest enjoys adds a little (a meal, a drink, a souvenir, a safari tour, each kind of garden or sculpture). Offer more kinds, close to where guests already walk."])
 		else:
 			out.append([lost, "Amenities: guests couldn't find %s. Build more, nearer the busy paths. A guest in need walks to the nearest one." % ", ".join(wants)])
 	lost = (VALUE_HAPPINESS - float(parts["Value"])) * 5.0
