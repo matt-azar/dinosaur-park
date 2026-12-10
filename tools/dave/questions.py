@@ -54,6 +54,8 @@ ALIASES = {
         "fossil_display": ["fossil display", "fossil slab"],
         "egg_sculpture": ["egg sculpture", "stone eggs", "sculpture"],
         "gazebo": ["gazebo", "pavilion"],
+        "dig_pit": ["fossil dig pit", "dig pit", "sand pit", "sandbox", "sandpit"],
+        "playground": ["dinosaur playground", "playground", "play area", "climbing frame"],
         "fossil_museum": ["fossil museum", "museum"],
         "resort": ["resort hotel", "resort", "hotel"],
         "viewing_platform": ["viewing platform", "platform", "lookout"],

@@ -100,6 +100,7 @@ extends Node3D
 ##   --achievetest       with --demo: achievements are earned from the park, once, kept in their own file; the secret
 ##   --talk[=I,J...]     with --interior=TYPE: in conversation with the person at the desk, those choices asked
 ##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
+##   --kids              with --demo: a Fossil Dig Pit and a Dinosaur Playground with families at play, prints the cell
 ##   --scenerytest       with --demo: giant trees only a Brachiosaurus feeds from, the decorations and what guests make of them
 ##   --giants            with --demo: giant trees round a hungry Brachiosaurus, prints the cell
 ##   --grand             with --demo: a Grand Garden on open ground, prints the cell
@@ -1010,7 +1011,7 @@ func _show_interior(what: String) -> void:
 ## finds someone to talk to who answers by name, the same person next visit,
 ## and goes out again by the door to where he came in.
 func _interior_test() -> void:
-	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "viewing_platform", "viewing_tower", "viewing_dome",
+	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "viewing_platform", "viewing_tower", "viewing_dome",
 			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder",
 			"tour_station", "helipad", "balloon_field"]
 	var pl := Game.player
@@ -2092,6 +2093,8 @@ func _ready() -> void:
 		SceneryTest.look()
 	if _args.has("grand"):
 		SceneryTest.look_grand()
+	if _args.has("kids"):
+		SceneryTest.look_play()
 	if _args.has("storytest"):
 		add_child(StoryTest.new(self))
 	if _args.has("achievetest"):

@@ -689,6 +689,93 @@ static func _m_picnic_area(mb: MeshBuilder, w: float, d: float, col: Color) -> v
 	_sign_post(mb, Vector3(-1.8, 0, 1.75), 0.0, 1.0, 0.5, 0.5, PARK_GREEN, Tex.SIGN_SUN)
 
 
+## Fossil Dig Pit (6 x 6 m): a sand pit in a timber kerb, open at the front,
+## with a half-buried rib cage, a skull, a long bone and buckets, under a
+## shade sail.
+static func _m_dig_pit(mb: MeshBuilder) -> void:
+	const BONE := Color(0.9, 0.86, 0.74)
+	mb.mat = Tex.S_PLAIN
+	_box(mb, Vector3(0, 0.07, 0), Vector3(5.2, 0.14, 5.2), SAND.lightened(0.08), GND)
+	mb.mat = Tex.S_WOOD
+	for s: float in [-1.0, 1.0]:
+		_box(mb, Vector3(s * 2.7, 0.17, 0), Vector3(0.24, 0.34, 5.64), WOOD, GND)
+		_box(mb, Vector3(s * 1.75, 0.17, 2.7), Vector3(1.9, 0.34, 0.24), WOOD, GND)
+	_box(mb, Vector3(0, 0.17, -2.7), Vector3(5.64, 0.34, 0.24), WOOD, GND)
+	# The rib cage: arches along a spine, sinking into the sand.
+	mb.mat = Tex.S_PLASTER
+	for i in 5:
+		var z := -1.5 + i * 0.5
+		var sink := 0.12 * i
+		mb.add_arch(_at(Vector3(-0.9, -sink, z)), 1.3 - i * 0.1, 0.95 - sink * 0.5, 0.1, 0.1, 6, BONE)
+	mb.add_beam(Vector3(-0.9, 0.9, -1.6), Vector3(-0.9, 0.3, 0.7), 0.14, 0.14, BONE)
+	# The skull and a long bone.
+	mb.add_sphere(_at(Vector3(1.1, 0.3, -0.9)), Vector3(0.42, 0.34, 0.6), 8, 5, BONE)
+	_box(mb, Vector3(1.1, 0.24, -0.25), Vector3(0.4, 0.22, 0.6), BONE.darkened(0.05))
+	mb.add_beam(Vector3(0.5, 0.2, 1.2), Vector3(1.9, 0.2, 0.7), 0.14, 0.12, BONE)
+	for e: Vector3 in [Vector3(0.5, 0.2, 1.2), Vector3(1.9, 0.2, 0.7)]:
+		mb.add_sphere(_at(e), Vector3(0.16, 0.13, 0.16), 6, 4, BONE)
+	# Buckets and a spade.
+	mb.mat = Tex.S_PLAIN
+	mb.add_cylinder(_at(Vector3(-1.8, 0.14, 1.5)), 0.13, 0.17, 0.26, 8, Color(0.85, 0.25, 0.2))
+	mb.add_cylinder(_at(Vector3(0.2, 0.14, 0.1)), 0.13, 0.17, 0.26, 8, Color(0.2, 0.45, 0.75))
+	mb.add_beam(Vector3(-1.5, 0.16, 1.9), Vector3(-1.0, 0.4, 1.7), 0.05, 0.05, Color(0.9, 0.7, 0.2))
+	# The shade sail on four posts.
+	mb.mat = Tex.S_WOOD
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_box(mb, Vector3(sx * 2.7, 1.5 + (0.25 if sz < 0.0 else 0.0), sz * 2.7), Vector3(0.16, 3.0 + (0.5 if sz < 0.0 else 0.0), 0.16), WOOD_DARK, GND)
+	mb.mat = Tex.S_CANVAS
+	mb.quad(Vector3(-2.7, 3.4, -2.7), Vector3(2.7, 3.4, -2.7), Vector3(2.7, 2.9, 2.7), Vector3(-2.7, 2.9, 2.7), CREAM, Vector3.UP)
+	mb.quad(Vector3(-2.7, 2.89, 2.7), Vector3(2.7, 2.89, 2.7), Vector3(2.7, 3.39, -2.7), Vector3(-2.7, 3.39, -2.7), CREAM.darkened(0.15), Vector3.DOWN)
+
+
+## Dinosaur Playground (6 x 6 m): a long-necked dinosaur whose neck is the
+## slide, a rib-cage climbing frame, a spring rider and a bench, on bark chips.
+static func _m_playground(mb: MeshBuilder) -> void:
+	const BONE := Color(0.9, 0.86, 0.74)
+	const HIDE := Color(0.38, 0.6, 0.36)
+	mb.mat = Tex.S_PLAIN
+	_box(mb, Vector3(0, 0.05, 0), Vector3(5.7, 0.1, 5.7), Color(0.55, 0.4, 0.26), GND)
+	mb.mat = Tex.S_WOOD
+	for s: float in [-1.0, 1.0]:
+		_box(mb, Vector3(s * 2.85, 0.1, 0), Vector3(0.16, 0.2, 5.86), WOOD_DARK, GND)
+	_box(mb, Vector3(0, 0.1, -2.85), Vector3(5.86, 0.2, 0.16), WOOD_DARK, GND)
+	# The dinosaur: body on four legs at the back left, its neck down to the front.
+	mb.mat = Tex.S_PLAIN
+	var body := Vector3(-1.3, 1.75, -1.5)
+	mb.add_sphere(_at(body), Vector3(0.85, 0.7, 1.25), 10, 6, HIDE)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			mb.add_cylinder(_at(body + Vector3(sx * 0.5, -1.75, sz * 0.7)), 0.2, 0.24, 1.5, 8, HIDE.darkened(0.08), false)
+	mb.add_beam(body + Vector3(0, 0.1, -1.0), body + Vector3(0, -0.9, -1.25), 0.3, 0.3, HIDE)
+	# The slide down the neck, between two rails.
+	var top := body + Vector3(0, 0.35, 1.0)
+	var foot := Vector3(-1.3, 0.3, 2.1)
+	mb.add_beam(top, foot, 0.7, 0.1, Color(0.95, 0.75, 0.2))
+	for sx: float in [-1.0, 1.0]:
+		mb.add_beam(top + Vector3(sx * 0.38, 0.14, 0), foot + Vector3(sx * 0.38, 0.14, 0), 0.07, 0.24, HIDE)
+	mb.add_sphere(_at(foot + Vector3(0, 0.12, 0.3)), Vector3(0.45, 0.3, 0.5), 8, 5, HIDE)
+	# The ladder up its tail side.
+	mb.mat = Tex.S_WOOD
+	for sx: float in [-1.0, 1.0]:
+		mb.add_beam(Vector3(-2.35, 0.1, -1.5 + sx * 0.25), Vector3(-1.95, 2.0, -1.5 + sx * 0.25), 0.07, 0.07, WOOD)
+	for i in 5:
+		var t := 0.15 + i * 0.17
+		mb.add_beam(Vector3(-2.35 + 0.4 * t, 0.1 + 1.9 * t, -1.75), Vector3(-2.35 + 0.4 * t, 0.1 + 1.9 * t, -1.25), 0.06, 0.06, WOOD)
+	# The rib-cage climbing frame.
+	mb.mat = Tex.S_PLASTER
+	for i in 6:
+		mb.add_arch(_at(Vector3(1.35, 0.1, -2.0 + i * 0.6)), 1.7 - absf(i - 2.5) * 0.16, 1.75 - absf(i - 2.5) * 0.12, 0.11, 0.11, 7, BONE)
+	mb.add_beam(Vector3(1.35, 1.9, -2.2), Vector3(1.35, 1.9, 1.2), 0.16, 0.16, BONE)
+	mb.add_sphere(_at(Vector3(1.35, 1.75, 1.55)), Vector3(0.32, 0.28, 0.45), 8, 5, BONE)
+	# A spring rider and a bench by the way in.
+	mb.mat = Tex.S_METAL
+	mb.add_cylinder(_at(Vector3(0.2, 0.1, 1.6)), 0.07, 0.07, 0.4, 6, STEEL, false)
+	mb.mat = Tex.S_PLAIN
+	mb.add_sphere(_at(Vector3(0.2, 0.68, 1.6)), Vector3(0.2, 0.22, 0.42), 8, 5, Color(0.85, 0.4, 0.2))
+	_bench(mb, Vector3(1.9, 0.1, 2.3), PI)
+
+
 ## Dome Entrance (2 x 4 m): stairs down into the tunnel, between low walls
 ## with glass balustrades, under an arched glass canopy, with a sign.
 ## Welcome Center (10 x 12 m, a park entrance): a tiled forecourt with a
@@ -834,6 +921,14 @@ func _make_mesh() -> ArrayMesh:
 				_box(mb, Vector3(0.8, 1.9, -1.2), Vector3(1.0, 0.06, 0.3), WOOD)
 		"garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo":
 			mb.add_art(type, Transform3D.IDENTITY)
+		"dig_pit", "playground":
+			# The generated model when it is installed, else the one built here.
+			if ResourceLoader.exists("res://assets/environment/%s.res" % type):
+				mb.add_art(type, Transform3D.IDENTITY)
+			elif type == "dig_pit":
+				_m_dig_pit(mb)
+			else:
+				_m_playground(mb)
 		"grand_garden":
 			_m_grand_garden(mb)
 		"drinks_stand", "fossil_museum", "tour_station", "herbivore_feeder", "carnivore_feeder", "souvenir_shop", "shelter", "fossil_lab", "ranger_station", "park_hq":

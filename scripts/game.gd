@@ -269,6 +269,19 @@ const BUILDINGS := {
 		"cost": 1600, "upkeep": 50, "size": Vector2i(2, 2), "color": Color(0.5, 0.62, 0.5),
 		"desc": "A timber pavilion with benches where tired guests sit down for free. It counts as a decoration too. Must touch a path.",
 	},
+	# Play areas (Matt, 2026-12-10): free, and parties with children make for
+	# them. `"play"` is the thought a child who played there takes away
+	# (`Visitor.played`, `PLAY_CHILD`, `PLAY_FAMILY`).
+	"dig_pit": {
+		"name": "Fossil Dig Pit", "kind": "play", "serves": "play", "price": 0, "play": "dig_pit",
+		"cost": 1800, "upkeep": 60, "size": Vector2i(3, 3), "color": Color(0.88, 0.78, 0.55),
+		"desc": "A sand pit where children dig up plaster bones. Free. Children who play here enjoy the visit more, and so do the adults with them. Must touch a path.",
+	},
+	"playground": {
+		"name": "Dinosaur Playground", "kind": "play", "serves": "play", "price": 0, "play": "playground",
+		"cost": 3200, "upkeep": 90, "size": Vector2i(3, 3), "color": Color(0.45, 0.68, 0.4),
+		"desc": "A long-necked dinosaur slide and a rib-cage climbing frame. Free. Children who play here enjoy the visit more, and so do the adults with them. Must touch a path.",
+	},
 	"fossil_museum": {
 		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 30,
 		"cost": 12000, "upkeep": 450, "size": Vector2i(3, 3), "color": Color(0.8, 0.72, 0.55),
@@ -507,8 +520,8 @@ static func embryo_for(sp: String) -> String:
 ## projects that must be finished first. One project runs at a time.
 const TECH := {
 	"guest_services": {"name": "Guest Services", "cost": 4000, "days": 0.25,
-		"unlocks": ["souvenir_shop", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "shelter"],
-		"desc": "Gift shops, gardens, sculptures and storm shelters for a more comfortable visit."},
+		"unlocks": ["souvenir_shop", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "shelter"],
+		"desc": "Gift shops, gardens, sculptures, play areas and storm shelters for a more comfortable visit."},
 	"sanitation": {"name": "Sanitation", "cost": 3000, "days": 0.2,
 		"unlocks": ["cleaning_hut"],
 		"desc": "Cleaning crews to keep the paths tidy as the crowds grow."},
@@ -621,6 +634,9 @@ const THOUGHTS := {
 	"garden": ["Loved the gardens", true],
 	"sculpture": ["Liked the sculptures", true],
 	"gazebo": ["The gazebo was a pretty spot", true],
+	"dig_pit": ["Dug up a dinosaur bone in the dig pit", true],
+	"playground": ["Had a great time on the dinosaur playground", true],
+	"kids_played": ["The children loved the play areas", true],
 	"museum": ["The fossil museum was fascinating", true],
 	"resort": ["Stayed the night at the resort", true],
 	"pricey_food": ["The food was overpriced", false],
@@ -694,6 +710,13 @@ const SCENERY_NEAR := 12.0
 
 static func scenery_gain(kinds: int) -> float:
 	return SCENERY_GAIN[clampi(kinds, 0, SCENERY_GAIN.size() - 1)]
+
+## Play areas: what each kind (dig pit, playground) adds to Amenities, on top
+## of AMENITY_HAPPINESS, for a child who played there and for the rest of the
+## child's party. A second one of a kind adds nothing.
+const PLAY_CHILD := 0.04
+const PLAY_FAMILY := 0.02
+const PLAY_TIME := 14.0       # game-seconds a party stays
 
 const OBJECTIVES: Array[Dictionary] = [
 	{"id": "open", "text": "Open the park: build the Park Entrance (it needs a Park Headquarters and a dinosaur in an exhibit first)", "reward": 0},

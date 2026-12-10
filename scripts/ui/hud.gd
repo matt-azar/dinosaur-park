@@ -496,7 +496,7 @@ func _make_categories() -> Array:
 			# One tool places the dome's entrance and then the dome, and charges for both.
 			entry[3] = BuildTool.dome_cost()
 		match info["kind"]:
-			"shop", "rest", "decor", "shelter", "resort":
+			"shop", "rest", "play", "decor", "shelter", "resort":
 				amen_b.append(entry)
 			"viewing", "tower", "dome", "attraction", "tour":
 				attr_b.append(entry)
@@ -1656,7 +1656,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			var slot := BuildTool.entrance_slot_of(b)
 			_text(body, "Main entrance" if slot == 0 else "Second entrance", DIM)
 			_button(body, "Move entrance  $%d" % Game.ENTRANCE_MOVE_COST, func() -> void: build_tool.set_tool("entrance", "2" if slot == 1 else ""), "Pick a new spot for this entrance.")
-		"shop", "rest":
+		"shop", "rest", "play":
 			if not b.is_priced():
 				_text(body, "Customers served: %d" % b.customers)
 		"tour":

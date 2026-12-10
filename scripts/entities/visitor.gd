@@ -173,6 +173,9 @@ var _saw_sick := false
 var _saw_garden := false
 var _scenery := {}       # kinds of decoration walked past (building type -> true)
 var _scenery_t := 0.0
+var _played := {}        # kinds of play area this guest's party has used (building type -> true)
+var play := 0.0          # what those added to the visit (Game.PLAY_CHILD / PLAY_FAMILY each)
+var _at_play := false    # a child drawn inside a play area (drawing only)
 var _bought_souvenir := false
 var _visited_museum := false
 var _viewed := false     # been up a viewing tower or into a dome
@@ -404,6 +407,15 @@ func _present(dt: float) -> void:
 		_drawn = false
 		stride = 0.0
 		return
+	if age_group == "Child":
+		var pit := _playing_at()
+		if pit != null:
+			_present_play(pit, dt)
+			return
+		if _at_play:
+			# Back to the party at a walk.
+			_at_play = false
+			rejoin = true
 	var p := position
 	if rejoin:
 		var gap := Vector2(p.x - draw_pos.x, p.z - draw_pos.z)
@@ -446,6 +458,37 @@ func _present(dt: float) -> void:
 			draw_yaw = lerp_angle(draw_yaw, atan2(dx, dz), 1.0 - exp(-dt * 9.0))
 	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
 	walk_phase = _phase
+
+
+## The play area this guest's party is using right now (null if none).
+func _playing_at() -> Building:
+	var lead := service_leader()
+	if not is_instance_valid(lead) or lead.state != S.USE or not is_instance_valid(lead._goal_building) or not lead._service_party.has(self):
+		return null
+	return lead._goal_building if lead._goal_building.data.has("play") else null
+
+
+## A child at play is drawn inside the play area, off to another spot every
+## few seconds. Drawing only: the simulation keeps the child with the party.
+func _present_play(b: Building, dt: float) -> void:
+	if not _drawn:
+		draw_pos = position
+		draw_yaw = rotation.y
+	_at_play = true
+	var h := hash(Vector2i(get_instance_id() % 100003, int(time_in_park / 3.5)))
+	var reach := minf(b.size.x, b.size.y) * Game.CELL * 0.5 - 1.0
+	var ang := float(h % 628) * 0.01
+	var r := reach * sqrt(float((h / 628) % 100) / 100.0)
+	var goal := b.center() + Vector3(cos(ang) * r, 0.0, sin(ang) * r)
+	var gap := Vector2(goal.x - draw_pos.x, goal.z - draw_pos.z)
+	var g := gap.length()
+	if g < 0.15:
+		present_step(draw_pos, dt)
+		return
+	var step := minf(g, 2.3 * scale_factor * dt)
+	var to := draw_pos + Vector3(gap.x, 0.0, gap.y) / g * step
+	to.y = Game.map.ground_y(to.x, to.z)
+	present_step(to, dt)
 
 
 ## Drawn at `to` (a short step from where they were drawn), walking the legs
@@ -860,7 +903,7 @@ func _update_happiness() -> void:
 	var e := minf(excitement, 1.0)
 	parts["Dinosaurs"] = Game.DINO_HAPPINESS * e
 	var needs := maxf(0.0, hunger - 0.7) + maxf(0.0, thirst - 0.7) + maxf(0.0, bladder - 0.7) + maxf(0.0, 0.25 - energy)
-	parts["Amenities"] = minf(Game.AMENITY_HAPPINESS, amenity + Game.scenery_gain(_scenery.size())) - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
+	parts["Amenities"] = minf(Game.AMENITY_HAPPINESS, amenity + Game.scenery_gain(_scenery.size())) + play - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
 	var value := 0.0
 	if time_in_park > 45.0:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
@@ -1025,6 +1068,8 @@ func _finish_wait() -> void:
 					var cat: String = SPEND_CATEGORIES.get(serves, "Food & drink")
 					v.spent[cat] = int(v.spent.get(cat, 0)) + _service_price
 			v._apply_service(serves)
+			if serves == "play":
+				v.played(b)
 			b.customers += 1
 	_service_party.clear()
 	hidden = false
@@ -1111,6 +1156,32 @@ func _apply_service(serves: String) -> void:
 			thoughts.erase("no_seat")
 
 
+## Children in this guest's party, himself included.
+func children() -> int:
+	if party == null:
+		return 1 if age_group == "Child" else 0
+	var n := 0
+	for m in party.members:
+		if is_instance_valid(m) and not m.dead and m.age_group == "Child":
+			n += 1
+	return n
+
+
+## What a play area gave this guest: each kind once. A child played, the
+## others watched from the bench and are glad the children had their fun.
+func played(b: Building) -> void:
+	if _played.has(b.type):
+		return
+	_played[b.type] = true
+	if age_group == "Child":
+		play += Game.PLAY_CHILD
+		thoughts[String(b.data["play"])] = true
+	else:
+		play += Game.PLAY_FAMILY
+		energy = minf(1.0, energy + 0.2)
+		thoughts["kids_played"] = true
+
+
 func _choose_destination() -> void:
 	var map := Game.map
 	if _seek_needs():
@@ -1121,6 +1192,8 @@ func _choose_destination() -> void:
 		if _go_to_building("kind", "shelter") or _go_to_building("kind", "resort"):
 			return
 	if not _bought_souvenir and excitement > 0.45 and randf() < 0.5 and _go_to_service(["souvenir"], true):
+		return
+	if _played.size() < 2 and children() > 0 and randf() < 0.5 and _go_to_service(["play"], true):
 		return
 	if not _visited_museum and randf() < (0.45 if excitement < 0.6 else 0.2) and _go_to_service(["museum"], true):
 		return
@@ -1320,6 +1393,8 @@ func _go_to_service(serves: Array, spread := false) -> bool:
 			if use == "":
 				continue
 		if b.data.get("kind", "") == "tour" and not b.tour_open:
+			continue
+		if _played.has(b.type):
 			continue
 		if b.data.get("kind", "") == "dome_entrance" and b.linked_dome() == null:
 			continue
@@ -1723,6 +1798,9 @@ func _arrive() -> void:
 							"museum":
 								_wait = 15.0
 								activity = "Touring the Fossil Museum"
+							"play":
+								_wait = Game.PLAY_TIME
+								activity = ("Playing at the %s" if age_group == "Child" else "Watching the children at the %s") % b.display_name()
 							"view":
 								_deck_walk = _way_time(Deck.way_of(b))
 								_wait = float(b.data["view"]["time"]) + _deck_walk * 2.0
