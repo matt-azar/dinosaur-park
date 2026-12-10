@@ -120,7 +120,7 @@ func _process(_delta: float) -> void:
 			buf[o + 13] = 1.0
 			buf[o + 14] = 1.0
 			buf[o + 15] = 1.0
-			var cd := Person.custom(v.walk_phase, v.stride, v.look)
+			var cd := Person.custom(v.walk_phase, v.stride, v.look, v.gait, v.pose, v.head_yaw, v.head_k)
 			buf[o + 16] = cd.r
 			buf[o + 17] = cd.g
 			buf[o + 18] = cd.b

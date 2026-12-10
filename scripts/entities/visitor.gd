@@ -72,6 +72,19 @@ var body_scale: Vector3:
 var hidden := false      # riding a vehicle or indoors at the resort
 var bob := 0.0           # unused (the shader bobs the body); kept for old callers
 var stride := 0.0        # how far the legs swing (radians), read by the renderer
+## Drawing only (see _present): this guest's own way of walking and length
+## of stride, how the arms are held while standing (Person.POSE_*), how far
+## the head is turned to the animal being watched and how much of that is on.
+var gait := 0
+var pose := 0
+var head_yaw := 0.0
+var head_k := 0.0
+var walk_yaw := 0.0      # draw_yaw, but held while they stand turned to an animal
+var _stride_k := 1.0
+var _stops := 0
+var _pose_set := false
+## The animal this guest has the best view of just now (null: none).
+var _eyed: Dinosaur
 var walk_phase := 0.0
 ## Where and which way the guest is drawn: `position` and `rotation.y` are
 ## where the simulation has them (on the route line, turning on the spot at
@@ -226,6 +239,12 @@ func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", 
 	_tire = t["tire"]
 	_thrill = t["thrill"]
 	scale_factor = t["scale"] * profile.height
+	# Their own way of walking: a hash of who they are, never the global RNG.
+	var gh := hash(_number * 2654435 + 97)
+	gait = 1 + gh % 7
+	if age_group == "Child" and (gh >> 5) % 2 == 0:
+		gait |= Person.SEED_SKIP
+	_stride_k = (0.9 + 0.2 * float((gh >> 8) % 100) / 99.0) * (0.86 if age_group == "Senior" else 1.0)
 	hunger = randf() * 0.35
 	thirst = randf() * 0.3
 	bladder = randf() * 0.3
@@ -460,6 +479,7 @@ func _present(dt: float) -> void:
 		_drawn = true
 		draw_pos = p
 		draw_yaw = rotation.y
+		walk_yaw = draw_yaw
 		_push = Vector2.ZERO
 		_pace = 0.0
 		stride = 0.0
@@ -477,14 +497,87 @@ func _present(dt: float) -> void:
 	var pace := _pace / scale_factor
 	if pace < 0.1 or rotation.x != 0.0:
 		stride = move_toward(stride, 0.0, dt * 2.5)
-		draw_yaw = lerp_angle(draw_yaw, rotation.y, 1.0 - exp(-dt * 5.0))
+		_stand(dt)
 	else:
-		var want := Gait.swing(pace) * (0.86 if age_group == "Senior" else 1.0)
+		var want := Gait.swing(pace) * _stride_k
 		stride = move_toward(stride, want, dt * 2.5)
 		if dist > 0.0005:
 			draw_yaw = lerp_angle(draw_yaw, atan2(dx, dz), 1.0 - exp(-dt * 9.0))
+		walk_yaw = draw_yaw
+		head_k = 0.0
+		head_yaw = 0.0
+		if stride > 0.2:
+			_pose_set = false
 	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
 	walk_phase = _phase
+
+
+## How far the head turns on the neck to follow an animal (radians): the body
+## turns for the rest.
+const HEAD_TURN := 0.75
+## Further off than this (metres) nobody turns to look.
+const WATCH_REACH := 70.0
+
+
+## Standing (drawing only): the arms settle into a pose chosen as they stop,
+## and someone with a view of an animal turns to it and follows it with the
+## head.
+func _stand(dt: float) -> void:
+	var lying := rotation.x != 0.0
+	if not _pose_set:
+		_pose_set = true
+		_stops += 1
+		pose = Person.POSE_NONE if lying else _choose_pose()
+	elif lying:
+		pose = Person.POSE_NONE
+	var d := _eyed
+	var watching := not lying and stride <= 0.0 and state in [S.PAUSE, S.WAIT_BUS, S.QUEUE] and emergency == "" \
+			and is_instance_valid(d) and not d.dead
+	var to_it := 0.0
+	if watching:
+		var dx := d.position.x - draw_pos.x
+		var dz := d.position.z - draw_pos.z
+		watching = dx * dx + dz * dz < WATCH_REACH * WATCH_REACH
+		to_it = atan2(dx, dz)
+	if watching and state == S.PAUSE:
+		# The whole body comes round to face it, unhurried.
+		draw_yaw = lerp_angle(draw_yaw, to_it, 1.0 - exp(-dt * 2.2))
+	else:
+		draw_yaw = lerp_angle(draw_yaw, rotation.y, 1.0 - exp(-dt * 5.0))
+		if not watching:
+			walk_yaw = draw_yaw
+	head_k = move_toward(head_k, 1.0 if watching else 0.0, dt * 1.8)
+	var want := clampf(wrapf(to_it - draw_yaw, -PI, PI), -HEAD_TURN, HEAD_TURN) if watching else 0.0
+	head_yaw = lerpf(head_yaw, want, 1.0 - exp(-dt * 4.0))
+
+
+## The pose for this stop, from who they are, what they are doing and a hash
+## (never the global RNG): people with an animal in view point, shade their
+## eyes or lift a camera, the rest stand easy in a few ways.
+func _choose_pose() -> int:
+	var h := hash(get_instance_id() * 31 + _stops * 977)
+	var pick: Array[int]
+	if state == S.DOWN or emergency != "" or state == S.FLEE:
+		return Person.POSE_NONE
+	if is_instance_valid(_eyed) and not _eyed.dead and state == S.PAUSE:
+		match age_group:
+			"Child":
+				pick = [Person.POSE_POINT, Person.POSE_CHEER, Person.POSE_POINT, Person.POSE_NONE, Person.POSE_SHADE]
+			"Senior":
+				pick = [Person.POSE_BEHIND, Person.POSE_SHADE, Person.POSE_FOLDED, Person.POSE_POINT, Person.POSE_NONE, Person.POSE_HIPS]
+			_:
+				pick = [Person.POSE_CAMERA, Person.POSE_POINT, Person.POSE_SHADE, Person.POSE_HIPS, Person.POSE_FOLDED, Person.POSE_NONE, Person.POSE_CAMERA]
+				if String(Person.TYPES[variant].get("extra", "")) == "camera":
+					pick = [Person.POSE_CAMERA, Person.POSE_CAMERA, Person.POSE_POINT, Person.POSE_SHADE]
+	else:
+		match age_group:
+			"Child":
+				pick = [Person.POSE_NONE, Person.POSE_NONE, Person.POSE_HIPS]
+			"Senior":
+				pick = [Person.POSE_BEHIND, Person.POSE_NONE, Person.POSE_FOLDED, Person.POSE_HIPS]
+			_:
+				pick = [Person.POSE_NONE, Person.POSE_HIPS, Person.POSE_FOLDED, Person.POSE_NONE, Person.POSE_NONE]
+	return pick[h % pick.size()]
 
 
 ## The play area this guest's party is using right now (null if none).
@@ -534,9 +627,11 @@ func present_step(to: Vector3, dt: float, face := NAN) -> void:
 		if not is_nan(face):
 			draw_yaw = lerp_angle(draw_yaw, face, 1.0 - exp(-dt * 5.0))
 	else:
-		stride = move_toward(stride, Gait.swing(pace) * (0.86 if age_group == "Senior" else 1.0), dt * 2.5)
+		stride = move_toward(stride, Gait.swing(pace) * _stride_k, dt * 2.5)
+		head_k = 0.0
 		if dist > 0.0005:
 			draw_yaw = lerp_angle(draw_yaw, atan2(dx, dz), 1.0 - exp(-dt * 9.0))
+	walk_yaw = draw_yaw
 	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
 	walk_phase = _phase
 
@@ -672,7 +767,7 @@ func _follow(dt: float) -> void:
 		return
 	# Their place beside the leader turns with the way the leader is drawn
 	# facing (which comes round gradually), not with the route's square corners.
-	var tgt := lead.position + party.slot(self).rotated(Vector3.UP, lead.draw_yaw if lead._drawn else lead.rotation.y)
+	var tgt := lead.position + party.slot(self).rotated(Vector3.UP, lead.walk_yaw if lead._drawn else lead.rotation.y)
 	var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
 	var dist := to.length()
 	if dist > 10.0:
@@ -771,6 +866,8 @@ func _think(tdt: float) -> void:
 			view_bonus = float(at.data["view"]["bonus"])
 	if (state != S.FLEE and not hidden) or state == S.RIDE or view_bonus > 0.0:
 		var gain := 0.0
+		var best_g := 0.08
+		_eyed = null
 		for d in Game.dinosaurs:
 			var dist := eye.distance_to(d.position)
 			if dist > view_range:
@@ -791,6 +888,9 @@ func _think(tdt: float) -> void:
 			var g := raw * clear * d.showing()
 			d.watched(raw * tdt, clear)
 			gain += g
+			if g > best_g:
+				best_g = g
+				_eyed = d
 			if raw > 0.25:
 				if clear < HIDDEN_SIGHT:
 					_hid_t += tdt

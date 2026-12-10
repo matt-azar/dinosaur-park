@@ -3090,11 +3090,18 @@ func _people_lineup() -> void:
 			add_child(mmi)
 			if row == 1:
 				walkers.append(mmi)
+			else:
+				# The standing row shows the standing poses in turn.
+				Person.set_pose(mmi, 0.0, 0.0, i % 8, i % 8)
 	var t := 0.0
 	get_tree().process_frame.connect(func() -> void:
 		t += get_process_delta_time()
 		for k in walkers.size():
-			Person.set_pose(walkers[k], t * 6.4 + k, 0.42))
+			# Each in their own way of walking, the children skipping.
+			var gait := 1 + k % 7
+			if Person.TYPES[k]["age"] == "Child":
+				gait |= Person.SEED_SKIP
+			Person.set_pose(walkers[k], t * 6.4 + k, 0.42, gait))
 
 ## --models[=idle|walk|run|graze|roar|sleep]: one dinosaur model of each
 ## species side by side, posed but not simulated.
