@@ -28,6 +28,10 @@ var _day_refusals := 0
 var refusals := 0         # guests who wanted it but thought the price too high
 ## Resort: guests currently booked in.
 var occupants: Array[Visitor] = []
+## Housing, set by `Staff._house` and never saved: hotel rooms the park's own
+## employees have taken (free), and the employees living in a lodge.
+var staff_rooms := 0
+var residents := 0
 ## Shops, stands, tours, the museum and the resort can break down; they stop
 ## working until a mechanic (or a paid contractor) fixes them.
 var broken := false
@@ -327,7 +331,12 @@ func rooms() -> int:
 
 
 func vacancies() -> int:
-	return rooms() - occupants.size()
+	return rooms() - occupants.size() - staff_rooms
+
+
+## Employees a lodge has beds for.
+func beds() -> int:
+	return int(data.get("beds", 0))
 
 
 func display_name() -> String:
@@ -789,6 +798,8 @@ static func _m_balloon_field(mb: MeshBuilder, w: float, d: float, col: Color) ->
 	_lamp(mb, Vector3(hw - 0.4, 0.06, hd - 0.4), 2.6)
 
 
+const LODGE_TALL := 1.25
+
 ## Building types whose model is an imported mesh under another name.
 ## How high a Helipad's top stands over its ground.
 const PAD_TOP := 0.3
@@ -856,6 +867,14 @@ func _make_mesh() -> ArrayMesh:
 			for i in 5:
 				_box(mb, Vector3(-0.32, 2.66 + i * 0.10, 0.17), Vector3(1.21, 0.045, 0.055), WOOD_DARK)
 			_sign(mb, _at(Vector3(-0.38, 2.12, 1.49)), 0.53, 0.34, WOOD_DARK, Tex.SIGN_EGG)
+		"staff_lodge":
+			# The model's floors came out too low for people: it is drawn a
+			# quarter taller. Its back wall came bare, so the windows there
+			# are added (places measured on the model: wall, bands, eaves).
+			mb.add_art(type, Transform3D(Basis.from_scale(Vector3(1, LODGE_TALL, 1)), Vector3.ZERO))
+			for y: float in [1.28, 3.1, 5.05]:
+				for x: float in [-3.3, -1.1, 1.1, 3.3]:
+					_win(mb, _wall(Vector3(x, y * LODGE_TALL, -2.79), Vector3.FORWARD), 0.7, 1.0, TRIM, Color(0.36, 0.44, 0.36))
 		"helipad":
 			_m_helipad(mb)
 		"picnic_area":

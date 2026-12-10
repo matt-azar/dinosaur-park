@@ -514,7 +514,7 @@ func _make_categories() -> Array:
 				roads_b.append(entry)
 			"feeder", "lab", "hatchery", "hq", "rd":
 				ops_b.append(entry)
-			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "security", "clinic", "helipad":
+			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "security", "clinic", "helipad", "lodge":
 				staff_b.append(entry)
 	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps, two tiles wide. Start beside a Safari Tour Station. A loop works best. It may cross fences (a gate is added). Drag it straight across water and it builds a timber bridge."])
 	return [
@@ -1170,6 +1170,11 @@ func _fill_staff(body: VBoxContainer) -> void:
 		_text(body, "You have no staff buildings yet (Staff category of the build menu).", DIM)
 	_text(body, "")
 	_text(body, "Wages: $%s a day." % thousands(st.payroll()))
+	if st.headcount() > 0:
+		var h := st.housing
+		_text(body, st.housing_text(), WARN if int(h["rooms"]) > 0 else Color.WHITE)
+		if int(h["lodged"]) < int(h["staff"]):
+			_text(body, "    An Employee Lodge houses 12, and each pays $%d a day in rent. Without a bed there they take free Resort Hotel rooms, two to a room." % Staff.LODGE_RENT, DIM).add_theme_font_size_override("font_size", 13)
 	if not missing.is_empty():
 		_text(body, "")
 		_text(body, "Not built yet: %s." % ", ".join(missing), DIM)
@@ -1785,6 +1790,8 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			_text(body, "On the bus route, %d guests waiting" % b.queue.size() if served else "Not served: needs a path and a road beside it, a Bus Depot, and at least two stops", GOOD if served else WARN)
 		"resort":
 			_text(body, "Rooms: %d of %d booked" % [b.occupants.size(), b.rooms()], GOOD if b.occupants.size() > 0 else Color.WHITE)
+			if b.staff_rooms > 0:
+				_text(body, "Employees hold %d room%s free of charge. Build an Employee Lodge to get %s back." % [b.staff_rooms, "" if b.staff_rooms == 1 else "s", "it" if b.staff_rooms == 1 else "them"], WARN)
 			for k in mini(b.occupants.size(), 8):
 				var g := b.occupants[k]
 				_text(body, "  %s: %d of %d nights left" % [g.display_name, g.nights_left(), g.nights], DIM)
@@ -1800,6 +1807,14 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			for c in Game.staff.cleaners:
 				if c.home == b:
 					_text(body, "  %s: %s" % [c.display_name, c.status], DIM)
+		"lodge":
+			_text(body, "Residents: %d of %d" % [b.residents, b.beds()], GOOD if b.residents > 0 else Color.WHITE)
+			_text(body, "Rent: $%d a day ($%d each)" % [b.residents * Staff.LODGE_RENT, Staff.LODGE_RENT])
+			var h := Game.staff.housing
+			if int(h["hotel"]) > 0:
+				_text(body, "%d more employees are in %d free hotel room%s." % [int(h["hotel"]), int(h["rooms"]), "" if int(h["rooms"]) == 1 else "s"], WARN)
+			elif int(h["none"]) > 0:
+				_text(body, "%d more employees have no bed in the park." % int(h["none"]), DIM)
 		"maintenance", "ranger":
 			for v in Game.staff.vehicles:
 				if v.home == b:

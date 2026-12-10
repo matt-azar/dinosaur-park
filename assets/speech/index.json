@@ -1,5 +1,8 @@
 {
  "groups": {
+  "c_agatha": [
+   "c_agatha"
+  ],
   "c_anneliese": [
    "c_anneliese"
   ],
@@ -1517,6 +1520,30 @@
   "desk_lobby_v3": {
    "group": "staff",
    "text": "The beds here are the best in the park, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_lodge": {
+   "group": "staff",
+   "text": "Welcome to the lodge, boss. The apartments are upstairs.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_lodge_v2": {
+   "group": "staff",
+   "text": "Rent is in on time, boss. Nobody minds, with the walk to work this short.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_lodge_v3": {
+   "group": "staff",
+   "text": "It's quiet now, boss. They're all out in the park.",
    "voices": [
     "m2",
     "f1"
@@ -5872,6 +5899,69 @@
     "old_f",
     "boy",
     "girl"
+   ]
+  },
+  "st_agatha_a": {
+   "group": "c_agatha",
+   "text": "I keep twelve grown people in clean sheets and out of each other's kitchens. I collect the rent, I sort the post, and I know who came in late.",
+   "voices": [
+    "c_agatha"
+   ]
+  },
+  "st_agatha_a1": {
+   "group": "c_agatha",
+   "text": "The rangers, always. They come in at dawn smelling of swamp and tranquilizer, and they leave their boots on the gallery like offerings.",
+   "voices": [
+    "c_agatha"
+   ]
+  },
+  "st_agatha_again": {
+   "group": "c_agatha",
+   "text": "Boots, boss. Thank you. The house is in order since we last spoke.",
+   "voices": [
+    "c_agatha"
+   ]
+  },
+  "st_agatha_b": {
+   "group": "c_agatha",
+   "text": "Not one of them. Before the lodge they slept two to a room up at the hotel, tiptoeing past the guests in their work clothes. Here they can hang a towel over the rail and nobody stares.",
+   "voices": [
+    "c_agatha"
+   ]
+  },
+  "st_agatha_b1": {
+   "group": "c_agatha",
+   "text": "A boarding house by the harbor, thirty-one years. Sailors, mostly. After sailors, boss, your mechanics are lambs.",
+   "voices": [
+    "c_agatha"
+   ]
+  },
+  "st_agatha_c": {
+   "group": "c_agatha",
+   "text": "Letters from mothers, mostly, asking whether it is safe here. I tell the young ones to write back yes and to leave out the teeth.",
+   "voices": [
+    "c_agatha"
+   ]
+  },
+  "st_agatha_hello": {
+   "group": "c_agatha",
+   "text": "Good day, boss. Agatha, lodge warden. Wipe your boots, please. Everybody else has to.",
+   "voices": [
+    "c_agatha"
+   ]
+  },
+  "st_agatha_told": {
+   "group": "c_agatha",
+   "text": "Another letter for twelve this month, boss. I put it with the others. The pile is getting tall.",
+   "voices": [
+    "c_agatha"
+   ]
+  },
+  "st_agatha_z": {
+   "group": "c_agatha",
+   "text": "One thing, boss. Pigeonhole twelve gets a letter every month. No stamp, no name, only the number. Nobody on my list has ever lived in twelve. I have stopped opening the windows on that side at night.",
+   "voices": [
+    "c_agatha"
    ]
   },
   "st_anneliese_a": {
@@ -10418,6 +10508,7 @@
  },
  "voices": [
   "boy",
+  "c_agatha",
   "c_anneliese",
   "c_ansel",
   "c_anselmo",

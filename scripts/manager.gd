@@ -766,6 +766,21 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 		if hunter != null:
 			_add(out, "build:security_post", "build", 0, 0.6, "Build a Security Post",
 				"You keep %s near %d guests. Guards keep a loose dinosaur off the guests beside them, stop panic and give first aid until the medics come." % [String(hunter.data["name"]), Game.visitors.size()], {}, _show(_busiest_cell(), _tool("security_post")))
+	# Housing: employees with no bed in a lodge hold hotel rooms free.
+	var held := int(st.housing["rooms"])
+	if held > 0:
+		var full := true
+		var hotel: Building = null
+		for b in Game.buildings:
+			if b.staff_rooms > 0 and hotel == null:
+				hotel = b
+			if b.rooms() > 0 and b.vacancies() > 0:
+				full = false
+		var info: Dictionary = Game.BUILDINGS["staff_lodge"]
+		_add(out, "housing:lodge", "build", 1 if full else 0, 0.6, "Build an Employee Lodge",
+			"%d employees hold %d Resort Hotel room%s free of charge%s. A room takes $%s a night from guests. An Employee Lodge costs $%s, houses %d and each of them pays $%d a day in rent." % [
+				int(st.housing["hotel"]), held, "" if held == 1 else "s", ", and the hotel is full" if full else "", Hud.thousands(Game.price_of("resort")),
+				Hud.thousands(int(info["cost"])), int(info["beds"]), Staff.LODGE_RENT], {}, _show(hotel.origin if hotel != null else map.entrance_cell, _tool("staff_lodge")))
 
 
 ## Guests far from food, drinks, restrooms or seats: where guests are in

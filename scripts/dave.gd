@@ -706,7 +706,8 @@ func _a_staff(q: Dictionary) -> Dictionary:
 	var text := "%d on the payroll, %s a day: %s." % [people, _m(st.payroll()), _join(rows)]
 	if not none.is_empty():
 		text += " None yet (no building for them): %s." % _join(none)
-	var advice := _advice(["staff:"])
+	text += " " + st.housing_text()
+	var advice := _advice(["staff:", "housing:"])
 	return _say(text + _advice_text(advice), {"window": "staff"}, advice)
 
 

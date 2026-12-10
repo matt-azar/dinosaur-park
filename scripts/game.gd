@@ -405,6 +405,13 @@ const BUILDINGS := {
 		"cost": 4000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.22, 0.3, 0.5),
 		"desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum in their round. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must touch a path.",
 	},
+	# Staff housing (Matt, 2026-12-10; `Staff._house`): three floors of
+	# apartments. Staff with no bed in a lodge take Resort Hotel rooms free.
+	"staff_lodge": {
+		"name": "Employee Lodge", "kind": "lodge", "beds": 12,
+		"cost": 8000, "upkeep": 120, "size": Vector2i(5, 4), "color": Color(0.9, 0.85, 0.72),
+		"desc": "Three floors of apartments that house 12 employees. Each pays $20 a day in rent. Employees with no bed in a lodge take Resort Hotel rooms, two to a room, and pay nothing. Needs no path.",
+	},
 	# The park manager's office (Manager): one per park, paid for by the
 	# investors, and needed before the park can open (BuildTool.opening_problem).
 	"park_hq": {
@@ -670,7 +677,7 @@ const THOUGHTS := {
 
 const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]
 ## Money that counts as operating income (one-offs like rewards and refunds do not).
-const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort"]
+const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort", "Staff rent"]
 ## How a guest's happiness (0..1; the park rating is its average x 5 stars) is
 ## made up. A guest with no complaints who saw nothing scores BASE (2 stars);
 ## dinosaurs add up to DINO_HAPPINESS (2.25 stars), amenities up to
@@ -1087,6 +1094,9 @@ func _end_of_day() -> void:
 	# for the day, down to nothing.
 	upkeep -= kitchen_rebate()
 	charge(upkeep, "Upkeep")
+	# Employees in the lodges pay rent (Matt, 2026-12-10).
+	if staff != null and staff.rent() > 0:
+		earn(staff.rent(), "Staff rent")
 	if salaries > 0:
 		charge(salaries, "Salaries")
 	var totals := finance_totals(finance_today)
