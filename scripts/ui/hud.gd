@@ -78,6 +78,7 @@ var _window_title: Label
 var _window_body: VBoxContainer
 var _window_scroll: ScrollContainer
 var _window_kind := ""
+var _hunt_armed := 0      # ticks until which a second click on "Hunt Moby" begins The Chase
 var _ask_row: HBoxContainer         # "Ask Dave": kept outside the body, which is rebuilt every second
 var _ask_edit: LineEdit
 var _tool_group := ButtonGroup.new()
@@ -105,7 +106,7 @@ const TOAST_TIME := 5.0
 var _toasts: Array[String] = []
 var _toast: PanelContainer = null
 var _toast_t := 0.0
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements", "reserve": "Nature Reserve"}
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "journal": "Journal", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements", "reserve": "Nature Reserve"}
 
 
 func _ready() -> void:
@@ -291,7 +292,7 @@ func _fill_talk(pl: Player) -> void:
 	how.add_theme_font_size_override("font_size", 13)
 	var said := _text(_talk_body, "\"%s\"" % String(pl.talk["text"]))
 	said.custom_minimum_size = Vector2(560, 0)
-	if String(pl.talk["node"]) == "hello" and String(pl.talk["fact"]) != "":
+	if StaffStory.is_greeting(id, String(pl.talk["node"])) and String(pl.talk["fact"]) != "":
 		var fact := _text(_talk_body, String(pl.talk["fact"]), DIM)
 		fact.custom_minimum_size = Vector2(560, 0)
 		fact.add_theme_font_size_override("font_size", 14)
@@ -425,7 +426,8 @@ func _build_dock(root: Control) -> void:
 		["finances", "Finances", "Income and costs, today and yesterday."],
 		["staff", "Staff", "How many of each kind of staff you employ, and their wages."],
 		["feedback", "Feedback", "What guests think of the park."],
-		["goals", "Goals", "Objectives and their rewards."],
+		["goals", "Goals", "Objectives and their rewards, and the goals that come out of the island's story."],
+		["journal", "Journal", "Your own notes on what happens on the island and what your staff tell you. A badge counts new entries."],
 		["notices", "Notifications", "Everything that has been reported, newest first: also the small things the staff dealt with themselves, which do not pop up on the screen."],
 		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (N). A badge counts new important advice."],
 		["awards", "Achievements", "What you have achieved as a park owner. These are yours whatever park you play, and the last one is a secret."],
@@ -1009,6 +1011,8 @@ func _fill_window() -> void:
 			_fill_development(_window_body)
 		"goals":
 			_fill_goals(_window_body)
+		"journal":
+			_fill_journal(_window_body)
 		"notices":
 			_fill_notices(_window_body)
 		"staff":
@@ -1159,6 +1163,48 @@ func _fill_goals(body: VBoxContainer) -> void:
 		_text(body, "%s %s%s" % [mark, o["text"], reward_text(o)], GOOD if done else (WARN if current else Color.WHITE))
 		if not done:
 			current = false
+	var story: Array = Game.plot.quest_lines() if Game.plot != null else []
+	if not story.is_empty():
+		_text(body, "Story", ACCENT)
+		for line: Array in story:
+			_text(body, "%s %s" % ["[done]" if line[1] else "Now:", line[0]], GOOD if line[1] else WARN)
+		var plot := Game.plot
+		if plot.stage == 3 or plot.stage == 7:
+			# The story's choices: the line or the hunt, and after the first day
+			# of The Chase the search or the hunt. The hunt takes a second click.
+			var lost := plot.stage == 7
+			var row := HBoxContainer.new()
+			body.add_child(row)
+			if lost or not plot.quests.has("line"):
+				_button(row, "Turn back and search" if lost else "Make peace", func() -> void:
+					Game.plot.decide(true)
+					_fill_window()).tooltip_text = "Fence the island in two at the edge of the park and leave a Livestock Feeder on the wild side. Then build nothing beyond the line." + (" The helicopter searches for the boy." if lost else "")
+			var sure := _hunt_armed > Time.get_ticks_msec()
+			var hunt := "Go on with The Chase" if lost or plot.flags.has("rachel") else "Hunt Moby"
+			var tip := "The Chase lasts three days. He comes each morning, and only the helicopter's gun hurts him. This cannot be taken back."
+			if lost or plot.flags.has("rachel"):
+				tip = "The helicopter hunts, and the search for Rachel's son is called off. This cannot be taken back."
+			_button(row, "Click again to be sure" if sure else hunt, func() -> void:
+				if _hunt_armed > Time.get_ticks_msec():
+					_hunt_armed = 0
+					Game.plot.decide(false)
+				else:
+					_hunt_armed = Time.get_ticks_msec() + 4000
+				_fill_window()).tooltip_text = tip
+
+
+## The owner's journal, newest entry first.
+func _fill_journal(body: VBoxContainer) -> void:
+	var plot := Game.plot
+	if plot == null or plot.journal.is_empty():
+		_text(body, "Nothing written yet. Talk to the people who work in your buildings (Tab to walk, E to talk).", DIM)
+		return
+	for i in range(plot.journal.size() - 1, -1, -1):
+		var e: Dictionary = plot.journal[i]
+		var minutes := int(float(e["time"]) * 16.0 * 60.0) + 6 * 60
+		var head := _text(body, "Day %d, %02d:%02d.  %s" % [int(e["day"]), minutes / 60, minutes % 60, String(e["title"])], ACCENT)
+		head.add_theme_font_size_override("font_size", 14)
+		_text(body, String(e["text"]))
 
 
 ## Everything posted this session, newest first; what the staff handled
@@ -2367,6 +2413,10 @@ func _update_badges() -> void:
 		Game.paleo.mark_seen()
 	(_dock["research"] as IconButton).set_badge(Game.paleo.unseen_count())
 	(_dock["finances"] as IconButton).set_badge(1 if Game.money < 0 else 0)
+	if Game.plot != null:
+		if _window_kind == "journal":
+			Game.plot.mark_read()
+		(_dock["journal"] as IconButton).set_badge(Game.plot.unread)
 	if _window_kind == "manager":
 		Game.manager.mark_seen()
 	(_dock["manager"] as IconButton).set_badge(Game.manager.unseen_count())

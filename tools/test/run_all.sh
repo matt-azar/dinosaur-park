@@ -58,6 +58,7 @@ seattest     | --demo --seattest
 hotkeytest   | --demo --hotkeytest
 partytest    | --demo --partytest
 storytest    | --demo --storytest
+plottest     | --demo --plottest
 venuetest    | --demo --venuetest
 balloontest  | --demo --balloontest
 scrolltest   | --demo --scrolltest

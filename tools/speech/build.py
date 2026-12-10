@@ -86,7 +86,8 @@ CAST = os.path.join(ROOT, "assets", "staff")
 
 def cast_nodes(c):
     """[(node id, text)] of a staff character's dialog tree, numbered as
-    scripts/staff_story.gd numbers it: hello, a, a1, b ... z."""
+    scripts/staff_story.gd numbers it: hello, a, a1, b ... z, again, told,
+    g1 ..., m1 ...."""
     out = [("hello", c["hello"])]
 
     def branch(nid, node):
@@ -98,6 +99,15 @@ def cast_nodes(c):
         branch(chr(97 + i), topic)
     if "last" in c:
         out.append(("z", c["last"]["say"]))
+    # What they say to an owner they have met before, and the lines that
+    # only come up as the island's story moves on (scripts/plot.gd).
+    for key in ("again", "told"):
+        if key in c:
+            out.append((key, c[key]))
+    for i, node in enumerate(c.get("greet", [])):
+        out.append(("g%d" % (i + 1), node["say"]))
+    for i, node in enumerate(c.get("more", [])):
+        out.append(("m%d" % (i + 1), node["say"]))
     return out
 
 

@@ -48,7 +48,7 @@ func _data() -> void:
 	for id: String in StaffStory.ids():
 		var c := StaffStory.character(id)
 		var t := StaffStory.tree(id)
-		_check("%s: unknown role %s" % [id, c["role"]], Interior.ROLES.has(c["role"]))
+		_check("%s: unknown role %s" % [id, c["role"]], Interior.ROLES.has(c["role"]) or bool(c.get("loose", false)))
 		_check("%s: the name %s is used twice" % [id, c["name"]], not names.has(c["name"]))
 		names[c["name"]] = true
 		_check("%s: wants a greeting, three topics and a last line" % id, t.has("hello") and (t["hello"]["kids"] as Array).size() >= 3 and t.has("z"))

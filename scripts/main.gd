@@ -99,6 +99,7 @@ extends Node3D
 ##   --achievements[=N]  for pictures: the first N achievements shown as earned (nothing is written) and the card for the last
 ##   --achievetest       with --demo: achievements are earned from the park, once, kept in their own file; the secret
 ##   --talk[=I,J...]     with --interior=TYPE: in conversation with the person at the desk, those choices asked
+##   --plottest          with --demo: the island's story: staff remember the owner, the journal, Rupert's goals, the tooth, the nights, the call and the end (prints PLOTTEST PASS)
 ##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
 ##   --kids              with --demo: a Fossil Dig Pit and a Dinosaur Playground with families at play, prints the cell
 ##   --relocatetest      with --demo: moving a building keeps its books, staff, story and guests
@@ -1914,6 +1915,8 @@ func _ready() -> void:
 	add_child(Game.wildlife)
 	Game.titan = Titan.new()
 	add_child(Game.titan)
+	Game.plot = Plot.new()
+	add_child(Game.plot)
 	Game.manager = Manager.new()
 	add_child(Game.manager)
 	Game.paleo = Paleontologist.new()
@@ -2101,6 +2104,8 @@ func _ready() -> void:
 		SceneryTest.look_play()
 	if _args.has("storytest"):
 		add_child(StoryTest.new(self))
+	if _args.has("plottest"):
+		add_child(PlotTest.new(self))
 	if _args.has("achievetest"):
 		add_child(AchieveTest.new(self))
 	if _args.has("achievements"):
@@ -2272,6 +2277,7 @@ func _restore(save: Dictionary) -> void:
 	Game.security.from_dict(save.get("security", {}))
 	Game.livestock.from_dict(save.get("livestock", {}))
 	Game.wildlife.from_dict(save.get("wildlife", {}))
+	Game.plot.from_dict(save.get("plot", {}))
 	Game.manager.from_dict(save.get("manager", {}))
 	Game.paleo.from_dict(save.get("paleo", {}))
 	_restore_exercise(save)

@@ -50,6 +50,8 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var now := share()
 	var title := Titan.NAME if now > 0.0 else "%s is down" % Titan.NAME
+	if now > 0.0 and Game.titan.chase > 0 and Game.plot != null:
+		title = "%s: %s" % [Game.plot.chase_title(), Titan.NAME]
 	var size := font.get_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, -1, 18)
 	draw_string_outline(font, Vector2((WIDE - size.x) * 0.5, 18), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color(0, 0, 0, 0.85))
 	draw_string(font, Vector2((WIDE - size.x) * 0.5, 18), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.96, 0.96, 0.92))

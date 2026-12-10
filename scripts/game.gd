@@ -791,6 +791,7 @@ var medical: Medical
 var security: Security
 var livestock: Livestock
 var titan: Titan
+var plot: Plot
 ## The park manager's advice (scripts/manager.gd); silent without a Park Headquarters.
 var manager: Manager
 ## The head paleontologist's advice on dinosaur research (scripts/paleontologist.gd); silent without one.

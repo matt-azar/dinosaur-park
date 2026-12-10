@@ -401,6 +401,10 @@ func target() -> Dictionary:
 		return _deck_target()
 	if busy != "":
 		return {}
+	if Game.plot != null and Game.plot.near_tooth(position):
+		return {"obj": Game.plot, "prompt": "E: pick up the tooth"}
+	if Game.plot != null and Game.plot.near_stranger(position):
+		return {"obj": Game.plot.stranger(), "prompt": "E: talk to the stranger"}
 	var fwd := Vector3(sin(heading), 0, cos(heading))
 	var best: Object = null
 	var best_d := REACH
@@ -532,6 +536,13 @@ func interact() -> void:
 	if t.is_empty():
 		return
 	var obj: Object = t["obj"]
+	if Game.plot != null and obj == Game.plot.stranger():
+		start_talk(obj as Node3D, Plot.STRANGER, Game.plot.stranger_name())
+		return
+	if obj is Plot:
+		(obj as Plot).find_tooth()
+		say("You", "A tooth, longer than your forearm. It is in your journal.")
+		return
 	if busy == "inside":
 		_use_indoors(t)
 		return
@@ -1120,7 +1131,7 @@ func cancel_busy() -> void:
 ## greet the owner, and the Hud offers what he may ask (1 to 9, or a click).
 func start_talk(who: Node3D, id: String, called: String, fact := "") -> void:
 	talk = {"id": id, "who": who, "name": called, "node": "", "text": "", "fact": fact, "at": position}
-	_say_node("hello")
+	_say_node(StaffStory.greeting(id))
 
 
 ## What the owner may ask now: [{"node", "ask", "heard"}] (StaffStory.choices).
@@ -1150,6 +1161,7 @@ func _say_node(node: String) -> void:
 	talk["text"] = String(t[node]["say"])
 	if node != "hello":
 		StaffStory.mark(id, node)
+	Plot.heard(id, node)
 	talk_rev += 1
 	reply = "%s: \"%s\"" % [talk["name"], talk["text"]]
 	reply_t = 0.0

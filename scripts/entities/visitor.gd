@@ -1929,6 +1929,12 @@ func _consider_resort() -> void:
 	room = best
 	best.occupants.append(self)
 	_pay(best, nights * best.price)
+	# Rupert's hotel by the sea runs better (Plot): the gain is the park's, not the guest's cost.
+	var extra := Plot.room_bonus(best, nights * best.price)
+	if extra > 0:
+		best.revenue += extra
+		best.income_today += extra
+		Game.earn(extra, "Resort")
 	# They go home after the last night: the rest of today plus `nights` more days.
 	max_time = time_in_park + nights * Game.DAY_LENGTH
 	# One room for the whole party.
