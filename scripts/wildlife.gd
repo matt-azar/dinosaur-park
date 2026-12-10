@@ -32,20 +32,23 @@ extends Node3D
 ## territory (carnivores), `safe` a grown one is too big for any hunter. The
 ## figures are ours, tuned with `--reserverun`.
 const ECO := {
-	"edmontosaurus": {"life": [30, 40], "grow": 5.0, "clutch": [2, 4], "breed": 5.0, "incubate": 1.5, "herd": 14, "males": 99, "spread": 7},
+	"edmontosaurus": {"life": [30, 40], "grow": 5.0, "clutch": [2, 4], "breed": 5.0, "incubate": 1.5, "herd": 14, "males": 99, "spread": 7, "browse": 0.25},
 	"deinonychus": {"life": [24, 32], "grow": 4.0, "clutch": [3, 5], "breed": 4.0, "incubate": 1.5, "herd": 6, "males": 3, "spread": 6, "range": 22},
 	"triceratops": {"life": [32, 44], "grow": 6.0, "clutch": [2, 3], "breed": 5.0, "incubate": 1.5, "herd": 8, "males": 99, "spread": 7},
-	"stegosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 99, "spread": 7},
+	"stegosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 99, "spread": 7, "browse": 0.6},
 	"allosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [2, 3], "breed": 4.5, "incubate": 2.0, "herd": 3, "males": 1, "spread": 6, "range": 28},
-	"brachiosaurus": {"life": [50, 64], "grow": 9.0, "clutch": [1, 2], "breed": 9.0, "incubate": 2.0, "herd": 6, "males": 99, "spread": 9, "safe": true},
-	"spinosaurus": {"life": [30, 40], "grow": 7.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 32},
-	"tyrannosaurus": {"life": [32, 42], "grow": 8.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 36},
+	"brachiosaurus": {"life": [50, 64], "grow": 9.0, "clutch": [1, 2], "breed": 9.0, "incubate": 2.0, "herd": 6, "males": 99, "spread": 9, "safe": true, "browse": 1.0},
+	"spinosaurus": {"life": [30, 40], "grow": 7.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 32, "run": 5.0},
+	"tyrannosaurus": {"life": [32, 42], "grow": 8.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 36, "run": 5.0},
 }
 ## Under this many of a species, hunters look elsewhere first.
 const RARE := 16.0
 var _pop: Dictionary = {}
 var _pop_day := -1
 const CEILING := 240          # living dinosaurs and eggs: no clutch is laid at it
+const BROWSE_KG := 350.0      # kilograms of leaves a whole tree is to a dinosaur
+const BROWSE_DAYS := 8.0      # days a stripped tree takes to come back into leaf
+var _browse := {}             # tree cell -> Vector2(leaves left 0..1, the clock then), only trees fed from
 const PASTURE_KG := 90.0      # kilograms of plants a whole patch of pasture is to a dinosaur
 const SENSE := 70.0           # metres a hunter notices prey or a carcass at
 const SCENT := 2000.0         # metres a hungry hunter finds its way to prey from: the whole island
@@ -951,6 +954,36 @@ func note_stock_death(a: Stock) -> void:
 	died_today[cause] = int(died_today.get(cause, 0)) + 1
 
 
+## How much of its food a species takes from trees: 0 a grazer, 1 a browser.
+static func browse_share(sp: String) -> float:
+	return float(ECO[sp].get("browse", 0.0))
+
+
+## Top speed in a reserve: the two giants are slower than what they hunt.
+static func run_speed(sp: String, usual: float) -> float:
+	return float(ECO[sp].get("run", usual))
+
+
+func _leaf_clock() -> float:
+	return (Game.day + Game.day_time) * Game.DAY_LENGTH
+
+
+## Leaves left on the tree at `c`, 0..1.
+func browse(c: Vector2i) -> float:
+	var e: Variant = _browse.get(c)
+	if e == null:
+		return 1.0
+	return minf(1.0, (e as Vector2).x + (_leaf_clock() - (e as Vector2).y) / (BROWSE_DAYS * Game.DAY_LENGTH))
+
+
+func take_browse(c: Vector2i, want: float) -> float:
+	var have := browse(c)
+	var got := minf(have, want)
+	if got > 0.0:
+		_browse[c] = Vector2(have - got, _leaf_clock())
+	return got
+
+
 func census() -> Dictionary:
 	var row := {"herbivores": 0, "carnivores": 0, "livestock": Game.livestock.count() if Game.livestock != null else 0}
 	for sp: String in Game.SPECIES:
@@ -989,7 +1022,12 @@ func to_dict() -> Dictionary:
 	for id: int in bands:
 		var b: Dictionary = bands[id]
 		saved[str(id)] = [b["species"], (b["anchor"] as Vector2i).x, (b["anchor"] as Vector2i).y, b["move_t"]]
-	return {"bands": saved, "nests": nests, "history": history, "counter": _counter,
+	var leaves: Array = []
+	for c: Vector2i in _browse:
+		var left := browse(c)
+		if left < 0.99 and Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0:
+			leaves.append([c.x, c.y, snappedf(left, 0.01)])
+	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves,
 		"born_today": born_today, "died_today": died_today}
 
 
@@ -1010,6 +1048,9 @@ func from_dict(d: Dictionary) -> void:
 	history.clear()
 	for row: Dictionary in d.get("history", []):
 		history.append(row)
+	_browse.clear()
+	for row: Array in d.get("browse", []):
+		_browse[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())
 	_counter = int(d.get("counter", 0))
 	born_today = int(d.get("born_today", 0))
 	died_today = d.get("died_today", {})

@@ -973,8 +973,13 @@ func _wild_eat(r: int) -> bool:
 				state = State.PATROL
 				return true
 		return false
-	if float(data["forest"]) >= 0.3 and randf() < 0.5 and _go_browse(r):
+	# Browsers feed from trees, grazers from grass, some from both (Wildlife.ECO
+	# "browse"). A pure browser grazes only when it is starving.
+	var share := Wildlife.browse_share(species)
+	if share > 0.0 and randf() < share and _go_browse(r):
 		return true
+	if share >= 1.0 and hunger < 0.85:
+		return _go_browse(r)
 	var here := cell()
 	if Game.livestock.pasture(here) >= 0.25:
 		_route.clear()
@@ -990,11 +995,13 @@ func _wild_eat(r: int) -> bool:
 		_food_kind = "graze"
 		state = State.TO_FOOD
 		return true
-	return _go_browse(r)
+	return share > 0.0 and _go_browse(r)
 
 
 func _go_browse(r: int) -> bool:
 	var tree_c := _nearest_tree(r, 10)
+	if tree_c == ParkMap.NO_CELL and Game.reserve and hunger > 0.5:
+		tree_c = _nearest_tree(r, 24)
 	if tree_c == ParkMap.NO_CELL:
 		return false
 	# Stand beside the foliage, with the head facing the branches.
@@ -1188,6 +1195,8 @@ func _nearest_tree(r: int, radius: int) -> Vector2i:
 			var c := my + Vector2i(dx, dz)
 			if not map.in_bounds(c) or map.tree[map.idx_v(c)] == 0 or map.region_of(c) != r:
 				continue
+			if Game.reserve and Game.wildlife.browse(c) < 0.25:
+				continue   # stripped: its leaves grow back in a few days
 			var dist := dx * dx + dz * dz
 			if dist < best_d:
 				best_d = dist
@@ -1338,7 +1347,7 @@ func _act(dt: float) -> void:
 						state = State.IDLE
 						return
 					if Game.reserve:
-						if not _crop(_browse_tree, dt):
+						if not _strip(_browse_tree, dt):
 							return
 					else:
 						hunger -= bite * 0.8
@@ -1438,6 +1447,17 @@ func _act(dt: float) -> void:
 func _crop(c: Vector2i, dt: float) -> bool:
 	var kg := minf(stomach() * dt / 20.0, hunger * stomach())
 	var got: float = Game.livestock.graze(c, kg / Wildlife.PASTURE_KG) * Wildlife.PASTURE_KG
+	eat_kg(got)
+	if got < kg * 0.3:
+		state = State.IDLE
+		return false
+	return true
+
+
+## Leaves off the tree at `c`, as `_crop` takes grass.
+func _strip(c: Vector2i, dt: float) -> bool:
+	var kg := minf(stomach() * dt / 20.0, hunger * stomach())
+	var got: float = Game.wildlife.take_browse(c, kg / Wildlife.BROWSE_KG) * Wildlife.BROWSE_KG
 	eat_kg(got)
 	if got < kg * 0.3:
 		state = State.IDLE
@@ -1700,6 +1720,8 @@ func _move_step(dt: float) -> void:
 		else:
 			var run := state == State.HUNT or state == State.FLEE or state == State.FIGHT
 			want = float(data["run_speed"]) if run else float(data["walk_speed"])
+			if run and Game.reserve:
+				want = Wildlife.run_speed(species, want)
 			want *= lerpf(0.6, 1.0, growth) * (0.6 if sick else 1.0)
 			# Steers round animals in its way instead of walking through them,
 			# and slows while it is close to one ahead.
