@@ -969,7 +969,7 @@ func _check_wild(feeder: Building, ground: Vector2i) -> void:
 		"a hungry pig eats of a goat's carcass, and no vultures come while it is there (%s, %.1f kg gone, hunger %.2f)" % [hog.state, meat0 - body.meat, hog.hunger])
 	hog.remove()
 	var meat1 := body.meat
-	_run_stock(Stock.VULTURE_WAIT + 12.0)
+	_run_stock(body.vulture_wait() + 12.0)
 	_check(body.lonely and body.meat < meat1 - 8.0, "vultures strip a carcass left alone in the wild (%.0f kg in 12 s)" % (meat1 - body.meat))
 	var gone := 0.0
 	while is_instance_valid(body) and not body.is_queued_for_deletion() and gone < 120.0:

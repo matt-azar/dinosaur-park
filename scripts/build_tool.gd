@@ -108,7 +108,15 @@ static func lock_key(t: String, a: String) -> String:
 	return t
 
 
+## The tools a nature reserve has (Hud._reserve_categories). Hotkeys for the
+## rest do nothing there.
+const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino"]
+
+
 func set_tool(t: String, a := "") -> void:
+	if Game.reserve and not (t in RESERVE_TOOLS or (t == "building" and a == "carnivore_feeder")):
+		t = "select"
+		a = ""
 	# Buildings and tools still waiting on park development can't be picked.
 	var key := lock_key(t, a)
 	if Game.research != null and not Game.research.is_unlocked(key):
@@ -600,7 +608,7 @@ func line_plan(a: Vector2i, b: Vector2i) -> Dictionary:
 		elif line[k - 1].x != line[j].x and line[k - 1].y != line[j].y:
 			plan["problem"] = "A bridge runs straight: turn the corner on dry ground."
 		else:
-			plan = map.bridge_plan(line[k - 1], line[j], kind)
+			plan = map.bridge_plan(line[k - 1], line[j], kind, false, path_width)
 		var key := "bridge_foot" if kind == ParkMap.BRIDGE_FOOT else "bridge_road"
 		if plan["problem"] == "" and Game.research != null and not Game.research.is_unlocked(key):
 			plan["problem"] = "Bridges have not been developed yet: see the Engineering window."
@@ -1198,6 +1206,10 @@ func _place_dino() -> void:
 	if not Game.map.is_walkable(c):
 		Game.post("Dinosaurs must be released on dry, open ground.", "warn")
 		return
+	if Game.reserve:
+		var wild: Dinosaur = Game.wildlife.release(arg, c)
+		Game.post("%s released, a %s." % [wild.display_name, "male" if wild.male else "female"], "good", true)
+		return
 	if not Game.research.take_ready(arg):
 		Game.post("No %s hatchling is waiting. Hatch one in the Dinosaurs panel." % Game.SPECIES[arg]["name"], "warn")
 		set_tool("select")
@@ -1465,7 +1477,7 @@ func _refresh_preview() -> void:
 				elif tool == "track":
 					hint = "Tour track, two tiles wide: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). Dragged across water it builds a timber bridge ($%d per tile of deck). $%d per tile" % [Game.COST_TRACK_BRIDGE, each]
 				else:
-					hint = "Path, %d wide: right-drag to lay it. Dragged across water it builds a footbridge, and across a road an arched one over the traffic ($%d per tile of bridge). Mouse wheel: width, 1 to %d (Ctrl + wheel zooms). $%d per tile" % [path_width, Game.COST_FOOTBRIDGE, PATH_WIDTH_MAX, each]
+					hint = "Path, %d wide: right-drag to lay it. Dragged across water it builds a footbridge as wide as the path, and across a road one over the traffic ($%d per tile of bridge). Mouse wheel: width, 1 to %d (Ctrl + wheel zooms). $%d per tile" % [path_width, Game.COST_FOOTBRIDGE, PATH_WIDTH_MAX, each]
 				if _dragging:
 					hint += " (%d new tiles: $%d)" % [count, count * each]
 					if span_cells > 0:
@@ -1581,7 +1593,9 @@ func _refresh_preview() -> void:
 						var c := _hover_cell + Vector2i(dx, dz)
 						if map.in_bounds(c):
 							_cell_quad(mb, c, OK_COL if ok else BAD_COL)
-				if tool == "dino":
+				if tool == "dino" and Game.reserve:
+					hint = "Release %s: right-click on dry ground. %d on the island." % [Game.SPECIES[arg]["name"], Game.wildlife.count(arg)]
+				elif tool == "dino":
 					hint = "Release %s hatchling (%d waiting): right-click inside an enclosure." % [Game.SPECIES[arg]["name"], Game.research.ready_count(arg)]
 				else:
 					hint = "Move: right-click where to set the dinosaur down. $%d." % Game.MOVE_COST

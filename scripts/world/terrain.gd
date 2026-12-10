@@ -230,6 +230,23 @@ func set_rect_height(origin: Vector2i, size: Vector2i, h: float) -> void:
 	_after_edit(origin.x, origin.y, origin.x + size.x, origin.y + size.y)
 
 
+## Sets the given corners to `h` (a bridge levels the bank it lands on).
+func set_corners(corners: Array[Vector2i], h: float) -> void:
+	if corners.is_empty():
+		return
+	var x0 := n
+	var z0 := n
+	var x1 := 0
+	var z1 := 0
+	for v in corners:
+		heights[_vi(v.x, v.y)] = h
+		x0 = mini(x0, v.x)
+		z0 = mini(z0, v.y)
+		x1 = maxi(x1, v.x)
+		z1 = maxi(z1, v.y)
+	_after_edit(x0, z0, x1, z1)
+
+
 ## Sets corners inside `rect` to `h`, blending smoothly over `blend` corners outside it.
 func blend_rect(rect: Rect2i, h: float, blend: float) -> void:
 	var b := ceili(blend)

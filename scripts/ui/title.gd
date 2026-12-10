@@ -340,6 +340,17 @@ func _make_new_row() -> Control:
 	ob.selected = clampi(Settings.map_size, 0, Game.MAP_SIZE_NAMES.size() - 1)
 	ob.item_selected.connect(func(i: int) -> void: Settings.set_value("map_size", i))
 	row.add_child(ob)
+	# A normal park, or a nature reserve (Game.reserve): no park at all, the
+	# island left to the animals.
+	var kind := OptionButton.new()
+	kind.name = "Kind"
+	kind.focus_mode = Control.FOCUS_NONE
+	kind.add_item("Park")
+	kind.add_item("Nature reserve")
+	kind.selected = 0
+	kind.tooltip_text = "Park: build and run a dinosaur park.\nNature reserve: no buildings, guests or money. Release dinosaurs and watch them form herds, hunt, fight, breed and die."
+	kind.item_selected.connect(func(i: int) -> void: _reserve = i == 1)
+	row.add_child(kind)
 	var go := Button.new()
 	go.text = "Start"
 	go.name = "Start"
@@ -356,6 +367,9 @@ func _toggle_new() -> void:
 func _on_continue() -> void:
 	Game.pending_load = _continue["data"]
 	start(get_tree())
+
+
+var _reserve := false
 
 
 const SHOWCASE_LABEL := "Showcase park"
@@ -375,6 +389,7 @@ func _on_showcase() -> void:
 func _on_new() -> void:
 	Game.pending_load = {}
 	Game.pending_exercise = ""
+	Game.pending_reserve = _reserve
 	start(get_tree())
 
 

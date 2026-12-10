@@ -98,6 +98,8 @@ const OVER_MAX := 9
 const OVER_CLEAR := 3.8
 ## How many cells a road and a road bridge are wide.
 const ROAD_WIDTH := 3
+## The most cells a footbridge is wide (the path tool's widest brush).
+const FOOT_WIDTH_MAX := 4
 const BRIDGE_MAX := 60      # water cells in one bridge
 ## Deck height above the water at the middle of a bridge.
 const DECK_CLEARANCE := 1.3
@@ -175,8 +177,9 @@ func rebuild_all() -> void:
 			water[i] = w
 			walk[i] = 1 if (w == 0 or bridge[i] & 3 == BRIDGE_TRACK) and bld[i] == null else 0
 			vis[i] = 1 if path[i] == 1 and bld[i] == null and (w == 0 or bridge[i] & 3 == BRIDGE_FOOT) else 0
-			if bridge[i] & BRIDGE_OVER != 0 and road[i] == 0:
-				walk[i] = 0   # stairs stand here
+			var bb := bridge[i]
+			if bb != 0 and bb & 3 != BRIDGE_TRACK and not (bb & BRIDGE_OVER != 0 and road[i] == 1):
+				walk[i] = 0   # stairs stand here, or a deck over a ragged shore
 	# Open steps to the east and to the south of each cell.
 	var east := PackedByteArray()
 	var south := PackedByteArray()
@@ -362,7 +365,7 @@ func ground_y(x: float, z: float) -> float:
 		# Halfway to the next cell's deck at the shared edge.
 		return lerpf(deck[i], deck[o.y * n + o.x], absf(f))
 	# The last cell meets the bank at the ground's height on the shared edge.
-	return lerpf(deck[i], _bank_edge_y(Vector2i(cx, cz), step), absf(f) * 2.0)
+	return lerpf(deck[i], _bank_y(x, z, Vector2i(cx, cz), step), absf(f) * 2.0)
 
 
 ## Ground height (at least the water) in the middle of the edge between
@@ -370,6 +373,17 @@ func ground_y(x: float, z: float) -> float:
 func _bank_edge_y(c: Vector2i, step: Vector2i) -> float:
 	var e := (Vector2(c) + Vector2(0.5, 0.5) + Vector2(step) * 0.5) * Game.CELL
 	return maxf(terrain.height_at(e.x, e.y), Game.WATER_LEVEL)
+
+
+## Ground height (at least the water) where the deck of bridge cell `c`
+## comes down on the bank beyond it in direction `step`, in line with the
+## point (x, z): the end of a deck follows the ground right across its width.
+func _bank_y(x: float, z: float, c: Vector2i, step: Vector2i) -> float:
+	if step.x != 0:
+		x = (c.x + 0.5 + 0.5 * step.x) * Game.CELL
+	else:
+		z = (c.y + 0.5 + 0.5 * step.y) * Game.CELL
+	return maxf(terrain.height_at(x, z), Game.WATER_LEVEL)
 
 
 ## Height of what a vehicle stands on: as `ground_y`, but the road itself
@@ -403,19 +417,40 @@ func _deck_open(i: int, j: int, step_z: bool) -> bool:
 	return bj == 0 or (bj & BRIDGE_ALONG_Z != 0) == step_z
 
 
+## The strips of a bridge of `kind`, as offsets across its line: a road
+## bridge has one on each side, a track bridge its other half to the east or
+## south, a footbridge as many as the path is wide (the same cells the path
+## tool's square covers).
+static func bridge_offsets(kind: int, wide := 1) -> Array[int]:
+	var lo := 0
+	var w := 1
+	if kind == BRIDGE_ROAD:
+		lo = -1
+		w = ROAD_WIDTH
+	elif kind == BRIDGE_TRACK:
+		w = 2
+	else:
+		w = clampi(wide, 1, FOOT_WIDTH_MAX)
+		lo = -((w - 1) / 2)
+	var out: Array[int] = []
+	for m in range(lo, lo + w):
+		out.append(m)
+	return out
+
+
 ## A straight bridge from cell `a` to cell `b`, or why it can't be built.
-## Returns {"line": the cells between the two ends, "cells": every cell of
-## the bridge, "pave": land cells that get road with it, "over": true for a
-## footbridge over a road, "problem": ""}.
-## - A footbridge over water is its line.
-## - A road bridge is as wide as a road: the line and a strip on each side
-##   of it. A side strip follows its own banks (a little longer or shorter
-##   than the middle where the shore is ragged), and dry ground inside the
-##   span becomes road.
+## Returns {"line": the bridge's cells along its line, "cells": every cell of
+## the bridge, "over": true for a footbridge over a road (then "strips": its
+## cells strip by strip, each in order), "problem": ""}.
+## - A bridge over water is a rectangle: as wide as its way (`wide` cells for
+##   a footbridge) and as long as the longest of its strips, so both ends are
+##   straight lines across. Where the shore is ragged the deck carries on over
+##   the dry ground inside that rectangle (those cells are bridge too), and
+##   "line" is then longer than the water between `a` and `b`.
 ## - A footbridge whose line is road (kind BRIDGE_FOOT, on land) goes over
 ##   it: OVER_STAIRS cells of stairs on each side, from `a` and `b` outward.
 ## `widen` plans the side strips of a road bridge that already stands.
-func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false) -> Dictionary:
+func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false, wide := 1) -> Dictionary:
 	var out := {"cells": [] as Array[Vector2i], "line": [] as Array[Vector2i], "pave": [] as Array[Vector2i], "over": false, "problem": ""}
 	# Straighten to the longer axis.
 	if absi(b.x - a.x) >= absi(b.y - a.y):
@@ -452,6 +487,8 @@ func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false) -> Diction
 		c += d
 	out["line"] = line
 	var cells: Array[Vector2i] = line.duplicate()
+	var across := Vector2i(absi(d.y), absi(d.x))
+	var offs := bridge_offsets(kind, wide)
 	if line.is_empty():
 		out["problem"] = drag
 	elif over:
@@ -459,27 +496,42 @@ func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false) -> Diction
 		if line.size() > OVER_MAX:
 			out["problem"] = "Too wide: a footbridge spans at most %d cells of road." % OVER_MAX
 		cells.clear()
-		for k in range(OVER_STAIRS - 1, -1, -1):
-			cells.append(a - d * k)
-		cells.append_array(line)
-		for k in OVER_STAIRS:
-			cells.append(b + d * k)
-		for k in OVER_STAIRS:
-			for r: Vector2i in [a - d * k, b + d * k]:
-				if not _ramp_free(r):
-					out["problem"] = "The stairs need %d clear cells of dry ground on each side of the road." % OVER_STAIRS
+		var strips: Array = []
+		for m in offs:
+			var o := across * m
+			var strip: Array[Vector2i] = []
+			for k in range(OVER_STAIRS - 1, -1, -1):
+				strip.append(a - d * k + o)
+			for lc in line:
+				strip.append(lc + o)
+			for k in OVER_STAIRS:
+				strip.append(b + d * k + o)
+			for k in strip.size():
+				var t := strip[k]
+				if k < OVER_STAIRS or k >= strip.size() - OVER_STAIRS:
+					if not _ramp_free(t):
+						out["problem"] = "The stairs need %d clear cells of dry ground on each side of the road." % OVER_STAIRS
+				elif m != 0 and (not in_bounds(t) or is_water(t) or not is_road(t) or bridge[idx_v(t)] != 0 or building_at(t) != null):
+					out["problem"] = "A footbridge this wide needs the road to run straight under all of it."
+			strips.append(strip)
+			cells.append_array(strip)
+		out["strips"] = strips
 	elif line.size() > BRIDGE_MAX:
 		out["problem"] = "Too long: at most %d cells of water." % BRIDGE_MAX
-	elif kind == BRIDGE_ROAD or kind == BRIDGE_TRACK:
-		var across := Vector2i(absi(d.y), absi(d.x))
-		var pave: Array[Vector2i] = []
-		var sides: Array[Vector2i] = [across, -across]
-		var wide := "a road bridge is three cells wide"
+	elif offs.size() > 1:
+		var wide_text := "a road bridge is three cells wide"
 		if kind == BRIDGE_TRACK:
-			sides = [across]   # the track's other half lies east or south of its line
-			wide = "a track bridge is two cells wide"
-		for side: Vector2i in sides:
-			var count := line.size()
+			wide_text = "a track bridge is two cells wide"
+		elif foot:
+			wide_text = "this footbridge is %d cells wide" % offs.size()
+		var count := line.size()
+		# How far the water of any strip runs on past the line's two banks:
+		# the whole bridge is that much longer, so its ends are straight.
+		var ext: Array[int] = [0, 0]
+		for m in offs:
+			if m == 0:
+				continue
+			var side := across * m
 			var first := -1
 			var last := -1
 			for k in count:
@@ -487,35 +539,57 @@ func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false) -> Diction
 					if first < 0:
 						first = k
 					last = k
-			for k in count:
-				var t := line[k] + side
-				if not in_bounds(t) or building_at(t) != null or (bridge[idx_v(t)] != 0 and not (widen and bridge[idx_v(t)] & 3 == BRIDGE_ROAD)):
-					out["problem"] = "Something is in the way beside it: %s." % wide
-				elif k >= first and k <= last and first >= 0:
-					if not is_water(t):
-						out["problem"] = "Land in the way beside it: %s, all over open water." % wide
-					cells.append(t)
-				elif (is_track(t) or can_place_track(t)) if kind == BRIDGE_TRACK else (is_road(t) or can_place_road(t)):
-					pave.append(t)
-				else:
-					out["problem"] = "Something is in the way beside it: %s." % wide
-			# Where this strip's water runs on past the middle's banks, so does its deck.
-			for way: int in [-1, 1]:
+			for k in range(first + 1, last):
+				if first >= 0 and not is_water(line[k] + side):
+					out["problem"] = "Land in the way beside it: %s, all over open water." % wide_text
+			for e in 2:
+				var way := -1 if e == 0 else 1
 				if first < 0 or (way < 0 and first > 0) or (way > 0 and last < count - 1):
 					continue
 				var t := (line[0] if way < 0 else line[count - 1]) + side + d * way
 				var more := 0
 				while in_bounds(t) and is_water(t) and more <= ROAD_WIDTH:
-					if bridge[idx_v(t)] != 0 or building_at(t) != null:
-						out["problem"] = "Something is in the way beside it: %s." % wide
-					cells.append(t)
 					t += d * way
 					more += 1
 				if more > ROAD_WIDTH or not in_bounds(t):
 					out["problem"] = "The bank is too ragged here for a bridge that wide: cross where the shore is straighter."
-		out["pave"] = pave
+				else:
+					ext[e] = maxi(ext[e], more)
+		var rows: Array[Vector2i] = []
+		for k in range(ext[0], 0, -1):
+			rows.append(line[0] - d * k)
+		rows.append_array(line)
+		for k in range(1, ext[1] + 1):
+			rows.append(line[count - 1] + d * k)
+		cells.clear()
+		for r in rows:
+			for m in offs:
+				var t := r + across * m
+				if not in_bounds(t) or building_at(t) != null or (bridge[idx_v(t)] != 0 and not (widen and bridge[idx_v(t)] & 3 == BRIDGE_ROAD)):
+					out["problem"] = "Something is in the way beside it: %s." % wide_text
+					continue
+				if not is_water(t) and not _deck_ground(t, kind):
+					out["problem"] = "Something is in the way beside it: %s." % wide_text
+				cells.append(t)
+		# Both ends come down on dry ground, right across.
+		for m in offs:
+			for t: Vector2i in [rows[0] - d + across * m, rows[rows.size() - 1] + d + across * m]:
+				if not in_bounds(t) or is_water(t):
+					out["problem"] = "The bank is too ragged here for a bridge that wide: cross where the shore is straighter."
+		out["line"] = rows
 	out["cells"] = cells
 	return out
+
+
+## Whether the deck of a bridge of `kind` may run over dry cell `c` (ragged
+## shore inside the bridge's rectangle): bare ground or its own kind of way.
+func _deck_ground(c: Vector2i, kind: int) -> bool:
+	var i := idx_v(c)
+	if kind == BRIDGE_TRACK:
+		return is_track(c) or can_place_track(c)
+	if kind == BRIDGE_ROAD:
+		return path[i] == 0 and (road[i] == 1 or can_place_road(c))
+	return road[i] == 0 and (path[i] == 1 or can_place_path(c)) and not is_entrance_gate(c)
 
 
 ## Whether a ramp of a footbridge over a road can stand on `c`.
@@ -531,20 +605,14 @@ func build_bridge(plan: Dictionary, kind: int) -> void:
 	var line: Array[Vector2i] = plan["line"]
 	var cells: Array[Vector2i] = plan["cells"]
 	if bool(plan.get("over", false)):
-		_add_overpass(cells)
+		_add_overpass(plan.get("strips", [cells]))
 		return
 	add_bridge(line, kind, cells)
-	var pave: Array[Vector2i] = plan.get("pave", [] as Array[Vector2i])
-	if not pave.is_empty():
-		if kind == BRIDGE_TRACK:
-			add_tracks(pave, false)
-		else:
-			add_roads(pave)
 
 
-## Builds a bridge over `line` (water, in a straight line between two banks).
-## `cells` is every cell of it where it is wider than the line (a road
-## bridge): the deck is as high as the line's beside it.
+## Builds a bridge over `line` (a straight line between two banks). `cells`
+## is every cell of it where it is wider than the line: a rectangle, whose
+## dry cells (ragged shore) are decked over like the water.
 func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = []) -> void:
 	if line.is_empty():
 		return
@@ -555,25 +623,17 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = []) -
 		# A one-cell bridge: run it the way the banks lie.
 		along_z = not is_water(line[0] + Vector2i(0, 1)) and not is_water(line[0] - Vector2i(0, 1))
 	var step := Vector2i(0, 1) if along_z else Vector2i(1, 0)
-	if line.size() > 1 and line[1] - line[0] != step:
-		step = -step
-	var ha := _bank_edge_y(line[0], -step)
-	var hb := _bank_edge_y(line[line.size() - 1], step)
-	var top := maxf(maxf(ha, hb), Game.WATER_LEVEL + DECK_CLEARANCE)
-	var count := line.size()
+	var trees_removed := false
 	for c in cells:
 		var i := idx_v(c)
-		var rel := c - line[0]
-		var k := clampi(rel.x * step.x + rel.y * step.y, 0, count - 1)
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		# Rise from each bank half a metre a cell, level across the middle.
-		var t := (k + 1.0) / (count + 1.0)
-		var h := minf(top, minf(ha + (k + 1) * 0.5, hb + (count - k) * 0.5))
-		h = maxf(h, lerpf(ha, hb, t))
+		if tree[i] == 1:
+			tree[i] = 0
+			_tree_changed(c)
+			trees_removed = true
 		bridge[i] = kind | (BRIDGE_ALONG_Z if along_z else 0)
-		deck[i] = h
 		if kind == BRIDGE_FOOT:
 			path[i] = 1
 		elif kind == BRIDGE_TRACK:
@@ -583,6 +643,7 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = []) -
 			road[i] = 1
 		_cell_fences_changed(c)
 		_road_marks_dirty(c)
+	_shape_bridge(cells, along_z)
 	# The way runs on onto the bank at each end.
 	var banks: Array[Vector2i] = []
 	for c in cells:
@@ -608,38 +669,160 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = []) -
 	paths_changed.emit()
 	roads_changed.emit()
 	fences_changed.emit()
+	if trees_removed:
+		trees_changed.emit()
 
 
-## A footbridge over a road: `cells` in order, OVER_STAIRS cells of stairs,
-## the road cells, OVER_STAIRS cells of stairs.
-func _add_overpass(cells: Array[Vector2i]) -> void:
-	var count := cells.size()
-	if count < 2:
+## How much a bridge's deck climbs in a cell from each bank.
+const DECK_RISE := 0.5
+
+## Sets the deck heights of a bridge over water (all its `cells`): the same
+## across each row, rising evenly from each bank and level over the middle,
+## and never under dry ground the deck covers.
+func _shape_bridge(cells: Array[Vector2i], along_z: bool) -> bool:
+	var step := Vector2i(0, 1) if along_z else Vector2i(1, 0)
+	var lo := 1 << 30
+	var hi := -(1 << 30)
+	for c in cells:
+		var v := c.y if along_z else c.x
+		lo = mini(lo, v)
+		hi = maxi(hi, v)
+	var count := hi - lo + 1
+	var levelled := _level_banks(cells, along_z, lo, hi)
+	var ha := 0.0
+	var hb := 0.0
+	var na := 0
+	var nb := 0
+	var land := PackedFloat32Array()
+	land.resize(count)
+	land.fill(-1e9)
+	for c in cells:
+		var v := c.y if along_z else c.x
+		if v == lo:
+			ha += _bank_edge_y(c, -step)
+			na += 1
+		if v == hi:
+			hb += _bank_edge_y(c, step)
+			nb += 1
+		if water[idx_v(c)] == 0:
+			var top_here := maxf(maxf(terrain.vh(c.x, c.y), terrain.vh(c.x + 1, c.y)), maxf(terrain.vh(c.x, c.y + 1), terrain.vh(c.x + 1, c.y + 1)))
+			land[v - lo] = maxf(land[v - lo], top_here)
+	ha /= maxi(na, 1)
+	hb /= maxi(nb, 1)
+	var top := maxf(maxf(ha, hb), Game.WATER_LEVEL + DECK_CLEARANCE)
+	for c in cells:
+		var k := (c.y if along_z else c.x) - lo
+		var h := minf(top, minf(ha + (k + 0.5) * DECK_RISE, hb + (count - k - 0.5) * DECK_RISE))
+		h = maxf(h, lerpf(ha, hb, (k + 0.5) / count))
+		deck[idx_v(c)] = maxf(h, land[k] + 0.05)
+	return levelled
+
+
+## How far above the water the ground is made where a bridge lands, at least.
+const BANK_LEAST := 0.25
+
+## Levels the ground along the two lines a bridge's ends come down on (the
+## corners between its first and last rows, `lo` and `hi` along it, and the
+## banks), each to the mean of what was there: the deck, the road on the bank
+## and every strip of a wide bridge then meet at one height right across.
+## Corners a building holds are left as they are. Returns true if any moved.
+func _level_banks(cells: Array[Vector2i], along_z: bool, lo: int, hi: int) -> bool:
+	var moved := false
+	var own := {}
+	for c in cells:
+		own[c] = true
+	for e in 2:
+		var at := lo if e == 0 else hi
+		var seen := {}
+		var corners: Array[Vector2i] = []
+		var banks: Array[Vector2i] = []
+		for c in cells:
+			if (c.y if along_z else c.x) != at:
+				continue
+			banks.append(c + (Vector2i(0, 1) if along_z else Vector2i(1, 0)) * (-1 if e == 0 else 1))
+			for s in 2:
+				var v := Vector2i(c.x + s, c.y + e) if along_z else Vector2i(c.x + e, c.y + s)
+				if seen.has(v):
+					continue
+				seen[v] = true
+				var free := true
+				for dz in range(-1, 1):
+					for dx in range(-1, 1):
+						var o := Vector2i(v.x + dx, v.y + dz)
+						if in_bounds(o) and (bld[idx_v(o)] != null or (bridge[idx_v(o)] != 0 and not own.has(o))):
+							free = false
+				if free:
+					corners.append(v)
+		if corners.is_empty():
+			continue
+		var mean := 0.0
+		for v in corners:
+			mean += terrain.vh(v.x, v.y)
+		var h := maxf(mean / corners.size(), Game.WATER_LEVEL + BANK_LEAST)
+		var off := false
+		for v in corners:
+			off = off or absf(terrain.vh(v.x, v.y) - h) > 0.002
+		if not off:
+			continue
+		# A bank cell that hung low on its far side must not end up under water.
+		var lift: Array[Vector2i] = []
+		for bc in banks:
+			if not in_bounds(bc) or water[idx_v(bc)] == 1:
+				continue
+			var sum := 0.0
+			var outer: Array[Vector2i] = []
+			for dz in 2:
+				for dx in 2:
+					var v := Vector2i(bc.x + dx, bc.y + dz)
+					if seen.has(v) and corners.has(v):
+						sum += h
+					else:
+						sum += terrain.vh(v.x, v.y)
+						if not seen.has(v):
+							outer.append(v)
+			if sum * 0.25 < Game.WATER_LEVEL + 0.03:
+				for v in outer:
+					if terrain.vh(v.x, v.y) < Game.WATER_LEVEL + 0.1 and not lift.has(v):
+						lift.append(v)
+		terrain.set_corners(lift, Game.WATER_LEVEL + 0.1)
+		terrain.set_corners(corners, h)
+		moved = true
+	return moved
+
+
+## A footbridge over a road. `strips`: its strips side by side, each the
+## cells in order: OVER_STAIRS cells of stairs, the road cells, OVER_STAIRS
+## cells of stairs.
+func _add_overpass(strips: Array) -> void:
+	if strips.is_empty() or (strips[0] as Array).size() < 2:
 		return
-	var step := cells[1] - cells[0]
+	var step: Vector2i = strips[0][1] - strips[0][0]
 	var along_z := step.x == 0
 	var trees_removed := false
-	for k in count:
-		var c := cells[k]
-		var i := idx_v(c)
-		bridge[i] = BRIDGE_FOOT | BRIDGE_OVER | (BRIDGE_ALONG_Z if along_z else 0)
-		path[i] = 1
-		if rock[i] != 0:
-			rock[i] = 0
-			_tree_changed(c)
-		if tree[i] == 1:
-			tree[i] = 0
-			_tree_changed(c)
-			trees_removed = true
-		_cell_fences_changed(c)
-		_road_marks_dirty(c)
-	_shape_overpass(cells)
+	var all: Array[Vector2i] = []
+	for strip: Array in strips:
+		for c: Vector2i in strip:
+			all.append(c)
+			var i := idx_v(c)
+			bridge[i] = BRIDGE_FOOT | BRIDGE_OVER | (BRIDGE_ALONG_Z if along_z else 0)
+			path[i] = 1
+			if rock[i] != 0:
+				rock[i] = 0
+				_tree_changed(c)
+			if tree[i] == 1:
+				tree[i] = 0
+				_tree_changed(c)
+				trees_removed = true
+			_cell_fences_changed(c)
+			_road_marks_dirty(c)
+	_shape_overpass(strips)
 	var ends: Array[Vector2i] = []
-	for o: Vector2i in [cells[0] - step, cells[count - 1] + step]:
-		if can_place_path(o):
-			ends.append(o)
+	for strip: Array in strips:
+		for o: Vector2i in [strip[0] - step, strip[strip.size() - 1] + step]:
+			if can_place_path(o):
+				ends.append(o)
 	add_paths(ends)
-	_bridge_graphs(cells)
+	_bridge_graphs(all)
 	paths_changed.emit()
 	roads_changed.emit()
 	fences_changed.emit()
@@ -647,37 +830,43 @@ func _add_overpass(cells: Array[Vector2i]) -> void:
 		trees_changed.emit()
 
 
-## Sets the deck heights of a footbridge over a road (`cells` in order): the
-## span is level over the highest road cell but for a slight camber, and each
-## flight of stairs is a straight line from the ground at its foot to the
-## span's end (`ground_y` knows the stairs run to the shared edge).
-func _shape_overpass(cells: Array[Vector2i]) -> void:
-	var count := cells.size()
-	var step := cells[1] - cells[0]
+## Sets the deck heights of a footbridge over a road (its `strips`, each in
+## order): the span is level over the highest road cell but for a slight
+## camber, and each flight of stairs is a straight line from the ground at
+## its foot to the span's end (`ground_y` knows the stairs run to the shared
+## edge). Every strip gets the same heights.
+func _shape_overpass(strips: Array) -> void:
+	var cells0: Array = strips[0]
+	var count := cells0.size()
+	var step: Vector2i = cells0[1] - cells0[0]
 	var first := -1
 	var last := -1
 	var top := -1e9
-	for k in count:
-		if road[idx_v(cells[k])] == 1:
-			if first < 0:
-				first = k
-			last = k
-			top = maxf(top, terrain.cell_height(cells[k]) + OVER_CLEAR)
+	var ha := 0.0
+	var hb := 0.0
+	for strip: Array in strips:
+		ha += _bank_edge_y(strip[0], -step) / strips.size()
+		hb += _bank_edge_y(strip[count - 1], step) / strips.size()
+		for k in count:
+			if road[idx_v(strip[k])] == 1:
+				if first < 0 or k < first:
+					first = k
+				last = maxi(last, k)
+				top = maxf(top, terrain.cell_height(strip[k]) + OVER_CLEAR)
 	if first < 0:
 		return
 	var span := last - first + 1
-	for k in range(first, last + 1):
-		var t := (k - first + 0.5) / span
-		deck[idx_v(cells[k])] = top + OVER_CAMBER * (1.0 - pow(2.0 * t - 1.0, 2.0))
-	var ha := _bank_edge_y(cells[0], -step)
-	var hb := _bank_edge_y(cells[count - 1], step)
-	var ta := deck[idx_v(cells[first])]
-	var tb := deck[idx_v(cells[last])]
-	for k in first:
-		deck[idx_v(cells[k])] = lerpf(ha, ta, (k + 0.5) / first)
 	var after := count - 1 - last
-	for k in after:
-		deck[idx_v(cells[count - 1 - k])] = lerpf(hb, tb, (k + 0.5) / after)
+	for strip: Array in strips:
+		for k in range(first, last + 1):
+			var t := (k - first + 0.5) / span
+			deck[idx_v(strip[k])] = top + OVER_CAMBER * (1.0 - pow(2.0 * t - 1.0, 2.0))
+		var ta := deck[idx_v(strip[first])]
+		var tb := deck[idx_v(strip[last])]
+		for k in first:
+			deck[idx_v(strip[k])] = lerpf(ha, ta, (k + 0.5) / first)
+		for k in after:
+			deck[idx_v(strip[count - 1 - k])] = lerpf(hb, tb, (k + 0.5) / after)
 
 
 ## Parks saved while footbridges over roads had ramps four cells long: each
@@ -719,7 +908,7 @@ func restair() -> int:
 				_road_marks_dirty(cells[k])
 			if keep.size() == cells.size():
 				continue
-			_shape_overpass(keep)
+			_shape_overpass([keep])
 			for k2 in keep:
 				_road_marks_dirty(k2)
 			_bridge_graphs(cells)
@@ -754,6 +943,59 @@ func widen_bridges() -> int:
 			build_bridge(plan, BRIDGE_ROAD)
 			grown += 1
 	return grown
+
+
+## Parks saved while a wide bridge's strips each followed their own bank:
+## every road and track bridge becomes a rectangle (the road or track on dry
+## ground inside it joins the deck) and gets today's even deck heights.
+## Returns how many bridges changed.
+func square_bridges() -> int:
+	var changed := 0
+	var seen := {}
+	for z in n:
+		for x in n:
+			var i := z * n + x
+			var b := bridge[i]
+			if b == 0 or b & BRIDGE_OVER != 0 or b & 3 == BRIDGE_FOOT or seen.has(i):
+				continue
+			var cells := bridge_cells(Vector2i(x, z))
+			var rect := Rect2i(x, z, 0, 0)
+			for c in cells:
+				seen[idx_v(c)] = true
+				rect = rect.expand(c)
+			var grew := false
+			for tz in range(rect.position.y, rect.end.y + 1):
+				for tx in range(rect.position.x, rect.end.x + 1):
+					var t := Vector2i(tx, tz)
+					if not in_bounds(t):
+						continue
+					var j := idx_v(t)
+					if bridge[j] != 0 or water[j] == 1 or bld[j] != null or path[j] == 1:
+						continue
+					if (track[j] == 1) if b & 3 == BRIDGE_TRACK else (road[j] == 1):
+						bridge[j] = b
+						seen[j] = true
+						cells.append(t)
+						grew = true
+			var before := PackedFloat32Array()
+			for c in cells:
+				before.append(deck[idx_v(c)])
+			var levelled := _shape_bridge(cells, b & BRIDGE_ALONG_Z != 0)
+			var moved := grew or levelled
+			for k in cells.size():
+				moved = moved or absf(deck[idx_v(cells[k])] - before[k]) > 0.001
+			if not moved:
+				continue
+			for c in cells:
+				_cell_fences_changed(c)
+				_road_marks_dirty(c)
+			_bridge_graphs(cells)
+			changed += 1
+	if changed > 0:
+		paths_changed.emit()
+		roads_changed.emit()
+		fences_changed.emit()
+	return changed
 
 
 ## All cells of the bridge that `c` is part of (a road bridge is several
@@ -825,7 +1067,9 @@ func is_walkable(c: Vector2i) -> bool:
 	var i := idx_v(c)
 	var b := bridge[i]
 	# The deck of a tour track bridge is open ground to them, like the track.
-	return (water[i] == 0 or b & 3 == BRIDGE_TRACK) and bld[i] == null and not (b & BRIDGE_OVER != 0 and road[i] == 0)
+	if b != 0 and b & 3 != BRIDGE_TRACK and not (b & BRIDGE_OVER != 0 and road[i] == 1):
+		return false   # stairs, or a deck (also where it runs over a ragged shore)
+	return (water[i] == 0 or b & 3 == BRIDGE_TRACK) and bld[i] == null
 
 
 ## Visitors can stand here.
@@ -2440,3 +2684,12 @@ func _cell_surface(x: int, z: int) -> int:
 	if tree[i] == 1 and water[i] == 0:
 		return Terrain.SURFACE_TREES
 	return Terrain.SURFACE_NONE
+
+
+## The compass point ("north-east") of the direction (dx, dz) on the ground.
+## North is +Z and east is -X: the landing is in the south at low z, and the
+## map and the opening view show +Z up the screen with +X to the left. Every
+## text that names a direction must use this.
+static func compass(dx: float, dz: float) -> String:
+	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+	return names[posmod(roundi(atan2(-dx, dz) / (PI / 4.0)), 8)]

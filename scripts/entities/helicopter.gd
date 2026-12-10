@@ -221,10 +221,7 @@ func waiting_call() -> Dictionary:
 ## "240 m to the north-east" of the helicopter.
 func _bearing(p: Vector3) -> String:
 	var to := Vector2(p.x - position.x, p.z - position.z)
-	# The landing is at the south of the island, at low z: north is +Z, east +X.
-	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
-	var a := atan2(to.x, to.y)
-	return "%d m to the %s" % [roundi(to.length() / 10.0) * 10, names[posmod(roundi(a / (PI / 4.0)), 8)]]
+	return "%d m to the %s" % [roundi(to.length() / 10.0) * 10, ParkMap.compass(to.x, to.y)]
 
 
 ## H: the pilot takes the calls until the next one is done.

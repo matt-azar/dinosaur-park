@@ -311,9 +311,7 @@ static func _bound(j: Vehicle) -> String:
 		return "%d aboard" % total
 	var at := Game.map.cell_center(Game.staff.stop_road_cell(best))
 	var to := Vector2(at.x - j.position.x, at.z - j.position.z)
-	# North is +Z, east +X (the landing is at the south of the island).
-	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
-	var where := "%d m to the %s" % [roundi(to.length() / 10.0) * 10, names[posmod(roundi(atan2(to.x, to.y) / (PI / 4.0)), 8)]]
+	var where := "%d m to the %s" % [roundi(to.length() / 10.0) * 10, ParkMap.compass(to.x, to.y)]
 	var rest := total - int(want[best])
 	return "%d aboard: %d for the stop %s%s" % [total, int(want[best]), where, ", %d for other stops" % rest if rest > 0 else ""]
 

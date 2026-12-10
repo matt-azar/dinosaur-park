@@ -151,6 +151,8 @@ func _companion() -> Dinosaur:
 	for d in Game.dinosaurs:
 		if d == animal or d.species != animal.species or not _available(d):
 			continue
+		if Game.reserve and d.band != animal.band:
+			continue
 		# Only follow an animal going about its own business. Two followers
 		# cannot end up chasing each other's last position.
 		var distance := animal._flat_dist(d.position)
@@ -161,6 +163,8 @@ func _companion() -> Dinosaur:
 			score -= 30.0
 		if d.number == familiar:
 			score -= 6.0
+		if d.number == animal.mother:
+			score -= 40.0
 		if score < best_score:
 			best_score = score
 			best = d
@@ -244,6 +248,14 @@ func _roam() -> void:
 	var r := map.region_of(here)
 	var reach := 12 if temperament == Temperament.CURIOUS or animal.is_carnivore() else 7
 	var goal := ParkMap.NO_CELL
+	if Game.reserve:
+		# Its herd's ground, or its territory (Wildlife).
+		goal = Game.wildlife.roam_goal(animal)
+		if goal != ParkMap.NO_CELL and animal._route_to(goal):
+			animal.state = Dinosaur.State.PATROL if animal.is_carnivore() else Dinosaur.State.WANDER
+		else:
+			_pause(Dinosaur.State.WATCH, 4.0)
+		return
 	# Patrols circle back to a familiar landmark between excursions.
 	if animal.is_carnivore() and patrol_post != ParkMap.NO_CELL:
 		if r < 0 or map.region_of(patrol_post) != r:

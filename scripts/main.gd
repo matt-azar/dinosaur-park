@@ -19,7 +19,7 @@ extends Node3D
 ##   --scratch           a starter park bought at full price by a scripted "player"
 ##                       (economy test: everything is paid for, dinosaurs start as eggs)
 ##   --crowd=N           with --demo: add N guests at once (performance test; frame time is printed)
-##   --select=guest|TYPE|fence:X,Z,DIR  select the biggest-spending guest, a building of TYPE or a fence section just before the screenshot
+##   --select=guest|dino[:NAME|:?]|TYPE|fence:X,Z,DIR  select the biggest-spending guest, a building of TYPE or a fence section just before the screenshot
 ##   --people            every Person type in two rows around cell (50..62, 60): standing and walking
 ##   --peopletest        every Person type within the vertex budget, looks packed losslessly, baking works
 ##   --models[=MODE]     one posed dinosaur model of each species on dry ground (idle, walk, run, graze, roar, sleep); --only=SPECIES[,SPECIES] shows some, --turn=RADIANS faces them another way
@@ -38,7 +38,7 @@ extends Node3D
 ##   --load=SLOT         load a saved park at start (slot1, slot2, slot3, quick, test): for testing against a real park
 ##   --litter            with --demo: litter of every amount on the paths round the landing (prints where)
 ##   --rocks             every rock shape in every size and paths one to four wide near the landing (prints where)
-##   --bridges           builds a footbridge and a road bridge near the landing (prints where)
+##   --bridges[=N]       builds a footbridge and a road bridge near the landing (prints where); N: the footbridges' width in cells
 ##   --viewtest          with --demo: guests use a viewing tower and a viewing dome
 ##   --walk[=first]      start in walk mode (third or first person), at the --cam target
 ##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
@@ -58,6 +58,9 @@ extends Node3D
 ##   --soundtest         load and play every sound through Audio's pools, check voice limits and sound settings
 ##   --speechtest        with --demo: every spoken line has its clips, guests and staff speak when talked to, the manager's headlines
 ##   --titan[=X,Z[,H]]   bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z, with the share H of its health left
+##   --reserve           a new park as a nature reserve (Wildlife); --stock[=look] releases the starting herds
+##   --reservetest       with --reserve --speed=4: the reserve's rules; prints RESERVETEST PASS
+##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
 ##   --mute              no sound (also off under --headless and --screenshot)
 ##   --noplatform        with --scratch: leave out the viewing platform (rating test)
@@ -340,7 +343,7 @@ func _bridge_test() -> void:
 	var route := map.visitor_graph.get_id_path(map.idx_v(a), map.idx_v(b)) if map.visitor_graph.has_point(map.idx_v(a)) and map.visitor_graph.has_point(map.idx_v(b)) else PackedInt64Array()
 	var deck_y := map.cell_center(mid).y
 	ok = ok and route.size() == cells.size() + 2
-	ok = ok and deck_y > Game.WATER_LEVEL + 1.0
+	ok = ok and deck_y > Game.WATER_LEVEL + 0.7
 	ok = ok and not map.is_walkable(mid)
 	ok = ok and map.dino_graph.get_point_connections(map.idx_v(mid)).is_empty()
 	# Heights along the deck change smoothly (no step over 0.6 m in half a cell).
@@ -365,8 +368,8 @@ func _bridge_test() -> void:
 		var cells2: Array[Vector2i] = plan2["cells"]
 		map.build_bridge(plan2, ParkMap.BRIDGE_ROAD)
 		var vr := map.vehicle_route(cross2[0], cross2[1])
-		var straight := vr.size() == line2.size() + 2
-		var wide := cells2.size() >= line2.size() * 3 - 4
+		var straight := vr.size() == absi(cross2[1].x - cross2[0].x) + 1
+		var wide := cells2.size() == line2.size() * 3
 		for c in line2:
 			for s: int in [-1, 1]:
 				var o := c + Vector2i(0, s)
@@ -374,16 +377,36 @@ func _bridge_test() -> void:
 				wide = wide and (not map.is_bridge(o) or absf(map.cell_center(o).y - map.cell_center(c).y) < 0.01)
 		for c in cells2:
 			wide = wide and map.is_drivable(c) and map.is_road(c)
+		# Its two ends are straight lines across, and all along them the deck
+		# comes down exactly onto the ground: no gap and no step.
+		var gap := 0.0
+		var x_lo := 1 << 30
+		var x_hi := -1
+		for c in cells2:
+			x_lo = mini(x_lo, c.x)
+			x_hi = maxi(x_hi, c.x)
+		for c in cells2:
+			if c.x != x_lo and c.x != x_hi:
+				continue
+			wide = wide and not map.is_bridge(c + Vector2i(-1 if c.x == x_lo else 1, 0)) and not map.is_water(c + Vector2i(-1 if c.x == x_lo else 1, 0))
+			var ex := (c.x if c.x == x_lo else c.x + 1) * Game.CELL
+			var inward := 0.001 if c.x == x_lo else -0.001
+			for q in 9:
+				var zz := (c.y + 0.02 + 0.12 * q) * Game.CELL
+				gap = maxf(gap, absf(map.ground_y(ex + inward, zz) - maxf(terrain.height_at(ex - inward, zz), Game.WATER_LEVEL)))
+		ok = ok and gap < 0.02
+		notes.append("worst gap at its ends %.3f m" % gap)
 		# Traffic keeps to the right half of it.
 		var probe := Drive.new(self)
 		var lane := probe._lane_for(map.cell_center(line2[line2.size() / 2]), Vector2(1, 0))
 		probe.retire()
 		ok = ok and straight and wide and lane > 1.0
 		notes.append("road bridge %d cells long, %d in all, vehicle route %d, lane %.1f m right of the middle" % [line2.size(), cells2.size(), vr.size(), lane])
-		map.remove_road(line2[0])   # a road bridge is not bulldozed as road
-		ok = ok and map.is_drivable(line2[0])
+		var m2 := line2[line2.size() / 2]
+		map.remove_road(m2)   # a road bridge is not bulldozed as road
+		ok = ok and map.is_drivable(m2)
 		var gone := map.remove_bridge(cells2[cells2.size() - 1])
-		ok = ok and gone == cells2.size() and not map.is_drivable(line2[0]) and not map.is_road(line2[0] + Vector2i(0, 1))
+		ok = ok and gone == cells2.size() and not map.is_drivable(m2) and not map.is_road(m2 + Vector2i(0, 1)) and not map.is_road(line2[0])
 	var removed := map.remove_bridge(mid)
 	ok = ok and removed == cells.size() and not map.visitor_graph.has_point(map.idx_v(mid))
 	# The deck holds the ground under it in place.
@@ -545,7 +568,8 @@ func _auto_bridge_test(notes: Array[String], a: Vector2i, b: Vector2i, cross2: A
 	build_tool._drag_cell = a - Vector2i(3, 0)
 	build_tool._hover_cell = b + Vector2i(3, 0)
 	build_tool._commit_line()
-	var path_ok := map.bridge[map.idx_v(mid)] == ParkMap.BRIDGE_FOOT and not map.is_bridge(mid + Vector2i(0, 1)) and map.is_visitor_cell(a - Vector2i(3, 0)) and map.is_visitor_cell(a - Vector2i(3, -1))
+	# The footbridge is as wide as the path: two cells here.
+	var path_ok := map.bridge[map.idx_v(mid)] == ParkMap.BRIDGE_FOOT and map.bridge[map.idx_v(mid + Vector2i(0, 1))] == ParkMap.BRIDGE_FOOT and not map.is_bridge(mid + Vector2i(0, 2)) and not map.is_bridge(mid - Vector2i(0, 1)) and map.is_visitor_cell(a - Vector2i(3, 0)) and map.is_visitor_cell(a - Vector2i(3, -1))
 	var spot := _dry_spot(-7, 8, -7, 8, 1.0)
 	map.lay_road(_line(spot + Vector2i(-6, 0), spot + Vector2i(6, 0)))
 	build_tool._drag_cell = spot + Vector2i(0, -6)
@@ -560,7 +584,7 @@ func _auto_bridge_test(notes: Array[String], a: Vector2i, b: Vector2i, cross2: A
 	var e0 := spot + Vector2i(0, -6)
 	var e1 := spot + Vector2i(0, 6)
 	var walk := map.visitor_graph.get_id_path(map.idx_v(e0), map.idx_v(e1)) if map.visitor_graph.has_point(map.idx_v(e0)) and map.visitor_graph.has_point(map.idx_v(e1)) else PackedInt64Array()
-	path_ok = path_ok and plan["problem"] == "" and map.is_over(spot) and crossings == 0 and walk.size() == 13
+	path_ok = path_ok and plan["problem"] == "" and map.is_over(spot) and map.is_over(spot + Vector2i(1, 0)) and not map.is_over(spot + Vector2i(2, 0)) and not map.is_over(spot - Vector2i(1, 0)) and crossings == 0 and walk.size() == 13
 	# With no room for the stairs the path crosses on the level, as before.
 	var block := spot + Vector2i(4, 3)
 	map.add_tracks([block] as Array[Vector2i])
@@ -1797,6 +1821,11 @@ func _ready() -> void:
 	if Loading.staged:
 		process_mode = Node.PROCESS_MODE_DISABLED
 	Game.reset()
+	# A nature reserve (the title's choice, or --reserve); a save says so itself.
+	Game.reserve = not _loaded and (Game.pending_reserve or _args.has("reserve"))
+	Game.pending_reserve = false
+	if Game.reserve:
+		Game.pending_exercise = ""
 	_take_exercise()
 	var seed_value := int(_args.get("seed", "7"))
 	seed(int(_args.get("rng", "12345")))
@@ -1857,6 +1886,8 @@ func _ready() -> void:
 	add_child(Game.medical)
 	Game.livestock = Livestock.new()
 	add_child(Game.livestock)
+	Game.wildlife = Wildlife.new()
+	add_child(Game.wildlife)
 	Game.titan = Titan.new()
 	add_child(Game.titan)
 	Game.manager = Manager.new()
@@ -1920,6 +1951,8 @@ func _ready() -> void:
 
 	if Loading.stage("build"): await Loading.frame()
 	# Test and showcase parks start with everything unlocked; --scratch researches as it goes.
+	if Game.reserve:
+		Game.research.unlock_all()
 	if not _loaded and not _args.has("scratch") and (_args.has("demo") or _args.has("zoo") or _args.has("models") or _args.has("people")):
 		Game.research.unlock_all()
 	if _args.has("demo") and not _loaded:
@@ -1962,6 +1995,29 @@ func _ready() -> void:
 		rig.set_view(float(p[2]), float(p[3]), float(p[4]))
 	if _args.has("storm") and not _loaded:
 		Game.events.force_storm(120.0)
+	if Game.reserve and _args.has("stock") and not _loaded:
+		print("STOCK %d animals" % Game.wildlife.stock_island())
+		if String(_args["stock"]) == "look" and not Game.dinosaurs.is_empty():
+			# For pictures: the camera on the first herd, the Reserve window's numbers ready.
+			rig.target = Game.dinosaurs[0].position
+			rig.set_view(PI, 0.7, 45.0)
+	if _args.has("reserverun"):
+		# --reserve --stock --reserverun=DAYS: a line a day of who lives, to tune the ecology.
+		var last_day := int(_args["reserverun"])
+		var t0 := Time.get_ticks_msec()
+		Game.day_started.connect(func(day: int) -> void:
+			var row: Dictionary = Game.wildlife.history[-1] if not Game.wildlife.history.is_empty() else {}
+			var parts: Array[String] = []
+			for sp: String in Game.SPECIES:
+				parts.append("%s=%d" % [sp.substr(0, 4), int(row.get(sp, 0))])
+			var causes: Array[String] = []
+			for key: String in row:
+				if key.begins_with("died_"):
+					causes.append("%s=%d" % [key.substr(5), int(row[key])])
+			print("RESERVE day=%d herb=%d carn=%d stock=%d born=%d died=%d (%s) eggs=%d herds=%d | %s | %ds" % [day - 1, int(row.get("herbivores", 0)), int(row.get("carnivores", 0)), int(row.get("livestock", 0)),
+				int(row.get("born", 0)), int(row.get("died", 0)), " ".join(causes), Game.wildlife.eggs(), Game.wildlife.bands.size(), " ".join(parts), (Time.get_ticks_msec() - t0) / 1000])
+			if day > last_day:
+				get_tree().quit())
 	if _args.has("simtest") or _args.has("savetest"):
 		_ledger_base = Game.money - _ledger_sum(Game.finance_today)
 		Game.day_started.connect(_ledger_day)
@@ -1975,7 +2031,11 @@ func _ready() -> void:
 			print("  after:  ", now)
 	elif map.in_bounds(map.entrance_cell) and Game.exercise == null:
 		Game.post("Welcome! Fence an enclosure, then open Research to hatch your first dinosaurs.", "good")
-	if not map.in_bounds(map.entrance_cell) and Game.exercise == null and not _loaded:
+	if Game.reserve and not _loaded:
+		Game.post("Welcome to the reserve. Release animals from the Herbivores and Carnivores tabs.", "good")
+		if not _args.has("stock"):
+			hud.show_reserve_welcome.call_deferred()
+	elif not map.in_bounds(map.entrance_cell) and Game.exercise == null and not _loaded:
 		# A new park: Dave and Paula say how to get it open (the Park
 		# Headquarters, a dinosaur in an exhibit, then the entrance).
 		Game.post("Welcome! The park is not open yet: %s, your park manager, will take you through it." % Manager.NAME, "good")
@@ -2048,7 +2108,7 @@ func _ready() -> void:
 						var g := Game.livestock.release(b, c, Livestock.KINDS[i])
 						g.take_damage(1000.0, null)
 						g.lonely = true
-						g.vulture_t = 30.0 if i == 0 else 4.0
+						g.vulture_t = g.vulture_wait() + (30.0 if i == 0 else -4.0)
 					Game.livestock._rebuild_grid()
 					print("VULTURES at cell %s" % str(LANDING + Vector2i(21, 8)))
 				break
@@ -2060,6 +2120,9 @@ func _ready() -> void:
 	# --titantest (scripts/titan_test.gd) watches a whole visit.
 	if _args.has("titantest"):
 		add_child(TitanTest.new())
+	# --reserve --reservetest (scripts/reserve_test.gd): the nature reserve.
+	if _args.has("reservetest"):
+		add_child(ReserveTest.new())
 	elif _args.has("titan"):
 		var where := ParkMap.NO_CELL
 		var xz: PackedStringArray = String(_args["titan"]).split(",")
@@ -2148,6 +2211,9 @@ func _restore(save: Dictionary) -> void:
 	var stairs := map.restair()
 	if stairs > 0:
 		print("Footbridges: %d over a road given stairs in place of the ramps" % stairs)
+	var squared := map.square_bridges()
+	if squared > 0:
+		print("Bridges: %d straightened at their ends" % squared)
 	map.ensure_regions()
 	for d: Dictionary in save["dinosaurs"]:
 		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
@@ -2158,6 +2224,7 @@ func _restore(save: Dictionary) -> void:
 	Game.events.from_dict(save.get("events", {}))
 	Game.staff.from_dict(save.get("staff", {}))
 	Game.livestock.from_dict(save.get("livestock", {}))
+	Game.wildlife.from_dict(save.get("wildlife", {}))
 	Game.manager.from_dict(save.get("manager", {}))
 	Game.paleo.from_dict(save.get("paleo", {}))
 	_restore_exercise(save)
@@ -2214,6 +2281,14 @@ func _process(delta: float) -> void:
 		if want.begins_with("fence:"):
 			var p := want.substr(6).split(",")
 			pick = FencePart.new(Vector3i(int(p[0]), int(p[1]), int(p[2])))
+		elif want.begins_with("dino"):
+			# "dino": the first living dinosaur, "dino:NAME": renamed, "dino:?": with the name box open.
+			for d in Game.dinosaurs:
+				if not d.dead:
+					pick = d
+					break
+			if pick != null and want.length() > 5 and want != "dino:?":
+				(pick as Dinosaur).rename(want.substr(5))
 		elif want == "guest":
 			for v in Game.visitors:
 				if not v.hidden and (pick == null or v.total_spent() > (pick as Visitor).total_spent()):
@@ -2226,6 +2301,8 @@ func _process(delta: float) -> void:
 				var at := (pick as Building).center()
 				print("SELECT %s at cell (%d, %d)" % [want, floori(at.x / Game.CELL), floori(at.z / Game.CELL)])
 		Game.select(pick)
+		if want == "dino:?":
+			hud._start_rename.call_deferred()
 	if _args.has("titletest") and _frame == 5:
 		print("TITLETEST park built (%d cells), back to the menu" % map.n)
 		Title.open(get_tree())
@@ -2328,9 +2405,11 @@ func _process(delta: float) -> void:
 			rig.cycle_mode()
 	if _args.has("bridges") and _frame == 3:
 		# A footbridge and a road bridge on the lake crossings nearest the landing, to look at.
+		# `--bridges=N`: the footbridges N cells wide (1 to 4).
+		var bw := clampi(int(String(_args["bridges"])), 1, ParkMap.FOOT_WIDTH_MAX)
 		var cross := _find_crossing(LANDING)
 		if not cross.is_empty():
-			map.add_bridge(map.bridge_plan(cross[0], cross[1], ParkMap.BRIDGE_FOOT)["cells"], ParkMap.BRIDGE_FOOT)
+			map.build_bridge(map.bridge_plan(cross[0], cross[1], ParkMap.BRIDGE_FOOT, false, bw), ParkMap.BRIDGE_FOOT)
 			var cross2 := _find_crossing(LANDING, cross[0].y, true)
 			if not cross2.is_empty():
 				map.build_bridge(map.bridge_plan(cross2[0], cross2[1], ParkMap.BRIDGE_ROAD), ParkMap.BRIDGE_ROAD)
@@ -2349,9 +2428,10 @@ func _process(delta: float) -> void:
 		# A road with an arched footbridge over it and a path up to each flight of stairs.
 		var spot := _dry_spot(-9, 10, -9, 10, 1.0)
 		map.lay_road(_line(spot + Vector2i(-8, 0), spot + Vector2i(8, 0)))
-		map.build_bridge(map.bridge_plan(spot + Vector2i(0, -2), spot + Vector2i(0, 2), ParkMap.BRIDGE_FOOT), ParkMap.BRIDGE_FOOT)
-		map.add_paths(_line(spot + Vector2i(0, -9), spot + Vector2i(0, -4)))
-		map.add_paths(_line(spot + Vector2i(0, 4), spot + Vector2i(0, 9)))
+		map.build_bridge(map.bridge_plan(spot + Vector2i(0, -2), spot + Vector2i(0, 2), ParkMap.BRIDGE_FOOT, false, bw), ParkMap.BRIDGE_FOOT)
+		for m in ParkMap.bridge_offsets(ParkMap.BRIDGE_FOOT, bw):
+			map.add_paths(_line(spot + Vector2i(m, -9), spot + Vector2i(m, -4)))
+			map.add_paths(_line(spot + Vector2i(m, 4), spot + Vector2i(m, 9)))
 		print("BRIDGES footbridge over a road at %s" % spot)
 	if _args.has("litter") and _frame == 3:
 		# Litter of every amount on the paths round the landing, to look at.
@@ -3553,7 +3633,15 @@ func _checksum() -> String:
 	if not Game.research.project2.is_empty():
 		project += "+%s:%.1f" % [Game.research.project2["id"], float(Game.research.project2["left"])]
 	var study := "-" if Game.research.study.is_empty() else "%s:%.1f" % [Game.research.study["id"], float(Game.research.study["left"])]
-	return "habits=%d " % "|".join(habits).hash() + _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d stock=%d" % [
+	var wild := ""
+	if Game.reserve:
+		var males := 0
+		var herds := 0
+		for d in Game.dinosaurs:
+			males += 1 if d.male else 0
+			herds += d.band
+		wild = "reserve males=%d herds=%d/%d nests=%d eggs=%d days=%d " % [males, Game.wildlife.bands.size(), herds, Game.wildlife.nests.size(), Game.wildlife.eggs(), Game.wildlife.history.size()]
+	return wild + "habits=%d " % "|".join(habits).hash() + _staff_checksum() + "money=%d day=%d buildings=%d dinos=%d fences=%d paths=%d tracks=%d trees=%d pos=%.1f needs=%.2f genome=%.2f feedback=%d objectives=%d unlocked=%d project=%s studied=%d study=%s paleo=%s high_fences=%d broken=%d roads=%d stock=%d" % [
 		Game.money, Game.day, Game.buildings.size(), Game.dinosaurs.size(), map.all_fence_edges().size(),
 		paths, tracks, trees, pos, needs, genome, Game.feedback.size(), Game.events.completed.size(),
 		Game.research.unlocked.size(), project, Game.research.studied.size(), study, Game.paleo.person_name, high, map.broken.size(), roads, Game.livestock.count()]

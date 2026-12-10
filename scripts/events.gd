@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
 	_left -= dt
 	if _next == "storm" and not _warned and _left < 25.0 and severity >= SHOWER_MAX:
 		_warned = true
-		Game.post("A %s is approaching. Guests will want shelter." % storm_name(), "warn")
+		Game.post("A %s is approaching." % storm_name() if Game.reserve else "A %s is approaching. Guests will want shelter." % storm_name(), "warn", Game.reserve)
 	if _left <= 0.0:
 		_advance_weather()
 	storm = move_toward(storm, severity if weather == "storm" else 0.0, dt / 8.0)
@@ -122,6 +122,8 @@ func _process(delta: float) -> void:
 			# Lightning comes thick and fast in a severe storm, now and then in an ordinary one.
 			_bolt = randf_range(5.0, 11.0) * (0.6 if severity >= SEVERE_MIN else 1.6)
 			_lightning()
+	if Game.reserve:
+		return   # weather only: no vets, no machines, no objectives
 	_ill_t -= dt
 	if _ill_t <= 0.0:
 		_ill_t = 10.0

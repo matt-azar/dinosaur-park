@@ -64,6 +64,7 @@ asktest      | --demo --asktest
 daytest      | --demo --daytest
 dinotest     | --demo --dinotest
 titantest    | --demo --speed=4 --titantest
+reservetest  | --reserve --speed=4 --reservetest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest
 maptest      | --demo --speed=4 --maptest

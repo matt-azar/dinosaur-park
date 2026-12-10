@@ -265,13 +265,63 @@ func _gate(mb: MeshBuilder, a: Vector3, b: Vector3, height: float, post_w: float
 ## timber: a planked deck on stringers, handrails on posts, round piles with
 ## a cross-brace. Road bridges are concrete: a slab with a tarmac top, kerbs,
 ## the centre line, a steel barrier, and a pier under each cell.
+## Everything that runs along the deck is drawn through `_bp`, so where the
+## deck comes down on a bank its end follows the ground right across.
+var _bc_pts: Array[Vector3] = []
+var _bc_bank: Array[bool] = [false, false, false]
+var _bc_side := Vector3.ZERO
+var _bc_fwd := Vector3.ZERO
+
+
+## A point on the deck of the cell being drawn: at its start, middle or end
+## (`k` 0..2), `lat` metres to the side of its middle line.
+func _bp(k: int, lat: float) -> Vector3:
+	var p := _bc_pts[k] + _bc_side * lat
+	if _bc_bank[k]:
+		var lim := Game.CELL * 0.5 - 0.01
+		var q := _bc_pts[k] + _bc_side * clampf(lat, -lim, lim) + _bc_fwd * (0.01 if k == 0 else -0.01)
+		p.y = map.ground_y(q.x, q.z)
+	return p
+
+
+## A piece of the cell's deck between `lat0` and `lat1`, from fraction `t0`
+## to `t1` of its half `k` (0 or 1): its top `top` above the deck, `thick`
+## deep (0: the top face alone).
+func _patch(mb: MeshBuilder, k: int, t0: float, t1: float, lat0: float, lat1: float, top: float, thick: float, col: Color, bottom := false) -> void:
+	var up := Vector3(0, top, 0)
+	var s0 := _bp(k, lat0)
+	var s1 := _bp(k, lat1)
+	var e0 := _bp(k + 1, lat0)
+	var e1 := _bp(k + 1, lat1)
+	var a0 := s0.lerp(e0, t0) + up
+	var a1 := s1.lerp(e1, t0) + up
+	var b0 := s0.lerp(e0, t1) + up
+	var b1 := s1.lerp(e1, t1) + up
+	mb.quad(a0, b0, b1, a1, col, Vector3.UP)
+	if thick <= 0.0:
+		return
+	var dn := Vector3(0, thick, 0)
+	mb.quad(a0, a0 - dn, b0 - dn, b0, col, -_bc_side)
+	mb.quad(a1, a1 - dn, b1 - dn, b1, col, _bc_side)
+	if bottom:
+		mb.quad(a0 - dn, b0 - dn, b1 - dn, a1 - dn, col, Vector3.DOWN)
+
+
+## The same over the whole length of the cell.
+func _strip(mb: MeshBuilder, lat0: float, lat1: float, top: float, thick: float, col: Color, bottom := false) -> void:
+	for k in 2:
+		_patch(mb, k, 0.0, 1.0, lat0, lat1, top, thick, col, bottom)
+
+
 func _bridge_cell(mb: MeshBuilder, c: Vector2i) -> void:
-	var b := map.bridge[map.idx_v(c)]
+	var ci := map.idx_v(c)
+	var b := map.bridge[ci]
 	var road := b & 3 == ParkMap.BRIDGE_ROAD
 	var along_z := b & ParkMap.BRIDGE_ALONG_Z != 0
 	var fwd := Vector3(0, 0, 1) if along_z else Vector3(1, 0, 0)
 	var side := Vector3(1, 0, 0) if along_z else Vector3(0, 0, 1)
 	var step := Vector2i(0, 1) if along_z else Vector2i(1, 0)
+	var sc := Vector2i(step.y, step.x)
 	var mid := Vector3((c.x + 0.5) * Game.CELL, 0, (c.y + 0.5) * Game.CELL)
 	var half := Game.CELL * 0.5
 	var p0 := mid - fwd * half
@@ -279,51 +329,61 @@ func _bridge_cell(mb: MeshBuilder, c: Vector2i) -> void:
 	var inset := fwd * 0.01
 	p0.y = map.ground_y(p0.x + inset.x, p0.z + inset.z)
 	p1.y = map.ground_y(p1.x - inset.x, p1.z - inset.z)
-	mid.y = map.deck[map.idx_v(c)]
+	mid.y = map.deck[ci]
+	_bc_pts = [p0, mid, p1]
+	_bc_side = side
+	_bc_fwd = fwd
+	_bc_bank = [not map.is_bridge(c - step), false, not map.is_bridge(c + step)]
 	# A tour track bridge is a heavier timber trestle, two cells wide.
 	var trk := b & 3 == ParkMap.BRIDGE_TRACK
-	var width := Game.CELL * (1.0 if road or trk else 0.9)
+	var over := b & ParkMap.BRIDGE_OVER != 0
 	var thick := 0.45 if road else (0.26 if trk else 0.14)
-	var down := Vector3(0, thick * 0.5, 0)
-	var pts: Array[Vector3] = [p0, mid, p1]
+	# The sides (-, +) another strip of the same bridge lies on: no kerb,
+	# rail or posts there, and the deck runs on unbroken.
+	var joins: Array[bool] = [false, false]
+	for e in 2:
+		var o := c + sc * (-1 if e == 0 else 1)
+		if road:
+			# (An old park's ragged bridge may have road on dry land beside it.)
+			joins[e] = map.is_road(o)
+		elif trk:
+			joins[e] = map.is_track(o)
+		else:
+			joins[e] = map.in_bounds(o) and map.bridge[map.idx_v(o)] == b and (map.road[map.idx_v(o)] == 1) == (map.road[ci] == 1)
+	var edge := 0.0 if road or trk else Game.CELL * 0.05
+	var lo := -half + (0.0 if joins[0] else edge)
+	var hi := half - (0.0 if joins[1] else edge)
 	# Planks run across a footbridge: turn the wood texture to suit.
 	mb.swap = not along_z and not road
 	mb.mat = Tex.S_CONCRETE if road else Tex.S_WOOD
 	var deck_col := _CONCRETE if road else Color(0.56, 0.42, 0.29)
-	var stairs := b & ParkMap.BRIDGE_OVER != 0 and map.road[map.idx_v(c)] == 0
+	var stairs := over and map.road[ci] == 0
 	if stairs:
-		_stairs(mb, p0, p1, side, fwd, width - 0.3)
+		var s_lo := lo + (0.0 if joins[0] else 0.15)
+		var s_hi := hi - (0.0 if joins[1] else 0.15)
+		var off := side * ((s_lo + s_hi) * 0.5)
+		_stairs(mb, p0 + off, p1 + off, side, fwd, s_hi - s_lo)
 	else:
-		for k in 2:
-			mb.add_beam(pts[k] - down, pts[k + 1] - down, width, thick, deck_col)
+		# The tarmac lies on a road bridge's slab.
+		_strip(mb, lo, hi, -0.03 if road else 0.0, thick, deck_col, true)
 	mb.swap = false
 	# Abutments where the bridge meets the bank.
-	for s: int in [-1, 1]:
-		if not map.is_bridge(c + step * s):
-			var end := p0 if s < 0 else p1
-			var bed := terrain.height_at(end.x, end.z) - 0.6
+	for k: int in [0, 2]:
+		if not _bc_bank[k]:
+			continue
+		var end := _bc_pts[k]
+		var s := -1.0 if k == 0 else 1.0
+		var a_lo := lo - (0.0 if joins[0] else 0.2)
+		var a_hi := hi + (0.0 if joins[1] else 0.2)
+		var top_y := minf(_bp(k, lo).y, _bp(k, hi).y) - thick
+		var bed := terrain.height_at(end.x, end.z) - 0.6
+		if top_y > bed:
 			mb.mat = Tex.S_STONE
-			mb.add_box(Transform3D(Basis(), Vector3(end.x, (end.y - thick + bed) * 0.5, end.z) - fwd * s * 0.1), (side * (width + 0.4) + fwd * 0.5).abs() + Vector3(0, end.y - thick - bed, 0), Color(0.55, 0.54, 0.5), MeshBuilder.NO_BOTTOM)
+			mb.add_box(Transform3D(Basis(), Vector3(end.x, (top_y + bed) * 0.5, end.z) + side * ((a_lo + a_hi) * 0.5) - fwd * s * 0.1), (side * (a_hi - a_lo) + fwd * 0.5).abs() + Vector3(0, top_y - bed, 0), Color(0.55, 0.54, 0.5), MeshBuilder.NO_BOTTOM)
 	if road:
-		# A road bridge is several cells wide: kerbs, barriers and edge lines
-		# only on its outer sides, the centre line down its middle strip.
-		var sc := Vector2i(step.y, step.x)
-		# (Where the bank is ragged the cell beside may be road on dry land.)
-		var joins: Array[bool] = [map.is_road(c - sc), map.is_road(c + sc)]
-		_road_bridge(mb, pts, side, fwd, width, thick, joins)
-		# A construction joint where the deck meets the bank, so the mesh
-		# road ends on a line instead of fading into the painted tarmac.
-		mb.mat = Tex.S_PLAIN
-		for s: int in [-1, 1]:
-			if not map.is_bridge(c + step * s):
-				var end := p0 if s < 0 else p1
-				var across := side * (width * 0.5 - 0.28)
-				mb.add_bar(end - across + Vector3(0, 0.015, 0), end + across + Vector3(0, 0.015, 0), 0.08, 0.02, Color(0.1, 0.1, 0.11))
+		_road_bridge(mb, lo, hi, thick, joins)
 	else:
-		var over := b & ParkMap.BRIDGE_OVER != 0
-		var sc := Vector2i(step.y, step.x)
-		var joins: Array[bool] = [trk and map.is_track(c - sc), trk and map.is_track(c + sc)]
-		_foot_bridge(mb, pts, side, width, thick, over, over and map.road[map.idx_v(c)] == 1, joins)
+		_foot_bridge(mb, lo, hi, thick, over, over and map.road[ci] == 1, joins)
 
 
 ## One cell of a flight of stairs from `p0` to `p1` (the ends of the cell on
@@ -345,100 +405,127 @@ func _stairs(mb: MeshBuilder, p0: Vector3, p1: Vector3, side: Vector3, fwd: Vect
 		mb.add_box(Transform3D(Basis(), low - Vector3(0, 0.06 + rise * 0.5, 0)), (side * width + fwd * 0.03).abs() + Vector3(0, rise, 0), wood.darkened(0.22), MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
 
 
-func _road_bridge(mb: MeshBuilder, pts: Array[Vector3], side: Vector3, fwd: Vector3, width: float, thick: float, joins: Array[bool]) -> void:
-	var mid := pts[1]
-	# Matches the terrain shader: a 0.28 m kerb on a 2 m cell, edge lines
-	# centred 0.40 m in from the cell edge, a 0.16 m centre dash through the
-	# middle of the cell. The tarmac bar is 0.04 m thick with its top flush
-	# with the deck, so the painted road and the deck meet at one height.
+## The road on a bridge cell whose deck runs from `lo` to `hi` across.
+## Matches the terrain shader: a 0.28 m kerb on a 2 m cell, edge lines
+## centred 0.40 m in from the cell edge, a 0.16 m centre dash through the
+## middle of the cell. Tarmac and paint are pieces of one surface side by
+## side (never one laid on another), so nothing flickers, and it is flush
+## with the painted road on the bank.
+func _road_bridge(mb: MeshBuilder, lo: float, hi: float, thick: float, joins: Array[bool]) -> void:
+	var mid := _bc_pts[1]
+	var side := _bc_side
+	var fwd := _bc_fwd
 	var kerb_w := 0.28
-	var half := width * 0.5
-	var lo := -half + (0.0 if joins[0] else kerb_w)
-	var hi := half - (0.0 if joins[1] else kerb_w)
-	var tarmac_w := hi - lo
-	var top := Vector3(0, -0.02, 0)
-	var off := side * ((lo + hi) * 0.5)
-	mb.mat = Tex.S_STONE
-	for k in 2:
-		mb.add_bar(pts[k] + top + off, pts[k + 1] + top + off, tarmac_w, 0.04, Color(0.28, 0.28, 0.29))
-	mb.mat = Tex.S_PLAIN
-	var line_y := top + Vector3(0, 0.016, 0)
-	var edge_at := half - 0.40
+	var half := Game.CELL * 0.5
+	var t_lo := lo + (0.0 if joins[0] else kerb_w)
+	var t_hi := hi - (0.0 if joins[1] else kerb_w)
+	var tarmac := Color(0.28, 0.28, 0.29)
 	var white := Color(0.84, 0.82, 0.76)
-	for s: float in [-1.0, 1.0]:
-		if joins[0 if s < 0.0 else 1]:
-			continue
-		var o := side * s * edge_at
-		for k in 2:
-			mb.add_bar(pts[k] + o + line_y, pts[k + 1] + o + line_y, 0.12, 0.012, white)
+	var paint := Color(0.93, 0.78, 0.28)
+	# Bands across the road: [from, to, kind] with kind 0 tarmac, 1 an edge
+	# line, 2 the centre line's dashes.
+	var cuts: Array = []
+	if not joins[0]:
+		cuts.append([-half + 0.34, -half + 0.46, 1])
 	if joins[0] == joins[1]:
-		var paint := Color(0.93, 0.78, 0.28)
-		mb.add_bar(pts[0].lerp(pts[1], 0.44) + line_y, pts[1] + line_y, 0.16, 0.012, paint)
-		mb.add_bar(pts[1] + line_y, pts[1].lerp(pts[2], 0.56) + line_y, 0.16, 0.012, paint)
-	for s: float in [-1.0, 1.0]:
-		if joins[0 if s < 0.0 else 1]:
+		cuts.append([-0.08, 0.08, 2])
+	if not joins[1]:
+		cuts.append([half - 0.46, half - 0.34, 1])
+	var at := t_lo
+	for cut: Array in cuts:
+		mb.mat = Tex.S_STONE
+		_strip(mb, at, float(cut[0]), 0.0, 0.0, tarmac)
+		if int(cut[2]) == 1:
+			mb.mat = Tex.S_PLAIN
+			_strip(mb, float(cut[0]), float(cut[1]), 0.0, 0.0, white)
+		else:
+			# A dash over the middle 56% of the cell, tarmac before and after.
+			for k in 2:
+				var d0 := 0.44 if k == 0 else 0.0
+				var d1 := 1.0 if k == 0 else 0.56
+				mb.mat = Tex.S_PLAIN
+				_patch(mb, k, d0, d1, float(cut[0]), float(cut[1]), 0.0, 0.0, paint)
+				mb.mat = Tex.S_STONE
+				if k == 0:
+					_patch(mb, k, 0.0, d0, float(cut[0]), float(cut[1]), 0.0, 0.0, tarmac)
+				else:
+					_patch(mb, k, d1, 1.0, float(cut[0]), float(cut[1]), 0.0, 0.0, tarmac)
+		at = float(cut[1])
+	mb.mat = Tex.S_STONE
+	_strip(mb, at, t_hi, 0.0, 0.0, tarmac)
+	for e in 2:
+		if joins[e]:
 			continue
-		var o := side * s * (half - kerb_w * 0.5)
+		var s := -1.0 if e == 0 else 1.0
 		mb.mat = Tex.S_CONCRETE
-		for k in 2:
-			mb.add_bar(pts[k] + o + Vector3(0, 0.05, 0), pts[k + 1] + o + Vector3(0, 0.05, 0), kerb_w, 0.14, _CONCRETE.lightened(0.12))
+		_strip(mb, minf(s * half, s * (half - kerb_w)), maxf(s * half, s * (half - kerb_w)), 0.12, 0.15, _CONCRETE.lightened(0.12))
 		# Steel barrier: a post at each end of the cell, a deep rail and a top rail.
-		var ob := side * s * (half - 0.08)
+		var ob := s * (half - 0.08)
 		mb.mat = Tex.S_METAL
-		for k in 2:
-			mb.add_bar(pts[k] + ob + Vector3(0, 0.55, 0), pts[k + 1] + ob + Vector3(0, 0.55, 0), 0.05, 0.3, Color(0.68, 0.7, 0.72))
-			mb.add_bar(pts[k] + ob + Vector3(0, 0.9, 0), pts[k + 1] + ob + Vector3(0, 0.9, 0), 0.07, 0.07, Color(0.6, 0.62, 0.64))
-		mb.add_box(Transform3D(Basis(), pts[0] + ob - side * s * 0.05 + Vector3(0, 0.5, 0)), Vector3(0.1, 0.84, 0.1), _STEEL, MeshBuilder.NO_BOTTOM)
+		_strip(mb, ob - 0.025, ob + 0.025, 0.70, 0.3, Color(0.68, 0.7, 0.72), true)
+		_strip(mb, ob - 0.035, ob + 0.035, 0.935, 0.07, Color(0.6, 0.62, 0.64), true)
+		mb.add_box(Transform3D(Basis(), _bp(0, ob - s * 0.05) + Vector3(0, 0.5, 0)), Vector3(0.1, 0.84, 0.1), _STEEL, MeshBuilder.NO_BOTTOM)
+	# A construction joint where the deck meets the bank, so the mesh road
+	# ends on a line instead of fading into the painted tarmac.
+	mb.mat = Tex.S_PLAIN
+	for k: int in [0, 2]:
+		if _bc_bank[k]:
+			var up := Vector3(0, 0.015, 0)
+			mb.add_bar(_bp(k, t_lo) + up, _bp(k, t_hi) + up, 0.08, 0.02, Color(0.1, 0.1, 0.11))
 	# A pier: a cross-head under the deck on a column down to the bed.
 	var bed := terrain.height_at(mid.x, mid.z) - 0.3
-	var under := mid.y - thick
-	if under > bed:
+	var under := mid.y - thick - 0.03
+	if under > bed + 0.4:
 		mb.mat = Tex.S_CONCRETE
-		mb.add_box(Transform3D(Basis(), Vector3(mid.x, under - 0.2, mid.z)), (side * (width - 0.2) + fwd * 0.6).abs() + Vector3(0, 0.4, 0), _CONCRETE.darkened(0.08), MeshBuilder.NO_TOP)
-		if under - 0.4 > bed:
-			mb.add_box(Transform3D(Basis(), Vector3(mid.x, (under - 0.4 + bed) * 0.5, mid.z)), (side * 1.0 + fwd * 0.5).abs() + Vector3(0, under - 0.4 - bed, 0), _CONCRETE.darkened(0.15), MeshBuilder.NO_TOP | MeshBuilder.NO_BOTTOM)
+		mb.add_box(Transform3D(Basis(), Vector3(mid.x, under - 0.2, mid.z)), (side * (Game.CELL - 0.2) + fwd * 0.6).abs() + Vector3(0, 0.4, 0), _CONCRETE.darkened(0.08), MeshBuilder.NO_TOP)
+		mb.add_box(Transform3D(Basis(), Vector3(mid.x, (under - 0.4 + bed) * 0.5, mid.z)), (side * 1.0 + fwd * 0.5).abs() + Vector3(0, under - 0.4 - bed, 0), _CONCRETE.darkened(0.15), MeshBuilder.NO_TOP | MeshBuilder.NO_BOTTOM)
+		if bed < Game.WATER_LEVEL - 0.25:
 			mb.mat = Tex.S_PLAIN
 			mb.add_box(Transform3D(Basis(), Vector3(mid.x, Game.WATER_LEVEL - 0.1, mid.z)), (side * 1.04 + fwd * 0.54).abs() + Vector3(0, 0.3, 0), _WEED, MeshBuilder.NO_TOP | MeshBuilder.NO_BOTTOM)
 
 
+## The timber under and beside a footbridge or track bridge cell whose deck
+## runs from `lo` to `hi` across.
 ## `over`: a footbridge over a road, on dry land (no weed on its posts);
 ## `span`: a cell of it above the road (no posts: deep arched girders carry it).
 ## `joins`: the sides (-, +) another strip of the same bridge lies on (a
-## track bridge): no rail or posts there.
-func _foot_bridge(mb: MeshBuilder, pts: Array[Vector3], side: Vector3, width: float, thick: float, over := false, span := false, joins: Array[bool] = [false, false]) -> void:
-	var mid := pts[1]
+## track bridge, a wide footbridge): no rail or posts there.
+func _foot_bridge(mb: MeshBuilder, lo: float, hi: float, thick: float, over := false, span := false, joins: Array[bool] = [false, false]) -> void:
+	var mid := _bc_pts[1]
+	var side := _bc_side
 	var wood := Color(0.45, 0.32, 0.2)
 	mb.mat = Tex.S_WOOD
-	for s: float in [-1.0, 1.0]:
-		if joins[0 if s < 0.0 else 1]:
+	for e in 2:
+		if joins[e]:
 			continue
-		var o := side * s * (width * 0.5 - 0.12)
+		var s := -1.0 if e == 0 else 1.0
+		var rim := lo if e == 0 else hi
 		# A stringer under each edge of the deck.
+		var o := rim - s * 0.07
 		var deep := 0.42 if over else 0.24
-		for k in 2:
-			mb.add_bar(pts[k] + o - Vector3(0, thick + deep * 0.5, 0), pts[k + 1] + o - Vector3(0, thick + deep * 0.5, 0), 0.14 if over else 0.12, deep, wood.darkened(0.2))
+		var sw := 0.07 if over else 0.06
+		_strip(mb, o - sw, o + sw, -thick, deep, wood.darkened(0.2), true)
 		# Handrail: posts at the cell's end and middle, a top rail with a
 		# flat cap and a mid rail.
-		var oh := side * s * (width * 0.5 - 0.05)
+		var oh := rim - s * 0.05
+		_strip(mb, oh - 0.06, oh + 0.06, 1.03, 0.06, wood.lightened(0.08), true)
+		_strip(mb, oh - 0.025, oh + 0.025, 0.54, 0.08, wood, true)
 		for k in 2:
-			mb.add_bar(pts[k] + oh + Vector3(0, 1.0, 0), pts[k + 1] + oh + Vector3(0, 1.0, 0), 0.12, 0.06, wood.lightened(0.08))
-			mb.add_bar(pts[k] + oh + Vector3(0, 0.5, 0), pts[k + 1] + oh + Vector3(0, 0.5, 0), 0.05, 0.08, wood)
-		for k in 2:
-			mb.add_box(Transform3D(Basis(), pts[k] + oh + Vector3(0, 0.48, 0)), Vector3(0.1, 0.96, 0.1), wood.darkened(0.12), MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
+			mb.add_box(Transform3D(Basis(), _bp(k, oh) + Vector3(0, 0.48, 0)), Vector3(0.1, 0.96, 0.1), wood.darkened(0.12), MeshBuilder.NO_BOTTOM | MeshBuilder.NO_TOP)
 	# Round piles under both edges at the middle of the cell, braced across.
 	var bed := terrain.height_at(mid.x, mid.z) - 0.3
 	var top := mid.y - thick - 0.24
-	if top <= bed or span or (over and top - bed < 0.9):
+	if top <= bed or span or (top - bed < 0.9 and (over or bed > Game.WATER_LEVEL - 0.3)):
 		return
 	var feet: Array[Vector3] = []
-	for s: float in [-1.0, 1.0]:
-		if joins[0 if s < 0.0 else 1]:
+	for e in 2:
+		if joins[e]:
 			continue
-		var foot := mid + side * s * (width * 0.5 - 0.12)
+		var foot := mid + side * ((lo + 0.07) if e == 0 else (hi - 0.07))
 		feet.append(Vector3(foot.x, bed, foot.z))
 		mb.mat = Tex.S_WOOD
 		mb.add_cylinder(Transform3D(Basis(), Vector3(foot.x, bed, foot.z)), 0.16, 0.14, top - bed, 6, wood.darkened(0.25), false)
-		if not over:
+		if not over and bed < Game.WATER_LEVEL - 0.25:
 			mb.mat = Tex.S_PLAIN
 			mb.add_cylinder(Transform3D(Basis(), Vector3(foot.x, Game.WATER_LEVEL - 0.25, foot.z)), 0.175, 0.175, 0.3, 6, _WEED, false)
 	if feet.size() < 2:

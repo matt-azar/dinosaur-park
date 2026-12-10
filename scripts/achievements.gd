@@ -80,7 +80,7 @@ func _find_live() -> bool:
 
 ## Whether achievements are being earned and kept in this run.
 func live() -> bool:
-	return _live or testing
+	return (_live or testing) and not Game.reserve
 
 
 ## For --achievetest: its own file, empty unless `keep`.
