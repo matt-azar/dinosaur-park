@@ -71,8 +71,10 @@ const QUEST_TITLES := {
 	"noises": "Noises in the night",
 	"read": "The tooth",
 	"seen": "Who else has seen it",
+	"starbuck": "What Starbuck knows",
 	"nights": "Something comes at night",
 	"log": "Rupert's log",
+	"counsel": "Starbuck's counsel",
 	"choice": "The choice",
 	"line": "The line",
 	"rachel": "Rachel's son",
@@ -135,6 +137,10 @@ static func holds(word: String) -> bool:
 	match word:
 		"tooth":
 			return p.flags.has("tooth")
+		"warned":
+			return p.flags.has("warned")
+		"logged":
+			return p.stage == 2 and p.flags.has("logged")
 		"sea_done":
 			return p.flags.has("sea_done")
 		"arc2":
@@ -195,12 +201,28 @@ func _heard(id: String, node: String) -> void:
 			if quests.get("read", "") != "done":
 				_done("read")
 				write("What the tooth says", "Ansel read the tooth like a diary. A tyrannosaur, half again the size of any on record. Shed, not dug up, perhaps last season. A very old animal, still alive, with a new tooth coming in. He did not ask where I found it. I think he would rather not know.")
+		"silas:g2":
+			# Silas sends the owner on (Matt, 2026-12-10): Starbuck spoke of it
+			# years ago and was laughed at.
+			if not flags.has("warned") and not quests.has("starbuck"):
+				_open("starbuck")
+				write("Silas sends me on", "Silas would not say more until I had seen Starbuck. The best ranger he ever worked with, he says, and the one the others follow. Starbuck told him years ago that something lived out there. Silas laughed at him. He is not laughing now.")
+		"starbuck:m4":
+			_warned()
 		"rupert:m2":
-			if stage == 2:
-				stage = 3
+			# The log is the evidence. Starbuck is the one who lays out the
+			# choice (Matt, 2026-12-10).
+			if stage == 2 and not flags.has("logged"):
+				flags["logged"] = true
 				_done("log")
+				_open("counsel")
+				write("The log", "Rupert laid his log beside my building records. Every night it came followed a day we built further out. It is not hunting us. It is showing us where the edge is. Rupert says what to do about that is not a night clerk's business. He told me to take it to Starbuck.")
+		"starbuck:m5":
+			if stage == 2 and flags.has("logged"):
+				stage = 3
+				_done("counsel")
 				_open("choice")
-				write("The choice", "Rupert laid his log beside my building records. Every night it came followed a day we built further out. It is not hunting us. It is showing us where the edge is. He was here first, and he is old, and he would rather be left alone. So I can draw a line across the island and keep to my side of it, with a feeder beyond the fence as an offering. Or I can hunt him. Silas says that would take three days.")
+				write("The choice", "Starbuck heard me out and gave me two roads. Peace: a fence from shore to shore, a feeder beyond it as an offering, and nothing of mine past that line, ever. Or The Chase: three days with the gun on the helicopter. Moby was here first, and he is old, and he would rather be left alone. Starbuck will fly either road. He asked me to choose the first.")
 	if key in WITNESSES and quests.get("seen", "") == "open":
 		_check_seen()
 
@@ -430,6 +452,18 @@ func find_tooth() -> void:
 	_open("read")
 	_open("seen")
 	_check_seen()
+
+
+## Starbuck has named it and warned the owner (Matt, 2026-12-10): nothing
+## comes in the night before this.
+func _warned() -> void:
+	if flags.has("warned") or not flags.has("tooth"):
+		return
+	flags["warned"] = true
+	quests.erase("starbuck")
+	quests["starbuck"] = "open"
+	_done("starbuck")
+	write("Moby", "Starbuck has a name for it. Moby. A white tyrannosaur, twice the size of anything I will ever hatch, and old. The old hands knew of him long before the park. Starbuck says every fence I push further out is an insult to him, and that if I keep building he will come. I have a park to build. I wrote the name down all the same.")
 	_open("nights")
 
 
@@ -463,7 +497,7 @@ func tooth_hint() -> String:
 # --- The nights --------------------------------------------------------------
 
 func night_chance() -> float:
-	if stage < 1 or stage > 3:
+	if stage < 1 or stage > 3 or not flags.has("warned"):
 		return 0.0
 	return minf(CHANCE_MOST, CHANCE_FIRST + CHANCE_STEP * incidents) * (1.0 if grew else QUIET)
 
@@ -1027,6 +1061,8 @@ func quest_targets(id: String) -> Array:
 	match id:
 		"sea", "log":
 			_target(out, "Show me", StaffStory.at_work("rupert"))
+		"starbuck", "counsel":
+			_target(out, "Show me", StaffStory.at_work("starbuck"))
 		"read":
 			_target(out, "Show me", StaffStory.at_work("ansel"))
 		"seen":
@@ -1083,12 +1119,24 @@ func _quest_text(id: String) -> String:
 			if done:
 				return "Silas and Horatio have told you what they saw."
 			return "Hear all that Silas at a Ranger Station and Horatio at a Drinks Stand have to tell (%d of %d)." % [_seen_count(), WITNESSES.size()]
+		"starbuck":
+			if done:
+				return "Starbuck named it. Moby, a giant white tyrannosaur. Building further out provokes him."
+			if StaffStory.at_work("starbuck") == null:
+				return "Silas sends you to Starbuck, who has no post yet. Build another Ranger Station for him."
+			return "Silas sends you to Starbuck. Ask him at his Ranger Station what is out there."
 		"nights":
 			if done:
 				return "It has come %d nights." % incidents
 			return "Keep the park going and see what the nights bring (%d of %d)." % [incidents, INCIDENTS_TO_LOG]
 		"log":
 			return "Rupert has every night in his log." if done else "Ask Rupert at the Resort Hotel what his log says about these nights."
+		"counsel":
+			if done:
+				return "Starbuck gave you two roads. Peace, or The Chase."
+			if StaffStory.at_work("starbuck") == null:
+				return "Take what the log says to Starbuck. He has no post. Build another Ranger Station for him."
+			return "Take what the log says to Starbuck at his Ranger Station."
 		"choice":
 			if done:
 				return "You chose the hunt." if quests.has("chase") and not flags.has("line") else "You chose the line."
@@ -1161,10 +1209,13 @@ func demo(n: int) -> void:
 	_heard(STRANGER, "z")
 	find_tooth()
 	_heard("ansel", "m1")
+	_heard("silas", "g2")
+	_warned()
 	for k in INCIDENTS_TO_LOG if n >= 2 else 1:
 		incident()
 	if n >= 3:
 		_heard("rupert", "m2")
+		_heard("starbuck", "m5")
 	if n >= 7:
 		decide(false)
 		chase_day = 1
@@ -1211,5 +1262,12 @@ func from_dict(d: Dictionary) -> void:
 	for id: String in talk:
 		last_talk[id] = int(talk[id])
 	_epilogue = bool(d.get("epilogue", false))
+	# A park saved before Starbuck's warning gated the nights: one where they
+	# had begun keeps them, one where they had not waits for him.
+	if stage >= 1 and not flags.has("warned"):
+		if stage >= 2 or incidents > 0:
+			flags["warned"] = true
+		else:
+			quests.erase("nights")
 	_show_tooth()
 	StaffStory.settle()

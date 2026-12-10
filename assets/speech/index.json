@@ -9435,7 +9435,7 @@
   },
   "st_rupert_m2": {
    "group": "c_rupert",
-   "text": "I put the log beside your building records, boss. Every night it came followed a day we built further out. It is not hunting. It is marking the edge. So draw it a line. A fence clean across the island, and a livestock feeder beyond it as a peace offering. Or hunt it. It is your island.",
+   "text": "I put the log beside your building records, boss. Every night it came followed a day we built further out. It is not hunting. It is marking the edge. What you do about that is not a night clerk's business. Take it to Starbuck. He has thought about this longer than any of us.",
    "voices": [
     "c_rupert"
    ]
@@ -9562,6 +9562,13 @@
   "st_silas_g1": {
    "group": "c_silas",
    "text": "Boss. I keep the dart loaded still. I walked the north line this morning. The tracks go up into the hills and they do not come back. That is all a track can tell you.",
+   "voices": [
+    "c_silas"
+   ]
+  },
+  "st_silas_g2": {
+   "group": "c_silas",
+   "text": "Boss. Before you ask me anything more, go and see Starbuck. Best ranger I ever worked with, and the one the others follow. He told me years ago there was something out there. I laughed at him. I should not have.",
    "voices": [
     "c_silas"
    ]
@@ -9695,6 +9702,20 @@
   "st_starbuck_m3": {
    "group": "c_starbuck",
    "text": "There is one helicopter, boss. It hunts or it searches. It cannot do both. Turn back. Draw the line, and I will fly every square of that country for as long as there is fuel. Go on with this, and you have chosen for the boy as well.",
+   "voices": [
+    "c_starbuck"
+   ]
+  },
+  "st_starbuck_m4": {
+   "group": "c_starbuck",
+   "text": "The old hands call him Moby. A white tyrannosaur, boss, twice the size of anything you will ever hatch, and old. I told Silas once. He laughed. Every fence you push further out, he takes as an insult. Keep building and he will come.",
+   "voices": [
+    "c_starbuck"
+   ]
+  },
+  "st_starbuck_m5": {
+   "group": "c_starbuck",
+   "text": "Then you have two roads, boss. Peace. A fence clean across the island, a feeder beyond it, and nothing of yours past that line, ever. Or the chase. Three days, with the gun on the helicopter. I will fly either. I am asking you to choose the first.",
    "voices": [
     "c_starbuck"
    ]

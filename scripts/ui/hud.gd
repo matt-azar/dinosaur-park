@@ -78,6 +78,7 @@ var _window_title: Label
 var _window_body: VBoxContainer
 var _window_scroll: ScrollContainer
 var _window_kind := ""
+var goals_tab := 0         # the Goals window's tab: 0 park objectives, 1 story
 var _hunt_armed := 0      # ticks until which a second click on "Hunt Moby" begins The Chase
 var _ask_row: HBoxContainer         # "Ask Dave": kept outside the body, which is rebuilt every second
 var _ask_edit: LineEdit
@@ -1158,6 +1159,24 @@ func _fill_goals(body: VBoxContainer) -> void:
 		for line: Array in Game.exercise.progress_lines():
 			_text(body, String(line[0]), GOOD if line[1] else Color.WHITE)
 		return
+	# Two tabs (Matt, 2026-12-10): the park's objectives, and the story.
+	var story: Array = Game.plot.quest_lines() if Game.plot != null else []
+	var open_story := 0
+	for line: Array in story:
+		if not line[1]:
+			open_story += 1
+	var tabs := HBoxContainer.new()
+	body.add_child(tabs)
+	var names := ["Park objectives", "Story (%d)" % open_story if open_story > 0 else "Story"]
+	for i in names.size():
+		var tab := _button(tabs, names[i], func() -> void:
+			goals_tab = i
+			_fill_window())
+		tab.toggle_mode = true
+		tab.button_pressed = goals_tab == i
+	if goals_tab == 1:
+		_fill_story(body, story)
+		return
 	var current := true
 	for o in Game.OBJECTIVES:
 		var done := Game.events.objective_done(o["id"])
@@ -1165,44 +1184,49 @@ func _fill_goals(body: VBoxContainer) -> void:
 		_text(body, "%s %s%s" % [mark, o["text"], reward_text(o)], GOOD if done else (WARN if current else Color.WHITE))
 		if not done:
 			current = false
-	var story: Array = Game.plot.quest_lines() if Game.plot != null else []
-	if not story.is_empty():
-		_text(body, "Story", ACCENT)
-		for line: Array in story:
-			_text(body, "%s %s" % ["[done]" if line[1] else "Now:", line[0]], GOOD if line[1] else WARN)
-			var targets: Array = line[2]
-			if not targets.is_empty():
-				var shows := HBoxContainer.new()
-				body.add_child(shows)
-				for t: Dictionary in targets:
-					var pos: Vector3 = t["pos"]
-					_button(shows, String(t["label"]), func() -> void:
-						if rig.walking():
-							rig.toggle_walk()
-						rig.focus(pos), "Look at where this goal sends you.")
-		var plot := Game.plot
-		if plot.stage == 3 or plot.stage == 7:
-			# The story's choices: the line or the hunt, and after the first day
-			# of The Chase the search or the hunt. The hunt takes a second click.
-			var lost := plot.stage == 7
-			var row := HBoxContainer.new()
-			body.add_child(row)
-			if lost or not plot.quests.has("line"):
-				_button(row, "Turn back and search" if lost else "Make peace", func() -> void:
-					Game.plot.decide(true)
-					_fill_window()).tooltip_text = "Fence the island in two at the edge of the park and leave a Livestock Feeder on the wild side. Then build nothing beyond the line." + (" The helicopter searches for the boy." if lost else "")
-			var sure := _hunt_armed > Time.get_ticks_msec()
-			var hunt := "Go on with The Chase" if lost or plot.flags.has("rachel") else "Hunt Moby"
-			var tip := "The Chase lasts three days. He comes each morning, and only the helicopter's gun hurts him. This cannot be taken back."
-			if lost or plot.flags.has("rachel"):
-				tip = "The helicopter hunts, and the search for Rachel's son is called off. This cannot be taken back."
-			_button(row, "Click again to be sure" if sure else hunt, func() -> void:
-				if _hunt_armed > Time.get_ticks_msec():
-					_hunt_armed = 0
-					Game.plot.decide(false)
-				else:
-					_hunt_armed = Time.get_ticks_msec() + 4000
-				_fill_window()).tooltip_text = tip
+
+
+## The Goals window's Story tab: the story goals in the order they came up,
+## "Show me" where one sends the owner somewhere, and the story's choices.
+func _fill_story(body: VBoxContainer, story: Array) -> void:
+	if story.is_empty():
+		_text(body, "No story goals yet. Talk to the people who work in your buildings (Tab to walk, E to talk).", DIM)
+		return
+	for line: Array in story:
+		_text(body, "%s %s" % ["[done]" if line[1] else "Now:", line[0]], GOOD if line[1] else WARN)
+		var targets: Array = line[2]
+		if not targets.is_empty():
+			var shows := HBoxContainer.new()
+			body.add_child(shows)
+			for t: Dictionary in targets:
+				var pos: Vector3 = t["pos"]
+				_button(shows, String(t["label"]), func() -> void:
+					if rig.walking():
+						rig.toggle_walk()
+					rig.focus(pos), "Look at where this goal sends you.")
+	var plot := Game.plot
+	if plot.stage == 3 or plot.stage == 7:
+		# The story's choices: the line or the hunt, and after the first day
+		# of The Chase the search or the hunt. The hunt takes a second click.
+		var lost := plot.stage == 7
+		var row := HBoxContainer.new()
+		body.add_child(row)
+		if lost or not plot.quests.has("line"):
+			_button(row, "Turn back and search" if lost else "Make peace", func() -> void:
+				Game.plot.decide(true)
+				_fill_window()).tooltip_text = "Fence the island in two at the edge of the park and leave a Livestock Feeder on the wild side. Then build nothing beyond the line." + (" The helicopter searches for the boy." if lost else "")
+		var sure := _hunt_armed > Time.get_ticks_msec()
+		var hunt := "Go on with The Chase" if lost or plot.flags.has("rachel") else "Hunt Moby"
+		var tip := "The Chase lasts three days. He comes each morning, and only the helicopter's gun hurts him. This cannot be taken back."
+		if lost or plot.flags.has("rachel"):
+			tip = "The helicopter hunts, and the search for Rachel's son is called off. This cannot be taken back."
+		_button(row, "Click again to be sure" if sure else hunt, func() -> void:
+			if _hunt_armed > Time.get_ticks_msec():
+				_hunt_armed = 0
+				Game.plot.decide(false)
+			else:
+				_hunt_armed = Time.get_ticks_msec() + 4000
+			_fill_window()).tooltip_text = tip
 
 
 ## The owner's journal, newest entry first.

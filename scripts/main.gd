@@ -2109,6 +2109,8 @@ func _ready() -> void:
 		add_child(PlotTest.new(self))
 	if _args.has("story"):
 		Game.plot.demo(int(_args["story"]))
+		if hud != null:
+			hud.goals_tab = 1
 	if _args.has("achievetest"):
 		add_child(AchieveTest.new(self))
 	if _args.has("achievements"):

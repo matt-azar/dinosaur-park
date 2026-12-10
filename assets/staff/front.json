@@ -71,7 +71,7 @@
   {"when": "sea_done", "say": "Good evening, boss. The tide is on the turn. I can tell you that without looking now. I am still grateful. I expect I always will be."}],
  "more": [
   {"when": "tooth !over", "ask": "I found a tooth out in the wilds.", "say": "Then I did not dream it. Put it on the desk, boss. Good heavens. I have logged that voice nine times in three years, always far off, always in the small hours. Now it has a tooth. I shall keep the log more carefully."},
-  {"when": "arc2", "ask": "What does your log say about these nights?", "say": "I put the log beside your building records, boss. Every night it came followed a day we built further out. It is not hunting. It is marking the edge. So draw it a line. A fence clean across the island, and a livestock feeder beyond it as a peace offering. Or hunt it. It is your island."}],
+  {"when": "arc2", "ask": "What does your log say about these nights?", "say": "I put the log beside your building records, boss. Every night it came followed a day we built further out. It is not hunting. It is marking the edge. What you do about that is not a night clerk's business. Take it to Starbuck. He has thought about this longer than any of us."}],
  "journal": "Rupert spent twenty years in a ship's radio room until the satellites took the job. Now he keeps my hotel's night desk with the old set under it, and listens. If anything goes wrong on this island he means to be the first to hear it and the last to sign off. I believe him."},
 
 {"id": "philippa", "role": "office", "name": "Philippa", "sex": "f", "voice": "af_bella", "speed": 1.02,

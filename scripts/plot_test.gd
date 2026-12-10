@@ -5,7 +5,7 @@ extends Node
 ##   the story, and a journal entry. They greet the owner by how well they
 ##   know him. Rupert's goal: his hotel moved to the sea is noticed, he is
 ##   grateful once and warm after, and his hotel earns more. His log starts
-##   the search: a tooth on empty ground, picked up, starts the nights. A
+##   the search: a tooth on empty ground, then Starbuck names Moby and the nights start. A
 ##   herbivore vanishes (never the last of its kind), fence goes down, the
 ##   chance grows. After three nights Rupert's log brings the choice. Peace:
 ##   a fence across the island and a feeder beyond it, kept until something
@@ -150,7 +150,7 @@ func _tooth() -> void:
 	_check("the tooth can be picked up from afar", not plot.near_tooth(at + Vector3(20, 0, 0)) and plot.near_tooth(at + Vector3(1, 0, 1)))
 	_check("nights come before the tooth", plot.night_chance() == 0.0)
 	plot.find_tooth()
-	_check("finding the tooth starts nothing", plot.stage == 1 and Plot.holds("tooth") and plot.quests.get("noises", "") == "done" and plot.quests.has("read") and plot.quests.has("seen") and plot.quests.has("nights"))
+	_check("finding the tooth starts nothing", plot.stage == 1 and Plot.holds("tooth") and plot.quests.get("noises", "") == "done" and plot.quests.has("read") and plot.quests.has("seen") and not plot.quests.has("nights"))
 	_check("the tooth is still there", not plot.near_tooth(at))
 	var asks := StaffStory.choices("rupert", StaffStory.greeting("rupert"))
 	_check("Rupert is not shown the tooth", not asks.is_empty() and String(asks[0]["node"]) == "m1")
@@ -160,6 +160,26 @@ func _tooth() -> void:
 	StaffStory.mark("horatio", "z")
 	Plot.heard("horatio", "z")
 	_check("the witnesses are not counted", plot.quests.get("seen", "") == "done")
+	# Nothing comes in the night until Starbuck has named it.
+	_check("the nights begin before Starbuck's warning", plot.night_chance() == 0.0 and not Plot.holds("warned"))
+	_check("Silas does not send the owner on", StaffStory.greeting("silas") == "g2")
+	Plot.heard("silas", "g2")
+	StaffStory.mark("silas", "g2")
+	_check("Silas's word opens no goal", plot.quests.get("starbuck", "") == "open" and plot.night_chance() == 0.0)
+	var star := StaffStory.at_work("starbuck")
+	var shown: Array = plot.quest_targets("starbuck")
+	_check("the goal does not lead to Starbuck", (star == null and shown.is_empty()) or (star != null and shown.size() == 1))
+	if star == null:
+		_check("the goal does not ask for his post", plot._quest_text("starbuck").contains("Build another Ranger Station"))
+	var asked := false
+	for q in StaffStory.choices("starbuck", "hello"):
+		if String(q["node"]) == "m4":
+			asked = true
+	_check("Starbuck cannot be asked", asked)
+	Plot.heard("starbuck", "m4")
+	_check("Starbuck's warning starts nothing", Plot.holds("warned") and plot.quests.get("starbuck", "") == "done" and plot.quests.get("nights", "") == "open"
+		and plot.night_chance() > 0.0 and plot.journal[-1]["title"] == "Moby")
+	_check("Silas still sends the owner on", StaffStory.greeting("silas") != "g2")
 
 
 func _nights() -> void:
@@ -229,7 +249,16 @@ func _finale() -> void:
 	var map := Game.map
 	_check("three nights do not make stage 2", plot.stage == 2 and Plot.holds("arc2"))
 	Plot.heard("rupert", "m2")
-	_check("Rupert's log does not bring the choice", plot.stage == 3 and plot.quests.get("choice", "") == "open" and Plot.holds("decide"))
+	_check("Rupert's log is not the evidence only", plot.stage == 2 and plot.quests.get("log", "") == "done" and plot.quests.get("counsel", "") == "open"
+		and not plot.quests.has("choice") and Plot.holds("logged"))
+	var offered := false
+	for q in StaffStory.choices("starbuck", "hello"):
+		if String(q["node"]) == "m5":
+			offered = true
+	_check("Starbuck cannot be told of the log", offered)
+	Plot.heard("starbuck", "m5")
+	_check("Starbuck does not lay out the choice", plot.stage == 3 and plot.quests.get("counsel", "") == "done" and plot.quests.get("choice", "") == "open"
+		and Plot.holds("decide") and not Plot.holds("logged"))
 	_check("he comes unasked during the story", not titan.can_come())
 	# Peace: the line and the offering.
 	plot.decide(true)

@@ -93,7 +93,8 @@
  "told": "The dart is still loaded, boss. I walked the north line at dawn. Nothing new. I do not find that comforting.",
  "key": true,
  "greet": [
-  {"when": "beaten once", "say": "Boss. I keep the dart loaded still. I walked the north line this morning. The tracks go up into the hills and they do not come back. That is all a track can tell you."}],
+  {"when": "beaten once", "say": "Boss. I keep the dart loaded still. I walked the north line this morning. The tracks go up into the hills and they do not come back. That is all a track can tell you."},
+  {"when": "tooth !warned once", "say": "Boss. Before you ask me anything more, go and see Starbuck. Best ranger I ever worked with, and the one the others follow. He told me years ago there was something out there. I laughed at him. I should not have."}],
  "more": [
   {"when": "tooth !over", "ask": "I found a tooth to go with your tracks.", "say": "Then it is real, boss, and it is one animal. Same ground, same size. I have doubled the fence checks. Darts will not do it. If it comes in, you want the gun on the helicopter. I never thought I would say that about an animal."},
   {"when": "decide", "ask": "Could we kill it?", "say": "With the gun on the helicopter, boss, and three days of nerve. An animal that size does not go down in one. It will come, take its hurt and go, and come again angrier. By the third day one of you is finished. I will stand by if you say hunt. I would rather you built the fence."}],
@@ -301,6 +302,8 @@
  "more": [
   {"when": "tooth !over", "ask": "I found a tooth in the wilds.", "say": "Then you have been in the blank square, boss. Put it back where it lay, if you want my advice. Some things on an island are better left where they are."},
   {"when": "decide", "ask": "Should we hunt it?", "say": "No. I will say it plainly, boss. It is an animal. It broke your fences because it has no other way to tell you. To be angry at a dumb thing for that is madness. Build the fence. Leave it the feeder. I came here to keep animals and people apart, not to settle a score."},
-  {"when": "lost", "ask": "What about Rachel's boy?", "say": "There is one helicopter, boss. It hunts or it searches. It cannot do both. Turn back. Draw the line, and I will fly every square of that country for as long as there is fuel. Go on with this, and you have chosen for the boy as well."}],
+  {"when": "lost", "ask": "What about Rachel's boy?", "say": "There is one helicopter, boss. It hunts or it searches. It cannot do both. Turn back. Draw the line, and I will fly every square of that country for as long as there is fuel. Go on with this, and you have chosen for the boy as well."},
+  {"when": "tooth", "ask": "What is out there, Starbuck?", "say": "The old hands call him Moby. A white tyrannosaur, boss, twice the size of anything you will ever hatch, and old. I told Silas once. He laughed. Every fence you push further out, he takes as an insult. Keep building and he will come."},
+  {"when": "logged", "ask": "Rupert's log says it comes after we build.", "say": "Then you have two roads, boss. Peace. A fence clean across the island, a feeder beyond it, and nothing of yours past that line, ever. Or the chase. Three days, with the gun on the helicopter. I will fly either. I am asking you to choose the first."}],
  "journal": "Starbuck was first mate on a survey ship before he was my ranger. He charts the island a square at a time and will have nobody in his jeep who is not afraid. One square in the north he leaves blank. He saw the white one there, and it let him go."}
 ]
