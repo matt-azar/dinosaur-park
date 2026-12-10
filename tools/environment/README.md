@@ -63,13 +63,13 @@ godot --headless --script tools/environment/pack.gd -- "$stage/NAME.json"
 
 ## Livestock
 
-The goat and the pig (Matt, 2026-12-09) are generated like the buildings but with their own wording (`ANIMAL` in `generate.py`: one animal standing square, legs straight and apart, no ground) and fitted by `livestock.py`, not `prepare.py`: 700 triangles, a new 512 px picture (`rebake.py`, then one smooth normal per place), and UV2 weights for `shaders/livestock.gdshader` (how far down a leg, which diagonal pair, how much head and neck). `SPECS` there holds each animal's length, belly line, shoulder and where the neck starts; `pack.gd` writes the UV2 and the pivots into the mesh. Both came out facing +Z. References and dense GLBs are in the project files (`art-refs/`, `art-sources/`). Check with `--demo --goats=poses --speed=0`. The vulture (Matt, 2026-12-09) has its own wording too (`BIRD`: gliding, wings out flat) and is fitted by `vulture.py STAGE` (add `flip` if it comes out tail first), then imported and packed the same way; check with `--demo --goats=vultures --speed=0`.
+The goat and the pig (Matt, 2026-12-09) are generated like the buildings but with their own wording (`ANIMAL` in `generate.py`: one animal standing square, legs straight and apart, no ground) and fitted by `livestock.py`, not `prepare.py`: 700 triangles, a new 512 px picture (`rebake.py`, then one smooth normal per place), and UV2 weights for `shaders/livestock.gdshader` (how far down a leg, which diagonal pair, how much head and neck). `SPECS` there holds each animal's length, belly line, shoulder and where the neck starts; `pack.gd` writes the UV2 and the pivots into the mesh. Both came out facing +Z. The pig was made again on 2026-12-10 as a feral island pig (Matt: "more like wild pigs you might find on a tropical island": dark bristly coat, crest, long snout, small tusks, longer legs); that source faces +X, so it is fitted with one quarter turn (`livestock.py STAGE pig 1`), and its dark hide is lifted a little (`GAMMA`). References and dense GLBs are in the project files (`art-refs/`, `art-sources/`; the first, farm pig is kept there as `pig_farm`). Check with `--demo --goats=poses --speed=0`. The vulture (Matt, 2026-12-09) has its own wording too (`BIRD`: gliding, wings out flat) and is fitted by `vulture.py STAGE` (add `flip` if it comes out tail first), then imported and packed the same way; check with `--demo --goats=vultures --speed=0`.
 
 ```sh
 python tools/environment/generate.py "$stage" ref goat pig
 python tools/environment/generate.py "$stage" mesh goat pig
 python tools/environment/livestock.py "$stage" goat
-python tools/environment/livestock.py "$stage" pig
+python tools/environment/livestock.py "$stage" pig 1
 godot --headless --import
 godot --headless --script tools/environment/pack.gd -- "$stage/goat.json" "$stage/pig.json"
 ```
