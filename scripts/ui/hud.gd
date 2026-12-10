@@ -2413,6 +2413,8 @@ func guests_tooltip() -> String:
 		lines.append("  ...and %d more" % (dinos.size() - 12))
 	lines.append("")
 	lines.append("Day guests drawn = (%.1f + %.1f per point of attraction) x %d open entrance%s. Resort guests come on top" % [ParkSim.BASE_CAP, ParkSim.CAP_PER_WOW, int(r["gates"]), "" if int(r["gates"]) == 1 else "s"])
+	if float(r["ease"]) < 0.995:
+		lines.append("A park this big draws less from each further animal: %d of the %d guests that sum gives. The draw eases off from %d an entrance and is slow to pass %d." % [int(r["cap"]), int(r["plain"]), int(ParkSim.EASE_FROM), 600])
 	if int(r["gates"]) == 1 and BuildTool.entrance_building(1) == null:
 		lines.append("A second entrance brings another stream of guests. In Operations, it costs $%s to build and $%s a day to run." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP)])
 	lines.append("Arrival speed multipliers:")

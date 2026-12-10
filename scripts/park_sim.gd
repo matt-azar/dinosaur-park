@@ -16,6 +16,16 @@ const CAP_PER_WOW := 2.1
 const BASE_RATE := 0.006
 const RATE_PER_WOW := 0.0075
 const VARIETY_BONUS := 0.15
+## A soft top end (Matt, 2026-12-10: about 600 day guests per entrance, "not a
+## hard cap, just downward pressure", the bend starting at 200 "to make it
+## smoother"). Up to EASE_FROM guests an entrance the draw is the plain sum, so
+## small parks are as tuned. Past it each further point of attraction adds
+## less (`eased`): a plain draw of 300 an entrance comes to 284, 400 to 347,
+## 600 to 439, 1,200 to 602 and 2,400 to 770. The arrival rate is eased by the
+## same share, so the pressure is real and not only a lid on a queue at the
+## gate. EASE_SPAN is ours, chosen so twice the old 600 gives 600.
+const EASE_FROM := 200.0
+const EASE_SPAN := 250.0
 ## Guests are counted in square blocks of this many cells (32 m), so a guest
 ## choosing where to go next can steer clear of the busiest parts of the park.
 const CROWD_BLOCK := 16
@@ -196,6 +206,14 @@ static func entrance_open() -> bool:
 	return not Game.map.open_gates().is_empty()
 
 
+## What a plain draw of `plain` guests an entrance comes to after the soft top
+## end: unchanged up to EASE_FROM, then growing ever more slowly, never level.
+static func eased(plain: float) -> float:
+	if plain <= EASE_FROM:
+		return plain
+	return EASE_FROM + EASE_SPAN * log(1.0 + (plain - EASE_FROM) / EASE_SPAN)
+
+
 ## Attraction, the day guests it draws at once ("cap": the only limit on guest
 ## numbers) and the arrival rate, with what goes into them.
 static func report() -> Dictionary:
@@ -236,12 +254,16 @@ static func report() -> Dictionary:
 	if Game.events != null and Game.events.is_stormy():
 		storm_f = 0.3 if Game.events.severity >= Events.SEVERE_MIN else 0.55
 	var gates := maxi(1, Game.map.open_gates().size())
+	# Per entrance: the plain draw, and what is left of it past the soft top end.
+	var plain := BASE_CAP + attraction * CAP_PER_WOW
+	var share := eased(plain) / plain
 	return {
 		"dinos": dinos, "base": base, "species": species, "variety": variety,
 		"attraction": attraction, "gates": gates,
-		"cap": int((BASE_CAP + attraction * CAP_PER_WOW) * gates),
+		"plain": int(plain * gates), "ease": share,
+		"cap": int(plain * share * gates),
 		"rating_f": rating_f, "price_f": price_f, "storm_f": storm_f,
-		"rate": (BASE_RATE + attraction * RATE_PER_WOW) * gates * rating_f * price_f * storm_f,
+		"rate": (BASE_RATE + attraction * RATE_PER_WOW) * share * gates * rating_f * price_f * storm_f,
 	}
 
 
