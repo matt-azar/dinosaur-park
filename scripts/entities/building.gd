@@ -311,6 +311,8 @@ func cells() -> Array[Vector2i]:
 ## plan is the same whichever way it is turned.
 const GRAND := 9          # cells a side
 const GRAND_RING := 2     # the loop runs this many cells in from the edge
+const GRAND_FOUNTAIN := 0.85   # the fountain model's scale, to leave the corners of its paving for benches
+const GRAND_BENCH := 2.3       # metres from the middle to each bench, along both axes
 
 static func is_walk(t: String, x: int, z: int) -> bool:
 	if not Game.BUILDINGS[t].has("walks"):
@@ -874,7 +876,11 @@ func _m_grand_garden(mb: MeshBuilder) -> void:
 	# Paving under the fountain, out to the loop.
 	mb.mat = Tex.S_STONE
 	_box(mb, Vector3(0, 0.03, 0), Vector3(3 * Game.CELL, 0.06, 3 * Game.CELL), Color(0.78, 0.74, 0.64))
-	mb.add_art("grand_fountain", Transform3D.IDENTITY)
+	mb.add_art("grand_fountain", Transform3D(Basis.from_scale(Vector3.ONE * GRAND_FOUNTAIN), Vector3.ZERO))
+	# A bench in each corner of the paving, facing the fountain (Matt, 2026-12-10).
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_bench(mb, Vector3(sx * GRAND_BENCH, 0.06, sz * GRAND_BENCH), atan2(-sx, -sz))
 	var half := GRAND * 0.5
 	var k := 0
 	for oz: int in [0, 2, 5, 7]:

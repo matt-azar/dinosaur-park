@@ -235,9 +235,9 @@ const BUILDINGS := {
 		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must touch a path. The mouse wheel switches to the 9 x 9 Grand Garden.",
 	},
 	"grand_garden": {
-		"name": "Grand Garden", "kind": "decor", "scenery": "garden", "tend": true, "walks": true,
+		"name": "Grand Garden", "kind": "decor", "scenery": "garden", "tend": true, "walks": true, "also": ["rest"],
 		"cost": 9000, "upkeep": 300, "size": Vector2i(9, 9), "color": Color(0.8, 0.5, 0.7),
-		"desc": "A large formal garden. A footpath from each side leads to a loop round the fountain in the middle, and guests walk through it. Landscapers keep it tidy.",
+		"desc": "A large formal garden. A footpath from each side leads to a loop round the fountain in the middle, and guests walk through it. Tired guests rest on its benches for free. Landscapers keep it tidy.",
 	},
 	"flower_garden": {
 		"name": "Flower Garden", "kind": "decor", "scenery": "garden", "tend": true,

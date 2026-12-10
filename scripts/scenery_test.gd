@@ -229,6 +229,12 @@ func _grand(o: Vector2i) -> void:
 	Game.visitors.erase(g)
 	g.queue_free()
 	_check("it needs tending", b.data.get("tend", false))
+	# Its benches: a tired guest on the path beside it sits down there.
+	var tired := _guest(map.cell_center(o + Vector2i(4, 0)))
+	tired.energy = 0.1
+	_check("a tired guest makes for its benches", tired._go_to_service(["rest"]) and tired._goal_building == b and tired._use == "rest")
+	Game.visitors.erase(tired)
+	tired.queue_free()
 	# Bulldozed, its paths go with it.
 	tool.set_tool("bulldoze")
 	tool._hover_cell = mid
