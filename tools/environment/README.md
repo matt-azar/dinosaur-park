@@ -82,6 +82,8 @@ Seven decorations (`garden`, `flower_garden`, `topiary`, `statue`, `gazebo`, `fo
 
 The play areas (`dig_pit`, `playground`, 2026-12-10) were made the same way with the buildings' `STYLE` and are in `DETAIL` too. Both came out facing +Z.
 
+The Helipad and the Picnic Area (`helipad`, `picnic_area`, Matt, 2026-12-10) were the last code-built open-air buildings and were made the same way, in `DETAIL` too. Both came out facing +Z. The helipad's painted ring and H did not survive either route to game size (a flat top's picture is cut into scraps), so `Building._m_helipad` lays a concrete surface with the markings over the model's own top.
+
 The Grand Garden's parts are `grand_fountain` and `garden_bed` (twelve beds in one building, so the bed is kept to 900 triangles and a 512 px picture). The giants' leaves are lightened when baked (`foliage.py` `LEAF_LIFT`), so bake the distant atlas again after changing it.
 
 ```sh
