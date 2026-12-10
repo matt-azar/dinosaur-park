@@ -56,6 +56,12 @@ func sync() -> void:
 	_dig()
 
 
+## Dug again whatever it knew (its entrance or its dome has been moved).
+func redig() -> void:
+	_dome_at = Vector3.INF
+	sync()
+
+
 static func _xf(b: Building) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, b.rot * PI * 0.5), b.center())
 

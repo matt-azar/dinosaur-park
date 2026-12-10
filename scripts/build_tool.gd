@@ -55,6 +55,7 @@ var food_theme := VenueDesign.DEFAULT
 var _food_preview: MeshInstance3D
 var entrance_slot := 0     # the "entrance" tool: 0 places or moves the main entrance, 1 the second
 var move_target: Dinosaur  # for the "move" tool
+var moving: Building       # for the "relocate" tool: the building being moved
 var rot := 0               # building rotation, in quarter turns
 var terrain_size := 2      # terrain brush size step (mouse wheel); 2 = BRUSH_RADIUS
 var paint_size := 0        # tree / bulldoze radius in cells (mouse wheel); 0 = one cell
@@ -113,7 +114,7 @@ static func lock_key(t: String, a: String) -> String:
 
 ## The tools a nature reserve has (Hud._reserve_categories). Hotkeys for the
 ## rest do nothing there.
-const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino", "stock"]
+const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino", "stock", "relocate"]
 
 
 func set_tool(t: String, a := "") -> void:
@@ -181,6 +182,17 @@ func start_move(d: Dinosaur) -> void:
 	set_tool("move")
 
 
+## Picks up building `b` to set it down elsewhere (the inspector's Move button).
+func start_relocate(b: Building) -> void:
+	var why := move_problem(b)
+	if why != "" or _walking:
+		Game.post(why if why != "" else "Leave walk mode (Tab) to move a building.", "warn")
+		return
+	moving = b
+	rot = b.rot
+	set_tool("relocate")
+
+
 # --- Input -------------------------------------------------------------------
 
 ## Walk mode: no building, no hover preview; Esc still opens the menu.
@@ -237,7 +249,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				Game.select(null)
 			else:
 				menu_requested.emit()
-		elif k.keycode == KEY_R and (tool == "building" or tool == "entrance"):
+		elif k.keycode == KEY_R and (tool == "building" or tool == "entrance" or tool == "relocate"):
 			rot = (rot + 1) % 4
 			_preview_key = ""
 		elif k.keycode == KEY_R and tool == "rock":
@@ -416,6 +428,8 @@ func _on_press(double_click: bool) -> void:
 			_place_stock()
 		"move":
 			_place_move()
+		"relocate":
+			_place_relocate()
 
 
 func _on_release() -> void:
@@ -920,14 +934,145 @@ func _building_problem(origin: Vector2i) -> String:
 			return door
 	if info.get("unique", false) and Game.count_buildings_of_type(arg) > 0:
 		return "A park has only one %s." % info["name"]
-	if not Game.map.footprint_ok(origin, size):
+	return site_problem(type, origin, rot)
+
+
+## Why a building of `type` can't stand at `origin` turned `r`, or "": the
+## ground, and the path or road it must touch. `moving` is the building
+## itself when it is being moved (its old place counts as clear).
+static func site_problem(type: String, origin: Vector2i, r: int, moving: Building = null) -> String:
+	var info: Dictionary = Game.BUILDINGS[type]
+	var size := Building.footprint(type, r)
+	if not Game.map.footprint_ok(origin, size, moving):
 		return "Can't build there: needs clear, dry, fairly level ground."
 	var kind: String = info["kind"]
-	if (kind in PATH_KINDS or kind == "bus_stop") and not info.has("walks") and not Game.map.footprint_touches_path(origin, size):
+	if (kind in PATH_KINDS or kind == "bus_stop") and not info.has("walks") and not Game.map.footprint_touches_path(origin, size, moving):
 		return "%s must be built next to a path." % info["name"]
 	if (kind == "bus_stop" or kind == "bus_depot") and not Game.map.footprint_touches_road(origin, size):
 		return "%s must be built next to a road." % info["name"]
 	return ""
+
+
+# --- Moving a building ---------------------------------------------------------
+
+## What it costs to move `b`: a share of its price (Game.BUILDING_MOVE_SHARE),
+## to the nearest $50, and never less than Game.BUILDING_MOVE_LEAST.
+static func move_cost(b: Building) -> int:
+	return maxi(Game.BUILDING_MOVE_LEAST, roundi(int(b.data.get("cost", 0)) * Game.BUILDING_MOVE_SHARE / 50.0) * 50)
+
+
+## Why `b` can't be moved at all just now, or "".
+static func move_problem(b: Building) -> String:
+	if not is_instance_valid(b) or not Game.buildings.has(b):
+		return "That building is gone."
+	if b.data.get("kind", "") == "entrance":
+		return "An entrance moves with Park Entrance (Operations)."
+	var balloon := b.get_node_or_null("Balloon") as Balloon
+	if balloon != null and (balloon.aloft() or not balloon.riders.is_empty()):
+		return "The balloon is up. Wait for it to land."
+	var pl := Game.player
+	if pl != null and ((pl.inside != null and pl.inside.building == b) or (pl.deck != null and (pl.deck.building == b or Deck.of(b) == pl.deck))):
+		return "You are in it. Step outside first."
+	return ""
+
+
+## Why `b` can't be set down at `origin` turned `r`, or "".
+static func move_site_problem(b: Building, origin: Vector2i, r: int) -> String:
+	if origin == b.origin and posmod(r, 4) == b.rot:
+		return "It already stands here."
+	var why := site_problem(b.type, origin, r, b)
+	if why != "":
+		return why
+	# A dome and its entrances stay within a tunnel's reach of each other.
+	var size := Building.footprint(b.type, r)
+	var mid := Vector2(origin) + Vector2(size) * 0.5
+	var kind := String(b.data.get("kind", ""))
+	for o in Game.buildings:
+		var pair: Building = null
+		if kind == "dome_entrance" and o == b.linked_dome():
+			pair = o
+		elif kind == "dome" and o.data.get("kind", "") == "dome_entrance" and o.linked_dome() == b:
+			pair = o
+		if pair == null:
+			continue
+		if Rect2i(origin, size).intersects(Rect2i(pair.origin, pair.size)):
+			return "The dome and its entrance need separate ground."
+		if mid.distance_to(Vector2(pair.origin) + Vector2(pair.size) * 0.5) >= DOME_REACH:
+			return "Too far from its %s. The tunnel reaches %d tiles." % ["entrance" if kind == "dome" else "dome", DOME_REACH]
+	return ""
+
+
+## Moves `b` to `origin` turned `r` (-1 keeps its turn), with no checks and no
+## charge (the tool, tests and story goals use it). The building is the same
+## one afterwards: its books, price, prices, breakdown, booked rooms, who
+## works there and what they have told the owner are untouched. Guests
+## inside come out served, guests queuing or on their way walk to the new
+## place, its vehicles drive or fly there. Emits Game.building_moved.
+static func move_building(b: Building, origin: Vector2i, r := -1) -> void:
+	var map := Game.map
+	var from := b.origin
+	var from_rot := b.rot
+	var linked: Array[Building] = []
+	if b.data.get("kind", "") == "dome":
+		for o in Game.buildings:
+			if o.data.get("kind", "") == "dome_entrance" and o.linked_dome() == b:
+				linked.append(o)
+	map.remove_building(b)
+	for w in b.walk_cells():
+		map.remove_path(w)
+	level_site(origin, Building.footprint(b.type, b.rot if r < 0 else r))
+	b.move_to(origin, b.rot if r < 0 else r)
+	map.place_building(b)
+	if b.data.has("walks"):
+		map.add_paths(b.walk_cells())
+	for o in linked:
+		o.dome_at = origin
+		(o.get_node("Tunnel") as Tunnel).redig()
+	if Game.staff != null:
+		Game.staff.grounds.moved(b, from)
+		Game.staff.building_moved(b)
+	for v in Game.visitors.duplicate():
+		if is_instance_valid(v):
+			v.building_moved(b)
+	b.queue.clear()
+	Game.building_moved.emit(b, from, from_rot)
+
+
+## Levels the ground a building is about to stand on to its mean height.
+static func level_site(origin: Vector2i, size: Vector2i) -> void:
+	var total := 0.0
+	var cells := 0
+	for z in range(origin.y, origin.y + size.y):
+		for x in range(origin.x, origin.x + size.x):
+			total += Game.terrain.cell_height(Vector2i(x, z))
+			cells += 1
+	Game.terrain.set_rect_height(origin, size, total / cells)
+
+
+func _relocate_origin() -> Vector2i:
+	var size := Building.footprint(moving.type, rot)
+	return _hover_cell - Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
+
+
+func _place_relocate() -> void:
+	var b := moving
+	var why := move_problem(b)
+	if why == "":
+		why = move_site_problem(b, _relocate_origin(), rot)
+	if why != "":
+		Game.post(why, "warn")
+		if not is_instance_valid(b) or not Game.buildings.has(b):
+			set_tool("select")
+		return
+	if not Game.spend(move_cost(b), "Construction"):
+		return
+	move_building(b, _relocate_origin(), rot)
+	Audio.ui("ui_build")
+	Game.post("%s moved." % b.display_name(), "good", true)
+	if b.data.get("kind", "") == "tour" and not Game.map.footprint_touches_track(b.origin, b.size):
+		Game.post("The Tour Station has no track beside it now. Lay tour track to it.", "warn")
+	set_tool("select")
+	Game.select(b)
 
 
 func _place_building() -> void:
@@ -1208,14 +1353,7 @@ static func grow_problem(b: Building, origin: Vector2i) -> String:
 
 ## Places a building without charging for it (used by the tool, loading and scenarios).
 static func spawn_building(type: String, origin: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> Building:
-	var size := Building.footprint(type, r)
-	var total := 0.0
-	var cells := 0
-	for z in range(origin.y, origin.y + size.y):
-		for x in range(origin.x, origin.x + size.x):
-			total += Game.terrain.cell_height(Vector2i(x, z))
-			cells += 1
-	Game.terrain.set_rect_height(origin, size, total / cells)
+	level_site(origin, Building.footprint(type, r))
 	var b := Building.new()
 	b.setup(type, origin, r, theme_key)
 	Game.entities.add_child(b)
@@ -1630,6 +1768,26 @@ func _refresh_preview() -> void:
 					hint = "Viewing Dome, step 2 of 2: right-click to join the entrance (blue) to this dome. $%d for the entrance." % int(Game.BUILDINGS["dome_entrance"]["cost"])
 				elif staged:
 					hint = "Viewing Dome, step 2 of 2: right-click inside an enclosure, within %d tiles of the entrance (blue), for the dome. $%d for both. Esc goes back." % [DOME_REACH, dome_cost()]
+			"relocate":
+				if is_instance_valid(moving) and Game.buildings.has(moving):
+					var origin := _relocate_origin()
+					var size := Building.footprint(moving.type, rot)
+					var problem := move_problem(moving)
+					if problem == "":
+						problem = move_site_problem(moving, origin, rot)
+					for c in moving.cells():
+						_cell_quad(mb, c, NEUTRAL_COL)
+					for z in range(origin.y, origin.y + size.y):
+						for x in range(origin.x, origin.x + size.x):
+							_cell_quad(mb, Vector2i(x, z), OK_COL if problem == "" else BAD_COL)
+					var front := Vector2(0, 1).rotated(-rot * PI * 0.5)
+					var mid := Vector3((origin.x + size.x * 0.5) * Game.CELL, 0, (origin.y + size.y * 0.5) * Game.CELL)
+					mid += Vector3(front.x, 0, front.y) * (maxi(size.x, size.y) * Game.CELL * 0.5 + 0.6)
+					mid.y = map.ground_y(mid.x, mid.z) + 0.3
+					mb.add_box(Transform3D(Basis(), mid), Vector3(0.6, 0.3, 0.6), NEUTRAL_COL)
+					hint = "Move the %s: $%d. R rotates. %s" % [moving.display_name(), move_cost(moving), problem if problem != "" else "Right-click to set it down. Esc cancels."]
+				else:
+					hint = "That building is gone. Press Esc."
 			"dino", "move", "stock":
 				var ok := map.is_walkable(_hover_cell)
 				for dz in range(-1, 2):

@@ -118,7 +118,8 @@ static func cast(b: Building, slot := 0, type := -2) -> NpcProfile:
 	var k := staff_key(b)
 	var info: Dictionary = ROLES.get(k, {})
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("%s %d %d %d" % [b.type, b.origin.x, b.origin.y, slot])
+	var at := b.cast_cell()   # where it was first built: a move changes nobody
+	rng.seed = hash("%s %d %d %d" % [b.type, at.x, at.y, slot])
 	if type == -2:
 		type = int(info.get("type", -1))
 	# The one at the counter or desk may be a character with a story (StaffStory):

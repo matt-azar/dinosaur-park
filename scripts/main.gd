@@ -101,6 +101,7 @@ extends Node3D
 ##   --talk[=I,J...]     with --interior=TYPE: in conversation with the person at the desk, those choices asked
 ##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
 ##   --kids              with --demo: a Fossil Dig Pit and a Dinosaur Playground with families at play, prints the cell
+##   --relocatetest      with --demo: moving a building keeps its books, staff, story and guests
 ##   --scenerytest       with --demo: giant trees only a Brachiosaurus feeds from, the decorations and what guests make of them
 ##   --giants            with --demo: giant trees round a hungry Brachiosaurus, prints the cell
 ##   --grand             with --demo: a Grand Garden on open ground, prints the cell
@@ -2086,6 +2087,9 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("parktest"):
 		add_child(ParkTest.new(self))
+	# Moving buildings (scripts/relocate_test.gd).
+	if _args.has("relocatetest"):
+		add_child(RelocateTest.new(self))
 	# Giant trees and decorations (scripts/scenery_test.gd).
 	if _args.has("scenerytest"):
 		add_child(SceneryTest.new(self))

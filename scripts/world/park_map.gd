@@ -2405,13 +2405,22 @@ func tree_fraction(c: Vector2i, r: int) -> float:
 	return float(trees) / maxf(1.0, land)
 
 
-func footprint_ok(origin: Vector2i, size: Vector2i) -> bool:
+## `moving`: a building being moved. Its own cells, and the footpaths laid
+## inside it, count as clear ground: it will have left them.
+func footprint_ok(origin: Vector2i, size: Vector2i, moving: Building = null) -> bool:
 	var lo := INF
 	var hi := -INF
+	var own := Rect2i(moving.origin, moving.size) if moving != null else Rect2i()
 	for z in range(origin.y, origin.y + size.y):
 		for x in range(origin.x, origin.x + size.x):
 			var c := Vector2i(x, z)
-			if not is_walkable(c) or path[idx_v(c)] == 1 or track[idx_v(c)] == 1 or road[idx_v(c)] == 1:
+			if not in_bounds(c):
+				return false
+			var i := idx_v(c)
+			if moving != null and own.has_point(c) and (bld[i] == moving or (bld[i] == null and moving.data.has("walks"))):
+				if water[i] != 0 or bridge[i] != 0 or track[i] == 1 or road[i] == 1:
+					return false
+			elif not is_walkable(c) or path[i] == 1 or track[i] == 1 or road[i] == 1:
 				return false
 			var h := terrain.cell_height(c)
 			lo = minf(lo, h)
@@ -2420,20 +2429,23 @@ func footprint_ok(origin: Vector2i, size: Vector2i) -> bool:
 
 
 ## Whether a cell beside the footprint (not diagonal) satisfies `test`.
-func _footprint_touches(origin: Vector2i, size: Vector2i, test: Callable) -> bool:
+func _footprint_touches(origin: Vector2i, size: Vector2i, test: Callable, moving: Building = null) -> bool:
+	var own := Rect2i(moving.origin, moving.size) if moving != null and moving.data.has("walks") else Rect2i()
 	for z in range(origin.y - 1, origin.y + size.y + 1):
 		for x in range(origin.x - 1, origin.x + size.x + 1):
 			var inside_x := x >= origin.x and x < origin.x + size.x
 			var inside_z := z >= origin.y and z < origin.y + size.y
 			if inside_x == inside_z:
 				continue
+			if own.has_point(Vector2i(x, z)):
+				continue   # a footpath of the building being moved: it goes with it
 			if test.call(Vector2i(x, z)):
 				return true
 	return false
 
 
-func footprint_touches_path(origin: Vector2i, size: Vector2i) -> bool:
-	return _footprint_touches(origin, size, is_visitor_cell)
+func footprint_touches_path(origin: Vector2i, size: Vector2i, moving: Building = null) -> bool:
+	return _footprint_touches(origin, size, is_visitor_cell, moving)
 
 
 func footprint_touches_track(origin: Vector2i, size: Vector2i) -> bool:

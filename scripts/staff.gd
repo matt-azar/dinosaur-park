@@ -303,6 +303,19 @@ func cleaner_targets(except: Cleaner) -> Dictionary:
 	return out
 
 
+## Building `b` has been moved: whatever is parked at it goes to its new place.
+## Staff on foot walk back to it by themselves.
+func building_moved(b: Building) -> void:
+	for v in vehicles:
+		if v.home == b:
+			v.home_moved()
+	if Game.medical != null:
+		for u in Game.medical.units():
+			if u.get("home") == b:
+				u.call("home_moved")
+	_update_buses()
+
+
 ## Matches crews to buildings as they are built and demolished.
 ## Also lays off staff beyond what the player employs (a vehicle once it is
 ## back from its job, so no dinosaur is dropped and no guest stranded).

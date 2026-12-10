@@ -1651,6 +1651,9 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		_text(body, "Guests think about $%d is fair. Tourists and happy guests pay more. Above about %d%% of fair most refuse." % [b.fair_price(), 130], DIM)
 		_text(body, "Customers %d, turned away by price %d, takings $%s" % [b.customers, b.refusals, thousands(b.revenue)])
 		_building_books(body, b)
+	if b.data.get("kind", "") != "entrance" and not (Game.reserve and not Livestock.is_feeder(b)):
+		_button(body, "Move  $%d" % BuildTool.move_cost(b), func() -> void: build_tool.start_relocate(b),
+			"Pick it up and right-click where it should stand. It keeps its staff, its books and its guests' bookings.")
 	match b.data.get("kind", ""):
 		"entrance":
 			var slot := BuildTool.entrance_slot_of(b)

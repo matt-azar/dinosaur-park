@@ -74,6 +74,7 @@ maptest      | --demo --speed=4 --maptest
 bookstest    | --demo --bookstest
 parktest     | --demo --speed=4 --parktest
 scenerytest  | --demo --scenerytest
+relocatetest | --demo --speed=4 --relocatetest
 achievetest  | --demo --achievetest
 movetest1    | --demo --movetest --speed=1             | MOVETEST PASS
 movetest2    | --demo --movetest --speed=2             | MOVETEST PASS

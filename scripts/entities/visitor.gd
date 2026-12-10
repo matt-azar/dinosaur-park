@@ -1081,6 +1081,42 @@ func _finish_wait() -> void:
 	_choose_destination()
 
 
+## Building `b` has just been moved (BuildTool.move_building). A party using it
+## is served and comes out at once, where it went in. One in its queue or on
+## its way there walks to its new place, or thinks again if no path leads there.
+func building_moved(b: Building) -> void:
+	if dead or emergency != "" or is_follower():
+		return
+	if _platform == b:
+		_wait = 0.0
+	var by_bus: bool = _bus.get("from") == b or _bus.get("to") == b
+	if state == S.WAIT_BUS:
+		if by_bus:
+			_give_up_bus()
+		return
+	if state == S.RIDE or state == S.LEAVE or state == S.FLEE:
+		return
+	if _goal_building != b:
+		if by_bus:
+			_give_up_bus()
+		return
+	if state == S.USE:
+		_wait = 0.0
+		return
+	var use := _use
+	var what := plan
+	b.queue.erase(self)
+	state = S.WALK
+	_drop_bus()
+	if _go_to(b):
+		_use = use
+		plan = what
+	else:
+		_goal_building = null
+		state = S.WALK
+		_choose_destination()
+
+
 ## Whether a follower wants what the party stopped for.
 func _wants(serves: String) -> bool:
 	match serves:

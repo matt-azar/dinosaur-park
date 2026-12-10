@@ -9,6 +9,9 @@ signal selection_changed(obj: Object)
 signal follow_requested(obj: Object)
 ## A message with buttons (see post_actions).
 signal action_message_posted(msg: Dictionary)
+## A building has been moved (BuildTool.move_building): it now stands at its
+## new `origin` and `rot`. `from` and `from_rot` are where it stood.
+signal building_moved(b: Building, from: Vector2i, from_rot: int)
 
 const CELL := 2.0           # metres per grid cell
 ## Map sizes a new park can have, in cells per side (a cell is 2 m).
@@ -56,6 +59,9 @@ const SECOND_ENTRANCE_UPKEEP := 2000
 ## The two entrances' gates must be at least this many cells apart (60 m).
 const ENTRANCE_GAP := 30
 const MOVE_COST := 500
+## Moving a building costs this share of its price, and never less than BUILDING_MOVE_LEAST.
+const BUILDING_MOVE_SHARE := 0.25
+const BUILDING_MOVE_LEAST := 250
 const TREAT_COST := 200
 const REPAIR_COST := 30
 const FIX_COST := 100          # a mechanic fixing a broken-down building

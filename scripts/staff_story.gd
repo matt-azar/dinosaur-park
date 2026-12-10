@@ -127,7 +127,8 @@ static func _choose(b: Building) -> String:
 			free.erase(o.persona)
 	if free.is_empty():
 		return NONE
-	return String(free[posmod(hash("%s %d %d" % [b.type, b.origin.x, b.origin.y]), free.size())])
+	var at := b.cast_cell()
+	return String(free[posmod(hash("%s %d %d" % [b.type, at.x, at.y]), free.size())])
 
 
 ## Gives every building its character now, in the order they were built

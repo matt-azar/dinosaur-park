@@ -35,7 +35,11 @@ var broken := false
 var feeder_on := true
 ## The staff character who works here (StaffStory.of): "" not yet chosen, "-" a plain employee. Saved.
 var persona := ""
+## The cell it was first built on, once it has been moved (BuildTool.move_building).
+## Who works here goes by it (`cast_cell`), so a move changes nobody. Saved.
+var founded := ParkMap.NO_CELL
 var _server: Node3D
+var _within: MeshInstance3D
 var customers_at_fix := 0
 var dome_at := ParkMap.NO_CELL   # a Dome Entrance: the origin of the dome it was built for
 var _broken_sign: MeshInstance3D
@@ -95,12 +99,12 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 		tunnel.name = "Tunnel"
 		tunnel.entrance = self
 		add_child(tunnel)
-		var within := MeshInstance3D.new()
-		within.mesh = RideModels.hut_inside()
-		within.transform = mi.transform
-		within.layers = Tunnel.LAYER
-		within.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(within)
+		_within = MeshInstance3D.new()
+		_within.mesh = RideModels.hut_inside()
+		_within.transform = mi.transform
+		_within.layers = Tunnel.LAYER
+		_within.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_within)
 	if can_break():
 		_broken_sign = MeshInstance3D.new()
 		_broken_sign.mesh = _warning_sign()
@@ -110,6 +114,41 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 	if data.has("balloon"):
 		add_child(Balloon.new())
 	Game.set_view_range(self)
+
+
+## The cell that decides who works here: where it was first built.
+func cast_cell() -> Vector2i:
+	return founded if founded != ParkMap.NO_CELL else origin
+
+
+## Sets the building down at `o`, turned `r` quarter turns: the node's own
+## part of a move (BuildTool.move_building does the map, the people and the
+## rest). Everything it has counted, who works here and what they have told
+## the owner stay as they are.
+func move_to(o: Vector2i, r: int) -> void:
+	if founded == ParkMap.NO_CELL:
+		founded = origin
+	origin = o
+	rot = posmod(r, 4)
+	size = footprint(type, rot)
+	position = Vector3(o.x * Game.CELL, Game.terrain.vh(o.x, o.y), o.y * Game.CELL)
+	var mi := get_child(0) as MeshInstance3D
+	var lift := _broken_sign.position.y - mi.position.y if _broken_sign != null else 0.0
+	mi.position = Vector3(size.x * Game.CELL * 0.5, 0, size.y * Game.CELL * 0.5)
+	mi.rotation.y = rot * PI * 0.5
+	if _within != null:
+		_within.transform = mi.transform
+	if _broken_sign != null:
+		_broken_sign.position = mi.position + Vector3.UP * lift
+	Deck.forget(self)
+	var balloon := get_node_or_null("Balloon") as Balloon
+	if balloon != null:
+		balloon.field_moved()
+	# Tunnels are dug again: this entrance's, or those that lead to this dome.
+	for b in Game.buildings:
+		var tunnel := b.get_node_or_null("Tunnel") as Tunnel
+		if tunnel != null and (b == self or tunnel.dome == self):
+			tunnel.redig()
 
 
 ## Whoever works here is chosen as soon as the building stands (StaffStory).
@@ -238,6 +277,8 @@ func to_dict() -> Dictionary:
 		saved["feeder_off"] = true
 	if persona != "":
 		saved["persona"] = persona
+	if founded != ParkMap.NO_CELL:
+		saved["founded"] = [founded.x, founded.y]
 	if dome_at != ParkMap.NO_CELL:
 		saved["dome"] = [dome_at.x, dome_at.y]
 	return saved
@@ -245,6 +286,9 @@ func to_dict() -> Dictionary:
 
 func load_dict(d: Dictionary) -> void:
 	persona = String(d.get("persona", ""))
+	var first: Array = d.get("founded", [])
+	if first.size() == 2:
+		founded = Vector2i(int(first[0]), int(first[1]))
 	var dome: Array = d.get("dome", [])
 	if dome.size() == 2:
 		dome_at = Vector2i(int(dome[0]), int(dome[1]))
