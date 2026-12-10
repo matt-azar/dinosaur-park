@@ -78,6 +78,7 @@ var _window_title: Label
 var _window_body: VBoxContainer
 var _window_scroll: ScrollContainer
 var _window_kind := ""
+var _hunt_armed := 0      # ticks until which a second click on "Hunt Moby" begins The Chase
 var _ask_row: HBoxContainer         # "Ask Dave": kept outside the body, which is rebuilt every second
 var _ask_edit: LineEdit
 var _tool_group := ButtonGroup.new()
@@ -105,7 +106,7 @@ const TOAST_TIME := 5.0
 var _toasts: Array[String] = []
 var _toast: PanelContainer = null
 var _toast_t := 0.0
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements", "reserve": "Nature Reserve"}
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "journal": "Journal", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements", "reserve": "Nature Reserve"}
 
 
 func _ready() -> void:
@@ -291,7 +292,7 @@ func _fill_talk(pl: Player) -> void:
 	how.add_theme_font_size_override("font_size", 13)
 	var said := _text(_talk_body, "\"%s\"" % String(pl.talk["text"]))
 	said.custom_minimum_size = Vector2(560, 0)
-	if String(pl.talk["node"]) == "hello" and String(pl.talk["fact"]) != "":
+	if StaffStory.is_greeting(id, String(pl.talk["node"])) and String(pl.talk["fact"]) != "":
 		var fact := _text(_talk_body, String(pl.talk["fact"]), DIM)
 		fact.custom_minimum_size = Vector2(560, 0)
 		fact.add_theme_font_size_override("font_size", 14)
@@ -425,7 +426,8 @@ func _build_dock(root: Control) -> void:
 		["finances", "Finances", "Income and costs, today and yesterday."],
 		["staff", "Staff", "How many of each kind of staff you employ, and their wages."],
 		["feedback", "Feedback", "What guests think of the park."],
-		["goals", "Goals", "Objectives and their rewards."],
+		["goals", "Goals", "Objectives and their rewards, and the goals that come out of the island's story."],
+		["journal", "Journal", "Your own notes on what happens on the island and what your staff tell you. A badge counts new entries."],
 		["notices", "Notifications", "Everything that has been reported, newest first: also the small things the staff dealt with themselves, which do not pop up on the screen."],
 		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (N). A badge counts new important advice."],
 		["awards", "Achievements", "What you have achieved as a park owner. These are yours whatever park you play, and the last one is a secret."],
@@ -496,7 +498,7 @@ func _make_categories() -> Array:
 			# One tool places the dome's entrance and then the dome, and charges for both.
 			entry[3] = BuildTool.dome_cost()
 		match info["kind"]:
-			"shop", "rest", "decor", "shelter", "resort":
+			"shop", "rest", "play", "decor", "shelter", "resort":
 				amen_b.append(entry)
 			"viewing", "tower", "dome", "attraction", "tour":
 				attr_b.append(entry)
@@ -1009,6 +1011,8 @@ func _fill_window() -> void:
 			_fill_development(_window_body)
 		"goals":
 			_fill_goals(_window_body)
+		"journal":
+			_fill_journal(_window_body)
 		"notices":
 			_fill_notices(_window_body)
 		"staff":
@@ -1029,7 +1033,9 @@ func _fill_park(body: VBoxContainer) -> void:
 		var state := _label(gate, "The park is closed" if Game.closed else "The park is open")
 		state.modulate = WARN if Game.closed else GOOD
 		state.custom_minimum_size = Vector2(190, 0)
-		if Game.closed:
+		if Game.closed and Game.plot != null and Game.plot.shut():
+			_text(body, Plot.SHUT_TEXT, WARN)
+		elif Game.closed:
 			_button(gate, "Reopen the park", func() -> void:
 				Game.set_closed(false)
 				_fill_window(), "Let guests in again.")
@@ -1159,6 +1165,48 @@ func _fill_goals(body: VBoxContainer) -> void:
 		_text(body, "%s %s%s" % [mark, o["text"], reward_text(o)], GOOD if done else (WARN if current else Color.WHITE))
 		if not done:
 			current = false
+	var story: Array = Game.plot.quest_lines() if Game.plot != null else []
+	if not story.is_empty():
+		_text(body, "Story", ACCENT)
+		for line: Array in story:
+			_text(body, "%s %s" % ["[done]" if line[1] else "Now:", line[0]], GOOD if line[1] else WARN)
+		var plot := Game.plot
+		if plot.stage == 3 or plot.stage == 7:
+			# The story's choices: the line or the hunt, and after the first day
+			# of The Chase the search or the hunt. The hunt takes a second click.
+			var lost := plot.stage == 7
+			var row := HBoxContainer.new()
+			body.add_child(row)
+			if lost or not plot.quests.has("line"):
+				_button(row, "Turn back and search" if lost else "Make peace", func() -> void:
+					Game.plot.decide(true)
+					_fill_window()).tooltip_text = "Fence the island in two at the edge of the park and leave a Livestock Feeder on the wild side. Then build nothing beyond the line." + (" The helicopter searches for the boy." if lost else "")
+			var sure := _hunt_armed > Time.get_ticks_msec()
+			var hunt := "Go on with The Chase" if lost or plot.flags.has("rachel") else "Hunt Moby"
+			var tip := "The Chase lasts three days. He comes each morning, and only the helicopter's gun hurts him. This cannot be taken back."
+			if lost or plot.flags.has("rachel"):
+				tip = "The helicopter hunts, and the search for Rachel's son is called off. This cannot be taken back."
+			_button(row, "Click again to be sure" if sure else hunt, func() -> void:
+				if _hunt_armed > Time.get_ticks_msec():
+					_hunt_armed = 0
+					Game.plot.decide(false)
+				else:
+					_hunt_armed = Time.get_ticks_msec() + 4000
+				_fill_window()).tooltip_text = tip
+
+
+## The owner's journal, newest entry first.
+func _fill_journal(body: VBoxContainer) -> void:
+	var plot := Game.plot
+	if plot == null or plot.journal.is_empty():
+		_text(body, "Nothing written yet. Talk to the people who work in your buildings (Tab to walk, E to talk).", DIM)
+		return
+	for i in range(plot.journal.size() - 1, -1, -1):
+		var e: Dictionary = plot.journal[i]
+		var minutes := int(float(e["time"]) * 16.0 * 60.0) + 6 * 60
+		var head := _text(body, "Day %d, %02d:%02d.  %s" % [int(e["day"]), minutes / 60, minutes % 60, String(e["title"])], ACCENT)
+		head.add_theme_font_size_override("font_size", 14)
+		_text(body, String(e["text"]))
 
 
 ## Everything posted this session, newest first; what the staff handled
@@ -1601,6 +1649,8 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		_text(body, when, DIM if b.feeder_on and (wait >= 0.0 or stock.paused(b)) else WARN)
 		if b.feeder_on and lim.y > 0 and not stock.paused(b):
 			_text(body, "It pauses itself at %d goats and pigs in this enclosure and starts again at %d." % [lim.y, lim.x], DIM)
+		if Plot.is_offering(b):
+			_text(body, "This feeder is the offering to Moby. Switching it off, moving it off his side or removing it breaks the peace.", WARN)
 		_button(body, "Switch off" if b.feeder_on else "Switch on", func() -> void: b.feeder_on = not b.feeder_on; _update_info(),
 			"On, it lets a goat or a pig out four times a day. In an enclosure it pauses when there are enough and restarts when they run low. In the open it never pauses. Off, it lets none out. Those already out stay.")
 		_text(body, "Livestock in the park: %d goats, %d pigs (%d from this feeder)." % [stock.count("goat"), stock.count("pig"), stock.alive(b)], DIM)
@@ -1651,12 +1701,15 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		_text(body, "Guests think about $%d is fair. Tourists and happy guests pay more. Above about %d%% of fair most refuse." % [b.fair_price(), 130], DIM)
 		_text(body, "Customers %d, turned away by price %d, takings $%s" % [b.customers, b.refusals, thousands(b.revenue)])
 		_building_books(body, b)
+	if b.data.get("kind", "") != "entrance" and not (Game.reserve and not Livestock.is_feeder(b)):
+		_button(body, "Move  $%d" % BuildTool.move_cost(b), func() -> void: build_tool.start_relocate(b),
+			"Pick it up and right-click where it should stand. It keeps its staff, its books and its guests' bookings.")
 	match b.data.get("kind", ""):
 		"entrance":
 			var slot := BuildTool.entrance_slot_of(b)
 			_text(body, "Main entrance" if slot == 0 else "Second entrance", DIM)
 			_button(body, "Move entrance  $%d" % Game.ENTRANCE_MOVE_COST, func() -> void: build_tool.set_tool("entrance", "2" if slot == 1 else ""), "Pick a new spot for this entrance.")
-		"shop", "rest":
+		"shop", "rest", "play":
 			if not b.is_priced():
 				_text(body, "Customers served: %d" % b.customers)
 		"tour":
@@ -2364,6 +2417,10 @@ func _update_badges() -> void:
 		Game.paleo.mark_seen()
 	(_dock["research"] as IconButton).set_badge(Game.paleo.unseen_count())
 	(_dock["finances"] as IconButton).set_badge(1 if Game.money < 0 else 0)
+	if Game.plot != null:
+		if _window_kind == "journal":
+			Game.plot.mark_read()
+		(_dock["journal"] as IconButton).set_badge(Game.plot.unread)
 	if _window_kind == "manager":
 		Game.manager.mark_seen()
 	(_dock["manager"] as IconButton).set_badge(Game.manager.unseen_count())
@@ -2413,6 +2470,8 @@ func guests_tooltip() -> String:
 		lines.append("  ...and %d more" % (dinos.size() - 12))
 	lines.append("")
 	lines.append("Day guests drawn = (%.1f + %.1f per point of attraction) x %d open entrance%s. Resort guests come on top" % [ParkSim.BASE_CAP, ParkSim.CAP_PER_WOW, int(r["gates"]), "" if int(r["gates"]) == 1 else "s"])
+	if float(r["ease"]) < 0.995:
+		lines.append("A park this big draws less from each further animal: %d of the %d guests that sum gives. The draw eases off from %d an entrance and is slow to pass %d." % [int(r["cap"]), int(r["plain"]), int(ParkSim.EASE_FROM), 600])
 	if int(r["gates"]) == 1 and BuildTool.entrance_building(1) == null:
 		lines.append("A second entrance brings another stream of guests. In Operations, it costs $%s to build and $%s a day to run." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP)])
 	lines.append("Arrival speed multipliers:")

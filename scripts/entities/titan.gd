@@ -14,7 +14,7 @@ extends Node3D
 ## straight lines over everything, so it needs no pathfinding. Not saved: a
 ## park loaded in the middle of a visit finds it gone (the damage stays).
 
-enum Mode { AWAY, RAGE, LEAVING, DYING }
+enum Mode { AWAY, RAGE, LEAVING, DYING, LAST }  # LAST: beaten on the third day of The Chase, he makes for the headquarters
 
 const NAME := "Moby"
 const CHANCE := 0.001          # that it comes, per game day
@@ -49,6 +49,7 @@ var tally := {"fences": 0, "trees": 0, "buildings": 0, "dinosaurs": 0, "guests":
 var visits := 0
 var health := MAX_HEALTH
 var kills := 0                 # times it has been shot down (it comes back all the same)
+var chase := 0                 # the day of The Chase this visit is (Plot), 0 for any other visit
 
 var _rng := RandomNumberGenerator.new()
 var _due := -1.0               # game-seconds until a visit that was rolled this morning
@@ -73,6 +74,7 @@ var _scale := 1.0
 var _lie := 0.0
 var _half := false
 var _flinch := 0.0
+var _limit := LIMIT
 
 
 func _ready() -> void:
@@ -91,6 +93,8 @@ func scares(p: Vector3) -> bool:
 
 ## Only an open park that is not an exercise gets a visit.
 func can_come() -> bool:
+	if Game.plot != null and Game.plot.active() and Game.plot.stage >= 1:
+		return false       # the island's story has begun: he comes only as it says (Plot)
 	return mode == Mode.AWAY and Game.exercise == null and Game.map.in_bounds(Game.map.entrance_cell)
 
 
@@ -102,7 +106,7 @@ func _on_day(_day: int) -> void:
 
 ## Brings it now (at cell `at`, for pictures; otherwise somewhere empty).
 ## Returns false if it is here already or finds no ground.
-func summon(at := ParkMap.NO_CELL) -> bool:
+func summon(at := ParkMap.NO_CELL, quiet := false) -> bool:
 	if mode != Mode.AWAY:
 		return false
 	var c := at if Game.map.in_bounds(at) else _empty_cell()
@@ -115,6 +119,8 @@ func summon(at := ParkMap.NO_CELL) -> bool:
 	for k: String in tally:
 		tally[k] = 0
 	_opened.clear()
+	chase = 0
+	_limit = LIMIT
 	_stay = STAY
 	health = MAX_HEALTH
 	_half = false
@@ -135,9 +141,41 @@ func summon(at := ParkMap.NO_CELL) -> bool:
 	_heading = atan2(_goal.x - position.x, _goal.z - position.z)
 	rotation.y = _heading
 	_roar()
+	if Game.plot != null:
+		Game.plot.moby_came()
+	if quiet:
+		return true
 	var centre := _park_centre()
 	Game.post("The ground is shaking. Something enormous is coming out of the wilds to the %s: %s, the island's old legend, a white tyrannosaur as tall as a house. No dart will stop it. It will leave when it has had enough, unless the helicopter's gun brings it down first." % [_compass(origin - centre), NAME], "alert")
 	return true
+
+
+## A day of The Chase (Plot): he comes with `left` of his health. On the
+## first two days he turns for home at two thirds and one third of it. On
+## the third he makes for the Park Headquarters first and stays twice as long.
+func summon_chase(day: int, left: float) -> bool:
+	if not summon(ParkMap.NO_CELL, true):
+		return false
+	chase = day
+	health = clampf(left, 1.0, MAX_HEALTH)
+	_half = health <= MAX_HEALTH * 0.5
+	if day >= 3:
+		_stay = STAY * 2.0
+		_limit = LIMIT * 2.0
+		for b in Game.buildings:
+			if b.type == "park_hq":
+				_kind = "building"
+				_prey = null
+				_pen = -1
+				_goal = b.center()
+				_heading = atan2(_goal.x - position.x, _goal.z - position.z)
+				rotation.y = _heading
+	return true
+
+
+## What his health may not fall under on this visit.
+func health_floor() -> float:
+	return MAX_HEALTH * (2.0 / 3.0 if chase == 1 else 1.0 / 3.0 if chase == 2 else 0.0)
 
 
 func _build_model() -> void:
@@ -212,7 +250,7 @@ func _process(delta: float) -> void:
 	_flinch = maxf(0.0, _flinch - dt)
 	if _arrived:
 		_stay -= dt
-	if mode == Mode.RAGE and (_stay <= 0.0 or _age > LIMIT):
+	if mode == Mode.RAGE and (_stay <= 0.0 or _age > _limit):
 		mode = Mode.LEAVING
 		_goal = origin
 		_kind = ""
@@ -231,7 +269,13 @@ func _process(delta: float) -> void:
 	_roar_t -= dt
 	if _roar_t <= 0.0 and mode == Mode.RAGE:
 		_roar()
-	if _flat(_goal) < FOOT:
+	if mode == Mode.LAST:
+		var hq := _headquarters()
+		if hq == null or _flat(hq.center()) < FOOT + 2.0:
+			_wreck(hq)
+		else:
+			_goal = hq.center()
+	elif _flat(_goal) < FOOT:
 		if mode == Mode.LEAVING:
 			_vanish()
 		else:
@@ -248,7 +292,7 @@ func _walk(dt: float) -> void:
 	var turn := clampf(off, -TURN * dt, TURN * dt)
 	_heading += turn
 	# It slows to turn and eases off on the way home.
-	var top := (RUN * 0.75 if mode == Mode.LEAVING else RUN) * clampf(1.2 - absf(off), 0.25, 1.0)
+	var top := (RUN * 0.75 if mode == Mode.LEAVING and not (chase == 3 and health <= 0.0) else RUN) * clampf(1.2 - absf(off), 0.25, 1.0)
 	if _half:
 		top *= 0.8          # hurt, it slows
 	_speed = move_toward(_speed, top, 9.0 * dt)
@@ -464,19 +508,44 @@ func ray_hit(from: Vector3, dir: Vector3, reach: float, slack := 0.0) -> float:
 
 ## Only the helicopter's gun calls this. Returns true when this killed it.
 func take_damage(amount: float, _attacker: Variant = null) -> bool:
-	if mode == Mode.AWAY or mode == Mode.DYING:
+	if mode == Mode.AWAY or mode == Mode.DYING or mode == Mode.LAST or (chase == 3 and health <= 0.0):
 		return false
 	health -= amount
 	if _flinch <= 0.0:
 		# It answers being shot, but not with every round.
 		_flinch = 6.0
 		_roar()
+	if chase in [1, 2] and health <= health_floor():
+		# Hurt enough for one day: he turns away, and will be back.
+		health = health_floor()
+		if mode == Mode.RAGE:
+			mode = Mode.LEAVING
+			_goal = origin
+			_kind = ""
+			Game.post("%s is hurt and turns back for the wilds. He will come again tomorrow." % NAME, "warn")
+		return false
 	if not _half and health <= MAX_HEALTH * 0.5:
 		_half = true
 		Game.post("%s is bleeding and slowing. Keep the gun on it." % NAME, "warn")
 	if health > 0.0:
 		return false
 	health = 0.0
+	if chase == 3:
+		# The end of The Chase (Matt, 2026-12-10): he does not die. With
+		# nothing left he goes straight for the headquarters, destroys it and
+		# runs back into the wilds. Nothing hurts him any more.
+		mode = Mode.LAST
+		_kind = ""
+		_prey = null
+		_half = false
+		var hq := _headquarters()
+		_goal = hq.center() if hq != null else origin
+		_roar()
+		Achievements.unlock(Achievements.SECRET)
+		Game.post("%s should be dead. He is on his feet and making for the headquarters." % NAME, "alert")
+		if Game.plot != null:
+			Game.plot.moby_beaten()
+		return false
 	mode = Mode.DYING
 	_lie = LIE
 	_speed = 0.0
@@ -493,6 +562,37 @@ func take_damage(amount: float, _attacker: Variant = null) -> bool:
 	return true
 
 
+func _headquarters() -> Building:
+	for b in Game.buildings:
+		if b.type == "park_hq":
+			return b
+	return null
+
+
+## The last thing he does: the headquarters is torn down (nothing is left of
+## it, and it is free to build again), and he runs for the wilds.
+func _wreck(hq: Building) -> void:
+	mode = Mode.LEAVING
+	_goal = origin
+	_roar()
+	if hq == null:
+		return
+	var at := hq.center()
+	if Game.player != null and Game.player.inside != null and Game.player.busy == "inside":
+		Game.player.leave_building()
+	Game.map.remove_building(hq)
+	Game.buildings.erase(hq)
+	if Game.selected == hq:
+		Game.select(null)
+	hq.queue_free()
+	if Game.fx != null:
+		for k in 10:
+			Game.fx.dust(at + Vector3(_rng.randf_range(-6, 6), _rng.randf_range(0.3, 4.0), _rng.randf_range(-6, 6)), 6.0)
+	Game.post("%s has torn the Park Headquarters down and is running for the wilds." % NAME, "alert")
+	if Game.plot != null:
+		Game.plot.hq_wrecked()
+
+
 func _gone() -> void:
 	mode = Mode.AWAY
 	if Game.fx != null:
@@ -505,6 +605,8 @@ func _gone() -> void:
 
 func _vanish() -> void:
 	_gone()
+	if Game.plot != null:
+		Game.plot.moby_left()
 	Game.post("%s is gone, as suddenly as it came. %s" % [NAME, summary()], "good")
 
 

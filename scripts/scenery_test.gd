@@ -7,8 +7,11 @@ extends Node
 ##   sight while it feeds there. A giant's bare trunk hides nothing from a
 ##   guest on the ground. Every decoration has its model. Each kind a guest
 ##   walks past adds to the visit, a neglected garden is noticed, a statue
-##   needs no tending and the gazebo is a place to sit.
+##   needs no tending and the gazebo is a place to sit. Play areas: a party
+##   with a child makes for one, the child and the adult both gain (the
+##   child more), each kind counts once, and a party of adults passes it by.
 ## Prints SCENERYTEST PASS or the checks that failed.
+## `--kids` (with --demo): the two play areas with families in them, to look at.
 ## `--giants` (with --demo): giants round a hungry Brachiosaurus, to look at.
 
 var main: Node
@@ -59,6 +62,7 @@ func _process(_delta: float) -> void:
 	if c != ParkMap.NO_CELL:
 		_trees(c)
 		_decorations(c + Vector2i(0, 14))
+		_play_areas(c + Vector2i(0, -14))
 	print("SCENERYTEST %s" % ("PASS" if _fails.is_empty() else "FAIL: " + ", ".join(_fails)))
 	get_tree().quit(0 if _fails.is_empty() else 1)
 
@@ -130,7 +134,9 @@ func _decorations(c: Vector2i) -> void:
 	for type: String in Game.BUILDINGS:
 		if Game.BUILDINGS[type].has("scenery"):
 			kinds.append(type)
+	kinds.erase("grand_garden")   # 9 x 9, with paths of its own: `_grand`
 	_check("seven kinds of decoration (%d)" % kinds.size(), kinds.size() == 7)
+	_grand(c + Vector2i(-4, 4))
 	var built := {}
 	var x := -24
 	for type in kinds:
@@ -169,6 +175,237 @@ func _decorations(c: Vector2i) -> void:
 	for v: Visitor in [g, h]:
 		Game.visitors.erase(v)
 		v.queue_free()
+
+
+## A party of `ages` standing together at `at` (the first leads).
+func _party(at: Vector3, ages: Array[String]) -> Array[Visitor]:
+	var party := Party.new()
+	party.kind = "family"
+	var out: Array[Visitor] = []
+	for age in ages:
+		var v := Visitor.new()
+		v.setup(Game.map.world_to_cell(at), Game.next_visitor_number(), age)
+		v.party = party
+		party.members.append(v)
+		if party.leader == null:
+			party.leader = v
+		Game.entities.add_child(v)
+		Game.visitors.append(v)
+		v.position = at
+		out.append(v)
+	return out
+
+
+## Fossil Dig Pit and Dinosaur Playground (Matt, 2026-12-10).
+func _play_areas(c: Vector2i) -> void:
+	var map := Game.map
+	var built := {}
+	var x := -8
+	for type: String in ["dig_pit", "playground"]:
+		_check("%s is unlocked by a project" % type, Game.tech_for(type) != "")
+		_check("%s has a model" % type, ResourceLoader.exists("res://assets/environment/%s.res" % type))
+		_check("%s is free to use" % type, int(Game.BUILDINGS[type].get("price", 1)) == 0)
+		var b: Building = main._buy_building(type, c + Vector2i(x, 0), false, false)
+		_check("%s is built" % type, b != null)
+		if b != null:
+			built[type] = b
+			# A path along its front, for guests to come by.
+			var walk: Array[Vector2i] = []
+			for dx in range(-2, 16):
+				walk.append(Vector2i(b.origin.x + dx, c.y + 6))
+			for dz in range(b.origin.y + b.size.y, c.y + 6):
+				walk.append(Vector2i(b.origin.x + 1, dz))
+			map.add_paths(walk)
+		x += 12
+	if built.size() < 2:
+		return
+	map.rebuild_all()
+	var pit: Building = built["dig_pit"]
+	var ground: Building = built["playground"]
+	var cells := map.access_cells(pit, "visitor")
+	_check("the dig pit can be reached from a path", not cells.is_empty())
+	if cells.is_empty():
+		return
+	var at := map.cell_center(cells[0])
+	var family := _party(at, ["Adult", "Child"])
+	var parent: Visitor = family[0]
+	var child: Visitor = family[1]
+	var adults := _party(at, ["Adult", "Adult"])
+	_check("a party with a child counts it", parent.children() == 1 and child.children() == 1 and adults[0].children() == 0)
+	for v: Visitor in family + adults:
+		v._update_happiness()
+	var parent0: float = parent.happiness
+	var child0: float = child.happiness
+	_check("the family makes for a play area", parent._go_to_service(["play"], true) and parent._goal_building != null and parent._goal_building.data.has("play"))
+	# At the dig pit: the child plays, the parent watches.
+	parent.position = at
+	parent._goal_building = pit
+	parent._use = ""
+	parent.state = Visitor.S.WALK
+	parent._arrive()
+	_check("they stop there (%s)" % parent.activity, parent.state == Visitor.S.USE and parent._service_party.has(child))
+	_check("the child is drawn at play", child._playing_at() == pit and parent._playing_at() == pit)
+	for i in 40:
+		child._present(0.1)
+	_check("inside the pit (%.1f m from its middle)" % child.draw_pos.distance_to(pit.center()), child._at_play and Vector2(child.draw_pos.x - pit.center().x, child.draw_pos.z - pit.center().z).length() < 2.4)
+	parent._wait = 0.0
+	parent._finish_wait()
+	for v: Visitor in family:
+		v._update_happiness()
+	_check("the child dug up a bone", child.thoughts.has("dig_pit") and is_equal_approx(child.play, Game.PLAY_CHILD))
+	_check("the parent is glad of it", parent.thoughts.has("kids_played") and is_equal_approx(parent.play, Game.PLAY_FAMILY))
+	_check("both enjoy the visit more, the child most (%.3f, %.3f)" % [child.happiness - child0, parent.happiness - parent0], child.happiness - child0 > parent.happiness - parent0 and parent.happiness > parent0)
+	_check("the pit counted two customers", pit.customers == 2)
+	child.played(pit)
+	_check("the same kind twice counts once", is_equal_approx(child.play, Game.PLAY_CHILD))
+	parent._goal_building = null
+	_check("next they make for the playground", parent._go_to_service(["play"], true) and parent._goal_building == ground)
+	child.played(ground)
+	parent.played(ground)
+	_check("a second kind adds again", is_equal_approx(child.play, Game.PLAY_CHILD * 2.0) and child.thoughts.has("playground"))
+	parent._goal_building = null
+	_check("after both they look for no more", not parent._go_to_service(["play"], true))
+	# Adults without children are never sent there.
+	var went := false
+	for i in 40:
+		adults[0]._goal_building = null
+		adults[0]._choose_destination()
+		if adults[0]._goal_building != null and adults[0]._goal_building.data.has("play"):
+			went = true
+	_check("a party of adults passes the play areas by", not went)
+	for v: Visitor in family + adults:
+		Game.visitors.erase(v)
+		v.queue_free()
+
+
+## The Grand Garden (Matt, 2026-12-10): 9 x 9, a path from the middle of each
+## side to a loop round the fountain, all of it real path guests can walk.
+func _grand(o: Vector2i) -> void:
+	var map := Game.map
+	var tool: BuildTool = main.build_tool
+	tool.set_tool("building", "garden")
+	tool.resize_brush(1)
+	_check("the wheel turns the Fountain Garden into the Grand Garden", tool.arg == "grand_garden")
+	tool.resize_brush(1)
+	_check("and stops there", tool.arg == "grand_garden")
+	tool.resize_brush(-1)
+	_check("and back", tool.arg == "garden")
+	tool.set_tool("select")
+	# The nearest ground level enough for it.
+	var want := o
+	var best := INF
+	for dz in range(-24, 8):
+		for dx in range(-24, 20):
+			var at := want + Vector2i(dx, dz)
+			if Vector2(dx, dz).length() < best and map.footprint_ok(at, Vector2i(9, 9)):
+				best = Vector2(dx, dz).length()
+				o = at
+	_check("the ground is free for it", map.footprint_ok(o, Vector2i(9, 9)))
+	var b := BuildTool.spawn_building("grand_garden", o)
+	var walks := b.walk_cells()
+	_check("24 cells of footpath (%d) and 57 of garden (%d)" % [walks.size(), b.cells().size()], walks.size() == 24 and b.cells().size() == 57)
+	var laid := true
+	for w in walks:
+		laid = laid and map.path[map.idx_v(w)] == 1 and map.building_at(w) == null
+	_check("the footpaths are real path", laid)
+	var mid := o + Vector2i(4, 4)
+	_check("the fountain is in the middle", map.building_at(mid) == b)
+	for side: Vector2i in [Vector2i(4, 0), Vector2i(4, 8), Vector2i(0, 4), Vector2i(8, 4)]:
+		_check("a path comes in from the side at %s" % side, map.path[map.idx_v(o + side)] == 1)
+	# The loop: every ring cell has exactly two ring neighbours, or three where an arm joins.
+	var ring := 0
+	var loop := true
+	for w in walks:
+		var l := w - o
+		if l.x < 2 or l.x > 6 or l.y < 2 or l.y > 6:
+			continue
+		ring += 1
+		var n := 0
+		for d in ParkMap.DIRS4:
+			if map.path[map.idx_v(w + d)] == 1:
+				n += 1
+		loop = loop and n >= 2
+	_check("a loop of 16 cells round the fountain (%d)" % ring, ring == 16 and loop)
+	var route := map.visitor_graph.get_id_path(map.idx_v(o + Vector2i(4, 0)), map.idx_v(o + Vector2i(4, 8)))
+	_check("guests can walk through from one side to the other (%d cells)" % route.size(), route.size() >= 13)
+	var g := _guest(map.cell_center(o + Vector2i(4, 1)))
+	g._notice_scenery()
+	_check("a guest on its path enjoys the garden", g.thoughts.has("garden") and g._scenery.has("grand_garden"))
+	Game.visitors.erase(g)
+	g.queue_free()
+	_check("it needs tending", b.data.get("tend", false))
+	# Its benches: a tired guest on the path beside it sits down there.
+	var tired := _guest(map.cell_center(o + Vector2i(4, 0)))
+	tired.energy = 0.1
+	_check("a tired guest makes for its benches", tired._go_to_service(["rest"]) and tired._goal_building == b and tired._use == "rest")
+	Game.visitors.erase(tired)
+	tired.queue_free()
+	# Bulldozed, its paths go with it.
+	tool.set_tool("bulldoze")
+	tool._hover_cell = mid
+	tool._hover_point = b.center()
+	tool._hover_valid = true
+	tool.paint_size = 0
+	tool._paint(true)
+	var gone := not Game.buildings.has(b)
+	for w in walks:
+		gone = gone and map.path[map.idx_v(w)] == 0
+	_check("bulldozed, its footpaths go with it", gone)
+	tool.set_tool("select")
+
+
+## --grand: a Grand Garden on open ground, to look at.
+static func look_grand() -> void:
+	var c := clearing(24)
+	if c == ParkMap.NO_CELL:
+		return
+	BuildTool.spawn_building("grand_garden", c - Vector2i(4, 4))
+	var cells: Array[Vector2i] = []
+	for k in range(5, 12):
+		cells.append(c + Vector2i(0, -k))
+		cells.append(c + Vector2i(k, 0))
+	Game.map.add_paths(cells)
+	print("GRAND at cell ", c)
+
+
+## --kids: a Fossil Dig Pit and a Dinosaur Playground on a path, a family at
+## play in each, to look at.
+static func look_play() -> void:
+	var c := clearing(24)
+	if c == ParkMap.NO_CELL:
+		return
+	var map := Game.map
+	var cells: Array[Vector2i] = []
+	for k in range(-8, 9):
+		cells.append(c + Vector2i(k, 2))
+	map.add_paths(cells)
+	var x := -4
+	for type: String in ["dig_pit", "playground"]:
+		var b := BuildTool.spawn_building(type, c + Vector2i(x, -1))
+		x += 5
+		for n in 2:
+			var party := Party.new()
+			party.kind = "family"
+			var ages: Array[String] = ["Adult", "Child", "Child"]
+			if n == 1:
+				ages = ["Adult", "Adult", "Child"]
+			for age in ages:
+				var v := Visitor.new()
+				v.setup(b.origin + Vector2i(n, 3), Game.next_visitor_number(), age)
+				v.party = party
+				party.members.append(v)
+				if party.leader == null:
+					party.leader = v
+				else:
+					v.position = party.leader.position + Party.SLOTS[mini(party.members.size() - 2, Party.SLOTS.size() - 1)]
+				Game.entities.add_child(v)
+				Game.visitors.append(v)
+			var lead: Visitor = party.leader
+			lead._goal_building = b
+			lead.state = Visitor.S.WALK
+			lead._arrive()
+			lead._wait = 600.0
+	print("KIDS at cell ", c)
 
 
 ## --giants: giant trees round a hungry Brachiosaurus on open ground, to look at.

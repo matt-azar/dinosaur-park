@@ -343,6 +343,19 @@ func _carry_along() -> void:
 
 # --- Driving -----------------------------------------------------------------
 
+## Its building has been moved: one standing idle drives to its new place.
+## One out on a job, a tour or the bus round comes back there by itself.
+func home_moved() -> void:
+	if pilot != null:
+		return
+	if kind == "bus":
+		if phase == "parked":
+			phase = ""
+	elif kind != "tour" and job.is_empty():
+		_route.clear()
+		_parked = false
+
+
 func _park_cell() -> Vector2i:
 	var kind_wanted := "track" if kind == "tour" else "dino"
 	# Staff vehicles park on a road beside their building if there is one.

@@ -67,6 +67,38 @@ func _process(_delta: float) -> void:
 		_rebuild_fences()
 	if map.tree_dirty_all or not map.tree_dirty.is_empty():
 		_rebuild_trees()
+	_shade_t -= 1
+	if _shade_t <= 0:
+		_shade_t = 10
+		_fence_shadows()
+
+
+## How far from the camera a chunk of fence still casts shadows, by the
+## Shadows setting (off, low, medium, high). A chunk of fence is tens of
+## thousands of triangles and the fences were over half of the shadow pass
+## (measured on a Day 51 park: 1.1 of 1.9 million triangles), so on the lower
+## settings only those near the camera cast. 50 m is as far as shadows reach
+## in walk mode, so nothing is lost there.
+const FENCE_SHADOW_REACH: Array[float] = [0.0, 50.0, 130.0, 1.0e9]
+var _shade_t := 0
+
+
+func _fence_shadows() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var eye := cam.global_position
+	var reach := FENCE_SHADOW_REACH[clampi(Settings.shadows, 0, 3)]
+	var side := CHUNK * Game.CELL
+	var dy := maxf(0.0, eye.y - 12.0)   # fences stand between sea level and the hilltops
+	for c: Vector2i in _fence_chunks:
+		var mi: MeshInstance3D = _fence_chunks[c]
+		# Distance from the camera to the chunk's square on the ground.
+		var dx := maxf(0.0, maxf(c.x * side - eye.x, eye.x - (c.x + 1) * side))
+		var dz := maxf(0.0, maxf(c.y * side - eye.z, eye.z - (c.y + 1) * side))
+		var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if dx * dx + dz * dz + dy * dy < reach * reach else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi.cast_shadow != want:
+			mi.cast_shadow = want
 
 
 func _all_chunks() -> Array:

@@ -15,9 +15,21 @@ extends RefCounted
 ## first time it is asked. When a role's characters are all at work the
 ## building gets "-": the plain employee of Interior.cast with the old
 ## greeting and no story. What the owner has heard is `Game.stories`.
+##
+## They remember the owner (Matt, 2026-12-10): `greeting(id)` is what a
+## character says when he comes up: `hello` the first time, `again` once
+## they have talked, `told` once the whole story is out, or the first of the
+## character's `greet` lines whose `when` holds. `more` are questions that
+## come up only while their `when` holds. A `when` is a list of words that
+## must all be true: a condition of the island's story (`Plot.holds`), one
+## with `!` in front for "not", and `once` for "this line was never said".
+## These extra nodes ("again", "told", "g1"..., "m1"...) have their clips
+## like the rest and do not count towards "Story 3 of 6". A character with
+## `"key": true` has a part in the island's story and is cast before the others
+## of the role.
 
 const DIR := "res://assets/staff/"
-const FILES: Array[String] = ["front", "works", "grounds", "trade"]
+const FILES: Array[String] = ["front", "works", "grounds", "trade", "story"]
 const NONE := "-"
 
 static var _chars := {}      # id -> character
@@ -39,9 +51,11 @@ static func _load() -> void:
 		for c: Dictionary in parsed:
 			var id := String(c["id"])
 			_chars[id] = c
-			if not _roles.has(c["role"]):
-				_roles[c["role"]] = []
-			(_roles[c["role"]] as Array).append(id)
+			# A `"loose"` character works in no building (the stranger at the gate, Plot).
+			if not bool(c.get("loose", false)):
+				if not _roles.has(c["role"]):
+					_roles[c["role"]] = []
+				(_roles[c["role"]] as Array).append(id)
 			_trees[id] = _tree(c)
 
 
@@ -56,7 +70,59 @@ static func _tree(c: Dictionary) -> Dictionary:
 		_branch(out, id, topics[i], "hello")
 	if c.has("last"):
 		out["z"] = {"ask": String(c["last"]["ask"]), "say": String(c["last"]["say"]), "kids": [], "up": "hello"}
+	for key: String in ["again", "told"]:
+		if c.has(key):
+			out[key] = {"ask": "", "say": String(c[key]), "kids": [], "up": "", "kind": "greet", "when": ""}
+	var greet: Array = c.get("greet", [])
+	for i in greet.size():
+		out["g%d" % (i + 1)] = {"ask": "", "say": String(greet[i]["say"]), "kids": [], "up": "", "kind": "greet", "when": String(greet[i].get("when", ""))}
+	var more: Array = c.get("more", [])
+	for i in more.size():
+		out["m%d" % (i + 1)] = {"ask": String(more[i]["ask"]), "say": String(more[i]["say"]), "kids": [], "up": "hello", "kind": "more", "when": String(more[i].get("when", ""))}
 	return out
+
+
+## Whether `node` is part of the character's own story (the greeting, the
+## topics and the last line), not a greeting for later or a line of the
+## island's story.
+static func in_story(t: Dictionary, node: String) -> bool:
+	return t.has(node) and not (t[node] as Dictionary).has("kind")
+
+
+## Whether `node` is something said in greeting.
+static func is_greeting(id: String, node: String) -> bool:
+	var t := tree(id)
+	return node == "hello" or (t.has(node) and String((t[node] as Dictionary).get("kind", "")) == "greet")
+
+
+## Whether a `when` holds for character `id`'s node `node`.
+static func _when(id: String, node: String, when: String) -> bool:
+	for word in when.split(" ", false):
+		if word == "once":
+			if has_heard(id, node):
+				return false
+		elif word.begins_with("!"):
+			if Plot.holds(word.substr(1)):
+				return false
+		elif not Plot.holds(word):
+			return false
+	return true
+
+
+## What `id` says as the owner comes up: a line the island's story calls for,
+## else by how well they know him.
+static func greeting(id: String) -> String:
+	var t := tree(id)
+	var k := 1
+	while t.has("g%d" % k):
+		if _when(id, "g%d" % k, String(t["g%d" % k]["when"])):
+			return "g%d" % k
+		k += 1
+	if complete(id) and t.has("told"):
+		return "told"
+	if not heard(id).is_empty() and t.has("again"):
+		return "again"
+	return "hello"
 
 
 static func _branch(out: Dictionary, id: String, node: Dictionary, up: String) -> void:
@@ -127,7 +193,12 @@ static func _choose(b: Building) -> String:
 			free.erase(o.persona)
 	if free.is_empty():
 		return NONE
-	return String(free[posmod(hash("%s %d %d" % [b.type, b.origin.x, b.origin.y]), free.size())])
+	# Those with a part in the island's story come first, so it can be played.
+	for id: String in free:
+		if bool((_chars[id] as Dictionary).get("key", false)):
+			return id
+	var at := b.cast_cell()
+	return String(free[posmod(hash("%s %d %d" % [b.type, at.x, at.y]), free.size())])
 
 
 ## Gives every building its character now, in the order they were built
@@ -136,6 +207,27 @@ static func _choose(b: Building) -> String:
 static func settle() -> void:
 	for b in Game.buildings:
 		of(b)
+	# A park cast before the island had a story: a character with a part in
+	# it takes the place of one of his role the owner has never spoken to.
+	for id: String in _chars:
+		if not bool((_chars[id] as Dictionary).get("key", false)) or at_work(id) != null:
+			continue
+		for b in Game.buildings:
+			if b.persona == "" or Interior.staff_key(b) != String(_chars[id]["role"]):
+				continue
+			if b.persona == NONE or (not bool((_chars.get(b.persona, {}) as Dictionary).get("key", false)) and heard(b.persona).is_empty()):
+				b.persona = id
+				if b.is_inside_tree():
+					b._show_server()
+				break
+
+
+## The building where character `id` works (null if nowhere).
+static func at_work(id: String) -> Building:
+	for b in Game.buildings:
+		if b.persona == id:
+			return b
+	return null
 
 
 # --- What has been heard -----------------------------------------------------
@@ -159,7 +251,7 @@ static func mark(id: String, node: String) -> void:
 static func last_open(id: String) -> bool:
 	var t := tree(id)
 	for node: String in t:
-		if node != "hello" and node != "z" and not has_heard(id, node):
+		if node != "hello" and node != "z" and in_story(t, node) and not has_heard(id, node):
 			return false
 	return t.has("z")
 
@@ -173,10 +265,14 @@ static func complete(id: String) -> bool:
 static func progress(id: String) -> Vector2i:
 	var t := tree(id)
 	var n := 0
+	var all := 0
 	for node: String in t:
-		if node != "hello" and has_heard(id, node):
+		if node == "hello" or not in_story(t, node):
+			continue
+		all += 1
+		if has_heard(id, node):
 			n += 1
-	return Vector2i(n, t.size() - 1)
+	return Vector2i(n, all)
 
 
 ## What the owner may say after hearing `node`: [{"node", "ask", "heard"}].
@@ -187,8 +283,17 @@ static func choices(id: String, node: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if not t.has(node):
 		return out
-	var listed: Array = (t[node]["kids"] as Array).duplicate()
-	if node != "hello":
+	var listed: Array = []
+	# What the island's story has him ask comes first.
+	var at := 1
+	while t.has("m%d" % at):
+		var m := "m%d" % at
+		if m != node and _when(id, m, String(t[m]["when"])):
+			listed.append(m)
+		at += 1
+	var greeted := is_greeting(id, node)
+	listed.append_array(t["hello" if greeted else node]["kids"] as Array)
+	if not greeted:
 		for k: String in t["hello"]["kids"]:
 			if k != node and k not in listed and not _under(t, node, k):
 				listed.append(k)

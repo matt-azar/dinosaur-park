@@ -266,6 +266,13 @@ func _finish() -> void:
 	_parked = false
 
 
+## Its building has been moved: standing idle, it drives to its new place.
+func home_moved() -> void:
+	if pilot == null and is_free():
+		_route.clear()
+		_parked = false
+
+
 func _park_cell() -> Vector2i:
 	if not is_instance_valid(home):
 		return cell()

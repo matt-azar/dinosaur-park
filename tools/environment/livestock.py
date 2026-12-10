@@ -2,7 +2,7 @@
 picture, and the weights `shaders/livestock.gdshader` swings its legs and
 lowers its head by.
 
-    python tools/environment/livestock.py STAGE NAME    (STAGE/NAME.glb from generate.py)
+    python tools/environment/livestock.py STAGE NAME [TURNS]   (STAGE/NAME.glb from generate.py; TURNS quarter turns if it does not face +Z)
     godot --headless --import
     godot --headless --script tools/environment/pack.gd -- STAGE/NAME.json
 
@@ -31,14 +31,19 @@ from PIL import Image
 # (share of the length).
 SPECS = {
     "goat": (1.15, 700, 512, 0.40, 0.68, -0.08),
-    "pig": (1.35, 700, 512, 0.34, 0.60, 0.02),
+    "pig": (1.35, 700, 512, 0.44, 0.66, 0.02),
 }
+GAMMA = {"pig": 0.8}
 OUT = Path("assets/environment")
 
 
-def build(stage, name):
+def build(stage, name, turns=0):
     length, budget, pixels, belly, shoulder, neck = SPECS[name]
     doc, pos, norm, uv, indices, images = read_mesh(stage / (name + ".glb"))
+    # A source that does not face +Z is turned in quarter turns about the upright.
+    for _ in range(turns % 4):
+        pos = np.column_stack((pos[:, 2], pos[:, 1], -pos[:, 0]))
+        norm = np.column_stack((norm[:, 2], norm[:, 1], -norm[:, 0]))
     prim = doc["meshes"][0]["primitives"][0]
     material = doc["materials"][prim.get("material", 0)]
     texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
@@ -65,8 +70,9 @@ def build(stage, name):
     start = front + neck * length
     head = np.clip((pos[:, 2] - start) / (0.12 * length), 0, 1)
     head = head * head * (3 - 2 * head) * np.clip((pos[:, 1] - hip) / (0.25 * hip), 0, 1)
-    # The bake comes out pale beside the park's other models.
-    rgb = (np.asarray(image, np.float32) / 255) ** 1.2
+    # The bake comes out pale beside the park's other models (not the wild pig's
+    # dark hide, which is lifted a little so it does not read as a black shape).
+    rgb = (np.asarray(image, np.float32) / 255) ** GAMMA.get(name, 1.2)
     image = Image.fromarray((rgb * 255).astype(np.uint8))
     image.save(OUT / (name + ".jpg"), quality=93)
     rows = np.column_stack((pos, norm, uv))
@@ -85,4 +91,4 @@ def build(stage, name):
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]), sys.argv[2])
+    build(Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 0)

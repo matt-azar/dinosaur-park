@@ -99,9 +99,14 @@ extends Node3D
 ##   --achievements[=N]  for pictures: the first N achievements shown as earned (nothing is written) and the card for the last
 ##   --achievetest       with --demo: achievements are earned from the park, once, kept in their own file; the secret
 ##   --talk[=I,J...]     with --interior=TYPE: in conversation with the person at the desk, those choices asked
+##   --plottest          with --demo: the island's story: staff remember the owner, the journal, Rupert's goals, the tooth, the nights, the call and the end (prints PLOTTEST PASS)
+##   --story=N           with --demo: the island's story told up to stage N (0: the stranger at the gate; 3: the choice; 7: Rachel's son), for pictures with --window=journal or goals
 ##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
+##   --kids              with --demo: a Fossil Dig Pit and a Dinosaur Playground with families at play, prints the cell
+##   --relocatetest      with --demo: moving a building keeps its books, staff, story and guests
 ##   --scenerytest       with --demo: giant trees only a Brachiosaurus feeds from, the decorations and what guests make of them
 ##   --giants            with --demo: giant trees round a hungry Brachiosaurus, prints the cell
+##   --grand             with --demo: a Grand Garden on open ground, prints the cell
 ##   --parktest          with --demo --speed=4: closing and reopening the park, the day-by-day history, newly hatched animals
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
 ##   --starttest         a new park (no --demo): Dave and Paula from the first day, the steps to opening, the entrance refused until then
@@ -1009,7 +1014,7 @@ func _show_interior(what: String) -> void:
 ## finds someone to talk to who answers by name, the same person next visit,
 ## and goes out again by the door to where he came in.
 func _interior_test() -> void:
-	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "viewing_platform", "viewing_tower", "viewing_dome",
+	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "viewing_platform", "viewing_tower", "viewing_dome",
 			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder",
 			"tour_station", "helipad", "balloon_field"]
 	var pl := Game.player
@@ -1911,6 +1916,8 @@ func _ready() -> void:
 	add_child(Game.wildlife)
 	Game.titan = Titan.new()
 	add_child(Game.titan)
+	Game.plot = Plot.new()
+	add_child(Game.plot)
 	Game.manager = Manager.new()
 	add_child(Game.manager)
 	Game.paleo = Paleontologist.new()
@@ -2084,13 +2091,24 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("parktest"):
 		add_child(ParkTest.new(self))
+	# Moving buildings (scripts/relocate_test.gd).
+	if _args.has("relocatetest"):
+		add_child(RelocateTest.new(self))
 	# Giant trees and decorations (scripts/scenery_test.gd).
 	if _args.has("scenerytest"):
 		add_child(SceneryTest.new(self))
 	if _args.has("giants"):
 		SceneryTest.look()
+	if _args.has("grand"):
+		SceneryTest.look_grand()
+	if _args.has("kids"):
+		SceneryTest.look_play()
 	if _args.has("storytest"):
 		add_child(StoryTest.new(self))
+	if _args.has("plottest"):
+		add_child(PlotTest.new(self))
+	if _args.has("story"):
+		Game.plot.demo(int(_args["story"]))
 	if _args.has("achievetest"):
 		add_child(AchieveTest.new(self))
 	if _args.has("achievements"):
@@ -2262,6 +2280,7 @@ func _restore(save: Dictionary) -> void:
 	Game.security.from_dict(save.get("security", {}))
 	Game.livestock.from_dict(save.get("livestock", {}))
 	Game.wildlife.from_dict(save.get("wildlife", {}))
+	Game.plot.from_dict(save.get("plot", {}))
 	Game.manager.from_dict(save.get("manager", {}))
 	Game.paleo.from_dict(save.get("paleo", {}))
 	_restore_exercise(save)

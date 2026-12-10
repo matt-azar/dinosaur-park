@@ -253,6 +253,7 @@ func survey() -> Array[Dictionary]:
 	_amenities(out, said)
 	_medical(out, said)
 	_scenery(out, said, lost)
+	_play(out)
 	_buses(out, said)
 	_research_advice(out, said, lost)
 	_dino_supply(out, said, lost)
@@ -420,7 +421,7 @@ func _closing(out: Array[Dictionary]) -> void:
 		_add(out, "close:park", "park", 3, 9.5, "Close the park",
 			"%s is loose with %d guests in the park. Close it: nobody else is let in and the day guests make for the gate, out of harm's way. It costs the rest of today's tickets, and those sent home early think a little less of the park." % [danger.display_name, Game.day_visitors()],
 			{"do": "close", "label": "Close the park"}, _show(danger.cell(), [], "park"))
-	elif Game.closed and not any_loose:
+	elif Game.closed and not any_loose and not (Game.plot != null and Game.plot.shut()):
 		_add(out, "open:park", "park", 2, 9.0, "Reopen the park",
 			"The park is closed and every animal is behind a fence. Each hour closed is tickets not sold.",
 			{"do": "open", "label": "Reopen the park"}, _show(ParkMap.NO_CELL, [], "park"))
@@ -890,6 +891,20 @@ func _scenery(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> voi
 	elif share >= 0.3:
 		_add(out, "build:landscaping", "build", prio, share * 3.0, "Build another Landscaping Shed",
 			detail + ". Your landscapers only reach 80 m from their shed: build one where the grass is long.", {}, _show(_busiest_cell(), _tool("landscaping_shed")))
+
+
+## Children in the park and nothing for them to play on.
+func _play(out: Array[Dictionary]) -> void:
+	if Game.visitors.size() < 30 or Game.count_buildings("play") > 0 or not Game.research.is_unlocked("dig_pit"):
+		return
+	var kids := 0
+	for v in Game.visitors:
+		if v.age_group == "Child":
+			kids += 1
+	if kids < 6:
+		return
+	_add(out, "build:play", "build", 0, 0.4, "Build a Fossil Dig Pit",
+		"%d of your %d guests are children and the park has nowhere for them to play. A Fossil Dig Pit or a Dinosaur Playground is free to use. Children who play there enjoy the visit more, and so do the adults with them." % [kids, Game.visitors.size()], {}, _show(_busiest_cell(), _tool("dig_pit")))
 
 
 ## The park bus.

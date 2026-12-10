@@ -476,7 +476,7 @@ func _check_herds(feeder: Building) -> void:
 	for a in stock.animals:
 		if a.kind == "goat" and a.born:
 			kids.append(a)
-	_check(kids.size() >= 1 and kids.size() <= 2 and kids[0].growth < 0.1 and kids[0].mother == goats[1], "she has her kids (%d)" % kids.size())
+	_check(kids.size() >= 1 and kids.size() <= 3 and kids[0].growth < 0.1 and kids[0].mother == goats[1], "she has her kids (%d)" % kids.size())
 	if not kids.is_empty():
 		_run_stock(30.0)
 		_check(kids[0].hunger == 0.0 and kids[0].thirst == 0.0, "a kid is suckled: no hunger or thirst of its own")

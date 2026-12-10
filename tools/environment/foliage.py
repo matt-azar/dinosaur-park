@@ -13,6 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rigging"))
 from rig import read_mesh
 
 
+LEAF_LIFT = {'giant_a': 1.42, 'giant_b': 1.32}
+
+
 def add_cycad_fronds(source, atlas, rows, indices, distant, size):
     # Image-to-3D retains the stout trunk but loses the thin leaflet tips.
     # Sample the reference's upper left frond onto curved, two-sided strips.
@@ -108,6 +111,16 @@ def build_tree(source, output, size):
     size = extent * (size[1] / extent[1])
     points = np.clip((np.vstack(points) - verts.min(0)) / extent, 0, 1)
     colors = np.vstack(colors)
+    # Giants' leaves came out much darker than the ordinary trees' (Matt, 2026-12-10:
+    # lighten them slightly so they do not clash): lift the green samples only, and take a little of the colour out.
+    lift = LEAF_LIFT.get(Path(str(source)).stem, 1.0)
+    if lift != 1.0:
+        c = colors[:, :3].astype(float)
+        leaf = (c[:, 1] > c[:, 0]) & (c[:, 1] > c[:, 2])
+        grey = c[leaf].mean(axis=1, keepdims=True)
+        c[leaf] = np.clip((c[leaf] * 0.85 + grey * 0.15) * lift + np.array([6.0, 4.0, 0.0]), 0, 255)
+        colors = colors.copy()
+        colors[:, :3] = c.astype(colors.dtype)
     # A giant tree is three times the height: a bigger picture per layer.
     tile = 320 if size[1] > 12 else 192
     atlas = np.zeros((tile * 3, tile * 4, 4), dtype=np.uint8)

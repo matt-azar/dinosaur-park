@@ -145,6 +145,7 @@ func _process(delta: float) -> void:
 
 
 ## The top bowl of the Fountain Garden's fountain, in the model's own space.
+const GRAND_FOUNTAIN := 2.9   # the height of the Grand Garden's fountain top
 const FOUNTAIN := Vector3(-0.03, 1.2, 0.06)
 
 ## Garden fountains near the camera throw up a little spray.
@@ -157,12 +158,14 @@ func _update_fountains(dt: float) -> void:
 	if cam == null:
 		return
 	for b in Game.buildings:
-		if b.type != "garden" or b.center().distance_to(cam.global_position) > 160.0:
+		if not (b.type == "garden" or b.type == "grand_garden") or b.center().distance_to(cam.global_position) > 160.0:
 			continue
-		var top := b.center() + b.global_transform.basis * Vector3(FOUNTAIN.x, FOUNTAIN.y, FOUNTAIN.z)
-		for k in 2:
+		var grand: bool = b.type == "grand_garden"
+		var top := b.center() + (Vector3(0, GRAND_FOUNTAIN, 0) if grand else b.global_transform.basis * Vector3(FOUNTAIN.x, FOUNTAIN.y, FOUNTAIN.z))
+		for k in (4 if grand else 2):
 			var a := randf() * TAU
-			_spawn(top, Vector3(cos(a) * 0.7, randf_range(1.6, 2.1), sin(a) * 0.6), 0.6, 0.07, 0.0, 9.0, Color(0.85, 0.93, 1.0, 0.7))
+			var out := 1.5 if grand else 1.0
+			_spawn(top, Vector3(cos(a) * 0.7 * out, randf_range(1.6, 2.1) * out, sin(a) * 0.6 * out), 0.6, 0.07 * out, 0.0, 9.0, Color(0.85, 0.93, 1.0, 0.7))
 
 
 # --- Birds -------------------------------------------------------------------

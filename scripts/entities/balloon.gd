@@ -76,6 +76,13 @@ func _ready() -> void:
 	Game.set_view_range(self)
 
 
+## The field has been moved (only allowed with the balloon on the ground).
+func field_moved() -> void:
+	_pad = field.center() + Vector3(0, 0.2, -0.3)
+	_xz = Vector2(_pad.x, _pad.z)
+	_place()
+
+
 ## Where passengers see from: the basket, at eye height.
 func eye() -> Vector3:
 	return to_global(PASSENGER_EYE)

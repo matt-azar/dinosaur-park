@@ -1720,6 +1720,10 @@ func _entrance_test() -> void:
 				problems.append("open gates %d then %d" % [gates1, open.size()])
 			if absi(cap2 - cap1 * 2) > 2:
 				problems.append("cap %d with one gate, %d with two" % [cap1, cap2])
+			# The soft top end: small parks untouched, big ones eased, never level.
+			var e := [ParkSim.eased(120.0), ParkSim.eased(200.0), ParkSim.eased(600.0), ParkSim.eased(1200.0), ParkSim.eased(2400.0)]
+			if e[0] != 120.0 or e[1] != 200.0 or e[2] < 420.0 or e[2] > 460.0 or e[3] < 580.0 or e[3] > 620.0 or e[4] <= e[3] or e[4] > 800.0:
+				problems.append("soft top end gives %s" % [e])
 			# Parties by both gates.
 			var by_gate := {}
 			var spawned: Array[Visitor] = []

@@ -58,6 +58,7 @@ seattest     | --demo --seattest
 hotkeytest   | --demo --hotkeytest
 partytest    | --demo --partytest
 storytest    | --demo --storytest
+plottest     | --demo --plottest
 venuetest    | --demo --venuetest
 balloontest  | --demo --balloontest
 scrolltest   | --demo --scrolltest
@@ -74,6 +75,7 @@ maptest      | --demo --speed=4 --maptest
 bookstest    | --demo --bookstest
 parktest     | --demo --speed=4 --parktest
 scenerytest  | --demo --scenerytest
+relocatetest | --demo --speed=4 --relocatetest
 achievetest  | --demo --achievetest
 movetest1    | --demo --movetest --speed=1             | MOVETEST PASS
 movetest2    | --demo --movetest --speed=2             | MOVETEST PASS

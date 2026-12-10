@@ -349,6 +349,12 @@ func _work(dt: float) -> void:
 		_work_tranq(dt)
 
 
+## Its pad has been moved: standing on it, it flies across to the new place.
+func home_moved() -> void:
+	if phase == "parked" and pilot == null:
+		phase = "return"
+
+
 func _go_home(dt: float) -> void:
 	if phase != "parked":
 		phase = "return"

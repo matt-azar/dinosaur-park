@@ -35,7 +35,11 @@ var broken := false
 var feeder_on := true
 ## The staff character who works here (StaffStory.of): "" not yet chosen, "-" a plain employee. Saved.
 var persona := ""
+## The cell it was first built on, once it has been moved (BuildTool.move_building).
+## Who works here goes by it (`cast_cell`), so a move changes nobody. Saved.
+var founded := ParkMap.NO_CELL
 var _server: Node3D
+var _within: MeshInstance3D
 var customers_at_fix := 0
 var dome_at := ParkMap.NO_CELL   # a Dome Entrance: the origin of the dome it was built for
 var _broken_sign: MeshInstance3D
@@ -95,12 +99,12 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 		tunnel.name = "Tunnel"
 		tunnel.entrance = self
 		add_child(tunnel)
-		var within := MeshInstance3D.new()
-		within.mesh = RideModels.hut_inside()
-		within.transform = mi.transform
-		within.layers = Tunnel.LAYER
-		within.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(within)
+		_within = MeshInstance3D.new()
+		_within.mesh = RideModels.hut_inside()
+		_within.transform = mi.transform
+		_within.layers = Tunnel.LAYER
+		_within.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_within)
 	if can_break():
 		_broken_sign = MeshInstance3D.new()
 		_broken_sign.mesh = _warning_sign()
@@ -110,6 +114,41 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 	if data.has("balloon"):
 		add_child(Balloon.new())
 	Game.set_view_range(self)
+
+
+## The cell that decides who works here: where it was first built.
+func cast_cell() -> Vector2i:
+	return founded if founded != ParkMap.NO_CELL else origin
+
+
+## Sets the building down at `o`, turned `r` quarter turns: the node's own
+## part of a move (BuildTool.move_building does the map, the people and the
+## rest). Everything it has counted, who works here and what they have told
+## the owner stay as they are.
+func move_to(o: Vector2i, r: int) -> void:
+	if founded == ParkMap.NO_CELL:
+		founded = origin
+	origin = o
+	rot = posmod(r, 4)
+	size = footprint(type, rot)
+	position = Vector3(o.x * Game.CELL, Game.terrain.vh(o.x, o.y), o.y * Game.CELL)
+	var mi := get_child(0) as MeshInstance3D
+	var lift := _broken_sign.position.y - mi.position.y if _broken_sign != null else 0.0
+	mi.position = Vector3(size.x * Game.CELL * 0.5, 0, size.y * Game.CELL * 0.5)
+	mi.rotation.y = rot * PI * 0.5
+	if _within != null:
+		_within.transform = mi.transform
+	if _broken_sign != null:
+		_broken_sign.position = mi.position + Vector3.UP * lift
+	Deck.forget(self)
+	var balloon := get_node_or_null("Balloon") as Balloon
+	if balloon != null:
+		balloon.field_moved()
+	# Tunnels are dug again: this entrance's, or those that lead to this dome.
+	for b in Game.buildings:
+		var tunnel := b.get_node_or_null("Tunnel") as Tunnel
+		if tunnel != null and (b == self or tunnel.dome == self):
+			tunnel.redig()
 
 
 ## Whoever works here is chosen as soon as the building stands (StaffStory).
@@ -238,6 +277,8 @@ func to_dict() -> Dictionary:
 		saved["feeder_off"] = true
 	if persona != "":
 		saved["persona"] = persona
+	if founded != ParkMap.NO_CELL:
+		saved["founded"] = [founded.x, founded.y]
 	if dome_at != ParkMap.NO_CELL:
 		saved["dome"] = [dome_at.x, dome_at.y]
 	return saved
@@ -245,6 +286,9 @@ func to_dict() -> Dictionary:
 
 func load_dict(d: Dictionary) -> void:
 	persona = String(d.get("persona", ""))
+	var first: Array = d.get("founded", [])
+	if first.size() == 2:
+		founded = Vector2i(int(first[0]), int(first[1]))
 	var dome: Array = d.get("dome", [])
 	if dome.size() == 2:
 		dome_at = Vector2i(int(dome[0]), int(dome[1]))
@@ -294,9 +338,45 @@ func display_name() -> String:
 
 func cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
+	var open: bool = data.has("walks")
 	for z in range(origin.y, origin.y + size.y):
 		for x in range(origin.x, origin.x + size.x):
+			if open and is_walk(type, x - origin.x, z - origin.y):
+				continue
 			out.append(Vector2i(x, z))
+	return out
+
+
+## The Grand Garden (Matt, 2026-12-10: 9 x 9, a footpath from each side to a
+## fountain in the middle and a loop round it like a traffic circle) is the one
+## building with real footpaths inside its footprint (data `"walks"`): those
+## cells are not the building's (`cells()` leaves them out), they are ordinary
+## path laid with it (`BuildTool.spawn_building`) and taken up with it. The
+## plan is the same whichever way it is turned.
+const GRAND := 9          # cells a side
+const GRAND_RING := 2     # the loop runs this many cells in from the edge
+const GRAND_FOUNTAIN := 0.85   # the fountain model's scale, to leave the corners of its paving for benches
+const GRAND_BENCH := 2.3       # metres from the middle to each bench, along both axes
+
+static func is_walk(t: String, x: int, z: int) -> bool:
+	if not Game.BUILDINGS[t].has("walks"):
+		return false
+	var lo := GRAND_RING
+	var hi := GRAND - 1 - GRAND_RING
+	var mid := GRAND / 2
+	if x >= lo and x <= hi and z >= lo and z <= hi:
+		return x == lo or x == hi or z == lo or z == hi
+	return x == mid or z == mid
+
+
+## The path cells laid with this building, inside its footprint.
+func walk_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if data.has("walks"):
+		for z in size.y:
+			for x in size.x:
+				if is_walk(type, x, z):
+					out.append(origin + Vector2i(x, z))
 	return out
 
 
@@ -798,6 +878,11 @@ func _make_mesh() -> ArrayMesh:
 				_box(mb, Vector3(0.8, 1.9, -1.2), Vector3(1.0, 0.06, 0.3), WOOD)
 		"garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo":
 			mb.add_art(type, Transform3D.IDENTITY)
+		"dig_pit", "playground":
+			# The pit's pale sand and bones glare in full sun: take them down a little.
+			mb.add_art(type, Transform3D.IDENTITY, Color(0.8, 0.77, 0.7) if type == "dig_pit" else Color.WHITE)
+		"grand_garden":
+			_m_grand_garden(mb)
 		"drinks_stand", "fossil_museum", "tour_station", "herbivore_feeder", "carnivore_feeder", "souvenir_shop", "shelter", "fossil_lab", "ranger_station", "park_hq":
 			mb.add_art(type, Transform3D.IDENTITY)
 		"viewing_dome":
@@ -829,3 +914,28 @@ func _make_mesh() -> ArrayMesh:
 			mb.mat = Tex.S_PLASTER
 			_box(mb, Vector3(0, 1.0, 0), Vector3(w * 0.8, 2.0, d * 0.8), col, GND)
 	return mb.commit()
+
+
+## The Grand Garden: the big fountain in the middle and twelve hedged flower
+## beds, three to a corner, in the cells its footpaths leave. The paths
+## themselves are the map's own.
+func _m_grand_garden(mb: MeshBuilder) -> void:
+	# Paving under the fountain, out to the loop.
+	mb.mat = Tex.S_STONE
+	_box(mb, Vector3(0, 0.03, 0), Vector3(3 * Game.CELL, 0.06, 3 * Game.CELL), Color(0.78, 0.74, 0.64))
+	mb.add_art("grand_fountain", Transform3D(Basis.from_scale(Vector3.ONE * GRAND_FOUNTAIN), Vector3.ZERO))
+	# A bench in each corner of the paving, facing the fountain (Matt, 2026-12-10).
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_bench(mb, Vector3(sx * GRAND_BENCH, 0.06, sz * GRAND_BENCH), atan2(-sx, -sz))
+	var half := GRAND * 0.5
+	var k := 0
+	for oz: int in [0, 2, 5, 7]:
+		for ox: int in [0, 2, 5, 7]:
+			var inner_x := ox == 2 or ox == 5
+			var inner_z := oz == 2 or oz == 5
+			if inner_x and inner_z:
+				continue
+			var at := Vector3((ox + 1.0 - half) * Game.CELL, 0, (oz + 1.0 - half) * Game.CELL)
+			mb.add_art("garden_bed", Transform3D(Basis(Vector3.UP, (k % 4) * PI * 0.5), at))
+			k += 1

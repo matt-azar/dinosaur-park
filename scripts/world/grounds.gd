@@ -79,6 +79,13 @@ func care(g: Building) -> float:
 	return clampf(1.0 - (now() - float(tended_at[g.origin])) / CARE_DAYS, 0.0, 1.0)
 
 
+## A garden has been moved from `from`: it is as well kept as it was.
+func moved(g: Building, from: Vector2i) -> void:
+	if tended_at.has(from):
+		tended_at[g.origin] = tended_at[from]
+		tended_at.erase(from)
+
+
 func tend(g: Building) -> void:
 	tended_at[g.origin] = now()
 

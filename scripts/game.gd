@@ -9,6 +9,9 @@ signal selection_changed(obj: Object)
 signal follow_requested(obj: Object)
 ## A message with buttons (see post_actions).
 signal action_message_posted(msg: Dictionary)
+## A building has been moved (BuildTool.move_building): it now stands at its
+## new `origin` and `rot`. `from` and `from_rot` are where it stood.
+signal building_moved(b: Building, from: Vector2i, from_rot: int)
 
 const CELL := 2.0           # metres per grid cell
 ## Map sizes a new park can have, in cells per side (a cell is 2 m).
@@ -56,6 +59,9 @@ const SECOND_ENTRANCE_UPKEEP := 2000
 ## The two entrances' gates must be at least this many cells apart (60 m).
 const ENTRANCE_GAP := 30
 const MOVE_COST := 500
+## Moving a building costs this share of its price, and never less than BUILDING_MOVE_LEAST.
+const BUILDING_MOVE_SHARE := 0.25
+const BUILDING_MOVE_LEAST := 250
 const TREAT_COST := 200
 const REPAIR_COST := 30
 const FIX_COST := 100          # a mechanic fixing a broken-down building
@@ -232,7 +238,12 @@ const BUILDINGS := {
 	"garden": {
 		"name": "Fountain Garden", "kind": "decor", "scenery": "garden", "tend": true,
 		"cost": 1200, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.85, 0.4, 0.6),
-		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must touch a path.",
+		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must touch a path. The mouse wheel switches to the 9 x 9 Grand Garden.",
+	},
+	"grand_garden": {
+		"name": "Grand Garden", "kind": "decor", "scenery": "garden", "tend": true, "walks": true, "also": ["rest"],
+		"cost": 9000, "upkeep": 300, "size": Vector2i(9, 9), "color": Color(0.8, 0.5, 0.7),
+		"desc": "A large formal garden. A footpath from each side leads to a loop round the fountain in the middle, and guests walk through it. Tired guests rest on its benches for free. Landscapers keep it tidy.",
 	},
 	"flower_garden": {
 		"name": "Flower Garden", "kind": "decor", "scenery": "garden", "tend": true,
@@ -263,6 +274,19 @@ const BUILDINGS := {
 		"name": "Gazebo", "kind": "rest", "serves": "rest", "price": 0, "scenery": "gazebo",
 		"cost": 1600, "upkeep": 50, "size": Vector2i(2, 2), "color": Color(0.5, 0.62, 0.5),
 		"desc": "A timber pavilion with benches where tired guests sit down for free. It counts as a decoration too. Must touch a path.",
+	},
+	# Play areas (Matt, 2026-12-10): free, and parties with children make for
+	# them. `"play"` is the thought a child who played there takes away
+	# (`Visitor.played`, `PLAY_CHILD`, `PLAY_FAMILY`).
+	"dig_pit": {
+		"name": "Fossil Dig Pit", "kind": "play", "serves": "play", "price": 0, "play": "dig_pit",
+		"cost": 1800, "upkeep": 60, "size": Vector2i(3, 3), "color": Color(0.88, 0.78, 0.55),
+		"desc": "A sand pit where children dig up plaster bones. Free. Children who play here enjoy the visit more, and so do the adults with them. Must touch a path.",
+	},
+	"playground": {
+		"name": "Dinosaur Playground", "kind": "play", "serves": "play", "price": 0, "play": "playground",
+		"cost": 3200, "upkeep": 90, "size": Vector2i(3, 3), "color": Color(0.45, 0.68, 0.4),
+		"desc": "A long-necked dinosaur slide and a rib-cage climbing frame. Free. Children who play here enjoy the visit more, and so do the adults with them. Must touch a path.",
 	},
 	"fossil_museum": {
 		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 30,
@@ -502,8 +526,8 @@ static func embryo_for(sp: String) -> String:
 ## projects that must be finished first. One project runs at a time.
 const TECH := {
 	"guest_services": {"name": "Guest Services", "cost": 4000, "days": 0.25,
-		"unlocks": ["souvenir_shop", "garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "shelter"],
-		"desc": "Gift shops, gardens, sculptures and storm shelters for a more comfortable visit."},
+		"unlocks": ["souvenir_shop", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "shelter"],
+		"desc": "Gift shops, gardens, sculptures, play areas and storm shelters for a more comfortable visit."},
 	"sanitation": {"name": "Sanitation", "cost": 3000, "days": 0.2,
 		"unlocks": ["cleaning_hut"],
 		"desc": "Cleaning crews to keep the paths tidy as the crowds grow."},
@@ -616,6 +640,9 @@ const THOUGHTS := {
 	"garden": ["Loved the gardens", true],
 	"sculpture": ["Liked the sculptures", true],
 	"gazebo": ["The gazebo was a pretty spot", true],
+	"dig_pit": ["Dug up a dinosaur bone in the dig pit", true],
+	"playground": ["Had a great time on the dinosaur playground", true],
+	"kids_played": ["The children loved the play areas", true],
 	"museum": ["The fossil museum was fascinating", true],
 	"resort": ["Stayed the night at the resort", true],
 	"pricey_food": ["The food was overpriced", false],
@@ -690,6 +717,13 @@ const SCENERY_NEAR := 12.0
 static func scenery_gain(kinds: int) -> float:
 	return SCENERY_GAIN[clampi(kinds, 0, SCENERY_GAIN.size() - 1)]
 
+## Play areas: what each kind (dig pit, playground) adds to Amenities, on top
+## of AMENITY_HAPPINESS, for a child who played there and for the rest of the
+## child's party. A second one of a kind adds nothing.
+const PLAY_CHILD := 0.04
+const PLAY_FAMILY := 0.02
+const PLAY_TIME := 14.0       # game-seconds a party stays
+
 const OBJECTIVES: Array[Dictionary] = [
 	{"id": "open", "text": "Open the park: build the Park Entrance (it needs a Park Headquarters and a dinosaur in an exhibit first)", "reward": 0},
 	{"id": "first_dino", "text": "Release your first dinosaur", "reward": 2000},
@@ -757,6 +791,7 @@ var medical: Medical
 var security: Security
 var livestock: Livestock
 var titan: Titan
+var plot: Plot
 ## The park manager's advice (scripts/manager.gd); silent without a Park Headquarters.
 var manager: Manager
 ## The head paleontologist's advice on dinosaur research (scripts/paleontologist.gd); silent without one.
@@ -1087,6 +1122,9 @@ func _end_of_day() -> void:
 ## rating of those sent home early; it is for when staying open would cost more.
 func set_closed(on: bool) -> void:
 	if closed == on:
+		return
+	if not on and plot != null and plot.shut():
+		post(Plot.SHUT_TEXT, "warn")
 		return
 	closed = on
 	if on:

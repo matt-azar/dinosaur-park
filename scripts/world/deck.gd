@@ -60,6 +60,14 @@ static func of(b: Building) -> Deck:
 	return d
 
 
+## A building has been moved: its deck is measured again the next time it is asked for.
+static func forget(b: Building) -> void:
+	var d: Deck = _all.get(b.get_instance_id())
+	if d != null:
+		d.users.clear()
+		_all.erase(b.get_instance_id())
+
+
 func _setup(b: Building, k: String) -> void:
 	building = b
 	xf = Transform3D(Basis(Vector3.UP, b.rot * PI * 0.5), b.center())
