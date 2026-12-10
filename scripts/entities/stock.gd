@@ -16,7 +16,7 @@ const KINDS := {
 		"meat": 45.0, "hp": 40.0, "walk": 1.0, "run": 5.0,
 		"mature": 3.0,        # days in the park before it can breed (a kid: until grown)
 		"breed": 3.0,         # days in a herd between a female's births
-		"litter": [1, 2],
+		"litter": [1, 3],
 		"spread": 9.0,        # metres from the herd's middle it is content to be
 		"split": 16,          # a herd this big parts in two (Matt, 2026-12-09)
 		"life": [24.0, 36.0],  # days in the park it lives, if nothing kills it first
@@ -30,7 +30,7 @@ const KINDS := {
 		"meat": 90.0, "hp": 70.0, "walk": 0.8, "run": 4.3,
 		"mature": 3.0,
 		"breed": 3.0,
-		"litter": [1, 2],
+		"litter": [2, 5],
 		"spread": 5.5,
 		"split": 10,
 		"life": [15.0, 20.0],
@@ -49,7 +49,7 @@ const SCAVENGE_FROM := 0.3    # hunger at which a pig makes for a goat's carcass
 const SCAVENGE_KG := 8.0      # meat that fills a pig
 const YOUNG_SIZE := 0.45      # a newborn's size beside an adult's
 const HUNGER_DAYS := 1.5      # an empty stomach after this long without grazing
-const THIRST_DAYS := 1.0      # and parched after this long without water
+const THIRST_DAYS := 1.5      # and parched after this long without water (Matt, 2026-12-10: was 1, to graze further)
 const MEAL_DAYS := 0.25       # head down on good grass this long fills it
 const DRINK_TIME := 8.0       # game-seconds at the water for a full drink
 const SEEK_WATER := 0.55      # thirst at which it sets out for water
