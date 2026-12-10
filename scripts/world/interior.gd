@@ -35,7 +35,7 @@ const ROOMS := {
 	"fossil_lab": "lab", "hatchery": "hatchery", "rd_workshop": "rd",
 	"ranger_station": "ranger", "cleaning_hut": "store", "bus_depot": "depot",
 	"maintenance": "workshop", "landscaping_shed": "shed",
-	"guest_office": "office", "park_hq": "hq",
+	"guest_office": "office", "park_hq": "hq", "security_post": "guard",
 }
 ## Stands served over an open counter: type -> key. `at`, `yaw`: where the
 ## server stands in the building's model.
@@ -63,6 +63,7 @@ const ROLES := {
 	"workshop": {"role": "Workshop foreman", "type": Person.TYPE_MECHANIC, "size": Vector3(8.5, 3.4, 6.5), "wall": Color(0.8, 0.78, 0.72), "dado": Color(0.74, 0.48, 0.16), "floor": Color(0.5, 0.5, 0.48), "floor_mat": "concrete"},
 	"shed": {"role": "Head landscaper", "type": -1, "shirt": 10, "size": Vector3(5.5, 2.8, 5), "wall": Color(0.62, 0.48, 0.32), "dado": Color(0.46, 0.34, 0.22), "floor": Color(0.52, 0.48, 0.42), "floor_mat": "concrete", "wall_mat": "wood"},
 	"office": {"role": "Guest services clerk", "type": -1, "shirt": 2, "size": Vector3(7, 2.9, 6), "wall": Color(0.9, 0.88, 0.8), "dado": Color(0.25, 0.46, 0.66), "floor": Color(0.42, 0.48, 0.56), "floor_mat": "canvas"},
+	"guard": {"role": "Duty guard", "type": Person.TYPE_GUARD, "size": Vector3(6, 2.9, 5.5), "wall": Color(0.88, 0.88, 0.84), "dado": Color(0.2, 0.28, 0.46), "floor": Color(0.52, 0.54, 0.56), "floor_mat": "concrete"},
 	"hq": {"role": "Office secretary", "type": -1, "shirt": 5, "size": Vector3(9, 3.2, 7), "wall": Color(0.9, 0.86, 0.76), "dado": Color(0.5, 0.28, 0.2), "floor": Color(0.5, 0.36, 0.26), "floor_mat": "wood"},
 	"food": {"role": "Cook", "type": -1, "shirt": 7, "size": Vector3(6.4, 2.9, 5.8), "wall": VenueDesign.PLASTER, "dado": VenueDesign.OAK, "floor": VenueDesign.STONE, "floor_mat": "tile"},
 	"drinks": {"role": "Drinks seller", "type": -1, "shirt": 11},
@@ -229,6 +230,16 @@ static func fact(b: Building) -> String:
 			return "About %d%% of the grass by the paths wants cutting." % long if long > 0 else "The grass is all in hand."
 		"office":
 			return "The guests give the park %.1f stars." % Game.rating if Advisor.park_open() else "No guests to ask yet."
+		"guard":
+			if st == null:
+				return ""
+			var out := 0
+			for d in Game.dinosaurs:
+				if d.loose and not d.dead:
+					out += 1
+			if out > 0:
+				return "%d animal%s loose! Every guard is out with the guests." % [out, "" if out == 1 else "s"]
+			return "%d guard%s on the paths and nothing loose." % [st.guards.size(), "" if st.guards.size() == 1 else "s"]
 		"hq":
 			var n := Game.manager.items.size() if Game.manager != null else 0
 			return "%s has %d thing%s on his list for you." % [Manager.NAME, n, "" if n == 1 else "s"]
@@ -1554,6 +1565,44 @@ func _room_office() -> void:
 	_plant(Vector3(-hw + 0.5, 0, hd - 0.5), 1.3)
 	_window(Vector3(-2.0, 1.9, hd), Vector3.FORWARD, 1.5, 1.0)
 	_window(Vector3(2.0, 1.9, hd), Vector3.FORWARD, 1.5, 1.0)
+
+
+## Security Post: the duty desk with its radio, the board of keys, lockers,
+## a rack of flares and air horns, the park plan with the guards' rounds.
+func _room_guard() -> void:
+	var hw := half.x
+	var hd := half.y
+	_counter(Vector3(-0.6, 0, -0.3), 0.0, 2.8, Color(0.2, 0.28, 0.46))
+	# The radio set and the log book on the desk.
+	_mb.mat = Tex.S_METAL
+	_box(Vector3(-1.4, 1.2, -0.3), Vector3(0.5, 0.3, 0.28), Color(0.22, 0.24, 0.28))
+	_mb.mat = Tex.S_PLAIN
+	_box(Vector3(-1.5, 1.24, -0.155), Vector3(0.18, 0.1, 0.01), Color(0.9, 0.8, 0.4))
+	_mb.add_beam(Vector3(-1.2, 1.35, -0.3), Vector3(-1.2, 2.0, -0.34), 0.015, 0.015, STEEL)
+	_box(Vector3(0.0, 1.07, -0.25), Vector3(0.3, 0.03, 0.4), PAPER)
+	# Keys on their board behind the desk.
+	var keys := Building._wall(Vector3(-0.6, 1.7, -hd + 0.02), Vector3.BACK)
+	_mb.mat = Tex.S_WOOD
+	_lbox(keys, Vector3(0, 0, 0.02), Vector3(1.6, 0.9, 0.04), WOOD_DARK, MeshBuilder.NO_BACK)
+	_mb.mat = Tex.S_PLAIN
+	for i in 12:
+		_lbox(keys, Vector3(-0.62 + (i % 6) * 0.25, 0.2 - (i / 6) * 0.4, 0.05), Vector3(0.05, 0.16, 0.02), Color(0.85, 0.72, 0.3) if i % 3 != 0 else Color(0.7, 0.7, 0.72), MeshBuilder.NO_BACK)
+	# Lockers, and the rack of flares and air horns.
+	_cabinet(Vector3(-hw + 0.28, 0, -1.2), PI * 0.5, 1.8, 1.9, Color(0.2, 0.28, 0.46), 3, 0.5)
+	var rack := Building._wall(Vector3(hw - 0.02, 1.5, -1.3), Vector3.LEFT)
+	_mb.mat = Tex.S_WOOD
+	_lbox(rack, Vector3(0, 0, 0.03), Vector3(1.6, 0.9, 0.05), WOOD, MeshBuilder.NO_BACK)
+	_mb.mat = Tex.S_PLAIN
+	for i in 5:
+		_lbox(rack, Vector3(-0.6 + i * 0.3, 0.12, 0.09), Vector3(0.07, 0.4, 0.07), Color(0.82, 0.2, 0.15), MeshBuilder.NO_BACK)
+		_lbox(rack, Vector3(-0.6 + i * 0.3, -0.3, 0.09), Vector3(0.1, 0.18, 0.1), Color(0.9, 0.78, 0.2), MeshBuilder.NO_BACK)
+	_shelf(Vector3(hw - 0.22, 0, 0.9), -PI * 0.5, 1.6, 1.9, [Color(0.82, 0.2, 0.15), Color(0.9, 0.9, 0.9), Color(0.9, 0.78, 0.2), Color(0.3, 0.4, 0.6)], STEEL, 0.44)
+	_board(Vector3(1.6, 1.8, -hd), Vector3.BACK, 1.6, 1.0)
+	_picture(Vector3(-hw, 1.9, 1.0), Vector3.RIGHT, 1.4, 1.0, Color(0.5, 0.66, 0.45))
+	_add_staff(Vector3(-0.6, 0, -1.1), 0.0)
+	_chair(Vector3(-hw + 0.6, 0, hd - 0.7), PI * 0.5)
+	_window(Vector3(-1.8, 1.9, hd), Vector3.FORWARD, 1.3, 0.9)
+	_window(Vector3(1.8, 1.9, hd), Vector3.FORWARD, 1.3, 0.9)
 
 
 ## Park Headquarters: the front office, and the manager's desk under the park plan.

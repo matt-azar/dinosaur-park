@@ -39,6 +39,7 @@ OUTPOST = [
     "restaurant_orchard", "food_stand_tidewater", "food_stand_orchard",
     "rd_workshop", "cleaning_hut", "bus_depot", "bus_stop", "maintenance_shop",
     "landscaping_shed", "guest_office", "dome_entrance", "balloon_kiosk",
+    "security_post",
 ]
 
 # (The resort made again on 2026-12-09 is listed in cleaned.json and must stay
@@ -53,7 +54,7 @@ BUILDINGS = [
     "hatchery", "ranger_station", "park_hq", "resort", "rd_workshop",
     "cleaning_hut", "bus_depot", "bus_stop", "maintenance_shop",
     "landscaping_shed", "guest_office", "dome_entrance", "balloon_kiosk",
-    "viewing_dome", "viewing_platform", "viewing_tower",
+    "viewing_dome", "viewing_platform", "viewing_tower", "security_post",
 ]
 
 

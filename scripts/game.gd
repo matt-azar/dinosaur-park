@@ -322,6 +322,11 @@ const BUILDINGS := {
 		"cost": 3000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
 		"desc": "Two staff survey guests and write the Feedback report: what guests think and where the park loses stars. Without one you see only the rating. Must touch a path.",
 	},
+	"security_post": {
+		"name": "Security Post", "kind": "security", "salaries": 240,
+		"cost": 4000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.22, 0.3, 0.5),
+		"desc": "Two guards patrol among the guests within 140 m. Guests feel safer near them. When a dinosaur is loose it will not attack guests beside a guard, and they do not panic. Guards give first aid until the medics come. Must touch a path.",
+	},
 	# The park manager's office (Manager): one per park, paid for by the
 	# investors, and needed before the park can open (BuildTool.opening_problem).
 	"park_hq": {
@@ -450,8 +455,8 @@ const TECH := {
 		"unlocks": ["balloon_field"],
 		"desc": "Hot air balloon rides: a basketful of guests drifts over the enclosures and sees the animals from above."},
 	"security": {"name": "Security", "cost": 12000, "days": 0.5, "needs": ["engineering"],
-		"unlocks": ["high_fence"],
-		"desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus."},
+		"unlocks": ["high_fence", "security_post"],
+		"desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Also Security Posts, whose guards protect guests when a dinosaur gets out."},
 	"transit": {"name": "Transit", "cost": 10000, "days": 0.5, "needs": ["engineering"],
 		"unlocks": ["bus_depot", "bus_stop"],
 		"desc": "A park bus. Guests walk only a few hundred metres a day, so a big park needs one to reach its far side."},
@@ -561,6 +566,8 @@ const THOUGHTS := {
 	"no_medic": ["Saw a guest collapse and no help came", false],
 	"medic_quick": ["Saw the medics help a guest who collapsed", true],
 	"met_owner": ["Met the park owner", true],
+	"saw_guard": ["Felt safe with security about", true],
+	"guard_help": ["Security kept us safe when a dinosaur got out", true],
 }
 
 const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]
@@ -582,6 +589,7 @@ const SICK_DINO_PENALTY := 0.015
 const NO_HELP_PENALTY := 0.3       # taken ill and nobody came in time
 const NO_MEDIC_PENALTY := 0.05     # saw that happen to someone else
 const OWNER_HAPPINESS := 0.05      # talked to the park owner (walk mode)
+const GUARD_HAPPINESS := 0.03      # passed a security guard on his round (Safety)
 const STORM_PENALTY := 0.08
 const CLOSED_PENALTY := 0.05     # sent home early because the park was closed (Value)
 ## A newly hatched animal is the talk of the mainland: it counts NEWBORN_WOW
@@ -1215,7 +1223,7 @@ func rating_advice() -> Array:
 	if lost > 0.1:
 		var bits: Array[String] = []
 		if int(pct.call("escape")) > 0:
-			bits.append("%d%% were frightened by an escaped dinosaur (stronger fences, a Ranger Station)" % pct.call("escape"))
+			bits.append("%d%% were frightened by an escaped dinosaur (stronger fences, a Ranger Station, a Security Post)" % pct.call("escape"))
 		if int(pct.call("dead_dino")) > 0:
 			bits.append("%d%% saw a dead dinosaur (carcasses lie for most of a day: keep animals fed, watered and apart from predators)" % pct.call("dead_dino"))
 		if int(pct.call("sick_dino")) > 0:

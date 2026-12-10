@@ -39,6 +39,7 @@ brushtest    | --demo --brushtest
 speechtest   | --demo --speechtest
 fencetest    | --demo --fencetest
 containtest  | --demo --containtest
+securitytest | --demo --securitytest
 roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest
 bustest      | --demo --bustest

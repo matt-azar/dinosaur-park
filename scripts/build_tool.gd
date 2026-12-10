@@ -23,7 +23,7 @@ const POND_DEPTH := -1.6
 ## How far, in tiles, a Dome Entrance may be from its dome (`Building.linked_dome`).
 const DOME_REACH := 30
 ## Building kinds that guests (or cleaners) reach from a path.
-const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "guest_services", "clinic"]
+const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "guest_services", "clinic", "security"]
 ## Tool hotkeys: key -> [tool, arg, what it is called in the help]. R is
 ## contextual: while placing a building or the entrance it rotates it.
 ## (WASD, Q/E, Z/C, V, M, N, Space, 1-3, Tab, F3, F5 and F9 belong to the camera and the game.)

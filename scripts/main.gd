@@ -43,6 +43,8 @@ extends Node3D
 ##   --walk[=first]      start in walk mode (third or first person), at the --cam target
 ##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
 ##   --busfit[=watch]    (with --load) puts a Bus Stop near each Bus Depot where one fits (watch: doesn't), then reports bus use
+##   --security          with --demo: a Security Post by the landing, to look at (prints its cell)
+##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
 ##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
 ##   --regioncheck[=X0,Z0,X1,Z1]  with --load: exhibits, where each animal is, fence sections with no ground beside them, a text map
 ##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
@@ -2132,6 +2134,12 @@ func _ready() -> void:
 		add_child(DinoRoutineTest.new())
 	if _args.has("containtest"):
 		add_child(ContainTest.new())
+	if _args.has("securitytest"):
+		add_child(SecurityTest.new(self))
+	if _args.has("security"):
+		# For pictures: a Security Post by the landing (prints its cell).
+		var post := _place_near("security_post", Vector2i(Game.map_cells / 2 + 2, 14), 14)
+		print("SECURITY POST at cell ", post.origin if post != null else ParkMap.NO_CELL)
 	# The giant (scripts/entities/titan.gd): --titan brings it at once,
 	# --titantest (scripts/titan_test.gd) watches a whole visit.
 	if _args.has("titantest"):

@@ -1384,6 +1384,30 @@
     "f1"
    ]
   },
+  "desk_guard": {
+   "group": "staff",
+   "text": "Security post. Radios on and the flares are ready.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_guard_v2": {
+   "group": "staff",
+   "text": "We watch the guests from here, boss. The rangers watch the animals.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_guard_v3": {
+   "group": "staff",
+   "text": "Every key in the park hangs on that board, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "desk_hall": {
    "group": "staff",
    "text": "Tickets and maps, boss. They all come through here.",
@@ -2574,6 +2598,126 @@
     "old_f",
     "boy",
     "girl"
+   ]
+  },
+  "guard_aid": {
+   "group": "staff",
+   "text": "A guest is down. I'm giving first aid until the medics come.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_aid_v2": {
+   "group": "staff",
+   "text": "I'm staying with this guest until help arrives.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_alert": {
+   "group": "staff",
+   "text": "There's an animal loose! I'm getting these people clear.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_alert_v2": {
+   "group": "staff",
+   "text": "Dinosaur on the loose, boss. Nobody near me gets hurt.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_hello": {
+   "group": "staff",
+   "text": "Security. All quiet at the post.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_hello_v2": {
+   "group": "staff",
+   "text": "Park security, boss. Nothing to report.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_help": {
+   "group": "guest",
+   "text": "A dinosaur got out, but the guard kept us all calm.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "guard_help_v2": {
+   "group": "guest",
+   "text": "Security saw us to safety when that animal got loose.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "guard_help_v3": {
+   "group": "guest",
+   "text": "What a fright! Thank goodness the guard was right beside us.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "guard_patrol": {
+   "group": "staff",
+   "text": "On my round, boss. The guests like to see us about.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_patrol_v2": {
+   "group": "staff",
+   "text": "Just walking the paths and keeping an eye on things.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_patrol_v3": {
+   "group": "staff",
+   "text": "All calm on the paths. I'll keep moving.",
+   "voices": [
+    "m2",
+    "f1"
    ]
   },
   "hidden_dino": {
@@ -5011,6 +5155,54 @@
   "saw_edmontosaurus_v3": {
    "group": "guest",
    "text": "I could watch the Edmontosaurus herd all day.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_guard": {
+   "group": "guest",
+   "text": "It's good to see security about. We feel safe here.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_guard_v2": {
+   "group": "guest",
+   "text": "There are guards on the paths. That's reassuring.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_guard_v3": {
+   "group": "guest",
+   "text": "We passed a guard on his round. Nice to know they're watching.",
    "voices": [
     "m1",
     "m2",

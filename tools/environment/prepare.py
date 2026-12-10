@@ -73,6 +73,7 @@ SPECS = {
     "guest_office": (3.8, 0, 3.8, 1500),
     "dome_entrance": (1.9, 0, 3.8, 1300),
     "balloon_kiosk": (1.7, 0, 1.7, 900),
+    "security_post": (3.8, 0, 3.8, 1600),
 }
 PROPS = [
     "bench",

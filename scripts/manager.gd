@@ -740,6 +740,20 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 	elif st.capacity("guest_services") == 0 and Game.visitors.size() >= 40:
 		_add(out, "build:guest_office", "build", 0, 0.5, "Build a Guest Services Office",
 			"Its staff ask guests about their visit and write a report in the Feedback window: what they liked and where the park loses stars.", {}, _show(map.entrance_cell, _tool("guest_office")))
+	# Security: guards for a park that keeps carnivores beside its guests.
+	if st.capacity("security") > 0 and st.employed("security") == 0:
+		_add(out, "staff:security", "staff", 0, 1.0, "Staff the Security Post",
+			"Nobody works at the Security Post, so no guard stands between the guests and a loose dinosaur.",
+			{"do": "employ", "kind": "security", "count": 2, "label": "Hire 2 (%s/day)" % _money_text(2 * Staff.wage("security"))}, _show(ParkMap.NO_CELL, [], "staff"))
+	elif Game.count_buildings("security") == 0 and Game.visitors.size() >= 40 and Game.research.is_unlocked("security_post"):
+		var hunter: Dinosaur = null
+		for d in Game.dinosaurs:
+			if not d.dead and (d.is_carnivore() or d.needs_high_fence()):
+				hunter = d
+				break
+		if hunter != null:
+			_add(out, "build:security_post", "build", 0, 0.6, "Build a Security Post",
+				"You keep %s near %d guests. Guards keep a loose dinosaur off the guests beside them, stop panic and give first aid until the medics come." % [String(hunter.data["name"]), Game.visitors.size()], {}, _show(_busiest_cell(), _tool("security_post")))
 
 
 ## Guests far from food, drinks, restrooms or seats: where guests are in

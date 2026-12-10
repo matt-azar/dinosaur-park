@@ -1233,6 +1233,9 @@ func _valid_prey(t) -> bool:
 		return false
 	if t is Visitor and (t.hidden or t.emergency != ""):
 		return false
+	# A security guard keeps it off the guests round him (Guard.SHIELD).
+	if t is Visitor and Game.staff != null and Game.staff.guard_near(t.position, Guard.SHIELD):
+		return false
 	if t is Dinosaur and t.carried:
 		return false
 	return Game.map.region_of(Game.map.world_to_cell(t.position)) == Game.map.region_of(cell())

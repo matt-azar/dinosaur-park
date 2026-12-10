@@ -665,12 +665,17 @@ func _think(tdt: float) -> void:
 	if state != S.FLEE and state != S.RIDE and not hidden and not follower:
 		var threat := _nearest_loose_carnivore(28.0)
 		if threat != null or (Game.titan != null and Game.titan.scares(position)):
-			fear = 1.0
+			# Beside a security guard they keep their heads (Guard).
+			var guarded := Game.staff != null and Game.staff.guard_near(position, Guard.CALM)
+			fear = Guard.FEAR if guarded else 1.0
 			thoughts["escape"] = true
+			if guarded:
+				thoughts["guard_help"] = true
+				Game.staff.note_calmed(position)
 			# A bad fright can bring on a collapse a few seconds later.
 			if not _fright_rolled:
 				_fright_rolled = true
-				if randf() < Medical.FRIGHT_CHANCE:
+				if not guarded and randf() < Medical.FRIGHT_CHANCE:
 					_fright_t = randf_range(3.0, 10.0)
 			_leave_queue()
 			state = S.FLEE
@@ -768,6 +773,9 @@ func _think(tdt: float) -> void:
 		if _wild_t <= 0.0 and Game.livestock != null:
 			_wild_t = 2.0
 			notice_wild(Game.livestock.wild_near(position, Game.WILD_NEAR))
+			# A security guard on his round nearby (Guard.SEEN).
+			if not thoughts.has("saw_guard") and Game.staff != null and Game.staff.guard_near(position, Guard.SEEN):
+				thoughts["saw_guard"] = true
 		# Scenery: long grass by the path; a garden nobody tends.
 		if not hidden and state != S.RIDE and Game.staff != null:
 			var grounds := Game.staff.grounds
@@ -878,7 +886,7 @@ func _update_happiness() -> void:
 	if thoughts.has("sent_home"):
 		value -= Game.CLOSED_PENALTY
 	parts["Value"] = value
-	parts["Safety"] = -fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0) \
+	parts["Safety"] = (Game.GUARD_HAPPINESS if thoughts.has("saw_guard") else 0.0) - fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0) \
 		- (Game.NO_HELP_PENALTY if _no_help else 0.0) - (Game.NO_MEDIC_PENALTY if _saw_no_help else 0.0)
 	parts["Weather"] = -Game.STORM_PENALTY * minf(1.0, _soaked / 15.0)
 	var crowd := -clampf((Game.crowding - Game.CROWD_START) * 0.06, 0.0, Game.CROWD_PENALTY)

@@ -92,7 +92,9 @@ func _process(delta: float) -> void:
 			continue
 		if bool(c["reached"]):
 			continue
-		c["left"] = float(c["left"]) - dt
+		# A security guard's first aid buys time until the medics come.
+		var aid := Guard.AID_SLOW if Game.staff != null and Game.staff.guard_near((c["guest"] as Visitor).position, Guard.AID_REACH) else 1.0
+		c["left"] = float(c["left"]) - dt * aid
 		if float(c["left"]) <= 0.0:
 			_fail(c)
 			continue

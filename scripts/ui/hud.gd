@@ -504,7 +504,7 @@ func _make_categories() -> Array:
 				roads_b.append(entry)
 			"feeder", "lab", "hatchery", "hq", "rd":
 				ops_b.append(entry)
-			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "clinic", "helipad":
+			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "security", "clinic", "helipad":
 				staff_b.append(entry)
 	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps, two tiles wide. Start beside a Safari Tour Station. A loop works best. It may cross fences (a gate is added). Drag it straight across water and it builds a timber bridge."])
 	return [
@@ -1259,6 +1259,8 @@ func _update_info() -> void:
 			_text(body, "Grass blocks mowed: %d, gardens tended: %d" % [(w as Gardener).mowed, (w as Gardener).tended])
 		elif w is Surveyor:
 			_text(body, "Guests asked about their visit: %d" % (w as Surveyor).surveyed)
+		elif w is Guard:
+			_text(body, "Guests kept calm in a scare: %d, given first aid: %d" % [(w as Guard).calmed, (w as Guard).aided])
 	elif obj is Vehicle:
 		var j := obj as Vehicle
 		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep", "bus": "Park bus"}.get(j.kind, "Vehicle")
@@ -1706,6 +1708,12 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				if s.home == b:
 					_text(body, "  %s: %s (%d guests asked)" % [s.display_name, s.status, s.surveyed], DIM)
 			_button(body, "Read the report", func() -> void: open_window("feedback"), "Open the Feedback window.")
+		"security":
+			for g in Game.staff.guards:
+				if g.home == b:
+					_text(body, "  %s: %s" % [g.display_name, g.status], DIM)
+			if Game.staff.capacity("security") > 0 and Game.staff.employed("security") == 0:
+				_text(body, "No guards are employed. Hire them in the Staff window.", WARN)
 		"hq":
 			var m := Game.manager
 			_text(body, "Park manager: %s" % m.ensure_name(), GOOD)
