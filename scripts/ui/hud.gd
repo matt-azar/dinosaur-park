@@ -758,7 +758,7 @@ func _build_corner_tools(root: Control) -> void:
 	_button(grid, "Turn left", func() -> void: rig.rotate_by(PI / 4.0), "Q")
 	_button(grid, "Turn right", func() -> void: rig.rotate_by(-PI / 4.0), "E")
 	_button(grid, "Tilt up", func() -> void: rig.tilt_by(deg_to_rad(12.0)), "Z: look down more steeply")
-	_button(grid, "Tilt down", func() -> void: rig.tilt_by(deg_to_rad(-12.0)), "C: look out towards the horizon")
+	_button(grid, "Tilt down", func() -> void: rig.tilt_by(deg_to_rad(-12.0)), "C: look out toward the horizon")
 	_button(grid, "Zoom in", func() -> void: rig.zoom_by(0.75), "Mouse wheel")
 	_button(grid, "Zoom out", func() -> void: rig.zoom_by(1.33), "Mouse wheel")
 	_button(grid, "Top view", func() -> void: rig.toggle_top_down(), "V")
@@ -1509,7 +1509,7 @@ func _fill_visitor(body: VBoxContainer, v: Visitor) -> void:
 	_text(body, "Cash left $%d of $%d brought" % [v.cash, v.budget], DIM)
 	var fav := v.favourite_species()
 	if fav != "":
-		_text(body, "Favourite dinosaur: %s" % Game.SPECIES[fav]["name"])
+		_text(body, "Favorite dinosaur: %s" % Game.SPECIES[fav]["name"])
 	var seen: Array[String] = []
 	for sp in v.species_seen():
 		seen.append(String(Game.SPECIES[sp]["name"]))
@@ -1640,7 +1640,7 @@ func _fence_exhibit(body: VBoxContainer, r: int) -> void:
 		return
 	var b := _button(body, "Upgrade to high-security: %d sections, $%s" % [todo.size(), thousands(int(s["cost"]))],
 		func() -> void: FencePart.upgrade(todo); _update_info(),
-		"Rebuild this exhibit's ordinary fence sections as high-security fence ($%d a section). Sections already high-security, including any it shares with a neighbouring exhibit, cost nothing." % BuildTool.upgrade_cost())
+		"Rebuild this exhibit's ordinary fence sections as high-security fence ($%d a section). Sections already high-security, including any it shares with a neighboring exhibit, cost nothing." % BuildTool.upgrade_cost())
 	b.disabled = int(s["cost"]) > Game.money
 
 

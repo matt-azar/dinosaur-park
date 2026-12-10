@@ -262,7 +262,7 @@ func _finish_case() -> void:
 		1:
 			# The one behind follows, then stops behind the other where it parked.
 			ok = ok and float(_notes["near"]) > 4.4
-			extra = "never closer than %.1f m centre to centre" % float(_notes["near"])
+			extra = "never closer than %.1f m center to center" % float(_notes["near"])
 		2:
 			ok = ok and bool(_notes["stopped"]) and float(_notes["gap"]) > 2.3
 			extra = "stopped %s, nearest %.1f m from the guest" % [_notes["stopped"], _notes["gap"]]

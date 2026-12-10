@@ -487,13 +487,13 @@ const PALEO := {
 	"embryo_allosaurus": {"name": "Large Theropod Embryology", "species": "allosaurus", "cost": 17000, "days": 2.5, "needs": ["embryo_stegosaurus"],
 		"desc": "The first big hunter: a viable Allosaurus embryo."},
 	"survey_cypressbend": {"name": "Survey Cypress Bend", "site": "cypressbend", "cost": 6000, "days": 1.0, "needs": ["survey_saltmarsh"],
-		"desc": "An old river mouth full of armour and teeth: the giant alligator Deinosuchus and Ankylosaurus."},
+		"desc": "An old river mouth full of armor and teeth: the giant alligator Deinosuchus and Ankylosaurus."},
 	"embryo_ankylosaurus": {"name": "Ankylosaur Embryology", "species": "ankylosaurus", "cost": 12000, "days": 1.8, "needs": ["embryo_allosaurus"],
-		"desc": "Armour that grows with the animal: a viable Ankylosaurus embryo."},
+		"desc": "Armor that grows with the animal: a viable Ankylosaurus embryo."},
 	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 13000, "days": 2.0, "needs": ["embryo_ankylosaurus"],
 		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
 	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 2.6, "needs": ["embryo_deinosuchus"],
-		"desc": "An egg for an animal that grows to fifty tonnes: a viable Brachiosaurus embryo."},
+		"desc": "An egg for an animal that grows to fifty tons: a viable Brachiosaurus embryo."},
 	"survey_amberdelta": {"name": "Survey Amber Delta", "site": "amberdelta", "cost": 25000, "days": 2.6, "needs": ["survey_saltmarsh", "survey_redmesa"],
 		"desc": "An old river delta far inland: Spinosaurus."},
 	"survey_coldwater": {"name": "Survey Coldwater Coulee", "site": "coldwater", "cost": 28000, "days": 2.6, "needs": ["survey_amberdelta"],
@@ -551,7 +551,7 @@ const TECH := {
 		"desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Also Security Posts, whose guards protect guests when a dinosaur gets out."},
 	"transit": {"name": "Transit", "cost": 10000, "days": 0.5, "needs": ["engineering"],
 		"unlocks": ["bus_depot", "bus_stop"],
-		"desc": "A park bus. Guests walk only a few hundred metres a day, so a big park needs one to reach its far side."},
+		"desc": "A park bus. Guests walk only a few hundred meters a day, so a big park needs one to reach its far side."},
 	"immersion": {"name": "Immersion", "cost": 15000, "days": 0.6, "needs": ["exhibits", "security"],
 		"unlocks": ["viewing_dome", "dome_entrance"],
 		"desc": "A glass viewing dome inside an enclosure, reached by tunnel: the most thrilling way to see the animals."},
@@ -1325,7 +1325,7 @@ func rating_advice() -> Array:
 			if int(pct.call(pair[0])) >= 5:
 				far.append("%s (%d%%)" % [pair[1], pct.call(pair[0])])
 		if not far.is_empty():
-			out.append([lost if wants.is_empty() else lost * 0.5, "Amenities: these were too far for guests who needed them: %s. A guest covers only a few hundred metres a day. Put food, drink, seats and a restroom every 60-80 m of path." % ", ".join(far)])
+			out.append([lost if wants.is_empty() else lost * 0.5, "Amenities: these were too far for guests who needed them: %s. A guest covers only a few hundred meters a day. Put food, drink, seats and a restroom every 60-80 m of path." % ", ".join(far)])
 			lost *= 0.5
 			if wants.is_empty():
 				lost = 0.0

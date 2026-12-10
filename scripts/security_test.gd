@@ -216,7 +216,7 @@ func _process(_delta: float) -> void:
 				_check(not sec.covered(shop) and sec.exposed() != null and sec.exposed().type == "fossil_museum", "with the post empty nothing is covered, a museum worst")
 				_check(sec.theft(shop) and Game.money == m0 - 1000, "thieves take $1,000 of souvenirs")
 				_check(sec.theft(museum) and Game.money == m0 - 6000 and sec.thefts == 2, "and a $5,000 exhibit from the museum")
-				_check(String(Game.notices[Game.notices.size() - 1]["text"]).contains("stolen") and not bool(Game.notices[Game.notices.size() - 1]["minor"]), "the player is told afterwards")
+				_check(String(Game.notices[Game.notices.size() - 1]["text"]).contains("stolen") and not bool(Game.notices[Game.notices.size() - 1]["minor"]), "the player is told afterward")
 				var cover_advice := false
 				for it in Game.manager.survey():
 					if String(it["id"]).begins_with("security:cover"):

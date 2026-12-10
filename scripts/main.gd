@@ -557,7 +557,7 @@ func _overpass_test(notes: Array[String]) -> bool:
 		model.free()
 	var edge := map.ground_y(x + 0.0, (spot.y - 1) * Game.CELL + 0.2) - terrain.height_at(x, (spot.y - 1) * Game.CELL + 0.2)
 	ok = ok and edge - 0.3 > tall
-	notes.append("footbridge over a road %d cells, guest route %d, %.1f m over the road (%.1f at the kerb, tallest vehicle %.1f), worst step %.2f m" % [cells.size(), route.size(), room, edge, tall, worst])
+	notes.append("footbridge over a road %d cells, guest route %d, %.1f m over the road (%.1f at the curb, tallest vehicle %.1f), worst step %.2f m" % [cells.size(), route.size(), room, edge, tall, worst])
 	# Bulldozing beside the footbridge cuts the road clean across and leaves the bridge.
 	map.remove_road(spot + Vector2i(3, 1))
 	var cut := true
@@ -1135,7 +1135,7 @@ func _interior_test() -> void:
 				break
 			covered[Vector2i(floori(pl.position.x - room.position.x), floori(pl.position.z - room.position.z))] = true
 		if covered.size() < 6:
-			bad.append("%s: could hardly move (%d square metres)" % [t, covered.size()])
+			bad.append("%s: could hardly move (%d square meters)" % [t, covered.size()])
 		# The camera stays indoors.
 		var head := pl.position + Vector3(0, 1.5, 0)
 		for k in 8:
@@ -1758,7 +1758,7 @@ func _clean_test() -> void:
 		var done: bool = float(s["clean_at"]) >= 0.0 and float(s["t"]) > float(s["clean_at"]) + 60.0
 		if done or float(s["t"]) > 900.0:
 			var ok: bool = int(s["put"]) > 4 and left == 0 and st.litter_pressure <= 0.0 and not st.cleaners.is_empty() and (int(s["away"]) > 0 or Game.visitors.is_empty())
-			print("CLEANTEST %s (%d scraps put down, %d tiles still showing litter, clean after %.0f s with %d cleaners, %d guests; cleaner-frames out on a round afterwards %d)" % [
+			print("CLEANTEST %s (%d scraps put down, %d tiles still showing litter, clean after %.0f s with %d cleaners, %d guests; cleaner-frames out on a round afterward %d)" % [
 				"PASS" if ok else "FAIL", int(s["put"]), left, float(s["clean_at"]), st.cleaners.size(), Game.visitors.size(), int(s["away"])])
 			Game.test_state = {}
 			get_tree().quit()

@@ -1453,7 +1453,7 @@ func speech_test() -> String:
 	var voices_busy := speaking()
 	# 5. The manager: each headline once, a repeat is not spoken again, the
 	# toggle silences him. Every kind of advice has a headline.
-	var advice := [["loose:3", "Tranquilise Rex"], ["sick:2", "Treat Rex"], ["weakfence:1", "Upgrade the fence"], ["repair", "Repair the fences"],
+	var advice := [["loose:3", "Tranquilize Rex"], ["sick:2", "Treat Rex"], ["weakfence:1", "Upgrade the fence"], ["repair", "Repair the fences"],
 		["contract", "Fix the broken-down buildings"], ["water:1", "Dig a pond"], ["food:1", "Build a feeder"], ["comfort:1", "Rex is unhappy"],
 		["debt", "Get out of debt"], ["loss", "The park is losing money"], ["price:burger_stand", "Lower the Burger Stand price"],
 		["fee", "Lower the ticket price to $40"], ["fee", "Raise the ticket price to $60"], ["staff:cleaning", "Hire cleaners"],

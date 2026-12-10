@@ -514,7 +514,7 @@ func _build_audio_tab(col: VBoxContainer) -> void:
 	_slider(col, "Voices (guests, staff, the manager)", "vol_speech", "Speech")
 	_option(col, "Advisers speak their advice", ["Off", "On"], 1 if Settings.manager_voice else 0, func(i: int) -> void: Settings.set_value("manager_voice", i == 1))
 	_option(col, "Guests remark as you walk past", ["Off", "On"], 1 if Settings.guest_remarks else 0, func(i: int) -> void: Settings.set_value("guest_remarks", i == 1))
-	_heading(col, "Every sound is synthesised for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (Tab) brings the ambience closer.")
+	_heading(col, "Every sound is synthesized for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (Tab) brings the ambience closer.")
 
 
 ## A 0-100% slider for a volume setting; letting go plays a sample on `bus`.

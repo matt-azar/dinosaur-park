@@ -1353,7 +1353,7 @@ func _room_rd() -> void:
 	_shelf(Vector3(-hw + 0.22, 0, 0.6), PI * 0.5, 2.2, 2.0, [Color(0.3, 0.36, 0.5), Color(0.6, 0.6, 0.58), Color(0.74, 0.48, 0.16)], STEEL)
 	_crate(Vector3(-hw + 0.5, 0, 2.4), 0.7)
 	_add_staff(Vector3(-1.8, 0, -hd + 1.9), PI)
-	_add_staff(Vector3(2.0, 0, 0.8), PI, 1, -2, "Draughtsman" if cast(building, 1).male else "Draughtswoman")
+	_add_staff(Vector3(2.0, 0, 0.8), PI, 1, -2, "Draftsman" if cast(building, 1).male else "Draftswoman")
 	_window(Vector3(2.6, 2.0, hd), Vector3.FORWARD, 1.8, 1.1)
 	_window(Vector3(-2.6, 2.0, hd), Vector3.FORWARD, 1.8, 1.1)
 

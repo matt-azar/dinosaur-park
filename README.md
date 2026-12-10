@@ -98,7 +98,7 @@ godot --headless --path . --fixed-fps 60 -- --demo --speed=4 --simtest=20000
 
 ## Credits
 
-- **Dinosaur models.** Rigged and animated adaptations of generated meshes, most of them guided by Creative Commons artwork from Wikimedia Commons. The artists and licences are in `assets/models/CREDITS.md`.
+- **Dinosaur models.** Rigged and animated adaptations of generated meshes, most of them guided by Creative Commons artwork from Wikimedia Commons. The artists and licenses are in `assets/models/CREDITS.md`.
 - **Voices.** Generated with Kokoro-82M (Apache 2.0), whose training data includes Koniwa (CC BY 3.0) and SIWIS (CC BY 4.0). The clips are made once by `tools/speech/` and shipped as sound files; the game does not generate speech while it runs. See `tools/speech/README.md`.
 - **Dave's question model.** A small classifier trained by `tools/dave/`, with word vectors distilled from mxbai-embed-large-v1 (Apache 2.0). No language model runs in the game. See `assets/dave/CREDITS.md`.
-- **Sounds.** Synthesised by `tools/sound/`; nothing is recorded or downloaded.
+- **Sounds.** Synthesized by `tools/sound/`; nothing is recorded or downloaded.

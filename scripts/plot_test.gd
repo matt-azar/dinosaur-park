@@ -372,7 +372,7 @@ func _finale() -> void:
 	_check("his going does not end the story", plot.over() and Plot.holds("beaten") and plot.quests.get("chase", "") == "done" and Game.money == money and plot.journal[-1]["title"] in ["Into the trees", "The search"])
 	_check("the nights go on after he has gone", plot.night_chance() == 0.0)
 	_check("Rupert has nothing to say about it", StaffStory.greeting("rupert") == "g3")
-	_check("he comes again afterwards", not titan.can_come())
+	_check("he comes again afterward", not titan.can_come())
 	# The other ending: he walks away on the third day.
 	var other := Plot.new()
 	other.stage = 4

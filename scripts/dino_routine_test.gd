@@ -126,7 +126,7 @@ func _check_interruptions() -> void:
 	a.state = Dinosaur.State.EAT
 	b.state = Dinosaur.State.DOZE
 	a._decide()
-	_check(a.state == Dinosaur.State.FLEE and b.state == Dinosaur.State.FLEE, "a feeding animal alarms a dozing neighbour")
+	_check(a.state == Dinosaur.State.FLEE and b.state == Dinosaur.State.FLEE, "a feeding animal alarms a dozing neighbor")
 	hunter.state = Dinosaur.State.IDLE
 
 	_stand(a, c)
@@ -458,7 +458,7 @@ func _check_herds(feeder: Building) -> void:
 	for g in goats:
 		for o in goats:
 			after = maxf(after, g.position.distance_to(o.position))
-	_check(after < 30.0, "and they are together again afterwards (%.0f m across)" % after)
+	_check(after < 30.0, "and they are together again afterward (%.0f m across)" % after)
 	# Too new to the park, then old enough: young are born.
 	var before := stock.count("goat")
 	for g in goats:
@@ -594,7 +594,7 @@ func _check_herds(feeder: Building) -> void:
 	var left := {}
 	for a in crowd:
 		left[a.band] = true
-	_check(left.size() == 2 and gap > float(Stock.KINDS["goat"]["spread"]) * 1.5, "the two graze apart afterwards (%.0f m between them)" % gap)
+	_check(left.size() == 2 and gap > float(Stock.KINDS["goat"]["spread"]) * 1.5, "the two graze apart afterward (%.0f m between them)" % gap)
 	# Too few to breed: they join a neighbour with room.
 	var lone := stock.release(feeder, stock.animals[0].cell(), "goat")
 	lone.band = 9999

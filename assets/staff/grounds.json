@@ -22,7 +22,7 @@
   {"ask": "Is the crew a happy one?", "say": "Happiest in the park, and I will sing that to anyone. Clean work, fresh air, and by closing time you can see what you did."}],
  "last": {"ask": "Do the animals really answer you?", "say": "Come by the Brachiosaurus fence at first light, boss. I hold one long low note, and the old female answers, right down in your ribs. Twelve years on stage, and that is the only duet I ever cared about."},
  "again": "Oh, hi again, boss! Sorry, I was in the middle of a chorus. You caught me last time too.",
- "told": "She answered again this morning, boss. Lower than ever. I think she has been practising.",
+ "told": "She answered again this morning, boss. Lower than ever. I think she has been practicing.",
  "journal": "Dolores sang on cruise ships until they said her voice was too low. Her crew sweeps the main path in exactly four songs. At first light she holds one long low note at the Brachiosaurus fence, and the old female answers. I went to hear it. You feel it in your ribs."},
 
 {"id": "kazimir", "role": "store", "name": "Kazimir", "sex": "m", "voice": "am_onyx", "mix": "am_fenrir:0.4", "speed": 0.95,
@@ -43,7 +43,7 @@
  "topics": [
   {"ask": "Have you been cleaning long?", "say": "I cleaned a cathedral for thirty-five years. Two acres of stone floor and a great many pigeons. A footpath holds no terrors for me.",
    "then": [{"ask": "A cathedral to a dinosaur park?", "say": "It is the same work, boss. A big quiet place where people come and look up with their mouths open. I only swapped the pigeons for something larger."}]},
-  {"ask": "What is your secret?", "say": "Vinegar and patience. And you must start at the far end and work towards the door. Most people start at the door. That is why most people are not supervisors.",
+  {"ask": "What is your secret?", "say": "Vinegar and patience. And you must start at the far end and work toward the door. Most people start at the door. That is why most people are not supervisors.",
    "then": [{"ask": "Does the crew listen to you?", "say": "They do now. I gave the young ones one day to try it their way. They were back at dusk, sunburnt and sorry, asking about the vinegar."}]},
   {"ask": "Do you get out to see the animals?", "say": "Every morning before the gates open. I walk the paths while they are still wet from the hose. That is when the park belongs to the cleaners."}],
  "last": {"ask": "What do you see on those mornings?", "say": "Last week, boss, the Triceratops herd lay down in the dawn light, all facing east, as still as stone. Thirty-five years in a cathedral, and that was the nearest I have come to a service since."},
@@ -59,17 +59,17 @@
   {"ask": "Should you not be in the workshop?", "say": "I applied, twice. Fenwick says I have too many ideas and not enough brakes. He is probably right. So I invent with brooms.",
    "then": [{"ask": "Do you mind that?", "say": "Not a bit. A workshop makes one clever thing a year. I make a small one every week, and by Monday somebody is using it. That is engineering as well."}]},
   {"ask": "Where do the ideas come from?", "say": "From being lazy, boss. Every good tool was made by somebody who did not want to bend down twice."}],
- "last": {"ask": "What is the big idea, then?", "say": "A cart that follows the cleaner like a dog. I have got it to follow me nearly ten metres. Then it follows the nearest Stegosaurus instead. I think it is the tail. Give me one more winter."},
+ "last": {"ask": "What is the big idea, then?", "say": "A cart that follows the cleaner like a dog. I have got it to follow me nearly ten meters. Then it follows the nearest Stegosaurus instead. I think it is the tail. Give me one more winter."},
  "again": "Boss! Back again. Good. I have invented something else since last time. Be impressed.",
- "told": "Eleven metres, boss! Then it went after the Stegosaurus again. But eleven. One more winter.",
- "journal": "Leopold applied to the workshop twice. Fenwick says he has too many ideas and not enough brakes. So he invents with brooms. His latest is a cart that follows its cleaner like a dog, for nearly ten metres. Then it follows the nearest Stegosaurus."},
+ "told": "Eleven meters, boss! Then it went after the Stegosaurus again. But eleven. One more winter.",
+ "journal": "Leopold applied to the workshop twice. Fenwick says he has too many ideas and not enough brakes. So he invents with brooms. His latest is a cart that follows its cleaner like a dog, for nearly ten meters. Then it follows the nearest Stegosaurus."},
 
 {"id": "thaddeus", "role": "shed", "name": "Thaddeus", "sex": "m", "voice": "am_fenrir", "mix": "am_santa:0.3", "speed": 0.95,
  "hello": "Boss. Thaddeus, head landscaper. Mind the seed trays. Every one of them is a week of my life.",
  "topics": [
   {"ask": "What are you growing?", "say": "Ferns and cycads. The proper old sort. Paula gave me a list of what grew when these animals were about, and I am putting the menu back the way it was.",
    "then": [{"ask": "Can the animals tell?", "say": "The Stegosaurus can. She walked straight past forty kinds of modern shrub and ate my whole first bed of horsetails. Best review I ever had."}]},
-  {"ask": "Where did you garden before?", "say": "Golf courses. Thirty years of grass cut to the width of a coin, for men who shouted at it. Here the customers weigh nine tonnes and never complain about the greens.",
+  {"ask": "Where did you garden before?", "say": "Golf courses. Thirty years of grass cut to the width of a coin, for men who shouted at it. Here the customers weigh nine tons and never complain about the greens.",
    "then": [{"ask": "Do you miss anything about golf?", "say": "The quiet at five in the morning, with the mowers out and the dew down. I still have that here. Only now something is watching me over the fence, chewing."}]},
   {"ask": "What is the hardest part?", "say": "The lawns by the paths. Guests want them short, and the herbivores want them long. I am a man caught between two sets of customers."}],
  "last": {"ask": "What would you plant, left alone?", "say": "A proper forest, boss. A whole valley of the old plants with no path through it. Nobody to look at it but the animals. I have started behind the far exhibit. Do not send the mowers that way."},
@@ -94,7 +94,7 @@
  "hello": "Hey, boss. Jericho, landscaping. Sorry about the noise. This mower has opinions.",
  "topics": [
   {"ask": "What is wrong with the mower?", "say": "Nothing. I tuned her myself. She is just the loudest mower on the island, and I am proud of that. The Allosaurus hates her. It is good for him to be scared of something.",
-   "then": [{"ask": "Is it wise to annoy an Allosaurus?", "say": "From my side of the fence, boss, extremely. The rangers say he sulks at the back for an hour afterwards. They want to hire the mower for emergencies."}]},
+   "then": [{"ask": "Is it wise to annoy an Allosaurus?", "say": "From my side of the fence, boss, extremely. The rangers say he sulks at the back for an hour afterward. They want to hire the mower for emergencies."}]},
   {"ask": "Have you always cut grass?", "say": "I was a groundsman at a football stadium. Forty thousand people every Saturday, and not one came to see my pitch. I mowed stripes into it anyway.",
    "then": [{"ask": "Do you mow stripes here?", "say": "Every lawn. Go up the viewing tower some time and look down. Straight as a ruler, all of them pointing at the best exhibit. Nobody notices that either."}]},
   {"ask": "What do you do on your day off?", "say": "Fishing, off the rocks. I have caught nothing in two years. Something out there keeps taking the bait and half the line."}],
@@ -182,15 +182,15 @@
  "journal": "Esperanza followed a husband to this island and stayed when he left. She runs a small book on which of my staff are in love. A bus driver has let her off at her own door for six months, though it is not a stop. She has bought a new frying pan. She means to ask him to supper."},
 
 {"id": "quentin", "role": "restroom", "name": "Quentin", "sex": "m", "voice": "bm_lewis", "mix": "bm_daniel:0.4", "speed": 1.0,
- "hello": "Morning, boss. Quentin, attendant. Before you ask, yes, I am the one who sings in here. The tiles are marvellous for it.",
+ "hello": "Morning, boss. Quentin, attendant. Before you ask, yes, I am the one who sings in here. The tiles are marvelous for it.",
  "topics": [
   {"ask": "What do you sing?", "say": "Opera, the big tenor parts. I have the lungs for it and the nerves of a mouse. Put me on a stage and nothing comes out. Give me a mop and eleven empty cubicles, and I am magnificent.",
-   "then": [{"ask": "Do the guests complain?", "say": "A lady came out of cubicle four last week, weeping. I began to apologise. She said, do not dare stop. I got through the whole aria and she missed her bus."}]},
+   "then": [{"ask": "Do the guests complain?", "say": "A lady came out of cubicle four last week, weeping. I began to apologize. She said, do not dare stop. I got through the whole aria and she missed her bus."}]},
   {"ask": "Did you train as a singer?", "say": "Three years at a conservatory. I was the best in my year, until the first concert. I saw the audience and could not make a sound. I took the next train home.",
    "then": [{"ask": "And then?", "say": "Then twenty years of any job with nobody watching. Night porter, lighthouse relief, and now this. Here, at least, they cannot see me."}]},
   {"ask": "Is the mop your microphone?", "say": "The mop is my leading lady, boss. She never misses a cue."}],
  "last": {"ask": "Would you ever sing in the open?", "say": "Dave has asked me to sing at the summer festival, by the fountain, at dusk. I said no four times. Then the lady from cubicle four wrote me a letter. I have said yes, boss. I may need you standing where I can see you."},
  "again": "Morning again, boss. Yes, still singing. The tiles have not let me down since you were last in.",
- "told": "I have been practising by the fountain at dusk, boss. With my eyes shut, so far. I will open them by the festival.",
+ "told": "I have been practicing by the fountain at dusk, boss. With my eyes shut, so far. I will open them by the festival.",
  "journal": "Quentin was the best tenor in his year until he saw an audience. Twenty years of jobs with nobody watching followed. He sings to the tiles, and a lady from cubicle four missed her bus to hear the end. He has agreed to sing at the summer festival. I am to stand where he can see me."}
 ]

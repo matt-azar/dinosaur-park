@@ -122,6 +122,6 @@ func measure_gait(species: String, animal: DinoModel, skeleton: Skeleton3D) -> v
 			var ok := worst <= GAIT_TOLERANCE and d_sole <= GAIT_TOLERANCE and absf(off) / hip_y <= GAIT_TOLERANCE
 			if not ok:
 				failures += 1
-			print("GAIT %-13s %-4s %-5s ankle dy %.3f dz %.3f m, hip dy %.3f m, sole %.3f rad, reach L %+.2f..%+.2f R %+.2f..%+.2f m, lowest L %.3f R %.3f (stands at %.3f), pivot off centre %+.3f m: worst %.1f%% of hip height %s" % [
+			print("GAIT %-13s %-4s %-5s ankle dy %.3f dz %.3f m, hip dy %.3f m, sole %.3f rad, reach L %+.2f..%+.2f R %+.2f..%+.2f m, lowest L %.3f R %.3f (stands at %.3f), pivot off center %+.3f m: worst %.1f%% of hip height %s" % [
 				species, "walk" if speed < 1.5 else "run", pair + "legs" if pair != "" else "legs", d_ankle.x, d_ankle.y, d_hip, d_sole,
 				reach[0], reach[1], reach[2], reach[3], low[0], low[1], skeleton.get_bone_global_rest(skeleton.find_bone("foot_" + pair + "L")).origin.y, off, 100.0 * maxf(worst, absf(off) / hip_y), "ok" if ok else "UNEVEN"])

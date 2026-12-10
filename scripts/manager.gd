@@ -336,7 +336,7 @@ func _safety(out: Array[Dictionary]) -> void:
 				continue
 			var what := "%s is loose among the guests%s." % [d.display_name, " and it is a carnivore" if d.is_carnivore() else ""]
 			if rangers > 0:
-				_add(out, "loose:%d" % d.number, "dino", 3, 10.0 if d.is_carnivore() else 8.0, "Tranquilise %s" % d.display_name,
+				_add(out, "loose:%d" % d.number, "dino", 3, 10.0 if d.is_carnivore() else 8.0, "Tranquilize %s" % d.display_name,
 					what + " Send a ranger to dart it now, ahead of other jobs. It can then be moved home.",
 					{"do": "tranq", "dino": d.number, "label": "Send a ranger"}, _show(d.cell()))
 			elif st.capacity("ranger") == 0:
@@ -551,7 +551,7 @@ func _losing(out: Array[Dictionary]) -> void:
 		var why := ""
 		var show := _show(b.origin, [], "finances", "takings")
 		if refused > maxf(2.0, sold * 0.4):
-			why = "The price is the trouble: about %d guests a day came and were turned away by $%d, against %d who bought. %s" % [roundi(refused), b.price, roundi(sold), ("Lower it towards $%d." % b.fair_price()) if b.price > b.fair_price() else "Even the fair price is too much for the guests who pass it: try it lower, or move it."]
+			why = "The price is the trouble: about %d guests a day came and were turned away by $%d, against %d who bought. %s" % [roundi(refused), b.price, roundi(sold), ("Lower it toward $%d." % b.fair_price()) if b.price > b.fair_price() else "Even the fair price is too much for the guests who pass it: try it lower, or move it."]
 		elif b.broken:
 			why = "It is broken down: get it fixed."
 		else:
@@ -824,7 +824,7 @@ func _amenities(out: Array[Dictionary], said: Dictionary) -> void:
 		var where := ("the nearest is %s away as the crow flies, further along the paths" % Units.dist(dist[best])) if dist[best] < 9000.0 else "there are none"
 		_add(out, "amenity:" + need, "build", 2 if far + none >= 0.15 else 1, (far + none) * 10.0 + guests * 0.1,
 			"Build %s here" % _a(bname),
-			"%s%d guests on these paths are in need of %s right now and %s. A guest with needs to see to covers only a few hundred metres in a day: put %s every 60-80 m along the busy paths." % [
+			"%s%d guests on these paths are in need of %s right now and %s. A guest with needs to see to covers only a few hundred meters in a day: put %s every 60-80 m along the busy paths." % [
 				said_text, guests, info["what"], where, info["what"]],
 			{}, _show(cell, _tool(type), "", "needs"))
 
@@ -932,7 +932,7 @@ func _buses(out: Array[Dictionary], said: Dictionary) -> void:
 			far = maxf(far, float(said.get(k, 0.0)))
 		if far >= 0.15:
 			_add(out, "build:bus", "build", 1, far * 5.0, "Run a park bus",
-				"Guests on foot cover only a few hundred metres a day, and %d%% are missing out because things are too far. A Bus Depot and two or more Bus Stops (each by a path and a road) take them across the park." % _pct(far),
+				"Guests on foot cover only a few hundred meters a day, and %d%% are missing out because things are too far. A Bus Depot and two or more Bus Stops (each by a path and a road) take them across the park." % _pct(far),
 				{}, _show(ParkMap.NO_CELL, _tool("bus_depot")))
 
 
@@ -1012,7 +1012,7 @@ func _research_advice(out: Array[Dictionary], said: Dictionary, lost: Dictionary
 					for k: String in ["far_food", "far_drink", "far_restroom", "far_seat", "few_dinos"]:
 						far = maxf(far, float(said.get(k, 0.0)))
 					s = 1.5 + far * 4.0
-					why = "Guests walk only a few hundred metres a day, so a park this big needs a bus to get them to its far side."
+					why = "Guests walk only a few hundred meters a day, so a park this big needs a bus to get them to its far side."
 			"hospitality":
 				if guests >= 120:
 					s = 1.2

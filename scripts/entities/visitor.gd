@@ -2023,7 +2023,7 @@ func resort_plan(b: Building) -> Dictionary:
 	n += novelty
 	if origin == "Tourist":
 		n += 1
-		reasons.append("+1 tourist: travelled a long way")
+		reasons.append("+1 tourist: traveled a long way")
 	var penalty := maxi(0, roundi((r - 1.0) * 3.0))
 	if penalty > 0:
 		n -= penalty

@@ -1609,7 +1609,7 @@
   },
   "desk_ranger_v3": {
    "group": "staff",
-   "text": "The jeeps are fuelled and ready to go.",
+   "text": "The jeeps are fueled and ready to go.",
    "voices": [
     "m2",
     "f1"
@@ -3329,7 +3329,7 @@
   },
   "meet_owner_v3": {
    "group": "guest",
-   "text": "You built all this? I'm honoured to meet you!",
+   "text": "You built all this? I'm honored to meet you!",
    "voices": [
     "m1",
     "m2",
@@ -3881,7 +3881,7 @@
   },
   "paramedic_pad_v2": {
    "group": "staff",
-   "text": "Helicopter is fuelled and ready, boss.",
+   "text": "Helicopter is fueled and ready, boss.",
    "voices": [
     "m2",
     "f1"
@@ -6376,7 +6376,7 @@
   },
   "st_beatrix_a1": {
    "group": "c_beatrix",
-   "text": "Seed catalogues. No plot to upset anyone, and a great many lovely words. The Triceratops clutch was raised entirely on sweet peas.",
+   "text": "Seed catalogs. No plot to upset anyone, and a great many lovely words. The Triceratops clutch was raised entirely on sweet peas.",
    "voices": [
     "c_beatrix"
    ]
@@ -6649,7 +6649,7 @@
   },
   "st_cornelius_b1": {
    "group": "c_cornelius",
-   "text": "I stood at the fence and wept like a boy, boss. Fifty years I had the colour wrong. They are so much brighter than we ever painted them.",
+   "text": "I stood at the fence and wept like a boy, boss. Fifty years I had the color wrong. They are so much brighter than we ever painted them.",
    "voices": [
     "c_cornelius"
    ]
@@ -6922,7 +6922,7 @@
   },
   "st_dolores_told": {
    "group": "c_dolores",
-   "text": "She answered again this morning, boss. Lower than ever. I think she has been practising.",
+   "text": "She answered again this morning, boss. Lower than ever. I think she has been practicing.",
    "voices": [
     "c_dolores"
    ]
@@ -6971,7 +6971,7 @@
   },
   "st_elijah_c": {
    "group": "c_elijah",
-   "text": "From the road. Fine animals. Every colour but one. Have you noticed that? Not one of them is white.",
+   "text": "From the road. Fine animals. Every color but one. Have you noticed that? Not one of them is white.",
    "voices": [
     "c_elijah"
    ]
@@ -7216,7 +7216,7 @@
   },
   "st_fenwick_b1": {
    "group": "c_fenwick",
-   "text": "Eight tonnes, bored, and itchy. You would be amazed what a Triceratops can undo simply by scratching against it.",
+   "text": "Eight tons, bored, and itchy. You would be amazed what a Triceratops can undo simply by scratching against it.",
    "voices": [
     "c_fenwick"
    ]
@@ -7251,7 +7251,7 @@
   },
   "st_ferdinand_a": {
    "group": "c_ferdinand",
-   "text": "Here, since the first fence post. Before that, thirty years as a harbour constable. Smugglers, stowaways, and one very determined seal.",
+   "text": "Here, since the first fence post. Before that, thirty years as a harbor constable. Smugglers, stowaways, and one very determined seal.",
    "voices": [
     "c_ferdinand"
    ]
@@ -7419,7 +7419,7 @@
   },
   "st_genevieve_hello": {
    "group": "c_genevieve",
-   "text": "Good afternoon, boss. Genevieve. I shall seat you myself. The young ones put people in draughts.",
+   "text": "Good afternoon, boss. Genevieve. I shall seat you myself. The young ones put people in drafts.",
    "voices": [
     "c_genevieve"
    ]
@@ -7503,7 +7503,7 @@
   },
   "st_henrietta_a": {
    "group": "c_henrietta",
-   "text": "After fifty years, yes. Colour, eyes, how a person stands. I can tell you who will faint in the queue before they know it themselves.",
+   "text": "After fifty years, yes. Color, eyes, how a person stands. I can tell you who will faint in the queue before they know it themselves.",
    "voices": [
     "c_henrietta"
    ]
@@ -7573,7 +7573,7 @@
   },
   "st_hollis_a1": {
    "group": "c_hollis",
-   "text": "The herbivores. Everybody watches the teeth. Nobody watches the ten tonnes of nervous vegetarian backing up without looking.",
+   "text": "The herbivores. Everybody watches the teeth. Nobody watches the ten tons of nervous vegetarian backing up without looking.",
    "voices": [
     "c_hollis"
    ]
@@ -7636,7 +7636,7 @@
   },
   "st_horatio_a1": {
    "group": "c_horatio",
-   "text": "Empty. Birds, and wind, and me. Then one spring the barges came, and men with fences. I thought, well, Horatio, the neighbourhood is going downhill. I was wrong about that.",
+   "text": "Empty. Birds, and wind, and me. Then one spring the barges came, and men with fences. I thought, well, Horatio, the neighborhood is going downhill. I was wrong about that.",
    "voices": [
     "c_horatio"
    ]
@@ -7664,7 +7664,7 @@
   },
   "st_horatio_c": {
    "group": "c_horatio",
-   "text": "Good neighbours. Quiet, on the whole. And I was never once the biggest thing on this island anyway. The storms saw to that.",
+   "text": "Good neighbors. Quiet, on the whole. And I was never once the biggest thing on this island anyway. The storms saw to that.",
    "voices": [
     "c_horatio"
    ]
@@ -7818,7 +7818,7 @@
   },
   "st_imogen_told": {
    "group": "c_imogen",
-   "text": "Stood my ground again this week, boss. Knees and all. I thought of the gate afterwards, not before. That is new.",
+   "text": "Stood my ground again this week, boss. Knees and all. I thought of the gate afterward, not before. That is new.",
    "voices": [
     "c_imogen"
    ]
@@ -7930,7 +7930,7 @@
   },
   "st_jasper_c": {
    "group": "c_jasper",
-   "text": "Dave. I have never once got a laugh out of Dave. Odette says he laughs afterwards, in his office, with the door shut.",
+   "text": "Dave. I have never once got a laugh out of Dave. Odette says he laughs afterward, in his office, with the door shut.",
    "voices": [
     "c_jasper"
    ]
@@ -7965,7 +7965,7 @@
   },
   "st_jericho_a1": {
    "group": "c_jericho",
-   "text": "From my side of the fence, boss, extremely. The rangers say he sulks at the back for an hour afterwards. They want to hire the mower for emergencies.",
+   "text": "From my side of the fence, boss, extremely. The rangers say he sulks at the back for an hour afterward. They want to hire the mower for emergencies.",
    "voices": [
     "c_jericho"
    ]
@@ -8259,14 +8259,14 @@
   },
   "st_leopold_told": {
    "group": "c_leopold",
-   "text": "Eleven metres, boss! Then it went after the Stegosaurus again. But eleven. One more winter.",
+   "text": "Eleven meters, boss! Then it went after the Stegosaurus again. But eleven. One more winter.",
    "voices": [
     "c_leopold"
    ]
   },
   "st_leopold_z": {
    "group": "c_leopold",
-   "text": "A cart that follows the cleaner like a dog. I have got it to follow me nearly ten metres. Then it follows the nearest Stegosaurus instead. I think it is the tail. Give me one more winter.",
+   "text": "A cart that follows the cleaner like a dog. I have got it to follow me nearly ten meters. Then it follows the nearest Stegosaurus instead. I think it is the tail. Give me one more winter.",
    "voices": [
     "c_leopold"
    ]
@@ -8336,7 +8336,7 @@
   },
   "st_ludmila_a": {
    "group": "c_ludmila",
-   "text": "I was a chemist. Flavours, for a soft drink company. I know exactly how much sugar makes a person come back, to the gram. I left because I knew.",
+   "text": "I was a chemist. Flavors, for a soft drink company. I know exactly how much sugar makes a person come back, to the gram. I left because I knew.",
    "voices": [
     "c_ludmila"
    ]
@@ -8462,7 +8462,7 @@
   },
   "st_marguerite_a": {
    "group": "c_marguerite",
-   "text": "I know everything about them. I keep a card for each animal. What it eats, when it sleeps, which leg it favours. You cannot protect what you do not know.",
+   "text": "I know everything about them. I keep a card for each animal. What it eats, when it sleeps, which leg it favors. You cannot protect what you do not know.",
    "voices": [
     "c_marguerite"
    ]
@@ -8483,7 +8483,7 @@
   },
   "st_marguerite_b": {
    "group": "c_marguerite",
-   "text": "I was a veterinary nurse for racehorses. Half a tonne of nerves that would bolt at a crisp packet. You learn to move slowly and talk rubbish in a calm voice.",
+   "text": "I was a veterinary nurse for racehorses. Half a ton of nerves that would bolt at a crisp packet. You learn to move slowly and talk rubbish in a calm voice.",
    "voices": [
     "c_marguerite"
    ]
@@ -8861,7 +8861,7 @@
   },
   "st_perpetua_b": {
    "group": "c_perpetua",
-   "text": "Vinegar and patience. And you must start at the far end and work towards the door. Most people start at the door. That is why most people are not supervisors.",
+   "text": "Vinegar and patience. And you must start at the far end and work toward the door. Most people start at the door. That is why most people are not supervisors.",
    "voices": [
     "c_perpetua"
    ]
@@ -8959,7 +8959,7 @@
   },
   "st_philippa_z": {
    "group": "c_philippa",
-   "text": "Badly, boss. I practise out by the far fence at closing time. The Edmontosaurus herd sings along now. It may be the only audience I ever get, and it is the best one.",
+   "text": "Badly, boss. I practice out by the far fence at closing time. The Edmontosaurus herd sings along now. It may be the only audience I ever get, and it is the best one.",
    "voices": [
     "c_philippa"
    ]
@@ -9022,7 +9022,7 @@
   },
   "st_philomena_z": {
    "group": "c_philomena",
-   "text": "It was, boss. Forty mugs of tea, straight into the harbour. That animal turned its head in the fog and looked right at me. I thought, well, Philomena, you have been noticed. I have never dropped a thing since.",
+   "text": "It was, boss. Forty mugs of tea, straight into the harbor. That animal turned its head in the fog and looked right at me. I thought, well, Philomena, you have been noticed. I have never dropped a thing since.",
    "voices": [
     "c_philomena"
    ]
@@ -9099,7 +9099,7 @@
   },
   "st_quentin_a1": {
    "group": "c_quentin",
-   "text": "A lady came out of cubicle four last week, weeping. I began to apologise. She said, do not dare stop. I got through the whole aria and she missed her bus.",
+   "text": "A lady came out of cubicle four last week, weeping. I began to apologize. She said, do not dare stop. I got through the whole aria and she missed her bus.",
    "voices": [
     "c_quentin"
    ]
@@ -9134,14 +9134,14 @@
   },
   "st_quentin_hello": {
    "group": "c_quentin",
-   "text": "Morning, boss. Quentin, attendant. Before you ask, yes, I am the one who sings in here. The tiles are marvellous for it.",
+   "text": "Morning, boss. Quentin, attendant. Before you ask, yes, I am the one who sings in here. The tiles are marvelous for it.",
    "voices": [
     "c_quentin"
    ]
   },
   "st_quentin_told": {
    "group": "c_quentin",
-   "text": "I have been practising by the fountain at dusk, boss. With my eyes shut, so far. I will open them by the festival.",
+   "text": "I have been practicing by the fountain at dusk, boss. With my eyes shut, so far. I will open them by the festival.",
    "voices": [
     "c_quentin"
    ]
@@ -9309,7 +9309,7 @@
   },
   "st_rosalind_b1": {
    "group": "c_rosalind",
-   "text": "Twice. Both times on engines I built, and both times he thanked the tyres. I let him. That is fathers for you.",
+   "text": "Twice. Both times on engines I built, and both times he thanked the tires. I let him. That is fathers for you.",
    "voices": [
     "c_rosalind"
    ]
@@ -9477,7 +9477,7 @@
   },
   "st_seraphina_b": {
    "group": "c_seraphina",
-   "text": "Since I could carry a plate. But it is only for now. I am studying at night. Animal behaviour, by post. The rangers let me sit in on their rounds.",
+   "text": "Since I could carry a plate. But it is only for now. I am studying at night. Animal behavior, by post. The rangers let me sit in on their rounds.",
    "voices": [
     "c_seraphina"
    ]
@@ -9757,7 +9757,7 @@
   },
   "st_tallulah_b": {
    "group": "c_tallulah",
-   "text": "The blue one. Nobody knows what flavour it is, and I have read the label. Children drink it and their tongues go blue, and then everybody wants a blue tongue.",
+   "text": "The blue one. Nobody knows what flavor it is, and I have read the label. Children drink it and their tongues go blue, and then everybody wants a blue tongue.",
    "voices": [
     "c_tallulah"
    ]
@@ -9883,7 +9883,7 @@
   },
   "st_thaddeus_b": {
    "group": "c_thaddeus",
-   "text": "Golf courses. Thirty years of grass cut to the width of a coin, for men who shouted at it. Here the customers weigh nine tonnes and never complain about the greens.",
+   "text": "Golf courses. Thirty years of grass cut to the width of a coin, for men who shouted at it. Here the customers weigh nine tons and never complain about the greens.",
    "voices": [
     "c_thaddeus"
    ]
@@ -9960,7 +9960,7 @@
   },
   "st_tobias_c": {
    "group": "c_tobias",
-   "text": "Every lunch break. I eat my sandwich at the nearest fence. The animals have started to recognise the sandwich.",
+   "text": "Every lunch break. I eat my sandwich at the nearest fence. The animals have started to recognize the sandwich.",
    "voices": [
     "c_tobias"
    ]
