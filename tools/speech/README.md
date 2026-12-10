@@ -107,6 +107,18 @@ without loading the speech model.
 Kokoro is weaker on very short lines (its voice notes say under 10 to 20
 phonemes): keep lines to a full short sentence.
 
+## Staff characters
+
+The people with a story who work inside the buildings are not in
+`lines.json`: `build.py` reads `assets/staff/*.json` (the same files the game
+reads, see `scripts/staff_story.gd`) and gives each character a voice and
+group of its own, `c_<id>`, and one line per node of its dialog tree,
+`st_<id>_<node>`. A character names a Kokoro voice (`voice`), may blend a
+second into it (`"mix": "af_heart:0.4"` is 60% of the first and 40% of the
+second style) and has its own `speed`. British voices (`b...`) are spoken as
+en-gb. Changing a line's text or the voice rebuilds only that character's
+clips. These lines are several sentences long: about 8 clips a minute.
+
 ## Adding a line
 
 Another wording of an existing line needs no code: add it as `<id>_v2`,

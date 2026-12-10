@@ -23,7 +23,7 @@ const LEGEND := {
 	"needs": "Where a guest's need went unmet in the last day: orange food, blue drink, purple restroom, white a seat. Squares: what serves them.",
 	"viewing": "Path near an animal: green a clear view, red hidden by trees or ground.",
 	"takings": "Income yesterday and today: the bigger the disc, the more. A red ring took nothing.",
-	"staff": "Reach of First Aid Clinics (white: their paramedic) and Landscaping Sheds (green).",
+	"staff": "Reach of First Aid Clinics (white: their paramedic) Landscaping Sheds (green) and Security Posts (blue).",
 }
 const NEED_COLORS := {"food": Color(1.0, 0.6, 0.15), "drink": Color(0.35, 0.7, 1.0), "restroom": Color(0.8, 0.45, 1.0), "seat": Color(1, 1, 1)}
 const NEED_SERVES := {"hunger": "food", "meal": "food", "thirst": "drink", "bladder": "restroom", "rest": "seat"}
@@ -203,7 +203,7 @@ func _paint_rows(z0: int, z1: int) -> void:
 					r = 0.8
 					g = 0.75
 					b = 0.55
-				elif map.tree[i] == 1:
+				elif map.tree[i] != 0:
 					r = 0.13
 					g = 0.3
 					b = 0.14
@@ -231,6 +231,8 @@ static func staff_reach(b: Building) -> Array:
 			return [Medical.CLINIC_REACH, Color(1, 1, 1)]
 		"landscaping":
 			return [Gardener.WORK_RADIUS * Game.CELL, Color(0.45, 0.95, 0.4)]
+		"security":
+			return [Guard.WORK_RADIUS * Game.CELL, Color(0.4, 0.6, 1.0)]
 	return []
 
 

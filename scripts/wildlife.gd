@@ -32,20 +32,25 @@ extends Node3D
 ## territory (carnivores), `safe` a grown one is too big for any hunter. The
 ## figures are ours, tuned with `--reserverun`.
 const ECO := {
-	"edmontosaurus": {"life": [30, 40], "grow": 5.0, "clutch": [2, 4], "breed": 5.0, "incubate": 1.5, "herd": 14, "males": 99, "spread": 7},
+	"edmontosaurus": {"life": [30, 40], "grow": 5.0, "clutch": [2, 4], "breed": 5.0, "incubate": 1.5, "herd": 14, "males": 99, "spread": 7, "browse": 0.25},
 	"deinonychus": {"life": [24, 32], "grow": 4.0, "clutch": [3, 5], "breed": 4.0, "incubate": 1.5, "herd": 6, "males": 3, "spread": 6, "range": 22},
 	"triceratops": {"life": [32, 44], "grow": 6.0, "clutch": [2, 3], "breed": 5.0, "incubate": 1.5, "herd": 8, "males": 99, "spread": 7},
-	"stegosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 99, "spread": 7},
+	"stegosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 99, "spread": 7, "browse": 0.6},
 	"allosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [2, 3], "breed": 4.5, "incubate": 2.0, "herd": 3, "males": 1, "spread": 6, "range": 28},
-	"brachiosaurus": {"life": [50, 64], "grow": 9.0, "clutch": [1, 2], "breed": 9.0, "incubate": 2.0, "herd": 6, "males": 99, "spread": 9, "safe": true},
-	"spinosaurus": {"life": [30, 40], "grow": 7.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 32},
-	"tyrannosaurus": {"life": [32, 42], "grow": 8.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 36},
+	"ankylosaurus": {"life": [32, 44], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 5, "males": 99, "spread": 7, "browse": 0.15},
+	"deinosuchus": {"life": [40, 52], "grow": 8.0, "clutch": [2, 4], "breed": 6.0, "incubate": 2.0, "herd": 3, "males": 1, "spread": 5, "range": 20},
+	"brachiosaurus": {"life": [50, 64], "grow": 9.0, "clutch": [1, 2], "breed": 9.0, "incubate": 2.0, "herd": 6, "males": 99, "spread": 9, "safe": true, "browse": 1.0},
+	"spinosaurus": {"life": [30, 40], "grow": 7.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 32, "run": 5.0},
+	"tyrannosaurus": {"life": [32, 42], "grow": 8.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 36, "run": 5.0},
 }
 ## Under this many of a species, hunters look elsewhere first.
 const RARE := 16.0
 var _pop: Dictionary = {}
 var _pop_day := -1
 const CEILING := 240          # living dinosaurs and eggs: no clutch is laid at it
+const BROWSE_KG := 350.0      # kilograms of leaves a whole tree is to a dinosaur
+const BROWSE_DAYS := 8.0      # days a stripped tree takes to come back into leaf
+var _browse := {}             # tree cell -> Vector2(leaves left 0..1, the clock then), only trees fed from
 const PASTURE_KG := 90.0      # kilograms of plants a whole patch of pasture is to a dinosaur
 const SENSE := 70.0           # metres a hunter notices prey or a carcass at
 const SCENT := 2000.0         # metres a hungry hunter finds its way to prey from: the whole island
@@ -111,6 +116,20 @@ static func life_days(d: Dinosaur) -> float:
 	return lerpf(float(life[0]), float(life[1]), clampf((d.life_factor - 0.85) / 0.3, 0.0, 1.0))
 
 
+## A hatchling's traits: halfway between its mother's and father's (`genes`:
+## her build, pace and lifespan factor, then his), with a little chance.
+func inherit(d: Dinosaur, genes: Array) -> void:
+	if genes.size() < 6:
+		return
+	d.build = clampf((float(genes[0]) + float(genes[3])) * 0.5 + rng.randfn(0.0, MUTATION), Dinosaur.TRAIT_LOW, Dinosaur.TRAIT_HIGH)
+	d.pace = clampf((float(genes[1]) + float(genes[4])) * 0.5 + rng.randfn(0.0, MUTATION), Dinosaur.TRAIT_LOW, Dinosaur.TRAIT_HIGH)
+	d.life_factor = clampf((float(genes[2]) + float(genes[5])) * 0.5 + rng.randfn(0.0, MUTATION), 0.85, 1.15)
+	d.model.set_size(d.size())
+
+
+const MUTATION := 0.03        # how far a hatchling's trait strays from its parents' mean (one deviation)
+
+
 static func grow_days(sp: String) -> float:
 	return float(ECO[sp]["grow"])
 
@@ -148,8 +167,8 @@ func release(sp: String, c: Vector2i, male_value := -1) -> Dinosaur:
 ## Returns how many were released.
 func stock_island() -> int:
 	var plan := [["edmontosaurus", 12], ["triceratops", 8], ["stegosaurus", 6], ["brachiosaurus", 6],
-		["edmontosaurus", 10], ["triceratops", 6],
-		["deinonychus", 5], ["allosaurus", 3], ["tyrannosaurus", 2], ["spinosaurus", 2]]
+		["edmontosaurus", 10], ["triceratops", 6], ["ankylosaurus", 5],
+		["deinonychus", 5], ["allosaurus", 3], ["tyrannosaurus", 2], ["spinosaurus", 2], ["deinosuchus", 3]]
 	var taken: Array[Vector2i] = []
 	var n := 0
 	for row: Array in plan:
@@ -212,6 +231,14 @@ func _near_cell(c: Vector2i, reach: int) -> Vector2i:
 	return c
 
 
+## Whether any bank of the island lies beside water that is not sea.
+func has_fresh_water() -> bool:
+	for r: int in Game.map.fresh_shore:
+		if not (Game.map.fresh_shore[r] as PackedInt32Array).is_empty():
+			return true
+	return false
+
+
 ## Whether there is open water within about `reach` cells of `c` (probes on rings).
 func water_near(c: Vector2i, reach: int) -> bool:
 	var map := Game.map
@@ -220,7 +247,7 @@ func water_near(c: Vector2i, reach: int) -> bool:
 		for k in 12:
 			var a := TAU * k / 12.0
 			var o := c + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
-			if map.in_bounds(o) and map.is_water(o):
+			if map.in_bounds(o) and map.is_fresh(o):
 				return true
 		r += 5
 	return false
@@ -847,8 +874,11 @@ func _breed(days: float) -> void:
 		var n := mini(rng.randi_range(int(clutch[0]), int(clutch[1])), CEILING - count() - eggs())
 		if n <= 0:
 			continue
+		var father := _sire(f)
 		nests.append({"species": f.species, "x": f.position.x, "z": f.position.z, "eggs": n,
-			"left": float(e["incubate"]), "band": f.band, "mother": f.number})
+			"left": float(e["incubate"]), "band": f.band, "mother": f.number,
+			"sire": father.number if father != null else -1,
+			"genes": [f.build, f.pace, f.life_factor] + ([father.build, father.pace, father.life_factor] if father != null else [f.build, f.pace, f.life_factor])})
 		_draw_nests()
 		Game.post("%s laid %d egg%s." % [f.display_name, n, "" if n == 1 else "s"], "info", true)
 
@@ -863,8 +893,9 @@ func _tick_nests(days: float) -> void:
 		changed = true
 		var c := Game.map.world_to_cell(Vector3(float(nest["x"]), 0, float(nest["z"])))
 		if not Game.map.is_walkable(c):
-			c = Game.map.nearest_walkable(c, 4)
+			c = Game.map.nearest_walkable(c, 12)
 			if c == ParkMap.NO_CELL:
+				Game.post("A %s nest was lost to the water." % String(Game.SPECIES[String(nest["species"])]["name"]), "info", true)
 				continue
 		var sp: String = nest["species"]
 		for k in int(nest["eggs"]):
@@ -872,6 +903,8 @@ func _tick_nests(days: float) -> void:
 			d.position += Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
 			d.male = rng.randf() < 0.5
 			d.mother = int(nest["mother"])
+			d.sire = int(nest.get("sire", -1))
+			inherit(d, nest.get("genes", []))
 			d.band = int(nest["band"]) if bands.has(int(nest["band"])) and bands[int(nest["band"])]["species"] == sp else 0
 			d.hunger = 0.3
 			born_today += 1
@@ -929,10 +962,61 @@ func note_death(d: Dinosaur, reason: String) -> void:
 		(bands[d.band]["members"] as Array).erase(d)
 
 
+func note_stock_death(a: Stock) -> void:
+	var cause := "killed"
+	match a.cause:
+		"starved":
+			cause = "starved"
+		"died of thirst":
+			cause = "thirst"
+		"died of old age":
+			cause = "old age"
+		"shot":
+			cause = "shot"
+	died_today[cause] = int(died_today.get(cause, 0)) + 1
+
+
+## How much of its food a species takes from trees: 0 a grazer, 1 a browser.
+static func browse_share(sp: String) -> float:
+	return float(ECO[sp].get("browse", 0.0))
+
+
+## Top speed in a reserve: the two giants are slower than what they hunt.
+static func run_speed(sp: String, usual: float) -> float:
+	return float(ECO[sp].get("run", usual))
+
+
+func _leaf_clock() -> float:
+	return (Game.day + Game.day_time) * Game.DAY_LENGTH
+
+
+## Leaves left on the tree at `c`, 0..1.
+func browse(c: Vector2i) -> float:
+	var e: Variant = _browse.get(c)
+	if e == null:
+		return 1.0
+	return minf(1.0, (e as Vector2).x + (_leaf_clock() - (e as Vector2).y) / (BROWSE_DAYS * Game.DAY_LENGTH))
+
+
+## `want` and the answer are in ordinary trees' worth of leaves. A giant tree
+## carries `GIANT_LEAVES` times as much.
+const GIANT_LEAVES := 5.0
+
+func take_browse(c: Vector2i, want: float) -> float:
+	var have := browse(c)
+	var k := GIANT_LEAVES if Game.map.is_giant(c) else 1.0
+	var got := minf(have * k, want)
+	if got > 0.0:
+		_browse[c] = Vector2(have - got / k, _leaf_clock())
+	return got
+
+
 func census() -> Dictionary:
 	var row := {"herbivores": 0, "carnivores": 0, "livestock": Game.livestock.count() if Game.livestock != null else 0}
 	for sp: String in Game.SPECIES:
 		row[sp] = 0
+	for kind in Livestock.KINDS:
+		row[kind] = Game.livestock.count(kind) if Game.livestock != null else 0
 	for d in Game.dinosaurs:
 		if d.dead:
 			continue
@@ -955,7 +1039,7 @@ func _close_day(day: int) -> void:
 	history.append(row)
 	while history.size() > HISTORY_DAYS:
 		history.pop_front()
-	Game.post("Day %d: %d herbivores, %d carnivores, %d born, %d died." % [day - 1, int(row["herbivores"]), int(row["carnivores"]), born_today, died], "info", true)
+	Game.post("Day %d: %d herbivores, %d carnivores, %d goats and pigs, %d born, %d died." % [day - 1, int(row["herbivores"]), int(row["carnivores"]), int(row["livestock"]), born_today, died], "info", true)
 	born_today = 0
 	died_today = {}
 
@@ -965,7 +1049,12 @@ func to_dict() -> Dictionary:
 	for id: int in bands:
 		var b: Dictionary = bands[id]
 		saved[str(id)] = [b["species"], (b["anchor"] as Vector2i).x, (b["anchor"] as Vector2i).y, b["move_t"]]
-	return {"bands": saved, "nests": nests, "history": history, "counter": _counter,
+	var leaves: Array = []
+	for c: Vector2i in _browse:
+		var left := browse(c)
+		if left < 0.99 and Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0:
+			leaves.append([c.x, c.y, snappedf(left, 0.01)])
+	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves,
 		"born_today": born_today, "died_today": died_today}
 
 
@@ -986,6 +1075,9 @@ func from_dict(d: Dictionary) -> void:
 	history.clear()
 	for row: Dictionary in d.get("history", []):
 		history.append(row)
+	_browse.clear()
+	for row: Array in d.get("browse", []):
+		_browse[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())
 	_counter = int(d.get("counter", 0))
 	born_today = int(d.get("born_today", 0))
 	died_today = d.get("died_today", {})

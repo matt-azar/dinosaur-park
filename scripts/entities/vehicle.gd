@@ -605,7 +605,7 @@ func _process_catch(dt: float) -> void:
 		if _flat_dist(a.position) > CATCH_REACH * 2.0:
 			phase = "go"
 			return
-		var dest := stock.exhibit_cell(int(job["region"]), position)
+		var dest := stock.exhibit_cell(catch_region(), position)
 		if dest == ParkMap.NO_CELL:
 			_finish()
 			return
@@ -615,6 +615,14 @@ func _process_catch(dt: float) -> void:
 		phase = "deliver"
 		if not _go_to(dest):
 			_let_out(dest)
+
+
+## The exhibit a catch is for, as it is numbered now (-1 if it is gone).
+func catch_region() -> int:
+	if not job.has("home"):
+		return int(job.get("region", -1))
+	var r := Game.map.region_of(job["home"])
+	return r if r >= 0 and Game.map.is_exhibit(r) else -1
 
 
 ## Called off a catch for something more pressing: an animal already aboard

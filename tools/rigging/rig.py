@@ -34,6 +34,9 @@ FILES = {
     "sauropod": "Brachiosaurus",
     "theropod": "Allosaurus",
     "spinosaur": "Spinosaurus",
+    # Generated with fal and reduced by fit.py (2026-12-10).
+    "crocodilian": "Deinosuchus",
+    "ankylosaur": "Ankylosaurus",
 }
 
 
@@ -164,6 +167,24 @@ SPINES = {
         (0.90, 0.79),
         (1, 0.85),
     ],
+    "crocodilian": [
+        (0.52, 0.66),
+        (0.57, 0.68),
+        (0.78, 0.66),
+        (0.83, 0.66),
+        (0.87, 0.68),
+        (0.885, 0.58),
+        (1, 0.62),
+    ],
+    "ankylosaur": [
+        (0.37, 0.62),
+        (0.51, 0.66),
+        (0.76, 0.60),
+        (0.82, 0.61),
+        (0.87, 0.63),
+        (0.90, 0.52),
+        (1, 0.50),
+    ],
 }
 # Foot centres for the negative and positive X sides respectively. Each tuple
 # gives lateral and longitudinal fractions, separately for legs in different poses.
@@ -176,6 +197,8 @@ FEET = {
     "sauropod": [(0.22, 0.36), (0.76, 0.45), (0.34, 0.59), (0.71, 0.68)],
     "theropod": [(0.26, 0.66), (0.73, 0.50)],
     "spinosaur": [(0.27, 0.51), (0.73, 0.58)],
+    "crocodilian": [(0.14, 0.565), (0.86, 0.565), (0.14, 0.775), (0.86, 0.775)],
+    "ankylosaur": [(0.22, 0.515), (0.78, 0.515), (0.23, 0.775), (0.77, 0.775)],
 }
 
 

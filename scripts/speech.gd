@@ -44,6 +44,7 @@ const THOUGHT_LINES := {
 	"dirty": "dirty", "broken": "broken", "overgrown": "overgrown", "neglected_garden": "neglected_garden",
 	"treated": "treated", "airlifted": "airlifted", "no_help": "no_help", "no_medic": "no_medic",
 	"medic_quick": "medic_quick", "met_owner": "met_owner",
+	"saw_guard": "saw_guard", "guard_help": "guard_help", "rowdy_guest": "rowdy_guest",
 	"hidden_dino": "hidden_dino", "unhappy_dino": "unhappy_dino", "saw_hunt": "saw_hunt", "saw_swim": "saw_swim",
 }
 
@@ -58,7 +59,7 @@ const ADVICE_LINES := {
 }
 ## "build:<what>" advice that is not about guest facilities.
 const BUILD_LINES := {"hq": "dave_start_hq", "lab": "dave_dinos", "hatchery": "dave_dinos", "cleaning": "dave_staff", "landscaping": "dave_staff",
-	"guest_office": "dave_staff", "bus_depot": "dave_staff"}
+	"guest_office": "dave_staff", "bus_depot": "dave_staff", "security_post": "dave_staff"}
 
 static var _index := {}
 static var _by_text := {}
@@ -390,6 +391,22 @@ static func _staff_hello(o: Object) -> String:
 		if s == "Waiting for guests":
 			return "services_wait"
 		return "services_hello"
+	if o is Guard:
+		if s.begins_with("Seeing") or s.begins_with("Watching"):
+			return "guard_alert"
+		if s.begins_with("Giving") or s.begins_with("Going to help"):
+			return "guard_aid"
+		if s.begins_with("Calming") or s.begins_with("Going to a scene"):
+			return "guard_scene"
+		if s == "On patrol":
+			return "guard_patrol"
+		return "guard_hello"
+	if o is SecurityCart:
+		if s.begins_with("Seeing"):
+			return "guard_alert"
+		if s.begins_with("Calming") or s.begins_with("Driving"):
+			return "guard_scene"
+		return "guard_hello"
 	if o is Medic:
 		if s.begins_with("Racing"):
 			return "paramedic_rush"

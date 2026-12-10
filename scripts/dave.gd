@@ -1072,7 +1072,10 @@ func _a_scenery(_q2: Dictionary) -> Dictionary:
 	var said := _said()
 	var share := st.grounds.untidy_share(Game.map)
 	var text := "%d%% of the grass beside the paths is overgrown." % _pct(share)
-	var gardens := _of_type("garden")
+	var gardens: Array[Building] = []
+	for b in Game.buildings:
+		if b.data.get("tend", false):
+			gardens.append(b)
 	if not gardens.is_empty():
 		var poor := 0
 		for g in gardens:

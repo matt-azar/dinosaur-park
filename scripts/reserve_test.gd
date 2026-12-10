@@ -52,8 +52,43 @@ func _process(delta: float) -> void:
 			_check(tool.tool == "building", "the Livestock Feeder may be built")
 			tool.set_tool("dino", "edmontosaurus")
 			_check(tool.tool == "dino", "dinosaurs may be released")
+			tool.set_tool("stock", "goat")
+			_check(tool.tool == "stock", "goats may be released")
 			tool.set_tool("select")
 			_spot = w._open_spot([], false)
+			# Goats and pigs by hand, and no drinking from the sea.
+			var billy: Stock = Game.livestock.release_grown("goat", _spot)
+			var nanny: Stock = Game.livestock.release_grown("goat", _spot)
+			_check(billy != null and nanny != null and billy.male != nanny.male and billy.adult(), "goats are released grown, male and female in turn")
+			_check(int(w.census()["goat"]) == 2 and int(w.census()["pig"]) == 0, "goats and pigs are counted apart")
+			nanny._perish("starved")
+			_check(int(w.died_today.get("starved", 0)) == 1, "a goat's death is counted")
+			w.died_today.clear()
+			billy._perish("shot")
+			w.died_today.clear()
+			for gone: Stock in [billy, nanny]:   # no carcasses left for the hunt further on
+				Game.livestock.animals.erase(gone)
+				gone.queue_free()
+			var map := Game.map
+			var salt := 0
+			var fresh := 0
+			var sea_bank := ParkMap.NO_CELL
+			for i: int in map.region_shore.get(map.region_of(_spot), PackedInt32Array()):
+				var c := map.cell_of(i)
+				var lake := false
+				for dir in ParkMap.DIRS4:
+					if map.is_fresh(c + dir):
+						lake = true
+				if lake:
+					fresh += 1
+				else:
+					salt += 1
+					sea_bank = c
+			_check(salt > 0 and fresh > 0, "the island has sea shore and fresh banks (%d, %d)" % [salt, fresh])
+			_check(map.is_sea(Vector2i(0, 0)) and not map.drink_shore(map.region_of(_spot)).has(map.idx_v(sea_bank)), "the sea's shore is no place to drink")
+			var probe := Stock.new()
+			_check(not probe._by_water(sea_bank), "livestock do not drink at the sea")
+			probe.free()
 			_check(_spot != ParkMap.NO_CELL, "open ground found")
 			for k in 6:
 				_herd.append(w.release("edmontosaurus", w._near_cell(_spot, 3)))
@@ -113,6 +148,17 @@ func _process(delta: float) -> void:
 					young = d
 			_check(young != null and young.growth < 0.1 and young.band == _hen.band, "hatchlings are small and in their mother's herd")
 			_check(w.born_today >= 2, "births are counted")
+			var dad := w.by_number(young.sire)
+			_check(dad != null and dad.male, "a hatchling knows its father")
+			if dad != null:
+				var mid := (_hen.build + dad.build) * 0.5
+				_check(absf(young.build - mid) < 0.12 and young.weight_kg() < _hen.weight_kg() * 0.2, "it has its parents' build, and a hatchling's weight (%.2f, parents %.2f)" % [young.build, mid])
+			var row: Dictionary = young.to_dict()
+			var was := young.build
+			young.build = 1.0
+			young.load_dict(row)
+			_check(is_equal_approx(young.build, was), "traits are saved")
+			_check(absf(_hen.weight_kg() - float(_hen.data["mass"]) * pow(_hen.build, 3.0)) < 1.0, "a grown animal weighs its species' mass by its build")
 			# Sixteen grown animals are too many for one herd.
 			for k in 10:
 				_herd.append(w.release("edmontosaurus", w._near_cell(_spot, 3)))

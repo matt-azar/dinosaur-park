@@ -1,0 +1,151 @@
+[
+{"id": "mortimer", "role": "store", "name": "Mortimer", "sex": "m", "voice": "bm_daniel", "mix": "bm_george:0.3", "speed": 0.97,
+ "hello": "Boss. Mortimer, cleaning supervisor. Wipe your feet. I know it is a store room. Wipe them anyway.",
+ "topics": [
+  {"ask": "You run a tight hut.", "say": "I was a butler, boss. Twenty-two years in one great house. Sixty rooms, and not a fingerprint in any of them. A park is merely a house with the roof off.",
+   "then": [{"ask": "Why did you leave the house?", "say": "His lordship sold it to pay for a yacht, and the yacht sank. I took it as a sign to seek an employer with fewer boats."}]},
+  {"ask": "What is the worst mess so far?", "say": "A birthday party of nine-year-olds, a chocolate fountain and a sudden gust of wind. We do not speak of it. We simply call it the Tuesday.",
+   "then": [{"ask": "How long did the Tuesday take?", "say": "Four hours, eleven cleaners and a garden hose. I gave each of them a medal cut from a tin lid. Several still wear them."}]},
+  {"ask": "Do the dinosaurs make much mess?", "say": "The animals are tidy, in their way. It is the visitors who shed. A guest drops one wrapper for every forty paces. I have measured."}],
+ "last": {"ask": "Do you miss being a butler?", "say": "I miss polishing silver, boss. So every Friday I polish the brass rail at the Welcome Center, unasked. Dave thinks the night air does it. Kindly let him go on thinking so."}},
+
+{"id": "dolores", "role": "store", "name": "Dolores", "sex": "f", "voice": "af_jessica", "mix": "af_heart:0.5", "speed": 1.03,
+ "hello": "Oh, hi, boss! Dolores, cleaning. Excuse the singing. I did not hear you come in over myself.",
+ "topics": [
+  {"ask": "Do you always sing at work?", "say": "Always. It keeps the crew in step. Brooms on the beat, bins on the chorus. We clear the main path in exactly four songs.",
+   "then": [{"ask": "What sort of songs?", "say": "Old dance numbers. My mother's records. You have never seen litter picked until you have seen it picked to a waltz."}]},
+  {"ask": "Were you a singer?", "say": "On cruise ships, twelve years. Second show nightly, to people asleep over their puddings. This audience is better. At least the Brachiosaurus looks up.",
+   "then": [{"ask": "Why did you stop?", "say": "My voice dropped. Too low for the pretty songs, they said. Out here, nobody minds a low note. The big animals rather seem to prefer it."}]},
+  {"ask": "Is the crew a happy one?", "say": "Happiest in the park, and I will sing that to anyone. Clean work, fresh air, and by closing time you can see what you did."}],
+ "last": {"ask": "Do the animals really answer you?", "say": "Come by the Brachiosaurus fence at first light, boss. I hold one long low note, and the old female answers, right down in your ribs. Twelve years on stage, and that is the only duet I ever cared about."}},
+
+{"id": "kazimir", "role": "store", "name": "Kazimir", "sex": "m", "voice": "am_onyx", "mix": "am_fenrir:0.4", "speed": 0.95,
+ "hello": "Boss. Kazimir, cleaning stores. Forty brooms, all counted. Somebody has borrowed number seventeen. I will find out who.",
+ "topics": [
+  {"ask": "You number the brooms?", "say": "Everything has a number and a hook. A lost broom today is a dirty path tomorrow, and a dirty park by Friday. Order starts small.",
+   "then": [{"ask": "Who do you suspect?", "say": "The landscapers. They borrow, and they do not return. There is a rake of theirs in here that I am holding until I see my broom."}]},
+  {"ask": "Where did you learn such order?", "say": "I was quartermaster on an icebreaker. Six months at a time in the ice. If you ran out of something there, you did not pop to the shop.",
+   "then": [{"ask": "What did you run out of?", "say": "Once, tea. One time only, boss, in my first year. The crew did not speak to me for a week. I have never run out of anything since."}]},
+  {"ask": "What do you make of the island?", "say": "It is warm. For twenty years I was cold. Now I sweep in my shirt sleeves, and I think, Kazimir, you clever man."}],
+ "last": {"ask": "Did broom seventeen turn up?", "say": "I found it, boss. A little girl had it. She was riding it round the fountain like a horse and calling it Thunder. I have entered it in the book as on long loan. Some rules are for bending."}},
+
+{"id": "perpetua", "role": "store", "name": "Perpetua", "sex": "f", "age": "senior", "voice": "bf_emma", "mix": "bf_isabella:0.5", "speed": 0.93,
+ "hello": "Good day, boss. Perpetua, cleaning supervisor. You are standing on my clean floor, but I shall allow it.",
+ "topics": [
+  {"ask": "Have you been cleaning long?", "say": "I cleaned a cathedral for thirty-five years. Two acres of stone floor and a great many pigeons. A footpath holds no terrors for me.",
+   "then": [{"ask": "A cathedral to a dinosaur park?", "say": "It is the same work, boss. A big quiet place where people come and look up with their mouths open. I only swapped the pigeons for something larger."}]},
+  {"ask": "What is your secret?", "say": "Vinegar and patience. And you must start at the far end and work towards the door. Most people start at the door. That is why most people are not supervisors.",
+   "then": [{"ask": "Does the crew listen to you?", "say": "They do now. I gave the young ones one day to try it their way. They were back at dusk, sunburnt and sorry, asking about the vinegar."}]},
+  {"ask": "Do you get out to see the animals?", "say": "Every morning before the gates open. I walk the paths while they are still wet from the hose. That is when the park belongs to the cleaners."}],
+ "last": {"ask": "What do you see on those mornings?", "say": "Last week, boss, the Triceratops herd lay down in the dawn light, all facing east, as still as stone. Thirty-five years in a cathedral, and that was the nearest I have come to a service since."}},
+
+{"id": "leopold", "role": "store", "name": "Leopold", "sex": "m", "voice": "am_puck", "mix": "am_liam:0.4", "speed": 1.05,
+ "hello": "Boss! Leopold, cleaning. Good timing. I have just invented something, and I need somebody to be impressed.",
+ "topics": [
+  {"ask": "Go on, impress me.", "say": "A litter picker with a mirror on it. You can see under benches without bending. My back says thank you, and so will forty cleaners.",
+   "then": [{"ask": "Have you invented anything else?", "say": "The bin lid that plays a roar when a child puts rubbish in. Litter round that bin fell by half. Then the children started feeding it their sandwiches. Version two is on the way."}]},
+  {"ask": "Should you not be in the workshop?", "say": "I applied, twice. Fenwick says I have too many ideas and not enough brakes. He is probably right. So I invent with brooms.",
+   "then": [{"ask": "Do you mind that?", "say": "Not a bit. A workshop makes one clever thing a year. I make a small one every week, and by Monday somebody is using it. That is engineering as well."}]},
+  {"ask": "Where do the ideas come from?", "say": "From being lazy, boss. Every good tool was made by somebody who did not want to bend down twice."}],
+ "last": {"ask": "What is the big idea, then?", "say": "A cart that follows the cleaner like a dog. I have got it to follow me nearly ten metres. Then it follows the nearest Stegosaurus instead. I think it is the tail. Give me one more winter."}},
+
+{"id": "thaddeus", "role": "shed", "name": "Thaddeus", "sex": "m", "voice": "am_fenrir", "mix": "am_santa:0.3", "speed": 0.95,
+ "hello": "Boss. Thaddeus, head landscaper. Mind the seed trays. Every one of them is a week of my life.",
+ "topics": [
+  {"ask": "What are you growing?", "say": "Ferns and cycads. The proper old sort. Paula gave me a list of what grew when these animals were about, and I am putting the menu back the way it was.",
+   "then": [{"ask": "Can the animals tell?", "say": "The Stegosaurus can. She walked straight past forty kinds of modern shrub and ate my whole first bed of horsetails. Best review I ever had."}]},
+  {"ask": "Where did you garden before?", "say": "Golf courses. Thirty years of grass cut to the width of a coin, for men who shouted at it. Here the customers weigh nine tonnes and never complain about the greens.",
+   "then": [{"ask": "Do you miss anything about golf?", "say": "The quiet at five in the morning, with the mowers out and the dew down. I still have that here. Only now something is watching me over the fence, chewing."}]},
+  {"ask": "What is the hardest part?", "say": "The lawns by the paths. Guests want them short, and the herbivores want them long. I am a man caught between two sets of customers."}],
+ "last": {"ask": "What would you plant, left alone?", "say": "A proper forest, boss. A whole valley of the old plants with no path through it. Nobody to look at it but the animals. I have started behind the far exhibit. Do not send the mowers that way."}},
+
+{"id": "ottoline", "role": "shed", "name": "Ottoline", "sex": "f", "voice": "bf_alice", "mix": "bf_lily:0.5", "speed": 1.0,
+ "hello": "Morning, boss. Ottoline, landscaping. Do come in. Mind the wheelbarrow. It has a hedgehog asleep in it.",
+ "topics": [
+  {"ask": "A hedgehog?", "say": "He turned up in a crate of bulbs from the mainland. I call him the Deputy. He does the slugs, and I do everything else.",
+   "then": [{"ask": "Is the Deputy safe here?", "say": "Safer than anywhere. He has been inside the Triceratops exhibit twice and walked out again with his nose in the air. Nothing on this island is going to eat a hedgehog twice."}]},
+  {"ask": "How did you come to gardening?", "say": "I was a florist. Weddings. Eleven years of brides weeping over the wrong shade of pink. Plants in the ground do not cry, and neither do I any longer.",
+   "then": [{"ask": "Do you still arrange flowers?", "say": "Only the fountain gardens. I plant them like a bouquet you can walk through. Tall at the back, scent near the benches, and nothing pink."}]},
+  {"ask": "What do the guests notice?", "say": "They never notice a good garden. They only stay longer and do not know why. That is how I know it worked."}],
+ "last": {"ask": "Nothing pink at all?", "say": "One, boss. A single pink rose behind the shed, where no guest will see it. It was my grandmother's. She said a garden with no secret in it is only a lawn. The Deputy guards it."}},
+
+{"id": "jericho", "role": "shed", "name": "Jericho", "sex": "m", "voice": "am_liam", "mix": "am_puck:0.3", "speed": 1.02,
+ "hello": "Hey, boss. Jericho, landscaping. Sorry about the noise. This mower has opinions.",
+ "topics": [
+  {"ask": "What is wrong with the mower?", "say": "Nothing. I tuned her myself. She is just the loudest mower on the island, and I am proud of that. The Allosaurus hates her. It is good for him to be scared of something.",
+   "then": [{"ask": "Is it wise to annoy an Allosaurus?", "say": "From my side of the fence, boss, extremely. The rangers say he sulks at the back for an hour afterwards. They want to hire the mower for emergencies."}]},
+  {"ask": "Have you always cut grass?", "say": "I was a groundsman at a football stadium. Forty thousand people every Saturday, and not one came to see my pitch. I mowed stripes into it anyway.",
+   "then": [{"ask": "Do you mow stripes here?", "say": "Every lawn. Go up the viewing tower some time and look down. Straight as a ruler, all of them pointing at the best exhibit. Nobody notices that either."}]},
+  {"ask": "What do you do on your day off?", "say": "Fishing, off the rocks. I have caught nothing in two years. Something out there keeps taking the bait and half the line."}],
+ "last": {"ask": "What is taking your bait?", "say": "I do not know, boss. Once I saw the water bulge, the way it does over something large. I reeled in fast and went home. I have decided I prefer not knowing. A man should keep one mystery."}},
+
+{"id": "xiomara", "role": "shed", "name": "Xiomara", "sex": "f", "voice": "af_aoede", "mix": "af_bella:0.3", "speed": 1.0,
+ "hello": "Hello, boss. Xiomara, head landscaper. Do you smell that? Rain in two hours. The soil always says so first.",
+ "topics": [
+  {"ask": "You can smell the weather?", "say": "My family grew coffee on a mountainside for four generations. You learn the sky or you lose the crop. This island talks plainly, once you know its voice.",
+   "then": [{"ask": "What is the island saying now?", "say": "That a good year is coming. The trees on the ridge flowered early. I would plant now, boss, and plant plenty."}]},
+  {"ask": "Why leave the mountain?", "say": "A landslide took the lower fields. My brothers stayed to rebuild. I am the one who sends money home. Every tree I plant here pays for one planted there.",
+   "then": [{"ask": "Will you go back?", "say": "One day, to walk the new fields. But I have roots here now too. A gardener can belong to two hills."}]},
+  {"ask": "Which job do you enjoy most?", "say": "Planting trees inside the exhibits. You work with a ranger at your back, and now and then a head as big as a car comes down to see what you are doing."}],
+ "last": {"ask": "Have you planted something for home?", "say": "Three coffee bushes, boss, behind this shed. They should not grow this near the sea, but they do. The first proper harvest is this year. You shall have the first cup, and the second goes in the post to my mother."}},
+
+{"id": "marjorie", "role": "restroom", "name": "Marjorie", "sex": "f", "age": "senior", "voice": "bf_isabella", "mix": "af_heart:0.3", "speed": 0.93,
+ "hello": "Hello, dear. I mean, boss. Marjorie, restrooms. Everything is spotless, so do try to keep it that way.",
+ "topics": [
+  {"ask": "You keep it very well.", "say": "I raised six children in a house with one bathroom. After that, a block of twelve is a luxury. At least here nobody hammers on the door about their hair.",
+   "then": [{"ask": "Where are the six now?", "say": "All over the world. One is a pilot, one is a baker, two I am not allowed to say, one teaches, and the youngest is in a band. I blame the bathroom queue. It made them all leave home quickly."}]},
+  {"ask": "Why work, at your age?", "say": "The house went quiet. I do not do well with quiet. Here ten thousand people a season pass my door, and every one of them is glad to see it.",
+   "then": [{"ask": "Do guests talk to you?", "say": "Everybody tells the restroom lady everything. I know who is getting engaged at the fountain this afternoon. I have hidden the ring in the soap cupboard for him."}]},
+  {"ask": "What are the fresh flowers for?", "say": "A restroom with flowers in it tells a person somebody cares. It costs me ten minutes and the landscapers one blind eye."}],
+ "last": {"ask": "Do the children ever visit?", "say": "All six are coming this summer, boss, at the same time, for my seventieth. First time in eleven years. I have told them the park has excellent facilities, and that there will still be a queue."}},
+
+{"id": "ignatius", "role": "restroom", "name": "Ignatius", "sex": "m", "voice": "bm_fable", "mix": "bm_daniel:0.5", "speed": 0.98,
+ "hello": "Ah, boss. Ignatius, attendant. Welcome to the only building in the park where nobody looks at a dinosaur.",
+ "topics": [
+  {"ask": "Is that a book in your pocket?", "say": "Philosophy. I am reading the whole of it, in order. This job gives a man four hours of thinking a day, with pauses for the mop.",
+   "then": [{"ask": "What has philosophy taught you?", "say": "That everybody, king or beggar, must sooner or later come to see me. It keeps a man humble, and it keeps me employed."}]},
+  {"ask": "What did you do before?", "say": "I was a professor, boss. Logic. Then one morning in the middle of a lecture I heard myself, and I was bored. So I set the chalk down and walked out.",
+   "then": [{"ask": "From a university to a mop?", "say": "I wanted a job that was plainly useful. Nobody has ever walked out of this building unsure whether I helped."}]},
+  {"ask": "What do you make of the animals?", "say": "They are the only creatures here not wondering what it all means. I envy them, and I study them on my breaks."}],
+ "last": {"ask": "Will you ever teach again?", "say": "I already do, boss. The cleaners and I meet behind the hut on Thursdays. Last week, what is a clean floor, really? It ran to two hours, and Kazimir brought charts. It is the best class I have ever had."}},
+
+{"id": "clementine", "role": "restroom", "name": "Clementine", "sex": "f", "voice": "af_bella", "mix": "af_sky:0.3", "speed": 1.04,
+ "hello": "Hi, boss! Clementine, restrooms. Watch the floor, it is wet. It is always wet. That is how you know I am good.",
+ "topics": [
+  {"ask": "You seem cheerful about it.", "say": "This job pays for my flying lessons. Eleven more hours in the air and I am a pilot. I would mop the whole island for that.",
+   "then": [{"ask": "Why flying?", "say": "The first week I worked here, the helicopter went over, low, on a call. I stood there with the mop and thought, I want to be the one who comes when it matters."}]},
+  {"ask": "What is the hardest part?", "say": "Bank holidays. Three thousand guests, and all of them had the large lemonade. I wear running shoes on those days.",
+   "then": [{"ask": "How do you cope?", "say": "I pretend the queue is a runway, and I am clearing them for take-off one at a time. Next, please. Cleared to proceed."}]},
+  {"ask": "Have you been up over the park?", "say": "Once, on a lesson. From the air you can see every animal at the same moment. It looks like the world started again and nobody told us."}],
+ "last": {"ask": "Where will you fly, once you qualify?", "say": "Right here, boss, if you will have me. The air ambulance. I have already spoken to the pilot, and she lets me polish the canopy on Sundays. Keep the seat warm for me."}},
+
+{"id": "bartholomew", "role": "restroom", "name": "Bartholomew", "sex": "m", "voice": "am_adam", "mix": "am_michael:0.6", "speed": 0.96,
+ "hello": "Boss. Bartholomew, attendant. Call me Bart. Only my mother and the tax office use the whole thing.",
+ "topics": [
+  {"ask": "How long have you been here, Bart?", "say": "Since before the walls. I dug the drains for this block myself. I am the only man in the park who knows where all the pipes go.",
+   "then": [{"ask": "Is there a plan of the pipes?", "say": "There is. It is wrong. The real one is in my head, and I am not writing it down. A man likes to be needed."}]},
+  {"ask": "You were a plumber?", "say": "Thirty years, big buildings. Hospitals, a prison, one opera house. The opera house was the worst. Sing a high note in there, and something somewhere starts to leak.",
+   "then": [{"ask": "What has been the oddest job here?", "say": "Something blocked the main drain last spring. I pulled out a child's rubber dinosaur, a set of car keys and a wedding ring. The ring is still in my drawer. Nobody has come forward."}]},
+  {"ask": "Do you get to see the park?", "say": "From underneath, mostly. But I come up for the feeding times. I never miss a feeding time."}],
+ "last": {"ask": "What will you do with the wedding ring?", "say": "I look at it most days, boss. Somebody was either very sorry to lose that, or very glad. I have decided to keep it until I know which. A plumber learns not to force things."}},
+
+{"id": "esperanza", "role": "restroom", "name": "Esperanza", "sex": "f", "voice": "af_nova", "mix": "af_kore:0.4", "speed": 0.98,
+ "hello": "Good day, boss. Esperanza, attendant. Come in, come in. The taps are polished, and so is the gossip.",
+ "topics": [
+  {"ask": "What is the gossip today?", "say": "The cook at the food stand is in love with somebody at the drinks stand, and neither has said a word in two years. The whole park is waiting. I am running a small book on it.",
+   "then": [{"ask": "What are the odds?", "say": "Even money by the end of the season. I may help it along, boss. A note in the right apron pocket has never hurt anybody."}]},
+  {"ask": "How did you come to the island?", "say": "I followed my husband here. He builds fences. Then he went back to the mainland for a better wage, and I found I liked the island more than I liked him.",
+   "then": [{"ask": "No regrets, then?", "say": "One. He took the good frying pan. Everything else, I have replaced with better."}]},
+  {"ask": "Do you enjoy the work?", "say": "I like people, and here I meet all of them. For two minutes each, which is exactly as long as most people are interesting."}],
+ "last": {"ask": "Is anyone waiting on a note for you?", "say": "You are sharp, boss. There is a bus driver who lets me off right at my door, though it is not a stop. Six months he has done it. I have bought a new frying pan. I think this week I shall ask him to supper."}},
+
+{"id": "quentin", "role": "restroom", "name": "Quentin", "sex": "m", "voice": "bm_lewis", "mix": "bm_daniel:0.4", "speed": 1.0,
+ "hello": "Morning, boss. Quentin, attendant. Before you ask, yes, I am the one who sings in here. The tiles are marvellous for it.",
+ "topics": [
+  {"ask": "What do you sing?", "say": "Opera, the big tenor parts. I have the lungs for it and the nerves of a mouse. Put me on a stage and nothing comes out. Give me a mop and eleven empty cubicles, and I am magnificent.",
+   "then": [{"ask": "Do the guests complain?", "say": "A lady came out of cubicle four last week, weeping. I began to apologise. She said, do not dare stop. I got through the whole aria and she missed her bus."}]},
+  {"ask": "Did you train as a singer?", "say": "Three years at a conservatory. I was the best in my year, until the first concert. I saw the audience and could not make a sound. I took the next train home.",
+   "then": [{"ask": "And then?", "say": "Then twenty years of any job with nobody watching. Night porter, lighthouse relief, and now this. Here, at least, they cannot see me."}]},
+  {"ask": "Is the mop your microphone?", "say": "The mop is my leading lady, boss. She never misses a cue."}],
+ "last": {"ask": "Would you ever sing in the open?", "say": "Dave has asked me to sing at the summer festival, by the fountain, at dusk. I said no four times. Then the lady from cubicle four wrote me a letter. I have said yes, boss. I may need you standing where I can see you."}}
+]

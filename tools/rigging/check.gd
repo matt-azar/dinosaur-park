@@ -23,7 +23,7 @@ func check_species(species: String) -> void:
 	animal.set_size(float(data.scale))
 	var mesh := animal.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	var skeleton := animal.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	var limbs := 4 if data.diet == "herbivore" else 2
+	var limbs := 2 if animal._biped else 4
 	if mesh.skin == null or animal._leg_tracks.size() != limbs * 3:
 		failures += 1
 		push_error("%s has an incomplete bound skeleton or gait" % species)

@@ -49,6 +49,9 @@ const TYPES: Array[Dictionary] = [
 	{"mesh": "ranger", "age": "Staff", "build": "m", "hair": "short", "hat": "ranger", "outfit": "trousers", "sleeves": "rolled", "extra": "", "uniform": UNI_RANGER},
 	{"mesh": "mechanic", "age": "Staff", "build": "m", "hair": "short", "hat": "cap", "outfit": "trousers", "sleeves": "long", "extra": "", "uniform": UNI_MECHANIC},
 	{"mesh": "driver", "age": "Staff", "build": "f", "hair": "ponytail", "hat": "peaked", "outfit": "trousers", "sleeves": "short", "extra": "", "uniform": UNI_DRIVER},
+	# Security guards: the ranger's mesh in its own colours ("tex": light blue
+	# shirt, navy trousers and hat; tools/people/guard.py).
+	{"mesh": "ranger", "tex": "guard", "age": "Staff", "build": "m", "hair": "short", "hat": "ranger", "outfit": "trousers", "sleeves": "rolled", "extra": "", "uniform": UNI_RANGER},
 ]
 ## Cleaners on foot (the uniform comes with the type: the look only gives skin and hair).
 const TYPE_POLO := 0
@@ -57,6 +60,7 @@ const TYPE_CLEANER := 12
 const TYPE_RANGER := 13
 const TYPE_MECHANIC := 14
 const TYPE_DRIVER := 15
+const TYPE_GUARD := 16
 
 const MAX_TRIS := 1600
 const MAX_VERTS := 1100
@@ -71,6 +75,12 @@ static func meshes() -> Array[ArrayMesh]:
 		for type in TYPES:
 			var mesh := load("res://assets/people/%s.res" % type.mesh) as ArrayMesh
 			var mat := mesh.surface_get_material(0) as ShaderMaterial
+			if type.has("tex"):
+				# The same body in other colours: its own mesh and material.
+				mesh = mesh.duplicate() as ArrayMesh
+				mat = mat.duplicate() as ShaderMaterial
+				mat.set_shader_parameter("albedo_tex", load("res://assets/people/%s.jpg" % type.tex))
+				mesh.surface_set_material(0, mat)
 			mat.set_shader_parameter("noise_tex", Tex.clouds())
 			mat.set_shader_parameter("palette", palette())
 			mat.set_shader_parameter("skin_mask", load("res://assets/people/%s_skin.png" % type.mesh))

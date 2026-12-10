@@ -1,0 +1,202 @@
+[
+{"id": "ansel", "role": "lab", "name": "Ansel", "sex": "m", "voice": "am_eric", "mix": "am_michael:0.4", "speed": 1.0,
+ "hello": "Oh. Hello, boss. Ansel, fossil lab. Please do not lean on that bench. It is older than everything.",
+ "topics": [
+  {"ask": "What are you working on?", "say": "A jaw fragment from Ashfall. Eleven teeth, and every one tells me what it ate. This fellow liked his dinner to run.",
+   "then": [{"ask": "How long does one fossil take?", "say": "Days, if it behaves. One of them took me a month and turned out to be a rock. I named the rock Gerald. He sits on the shelf as a warning."}]},
+  {"ask": "How did you get into this?", "say": "I was a dentist, boss. Fifteen years of living teeth attached to people who did not want to see me. These patients never flinch.",
+   "then": [{"ask": "Does the dentistry help?", "say": "More than my degree does. A tooth is a diary. Wear, breaks, what grew back. I could tell you this animal had a toothache, and on which side."}]},
+  {"ask": "Do you ever see the live ones?", "say": "I avoid them. If I look one in the eye, I start to wonder what it thinks of me reading its ancestors' mail."}],
+ "last": {"ask": "You have never been to an exhibit?", "say": "Once, boss, at night, when nobody was about. The Deinonychus yawned at me and I counted every tooth. All present and correct. I have never been so proud of something I did not make."}},
+
+{"id": "ingrid", "role": "lab", "name": "Ingrid", "sex": "f", "voice": "af_kore", "speed": 0.98,
+ "hello": "Boss. Ingrid, fossil lab. Give me one moment. If I stop counting now, I start again from one.",
+ "topics": [
+  {"ask": "What are you counting?", "say": "Growth rings, in a slice of thigh bone. One ring a year, like a tree. This animal was nineteen when it died, and it had a hard winter at seven.",
+   "then": [{"ask": "You can see one bad winter?", "say": "The ring is thin and dark. Seventy million years on, I know it went hungry that year. Nobody else ever knew, and now you do too."}]},
+  {"ask": "Where did you work before?", "say": "A weather station in the far north. Eight months of dark, measuring snow. After that, a windowless lab feels positively crowded.",
+   "then": [{"ask": "Why did you leave the north?", "say": "The station closed, and the snow carried on without me. I found I missed having something patient to measure."}]},
+  {"ask": "What does Paula make of your work?", "say": "She says I am the slowest technician she has ever had, and the only one she never has to check."}],
+ "last": {"ask": "Do you keep anything for yourself?", "say": "One thing. I keep a notebook with the age of every animal we have decoded. The oldest lived to thirty-one. I light a candle for that one on my own birthday. It seems only polite."}},
+
+{"id": "desmond", "role": "lab", "name": "Desmond", "sex": "m", "voice": "bm_daniel", "speed": 1.02,
+ "hello": "Morning, boss! Desmond, fossil lab. Mind your sleeve. The glue is wet and it does not let go.",
+ "topics": [
+  {"ask": "What is the glue for?", "say": "Putting them back together. A bone comes out of the ground in two hundred pieces. I am the fellow who does the jigsaw, without the picture on the box.",
+   "then": [{"ask": "How do you know where pieces go?", "say": "You hold two bits near each other and they sort of want to meet. I cannot explain it better. My mother says I was the same with broken plates."}]},
+  {"ask": "Were you always good with your hands?", "say": "I mended clocks and watches, in my father's shop. Then everything went digital, and nobody mends a thing with no moving parts.",
+   "then": [{"ask": "Do you miss the shop?", "say": "I miss the ticking. So I brought one clock with me. It is the one on the wall there, and it loses four minutes a day. I will not fix it. It is company."}]},
+  {"ask": "What was your hardest jigsaw?", "say": "A Stegosaurus plate that arrived as gravel. Six weeks. When the last piece went in, I took the afternoon off and sat on the beach."}],
+ "last": {"ask": "Is there one you could not finish?", "say": "One skull, boss. There is a piece missing, the size of my thumb. I keep the gap open. I go out to the dig crates every delivery day and look for it. It is out there, and it wants to come home."}},
+
+{"id": "beatrix", "role": "hatchery", "name": "Beatrix", "sex": "f", "voice": "af_heart", "mix": "af_nicole:0.35", "speed": 0.95,
+ "hello": "Softly, boss. Beatrix, hatchery. They can hear you through the shell, you know.",
+ "topics": [
+  {"ask": "They can hear us?", "say": "From about the halfway mark. I read to them in the evenings. It keeps my voice steady, and they hatch calmer for it.",
+   "then": [{"ask": "What do you read them?", "say": "Seed catalogues. No plot to upset anyone, and a great many lovely words. The Triceratops clutch was raised entirely on sweet peas."}]},
+  {"ask": "Where did you learn incubation?", "say": "On a goose farm. Forty years of geese. A goose will bite you, steal your hat and love you till it dies. These are the same, only taller.",
+   "then": [{"ask": "So they are just big geese?", "say": "Do not ever tell Paula I said so. But when a hatchling tilts its head at me, I know that look. I have been tilted at by experts."}]},
+  {"ask": "Do you name the hatchlings?", "say": "I am not supposed to. They get numbers. But a number will not come when you call it, will it?"}],
+ "last": {"ask": "What do you call them, then?", "say": "After flowers, boss. Every one. There is a Tyrannosaurus out there who answers to Primrose, and I would thank you not to tell the guests."}},
+
+{"id": "emeka", "role": "hatchery", "name": "Emeka", "sex": "m", "voice": "am_onyx", "mix": "am_michael:0.3", "speed": 0.98,
+ "hello": "Welcome, boss. Emeka, hatchery. You are just in time. Nothing is happening, and that is exactly how I like it.",
+ "topics": [
+  {"ask": "Nothing is good?", "say": "In a hatchery, nothing is perfect. Steady heat, steady air, no surprises. The day something exciting happens in here, I have made a mistake.",
+   "then": [{"ask": "Has there been an exciting day?", "say": "One. The power failed in a storm. I carried every egg to the kitchen, and we kept them warm beside the bread ovens until dawn. They all hatched. One still likes the smell of toast."}]},
+  {"ask": "What was your work before?", "say": "I was a midwife, for twenty years. Four thousand babies. People laugh when I tell them. Then I ask who they would rather have on duty.",
+   "then": [{"ask": "Is it so different?", "say": "Less shouting. Otherwise the same. You wait, you watch, you keep your hands warm, and you never, ever hurry anybody into the world."}]},
+  {"ask": "What is the first minute like?", "say": "The shell cracks from inside, and there is one eye looking out at you. It is deciding what kind of place this is. I try to make a good first impression."}],
+ "last": {"ask": "Do you remember your first hatchling here?", "say": "An Edmontosaurus, small as a cat. She fell asleep in my two hands. Four thousand babies, boss, and I had to sit down. She is the size of a bus now, and she still comes to the fence when I whistle."}},
+
+{"id": "fenwick", "role": "rd", "name": "Fenwick", "sex": "m", "voice": "bm_lewis", "mix": "bm_fable:0.3", "speed": 1.03,
+ "hello": "Boss! Fenwick, research and development. Do not touch the red one. Or the blue one. Best keep your hands in your pockets.",
+ "topics": [
+  {"ask": "What does the red one do?", "say": "In theory, it opens a fence gate by radio. In practice, it opened every gate at once, including my garage at home. We are refining it.",
+   "then": [{"ask": "And the blue one?", "say": "The blue one is the off switch for the red one. It works very nearly every time."}]},
+  {"ask": "Where did you learn engineering?", "say": "Fairground rides. Twenty years of making things spin people round without letting go of them. The secret is to imagine the worst customer you can, and then build it for him.",
+   "then": [{"ask": "And who is the worst customer here?", "say": "Eight tonnes, bored, and itchy. You would be amazed what a Triceratops can undo simply by scratching against it."}]},
+  {"ask": "What are you proudest of?", "say": "The fence insulators. Nobody will ever notice them, and that is the point. Good engineering is the thing you never have to think about."}],
+ "last": {"ask": "What do you build for yourself?", "say": "A little clockwork Stegosaurus, boss. Brass. It walks, and the tail swings. It is for my daughter on the mainland. Every part of it is a spare from something that keeps this park standing."}},
+
+{"id": "silas", "role": "ranger", "name": "Silas", "sex": "m", "voice": "am_fenrir", "speed": 0.96,
+ "hello": "Boss. Silas, duty ranger. All fences answered at the last check. I will know before you do if that changes.",
+ "topics": [
+  {"ask": "How do you watch them all?", "say": "You do not watch the animals. You watch the birds. When the birds go quiet over an exhibit, something in there has made up its mind.",
+   "then": [{"ask": "Where did you learn that?", "say": "Fifteen years as a game warden, tracking big cats. Same rules. The animal you can see is fine. Worry about the one you cannot."}]},
+  {"ask": "Have you had a close call?", "say": "A Deinonychus tested a gate latch for a week. Same time each evening, a bit further each day. I changed the latch on the sixth day. She looked properly offended.",
+   "then": [{"ask": "You sound like you admire her.", "say": "I respect anything that does its homework. She still checks that latch, mind. And I still check it right after her."}]},
+  {"ask": "What is out past the north fence?", "say": "Trees, hills and a lot of quiet. I have found tracks out there I could not put a name to. Too big, and too far apart. I do not write those in the log."}],
+ "last": {"ask": "Tell me about those tracks.", "say": "Three toes, boss, each print as long as my jeep is wide. And caught on a thorn bush beside them, a scrap of hide, white as chalk. None of our animals is white. I keep one dart loaded for it, and I do not believe one will do."}},
+
+{"id": "tavita", "role": "ranger", "name": "Tavita", "sex": "m", "voice": "am_liam", "mix": "am_fenrir:0.3", "speed": 1.0,
+ "hello": "Hey, boss. Tavita, duty ranger. Pull up a crate. Kettle is on and the radio is quiet.",
+ "topics": [
+  {"ask": "Is a quiet radio a good sign?", "say": "Best sound there is. My old job, the radio never stopped. I was a lifeguard on a surf beach. Somebody was always going under.",
+   "then": [{"ask": "Why swap the beach for this?", "say": "A wave does not care about you at all. These animals at least look at you first. I find that more honest."}]},
+  {"ask": "What is the worst part of the job?", "say": "Darting. They go down slow, and they look at you the whole way, like you have let them down. I sit with every one until it wakes.",
+   "then": [{"ask": "Is that in the rules?", "say": "No, boss. The rules say stand clear. But nobody ought to wake up alone with a sore head. I would want the same."}]},
+  {"ask": "Which animal is your favourite?", "say": "The old Stegosaurus. He does nothing all day, and he does it beautifully. I am taking lessons."}],
+ "last": {"ask": "Did you ever lose someone to the surf?", "say": "One. A boy, the last summer I worked there. That is the real reason I left, boss. Here, when the radio calls, I get there in time. Every time so far. I mean to keep that record."}},
+
+{"id": "hollis", "role": "ranger", "name": "Hollis", "sex": "m", "age": "senior", "voice": "am_santa", "mix": "am_michael:0.5", "speed": 0.95,
+ "hello": "Well now, boss. Hollis, duty ranger. Oldest ranger on the island, and I intend to stay that way.",
+ "topics": [
+  {"ask": "How do you stay the oldest?", "say": "By being scared at the right times. The young ones think being brave is the job. Being brave is what you do after you have already made the mistake.",
+   "then": [{"ask": "What scares you most out there?", "say": "The herbivores. Everybody watches the teeth. Nobody watches the ten tonnes of nervous vegetarian backing up without looking."}]},
+  {"ask": "How long have you worked with animals?", "say": "Fifty years. Circus elephants first, then zoos. I have been stepped on, sat on and sneezed on by the best of them.",
+   "then": [{"ask": "Elephants and dinosaurs, any likeness?", "say": "An elephant remembers who was kind to it. So does a Triceratops. Carry an apple and mind your manners, and you will die in your bed."}]},
+  {"ask": "Do you train the younger rangers?", "say": "I try. First lesson, check the fence. Second lesson, check it again. There is no third lesson."}],
+ "last": {"ask": "Will you ever retire?", "say": "I tried it once, boss. Bought a little house with a garden. Lasted a month. Too quiet, and nothing in it wanted to eat me. A man needs something to get up for."}},
+
+{"id": "marguerite", "role": "ranger", "name": "Marguerite", "sex": "f", "voice": "af_alloy", "mix": "af_bella:0.4", "speed": 1.0,
+ "hello": "Boss. Marguerite, duty ranger. You have picked a good moment. The Allosaurus has just eaten, so we can all relax for an hour.",
+ "topics": [
+  {"ask": "You know their mealtimes?", "say": "I know everything about them. I keep a card for each animal. What it eats, when it sleeps, which leg it favours. You cannot protect what you do not know.",
+   "then": [{"ask": "What is on the Allosaurus card?", "say": "Left-footed. Hates rain. Afraid of the lawnmower, of all things. If he ever gets out, I am not fetching a dart gun. I am fetching a landscaper."}]},
+  {"ask": "What did you do before rangering?", "say": "I was a veterinary nurse for racehorses. Half a tonne of nerves that would bolt at a crisp packet. You learn to move slowly and talk rubbish in a calm voice.",
+   "then": [{"ask": "What rubbish do you talk to dinosaurs?", "say": "The shipping forecast, mostly. Nice and even. The Spinosaurus seems to like the sea areas. Well, he would."}]},
+  {"ask": "Is the dart gun heavy?", "say": "Heavier every year. But I have only had to use it four times. A bucket of feed and some patience does most of my work."}],
+ "last": {"ask": "Why keep cards on every animal?", "say": "There was a horse, boss. Nobody had written down that he was frightened of umbrellas. One wet race day was all it took. So now I write everything down. Nothing in my care gets hurt by a thing we could have known."}},
+
+{"id": "barnaby", "role": "workshop", "name": "Barnaby", "sex": "m", "voice": "am_adam", "mix": "am_fenrir:0.5", "speed": 1.0,
+ "hello": "Boss. Barnaby, workshop foreman. If you have broken something, put it on the bench and say nothing. I prefer to guess.",
+ "topics": [
+  {"ask": "What breaks most often?", "say": "Fence panels. A Triceratops leans on one for a scratch, and that is my afternoon gone. I have started welding scratching posts beside the weak spots.",
+   "then": [{"ask": "Do the scratching posts work?", "say": "Too well. Now they queue for them. I have got a Stegosaurus who will not start her day without a go on post number four."}]},
+  {"ask": "Where did you learn the trade?", "say": "Shipyards. I welded hulls from the age of sixteen. A ship has to keep the whole sea out. A fence only has to keep one animal in. On paper, that is easier.",
+   "then": [{"ask": "And off paper?", "say": "The sea never once looked at my weld and thought, I wonder. These do. Every single day."}]},
+  {"ask": "What is that on the back wall?", "say": "The wall of shame. Every part that failed in service, with the date. I make the apprentices read it once a week."}],
+ "last": {"ask": "Which failure is yours?", "say": "Top left, boss. A hinge pin. I fitted it my first week here, in a hurry, and it sheared in a storm. Nothing got out. But I hung it up there first, before any of theirs. A foreman who hides his own mistakes is building the next one."}},
+
+{"id": "rosalind", "role": "workshop", "name": "Rosalind", "sex": "f", "voice": "bf_alice", "mix": "bf_emma:0.4", "speed": 1.02,
+ "hello": "Hello, boss. Rosalind, workshop. Stand clear of the vice, would you? I am about to use language.",
+ "topics": [
+  {"ask": "What has upset you?", "say": "The safari jeep gearbox. Third time this month. The drivers say it just happens. Gearboxes do not just happen, boss. People happen to gearboxes.",
+   "then": [{"ask": "Can you fix it for good?", "say": "I can fix the gearbox. I cannot fix a driver who brakes for every butterfly. Mind you, I would not really want to."}]},
+  {"ask": "How did you become a mechanic?", "say": "My father raced motorcycles and could not mend a puncture. Somebody in the family had to. I was rebuilding engines before I could ride a bicycle.",
+   "then": [{"ask": "Did he win?", "say": "Twice. Both times on engines I built, and both times he thanked the tyres. I let him. That is fathers for you."}]},
+  {"ask": "What is your favourite tool?", "say": "This spanner. It was my grandmother's. She built aircraft in the war, and it has not slipped once in fifty years."}],
+ "last": {"ask": "What would your grandmother make of this?", "say": "She would walk straight past the dinosaurs, boss, and ask who torqued the wheel nuts on that bus. Then she would check them herself. I do the same every morning. It is how I say hello to her."}},
+
+{"id": "wendell", "role": "workshop", "name": "Wendell", "sex": "m", "voice": "am_echo", "mix": "am_michael:0.4", "speed": 0.97,
+ "hello": "Afternoon, boss. Wendell, workshop. Is it afternoon? I have been under a truck since breakfast.",
+ "topics": [
+  {"ask": "What needed that long?", "say": "A rattle. The crew said to leave it. But a rattle is a machine trying to tell you something, and it is rude not to listen.",
+   "then": [{"ask": "What was it telling you?", "say": "That somebody had left a sandwich in the chassis rail. Cheese and pickle. Weeks old. I have had worse mornings, but not many."}]},
+  {"ask": "Have you always fixed trucks?", "say": "Tractors, before. I grew up on a farm, six of us. We could not afford new, so we kept the old one going for thirty years on wire and bad language.",
+   "then": [{"ask": "What became of the farm?", "say": "Sold. The tractor went with it. I asked the new owner to ring me if it ever stopped. He never has, so I suppose it is still going."}]},
+  {"ask": "Do you like it here?", "say": "I like that things get used hard. A machine in a museum is a sad thing. These trucks earn every dent."}],
+ "last": {"ask": "Do you miss the land?", "say": "I did, boss. Then the landscapers let me have a strip behind the shed. Potatoes, beans, one row of sunflowers. An Edmontosaurus ate the sunflowers through the fence. I plant them for her now."}},
+
+{"id": "josephine", "role": "depot", "name": "Josephine", "sex": "f", "voice": "af_sky", "mix": "af_heart:0.4", "speed": 1.03,
+ "hello": "Hi, boss! Josephine, dispatch. Every bus is on time, and I will fight anyone who says otherwise.",
+ "topics": [
+  {"ask": "Are they truly always on time?", "say": "They are on time by my clock, and mine is the only clock that counts. A guest who is waiting does not want the truth. He wants a bus.",
+   "then": [{"ask": "What makes a bus late?", "say": "Dinosaurs. A driver stops for one good look, and so does everybody else. I build four minutes of staring into every timetable now."}]},
+  {"ask": "Where did you run buses before?", "say": "I did not. I ran a taxi office on the night shift in a port town. Sailors, fights, and one parrot that knew the number by heart.",
+   "then": [{"ask": "The parrot rang for taxis?", "say": "Every Friday, boss. Asked for the same pub. We never did find out who taught him, and we always sent the car."}]},
+  {"ask": "What is the big board for?", "say": "Every bus and every stop, on magnets. One glance and I know the whole park. Move one magnet and I will know you did it."}],
+ "last": {"ask": "Why does one magnet have a star?", "say": "That is the first bus we ever ran, boss. Old number one. She is slow and she rattles, and the drivers beg me to retire her. But she has never once left a guest standing in the rain. Loyalty goes both ways."}},
+
+{"id": "augustin", "role": "depot", "name": "Augustin", "sex": "m", "voice": "am_michael", "mix": "am_onyx:0.3", "speed": 0.95,
+ "hello": "Boss. Augustin, dispatch. Thirty years of timetables. Sit anywhere that is not the clipboard.",
+ "topics": [
+  {"ask": "Thirty years of buses?", "say": "City buses. Four hundred of them, and a million people who hated every one. Here I have a handful, and the passengers wave at the driver. I am not used to it yet.",
+   "then": [{"ask": "What do you miss about the city?", "say": "Nothing about the job. But the six o'clock rush had a kind of music to it. Here the rush is a herd of Edmontosaurus crossing the view at dusk. That is a better tune."}]},
+  {"ask": "What makes a good route?", "say": "A good route is one where nobody notices the route. You get on tired, and you get off somewhere better. That is the whole art.",
+   "then": [{"ask": "And a bad route?", "say": "One drawn on a map by somebody who has never carried a tired child. I walk every route myself before a bus ever drives it."}]},
+  {"ask": "Do you ever drive?", "say": "Not for years. My eyes. But I ride the last bus every evening, in the back seat, and listen to what the guests say on the way home."}],
+ "last": {"ask": "What do guests say on the last bus?", "say": "Mostly nothing, boss. That is how I know it was a good day. A whole bus of people, quiet, looking out of the windows the way they did when they were seven. I would run buses for nothing to hear that."}},
+
+{"id": "constance", "role": "clinic", "name": "Constance", "sex": "f", "voice": "bf_lily", "mix": "bf_emma:0.4", "speed": 0.98,
+ "hello": "Hello, boss. Constance, clinic nurse. Sit down. You look as though you have not had any water since breakfast.",
+ "topics": [
+  {"ask": "What do you treat most?", "say": "Sunstroke, blisters and grandfathers who insist they are perfectly fine. The dinosaurs are no trouble at all. It is the heat and the pride.",
+   "then": [{"ask": "How do you handle the grandfathers?", "say": "I tell them I need their help to test a chair. Once they are sitting, a glass of water turns up. No man has ever refused to test a chair."}]},
+  {"ask": "Where did you nurse before?", "say": "A ship's hospital, on ocean liners. Thirty years of seasick millionaires. I have set a broken leg in a force nine gale with a tea trolley for a table.",
+   "then": [{"ask": "Why come ashore?", "say": "I never learned to swim, boss. Thirty years at sea, and one day that struck me as rather pushing my luck."}]},
+  {"ask": "Is the clinic well stocked?", "say": "To the last bandage. I count everything on a Sunday. If a plaster goes missing, I know which paramedic has a new blister."}],
+ "last": {"ask": "Will you learn to swim now?", "say": "I have started, boss. The lifeguard at the hotel pool is teaching me before opening time. I can do a full width now. Sixty-three years old, and the Spinosaurus still has the better technique."}},
+
+{"id": "rashid", "role": "clinic", "name": "Rashid", "sex": "m", "voice": "am_puck", "mix": "am_eric:0.4", "speed": 1.0,
+ "hello": "Boss, hello. Rashid, clinic. Good news. Nobody has fainted for nearly an hour.",
+ "topics": [
+  {"ask": "Do guests faint a lot?", "say": "At the Tyrannosaurus, daily. It is not fear. They forget to breathe. I have asked for a sign that says, remember to breathe.",
+   "then": [{"ask": "What do you say when they wake?", "say": "I tell them it happens to everybody, and that he was looking the other way. He never is. But it helps."}]},
+  {"ask": "How did you come to be a nurse?", "say": "I was training as a doctor and ran out of money in the fourth year. So I nurse, and I save. Two more seasons, and I can go back and finish.",
+   "then": [{"ask": "What kind of doctor?", "say": "For children. Here I see fifty a day with skinned knees, and every one of them is brave about it as long as there is a dinosaur plaster at the end."}]},
+  {"ask": "What is in the jar on the desk?", "say": "Teeth. Milk teeth. Children lose them here from sheer excitement. I keep them safe until the parents collect. So far I have looked after thirty-one."}],
+ "last": {"ask": "Will you come back once you qualify?", "say": "I have thought about it a lot, boss. A proper doctor's surgery, right here, with dinosaur plasters. The children would never be frightened of the doctor again. Keep a room free for me."}},
+
+{"id": "henrietta", "role": "clinic", "name": "Henrietta", "sex": "f", "age": "senior", "voice": "bf_isabella", "mix": "bf_emma:0.3", "speed": 0.92,
+ "hello": "There you are, boss. Henrietta, clinic. Let me look at you. Hmm. You will do.",
+ "topics": [
+  {"ask": "Can you tell at a glance?", "say": "After fifty years, yes. Colour, eyes, how a person stands. I can tell you who will faint in the queue before they know it themselves.",
+   "then": [{"ask": "And what does my glance say?", "say": "That you work too late and eat standing up. I am not guessing. Odette at headquarters tells me everything."}]},
+  {"ask": "Fifty years of nursing?", "say": "I started in a field hospital, a long way from here. I was nineteen. After that, I promised myself I would only work where people came to be happy.",
+   "then": [{"ask": "Did you keep the promise?", "say": "Holiday camps, a circus, a ski resort and now this. I have bandaged a clown, a ski champion and a man bitten by his own hat. It has been a lovely life."}]},
+  {"ask": "They let you work at your age?", "say": "Nobody has dared to ask my age since nineteen seventy. I would not start now, if I were you."}],
+ "last": {"ask": "Why not put your feet up?", "say": "Because of the frightened ones, boss. A child comes in crying, and I say, do you know, I have seen far worse than this, and look at me, I am fine. From me, they believe it. That is still worth getting up for."}},
+{"id": "magnus", "role": "guard", "name": "Magnus", "sex": "m", "voice": "am_onyx", "speed": 0.95,
+ "hello": "Evening, boss. Or morning. Magnus, duty guard. I worked nights for twenty years, so I never quite know.",
+ "topics": [
+  {"ask": "Where did you work nights?", "say": "A museum on the mainland. Eleven halls, one torch, and a stuffed bear that I swear moved every Tuesday. After that, living dinosaurs are almost a comfort.", "then": [{"ask": "Why are living ones a comfort?", "say": "Because they breathe, boss. You can hear where they are. It was the quiet things in the dark that worried me."}]},
+  {"ask": "What do the guards do all day?", "say": "We walk, and we are seen walking. A guest who has seen a guard twice stops looking over his shoulder. That is most of the job.", "then": [{"ask": "And when an animal gets out?", "say": "Then we stand between it and the guests with a flare and an air horn, and we do not run. The rangers bring it home. We just make sure nobody is in its way."}]},
+  {"ask": "What is on that board of keys?", "say": "Every lock in the park. Two hundred and six keys, counted at the start of each shift. I have never once been short."}],
+ "last": {"ask": "Have you ever had one too many?", "say": "Once, boss. Last spring I counted two hundred and seven. An old iron key, no tag, and it fits nothing we have built. I hung it at the end of the row. Somebody locked something on this island before we came."}},
+{"id": "imogen", "role": "guard", "name": "Imogen", "sex": "f", "voice": "af_jessica", "mix": "af_heart:0.3", "speed": 1.02,
+ "hello": "Hello, boss. Imogen, duty guard. Mind the bucket. It is for fires, although mostly it catches the drip from the roof.",
+ "topics": [
+  {"ask": "What did you do before this?", "say": "I was a crowd steward at a football ground. Forty thousand people who all want the same exit. After that, a park full of happy families is a holiday.", "then": [{"ask": "What did the crowds teach you?", "say": "People do not panic because of danger. They panic because nobody looks like they are in charge. So I stand up straight and point somewhere. It hardly matters where."}]},
+  {"ask": "Is the air horn for the dinosaurs?", "say": "It is. Nothing with ears that good enjoys it. A Deinonychus pulls a face like a cat tasting lemon, and finds somewhere else to be.", "then": [{"ask": "Have you used it for real?", "say": "Twice. Both times my knees shook so hard I thought the guests could hear them. But my arm stayed still, and the arm is what the animal watches."}]},
+  {"ask": "Do guests ever cause trouble?", "say": "Only the brave ones. There is always an uncle who wants a photograph from the wrong side of the rail. I have a special voice for uncles."}],
+ "last": {"ask": "Why leave the football ground?", "say": "There was a crush at a gate one winter, boss. Nobody died, but it was near. I was nineteen, and I froze. I took this job to find out whether I would freeze again. I have not. I think about that gate every time I do not."}},
+{"id": "ferdinand", "role": "guard", "name": "Ferdinand", "sex": "m", "age": "senior", "voice": "bm_daniel", "mix": "bm_fable:0.4", "speed": 0.94,
+ "hello": "Good day, boss. Ferdinand, duty guard. Forgive me if I do not get up. The knees have filed a complaint.",
+ "topics": [
+  {"ask": "How long have you been a guard?", "say": "Here, since the first fence post. Before that, thirty years as a harbour constable. Smugglers, stowaways, and one very determined seal.", "then": [{"ask": "What did the seal do?", "say": "He slept in the customs shed every winter and bit anyone who objected. I have dealt with carnivores before, you see. That one simply had better whiskers."}]},
+  {"ask": "What do you make of the young guards?", "say": "Fast legs, and no idea where to stand. I teach them one thing. Stand where the guests can see you and the animal cannot reach you. Everything else is running.", "then": [{"ask": "Do they listen?", "say": "They do after their first escape. Nothing improves the hearing like an Allosaurus."}]},
+  {"ask": "Why give first aid? We have medics.", "say": "Because the medics have to drive, boss, and I am already there. I hold a hand and keep them talking until the buggy comes. It is mostly the hand that does it."}],
+ "last": {"ask": "Why come out of retirement?", "say": "My wife loved this island. We came over on the first boat of guests, and she said it was the best day she ever had. She is gone now. So I walk the paths she walked, and I make sure everybody else gets their best day too."}}
+]

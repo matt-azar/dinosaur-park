@@ -131,7 +131,7 @@ func _gardens(c: Vector2i) -> Array[Building]:
 	var out: Array[Building] = []
 	var r := Rect2i(c * CHUNK, Vector2i(CHUNK, CHUNK))
 	for b in Game.buildings:
-		if b.data.get("kind", "") == "decor" and r.has_point(b.origin):
+		if b.data.get("tend", false) and r.has_point(b.origin):
 			out.append(b)
 	return out
 
@@ -172,7 +172,7 @@ func _build(c: Vector2i) -> void:
 				continue
 			var steep := terrain.cell_slope(cell) > 2.4
 			var grass := _grass_scale(x, z)
-			var count := _density * (0.5 if map.tree[i] == 1 else 1.0) * minf(1.0, 0.35 + 0.65 * grass)
+			var count := _density * (0.5 if map.tree[i] != 0 else 1.0) * minf(1.0, 0.35 + 0.65 * grass)
 			var whole := int(count)
 			if Terrain._hash01(x * 3 + 1, z * 5 + 2) < count - whole:
 				whole += 1

@@ -40,6 +40,25 @@ BIRD = ("Single isolated 3D game asset reference render of {subject}. Seen from 
  "neck stretched forward, legs tucked against the body, tail fanned straight back. "
  "Art style: stylised realism with hand-painted textures like an early-2000s console game, chunky readable shapes, soft even overcast lighting.")
 BIRDS = {'vulture'}
+# Dinosaurs for tools/rigging/rig.py (Deinosuchus, Ankylosaurus): the whole animal standing
+# square with its legs under it and its tail straight out, so the rig can find the joints
+# and swing the legs. The mesh is asked for with its normal and roughness pictures.
+DINO = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
+ "camera a little above the animal's back, the whole animal from snout to tail tip in frame with margin, centred, on a plain flat light-grey studio "
+ "background, no ground, no plants, no water, no people, no other animals, no lettering, no cast shadow. "
+ "The animal stands still and square in a neutral pose: body perfectly straight from snout to tail tip, all four legs clearly apart from each other "
+ "and from the body, feet flat, head level and looking straight ahead, mouth closed, tail held straight out behind and clear of the ground. "
+ "Art style: a scientifically careful life reconstruction, stylised realism with hand-painted scaly hide like an early-2000s console game, "
+ "chunky readable shapes, matte dry skin, soft even overcast lighting.")
+DINOS = {'deinosuchus', 'ankylosaurus'}
+# The giant trees (Matt, 2026-12-10: trees only the Brachiosaurus can reach): seen from the
+# side, the whole height in frame, a clean silhouette for foliage.py to slice into layers.
+TREE = ("Single isolated 3D game asset reference render of {subject}. Seen straight from the side with the camera at half the tree's height, "
+ "the whole tree from the base of the trunk to the very top in frame with margin, centred, perfectly upright, on a plain flat light-grey studio "
+ "background, no ground, no grass, no rocks, no other plants, no people, no animals, no lettering, no cast shadow. "
+ "Art style: stylised realism with hand-painted textures like an early-2000s console game, chunky readable shapes with a clean silhouette, "
+ "dense opaque clumps of foliage, healthy, soft even overcast lighting.")
+TREES = {'giant_a', 'giant_b'}
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
@@ -70,7 +89,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (TREE if name in TREES else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))
@@ -78,7 +97,7 @@ def ref(name, prompts):
     return name + ' ref ok'
 def mesh(name, prompts):
     url = (SRC / 'refs' / (name + '.url')).read_text()
-    out = run('fal-ai/hunyuan-3d/v3.1/pro/image-to-3d', {'input_image_url': url, 'generate_type': 'Normal'}, name)
+    out = run('fal-ai/hunyuan-3d/v3.1/pro/image-to-3d', dict({'input_image_url': url, 'generate_type': 'Normal'}, **({'enable_pbr': True} if name in DINOS else {})), name)
     glb = (out.get('model_glb') or {}).get('url') or out['model_urls']['glb']['url']
     fetch(glb, SRC / (name + '.glb'))
     return name + ' mesh ok'

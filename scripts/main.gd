@@ -43,6 +43,9 @@ extends Node3D
 ##   --walk[=first]      start in walk mode (third or first person), at the --cam target
 ##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
 ##   --busfit[=watch]    (with --load) puts a Bus Stop near each Bus Depot where one fits (watch: doesn't), then reports bus use
+##   --security          with --demo: a Security Post by the landing, to look at (prints its cell)
+##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
+##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
 ##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
 ##   --regioncheck[=X0,Z0,X1,Z1]  with --load: exhibits, where each animal is, fence sections with no ground beside them, a text map
 ##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
@@ -95,6 +98,10 @@ extends Node3D
 ##   --history[=N]       N made-up days of park history (30), to look at the graphs with --window=park|finances
 ##   --achievements[=N]  for pictures: the first N achievements shown as earned (nothing is written) and the card for the last
 ##   --achievetest       with --demo: achievements are earned from the park, once, kept in their own file; the secret
+##   --talk[=I,J...]     with --interior=TYPE: in conversation with the person at the desk, those choices asked
+##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
+##   --scenerytest       with --demo: giant trees only a Brachiosaurus feeds from, the decorations and what guests make of them
+##   --giants            with --demo: giant trees round a hungry Brachiosaurus, prints the cell
 ##   --parktest          with --demo --speed=4: closing and reopening the park, the day-by-day history, newly hatched animals
 ##   --managertest       with --demo: the park manager's advice, one-click actions, dismissing, saving
 ##   --starttest         a new park (no --demo): Dave and Paula from the first day, the steps to opening, the entrance refused until then
@@ -982,6 +989,18 @@ func _show_interior(what: String) -> void:
 		rig.yaw = float(parts[k + 2])
 		Game.player.heading = rig.yaw + PI
 	print("INTERIOR %s: %s" % [b.type, Game.player.reply])
+	# --talk[=I,J...]: in conversation with whoever is at the desk, having asked those choices.
+	if _args.has("talk") and not Game.player.inside.staff.is_empty():
+		var pl := Game.player
+		var e := pl.inside.staff[0]
+		var out := Vector3(sin(e.rotation.y), 0, cos(e.rotation.y))
+		if parts.size() <= k + 1:
+			pl.position = pl.inside.position + e.position + out * 1.9
+			rig.yaw = atan2(out.x, out.z)
+			pl.heading = rig.yaw + PI
+		pl._use_indoors({"do": "talk", "obj": e})
+		for pick in String(_args["talk"]).split(",", false):
+			pl.choose(int(pick))
 
 
 ## --interiortest (with --buildings): every building type has a room, an open
@@ -990,7 +1009,7 @@ func _show_interior(what: String) -> void:
 ## finds someone to talk to who answers by name, the same person next visit,
 ## and goes out again by the door to where he came in.
 func _interior_test() -> void:
-	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "viewing_platform", "viewing_tower", "viewing_dome",
+	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "viewing_platform", "viewing_tower", "viewing_dome",
 			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder",
 			"tour_station", "helipad", "balloon_field"]
 	var pl := Game.player
@@ -1693,7 +1712,7 @@ func _grass_test() -> void:
 			g.cut_at[b] = at - 0.9 * Grounds.GROW_DAYS
 		var garden: Building = null
 		for b in Game.buildings:
-			if b.data.get("kind", "") == "decor":
+			if b.data.get("tend", false):
 				garden = b
 				g.tended_at[b.origin] = at - Grounds.CARE_DAYS
 		# One block cut now, to watch it grow back.
@@ -1884,6 +1903,8 @@ func _ready() -> void:
 	add_child(Game.staff)
 	Game.medical = Medical.new()
 	add_child(Game.medical)
+	Game.security = Security.new()
+	add_child(Game.security)
 	Game.livestock = Livestock.new()
 	add_child(Game.livestock)
 	Game.wildlife = Wildlife.new()
@@ -2063,6 +2084,13 @@ func _ready() -> void:
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("parktest"):
 		add_child(ParkTest.new(self))
+	# Giant trees and decorations (scripts/scenery_test.gd).
+	if _args.has("scenerytest"):
+		add_child(SceneryTest.new(self))
+	if _args.has("giants"):
+		SceneryTest.look()
+	if _args.has("storytest"):
+		add_child(StoryTest.new(self))
 	if _args.has("achievetest"):
 		add_child(AchieveTest.new(self))
 	if _args.has("achievements"):
@@ -2116,6 +2144,14 @@ func _ready() -> void:
 		add_child(DinoRoutineTest.new())
 	if _args.has("containtest"):
 		add_child(ContainTest.new())
+	if _args.has("securitytest"):
+		add_child(SecurityTest.new(self))
+	if _args.has("audittest"):
+		add_child(AuditTest.new(self))
+	if _args.has("security"):
+		# For pictures: a Security Post by the landing (prints its cell).
+		var post := _place_near("security_post", Vector2i(Game.map_cells / 2 + 2, 14), 14)
+		print("SECURITY POST at cell ", post.origin if post != null else ParkMap.NO_CELL)
 	# The giant (scripts/entities/titan.gd): --titan brings it at once,
 	# --titantest (scripts/titan_test.gd) watches a whole visit.
 	if _args.has("titantest"):
@@ -2223,6 +2259,7 @@ func _restore(save: Dictionary) -> void:
 	Game.research.from_dict(save.get("research", {}))
 	Game.events.from_dict(save.get("events", {}))
 	Game.staff.from_dict(save.get("staff", {}))
+	Game.security.from_dict(save.get("security", {}))
 	Game.livestock.from_dict(save.get("livestock", {}))
 	Game.wildlife.from_dict(save.get("wildlife", {}))
 	Game.manager.from_dict(save.get("manager", {}))
@@ -2399,6 +2436,47 @@ func _process(delta: float) -> void:
 				if d.water_habitat.start(d) and not _args.has("wade_said"):
 					_args["wade_said"] = true
 					print("WADE %s makes for the water at cell %s" % [d.display_name, d.water_habitat.bank])
+	if _args.has("lurk") and _frame == 3:
+		# To look at: a Deinosuchus lying in wait in the predators' pond (made bigger for it).
+		# `--lurk=goat`: a goat comes to the bank once it floats, for the lunge.
+		var lx := Game.map_cells / 2
+		Game.terrain.apply_brush(Vector2(lx + 10, 25), 6.0, "flatten", 1.0, -2.8)
+		var croc := BuildTool.spawn_dino("deinosuchus", Vector2i(lx + 14, 30))
+		croc.hunger = 0.6
+		croc.fish_balance = 10.0
+		var wh := croc.water_habitat
+		if wh.has_pool(croc):
+			# Straight into the middle of the pond, floating.
+			var at := Vector2i(lx + 10, 25)
+			var best: Vector2i = wh.parent.keys()[0]
+			for k: Vector2i in wh.parent:
+				if k.distance_squared_to(at) < best.distance_squared_to(at):
+					best = k
+			wh.bank = best
+			while wh.parent.has(wh.bank):
+				wh.bank = wh.parent[wh.bank]
+			wh.mode = "swim"
+			wh.trip_version = wh.version
+			croc.position = map.cell_center(best)
+			croc.state = Dinosaur.State.SWIM
+		_args["lurk_croc"] = croc
+		print("LURK a Deinosuchus makes for the pond at cell (%d, 25)" % (lx + 10))
+	if _args.has("lurk_croc") and String(_args["lurk"]) == "goat" and not _args.has("lurk_goat"):
+		var croc: Dinosaur = _args["lurk_croc"]
+		if croc.state == Dinosaur.State.SWIM and croc.water_habitat.path.is_empty():
+			var home := map.region_of(croc.water_habitat.bank)
+			var here := croc.cell()
+			var spot := ParkMap.NO_CELL
+			for dz in range(-6, 7):
+				for dx in range(-6, 7):
+					var c := here + Vector2i(dx, dz)
+					if map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == home \
+							and (spot == ParkMap.NO_CELL or c.distance_squared_to(here) < spot.distance_squared_to(here)):
+						spot = c
+			if spot != ParkMap.NO_CELL:
+				_args["lurk_goat"] = true
+				Game.livestock.release_grown("goat", spot)
+				print("LURK a goat on the bank at cell %s, frame %d" % [spot, _frame])
 	if _args.has("walk") and _frame == 10:
 		rig.cycle_mode()
 		if _args["walk"] == "first":
@@ -2816,6 +2894,9 @@ func _place_entrance() -> void:
 	map.add_paths(cells)
 
 
+## The share of a new island's trees that are giants (ParkMap "Giant trees").
+const GIANT_SHARE := 0.012
+
 func _scatter_trees(seed_value: int) -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed_value + 101
@@ -2834,6 +2915,12 @@ func _scatter_trees(seed_value: int) -> void:
 			var forest := noise.get_noise_2d(x, z)
 			if (forest > 0.2 and randf() < 0.5) or randf() < 0.015:
 				map.add_tree(c, false)
+	# A few giants stand over the woods (chosen by the cell, not the RNG, so the
+	# rest of the island comes out as it did before there were any).
+	for z in map.n:
+		for x in map.n:
+			if map.tree[z * map.n + x] == ParkMap.TREE and Terrain._hash01(x * 17 + 5, z * 31 + 9) < GIANT_SHARE and not map.giant_near(Vector2i(x, z), ParkMap.GIANT_GAP):
+				map.tree[z * map.n + x] = ParkMap.TREE_GIANT
 	map.trees_changed.emit()
 
 
@@ -3555,6 +3642,17 @@ func _vehicle_row() -> void:
 	buggy.position = Vector3(bp.x, map.ground_y(bp.x, bp.z), bp.z)
 	buggy.rotation.y = turn
 	add_child(buggy)
+	# The Security Post's cart, with its officer.
+	var cart := MeshInstance3D.new()
+	var cm := MeshBuilder.new()
+	cm.add_art("security_cart", Transform3D.IDENTITY)
+	var officer := NpcProfile.new(Person.TYPE_GUARD)
+	Person.bake(cm, Transform3D(Basis(), (plan["driver"] as Vector3) + (plan["sit"] as Vector3)), officer.variant, officer.look, true, plan["reach"])
+	cart.mesh = cm.commit()
+	var cp := map.cell_center(Vector2i(spot.x + k * 5 + 4, spot.y))
+	cart.position = Vector3(cp.x, map.ground_y(cp.x, cp.z), cp.z)
+	cart.rotation.y = turn
+	add_child(cart)
 	print("VEHICLES at cell (%d, %d)" % [spot.x, spot.y])
 
 

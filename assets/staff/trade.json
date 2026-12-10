@@ -1,0 +1,201 @@
+[
+{"id": "prudence", "role": "shop", "name": "Prudence", "sex": "f", "voice": "bf_emma", "mix": "bf_alice:0.3", "speed": 1.0,
+ "hello": "Welcome in, boss. Prudence, gift shop. Touch anything you like. I have priced the breakable things accordingly.",
+ "topics": [
+  {"ask": "What sells best?", "say": "The plush Triceratops, by a mile. Children pick it up and will not put it down. I order them by the crate, and I have stopped pretending it is anything to do with my salesmanship.",
+   "then": [{"ask": "And what never sells?", "say": "The educational jigsaw. Two thousand pieces, all of them fern. I have one customer for it, an old gentleman, and I believe he buys it out of pity."}]},
+  {"ask": "Where did you keep shop before?", "say": "Antiques. Thirty years of selling people their own grandmother's furniture. Everything in that shop was old and sad. Everything in here is new and has a silly face on it.",
+   "then": [{"ask": "Which do you prefer?", "say": "Nobody ever skipped out of my antique shop, boss. They skip out of this one. I count the skippers. Forty-one yesterday."}]},
+  {"ask": "What is behind the counter?", "say": "That shelf is not for sale. Those are the mended ones. Toys the children broke before they got to the door. I fix them at night."}],
+ "last": {"ask": "What becomes of the mended toys?", "say": "When a child comes in with no pocket money and a long look, boss, one of the mended ones falls off the shelf by accident. I am very clumsy. Do not look at the stock book too closely."}},
+
+{"id": "florian", "role": "shop", "name": "Florian", "sex": "m", "voice": "am_eric", "mix": "am_puck:0.4", "speed": 1.04,
+ "hello": "Boss! Florian, souvenirs. You look like a man who needs a hat with horns on it.",
+ "topics": [
+  {"ask": "Do you sell to everyone like that?", "say": "Only the ones who need it. I can tell what a person wants from the door. It is a gift. I once sold a snow globe to a man who came in for directions.",
+   "then": [{"ask": "What do I want, then?", "say": "You, boss? You want everybody else to go home happy. I do not stock that. But I am working on a mug."}]},
+  {"ask": "Where did you learn to sell?", "say": "Market stalls, from the age of ten. My uncle sold socks in the rain. He said, Florian, anybody can sell a sock to a man with cold feet. The art is the man in sandals.",
+   "then": [{"ask": "Is your uncle still selling?", "say": "Retired, on the proceeds of socks. He visited last month. Bought nothing, and told me the hats were overpriced. I have never been prouder."}]},
+  {"ask": "Who designs the souvenirs?", "say": "I do, at night. Most of them are terrible. The Stegosaurus oven glove was mine, and I stand by it."}],
+ "last": {"ask": "What is your best design?", "say": "A night light, boss. A little Brachiosaurus that glows. A mother wrote to say her boy had not slept alone in a year until he had one. I have that letter under the till. It is worth more than what is in the till."}},
+
+{"id": "anneliese", "role": "shop", "name": "Anneliese", "sex": "f", "voice": "af_river", "mix": "af_heart:0.5", "speed": 0.98,
+ "hello": "Hello, boss. Anneliese, gift shop. Sorry about the boxes. The postcards came in, and there are rather a lot.",
+ "topics": [
+  {"ask": "How many postcards?", "say": "Ten thousand. People still write them, you know. I have a post box by the door, and I empty it every evening. Everybody here writes, wish you were here.",
+   "then": [{"ask": "Do you read them?", "say": "Only the fronts, boss. Well. And the ones written by children, because they are in capitals and I cannot help it. One said, dear Gran, a dinosaur looked at me, and I looked back."}]},
+  {"ask": "What brought you to the island?", "say": "I was a postwoman. Twenty years on a country round, by bicycle. I knew everybody's news before they did. Then they closed the round.",
+   "then": [{"ask": "So the post box is yours?", "say": "I asked for it the day I was hired. A place is not a real place until you can send a letter from it."}]},
+  {"ask": "Which card do guests choose most?", "say": "The Tyrannosaurus, to send to somebody they are a little afraid of. The Edmontosaurus, to send to somebody they love."}],
+ "last": {"ask": "Do you send postcards yourself?", "say": "One a week, boss, to every house on my old round, in turn. Two hundred and twelve doors. It takes four years to get round them all, and then I start again. They never did get a new postwoman. So they still have me."}},
+
+{"id": "ezekiel", "role": "shop", "name": "Ezekiel", "sex": "m", "age": "senior", "voice": "bm_fable", "mix": "am_santa:0.3", "speed": 0.92,
+ "hello": "Come in, boss, come in. Ezekiel, shopkeeper. Mind the mobile. Those little flying reptiles have a way of finding foreheads.",
+ "topics": [
+  {"ask": "Did you make the mobile?", "say": "I carve all the wooden animals. Every one in that case. A guest can buy a plastic dinosaur anywhere. Only here can he buy one with a splinter in it.",
+   "then": [{"ask": "How long does one take?", "say": "A raptor, an evening. A Brachiosaurus, a week, and most of a broom handle for the neck. Kazimir at the cleaning hut still wants to know where his brooms go."}]},
+  {"ask": "Were you always a carver?", "say": "I was a toymaker, with a shop of my own for forty years. Then the big stores came. Children wanted toys that beeped. Mine never beeped.",
+   "then": [{"ask": "And now?", "say": "Now children come in here straight from seeing a real one, and no beeping toy will do. They want one they can hold that feels alive. Wood feels alive. I always said so."}]},
+  {"ask": "Which is hardest to carve?", "say": "The Spinosaurus. That sail snaps if you so much as think unkindly about it."}],
+ "last": {"ask": "Who will carve after you?", "say": "There is a boy, boss, who comes every school holiday and watches my hands. Last time I gave him a knife and a block of lime wood. He carved an egg. Just an egg. But he said, it is not finished, it has not hatched yet. He will do."}},
+
+{"id": "auguste", "role": "restaurant", "name": "Auguste", "sex": "m", "voice": "bm_george", "mix": "bm_lewis:0.6", "speed": 1.0,
+ "hello": "Boss, good to see you. Auguste, head waiter. Your table is ready. It is always ready. I keep it so.",
+ "topics": [
+  {"ask": "You run a smooth room.", "say": "Thirty years on the great railway dining cars. Soup for sixty, at speed, round a bend. After that, a floor that keeps still is a gift.",
+   "then": [{"ask": "Did you ever spill the soup?", "say": "Once, boss, in nineteen seventy-four, over a bishop. He forgave me. I have not forgiven myself."}]},
+  {"ask": "What do guests order most?", "say": "Whatever the next table is having. Nobody reads a menu in a dinosaur park. They point. I have learned to seat a good eater near the door.",
+   "then": [{"ask": "A good eater?", "say": "Somebody who enjoys his food where others can see it. One happy man with a pie is worth any amount of printing."}]},
+  {"ask": "What is the chef like?", "say": "A genius and a thunderstorm. We have not exchanged a civil word in four years. It is the best working relationship I have ever had."}],
+ "last": {"ask": "Do you miss the trains?", "say": "Every evening at seven, boss, I feel the floor ought to sway. So I take my supper on the terrace, where you can feel the big animals walking. A faint tremble, through the soles of your shoes. It will do. It will do very nicely."}},
+
+{"id": "seraphina", "role": "restaurant", "name": "Seraphina", "sex": "f", "voice": "af_heart", "mix": "af_aoede:0.4", "speed": 1.03,
+ "hello": "Hi, boss! Seraphina. Sit, sit. I will bring you what you want. Do not tell me. I already know.",
+ "topics": [
+  {"ask": "How do you know what I want?", "say": "My grandmother ran a café for fifty years with no menu. She looked at you, and she brought you what you needed. I got her eyes, and none of her patience.",
+   "then": [{"ask": "What do I need, then?", "say": "Soup, bread, and ten minutes with nobody asking you for a decision. It is what every boss needs. It is on its way."}]},
+  {"ask": "How long have you waited tables?", "say": "Since I could carry a plate. But it is only for now. I am studying at night. Animal behaviour, by post. The rangers let me sit in on their rounds.",
+   "then": [{"ask": "Waiting and animals, any overlap?", "say": "Completely. A hungry family of five and a Deinonychus pack arrive in exactly the same way. Feed the loudest one first, and never turn your back."}]},
+  {"ask": "What is the best table?", "say": "Table nine, by the window. You can see the lake, and at dusk the Spinosaurus comes down to fish. People stop eating to watch, and the soup goes cold. Nobody minds."}],
+ "last": {"ask": "What will you do with your studies?", "say": "I have a notebook, boss. Two years of watching table nine's view. When the Spinosaurus fishes, what it catches, the weather. Paula read it last month. She did not say much. She gave me a key to the lab library."}},
+
+{"id": "lazarus", "role": "restaurant", "name": "Lazarus", "sex": "m", "voice": "am_onyx", "mix": "am_echo:0.4", "speed": 0.96,
+ "hello": "Good day, boss. Lazarus, your waiter. Take your time. In my section, nobody has ever been hurried.",
+ "topics": [
+  {"ask": "Nobody, ever?", "say": "A meal is the one hour in the day a person stops. I will not be the man who takes that away. The kitchen shouts at me for it. I let them shout.",
+   "then": [{"ask": "What does Dave say?", "say": "Dave timed my tables once. Slowest in the room, and the biggest tips, and they all come back. He put the stopwatch away after that."}]},
+  {"ask": "Where did you learn your trade?", "say": "I did not learn it. I was a boxer. Heavyweight, fourteen years. When my hands went, a friend gave me an apron. I found I liked carrying things gently.",
+   "then": [{"ask": "A boxer, carrying soup?", "say": "In the ring you read a man's shoulders, and you know what he will do next. Same with a table. I know who wants the bill before he knows himself."}]},
+  {"ask": "Has there been trouble in the room?", "say": "Not once. People look at the size of me and discover they are very polite."}],
+ "last": {"ask": "Do you miss the ring?", "say": "No, boss. Fourteen years I was paid to knock people down. Now a child drops her ice cream, and I am there with a new one before the first tear. Nobody ever cheered me for a punch the way that child smiled. I am ahead on points."}},
+
+{"id": "genevieve", "role": "restaurant", "name": "Genevieve", "sex": "f", "age": "senior", "voice": "bf_isabella", "mix": "bf_lily:0.3", "speed": 0.94,
+ "hello": "Good afternoon, boss. Genevieve. I shall seat you myself. The young ones put people in draughts.",
+ "topics": [
+  {"ask": "How long have you done this?", "say": "I opened my first restaurant at twenty-three, and closed my last at seventy. Eleven restaurants. Three husbands. The restaurants were less trouble.",
+   "then": [{"ask": "Then why wait tables now?", "say": "I retired for six weeks, boss. I rearranged my daughter's kitchen four times. She bought me the boat ticket herself."}]},
+  {"ask": "What do you think of our kitchen?", "say": "The food is honest. The portions are generous. And the soup wants more salt. I have told the chef so every day for a year, and every day he adds a little. We shall get there.",
+   "then": [{"ask": "Does the chef mind?", "say": "He threw a ladle the first week. I caught it and handed it back. We have understood each other ever since."}]},
+  {"ask": "Which guests do you like best?", "say": "The ones who come in sunburnt and silent and leave arguing about which dinosaur was best. That is a family put back together over a meal."}],
+ "last": {"ask": "Which restaurant was your favourite?", "say": "The first. Six tables, and a stove that smoked. I burned everything for a month, and people came anyway, because I remembered their names. That is the whole secret, boss. It took me eleven restaurants to be sure, and I am telling you for nothing."}},
+
+{"id": "rocco", "role": "food", "name": "Rocco", "sex": "m", "voice": "am_fenrir", "mix": "am_puck:0.4", "speed": 1.04,
+ "hello": "Boss! Rocco. Here, fresh off the grill, on the house. You look hungry. Everybody looks hungry to me.",
+ "topics": [
+  {"ask": "What is your secret?", "say": "Onions. Start the onions an hour before you open, and let the wind do the selling. I have pulled a queue from clean across the park on a good breeze.",
+   "then": [{"ask": "And when the wind is wrong?", "say": "Then the Allosaurus gets the smell instead, and stands at his fence looking at me for the whole lunch service. It is hard to cook under that kind of pressure."}]},
+  {"ask": "Have you always been a cook?", "say": "Ship's cook, on fishing boats. Forty men, one stove, and the whole kitchen going up and down. If I can fry an egg in a gale, I can fry one for a tourist.",
+   "then": [{"ask": "Why come ashore?", "say": "My wife said, Rocco, the sea or me. I thought about it for too long, and that was a mistake. But I am here, and she visits Sundays."}]},
+  {"ask": "What is the busiest hour?", "say": "Right after the Tyrannosaurus is fed. People watch him eat, and they all remember they have stomachs."}],
+ "last": {"ask": "Has your wife forgiven you?", "say": "Last Sunday, boss, she stood right where you are and ate one of these. She said, not bad, in the way that means very good. Then she tied on the spare apron. I did not say one word. I am learning."}},
+
+{"id": "yolanda", "role": "food", "name": "Yolanda", "sex": "f", "voice": "af_kore", "mix": "af_heart:0.4", "speed": 1.02,
+ "hello": "Here you go, boss. Yolanda's best, and mind, it is hot. Eat it now. Do not walk off with it and let it go cold.",
+ "topics": [
+  {"ask": "Is that your own recipe?", "say": "My mother's, and her mother's. The sauce has eleven things in it, and I will tell you nine. The other two go with me.",
+   "then": [{"ask": "Has anyone tried to guess?", "say": "The chef from the restaurant comes every week in dark glasses. He thinks I do not know him. He is wrong about the cinnamon, and I am letting him stay wrong."}]},
+  {"ask": "How did you get the stand?", "say": "I came as a guest, boss, with my children, the first season. The food was terrible. I told Dave so, to his face, for ten minutes. He handed me an apron.",
+   "then": [{"ask": "Did you take it right there?", "say": "I started the next morning. My children eat free and see dinosaurs every weekend. It is the best complaint I ever made."}]},
+  {"ask": "Who are your regulars?", "say": "The rangers, twice a day. And a little Deinonychus who sits by the fence behind me, hoping. She gets nothing. Well. She gets nothing while anyone is looking."}],
+ "last": {"ask": "What are the last two ingredients?", "say": "You are the boss, so I will tell you one. Patience. Three hours, lowest flame, no lid. The other is in a jar from my mother's garden, and when the jar is empty I go home and fill it. So the stand shuts for one week every spring. Do not argue."}},
+
+{"id": "dmitri", "role": "food", "name": "Dmitri", "sex": "m", "voice": "am_echo", "mix": "am_onyx:0.4", "speed": 0.97,
+ "hello": "For you, boss. Hot, and no charge. Dmitri. I cook, you eat, and nobody talks about the weather.",
+ "topics": [
+  {"ask": "A man of few words?", "say": "I was a chef in a hotel with three stars. Forty cooks, and all day I shouted. I have used up my words. Now I have one grill, and it does what I want without a speech.",
+   "then": [{"ask": "Three stars to a food stand?", "say": "In the hotel, the plate went through a door, and I never saw a face. Here I hand it over, and I see the first bite. I did not know I was hungry for that."}]},
+  {"ask": "What do you cook best?", "say": "Whatever is simplest. Bread, meat, fire. The hotel had a dish with nineteen parts. Nobody ever finished it. Everybody finishes this.",
+   "then": [{"ask": "Do you still cook the fancy things?", "say": "Once a year. On the last night of the season, I cook the nineteen parts for the staff, at one long table behind the workshop. You are invited. Bring nothing."}]},
+  {"ask": "Do you like the island?", "say": "It is quiet at night. I sleep. In the hotel I did not sleep for nine years."}],
+ "last": {"ask": "Why did you really leave the hotel?", "say": "A critic gave us a fourth star, boss. Everybody cheered. And I stood there and felt nothing at all. The next week a boy outside ate a sausage from a cart, and he laughed out loud at how good it was. I gave notice that same day."}},
+
+{"id": "philomena", "role": "food", "name": "Philomena", "sex": "f", "age": "senior", "voice": "bf_isabella", "mix": "af_bella:0.3", "speed": 0.94,
+ "hello": "There you are, boss. Take that, and eat it sitting down. Philomena. I have fed everybody on this island, and you are too thin.",
+ "topics": [
+  {"ask": "You have fed everybody?", "say": "I ran the canteen for the men who built this park. Two hundred of them, in a tent, in the rain. When the building was finished, nobody had the heart to send me home.",
+   "then": [{"ask": "What was it like back then?", "say": "Mud, and one fence, and Dave in rubber boots with a clipboard. The first animal arrived by barge, in the fog. We all stood on the dock and nobody said a word. Then somebody dropped a tray."}]},
+  {"ask": "What do the workers eat now?", "say": "The same as you. I do not do one food for guests and another for staff. Hungry is hungry.",
+   "then": [{"ask": "Does the staff still come to you?", "say": "The rangers, the mechanics, half the lab. They say it is the food. It is because I tell them to wear a coat. Everybody wants to be told to wear a coat."}]},
+  {"ask": "How long will you go on?", "say": "Until somebody on this island can make a proper gravy. So I am quite safe for years."}],
+ "last": {"ask": "Was it you who dropped the tray?", "say": "It was, boss. Forty mugs of tea, straight into the harbour. That animal turned its head in the fog and looked right at me. I thought, well, Philomena, you have been noticed. I have never dropped a thing since."}},
+
+{"id": "anselmo", "role": "food", "name": "Anselmo", "sex": "m", "voice": "am_liam", "mix": "am_eric:0.4", "speed": 1.05,
+ "hello": "Boss! One for you, on the house. Anselmo. Tell me honestly what you think. No, do not. Just nod.",
+ "topics": [
+  {"ask": "Nervous about your cooking?", "say": "I am new at it. Six months. Before this I was an accountant. I have never been this bad at anything, and I have never been this happy.",
+   "then": [{"ask": "An accountant, at a grill?", "say": "For twenty years I added up other people's restaurants. One day I thought, I know exactly what this all costs, and I have never once flipped a burger. So I resigned in a spreadsheet."}]},
+  {"ask": "How is the business doing?", "say": "The books are perfect, boss. Beautiful. The food is catching up. I burned forty buns the first week, and I wrote every one of them off properly.",
+   "then": [{"ask": "Who taught you to cook?", "say": "The lady at the other stand sends her children over with tips written on paper napkins. Yesterday's said, stop poking it. It has changed my life."}]},
+  {"ask": "What is your best seller?", "say": "The number three. I know that to two decimal places. I am less sure why."}],
+ "last": {"ask": "Any regrets about the office?", "say": "Last week a boy asked for his burger well done. I burned it, by mistake. He said it was the best he ever had. I kept his napkin, boss. Twenty years of accounts, and nobody ever asked to keep my spreadsheet."}},
+
+{"id": "beatriz", "role": "food", "name": "Beatriz", "sex": "f", "voice": "af_bella", "mix": "af_nova:0.4", "speed": 1.03,
+ "hello": "Hot and ready, boss, and yours is free. Beatriz. Fastest hands in the park. Blink, and you have missed your lunch being made.",
+ "topics": [
+  {"ask": "How fast is fast?", "say": "Forty orders in ten minutes, when the bus comes in. I have timed it. I used to deal cards in a casino. Same wrists, better tips, nicer people.",
+   "then": [{"ask": "Why leave the casino?", "say": "Everybody there was losing, boss, even the winners. Here, I hand somebody a hot lunch, and they have won something. Every time."}]},
+  {"ask": "Do you ever get an order wrong?", "say": "Never. I remember faces. You had the same thing eleven days ago, and you left the gherkin. I have left it off today.",
+   "then": [{"ask": "You remember every guest?", "say": "It was my job to remember who was counting cards. Now I remember who does not like mustard. It is a far kinder use for it."}]},
+  {"ask": "What do you do in the quiet hours?", "say": "Card tricks, for the queue. A child will wait twenty minutes for a burger if the cook has just found his card behind a Triceratops."}],
+ "last": {"ask": "Show me a trick some time?", "say": "I already did, boss. Check your top pocket. That is the ace of hearts, and it was in my hand when you walked up. Keep it. I give one to anybody who looks as if he could use a bit of luck."}},
+
+{"id": "cosimo", "role": "drinks", "name": "Cosimo", "sex": "m", "voice": "am_michael", "mix": "am_liam:0.3", "speed": 1.02,
+ "hello": "Ice cold, boss, and on the house. Cosimo. Best lemonade on the island. Also the only lemonade on the island.",
+ "topics": [
+  {"ask": "Is it your own recipe?", "say": "My grandfather's. He sold it from a handcart for fifty years. Real lemons, far too much sugar, and one thing he made me swear on his hat never to reveal.",
+   "then": [{"ask": "Do you still have the hat?", "say": "I am wearing it, boss. Well, not today. It is at the cleaner's. Mortimer insisted. He said a hat like that reflects on the whole park."}]},
+  {"ask": "How is business?", "say": "It goes with the sun. One hot afternoon pays for a week of rain. I watch the sky more than the rangers do.",
+   "then": [{"ask": "And on a rainy day?", "say": "I switch to hot chocolate, and I tell everybody that was the plan all along."}]},
+  {"ask": "Who is your best customer?", "say": "The landscapers. Six of them, every day at three, like a herd coming down to the water. I have the cups lined up ready."}],
+ "last": {"ask": "What is the secret ingredient?", "say": "I swore on the hat, boss. But I will say this much. My grandfather grew it in a window box, and there is a window box behind this stand, and the Edmontosaurus herd goes quite silly when the wind blows from here. Draw your own conclusions."}},
+
+{"id": "tallulah", "role": "drinks", "name": "Tallulah", "sex": "f", "voice": "af_sky", "mix": "af_bella:0.5", "speed": 1.04,
+ "hello": "Here you go, boss! Nice and cold, no charge. Tallulah. Do not drink it too fast, or you will get the headache.",
+ "topics": [
+  {"ask": "Is this a summer job?", "say": "It was meant to be. Three summers ago. I was going to be a marine biologist, and I came to save up. Then I saw what swims in the Spinosaurus lake, and the fish went right out of my head.",
+   "then": [{"ask": "So what is the plan now?", "say": "I am writing to every university that will have me, asking who studies an animal that fishes. Nobody does yet. So it looks as if it will have to be me."}]},
+  {"ask": "What sells best?", "say": "The blue one. Nobody knows what flavour it is, and I have read the label. Children drink it and their tongues go blue, and then everybody wants a blue tongue.",
+   "then": [{"ask": "What flavour is it really?", "say": "The label says, blue. That is all it says. I have decided not to ask any more questions."}]},
+  {"ask": "Does the heat get to you?", "say": "I work next to four hundred kilos of ice, boss. I have the best job in the park from June to September."}],
+ "last": {"ask": "What have you seen at the lake?", "say": "He does not chase fish, boss. He stands dead still with his jaw just touching the water, and he waits for them to come to him. Forty minutes, once. I timed it with a melting ice lolly. Nobody had written that down before. I have now."}},
+
+{"id": "horatio", "role": "drinks", "name": "Horatio", "sex": "m", "age": "senior", "voice": "bm_fable", "mix": "bm_lewis:0.4", "speed": 0.92,
+ "hello": "A cold drink for the boss. There. Horatio. No, no, put your money away. I shall only lose it.",
+ "topics": [
+  {"ask": "Have you been here long?", "say": "I was here before the park. I kept the lighthouse on the north point for thirty-one years. When the light went automatic, I stayed. I had nowhere I liked better.",
+   "then": [{"ask": "What was the island like then?", "say": "Empty. Birds, and wind, and me. Then one spring the barges came, and men with fences. I thought, well, Horatio, the neighbourhood is going downhill. I was wrong about that."}]},
+  {"ask": "Why a drinks stand?", "say": "A lighthouse keeper watches for people in trouble, and sees that they get home. On a hot day that is a cold drink. It is the same job, with a smaller lamp.",
+   "then": [{"ask": "Do you still climb the lighthouse?", "say": "Every Sunday, to wind the old clock. Ninety-two steps. My knees count them aloud."}]},
+  {"ask": "What do you make of the dinosaurs?", "say": "Good neighbours. Quiet, on the whole. And I was never once the biggest thing on this island anyway. The storms saw to that."}],
+ "last": {"ask": "Did you ever see anything odd from the light?", "say": "Years before any of you came, boss. A winter night, a full moon, and something walking along the north shore. Pale as the foam, and taller than my front door is wide. I wrote it in the log as, large seal. I have never believed my own handwriting."}},
+
+{"id": "ludmila", "role": "drinks", "name": "Ludmila", "sex": "f", "voice": "af_kore", "mix": "af_nova:0.4", "speed": 0.98,
+ "hello": "For you, boss. Cold. No charge for the owner. Ludmila. You will want a second one. Everybody does.",
+ "topics": [
+  {"ask": "You sound very sure.", "say": "I was a chemist. Flavours, for a soft drink company. I know exactly how much sugar makes a person come back, to the gram. I left because I knew.",
+   "then": [{"ask": "And is this drink honest?", "say": "This one is fruit, water, ice and nothing clever. It took me eight months to make something that simple taste right. Nobody at the company would have paid for those months."}]},
+  {"ask": "Why an island?", "say": "I wanted to be somewhere with no billboards. I looked at a map for the place furthest from an advertisement. It was here, or a rock with penguins.",
+   "then": [{"ask": "Any regrets about the penguins?", "say": "Some days. Penguins do not ask for extra ice and then complain that it is watery."}]},
+  {"ask": "What is the jar of green stuff?", "say": "An experiment. A drink for the herbivores. Paula laughed. Then the Triceratops finished a whole bucket and went looking for the jar."}],
+ "last": {"ask": "What became of the dinosaur drink?", "say": "The keepers use it now, boss, to get medicine into the big ones. A sick animal will drink it when it will not touch anything else. Twenty years I made people want things they did not need. This is the first formula I ever signed with my own name."}},
+
+{"id": "jasper", "role": "drinks", "name": "Jasper", "sex": "m", "voice": "am_puck", "mix": "am_michael:0.4", "speed": 1.06,
+ "hello": "Boss! Catch. Kidding, I will hand it to you. Jasper. Cold drinks, bad jokes, no extra charge for either.",
+ "topics": [
+  {"ask": "Go on, tell me one.", "say": "What do you call a dinosaur who will not stop talking? A dino bore. I have got four hundred of these, boss. The queue cannot leave. It is the perfect audience.",
+   "then": [{"ask": "Do you write them yourself?", "say": "Every one. I try them out here first. If a child groans, it stays in. If a dad laughs, it is a banker."}]},
+  {"ask": "Is comedy the dream?", "say": "It was the job. Ten years on the club circuit. Late nights, cold vans, and people who had paid specifically not to laugh. Here they are in a good mood before I open my mouth.",
+   "then": [{"ask": "Did you give up the stage?", "say": "I swapped it. That counter is a stage. Three minutes per customer, a hundred shows a day, and nobody has thrown anything yet."}]},
+  {"ask": "Who is your toughest crowd?", "say": "Dave. I have never once got a laugh out of Dave. Odette says he laughs afterwards, in his office, with the door shut."}],
+ "last": {"ask": "Have you ever made Dave laugh?", "say": "Last month, boss. I gave up on jokes and just told him the truth. I said this was the first job where I went home happy. He laughed out loud. Then he said, me too. Best review I ever got, and I cannot even use it."}},
+
+{"id": "winona", "role": "drinks", "name": "Winona", "sex": "f", "voice": "af_alloy", "mix": "af_heart:0.4", "speed": 0.98,
+ "hello": "Here, boss. Cold as I can make it, and it is on me. Winona. Stand in the shade a minute. You have earned it.",
+ "topics": [
+  {"ask": "You look after people.", "say": "I drove a long-haul truck for sixteen years. You learn what a cold drink and a kind word are worth at the end of a long road. Most of these guests have walked further than they think.",
+   "then": [{"ask": "Why stop driving?", "say": "I had seen every road twice, and none of them led anywhere I wanted to stay. Then I delivered a load of fence posts to this island. The ferry went back without my truck."}]},
+  {"ask": "What became of the truck?", "say": "The workshop has her. She hauls feed now. I visit on Fridays and sit in the cab for a bit. Rosalind keeps the engine better than I ever did.",
+   "then": [{"ask": "Do you miss the road?", "say": "I miss the radio at night, boss, and the other drivers talking. So I got a set for the stand. Rupert at the hotel talks back on the night shift. Neither of us sleeps much."}]},
+  {"ask": "What do tired guests need most?", "say": "To be told the exit is closer than it looks. It never is. But they walk better for hearing it."}],
+ "last": {"ask": "Is this where you wanted to stay?", "say": "Sixteen years, I never unpacked a bag properly. Last spring I planted tomatoes behind my cabin, boss. You do not plant tomatoes unless you mean to be there in August. So I suppose that is my answer."}}
+]

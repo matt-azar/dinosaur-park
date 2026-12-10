@@ -1,5 +1,200 @@
 {
  "groups": {
+  "c_anneliese": [
+   "c_anneliese"
+  ],
+  "c_ansel": [
+   "c_ansel"
+  ],
+  "c_anselmo": [
+   "c_anselmo"
+  ],
+  "c_auguste": [
+   "c_auguste"
+  ],
+  "c_augustin": [
+   "c_augustin"
+  ],
+  "c_barnaby": [
+   "c_barnaby"
+  ],
+  "c_bartholomew": [
+   "c_bartholomew"
+  ],
+  "c_beatrix": [
+   "c_beatrix"
+  ],
+  "c_beatriz": [
+   "c_beatriz"
+  ],
+  "c_clementine": [
+   "c_clementine"
+  ],
+  "c_constance": [
+   "c_constance"
+  ],
+  "c_cornelius": [
+   "c_cornelius"
+  ],
+  "c_cosimo": [
+   "c_cosimo"
+  ],
+  "c_desmond": [
+   "c_desmond"
+  ],
+  "c_dmitri": [
+   "c_dmitri"
+  ],
+  "c_dolores": [
+   "c_dolores"
+  ],
+  "c_emeka": [
+   "c_emeka"
+  ],
+  "c_esperanza": [
+   "c_esperanza"
+  ],
+  "c_ezekiel": [
+   "c_ezekiel"
+  ],
+  "c_fenwick": [
+   "c_fenwick"
+  ],
+  "c_ferdinand": [
+   "c_ferdinand"
+  ],
+  "c_florian": [
+   "c_florian"
+  ],
+  "c_genevieve": [
+   "c_genevieve"
+  ],
+  "c_gideon": [
+   "c_gideon"
+  ],
+  "c_henrietta": [
+   "c_henrietta"
+  ],
+  "c_hollis": [
+   "c_hollis"
+  ],
+  "c_horatio": [
+   "c_horatio"
+  ],
+  "c_ignatius": [
+   "c_ignatius"
+  ],
+  "c_imogen": [
+   "c_imogen"
+  ],
+  "c_ingrid": [
+   "c_ingrid"
+  ],
+  "c_jasper": [
+   "c_jasper"
+  ],
+  "c_jericho": [
+   "c_jericho"
+  ],
+  "c_josephine": [
+   "c_josephine"
+  ],
+  "c_kazimir": [
+   "c_kazimir"
+  ],
+  "c_lazarus": [
+   "c_lazarus"
+  ],
+  "c_leopold": [
+   "c_leopold"
+  ],
+  "c_lucinda": [
+   "c_lucinda"
+  ],
+  "c_ludmila": [
+   "c_ludmila"
+  ],
+  "c_magnus": [
+   "c_magnus"
+  ],
+  "c_marguerite": [
+   "c_marguerite"
+  ],
+  "c_marisol": [
+   "c_marisol"
+  ],
+  "c_marjorie": [
+   "c_marjorie"
+  ],
+  "c_mortimer": [
+   "c_mortimer"
+  ],
+  "c_odette": [
+   "c_odette"
+  ],
+  "c_ottoline": [
+   "c_ottoline"
+  ],
+  "c_perpetua": [
+   "c_perpetua"
+  ],
+  "c_philippa": [
+   "c_philippa"
+  ],
+  "c_philomena": [
+   "c_philomena"
+  ],
+  "c_prudence": [
+   "c_prudence"
+  ],
+  "c_quentin": [
+   "c_quentin"
+  ],
+  "c_rashid": [
+   "c_rashid"
+  ],
+  "c_rocco": [
+   "c_rocco"
+  ],
+  "c_rosalind": [
+   "c_rosalind"
+  ],
+  "c_rupert": [
+   "c_rupert"
+  ],
+  "c_seraphina": [
+   "c_seraphina"
+  ],
+  "c_silas": [
+   "c_silas"
+  ],
+  "c_tallulah": [
+   "c_tallulah"
+  ],
+  "c_tavita": [
+   "c_tavita"
+  ],
+  "c_thaddeus": [
+   "c_thaddeus"
+  ],
+  "c_tobias": [
+   "c_tobias"
+  ],
+  "c_wendell": [
+   "c_wendell"
+  ],
+  "c_winifred": [
+   "c_winifred"
+  ],
+  "c_winona": [
+   "c_winona"
+  ],
+  "c_xiomara": [
+   "c_xiomara"
+  ],
+  "c_yolanda": [
+   "c_yolanda"
+  ],
   "dave": [
    "dave"
   ],
@@ -1198,6 +1393,30 @@
     "f1"
    ]
   },
+  "desk_guard": {
+   "group": "staff",
+   "text": "Security post. Radios on and the flares are ready.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_guard_v2": {
+   "group": "staff",
+   "text": "We watch the guests from here, boss. The rangers watch the animals.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "desk_guard_v3": {
+   "group": "staff",
+   "text": "Every key in the park hangs on that board, boss.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
   "desk_hall": {
    "group": "staff",
    "text": "Tickets and maps, boss. They all come through here.",
@@ -2388,6 +2607,142 @@
     "old_f",
     "boy",
     "girl"
+   ]
+  },
+  "guard_aid": {
+   "group": "staff",
+   "text": "A guest is down. I'm giving first aid until the medics come.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_aid_v2": {
+   "group": "staff",
+   "text": "I'm staying with this guest until help arrives.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_alert": {
+   "group": "staff",
+   "text": "There's an animal loose! I'm getting these people clear.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_alert_v2": {
+   "group": "staff",
+   "text": "Dinosaur on the loose, boss. Nobody near me gets hurt.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_hello": {
+   "group": "staff",
+   "text": "Security. All quiet at the post.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_hello_v2": {
+   "group": "staff",
+   "text": "Park security, boss. Nothing to report.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_help": {
+   "group": "guest",
+   "text": "A dinosaur got out, but the guard kept us all calm.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "guard_help_v2": {
+   "group": "guest",
+   "text": "Security saw us to safety when that animal got loose.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "guard_help_v3": {
+   "group": "guest",
+   "text": "What a fright! Thank goodness the guard was right beside us.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "guard_patrol": {
+   "group": "staff",
+   "text": "On my round, boss. The guests like to see us about.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_patrol_v2": {
+   "group": "staff",
+   "text": "Just walking the paths and keeping an eye on things.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_patrol_v3": {
+   "group": "staff",
+   "text": "All calm on the paths. I'll keep moving.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_scene": {
+   "group": "staff",
+   "text": "A guest is making a scene, boss. I'll have him calm in a moment.",
+   "voices": [
+    "m2",
+    "f1"
+   ]
+  },
+  "guard_scene_v2": {
+   "group": "staff",
+   "text": "Trouble with a guest indoors. I'm dealing with it.",
+   "voices": [
+    "m2",
+    "f1"
    ]
   },
   "hidden_dino": {
@@ -4646,6 +5001,54 @@
     "girl"
    ]
   },
+  "rowdy_guest": {
+   "group": "guest",
+   "text": "A man was shouting at the staff and nobody came to stop him.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "rowdy_guest_v2": {
+   "group": "guest",
+   "text": "Someone made an ugly scene in there. Where was security?",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "rowdy_guest_v3": {
+   "group": "guest",
+   "text": "That guest ruined it for everyone and no guard showed up.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
   "saw_allosaurus": {
    "group": "guest",
    "text": "Loved seeing the Allosaurus!",
@@ -4681,6 +5084,54 @@
   "saw_allosaurus_v3": {
    "group": "guest",
    "text": "I'm glad there's a strong fence round that Allosaurus.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_ankylosaurus": {
+   "group": "guest",
+   "text": "Loved seeing the Ankylosaurus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_ankylosaurus_v2": {
+   "group": "guest",
+   "text": "The Ankylosaurus looks like a walking tank!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_ankylosaurus_v3": {
+   "group": "guest",
+   "text": "Did you see the club on that Ankylosaurus's tail?",
    "voices": [
     "m1",
     "m2",
@@ -4790,6 +5241,54 @@
     "girl"
    ]
   },
+  "saw_deinosuchus": {
+   "group": "guest",
+   "text": "Loved seeing the Deinosuchus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_deinosuchus_v2": {
+   "group": "guest",
+   "text": "That Deinosuchus is as long as a bus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_deinosuchus_v3": {
+   "group": "guest",
+   "text": "I only saw the eyes of the Deinosuchus above the water. That was enough.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
   "saw_edmontosaurus": {
    "group": "guest",
    "text": "Loved seeing the Edmontosaurus!",
@@ -4825,6 +5324,54 @@
   "saw_edmontosaurus_v3": {
    "group": "guest",
    "text": "I could watch the Edmontosaurus herd all day.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_guard": {
+   "group": "guest",
+   "text": "It's good to see security about. We feel safe here.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_guard_v2": {
+   "group": "guest",
+   "text": "There are guards on the paths. That's reassuring.",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_guard_v3": {
+   "group": "guest",
+   "text": "We passed a guard on his round. Nice to know they're watching.",
    "voices": [
     "m1",
     "m2",
@@ -5364,6 +5911,3191 @@
     "old_f",
     "boy",
     "girl"
+   ]
+  },
+  "st_anneliese_a": {
+   "group": "c_anneliese",
+   "text": "Ten thousand. People still write them, you know. I have a post box by the door, and I empty it every evening. Everybody here writes, wish you were here.",
+   "voices": [
+    "c_anneliese"
+   ]
+  },
+  "st_anneliese_a1": {
+   "group": "c_anneliese",
+   "text": "Only the fronts, boss. Well. And the ones written by children, because they are in capitals and I cannot help it. One said, dear Gran, a dinosaur looked at me, and I looked back.",
+   "voices": [
+    "c_anneliese"
+   ]
+  },
+  "st_anneliese_b": {
+   "group": "c_anneliese",
+   "text": "I was a postwoman. Twenty years on a country round, by bicycle. I knew everybody's news before they did. Then they closed the round.",
+   "voices": [
+    "c_anneliese"
+   ]
+  },
+  "st_anneliese_b1": {
+   "group": "c_anneliese",
+   "text": "I asked for it the day I was hired. A place is not a real place until you can send a letter from it.",
+   "voices": [
+    "c_anneliese"
+   ]
+  },
+  "st_anneliese_c": {
+   "group": "c_anneliese",
+   "text": "The Tyrannosaurus, to send to somebody they are a little afraid of. The Edmontosaurus, to send to somebody they love.",
+   "voices": [
+    "c_anneliese"
+   ]
+  },
+  "st_anneliese_hello": {
+   "group": "c_anneliese",
+   "text": "Hello, boss. Anneliese, gift shop. Sorry about the boxes. The postcards came in, and there are rather a lot.",
+   "voices": [
+    "c_anneliese"
+   ]
+  },
+  "st_anneliese_z": {
+   "group": "c_anneliese",
+   "text": "One a week, boss, to every house on my old round, in turn. Two hundred and twelve doors. It takes four years to get round them all, and then I start again. They never did get a new postwoman. So they still have me.",
+   "voices": [
+    "c_anneliese"
+   ]
+  },
+  "st_ansel_a": {
+   "group": "c_ansel",
+   "text": "A jaw fragment from Ashfall. Eleven teeth, and every one tells me what it ate. This fellow liked his dinner to run.",
+   "voices": [
+    "c_ansel"
+   ]
+  },
+  "st_ansel_a1": {
+   "group": "c_ansel",
+   "text": "Days, if it behaves. One of them took me a month and turned out to be a rock. I named the rock Gerald. He sits on the shelf as a warning.",
+   "voices": [
+    "c_ansel"
+   ]
+  },
+  "st_ansel_b": {
+   "group": "c_ansel",
+   "text": "I was a dentist, boss. Fifteen years of living teeth attached to people who did not want to see me. These patients never flinch.",
+   "voices": [
+    "c_ansel"
+   ]
+  },
+  "st_ansel_b1": {
+   "group": "c_ansel",
+   "text": "More than my degree does. A tooth is a diary. Wear, breaks, what grew back. I could tell you this animal had a toothache, and on which side.",
+   "voices": [
+    "c_ansel"
+   ]
+  },
+  "st_ansel_c": {
+   "group": "c_ansel",
+   "text": "I avoid them. If I look one in the eye, I start to wonder what it thinks of me reading its ancestors' mail.",
+   "voices": [
+    "c_ansel"
+   ]
+  },
+  "st_ansel_hello": {
+   "group": "c_ansel",
+   "text": "Oh. Hello, boss. Ansel, fossil lab. Please do not lean on that bench. It is older than everything.",
+   "voices": [
+    "c_ansel"
+   ]
+  },
+  "st_ansel_z": {
+   "group": "c_ansel",
+   "text": "Once, boss, at night, when nobody was about. The Deinonychus yawned at me and I counted every tooth. All present and correct. I have never been so proud of something I did not make.",
+   "voices": [
+    "c_ansel"
+   ]
+  },
+  "st_anselmo_a": {
+   "group": "c_anselmo",
+   "text": "I am new at it. Six months. Before this I was an accountant. I have never been this bad at anything, and I have never been this happy.",
+   "voices": [
+    "c_anselmo"
+   ]
+  },
+  "st_anselmo_a1": {
+   "group": "c_anselmo",
+   "text": "For twenty years I added up other people's restaurants. One day I thought, I know exactly what this all costs, and I have never once flipped a burger. So I resigned in a spreadsheet.",
+   "voices": [
+    "c_anselmo"
+   ]
+  },
+  "st_anselmo_b": {
+   "group": "c_anselmo",
+   "text": "The books are perfect, boss. Beautiful. The food is catching up. I burned forty buns the first week, and I wrote every one of them off properly.",
+   "voices": [
+    "c_anselmo"
+   ]
+  },
+  "st_anselmo_b1": {
+   "group": "c_anselmo",
+   "text": "The lady at the other stand sends her children over with tips written on paper napkins. Yesterday's said, stop poking it. It has changed my life.",
+   "voices": [
+    "c_anselmo"
+   ]
+  },
+  "st_anselmo_c": {
+   "group": "c_anselmo",
+   "text": "The number three. I know that to two decimal places. I am less sure why.",
+   "voices": [
+    "c_anselmo"
+   ]
+  },
+  "st_anselmo_hello": {
+   "group": "c_anselmo",
+   "text": "Boss! One for you, on the house. Anselmo. Tell me honestly what you think. No, do not. Just nod.",
+   "voices": [
+    "c_anselmo"
+   ]
+  },
+  "st_anselmo_z": {
+   "group": "c_anselmo",
+   "text": "Last week a boy asked for his burger well done. I burned it, by mistake. He said it was the best he ever had. I kept his napkin, boss. Twenty years of accounts, and nobody ever asked to keep my spreadsheet.",
+   "voices": [
+    "c_anselmo"
+   ]
+  },
+  "st_auguste_a": {
+   "group": "c_auguste",
+   "text": "Thirty years on the great railway dining cars. Soup for sixty, at speed, round a bend. After that, a floor that keeps still is a gift.",
+   "voices": [
+    "c_auguste"
+   ]
+  },
+  "st_auguste_a1": {
+   "group": "c_auguste",
+   "text": "Once, boss, in nineteen seventy-four, over a bishop. He forgave me. I have not forgiven myself.",
+   "voices": [
+    "c_auguste"
+   ]
+  },
+  "st_auguste_b": {
+   "group": "c_auguste",
+   "text": "Whatever the next table is having. Nobody reads a menu in a dinosaur park. They point. I have learned to seat a good eater near the door.",
+   "voices": [
+    "c_auguste"
+   ]
+  },
+  "st_auguste_b1": {
+   "group": "c_auguste",
+   "text": "Somebody who enjoys his food where others can see it. One happy man with a pie is worth any amount of printing.",
+   "voices": [
+    "c_auguste"
+   ]
+  },
+  "st_auguste_c": {
+   "group": "c_auguste",
+   "text": "A genius and a thunderstorm. We have not exchanged a civil word in four years. It is the best working relationship I have ever had.",
+   "voices": [
+    "c_auguste"
+   ]
+  },
+  "st_auguste_hello": {
+   "group": "c_auguste",
+   "text": "Boss, good to see you. Auguste, head waiter. Your table is ready. It is always ready. I keep it so.",
+   "voices": [
+    "c_auguste"
+   ]
+  },
+  "st_auguste_z": {
+   "group": "c_auguste",
+   "text": "Every evening at seven, boss, I feel the floor ought to sway. So I take my supper on the terrace, where you can feel the big animals walking. A faint tremble, through the soles of your shoes. It will do. It will do very nicely.",
+   "voices": [
+    "c_auguste"
+   ]
+  },
+  "st_augustin_a": {
+   "group": "c_augustin",
+   "text": "City buses. Four hundred of them, and a million people who hated every one. Here I have a handful, and the passengers wave at the driver. I am not used to it yet.",
+   "voices": [
+    "c_augustin"
+   ]
+  },
+  "st_augustin_a1": {
+   "group": "c_augustin",
+   "text": "Nothing about the job. But the six o'clock rush had a kind of music to it. Here the rush is a herd of Edmontosaurus crossing the view at dusk. That is a better tune.",
+   "voices": [
+    "c_augustin"
+   ]
+  },
+  "st_augustin_b": {
+   "group": "c_augustin",
+   "text": "A good route is one where nobody notices the route. You get on tired, and you get off somewhere better. That is the whole art.",
+   "voices": [
+    "c_augustin"
+   ]
+  },
+  "st_augustin_b1": {
+   "group": "c_augustin",
+   "text": "One drawn on a map by somebody who has never carried a tired child. I walk every route myself before a bus ever drives it.",
+   "voices": [
+    "c_augustin"
+   ]
+  },
+  "st_augustin_c": {
+   "group": "c_augustin",
+   "text": "Not for years. My eyes. But I ride the last bus every evening, in the back seat, and listen to what the guests say on the way home.",
+   "voices": [
+    "c_augustin"
+   ]
+  },
+  "st_augustin_hello": {
+   "group": "c_augustin",
+   "text": "Boss. Augustin, dispatch. Thirty years of timetables. Sit anywhere that is not the clipboard.",
+   "voices": [
+    "c_augustin"
+   ]
+  },
+  "st_augustin_z": {
+   "group": "c_augustin",
+   "text": "Mostly nothing, boss. That is how I know it was a good day. A whole bus of people, quiet, looking out of the windows the way they did when they were seven. I would run buses for nothing to hear that.",
+   "voices": [
+    "c_augustin"
+   ]
+  },
+  "st_barnaby_a": {
+   "group": "c_barnaby",
+   "text": "Fence panels. A Triceratops leans on one for a scratch, and that is my afternoon gone. I have started welding scratching posts beside the weak spots.",
+   "voices": [
+    "c_barnaby"
+   ]
+  },
+  "st_barnaby_a1": {
+   "group": "c_barnaby",
+   "text": "Too well. Now they queue for them. I have got a Stegosaurus who will not start her day without a go on post number four.",
+   "voices": [
+    "c_barnaby"
+   ]
+  },
+  "st_barnaby_b": {
+   "group": "c_barnaby",
+   "text": "Shipyards. I welded hulls from the age of sixteen. A ship has to keep the whole sea out. A fence only has to keep one animal in. On paper, that is easier.",
+   "voices": [
+    "c_barnaby"
+   ]
+  },
+  "st_barnaby_b1": {
+   "group": "c_barnaby",
+   "text": "The sea never once looked at my weld and thought, I wonder. These do. Every single day.",
+   "voices": [
+    "c_barnaby"
+   ]
+  },
+  "st_barnaby_c": {
+   "group": "c_barnaby",
+   "text": "The wall of shame. Every part that failed in service, with the date. I make the apprentices read it once a week.",
+   "voices": [
+    "c_barnaby"
+   ]
+  },
+  "st_barnaby_hello": {
+   "group": "c_barnaby",
+   "text": "Boss. Barnaby, workshop foreman. If you have broken something, put it on the bench and say nothing. I prefer to guess.",
+   "voices": [
+    "c_barnaby"
+   ]
+  },
+  "st_barnaby_z": {
+   "group": "c_barnaby",
+   "text": "Top left, boss. A hinge pin. I fitted it my first week here, in a hurry, and it sheared in a storm. Nothing got out. But I hung it up there first, before any of theirs. A foreman who hides his own mistakes is building the next one.",
+   "voices": [
+    "c_barnaby"
+   ]
+  },
+  "st_bartholomew_a": {
+   "group": "c_bartholomew",
+   "text": "Since before the walls. I dug the drains for this block myself. I am the only man in the park who knows where all the pipes go.",
+   "voices": [
+    "c_bartholomew"
+   ]
+  },
+  "st_bartholomew_a1": {
+   "group": "c_bartholomew",
+   "text": "There is. It is wrong. The real one is in my head, and I am not writing it down. A man likes to be needed.",
+   "voices": [
+    "c_bartholomew"
+   ]
+  },
+  "st_bartholomew_b": {
+   "group": "c_bartholomew",
+   "text": "Thirty years, big buildings. Hospitals, a prison, one opera house. The opera house was the worst. Sing a high note in there, and something somewhere starts to leak.",
+   "voices": [
+    "c_bartholomew"
+   ]
+  },
+  "st_bartholomew_b1": {
+   "group": "c_bartholomew",
+   "text": "Something blocked the main drain last spring. I pulled out a child's rubber dinosaur, a set of car keys and a wedding ring. The ring is still in my drawer. Nobody has come forward.",
+   "voices": [
+    "c_bartholomew"
+   ]
+  },
+  "st_bartholomew_c": {
+   "group": "c_bartholomew",
+   "text": "From underneath, mostly. But I come up for the feeding times. I never miss a feeding time.",
+   "voices": [
+    "c_bartholomew"
+   ]
+  },
+  "st_bartholomew_hello": {
+   "group": "c_bartholomew",
+   "text": "Boss. Bartholomew, attendant. Call me Bart. Only my mother and the tax office use the whole thing.",
+   "voices": [
+    "c_bartholomew"
+   ]
+  },
+  "st_bartholomew_z": {
+   "group": "c_bartholomew",
+   "text": "I look at it most days, boss. Somebody was either very sorry to lose that, or very glad. I have decided to keep it until I know which. A plumber learns not to force things.",
+   "voices": [
+    "c_bartholomew"
+   ]
+  },
+  "st_beatrix_a": {
+   "group": "c_beatrix",
+   "text": "From about the halfway mark. I read to them in the evenings. It keeps my voice steady, and they hatch calmer for it.",
+   "voices": [
+    "c_beatrix"
+   ]
+  },
+  "st_beatrix_a1": {
+   "group": "c_beatrix",
+   "text": "Seed catalogues. No plot to upset anyone, and a great many lovely words. The Triceratops clutch was raised entirely on sweet peas.",
+   "voices": [
+    "c_beatrix"
+   ]
+  },
+  "st_beatrix_b": {
+   "group": "c_beatrix",
+   "text": "On a goose farm. Forty years of geese. A goose will bite you, steal your hat and love you till it dies. These are the same, only taller.",
+   "voices": [
+    "c_beatrix"
+   ]
+  },
+  "st_beatrix_b1": {
+   "group": "c_beatrix",
+   "text": "Do not ever tell Paula I said so. But when a hatchling tilts its head at me, I know that look. I have been tilted at by experts.",
+   "voices": [
+    "c_beatrix"
+   ]
+  },
+  "st_beatrix_c": {
+   "group": "c_beatrix",
+   "text": "I am not supposed to. They get numbers. But a number will not come when you call it, will it?",
+   "voices": [
+    "c_beatrix"
+   ]
+  },
+  "st_beatrix_hello": {
+   "group": "c_beatrix",
+   "text": "Softly, boss. Beatrix, hatchery. They can hear you through the shell, you know.",
+   "voices": [
+    "c_beatrix"
+   ]
+  },
+  "st_beatrix_z": {
+   "group": "c_beatrix",
+   "text": "After flowers, boss. Every one. There is a Tyrannosaurus out there who answers to Primrose, and I would thank you not to tell the guests.",
+   "voices": [
+    "c_beatrix"
+   ]
+  },
+  "st_beatriz_a": {
+   "group": "c_beatriz",
+   "text": "Forty orders in ten minutes, when the bus comes in. I have timed it. I used to deal cards in a casino. Same wrists, better tips, nicer people.",
+   "voices": [
+    "c_beatriz"
+   ]
+  },
+  "st_beatriz_a1": {
+   "group": "c_beatriz",
+   "text": "Everybody there was losing, boss, even the winners. Here, I hand somebody a hot lunch, and they have won something. Every time.",
+   "voices": [
+    "c_beatriz"
+   ]
+  },
+  "st_beatriz_b": {
+   "group": "c_beatriz",
+   "text": "Never. I remember faces. You had the same thing eleven days ago, and you left the gherkin. I have left it off today.",
+   "voices": [
+    "c_beatriz"
+   ]
+  },
+  "st_beatriz_b1": {
+   "group": "c_beatriz",
+   "text": "It was my job to remember who was counting cards. Now I remember who does not like mustard. It is a far kinder use for it.",
+   "voices": [
+    "c_beatriz"
+   ]
+  },
+  "st_beatriz_c": {
+   "group": "c_beatriz",
+   "text": "Card tricks, for the queue. A child will wait twenty minutes for a burger if the cook has just found his card behind a Triceratops.",
+   "voices": [
+    "c_beatriz"
+   ]
+  },
+  "st_beatriz_hello": {
+   "group": "c_beatriz",
+   "text": "Hot and ready, boss, and yours is free. Beatriz. Fastest hands in the park. Blink, and you have missed your lunch being made.",
+   "voices": [
+    "c_beatriz"
+   ]
+  },
+  "st_beatriz_z": {
+   "group": "c_beatriz",
+   "text": "I already did, boss. Check your top pocket. That is the ace of hearts, and it was in my hand when you walked up. Keep it. I give one to anybody who looks as if he could use a bit of luck.",
+   "voices": [
+    "c_beatriz"
+   ]
+  },
+  "st_clementine_a": {
+   "group": "c_clementine",
+   "text": "This job pays for my flying lessons. Eleven more hours in the air and I am a pilot. I would mop the whole island for that.",
+   "voices": [
+    "c_clementine"
+   ]
+  },
+  "st_clementine_a1": {
+   "group": "c_clementine",
+   "text": "The first week I worked here, the helicopter went over, low, on a call. I stood there with the mop and thought, I want to be the one who comes when it matters.",
+   "voices": [
+    "c_clementine"
+   ]
+  },
+  "st_clementine_b": {
+   "group": "c_clementine",
+   "text": "Bank holidays. Three thousand guests, and all of them had the large lemonade. I wear running shoes on those days.",
+   "voices": [
+    "c_clementine"
+   ]
+  },
+  "st_clementine_b1": {
+   "group": "c_clementine",
+   "text": "I pretend the queue is a runway, and I am clearing them for take-off one at a time. Next, please. Cleared to proceed.",
+   "voices": [
+    "c_clementine"
+   ]
+  },
+  "st_clementine_c": {
+   "group": "c_clementine",
+   "text": "Once, on a lesson. From the air you can see every animal at the same moment. It looks like the world started again and nobody told us.",
+   "voices": [
+    "c_clementine"
+   ]
+  },
+  "st_clementine_hello": {
+   "group": "c_clementine",
+   "text": "Hi, boss! Clementine, restrooms. Watch the floor, it is wet. It is always wet. That is how you know I am good.",
+   "voices": [
+    "c_clementine"
+   ]
+  },
+  "st_clementine_z": {
+   "group": "c_clementine",
+   "text": "Right here, boss, if you will have me. The air ambulance. I have already spoken to the pilot, and she lets me polish the canopy on Sundays. Keep the seat warm for me.",
+   "voices": [
+    "c_clementine"
+   ]
+  },
+  "st_constance_a": {
+   "group": "c_constance",
+   "text": "Sunstroke, blisters and grandfathers who insist they are perfectly fine. The dinosaurs are no trouble at all. It is the heat and the pride.",
+   "voices": [
+    "c_constance"
+   ]
+  },
+  "st_constance_a1": {
+   "group": "c_constance",
+   "text": "I tell them I need their help to test a chair. Once they are sitting, a glass of water turns up. No man has ever refused to test a chair.",
+   "voices": [
+    "c_constance"
+   ]
+  },
+  "st_constance_b": {
+   "group": "c_constance",
+   "text": "A ship's hospital, on ocean liners. Thirty years of seasick millionaires. I have set a broken leg in a force nine gale with a tea trolley for a table.",
+   "voices": [
+    "c_constance"
+   ]
+  },
+  "st_constance_b1": {
+   "group": "c_constance",
+   "text": "I never learned to swim, boss. Thirty years at sea, and one day that struck me as rather pushing my luck.",
+   "voices": [
+    "c_constance"
+   ]
+  },
+  "st_constance_c": {
+   "group": "c_constance",
+   "text": "To the last bandage. I count everything on a Sunday. If a plaster goes missing, I know which paramedic has a new blister.",
+   "voices": [
+    "c_constance"
+   ]
+  },
+  "st_constance_hello": {
+   "group": "c_constance",
+   "text": "Hello, boss. Constance, clinic nurse. Sit down. You look as though you have not had any water since breakfast.",
+   "voices": [
+    "c_constance"
+   ]
+  },
+  "st_constance_z": {
+   "group": "c_constance",
+   "text": "I have started, boss. The lifeguard at the hotel pool is teaching me before opening time. I can do a full width now. Sixty-three years old, and the Spinosaurus still has the better technique.",
+   "voices": [
+    "c_constance"
+   ]
+  },
+  "st_cornelius_a": {
+   "group": "c_cornelius",
+   "text": "The big skeleton in the hall has one rib made of plaster. I carved it myself. The real one is in a box under my bed, because I broke it.",
+   "voices": [
+    "c_cornelius"
+   ]
+  },
+  "st_cornelius_a1": {
+   "group": "c_cornelius",
+   "text": "In nineteen fifty-eight, on my first dig. I sat on it. Seventy million years it lasted, and then it met me. I have carried it from job to job ever since.",
+   "voices": [
+    "c_cornelius"
+   ]
+  },
+  "st_cornelius_b": {
+   "group": "c_cornelius",
+   "text": "Fifty years in museums. Dust, glass cases and whispering. Then Paula telephoned and said, Cornelius, would you care to see one breathe?",
+   "voices": [
+    "c_cornelius"
+   ]
+  },
+  "st_cornelius_b1": {
+   "group": "c_cornelius",
+   "text": "I stood at the fence and wept like a boy, boss. Fifty years I had the colour wrong. They are so much brighter than we ever painted them.",
+   "voices": [
+    "c_cornelius"
+   ]
+  },
+  "st_cornelius_c": {
+   "group": "c_cornelius",
+   "text": "The tooth they may touch. A thousand small hands a day. It is wearing quite smooth, and I cannot think of a better end for a tooth.",
+   "voices": [
+    "c_cornelius"
+   ]
+  },
+  "st_cornelius_hello": {
+   "group": "c_cornelius",
+   "text": "Ah, boss. Cornelius, museum guide. Mind the rope, and I shall tell you something the labels leave out.",
+   "voices": [
+    "c_cornelius"
+   ]
+  },
+  "st_cornelius_z": {
+   "group": "c_cornelius",
+   "text": "I have decided, boss. When I retire, the plaster comes out and the real rib goes back in, with a small label. Broken by a young fool, mended by an old one.",
+   "voices": [
+    "c_cornelius"
+   ]
+  },
+  "st_cosimo_a": {
+   "group": "c_cosimo",
+   "text": "My grandfather's. He sold it from a handcart for fifty years. Real lemons, far too much sugar, and one thing he made me swear on his hat never to reveal.",
+   "voices": [
+    "c_cosimo"
+   ]
+  },
+  "st_cosimo_a1": {
+   "group": "c_cosimo",
+   "text": "I am wearing it, boss. Well, not today. It is at the cleaner's. Mortimer insisted. He said a hat like that reflects on the whole park.",
+   "voices": [
+    "c_cosimo"
+   ]
+  },
+  "st_cosimo_b": {
+   "group": "c_cosimo",
+   "text": "It goes with the sun. One hot afternoon pays for a week of rain. I watch the sky more than the rangers do.",
+   "voices": [
+    "c_cosimo"
+   ]
+  },
+  "st_cosimo_b1": {
+   "group": "c_cosimo",
+   "text": "I switch to hot chocolate, and I tell everybody that was the plan all along.",
+   "voices": [
+    "c_cosimo"
+   ]
+  },
+  "st_cosimo_c": {
+   "group": "c_cosimo",
+   "text": "The landscapers. Six of them, every day at three, like a herd coming down to the water. I have the cups lined up ready.",
+   "voices": [
+    "c_cosimo"
+   ]
+  },
+  "st_cosimo_hello": {
+   "group": "c_cosimo",
+   "text": "Ice cold, boss, and on the house. Cosimo. Best lemonade on the island. Also the only lemonade on the island.",
+   "voices": [
+    "c_cosimo"
+   ]
+  },
+  "st_cosimo_z": {
+   "group": "c_cosimo",
+   "text": "I swore on the hat, boss. But I will say this much. My grandfather grew it in a window box, and there is a window box behind this stand, and the Edmontosaurus herd goes quite silly when the wind blows from here. Draw your own conclusions.",
+   "voices": [
+    "c_cosimo"
+   ]
+  },
+  "st_desmond_a": {
+   "group": "c_desmond",
+   "text": "Putting them back together. A bone comes out of the ground in two hundred pieces. I am the fellow who does the jigsaw, without the picture on the box.",
+   "voices": [
+    "c_desmond"
+   ]
+  },
+  "st_desmond_a1": {
+   "group": "c_desmond",
+   "text": "You hold two bits near each other and they sort of want to meet. I cannot explain it better. My mother says I was the same with broken plates.",
+   "voices": [
+    "c_desmond"
+   ]
+  },
+  "st_desmond_b": {
+   "group": "c_desmond",
+   "text": "I mended clocks and watches, in my father's shop. Then everything went digital, and nobody mends a thing with no moving parts.",
+   "voices": [
+    "c_desmond"
+   ]
+  },
+  "st_desmond_b1": {
+   "group": "c_desmond",
+   "text": "I miss the ticking. So I brought one clock with me. It is the one on the wall there, and it loses four minutes a day. I will not fix it. It is company.",
+   "voices": [
+    "c_desmond"
+   ]
+  },
+  "st_desmond_c": {
+   "group": "c_desmond",
+   "text": "A Stegosaurus plate that arrived as gravel. Six weeks. When the last piece went in, I took the afternoon off and sat on the beach.",
+   "voices": [
+    "c_desmond"
+   ]
+  },
+  "st_desmond_hello": {
+   "group": "c_desmond",
+   "text": "Morning, boss! Desmond, fossil lab. Mind your sleeve. The glue is wet and it does not let go.",
+   "voices": [
+    "c_desmond"
+   ]
+  },
+  "st_desmond_z": {
+   "group": "c_desmond",
+   "text": "One skull, boss. There is a piece missing, the size of my thumb. I keep the gap open. I go out to the dig crates every delivery day and look for it. It is out there, and it wants to come home.",
+   "voices": [
+    "c_desmond"
+   ]
+  },
+  "st_dmitri_a": {
+   "group": "c_dmitri",
+   "text": "I was a chef in a hotel with three stars. Forty cooks, and all day I shouted. I have used up my words. Now I have one grill, and it does what I want without a speech.",
+   "voices": [
+    "c_dmitri"
+   ]
+  },
+  "st_dmitri_a1": {
+   "group": "c_dmitri",
+   "text": "In the hotel, the plate went through a door, and I never saw a face. Here I hand it over, and I see the first bite. I did not know I was hungry for that.",
+   "voices": [
+    "c_dmitri"
+   ]
+  },
+  "st_dmitri_b": {
+   "group": "c_dmitri",
+   "text": "Whatever is simplest. Bread, meat, fire. The hotel had a dish with nineteen parts. Nobody ever finished it. Everybody finishes this.",
+   "voices": [
+    "c_dmitri"
+   ]
+  },
+  "st_dmitri_b1": {
+   "group": "c_dmitri",
+   "text": "Once a year. On the last night of the season, I cook the nineteen parts for the staff, at one long table behind the workshop. You are invited. Bring nothing.",
+   "voices": [
+    "c_dmitri"
+   ]
+  },
+  "st_dmitri_c": {
+   "group": "c_dmitri",
+   "text": "It is quiet at night. I sleep. In the hotel I did not sleep for nine years.",
+   "voices": [
+    "c_dmitri"
+   ]
+  },
+  "st_dmitri_hello": {
+   "group": "c_dmitri",
+   "text": "For you, boss. Hot, and no charge. Dmitri. I cook, you eat, and nobody talks about the weather.",
+   "voices": [
+    "c_dmitri"
+   ]
+  },
+  "st_dmitri_z": {
+   "group": "c_dmitri",
+   "text": "A critic gave us a fourth star, boss. Everybody cheered. And I stood there and felt nothing at all. The next week a boy outside ate a sausage from a cart, and he laughed out loud at how good it was. I gave notice that same day.",
+   "voices": [
+    "c_dmitri"
+   ]
+  },
+  "st_dolores_a": {
+   "group": "c_dolores",
+   "text": "Always. It keeps the crew in step. Brooms on the beat, bins on the chorus. We clear the main path in exactly four songs.",
+   "voices": [
+    "c_dolores"
+   ]
+  },
+  "st_dolores_a1": {
+   "group": "c_dolores",
+   "text": "Old dance numbers. My mother's records. You have never seen litter picked until you have seen it picked to a waltz.",
+   "voices": [
+    "c_dolores"
+   ]
+  },
+  "st_dolores_b": {
+   "group": "c_dolores",
+   "text": "On cruise ships, twelve years. Second show nightly, to people asleep over their puddings. This audience is better. At least the Brachiosaurus looks up.",
+   "voices": [
+    "c_dolores"
+   ]
+  },
+  "st_dolores_b1": {
+   "group": "c_dolores",
+   "text": "My voice dropped. Too low for the pretty songs, they said. Out here, nobody minds a low note. The big animals rather seem to prefer it.",
+   "voices": [
+    "c_dolores"
+   ]
+  },
+  "st_dolores_c": {
+   "group": "c_dolores",
+   "text": "Happiest in the park, and I will sing that to anyone. Clean work, fresh air, and by closing time you can see what you did.",
+   "voices": [
+    "c_dolores"
+   ]
+  },
+  "st_dolores_hello": {
+   "group": "c_dolores",
+   "text": "Oh, hi, boss! Dolores, cleaning. Excuse the singing. I did not hear you come in over myself.",
+   "voices": [
+    "c_dolores"
+   ]
+  },
+  "st_dolores_z": {
+   "group": "c_dolores",
+   "text": "Come by the Brachiosaurus fence at first light, boss. I hold one long low note, and the old female answers, right down in your ribs. Twelve years on stage, and that is the only duet I ever cared about.",
+   "voices": [
+    "c_dolores"
+   ]
+  },
+  "st_emeka_a": {
+   "group": "c_emeka",
+   "text": "In a hatchery, nothing is perfect. Steady heat, steady air, no surprises. The day something exciting happens in here, I have made a mistake.",
+   "voices": [
+    "c_emeka"
+   ]
+  },
+  "st_emeka_a1": {
+   "group": "c_emeka",
+   "text": "One. The power failed in a storm. I carried every egg to the kitchen, and we kept them warm beside the bread ovens until dawn. They all hatched. One still likes the smell of toast.",
+   "voices": [
+    "c_emeka"
+   ]
+  },
+  "st_emeka_b": {
+   "group": "c_emeka",
+   "text": "I was a midwife, for twenty years. Four thousand babies. People laugh when I tell them. Then I ask who they would rather have on duty.",
+   "voices": [
+    "c_emeka"
+   ]
+  },
+  "st_emeka_b1": {
+   "group": "c_emeka",
+   "text": "Less shouting. Otherwise the same. You wait, you watch, you keep your hands warm, and you never, ever hurry anybody into the world.",
+   "voices": [
+    "c_emeka"
+   ]
+  },
+  "st_emeka_c": {
+   "group": "c_emeka",
+   "text": "The shell cracks from inside, and there is one eye looking out at you. It is deciding what kind of place this is. I try to make a good first impression.",
+   "voices": [
+    "c_emeka"
+   ]
+  },
+  "st_emeka_hello": {
+   "group": "c_emeka",
+   "text": "Welcome, boss. Emeka, hatchery. You are just in time. Nothing is happening, and that is exactly how I like it.",
+   "voices": [
+    "c_emeka"
+   ]
+  },
+  "st_emeka_z": {
+   "group": "c_emeka",
+   "text": "An Edmontosaurus, small as a cat. She fell asleep in my two hands. Four thousand babies, boss, and I had to sit down. She is the size of a bus now, and she still comes to the fence when I whistle.",
+   "voices": [
+    "c_emeka"
+   ]
+  },
+  "st_esperanza_a": {
+   "group": "c_esperanza",
+   "text": "The cook at the food stand is in love with somebody at the drinks stand, and neither has said a word in two years. The whole park is waiting. I am running a small book on it.",
+   "voices": [
+    "c_esperanza"
+   ]
+  },
+  "st_esperanza_a1": {
+   "group": "c_esperanza",
+   "text": "Even money by the end of the season. I may help it along, boss. A note in the right apron pocket has never hurt anybody.",
+   "voices": [
+    "c_esperanza"
+   ]
+  },
+  "st_esperanza_b": {
+   "group": "c_esperanza",
+   "text": "I followed my husband here. He builds fences. Then he went back to the mainland for a better wage, and I found I liked the island more than I liked him.",
+   "voices": [
+    "c_esperanza"
+   ]
+  },
+  "st_esperanza_b1": {
+   "group": "c_esperanza",
+   "text": "One. He took the good frying pan. Everything else, I have replaced with better.",
+   "voices": [
+    "c_esperanza"
+   ]
+  },
+  "st_esperanza_c": {
+   "group": "c_esperanza",
+   "text": "I like people, and here I meet all of them. For two minutes each, which is exactly as long as most people are interesting.",
+   "voices": [
+    "c_esperanza"
+   ]
+  },
+  "st_esperanza_hello": {
+   "group": "c_esperanza",
+   "text": "Good day, boss. Esperanza, attendant. Come in, come in. The taps are polished, and so is the gossip.",
+   "voices": [
+    "c_esperanza"
+   ]
+  },
+  "st_esperanza_z": {
+   "group": "c_esperanza",
+   "text": "You are sharp, boss. There is a bus driver who lets me off right at my door, though it is not a stop. Six months he has done it. I have bought a new frying pan. I think this week I shall ask him to supper.",
+   "voices": [
+    "c_esperanza"
+   ]
+  },
+  "st_ezekiel_a": {
+   "group": "c_ezekiel",
+   "text": "I carve all the wooden animals. Every one in that case. A guest can buy a plastic dinosaur anywhere. Only here can he buy one with a splinter in it.",
+   "voices": [
+    "c_ezekiel"
+   ]
+  },
+  "st_ezekiel_a1": {
+   "group": "c_ezekiel",
+   "text": "A raptor, an evening. A Brachiosaurus, a week, and most of a broom handle for the neck. Kazimir at the cleaning hut still wants to know where his brooms go.",
+   "voices": [
+    "c_ezekiel"
+   ]
+  },
+  "st_ezekiel_b": {
+   "group": "c_ezekiel",
+   "text": "I was a toymaker, with a shop of my own for forty years. Then the big stores came. Children wanted toys that beeped. Mine never beeped.",
+   "voices": [
+    "c_ezekiel"
+   ]
+  },
+  "st_ezekiel_b1": {
+   "group": "c_ezekiel",
+   "text": "Now children come in here straight from seeing a real one, and no beeping toy will do. They want one they can hold that feels alive. Wood feels alive. I always said so.",
+   "voices": [
+    "c_ezekiel"
+   ]
+  },
+  "st_ezekiel_c": {
+   "group": "c_ezekiel",
+   "text": "The Spinosaurus. That sail snaps if you so much as think unkindly about it.",
+   "voices": [
+    "c_ezekiel"
+   ]
+  },
+  "st_ezekiel_hello": {
+   "group": "c_ezekiel",
+   "text": "Come in, boss, come in. Ezekiel, shopkeeper. Mind the mobile. Those little flying reptiles have a way of finding foreheads.",
+   "voices": [
+    "c_ezekiel"
+   ]
+  },
+  "st_ezekiel_z": {
+   "group": "c_ezekiel",
+   "text": "There is a boy, boss, who comes every school holiday and watches my hands. Last time I gave him a knife and a block of lime wood. He carved an egg. Just an egg. But he said, it is not finished, it has not hatched yet. He will do.",
+   "voices": [
+    "c_ezekiel"
+   ]
+  },
+  "st_fenwick_a": {
+   "group": "c_fenwick",
+   "text": "In theory, it opens a fence gate by radio. In practice, it opened every gate at once, including my garage at home. We are refining it.",
+   "voices": [
+    "c_fenwick"
+   ]
+  },
+  "st_fenwick_a1": {
+   "group": "c_fenwick",
+   "text": "The blue one is the off switch for the red one. It works very nearly every time.",
+   "voices": [
+    "c_fenwick"
+   ]
+  },
+  "st_fenwick_b": {
+   "group": "c_fenwick",
+   "text": "Fairground rides. Twenty years of making things spin people round without letting go of them. The secret is to imagine the worst customer you can, and then build it for him.",
+   "voices": [
+    "c_fenwick"
+   ]
+  },
+  "st_fenwick_b1": {
+   "group": "c_fenwick",
+   "text": "Eight tonnes, bored, and itchy. You would be amazed what a Triceratops can undo simply by scratching against it.",
+   "voices": [
+    "c_fenwick"
+   ]
+  },
+  "st_fenwick_c": {
+   "group": "c_fenwick",
+   "text": "The fence insulators. Nobody will ever notice them, and that is the point. Good engineering is the thing you never have to think about.",
+   "voices": [
+    "c_fenwick"
+   ]
+  },
+  "st_fenwick_hello": {
+   "group": "c_fenwick",
+   "text": "Boss! Fenwick, research and development. Do not touch the red one. Or the blue one. Best keep your hands in your pockets.",
+   "voices": [
+    "c_fenwick"
+   ]
+  },
+  "st_fenwick_z": {
+   "group": "c_fenwick",
+   "text": "A little clockwork Stegosaurus, boss. Brass. It walks, and the tail swings. It is for my daughter on the mainland. Every part of it is a spare from something that keeps this park standing.",
+   "voices": [
+    "c_fenwick"
+   ]
+  },
+  "st_ferdinand_a": {
+   "group": "c_ferdinand",
+   "text": "Here, since the first fence post. Before that, thirty years as a harbour constable. Smugglers, stowaways, and one very determined seal.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_a1": {
+   "group": "c_ferdinand",
+   "text": "He slept in the customs shed every winter and bit anyone who objected. I have dealt with carnivores before, you see. That one simply had better whiskers.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_b": {
+   "group": "c_ferdinand",
+   "text": "Fast legs, and no idea where to stand. I teach them one thing. Stand where the guests can see you and the animal cannot reach you. Everything else is running.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_b1": {
+   "group": "c_ferdinand",
+   "text": "They do after their first escape. Nothing improves the hearing like an Allosaurus.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_c": {
+   "group": "c_ferdinand",
+   "text": "Because the medics have to drive, boss, and I am already there. I hold a hand and keep them talking until the buggy comes. It is mostly the hand that does it.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_hello": {
+   "group": "c_ferdinand",
+   "text": "Good day, boss. Ferdinand, duty guard. Forgive me if I do not get up. The knees have filed a complaint.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_ferdinand_z": {
+   "group": "c_ferdinand",
+   "text": "My wife loved this island. We came over on the first boat of guests, and she said it was the best day she ever had. She is gone now. So I walk the paths she walked, and I make sure everybody else gets their best day too.",
+   "voices": [
+    "c_ferdinand"
+   ]
+  },
+  "st_florian_a": {
+   "group": "c_florian",
+   "text": "Only the ones who need it. I can tell what a person wants from the door. It is a gift. I once sold a snow globe to a man who came in for directions.",
+   "voices": [
+    "c_florian"
+   ]
+  },
+  "st_florian_a1": {
+   "group": "c_florian",
+   "text": "You, boss? You want everybody else to go home happy. I do not stock that. But I am working on a mug.",
+   "voices": [
+    "c_florian"
+   ]
+  },
+  "st_florian_b": {
+   "group": "c_florian",
+   "text": "Market stalls, from the age of ten. My uncle sold socks in the rain. He said, Florian, anybody can sell a sock to a man with cold feet. The art is the man in sandals.",
+   "voices": [
+    "c_florian"
+   ]
+  },
+  "st_florian_b1": {
+   "group": "c_florian",
+   "text": "Retired, on the proceeds of socks. He visited last month. Bought nothing, and told me the hats were overpriced. I have never been prouder.",
+   "voices": [
+    "c_florian"
+   ]
+  },
+  "st_florian_c": {
+   "group": "c_florian",
+   "text": "I do, at night. Most of them are terrible. The Stegosaurus oven glove was mine, and I stand by it.",
+   "voices": [
+    "c_florian"
+   ]
+  },
+  "st_florian_hello": {
+   "group": "c_florian",
+   "text": "Boss! Florian, souvenirs. You look like a man who needs a hat with horns on it.",
+   "voices": [
+    "c_florian"
+   ]
+  },
+  "st_florian_z": {
+   "group": "c_florian",
+   "text": "A night light, boss. A little Brachiosaurus that glows. A mother wrote to say her boy had not slept alone in a year until he had one. I have that letter under the till. It is worth more than what is in the till.",
+   "voices": [
+    "c_florian"
+   ]
+  },
+  "st_genevieve_a": {
+   "group": "c_genevieve",
+   "text": "I opened my first restaurant at twenty-three, and closed my last at seventy. Eleven restaurants. Three husbands. The restaurants were less trouble.",
+   "voices": [
+    "c_genevieve"
+   ]
+  },
+  "st_genevieve_a1": {
+   "group": "c_genevieve",
+   "text": "I retired for six weeks, boss. I rearranged my daughter's kitchen four times. She bought me the boat ticket herself.",
+   "voices": [
+    "c_genevieve"
+   ]
+  },
+  "st_genevieve_b": {
+   "group": "c_genevieve",
+   "text": "The food is honest. The portions are generous. And the soup wants more salt. I have told the chef so every day for a year, and every day he adds a little. We shall get there.",
+   "voices": [
+    "c_genevieve"
+   ]
+  },
+  "st_genevieve_b1": {
+   "group": "c_genevieve",
+   "text": "He threw a ladle the first week. I caught it and handed it back. We have understood each other ever since.",
+   "voices": [
+    "c_genevieve"
+   ]
+  },
+  "st_genevieve_c": {
+   "group": "c_genevieve",
+   "text": "The ones who come in sunburnt and silent and leave arguing about which dinosaur was best. That is a family put back together over a meal.",
+   "voices": [
+    "c_genevieve"
+   ]
+  },
+  "st_genevieve_hello": {
+   "group": "c_genevieve",
+   "text": "Good afternoon, boss. Genevieve. I shall seat you myself. The young ones put people in draughts.",
+   "voices": [
+    "c_genevieve"
+   ]
+  },
+  "st_genevieve_z": {
+   "group": "c_genevieve",
+   "text": "The first. Six tables, and a stove that smoked. I burned everything for a month, and people came anyway, because I remembered their names. That is the whole secret, boss. It took me eleven restaurants to be sure, and I am telling you for nothing.",
+   "voices": [
+    "c_genevieve"
+   ]
+  },
+  "st_gideon_a": {
+   "group": "c_gideon",
+   "text": "Lost children, mostly. They are never worried. It is the parents who need the chair and the glass of water.",
+   "voices": [
+    "c_gideon"
+   ]
+  },
+  "st_gideon_a1": {
+   "group": "c_gideon",
+   "text": "Nine times in ten, nose against the hatchery window. I have stopped searching anywhere else first.",
+   "voices": [
+    "c_gideon"
+   ]
+  },
+  "st_gideon_b": {
+   "group": "c_gideon",
+   "text": "I was a schoolteacher for thirty years. Thirty children and one of me. A park full of dinosaurs is quiet by comparison.",
+   "voices": [
+    "c_gideon"
+   ]
+  },
+  "st_gideon_b1": {
+   "group": "c_gideon",
+   "text": "Geography. I spent thirty years pointing at maps of places I had never been. One day I looked at the map and thought, well, go on then.",
+   "voices": [
+    "c_gideon"
+   ]
+  },
+  "st_gideon_c": {
+   "group": "c_gideon",
+   "text": "I did. Every path in the park, walked and measured. The printed one has the lake in the wrong place. Do not tell Dave.",
+   "voices": [
+    "c_gideon"
+   ]
+  },
+  "st_gideon_hello": {
+   "group": "c_gideon",
+   "text": "Morning, boss. Gideon, guest services. Take a seat. Everybody does, sooner or later.",
+   "voices": [
+    "c_gideon"
+   ]
+  },
+  "st_gideon_z": {
+   "group": "c_gideon",
+   "text": "It was a dot with no name, boss. I used to tell the children that the dots with no names were the ones worth visiting. It took me thirty years to take my own advice.",
+   "voices": [
+    "c_gideon"
+   ]
+  },
+  "st_henrietta_a": {
+   "group": "c_henrietta",
+   "text": "After fifty years, yes. Colour, eyes, how a person stands. I can tell you who will faint in the queue before they know it themselves.",
+   "voices": [
+    "c_henrietta"
+   ]
+  },
+  "st_henrietta_a1": {
+   "group": "c_henrietta",
+   "text": "That you work too late and eat standing up. I am not guessing. Odette at headquarters tells me everything.",
+   "voices": [
+    "c_henrietta"
+   ]
+  },
+  "st_henrietta_b": {
+   "group": "c_henrietta",
+   "text": "I started in a field hospital, a long way from here. I was nineteen. After that, I promised myself I would only work where people came to be happy.",
+   "voices": [
+    "c_henrietta"
+   ]
+  },
+  "st_henrietta_b1": {
+   "group": "c_henrietta",
+   "text": "Holiday camps, a circus, a ski resort and now this. I have bandaged a clown, a ski champion and a man bitten by his own hat. It has been a lovely life.",
+   "voices": [
+    "c_henrietta"
+   ]
+  },
+  "st_henrietta_c": {
+   "group": "c_henrietta",
+   "text": "Nobody has dared to ask my age since nineteen seventy. I would not start now, if I were you.",
+   "voices": [
+    "c_henrietta"
+   ]
+  },
+  "st_henrietta_hello": {
+   "group": "c_henrietta",
+   "text": "There you are, boss. Henrietta, clinic. Let me look at you. Hmm. You will do.",
+   "voices": [
+    "c_henrietta"
+   ]
+  },
+  "st_henrietta_z": {
+   "group": "c_henrietta",
+   "text": "Because of the frightened ones, boss. A child comes in crying, and I say, do you know, I have seen far worse than this, and look at me, I am fine. From me, they believe it. That is still worth getting up for.",
+   "voices": [
+    "c_henrietta"
+   ]
+  },
+  "st_hollis_a": {
+   "group": "c_hollis",
+   "text": "By being scared at the right times. The young ones think being brave is the job. Being brave is what you do after you have already made the mistake.",
+   "voices": [
+    "c_hollis"
+   ]
+  },
+  "st_hollis_a1": {
+   "group": "c_hollis",
+   "text": "The herbivores. Everybody watches the teeth. Nobody watches the ten tonnes of nervous vegetarian backing up without looking.",
+   "voices": [
+    "c_hollis"
+   ]
+  },
+  "st_hollis_b": {
+   "group": "c_hollis",
+   "text": "Fifty years. Circus elephants first, then zoos. I have been stepped on, sat on and sneezed on by the best of them.",
+   "voices": [
+    "c_hollis"
+   ]
+  },
+  "st_hollis_b1": {
+   "group": "c_hollis",
+   "text": "An elephant remembers who was kind to it. So does a Triceratops. Carry an apple and mind your manners, and you will die in your bed.",
+   "voices": [
+    "c_hollis"
+   ]
+  },
+  "st_hollis_c": {
+   "group": "c_hollis",
+   "text": "I try. First lesson, check the fence. Second lesson, check it again. There is no third lesson.",
+   "voices": [
+    "c_hollis"
+   ]
+  },
+  "st_hollis_hello": {
+   "group": "c_hollis",
+   "text": "Well now, boss. Hollis, duty ranger. Oldest ranger on the island, and I intend to stay that way.",
+   "voices": [
+    "c_hollis"
+   ]
+  },
+  "st_hollis_z": {
+   "group": "c_hollis",
+   "text": "I tried it once, boss. Bought a little house with a garden. Lasted a month. Too quiet, and nothing in it wanted to eat me. A man needs something to get up for.",
+   "voices": [
+    "c_hollis"
+   ]
+  },
+  "st_horatio_a": {
+   "group": "c_horatio",
+   "text": "I was here before the park. I kept the lighthouse on the north point for thirty-one years. When the light went automatic, I stayed. I had nowhere I liked better.",
+   "voices": [
+    "c_horatio"
+   ]
+  },
+  "st_horatio_a1": {
+   "group": "c_horatio",
+   "text": "Empty. Birds, and wind, and me. Then one spring the barges came, and men with fences. I thought, well, Horatio, the neighbourhood is going downhill. I was wrong about that.",
+   "voices": [
+    "c_horatio"
+   ]
+  },
+  "st_horatio_b": {
+   "group": "c_horatio",
+   "text": "A lighthouse keeper watches for people in trouble, and sees that they get home. On a hot day that is a cold drink. It is the same job, with a smaller lamp.",
+   "voices": [
+    "c_horatio"
+   ]
+  },
+  "st_horatio_b1": {
+   "group": "c_horatio",
+   "text": "Every Sunday, to wind the old clock. Ninety-two steps. My knees count them aloud.",
+   "voices": [
+    "c_horatio"
+   ]
+  },
+  "st_horatio_c": {
+   "group": "c_horatio",
+   "text": "Good neighbours. Quiet, on the whole. And I was never once the biggest thing on this island anyway. The storms saw to that.",
+   "voices": [
+    "c_horatio"
+   ]
+  },
+  "st_horatio_hello": {
+   "group": "c_horatio",
+   "text": "A cold drink for the boss. There. Horatio. No, no, put your money away. I shall only lose it.",
+   "voices": [
+    "c_horatio"
+   ]
+  },
+  "st_horatio_z": {
+   "group": "c_horatio",
+   "text": "Years before any of you came, boss. A winter night, a full moon, and something walking along the north shore. Pale as the foam, and taller than my front door is wide. I wrote it in the log as, large seal. I have never believed my own handwriting.",
+   "voices": [
+    "c_horatio"
+   ]
+  },
+  "st_ignatius_a": {
+   "group": "c_ignatius",
+   "text": "Philosophy. I am reading the whole of it, in order. This job gives a man four hours of thinking a day, with pauses for the mop.",
+   "voices": [
+    "c_ignatius"
+   ]
+  },
+  "st_ignatius_a1": {
+   "group": "c_ignatius",
+   "text": "That everybody, king or beggar, must sooner or later come to see me. It keeps a man humble, and it keeps me employed.",
+   "voices": [
+    "c_ignatius"
+   ]
+  },
+  "st_ignatius_b": {
+   "group": "c_ignatius",
+   "text": "I was a professor, boss. Logic. Then one morning in the middle of a lecture I heard myself, and I was bored. So I set the chalk down and walked out.",
+   "voices": [
+    "c_ignatius"
+   ]
+  },
+  "st_ignatius_b1": {
+   "group": "c_ignatius",
+   "text": "I wanted a job that was plainly useful. Nobody has ever walked out of this building unsure whether I helped.",
+   "voices": [
+    "c_ignatius"
+   ]
+  },
+  "st_ignatius_c": {
+   "group": "c_ignatius",
+   "text": "They are the only creatures here not wondering what it all means. I envy them, and I study them on my breaks.",
+   "voices": [
+    "c_ignatius"
+   ]
+  },
+  "st_ignatius_hello": {
+   "group": "c_ignatius",
+   "text": "Ah, boss. Ignatius, attendant. Welcome to the only building in the park where nobody looks at a dinosaur.",
+   "voices": [
+    "c_ignatius"
+   ]
+  },
+  "st_ignatius_z": {
+   "group": "c_ignatius",
+   "text": "I already do, boss. The cleaners and I meet behind the hut on Thursdays. Last week, what is a clean floor, really? It ran to two hours, and Kazimir brought charts. It is the best class I have ever had.",
+   "voices": [
+    "c_ignatius"
+   ]
+  },
+  "st_imogen_a": {
+   "group": "c_imogen",
+   "text": "I was a crowd steward at a football ground. Forty thousand people who all want the same exit. After that, a park full of happy families is a holiday.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_a1": {
+   "group": "c_imogen",
+   "text": "People do not panic because of danger. They panic because nobody looks like they are in charge. So I stand up straight and point somewhere. It hardly matters where.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_b": {
+   "group": "c_imogen",
+   "text": "It is. Nothing with ears that good enjoys it. A Deinonychus pulls a face like a cat tasting lemon, and finds somewhere else to be.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_b1": {
+   "group": "c_imogen",
+   "text": "Twice. Both times my knees shook so hard I thought the guests could hear them. But my arm stayed still, and the arm is what the animal watches.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_c": {
+   "group": "c_imogen",
+   "text": "Only the brave ones. There is always an uncle who wants a photograph from the wrong side of the rail. I have a special voice for uncles.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_hello": {
+   "group": "c_imogen",
+   "text": "Hello, boss. Imogen, duty guard. Mind the bucket. It is for fires, although mostly it catches the drip from the roof.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_imogen_z": {
+   "group": "c_imogen",
+   "text": "There was a crush at a gate one winter, boss. Nobody died, but it was near. I was nineteen, and I froze. I took this job to find out whether I would freeze again. I have not. I think about that gate every time I do not.",
+   "voices": [
+    "c_imogen"
+   ]
+  },
+  "st_ingrid_a": {
+   "group": "c_ingrid",
+   "text": "Growth rings, in a slice of thigh bone. One ring a year, like a tree. This animal was nineteen when it died, and it had a hard winter at seven.",
+   "voices": [
+    "c_ingrid"
+   ]
+  },
+  "st_ingrid_a1": {
+   "group": "c_ingrid",
+   "text": "The ring is thin and dark. Seventy million years on, I know it went hungry that year. Nobody else ever knew, and now you do too.",
+   "voices": [
+    "c_ingrid"
+   ]
+  },
+  "st_ingrid_b": {
+   "group": "c_ingrid",
+   "text": "A weather station in the far north. Eight months of dark, measuring snow. After that, a windowless lab feels positively crowded.",
+   "voices": [
+    "c_ingrid"
+   ]
+  },
+  "st_ingrid_b1": {
+   "group": "c_ingrid",
+   "text": "The station closed, and the snow carried on without me. I found I missed having something patient to measure.",
+   "voices": [
+    "c_ingrid"
+   ]
+  },
+  "st_ingrid_c": {
+   "group": "c_ingrid",
+   "text": "She says I am the slowest technician she has ever had, and the only one she never has to check.",
+   "voices": [
+    "c_ingrid"
+   ]
+  },
+  "st_ingrid_hello": {
+   "group": "c_ingrid",
+   "text": "Boss. Ingrid, fossil lab. Give me one moment. If I stop counting now, I start again from one.",
+   "voices": [
+    "c_ingrid"
+   ]
+  },
+  "st_ingrid_z": {
+   "group": "c_ingrid",
+   "text": "One thing. I keep a notebook with the age of every animal we have decoded. The oldest lived to thirty-one. I light a candle for that one on my own birthday. It seems only polite.",
+   "voices": [
+    "c_ingrid"
+   ]
+  },
+  "st_jasper_a": {
+   "group": "c_jasper",
+   "text": "What do you call a dinosaur who will not stop talking? A dino bore. I have got four hundred of these, boss. The queue cannot leave. It is the perfect audience.",
+   "voices": [
+    "c_jasper"
+   ]
+  },
+  "st_jasper_a1": {
+   "group": "c_jasper",
+   "text": "Every one. I try them out here first. If a child groans, it stays in. If a dad laughs, it is a banker.",
+   "voices": [
+    "c_jasper"
+   ]
+  },
+  "st_jasper_b": {
+   "group": "c_jasper",
+   "text": "It was the job. Ten years on the club circuit. Late nights, cold vans, and people who had paid specifically not to laugh. Here they are in a good mood before I open my mouth.",
+   "voices": [
+    "c_jasper"
+   ]
+  },
+  "st_jasper_b1": {
+   "group": "c_jasper",
+   "text": "I swapped it. That counter is a stage. Three minutes per customer, a hundred shows a day, and nobody has thrown anything yet.",
+   "voices": [
+    "c_jasper"
+   ]
+  },
+  "st_jasper_c": {
+   "group": "c_jasper",
+   "text": "Dave. I have never once got a laugh out of Dave. Odette says he laughs afterwards, in his office, with the door shut.",
+   "voices": [
+    "c_jasper"
+   ]
+  },
+  "st_jasper_hello": {
+   "group": "c_jasper",
+   "text": "Boss! Catch. Kidding, I will hand it to you. Jasper. Cold drinks, bad jokes, no extra charge for either.",
+   "voices": [
+    "c_jasper"
+   ]
+  },
+  "st_jasper_z": {
+   "group": "c_jasper",
+   "text": "Last month, boss. I gave up on jokes and just told him the truth. I said this was the first job where I went home happy. He laughed out loud. Then he said, me too. Best review I ever got, and I cannot even use it.",
+   "voices": [
+    "c_jasper"
+   ]
+  },
+  "st_jericho_a": {
+   "group": "c_jericho",
+   "text": "Nothing. I tuned her myself. She is just the loudest mower on the island, and I am proud of that. The Allosaurus hates her. It is good for him to be scared of something.",
+   "voices": [
+    "c_jericho"
+   ]
+  },
+  "st_jericho_a1": {
+   "group": "c_jericho",
+   "text": "From my side of the fence, boss, extremely. The rangers say he sulks at the back for an hour afterwards. They want to hire the mower for emergencies.",
+   "voices": [
+    "c_jericho"
+   ]
+  },
+  "st_jericho_b": {
+   "group": "c_jericho",
+   "text": "I was a groundsman at a football stadium. Forty thousand people every Saturday, and not one came to see my pitch. I mowed stripes into it anyway.",
+   "voices": [
+    "c_jericho"
+   ]
+  },
+  "st_jericho_b1": {
+   "group": "c_jericho",
+   "text": "Every lawn. Go up the viewing tower some time and look down. Straight as a ruler, all of them pointing at the best exhibit. Nobody notices that either.",
+   "voices": [
+    "c_jericho"
+   ]
+  },
+  "st_jericho_c": {
+   "group": "c_jericho",
+   "text": "Fishing, off the rocks. I have caught nothing in two years. Something out there keeps taking the bait and half the line.",
+   "voices": [
+    "c_jericho"
+   ]
+  },
+  "st_jericho_hello": {
+   "group": "c_jericho",
+   "text": "Hey, boss. Jericho, landscaping. Sorry about the noise. This mower has opinions.",
+   "voices": [
+    "c_jericho"
+   ]
+  },
+  "st_jericho_z": {
+   "group": "c_jericho",
+   "text": "I do not know, boss. Once I saw the water bulge, the way it does over something large. I reeled in fast and went home. I have decided I prefer not knowing. A man should keep one mystery.",
+   "voices": [
+    "c_jericho"
+   ]
+  },
+  "st_josephine_a": {
+   "group": "c_josephine",
+   "text": "They are on time by my clock, and mine is the only clock that counts. A guest who is waiting does not want the truth. He wants a bus.",
+   "voices": [
+    "c_josephine"
+   ]
+  },
+  "st_josephine_a1": {
+   "group": "c_josephine",
+   "text": "Dinosaurs. A driver stops for one good look, and so does everybody else. I build four minutes of staring into every timetable now.",
+   "voices": [
+    "c_josephine"
+   ]
+  },
+  "st_josephine_b": {
+   "group": "c_josephine",
+   "text": "I did not. I ran a taxi office on the night shift in a port town. Sailors, fights, and one parrot that knew the number by heart.",
+   "voices": [
+    "c_josephine"
+   ]
+  },
+  "st_josephine_b1": {
+   "group": "c_josephine",
+   "text": "Every Friday, boss. Asked for the same pub. We never did find out who taught him, and we always sent the car.",
+   "voices": [
+    "c_josephine"
+   ]
+  },
+  "st_josephine_c": {
+   "group": "c_josephine",
+   "text": "Every bus and every stop, on magnets. One glance and I know the whole park. Move one magnet and I will know you did it.",
+   "voices": [
+    "c_josephine"
+   ]
+  },
+  "st_josephine_hello": {
+   "group": "c_josephine",
+   "text": "Hi, boss! Josephine, dispatch. Every bus is on time, and I will fight anyone who says otherwise.",
+   "voices": [
+    "c_josephine"
+   ]
+  },
+  "st_josephine_z": {
+   "group": "c_josephine",
+   "text": "That is the first bus we ever ran, boss. Old number one. She is slow and she rattles, and the drivers beg me to retire her. But she has never once left a guest standing in the rain. Loyalty goes both ways.",
+   "voices": [
+    "c_josephine"
+   ]
+  },
+  "st_kazimir_a": {
+   "group": "c_kazimir",
+   "text": "Everything has a number and a hook. A lost broom today is a dirty path tomorrow, and a dirty park by Friday. Order starts small.",
+   "voices": [
+    "c_kazimir"
+   ]
+  },
+  "st_kazimir_a1": {
+   "group": "c_kazimir",
+   "text": "The landscapers. They borrow, and they do not return. There is a rake of theirs in here that I am holding until I see my broom.",
+   "voices": [
+    "c_kazimir"
+   ]
+  },
+  "st_kazimir_b": {
+   "group": "c_kazimir",
+   "text": "I was quartermaster on an icebreaker. Six months at a time in the ice. If you ran out of something there, you did not pop to the shop.",
+   "voices": [
+    "c_kazimir"
+   ]
+  },
+  "st_kazimir_b1": {
+   "group": "c_kazimir",
+   "text": "Once, tea. One time only, boss, in my first year. The crew did not speak to me for a week. I have never run out of anything since.",
+   "voices": [
+    "c_kazimir"
+   ]
+  },
+  "st_kazimir_c": {
+   "group": "c_kazimir",
+   "text": "It is warm. For twenty years I was cold. Now I sweep in my shirt sleeves, and I think, Kazimir, you clever man.",
+   "voices": [
+    "c_kazimir"
+   ]
+  },
+  "st_kazimir_hello": {
+   "group": "c_kazimir",
+   "text": "Boss. Kazimir, cleaning stores. Forty brooms, all counted. Somebody has borrowed number seventeen. I will find out who.",
+   "voices": [
+    "c_kazimir"
+   ]
+  },
+  "st_kazimir_z": {
+   "group": "c_kazimir",
+   "text": "I found it, boss. A little girl had it. She was riding it round the fountain like a horse and calling it Thunder. I have entered it in the book as on long loan. Some rules are for bending.",
+   "voices": [
+    "c_kazimir"
+   ]
+  },
+  "st_lazarus_a": {
+   "group": "c_lazarus",
+   "text": "A meal is the one hour in the day a person stops. I will not be the man who takes that away. The kitchen shouts at me for it. I let them shout.",
+   "voices": [
+    "c_lazarus"
+   ]
+  },
+  "st_lazarus_a1": {
+   "group": "c_lazarus",
+   "text": "Dave timed my tables once. Slowest in the room, and the biggest tips, and they all come back. He put the stopwatch away after that.",
+   "voices": [
+    "c_lazarus"
+   ]
+  },
+  "st_lazarus_b": {
+   "group": "c_lazarus",
+   "text": "I did not learn it. I was a boxer. Heavyweight, fourteen years. When my hands went, a friend gave me an apron. I found I liked carrying things gently.",
+   "voices": [
+    "c_lazarus"
+   ]
+  },
+  "st_lazarus_b1": {
+   "group": "c_lazarus",
+   "text": "In the ring you read a man's shoulders, and you know what he will do next. Same with a table. I know who wants the bill before he knows himself.",
+   "voices": [
+    "c_lazarus"
+   ]
+  },
+  "st_lazarus_c": {
+   "group": "c_lazarus",
+   "text": "Not once. People look at the size of me and discover they are very polite.",
+   "voices": [
+    "c_lazarus"
+   ]
+  },
+  "st_lazarus_hello": {
+   "group": "c_lazarus",
+   "text": "Good day, boss. Lazarus, your waiter. Take your time. In my section, nobody has ever been hurried.",
+   "voices": [
+    "c_lazarus"
+   ]
+  },
+  "st_lazarus_z": {
+   "group": "c_lazarus",
+   "text": "No, boss. Fourteen years I was paid to knock people down. Now a child drops her ice cream, and I am there with a new one before the first tear. Nobody ever cheered me for a punch the way that child smiled. I am ahead on points.",
+   "voices": [
+    "c_lazarus"
+   ]
+  },
+  "st_leopold_a": {
+   "group": "c_leopold",
+   "text": "A litter picker with a mirror on it. You can see under benches without bending. My back says thank you, and so will forty cleaners.",
+   "voices": [
+    "c_leopold"
+   ]
+  },
+  "st_leopold_a1": {
+   "group": "c_leopold",
+   "text": "The bin lid that plays a roar when a child puts rubbish in. Litter round that bin fell by half. Then the children started feeding it their sandwiches. Version two is on the way.",
+   "voices": [
+    "c_leopold"
+   ]
+  },
+  "st_leopold_b": {
+   "group": "c_leopold",
+   "text": "I applied, twice. Fenwick says I have too many ideas and not enough brakes. He is probably right. So I invent with brooms.",
+   "voices": [
+    "c_leopold"
+   ]
+  },
+  "st_leopold_b1": {
+   "group": "c_leopold",
+   "text": "Not a bit. A workshop makes one clever thing a year. I make a small one every week, and by Monday somebody is using it. That is engineering as well.",
+   "voices": [
+    "c_leopold"
+   ]
+  },
+  "st_leopold_c": {
+   "group": "c_leopold",
+   "text": "From being lazy, boss. Every good tool was made by somebody who did not want to bend down twice.",
+   "voices": [
+    "c_leopold"
+   ]
+  },
+  "st_leopold_hello": {
+   "group": "c_leopold",
+   "text": "Boss! Leopold, cleaning. Good timing. I have just invented something, and I need somebody to be impressed.",
+   "voices": [
+    "c_leopold"
+   ]
+  },
+  "st_leopold_z": {
+   "group": "c_leopold",
+   "text": "A cart that follows the cleaner like a dog. I have got it to follow me nearly ten metres. Then it follows the nearest Stegosaurus instead. I think it is the tail. Give me one more winter.",
+   "voices": [
+    "c_leopold"
+   ]
+  },
+  "st_lucinda_a": {
+   "group": "c_lucinda",
+   "text": "I have slept in every one of them. One night each, before we opened. You cannot sell a bed you have not tried.",
+   "voices": [
+    "c_lucinda"
+   ]
+  },
+  "st_lucinda_a1": {
+   "group": "c_lucinda",
+   "text": "The corner room on the top floor. At dawn you hear the Brachiosaurus calling before the birds start. I keep it free for honeymoons.",
+   "voices": [
+    "c_lucinda"
+   ]
+  },
+  "st_lucinda_b": {
+   "group": "c_lucinda",
+   "text": "A big city hotel with a marble lobby. Nine hundred rooms, and nobody ever looked up from the desk. Here I know every guest by the second morning.",
+   "voices": [
+    "c_lucinda"
+   ]
+  },
+  "st_lucinda_b1": {
+   "group": "c_lucinda",
+   "text": "I miss the bakery on my old corner. That is the whole list, boss.",
+   "voices": [
+    "c_lucinda"
+   ]
+  },
+  "st_lucinda_c": {
+   "group": "c_lucinda",
+   "text": "Tradition. The first guest of every season rings it. The rest of the year it is strictly for emergencies and small children.",
+   "voices": [
+    "c_lucinda"
+   ]
+  },
+  "st_lucinda_hello": {
+   "group": "c_lucinda",
+   "text": "Welcome to the hotel, boss. Lucinda, reception. Tell me how you slept and I will tell you which room you were in.",
+   "voices": [
+    "c_lucinda"
+   ]
+  },
+  "st_lucinda_z": {
+   "group": "c_lucinda",
+   "text": "An old man who came alone and booked for two. His wife had always wanted to see a dinosaur. He sat on the terrace every evening and described them to her chair. I never charged him for the second breakfast.",
+   "voices": [
+    "c_lucinda"
+   ]
+  },
+  "st_ludmila_a": {
+   "group": "c_ludmila",
+   "text": "I was a chemist. Flavours, for a soft drink company. I know exactly how much sugar makes a person come back, to the gram. I left because I knew.",
+   "voices": [
+    "c_ludmila"
+   ]
+  },
+  "st_ludmila_a1": {
+   "group": "c_ludmila",
+   "text": "This one is fruit, water, ice and nothing clever. It took me eight months to make something that simple taste right. Nobody at the company would have paid for those months.",
+   "voices": [
+    "c_ludmila"
+   ]
+  },
+  "st_ludmila_b": {
+   "group": "c_ludmila",
+   "text": "I wanted to be somewhere with no billboards. I looked at a map for the place furthest from an advertisement. It was here, or a rock with penguins.",
+   "voices": [
+    "c_ludmila"
+   ]
+  },
+  "st_ludmila_b1": {
+   "group": "c_ludmila",
+   "text": "Some days. Penguins do not ask for extra ice and then complain that it is watery.",
+   "voices": [
+    "c_ludmila"
+   ]
+  },
+  "st_ludmila_c": {
+   "group": "c_ludmila",
+   "text": "An experiment. A drink for the herbivores. Paula laughed. Then the Triceratops finished a whole bucket and went looking for the jar.",
+   "voices": [
+    "c_ludmila"
+   ]
+  },
+  "st_ludmila_hello": {
+   "group": "c_ludmila",
+   "text": "For you, boss. Cold. No charge for the owner. Ludmila. You will want a second one. Everybody does.",
+   "voices": [
+    "c_ludmila"
+   ]
+  },
+  "st_ludmila_z": {
+   "group": "c_ludmila",
+   "text": "The keepers use it now, boss, to get medicine into the big ones. A sick animal will drink it when it will not touch anything else. Twenty years I made people want things they did not need. This is the first formula I ever signed with my own name.",
+   "voices": [
+    "c_ludmila"
+   ]
+  },
+  "st_magnus_a": {
+   "group": "c_magnus",
+   "text": "A museum on the mainland. Eleven halls, one torch, and a stuffed bear that I swear moved every Tuesday. After that, living dinosaurs are almost a comfort.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_a1": {
+   "group": "c_magnus",
+   "text": "Because they breathe, boss. You can hear where they are. It was the quiet things in the dark that worried me.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_b": {
+   "group": "c_magnus",
+   "text": "We walk, and we are seen walking. A guest who has seen a guard twice stops looking over his shoulder. That is most of the job.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_b1": {
+   "group": "c_magnus",
+   "text": "Then we stand between it and the guests with a flare and an air horn, and we do not run. The rangers bring it home. We just make sure nobody is in its way.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_c": {
+   "group": "c_magnus",
+   "text": "Every lock in the park. Two hundred and six keys, counted at the start of each shift. I have never once been short.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_hello": {
+   "group": "c_magnus",
+   "text": "Evening, boss. Or morning. Magnus, duty guard. I worked nights for twenty years, so I never quite know.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_magnus_z": {
+   "group": "c_magnus",
+   "text": "Once, boss. Last spring I counted two hundred and seven. An old iron key, no tag, and it fits nothing we have built. I hung it at the end of the row. Somebody locked something on this island before we came.",
+   "voices": [
+    "c_magnus"
+   ]
+  },
+  "st_marguerite_a": {
+   "group": "c_marguerite",
+   "text": "I know everything about them. I keep a card for each animal. What it eats, when it sleeps, which leg it favours. You cannot protect what you do not know.",
+   "voices": [
+    "c_marguerite"
+   ]
+  },
+  "st_marguerite_a1": {
+   "group": "c_marguerite",
+   "text": "Left-footed. Hates rain. Afraid of the lawnmower, of all things. If he ever gets out, I am not fetching a dart gun. I am fetching a landscaper.",
+   "voices": [
+    "c_marguerite"
+   ]
+  },
+  "st_marguerite_b": {
+   "group": "c_marguerite",
+   "text": "I was a veterinary nurse for racehorses. Half a tonne of nerves that would bolt at a crisp packet. You learn to move slowly and talk rubbish in a calm voice.",
+   "voices": [
+    "c_marguerite"
+   ]
+  },
+  "st_marguerite_b1": {
+   "group": "c_marguerite",
+   "text": "The shipping forecast, mostly. Nice and even. The Spinosaurus seems to like the sea areas. Well, he would.",
+   "voices": [
+    "c_marguerite"
+   ]
+  },
+  "st_marguerite_c": {
+   "group": "c_marguerite",
+   "text": "Heavier every year. But I have only had to use it four times. A bucket of feed and some patience does most of my work.",
+   "voices": [
+    "c_marguerite"
+   ]
+  },
+  "st_marguerite_hello": {
+   "group": "c_marguerite",
+   "text": "Boss. Marguerite, duty ranger. You have picked a good moment. The Allosaurus has just eaten, so we can all relax for an hour.",
+   "voices": [
+    "c_marguerite"
+   ]
+  },
+  "st_marguerite_z": {
+   "group": "c_marguerite",
+   "text": "There was a horse, boss. Nobody had written down that he was frightened of umbrellas. One wet race day was all it took. So now I write everything down. Nothing in my care gets hurt by a thing we could have known.",
+   "voices": [
+    "c_marguerite"
+   ]
+  },
+  "st_marisol_a": {
+   "group": "c_marisol",
+   "text": "Every one of them. I paint the murals too. Whatever the lab finds out about an animal, I put on the wall before the week is over.",
+   "voices": [
+    "c_marisol"
+   ]
+  },
+  "st_marisol_a1": {
+   "group": "c_marisol",
+   "text": "Then I repaint. The Deinonychus has had three different coats so far. Science is hard on an artist, boss.",
+   "voices": [
+    "c_marisol"
+   ]
+  },
+  "st_marisol_b": {
+   "group": "c_marisol",
+   "text": "Nowhere. I painted signs for fairgrounds. Tigers, strong men, the lady with the beard. Then real monsters turned up, and somebody had to paint them honestly.",
+   "voices": [
+    "c_marisol"
+   ]
+  },
+  "st_marisol_b1": {
+   "group": "c_marisol",
+   "text": "A fairground tiger has to look fierce. A real animal just has to look like it is thinking about something else. That is much harder.",
+   "voices": [
+    "c_marisol"
+   ]
+  },
+  "st_marisol_c": {
+   "group": "c_marisol",
+   "text": "The small one by the door. A hatchling, life size, at a child's eye level. The children stop and stare straight back at it.",
+   "voices": [
+    "c_marisol"
+   ]
+  },
+  "st_marisol_hello": {
+   "group": "c_marisol",
+   "text": "Hi, boss. Marisol, museum. Stand right there a moment. The light is perfect on the skull.",
+   "voices": [
+    "c_marisol"
+   ]
+  },
+  "st_marisol_z": {
+   "group": "c_marisol",
+   "text": "You noticed. In every mural there is one small person at the back, in a yellow coat. That is my mother. She never saw this place, so I walk her through it one wall at a time.",
+   "voices": [
+    "c_marisol"
+   ]
+  },
+  "st_marjorie_a": {
+   "group": "c_marjorie",
+   "text": "I raised six children in a house with one bathroom. After that, a block of twelve is a luxury. At least here nobody hammers on the door about their hair.",
+   "voices": [
+    "c_marjorie"
+   ]
+  },
+  "st_marjorie_a1": {
+   "group": "c_marjorie",
+   "text": "All over the world. One is a pilot, one is a baker, two I am not allowed to say, one teaches, and the youngest is in a band. I blame the bathroom queue. It made them all leave home quickly.",
+   "voices": [
+    "c_marjorie"
+   ]
+  },
+  "st_marjorie_b": {
+   "group": "c_marjorie",
+   "text": "The house went quiet. I do not do well with quiet. Here ten thousand people a season pass my door, and every one of them is glad to see it.",
+   "voices": [
+    "c_marjorie"
+   ]
+  },
+  "st_marjorie_b1": {
+   "group": "c_marjorie",
+   "text": "Everybody tells the restroom lady everything. I know who is getting engaged at the fountain this afternoon. I have hidden the ring in the soap cupboard for him.",
+   "voices": [
+    "c_marjorie"
+   ]
+  },
+  "st_marjorie_c": {
+   "group": "c_marjorie",
+   "text": "A restroom with flowers in it tells a person somebody cares. It costs me ten minutes and the landscapers one blind eye.",
+   "voices": [
+    "c_marjorie"
+   ]
+  },
+  "st_marjorie_hello": {
+   "group": "c_marjorie",
+   "text": "Hello, dear. I mean, boss. Marjorie, restrooms. Everything is spotless, so do try to keep it that way.",
+   "voices": [
+    "c_marjorie"
+   ]
+  },
+  "st_marjorie_z": {
+   "group": "c_marjorie",
+   "text": "All six are coming this summer, boss, at the same time, for my seventieth. First time in eleven years. I have told them the park has excellent facilities, and that there will still be a queue.",
+   "voices": [
+    "c_marjorie"
+   ]
+  },
+  "st_mortimer_a": {
+   "group": "c_mortimer",
+   "text": "I was a butler, boss. Twenty-two years in one great house. Sixty rooms, and not a fingerprint in any of them. A park is merely a house with the roof off.",
+   "voices": [
+    "c_mortimer"
+   ]
+  },
+  "st_mortimer_a1": {
+   "group": "c_mortimer",
+   "text": "His lordship sold it to pay for a yacht, and the yacht sank. I took it as a sign to seek an employer with fewer boats.",
+   "voices": [
+    "c_mortimer"
+   ]
+  },
+  "st_mortimer_b": {
+   "group": "c_mortimer",
+   "text": "A birthday party of nine-year-olds, a chocolate fountain and a sudden gust of wind. We do not speak of it. We simply call it the Tuesday.",
+   "voices": [
+    "c_mortimer"
+   ]
+  },
+  "st_mortimer_b1": {
+   "group": "c_mortimer",
+   "text": "Four hours, eleven cleaners and a garden hose. I gave each of them a medal cut from a tin lid. Several still wear them.",
+   "voices": [
+    "c_mortimer"
+   ]
+  },
+  "st_mortimer_c": {
+   "group": "c_mortimer",
+   "text": "The animals are tidy, in their way. It is the visitors who shed. A guest drops one wrapper for every forty paces. I have measured.",
+   "voices": [
+    "c_mortimer"
+   ]
+  },
+  "st_mortimer_hello": {
+   "group": "c_mortimer",
+   "text": "Boss. Mortimer, cleaning supervisor. Wipe your feet. I know it is a store room. Wipe them anyway.",
+   "voices": [
+    "c_mortimer"
+   ]
+  },
+  "st_mortimer_z": {
+   "group": "c_mortimer",
+   "text": "I miss polishing silver, boss. So every Friday I polish the brass rail at the Welcome Center, unasked. Dave thinks the night air does it. Kindly let him go on thinking so.",
+   "voices": [
+    "c_mortimer"
+   ]
+  },
+  "st_odette_a": {
+   "group": "c_odette",
+   "text": "Eleven years and three businesses. A pier, a boating lake and a hotel with a view of a gasworks. This is the first one I would have paid to visit.",
+   "voices": [
+    "c_odette"
+   ]
+  },
+  "st_odette_a1": {
+   "group": "c_odette",
+   "text": "The pier burned, the lake leaked and the hotel still had that view. None of it was his fault. He simply attracts weather.",
+   "voices": [
+    "c_odette"
+   ]
+  },
+  "st_odette_b": {
+   "group": "c_odette",
+   "text": "He worries so that you need not. Every night he walks the whole fence line before bed. He thinks nobody knows.",
+   "voices": [
+    "c_odette"
+   ]
+  },
+  "st_odette_b1": {
+   "group": "c_odette",
+   "text": "Because I leave a flask of tea by the gate, and every morning it is empty. We have never spoken of it, and we never will.",
+   "voices": [
+    "c_odette"
+   ]
+  },
+  "st_odette_c": {
+   "group": "c_odette",
+   "text": "It is. The computer is for the accounts. Anything that matters I type, with a carbon copy. Paper does not crash.",
+   "voices": [
+    "c_odette"
+   ]
+  },
+  "st_odette_hello": {
+   "group": "c_odette",
+   "text": "Good to see you, boss. Odette, front office. If Dave has promised you something, I am the one who wrote it down.",
+   "voices": [
+    "c_odette"
+   ]
+  },
+  "st_odette_z": {
+   "group": "c_odette",
+   "text": "When the pier burned, he paid every one of us before he paid himself, and he sold his car to do it. You do not leave a man like that. You get him a better filing system.",
+   "voices": [
+    "c_odette"
+   ]
+  },
+  "st_ottoline_a": {
+   "group": "c_ottoline",
+   "text": "He turned up in a crate of bulbs from the mainland. I call him the Deputy. He does the slugs, and I do everything else.",
+   "voices": [
+    "c_ottoline"
+   ]
+  },
+  "st_ottoline_a1": {
+   "group": "c_ottoline",
+   "text": "Safer than anywhere. He has been inside the Triceratops exhibit twice and walked out again with his nose in the air. Nothing on this island is going to eat a hedgehog twice.",
+   "voices": [
+    "c_ottoline"
+   ]
+  },
+  "st_ottoline_b": {
+   "group": "c_ottoline",
+   "text": "I was a florist. Weddings. Eleven years of brides weeping over the wrong shade of pink. Plants in the ground do not cry, and neither do I any longer.",
+   "voices": [
+    "c_ottoline"
+   ]
+  },
+  "st_ottoline_b1": {
+   "group": "c_ottoline",
+   "text": "Only the fountain gardens. I plant them like a bouquet you can walk through. Tall at the back, scent near the benches, and nothing pink.",
+   "voices": [
+    "c_ottoline"
+   ]
+  },
+  "st_ottoline_c": {
+   "group": "c_ottoline",
+   "text": "They never notice a good garden. They only stay longer and do not know why. That is how I know it worked.",
+   "voices": [
+    "c_ottoline"
+   ]
+  },
+  "st_ottoline_hello": {
+   "group": "c_ottoline",
+   "text": "Morning, boss. Ottoline, landscaping. Do come in. Mind the wheelbarrow. It has a hedgehog asleep in it.",
+   "voices": [
+    "c_ottoline"
+   ]
+  },
+  "st_ottoline_z": {
+   "group": "c_ottoline",
+   "text": "One, boss. A single pink rose behind the shed, where no guest will see it. It was my grandmother's. She said a garden with no secret in it is only a lawn. The Deputy guards it.",
+   "voices": [
+    "c_ottoline"
+   ]
+  },
+  "st_perpetua_a": {
+   "group": "c_perpetua",
+   "text": "I cleaned a cathedral for thirty-five years. Two acres of stone floor and a great many pigeons. A footpath holds no terrors for me.",
+   "voices": [
+    "c_perpetua"
+   ]
+  },
+  "st_perpetua_a1": {
+   "group": "c_perpetua",
+   "text": "It is the same work, boss. A big quiet place where people come and look up with their mouths open. I only swapped the pigeons for something larger.",
+   "voices": [
+    "c_perpetua"
+   ]
+  },
+  "st_perpetua_b": {
+   "group": "c_perpetua",
+   "text": "Vinegar and patience. And you must start at the far end and work towards the door. Most people start at the door. That is why most people are not supervisors.",
+   "voices": [
+    "c_perpetua"
+   ]
+  },
+  "st_perpetua_b1": {
+   "group": "c_perpetua",
+   "text": "They do now. I gave the young ones one day to try it their way. They were back at dusk, sunburnt and sorry, asking about the vinegar.",
+   "voices": [
+    "c_perpetua"
+   ]
+  },
+  "st_perpetua_c": {
+   "group": "c_perpetua",
+   "text": "Every morning before the gates open. I walk the paths while they are still wet from the hose. That is when the park belongs to the cleaners.",
+   "voices": [
+    "c_perpetua"
+   ]
+  },
+  "st_perpetua_hello": {
+   "group": "c_perpetua",
+   "text": "Good day, boss. Perpetua, cleaning supervisor. You are standing on my clean floor, but I shall allow it.",
+   "voices": [
+    "c_perpetua"
+   ]
+  },
+  "st_perpetua_z": {
+   "group": "c_perpetua",
+   "text": "Last week, boss, the Triceratops herd lay down in the dawn light, all facing east, as still as stone. Thirty-five years in a cathedral, and that was the nearest I have come to a service since.",
+   "voices": [
+    "c_perpetua"
+   ]
+  },
+  "st_philippa_a": {
+   "group": "c_philippa",
+   "text": "A complaint is a guest who still cares. The ones who say nothing and never come back, those are the ones who worry me.",
+   "voices": [
+    "c_philippa"
+   ]
+  },
+  "st_philippa_a1": {
+   "group": "c_philippa",
+   "text": "A lady wrote that the Tyrannosaurus looked at her in a judgmental manner. I wrote back that he looks at everybody that way. She has visited twice since.",
+   "voices": [
+    "c_philippa"
+   ]
+  },
+  "st_philippa_b": {
+   "group": "c_philippa",
+   "text": "Lost luggage, at an airport. Seven years of telling people their suitcase had gone to another continent. After that, a queue for the restrooms is a holiday.",
+   "voices": [
+    "c_philippa"
+   ]
+  },
+  "st_philippa_b1": {
+   "group": "c_philippa",
+   "text": "Nobody is really angry about the suitcase. They are tired, or scared, or their feet hurt. Fix that first and the suitcase can wait.",
+   "voices": [
+    "c_philippa"
+   ]
+  },
+  "st_philippa_c": {
+   "group": "c_philippa",
+   "text": "Eleven sun hats, one glass eye and a set of bagpipes. Nobody has claimed the bagpipes. I am learning to play them.",
+   "voices": [
+    "c_philippa"
+   ]
+  },
+  "st_philippa_hello": {
+   "group": "c_philippa",
+   "text": "Hello, boss! Philippa, guest services. I have heard forty complaints today and enjoyed every one.",
+   "voices": [
+    "c_philippa"
+   ]
+  },
+  "st_philippa_z": {
+   "group": "c_philippa",
+   "text": "Badly, boss. I practise out by the far fence at closing time. The Edmontosaurus herd sings along now. It may be the only audience I ever get, and it is the best one.",
+   "voices": [
+    "c_philippa"
+   ]
+  },
+  "st_philomena_a": {
+   "group": "c_philomena",
+   "text": "I ran the canteen for the men who built this park. Two hundred of them, in a tent, in the rain. When the building was finished, nobody had the heart to send me home.",
+   "voices": [
+    "c_philomena"
+   ]
+  },
+  "st_philomena_a1": {
+   "group": "c_philomena",
+   "text": "Mud, and one fence, and Dave in rubber boots with a clipboard. The first animal arrived by barge, in the fog. We all stood on the dock and nobody said a word. Then somebody dropped a tray.",
+   "voices": [
+    "c_philomena"
+   ]
+  },
+  "st_philomena_b": {
+   "group": "c_philomena",
+   "text": "The same as you. I do not do one food for guests and another for staff. Hungry is hungry.",
+   "voices": [
+    "c_philomena"
+   ]
+  },
+  "st_philomena_b1": {
+   "group": "c_philomena",
+   "text": "The rangers, the mechanics, half the lab. They say it is the food. It is because I tell them to wear a coat. Everybody wants to be told to wear a coat.",
+   "voices": [
+    "c_philomena"
+   ]
+  },
+  "st_philomena_c": {
+   "group": "c_philomena",
+   "text": "Until somebody on this island can make a proper gravy. So I am quite safe for years.",
+   "voices": [
+    "c_philomena"
+   ]
+  },
+  "st_philomena_hello": {
+   "group": "c_philomena",
+   "text": "There you are, boss. Take that, and eat it sitting down. Philomena. I have fed everybody on this island, and you are too thin.",
+   "voices": [
+    "c_philomena"
+   ]
+  },
+  "st_philomena_z": {
+   "group": "c_philomena",
+   "text": "It was, boss. Forty mugs of tea, straight into the harbour. That animal turned its head in the fog and looked right at me. I thought, well, Philomena, you have been noticed. I have never dropped a thing since.",
+   "voices": [
+    "c_philomena"
+   ]
+  },
+  "st_prudence_a": {
+   "group": "c_prudence",
+   "text": "The plush Triceratops, by a mile. Children pick it up and will not put it down. I order them by the crate, and I have stopped pretending it is anything to do with my salesmanship.",
+   "voices": [
+    "c_prudence"
+   ]
+  },
+  "st_prudence_a1": {
+   "group": "c_prudence",
+   "text": "The educational jigsaw. Two thousand pieces, all of them fern. I have one customer for it, an old gentleman, and I believe he buys it out of pity.",
+   "voices": [
+    "c_prudence"
+   ]
+  },
+  "st_prudence_b": {
+   "group": "c_prudence",
+   "text": "Antiques. Thirty years of selling people their own grandmother's furniture. Everything in that shop was old and sad. Everything in here is new and has a silly face on it.",
+   "voices": [
+    "c_prudence"
+   ]
+  },
+  "st_prudence_b1": {
+   "group": "c_prudence",
+   "text": "Nobody ever skipped out of my antique shop, boss. They skip out of this one. I count the skippers. Forty-one yesterday.",
+   "voices": [
+    "c_prudence"
+   ]
+  },
+  "st_prudence_c": {
+   "group": "c_prudence",
+   "text": "That shelf is not for sale. Those are the mended ones. Toys the children broke before they got to the door. I fix them at night.",
+   "voices": [
+    "c_prudence"
+   ]
+  },
+  "st_prudence_hello": {
+   "group": "c_prudence",
+   "text": "Welcome in, boss. Prudence, gift shop. Touch anything you like. I have priced the breakable things accordingly.",
+   "voices": [
+    "c_prudence"
+   ]
+  },
+  "st_prudence_z": {
+   "group": "c_prudence",
+   "text": "When a child comes in with no pocket money and a long look, boss, one of the mended ones falls off the shelf by accident. I am very clumsy. Do not look at the stock book too closely.",
+   "voices": [
+    "c_prudence"
+   ]
+  },
+  "st_quentin_a": {
+   "group": "c_quentin",
+   "text": "Opera, the big tenor parts. I have the lungs for it and the nerves of a mouse. Put me on a stage and nothing comes out. Give me a mop and eleven empty cubicles, and I am magnificent.",
+   "voices": [
+    "c_quentin"
+   ]
+  },
+  "st_quentin_a1": {
+   "group": "c_quentin",
+   "text": "A lady came out of cubicle four last week, weeping. I began to apologise. She said, do not dare stop. I got through the whole aria and she missed her bus.",
+   "voices": [
+    "c_quentin"
+   ]
+  },
+  "st_quentin_b": {
+   "group": "c_quentin",
+   "text": "Three years at a conservatory. I was the best in my year, until the first concert. I saw the audience and could not make a sound. I took the next train home.",
+   "voices": [
+    "c_quentin"
+   ]
+  },
+  "st_quentin_b1": {
+   "group": "c_quentin",
+   "text": "Then twenty years of any job with nobody watching. Night porter, lighthouse relief, and now this. Here, at least, they cannot see me.",
+   "voices": [
+    "c_quentin"
+   ]
+  },
+  "st_quentin_c": {
+   "group": "c_quentin",
+   "text": "The mop is my leading lady, boss. She never misses a cue.",
+   "voices": [
+    "c_quentin"
+   ]
+  },
+  "st_quentin_hello": {
+   "group": "c_quentin",
+   "text": "Morning, boss. Quentin, attendant. Before you ask, yes, I am the one who sings in here. The tiles are marvellous for it.",
+   "voices": [
+    "c_quentin"
+   ]
+  },
+  "st_quentin_z": {
+   "group": "c_quentin",
+   "text": "Dave has asked me to sing at the summer festival, by the fountain, at dusk. I said no four times. Then the lady from cubicle four wrote me a letter. I have said yes, boss. I may need you standing where I can see you.",
+   "voices": [
+    "c_quentin"
+   ]
+  },
+  "st_rashid_a": {
+   "group": "c_rashid",
+   "text": "At the Tyrannosaurus, daily. It is not fear. They forget to breathe. I have asked for a sign that says, remember to breathe.",
+   "voices": [
+    "c_rashid"
+   ]
+  },
+  "st_rashid_a1": {
+   "group": "c_rashid",
+   "text": "I tell them it happens to everybody, and that he was looking the other way. He never is. But it helps.",
+   "voices": [
+    "c_rashid"
+   ]
+  },
+  "st_rashid_b": {
+   "group": "c_rashid",
+   "text": "I was training as a doctor and ran out of money in the fourth year. So I nurse, and I save. Two more seasons, and I can go back and finish.",
+   "voices": [
+    "c_rashid"
+   ]
+  },
+  "st_rashid_b1": {
+   "group": "c_rashid",
+   "text": "For children. Here I see fifty a day with skinned knees, and every one of them is brave about it as long as there is a dinosaur plaster at the end.",
+   "voices": [
+    "c_rashid"
+   ]
+  },
+  "st_rashid_c": {
+   "group": "c_rashid",
+   "text": "Teeth. Milk teeth. Children lose them here from sheer excitement. I keep them safe until the parents collect. So far I have looked after thirty-one.",
+   "voices": [
+    "c_rashid"
+   ]
+  },
+  "st_rashid_hello": {
+   "group": "c_rashid",
+   "text": "Boss, hello. Rashid, clinic. Good news. Nobody has fainted for nearly an hour.",
+   "voices": [
+    "c_rashid"
+   ]
+  },
+  "st_rashid_z": {
+   "group": "c_rashid",
+   "text": "I have thought about it a lot, boss. A proper doctor's surgery, right here, with dinosaur plasters. The children would never be frightened of the doctor again. Keep a room free for me.",
+   "voices": [
+    "c_rashid"
+   ]
+  },
+  "st_rocco_a": {
+   "group": "c_rocco",
+   "text": "Onions. Start the onions an hour before you open, and let the wind do the selling. I have pulled a queue from clean across the park on a good breeze.",
+   "voices": [
+    "c_rocco"
+   ]
+  },
+  "st_rocco_a1": {
+   "group": "c_rocco",
+   "text": "Then the Allosaurus gets the smell instead, and stands at his fence looking at me for the whole lunch service. It is hard to cook under that kind of pressure.",
+   "voices": [
+    "c_rocco"
+   ]
+  },
+  "st_rocco_b": {
+   "group": "c_rocco",
+   "text": "Ship's cook, on fishing boats. Forty men, one stove, and the whole kitchen going up and down. If I can fry an egg in a gale, I can fry one for a tourist.",
+   "voices": [
+    "c_rocco"
+   ]
+  },
+  "st_rocco_b1": {
+   "group": "c_rocco",
+   "text": "My wife said, Rocco, the sea or me. I thought about it for too long, and that was a mistake. But I am here, and she visits Sundays.",
+   "voices": [
+    "c_rocco"
+   ]
+  },
+  "st_rocco_c": {
+   "group": "c_rocco",
+   "text": "Right after the Tyrannosaurus is fed. People watch him eat, and they all remember they have stomachs.",
+   "voices": [
+    "c_rocco"
+   ]
+  },
+  "st_rocco_hello": {
+   "group": "c_rocco",
+   "text": "Boss! Rocco. Here, fresh off the grill, on the house. You look hungry. Everybody looks hungry to me.",
+   "voices": [
+    "c_rocco"
+   ]
+  },
+  "st_rocco_z": {
+   "group": "c_rocco",
+   "text": "Last Sunday, boss, she stood right where you are and ate one of these. She said, not bad, in the way that means very good. Then she tied on the spare apron. I did not say one word. I am learning.",
+   "voices": [
+    "c_rocco"
+   ]
+  },
+  "st_rosalind_a": {
+   "group": "c_rosalind",
+   "text": "The safari jeep gearbox. Third time this month. The drivers say it just happens. Gearboxes do not just happen, boss. People happen to gearboxes.",
+   "voices": [
+    "c_rosalind"
+   ]
+  },
+  "st_rosalind_a1": {
+   "group": "c_rosalind",
+   "text": "I can fix the gearbox. I cannot fix a driver who brakes for every butterfly. Mind you, I would not really want to.",
+   "voices": [
+    "c_rosalind"
+   ]
+  },
+  "st_rosalind_b": {
+   "group": "c_rosalind",
+   "text": "My father raced motorcycles and could not mend a puncture. Somebody in the family had to. I was rebuilding engines before I could ride a bicycle.",
+   "voices": [
+    "c_rosalind"
+   ]
+  },
+  "st_rosalind_b1": {
+   "group": "c_rosalind",
+   "text": "Twice. Both times on engines I built, and both times he thanked the tyres. I let him. That is fathers for you.",
+   "voices": [
+    "c_rosalind"
+   ]
+  },
+  "st_rosalind_c": {
+   "group": "c_rosalind",
+   "text": "This spanner. It was my grandmother's. She built aircraft in the war, and it has not slipped once in fifty years.",
+   "voices": [
+    "c_rosalind"
+   ]
+  },
+  "st_rosalind_hello": {
+   "group": "c_rosalind",
+   "text": "Hello, boss. Rosalind, workshop. Stand clear of the vice, would you? I am about to use language.",
+   "voices": [
+    "c_rosalind"
+   ]
+  },
+  "st_rosalind_z": {
+   "group": "c_rosalind",
+   "text": "She would walk straight past the dinosaurs, boss, and ask who torqued the wheel nuts on that bus. Then she would check them herself. I do the same every morning. It is how I say hello to her.",
+   "voices": [
+    "c_rosalind"
+   ]
+  },
+  "st_rupert_a": {
+   "group": "c_rupert",
+   "text": "More than you would think. The park makes noises after dark that are in no brochure. I keep a log of them, with the times.",
+   "voices": [
+    "c_rupert"
+   ]
+  },
+  "st_rupert_a1": {
+   "group": "c_rupert",
+   "text": "Three in the morning, last storm season. Something very large, far off to the north, answering the thunder. None of ours. I wrote it down and locked the front door.",
+   "voices": [
+    "c_rupert"
+   ]
+  },
+  "st_rupert_b": {
+   "group": "c_rupert",
+   "text": "I was a ship's radio operator for twenty years. You learn to like the hours when everyone else is asleep and the air is clear.",
+   "voices": [
+    "c_rupert"
+   ]
+  },
+  "st_rupert_b1": {
+   "group": "c_rupert",
+   "text": "They replaced us all with satellites. A hotel desk is the nearest thing to a radio room. You sit, you listen, and now and then somebody needs you badly.",
+   "voices": [
+    "c_rupert"
+   ]
+  },
+  "st_rupert_c": {
+   "group": "c_rupert",
+   "text": "The first night, hardly at all. They lie awake listening. By the third night they sleep like children. I find that rather wonderful.",
+   "voices": [
+    "c_rupert"
+   ]
+  },
+  "st_rupert_hello": {
+   "group": "c_rupert",
+   "text": "Good evening, boss. Or morning. Rupert, front desk. I work nights by nature, so it is all one to me.",
+   "voices": [
+    "c_rupert"
+   ]
+  },
+  "st_rupert_z": {
+   "group": "c_rupert",
+   "text": "Every night, on the old set under this desk. Shipping, weather, fishermen arguing. If anything ever goes wrong on this island, boss, I mean to be the first to hear it and the last to sign off.",
+   "voices": [
+    "c_rupert"
+   ]
+  },
+  "st_seraphina_a": {
+   "group": "c_seraphina",
+   "text": "My grandmother ran a caf\u00e9 for fifty years with no menu. She looked at you, and she brought you what you needed. I got her eyes, and none of her patience.",
+   "voices": [
+    "c_seraphina"
+   ]
+  },
+  "st_seraphina_a1": {
+   "group": "c_seraphina",
+   "text": "Soup, bread, and ten minutes with nobody asking you for a decision. It is what every boss needs. It is on its way.",
+   "voices": [
+    "c_seraphina"
+   ]
+  },
+  "st_seraphina_b": {
+   "group": "c_seraphina",
+   "text": "Since I could carry a plate. But it is only for now. I am studying at night. Animal behaviour, by post. The rangers let me sit in on their rounds.",
+   "voices": [
+    "c_seraphina"
+   ]
+  },
+  "st_seraphina_b1": {
+   "group": "c_seraphina",
+   "text": "Completely. A hungry family of five and a Deinonychus pack arrive in exactly the same way. Feed the loudest one first, and never turn your back.",
+   "voices": [
+    "c_seraphina"
+   ]
+  },
+  "st_seraphina_c": {
+   "group": "c_seraphina",
+   "text": "Table nine, by the window. You can see the lake, and at dusk the Spinosaurus comes down to fish. People stop eating to watch, and the soup goes cold. Nobody minds.",
+   "voices": [
+    "c_seraphina"
+   ]
+  },
+  "st_seraphina_hello": {
+   "group": "c_seraphina",
+   "text": "Hi, boss! Seraphina. Sit, sit. I will bring you what you want. Do not tell me. I already know.",
+   "voices": [
+    "c_seraphina"
+   ]
+  },
+  "st_seraphina_z": {
+   "group": "c_seraphina",
+   "text": "I have a notebook, boss. Two years of watching table nine's view. When the Spinosaurus fishes, what it catches, the weather. Paula read it last month. She did not say much. She gave me a key to the lab library.",
+   "voices": [
+    "c_seraphina"
+   ]
+  },
+  "st_silas_a": {
+   "group": "c_silas",
+   "text": "You do not watch the animals. You watch the birds. When the birds go quiet over an exhibit, something in there has made up its mind.",
+   "voices": [
+    "c_silas"
+   ]
+  },
+  "st_silas_a1": {
+   "group": "c_silas",
+   "text": "Fifteen years as a game warden, tracking big cats. Same rules. The animal you can see is fine. Worry about the one you cannot.",
+   "voices": [
+    "c_silas"
+   ]
+  },
+  "st_silas_b": {
+   "group": "c_silas",
+   "text": "A Deinonychus tested a gate latch for a week. Same time each evening, a bit further each day. I changed the latch on the sixth day. She looked properly offended.",
+   "voices": [
+    "c_silas"
+   ]
+  },
+  "st_silas_b1": {
+   "group": "c_silas",
+   "text": "I respect anything that does its homework. She still checks that latch, mind. And I still check it right after her.",
+   "voices": [
+    "c_silas"
+   ]
+  },
+  "st_silas_c": {
+   "group": "c_silas",
+   "text": "Trees, hills and a lot of quiet. I have found tracks out there I could not put a name to. Too big, and too far apart. I do not write those in the log.",
+   "voices": [
+    "c_silas"
+   ]
+  },
+  "st_silas_hello": {
+   "group": "c_silas",
+   "text": "Boss. Silas, duty ranger. All fences answered at the last check. I will know before you do if that changes.",
+   "voices": [
+    "c_silas"
+   ]
+  },
+  "st_silas_z": {
+   "group": "c_silas",
+   "text": "Three toes, boss, each print as long as my jeep is wide. And caught on a thorn bush beside them, a scrap of hide, white as chalk. None of our animals is white. I keep one dart loaded for it, and I do not believe one will do.",
+   "voices": [
+    "c_silas"
+   ]
+  },
+  "st_tallulah_a": {
+   "group": "c_tallulah",
+   "text": "It was meant to be. Three summers ago. I was going to be a marine biologist, and I came to save up. Then I saw what swims in the Spinosaurus lake, and the fish went right out of my head.",
+   "voices": [
+    "c_tallulah"
+   ]
+  },
+  "st_tallulah_a1": {
+   "group": "c_tallulah",
+   "text": "I am writing to every university that will have me, asking who studies an animal that fishes. Nobody does yet. So it looks as if it will have to be me.",
+   "voices": [
+    "c_tallulah"
+   ]
+  },
+  "st_tallulah_b": {
+   "group": "c_tallulah",
+   "text": "The blue one. Nobody knows what flavour it is, and I have read the label. Children drink it and their tongues go blue, and then everybody wants a blue tongue.",
+   "voices": [
+    "c_tallulah"
+   ]
+  },
+  "st_tallulah_b1": {
+   "group": "c_tallulah",
+   "text": "The label says, blue. That is all it says. I have decided not to ask any more questions.",
+   "voices": [
+    "c_tallulah"
+   ]
+  },
+  "st_tallulah_c": {
+   "group": "c_tallulah",
+   "text": "I work next to four hundred kilos of ice, boss. I have the best job in the park from June to September.",
+   "voices": [
+    "c_tallulah"
+   ]
+  },
+  "st_tallulah_hello": {
+   "group": "c_tallulah",
+   "text": "Here you go, boss! Nice and cold, no charge. Tallulah. Do not drink it too fast, or you will get the headache.",
+   "voices": [
+    "c_tallulah"
+   ]
+  },
+  "st_tallulah_z": {
+   "group": "c_tallulah",
+   "text": "He does not chase fish, boss. He stands dead still with his jaw just touching the water, and he waits for them to come to him. Forty minutes, once. I timed it with a melting ice lolly. Nobody had written that down before. I have now.",
+   "voices": [
+    "c_tallulah"
+   ]
+  },
+  "st_tavita_a": {
+   "group": "c_tavita",
+   "text": "Best sound there is. My old job, the radio never stopped. I was a lifeguard on a surf beach. Somebody was always going under.",
+   "voices": [
+    "c_tavita"
+   ]
+  },
+  "st_tavita_a1": {
+   "group": "c_tavita",
+   "text": "A wave does not care about you at all. These animals at least look at you first. I find that more honest.",
+   "voices": [
+    "c_tavita"
+   ]
+  },
+  "st_tavita_b": {
+   "group": "c_tavita",
+   "text": "Darting. They go down slow, and they look at you the whole way, like you have let them down. I sit with every one until it wakes.",
+   "voices": [
+    "c_tavita"
+   ]
+  },
+  "st_tavita_b1": {
+   "group": "c_tavita",
+   "text": "No, boss. The rules say stand clear. But nobody ought to wake up alone with a sore head. I would want the same.",
+   "voices": [
+    "c_tavita"
+   ]
+  },
+  "st_tavita_c": {
+   "group": "c_tavita",
+   "text": "The old Stegosaurus. He does nothing all day, and he does it beautifully. I am taking lessons.",
+   "voices": [
+    "c_tavita"
+   ]
+  },
+  "st_tavita_hello": {
+   "group": "c_tavita",
+   "text": "Hey, boss. Tavita, duty ranger. Pull up a crate. Kettle is on and the radio is quiet.",
+   "voices": [
+    "c_tavita"
+   ]
+  },
+  "st_tavita_z": {
+   "group": "c_tavita",
+   "text": "One. A boy, the last summer I worked there. That is the real reason I left, boss. Here, when the radio calls, I get there in time. Every time so far. I mean to keep that record.",
+   "voices": [
+    "c_tavita"
+   ]
+  },
+  "st_thaddeus_a": {
+   "group": "c_thaddeus",
+   "text": "Ferns and cycads. The proper old sort. Paula gave me a list of what grew when these animals were about, and I am putting the menu back the way it was.",
+   "voices": [
+    "c_thaddeus"
+   ]
+  },
+  "st_thaddeus_a1": {
+   "group": "c_thaddeus",
+   "text": "The Stegosaurus can. She walked straight past forty kinds of modern shrub and ate my whole first bed of horsetails. Best review I ever had.",
+   "voices": [
+    "c_thaddeus"
+   ]
+  },
+  "st_thaddeus_b": {
+   "group": "c_thaddeus",
+   "text": "Golf courses. Thirty years of grass cut to the width of a coin, for men who shouted at it. Here the customers weigh nine tonnes and never complain about the greens.",
+   "voices": [
+    "c_thaddeus"
+   ]
+  },
+  "st_thaddeus_b1": {
+   "group": "c_thaddeus",
+   "text": "The quiet at five in the morning, with the mowers out and the dew down. I still have that here. Only now something is watching me over the fence, chewing.",
+   "voices": [
+    "c_thaddeus"
+   ]
+  },
+  "st_thaddeus_c": {
+   "group": "c_thaddeus",
+   "text": "The lawns by the paths. Guests want them short, and the herbivores want them long. I am a man caught between two sets of customers.",
+   "voices": [
+    "c_thaddeus"
+   ]
+  },
+  "st_thaddeus_hello": {
+   "group": "c_thaddeus",
+   "text": "Boss. Thaddeus, head landscaper. Mind the seed trays. Every one of them is a week of my life.",
+   "voices": [
+    "c_thaddeus"
+   ]
+  },
+  "st_thaddeus_z": {
+   "group": "c_thaddeus",
+   "text": "A proper forest, boss. A whole valley of the old plants with no path through it. Nobody to look at it but the animals. I have started behind the far exhibit. Do not send the mowers that way.",
+   "voices": [
+    "c_thaddeus"
+   ]
+  },
+  "st_tobias_a": {
+   "group": "c_tobias",
+   "text": "First real one. I delivered papers before this. Now I stamp tickets with a Triceratops on them. That is a serious promotion.",
+   "voices": [
+    "c_tobias"
+   ]
+  },
+  "st_tobias_a1": {
+   "group": "c_tobias",
+   "text": "I rode the supply boat over and sat on the dock for two days until Dave gave in. He says it was the cheapest interview he ever held.",
+   "voices": [
+    "c_tobias"
+   ]
+  },
+  "st_tobias_b": {
+   "group": "c_tobias",
+   "text": "I count things. Hats, mostly. Every guest who walks in wearing a dinosaur hat gets a mark. We passed one thousand some time ago.",
+   "voices": [
+    "c_tobias"
+   ]
+  },
+  "st_tobias_b1": {
+   "group": "c_tobias",
+   "text": "Because one day somebody will ask how it all started, and I will have the numbers. Somebody ought to be writing this place down.",
+   "voices": [
+    "c_tobias"
+   ]
+  },
+  "st_tobias_c": {
+   "group": "c_tobias",
+   "text": "Every lunch break. I eat my sandwich at the nearest fence. The animals have started to recognise the sandwich.",
+   "voices": [
+    "c_tobias"
+   ]
+  },
+  "st_tobias_hello": {
+   "group": "c_tobias",
+   "text": "Hey, boss! Tobias, front desk. Welcome to the best first job anybody ever had.",
+   "voices": [
+    "c_tobias"
+   ]
+  },
+  "st_tobias_z": {
+   "group": "c_tobias",
+   "text": "Truth is, boss, I am saving up for college. History. The notebook is practice. If I ever write a book about this park, you are in chapter one.",
+   "voices": [
+    "c_tobias"
+   ]
+  },
+  "st_wendell_a": {
+   "group": "c_wendell",
+   "text": "A rattle. The crew said to leave it. But a rattle is a machine trying to tell you something, and it is rude not to listen.",
+   "voices": [
+    "c_wendell"
+   ]
+  },
+  "st_wendell_a1": {
+   "group": "c_wendell",
+   "text": "That somebody had left a sandwich in the chassis rail. Cheese and pickle. Weeks old. I have had worse mornings, but not many.",
+   "voices": [
+    "c_wendell"
+   ]
+  },
+  "st_wendell_b": {
+   "group": "c_wendell",
+   "text": "Tractors, before. I grew up on a farm, six of us. We could not afford new, so we kept the old one going for thirty years on wire and bad language.",
+   "voices": [
+    "c_wendell"
+   ]
+  },
+  "st_wendell_b1": {
+   "group": "c_wendell",
+   "text": "Sold. The tractor went with it. I asked the new owner to ring me if it ever stopped. He never has, so I suppose it is still going.",
+   "voices": [
+    "c_wendell"
+   ]
+  },
+  "st_wendell_c": {
+   "group": "c_wendell",
+   "text": "I like that things get used hard. A machine in a museum is a sad thing. These trucks earn every dent.",
+   "voices": [
+    "c_wendell"
+   ]
+  },
+  "st_wendell_hello": {
+   "group": "c_wendell",
+   "text": "Afternoon, boss. Wendell, workshop. Is it afternoon? I have been under a truck since breakfast.",
+   "voices": [
+    "c_wendell"
+   ]
+  },
+  "st_wendell_z": {
+   "group": "c_wendell",
+   "text": "I did, boss. Then the landscapers let me have a strip behind the shed. Potatoes, beans, one row of sunflowers. An Edmontosaurus ate the sunflowers through the fence. I plant them for her now.",
+   "voices": [
+    "c_wendell"
+   ]
+  },
+  "st_winifred_a": {
+   "group": "c_winifred",
+   "text": "Forty-one years at a railway station window on the mainland. Then they put in a machine. It never once asked a child where he was off to.",
+   "voices": [
+    "c_winifred"
+   ]
+  },
+  "st_winifred_a1": {
+   "group": "c_winifred",
+   "text": "My grandson sent me the newspaper cutting. Dinosaurs, Gran, it said in the margin. I wrote to Dave that same evening, in my best handwriting.",
+   "voices": [
+    "c_winifred"
+   ]
+  },
+  "st_winifred_b": {
+   "group": "c_winifred",
+   "text": "Whether the animals are real. I tell them to stand by the fence and feel the ground move. Nobody has come back for a refund yet.",
+   "voices": [
+    "c_winifred"
+   ]
+  },
+  "st_winifred_b1": {
+   "group": "c_winifred",
+   "text": "A gentleman asked if the Stegosaurus was vegetarian by choice. I said I would pass his question on to her.",
+   "voices": [
+    "c_winifred"
+   ]
+  },
+  "st_winifred_c": {
+   "group": "c_winifred",
+   "text": "You have sharp eyes. That tin is private, boss. Ask me again when we know each other better.",
+   "voices": [
+    "c_winifred"
+   ]
+  },
+  "st_winifred_hello": {
+   "group": "c_winifred",
+   "text": "Good day, boss. Winifred, tickets. I have sold tickets all my life, and these are the first worth the money.",
+   "voices": [
+    "c_winifred"
+   ]
+  },
+  "st_winifred_z": {
+   "group": "c_winifred",
+   "text": "Very well. It is the first ticket I ever sold here, to a little girl in a yellow raincoat. She asked me to keep it safe until she comes back to work here. I intend to.",
+   "voices": [
+    "c_winifred"
+   ]
+  },
+  "st_winona_a": {
+   "group": "c_winona",
+   "text": "I drove a long-haul truck for sixteen years. You learn what a cold drink and a kind word are worth at the end of a long road. Most of these guests have walked further than they think.",
+   "voices": [
+    "c_winona"
+   ]
+  },
+  "st_winona_a1": {
+   "group": "c_winona",
+   "text": "I had seen every road twice, and none of them led anywhere I wanted to stay. Then I delivered a load of fence posts to this island. The ferry went back without my truck.",
+   "voices": [
+    "c_winona"
+   ]
+  },
+  "st_winona_b": {
+   "group": "c_winona",
+   "text": "The workshop has her. She hauls feed now. I visit on Fridays and sit in the cab for a bit. Rosalind keeps the engine better than I ever did.",
+   "voices": [
+    "c_winona"
+   ]
+  },
+  "st_winona_b1": {
+   "group": "c_winona",
+   "text": "I miss the radio at night, boss, and the other drivers talking. So I got a set for the stand. Rupert at the hotel talks back on the night shift. Neither of us sleeps much.",
+   "voices": [
+    "c_winona"
+   ]
+  },
+  "st_winona_c": {
+   "group": "c_winona",
+   "text": "To be told the exit is closer than it looks. It never is. But they walk better for hearing it.",
+   "voices": [
+    "c_winona"
+   ]
+  },
+  "st_winona_hello": {
+   "group": "c_winona",
+   "text": "Here, boss. Cold as I can make it, and it is on me. Winona. Stand in the shade a minute. You have earned it.",
+   "voices": [
+    "c_winona"
+   ]
+  },
+  "st_winona_z": {
+   "group": "c_winona",
+   "text": "Sixteen years, I never unpacked a bag properly. Last spring I planted tomatoes behind my cabin, boss. You do not plant tomatoes unless you mean to be there in August. So I suppose that is my answer.",
+   "voices": [
+    "c_winona"
+   ]
+  },
+  "st_xiomara_a": {
+   "group": "c_xiomara",
+   "text": "My family grew coffee on a mountainside for four generations. You learn the sky or you lose the crop. This island talks plainly, once you know its voice.",
+   "voices": [
+    "c_xiomara"
+   ]
+  },
+  "st_xiomara_a1": {
+   "group": "c_xiomara",
+   "text": "That a good year is coming. The trees on the ridge flowered early. I would plant now, boss, and plant plenty.",
+   "voices": [
+    "c_xiomara"
+   ]
+  },
+  "st_xiomara_b": {
+   "group": "c_xiomara",
+   "text": "A landslide took the lower fields. My brothers stayed to rebuild. I am the one who sends money home. Every tree I plant here pays for one planted there.",
+   "voices": [
+    "c_xiomara"
+   ]
+  },
+  "st_xiomara_b1": {
+   "group": "c_xiomara",
+   "text": "One day, to walk the new fields. But I have roots here now too. A gardener can belong to two hills.",
+   "voices": [
+    "c_xiomara"
+   ]
+  },
+  "st_xiomara_c": {
+   "group": "c_xiomara",
+   "text": "Planting trees inside the exhibits. You work with a ranger at your back, and now and then a head as big as a car comes down to see what you are doing.",
+   "voices": [
+    "c_xiomara"
+   ]
+  },
+  "st_xiomara_hello": {
+   "group": "c_xiomara",
+   "text": "Hello, boss. Xiomara, head landscaper. Do you smell that? Rain in two hours. The soil always says so first.",
+   "voices": [
+    "c_xiomara"
+   ]
+  },
+  "st_xiomara_z": {
+   "group": "c_xiomara",
+   "text": "Three coffee bushes, boss, behind this shed. They should not grow this near the sea, but they do. The first proper harvest is this year. You shall have the first cup, and the second goes in the post to my mother.",
+   "voices": [
+    "c_xiomara"
+   ]
+  },
+  "st_yolanda_a": {
+   "group": "c_yolanda",
+   "text": "My mother's, and her mother's. The sauce has eleven things in it, and I will tell you nine. The other two go with me.",
+   "voices": [
+    "c_yolanda"
+   ]
+  },
+  "st_yolanda_a1": {
+   "group": "c_yolanda",
+   "text": "The chef from the restaurant comes every week in dark glasses. He thinks I do not know him. He is wrong about the cinnamon, and I am letting him stay wrong.",
+   "voices": [
+    "c_yolanda"
+   ]
+  },
+  "st_yolanda_b": {
+   "group": "c_yolanda",
+   "text": "I came as a guest, boss, with my children, the first season. The food was terrible. I told Dave so, to his face, for ten minutes. He handed me an apron.",
+   "voices": [
+    "c_yolanda"
+   ]
+  },
+  "st_yolanda_b1": {
+   "group": "c_yolanda",
+   "text": "I started the next morning. My children eat free and see dinosaurs every weekend. It is the best complaint I ever made.",
+   "voices": [
+    "c_yolanda"
+   ]
+  },
+  "st_yolanda_c": {
+   "group": "c_yolanda",
+   "text": "The rangers, twice a day. And a little Deinonychus who sits by the fence behind me, hoping. She gets nothing. Well. She gets nothing while anyone is looking.",
+   "voices": [
+    "c_yolanda"
+   ]
+  },
+  "st_yolanda_hello": {
+   "group": "c_yolanda",
+   "text": "Here you go, boss. Yolanda's best, and mind, it is hot. Eat it now. Do not walk off with it and let it go cold.",
+   "voices": [
+    "c_yolanda"
+   ]
+  },
+  "st_yolanda_z": {
+   "group": "c_yolanda",
+   "text": "You are the boss, so I will tell you one. Patience. Three hours, lowest flame, no lid. The other is in a jar from my mother's garden, and when the jar is empty I go home and fill it. So the stand shuts for one week every spring. Do not argue.",
+   "voices": [
+    "c_yolanda"
    ]
   },
   "staff_busy": {
@@ -5969,6 +9701,71 @@
  },
  "voices": [
   "boy",
+  "c_anneliese",
+  "c_ansel",
+  "c_anselmo",
+  "c_auguste",
+  "c_augustin",
+  "c_barnaby",
+  "c_bartholomew",
+  "c_beatrix",
+  "c_beatriz",
+  "c_clementine",
+  "c_constance",
+  "c_cornelius",
+  "c_cosimo",
+  "c_desmond",
+  "c_dmitri",
+  "c_dolores",
+  "c_emeka",
+  "c_esperanza",
+  "c_ezekiel",
+  "c_fenwick",
+  "c_ferdinand",
+  "c_florian",
+  "c_genevieve",
+  "c_gideon",
+  "c_henrietta",
+  "c_hollis",
+  "c_horatio",
+  "c_ignatius",
+  "c_imogen",
+  "c_ingrid",
+  "c_jasper",
+  "c_jericho",
+  "c_josephine",
+  "c_kazimir",
+  "c_lazarus",
+  "c_leopold",
+  "c_lucinda",
+  "c_ludmila",
+  "c_magnus",
+  "c_marguerite",
+  "c_marisol",
+  "c_marjorie",
+  "c_mortimer",
+  "c_odette",
+  "c_ottoline",
+  "c_perpetua",
+  "c_philippa",
+  "c_philomena",
+  "c_prudence",
+  "c_quentin",
+  "c_rashid",
+  "c_rocco",
+  "c_rosalind",
+  "c_rupert",
+  "c_seraphina",
+  "c_silas",
+  "c_tallulah",
+  "c_tavita",
+  "c_thaddeus",
+  "c_tobias",
+  "c_wendell",
+  "c_winifred",
+  "c_winona",
+  "c_xiomara",
+  "c_yolanda",
   "dave",
   "f1",
   "f2",

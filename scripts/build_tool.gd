@@ -23,7 +23,7 @@ const POND_DEPTH := -1.6
 ## How far, in tiles, a Dome Entrance may be from its dome (`Building.linked_dome`).
 const DOME_REACH := 30
 ## Building kinds that guests (or cleaners) reach from a path.
-const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "guest_services", "clinic"]
+const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "guest_services", "clinic", "security"]
 ## Tool hotkeys: key -> [tool, arg, what it is called in the help]. R is
 ## contextual: while placing a building or the entrance it rotates it.
 ## (WASD, Q/E, Z/C, V, M, N, Space, 1-3, Tab, F3, F5 and F9 belong to the camera and the game.)
@@ -110,7 +110,7 @@ static func lock_key(t: String, a: String) -> String:
 
 ## The tools a nature reserve has (Hud._reserve_categories). Hotkeys for the
 ## rest do nothing there.
-const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino"]
+const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino", "stock"]
 
 
 func set_tool(t: String, a := "") -> void:
@@ -312,6 +312,15 @@ const TREE_DENSITY: Array[float] = [1.0, 1.0, 0.5, 0.36, 0.26, 0.19, 0.14]
 
 var _tree_stroke := 0
 
+## The tree tool plants ordinary trees, or giants with `arg` "giant".
+func tree_kind() -> int:
+	return ParkMap.TREE_GIANT if arg == "giant" else ParkMap.TREE
+
+
+func tree_cost() -> int:
+	return Game.COST_GIANT_TREE if arg == "giant" else Game.COST_TREE
+
+
 func tree_density() -> float:
 	return TREE_DENSITY[clampi(paint_size, 0, TREE_DENSITY.size() - 1)]
 
@@ -394,6 +403,8 @@ func _on_press(double_click: bool) -> void:
 			_place_entrance()
 		"dino":
 			_place_dino()
+		"stock":
+			_place_stock()
 		"move":
 			_place_move()
 
@@ -807,9 +818,10 @@ func _paint(pressed := false) -> void:
 	var c := _hover_cell
 	if tool == "tree":
 		var planted := false
+		var kind := tree_kind()
 		for pc in _paint_cells():
-			if map.can_place_tree(pc) and not tree_gap(pc) and Game.spend(Game.COST_TREE, "Construction", true):
-				planted = map.add_tree(pc, false) or planted
+			if map.can_place_tree(pc, kind) and not tree_gap(pc) and Game.spend(tree_cost(), "Construction", true):
+				planted = map.add_tree(pc, false, kind) or planted
 		if planted:
 			map.trees_changed.emit()
 		return
@@ -845,7 +857,7 @@ func _paint(pressed := false) -> void:
 		Audio.ui("ui_bulldoze")
 		Game.earn(int(b.data["cost"]) / 2, "Refunds")
 		Game.post("Demolished %s (refund $%d)." % [b.display_name(), int(b.data["cost"]) / 2])
-	elif map.tree[map.idx_v(c)] == 1:
+	elif map.tree[map.idx_v(c)] != 0:
 		map.remove_tree(c)
 	elif map.rock[map.idx_v(c)] != 0:
 		map.remove_rock(c)
@@ -868,7 +880,7 @@ func _bulldoze_area() -> void:
 			if map.edge_hp(e) > 0.0 or map.broken.has(e):
 				map.remove_fence(e)
 		var i := map.idx_v(c)
-		if map.tree[i] == 1:
+		if map.tree[i] != 0:
 			map.remove_tree(c)
 		map.remove_rock(c)
 		if map.is_bridge(c):
@@ -916,7 +928,7 @@ func _place_building() -> void:
 		if why != "":
 			Game.post(why, "warn")
 		elif Game.spend(int(Game.BUILDINGS["dome_entrance"]["cost"])):
-			spawn_building("dome_entrance", door_spot, door_rot)
+			spawn_building("dome_entrance", door_spot, door_rot).dome_at = old.origin
 			Audio.ui("ui_build")
 			_forget_dome()
 		return
@@ -949,7 +961,7 @@ func _place_dome(origin: Vector2i) -> void:
 	if not Game.spend(dome_cost()):
 		return
 	spawn_building("viewing_dome", origin, rot)
-	spawn_building("dome_entrance", door_spot, door_rot)
+	spawn_building("dome_entrance", door_spot, door_rot).dome_at = origin
 	Audio.ui("ui_build")
 	_forget_dome()
 
@@ -1199,6 +1211,21 @@ static func spawn_building(type: String, origin: Vector2i, r := 0, theme_key := 
 	Game.map.place_building(b)
 	Game.buildings.append(b)
 	return b
+
+
+## A reserve's goats and pigs are released by hand like its dinosaurs (Matt, 2026-12-10).
+func _place_stock() -> void:
+	var c := _hover_cell
+	if not Game.reserve or not Stock.KINDS.has(arg):
+		return
+	if not Game.map.is_walkable(c):
+		Game.post("Animals must be released on dry, open ground.", "warn")
+		return
+	var a: Stock = Game.livestock.release_grown(arg, c)
+	if a == null:
+		Game.post("The island has all the goats and pigs it can hold.", "warn")
+		return
+	Game.post("%s released, a %s." % [a.display_name, "male" if a.male else "female"], "good", true)
 
 
 func _place_dino() -> void:
@@ -1519,9 +1546,11 @@ func _refresh_preview() -> void:
 					if tree_gap(c):
 						_cell_quad(mb, c, Color(1.0, 1.0, 1.0, 0.1))
 					else:
-						_cell_quad(mb, c, OK_COL if map.can_place_tree(c) else BAD_COL)
+						_cell_quad(mb, c, OK_COL if map.can_place_tree(c, tree_kind()) else BAD_COL)
 				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover. Mouse wheel: size." % Game.COST_TREE
-				if paint_size > 1:
+				if arg == "giant":
+					hint = "Giant trees: right-click or right-drag to plant. $%d each. Only a grown Brachiosaurus reaches the leaves. They stand at least %d cells apart and do not hide animals from guests on the ground. Mouse wheel: size." % [Game.COST_GIANT_TREE, ParkMap.GIANT_GAP + 1]
+				elif paint_size > 1:
 					hint += " A big brush plants a thin scatter (about %d%% of the ground): go over it again for a denser wood." % roundi(tree_density() * 100.0)
 			"rock":
 				var ok := map.can_place_rock(_hover_cell)
@@ -1586,14 +1615,16 @@ func _refresh_preview() -> void:
 					hint = "Viewing Dome, step 2 of 2: right-click to join the entrance (blue) to this dome. $%d for the entrance." % int(Game.BUILDINGS["dome_entrance"]["cost"])
 				elif staged:
 					hint = "Viewing Dome, step 2 of 2: right-click inside an enclosure, within %d tiles of the entrance (blue), for the dome. $%d for both. Esc goes back." % [DOME_REACH, dome_cost()]
-			"dino", "move":
+			"dino", "move", "stock":
 				var ok := map.is_walkable(_hover_cell)
 				for dz in range(-1, 2):
 					for dx in range(-1, 2):
 						var c := _hover_cell + Vector2i(dx, dz)
 						if map.in_bounds(c):
 							_cell_quad(mb, c, OK_COL if ok else BAD_COL)
-				if tool == "dino" and Game.reserve:
+				if tool == "stock":
+					hint = "Release a %s: right-click on dry ground. %d on the island." % [String(Stock.KINDS[arg]["name"]).to_lower(), Game.livestock.count(arg)]
+				elif tool == "dino" and Game.reserve:
 					hint = "Release %s: right-click on dry ground. %d on the island." % [Game.SPECIES[arg]["name"], Game.wildlife.count(arg)]
 				elif tool == "dino":
 					hint = "Release %s hatchling (%d waiting): right-click inside an enclosure." % [Game.SPECIES[arg]["name"], Game.research.ready_count(arg)]

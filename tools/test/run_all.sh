@@ -39,6 +39,8 @@ brushtest    | --demo --brushtest
 speechtest   | --demo --speechtest
 fencetest    | --demo --fencetest
 containtest  | --demo --containtest
+securitytest | --demo --securitytest
+audittest    | --demo --audittest
 roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest
 bustest      | --demo --bustest
@@ -55,6 +57,7 @@ jobtest      | --demo --jobtest
 seattest     | --demo --seattest
 hotkeytest   | --demo --hotkeytest
 partytest    | --demo --partytest
+storytest    | --demo --storytest
 venuetest    | --demo --venuetest
 balloontest  | --demo --balloontest
 scrolltest   | --demo --scrolltest
@@ -70,6 +73,7 @@ exhibittest  | --demo --exhibittest
 maptest      | --demo --speed=4 --maptest
 bookstest    | --demo --bookstest
 parktest     | --demo --speed=4 --parktest
+scenerytest  | --demo --scenerytest
 achievetest  | --demo --achievetest
 movetest1    | --demo --movetest --speed=1             | MOVETEST PASS
 movetest2    | --demo --movetest --speed=2             | MOVETEST PASS

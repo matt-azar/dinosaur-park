@@ -618,7 +618,7 @@ func toggle_gun() -> bool:
 	if pilot == null or on_call():
 		return false
 	gun_on = not gun_on
-	var live := "Gun's live, boss. Left mouse fires where you are looking. Goats and pigs only, mind."
+	var live := "Gun's live, boss. Left mouse fires where you are looking. It hurts anything alive it hits, so keep it off the guests and the staff."
 	if Game.titan != null and Game.titan.active():
 		live = "Gun's live, boss. Left mouse fires where you are looking. Keep it on %s: it will take a lot of lead." % Titan.NAME
 	pilot.say("Pilot", live if gun_on else "Gun's safe.")
@@ -691,7 +691,7 @@ func _work_gun(dt: float, manual: bool) -> void:
 	_barrels.rotation.z = wrapf(_barrels.rotation.z + dt * 40.0, 0.0, TAU)
 	var reach := _ray_reach(from, dir)
 	var hit: Stock = Game.livestock.pick(from, dir, reach + 1.0, GUN_SPREAD, true) if Game.livestock != null else null
-	# The giant is the one thing besides livestock the gun can hurt (Matt, 2026-12-09).
+	# The giant, like everything else alive (Matt, 2026-12-09: everything can be shot).
 	var big := Game.titan.ray_hit(from, dir, reach + 1.0, GUN_SPREAD) if Game.titan != null else -1.0
 	if big >= 0.0 and (hit == null or big < (hit.position - from).dot(dir)):
 		hit = null

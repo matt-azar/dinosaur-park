@@ -10,6 +10,8 @@ extends Node
 ##     paths and tend the gardens (`grounds`).
 ##   Guest Services Office: two employees (`Surveyor`) who ask guests about
 ##     their visit; they write the Feedback window's `report`.
+##   Security Post: two guards (`Guard`) who patrol among the guests, keep a
+##     loose dinosaur off them and give first aid until the medics come.
 ##   Safari Tour Station: one tour jeep. Bus Depot: one bus.
 ## The player chooses how many of each kind to employ (Staff window), from 0 to
 ## the crew of every building of that kind (`capacity`); wages are paid per
@@ -19,7 +21,7 @@ extends Node
 ## shown in the Staff window like the rest.)
 const CREW := {"ranger": 2, "maintenance": 2, "tour": 1, "bus_depot": 1}
 ## Staff on foot per building kind.
-const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2, "hq": 1, "lab": 1}
+const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2, "security": 3, "hq": 1, "lab": 1}
 ## Kinds with one post in the whole park, however many buildings they have
 ## (the head paleontologist works from the first Fossil Lab).
 const ONE_PER_PARK := ["lab"]
@@ -28,23 +30,26 @@ const ONE_PER_PARK := ["lab"]
 ## Headquarters, the first Fossil Lab), where they are seen and paid.
 const PERMANENT := ["hq", "lab"]
 const CLEANERS_PER_HUT := 2
+## Of a Security Post's three, two walk and the third drives its cart.
+const GUARDS_ON_FOOT := 2
 ## A day's pay for one person, for kinds whose building has no "salaries"
 ## (otherwise a person costs the building's salaries / its crew).
 ## The scale (Matt, 2026-12-08): Dave $500, Paula $300, nobody else over $200:
 ## rangers $200, mechanics $150, tour and bus drivers $120, guest services
-## $100, cleaners and landscapers $80.
+## $100, cleaners and landscapers $80. Security guards $120 (ours, 2026-12-10).
 const WAGES := {"tour": 120, "lab": 300}
 const ROLE_NAMES := {"ranger": "Rangers", "maintenance": "Mechanics", "tour": "Tour drivers",
-	"bus_depot": "Bus drivers", "cleaning": "Cleaners", "landscaping": "Landscapers", "guest_services": "Guest services", "hq": "Park manager", "lab": "Head paleontologist"}
+	"bus_depot": "Bus drivers", "cleaning": "Cleaners", "landscaping": "Landscapers", "guest_services": "Guest services", "security": "Security", "hq": "Park manager", "lab": "Head paleontologist"}
 ## What fewer of them means, for the Staff window.
 const ROLE_NOTES := {
 	"ranger": "Ranger jeeps catch escaped dinosaurs and treat sick ones. Fewer means a longer wait.",
 	"maintenance": "Mechanics mend fences and fix broken-down buildings. Fewer means repairs wait.",
 	"tour": "A Safari Tour Station without its driver closes.",
 	"bus_depot": "Without a driver the park bus doesn't run.",
-	"cleaning": "Each cleaner keeps the paths clean for 45 more guests.",
+	"cleaning": "Each cleaner keeps the paths clean for %d more guests." % GUESTS_PER_CLEANER,
 	"landscaping": "Landscapers mow the grass along the paths and tend the gardens within 80 m of their shed. The shed needs no path.",
 	"guest_services": "They survey guests for the Feedback window: more staff, fresher and fuller reports.",
+	"security": "Two guards patrol within 140 m of their post and the third drives its cart. They stop theft, calm guests who make a scene, keep a loose dinosaur off the guests near them and give first aid.",
 	"hq": "Dave reviews the park every few hours and advises you (Manager window). His salary is paid from the Park Headquarters.",
 	"lab": "Paula advises on digs and hatching (Paleontology window) and runs the paleontology studies once there is a Fossil Lab, where her salary is paid.",
 }
@@ -71,6 +76,7 @@ var returned := 0   # escapees brought home, for objectives and tests
 var litter_pressure := 0.0
 var gardeners: Array[Gardener] = []
 var surveyors: Array[Surveyor] = []
+var guards: Array[Guard] = []
 ## The park manager on foot (Park Headquarters; the advice is Game.manager's).
 var managers: Array[ParkManager] = []
 ## The head paleontologist on foot (a Fossil Lab; the advice is Game.paleo's).
@@ -88,6 +94,8 @@ var unfilled := {}
 var report := {}
 
 var _tick := 0.0
+var _threats: Array[Vector3] = []
+var _threats_at := -10.0
 var _report_t := 0.0
 
 
@@ -251,6 +259,7 @@ func walkers() -> Array[StaffWalker]:
 	var out: Array[StaffWalker] = []
 	out.append_array(gardeners)
 	out.append_array(surveyors)
+	out.append_array(guards)
 	out.append_array(managers)
 	out.append_array(paleontologists)
 	return out
@@ -321,6 +330,26 @@ func _sync() -> void:
 	_trim(cleaners, posts, have)
 	_trim(gardeners, posts, have)
 	_trim(surveyors, posts, have)
+	# A Security Post: two guards on foot, and its third employee has the cart.
+	var foot := {}
+	for b: Building in posts:
+		if b.data.get("kind", "") == "security":
+			foot[b] = mini(GUARDS_ON_FOOT, int(posts[b]))
+	_trim(guards, foot, have)
+	var carted := {}
+	if Game.security != null:
+		var carts := Game.security.carts
+		for i in range(carts.size() - 1, -1, -1):
+			var c := carts[i]
+			var gone := not is_instance_valid(c.home) or not Game.buildings.has(c.home)
+			if gone or (int(posts.get(c.home, 0)) <= GUARDS_ON_FOOT and c.is_free() and c.pilot == null):
+				c.dismiss()
+				if Game.selected == c:
+					Game.select(null)
+				c.queue_free()
+				carts.remove_at(i)
+			else:
+				carted[c.home] = true
 	_trim(managers, posts, have)
 	_trim(paleontologists, posts, have)
 	for b: Building in posts:
@@ -346,6 +375,18 @@ func _sync() -> void:
 				s.setup(b)
 				Game.entities.add_child(s)
 				surveyors.append(s)
+			elif kind == "security":
+				if k < GUARDS_ON_FOOT:
+					var s := Guard.new()
+					s.setup(b)
+					Game.entities.add_child(s)
+					guards.append(s)
+				elif not carted.has(b) and Game.security != null:
+					var cart := SecurityCart.new()
+					cart.setup(b)
+					Game.entities.add_child(cart)
+					Game.security.carts.append(cart)
+					carted[b] = true
 			elif kind == "hq":
 				var m := ParkManager.new()
 				m.setup(b)
@@ -382,6 +423,7 @@ func targets() -> Array[Node3D]:
 	out.append_array(cleaners)
 	out.append_array(gardeners)
 	out.append_array(surveyors)
+	out.append_array(guards)
 	return out
 
 
@@ -394,6 +436,8 @@ func lost(w: Node3D) -> void:
 		list = gardeners
 	elif w is Surveyor:
 		list = surveyors
+	elif w is Guard:
+		list = guards
 	if not list.has(w):
 		return
 	list.erase(w)
@@ -408,6 +452,79 @@ func lost(w: Node3D) -> void:
 	Game.post("%s was killed! Compensation paid: $%d. The post is empty until you hire again." % [String(w.get("display_name")), Game.DEATH_COMPENSATION], "alert")
 	w.queue_free()
 	_sync()
+
+
+# --- Security ------------------------------------------------------------------
+
+## Whether a security guard is within `reach` metres of `p`.
+func guard_near(p: Vector3, reach: float) -> bool:
+	var r2 := reach * reach
+	for g in guards:
+		if g.position.distance_squared_to(p) < r2:
+			return true
+	if Game.security != null:
+		for c in Game.security.carts:
+			if c.pilot == null and c.position.distance_squared_to(p) < r2:
+				return true
+	return false
+
+
+## The buildings of `kind` with at least one employee.
+func staffed(kind: String) -> Array[Building]:
+	var out: Array[Building] = []
+	var posts := _posts(kind)
+	for b: Building in posts:
+		if int(posts[b]) > 0:
+			out.append(b)
+	return out
+
+
+## A guest took fright beside a guard and kept his head: the nearest guard's tally.
+func note_calmed(p: Vector3) -> void:
+	var best: Guard = null
+	var best_d := INF
+	for g in guards:
+		var d := g.position.distance_squared_to(p)
+		if d < best_d:
+			best_d = d
+			best = g
+	if best != null:
+		best.calmed += 1
+
+
+## The guests other guards are seeing to.
+func guard_wards(except: Guard) -> Dictionary:
+	var out := {}
+	for g in guards:
+		if g != except and g.ward != null:
+			out[g.ward] = true
+	return out
+
+
+## Where the danger is for the guards of `post`: the nearest loose, waking
+## carnivore or high-security species within their reach, or the giant
+## anywhere in the park. Vector3.INF when all is quiet. Worked out once a
+## game-second for all guards.
+func threat_for(post: Building) -> Vector3:
+	var now := Grounds.now() * Game.DAY_LENGTH
+	if absf(now - _threats_at) >= 1.0:
+		_threats_at = now
+		_threats.clear()
+		for d in Game.dinosaurs:
+			if d.loose and not d.dead and not d.carried and d.state != Dinosaur.State.SLEEP and (d.is_carnivore() or d.needs_high_fence()):
+				_threats.append(d.position)
+		if Game.titan != null and Game.titan.scares(Game.titan.position):
+			_threats.append(Game.titan.position)
+	var best := Vector3.INF
+	var best_d := INF
+	var at := post.center()
+	var reach := (Guard.WORK_RADIUS * Game.CELL + Guard.THREAT_NEAR)
+	for p in _threats:
+		var d := Vector2(p.x - at.x, p.z - at.z).length()
+		if d < reach and d < best_d:
+			best_d = d
+			best = p
+	return best
 
 
 ## Where guests wait for the bus at a stop (a path cell beside it).
@@ -503,6 +620,13 @@ func catching(a: Stock) -> bool:
 	return false
 
 
+## A cell of region `r`. Jobs remember an exhibit by one, because regions are
+## numbered afresh whenever anything is built.
+func _region_cell(r: int) -> Vector2i:
+	var cells: PackedInt32Array = Game.map.region_cells.get(r, PackedInt32Array())
+	return Game.map.cell_of(cells[cells.size() / 2]) if not cells.is_empty() else ParkMap.NO_CELL
+
+
 ## Wild livestock for the carnivores (Matt, 2026-12-09): the ones the player
 ## pointed out, and one for each of their exhibits that has run low.
 func _catch_jobs(jobs: Array[Dictionary]) -> void:
@@ -515,13 +639,13 @@ func _catch_jobs(jobs: Array[Dictionary]) -> void:
 		if not is_instance_valid(a) or not stock.is_wild(a) or r < 0:
 			manual_catch.remove_at(i)
 		else:
-			jobs.append({"type": "catch", "target": a, "region": r, "manual": true})
+			jobs.append({"type": "catch", "target": a, "region": r, "home": _region_cell(r), "manual": true})
 	if stock.wild_count == 0:
 		return
 	var busy := {}
 	for v in vehicles:
 		if v.kind == "ranger" and v.has_job() and v.job.get("type") == "catch":
-			busy[int(v.job.get("region", -1))] = true
+			busy[v.catch_region()] = true
 	for r in stock.needy():
 		if busy.has(r):
 			continue
@@ -530,7 +654,7 @@ func _catch_jobs(jobs: Array[Dictionary]) -> void:
 			continue
 		var a := stock.wild_nearest(Game.map.cell_center(Game.map.cell_of(cells[cells.size() / 2])))
 		if a != null and not manual_catch.has(a):
-			jobs.append({"type": "catch", "target": a, "region": r})
+			jobs.append({"type": "catch", "target": a, "region": r, "home": Game.map.cell_of(cells[cells.size() / 2])})
 
 
 ## A dinosaur to dart or treat comes before livestock (Matt, 2026-12-09): for

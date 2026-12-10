@@ -39,6 +39,7 @@ const COST_TRACK_BRIDGE := 160
 const COST_CAUSEWAY := 90      # per cell of the line
 const COST_FENCE := 60
 const COST_TREE := 25
+const COST_GIANT_TREE := 150
 const COST_TERRAIN := 10
 const DINO_UPKEEP := 240       # per dinosaur per day
 const HATCH_GENOME := 0.5      # genome needed before a species can be hatched
@@ -119,6 +120,26 @@ const SPECIES := {
 		"health": 260.0, "attack": 45.0, "defence": 0.0,
 		"space": 120, "social": Vector2i(1, 3), "forest": 0.12, "aggression": 0.6,
 		"desc": "A big predator and a star attraction. Keep it fed, and keep the fences strong.",
+	},
+	"ankylosaurus": {
+		"name": "Ankylosaurus", "diet": "herbivore", "model": "ankylosaur",
+		"cost": 20000, "wow": 2.3, "scale": 1.0, "bulk": 1.3, "rarity": 1.5, "life_years": 40, "fossils": 12,
+		"color": Color(0.62, 0.5, 0.33), "color2": Color(0.5, 0.3, 0.2),
+		"walk_speed": 1.7, "run_speed": 4.2,
+		"mass": 6000, "food": 160, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
+		"health": 440.0, "attack": 0.0, "defence": 34.0,
+		"space": 60, "social": Vector2i(1, 4), "forest": 0.2, "aggression": 0.25,
+		"desc": "A living tank with a bone club on its tail. No animal in the park is harder to bring down.",
+	},
+	"deinosuchus": {
+		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
+		"cost": 22000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
+		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
+		"walk_speed": 1.5, "run_speed": 5.0,
+		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
+		"health": 460.0, "attack": 70.0, "defence": 8.0,
+		"space": 110, "social": Vector2i(1, 3), "forest": 0.0, "aggression": 0.45, "shore": true, "aquatic": true, "ambush": true, "float": 1.7,
+		"desc": "A giant alligator relative, 12 m long. It lies low in the water and lunges at prey that comes to the bank. It also catches fish. Needs at least 192 m² of enclosed water, and is happiest with 480 m².",
 	},
 	"brachiosaurus": {
 		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
@@ -205,10 +226,43 @@ const BUILDINGS := {
 		"cost": 800, "upkeep": 40, "size": Vector2i(2, 2), "color": Color(0.55, 0.38, 0.22),
 		"desc": "Benches and tables where tired guests sit down for free. Must touch a path.",
 	},
+	# Decorations (Matt, 2026-12-10): `"scenery"` is the thought a guest who walks
+	# past takes away, and each kind he sees adds to his visit (`SCENERY_GAIN`).
+	# Those with `"tend"` are planted and need a landscaper (`Grounds.care`).
 	"garden": {
-		"name": "Fountain Garden", "kind": "decor",
+		"name": "Fountain Garden", "kind": "decor", "scenery": "garden", "tend": true,
 		"cost": 1200, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.85, 0.4, 0.6),
-		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Must touch a path.",
+		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must touch a path.",
+	},
+	"flower_garden": {
+		"name": "Flower Garden", "kind": "decor", "scenery": "garden", "tend": true,
+		"cost": 2400, "upkeep": 100, "size": Vector2i(3, 3), "color": Color(0.9, 0.5, 0.3),
+		"desc": "Formal flower beds round a sundial. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it tidy. Must touch a path.",
+	},
+	"topiary": {
+		"name": "Topiary Garden", "kind": "decor", "scenery": "garden", "tend": true,
+		"cost": 1800, "upkeep": 80, "size": Vector2i(2, 2), "color": Color(0.3, 0.6, 0.3),
+		"desc": "A hedge clipped into a long-necked dinosaur. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it trimmed. Must touch a path.",
+	},
+	"statue": {
+		"name": "Bronze Statue", "kind": "decor", "scenery": "sculpture",
+		"cost": 3000, "upkeep": 20, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.4),
+		"desc": "A life-size bronze horned dinosaur on a limestone plinth. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
+	},
+	"fossil_display": {
+		"name": "Fossil Display", "kind": "decor", "scenery": "sculpture",
+		"cost": 2200, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.85, 0.75, 0.5),
+		"desc": "A limestone slab with a fossil skeleton, under its own little roof. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
+	},
+	"egg_sculpture": {
+		"name": "Egg Sculpture", "kind": "decor", "scenery": "sculpture",
+		"cost": 900, "upkeep": 10, "size": Vector2i(1, 1), "color": Color(0.9, 0.87, 0.75),
+		"desc": "Three giant stone eggs in a nest. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
+	},
+	"gazebo": {
+		"name": "Gazebo", "kind": "rest", "serves": "rest", "price": 0, "scenery": "gazebo",
+		"cost": 1600, "upkeep": 50, "size": Vector2i(2, 2), "color": Color(0.5, 0.62, 0.5),
+		"desc": "A timber pavilion with benches where tired guests sit down for free. It counts as a decoration too. Must touch a path.",
 	},
 	"fossil_museum": {
 		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 30,
@@ -322,6 +376,11 @@ const BUILDINGS := {
 		"cost": 3000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
 		"desc": "Two staff survey guests and write the Feedback report: what guests think and where the park loses stars. Without one you see only the rating. Must touch a path.",
 	},
+	"security_post": {
+		"name": "Security Post", "kind": "security", "salaries": 360,
+		"cost": 4000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.22, 0.3, 0.5),
+		"desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum in their round. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must touch a path.",
+	},
 	# The park manager's office (Manager): one per park, paid for by the
 	# investors, and needed before the park can open (BuildTool.opening_problem).
 	"park_hq": {
@@ -347,6 +406,10 @@ const DIG_SITES := {
 		"name": "Saltmarsh Flats", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
 		"species": {"allosaurus": 3, "stegosaurus": 2, "triceratops": 1},
 	},
+	"cypressbend": {
+		"name": "Cypress Bend Clay Beds", "cost": 8000, "days": 0.8, "finds": Vector2i(2, 4),
+		"species": {"ankylosaurus": 3, "deinosuchus": 3},
+	},
 	"redmesa": {
 		"name": "Red Mesa Basin", "cost": 9000, "days": 0.9, "finds": Vector2i(2, 4),
 		"species": {"brachiosaurus": 3, "allosaurus": 2},
@@ -369,15 +432,19 @@ const DIG_SITES := {
 ## Others improve the work ("teams": extra dig teams). "needs" lists studies
 ## to finish first. The embryology studies are a chain, so species always
 ## come in one order (Matt, 2026-12-08): Edmontosaurus (known from the start),
-## Deinonychus, Triceratops, Stegosaurus, Allosaurus, Brachiosaurus,
+## Deinonychus, Triceratops, Stegosaurus, Allosaurus, Ankylosaurus and
+## Deinosuchus (2026-12-10, in that order at his word), Brachiosaurus,
 ## Spinosaurus, Tyrannosaurus; SPECIES is listed in that order and the dig
 ## sites open in step with it. These carry the long climb to the top predators: about
-## 30 park days of studies with one Fossil Lab ($227k in all), faster with
-## more labs (Research.study_rate). Measured by --paleotest (modelled income):
-## both Spinosaurus and Tyrannosaurus can be hatched after about 4.2 hours of
-## play with one lab, 3.4 with two, 2.9 building up to five. First eggs with
-## one lab, in minutes: Deinonychus 38, Triceratops 48, Stegosaurus 61,
-## Allosaurus 87, Brachiosaurus 112, Spinosaurus 215, Tyrannosaurus 251.
+## 33 park days of studies with one Fossil Lab ($258k in all), faster with
+## more labs (Research.study_rate). Measured by --paleotest (modelled income)
+## on 2026-12-10, with the two new species in the chain and the later studies
+## shortened to make room: both Spinosaurus and Tyrannosaurus can be hatched
+## after about 4.3 hours of play with one lab, 3.7 with two, 3.4 building up
+## to five. First eggs with one lab, in minutes: Deinonychus 26, Triceratops 53,
+## Stegosaurus 85, Allosaurus 109, Ankylosaurus 124, Deinosuchus 141,
+## Brachiosaurus 191, Spinosaurus 225, Tyrannosaurus 258. (The advice picks
+## studies by worth, so the early figures move a good deal with any change.)
 const PALEO := {
 	"survey_kestrel": {"name": "Survey Kestrel Ridge", "site": "kestrel", "cost": 5000, "days": 1.3,
 		"desc": "Map the quarry's bone beds: Triceratops and Stegosaurus, with a few Deinonychus."},
@@ -395,15 +462,21 @@ const PALEO := {
 		"desc": "A remote basin of giants: Brachiosaurus and Allosaurus."},
 	"embryo_allosaurus": {"name": "Large Theropod Embryology", "species": "allosaurus", "cost": 17000, "days": 2.5, "needs": ["embryo_stegosaurus"],
 		"desc": "The first big hunter: a viable Allosaurus embryo."},
-	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 3.1, "needs": ["embryo_allosaurus"],
+	"survey_cypressbend": {"name": "Survey Cypress Bend", "site": "cypressbend", "cost": 6000, "days": 1.0, "needs": ["survey_saltmarsh"],
+		"desc": "An old river mouth full of armour and teeth: the giant alligator Deinosuchus and Ankylosaurus."},
+	"embryo_ankylosaurus": {"name": "Ankylosaur Embryology", "species": "ankylosaurus", "cost": 12000, "days": 1.8, "needs": ["embryo_allosaurus"],
+		"desc": "Armour that grows with the animal: a viable Ankylosaurus embryo."},
+	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 13000, "days": 2.0, "needs": ["embryo_ankylosaurus"],
+		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
+	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 2.6, "needs": ["embryo_deinosuchus"],
 		"desc": "An egg for an animal that grows to fifty tonnes: a viable Brachiosaurus embryo."},
-	"survey_amberdelta": {"name": "Survey Amber Delta", "site": "amberdelta", "cost": 25000, "days": 3.1, "needs": ["survey_saltmarsh", "survey_redmesa"],
+	"survey_amberdelta": {"name": "Survey Amber Delta", "site": "amberdelta", "cost": 25000, "days": 2.6, "needs": ["survey_saltmarsh", "survey_redmesa"],
 		"desc": "An old river delta far inland: Spinosaurus."},
-	"survey_coldwater": {"name": "Survey Coldwater Coulee", "site": "coldwater", "cost": 28000, "days": 3.1, "needs": ["survey_amberdelta"],
+	"survey_coldwater": {"name": "Survey Coldwater Coulee", "site": "coldwater", "cost": 28000, "days": 2.6, "needs": ["survey_amberdelta"],
 		"desc": "A deep northern coulee: Tyrannosaurus."},
-	"embryo_spinosaurus": {"name": "Spinosaur Embryology", "species": "spinosaurus", "cost": 38000, "days": 3.8, "needs": ["embryo_brachiosaurus"],
+	"embryo_spinosaurus": {"name": "Spinosaur Embryology", "species": "spinosaurus", "cost": 38000, "days": 3.4, "needs": ["embryo_brachiosaurus"],
 		"desc": "The strangest hunter of all: a viable Spinosaurus embryo."},
-	"embryo_tyrannosaurus": {"name": "Tyrannosaur Embryology", "species": "tyrannosaurus", "cost": 42000, "days": 4.4, "needs": ["embryo_spinosaurus"],
+	"embryo_tyrannosaurus": {"name": "Tyrannosaur Embryology", "species": "tyrannosaurus", "cost": 42000, "days": 4.0, "needs": ["embryo_spinosaurus"],
 		"desc": "The tyrant: a viable Tyrannosaurus embryo."},
 }
 
@@ -429,8 +502,8 @@ static func embryo_for(sp: String) -> String:
 ## projects that must be finished first. One project runs at a time.
 const TECH := {
 	"guest_services": {"name": "Guest Services", "cost": 4000, "days": 0.25,
-		"unlocks": ["souvenir_shop", "garden", "shelter"],
-		"desc": "Gift shops, gardens and storm shelters for a more comfortable visit."},
+		"unlocks": ["souvenir_shop", "garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "shelter"],
+		"desc": "Gift shops, gardens, sculptures and storm shelters for a more comfortable visit."},
 	"sanitation": {"name": "Sanitation", "cost": 3000, "days": 0.2,
 		"unlocks": ["cleaning_hut"],
 		"desc": "Cleaning crews to keep the paths tidy as the crowds grow."},
@@ -450,8 +523,8 @@ const TECH := {
 		"unlocks": ["balloon_field"],
 		"desc": "Hot air balloon rides: a basketful of guests drifts over the enclosures and sees the animals from above."},
 	"security": {"name": "Security", "cost": 12000, "days": 0.5, "needs": ["engineering"],
-		"unlocks": ["high_fence"],
-		"desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus."},
+		"unlocks": ["high_fence", "security_post"],
+		"desc": "High-security fences: six times as strong, and the only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Also Security Posts, whose guards protect guests when a dinosaur gets out."},
 	"transit": {"name": "Transit", "cost": 10000, "days": 0.5, "needs": ["engineering"],
 		"unlocks": ["bus_depot", "bus_stop"],
 		"desc": "A park bus. Guests walk only a few hundred metres a day, so a big park needs one to reach its far side."},
@@ -541,6 +614,8 @@ const THOUGHTS := {
 	"far_restroom": ["The restrooms were too far away", false],
 	"far_seat": ["Got worn out: too far between places to sit", false],
 	"garden": ["Loved the gardens", true],
+	"sculpture": ["Liked the sculptures", true],
+	"gazebo": ["The gazebo was a pretty spot", true],
 	"museum": ["The fossil museum was fascinating", true],
 	"resort": ["Stayed the night at the resort", true],
 	"pricey_food": ["The food was overpriced", false],
@@ -561,6 +636,9 @@ const THOUGHTS := {
 	"no_medic": ["Saw a guest collapse and no help came", false],
 	"medic_quick": ["Saw the medics help a guest who collapsed", true],
 	"met_owner": ["Met the park owner", true],
+	"saw_guard": ["Felt safe with security about", true],
+	"guard_help": ["Security kept us safe when a dinosaur got out", true],
+	"rowdy_guest": ["A guest made an ugly scene and nobody dealt with it", false],
 }
 
 const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]
@@ -582,6 +660,8 @@ const SICK_DINO_PENALTY := 0.015
 const NO_HELP_PENALTY := 0.3       # taken ill and nobody came in time
 const NO_MEDIC_PENALTY := 0.05     # saw that happen to someone else
 const OWNER_HAPPINESS := 0.05      # talked to the park owner (walk mode)
+const GUARD_HAPPINESS := 0.03      # passed a security guard on his round (Safety)
+const ROWDY_PENALTY := 0.06        # near a guest's scene that security did not come to (Safety)
 const STORM_PENALTY := 0.08
 const CLOSED_PENALTY := 0.05     # sent home early because the park was closed (Value)
 ## A newly hatched animal is the talk of the mainland: it counts NEWBORN_WOW
@@ -602,6 +682,13 @@ const WILD_HAPPINESS := 0.02
 const WILD_PENALTY := 0.05
 const MEAT_REBATE := 100      # off the day's restaurant upkeep per goat or pig shot from the helicopter
 const GARDEN_PENALTY := 0.03
+## What the decorations a guest has walked past add to Amenities, by how many
+## kinds he has seen (the last figure for that many or more).
+const SCENERY_GAIN: Array[float] = [0.0, 0.03, 0.045, 0.055, 0.06]
+const SCENERY_NEAR := 12.0
+
+static func scenery_gain(kinds: int) -> float:
+	return SCENERY_GAIN[clampi(kinds, 0, SCENERY_GAIN.size() - 1)]
 
 const OBJECTIVES: Array[Dictionary] = [
 	{"id": "open", "text": "Open the park: build the Park Entrance (it needs a Park Headquarters and a dinosaur in an exhibit first)", "reward": 0},
@@ -667,6 +754,7 @@ var research: Research
 var events: Events
 var staff: Staff
 var medical: Medical
+var security: Security
 var livestock: Livestock
 var titan: Titan
 ## The park manager's advice (scripts/manager.gd); silent without a Park Headquarters.
@@ -686,6 +774,8 @@ var type_prices := {}
 ## The day each type's price was last changed (type -> day), so the books can
 ## show what a change did.
 var price_days := {}
+## What the owner has heard of each staff character's story (StaffStory): id -> [node].
+var stories := {}
 
 ## Set before reloading the scene to load a saved park. Survives reset().
 var pending_load := {}
@@ -744,6 +834,7 @@ func reset() -> void:
 	notices.clear()
 	type_prices = {}
 	price_days = {}
+	stories = {}
 	money = START_MONEY
 	speed = 1.0
 	day = 1
@@ -781,7 +872,7 @@ func to_dict() -> Dictionary:
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
 		"prices": type_prices, "price_days": price_days, "day_length": DAY_LENGTH,
-		"closed": closed, "history": history, "peak_today": peak_today, "reserve": reserve,
+		"closed": closed, "history": history, "peak_today": peak_today, "rating_day": [_rating_sum, _rating_time], "reserve": reserve, "stories": stories,
 	}
 
 
@@ -799,6 +890,9 @@ func from_dict(d: Dictionary) -> void:
 	closed = bool(d.get("closed", false))
 	reserve = bool(d.get("reserve", false))
 	peak_today = int(d.get("peak_today", 0))
+	var rated: Array = d.get("rating_day", [])
+	_rating_sum = float(rated[0]) if rated.size() == 2 else 0.0
+	_rating_time = float(rated[1]) if rated.size() == 2 else 0.0
 	history.clear()
 	for row: Dictionary in d.get("history", []):
 		history.append(row)
@@ -815,6 +909,10 @@ func from_dict(d: Dictionary) -> void:
 	var changed: Dictionary = d.get("price_days", {})
 	for k: String in changed:
 		price_days[k] = int(changed[k])
+	stories = {}
+	var told: Dictionary = d.get("stories", {})
+	for k: String in told:
+		stories[k] = (told[k] as Array).duplicate()
 	_update_rating()
 
 
@@ -898,6 +996,17 @@ static func finance_totals(f: Dictionary) -> Vector2i:
 		else:
 			costs -= v
 	return Vector2i(income, costs)
+
+
+## A restaurant's part of the day's meat rebate, by its upkeep (for its books).
+func rebate_share(b: Building) -> int:
+	if meat_rebate <= 0 or b.type != "restaurant":
+		return 0
+	var kitchens := 0
+	for o in buildings:
+		if o.type == "restaurant":
+			kitchens += o.daily_upkeep()
+	return roundi(float(meat_rebate) * b.daily_upkeep() / kitchens) if kitchens > 0 else 0
 
 
 ## What the day's shooting from the helicopter takes off the restaurants'
@@ -1185,7 +1294,7 @@ func rating_advice() -> Array:
 		if lost <= 0.0:
 			pass
 		elif wants.is_empty():
-			out.append([lost, "Amenities: nobody went without, but each thing a guest enjoys adds a little (a meal, a drink, a souvenir, a safari tour, a garden). Offer more kinds, close to where guests already walk."])
+			out.append([lost, "Amenities: nobody went without, but each thing a guest enjoys adds a little (a meal, a drink, a souvenir, a safari tour, each kind of garden or sculpture). Offer more kinds, close to where guests already walk."])
 		else:
 			out.append([lost, "Amenities: guests couldn't find %s. Build more, nearer the busy paths. A guest in need walks to the nearest one." % ", ".join(wants)])
 	lost = (VALUE_HAPPINESS - float(parts["Value"])) * 5.0
@@ -1202,13 +1311,15 @@ func rating_advice() -> Array:
 		if not pricey.is_empty():
 			text += "Complaints: %s. Prices are set in the Park panel." % ", ".join(pricey)
 		out.append([lost, text.strip_edges()])
+	if int(pct.call("rowdy_guest")) >= 3:
+		out.append([ROWDY_PENALTY * 5.0 * float(said.get("rowdy_guest", 0.0)), "Safety: %d%% of guests were near a guest who made a scene that security did not reach in time. Build a Security Post within 240 m of your restaurants and the hotel, and keep it staffed." % pct.call("rowdy_guest")])
 	if int(pct.call("sent_home")) >= 5:
 		out.append([CLOSED_PENALTY * 5.0 * float(said.get("sent_home", 0.0)), "Value: %d%% of guests were sent home early when the park closed and felt short-changed. Close the park only for a dangerous animal loose among the guests, and reopen as soon as it is safe." % pct.call("sent_home")])
 	lost = -float(parts["Safety"]) * 5.0
 	if lost > 0.1:
 		var bits: Array[String] = []
 		if int(pct.call("escape")) > 0:
-			bits.append("%d%% were frightened by an escaped dinosaur (stronger fences, a Ranger Station)" % pct.call("escape"))
+			bits.append("%d%% were frightened by an escaped dinosaur (stronger fences, a Ranger Station, a Security Post)" % pct.call("escape"))
 		if int(pct.call("dead_dino")) > 0:
 			bits.append("%d%% saw a dead dinosaur (carcasses lie for most of a day: keep animals fed, watered and apart from predators)" % pct.call("dead_dino"))
 		if int(pct.call("sick_dino")) > 0:

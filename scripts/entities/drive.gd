@@ -70,6 +70,7 @@ var _oncoming := false
 var _pass := 0.0
 var _creep := 0.0
 var _rail := 0.0
+var _replan_t := 0.0
 var _reverse := 0.0
 var _best := INF
 var _stall := 0.0
@@ -369,6 +370,7 @@ func _roll(dt: float) -> void:
 ## The old way of driving: along the route line itself, the nose turning to
 ## follow. Used only to get out of trouble.
 func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
+	_replan_t -= dt
 	reversing = false
 	_reverse = 0.0
 	speed = move_toward(maxf(speed, 0.0), top, accel * dt)
@@ -378,6 +380,26 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 		var tgt := route[0]
 		var to := Vector3(tgt.x - owner.position.x, 0, tgt.z - owner.position.z)
 		var dist := to.length()
+		# The line runs into water or a wall the car is not already in: the
+		# route is out of date (a bridge was taken away, something was built).
+		# It is planned again from here. Only with no way at all does it go on
+		# along the old line, so that a vehicle always arrives.
+		if dist > 0.05 and _replan_t <= 0.0:
+			var c0 := Game.map.world_to_cell(owner.position)
+			var ahead := owner.position + to / dist * minf(dist, maxf(budget, 1.0))
+			var c1 := Game.map.world_to_cell(ahead)
+			if c1 != c0 and _solid(c1) and not _solid(c0):
+				_replan_t = 3.0
+				var fresh := Game.map.vehicle_route(c0, Game.map.world_to_cell(route[-1]))
+				if fresh.size() > 1:
+					fresh.pop_front()
+					var c2 := Game.map.world_to_cell(fresh[0])
+					if not _solid(c2):
+						route.assign(fresh)
+						_from = owner.position
+						_best = INF
+						speed = 0.0
+						return false
 		if dist > 0.05:
 			var diff := wrapf(atan2(to.x, to.z) - heading, -PI, PI)
 			var turn := clampf(diff, -3.5 * dt - turned, 3.5 * dt - turned)

@@ -37,12 +37,10 @@ static var _mesh: ArrayMesh
 
 func setup(clinic: Building) -> void:
 	home = clinic
-	profile = NpcProfile.new(Person.TYPE_DRIVER if randf() < 0.5 else Person.TYPE_CLEANER)
-	display_name = "Paramedic %s" % profile.first_name
-	if _mesh == null:
-		_mesh = _make_mesh()
+	profile = _new_profile()
+	display_name = _title()
 	var mi := MeshInstance3D.new()
-	mi.mesh = _mesh
+	mi.mesh = _shared_mesh()
 	add_child(mi)
 	# The paramedic at the wheel, and on the other seat while the owner drives.
 	var plan := Seating.plan("medic")
@@ -63,6 +61,27 @@ func setup(clinic: Building) -> void:
 	drive.accel = 6.0
 	drive.offroad_factor = OFFROAD_FACTOR
 	position = Game.map.cell_center(_park_cell())
+
+
+# What the Security Post's cart (SecurityCart) does differently.
+
+func _new_profile() -> NpcProfile:
+	return NpcProfile.new(Person.TYPE_DRIVER if randf() < 0.5 else Person.TYPE_CLEANER)
+
+
+func _title() -> String:
+	return "Paramedic %s" % profile.first_name
+
+
+## What the owner calls the person at the wheel.
+func crew_word() -> String:
+	return "paramedic"
+
+
+func _shared_mesh() -> ArrayMesh:
+	if _mesh == null:
+		_mesh = _make_mesh()
+	return _mesh
 
 
 func display_title() -> String:
@@ -225,7 +244,15 @@ func _work(dt: float) -> void:
 					_finish()
 		"carry":
 			status = "Driving %s to the clinic" % v.display_name
-			if _route.is_empty() or _drive(dt, SPEED):
+			var park := _park_cell()
+			if _route.is_empty() and park != ParkMap.NO_CELL and cell().distance_squared_to(park) > 9 and not _go_to(park):
+				# No way back to the clinic (the road was cut, or it is gone): he
+				# does what he can where he stands.
+				cargo = null
+				v.position = position
+				Game.medical.treated_on_spot(case)
+				_finish()
+			elif _route.is_empty() or _drive(dt, SPEED):
 				cargo = null
 				Game.medical.delivered(case, false)
 				_finish()

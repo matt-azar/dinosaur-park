@@ -33,7 +33,11 @@ var occupants: Array[Visitor] = []
 var broken := false
 ## A Livestock Feeder lets animals out only while this is set (the player's switch).
 var feeder_on := true
+## The staff character who works here (StaffStory.of): "" not yet chosen, "-" a plain employee. Saved.
+var persona := ""
+var _server: Node3D
 var customers_at_fix := 0
+var dome_at := ParkMap.NO_CELL   # a Dome Entrance: the origin of the dome it was built for
 var _broken_sign: MeshInstance3D
 static var _sign_mesh: ArrayMesh
 ## Built models by type (see _make_mesh).
@@ -75,13 +79,16 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 	mi.rotation.y = rot * PI * 0.5
 	add_child(mi)
 	if Interior.COUNTERS.has(type):
-		var spot: Dictionary = Interior.COUNTERS[type]
-		var employee := Interior.cast(self)
-		var server := Person.single(employee.variant, employee.look)
-		server.scale = Vector3(employee.frame, employee.height, employee.frame)
-		server.position = spot.at
-		server.rotation.y = spot.yaw
-		mi.add_child(server)
+		# Whoever serves is known only once the building stands in the park (or is loaded).
+		_show_server.call_deferred()
+		# The server used to be cast here with the shared dice. The cast no longer
+		# rolls them, so this roll keeps everything else's luck (and the tests
+		# that lean on it, --exhibittest for one) as it was.
+		var old := RandomNumberGenerator.new()
+		old.seed = hash("%s %d %d %d" % [type, origin.x, origin.y, 0])
+		NpcProfile.new([Person.TYPE_POLO, 6, Person.TYPE_POLO, 7][old.randi() % 4])
+	elif Interior.has_room(self):
+		_settle.call_deferred()
 	if type == "dome_entrance":
 		# The tunnel to its dome (dug, and dug again, as domes come and go).
 		var tunnel := Tunnel.new()
@@ -103,6 +110,27 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 	if data.has("balloon"):
 		add_child(Balloon.new())
 	Game.set_view_range(self)
+
+
+## Whoever works here is chosen as soon as the building stands (StaffStory).
+func _settle() -> void:
+	StaffStory.of(self)
+
+
+## The server at an open counter: the building's own person (Interior.cast).
+func _show_server() -> void:
+	if not Interior.COUNTERS.has(type) or get_child_count() == 0:
+		return
+	var mi := get_child(0) as MeshInstance3D
+	if _server != null:
+		_server.queue_free()
+	var spot: Dictionary = Interior.COUNTERS[type]
+	var employee := Interior.cast(self)
+	_server = Person.single(employee.variant, employee.look)
+	_server.scale = Vector3(employee.frame, employee.height, employee.frame)
+	_server.position = spot.at
+	_server.rotation.y = spot.yaw
+	mi.add_child(_server)
 
 
 func shared_model() -> ArrayMesh:
@@ -140,7 +168,7 @@ func refusals_today() -> int:
 
 ## Ends the day in the books.
 func close_day() -> void:
-	days.append([income_today, customers_today(), refusals_today(), daily_cost()])
+	days.append([income_today, customers_today(), refusals_today(), daily_cost() - Game.rebate_share(self)])
 	if days.size() > DAYS_KEPT:
 		days = days.slice(days.size() - DAYS_KEPT)
 	income_yesterday = income_today
@@ -203,15 +231,23 @@ func to_dict() -> Dictionary:
 	var saved := {"type": type, "x": origin.x, "z": origin.y, "rot": rot, "customers": customers,
 		"price": price, "revenue": revenue, "refusals": refusals, "broken": broken,
 		"income": [income_today, income_yesterday],
-		"days": days.duplicate(true), "day_start": [_day_customers, _day_refusals]}
+		"days": days.duplicate(true), "day_start": [_day_customers, _day_refusals], "at_fix": customers_at_fix}
 	if VenueDesign.themed(type):
 		saved["food_theme"] = food_theme
 	if not feeder_on:
 		saved["feeder_off"] = true
+	if persona != "":
+		saved["persona"] = persona
+	if dome_at != ParkMap.NO_CELL:
+		saved["dome"] = [dome_at.x, dome_at.y]
 	return saved
 
 
 func load_dict(d: Dictionary) -> void:
+	persona = String(d.get("persona", ""))
+	var dome: Array = d.get("dome", [])
+	if dome.size() == 2:
+		dome_at = Vector2i(int(dome[0]), int(dome[1]))
 	feeder_on = not bool(d.get("feeder_off", false))
 	customers = int(d.get("customers", 0))
 	price = Game.price_of(type) if Game.type_prices.has(type) else int(d.get("price", price))
@@ -229,6 +265,7 @@ func load_dict(d: Dictionary) -> void:
 	_day_refusals = int(start[1]) if start.size() == 2 else int(d.get("refusals", 0))
 	refusals = int(d.get("refusals", 0))
 	set_broken(bool(d.get("broken", false)))
+	customers_at_fix = clampi(int(d.get("at_fix", customers)), 0, customers)
 
 
 ## Whether the player can set a price for this building.
@@ -281,13 +318,16 @@ func opens_ground(c: Vector2i) -> bool:
 	return false
 
 
-## The Viewing Dome a Dome Entrance leads to: the nearest within 30 tiles.
+## The Viewing Dome a Dome Entrance leads to: the one it was built for
+## (`dome_at`, saved) while that stands, else the nearest within 30 tiles.
 func linked_dome() -> Building:
 	var best: Building = null
 	var best_d := (30.0 * Game.CELL) ** 2
 	for b in Game.buildings:
 		if b.data.get("kind", "") == "dome":
 			var d := center().distance_squared_to(b.center())
+			if b.origin == dome_at and d < (30.0 * Game.CELL) ** 2:
+				return b
 			if d < best_d:
 				best_d = d
 				best = b
@@ -613,58 +653,6 @@ static func _m_picnic_area(mb: MeshBuilder, w: float, d: float, col: Color) -> v
 	_sign_post(mb, Vector3(-1.8, 0, 1.75), 0.0, 1.0, 0.5, 0.5, PARK_GREEN, Tex.SIGN_SUN)
 
 
-## Fountain Garden (4 x 4 m): clipped hedges round a paved cross, flower
-## beds, and a fountain whose bronze long-necked dinosaur spouts water.
-static func _m_garden(mb: MeshBuilder, w: float, d: float, col: Color) -> void:
-	mb.mat = Tex.S_PLAIN
-	_box(mb, Vector3(0, 0.03, 0), Vector3(w * 0.97, 0.06, d * 0.97), Color(0.3, 0.5, 0.22), GND)
-	mb.mat = Tex.S_STONE
-	var pave := Color(0.82, 0.78, 0.7)
-	_box(mb, Vector3(0, 0.05, 0), Vector3(w * 0.97, 0.06, 0.9), pave, GND)
-	_box(mb, Vector3(0, 0.05, 0), Vector3(0.9, 0.06, d * 0.97), pave, GND)
-	# Hedges round the edge, broken by the paths.
-	mb.mat = Tex.S_LEAF
-	for k in 4:
-		var a := k * PI * 0.5
-		var out := Vector3(sin(a), 0, cos(a))
-		var along := Vector3(cos(a), 0, -sin(a))
-		for s: float in [-1.0, 1.0]:
-			var p := out * 1.72 + along * s * 1.2 + Vector3(0, 0.3, 0)
-			mb.add_box(Transform3D(Basis(Vector3.UP, a), p), Vector3(1.3, 0.55, 0.4), LEAF.darkened(0.1), GND)
-	# Flower beds in the quarters.
-	var petals: Array[Color] = [col, Color(0.95, 0.85, 0.3), Color(0.96, 0.96, 0.95), Color(0.85, 0.3, 0.25)]
-	for q in 4:
-		var c := Vector3(1.0 if q % 2 == 0 else -1.0, 0, 1.0 if q < 2 else -1.0) * 0.98
-		mb.mat = Tex.S_LEAF
-		mb.add_box(_at(c + Vector3(0, 0.14, 0)), Vector3(0.9, 0.2, 0.9), LEAF.lightened(0.05), GND)
-		mb.mat = Tex.S_PLAIN
-		for k in 5:
-			var b := q * 1.3 + k * 1.26
-			var r := 0.14 + 0.18 * (k % 2)
-			mb.add_sphere(_at(c + Vector3(cos(b) * r, 0.27, sin(b) * r)), Vector3(0.11, 0.08, 0.11), 4, 2, petals[(q + k) % 4])
-	# The fountain.
-	var stone := Color(0.8, 0.78, 0.72)
-	mb.mat = Tex.S_STONE
-	mb.add_cylinder(_at(Vector3(0, 0.06, 0)), 0.98, 0.95, 0.4, 10, stone)
-	mb.mat = Tex.S_GLASS
-	mb.add_cylinder(_at(Vector3(0, 0.4, 0)), 0.84, 0.84, 0.04, 10, Color(0.4, 0.66, 0.85))
-	mb.mat = Tex.S_STONE
-	mb.add_cylinder(_at(Vector3(0, 0.4, 0)), 0.32, 0.26, 0.55, 8, stone)
-	var bronze := Color(0.36, 0.55, 0.48)
-	mb.mat = Tex.S_METAL
-	mb.add_sphere(_at(Vector3(0, 1.12, -0.08)), Vector3(0.24, 0.2, 0.36), 7, 4, bronze)
-	mb.add_beam(Vector3(0, 1.2, 0.18), Vector3(0, 1.62, 0.32), 0.1, 0.1, bronze)
-	mb.add_sphere(_at(Vector3(0, 1.68, 0.38)), Vector3(0.07, 0.07, 0.11), 5, 3, bronze)
-	mb.add_beam(Vector3(0, 1.08, -0.38), Vector3(0.16, 0.98, -0.66), 0.08, 0.07, bronze)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			_box(mb, Vector3(sx * 0.13, 0.98, -0.08 + sz * 0.18), Vector3(0.08, 0.2, 0.08), bronze)
-	_bench(mb, Vector3(-1.0, 0.06, -1.25), PI * 0.25)
-	_bench(mb, Vector3(1.0, 0.06, -1.25), -PI * 0.25)
-	for sx: float in [-1.0, 1.0]:
-		_lamp(mb, Vector3(sx * 0.6, 0.06, 1.75), 2.4)
-
-
 ## Dome Entrance (2 x 4 m): stairs down into the tunnel, between low walls
 ## with glass balustrades, under an arched glass canopy, with a sign.
 ## Welcome Center (10 x 12 m, a park entrance): a tiled forecourt with a
@@ -772,7 +760,7 @@ static func _m_balloon_field(mb: MeshBuilder, w: float, d: float, col: Color) ->
 const ART := {"entrance": "welcome_center", "maintenance": "maintenance_shop",
 	"first_aid": "first_aid", "rd_workshop": "rd_workshop", "cleaning_hut": "cleaning_hut",
 	"bus_depot": "bus_depot", "bus_stop": "bus_stop", "landscaping_shed": "landscaping_shed",
-	"guest_office": "guest_office", "dome_entrance": "dome_entrance"}
+	"guest_office": "guest_office", "dome_entrance": "dome_entrance", "security_post": "security_post"}
 
 ## Builds the model centred on the origin, using the unrotated footprint.
 ## Add a branch here for a new building type (and a _m_ function above).
@@ -808,6 +796,8 @@ func _make_mesh() -> ArrayMesh:
 				mb.mat = Tex.S_METAL
 				_box(mb, Vector3(-0.7, 1.25, -1.05), Vector3(1.2, 0.7, 0.45), STEEL)
 				_box(mb, Vector3(0.8, 1.9, -1.2), Vector3(1.0, 0.06, 0.3), WOOD)
+		"garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo":
+			mb.add_art(type, Transform3D.IDENTITY)
 		"drinks_stand", "fossil_museum", "tour_station", "herbivore_feeder", "carnivore_feeder", "souvenir_shop", "shelter", "fossil_lab", "ranger_station", "park_hq":
 			mb.add_art(type, Transform3D.IDENTITY)
 		"viewing_dome":
@@ -830,8 +820,6 @@ func _make_mesh() -> ArrayMesh:
 			_m_helipad(mb, w, d, col)
 		"picnic_area":
 			_m_picnic_area(mb, w, d, col)
-		"garden":
-			_m_garden(mb, w, d, col)
 		"resort":
 			mb.add_art("resort", Transform3D.IDENTITY)
 			_resort_pool(mb)

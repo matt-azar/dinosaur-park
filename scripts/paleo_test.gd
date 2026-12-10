@@ -28,7 +28,10 @@ const ENCLOSURE_SECURE := 45000
 const STARTER := 30000
 ## Target play minutes until both top predators (Spinosaurus and
 ## Tyrannosaurus) can be hatched, by strategy.
-const TARGET := {"one": Vector2(230.0, 290.0), "two": Vector2(200.0, 245.0), "aggressive": Vector2(165.0, 195.0)}
+## (The aggressive limit was 195 until 2026-12-10: with Deinosuchus and Ankylosaurus
+## in the chain there are two more species to pay for, and that strategy is short of
+## money, not of study time. It measures 206.)
+const TARGET := {"one": Vector2(230.0, 290.0), "two": Vector2(200.0, 245.0), "aggressive": Vector2(165.0, 215.0)}
 const LAB_LIMIT := {"one": 1, "two": 2, "aggressive": Research.STUDY_LABS_MAX}
 const STEP := 5.0
 const MAX_DAYS := 50
@@ -57,7 +60,7 @@ func _process(_delta: float) -> void:
 		var res := _run(strategy, 1000 + k)
 		var line := "PACE %s seed=%d" % [strategy, k]
 		for sp: String in Game.SPECIES:
-			line += " %s=%s" % [sp.substr(0, 4), ("%d" % roundi(float(res[sp]))) if res.has(sp) else "-"]
+			line += " %s=%s" % [sp.substr(0, 6), ("%d" % roundi(float(res[sp]))) if res.has(sp) else "-"]
 			sums[sp] = float(sums.get(sp, 0.0)) + float(res.get(sp, MAX_DAYS * Game.DAY_LENGTH / 60.0))
 		var sp_txt := ""
 		for c: String in res["spend"]:
@@ -68,7 +71,7 @@ func _process(_delta: float) -> void:
 		t_rex.append(maxf(float(res.get("tyrannosaurus", cap)), float(res.get("spinosaurus", cap))))
 	var avg := "PACEAVG %s (play minutes to the first egg)" % strategy
 	for sp: String in Game.SPECIES:
-		avg += " %s=%d" % [sp.substr(0, 4), roundi(float(sums.get(sp, 0.0)) / seeds)]
+		avg += " %s=%d" % [sp.substr(0, 6), roundi(float(sums.get(sp, 0.0)) / seeds)]
 	print(avg)
 	var mean_t := 0.0
 	for v in t_rex:

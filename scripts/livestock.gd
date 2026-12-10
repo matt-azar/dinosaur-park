@@ -26,6 +26,7 @@ const BUCKET := 16.0          # metres: the grid animals find each other by
 const VULTURE_CLEAR := 12.0   # metres: nothing alive this near a carcass, or no vultures
 const VULTURES := 2           # birds drawn at one, at most
 const KINDS: Array[String] = ["goat", "pig"]
+var _hand_turn := {}          # kind -> how many were released by hand (sexes alternate)
 const STOCK_DAYS := 2.0       # days of meat an exhibit's feeders keep on the hoof
 const STOCK_LEAST := 6        # animals they keep at least, whatever lives there
 const STOCK_FLOOR := 3        # and the least a small exhibit's limit can be
@@ -469,6 +470,21 @@ func release(b: Building, c: Vector2i, kind := "") -> Stock:
 	return a
 
 
+## A grown animal set down by hand (a nature reserve): males and females in
+## turn, old enough to breed. Null at the ceiling.
+func release_grown(kind: String, c: Vector2i) -> Stock:
+	if count() >= CEILING:
+		return null
+	var a := _make(kind, c, null)
+	_hand_turn[kind] = int(_hand_turn.get(kind, 0)) + 1
+	a.male = int(_hand_turn[kind]) % 2 == 0
+	a.age = float(a.data["mature"])
+	a.life += a.age
+	a.by_hand = true
+	a.display_name = "%s %d" % [a.data["name"], a.number]
+	return a
+
+
 func _make(kind: String, c: Vector2i, from: Building) -> Stock:
 	var a := Stock.new()
 	a.setup(kind, c, from, rng)
@@ -500,11 +516,15 @@ func birth(mother: Stock) -> int:
 		a._anchor = mother._anchor
 		a.band = mother.band
 		born += 1
+	if Game.reserve and Game.wildlife != null:
+		Game.wildlife.born_today += maxi(n, 0)
 	return maxi(n, 0)
 
 
 ## One has been killed: the herd about it bolts.
 func died(a: Stock) -> void:
+	if Game.reserve and Game.wildlife != null:
+		Game.wildlife.note_stock_death(a)
 	if a.cause == "died of old age":
 		aged += 1
 		return
@@ -517,7 +537,9 @@ func died(a: Stock) -> void:
 			lost.clear()
 		lost[a.cause] = int(lost.get(a.cause, 0)) + 1
 		if int(lost[a.cause]) == 1:
-			if a.cause == "starved":
+			if Game.reserve:
+				pass   # a reserve only logs deaths (the Reserve window counts them)
+			elif a.cause == "starved":
 				Game.post("Livestock are starving: %s has died. They live on grass, and where too many graze one piece of ground it is eaten bare. Give them more room, switch feeders off or thin the herd." % a.display_name, "warn")
 			else:
 				Game.post("Livestock are dying of thirst: %s has died. They drink from ponds and lakes they can walk to: dig a pond where they are kept." % a.display_name, "warn")
@@ -968,6 +990,14 @@ func from_dict(d: Dictionary) -> void:
 		a._lead_t = rng.randf_range(30.0, 90.0)
 		Game.entities.add_child(a)
 		animals.append(a)
+	# The young find their mothers again (saved by her number).
+	var by_number := {}
+	for a in animals:
+		by_number[a.number] = a
+	for a in animals:
+		if a.mother_number >= 0 and a.growth < 1.0 and by_number.has(a.mother_number) and by_number[a.mother_number] != a:
+			a.mother = by_number[a.mother_number]
+		a.mother_number = -1
 	var timers: Dictionary = d.get("timers", {})
 	for b in Game.buildings:
 		var key := "%d,%d" % [b.origin.x, b.origin.y]

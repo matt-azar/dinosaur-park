@@ -92,7 +92,9 @@ func _process(delta: float) -> void:
 			continue
 		if bool(c["reached"]):
 			continue
-		c["left"] = float(c["left"]) - dt
+		# A security guard's first aid buys time until the medics come.
+		var aid := Guard.AID_SLOW if Game.staff != null and Game.staff.guard_near((c["guest"] as Visitor).position, Guard.AID_REACH) else 1.0
+		c["left"] = float(c["left"]) - dt * aid
 		if float(c["left"]) <= 0.0:
 			_fail(c)
 			continue
@@ -366,11 +368,16 @@ func _sync() -> void:
 			taken[d] = true
 
 
-## Everything that can be inspected or talked to: paramedics and helicopters.
+## Everything that can be inspected or talked to: paramedics, helicopters and
+## the security carts.
 func units() -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	for m in medics:
 		out.append(m)
 	for h in helis:
 		out.append(h)
+	# The Security Posts' carts are picked and spoken to the same way.
+	if Game.security != null:
+		for c in Game.security.carts:
+			out.append(c)
 	return out

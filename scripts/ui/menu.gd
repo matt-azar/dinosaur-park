@@ -247,7 +247,7 @@ func _fill_saves() -> void:
 		name.clip_text = true
 		text.add_child(name)
 		var sub := Label.new()
-		sub.text = "%s  -  %s" % [h["summary"], SaveSystem.when(int(h["saved_at"]))] if h["ok"] else "Made by a newer version of the game"
+		sub.text = "%s  -  %s" % [h["summary"], SaveSystem.when(int(h["saved_at"]))] if h["ok"] else ("Too old for this version of the game" if int(h["version"]) < 2 else "Made by a newer version of the game")
 		sub.modulate = Color(0.75, 0.78, 0.75)
 		sub.add_theme_font_size_override("font_size", 14)
 		sub.clip_text = true

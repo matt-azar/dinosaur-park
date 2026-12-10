@@ -406,7 +406,7 @@ func _trample() -> void:
 					if map.edge_hp(e) > 0.0:
 						map.remove_fence(e, true)
 						tally["fences"] += 1
-			if close and map.tree[map.idx_v(c)] == 1:
+			if close and map.tree[map.idx_v(c)] != 0:
 				map.remove_tree(c)
 				tally["trees"] += 1
 			var b := map.building_at(c)

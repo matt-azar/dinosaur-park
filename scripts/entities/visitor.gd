@@ -171,6 +171,8 @@ var _clear_t := 0.0          # seconds with a clear view of one
 var _saw_dead := false
 var _saw_sick := false
 var _saw_garden := false
+var _scenery := {}       # kinds of decoration walked past (building type -> true)
+var _scenery_t := 0.0
 var _bought_souvenir := false
 var _visited_museum := false
 var _viewed := false     # been up a viewing tower or into a dome
@@ -665,12 +667,17 @@ func _think(tdt: float) -> void:
 	if state != S.FLEE and state != S.RIDE and not hidden and not follower:
 		var threat := _nearest_loose_carnivore(28.0)
 		if threat != null or (Game.titan != null and Game.titan.scares(position)):
-			fear = 1.0
+			# Beside a security guard they keep their heads (Guard).
+			var guarded := Game.staff != null and Game.staff.guard_near(position, Guard.CALM)
+			fear = Guard.FEAR if guarded else 1.0
 			thoughts["escape"] = true
+			if guarded:
+				thoughts["guard_help"] = true
+				Game.staff.note_calmed(position)
 			# A bad fright can bring on a collapse a few seconds later.
 			if not _fright_rolled:
 				_fright_rolled = true
-				if randf() < Medical.FRIGHT_CHANCE:
+				if not guarded and randf() < Medical.FRIGHT_CHANCE:
 					_fright_t = randf_range(3.0, 10.0)
 			_leave_queue()
 			state = S.FLEE
@@ -756,18 +763,19 @@ func _think(tdt: float) -> void:
 			thoughts.erase("dirty")
 		if Game.staff != null and randf() < 0.006 * Game.staff.litter_pressure:
 			map.add_litter(c, 0.15)
-		if not _saw_garden:
-			for b in Game.buildings:
-				if b.data.get("kind", "") == "decor" and position.distance_to(b.center()) < 12.0:
-					_saw_garden = true
-					thoughts["garden"] = true
-					break
+		_scenery_t -= tdt
+		if _scenery_t <= 0.0:
+			_scenery_t = 2.0
+			_notice_scenery()
 		# Wild goats and pigs, only those near this guest: a few are a
 		# pleasant sight, a herd round his feet is not.
 		_wild_t -= tdt
 		if _wild_t <= 0.0 and Game.livestock != null:
 			_wild_t = 2.0
 			notice_wild(Game.livestock.wild_near(position, Game.WILD_NEAR))
+			# A security guard on his round nearby (Guard.SEEN).
+			if not thoughts.has("saw_guard") and Game.staff != null and Game.staff.guard_near(position, Guard.SEEN):
+				thoughts["saw_guard"] = true
 		# Scenery: long grass by the path; a garden nobody tends.
 		if not hidden and state != S.RIDE and Game.staff != null:
 			var grounds := Game.staff.grounds
@@ -776,14 +784,6 @@ func _think(tdt: float) -> void:
 				thoughts["overgrown"] = true
 			elif scruff < 0.1:
 				thoughts.erase("overgrown")
-			if _saw_garden and _garden_care < 0.0:
-				for b in Game.buildings:
-					if b.data.get("kind", "") == "decor" and position.distance_to(b.center()) < 12.0:
-						_garden_care = grounds.care(b)
-						if _garden_care < 0.35:
-							thoughts.erase("garden")
-							thoughts["neglected_garden"] = true
-						break
 	if storming and state != S.RIDE and not hidden and on_deck == null and not _sheltered():
 		# A severe storm soaks them through in half the time an ordinary one takes.
 		_soaked += tdt * Game.events.storm / 0.7
@@ -860,7 +860,7 @@ func _update_happiness() -> void:
 	var e := minf(excitement, 1.0)
 	parts["Dinosaurs"] = Game.DINO_HAPPINESS * e
 	var needs := maxf(0.0, hunger - 0.7) + maxf(0.0, thirst - 0.7) + maxf(0.0, bladder - 0.7) + maxf(0.0, 0.25 - energy)
-	parts["Amenities"] = minf(Game.AMENITY_HAPPINESS, amenity + (0.03 if _saw_garden else 0.0)) - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
+	parts["Amenities"] = minf(Game.AMENITY_HAPPINESS, amenity + Game.scenery_gain(_scenery.size())) - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
 	var value := 0.0
 	if time_in_park > 45.0:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
@@ -878,7 +878,7 @@ func _update_happiness() -> void:
 	if thoughts.has("sent_home"):
 		value -= Game.CLOSED_PENALTY
 	parts["Value"] = value
-	parts["Safety"] = -fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0) \
+	parts["Safety"] = (Game.GUARD_HAPPINESS if thoughts.has("saw_guard") else 0.0) - (Game.ROWDY_PENALTY if thoughts.has("rowdy_guest") else 0.0) - fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0) \
 		- (Game.NO_HELP_PENALTY if _no_help else 0.0) - (Game.NO_MEDIC_PENALTY if _saw_no_help else 0.0)
 	parts["Weather"] = -Game.STORM_PENALTY * minf(1.0, _soaked / 15.0)
 	var crowd := -clampf((Game.crowding - Game.CROWD_START) * 0.06, 0.0, Game.CROWD_PENALTY)
@@ -954,7 +954,9 @@ func _accepts_price(b: Building) -> bool:
 			_gripes[gripe] = true
 			thoughts[gripe] = true
 		return false
-	if b.price > cash:
+	# A ride sells a ticket to each of the party.
+	var heads := party_size() if b.data.get("kind", "") == "tour" or b.data.has("balloon") else 1
+	if b.price * heads > cash:
 		return false
 	if b.price > b.fair_price() * 1.3 and gripe != "":
 		_gripes[gripe] = true
@@ -1062,6 +1064,7 @@ func _apply_service(serves: String) -> void:
 			amenity = minf(0.2, amenity + 0.05)
 			thoughts["food"] = true
 			thoughts.erase("no_food")
+			_no_food = false
 			_litter_t = randf_range(8.0, 40.0)
 		"meal":
 			hunger = 0.0
@@ -1071,16 +1074,20 @@ func _apply_service(serves: String) -> void:
 			thoughts["meal"] = true
 			thoughts.erase("no_food")
 			thoughts.erase("no_drink")
+			_no_food = false
+			_no_drink = false
 		"thirst":
 			thirst = 0.0
 			amenity = minf(0.2, amenity + 0.03)
 			thoughts["drink"] = true
 			thoughts.erase("no_drink")
+			_no_drink = false
 			_litter_t = randf_range(8.0, 40.0)
 		"bladder":
 			bladder = 0.0
 			amenity = minf(0.2, amenity + 0.04)
 			thoughts.erase("no_restroom")
+			_no_restroom = false
 		"souvenir":
 			_bought_souvenir = true
 			amenity = minf(0.2, amenity + 0.04)
@@ -1089,6 +1096,7 @@ func _apply_service(serves: String) -> void:
 			energy = minf(1.0, energy + 0.5)
 			thoughts["rested"] = true
 			thoughts.erase("no_seat")
+			_no_seat = false
 		"view":
 			_viewed = true
 			amenity = minf(0.2, amenity + 0.03)
@@ -1302,11 +1310,14 @@ func _go_to_service(serves: Array, spread := false) -> bool:
 		# Its main service, or one of its extras (the resort's restaurant, restrooms and lounge).
 		var use := ""
 		if not serves.has(String(b.data.get("serves", ""))) or b.data.get("kind", "") == "resort":
-			for extra: String in b.data.get("also", []):
-				if serves.has(extra):
-					use = extra
+			# The first thing asked for that it offers and they can pay for (a
+			# tired guest takes the free lounge, not a meal he did not want).
+			var also: Array = b.data.get("also", [])
+			for want: String in serves:
+				if also.has(want) and not (want == "meal" and int(b.data.get("meal_price", 0)) > cash):
+					use = want
 					break
-			if use == "" or (use == "meal" and int(b.data.get("meal_price", 0)) > cash):
+			if use == "":
 				continue
 		if b.data.get("kind", "") == "tour" and not b.tour_open:
 			continue
@@ -1565,6 +1576,36 @@ func _drop_bus() -> void:
 	_bus = {}
 
 
+## From a cell off the paths: the cells to walk, the last of them on a path,
+## over open ground only. Empty if no path is within `WAY_BACK_CELLS` that way.
+const WAY_BACK_CELLS := 600
+func _way_to_paths(from: Vector2i) -> Array[Vector2i]:
+	var map := Game.map
+	var g := map.visitor_graph
+	var prev := {from: from}
+	var queue: Array[Vector2i] = [from]
+	var head := 0
+	while head < queue.size() and queue.size() < WAY_BACK_CELLS:
+		var c := queue[head]
+		head += 1
+		for dir in ParkMap.DIRS4:
+			var o: Vector2i = c + dir
+			if prev.has(o) or not map.in_bounds(o) or map.fence_between(c, o) > 0.0:
+				continue
+			var on_path := g.has_point(map.idx_v(o))
+			if not on_path and not map.is_walkable(o):
+				continue
+			prev[o] = c
+			if on_path:
+				var out: Array[Vector2i] = []
+				while o != from:
+					out.push_front(o)
+					o = prev[o]
+				return out
+			queue.append(o)
+	return []
+
+
 ## A walking route to `c` along the paths.
 func _walk_route(c: Vector2i) -> bool:
 	var map := Game.map
@@ -1575,8 +1616,17 @@ func _walk_route(c: Vector2i) -> bool:
 	if from_id < 0 or not g.has_point(from_id):
 		if g.get_point_count() == 0:
 			return false
-		from_id = g.get_closest_point(Vector2(my))
-		prefix.append(map.cell_center(map.cell_of(from_id)) + _offset)
+		# Off the paths (the one underfoot was taken up): back to the nearest
+		# he can walk to without crossing a fence, water or a building. Only
+		# with none in reach does he make straight for the closest.
+		var back := _way_to_paths(my) if from_id >= 0 else ([] as Array[Vector2i])
+		if back.is_empty():
+			from_id = g.get_closest_point(Vector2(my))
+			prefix.append(map.cell_center(map.cell_of(from_id)) + _offset)
+		else:
+			from_id = map.idx_v(back[-1])
+			for k in back.size() - 1:
+				prefix.append(map.cell_center(back[k]) + _offset)
 	if not map.in_bounds(c):
 		return false
 	var to_id := map.idx_v(c)
@@ -1850,8 +1900,10 @@ func board_tour(station: Building) -> void:
 	state = S.RIDE
 	hidden = true
 	_goal_building = null
-	if is_instance_valid(station) and station.price > 0:
-		_pay(station, mini(station.price * party_size(), cash))
+	if is_instance_valid(station):
+		if station.price > 0:
+			_pay(station, mini(station.price * party_size(), cash))
+		station.customers += party_size()
 
 
 func finish_tour(drop: Vector2i) -> void:
@@ -2227,3 +2279,26 @@ func finish_balloon(drop: Vector2i) -> void:
 		g.amenity = minf(0.2, g.amenity + 0.04)
 	state = S.WALK
 	_choose_destination()
+
+
+# --- Decorations --------------------------------------------------------------
+
+## Decorations within Game.SCENERY_NEAR (looked for every two seconds): each
+## kind seen for the first time adds to the visit (`Game.scenery_gain`) and
+## leaves its thought. The first planted one he passes is judged for its care.
+func _notice_scenery() -> void:
+	var near := Game.SCENERY_NEAR * Game.SCENERY_NEAR
+	for b in Game.buildings:
+		if not b.data.has("scenery") or position.distance_squared_to(b.center()) > near:
+			continue
+		var planted: bool = b.data.get("tend", false)
+		if not _scenery.has(b.type):
+			_scenery[b.type] = true
+			_saw_garden = true
+			if not (planted and thoughts.has("neglected_garden")):
+				thoughts[String(b.data["scenery"])] = true
+		if planted and _garden_care < 0.0 and Game.staff != null:
+			_garden_care = Game.staff.grounds.care(b)
+			if _garden_care < 0.35:
+				thoughts.erase("garden")
+				thoughts["neglected_garden"] = true

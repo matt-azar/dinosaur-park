@@ -81,6 +81,53 @@ def download():
     print("model files ready in", CACHE)
 
 
+CAST = os.path.join(ROOT, "assets", "staff")
+
+
+def cast_nodes(c):
+    """[(node id, text)] of a staff character's dialog tree, numbered as
+    scripts/staff_story.gd numbers it: hello, a, a1, b ... z."""
+    out = [("hello", c["hello"])]
+
+    def branch(nid, node):
+        out.append((nid, node["say"]))
+        for i, kid in enumerate(node.get("then", [])):
+            branch(nid + str(i + 1), kid)
+
+    for i, topic in enumerate(c.get("topics", [])):
+        branch(chr(97 + i), topic)
+    if "last" in c:
+        out.append(("z", c["last"]["say"]))
+    return out
+
+
+def add_cast(data):
+    """The staff characters of assets/staff/*.json: each gets a voice and a
+    group of its own (`c_<id>`) and one line per node (`st_<id>_<node>`)."""
+    for name in sorted(os.listdir(CAST)):
+        if not name.endswith(".json"):
+            continue
+        with open(os.path.join(CAST, name)) as f:
+            for c in json.load(f):
+                voice = "c_" + c["id"]
+                model = c["voice"]
+                data["voices"][voice] = {"model": model, "lang": "en-gb" if model.startswith("b") else "en-us",
+                                         "speed": float(c.get("speed", 1.0)), "mix": c.get("mix", ""),
+                                         "who": "%s (%s)" % (c["name"], c["role"])}
+                data["groups"][voice] = [voice]
+                for nid, text in cast_nodes(c):
+                    data["lines"].append({"id": "st_%s_%s" % (c["id"], nid), "group": voice, "text": text})
+
+
+def style(tts, v):
+    """The model's voice for `v`: a named one, or two blended ("mix": "name:share")."""
+    if not v.get("mix"):
+        return v["model"]
+    other, share = v["mix"].split(":")
+    w = float(share)
+    return (tts.get_voice_style(v["model"]) * (1.0 - w) + tts.get_voice_style(other) * w).astype(np.float32)
+
+
 def clips(data):
     """[(voice, id, text)] for every line in every voice of its group."""
     out = []
@@ -97,6 +144,8 @@ def clip_hash(data, voice, text):
         recipe = f"child cast 1/{source}/{v['pitch']}/{v['resonance']}"
         return hashlib.sha256(recipe.encode()).hexdigest()[:16]
     key = "|".join([PIPELINE, v["model"], v["lang"], "%.3f" % v["speed"], text, "%.1f" % RMS_DB])
+    if v.get("mix"):
+        key += "|mix " + v["mix"]
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
@@ -194,6 +243,7 @@ def main():
         return
     with open(LINES) as f:
         data = json.load(f)
+    add_cast(data)
     manifest = {}
     if os.path.exists(MANIFEST):
         with open(MANIFEST) as f:
@@ -253,7 +303,7 @@ def main():
         if "source_voice" in v:
             y = child_take(v, cid)
         else:
-            x, sr = tts.create(text, voice=v["model"], speed=float(v["speed"]), lang=v["lang"])
+            x, sr = tts.create(text, voice=style(tts, v), speed=float(v["speed"]), lang=v["lang"])
             y = process(x, sr)
         os.makedirs(os.path.join(OUT, voice), exist_ok=True)
         path = os.path.join(OUT, voice, cid + ".ogg")

@@ -14,12 +14,25 @@ extends RefCounted
 ## water of any depth that is enclosed in their exhibit: `parent` points each
 ## such water cell back to a dry bank through open cardinal edges (rebuilt
 ## when terrain or fences change). They need REQUIRED cells of it and are
-## happiest with LIKED.
+## happiest with LIKED. In a nature reserve nothing is enclosed: there a
+## swimmer's water is every lake and pond of the island, but not the sea.
+##
+## Ambushers (species data `"ambush"`: the Deinosuchus) lie in their water for
+## as long as they are hungry for meat, low and unseen (nothing fears an animal
+## that is not hunting), and when prey comes within AMBUSH_REACH on a bank of
+## their own exhibit they surge at it (`Dinosaur.State.AMBUSH`), cell by cell so
+## no fence is crossed, strike as they land and go on as any hunt does.
 const REQUIRED := 48
 const LIKED := 120
 ## One catch, as a share of a day's food (a Spinosaurus: 21 kg of fish).
 const CATCH := 0.3
 const WADE_REACH := 9
+const AMBUSH_REACH := 18.0    # metres from the lurking animal to prey on the bank
+const AMBUSH_FROM := 0.3      # hunger at which it takes what comes near
+const AMBUSH_SPEED := 1.6     # its surge, times its run speed
+const AMBUSH_TIME := 3.5      # seconds a surge may last
+const AMBUSH_BITE := 2.5      # seconds' worth of its attack in the first strike
+const AMBUSH_REST := 25.0     # seconds before it tries again after a miss
 const WADE_CELLS := 260
 var swims := false
 var mode := ""
@@ -36,6 +49,9 @@ var _float := -1.0
 ## building or the ground changes anywhere in the park.
 var _home_cell := ParkMap.NO_CELL
 var _legs := 0
+var _scan := 0.0
+var _lunge := 0.0
+var _rest := 0.0
 
 
 func survey(r: int) -> void:
@@ -45,7 +61,8 @@ func survey(r: int) -> void:
 	parent.clear()
 	version = map.graph_version
 	region = r
-	if not map.is_exhibit(r):
+	var wild := Game.reserve and r >= 0
+	if not map.is_exhibit(r) and not wild:
 		return
 	var seen := {}
 	for id in map.region_shore.get(r, PackedInt32Array()):
@@ -53,6 +70,8 @@ func survey(r: int) -> void:
 		for dir in ParkMap.DIRS4:
 			var first := shore + dir
 			if seen.has(first) or not _open_water(shore, first):
+				continue
+			if wild and map.sea[map.idx_v(first)] == 1:
 				continue
 			var roots := {first: shore}
 			var cells: Array[Vector2i] = [first]
@@ -118,7 +137,15 @@ func start(d: Dinosaur) -> bool:
 	if parent.is_empty():
 		return _start_wade(d)
 	mode = "swim"
-	var target: Vector2i = parent.keys().pick_random()
+	var keys := parent.keys()
+	var target: Vector2i = keys.pick_random()
+	if Game.reserve:
+		# The whole island's lakes are its water: it takes one that is near.
+		var here := d.cell()
+		for k in 10:
+			var other: Vector2i = keys.pick_random()
+			if other.distance_squared_to(here) < target.distance_squared_to(here):
+				target = other
 	path.clear()
 	while parent.has(target):
 		path.push_front(target)
@@ -131,12 +158,140 @@ func start(d: Dinosaur) -> bool:
 	return true
 
 
+## Whether this animal has water to swim in where it is.
+func has_pool(d: Dinosaur) -> bool:
+	if not swims:
+		return false
+	survey(Game.map.region_of(d.cell()))
+	return not parent.is_empty()
+
+
+## An ambusher hungry for meat goes to lie in wait. 0: it has no water for it,
+## 1: not yet (it has only just come out), 2: on its way.
+func lurk(d: Dinosaur) -> int:
+	if not d.data.get("ambush", false) or not has_pool(d):
+		return 0
+	return 2 if start(d) else 1
+
+
+## Prey an ambusher lying in the water would surge at: livestock or a dinosaur
+## it could take, alive on the land it came in from and within AMBUSH_REACH.
+func _ambush_prey(d: Dinosaur) -> Object:
+	var map := Game.map
+	var home := map.region_of(bank)
+	if home < 0:
+		return null
+	var best: Object = null
+	var best_d := AMBUSH_REACH * AMBUSH_REACH
+	if Game.livestock != null:
+		var a := Game.livestock.nearest(d.position, home, false)
+		if a != null and d.position.distance_squared_to(a.position) < best_d:
+			best = a
+			best_d = d.position.distance_squared_to(a.position)
+	# In a park it turns on the animals it lives with only when no feeder keeps it.
+	if not Game.reserve and Livestock.feeders_in(home) > 0:
+		return best
+	var might := Game.wildlife._might(d) if Game.reserve else Vector2.ZERO
+	for o in Game.dinosaurs:
+		if o == d or o.dead or o.carried or o.species == d.species:
+			continue
+		var dist := d.position.distance_squared_to(o.position)
+		if dist >= best_d or map.region_of(o.cell()) != home:
+			continue
+		if Game.reserve:
+			if not Game.wildlife._takes(d, o, might):
+				continue
+		elif o.is_carnivore() or o.rated_health() > d.rated_health() * 2.4:
+			continue
+		best = o
+		best_d = dist
+	return best
+
+
+func _end_lunge(d: Dinosaur) -> void:
+	d._target = null
+	d._speed = 0.0
+	_rest = AMBUSH_REST
+	_float = randf_range(6.0, 12.0)
+	d.state = Dinosaur.State.SWIM if Game.map.is_water(d.cell()) else Dinosaur.State.RETURN_BANK
+
+
+## The surge: straight at the prey through the water, a cell at a time, and
+## out onto its own exhibit's land if no fence stands between.
+func _step_lunge(d: Dinosaur, dt: float) -> void:
+	var map := Game.map
+	var t = d._target
+	_lunge += dt
+	if t == null or not is_instance_valid(t) or t.dead or _lunge > AMBUSH_TIME:
+		_end_lunge(d)
+		return
+	var home := map.region_of(bank)
+	var prey: Vector3 = t.position
+	d._heading = atan2(prey.x - d.position.x, prey.z - d.position.z)
+	d.rotation.y = d._heading
+	d._speed = float(d.data["run_speed"]) * lerpf(0.6, 1.0, d.growth) * AMBUSH_SPEED
+	var left := d._speed * dt
+	while left > 0.0:
+		var delta := Vector2(prey.x - d.position.x, prey.z - d.position.z)
+		var hop := minf(left, 0.8)
+		left -= hop
+		if delta.length() < 0.5:
+			break
+		var move := delta.normalized() * hop
+		var c := d.cell()
+		var next := map.world_to_cell(d.position + Vector3(move.x, 0.0, move.y))
+		if next != c and next.x != c.x and next.y != c.y:
+			# Across a corner: along one side of it, so each step is to a neighbour.
+			if absf(move.x) > absf(move.y):
+				move.y = 0.0
+			else:
+				move.x = 0.0
+			next = map.world_to_cell(d.position + Vector3(move.x, 0.0, move.y))
+		if next != c:
+			if map.fence_between(c, next) > 0.0 or map.is_bridge(next):
+				_end_lunge(d)
+				return
+			if not map.is_water(next):
+				if not map.is_walkable(next) or map.region_of(next) != home:
+					_end_lunge(d)
+					return
+				d.position.x += move.x
+				d.position.z += move.y
+				_land(d)
+				return
+		d.position.x += move.x
+		d.position.z += move.y
+
+
+## Out of the water beside its prey: the first strike, and then it is a hunt.
+func _land(d: Dinosaur) -> void:
+	var t = d._target
+	if Game.fx != null:
+		Game.fx.splash(Vector3(d.position.x, Game.WATER_LEVEL, d.position.z), d.size() * 1.6)
+	path.clear()
+	d._route.clear()
+	cooldown = 16.0
+	mode = ""
+	_float = -1.0
+	_rest = 0.0
+	d.state = Dinosaur.State.HUNT
+	d._repath = 0.0
+	d._hunt_t = 0.0
+	var reach := 3.4 * d.size() + 4.0
+	if d._flat_dist(t.position) < reach + (t.bulk() * 1.5 if t is Dinosaur else 0.0):
+		t.take_damage(float(d.data["attack"]) * lerpf(0.4, 1.0, d.growth) * AMBUSH_BITE, d)
+
+
 func step(d: Dinosaur, dt: float) -> void:
 	var map := Game.map
 	var c := d.cell()
 	if mode == "wade":
 		_step_wade(d, dt)
 		return
+	if d.state == Dinosaur.State.AMBUSH:
+		_step_lunge(d, dt)
+		return
+	_rest = maxf(0.0, _rest - dt)
 	if d.state == Dinosaur.State.TO_SWIM:
 		if not d._route.is_empty():
 			d._move(dt)
@@ -181,15 +336,28 @@ func step(d: Dinosaur, dt: float) -> void:
 		return
 	if path.is_empty():
 		if d.state == Dinosaur.State.SWIM and map.is_water(c):
+			var lurks: bool = d.data.get("ambush", false) and d.growth > 0.3
+			if lurks and d.hunger > AMBUSH_FROM and _rest <= 0.0:
+				_scan -= dt
+				if _scan <= 0.0:
+					_scan = 0.5
+					var prey := _ambush_prey(d)
+					if prey != null:
+						d._target = prey
+						d.state = Dinosaur.State.AMBUSH
+						_lunge = 0.0
+						return
 			if d.wants_fish():
 				d.state = Dinosaur.State.FISH
 				d._timer = 2.2
 			elif _float < 0.0:
 				# Not hungry: it lies in the water a while before coming out.
-				_float = randf_range(8.0, 18.0)
+				_float = randf_range(30.0, 70.0) if lurks else randf_range(8.0, 18.0)
 			else:
 				_float -= dt
 				d.thirst = maxf(0.0, d.thirst - dt / 6.0)
+				if _float <= 0.0 and lurks and d.hunger > AMBUSH_FROM:
+					_float = randf_range(20.0, 40.0)   # still hungry: it waits on
 				if _float <= 0.0:
 					d.state = Dinosaur.State.RETURN_BANK
 					d._timer = 0.0
@@ -272,6 +440,9 @@ func _start_wade(d: Dinosaur) -> bool:
 	var map := Game.map
 	var here := d.cell()
 	var r := map.region_of(here)
+	# Exhibits only. In a reserve nothing wades (only swimmers use the lakes):
+	# tried on 2026-12-10, prey standing in a lake could not be hunted and
+	# --reservetest's hunt failed, so it waits for the ecology to be tuned for it.
 	if r < 0 or not map.is_exhibit(r):
 		return false
 	var limit := d.wade_depth()

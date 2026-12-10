@@ -109,6 +109,8 @@ var graph_version := 0
 var region := PackedInt32Array()
 var region_cells := {}    # region id -> PackedInt32Array of cell indices
 var region_public := {}   # region id -> bool (reachable from the visitor paths)
+var sea := PackedByteArray()   # 1 = water joined to the map's edge
+var fresh_shore := {}     # region id -> the shore cells beside water that is not sea
 var region_shore := {}    # region id -> PackedInt32Array of cells next to water
 var region_weak := {}
 ## The biggest region: the open land outside the enclosures.
@@ -629,7 +631,7 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = []) -
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		if tree[i] == 1:
+		if tree[i] != 0:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
@@ -809,7 +811,7 @@ func _add_overpass(strips: Array) -> void:
 			if rock[i] != 0:
 				rock[i] = 0
 				_tree_changed(c)
-			if tree[i] == 1:
+			if tree[i] != 0:
 				tree[i] = 0
 				_tree_changed(c)
 				trees_removed = true
@@ -1260,7 +1262,15 @@ func upgrade_fences(edges: Array[Vector3i]) -> void:
 	var any := false
 	for e in edges:
 		if edge_hp(e) <= 0.0 and broken.has(e) and int(broken[e]) != FENCE_HIGH:
+			# Paid for like the rest, so it is put up now, not left as a hole to
+			# pay for again.
 			broken[e] = FENCE_HIGH
+			if can_place_fence(e):
+				broken.erase(e)
+				_set_edge_kind(e, FENCE_HIGH)
+				_set_edge_hp(e, float(FENCE_TYPES[FENCE_HIGH]["hp"]))
+				_after_fence_change(edge_cells(e))
+			_fence_changed(e)
 			any = true
 		elif edge_hp(e) > 0.0 and edge_kind(e) != FENCE_HIGH:
 			_set_edge_kind(e, FENCE_HIGH)
@@ -1310,14 +1320,17 @@ func damage_fence(e: Vector3i, amount: float) -> bool:
 	return false
 
 
-## Restores a damaged fence to full health, or rebuilds a destroyed one.
-func repair_fence(e: Vector3i) -> void:
+## Restores a damaged fence to full health, or rebuilds a destroyed one. False
+## if it could not be rebuilt (something has been built across it since: the
+## section is then forgotten).
+func repair_fence(e: Vector3i) -> bool:
 	damaged.erase(e)
 	if edge_hp(e) > 0.0:
 		_set_edge_hp(e, edge_max_hp(e))
 		_fence_changed(e)
 		fences_changed.emit()
-	elif broken.has(e):
+		return true
+	if broken.has(e):
 		var kind := int(broken[e])
 		broken.erase(e)
 		if can_place_fence(e):
@@ -1325,6 +1338,10 @@ func repair_fence(e: Vector3i) -> void:
 			_set_edge_hp(e, float(FENCE_TYPES[kind]["hp"]))
 			_fence_changed(e)
 			_after_fence_change(edge_cells(e))
+			return true
+		_fence_changed(e)
+		fences_changed.emit()
+	return false
 
 
 ## Whether there is a fence on an edge, standing or destroyed and awaiting repair.
@@ -1408,7 +1425,7 @@ func _roams(c: Vector2i) -> bool:
 func region_dinosaurs(r: int) -> Array[Dinosaur]:
 	var out: Array[Dinosaur] = []
 	for d in Game.dinosaurs:
-		if not d.dead and not d.carried and region_of(world_to_cell(d.position)) == r:
+		if not d.dead and not d.carried and d.exhibit_region() == r:
 			out.append(d)
 	return out
 
@@ -1659,7 +1676,7 @@ func add_roads(cells: Array[Vector2i]) -> void:
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		if tree[i] == 1:
+		if tree[i] != 0:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
@@ -1915,7 +1932,7 @@ func add_paths(cells: Array[Vector2i]) -> void:
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		if tree[i] == 1:
+		if tree[i] != 0:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
@@ -2084,7 +2101,7 @@ func add_tracks(cells: Array[Vector2i], mid := true) -> void:
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		if tree[i] == 1:
+		if tree[i] != 0:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
@@ -2240,8 +2257,36 @@ func tour_route(start: Vector2i) -> Array[Vector2i]:
 	return out
 
 
-func can_place_tree(c: Vector2i) -> bool:
-	return is_walkable(c) and path[idx_v(c)] == 0 and track[idx_v(c)] == 0 and road[idx_v(c)] == 0 and tree[idx_v(c)] == 0 and rock[idx_v(c)] == 0
+## Giant trees (Matt, 2026-12-10: taller trees only the Brachiosaurus can
+## reach). `tree` holds TREE or TREE_GIANT on a cell. A giant's crown begins
+## about `GIANT_CROWN` metres up, so only an animal whose head comes to
+## `GIANT_REACH` feeds from one (`Dinosaur.reaches_giants`), and no two stand
+## within `GIANT_GAP` cells of each other: their crowns are 8 m across.
+const TREE := 1
+const TREE_GIANT := 2
+const GIANT_CROWN := 9.0
+const GIANT_REACH := 7.0
+const GIANT_GAP := 2
+const GIANT_TOP := 17.0
+
+
+func can_place_tree(c: Vector2i, kind := TREE) -> bool:
+	if not (is_walkable(c) and path[idx_v(c)] == 0 and track[idx_v(c)] == 0 and road[idx_v(c)] == 0 and tree[idx_v(c)] == 0 and rock[idx_v(c)] == 0):
+		return false
+	return kind != TREE_GIANT or not giant_near(c, GIANT_GAP)
+
+
+func is_giant(c: Vector2i) -> bool:
+	return in_bounds(c) and tree[idx_v(c)] == TREE_GIANT
+
+
+## Whether a giant tree stands within `r` cells of `c` (the cell itself too).
+func giant_near(c: Vector2i, r: int) -> bool:
+	for z in range(maxi(0, c.y - r), mini(n, c.y + r + 1)):
+		for x in range(maxi(0, c.x - r), mini(n, c.x + r + 1)):
+			if tree[z * n + x] == TREE_GIANT:
+				return true
+	return false
 
 
 ## Rocks go on open ground or in water, one to a cell.
@@ -2266,10 +2311,10 @@ func remove_rock(c: Vector2i) -> void:
 		_tree_changed(c)
 
 
-func add_tree(c: Vector2i, notify := true) -> bool:
-	if not can_place_tree(c):
+func add_tree(c: Vector2i, notify := true, kind := TREE) -> bool:
+	if not can_place_tree(c, kind):
 		return false
-	tree[idx_v(c)] = 1
+	tree[idx_v(c)] = kind
 	_tree_changed(c)
 	_surface_dirty(c.x, c.y)
 	if notify:
@@ -2278,7 +2323,7 @@ func add_tree(c: Vector2i, notify := true) -> bool:
 
 
 func remove_tree(c: Vector2i) -> void:
-	if in_bounds(c) and tree[idx_v(c)] == 1:
+	if in_bounds(c) and tree[idx_v(c)] != 0:
 		tree[idx_v(c)] = 0
 		_tree_changed(c)
 		_surface_dirty(c.x, c.y)
@@ -2336,7 +2381,9 @@ func sight(eye: Vector3, target: Vector3) -> float:
 		if ground > line_y + 0.4:
 			s = 0.0
 			break
-		if tree[cz * n + cx] != 0 and line_y < ground + SIGHT_TREE_TOP:
+		var tr := tree[cz * n + cx]
+		# A giant's trunk is bare: only its crown, high up, is in the way.
+		if tr != 0 and (line_y < ground + SIGHT_TREE_TOP if tr == TREE else (line_y > ground + GIANT_CROWN - 1.0 and line_y < ground + GIANT_TOP)):
 			s *= SIGHT_TREE
 			if s < SIGHT_MIN:
 				s = 0.0
@@ -2354,7 +2401,7 @@ func tree_fraction(c: Vector2i, r: int) -> float:
 			var i := z * n + x
 			if water[i] == 0:
 				land += 1
-				trees += tree[i]
+				trees += 1 if tree[i] != 0 else 0
 	return float(trees) / maxf(1.0, land)
 
 
@@ -2407,7 +2454,7 @@ func place_building(b: Building) -> void:
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
-		if tree[i] == 1:
+		if tree[i] != 0:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
@@ -2504,7 +2551,13 @@ func ensure_regions() -> void:
 	var walk := PackedByteArray()
 	walk.resize(nn)
 	for i in nn:
-		walk[i] = 1 if (water[i] == 0 or bridge[i] & 3 == BRIDGE_TRACK) and bld[i] == null else 0
+		# The same rule as `is_walkable`: a deck or a stair is no ground to stand
+		# on, dry or not, so it is in no region and cannot join two of them.
+		var b := bridge[i]
+		if b != 0 and b & 3 != BRIDGE_TRACK and not (b & BRIDGE_OVER != 0 and road[i] == 1):
+			walk[i] = 0
+		else:
+			walk[i] = 1 if (water[i] == 0 or b & 3 == BRIDGE_TRACK) and bld[i] == null else 0
 	region.fill(-1)
 	region_cells.clear()
 	region_public.clear()
@@ -2591,6 +2644,71 @@ func ensure_regions() -> void:
 		region_shore[rid] = shore
 		if weak:
 			region_weak[rid] = true
+	_mark_sea(nn)
+
+
+## The sea is the water joined to the map's edge. `fresh_shore` keeps the banks
+## of each region that lie beside water that is not sea (lakes, dug ponds).
+func _mark_sea(nn: int) -> void:
+	sea.resize(nn)
+	sea.fill(0)
+	var queue := PackedInt32Array()
+	queue.resize(nn)
+	var tail := 0
+	for k in n:
+		for i: int in [k, (n - 1) * n + k, k * n, k * n + n - 1]:
+			if water[i] == 1 and sea[i] == 0:
+				sea[i] = 1
+				queue[tail] = i
+				tail += 1
+	var head := 0
+	while head < tail:
+		var i := queue[head]
+		head += 1
+		var x := i % n
+		if x > 0 and water[i - 1] == 1 and sea[i - 1] == 0:
+			sea[i - 1] = 1
+			queue[tail] = i - 1
+			tail += 1
+		if x < n - 1 and water[i + 1] == 1 and sea[i + 1] == 0:
+			sea[i + 1] = 1
+			queue[tail] = i + 1
+			tail += 1
+		if i >= n and water[i - n] == 1 and sea[i - n] == 0:
+			sea[i - n] = 1
+			queue[tail] = i - n
+			tail += 1
+		if i < nn - n and water[i + n] == 1 and sea[i + n] == 0:
+			sea[i + n] = 1
+			queue[tail] = i + n
+			tail += 1
+	fresh_shore.clear()
+	for rid: int in region_shore:
+		var fresh := PackedInt32Array()
+		for i: int in region_shore[rid]:
+			if is_fresh(cell_of(i + 1)) or is_fresh(cell_of(i - 1)) or is_fresh(cell_of(i + n)) or is_fresh(cell_of(i - n)):
+				fresh.append(i)
+		fresh_shore[rid] = fresh
+
+
+## Water an animal can drink: any in a park, only water that is not sea in a
+## nature reserve (Matt, 2026-12-10).
+func is_fresh(c: Vector2i) -> bool:
+	if not in_bounds(c):
+		return false
+	var i := idx_v(c)
+	return water[i] == 1 and sea[i] == 0
+
+
+func is_sea(c: Vector2i) -> bool:
+	return in_bounds(c) and sea[idx_v(c)] == 1
+
+
+## The banks of region `r` where its animals can drink.
+func drink_shore(r: int) -> PackedInt32Array:
+	if Game.reserve:
+		return fresh_shore.get(r, PackedInt32Array())
+	return region_shore.get(r, PackedInt32Array())
 
 
 func _visitor_reachable() -> Dictionary:
@@ -2647,7 +2765,7 @@ func _on_heights_changed(rect: Rect2i) -> void:
 				track_mid[i] = 0
 				if road[i] == 1:
 					drowned.append(c)
-				if tree[i] == 1:
+				if tree[i] != 0:
 					tree[i] = 0
 					_tree_changed(c)
 					trees_removed = true
@@ -2681,7 +2799,7 @@ func _cell_surface(x: int, z: int) -> int:
 		return Terrain.SURFACE_TRACK
 	if bld[i] != null:
 		return Terrain.SURFACE_HOLE if (bld[i] as Building).opens_ground(Vector2i(x, z)) else Terrain.SURFACE_WORN
-	if tree[i] == 1 and water[i] == 0:
+	if tree[i] != 0 and water[i] == 0:
 		return Terrain.SURFACE_TREES
 	return Terrain.SURFACE_NONE
 
