@@ -2,6 +2,71 @@
 
 Newest entry first. Each entry is also posted on itch.io with its build.
 
+## Devlog 2: Measure tool, Employee Lodge, movement and crowds
+
+*10 December 2026*
+
+This entry covers the later work of 10 December.
+
+![The Measure tool](docs/devlog/measure-tool.jpg)
+
+### Measure tool and units
+
+- Press B, or the ruler button by the map, to measure. Right-click two places on the ground to get the distance and compass bearing between them.
+- The tool also shows the height above sea level at each end of the line and at the pointer.
+- Distances can be shown in meters, yards or feet, and elevations in meters or feet. Both are set in the menu's Interface tab.
+- A small compass by the map shows north. Click it to turn the view north.
+
+### Employee Lodge
+
+- Staff now need somewhere to live. The Employee Lodge is a three-floor apartment building with 12 beds.
+- Staff in a lodge pay a small daily rent.
+- Staff without a bed take free rooms at the Resort Hotel, two to a room. Guests cannot book those rooms.
+- Dave advises building a lodge when staff are holding hotel rooms.
+
+![The Employee Lodge](docs/devlog/employee-lodge.jpg)
+
+### Movement
+
+- Dinosaurs have weight. Large ones gather speed and stop more slowly than small ones.
+- Idle dinosaurs turn their heads to look at guests, vehicles and the helicopter.
+- Guests stand in different poses, such as arms folded, pointing or holding up a camera.
+- Guests watching a dinosaur turn to face it and follow it with their heads.
+- Each guest has his own way of walking.
+
+### Crowds
+
+- Guests watching a dinosaur line up along the edge of the path nearest to it.
+- On wide paths guests keep to the right.
+- Queues for the tour, the balloon and the bus stand in a line.
+- Couples walk side by side, and some children run ahead of their parents.
+- Resting guests sit at the Picnic Area's tables and the Grand Garden's benches.
+- Panic spreads. A guest near one who runs from a loose carnivore runs too.
+- Guests walk faster in a storm.
+
+![Guests sitting at a Picnic Area](docs/devlog/picnic-sitting.jpg)
+
+### Buildings
+
+- The Helipad and the Picnic Area have new models.
+- The Fountain Garden has a new model.
+
+![The new Helipad](docs/devlog/helipad.jpg)
+
+### Story and staff
+
+- A ranger named Starbuck now has a larger part in the story.
+- The Goals window has two tabs, Park objectives and Story.
+- Restrooms no longer have an attendant.
+
+### Other changes
+
+- All text in the game now uses American spelling.
+
+### Next
+
+Frame rate on laptops with integrated graphics, and more story.
+
 ## Devlog 1: Story, staff characters and two new species
 
 *10 December 2026*
