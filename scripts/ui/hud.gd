@@ -347,14 +347,18 @@ func _update_walk() -> void:
 	_walk_prompt.text = String(t.get("prompt", ""))
 	if _walk_prompt.text == "" and pl.armed():
 		_walk_prompt.text = "Right mouse: scope     Left mouse: fire     C: crouch, lie down"
+		if pl.energy <= Survival.SLEEPY:
+			_walk_prompt.text += "     Z: sleep"
+	elif pl.busy == "camp":
+		_walk_prompt.text = "Asleep.     Z or a move key: get up"
 	if talking:
 		_walk_prompt.text = "1 to %d: ask     E: goodbye     Hold Alt to click" % (pl.talk_choices().size() + 1)
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
 	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
-	if Game.reserve and pl.busy == "":
-		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   |   %s   |   Rifle: %s" % [
-			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100),
-			"Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance]),
+	if Game.reserve and pl.busy in ["", "camp"]:
+		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%   |   %s   |   Rifle: %s" % [
+			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100),
+			"Asleep" if pl.busy == "camp" else ("Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance])),
 			pl.rifle.status() if pl.rifle != null else "none"]
 		if pl.rifle != null and pl.rifle.sighting:
 			_walk_needs.text += "   |   Scope %dx" % roundi(pl.rifle.power)
@@ -2544,7 +2548,7 @@ func _process(delta: float) -> void:
 		_wild.text = "Dinosaurs %d" % Game.alive_dinosaurs()
 	_money.text = "$%s" % thousands(Game.money)
 	_money.modulate = BAD if Game.money < 0 else Color.WHITE
-	var minutes := int(Game.day_time * 16.0 * 60.0) + 6 * 60
+	var minutes := Game.clock_minutes()
 	_clock.text = "Day %d  %02d:%02d  %s" % [Game.day, minutes / 60, minutes % 60, Game.events.weather_name()]
 	_clock.modulate = WARN if Game.events.is_stormy() else Color.WHITE
 	_guests.text = "Guests %d%s" % [Game.visitors.size(), "  (closed)" if Game.closed else ""]

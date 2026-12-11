@@ -762,6 +762,13 @@ var money := START_MONEY
 var speed := 1.0
 var day := 1
 var day_time := 0.3          # 0..1 through the current day
+## A nature reserve has real nights (Matt, 2026-12-11): at 22:00 the clock is
+## held at the day's end, fully dark, for NIGHT_LENGTH game-seconds (eight
+## hours at the daytime rate), and the next day starts at 06:00 when it runs
+## out. Game-seconds of night left, 0 by day and always 0 in a park.
+const NIGHT_LENGTH := 240.0
+const NIGHT_HOLD := 0.99999
+var night_left := 0.0
 var rating := 0.0            # 0..5
 var entrance_fee := START_FEE
 var child_ticket := CHILD_TICKET   # share of the ticket a child pays
@@ -926,6 +933,7 @@ func reset() -> void:
 	speed = 1.0
 	day = 1
 	day_time = 0.3
+	night_left = 0.0
 	rating = 0.0
 	entrance_fee = START_FEE
 	child_ticket = CHILD_TICKET
@@ -955,7 +963,7 @@ func reset() -> void:
 
 func to_dict() -> Dictionary:
 	return {
-		"money": money, "day": day, "day_time": day_time, "entrance_fee": entrance_fee, "child_ticket": child_ticket, "senior_ticket": senior_ticket,
+		"money": money, "day": day, "day_time": day_time, "night_left": night_left, "entrance_fee": entrance_fee, "child_ticket": child_ticket, "senior_ticket": senior_ticket,
 		"visitors_total": visitors_total, "visitor_deaths": visitor_deaths,
 		"finance_today": finance_today, "finance_yesterday": finance_yesterday,
 		"last_profit": last_profit, "feedback": feedback,
@@ -969,6 +977,7 @@ func from_dict(d: Dictionary) -> void:
 	money = int(d.get("money", START_MONEY))
 	day = int(d.get("day", 1))
 	day_time = float(d.get("day_time", 0.3))
+	night_left = float(d.get("night_left", 0.0))
 	loaded_day_length = float(d.get("day_length", OLD_DAY_LENGTH))
 	entrance_fee = int(d.get("entrance_fee", START_FEE))
 	child_ticket = clampf(float(d.get("child_ticket", CHILD_TICKET)), 0.0, 1.0)
@@ -1010,15 +1019,40 @@ func from_dict(d: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if speed <= 0.0:
 		return
-	day_time += delta * speed / DAY_LENGTH
 	peak_today = maxi(peak_today, visitors.size())
 	if has_rating():
 		_rating_sum += rating * delta * speed
 		_rating_time += delta * speed
+	if night_left > 0.0:
+		night_left -= delta * speed
+		day_time = NIGHT_HOLD
+		if night_left > 0.0:
+			return
+		night_left = 0.0
+		day_time = 1.0
+	else:
+		day_time += delta * speed / DAY_LENGTH
+		if day_time >= 1.0 and reserve:
+			night_left = NIGHT_LENGTH
+			day_time = NIGHT_HOLD
+			return
 	if day_time >= 1.0:
 		day_time -= 1.0
 		day += 1
 		_end_of_day()
+
+
+## The reserve's night is on (see NIGHT_LENGTH).
+func dark() -> bool:
+	return night_left > 0.0
+
+
+## Minutes past midnight on the clock: 06:00 to 22:00 by day, on round to
+## 06:00 through a reserve's night.
+func clock_minutes() -> int:
+	if night_left > 0.0:
+		return (22 * 60 + int((1.0 - night_left / NIGHT_LENGTH) * 8.0 * 60.0)) % (24 * 60)
+	return int(day_time * 16.0 * 60.0) + 6 * 60
 
 
 ## A moment `at` (in days, as Game.day + Game.day_time) from a save made with

@@ -61,6 +61,7 @@ const STANCE_SEEN := [1.0, 0.55, 0.3]
 ## The most `stealth()` can be (running, standing): reaches beyond this times
 ## an animal's own are never checked.
 const STEALTH_MOST := 1.4
+const NIGHT_SEEN := 0.65       # a reserve's night: the share of his showing that is left in the dark
 var stance := Stance.STAND
 var rifle: Rifle = null
 var deaths := 0
@@ -175,6 +176,8 @@ func stealth() -> float:
 		k *= 1.4 if running() else 1.1
 	else:
 		k *= 0.85
+	if Game.dark():
+		k *= NIGHT_SEEN
 	return k
 
 
@@ -200,6 +203,9 @@ func revive() -> void:
 	health = 1.0
 	hunger = 0.1
 	thirst = 0.1
+	energy = 1.0
+	if busy == "camp":
+		wake("")
 	stance = Stance.STAND
 	_hurt_t = 0.0
 	hurt_flash = 0.0
@@ -307,6 +313,11 @@ func _process(delta: float) -> void:
 			_busy_t -= delta
 			if _busy_t <= 0.0 or energy >= 1.0:
 				busy = ""
+		"camp":
+			if not rig.walking() or not Game.reserve:
+				wake("")
+			elif energy >= 1.0 and not Game.dark():
+				wake("You wake rested." if Game.day_time > 0.05 else "You wake at first light, rested.")
 		"sleep":
 			if Game.day != _sleep_day:
 				Game.set_speed(_speed_before)
@@ -442,7 +453,7 @@ func _wet(delta: float) -> void:
 
 
 func running() -> bool:
-	if stance != Stance.STAND:
+	if stance != Stance.STAND or (Game.reserve and Survival.active(self) and energy < Survival.WEARY):
 		return false
 	return run_on or Input.is_key_pressed(KEY_SHIFT)
 
@@ -1297,6 +1308,8 @@ func end_flight() -> void:
 ## Any key that moves them gets them out of a seat, off a viewing deck or away from the bus stop.
 func cancel_busy() -> void:
 	match busy:
+		"camp":
+			wake("You get up.")
 		"sit":
 			busy = ""
 		"view":
@@ -1312,14 +1325,77 @@ func cancel_busy() -> void:
 ## In a vehicle, the helicopter, a building, up a viewing deck or asleep in
 ## his room he is out of reach.
 func exposed() -> bool:
-	return rig != null and rig.walking() and busy in ["", "sit", "bus_wait"] and _spared <= 0.0
+	return rig != null and rig.walking() and busy in ["", "sit", "bus_wait", "camp"] and _spared <= 0.0
+
+
+# --- Sleeping rough (a nature reserve) ------------------------------------------
+## Z lies him down to sleep where he is (`busy` "camp", lying, the game at
+## SLEEP_SPEED), when he is tired enough (`Survival.SLEEPY`). Out of energy he
+## falls asleep where he stands. He wakes rested once it is day, to a bite, or
+## when he moves. Asleep he is in the open: the hunters can find him.
+const SLEEP_SPEED := 4.0
+
+func sleep_rough() -> void:
+	if busy == "camp":
+		wake("You get up.")
+		return
+	if not Survival.active(self) or busy != "" or not talk.is_empty():
+		return
+	if swimming or water_depth() > 0.1:
+		say("You", "Not in the water.")
+		return
+	if energy > Survival.SLEEPY:
+		say("You", "You are not tired enough to sleep.")
+		return
+	if hunter_near():
+		say("You", "Not with a hunter after you.")
+		return
+	_lie_down("You lie down in the grass and sleep.")
+
+
+## Out of energy: asleep where he stands, whatever is about.
+func collapse() -> void:
+	if busy == "camp" or not Survival.active(self) or busy != "":
+		return
+	_lie_down("You cannot keep your eyes open. You fall asleep where you stand.")
+
+
+func _lie_down(line: String) -> void:
+	end_talk()
+	if rifle != null:
+		rifle.sighting = false
+	busy = "camp"
+	stance = Stance.PRONE
+	run_on = false
+	_speed_before = Game.speed if Game.speed > 0.0 else 1.0
+	Game.set_speed(maxf(Game.speed, SLEEP_SPEED))
+	say("You", line)
+
+
+func wake(line: String) -> void:
+	if busy != "camp":
+		return
+	busy = ""
+	Game.set_speed(_speed_before)
+	if line != "":
+		say("You", line)
+
+
+## A carnivore is after him now.
+func hunter_near() -> bool:
+	for d in Game.dinosaurs:
+		if not d.dead and d.state == Dinosaur.State.HUNT and d._target == self:
+			return true
+	return false
 
 
 ## A bite from `attacker` (Dinosaur._act, State.HUNT).
 func take_damage(amount: float, attacker: Node) -> void:
 	if not exposed():
 		return
-	if busy != "":
+	if busy == "camp":
+		wake("You wake to teeth!")
+	elif busy != "":
 		cancel_busy()
 	health -= amount / OWNER_HP
 	_hurt_t = 0.0

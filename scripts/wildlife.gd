@@ -34,12 +34,12 @@ extends Node3D
 ## figures are ours, tuned with `--reserverun`.
 const ECO := {
 	"edmontosaurus": {"life": [30, 40], "grow": 5.0, "clutch": [2, 4], "breed": 5.0, "incubate": 1.5, "herd": 14, "males": 99, "spread": 7, "browse": 0.25},
-	"deinonychus": {"life": [24, 32], "grow": 4.0, "clutch": [3, 5], "breed": 4.0, "incubate": 1.5, "herd": 6, "males": 3, "spread": 6, "range": 22},
+	"deinonychus": {"night": true, "life": [24, 32], "grow": 4.0, "clutch": [3, 5], "breed": 4.0, "incubate": 1.5, "herd": 6, "males": 3, "spread": 6, "range": 22},
 	"triceratops": {"life": [32, 44], "grow": 6.0, "clutch": [2, 3], "breed": 5.0, "incubate": 1.5, "herd": 8, "males": 99, "spread": 7},
 	"stegosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 99, "spread": 7, "browse": 0.6},
 	"allosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [2, 3], "breed": 4.5, "incubate": 2.0, "herd": 3, "males": 1, "spread": 6, "range": 28},
 	"ankylosaurus": {"life": [32, 44], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 5, "males": 99, "spread": 7, "browse": 0.15},
-	"deinosuchus": {"life": [40, 52], "grow": 8.0, "clutch": [2, 4], "breed": 6.0, "incubate": 2.0, "herd": 3, "males": 1, "spread": 5, "range": 20},
+	"deinosuchus": {"night": true, "life": [40, 52], "grow": 8.0, "clutch": [2, 4], "breed": 6.0, "incubate": 2.0, "herd": 3, "males": 1, "spread": 5, "range": 20},
 	"brachiosaurus": {"life": [50, 64], "grow": 9.0, "clutch": [1, 2], "breed": 9.0, "incubate": 2.0, "herd": 6, "males": 99, "spread": 9, "safe": true, "browse": 1.0},
 	"spinosaurus": {"life": [30, 40], "grow": 7.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 32, "run": 5.0},
 	"tyrannosaurus": {"life": [32, 42], "grow": 8.0, "clutch": [1, 3], "breed": 5.0, "incubate": 2.0, "herd": 2, "males": 1, "spread": 8, "range": 36, "run": 5.0},
@@ -1023,6 +1023,12 @@ func note_stock_death(a: Stock) -> void:
 ## How much of its food a species takes from trees: 0 a grazer, 1 a browser.
 static func browse_share(sp: String) -> float:
 	return float(ECO[sp].get("browse", 0.0))
+
+
+## Hunts by night and rests through the heat of the day (ECO "night": the
+## raptor and the Deinosuchus). The rest sleep through a reserve's night.
+static func nocturnal(sp: String) -> bool:
+	return bool(ECO[sp].get("night", false))
 
 
 ## Top speed in a reserve: the two giants are slower than what they hunt.

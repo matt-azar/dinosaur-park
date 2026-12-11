@@ -9,7 +9,12 @@ extends RefCounted
 ## (`ParkMap.is_sea`), and eats with E at a carcass (`Livestock.meat_on`,
 ## `take_meat`: what he shoots, or what a hunter left). At no health he dies
 ## (`die`): a message says how, the view goes back to the park, and the next
-## walk starts afresh (`Player.revive`). The figures are ours.
+## walk starts afresh (`Player.revive`). He needs sleep too (Matt,
+## 2026-12-11): `Player.energy` runs down over AWAKE_TIME awake, Z sleeps
+## (`Player.sleep_rough`) once it is under SLEEPY, a night's sleep
+## (SLEEP_TIME) makes it whole, under WEARY he cannot run, and at none he
+## falls asleep where he stands (`Player.collapse`). Asleep, hunger and thirst
+## grow at SLEEP_NEEDS of the waking rate. The figures are ours.
 
 const HUNGER_TIME := 960.0      # game-seconds from fed to starving (two days)
 const THIRST_TIME := 480.0      # from watered to parched (one day)
@@ -20,6 +25,11 @@ const MEAL := 0.55              # hunger a meal takes off
 const MEAL_KG := 1.5            # meat a meal takes from the carcass
 const REACH := 3.0              # meters to a carcass
 const WATER_REACH := 1          # cells to the water's edge
+const AWAKE_TIME := 900.0       # game-seconds awake from rested to spent (a day and a quarter)
+const SLEEP_TIME := 220.0       # game-seconds asleep from spent to rested (under a night)
+const SLEEPY := 0.75            # energy under which he can sleep
+const WEARY := 0.15             # energy under which he cannot run
+const SLEEP_NEEDS := 0.5        # hunger and thirst asleep, as a share of awake
 
 
 static func active(pl: Player) -> bool:
@@ -28,10 +38,17 @@ static func active(pl: Player) -> bool:
 
 ## A game-step of hunger and thirst; returns the cause if he died of it.
 static func tick(pl: Player, sdt: float) -> String:
-	pl.hunger = minf(1.0, pl.hunger + sdt / HUNGER_TIME)
-	pl.thirst = minf(1.0, pl.thirst + sdt / THIRST_TIME)
+	var asleep := pl.busy == "camp"
+	var needs := sdt * (SLEEP_NEEDS if asleep else 1.0)
+	pl.hunger = minf(1.0, pl.hunger + needs / HUNGER_TIME)
+	pl.thirst = minf(1.0, pl.thirst + needs / THIRST_TIME)
 	pl.bladder = 0.0
-	pl.energy = 1.0
+	if asleep:
+		pl.energy = minf(1.0, pl.energy + sdt / SLEEP_TIME)
+	else:
+		pl.energy = maxf(0.0, pl.energy - sdt / AWAKE_TIME)
+		if pl.energy <= 0.0:
+			pl.collapse()
 	var loss := 0.0
 	if pl.hunger >= 1.0:
 		loss += sdt / STARVE_TIME

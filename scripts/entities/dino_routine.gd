@@ -97,6 +97,17 @@ func choose() -> void:
 	var t := Game.day_time + clock_offset
 	var midday := t > 0.36 and t < 0.62
 	var dusk := t > 0.89
+	if Game.reserve:
+		# A reserve's real night: the day animals go to their beds and sleep.
+		if animal.night_rest():
+			on_watch = false
+			errand = ""
+			if _seek_bed(true):
+				return
+		elif Wildlife.nocturnal(animal.species):
+			# The night hunters lie up through the heat of the day instead.
+			midday = t > 0.3 and t < 0.75
+			dusk = false
 	var storm := Game.events != null and Game.events.is_stormy()
 	var rest_threshold := 0.24 if midday or (dusk and not animal.is_carnivore()) or storm else 0.84
 	errand = ""
@@ -478,7 +489,7 @@ func _look_at_crowd() -> void:
 	animal._look = _crowd_at
 
 
-func _seek_bed() -> bool:
+func _seek_bed(night := false) -> bool:
 	var map := Game.map
 	var here := animal.cell()
 	var r := map.region_of(here)
@@ -506,7 +517,7 @@ func _seek_bed() -> bool:
 				best = score
 				bed = c
 	if here == bed:
-		_bed_down()
+		_bed_down(night)
 		return true
 	if animal._route_to(bed):
 		animal.state = Dinosaur.State.TO_REST
@@ -550,8 +561,8 @@ func _by_water(c: Vector2i) -> bool:
 	return false
 
 
-func _bed_down() -> void:
-	var duration := randf_range(14.0, 24.0)
+func _bed_down(night := false) -> void:
+	var duration := randf_range(40.0, 70.0) if night else randf_range(14.0, 24.0)
 	if temperament == Temperament.EASYGOING:
 		duration *= 1.5
 	_pause(Dinosaur.State.DOZE, duration)

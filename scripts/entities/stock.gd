@@ -88,6 +88,7 @@ const GUARD_SEEK := 90.0      # meters the herd's oldest looks for an armed dino
 const SHADE_REACH := 6        # cells a goat looks for shade in at midday
 const PEOPLE_SHY := 7.0       # meters a goat keeps from you on foot (a pig 2 more, both 3 more while you walk)
 const CURIOUS_LOOK := 14.0    # meters from which a curious goat comes over to you when you stand still
+const NIGHT_HUNGER := 0.7       # in a reserve's night, hunger that gets one up to graze
 const WILD_WARY := 30.0       # in a nature reserve: meters at which one that sees you (standing) bolts, less crouched or prone
 const TRAFFIC := 14.0         # meters from a moving vehicle that has them step off its way
 
@@ -595,7 +596,8 @@ func _decide(dt: float) -> void:
 			state = "graze"
 			if _head_for(position + off.normalized() * 1.3, false):
 				return
-	if stock.night():
+	if stock.night() and (not Game.dark() or (hunger < NIGHT_HUNGER and thirst < SEEK_WATER)):
+		# A reserve's night is long: real hunger or thirst gets one up.
 		state = "rest"
 		head_down = false
 		return

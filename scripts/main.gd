@@ -1888,6 +1888,7 @@ var _peak_guests := 0
 var _sky_cloud := -1.0
 var _sky_golden := -1.0
 var _sky_night := -1.0
+var _sky_deep := -1.0
 var _wind := 1.0
 var _cloud_offset := Vector2.ZERO
 var _height_tex: ImageTexture
@@ -2880,6 +2881,11 @@ func _update_sky(delta: float) -> void:
 	# toward the horizon and its light fades to nothing, and only then does
 	# it change sides. `night` is 1 across the change, 0 for most of the day.
 	var night := night_at(t)
+	# A reserve's real night (Game.NIGHT_LENGTH): the twilight deepens into
+	# dark over its first half minute and lifts over its last.
+	var deep := 0.0
+	if Game.night_left > 0.0:
+		deep = smoothstep(0.0, NIGHT_FADE, Game.NIGHT_LENGTH - Game.night_left) * smoothstep(0.0, NIGHT_FADE, Game.night_left)
 	var sun_k := 1.0 - night
 	var sun_angle := lerpf(18.0, 162.0, t)
 	sun_angle = lerpf(sun_angle, 7.0 if t < 0.5 else 173.0, night)
@@ -2897,6 +2903,11 @@ func _update_sky(delta: float) -> void:
 		# twilight is soft and shadowless but never too dark to play in.
 		amb_sky = amb_sky.lerp(Color(0.5, 0.6, 0.86), night * 0.8)
 		amb_ground = amb_ground.lerp(Color(0.38, 0.4, 0.5), night * 0.8)
+	if deep > 0.0:
+		# Moonlight: dim and blue, enough to make out shapes nearby.
+		amb *= lerpf(1.0, NIGHT_LIGHT, deep)
+		amb_sky = amb_sky.lerp(Color(0.42, 0.52, 0.86), deep)
+		amb_ground = amb_ground.lerp(Color(0.24, 0.27, 0.38), deep)
 	RenderingServer.global_shader_parameter_set("amb_sky", _lin(amb_sky) * 1.15 * amb)
 	RenderingServer.global_shader_parameter_set("amb_ground", _lin(amb_ground) * 1.45 * amb)
 	var away := -sun.global_basis.z
@@ -2927,7 +2938,9 @@ func _update_sky(delta: float) -> void:
 	sky.set_shader_parameter("sun_glow", sun_k)
 	# The sky is only repainted when the weather or light has visibly moved on.
 	var mix := cloud * 0.6 + storm * 0.4
-	if absf(mix - _sky_cloud) > 0.02 or absf(golden - _sky_golden) > 0.03 or absf(night - _sky_night) > 0.015 or (night == 0.0) != (_sky_night == 0.0):
+	if absf(mix - _sky_cloud) > 0.02 or absf(golden - _sky_golden) > 0.03 or absf(night - _sky_night) > 0.015 or (night == 0.0) != (_sky_night == 0.0) \
+			or absf(deep - _sky_deep) > 0.015 or (deep == 0.0) != (_sky_deep == 0.0):
+		_sky_deep = deep
 		_sky_cloud = mix
 		_sky_golden = golden
 		_sky_night = night
@@ -2945,6 +2958,11 @@ func _update_sky(delta: float) -> void:
 			horizon = horizon.lerp(Color(0.36, 0.34, 0.5), night * 0.7)
 			lit = lit.lerp(Color(0.4, 0.4, 0.52), night * 0.75)
 			dark = dark.lerp(Color(0.2, 0.22, 0.32), night * 0.75)
+		if deep > 0.0:
+			top = top.lerp(Color(0.02, 0.03, 0.08), deep)
+			horizon = horizon.lerp(Color(0.07, 0.08, 0.15), deep)
+			lit = lit.lerp(Color(0.16, 0.17, 0.24), deep)
+			dark = dark.lerp(Color(0.05, 0.06, 0.1), deep)
 		sky.set_shader_parameter("top_col", top)
 		sky.set_shader_parameter("horizon_col", horizon)
 		sky.set_shader_parameter("cloud_lit", lit)
@@ -2952,7 +2970,7 @@ func _update_sky(delta: float) -> void:
 		sky.set_shader_parameter("sun_col", sun.light_color)
 		sky.set_shader_parameter("cover", cover)
 		env.background_color = horizon
-		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(gray, mix).lerp(Color(0.3, 0.31, 0.44), night * 0.7)
+		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(gray, mix).lerp(Color(0.3, 0.31, 0.44), night * 0.7).lerp(Color(0.05, 0.06, 0.11), deep)
 		var water := Looks.water()
 		water.set_shader_parameter("sky_col", horizon.lerp(top, 0.45))
 		water.set_shader_parameter("cloud_col", lit)
@@ -2968,6 +2986,9 @@ func _update_sky(delta: float) -> void:
 ## little before the day ends and staying there until a little after the next
 ## begins, so the sun has no light left when it changes sides even if a frame
 ## runs long. Kept short: the park is dark and hard to read in it.
+const NIGHT_FADE := 30.0     # game-seconds the reserve's night takes to deepen, and to lift
+const NIGHT_LIGHT := 0.3     # the twilight's ambient light left in the depth of the night
+
 static func night_at(t: float) -> float:
 	return 1.0 - smoothstep(0.005, 0.022, t) + smoothstep(0.978, 0.995, t)
 

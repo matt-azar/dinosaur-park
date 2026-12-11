@@ -256,7 +256,76 @@ func _process(delta: float) -> void:
 				return
 			_check(not rig.walking() and _pl.deaths == 2, "dead of thirst, back in the park view")
 			_check(_pl.thirst < 0.5 and _pl.hunger < 0.5, "fed and watered on the next walk")
+			_night_start(rig)
+		10:
+			# Night falls at 22:00 and holds, dark.
+			if not Game.dark() and _t < 20.0:
+				return
+			_check(Game.dark(), "night falls in a reserve")
+			_check(Game.clock_minutes() >= 22 * 60, "the clock reads past 22:00 (%d)" % Game.clock_minutes())
+			_check(Game.livestock.night(), "the herds know it is night")
+			_check(_trike.night_rest() and not _night_raptor.night_rest(), "the Triceratops sleeps through it, the raptor does not")
+			_day = Game.day
+			_stage = 11
+			_t = 0.0
+		11:
+			if _t < 40.0:
+				return
+			_check(Game.dark() and Game.clock_minutes() < 22 * 60 + 8 * 60, "still night after 40 game-seconds")
+			_check(_trike.state in [Dinosaur.State.DOZE, Dinosaur.State.TO_REST], "the Triceratops has gone to bed (%s)" % _trike.state_name())
+			_check(_pl.busy == "camp", "he sleeps on")
+			_stage = 12
+			_t = 0.0
+		12:
+			# Dawn: the next day at 06:00, and he wakes rested.
+			if Game.dark() and _t < Game.NIGHT_LENGTH + 10.0:
+				return
+			_check(not Game.dark() and Game.day == _day + 1, "a new day after the night (day %d)" % Game.day)
+			_check(Game.clock_minutes() < 6 * 60 + 5, "the day starts at 06:00 (%d)" % Game.clock_minutes())
+			_check(_pl.busy == "" and _pl.energy >= 1.0, "he wakes rested at dawn (%s, %.2f)" % [_pl.busy, _pl.energy])
+			# Spent, he falls asleep where he stands, and a move gets him up.
+			_pl.energy = 0.0005
+			_stage = 13
+			_t = 0.0
+		13:
+			if _t < 1.0:
+				return
+			_check(_pl.busy == "camp", "out of energy he falls asleep")
+			_pl.cancel_busy()
+			_check(_pl.busy == "", "a move key gets him up")
+			_pl.energy = 0.1
+			_check(not _pl.running(), "too tired to run")
+			print("RIFLETEST night and sleep checked (day %d, %02d:%02d)" % [Game.day, Game.clock_minutes() / 60, Game.clock_minutes() % 60])
+			rig.toggle_walk()
 			_finish()
+
+
+var _trike: Dinosaur
+var _night_raptor: Dinosaur
+var _day := 0
+
+
+## Matt, 2026-12-11: he needs sleep, and a reserve has real nights.
+func _night_start(rig: CameraRig) -> void:
+	rig.toggle_walk()
+	_pl.position = Game.map.cell_center(_at(0))
+	_pl._wet(0.016)
+	_pl._swim = 0.0
+	_pl.stance = Player.Stance.STAND
+	_pl.energy = 0.9
+	_pl.sleep_rough()
+	_check(_pl.busy == "", "not tired enough to sleep")
+	_pl.energy = 0.5
+	_pl.sleep_rough()
+	_check(_pl.busy == "camp" and _pl.stance == Player.Stance.PRONE, "Z sleeps when tired")
+	_check(_pl.exposed(), "asleep in the open, the hunters can find him")
+	_check(_pl.stealth() < 0.3, "asleep he shows little")
+	_pl._spared = 1.0e6   # (nothing comes for him while the night is measured)
+	_trike = BuildTool.spawn_dino("triceratops", _at(-40))
+	_night_raptor = BuildTool.spawn_dino("deinonychus", _at(44))
+	Game.day_time = 0.998
+	_stage = 10
+	_t = 0.0
 
 
 ## Matt, 2026-12-11: a head shot kills anything in one, body shots by weight.

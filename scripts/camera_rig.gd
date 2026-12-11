@@ -333,6 +333,9 @@ func _walk_input(event: InputEvent) -> void:
 				player.heli.toggle_gun()
 		elif k == KEY_R:
 			player.toggle_run()
+		elif k == KEY_Z:
+			# Sleep where he is, or get up (a reserve on foot).
+			player.sleep_rough()
 		elif k == KEY_C:
 			# Stand, crouch, lie down (a reserve on foot; in the air C descends).
 			if player.busy == "":

@@ -359,9 +359,9 @@ func next_release(b: Building) -> float:
 	return maxf(0.0, float(_timers.get(b.get_instance_id(), FIRST)))
 
 
-## Dusk to dawn: the herds stand together and rest.
+## Dusk to dawn: the herds stand together and rest (a reserve's whole night too).
 func night() -> bool:
-	return Game.day_time > 0.93 or Game.day_time < 0.02
+	return Game.dark() or Game.day_time > 0.93 or Game.day_time < 0.02
 
 
 func _process(delta: float) -> void:
@@ -408,7 +408,7 @@ func _step(dt: float) -> void:
 				_hunt_who.append(d)
 				_hunts.append(d.position)
 				# A hunter still creeping up (`Dinosaur.stalking`) is seen from closer.
-				_hunt_seen.append(STALK_SEEN if d.get("stalking") == true else 1.0)
+				_hunt_seen.append((STALK_SEEN if d.get("stalking") == true else 1.0) * (Dinosaur.NIGHT_SIGHT if Game.dark() else 1.0))
 	# A lightning strike: some of every herd start and run a few steps.
 	var ev: Events = Game.events
 	if ev != null:

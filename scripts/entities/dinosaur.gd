@@ -556,6 +556,8 @@ func state_name() -> String:
 		return "Going to bask on the bank"
 	if routine.on_watch and state == State.WATCH:
 		return "Keeping watch for the herd"
+	if state == State.DOZE and night_rest():
+		return "Asleep for the night"
 	return STATE_NAMES[state]
 
 
@@ -1011,6 +1013,18 @@ func place_at(c: Vector2i) -> void:
 
 # --- Decisions ---------------------------------------------------------------
 
+## A reserve's night (Game.dark): the day animals sleep in their herd's bed,
+## waking only to a hunter close by, real hunger or thirst. The night
+## hunters (`Wildlife.nocturnal`) go about as by day, and prey sees any
+## hunter from only NIGHT_SIGHT of the usual distance. The figures are ours.
+const NIGHT_SIGHT := 0.6
+const NIGHT_APPETITE := 0.75   # hunger from which a day animal leaves its bed to eat
+const NIGHT_THIRST := 0.8
+
+func night_rest() -> bool:
+	return Game.reserve and Game.dark() and not Wildlife.nocturnal(species)
+
+
 func _decide() -> void:
 	_update_loose()
 	if state in [State.FLEE, State.RAMPAGE, State.FIGHT]:
@@ -1026,7 +1040,7 @@ func _decide() -> void:
 	if not is_carnivore():
 		# The grown of an armed species keep an eye out for their herd.
 		var alert := routine.temperament == DinoRoutine.Temperament.WATCHFUL or state == State.WATCH or guards()
-		var threat := _nearest_threat((25.0 if alert else 16.0) if not Game.reserve else Wildlife.ALERT + (10.0 if alert else 0.0))
+		var threat := _nearest_threat((25.0 if alert else 16.0) if not Game.reserve else (Wildlife.ALERT + (10.0 if alert else 0.0)) * (NIGHT_SIGHT if Game.dark() else 1.0))
 		if threat != null:
 			if guards():
 				if state == State.DEFEND or _confront(threat):
@@ -1069,11 +1083,15 @@ func _decide() -> void:
 	var appetite := 0.32 if forage else 0.5
 	if Game.reserve and is_carnivore():
 		appetite = Wildlife.SCAVENGE   # a carcass sooner than a hunt (see _wild_eat)
-	if thirst > 0.55 and thirst >= hunger and _go_drink():
+	var dry := 0.55
+	if night_rest():
+		appetite = maxf(appetite, NIGHT_APPETITE)
+		dry = NIGHT_THIRST
+	if thirst > dry and thirst >= hunger and _go_drink():
 		return
 	if hunger > appetite and _go_eat(forage and hunger < 0.65):
 		return
-	if thirst > 0.55 and _go_drink():
+	if thirst > dry and _go_drink():
 		return
 	if is_carnivore() and loose and hunger > 0.3 and _hunt_visitor():
 		return
@@ -1453,6 +1471,8 @@ func _hunt_owner() -> bool:
 	var reach := OWNER_HUNGRY if hunger > 0.3 else OWNER_NOTICE
 	if state == State.DOZE:
 		reach *= 0.5
+	if Game.dark() and Wildlife.nocturnal(species):
+		reach /= Player.NIGHT_SEEN   # it sees in the dark
 	if _flat_dist(pl.position) > reach * Player.STEALTH_MOST or not pl.noticed_by(eye_point(), reach) or not _valid_prey(pl):
 		return false
 	_start_owner_hunt(pl)
