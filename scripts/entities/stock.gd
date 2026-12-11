@@ -85,6 +85,8 @@ const COMPANY_REACH := 20.0   # meters: a grown plant-eating dinosaur this near 
 const COMPANY_SIGHT := 1.25   # how much further a herd with such company sees a hunter
 const BOLT_WITH := 14.0       # meters within which a plant-eating dinosaur running sets it running too
 const GUARD_SEEK := 90.0      # meters the herd's oldest looks for an armed dinosaur to graze beside
+const GUARD_FED := 0.4        # hunger above which the herd's oldest no longer leads it to an armed dinosaur
+const GUARD_GRASS := 0.5      # pasture the ground beside it must have
 const SHADE_REACH := 6        # cells a goat looks for shade in at midday
 const PEOPLE_SHY := 7.0       # meters a goat keeps from you on foot (a pig 2 more, both 3 more while you walk)
 const CURIOUS_LOOK := 14.0    # meters from which a curious goat comes over to you when you stand still
@@ -1279,12 +1281,15 @@ func _lead(dt: float) -> void:
 	_guard_t -= dt
 	if _guard_t <= 0.0:
 		_guard_t = stock.rng.randf_range(40.0, 70.0)
-		if stock.carnivore_in(region):
+		# Only a herd that is not hungry, and only onto grass: armored herds graze
+		# their ground bare, and a herd led there again and again starves.
+		if hunger < GUARD_FED and stock.carnivore_in(region):
 			var g := stock.guard_near(_anchor, region, GUARD_SEEK)
 			if g != null and _flat(g.position, _anchor) > 14.0:
 				var a := stock.rng.randf() * TAU
 				var c := Game.map.world_to_cell(g.position + Vector3(sin(a), 0, cos(a)) * (g.girth() * 2.0 + 8.0))
-				if Game.map.in_bounds(c) and Game.map.is_walkable(c) and Game.map.region_of(c) == region:
+				if Game.map.in_bounds(c) and Game.map.is_walkable(c) and Game.map.region_of(c) == region \
+						and stock.pasture(c) >= GUARD_GRASS:
 					_anchor = Game.map.cell_center(c)
 					_lead_t = maxf(_lead_t, 50.0)
 	_pool_t -= dt
