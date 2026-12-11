@@ -1646,8 +1646,35 @@ func _slot_test() -> void:
 	check.call("autosave knows its park", String(SaveSystem.read("autotest").get("park_slot", "")) == a)
 	check.call("no save by hand may take the autosave's file", not SaveSystem.is_auto(SaveSystem.new_slot("autotest")) and not SaveSystem.is_auto(SaveSystem.new_slot("autosave")) and SaveSystem.is_auto("autosave"))
 	check.call("never autosaves in a test", not SaveSystem.auto_wanted())
+	# The first version's rotating autosaves are the player's: a test autosave leaves them.
+	var made_old := not SaveSystem.exists("auto1")
+	if made_old:
+		DirAccess.copy_absolute(SaveSystem.path(a), SaveSystem.path("auto1"))
+	SaveSystem.autosave()
+	check.call("old autosaves left alone by the test", SaveSystem.exists("auto1"))
+	if made_old:
+		SaveSystem.delete("auto1")
 	SaveSystem.delete("autotest")
 	SaveSystem.auto_slot = auto_was
+	# Another park's save of the same name is never this park's own (audit
+	# 2026-12-11: a quick save of a park whose save was deleted and reused).
+	var id_was := SaveSystem.park_id
+	SaveSystem.park_id = "park-one"
+	var cross := SaveSystem.save_new("Slot Test: Cross")
+	SaveSystem.park_id = "park-two"
+	SaveSystem.current = cross
+	check.call("one-click save never writes over another park", SaveSystem.save_current() and SaveSystem.current != cross
+		and String(SaveSystem.head(cross).get("park", "")) == "park-one")
+	SaveSystem.delete(SaveSystem.current)
+	SaveSystem.delete(cross)
+	SaveSystem.park_id = id_was
+	SaveSystem.current = a
+	# A file with parts of the park missing is refused before anything is replaced.
+	var full_text := SaveSystem.export_text(a)
+	var cut_save: Dictionary = JSON.parse_string(full_text)
+	cut_save.erase("head")
+	cut_save.erase("terrain")
+	check.call("an incomplete save is refused", SaveSystem.import_problem(JSON.stringify(cut_save)) != "" and SaveSystem.import_problem(full_text) == "")
 	# Save files out and in again: a copy of its own, the same park, and
 	# anything that is not a save refused.
 	var count := SaveSystem.list().size()
@@ -1903,9 +1930,15 @@ func _ready() -> void:
 		save = SaveSystem.read(String(_args["load"]))
 	Game.pending_load = {}
 	_loaded = not save.is_empty()
+	SaveSystem.park_id = String(save.get("park_id", ""))
+	if SaveSystem.park_id == "":
+		SaveSystem.park_id = SaveSystem.new_park_id()   # a new park, or a save from before ids
 	var from := String(save.get("slot", ""))
 	if from == SaveSystem.QUICK or SaveSystem.is_auto(from):
 		from = String(save.get("park_slot", ""))
+		# Its park's save may since have been deleted and the name reused by another park.
+		if from != "" and SaveSystem.exists(from) and not SaveSystem.same_park(from):
+			from = ""
 	SaveSystem.current = "" if SaveSystem.HIDDEN.has(from) else from
 	# The loading screen (scripts/ui/loading_screen.gd). A staged load draws a
 	# frame between the stages below; until it is done this node and its
@@ -2351,7 +2384,7 @@ func _restore(save: Dictionary) -> void:
 	var saved_buildings: Array = save["buildings"]
 	var done := 0
 	for b: Dictionary in saved_buildings:
-		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)), String(b.get("food_theme", VenueDesign.DEFAULT)))
+		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)), String(b.get("food_theme", VenueDesign.DEFAULT)), false)
 		built.load_dict(b)
 		done += 1
 		if Loading.part(0.8 * done / saved_buildings.size()): await Loading.frame()
@@ -2704,6 +2737,10 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if menu != null and menu.is_open():
+		return   # the menu holds the park still: no speed keys behind it
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return   # typing a name or a question
 	if event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
 			KEY_SPACE:

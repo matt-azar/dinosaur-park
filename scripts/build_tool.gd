@@ -511,20 +511,27 @@ func _on_release() -> void:
 func _apply_brush() -> void:
 	if not _hover_valid:
 		return
-	if not Game.spend(brush_cost(), "Construction", true):
+	var cost := brush_cost()
+	if not Game.reserve and cost > 0 and cost > Game.money:
+		Game.spend(cost, "Construction", true)   # says there is not enough
 		_dragging = false
 		return
 	var center := Vector2(_hover_point.x / Game.CELL, _hover_point.z / Game.CELL)
 	var radius := brush_radius()
+	var moved := false
 	match tool:
 		"raise":
-			Game.terrain.apply_brush(center, radius, "raise", 0.35)
+			moved = Game.terrain.apply_brush(center, radius, "raise", 0.35)
 		"lower":
-			Game.terrain.apply_brush(center, radius, "lower", 0.35)
+			moved = Game.terrain.apply_brush(center, radius, "lower", 0.35)
 		"flatten":
-			Game.terrain.apply_brush(center, radius, "flatten", 0.5, _flatten_target)
+			moved = Game.terrain.apply_brush(center, radius, "flatten", 0.5, _flatten_target)
 		"pond":
-			Game.terrain.apply_brush(center, radius, "flatten", 0.35, POND_DEPTH)
+			moved = Game.terrain.apply_brush(center, radius, "flatten", 0.35, POND_DEPTH)
+	# Only ground that really moved is paid for: holding Flatten on level ground,
+	# or a brush wholly on a building's footing, costs nothing.
+	if moved:
+		Game.charge(cost, "Construction")
 
 
 func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
@@ -1415,8 +1422,11 @@ static func grow_problem(b: Building, origin: Vector2i) -> String:
 
 
 ## Places a building without charging for it (used by the tool, loading and scenarios).
-static func spawn_building(type: String, origin: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> Building:
-	level_site(origin, Building.footprint(type, r))
+## `level`: false when loading, where the saved ground is already as it was
+## (leveling again moved the corners shared by neighbors at each load).
+static func spawn_building(type: String, origin: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT, level := true) -> Building:
+	if level:
+		level_site(origin, Building.footprint(type, r))
 	var b := Building.new()
 	b.setup(type, origin, r, theme_key)
 	Game.entities.add_child(b)

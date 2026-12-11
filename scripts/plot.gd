@@ -523,6 +523,9 @@ func _on_day(_day: int) -> void:
 	if Game.titan != null and Game.titan.active():
 		return
 	if stage == 6 and flags.has("breach"):
+		# Looked at again now: put right in the last second before dawn, it holds.
+		_watch_line()
+	if stage == 6 and flags.has("breach"):
 		flags.erase("breach")
 		flags["final"] = true
 		write("Reversal", "I crossed my own line. He gave me one night to put it right, and I did not. Rupert heard him coming at first light. Starbuck says there will be no second line."
@@ -969,6 +972,7 @@ func moby_left() -> void:
 		return
 	var hurt := Game.titan.health < moby_health
 	moby_health = Game.titan.health
+	flags["chase_left_%d" % chase_day] = true   # this day's visit is over: a load does not bring it back
 	if chase_day == 1:
 		write("First night", "He took fire from the gun for a while and then walked back into the trees. He is wounded. The park has damage to repair. I expect him back tomorrow." if hurt
 			else "He will be back tomorrow.")
@@ -1252,7 +1256,7 @@ func from_dict(d: Dictionary) -> void:
 	wild = Vector2i(int(wc[0]), int(wc[1])) if wc.size() == 2 else ParkMap.NO_CELL
 	wild_size = int(d.get("wild_size", 0))
 	moby_health = float(d.get("moby_health", Titan.MAX_HEALTH))
-	if stage == 4 and chase_day > 0:
+	if stage == 4 and chase_day > 0 and not flags.has("chase_left_%d" % chase_day):
 		chase_day -= 1  # the giant is not saved: a day of The Chase loaded part-way starts again next morning
 	built = int(d.get("built", 0))
 	grew = bool(d.get("grew", true))

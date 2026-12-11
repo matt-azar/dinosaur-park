@@ -423,8 +423,11 @@ func _simulate(dt: float) -> void:
 		# be up to eight times a real second each, so the step grows with the
 		# speed (at most four a real second); everything in _think goes by `tdt`.
 		var every := clampf(0.25 * Game.speed, 0.5, 1.0)
+		# All the time since the last thought, which is more than `every` when
+		# a far guest is stepped in larger steps (FAR_EVERY) or a frame is slow.
+		var tdt := minf(every - _tick, every * 4.0)
 		_tick = every
-		_think(every)
+		_think(tdt)
 		if dead:
 			return
 	if emergency != "":
@@ -1154,7 +1157,7 @@ func _update_happiness() -> void:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
 		# to 180% for a thrilling one, plus a bit for a safari ride.
 		var worth := Game.FEE_ANCHOR * (0.4 + 1.4 * e + (0.24 if rode_tour else 0.0))
-		value = clampf((worth - Game.ticket_for(age_group)) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
+		value = clampf((worth - float(spent.get("Ticket", Game.ticket_for(age_group)))) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
 		if value <= -0.08:
 			thoughts["expensive"] = true
 			thoughts.erase("value")
@@ -1252,10 +1255,13 @@ func _accepts_price(b: Building) -> bool:
 	return true
 
 
-func _pay(b: Building, amount: int, service := "") -> void:
+## Out of this guest's purse; `diner`: whose visit it counts in (a party's
+## leader pays for everyone, but each one's meal is theirs, counted once).
+func _pay(b: Building, amount: int, service := "", diner: Visitor = null) -> void:
 	var cat: String = SPEND_CATEGORIES.get(service if service != "" else String(b.data.get("serves", "")), "Food & drink")
 	cash -= amount
-	spent[cat] = int(spent.get(cat, 0)) + amount
+	var who := diner if diner != null else self
+	who.spent[cat] = int(who.spent.get(cat, 0)) + amount
 	b.revenue += amount
 	b.income_today += amount
 	Game.earn(amount, cat)
@@ -1308,10 +1314,7 @@ func _finish_wait() -> void:
 			if not is_instance_valid(v) or v.dead or v.emergency != "" or _service_price > cash:
 				continue
 			if _service_price > 0:
-				_pay(b, _service_price, serves)
-				if v != self:
-					var cat: String = SPEND_CATEGORIES.get(serves, "Food & drink")
-					v.spent[cat] = int(v.spent.get(cat, 0)) + _service_price
+				_pay(b, _service_price, serves, v)
 			v._apply_service(serves)
 			if serves == "play":
 				v.played(b)
@@ -1742,10 +1745,7 @@ func _view_spot(d: Dinosaur) -> Vector2i:
 ## nearest the gate.
 func _go_to_service(serves: Array, spread := false) -> bool:
 	var map := Game.map
-	var best: Building = null
-	var best_cell := Vector2i.ZERO
-	var best_d := INF
-	var best_use := ""
+	var picks: Array[Array] = []   # [score, building, door, use]
 	var saw_broken := false
 	for b in Game.buildings:
 		# Its main service, or one of its extras (the resort's restaurant, restrooms and lounge).
@@ -1782,19 +1782,26 @@ func _go_to_service(serves: Array, spread := false) -> bool:
 		if spread:
 			# A score in meters: nearer is better, but a crowd or a queue counts against it.
 			d = sqrt(d) + (ParkSim.crowd_cost(b.center()) + b.queue.size() * 0.08 + randf() * 0.3) / _distance_cost()
-		if d < best_d:
-			best_d = d
-			best = b
-			best_cell = c
-			best_use = use
-	if best == null and saw_broken:
-		thoughts["broken"] = true
-	if best == null or (best_use == "" and not _accepts_price(best)) or not _route_to_cell(best_cell):
+		picks.append([d, b, c, use])
+	if picks.is_empty():
+		if saw_broken:
+			thoughts["broken"] = true
 		return false
-	_goal_building = best
-	_use = best_use
-	plan = best_use if best_use != "" else String(best.data.get("serves", best.data.get("kind", "")))
-	return true
+	# The best first; one they will not pay for or cannot get to does not
+	# hide the next (a dear restaurant, a restroom cut off by a new fence).
+	picks.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	for k in mini(picks.size(), 4):
+		var b: Building = picks[k][1]
+		var use: String = picks[k][3]
+		if use == "" and not _accepts_price(b):
+			continue
+		if not _route_to_cell(picks[k][2]):
+			continue
+		_goal_building = b
+		_use = use
+		plan = use if use != "" else String(b.data.get("serves", b.data.get("kind", "")))
+		return true
+	return false
 
 
 ## Heads for one particular building.
@@ -1985,6 +1992,10 @@ func leave_bus(c: Vector2i) -> void:
 	_bus = {}
 	hidden = false
 	thoughts["bus"] = true
+	if party != null:
+		for f in party.followers():
+			if is_instance_valid(f) and not f.dead:
+				f.thoughts["bus"] = true   # everyone aboard rode, not only the one who planned it
 	position = Game.map.cell_center(c) + _offset
 	state = S.LEAVE if leaving else S.WALK
 	if goal != ParkMap.NO_CELL and _walk_route(goal):

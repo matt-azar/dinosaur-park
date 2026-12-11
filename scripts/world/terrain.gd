@@ -189,12 +189,15 @@ func _mark_vertex_rect_dirty(x0: int, z0: int, x1: int, z1: int) -> void:
 
 
 ## Raise, lower or flatten corners around `center` (in corner units).
-func apply_brush(center: Vector2, radius: float, mode: String, amount: float, target := 0.0) -> void:
+## True if the ground really moved (by more than a few millimeters anywhere):
+## the tool charges only then.
+func apply_brush(center: Vector2, radius: float, mode: String, amount: float, target := 0.0) -> bool:
 	var x0 := maxi(0, floori(center.x - radius))
 	var x1 := mini(n, ceili(center.x + radius))
 	var z0 := maxi(0, floori(center.y - radius))
 	var z1 := mini(n, ceili(center.y + radius))
 	var changed := false
+	var moved := false
 	for z in range(z0, z1 + 1):
 		for x in range(x0, x1 + 1):
 			var d := Vector2(x, z).distance_to(center)
@@ -215,10 +218,13 @@ func apply_brush(center: Vector2, radius: float, mode: String, amount: float, ta
 					h = lerpf(h, target, clampf(amount * (0.35 + w), 0.0, 1.0))
 			h = clampf(h, MIN_H, MAX_H)
 			if not is_equal_approx(h, heights[i]):
+				if absf(h - heights[i]) > 0.003:
+					moved = true
 				heights[i] = h
 				changed = true
 	if changed:
 		_after_edit(x0, z0, x1, z1)
+	return moved
 
 
 ## Sets every corner of a cell rectangle to height `h`.

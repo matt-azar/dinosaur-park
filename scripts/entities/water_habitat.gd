@@ -277,8 +277,13 @@ func _land(d: Dinosaur) -> void:
 	d.state = Dinosaur.State.HUNT
 	d._repath = 0.0
 	d._hunt_t = 0.0
+	if not is_instance_valid(t):
+		return
+	var map := Game.map
 	var reach := 3.4 * d.size() + 4.0
-	if d._flat_dist(t.position) < reach + (t.bulk() * 1.5 if t is Dinosaur else 0.0):
+	# Only what stands on its own side: never a bite through a fence.
+	if map.region_of(map.world_to_cell(t.position)) == map.region_of(d.cell()) and d.clear_ground_to(t.position) \
+			and d._flat_dist(t.position) < reach + (t.bulk() * 1.5 if t is Dinosaur else 0.0):
 		t.take_damage(float(d.data["attack"]) * lerpf(0.4, 1.0, d.growth) * AMBUSH_BITE, d)
 
 

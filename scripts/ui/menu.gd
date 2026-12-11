@@ -587,7 +587,8 @@ func open(tab := -1) -> void:
 	if tab >= 0:
 		_tabs.current_tab = tab
 	Audio.ui("ui_open")
-	_speed_before = Game.speed if Game.speed > 0.0 else _speed_before
+	if not is_open():
+		_speed_before = Game.speed   # exactly as it was, paused or not: closing gives it back
 	Game.speed = 0.0
 	_quit_armed = false
 	if not title_mode:
@@ -604,7 +605,7 @@ func close() -> void:
 	_root.visible = false
 	Audio.ui("ui_close")
 	if not title_mode:
-		Game.set_speed(_speed_before)
+		Game.speed = _speed_before
 
 
 func _unhandled_input(event: InputEvent) -> void:

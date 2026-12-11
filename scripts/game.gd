@@ -915,6 +915,7 @@ func set_type_price(type: String, value: int) -> void:
 
 
 func reset() -> void:
+	indoors = false   # a park loaded from inside a building starts out of doors
 	Exhibit.clear()
 	ParkSim.need_marks.clear()
 	notices.clear()
@@ -1028,6 +1029,13 @@ func day_rescale(at: float) -> float:
 
 
 ## Converts a frame delta into simulation time (0 while paused).
+## `v` if it is a live object, else null. Read a node kept in a dictionary or
+## array through this before giving it a type: assigning a freed node to a
+## typed variable is an error that stops the function (Godot 4).
+static func live(v: Variant) -> Object:
+	return v if is_instance_valid(v) else null
+
+
 func sim_dt(delta: float) -> float:
 	return delta * speed
 
@@ -1051,7 +1059,7 @@ func toggle_pause() -> void:
 func spend(amount: int, category := "Construction", quiet := false) -> bool:
 	if reserve:
 		return true   # a reserve has no money: everything is free
-	if amount > money:
+	if amount > 0 and amount > money:   # free things are free even in debt
 		var now := Time.get_ticks_msec() / 1000.0
 		if not quiet or now - _no_money_warned_at > 3.0:
 			_no_money_warned_at = now
@@ -1260,10 +1268,12 @@ func alive_dinosaurs() -> int:
 	return n
 
 
-func species_on_show() -> Dictionary:
+## The species alive in the park; `exhibited`: only those with an animal in
+## its exhibit (a loose one draws nobody, ParkSim.report, and wins no goal).
+func species_on_show(exhibited := false) -> Dictionary:
 	var out := {}
 	for d in dinosaurs:
-		if not d.dead:
+		if not d.dead and not (exhibited and d.loose):
 			out[d.species] = true
 	return out
 

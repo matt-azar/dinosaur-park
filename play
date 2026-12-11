@@ -20,9 +20,12 @@ fi
 stamp="$here/.godot/play_imported"
 if [ ! -f "$stamp" ] || [ -n "$(find "$here" \( -path "$here/.godot" -o -path "$here/.git" -o -path "$here/tools" \) -prune -o -type f -newer "$stamp" -print -quit)" ]; then
 	echo "dinopark: importing new or changed assets..."
-	godot --headless --path "$here" --import >/dev/null 2>&1 || true
-	mkdir -p "$here/.godot"
-	touch "$stamp"
+	if godot --headless --path "$here" --import >/dev/null 2>&1; then
+		mkdir -p "$here/.godot"
+		touch "$stamp"   # only after a good import: a failed one is tried again next time
+	else
+		echo "dinopark: the import failed; starting anyway, and it will be tried again next time" >&2
+	fi
 fi
 for a in "$@"; do
 	if [ "$a" = "--" ]; then

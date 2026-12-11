@@ -320,7 +320,7 @@ func _manual(dt: float) -> void:
 	if test_input != Vector2.INF:
 		throttle = test_input.x
 		turn = test_input.y
-	elif pilot.rig != null and pilot.rig.walking() and not get_viewport().gui_get_focus_owner() is LineEdit:
+	elif pilot.rig != null and pilot.rig.walking() and not pilot.keys_taken():
 		throttle = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
 		turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
 	drive.manual(throttle, turn, dt, top_speed())
@@ -533,7 +533,7 @@ func _process_ranger(dt: float) -> void:
 					map.repair_fence(e)
 					_finish()
 		"fix":
-			var b: Building = job["target"]
+			var b: Building = Game.live(job["target"])
 			if not is_instance_valid(b) or not b.broken:
 				_finish()
 				return
@@ -556,7 +556,7 @@ func _process_ranger(dt: float) -> void:
 					Game.post("Mechanics fixed the %s." % b.display_name(), "good", true)
 					_finish()
 		"treat":
-			var d: Dinosaur = job["target"]
+			var d: Dinosaur = Game.live(job["target"])
 			if not is_instance_valid(d) or d.dead or not d.sick:
 				_finish()
 				return
@@ -573,7 +573,7 @@ func _process_ranger(dt: float) -> void:
 					Game.post("%s has been treated." % d.display_name, "good", true)
 					_finish()
 		"tranq":
-			var d: Dinosaur = job["target"]
+			var d: Dinosaur = Game.live(job["target"])
 			if not is_instance_valid(d) or d.dead:
 				_finish()
 				return
@@ -867,6 +867,13 @@ func _next_stop(route: Array[Building]) -> void:
 func _call_at(stop: Building) -> void:
 	_clear_doors()
 	phase = "dwell"
+	var at := Game.map.cell_center(Game.staff.stop_road_cell(stop))
+	if pilot == null and Vector2(at.x - position.x, at.z - position.z).length() > 14.0:
+		# No way there (the road is cut, or the stop is on land of its own):
+		# nobody gets on or off from afar. It goes on to the next stop.
+		_timer = 2.0
+		status = "Cannot reach the %s" % stop.display_name()
+		return
 	_timer = BUS_DWELL if pilot == null else DOOR_SWING + 1.0
 	_door_clock = 0.0
 	var walk := Game.staff.stop_walk_cell(stop)

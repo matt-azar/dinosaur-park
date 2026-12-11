@@ -30,6 +30,24 @@ static var auto_slot := AUTO
 ## player has them, and cleared away by the next autosave.
 const OLD_AUTO: Array[String] = ["auto1", "auto2", "auto3"]
 static var _heads := {}   # slot -> [modified time, head]
+## Which park this is, made once when a park is begun and kept in its saves
+## (and their heads, as "park"). A save of one park is never taken for
+## another's own save: a quick save of park A whose named save was deleted
+## and then reused by park B must not make Save write A over B.
+static var park_id := ""
+
+
+## A new park's id (its own RNG: never the global one).
+static func new_park_id() -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	return "%08x%08x" % [rng.randi(), rng.randi()]
+
+
+## Whether `slot` holds this park (or a save from before parks had ids).
+static func same_park(slot: String) -> bool:
+	var h := head(slot)
+	return not h.is_empty() and (String(h.get("park", "")) == "" or String(h["park"]) == park_id)
 
 
 static func path(slot: String) -> String:
@@ -45,6 +63,7 @@ static func collect() -> Dictionary:
 		dinos.append(d.to_dict())
 	return {
 		"version": VERSION,
+		"park_id": park_id,
 		"summary": ("Nature reserve, day %d, %d dinosaurs" % [Game.day, Game.alive_dinosaurs()]) if Game.reserve else "Day %d, $%s, %d dinosaurs" % [Game.day, Hud.thousands(Game.money), Game.alive_dinosaurs()],
 		"cells": Game.terrain.n,
 		"terrain": Marshalls.raw_to_base64(Game.terrain.heights.to_byte_array()),
@@ -76,13 +95,14 @@ static func save(slot: String, name := "") -> bool:
 	var data := collect()
 	data["name"] = name
 	data["saved_at"] = int(Time.get_unix_time_from_system())
-	if slot != QUICK and not HIDDEN.has(slot) and not is_auto(slot):
-		current = slot
-	data["park_slot"] = current   # a quick save or autosave remembers whose park it is
-	var top := {"name": name, "summary": data["summary"], "saved_at": data["saved_at"], "version": VERSION}
+	var own := slot != QUICK and not HIDDEN.has(slot) and not is_auto(slot)
+	data["park_slot"] = slot if own else current   # a quick save or autosave remembers whose park it is
+	var top := {"name": name, "summary": data["summary"], "saved_at": data["saved_at"], "version": VERSION, "park": park_id}
 	if not _write(slot, "{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)]):
 		Game.post("Could not write the save file.", "alert")
 		return false
+	if own:
+		current = slot   # only once it is written
 	_heads.erase(slot)
 	if is_auto(slot):
 		Game.post("Autosaved.", "info", true)
@@ -103,9 +123,19 @@ static func _write(slot: String, text: String) -> bool:
 	var ok := f.get_error() == OK
 	f.close()
 	if ok and DirAccess.rename_absolute(tmp, path(slot)) != OK:
-		# Where a rename will not replace a file: take the old one away first.
-		DirAccess.remove_absolute(path(slot))
-		ok = DirAccess.rename_absolute(tmp, path(slot)) == OK
+		# Where a rename will not replace a file: move the old one aside first,
+		# and put it back if the new one still cannot take its place.
+		var bak := path(slot) + ".bak"
+		var had := FileAccess.file_exists(path(slot))
+		DirAccess.remove_absolute(bak)
+		if had and DirAccess.rename_absolute(path(slot), bak) != OK:
+			ok = false
+		elif DirAccess.rename_absolute(tmp, path(slot)) == OK:
+			DirAccess.remove_absolute(bak)
+		else:
+			ok = false
+			if had:
+				DirAccess.rename_absolute(bak, path(slot))
 	if not ok:
 		DirAccess.remove_absolute(tmp)
 	return ok
@@ -133,8 +163,9 @@ static func autosave() -> bool:
 	var own := name_of(current) if current != "" and exists(current) else "unsaved park"
 	if not save(auto_slot, "Autosave: %s" % own):
 		return false
-	for s in OLD_AUTO:
-		delete(s)
+	if auto_slot == AUTO:   # not the test's own autosave: it leaves the player's files alone
+		for s in OLD_AUTO:
+			delete(s)
 	return true
 
 
@@ -147,7 +178,7 @@ static func save_new(name: String) -> String:
 
 ## The one-click save: over this park's own save, or a new one the first time.
 static func save_current() -> bool:
-	if current != "" and exists(current):
+	if current != "" and exists(current) and same_park(current):
 		return save(current)
 	return save_new("") != ""
 
@@ -175,6 +206,8 @@ static func import_problem(text: String) -> String:
 		return "That save was made by a newer version of the game."
 	if version < 2:
 		return "That save is too old for this version of the game."
+	if _parse(text, "import").is_empty():
+		return "That save is damaged or incomplete."
 	return ""
 
 
@@ -295,6 +328,7 @@ static func head(slot: String) -> Dictionary:
 		"summary": String(top.get("summary", "")),
 		"saved_at": int(top.get("saved_at", stamp)),
 		"version": version,
+		"park": String(top.get("park", "")),
 		"ok": version >= 2 and version <= VERSION,
 	}
 	_heads[slot] = [stamp, out]
@@ -377,6 +411,7 @@ static func _parse(text: String, slot: String) -> Dictionary:
 	d["slot"] = slot   # not saved: tells main which save this park is (current)
 	if slot == "":
 		d.erase("park_slot")
+		d.erase("park_id")   # the showcase: every park begun from it is a park of its own
 	var version := int(d.get("version", 0))
 	if version == 2:
 		_migrate_v2(d)
@@ -397,7 +432,37 @@ static func _parse(text: String, slot: String) -> Dictionary:
 		_migrate_v7(d)
 	elif version != VERSION:
 		return {}
+	if problem(d) != "":
+		return {}   # never let a broken file take the place of the park being played
 	return d
+
+
+## What is missing or malformed in a park read from a file ("" if it can be
+## built): checked before anything replaces the park on screen.
+static func problem(d: Dictionary) -> String:
+	var cells := int(d.get("cells", 0))
+	if cells < 16 or cells > 1024:
+		return "no island size"
+	if not d.get("terrain") is String:
+		return "no terrain"
+	var bytes := Marshalls.base64_to_raw(String(d["terrain"])).size()
+	if bytes != (cells + 1) * (cells + 1) * 4:
+		return "terrain of the wrong size"
+	for key: String in ["map", "game", "research", "events", "staff"]:
+		if not d.get(key) is Dictionary:
+			return "no %s" % key
+	for key: String in ["buildings", "dinosaurs"]:
+		if not d.get(key) is Array:
+			return "no %s" % key
+	for b: Variant in d["buildings"]:
+		if not b is Dictionary or not Game.BUILDINGS.has(String((b as Dictionary).get("type", ""))) \
+				or not (b as Dictionary).has("x") or not (b as Dictionary).has("z"):
+			return "a building of no known kind"
+	for x: Variant in d["dinosaurs"]:
+		if not x is Dictionary or not Game.SPECIES.has(String((x as Dictionary).get("species", ""))) \
+				or not (x as Dictionary).has("x") or not (x as Dictionary).has("z") or not (x as Dictionary).has("number"):
+			return "a dinosaur of no known species"
+	return ""
 
 
 ## Version 2 saves were made with a day half as long (they have no

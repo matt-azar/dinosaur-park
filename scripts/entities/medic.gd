@@ -132,7 +132,7 @@ func _process(delta: float) -> void:
 		if test_input != Vector2.INF:
 			throttle = test_input.x
 			turn = test_input.y
-		elif pilot.rig != null and pilot.rig.walking() and not get_viewport().gui_get_focus_owner() is LineEdit:
+		elif pilot.rig != null and pilot.rig.walking() and not pilot.keys_taken():
 			throttle = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
 			turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
 		drive.manual(throttle, turn, minf(delta, 0.1), top_speed())
@@ -208,7 +208,7 @@ func _work(dt: float) -> void:
 	if not is_instance_valid(case["guest"]) or (case["guest"] as Visitor).dead:
 		_finish()
 		return
-	var v: Visitor = case["guest"]
+	var v: Visitor = Game.live(case["guest"])
 	if cargo == null and (v.emergency == "" or bool(case.get("done", false))):
 		_finish()
 		return

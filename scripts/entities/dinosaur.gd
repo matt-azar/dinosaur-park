@@ -2371,7 +2371,12 @@ func _act(dt: float) -> void:
 				state = State.IDLE
 				return
 			if _route.is_empty():
-				_face(map.edge_midpoint(_target_edge))
+				var mid := map.edge_midpoint(_target_edge)
+				if Vector2(mid.x - position.x, mid.z - position.z).length() > Game.CELL * 1.5 + girth():
+					# Its way there was cut (a new fence): it cannot reach the fence it meant to.
+					state = State.IDLE
+					return
+				_face(mid)
 				var dmg := (30.0 if is_carnivore() else 15.0) * bulk()
 				if needs_high_fence() and map.edge_kind(_target_edge) == ParkMap.FENCE_BASIC:
 					dmg *= 4.0
@@ -2488,7 +2493,9 @@ func _drinking_edge() -> Vector2i:
 	return ParkMap.NO_CELL
 
 
-func take_damage(amount: float, attacker: Node) -> void:
+## `answer`: whether it may hit back. A blow given back is never answered in
+## turn, or two armed animals trade the whole fight inside one bite.
+func take_damage(amount: float, attacker: Node, answer := true) -> void:
 	if dead:
 		return
 	health -= amount / max_health()
@@ -2502,9 +2509,9 @@ func take_damage(amount: float, attacker: Node) -> void:
 	if attacker is Dinosaur:
 		var foe := attacker as Dinosaur
 		_look = foe.position
-		if defense > 0.0:
+		if defense > 0.0 and answer:
 			# Hits back: scaled so a second of defense answers a second of attack.
-			foe.take_damage(defense * amount / maxf(1.0, float(foe.data["attack"])), self)
+			foe.take_damage(defense * amount / maxf(1.0, float(foe.data["attack"])), self, false)
 		if not is_carnivore() and state not in [State.FLEE, State.DEFEND] and not guards():
 			if not _run_to_guard(foe.position):
 				_flee_from(foe.position)

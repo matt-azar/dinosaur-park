@@ -73,8 +73,11 @@ func _process(delta: float) -> void:
 		status = "Giving %s first aid" % ward.display_name
 		_stand()
 		return
+	if not scene.is_empty() and Game.live(scene["building"]) == null:
+		scene = {}   # the building went while he was on his way
+		mode = "patrol"
 	if mode == "scene" and not scene.is_empty():
-		var sb: Building = scene["building"]
+		var sb: Building = Game.live(scene["building"])
 		if bool(scene["reached"]):
 			_route.clear()
 			status = "Calming a guest in the %s" % sb.display_name()
@@ -111,7 +114,7 @@ func _decide() -> void:
 		return
 	scene = Game.security.scene_for(self) if Game.security != null else {}
 	if not scene.is_empty():
-		var sb: Building = scene["building"]
+		var sb: Building = Game.live(scene["building"])
 		if mode != "scene" or (_route.is_empty() and not bool(scene["reached"])):
 			mode = "scene"
 			ward = null
@@ -164,7 +167,7 @@ func _case() -> Visitor:
 	var best: Visitor = null
 	var best_d := INF
 	for c: Dictionary in Game.medical.cases:
-		var v: Visitor = c["guest"]
+		var v: Visitor = Game.live(c["guest"])
 		if bool(c["reached"]) or not is_instance_valid(v) or v.dead or taken.has(v) or not _in_reach(v.position):
 			continue
 		var d := v.position.distance_squared_to(position)

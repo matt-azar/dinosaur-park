@@ -330,7 +330,10 @@ func _report() -> void:
 	var glide := 100.0 * _gliding / maxf(1.0, _moving)
 	var fglide := 100.0 * _follow_gliding / maxf(1.0, _follow_moving)
 	var slid := 100.0 * _slid / maxf(1.0, _rolled)
-	var guests_ok := _moving > 1000 and (_follow_moving >= 100 or _follow_moving == 0) and glide < 1.0 and fglide < 1.0
+	# Followers: under 1% gliding over a hundred samples or more; with fewer
+	# (how many families happen to walk past differs by speed) none may glide.
+	var follow_ok := (fglide < 1.0) if _follow_moving >= 100 else _follow_gliding == 0
+	var guests_ok := _moving > 1000 and follow_ok and glide < 1.0
 	var cars_ok := _rolled > 300 and slid < 1.0
 	print("MOVE guests       %s  %d moving samples, %.2f%% gliding; followers %d, %.2f%% gliding" % ["ok" if guests_ok else "FAIL", _moving, glide, _follow_moving, fglide])
 	print("MOVE park traffic %s  %d rolling samples, mean slip %.3f rad, %.2f%% sliding" % ["ok" if cars_ok else "FAIL", _rolled, _slip_sum / maxf(1.0, _rolled), slid])

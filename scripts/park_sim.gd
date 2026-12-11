@@ -103,10 +103,19 @@ func _process(delta: float) -> void:
 	_spawn_acc += float(r["rate"]) * dt
 	if _next_party.is_empty():
 		_next_party = Party.roll()
+	var rerolls := 0
 	while _spawn_acc >= (_next_party["ages"] as Array).size():
 		var n := (_next_party["ages"] as Array).size()
 		# Let the next group wait together. Rerolling at a nearly full gate
 		# preferentially admits lone adults and turns families away.
+		if n > int(r["cap"]):
+			# A party larger than the whole draw would wait for ever and keep
+			# everyone else out: it does not come today.
+			_next_party = Party.roll()
+			rerolls += 1
+			if rerolls > 4:
+				break
+			continue
 		if Game.day_visitors() + n > int(r["cap"]):
 			_spawn_acc = n
 			break
@@ -274,7 +283,7 @@ static func report() -> Dictionary:
 			note = ", ".join(bits)
 		base += w
 		dinos.append([d.display_name, w, note])
-	var species := Game.species_on_show().size()
+	var species := Game.species_on_show(true).size()
 	var variety := 1.0 + VARIETY_BONUS * maxi(0, species - 1)
 	var attraction := base * variety
 	var rating_f := lerpf(0.4, 1.4, Game.rating / 5.0) if Game.has_rating() else 0.8

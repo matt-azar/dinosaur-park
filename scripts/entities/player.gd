@@ -180,7 +180,7 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(who) or not rig.walking() or position.distance_to(talk["at"]) > TALK_REACH or busy not in ["", "inside"]:
 			end_talk()
 	if sdt > 0.0 and not boosts.is_empty():
-		for o: Object in boosts.keys():
+		for o: Variant in boosts.keys():
 			var left := float(boosts[o]) - sdt
 			if left <= 0.0 or not is_instance_valid(o):
 				boosts.erase(o)
@@ -269,8 +269,15 @@ func _process(delta: float) -> void:
 		_seated.visible = show_seat
 
 
+## Whether the keys are someone else's now: the menu is open or a box is being typed in.
+func keys_taken() -> bool:
+	return (rig != null and rig.menu != null and rig.menu.is_open()) or get_viewport().gui_get_focus_owner() is LineEdit
+
+
 func _walk(delta: float) -> void:
 	var input := Vector2.ZERO
+	if keys_taken():
+		return
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		input.y += 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
@@ -398,6 +405,18 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 
 # --- Interacting -------------------------------------------------------------
 
+## Which way he is looking, for what E reaches: in his own view the camera's
+## way (he can turn his head without a step), otherwise the way he last walked.
+func facing() -> float:
+	if rig != null and rig.mode == "first":
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var f := -cam.global_basis.z
+			if Vector2(f.x, f.z).length() > 0.05:
+				return atan2(f.x, f.z)
+	return heading
+
+
 ## The nearest thing E would use: {"obj": Object, "prompt": String} or {}.
 func target() -> Dictionary:
 	if busy == "view":
@@ -428,7 +447,7 @@ func target() -> Dictionary:
 			return {"obj": heli, "prompt": "Space: take off     E: get out"}
 		return {"obj": heli, "prompt": "W / S: forward, back     A / D: turn     Space: climb     C: descend     G: gun     Land and press E to get out"}
 	if busy == "inside" and inside != null:
-		return inside.target(position, heading)
+		return inside.target(position, facing())
 	if busy == "deck" and deck != null:
 		return _deck_target()
 	if busy != "":
@@ -437,7 +456,8 @@ func target() -> Dictionary:
 		return {"obj": Game.plot, "prompt": "E: pick up the tooth"}
 	if Game.plot != null and Game.plot.near_stranger(position):
 		return {"obj": Game.plot.stranger(), "prompt": "E: talk to the stranger"}
-	var fwd := Vector3(sin(heading), 0, cos(heading))
+	var f := facing()
+	var fwd := Vector3(sin(f), 0, cos(f))
 	var best: Object = null
 	var best_d := REACH
 	for v in Game.visitors:
@@ -567,7 +587,7 @@ func interact() -> void:
 			return
 	if t.is_empty():
 		return
-	var obj: Object = t["obj"]
+	var obj: Object = Game.live(t["obj"])
 	if Game.plot != null and obj == Game.plot.stranger():
 		start_talk(obj as Node3D, Plot.STRANGER, Game.plot.stranger_name())
 		return
@@ -880,6 +900,8 @@ func _on_floor() -> void:
 ## the keys point by the view; the view turns with the bends.
 func _walk_way(delta: float) -> void:
 	var input := Vector2.ZERO
+	if keys_taken():
+		return
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		input.y += 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
@@ -989,7 +1011,8 @@ func _deck_target() -> Dictionary:
 	if _way != null:
 		var where := "tunnel" if deck.kind == "dome" else "stairs"
 		return {"obj": null, "prompt": "W / S: along the %s" % where}
-	var fwd := Vector3(sin(heading), 0, cos(heading))
+	var f := facing()
+	var fwd := Vector3(sin(f), 0, cos(f))
 	var best: Visitor = null
 	var best_d := 1.6
 	for v in Game.visitors:

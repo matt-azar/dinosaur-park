@@ -467,13 +467,17 @@ func opens_ground(c: Vector2i) -> bool:
 
 ## The Viewing Dome a Dome Entrance leads to: the one it was built for
 ## (`dome_at`, saved) while that stands, else the nearest within 30 tiles.
+## Measured across the ground in tiles, as the tool measures it when building
+## (on a hillside the straight line is longer and was refused).
 func linked_dome() -> Building:
 	var best: Building = null
-	var best_d := (30.0 * Game.CELL) ** 2
+	var reach := float(BuildTool.DOME_REACH) ** 2
+	var best_d := reach
+	var mine := Vector2(origin) + Vector2(size) * 0.5
 	for b in Game.buildings:
 		if b.data.get("kind", "") == "dome":
-			var d := center().distance_squared_to(b.center())
-			if b.origin == dome_at and d < (30.0 * Game.CELL) ** 2:
+			var d := mine.distance_squared_to(Vector2(b.origin) + Vector2(b.size) * 0.5)
+			if b.origin == dome_at and d < reach:
 				return b
 			if d < best_d:
 				best_d = d

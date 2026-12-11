@@ -107,14 +107,22 @@ run_one() {
 	[ -n "$pass" ] || pass="${name^^} PASS"
 	log="$OUT/$name.log"
 	start=$(date +%s)
+	# Each test has a user data folder of its own (saves, settings,
+	# achievements), so no test can touch the player's or another test's.
+	local home
+	home=$(mktemp -d "${TMPDIR:-/tmp}/dinopark-user.XXXXXX")
 	if [[ $flags == SCENE* ]]; then
-		timeout "$LIMIT" "$GODOT" --headless --path . ${flags#SCENE } >"$log" 2>&1
+		XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
+			timeout "$LIMIT" "$GODOT" --headless --path . ${flags#SCENE } >"$log" 2>&1
 	else
-		timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps 60 -- $flags >"$log" 2>&1
+		XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
+			timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps 60 -- $flags >"$log" 2>&1
 	fi
 	status=$?
+	rm -rf "$home"
 	local verdict=PASS why=""
 	if [ $status -eq 124 ]; then verdict=FAIL; why="did not end in ${LIMIT}s"
+	elif [ $status -ne 0 ]; then verdict=FAIL; why="exit status $status"
 	elif ! grep -q "$pass" "$log"; then verdict=FAIL; why="no \"$pass\""
 	elif grep -q "FAIL" "$log"; then verdict=FAIL; why=$(grep -m1 "FAIL" "$log" | cut -c1-90)
 	elif grep -q "SCRIPT ERROR" "$log"; then verdict=FAIL; why=$(grep -m1 -A1 "SCRIPT ERROR" "$log" | tr '\n' ' ' | cut -c1-90)
@@ -127,5 +135,9 @@ export GODOT LIMIT OUT
 RESULT=$(echo "$TESTS" | grep -v '^\s*$' | grep -E "$ONLY" | xargs -d '\n' -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {} | tee /dev/stderr)
 FAILED=$(echo "$RESULT" | grep -c '^FAIL')
 TOTAL=$(echo "$RESULT" | grep -c .)
+if [ "$TOTAL" -eq 0 ]; then
+	echo "No test matches \"$ONLY\"."
+	exit 1
+fi
 echo "$((TOTAL - FAILED)) of $TOTAL passed. Logs: $OUT"
 exit "$FAILED"

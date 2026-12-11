@@ -337,8 +337,11 @@ func step(dt: float) -> void:
 		return
 	_think -= dt
 	if _think <= 0.0:
-		_think += 0.5
-		_decide(0.5)
+		# All the time since the last decision: far from the camera a step can
+		# be longer than half a second, and age and needs must not fall behind.
+		var t := minf(0.5 - _think, 5.0)
+		_think = 0.5
+		_decide(t)
 	_contact(dt)
 	if speed < 0.01 and _goal == Vector3.INF and state != "flee":
 		return
@@ -719,7 +722,7 @@ func _by_water(c: Vector2i) -> bool:
 	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var q := c + d
 		if map.in_bounds(q) and map.water[map.idx_v(q)] != 0 and map.bridge[map.idx_v(q)] == 0 \
-				and not (Game.reserve and map.sea[map.idx_v(q)] == 1):
+				and map.fence_between(c, q) <= 0.0 and not (Game.reserve and map.sea[map.idx_v(q)] == 1):
 			return true
 	return false
 

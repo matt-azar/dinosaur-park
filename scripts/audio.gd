@@ -449,6 +449,10 @@ func _tick(delta: float) -> void:
 		_dino_last.clear()
 		_step_dinos.clear()
 		_manager_said.clear()
+		# Nothing queued for the last park is said in this one.
+		_manager_queue.clear()
+		for q in _speech_queue:
+			q.clear()
 	_place_listener(cam)
 	_watch_money()
 	_scan_t -= delta
@@ -910,6 +914,8 @@ func say(who: Node3D, voice: String, ids: Array[String], pitch := 1.0, volume_db
 	if clips.is_empty():
 		return false
 	var mouth := who.global_position + Vector3(0, 1.5, 0)
+	if who is Visitor and (who as Visitor)._drawn:
+		mouth = (who as Visitor).draw_pos + Vector3(0, 1.5, 0)   # where he is seen (a deck, a dome)
 	if mouth.distance_to(_listener.global_position) > SPEECH_REACH:
 		stats["culled"] += 1
 		return false
@@ -1026,6 +1032,8 @@ func _speech_tick(delta: float) -> void:
 	# The manager: one headline after another, and never a third voice.
 	if _manager.playing:
 		_manager_next = _now + MANAGER_GAP
+	elif not _manager_queue.is_empty() and not Settings.manager_voice:
+		_manager_queue.clear()   # turned off since it was queued
 	elif not _manager_queue.is_empty() and _now >= _manager_next:
 		if _speech[0].playing and _speech[1].playing:
 			_speech[1].stop()

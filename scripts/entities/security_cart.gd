@@ -81,7 +81,7 @@ func _work(dt: float) -> void:
 	if not case.is_empty() and (sec == null or not sec.scenes.has(case) or (case["by"] != self)):
 		_finish()
 	if not case.is_empty():
-		var b: Building = case["building"]
+		var b: Building = Game.live(case["building"])
 		if bool(case["reached"]):
 			status = "Calming a guest in the %s" % b.display_name()
 			_route.clear()

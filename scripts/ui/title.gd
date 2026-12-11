@@ -276,8 +276,8 @@ func _build_ui() -> void:
 		about.add_theme_font_size_override("font_size", 14)
 		about.add_theme_color_override("font_color", DIM)
 		_buttons.add_child(about)
-	var load_button := _entry("Load park", func() -> void: _menu.open(0))
-	load_button.disabled = _continue.is_empty()
+	# Always open: the list is also where a save file is imported.
+	_entry("Load park", func() -> void: _menu.open(0))
 	_entry("Exercises", func() -> void: _menu.open(1))
 	_entry("Settings", func() -> void: _menu.open(2))
 	if not OS.has_feature("web"):  # a browser tab cannot be quit from inside
@@ -365,7 +365,12 @@ func _toggle_new() -> void:
 
 
 func _on_continue() -> void:
-	Game.pending_load = _continue["data"]
+	# The newest save as it is now: the one shown may have been deleted, or
+	# another imported, since the menu was made.
+	var now := SaveSystem.latest()
+	if now.is_empty():
+		return
+	Game.pending_load = now["data"]
 	start(get_tree())
 
 
