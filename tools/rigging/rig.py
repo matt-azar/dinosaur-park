@@ -37,6 +37,9 @@ FILES = {
     # Generated with fal and reduced by fit.py (2026-12-10).
     "crocodilian": "Deinosuchus",
     "ankylosaur": "Ankylosaurus",
+    # 2026-12-11. The pterosaur walks on its folded wings: its "front legs".
+    "thescelosaur": "Thescelosaurus",
+    "pterosaur": "Quetzalcoatlus",
 }
 
 
@@ -185,6 +188,25 @@ SPINES = {
         (0.90, 0.52),
         (1, 0.50),
     ],
+    "thescelosaur": [
+        (0.41, 0.64),
+        (0.57, 0.63),
+        (0.74, 0.64),
+        (0.83, 0.71),
+        (0.87, 0.91),
+        (0.905, 0.88),
+        (1, 0.89),
+    ],
+    # No tail to speak of: the tail bones lie in the rump and the folded wing tips.
+    "pterosaur": [
+        (0.12, 0.40),
+        (0.18, 0.39),
+        (0.46, 0.47),
+        (0.53, 0.69),
+        (0.62, 0.955),
+        (0.69, 0.83),
+        (0.99, 0.68),
+    ],
 }
 # Foot centers for the negative and positive X sides respectively. Each tuple
 # gives lateral and longitudinal fractions, separately for legs in different poses.
@@ -199,6 +221,8 @@ FEET = {
     "spinosaur": [(0.27, 0.51), (0.73, 0.58)],
     "crocodilian": [(0.14, 0.565), (0.86, 0.565), (0.14, 0.775), (0.86, 0.775)],
     "ankylosaur": [(0.22, 0.515), (0.78, 0.515), (0.23, 0.775), (0.77, 0.775)],
+    "thescelosaur": [(0.30, 0.58), (0.70, 0.58)],
+    "pterosaur": [(0.27, 0.18), (0.73, 0.18), (0.09, 0.59), (0.92, 0.59)],
 }
 
 

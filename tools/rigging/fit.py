@@ -20,18 +20,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "environment"))
 from rig import read_mesh
 from simplify import simplify
 
-# name -> (rig.FILES name, length nose to tail in meters)
+# name -> (rig.FILES name, length nose to tail in meters[, the way the source faces])
 SPECS = {
     "deinosuchus": ("Deinosuchus", 12.0),   # Matt, 2026-12-10: 40 feet
     "ankylosaurus": ("Ankylosaurus", 7.5),
+    # 2026-12-11 (ours): a small runner, and the giant pterosaur, about 5 m tall at the head.
+    "thescelosaurus": ("Thescelosaurus", 4.0, "-x"),   # came out facing -X
+    "quetzalcoatlus": ("Quetzalcoatlus", 5.2),
 }
 TRIANGLES = 40000
 
 
 def fit(stage, out, name):
-    species, length = SPECS[name]
+    species, length = SPECS[name][:2]
+    facing = SPECS[name][2] if len(SPECS[name]) > 2 else "+z"
     path = stage / (name + ".glb")
     doc, v, normals, uv, indices, images = read_mesh(path)
+    if facing == "-x":  # a quarter turn about Y so the head points to +Z
+        v, normals = v[:, [2, 1, 0]] * np.array([1, 1, -1]), normals[:, [2, 1, 0]] * np.array([1, 1, -1])
     tri = simplify(v, normals, uv, indices, TRIANGLES)
     used, inverse = np.unique(tri, return_inverse=True)
     tri = inverse.reshape(-1, 3)

@@ -5421,6 +5421,54 @@
     "girl"
    ]
   },
+  "saw_quetzalcoatlus": {
+   "group": "guest",
+   "text": "Loved seeing the Quetzalcoatlus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_quetzalcoatlus_v2": {
+   "group": "guest",
+   "text": "The Quetzalcoatlus flew right over our heads!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_quetzalcoatlus_v3": {
+   "group": "guest",
+   "text": "That Quetzalcoatlus is as tall as a giraffe!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
   "saw_spinosaurus": {
    "group": "guest",
    "text": "Loved seeing the Spinosaurus!",
@@ -5552,6 +5600,54 @@
   "saw_swim_v3": {
    "group": "guest",
    "text": "I had no idea a dinosaur could swim like that!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_thescelosaurus": {
+   "group": "guest",
+   "text": "Loved seeing the Thescelosaurus!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_thescelosaurus_v2": {
+   "group": "guest",
+   "text": "Those Thescelosaurus are so quick!",
+   "voices": [
+    "m1",
+    "m2",
+    "m3",
+    "f1",
+    "f2",
+    "f3",
+    "old_m",
+    "old_f",
+    "boy",
+    "girl"
+   ]
+  },
+  "saw_thescelosaurus_v3": {
+   "group": "guest",
+   "text": "A whole herd of Thescelosaurus ran right past us!",
    "voices": [
     "m1",
     "m2",

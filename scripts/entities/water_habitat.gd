@@ -139,7 +139,10 @@ func start(d: Dinosaur) -> bool:
 	mode = "swim"
 	var keys := parent.keys()
 	var target: Vector2i = keys.pick_random()
-	if Game.reserve:
+	if d.wants_fish() and Game.fishery != null:
+		# Going for fish: to the water with the most of them (Fishery).
+		target = Game.fishery.best_of(keys, d.cell())
+	elif Game.reserve:
 		# The whole island's lakes are its water: it takes one that is near.
 		var here := d.cell()
 		for k in 10:
@@ -327,17 +330,8 @@ func step(d: Dinosaur, dt: float) -> void:
 		if path.is_empty():
 			d._timer = 2.0
 	if d.state == Dinosaur.State.FISH:
-		d._timer -= dt
-		if d._timer <= 0.0:
-			d.thirst = maxf(0.0, d.thirst - 0.4)
-			d.ate_fish(d.food_per_day() * CATCH)
-			if Game.fx != null:
-				Game.fx.splash(Vector3(d.position.x, Game.WATER_LEVEL, d.position.z), d.size())
-			# Fishes on until it is fed or has had its share of fish (the rest is goat).
-			if d.hunger > 0.25 and d.fish_due():
-				d._timer = 2.2
-			else:
-				d.state = Dinosaur.State.RETURN_BANK
+		if not fish_tick(d, dt, c):
+			d.state = Dinosaur.State.RETURN_BANK
 		return
 	if path.is_empty():
 		if d.state == Dinosaur.State.SWIM and map.is_water(c):
@@ -379,6 +373,38 @@ func step(d: Dinosaur, dt: float) -> void:
 		path.pop_front()
 		if d.state == Dinosaur.State.RETURN_BANK and path.is_empty():
 			finish(d)
+
+
+## One moment of fishing, in the water or from the bank, at the water cell
+## `at`: every couple of seconds a try at the fish there (`Fishery.catch_at`).
+## False once it is done: fed, its share of fish had, or the fish here too few
+## (MISSES tries in a row come to nothing, and then it leaves fish alone for
+## `Dinosaur.FISH_POOR` game-seconds and eats meat, or comes back to the
+## fullest water it knows).
+func fish_tick(d: Dinosaur, dt: float, at: Vector2i) -> bool:
+	d._timer -= dt
+	if d._timer > 0.0:
+		return true
+	d._timer = 2.2
+	d.thirst = maxf(0.0, d.thirst - (0.4 if swims else 0.15))
+	var got := Game.fishery.catch_at(at, d.food_per_day() * CATCH) if Game.fishery != null else d.food_per_day() * CATCH
+	if got > 0.0:
+		d.ate_fish(got)
+		d._fish_misses = 0
+		d._fish_flash = 1.2
+		if Game.fx != null:
+			var p := Game.map.cell_center(at)
+			Game.fx.splash(Vector3(p.x, Game.WATER_LEVEL, p.z), d.size() * (1.0 if swims else 0.6))
+	else:
+		d._fish_misses += 1
+		if d._fish_misses >= MISSES:
+			d._fish_misses = 0
+			d.fish_poor = Dinosaur.FISH_POOR
+			return false
+	# Fishes on until it is fed or has had its share of fish (the rest is meat).
+	return d.hunger > 0.25 and d.fish_due()
+
+const MISSES := 4
 
 
 func _find_exit(start_cell: Vector2i, main_only := false) -> void:

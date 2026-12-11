@@ -131,6 +131,8 @@ extends Node3D
 ##   --nightlight=N      the night brightness setting 0..3 for this run (Settings.night_light)
 ##   --stockrun=DAYS[,GOATS,PIGS]  with --demo: a wild herd left alone that long; a STOCKRUN line a day, then quits
 ##   --goats[=poses|vultures]    with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
+##   --flylook[=fished]  with --demo: fish in the predators' pond and a Quetzalcoatlus gliding over it, to look at
+##   --fishtest          with --demo: fish stocks and the Quetzalcoatlus fishing and flying (part of --dinotest)
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
 ##   --behaviortest      with --demo: stalking, herd defense, rank at a kill, sparring, play, baths, basking, guests, frights (prints BEHAVIORTEST PASS)
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
@@ -2022,6 +2024,8 @@ func _ready() -> void:
 	add_child(Game.security)
 	Game.livestock = Livestock.new()
 	add_child(Game.livestock)
+	Game.fishery = Fishery.new()
+	add_child(Game.fishery)
 	Game.wildlife = Wildlife.new()
 	add_child(Game.wildlife)
 	Game.titan = Titan.new()
@@ -2374,6 +2378,10 @@ func _ready() -> void:
 		add_child(HerdTest.new())
 	if _args.has("dinotest"):
 		add_child(DinoRoutineTest.new())
+	if _args.has("fishtest"):
+		var ft := DinoRoutineTest.new()
+		ft.only_fish = true
+		add_child(ft)
 	if _args.has("behaviortest"):
 		add_child(BehaviorTest.new())
 	if _args.has("containtest"):
@@ -2506,6 +2514,7 @@ func _restore(save: Dictionary) -> void:
 	Game.staff.from_dict(save.get("staff", {}))
 	Game.security.from_dict(save.get("security", {}))
 	Game.livestock.from_dict(save.get("livestock", {}))
+	Game.fishery.from_dict(save.get("fishery", {}))
 	Game.wildlife.from_dict(save.get("wildlife", {}))
 	Game.plot.from_dict(save.get("plot", {}))
 	Game.manager.from_dict(save.get("manager", {}))
@@ -2715,6 +2724,19 @@ func _process(delta: float) -> void:
 				if d.water_habitat.start(d) and not _args.has("wade_said"):
 					_args["wade_said"] = true
 					print("WADE %s makes for the water at cell %s" % [d.display_name, d.water_habitat.bank])
+	if _args.has("flylook") and _frame == 3:
+		# To look at: fish in the predators' pond (made bigger) and a Quetzalcoatlus
+		# gliding over it. `--flylook=fished`: the pond fished half out first.
+		var fx := Game.map_cells / 2
+		Game.terrain.apply_brush(Vector2(fx + 10, 25), 6.0, "flatten", 1.0, -2.8)
+		if String(_args["flylook"]) == "fished":
+			for i in 600:
+				Game.fishery.catch_at(Vector2i(fx + 8 + i % 5, 23 + (i / 5) % 5), 4.0)
+		var q := BuildTool.spawn_dino("quetzalcoatlus", Vector2i(fx + 18, 34))
+		var path: Array[Vector3] = [map.cell_center(Vector2i(fx - 4, 16))]
+		q.flight.start(q, path)
+		q.flight.step(q, q.flight._span * 0.3, 0.0)
+		print("FLYLOOK pond at cell (%d, 25), the Quetzalcoatlus over (%d, %d)" % [fx + 10, q.cell().x, q.cell().y])
 	if _args.has("lurk") and _frame == 3:
 		# To look at: a Deinosuchus lying in wait in the predators' pond (made bigger for it).
 		# `--lurk=goat`: a goat comes to the bank once it floats, for the lunge.

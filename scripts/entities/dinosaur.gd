@@ -64,6 +64,17 @@ var _food_kind := ""               # "feeder", "carcass", "goat" or "browse"
 ## Swimmers: kilograms of fish eaten less kilograms of goat, kept within a day's food
 ## either way. At or below zero it fishes for its next meal, above it hunts (half and half).
 var fish_balance := 0.0
+## Game-seconds it leaves fish alone after the water it fished came up empty
+## (`WaterHabitat.fish_tick`): it eats meat meanwhile. Not saved.
+var fish_poor := 0.0
+const FISH_POOR := 90.0
+var _fish_misses := 0
+var _fish_flash := 0.0             # game-seconds the last catch still shows in its jaws
+var _fish_cell := ParkMap.NO_CELL  # the water a shore fisher is fishing
+var flight: Flight                 # flyers only (species data "flies")
+var _fly_check := false            # a new route to look at for flying
+## What a flyer takes to the air for (Flight).
+const FLY_STATES := [State.WANDER, State.TO_FOOD, State.TO_WATER, State.TO_REST, State.PATROL]
 var _target_edge := ParkMap.NO_EDGE
 var _timer := 0.0
 var _think := 0.0
@@ -140,6 +151,8 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	routine = DinoRoutine.new(self)
 	water_habitat = WaterHabitat.new()
 	water_habitat.swims = bool(data.get("aquatic", false))
+	if data.get("flies", false):
+		flight = Flight.new()
 	display_name = "%s #%d" % [data["name"], num]
 	variant = num % DinoModel.VARIANTS
 	genome = genome_value
@@ -335,6 +348,8 @@ func eat_kg(kg: float) -> void:
 ## only when fish, not goat, is due (see `fish_balance`); a starving one
 ## takes whichever it can get.
 func wants_fish() -> bool:
+	if fish_poor > 0.0:
+		return false
 	return hunger > 0.75 or (hunger > 0.5 and fish_balance <= 0.0)
 
 
@@ -496,6 +511,8 @@ func cell() -> Vector2i:
 
 
 func exhibit_region() -> int:
+	if flight != null and flight.active:
+		return Game.map.region_of(flight.home)
 	if _in_water():
 		return Game.map.region_of(water_habitat.bank)
 	return Game.map.region_of(cell())
@@ -510,6 +527,18 @@ func _in_water() -> bool:
 ## Swimmers: only species with `"aquatic"`.
 func swims() -> bool:
 	return water_habitat.swims
+
+
+## Fishers: the swimmers, and the Quetzalcoatlus, which fishes from the bank
+## (species data `"fisher"`). Half their food is fish (`fish_balance`) while
+## the water has any (`Fishery`).
+func fishes() -> bool:
+	return water_habitat.swims or data.get("fisher", false)
+
+
+## Flyers (species data `"flies"`: the Quetzalcoatlus) past half grown.
+func flies() -> bool:
+	return flight != null and growth >= 0.5
 
 
 ## Whether its head comes up to the crowns of the giant trees (ParkMap
@@ -644,6 +673,8 @@ func _process(delta: float) -> void:
 		dt = _sim_owed
 		_sim_owed = 0.0
 	var adt := _pose_dt(dt)
+	if flight != null and flight.active and (dead or carried or state in [State.SLEEP, State.DOZE, State.HUNT, State.FLEE, State.FIGHT, State.DEFEND]):
+		flight.land(self)   # darted, shot, carried off or called away: down at once
 	if dead:
 		# In a reserve a carcass with animals about keeps (Matt, 2026-12-11:
 		# large dead dinosaurs should not vanish while there are animals near
@@ -677,6 +708,29 @@ func _process(delta: float) -> void:
 		position.y = _surface_height()
 		return
 	water_habitat.cooldown = maxf(0.0, water_habitat.cooldown - dt)
+	fish_poor = maxf(0.0, fish_poor - dt)
+	_fish_flash = maxf(0.0, _fish_flash - dt)
+	if flight != null and flight.active:
+		flight.step(self, dt, adt)
+		return
+	if _fly_check:
+		# A long walk on an errand is flown instead (Flight). Never a chase or a fight.
+		_fly_check = false
+		if state in FLY_STATES and not _in_water() and Flight.worth(self, _route):
+			flight.start(self, _route)
+			_route.clear()
+			_speed = 0.0
+			return
+	if state == State.FISH and not swims():
+		# A shore fisher: it stands on the bank, head down to the water.
+		if _fish_cell == ParkMap.NO_CELL or not water_habitat.fish_tick(self, dt, _fish_cell):
+			state = State.IDLE
+			_fish_cell = ParkMap.NO_CELL
+		position.y = _surface_height()
+		if adt > 0.0:
+			model.animate(adt, 0.0, true, 0.0, false)
+			model.fishing_pose(_fish_flash - 0.1 if _fish_flash > 0.1 else -1.0)
+		return
 	if _in_water() and state not in [State.SWIM, State.FISH, State.RETURN_BANK, State.WADE, State.AMBUSH]:
 		# Woke up or was set down in the water: make for the bank.
 		state = State.RETURN_BANK
@@ -693,7 +747,7 @@ func _process(delta: float) -> void:
 			if adt > 0.0:
 				model.animate(adt, 0.0 if wet else walk_f, state == State.FISH, 0.0, false,
 					DinoModel.Attention.SWIM if wet else DinoModel.Attention.NEUTRAL)
-				model.fishing_pose(_timer if state == State.FISH else -1.0)
+				model.fishing_pose(_fish_flash - 0.1 if state == State.FISH and _fish_flash > 0.1 else -1.0)
 		else:
 			# Wading: it walks on the bed, and now and then lowers its head to drink.
 			if adt > 0.0:
@@ -1189,11 +1243,12 @@ func _go_eat(prefer_browse := false) -> bool:
 		return false
 	if Game.reserve:
 		return _wild_eat(my_r)
-	# A swimmer takes half its food from the water: fish when fish is due.
-	if swims() and fish_balance <= 0.0:
-		if water_habitat.start(self):
+	# A fisher takes half its food from the water: fish when fish is due,
+	# unless the water has lately come up empty (`fish_poor`).
+	if fishes() and fish_balance <= 0.0 and fish_poor <= 0.0:
+		if _go_fish():
 			return true
-		if hunger < 0.75:
+		if hunger < 0.75 and swims():
 			return false
 	if is_carnivore():
 		var carc := _find_carcass(my_r)
@@ -1241,8 +1296,8 @@ func _go_eat(prefer_browse := false) -> bool:
 		state = State.TO_FOOD
 		return true
 	if is_carnivore():
-		# Nothing else on land: a starving swimmer fishes whatever the balance.
-		if swims() and hunger > 0.75 and water_habitat.start(self):
+		# Nothing else on land: a starving fisher fishes whatever the balance.
+		if fishes() and hunger > 0.75 and fish_poor <= 0.0 and _go_fish():
 			return true
 		# With a Livestock Feeder it waits for the next goat before turning on
 		# the animals it lives with, until it is nearly starving.
@@ -1260,12 +1315,12 @@ func _go_eat(prefer_browse := false) -> bool:
 ## A reserve: hunters take a carcass or a kill within their senses, the rest
 ## graze where they stand or walk to better grass (or to a tree, for browsers).
 func _wild_eat(r: int) -> bool:
-	if swims() and fish_balance <= 0.0:
-		if water_habitat.start(self):
+	if fishes() and fish_balance <= 0.0 and fish_poor <= 0.0:
+		if _go_fish():
 			return true
 		# Fish is due and there is water for it: it waits for that until it is
 		# hungrier. With no water to fish in it takes meat like any hunter.
-		if hunger < 0.6 and water_habitat.has_pool(self):
+		if hunger < 0.6 and swims() and water_habitat.has_pool(self):
 			return false
 	if is_carnivore():
 		var sense := Wildlife.SENSE * (DESPERATE_SENSE if desperate() else 1.0)
@@ -1295,7 +1350,7 @@ func _wild_eat(r: int) -> bool:
 			if easy != null:
 				_start_hunt(easy)
 				return true
-		if swims() and hunger > 0.75 and water_habitat.start(self):
+		if fishes() and hunger > 0.75 and fish_poor <= 0.0 and _go_fish():
 			return true
 		# Nothing in reach of its senses: it goes looking, toward the nearest herd.
 		if hunger > Wildlife.PROWL_FROM and growth > 0.3:
@@ -2431,7 +2486,7 @@ func _act(dt: float) -> void:
 	var map := Game.map
 	match state:
 		State.TO_FOOD:
-			if _food_kind not in ["browse", "graze", "eggs"] and (_target == null or not is_instance_valid(_target)):
+			if _food_kind not in ["browse", "graze", "eggs", "fish"] and (_target == null or not is_instance_valid(_target)):
 				state = State.IDLE
 				return
 			if _route.is_empty():
@@ -2449,6 +2504,16 @@ func _act(dt: float) -> void:
 					return
 				if _food_kind == "browse" and not _can_browse():
 					state = State.IDLE
+					return
+				if _food_kind == "fish":
+					_fish_cell = _fishing_edge()
+					if _fish_cell == ParkMap.NO_CELL:
+						state = State.IDLE
+						return
+					_face(map.cell_center(_fish_cell))
+					state = State.FISH
+					_timer = 2.2
+					_fish_misses = 0
 					return
 				if _food_kind in ["carcass", "goat"] and _flat_dist(_target.position) > (6.0 if _food_kind == "carcass" else 2.0 + 3.4 * size()):
 					if not _route_to(_target.cell()):
@@ -2474,7 +2539,7 @@ func _act(dt: float) -> void:
 						bite *= 8.0 / MEAL_TIME
 					_target.carcass -= bite
 					hunger -= bite * 1.2
-					if swims():
+					if fishes():
 						fish_balance = maxf(fish_balance - bite * 1.2 * stomach(), -food_per_day())
 				"goat":
 					if _target == null or not is_instance_valid(_target) or not (_target is Stock) or _target.meat <= 0.0:
@@ -2487,7 +2552,7 @@ func _act(dt: float) -> void:
 					var kg := minf(minf(stomach() * dt / (MEAL_TIME if _feeds_at_kill() else 10.0), goat.meat), hunger * stomach())
 					goat.meat -= kg
 					eat_kg(kg)
-					if swims():
+					if fishes():
 						fish_balance = maxf(fish_balance - kg, -food_per_day())
 				"feeder":
 					if not is_instance_valid(_target) or _target.is_queued_for_deletion():
@@ -2709,6 +2774,63 @@ func _can_browse() -> bool:
 
 
 ## Face the water at the actual shoreline, including after terrain or fence edits.
+## To the fish: a swimmer swims out to the fullest water of its pool, a shore
+## fisher walks (or flies) to the bank beside the fullest water in reach.
+func _go_fish() -> bool:
+	if swims():
+		return water_habitat.start(self)
+	if growth < 0.3 or Game.fishery == null:
+		return false
+	var map := Game.map
+	var r := map.region_of(cell())
+	if r < 0:
+		return false
+	var shore := map.drink_shore(r)   # in a reserve, fresh water only, like the swimmers
+	if shore.is_empty():
+		return false
+	var here := cell()
+	var reach := 320 if flies() else 90   # cells: a flyer goes much further for its fish
+	var best := ParkMap.NO_CELL
+	var best_s := 0.15                    # less than this much fish is not worth the trip
+	for k in mini(48, shore.size()):
+		var c := map.cell_of(shore[randi() % shore.size()] if shore.size() > 48 else shore[k])
+		var far := sqrt(float(c.distance_squared_to(here)))
+		if far > reach:
+			continue
+		var water := _water_beside(c)
+		if water == ParkMap.NO_CELL:
+			continue
+		var s := Game.fishery.density(water) - far / (reach * 3.0)
+		if s > best_s:
+			best_s = s
+			best = c
+	if best == ParkMap.NO_CELL or not _route_to(best):
+		return false
+	_target = null
+	_food_kind = "fish"
+	state = State.TO_FOOD
+	return true
+
+
+func _water_beside(c: Vector2i) -> Vector2i:
+	var map := Game.map
+	var best := ParkMap.NO_CELL
+	var best_d := -1.0
+	for dir in ParkMap.DIRS4:
+		var w := c + dir
+		if map.is_water(w) and not map.is_bridge(w) and map.fence_between(c, w) <= 0.0:
+			var dens := Game.fishery.density(w) if Game.fishery != null else 1.0
+			if dens > best_d:
+				best_d = dens
+				best = w
+	return best
+
+
+## The water a shore fisher on the bank fishes: the fullest beside it.
+func _fishing_edge() -> Vector2i:
+	return _water_beside(cell())
+
+
 func _drinking_edge() -> Vector2i:
 	var here := cell()
 	for dir in ParkMap.DIRS4:
@@ -2838,6 +2960,7 @@ func _route_to(c: Vector2i) -> bool:
 		_route.pop_front()
 	_route_version = map.graph_version
 	_goal_cell = c
+	_fly_check = flight != null
 	return true
 
 

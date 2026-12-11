@@ -1564,11 +1564,13 @@ func _update_info() -> void:
 			_text(body, "- " + note, WARN)
 		_exhibit_card(body, Exhibit.of_dino(d), true)
 		var eats := "%d kg of plants" % roundi(d.food_per_day())
-		if d.swims():
+		if d.fishes():
 			eats = "%d kg: half fish it catches, half goats and pigs" % roundi(d.food_per_day())
 		elif d.is_carnivore():
 			eats = "%d kg of meat (a goat is %d kg, a pig %d)" % [roundi(d.food_per_day()), roundi(float(Stock.KINDS["goat"]["meat"])), roundi(float(Stock.KINDS["pig"]["meat"]))]
 		_text(body, "Eats about %s a day." % eats, DIM)
+		if d.fishes() and Game.fishery != null:
+			_text(body, Game.fishery.near_text(d.cell(), 40), WARN if d.fish_poor > 0.0 else DIM)
 		var stage := "Adult" if d.growth >= 1.0 else "Juvenile (%d%% grown)" % int(d.growth * 100.0)
 		_text(body, "%s, age %s. Natural lifespan about %d years." % [stage, age_text(d.age), roundi(d.lifespan() / Game.DAYS_PER_YEAR)], DIM)
 		_text(body, "Weighs %s. %s" % [Dinosaur.weight_text(d.weight_kg()), d.traits_text()], DIM)
@@ -1662,11 +1664,13 @@ func _fill_wild_dino(body: VBoxContainer, d: Dinosaur) -> void:
 		elif d.wins > 0:
 			_text(body, "Has won %d fight%s." % [d.wins, "" if d.wins == 1 else "s"], DIM)
 	var eats := "%d kg of plants" % roundi(d.food_per_day())
-	if d.swims():
+	if d.fishes():
 		eats = "%d kg of fish and meat" % roundi(d.food_per_day())
 	elif d.is_carnivore():
 		eats = "%d kg of meat" % roundi(d.food_per_day())
 	_text(body, "Eats about %s a day." % eats, DIM)
+	if d.fishes() and Game.fishery != null:
+		_text(body, Game.fishery.near_text(d.cell(), 60), WARN if d.fish_poor > 0.0 else DIM)
 	var row := HBoxContainer.new()
 	body.add_child(row)
 	_button(row, "Follow", func() -> void: Game.follow_requested.emit(d), "Keep the camera on this dinosaur.")

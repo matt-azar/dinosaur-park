@@ -39,7 +39,7 @@ BIRD = ("Single isolated 3D game asset reference render of {subject}. Seen from 
  "The bird is gliding: both wings fully spread out flat and level to the sides, perfectly symmetrical, wing tips with separated finger feathers, "
  "neck stretched forward, legs tucked against the body, tail fanned straight back. "
  "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, soft even overcast lighting.")
-BIRDS = {'vulture'}
+BIRDS = {'vulture', 'quetzalcoatlus_flight'}  # the pterosaur in flight (2026-12-11)
 # Dinosaurs for tools/rigging/rig.py (Deinosuchus, Ankylosaurus): the whole animal standing
 # square with its legs under it and its tail straight out, so the rig can find the joints
 # and swing the legs. The mesh is asked for with its normal and roughness pictures.
@@ -50,7 +50,11 @@ DINO = ("Single isolated 3D game asset reference render of {subject}. Three-quar
  "and from the body, feet flat, head level and looking straight ahead, mouth closed, tail held straight out behind and clear of the ground. "
  "Art style: a scientifically careful life reconstruction, stylized realism with hand-painted scaly hide like an early-2000s console game, "
  "chunky readable shapes, matte dry skin, soft even overcast lighting.")
-DINOS = {'deinosuchus', 'ankylosaurus'}
+DINOS = {'deinosuchus', 'ankylosaurus', 'thescelosaurus', 'quetzalcoatlus'}
+# Bipeds (Thescelosaurus, 2026-12-11): the DINO wording asks for four legs.
+BIPED = DINO.replace("all four legs clearly apart from each other and from the body, feet flat",
+ "both hind legs straight under the hips, clearly apart from each other, feet flat, small arms held clear of the body")
+BIPEDS = {'thescelosaurus'}
 # The giant trees (Matt, 2026-12-10: trees only the Brachiosaurus can reach): seen from the
 # side, the whole height in frame, a clean silhouette for foliage.py to slice into layers.
 TREE = ("Single isolated 3D game asset reference render of {subject}. Seen straight from the side with the camera at half the tree's height, "
@@ -97,7 +101,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (PROP if name in PROPS else TREE if name in TREES else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))

@@ -31,7 +31,9 @@ const STARTER := 30000
 ## (The aggressive limit was 195 until 2026-12-10: with Deinosuchus and Ankylosaurus
 ## in the chain there are two more species to pay for, and that strategy is short of
 ## money, not of study time. It measures 206.)
-const TARGET := {"one": Vector2(230.0, 290.0), "two": Vector2(200.0, 245.0), "aggressive": Vector2(165.0, 215.0)}
+## (Raised to 230 on 2026-12-11 for the same reason: Thescelosaurus and
+## Quetzalcoatlus joined the chain. It measures 219, one 260, two 232.)
+const TARGET := {"one": Vector2(230.0, 290.0), "two": Vector2(200.0, 245.0), "aggressive": Vector2(165.0, 230.0)}
 const LAB_LIMIT := {"one": 1, "two": 2, "aggressive": Research.STUDY_LABS_MAX}
 const STEP := 5.0
 const MAX_DAYS := 50

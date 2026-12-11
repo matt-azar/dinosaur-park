@@ -9,9 +9,16 @@ var failures: Array[String] = []
 var start_day := 0
 var midpoint_nap := false
 var replied := false
+var only_fish := false   # --fishtest: only _check_fish, at once
 
 
 func _process(_delta: float) -> void:
+	if only_fish:
+		_check_fish()
+		print("FISHTEST %s" % ("PASS" if failures.is_empty() else "FAIL"))
+		get_tree().quit(0 if failures.is_empty() else 1)
+		set_process(false)
+		return
 	if start_day == 0:
 		Game.day_time = 0.0
 		start_day = Game.day
@@ -43,6 +50,7 @@ func _process(_delta: float) -> void:
 	_check_track_bridge()
 	_check_owner_swims()
 	_check_ambush()
+	_check_fish()
 	print("DINOTEST %s (day's activities %s; %d temperaments; midday rest %s; answered calls %s)" % [
 		"PASS" if failures.is_empty() else "FAIL", observed.values(), traits.size(), midpoint_nap, replied])
 	get_tree().quit(0 if failures.is_empty() else 1)
@@ -260,6 +268,120 @@ func _check_ambush() -> void:
 	print("AMBUSHTEST lunged %s, goat dead %s, croc on land %s" % [lunged, goat.dead, map.is_walkable(croc.cell())])
 	goat.remove()
 	croc.remove()
+
+
+## Fish are a stock that fishing runs down and that grows back (Fishery), and
+## the Quetzalcoatlus fishes from the bank and flies long errands, landing
+## inside its own exhibit and never loose.
+func _check_fish() -> void:
+	var map := Game.map
+	var fishery := Game.fishery
+	var cx := Game.map_cells / 2
+	# The stock: a pond's patch runs down under fishing and comes back.
+	var q := BuildTool.spawn_dino("quetzalcoatlus", Vector2i(cx + 14, 30))
+	var home := map.region_of(q.cell())
+	_check(q.fishes() and not q.swims() and q.flies(), "the Quetzalcoatlus fishes from the bank and flies")
+	var shore: Array = []
+	for i: int in map.drink_shore(home):
+		shore.append(map.cell_of(i))
+	_check(not shore.is_empty(), "its exhibit has a bank")
+	if shore.is_empty():
+		q.remove()
+		return
+	var water := ParkMap.NO_CELL
+	for c: Vector2i in shore:
+		water = q._water_beside(c)
+		if water != ParkMap.NO_CELL:
+			break
+	_check(water != ParkMap.NO_CELL, "there is water beside the bank")
+	if water == ParkMap.NO_CELL:
+		q.remove()
+		return
+	var full := fishery.density(water)
+	var got := 0.0
+	for i in 400:
+		got += fishery.catch_at(water, 5.0)
+	var low := fishery.density(water)
+	_check(full > 0.95 and low < 0.3 and got > 0.0, "fishing runs a patch down (%.2f to %.2f, %.0f kg caught)" % [full, low, got])
+	_check(fishery.catch_at(water, 5.0) <= 0.0 or fishery.density(water) >= Fishery.SEED * 0.99, "a few are always left to breed")
+	fishery.clock += Game.DAY_LENGTH * 6.0
+	var back := fishery.density(water)
+	_check(back > low + 0.2, "and it grows back over days (%.2f after six)" % back)
+	var saved := fishery.to_dict()
+	fishery.clock += Game.DAY_LENGTH * 30.0
+	fishery.from_dict(saved)
+	_check(absf(fishery.density(water) - back) < 0.01, "the stock is saved")
+	fishery.clock += Game.DAY_LENGTH * 30.0
+	# Fishing from the bank.
+	q.hunger = 0.75
+	q.fish_balance = -5.0
+	q.fish_poor = 0.0
+	var before := q.hunger
+	var fished := false
+	_check(q._go_eat() and q._food_kind == "fish", "hungry for fish it makes for the bank (state %d, kind %s)" % [q.state, q._food_kind])
+	for i in 14400:
+		q._process(1.0 / 60.0)
+		fished = fished or q.state == Dinosaur.State.FISH
+		if fished and q.state != Dinosaur.State.FISH:
+			break
+	_check(fished and q.hunger < before, "it fishes from the bank and eats (hunger %.2f to %.2f)" % [before, q.hunger])
+	_check(map.is_walkable(q.cell()) and map.region_of(q.cell()) == home, "and stays on its own land")
+	# A fished-out pool sends it to the feeder instead.
+	var pool: Array = []
+	for c: Vector2i in shore:
+		var w := q._water_beside(c)
+		if w != ParkMap.NO_CELL:
+			pool.append(w)
+	for i in 2000:
+		fishery.catch_at(pool[i % pool.size()], 50.0)
+	_check(fishery.pool_stock(pool).x < 0.3, "the whole pond can be fished out (%.2f)" % fishery.pool_stock(pool).x)
+	# Flight: a long walk in its exhibit is flown, and it lands inside. The
+	# demo's exhibits are small, so where none is wide enough it flies over
+	# the open land in the north and must land in the region it left.
+	var far := ParkMap.NO_CELL
+	var at := q.cell()
+	var wide := false
+	for dz in range(-60, 61, 2):
+		for dx in range(-60, 61, 2):
+			var c := at + Vector2i(dx, dz)
+			if map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == home and c.distance_to(at) * Game.CELL >= Flight.FLY_FROM:
+				wide = true
+	if not wide:
+		var open := map.nearest_walkable(Vector2i(cx, map.n - 40), 20)
+		if open != ParkMap.NO_CELL:
+			q.place_at(open)
+			at = open
+			home = map.region_of(open)
+	for dz in range(-60, 61, 2):
+		for dx in range(-60, 61, 2):
+			var c := at + Vector2i(dx, dz)
+			if map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == home \
+					and (far == ParkMap.NO_CELL or c.distance_squared_to(at) > far.distance_squared_to(at)):
+				far = c
+	var fly_far := far != ParkMap.NO_CELL and far.distance_to(at) * Game.CELL >= Flight.FLY_FROM
+	if fly_far:
+		q.hunger = 0.1
+		q.thirst = 0.1
+		q.state = Dinosaur.State.WANDER
+		_check(q._route_to(far), "a route to the far end of its exhibit")
+		var flew := false
+		var high := 0.0
+		var loose := false
+		for i in 7200:
+			q._process(1.0 / 60.0)
+			if q.flight.active:
+				flew = true
+				high = maxf(high, q.position.y - map.road_y(q.position.x, q.position.z))
+				loose = loose or q.exhibit_region() != home
+			elif flew:
+				break
+		_check(flew and high > 10.0 and not q.flight.active, "it flies the long way (%.0f m up)" % high)
+		_check(not loose and map.region_of(q.cell()) == home, "it lands where it may and counts as where it took off until down")
+		print("FLIGHTTEST flew %s, %.0f m up, landed at %s" % [flew, high, q.cell()])
+	else:
+		print("FLIGHTTEST skipped: the exhibit is under %d m across" % int(Flight.FLY_FROM))
+	print("FISHTEST patch %.2f to %.2f, back to %.2f in six days, fished %s" % [full, low, back, fished])
+	q.remove()
 
 
 ## Livestock Feeders let goats and pigs out, only hungry carnivores hunt them,
