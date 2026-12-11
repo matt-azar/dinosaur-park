@@ -4237,6 +4237,8 @@ func _camp_look(arg: String) -> void:
 	pl.energy = 0.64
 	if how == "pack":
 		pl.pack_open = true
+	if _args.has("torch"):
+		pl.torch_on = true
 	if how == "axe":
 		# Close in from his right, to see the axe in his hand and the fire beyond.
 		rig._walk_dist = 3.0

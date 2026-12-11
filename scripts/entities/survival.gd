@@ -77,6 +77,8 @@ static func may_heal(pl: Player) -> bool:
 
 ## What E would do here: eat, drink, or a word on the sea. {} if nothing.
 static func target(pl: Player) -> Dictionary:
+	if Camp.pack_near(pl.position):
+		return {"obj": null, "prompt": "E: pick up your pack", "survival": "pack"}
 	var fire := Campfire.near(pl.position, Campfire.REACH)
 	if fire != null:
 		if int(pl.pack["raw"]) > 0:
@@ -125,6 +127,8 @@ static func use(pl: Player, t: Dictionary) -> void:
 				pl.pack_open = true
 		"forage":
 			forage(pl, t.get("cell", ParkMap.NO_CELL))
+		"pack":
+			Camp.take_pack(pl)
 		"drink":
 			pl.thirst = 0.0
 			var had := int(pl.pack.get("water", 0))
@@ -264,8 +268,15 @@ static func die(pl: Player, how: String, killer := "") -> void:
 	pl.best_alive = maxf(pl.best_alive, pl.alive_time)
 	pl.most_kills = maxi(pl.most_kills, kill_count(pl.life_kills))
 	var opening := ("%s killed you" % killer) if killer != "" else ("You died %s" % how)
-	Game.post("%s. You lasted %s on foot (kills: %s).%s" % [opening, span(pl.alive_time), kills_text(pl.life_kills),
-		" Your longest yet." if record and pl.deaths > 1 else ""], "alert")
+	# As in most survival games, what he carried stays where he fell, and he
+	# comes to at his hut if he has one (2026-12-11).
+	var dropped := Camp.drop_pack(pl)
+	var home := pl.home()
+	pl.fell()
+	Game.post("%s. You lasted %s on foot (kills: %s).%s%s%s" % [opening, span(pl.alive_time), kills_text(pl.life_kills),
+		" Your longest yet." if record and pl.deaths > 1 else "",
+		" Your pack lies where you fell." if dropped else "",
+		" You will wake at your hut." if home != null else ""], "alert")
 	var rig := pl.rig
 	pl.revive()
 	if rig != null and rig.walking():

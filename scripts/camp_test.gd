@@ -221,12 +221,42 @@ func _hut() -> void:
 	var rec := JSON.parse_string(JSON.stringify(Camp.to_dict())) as Dictionary
 	_check(int(rec["pack"]["water"]) == 0 and float(rec["record"]["best"]) >= 0.0 and int(rec["record"]["kills"]["goat"]) == 1, "the canteen and the record are saved")
 	var deaths := _pl.deaths
+	_pl.pack["wood"] = 5
+	_pl.pack["cooked"] = 1
+	_pl.home_hut = hut
+	var fell_at := _pl.global_position
 	Survival.die(_pl, "of a test")
+	# What he carried lies where he fell, and he comes to at his hut (2026-12-11).
+	_check(not Camp.dropped.is_empty() and int(Camp.dropped["wood"]) == 5 and int(_pl.pack["wood"]) == 0, "his pack lies where he fell")
+	var saved := JSON.parse_string(JSON.stringify(Camp.to_dict())) as Dictionary
+	_check(saved.has("dropped") and int(saved["record"]["home"][0]) == hut.origin.x, "the dropped pack and his hut are saved")
 	_check(_pl.deaths == deaths + 1 and is_equal_approx(_pl.best_alive, Survival.HOUR * 30.0) and _pl.alive_time == 0.0 \
 		and _pl.life_kills.is_empty() and int(_pl.pack["water"]) == Survival.CANTEEN and _pl.most_kills == 2, "dying keeps the best and starts a new life")
 	var rig: CameraRig = get_parent().rig
 	if not rig.walking():
 		rig.toggle_walk()
+	_check(_pl.position.distance_to(hut.global_position) < 12.0, "he wakes at his hut (%.1f m off)" % _pl.position.distance_to(hut.global_position))
+	_pl.position = fell_at
+	var tp := _pl.target()
+	_check(String(tp.get("survival", "")) == "pack", "E by the pack: " + String(tp.get("prompt", "")))
+	_pl.interact()
+	_check(Camp.dropped.is_empty() and int(_pl.pack["wood"]) == 5 and int(_pl.pack["cooked"]) == 1, "and he picks it up again")
+	# The keys of a shooter (2026-12-11): 1-3 pick, Q swaps back, the wheel picks what to build, C and Z toggle.
+	_pl.set_held("rifle")
+	_pl.set_held("axe")
+	_pl.swap_tool()
+	_check(_pl.held == "rifle", "Q swaps back to the rifle")
+	_pl.build_pick = "fence"
+	_pl.cycle_build(1)
+	_check(_pl.build_pick == "fire", "the wheel goes to the next thing to build")
+	_pl.toggle_crouch()
+	_check(_pl.stance == Player.Stance.CROUCH, "C crouches")
+	_pl.toggle_prone()
+	_check(_pl.stance == Player.Stance.PRONE, "Z lies down")
+	_pl.toggle_prone()
+	_check(_pl.stance == Player.Stance.STAND, "and gets up")
+	_pl.rifle.rounds = 2
+	_check(_pl.rifle.reload(), "R reloads a part-empty magazine")
 	# Sleeping in it, out of reach.
 	_pl.set_held("rifle")
 	_pl.energy = 0.5

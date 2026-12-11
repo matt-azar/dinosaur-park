@@ -79,6 +79,16 @@ var _kick := 0.0
 var _bullets: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _breath := 0.0
+# Holding his breath on the scope (Shift, as in most shooters): the sway all
+# but stops for up to BREATH_HOLD real seconds, then he gasps a moment.
+const BREATH_HOLD := 5.0
+const BREATH_BACK := 3.0
+var lungs := 1.0           # breath he can still hold, 0..1
+var holding := false
+var _gasp := 0.0
+# A hit marker in the middle of the view (real seconds left; a kill shows red).
+var mark_t := 0.0
+var mark_kill := false
 
 static var _mesh: Mesh = null
 
@@ -119,6 +129,10 @@ func sway() -> Vector2:
 	var amp: float = [0.0035, 0.002, 0.0007][player.stance]
 	if player.moving:
 		amp *= 3.0
+	if holding:
+		amp *= 0.12
+	elif _gasp > 0.0:
+		amp *= 2.5
 	var t := _breath
 	return Vector2(sin(t * 0.9) * 0.6 + sin(t * 2.3) * 0.25, sin(t * 1.3 + 0.7) * 0.8 + sin(t * 3.1) * 0.2) * amp * aim_k + Vector2(0, _kick)
 
@@ -154,6 +168,17 @@ func _process(delta: float) -> void:
 	if slung:
 		_sling()
 	_breath += delta
+	mark_t = maxf(0.0, mark_t - delta)
+	_gasp = maxf(0.0, _gasp - delta)
+	var want_hold := sighting and _gasp <= 0.0 and lungs > 0.0 and Input.is_key_pressed(KEY_SHIFT) and player != null and not player.keys_taken()
+	if want_hold:
+		lungs = maxf(0.0, lungs - delta / BREATH_HOLD)
+		if lungs <= 0.0:
+			_gasp = 1.5
+			want_hold = false
+	else:
+		lungs = minf(1.0, lungs + delta / BREATH_BACK)
+	holding = want_hold
 	_kick = move_toward(_kick, 0.0, delta * 0.12)
 	last_t = maxf(0.0, last_t - delta)
 	if _bolt > 0.0:
@@ -382,6 +407,7 @@ func _segment(a: Vector3, b: Vector3) -> bool:
 		stock.take_damage(1.0e6, player)
 		hits += 1
 		_tell(("Killed the %s." if stock.dead and not was else "Hit the %s.") % stock.kind)
+		_mark(stock.dead)
 		if stock.dead and not was:
 			kills += 1
 			Survival.note_kill(player, stock.kind, player.position.distance_to(stock.position) if player != null else 0.0)
@@ -389,6 +415,7 @@ func _segment(a: Vector3, b: Vector3) -> bool:
 		Game.titan.take_damage(DAMAGE, self)
 		hits += 1
 		_tell("Hit %s." % Titan.NAME)
+		_mark(false)
 	elif ground < 0.0:
 		return false
 	if Game.fx != null:
@@ -406,6 +433,7 @@ func _strike_dino(d: Dinosaur, mult: float, _at: Vector3) -> void:
 	var amount := d.max_health() * (d.health + 1.0) if mult >= VITAL \
 			else share(d.weight_kg(), mult) * d.max_health()
 	d.shot(amount, "shot by you", player.position if player != null else Vector3.INF)
+	_mark(d.dead)
 	if d.dead:
 		kills += 1
 		Survival.note_kill(player, d.species, player.position.distance_to(d.position) if player != null else 0.0)
@@ -423,6 +451,11 @@ static func share(kg: float, zone: float) -> float:
 func _tell(text: String) -> void:
 	last = text
 	last_t = 3.0
+
+
+func _mark(kill: bool) -> void:
+	mark_t = 0.35 if not kill else 0.6
+	mark_kill = kill
 
 
 ## How far along the ray a ball of radius `r` at `c` is met (-1: not at all).

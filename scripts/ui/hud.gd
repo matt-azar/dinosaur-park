@@ -50,6 +50,7 @@ var _walk_needs: Label
 var _hurt: ColorRect        # walk mode: a red flash when a dinosaur bites the owner
 var _crosshair: Label
 var _reticle: Control        # the gun's sight, in place of the cross while it is live
+var _survival: SurvivalHud    # on foot in a reserve: vitals, hotbar, compass (see SurvivalHud)
 var _scope: Control          # the rifle's scope: dark round a circle of view, with its cross hairs
 var _shot_note: Label        # what the last rifle shot did
 var _help_panel: PanelContainer
@@ -204,6 +205,8 @@ func _build_walk(root: Control) -> void:
 	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hurt.visible = false
 	root.add_child(_hurt)
+	_survival = SurvivalHud.new()
+	root.add_child(_survival)
 	_crosshair = Label.new()
 	_crosshair.text = "+"
 	_crosshair.add_theme_font_size_override("font_size", 22)
@@ -277,7 +280,7 @@ func _build_walk(root: Control) -> void:
 func _fill_pack(pl: Player) -> void:
 	var hut := Camp.hut_near(pl.position)
 	var store: Dictionary = Camp.store_of(hut) if hut != null else {}
-	var key := "%s|%s|%s|%s|%s|%d|%s" % [str(pl.pack), pl.build_pick, pl.held, str(store), pl.hunger > 0.02, int(pl.alive_time / Survival.HOUR), str(pl.life_kills)]
+	var key := "%s|%s|%s|%s|%s|%d|%s" % [str(pl.pack), pl.build_pick, pl.held, str(store), pl.hunger > 0.02, int(pl.alive_time / Survival.HOUR), str(pl.life_kills)] + "|%s|%s|%s" % [pl.torch_on, pl.energy > Survival.SLEEPY, str(Camp.dropped)]
 	if key == _pack_key:
 		return
 	_pack_key = key
@@ -289,14 +292,14 @@ func _fill_pack(pl: Player) -> void:
 	_label(_pack_body, "Wood: %d of %d" % [p["wood"], Camp.WOOD_MOST])
 	_label(_pack_body, "Meat: %d raw, %d cooked (at most %d)" % [p["raw"], p["cooked"], Camp.MEAT_MOST])
 	_label(_pack_body, "Canteen: %d of %d sips (T drinks, fill it at a lake or a pond with E)" % [int(p.get("water", 0)), Survival.CANTEEN])
-	_label(_pack_body, "In your hands: %s (Q)" % Player.TOOL_NAMES[pl.held])
+	_label(_pack_body, "In your hands: %s (1 rifle, 2 axe, 3 build, Q the last one)" % Player.TOOL_NAMES[pl.held])
 	var eat := HBoxContainer.new()
 	_pack_body.add_child(eat)
 	var b := _button(eat, "Eat cooked (X)", func() -> void: Camp.eat(pl), "A cooked portion takes off a good share of hunger.")
 	b.disabled = int(p["cooked"]) <= 0
 	b = _button(eat, "Eat raw", func() -> void: Camp.eat(pl, true), "Raw meat feeds less and costs a little health.")
 	b.disabled = int(p["raw"]) <= 0
-	_label(_pack_body, "Build (left mouse with building in hand)")
+	_label(_pack_body, "Build (3, then the wheel picks what, left mouse builds)")
 	for what: String in ["fence", "fire", "hut", "tower"]:
 		var row := HBoxContainer.new()
 		_pack_body.add_child(row)
@@ -317,6 +320,15 @@ func _fill_pack(pl: Player) -> void:
 		_pack_body.add_child(hrow)
 		_button(hrow, "Store everything", func() -> void: Camp.move_store(pl, hut, true))
 		_button(hrow, "Take what I can", func() -> void: Camp.move_store(pl, hut, false))
+	var rest := HBoxContainer.new()
+	_pack_body.add_child(rest)
+	var sl := _button(rest, "Sleep here (hold Z)", func() -> void:
+		pl.pack_open = false
+		pl.sleep_rough(), "Lie down and sleep where you are. Hunters can find you. A hut is safe.")
+	sl.disabled = pl.energy > Survival.SLEEPY
+	_button(rest, "Torch off (F)" if pl.torch_on else "Torch on (F)", func() -> void: pl.toggle_torch(), "Lights the way at night. Animals see you from much further off with it on.")
+	if not Camp.dropped.is_empty():
+		_label(_pack_body, "Your dropped pack: %d wood, %d raw, %d cooked. The compass shows where." % [Camp.dropped["wood"], Camp.dropped["raw"], Camp.dropped["cooked"]]).modulate = DIM
 	_label(_pack_body, "Survival record", ).modulate = ACCENT
 	_label(_pack_body, "This life: %s on foot, kills: %s" % [Survival.span(pl.alive_time), Survival.kills_text(pl.life_kills)])
 	_label(_pack_body, "Best: %s on foot, %d kills in one life. Longest shot %s. Deaths %d." % [Survival.span(maxf(pl.best_alive, pl.alive_time)),
@@ -338,7 +350,7 @@ func set_walking(on: bool) -> void:
 	_walk_box.visible = on
 	if started:
 		if Game.reserve:
-			Game.post("On foot with a rifle: WASD to move, R or Shift to run, C to crouch or lie down. Hold the right mouse button to look through the scope, the wheel zooms it, the left button fires. Q changes to the axe and to building, I opens your inventory. Carnivores hunt you, and the herds run from you if they see you. You need food, water and sleep: E drinks at a lake or a pond and fills your canteen (T drinks from it), cuts meat from a carcass and cooks it at a fire, X eats, Z sleeps. If you die you are back in the park view. Tab leaves.")
+			Game.post("On foot with a rifle: WASD to move, Shift to run (Caps Lock keeps running), C to crouch, Z to lie down. Right mouse looks through the scope, left fires, R reloads, Shift steadies your aim. 1 rifle, 2 axe, 3 build, Q the last one. F is your torch. Carnivores hunt you, and herds run if they see you. You need food, water and sleep: E drinks and fills your canteen at a lake or pond, cuts meat from a carcass and cooks it at a fire. X eats, T drinks from the canteen, hold Z to sleep. I is your inventory. If you die you drop your pack and wake at your hut. Tab leaves.")
 			return
 		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
 
@@ -391,7 +403,7 @@ func _update_walk() -> void:
 	var red := maxf(pl.hurt_flash * 0.45, (0.5 - pl.health) * 0.3)
 	_hurt.visible = red > 0.01
 	_hurt.color.a = red
-	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep" and not rig.cursor_free()
+	_crosshair.visible = (rig.mode == "first" or (pl.armed() and pl.held == "rifle")) and pl.busy != "sleep" and not rig.cursor_free()
 	# While the helicopter's gun is live a reticle takes the cross's place (Matt, 2026-12-09).
 	var armed := pl.busy == "fly" and is_instance_valid(pl.heli) and pl.heli.gun_on
 	_reticle.visible = _crosshair.visible and armed
@@ -424,22 +436,26 @@ func _update_walk() -> void:
 	if _walk_prompt.text == "" and pl.rifle != null and pl.busy == "" and Game.reserve:
 		match pl.held:
 			"rifle":
-				_walk_prompt.text = "Right mouse: scope     Left mouse: fire"
+				_walk_prompt.text = "Right mouse: scope     Left mouse: fire     R: reload" if not pl.rifle.sighting else "Wheel: zoom     Hold Shift: steady"
 			"axe":
 				var aim := Camp.chop_target(pl)
 				_walk_prompt.text = ("Left mouse: chop the tree" if aim.has("tree") else ("Left mouse: chop the fence down" if aim.has("fence") else "Axe: face a tree"))
 			"build":
 				var why := Camp.build_problem(pl, pl.build_pick)
-				_walk_prompt.text = ("Left mouse: build a %s (%d wood)" % [String(Camp.NAMES[pl.build_pick]).to_lower(), Camp.COST[pl.build_pick]]) if why == "" else why
-		_walk_prompt.text += "     Q: %s     I: inventory     C: crouch, lie down" % ["axe", "build", "rifle"][Player.TOOLS.find(pl.held)]
+				_walk_prompt.text = (("Left mouse: build a %s (%d wood)" % [String(Camp.NAMES[pl.build_pick]).to_lower(), Camp.COST[pl.build_pick]]) if why == "" else why) + "     Wheel: what to build"
 		if pl.energy <= Survival.SLEEPY:
-			_walk_prompt.text += "     Z: sleep"
+			_walk_prompt.text += "     Hold Z: sleep"
 	elif pl.busy == "camp":
 		_walk_prompt.text = "Asleep.     Z or a move key: get up"
 	if talking:
 		_walk_prompt.text = "1 to %d: ask     E: goodbye     Hold Alt to click" % (pl.talk_choices().size() + 1)
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
 	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
+	var wild := SurvivalHud.shown()
+	_walk_box.offset_bottom = -SurvivalHud.HOTBAR_TOP - 8.0 if wild else -14.0
+	_walk_needs.get_parent().visible = not wild
+	if wild:
+		return
 	if Game.reserve and (pl.busy in ["", "camp"] or pl.on_lookout()):
 		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%   |   %s   |   %s   |   Wood %d   Meat %d" % [
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100),

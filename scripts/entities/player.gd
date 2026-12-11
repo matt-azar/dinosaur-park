@@ -61,7 +61,8 @@ const STANCE_SEEN := [1.0, 0.55, 0.3]
 ## The most `stealth()` can be (running, standing): reaches beyond this times
 ## an animal's own are never checked.
 const STEALTH_MOST := 1.4
-const NIGHT_SEEN := 0.65       # a reserve's night: the share of his showing that is left in the dark
+const NIGHT_SEEN := 0.65
+const TORCH_SEEN := 1.3         # the torch lit in the dark: he shows further off than by day       # a reserve's night: the share of his showing that is left in the dark
 var stance := Stance.STAND
 var rifle: Rifle = null
 ## A reserve on foot (Camp): what is in his hands (Q: "rifle", "axe",
@@ -69,6 +70,14 @@ var rifle: Rifle = null
 ## blows landed on trees and fence sections not yet down.
 var axe: Axe = null
 var held := "rifle"
+var last_held := "axe"          # Q swaps back to it, as in most shooters
+var torch_on := false           # F in a reserve: a torch that lights the way and shows him up
+var _torch: SpotLight3D
+var hurt_from := Vector3.INF    # where the last bite came from (the Hud's red arc)
+var hurt_dir_t := 0.0           # real seconds the arc still shows
+var home_hut: Building = null   # where he wakes after a death: the hut he last slept in or built
+var _fell := false              # died on foot: the next walk starts at his hut
+var _z_down := -1.0             # real seconds Z has been held (-1: not held)
 var pack := Camp.empty_pack()
 var build_pick := "fence"
 var pack_open := false
@@ -178,9 +187,10 @@ func on_lookout() -> bool:
 	return busy == "deck" and _way == null and deck != null and is_instance_valid(deck.building) and deck.building.type == Camp.TOWER
 
 
-## Q: the rifle, the axe, building, and round again (a reserve on foot).
+## 1, 2, 3 pick the rifle, the axe or building, Q swaps back to the last one
+## (a reserve on foot, as in most shooters).
 const TOOLS := ["rifle", "axe", "build"]
-const TOOL_NAMES := {"rifle": "Rifle", "axe": "Axe", "build": "Building"}
+const TOOL_NAMES := {"rifle": "Rifle", "axe": "Axe", "build": "Build"}
 
 func cycle_tool() -> void:
 	if rifle == null or busy != "":
@@ -188,13 +198,28 @@ func cycle_tool() -> void:
 	set_held(TOOLS[(TOOLS.find(held) + 1) % TOOLS.size()])
 
 
+## Q: back to what he held before.
+func swap_tool() -> void:
+	if rifle == null or busy != "":
+		return
+	set_held(last_held if last_held != held else TOOLS[(TOOLS.find(held) + 1) % TOOLS.size()])
+
+
 func set_held(what: String) -> void:
 	if rifle == null:
 		return
+	if what != held:
+		last_held = held
 	held = what
 	rifle.sighting = false
 	if what == "build":
-		say("You", "Building: %s, %d wood. Left mouse builds where the frame shows. I changes what." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
+		say("You", "Building: %s, %d wood. Left mouse builds where the frame shows. The wheel changes what." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
+
+
+## The wheel with building in his hands: the next or last thing to build.
+func cycle_build(step: int) -> void:
+	var i := Camp.BUILDS.find(build_pick)
+	build_pick = Camp.BUILDS[posmod(i + step, Camp.BUILDS.size())]
 
 
 ## The left mouse button on foot in a reserve, by what is in his hands.
@@ -262,7 +287,76 @@ func _show_ghost() -> void:
 			_ghost.global_transform = Transform3D(Basis.IDENTITY, mid)
 
 
-## C: stand > crouch > lie down > stand. Only in a reserve, on dry ground.
+## C: crouch or stand up again (from lying down, up to a crouch).
+func toggle_crouch() -> void:
+	_set_stance(Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH)
+
+
+## Z (a tap): lie down or get up again.
+func toggle_prone() -> void:
+	_set_stance(Stance.STAND if stance == Stance.PRONE else Stance.PRONE)
+
+
+func _set_stance(to: Stance) -> void:
+	if not Game.reserve or busy != "":
+		return
+	if water_depth() > 0.3:
+		stance = Stance.STAND
+		return
+	stance = to
+	if stance != Stance.STAND:
+		run_on = false
+
+
+## What he is doing, for the Hud.
+func stance_name() -> String:
+	if busy == "camp":
+		return "Asleep in the hut" if hut != null else "Asleep"
+	if on_lookout():
+		return "On the lookout"
+	if swimming:
+		return "Swimming"
+	return ["Running" if running() else ("Walking" if moving else "Standing"), "Crouching", "Lying down"][stance]
+
+
+## How far off a herbivore would make him out in the open just now (cover
+## hides him more): the reach of a wary one times `stealth()`.
+func seen_from() -> float:
+	return Dinosaur.OWNER_WARY * stealth()
+
+
+## F in a reserve on foot: the torch on or off.
+func toggle_torch() -> void:
+	torch_on = not torch_on
+	if torch_on and not Game.dark():
+		say("You", "Torch on. Animals see it from far off in the dark.")
+
+
+## The torch: a spot light from his eye along the view, while he is on foot.
+func _show_torch() -> void:
+	var want := torch_on and Game.reserve and rig != null and rig.walking() and busy in ["", "deck"] and not swimming
+	if not want:
+		if _torch != null:
+			_torch.visible = false
+		return
+	if _torch == null:
+		_torch = SpotLight3D.new()
+		_torch.top_level = true
+		_torch.light_color = Color(1.0, 0.93, 0.78)
+		_torch.light_energy = 2.6
+		_torch.spot_range = 38.0
+		_torch.spot_angle = 24.0
+		_torch.spot_attenuation = 0.8
+		_torch.shadow_enabled = false
+		add_child(_torch)
+	_torch.visible = true
+	var cam := rig.camera
+	var dir := -cam.global_basis.z
+	var from := eye() + Vector3.UP * 0.1
+	_torch.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.FORWARD), from)
+
+
+## C: stand > crouch > lie down > stand (tests; the keys now toggle each).
 func cycle_stance() -> void:
 	if not Game.reserve:
 		return
@@ -286,7 +380,7 @@ func stealth() -> float:
 	else:
 		k *= 0.85
 	if Game.dark():
-		k *= NIGHT_SEEN
+		k *= TORCH_SEEN if torch_on else NIGHT_SEEN
 	return k
 
 
@@ -307,6 +401,33 @@ func noticed_by(from: Vector3, reach: float) -> bool:
 	return dist < r * Game.map.sight(from, eye())
 
 
+## The hut he wakes at after a death: the one he last slept in, else the
+## newest standing. Null with none.
+func home() -> Building:
+	if home_hut != null and is_instance_valid(home_hut) and not home_hut.is_queued_for_deletion():
+		return home_hut
+	var best: Building = null
+	for b in Game.buildings:
+		if is_instance_valid(b) and b.type == Camp.HUT and not b.is_queued_for_deletion():
+			best = b
+	return best
+
+
+func fell() -> void:
+	_fell = true
+
+
+## Where the next walk starts after a death (his hut), or INF to start where the camera looks.
+func respawn_spot() -> Vector3:
+	if not _fell:
+		return Vector3.INF
+	_fell = false
+	var h := home()
+	if h == null:
+		return Vector3.INF
+	return h.global_position + h.global_basis.z * Game.CELL * 2.0
+
+
 ## After a death: whole again, fed and watered, standing, a full magazine.
 func revive() -> void:
 	health = 1.0
@@ -316,6 +437,7 @@ func revive() -> void:
 	if busy == "camp":
 		wake("")
 	stance = Stance.STAND
+	torch_on = false
 	alive_time = 0.0
 	life_kills = {}
 	pack["water"] = Survival.CANTEEN
@@ -384,6 +506,9 @@ func _process(delta: float) -> void:
 		elif moving:
 			energy = maxf(0.0, energy - sdt / 700.0)
 	_show_ghost()
+	_show_torch()
+	_hold_z(delta)
+	hurt_dir_t = maxf(0.0, hurt_dir_t - delta)
 	reply_t = maxf(0.0, reply_t - delta)
 	hurt_flash = maxf(0.0, hurt_flash - delta * 1.5)
 	if sdt > 0.0:
@@ -566,6 +691,8 @@ func _wet(delta: float) -> void:
 
 
 func running() -> bool:
+	if rifle != null and rifle.sighting:
+		return false
 	if stance != Stance.STAND or (Game.reserve and Survival.active(self) and energy < Survival.WEARY):
 		return false
 	return run_on or Input.is_key_pressed(KEY_SHIFT)
@@ -1466,6 +1593,30 @@ func sleep_rough() -> void:
 	_lie_down("You lie down in the grass and sleep.")
 
 
+## Z pressed (a reserve on foot): a tap lies him down or gets him up, held
+## past Z_HOLD it sleeps (lying down first, as anyone does).
+const Z_HOLD := 0.55
+
+func press_z() -> void:
+	if busy == "camp":
+		wake("You get up.")
+		return
+	_z_down = 0.0
+
+
+func _hold_z(delta: float) -> void:
+	if _z_down < 0.0:
+		return
+	if Input.is_key_pressed(KEY_Z) and not keys_taken():
+		_z_down += delta
+		if _z_down >= Z_HOLD:
+			_z_down = -1.0
+			sleep_rough()
+	else:
+		_z_down = -1.0
+		toggle_prone()
+
+
 ## Out of energy: asleep where he stands, whatever is about.
 func collapse() -> void:
 	if busy == "camp" or not Survival.active(self) or busy != "":
@@ -1481,6 +1632,7 @@ func sleep_in_hut(b: Building) -> void:
 		return
 	_lie_down("You bar the door of your hut and sleep.")
 	hut = b
+	home_hut = b
 
 
 func _lie_down(line: String) -> void:
@@ -1527,6 +1679,9 @@ func take_damage(amount: float, attacker: Node) -> void:
 	health -= amount / OWNER_HP
 	_hurt_t = 0.0
 	hurt_flash = 1.0
+	if attacker is Node3D:
+		hurt_from = (attacker as Node3D).global_position
+		hurt_dir_t = 1.4
 	if health <= 0.0:
 		if Game.reserve:
 			Survival.die(self, "", ((attacker as Dinosaur).display_name if attacker is Dinosaur else "a dinosaur"))

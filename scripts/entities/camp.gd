@@ -34,6 +34,9 @@ const RAW_MEAL := 0.25
 const RAW_HARM := 0.04          # health a raw portion costs
 const COST := {"fence": 2, "fire": 3, "hut": 30, "tower": 40}
 const NAMES := {"fence": "Fence section", "fire": "Campfire", "hut": "Hut", "tower": "Lookout"}
+const SHORT := {"fence": "Fence", "fire": "Fire", "hut": "Hut", "tower": "Tower"}
+const BUILDS := ["fence", "fire", "hut", "tower"]   # the wheel goes round these
+const PACK_REACH := 2.5         # meters from a dropped pack at which E picks it up
 const HUT := "camp_hut"
 const TOWER := "camp_tower"     # the lookout (2026-12-11): a full load of wood, ten trees
 const TOWER_REACH := 7.0        # meters from its middle at which E climbs it
@@ -44,6 +47,10 @@ const BUILD_AHEAD := 3.0        # meters in front of him a fire or a hut goes
 static var stores := {}
 ## Saved fires and the pack, waiting for the park to be built on loading.
 static var _pending := {}
+## The pack he dropped when he last died: {"p": Vector3, wood, raw, cooked},
+## or empty. Only the last one lies (an older one is gone).
+static var dropped := {}
+static var _drop_node: MeshInstance3D
 
 
 static func empty_pack() -> Dictionary:
@@ -261,6 +268,7 @@ static func build(pl: Player) -> bool:
 				Game.map.remove_tree(c as Vector2i)
 			var b := BuildTool.spawn_building(HUT, o, _hut_rot(pl))
 			stores[b.origin] = empty_pack()
+			pl.home_hut = b
 			Audio.ui("ui_build")
 			pl.say("You", "Your hut stands. E at it sleeps safe inside, and I stores what you carry.")
 		"tower":
@@ -329,6 +337,77 @@ static func move_store(pl: Player, b: Building, into: bool) -> void:
 
 # --- Saving -------------------------------------------------------------------------
 
+# --- The pack he drops when he dies ---------------------------------------------
+
+## Leaves what he carried (wood and meat; the canteen stays on him) where he
+## stands. True if there was anything.
+static func drop_pack(pl: Player) -> bool:
+	var p := pl.pack
+	if int(p["wood"]) + int(p["raw"]) + int(p["cooked"]) <= 0:
+		return false
+	var at := pl.global_position
+	at.y = Game.map.ground_y(at.x, at.z) if Game.map != null else at.y
+	dropped = {"p": at, "wood": int(p["wood"]), "raw": int(p["raw"]), "cooked": int(p["cooked"])}
+	p["wood"] = 0
+	p["raw"] = 0
+	p["cooked"] = 0
+	_show_drop(pl.get_parent())
+	return true
+
+
+static func pack_near(p: Vector3) -> bool:
+	if dropped.is_empty():
+		return false
+	var at: Vector3 = dropped["p"]
+	return Vector2(at.x - p.x, at.z - p.z).length() <= PACK_REACH
+
+
+## E at it: as much as he can carry back into his pack.
+static func take_pack(pl: Player) -> void:
+	if dropped.is_empty():
+		return
+	var p := pl.pack
+	var wood := mini(int(dropped["wood"]), WOOD_MOST - int(p["wood"]))
+	p["wood"] = int(p["wood"]) + wood
+	var room := MEAT_MOST - meat(p)
+	var cooked := mini(int(dropped["cooked"]), room)
+	var raw := mini(int(dropped["raw"]), room - cooked)
+	p["cooked"] = int(p["cooked"]) + cooked
+	p["raw"] = int(p["raw"]) + raw
+	dropped["wood"] = int(dropped["wood"]) - wood
+	dropped["cooked"] = int(dropped["cooked"]) - cooked
+	dropped["raw"] = int(dropped["raw"]) - raw
+	if int(dropped["wood"]) + int(dropped["raw"]) + int(dropped["cooked"]) <= 0:
+		dropped = {}
+		pl.say("You", "You have your pack back.")
+	else:
+		pl.say("You", "You take what you can carry.")
+	_show_drop(pl.get_parent())
+
+
+## A bedroll and bag on the ground where the pack lies (code-built, a few boxes).
+static func _show_drop(parent: Node) -> void:
+	if _drop_node != null and not is_instance_valid(_drop_node):
+		_drop_node = null
+	if dropped.is_empty():
+		if _drop_node != null:
+			_drop_node.queue_free()
+			_drop_node = null
+		return
+	if _drop_node == null:
+		if parent == null:
+			return
+		var mb := MeshBuilder.new()
+		mb.mat = Tex.S_CANVAS
+		mb.add_box(Transform3D(Basis(), Vector3(0, 0.22, 0)), Vector3(0.5, 0.44, 0.3), Color(0.36, 0.33, 0.22))
+		mb.add_box(Transform3D(Basis(), Vector3(0, 0.47, 0)), Vector3(0.44, 0.08, 0.26), Color(0.3, 0.27, 0.18))
+		mb.add_box(Transform3D(Basis(), Vector3(0, 0.1, 0.32)), Vector3(0.62, 0.2, 0.2), Color(0.28, 0.36, 0.3))
+		_drop_node = MeshInstance3D.new()
+		_drop_node.mesh = mb.commit()
+		parent.add_child(_drop_node)
+	_drop_node.global_position = dropped["p"]
+
+
 static func to_dict() -> Dictionary:
 	var fires: Array = []
 	for f in Campfire.all:
@@ -344,7 +423,13 @@ static func to_dict() -> Dictionary:
 		var pl := Game.player
 		record = {"alive": snappedf(pl.alive_time, 0.1), "best": snappedf(pl.best_alive, 0.1), "kills": pl.life_kills.duplicate(),
 			"most": pl.most_kills, "shot": snappedf(pl.longest_shot, 0.1), "deaths": pl.deaths}
-	return {"fires": fires, "stores": keep, "pack": pack.duplicate(), "record": record}
+	if Game.player != null and Game.player.home_hut != null and is_instance_valid(Game.player.home_hut):
+		record["home"] = [Game.player.home_hut.origin.x, Game.player.home_hut.origin.y]
+	var out := {"fires": fires, "stores": keep, "pack": pack.duplicate(), "record": record}
+	if not dropped.is_empty():
+		var at: Vector3 = dropped["p"]
+		out["dropped"] = [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01), dropped["wood"], dropped["raw"], dropped["cooked"]]
+	return out
 
 
 static func from_dict(d: Dictionary) -> void:
@@ -369,6 +454,16 @@ static func restore(pl: Player) -> void:
 	pl.most_kills = int(record.get("most", 0))
 	pl.longest_shot = float(record.get("shot", 0.0))
 	pl.deaths = int(record.get("deaths", pl.deaths))
+	var home: Array = record.get("home", [])
+	if home.size() == 2:
+		var o := Vector2i(int(home[0]), int(home[1]))
+		for b in Game.buildings:
+			if is_instance_valid(b) and b.type == HUT and b.origin == o:
+				pl.home_hut = b
+	var d: Array = _pending.get("dropped", [])
+	if d.size() == 6:
+		dropped = {"p": Vector3(float(d[0]), float(d[1]), float(d[2])), "wood": int(d[3]), "raw": int(d[4]), "cooked": int(d[5])}
+		_show_drop(pl.get_parent())
 	for row: Array in _pending.get("fires", []):
 		var f := Campfire.make(pl.get_parent(), Vector3(float(row[0]), float(row[1]), float(row[2])), float(row[3]))
 		if f.fuel <= 0.0:
@@ -379,4 +474,6 @@ static func restore(pl: Player) -> void:
 static func reset() -> void:
 	stores = {}
 	_pending = {}
+	dropped = {}
+	_drop_node = null
 	Campfire.all.clear()

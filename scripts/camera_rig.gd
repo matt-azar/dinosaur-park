@@ -173,6 +173,10 @@ func _set_mode(to: String) -> void:
 	else:
 		if mode == "orbit":
 			_orbit_target = target
+			var home := player.respawn_spot()
+			if home != Vector3.INF:
+				follow = null
+				target = Vector3(home.x, target.y, home.z)
 			player.place_near(follow.position if follow != null and is_instance_valid(follow) else target)
 			player.heading = yaw + PI
 			_walk_pitch = 0.25
@@ -309,11 +313,15 @@ func _walk_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP:
 				if player.rifle != null and player.rifle.sighting:
 					player.rifle.zoom(true)
+				elif _building_in_hand():
+					player.cycle_build(-1)
 				else:
 					_walk_dist = maxf(2.0, _walk_dist * 0.88)
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if player.rifle != null and player.rifle.sighting:
 					player.rifle.zoom(false)
+				elif _building_in_hand():
+					player.cycle_build(1)
 				else:
 					_walk_dist = minf(14.0, _walk_dist * 1.12)
 			MOUSE_BUTTON_LEFT:
@@ -322,8 +330,16 @@ func _walk_input(event: InputEvent) -> void:
 					player.use_held()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
-		if k == KEY_E:
+		var wild := player.rifle != null and Game.reserve   # a reserve on foot: the survival keys
+		if wild and k in [KEY_1, KEY_2, KEY_3] and player.busy == "":
+			player.set_held(Player.TOOLS[k - KEY_1])
+			get_viewport().set_input_as_handled()
+		elif k == KEY_CAPSLOCK:
+			player.toggle_run()
+		elif k == KEY_E:
 			player.interact()
+		elif k == KEY_F and wild:
+			player.toggle_torch()
 		elif k == KEY_F:
 			player.take_wheel()
 		elif k == KEY_H:
@@ -332,13 +348,18 @@ func _walk_input(event: InputEvent) -> void:
 			# Only in the air: in the strategy view G is the rock tool.
 			if player.busy == "fly" and is_instance_valid(player.heli):
 				player.heli.toggle_gun()
+		elif k == KEY_R and wild:
+			# Reload, as in any shooter (Shift or Caps Lock runs).
+			if player.held != "rifle":
+				player.set_held("rifle")
+			player.rifle.reload()
 		elif k == KEY_R:
 			player.toggle_run()
-		elif k == KEY_Z:
-			# Sleep where he is, or get up (a reserve on foot).
-			player.sleep_rough()
+		elif k == KEY_Z and wild:
+			# A tap lies down or gets up, held it sleeps (or wakes him).
+			player.press_z()
 		elif k == KEY_Q and player.rifle != null:
-			player.cycle_tool()
+			player.swap_tool()
 		elif k == KEY_I and player.rifle != null:
 			player.pack_open = not player.pack_open
 		elif k == KEY_T and player.rifle != null and player.busy == "" and Survival.active(player):
@@ -346,11 +367,15 @@ func _walk_input(event: InputEvent) -> void:
 		elif k == KEY_X and player.rifle != null and player.busy == "":
 			Camp.eat(player)
 		elif k == KEY_C:
-			# Stand, crouch, lie down (a reserve on foot; in the air C descends).
+			# Crouch or stand (a reserve on foot; in the air C descends).
 			if player.busy == "":
-				player.cycle_stance()
+				player.toggle_crouch()
 		elif k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			player.cancel_busy()
+
+
+func _building_in_hand() -> bool:
+	return player.rifle != null and Game.reserve and player.held == "build" and player.busy == "" and not cursor_free()
 
 
 ## Walking, driving, flying or indoors, holding Alt lets go of the mouse: the
