@@ -645,9 +645,13 @@ func _head_for(p: Vector3, trot: bool) -> bool:
 ## same enclosure (or the same open country), where the grass is good, goats
 ## uphill, pigs down.
 func _new_ground() -> void:
-	var best := _fresh_ground(_anchor, WANDER)
-	if best != Vector3.INF:
-		_anchor = best
+	# New ground is somewhere else: a look that finds the best where the herd
+	# already is looks again.
+	for i in 3:
+		var best := _fresh_ground(_anchor, WANDER)
+		if best != Vector3.INF and best.distance_to(_anchor) > 4.0:
+			_anchor = best
+			return
 
 
 ## The best ground of a few looked at within `reach` cells of `from` (INF: none).

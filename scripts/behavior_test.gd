@@ -34,6 +34,8 @@ func _process(_delta: float) -> void:
 	_nests()
 	_chorus()
 	_practice()
+	_together()
+	_people()
 	_done()
 
 
@@ -481,4 +483,33 @@ func _practice() -> void:
 	_run(15.0)
 	_check(not goat.dead and goat._scare_t > 0.0 and young.state != Dinosaur.State.PLAY, "it runs at it and sends it off unharmed")
 	goat.remove()
+	_clear()
+
+
+func _together() -> void:
+	var a := _spawn("edmontosaurus", 6, 6)
+	var b := _spawn("edmontosaurus", 14, 10)
+	a.routine.bed = _cell(6, 6)
+	var near := 0
+	for i in 10:
+		b.routine.bed = ParkMap.NO_CELL
+		b.position = Game.map.cell_center(_cell(14, 10))
+		b.routine._seek_bed()
+		var d2 := b.routine.bed.distance_squared_to(a.routine.bed)
+		near += 1 if d2 >= 1 and d2 <= 16 else 0
+	_check(near >= 7, "a herd beds down together (%d of 10 beside the other)" % near)
+	_clear()
+
+
+func _people() -> void:
+	var shy := _spawn("edmontosaurus", 13, 13)
+	var curious := _spawn("edmontosaurus", 16, 16)
+	curious.routine.temperament = DinoRoutine.Temperament.CURIOUS
+	var at := Game.map.cell_center(_cell(13, 10))
+	var from := shy._flat_dist(at)
+	_check(shy.react_to_owner(at) and Game.map.cell_center(shy._goal_cell).distance_to(at) > from, "a shy animal walks off from the owner on foot")
+	at = Game.map.cell_center(_cell(16, 8))
+	_check(curious.react_to_owner(at) and curious.state == Dinosaur.State.WANDER
+		and Game.map.cell_center(curious._goal_cell).distance_to(at) < curious._flat_dist(at), "a curious one comes closer to look")
+	_check(curious._look.distance_to(at) < 0.1, "and looks at him")
 	_clear()

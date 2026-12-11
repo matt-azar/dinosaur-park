@@ -2109,7 +2109,41 @@ func _keep_clear() -> bool:
 			r = Game.map.region_of(cell())
 		if r >= 0 and Game.map.region_of(o.cell()) == r and step_away(o.position):
 			return true
+	if is_carnivore():
+		return false
+	# The owner on foot, and vehicles driving past.
+	var pl: Player = Game.player
+	if pl != null and pl.exposed() and _flat_dist(pl.position) < OWNER_SHY:
+		return react_to_owner(pl.position)
+	if Game.staff != null:
+		for v in Game.staff.vehicles:
+			if is_instance_valid(v) and absf(v._speed) > VEHICLE_MOVING and _flat_dist(v.position) < VEHICLE_SHY + girth() \
+					and step_away(v.position):
+				return true
 	return false
+
+
+## A person on foot within OWNER_SHY meters: the curious come to look at him
+## (they stop OWNER_LOOK off and watch), the rest walk off. Ours.
+const OWNER_SHY := 10.0
+const OWNER_LOOK := 6.0
+const VEHICLE_SHY := 9.0
+const VEHICLE_MOVING := 2.0
+
+
+func react_to_owner(at: Vector3) -> bool:
+	if routine.temperament == DinoRoutine.Temperament.CURIOUS and growth > 0.3:
+		_route.clear()
+		state = State.WATCH
+		_timer = randf_range(4.0, 7.0)
+		_look = at
+		var gap := _flat_dist(at)
+		if gap > OWNER_LOOK + girth():
+			var c := Game.map.world_to_cell(at.lerp(position, (OWNER_LOOK + girth()) / gap))
+			if Game.map.region_of(c) == Game.map.region_of(cell()) and _route_to(c):
+				state = State.WANDER
+		return true
+	return step_away(at)
 
 
 ## Shifts it a short way without a route (sparring), if the ground allows.

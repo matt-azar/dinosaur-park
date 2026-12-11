@@ -487,12 +487,19 @@ func _seek_bed() -> bool:
 	if bed == ParkMap.NO_CELL or map.region_of(bed) != r:
 		# Sample nearby sites once, favoring cover without crossing an exhibit.
 		bed = here
-		var best := map.tree_fraction(here, 2)
+		# A herd beds down together: beside where the others of its kind lie.
+		var kin := _kin_beds(r)
+		var best := map.tree_fraction(here, 2) + _beside(here, kin)
+		var tries: Array[Vector2i] = []
 		for i in 18:
-			var c := here + Vector2i(randi_range(-9, 9), randi_range(-9, 9))
-			if map.region_of(c) != r:
+			tries.append(here + Vector2i(randi_range(-9, 9), randi_range(-9, 9)))
+		for k: Vector2i in kin:
+			if k.distance_squared_to(here) < 24 * 24:
+				tries.append(k + Vector2i(randi_range(-2, 2), randi_range(-2, 2)))
+		for c in tries:
+			if map.region_of(c) != r or kin.has(c):
 				continue
-			var score := map.tree_fraction(c, 2) + randf() * 0.12
+			var score := map.tree_fraction(c, 2) + randf() * 0.12 + _beside(c, kin)
 			if animal.swims() and _by_water(c):
 				score += 0.6   # swimmers sleep on the bank
 			if score > best:
@@ -506,6 +513,33 @@ func _seek_bed() -> bool:
 		return true
 	bed = ParkMap.NO_CELL
 	return false
+
+
+## Where those of its kind in region `r` have bedded down (social species only).
+func _kin_beds(r: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if int((animal.data["social"] as Vector2i).x) <= 1 and not Game.reserve:
+		return out
+	for d in Game.dinosaurs:
+		if d == animal or d.species != animal.species or d.dead or d.routine.bed == ParkMap.NO_CELL:
+			continue
+		if Game.reserve and d.band != animal.band:
+			continue
+		if Game.map.region_of(d.routine.bed) == r:
+			out.append(d.routine.bed)
+	return out
+
+
+## How much better a bed is for lying near the others (within a few cells).
+const HERD_BED := 0.35
+
+
+func _beside(c: Vector2i, kin: Array[Vector2i]) -> float:
+	for k in kin:
+		var d2 := c.distance_squared_to(k)
+		if d2 >= 1 and d2 <= 16:
+			return HERD_BED
+	return 0.0
 
 
 func _by_water(c: Vector2i) -> bool:
