@@ -1678,16 +1678,25 @@ func _notice(h: Dinosaur) -> float:
 ## ground: when a hunter comes for one of their kind within DEFEND_REACH they
 ## put themselves in its way and strike it when it comes in reach
 ## (`State.DEFEND`). The young and the half-grown run to the nearest of them
-## instead of away. A hunter struck by a defender breaks off once it is hurt
-## (sooner when it is not starving) and leaves dinosaurs alone for DRIVEN_OFF
-## game-seconds. The figures are ours.
+## instead of away. A hunter struck by a defender breaks off once its health is
+## under `break_at()`: BREAK_FED when it is only hungry, down to BREAK_STARVING
+## as it starves (Matt, 2026-12-11: hunters gave up too easily against an
+## armored herd; it was 0.8, and 0.5 when starving), and then leaves dinosaurs
+## alone for DRIVEN_OFF game-seconds. The figures are ours.
 const STAND := 18.0           # the `defense` from which a grown animal faces a hunter
 const DEFEND_REACH := 24.0    # meters from it to the one of its kind that is hunted
 const DEFEND_CHARGE := 14.0   # meters from which it goes at the hunter itself
 const DEFEND_TIME := 14.0
 const DEFEND_HIT := 0.6       # of its `defense` a second, on a hunter in reach
 const SHELTER := 30.0         # meters the young run to a grown one from
-const DRIVEN_OFF := 40.0
+const DRIVEN_OFF := 25.0       # it was 40
+const BREAK_FED := 0.6          # health a hunter at hunger 0.5 breaks off under
+const BREAK_STARVING := 0.3     # ... and one at hunger 0.95
+
+
+## Health under which a hunter struck by a defender gives up its hunt.
+func break_at() -> float:
+	return lerpf(BREAK_FED, BREAK_STARVING, clampf((hunger - 0.5) / 0.45, 0.0, 1.0))
 
 
 func guards() -> bool:
@@ -1766,7 +1775,7 @@ func struck(amount: float, by: Dinosaur) -> void:
 	if health <= 0.0:
 		die("killed by %s" % by.display_name)
 		return
-	if (state == State.HUNT and health < (0.5 if hunger > 0.85 else 0.8)) or _food_kind == "eggs" and state in [State.TO_FOOD, State.EAT]:
+	if (state == State.HUNT and health < break_at()) or _food_kind == "eggs" and state in [State.TO_FOOD, State.EAT]:
 		break_off(by.position)
 
 

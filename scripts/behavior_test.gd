@@ -445,6 +445,10 @@ func _nests() -> void:
 	_run(30.0)
 	_check(int(nest["eggs"]) < 3 and raptor.hunger < before, "and eats eggs (%d left, hunger %.2f to %.2f)" % [int(nest["eggs"]), before, raptor.hunger])
 	w.nests.erase(nest)
+	# A fresh raptor on dry land: fed, the first may have gone for a wade.
+	_made.erase(raptor)
+	raptor.remove()
+	raptor = _spawn("deinonychus", 20, 6)
 	var trike := _spawn("triceratops", 13, 15)
 	trike.male = false
 	var nest2 := _nest("triceratops", trike, 13, 13, 3)
