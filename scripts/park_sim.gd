@@ -11,10 +11,12 @@ extends Node
 ## them per entrance (two entrances: 0.6) when parks could have two, and
 ## halved again (0.15) when the fair ticket went from $200 to $300 (Matt,
 ## 2026-12-09; no other price changed).
-const BASE_CAP := 2.25
-const CAP_PER_WOW := 2.1
-const BASE_RATE := 0.006
-const RATE_PER_WOW := 0.0075
+# Matt, 2026-12-11: two thirds of what they were, so a well-run launch
+# (Marketing.LAUNCH_DRAW, 1.5) brings in what an ordinary day used to.
+const BASE_CAP := 1.5
+const CAP_PER_WOW := 1.4
+const BASE_RATE := 0.004
+const RATE_PER_WOW := 0.005
 const VARIETY_BONUS := 0.15
 ## A soft top end (Matt, 2026-12-10: about 600 day guests per entrance, "not a
 ## hard cap, just downward pressure", the bend starting at 200 "to make it
