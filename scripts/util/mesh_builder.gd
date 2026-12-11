@@ -252,6 +252,9 @@ class TexturedSurface:
 
 	func append(arrays: Array, distant: PackedInt32Array, error: float, xf: Transform3D, tint: Color) -> void:
 		var offset := positions.size()
+		if far:
+			_append_far(arrays, distant, xf, tint)
+			return
 		var normal_basis := xf.basis.inverse().transposed()
 		for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
 			positions.append(xf * point)
@@ -272,6 +275,32 @@ class TexturedSurface:
 			distant_indices.append(offset + index)
 		lod_error = maxf(lod_error, error * xf.basis.get_scale().length() / sqrt(3.0))
 
+	## Only the vertices the distant indices use, and no finer level.
+	var far := false
+
+	func _append_far(arrays: Array, distant: PackedInt32Array, xf: Transform3D, tint: Color) -> void:
+		var src_p: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var src_n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var src_uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var src_c = arrays[Mesh.ARRAY_COLOR]
+		var src_uv2 = arrays[Mesh.ARRAY_TEX_UV2]
+		var normal_basis := xf.basis.inverse().transposed()
+		var remap := PackedInt32Array()
+		remap.resize(src_p.size())
+		remap.fill(-1)
+		for index: int in distant:
+			var at := remap[index]
+			if at < 0:
+				at = positions.size()
+				remap[index] = at
+				positions.append(xf * src_p[index])
+				normals.append((normal_basis * src_n[index]).normalized())
+				uv.append(src_uv[index])
+				colors.append((src_c[index] * tint) if src_c != null else tint)
+				if src_uv2 != null:
+					uv2.append(src_uv2[index])
+			indices.append(at)
+
 	func commit_to(mesh: ArrayMesh, material: Material) -> void:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -290,6 +319,9 @@ class TexturedSurface:
 
 
 var _textured := {}
+## Imported models go in at their distant level only (`batch_lod`), with
+## only the vertices it uses: the cheap copy of a mesh drawn far off.
+var far := false
 static var _source_arrays := {}
 
 func add_art(key: String, xf: Transform3D, tint := Color.WHITE) -> void:
@@ -305,6 +337,7 @@ func add_art(key: String, xf: Transform3D, tint := Color.WHITE) -> void:
 func add_textured(material: Material, arrays: Array, xf: Transform3D, distant: PackedInt32Array, error := 0.0, tint := Color.WHITE) -> void:
 	if not _textured.has(material):
 		_textured[material] = TexturedSurface.new()
+		_textured[material].far = far
 	_textured[material].append(arrays, distant, error, xf, tint)
 
 

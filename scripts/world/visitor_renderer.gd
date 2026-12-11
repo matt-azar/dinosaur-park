@@ -11,6 +11,11 @@ const STRIDE := 20
 
 var _sets: Array[MultiMeshInstance3D] = []
 var _blobs: MultiMeshInstance3D   # soft round shadows under every guest
+## How far outside the view's edges a guest is still drawn (metres): a
+## guest stands about 2 m tall and his position is at his feet. Further
+## while guests cast shadows, which can fall into the view from outside it.
+const FRUSTUM_MARGIN := 3.0
+const SHADOW_MARGIN := 15.0
 
 
 func _ready() -> void:
@@ -68,11 +73,25 @@ func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var cam_p := cam.global_position if cam != null else Vector3.ZERO
 	var reach := Settings.view_distance() * 0.6
+	var reach2 := reach * reach
+	var margin := SHADOW_MARGIN if Settings.shadows >= 2 else FRUSTUM_MARGIN
+	# Guests outside the view are not sent to the shader at all (the
+	# MultiMeshes cover the whole map, so the engine cannot cull them).
+	var planes: Array[Plane] = []
+	if cam != null:
+		planes.assign(cam.get_frustum())
 	var blob_buf := PackedFloat32Array()
 	var shown := 0
 	blob_buf.resize(Game.visitors.size() * 12)
 	for v in Game.visitors:
-		if (v.hidden and not v.bus_walk) or v.position.distance_to(cam_p) > reach:
+		if (v.hidden and not v.bus_walk) or v.position.distance_squared_to(cam_p) > reach2:
+			continue
+		var out := false
+		for pl: Plane in planes:
+			if pl.distance_to(v.position) > margin:
+				out = true
+				break
+		if out:
 			continue
 		groups[v.variant].append(v)
 		var at := v.draw_pos if v._drawn else v.position

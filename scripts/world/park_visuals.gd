@@ -56,8 +56,8 @@ func set_tree_distance(d: float) -> void:
 	for mmi: MultiMeshInstance3D in _far_chunks.values():
 		mmi.visibility_range_begin = _lod_distance
 		mmi.visibility_range_end = d
-	for mi: MeshInstance3D in _fence_chunks.values():
-		mi.visibility_range_end = d
+	for c: Vector2i in _fence_chunks:
+		_fence_ranges(c)
 	for mi: MeshInstance3D in _rock_chunks.values():
 		mi.visibility_range_end = d
 
@@ -99,6 +99,7 @@ func _fence_shadows() -> void:
 		var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if dx * dx + dz * dz + dy * dy < reach * reach else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mi.cast_shadow != want:
 			mi.cast_shadow = want
+			(_fence_far[c] as MeshInstance3D).cast_shadow = want
 
 
 func _all_chunks() -> Array:
@@ -186,8 +187,45 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 		if mi != null:
 			mi.queue_free()
 			_fence_chunks.erase(c)
+			_fence_far[c].queue_free()
+			_fence_far.erase(c)
 		return
-	var mb := MeshBuilder.new()
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.mesh = ArrayMesh.new()
+		add_child(mi)
+		_fence_chunks[c] = mi
+		var far_mi := MeshInstance3D.new()
+		far_mi.mesh = ArrayMesh.new()
+		far_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(far_mi)
+		_fence_far[c] = far_mi
+	_fence_ranges(c)
+	for far: bool in [false, true]:
+		var mb := MeshBuilder.new()
+		mb.far = far
+		_fill_fence_chunk(mb, edges, bridges, stumps)
+		mb.commit((_fence_far[c] if far else mi).mesh as ArrayMesh)
+
+
+## Near and far copies of a chunk of fence (`_fence_far`: the imported posts
+## and panels at their distant level, a tenth of the triangles) meet at
+## `FENCE_NEAR` from the chunk's middle, so the full ones are drawn only
+## within about 55 m of the camera. Measured on the showcase park, Medium,
+## looking across it from 90 m: 2.44 million triangles down to about 1.3.
+const FENCE_NEAR := 100.0
+var _fence_far := {}  # Vector2i -> MeshInstance3D
+
+
+func _fence_ranges(c: Vector2i) -> void:
+	var near := minf(FENCE_NEAR, _tree_distance)
+	(_fence_chunks[c] as MeshInstance3D).visibility_range_end = near
+	var far_mi: MeshInstance3D = _fence_far[c]
+	far_mi.visibility_range_begin = near
+	far_mi.visibility_range_end = _tree_distance
+
+
+func _fill_fence_chunk(mb: MeshBuilder, edges: Array[Vector3i], bridges: Array[Vector2i], stumps: Array) -> void:
 	var posts := {}
 	for e in edges:
 		var v := map.edge_vertices(e)
@@ -206,13 +244,6 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 		var v := map.edge_vertices(e)
 		for i in 2:
 			mb.add_box(Transform3D(Basis(Vector3.FORWARD, 0.5), _corner(v[i]) + Vector3(0, 0.4, 0)), Vector3(0.44, 1.8, 0.44) if high else Vector3(0.28, 1.2, 0.28), _HURT.darkened(0.3))
-	if mi == null:
-		mi = MeshInstance3D.new()
-		mi.mesh = ArrayMesh.new()
-		mi.visibility_range_end = _tree_distance
-		add_child(mi)
-		_fence_chunks[c] = mi
-	mb.commit(mi.mesh as ArrayMesh)
 
 
 ## An ordinary section: stained timber posts on concrete feet (piers in
