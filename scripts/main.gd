@@ -125,6 +125,7 @@ extends Node3D
 ##   --stockrun=DAYS[,GOATS,PIGS]  with --demo: a wild herd left alone that long; a STOCKRUN line a day, then quits
 ##   --goats[=poses|vultures]    with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
+##   --behaviortest      with --demo: stalking, herd defense, rank at a kill, sparring, play, baths, basking, guests, frights (prints BEHAVIORTEST PASS)
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
 ##   --titletest         with --title: the main menu, a new park from it and back again (prints TITLETEST PASS)
@@ -2256,6 +2257,8 @@ func _ready() -> void:
 				break
 	if _args.has("dinotest"):
 		add_child(DinoRoutineTest.new())
+	if _args.has("behaviortest"):
+		add_child(BehaviorTest.new())
 	if _args.has("containtest"):
 		add_child(ContainTest.new())
 	if _args.has("securitytest"):

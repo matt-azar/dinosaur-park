@@ -834,11 +834,14 @@ func _sire(f: Dinosaur) -> Dinosaur:
 	var b := band_of(f)
 	if b.is_empty():
 		return null
+	# The male with the most bouts and fights won (DinoRoutine sparring).
+	var best: Dinosaur = null
 	for m: Dinosaur in b["members"]:
 		if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0 \
-				and m.position.distance_squared_to(f.position) < MATE_REACH * MATE_REACH:
-			return m
-	return null
+				and m.position.distance_squared_to(f.position) < MATE_REACH * MATE_REACH \
+				and (best == null or m.wins > best.wins):
+			best = m
+	return best
 
 
 ## Why a grown female is not on her way to a clutch ("" if she is).

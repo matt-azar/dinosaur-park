@@ -162,6 +162,8 @@ func _advance_weather() -> void:
 
 func _lightning() -> void:
 	flash = 1.0
+	for d in Game.dinosaurs:
+		d.thunder()
 	var severe := severity >= SEVERE_MIN
 	if randf() > (0.5 if severe else 0.25):
 		return
