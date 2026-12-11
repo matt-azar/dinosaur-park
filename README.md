@@ -87,7 +87,7 @@ Click an animal to see its temperament, current activity, and the companion it r
 
 ## For developers
 
-`scenes/main.tscn` is a bare node, and `scripts/main.gd` builds the whole world in code. `CLAUDE.md` describes the layout, the concepts, the tools that make the models, sounds and voices, and every test flag. `handoff.md` holds the plan for features still to build and the measurements behind it.
+`scenes/main.tscn` is a bare node, and `scripts/main.gd` builds the whole world in code. `CLAUDE.md` describes the layout, the concepts, the tools that make the models, sounds and voices, and every test flag.
 
 After changing scripts, catch parse errors with an import, then run a headless simulation:
 
