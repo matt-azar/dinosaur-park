@@ -84,11 +84,13 @@ static func eat(pl: Player, raw := false) -> void:
 	if not raw and int(pl.pack["cooked"]) > 0:
 		pl.pack["cooked"] = int(pl.pack["cooked"]) - 1
 		pl.hunger = maxf(0.0, pl.hunger - COOKED_MEAL)
+		pl.gesture("eat")
 		pl.say("You", "You eat a portion of cooked meat.")
 	elif int(pl.pack["raw"]) > 0:
 		pl.pack["raw"] = int(pl.pack["raw"]) - 1
 		pl.hunger = maxf(0.0, pl.hunger - RAW_MEAL)
 		pl.health = maxf(0.01, pl.health - RAW_HARM)
+		pl.gesture("eat")
 		pl.say("You", "You eat the meat raw. It sits badly.")
 	else:
 		pl.say("You", "You have nothing to eat. Cut meat from a carcass.")
@@ -333,6 +335,24 @@ static func move_store(pl: Player, b: Building, into: bool) -> void:
 		from[k] = int(from[k]) - n
 		to[k] = int(to[k]) + n
 	pl.say("You", "You leave what you carry in the hut." if into else "You take what you can carry from the hut.")
+
+
+## One kind ("wood", "raw", "cooked"), up to `n`, between his pack and a hut's
+## store (the inventory's slots, a right click). How many moved.
+static func move_kind(pl: Player, b: Building, kind: String, into: bool, n: int) -> int:
+	var s := store_of(b)
+	var from: Dictionary = pl.pack if into else s
+	var to: Dictionary = s if into else pl.pack
+	n = mini(n, int(from[kind]))
+	if not into:
+		n = mini(n, WOOD_MOST - int(to["wood"]) if kind == "wood" else MEAT_MOST - meat(to))
+	if n <= 0:
+		if not into:
+			pl.say("You", "You can carry no more.")
+		return 0
+	from[kind] = int(from[kind]) - n
+	to[kind] = int(to[kind]) + n
+	return n
 
 
 # --- Saving -------------------------------------------------------------------------

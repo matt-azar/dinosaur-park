@@ -70,6 +70,16 @@ PROP = ("Single isolated 3D game asset reference render of {subject}. Seen strai
  "no ground, no stand, no hands, no people, no lettering or readable text, no cast shadow. "
  "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, clean and well kept, "
  "soft even overcast lighting.")
+# The owner in a nature reserve (Matt, 2026-12-11: a rigged, animated model): front on, in the
+# T pose of the animation library's mannequin (tools/people/owner.py binds him to its skeleton).
+HUMAN = ("Single isolated 3D game character reference render of {subject}. Seen straight from the front, camera at chest height, "
+ "full body from head to boots in frame with margin, centered, on a plain flat light-gray studio background, no ground, no props, "
+ "nothing in his hands, no backpack, no weapons, no lettering, no cast shadow. "
+ "He stands in a strict T pose: legs straight and slightly apart, feet flat, both arms held straight out to the sides perfectly level at shoulder height, "
+ "palms down, fingers together, head level looking straight ahead, mouth closed. Clothes fit close to the body, sleeves end clear of the wrists. "
+ "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, clean and well kept, "
+ "soft even overcast lighting.")
+HUMANS = {'owner'}
 PROPS = {'rifle', 'axe'}  # the axe (Matt, 2026-12-11) lies with its head at the right
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
@@ -101,7 +111,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))
@@ -109,7 +119,7 @@ def ref(name, prompts):
     return name + ' ref ok'
 def mesh(name, prompts):
     url = (SRC / 'refs' / (name + '.url')).read_text()
-    out = run('fal-ai/hunyuan-3d/v3.1/pro/image-to-3d', dict({'input_image_url': url, 'generate_type': 'Normal'}, **({'enable_pbr': True} if name in DINOS else {})), name)
+    out = run('fal-ai/hunyuan-3d/v3.1/pro/image-to-3d', dict({'input_image_url': url, 'generate_type': 'Normal'}, **({'enable_pbr': True} if name in DINOS or name in HUMANS else {})), name)
     glb = (out.get('model_glb') or {}).get('url') or out['model_urls']['glb']['url']
     fetch(glb, SRC / (name + '.glb'))
     return name + ' mesh ok'

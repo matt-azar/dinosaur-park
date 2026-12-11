@@ -111,10 +111,12 @@ static func use(pl: Player, t: Dictionary) -> void:
 			var c: Node3D = Game.live(t.get("obj"))
 			if c == null or Livestock.meat_on(c) <= 0.05:
 				return
+			pl.gesture("pick_up")
 			Camp.cut_meat(pl, c)
 		"fire":
 			var f: Campfire = Game.live(t.get("obj"))
 			if f != null:
+				pl.gesture("pick_up")
 				Camp.at_fire(pl, f)
 		"tower":
 			var b: Building = Game.live(t.get("obj"))
@@ -126,10 +128,13 @@ static func use(pl: Player, t: Dictionary) -> void:
 			else:
 				pl.pack_open = true
 		"forage":
+			pl.gesture("interact")
 			forage(pl, t.get("cell", ParkMap.NO_CELL))
 		"pack":
+			pl.gesture("pick_up")
 			Camp.take_pack(pl)
 		"drink":
+			pl.gesture("pick_up")
 			pl.thirst = 0.0
 			var had := int(pl.pack.get("water", 0))
 			pl.pack["water"] = CANTEEN
@@ -219,6 +224,7 @@ static func sip(pl: Player) -> void:
 		pl.say("You", "You are not thirsty.")
 		return
 	pl.pack["water"] = left - 1
+	pl.gesture("drink")
 	pl.thirst = maxf(0.0, pl.thirst - SIP)
 	pl.say("You", "You drink from your canteen (%d sip%s left)." % [left - 1, "" if left - 1 == 1 else "s"])
 

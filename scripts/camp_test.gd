@@ -166,6 +166,28 @@ func _setup(rig: CameraRig) -> void:
 	_pl.pack_open = true
 	_check(rig.cursor_free(), "the inventory frees the mouse")
 	_pl.pack_open = false
+	# The animated owner (OwnerBody) is his figure in a reserve and acts out what he does.
+	_check(_pl.body != null and _pl.body.skel != null, "the animated owner is drawn in a reserve")
+	if _pl.body != null:
+		var was_held := _pl.held
+		_pl.set_held("axe")
+		_pl.axe._t = -1.0
+		_pl.axe.swing()
+		_check(_pl.body.acting("chop"), "a swing of the axe is acted out")
+		_pl.gesture("eat")
+		_check(_pl.body.acting("eat"), "eating is acted out")
+		_pl.axe._t = -1.0
+		_pl.set_held(was_held)
+	# Moving one kind between the pack and a hut's store (the inventory's slots).
+	var hut_b := Camp.hut_near(_pl.position)
+	if hut_b != null:
+		_pl.pack["wood"] = 12
+		var st := Camp.store_of(hut_b)
+		var had := int(st["wood"])
+		var moved := Camp.move_kind(_pl, hut_b, "wood", true, 10)
+		_check(moved == 10 and int(_pl.pack["wood"]) == 2 and int(st["wood"]) == had + 10, "a stack of wood into the hut")
+		moved = Camp.move_kind(_pl, hut_b, "wood", false, 10)
+		_check(moved == 10 and int(_pl.pack["wood"]) == 12, "and back")
 	# A hungry Allosaurus close by.
 	_allo = BuildTool.spawn_dino("allosaurus", _at(8))
 	_allo.hunger = 0.6

@@ -161,12 +161,19 @@ var _speed_before := 1.0
 var _sleep_day := -1
 var _door_cell := Vector2i.ZERO   # where they stood when they went indoors
 var _prone := 0.0          # 0 standing .. 1 lying flat (drawing)
+## In a reserve: the animated owner (OwnerBody) in place of the crowd figure.
+var body: OwnerBody = null
 
 
 func _ready() -> void:
 	_type = Person.TYPE_SURVIVAL if Game.reserve else Person.types_for("Adult")[0]
 	_model = Person.single(_type, _look)
 	add_child(_model)
+	if Game.reserve and OwnerBody.available():
+		body = OwnerBody.new()
+		body.player = self
+		add_child(body)
+		_model.visible = false
 	if Game.reserve:
 		rifle = Rifle.new()
 		rifle.player = self
@@ -595,7 +602,10 @@ func _process(delta: float) -> void:
 	# Swimming: stretched out forward along the surface. Lying down: flat on
 	# the ground, the head ahead (the eye is there too).
 	_prone = move_toward(_prone, 1.0 if stance == Stance.PRONE else 0.0, delta * 3.0)
-	rotation.x = maxf(_swim * 1.25, _prone * 1.48)
+	if body != null:
+		rotation.x = 0.0   # the animated owner lies and swims by his clips
+	else:
+		rotation.x = maxf(_swim * 1.25, _prone * 1.48)
 	_model.position.y = _prone * 0.16
 	# Legs by the ground really covered: walking and running differ, and the
 	# stride stops when a wall does (see Gait).
@@ -612,7 +622,13 @@ func _process(delta: float) -> void:
 		_model.position.y = -0.62 * (1.0 - smoothstep(0.0, 0.2, stride) * 0.5)
 	else:
 		_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride * (0.6 if stance == Stance.PRONE else 1.0), _look))
-	_model.visible = rig.mode == "third" and hut == null and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed()
+	var shown := rig.mode == "third" and hut == null and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed()
+	if body != null:
+		_model.visible = false
+		body.visible = shown
+		body.update(delta)
+	else:
+		_model.visible = shown
 	var at_wheel := busy == "drive" and is_instance_valid(driving)
 	var show_seat := rig.mode == "third" and ((busy == "ride" and is_instance_valid(riding)) or at_wheel)
 	if show_seat:
@@ -688,6 +704,21 @@ func _wet(delta: float) -> void:
 	if moving and _splash_t <= 0.0 and Game.fx != null:
 		_splash_t = 0.5 if swimming else 0.7
 		Game.fx.splash(Vector3(position.x, Game.WATER_LEVEL, position.z), 0.35)
+
+
+## Drawing: how far into swimming he is (0..1, eased) and how fast he is going over the ground.
+func swim_share() -> float:
+	return _swim
+
+
+func walk_pace() -> float:
+	return _gait.pace
+
+
+## Drawing: a movement of the animated owner (OwnerBody.ACTIONS), if he has one.
+func gesture(action: String) -> void:
+	if body != null:
+		body.play(action)
 
 
 func running() -> bool:
@@ -1678,6 +1709,8 @@ func take_damage(amount: float, attacker: Node) -> void:
 		cancel_busy()
 	health -= amount / OWNER_HP
 	_hurt_t = 0.0
+	if hurt_flash < 0.5:
+		gesture("hit")
 	hurt_flash = 1.0
 	if attacker is Node3D:
 		hurt_from = (attacker as Node3D).global_position

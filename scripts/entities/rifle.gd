@@ -104,6 +104,11 @@ func _ready() -> void:
 	add_child(_model)
 
 
+## The recoil still in his shoulder (radians of the view's kick), for OwnerBody.
+func kick() -> float:
+	return _kick
+
+
 ## The mouse held to the eye, and the view as narrow as the scope's power.
 func scoped() -> bool:
 	return aim_k > 0.85
@@ -223,6 +228,13 @@ func _hold() -> void:
 	# Third person (Matt, 2026-12-11): slung across his back, the butt at
 	# his right hip, the muzzle up past his left shoulder. Lying down, or
 	# bringing it up to sight in, it is in his hands in front of him.
+	if player.body != null and player.body.visible:
+		# The animated owner: in his hands lying down or sighting in, slung otherwise.
+		if player.stance == Player.Stance.PRONE or aim_k > 0.02 or sighting or player.body.aim_k > 0.05:
+			global_transform = player.body.rifle_in_hands()
+		else:
+			global_transform = player.body.rifle_slung()
+		return
 	var face := Basis(Vector3.UP, player.heading)
 	var base := player.global_position
 	if player.stance == Player.Stance.PRONE:
@@ -236,6 +248,9 @@ func _hold() -> void:
 
 
 func _sling() -> void:
+	if player.body != null and player.body.visible:
+		global_transform = player.body.rifle_slung()
+		return
 	var face := Basis(Vector3.UP, player.heading)
 	var low := -0.5 if player.stance == Player.Stance.CROUCH else (-0.62 if player.stance == Player.Stance.PRONE else 0.0)
 	global_transform = Transform3D(face * _slung(), player.global_position + face * Vector3(-0.2, 0.78 + low, -0.2))

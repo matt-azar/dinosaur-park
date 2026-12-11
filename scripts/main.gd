@@ -2192,6 +2192,8 @@ func _ready() -> void:
 		_rifle_look.call_deferred(String(_args["rifle"]))
 	if Game.reserve and _args.has("camp"):
 		_camp_look.call_deferred(String(_args["camp"]))
+	if Game.reserve and _args.has("ownerlook"):
+		_owner_look.call_deferred(String(_args["ownerlook"]))
 	if _args.has("watch"):
 		# Prints every animal of one species twice a game-minute: to see why one dies.
 		var sp := String(_args["watch"])
@@ -4304,6 +4306,71 @@ func _camp_look(arg: String) -> void:
 	print("CAMP at cell %s" % str(spot))
 
 
+## --reserve --ownerlook=POSE[,ANGLE[,DIST]]: the animated owner (OwnerBody) on
+## open ground for pictures, seen from ANGLE radians round from behind him at
+## DIST meters. POSE: idle, walk, run, crouch, sneak, prone, crawl, aim,
+## aimcrouch, chop, eat, swim, tread, sleep, slope (standing across a slope).
+func _owner_look(arg: String) -> void:
+	var parts := arg.split(",")
+	var pose := parts[0] if parts[0] != "" else "idle"
+	var angle := float(parts[1]) if parts.size() > 1 else 1.2
+	var dist := float(parts[2]) if parts.size() > 2 else 4.0
+	var pl := Game.player
+	var spot := ParkMap.NO_CELL
+	var best := 0.0
+	for r in range(0, 140):
+		for k in 24:
+			var a := k * TAU / 24.0
+			var c := LANDING + Vector2i(0, 20) + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
+			if not map.in_bounds(c) or map.road[map.idx_v(c)] != 0 or map.path[map.idx_v(c)] != 0:
+				continue
+			if pose in ["swim", "tread"]:
+				if map.is_water(c) and map.sea[map.idx_v(c)] == 0 and Game.WATER_LEVEL - terrain.height_at(map.cell_center(c).x, map.cell_center(c).z) > 2.0:
+					spot = c
+			elif pose == "slope":
+				if map.is_walkable(c) and not map.is_water(c) and map.tree[map.idx_v(c)] == 0:
+					var p := map.cell_center(c)
+					var g := absf(terrain.height_at(p.x + 1.0, p.z) - terrain.height_at(p.x - 1.0, p.z))
+					if g > best and g < 1.1:
+						best = g
+						spot = c
+			else:
+				var ok := true
+				for dx in range(-5, 6):
+					for dz in range(-5, 6):
+						var q := c + Vector2i(dx, dz)
+						if not map.in_bounds(q) or not map.is_walkable(q) or map.is_water(q) or map.tree[map.idx_v(q)] != 0:
+							ok = false
+				if ok:
+					spot = c
+			if spot != ParkMap.NO_CELL and pose != "slope":
+				break
+		if spot != ParkMap.NO_CELL and (pose != "slope" or r > 60):
+			break
+	if spot == ParkMap.NO_CELL:
+		print("OWNERLOOK no place for ", pose)
+		return
+	rig._set_mode("third")
+	pl.position = map.cell_center(spot)
+	rig.target = pl.position
+	pl.heading = PI * 0.5 if pose == "slope" else 0.0
+	pl.set_held("axe" if pose == "chop" else "rifle")
+	if pose in ["crouch", "sneak", "aimcrouch"]:
+		pl.stance = Player.Stance.CROUCH
+	elif pose in ["prone", "crawl"]:
+		pl.stance = Player.Stance.PRONE
+	if pose == "sleep":
+		pl.busy = "camp"
+	rig._walk_dist = dist
+	rig._walk_pitch = 0.12
+	var mover := OwnerLook.new()
+	mover.pose = pose
+	mover.angle = angle
+	mover.rig = rig
+	add_child(mover)
+	print("OWNERLOOK %s at cell %s" % [pose, str(spot)])
+
+
 ## --reserve --stock --rifle[=scope|first|third|prone][,DIST]: the owner on foot
 ## with his rifle, DIST meters from the first Edmontosaurus and facing it
 ## (through the scope, in his own view, from behind, or lying down).
@@ -4351,3 +4418,41 @@ func _rifle_look(arg: String) -> void:
 		pl.rifle.test_scope = how == "scope"
 		pl.rifle.rounds = 4
 	print("RIFLE at cell %s, %s %.0f m off" % [str(best), prey.display_name, pl.position.distance_to(prey.position)])
+
+
+## Walks the owner for --ownerlook (pictures only).
+class OwnerLook extends Node:
+	var pose := ""
+	var angle := 0.0
+	var rig: CameraRig
+	var _t := 0.0
+	var _home := Vector3.INF
+
+	func _process(delta: float) -> void:
+		var pl := Game.player
+		_t += delta
+		var speed := {"walk": Player.WALK_SPEED, "run": Player.RUN_SPEED, "sneak": Player.CROUCH_SPEED,
+				"crawl": Player.PRONE_SPEED, "swim": Player.SWIM_SPEED}.get(pose, 0.0) as float
+		if _home == Vector3.INF:
+			_home = pl.position
+		if speed > 0.0:
+			# Back and forth over the same few meters, so the place stays open.
+			var along := fmod(_t * speed, 12.0)
+			pl.heading = 0.0 if along < 6.0 else PI
+			var at := _home + Vector3(0, 0, along if along < 6.0 else 12.0 - along)
+			pl.position = Vector3(at.x, pl.position.y, at.z)
+			pl.moving = true
+		if pl.body != null:
+			pl.body.force_aim = 1.0 if pose in ["aim", "aimcrouch"] else -1.0
+		if pose == "chop" and fmod(_t, 1.3) < delta:
+			pl.axe.swing()
+		if pose == "eat" and fmod(_t, 2.2) < delta:
+			pl.gesture("eat")
+		if pose == "sleep":
+			pl.energy = 0.2
+			pl.busy = "camp"
+		if pose in ["swim", "tread"]:
+			rig._walk_pitch = 0.45
+		rig.yaw = pl.heading - PI + angle
+		rig._want_yaw = rig.yaw
+		rig.target = pl.position

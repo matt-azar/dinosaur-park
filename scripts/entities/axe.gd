@@ -48,6 +48,7 @@ func swing() -> void:
 	_target = Camp.chop_target(player)
 	_t = 0.0
 	swings += 1
+	player.gesture("chop")
 
 
 ## Tests: the blow at once.
@@ -88,6 +89,9 @@ func _hold(angle: float) -> void:
 		var d := cam * Vector3(0, cos(angle), -sin(angle)).normalized()
 		var x := -cam.x
 		global_transform = Transform3D(Basis(x, d, x.cross(d)), rig.camera.global_transform * Vector3(0.3, -0.42, -0.45))
+		return
+	if player.body != null and player.body.visible:
+		global_transform = player.body.axe_in_hand()   # the swing is the body's (OwnerBody "chop")
 		return
 	var face := Basis(Vector3.UP, player.heading)
 	var low := -0.45 if player.stance == Player.Stance.CROUCH else (-0.75 if player.stance == Player.Stance.PRONE else 0.0)

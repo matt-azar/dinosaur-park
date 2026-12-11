@@ -283,7 +283,9 @@ func _build_walk(root: Control) -> void:
 func _fill_pack(pl: Player) -> void:
 	var hut := Camp.hut_near(pl.position)
 	var store: Dictionary = Camp.store_of(hut) if hut != null else {}
-	var key := "%s|%s|%s|%s|%s|%d|%s" % [str(pl.pack), pl.build_pick, pl.held, str(store), pl.hunger > 0.02, int(pl.alive_time / Survival.HOUR), str(pl.life_kills)] + "|%s|%s|%s" % [pl.torch_on, pl.energy > Survival.SLEEPY, str(Camp.dropped)]
+	var rounds := pl.rifle.rounds if pl.rifle != null else 0
+	var key := "%s|%s|%s|%s|%s|%d|%s" % [str(pl.pack), pl.build_pick, pl.held, str(store), pl.hunger > 0.02, int(pl.alive_time / Survival.HOUR), str(pl.life_kills)] \
+			+ "|%s|%s|%s|%d|%s" % [pl.torch_on, pl.energy > Survival.SLEEPY, str(Camp.dropped), rounds, pl.thirst > 0.05]
 	if key == _pack_key:
 		return
 	_pack_key = key
@@ -292,37 +294,132 @@ func _fill_pack(pl: Player) -> void:
 	var title := _label(_pack_body, "Inventory")
 	title.add_theme_font_size_override("font_size", 18)
 	var p := pl.pack
-	_label(_pack_body, "Wood: %d of %d" % [p["wood"], Camp.WOOD_MOST])
-	_label(_pack_body, "Meat: %d raw, %d cooked (at most %d)" % [p["raw"], p["cooked"], Camp.MEAT_MOST])
-	_label(_pack_body, "Canteen: %d of %d sips (T drinks, fill it at a lake or a pond with E)" % [int(p.get("water", 0)), Survival.CANTEEN])
-	_label(_pack_body, "In your hands: %s (1 rifle, 2 axe, 3 build, Q the last one)" % Player.TOOL_NAMES[pl.held])
-	var eat := HBoxContainer.new()
-	_pack_body.add_child(eat)
-	var b := _button(eat, "Eat cooked (X)", func() -> void: Camp.eat(pl), "A cooked portion takes off a good share of hunger.")
-	b.disabled = int(p["cooked"]) <= 0
-	b = _button(eat, "Eat raw", func() -> void: Camp.eat(pl, true), "Raw meat feeds less and costs a little health.")
-	b.disabled = int(p["raw"]) <= 0
-	_label(_pack_body, "Build (3, then the wheel picks what, left mouse builds)")
-	for what: String in ["fence", "fire", "hut", "tower"]:
-		var row := HBoxContainer.new()
-		_pack_body.add_child(row)
-		var pick := what
-		var bt := _button(row, "%s%s, %d wood" % ["> " if pl.build_pick == what and pl.held == "build" else "", Camp.NAMES[what], Camp.COST[what]],
-				func() -> void:
-					pl.build_pick = pick
-					pl.set_held("build")
-					pl.pack_open = false,
-				["One section on the edge of the ground you stand on, on the side you face.",
-				"A fire in front of you. It burns two minutes a piece of wood, cooks meat, and keeps hunters off you.",
-				"A small hut in front of you. Sleep safe inside it and keep things in its store.",
-				"A lookout tower in front of you, 9 m to the deck. Nothing can reach you up there, and you can shoot from the rail."][["fence", "fire", "hut", "tower"].find(what)])
-		bt.disabled = int(p["wood"]) < int(Camp.COST[what])
+	# What he points at is told here, under the slots.
+	var about := Label.new()
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.custom_minimum_size = Vector2(0, 40 * Settings.ui_scale)
+	about.modulate = DIM
+	about.text = "Left click uses. Right click moves to or from a hut." if hut != null else "Left click uses or picks."
+	var tell := func(slot: InvSlot) -> void:
+		slot.hovered.connect(func(on: bool) -> void:
+			if is_instance_valid(about):
+				about.text = (slot.title + ". " + slot.hint) if on else ("Left click uses. Right click moves to or from a hut." if hut != null else "Left click uses or picks."))
+	# In his hands: 1, 2, 3.
+	_label(_pack_body, "In your hands").modulate = ACCENT
+	var hands := HBoxContainer.new()
+	_pack_body.add_child(hands)
+	for i in Player.TOOLS.size():
+		var tool: String = Player.TOOLS[i]
+		var slot := InvSlot.new(tool)
+		slot.key = str(i + 1)
+		slot.selected = pl.held == tool
+		match tool:
+			"rifle":
+				slot.sub = "%d/%d" % [rounds, Rifle.MAG]
+				slot.title = "Rifle"
+				slot.hint = "Right mouse sights in, left fires, R reloads."
+			"axe":
+				slot.title = "Axe"
+				slot.hint = "Fells trees for wood and takes down fences."
+			"build":
+				slot.title = "Build: " + String(Camp.NAMES[pl.build_pick])
+				slot.hint = "The wheel picks what, left mouse builds it."
+		slot.used.connect(func(_right: bool) -> void:
+			pl.set_held(tool)
+			pl.pack_open = false)
+		tell.call(slot)
+		hands.add_child(slot)
+	# The pack: stacks of wood and meat, and the canteen.
+	_label(_pack_body, "Pack").modulate = ACCENT
+	var grid := GridContainer.new()
+	grid.columns = 4
+	_pack_body.add_child(grid)
+	var stacks: Array = []
+	for kind: String in ["wood", "cooked", "raw"]:
+		var n := int(p[kind])
+		var per: int = PACK_STACK[kind]
+		while n > 0:
+			stacks.append([kind, mini(n, per)])
+			n -= per
+	stacks.append(["water", int(p.get("water", 0))])
+	for i in PACK_SLOTS:
+		var slot := InvSlot.new()
+		if i < stacks.size():
+			var kind: String = stacks[i][0]
+			var n: int = stacks[i][1]
+			slot.kind = kind
+			slot.count = n
+			match kind:
+				"wood":
+					slot.title = "Wood (%d of %d carried)" % [int(p["wood"]), Camp.WOOD_MOST]
+					slot.hint = "For fences, fires, huts and lookouts."
+				"cooked":
+					slot.title = "Cooked meat"
+					slot.hint = "Click to eat (X). Takes off a good share of hunger."
+					slot.enabled = pl.hunger > 0.02
+					slot.used.connect(func(right: bool) -> void:
+						if right and hut != null:
+							Camp.move_kind(pl, hut, "cooked", true, n)
+						elif not right:
+							Camp.eat(pl))
+				"raw":
+					slot.title = "Raw meat"
+					slot.hint = "Cook it at a fire. Click to eat it raw: feeds less and costs a little health."
+					slot.used.connect(func(right: bool) -> void:
+						if right and hut != null:
+							Camp.move_kind(pl, hut, "raw", true, n)
+						elif not right:
+							Camp.eat(pl, true))
+				"water":
+					slot.sub = "%d/%d" % [n, Survival.CANTEEN]
+					slot.count = n
+					slot.key = "T"
+					slot.title = "Canteen"
+					slot.hint = "Click to drink (T). Fill it at a lake or a pond with E."
+					slot.enabled = n > 0
+					slot.used.connect(func(right: bool) -> void:
+						if not right:
+							Survival.sip(pl))
+			if kind == "wood":
+				slot.used.connect(func(right: bool) -> void:
+					if right and hut != null:
+						Camp.move_kind(pl, hut, "wood", true, n))
+			tell.call(slot)
+		grid.add_child(slot)
+	# What he can build.
+	_label(_pack_body, "Build").modulate = ACCENT
+	var builds := HBoxContainer.new()
+	_pack_body.add_child(builds)
+	for what: String in Camp.BUILDS:
+		var slot := InvSlot.new(what)
+		slot.sub = "%d" % int(Camp.COST[what])
+		slot.selected = pl.build_pick == what and pl.held == "build"
+		slot.enabled = int(p["wood"]) >= int(Camp.COST[what])
+		slot.title = "%s, %d wood" % [Camp.NAMES[what], Camp.COST[what]]
+		slot.hint = BUILD_HINTS[what]
+		slot.used.connect(func(_right: bool) -> void:
+			pl.build_pick = what
+			pl.set_held("build")
+			pl.pack_open = false)
+		tell.call(slot)
+		builds.add_child(slot)
 	if hut != null:
-		_label(_pack_body, "Hut store: %d wood, %d raw, %d cooked" % [store["wood"], store["raw"], store["cooked"]])
-		var hrow := HBoxContainer.new()
-		_pack_body.add_child(hrow)
-		_button(hrow, "Store everything", func() -> void: Camp.move_store(pl, hut, true))
-		_button(hrow, "Take what I can", func() -> void: Camp.move_store(pl, hut, false))
+		_label(_pack_body, "Hut store").modulate = ACCENT
+		var shelf := HBoxContainer.new()
+		_pack_body.add_child(shelf)
+		for kind: String in ["wood", "cooked", "raw"]:
+			var slot := InvSlot.new(kind if int(store[kind]) > 0 else "", int(store[kind]))
+			slot.title = "%s in the hut" % {"wood": "Wood", "cooked": "Cooked meat", "raw": "Raw meat"}[kind]
+			slot.hint = "Click to take a stack."
+			slot.used.connect(func(_right: bool) -> void:
+				Camp.move_kind(pl, hut, kind, false, int(PACK_STACK[kind])))
+			tell.call(slot)
+			shelf.add_child(slot)
+		var hrow := VBoxContainer.new()
+		shelf.add_child(hrow)
+		_button(hrow, "Store all", func() -> void: Camp.move_store(pl, hut, true))
+		_button(hrow, "Take all", func() -> void: Camp.move_store(pl, hut, false))
+	_pack_body.add_child(about)
 	var rest := HBoxContainer.new()
 	_pack_body.add_child(rest)
 	var sl := _button(rest, "Sleep here (hold Z)", func() -> void:
@@ -331,12 +428,27 @@ func _fill_pack(pl: Player) -> void:
 	sl.disabled = pl.energy > Survival.SLEEPY
 	_button(rest, "Torch off (F)" if pl.torch_on else "Torch on (F)", func() -> void: pl.toggle_torch(), "Lights the way at night. Animals see you from much further off with it on.")
 	if not Camp.dropped.is_empty():
-		_label(_pack_body, "Your dropped pack: %d wood, %d raw, %d cooked. The compass shows where." % [Camp.dropped["wood"], Camp.dropped["raw"], Camp.dropped["cooked"]]).modulate = DIM
-	_label(_pack_body, "Survival record", ).modulate = ACCENT
-	_label(_pack_body, "This life: %s on foot, kills: %s" % [Survival.span(pl.alive_time), Survival.kills_text(pl.life_kills)])
-	_label(_pack_body, "Best: %s on foot, %d kills in one life. Longest shot %s. Deaths %d." % [Survival.span(maxf(pl.best_alive, pl.alive_time)),
-		maxi(pl.most_kills, Survival.kill_count(pl.life_kills)), Units.dist(pl.longest_shot), pl.deaths]).modulate = DIM
+		var lost := _label(_pack_body, "Your dropped pack: %d wood, %d raw, %d cooked. The compass shows where." % [Camp.dropped["wood"], Camp.dropped["raw"], Camp.dropped["cooked"]])
+		lost.modulate = DIM
+		lost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label(_pack_body, "Survival record").modulate = ACCENT
+	_label(_pack_body, "This life: %s on foot, kills: %s" % [Survival.span(pl.alive_time), Survival.kills_text(pl.life_kills)]).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var best := _label(_pack_body, "Best: %s on foot, %d kills in one life. Longest shot %s. Deaths %d." % [Survival.span(maxf(pl.best_alive, pl.alive_time)),
+		maxi(pl.most_kills, Survival.kill_count(pl.life_kills)), Units.dist(pl.longest_shot), pl.deaths])
+	best.modulate = DIM
+	best.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_button(_pack_body, "Close (I)", func() -> void: pl.pack_open = false)
+
+
+## The inventory's slots: how many a pack has and how much one holds.
+const PACK_SLOTS := 8
+const PACK_STACK := {"wood": 10, "cooked": 5, "raw": 5}
+const BUILD_HINTS := {
+	"fence": "One section on the edge of the ground you stand on, on the side you face.",
+	"fire": "A fire in front of you. It burns two minutes a piece of wood, cooks meat, and keeps hunters off you.",
+	"hut": "A small hut in front of you. Sleep safe inside it and keep things in its store.",
+	"tower": "A lookout tower in front of you, 9 m to the deck. Nothing can reach you up there, and you can shoot from the rail.",
+}
 
 
 func set_walking(on: bool) -> void:
