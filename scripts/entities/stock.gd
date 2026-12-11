@@ -24,6 +24,7 @@ const KINDS := {
 		"hill": 1.0,          # new ground: goats climb, pigs keep to the hollows
 		"eat": 0.75,          # pasture it takes for a full stomach (1 = all a patch grows)
 		"graze": "Grazing", "length": 1.15,
+		"butt": true,         # grown males butt heads to settle who leads (2026-12-11)
 	},
 	"pig": {
 		"name": "Pig", "female": "Sow", "male": "Boar", "young": "Piglet", "plural": "pigs",
@@ -38,6 +39,8 @@ const KINDS := {
 		"hill": -1.0,
 		"eat": 1.1,
 		"graze": "Rooting about", "length": 1.35,
+		"wallow": true,       # lies in the mud at a bank in the midday heat
+		"tusks": true,        # stands up to a small hunter after the herd
 	},
 }
 const SPOIL_DAYS := 0.5       # how long a carcass lies
@@ -65,6 +68,19 @@ const SENSE := 32.0            # meters within which it knows its own kind
 const HERD_SEEN := 16         # others it takes account of at most
 const ROUTE_MOST := 160        # cells: the longest way round it will take
 const WANDER := 12            # cells the oldest of a herd leads it at a time
+## Behavior with others (2026-12-11; the figures are ours).
+const RELAY_REACH := 14.0     # meters within which a bolting herd mate sets it running
+const RELAY_HOPS := 3         # how far the alarm passes on from one that saw the hunter
+const WATCH_HERD := 4         # a herd this big keeps one on watch while the rest graze
+const GUARD_MASS := 250.0     # kg: a hunter no heavier than this a pig stands up to
+const GORE := 6.0             # what a pig's tusks do a second (as a dinosaur's "attack")
+const DEFEND_TIME := 9.0      # game-seconds a pig keeps at a hunter
+const WARY := 6.0             # meters (and twice the hunter's girth) kept from a carnivore that is not hunting
+const BOLT_REACH := 9.0       # meters (and the runner's girth) within which a big animal running past sets them off
+const BUTT_REACH := 12.0      # meters between two males that take each other on
+const BUTT_CYCLE := 3.0       # game-seconds: back off, turn, and run at each other
+const WALLOW_REACH := 70.0    # meters a herd of pigs goes for a wallow
+const CARRION_CLEAR := 10.0   # meters: a pig goes to a dinosaur's carcass only with no dinosaur this near it
 
 var kind := "goat"
 var data: Dictionary = KINDS["goat"]
@@ -80,7 +96,7 @@ var mother_number := -1    # hers in a save, until Livestock.from_dict finds her
 var dead := false
 var lonely := false           # a carcass in the wild with nothing alive near it (`Livestock` says)
 var vulture_t := 0.0          # game-seconds the vultures have had it to themselves
-var _carrion: Stock           # the carcass a pig is eating of
+var _carrion: Node3D          # the carcass a pig is eating of: a goat's or a dinosaur's
 var _carrion_t := 0.0
 var health := 1.0
 var meat := 45.0
@@ -123,6 +139,24 @@ var _hold := 0.0              # game-seconds it stays put after giving up a goal
 var _water := Vector2i(-1, -1)    # the bank it is making for
 var _water_t := 0.0           # game-seconds until it looks for water again
 var _idle := 0.0              # game-seconds standing, not yet applied
+var wins := 0                 # contests with other males won (saved)
+var mud := 0.0                # 1 out of a wallow, drying off over half a day
+var lie := 0.0                # as drawn: 0 standing .. 1 lying down
+var _hops := 0                # how many animals the alarm it is running from passed through
+var _foe: Dinosaur            # the hunter it stands up to, the carnivore it keeps clear of, the giant it makes way for
+var _defend_t := 0.0
+var _rest_t := 0.0            # game-seconds more of a rest, a wallow or a watch
+var _rival: Stock             # the male it is butting heads with
+var _bout := 0.0
+var _rounds := 3
+var _rushing := false
+var _clashed_in := -1
+var clashes := 0
+var _butt_cool := 0.0
+var _wallow_cool := 0.0
+var _pool_t := 0.0            # the herd's oldest: game-seconds until it leads them to a wallow again
+var _dread_t := 0.0
+var _bedded := false          # the herd's oldest has chosen tonight's ground
 
 
 func setup(k: String, c: Vector2i, from: Building, rng: RandomNumberGenerator) -> void:
@@ -139,6 +173,8 @@ func setup(k: String, c: Vector2i, from: Building, rng: RandomNumberGenerator) -
 	_think = rng.randf() * 0.5
 	_wait = rng.randf_range(1.0, 4.0)
 	_lead_t = rng.randf_range(30.0, 90.0)
+	_butt_cool = rng.randf_range(60.0, 240.0)
+	_pool_t = rng.randf_range(0.0, 120.0)
 	meat = full_meat()
 
 
@@ -178,6 +214,14 @@ func state_name() -> String:
 		"drink": return "Drinking"
 		"forage": return "Looking for better grazing"
 		"scavenge": return "Eating a carcass"
+		"watch": return "Keeping watch for the herd"
+		"wallow": return "Wallowing in the mud"
+		"butt": return "Butting heads with %s" % (_rival.display_name if is_instance_valid(_rival) else "a rival")
+		"defend": return "Standing up to %s" % (_foe.display_name if is_instance_valid(_foe) else "a hunter")
+		"wary": return "Keeping clear of %s" % (_foe.display_name if is_instance_valid(_foe) else "a carnivore")
+		"aside": return "Making way for %s" % (_foe.display_name if is_instance_valid(_foe) else "a dinosaur")
+	if state == "rest" and kind == "goat" and not Game.livestock.night():
+		return "Lying down, chewing the cud"
 	if hunger >= 1.0:
 		return "Starving"
 	if thirst >= 1.0:
@@ -224,6 +268,8 @@ func _perish(why: String) -> void:
 	_route.clear()
 	meat = full_meat() * (0.6 if why == "starved" else 1.0)
 	cause = why
+	if why.begins_with("killed by") and Game.livestock != null:
+		Game.livestock.mark_kill(position, region)
 	if Game.livestock != null:
 		Game.livestock.died(self)
 
@@ -232,6 +278,12 @@ func _perish(why: String) -> void:
 func scare(from: Vector3, time := 6.0) -> void:
 	_threat = from
 	_scare_t = maxf(_scare_t, time)
+	_hops = 0
+
+
+## Lying down: resting or wallowing, and still.
+func lying() -> bool:
+	return not dead and (state == "rest" or state == "wallow") and speed < 0.05
 
 
 func remove() -> void:
@@ -269,6 +321,7 @@ func step(dt: float) -> void:
 	if _think <= 0.0:
 		_think += 0.5
 		_decide(0.5)
+	_contact(dt)
 	if speed < 0.01 and _goal == Vector3.INF and state != "flee":
 		return
 	# Far from the camera it moves in a few coarse steps; each must stay
@@ -358,11 +411,24 @@ func _decide(dt: float) -> void:
 			stock.birth(self)
 	# A hunt close by, or a fright, and the whole herd goes.
 	_scare_t -= dt
-	var hunter := stock.hunter_near(position, float(data["alarm"]))
+	_butt_cool -= dt
+	_wallow_cool -= dt
+	mud = maxf(0.0, mud - days * 2.0)
+	# One with its head up sees further than one with its nose in the grass,
+	# and the one keeping watch further still.
+	var sight := float(data["alarm"]) * (1.6 if state == "watch" else (0.85 if head_down else 1.3))
+	var hunter := stock.hunter_near(position, sight)
 	if hunter != Vector3.INF:
-		_threat = hunter
-		_scare_t = 2.0
+		if not _stand_up(stock.hunter_at(position, sight)):
+			_threat = hunter
+			_scare_t = 2.0
+			_hops = 0
+	elif state != "defend":
+		_hear_alarm(kin)
+	if state == "defend" and _defending(dt):
+		return
 	if _scare_t > 0.0:
+		_end_bout()
 		state = "flee"
 		_goal = Vector3.INF
 		_route.clear()
@@ -372,6 +438,8 @@ func _decide(dt: float) -> void:
 	if state == "flee":
 		state = "graze"
 		_wait = 2.0
+	if state == "butt" and _butting(dt):
+		return
 	_hold -= dt
 	# The herd grazes the ground its oldest member chose.
 	if lead != self and lead._anchor != Vector3.INF:
@@ -383,6 +451,7 @@ func _decide(dt: float) -> void:
 		if _lead_t <= 0.0 and not stock.night():
 			_lead_t = stock.rng.randf_range(50.0, 130.0)
 			_new_ground()
+		_lead(dt)
 	var from_herd := Vector2(center.x - position.x, center.z - position.z).length()
 	var from_anchor := Vector2(_anchor.x - position.x, _anchor.z - position.z).length()
 	# The young keep to their mother's side.
@@ -429,7 +498,7 @@ func _decide(dt: float) -> void:
 			return
 	# A hungry pig eats of a goat's carcass in sight (Matt, 2026-12-09).
 	if kind == "pig" and mother == null and _hold <= 0.0 and (hunger > SCAVENGE_FROM or state == "scavenge"):
-		if _carrion != null and (not is_instance_valid(_carrion) or _carrion.meat <= 0.05 or _carrion.is_queued_for_deletion()):
+		if _carrion != null and (not is_instance_valid(_carrion) or _carrion.is_queued_for_deletion() or Livestock.meat_on(_carrion) <= 0.05):
 			_carrion = null
 		if _carrion == null:
 			_carrion_t -= dt
@@ -438,12 +507,13 @@ func _decide(dt: float) -> void:
 				_carrion = stock.carrion(self)
 		if _carrion != null:
 			state = "scavenge"
-			if position.distance_to(_carrion.position) < 2.0:
+			var body := (_carrion as Dinosaur).girth() if _carrion is Dinosaur else 0.0
+			if position.distance_to(_carrion.position) < 2.0 + body:
 				_goal = Vector3.INF
 				_route.clear()
 				head_down = true
-				var kg := minf(_carrion.meat, minf(hunger, days / MEAL_DAYS) * SCAVENGE_KG)
-				_carrion.meat -= kg
+				var kg := minf(Livestock.meat_on(_carrion), minf(hunger, days / MEAL_DAYS) * SCAVENGE_KG)
+				Livestock.take_meat(_carrion, kg)
 				hunger = maxf(0.0, hunger - kg / SCAVENGE_KG)
 				if hunger <= 0.05:
 					_carrion = null
@@ -453,11 +523,13 @@ func _decide(dt: float) -> void:
 			var side := float(number) * 2.4
 			if _goal != Vector3.INF and _goal.distance_to(_carrion.position) < 2.0:
 				return
-			if _head_for(_carrion.position + Vector3(sin(side), 0, cos(side)) * 1.1, hunger > 0.8) or _head_for(_carrion.position, hunger > 0.8):
+			if _head_for(_carrion.position + Vector3(sin(side), 0, cos(side)) * (1.1 + body), hunger > 0.8) or _head_for(_carrion.position, hunger > 0.8):
 				return
 			_carrion = null
 		if state == "scavenge":
 			state = "graze"
+	if _keep_clear(stock):
+		return
 	if _hold > 0.0:
 		pass
 	elif herd <= 1 and band != 0:
@@ -494,6 +566,17 @@ func _decide(dt: float) -> void:
 		state = "rest"
 		head_down = false
 		return
+	# A rest, a wallow or a turn on watch runs its time unless it gets hungry or thirsty.
+	if state in ["rest", "wallow", "watch"]:
+		_rest_t -= dt
+		if _rest_t > 0.0 and hunger < 0.6 and thirst < SEEK_WATER:
+			head_down = false
+			if state == "wallow":
+				mud = 1.0
+			return
+		if state == "wallow":
+			_wallow_cool = stock.rng.randf_range(200.0, 400.0)
+		_wait = 0.5
 	state = "graze"
 	# Eating: head down on grass that has not been eaten off.
 	if head_down and hunger > 0.1:
@@ -514,6 +597,8 @@ func _decide(dt: float) -> void:
 		if hunger > SEEK_GRASS and stock.pasture(here) >= 0.08:
 			head_down = true
 			_wait = stock.rng.randf_range(6.0, 12.0)
+			return
+		if _pastime(kin):
 			return
 		if head_down and stock.rng.randf() < 0.45:
 			# Looks up and about.
@@ -583,6 +668,8 @@ func _fresh_ground(from: Vector3, reach: int) -> Vector3:
 		# Not the ground another herd has.
 		if stock.ground_taken(self, p):
 			s -= 6.0
+		# Nor where one of them was killed lately.
+		s -= stock.dread_at(p, r) * 10.0
 		if s > best_s:
 			best_s = s
 			best = p
@@ -702,6 +789,7 @@ func _move(dt: float) -> void:
 				dir = (dir + to_herd.normalized() * 0.7).normalized()
 		want = float(data["run"]) * lerpf(0.7, 1.0, growth)
 	elif _goal != Vector3.INF:
+		var charge := state == "defend" or (state == "butt" and _rushing)
 		var to := Vector3.ZERO
 		while _goal != Vector3.INF:
 			var target: Vector3 = _goal if _route.is_empty() else _route[0]
@@ -715,9 +803,9 @@ func _move(dt: float) -> void:
 				_pull()
 		if _goal != Vector3.INF:
 			dir = to.normalized()
-			want = float(data["walk"]) * (2.6 if _trot else 1.0)
-			# Eases up as it arrives.
-			if _route.is_empty():
+			want = float(data["run"]) if charge else float(data["walk"]) * (2.6 if _trot else 1.0)
+			# Eases up as it arrives (a charge does not).
+			if _route.is_empty() and not charge:
 				want *= clampf(to.length() / 1.2, 0.45, 1.0)
 	speed = move_toward(speed, want, (9.0 if flee else 3.0) * dt)
 	if speed <= 0.01 or dir == Vector3.ZERO:
@@ -780,7 +868,7 @@ func to_row() -> Array:
 		snappedf(age, 0.001), snappedf(growth, 0.001), snappedf(health, 0.001), snappedf(breed_t, 0.001), number,
 		snappedf(_anchor.x, 0.1) if _anchor != Vector3.INF else -1.0, snappedf(_anchor.z, 0.1) if _anchor != Vector3.INF else -1.0,
 		snappedf(hunger, 0.001), snappedf(thirst, 0.001), band, snappedf(life, 0.01),
-		mother.number if mother != null and is_instance_valid(mother) and not mother.dead else -1]
+		mother.number if mother != null and is_instance_valid(mother) and not mother.dead else -1, wins]
 
 
 func from_row(row: Array) -> void:
@@ -811,5 +899,349 @@ func from_row(row: Array) -> void:
 		var span: Array = data["life"]
 		life = maxf(age + 1.0, lerpf(float(span[0]), float(span[1]), fmod(float(int(row[10])) * 0.618, 1.0)))
 	mother_number = int(row[17]) if row.size() > 17 else -1
+	wins = int(row[18]) if row.size() > 18 else 0
 	meat = full_meat()
 	display_name = "%s %d" % [data["name"], number]
+
+
+# --- With others (2026-12-11) ------------------------------------------------
+
+## Herd mates bolting close by set it running too, from the same hunter: the
+## alarm passes from the one that saw it through RELAY_HOPS more at most.
+func _hear_alarm(kin: Array[Stock]) -> void:
+	var src: Stock = null
+	var best := RELAY_HOPS
+	for o in kin:
+		if o.state == "flee" and o._scare_t > 0.5 and o._threat != Vector3.INF and o._hops < best \
+				and o.position.distance_squared_to(position) < RELAY_REACH * RELAY_REACH:
+			src = o
+			best = o._hops
+	if src != null and (_scare_t <= 0.5 or src._hops + 1 < _hops):
+		_threat = src._threat
+		_scare_t = 2.0
+		_hops = src._hops + 1
+
+
+## A pig stands up to a small hunter after it or one of its herd (a sow only
+## for herself and her own young) instead of running. True if it does.
+func _stand_up(h: Dinosaur) -> bool:
+	if h == null or not data.get("tusks", false) or not adult() or health < 0.45:
+		return false
+	if state == "defend" and _foe == h:
+		return true
+	if h.weight_kg() > GUARD_MASS or not (h._target is Stock) or not is_instance_valid(h._target):
+		return false
+	var prey := h._target as Stock
+	if prey != self and (prey.band != band or prey.region != region):
+		return false
+	if not male and prey != self and prey.mother != self:
+		return false
+	_end_bout()
+	state = "defend"
+	_foe = h
+	_defend_t = DEFEND_TIME
+	_scare_t = 0.0
+	head_down = false
+	return true
+
+
+## Goes on at the hunter, or gives it up: then it runs like the rest.
+func _defending(dt: float) -> bool:
+	_defend_t -= dt
+	var f := _foe
+	var on := f != null and is_instance_valid(f) and not f.dead and not f.carried and f.state == Dinosaur.State.HUNT
+	if on and _defend_t > 0.0 and health >= 0.3 and position.distance_to(f.position) < 30.0:
+		_head_for(f.position, true)
+		return true
+	state = "graze"
+	_foe = null
+	_goal = Vector3.INF
+	_route.clear()
+	if on:
+		_threat = f.position
+		_scare_t = 2.0
+		_hops = 0
+	return false
+
+
+## What happens on touching another: a pig's tusks in the hunter it stands up
+## to, two males' heads meeting. Every step, not every decision.
+func _contact(dt: float) -> void:
+	if state == "defend":
+		if is_instance_valid(_foe) and not _foe.dead and _flat(position, _foe.position) < 1.0 + _foe.girth() + 0.5 * size():
+			_foe.take_damage(GORE * dt, self)
+		return
+	if state != "butt" or not is_instance_valid(_rival):
+		return
+	var o := _rival
+	var gap := _flat(position, o.position)
+	if _rushing and gap < 0.55 * (size() + o.size()) + 0.35:
+		# Heads meet: both stop dead and stand a moment.
+		for a: Stock in [self, o]:
+			a._rushing = false
+			a._clashed_in = int(a._bout / BUTT_CYCLE)
+			a._goal = Vector3.INF
+			a._route.clear()
+			a.speed = 0.0
+			a.clashes += 1
+		if Game.fx != null and close:
+			Game.fx.dust((position + o.position) * 0.5 + Vector3(0, 0.3, 0), 0.4)
+	elif not _rushing and speed < 0.05 and _goal == Vector3.INF:
+		# Squares up to him.
+		var diff := wrapf(atan2(o.position.x - position.x, o.position.z - position.z) - heading, -PI, PI)
+		heading = wrapf(heading + clampf(diff, -3.0 * dt, 3.0 * dt), -PI, PI)
+		rotation.y = heading
+
+
+static func _flat(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## A big animal coming its way, one running past, or a carnivore that is not
+## hunting: it gets out of the way, bolts or keeps its distance. True if it
+## is busy with that.
+func _keep_clear(stock: Livestock) -> bool:
+	if state in ["aside", "wary"]:
+		if _goal != Vector3.INF and is_instance_valid(_foe) and not _foe.dead:
+			return true
+		state = "graze"
+		_foe = null
+	var map := Game.map
+	for it: Variant in stock.dinos_near(position, 26.0):
+		var d := it as Dinosaur
+		if d.state == Dinosaur.State.SLEEP or d._in_water():
+			continue
+		var off := Vector3(position.x - d.position.x, 0, position.z - d.position.z)
+		var dist := off.length()
+		var g := d.girth()
+		if dist > 26.0 or map.region_of(d.cell()) != region:
+			continue
+		if dist < 0.05:
+			off = Vector3(sin(heading), 0, cos(heading))
+			dist = 1.0
+		var away := off / dist
+		var walk := float(d.data["walk_speed"])
+		# Something big running close by: they bolt from it.
+		if d._speed > walk * 1.5 and dist < BOLT_REACH + g * 2.5 and (d.is_carnivore() or g > 0.9):
+			_threat = d.position
+			_scare_t = 2.5
+			_hops = 0
+			state = "flee"
+			_goal = Vector3.INF
+			_route.clear()
+			head_down = false
+			return true
+		# A carnivore that is not after them: kept at a distance.
+		var clear := WARY + g * 2.0
+		if d.is_carnivore() and d.growth > 0.3 and d.state != Dinosaur.State.DOZE and dist < clear:
+			if _head_for(position + away * (clear - dist + 3.0), dist < clear * 0.5):
+				state = "wary"
+				_foe = d
+				return true
+		# A big animal walking at it: out of its way, to the side it is on.
+		if d._speed > 0.3 and dist < g * 2.0 + 3.0:
+			var fwd := Vector3(sin(d._heading), 0, cos(d._heading))
+			if fwd.dot(away) > 0.3:
+				var side := Vector3(fwd.z, 0, -fwd.x)
+				if side.dot(off) < 0.0:
+					side = -side
+				var step := g * 2.0 + 3.0 - absf(side.dot(off))
+				if _head_for(position + side * step, true) or _head_for(position - side * step, true):
+					state = "aside"
+					_foe = d
+					return true
+	return false
+
+
+## An idle moment in the day: a pig by the water wallows, one of a herd goes
+## on watch if none is, a full goat lies down to chew the cud, and a grown
+## billy may take on another. True if it took one up.
+func _pastime(kin: Array[Stock]) -> bool:
+	var stock := Game.livestock
+	var rng := stock.rng
+	if mother != null:
+		return false
+	if data.get("wallow", false) and _midday() and _wallow_cool <= 0.0 and hunger < 0.55 and thirst < 0.6 and _fresh_bank(cell()):
+		state = "wallow"
+		_rest_t = rng.randf_range(25.0, 45.0)
+		mud = 1.0
+		head_down = false
+		return true
+	if herd >= WATCH_HERD and adult() and hunger < 0.6 and rng.randf() < 0.5:
+		var watched := false
+		for o in kin:
+			if o.state == "watch":
+				watched = true
+				break
+		if not watched:
+			state = "watch"
+			_rest_t = rng.randf_range(4.0, 9.0)
+			head_down = false
+			return true
+	if data.get("butt", false) and male and adult() and _butt_cool <= 0.0 and hunger < 0.5 and thirst < 0.5 and health > 0.6:
+		for o in kin:
+			# Its partner need only not have had a bout lately (a failed look
+			# leaves 30 s, a bout three minutes or more), or two would miss each other.
+			if o.male and o.adult() and o.state == "graze" and o._butt_cool < 60.0 and o.health > 0.6 \
+					and o.position.distance_squared_to(position) < BUTT_REACH * BUTT_REACH:
+				var rounds := rng.randi_range(2, 4)
+				_start_bout(o, rounds)
+				o._start_bout(self, rounds)
+				return true
+		_butt_cool = 30.0
+	if kind == "goat" and hunger < 0.15 and rng.randf() < 0.15:
+		state = "rest"
+		_rest_t = rng.randf_range(20.0, 40.0)
+		head_down = false
+		return true
+	return false
+
+
+static func _midday() -> bool:
+	return Game.day_time > 0.36 and Game.day_time < 0.62
+
+
+func _start_bout(o: Stock, rounds: int) -> void:
+	_rival = o
+	state = "butt"
+	_bout = 0.0
+	_rounds = rounds
+	_rushing = false
+	_clashed_in = -1
+	_butt_cool = Game.livestock.rng.randf_range(180.0, 360.0)
+	_goal = Vector3.INF
+	_route.clear()
+	head_down = false
+
+
+## A decision in a bout: back off and square up, then run at him with the
+## head down (`_contact` has them meet). False once it is over.
+func _butting(dt: float) -> bool:
+	var o := _rival
+	if o == null or not is_instance_valid(o) or o.dead or o.state != "butt" or o._rival != self or o.region != region:
+		_end_bout()
+		return false
+	_bout += dt
+	if _bout >= _rounds * BUTT_CYCLE:
+		if number < o.number:
+			_settle_bout(o)
+		return true
+	var away := Vector3(position.x - o.position.x, 0, position.z - o.position.z)
+	away = away.normalized() if away.length() > 0.05 else Vector3(sin(heading + PI), 0, cos(heading + PI))
+	var round_now := int(_bout / BUTT_CYCLE)
+	if fmod(_bout, BUTT_CYCLE) < 1.6:
+		_rushing = false
+		head_down = false
+		if _flat(position, o.position) < 3.2:
+			var mid := (position + o.position) * 0.5
+			if not _head_for(mid + away * 1.9, false):
+				_goal = Vector3.INF
+	elif _clashed_in != round_now:
+		_rushing = true
+		if not _head_for(o.position, true):
+			_end_bout()
+			return false
+		head_down = true
+	return true
+
+
+func _settle_bout(o: Stock) -> void:
+	var rng := Game.livestock.rng
+	var mine := health * (1.0 + 0.1 * mini(wins, 5)) * rng.randf_range(0.8, 1.2) * (1.0 + minf(age, 10.0) * 0.02)
+	var theirs := o.health * (1.0 + 0.1 * mini(o.wins, 5)) * rng.randf_range(0.8, 1.2) * (1.0 + minf(o.age, 10.0) * 0.02)
+	var winner := self if mine >= theirs else o
+	var loser := o if winner == self else self
+	winner.wins += 1
+	winner._end_bout()
+	loser._end_bout()
+	# The loser walks off a way.
+	var away := Vector3(loser.position.x - winner.position.x, 0, loser.position.z - winner.position.z)
+	if away.length() > 0.05 and loser._head_for(loser.position + away.normalized() * 8.0, false):
+		loser.state = "move"
+
+
+func _end_bout() -> void:
+	if state == "butt":
+		state = "graze"
+	_rival = null
+	_rushing = false
+	head_down = false
+
+
+## The herd's oldest: before dark it takes them to ground for the night (goats
+## up a rise, pigs into cover); at midday pigs to a wallow; and away from
+## ground where one of them was killed.
+func _lead(dt: float) -> void:
+	var stock := Game.livestock
+	var t := Game.day_time
+	if t > 0.86 and t < 0.93:
+		if not _bedded:
+			_bedded = true
+			var bed := _bed_ground()
+			if bed != Vector3.INF:
+				_anchor = bed
+	elif t > 0.1 and t < 0.8:
+		_bedded = false
+	_dread_t -= dt
+	if _dread_t <= 0.0:
+		_dread_t = 3.0
+		if stock.dread_at(_anchor, region) > 0.2:
+			var g := _fresh_ground(position, WANDER * 2)
+			if g != Vector3.INF:
+				_anchor = g
+				_lead_t = maxf(_lead_t, 60.0)
+	_pool_t -= dt
+	if data.get("wallow", false) and _midday() and _pool_t <= 0.0 and hunger < 0.5 and thirst < SEEK_WATER:
+		_pool_t = stock.rng.randf_range(240.0, 420.0)
+		var bank := _bank_near(WALLOW_REACH)
+		if bank.x >= 0:
+			_anchor = Game.map.cell_center(bank)
+			_lead_t = maxf(_lead_t, 90.0)
+
+
+func _bed_ground() -> Vector3:
+	var map := Game.map
+	var stock := Game.livestock
+	var rng := stock.rng
+	var here := map.world_to_cell(_anchor if _anchor != Vector3.INF else position)
+	var best := Vector3.INF
+	var best_s := -INF
+	for k in 8:
+		var c := here + Vector2i(rng.randi_range(-WANDER, WANDER), rng.randi_range(-WANDER, WANDER))
+		if not map.in_bounds(c) or not map.is_walkable(c) or map.region_of(c) != region or map.building_at(c) != null:
+			continue
+		var p := map.cell_center(c)
+		var s := rng.randf() + stock.pasture(c) * 2.0 - stock.dread_at(p, region) * 10.0
+		if float(data["hill"]) > 0.0:
+			s += Game.terrain.height_at(p.x, p.z) * 0.6
+		else:
+			s += map.tree_fraction(c, 2) * 12.0
+		if s > best_s:
+			best_s = s
+			best = p
+	return best
+
+
+## Whether fresh water (not the sea, not under a bridge) lies beside `c`.
+func _fresh_bank(c: Vector2i) -> bool:
+	var map := Game.map
+	for d: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var q := c + d
+		if map.in_bounds(q) and map.water[map.idx_v(q)] != 0 and map.bridge[map.idx_v(q)] == 0 and map.sea[map.idx_v(q)] != 1:
+			return true
+	return false
+
+
+## The nearest bank of fresh water in its region within `reach` meters (x < 0: none).
+func _bank_near(reach: float) -> Vector2i:
+	var map := Game.map
+	var best := Vector2i(-1, -1)
+	var best_d := reach * reach
+	for i in map.fresh_shore.get(region, PackedInt32Array()):
+		var c := map.cell_of(i)
+		var p := map.cell_center(c)
+		var dist := Vector2(p.x - position.x, p.z - position.z).length_squared()
+		if dist < best_d and map.is_walkable(c):
+			best_d = dist
+			best = c
+	return best

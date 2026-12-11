@@ -26,6 +26,12 @@ const BUCKET := 16.0          # meters: the grid animals find each other by
 const VULTURE_CLEAR := 6.0    # meters: nothing alive this near a carcass, or no vultures (Matt, 2026-12-11: it was 12)
 const VULTURES := 2           # birds drawn at one, at most
 const KINDS: Array[String] = ["goat", "pig"]
+const STALK_SEEN := 0.55      # share of its alarm distance at which livestock sees a stalking hunter
+const DREAD_REACH := 28.0     # meters round a kill a herd keeps off for a while (2026-12-11, ours)
+const DREAD_DAYS := 0.5       # days until the ground is forgotten
+const DREAD_KEPT := 40
+var _kills: Array = []        # [where, `clock` then, region] of the latest kills, not saved
+var _dinos := {}              # bucket -> Array of living dinosaurs there, as of the last look
 var _hand_turn := {}          # kind -> how many were released by hand (sexes alternate)
 const STOCK_DAYS := 2.0       # days of meat an exhibit's feeders keep on the hoof
 const STOCK_LEAST := 6        # animals they keep at least, whatever lives there
@@ -54,6 +60,8 @@ var starved := 0              # starved since then
 var aged := 0                 # died of old age since the park was loaded
 var splits := 0               # herds that have parted since the park was loaded
 var _hunts: Array[Vector3] = []   # where a hunter after livestock is, this moment
+var _hunt_seen: Array[float] = [] # and the share of the usual distance it is seen from (a stalker: less)
+var _hunt_who: Array[Dinosaur] = []   # and who it is
 var _hunt_t := 0.0
 var _far_t := 0.0
 var _slice := 0
@@ -368,9 +376,21 @@ func _step(dt: float) -> void:
 	if _hunt_t <= 0.0:
 		_hunt_t = 0.3
 		_hunts.clear()
+		_hunt_seen.clear()
+		_hunt_who.clear()
+		_dinos.clear()
 		for d in Game.dinosaurs:
-			if not d.dead and d.state == Dinosaur.State.HUNT and d._target is Stock:
+			if d.dead or d.carried or d.is_queued_for_deletion():
+				continue
+			var key := Vector2i(floori(d.position.x / BUCKET), floori(d.position.z / BUCKET))
+			if not _dinos.has(key):
+				_dinos[key] = []
+			(_dinos[key] as Array).append(d)
+			if d.state == Dinosaur.State.HUNT and d._target is Stock:
+				_hunt_who.append(d)
 				_hunts.append(d.position)
+				# A hunter still creeping up (`Dinosaur.stalking`) is seen from closer.
+				_hunt_seen.append(STALK_SEEN if d.get("stalking") == true else 1.0)
 	# Animals out of sight move in half-second steps, the rest every frame;
 	# a tenth of them at a time, so a thousand never step in one frame.
 	_far_t += dt
@@ -648,18 +668,55 @@ func _left_alone(at: Vector3) -> bool:
 	return true
 
 
-## The nearest goat's carcass with meat on it that pig `a` can see and reach.
-func carrion(a: Stock) -> Stock:
-	var best: Stock = null
+## The nearest carcass with meat on it that pig `a` can see and reach: a
+## goat's, or a dinosaur's that no living dinosaur is standing over.
+func carrion(a: Stock) -> Node3D:
+	var best: Node3D = null
 	var best_d := Stock.SENSE * Stock.SENSE
 	for c in _carcasses:
-		if c.kind != "goat" or c.meat <= 0.05 or c.region != a.region or not is_instance_valid(c):
+		if not is_instance_valid(c) or c.kind != "goat" or c.meat <= 0.05 or c.region != a.region:
 			continue
 		var dist := c.position.distance_squared_to(a.position)
 		if dist < best_d:
 			best_d = dist
 			best = c
+	for d: Dinosaur in Game.dinosaurs:
+		if not d.dead or d.carcass <= 0.0 or d.is_queued_for_deletion():
+			continue
+		var dist := d.position.distance_squared_to(a.position)
+		if dist >= best_d or Game.map.region_of(d.cell()) != a.region:
+			continue
+		var guarded := false
+		for o: Dinosaur in dinos_near(d.position, Stock.CARRION_CLEAR):
+			if o != d and o.position.distance_squared_to(d.position) < Stock.CARRION_CLEAR * Stock.CARRION_CLEAR:
+				guarded = true
+				break
+		if not guarded:
+			best_d = dist
+			best = d
 	return best
+
+
+## Kilograms of meat left on a carcass, a goat's or a dinosaur's.
+static func meat_on(c: Node3D) -> float:
+	if c is Stock:
+		return (c as Stock).meat
+	var d := c as Dinosaur
+	return d.carcass * _kg_per_unit(d)
+
+
+## Takes `kg` off a carcass (a dinosaur's is counted in its own units).
+static func take_meat(c: Node3D, kg: float) -> void:
+	if c is Stock:
+		(c as Stock).meat -= kg
+	else:
+		var d := c as Dinosaur
+		d.carcass = maxf(0.0, d.carcass - kg / _kg_per_unit(d))
+
+
+static func _kg_per_unit(d: Dinosaur) -> float:
+	# About half its weight is meat; `carcass` starts at its health over 100.
+	return maxf(1.0, d.weight_kg() * 0.5 / maxf(0.01, d.max_health() / 100.0))
 
 
 ## Herds (Matt, 2026-12-09: a herd that gets too big parts in two). Every
@@ -849,12 +906,69 @@ func nearest_kin(a: Stock, r: float) -> Stock:
 func hunter_near(p: Vector3, r: float) -> Vector3:
 	var best := Vector3.INF
 	var best_d := r * r
-	for h in _hunts:
-		var dist := h.distance_squared_to(p)
-		if dist < best_d:
+	var i := _hunt_index(p, r)
+	return _hunts[i] if i >= 0 else Vector3.INF
+
+
+## The hunter `hunter_near` would see, itself (null: none).
+func hunter_at(p: Vector3, r: float) -> Dinosaur:
+	var i := _hunt_index(p, r)
+	if i < 0 or not is_instance_valid(_hunt_who[i]) or _hunt_who[i].dead:
+		return null
+	return _hunt_who[i]
+
+
+func _hunt_index(p: Vector3, r: float) -> int:
+	var best := -1
+	var best_d := r * r
+	for i in _hunts.size():
+		var dist := _hunts[i].distance_squared_to(p)
+		var seen := r * _hunt_seen[i]
+		if dist < best_d and dist < seen * seen:
 			best_d = dist
-			best = h
+			best = i
 	return best
+
+
+## Living dinosaurs within about `r` meters of `p` (by the grid of the last
+## look, a few times a second: check the distance yourself).
+func dinos_near(p: Vector3, r: float) -> Array:
+	var out := []
+	for bx in range(floori((p.x - r) / BUCKET), floori((p.x + r) / BUCKET) + 1):
+		for bz in range(floori((p.z - r) / BUCKET), floori((p.z + r) / BUCKET) + 1):
+			var here: Variant = _dinos.get(Vector2i(bx, bz))
+			if here != null:
+				for d: Variant in here:
+					if is_instance_valid(d) and not (d as Dinosaur).dead:
+						out.append(d)
+	return out
+
+
+## One of them was killed at `p`: the herds keep off that ground for a while.
+func mark_kill(p: Vector3, r: int) -> void:
+	_kills.append([p, clock, r])
+	if _kills.size() > DREAD_KEPT:
+		_kills.remove_at(0)
+
+
+## How much livestock shuns the ground at `p` in region `r`, 0 to 1: nearer a
+## kill and sooner after it is worse.
+func dread_at(p: Vector3, r: int) -> float:
+	var worst := 0.0
+	var span := DREAD_DAYS * Game.DAY_LENGTH
+	var i := _kills.size() - 1
+	while i >= 0:
+		var k: Array = _kills[i]
+		var age := clock - float(k[1])
+		if age > span or age < 0.0:
+			_kills.remove_at(i)
+		elif int(k[2]) == r:
+			var at: Vector3 = k[0]
+			var dist := Vector2(at.x - p.x, at.z - p.z).length()
+			if dist < DREAD_REACH:
+				worst = maxf(worst, (1.0 - age / span) * (1.0 - dist / DREAD_REACH))
+		i -= 1
+	return worst
 
 
 ## The nearest animal in region `r`: alive (to hunt) or a carcass with meat on it.
@@ -916,8 +1030,14 @@ func _draw(step: float) -> void:
 		var stride := 0.0
 		if not a.dead:
 			stride = maxf(clampf(a.speed / float(a.data["run"]) * 1.3, 0.0, 1.0), 0.35 * clampf(a.speed / (0.5 * float(a.data["walk"])), 0.0, 1.0))
-		a.head = move_toward(a.head, 1.0 if a.head_down and a.speed < 0.05 and not a.dead else 0.0, step * 2.2)
-		mm.set_instance_custom_data(i, Color(fposmod(a.phase * 0.5, 1.0), stride, a.head * a.head * (3.0 - 2.0 * a.head), 0.0))
+		# Head down to graze when still, and to butt a rival on the run.
+		var lowered := a.head_down and not a.dead and (a.speed < 0.05 or a.state == "butt")
+		a.head = move_toward(a.head, 1.0 if lowered else 0.0, step * (5.0 if a.state == "butt" else 2.2))
+		# Lying down (resting, wallowing) folds the legs under it over a second or two.
+		a.lie = move_toward(a.lie, 1.0 if a.lying() else 0.0, step * 1.2)
+		# w: whole part the mud on it in fifteenths, fraction how far it is lying down.
+		var w := floorf(clampf(a.mud, 0.0, 1.0) * 15.0) + minf(a.lie, 0.99)
+		mm.set_instance_custom_data(i, Color(fposmod(a.phase * 0.5, 1.0), stride, a.head * a.head * (3.0 - 2.0 * a.head), w))
 		mm.set_instance_color(i, Color.WHITE)
 	for k in KINDS:
 		if _sets.has(k):

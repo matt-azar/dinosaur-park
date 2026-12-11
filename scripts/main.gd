@@ -2255,6 +2255,8 @@ func _ready() -> void:
 					Game.livestock._rebuild_grid()
 					print("VULTURES at cell %s" % str(LANDING + Vector2i(21, 8)))
 				break
+	if _args.has("herdtest"):
+		add_child(HerdTest.new())
 	if _args.has("dinotest"):
 		add_child(DinoRoutineTest.new())
 	if _args.has("behaviortest"):

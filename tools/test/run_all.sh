@@ -71,6 +71,7 @@ asktest      | --demo --asktest
 daytest      | --demo --daytest
 dinotest     | --demo --dinotest
 behaviortest | --demo --behaviortest
+herdtest     | --demo --herdtest
 titantest    | --demo --speed=4 --titantest
 reservetest  | --reserve --speed=4 --reservetest
 sighttest    | --demo --sighttest
