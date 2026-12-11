@@ -2081,6 +2081,10 @@ func _ready() -> void:
 			if _args.has("savebrowser"):
 				menu.open_browser.call_deferred(String(_args["savebrowser"]))
 		else:
+			if _args.has("wintab"):
+				hud.reserve_tab = int(_args["wintab"])
+				for k: String in String(_args.get("ecoshow", "")).split(",", false):
+					hud.eco_shown[k] = true
 			hud.open_window.call_deferred(String(_args["window"]))
 			if _args.has("winscroll"):
 				# Scrolls the open window down that many pixels, for pictures.

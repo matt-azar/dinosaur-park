@@ -87,6 +87,9 @@ var _window_title: Label
 var _window_body: VBoxContainer
 var _window_scroll: ScrollContainer
 var _window_kind := ""
+var reserve_tab := 0       # the Reserve window's tab: 0 animals, 1 ecosystem
+## What the Ecosystem chart shows (Matt, 2026-12-11): history keys turned on.
+var eco_shown := {"herbivores": true, "carnivores": true}
 var goals_tab := 0         # the Goals window's tab: 0 park objectives, 1 story
 var _hunt_armed := 0      # ticks until which a second click on "Hunt Moby" begins The Chase
 var _ask_row: HBoxContainer         # "Ask Dave": kept outside the body, which is rebuilt every second
@@ -1206,6 +1209,9 @@ func _fill_window() -> void:
 	_hold_height(_window_body)
 	_clear(_window_body)
 	_window_title.text = WINDOW_TITLES.get(_window_kind, "")
+	# The Ecosystem chart is large (Matt, 2026-12-11): the window grows for it.
+	var big := _window_kind == "reserve" and reserve_tab == 1
+	_window_scroll.custom_minimum_size = Vector2(720, clampf(_root.size.y - 340.0, 440.0, 560.0)) if big else Vector2(560, 440)
 	_ask_row.visible = _window_kind == "manager" and Game.manager != null
 	if not _ask_row.visible:
 		_ask_edit.release_focus()
@@ -2297,6 +2303,19 @@ func _money_cell(grid: GridContainer, v: int) -> void:
 ## The Reserve window: the count by species, the day so far and the history.
 func _fill_reserve(body: VBoxContainer) -> void:
 	var w := Game.wildlife
+	# Two tabs (Matt, 2026-12-11): the animals, and the ecosystem's chart.
+	var tabs := HBoxContainer.new()
+	body.add_child(tabs)
+	var names := ["Animals", "Ecosystem"]
+	for i in names.size():
+		var tab := _button(tabs, names[i], func() -> void:
+			reserve_tab = i
+			_fill_window())
+		tab.toggle_mode = true
+		tab.button_pressed = reserve_tab == i
+	if reserve_tab == 1:
+		_fill_ecosystem(body, w)
+		return
 	var now := w.census()
 	_text(body, "%d herbivores, %d carnivores, %d goats and pigs" % [int(now["herbivores"]), int(now["carnivores"]), int(now["livestock"])], ACCENT)
 	var died := 0
@@ -2383,25 +2402,62 @@ func _fill_reserve(body: VBoxContainer) -> void:
 			b.flat = true
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			_label(ng, String(row[2]))
-	if w.history.size() >= 2:
-		_text(body, "")
-		var g0 := Graph.new()
-		g0.setup(w.history, [["goat", "Goats", ACCENT, "%d"], ["pig", "Pigs", WARN, "%d"]])
-		body.add_child(g0)
-		var g := Graph.new()
-		g.setup(w.history, [["herbivores", "Herbivores", GOOD, "%d"], ["carnivores", "Carnivores", BAD, "%d"]])
-		body.add_child(g)
-		var g2 := Graph.new()
-		g2.setup(w.history, [["born", "Born in the day", ACCENT, "%d"], ["died", "Died", DIM, "%d"]])
-		body.add_child(g2)
-	else:
-		_text(body, "The graphs start after two days.", DIM)
 	_text(body, "")
 	var row := HBoxContainer.new()
 	body.add_child(row)
 	_button(row, "Stock the island", func() -> void:
 		var n: int = Game.wildlife.stock_island()
 		Game.post("%d animals released across the island." % n, "good"), "Releases herds of each herbivore, a raptor pack, a pair of each big carnivore and herds of goats and pigs, spread over the island.")
+
+
+## The Ecosystem tab (Matt, 2026-12-11: one large chart, herbivores and
+## carnivores by default, any animals the player picks): a button per line,
+## colored as its line, toggles it. All lines share one scale.
+func _eco_series() -> Array:
+	var out: Array = [["herbivores", "Herbivores", GOOD], ["carnivores", "Carnivores", BAD]]
+	var hues := 0
+	for sp: String in Game.SPECIES:
+		out.append([sp, String(Game.SPECIES[sp]["name"]), Color.from_hsv(fmod(0.08 + hues * 0.618, 1.0), 0.55, 0.95)])
+		hues += 1
+	for kind in Livestock.KINDS:
+		out.append([kind, String(Stock.KINDS[kind]["plural"]).capitalize(), Color.from_hsv(fmod(0.08 + hues * 0.618, 1.0), 0.35, 0.85)])
+		hues += 1
+	out.append(["born", "Born in the day", ACCENT])
+	out.append(["died", "Died in the day", DIM])
+	return out
+
+
+func _fill_ecosystem(body: VBoxContainer, w: Wildlife) -> void:
+	var series := _eco_series()
+	var lines: Array = []
+	for s: Array in series:
+		if eco_shown.get(s[0], false):
+			lines.append([s[0], s[1], s[2], "%d"])
+	_text(body, "Show:", DIM)
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 4)
+	body.add_child(flow)
+	for s: Array in series:
+		var key: String = s[0]
+		var b := _button(flow, String(s[1]), func() -> void:
+			eco_shown[key] = not eco_shown.get(key, false)
+			_fill_window())
+		b.toggle_mode = true
+		b.button_pressed = eco_shown.get(key, false)
+		b.add_theme_color_override("font_color", s[2])
+		b.add_theme_color_override("font_pressed_color", s[2])
+		b.add_theme_color_override("font_hover_color", (s[2] as Color).lightened(0.3))
+		b.add_theme_color_override("font_hover_pressed_color", (s[2] as Color).lightened(0.3))
+		if not eco_shown.get(key, false):
+			b.modulate = Color(1, 1, 1, 0.55)
+	var g := Graph.new()
+	g.setup(w.history, lines)
+	g.shared = true
+	g.custom_minimum_size = Vector2(680, 340)
+	body.add_child(g)
+	if w.history.size() < 2:
+		_text(body, "The chart fills in as the days end.", DIM)
 
 
 ## Who has been eating whom over the last week (the Reserve window): a row per

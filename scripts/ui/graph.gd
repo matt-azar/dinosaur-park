@@ -26,6 +26,9 @@ const MARK := Color(1.0, 0.82, 0.35, 0.8)
 
 var rows: Array = []
 var lines: Array = []
+## All lines on one scale, read off the left edge (the Reserve window's
+## Ecosystem chart), instead of each to its own.
+var shared := false
 var _hover := -1
 
 
@@ -101,7 +104,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0, TOP - 4.0, size.x, r.size.y + 8.0), BACK)
 	# Legend.
 	var lx := PAD_L
-	for line: Array in lines:
+	for line: Array in ([] if shared else lines):
 		var col: Color = line[2]
 		draw_rect(Rect2(lx, 6.0, 10.0, 10.0), col)
 		var name := String(line[1])
@@ -118,10 +121,15 @@ func _draw() -> void:
 		if int(rows[k].get("fee", 0)) != int(rows[k - 1].get("fee", 0)):
 			var mx := _x(k, r)
 			draw_line(Vector2(mx, r.end.y), Vector2(mx, r.end.y - 7.0), MARK, 2.0)
+	var common := Vector2(0.0, 1.0)
+	if shared:
+		for line: Array in lines:
+			var lr := _range(line)
+			common = Vector2(minf(common.x, lr.x), maxf(common.y, lr.y))
 	for n in lines.size():
 		var line: Array = lines[n]
 		var col: Color = line[2]
-		var range := _range(line)
+		var range := common if shared else _range(line)
 		var y_of := func(v: float) -> float:
 			return r.end.y - (v - range.x) / (range.y - range.x) * r.size.y
 		if range.x < 0.0:
@@ -140,7 +148,8 @@ func _draw() -> void:
 		# The top of each line's scale: the first at the left, the second at the right.
 		var top := _fmt(line, range.y)
 		var tw := font.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(font, Vector2(r.position.x + 3.0 if n == 0 else r.end.x - tw - 3.0, r.position.y + 12.0), top, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+		if not shared or n == 0:
+			draw_string(font, Vector2(r.position.x + 3.0 if n == 0 else r.end.x - tw - 3.0, r.position.y + 12.0), top, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, TEXT if shared else col)
 		if _hover >= 0 and _hover < rows.size() and _has(line, _hover):
 			draw_circle(Vector2(_x(_hover, r), y_of.call(float(rows[_hover].get(line[0], 0.0)))), 3.5, col)
 	# Below: the first and last day, or the day pointed at with its figures.
