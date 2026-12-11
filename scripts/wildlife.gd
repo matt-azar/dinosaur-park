@@ -591,9 +591,9 @@ func roam_goal(d: Dinosaur) -> Vector2i:
 		if mom != null and not mom.dead:
 			center = mom.cell()
 			reach = 3
-	if not d.male and center == here:
-		# A mother stays about her nest while it lies.
-		var nest := nest_of(d.number)
+	if center == here and (not d.male or d.is_carnivore()):
+		# A mother stays about her nest while it lies, and a hunter's sire too.
+		var nest := nest_of_sire(d.number) if d.male else nest_of(d.number)
 		if not nest.is_empty():
 			center = map.world_to_cell(Vector3(float(nest["x"]), 0, float(nest["z"])))
 			reach = 4
@@ -820,7 +820,8 @@ func prey_for(h: Dinosaur) -> Object:
 	if Game.livestock != null and (int(_pop.get("livestock", RESPITE)) >= RESPITE or h.hunger >= STARVING):
 		var a := Game.livestock.nearest(h.position, r, false)
 		if a != null:
-			var s := h.position.distance_to(a.position) * (1.0 if h.stomach() < 60.0 else 1.6)
+			# A small hunter would rather have a goat than a fight (Matt, 2026-12-11).
+			var s := h.position.distance_to(a.position) * (0.6 if h.stomach() < 60.0 else 1.6)
 			if s < best_s:
 				best = a
 	return best
@@ -1156,12 +1157,34 @@ func nest_of(mother: int) -> Dictionary:
 	return {}
 
 
-## Whether the nest's mother is near enough to it to see a thief off.
-func guarded(nest: Dictionary) -> bool:
-	var mom := by_number(int(nest["mother"]))
-	if mom == null or mom.dead or mom.carried or mom.power() <= 0.0:
-		return false
-	return Vector2(mom.position.x - float(nest["x"]), mom.position.z - float(nest["z"])).length() < Dinosaur.NEST_GUARD
+## The nest a male sired while it lies ({} for none).
+func nest_of_sire(sire: int) -> Dictionary:
+	for nest in nests:
+		if int(nest.get("sire", -1)) == sire:
+			return nest
+	return {}
+
+
+## How far from its nest a parent sees a thief: a hunter watches its nest
+## from further off (Dinosaur.NEST_WATCH) than other mothers (NEST_GUARD).
+func nest_watch(parent: Dinosaur) -> float:
+	return Dinosaur.NEST_WATCH if parent.is_carnivore() else Dinosaur.NEST_GUARD
+
+
+## Whether a parent (the mother, or a hunter's sire) is near enough to the
+## nest to see a thief off. `but` is left out (a parent asking whether the
+## other one is there).
+func guarded(nest: Dictionary, but: Dinosaur = null) -> bool:
+	var parents: Array[Dinosaur] = [by_number(int(nest["mother"]))]
+	var sire := by_number(int(nest.get("sire", -1)))
+	if sire != null and sire.is_carnivore():
+		parents.append(sire)
+	for p in parents:
+		if p == null or p == but or p.dead or p.carried or p.power() <= 0.0 or p.growth < 1.0:
+			continue
+		if Vector2(p.position.x - float(nest["x"]), p.position.z - float(nest["z"])).length() < nest_watch(p):
+			return true
+	return false
 
 
 ## A thief takes one egg; the last one empties the nest.

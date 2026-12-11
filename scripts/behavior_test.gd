@@ -465,6 +465,50 @@ func _nests() -> void:
 		"the raptor is driven off and eggs are left (%d, %s)" % [int(nest2["eggs"]), raptor.state_name()])
 	w.nests.erase(nest2)
 	_clear()
+	_hunter_nest()
+
+
+## A hunter's nest: both parents watch it from further off, the sire sees a
+## thief off, the thief keeps off nests afterward, a fed parent goes back.
+func _hunter_nest() -> void:
+	var w := Game.wildlife
+	var mom := _spawn("allosaurus", 1, 1)
+	mom.male = false
+	var sire := _spawn("allosaurus", 3, 1)
+	sire.male = true
+	var nest := _nest("allosaurus", mom, 22, 22, 3)
+	nest["sire"] = sire.number
+	var raptor := _spawn("deinonychus", 12, 4)
+	raptor.hunger = 0.7
+	_check(not w.guarded(nest) and raptor._go_raid(), "a raptor goes for a hunter's nest with both parents away")
+	raptor.state = Dinosaur.State.IDLE
+	raptor._nest = {}
+	raptor._food_kind = ""
+	sire.position = Game.map.cell_center(_cell(14, 22))
+	_check(w.guarded(nest) and not raptor._go_raid(), "but not with the sire 16 m off")
+	sire.position = Game.map.cell_center(_cell(3, 1))
+	_check(raptor._go_raid(), "goes again once he has gone")
+	sire.position = Game.map.cell_center(_cell(22, 10))
+	sire.state = Dinosaur.State.IDLE
+	_check(sire._guard_brood() and sire.state == Dinosaur.State.DEFEND and sire._target == raptor,
+		"the sire comes from 24 m to see the thief off (%s)" % sire.state_name())
+	_run(30.0)
+	_check(int(nest["eggs"]) > 0 and raptor._raid_rest > 0.0 and not raptor._go_raid(),
+		"the raptor is driven off and keeps off nests (%d eggs, rest %.0f)" % [int(nest["eggs"]), raptor._raid_rest])
+	var was := Game.reserve
+	Game.reserve = true
+	sire.position = Game.map.cell_center(_cell(3, 1))
+	sire.state = Dinosaur.State.IDLE
+	mom.state = Dinosaur.State.IDLE
+	mom.hunger = 0.3
+	mom.position = Game.map.cell_center(_cell(1, 1))
+	_check(mom._tend_nest() and mom.state == Dinosaur.State.PATROL, "a fed mother goes back to her nest (%s)" % mom.state_name())
+	mom.position = Game.map.cell_center(_cell(21, 22))
+	sire.hunger = 0.3
+	_check(not sire._tend_nest(), "and the sire is free to hunt while she is there")
+	Game.reserve = was
+	w.nests.erase(nest)
+	_clear()
 
 
 func _chorus() -> void:

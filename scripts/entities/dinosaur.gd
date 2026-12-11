@@ -902,6 +902,7 @@ func _update_needs(dt: float) -> void:
 	beaten = maxf(0.0, beaten - day_dt)
 	fight_cool = maxf(0.0, fight_cool - dt)
 	_hunt_rest = maxf(0.0, _hunt_rest - dt * (DESPERATE_REST if desperate() else 1.0))
+	_raid_rest = maxf(0.0, _raid_rest - dt)
 	_prowl_t = maxf(0.0, _prowl_t - dt)
 	_shun_t = maxf(0.0, _shun_t - dt)
 	_struck_t += dt
@@ -1336,10 +1337,10 @@ func _wild_eat(r: int) -> bool:
 			_food_kind = "goat"
 			state = State.TO_FOOD
 			return true
+		if _tend_nest():
+			return true
 		if not desperate() and water_habitat.lurk(self) > 0:
 			return state == State.TO_SWIM
-		if _go_raid():
-			return true
 		if _hunt_rest <= 0.0 and growth > 0.3 and hunger > Wildlife.HUNT_FROM:
 			var prey: Object = Game.wildlife.prey_for(self)
 			if prey != null:
@@ -1350,6 +1351,11 @@ func _wild_eat(r: int) -> bool:
 			if easy != null:
 				_start_hunt(easy)
 				return true
+		# Eggs come after live prey (Matt, 2026-12-11: the raptors were living
+		# on the big hunters' eggs): a nest close by once peckish, one anywhere
+		# in its senses only when hungry and nothing else is in reach.
+		if hunger > Wildlife.OPPORTUNE and _go_raid(Wildlife.SENSE if hunger > Wildlife.HUNT_FROM else RAID_NEAR):
+			return true
 		if fishes() and hunger > 0.75 and fish_poor <= 0.0 and _go_fish():
 			return true
 		# Nothing in reach of its senses: it goes looking, toward the nearest herd.
@@ -1983,8 +1989,11 @@ func struck(amount: float, by: Dinosaur) -> void:
 	if state == State.HUNT and max_health() < by.power() * FRAGILE:
 		# Outmatched: it stays off armed herds longer than one merely beaten back.
 		break_off(by.position, OUTMATCHED)
-	elif (state == State.HUNT and health < break_at()) \
-			or _food_kind == "eggs" and state in [State.TO_FOOD, State.EAT]:
+	elif _food_kind == "eggs" and state in [State.TO_FOOD, State.EAT]:
+		# Caught at a nest: it keeps off nests for a good while.
+		_raid_rest = RAID_SCARED
+		break_off(by.position)
+	elif state == State.HUNT and health < break_at():
 		break_off(by.position)
 
 
@@ -2046,6 +2055,16 @@ const NEST_STOMACH := 60.0
 const EGG_KG := 4.0
 const EGG_TIME := 3.0
 const MOTHER_TAKES := 2.5     # how much bigger than her a hunter may be and she still faces it
+## Hunters guard their nests (Matt, 2026-12-11: raptors were eating the big
+## hunters' eggs unopposed). Both parents of a carnivore's nest watch it from
+## NEST_WATCH, take turns at it (one goes back while it is fed under
+## TEND_HUNGER and the other is away) and see off a thief there. A thief they
+## strike keeps off nests for RAID_SCARED game-seconds. Figures ours.
+const NEST_WATCH := 45.0
+const TEND_HUNGER := 0.7
+const RAID_NEAR := 30.0
+const RAID_SCARED := 480.0
+var _raid_rest := 0.0
 
 
 ## What it strikes with in defense: its armor's `defense`, or a hunter's bite.
@@ -2059,9 +2078,17 @@ func _menacing() -> bool:
 
 
 func _guard_brood() -> bool:
-	if male or growth < 1.0 or power() <= 0.0 or health < 0.4 or _in_water():
+	if growth < 1.0 or power() <= 0.0 or health < 0.4 or _in_water():
 		return false
 	var nest: Dictionary = Game.wildlife.nest_of(number)
+	if male:
+		# A hunter's sire guards the nest with her (not a herbivore's).
+		if not is_carnivore():
+			return false
+		nest = Game.wildlife.nest_of_sire(number)
+		if nest.is_empty():
+			return false
+	var watch := Game.wildlife.nest_watch(self)
 	var r := Game.map.region_of(cell())
 	for d in Game.dinosaurs:
 		if d.dead or d.carried or d.species == species or not d.is_carnivore() or not d._menacing():
@@ -2070,11 +2097,11 @@ func _guard_brood() -> bool:
 			continue
 		var mine := false
 		# (an armed herbivore's young are the herd's to defend: see _confront)
-		if d.state == State.HUNT and d._target is Dinosaur and is_instance_valid(d._target) and not guards():
+		if not male and d.state == State.HUNT and d._target is Dinosaur and is_instance_valid(d._target) and not guards():
 			var q := d._target as Dinosaur
 			mine = q.mother == number and q.growth < 0.6 and _flat_dist(q.position) < DEFEND_REACH
 		elif d._food_kind == "eggs" and not nest.is_empty() and d._nest == nest:
-			mine = _flat_dist(d._nest_point()) < NEST_GUARD + 8.0
+			mine = _flat_dist(d._nest_point()) < watch + 8.0
 		if not mine or Game.map.region_of(d.cell()) != r:
 			continue
 		_target = d
@@ -2112,12 +2139,31 @@ func _nest_point() -> Vector3:
 	return Vector3(float(_nest.get("x", position.x)), position.y, float(_nest.get("z", position.z)))
 
 
-## A small hunter: an unguarded nest of another species within its senses.
-func _go_raid() -> bool:
-	if stomach() >= NEST_STOMACH or growth < 0.5 or Game.wildlife == null:
+## A parent of a hunter's nest, fed enough, with the other parent away: back
+## to it (state PATROL) rather than off after prey.
+func _tend_nest() -> bool:
+	if not Game.reserve or growth < 1.0 or hunger > TEND_HUNGER or desperate():
+		return false
+	var nest: Dictionary = Game.wildlife.nest_of_sire(number) if male else Game.wildlife.nest_of(number)
+	if nest.is_empty():
+		return false
+	var p := Vector3(float(nest["x"]), position.y, float(nest["z"]))
+	if _flat_dist(p) < NEST_GUARD or Game.wildlife.guarded(nest, self):
+		return false
+	if not _route_to(Game.map.world_to_cell(p)):
+		return false
+	_target = null
+	state = State.PATROL
+	_prowl_t = 20.0
+	return true
+
+
+## A small hunter: an unguarded nest of another species within `reach`.
+func _go_raid(reach := Wildlife.SENSE) -> bool:
+	if stomach() >= NEST_STOMACH or growth < 0.5 or Game.wildlife == null or _raid_rest > 0.0:
 		return false
 	var best: Dictionary = {}
-	var best_d := Wildlife.SENSE * Wildlife.SENSE
+	var best_d := reach * reach
 	for nest: Dictionary in Game.wildlife.nests:
 		if String(nest["species"]) == species or int(nest["eggs"]) <= 0:
 			continue
