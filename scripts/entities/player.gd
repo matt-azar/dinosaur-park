@@ -138,7 +138,7 @@ var _prone := 0.0          # 0 standing .. 1 lying flat (drawing)
 
 
 func _ready() -> void:
-	_type = Person.types_for("Adult")[0]
+	_type = Person.TYPE_SURVIVAL if Game.reserve else Person.types_for("Adult")[0]
 	_model = Person.single(_type, _look)
 	add_child(_model)
 	if Game.reserve:
