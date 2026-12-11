@@ -1529,7 +1529,7 @@ func take_damage(amount: float, attacker: Node) -> void:
 	hurt_flash = 1.0
 	if health <= 0.0:
 		if Game.reserve:
-			Survival.die(self, "killed by %s" % ((attacker as Dinosaur).display_name if attacker is Dinosaur else "a dinosaur"))
+			Survival.die(self, "", ((attacker as Dinosaur).display_name if attacker is Dinosaur else "a dinosaur"))
 			if attacker is Dinosaur:
 				(attacker as Dinosaur).hunger = maxf(0.0, (attacker as Dinosaur).hunger - 0.25)
 			return

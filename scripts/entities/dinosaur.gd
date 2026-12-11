@@ -1041,6 +1041,7 @@ func night_rest() -> bool:
 ## not step aside from carnivores that are not hunting: it takes its chances.
 const DESPERATE := 0.8
 const DESPERATE_SENSE := 2.0
+const THIRST_FIRST := 0.8
 const DESPERATE_REST := 3.0
 const STARVING_NERVE := 0.6
 
@@ -1110,7 +1111,9 @@ func _decide() -> void:
 	if night_rest():
 		appetite = maxf(appetite, NIGHT_APPETITE)
 		dry = NIGHT_THIRST
-	if thirst > dry and thirst >= hunger and _go_drink():
+	# Near dying of thirst it drinks first, however hungry (2026-12-11: hunters
+	# ranging far in desperation died of thirst on the way).
+	if thirst > dry and (thirst >= hunger or thirst > THIRST_FIRST) and _go_drink():
 		return
 	if hunger > appetite and _go_eat(forage and hunger < 0.65):
 		return

@@ -256,13 +256,15 @@ static func kill_count(kills: Dictionary) -> int:
 
 
 ## He died: how, back to the park view, and a fresh start next time.
-static func die(pl: Player, how: String) -> void:
+## `how` is "of thirst" or "of hunger"; a killer's name goes in `killer`.
+static func die(pl: Player, how: String, killer := "") -> void:
 	pl.deaths += 1
 	pl.end_talk()
 	var record := pl.alive_time > pl.best_alive
 	pl.best_alive = maxf(pl.best_alive, pl.alive_time)
 	pl.most_kills = maxi(pl.most_kills, kill_count(pl.life_kills))
-	Game.post("You died %s after %s on foot (kills: %s).%s" % [how, span(pl.alive_time), kills_text(pl.life_kills),
+	var opening := ("%s killed you" % killer) if killer != "" else ("You died %s" % how)
+	Game.post("%s. You lasted %s on foot (kills: %s).%s" % [opening, span(pl.alive_time), kills_text(pl.life_kills),
 		" Your longest yet." if record and pl.deaths > 1 else ""], "alert")
 	var rig := pl.rig
 	pl.revive()
