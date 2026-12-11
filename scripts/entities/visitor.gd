@@ -167,6 +167,15 @@ var stay_reasons: Array[String] = []
 var _speed := 1.4
 var _tire := 1.0 / 320.0
 var _thrill := 1.0
+## Going to see a show (ParkSim.shows): the animal, when they last looked
+## round for one, the moments already had (animal instance id -> game time)
+## and the kinds of show seen this visit.
+var _show_for: Dinosaur
+var _show_look := 0.0
+var _show_left := 0.0
+var _moments := {}
+var _went := {}
+var _shows_seen := {}
 var _route: Array[Vector3] = []
 var _route_version := -1
 var _goal_cell := ParkMap.NO_CELL
@@ -1008,6 +1017,7 @@ func _think(tdt: float) -> void:
 					var what := d.spectacle()
 					if what != "":
 						thoughts["saw_" + what] = true
+						_moment(d, what)
 					if d.comfort < Dinosaur.UNHAPPY and dist < 30.0:
 						thoughts["unhappy_dino"] = true
 		# Mostly peering through trees at animals that were near enough to enjoy.
@@ -1023,6 +1033,8 @@ func _think(tdt: float) -> void:
 				thoughts["platform"] = true
 			var cap := excitement_cap()
 			excitement = minf(cap, excitement + gain * 0.012 * bonus * _thrill * tdt * maxf(0.0, 1.0 - excitement / cap))
+	if not follower:
+		_look_for_show(tdt)
 	if not hidden and state != S.RIDE:
 		var c := map.world_to_cell(position)
 		# Litter: what's underfoot shapes their view of the park's upkeep.
@@ -1564,6 +1576,83 @@ func _distance_cost() -> float:
 	return per_m
 
 
+# --- Going to see a show -----------------------------------------------------
+
+## A hunt, a swim, a Brachiosaurus up in a giant tree or a hatchling about
+## (`Dinosaur.spectacle`, listed in `ParkSim.shows`) draws the guests near
+## it: a party strolling or looking at an exhibit within SHOW_REACH, with
+## nothing pressing, walks over to a path with a view (`_view_spot`) and
+## watches while it lasts, up to SHOW_LONGEST. The first sight of each kind
+## of show is a thrill of its own (`_moment`). All figures are ours.
+const SHOW_REACH := 60.0          # meters
+const SHOW_LOOK := 2.0            # game-seconds between looks round
+const SHOW_WATCH := Vector2(10.0, 16.0)
+const SHOW_LONGEST := 30.0
+const SHOW_BUSY := 0.6            # ParkSim.crowd_cost above which they don't push in
+const SHOW_BREAKS: Array[String] = ["exhibit", "stroll", "souvenir", "museum", "view", "tour", "play"]
+const SHOW_PULL := 0.6            # what a show adds to an exhibit's score (_exhibit_spot)
+const THRILL := {"hunt": 0.14, "swim": 0.09, "giant": 0.08, "newborn": 0.08}
+const THRILL_AGAIN := 0.35        # a later show of a kind already seen
+const MOMENT_GAP := 90.0          # game-seconds before one animal's show counts again
+
+
+## A moment worth remembering: excitement jumps, once per animal and show.
+func _moment(d: Dinosaur, what: String) -> void:
+	var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
+	var id := d.get_instance_id()
+	if _moments.has(id) and now - float(_moments[id]) < MOMENT_GAP:
+		return
+	_moments[id] = now
+	var k: float = THRILL.get(what, 0.05) * (THRILL_AGAIN if _shows_seen.has(what) else 1.0)
+	_shows_seen[what] = true
+	var cap := excitement_cap()
+	excitement = maxf(excitement, minf(cap, excitement + k * _thrill))
+
+
+func _look_for_show(tdt: float) -> void:
+	if state == S.PAUSE and plan == "show":
+		# Watching: stay while the show goes on.
+		if is_instance_valid(_show_for) and _show_for.spectacle() != "" and _wait < 2.0 and _show_left > 0.0:
+			_wait += 3.0
+			_show_left -= 3.0
+		return
+	_show_look -= tdt
+	if _show_look > 0.0:
+		return
+	_show_look = SHOW_LOOK
+	if ParkSim.shows.is_empty() or hidden or emergency != "" or _pressing_need() != "":
+		return
+	# Strolling, watching, or on the way to something they can do later (a
+	# shop, the museum, a ride): not seeing to a need and not leaving.
+	var free := (state == S.WALK and plan in SHOW_BREAKS) or (state == S.PAUSE and _goal_building == null and plan in ["exhibit", "stroll", "show"])
+	if not free or _hurry:
+		return
+	var best: Dinosaur = null
+	var best_d := SHOW_REACH
+	var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
+	for d in ParkSim.shows:
+		if not is_instance_valid(d) or d == _eyed:
+			continue
+		var id := d.get_instance_id()
+		if (_moments.has(id) and now - float(_moments[id]) < MOMENT_GAP) or (_went.has(id) and now - float(_went[id]) < MOMENT_GAP):
+			continue
+		var dist := position.distance_to(d.position)
+		if dist < best_d:
+			best_d = dist
+			best = d
+	if best == null:
+		return
+	var spot := _view_spot(best)
+	if spot == ParkMap.NO_CELL or ParkSim.crowd_cost(Game.map.cell_center(spot)) > SHOW_BUSY:
+		return
+	_went[best.get_instance_id()] = now
+	if _route_to_cell(spot):
+		plan = "show"
+		_show_for = best
+		_goal_building = null
+		state = S.WALK
+
+
 ## A path tile with a good view of a dinosaur, or NO_CELL if none can be seen
 ## from the paths. Of five animals picked at random they choose by: a species
 ## they haven't watched yet (a strong pull), how impressive it is (the star
@@ -1577,9 +1666,15 @@ func _exhibit_spot() -> Vector2i:
 	var per_m := _distance_cost()
 	var best := ParkMap.NO_CELL
 	var best_score := -INF
+	# Five animals at random, and a couple of those putting on a show.
+	var picks: Array[Dinosaur] = []
 	for k in mini(5, n):
-		var d := Game.dinosaurs[randi() % n]
-		if d.dead or d.loose or d.carried:
+		picks.append(Game.dinosaurs[randi() % n])
+	var on := ParkSim.shows.size()
+	for k in mini(2, on):
+		picks.append(ParkSim.shows[randi() % on])
+	for d in picks:
+		if not is_instance_valid(d) or d.dead or d.loose or d.carried:
 			continue
 		var spot := _view_spot(d)
 		if spot == ParkMap.NO_CELL:
@@ -1588,6 +1683,10 @@ func _exhibit_spot() -> Vector2i:
 		var score := 0.3 * d.wow() + randf() * 0.4 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
 		if float(_seen.get(d.species, 0.0)) <= 5.0:
 			score += 1.5
+		# What it is doing now: word of a hunt or a swim gets round the paths.
+		score += SHOW_PULL * (d.showing() - 1.0)
+		if d.spectacle() != "":
+			score += SHOW_PULL
 		if score > best_score:
 			best_score = score
 			best = spot
@@ -2100,6 +2199,9 @@ func _arrive() -> void:
 				_goal_building = null
 				state = S.PAUSE
 				_wait = randf_range(3.0, 9.0)
+				if plan == "show":
+					_wait = randf_range(SHOW_WATCH.x, SHOW_WATCH.y)
+					_show_left = SHOW_LONGEST - _wait
 				_platform = _platform_here()
 
 

@@ -365,16 +365,27 @@ func showing() -> float:
 	return f
 
 
-## What guests notice the animal doing, as a memory: "hunt", "swim" (real
-## swimming and fishing: wading is too common to remember) or "".
+## What guests notice the animal doing, as a memory and as something worth
+## walking over to see (`ParkSim.shows`, `Visitor._go_to_show`): "hunt" (a
+## hunt, an ambush, a carnivore at its kill), "swim" (real swimming and
+## fishing: wading is too common to remember), "giant" (a Brachiosaurus in the
+## crown of a giant tree), "newborn" (a hatchling up and about in its first
+## days) or "".
 func spectacle() -> String:
+	if dead or carried:
+		return ""
 	match state:
 		State.HUNT, State.AMBUSH:
 			return "hunt"
 		State.EAT:
-			return "hunt" if is_carnivore() else ""
+			if is_carnivore():
+				return "hunt"
+			if _food_kind == "browse" and Game.map.is_giant(_browse_tree):
+				return "giant"
 		State.SWIM, State.FISH:
 			return "swim"
+	if newborn() and state != State.SLEEP and state != State.DOZE:
+		return "newborn"
 	return ""
 
 
@@ -390,6 +401,30 @@ func watched(weight: float, clear: float) -> void:
 	watch_raw += weight
 	watch_clear += weight * clear
 	watch_show += weight * clear * showing()
+	if clear < 0.5 and weight > 0.0:
+		_note_hidden()
+
+
+## Where it was when guests looked and could hardly see it: the last few
+## cells, for the manager's advice on what is in the way (`Exhibit.blockers`).
+## Not saved.
+var hid_cells: Array[Vector2i] = []
+const HID_KEPT := 8
+
+
+func _note_hidden() -> void:
+	var c := cell()
+	if not hid_cells.is_empty() and absi(hid_cells[-1].x - c.x) + absi(hid_cells[-1].y - c.y) < 3:
+		return
+	hid_cells.erase(c)
+	hid_cells.append(c)
+	if hid_cells.size() > HID_KEPT:
+		hid_cells.remove_at(0)
+
+
+## The share of guests' looks that saw it clearly, or -1 before enough looks.
+func seen_share() -> float:
+	return watch_clear / watch_raw if watch_raw >= Exhibit.WATCHED_ENOUGH else -1.0
 
 
 ## The point guests look at: most of the way up to its head.
@@ -435,6 +470,18 @@ func reaches_giants() -> bool:
 
 ## Guests' gain from an animal feeding in a giant's crown, and how much faster
 ## than from an ordinary tree its leaves fill it (a feeder is 1.5).
+## In a park a carnivore takes its time over a kill (a goat, a pig or a
+## carcass), so the guests who hear of it can get there and watch
+## (`Visitor._look_for_show`): about this many game-seconds for a full
+## stomach. The kilograms it eats a day do not change. A reserve keeps the
+## quick meal it was tuned with. Ours.
+const MEAL_TIME := 50.0
+
+
+func _feeds_at_kill() -> bool:
+	return not Game.reserve and is_carnivore() and (_food_kind == "goat" or _food_kind == "carcass")
+
+
 const GIANT_SHOW := 1.45
 const GIANT_BITE := 1.8
 
@@ -1489,6 +1536,8 @@ func _act(dt: float) -> void:
 					return
 				state = State.EAT
 				_timer = 8.0
+				if _feeds_at_kill():
+					_timer = MEAL_TIME
 				if _food_kind == "browse":
 					_face(map.cell_center(_browse_tree))
 				elif _target != null:
@@ -1501,6 +1550,8 @@ func _act(dt: float) -> void:
 					if _target == null or not is_instance_valid(_target) or _target.carcass <= 0.0:
 						state = State.IDLE
 						return
+					if _feeds_at_kill():
+						bite *= 8.0 / MEAL_TIME
 					_target.carcass -= bite
 					hunger -= bite * 1.2
 					if swims():
@@ -1511,8 +1562,9 @@ func _act(dt: float) -> void:
 						_target = null
 						return
 					var goat := _target as Stock
-					# A full stomach in about ten seconds, or as much as is left.
-					var kg := minf(minf(stomach() * dt / 10.0, goat.meat), hunger * stomach())
+					# A full stomach in about ten seconds, or as much as is left (in
+					# a park it takes its time over a kill: MEAL_TIME).
+					var kg := minf(minf(stomach() * dt / (MEAL_TIME if _feeds_at_kill() else 10.0), goat.meat), hunger * stomach())
 					goat.meat -= kg
 					eat_kg(kg)
 					if swims():

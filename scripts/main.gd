@@ -2172,6 +2172,9 @@ func _ready() -> void:
 		sight_test.books = _args.has("bookstest")
 		sight_test.main = self
 		add_child(sight_test)
+	# What the animals do drives the guests and the advisers (scripts/show_test.gd).
+	if _args.has("showtest"):
+		add_child(ShowTest.new())
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):
 		add_child(MoveTest.new(self))

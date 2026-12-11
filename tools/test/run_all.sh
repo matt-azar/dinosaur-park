@@ -74,6 +74,7 @@ titantest    | --demo --speed=4 --titantest
 reservetest  | --reserve --speed=4 --reservetest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest
+showtest     | --demo --showtest
 maptest      | --demo --speed=4 --maptest
 bookstest    | --demo --bookstest
 parktest     | --demo --speed=4 --parktest

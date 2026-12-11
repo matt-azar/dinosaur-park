@@ -169,12 +169,16 @@ func _measure(before: Exhibit) -> void:
 	var cell := Game.CELL
 	var reach := FRONT_REACH * cell
 	var n := map.n
-	var cc := map.world_to_cell(center)
-	var spread := 0
+	# Round every animal, not round their middle: a mixed exhibit's herds can
+	# stand far apart, and a box round the middle missed the paths by both.
+	var lo := Vector2i(n, n)
+	var hi := Vector2i(-1, -1)
 	for d in animals:
 		var c := d.cell()
-		spread = maxi(spread, maxi(absi(c.x - cc.x), absi(c.y - cc.y)))
-	var box := mini(FRONT_REACH + spread, 30)
+		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
+		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
+	lo = Vector2i(maxi(0, lo.x - FRONT_REACH), maxi(0, lo.y - FRONT_REACH))
+	hi = Vector2i(mini(n - 1, hi.x + FRONT_REACH), mini(n - 1, hi.y + FRONT_REACH))
 	var in_reach := 0
 	var best_sum := 0.0
 	front = 0
@@ -188,8 +192,8 @@ func _measure(before: Exhibit) -> void:
 		if tb.type == "tour_station":
 			tours = true
 			break
-	for z in range(maxi(0, cc.y - box), mini(n, cc.y + box + 1)):
-		for x in range(maxi(0, cc.x - box), mini(n, cc.x + box + 1)):
+	for z in range(lo.y, hi.y + 1):
+		for x in range(lo.x, hi.x + 1):
 			var i := z * n + x
 			var ride := 0.0
 			if map.path[i] == 0:
@@ -221,8 +225,10 @@ func _measure(before: Exhibit) -> void:
 	for b in Game.buildings:
 		if (b.data.has("view") or b.data.get("kind", "") == "viewing") and b.data.get("kind", "") != "attraction":
 			var at := b.center()
-			if absf(at.x - center.x) < reach + spread * cell and absf(at.z - center.z) < reach + spread * cell:
-				viewing += 1
+			for d in animals:
+				if absf(at.x - d.position.x) < reach and absf(at.z - d.position.z) < reach:
+					viewing += 1
+					break
 	access = clampf((front + ride_front + viewing * FRONT_PER_BUILDING) / FRONT_FULL, 0.0, 1.0)
 
 	watched = raw >= WATCHED_ENOUGH
@@ -235,3 +241,178 @@ func _measure(before: Exhibit) -> void:
 	var m := 10.0 * (W_WELFARE * welfare + W_VISIBILITY * visibility + W_SHOWING * showing + W_ACCESS * access)
 	# Animals move about, so the places with a view come and go: ease the mark.
 	mark = m if before == null else lerpf(before.mark, m, 0.35)
+
+
+# --- What the advisers change on the ground ----------------------------------
+
+## Trees whose removal would let guests see the exhibit's animals where they
+## are hard to see (`Dinosaur.hid_cells`, and where they stand now): lines
+## from the path cells within FRONT_REACH of each such place that are mostly
+## blocked are walked as `ParkMap.sight` walks them, and each ordinary tree
+## under the line is counted. Best first, at most `most`, each in the way of
+## at least two looks, and never so many that an animal is left with fewer
+## trees round it than its species wants (giant trees are never taken).
+static func blockers(r: int, most := 24) -> Array[Vector2i]:
+	var map := Game.map
+	var n := map.n
+	var cell := Game.CELL
+	var out: Array[Vector2i] = []
+	var animals := map.region_dinosaurs(r)
+	if animals.is_empty():
+		return out
+	var tally := {}
+	for d in animals:
+		var lift := d.sight_point().y - d.position.y
+		var places: Array[Vector2i] = d.hid_cells.duplicate()
+		if not places.has(d.cell()):
+			places.append(d.cell())
+		for t in places:
+			var tp := map.cell_center(t)
+			tp.y = map.ground_y(tp.x, tp.z) + lift
+			# The nearer path cells, a few dozen at most.
+			var near: Array = []
+			for z in range(maxi(0, t.y - FRONT_REACH), mini(n, t.y + FRONT_REACH + 1)):
+				for x in range(maxi(0, t.x - FRONT_REACH), mini(n, t.x + FRONT_REACH + 1)):
+					if map.path[z * n + x] != 0:
+						near.append([absi(x - t.x) + absi(z - t.y), Vector2i(x, z)])
+			near.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+			for k in mini(near.size(), 30):
+				var pc: Vector2i = near[k][1]
+				var eye := map.cell_center(pc)
+				eye.y = map.ground_y(eye.x, eye.z)
+				eye += Visitor.EYE
+				var in_way := _trees_in_way(eye, tp)
+				if in_way.is_empty():
+					continue
+				for c: Vector2i in in_way:
+					tally[c] = int(tally.get(c, 0)) + 1
+	var ranked: Array = []
+	for c: Vector2i in tally:
+		if int(tally[c]) >= 2 and map.tree[map.idx_v(c)] == ParkMap.TREE:
+			ranked.append([int(tally[c]), c])
+	ranked.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) > int(b[0]) or (int(a[0]) == int(b[0]) and (a[1] as Vector2i) < (b[1] as Vector2i)))
+	var taken := {}
+	for e: Array in ranked:
+		if out.size() >= most:
+			break
+		var c: Vector2i = e[1]
+		if _cover_left_ok(animals, c, taken):
+			out.append(c)
+			taken[c] = true
+	return out
+
+
+## The ordinary tree cells under a mostly blocked line from `eye` to
+## `target` (empty if the line is clear enough, or ground hides it anyway).
+static func _trees_in_way(eye: Vector3, target: Vector3) -> Array[Vector2i]:
+	var map := Game.map
+	var n := map.n
+	var cell := Game.CELL
+	var found: Array[Vector2i] = []
+	var ax := clampi(int(eye.x / cell), 0, n - 1)
+	var az := clampi(int(eye.z / cell), 0, n - 1)
+	var bx := clampi(int(target.x / cell), 0, n - 1)
+	var bz := clampi(int(target.z / cell), 0, n - 1)
+	var steps := maxi(absi(bx - ax), absi(bz - az))
+	if steps < 2:
+		return found
+	var s := 1.0
+	var inv := 1.0 / steps
+	for i in range(1, steps):
+		var t := i * inv
+		var cx := ax + roundi((bx - ax) * t)
+		var cz := az + roundi((bz - az) * t)
+		var line_y := lerpf(eye.y, target.y, t)
+		var ground := map.terrain.vh(cx, cz)
+		if ground > line_y + 0.4:
+			found.clear()
+			return found
+		if map.tree[cz * n + cx] == ParkMap.TREE and line_y < ground + ParkMap.SIGHT_TREE_TOP:
+			s *= ParkMap.SIGHT_TREE
+			found.append(Vector2i(cx, cz))
+	if s >= 0.5:
+		found.clear()
+	return found
+
+
+## Whether every animal near `c` keeps the cover its species wants (within the
+## six cells `Dinosaur` counts) once `c` and the cells in `taken` are cleared.
+static func _cover_left_ok(animals: Array[Dinosaur], c: Vector2i, taken: Dictionary) -> bool:
+	var map := Game.map
+	for d in animals:
+		var a := d.cell()
+		if absi(a.x - c.x) > 6 or absi(a.y - c.y) > 6:
+			continue
+		var want: float = d.data["forest"]
+		if want <= 0.0:
+			continue
+		var land := 0
+		var trees := 0
+		for z in range(maxi(0, a.y - 6), mini(map.n, a.y + 7)):
+			for x in range(maxi(0, a.x - 6), mini(map.n, a.x + 7)):
+				var i := z * map.n + x
+				if map.water[i] != 0:
+					continue
+				land += 1
+				var here := Vector2i(x, z)
+				if map.tree[i] != 0 and here != c and not taken.has(here):
+					trees += 1
+		if float(trees) / maxf(1.0, land) < want:
+			return false
+	return true
+
+
+## Cells to plant for animals of `species` in exhibit `r` whose ground is
+## barer than they want: inside the exhibit near where they stand, as far
+## from the guests' paths as the ground allows (at least three cells), so the
+## cover goes at the back and does not block the view. Enough to bring the
+## barest of them up to what it wants, at most `most`.
+static func cover_cells(r: int, species: String, most := 40) -> Array[Vector2i]:
+	var map := Game.map
+	var n := map.n
+	var out: Array[Vector2i] = []
+	var short := 0.0
+	var spots: Array[Vector2i] = []
+	for d in map.region_dinosaurs(r):
+		if d.species != species:
+			continue
+		var want: float = d.data["forest"]
+		var have := map.tree_fraction(d.cell(), 6)
+		if have < want * 0.95:
+			short = maxf(short, want * 0.95 - have)
+			spots.append(d.cell())
+	if spots.is_empty():
+		return out
+	var count := clampi(ceili(short * 169.0), 3, most)
+	var scored: Array = []
+	var seen := {}
+	for a in spots:
+		for z in range(maxi(0, a.y - 6), mini(n, a.y + 7)):
+			for x in range(maxi(0, a.x - 6), mini(n, a.x + 7)):
+				var c := Vector2i(x, z)
+				if seen.has(c):
+					continue
+				seen[c] = true
+				if map.region_of(c) != r or not map.can_place_tree(c):
+					continue
+				var back := _path_gap(c, 8)
+				if back < 3:
+					continue
+				# Further from the paths first; ties broken by the cell, not by chance.
+				scored.append([back * 1000 + (hash(c) & 255), c])
+	scored.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) > int(b[0]))
+	for k in mini(count, scored.size()):
+		out.append(scored[k][1])
+	return out
+
+
+## Cells from `c` to the nearest guest path (Chebyshev), up to `reach`.
+static func _path_gap(c: Vector2i, reach: int) -> int:
+	var map := Game.map
+	var n := map.n
+	for k in range(0, reach + 1):
+		for z in range(maxi(0, c.y - k), mini(n, c.y + k + 1)):
+			for x in range(maxi(0, c.x - k), mini(n, c.x + k + 1)):
+				if (absi(x - c.x) == k or absi(z - c.y) == k) and map.path[z * n + x] != 0:
+					return k
+	return reach + 1

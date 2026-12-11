@@ -50,6 +50,12 @@ const PUSH_MAX := 0.36
 static var _cells: Array = []
 static var _frame := 0
 
+## Animals putting on a show right now (`Dinosaur.spectacle`), in an exhibit
+## and not loose: listed once a game-second so guests nearby can walk over to
+## watch (`Visitor._go_to_show`) without each of them going through every animal.
+static var shows: Array[Dinosaur] = []
+var _shows_t := 0.0
+
 var _spawn_acc := 0.0
 ## What the dinosaurs draw, worked out once a game-second: it changes only
 ## when an animal, an exhibit's mark, the rating, the ticket or the weather does.
@@ -63,6 +69,7 @@ func _ready() -> void:
 	# The cells are static: drop what a park before this one left in them.
 	people.clear()
 	_cells.clear()
+	shows.clear()
 
 
 func _process(delta: float) -> void:
@@ -75,6 +82,10 @@ func _process(delta: float) -> void:
 	Visitor.eye = cam.global_position if cam != null else Vector3.INF
 	_separate()
 	Crowd.tick(dt)
+	_shows_t -= dt
+	if _shows_t <= 0.0:
+		_shows_t = 1.0
+		list_shows()
 	_crowd_t -= dt
 	if _crowd_t <= 0.0:
 		_crowd_t = 2.0
@@ -102,6 +113,13 @@ func _process(delta: float) -> void:
 		_spawn_acc -= n
 		spawn_party(_next_party)
 		_next_party = Party.roll()
+
+
+static func list_shows() -> void:
+	shows.clear()
+	for d in Game.dinosaurs:
+		if not d.loose and d.spectacle() != "":
+			shows.append(d)
 
 
 ## The guests standing in cell `i` (map.idx_v), as last counted.

@@ -152,6 +152,15 @@ func _do(a: Dictionary) -> bool:
 				return false
 			st.request_tranq(d)
 			return true
+		"clear":
+			var cleared := 0
+			for c: Vector2i in a["cells"]:
+				if Game.map.tree[Game.map.idx_v(c)] == ParkMap.TREE:
+					Game.map.remove_tree(c)
+					cleared += 1
+			if cleared > 0:
+				Game.post("Landscapers cleared %d tree%s from in front of the %s." % [cleared, "" if cleared == 1 else "s", String(a["exhibit"])], "good", true)
+			return cleared > 0
 		"close":
 			Game.set_closed(true)
 			return true
@@ -244,6 +253,7 @@ func survey() -> Array[Dictionary]:
 		for p: String in ["Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]:
 			lost[p] = -float(parts.get(p, 0.0)) * 5.0
 	_safety(out)
+	_hidden(out)
 	_dino_care(out)
 	_money(out)
 	_prices(out, said)
@@ -434,6 +444,52 @@ func _first_number(ds: Array[Dinosaur]) -> int:
 	return best
 
 
+## Below this mark an exhibit gets advice (a suggestion from 6 up, posted below it).
+const EXHIBIT_ADVICE := 7.5
+## An animal whose looks were clear less often than this is "rarely seen".
+const HIDDEN_SEEN := 0.55
+var _hidden_in := {}   # exhibit regions with hidden-animal advice this survey
+
+
+## Animals the guests can hardly see (Dinosaur.seen_share): one piece of
+## advice per exhibit, about the most hidden of them, with the trees that are
+## in the way of the most looks (Exhibit.blockers) to clear in one click. Not
+## tied to the exhibit's mark, so it speaks up in a good park too.
+func _hidden(out: Array[Dictionary]) -> void:
+	_hidden_in.clear()
+	if not Advisor.park_open():
+		return
+	var map := Game.map
+	var worst := {}   # region -> Dinosaur
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or d.loose:
+			continue
+		var seen := d.seen_share()
+		if seen < 0.0 or seen >= HIDDEN_SEEN:
+			continue
+		var r := d.exhibit_region()
+		if not map.is_exhibit(r):
+			continue
+		if not worst.has(r) or seen < (worst[r] as Dinosaur).seen_share():
+			worst[r] = d
+	for r: int in worst:
+		var d: Dinosaur = worst[r]
+		var exhibit := map.exhibit_name(r)
+		var trees := Exhibit.blockers(r)
+		_hidden_in[r] = true
+		var pct := _pct(d.seen_share())
+		if trees.is_empty():
+			_add(out, "hidden:%d" % d.number, "dino", 1, 3.0 + (HIDDEN_SEEN - d.seen_share()) * 5.0, "Guests can hardly see %s" % d.display_name,
+				"Only %d%% of the time guests look at it do they see it clearly, and it is not the trees: the ground is in the way, or no path comes near where it spends its time. Run a path along the fence there, or build a Viewing Tower, which sees over the ground and the treetops." % pct,
+				{}, _show(d.cell(), _tool("viewing_tower"), "", "viewing"))
+			continue
+		_add(out, "hidden:%d" % d.number, "dino", 1, 3.0 + (HIDDEN_SEEN - d.seen_share()) * 5.0, "Guests can hardly see %s" % d.display_name,
+			"Only %d%% of the time guests look at it do they see it clearly. %s between the paths and where it spends its time %s the most looks. Clearing %s leaves the animals in the %s the cover they want. Or build a Viewing Tower, which sees over the treetops." % [
+				pct, "One tree" if trees.size() == 1 else "%d trees" % trees.size(), "blocks" if trees.size() == 1 else "block", "it" if trees.size() == 1 else "them", exhibit],
+			{"do": "clear", "cells": trees, "exhibit": exhibit, "label": "Clear %d tree%s (free)" % [trees.size(), "" if trees.size() == 1 else "s"]},
+			_show(trees[0], [], "", "viewing"))
+
+
 ## Food, water and comfort, one piece of advice per exhibit and problem.
 func _dino_care(out: Array[Dictionary]) -> void:
 	var map := Game.map
@@ -481,18 +537,14 @@ func _dino_care(out: Array[Dictionary]) -> void:
 		if Advisor.park_open() and not done.has("exhibit:%d" % r):
 			done["exhibit:%d" % r] = true
 			var card := Exhibit.of(r)
-			if card != null and card.mark < 6.0 and card.weakest() != "welfare":
-				var weak := card.weakest()
-				_add(out, "exhibit:%d" % r, "dino", 1, 2.5 + (6.0 - card.mark) * 0.4, "The %s shows poorly" % exhibit,
+			var weak := "" if card == null else card.weakest()
+			# A hidden animal has advice of its own, with the trees named (_hidden).
+			if card != null and card.mark < EXHIBIT_ADVICE and weak != "welfare" and not (weak == "visibility" and _hidden_in.has(r)):
+				_add(out, "exhibit:%d" % r, "dino", 1 if card.mark < 6.0 else 0, 2.5 + (6.0 - card.mark) * 0.4, "The %s shows poorly" % exhibit,
 					"As something to visit it scores %.1f out of 10, so its animals draw %d%% fewer guests than they could. %s is weakest (%d%%). %s" % [
 						card.mark, roundi((1.0 - card.draw()) * 100.0), Exhibit.SCORE_NAMES[weak], _pct(card.score(weak)), card.cause(weak)],
 					{}, _show(d.cell(), [], "", "viewing"))
-		if d.comfort < 0.35 and not done.has("comfort:%d:%s" % [r, d.species]):
-			done["comfort:%d:%s" % [r, d.species]] = true
-			var notes := d.comfort_notes()
-			_add(out, "comfort:%d" % d.number, "dino", 1, 3.0, "%s is unhappy" % d.display_name,
-				"Comfort %d%%%s. Unhappy animals test the fences and thrill guests less." % [_pct(d.comfort), (": " + ", ".join(notes).to_lower()) if not notes.is_empty() else ""],
-				{}, _show(d.cell()))
+		# An unhappy animal is Paula's to speak of (Paleontologist._welfare).
 
 
 ## Debt and losses.

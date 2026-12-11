@@ -82,14 +82,16 @@ func _process(delta: float) -> void:
 		car.rotation.y = _drives[i].heading
 	_check(dt)
 	if _over:
-		# Every case is over: the guests and the park's own traffic are watched a while longer.
-		if _frame > 2400:
+		# Every case is over: the guests and the park's own traffic are watched a
+		# while longer, until enough followers have walked (guests stop longer
+		# to watch a show since 2026-12-11, so fewer are on the move at once).
+		if _frame > 2400 and (_follow_moving >= 300 or _frame > 9000):
 			_report()
 	elif not _done.has(false) or _t > 90.0:
 		_finish_case()
 		if _case + 1 < CASES.size():
 			_start(_case + 1)
-		elif _frame > 2400:
+		elif _frame > 2400 and (_follow_moving >= 300 or _frame > 9000):
 			_report()
 		else:
 			_clear()

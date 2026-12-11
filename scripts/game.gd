@@ -628,6 +628,8 @@ const THOUGHTS := {
 	"unhappy_dino": ["One of the dinosaurs looked miserable in its pen", false],
 	"saw_hunt": ["Watched a predator hunt and feed", true],
 	"saw_swim": ["Watched a dinosaur swim and fish", true],
+	"saw_giant": ["Watched a Brachiosaurus feed high in a giant tree", true],
+	"saw_newborn": ["Saw a newly hatched dinosaur", true],
 	"no_food": ["Was hungry and couldn't find food", false],
 	"no_restroom": ["Couldn't find a restroom", false],
 	"expensive": ["The ticket was too expensive", false],
