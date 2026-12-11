@@ -186,7 +186,7 @@ func _nights() -> void:
 	var plot := Game.plot
 	var map := Game.map
 	var first := plot.night_chance()
-	_check("the first nights are not rare", first > 0.05 and first < 0.2)
+	_check("the first nights are as likely as set", is_equal_approx(first, Plot.CHANCE_FIRST) or is_equal_approx(first, Plot.CHANCE_FIRST * Plot.QUIET))
 	var herbs := 0
 	var kinds := {}
 	for d in Game.dinosaurs:
