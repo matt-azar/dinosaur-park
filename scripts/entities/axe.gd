@@ -26,6 +26,11 @@ const MODEL := "res://assets/environment/axe.res"
 static var _mesh: ArrayMesh
 
 
+## In his hand on the animated owner this frame: OwnerBody puts it there
+## again once he has moved.
+var on_body := false
+
+
 func _ready() -> void:
 	top_level = true
 	if _mesh == null:
@@ -81,6 +86,7 @@ func _process(delta: float) -> void:
 
 
 func _hold(angle: float) -> void:
+	on_body = false
 	var rig := player.rig
 	if rig == null or rig.camera == null:
 		return
@@ -92,6 +98,7 @@ func _hold(angle: float) -> void:
 		return
 	if player.body != null and player.body.visible:
 		global_transform = player.body.axe_in_hand()   # the swing is the body's (OwnerBody "chop")
+		on_body = true
 		return
 	var face := Basis(Vector3.UP, player.heading)
 	var low := -0.45 if player.stance == Player.Stance.CROUCH else (-0.75 if player.stance == Player.Stance.PRONE else 0.0)

@@ -93,6 +93,11 @@ var mark_kill := false
 static var _mesh: Mesh = null
 
 
+## Where on the animated owner it was put this frame (0 not on him, 1 slung,
+## 2 in his hands): OwnerBody puts it there again once he has moved.
+var on_body := 0
+
+
 func _ready() -> void:
 	top_level = true
 	_rng.seed = 2026121101
@@ -215,6 +220,7 @@ func _process(delta: float) -> void:
 
 ## Where the rifle is drawn: in front of his own view, or in his hands.
 func _hold() -> void:
+	on_body = 0
 	var rig := player.rig
 	if rig == null or rig.camera == null:
 		return
@@ -232,8 +238,10 @@ func _hold() -> void:
 		# The animated owner: in his hands lying down or sighting in, slung otherwise.
 		if player.stance == Player.Stance.PRONE or aim_k > 0.02 or sighting or player.body.aim_k > 0.05:
 			global_transform = player.body.rifle_in_hands()
+			on_body = 2
 		else:
 			global_transform = player.body.rifle_slung()
+			on_body = 1
 		return
 	var face := Basis(Vector3.UP, player.heading)
 	var base := player.global_position
@@ -248,8 +256,10 @@ func _hold() -> void:
 
 
 func _sling() -> void:
+	on_body = 0
 	if player.body != null and player.body.visible:
 		global_transform = player.body.rifle_slung()
+		on_body = 1
 		return
 	var face := Basis(Vector3.UP, player.heading)
 	var low := -0.5 if player.stance == Player.Stance.CROUCH else (-0.62 if player.stance == Player.Stance.PRONE else 0.0)

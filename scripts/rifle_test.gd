@@ -29,7 +29,8 @@ func _at(dx: int) -> Vector2i:
 	return _row + Vector2i(dx, 0)
 
 
-## Open, dry, treeless and nearly level for `n` cells east of `c`.
+## Open, dry, treeless and nearly level for `n` cells east of `c`, with no
+## rise in the line of fire.
 func _open_row(c: Vector2i, n: int) -> bool:
 	var map := Game.map
 	var h0 := Game.terrain.height_at(map.cell_center(c).x, map.cell_center(c).z)
@@ -40,7 +41,9 @@ func _open_row(c: Vector2i, n: int) -> bool:
 			if not map.in_bounds(q) or not map.is_walkable(q) or map.is_water(q):
 				return false
 		var p := map.cell_center(o)
-		if absf(Game.terrain.height_at(p.x, p.z) - h0) > 2.0:
+		# Nothing rising above his feet, or a shot along the row meets the ground.
+		var h := Game.terrain.height_at(p.x, p.z)
+		if h - h0 > 0.6 or h0 - h > 2.0:
 			return false
 	return true
 

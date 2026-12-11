@@ -76,7 +76,15 @@ var _yaw := 0.0
 var _look := 0.0
 var _foot := [0.0, 0.0]
 var _hips := 0.0
-var _slung := Transform3D.IDENTITY   # the slung rifle in spine_03's frame
+var _sling_butt := Vector3.ZERO   # the slung rifle's butt in the pelvis's frame
+var _sling_top := Vector3.ZERO    # a point up its barrel in spine_03's frame
+var _sling_out := Vector3.BACK    # out from his back, in spine_03's frame
+## Where the slung rifle touches his back, in his own space standing at
+## ease (+Z ahead, +X his left): the butt by his right hip, the barrel over
+## his left shoulder blade. The bore lies a few centimeters out from the
+## cloth because the stock and scope are under and over it.
+const SLING_BUTT := Vector3(-0.16, 0.86, -0.18)
+const SLING_TOP := Vector3(0.12, 1.42, -0.20)
 var _bone := {}        # name -> index, for the few looked up by name
 
 
@@ -84,7 +92,23 @@ static func available() -> bool:
 	return ResourceLoader.exists(MODEL)
 
 
+## Last in the frame, after everything has moved him (`process_priority`):
+## the rifle and the axe follow his hands and back here, or they trail a
+## frame behind (Matt, 2026-12-11: running, the slung rifle hung in the air
+## behind him). Drawing only, so running last changes nothing in the game.
+func _process(_delta: float) -> void:
+	if player == null or not visible or not is_inside_tree():
+		return
+	var r := player.rifle
+	if r != null and r.visible and r.on_body > 0:
+		r.global_transform = rifle_in_hands() if r.on_body == 2 else rifle_slung()
+	var a := player.axe
+	if a != null and a.visible and a.on_body:
+		a.global_transform = axe_in_hand()
+
+
 func _ready() -> void:
+	process_priority = 100
 	if _scene == null:
 		_scene = load(MODEL) as PackedScene
 	var model := _scene.instantiate()
@@ -141,7 +165,14 @@ func _ready() -> void:
 	# goes with him (crouched, lying, running).
 	_lay(_a_rot, _a_pos, "idle", 0.0, 1.0, 1.0)
 	_write()
-	_slung = skel.get_bone_global_pose(_bone["spine_03"]).affine_inverse() * Transform3D(Rifle._slung(), Vector3(-0.17, 0.8, -0.16))
+	# The butt rides on his right buttock and the barrel lies over his left
+	# shoulder blade, each held by its own bone, so the rifle stays on his
+	# back however the spine bends between them (Matt, 2026-12-11: running,
+	# it hung off his back in the air when only the chest held it).
+	_sling_butt = skel.get_bone_global_pose(_bone["pelvis"]).affine_inverse() * SLING_BUTT
+	var chest := skel.get_bone_global_pose(_bone["spine_03"])
+	_sling_top = chest.affine_inverse() * SLING_TOP
+	_sling_out = chest.basis.inverse() * Vector3(0, 0, -1)
 
 
 ## One action, from its start (see ACTIONS). A new one takes over.
@@ -444,7 +475,13 @@ func rifle_in_hands() -> Transform3D:
 
 ## The rifle slung across his back, wherever his back is.
 func rifle_slung() -> Transform3D:
-	return bone_world("spine_03") * _slung
+	var chest := bone_world("spine_03")
+	var butt := bone_world("pelvis") * _sling_butt
+	var top := chest * _sling_top
+	var along := (top - butt).normalized()
+	# The scope faces out from his back.
+	var out := (chest.basis * _sling_out).normalized()
+	return Transform3D(Basis.looking_at(-along, out), butt)
 
 
 ## The axe in his right fist: the handle across the fist from the little
