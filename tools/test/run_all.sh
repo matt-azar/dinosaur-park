@@ -42,6 +42,7 @@ fencetest    | --demo --fencetest
 containtest  | --demo --containtest
 securitytest | --demo --securitytest
 lodgetest    | --demo --lodgetest
+shifttest    | --demo --speed=4 --shifttest
 audittest    | --demo --audittest
 roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest

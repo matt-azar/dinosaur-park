@@ -1226,6 +1226,17 @@ func current_stop() -> Building:
 # --- Mesh --------------------------------------------------------------------
 # The chassis is shared between vehicles. Each driver has their own seated mesh.
 
+## A new driver at the wheel (a change of shift, see Shifts).
+func set_driver(p: NpcProfile) -> void:
+	profile = p
+	var plan := Seating.plan(kind)
+	var mb := MeshBuilder.new()
+	Person.bake(mb, Transform3D(Basis(), (plan["driver"] as Vector3) + (plan["sit"] as Vector3)), p.variant, p.look, true, plan["reach"])
+	_driver.mesh = mb.commit()
+	if _crew != null:
+		_crew.mesh = Seating.mesh(kind, {}, [], profile)
+
+
 static func driver_profile(k: String) -> NpcProfile:
 	var type := Person.TYPE_DRIVER
 	if k == "ranger":

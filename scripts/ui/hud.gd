@@ -1510,6 +1510,8 @@ func _fill_staff(body: VBoxContainer) -> void:
 	if st.headcount() > 0:
 		var h := st.housing
 		_text(body, st.housing_text(), WARN if int(h["rooms"]) > 0 else Color.WHITE)
+		if st.shifts != null:
+			_text(body, "    " + st.shifts.text(), DIM).add_theme_font_size_override("font_size", 13)
 		if int(h["lodged"]) < int(h["staff"]):
 			_text(body, "    An Employee Lodge houses 12, and each pays $%d a day in rent. Without a bed there they take free Resort Hotel rooms, two to a room." % Staff.LODGE_RENT, DIM).add_theme_font_size_override("font_size", 13)
 	if not missing.is_empty():
@@ -1707,7 +1709,10 @@ func _update_info() -> void:
 	elif obj is StaffWalker:
 		var w := obj as StaffWalker
 		_info_title.text = w.display_name
-		_text(body, "From the %s" % w.home.display_name() if is_instance_valid(w.home) else "Staff", DIM)
+		if w is Commuter:
+			_text(body, "%s, off duty. %s" % [(w as Commuter).job, (w as Commuter).lives()], DIM)
+		else:
+			_text(body, "From the %s" % w.home.display_name() if is_instance_valid(w.home) else "Staff", DIM)
 		_text(body, w.status)
 		if w is Gardener:
 			_text(body, "Grass blocks mowed: %d, gardens tended: %d" % [(w as Gardener).mowed, (w as Gardener).tended])

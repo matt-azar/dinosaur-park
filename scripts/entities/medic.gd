@@ -65,6 +65,17 @@ func setup(clinic: Building) -> void:
 
 # What the Security Post's cart (SecurityCart) does differently.
 
+## A new crew (a change of shift, see Shifts).
+func set_driver(p: NpcProfile) -> void:
+	profile = p
+	display_name = _title()
+	var plan := Seating.plan("medic")
+	var mb := MeshBuilder.new()
+	Person.bake(mb, Transform3D(Basis(), (plan["driver"] as Vector3) + (plan["sit"] as Vector3)), p.variant, p.look, true, plan["reach"])
+	_driver.mesh = mb.commit()
+	_crew.mesh = Seating.mesh("medic", {}, [], profile)
+
+
 func _new_profile() -> NpcProfile:
 	return NpcProfile.new(Person.TYPE_DRIVER if randf() < 0.5 else Person.TYPE_CLEANER)
 

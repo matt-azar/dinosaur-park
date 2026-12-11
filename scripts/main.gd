@@ -45,6 +45,7 @@ extends Node3D
 ##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
 ##   --busfit[=watch]    (with --load) puts a Bus Stop near each Bus Depot where one fits (watch: doesn't), then reports bus use
 ##   --security          with --demo: a Security Post by the landing, to look at (prints its cell)
+##   --shifttest         with --demo --speed=4: staff shifts, the walk to and from the lodge, a meal off duty
 ##   --lodgetest         with --demo: staff housing: free hotel rooms without a lodge, twelve to a lodge, their rent, Dave's advice
 ##   --lodge             with --demo: an Employee Lodge by the landing, to look at (prints its cell)
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
@@ -2400,6 +2401,8 @@ func _ready() -> void:
 		add_child(AuditTest.new(self))
 	if _args.has("lodgetest"):
 		add_child(LodgeTest.new(self))
+	if _args.has("shifttest"):
+		add_child(ShiftTest.new(self))
 	if _args.has("lodge"):
 		# For pictures: an Employee Lodge by the landing (prints its cell).
 		var lodge := _place_near("staff_lodge", Vector2i(Game.map_cells / 2 + 4, 16), 14)
