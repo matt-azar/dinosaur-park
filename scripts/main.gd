@@ -3195,6 +3195,8 @@ func _place_entrance() -> void:
 
 
 ## The share of a new island's trees that are giants (ParkMap "Giant trees").
+const TREE_LINE := 30.0      # m: above it new islands' woods thin out
+const TREE_LINE_TOP := 42.0  # m: no tree above it
 const GIANT_SHARE := 0.012
 
 func _scatter_trees(seed_value: int) -> void:
@@ -3211,6 +3213,9 @@ func _scatter_trees(seed_value: int) -> void:
 			if not map.can_place_tree(c) or terrain.cell_slope(c) > 2.5:
 				continue
 			if terrain.cell_height(c) < 0.4:
+				continue
+			# A tree line: woods thin out up a mountain and its peaks are bare.
+			if terrain.cell_height(c) > TREE_LINE + (TREE_LINE_TOP - TREE_LINE) * Terrain._hash01(x * 13 + 3, z * 7 + 11):
 				continue
 			var forest := noise.get_noise_2d(x, z)
 			if (forest > 0.2 and randf() < 0.5) or randf() < 0.015:

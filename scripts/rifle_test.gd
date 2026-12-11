@@ -142,6 +142,10 @@ func _process(delta: float) -> void:
 				return
 			_pl.position = Game.map.cell_center(_at(0))
 			_check(not _raptor.dead and _raptor.state != Dinosaur.State.HUNT, "a fed raptor at 40 m leaves him alone (%s)" % Dinosaur.State.keys()[_raptor.state])
+			# Facing him, so the aim at the chest is not blocked by the hips when
+			# it happens to have wandered off facing away.
+			_raptor._heading = atan2(_pl.position.x - _raptor.position.x, _pl.position.z - _raptor.position.z)
+			_raptor.rotation.y = _raptor._heading
 			var balls: Array = _raptor.model.hit_balls(_raptor.girth())
 			_check(balls.size() >= 4, "a dinosaur has balls to hit")
 			_aim_at(balls[1][0] if balls.size() > 1 else _raptor.position + Vector3.UP)

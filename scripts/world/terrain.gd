@@ -9,7 +9,7 @@ signal heights_changed(cell_rect: Rect2i)
 
 const CHUNK := 32
 const MIN_H := -6.0
-const MAX_H := 24.0
+const MAX_H := 72.0
 ## What cell_surface can answer: bare land, a guest path, tour track, the
 ## forest floor under a tree, worn ground under a building, a road, a road
 ## with a path across it (a zebra crossing), or a bridge (drawn by
@@ -35,6 +35,13 @@ var vertex_locked: Callable
 var _chunks := {}   # Vector2i -> MeshInstance3D
 var _tint_noise: FastNoiseLite
 var _dirty := {}    # Vector2i -> true
+## Mountains (Matt, 2026-12-11: triple their height): the heart of a range of
+## hills rises MOUNTAIN m more, give or take MOUNTAIN_CRAG, so peaks reach about
+## 55 m where hills used to top out at about 18. Not within MOUNTAIN_FROM cells
+## (less on a small island) of the landing place, rising to full height at twice that.
+const MOUNTAIN := 28.0
+const MOUNTAIN_CRAG := 12.0
+const MOUNTAIN_FROM := 55.0
 
 
 ## An island: rolling ground, with a few ranges of hills and some low basins
@@ -68,6 +75,7 @@ func generate(cells: int, seed_value: int) -> void:
 	coast.fractal_octaves = 2
 	var home := Vector2(n * 0.5, 22.0)
 	var bay := n * 0.07
+	var from := minf(MOUNTAIN_FROM, n * 0.3)   # a small island has less room
 	for z in n + 1:
 		for x in n + 1:
 			var h := noise.get_noise_2d(x, z) * 8.0 + 2.6
@@ -75,7 +83,13 @@ func generate(cells: int, seed_value: int) -> void:
 			var r := relief.get_noise_2d(x, z)
 			var hill := smoothstep(0.12, 0.6, r) * calm
 			if hill > 0.0:
-				h += hill * (8.0 + 5.0 * crag.get_noise_2d(x, z))
+				var rock := crag.get_noise_2d(x, z)
+				h += hill * (8.0 + 5.0 * rock)
+				# Mountains: the heart of a range climbs on to peaks three times as
+				# high (Matt, 2026-12-11), away from where a park starts.
+				var far := smoothstep(from, from * 2.0, Vector2(x, z).distance_to(home))
+				var peak := pow(smoothstep(0.3, 0.72, r), 1.6) * far
+				h += peak * (MOUNTAIN + MOUNTAIN_CRAG * rock)
 			h -= smoothstep(0.25, 0.6, -r) * calm * 5.0
 			# Island: the sea cuts bays into the coast, then the land slopes down into it.
 			var edge := float(mini(mini(x, z), mini(n - x, n - z)))
