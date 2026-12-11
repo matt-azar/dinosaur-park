@@ -55,6 +55,7 @@ cleantest    | --demo --speed=4 --cleantest
 medtest      | --demo --medtest
 flytest      | --demo --flytest
 drivetest    | --demo --drivetest
+preytest     | --demo --preytest
 jobtest      | --demo --jobtest
 seattest     | --demo --seattest
 hotkeytest   | --demo --hotkeytest

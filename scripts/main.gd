@@ -53,6 +53,7 @@ extends Node3D
 ##   --regioncheck[=X0,Z0,X1,Z1]  with --load: exhibits, where each animal is, fence sections with no ground beside them, a text map
 ##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
 ##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views
+##   --preytest          with --demo: a loose carnivore hunts the owner on foot, knocks him down, the clinic
 ##   --interiortest      with --buildings: every building's room, staff and door (see Interior)
 ##   --interior=TYPE     with --demo: start inside a building of that type (,first for first person)
 ##   --bustest           with --demo: a guest takes the bus to a far path network
@@ -2156,7 +2157,7 @@ func _ready() -> void:
 		hud.show_welcome.call_deferred()
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
-	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("venuetest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2"):
+	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("venuetest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2") or _args.has("preytest"):
 		add_child(GuestTests.new(self, _args))
 	# Line of sight (scripts/sight_test.gd).
 	if _args.has("map"):

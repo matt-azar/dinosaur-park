@@ -923,6 +923,9 @@ func _decide() -> void:
 			return
 	if state in [State.HUNT, State.TO_FOOD] and thirst > 0.85 and thirst > hunger and _go_drink():
 		return
+	# The owner on foot nearby comes before anything but a chase already on.
+	if is_carnivore() and state != State.HUNT and _hunt_owner():
+		return
 	match state:
 		State.EAT, State.DRINK, State.TO_FOOD, State.TO_WATER:
 			return
@@ -1307,9 +1310,41 @@ func _hunt_visitor() -> bool:
 	return true
 
 
+## The owner on foot (Matt, 2026-12-11): a carnivore in his region goes for
+## him within OWNER_NOTICE metres whatever its hunger, and within
+## OWNER_HUNGRY once it is hungry (`hunger` over 0.3, as for guests). A
+## dozing animal notices only at half the distance; the young leave him be.
+const OWNER_NOTICE := 22.0
+const OWNER_HUNGRY := 45.0
+
+func _hunt_owner() -> bool:
+	var pl: Player = Game.player
+	if pl == null or not pl.exposed() or growth < 0.4:
+		return false
+	var reach := OWNER_HUNGRY if hunger > 0.3 else OWNER_NOTICE
+	if state == State.DOZE:
+		reach *= 0.5
+	if _flat_dist(pl.position) > reach or not _valid_prey(pl):
+		return false
+	_target = pl
+	state = State.HUNT
+	_hunt_t = 0.0
+	_repath = 0.0
+	pl.hunted_by(self)
+	return true
+
+
 func _valid_prey(t) -> bool:
 	if t == null or not is_instance_valid(t) or t.dead:
 		return false
+	if t is Player:
+		var pl := t as Player
+		if not pl.exposed() or _flat_dist(pl.position) > Player.OUTRAN:
+			return false
+		if Game.staff != null and Game.staff.guard_near(pl.position, Guard.SHIELD):
+			return false
+		var r := Game.map.region_of(Game.map.world_to_cell(pl.position))
+		return r >= 0 and r == Game.map.region_of(cell())
 	if t is Visitor and (t.hidden or t.emergency != ""):
 		return false
 	# A security guard keeps it off the guests round him (Guard.SHIELD).

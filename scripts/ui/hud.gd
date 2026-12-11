@@ -44,6 +44,7 @@ var _talk_body: VBoxContainer
 var _talk_rev := -1
 var _walk_prompt: Label
 var _walk_needs: Label
+var _hurt: ColorRect        # walk mode: a red flash when a dinosaur bites the owner
 var _crosshair: Label
 var _reticle: Control        # the gun's sight, in place of the cross while it is live
 var _help_panel: PanelContainer
@@ -175,6 +176,12 @@ func _ready() -> void:
 ## Walk mode's overlay: a crosshair, and at the bottom what was last said,
 ## what E would do, and the player's needs.
 func _build_walk(root: Control) -> void:
+	_hurt = ColorRect.new()
+	_hurt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hurt.color = Color(0.75, 0.05, 0.02, 0.0)
+	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hurt.visible = false
+	root.add_child(_hurt)
 	_crosshair = Label.new()
 	_crosshair.text = "+"
 	_crosshair.add_theme_font_size_override("font_size", 22)
@@ -235,9 +242,10 @@ func set_walking(on: bool) -> void:
 	_crosshair.visible = on and rig.mode == "first"
 	if not on:
 		_reticle.visible = false
+		_hurt.visible = false
 	_walk_box.visible = on
 	if started:
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Hold Alt to free the mouse and click what is on the screen.")
+		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
 
 
 ## The gun's sight: a ring, four ticks and a dot, dark under red.
@@ -257,6 +265,10 @@ func _update_walk() -> void:
 	if not _walk_box.visible or Game.player == null:
 		return
 	var pl := Game.player
+	# Bitten: a red flash, and a faint red edge while badly hurt.
+	var red := maxf(pl.hurt_flash * 0.45, (0.5 - pl.health) * 0.3)
+	_hurt.visible = red > 0.01
+	_hurt.color.a = red
 	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep" and not rig.cursor_free()
 	# While the helicopter's gun is live a reticle takes the cross's place (Matt, 2026-12-09).
 	var armed := pl.busy == "fly" and is_instance_valid(pl.heli) and pl.heli.gun_on
@@ -276,7 +288,7 @@ func _update_walk() -> void:
 		_walk_prompt.text = "1 to %d: ask     E: goodbye     Hold Alt to click" % (pl.talk_choices().size() + 1)
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
 	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
-	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
+	_walk_needs.text = ("Health %d%%   |   " % roundi(pl.health * 100) if pl.health < 0.995 else "") + "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
 		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
 		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
