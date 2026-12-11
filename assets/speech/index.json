@@ -6029,70 +6029,70 @@
   },
   "st_ansel_a": {
    "group": "c_ansel",
-   "text": "A jaw fragment from Ashfall. Eleven teeth, and every one tells me what it ate. This fellow liked his dinner to run.",
+   "text": "A jaw fragment from Ashfall. Eleven teeth still in it. They are all blades, no grinders, so it ate meat. The tips are chipped from biting bone.",
    "voices": [
     "c_ansel"
    ]
   },
   "st_ansel_a1": {
    "group": "c_ansel",
-   "text": "Days, if it behaves. One of them took me a month and turned out to be a rock. I named the rock Gerald. He sits on the shelf as a warning.",
+   "text": "A few days, if the rock is soft. One took me a month and there was nothing inside. It was only rock. I call it Gerald and keep it on the shelf.",
    "voices": [
     "c_ansel"
    ]
   },
   "st_ansel_again": {
    "group": "c_ansel",
-   "text": "Oh. Boss. You again. Good. I mean that. Still, please do not lean on the bench.",
+   "text": "Oh. Boss. Hello again. The bench, please.",
    "voices": [
     "c_ansel"
    ]
   },
   "st_ansel_b": {
    "group": "c_ansel",
-   "text": "I was a dentist, boss. Fifteen years of living teeth attached to people who did not want to see me. These patients never flinch.",
+   "text": "I was a dentist, boss. Fifteen years. Nobody is pleased to see a dentist. These ones hold still, and they do not bite down on my fingers.",
    "voices": [
     "c_ansel"
    ]
   },
   "st_ansel_b1": {
    "group": "c_ansel",
-   "text": "More than my degree does. A tooth is a diary. Wear, breaks, what grew back. I could tell you this animal had a toothache, and on which side.",
+   "text": "More than my degree does. Teeth keep a record. I can see where one broke and grew back. This animal had an abscess on the left side and chewed on the right for years.",
    "voices": [
     "c_ansel"
    ]
   },
   "st_ansel_c": {
    "group": "c_ansel",
-   "text": "I avoid them. If I look one in the eye, I start to wonder what it thinks of me reading its ancestors' mail.",
+   "text": "I stay away from them. I know what those teeth do to bone. I have the bone right here.",
    "voices": [
     "c_ansel"
    ]
   },
   "st_ansel_hello": {
    "group": "c_ansel",
-   "text": "Oh. Hello, boss. Ansel, fossil lab. Please do not lean on that bench. It is older than everything.",
+   "text": "Oh. Hello, boss. Ansel, fossil lab. Could you not lean on that bench? There is a jaw drying on it.",
    "voices": [
     "c_ansel"
    ]
   },
   "st_ansel_m1": {
    "group": "c_ansel",
-   "text": "Oh. Oh, my. Hold it steady. A tyrannosaur, but half again the size of any in my drawers. And look at the root, boss. This is no fossil. It was shed. Last season, perhaps. The wear says an old animal. Very old, and broken and regrown more times than I can count. Whatever lost this is still out there, with a new one coming in.",
+   "text": "Hold it still. Oh, my. Tyrannosaur, but half again the size of anything in my drawers. Look at the root, boss. It is not stone. This was shed, maybe last season. The edges are worn nearly flat, so the animal is old. And it is alive, growing the replacement right now. Where did you find it? No. Do not tell me.",
    "voices": [
     "c_ansel"
    ]
   },
   "st_ansel_told": {
    "group": "c_ansel",
-   "text": "I went back to see her, boss. The Deinonychus. She yawned again. Still all present and correct.",
+   "text": "I went back to see the Deinonychus, boss. She has chipped one on the upper left. I told the rangers. They looked at me oddly.",
    "voices": [
     "c_ansel"
    ]
   },
   "st_ansel_z": {
    "group": "c_ansel",
-   "text": "Once, boss, at night, when nobody was about. The Deinonychus yawned at me and I counted every tooth. All present and correct. I have never been so proud of something I did not make.",
+   "text": "Once, boss. At night, so nobody would see me. The Deinonychus yawned, and I counted her teeth through the fence. Sixty, none missing. I had only ever seen that jaw in pieces.",
    "voices": [
     "c_ansel"
    ]
@@ -6855,63 +6855,63 @@
   },
   "st_elijah_a": {
    "group": "c_elijah",
-   "text": "Nobody you hired. I worked this island before there was a gate on it. The first survey crew. Three of us came. I am the one who talks about it.",
+   "text": "Nobody you hired. I was on this island before it had a gate. The first survey, three of us with a tent and a theodolite. The other two will not talk about it. I will.",
    "voices": [
     "c_elijah"
    ]
   },
   "st_elijah_a1": {
    "group": "c_elijah",
-   "text": "Nothing happened to them. They went home and took up quiet trades. They do not answer letters about this place. Ask yourself why.",
+   "text": "Nothing happened to them. They went home. One sells insurance and one keeps bees. I wrote to both of them about this place, and neither wrote back.",
    "voices": [
     "c_elijah"
    ]
   },
   "st_elijah_again": {
    "group": "c_elijah",
-   "text": "Still building, owner? Yes. I can see the new posts from here.",
+   "text": "Still building, owner? I can see new posts from here.",
    "voices": [
     "c_elijah"
    ]
   },
   "st_elijah_b": {
    "group": "c_elijah",
-   "text": "I count the posts. Every time I come there are more of them, and further out. You count the guests going in. Somebody ought to count the other thing.",
+   "text": "I count your fence posts. There are more every time I come, and they are further north. You count the guests coming in. I count the posts going out.",
    "voices": [
     "c_elijah"
    ]
   },
   "st_elijah_b1": {
    "group": "c_elijah",
-   "text": "How far it is from your last fence to the high ground in the north. It was a long way once. It is shorter every month. You have not measured it. Something has.",
+   "text": "When your first fence went up, I could not see it from the high ground in the north. Now I can count the posts from up there. So can something else.",
    "voices": [
     "c_elijah"
    ]
   },
   "st_elijah_c": {
    "group": "c_elijah",
-   "text": "From the road. Fine animals. Every color but one. Have you noticed that? Not one of them is white.",
+   "text": "From the road. Fine animals. Brown ones, green ones, a striped one. Have you got a white one? No. I did not think so.",
    "voices": [
     "c_elijah"
    ]
   },
   "st_elijah_hello": {
    "group": "c_elijah",
-   "text": "You are the owner. I thought so. You have the look of a man who has signed something.",
+   "text": "You are the owner. I thought so. You have ink on your hand. You have been signing things.",
    "voices": [
     "c_elijah"
    ]
   },
   "st_elijah_told": {
    "group": "c_elijah",
-   "text": "I have said what I came to say. Count your posts, owner. Something else is counting them.",
+   "text": "I have told you what I came to tell you, owner. I am only counting now.",
    "voices": [
     "c_elijah"
    ]
   },
   "st_elijah_z": {
    "group": "c_elijah",
-   "text": "Stop while it will still let you. That is all. You will not. They never do. So when the nights begin, remember a ragged man told you at your own gate, and that his name was Elijah. Good morning to you.",
+   "text": "Stop building north. That is all. You will not. So when things start going missing at night, remember that a man at your gate told you first. My name is Elijah. Good morning.",
    "voices": [
     "c_elijah"
    ]
@@ -7485,77 +7485,77 @@
   },
   "st_horatio_a": {
    "group": "c_horatio",
-   "text": "I was here before the park. I kept the lighthouse on the north point for thirty-one years. When the light went automatic, I stayed. I had nowhere I liked better.",
+   "text": "Since before the park. I kept the light on the north point for thirty-one years. Then they put in an automatic lamp and gave me a pension. I had the cottage, so I stayed.",
    "voices": [
     "c_horatio"
    ]
   },
   "st_horatio_a1": {
    "group": "c_horatio",
-   "text": "Empty. Birds, and wind, and me. Then one spring the barges came, and men with fences. I thought, well, Horatio, the neighborhood is going downhill. I was wrong about that.",
+   "text": "Birds and wind. A supply boat every second Thursday. Then one spring the barges came in with fence posts, and I thought that was the end of my quiet. But I like having people to talk to. I had forgotten that.",
    "voices": [
     "c_horatio"
    ]
   },
   "st_horatio_again": {
    "group": "c_horatio",
-   "text": "Another cold drink for the boss. No, no. I told you last time. Put the money away.",
+   "text": "Another cold drink for the boss. No, no. Same as last time. Keep your money.",
    "voices": [
     "c_horatio"
    ]
   },
   "st_horatio_b": {
    "group": "c_horatio",
-   "text": "A lighthouse keeper watches for people in trouble, and sees that they get home. On a hot day that is a cold drink. It is the same job, with a smaller lamp.",
+   "text": "On the light I watched for boats in trouble. Here I watch for people gone red in the sun, and get a drink into them. And I get to sit down.",
    "voices": [
     "c_horatio"
    ]
   },
   "st_horatio_b1": {
    "group": "c_horatio",
-   "text": "Every Sunday, to wind the old clock. Ninety-two steps. My knees count them aloud.",
+   "text": "Every Sunday, to wind the clock. Ninety-two steps. I stop at forty, and again at seventy.",
    "voices": [
     "c_horatio"
    ]
   },
   "st_horatio_c": {
    "group": "c_horatio",
-   "text": "Good neighbors. Quiet, on the whole. And I was never once the biggest thing on this island anyway. The storms saw to that.",
+   "text": "They are quiet neighbors, mostly. The big ones wake me less than the gulls did.",
    "voices": [
     "c_horatio"
    ]
   },
   "st_horatio_g1": {
    "group": "c_horatio",
-   "text": "I heard, boss. The whole island heard. I went up the light and looked north until dark. Nothing white on the rocks, and nothing in the water. In the old log I wrote, not seen. I did not write gone.",
+   "text": "I heard it from here, boss. Everyone did. I went up the light and watched the north shore until dark. Nothing white on the rocks or in the water. I put, not seen, in the old log. That is all I know.",
    "voices": [
     "c_horatio"
    ]
   },
   "st_horatio_hello": {
    "group": "c_horatio",
-   "text": "A cold drink for the boss. There. Horatio. No, no, put your money away. I shall only lose it.",
+   "text": "A cold drink for the boss. There you are. Horatio. No, put your money away. I would only lose it.",
    "voices": [
     "c_horatio"
    ]
   },
   "st_horatio_m1": {
    "group": "c_horatio",
-   "text": "Let me see. Ah. No seal ever carried that, boss. I shall go up the light tonight and correct the log. Thirty years late, but a keeper corrects his log.",
+   "text": "Let me see it. Ah. No seal has a tooth like that, boss. I will go up the light tonight and put the log right. Thirty years late.",
    "voices": [
     "c_horatio"
    ]
   },
   "st_horatio_told": {
    "group": "c_horatio",
-   "text": "I went up the light on Sunday, boss, and looked along the north shore a good while. Nothing. I wound the clock and came down.",
+   "text": "I was up the light on Sunday, boss. I looked along the north shore for a while. Nothing there. I wound the clock and came down.",
    "voices": [
     "c_horatio"
    ]
   },
   "st_horatio_z": {
    "group": "c_horatio",
-   "text": "Years before any of you came, boss. A winter night, a full moon, and something walking along the north shore. Pale as the foam, and taller than my front door is wide. I wrote it in the log as, large seal. I have never believed my own handwriting.",
+   "text": "Once. Years before any of you came. It was winter with a full moon, and something was walking along the north shore. White, and taller than the boat shed. I wrote large seal in the log, because I had to write something. I knew it was no seal.",
    "voices": [
     "c_horatio"
    ]
@@ -9011,112 +9011,112 @@
   },
   "st_rupert_a": {
    "group": "c_rupert",
-   "text": "More than you would think. The park makes noises after dark that are in no brochure. I keep a log of them, with the times.",
+   "text": "Mostly the ice machine. But the park makes noises after dark, and I write them down with the time and the direction. It is a habit from the ships.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_a1": {
    "group": "c_rupert",
-   "text": "Three in the morning, last storm season. Something very large, far off to the north, answering the thunder. None of ours. I wrote it down and locked the front door.",
+   "text": "Last storm season, ten past three in the morning. Something a long way north called out after each roll of thunder. Four times. I know our animals' voices, and it was none of them. I logged it and went and locked the front door.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_again": {
    "group": "c_rupert",
-   "text": "Back on my watch, boss. I thought I knew the step. It is quiet tonight. I have written that down as well.",
+   "text": "Evening, boss. Quiet so far. One call from room twelve about the ice machine.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_b": {
    "group": "c_rupert",
-   "text": "I was a ship's radio operator for twenty years. You learn to like the hours when everyone else is asleep and the air is clear.",
+   "text": "I was a ship's radio operator for twenty years. The night watch was mine, because reception is better after dark. I never got back into the way of sleeping through it.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_b1": {
    "group": "c_rupert",
-   "text": "They replaced us all with satellites. A hotel desk is the nearest thing to a radio room. You sit, you listen, and now and then somebody needs you badly.",
+   "text": "Satellites. They paid us all off in one afternoon. This desk is not so different from a radio room. I sit by a telephone, and most nights nobody calls.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_c": {
    "group": "c_rupert",
-   "text": "The first night, hardly at all. They lie awake listening. By the third night they sleep like children. I find that rather wonderful.",
+   "text": "Not the first night. They hear the animals and ring down to ask if it is normal. I tell them yes. By the third night nobody rings.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_g1": {
    "group": "c_rupert",
-   "text": "Boss. Come to the window a moment. Listen. That is surf. I have not heard surf from a desk in eleven years. I am not a man for speeches. Thank you. That is the whole message.",
+   "text": "Boss, come over to the window. Hear that? That is surf. I have not heard it from where I work in eleven years. Thank you for moving us.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_g2": {
    "group": "c_rupert",
-   "text": "It is coming, boss. I can hear it without the set. Why are you standing at my desk? Go. Go!",
+   "text": "It is coming, boss. I do not need the set to hear it now. You should not be at my desk. Go!",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_g3": {
    "group": "c_rupert",
-   "text": "It is in the log, boss. Time, bearing, and then nothing. I have not written signal ceased. I have left the line open. I listen for him every night, and I could not tell you what I hope to hear.",
+   "text": "I logged it, boss. The time, and the bearing he left on. Nothing since. I have not written signal ceased. I listen at three every morning, the hour he used to call.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_g4": {
    "group": "c_rupert",
-   "text": "Nothing in the log but surf, boss. Last night it called once, a long way off, and nothing answered, because nothing needed to. I wrote, all well. I have waited three years to write that.",
+   "text": "He called once last night, boss, a long way north. He did not come any nearer. I wrote all well in the log. It is the first time in three years I have put that.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_g5": {
    "group": "c_rupert",
-   "text": "Good evening, boss. The tide is on the turn. I can tell you that without looking now. I am still grateful. I expect I always will be.",
+   "text": "Good evening, boss. The tide is on the turn. I can hear that from the desk now.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_hello": {
    "group": "c_rupert",
-   "text": "Good evening, boss. Or morning. Rupert, front desk. I work nights by nature, so it is all one to me.",
+   "text": "Good evening, boss. Rupert, night desk. Or is it morning? I came on at ten and have not looked outside since.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_m1": {
    "group": "c_rupert",
-   "text": "Then I did not dream it. Put it on the desk, boss. Good heavens. I have logged that voice nine times in three years, always far off, always in the small hours. Now it has a tooth. I shall keep the log more carefully.",
+   "text": "Put it on the desk, boss. Good heavens. I have logged one voice nine times in three years, always north of us, and always between two and four in the morning. I had begun to think it was wind in the radio mast. I will put the tooth in tonight's entry.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_m2": {
    "group": "c_rupert",
-   "text": "I put the log beside your building records, boss. Every night it came followed a day we built further out. It is not hunting. It is marking the edge. What you do about that is not a night clerk's business. Take it to Starbuck. He has thought about this longer than any of us.",
+   "text": "I put my log next to your building records, boss. Every night it came was after a day we built further north. Nothing was taken on the other nights. I am a night clerk, and I do not know what you do about that. Starbuck might. Take him the log.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_told": {
    "group": "c_rupert",
-   "text": "Still listening, boss. Shipping, weather, and the fishermen are arguing about nets again. Nothing wrong on the island tonight.",
+   "text": "Evening, boss. The fishing boats are arguing about nets again on channel six. Nothing from the island.",
    "voices": [
     "c_rupert"
    ]
   },
   "st_rupert_z": {
    "group": "c_rupert",
-   "text": "Every night, on the old set under this desk. Shipping, weather, fishermen arguing. If anything ever goes wrong on this island, boss, I mean to be the first to hear it and the last to sign off.",
+   "text": "Every night. The old set is under the desk here. Shipping forecasts, and the fishing boats talking to each other. If something goes wrong on this island, I expect to hear it on there before the telephone rings.",
    "voices": [
     "c_rupert"
    ]
@@ -9186,217 +9186,217 @@
   },
   "st_silas_a": {
    "group": "c_silas",
-   "text": "You do not watch the animals. You watch the birds. When the birds go quiet over an exhibit, something in there has made up its mind.",
+   "text": "I watch the birds more than the animals. If they go quiet over an exhibit, something in there is about to move. Then I go and look.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_a1": {
    "group": "c_silas",
-   "text": "Fifteen years as a game warden, tracking big cats. Same rules. The animal you can see is fine. Worry about the one you cannot.",
+   "text": "Fifteen years as a game warden, on big cats. You never see the cat. You see what the monkeys and the birds do.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_again": {
    "group": "c_silas",
-   "text": "Boss. Back again. Fences all answered, same as when you were last here.",
+   "text": "Boss. Fences are standing. Nothing since you were last in.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_b": {
    "group": "c_silas",
-   "text": "A Deinonychus tested a gate latch for a week. Same time each evening, a bit further each day. I changed the latch on the sixth day. She looked properly offended.",
+   "text": "A Deinonychus worked at a gate latch for a week. Same hour every evening, and she got it a little further each time. I changed the latch on the sixth day. She came at her usual hour, tried it, and stood there looking at me.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_b1": {
    "group": "c_silas",
-   "text": "I respect anything that does its homework. She still checks that latch, mind. And I still check it right after her.",
+   "text": "She is cleverer than some wardens I worked with. She still tries that latch every evening. I check it after she leaves.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_c": {
    "group": "c_silas",
-   "text": "Trees, hills and a lot of quiet. I have found tracks out there I could not put a name to. Too big, and too far apart. I do not write those in the log.",
+   "text": "Forest and hills. Nobody goes there. I have found tracks out there that I could not name. Too big, and the stride is too long for anything we keep. I left them out of my report.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_g1": {
    "group": "c_silas",
-   "text": "Boss. I keep the dart loaded still. I walked the north line this morning. The tracks go up into the hills and they do not come back. That is all a track can tell you.",
+   "text": "Boss. I walked the north line this morning. His tracks go up into the hills, and there is blood for the first mile. None come back down. I cannot tell you more than that from tracks.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_g2": {
    "group": "c_silas",
-   "text": "Boss. Before you ask me anything more, go and see Starbuck. Best ranger I ever worked with, and the one the others follow. He told me years ago there was something out there. I laughed at him. I should not have.",
+   "text": "Boss. Go and see Starbuck before you ask me anything else. He is the best ranger I have worked with, and the others do what he says. Years ago he told me something big lived up north. I laughed at him.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_hello": {
    "group": "c_silas",
-   "text": "Boss. Silas, duty ranger. All fences answered at the last check. I will know before you do if that changes.",
+   "text": "Boss. Silas, duty ranger. I drove the fences an hour ago. All standing.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_m1": {
    "group": "c_silas",
-   "text": "Then it is real, boss, and it is one animal. Same ground, same size. I have doubled the fence checks. Darts will not do it. If it comes in, you want the gun on the helicopter. I never thought I would say that about an animal.",
+   "text": "Then it is one animal, boss. Same ground as my tracks, and the size fits. I have doubled the fence checks. A dart will not stop that. If it comes into the park, you will want the gun on the helicopter.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_m2": {
    "group": "c_silas",
-   "text": "With the gun on the helicopter, boss, and nerve. An animal that size does not go down in a day. It will come, take its hurt and go, and come again angrier. I cannot tell you how many mornings that is. I will stand by if you say hunt. I would rather you built the fence.",
+   "text": "With the gun on the helicopter, maybe. An animal that size will not go down in a day. It will take what it can stand and leave, and come back the next morning. I cannot tell you how many mornings. I will do it if you say so, boss. I would rather build the fence.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_told": {
    "group": "c_silas",
-   "text": "The dart is still loaded, boss. I walked the north line at dawn. Nothing new. I do not find that comforting.",
+   "text": "I walked the north line at dawn, boss. No new tracks. The dart is still loaded.",
    "voices": [
     "c_silas"
    ]
   },
   "st_silas_z": {
    "group": "c_silas",
-   "text": "Three toes, boss, each print as long as my jeep is wide. And caught on a thorn bush beside them, a scrap of hide, white as chalk. None of our animals is white. I keep one dart loaded for it, and I do not believe one will do.",
+   "text": "Three toes. Each print as long as my jeep is wide. There was a scrap of hide on a thorn bush beside them, white, about the size of my hand. We have no white animal. I keep a dart loaded for it. It would take more than one.",
    "voices": [
     "c_silas"
    ]
   },
   "st_starbuck_a": {
    "group": "c_starbuck",
-   "text": "The whole island, a square at a time. I walk it and draw what is there. Water, cover, tracks. A ranger who does not know the ground is only a man with a jeep.",
+   "text": "They are the island, one square at a time. I walk each square and draw the water, the cover and any tracks. Then when a jeep goes out, I know what it is driving into.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_a1": {
    "group": "c_starbuck",
-   "text": "Nine years as first mate on a survey ship. We charted reefs nobody had a use for. I liked the work. You leave a place better known than you found it, and you take nothing.",
+   "text": "Nine years as first mate on a survey ship. We charted reefs that no ship will ever go near. I liked it. We took soundings all day and left with nothing but the numbers.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_again": {
    "group": "c_starbuck",
-   "text": "Boss. Mind the charts, same as before. The north sheet is still drying.",
+   "text": "Boss. Careful of the north sheet. The ink is wet.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_b": {
    "group": "c_starbuck",
-   "text": "Every day, and I mean to stay that way. I will have nobody in my jeep who is not afraid of a carnivore. A fearless man is a worse companion than a coward.",
+   "text": "Every day, and I want to be. I will not take anyone in my jeep who is not afraid of a carnivore. The ones who are not afraid get out of the jeep for a better look.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_b1": {
    "group": "c_starbuck",
-   "text": "Not the animals. An animal does what it is. I am afraid of the man who takes it personally. I have sailed under one. It did not end well for the ship.",
+   "text": "A man who takes an animal personally. I sailed under a captain like that. A shark took his nets twice, and he spent a whole season hunting it. He lost two boats, and nobody ever saw the shark again.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_c": {
    "group": "c_starbuck",
-   "text": "A wife and a boy on the mainland. I write every week. I tell the boy about the Stegosaurus and leave out the rest.",
+   "text": "A wife and a boy on the mainland. I write every week. The boy gets the Stegosaurus and what it ate that day. I leave the carnivores out.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_g1": {
    "group": "c_starbuck",
-   "text": "I am at my post, boss, and I will do my work. Do not ask me to be glad of it.",
+   "text": "I am flying, boss. You gave the order and I will carry it out. I still think it is wrong.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_g2": {
    "group": "c_starbuck",
-   "text": "The line is on the chart now, boss. I drew it in ink. North of it I have written one word. His. See that it stays true.",
+   "text": "The line is on the chart now, boss, in ink. North of it I wrote, his. Keep everything of ours south of it.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_g3": {
    "group": "c_starbuck",
-   "text": "I fly again at first light, boss. I have nothing to tell you yet. When I do, you will not need to ask.",
+   "text": "I go up again at first light, boss. Nothing yet. I will come and find you the minute there is.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_g4": {
    "group": "c_starbuck",
-   "text": "It is not done, boss. Do not let anyone tell you it is done. I have left the square blank. Whatever is in it now has earned that much.",
+   "text": "Nobody found a body, boss, so do not let them tell you he is dead. I am leaving the north square blank.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_hello": {
    "group": "c_starbuck",
-   "text": "Boss. Starbuck, duty ranger. Yes, that is my real name. Sit down, and mind the charts.",
+   "text": "Boss. Starbuck, duty ranger. Yes, it is my real name. Sit down, but not on the charts.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_m1": {
    "group": "c_starbuck",
-   "text": "Then you have been in the blank square, boss. Put it back where it lay, if you want my advice. Some things on an island are better left where they are.",
+   "text": "Then you have been in my blank square, boss. I would put that back where you found it. I mean it.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_m2": {
    "group": "c_starbuck",
-   "text": "No. I will say it plainly, boss. It is an animal. It broke your fences because it has no other way to tell you. To be angry at a dumb thing for that is madness. Build the fence. Leave it the feeder. I came here to keep animals and people apart, not to settle a score.",
+   "text": "No, boss. He is an animal. He pushed your fences down because the park walked onto his ground, and that is all he can do about it. Hunting him for that is a grudge. Build the fence and leave him the feeder. My job is keeping animals and people apart.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_m3": {
    "group": "c_starbuck",
-   "text": "There is one helicopter, boss. It hunts or it searches. It cannot do both. Turn back. Draw the line, and I will fly every square of that country for as long as there is fuel. Go on with this, and you have chosen for the boy as well.",
+   "text": "There is one helicopter, boss. If it is hunting, it is not searching. Turn back and build the line, and I will fly every square of that country until the fuel runs out. If you go on, nobody looks for him.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_m4": {
    "group": "c_starbuck",
-   "text": "The old hands call him Moby. A white tyrannosaur, boss, twice the size of anything you will ever hatch, and old. I told Silas once. He laughed. Every fence you push further out, he takes as an insult. Keep building and he will come.",
+   "text": "We called him Moby on the survey ship. A white tyrannosaur, twice the size of any you will hatch. I told Silas years back and he laughed, so I stopped telling people. He leaves us alone while we stay down this end. Each time the fences move north, he comes and looks. Keep building out and he will do more than look.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_m5": {
    "group": "c_starbuck",
-   "text": "Then you have two roads, boss. Peace. A fence clean across the island, a feeder beyond it, and nothing of yours past that line, ever. Or the chase. The gun on the helicopter, every morning he comes, until one of you is finished. I will fly either. I am asking you to choose the first.",
+   "text": "Then there are two things you can do, boss. Peace. A fence right across the island, a feeder on his side, and nothing of yours past it, ever. Or the chase. The gun on the helicopter, every morning he comes, until one of you is finished. I will fly either. I am asking you for the fence.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_told": {
    "group": "c_starbuck",
-   "text": "Boss. Nothing new on the charts. You know where the blank square is. I would leave it blank.",
+   "text": "Boss. Nothing new on the charts. The north square is still blank, and I am leaving it.",
    "voices": [
     "c_starbuck"
    ]
   },
   "st_starbuck_z": {
    "group": "c_starbuck",
-   "text": "One square in the north, boss. I was on the ridge at dawn, and it walked across the valley below me. White, and bigger than anything has a right to be. It saw me. It looked a good while, and then it went on about its business. So I went on about mine, and I left that square blank.",
+   "text": "One square in the north. I was on the ridge at dawn, and it crossed the valley below me. White, and far too big. It stopped and looked up at me for maybe a minute. Then it walked on. I went back down the way I had come, and I have not drawn that square.",
    "voices": [
     "c_starbuck"
    ]
