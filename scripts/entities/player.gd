@@ -170,7 +170,12 @@ func _ready() -> void:
 
 ## He carries the rifle: in a reserve, walking on foot (not swimming, not talking).
 func armed() -> bool:
-	return rifle != null and held == "rifle" and Game.reserve and rig != null and rig.walking() and busy == "" and not swimming and talk.is_empty()
+	return rifle != null and held == "rifle" and Game.reserve and rig != null and rig.walking() and (busy == "" or on_lookout()) and not swimming and talk.is_empty()
+
+
+## On the deck of his lookout in a reserve (not on its stairs): he may shoot from there.
+func on_lookout() -> bool:
+	return busy == "deck" and _way == null and deck != null and is_instance_valid(deck.building) and deck.building.type == Camp.TOWER
 
 
 ## Q: the rifle, the axe, building, and round again (a reserve on foot).
@@ -194,7 +199,7 @@ func set_held(what: String) -> void:
 
 ## The left mouse button on foot in a reserve, by what is in his hands.
 func use_held() -> void:
-	if busy != "" or swimming or not talk.is_empty():
+	if (busy != "" and not (held == "rifle" and on_lookout())) or swimming or not talk.is_empty():
 		return
 	match held:
 		"rifle":
@@ -242,6 +247,12 @@ func _show_ghost() -> void:
 			var p := Camp.fire_spot(self)
 			box.size = Vector3(1.2, 0.3, 1.2)
 			_ghost.global_transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 0.15, 0))
+		"tower":
+			var o := Camp.tower_origin(self)
+			var mid := map.cell_center(o + Vector2i(1, 1))
+			mid.y = Game.terrain.height_at(mid.x, mid.z) + 4.5
+			box.size = Vector3(Game.CELL * 3, 9.0, Game.CELL * 3)
+			_ghost.global_transform = Transform3D(Basis.IDENTITY, mid)
 		"hut":
 			var o := Camp.hut_origin(self)
 			var a := map.cell_center(o) - Vector3(Game.CELL, 0, Game.CELL) * 0.5

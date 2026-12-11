@@ -297,7 +297,7 @@ func _fill_pack(pl: Player) -> void:
 	b = _button(eat, "Eat raw", func() -> void: Camp.eat(pl, true), "Raw meat feeds less and costs a little health.")
 	b.disabled = int(p["raw"]) <= 0
 	_label(_pack_body, "Build (left mouse with building in hand)")
-	for what: String in ["fence", "fire", "hut"]:
+	for what: String in ["fence", "fire", "hut", "tower"]:
 		var row := HBoxContainer.new()
 		_pack_body.add_child(row)
 		var pick := what
@@ -308,7 +308,8 @@ func _fill_pack(pl: Player) -> void:
 					pl.pack_open = false,
 				["One section on the edge of the ground you stand on, on the side you face.",
 				"A fire in front of you. It burns two minutes a piece of wood, cooks meat, and keeps hunters off you.",
-				"A small hut in front of you. Sleep safe inside it and keep things in its store."][["fence", "fire", "hut"].find(what)])
+				"A small hut in front of you. Sleep safe inside it and keep things in its store.",
+				"A lookout tower in front of you, 9 m to the deck. Nothing can reach you up there, and you can shoot from the rail."][["fence", "fire", "hut", "tower"].find(what)])
 		bt.disabled = int(p["wood"]) < int(Camp.COST[what])
 	if hut != null:
 		_label(_pack_body, "Hut store: %d wood, %d raw, %d cooked" % [store["wood"], store["raw"], store["cooked"]])
@@ -439,10 +440,10 @@ func _update_walk() -> void:
 		_walk_prompt.text = "1 to %d: ask     E: goodbye     Hold Alt to click" % (pl.talk_choices().size() + 1)
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
 	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
-	if Game.reserve and pl.busy in ["", "camp"]:
+	if Game.reserve and (pl.busy in ["", "camp"] or pl.on_lookout()):
 		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%   |   %s   |   %s   |   Wood %d   Meat %d" % [
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100),
-			("Asleep in the hut" if pl.hut != null else "Asleep") if pl.busy == "camp" else ("Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance])),
+			("Asleep in the hut" if pl.hut != null else "Asleep") if pl.busy == "camp" else "On the lookout" if pl.on_lookout() else ("Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance])),
 			("Rifle: " + pl.rifle.status()) if pl.held == "rifle" and pl.rifle != null else Player.TOOL_NAMES[pl.held],
 			pl.pack["wood"], Camp.meat(pl.pack)]
 		if pl.rifle != null and pl.rifle.sighting:

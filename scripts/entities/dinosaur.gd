@@ -671,7 +671,7 @@ func _process(delta: float) -> void:
 		_decide()
 	if _answer_t >= 0.0:
 		_answer_t -= dt
-		if _answer_t < 0.0 and state in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE, State.WANDER, State.DOZE]:
+		if _answer_t < 0.0 and state in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE, State.WANDER, State.DOZE, State.WALLOW, State.BASK]:
 			_call_out_loud()
 	_act(dt)
 	var was := _heading
@@ -825,7 +825,7 @@ func _update_needs(dt: float) -> void:
 		if _mom != null and not _mom.dead and position.distance_squared_to(_mom.position) < Wildlife.FED_REACH * Wildlife.FED_REACH:
 			hunger = minf(hunger, maxf(_mom.hunger, 0.45))
 	if Game.reserve and hunger >= 1.0 and thirst < 1.0:
-		health -= dt / Wildlife.STARVE   # a wild animal lasts longer on an empty stomach
+		health -= dt / (Wildlife.STARVE_HUNTER if is_carnivore() and float(data["mass"]) >= Wildlife.BIG_HUNTER else Wildlife.STARVE)   # a wild animal lasts longer on an empty stomach
 	elif hunger >= 1.0 or thirst >= 1.0:
 		health -= dt / 90.0
 	elif sick:
@@ -1731,7 +1731,8 @@ const DEFEND_CHARGE := 14.0   # meters from which it goes at the hunter itself
 const DEFEND_TIME := 14.0
 const DEFEND_HIT := 0.6       # of its `defense` a second, on a hunter in reach
 const SHELTER := 30.0         # meters the young run to a grown one from
-const FRAGILE := 8.0          # a hunter with less health than this many seconds of a defender's blows breaks off at the first (2026-12-11)
+const OUTMATCHED := 90.0      # game-seconds an outmatched hunter leaves dinosaurs alone (2026-12-11)
+const FRAGILE := 16.0         # a hunter with less health than this many seconds of a defender's blows breaks off at the first (2026-12-11)
 const DRIVEN_OFF := 25.0       # it was 40
 const BREAK_FED := 0.6          # health a hunter at hunger 0.5 breaks off under
 const BREAK_STARVING := 0.3     # ... and one at hunger 0.95
@@ -1823,19 +1824,22 @@ func struck(amount: float, by: Dinosaur) -> void:
 	# A small hunter does not trade blows with an armed animal it cannot outlast
 	# (FRAGILE: a raptor gives way to the first blow of a Triceratops, an
 	# Allosaurus only to an Ankylosaurus): one horn or tail is its death.
-	if (state == State.HUNT and (health < break_at() or max_health() < by.power() * FRAGILE)) \
+	if state == State.HUNT and max_health() < by.power() * FRAGILE:
+		# Outmatched: it stays off armed herds longer than one merely beaten back.
+		break_off(by.position, OUTMATCHED)
+	elif (state == State.HUNT and health < break_at()) \
 			or _food_kind == "eggs" and state in [State.TO_FOOD, State.EAT]:
 		break_off(by.position)
 
 
 ## Gives up its hunt and gets clear of `from`.
-func break_off(from: Vector3) -> void:
+func break_off(from: Vector3, rest := DRIVEN_OFF) -> void:
 	stalking = false
 	_nest = {}
 	_target = null
 	_route.clear()
 	state = State.IDLE
-	_hunt_rest = maxf(_hunt_rest, DRIVEN_OFF)
+	_hunt_rest = maxf(_hunt_rest, rest)
 	_flee_from(from)
 
 

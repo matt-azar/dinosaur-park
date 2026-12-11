@@ -32,9 +32,11 @@ const CUT := 2                  # portions he cuts at a time
 const COOKED_MEAL := 0.45       # hunger a cooked portion takes off
 const RAW_MEAL := 0.25
 const RAW_HARM := 0.04          # health a raw portion costs
-const COST := {"fence": 2, "fire": 3, "hut": 30}
-const NAMES := {"fence": "Fence section", "fire": "Campfire", "hut": "Hut"}
+const COST := {"fence": 2, "fire": 3, "hut": 30, "tower": 40}
+const NAMES := {"fence": "Fence section", "fire": "Campfire", "hut": "Hut", "tower": "Lookout"}
 const HUT := "camp_hut"
+const TOWER := "camp_tower"     # the lookout (2026-12-11): a full load of wood, ten trees
+const TOWER_REACH := 7.0        # meters from its middle at which E climbs it
 const HUT_REACH := 5.0          # meters from a hut's middle at which its store is open
 const BUILD_AHEAD := 3.0        # meters in front of him a fire or a hut goes
 
@@ -194,6 +196,13 @@ static func hut_origin(pl: Player) -> Vector2i:
 	return Game.map.world_to_cell(ahead) - Vector2i(1, 1)
 
 
+## Where a lookout would go: 3 x 3 cells, its middle a little further out.
+static func tower_origin(pl: Player) -> Vector2i:
+	var f := pl.facing()
+	var ahead := pl.position + Vector3(sin(f), 0, cos(f)) * (BUILD_AHEAD + Game.CELL)
+	return Game.map.world_to_cell(ahead) - Vector2i(1, 1)
+
+
 static func fire_spot(pl: Player) -> Vector3:
 	var f := pl.facing()
 	var p := pl.position + Vector3(sin(f), 0, cos(f)) * 1.6
@@ -221,6 +230,10 @@ static func build_problem(pl: Player, what: String) -> String:
 			var why := BuildTool.site_problem(HUT, hut_origin(pl), _hut_rot(pl))
 			if why != "":
 				return "A hut needs clear, dry, fairly level ground in front of you."
+		"tower":
+			var why := BuildTool.site_problem(TOWER, tower_origin(pl), _hut_rot(pl))
+			if why != "":
+				return "A lookout needs clear, dry, fairly level ground in front of you."
 	return ""
 
 
@@ -250,7 +263,25 @@ static func build(pl: Player) -> bool:
 			stores[b.origin] = empty_pack()
 			Audio.ui("ui_build")
 			pl.say("You", "Your hut stands. E at it sleeps safe inside, and I stores what you carry.")
+		"tower":
+			var o := tower_origin(pl)
+			for c in BuildTool._rect_cells(o, Building.footprint(TOWER, _hut_rot(pl))):
+				Game.map.remove_tree(c as Vector2i)
+			BuildTool.spawn_building(TOWER, o, _hut_rot(pl))
+			Audio.ui("ui_build")
+			pl.say("You", "Your lookout stands. E at its foot climbs it.")
 	return true
+
+
+## His lookout within TOWER_REACH, or null.
+static func tower_near(p: Vector3) -> Building:
+	for b in Game.buildings:
+		if b.type != TOWER or not is_instance_valid(b):
+			continue
+		var mid := b.global_position
+		if Vector2(mid.x - p.x, mid.z - p.z).length() <= TOWER_REACH:
+			return b
+	return null
 
 
 ## The hut faces him: its front (+Z) toward where he stands.

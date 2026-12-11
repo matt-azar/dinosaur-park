@@ -420,6 +420,12 @@ const BUILDINGS := {
 		"name": "Hut", "kind": "hut", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(2, 2), "color": Color(0.5, 0.4, 0.3),
 		"desc": "Your own hut in the reserve, built from felled trees. Sleep safe inside it and keep food and wood in its store.",
 	},
+	# A lookout tower he builds in a reserve from felled trees (2026-12-11, ours;
+	# the Viewing Tower's model). Kind "lookout": Deck takes it for a tower.
+	"camp_tower": {
+		"name": "Lookout", "kind": "lookout", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(3, 3), "color": Color(0.5, 0.4, 0.3),
+		"desc": "A lookout tower you built from felled trees. Climb it to see far and shoot from the rail. Nothing can reach you up there.",
+	},
 	"staff_lodge": {
 		"name": "Employee Lodge", "kind": "lodge", "beds": 12,
 		"cost": 8000, "upkeep": 120, "size": Vector2i(5, 4), "color": Color(0.9, 0.85, 0.72),

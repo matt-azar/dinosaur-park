@@ -33,6 +33,12 @@ const SLEEP_NEEDS := 0.5        # hunger and thirst asleep, as a share of awake
 const CANTEEN := 4              # sips his canteen holds (2026-12-11, ours)
 const SIP := 0.3                # thirst a sip takes off: a full canteen is a day's water and a bit
 const HOUR := 30.0              # game-seconds in an hour of daylight (DAY_LENGTH over 16)
+# Foraging (2026-12-11, ours): fruit, nuts and shoots off an ordinary tree,
+# drawn from the same leaves the browsing dinosaurs eat (`Wildlife.browse`).
+const FORAGE_TAKE := 0.2         # a tree's worth of leaves one handful takes (five to strip it)
+const FORAGE_MEAL := 0.07        # hunger a handful takes off in the wet season
+const FORAGE_DRY := 0.5          # share of that in the dry season
+const FORAGE_LEAST := 0.25       # leaves a tree must have left to be worth it
 
 
 static func active(pl: Player) -> bool:
@@ -85,6 +91,12 @@ static func target(pl: Player) -> Dictionary:
 		return {"obj": null, "prompt": "E: drink", "survival": "drink"}
 	if water == 2 and pl.thirst > 0.25:
 		return {"obj": null, "prompt": "Seawater. Find a lake or a pond to drink from.", "survival": "sea"}
+	var tree := forage_tree(pl)
+	if tree != ParkMap.NO_CELL and pl.hunger > 0.05:
+		return {"obj": null, "cell": tree, "prompt": "E: forage this tree" if Game.wildlife.wet_season() else "E: forage this tree (little in the dry season)", "survival": "forage"}
+	var tower := Camp.tower_near(pl.position)
+	if tower != null and pl.busy == "":
+		return {"obj": tower, "prompt": "E: climb the lookout", "survival": "tower"}
 	var hut := Camp.hut_near(pl.position)
 	if hut != null:
 		return {"obj": hut, "prompt": "E: sleep in the hut     I: its store" if pl.energy <= SLEEPY else "I: the hut's store", "survival": "hut"}
@@ -102,16 +114,49 @@ static func use(pl: Player, t: Dictionary) -> void:
 			var f: Campfire = Game.live(t.get("obj"))
 			if f != null:
 				Camp.at_fire(pl, f)
+		"tower":
+			var b: Building = Game.live(t.get("obj"))
+			if b != null:
+				pl.walk_deck(b, "You climb the lookout. Nothing can reach you up here.")
 		"hut":
 			if pl.energy <= SLEEPY:
 				pl.sleep_in_hut(Game.live(t.get("obj")))
 			else:
 				pl.pack_open = true
+		"forage":
+			forage(pl, t.get("cell", ParkMap.NO_CELL))
 		"drink":
 			pl.thirst = 0.0
 			var had := int(pl.pack.get("water", 0))
 			pl.pack["water"] = CANTEEN
 			pl.say("You", "You drink your fill%s." % (" and fill your canteen" if had < CANTEEN else ""))
+
+
+## The ordinary tree within reach in front of him with leaves left, or NO_CELL.
+## Giant trees are out of reach.
+static func forage_tree(pl: Player) -> Vector2i:
+	if Game.wildlife == null or pl.held == "axe":
+		return ParkMap.NO_CELL
+	var t := Camp.chop_target(pl)
+	if not t.has("tree"):
+		return ParkMap.NO_CELL
+	var c: Vector2i = t["tree"]
+	if Game.map.is_giant(c) or Game.wildlife.browse(c) < FORAGE_LEAST:
+		return ParkMap.NO_CELL
+	return c
+
+
+## A handful off the tree at `c`: less in the dry season. Takes from the
+## leaves the browsers live on too.
+static func forage(pl: Player, c: Vector2i) -> void:
+	if c == ParkMap.NO_CELL or Game.wildlife == null:
+		return
+	var got := Game.wildlife.take_browse(c, FORAGE_TAKE)
+	if got <= 0.0:
+		return
+	var meal := FORAGE_MEAL * (got / FORAGE_TAKE) * (1.0 if Game.wildlife.wet_season() else FORAGE_DRY)
+	pl.hunger = maxf(0.0, pl.hunger - meal)
+	pl.say("You", "Fruit and nuts. It takes the edge off." if Game.wildlife.wet_season() else "A few dry nuts. Not much.")
 
 
 ## The nearest carcass with meat on it within REACH: a goat, a pig or a dinosaur.

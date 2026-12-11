@@ -46,6 +46,7 @@ const ECO := {
 }
 ## Under this many of a species, hunters look elsewhere first.
 const RARE := 16.0
+const RESPITE := 10            # under this many of a species, only a starving hunter takes one
 var _pop: Dictionary = {}
 var _pop_day := -1
 const CEILING := 1500         # living dinosaurs, eggs, goats and pigs together (Matt, 2026-12-11: it was 240 dinosaurs and eggs, livestock apart)
@@ -63,11 +64,24 @@ const CHASE := 32.0           # game-seconds a hunt lasts before the hunter give
 const HUNT_REST := 45.0       # and how long it rests before the next
 const JOIN_REACH := 60.0      # meters within which an animal joins a herd, or herds merge
 const MATE_REACH := 45.0
+# Hunters of a pair or pack range over a territory apart and meet now and then,
+# so a mate anywhere within this counts for them (2026-12-11: with 45 m the
+# big hunters' pairs were hardly ever close enough and never bred).
+const MATE_REACH_HUNTER := 160.0
 const CHALLENGE := 45.0       # meters at which rival males notice each other
 const FIGHT_TIME := 30.0      # game-seconds a fight lasts at most
 const FIGHT_HIT := 0.12       # share of its attack a fighter lands on a rival
 const BEATEN_DAYS := 2.0      # a beaten male neither challenges nor sires for this long
 const STARVE := 300.0         # game-seconds from an empty stomach to death
+# A hunter goes days between kills, and a big one lives on its fat a good while
+# (2026-12-11: founder tyrannosaurs starved on day 2 before they had learned the
+# ground; ours).
+const STARVE_HUNTER := 720.0
+const BIG_HUNTER := 1000.0     # kg: hunters at least this heavy last STARVE_HUNTER, the raptor STARVE
+# A hunter's female breeds only this fed, so when kills come seldom the hunters
+# stop breeding before they eat their prey out (2026-12-11, it was 0.85: that
+# was needed while the big hunters' pairs could not breed at all).
+const HUNTER_BREED := 0.65
 const ALERT := 28.0           # meters at which prey sees a hunter coming (the watchful: 10 more)
 const FED_REACH := 50.0       # meters within which a hunter's young share what their mother eats
 const THIRST := 0.4           # thirst grows this much slower: one long drink a day
@@ -167,6 +181,9 @@ func release(sp: String, c: Vector2i, male_value := -1) -> Dinosaur:
 		d.male = m < f if m != f else rng.randf() < 0.5
 	d.age = rng.randf_range(grow_days(sp), maxf(grow_days(sp) + 1.0, life_days(d) * 0.25))
 	d.breed_t = rng.randf_range(0.0, float(ECO[sp]["breed"]) * 0.7)
+	# Let out fed (2026-12-11): a hunter has a new island to learn, and a
+	# founder tyrannosaur set down half hungry starved before its first kill.
+	d.hunger = rng.randf_range(0.0, 0.1)
 	return d
 
 
@@ -418,8 +435,12 @@ func _tidy(id: int) -> void:
 		var over_m := int(b["males"]) > int(e["males"])
 		if int(b["adults"]) > int(e["herd"]) or over_m:
 			var out: Dinosaur = null
+			# Too many: the youngest grown leaves, never the group's only male
+			# (2026-12-11: groups of three Allosaurus sent their male off when a
+			# female grew up, and lived on as females alone).
+			var keep_males := not over_m and int(b["females"]) > 0
 			for m: Dinosaur in members:
-				if m.growth < 1.0 or (over_m and not m.male):
+				if m.growth < 1.0 or (over_m and not m.male) or (keep_males and m.male):
 					continue
 				if out == null or m.age < out.age:
 					out = m
@@ -438,11 +459,14 @@ func _tidy(id: int) -> void:
 		var o: Dictionary = bands[other]
 		if o["species"] != sp or (o["center"] as Vector3).distance_to(b["center"]) > JOIN_REACH:
 			continue
-		if int(o["adults"]) + int(b["adults"]) > int(e["herd"]) or int(o["males"]) + int(b["males"]) > int(e["males"]):
+		# A lone male hunter joins a group with no male even when it is full:
+		# its youngest female then leaves for ground of her own.
+		var mates := territorial(sp) and int(b["adults"]) == int(b["males"]) and int(o["males"]) == 0 and int(o["females"]) > 0
+		if (int(o["adults"]) + int(b["adults"]) > int(e["herd"]) and not mates) or int(o["males"]) + int(b["males"]) > int(e["males"]):
 			continue
 		var barred := false
 		for m: Dinosaur in members:
-			if m.exile == other:
+			if m.exile == other and not mates:
 				barred = true
 		if barred or Game.map.region_of(o["anchor"]) != Game.map.region_of(b["anchor"]):
 			continue
@@ -562,7 +586,7 @@ func roam_goal(d: Dinosaur) -> Vector2i:
 			var best_d := 240.0 * 240.0
 			for id: int in bands:
 				var o: Dictionary = bands[id]
-				if o["species"] != d.species or int(o["females"]) == 0:
+				if o["species"] != d.species or int(o["females"]) == 0 or int(o["males"]) >= int(ECO[d.species]["males"]):
 					continue
 				var dist := d.position.distance_squared_to(o["center"])
 				if dist < best_d:
@@ -742,6 +766,10 @@ func prey_for(h: Dinosaur) -> Object:
 		var dist := h.position.distance_to(d.position)
 		if dist >= SENSE or not _takes(h, d, might) or Game.map.region_of(d.cell()) != r:
 			continue
+		# A species down to its last few is left alone but by the starving
+		# (2026-12-11: hunters ate the Edmontosaurus out in a week on one island).
+		if int(_pop.get(d.species, 0)) < RESPITE and h.hunger < STARVING:
+			continue
 		var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
 		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defense / 25.0)
 		# Hunters go for what there is most of, so a species grown scarce gets a rest.
@@ -878,10 +906,28 @@ func _sire(f: Dinosaur) -> Dinosaur:
 		return null
 	# The male with the most bouts and fights won (DinoRoutine sparring).
 	var best: Dinosaur = null
+	var reach := MATE_REACH_HUNTER if f.is_carnivore() else MATE_REACH
 	for m: Dinosaur in b["members"]:
 		if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0 \
-				and m.position.distance_squared_to(f.position) < MATE_REACH * MATE_REACH \
+				and m.position.distance_squared_to(f.position) < reach * reach \
 				and (best == null or m.wins > best.wins):
+			best = m
+	return best
+
+
+## In a pack only the oldest grown female still of breeding age lays, as with
+## wolves (2026-12-11: every raptor laying 3-5 eggs every four days took the
+## pack from 5 to 60 in a fortnight). Null for herbivores, pairs and the small
+## groups of three (Allosaurus, Deinosuchus): only groups of PACK_LEADS or more.
+const PACK_LEADS := 4
+func leading_female(f: Dinosaur) -> Dinosaur:
+	if not f.is_carnivore() or int(ECO[f.species]["herd"]) < PACK_LEADS:
+		return null
+	var best: Dinosaur = null
+	for m: Dinosaur in band_of(f).get("members", []):
+		if m.male or m.dead or m.growth < 1.0 or m.age > life_days(m) * 0.9:
+			continue
+		if best == null or m.age > best.age:
 			best = m
 	return best
 
@@ -893,11 +939,17 @@ func breeding_block(f: Dinosaur) -> String:
 	if f.age > life_days(f) * 0.9:
 		return "Too old to breed"
 	# A hunter is hungry most of the time between kills: only a starving one waits.
-	if f.hunger > (0.85 if f.is_carnivore() else 0.6) or f.thirst > 0.7:
+	if f.hunger > (HUNTER_BREED if f.is_carnivore() else 0.6) or f.thirst > 0.7:
 		return "Too hungry or thirsty to breed"
 	if f.health < 0.5:
 		return "Too hurt to breed"
+	var lead := leading_female(f)
+	if lead != null and lead != f:
+		return "Only the leading female of her %s lays" % group_word(f.species)
 	if _sire(f) == null:
+		for m: Dinosaur in band_of(f).get("members", []):
+			if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0:
+				return "Her mate is too far away"
 		return "No grown male in her %s" % group_word(f.species)
 	if full():
 		return "The island is full"

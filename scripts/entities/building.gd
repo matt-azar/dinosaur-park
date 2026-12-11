@@ -916,8 +916,8 @@ func _make_mesh() -> ArrayMesh:
 			mb.add_art(type, Transform3D.IDENTITY)
 		"viewing_dome":
 			return RideModels.dome()
-		"viewing_platform", "viewing_tower":
-			return RideModels.deck(type == "viewing_tower")
+		"viewing_platform", "viewing_tower", "camp_tower":
+			return RideModels.deck(type != "viewing_platform")
 		"restroom":
 			mb.add_art(type, Transform3D.IDENTITY)
 			_sign(mb, _at(Vector3(0, 2.07, 1.60)), 0.54, 0.38, WOOD_DARK, Tex.SIGN_WC)

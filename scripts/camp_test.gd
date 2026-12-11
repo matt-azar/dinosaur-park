@@ -109,6 +109,18 @@ func _setup(rig: CameraRig) -> void:
 	# Building: a fence section on the edge he faces, then down again with the axe.
 	_pl.cycle_tool()
 	_check(_pl.held == "build", "Q: building")
+	# Foraging (2026-12-11): E at the tree takes a handful off his hunger and
+	# off the tree's leaves, and a stripped tree gives no more.
+	_pl.hunger = 0.6
+	var ft := _pl.target()
+	_check(String(ft.get("survival", "")) == "forage", "E at a tree forages: " + String(ft.get("prompt", "")))
+	var leaves := Game.wildlife.browse(_at(1))
+	_pl.interact()
+	_check(_pl.hunger < 0.6 and Game.wildlife.browse(_at(1)) < leaves, "a handful eaten (hunger %.2f)" % _pl.hunger)
+	for k in 6:
+		Survival.forage(_pl, _at(1))
+	_check(Survival.forage_tree(_pl) == ParkMap.NO_CELL, "a stripped tree is passed over")
+	_pl.hunger = 0.0
 	map.remove_tree(_at(1))
 	_pl.chopping.clear()
 	_pl.pack["wood"] = 10
@@ -226,6 +238,34 @@ func _hut() -> void:
 	_pl.cancel_busy()
 	_check(_pl.busy == "" and _pl.hut == null, "and up again")
 	_check(map.building_at(hut.origin) == hut, "the hut is on the map")
+	# A lookout (2026-12-11): built from a full load of wood, climbed, shot from.
+	_pl.set_held("build")
+	_pl.build_pick = "tower"
+	_pl.pack["wood"] = Camp.WOOD_MOST
+	var spot := ParkMap.NO_CELL
+	for dx in range(24, 60, 2):
+		_stand(_at(dx))
+		if Camp.build_problem(_pl, "tower") == "":
+			spot = _at(dx)
+			break
+	_check(spot != ParkMap.NO_CELL, "room for a lookout along the row")
+	if spot == ParkMap.NO_CELL:
+		return
+	_check(Camp.build(_pl), "the lookout goes up")
+	var tower := Camp.tower_near(_pl.position)
+	_check(tower != null and int(_pl.pack["wood"]) == Camp.WOOD_MOST - int(Camp.COST["tower"]), "a lookout stands and took its wood")
+	if tower == null:
+		return
+	_pl.set_held("rifle")
+	var tt := _pl.target()
+	_check(String(tt.get("survival", "")) == "tower", "E at its foot: " + String(tt.get("prompt", "")))
+	_pl.interact()
+	_check(_pl.busy == "deck", "he climbs it")
+	_pl._on_floor()
+	_check(_pl.on_lookout() and _pl.armed() and not _pl.exposed(), "on the deck: armed and out of reach")
+	_check(_pl.position.y > Game.terrain.height_at(_pl.position.x, _pl.position.z) + 7.0, "up high (%.1f m)" % (_pl.position.y - Game.terrain.height_at(_pl.position.x, _pl.position.z)))
+	_pl.leave_deck()
+	_check(_pl.busy == "", "and down again")
 
 
 func _finish() -> void:

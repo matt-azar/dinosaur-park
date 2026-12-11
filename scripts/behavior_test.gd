@@ -477,7 +477,7 @@ func _chorus() -> void:
 			break
 	_check(a._chorus_day == Game.day and b._answer_t >= 0.0, "a hunter calls at dusk and another hears it")
 	_run(6.0)
-	_check(b._chorus_day == Game.day, "and answers")
+	_check(b._chorus_day == Game.day, "and answers (%s, hunger %.2f)" % [b.state_name(), b.hunger])
 	Game.day_time = 0.15
 	_clear()
 

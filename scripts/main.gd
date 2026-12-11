@@ -1091,7 +1091,7 @@ func _show_interior(what: String) -> void:
 ## and goes out again by the door to where he came in.
 func _interior_test() -> void:
 	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "viewing_platform", "viewing_tower", "viewing_dome",
-			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_hut",
+			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_hut", "camp_tower",
 			"tour_station", "helipad", "balloon_field"]
 	var pl := Game.player
 	var bad: PackedStringArray = []
@@ -2174,6 +2174,17 @@ func _ready() -> void:
 		_rifle_look.call_deferred(String(_args["rifle"]))
 	if Game.reserve and _args.has("camp"):
 		_camp_look.call_deferred(String(_args["camp"]))
+	if _args.has("watch"):
+		# Prints every animal of one species twice a game-minute: to see why one dies.
+		var sp := String(_args["watch"])
+		var tm := Timer.new()
+		tm.wait_time = 30.0 / maxf(1.0, Game.speed)
+		tm.autostart = true
+		add_child(tm)
+		tm.timeout.connect(func() -> void:
+			for d in Game.dinosaurs:
+				if d.species == sp and not d.dead:
+					print("WATCH d%d %.2f #%d %s hunger=%.2f thirst=%.2f health=%.2f state=%s" % [Game.day, Game.day_time, d.number, "m" if d.male else "f", d.hunger, d.thirst, d.health, Dinosaur.State.keys()[d.state]]))
 	if _args.has("reserverun"):
 		# --reserve --stock --reserverun=DAYS: a line a day of who lives, to tune the ecology.
 		var last_day := int(_args["reserverun"])
@@ -2191,7 +2202,7 @@ func _ready() -> void:
 			var kills: Array[String] = []
 			for key: String in row:
 				if key.begins_with("kill_") or key.begins_with("lost_"):
-					kills.append("%s=%d" % [key.substr(0, 9), int(row[key])])
+					kills.append("%s=%d" % [key.substr(0, 9) if not key.ends_with("deinosuchus") else key.substr(0, 5) + "croc", int(row[key])])
 			kills.sort()
 			print("KILLS day=%d %s" % [day - 1, " ".join(kills)])
 			# What keeps each carnivore species' grown females from laying.
@@ -2207,6 +2218,21 @@ func _ready() -> void:
 				bl.append("%s=%d" % [k, int(blocks[k])])
 			bl.sort()
 			print("BLOCKS day=%d %s" % [day - 1, " ".join(bl)])
+			# Where each big hunter's mate is: band, its size, the nearest grown
+			# one of the other sex of its species and whether that is a band mate.
+			var pairs: Array[String] = []
+			for d in Game.dinosaurs:
+				if d.dead or d.male or d.growth < 1.0 or not d.species in ["tyrannosaurus", "spinosaurus", "allosaurus", "deinosuchus"]:
+					continue
+				var near_m: Dinosaur = null
+				for m in Game.dinosaurs:
+					if m.dead or not m.male or m.growth < 1.0 or m.species != d.species:
+						continue
+					if near_m == null or m.position.distance_to(d.position) < near_m.position.distance_to(d.position):
+						near_m = m
+				pairs.append("%s#%d:b%d/%d:m%s" % [d.species.substr(0, 4), d.number, d.band, Game.wildlife.herd_size(d),
+					"-" if near_m == null else "%dm%s%s" % [roundi(near_m.position.distance_to(d.position)), "=" if near_m.band == d.band else "x", "B" if near_m.beaten > 0.0 else ""]])
+			print("PAIRS day=%d %s" % [day - 1, " ".join(pairs)])
 			print("RESERVE day=%d herb=%d carn=%d stock=%d born=%d died=%d (%s) eggs=%d herds=%d | %s | %ds" % [day - 1, int(row.get("herbivores", 0)), int(row.get("carnivores", 0)), int(row.get("livestock", 0)),
 				int(row.get("born", 0)), int(row.get("died", 0)), " ".join(causes), Game.wildlife.eggs(), Game.wildlife.bands.size(), " ".join(parts), (Time.get_ticks_msec() - t0) / 1000])
 			if day > last_day:
@@ -2498,6 +2524,16 @@ func _process(delta: float) -> void:
 			var at := map.cell_center(map.cell_of(int(ids[randi() % ids.size()])))
 			for v in party.members:
 				v.position = at + (v.position - party.leader.position)
+	if _args.has("framecost"):
+		# Frame time of the game logic after N frames (headless: no drawing),
+		# with the counts behind it. Reset at frame 300, once things settle.
+		if _frame == 300:
+			_frame_ms_avg = 0.0
+			_frame_ms_max = 0.0
+		if _frame == int(_args["framecost"]):
+			print("FRAMECOST frames=%d avg=%.2f ms max=%.1f ms dinosaurs=%d livestock=%d" % [_frame, _frame_ms_avg, _frame_ms_max,
+				Game.dinosaurs.filter(func(d: Dinosaur) -> bool: return not d.dead).size(), Game.livestock.count()])
+			get_tree().quit()
 	if _args.has("fee") and _frame == 5:
 		Game.entrance_fee = int(_args["fee"])
 	if _args.has("load") and not _loaded and _frame == 2:
@@ -4140,7 +4176,7 @@ func _report_day(day: int) -> void:
 ## the landing: a hut, a fire with meat to cook, a few fence sections, the axe
 ## in his hands (with `pack` the inventory open). Add --night for the dark.
 func _camp_look(arg: String) -> void:
-	var how := arg if arg in ["first", "pack", "axe"] else "third"
+	var how := arg if arg in ["first", "pack", "axe", "lookout"] else "third"
 	var pl := Game.player
 	var spot := ParkMap.NO_CELL
 	for r in range(0, 60):
@@ -4199,6 +4235,25 @@ func _camp_look(arg: String) -> void:
 		rig.yaw = pl.heading - PI - 1.9
 		rig._want_yaw = rig.yaw
 		rig._walk_pitch = 0.35
+	if how == "lookout":
+		# A lookout beside the camp, the owner up on it, sighting along the island.
+		pl.set_held("build")
+		pl.build_pick = "tower"
+		pl.pack["wood"] = Camp.WOOD_MOST
+		for dz in range(6, 30, 2):
+			pl.position = map.cell_center(spot + Vector2i(2, dz))
+			pl.heading = 0.0
+			if Camp.build_problem(pl, "tower") == "" and Camp.build(pl):
+				break
+		var tower := Camp.tower_near(pl.position)
+		if tower != null:
+			pl.set_held("rifle")
+			pl.walk_deck(tower)
+			pl._on_floor()
+			rig._walk_dist = 7.0
+			rig._walk_pitch = 0.3
+			rig.yaw = pl.heading - PI + 0.6
+			rig._want_yaw = rig.yaw
 	print("CAMP at cell %s" % str(spot))
 
 
