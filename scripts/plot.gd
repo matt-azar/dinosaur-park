@@ -222,7 +222,7 @@ func _heard(id: String, node: String) -> void:
 				stage = 3
 				_done("counsel")
 				_open("choice")
-				write("The choice", "Starbuck heard me out and gave me two roads. Peace: a fence from shore to shore, a feeder beyond it as an offering, and nothing of mine past that line, ever. Or The Chase: three days with the gun on the helicopter. Moby was here first, and he is old, and he would rather be left alone. Starbuck will fly either road. He asked me to choose the first.")
+				write("The choice", "Starbuck heard me out and gave me two roads. Peace: a fence from shore to shore, a feeder beyond it as an offering, and nothing of mine past that line, ever. Or The Chase: the gun on the helicopter, every morning he comes, until it is settled. Moby was here first, and he is old, and he would rather be left alone. Starbuck will fly either road. He asked me to choose the first.")
 	if key in WITNESSES and quests.get("seen", "") == "open":
 		_check_seen()
 
@@ -724,7 +724,7 @@ func decide(peace: bool) -> void:
 		stage = 4
 		_open("chase")
 		return
-	write("The hunt", "I have decided to hunt him. Silas says it will take three days, and Starbuck says I should not do it at all. Rupert said nothing and opened the log at a clean page. We start at first light.")
+	write("The hunt", "I have decided to hunt him. Silas says it will not be over in a day, and Starbuck says I should not do it at all. Rupert said nothing and opened the log at a clean page. We start at first light.")
 	_start_chase()
 
 
@@ -951,7 +951,7 @@ func _chase_morning() -> void:
 		2:
 			write(chase_title(), "He came back by the same road, with yesterday's wounds on him, faster than before. Silas says an animal that comes back to the thing that hurt it has made up its mind. So have I.")
 		_:
-			write(chase_title(), "The third morning. He did not come for the animals or the fences. He came straight for the headquarters, as if he knew where the trouble started. Today it ends, one way or the other.")
+			write(chase_title(), "The third morning. He did not come for the animals or the fences. He came straight for the headquarters, as if he knew where the trouble started.")
 	Game.post("%s. Moby is coming. Take the helicopter up (G arms the gun)." % chase_title(), "alert")
 
 

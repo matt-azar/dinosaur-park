@@ -1245,7 +1245,7 @@ func _fill_story(body: VBoxContainer, story: Array) -> void:
 				_fill_window()).tooltip_text = "Fence the island in two at the edge of the park and leave a Livestock Feeder on the wild side. Then build nothing beyond the line." + (" The helicopter searches for the boy." if lost else "")
 		var sure := _hunt_armed > Time.get_ticks_msec()
 		var hunt := "Go on with The Chase" if lost or plot.flags.has("rachel") else "Hunt Moby"
-		var tip := "The Chase lasts three days. He comes each morning, and only the helicopter's gun hurts him. This cannot be taken back."
+		var tip := "He comes each morning until it is settled, and only the helicopter's gun hurts him. This cannot be taken back."
 		if lost or plot.flags.has("rachel"):
 			tip = "The helicopter hunts, and the search for Rachel's son is called off. This cannot be taken back."
 		_button(row, "Click again to be sure" if sure else hunt, func() -> void:
