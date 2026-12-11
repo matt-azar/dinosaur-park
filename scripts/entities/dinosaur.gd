@@ -71,7 +71,8 @@ var _heading := 0.0
 var _speed := 0.0
 var _dead_time := 0.0
 var lonely := false                # a reserve's carcass with nothing alive near it (`Livestock` says)
-var vulture_t := 0.0               # game-seconds the vultures have had it to themselves (drawing only)
+var vulture_t := 0.0               # game-seconds the vultures have had it to themselves
+const VULTURE_STRIP := 90.0        # game-seconds in which vultures strip a whole carcass of any size
 var _look := Vector3.INF           # world point the head turns to
 ## Which way to give ground to animals it is about to walk into (see _look_out).
 var _shy := Vector2.ZERO
@@ -521,6 +522,9 @@ func _process(delta: float) -> void:
 	if dead:
 		_dead_time += dt
 		vulture_t = vulture_t + dt if lonely else 0.0
+		if vulture_t > vulture_wait():
+			# Matt, 2026-12-11: they eat it, so a kill left lying is soon no meal for anyone.
+			carcass -= max_health() / 100.0 / VULTURE_STRIP * dt
 		if adt > 0.0:
 			model.animate(adt, 0.0, false, 0.0, false)
 		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * 0.75:
@@ -1831,13 +1835,11 @@ func _interest() -> Node3D:
 
 
 ## How fast it gathers speed, metres a second each second: a raptor is at a
-## walk in half a second, a Brachiosaurus takes about two. Running for its
-## life or its meal every animal bursts off as it always did (hunts, above
-## all the reserve's, are balanced on that: with weight in the chase a
-## Tyrannosaurus never caught anything in --reservetest).
+## walk in half a second, a Brachiosaurus takes about two. The same holds
+## when it runs for its life or its meal (Matt, 2026-12-11: hunters were
+## overpowered. Until then every runner had `QUICK_MOST`, so a big hunter was
+## at full speed at once and prey had no start on it).
 func quickness() -> float:
-	if state == State.HUNT or state == State.FLEE or state == State.FIGHT:
-		return QUICK_MOST
 	return clampf(6.5 / (0.5 + girth()), QUICK_LEAST, QUICK_MOST)
 
 

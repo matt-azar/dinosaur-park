@@ -180,7 +180,7 @@ func _process(delta: float) -> void:
 		5:
 			if is_instance_valid(_rex) and _rex.state == Dinosaur.State.HUNT:
 				_hunted = true
-			if w.count("edmontosaurus") < _before or _t > 150.0:
+			if w.count("edmontosaurus") < _before or _t > 600.0:
 				_check(_hunted, "a hungry carnivore hunts")
 				_check(w.count("edmontosaurus") < _before, "and kills")
 				_check(int(w.died_today.get("killed", 0)) >= 1, "the kill is counted")
