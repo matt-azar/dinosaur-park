@@ -53,24 +53,24 @@ extends Node3D
 
 const SEA_NEAR := 10            # cells from Rupert's hotel to the sea
 const ROOM_BONUS := 0.1         # more room income at his hotel once he is by the sea
-const TOOTH_REACH := 3.2        # metres from which the owner picks the tooth up
+const TOOTH_REACH := 3.2        # meters from which the owner picks the tooth up
 const INCIDENTS_TO_LOG := 3
-const CHANCE_FIRST := 0.14      # an incident a night at first: about one night in seven
+const CHANCE_FIRST := 0.33      # an incident a night at first: about one night in three
 const CHANCE_STEP := 0.11       # more with every incident
 const CHANCE_MOST := 0.8
 const QUIET := 0.5              # of that chance after a day on which nothing new was built
 const WILD_SHARE := 0.25        # of the island's land the wild side of the line must be
 const STRANGER := "elijah"      # the ragged man at the gate (assets/staff/story.json)
 const STRANGER_DAY := 2         # the first day he stands there
-const STRANGER_REACH := 2.6     # metres from which the owner speaks to him
-const SHUT_TEXT := "The park stays closed while Rachel's son is missing. It opens again when the fence and the peace offering stand, or when The Chase is over."
+const STRANGER_REACH := 2.6     # meters from which the owner speaks to him
+const SHUT_TEXT := "The park stays closed until Moby is dealt with."
 const WITNESSES: Array[String] = ["silas:z", "horatio:z"]
 
 const QUEST_TITLES := {
 	"sea": "Rupert misses the sea",
 	"noises": "Noises in the night",
 	"read": "The tooth",
-	"seen": "Who else has seen it",
+	"seen": "Hast seen the white rex",
 	"starbuck": "What Starbuck knows",
 	"nights": "Something comes at night",
 	"log": "Rupert's log",
@@ -801,7 +801,7 @@ func _watch_line() -> void:
 	flags.erase("line_down")
 	flags["breach"] = true
 	quests["line"] = "open"
-	Game.post("%s That breaks the peace with Moby. Put it right before morning, or he will take it as your answer." % breach_cause(), "alert")
+	Game.post("%s That breaks the peace with Moby. Put it right before morning, or the peace will be broken." % breach_cause(), "alert")
 
 
 ## The wild side as it is now: the region of the cell remembered from the
@@ -971,7 +971,7 @@ func moby_left() -> void:
 	moby_health = Game.titan.health
 	if chase_day == 1:
 		write("First night", "He took fire from the gun for a while and then walked back into the trees. He is wounded. The park has damage to repair. I expect him back tomorrow." if hurt
-			else "He did what he came to do and left. I did not put a mark on him. He will be back tomorrow.")
+			else "He will be back tomorrow.")
 		_rachel()
 	elif chase_day == 2:
 		write("Second night", "He left on his own feet again. He is bleeding and he limps. A lot of fence is down." if hurt
@@ -983,7 +983,7 @@ func moby_left() -> void:
 		for id: String in quests:
 			quests[id] = "done"
 		Game.post("Moby has gone back into the wilds. Nobody knows whether he lives.", "warn")
-		write("Into the trees", "He has gone into the wilds with three days of wounds on him. Starbuck followed the blood as far as the north ridge and lost it on the rock. There is no body. Rupert has heard nothing since. Silas thinks an animal hurt that badly finds a quiet place and dies. Starbuck does not. I am building the headquarters again, somewhere else.")
+		write("Into the trees", "He has gone into the wilds with three days of wounds on him. Starbuck followed the blood as far as the north ridge and lost it on the rock. There is no body. Rupert has heard nothing since. Silas thinks an animal hurt that badly finds a quiet place and dies. Starbuck says Moby is different. I am building the headquarters again, somewhere else.")
 		_after_rachel()
 	else:
 		stage = 5
