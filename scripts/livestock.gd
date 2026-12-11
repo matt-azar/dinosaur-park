@@ -99,7 +99,7 @@ func _ready() -> void:
 		mm.use_custom_data = true
 		mm.use_colors = true      # this renderer: custom data alone becomes the color
 		mm.mesh = mesh
-		mm.instance_count = CEILING + 40   # and the carcasses lying about
+		mm.instance_count = maxi(CEILING, Wildlife.CEILING) + 40   # and the carcasses lying about
 		mm.visible_instance_count = 0
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
@@ -175,8 +175,17 @@ func count(kind := "") -> int:
 	return n
 
 
+## Animals that may still be born or let out: `CEILING` less the living, or in
+## a nature reserve the island's one limit shared with the dinosaurs and their
+## eggs (`Wildlife.room`).
+func room() -> int:
+	if Game.reserve and Game.wildlife != null:
+		return Game.wildlife.room()
+	return CEILING - count()
+
+
 func full() -> bool:
-	return count() >= CEILING
+	return room() <= 0
 
 
 ## Living animals from feeder `b`.
@@ -474,7 +483,10 @@ func _step(dt: float) -> void:
 			_paused.erase(id)
 	if not room and not _full_told:
 		_full_told = true
-		Game.post("The park is overrun: %d goats and pigs. The feeders let no more out and none are born until there are fewer. Switch feeders off, or thin the herds from the helicopter." % count(), "warn")
+		if Game.reserve:
+			Game.post("The island is full: %d animals in all. No more eggs are laid or young born until there are fewer." % Wildlife.CEILING, "warn")
+		else:
+			Game.post("The park is overrun: %d goats and pigs. The feeders let no more out and none are born until there are fewer. Switch feeders off, or thin the herds from the helicopter." % count(), "warn")
 
 
 ## Where `b` lets an animal out: a walkable cell beside it, in an exhibit with
@@ -509,7 +521,7 @@ func release(b: Building, c: Vector2i, kind := "") -> Stock:
 ## A grown animal set down by hand (a nature reserve): males and females in
 ## turn, old enough to breed. Null at the ceiling.
 func release_grown(kind: String, c: Vector2i) -> Stock:
-	if count() >= CEILING:
+	if full():
 		return null
 	var a := _make(kind, c, null)
 	_hand_turn[kind] = int(_hand_turn.get(kind, 0)) + 1
@@ -537,7 +549,7 @@ func _make(kind: String, c: Vector2i, from: Building) -> Stock:
 ## `mother` has her young beside her, as many as the park has room for.
 func birth(mother: Stock) -> int:
 	var litter: Array = mother.data["litter"]
-	var n := mini(rng.randi_range(int(litter[0]), int(litter[1])), CEILING - count())
+	var n := mini(rng.randi_range(int(litter[0]), int(litter[1])), room())
 	for i in maxi(n, 0):
 		var a := _make(mother.kind, mother.cell(), null)
 		var at := mother.position + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))

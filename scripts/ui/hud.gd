@@ -1744,7 +1744,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 	if Livestock.is_feeder(b) and Game.livestock != null:
 		var stock := Game.livestock
 		var wait := stock.next_release(b)
-		var when := "It is switched off." if not b.feeder_on else ("The park is full of livestock: it lets no more out." if stock.full() else "It is walled in: no open ground beside it.")
+		var when := "It is switched off." if not b.feeder_on else (("The island is full: it lets no more out." if Game.reserve else "The park is full of livestock: it lets no more out.") if stock.full() else "It is walled in: no open ground beside it.")
 		var lim := stock.limits(b)
 		if b.feeder_on and stock.paused(b):
 			when = "Paused by itself: this enclosure has enough goats and pigs. It starts again when %d or fewer are left." % lim.x
@@ -2121,7 +2121,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		causes.append("%d %s" % [int(w.died_today[cause]), cause])
 	_text(body, "Today: %d born, %d died%s. %d eggs in %d nests." % [w.born_today, died, " (%s)" % ", ".join(causes) if died > 0 else "", w.eggs(), w.nests.size()], DIM)
 	if w.full():
-		_text(body, "The island is full: no more eggs are laid until numbers fall.", WARN)
+		_text(body, "The island is full: %d dinosaurs, eggs, goats and pigs. No more eggs are laid or young born until numbers fall." % Wildlife.CEILING, WARN)
 	if not w.has_fresh_water():
 		_text(body, "No fresh water on the island. Animals cannot drink from the sea. Dig a pond.", WARN)
 	var grid := GridContainer.new()

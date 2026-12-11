@@ -1447,7 +1447,7 @@ func _place_stock() -> void:
 		return
 	var a: Stock = Game.livestock.release_grown(arg, c)
 	if a == null:
-		Game.post("The island has all the goats and pigs it can hold.", "warn")
+		Game.post("The island is full: %d animals, dinosaurs, eggs and livestock together." % Wildlife.CEILING, "warn")
 		return
 	Game.post("%s released, a %s." % [a.display_name, "male" if a.male else "female"], "good", true)
 
@@ -1458,6 +1458,9 @@ func _place_dino() -> void:
 		Game.post("Dinosaurs must be released on dry, open ground.", "warn")
 		return
 	if Game.reserve:
+		if Game.wildlife.full():
+			Game.post("The island is full: %d animals, dinosaurs, eggs and livestock together." % Wildlife.CEILING, "warn")
+			return
 		var wild: Dinosaur = Game.wildlife.release(arg, c)
 		Game.post("%s released, a %s." % [wild.display_name, "male" if wild.male else "female"], "good", true)
 		return

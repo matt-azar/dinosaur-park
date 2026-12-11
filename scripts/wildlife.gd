@@ -23,7 +23,8 @@ extends Node3D
 ##
 ## Breeding: a grown, fed female with a grown male of her herd near her lays a
 ## clutch every `"breed"` days (`_breed`). A nest hatches after `"incubate"`
-## days. No more are laid at `CEILING` animals.
+## days. No more are laid once dinosaurs, eggs, goats and pigs together reach
+## `CEILING` (`room`).
 
 ## Per species: `life` days an animal lives (range), `grow` days to adult,
 ## `clutch` eggs, `breed` days between clutches, `incubate` days in the nest,
@@ -47,7 +48,7 @@ const ECO := {
 const RARE := 16.0
 var _pop: Dictionary = {}
 var _pop_day := -1
-const CEILING := 240          # living dinosaurs and eggs: no clutch is laid at it
+const CEILING := 1500         # living dinosaurs, eggs, goats and pigs together (Matt, 2026-12-11: it was 240 dinosaurs and eggs, livestock apart)
 const BROWSE_KG := 350.0      # kilograms of leaves a whole tree is to a dinosaur
 const BROWSE_DAYS := 8.0      # days a stripped tree takes to come back into leaf
 var _browse := {}             # tree cell -> Vector2(leaves left 0..1, the clock then), only trees fed from
@@ -290,8 +291,15 @@ func eggs(sp := "") -> int:
 	return n
 
 
+## Places left on the island: `CEILING` less dinosaurs, eggs and livestock.
+## Eggs count, so a clutch laid at the limit cannot hatch past it.
+func room() -> int:
+	var stock := Game.livestock.count() if Game.livestock != null else 0
+	return CEILING - count() - eggs() - stock
+
+
 func full() -> bool:
-	return count() + eggs() >= CEILING
+	return room() <= 0
 
 
 ## The grown animals of a herd and how they divide; young are members too.
@@ -880,7 +888,7 @@ func _breed(days: float) -> void:
 			continue
 		f.breed_t = 0.0
 		var clutch: Array = e["clutch"]
-		var n := mini(rng.randi_range(int(clutch[0]), int(clutch[1])), CEILING - count() - eggs())
+		var n := mini(rng.randi_range(int(clutch[0]), int(clutch[1])), room())
 		if n <= 0:
 			continue
 		var father := _sire(f)
