@@ -825,6 +825,15 @@ func _takes(h: Dinosaur, d: Dinosaur, might: Vector2) -> bool:
 	if int(_pop.get(d.species, RESPITE)) < RESPITE and h.hunger < STARVING:
 		return false
 	var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
+	# Its herd's armed grown come to its defense, so they count too (2026-12-11:
+	# a founder Tyrannosaurus went for a Triceratops herd, lost two thirds of its
+	# health in half a minute and starved hurt).
+	if not d.is_carnivore():
+		var b := band_of(d)
+		if not b.is_empty():
+			for m: Dinosaur in b["members"]:
+				if m != d and not m.dead and m.guards() and m.position.distance_squared_to(d.position) < Dinosaur.DEFEND_REACH * Dinosaur.DEFEND_REACH:
+					defense += float(m.data["defense"])
 	if defense >= 18.0 and h.health < 0.55 and h.hunger < 0.85:
 		return false
 	return defense * d.max_health() * d.health / maxf(1.0, might.y) <= h.health * h.max_health() * (0.6 if h.hunger >= 0.85 else 0.4)
