@@ -125,6 +125,7 @@ extends Node3D
 ##   --asktest           with --demo: questions typed to the manager (the model loads and matches its Python reference, every kind is answered)
 ##   --ask=QUESTION      (with --load=SLOT or --demo) prints the manager's answer to a typed question
 ##   --daytime=T         start at time of day T (0 = 06:00 .. 1 = 22:00), to look at the light (with --speed=0 it stays)
+##   --night[=F]         a reserve: start that share F (default 0.5) into the night
 ##   --stockrun=DAYS[,GOATS,PIGS]  with --demo: a wild herd left alone that long; a STOCKRUN line a day, then quits
 ##   --goats[=poses|vultures]    with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
@@ -2120,6 +2121,10 @@ func _ready() -> void:
 		Game.set_speed(float(_args["speed"]))
 	if _args.has("daytime") and not _loaded:
 		Game.day_time = clampf(float(_args["daytime"]), 0.0, 0.9999)
+	if _args.has("night") and Game.reserve and not _loaded:
+		var into := 0.5 if String(_args["night"]) == "1" else clampf(float(_args["night"]), 0.0, 0.99)
+		Game.day_time = Game.NIGHT_HOLD
+		Game.night_left = Game.NIGHT_LENGTH * (1.0 - into)
 	if _args.has("cam"):
 		var p: PackedStringArray = String(_args["cam"]).split(",")
 		rig.target = map.cell_center(Vector2i(int(p[0]), int(p[1])))
