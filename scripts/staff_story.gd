@@ -24,7 +24,7 @@ extends RefCounted
 ## must all be true: a condition of the island's story (`Plot.holds`), one
 ## with `!` in front for "not", and `once` for "this line was never said".
 ## These extra nodes ("again", "told", "g1"..., "m1"...) have their clips
-## like the rest and do not count towards "Story 3 of 6". A character with
+## like the rest and do not count toward "Story 3 of 6". A character with
 ## `"key": true` has a part in the island's story and is cast before the others
 ## of the role.
 

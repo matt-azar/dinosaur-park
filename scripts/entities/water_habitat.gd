@@ -27,7 +27,7 @@ const LIKED := 120
 ## One catch, as a share of a day's food (a Spinosaurus: 21 kg of fish).
 const CATCH := 0.3
 const WADE_REACH := 9
-const AMBUSH_REACH := 18.0    # metres from the lurking animal to prey on the bank
+const AMBUSH_REACH := 18.0    # meters from the lurking animal to prey on the bank
 const AMBUSH_FROM := 0.3      # hunger at which it takes what comes near
 const AMBUSH_SPEED := 1.6     # its surge, times its run speed
 const AMBUSH_TIME := 3.5      # seconds a surge may last
@@ -241,7 +241,7 @@ func _step_lunge(d: Dinosaur, dt: float) -> void:
 		var c := d.cell()
 		var next := map.world_to_cell(d.position + Vector3(move.x, 0.0, move.y))
 		if next != c and next.x != c.x and next.y != c.y:
-			# Across a corner: along one side of it, so each step is to a neighbour.
+			# Across a corner: along one side of it, so each step is to a neighbor.
 			if absf(move.x) > absf(move.y):
 				move.y = 0.0
 			else:
@@ -365,7 +365,7 @@ func step(d: Dinosaur, dt: float) -> void:
 	var next := path[0]
 	var goal := map.cell_center(next)
 	var delta := Vector2(goal.x - d.position.x, goal.z - d.position.z)
-	d.turn_towards(goal, dt)
+	d.turn_toward(goal, dt)
 	var move := delta.limit_length(dt * 2.4)
 	d.position.x += move.x
 	d.position.z += move.y
@@ -601,7 +601,7 @@ func _step_wade(d: Dinosaur, dt: float) -> void:
 		return
 	var goal := map.cell_center(next)
 	var delta := Vector2(goal.x - d.position.x, goal.z - d.position.z)
-	d.turn_towards(goal, dt)
+	d.turn_toward(goal, dt)
 	# The deeper it stands, the slower it pushes through.
 	var deep := clampf((Game.WATER_LEVEL - Game.terrain.height_at(d.position.x, d.position.z)) / maxf(0.1, d.wade_depth()), 0.0, 1.0)
 	var want := float(d.data["walk_speed"]) * lerpf(0.6, 1.0, d.growth) * lerpf(0.9, 0.45, deep)

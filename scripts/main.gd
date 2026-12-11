@@ -7,7 +7,7 @@ extends Node3D
 ##   --cells=N           map size in cells per side (default: the size chosen in the menu)
 ##   --demo              start with a sample park
 ##   --speed=N           starting game speed
-##   --cam=x,z,yaw,pitch,dist[,height]   camera placement (cells, cells, radians, radians, metres, metres above ground)
+##   --cam=x,z,yaw,pitch,dist[,height]   camera placement (cells, cells, radians, radians, meters, meters above ground)
 ##   --frames=N --screenshot=PATH   save a PNG after N frames, then quit
 ##   --simtest=N         run N frames, print a daily report, then quit
 ##   --breach            with --demo: open the predator pen, no feeder (escape test)
@@ -26,7 +26,7 @@ extends Node3D
 ##   --zoo               one dinosaur of each species in a row on open ground (prints the first cell), for model screenshots
 ##   --tool=NAME[:ARG]   pick a build tool at start (e.g. building:restaurant), for UI screenshots
 ##   --menutab=N         with --window=menu: open that menu tab
-##   --units=D,H         distances in metres, yards or feet (0, 1, 2) and heights in metres or feet (0, 1) for this run
+##   --units=D,H         distances in meters, yards or feet (0, 1, 2) and heights in meters or feet (0, 1) for this run
 ##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
 ##   --mapimg=PATH       save the minimap picture of the whole island as a PNG, then quit
 ##   --bench             print how long the map-wide rebuilds take (regions, trees, fences, graphs)
@@ -554,7 +554,7 @@ func _overpass_test(notes: Array[String]) -> bool:
 	ok = ok and absf(map.ground_y(x, (spot.y + 0.5) * Game.CELL) - before) < 0.001
 	map.remove_path(e0 - Vector2i(0, 1))
 	map.remove_path(e1 + Vector2i(0, 1))
-	# The tallest vehicle fits under it at the kerb.
+	# The tallest vehicle fits under it at the curb.
 	var tall := 0.0
 	for kind: String in ["ranger", "maintenance", "tour", "bus"]:
 		var model := Vehicle._model(kind, Vehicle.driver_profile(kind))
@@ -1041,7 +1041,7 @@ func _fence_inspect_test() -> void:
 
 ## --interior=TYPE[,first][,X,Z[,YAW]] (with --demo): puts the owner inside a
 ## building of that type (built beside the landing if the park has none), at
-## X, Z metres from the middle of the room, looking along YAW: for pictures.
+## X, Z meters from the middle of the room, looking along YAW: for pictures.
 func _show_interior(what: String) -> void:
 	var parts := what.split(",")
 	var b: Building = null
@@ -2727,7 +2727,7 @@ func _setup_environment() -> void:
 	if _args.has("simtest") or _args.has("screenshot"):
 		print("Textures painted in %d ms" % made)
 	env = Environment.new()
-	# The sky is a dome mesh (see _add_sky); the background colour only shows for a frame.
+	# The sky is a dome mesh (see _add_sky); the background color only shows for a frame.
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.55, 0.7, 0.85)
 	# Ambient light is added by the shaders (sky above, ground bounce below: `hemi`).
@@ -2737,7 +2737,7 @@ func _setup_environment() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.0
-	# A touch more colour and contrast than the raw render: a warmer, livelier park.
+	# A touch more color and contrast than the raw render: a warmer, livelier park.
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.06
 	env.adjustment_contrast = 1.06
@@ -2750,7 +2750,7 @@ func _setup_environment() -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
-	# Depth fog: the park near the camera stays crisp; haze builds towards the horizon.
+	# Depth fog: the park near the camera stays crisp; haze builds toward the horizon.
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -2812,7 +2812,7 @@ func _apply_shadows() -> void:
 		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][clampi(sh, 0, 3)])
 
 
-## Sun position and colour through the day, dimmed and greyed by the weather;
+## Sun position and color through the day, dimmed and grayed by the weather;
 ## warm light at sunrise and sunset. Also drives the shaders' wind and cloud shadows.
 func _update_sky(delta: float) -> void:
 	var t := Game.day_time
@@ -2824,7 +2824,7 @@ func _update_sky(delta: float) -> void:
 	# other side of the sky. So that nothing snaps (every shadow used to flip
 	# in one frame, which read as the view jumping), the sun sets into a short
 	# twilight at the end of the day and rises out of it at the start: it sinks
-	# towards the horizon and its light fades to nothing, and only then does
+	# toward the horizon and its light fades to nothing, and only then does
 	# it change sides. `night` is 1 across the change, 0 for most of the day.
 	var night := night_at(t)
 	var sun_k := 1.0 - night
@@ -2878,16 +2878,16 @@ func _update_sky(delta: float) -> void:
 		_sky_cloud = mix
 		_sky_golden = golden
 		_sky_night = night
-		var grey := Color(0.5, 0.53, 0.57).lerp(Color(0.3, 0.32, 0.36), storm)
+		var gray := Color(0.5, 0.53, 0.57).lerp(Color(0.3, 0.32, 0.36), storm)
 		var top := Color(0.2, 0.42, 0.8).lerp(Color(0.28, 0.33, 0.6), golden * 0.7)
 		var horizon := Color(0.72, 0.84, 0.94).lerp(Color(0.98, 0.72, 0.5), golden * 0.8)
-		top = top.lerp(grey, mix)
-		horizon = horizon.lerp(grey.lightened(0.15), mix)
+		top = top.lerp(gray, mix)
+		horizon = horizon.lerp(gray.lightened(0.15), mix)
 		var cover := clampf(0.36 + 0.5 * cloud + 0.3 * storm, 0.0, 0.95)
-		var lit := Color(1.0, 0.99, 0.96).lerp(Color(1.0, 0.82, 0.66), golden * 0.7).lerp(grey.lightened(0.35), mix)
-		var dark := Color(0.62, 0.68, 0.78).lerp(Color(0.5, 0.42, 0.5), golden * 0.6).lerp(grey.darkened(0.25), mix)
+		var lit := Color(1.0, 0.99, 0.96).lerp(Color(1.0, 0.82, 0.66), golden * 0.7).lerp(gray.lightened(0.35), mix)
+		var dark := Color(0.62, 0.68, 0.78).lerp(Color(0.5, 0.42, 0.5), golden * 0.6).lerp(gray.darkened(0.25), mix)
 		if night > 0.0:
-			# Twilight: a deep blue sky over a last band of colour, clouds in shade.
+			# Twilight: a deep blue sky over a last band of color, clouds in shade.
 			top = top.lerp(Color(0.1, 0.14, 0.32), night * 0.8)
 			horizon = horizon.lerp(Color(0.36, 0.34, 0.5), night * 0.7)
 			lit = lit.lerp(Color(0.4, 0.4, 0.52), night * 0.75)
@@ -2899,7 +2899,7 @@ func _update_sky(delta: float) -> void:
 		sky.set_shader_parameter("sun_col", sun.light_color)
 		sky.set_shader_parameter("cover", cover)
 		env.background_color = horizon
-		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(grey, mix).lerp(Color(0.3, 0.31, 0.44), night * 0.7)
+		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(gray, mix).lerp(Color(0.3, 0.31, 0.44), night * 0.7)
 		var water := Looks.water()
 		water.set_shader_parameter("sky_col", horizon.lerp(top, 0.45))
 		water.set_shader_parameter("cloud_col", lit)
@@ -2943,7 +2943,7 @@ func _add_water() -> void:
 	add_child(mi)
 
 
-## The water shader reads the terrain's heights from a float texture to colour
+## The water shader reads the terrain's heights from a float texture to color
 ## deep and shallow water and to put foam on the shore.
 func _update_height_texture() -> void:
 	_height_dirty = false
@@ -3107,7 +3107,7 @@ func _people_lineup() -> void:
 		for row in 2:
 			var look := Vector4i((i * 5 + row * 3) % Person.GUEST_SHIRTS, (i + row) % Person.PANTS.size(), (i + row * 2) % Person.SKINS.size(), (i * 3 + row) % 6)
 			if Person.TYPES[i]["age"] == "Senior":
-				look.w = Person.HAIR_GREY + row
+				look.w = Person.HAIR_GRAY + row
 			var mmi := Person.single(i, look)
 			var p := base + Vector3(i * 1.1, 0, -row * 2.0)
 			p.y = terrain.height_at(p.x, p.z)

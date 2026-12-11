@@ -698,7 +698,7 @@ def music_loop():
     extra = 2.0
     n = secs(dur + extra)
     out = np.zeros(n)
-    # chords (roots): D minor-ish pentatonic modal colours
+    # chords (roots): D minor-ish pentatonic modal colors
     roots = [50, 46, 48, 45, 50, 46, 48, 52]
     scale = [0, 3, 5, 7, 10]
     patt = [0, 2, 4, 2, 3, 1, 4, 2]

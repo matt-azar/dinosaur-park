@@ -44,7 +44,7 @@ static var crowd_side := 0
 ## stand or walk on top of each other are nudged apart (`_separate`).
 static var people := {}
 const _NOBODY: Array = []
-## Guests closer than this (metres) are eased apart, in the drawing only.
+## Guests closer than this (meters) are eased apart, in the drawing only.
 const PERSONAL_SPACE := 0.6
 const PUSH_MAX := 0.36
 static var _cells: Array = []
@@ -111,7 +111,7 @@ static func people_at(i: int) -> Array:
 
 ## Spread over six frames: one sorts the guests into cells, the next five each
 ## take a fifth of the cells and push apart those who overlap. The push is a
-## target (`Visitor.push_to`) that the guest's drawn position eases towards;
+## target (`Visitor.push_to`) that the guest's drawn position eases toward;
 ## where they are for the simulation does not change.
 static func _separate() -> void:
 	_frame += 1

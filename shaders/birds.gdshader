@@ -1,4 +1,4 @@
-// Birds: wing tips (vertex colour alpha < 1 marks a wing) flap up and down.
+// Birds: wing tips (vertex color alpha < 1 marks a wing) flap up and down.
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/common.gdshaderinc"

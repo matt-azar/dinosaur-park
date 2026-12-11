@@ -12,7 +12,7 @@ extends Node3D
 ## `_band`: an animal with none joins the nearest herd of its species with
 ## room (for its sex too: `"males"`) or founds one; a herd over its species'
 ## `"herd"` parts in two (herbivores) or sends its youngest grown animal off
-## (carnivores); a herd too small joins a neighbour that has room. A herd has
+## (carnivores); a herd too small joins a neighbor that has room. A herd has
 ## an `anchor` cell its members roam about: herbivores move it to fresh
 ## pasture, carnivores hold it as a territory (`"range"` cells) and move it
 ## only when beaten or starving.
@@ -52,27 +52,27 @@ const BROWSE_KG := 350.0      # kilograms of leaves a whole tree is to a dinosau
 const BROWSE_DAYS := 8.0      # days a stripped tree takes to come back into leaf
 var _browse := {}             # tree cell -> Vector2(leaves left 0..1, the clock then), only trees fed from
 const PASTURE_KG := 90.0      # kilograms of plants a whole patch of pasture is to a dinosaur
-const SENSE := 70.0           # metres a hunter notices prey or a carcass at
-const SCENT := 2000.0         # metres a hungry hunter finds its way to prey from: the whole island
-const PACK_REACH := 60.0      # metres within which packmates count on each other in a hunt
+const SENSE := 70.0           # meters a hunter notices prey or a carcass at
+const SCENT := 2000.0         # meters a hungry hunter finds its way to prey from: the whole island
+const PACK_REACH := 60.0      # meters within which packmates count on each other in a hunt
 const SCAVENGE := 0.4         # hunger at which a hunter goes to a carcass in reach
 const HUNT_FROM := 0.7       # and at which it hunts
 const CHASE := 32.0           # game-seconds a hunt lasts before the hunter gives up
 const HUNT_REST := 45.0       # and how long it rests before the next
-const JOIN_REACH := 60.0      # metres within which an animal joins a herd, or herds merge
+const JOIN_REACH := 60.0      # meters within which an animal joins a herd, or herds merge
 const MATE_REACH := 45.0
-const CHALLENGE := 45.0       # metres at which rival males notice each other
+const CHALLENGE := 45.0       # meters at which rival males notice each other
 const FIGHT_TIME := 30.0      # game-seconds a fight lasts at most
 const FIGHT_HIT := 0.12       # share of its attack a fighter lands on a rival
 const BEATEN_DAYS := 2.0      # a beaten male neither challenges nor sires for this long
 const STARVE := 300.0         # game-seconds from an empty stomach to death
-const ALERT := 28.0           # metres at which prey sees a hunter coming (the watchful: 10 more)
-const FED_REACH := 50.0       # metres within which a hunter's young share what their mother eats
+const ALERT := 28.0           # meters at which prey sees a hunter coming (the watchful: 10 more)
+const FED_REACH := 50.0       # meters within which a hunter's young share what their mother eats
 const THIRST := 0.4           # thirst grows this much slower: one long drink a day
 const HISTORY_DAYS := 120
 
 ## Herd number -> {"species", "anchor" (cell), "members" (Array[Dinosaur]),
-## "centre" (Vector3), "move_t", "adults", "males", "females"}. Only "species",
+## "center" (Vector3), "move_t", "adults", "males", "females"}. Only "species",
 ## "anchor" and "move_t" are saved: the rest is counted again each second.
 var bands := {}
 ## {"species", "x", "z", "eggs", "left" (days), "band", "mother"}
@@ -320,7 +320,7 @@ func _band() -> void:
 		var sum := Vector3.ZERO
 		for m: Dinosaur in b["members"]:
 			sum += m.position
-		b["centre"] = sum / (b["members"] as Array).size()
+		b["center"] = sum / (b["members"] as Array).size()
 	for d in loose:
 		_place(d)
 	for id: int in bands.keys():
@@ -357,7 +357,7 @@ func _place(d: Dinosaur) -> void:
 		var b: Dictionary = bands[id]
 		if b["species"] != d.species or id == d.exile or not _room(b, d):
 			continue
-		var dist := d.position.distance_squared_to(b["centre"])
+		var dist := d.position.distance_squared_to(b["center"])
 		if dist < best_d and Game.map.region_of(b["anchor"]) == r:
 			best_d = dist
 			best = id
@@ -368,14 +368,14 @@ func _place(d: Dinosaur) -> void:
 		if territorial(d.species) and d.exile != 0:
 			# Driven out or newly grown: ground of its own, away from the others'.
 			anchor = _free_ground(d, anchor)
-		bands[best] = {"species": d.species, "anchor": anchor, "members": [], "centre": d.position,
+		bands[best] = {"species": d.species, "anchor": anchor, "members": [], "center": d.position,
 			"move_t": rng.randf_range(40.0, 120.0), "adults": 0, "males": 0, "females": 0}
 	d.band = best
 	_count_in(bands[best], d)
 
 
 ## Splits a herd that has outgrown its species, sends surplus grown hunters
-## off, and joins a herd too small to a neighbour.
+## off, and joins a herd too small to a neighbor.
 func _tidy(id: int) -> void:
 	var b: Dictionary = bands[id]
 	var sp: String = b["species"]
@@ -404,7 +404,7 @@ func _tidy(id: int) -> void:
 		if other == id:
 			continue
 		var o: Dictionary = bands[other]
-		if o["species"] != sp or (o["centre"] as Vector3).distance_to(b["centre"]) > JOIN_REACH:
+		if o["species"] != sp or (o["center"] as Vector3).distance_to(b["center"]) > JOIN_REACH:
 			continue
 		if int(o["adults"]) + int(b["adults"]) > int(e["herd"]) or int(o["males"]) + int(b["males"]) > int(e["males"]):
 			continue
@@ -426,12 +426,12 @@ func _tidy(id: int) -> void:
 func _part(id: int) -> void:
 	var b: Dictionary = bands[id]
 	var members: Array = b["members"]
-	var centre: Vector3 = b["centre"]
+	var center: Vector3 = b["center"]
 	var far: Dinosaur = members[0]
 	for m: Dinosaur in members:
-		if m.position.distance_squared_to(centre) > far.position.distance_squared_to(centre):
+		if m.position.distance_squared_to(center) > far.position.distance_squared_to(center):
 			far = m
-	var axis := (far.position - centre)
+	var axis := (far.position - center)
 	axis.y = 0.0
 	axis = axis.normalized() if axis.length() > 0.5 else Vector3.RIGHT
 	var grown: Array[Dinosaur] = []
@@ -439,18 +439,18 @@ func _part(id: int) -> void:
 		if m.growth >= 1.0:
 			grown.append(m)
 	grown.sort_custom(func(p: Dinosaur, q: Dinosaur) -> bool:
-		return (p.position - centre).dot(axis) > (q.position - centre).dot(axis))
+		return (p.position - center).dot(axis) > (q.position - center).dot(axis))
 	_counter += 1
 	var nid := _counter
 	var going := {}
 	for k in grown.size() / 2:
 		going[grown[k].number] = true
 	var first: Dinosaur = grown[0]
-	var away := Game.map.world_to_cell(centre + axis * 40.0)
+	var away := Game.map.world_to_cell(center + axis * 40.0)
 	var anchor := fresh_ground(first, away, 10) if Game.map.in_bounds(away) else ParkMap.NO_CELL
 	if anchor == ParkMap.NO_CELL:
 		anchor = first.cell()
-	bands[nid] = {"species": b["species"], "anchor": anchor, "members": [], "centre": first.position,
+	bands[nid] = {"species": b["species"], "anchor": anchor, "members": [], "center": first.position,
 		"move_t": rng.randf_range(90.0, 150.0), "adults": 0, "males": 0, "females": 0}
 	for m: Dinosaur in members.duplicate():
 		if going.has(m.number) or (m.growth < 1.0 and going.has(m.mother)):
@@ -510,15 +510,15 @@ func roam_goal(d: Dinosaur) -> Vector2i:
 	if r < 0:
 		return ParkMap.NO_CELL
 	var b := band_of(d)
-	var centre := here
+	var center := here
 	var reach := 7
 	if d.growth < 0.6 and d.mother >= 0:
-		var mum := by_number(d.mother)
-		if mum != null and not mum.dead:
-			centre = mum.cell()
+		var mom := by_number(d.mother)
+		if mom != null and not mom.dead:
+			center = mom.cell()
 			reach = 3
-	if centre == here and not b.is_empty():
-		centre = b["anchor"]
+	if center == here and not b.is_empty():
+		center = b["anchor"]
 		# A grown male hunter with no mate goes looking where there is one.
 		if d.male and d.growth >= 1.0 and d.beaten <= 0.0 and territorial(d.species) and int(b["females"]) == 0 and rng.randf() < 0.35:
 			var best_d := 240.0 * 240.0
@@ -526,19 +526,19 @@ func roam_goal(d: Dinosaur) -> Vector2i:
 				var o: Dictionary = bands[id]
 				if o["species"] != d.species or int(o["females"]) == 0:
 					continue
-				var dist := d.position.distance_squared_to(o["centre"])
+				var dist := d.position.distance_squared_to(o["center"])
 				if dist < best_d:
 					best_d = dist
-					centre = map.world_to_cell(o["centre"])
-			if centre != b["anchor"]:
+					center = map.world_to_cell(o["center"])
+			if center != b["anchor"]:
 				for k in 6:
-					var c := centre + Vector2i(randi_range(-4, 4), randi_range(-4, 4))
+					var c := center + Vector2i(randi_range(-4, 4), randi_range(-4, 4))
 					if map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == r:
 						return c
 		var e: Dictionary = ECO[d.species]
 		reach = int(float(e["range"]) * 0.6) if e.has("range") else int(e["spread"])
 	for k in 10:
-		var c := centre + Vector2i(randi_range(-reach, reach), randi_range(-reach, reach))
+		var c := center + Vector2i(randi_range(-reach, reach), randi_range(-reach, reach))
 		if c != here and map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == r:
 			return c
 	return ParkMap.NO_CELL
@@ -658,7 +658,7 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 		var b: Dictionary = bands[id]
 		if territorial(b["species"]) or (b["members"] as Array).is_empty():
 			continue
-		var dist := h.position.distance_squared_to(b["centre"])
+		var dist := h.position.distance_squared_to(b["center"])
 		if dist >= best_d:
 			continue
 		# Only a herd with something in it the hunter could take.
@@ -704,8 +704,8 @@ func prey_for(h: Dinosaur) -> Object:
 		var dist := h.position.distance_to(d.position)
 		if dist >= SENSE or not _takes(h, d, might) or Game.map.region_of(d.cell()) != r:
 			continue
-		var defence := float(d.data["defence"]) * (1.0 if d.growth > 0.7 else 0.0)
-		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defence / 25.0)
+		var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
+		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defense / 25.0)
 		# Hunters go for what there is most of, so a species grown scarce gets a rest.
 		s *= clampf(RARE / maxf(1.0, float(_pop.get(d.species, 0))), 1.0, 3.0)
 		if s < best_s:
@@ -745,10 +745,10 @@ func _takes(h: Dinosaur, d: Dinosaur, might: Vector2) -> bool:
 		return false
 	if ECO[d.species].get("safe", false) and d.growth >= 0.8 and d.health > 0.4:
 		return false
-	var defence := float(d.data["defence"]) * (1.0 if d.growth > 0.7 else 0.0)
-	if defence >= 18.0 and h.health < 0.55 and h.hunger < 0.85:
+	var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
+	if defense >= 18.0 and h.health < 0.55 and h.hunger < 0.85:
 		return false
-	return defence * d.max_health() * d.health / maxf(1.0, might.y) <= h.health * h.max_health() * (0.6 if h.hunger >= 0.85 else 0.4)
+	return defense * d.max_health() * d.health / maxf(1.0, might.y) <= h.health * h.max_health() * (0.6 if h.hunger >= 0.85 else 0.4)
 
 
 # --- Rivals ------------------------------------------------------------------
@@ -1064,7 +1064,7 @@ func from_dict(d: Dictionary) -> void:
 	for key: String in saved:
 		var row: Array = saved[key]
 		bands[int(key)] = {"species": String(row[0]), "anchor": Vector2i(int(row[1]), int(row[2])), "members": [],
-			"centre": Game.map.cell_center(Vector2i(int(row[1]), int(row[2]))), "move_t": float(row[3]),
+			"center": Game.map.cell_center(Vector2i(int(row[1]), int(row[2]))), "move_t": float(row[3]),
 			"adults": 0, "males": 0, "females": 0}
 	nests.clear()
 	for nest: Dictionary in d.get("nests", []):

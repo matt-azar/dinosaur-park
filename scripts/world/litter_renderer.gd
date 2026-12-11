@@ -5,14 +5,14 @@ extends Node3D
 ## kind (`KINDS`: six draw calls at most, none for a kind with nothing lying),
 ## rebuilt only when the litter changes. Each piece is a few triangles, built
 ## in code, a little over life size so it reads from the
-## strategy view; its place, turn, size and colour come from a hash of the
+## strategy view; its place, turn, size and color come from a hash of the
 ## cell, so a tile's litter does not jump about as it grows or is swept.
 
 ## Pieces on a tile: one for a stray drop, up to this many on a filthy one.
 const MAX_PIECES := 9
 const PER_LITTER := 3.5
-## Kind: how often it turns up (parts of `_total`) and the colours it comes in
-## (the instance colour, which tints the piece's white parts).
+## Kind: how often it turns up (parts of `_total`) and the colors it comes in
+## (the instance color, which tints the piece's white parts).
 const KINDS := [
 	{"name": "wrapper", "share": 5, "tints": [Color(0.86, 0.2, 0.17), Color(0.95, 0.78, 0.2), Color(0.25, 0.5, 0.82), Color(0.8, 0.82, 0.84), Color(0.3, 0.62, 0.35), Color(0.93, 0.5, 0.16)]},
 	{"name": "napkin", "share": 4, "tints": [Color(0.95, 0.95, 0.92), Color(0.9, 0.88, 0.8), Color(0.82, 0.74, 0.6)]},
@@ -45,11 +45,11 @@ func _ready() -> void:
 
 
 ## One piece of litter lying on the ground at the origin. White parts take
-## the instance's colour; darker parts stay a darker shade of it.
+## the instance's color; darker parts stay a darker shade of it.
 static func _piece(kind: String) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var white := Color(1, 1, 1)
-	var grey := Color(0.62, 0.62, 0.64)
+	var gray := Color(0.62, 0.62, 0.64)
 	var lie := Basis(Vector3.BACK, PI * 0.5)   # a cylinder's axis laid along X
 	match kind:
 		"wrapper":
@@ -74,8 +74,8 @@ static func _piece(kind: String) -> ArrayMesh:
 			# A drinks can on its side, dented in the middle.
 			mb.add_cylinder(Transform3D(lie, Vector3(0.085, 0.045, 0)), 0.045, 0.04, 0.085, 7, white)
 			mb.add_cylinder(Transform3D(lie, Vector3(0.0, 0.045, 0)), 0.04, 0.045, 0.085, 7, white)
-			mb.add_cylinder(Transform3D(lie, Vector3(0.09, 0.045, 0)), 0.036, 0.036, 0.006, 7, grey)
-			mb.add_cylinder(Transform3D(lie, Vector3(-0.085, 0.045, 0)), 0.036, 0.036, 0.006, 7, grey)
+			mb.add_cylinder(Transform3D(lie, Vector3(0.09, 0.045, 0)), 0.036, 0.036, 0.006, 7, gray)
+			mb.add_cylinder(Transform3D(lie, Vector3(-0.085, 0.045, 0)), 0.036, 0.036, 0.006, 7, gray)
 		"bottle":
 			# A plastic bottle on its side: body, label, shoulder, neck and cap.
 			mb.add_cylinder(Transform3D(lie, Vector3(0.14, 0.045, 0)), 0.045, 0.045, 0.2, 7, white)

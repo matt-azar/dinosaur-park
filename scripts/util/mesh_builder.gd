@@ -1,10 +1,10 @@
 class_name MeshBuilder
 extends RefCounted
-## Accumulates vertex-coloured triangles and turns them into an ArrayMesh.
+## Accumulates vertex-colored triangles and turns them into an ArrayMesh.
 ## Nearly everything built here is drawn with the single shared material from
 ## shared_material(), which keeps material and state changes to a minimum on
 ## integrated GPUs. Set `mat` (a Tex.S_* surface) before adding parts to pick
-## the detail texture laid over their colour: wood, brick, shingles, metal...
+## the detail texture laid over their color: wood, brick, shingles, metal...
 
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
@@ -12,7 +12,7 @@ var colors := PackedColorArray()
 var uvs := PackedVector2Array()
 ## The surface texture for whatever is added next (a Tex.S_* layer).
 var mat := 0
-## Bake soft shade into the colours near y = 0 (where a model meets the
+## Bake soft shade into the colors near y = 0 (where a model meets the
 ## ground) when committing. Only for models built standing on their own base.
 var ground_shade := false
 ## Turn the surface texture a quarter on whatever is added next (the shader
@@ -79,7 +79,7 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, outward :=
 	tri(a, c, d, col, outward)
 
 
-## Adds a box of `size` centred on the origin of `xf`. `skip` leaves out faces
+## Adds a box of `size` centered on the origin of `xf`. `skip` leaves out faces
 ## nobody sees (NO_BOTTOM | NO_BACK...; back is -Z, front +Z, left -X).
 func add_box(xf: Transform3D, size: Vector3, col: Color, skip := 0) -> void:
 	var h := size * 0.5
@@ -360,7 +360,7 @@ func _append_plain_surface(mesh: ArrayMesh) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	if ground_shade:
-		# A cheap stand-in for ambient occlusion: darker towards the ground,
+		# A cheap stand-in for ambient occlusion: darker toward the ground,
 		# and on faces that look down (eaves, undersides).
 		var shaded := colors.duplicate()
 		for i in shaded.size():
@@ -407,7 +407,7 @@ func tri_uv(a: Vector3, b: Vector3, c: Vector3, ua: Vector2, ub: Vector2, uc: Ve
 	uvs.append_array([ua, ub, uc])
 
 
-## A single quad facing local +Z (w wide, h tall), centred on xf's origin.
+## A single quad facing local +Z (w wide, h tall), centered on xf's origin.
 func add_panel(xf: Transform3D, w: float, h: float, col: Color) -> void:
 	var x := w * 0.5
 	var y := h * 0.5
@@ -526,7 +526,7 @@ func add_barrel_roof(xf: Transform3D, w: float, d: float, rise: float, segments:
 			tri(xf * Vector3(0, 0, e * z), xf * (q0 + Vector3(0, 0, e * z)), xf * (q1 + Vector3(0, 0, e * z)), ends_col, xf.basis * Vector3(0, 0, e))
 
 
-## A flight of `n` steps `w` wide climbing towards -Z from local origin (the
+## A flight of `n` steps `w` wide climbing toward -Z from local origin (the
 ## foot of the bottom step), each `rise` high and `run` deep.
 func add_steps(xf: Transform3D, w: float, n: int, rise: float, run: float, col: Color) -> void:
 	for k in n:
@@ -535,7 +535,7 @@ func add_steps(xf: Transform3D, w: float, n: int, rise: float, run: float, col: 
 
 
 ## A canvas awning hung from a wall: it starts at the local origin (top
-## centre, on the wall), reaches `depth` out along +Z and falls `drop`, with
+## center, on the wall), reaches `depth` out along +Z and falls `drop`, with
 ## a scalloped valance. Uses S_CANVAS (white and `col` stripes).
 func add_awning(xf: Transform3D, w: float, depth: float, drop: float, col: Color) -> void:
 	var keep := mat
@@ -581,7 +581,7 @@ func add_arch(xf: Transform3D, w: float, h: float, depth: float, thick: float, s
 
 
 ## A railing from `a` to `b` (on the floor): a top rail `h` up, a mid rail
-## and a post every metre or so.
+## and a post every meter or so.
 func add_railing(a: Vector3, b: Vector3, h: float, col: Color, thick := 0.05) -> void:
 	add_beam(a + Vector3(0, h, 0), b + Vector3(0, h, 0), thick * 1.3, thick, col)
 	add_beam(a + Vector3(0, h * 0.5, 0), b + Vector3(0, h * 0.5, 0), thick * 0.7, thick * 0.7, col)

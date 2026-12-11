@@ -1,6 +1,6 @@
-"""Clean the generated buildings' colour textures: take out rust streaks, moss,
+"""Clean the generated buildings' color textures: take out rust streaks, moss,
 soot and blotchy stains so the buildings look kept rather than derelict
-(Matt, 2026-12-09). Only the pictures change; anything modelled into the mesh
+(Matt, 2026-12-09). Only the pictures change; anything modeled into the mesh
 (a vine, a broken edge) stays.
 
     uv run --with numpy --with scipy --with pillow python tools/environment/clean.py [names...] [--force] [--out=DIR]
@@ -15,9 +15,9 @@ pixel against the *clean* pixels round it (masked blurs), never by blurring
 the picture itself:
 - dirt = rust (orange), growth (saturated green) or soot (much darker than
   the surface round it); a dirt pixel mostly surrounded by one clean surface
-  takes that surface's colour, with its own fine light and dark kept;
-- on what is left, blotches a few centimetres across are evened out (the
-  light and dark of a patch is pulled towards the average round it) while
+  takes that surface's color, with its own fine light and dark kept;
+- on what is left, blotches a few centimeters across are evened out (the
+  light and dark of a patch is pulled toward the average round it) while
   texture finer than that (corrugation, boards, tiles) is untouched.
 """
 import json
@@ -108,7 +108,7 @@ def clean(rgb, strength=1.0, rust=True):
     amount = dirt * np.clip((frac - 0.4) / 0.2, 0, 1) * np.clip(wn / 0.2, 0, 1) * even
 
     # Rust and timber share a hue, so rust counts only where the surface round
-    # it is cool-coloured sheet (sage, blue, grey-green roofing): timber trim
+    # it is cool-colored sheet (sage, blue, gray-green roofing): timber trim
     # on a wall and timber next to a roof in the atlas are left alone.
     hh, hs, hv = h, s, v
     cool = ((hh > 75) & (hh < 250) & (hs > 0.07) & (hv > 0.3) & ~growth & ~soot).astype(np.float32)
@@ -130,7 +130,7 @@ def clean(rgb, strength=1.0, rust=True):
     amount_r = amount_r * (~paint)
     amount_r = np.clip(blur(amount_r, 0.8 * n) * 1.4, 0, 1) * strength * (1.0 if rust else 0.0)
 
-    # Replacement: the surface's colour with the pixel's own fine detail.
+    # Replacement: the surface's color with the pixel's own fine detail.
     fine = lum - blur(lum, 1.2 * n)
     fill = np.clip(near + fine[..., None] * 0.5, 0, 1)
     out = rgb + (fill - rgb) * amount[..., None]
@@ -144,7 +144,7 @@ def clean(rgb, strength=1.0, rust=True):
         fill = np.clip(sheet2 + fine[..., None] * 0.3, 0, 1)
         out = out + (fill - out) * hole[..., None]
 
-    # Even out blotches on what is clean: mid-scale light and dark towards the
+    # Even out blotches on what is clean: mid-scale light and dark toward the
     # wider average, per surface.
     lum2 = out @ np.array([0.299, 0.587, 0.114], np.float32)
     ok = (lum2 > 0.2).astype(np.float32)
@@ -155,8 +155,8 @@ def clean(rgb, strength=1.0, rust=True):
     gain = 1.0 + (gain - 1.0) * ok * even
     out = np.clip(out * gain[..., None], 0, 1)
 
-    # Grey-green and brown tinges on pale walls: pull pale, weakly coloured
-    # pixels towards the wider colour of the wall.
+    # Gray-green and brown tinges on pale walls: pull pale, weakly colored
+    # pixels toward the wider color of the wall.
     h3, s3, v3 = hsv(out)
     pale = ((v3 > 0.55) & (s3 < 0.3)).astype(np.float32)
     wall, wp = masked(out, pale, 14.0 * n)

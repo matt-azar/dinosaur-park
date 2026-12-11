@@ -201,7 +201,7 @@ func _keep_burning(dt: float, share: float) -> void:
 			_burn = _burn_t
 
 
-## Moves towards `to` by at most `step`; true once there.
+## Moves toward `to` by at most `step`; true once there.
 func _drift_to(to: Vector2, step: float) -> bool:
 	_xz = _xz.move_toward(to, step)
 	return _xz.distance_to(to) < 0.5
@@ -280,7 +280,7 @@ func _aboard() -> int:
 
 
 ## Over the dinosaurs nearest the field (within REACH), else a loop out over
-## the park towards the island's middle.
+## the park toward the island's middle.
 func _pick_target() -> Vector2:
 	var here := Vector2(_pad.x, _pad.z)
 	var best: Dinosaur = null

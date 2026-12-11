@@ -93,7 +93,7 @@ var wins := 0
 var _hunt_t := 0.0
 var _hunt_rest := 0.0
 var _prowl_t := 0.0
-var _mum: Dinosaur
+var _mom: Dinosaur
 var _edge := 1.0                   # this fight's luck and strength
 var _roar_t := 0.0
 
@@ -446,7 +446,7 @@ func _nearest_giant(r: int, radius: int) -> Vector2i:
 	return _nearest_tree(r, radius, true)
 
 
-## The deepest water it will walk into, metres: up to its chin.
+## The deepest water it will walk into, meters: up to its chin.
 func wade_depth() -> float:
 	return model.head_height() * 0.8
 
@@ -714,10 +714,10 @@ func _update_needs(dt: float) -> void:
 	if Game.reserve and growth < 0.5 and is_carnivore():
 		# A hunter's young are fed by their mother while she is near: no
 		# hungrier than she is (a little, so they still go to her kills).
-		if not is_instance_valid(_mum) or _mum.number != mother:
-			_mum = Game.wildlife.by_number(mother) if mother >= 0 else null
-		if _mum != null and not _mum.dead and position.distance_squared_to(_mum.position) < Wildlife.FED_REACH * Wildlife.FED_REACH:
-			hunger = minf(hunger, maxf(_mum.hunger, 0.45))
+		if not is_instance_valid(_mom) or _mom.number != mother:
+			_mom = Game.wildlife.by_number(mother) if mother >= 0 else null
+		if _mom != null and not _mom.dead and position.distance_squared_to(_mom.position) < Wildlife.FED_REACH * Wildlife.FED_REACH:
+			hunger = minf(hunger, maxf(_mom.hunger, 0.45))
 	if Game.reserve and hunger >= 1.0 and thirst < 1.0:
 		health -= dt / Wildlife.STARVE   # a wild animal lasts longer on an empty stomach
 	elif hunger >= 1.0 or thirst >= 1.0:
@@ -911,7 +911,7 @@ func _decide() -> void:
 		var alert := routine.temperament == DinoRoutine.Temperament.WATCHFUL or state == State.WATCH
 		var threat := _nearest_threat((25.0 if alert else 16.0) if not Game.reserve else Wildlife.ALERT + (10.0 if alert else 0.0))
 		if threat != null:
-			if float(data["defence"]) >= 20.0 and growth > 0.7:
+			if float(data["defense"]) >= 20.0 and growth > 0.7:
 				_route.clear()
 				state = State.WATCH
 				_timer = 2.0
@@ -1182,7 +1182,7 @@ func _go_drink(near := ParkMap.NO_CELL) -> bool:
 	var shore: PackedInt32Array = map.drink_shore(r)
 	if shore.is_empty():
 		return false
-	# Drinking neighbours occupy a little shoreline. A herd can gather at
+	# Drinking neighbors occupy a little shoreline. A herd can gather at
 	# one bend of the pond without all walking onto the same cell.
 	var occupied := {}
 	for d in Game.dinosaurs:
@@ -1311,7 +1311,7 @@ func _hunt_visitor() -> bool:
 
 
 ## The owner on foot (Matt, 2026-12-11): a carnivore in his region goes for
-## him within OWNER_NOTICE metres whatever its hunger, and within
+## him within OWNER_NOTICE meters whatever its hunger, and within
 ## OWNER_HUNGRY once it is hungry (`hunger` over 0.3, as for guests). A
 ## dozing animal notices only at half the distance; the young leave him be.
 const OWNER_NOTICE := 22.0
@@ -1402,7 +1402,7 @@ func _warn_herd(threat: Dinosaur) -> void:
 	for d in Game.dinosaurs:
 		if d == self or d.species != species or d.dead or d.carried or d.state in [State.FLEE, State.SLEEP, State.RAMPAGE]:
 			continue
-		if d.growth > 0.7 and float(d.data["defence"]) >= 20.0:
+		if d.growth > 0.7 and float(d.data["defense"]) >= 20.0:
 			continue
 		if position.distance_squared_to(d.position) < 12.0 * 12.0 and Game.map.region_of(d.cell()) == r:
 			d._flee_from(threat.position)
@@ -1736,14 +1736,14 @@ func take_damage(amount: float, attacker: Node) -> void:
 		return
 	if state == State.SLEEP:
 		return
-	var defence := float(data["defence"]) * lerpf(0.3, 1.0, growth)
+	var defense := float(data["defense"]) * lerpf(0.3, 1.0, growth)
 	if attacker is Dinosaur:
 		var foe := attacker as Dinosaur
 		_look = foe.position
-		if defence > 0.0:
-			# Hits back: scaled so a second of defence answers a second of attack.
-			foe.take_damage(defence * amount / maxf(1.0, float(foe.data["attack"])), self)
-		if not is_carnivore() and state != State.FLEE and defence < 20.0:
+		if defense > 0.0:
+			# Hits back: scaled so a second of defense answers a second of attack.
+			foe.take_damage(defense * amount / maxf(1.0, float(foe.data["attack"])), self)
+		if not is_carnivore() and state != State.FLEE and defense < 20.0:
 			_flee_from(foe.position)
 
 
@@ -1804,9 +1804,9 @@ func _route_to(c: Vector2i) -> bool:
 	return true
 
 
-## How much room this animal takes up on the ground: about half its length (metres).
+## How much room this animal takes up on the ground: about half its length (meters).
 ## How far the head tips up and down to look at something, and how far off
-## a guest, a vehicle and a helicopter in the air catch its eye (metres).
+## a guest, a vehicle and a helicopter in the air catch its eye (meters).
 const GAZE_UP := 0.55
 const GAZE_DOWN := 0.4
 const GAZE_GUEST := 28.0
@@ -1869,7 +1869,7 @@ func _interest() -> Node3D:
 	return best
 
 
-## How fast it gathers speed, metres a second each second: a raptor is at a
+## How fast it gathers speed, meters a second each second: a raptor is at a
 ## walk in half a second, a Brachiosaurus takes about two. The same holds
 ## when it runs for its life or its meal (Matt, 2026-12-11: hunters were
 ## overpowered. Until then every runner had `QUICK_MOST`, so a big hunter was
@@ -1890,7 +1890,7 @@ func _look_out() -> void:
 	var mine := girth()
 	var f := Engine.get_process_frames()
 	if f - _near_frame >= 6 or f < _near_frame:
-		# Where everyone stands, in squares of NEAR_CELL metres, made again
+		# Where everyone stands, in squares of NEAR_CELL meters, made again
 		# every few frames: looking at every animal from every animal was
 		# the second dearest thing they did.
 		_near_frame = f
@@ -2032,9 +2032,9 @@ func _move_step(dt: float) -> void:
 const QUICK_LEAST := 1.0
 const QUICK_MOST := 5.0
 const BRAKE := 1.6
-## The longest stretch of a move checked as one step (metres): under half a cell.
+## The longest stretch of a move checked as one step (meters): under half a cell.
 const STRIDE := 0.9
-## The furthest it goes between looks at where it is heading (metres).
+## The furthest it goes between looks at where it is heading (meters).
 const STEER := 0.45
 
 
@@ -2062,7 +2062,7 @@ func clear_ground_to(p: Vector3) -> bool:
 	return true
 
 
-func turn_towards(p: Vector3, dt: float) -> void:
+func turn_toward(p: Vector3, dt: float) -> void:
 	_look = p
 	var diff := wrapf(atan2(p.x - position.x, p.z - position.z) - _heading, -PI, PI)
 	_heading += clampf(diff, -1.6 * dt, 1.6 * dt)

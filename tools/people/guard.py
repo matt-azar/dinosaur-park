@@ -9,7 +9,7 @@ r, g, b = a[..., 0], a[..., 1], a[..., 2]
 mx, mn = a.max(-1), a.min(-1)
 lum = 0.3 * r + 0.59 * g + 0.11 * b
 sat = (mx - mn) / np.maximum(mx, 1e-3)
-# Skin-coloured pixels (warm, red well over green) stay, with the mask's own.
+# Skin-colored pixels (warm, red well over green) stay, with the mask's own.
 warm = np.clip((r - g) / np.maximum(mx, 1e-3) * 6 - 0.9, 0, 1) * np.clip(sat * 5 - 0.6, 0, 1)
 keep = np.clip(np.maximum(skin, warm), 0, 1)
 # Pale cloth (the shirt) goes light blue, the olive (trousers, hat) dark navy.

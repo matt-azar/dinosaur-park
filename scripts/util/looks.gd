@@ -30,7 +30,7 @@ static func _mat(name: String) -> ShaderMaterial:
 	return _cache[name]
 
 
-## Buildings, vehicles, fences, people: vertex colour times a surface texture.
+## Buildings, vehicles, fences, people: vertex color times a surface texture.
 static func world() -> ShaderMaterial:
 	return _mat("world")
 
@@ -90,7 +90,7 @@ static func birds() -> ShaderMaterial:
 	return _mat("birds")
 
 
-## Unshaded, vertex-coloured and see-through: blob shadows, dust, spray.
+## Unshaded, vertex-colored and see-through: blob shadows, dust, spray.
 static func soft() -> StandardMaterial3D:
 	if not _cache.has("soft"):
 		var m := StandardMaterial3D.new()
@@ -104,7 +104,7 @@ static func soft() -> StandardMaterial3D:
 	return _cache["soft"]
 
 
-## Like soft(), but the per-instance MultiMesh colour tints it (particles).
+## Like soft(), but the per-instance MultiMesh color tints it (particles).
 static func soft_instanced() -> StandardMaterial3D:
 	if not _cache.has("soft_i"):
 		var m := soft().duplicate() as StandardMaterial3D

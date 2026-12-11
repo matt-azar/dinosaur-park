@@ -1,6 +1,6 @@
 """The dinosaur models: shapes, skeleton joints and hide painting.
 
-Coordinates are game coordinates (x right, y up, z forward, metres). Each
+Coordinates are game coordinates (x right, y up, z forward, meters). Each
 species returns a Spec: the shapes (a lib.Model), the bone layout, build
 budgets and a painter that turns baked maps into albedo and surface kind.
 """
@@ -18,7 +18,7 @@ V = Vector
 
 
 def frame(d, up):
-    """A rotation taking local Z to direction d with local Y towards up."""
+    """A rotation taking local Z to direction d with local Y toward up."""
     z = V(d).normalized()
     x = V(up).cross(z).normalized()
     y = z.cross(x)
@@ -75,7 +75,7 @@ def ring_at(key, z):
 
 
 def side_x(ring, dy):
-    """How far out the surface of a ring lies dy above its centre."""
+    """How far out the surface of a ring lies dy above its center."""
     y, w, up, dn, pw, top = ring
     e = 2.0 / pw
     s = min(1.0, abs(dy) / (up if dy >= 0 else dn))
@@ -170,7 +170,7 @@ def leg(m, bones, kind, hip, knee, ankle, ball, r, toes, claw_mat=M_CLAW, mirror
 
 def eyes(m, pos, r, brow=1.0, pupil="slit"):
     """Eyeballs (a painted iris and a slit or round pupil) half hidden by
-    lids in an almond opening, under a heavy brow. pos: the eyeball's centre
+    lids in an almond opening, under a heavy brow. pos: the eyeball's center
     (left)."""
     m.eyes.append((V(pos), r))
     for sx in (1.0, -1.0):
@@ -231,7 +231,7 @@ def C(c):
 
 
 def coat(maps, back, side, belly, line=-0.15, soft=0.3, back_at=0.45):
-    """Countershading: a dark back, the flank colour and a pale belly, the
+    """Countershading: a dark back, the flank color and a pale belly, the
     boundaries wavering with the noise as on a real hide."""
     N, nz = maps["nrm"], maps["noise"]
     up = N[..., 1] + (nz[..., 0] - 0.5) * 0.55 + (nz[..., 1] - 0.5) * 0.3
@@ -245,7 +245,7 @@ def dorsal(maps, lo=-0.35, hi=0.15):
 
 
 def bands(maps, f, warp=2.5, width=0.5, slant=0.5, phase=0.0):
-    """Bars across the body every 2 pi / f metres (warped by the noise)."""
+    """Bars across the body every 2 pi / f meters (warped by the noise)."""
     P, nz = maps["pos"], maps["noise"]
     s = np.sin(P[..., 2] * f + (nz[..., 0] - 0.5) * warp + (nz[..., 1] - 0.5) * warp * 0.4 + P[..., 1] * slant + phase)
     return smoothstep(1.0 - 2.0 * width, 1.0 - 2.0 * width + 0.35, s)
@@ -310,7 +310,7 @@ def along(maps, m, mat, sel):
 
 
 def shade_parts(maps, m, c, kind, mat, base, tip, k=0.6, power=1.0, bars=None):
-    """Hard parts shaded from base to tip; bars = (count, colour) paints
+    """Hard parts shaded from base to tip; bars = (count, color) paints
     dark bars across (for feathers)."""
     sel = maps["id"] == mat
     if not sel.any():
@@ -386,14 +386,14 @@ def body_folds(m, j, key, neck=1.0, belly=1.0, tail=1.0, gular=0.0):
                0.05 * gular, 0.012 * gular, facing=(0, -1, 0), face_min=0.2)
 
 
-def finish(maps, c, kind, colours):
+def finish(maps, c, kind, colors):
     """Fills in the non-hide parts by material id; returns rgb, kind."""
     ids = maps["id"]
-    for mid, col, k in colours:
+    for mid, col, k in colors:
         sel = ids == mid
         c[sel] = C(col)
         kind[sel] = k
-    # Shade the eye: a darker rim and a lighter centre round the pupil.
+    # Shade the eye: a darker rim and a lighter center round the pupil.
     return c, kind
 
 
@@ -529,7 +529,7 @@ def theropod(raptor=False):
     # Body anatomy: chest, hip muscles, a ridge of scutes down the back.
     m.add("body", ellipsoid(V((0, 2.25, 0.85)), (0.46 * w, 0.5, 0.62)))
     for sx in (1.0, -1.0):
-        # Thigh: a great muscle mass from the hip down towards the knee.
+        # Thigh: a great muscle mass from the hip down toward the knee.
         m.add("body", ellipsoid(V((sx * 0.55 * w, 2.45, 0.12)), (0.4 * w, 0.85, 0.66), (-0.42, 0, sx * 0.08)))
         # Tail-base muscle running back from the thigh.
         m.add("body", ellipsoid(V((sx * 0.3 * w, 2.75, -1.6)), (0.3 * w, 0.42, 1.2), (0.08, 0, 0)))
@@ -616,7 +616,7 @@ def theropod(raptor=False):
         P, nz = maps["pos"], maps["noise"]
         up = dorsal(maps)
         if raptor:
-            # Umber back, warm grey-brown flanks, cream throat and belly; a
+            # Umber back, warm gray-brown flanks, cream throat and belly; a
             # rufous wash over the head and neck, pale bars down the tail
             # and dark freckles on the flanks.
             c = coat(maps, (0.2, 0.18, 0.17), (0.42, 0.35, 0.27), (0.86, 0.8, 0.68))
@@ -630,7 +630,7 @@ def theropod(raptor=False):
             mask = smoothstep(0.06, 0.03, d + (nz[..., 0] - 0.5) * 0.03) * ends * (np.abs(P[..., 0]) > 0.05)
             c = c * (1.0 - 0.6 * mask)[..., None]
         else:
-            # Ochre-tan with an olive-brown back, dark saddles over the
+            # Ocher-tan with an olive-brown back, dark saddles over the
             # back that break up into blotches down the flanks, a scatter of
             # dark spots, and a rusty flush on the horns over the eyes.
             c = coat(maps, (0.27, 0.23, 0.15), (0.6, 0.45, 0.27), (0.86, 0.78, 0.6), back_at=0.2)
@@ -681,7 +681,7 @@ def jaw_under(skull, rows, k=0.92, up=0.07, lip_at=0.79):
 
 
 def eye_at(skull, z, up=0.32, sink=0.025):
-    """The eyeball centre on a skull's side at z, `up` of the way to the top."""
+    """The eyeball center on a skull's side at z, `up` of the way to the top."""
     r = ring_at(skull, z)
     return (side_x(r, r[2] * up) - sink, r[0] + r[2] * up, z)
 
@@ -693,7 +693,7 @@ def top_y(key):
 
 
 def flanks(m, key, w, hips, shoulders, sx_list=(1.0, -1.0)):
-    """Muscle masses over the hips and shoulders: (centre, radii)."""
+    """Muscle masses over the hips and shoulders: (center, radii)."""
     for sx in sx_list:
         for c, r in hips + shoulders:
             m.add("body", ellipsoid(V((sx * c[0], c[1], c[2])), r))
@@ -701,7 +701,7 @@ def flanks(m, key, w, hips, shoulders, sx_list=(1.0, -1.0)):
 
 def plate(base, h, ln, lean, th=0.035, n=7):
     """A flat, rounded-diamond plate rising from base: h tall, ln long,
-    leaning by the vector lean per metre of height."""
+    leaning by the vector lean per meter of height."""
     rings = []
     for k in range(n + 1):
         t = k / n
@@ -800,7 +800,7 @@ def hadrosaur():
     ly = np.array([lip(z)[0] for z in lz])
 
     def paint(maps):
-        # Olive-grey back, khaki flanks, cream belly; broken dark bands
+        # Olive-gray back, khaki flanks, cream belly; broken dark bands
         # over the back, a line of pale spots low on the flank, a rusty comb.
         P = maps["pos"]
         up = dorsal(maps)
@@ -921,8 +921,8 @@ def ceratopsian():
     ly = np.array([lip(z)[0] for z in lz])
 
     def paint(maps):
-        # Warm grey-brown with darker blotches and a pale belly; the frill
-        # a display of ochre with dark streaks and a pale rim.
+        # Warm gray-brown with darker blotches and a pale belly; the frill
+        # a display of ocher with dark streaks and a pale rim.
         c1, c2 = (0.33, 0.29, 0.23), (0.78, 0.58, 0.34)
         P, ids = maps["pos"], maps["id"]
         up = dorsal(maps)
@@ -931,7 +931,7 @@ def ceratopsian():
         c = lerp(c, C((0.62, 0.56, 0.45)), speckle(maps, 0.1) * up * 0.5)
         c = skin_detail(maps, c, cell=0.12)
         kind = base_kind(maps)
-        # The frill's front face: a warm display colour with darker streaks
+        # The frill's front face: a warm display color with darker streaks
         # fanning out from the base and a pale scalloped rim.
         rel = P - np.array([0, 2.5, 2.5], np.float32)
         d = rel[..., 1] * 0.62 - rel[..., 2] * 0.78
@@ -1045,7 +1045,7 @@ def stegosaur():
     tz, ty_ = top_y(key)
 
     def paint(maps):
-        # Dusky green-grey with rows of dark spots, a pale belly; plates
+        # Dusky green-gray with rows of dark spots, a pale belly; plates
         # flushed rust at the edge and veined (they carried blood vessels).
         c1, c2 = (0.3, 0.34, 0.25), (0.78, 0.5, 0.28)
         P, ids = maps["pos"], maps["id"]
@@ -1061,7 +1061,7 @@ def stegosaur():
         mouth_lips(maps, c, kind, 2.6, 3.22, lip)
         parts(maps, m, c, kind, (0.5, 0.35, 0.12), claw=((0.22, 0.2, 0.17), (0.4, 0.37, 0.32)),
               horn=((0.8, 0.75, 0.62), (0.2, 0.18, 0.15)))
-        # Plates: hide at the base, flushing to orange-red towards the edge.
+        # Plates: hide at the base, flushing to orange-red toward the edge.
         pl = ids == M_PLATE
         h = P[..., 1] - np.interp(P[..., 2], tz, ty_)
         t = smoothstep(-0.05, 0.6, h)
@@ -1151,7 +1151,7 @@ def sauropod():
         [0.85, 0.66, 0.56, 0.5, 0.46, 0.52], [(-0.4, 0.12, 0.1, 0.0), (0.0, 0.14, 0.11, 0.12), (0.4, 0.12, 0.1, 0.0)], muscle=0.8, wrinkly=1.0)
 
     def paint(maps):
-        # Slate-brown back, sandy grey flanks, a pale throat and belly;
+        # Slate-brown back, sandy gray flanks, a pale throat and belly;
         # soft darker bands ringing the neck and faint blotches.
         P = maps["pos"]
         up = dorsal(maps)
@@ -1318,7 +1318,7 @@ def tyrannosaur():
         c = lerp(c, C((0.68, 0.6, 0.45)), speckle(maps, 0.12) * up * smoothstep(0.5, -0.1, maps["nrm"][..., 1]) * 0.6)
         c = skin_detail(maps, c, cell=0.12)
         kind = base_kind(maps)
-        # Old scars of colour: a rusty flush over the face and down the neck.
+        # Old scars of color: a rusty flush over the face and down the neck.
         flush = smoothstep(2.0, 3.2, P[..., 2]) * smoothstep(4.2, 4.6, P[..., 1]) * (0.5 + 0.5 * maps["noise"][..., 0])
         c = lerp(c, C((0.52, 0.27, 0.17)), flush * 0.45)
         c = _hunter_face(maps, c, kind, lip, ey, 2.5, 3.93, (0.74, 0.66, 0.52))
@@ -1420,7 +1420,7 @@ def spinosaur():
         [0.58, 0.46, 0.27, 0.2, 0.14, 0.16], toes, muscle=0.8)
 
     def paint(maps):
-        # Blue-grey back, olive-grey flanks, a pale belly; dark
+        # Blue-gray back, olive-gray flanks, a pale belly; dark
         # river-predator blotches along the flanks and bands on the tail.
         c1 = (0.3, 0.34, 0.33)
         P, nz = maps["pos"], maps["noise"]

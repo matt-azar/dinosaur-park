@@ -100,12 +100,12 @@ static func dome() -> ArrayMesh:
 	# The floor, with a slot where the stairs from the tunnel come up.
 	var slot_end := Way.dome_slot_z()
 	var half := Way.SHAFT_HALF
-	var disc := PackedVector2Array()
+	var disk := PackedVector2Array()
 	for i in 32:
-		disc.append(Vector2(cos(i * TAU / 32), sin(i * TAU / 32)) * 2.72)
+		disk.append(Vector2(cos(i * TAU / 32), sin(i * TAU / 32)) * 2.72)
 	for part: Rect2 in [Rect2(-3, top.z, 6, 3), Rect2(-3, -3, 6, 3 + slot_end), Rect2(-3, slot_end, 3 - half, top.z - slot_end), Rect2(half, slot_end, 3 - half, top.z - slot_end)]:
 		var box := PackedVector2Array([part.position, Vector2(part.end.x, part.position.y), part.end, Vector2(part.position.x, part.end.y)])
-		for poly: PackedVector2Array in Geometry2D.intersect_polygons(disc, box):
+		for poly: PackedVector2Array in Geometry2D.intersect_polygons(disk, box):
 			for i in range(1, poly.size() - 1):
 				mb.tri(Vector3(poly[0].x, top.y, poly[0].y), Vector3(poly[i].x, top.y, poly[i].y), Vector3(poly[i + 1].x, top.y, poly[i + 1].y), floor_col, Vector3.UP)
 	shaft(mb, top, top.y, true)

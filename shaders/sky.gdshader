@@ -1,4 +1,4 @@
-// The sky: a dome around the camera with a colour gradient, the sun and its
+// The sky: a dome around the camera with a color gradient, the sun and its
 // glow, and two drifting layers of cloud that thicken with the weather.
 shader_type spatial;
 render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
@@ -37,7 +37,7 @@ void fragment() {
 	vec3 cc = mix(cloud_lit, cloud_dark, shade * 0.75) + sun_c * pow(s, 8.0) * 0.3 * (1.0 - shade);
 	c = mix(c, cc, cl * smoothstep(0.0, 0.22, d.y));
 	c += sun_c * smoothstep(0.9993, 0.9998, s) * (1.0 - cl) * 2.0;
-	// Below the horizon: haze fading to a dark sea colour.
+	// Below the horizon: haze fading to a dark sea color.
 	c = mix(c, horizon_col * 0.75, smoothstep(0.0, -0.25, d.y));
 	ALBEDO = c;
 }

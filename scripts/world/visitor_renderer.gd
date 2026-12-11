@@ -6,12 +6,12 @@ extends Node3D
 ## walk phases and looks are packed into one buffer per type; the person
 ## shader does the walking, bobbing and idling.
 
-## Floats per instance in a MultiMesh buffer: a 3x4 transform, colour, custom data.
+## Floats per instance in a MultiMesh buffer: a 3x4 transform, color, custom data.
 const STRIDE := 20
 
 var _sets: Array[MultiMeshInstance3D] = []
 var _blobs: MultiMeshInstance3D   # soft round shadows under every guest
-## How far outside the view's edges a guest is still drawn (metres): a
+## How far outside the view's edges a guest is still drawn (meters): a
 ## guest stands about 2 m tall and his position is at his feet. Further
 ## while guests cast shadows, which can fall into the view from outside it.
 const FRUSTUM_MARGIN := 3.0
@@ -23,7 +23,7 @@ func _ready() -> void:
 	for mesh in Visitor.meshes():
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		# Colours on too: without them this renderer reads the custom data as colours.
+		# Colors on too: without them this renderer reads the custom data as colors.
 		mm.use_colors = true
 		mm.use_custom_data = true
 		mm.mesh = mesh
@@ -43,7 +43,7 @@ func _ready() -> void:
 	add_child(_blobs)
 
 
-## A dark disc that fades out to its rim: a cheap contact shadow.
+## A dark disk that fades out to its rim: a cheap contact shadow.
 static func blob_mesh() -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var mid := Color(0, 0, 0, 0.38)
@@ -133,7 +133,7 @@ func _process(_delta: float) -> void:
 			buf[o + 9] = b.y.z
 			buf[o + 10] = b.z.z
 			buf[o + 11] = p.z
-			# Colour (white: see _ready), then custom data: walk phase,
+			# Color (white: see _ready), then custom data: walk phase,
 			# stride, look (see Person.custom). The shader bobs the body.
 			buf[o + 12] = 1.0
 			buf[o + 13] = 1.0

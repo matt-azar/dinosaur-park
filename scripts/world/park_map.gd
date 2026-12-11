@@ -39,7 +39,7 @@ var path := PackedByteArray()
 var track := PackedByteArray()      # safari tour track
 ## The line the tour jeeps follow (`tour_route`). Track is two cells wide:
 ## each cell of the line has the three cells to its east and south as its
-## other half, so the middle of the track is a metre east and south of the
+## other half, so the middle of the track is a meter east and south of the
 ## line (`track_wide`, `track_point`). Old parks' track is its own line.
 var track_mid := PackedByteArray()
 ## Service roads. Jeeps, trucks and buses drive fastest on them and keep to
@@ -59,7 +59,7 @@ var tree := PackedByteArray()
 ## Rocks set down as scenery: 0 = none, else Rocks.code(shape, size). Looks only.
 var rock := PackedByteArray()
 var water := PackedByteArray()
-## Litter on path cells, 0 (clean) upwards; guests drop it, cleaners sweep it.
+## Litter on path cells, 0 (clean) upward; guests drop it, cleaners sweep it.
 var litter := PackedFloat32Array()
 var litter_version := 0
 var bld: Array = []                 # Building or null, per cell
@@ -269,7 +269,7 @@ func to_dict() -> Dictionary:
 	}
 
 
-## Fills the cell and fence arrays from a save. Call rebuild_all() afterwards.
+## Fills the cell and fence arrays from a save. Call rebuild_all() afterward.
 func load_dict(d: Dictionary) -> void:
 	var nn := n * n
 	var p := Marshalls.base64_to_raw(d.get("path", ""))
@@ -693,7 +693,7 @@ func _shape_bridge(cells: Array[Vector2i], along_z: bool) -> bool:
 		lo = mini(lo, v)
 		hi = maxi(hi, v)
 	var count := hi - lo + 1
-	var levelled := _level_banks(cells, along_z, lo, hi)
+	var leveled := _level_banks(cells, along_z, lo, hi)
 	var ha := 0.0
 	var hb := 0.0
 	var na := 0
@@ -720,7 +720,7 @@ func _shape_bridge(cells: Array[Vector2i], along_z: bool) -> bool:
 		var h := minf(top, minf(ha + (k + 0.5) * DECK_RISE, hb + (count - k - 0.5) * DECK_RISE))
 		h = maxf(h, lerpf(ha, hb, (k + 0.5) / count))
 		deck[idx_v(c)] = maxf(h, land[k] + 0.05)
-	return levelled
+	return leveled
 
 
 ## How far above the water the ground is made where a bridge lands, at least.
@@ -985,8 +985,8 @@ func square_bridges() -> int:
 			var before := PackedFloat32Array()
 			for c in cells:
 				before.append(deck[idx_v(c)])
-			var levelled := _shape_bridge(cells, b & BRIDGE_ALONG_Z != 0)
-			var moved := grew or levelled
+			var leveled := _shape_bridge(cells, b & BRIDGE_ALONG_Z != 0)
+			var moved := grew or leveled
 			for k in cells.size():
 				moved = moved or absf(deck[idx_v(cells[k])] - before[k]) > 0.001
 			if not moved:
@@ -1213,7 +1213,7 @@ func is_gate(e: Vector3i) -> bool:
 	return (is_track(cs[0]) and is_track(cs[1])) or (is_road(cs[0]) and is_road(cs[1]))
 
 
-## Straight run of edges from corner `a` towards corner `b` along the longer axis.
+## Straight run of edges from corner `a` toward corner `b` along the longer axis.
 func fence_line_edges(a: Vector2i, b: Vector2i) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
 	if absi(b.x - a.x) >= absi(b.y - a.y):
@@ -1402,7 +1402,7 @@ func region_fence(r: int) -> Array[Vector3i]:
 	# past a feeding station: any joined end to end through sections blocked
 	# on both sides, and those straight on along a line blocked on one side.
 	# So a divider is whole in both exhibits' fences even where it runs
-	# through a pond, but a neighbour's fence along the same shore is not
+	# through a pond, but a neighbor's fence along the same shore is not
 	# taken in.
 	var stack: Array[Vector3i] = out.duplicate()
 	while not stack.is_empty():
@@ -1462,7 +1462,7 @@ func all_fence_edges() -> Array[Vector3i]:
 	return out
 
 
-## Closest fence edge to a world point within `tolerance` metres, or NO_EDGE.
+## Closest fence edge to a world point within `tolerance` meters, or NO_EDGE.
 func fence_edge_near(p: Vector3, tolerance: float) -> Vector3i:
 	var fx := p.x / Game.CELL
 	var fz := p.z / Game.CELL
@@ -1493,9 +1493,9 @@ func can_step_ortho(a: Vector2i, b: Vector2i) -> bool:
 	return is_walkable(a) and is_walkable(b) and fence_between(a, b) <= 0.0
 
 
-## Whether a dinosaur may step from `a` to the neighbouring cell `b`.
+## Whether a dinosaur may step from `a` to the neighboring cell `b`.
 ## Diagonal steps need both side routes open, so nothing squeezes past a fence corner.
-## Only for neighbours: cells further apart are never one step (a fence
+## Only for neighbors: cells further apart are never one step (a fence
 ## between them would not be seen), so anything that moves must go cell by cell.
 func can_step(a: Vector2i, b: Vector2i) -> bool:
 	if absi(a.x - b.x) > 1 or absi(a.y - b.y) > 1:
@@ -1508,7 +1508,7 @@ func can_step(a: Vector2i, b: Vector2i) -> bool:
 
 
 ## Whether a fence stands between two cells, whatever the ground is: for
-## neighbours the section between them (any of the four round the shared
+## neighbors the section between them (any of the four round the shared
 ## corner for a diagonal), and always for cells further apart, which no
 ## single step may join.
 func fenced(a: Vector2i, b: Vector2i) -> bool:
@@ -1522,7 +1522,7 @@ func fenced(a: Vector2i, b: Vector2i) -> bool:
 	return fence_between(a, c1) > 0.0 or fence_between(c1, b) > 0.0 or fence_between(a, c2) > 0.0 or fence_between(c2, b) > 0.0
 
 
-func _neighbourhood(cells: Array[Vector2i]) -> Array[Vector2i]:
+func _neighborhood(cells: Array[Vector2i]) -> Array[Vector2i]:
 	var seen := {}
 	var out: Array[Vector2i] = []
 	for c in cells:
@@ -1536,7 +1536,7 @@ func _neighbourhood(cells: Array[Vector2i]) -> Array[Vector2i]:
 
 
 func _refresh_dino_graph(cells: Array[Vector2i]) -> void:
-	for a in _neighbourhood(cells):
+	for a in _neighborhood(cells):
 		var ia := idx_v(a)
 		for d in DIRS8:
 			var b := a + d
@@ -1563,7 +1563,7 @@ func is_drivable(c: Vector2i) -> bool:
 
 ## Graph updates after a bridge goes up or comes down.
 func _bridge_graphs(cells: Array[Vector2i]) -> void:
-	var touched := _neighbourhood(cells)
+	var touched := _neighborhood(cells)
 	_refresh_dino_graph(cells)
 	for c in touched:
 		vehicle_grid.set_point_solid(c, not is_drivable(c))
@@ -1572,7 +1572,7 @@ func _bridge_graphs(cells: Array[Vector2i]) -> void:
 
 
 func _refresh_visitor_graph(cells: Array[Vector2i]) -> void:
-	var area := _neighbourhood(cells)
+	var area := _neighborhood(cells)
 	for a in area:
 		var ia := idx_v(a)
 		if is_visitor_cell(a):
@@ -1745,7 +1745,7 @@ func bend_code(x: int, z: int) -> int:
 
 ## The middle of the curve a road cell of a whole bend belongs to (world x, z),
 ## or Vector2.INF.
-func bend_centre(c: Vector2i) -> Vector2:
+func bend_center(c: Vector2i) -> Vector2:
 	var code := bend_code(c.x, c.y)
 	if code == 0 or code > 100 or road[c.y * n + c.x] == 0:
 		return Vector2.INF
@@ -2043,7 +2043,7 @@ func litter_near(c: Vector2i) -> float:
 	return total / 3.0
 
 
-## Sweeps a cell and its neighbours. Returns how much was picked up.
+## Sweeps a cell and its neighbors. Returns how much was picked up.
 func sweep(c: Vector2i, amount: float) -> float:
 	var got := 0.0
 	for d: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
@@ -2265,7 +2265,7 @@ func tour_route(start: Vector2i) -> Array[Vector2i]:
 
 ## Giant trees (Matt, 2026-12-10: taller trees only the Brachiosaurus can
 ## reach). `tree` holds TREE or TREE_GIANT on a cell. A giant's crown begins
-## about `GIANT_CROWN` metres up, so only an animal whose head comes to
+## about `GIANT_CROWN` meters up, so only an animal whose head comes to
 ## `GIANT_REACH` feeds from one (`Dinosaur.reaches_giants`), and no two stand
 ## within `GIANT_GAP` cells of each other: their crowns are 8 m across.
 const TREE := 1

@@ -8,7 +8,7 @@ the alternatives (an empty one leaves it out), "{species}", "{building}",
 
 `TESTS` and `FRESH` are questions written by hand in other words, never used
 for training: build.py reports how many the trained model gets right. Patterns
-were added after looking at which TESTS failed; FRESH was written afterwards
+were added after looking at which TESTS failed; FRESH was written afterward
 and is not looked at while tuning, so it is the honest figure. Keep it so: if
 you tune against FRESH, write a new set.
 
@@ -40,7 +40,7 @@ ALIASES = {
         "entrance": ["park entrance", "entrance", "front gate", "main gate"],
         "food_stand": ["food stand", "food stall", "burger stand", "snack stand", "food kiosk"],
         "restroom": ["restroom", "toilet", "bathroom", "loo", "washroom", "lavatory"],
-        "first_aid": ["first aid clinic", "first aid", "clinic", "first aid post", "medical centre", "medical center"],
+        "first_aid": ["first aid clinic", "first aid", "clinic", "first aid post", "medical center"],
         "helipad": ["emergency helipad", "helipad", "helicopter pad", "air ambulance", "helicopter"],
         "souvenir_shop": ["souvenir shop", "gift shop", "souvenir stand", "gift store"],
         "drinks_stand": ["drinks stand", "drink stand", "drinks stall", "drinks kiosk", "juice stand"],
@@ -222,7 +222,7 @@ INTENTS = {
         "what (do|are) (the|our|) (guests|visitors|people) (like|love|enjoy|enjoying|liking|praise) (about the park|here|most|the most|best|)",
         "what (are|is) (we|the park) doing (well|right|good)",
         "(what is|whats) (going|working) (well|right)",
-        "what (is|are) (the|our|) (guests|visitors) favourite (thing|things|attraction|part|dinosaur)",
+        "what (is|are) (the|our|) (guests|visitors) favorite (thing|things|attraction|part|dinosaur)",
         "(any|is there any|got any) (good news|praise|compliments|good feedback|positive feedback)",
         "what (makes|is making) (the|our|) (guests|visitors) happy",
         "(what is|whats) the best (thing|part) (about|of) (the|our) park",
@@ -364,7 +364,7 @@ INTENTS = {
     "unlock": [
         "how (do|can) (i|we) (unlock|get|build|make|get access to) (a|an|the|) {building}",
         "why (cant|cannot|can not) (i|we) build (a|an|the|) {building}",
-        "why (is|are) (the|) {building} (locked|greyed out|unavailable|not available|disabled)",
+        "why (is|are) (the|) {building} (locked|grayed out|unavailable|not available|disabled)",
         "(when|how) (can|do) (i|we) (get|have|start building|unlock) {building}",
         "what (do i|do we|must i) (need|have to do|have to research) (to build|to unlock|to get|for) (a|an|the|) {building}",
         "(which|what) (research|project) (unlocks|gives us|do i need for|is needed for) (a|an|the|) {building}",
@@ -372,7 +372,7 @@ INTENTS = {
         "(can|could) (i|we) build (a|an|the|) {building} (yet|now|)",
         "where (do|can) (i|we) find (the|a|) {building} (in the build menu|in the menu|to build|)",
         "how (do|can) (i|we) unlock (more|new) (buildings|things|stuff|things to build)",
-        "why (is|are) (so much|so many buildings|everything|half the menu) (locked|greyed out)",
+        "why (is|are) (so much|so many buildings|everything|half the menu) (locked|grayed out)",
     ],
     "digs": [
         "(where is|wheres|how is|hows) (the|our) (expedition|dig|dig team|fossil hunt|expeditions)",
@@ -405,7 +405,7 @@ INTENTS = {
     ],
     "goals": [
         "(what are|whats|what is) (our|the|my) (goals|objectives|goal|objective|targets|aims|mission|next goal|next objective)",
-        "what (should|do) (we|i) (be|) (aim|aiming|work|working) (for|towards|on) (next|)",
+        "what (should|do) (we|i) (be|) (aim|aiming|work|working) (for|toward|on) (next|)",
         "(which|what) (objectives|goals) (are left|have we done|are done|remain|have we completed|are still open)",
         "how (close|far) are (we|) (to|from) (the|our) (next|) (goal|objective|target)",
         "(how do i|what do i need to) (win|complete the objectives|finish the game|beat this exercise|finish the exercise)",
@@ -501,7 +501,7 @@ INTENTS = {
     # --- How the game works ---------------------------------------------------
     "how_rating": [
         "how (is|does) the (rating|park rating|star rating|score) (worked out|calculated|work|decided|made up|computed)",
-        "what (affects|decides|determines|goes into|makes up|counts towards) the (rating|park rating|stars|score)",
+        "what (affects|decides|determines|goes into|makes up|counts toward) the (rating|park rating|stars|score)",
         "how (does|do) (guest happiness|happiness|guest ratings|stars|the stars) work",
         "what (makes|gives) a (guest|visitor) (happy|give five stars|give a good rating|rate us well|unhappy)",
         "(explain|tell me about|how do you work out) the (rating|rating system|star rating|happiness system)",
@@ -716,7 +716,7 @@ INTENTS = {
         "(what is|whats) the (capital|population|president|prime minister|currency|language|flag) of (france|spain|japan|brazil|canada|germany|india|china|italy|egypt)",
         "(tell|give) me a (joke|story|poem|riddle|secret|fun fact|limerick)",
         "(write|compose|make up) (a|an|me a) (poem|song|essay|story|email|letter|haiku) (about|for) (love|my mother|the sea|cats|work|my boss|summer)",
-        "(what is|whats) (the meaning of life|your favourite colour|your favourite food|the time|the date|two plus two|the square root of nine|the answer)",
+        "(what is|whats) (the meaning of life|your favorite color|your favorite food|the time|the date|two plus two|the square root of nine|the answer)",
         "who (won|is winning|will win) the (world cup|election|match|game|war|league|race)",
         "(what is|whats) (2|3|7|12|15) (plus|times|minus|divided by) (4|5|9|20|6)",
         "(do you|can you) (like|play|speak|know|watch) (music|football|chess|french|spanish|movies|python|cooking|television)",
@@ -731,11 +731,11 @@ INTENTS = {
         "(what|which) (car|phone|computer|film|book|team|band) (should i buy|is best|do you like|do you recommend)",
         "(are|is) (aliens|ghosts|dragons|unicorns|vampires|santa) real",
         "how (old|tall|heavy|rich) (are you|is the moon|is the earth|is the sun|is the universe)",
-        "(what is|whats) (my|your) (horoscope|star sign|favourite film|phone number|address|password)",
+        "(what is|whats) (my|your) (horoscope|star sign|favorite film|phone number|address|password)",
         "(recommend|suggest) (a|some) (film|book|restaurant in town|holiday|music|recipe)",
         "what did you (have for|eat for) (lunch|breakfast|dinner)",
         "(tell me about|whats the news on) (politics|the economy of europe|sport|the weather in london|celebrities|the royal family)",
-        "how (do|does) (aeroplanes|planes|birds|rockets|magnets|computers|vaccines|volcanoes) (fly|work)",
+        "how (do|does) (airplanes|planes|birds|rockets|magnets|computers|vaccines|volcanoes) (fly|work)",
         "(can|could) you (do my homework|drive a car|fix my computer|lend me money|call my wife|order a pizza|book a flight)",
     ],
 }
@@ -822,7 +822,7 @@ TESTS = [
     ("How do I unlock the viewing dome?", "unlock"),
     ("Why can't I build a restaurant?", "unlock"),
     ("What do I have to research to get buses?", "unlock"),
-    ("Why is the high security fence greyed out?", "unlock"),
+    ("Why is the high security fence grayed out?", "unlock"),
     ("Can I build a hotel yet?", "unlock"),
     ("When is the dig team due back?", "digs"),
     ("Where should we send the next expedition?", "digs"),
@@ -950,7 +950,7 @@ FRESH = [
     ("How many stars are we on?", "rating"),
     ("What's upsetting the visitors?", "complaints"),
     ("What did the surveys say?", "complaints"),
-    ("What's the visitors' favourite thing?", "praise"),
+    ("What's the visitors' favorite thing?", "praise"),
     ("How many visitors today?", "guests"),
     ("How can I attract more people to the park?", "guests"),
     ("How many stegos do we have?", "dinos"),

@@ -13,7 +13,7 @@ signal action_message_posted(msg: Dictionary)
 ## new `origin` and `rot`. `from` and `from_rot` are where it stood.
 signal building_moved(b: Building, from: Vector2i, from_rot: int)
 
-const CELL := 2.0           # metres per grid cell
+const CELL := 2.0           # meters per grid cell
 ## Map sizes a new park can have, in cells per side (a cell is 2 m).
 const MAP_SIZES: Array[int] = [128, 192, 256, 384]
 const MAP_SIZE_NAMES: Array[String] = ["Small (256 m)", "Medium (384 m)", "Large (512 m)", "Huge (768 m)"]
@@ -31,7 +31,7 @@ const OLD_DAY_LENGTH := 240.0
 const START_MONEY := 250000
 const START_FEE := 300
 ## The ticket price guests consider fair for an average visit. Guest value
-## judgements and how many guests turn up are both scaled from this.
+## judgments and how many guests turn up are both scaled from this.
 const FEE_ANCHOR := float(START_FEE)
 ## Children and seniors pay these shares of the ticket by default (Matt,
 ## 2026-12-11: discounts for both; the shares are ours). The player sets them
@@ -90,7 +90,7 @@ const SPECIES := {
 		"color": Color(0.62, 0.52, 0.36), "color2": Color(0.85, 0.78, 0.6),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 4000, "food": 130, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
-		"health": 300.0, "attack": 0.0, "defence": 0.0,
+		"health": 300.0, "attack": 0.0, "defense": 0.0,
 		"space": 50, "social": Vector2i(2, 8), "forest": 0.25, "aggression": 0.1, "wade": 0.14,
 		"desc": "A gentle duck-billed herd animal. Easy to keep, likes company and some tree cover.",
 	},
@@ -100,7 +100,7 @@ const SPECIES := {
 		"color": Color(0.4, 0.36, 0.3), "color2": Color(0.75, 0.3, 0.2),
 		"walk_speed": 2.6, "run_speed": 9.0,
 		"mass": 75, "food": 3, "meal": 4.0, "thirst_rate": 1.0 / 260.0,
-		"health": 90.0, "attack": 16.0, "defence": 0.0,
+		"health": 90.0, "attack": 16.0, "defense": 0.0,
 		"space": 35, "social": Vector2i(2, 6), "forest": 0.2, "aggression": 0.7,
 		"desc": "A small, fast pack hunter. Unhappy alone, and quick to test the fences.",
 	},
@@ -110,7 +110,7 @@ const SPECIES := {
 		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
 		"walk_speed": 2.0, "run_speed": 5.5,
 		"mass": 7000, "food": 190, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
-		"health": 420.0, "attack": 0.0, "defence": 28.0,
+		"health": 420.0, "attack": 0.0, "defense": 28.0,
 		"space": 60, "social": Vector2i(1, 5), "forest": 0.15, "aggression": 0.3,
 		"desc": "A horned tank. Stands its ground and fights back against predators.",
 	},
@@ -120,7 +120,7 @@ const SPECIES := {
 		"color": Color(0.42, 0.5, 0.38), "color2": Color(0.85, 0.5, 0.25),
 		"walk_speed": 1.8, "run_speed": 4.5,
 		"mass": 3500, "food": 110, "meal": 0.75, "thirst_rate": 1.0 / 270.0,
-		"health": 360.0, "attack": 0.0, "defence": 20.0,
+		"health": 360.0, "attack": 0.0, "defense": 20.0,
 		"space": 55, "social": Vector2i(1, 6), "forest": 0.3, "aggression": 0.2,
 		"desc": "A plated browser with a spiked tail. Slow, but dangerous to attack. Loves forest.",
 	},
@@ -130,7 +130,7 @@ const SPECIES := {
 		"color": Color(0.56, 0.4, 0.27), "color2": Color(0.82, 0.68, 0.48),
 		"walk_speed": 2.5, "run_speed": 7.5,
 		"mass": 1800, "food": 30, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
-		"health": 260.0, "attack": 45.0, "defence": 0.0,
+		"health": 260.0, "attack": 45.0, "defense": 0.0,
 		"space": 120, "social": Vector2i(1, 3), "forest": 0.12, "aggression": 0.6,
 		"desc": "A big predator and a star attraction. Keep it fed, and keep the fences strong.",
 	},
@@ -140,7 +140,7 @@ const SPECIES := {
 		"color": Color(0.62, 0.5, 0.33), "color2": Color(0.5, 0.3, 0.2),
 		"walk_speed": 1.7, "run_speed": 4.2,
 		"mass": 6000, "food": 160, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
-		"health": 440.0, "attack": 0.0, "defence": 34.0,
+		"health": 440.0, "attack": 0.0, "defense": 34.0,
 		"space": 60, "social": Vector2i(1, 4), "forest": 0.2, "aggression": 0.25,
 		"desc": "A living tank with a bone club on its tail. No animal in the park is harder to bring down.",
 	},
@@ -150,7 +150,7 @@ const SPECIES := {
 		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
 		"walk_speed": 1.5, "run_speed": 5.0,
 		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
-		"health": 460.0, "attack": 70.0, "defence": 8.0,
+		"health": 460.0, "attack": 70.0, "defense": 8.0,
 		"space": 110, "social": Vector2i(1, 3), "forest": 0.0, "aggression": 0.45, "shore": true, "aquatic": true, "ambush": true, "float": 1.7,
 		"desc": "A giant alligator relative, 12 m long. It lies low in the water and lunges at prey that comes to the bank. It also catches fish. Needs at least 192 m² of enclosed water, and is happiest with 480 m².",
 	},
@@ -160,7 +160,7 @@ const SPECIES := {
 		"color": Color(0.5, 0.53, 0.5), "color2": Color(0.75, 0.74, 0.65),
 		"walk_speed": 2.0, "run_speed": 3.5,
 		"mass": 35000, "food": 500, "meal": 0.6, "thirst_rate": 1.0 / 240.0,
-		"health": 900.0, "attack": 0.0, "defence": 18.0,
+		"health": 900.0, "attack": 0.0, "defense": 18.0,
 		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15, "security": 1, "wade": 0.12,
 		"desc": "A towering giant and a huge draw. Needs lots of room, lots of food and high-security fences.",
 	},
@@ -170,7 +170,7 @@ const SPECIES := {
 		"color": Color(0.35, 0.41, 0.4), "color2": Color(0.86, 0.48, 0.2),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 7000, "food": 70, "meal": 2.0, "thirst_rate": 1.0 / 220.0,
-		"health": 420.0, "attack": 60.0, "defence": 0.0,
+		"health": 420.0, "attack": 60.0, "defense": 0.0,
 		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true, "aquatic": true, "security": 1,
 		"desc": "A sail-backed river giant, longer than any other hunter. It swims and catches fish. Needs high-security fences and at least 192 m² of enclosed water, and is happiest with 480 m².",
 	},
@@ -180,7 +180,7 @@ const SPECIES := {
 		"color": Color(0.37, 0.31, 0.22), "color2": Color(0.72, 0.64, 0.48),
 		"walk_speed": 2.6, "run_speed": 7.0,
 		"mass": 7500, "food": 75, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
-		"health": 480.0, "attack": 80.0, "defence": 0.0,
+		"health": 480.0, "attack": 80.0, "defense": 0.0,
 		"space": 170, "social": Vector2i(1, 2), "forest": 0.1, "aggression": 0.8, "security": 1,
 		"desc": "The park's greatest draw and its greatest danger. Needs a huge enclosure and high-security fences.",
 	},
@@ -464,7 +464,7 @@ const DIG_SITES := {
 	},
 }
 
-## The paleontology programme (Research.studies): the head paleontologist's
+## The paleontology program (Research.studies): the head paleontologist's
 ## team runs one study at a time, beside park development. Two kinds:
 ##   "site": a field survey that opens a dig site;
 ##   "species": embryology, which must be done before the first egg of that
@@ -477,7 +477,7 @@ const DIG_SITES := {
 ## Spinosaurus, Tyrannosaurus; SPECIES is listed in that order and the dig
 ## sites open in step with it. These carry the long climb to the top predators: about
 ## 33 park days of studies with one Fossil Lab ($258k in all), faster with
-## more labs (Research.study_rate). Measured by --paleotest (modelled income)
+## more labs (Research.study_rate). Measured by --paleotest (modeled income)
 ## on 2026-12-10, with the two new species in the chain and the later studies
 ## shortened to make room: both Spinosaurus and Tyrannosaurus can be hatched
 ## after about 4.3 hours of play with one lab, 3.7 with two, 3.4 building up
@@ -716,7 +716,7 @@ const CROWD_START := 2.5          # guests per path tile before anyone minds
 const LITTER_PENALTY := 0.12
 ## Scenery (landscapers): long grass beside the paths, and a neglected garden.
 const GRASS_PENALTY := 0.06
-# Wild goats and pigs (Matt, 2026-12-09), counted only within WILD_NEAR metres
+# Wild goats and pigs (Matt, 2026-12-09), counted only within WILD_NEAR meters
 # of the guest: up to WILD_FEW are a pleasant sight, WILD_MANY or more a nuisance.
 const WILD_NEAR := 16.0
 const WILD_FEW := 4

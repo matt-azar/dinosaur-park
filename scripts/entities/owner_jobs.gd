@@ -15,7 +15,7 @@ class_name OwnerJobs
 ## `resume(v)` is called when the owner gets out with something half done: the
 ## crew finishes it.
 
-const DART_REACH := 32.0      # metres across, from the helicopter
+const DART_REACH := 32.0      # meters across, from the helicopter
 const DART_HEIGHT := 45.0     # and at most this far above the animal
 const SLING_REACH := 7.0
 const JEEP_DART := 18.0
@@ -58,7 +58,7 @@ static func _money(n: int) -> String:
 	return "$%d" % n
 
 
-## The nearest living dinosaur within `reach` metres across (loose ones first).
+## The nearest living dinosaur within `reach` meters across (loose ones first).
 static func _dino_near(p: Vector3, reach: float, asleep: int = -1) -> Dinosaur:
 	var best: Dinosaur = null
 	var best_d := INF

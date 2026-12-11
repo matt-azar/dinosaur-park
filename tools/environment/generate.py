@@ -11,52 +11,52 @@ queue.fal.run, or set FAL_KEY.
 import json, os, sys, time, urllib.request, concurrent.futures as cf, pathlib
 SRC = pathlib.Path(sys.argv[1])
 STYLE = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
- "camera slightly above eye level, the whole object in frame with margin, centred, on a plain flat light-grey studio "
+ "camera slightly above eye level, the whole object in frame with margin, centered, on a plain flat light-gray studio "
  "background, no ground plane beyond the object's own base, no people, no animals, no lettering or readable text, no cast shadow. "
- "Art style: a tropical island dinosaur safari park built like a 1990s expedition outpost, well kept and in daily use: freshly painted, clean and in good repair, nothing broken, rusted, stained or overgrown; stylised realism with "
+ "Art style: a tropical island dinosaur safari park built like a 1990s expedition outpost, well kept and in daily use: freshly painted, clean and in good repair, nothing broken, rusted, stained or overgrown; stylized realism with "
  "hand-painted textures like an early-2000s console game; palette of cream plaster, pale limestone footings, dark stained timber posts and beams, "
  "sage-green corrugated metal roofs in good condition, small brass and dark green enamel details; chunky readable shapes, "
  "soft even overcast lighting.")
 # Models made from a 4K reference ($0.16; Matt, 2026-12-09, the Resort Hotel at the most
 # detail). Do not raise the mesh's face_count: at 1,500,000 (+$0.15) the texture came back
-# as thousands of tiny islands, lost its colours (pool water, palms) and broke up when
+# as thousands of tiny islands, lost its colors (pool water, palms) and broke up when
 # reduced to game size. The default mesh with a 2048 px picture (prepare.py DETAIL) is sharper.
 DETAIL = {'resort'}
 # Livestock (goat, pig): one animal standing square, so the game can swing its legs
 # (shaders/livestock.gdshader turns everything below the belly about the hips).
 ANIMAL = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
- "camera at the animal's own eye level, the whole animal in frame with margin, centred, on a plain flat light-grey studio "
+ "camera at the animal's own eye level, the whole animal in frame with margin, centered, on a plain flat light-gray studio "
  "background, no ground, no grass, no people, no other animals, no collar, no lettering, no cast shadow. "
  "The animal stands still and square in a neutral pose: all four legs straight, vertical and clearly apart from each other, "
  "head level and looking straight ahead, mouth closed, tail down. "
- "Art style: stylised realism with hand-painted textures like an early-2000s console game, chunky readable shapes, "
+ "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, "
  "healthy and clean, soft even overcast lighting.")
 ANIMALS = {'goat', 'pig'}
 # The vulture: soaring, wings flat and wide, so the game can flap them by distance from the body
 # (shaders/vulture.gdshader).
 BIRD = ("Single isolated 3D game asset reference render of {subject}. Seen from above and slightly from the front-left, "
- "the whole bird in frame with margin, centred, on a plain flat light-grey studio background, no ground, no sky, no other animals, no lettering, no cast shadow. "
+ "the whole bird in frame with margin, centered, on a plain flat light-gray studio background, no ground, no sky, no other animals, no lettering, no cast shadow. "
  "The bird is gliding: both wings fully spread out flat and level to the sides, perfectly symmetrical, wing tips with separated finger feathers, "
  "neck stretched forward, legs tucked against the body, tail fanned straight back. "
- "Art style: stylised realism with hand-painted textures like an early-2000s console game, chunky readable shapes, soft even overcast lighting.")
+ "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, soft even overcast lighting.")
 BIRDS = {'vulture'}
 # Dinosaurs for tools/rigging/rig.py (Deinosuchus, Ankylosaurus): the whole animal standing
 # square with its legs under it and its tail straight out, so the rig can find the joints
 # and swing the legs. The mesh is asked for with its normal and roughness pictures.
 DINO = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
- "camera a little above the animal's back, the whole animal from snout to tail tip in frame with margin, centred, on a plain flat light-grey studio "
+ "camera a little above the animal's back, the whole animal from snout to tail tip in frame with margin, centered, on a plain flat light-gray studio "
  "background, no ground, no plants, no water, no people, no other animals, no lettering, no cast shadow. "
  "The animal stands still and square in a neutral pose: body perfectly straight from snout to tail tip, all four legs clearly apart from each other "
  "and from the body, feet flat, head level and looking straight ahead, mouth closed, tail held straight out behind and clear of the ground. "
- "Art style: a scientifically careful life reconstruction, stylised realism with hand-painted scaly hide like an early-2000s console game, "
+ "Art style: a scientifically careful life reconstruction, stylized realism with hand-painted scaly hide like an early-2000s console game, "
  "chunky readable shapes, matte dry skin, soft even overcast lighting.")
 DINOS = {'deinosuchus', 'ankylosaurus'}
 # The giant trees (Matt, 2026-12-10: trees only the Brachiosaurus can reach): seen from the
 # side, the whole height in frame, a clean silhouette for foliage.py to slice into layers.
 TREE = ("Single isolated 3D game asset reference render of {subject}. Seen straight from the side with the camera at half the tree's height, "
- "the whole tree from the base of the trunk to the very top in frame with margin, centred, perfectly upright, on a plain flat light-grey studio "
+ "the whole tree from the base of the trunk to the very top in frame with margin, centered, perfectly upright, on a plain flat light-gray studio "
  "background, no ground, no grass, no rocks, no other plants, no people, no animals, no lettering, no cast shadow. "
- "Art style: stylised realism with hand-painted textures like an early-2000s console game, chunky readable shapes with a clean silhouette, "
+ "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes with a clean silhouette, "
  "dense opaque clumps of foliage, healthy, soft even overcast lighting.")
 TREES = {'giant_a', 'giant_b'}
 HEADERS = {'Content-Type': 'application/json'}

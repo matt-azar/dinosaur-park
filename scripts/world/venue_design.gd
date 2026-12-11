@@ -1,7 +1,7 @@
 class_name VenueDesign
 extends RefCounted
 ## Guest buildings share limestone bases, stained oak frames and enamel signs.
-## Theme keys are stored in saves. Names, colours and menus belong together.
+## Theme keys are stored in saves. Names, colors and menus belong together.
 
 const DEFAULT := "juniper"
 const THEMES := {

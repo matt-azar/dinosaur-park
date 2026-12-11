@@ -92,7 +92,7 @@ func _release(out: Array[Dictionary]) -> void:
 
 ## How much a fossil of `sp` is worth to the park now: most for a species whose
 ## genome is short of hatching (twice that if its embryology could start as
-## soon as the genome is ready), a little towards completing it.
+## soon as the genome is ready), a little toward completing it.
 func _fossil_value(sp: String) -> float:
 	var r := Game.research
 	var g := float(r.genome[sp])

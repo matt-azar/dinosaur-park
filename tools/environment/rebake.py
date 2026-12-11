@@ -61,7 +61,7 @@ def charts(pos, tri):
 def tighten(pos, tri, label, normal, area):
     """Cut charts that fill little of their own rectangle (frames, L shapes,
     rings of railing) in two across their longer side, again and again."""
-    centre = pos[tri].mean(1)
+    center = pos[tri].mean(1)
     groups = [np.nonzero(label == c)[0] for c in range(label.max() + 1)]
     done = []
     while groups:
@@ -82,7 +82,7 @@ def tighten(pos, tri, label, normal, area):
             done.append(faces)
             continue
         axis = t if size[0] >= size[1] else b
-        along = centre[faces] @ axis
+        along = center[faces] @ axis
         cut = (along.min() + along.max()) / 2
         left = along < cut
         if left.all() or not left.any():
@@ -186,7 +186,7 @@ def unwrap(pos, tri, pixels):
 
 
 def paint(pos, tri, texel, source, pixels, spread):
-    """source = (points, normals, colours) of the dense mesh."""
+    """source = (points, normals, colors) of the dense mesh."""
     where = np.full((pixels, pixels), -1, np.int64)
     place = np.zeros((pixels, pixels, 3), np.float32)
     normal, _ = face_normals(pos, tri)
@@ -205,7 +205,7 @@ def paint(pos, tri, texel, source, pixels, spread):
         u = ((b[1] - c[1]) * (gx - c[0]) + (c[0] - b[0]) * (gy - c[1])) / det
         v = ((c[1] - a[1]) * (gx - c[0]) + (a[0] - c[0]) * (gy - c[1])) / det
         w = 1 - u - v
-        # A texel belongs if its centre is within about a texel of the face.
+        # A texel belongs if its center is within about a texel of the face.
         slack = 1.2 / max(np.sqrt(abs(det)), 1e-6)
         inside = (u >= -slack) & (v >= -slack) & (w >= -slack)
         strict = (u >= 0) & (v >= 0) & (w >= 0)
@@ -219,11 +219,11 @@ def paint(pos, tri, texel, source, pixels, spread):
         block[take] = f
         place[y0 : y1 + 1, x0 : x1 + 1][take] = p[take]
     ys, xs = np.nonzero(where >= 0)
-    points, s_normal, s_colour = source
+    points, s_normal, s_color = source
     tree = cKDTree(points)
     query = place[ys, xs]
     want = normal[where[ys, xs]]
-    colour = np.zeros((len(query), 3), np.float32)
+    color = np.zeros((len(query), 3), np.float32)
     for start in range(0, len(query), 400000):
         q = query[start : start + 400000]
         dist, near = tree.query(q, k=16, workers=-1)
@@ -232,15 +232,15 @@ def paint(pos, tri, texel, source, pixels, spread):
         # about a texel and faces the same way (point sampling speckles), and
         # fall back on the nearest point when nothing does.
         weight = agree * np.exp(-((dist / spread) ** 2)) + 1e-9 * (dist <= dist[:, :1])
-        colour[start : start + 400000] = (s_colour[near] * weight[..., None]).sum(1) / weight.sum(1, keepdims=True)
+        color[start : start + 400000] = (s_color[near] * weight[..., None]).sum(1) / weight.sum(1, keepdims=True)
     image = np.zeros((pixels, pixels, 3), np.float32)
-    image[ys, xs] = colour
+    image[ys, xs] = color
     _, (iy, ix) = ndi.distance_transform_edt(where < 0, return_indices=True)
     return image[iy, ix]
 
 
 def samples(pos, uv, tri, image):
-    """Points all over the dense source with the picture's colour there."""
+    """Points all over the dense source with the picture's color there."""
     weights = np.array(
         [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5]]
     )

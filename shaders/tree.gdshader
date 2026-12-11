@@ -11,11 +11,11 @@ varying vec3 axis_z;
 varying vec3 wpos;
 
 void vertex() {
-	vec3 centre = MODEL_MATRIX[3].xyz;
+	vec3 center = MODEL_MATRIX[3].xyz;
 	float span = length(MODEL_MATRIX[0].xyz);
 	axis_x = MODEL_MATRIX[0].xyz / span;
 	axis_z = MODEL_MATRIX[2].xyz / span;
-	vec3 to_eye = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : normalize(INV_VIEW_MATRIX[3].xyz - centre);
+	vec3 to_eye = PROJECTION_MATRIX[3][3] > 0.5 ? INV_VIEW_MATRIX[2].xyz : normalize(INV_VIEW_MATRIX[3].xyz - center);
 	vec3 right = cross(vec3(0.0, 1.0, 0.0), to_eye);
 	right = length(right) > 0.001 ? normalize(right) : normalize(INV_VIEW_MATRIX[0].xyz);
 	vec3 up = normalize(cross(to_eye, right));
@@ -24,7 +24,7 @@ void vertex() {
 	float elevation = clamp(floor(degrees(asin(clamp(to_eye.y, -1.0, 1.0))) / 37.5 + 0.5), 0.0, 2.0);
 	frame = vec2(column, round(INSTANCE_CUSTOM.x * 7.0) * 3.0 + elevation);
 	vec3 offset = right * VERTEX.x + up * VERTEX.y;
-	wpos = centre + offset * span;
+	wpos = center + offset * span;
 	VERTEX = vec3(dot(offset,axis_x),offset.y,dot(offset,axis_z));
 }
 

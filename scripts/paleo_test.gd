@@ -2,7 +2,7 @@ class_name PaleoTest
 extends Node
 ## --paleotest[=one|two|aggressive] (a new park, no --demo): how long the
 ## climb to each species takes. The real Research code and the head
-## paleontologist's advice (Paleontologist.survey) run on a modelled park in
+## paleontologist's advice (Paleontologist.survey) run on a modeled park in
 ## one go: every REVIEW game-seconds the player takes every piece of Paula's
 ## advice that has a one-click action (studies, digs, eggs) and builds the
 ## Fossil Labs she suggests, up to the strategy's limit (one: 1 lab, two: 2,

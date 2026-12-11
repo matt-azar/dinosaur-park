@@ -1,5 +1,5 @@
 // The shared material for buildings, vehicles, fences, guests and staff:
-// vertex colours shaded by a detail texture chosen per face (UV.x is the
+// vertex colors shaded by a detail texture chosen per face (UV.x is the
 // layer of Tex.surface: plain, wood, brick, shingle, metal, stone, stripe,
 // glass, plaster, tile, concrete, thatch, leaf, and two sign atlases). The
 // texture is laid on along the face's main axis, 2 m per tile, and bumps the
@@ -65,10 +65,10 @@ void fragment() {
 		d = mix(0.33 + 0.26 * strand + 0.08 * d, 0.53, fade);
 	}
 	if (is_paint) {
-		// 0.5 is the board's colour; above it white paint, below it dark.
+		// 0.5 is the board's color; above it white paint, below it dark.
 		c = d > 0.5 ? mix(c, vec3(0.86, 0.85, 0.8), d * 2.0 - 1.0) : c * d * 2.0;
 	} else if (abs(layer - 7.0) < 0.5) {
-		// Glass: dark, glossy, and mirroring the sky towards its top edge.
+		// Glass: dark, glossy, and mirroring the sky toward its top edge.
 		vec3 view_w = (INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz;
 		vec3 r = reflect(-view_w, n);
 		float sky = smoothstep(-0.25, 0.7, r.y);

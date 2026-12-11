@@ -22,7 +22,7 @@ from foliage import build_tree
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rigging"))
 from rig import read_mesh
 
-# Width, height, depth (metres), triangle budget. Small modular assets are
+# Width, height, depth (meters), triangle budget. Small modular assets are
 # normalized to unit size so their callers can fit them to paths and slopes.
 SPECS = {
     "tour": (2.18, 2.70, 5.57, 3200),
@@ -190,8 +190,8 @@ def build(stage, name):
     if height == 0:
         # These bakes come out pale: deepen them to sit with the earlier models.
         rgb = (np.asarray(image, np.float32) / 255) ** (1.5 if name in DETAIL else 1.35)
-        grey = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
-        rgb = np.clip(grey[..., None] + (rgb - grey[..., None]) * (1.05 if name in DETAIL else 1.3), 0, 1)
+        gray = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
+        rgb = np.clip(gray[..., None] + (rgb - gray[..., None]) * (1.05 if name in DETAIL else 1.3), 0, 1)
         image = Image.fromarray((rgb * 255).astype(np.uint8))
     image.resize((pixels, pixels), Image.Resampling.LANCZOS).save(
         (stage if prop else OUT) / (name + ".jpg"), quality=93
@@ -208,7 +208,7 @@ def build(stage, name):
     pos = pos @ basis
     scale = np.array([width, height, depth]) / np.ptp(pos, axis=0)
     if height == 0:
-        # A little stretch (at most 15%) towards the footprint is not noticed.
+        # A little stretch (at most 15%) toward the footprint is not noticed.
         fit = min(scale[0], scale[2])
         scale = np.array([min(scale[0], fit * 1.15), fit * 1.05, min(scale[2], fit * 1.15)])
     pos -= (pos.min(0) + pos.max(0)) / 2

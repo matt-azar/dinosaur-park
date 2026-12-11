@@ -10,7 +10,7 @@ directory again (same mesh and textures, new skeleton, weights and clips):
 
     python tools/rigging/rig.py --rerig assets/models [names...]
 
-Afterwards import the project and run tools/rigging/check.tscn, which measures
+Afterward import the project and run tools/rigging/check.tscn, which measures
 that left and right legs do the same thing half a cycle apart.
 """
 
@@ -186,7 +186,7 @@ SPINES = {
         (1, 0.50),
     ],
 }
-# Foot centres for the negative and positive X sides respectively. Each tuple
+# Foot centers for the negative and positive X sides respectively. Each tuple
 # gives lateral and longitudinal fractions, separately for legs in different poses.
 FEET = {
     "hadrosaur": [(0.23, 0.58), (0.77, 0.58), (0.24, 0.77), (0.75, 0.77)],
@@ -218,7 +218,7 @@ def skeleton(model, v):
 
     def spine(z, y):
         # The trunk's joints lie on the centreline: halfway across the back
-        # above them. (A median of the vertices is pulled towards whichever
+        # above them. (A median of the vertices is pulled toward whichever
         # leg or arm has the denser mesh: it put the Tyrannosaurus's body bone
         # in its right hip, so the animal rolled and turned about one leg.)
         back = unit[(abs(unit[:, 2] - z) < 0.035) & (unit[:, 1] > y) & (unit[:, 1] < y + 0.13)]
@@ -298,7 +298,7 @@ BOB = 0.07 / 2.6
 STRETCH = 1.14
 
 
-def centre_of_mass(v, triangles):
+def center_of_mass(v, triangles):
     a, b, c = (v[triangles.reshape(-1, 3)[:, k]].astype(float) for k in range(3))
     volume = np.einsum("ij,ij->i", a, np.cross(b, c))
     return ((a + b + c) / 4 * volume[:, None]).sum(0) / volume.sum()
@@ -311,24 +311,24 @@ def stride(times, tag, rest, amplitude, duty, speed, stride_hip, balance):
     swing about the rest pose makes every animal limp. Instead both legs of a
     pair follow the same path of the ankle past the hip: planted, it moves back
     along the ground at the animal's speed; lifted, it swings forward with the
-    knee bent. Each leg turns to that path from wherever it was modelled, and
+    knee bent. Each leg turns to that path from wherever it was modeled, and
     is stretched to fit: its knee and ankle slide along the bones.
     """
     front = tag.startswith("front")
     phase = (0 if tag.endswith("L") else 0.5) + (0.25 if front else 0)
     t = (times + phase) % 1
     drop = np.mean([r[0][1] - r[2][1] for r in rest.values()])  # hip above ankle
-    # Mid-stance where the pair stands as modelled; bipeds halfway from there
-    # to under the centre of mass (all the way turns the legs far from the
+    # Mid-stance where the pair stands as modeled; bipeds halfway from there
+    # to under the center of mass (all the way turns the legs far from the
     # pose they were bound in). Never so far from under the hip that a
     # walking leg cannot reach both ends of its step.
-    centre = np.mean([r[2][2] - r[0][2] for r in rest.values()])
+    center = np.mean([r[2][2] - r[0][2] for r in rest.values()])
     if balance is not None:
-        centre = (centre + balance) / 2
-    centre = np.clip(centre, -0.12 * drop, 0.12 * drop)
+        center = (center + balance) / 2
+    center = np.clip(center, -0.12 * drop, 0.12 * drop)
     half = stride_hip * np.sin(amplitude)  # DinoModel's cadence assumes this stride
     swing = np.clip((t - duty) / (1 - duty), 0, 1)
-    ahead = centre + half * np.where(t < duty, 1 - 2 * t / duty, -np.cos(np.pi * swing))
+    ahead = center + half * np.where(t < duty, 1 - 2 * t / duty, -np.cos(np.pi * swing))
     lift = np.sin(np.pi * swing) ** 2
     bob = (abs(np.sin(2 * np.pi * times)) - 0.6) * BOB * speed * stride_hip
     height = drop + bob
@@ -342,7 +342,7 @@ def stride(times, tag, rest, amplitude, duty, speed, stride_hip, balance):
     height = height - 1.5 * drop * (1 - shorter)
     length = np.minimum(np.hypot(height, ahead), STRETCH * drop)
     lean = np.arctan2(-ahead, height)  # about +X: positive puts the foot behind
-    # This leg, bent or slanted as it was modelled: bend its knee until it is
+    # This leg, bent or slanted as it was modeled: bend its knee until it is
     # as much shorter as the lift asks, turn it to point at the ankle's place
     # and stretch it for the rest.
     hip, knee, ankle = rest[tag]
@@ -354,7 +354,7 @@ def stride(times, tag, rest, amplitude, duty, speed, stride_hip, balance):
     reach_y = upper[0] + lower[0] * np.cos(bend) - lower[1] * np.sin(bend)
     reach_z = upper[1] + lower[0] * np.sin(bend) + lower[1] * np.cos(bend)
     thigh = lean - np.arctan2(-reach_z, -reach_y)
-    # The sole stays as modelled (flat) on the ground; toes droop in the swing.
+    # The sole stays as modeled (flat) on the ground; toes droop in the swing.
     foot = -thigh - bend + 0.3 * amplitude * lift
     return thigh, bend, foot, length / np.hypot(reach_y, reach_z)
 
@@ -363,7 +363,7 @@ def bind(v, triangles, segments):
     from scipy.sparse import coo_matrix, diags
 
     # Start with segment distances. Diffuse across welded triangle edges so UV
-    # seams stay closed, while neighbouring feet retain independent influences.
+    # seams stay closed, while neighboring feet retain independent influences.
     unique, inverse = np.unique(v.round(5), axis=0, return_inverse=True)
     distances = []
     for a, b in segments:
@@ -387,11 +387,11 @@ def bind(v, triangles, segments):
 
 
 # Hides to calm. The generated Tyrannosaurus came out flaky: raised scabs in
-# the mesh, pale and grey patches with hard, dark-edged borders in the colour,
+# the mesh, pale and gray patches with hard, dark-edged borders in the color,
 # sharp strokes in the normal map and a wet shine.
 #   smooth  rounds of mesh smoothing (the silhouette's lumps)
-#   blend   rounds of spreading the colour over the surface (the patch borders)
-#   mute    how far the broad colour is pulled towards the animal's overall colour
+#   blend   rounds of spreading the color over the surface (the patch borders)
+#   mute    how far the broad color is pulled toward the animal's overall color
 #   fine    how much of the texture's own fine light and dark is kept
 #   bump    what is left of the normal map's strength
 #   rough   least roughness
@@ -462,7 +462,7 @@ def calm_hide(v, normals, uv, indices, keep, textures, smooth, blend, mute, fine
     v = points[inverse].astype(np.float32)
     normals = turned[inverse].astype(np.float32)
 
-    # The colour: each vertex takes the mean colour of the texture round it,
+    # The color: each vertex takes the mean color of the texture round it,
     # that is spread over the surface (across the texture's seams), and the
     # texture's own light and dark is put back on top, toned down.
     size = textures["albedo"].size[0]
@@ -501,7 +501,7 @@ def calm_hide(v, normals, uv, indices, keep, textures, smooth, blend, mute, fine
     gloss[:, 1] += (np.maximum(gloss[:, 1], rough) - gloss[:, 1]) * amount[:, 0]
     orm[covered] = gloss
     # Texels no triangle uses take the nearest used one, so mipmaps and
-    # filtering do not pull the old colours in along the seams.
+    # filtering do not pull the old colors in along the seams.
     near = distance_transform_edt(~covered, return_distances=False, return_indices=True)
     out = {}
     for name, image in (("albedo", albedo), ("normal", bumps * 0.5 + 0.5), ("orm", orm)):
@@ -602,8 +602,8 @@ def write_model(model, path, output, rigged=False):
     times = np.linspace(0, 1, KEYS)
     time_accessor = accessor(times, "<f4", 5126, "SCALAR", True)
     stride_hip = joints["thigh_" + legs[1]][1][1]  # the leg DinoModel sets its cadence by
-    balance = centre_of_mass(v + center, indices)[2] - joints["body"][1][2]
-    print("%-12s hips %.2f m up, centre of mass %+.2f m ahead of them" % (model, stride_hip, balance))
+    balance = center_of_mass(v + center, indices)[2] - joints["body"][1][2]
+    print("%-12s hips %.2f m up, center of mass %+.2f m ahead of them" % (model, stride_hip, balance))
     for clip, amplitude, duty, speed in GAITS:
         channels, samplers = [], []
 

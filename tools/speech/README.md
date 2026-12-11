@@ -41,18 +41,18 @@ time. The download is anonymous and is the only time the network is used;
 the text of the lines never leaves the machine.
 
 Each clip is resampled to 22.05 kHz mono, trimmed to the speech (20 ms
-before, 100 ms after), levelled to -20 dBFS RMS with the soft limiter of
+before, 100 ms after), leveled to -20 dBFS RMS with the soft limiter of
 `tools/sound/lib.py`, and written as Vorbis. The table printed at the end
 gives each clip's length, peak, RMS, speaking rate, longest inner pause,
 clipped samples and size, and marks clips whose numbers look wrong (too
 fast or slow for the text, a long pause, clipping, wrong level).
 
-## Model, versions, licences
+## Model, versions, licenses
 
-| What | Version | Source | Licence |
+| What | Version | Source | License |
 | ---- | ------- | ------ | ------- |
 | Kokoro-82M weights, ONNX export `kokoro-v1.0.onnx` (sha256 `7d5df8ec...36a6c5`) | v1.0 | https://huggingface.co/hexgrad/Kokoro-82M, file from https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0 | Apache 2.0 |
-| Kokoro voice packs `voices-v1.0.bin` (sha256 `bca610b8...1fbf7d`) | v1.0 | same (the voices are the `voices/*.pt` of the Kokoro-82M repository, listed in its VOICES.md) | Apache 2.0 (the repository's licence) |
+| Kokoro voice packs `voices-v1.0.bin` (sha256 `bca610b8...1fbf7d`) | v1.0 | same (the voices are the `voices/*.pt` of the Kokoro-82M repository, listed in its VOICES.md) | Apache 2.0 (the repository's license) |
 | `kokoro-onnx` (runs the model) | 0.6.1 | https://github.com/thewh1teagle/kokoro-onnx | MIT |
 | `onnxruntime` | 1.32.0 | https://onnxruntime.ai | MIT |
 | `phonemizer` + `espeakng-loader` (text to phonemes, with eSpeak NG) | 3.6.0, 0.2.4 | https://github.com/bootphon/phonemizer, https://github.com/espeak-ng/espeak-ng | GPL 3 or later |
@@ -61,7 +61,7 @@ fast or slow for the text, a long pause, clipping, wrong level).
 The full sha256 sums are in `build.py` (`MODEL_FILES`), which checks them.
 
 What that means for shipping the clips (read on 2026-12-07; this is a
-reading of the published licences, not legal advice):
+reading of the published licenses, not legal advice):
 
 - The model card says the weights are Apache 2.0, that the model "can be
   deployed anywhere from production environments to personal projects", and
@@ -70,8 +70,8 @@ reading of the published licences, not legal advice):
   providers' TTS; no voice clones). Apache 2.0 puts no restriction on what
   is made with the model, so the generated audio may be shipped and sold.
 - The voices are not separate datasets with their own terms (unlike Piper's,
-  whose licences vary by dataset): they are style vectors published in the
-  same repository under the same licence.
+  whose licenses vary by dataset): they are style vectors published in the
+  same repository under the same license.
 - The model card lists two CC BY datasets in the training data and asks for
   attribution: Koniwa `tnc` (CC BY 3.0, https://github.com/koniwa/koniwa)
   and SIWIS (CC BY 4.0, https://datashare.ed.ac.uk/handle/10283/2353). The

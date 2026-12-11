@@ -227,7 +227,7 @@ func _check(dt: float) -> void:
 			_notes["reversed"] = true
 	if _case == 7:
 		# How far each car is from the middle of the curve while it is in it.
-		var mid := Game.map.bend_centre(_cell(39, 0))
+		var mid := Game.map.bend_center(_cell(39, 0))
 		for car in _cars:
 			var rel := Vector2(car.position.x - mid.x, car.position.z - mid.y)
 			if rel.x > 0.0 and rel.y < 0.0 and mid != Vector2.INF:

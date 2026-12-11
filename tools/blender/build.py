@@ -1,5 +1,5 @@
 """Builds the creature models: assets/models/<name>.glb plus
-<name>_albedo.png (rgb colour, alpha = surface kind) and <name>_normal.png.
+<name>_albedo.png (rgb color, alpha = surface kind) and <name>_normal.png.
 
 Needs Blender's Python module (pip install bpy==5.3.0, Python 3.13):
 
@@ -8,7 +8,7 @@ Needs Blender's Python module (pip install bpy==5.3.0, Python 3.13):
 
 With no names every model is built. --keep saves the Blender scene for
 inspection. --cache saves the baked maps; --repaint paints the albedo again
-from them in a few seconds (for tuning colours without rebuilding).
+from them in a few seconds (for tuning colors without rebuilding).
 """
 
 import os

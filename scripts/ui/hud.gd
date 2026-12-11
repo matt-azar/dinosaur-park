@@ -703,7 +703,7 @@ func _fit_flyout() -> void:
 	_items.custom_minimum_size.x = clampf(row, widest, maxf(room, widest))
 
 
-## Greys out the open flyout's items that park development hasn't unlocked yet.
+## Grays out the open flyout's items that park development hasn't unlocked yet.
 func _refresh_locks() -> void:
 	for item: Array in _item_buttons:
 		var b: Button = item[0]
@@ -1554,7 +1554,7 @@ func _fill_visitor(body: VBoxContainer, v: Visitor) -> void:
 			spent_bits.append("%s $%d" % [k.to_lower(), v.spent[k]])
 	_text(body, "Spent $%d: %s" % [v.total_spent(), ", ".join(spent_bits)])
 	_text(body, "Cash left $%d of $%d brought" % [v.cash, v.budget], DIM)
-	var fav := v.favourite_species()
+	var fav := v.favorite_species()
 	if fav != "":
 		_text(body, "Favorite dinosaur: %s" % Game.SPECIES[fav]["name"])
 	var seen: Array[String] = []
@@ -2426,7 +2426,7 @@ func _fill_paleontologist(body: VBoxContainer) -> void:
 	_fill_advice(body, p)
 
 
-## The paleontology programme: the study under way, then every study left.
+## The paleontology program: the study under way, then every study left.
 func _fill_studies(body: VBoxContainer) -> void:
 	var r := Game.research
 	var labs := Game.count_buildings("lab")
@@ -2946,7 +2946,7 @@ func _open_advice() -> void:
 
 
 ## Keeps the advisers' messages in the bottom left corner of the screen, under
-## the dock. When the build bar or its flyout reaches towards that corner the
+## the dock. When the build bar or its flyout reaches toward that corner the
 ## cards narrow to stay beside it; only with no room at all (`ADVICE_NARROW`)
 ## do they stand on top of it instead.
 func _place_advice() -> void:

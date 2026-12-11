@@ -16,8 +16,8 @@ const MAX_H := 24.0
 ## ParkVisuals; the ground under it is plain, but paths and roads run on to it).
 enum { SURFACE_NONE, SURFACE_PATH, SURFACE_TRACK, SURFACE_TREES, SURFACE_WORN, SURFACE_ROAD, SURFACE_CROSSING, SURFACE_BRIDGE, SURFACE_HOLE }
 ## How the terrain shader is told what is laid on a cell (UV2.y = way * 256 +
-## other * 16 + joined): the kind of way, the neighbours (bits 1 west, 2 east,
-## 4 north, 8 south) it runs on into, and for a crossing the path neighbours.
+## other * 16 + joined): the kind of way, the neighbors (bits 1 west, 2 east,
+## 4 north, 8 south) it runs on into, and for a crossing the path neighbors.
 ## WAY_CROSSING_Z is a crossing whose stripes run along z. WAY_VERGE is bare
 ## ground beside a road; `joined` is then the edges that touch the road.
 enum { WAY_NONE, WAY_PATH, WAY_ROAD, WAY_TRACK, WAY_CROSSING, WAY_CROSSING_Z, WAY_VERGE }
@@ -173,7 +173,7 @@ func raycast(from: Vector3, dir: Vector3, max_dist := 1500.0) -> Variant:
 	return null
 
 
-## A cell's surface changed. Its neighbours' corners blend with it, so a cell
+## A cell's surface changed. Its neighbors' corners blend with it, so a cell
 ## on a chunk's edge also redraws the chunk next door.
 func mark_cell_dirty(x: int, z: int) -> void:
 	# (Six cells: a bend in a road is read off the cells that far away.)
@@ -270,7 +270,7 @@ func blend_rect(rect: Rect2i, h: float, blend: float) -> void:
 
 ## Raises corners inside `rect` to at least `h` (never lowers), easing back to
 ## the ground over `blend` corners outside it. Locked corners are left alone.
-## Returns the total height added, in metres summed over corners.
+## Returns the total height added, in meters summed over corners.
 func raise_rect(rect: Rect2i, h: float, blend: float) -> float:
 	var b := ceili(blend)
 	var x0 := maxi(0, rect.position.x - b)
@@ -391,8 +391,8 @@ func _build_chunk(c: Vector2i) -> void:
 			var kind := kinds[ki]
 			var base := z * cw + x
 			# Paths, roads and track: which way they run on, for edging,
-			# kerbs, road markings and ruts (see _way_code). Bare ground
-			# beside a road gets a verge code so the shoulder can meet the kerb.
+			# curbs, road markings and ruts (see _way_code). Bare ground
+			# beside a road gets a verge code so the shoulder can meet the curb.
 			var way := 0.0
 			var bend := 0
 			if kind == SURFACE_PATH or kind == SURFACE_ROAD or kind == SURFACE_CROSSING or kind == SURFACE_TRACK:
@@ -451,7 +451,7 @@ func _build_chunk(c: Vector2i) -> void:
 
 
 ## The UV2.y code of a path, road, crossing or track cell from what lies on
-## its four neighbours (west, east, north, south).
+## its four neighbors (west, east, north, south).
 static func _way_code(kind: int, w: int, e: int, nn: int, s: int) -> float:
 	var way := WAY_PATH
 	match kind:
@@ -468,9 +468,9 @@ static func _way_code(kind: int, w: int, e: int, nn: int, s: int) -> float:
 		# A zebra crossing stripes along the road, so the code carries the
 		# road's axis (WAY_CROSSING: along x, WAY_CROSSING + 1: along z).
 		# `joined` holds only the road cells it runs on into along that axis
-		# (the stripes stop there); every other path or crossing neighbour,
+		# (the stripes stop there); every other path or crossing neighbor,
 		# such as the rest of a crossing over a wide path or a road two cells
-		# wide, goes in `other` (no kerb, the stripes run on).
+		# wide, goes in `other` (no curb, the stripes run on).
 		var rx := int(w == SURFACE_ROAD) + int(e == SURFACE_ROAD)
 		var rz := int(nn == SURFACE_ROAD) + int(s == SURFACE_ROAD)
 		var along_z := rz > rx or (rz == rx and int(w == SURFACE_PATH) + int(e == SURFACE_PATH) > int(nn == SURFACE_PATH) + int(s == SURFACE_PATH))
@@ -512,8 +512,8 @@ static func _way_code(kind: int, w: int, e: int, nn: int, s: int) -> float:
 
 
 ## Markings for a cell of a road two or more cells wide (the `other` bits of
-## a road's way code; 0 on a single-width road, which keeps its own centre
-## dashes). The centre line goes down the middle of the road:
+## a road's way code; 0 on a single-width road, which keeps its own center
+## dashes). The center line goes down the middle of the road:
 ##   one bit (1 west, 2 east, 4 north, 8 south): a road two cells wide; the
 ##     line runs along that side of the cell, which it shares with the other lane;
 ##   3 or 12: the middle cell of a road three cells wide; the line runs

@@ -41,7 +41,7 @@ var _hip := 2.5
 var _head_y := 2.0
 var _graze_pitch := 0.5
 var _phase := 0.0
-var _stride := 0.0  # 0 standing as modelled .. 1 walking
+var _stride := 0.0  # 0 standing as modeled .. 1 walking
 var _time := 0.0
 var _head_pitch := 0.0
 var _head_yaw := 0.0
@@ -128,7 +128,7 @@ static func _model(model: String) -> Dictionary:
 	if _shared.has(model):
 		return _shared[model]
 	var scene: PackedScene = load(DIR + model + ".glb")
-	# The texture's even density: metres of surface per unit of UV, from the mesh.
+	# The texture's even density: meters of surface per unit of UV, from the mesh.
 	var detail := 20.0
 	var probe := scene.instantiate()
 	var mis := probe.find_children("*", "MeshInstance3D", true, false)
@@ -149,7 +149,7 @@ static func _model(model: String) -> Dictionary:
 			var e2 := uv[i2] - uv[i0]
 			a2 += absf(e1.x * e2.y - e1.y * e2.x)
 		if a2 > 0.0:
-			# About 1.6 scale-texture repeats per metre of hide.
+			# About 1.6 scale-texture repeats per meter of hide.
 			detail = 1.6 * sqrt(a3 / a2)
 	probe.free()
 	var s := {"scene": scene, "detail": detail}
@@ -172,7 +172,7 @@ static func _material(model: String, variant: int, shared: Dictionary) -> Shader
 	# Variants: the same animal a shade darker or lighter.
 	var tints := [Vector3.ONE, Vector3(0.84, 0.82, 0.8), Vector3(1.1, 1.08, 1.04)]
 	var tint: Vector3 = tints[variant % tints.size()]
-	# The herbivores' khaki hides grey out in the haze at game distance:
+	# The herbivores' khaki hides gray out in the haze at game distance:
 	# warm them (red up, blue down) so they read as tan, like the hunters.
 	tint *= WARMTH.get(model, Vector3.ONE) as Vector3
 	m.set_shader_parameter("tint", tint)
@@ -180,7 +180,7 @@ static func _material(model: String, variant: int, shared: Dictionary) -> Shader
 	return m
 
 
-## Height of the head above the ground as it stands, metres.
+## Height of the head above the ground as it stands, meters.
 func head_height() -> float:
 	return _head_y * _size
 
@@ -260,7 +260,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	var body_pitch := _lean + cos(_phase * 2.0) * 0.012 * sf
 	# The legs follow the clips exactly while the animal moves (a pose that
 	# trails behind lifts planted feet and makes the two legs differ) and
-	# ease between the stride and the stance it was modelled in.
+	# ease between the stride and the stance it was modeled in.
 	# (a big animal takes longer over its first and last step)
 	_stride = move_toward(_stride, 1.0 if moving else 0.0, dt * clampf(9.0 / maxf(_hip * _size, 0.5), 1.6, 5.0))
 	var striding := smoothstep(0.0, 1.0, _stride)
@@ -277,7 +277,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 			pose = Quaternion(Vector3.RIGHT, leg[3] * 0.22 + sin(_time * 2.2 + leg[0]) * 0.09)
 		_skel.set_bone_pose_rotation(leg[0], pose)
 	# The clips also slide knees and ankles along their bones: both legs of a
-	# pair walk at one length whatever pose each was modelled in, and a planted
+	# pair walk at one length whatever pose each was modeled in, and a planted
 	# foot stays on the ground (see tools/rigging/rig.py, stride).
 	for leg: Array in _leg_slides:
 		var at := _walk.position_track_interpolate(leg[1], cycle * _walk.length)
@@ -285,7 +285,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 			at = at.lerp(_run.position_track_interpolate(leg[2], cycle * _run.length), running)
 		_skel.set_bone_pose_position(leg[0], (leg[3] as Vector3).lerp(at, striding * (1.0 - _crouch)))
 	# Weight: the body drops onto each planted foot and rides over it, and
-	# rolls and sways a little towards the leg that carries it; at rest it
+	# rolls and sways a little toward the leg that carries it; at rest it
 	# shifts slowly from foot to foot.
 	var s2 := sin(_phase)
 	var bob := (absf(s2) - 0.6) * 0.07 * clampf(speed_factor, 0.0, 2.0) * (_hip / 2.6)
@@ -374,7 +374,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	_turn(_neck2, Quaternion.from_euler(Vector3(_head_pitch * 0.35, _neck_yaw * 0.35 - hips_yaw * 0.4, 0)))
 	_turn(_head, Quaternion.from_euler(Vector3(_head_pitch * 0.2, _head_yaw - _neck_yaw * 0.75, _tilt)))
 	_turn(_jaw, Quaternion(Vector3.RIGHT, _jaw_open))
-	# The tail swings in a wave travelling back from the hips (countering
+	# The tail swings in a wave traveling back from the hips (countering
 	# their turn as the animal walks), rises behind a running animal and to
 	# roar, and droops asleep.
 	var wag := (0.07 + 0.06 * clampf(speed_factor, 0.0, 2.0)) * awake

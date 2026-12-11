@@ -5,7 +5,7 @@ extends Node
 ## enough, Hatcheries can incubate its eggs, and the hatchlings are released
 ## by the player.
 ##
-## The paleontology programme (Game.PALEO, the head paleontologist's team):
+## The paleontology program (Game.PALEO, the head paleontologist's team):
 ## paid studies, one at a time, that open dig sites (surveys), add dig teams,
 ## and grow the first viable embryo of each species (embryology, needed before
 ## its first egg). Genome per fossil: 1 / the species' "fossils".
@@ -89,7 +89,7 @@ func from_dict(d: Dictionary) -> void:
 			if Game.PALEO.has(id):
 				studied[id] = true
 	else:
-		# A park saved before the paleontology programme existed: every site
+		# A park saved before the paleontology program existed: every site
 		# known, and every species it could hatch (or already has) studied.
 		for id: String in Game.PALEO:
 			var sp := String(Game.PALEO[id].get("species", ""))

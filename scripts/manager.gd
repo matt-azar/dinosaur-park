@@ -19,7 +19,7 @@ extends Advisor
 ## Days a piece of advice stays quiet after its one-click action was applied, by kind.
 const SETTLE := {"fee": 1.5, "price": 1.0, "staff": 0.5, "research": 0.25,
 	"fence": 0.25, "repair": 0.25, "dino": 0.1, "contract": 0.25, "park": 0.02}
-## Guests in need within this many metres of a place to see to it are on their way.
+## Guests in need within this many meters of a place to see to it are on their way.
 const NEAR_M := 90.0
 ## Guest feedback needed before judging from it.
 const MIN_FEEDBACK := 10
@@ -261,7 +261,7 @@ func survey() -> Array[Dictionary]:
 	return out
 
 
-## Before the park is open: the next step towards opening it, one at a time.
+## Before the park is open: the next step toward opening it, one at a time.
 ## The investors have paid for the bare essentials (the Park Headquarters and
 ## the entrance are free), but the entrance can't be built until there is a
 ## headquarters and a dinosaur in an exhibit (BuildTool.opening_problem).
@@ -1128,7 +1128,7 @@ func _refresh_blocks() -> void:
 				_block_cell[k] = row + x
 
 
-## The block with the most guests (and path) further than `reach` metres
+## The block with the most guests (and path) further than `reach` meters
 ## from every building `ok` accepts: {"cell", "guests", "dist"}, or {}.
 func _worst_block(ok: Callable, reach: float) -> Dictionary:
 	var map := Game.map

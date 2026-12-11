@@ -1,6 +1,6 @@
 class_name TitanBar
 extends Control
-## The giant's health, top centre of the screen while it is in the park
+## The giant's health, top center of the screen while it is in the park
 ## (Matt, 2026-12-09). Drawn in code; reads Game.titan and costs nothing
 ## while it is away.
 

@@ -1,6 +1,6 @@
 """Shared helpers for building the game's creature models in Blender.
 
-Shapes are written in game coordinates (x: right, y: up, z: forward, metres,
+Shapes are written in game coordinates (x: right, y: up, z: forward, meters,
 feet at y = 0) and converted to Blender's (x, -z, y) here, so the exported
 glTF faces +Z in Godot.
 
@@ -8,7 +8,7 @@ A model is built in groups of closed shapes:
   * fused groups ("body", "jaw"): every shape in the group is voxel-remeshed
     into one smooth sculpt (the high-detail mesh), from which a clean quad
     game mesh is made and baked;
-  * "hard" parts (teeth, eyes, claws, horns...): kept as modelled, each face
+  * "hard" parts (teeth, eyes, claws, horns...): kept as modeled, each face
     tagged with a material id, each part tied to one bone.
 """
 
@@ -36,8 +36,8 @@ def v3(p):
 # --- Shape making (game coordinates) ----------------------------------------
 
 def catmull(rings, steps):
-    """Smooths a list of rings [centre, w, up, down, power, top] (Catmull-Rom
-    through the centres, eased sizes)."""
+    """Smooths a list of rings [center, w, up, down, power, top] (Catmull-Rom
+    through the centers, eased sizes)."""
     rings = [_full(r) for r in rings]
     if steps <= 1 or len(rings) < 2:
         return rings
@@ -67,8 +67,8 @@ def _full(r):
 
 
 def loft(rings, segs=16, caps=True):
-    """A closed tube through rings [centre, half_width, half_up, half_down,
-    power, top]. top scales the width towards the upper edge (below 1 gives
+    """A closed tube through rings [center, half_width, half_up, half_down,
+    power, top]. top scales the width toward the upper edge (below 1 gives
     a section narrow on top with steep sides, like a skull). Width lies along +X (or forward for tubes along X); "up" is the
     other way across. Rings of near-zero size become a single point.
     Returns (verts, faces) in game coordinates."""
@@ -167,7 +167,7 @@ def tube(points, radii, segs=12, steps=4, flat=1.0, caps=True):
 
 
 def spike(base, bend, tip, r, segs=10):
-    """A curved horn or claw from base, bowing towards bend, to a point."""
+    """A curved horn or claw from base, bowing toward bend, to a point."""
     base, bend, tip = v3(base), v3(bend), v3(tip)
     mid = base.lerp(tip, 0.5).lerp(bend, 0.5)
     pts = []
@@ -207,19 +207,19 @@ class Model:
         # Skin folds sculpted into the high mesh only (they reach the game
         # through the normal map): see fold_displace.
         self.folds = []
-        # Eyeballs (centre, radius) of the left eye, for painting the iris.
+        # Eyeballs (center, radius) of the left eye, for painting the iris.
         self.eyes = []
         # (material id, base, tip) of hard parts with a direction (teeth,
         # claws, horns, feathers), for painting along them.
         self.axes = []
 
-    def fold(self, centre, radius, axis, wave, depth, facing=None, face_min=0.0, warp=1.0):
-        """Creases across `axis` every `wave` metres, `depth` deep, fading out
-        over the ellipsoid `radius` (x, y, z) round centre; mirrored in X.
+    def fold(self, center, radius, axis, wave, depth, facing=None, face_min=0.0, warp=1.0):
+        """Creases across `axis` every `wave` meters, `depth` deep, fading out
+        over the ellipsoid `radius` (x, y, z) round center; mirrored in X.
         facing: only where the surface normal points that way (dot above
         face_min), e.g. (0, -1, 0) for belly scutes."""
-        for sx in ((1.0, -1.0) if abs(centre[0]) > 1e-3 else (1.0,)):
-            c = (centre[0] * sx, centre[1], centre[2])
+        for sx in ((1.0, -1.0) if abs(center[0]) > 1e-3 else (1.0,)):
+            c = (center[0] * sx, center[1], center[2])
             ax = (axis[0] * sx, axis[1], axis[2])
             fc = None if facing is None else (facing[0] * sx, facing[1], facing[2])
             self.folds.append((c, radius, ax, wave, depth, fc, face_min, warp))
@@ -609,7 +609,7 @@ def bake_maps(lo, hi_objs, size, mats, margin=12, ray=0.25, ao_dist=0.5):
     _emit(mats, noise_nodes)
     out["noise"] = run('EMIT', img)[..., :3]
     # Finer channels: speckle noise, small cells (distance) and a random
-    # value per small cell, for spots, scale-by-scale colour and freckles.
+    # value per small cell, for spots, scale-by-scale color and freckles.
     img = new_image("noise2", size, True)
     def noise2_nodes(nt, i):
         tc = nt.nodes.new("ShaderNodeTexCoord")
@@ -667,7 +667,7 @@ def bake_maps(lo, hi_objs, size, mats, margin=12, ray=0.25, ao_dist=0.5):
 
 def fill(a, mask):
     """Fills everything outside mask (where no surface is) by pull-push
-    from the islands' own colours, so mipmaps never bleed the background
+    from the islands' own colors, so mipmaps never bleed the background
     into the seams."""
     c = np.where(mask[..., None], a, 0.0).astype(np.float32)
     w = mask.astype(np.float32)

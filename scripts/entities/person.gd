@@ -30,7 +30,7 @@ const HAIRS: Array[Color] = [
 	Color(0.07, 0.06, 0.05), Color(0.2, 0.13, 0.08), Color(0.38, 0.24, 0.13), Color(0.5, 0.22, 0.1),
 	Color(0.78, 0.62, 0.34), Color(0.9, 0.8, 0.55), Color(0.55, 0.54, 0.52), Color(0.86, 0.85, 0.83),
 ]
-const HAIR_GREY := 6
+const HAIR_GRAY := 6
 const TYPES: Array[Dictionary] = [
 	{"mesh": "polo", "age": "Adult", "build": "m", "hair": "short", "hat": "", "outfit": "trousers", "sleeves": "any", "extra": ""},
 	{"mesh": "hiker", "age": "Adult", "build": "m", "hair": "short", "hat": "cap", "outfit": "shorts", "sleeves": "any", "extra": "backpack"},
@@ -49,7 +49,7 @@ const TYPES: Array[Dictionary] = [
 	{"mesh": "ranger", "age": "Staff", "build": "m", "hair": "short", "hat": "ranger", "outfit": "trousers", "sleeves": "rolled", "extra": "", "uniform": UNI_RANGER},
 	{"mesh": "mechanic", "age": "Staff", "build": "m", "hair": "short", "hat": "cap", "outfit": "trousers", "sleeves": "long", "extra": "", "uniform": UNI_MECHANIC},
 	{"mesh": "driver", "age": "Staff", "build": "f", "hair": "ponytail", "hat": "peaked", "outfit": "trousers", "sleeves": "short", "extra": "", "uniform": UNI_DRIVER},
-	# Security guards: the ranger's mesh in its own colours ("tex": light blue
+	# Security guards: the ranger's mesh in its own colors ("tex": light blue
 	# shirt, navy trousers and hat; tools/people/guard.py).
 	{"mesh": "ranger", "tex": "guard", "age": "Staff", "build": "m", "hair": "short", "hat": "ranger", "outfit": "trousers", "sleeves": "rolled", "extra": "", "uniform": UNI_RANGER},
 ]
@@ -66,7 +66,7 @@ const TYPE_GUARD := 16
 ## first three are kept up for as long as someone stands, the rest are
 ## gestures that come up for a few seconds and go down again.
 enum { POSE_NONE, POSE_HIPS, POSE_FOLDED, POSE_POINT, POSE_CAMERA, POSE_SHADE, POSE_BEHIND, POSE_CHEER, POSE_SIT }
-## A seated figure (POSE_SIT) is drawn this far (metres, at full size) below the seat it is on.
+## A seated figure (POSE_SIT) is drawn this far (meters, at full size) below the seat it is on.
 const SIT_DROP := 0.42
 ## Seed bit: a child who skips (the low three bits are the way of walking).
 const SEED_SKIP := 8
@@ -85,7 +85,7 @@ static func meshes() -> Array[ArrayMesh]:
 			var mesh := load("res://assets/people/%s.res" % type.mesh) as ArrayMesh
 			var mat := mesh.surface_get_material(0) as ShaderMaterial
 			if type.has("tex"):
-				# The same body in other colours: its own mesh and material.
+				# The same body in other colors: its own mesh and material.
 				mesh = mesh.duplicate() as ArrayMesh
 				mat = mat.duplicate() as ShaderMaterial
 				mat.set_shader_parameter("albedo_tex", load("res://assets/people/%s.jpg" % type.tex))
@@ -159,7 +159,7 @@ static func palette() -> ImageTexture:
 static func single(type: int, look: Vector4i) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	# Colours on too: without them this renderer reads the custom data as colours.
+	# Colors on too: without them this renderer reads the custom data as colors.
 	mm.use_colors = true
 	mm.use_custom_data = true
 	mm.mesh = meshes()[type]
@@ -195,7 +195,7 @@ static func bake(mb: MeshBuilder, xf: Transform3D, type: int, look: Vector4i, se
 		var knee := 0.0
 		if limb == 1 or limb == 2:
 			# Both thighs move together when seated. Fabric between the legs
-			# follows them fully, including the centre of a skirt.
+			# follows them fully, including the center of a skirt.
 			weight = 1.0 - smoothstep(pivot - 0.075, pivot + 0.085, verts[i].y)
 			hip = -1.45 if seated else 0.0
 			knee = 1.5 if seated else 0.0

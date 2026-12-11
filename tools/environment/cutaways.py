@@ -70,7 +70,7 @@ def refine(name, doc):
             out.append(key)
         return lookup[key]
 
-    # The inner liner is 2.61 m from the centre. Subtract a convex core so
+    # The inner liner is 2.61 m from the center. Subtract a convex core so
     # even the coarse foundation cannot project through that finished wall.
     core = [(np.array([np.cos(a), 0, np.sin(a)]), 2.65)
             for a in np.arange(16) * (np.pi / 8)]

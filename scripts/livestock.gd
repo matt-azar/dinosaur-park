@@ -21,9 +21,9 @@ const FIRST := 8.0            # game-seconds until a feeder's first animal
 const CEILING := 1000         # living animals in the whole park (Matt, 2026-12-09: it was 300)
 const FAR_SLICES := 10        # animals out of sight take their half-second steps in this many turns
 const SHOW_REACH := 150.0
-const CLOSE_REACH := 60.0      # metres within which an animal is moved every frame
-const BUCKET := 16.0          # metres: the grid animals find each other by
-const VULTURE_CLEAR := 6.0    # metres: nothing alive this near a carcass, or no vultures (Matt, 2026-12-11: it was 12)
+const CLOSE_REACH := 60.0      # meters within which an animal is moved every frame
+const BUCKET := 16.0          # meters: the grid animals find each other by
+const VULTURE_CLEAR := 6.0    # meters: nothing alive this near a carcass, or no vultures (Matt, 2026-12-11: it was 12)
 const VULTURES := 2           # birds drawn at one, at most
 const KINDS: Array[String] = ["goat", "pig"]
 var _hand_turn := {}          # kind -> how many were released by hand (sexes alternate)
@@ -86,7 +86,7 @@ func _ready() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.use_colors = true      # this renderer: custom data alone becomes the colour
+		mm.use_colors = true      # this renderer: custom data alone becomes the color
 		mm.mesh = mesh
 		mm.instance_count = CEILING + 40   # and the carcasses lying about
 		mm.visible_instance_count = 0
@@ -214,7 +214,7 @@ func is_wild(a: Stock) -> bool:
 	return not a.dead and a.region >= 0 and not Game.map.is_exhibit(a.region)
 
 
-## Wild goats and pigs within `r` metres of `p` (as of the last second).
+## Wild goats and pigs within `r` meters of `p` (as of the last second).
 func wild_near(p: Vector3, r: float) -> int:
 	if wild_count == 0:
 		return 0
@@ -665,7 +665,7 @@ func carrion(a: Stock) -> Stock:
 ## Herds (Matt, 2026-12-09: a herd that gets too big parts in two). Every
 ## animal has a herd number, `Stock.band`, and heeds only its own herd. Once a
 ## second: one with none joins the nearest herd of its kind with room, or
-## starts one; a herd too small to breed joins a neighbour with room; and one
+## starts one; a herd too small to breed joins a neighbor with room; and one
 ## that has reached its kind's `split` parts down the middle, the half
 ## further out leaving behind its own oldest for ground of its own.
 func _band() -> void:
@@ -705,7 +705,7 @@ func _band() -> void:
 		var first: Stock = g[0]
 		var split := int(first.data["split"])
 		if g.size() < Stock.SMALL:
-			# Too few to breed: in with a neighbour.
+			# Too few to breed: in with a neighbor.
 			var best: Stock = null
 			var best_d := Stock.JOIN_REACH * Stock.JOIN_REACH
 			for o: Stock in near(first, Stock.JOIN_REACH):
@@ -747,23 +747,23 @@ func _band_key(a: Stock) -> Vector3i:
 ## Parts herd `g` in two: the half furthest out along its longest line goes
 ## (the young with their mothers), behind its oldest, to ground of its own.
 func _part(g: Array) -> void:
-	var centre := Vector3.ZERO
+	var center := Vector3.ZERO
 	for a: Stock in g:
-		centre += a.position
-	centre /= float(g.size())
+		center += a.position
+	center /= float(g.size())
 	var far: Stock = g[0]
 	for a: Stock in g:
-		if a.position.distance_squared_to(centre) > far.position.distance_squared_to(centre):
+		if a.position.distance_squared_to(center) > far.position.distance_squared_to(center):
 			far = a
-	var dir := Vector3(far.position.x - centre.x, 0, far.position.z - centre.z)
+	var dir := Vector3(far.position.x - center.x, 0, far.position.z - center.z)
 	if dir.length() < 0.1:
 		var turn := rng.randf() * TAU
 		dir = Vector3(sin(turn), 0, cos(turn))
 	dir = dir.normalized()
 	var order := g.duplicate()
 	order.sort_custom(func(a: Stock, b: Stock) -> bool:
-		var da := (a.position - centre).dot(dir)
-		var db := (b.position - centre).dot(dir)
+		var da := (a.position - center).dot(dir)
+		var db := (b.position - center).dot(dir)
 		return da > db if da != db else a.number < b.number)
 	_bands += 1
 	var gone: Array[Stock] = []
@@ -788,7 +788,7 @@ func _part(g: Array) -> void:
 	var spread: float = lead.data["spread"]
 	var ground := Vector3.INF
 	for reach: float in [5.0, 3.5, 2.0]:
-		ground = lead._fresh_ground(centre + dir * spread * reach, 4)
+		ground = lead._fresh_ground(center + dir * spread * reach, 4)
 		if ground != Vector3.INF:
 			break
 	if ground == Vector3.INF:
@@ -809,7 +809,7 @@ func ground_taken(a: Stock, p: Vector3) -> bool:
 	return false
 
 
-## The living animals of `a`'s kind within `r` metres of it (not itself).
+## The living animals of `a`'s kind within `r` meters of it (not itself).
 func near(a: Stock, r: float, most := 1000) -> Array:
 	var out := []
 	var k := KINDS.find(a.kind)
@@ -872,7 +872,7 @@ func nearest(from: Vector3, r: int, carcass: bool) -> Stock:
 
 
 ## The animal a ray from `from` along `dir` passes nearest to, within `slack`
-## metres of its body and `reach` along the ray. With `living` only the living.
+## meters of its body and `reach` along the ray. With `living` only the living.
 func pick(from: Vector3, dir: Vector3, reach: float, slack: float, living := false) -> Stock:
 	var best: Stock = null
 	var best_t := reach

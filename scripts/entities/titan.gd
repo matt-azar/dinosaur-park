@@ -18,7 +18,7 @@ enum Mode { AWAY, RAGE, LEAVING, DYING, LAST }  # LAST: beaten on the third day 
 
 const NAME := "Moby"
 const CHANCE := 0.001          # that it comes, per game day
-const HEIGHT := 10.2           # metres to the top of the head: a third of the 100 feet first asked for (Matt, 2026-12-09)
+const HEIGHT := 10.2           # meters to the top of the head: a third of the 100 feet first asked for (Matt, 2026-12-09)
 const RUN := 11.0              # m/s
 const WALK := 4.5              # the model's walking speed at this size
 const TURN := 1.1              # radians a second
@@ -26,7 +26,7 @@ const TURN := 1.1              # radians a second
 ## Game.DAY_LENGTH, so this is a little over three of them.
 const STAY := 100.0
 const LIMIT := 260.0           # all told, however far it had to come
-const FOOT := 3.0              # metres round it that are trampled
+const FOOT := 3.0              # meters round it that are trampled
 const TREAD := 1.8             # fences and trees go down this near its feet
 ## It flattens at most this share of the park's fence sections (at least
 ## MIN_FENCES) as it goes; after that it steps over them. An exhibit it has
@@ -145,8 +145,8 @@ func summon(at := ParkMap.NO_CELL, quiet := false) -> bool:
 		Game.plot.moby_came()
 	if quiet:
 		return true
-	var centre := _park_centre()
-	Game.post("The ground is shaking. Something enormous is coming out of the wilds to the %s: %s, the island's old legend, a white tyrannosaur as tall as a house. No dart will stop it. It will leave when it has had enough, unless the helicopter's gun brings it down first." % [_compass(origin - centre), NAME], "alert")
+	var center := _park_center()
+	Game.post("The ground is shaking. Something enormous is coming out of the wilds to the %s: %s, the island's old legend, a white tyrannosaur as tall as a house. No dart will stop it. It will leave when it has had enough, unless the helicopter's gun brings it down first." % [_compass(origin - center), NAME], "alert")
 	return true
 
 
@@ -191,7 +191,7 @@ func _build_model() -> void:
 
 
 ## The middle of what has been built (the gate if nothing has).
-func _park_centre() -> Vector3:
+func _park_center() -> Vector3:
 	var map := Game.map
 	var sum := map.cell_center(map.entrance_cell)
 	var count := 1
@@ -370,7 +370,7 @@ func _pick() -> void:
 		_:
 			var edges := map.all_fence_edges()
 			if edges.is_empty():
-				_goal = _park_centre() + Vector3(_rng.randf_range(-30, 30), 0, _rng.randf_range(-30, 30))
+				_goal = _park_center() + Vector3(_rng.randf_range(-30, 30), 0, _rng.randf_range(-30, 30))
 			else:
 				_goal = map.edge_midpoint(edges[_rng.randi() % edges.size()])
 
@@ -413,7 +413,7 @@ func _reached() -> void:
 	if _flat(_goal) < FOOT:
 		# Already standing on it: somewhere else, then.
 		_kind = "fence"
-		_goal = _park_centre() + Vector3(_rng.randf_range(-40, 40), 0, _rng.randf_range(-40, 40))
+		_goal = _park_center() + Vector3(_rng.randf_range(-40, 40), 0, _rng.randf_range(-40, 40))
 
 
 ## Tears a wide gap in the exhibit's fence where it stands.

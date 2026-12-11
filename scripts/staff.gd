@@ -537,7 +537,7 @@ func lost(w: Node3D) -> void:
 
 # --- Security ------------------------------------------------------------------
 
-## Whether a security guard is within `reach` metres of `p`.
+## Whether a security guard is within `reach` meters of `p`.
 func guard_near(p: Vector3, reach: float) -> bool:
 	var r2 := reach * reach
 	for g in guards:

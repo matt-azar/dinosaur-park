@@ -117,7 +117,7 @@ static func dispersal() -> Dictionary:
 	return {"n": n, "near": float(near) / maxf(1.0, n), "mean": total / maxf(1.0, n), "far": float(far) / maxf(1.0, n), "bus": bus, "doing": doing}
 
 
-## Share of the guest path network within NEAR metres of the entrance: what an
+## Share of the guest path network within NEAR meters of the entrance: what an
 ## even spread over the paths would put there.
 static func path_share_near() -> float:
 	var map := Game.map
@@ -864,7 +864,7 @@ func _job(v: Node3D, word: String) -> bool:
 	return true
 
 
-## Moves every other dinosaur within `reach` metres of `d` out to that distance.
+## Moves every other dinosaur within `reach` meters of `d` out to that distance.
 func _clear_round(d: Dinosaur, reach: float) -> void:
 	for o in Game.dinosaurs:
 		if o == d or o.dead:

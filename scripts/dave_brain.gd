@@ -164,7 +164,7 @@ func _candidate_rank(c: String) -> int:
 
 
 ## The commonest known word one edit from `w` (a deletion, a swap of two
-## neighbours, a changed or an added letter), or `w` itself.
+## neighbors, a changed or an added letter), or `w` itself.
 func correct(w: String) -> String:
 	var n := w.length()
 	if n < 4 or _is_number(w) or _known(w):

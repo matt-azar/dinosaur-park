@@ -2,7 +2,7 @@ class_name Loft
 extends RefCounted
 ## Smooth tubes through a list of rings: the shared geometry behind the
 ## dinosaurs (SkinBuilder) and the people (Person). A ring is
-##   [centre: Vector3, half_width, half_height_up, half_height_down = up, power = 2]
+##   [center: Vector3, half_width, half_height_up, half_height_down = up, power = 2]
 ## The ring lies across the tube's direction; "width" is sideways (+X for a
 ## tube running along Z or Y) and "up" is the other way. Power 2 is an
 ## ellipse; higher powers are boxier. Normals come from the finished surface,
@@ -11,7 +11,7 @@ extends RefCounted
 
 ## Returns {"pos", "nrm", "tan", "uv", "idx"}: vertices (with a duplicated
 ## seam column so textures wrap cleanly), smooth normals, a tangent running
-## round the tube, UVs (u: 0..1 round, v: metres along) and triangles facing out.
+## round the tube, UVs (u: 0..1 round, v: meters along) and triangles facing out.
 ## `caps` closes ends that are not already pinched to a point.
 static func grid(rings: Array, segs: int, caps := true) -> Dictionary:
 	var n := rings.size()
@@ -20,7 +20,7 @@ static func grid(rings: Array, segs: int, caps := true) -> Dictionary:
 	var uv := PackedVector2Array()
 	pos.resize(n * cols)
 	uv.resize(n * cols)
-	var centres: Array[Vector3] = []
+	var centers: Array[Vector3] = []
 	var axes: Array[Vector3] = []
 	var length := 0.0
 	for i in n:
@@ -32,7 +32,7 @@ static func grid(rings: Array, segs: int, caps := true) -> Dictionary:
 		t = t.normalized() if t.length() > 0.00001 else Vector3.BACK
 		if i > 0:
 			length += c.distance_to(prev)
-		centres.append(c)
+		centers.append(c)
 		axes.append(t)
 		var side := Vector3.RIGHT
 		if absf(t.dot(side)) > 0.9:
@@ -64,7 +64,7 @@ static func grid(rings: Array, segs: int, caps := true) -> Dictionary:
 			var along := pos[mini(i + 1, n - 1) * cols + j] - pos[maxi(i - 1, 0) * cols + j]
 			var nv := along.cross(around)
 			var end_sign := -1.0 if i == 0 else (1.0 if i == n - 1 else 0.0)
-			var ref := pos[k] - centres[i] + axes[i] * 0.001 * end_sign
+			var ref := pos[k] - centers[i] + axes[i] * 0.001 * end_sign
 			if nv.length() < 0.0000001:
 				nv = ref if ref.length() > 0.00001 else axes[i] * (end_sign if end_sign != 0.0 else 1.0)
 			elif nv.dot(ref) < 0.0:
@@ -86,7 +86,7 @@ static func grid(rings: Array, segs: int, caps := true) -> Dictionary:
 			var out := axes[i] * (-1.0 if end == 0 else 1.0)
 			var bulge := minf(float(r[1]), float(r[2])) * 0.35
 			var ci := pos.size()
-			pos.append(centres[i] + out * bulge)
+			pos.append(centers[i] + out * bulge)
 			nrm.append(out)
 			tan.append(axes[i].cross(Vector3.UP).normalized() if absf(axes[i].y) < 0.9 else Vector3.RIGHT)
 			uv.append(Vector2(0.5, length if end == 1 else 0.0))
@@ -123,7 +123,7 @@ static func tube_rings(points: Array, radii: Array, flat := 1.0) -> Array:
 	return out
 
 
-## A smoother ring list: Catmull-Rom through the centres, eased sizes. Lets a
+## A smoother ring list: Catmull-Rom through the centers, eased sizes. Lets a
 ## profile be written as a few key rings.
 static func refine(rings: Array, steps: int) -> Array:
 	var out: Array = []

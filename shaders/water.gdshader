@@ -1,4 +1,4 @@
-// Water: colour from depth (read from a height texture of the terrain), two
+// Water: color from depth (read from a height texture of the terrain), two
 // layers of scrolling ripples (a normal map) that catch the sun, the sky and
 // its clouds mirrored at grazing angles, and foam along the shore.
 shader_type spatial;

@@ -10,7 +10,7 @@ extends Control
 ##   g.setup(Game.history, [["guests", "Most guests at once", Hud.ACCENT, "%d"],
 ##       ["rating", "Rating", Hud.GOOD, "%.1f"]])
 ##
-## A line: [key in the rows, name, colour, format, least top of the scale].
+## A line: [key in the rows, name, color, format, least top of the scale].
 ## A value below zero in a line whose key is "rating" is a day with no guests:
 ## the line breaks there.
 

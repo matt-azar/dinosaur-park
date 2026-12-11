@@ -327,7 +327,7 @@ func _show_stranger() -> void:
 	# same man every day and in every park.
 	var types := Person.types_for("Senior", "m")
 	var who := NpcProfile.new(int(types[0]), null, true)
-	who.look = Vector4i(0, 0, 1, Person.HAIR_GREY)
+	who.look = Vector4i(0, 0, 1, Person.HAIR_GRAY)
 	_stranger = Node3D.new()
 	_stranger_body = Person.single(who.variant, who.look)
 	_stranger_body.scale = Vector3(0.94, 1.02, 0.94)

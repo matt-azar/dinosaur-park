@@ -12,7 +12,7 @@ extends Node3D
 ## simulation: no guest AI, booking, price or the game's RNG.
 
 const CELL := 0.4
-const WALK := 1.2             # metres a second, real time
+const WALK := 1.2             # meters a second, real time
 ## Real seconds a figure stays at its place at least: [shortest, longest].
 const DWELL := {"meal": [50.0, 85.0], "hunger": [9.0, 15.0], "thirst": [7.0, 11.0],
 	"rest": [30.0, 50.0], "shelter": [8.0, 12.0], "museum": [25.0, 40.0],

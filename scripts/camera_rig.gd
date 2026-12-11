@@ -24,7 +24,7 @@ var target := Vector3.ZERO
 var yaw := 0.0
 var pitch := DEFAULT_PITCH
 var distance := DEFAULT_DISTANCE
-var follow: Node3D = null   # keeps the view centred on this object until the player pans
+var follow: Node3D = null   # keeps the view centered on this object until the player pans
 var lift := 0.0   # how far above the ground the look-at point sits (screenshots)
 var _want_distance := DEFAULT_DISTANCE
 var _want_yaw := 0.0
@@ -531,7 +531,7 @@ func _ground_point(screen: Vector2) -> Variant:
 	return origin + dir * minf(t, 2000.0)
 
 
-## Centres the view on a world position.
+## Centers the view on a world position.
 func focus(p: Vector3) -> void:
 	follow = null
 	target = Vector3(p.x, target.y, p.z)

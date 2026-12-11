@@ -15,13 +15,13 @@ ART = Path("assets/environment")
 
 def render(tile_size, vertices, faces, texture, yaw, elevation):
     pos = vertices[:, :3]
-    centre = (pos.min(0) + pos.max(0)) / 2
+    center = (pos.min(0) + pos.max(0)) / 2
     # Same bounding sphere and axes as the shared billboard in ParkVisuals.
     span = np.linalg.norm(np.ptp(pos, axis=0)) * 1.035
     s, c = np.sin(yaw), np.cos(yaw)
     se, ce = np.sin(elevation), np.cos(elevation)
     axes = np.array([[c, 0, -s], [-s * se, ce, -c * se], [s * ce, se, c * ce]])
-    proj = (pos - centre) @ axes.T
+    proj = (pos - center) @ axes.T
     proj[:, :2] = tile_size * (0.5 + proj[:, :2] * [1, -1] / span) - 0.5
     color = np.zeros((tile_size, tile_size, 4), np.uint8)
     normal = np.zeros((tile_size, tile_size, 3), np.uint8)

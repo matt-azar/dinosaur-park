@@ -7,7 +7,7 @@ picture, and in UV2.x how far out along a wing each vertex is, which
     godot --headless --script tools/environment/pack.gd -- STAGE/vulture.json
 
 The bird glides with its wings out flat. It is turned so the wings lie along
-X and the head points to +Z, and centred on its body.
+X and the head points to +Z, and centered on its body.
 """
 import io
 import json
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "rigging"))
 from rig import read_mesh
 from rebake import rebake
 
-SPAN = 2.4        # metres, wing tip to wing tip
+SPAN = 2.4        # meters, wing tip to wing tip
 BUDGET = 900
 PIXELS = 512
 OUT = Path("assets/environment")

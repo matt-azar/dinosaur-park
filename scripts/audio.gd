@@ -35,7 +35,7 @@ const MAX_STEPPERS := 3         # animals whose footsteps are played at once
 const STEP_HEAR := 50.0
 const ENGINE_HEAR := 70.0
 const BUSES: Array[String] = ["Effects", "Ambience", "UI", "Music", "Speech"]
-## Speech: voices at once, how far a spoken line carries (metres), and the
+## Speech: voices at once, how far a spoken line carries (meters), and the
 ## manager's headlines: park days before he says the same one again and
 ## seconds of quiet he leaves between two.
 const MAX_SPEECH := 2
@@ -51,7 +51,7 @@ const REMARK_NEAR := 7.0
 const AMBIENCE: Array[String] = ["amb_wind", "amb_birds", "amb_night", "amb_jungle", "amb_surf", "amb_rain", "amb_crowd"]
 
 ## name -> bus, db (level), prio (UI: which sound wins a frame; 3D: which is
-## kept when voices run out), dist (metres it carries), loop.
+## kept when voices run out), dist (meters it carries), loop.
 const SOUNDS := {
 	"ui_click": {"bus": "UI", "db": -2.0, "prio": 0},
 	"ui_select": {"bus": "UI", "db": -4.0, "prio": 1},

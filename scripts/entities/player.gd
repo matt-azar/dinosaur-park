@@ -22,9 +22,9 @@ const WALK_SPEED := 2.2
 const RUN_SPEED := 5.5
 const SWIM_SPEED := 1.3
 const SWIM_FAST := 2.0      # with Shift or running on
-## Water deeper than this is swum, shallower is waded (metres).
+## Water deeper than this is swum, shallower is waded (meters).
 const SWIM_DEPTH := 1.15
-const REACH := 3.0          # how far E reaches, metres
+const REACH := 3.0          # how far E reaches, meters
 const EYE := 1.65
 const BOOST := 1.3
 const BOOST_TIME := 120.0   # game-seconds
@@ -38,7 +38,7 @@ const HEAL_TIME := 90.0     # game-seconds from nothing to full
 const SPARED := 45.0
 ## What the hospital costs the park ("Medical").
 const MAUL_BILL := 2500
-## A chase is given up once he is this far ahead (metres).
+## A chase is given up once he is this far ahead (meters).
 const OUTRAN := 60.0
 
 var hunger := 0.1
@@ -76,7 +76,7 @@ var inside: Interior = null       # the room they are in (busy "inside")
 var deck: Deck = null
 var _deck_from := Vector3.ZERO    # where they stood before they went up
 ## The stairs or tunnel to that deck while they are on them (see Way): they
-## walk along it, forward or back, `_way_s` metres from its foot.
+## walk along it, forward or back, `_way_s` meters from its foot.
 var _way: Way = null
 var _deck_door: Building = null   # the building they went in by (a dome has several entrances)
 var _way_s := 0.0
@@ -337,7 +337,7 @@ static func boost_left(o: Object) -> float:
 	return float(Game.player.boosts.get(o, 0.0)) if Game.player != null else 0.0
 
 
-## Steps `dist` metres along `input` (x = right, y = forward, relative to the
+## Steps `dist` meters along `input` (x = right, y = forward, relative to the
 ## view). Moves along x and z separately so walls can be slid along.
 func move(input: Vector2, dist: float) -> void:
 	var yaw := rig.yaw
@@ -893,7 +893,7 @@ func _walk_way(delta: float) -> void:
 	move_way(input.normalized(), (RUN_SPEED * 0.7 if running() else WALK_SPEED) * delta)
 
 
-## A step of `dist` metres along the way, by `input` as in `move`.
+## A step of `dist` meters along the way, by `input` as in `move`.
 func move_way(input: Vector2, dist: float) -> void:
 	var yaw := rig.yaw
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))

@@ -1,9 +1,9 @@
 // Terrain: grass, dirt, sand and rock blended by per-vertex weights (UV =
 // dirt, sand; UV2.x = rock), noise breaking up the blend edges and hiding
 // the tiling. Paths, roads, zebra crossings and tour track are laid per cell
-// (UV2.y = Terrain._way_code): paving with edging stones, tarmac with kerbs,
-// edge lines and a centre line, gravel with wheel ruts. A grass cell beside
-// a road carries a verge code (way 6) so the shoulder meets the kerb. The
+// (UV2.y = Terrain._way_code): paving with edging stones, tarmac with curbs,
+// edge lines and a center line, gravel with wheel ruts. A grass cell beside
+// a road carries a verge code (way 6) so the shoulder meets the curb. The
 // shore is wet and cloud shadows drift over.
 shader_type spatial;
 render_mode cull_back;
@@ -21,12 +21,12 @@ void vertex() {
 	wnrm = NORMAL;
 }
 
-// Bits of a neighbour mask: 1 west (-x), 2 east, 4 north (-z), 8 south.
+// Bits of a neighbor mask: 1 west (-x), 2 east, 4 north (-z), 8 south.
 bool has(float mask, float b) {
 	return mod(floor(mask / b + 0.001), 2.0) > 0.5;
 }
 
-// Distance (in cells) to the nearest edge whose neighbour the way does not
+// Distance (in cells) to the nearest edge whose neighbor the way does not
 // run on into (`open`); y = 1 when that edge runs along z.
 vec2 edge_dist(vec2 f, float joined) {
 	vec2 d = vec2(1.0, 0.0);
@@ -48,7 +48,7 @@ float edge_band(vec2 f, float mask, float reach) {
 	return band;
 }
 
-// Across (0 on the centre line, in cells) and along a way that runs straight
+// Across (0 on the center line, in cells) and along a way that runs straight
 // through the cell or bends round a corner of it; z = 0 for junctions, ends
 // of nothing, and ways two or more cells wide.
 vec3 run(vec2 f, float joined) {
@@ -166,7 +166,7 @@ void fragment() {
 					verge_r = max(arc_r - 4.0, 0.0);
 				}
 			} else if (fillet) {
-				// A road cell beside a notch: no straight kerb towards it.
+				// A road cell beside a notch: no straight curb toward it.
 				float bit = iu > 0.5 ? (flip_x ? 2.0 : 1.0) : (flip_z ? 8.0 : 4.0);
 				if (dry) {
 					if (!has(joined, bit)) { joined += bit; }
@@ -198,7 +198,7 @@ void fragment() {
 		vec3 r = run(f, joined);
 		if (way > 5.5) {
 			// Gravel shoulder on the grass beside a road, with a dark seam
-			// where it meets the kerb. Fades out at the waterline.
+			// where it meets the curb. Fades out at the waterline.
 			float band = edge_band(f, joined, 0.34 + jag * 0.06);
 			float seam = edge_band(f, joined, 0.07);
 			if (verge_r > -0.5) {
@@ -216,7 +216,7 @@ void fragment() {
 				c *= 1.0 - 0.45 * seam;
 			}
 		} else if (way > 3.5 || abs(way - 2.0) < 0.5) {
-			// Tarmac, with concrete kerbs (block joints every 0.5 m) on open
+			// Tarmac, with concrete curbs (block joints every 0.5 m) on open
 			// edges and a darker gutter inside them. Markings are wide enough
 			// to read from the strategy camera: a 2 m cell is only a few
 			// dozen pixels across at a normal zoom.
@@ -229,15 +229,15 @@ void fragment() {
 				eo.x = max(ea, 0.0);
 				along = arc_t * 1.5708 * arc_len;
 			}
-			float kerb = 1.0 - smoothstep(0.14 - aa, 0.14 + aa, eo.x);
-			float gutter = (1.0 - smoothstep(0.16, 0.28, eo.x)) * (1.0 - kerb);
+			float curb = 1.0 - smoothstep(0.14 - aa, 0.14 + aa, eo.x);
+			float gutter = (1.0 - smoothstep(0.16, 0.28, eo.x)) * (1.0 - curb);
 			vec3 stone = textureGrad(ground_tex, vec3(wuv * 2.0, 3.0), wdx * 2.0, wdy * 2.0).rgb;
 			vec3 kc = vec3(0.78, 0.76, 0.70) * (0.72 + 0.5 * stone.g);
 			float kj = 0.5 - abs(fract(along * 4.0) - 0.5);
 			kc *= 1.0 - 0.45 * (1.0 - smoothstep(0.03, 0.03 + aa * 6.0, kj));
 			kc *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, aa * 1.5, abs(eo.x - 0.14)));
 			c *= 1.0 - 0.28 * gutter;
-			c = mix(c, kc, kerb);
+			c = mix(c, kc, curb);
 			vec3 paint = vec3(0.86, 0.84, 0.76) * (0.9 + 0.1 * stone.r);
 			if (way > 3.5) {
 				// Zebra crossing: stripes along the road, side by side across it.
@@ -251,19 +251,19 @@ void fragment() {
 				float ends = 1.0;
 				if (has(joined, az ? 4.0 : 1.0)) { ends *= smoothstep(0.08, 0.1, along); }
 				if (has(joined, az ? 8.0 : 2.0)) { ends *= 1.0 - smoothstep(0.9, 0.92, along); }
-				c = mix(c, paint, stripe * ends * (1.0 - kerb) * 0.92);
+				c = mix(c, paint, stripe * ends * (1.0 - curb) * 0.92);
 				rough = 0.62;
 			} else {
 				rough = 0.68;
 				if (whole) {
-					// Round a bend: the centre line follows the curve.
+					// Round a bend: the center line follows the curve.
 					float line = 1.0 - smoothstep(0.04, 0.04 + aa * 2.0, abs(arc_r - 2.5));
 					float dash = step(abs(fract(arc_t * 4.0) - 0.5), 0.28);
 					c = mix(c, vec3(0.93, 0.78, 0.28), line * dash);
 				} else if (other > 14.5) {
 					// Part of a two-lane road with no line of its own.
 				} else if (other > 0.5) {
-					// A cell the centre line of a wide road runs along or through
+					// A cell the center line of a wide road runs along or through
 					// (Terrain._lane_marks): half the dashed line on the side two
 					// lanes share, or the whole line through a middle cell.
 					float dl = 1.0;
@@ -283,7 +283,7 @@ void fragment() {
 					float dash = step(abs(al - 0.5), 0.28);
 					c = mix(c, vec3(0.93, 0.78, 0.28), line * dash);
 				} else if (r.z > 0.5) {
-					// Two darker wheel tracks, then a dashed centre line
+					// Two darker wheel tracks, then a dashed center line
 					// (a dash through the middle of each cell).
 					float track = 1.0 - smoothstep(0.05, 0.12, abs(abs(r.x) - 0.22));
 					c *= 1.0 - 0.18 * track;
@@ -295,11 +295,11 @@ void fragment() {
 					if (ns) { lit += vec3(r.x, 0.0, 0.0) * 0.55; }
 					else if (ew) { lit += vec3(0.0, 0.0, r.x) * 0.55; }
 				}
-				// White edge lines just inside the kerb (0.40 m from the cell edge).
+				// White edge lines just inside the curb (0.40 m from the cell edge).
 				float el = 1.0 - smoothstep(0.03, 0.03 + aa * 2.0, abs(eo.x - 0.20));
-				c = mix(c, vec3(0.84, 0.82, 0.76), el * (1.0 - kerb));
+				c = mix(c, vec3(0.84, 0.82, 0.76), el * (1.0 - curb));
 			}
-			// The kerb face leans outward so the sun catches it.
+			// The curb face leans outward so the sun catches it.
 			if (eo.x < 0.2) {
 				float lip = 1.0 - smoothstep(0.0, 0.14, eo.x);
 				if (on_arc) { lit += vec3(arc_out.x * arc_side, 0.45, arc_out.y * arc_side) * lip; }
@@ -329,7 +329,7 @@ void fragment() {
 			float fringe = 1.0 - smoothstep(0.0, 0.07, ed.x + jag * 0.06);
 			c = mix(c, grass * 0.9, fringe * 0.75);
 		} else {
-			// Paving, edged with a row of grey setts where it meets the ground.
+			// Paving, edged with a row of gray setts where it meets the ground.
 			vec3 stone = textureGrad(ground_tex, vec3(wuv * 2.0, 3.0), wdx * 2.0, wdy * 2.0).rgb;
 			c = textureGrad(ground_tex, vec3(wuv, 4.0), wdx, wdy).rgb;
 			c *= (0.92 + 0.16 * macro) * (0.78 + 0.5 * stone.g);

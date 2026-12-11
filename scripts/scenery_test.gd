@@ -312,7 +312,7 @@ func _grand(o: Vector2i) -> void:
 	_check("the fountain is in the middle", map.building_at(mid) == b)
 	for side: Vector2i in [Vector2i(4, 0), Vector2i(4, 8), Vector2i(0, 4), Vector2i(8, 4)]:
 		_check("a path comes in from the side at %s" % side, map.path[map.idx_v(o + side)] == 1)
-	# The loop: every ring cell has exactly two ring neighbours, or three where an arm joins.
+	# The loop: every ring cell has exactly two ring neighbors, or three where an arm joins.
 	var ring := 0
 	var loop := true
 	for w in walks:

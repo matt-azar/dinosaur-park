@@ -50,7 +50,7 @@ class Model:
                 self.face(points, patch, np.array(points).mean(0) - center)
 
     def lathe(self, rings, segments=20, phase=0):
-        # A ring is (world y, radius, image row, image centre x, half width).
+        # A ring is (world y, radius, image row, image center x, half width).
         for (y0, r0, t0, c0, w0), (y1, r1, t1, c1, w1) in zip(rings, rings[1:]):
             for k in range(segments):
                 a, b = (k + phase) * 2 * pi / segments, (k + 1 + phase) * 2 * pi / segments
