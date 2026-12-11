@@ -381,26 +381,74 @@ func step(d: Dinosaur, dt: float) -> void:
 			finish(d)
 
 
-func _find_exit(start_cell: Vector2i) -> void:
+func _find_exit(start_cell: Vector2i, main_only := false) -> void:
+	var map := Game.map
 	var cells: Array[Vector2i] = [start_cell]
 	var previous := {start_cell: start_cell}
+	# In a reserve it comes out on the main land if it can, never stranding
+	# itself on an islet (2026-12-11: a Deinosuchus starved on one).
+	var main := map.region_largest if Game.reserve else -1
+	var fallback := ParkMap.NO_CELL
+	var fallback_from := ParkMap.NO_CELL
 	var i := 0
-	while i < cells.size():
+	while i < cells.size() and i < EXIT_SEARCH:
 		var c := cells[i]
 		i += 1
 		for dir in ParkMap.DIRS4:
 			var next := c + dir
-			if previous.has(next) or Game.map.fence_between(c, next) > 0.0:
+			if previous.has(next) or map.fence_between(c, next) > 0.0:
 				continue
-			if Game.map.is_walkable(next) and not Game.map.is_bridge(next):
-				path.append(next)
-				while c != start_cell:
-					path.push_front(c)
-					c = previous[c]
-				return
-			if _open_water(c, next):
+			if map.is_walkable(next) and not map.is_bridge(next):
+				if main < 0 or map.region_of(next) == main:
+					_exit_path(start_cell, c, next, previous)
+					return
+				if fallback == ParkMap.NO_CELL and not main_only:
+					fallback = next
+					fallback_from = c
+				# Off an islet it crosses the islet's own land to the water.
+				if main_only and map.region_of(next) == map.region_of(start_cell):
+					previous[next] = c
+					cells.append(next)
+				continue
+			if _open_water(c, next) and not (Game.reserve and map.is_sea(next)):
 				previous[next] = c
 				cells.append(next)
+	if fallback != ParkMap.NO_CELL:
+		_exit_path(start_cell, fallback_from, fallback, previous)
+
+const EXIT_SEARCH := 20000
+
+
+func _exit_path(start_cell: Vector2i, c: Vector2i, landing: Vector2i, previous: Dictionary) -> void:
+	path.append(landing)
+	while c != start_cell:
+		path.push_front(c)
+		c = previous[c]
+
+
+## A swimmer on land in a reserve that is not the main land (an islet in a
+## pond) swims to the main land's nearest bank. False if it is on the main land
+## or no water leads there.
+func leave_islet(d: Dinosaur) -> bool:
+	var map := Game.map
+	if not Game.reserve or not swims or cooldown > 0.0:
+		return false
+	var here := d.cell()
+	var r := map.region_of(here)
+	if r < 0 or r == map.region_largest:
+		return false
+	path.clear()
+	_find_exit(here, true)
+	if path.is_empty():
+		return false
+	mode = "swim"
+	bank = path[path.size() - 1]
+	trip_version = Game.map.graph_version
+	version = Game.map.graph_version
+	d._route.clear()
+	d.state = Dinosaur.State.RETURN_BANK
+	d._timer = 0.0
+	return true
 
 
 func finish(d: Dinosaur) -> void:

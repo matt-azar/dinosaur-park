@@ -1860,7 +1860,9 @@ func _fill_stock(body: VBoxContainer, a: Stock) -> void:
 	_text(body, "%s. %s." % [a.title(), "Born in the park" if a.born else ("Released by hand" if a.by_hand or (Game.reserve and a.feeder == null) else "Let out by a Livestock Feeder")], DIM)
 	_text(body, a.state_name(), BAD if a.dead else Color.WHITE)
 	if a.dead:
-		_text(body, "It was %s." % a.cause, DIM)
+		# Causes read "died of thirst", "starved", "shot", "killed by ...".
+		var why := a.cause
+		_text(body, ("It %s." if why.begins_with("died") or why == "starved" else "It was %s.") % why, DIM)
 		return
 	_bar(body, "Health", a.health)
 	if a.mother != null and is_instance_valid(a.mother) and not a.mother.dead:

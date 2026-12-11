@@ -150,6 +150,9 @@ var _stuck := 0.0             # game-seconds it has made no headway
 var _hold := 0.0              # game-seconds it stays put after giving up a goal
 var _water := Vector2i(-1, -1)    # the bank it is making for
 var _water_t := 0.0           # game-seconds until it looks for water again
+var _water_age := 0.0         # game-seconds it has been making for this bank
+var _bad_water := Vector2i(-1, -1)   # the last bank it gave up on
+const WATER_PATIENCE := 90.0
 var _idle := 0.0              # game-seconds standing, not yet applied
 var wins := 0                 # contests with other males won (saved)
 var mud := 0.0                # 1 out of a wallow, drying off over half a day
@@ -525,6 +528,20 @@ func _decide(dt: float) -> void:
 	if thirst > SEEK_WATER and _hold <= 0.0:
 		if _water.x < 0 and _water_t <= 0.0:
 			_find_water()
+		# The bank it was making for is no bank any more (the ground there was
+		# raised or the pond filled in), or it stands there and cannot drink, or
+		# it has been at it too long: it gives that bank up and looks again
+		# (Matt, 2026-12-11: a goat froze where its water had been until it died).
+		if _water.x >= 0:
+			_water_age += dt
+			var there := position.distance_to(map.cell_center(_water)) < 1.6
+			if not _by_water(_water) or there or _water_age > WATER_PATIENCE:
+				_bad_water = _water
+				_water = Vector2i(-1, -1)
+				_goal = Vector3.INF
+				_route.clear()
+				_water_t = 0.0
+				_find_water()
 		if _water.x >= 0:
 			state = "water"
 			var bank := map.cell_center(_water)
@@ -744,6 +761,8 @@ func _find_water() -> void:
 	var best_d := WATER_REACH * WATER_REACH
 	for i in shore:
 		var c := map.cell_of(i)
+		if c.distance_squared_to(_bad_water) <= 4 or not _by_water(c):
+			continue
 		var p := map.cell_center(c)
 		var dist := Vector2(p.x - position.x, p.z - position.z).length_squared() + float((i * 7 + number * 13) % 5) * 30.0
 		if dist < best_d:
@@ -755,6 +774,7 @@ func _find_water() -> void:
 		return
 	dry = false
 	_water = map.cell_of(best)
+	_water_age = 0.0
 
 
 ## Whether it may stand at `p`: dry open ground in the region it lives in.

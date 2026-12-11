@@ -808,7 +808,7 @@ func _update_needs(dt: float) -> void:
 	age += day_dt
 	beaten = maxf(0.0, beaten - day_dt)
 	fight_cool = maxf(0.0, fight_cool - dt)
-	_hunt_rest = maxf(0.0, _hunt_rest - dt)
+	_hunt_rest = maxf(0.0, _hunt_rest - dt * (DESPERATE_REST if desperate() else 1.0))
 	_prowl_t = maxf(0.0, _prowl_t - dt)
 	_shun_t = maxf(0.0, _shun_t - dt)
 	_struck_t += dt
@@ -1030,6 +1030,24 @@ func night_rest() -> bool:
 	return Game.reserve and Game.dark() and not Wildlife.nocturnal(species)
 
 
+## Desperation in a reserve (Matt, 2026-12-11: a Deinosuchus starved dozing on
+## an islet in a pond; "the animals should get desperate when starving", hunters
+## and herbivores alike). The figures are ours. A hunter past DESPERATE hunger
+## looks twice as far for a carcass or prey (DESPERATE_SENSE), stops lying in
+## wait in the water, gets over being driven off three times as fast, swims off
+## an islet with no prey on it and, with nothing in reach, goes far afield
+## (`_range_far`) instead of resting. A herbivore past it walks much further for
+## grass, sees a hunter from only STARVING_NERVE of the usual distance and does
+## not step aside from carnivores that are not hunting: it takes its chances.
+const DESPERATE := 0.8
+const DESPERATE_SENSE := 2.0
+const DESPERATE_REST := 3.0
+const STARVING_NERVE := 0.6
+
+func desperate() -> bool:
+	return Game.reserve and growth > 0.3 and (hunger > DESPERATE or (not is_carnivore() and thirst > DESPERATE))
+
+
 func _decide() -> void:
 	_update_loose()
 	if state in [State.FLEE, State.RAMPAGE, State.FIGHT]:
@@ -1045,7 +1063,7 @@ func _decide() -> void:
 	if not is_carnivore():
 		# The grown of an armed species keep an eye out for their herd.
 		var alert := routine.temperament == DinoRoutine.Temperament.WATCHFUL or state == State.WATCH or guards()
-		var threat := _nearest_threat((25.0 if alert else 16.0) if not Game.reserve else (Wildlife.ALERT + (10.0 if alert else 0.0)) * (NIGHT_SIGHT if Game.dark() else 1.0))
+		var threat := _nearest_threat((25.0 if alert else 16.0) if not Game.reserve else (Wildlife.ALERT + (10.0 if alert else 0.0)) * (NIGHT_SIGHT if Game.dark() else 1.0) * (STARVING_NERVE if desperate() else 1.0))
 		if threat != null:
 			if guards():
 				if state == State.DEFEND or _confront(threat):
@@ -1100,7 +1118,7 @@ func _decide() -> void:
 		return
 	if is_carnivore() and loose and hunger > 0.3 and _hunt_visitor():
 		return
-	if state in [State.IDLE, State.WANDER, State.WATCH, State.INVESTIGATE] and _keep_clear():
+	if state in [State.IDLE, State.WANDER, State.WATCH, State.INVESTIGATE] and not desperate() and _keep_clear():
 		return
 	if Game.reserve:
 		if state == State.IDLE:
@@ -1208,7 +1226,7 @@ func _wild_eat(r: int) -> bool:
 		if hunger < 0.6 and water_habitat.has_pool(self):
 			return false
 	if is_carnivore():
-		var sense := Wildlife.SENSE
+		var sense := Wildlife.SENSE * (DESPERATE_SENSE if desperate() else 1.0)
 		var carc := _find_carcass(r)
 		if carc != null and not _shuns(carc) and _flat_dist(carc.position) < sense and _route_to(carc.cell()):
 			_target = carc
@@ -1221,7 +1239,7 @@ func _wild_eat(r: int) -> bool:
 			_food_kind = "goat"
 			state = State.TO_FOOD
 			return true
-		if hunger < 0.85 and water_habitat.lurk(self) > 0:
+		if not desperate() and water_habitat.lurk(self) > 0:
 			return state == State.TO_SWIM
 		if _go_raid():
 			return true
@@ -1241,6 +1259,12 @@ func _wild_eat(r: int) -> bool:
 				_prowl_t = 10.0
 				state = State.PATROL
 				return true
+		# Stranded on land with nothing to eat (an islet): a swimmer swims for
+		# the main land. With still nothing, a desperate hunter ranges far.
+		if hunger > Wildlife.HUNT_FROM and swims() and water_habitat.leave_islet(self):
+			return true
+		if desperate() and _range_far():
+			return true
 		return false
 	# Browsers feed from trees, grazers from grass, some from both (Wildlife.ECO
 	# "browse"). A pure browser grazes only when it is starving.
@@ -1258,13 +1282,34 @@ func _wild_eat(r: int) -> bool:
 		state = State.EAT
 		_timer = 8.0
 		return true
-	var fresh: Vector2i = Game.wildlife.fresh_ground(self, here, 28 if hunger > 0.7 else 9)
+	var fresh: Vector2i = Game.wildlife.fresh_ground(self, here, 60 if desperate() else 28 if hunger > 0.7 else 9)
 	if fresh != ParkMap.NO_CELL and _route_to(fresh):
 		_target = null
 		_food_kind = "graze"
 		state = State.TO_FOOD
 		return true
-	return share > 0.0 and _go_browse(r)
+	if share > 0.0 and _go_browse(r):
+		return true
+	return desperate() and _range_far()
+
+
+## A desperate animal with nothing in reach sets off 50 to 120 m in a random
+## direction on its own land, so it ends up where it has not looked.
+func _range_far() -> bool:
+	if state == State.PATROL and _prowl_t > 0.0 and not _route.is_empty():
+		return true
+	var map := Game.map
+	var r := map.region_of(cell())
+	for k in 8:
+		var ang := randf() * TAU
+		var dist := randf_range(25.0, 60.0)
+		var c := cell() + Vector2i(roundi(cos(ang) * dist), roundi(sin(ang) * dist))
+		if map.in_bounds(c) and map.region_of(c) == r and _route_to(c):
+			_prowl_t = 20.0
+			_target = null
+			state = State.PATROL
+			return true
+	return false
 
 
 func _go_browse(r: int) -> bool:
@@ -1560,9 +1605,13 @@ func _nearest_threat(radius: float) -> Dinosaur:
 	var nearest: Dinosaur
 	var best := radius * radius
 	for d in Game.dinosaurs:
-		if d.dead or d.carried or not d.is_carnivore() or d.state != State.HUNT:
+		if d.dead or d.carried or not d.is_carnivore():
 			continue
 		var distance := position.distance_squared_to(d.position)
+		# In a reserve a hungry hunter on the prowl is a threat too, nearer.
+		if d.state != State.HUNT and not (Game.reserve and d.state == State.PATROL and d.growth > 0.5 \
+				and distance < radius * radius * PROWL_SEEN * PROWL_SEEN):
+			continue
 		if distance >= best or my_r < 0:
 			continue
 		if d.stalking:
@@ -1596,8 +1645,9 @@ func _flee_from(from: Vector3) -> void:
 	var my := cell()
 	var r := map.region_of(my)
 	var away := Vector3(position.x - from.x, 0, position.z - from.z).normalized()
+	var far := WILD_FLEE if Game.reserve else 1.0
 	for dist: int in [12, 8, 5]:
-		var c := my + Vector2i(roundi(away.x * dist), roundi(away.z * dist))
+		var c := my + Vector2i(roundi(away.x * dist * far), roundi(away.z * dist * far))
 		if map.region_of(c) == r and _route_to(c):
 			state = State.FLEE
 			return
@@ -2137,6 +2187,13 @@ func _shuns(o: Object) -> bool:
 ## moves only for one of another species at least twice its size. An animal
 ## lying in the water is not seen. Ours.
 const WARY := 7.0
+## Herbivores in a reserve keep further from carnivores (Matt, 2026-12-11, to
+## balance desperate hunters; ours): twice WARY from an awake one, a hunter on
+## the prowl seen from PROWL_SEEN of the alert distance, and they flee
+## WILD_FLEE times as far. Wildlife.ALERT went from 28 to 36 m too.
+const WILD_WARY := 2.0
+const PROWL_SEEN := 0.6
+const WILD_FLEE := 1.5
 var _wary_t := 0.0
 
 
@@ -2169,7 +2226,7 @@ func _keep_clear() -> bool:
 			continue
 		if is_carnivore() and o.rated_health() < mine * 2.0:
 			continue
-		if _flat_dist(o.position) > WARY + o.girth() + girth():
+		if _flat_dist(o.position) > (WARY * WILD_WARY if Game.reserve and not is_carnivore() else WARY) + o.girth() + girth():
 			continue
 		if r == -2:
 			r = Game.map.region_of(cell())
@@ -2306,7 +2363,24 @@ func thunder() -> void:
 
 # --- Actions -----------------------------------------------------------------
 
+## An animal on its way to food, water or a prowl that has stood still for
+## STILL_GIVE_UP game-seconds (its goal raised, filled in or cut off under it)
+## drops the errand and thinks again (Matt, 2026-12-11: more adaptable animals).
+const STILL_GIVE_UP := 8.0
+var _still_t := 0.0
+
 func _act(dt: float) -> void:
+	if state in [State.TO_FOOD, State.TO_WATER, State.PATROL] and _speed < 0.05:
+		_still_t += dt
+		if _still_t > STILL_GIVE_UP:
+			_still_t = 0.0
+			_route.clear()
+			_target = null
+			_prowl_t = 0.0
+			state = State.IDLE
+			return
+	else:
+		_still_t = 0.0
 	var map := Game.map
 	match state:
 		State.TO_FOOD:

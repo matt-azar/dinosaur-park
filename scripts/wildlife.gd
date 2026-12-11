@@ -87,7 +87,7 @@ const HUNTER_BREED := 0.65
 # (at 0.65 the Deinosuchus and the giants were too hungry to lay most days).
 const BIG_HUNTER_BREED := 0.85
 const GRAZER_BREED := 0.7      # a herbivore female breeds under this hunger (it was 0.6: most mornings blocked)
-const ALERT := 28.0           # meters at which prey sees a hunter coming (the watchful: 10 more)
+const ALERT := 36.0           # meters at which prey sees a hunter coming (the watchful: 10 more; was 28 until 2026-12-11)
 const FED_REACH := 50.0       # meters within which a hunter's young share what their mother eats
 const THIRST := 0.4           # thirst grows this much slower: one long drink a day
 const HISTORY_DAYS := 120
@@ -769,10 +769,11 @@ func prey_for(h: Dinosaur) -> Object:
 			return m._target
 	var might := _might(h)
 	var best: Object = null
-	var best_s := SENSE
+	var reach := SENSE * (Dinosaur.DESPERATE_SENSE if h.desperate() else 1.0)
+	var best_s := reach
 	for d in Game.dinosaurs:
 		var dist := h.position.distance_to(d.position)
-		if dist >= SENSE or not _takes(h, d, might) or Game.map.region_of(d.cell()) != r:
+		if dist >= reach or not _takes(h, d, might) or Game.map.region_of(d.cell()) != r:
 			continue
 		var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
 		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defense / 25.0)

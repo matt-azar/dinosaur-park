@@ -48,6 +48,7 @@ func _process(_delta: float) -> void:
 	_thunder()
 	_saving()
 	_scavenge()
+	_lost_water()
 	_finish()
 
 
@@ -610,4 +611,20 @@ func _scavenge() -> void:
 	var after := Livestock.meat_on(body)
 	print("HERDTEST scavenge: %s, meat %.0f kg to %.0f kg" % [seen[0], before, after])
 	_check(seen[0] and after < before, "pigs scavenge a dinosaur's carcass")
+	_clear()
+
+
+## A goat making for a bank that is no bank any more (the ground raised under
+## the water, Matt, 2026-12-11: one froze there until it died of thirst) gives
+## it up and looks for water elsewhere.
+func _lost_water() -> void:
+	var a := _animal("goat", _ground, false)
+	_bands()
+	a.thirst = 0.7
+	var fake := _ground + Vector2i(6, 0)
+	a._water = fake
+	a._water_t = 9999.0
+	_run(12.0)
+	print("HERDTEST lost water: bank now %s (was %s), dry %s, state %s" % [a._water, fake, a.dry, a.state])
+	_check(a._water != fake, "a goat gives up a bank with no water beside it")
 	_clear()
