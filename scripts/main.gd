@@ -2082,6 +2082,10 @@ func _ready() -> void:
 				menu.open_browser.call_deferred(String(_args["savebrowser"]))
 		else:
 			hud.open_window.call_deferred(String(_args["window"]))
+			if _args.has("winscroll"):
+				# Scrolls the open window down that many pixels, for pictures.
+				get_tree().create_timer(1.0).timeout.connect(func() -> void:
+					hud._window_scroll.scroll_vertical = int(_args["winscroll"]))
 	_add_selection_ring()
 	_add_rain()
 	Settings.changed.connect(_apply_settings)
@@ -2233,8 +2237,12 @@ func _ready() -> void:
 				pairs.append("%s#%d:b%d/%d:m%s" % [d.species.substr(0, 4), d.number, d.band, Game.wildlife.herd_size(d),
 					"-" if near_m == null else "%dm%s%s" % [roundi(near_m.position.distance_to(d.position)), "=" if near_m.band == d.band else "x", "B" if near_m.beaten > 0.0 else ""]])
 			print("PAIRS day=%d %s" % [day - 1, " ".join(pairs)])
-			print("RESERVE day=%d herb=%d carn=%d stock=%d born=%d died=%d (%s) eggs=%d herds=%d | %s | %ds" % [day - 1, int(row.get("herbivores", 0)), int(row.get("carnivores", 0)), int(row.get("livestock", 0)),
-				int(row.get("born", 0)), int(row.get("died", 0)), " ".join(causes), Game.wildlife.eggs(), Game.wildlife.bands.size(), " ".join(parts), (Time.get_ticks_msec() - t0) / 1000])
+			if _args.has("saveat") and day - 1 == int(_args["saveat"]):
+				# For pictures of a reserve some days on: saved to the hidden "test" slot.
+				SaveSystem.save("test")
+				print("SAVED test on day %d" % (day - 1))
+			print("RESERVE day=%d herb=%d carn=%d stock=%d born=%d died=%d (%s) eggs=%d herds=%d prey=%.0fd | %s | %ds" % [day - 1, int(row.get("herbivores", 0)), int(row.get("carnivores", 0)), int(row.get("livestock", 0)),
+				int(row.get("born", 0)), int(row.get("died", 0)), " ".join(causes), Game.wildlife.eggs(), Game.wildlife.bands.size(), Game.wildlife.prey_days(), " ".join(parts), (Time.get_ticks_msec() - t0) / 1000])
 			if day > last_day:
 				get_tree().quit())
 	if _args.has("simtest") or _args.has("savetest"):

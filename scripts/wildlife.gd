@@ -66,8 +66,9 @@ const JOIN_REACH := 60.0      # meters within which an animal joins a herd, or h
 const MATE_REACH := 45.0
 # Hunters of a pair or pack range over a territory apart and meet now and then,
 # so a mate anywhere within this counts for them (2026-12-11: with 45 m the
-# big hunters' pairs were hardly ever close enough and never bred).
-const MATE_REACH_HUNTER := 160.0
+# big hunters' pairs were hardly ever close enough and never bred, and at 160 m
+# the Spinosaurus pairs still mostly were not).
+const MATE_REACH_HUNTER := 250.0
 const CHALLENGE := 45.0       # meters at which rival males notice each other
 const FIGHT_TIME := 30.0      # game-seconds a fight lasts at most
 const FIGHT_HIT := 0.12       # share of its attack a fighter lands on a rival
@@ -82,6 +83,9 @@ const BIG_HUNTER := 1000.0     # kg: hunters at least this heavy last STARVE_HUN
 # stop breeding before they eat their prey out (2026-12-11, it was 0.85: that
 # was needed while the big hunters' pairs could not breed at all).
 const HUNTER_BREED := 0.65
+# The big hunters go longer between kills and are few: they keep the old 0.85
+# (at 0.65 the Deinosuchus and the giants were too hungry to lay most days).
+const BIG_HUNTER_BREED := 0.85
 const ALERT := 28.0           # meters at which prey sees a hunter coming (the watchful: 10 more)
 const FED_REACH := 50.0       # meters within which a hunter's young share what their mother eats
 const THIRST := 0.4           # thirst grows this much slower: one long drink a day
@@ -729,7 +733,8 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 				best_d = dist
 				best = m.cell()
 				break
-	if Game.livestock != null:
+	# Goats and pigs get the same respite as a species of dinosaur.
+	if Game.livestock != null and (int(_pop.get("livestock", RESPITE)) >= RESPITE or h.hunger >= STARVING):
 		var a := Game.livestock.nearest(h.position, r, false)
 		if a != null and h.position.distance_squared_to(a.position) < best_d:
 			best = a.cell()
@@ -754,6 +759,8 @@ func prey_for(h: Dinosaur) -> Object:
 		for d in Game.dinosaurs:
 			if not d.dead:
 				_pop[d.species] = int(_pop.get(d.species, 0)) + 1
+		if Game.livestock != null:
+			_pop["livestock"] = Game.livestock.count()
 	var r := Game.map.region_of(h.cell())
 	for m in Game.dinosaurs:
 		if m != h and not m.dead and m.band == h.band and m.species == h.species and m.state == Dinosaur.State.HUNT \
@@ -766,10 +773,6 @@ func prey_for(h: Dinosaur) -> Object:
 		var dist := h.position.distance_to(d.position)
 		if dist >= SENSE or not _takes(h, d, might) or Game.map.region_of(d.cell()) != r:
 			continue
-		# A species down to its last few is left alone but by the starving
-		# (2026-12-11: hunters ate the Edmontosaurus out in a week on one island).
-		if int(_pop.get(d.species, 0)) < RESPITE and h.hunger < STARVING:
-			continue
 		var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
 		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defense / 25.0)
 		# Hunters go for what there is most of, so a species grown scarce gets a rest.
@@ -777,7 +780,8 @@ func prey_for(h: Dinosaur) -> Object:
 		if s < best_s:
 			best_s = s
 			best = d
-	if Game.livestock != null:
+	# Goats and pigs get the same respite as a species of dinosaur.
+	if Game.livestock != null and (int(_pop.get("livestock", RESPITE)) >= RESPITE or h.hunger >= STARVING):
 		var a := Game.livestock.nearest(h.position, r, false)
 		if a != null:
 			var s := h.position.distance_to(a.position) * (1.0 if h.stomach() < 60.0 else 1.6)
@@ -814,6 +818,11 @@ func _takes(h: Dinosaur, d: Dinosaur, might: Vector2) -> bool:
 	if d.is_carnivore() and h.hunger < STARVING:
 		return false
 	if ECO[d.species].get("safe", false) and d.growth >= 0.8 and d.health > 0.4:
+		return false
+	# A species down to its last few is left alone but by the starving, in a
+	# chase or an ambush alike (2026-12-11: hunters ate the Edmontosaurus out in
+	# a week on one island). `_pop` is counted once a day in `prey_for`.
+	if int(_pop.get(d.species, RESPITE)) < RESPITE and h.hunger < STARVING:
 		return false
 	var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
 	if defense >= 18.0 and h.health < 0.55 and h.hunger < 0.85:
@@ -939,7 +948,7 @@ func breeding_block(f: Dinosaur) -> String:
 	if f.age > life_days(f) * 0.9:
 		return "Too old to breed"
 	# A hunter is hungry most of the time between kills: only a starving one waits.
-	if f.hunger > (HUNTER_BREED if f.is_carnivore() else 0.6) or f.thirst > 0.7:
+	if f.hunger > (0.6 if not f.is_carnivore() else HUNTER_BREED if float(f.data["mass"]) < BIG_HUNTER else BIG_HUNTER_BREED) or f.thirst > 0.7:
 		return "Too hungry or thirsty to breed"
 	if f.health < 0.5:
 		return "Too hurt to breed"
@@ -951,9 +960,45 @@ func breeding_block(f: Dinosaur) -> String:
 			if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0:
 				return "Her mate is too far away"
 		return "No grown male in her %s" % group_word(f.species)
+	if f.is_carnivore() and prey_days() < PREY_DAYS:
+		return "Too little prey on the island"
 	if full():
 		return "The island is full"
 	return ""
+
+
+## How many days the island's prey would feed its hunters: the meat on every
+## herbivore a hunter can take (grown Brachiosaurus left out) and every goat
+## and pig, over what the hunters eat a day. Worked out every PREY_EVERY
+## game-seconds. A hunter lays only above PREY_DAYS (2026-12-11: with every
+## hunter breeding they outbred their prey and ate the Edmontosaurus and the
+## Triceratops out by day 22; this ties their clutches to the prey there is,
+## as territories do).
+const PREY_DAYS := 150.0
+const PREY_EVERY := 20.0
+var _prey_days := INF
+var _prey_at := -INF
+
+func prey_days() -> float:
+	var now := Game.day * Game.DAY_LENGTH + Game.day_time * Game.DAY_LENGTH
+	if absf(now - _prey_at) < PREY_EVERY:
+		return _prey_days
+	_prey_at = now
+	var meat := 0.0
+	var need := 0.0
+	for d in Game.dinosaurs:
+		if d.dead:
+			continue
+		if d.is_carnivore():
+			need += d.food_per_day()
+		elif not (ECO[d.species].get("safe", false) and d.growth >= 0.8):
+			meat += d.weight_kg()
+	if Game.livestock != null:
+		for a in Game.livestock.animals:
+			if is_instance_valid(a) and not a.dead:
+				meat += float(a.data["meat"])
+	_prey_days = meat / maxf(1.0, need)
+	return _prey_days
 
 
 func _breed(days: float) -> void:
