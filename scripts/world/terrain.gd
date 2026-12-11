@@ -42,6 +42,17 @@ var _dirty := {}    # Vector2i -> true
 const MOUNTAIN := 35.0
 const MOUNTAIN_CRAG := 12.0
 const MOUNTAIN_FROM := 55.0
+## The ranges' ridged multifractal: base frequency, warp in cells, octaves,
+## how much an octave's crest lets the next one through (gain) and how much
+## weaker each finer octave is.
+const RIDGE_FREQ := 0.009
+const RIDGE_WARP := 22.0
+const RIDGE_OCTAVES := 5
+const RIDGE_GAIN := 2.0
+const RIDGE_FALL := 0.5
+## The octaves together seldom reach their sum: this brings the highest
+## crests back up to 1.
+const RIDGE_LIFT := 1.3
 ## Cells of island to one drop of rain in the erosion pass (Erosion).
 const ERODE_CELLS := 6
 
@@ -75,19 +86,21 @@ func generate(cells: int, seed_value: int) -> void:
 	coast.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	coast.frequency = 0.02
 	coast.fractal_octaves = 2
-	# Ranges (Matt, 2026-12-11: more realistic): ridged noise, its grid bent by
-	# a warp so the ridges wander, gives knife-edge crests and spurs in place of
-	# round cones. Low coast noise cuts headlands and wide bays.
+	# Ranges (Matt, 2026-12-11: more realistic, then "do it" to a multifractal):
+	# Musgrave's ridged multifractal (`_multifractal`), its grid bent by a warp
+	# so the ridges wander. Each octave counts as much as the one before it was
+	# high, so the valleys stay smooth and the crests break into crags and spurs.
+	# Low coast noise cuts headlands and wide bays.
 	var ridge := FastNoiseLite.new()
 	ridge.seed = seed_value + 131
 	ridge.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	ridge.frequency = 0.009
-	ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	ridge.fractal_octaves = 2
-	ridge.fractal_gain = 0.45
-	ridge.domain_warp_enabled = true
-	ridge.domain_warp_amplitude = 22.0
-	ridge.domain_warp_frequency = 0.01
+	ridge.frequency = RIDGE_FREQ
+	ridge.fractal_type = FastNoiseLite.FRACTAL_NONE
+	var warp := FastNoiseLite.new()
+	warp.seed = seed_value + 137
+	warp.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	warp.frequency = 0.01
+	warp.fractal_octaves = 2
 	var bays := FastNoiseLite.new()
 	bays.seed = seed_value + 157
 	bays.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -117,7 +130,9 @@ func generate(cells: int, seed_value: int) -> void:
 				if core > 0.0:
 					# A broad massif (concave flanks), with ridges and their spurs
 					# standing out of it more toward the top.
-					var crest := ridge.get_noise_2d(x, z) * 0.5 + 0.5
+					var wx := x + warp.get_noise_2d(x, z) * RIDGE_WARP
+					var wz := z + warp.get_noise_2d(x + 517.0, z - 311.0) * RIDGE_WARP
+					var crest := _multifractal(ridge, wx, wz)
 					h += core * (MOUNTAIN + MOUNTAIN_CRAG) * (0.62 + 0.38 * crest * crest * (0.4 + 0.6 * core) + 0.12 * rock * core)
 			h -= smoothstep(0.25, 0.6, -r) * calm * 5.0
 			# Island: rounded corners, then the sea cuts headlands and bays into
@@ -656,3 +671,24 @@ static func _hash01(x: int, z: int) -> float:
 	var h := (x * 73856093) ^ (z * 19349663)
 	h = (h ^ (h >> 13)) * 1274126177
 	return float(h & 0xffff) / 65535.0
+
+
+## Musgrave's ridged multifractal, 0 to about 1: the first octave's ridges,
+## and each finer octave weighted by how high the one before it was, so detail
+## grows on the crests and dies out in the valleys between them.
+static func _multifractal(base: FastNoiseLite, x: float, z: float) -> float:
+	var sig := 1.0 - absf(base.get_noise_2d(x, z))
+	sig *= sig
+	var total := sig
+	var most := 1.0
+	var amp := 1.0
+	var f := 1.0
+	for i in range(1, RIDGE_OCTAVES):
+		f *= 2.03
+		amp *= RIDGE_FALL
+		var weight := clampf(sig * RIDGE_GAIN, 0.0, 1.0)
+		sig = 1.0 - absf(base.get_noise_2d(x * f + 71.3 * i, z * f - 43.7 * i))
+		sig *= sig * weight
+		total += sig * amp
+		most += amp
+	return minf(1.0, total / most * RIDGE_LIFT)
