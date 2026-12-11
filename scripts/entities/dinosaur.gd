@@ -799,7 +799,10 @@ func remove() -> void:
 func _update_needs(dt: float) -> void:
 	var slow := 0.3 if state == State.SLEEP else 1.0   # thirst only
 	# A day's food a day, asleep or not: empty after `meal` days.
-	hunger = minf(1.0, hunger + dt / (float(data["meal"]) * Game.DAY_LENGTH))
+	# Asleep through a reserve's night it burns half as much (2026-12-11: the
+	# eight-hour night is on top of the day, and grazers woke too hungry to breed).
+	var burn := NIGHT_BURN if Game.reserve and state in [State.SLEEP, State.DOZE] and Game.dark() else 1.0
+	hunger = minf(1.0, hunger + burn * dt / (float(data["meal"]) * Game.DAY_LENGTH))
 	thirst = minf(1.0, thirst + float(data["thirst_rate"]) * dt * slow * (Wildlife.THIRST if Game.reserve else 1.0))
 	var day_dt := dt / Game.DAY_LENGTH
 	age += day_dt
@@ -1731,6 +1734,7 @@ const DEFEND_CHARGE := 14.0   # meters from which it goes at the hunter itself
 const DEFEND_TIME := 14.0
 const DEFEND_HIT := 0.6       # of its `defense` a second, on a hunter in reach
 const SHELTER := 30.0         # meters the young run to a grown one from
+const NIGHT_BURN := 0.5        # hunger asleep at night in a reserve, as a share of awake
 const OUTMATCHED := 90.0      # game-seconds an outmatched hunter leaves dinosaurs alone (2026-12-11)
 const FRAGILE := 16.0         # a hunter with less health than this many seconds of a defender's blows breaks off at the first (2026-12-11)
 const DRIVEN_OFF := 25.0       # it was 40

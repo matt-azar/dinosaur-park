@@ -86,6 +86,7 @@ const HUNTER_BREED := 0.65
 # The big hunters go longer between kills and are few: they keep the old 0.85
 # (at 0.65 the Deinosuchus and the giants were too hungry to lay most days).
 const BIG_HUNTER_BREED := 0.85
+const GRAZER_BREED := 0.7      # a herbivore female breeds under this hunger (it was 0.6: most mornings blocked)
 const ALERT := 28.0           # meters at which prey sees a hunter coming (the watchful: 10 more)
 const FED_REACH := 50.0       # meters within which a hunter's young share what their mother eats
 const THIRST := 0.4           # thirst grows this much slower: one long drink a day
@@ -957,7 +958,7 @@ func breeding_block(f: Dinosaur) -> String:
 	if f.age > life_days(f) * 0.9:
 		return "Too old to breed"
 	# A hunter is hungry most of the time between kills: only a starving one waits.
-	if f.hunger > (0.6 if not f.is_carnivore() else HUNTER_BREED if float(f.data["mass"]) < BIG_HUNTER else BIG_HUNTER_BREED) or f.thirst > 0.7:
+	if f.hunger > (GRAZER_BREED if not f.is_carnivore() else HUNTER_BREED if float(f.data["mass"]) < BIG_HUNTER else BIG_HUNTER_BREED) or f.thirst > 0.7:
 		return "Too hungry or thirsty to breed"
 	if f.health < 0.5:
 		return "Too hurt to breed"
@@ -969,7 +970,9 @@ func breeding_block(f: Dinosaur) -> String:
 			if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0:
 				return "Her mate is too far away"
 		return "No grown male in her %s" % group_word(f.species)
-	if f.is_carnivore() and prey_days() < PREY_DAYS:
+	# A hunter species down to its last few breeds whatever the prey, or the
+	# old founders of a scarce species die out with no young behind them.
+	if f.is_carnivore() and prey_days() < PREY_DAYS and _count(f.species) >= HUNTERS_FEW:
 		return "Too little prey on the island"
 	if full():
 		return "The island is full"
@@ -983,7 +986,21 @@ func breeding_block(f: Dinosaur) -> String:
 ## hunter breeding they outbred their prey and ate the Edmontosaurus and the
 ## Triceratops out by day 22; this ties their clutches to the prey there is,
 ## as territories do).
-const PREY_DAYS := 150.0
+const PREY_DAYS := 300.0
+const HUNTERS_FEW := 6         # a hunter species with fewer than this alive is not held back by PREY_DAYS
+var _counts := {}
+var _counts_at := -INF
+
+## Living dinosaurs of a species, counted at most every PREY_EVERY game-seconds.
+func _count(sp: String) -> int:
+	var now := Game.day * Game.DAY_LENGTH + Game.day_time * Game.DAY_LENGTH
+	if absf(now - _counts_at) >= PREY_EVERY:
+		_counts_at = now
+		_counts.clear()
+		for d in Game.dinosaurs:
+			if not d.dead:
+				_counts[d.species] = int(_counts.get(d.species, 0)) + 1
+	return int(_counts.get(sp, 0))
 const PREY_EVERY := 20.0
 var _prey_days := INF
 var _prey_at := -INF

@@ -2212,7 +2212,7 @@ func _ready() -> void:
 			# What keeps each carnivore species' grown females from laying.
 			var blocks := {}
 			for d in Game.dinosaurs:
-				if d.dead or d.male or d.growth < 1.0 or not d.is_carnivore():
+				if d.dead or d.male or d.growth < 1.0:
 					continue
 				var why := Game.wildlife.breeding_block(d)
 				var key := "%s:%s" % [d.species.substr(0, 4) if d.species != "deinosuchus" else "croc", why.split(" ")[0] if why != "" else "ok"]
