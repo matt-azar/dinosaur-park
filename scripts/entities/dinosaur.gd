@@ -74,7 +74,26 @@ var _speed := 0.0
 var _dead_time := 0.0
 var lonely := false                # a reserve's carcass with nothing alive near it (`Livestock` says)
 var vulture_t := 0.0               # game-seconds the vultures have had it to themselves
-const VULTURE_STRIP := 90.0        # game-seconds in which vultures strip a whole carcass of any size
+const VULTURE_KG := 4.0            # kg of a carcass vultures eat a game-second
+const CROWDED_ROT := 0.25          # how fast a reserve carcass spoils with animals beside it
+
+## Days a carcass lies before it is gone: 0.75, and in a reserve a day more
+## for every tonne of meat, at most three in all.
+func spoil_days() -> float:
+	if not Game.reserve:
+		return 0.75
+	return minf(3.0, 0.75 + weight_kg() * 0.5 / 1000.0)
+
+
+## The share of its meat still on it, 0..1.
+func meat_share() -> float:
+	return clampf(carcass / maxf(0.01, max_health() / 100.0), 0.0, 1.0)
+
+
+## A carcass sinks flatter as it is eaten, so how much is left shows.
+func _show_meat() -> void:
+	var k := lerpf(0.35, 1.0, meat_share())
+	model.scale = Vector3(model._size * k, model._size * lerpf(0.8, 1.0, meat_share()), model._size)
 var _look := Vector3.INF           # world point the head turns to
 ## Which way to give ground to animals it is about to walk into (see _look_out).
 var _shy := Vector2.ZERO
@@ -613,14 +632,21 @@ func _process(delta: float) -> void:
 		_sim_owed = 0.0
 	var adt := _pose_dt(dt)
 	if dead:
-		_dead_time += dt
+		# In a reserve a carcass with animals about keeps (Matt, 2026-12-11:
+		# large dead dinosaurs should not vanish while there are animals near
+		# to eat them): it spoils at CROWDED_ROT of the pace, and a big one
+		# keeps longer anyway (`spoil_days`).
+		_dead_time += dt * (CROWDED_ROT if Game.reserve and not lonely else 1.0)
 		vulture_t = vulture_t + dt if lonely else 0.0
 		if vulture_t > vulture_wait():
-			# Matt, 2026-12-11: they eat it, so a kill left lying is soon no meal for anyone.
-			carcass -= max_health() / 100.0 / VULTURE_STRIP * dt
+			# Matt, 2026-12-11: they eat it, so a kill left lying is soon no meal
+			# for anyone. At VULTURE_KG a second (later the same day: a big
+			# carcass is no longer gone in a minute and a half).
+			Livestock.take_meat(self, VULTURE_KG * dt)
 		if adt > 0.0:
 			model.animate(adt, 0.0, false, 0.0, false)
-		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * 0.75:
+		_show_meat()
+		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * spoil_days():
 			remove()
 		return
 	_update_needs(dt)
@@ -1251,10 +1277,15 @@ func _wild_eat(r: int) -> bool:
 			if prey != null:
 				_start_hunt(prey)
 				return true
+		elif _hunt_rest <= 0.0 and growth > 0.3 and hunger > Wildlife.OPPORTUNE:
+			var easy: Object = Game.wildlife.easy_prey(self)
+			if easy != null:
+				_start_hunt(easy)
+				return true
 		if swims() and hunger > 0.75 and water_habitat.start(self):
 			return true
 		# Nothing in reach of its senses: it goes looking, toward the nearest herd.
-		if hunger > Wildlife.HUNT_FROM and growth > 0.3:
+		if hunger > Wildlife.PROWL_FROM and growth > 0.3:
 			if state == State.PATROL and _prowl_t > 0.0 and not _route.is_empty():
 				return true
 			var toward: Vector2i = Game.wildlife.prowl_cell(self)

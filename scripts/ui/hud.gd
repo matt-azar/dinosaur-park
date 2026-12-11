@@ -1530,6 +1530,9 @@ func _update_info() -> void:
 			_text(body, d.default_name(), DIM)
 		if d.dead:
 			_text(body, "Dead: %s" % d.cause_of_death, BAD)
+			if d.carcass > 0.0:
+				_bar(body, "Meat left", d.meat_share())
+				_text(body, "About %d kg of meat left." % roundi(Livestock.meat_on(d)), DIM)
 			return
 		if Game.reserve:
 			_fill_wild_dino(body, d)
@@ -1876,6 +1879,7 @@ func _fill_stock(body: VBoxContainer, a: Stock) -> void:
 	_text(body, "%s. %s." % [a.title(), "Born in the park" if a.born else ("Released by hand" if a.by_hand or (Game.reserve and a.feeder == null) else "Let out by a Livestock Feeder")], DIM)
 	_text(body, a.state_name(), BAD if a.dead else Color.WHITE)
 	if a.dead:
+		_text(body, "About %d kg of meat left." % roundi(maxf(0.0, a.meat)), DIM)
 		# Causes read "died of thirst", "starved", "shot", "killed by ...".
 		var why := a.cause
 		_text(body, ("It %s." if why.begins_with("died") or why == "starved" else "It was %s.") % why, DIM)

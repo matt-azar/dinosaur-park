@@ -57,8 +57,17 @@ const PASTURE_KG := 90.0      # kilograms of plants a whole patch of pasture is 
 const SENSE := 70.0           # meters a hunter notices prey or a carcass at
 const SCENT := 2000.0         # meters a hungry hunter finds its way to prey from: the whole island
 const PACK_REACH := 60.0      # meters within which packmates count on each other in a hunt
-const SCAVENGE := 0.4         # hunger at which a hunter goes to a carcass in reach
-const HUNT_FROM := 0.7       # and at which it hunts
+## Opportunism (Matt, 2026-12-11: "carnivores should be more opportunistic ...
+## their hunger drive should be stronger when they aren't full"; ours): a
+## hunter goes to a carcass or loose meat in reach once it is not full
+## (SCAVENGE, was 0.4), takes easy prey close by (young, hurt or livestock
+## within EASY_REACH) from OPPORTUNE, hunts anything from HUNT_FROM (was 0.7)
+## and goes looking further afield from PROWL_FROM.
+const SCAVENGE := 0.15        # hunger at which a hunter goes to a carcass in reach
+const OPPORTUNE := 0.25
+const EASY_REACH := 30.0
+const HUNT_FROM := 0.5       # and at which it hunts
+const PROWL_FROM := 0.65
 const STARVING := 0.85        # from this hunger a hunter will take another hunter
 const CHASE := 32.0           # game-seconds a hunt lasts before the hunter gives up
 const HUNT_REST := 45.0       # and how long it rests before the next
@@ -746,6 +755,27 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 
 ## Where a hungry hunter with nothing in reach of its senses heads: the
 ## nearest herd or livestock within SCENT (NO_CELL: none).
+## Easy prey right by a hunter that is not hungry yet: livestock, or a young
+## or hurt animal it could take, within EASY_REACH. Null if none.
+func easy_prey(h: Dinosaur) -> Object:
+	var r := Game.map.region_of(h.cell())
+	var might := _might(h)
+	var best: Object = null
+	var best_d := EASY_REACH
+	for d in Game.dinosaurs:
+		if d.growth >= 0.7 and d.health >= 0.6:
+			continue
+		var dist := h.position.distance_to(d.position)
+		if dist < best_d and _takes(h, d, might) and Game.map.region_of(d.cell()) == r:
+			best = d
+			best_d = dist
+	if Game.livestock != null and int(_pop.get("livestock", RESPITE)) >= RESPITE:
+		var a := Game.livestock.nearest(h.position, r, false)
+		if a != null and h.position.distance_to(a.position) < best_d:
+			best = a
+	return best
+
+
 func prowl_cell(h: Dinosaur) -> Vector2i:
 	return _nearest_food(h)
 
