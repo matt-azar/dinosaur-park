@@ -21,9 +21,9 @@ const FIRST := 8.0            # game-seconds until a feeder's first animal
 const CEILING := 1000         # living animals in the whole park (Matt, 2026-12-09: it was 300)
 const FAR_SLICES := 10        # animals out of sight take their half-second steps in this many turns
 const SHOW_REACH := 150.0
-const CLOSE_REACH := 60.0      # metres within which an animal is moved every frame
-const BUCKET := 16.0          # metres: the grid animals find each other by
-const VULTURE_CLEAR := 12.0   # metres: nothing alive this near a carcass, or no vultures
+const CLOSE_REACH := 60.0      # meters within which an animal is moved every frame
+const BUCKET := 16.0          # meters: the grid animals find each other by
+const VULTURE_CLEAR := 6.0    # meters: nothing alive this near a carcass, or no vultures (Matt, 2026-12-11: it was 12)
 const VULTURES := 2           # birds drawn at one, at most
 const KINDS: Array[String] = ["goat", "pig"]
 var _hand_turn := {}          # kind -> how many were released by hand (sexes alternate)
@@ -67,6 +67,7 @@ var coarse := true            # tests turn this off to see every animal move eve
 var _turn := 0
 var _paused := {}             # feeder instance id -> true while it holds back by itself
 var _carcasses: Array[Stock] = []   # the dead lying about, as of the last second
+var _fallen: Array[Dinosaur] = []   # a reserve's dead dinosaurs, as of the last second
 var _vultures: MultiMeshInstance3D
 var _sets := {}               # kind -> MultiMeshInstance3D
 
@@ -85,7 +86,7 @@ func _ready() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.use_colors = true      # this renderer: custom data alone becomes the colour
+		mm.use_colors = true      # this renderer: custom data alone becomes the color
 		mm.mesh = mesh
 		mm.instance_count = CEILING + 40   # and the carcasses lying about
 		mm.visible_instance_count = 0
@@ -213,7 +214,7 @@ func is_wild(a: Stock) -> bool:
 	return not a.dead and a.region >= 0 and not Game.map.is_exhibit(a.region)
 
 
-## Wild goats and pigs within `r` metres of `p` (as of the last second).
+## Wild goats and pigs within `r` meters of `p` (as of the last second).
 func wild_near(p: Vector3, r: float) -> int:
 	if wild_count == 0:
 		return 0
@@ -612,19 +613,26 @@ func _rebuild_grid() -> void:
 
 ## Vultures (Matt, 2026-12-09) come to a carcass in the wild only while no
 ## living animal, livestock or dinosaur, is within `VULTURE_CLEAR` of it.
+## In a nature reserve they come to a dinosaur's carcass on land too
+## (Matt, 2026-12-11): there they are only drawn and take nothing.
 func _watch_carcasses() -> void:
 	for a in _carcasses:
-		a.lonely = _left_alone(a)
+		a.lonely = a.region >= 0 and not Game.map.is_exhibit(a.region) and _left_alone(a.position)
+	_fallen.clear()
+	if not Game.reserve:
+		return
+	for d: Dinosaur in Game.dinosaurs:
+		if d.dead and not d.is_queued_for_deletion():
+			d.lonely = Game.map.region_of(d.cell()) >= 0 and _left_alone(d.position)
+			_fallen.append(d)
 
 
-func _left_alone(a: Stock) -> bool:
-	if a.region < 0 or Game.map.is_exhibit(a.region):
-		return false
+func _left_alone(at: Vector3) -> bool:
 	var r := VULTURE_CLEAR
-	var x0 := floori((a.position.x - r) / BUCKET)
-	var x1 := floori((a.position.x + r) / BUCKET)
-	var z0 := floori((a.position.z - r) / BUCKET)
-	var z1 := floori((a.position.z + r) / BUCKET)
+	var x0 := floori((at.x - r) / BUCKET)
+	var x1 := floori((at.x + r) / BUCKET)
+	var z0 := floori((at.z - r) / BUCKET)
+	var z1 := floori((at.z + r) / BUCKET)
 	for k in KINDS.size():
 		for bx in range(x0, x1 + 1):
 			for bz in range(z0, z1 + 1):
@@ -632,10 +640,10 @@ func _left_alone(a: Stock) -> bool:
 				if cell == null:
 					continue
 				for o: Stock in cell:
-					if is_instance_valid(o) and not o.dead and o.position.distance_squared_to(a.position) < r * r:
+					if is_instance_valid(o) and not o.dead and o.position.distance_squared_to(at) < r * r:
 						return false
 	for d: Dinosaur in Game.dinosaurs:
-		if not d.dead and d.position.distance_squared_to(a.position) < r * r:
+		if not d.dead and d.position.distance_squared_to(at) < r * r:
 			return false
 	return true
 
@@ -657,7 +665,7 @@ func carrion(a: Stock) -> Stock:
 ## Herds (Matt, 2026-12-09: a herd that gets too big parts in two). Every
 ## animal has a herd number, `Stock.band`, and heeds only its own herd. Once a
 ## second: one with none joins the nearest herd of its kind with room, or
-## starts one; a herd too small to breed joins a neighbour with room; and one
+## starts one; a herd too small to breed joins a neighbor with room; and one
 ## that has reached its kind's `split` parts down the middle, the half
 ## further out leaving behind its own oldest for ground of its own.
 func _band() -> void:
@@ -697,7 +705,7 @@ func _band() -> void:
 		var first: Stock = g[0]
 		var split := int(first.data["split"])
 		if g.size() < Stock.SMALL:
-			# Too few to breed: in with a neighbour.
+			# Too few to breed: in with a neighbor.
 			var best: Stock = null
 			var best_d := Stock.JOIN_REACH * Stock.JOIN_REACH
 			for o: Stock in near(first, Stock.JOIN_REACH):
@@ -739,23 +747,23 @@ func _band_key(a: Stock) -> Vector3i:
 ## Parts herd `g` in two: the half furthest out along its longest line goes
 ## (the young with their mothers), behind its oldest, to ground of its own.
 func _part(g: Array) -> void:
-	var centre := Vector3.ZERO
+	var center := Vector3.ZERO
 	for a: Stock in g:
-		centre += a.position
-	centre /= float(g.size())
+		center += a.position
+	center /= float(g.size())
 	var far: Stock = g[0]
 	for a: Stock in g:
-		if a.position.distance_squared_to(centre) > far.position.distance_squared_to(centre):
+		if a.position.distance_squared_to(center) > far.position.distance_squared_to(center):
 			far = a
-	var dir := Vector3(far.position.x - centre.x, 0, far.position.z - centre.z)
+	var dir := Vector3(far.position.x - center.x, 0, far.position.z - center.z)
 	if dir.length() < 0.1:
 		var turn := rng.randf() * TAU
 		dir = Vector3(sin(turn), 0, cos(turn))
 	dir = dir.normalized()
 	var order := g.duplicate()
 	order.sort_custom(func(a: Stock, b: Stock) -> bool:
-		var da := (a.position - centre).dot(dir)
-		var db := (b.position - centre).dot(dir)
+		var da := (a.position - center).dot(dir)
+		var db := (b.position - center).dot(dir)
 		return da > db if da != db else a.number < b.number)
 	_bands += 1
 	var gone: Array[Stock] = []
@@ -780,7 +788,7 @@ func _part(g: Array) -> void:
 	var spread: float = lead.data["spread"]
 	var ground := Vector3.INF
 	for reach: float in [5.0, 3.5, 2.0]:
-		ground = lead._fresh_ground(centre + dir * spread * reach, 4)
+		ground = lead._fresh_ground(center + dir * spread * reach, 4)
 		if ground != Vector3.INF:
 			break
 	if ground == Vector3.INF:
@@ -801,7 +809,7 @@ func ground_taken(a: Stock, p: Vector3) -> bool:
 	return false
 
 
-## The living animals of `a`'s kind within `r` metres of it (not itself).
+## The living animals of `a`'s kind within `r` meters of it (not itself).
 func near(a: Stock, r: float, most := 1000) -> Array:
 	var out := []
 	var k := KINDS.find(a.kind)
@@ -864,7 +872,7 @@ func nearest(from: Vector3, r: int, carcass: bool) -> Stock:
 
 
 ## The animal a ray from `from` along `dir` passes nearest to, within `slack`
-## metres of its body and `reach` along the ray. With `living` only the living.
+## meters of its body and `reach` along the ray. With `living` only the living.
 func pick(from: Vector3, dir: Vector3, reach: float, slack: float, living := false) -> Stock:
 	var best: Stock = null
 	var best_t := reach
@@ -918,31 +926,40 @@ func _draw(step: float) -> void:
 	var vm := _vultures.multimesh
 	var n := 0
 	for a in _carcasses:
-		if not is_instance_valid(a) or n + VULTURES > vm.instance_count:
-			continue
-		var since := a.vulture_t - (a.vulture_wait() - Stock.VULTURE_GLIDE)
-		if since <= 0.0 or a.position.distance_squared_to(eye) > SHOW_REACH * SHOW_REACH:
-			continue
-		for j in a.vulture_count():
-			# The second comes a little behind the first.
-			var down := clampf((since - j * 4.0) / Stock.VULTURE_GLIDE, 0.0, 1.0)
-			if down <= 0.0:
-				continue
-			var at := a.position
-			var basis: Basis
-			if down >= 1.0:
-				# Down and feeding: reared up at its side, wings going.
-				var side := j * PI + a.number
-				at += Vector3(sin(side), 0.0, cos(side)) * 0.9 + Vector3(0, 0.35, 0)
-				basis = Basis(Vector3.UP, side + PI) * Basis(Vector3.RIGHT, -0.9)
-			else:
-				var turn := clock * 0.5 + j * PI + a.number
-				var rad := lerpf(9.0, 1.5, down)
-				at += Vector3(cos(turn) * rad, lerpf(18.0, 0.6, down), sin(turn) * rad)
-				basis = Basis.looking_at(-Vector3(-sin(turn), 0, cos(turn)), Vector3.UP)
-			vm.set_instance_transform(n, Transform3D(basis, at))
-			n += 1
+		if is_instance_valid(a):
+			n = _draw_vultures(vm, n, eye, a.position, a.vulture_t - (a.vulture_wait() - Stock.VULTURE_GLIDE), a.vulture_count(), a.number, Vector3(0, 0.35, 0), 0.9)
+	for d in _fallen:
+		if is_instance_valid(d):
+			n = _draw_vultures(vm, n, eye, d.position, d.vulture_t - (d.vulture_wait() - Stock.VULTURE_GLIDE), d.vulture_count(), d.number, d.vulture_perch(), d.girth() * 0.35)
 	vm.visible_instance_count = n
+
+
+## Writes the birds of one carcass at `at0` from instance `n` on and returns
+## the next free instance. `since`: seconds since the first was seen, `out`:
+## how far from `perch`, the place on or by it where they stand, each one is.
+func _draw_vultures(vm: MultiMesh, n: int, eye: Vector3, at0: Vector3, since: float, count: int, number: int, perch: Vector3, out: float) -> int:
+	if n + VULTURES > vm.instance_count or since <= 0.0 or at0.distance_squared_to(eye) > SHOW_REACH * SHOW_REACH:
+		return n
+	for j in count:
+		# The second comes a little behind the first.
+		var down := clampf((since - j * 4.0) / Stock.VULTURE_GLIDE, 0.0, 1.0)
+		if down <= 0.0:
+			continue
+		var at := at0
+		var basis: Basis
+		if down >= 1.0:
+			# Down and feeding: reared up at its side, wings going.
+			var side := j * PI + number
+			at += perch + Vector3(sin(side), 0.0, cos(side)) * out
+			basis = Basis(Vector3.UP, side + PI) * Basis(Vector3.RIGHT, -0.9)
+		else:
+			var turn := clock * 0.5 + j * PI + number
+			var rad := lerpf(9.0, 1.5, down)
+			at += Vector3(perch.x, 0.0, perch.z) * down + Vector3(cos(turn) * rad, lerpf(18.0, perch.y + 0.25, down), sin(turn) * rad)
+			basis = Basis.looking_at(-Vector3(-sin(turn), 0, cos(turn)), Vector3.UP)
+		vm.set_instance_transform(n, Transform3D(basis, at))
+		n += 1
+	return n
 
 
 func to_dict() -> Dictionary:

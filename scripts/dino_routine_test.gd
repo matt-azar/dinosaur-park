@@ -595,7 +595,7 @@ func _check_herds(feeder: Building) -> void:
 	for a in crowd:
 		left[a.band] = true
 	_check(left.size() == 2 and gap > float(Stock.KINDS["goat"]["spread"]) * 1.5, "the two graze apart afterward (%.0f m between them)" % gap)
-	# Too few to breed: they join a neighbour with room.
+	# Too few to breed: they join a neighbor with room.
 	var lone := stock.release(feeder, stock.animals[0].cell(), "goat")
 	lone.band = 9999
 	_run_stock(3.0)

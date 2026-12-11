@@ -155,21 +155,21 @@ func _measure(before: Exhibit) -> void:
 	var raw := 0.0
 	var seen := 0.0
 	var shown := 0.0
-	var centre := Vector3.ZERO
+	var center := Vector3.ZERO
 	for d in animals:
 		comfort += d.comfort
 		raw += d.watch_raw
 		seen += d.watch_clear
 		shown += d.watch_show
-		centre += d.position
+		center += d.position
 	welfare = comfort / animals.size()
-	centre /= animals.size()
+	center /= animals.size()
 
 	# Places to watch from: path cells within reach of an animal that can see it.
 	var cell := Game.CELL
 	var reach := FRONT_REACH * cell
 	var n := map.n
-	var cc := map.world_to_cell(centre)
+	var cc := map.world_to_cell(center)
 	var spread := 0
 	for d in animals:
 		var c := d.cell()
@@ -221,7 +221,7 @@ func _measure(before: Exhibit) -> void:
 	for b in Game.buildings:
 		if (b.data.has("view") or b.data.get("kind", "") == "viewing") and b.data.get("kind", "") != "attraction":
 			var at := b.center()
-			if absf(at.x - centre.x) < reach + spread * cell and absf(at.z - centre.z) < reach + spread * cell:
+			if absf(at.x - center.x) < reach + spread * cell and absf(at.z - center.z) < reach + spread * cell:
 				viewing += 1
 	access = clampf((front + ride_front + viewing * FRONT_PER_BUILDING) / FRONT_FULL, 0.0, 1.0)
 

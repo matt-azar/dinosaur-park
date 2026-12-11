@@ -1,6 +1,6 @@
 """Builds the game's sounds: assets/sounds/<name>.ogg (mono Vorbis).
 
-Every sound is synthesised from the recipes in sounds.py (lib.py holds the
+Every sound is synthesized from the recipes in sounds.py (lib.py holds the
 building blocks); nothing is recorded or downloaded. The .ogg files are
 generated: never edit them by hand, change a recipe and rebuild.
 

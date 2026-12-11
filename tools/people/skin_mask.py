@@ -50,7 +50,7 @@ def bake(path, albedo, pos, uv, triangles, limb, slot):
     sleeve, hem, neck, forehead = CUTS[slot]
     rgb = albedo / 255.
     light = rgb @ [.2126, .7152, .0722]
-    # Sample the exposed hand/forearm as a colour reference. A median over the
+    # Sample the exposed hand/forearm as a color reference. A median over the
     # brighter half excludes watches, dark straps and ambient occlusion.
     warm = (rgb[:, :, 0] > rgb[:, :, 1]) & (rgb[:, :, 1] > rgb[:, :, 2])
     samples = valid & warm & (arm > .8) & (y < min(.54, sleeve)) & (light > .22)
@@ -64,7 +64,7 @@ def bake(path, albedo, pos, uv, triangles, limb, slot):
     dist = np.linalg.norm(chroma - reference / reference.sum(), axis=-1)
     skin_color = (1 - smooth(.040, .105, dist)) * smooth(.24, .58, light / lum)
     # Exposed neck tapers into the collar. Broad shoulders and hat brims can
-    # share the skin's colour in khaki uniforms and straw hats.
+    # share the skin's color in khaki uniforms and straw hats.
     neck_edge = neck - .016 + .075 * smooth(.026, .080, abs(x))
     face = (1 - smooth(.064, .088, abs(x))) * smooth(neck_edge, neck_edge + .012, y) * (1 - smooth(forehead, forehead + .018, y))
     arms = smooth(.15, .75, arm) * (1 - smooth(sleeve, sleeve + .02, y))

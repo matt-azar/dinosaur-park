@@ -14,7 +14,7 @@ class_name Crowd
 
 ## Seconds between one look at a guest's place and the next.
 const EVERY := 0.4
-const HALF := 1.0            # half a cell, metres
+const HALF := 1.0            # half a cell, meters
 const ROOM_PARTY := 0.8      # a party keeps this far from the path's edge
 const ROOM_ALONE := 0.4
 const RAIL_REACH := 5.0      # furthest a watcher steps toward the animal
@@ -29,7 +29,7 @@ const AHEAD := 1.6           # a child runs up to twice this ahead of the party
 const PANIC_REACH := 12.0
 const PANIC_HOPS := 2
 const PANIC_LASTS := 5.0     # game-seconds a runner goes on alarming others
-const PANIC_WAVE := 0.07     # seconds a metre: it takes a moment to catch on
+const PANIC_WAVE := 0.07     # seconds a meter: it takes a moment to catch on
 const PANIC_FEAR := 0.5      # of the fright of one who saw the animal
 
 static var clock := 0.0      # game-seconds, from ParkSim

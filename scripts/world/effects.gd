@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 		_mm.instance_count = _count
 	if _count == 0:
 		return
-	# Buffer: 12 floats of transform + 4 of colour per instance.
+	# Buffer: 12 floats of transform + 4 of color per instance.
 	var buf := PackedFloat32Array()
 	buf.resize(_count * 16)
 	var o := 0
@@ -241,7 +241,7 @@ func _update_birds(dt: float) -> void:
 			k += 1
 
 
-## A small octahedron, white so the per-particle colour shows through.
+## A small octahedron, white so the per-particle color shows through.
 func _puff_mesh() -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var w := Color(1, 1, 1, 1)

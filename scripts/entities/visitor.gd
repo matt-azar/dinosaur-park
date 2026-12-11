@@ -110,14 +110,14 @@ var _hurry := false      # walking in a storm (set in `_think`)
 var _seat := -1
 var _seat_at: Building
 var _sat := false
-const SEAT_REACH := 9.0      # metres from the path to a seat they will walk to
+const SEAT_REACH := 9.0      # meters from the path to a seat they will walk to
 var _place := Vector2.ZERO
 var _placed := Vector2.ZERO
 var _place_t := 0.0
 var _firm := false
 var _face := NAN
 var _drawn := false
-var _pace := 0.0         # smoothed speed of draw_pos, metres a second
+var _pace := 0.0         # smoothed speed of draw_pos, meters a second
 ## The viewing deck (platform, tower, dome floor) they are drawn on just now,
 ## and their place on it. Drawing only: the simulation keeps them at the path
 ## cell beside the building (see `_deck_now`, `_present_deck`).
@@ -132,10 +132,10 @@ var _platform: Building = null   # the Viewing Platform the party has climbed to
 ## view counts only between them); what is drawn follows it (`_present_deck`).
 var _deck_walk := 0.0
 var _deck_el := 0.0      # drawing: seconds since they set off up
-const WAY_SPEED := 1.25  # metres a second on stairs and in tunnels
+const WAY_SPEED := 1.25  # meters a second on stairs and in tunnels
 const WAY_LONGEST := 30.0    # they hurry through a longer tunnel than this takes
 const WAY_LAG := 0.6     # seconds between one of a party and the next
-## Colours: Person palette indices (shirt, trousers, skin, hair).
+## Colors: Person palette indices (shirt, trousers, skin, hair).
 var look: Vector4i:
 	get: return profile.look
 var happiness := 0.6
@@ -233,7 +233,7 @@ var _standing_by := false   # staying with a party member who is down
 var _follow_moving := false
 ## The gate they came in by (for `reach`).
 var came_in := ParkMap.NO_CELL
-## Farthest they have been from the entrance on foot (metres, straight line).
+## Farthest they have been from the entrance on foot (meters, straight line).
 var reach := 0.0
 ## For --disperse: with `log_exits`, one record per guest who went home.
 static var log_exits := false
@@ -274,7 +274,7 @@ func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", 
 	if age_group == "Senior":
 		cash = int(cash * 1.2)
 	budget = cash
-	spent = {"Ticket": Game.entrance_fee}
+	spent = {"Ticket": Game.ticket_for(age_group)}
 	max_time = randf_range(0.5, 1.1) * Game.DAY_LENGTH * float(t["visit"])
 	arrived_day = Game.day
 	_last_day = Game.day
@@ -324,7 +324,7 @@ func state_name() -> String:
 
 
 ## The species this guest has spent longest watching, or "".
-func favourite_species() -> String:
+func favorite_species() -> String:
 	var best := ""
 	var best_t := 5.0
 	for sp: String in _seen:
@@ -549,7 +549,7 @@ func _present(dt: float) -> void:
 ## How far the head turns on the neck to follow an animal (radians): the body
 ## turns for the rest.
 const HEAD_TURN := 0.75
-## Further off than this (metres) nobody turns to look.
+## Further off than this (meters) nobody turns to look.
 const WATCH_REACH := 70.0
 
 
@@ -1142,7 +1142,7 @@ func _update_happiness() -> void:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
 		# to 180% for a thrilling one, plus a bit for a safari ride.
 		var worth := Game.FEE_ANCHOR * (0.4 + 1.4 * e + (0.24 if rode_tour else 0.0))
-		value = clampf((worth - Game.entrance_fee) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
+		value = clampf((worth - Game.ticket_for(age_group)) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
 		if value <= -0.08:
 			thoughts["expensive"] = true
 			thoughts.erase("value")
@@ -1280,7 +1280,7 @@ func service_leader() -> Visitor:
 
 
 ## The simulation remains at the building's access cell. Only the active room
-## needs indoor bodies; a reservation or a trip towards the door is insufficient.
+## needs indoor bodies; a reservation or a trip toward the door is insufficient.
 func indoor_service_at(b: Building) -> String:
 	var lead := service_leader()
 	if dead or b.broken or not is_instance_valid(lead) or lead.dead or lead.state != S.USE or lead._goal_building != b or not lead._service_party.has(self):
@@ -1480,7 +1480,7 @@ func _choose_destination() -> void:
 		if spot != ParkMap.NO_CELL and _route_to_cell(spot):
 			plan = "exhibit"
 			return
-	# Look at a few random spots and favour the one with the most dinosaurs in
+	# Look at a few random spots and favor the one with the most dinosaurs in
 	# view, nearer ones over a trek across the park, and quieter ones.
 	var best := -1
 	var best_score := -INF
@@ -1553,7 +1553,7 @@ func _seek_needs() -> bool:
 	return false
 
 
-## How much each metre of the way counts against a destination. A park bus
+## How much each meter of the way counts against a destination. A park bus
 ## makes the far side cheaper to reach; with little time left, nearer is better.
 func _distance_cost() -> float:
 	var per_m := 0.004
@@ -1681,7 +1681,7 @@ func _go_to_service(serves: Array, spread := false) -> bool:
 				d = od
 				c = o
 		if spread:
-			# A score in metres: nearer is better, but a crowd or a queue counts against it.
+			# A score in meters: nearer is better, but a crowd or a queue counts against it.
 			d = sqrt(d) + (ParkSim.crowd_cost(b.center()) + b.queue.size() * 0.08 + randf() * 0.3) / _distance_cost()
 		if d < best_d:
 			best_d = d

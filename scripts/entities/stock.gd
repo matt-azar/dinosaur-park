@@ -17,10 +17,10 @@ const KINDS := {
 		"mature": 3.0,        # days in the park before it can breed (a kid: until grown)
 		"breed": 3.0,         # days in a herd between a female's births
 		"litter": [1, 3],
-		"spread": 9.0,        # metres from the herd's middle it is content to be
+		"spread": 9.0,        # meters from the herd's middle it is content to be
 		"split": 16,          # a herd this big parts in two (Matt, 2026-12-09)
 		"life": [24.0, 36.0],  # days in the park it lives, if nothing kills it first
-		"alarm": 18.0,        # metres at which a hunt sets it running
+		"alarm": 18.0,        # meters at which a hunt sets it running
 		"hill": 1.0,          # new ground: goats climb, pigs keep to the hollows
 		"eat": 0.75,          # pasture it takes for a full stomach (1 = all a patch grows)
 		"graze": "Grazing", "length": 1.15,
@@ -41,8 +41,8 @@ const KINDS := {
 	},
 }
 const SPOIL_DAYS := 0.5       # how long a carcass lies
-const VULTURE_WAIT := 60.0    # game-seconds (a minute at normal speed) a carcass lies alone before a vulture is down
-const VULTURE_STAGGER := 60   # and up to this many more, by the carcass, so they do not all come at once
+const VULTURE_WAIT := 30.0    # game-seconds a carcass lies alone before a vulture is down (Matt, 2026-12-11: 30 to 60, it was 60 to 120)
+const VULTURE_STAGGER := 31   # and up to this many more, by the carcass, so they do not all come at once
 const VULTURE_GLIDE := 10.0   # of that, the last seconds it is seen circling down
 const VULTURE_RATE := 1.5     # kg of it they take a game-second
 const SCAVENGE_FROM := 0.3    # hunger at which a pig makes for a goat's carcass
@@ -57,11 +57,11 @@ const SEEK_GRASS := 0.4       # hunger at which bare ground sends it looking
 const STARVE_DAYS := 2.0      # days from an empty stomach to death
 const PARCH_DAYS := 1.0       # days from parched to death
 const HEAL_DAYS := 1.0        # days to full health once fed and watered
-const WATER_REACH := 240.0    # metres it will walk to water
+const WATER_REACH := 240.0    # meters it will walk to water
 const BREED_NEED := 0.7       # hungrier or thirstier than this she does not breed
-const SMALL := 4               # a herd under this joins a neighbour that has room
-const JOIN_REACH := 80.0       # metres within which it does
-const SENSE := 32.0            # metres within which it knows its own kind
+const SMALL := 4               # a herd under this joins a neighbor that has room
+const JOIN_REACH := 80.0       # meters within which it does
+const SENSE := 32.0            # meters within which it knows its own kind
 const HERD_SEEN := 16         # others it takes account of at most
 const ROUTE_MOST := 160        # cells: the longest way round it will take
 const WANDER := 12            # cells the oldest of a herd leads it at a time
@@ -110,7 +110,7 @@ var _wait := 1.0
 var _anchor := Vector3.INF    # the ground its herd is grazing
 var _lead_t := 0.0
 var _threat := Vector3.INF
-var _centre := Vector3.INF    # the middle of the herd, as it last saw it
+var _center := Vector3.INF    # the middle of the herd, as it last saw it
 var _scare_t := 0.0
 var _side := 1.0
 var _dead_time := 0.0
@@ -341,16 +341,16 @@ func _decide(dt: float) -> void:
 	if kin.size() >= HERD_SEEN:
 		spread *= 2.2
 	mates = false
-	var centre := position
+	var center := position
 	var lead: Stock = self
 	for o: Stock in kin:
-		centre += o.position
+		center += o.position
 		if o.adult() and o.male != male:
 			mates = true
 		if o.age > lead.age or (o.age == lead.age and o.number < lead.number):
 			lead = o
-	centre /= float(herd)
-	_centre = centre
+	center /= float(herd)
+	_center = center
 	if not male and adult() and mates and hunger <= BREED_NEED and thirst <= BREED_NEED:
 		breed_t += days
 		if breed_t >= float(data["breed"]):
@@ -383,7 +383,7 @@ func _decide(dt: float) -> void:
 		if _lead_t <= 0.0 and not stock.night():
 			_lead_t = stock.rng.randf_range(50.0, 130.0)
 			_new_ground()
-	var from_herd := Vector2(centre.x - position.x, centre.z - position.z).length()
+	var from_herd := Vector2(center.x - position.x, center.z - position.z).length()
 	var from_anchor := Vector2(_anchor.x - position.x, _anchor.z - position.z).length()
 	# The young keep to their mother's side.
 	if mother != null and (not is_instance_valid(mother) or mother.dead or growth >= 1.0):
@@ -470,7 +470,7 @@ func _decide(dt: float) -> void:
 	elif from_herd > spread * 1.3 and kin.size() < HERD_SEEN:
 		state = "rejoin"
 		# The middle of the herd may be a pond or a shed: then the oldest.
-		if not _head_for(centre, from_herd > spread * 2.2):
+		if not _head_for(center, from_herd > spread * 2.2):
 			_head_for((lead if lead != self else kin[0]).position, from_herd > spread * 2.2)
 		return
 	elif from_anchor > spread * 1.6:
@@ -644,7 +644,7 @@ func _clear(a: Vector3, b: Vector3) -> bool:
 	return true
 
 
-## Whether a step of `reach` metres along `d` keeps it, nose and all, on
+## Whether a step of `reach` meters along `d` keeps it, nose and all, on
 ## ground it can get to from the cell it is in.
 func _open(here: Vector2i, d: Vector3, reach: float) -> bool:
 	var c1 := Game.map.world_to_cell(position + d * reach)
@@ -695,9 +695,9 @@ func _move(dt: float) -> void:
 		if away.length() < 0.1:
 			away = Vector3(sin(heading), 0, cos(heading))
 		dir = away.normalized()
-		# They bolt together: each leans towards the middle of the herd.
-		if herd > 1 and _centre != Vector3.INF:
-			var to_herd := Vector3(_centre.x - position.x, 0, _centre.z - position.z)
+		# They bolt together: each leans toward the middle of the herd.
+		if herd > 1 and _center != Vector3.INF:
+			var to_herd := Vector3(_center.x - position.x, 0, _center.z - position.z)
 			if to_herd.length() > 2.0 and to_herd.normalized().dot(dir) > -0.5:
 				dir = (dir + to_herd.normalized() * 0.7).normalized()
 		want = float(data["run"]) * lerpf(0.7, 1.0, growth)

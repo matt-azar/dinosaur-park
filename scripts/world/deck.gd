@@ -7,12 +7,12 @@ extends RefCounted
 ## on it, at places along the rail first (`claim`, `spot`), instead of being
 ## hidden. People reach it by a Way: the stairs, or a dome's tunnel
 ## (`way_of`). The measures are those of the models in RideModels and Way
-## (model space: front +Z, centred on the footprint).
+## (model space: front +Z, centered on the footprint).
 ##
 ## `Deck.of(b)` gives the deck a building leads to: its own, or for a Dome
 ## Entrance the floor of the dome its tunnel leads to (null without one).
 
-const BODY := 0.27           # room a person needs from a rail, metres
+const BODY := 0.27           # room a person needs from a rail, meters
 const TOWER_FLOOR := Way.TOWER_FLOOR
 const PLATFORM_FLOOR := 1.86
 const DOME_FLOOR := Way.DOME_TOP.y

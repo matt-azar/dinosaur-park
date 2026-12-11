@@ -437,7 +437,7 @@ func _draw_screen() -> void:
 
 ## A three-toed trackway: prints appear one by one, left and right, and fade
 ## behind the walker.
-func _draw_trail(centre: Vector2, width: float, u: float) -> void:
+func _draw_trail(center: Vector2, width: float, u: float) -> void:
 	var count := 11
 	var step := 0.42
 	var head := _clock / step
@@ -450,11 +450,11 @@ func _draw_trail(centre: Vector2, width: float, u: float) -> void:
 		if a <= 0.0:
 			continue
 		var side := -1.0 if i % 2 == 0 else 1.0
-		var at := centre + Vector2((float(i) / (count - 1) - 0.5) * width, side * 20.0 * u + sin(i * 0.9) * 4.0 * u)
+		var at := center + Vector2((float(i) / (count - 1) - 0.5) * width, side * 20.0 * u + sin(i * 0.9) * 4.0 * u)
 		_draw_print(at, PI * 0.5 + side * 0.14, 1.75 * u, BG.lerp(ACCENT, 0.6 * a))
 
 
-## One footprint, toes towards -Y before turning.
+## One footprint, toes toward -Y before turning.
 func _draw_print(at: Vector2, turn: float, s: float, col: Color) -> void:
 	var v := _view
 	for t: float in [-0.62, 0.0, 0.62]:

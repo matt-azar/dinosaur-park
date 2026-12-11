@@ -1,5 +1,5 @@
 // Ground clutter: grass tufts and flowers are cut-out cards, stones are solid
-// (UV2.x is the layer of Tex.foliage). The vertex colour is a tint and its
+// (UV2.x is the layer of Tex.foliage). The vertex color is a tint and its
 // alpha says how much a vertex sways; clutter sinks into the ground with
 // distance so it never pops.
 shader_type spatial;

@@ -6,7 +6,7 @@ differ, which are the ones worth listening to.
     uv run --python 3.12 --with faster-whisper --with soundfile --with numpy \
         python tools/speech/verify.py [ids or voice/id ...] [--model=base.en]
 
-The Whisper model (MIT licence; base.en is about 140 MB) is fetched
+The Whisper model (MIT license; base.en is about 140 MB) is fetched
 anonymously into the Hugging Face cache the first time. It is only a check:
 nothing from it is in the game.
 """

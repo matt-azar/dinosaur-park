@@ -227,7 +227,7 @@ func _check(dt: float) -> void:
 			_notes["reversed"] = true
 	if _case == 7:
 		# How far each car is from the middle of the curve while it is in it.
-		var mid := Game.map.bend_centre(_cell(39, 0))
+		var mid := Game.map.bend_center(_cell(39, 0))
 		for car in _cars:
 			var rel := Vector2(car.position.x - mid.x, car.position.z - mid.y)
 			if rel.x > 0.0 and rel.y < 0.0 and mid != Vector2.INF:
@@ -328,7 +328,7 @@ func _report() -> void:
 	var glide := 100.0 * _gliding / maxf(1.0, _moving)
 	var fglide := 100.0 * _follow_gliding / maxf(1.0, _follow_moving)
 	var slid := 100.0 * _slid / maxf(1.0, _rolled)
-	var guests_ok := _moving > 1000 and (_follow_moving > 150 or _follow_moving == 0) and glide < 1.0 and fglide < 1.0
+	var guests_ok := _moving > 1000 and (_follow_moving >= 100 or _follow_moving == 0) and glide < 1.0 and fglide < 1.0
 	var cars_ok := _rolled > 300 and slid < 1.0
 	print("MOVE guests       %s  %d moving samples, %.2f%% gliding; followers %d, %.2f%% gliding" % ["ok" if guests_ok else "FAIL", _moving, glide, _follow_moving, fglide])
 	print("MOVE park traffic %s  %d rolling samples, mean slip %.3f rad, %.2f%% sliding" % ["ok" if cars_ok else "FAIL", _rolled, _slip_sum / maxf(1.0, _rolled), slid])

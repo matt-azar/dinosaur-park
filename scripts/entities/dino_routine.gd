@@ -106,7 +106,7 @@ func _seek_bed() -> bool:
 	if r < 0:
 		return false
 	if bed == ParkMap.NO_CELL or map.region_of(bed) != r:
-		# Sample nearby sites once, favouring cover without crossing an exhibit.
+		# Sample nearby sites once, favoring cover without crossing an exhibit.
 		bed = here
 		var best := map.tree_fraction(here, 2)
 		for i in 18:
@@ -330,7 +330,7 @@ func act(dt: float) -> void:
 				if not _near_companion(partner):
 					animal.state = Dinosaur.State.IDLE
 					return
-			animal.turn_towards(partner.position, dt)
+			animal.turn_toward(partner.position, dt)
 			if _reply_in >= 0.0:
 				_reply_in -= dt
 				if _reply_in < 0.0:

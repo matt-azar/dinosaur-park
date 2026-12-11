@@ -43,7 +43,7 @@ func _draw() -> void:
 	var c := size * 0.5
 	var r := minf(size.x, size.y) * 0.5 - 4.0
 	draw_arc(c, r, 0.0, TAU, 32, Color(1, 1, 1, 0.55), 1.2, true)
-	# North on the screen lies the heading anticlockwise of straight up.
+	# North on the screen lies the heading counterclockwise of straight up.
 	var n := Vector2(-sin(_last), -cos(_last))
 	var side := Vector2(-n.y, n.x) * (r * 0.3)
 	var tip := n * (r - 1.5)

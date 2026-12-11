@@ -22,7 +22,7 @@ const LEGEND := {
 	"guests": "Guests now, per 32 m square: yellow a few, red a crowd.",
 	"needs": "Where a guest's need went unmet in the last day: orange food, blue drink, purple restroom, white a seat. Squares: what serves them.",
 	"viewing": "Path near an animal: green a clear view, red hidden by trees or ground.",
-	"takings": "Income yesterday and today: the bigger the disc, the more. A red ring took nothing.",
+	"takings": "Income yesterday and today: the bigger the disk, the more. A red ring took nothing.",
 	"staff": "Reach of First Aid Clinics (white: their paramedic) Landscaping Sheds (green) and Security Posts (blue).",
 }
 const NEED_COLORS := {"food": Color(1.0, 0.6, 0.15), "drink": Color(0.35, 0.7, 1.0), "restroom": Color(0.8, 0.45, 1.0), "seat": Color(1, 1, 1)}
@@ -77,9 +77,9 @@ func fit_park() -> void:
 	_set_view(box.get_center(), side)
 
 
-func _set_view(centre: Vector2, side: float) -> void:
+func _set_view(center: Vector2, side: float) -> void:
 	side = clampf(side, VIEW_MIN, 1.0)
-	var corner := (centre - Vector2(side, side) * 0.5).clamp(Vector2.ZERO, Vector2.ONE * (1.0 - side))
+	var corner := (center - Vector2(side, side) * 0.5).clamp(Vector2.ZERO, Vector2.ONE * (1.0 - side))
 	view = Rect2(corner, Vector2(side, side))
 	queue_redraw()
 
@@ -174,7 +174,7 @@ func _upload() -> void:
 		_tex.update(img)
 
 
-## Colours cells z0..z1 into the pixel buffer (mirrored in both axes).
+## Colors cells z0..z1 into the pixel buffer (mirrored in both axes).
 func _paint_rows(z0: int, z1: int) -> void:
 	var map := Game.map
 	var hs := Game.terrain.heights
@@ -243,7 +243,7 @@ func _paint_rows(z0: int, z1: int) -> void:
 			o -= 3
 
 
-## Reach on the map of a staff building: [metres, colour], or [].
+## Reach on the map of a staff building: [meters, color], or [].
 static func staff_reach(b: Building) -> Array:
 	match String(b.data.get("kind", "")):
 		"clinic":

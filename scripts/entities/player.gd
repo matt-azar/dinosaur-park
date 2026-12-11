@@ -8,7 +8,12 @@ extends Node3D
 ## resort, and takes the controls of a helicopter standing on its Helipad
 ## (busy "fly"; see Helicopter). E at a building with a room goes in (busy
 ## "inside"; see Interior): they walk about it, talk to whoever works there and
-## leave by the door. Has light needs of their own. Nothing can hurt them.
+## leave by the door. Has light needs of their own. On foot he is prey
+## (Matt, 2026-12-11): a carnivore in the same region hunts him (see
+## `Dinosaur._hunt_owner`), its bites take `health`, which comes back once he
+## is out of harm's way, and at none he is knocked down (`_mauled`): the
+## paramedics take him to the nearest First Aid Clinic (else the headquarters
+## or the gate) and the park pays `MAUL_BILL`. He never dies.
 ## A chat cheers a guest up for the rest of their visit (once each), and spurs a
 ## member of staff on: they work and drive BOOST times as fast for BOOST_TIME.
 ## CameraRig places the camera; Hud shows the needs, the prompt and replies.
@@ -17,17 +22,38 @@ const WALK_SPEED := 2.2
 const RUN_SPEED := 5.5
 const SWIM_SPEED := 1.3
 const SWIM_FAST := 2.0      # with Shift or running on
-## Water deeper than this is swum, shallower is waded (metres).
+## Water deeper than this is swum, shallower is waded (meters).
 const SWIM_DEPTH := 1.15
-const REACH := 3.0          # how far E reaches, metres
+const REACH := 3.0          # how far E reaches, meters
 const EYE := 1.65
 const BOOST := 1.3
 const BOOST_TIME := 120.0   # game-seconds
+## Prey (Matt, 2026-12-11: carnivores hunt the owner on foot; the figures are
+## ours). A bite takes the attacker's attack x dt / OWNER_HP of his health: a
+## grown raptor needs about four seconds, a tyrannosaur under one.
+const OWNER_HP := 60.0
+const HEAL_AFTER := 6.0     # game-seconds unhurt before health comes back
+const HEAL_TIME := 90.0     # game-seconds from nothing to full
+## How long after being knocked down nothing hunts him (game-seconds).
+const SPARED := 45.0
+## What the hospital costs the park ("Medical").
+const MAUL_BILL := 2500
+## A chase is given up once he is this far ahead (meters).
+const OUTRAN := 60.0
 
 var hunger := 0.1
 var thirst := 0.1
 var bladder := 0.1
 var energy := 1.0
+var health := 1.0
+## Always false: he is never killed (Dinosaur._valid_prey reads it).
+var dead := false
+var _hurt_t := 0.0          # game-seconds since the last bite
+var _spared := 0.0          # game-seconds left before anything hunts him again
+## 1 just bitten, fading: the Hud's red flash.
+var hurt_flash := 0.0
+## How often he has been knocked down (tests).
+var maulings := 0
 ## What they are doing instead of walking: "", "sit", "ride", "bus_wait", "view" (in
 ## the balloon's basket), "deck" (walking a viewing deck), "sleep", "inside", "fly", "drive".
 ## Walking along a road under the footbridge that crosses it (not up on its deck).
@@ -50,7 +76,7 @@ var inside: Interior = null       # the room they are in (busy "inside")
 var deck: Deck = null
 var _deck_from := Vector3.ZERO    # where they stood before they went up
 ## The stairs or tunnel to that deck while they are on them (see Way): they
-## walk along it, forward or back, `_way_s` metres from its foot.
+## walk along it, forward or back, `_way_s` meters from its foot.
 var _way: Way = null
 var _deck_door: Building = null   # the building they went in by (a dome has several entrances)
 var _way_s := 0.0
@@ -143,6 +169,12 @@ func _process(delta: float) -> void:
 		elif moving:
 			energy = maxf(0.0, energy - sdt / 700.0)
 	reply_t = maxf(0.0, reply_t - delta)
+	hurt_flash = maxf(0.0, hurt_flash - delta * 1.5)
+	if sdt > 0.0:
+		_spared = maxf(0.0, _spared - sdt)
+		_hurt_t += sdt
+		if _hurt_t > HEAL_AFTER and health < 1.0:
+			health = minf(1.0, health + sdt / HEAL_TIME)
 	if not talk.is_empty():
 		var who: Variant = talk["who"]
 		if not is_instance_valid(who) or not rig.walking() or position.distance_to(talk["at"]) > TALK_REACH or busy not in ["", "inside"]:
@@ -305,7 +337,7 @@ static func boost_left(o: Object) -> float:
 	return float(Game.player.boosts.get(o, 0.0)) if Game.player != null else 0.0
 
 
-## Steps `dist` metres along `input` (x = right, y = forward, relative to the
+## Steps `dist` meters along `input` (x = right, y = forward, relative to the
 ## view). Moves along x and z separately so walls can be slid along.
 func move(input: Vector2, dist: float) -> void:
 	var yaw := rig.yaw
@@ -861,7 +893,7 @@ func _walk_way(delta: float) -> void:
 	move_way(input.normalized(), (RUN_SPEED * 0.7 if running() else WALK_SPEED) * delta)
 
 
-## A step of `dist` metres along the way, by `input` as in `move`.
+## A step of `dist` meters along the way, by `input` as in `move`.
 func move_way(input: Vector2, dist: float) -> void:
 	var yaw := rig.yaw
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
@@ -1123,6 +1155,80 @@ func cancel_busy() -> void:
 		"bus_wait":
 			busy = ""
 			wait_stop = null
+
+
+# --- Prey ---------------------------------------------------------------------
+
+## Whether a carnivore could get at him: on foot in the park, in walk mode.
+## In a vehicle, the helicopter, a building, up a viewing deck or asleep in
+## his room he is out of reach.
+func exposed() -> bool:
+	return rig != null and rig.walking() and busy in ["", "sit", "bus_wait"] and _spared <= 0.0
+
+
+## A bite from `attacker` (Dinosaur._act, State.HUNT).
+func take_damage(amount: float, attacker: Node) -> void:
+	if not exposed():
+		return
+	if busy != "":
+		cancel_busy()
+	health -= amount / OWNER_HP
+	_hurt_t = 0.0
+	hurt_flash = 1.0
+	if health <= 0.0:
+		_mauled(attacker)
+
+
+## A hunter has set its sights on him: a warning, once per chase.
+func hunted_by(d: Dinosaur) -> void:
+	say("You", "%s is coming for you. Run, or get inside!" % d.display_name)
+
+
+## Knocked down: the paramedics take him to the nearest First Aid Clinic (the
+## headquarters or the gate if there is none), where he comes to half mended.
+func _mauled(attacker: Node) -> void:
+	maulings += 1
+	var by := (attacker as Dinosaur).display_name if attacker is Dinosaur else "A dinosaur"
+	if attacker is Dinosaur:
+		var d := attacker as Dinosaur
+		d.hunger = maxf(0.0, d.hunger - 0.25)
+	end_talk()
+	var to := _recovery_building(position)
+	var where := "the gate"
+	if to != null:
+		var doors := Game.map.access_cells(to, "visitor")
+		place_near(Game.map.cell_center(doors[0]) if not doors.is_empty() else to.position)
+		where = "the " + String(to.data["name"])
+	elif not Game.map.gates().is_empty():
+		place_near(Game.map.cell_center(Game.map.nearest_gate(position)))
+	else:
+		place_near(Game.map.cell_center(Vector2i(Game.map.n / 2, 7)))
+	health = 0.5
+	_hurt_t = 0.0
+	_spared = SPARED
+	hurt_flash = 1.0
+	Game.charge(MAUL_BILL, "Medical")
+	var bill := "" if Game.reserve else " The treatment cost $%d." % MAUL_BILL
+	Game.post("%s mauled you. The paramedics took you to %s.%s" % [by, where, bill], "alert")
+	say("You", "Patched up at %s. Stay clear of the carnivores on foot." % where)
+
+
+func _recovery_building(p: Vector3) -> Building:
+	var best: Building = null
+	var best_d := INF
+	for b in Game.buildings:
+		if b.data.get("kind", "") != "clinic":
+			continue
+		var dist := p.distance_squared_to(b.position)
+		if dist < best_d:
+			best_d = dist
+			best = b
+	if best != null:
+		return best
+	for b in Game.buildings:
+		if b.type == "park_hq":
+			return b
+	return null
 
 
 # --- Staff with a story ------------------------------------------------------

@@ -32,7 +32,7 @@ vec3 rot_y(vec3 v, float a) {
 }
 
 // Round the axis that points forward, through (px, py): positive swings
-// what hangs below the pivot towards +X.
+// what hangs below the pivot toward +X.
 vec3 rot_z(vec3 v, float px, float py, float a) {
 	float x = v.x - px;
 	float y = v.y - py;

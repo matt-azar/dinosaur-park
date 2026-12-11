@@ -131,7 +131,7 @@ func _dave() -> void:
 	var skin := Color(0.9, 0.7, 0.56)
 	var shade := Color(0.74, 0.53, 0.41)
 	var hair := Color(0.3, 0.22, 0.17)
-	var grey := Color(0.62, 0.6, 0.57)
+	var gray := Color(0.62, 0.6, 0.57)
 	_backdrop(Color(0.3, 0.43, 0.41), Color(0.2, 0.3, 0.29))
 	# Park-green jacket over a cream shirt, with a tie.
 	_shoulders(Color(0.24, 0.38, 0.25), Color(0.17, 0.28, 0.19))
@@ -147,19 +147,19 @@ func _dave() -> void:
 	_poly(PackedVector2Array([Vector2(0.4, 0.74), Vector2(0.5, 0.835), Vector2(0.43, 0.87)]), Color(0.97, 0.95, 0.88))
 	_poly(PackedVector2Array([Vector2(0.6, 0.74), Vector2(0.5, 0.835), Vector2(0.57, 0.87)]), Color(0.86, 0.83, 0.75))
 	_poly(PackedVector2Array([Vector2(0.474, 0.822), Vector2(0.526, 0.822), Vector2(0.515, 0.862), Vector2(0.485, 0.862)]), Color(0.6, 0.24, 0.16))
-	# Hair: short, receding a little, grey at the temples.
+	# Hair: short, receding a little, gray at the temples.
 	var top := _arc_pts(Vector2(0.5, 0.39), Vector2(0.212, 0.235), PI * 0.97, PI * 2.03, 20)
 	var line := _arc_pts(Vector2(0.5, 0.345), Vector2(0.16, 0.075), PI * 2.0, PI * 1.0, 12)
 	var cap := top.duplicate()
 	cap.append_array(line)
 	_poly(cap, hair)
-	_poly(PackedVector2Array([Vector2(0.288, 0.385), Vector2(0.335, 0.36), Vector2(0.325, 0.46), Vector2(0.298, 0.455)]), grey)
-	_poly(PackedVector2Array([Vector2(0.712, 0.385), Vector2(0.665, 0.36), Vector2(0.675, 0.46), Vector2(0.702, 0.455)]), grey.darkened(0.15))
+	_poly(PackedVector2Array([Vector2(0.288, 0.385), Vector2(0.335, 0.36), Vector2(0.325, 0.46), Vector2(0.298, 0.455)]), gray)
+	_poly(PackedVector2Array([Vector2(0.712, 0.385), Vector2(0.665, 0.36), Vector2(0.675, 0.46), Vector2(0.702, 0.455)]), gray.darkened(0.15))
 	_eyes(Vector2(0.5, 0.435), 0.082, Color(0.3, 0.42, 0.5), hair, 0.022)
 	_nose(Vector2(0.5, 0.52), shade.darkened(0.12))
-	# Moustache and a smile under it.
+	# Mustache and a smile under it.
 	_poly(PackedVector2Array([Vector2(0.5, 0.548), Vector2(0.56, 0.556), Vector2(0.59, 0.592), Vector2(0.54, 0.582), Vector2(0.5, 0.586),
-		Vector2(0.46, 0.582), Vector2(0.41, 0.592), Vector2(0.44, 0.556)]), hair.lerp(grey, 0.35))
+		Vector2(0.46, 0.582), Vector2(0.41, 0.592), Vector2(0.44, 0.556)]), hair.lerp(gray, 0.35))
 	_curve(_arc_pts(Vector2(0.5, 0.578), Vector2(0.05, 0.03), PI * 0.15, PI * 0.85, 8), Color(0.5, 0.25, 0.22), 0.012)
 	# Laugh lines.
 	_curve(PackedVector2Array([Vector2(0.405, 0.535), Vector2(0.39, 0.575), Vector2(0.4, 0.61)]), shade, 0.008)

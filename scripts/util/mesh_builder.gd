@@ -1,10 +1,10 @@
 class_name MeshBuilder
 extends RefCounted
-## Accumulates vertex-coloured triangles and turns them into an ArrayMesh.
+## Accumulates vertex-colored triangles and turns them into an ArrayMesh.
 ## Nearly everything built here is drawn with the single shared material from
 ## shared_material(), which keeps material and state changes to a minimum on
 ## integrated GPUs. Set `mat` (a Tex.S_* surface) before adding parts to pick
-## the detail texture laid over their colour: wood, brick, shingles, metal...
+## the detail texture laid over their color: wood, brick, shingles, metal...
 
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
@@ -12,7 +12,7 @@ var colors := PackedColorArray()
 var uvs := PackedVector2Array()
 ## The surface texture for whatever is added next (a Tex.S_* layer).
 var mat := 0
-## Bake soft shade into the colours near y = 0 (where a model meets the
+## Bake soft shade into the colors near y = 0 (where a model meets the
 ## ground) when committing. Only for models built standing on their own base.
 var ground_shade := false
 ## Turn the surface texture a quarter on whatever is added next (the shader
@@ -79,7 +79,7 @@ func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color, outward :=
 	tri(a, c, d, col, outward)
 
 
-## Adds a box of `size` centred on the origin of `xf`. `skip` leaves out faces
+## Adds a box of `size` centered on the origin of `xf`. `skip` leaves out faces
 ## nobody sees (NO_BOTTOM | NO_BACK...; back is -Z, front +Z, left -X).
 func add_box(xf: Transform3D, size: Vector3, col: Color, skip := 0) -> void:
 	var h := size * 0.5
@@ -252,6 +252,9 @@ class TexturedSurface:
 
 	func append(arrays: Array, distant: PackedInt32Array, error: float, xf: Transform3D, tint: Color) -> void:
 		var offset := positions.size()
+		if far:
+			_append_far(arrays, distant, xf, tint)
+			return
 		var normal_basis := xf.basis.inverse().transposed()
 		for point: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
 			positions.append(xf * point)
@@ -272,6 +275,32 @@ class TexturedSurface:
 			distant_indices.append(offset + index)
 		lod_error = maxf(lod_error, error * xf.basis.get_scale().length() / sqrt(3.0))
 
+	## Only the vertices the distant indices use, and no finer level.
+	var far := false
+
+	func _append_far(arrays: Array, distant: PackedInt32Array, xf: Transform3D, tint: Color) -> void:
+		var src_p: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var src_n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var src_uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var src_c = arrays[Mesh.ARRAY_COLOR]
+		var src_uv2 = arrays[Mesh.ARRAY_TEX_UV2]
+		var normal_basis := xf.basis.inverse().transposed()
+		var remap := PackedInt32Array()
+		remap.resize(src_p.size())
+		remap.fill(-1)
+		for index: int in distant:
+			var at := remap[index]
+			if at < 0:
+				at = positions.size()
+				remap[index] = at
+				positions.append(xf * src_p[index])
+				normals.append((normal_basis * src_n[index]).normalized())
+				uv.append(src_uv[index])
+				colors.append((src_c[index] * tint) if src_c != null else tint)
+				if src_uv2 != null:
+					uv2.append(src_uv2[index])
+			indices.append(at)
+
 	func commit_to(mesh: ArrayMesh, material: Material) -> void:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -290,6 +319,9 @@ class TexturedSurface:
 
 
 var _textured := {}
+## Imported models go in at their distant level only (`batch_lod`), with
+## only the vertices it uses: the cheap copy of a mesh drawn far off.
+var far := false
 static var _source_arrays := {}
 
 func add_art(key: String, xf: Transform3D, tint := Color.WHITE) -> void:
@@ -305,6 +337,7 @@ func add_art(key: String, xf: Transform3D, tint := Color.WHITE) -> void:
 func add_textured(material: Material, arrays: Array, xf: Transform3D, distant: PackedInt32Array, error := 0.0, tint := Color.WHITE) -> void:
 	if not _textured.has(material):
 		_textured[material] = TexturedSurface.new()
+		_textured[material].far = far
 	_textured[material].append(arrays, distant, error, xf, tint)
 
 
@@ -327,7 +360,7 @@ func _append_plain_surface(mesh: ArrayMesh) -> void:
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	if ground_shade:
-		# A cheap stand-in for ambient occlusion: darker towards the ground,
+		# A cheap stand-in for ambient occlusion: darker toward the ground,
 		# and on faces that look down (eaves, undersides).
 		var shaded := colors.duplicate()
 		for i in shaded.size():
@@ -374,7 +407,7 @@ func tri_uv(a: Vector3, b: Vector3, c: Vector3, ua: Vector2, ub: Vector2, uc: Ve
 	uvs.append_array([ua, ub, uc])
 
 
-## A single quad facing local +Z (w wide, h tall), centred on xf's origin.
+## A single quad facing local +Z (w wide, h tall), centered on xf's origin.
 func add_panel(xf: Transform3D, w: float, h: float, col: Color) -> void:
 	var x := w * 0.5
 	var y := h * 0.5
@@ -493,7 +526,7 @@ func add_barrel_roof(xf: Transform3D, w: float, d: float, rise: float, segments:
 			tri(xf * Vector3(0, 0, e * z), xf * (q0 + Vector3(0, 0, e * z)), xf * (q1 + Vector3(0, 0, e * z)), ends_col, xf.basis * Vector3(0, 0, e))
 
 
-## A flight of `n` steps `w` wide climbing towards -Z from local origin (the
+## A flight of `n` steps `w` wide climbing toward -Z from local origin (the
 ## foot of the bottom step), each `rise` high and `run` deep.
 func add_steps(xf: Transform3D, w: float, n: int, rise: float, run: float, col: Color) -> void:
 	for k in n:
@@ -502,7 +535,7 @@ func add_steps(xf: Transform3D, w: float, n: int, rise: float, run: float, col: 
 
 
 ## A canvas awning hung from a wall: it starts at the local origin (top
-## centre, on the wall), reaches `depth` out along +Z and falls `drop`, with
+## center, on the wall), reaches `depth` out along +Z and falls `drop`, with
 ## a scalloped valance. Uses S_CANVAS (white and `col` stripes).
 func add_awning(xf: Transform3D, w: float, depth: float, drop: float, col: Color) -> void:
 	var keep := mat
@@ -548,7 +581,7 @@ func add_arch(xf: Transform3D, w: float, h: float, depth: float, thick: float, s
 
 
 ## A railing from `a` to `b` (on the floor): a top rail `h` up, a mid rail
-## and a post every metre or so.
+## and a post every meter or so.
 func add_railing(a: Vector3, b: Vector3, h: float, col: Color, thick := 0.05) -> void:
 	add_beam(a + Vector3(0, h, 0), b + Vector3(0, h, 0), thick * 1.3, thick, col)
 	add_beam(a + Vector3(0, h * 0.5, 0), b + Vector3(0, h * 0.5, 0), thick * 0.7, thick * 0.7, col)

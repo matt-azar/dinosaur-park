@@ -6,11 +6,11 @@ extends Node
 ## Storms are rare (about one every nine or ten days, never in the first two
 ## days and never within STORM_GAP_DAYS of the last) and come in three
 ## strengths, set by `severity`:
-##   rain shower   (below SHOWER_MAX): wet and grey, but nobody minds;
+##   rain shower   (below SHOWER_MAX): wet and gray, but nobody minds;
 ##   storm         guests want shelter, fewer arrive, dinosaurs are uneasy,
 ##                 the odd lightning strike weakens a fence;
 ##   severe storm  (SEVERE_MIN and up): longer, with frequent, harder strikes.
-## `storm` eases towards the severity, so code that asks `storm > 0.5` ("is it
+## `storm` eases toward the severity, so code that asks `storm > 0.5` ("is it
 ## bad enough to matter?") is false all through a shower.
 
 const STORM_CHANCE := 0.3       # that a cloudy spell turns to rain, when one is allowed
@@ -21,7 +21,7 @@ const SEVERE_MIN := 0.85
 
 var weather := "clear"
 var severity := 0.0  # strength of the current (or coming) storm, 0.3..1
-var storm := 0.0     # 0..1, eased storm intensity (drives visuals and behaviour)
+var storm := 0.0     # 0..1, eased storm intensity (drives visuals and behavior)
 var cloud := 0.0     # 0..1, eased overcast
 var flash := 0.0     # lightning flash brightness, fades in real time
 var completed := {}  # objective id -> true

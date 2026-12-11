@@ -56,8 +56,8 @@ func set_tree_distance(d: float) -> void:
 	for mmi: MultiMeshInstance3D in _far_chunks.values():
 		mmi.visibility_range_begin = _lod_distance
 		mmi.visibility_range_end = d
-	for mi: MeshInstance3D in _fence_chunks.values():
-		mi.visibility_range_end = d
+	for c: Vector2i in _fence_chunks:
+		_fence_ranges(c)
 	for mi: MeshInstance3D in _rock_chunks.values():
 		mi.visibility_range_end = d
 
@@ -99,6 +99,7 @@ func _fence_shadows() -> void:
 		var want := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if dx * dx + dz * dz + dy * dy < reach * reach else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mi.cast_shadow != want:
 			mi.cast_shadow = want
+			(_fence_far[c] as MeshInstance3D).cast_shadow = want
 
 
 func _all_chunks() -> Array:
@@ -186,8 +187,45 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 		if mi != null:
 			mi.queue_free()
 			_fence_chunks.erase(c)
+			_fence_far[c].queue_free()
+			_fence_far.erase(c)
 		return
-	var mb := MeshBuilder.new()
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.mesh = ArrayMesh.new()
+		add_child(mi)
+		_fence_chunks[c] = mi
+		var far_mi := MeshInstance3D.new()
+		far_mi.mesh = ArrayMesh.new()
+		far_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(far_mi)
+		_fence_far[c] = far_mi
+	_fence_ranges(c)
+	for far: bool in [false, true]:
+		var mb := MeshBuilder.new()
+		mb.far = far
+		_fill_fence_chunk(mb, edges, bridges, stumps)
+		mb.commit((_fence_far[c] if far else mi).mesh as ArrayMesh)
+
+
+## Near and far copies of a chunk of fence (`_fence_far`: the imported posts
+## and panels at their distant level, a tenth of the triangles) meet at
+## `FENCE_NEAR` from the chunk's middle, so the full ones are drawn only
+## within about 55 m of the camera. Measured on the showcase park, Medium,
+## looking across it from 90 m: 2.44 million triangles down to about 1.3.
+const FENCE_NEAR := 100.0
+var _fence_far := {}  # Vector2i -> MeshInstance3D
+
+
+func _fence_ranges(c: Vector2i) -> void:
+	var near := minf(FENCE_NEAR, _tree_distance)
+	(_fence_chunks[c] as MeshInstance3D).visibility_range_end = near
+	var far_mi: MeshInstance3D = _fence_far[c]
+	far_mi.visibility_range_begin = near
+	far_mi.visibility_range_end = _tree_distance
+
+
+func _fill_fence_chunk(mb: MeshBuilder, edges: Array[Vector3i], bridges: Array[Vector2i], stumps: Array) -> void:
 	var posts := {}
 	for e in edges:
 		var v := map.edge_vertices(e)
@@ -206,17 +244,10 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 		var v := map.edge_vertices(e)
 		for i in 2:
 			mb.add_box(Transform3D(Basis(Vector3.FORWARD, 0.5), _corner(v[i]) + Vector3(0, 0.4, 0)), Vector3(0.44, 1.8, 0.44) if high else Vector3(0.28, 1.2, 0.28), _HURT.darkened(0.3))
-	if mi == null:
-		mi = MeshInstance3D.new()
-		mi.mesh = ArrayMesh.new()
-		mi.visibility_range_end = _tree_distance
-		add_child(mi)
-		_fence_chunks[c] = mi
-	mb.commit(mi.mesh as ArrayMesh)
 
 
 ## An ordinary section: stained timber posts on concrete feet (piers in
-## water), three galvanised rails and two wires between them. A rail
+## water), three galvanized rails and two wires between them. A rail
 ## reddens as the section is damaged.
 func _basic_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float, gate: bool, posts: Dictionary) -> void:
 	var v := map.edge_vertices(e)
@@ -302,8 +333,8 @@ func _gate(mb: MeshBuilder, a: Vector3, b: Vector3, height: float, post_w: float
 
 ## One cell of bridge: deck, edging, rails and supports. Footbridges are
 ## timber: a planked deck on stringers, handrails on posts, round piles with
-## a cross-brace. Road bridges are concrete: a slab with a tarmac top, kerbs,
-## the centre line, a steel barrier, and a pier under each cell.
+## a cross-brace. Road bridges are concrete: a slab with a tarmac top, curbs,
+## the center line, a steel barrier, and a pier under each cell.
 ## Everything that runs along the deck is drawn through `_bp`, so where the
 ## deck comes down on a bank its end follows the ground right across.
 var _bc_pts: Array[Vector3] = []
@@ -313,7 +344,7 @@ var _bc_fwd := Vector3.ZERO
 
 
 ## A point on the deck of the cell being drawn: at its start, middle or end
-## (`k` 0..2), `lat` metres to the side of its middle line.
+## (`k` 0..2), `lat` meters to the side of its middle line.
 func _bp(k: int, lat: float) -> Vector3:
 	var p := _bc_pts[k] + _bc_side * lat
 	if _bc_bank[k]:
@@ -377,7 +408,7 @@ func _bridge_cell(mb: MeshBuilder, c: Vector2i) -> void:
 	var trk := b & 3 == ParkMap.BRIDGE_TRACK
 	var over := b & ParkMap.BRIDGE_OVER != 0
 	var thick := 0.45 if road else (0.26 if trk else 0.14)
-	# The sides (-, +) another strip of the same bridge lies on: no kerb,
+	# The sides (-, +) another strip of the same bridge lies on: no curb,
 	# rail or posts there, and the deck runs on unbroken.
 	var joins: Array[bool] = [false, false]
 	for e in 2:
@@ -445,8 +476,8 @@ func _stairs(mb: MeshBuilder, p0: Vector3, p1: Vector3, side: Vector3, fwd: Vect
 
 
 ## The road on a bridge cell whose deck runs from `lo` to `hi` across.
-## Matches the terrain shader: a 0.28 m kerb on a 2 m cell, edge lines
-## centred 0.40 m in from the cell edge, a 0.16 m centre dash through the
+## Matches the terrain shader: a 0.28 m curb on a 2 m cell, edge lines
+## centered 0.40 m in from the cell edge, a 0.16 m center dash through the
 ## middle of the cell. Tarmac and paint are pieces of one surface side by
 ## side (never one laid on another), so nothing flickers, and it is flush
 ## with the painted road on the bank.
@@ -454,15 +485,15 @@ func _road_bridge(mb: MeshBuilder, lo: float, hi: float, thick: float, joins: Ar
 	var mid := _bc_pts[1]
 	var side := _bc_side
 	var fwd := _bc_fwd
-	var kerb_w := 0.28
+	var curb_w := 0.28
 	var half := Game.CELL * 0.5
-	var t_lo := lo + (0.0 if joins[0] else kerb_w)
-	var t_hi := hi - (0.0 if joins[1] else kerb_w)
+	var t_lo := lo + (0.0 if joins[0] else curb_w)
+	var t_hi := hi - (0.0 if joins[1] else curb_w)
 	var tarmac := Color(0.28, 0.28, 0.29)
 	var white := Color(0.84, 0.82, 0.76)
 	var paint := Color(0.93, 0.78, 0.28)
 	# Bands across the road: [from, to, kind] with kind 0 tarmac, 1 an edge
-	# line, 2 the centre line's dashes.
+	# line, 2 the center line's dashes.
 	var cuts: Array = []
 	if not joins[0]:
 		cuts.append([-half + 0.34, -half + 0.46, 1])
@@ -497,7 +528,7 @@ func _road_bridge(mb: MeshBuilder, lo: float, hi: float, thick: float, joins: Ar
 			continue
 		var s := -1.0 if e == 0 else 1.0
 		mb.mat = Tex.S_CONCRETE
-		_strip(mb, minf(s * half, s * (half - kerb_w)), maxf(s * half, s * (half - kerb_w)), 0.12, 0.15, _CONCRETE.lightened(0.12))
+		_strip(mb, minf(s * half, s * (half - curb_w)), maxf(s * half, s * (half - curb_w)), 0.12, 0.15, _CONCRETE.lightened(0.12))
 		# Steel barrier: a post at each end of the cell, a deep rail and a top rail.
 		var ob := s * (half - 0.08)
 		mb.mat = Tex.S_METAL
@@ -683,8 +714,8 @@ func _rebuild_trees() -> void:
 			far = MultiMeshInstance3D.new()
 			var fm := MultiMesh.new()
 			fm.transform_format = MultiMesh.TRANSFORM_3D
-			# (Without instance colours the Compatibility renderer hands the shader
-			# the custom data as the colour, which blacks the trees out.)
+			# (Without instance colors the Compatibility renderer hands the shader
+			# the custom data as the color, which blacks the trees out.)
 			fm.use_colors = true
 			fm.use_custom_data = true
 			fm.mesh = _far_mesh

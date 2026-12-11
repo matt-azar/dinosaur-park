@@ -97,7 +97,7 @@ def bandpass(x, lo, hi, order=2):
 
 
 def resonator(x, freq, q, block=128):
-    """Two-pole resonant band-pass whose centre `freq` (scalar or per-sample
+    """Two-pole resonant band-pass whose center `freq` (scalar or per-sample
     array) may move; unity gain at the peak. Used for formants."""
     n = len(x)
     freq = np.broadcast_to(np.asarray(freq, dtype=float), (n,))

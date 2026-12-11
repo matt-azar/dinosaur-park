@@ -3,10 +3,10 @@ extends RefCounted
 ## A line people walk in single file where there is no grid to walk on: the
 ## stairs up a Viewing Tower or a Viewing Platform, and the stairs and tunnel
 ## from a Dome Entrance to its Viewing Dome (see Deck, Tunnel). Points are in
-## the world; `at(s)` is the place `s` metres along it, `yaw(s)` the way it
+## the world; `at(s)` is the place `s` meters along it, `yaw(s)` the way it
 ## runs there (turning over a short stretch at each corner).
 ##
-## The measures of the stairs are here, in model space (front +Z, centred on
+## The measures of the stairs are here, in model space (front +Z, centered on
 ## the footprint), for the models (RideModels), the walking and the tunnel.
 
 # Viewing Tower: four flights inside the frame, side by side in two lanes,
@@ -15,8 +15,8 @@ const TOWER_FLOOR := 8.56
 const TOWER_FLIGHTS := 4
 const TOWER_STEPS := 10            # risers a flight
 const TOWER_RUN := 1.2             # a flight runs from x = -RUN to +RUN
-const TOWER_LANE := 0.5            # lane centres at z = -LANE and +LANE
-const TOWER_LAND := 1.7            # landing centres at x = -LAND and +LAND
+const TOWER_LANE := 0.5            # lane centers at z = -LANE and +LANE
+const TOWER_LAND := 1.7            # landing centers at x = -LAND and +LAND
 const TOWER_EDGE := 2.2            # the landings' outer edge
 
 # Dome Entrance: in at the door, down a closed stair to the tunnel.
@@ -30,10 +30,10 @@ const SHAFT_HALF := 0.55           # half the stairs' width
 const SHAFT_HEAD := 2.10
 const HUT_CEILING := 2.20
 
-const TURN := 0.45                 # metres either side of a corner over which the way turns
+const TURN := 0.45                 # meters either side of a corner over which the way turns
 
 var pts := PackedVector3Array()
-var marks := PackedFloat32Array()  # metres along the way at each point
+var marks := PackedFloat32Array()  # meters along the way at each point
 var length := 0.0
 
 

@@ -14,7 +14,7 @@ extends Node3D
 ## node, so they are not swung around by that lean.
 
 const SPEED := 11.0
-const CATCH_REACH := 7.0     # metres from a wild goat or pig at which rangers can take it
+const CATCH_REACH := 7.0     # meters from a wild goat or pig at which rangers can take it
 ## Jeeps and trucks are slower off the road (and so keep to it where they can).
 const OFFROAD_FACTOR := 0.6
 const TOUR_SPEED := 4.5
@@ -460,8 +460,8 @@ func _pose(dt: float) -> void:
 	pitch_t -= clampf(accel, -12.0, 12.0) * 0.0075 * soft
 	roll_t -= clampf(_yaw_rate * _speed, -9.0, 9.0) * 0.012 * soft
 	if kind != "tour" and absf(_speed) > 0.5 and not map.is_road(cell()):
-		# Rough ground: each wheel finds its own bumps as the metres go by.
-		var d := drive.travelled
+		# Rough ground: each wheel finds its own bumps as the meters go by.
+		var d := drive.traveled
 		var rough := minf(absf(_speed) / 6.0, 1.0) * 0.022
 		pitch_t += (sin(d * 1.9) + 0.6 * sin(d * 4.3 + 1.0)) * rough
 		roll_t += (sin(d * 1.3 + 2.0) + 0.6 * sin(d * 3.7)) * rough
@@ -658,7 +658,7 @@ func _let_out(c: Vector2i) -> void:
 	_finish()
 
 
-## Drives towards a moving animal. Returns true once within `reach` metres.
+## Drives toward a moving animal. Returns true once within `reach` meters.
 func _chase(d: Dinosaur, dt: float, reach: float) -> bool:
 	drive.ignore = d
 	if _flat_dist(d.position) < reach:

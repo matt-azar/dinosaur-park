@@ -19,7 +19,7 @@ extends Node
 ##     questions are read exactly as the Python reference read them
 ##     (tools/dave/build.py); every kind of question gets an answer, printed
 ##     as ASK lines to read through; figures in the answers match the park; a
-##     misspelt name, a follow-up ("and the raptors?") and an off-topic
+##     misspelled name, a follow-up ("and the raptors?") and an off-topic
 ##     question behave. Prints ASKTEST and the time a question takes.
 ##   --ask=QUESTION (with --demo or --load=SLOT): prints the manager's answer
 ##     (ASK lines) after --askframe=N frames (60).

@@ -4,7 +4,7 @@ extends Node3D
 ## Between calls the owner may take the controls for a look at the park from
 ## above (`board`, `_fly_manual`; Player.busy "fly"): an emergency or a loose
 ## dinosaur still comes first, the pilot takes over with the owner aboard and
-## hands the controls back afterwards. Medical asks it to fly seriously ill or injured guests to a First
+## hands the controls back afterward. Medical asks it to fly seriously ill or injured guests to a First
 ## Aid Clinic (or off the island to the mainland when there is none); when it
 ## has nothing else to do it flies to loose dinosaurs, far faster than a jeep:
 ## the ranger darts the animal from the air and, if no ranger jeep is coming
@@ -33,11 +33,11 @@ const COCKPIT := Vector3(0.0, 1.72, 1.35)   # the owner's eyes, in its own space
 ## The minigun under the nose (Matt, 2026-12-09: pest control when the goats
 ## and pigs overrun the park). Only the owner fires it, only at livestock.
 const GUN_MOUNT := Vector3(0.0, 0.66, 1.75)
-const GUN_REACH := 180.0       # metres
+const GUN_REACH := 180.0       # meters
 const GUN_DAMAGE := 220.0      # a second on what the burst is on (a goat has 40)
-const GUN_SPREAD := 0.9        # metres round the line of fire that count as a hit
-const TRACER_SPEED := 320.0    # metres a second the streaks fly, as drawn
-const GUN_SCARE := 45.0        # metres from the strike at which livestock bolts
+const GUN_SPREAD := 0.9        # meters round the line of fire that count as a hit
+const TRACER_SPEED := 320.0    # meters a second the streaks fly, as drawn
+const GUN_SCARE := 45.0        # meters from the strike at which livestock bolts
 
 var profile: NpcProfile
 var home: Building
@@ -502,7 +502,7 @@ func _flat_to_goal() -> Vector2:
 	return Vector2(_goal.x - position.x, _goal.z - position.z)
 
 
-## Flies towards _goal. True once there (landed, if landing).
+## Flies toward _goal. True once there (landed, if landing).
 func _fly(dt: float) -> bool:
 	var ground := _ground(position.x, position.z)
 	var on_ground := position.y <= ground + 0.05
@@ -647,7 +647,7 @@ func gun_ray() -> Array:
 			# From behind, the middle of the view is the helicopter itself: the
 			# burst lands a little above it on the screen, out ahead.
 			dir = dir.rotated(cam.global_transform.basis.x, 0.2)
-		# From the eye, so the cross is true; the gun is a metre below it.
+		# From the eye, so the cross is true; the gun is a meter below it.
 		var aim := cam.global_position + dir * _ray_reach(cam.global_position, dir)
 		dir = (aim - from).normalized()
 	return [from, dir]
@@ -802,7 +802,7 @@ func _landing_spot(c: Vector2i) -> Vector3:
 	return Vector3(p.x, map.ground_y(p.x, p.z), p.z)
 
 
-## A point out to sea beyond the nearest edge of the map (towards the mainland).
+## A point out to sea beyond the nearest edge of the map (toward the mainland).
 func _offshore() -> Vector3:
 	var size := Game.map.n * Game.CELL
 	var x := position.x
@@ -868,7 +868,7 @@ static func _rotor_mesh() -> ArrayMesh:
 	for k in 2:
 		var b := Basis(Vector3.UP, k * PI * 0.5)
 		mb.add_box(Transform3D(b, Vector3(0, 0.05, 0)), Vector3(0.24, 0.04, ROTOR_RADIUS * 2.0), dark)
-		# Yellow tips, so the turning disc reads from above.
+		# Yellow tips, so the turning disk reads from above.
 		for s: float in [-1.0, 1.0]:
 			mb.add_box(Transform3D(b, Vector3(0, 0.06, s * (ROTOR_RADIUS - 0.25))), Vector3(0.25, 0.045, 0.5), Color(0.95, 0.8, 0.15))
 	return mb.commit()

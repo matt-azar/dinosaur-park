@@ -10,7 +10,7 @@ enum { BOULDER, SLAB, SPIRE, OUTCROP, CRAG }
 const SHAPES := 5
 const NAMES: Array[String] = ["Boulder", "Slab", "Standing stone", "Outcrop", "Crag"]
 const SIZES := 8
-## How far across the smallest rock is, in metres, and how much each size step adds.
+## How far across the smallest rock is, in meters, and how much each size step adds.
 const BASE_WIDTH := 0.6
 const STEP := 1.4
 const COST := 20
@@ -28,7 +28,7 @@ static func size_of(v: int) -> int:
 	return (v - 1) >> 3
 
 
-## About how wide a rock of this size is, in metres.
+## About how wide a rock of this size is, in meters.
 static func width(size: int) -> float:
 	return BASE_WIDTH * pow(STEP, size)
 
@@ -43,7 +43,7 @@ static func mixed_shape(c: Vector2i) -> int:
 
 
 ## Adds the rock for cell `c` standing at `p` (its base, on the ground).
-## `tint` (the build preview) replaces the stone's own colour.
+## `tint` (the build preview) replaces the stone's own color.
 static func add(mb: MeshBuilder, v: int, c: Vector2i, p: Vector3, tint := Color(0, 0, 0, 0)) -> void:
 	var shape := shape_of(v)
 	var w := width(size_of(v))
@@ -78,7 +78,7 @@ static func add(mb: MeshBuilder, v: int, c: Vector2i, p: Vector3, tint := Color(
 ## A lumpy ball standing on `xf`'s origin: `radius` with each corner pushed in
 ## or out by up to `rough`, the bottom `sunk` (a share of its height) below
 ## the ground. `flat` gives it hard facets; `top` squashes the upper half
-## (slabs) and `taper` narrows it towards the top (standing stones).
+## (slabs) and `taper` narrows it toward the top (standing stones).
 static func _lump(mb: MeshBuilder, xf: Transform3D, radius: Vector3, segs: int, rings: int, rough: float, sunk: float, seed: int, col: Color, flat: bool, top := 1.0, taper := 1.0) -> void:
 	var pts: Array[Vector3] = []
 	var lift := radius.y * (1.0 - 2.0 * sunk)
@@ -112,13 +112,13 @@ static func _lump(mb: MeshBuilder, xf: Transform3D, radius: Vector3, segs: int, 
 			else:
 				faces.append(Vector3i(a0 + i, b0 + i, b0 + j))
 				faces.append(Vector3i(a0 + i, b0 + j, a0 + j))
-	var centre := Vector3(0, lift, 0)
+	var center := Vector3(0, lift, 0)
 	var nrm: Array[Vector3] = []
 	nrm.resize(pts.size())
 	nrm.fill(Vector3.ZERO)
 	for f in faces:
 		var fn := (pts[f.y] - pts[f.x]).cross(pts[f.z] - pts[f.x])
-		if fn.dot(pts[f.x] + pts[f.y] + pts[f.z] - centre * 3.0) < 0.0:
+		if fn.dot(pts[f.x] + pts[f.y] + pts[f.z] - center * 3.0) < 0.0:
 			fn = -fn
 		nrm[f.x] += fn
 		nrm[f.y] += fn
@@ -135,12 +135,12 @@ static func _lump(mb: MeshBuilder, xf: Transform3D, radius: Vector3, segs: int, 
 		if flat:
 			var mid := (pts[f.x] + pts[f.y] + pts[f.z]) / 3.0
 			var shade := (cols[f.x] + cols[f.y] + cols[f.z]) / 3.0
-			mb.tri(a, b, c, shade, xf.basis * (mid - centre))
+			mb.tri(a, b, c, shade, xf.basis * (mid - center))
 		else:
 			_smooth(mb, a, b, c, (xf.basis * nrm[f.x]).normalized(), (xf.basis * nrm[f.y]).normalized(), (xf.basis * nrm[f.z]).normalized(), cols[f.x], cols[f.y], cols[f.z])
 
 
-## MeshBuilder.smooth_tri with a colour per corner.
+## MeshBuilder.smooth_tri with a color per corner.
 static func _smooth(mb: MeshBuilder, a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3, ca: Color, cb: Color, cc: Color) -> void:
 	if (c - a).cross(b - a).dot(na + nb + nc) < 0.0:
 		mb.verts.append_array([a, c, b])

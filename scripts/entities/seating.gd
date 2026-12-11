@@ -105,7 +105,7 @@ static func key(riders: Array[Visitor]) -> int:
 
 
 ## Forgets those who have got off and gives every newcomer a place: each party
-## in neighbouring seats, as far from the others as the free seats allow; when
+## in neighboring seats, as far from the others as the free seats allow; when
 ## the seats run out the old and the young sit and the rest stand near them.
 static func assign(kind: String, places: Dictionary, riders: Array[Visitor]) -> void:
 	var p := plan(kind)

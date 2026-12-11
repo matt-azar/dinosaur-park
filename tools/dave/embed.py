@@ -1,4 +1,4 @@
-"""Distils the word vectors Dave understands questions with.
+"""Distills the word vectors Dave understands questions with.
 
 Each of the commonest English words (and every word in the game's names and
 in tools/dave/questions.py) is passed alone through a sentence-embedding

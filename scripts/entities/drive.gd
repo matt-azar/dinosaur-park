@@ -3,7 +3,7 @@ extends RefCounted
 ## How a wheeled vehicle gets along its route (jeeps, trucks, buses, tour
 ## jeeps, the paramedic buggy).
 ##
-## The route is still the pathfinder's line of cell centres, but the vehicle
+## The route is still the pathfinder's line of cell centers, but the vehicle
 ## is not on rails: it has a heading, a speed and front wheels that turn, and
 ## it only ever rolls the way it points (a bicycle model). It steers at a
 ## point some way ahead on the route (pure pursuit), so corners become arcs;
@@ -51,12 +51,12 @@ var ignore: Node3D = null
 var heeds_animals := true
 
 var heading := 0.0
-var speed := 0.0      # metres a second along the heading; negative backing up
+var speed := 0.0      # meters a second along the heading; negative backing up
 var steer := 0.0      # front wheel angle
 var yaw_rate := 0.0
-var lane := 0.0       # metres right of the route line it is aiming for
+var lane := 0.0       # meters right of the route line it is aiming for
 var held := 0.0       # seconds it has stood waiting for something in the way
-var travelled := 0.0  # metres rolled (wheels, bumps)
+var traveled := 0.0  # meters rolled (wheels, bumps)
 var reversing := false
 var waiting_for := NONE
 
@@ -264,7 +264,7 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 		if ol > 0.1:
 			out /= ol
 			# Which way round: the right-hand lane is the outer one going
-			# anticlockwise (seen from above with z down), the inner one clockwise.
+			# counterclockwise (seen from above with z down), the inner one clockwise.
 			var tang := Vector2(-out.y, out.x)
 			var side := 1.0 if tang.dot(dir) < 0.0 else -1.0
 			var radius := ParkMap.BEND_MID * Game.CELL + side * lane
@@ -349,7 +349,7 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 		return false
 	owner.position.x = nx
 	owner.position.z = nz
-	travelled += speed * dt
+	traveled += speed * dt
 	return false
 
 
@@ -364,7 +364,7 @@ func _roll(dt: float) -> void:
 		return
 	owner.position.x = nx
 	owner.position.z = nz
-	travelled += speed * dt
+	traveled += speed * dt
 
 
 ## The old way of driving: along the route line itself, the nose turning to
@@ -409,12 +409,12 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 			owner.position.x = tgt.x
 			owner.position.z = tgt.z
 			budget -= dist
-			travelled += dist
+			traveled += dist
 			_from = tgt
 			route.pop_front()
 		else:
 			owner.position += to / dist * budget
-			travelled += budget
+			traveled += budget
 			budget = 0.0
 	steer = move_toward(steer, 0.0, 2.0 * dt)
 	yaw_rate = 0.0
@@ -444,7 +444,7 @@ func _remaining(route: Array[Vector3], pos: Vector3) -> float:
 	return left
 
 
-## The point `want` metres further along the route than we are:
+## The point `want` meters further along the route than we are:
 ## [point, direction of the route there, the end of that leg].
 func _ahead(route: Array[Vector3], pos: Vector3, want: float) -> Array:
 	var a := _from
@@ -476,13 +476,13 @@ func _ahead(route: Array[Vector3], pos: Vector3, want: float) -> Array:
 ## that ends in the bend or leaves the road there is driven as it always was).
 func _bend_at(route: Array[Vector3], at: Vector3) -> Vector2:
 	var map := Game.map
-	var mid := map.bend_centre(map.world_to_cell(at))
+	var mid := map.bend_center(map.world_to_cell(at))
 	if mid == Vector2.INF:
 		return mid
-	var inside := map.bend_centre(map.world_to_cell(owner.position)) == mid
+	var inside := map.bend_center(map.world_to_cell(owner.position)) == mid
 	for i in mini(route.size(), 16):
 		var rc := map.world_to_cell(route[i])
-		if map.bend_centre(rc) == mid:
+		if map.bend_center(rc) == mid:
 			inside = true
 		elif inside:
 			return mid if map.is_road(rc) else Vector2.INF
@@ -490,7 +490,7 @@ func _bend_at(route: Array[Vector3], at: Vector3) -> Vector2:
 
 
 ## How far right of the route line our lane is on the leg ending at `b`
-## (metres). A road is as wide as the road cells side by side across it: we
+## (meters). A road is as wide as the road cells side by side across it: we
 ## take the middle of its right half, whichever of its cells the route runs
 ## down. 0 on a single-width road and off the road.
 func _lane_for(b: Vector3, dir: Vector2) -> float:

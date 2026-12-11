@@ -1,4 +1,4 @@
-"""Transfer source colour to a new atlas and bind a crowd LOD to the shared gait.
+"""Transfer source color to a new atlas and bind a crowd LOD to the shared gait.
 
 Run simplify.py with Blender first, then this script with Python, numpy, scipy
 and Pillow. The last stage (pack.gd) writes Godot's native ArrayMesh resources.
@@ -57,7 +57,7 @@ def bake_albedo(data, source, size=512):
         uv = (data['uv'][ids[row,nearest]] * w[row,nearest,:,None]).sum(1) % 1
         h, width = source.shape[:2]
         albedo[yy,xx] = source[(uv[:,1]*h).astype(int), (uv[:,0]*width).astype(int)]
-    # Extend island colours into padding before mip generation.
+    # Extend island colors into padding before mip generation.
     ny, nx = distance_transform_edt(~valid, return_distances=False, return_indices=True)
     return albedo[ny, nx]
 

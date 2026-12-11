@@ -9,14 +9,14 @@ extends RefCounted
 ## Layers of ground().
 enum { G_GRASS, G_DIRT, G_SAND, G_ROCK, G_PAVING }
 ## Layers of surface(): what MeshBuilder.mat selects. From S_CANVAS on, the
-## layers are paint rather than shading: 128 is the vertex colour, lighter is
+## layers are paint rather than shading: 128 is the vertex color, lighter is
 ## white paint (awning stripes, sign pictures), darker is dark paint. S_SIGN
 ## and S_SIGN2 are atlases of sign pictures (MeshBuilder.add_sign).
 enum { S_PLAIN, S_WOOD, S_BRICK, S_SHINGLE, S_METAL, S_STONE, S_STRIPE, S_GLASS,
 	S_PLASTER, S_TILE, S_CONCRETE, S_THATCH, S_LEAF, S_CANVAS, S_SIGN, S_SIGN2 }
 const SURFACE_LAYERS := 16
 ## Sign pictures (cells of the S_SIGN / S_SIGN2 atlases, 4 x 4 each): white
-## (or dark) paint on the board's own colour. Pass one to MeshBuilder.add_sign.
+## (or dark) paint on the board's own color. Pass one to MeshBuilder.add_sign.
 enum { SIGN_TEXT, SIGN_TITLE, SIGN_FOOD, SIGN_DRINK, SIGN_GIFT, SIGN_WC, SIGN_BONE, SIGN_EGG,
 	SIGN_BUS, SIGN_WRENCH, SIGN_VIEW, SIGN_STAR, SIGN_LEAF, SIGN_CROSS, SIGN_BROOM, SIGN_JEEP,
 	SIGN_UMBRELLA, SIGN_BADGE, SIGN_CLAW, SIGN_ARROW, SIGN_INFO, SIGN_BOLT, SIGN_DINO, SIGN_TICKET,
@@ -53,7 +53,7 @@ static func _noise_image(size: int, type: int, freq: float, octaves := 1, seed_v
 	return Image.create_from_data(size, size, false, Image.FORMAT_L8, _noise(size, type, freq, octaves, seed_value, cell_return))
 
 
-## A 256-entry colour ramp as RGB bytes: `stops` are evenly spaced colours.
+## A 256-entry color ramp as RGB bytes: `stops` are evenly spaced colors.
 static func _ramp(stops: Array[Color]) -> PackedByteArray:
 	var out := PackedByteArray()
 	out.resize(768)
@@ -173,8 +173,8 @@ static func ground() -> Texture2DArray:
 
 
 ## Paving: blocks 0.5 m by 0.25 m (a tile is 4 m) in stretcher bond, each
-## its own shade of buff, grey or (now and then) brick red, with bevelled
-## edges and sandy joints. Flat colour: the terrain shader adds the grain.
+## its own shade of buff, gray or (now and then) brick red, with beveled
+## edges and sandy joints. Flat color: the terrain shader adds the grain.
 ## Painted with fill_rect, which is far quicker than a loop over the pixels.
 static func _paving(s: int) -> Image:
 	var img := Image.create_empty(s, s, false, Image.FORMAT_RGB8)
@@ -208,8 +208,8 @@ static func _hash(x: int, y: int) -> int:
 	return (h >> 8) & 0xff
 
 
-## Greyscale detail for buildings, vehicles and fences: mid-grey (128) leaves
-## the vertex colour as it is; darker and lighter shade it (with surface
+## Grayscale detail for buildings, vehicles and fences: mid-gray (128) leaves
+## the vertex color as it is; darker and lighter shade it (with surface
 ## detail on, the shader also bumps the surface by it: dark is recessed). One
 ## tile is 2 m. The last two layers are the sign atlases (see _paint_signs).
 static func surface() -> Texture2DArray:
@@ -305,17 +305,17 @@ static func surface() -> Texture2DArray:
 			elif (cy == 8 or cy == 24) and (cx == 12 or cx == 52):
 				v -= 50
 			layers[S_CONCRETE][i] = clampi(v, 0, 255)
-			# Thatch: palm leaf in 4 overlapping courses, fibres running down it.
-			var fibre := grain[((y >> 4) & (s - 1)) * s + ((x * 5) & (s - 1))] - 128
+			# Thatch: palm leaf in 4 overlapping courses, fibers running down it.
+			var fiber := grain[((y >> 4) & (s - 1)) * s + ((x * 5) & (s - 1))] - 128
 			by = y & 31
-			v = 104 + (fibre >> 1) + by * 2 + (gr >> 3)
+			v = 104 + (fiber >> 1) + by * 2 + (gr >> 3)
 			if by >= 29:
 				v -= 50
 			layers[S_THATCH][i] = clampi(v, 0, 255)
 			# Leaves (hedges, bushes in planters): bright clumps, dark gaps.
 			v = 200 - clump[i] + ((clump_v[i] - 128) >> 2) + (gr >> 2)
 			layers[S_LEAF][i] = clampi(v, 0, 255)
-			# Canvas: broad white and coloured stripes (awnings, parasols).
+			# Canvas: broad white and colored stripes (awnings, parasols).
 			var band := (x + 8) & 31
 			v = 128 + (gr >> 4)
 			if band < 15:
@@ -333,14 +333,14 @@ static func surface() -> Texture2DArray:
 
 # --- Signs -------------------------------------------------------------------
 # Each picture is a few shapes in cell units (0..1, y down). The value 128 is
-# the board's own colour, 255 white paint and low values dark paint.
+# the board's own color, 255 white paint and low values dark paint.
 
 const _WHITE := 245
 const _DARK := 30
 
 
 ## Picture `k` of the atlases: shapes [kind, value, params...]: "r" rect
-## (x0, y0, x1, y1), "c" disc (x, y, r), "o" ring (x, y, r, width), "l" line
+## (x0, y0, x1, y1), "c" disk (x, y, r), "o" ring (x, y, r, width), "l" line
 ## (x0, y0, x1, y1, width), "t" triangle (x0, y0, x1, y1, x2, y2).
 static func _sign_shapes(k: int) -> Array:
 	var w := _WHITE
@@ -564,8 +564,8 @@ static func foliage() -> Texture2DArray:
 			var bx := 0.3 + 0.2 * f + rng.randf_range(-0.04, 0.04)
 			var top := rng.randf_range(0.62, 0.84)
 			_blade(flowers, s, cell, 0.5 + (bx - 0.5) * 0.3, (bx - 0.5) * 1.1, top, 0.022, Color(0.18, 0.32, 0.1), Color(0.3, 0.46, 0.16))
-			var centre := cell.position + Vector2(bx, 1.0 - top) * cell.size
-			_bloom(flowers, s, centre, 0.058, petals[q])
+			var center := cell.position + Vector2(bx, 1.0 - top) * cell.size
+			_bloom(flowers, s, center, 0.058, petals[q])
 	var stone := Image.create_from_data(s, s, false, Image.FORMAT_RGB8, _cache["rock_rgb"])
 	stone.convert(Image.FORMAT_RGBA8)
 	var images: Array[Image] = [
@@ -593,10 +593,10 @@ static func _blade(a: PackedByteArray, s: int, cell: Rect2, base_x: float, lean:
 			_put(a, y * s + x, c.darkened(0.12) if x < cx else c, 255)
 
 
-static func _bloom(a: PackedByteArray, s: int, centre: Vector2, radius: float, petal: Color) -> void:
+static func _bloom(a: PackedByteArray, s: int, center: Vector2, radius: float, petal: Color) -> void:
 	var r := int(radius * s)
-	var cx := int(centre.x * s)
-	var cy := int(centre.y * s)
+	var cx := int(center.x * s)
+	var cy := int(center.y * s)
 	for y in range(cy - r, cy + r + 1):
 		for x in range(cx - r, cx + r + 1):
 			if x < 0 or y < 0 or x >= s or y >= s:
@@ -612,7 +612,7 @@ static func _bloom(a: PackedByteArray, s: int, centre: Vector2, radius: float, p
 
 # --- Skin, water, sky --------------------------------------------------------
 
-## Dinosaur hide: rounded scales. Returns [albedo detail (grey), normal map].
+## Dinosaur hide: rounded scales. Returns [albedo detail (gray), normal map].
 static func scales() -> Array:
 	if not _cache.has("scales"):
 		var s := 256
@@ -647,7 +647,7 @@ static func water_normal() -> ImageTexture:
 
 ## Soft tiling noise. Red: billowy, for clouds in the sky, their shadows on
 ## the ground, foam, and ragged borders between ground textures. Green: broad
-## and slow, for the patchy colour of open land that hides texture tiling.
+## and slow, for the patchy color of open land that hides texture tiling.
 static func clouds() -> ImageTexture:
 	if not _cache.has("clouds"):
 		var s := 256

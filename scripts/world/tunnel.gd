@@ -12,7 +12,7 @@ const LAYER := 2
 const HALF := 0.75           # half the passage's width
 const HEIGHT := 2.3
 const COVER := 2.9           # floor at least this far under the ground above
-const STATION := 1.5         # metres between cross-sections
+const STATION := 1.5         # meters between cross-sections
 const LEAD := 1.6            # straight on from the foot of each stair
 const JOG := 2.6             # a step aside where the passage has to double back
 const MAX_SLOPE := 0.3
@@ -129,7 +129,7 @@ func _dig() -> void:
 		mid[i].y = minf(mid[i].y, mid[i - 1].y + MAX_SLOPE * _gap(mid[i], mid[i - 1])) if i > first and i < last else mid[i].y
 	for i in range(count - 2, -1, -1):
 		mid[i].y = minf(mid[i].y, mid[i + 1].y + MAX_SLOPE * _gap(mid[i], mid[i + 1])) if i > first and i < last else mid[i].y
-	# The walls' feet either side, mitred at the corners.
+	# The walls' feet either side, mitered at the corners.
 	var left := PackedVector3Array()
 	var right := PackedVector3Array()
 	for i in count:

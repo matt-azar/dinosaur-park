@@ -10,7 +10,7 @@ extends Node3D
 ## main._update_sky lights it evenly (Game.indoors).
 ##
 ## Rooms come from a shared set (ROOMS: type -> room key): the same furniture
-## kit in another arrangement and colour, one mesh in the interior material
+## kit in another arrangement and color, one mesh in the interior material
 ## plus the shared prop atlases. Each has at least one Employee, who is the
 ## same person every visit (`cast`: from the building's place, never the
 ## global RNG) and answers when spoken to (`talk`): a spoken line
@@ -20,7 +20,7 @@ extends Node3D
 ## Open counters have an employee who serves the owner from the path.
 ## F also enters a food stand. Only visitors currently using a room appear inside.
 ##
-## Room space: floor at y = 0, centre at the origin, the door in the +Z wall.
+## Room space: floor at y = 0, center at the origin, the door in the +Z wall.
 
 const DEPTH := -90.0
 const WALL := 0.3          # how near a wall or a piece of furniture one can stand
@@ -46,7 +46,7 @@ const COUNTERS := {
 }
 ## Room key -> who works there (`type`: a Person type, -1 = an adult in plain
 ## clothes with the room's shirt), the room's size (width, height, depth in
-## metres) and its colours.
+## meters) and its colors.
 const ROLES := {
 	"hall": {"role": "Ticket clerk", "type": -1, "shirt": 3, "size": Vector3(12, 3.8, 9), "wall": Color(0.9, 0.86, 0.74), "dado": Color(0.5, 0.36, 0.24), "floor": Color(0.74, 0.7, 0.62), "floor_mat": "tile"},
 	"restroom": {"role": "Restroom attendant", "type": Person.TYPE_CLEANER, "size": Vector3(6, 2.8, 5), "wall": Color(0.86, 0.9, 0.9), "dado": Color(0.45, 0.66, 0.72), "floor": Color(0.7, 0.74, 0.76), "floor_mat": "tile"},
@@ -143,7 +143,7 @@ static func cast(b: Building, slot := 0, type := -2) -> NpcProfile:
 	var hair := rng.randi() % Person.HAIRS.size()
 	p.look = Vector4i(int(info.get("shirt", 0)) if slot == 0 else rng.randi() % Person.GUEST_SHIRTS, rng.randi() % Person.PANTS.size(), tone, hair)
 	if String(who.get("age", "")) == "senior":
-		p.look.w = Person.HAIR_GREY + rng.randi() % (Person.HAIRS.size() - Person.HAIR_GREY)
+		p.look.w = Person.HAIR_GRAY + rng.randi() % (Person.HAIRS.size() - Person.HAIR_GRAY)
 	var names: Array = NpcProfile.MEN if p.male else NpcProfile.WOMEN
 	p.first_name = names[rng.randi() % names.size()]
 	if not who.is_empty():
@@ -383,7 +383,7 @@ func _window(p: Vector3, into: Vector3, w := 1.4, h := 1.0) -> void:
 	_lbox(xf, Vector3(0, -h * 0.5 - 0.1, 0.08), Vector3(w + 0.26, 0.06, 0.16), TRIM.darkened(0.1), MeshBuilder.NO_BACK)
 
 
-## A serving counter `length` long, its customers' side towards local +Z.
+## A serving counter `length` long, its customers' side toward local +Z.
 func _counter(p: Vector3, yaw: float, length: float, body: Color, top := Color(0.8, 0.78, 0.72), depth := 0.65) -> void:
 	var xf := Building._yaw(p, yaw)
 	_mb.mat = Tex.S_WOOD
@@ -424,7 +424,7 @@ func _desk(p: Vector3, yaw: float, col := WOOD, things := 1) -> void:
 	_block(p, Vector2(1.5, 0.75), yaw)
 
 
-## A computer terminal, its screen towards local -Z.
+## A computer terminal, its screen toward local -Z.
 func _monitor(xf: Transform3D) -> void:
 	_mb.mat = Tex.S_PLAIN
 	_lbox(xf, Vector3(0, 0.03, 0), Vector3(0.3, 0.06, 0.26), Color(0.78, 0.76, 0.68), MeshBuilder.NO_BOTTOM)
@@ -437,7 +437,7 @@ func _chair(p: Vector3, yaw: float, col := WOOD) -> void:
 	Building._chair(_mb, p, yaw, col)
 
 
-## Shelves against a wall, open towards local +Z, stocked with `goods`.
+## Shelves against a wall, open toward local +Z, stocked with `goods`.
 func _shelf(p: Vector3, yaw: float, w: float, h: float, goods: Array, col := WOOD, depth := 0.4) -> void:
 	var xf := Building._yaw(p, yaw)
 	_mb.mat = Tex.S_WOOD
@@ -563,7 +563,7 @@ func _rug(p: Vector3, size: Vector2, col: Color) -> void:
 	_box(p + Vector3(0, 0.014, 0), Vector3(size.x - 0.3, 0.02, size.y - 0.3), col.lightened(0.15), MeshBuilder.NO_BOTTOM)
 
 
-## A sofa `w` wide, its seat towards local +Z.
+## A sofa `w` wide, its seat toward local +Z.
 func _sofa(p: Vector3, yaw: float, w: float, col: Color) -> void:
 	var xf := Building._yaw(p, yaw)
 	_mb.mat = Tex.S_PLAIN
@@ -719,7 +719,7 @@ func _room_clinic() -> void:
 	_window(Vector3(-1.8, 2.0, hd), Vector3.FORWARD, 1.4, 0.9)
 
 
-## A bed with a pillow and a blanket, head towards local -Z.
+## A bed with a pillow and a blanket, head toward local -Z.
 func _bed(p: Vector3, yaw: float, blanket := Color(0.55, 0.75, 0.8)) -> void:
 	var xf := Building._yaw(p, yaw)
 	_mb.mat = Tex.S_METAL
@@ -1022,7 +1022,7 @@ func _chandelier(p: Vector3, r := 0.9) -> void:
 		_mb.add_cylinder(Building._at(q + Vector3(0, 0.03, 0)), 0.07, 0.05, 0.16, 8, Color(1.7, 1.5, 1.05))
 
 
-## An armchair, its seat towards local +Z.
+## An armchair, its seat toward local +Z.
 func _armchair(p: Vector3, yaw: float, col: Color) -> void:
 	var xf := Building._yaw(p, yaw)
 	_mb.mat = Tex.S_CANVAS
@@ -1194,7 +1194,7 @@ func _room_lobby() -> void:
 	var wide := hw - wall_x - 0.1
 	_mb.mat = Tex.S_WOOD
 	_mb.quad(Vector3(wall_x + 0.1, 0.006, -hd), Vector3(hw, 0.006, -hd), Vector3(hw, 0.006, hd), Vector3(wall_x + 0.1, 0.006, hd), Color(0.5, 0.36, 0.26), Vector3.UP)
-	# Green panelling up to the rail, on the three outer walls and the partition.
+	# Green paneling up to the rail, on the three outer walls and the partition.
 	_mb.mat = Tex.S_WOOD
 	_box(Vector3(east, 0.5, -hd + 0.03), Vector3(wide, 1.0, 0.06), VenueDesign.ENAMEL, MeshBuilder.NO_BACK | MeshBuilder.NO_BOTTOM)
 	_box(Vector3(east, 0.5, hd - 0.03), Vector3(wide, 1.0, 0.06), VenueDesign.ENAMEL, MeshBuilder.NO_BOTTOM)
@@ -1386,7 +1386,7 @@ func _drawing_board(p: Vector3) -> void:
 func _room_ranger() -> void:
 	var hw := half.x
 	var hd := half.y
-	# The map table: the park in miniature colours.
+	# The map table: the park in miniature colors.
 	_mb.mat = Tex.S_WOOD
 	_box(Vector3(-0.4, 0.42, -0.4), Vector3(2.0, 0.84, 1.3), WOOD_DARK, MeshBuilder.NO_BOTTOM)
 	_block(Vector3(-0.4, 0, -0.4), Vector2(2.0, 1.3))

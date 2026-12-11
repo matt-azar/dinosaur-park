@@ -382,6 +382,7 @@ func _a_fee(_q2: Dictionary) -> Dictionary:
 	var dear := float(said.get("expensive", 0.0))
 	var good := float(said.get("value", 0.0))
 	var text := "A ticket is %s. Guests reckon about %s is fair for a park, and judge it against how much they enjoyed the visit." % [_m(Game.entrance_fee), _m(int(Game.FEE_ANCHOR))]
+	text += " Children pay %s and seniors %s." % [_m(Game.ticket_for("Child")), _m(Game.ticket_for("Senior"))]
 	if Game.feedback.size() >= Manager.MIN_FEEDBACK:
 		if dear >= 0.03:
 			text += " %d%% of recent guests said it was too expensive." % _pct(dear)

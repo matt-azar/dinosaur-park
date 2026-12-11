@@ -4,8 +4,8 @@
 
 Reads STAGE/<name>.glb (about 500,000 triangles, facing +Z as fal's models
 come), reduces it to the 40,000 triangles the other species have while keeping
-its own UV layout and its colour, normal and roughness pictures, scales it to
-its length in metres and writes SOURCE_DIR/<Species>.glb, the file rig.py
+its own UV layout and its color, normal and roughness pictures, scales it to
+its length in meters and writes SOURCE_DIR/<Species>.glb, the file rig.py
 binds. Needs numpy, scipy, Pillow and meshoptimizer (MESHOPT_LIBRARY, see
 tools/environment/README.md). It prints where the feet stand, as rig.FEET wants them.
 """
@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "environment"))
 from rig import read_mesh
 from simplify import simplify
 
-# name -> (rig.FILES name, length nose to tail in metres)
+# name -> (rig.FILES name, length nose to tail in meters)
 SPECS = {
     "deinosuchus": ("Deinosuchus", 12.0),   # Matt, 2026-12-10: 40 feet
     "ankylosaurus": ("Ankylosaurus", 7.5),

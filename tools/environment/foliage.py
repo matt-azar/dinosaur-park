@@ -57,7 +57,7 @@ def add_cycad_fronds(source, atlas, rows, indices, distant, size):
     patch[:, :, 3] = np.asarray(mask)
     crowns = [(-0.04, 0.0)] if source.stem == "cycad_a" else [(-0.20, 0.07), (0.22, 0.06)]
     for ci, (cx, cz) in enumerate(crowns):
-        centre = np.array([cx * size[0], 0.64 * size[1], cz * size[2]])
+        center = np.array([cx * size[0], 0.64 * size[1], cz * size[2]])
         for ring, count in enumerate((12, 8)):
             for k in range(count):
                 angle = 2 * np.pi * (k + 0.32 * ring + 0.19 * ci) / count
@@ -68,7 +68,7 @@ def add_cycad_fronds(source, atlas, rows, indices, distant, size):
                 for j in range(7):
                     t = j / 6
                     height = (0.73 + 0.16 * ring) * np.sin(np.pi * t * 0.82) + (0.49 * ring - 0.23) * t
-                    mid = centre + axis * reach * t + [0, height, 0]
+                    mid = center + axis * reach * t + [0, height, 0]
                     n = np.array([0.40 * axis[0], 1.0, 0.40 * axis[2]])
                     n /= np.linalg.norm(n)
                     for sign in [-1, 1]:
@@ -112,13 +112,13 @@ def build_tree(source, output, size):
     points = np.clip((np.vstack(points) - verts.min(0)) / extent, 0, 1)
     colors = np.vstack(colors)
     # Giants' leaves came out much darker than the ordinary trees' (Matt, 2026-12-10:
-    # lighten them slightly so they do not clash): lift the green samples only, and take a little of the colour out.
+    # lighten them slightly so they do not clash): lift the green samples only, and take a little of the color out.
     lift = LEAF_LIFT.get(Path(str(source)).stem, 1.0)
     if lift != 1.0:
         c = colors[:, :3].astype(float)
         leaf = (c[:, 1] > c[:, 0]) & (c[:, 1] > c[:, 2])
-        grey = c[leaf].mean(axis=1, keepdims=True)
-        c[leaf] = np.clip((c[leaf] * 0.85 + grey * 0.15) * lift + np.array([6.0, 4.0, 0.0]), 0, 255)
+        gray = c[leaf].mean(axis=1, keepdims=True)
+        c[leaf] = np.clip((c[leaf] * 0.85 + gray * 0.15) * lift + np.array([6.0, 4.0, 0.0]), 0, 255)
         colors = colors.copy()
         colors[:, :3] = c.astype(colors.dtype)
     # A giant tree is three times the height: a bigger picture per layer.
@@ -136,7 +136,7 @@ def build_tree(source, output, size):
             patch[y, x, :3], patch[y, x, 3] = colors[order], 255
             near = distance_transform_edt(patch[:, :, 3] == 0, return_distances=False, return_indices=True)
             patch[:, :, :3] = patch[near[0], near[1], :3]
-            # Bend each layer towards its sampled surface. The trunk and narrow
+            # Bend each layer toward its sampled surface. The trunk and narrow
             # branches then occupy their actual depth even in oblique views.
             grid = 6
             z_image = np.zeros((tile, tile))

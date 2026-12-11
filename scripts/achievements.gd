@@ -6,7 +6,7 @@ extends Node
 ## exists and nothing about how it is earned.
 ##
 ## Most are found by looking at the park once a second (`_survey`), so no
-## other file needs a hook: only what cannot be read off the park afterwards
+## other file needs a hook: only what cannot be read off the park afterward
 ## calls `Achievements.unlock(id)` itself (the secret, in Titan.take_damage).
 ##
 ## Nothing is earned or written headless, in a `--*test`, `--demo`,

@@ -15,12 +15,12 @@ global uniform float surface_detail;
 // Soft tiling noise (Tex.clouds): cloud shadows and large-scale variation.
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 
-// Mesh colours are authored in sRGB; lighting wants linear.
+// Mesh colors are authored in sRGB; lighting wants linear.
 vec3 srgb_to_lin(vec3 c) {
 	return mix(pow((c + vec3(0.055)) * (1.0 / 1.055), vec3(2.4)), c * (1.0 / 12.92), lessThan(c, vec3(0.04045)));
 }
 
-// The same, cheaper: for texture colours, where the small error doesn't show.
+// The same, cheaper: for texture colors, where the small error doesn't show.
 vec3 tex_to_lin(vec3 c) {
 	return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
 }

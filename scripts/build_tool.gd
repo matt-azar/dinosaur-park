@@ -455,8 +455,8 @@ func _on_press(double_click: bool) -> void:
 
 
 ## The Measure tool's line as it stands: {} with no first point, else `a`, `b`
-## (the pointer until the second point is set), `set` (both are), `run` (metres
-## over the ground, level), `rise` (metres, b above a), `length` (metres point to
+## (the pointer until the second point is set), `set` (both are), `run` (meters
+## over the ground, level), `rise` (meters, b above a), `length` (meters point to
 ## point) and `bearing` (radians clockwise from north, from a to b).
 func measure() -> Dictionary:
 	if tool != "measure" or measure_stage == 0 or (measure_stage == 1 and not _hover_valid):
@@ -473,7 +473,7 @@ static func bearing(dx: float, dz: float) -> float:
 	return fposmod(atan2(-dx, dz), TAU)
 
 
-## Metres above the sea at the pointer (0 over water), or NAN off the island.
+## Meters above the sea at the pointer (0 over water), or NAN off the island.
 func pointer_height() -> float:
 	return _hover_point.y - Game.WATER_LEVEL if _hover_valid else NAN
 
@@ -834,7 +834,7 @@ func _commit_causeway() -> void:
 	for c in cells:
 		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
 		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
-	# Two cells wide: the line and its neighbour across the line.
+	# Two cells wide: the line and its neighbor across the line.
 	var rect := Rect2i(lo, hi - lo + Vector2i.ONE)
 	if rect.size.x >= rect.size.y:
 		rect.size.y += 1
@@ -1067,7 +1067,7 @@ static func move_site_problem(b: Building, origin: Vector2i, r: int) -> String:
 
 ## Moves `b` to `origin` turned `r` (-1 keeps its turn), with no checks and no
 ## charge (the tool, tests and story goals use it). The building is the same
-## one afterwards: its books, price, prices, breakdown, booked rooms, who
+## one afterward: its books, price, prices, breakdown, booked rooms, who
 ## works there and what they have told the owner are untouched. Guests
 ## inside come out served, guests queuing or on their way walk to the new
 ## place, its vehicles drive or fly there. Emits Game.building_moved.
@@ -1374,13 +1374,13 @@ static func grown_origin(b: Building) -> Vector2i:
 	var small := b.size
 	var gate := b.gate_cell()
 	match b.rot % 4:
-		0:   # front +Z: the front row stays, it grows towards -Z
+		0:   # front +Z: the front row stays, it grows toward -Z
 			return Vector2i(gate.x - big.x / 2, b.origin.y + small.y - big.y)
-		1:   # front +X: grows towards -X
+		1:   # front +X: grows toward -X
 			return Vector2i(b.origin.x + small.x - big.x, gate.y - big.y / 2)
-		2:   # front -Z: grows towards +Z
+		2:   # front -Z: grows toward +Z
 			return Vector2i(gate.x - big.x / 2, b.origin.y)
-		_:   # front -X: grows towards +X
+		_:   # front -X: grows toward +X
 			return Vector2i(b.origin.x, gate.y - big.y / 2)
 
 
@@ -1931,7 +1931,7 @@ func _brush_preview(mb: MeshBuilder, col: Color) -> void:
 				_cell_quad(mb, c, col)
 
 
-## A coloured square on a cell; `at` puts it flat at that height instead of on the ground.
+## A colored square on a cell; `at` puts it flat at that height instead of on the ground.
 func _cell_quad(mb: MeshBuilder, c: Vector2i, col: Color, at := -INF) -> void:
 	var t := Game.terrain
 	var lift := 0.12

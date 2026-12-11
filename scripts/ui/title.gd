@@ -167,7 +167,7 @@ func _build_stage() -> void:
 	_place_camera()
 
 
-## The camera drifts a little round the animal, which stands right of centre.
+## The camera drifts a little round the animal, which stands right of center.
 func _place_camera() -> void:
 	var yaw := 0.12 * sin(_clock * 0.16)
 	var pitch := 0.07
@@ -206,7 +206,7 @@ func _build_ui() -> void:
 	_ui.add_child(_root)
 	get_viewport().size_changed.connect(_fit)
 
-	# Darker towards the left, where the words are.
+	# Darker toward the left, where the words are.
 	var shade := TextureRect.new()
 	var grad := Gradient.new()
 	grad.set_color(0, Color(BG, 0.86))

@@ -70,6 +70,9 @@ var _comfort_t := 0.0
 var _heading := 0.0
 var _speed := 0.0
 var _dead_time := 0.0
+var lonely := false                # a reserve's carcass with nothing alive near it (`Livestock` says)
+var vulture_t := 0.0               # game-seconds the vultures have had it to themselves
+const VULTURE_STRIP := 90.0        # game-seconds in which vultures strip a whole carcass of any size
 var _look := Vector3.INF           # world point the head turns to
 ## Which way to give ground to animals it is about to walk into (see _look_out).
 var _shy := Vector2.ZERO
@@ -90,7 +93,7 @@ var wins := 0
 var _hunt_t := 0.0
 var _hunt_rest := 0.0
 var _prowl_t := 0.0
-var _mum: Dinosaur
+var _mom: Dinosaur
 var _edge := 1.0                   # this fight's luck and strength
 var _roar_t := 0.0
 
@@ -443,7 +446,7 @@ func _nearest_giant(r: int, radius: int) -> Vector2i:
 	return _nearest_tree(r, radius, true)
 
 
-## The deepest water it will walk into, metres: up to its chin.
+## The deepest water it will walk into, meters: up to its chin.
 func wade_depth() -> float:
 	return model.head_height() * 0.8
 
@@ -518,6 +521,10 @@ func _process(delta: float) -> void:
 	var adt := _pose_dt(dt)
 	if dead:
 		_dead_time += dt
+		vulture_t = vulture_t + dt if lonely else 0.0
+		if vulture_t > vulture_wait():
+			# Matt, 2026-12-11: they eat it, so a kill left lying is soon no meal for anyone.
+			carcass -= max_health() / 100.0 / VULTURE_STRIP * dt
 		if adt > 0.0:
 			model.animate(adt, 0.0, false, 0.0, false)
 		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * 0.75:
@@ -707,10 +714,10 @@ func _update_needs(dt: float) -> void:
 	if Game.reserve and growth < 0.5 and is_carnivore():
 		# A hunter's young are fed by their mother while she is near: no
 		# hungrier than she is (a little, so they still go to her kills).
-		if not is_instance_valid(_mum) or _mum.number != mother:
-			_mum = Game.wildlife.by_number(mother) if mother >= 0 else null
-		if _mum != null and not _mum.dead and position.distance_squared_to(_mum.position) < Wildlife.FED_REACH * Wildlife.FED_REACH:
-			hunger = minf(hunger, maxf(_mum.hunger, 0.45))
+		if not is_instance_valid(_mom) or _mom.number != mother:
+			_mom = Game.wildlife.by_number(mother) if mother >= 0 else null
+		if _mom != null and not _mom.dead and position.distance_squared_to(_mom.position) < Wildlife.FED_REACH * Wildlife.FED_REACH:
+			hunger = minf(hunger, maxf(_mom.hunger, 0.45))
 	if Game.reserve and hunger >= 1.0 and thirst < 1.0:
 		health -= dt / Wildlife.STARVE   # a wild animal lasts longer on an empty stomach
 	elif hunger >= 1.0 or thirst >= 1.0:
@@ -904,7 +911,7 @@ func _decide() -> void:
 		var alert := routine.temperament == DinoRoutine.Temperament.WATCHFUL or state == State.WATCH
 		var threat := _nearest_threat((25.0 if alert else 16.0) if not Game.reserve else Wildlife.ALERT + (10.0 if alert else 0.0))
 		if threat != null:
-			if float(data["defence"]) >= 20.0 and growth > 0.7:
+			if float(data["defense"]) >= 20.0 and growth > 0.7:
 				_route.clear()
 				state = State.WATCH
 				_timer = 2.0
@@ -915,6 +922,9 @@ func _decide() -> void:
 					_warn_herd(threat)
 			return
 	if state in [State.HUNT, State.TO_FOOD] and thirst > 0.85 and thirst > hunger and _go_drink():
+		return
+	# The owner on foot nearby comes before anything but a chase already on.
+	if is_carnivore() and state != State.HUNT and _hunt_owner():
 		return
 	match state:
 		State.EAT, State.DRINK, State.TO_FOOD, State.TO_WATER:
@@ -1172,7 +1182,7 @@ func _go_drink(near := ParkMap.NO_CELL) -> bool:
 	var shore: PackedInt32Array = map.drink_shore(r)
 	if shore.is_empty():
 		return false
-	# Drinking neighbours occupy a little shoreline. A herd can gather at
+	# Drinking neighbors occupy a little shoreline. A herd can gather at
 	# one bend of the pond without all walking onto the same cell.
 	var occupied := {}
 	for d in Game.dinosaurs:
@@ -1195,6 +1205,21 @@ func _go_drink(near := ParkMap.NO_CELL) -> bool:
 		state = State.TO_WATER
 		return true
 	return false
+
+
+## How long this carcass must lie alone before its vultures are on it, and how many come (as `Stock`).
+func vulture_wait() -> float:
+	return Stock.VULTURE_WAIT + float((number * 37) % Stock.VULTURE_STAGGER)
+
+
+func vulture_count() -> int:
+	return 1 + (number / 2) % 2
+
+
+## Where on the carcass they stand, from its place: on the flank that lies uppermost
+## (the model falls onto its side, back toward its own -X).
+func vulture_perch() -> Vector3:
+	return global_transform.basis * Vector3(-0.8 * model._hip * model._size, 0.8 * model._size + 0.8 * girth(), 0.0)
 
 
 func _find_carcass(r: int) -> Dinosaur:
@@ -1285,9 +1310,41 @@ func _hunt_visitor() -> bool:
 	return true
 
 
+## The owner on foot (Matt, 2026-12-11): a carnivore in his region goes for
+## him within OWNER_NOTICE meters whatever its hunger, and within
+## OWNER_HUNGRY once it is hungry (`hunger` over 0.3, as for guests). A
+## dozing animal notices only at half the distance; the young leave him be.
+const OWNER_NOTICE := 22.0
+const OWNER_HUNGRY := 45.0
+
+func _hunt_owner() -> bool:
+	var pl: Player = Game.player
+	if pl == null or not pl.exposed() or growth < 0.4:
+		return false
+	var reach := OWNER_HUNGRY if hunger > 0.3 else OWNER_NOTICE
+	if state == State.DOZE:
+		reach *= 0.5
+	if _flat_dist(pl.position) > reach or not _valid_prey(pl):
+		return false
+	_target = pl
+	state = State.HUNT
+	_hunt_t = 0.0
+	_repath = 0.0
+	pl.hunted_by(self)
+	return true
+
+
 func _valid_prey(t) -> bool:
 	if t == null or not is_instance_valid(t) or t.dead:
 		return false
+	if t is Player:
+		var pl := t as Player
+		if not pl.exposed() or _flat_dist(pl.position) > Player.OUTRAN:
+			return false
+		if Game.staff != null and Game.staff.guard_near(pl.position, Guard.SHIELD):
+			return false
+		var r := Game.map.region_of(Game.map.world_to_cell(pl.position))
+		return r >= 0 and r == Game.map.region_of(cell())
 	if t is Visitor and (t.hidden or t.emergency != ""):
 		return false
 	# A security guard keeps it off the guests round him (Guard.SHIELD).
@@ -1345,7 +1402,7 @@ func _warn_herd(threat: Dinosaur) -> void:
 	for d in Game.dinosaurs:
 		if d == self or d.species != species or d.dead or d.carried or d.state in [State.FLEE, State.SLEEP, State.RAMPAGE]:
 			continue
-		if d.growth > 0.7 and float(d.data["defence"]) >= 20.0:
+		if d.growth > 0.7 and float(d.data["defense"]) >= 20.0:
 			continue
 		if position.distance_squared_to(d.position) < 12.0 * 12.0 and Game.map.region_of(d.cell()) == r:
 			d._flee_from(threat.position)
@@ -1679,14 +1736,14 @@ func take_damage(amount: float, attacker: Node) -> void:
 		return
 	if state == State.SLEEP:
 		return
-	var defence := float(data["defence"]) * lerpf(0.3, 1.0, growth)
+	var defense := float(data["defense"]) * lerpf(0.3, 1.0, growth)
 	if attacker is Dinosaur:
 		var foe := attacker as Dinosaur
 		_look = foe.position
-		if defence > 0.0:
-			# Hits back: scaled so a second of defence answers a second of attack.
-			foe.take_damage(defence * amount / maxf(1.0, float(foe.data["attack"])), self)
-		if not is_carnivore() and state != State.FLEE and defence < 20.0:
+		if defense > 0.0:
+			# Hits back: scaled so a second of defense answers a second of attack.
+			foe.take_damage(defense * amount / maxf(1.0, float(foe.data["attack"])), self)
+		if not is_carnivore() and state != State.FLEE and defense < 20.0:
 			_flee_from(foe.position)
 
 
@@ -1747,9 +1804,9 @@ func _route_to(c: Vector2i) -> bool:
 	return true
 
 
-## How much room this animal takes up on the ground: about half its length (metres).
+## How much room this animal takes up on the ground: about half its length (meters).
 ## How far the head tips up and down to look at something, and how far off
-## a guest, a vehicle and a helicopter in the air catch its eye (metres).
+## a guest, a vehicle and a helicopter in the air catch its eye (meters).
 const GAZE_UP := 0.55
 const GAZE_DOWN := 0.4
 const GAZE_GUEST := 28.0
@@ -1812,14 +1869,12 @@ func _interest() -> Node3D:
 	return best
 
 
-## How fast it gathers speed, metres a second each second: a raptor is at a
-## walk in half a second, a Brachiosaurus takes about two. Running for its
-## life or its meal every animal bursts off as it always did (hunts, above
-## all the reserve's, are balanced on that: with weight in the chase a
-## Tyrannosaurus never caught anything in --reservetest).
+## How fast it gathers speed, meters a second each second: a raptor is at a
+## walk in half a second, a Brachiosaurus takes about two. The same holds
+## when it runs for its life or its meal (Matt, 2026-12-11: hunters were
+## overpowered. Until then every runner had `QUICK_MOST`, so a big hunter was
+## at full speed at once and prey had no start on it).
 func quickness() -> float:
-	if state == State.HUNT or state == State.FLEE or state == State.FIGHT:
-		return QUICK_MOST
 	return clampf(6.5 / (0.5 + girth()), QUICK_LEAST, QUICK_MOST)
 
 
@@ -1835,7 +1890,7 @@ func _look_out() -> void:
 	var mine := girth()
 	var f := Engine.get_process_frames()
 	if f - _near_frame >= 6 or f < _near_frame:
-		# Where everyone stands, in squares of NEAR_CELL metres, made again
+		# Where everyone stands, in squares of NEAR_CELL meters, made again
 		# every few frames: looking at every animal from every animal was
 		# the second dearest thing they did.
 		_near_frame = f
@@ -1977,9 +2032,9 @@ func _move_step(dt: float) -> void:
 const QUICK_LEAST := 1.0
 const QUICK_MOST := 5.0
 const BRAKE := 1.6
-## The longest stretch of a move checked as one step (metres): under half a cell.
+## The longest stretch of a move checked as one step (meters): under half a cell.
 const STRIDE := 0.9
-## The furthest it goes between looks at where it is heading (metres).
+## The furthest it goes between looks at where it is heading (meters).
 const STEER := 0.45
 
 
@@ -2007,7 +2062,7 @@ func clear_ground_to(p: Vector3) -> bool:
 	return true
 
 
-func turn_towards(p: Vector3, dt: float) -> void:
+func turn_toward(p: Vector3, dt: float) -> void:
 	_look = p
 	var diff := wrapf(atan2(p.x - position.x, p.z - position.z) - _heading, -PI, PI)
 	_heading += clampf(diff, -1.6 * dt, 1.6 * dt)

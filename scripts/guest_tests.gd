@@ -5,6 +5,9 @@ extends Node
 ##     spread over the park: the share within 40 m of the entrance, their mean
 ##     straight-line distance from it, the share on buses, and what the guests
 ##     near the gate are doing. Combine with --demo, --scratch or --load=SLOT.
+##   --preytest (with --demo): a loose raptor hunts the owner on foot, bites,
+##     knocks him down; he wakes at the clinic and the park pays; nothing hunts
+##     him across a fence or at the wheel.
 
 const NEAR := 40.0
 
@@ -46,6 +49,8 @@ func _process(delta: float) -> void:
 		_fly_look()
 	if _args.has("drivetest"):
 		_drive_test()
+	if _args.has("preytest"):
+		_prey_test()
 	if _args.has("jobtest") and _frame == 150:
 		_job_test()
 	if _args.has("drive") and _frame == 40:
@@ -112,7 +117,7 @@ static func dispersal() -> Dictionary:
 	return {"n": n, "near": float(near) / maxf(1.0, n), "mean": total / maxf(1.0, n), "far": float(far) / maxf(1.0, n), "bus": bus, "doing": doing}
 
 
-## Share of the guest path network within NEAR metres of the entrance: what an
+## Share of the guest path network within NEAR meters of the entrance: what an
 ## even spread over the paths would put there.
 static func path_share_near() -> float:
 	var map := Game.map
@@ -770,6 +775,80 @@ func _drive_test() -> void:
 			get_tree().quit()
 
 
+# --- The owner as prey (--preytest, with --demo) -------------------------------
+
+var _prey := {}
+
+func _prey_test() -> void:
+	var s := _prey
+	var pl := Game.player
+	var rig: CameraRig = main.rig
+	var map := Game.map
+	if _frame == 20:
+		Game.research.unlock_all()
+		s["clinic"] = main._place_with_road("first_aid", Vector2i(Game.map_cells / 2 - 3, 18), true)
+		return
+	if _frame == 60:
+		rig.cycle_mode()
+		var at := _path_cell_between(map.entrance_cell, 30.0, 45.0)
+		pl.position = map.cell_center(at)
+		# Across a fence: an animal in its exhibit never comes for him.
+		var penned: Dinosaur = null
+		for d in Game.dinosaurs:
+			if d.is_carnivore() and not d.loose and not d.dead:
+				penned = d
+		if penned != null:
+			var keep := pl.position
+			pl.position = penned.position + Vector3(4, 0, 0)
+			var r_pl := map.region_of(map.world_to_cell(pl.position))
+			penned.hunger = 0.9
+			s["fence"] = r_pl == map.region_of(penned.cell()) or not penned._hunt_owner()
+			pl.position = keep
+		else:
+			s["fence"] = true
+		var dc := _path_cell_between(at, 5.0, 7.0)
+		var d := BuildTool.spawn_dino("deinonychus", dc)
+		d.hunger = 0.6
+		s["d"] = d
+		s["money"] = Game.money
+		s["t0"] = _frame
+		return
+	if not s.has("d"):
+		return
+	var d: Dinosaur = s["d"]
+	var since := _frame - int(s["t0"])
+	if not s.has("hunted") and d.state == Dinosaur.State.HUNT and d._target == pl:
+		s["hunted"] = since
+		s["warned"] = pl.reply.contains("coming for you")
+	if pl.health < 1.0 and not s.has("bitten"):
+		s["bitten"] = since
+		# At the wheel he is out of reach.
+		pl.busy = "drive"
+		s["wheel"] = not d._valid_prey(pl)
+		pl.busy = ""
+	if pl.maulings == 0 and since < 3000:
+		return
+	# A few frames for the hunter to notice he is gone.
+	if not s.has("down"):
+		s["down"] = since
+	if since - int(s["down"]) < 30:
+		return
+	var clinic: Building = s["clinic"]
+	var mauled := pl.maulings == 1
+	var at_clinic := pl.position.distance_to(clinic.center()) < 20.0
+	var paid := int(Game.finance_today.get("Medical", 0)) == -Player.MAUL_BILL
+	var let_go: bool = d.state != Dinosaur.State.HUNT or d._target != pl
+	# Spared a while: the same raptor does not take him again at once.
+	d.position = pl.position + Vector3(3, 0, 0)
+	var spared := not d._hunt_owner()
+	var ok: bool = s.has("hunted") and s.get("warned", false) and s.has("bitten") and s.get("wheel", false) and s["fence"] \
+		and mauled and at_clinic and paid and let_go and spared and pl.health > 0.4
+	print("PREYTEST %s (hunted after %s frames, warned %s, bitten after %s, safe at the wheel %s, safe across a fence %s, knocked down %s, at the clinic %s, bill paid %s, let go %s, spared %s, health %.2f)" % [
+		"PASS" if ok else "FAIL", s.get("hunted", "-"), s.get("warned", false), s.get("bitten", "-"), s.get("wheel", false), s["fence"],
+		mauled, at_clinic, paid, let_go, spared, pl.health])
+	get_tree().quit()
+
+
 # --- Doing the job yourself (--jobtest, with --demo) ----------------------------------
 # The owner takes each vehicle over and does its work with F: the truck mends a
 # fence, the jeep treats, darts, loads and lets out a dinosaur, the buggy treats
@@ -785,7 +864,7 @@ func _job(v: Node3D, word: String) -> bool:
 	return true
 
 
-## Moves every other dinosaur within `reach` metres of `d` out to that distance.
+## Moves every other dinosaur within `reach` meters of `d` out to that distance.
 func _clear_round(d: Dinosaur, reach: float) -> void:
 	for o in Game.dinosaurs:
 		if o == d or o.dead:

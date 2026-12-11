@@ -9,7 +9,7 @@ extends RefCounted
 ## Guests do the same sums inline (`Visitor._present`) with `swing` and
 ## `cadence`; staff on foot and the player keep one of these each.
 
-## Hip to sole of the crowd meshes, metres (person.gdshader swings the leg
+## Hip to sole of the crowd meshes, meters (person.gdshader swings the leg
 ## from there).
 const LEG := 0.9
 const WALK_SWING := 0.42
@@ -25,7 +25,7 @@ var pace := 0.0
 var _at := Vector3.INF
 
 
-## How far the legs swing each way (radians) at `pace` metres a second:
+## How far the legs swing each way (radians) at `pace` meters a second:
 ## short steps at a shuffle, a full stride at walking pace, longer running.
 static func swing(pace: float) -> float:
 	if pace <= WALK_PACE:
@@ -33,7 +33,7 @@ static func swing(pace: float) -> float:
 	return lerpf(WALK_SWING, RUN_SWING, clampf((pace - WALK_PACE) / (RUN_PACE - WALK_PACE), 0.0, 1.0))
 
 
-## Radians of stride per metre covered: one cycle is two steps, each as long
+## Radians of stride per meter covered: one cycle is two steps, each as long
 ## as the legs spread at that swing.
 static func cadence(stride_now: float, body_scale := 1.0) -> float:
 	return PI / (2.0 * LEG * sin(stride_now) * body_scale)

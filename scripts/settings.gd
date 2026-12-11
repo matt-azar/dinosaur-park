@@ -33,14 +33,14 @@ var clutter := 1          # ground detail (grass, flowers, stones): 0 off .. 3 d
 var water := 1            # 0 simple, 1 detailed (shore foam, fine ripples)
 var effects := 1          # dust, splashes, fountain spray, birds
 var glow := 0             # soft glow around bright highlights
-var detail := 1           # surface detail: 0 plain colours, 1 detail textures and bump maps
+var detail := 1           # surface detail: 0 plain colors, 1 detail textures and bump maps
 var ui_scale := 1.0
 var show_stats := false
 var show_minimap := true
 var map_size := 2         # index into Game.MAP_SIZES for the next new park
 var autosave := true      # the park is saved by itself at the end of each day (SaveSystem.autosave)
-var dist_unit := 0        # distances are shown in 0 metres, 1 yards, 2 feet (Units)
-var height_unit := 0      # heights are shown in 0 metres, 1 feet (Units)
+var dist_unit := 0        # distances are shown in 0 meters, 1 yards, 2 feet (Units)
+var height_unit := 0      # heights are shown in 0 meters, 1 feet (Units)
 var walk_view := "third" # the view walk mode starts in: "third" or "first" (V switches, CameraRig.toggle_view)
 # Sound (0..1 each; Audio applies them to its buses)
 var vol_master := 0.8
@@ -104,12 +104,12 @@ func _save() -> void:
 	changed.emit()
 
 
-## How far the world is drawn, in metres.
+## How far the world is drawn, in meters.
 func view_distance() -> float:
 	return [240.0, 380.0, 560.0, 850.0][clampi(view, 0, 3)]
 
 
-## How far ground clutter reaches, in metres (0 = none).
+## How far ground clutter reaches, in meters (0 = none).
 func clutter_distance() -> float:
 	return [0.0, 45.0, 70.0, 100.0][clampi(clutter, 0, 3)]
 

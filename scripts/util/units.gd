@@ -1,13 +1,13 @@
 class_name Units
-## The units the game shows lengths in (Matt, 2026-12-10): distances in metres,
-## yards or feet (`Settings.dist_unit`), heights in metres or feet
+## The units the game shows lengths in (Matt, 2026-12-10): distances in meters,
+## yards or feet (`Settings.dist_unit`), heights in meters or feet
 ## (`Settings.height_unit`), each set on its own in the menu's Interface tab.
-## The game itself counts in metres: every length the player reads goes
+## The game itself counts in meters: every length the player reads goes
 ## through here on its way to the screen.
 
 const DIST_NAMES := ["Meters", "Yards", "Feet"]
 const HEIGHT_NAMES := ["Meters", "Feet"]
-const PER_METRE := [1.0, 1.0936133, 3.2808399]
+const PER_METER := [1.0, 1.0936133, 3.2808399]
 const SHORT := ["m", "yd", "ft"]
 
 
@@ -17,9 +17,9 @@ static func _unit(height: bool) -> int:
 
 ## "86.4 m", "94.5 yd", "284 ft". `fine` gives a decimal under a hundred,
 ## `step` rounds to that many of the unit ("240 m to the north").
-static func dist(metres: float, fine := false, step := 1, height := false) -> String:
+static func dist(meters: float, fine := false, step := 1, height := false) -> String:
 	var u := _unit(height)
-	var v: float = metres * PER_METRE[u]
+	var v: float = meters * PER_METER[u]
 	if fine and absf(v) < 100.0:
 		return "%.1f %s" % [v, SHORT[u]]
 	var n := roundi(absf(v) / step) * step
@@ -28,5 +28,5 @@ static func dist(metres: float, fine := false, step := 1, height := false) -> St
 
 
 ## A height or depth, in the unit chosen for elevation.
-static func height(metres: float, fine := false) -> String:
-	return dist(metres, fine, 1, true)
+static func height(meters: float, fine := false) -> String:
+	return dist(meters, fine, 1, true)

@@ -85,7 +85,7 @@ func _pointer_at() -> Vector2:
 	return _screen(tool.pointer_point())
 
 
-## A height above the sea, centred on `at`, with the small peak that marks a
+## A height above the sea, centered on `at`, with the small peak that marks a
 ## spot height on a map in front of it.
 func _height(at: Vector2, v: float, size: int, col: Color) -> void:
 	var s := Units.height(v, true)
@@ -109,20 +109,20 @@ func _draw() -> void:
 
 func _draw_ground(m: Dictionary) -> void:
 	var h := tool.pointer_height()
-	var centre := tool.pointer_point()
+	var center := tool.pointer_point()
 	if not m.is_empty():
-		centre = m["a"]
+		center = m["a"]
 	elif is_nan(h):
 		return
 	# A compass ring lying on the ground round the first point (or the pointer).
 	var eye := camera.global_position
-	var rad := clampf(eye.distance_to(centre) * 0.085, 1.5, 60.0)
-	var y := centre.y + 0.3
+	var rad := clampf(eye.distance_to(center) * 0.085, 1.5, 60.0)
+	var y := center.y + 0.3
 	var ring := PackedVector2Array()
 	var ok := true
 	for i in 73:
 		var ang := TAU * i / 72.0
-		var p := centre + Vector3(-sin(ang), 0.0, cos(ang)) * rad
+		var p := center + Vector3(-sin(ang), 0.0, cos(ang)) * rad
 		p.y = y
 		ok = ok and _shows(p)
 		ring.append(_screen(p))
@@ -132,14 +132,14 @@ func _draw_ground(m: Dictionary) -> void:
 		for i in 16:
 			var ang2 := TAU * i / 16.0
 			var dir := Vector3(-sin(ang2), 0.0, cos(ang2))
-			var inner := centre + dir * rad * (0.86 if i % 2 == 0 else 0.93)
-			var outer := centre + dir * rad
+			var inner := center + dir * rad * (0.86 if i % 2 == 0 else 0.93)
+			var outer := center + dir * rad
 			inner.y = y
 			outer.y = y
 			var col := RED if i == 0 else Color(INK, 0.9)
 			draw_line(_screen(inner), _screen(outer), col, 3.0 if i == 0 else 1.6, true)
 			if i % 4 == 0:
-				var at := centre + dir * rad * 1.17
+				var at := center + dir * rad * 1.17
 				at.y = y
 				_text(_screen(at) + Vector2(0, 6), POINTS[i / 2], 17 if i == 0 else 14, RED if i == 0 else INK, 1)
 	if m.is_empty():

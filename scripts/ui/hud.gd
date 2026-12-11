@@ -44,6 +44,7 @@ var _talk_body: VBoxContainer
 var _talk_rev := -1
 var _walk_prompt: Label
 var _walk_needs: Label
+var _hurt: ColorRect        # walk mode: a red flash when a dinosaur bites the owner
 var _crosshair: Label
 var _reticle: Control        # the gun's sight, in place of the cross while it is live
 var _help_panel: PanelContainer
@@ -175,6 +176,12 @@ func _ready() -> void:
 ## Walk mode's overlay: a crosshair, and at the bottom what was last said,
 ## what E would do, and the player's needs.
 func _build_walk(root: Control) -> void:
+	_hurt = ColorRect.new()
+	_hurt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hurt.color = Color(0.75, 0.05, 0.02, 0.0)
+	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hurt.visible = false
+	root.add_child(_hurt)
 	_crosshair = Label.new()
 	_crosshair.text = "+"
 	_crosshair.add_theme_font_size_override("font_size", 22)
@@ -235,9 +242,10 @@ func set_walking(on: bool) -> void:
 	_crosshair.visible = on and rig.mode == "first"
 	if not on:
 		_reticle.visible = false
+		_hurt.visible = false
 	_walk_box.visible = on
 	if started:
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Hold Alt to free the mouse and click what is on the screen.")
+		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
 
 
 ## The gun's sight: a ring, four ticks and a dot, dark under red.
@@ -257,6 +265,10 @@ func _update_walk() -> void:
 	if not _walk_box.visible or Game.player == null:
 		return
 	var pl := Game.player
+	# Bitten: a red flash, and a faint red edge while badly hurt.
+	var red := maxf(pl.hurt_flash * 0.45, (0.5 - pl.health) * 0.3)
+	_hurt.visible = red > 0.01
+	_hurt.color.a = red
 	_crosshair.visible = rig.mode == "first" and pl.busy != "sleep" and not rig.cursor_free()
 	# While the helicopter's gun is live a reticle takes the cross's place (Matt, 2026-12-09).
 	var armed := pl.busy == "fly" and is_instance_valid(pl.heli) and pl.heli.gun_on
@@ -276,7 +288,7 @@ func _update_walk() -> void:
 		_walk_prompt.text = "1 to %d: ask     E: goodbye     Hold Alt to click" % (pl.talk_choices().size() + 1)
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
 	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
-	_walk_needs.text = "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
+	_walk_needs.text = ("Health %d%%   |   " % roundi(pl.health * 100) if pl.health < 0.995 else "") + "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
 		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
 		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
@@ -691,7 +703,7 @@ func _fit_flyout() -> void:
 	_items.custom_minimum_size.x = clampf(row, widest, maxf(room, widest))
 
 
-## Greys out the open flyout's items that park development hasn't unlocked yet.
+## Grays out the open flyout's items that park development hasn't unlocked yet.
 func _refresh_locks() -> void:
 	for item: Array in _item_buttons:
 		var b: Button = item[0]
@@ -1081,7 +1093,9 @@ func _fill_park(body: VBoxContainer) -> void:
 	_button(row, "+", func() -> void:
 		Game.entrance_fee = mini(FEE_MAX, Game.entrance_fee + FEE_STEP)
 		_fill_window(), "Raise the ticket price. Guests judge it against how much they enjoyed the park.")
-	_text(body, "Guests think about $%d is fair. Higher prices bring fewer guests and worse value ratings." % int(Game.FEE_ANCHOR), DIM)
+	_concession_row(body, "Child", "Children pay")
+	_concession_row(body, "Senior", "Seniors pay")
+	_text(body, "Guests think about $%d is fair. Higher prices bring fewer guests and worse value ratings. Guests deciding whether to come count the cheaper tickets, so a discount brings more families and seniors." % int(Game.FEE_ANCHOR), DIM)
 	_text(body, "")
 	_text(body, "Guests and rating, day by day", ACCENT)
 	var graph := Graph.new()
@@ -1121,8 +1135,36 @@ func _fill_park(body: VBoxContainer) -> void:
 		_text(body, line, DIM if line.begins_with("  ") else Color.WHITE)
 
 
+## A discounted ticket in words: "Free", "Quarter", "Half", "Three quarters", "Full".
+func _share_word(t: float) -> String:
+	if t <= 0.0:
+		return "Free"
+	if t >= 1.0:
+		return "Full price"
+	return {0.25: "Quarter", 0.5: "Half", 0.75: "Three quarters"}.get(snappedf(t, 0.25), "%d%%" % roundi(t * 100.0))
+
+
+## One row of Park & Tickets: what children or seniors pay, in quarters of the ticket.
+func _concession_row(body: VBoxContainer, age: String, title: String) -> void:
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	_label(row, title).custom_minimum_size = Vector2(120, 0)
+	var at := Game.CONCESSION_SHARES.find(snappedf(Game.concession(age), 0.25))
+	var who := age.to_lower() + "s" if age != "Child" else "children"
+	_button(row, "-", func() -> void:
+		Game.set_concession(age, Game.CONCESSION_SHARES[maxi(0, at - 1)])
+		_fill_window(), "A bigger discount for %s." % who)
+	var l := _label(row, "%s ($%d)" % [_share_word(Game.concession(age)), Game.ticket_for(age)])
+	l.custom_minimum_size = Vector2(150, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(row, "+", func() -> void:
+		Game.set_concession(age, Game.CONCESSION_SHARES[mini(Game.CONCESSION_SHARES.size() - 1, at + 1)])
+		_fill_window(), "A smaller discount for %s." % who)
+
+
 ## Staff window: how many of each kind to employ (up to what their buildings
 ## hold), their wages and what fewer of them means.
+
 func _fill_staff(body: VBoxContainer) -> void:
 	var st := Game.staff
 	_text(body, "Each staff building holds a crew. Employ fewer to save wages, and the service slows or stops. Wages are paid at the end of each day.", DIM)
@@ -1245,7 +1287,7 @@ func _fill_story(body: VBoxContainer, story: Array) -> void:
 				_fill_window()).tooltip_text = "Fence the island in two at the edge of the park and leave a Livestock Feeder on the wild side. Then build nothing beyond the line." + (" The helicopter searches for the boy." if lost else "")
 		var sure := _hunt_armed > Time.get_ticks_msec()
 		var hunt := "Go on with The Chase" if lost or plot.flags.has("rachel") else "Hunt Moby"
-		var tip := "The Chase lasts three days. He comes each morning, and only the helicopter's gun hurts him. This cannot be taken back."
+		var tip := "He comes each morning until it is settled, and only the helicopter's gun hurts him. This cannot be taken back."
 		if lost or plot.flags.has("rachel"):
 			tip = "The helicopter hunts, and the search for Rachel's son is called off. This cannot be taken back."
 		_button(row, "Click again to be sure" if sure else hunt, func() -> void:
@@ -1512,7 +1554,7 @@ func _fill_visitor(body: VBoxContainer, v: Visitor) -> void:
 			spent_bits.append("%s $%d" % [k.to_lower(), v.spent[k]])
 	_text(body, "Spent $%d: %s" % [v.total_spent(), ", ".join(spent_bits)])
 	_text(body, "Cash left $%d of $%d brought" % [v.cash, v.budget], DIM)
-	var fav := v.favourite_species()
+	var fav := v.favorite_species()
 	if fav != "":
 		_text(body, "Favorite dinosaur: %s" % Game.SPECIES[fav]["name"])
 	var seen: Array[String] = []
@@ -2384,7 +2426,7 @@ func _fill_paleontologist(body: VBoxContainer) -> void:
 	_fill_advice(body, p)
 
 
-## The paleontology programme: the study under way, then every study left.
+## The paleontology program: the study under way, then every study left.
 func _fill_studies(body: VBoxContainer) -> void:
 	var r := Game.research
 	var labs := Game.count_buildings("lab")
@@ -2528,7 +2570,7 @@ func guests_tooltip() -> String:
 		lines.append("The park is closed: nobody is arriving.")
 		return "\n".join(lines)
 	var per_day := float(r["rate"]) * Game.DAY_LENGTH
-	lines.append("Arriving: about %d per day (each pays the $%d ticket)" % [roundi(per_day), Game.entrance_fee])
+	lines.append("Arriving: about %d per day ($%d a ticket, children $%d, seniors $%d)" % [roundi(per_day), Game.entrance_fee, Game.ticket_for("Child"), Game.ticket_for("Senior")])
 	lines.append("")
 	lines.append("Attraction %.1f = dinosaur wow %.1f x variety %.2f (%d species)" % [r["attraction"], r["base"], r["variety"], r["species"]])
 	var dinos: Array = r["dinos"]
@@ -2904,7 +2946,7 @@ func _open_advice() -> void:
 
 
 ## Keeps the advisers' messages in the bottom left corner of the screen, under
-## the dock. When the build bar or its flyout reaches towards that corner the
+## the dock. When the build bar or its flyout reaches toward that corner the
 ## cards narrow to stay beside it; only with no room at all (`ADVICE_NARROW`)
 ## do they stand on top of it instead.
 func _place_advice() -> void:

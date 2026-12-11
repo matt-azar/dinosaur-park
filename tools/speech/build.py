@@ -2,7 +2,7 @@
 
 The lines and voices are in lines.json. Each line is spoken once on this
 machine by Kokoro (a small offline text-to-speech model, see README.md for
-versions and licences), trimmed, levelled and written like the sounds of
+versions and licenses), trimmed, leveled and written like the sounds of
 tools/sound/. The game only plays the files: nothing is generated while it
 runs and it never needs a network. The clips are generated: never edit them
 by hand, change lines.json and rebuild.
@@ -38,7 +38,7 @@ import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 from scipy import signal  # noqa: E402
 
-import lib  # noqa: E402  (tools/sound/lib.py: sample rate, levelling, limiter)
+import lib  # noqa: E402  (tools/sound/lib.py: sample rate, leveling, limiter)
 
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(ROOT, "assets", "speech")
@@ -170,7 +170,7 @@ def level_db(x, win):
 
 def process(x, sr):
     """Model output -> the game's format: 22 kHz, silence trimmed off both
-    ends, levelled, limited."""
+    ends, leveled, limited."""
     x = np.asarray(x, dtype=float)
     if sr != lib.SR:
         g = np.gcd(int(sr), lib.SR)

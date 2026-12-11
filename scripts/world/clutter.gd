@@ -4,7 +4,7 @@ extends Node3D
 ## scattered over open ground. Each 16x16-cell chunk is one merged mesh (one draw call), built only
 ## when the camera comes near and rebuilt when what's on its cells changes.
 ## The grass shader sways tufts in the wind and sinks them into the ground
-## towards the edge of the clutter distance, so nothing pops in.
+## toward the edge of the clutter distance, so nothing pops in.
 
 const CHUNK := 16
 

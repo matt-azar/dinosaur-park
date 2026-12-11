@@ -9,6 +9,7 @@ var failures: Array[String] = []
 var _t := 0.0
 var _stage := 0
 var _herd: Array[Dinosaur] = []
+var _old: Dinosaur = null  # the herd member that dies of old age (the first still alive at that step)
 var _spot := Vector2i.ZERO
 var _hen: Dinosaur
 var _rex: Dinosaur
@@ -180,7 +181,7 @@ func _process(delta: float) -> void:
 		5:
 			if is_instance_valid(_rex) and _rex.state == Dinosaur.State.HUNT:
 				_hunted = true
-			if w.count("edmontosaurus") < _before or _t > 150.0:
+			if w.count("edmontosaurus") < _before or _t > 600.0:
 				_check(_hunted, "a hungry carnivore hunts")
 				_check(w.count("edmontosaurus") < _before, "and kills")
 				_check(int(w.died_today.get("killed", 0)) >= 1, "the kill is counted")
@@ -221,11 +222,38 @@ func _process(delta: float) -> void:
 				_check(false, "rival males fight")
 				_stage = 8
 		8:
-			var old := _herd[1]
+			# The hunt may have taken one of the herd (it runs longer since runners gather speed by size).
+			if _old == null:
+				for d in _herd:
+					if not d.dead and d != _herd[0]:
+						_old = d
+						break
+			var old := _old
 			if not old.dead:
 				old.age = old.lifespan() + 0.01
 				return
 			_check(old.cause_of_death == "old age" and int(w.died_today.get("old age", 0)) >= 1, "old age ends a life")
+			# Vultures come to a dinosaur's carcass in a reserve (Matt, 2026-12-11) once nothing alive is near.
+			var stock := Game.livestock
+			var keep := {}
+			for o: Dinosaur in Game.dinosaurs:
+				if not o.dead and o.position.distance_to(old.position) < 30.0:
+					keep[o] = o.position
+					o.position += Vector3(60, 0, 0)
+			stock._rebuild_grid()
+			stock._watch_carcasses()
+			var alone := old.lonely
+			old._process(0.0)
+			old.vulture_t = old.vulture_wait()
+			var near := _herd[0] if not _herd[0].dead else _rex
+			var was_at := near.position
+			near.position = old.position + Vector3(Livestock.VULTURE_CLEAR - 1.0, 0, 0)
+			stock._watch_carcasses()
+			_check(alone and not old.lonely and old.vulture_wait() >= 30.0 and old.vulture_wait() <= 60.0,
+				"vultures come to a dinosaur's carcass left alone, and not with a live animal within %d m (wait %d s)" % [int(Livestock.VULTURE_CLEAR), int(old.vulture_wait())])
+			near.position = was_at
+			for o: Dinosaur in keep:
+				o.position = keep[o]
 			var rows := w.history.size()
 			w._close_day(Game.day + 1)
 			_check(w.history.size() == rows + 1 and int(w.history[-1]["herbivores"]) == w.census()["herbivores"], "the day's count is kept")

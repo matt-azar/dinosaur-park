@@ -365,7 +365,7 @@ func cells() -> Array[Vector2i]:
 const GRAND := 9          # cells a side
 const GRAND_RING := 2     # the loop runs this many cells in from the edge
 const GRAND_FOUNTAIN := 0.85   # the fountain model's scale, to leave the corners of its paving for benches
-const GRAND_BENCH := 2.3       # metres from the middle to each bench, along both axes
+const GRAND_BENCH := 2.3       # meters from the middle to each bench, along both axes
 
 static func is_walk(t: String, x: int, z: int) -> bool:
 	if not Game.BUILDINGS[t].has("walks"):
@@ -421,7 +421,7 @@ func _sitter(k: int) -> Visitor:
 	return v
 
 
-## A free seat for `v`, the nearest within `reach` metres (-1: none).
+## A free seat for `v`, the nearest within `reach` meters (-1: none).
 func take_seat(v: Visitor, reach: float) -> int:
 	var plan := seat_plan(type)
 	var best := -1
@@ -500,7 +500,7 @@ func view_eye() -> Vector3:
 
 
 # --- Models --------------------------------------------------------------------
-# Imported landmarks and shops face +Z and are centred on the unrotated
+# Imported landmarks and shops face +Z and are centered on the unrotated
 # footprint. Other buildings combine shared world surfaces and a furniture atlas.
 # The building mesh is cached across instances, including rotated placements.
 
@@ -543,14 +543,14 @@ static func _box(mb: MeshBuilder, p: Vector3, size: Vector3, col: Color, skip :=
 
 
 ## Which way a wall at `p` faces (for the helpers below that guess it): out
-## along X for a side wall, along Z otherwise, away from the model's centre.
+## along X for a side wall, along Z otherwise, away from the model's center.
 static func _out(p: Vector3, side: bool) -> Vector3:
 	if side:
 		return Vector3(1.0 if p.x >= 0.0 else -1.0, 0, 0)
 	return Vector3(0, 0, 1.0 if p.z >= 0.0 else -1.0)
 
 
-## A window on a wall (`xf` from _wall, its origin the window's centre):
+## A window on a wall (`xf` from _wall, its origin the window's center):
 ## frame, glass, glazing bars and a sill, and shutters if `shutters` has alpha.
 static func _win(mb: MeshBuilder, xf: Transform3D, w: float, h: float, frame := TRIM, shutters := Color(0, 0, 0, 0)) -> void:
 	var keep := mb.mat
@@ -581,7 +581,7 @@ static func _glazing(mb: MeshBuilder, xf: Transform3D, w: float, h: float, sill 
 
 
 ## A door on a wall (`xf` from _wall, its origin the middle of the door's
-## foot): frame, a panelled or half-glazed leaf, and a handle.
+## foot): frame, a paneled or half-glazed leaf, and a handle.
 static func _door_at(mb: MeshBuilder, xf: Transform3D, w: float, h: float, col := WOOD_DARK, frame := TRIM, glazed := false) -> void:
 	var keep := mb.mat
 	mb.mat = Tex.S_PLAIN
@@ -600,8 +600,8 @@ static func _door_at(mb: MeshBuilder, xf: Transform3D, w: float, h: float, col :
 	mb.mat = keep
 
 
-## A window centred at `p` on a wall facing along Z, or along X with `side`
-## (out of the model, away from its centre).
+## A window centered at `p` on a wall facing along Z, or along X with `side`
+## (out of the model, away from its center).
 static func _window(mb: MeshBuilder, p: Vector3, w: float, h: float, side := false, frame := TRIM) -> void:
 	_win(mb, _wall(p, _out(p, side)), w, h, frame)
 
@@ -768,7 +768,7 @@ static func _lean_to_gables(mb: MeshBuilder, xh: float, z0: float, z1: float, y_
 
 # --- Buildings -----------------------------------------------------------------
 # One static function per type, called from _make_mesh: (mb, width, depth in
-# metres, the type's data colour).
+# meters, the type's data color).
 
 
 ## Dome Entrance (2 x 4 m): stairs down into the tunnel, between low walls
@@ -795,7 +795,7 @@ static func _m_welcome_center(mb: MeshBuilder, w: float, d: float) -> void:
 		_bench(mb, Vector3(side * 3.4, 0.1, front + court * 0.5), -side * PI * 0.5)
 
 
-## Helipad (8 x 8 m): the fal model (limestone kerb, steps, edge lights, a
+## Helipad (8 x 8 m): the fal model (limestone curb, steps, edge lights, a
 ## windsock and a roofed fuel store in the back corners) with the landing
 ## surface and its markings laid over the model's own top: a ring and an H
 ## painted on a flat top come out of the model's reduction smeared. The model
@@ -866,7 +866,7 @@ const ART := {"entrance": "welcome_center", "maintenance": "maintenance_shop",
 	"bus_depot": "bus_depot", "bus_stop": "bus_stop", "landscaping_shed": "landscaping_shed",
 	"guest_office": "guest_office", "dome_entrance": "dome_entrance", "security_post": "security_post"}
 
-## Builds the model centred on the origin, using the unrotated footprint.
+## Builds the model centered on the origin, using the unrotated footprint.
 ## Add a branch here for a new building type (and a _m_ function above).
 func _make_mesh() -> ArrayMesh:
 	if type == "entrance_small":

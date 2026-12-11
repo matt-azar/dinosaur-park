@@ -66,6 +66,22 @@ var kind := "alone"
 
 ## Picks a kind of party at random: {"kind": String, "ages": Array[String],
 ## "sexes": Array[String] ("m" or "f" per member)}.
+static var _shares := {}
+
+## The share of arriving guests of an age group (from KINDS: children about
+## 28%, seniors about 11%).
+static func age_share(age: String) -> float:
+	if _shares.is_empty():
+		var all := 0.0
+		for k: Array in KINDS:
+			for a: String in k[2]:
+				all += float(k[0])
+				_shares[a] = float(_shares.get(a, 0.0)) + float(k[0])
+		for a: String in _shares:
+			_shares[a] = float(_shares[a]) / maxf(1.0, all)
+	return float(_shares.get(age, 0.0))
+
+
 static func roll() -> Dictionary:
 	var total := 0
 	for k: Array in KINDS:

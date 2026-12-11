@@ -3,7 +3,7 @@ extends Node
 ## --demo --relocatetest (added by main.gd): moving buildings (BuildTool.move_building).
 ##   The price is a share of the building's own, with a least. The tool refuses
 ##   a place off the path, the same place and an entrance, and charges once.
-##   The building is the same one afterwards: its books, who works there, what
+##   The building is the same one afterward: its books, who works there, what
 ##   they have told the owner. A guest inside comes out served, one on his way
 ##   and one in a queue walk to the new place, a booked room is kept. A dome
 ##   takes its entrance's tunnel along and may not leave its reach. A garden

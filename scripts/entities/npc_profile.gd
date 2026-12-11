@@ -134,9 +134,9 @@ func _init(type: int, group: Background = null, plain := false) -> void:
 	height = 1.0 + randf_range(-spread, spread)
 	frame = randf_range(0.92, 1.08)
 	if age == "Senior" and randf() < 0.82:
-		hair = randi_range(Person.HAIR_GREY, Person.HAIRS.size() - 1)
+		hair = randi_range(Person.HAIR_GRAY, Person.HAIRS.size() - 1)
 	elif age in ["Adult", "Staff"] and randf() < 0.08:
-		hair = Person.HAIR_GREY
+		hair = Person.HAIR_GRAY
 	look = Vector4i(randi_range(0, Person.GUEST_SHIRTS - 1), randi_range(0, Person.PANTS.size() - 1),
 			weighted(tones, 100), hair)
 	var names := MEN if male else WOMEN

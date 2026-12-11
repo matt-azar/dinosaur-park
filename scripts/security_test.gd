@@ -242,6 +242,11 @@ func _process(_delta: float) -> void:
 				# Again with nobody employed.
 				st.set_employed("security", 0)
 				st._sync()
+				# A cart still driving back from the last scene is laid off only once
+				# free, and would take this one: send it home now.
+				for c in sec.carts:
+					c.queue_free()
+				sec.carts.clear()
 				var diner: Building = s["diner"]
 				var by := _guest(Game.map.access_cells(diner, "visitor")[0] if not Game.map.access_cells(diner, "visitor").is_empty() else diner.origin)
 				s["by"] = by
