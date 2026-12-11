@@ -5,7 +5,10 @@ extends Node
 ## after her piglets, a herd makes way for a big animal and keeps clear of an
 ## idle carnivore, pigs wallow at midday, billies butt heads, a herd leaves
 ## the ground where one of them was killed, one keeps watch, pigs scavenge a
-## dinosaur's carcass, and a billy's wins are saved. Prints `HERDTEST PASS`.
+## dinosaur's carcass, and a billy's wins are saved. Then the world about
+## them: plant-eaters as company and alarm, an armed one to graze beside when
+## a carnivore is about, storms, shade, thunder, the owner on foot and
+## vehicles. Prints `HERDTEST PASS`.
 ##
 ## Everything runs inside one frame: livestock is stepped by hand, so the test
 ## dinosaurs stand (or are moved) exactly as the test puts them.
@@ -37,6 +40,12 @@ func _process(_delta: float) -> void:
 	_butting()
 	_dread()
 	_lookout()
+	_company()
+	_guarded()
+	_weather()
+	_people()
+	_traffic()
+	_thunder()
 	_saving()
 	_scavenge()
 	_finish()
@@ -97,6 +106,9 @@ func _dino(species: String, c: Vector2i) -> Dinosaur:
 func _clear() -> void:
 	for a in _mine:
 		if is_instance_valid(a):
+			# Freed only at the end of the frame, and the test runs in one:
+			# dead, no herd counts it meanwhile.
+			a.dead = true
 			a.remove()
 	_mine.clear()
 	for d in _dinos:
@@ -105,6 +117,7 @@ func _clear() -> void:
 			d.queue_free()
 	_dinos.clear()
 	var stock := Game.livestock
+	stock._kills.clear()
 	stock._hunt_t = 0.0
 	stock._band_t = 0.0
 	stock._grid_t = 0.0
@@ -365,6 +378,205 @@ func _lookout() -> void:
 	var share := float(watched[0]) / float(maxi(1, watched[1]))
 	print("HERDTEST lookout: someone on watch %.0f%% of the time" % (share * 100.0))
 	_check(share > 0.15, "a herd keeps one on watch")
+	_clear()
+
+
+## A grown plant-eater near them is company (they see further), and when it
+## bolts they go too.
+func _company() -> void:
+	Game.day_time = 0.3
+	var goats: Array[Stock] = []
+	for i in 4:
+		goats.append(_animal("goat", _ground + Vector2i(i % 2 * 2, i / 2 * 2), i == 0))
+	_bands()
+	var trike := _dino("triceratops", _ground + Vector2i(8, 1))
+	_run(1.5)
+	var company := goats[0]._company
+	trike.state = Dinosaur.State.FLEE
+	trike._speed = float(trike.data["run_speed"])
+	trike._heading = 0.0
+	var fled := [0, false]
+	_run(2.0, func(_dt: float) -> void:
+		for g in goats:
+			if g.state == "flee":
+				fled[1] = fled[1] or g._hops == 1)
+	for g in goats:
+		if g.state == "flee" or g._scare_t > 0.0:
+			fled[0] += 1
+	print("HERDTEST company: sight x%.2f, %d of 4 ran with the bolting Triceratops (taken from it %s)" % [company, fled[0], fled[1]])
+	_check(company > 1.0, "a plant-eating dinosaur close by is company")
+	_check(fled[0] >= 3 and fled[1], "they run when it bolts")
+	_clear()
+
+
+## With a carnivore in the region the herd's oldest takes them beside an
+## armed dinosaur.
+func _guarded() -> void:
+	Game.day_time = 0.3
+	var goats: Array[Stock] = []
+	for i in 4:
+		goats.append(_animal("goat", _ground + Vector2i(-12 + i % 2 * 2, i / 2 * 2), i == 0))
+	goats[0].age = 8.0
+	_bands()
+	_run(1.0)
+	var trike := _dino("triceratops", _ground + Vector2i(14, 0))
+	_dino("allosaurus", _ground + Vector2i(24, -12))
+	var lead := goats[0]
+	lead._guard_t = 0.0
+	Game.livestock._hunt_t = 0.0
+	_run(1.5)
+	var gap := Stock._flat(lead._anchor, trike.position)
+	print("HERDTEST guarded: the herd's ground %.1f m from the Triceratops" % gap)
+	_check(gap < trike.girth() * 2.0 + 10.0, "with a carnivore about the herd grazes beside an armed dinosaur")
+	_clear()
+
+
+## A storm sends the herd into the trees, close together; goats rest in the
+## shade at midday.
+func _weather() -> void:
+	var map := Game.map
+	var wood := _ground + Vector2i(20, 8)
+	var planted: Array[Vector2i] = []
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var c := wood + Vector2i(dx, dz)
+			if map.tree[map.idx_v(c)] == 0 and map.add_tree(c):
+				planted.append(c)
+	Game.day_time = 0.3
+	var goats: Array[Stock] = []
+	for i in 5:
+		goats.append(_animal("goat", wood + Vector2i(-8 + i % 3 * 2, -2 + i / 3 * 2), i == 0))
+	goats[0].age = 8.0
+	_bands()
+	_run(1.0)
+	var ev: Events = Game.events
+	var keep := ev.storm
+	ev.storm = 1.0
+	var sheltered := [false]
+	_run(25.0, func(_dt: float) -> void:
+		for g in goats:
+			sheltered[0] = sheltered[0] or g.state == "shelter")
+	var in_trees := map.tree_fraction(map.world_to_cell(goats[0]._anchor), 2)
+	ev.storm = keep
+	print("HERDTEST storm: sheltering %s, trees round the herd's ground %.2f" % [sheltered[0], in_trees])
+	_check(sheltered[0], "goats shelter from a storm")
+	_check(in_trees > 0.0, "under the trees")
+	_clear()
+	Game.day_time = 0.45
+	goats.clear()
+	for i in 3:
+		goats.append(_animal("goat", wood + Vector2i(-4, i), i == 0))
+	_bands()
+	var shade := [false]
+	_run(60.0, func(_dt: float) -> void:
+		for g in goats:
+			shade[0] = shade[0] or (g.state == "shade" and g.lying() and map.tree_fraction(g.cell(), 1) > 0.0))
+	print("HERDTEST shade: %s" % shade[0])
+	_check(shade[0], "goats lie in the shade at midday")
+	Game.day_time = 0.3
+	_clear()
+	for c in planted:
+		map.remove_tree(c)
+
+
+## The owner on foot: a curious goat comes over when he stands still, and the
+## herd moves off when he walks at them.
+func _people() -> void:
+	Game.day_time = 0.3
+	var map := Game.map
+	var pl: Player = Game.player
+	var rig: CameraRig = get_parent().get("rig")
+	if pl == null or rig == null:
+		print("HERDTEST people: no owner to walk, not tried")
+		return
+	rig.cycle_mode()
+	var goats: Array[Stock] = []
+	for i in 6:
+		goats.append(_animal("goat", _ground + Vector2i(i % 3 * 2, i / 3 * 2), i == 0))
+	_bands()
+	for g in goats:
+		g._lead_t = 999.0
+	pl.position = map.cell_center(_ground + Vector2i(-3, 1))
+	pl.moving = false
+	var curious: Stock = null
+	for g in goats:
+		if g.number % 3 == 0:
+			curious = g
+	var came := [INF]
+	_run(15.0, func(_dt: float) -> void:
+		for g in goats:
+			if g.state == "curious":
+				came[0] = minf(came[0], Stock._flat(g.position, pl.position)))
+	print("HERDTEST people: a curious goat came within %.1f m" % came[0])
+	_check(curious != null and came[0] < 4.0, "a curious goat comes over to look at the owner")
+	# Now he walks into them.
+	var shy := [false]
+	pl.moving = true
+	var mid := Vector3.ZERO
+	for g in goats:
+		mid += g.position / 6.0
+	pl.position = mid
+	_run(6.0, func(_dt: float) -> void:
+		for g in goats:
+			shy[0] = shy[0] or g.state == "shy")
+	var near := INF
+	for g in goats:
+		near = minf(near, Stock._flat(g.position, pl.position))
+	print("HERDTEST people: shy %s, nearest %.1f m" % [shy[0], near])
+	_check(shy[0] and near > 5.0, "goats move off from the owner walking at them")
+	pl.moving = false
+	rig.cycle_mode()
+	rig.cycle_mode()
+	_clear()
+
+
+## A jeep driving through: they step off its line.
+func _traffic() -> void:
+	if Game.staff == null or Game.staff.vehicles.is_empty():
+		print("HERDTEST traffic: no vehicle, not tried")
+		return
+	Game.day_time = 0.3
+	var v: Vehicle = Game.staff.vehicles[0]
+	var keep := v.global_transform
+	var keep_speed := v._speed
+	var goats: Array[Stock] = []
+	for i in 4:
+		goats.append(_animal("goat", _ground + Vector2i(i % 2 * 2, i / 2 * 2), i == 0))
+	_bands()
+	var start := Game.map.cell_center(_ground + Vector2i(-14, 1))
+	v.global_position = start
+	v.rotation = Vector3(0, PI * 0.5, 0)   # facing +x, through the herd
+	var seen := [false, INF]
+	_run(6.0, func(dt: float) -> void:
+		v._speed = 6.0
+		v.global_position += Vector3(6.0 * dt, 0, 0)
+		for g in goats:
+			seen[0] = seen[0] or g.state == "traffic"
+			seen[1] = minf(seen[1], Stock._flat(g.position, v.global_position)))
+	v.global_transform = keep
+	v._speed = keep_speed
+	print("HERDTEST traffic: stepped aside %s, nearest %.1f m" % [seen[0], seen[1]])
+	_check(seen[0] and seen[1] > 1.5, "goats step off a vehicle's way")
+	_clear()
+
+
+## Lightning: some start and run, and their herds with them.
+func _thunder() -> void:
+	Game.day_time = 0.3
+	var goats: Array[Stock] = []
+	for i in 12:
+		goats.append(_animal("goat", _ground + Vector2i(i % 4 * 2, i / 4 * 2), i == 0))
+	_bands()
+	_run(1.0)
+	Game.events.flash = 1.0
+	_run(1.5)
+	Game.events.flash = 0.0
+	var ran := 0
+	for g in goats:
+		if g.state == "flee" or g._scare_t > 0.0:
+			ran += 1
+	print("HERDTEST thunder: %d of 12 ran" % ran)
+	_check(ran >= 4, "thunder starts a herd")
 	_clear()
 
 

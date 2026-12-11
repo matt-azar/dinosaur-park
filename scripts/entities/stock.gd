@@ -81,6 +81,14 @@ const BUTT_REACH := 12.0      # meters between two males that take each other on
 const BUTT_CYCLE := 3.0       # game-seconds: back off, turn, and run at each other
 const WALLOW_REACH := 70.0    # meters a herd of pigs goes for a wallow
 const CARRION_CLEAR := 10.0   # meters: a pig goes to a dinosaur's carcass only with no dinosaur this near it
+const COMPANY_REACH := 20.0   # meters: a grown plant-eating dinosaur this near is company (it sees further)
+const COMPANY_SIGHT := 1.25   # how much further a herd with such company sees a hunter
+const BOLT_WITH := 14.0       # meters within which a plant-eating dinosaur running sets it running too
+const GUARD_SEEK := 90.0      # meters the herd's oldest looks for an armed dinosaur to graze beside
+const SHADE_REACH := 6        # cells a goat looks for shade in at midday
+const PEOPLE_SHY := 7.0       # meters a goat keeps from you on foot (a pig 2 more, both 3 more while you walk)
+const CURIOUS_LOOK := 14.0    # meters from which a curious goat comes over to you when you stand still
+const TRAFFIC := 14.0         # meters from a moving vehicle that has them step off its way
 
 var kind := "goat"
 var data: Dictionary = KINDS["goat"]
@@ -157,6 +165,11 @@ var _wallow_cool := 0.0
 var _pool_t := 0.0            # the herd's oldest: game-seconds until it leads them to a wallow again
 var _dread_t := 0.0
 var _bedded := false          # the herd's oldest has chosen tonight's ground
+var _company := 1.0           # COMPANY_SIGHT with a plant-eating dinosaur near, else 1
+var _bolter := Vector3.INF    # where a plant-eating dinosaur bolting close by is running from
+var _sheltered := false       # the herd's oldest has taken them into cover from this storm
+var _guard_t := 0.0           # the herd's oldest: game-seconds until it looks for armed company again
+var _curious_cool := 0.0      # game-seconds before it comes over to you again
 
 
 func setup(k: String, c: Vector2i, from: Building, rng: RandomNumberGenerator) -> void:
@@ -220,6 +233,11 @@ func state_name() -> String:
 		"defend": return "Standing up to %s" % (_foe.display_name if is_instance_valid(_foe) else "a hunter")
 		"wary": return "Keeping clear of %s" % (_foe.display_name if is_instance_valid(_foe) else "a carnivore")
 		"aside": return "Making way for %s" % (_foe.display_name if is_instance_valid(_foe) else "a dinosaur")
+		"shelter": return "Sheltering from the storm"
+		"shade": return "Resting in the shade"
+		"shy": return "Keeping away from you"
+		"curious": return "Curious about you"
+		"traffic": return "Getting out of the way of a vehicle"
 	if state == "rest" and kind == "goat" and not Game.livestock.night():
 		return "Lying down, chewing the cud"
 	if hunger >= 1.0:
@@ -283,7 +301,7 @@ func scare(from: Vector3, time := 6.0) -> void:
 
 ## Lying down: resting or wallowing, and still.
 func lying() -> bool:
-	return not dead and (state == "rest" or state == "wallow") and speed < 0.05
+	return not dead and state in ["rest", "wallow", "shade"] and speed < 0.05
 
 
 func remove() -> void:
@@ -369,6 +387,10 @@ func _decide(dt: float) -> void:
 		_perish("died of thirst" if thirst >= 1.0 else "starved")
 		return
 	var spread: float = data["spread"]
+	# In a storm they huddle.
+	var stormy := Game.events != null and Game.events.is_stormy()
+	if stormy:
+		spread *= 0.6
 	# Those of its kind about it, and of them its own herd.
 	# (Its herd is a short list kept by `Livestock`: no search of the ground.)
 	var kin: Array[Stock] = []
@@ -413,10 +435,12 @@ func _decide(dt: float) -> void:
 	_scare_t -= dt
 	_butt_cool -= dt
 	_wallow_cool -= dt
+	_curious_cool -= dt
 	mud = maxf(0.0, mud - days * 2.0)
+	_look_round(stock)
 	# One with its head up sees further than one with its nose in the grass,
 	# and the one keeping watch further still.
-	var sight := float(data["alarm"]) * (1.6 if state == "watch" else (0.85 if head_down else 1.3))
+	var sight := float(data["alarm"]) * (1.6 if state == "watch" else (0.85 if head_down else 1.3)) * _company
 	var hunter := stock.hunter_near(position, sight)
 	if hunter != Vector3.INF:
 		if not _stand_up(stock.hunter_at(position, sight)):
@@ -425,6 +449,11 @@ func _decide(dt: float) -> void:
 			_hops = 0
 	elif state != "defend":
 		_hear_alarm(kin)
+		if _scare_t <= 0.5 and _bolter != Vector3.INF:
+			# A dinosaur of the plains running: whatever it saw, they go too.
+			_threat = _bolter
+			_scare_t = 2.0
+			_hops = 1
 	if state == "defend" and _defending(dt):
 		return
 	if _scare_t > 0.0:
@@ -566,8 +595,12 @@ func _decide(dt: float) -> void:
 		state = "rest"
 		head_down = false
 		return
+	if stormy and hunger < 0.5 and thirst < SEEK_WATER:
+		state = "shelter"
+		head_down = false
+		return
 	# A rest, a wallow or a turn on watch runs its time unless it gets hungry or thirsty.
-	if state in ["rest", "wallow", "watch"]:
+	if state in ["rest", "wallow", "watch", "shade"]:
 		_rest_t -= dt
 		if _rest_t > 0.0 and hunger < 0.6 and thirst < SEEK_WATER:
 			head_down = false
@@ -1010,6 +1043,19 @@ func _keep_clear(stock: Livestock) -> bool:
 			return true
 		state = "graze"
 		_foe = null
+	if state in ["shy", "traffic", "curious"]:
+		# A curious one walking over thinks again when you start to move.
+		if _goal != Vector3.INF and not (state == "curious" and Game.player != null and (Game.player as Player).moving):
+			return true
+		if state == "curious" and _rest_t > 0.0 and _people_near() and not (Game.player as Player).moving:
+			# Stands and looks at you a while.
+			_rest_t -= 0.5
+			var pl: Player = Game.player
+			heading = lerp_angle(heading, atan2(pl.position.x - position.x, pl.position.z - position.z), 0.6)
+			rotation.y = heading
+			head_down = false
+			return true
+		state = "graze"
 	var map := Game.map
 	for it: Variant in stock.dinos_near(position, 26.0):
 		var d := it as Dinosaur
@@ -1054,7 +1100,7 @@ func _keep_clear(stock: Livestock) -> bool:
 					state = "aside"
 					_foe = d
 					return true
-	return false
+	return _people(map)
 
 
 ## An idle moment in the day: a pig by the water wallows, one of a herd goes
@@ -1065,6 +1111,13 @@ func _pastime(kin: Array[Stock]) -> bool:
 	var rng := stock.rng
 	if mother != null:
 		return false
+	if kind == "goat" and _midday() and hunger < 0.35 and thirst < 0.5 and rng.randf() < 0.3:
+		var shade := _shade_near(SHADE_REACH)
+		if shade != Vector3.INF and (_flat(shade, position) < 0.8 or _head_for(shade, false)):
+			state = "shade"
+			_rest_t = rng.randf_range(30.0, 60.0)
+			head_down = false
+			return true
 	if data.get("wallow", false) and _midday() and _wallow_cool <= 0.0 and hunger < 0.55 and thirst < 0.6 and _fresh_bank(cell()):
 		state = "wallow"
 		_rest_t = rng.randf_range(25.0, 45.0)
@@ -1190,10 +1243,44 @@ func _lead(dt: float) -> void:
 	if _dread_t <= 0.0:
 		_dread_t = 3.0
 		if stock.dread_at(_anchor, region) > 0.2:
-			var g := _fresh_ground(position, WANDER * 2)
-			if g != Vector3.INF:
-				_anchor = g
+			# The least dreaded of a few looks.
+			var best := Vector3.INF
+			var best_dread := INF
+			for k in 4:
+				var g := _fresh_ground(position, WANDER * 2)
+				if g == Vector3.INF:
+					continue
+				var dread := stock.dread_at(g, region)
+				if dread < best_dread:
+					best_dread = dread
+					best = g
+				if dread <= 0.05:
+					break
+			if best != Vector3.INF:
+				_anchor = best
 				_lead_t = maxf(_lead_t, 60.0)
+	# A storm: into the trees.
+	if Game.events != null and Game.events.is_stormy():
+		if not _sheltered:
+			_sheltered = true
+			var cover := _cover_near(10)
+			if cover != Vector3.INF:
+				_anchor = cover
+				_lead_t = maxf(_lead_t, 60.0)
+	else:
+		_sheltered = false
+	# With a carnivore about, beside an armed dinosaur: the hunter keeps off it.
+	_guard_t -= dt
+	if _guard_t <= 0.0:
+		_guard_t = stock.rng.randf_range(40.0, 70.0)
+		if stock.carnivore_in(region):
+			var g := stock.guard_near(_anchor, region, GUARD_SEEK)
+			if g != null and _flat(g.position, _anchor) > 14.0:
+				var a := stock.rng.randf() * TAU
+				var c := Game.map.world_to_cell(g.position + Vector3(sin(a), 0, cos(a)) * (g.girth() * 2.0 + 8.0))
+				if Game.map.in_bounds(c) and Game.map.is_walkable(c) and Game.map.region_of(c) == region:
+					_anchor = Game.map.cell_center(c)
+					_lead_t = maxf(_lead_t, 50.0)
 	_pool_t -= dt
 	if data.get("wallow", false) and _midday() and _pool_t <= 0.0 and hunger < 0.5 and thirst < SEEK_WATER:
 		_pool_t = stock.rng.randf_range(240.0, 420.0)
@@ -1203,7 +1290,7 @@ func _lead(dt: float) -> void:
 			_lead_t = maxf(_lead_t, 90.0)
 
 
-func _bed_ground() -> Vector3:
+func _bed_ground(cover := false) -> Vector3:
 	var map := Game.map
 	var stock := Game.livestock
 	var rng := stock.rng
@@ -1216,7 +1303,7 @@ func _bed_ground() -> Vector3:
 			continue
 		var p := map.cell_center(c)
 		var s := rng.randf() + stock.pasture(c) * 2.0 - stock.dread_at(p, region) * 10.0
-		if float(data["hill"]) > 0.0:
+		if float(data["hill"]) > 0.0 and not cover:
 			s += Game.terrain.height_at(p.x, p.z) * 0.6
 		else:
 			s += map.tree_fraction(c, 2) * 12.0
@@ -1249,3 +1336,122 @@ func _bank_near(reach: float) -> Vector2i:
 			best_d = dist
 			best = c
 	return best
+
+
+# --- The weather, people and the dinosaurs about (2026-12-11) ---------------
+
+## The dinosaurs close by: a grown plant-eater in sight is company (it sees a
+## hunter first, so they see further), and one of them bolting sets them off.
+func _look_round(stock: Livestock) -> void:
+	_company = 1.0
+	_bolter = Vector3.INF
+	var map := Game.map
+	for it: Variant in stock.dinos_near(position, COMPANY_REACH):
+		var d := it as Dinosaur
+		if d.is_carnivore() or d.growth < 0.5 or d._in_water():
+			continue
+		var gap := _flat(position, d.position)
+		if gap > COMPANY_REACH or map.region_of(d.cell()) != region:
+			continue
+		if d.state != Dinosaur.State.SLEEP:
+			_company = COMPANY_SIGHT
+		if d.state == Dinosaur.State.FLEE and gap < BOLT_WITH + d.girth() and d._speed > float(d.data["walk_speed"]):
+			# What it runs from lies behind it.
+			_bolter = d.position - Vector3(sin(d._heading), 0, cos(d._heading)) * 8.0
+
+
+## The best cover from the weather within `r` cells of it: the thickest trees,
+## the nearer the better (INF: no trees).
+func _cover_near(r: int) -> Vector3:
+	var map := Game.map
+	var here := cell()
+	var best := Vector3.INF
+	var best_s := 0.0
+	for dx in range(-r, r + 1):
+		for dz in range(-r, r + 1):
+			var c := here + Vector2i(dx, dz)
+			if not map.in_bounds(c) or not map.is_walkable(c) or map.region_of(c) != region or map.building_at(c) != null:
+				continue
+			var trees := map.tree_fraction(c, 1)
+			if trees <= 0.0:
+				continue
+			var s := trees * 10.0 - sqrt(float(dx * dx + dz * dz)) * 0.15
+			if best == Vector3.INF or s > best_s:
+				best_s = s
+				best = map.cell_center(c)
+	return best
+
+
+## The nearest shade within `r` cells: ground it can stand on under trees.
+func _shade_near(r: int) -> Vector3:
+	var map := Game.map
+	var here := cell()
+	var best := Vector3.INF
+	var best_d := INF
+	for dx in range(-r, r + 1):
+		for dz in range(-r, r + 1):
+			var c := here + Vector2i(dx, dz)
+			if not map.in_bounds(c) or map.tree[map.idx_v(c)] == 0 or map.region_of(c) != region:
+				continue
+			var p := map.cell_center(c)
+			var dist := float(dx * dx + dz * dz)
+			if dist < best_d and _ok(p):
+				best_d = dist
+				best = p
+	return best
+
+
+## Whether you are on foot near it, where it can reach you.
+func _people_near() -> bool:
+	var pl: Player = Game.player
+	if pl == null or not pl.exposed() or _flat(position, pl.position) > CURIOUS_LOOK + 4.0:
+		return false
+	return Game.map.region_of(Game.map.world_to_cell(pl.position)) == region
+
+
+## You on foot, and vehicles driving by. Some goats come over to look at you
+## when you stand still, the rest keep their distance; anything moves off a
+## moving vehicle's way. True if it is busy with that.
+func _people(map: ParkMap) -> bool:
+	var stock := Game.livestock
+	if _people_near():
+		var pl: Player = Game.player
+		var gap := _flat(position, pl.position)
+		var shy := PEOPLE_SHY + (2.0 if kind == "pig" else 0.0) + (3.0 if pl.moving else 0.0)
+		if kind == "goat" and number % 3 == 0 and not pl.moving and _curious_cool <= 0.0 and gap > 3.5 and gap < CURIOUS_LOOK:
+			var to := Vector3(pl.position.x - position.x, 0, pl.position.z - position.z) / gap
+			if _head_for(pl.position - to * 2.5, false):
+				state = "curious"
+				_rest_t = stock.rng.randf_range(6.0, 10.0)
+				_curious_cool = stock.rng.randf_range(80.0, 140.0)
+				return true
+		if gap < shy:
+			var away := Vector3(position.x - pl.position.x, 0, position.z - pl.position.z)
+			away = away / gap if gap > 0.05 else Vector3(sin(heading), 0, cos(heading))
+			if _head_for(position + away * (shy - gap + 4.0), gap < 4.0 and pl.moving):
+				state = "shy"
+				return true
+	if Game.staff == null:
+		return false
+	for v in Game.staff.vehicles:
+		if not is_instance_valid(v) or absf(v._speed) < 2.0:
+			continue
+		var off := Vector3(position.x - v.position.x, 0, position.z - v.position.z)
+		var dist := off.length()
+		if dist > TRAFFIC or dist < 0.05:
+			continue
+		# Off to the side it is on, away from the line the vehicle drives.
+		var fwd := v.global_transform.basis.z.normalized()
+		fwd.y = 0.0
+		var side := Vector3(fwd.z, 0, -fwd.x)
+		if side.dot(off) < 0.0:
+			side = -side
+		if fwd.dot(off) < -2.0:
+			continue          # it is past them
+		var clear := v.drive.width * 0.5 + 4.0 if v.drive != null else 5.0
+		if absf(side.dot(off)) > clear:
+			continue          # already off its line
+		if _head_for(position + side * (clear - absf(side.dot(off)) + 2.0), dist < 9.0) or _head_for(position + off / dist * 6.0, true):
+			state = "traffic"
+			return true
+	return false

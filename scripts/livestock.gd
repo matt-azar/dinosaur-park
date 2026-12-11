@@ -63,6 +63,9 @@ var _hunts: Array[Vector3] = []   # where a hunter after livestock is, this mome
 var _hunt_seen: Array[float] = [] # and the share of the usual distance it is seen from (a stalker: less)
 var _hunt_who: Array[Dinosaur] = []   # and who it is
 var _hunt_t := 0.0
+var _carn_regions := {}           # regions with a grown carnivore in them, this moment
+var _guards: Array[Dinosaur] = [] # grown armed plant-eaters (`Dinosaur.guards`), this moment
+var _flash := 0.0                 # the lightning's brightness as last seen
 var _far_t := 0.0
 var _slice := 0
 var _band_t := 0.5
@@ -379,9 +382,15 @@ func _step(dt: float) -> void:
 		_hunt_seen.clear()
 		_hunt_who.clear()
 		_dinos.clear()
+		_carn_regions.clear()
+		_guards.clear()
 		for d in Game.dinosaurs:
 			if d.dead or d.carried or d.is_queued_for_deletion():
 				continue
+			if d.is_carnivore() and d.growth > 0.3:
+				_carn_regions[d.exhibit_region()] = true
+			elif d.guards():
+				_guards.append(d)
 			var key := Vector2i(floori(d.position.x / BUCKET), floori(d.position.z / BUCKET))
 			if not _dinos.has(key):
 				_dinos[key] = []
@@ -391,6 +400,12 @@ func _step(dt: float) -> void:
 				_hunts.append(d.position)
 				# A hunter still creeping up (`Dinosaur.stalking`) is seen from closer.
 				_hunt_seen.append(STALK_SEEN if d.get("stalking") == true else 1.0)
+	# A lightning strike: some of every herd start and run a few steps.
+	var ev: Events = Game.events
+	if ev != null:
+		if ev.flash > _flash + 0.5:
+			thunder()
+		_flash = ev.flash
 	# Animals out of sight move in half-second steps, the rest every frame;
 	# a tenth of them at a time, so a thousand never step in one frame.
 	_far_t += dt
@@ -942,6 +957,34 @@ func dinos_near(p: Vector3, r: float) -> Array:
 					if is_instance_valid(d) and not (d as Dinosaur).dead:
 						out.append(d)
 	return out
+
+
+## Whether a grown carnivore lives in region `r` (as of the last look).
+func carnivore_in(r: int) -> bool:
+	return _carn_regions.has(r)
+
+
+## The nearest grown armed plant-eater in region `r` within `reach` of `p` (null: none).
+func guard_near(p: Vector3, r: int, reach: float) -> Dinosaur:
+	var best: Dinosaur = null
+	var best_d := reach * reach
+	for d in _guards:
+		if not is_instance_valid(d) or d.dead:
+			continue
+		var dist := d.position.distance_squared_to(p)
+		if dist < best_d and Game.map.region_of(d.cell()) == r:
+			best_d = dist
+			best = d
+	return best
+
+
+## Thunder: a third of the animals start and run a few steps (the rest of
+## their herds follow the alarm).
+func thunder() -> void:
+	for a in animals:
+		if not a.dead and rng.randf() < 0.35:
+			var ang := rng.randf() * TAU
+			a.scare(a.position + Vector3(sin(ang), 0, cos(ang)) * 8.0, rng.randf_range(1.5, 3.0))
 
 
 ## One of them was killed at `p`: the herds keep off that ground for a while.
