@@ -22,13 +22,15 @@ var swings := 0
 var _t := -1.0                 # real seconds into a swing, -1 when still
 var _target := {}
 var _model: MeshInstance3D
+const MODEL := "res://assets/environment/axe.res"
 static var _mesh: ArrayMesh
 
 
 func _ready() -> void:
 	top_level = true
 	if _mesh == null:
-		_mesh = _build()
+		# The fal model (tools/environment/camp_props.py), or the code-built one if it is missing.
+		_mesh = load(MODEL) as ArrayMesh if ResourceLoader.exists(MODEL) else _build()
 	_model = MeshInstance3D.new()
 	_model.mesh = _mesh
 	_model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -91,8 +93,9 @@ func _hold(angle: float) -> void:
 	var low := -0.45 if player.stance == Player.Stance.CROUCH else (-0.75 if player.stance == Player.Stance.PRONE else 0.0)
 	var d := face * Vector3(0, cos(angle), sin(angle))
 	var x := face * Vector3(1, 0, 0)   # (so the head's edge leads the swing)
-	var hand := player.global_position + face * Vector3(-0.3, 1.0 + low, 0.15)
-	global_transform = Transform3D(Basis(x, d, x.cross(d)), hand - d * 0.15)
+	# His right hand hangs at about 0.85 m: the end of the grip shows a little past it.
+	var hand := player.global_position + face * Vector3(-0.3, 0.87 + low, 0.02)
+	global_transform = Transform3D(Basis(x, d, x.cross(d)), hand - d * 0.08)
 
 
 ## The handle runs up local +Y from the grip, the edge of the head toward +Z.

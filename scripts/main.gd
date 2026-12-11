@@ -70,7 +70,7 @@ extends Node3D
 ##   --reservetest       with --reserve --speed=4: the reserve's rules; prints RESERVETEST PASS
 ##   --rifle[=scope|first|third|prone][,DIST]  with --reserve --stock: on foot with the rifle
 ##                       DIST meters (default 45) from the first Edmontosaurus, facing it, for pictures
-##   --camp[=third|first|pack]  with --reserve: a camp (hut, fire, fences) with the axe in hand; add --night
+##   --camp[=third|first|pack|axe]  with --reserve: a camp (hut, fire, fences) with the axe in hand; add --night
 ##   --rifletest         with --reserve --speed=4: the owner's rifle, stance and survival; prints RIFLETEST PASS
 ##   --camptest          with --reserve --speed=4: axe, wood, building, fire, meat, the pack and the hut; prints CAMPTEST PASS
 ##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
@@ -128,6 +128,7 @@ extends Node3D
 ##   --ask=QUESTION      (with --load=SLOT or --demo) prints the manager's answer to a typed question
 ##   --daytime=T         start at time of day T (0 = 06:00 .. 1 = 22:00), to look at the light (with --speed=0 it stays)
 ##   --night[=F]         a reserve: start that share F (default 0.5) into the night
+##   --nightlight=N      the night brightness setting 0..3 for this run (Settings.night_light)
 ##   --stockrun=DAYS[,GOATS,PIGS]  with --demo: a wild herd left alone that long; a STOCKRUN line a day, then quits
 ##   --goats[=poses|vultures]    with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
@@ -2123,6 +2124,8 @@ func _ready() -> void:
 		Game.set_speed(float(_args["speed"]))
 	if _args.has("daytime") and not _loaded:
 		Game.day_time = clampf(float(_args["daytime"]), 0.0, 0.9999)
+	if _args.has("nightlight"):
+		Settings.night_light = clampi(int(_args["nightlight"]), 0, Settings.NIGHT_LIGHTS.size() - 1)   # for this run only, not saved
 	if _args.has("night") and Game.reserve and not _loaded:
 		var into := 0.5 if String(_args["night"]) == "1" else clampf(float(_args["night"]), 0.0, 0.99)
 		Game.day_time = Game.NIGHT_HOLD
@@ -2916,9 +2919,9 @@ func _update_sky(delta: float) -> void:
 		amb_ground = amb_ground.lerp(Color(0.38, 0.4, 0.5), night * 0.8)
 	if deep > 0.0:
 		# Moonlight: dim and blue, enough to make out shapes nearby.
-		amb *= lerpf(1.0, NIGHT_LIGHT, deep)
+		amb *= lerpf(1.0, Settings.night_share(), deep)
 		amb_sky = amb_sky.lerp(Color(0.42, 0.52, 0.86), deep)
-		amb_ground = amb_ground.lerp(Color(0.3, 0.33, 0.46), deep)
+		amb_ground = amb_ground.lerp(Color(0.34, 0.37, 0.5), deep)
 	RenderingServer.global_shader_parameter_set("amb_sky", _lin(amb_sky) * 1.15 * amb)
 	RenderingServer.global_shader_parameter_set("amb_ground", _lin(amb_ground) * 1.45 * amb)
 	var away := -sun.global_basis.z
@@ -2949,9 +2952,11 @@ func _update_sky(delta: float) -> void:
 	sky.set_shader_parameter("sun_glow", sun_k)
 	# The sky is only repainted when the weather or light has visibly moved on.
 	var mix := cloud * 0.6 + storm * 0.4
+	# The sky and fog of the deep night lift a little with a brighter Night setting.
+	var dsky := deep * (1.0 - 0.12 * Settings.night_light)
 	if absf(mix - _sky_cloud) > 0.02 or absf(golden - _sky_golden) > 0.03 or absf(night - _sky_night) > 0.015 or (night == 0.0) != (_sky_night == 0.0) \
-			or absf(deep - _sky_deep) > 0.015 or (deep == 0.0) != (_sky_deep == 0.0):
-		_sky_deep = deep
+			or absf(dsky - _sky_deep) > 0.015 or (dsky == 0.0) != (_sky_deep == 0.0):
+		_sky_deep = dsky
 		_sky_cloud = mix
 		_sky_golden = golden
 		_sky_night = night
@@ -2969,11 +2974,11 @@ func _update_sky(delta: float) -> void:
 			horizon = horizon.lerp(Color(0.36, 0.34, 0.5), night * 0.7)
 			lit = lit.lerp(Color(0.4, 0.4, 0.52), night * 0.75)
 			dark = dark.lerp(Color(0.2, 0.22, 0.32), night * 0.75)
-		if deep > 0.0:
-			top = top.lerp(Color(0.02, 0.03, 0.08), deep)
-			horizon = horizon.lerp(Color(0.07, 0.08, 0.15), deep)
-			lit = lit.lerp(Color(0.16, 0.17, 0.24), deep)
-			dark = dark.lerp(Color(0.05, 0.06, 0.1), deep)
+		if dsky > 0.0:
+			top = top.lerp(Color(0.02, 0.03, 0.08), dsky)
+			horizon = horizon.lerp(Color(0.07, 0.08, 0.15), dsky)
+			lit = lit.lerp(Color(0.16, 0.17, 0.24), dsky)
+			dark = dark.lerp(Color(0.05, 0.06, 0.1), dsky)
 		sky.set_shader_parameter("top_col", top)
 		sky.set_shader_parameter("horizon_col", horizon)
 		sky.set_shader_parameter("cloud_lit", lit)
@@ -2981,7 +2986,7 @@ func _update_sky(delta: float) -> void:
 		sky.set_shader_parameter("sun_col", sun.light_color)
 		sky.set_shader_parameter("cover", cover)
 		env.background_color = horizon
-		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(gray, mix).lerp(Color(0.3, 0.31, 0.44), night * 0.7).lerp(Color(0.05, 0.06, 0.11), deep)
+		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(gray, mix).lerp(Color(0.3, 0.31, 0.44), night * 0.7).lerp(Color(0.05, 0.06, 0.11), dsky)
 		var water := Looks.water()
 		water.set_shader_parameter("sky_col", horizon.lerp(top, 0.45))
 		water.set_shader_parameter("cloud_col", lit)
@@ -2998,7 +3003,6 @@ func _update_sky(delta: float) -> void:
 ## begins, so the sun has no light left when it changes sides even if a frame
 ## runs long. Kept short: the park is dark and hard to read in it.
 const NIGHT_FADE := 30.0     # game-seconds the reserve's night takes to deepen, and to lift
-const NIGHT_LIGHT := 0.62    # the twilight's ambient light left in the depth of the night
 
 static func night_at(t: float) -> float:
 	return 1.0 - smoothstep(0.005, 0.022, t) + smoothstep(0.978, 0.995, t)
@@ -4106,11 +4110,11 @@ func _report_day(day: int) -> void:
 
 
 
-## --reserve --camp[=third|first|pack]: the owner at a camp on open ground near
+## --reserve --camp[=third|first|pack|axe]: the owner at a camp on open ground near
 ## the landing: a hut, a fire with meat to cook, a few fence sections, the axe
 ## in his hands (with `pack` the inventory open). Add --night for the dark.
 func _camp_look(arg: String) -> void:
-	var how := arg if arg in ["first", "pack"] else "third"
+	var how := arg if arg in ["first", "pack", "axe"] else "third"
 	var pl := Game.player
 	var spot := ParkMap.NO_CELL
 	for r in range(0, 60):
@@ -4163,6 +4167,12 @@ func _camp_look(arg: String) -> void:
 	pl.energy = 0.64
 	if how == "pack":
 		pl.pack_open = true
+	if how == "axe":
+		# Close in from his right, to see the axe in his hand and the fire beyond.
+		rig._walk_dist = 3.0
+		rig.yaw = pl.heading - PI - 1.9
+		rig._want_yaw = rig.yaw
+		rig._walk_pitch = 0.35
 	print("CAMP at cell %s" % str(spot))
 
 

@@ -66,7 +66,7 @@ PROP = ("Single isolated 3D game asset reference render of {subject}. Seen strai
  "no ground, no stand, no hands, no people, no lettering or readable text, no cast shadow. "
  "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, clean and well kept, "
  "soft even overcast lighting.")
-PROPS = {'rifle'}
+PROPS = {'rifle', 'axe'}  # the axe (Matt, 2026-12-11) lies with its head at the right
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']

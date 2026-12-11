@@ -26,6 +26,7 @@ var _flame: MeshInstance3D
 var _light: OmniLight3D
 var _t := 0.0
 
+const MODEL := "res://assets/environment/campfire.res"
 static var _ring_mesh: ArrayMesh
 static var _flame_mesh: ArrayMesh
 static var _flame_mat: StandardMaterial3D
@@ -153,6 +154,10 @@ static func _build_meshes() -> void:
 		mb.add_beam(out * 0.42 + Vector3(0, 0.06, 0), out * 0.05 + Vector3(0, 0.36, 0), 0.1, 0.1, log_col)
 	mb.add_box(Transform3D(Basis.IDENTITY, Vector3(0, 0.02, 0)), Vector3(0.76, 0.04, 0.76), Color(0.12, 0.11, 0.1))
 	_ring_mesh = mb.commit()
+	# The fal model of stones, logs and ash (tools/environment/camp_props.py) when it is there.
+	if ResourceLoader.exists(MODEL):
+		_ring_mesh = load(MODEL) as ArrayMesh
+		(_ring_mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("shade", 0.62)
 	# The flame: tongues of fire, crossed cards of several heights that fade
 	# out toward their tips, added onto what is behind them.
 	var st := SurfaceTool.new()
