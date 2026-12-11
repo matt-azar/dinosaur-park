@@ -414,8 +414,13 @@ func _mothers() -> void:
 	raptor.state = Dinosaur.State.IDLE
 	mom.state = Dinosaur.State.IDLE
 	rex.hunger = 0.8
+	# She is whole and her young beside her: only the hunter's size stops her.
+	mom.health = mom.max_health()
+	mom.position = Game.map.cell_center(_cell(10, 13))
+	young.position = Game.map.cell_center(_cell(13, 13))
 	rex._start_hunt(young)
 	_check(not mom._guard_brood(), "but not a Tyrannosaurus")
+
 	_clear()
 
 

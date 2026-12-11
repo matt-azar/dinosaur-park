@@ -37,10 +37,22 @@ func _process(delta: float) -> void:
 			var map := Game.map
 			var cx := map.n / 2
 			var at := Vector2i(cx + 12, 24)
-			# An Allosaurus on land in its exhibit (one wading is in no region).
+			# Dry ground of an Allosaurus's exhibit, near it (one wading is in no
+			# region, so the nearest cell of its exhibit is looked for).
+			var found := false
 			for d in Game.dinosaurs:
-				if d.species == "allosaurus" and map.is_exhibit(map.region_of(d.cell())):
-					at = d.cell()
+				if found or d.species != "allosaurus":
+					continue
+				var r: int = d.exhibit_region()
+				if not map.is_exhibit(r):
+					continue
+				for reach in 12:
+					for dz in range(-reach, reach + 1):
+						for dx in range(-reach, reach + 1):
+							var c: Vector2i = d.cell() + Vector2i(dx, dz)
+							if not found and map.in_bounds(c) and map.region_of(c) == r:
+								at = c
+								found = true
 			rex = BuildTool.spawn_dino("tyrannosaurus", at, 1.0, 1.0)
 			print("TITAN rex region %d exhibit %s loose %s, %d fence sections" % [rex.exhibit_region(), map.is_exhibit(rex.exhibit_region()), rex.loose, map.all_fence_edges().size()])
 			_check(not rex.loose and map.is_exhibit(rex.exhibit_region()), "the test's tyrannosaur starts in an exhibit")

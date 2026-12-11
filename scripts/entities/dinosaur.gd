@@ -1848,7 +1848,7 @@ func _guard_brood() -> bool:
 	for d in Game.dinosaurs:
 		if d.dead or d.carried or d.species == species or not d.is_carnivore() or not d._menacing():
 			continue
-		if d.rated_health() > rated_health() * MOTHER_TAKES:
+		if d.weight_kg() > weight_kg() * MOTHER_TAKES:
 			continue
 		var mine := false
 		# (an armed herbivore's young are the herd's to defend: see _confront)
