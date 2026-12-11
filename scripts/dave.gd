@@ -254,7 +254,7 @@ static func _operating(f: Dictionary) -> Vector2i:
 	for cat: String in Game.INCOME_CATEGORIES:
 		income += int(f.get(cat, 0))
 	var running := 0
-	for cat: String in ["Upkeep", "Salaries", "Staff work", "Compensation"]:
+	for cat: String in Game.RUNNING_CATEGORIES:
 		running -= int(f.get(cat, 0))
 	return Vector2i(income, running)
 

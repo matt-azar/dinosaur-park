@@ -905,7 +905,7 @@ func _make_mesh() -> ArrayMesh:
 				mb.mat = Tex.S_METAL
 				_box(mb, Vector3(-0.7, 1.25, -1.05), Vector3(1.2, 0.7, 0.45), STEEL)
 				_box(mb, Vector3(0.8, 1.9, -1.2), Vector3(1.0, 0.06, 0.3), WOOD)
-		"garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo":
+		"garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "billboard":
 			mb.add_art(type, Transform3D.IDENTITY)
 		"dig_pit", "playground":
 			# The pit's pale sand and bones glare in full sun: take them down a little.

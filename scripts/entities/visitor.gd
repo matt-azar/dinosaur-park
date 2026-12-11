@@ -66,6 +66,9 @@ var male: bool:
 var party: Party = null
 var age_group := "Adult"
 var origin := "Local"
+## Who a marketing campaign brought (Marketing.on_arrival): "" or "thrill"
+## (more excited by the dinosaurs) or "wealthy" (a tourist with more money).
+var audience := ""
 var variant: int:
 	get: return profile.variant
 var scale_factor := 1.0
@@ -1035,7 +1038,7 @@ func _think(tdt: float) -> void:
 			elif bonus > 1.0 and state != S.RIDE:
 				thoughts["platform"] = true
 			var cap := excitement_cap()
-			excitement = minf(cap, excitement + gain * 0.012 * bonus * _thrill * tdt * maxf(0.0, 1.0 - excitement / cap))
+			excitement = minf(cap, excitement + gain * 0.012 * bonus * _thrill * (Marketing.THRILL_GAIN if audience == "thrill" else 1.0) * tdt * maxf(0.0, 1.0 - excitement / cap))
 	if not follower:
 		_look_for_show(tdt)
 	if not hidden and state != S.RIDE:
@@ -1168,6 +1171,8 @@ func _update_happiness() -> void:
 	value -= minf(0.12, 0.04 * _gripes.size())
 	if thoughts.has("sent_home"):
 		value -= Game.CLOSED_PENALTY
+	if thoughts.has("launch_flop"):
+		value -= Game.LAUNCH_FLOP_PENALTY
 	parts["Value"] = value
 	parts["Safety"] = (Game.GUARD_HAPPINESS if thoughts.has("saw_guard") else 0.0) - (Game.ROWDY_PENALTY if thoughts.has("rowdy_guest") else 0.0) - fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0) \
 		- (Game.NO_HELP_PENALTY if _no_help else 0.0) - (Game.NO_MEDIC_PENALTY if _saw_no_help else 0.0)
@@ -1230,7 +1235,17 @@ func price_limit(b: Building) -> float:
 			urgency = 1.4 if hunger > 0.85 else 1.0
 		"thirst":
 			urgency = 1.4 if thirst > 0.85 else 1.0
+	if String(b.data.get("serves", "")) == "souvenir" and Game.marketing != null:
+		# A mascot of an animal they love: they pay a little more for it.
+		urgency *= 1.0 + Marketing.MASCOT_PRICE * Game.marketing.mascot_pull()
 	return b.fair_price() * wealth * (1.0 + 0.4 * (happiness - 0.3)) * urgency
+
+
+## How likely an excited guest is to go and buy a souvenir: more with a
+## mascot of a popular animal (Marketing).
+func _souvenir_odds() -> float:
+	var pull := Game.marketing.mascot_pull() if Game.marketing != null else 0.0
+	return 0.5 * (1.0 + Marketing.MASCOT_PULL * pull)
 
 
 ## Whether they'll buy at `b`. Turning it down for its price (or paying well
@@ -1421,6 +1436,8 @@ func _apply_service(serves: String) -> void:
 			_bought_souvenir = true
 			amenity = minf(0.2, amenity + 0.04)
 			thoughts["souvenir"] = true
+			if Game.marketing != null:
+				Game.marketing.sold_souvenir()
 		"rest":
 			energy = minf(1.0, energy + 0.5)
 			thoughts["rested"] = true
@@ -1475,7 +1492,7 @@ func _choose_destination() -> void:
 			return
 		if _go_to_building("kind", "shelter") or _go_to_building("kind", "resort"):
 			return
-	if not _bought_souvenir and excitement > 0.45 and randf() < 0.5 and _go_to_service(["souvenir"], true):
+	if not _bought_souvenir and excitement > 0.45 and randf() < _souvenir_odds() and _go_to_service(["souvenir"], true):
 		return
 	if _played.size() < 2 and children() > 0 and randf() < 0.5 and _go_to_service(["play"], true):
 		return
@@ -1609,7 +1626,7 @@ func _moment(d: Dinosaur, what: String) -> void:
 	var k: float = THRILL.get(what, 0.05) * (THRILL_AGAIN if _shows_seen.has(what) else 1.0)
 	_shows_seen[what] = true
 	var cap := excitement_cap()
-	excitement = maxf(excitement, minf(cap, excitement + k * _thrill))
+	excitement = maxf(excitement, minf(cap, excitement + k * _thrill * (Marketing.THRILL_GAIN if audience == "thrill" else 1.0)))
 
 
 func _look_for_show(tdt: float) -> void:

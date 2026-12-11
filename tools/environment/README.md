@@ -102,3 +102,5 @@ godot --headless --import
 ## The rifle (2026-12-11)
 
 The nature reserve's rifle is a prop: `generate.py` has a `PROP` style (a side view, muzzle to the right, 16:9) and `PROPS`. `python tools/environment/rifle.py SOURCE.glb` reduces it through `rebake.py` to about 1,200 triangles on a 512 px picture, lays the barrel along +Z with the butt at the origin on the bore line and writes `assets/environment/rifle.jpg`; `pack.gd` makes `rifle.res`. Sources are in the project files (`art-sources/rifle.glb`, `art-refs/rifle.jpg`).
+
+The billboard (`billboard`, 2026-12-11, about $0.46) uses the buildings' `STYLE` with a painted lagoon scene on its board. It did not go through `clean.py`, which would take the painting for stains.

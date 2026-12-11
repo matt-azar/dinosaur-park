@@ -75,6 +75,7 @@ static func collect() -> Dictionary:
 		"events": Game.events.to_dict(),
 		"staff": Game.staff.to_dict(),
 		"security": Game.security.to_dict() if Game.security != null else {},
+		"marketing": Game.marketing.to_dict() if Game.marketing != null else {},
 		"livestock": Game.livestock.to_dict() if Game.livestock != null else {},
 		"fishery": Game.fishery.to_dict() if Game.fishery != null else {},
 		"wildlife": Game.wildlife.to_dict() if Game.wildlife != null else {},

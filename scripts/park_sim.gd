@@ -294,8 +294,11 @@ static func report() -> Dictionary:
 	if Game.events != null and Game.events.is_stormy():
 		storm_f = 0.3 if Game.events.severity >= Events.SEVERE_MIN else 0.55
 	var gates := maxi(1, Game.map.open_gates().size())
+	# Marketing (reputation, campaigns, billboards, a launch) scales the plain
+	# draw before the soft top end bends it, like more to see would.
+	var market := Game.marketing.draw_factor() if Game.marketing != null else 1.0
 	# Per entrance: the plain draw, and what is left of it past the soft top end.
-	var plain := BASE_CAP + attraction * CAP_PER_WOW
+	var plain := (BASE_CAP + attraction * CAP_PER_WOW) * market
 	var share := eased(plain) / plain
 	return {
 		"dinos": dinos, "base": base, "species": species, "variety": variety,
@@ -303,7 +306,8 @@ static func report() -> Dictionary:
 		"plain": int(plain * gates), "ease": share,
 		"cap": int(plain * share * gates),
 		"rating_f": rating_f, "price_f": price_f, "storm_f": storm_f,
-		"rate": (BASE_RATE + attraction * RATE_PER_WOW) * share * gates * rating_f * price_f * storm_f,
+		"market": market,
+		"rate": (BASE_RATE + attraction * RATE_PER_WOW) * market * share * gates * rating_f * price_f * storm_f,
 	}
 
 
@@ -330,6 +334,10 @@ static func spawn_party(info: Dictionary) -> Party:
 			v.cash = 0
 			v.max_time = party.leader.max_time
 			v.position = party.leader.position + Party.SLOTS[mini(party.members.size() - 2, Party.SLOTS.size() - 1)]
+		if Game.marketing != null:
+			Game.marketing.on_arrival(v)
+			if Game.marketing.flopped():
+				v.thoughts["launch_flop"] = true
 		Game.entities.add_child(v)
 		Game.visitors.append(v)
 		Game.visitors_total += 1

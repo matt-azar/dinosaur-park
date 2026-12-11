@@ -41,6 +41,7 @@ speechtest   | --demo --speechtest
 fencetest    | --demo --fencetest
 containtest  | --demo --containtest
 securitytest | --demo --securitytest
+marketingtest | --demo --marketingtest
 lodgetest    | --demo --lodgetest
 shifttest    | --demo --speed=4 --shifttest
 audittest    | --demo --audittest

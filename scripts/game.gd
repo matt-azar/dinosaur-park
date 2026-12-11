@@ -446,6 +446,12 @@ const BUILDINGS := {
 		"name": "Lookout", "kind": "lookout", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(3, 3), "color": Color(0.5, 0.4, 0.3),
 		"desc": "A lookout tower you built from felled trees. Climb it to see far and shoot from the rail. Nothing can reach you up there.",
 	},
+	# Marketing (Matt, 2026-12-11): always on, cheap. What each adds is Marketing's.
+	"billboard": {
+		"name": "Billboard", "kind": "billboard",
+		"cost": 2000, "upkeep": 30, "size": Vector2i(2, 1), "color": Color(0.45, 0.35, 0.25),
+		"desc": "A painted board that tells the mainland about the park. Each one brings a few more guests, less with every extra board, and lifts the park's reputation a little. Needs no path.",
+	},
 	"staff_lodge": {
 		"name": "Employee Lodge", "kind": "lodge", "beds": 12,
 		"cost": 8000, "upkeep": 120, "size": Vector2i(5, 4), "color": Color(0.9, 0.85, 0.72),
@@ -718,11 +724,14 @@ const THOUGHTS := {
 	"saw_guard": ["Felt safe with security about", true],
 	"guard_help": ["Security kept us safe when a dinosaur got out", true],
 	"rowdy_guest": ["A guest made an ugly scene and nobody dealt with it", false],
+	"launch_flop": ["Came for the big launch and it wasn't there", false],
 }
 
 const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]
 ## Money that counts as operating income (one-offs like rewards and refunds do not).
 const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort", "Staff rent"]
+## Costs that count against operating profit.
+const RUNNING_CATEGORIES: Array[String] = ["Upkeep", "Salaries", "Staff work", "Compensation", "Marketing"]
 ## How a guest's happiness (0..1; the park rating is its average x 5 stars) is
 ## made up. A guest with no complaints who saw nothing scores BASE (2 stars);
 ## dinosaurs add up to DINO_HAPPINESS (2.25 stars), amenities up to
@@ -743,6 +752,7 @@ const GUARD_HAPPINESS := 0.03      # passed a security guard on his round (Safet
 const ROWDY_PENALTY := 0.06        # near a guest's scene that security did not come to (Safety)
 const STORM_PENALTY := 0.08
 const CLOSED_PENALTY := 0.05     # sent home early because the park was closed (Value)
+const LAUNCH_FLOP_PENALTY := 0.06  # came on a launch day for something that was not there (Value; Marketing)
 ## A newly hatched animal is the talk of the mainland: it counts NEWBORN_WOW
 ## times an adult at first, easing to the usual by NEWBORN_DAYS (Dinosaur.wow).
 const NEWBORN_WOW := 1.5
@@ -854,6 +864,8 @@ var events: Events
 var staff: Staff
 var medical: Medical
 var security: Security
+## Marketing, reputation and the press (scripts/marketing.gd); parks only.
+var marketing: Marketing
 var livestock: Livestock
 var fishery: Fishery
 var titan: Titan
@@ -1238,7 +1250,7 @@ func _end_of_day() -> void:
 	for cat: String in INCOME_CATEGORIES:
 		income += int(finance_today.get(cat, 0))
 	var running := 0
-	for cat: String in ["Upkeep", "Salaries", "Staff work", "Compensation"]:
+	for cat: String in RUNNING_CATEGORIES:
 		running -= int(finance_today.get(cat, 0))
 	last_profit = income - running
 	post("Day %d: income $%d, running costs $%d, operating profit $%d." % [day - 1, income, running, last_profit])
@@ -1496,6 +1508,8 @@ func rating_advice() -> Array:
 		out.append([lost, text.strip_edges()])
 	if int(pct.call("rowdy_guest")) >= 3:
 		out.append([ROWDY_PENALTY * 5.0 * float(said.get("rowdy_guest", 0.0)), "Safety: %d%% of guests were near a guest who made a scene that security did not reach in time. Build a Security Post within 240 m of your restaurants and the hotel, and keep it staffed." % pct.call("rowdy_guest")])
+	if int(pct.call("launch_flop")) >= 5:
+		out.append([LAUNCH_FLOP_PENALTY * 5.0 * float(said.get("launch_flop", 0.0)), "Value: %d%% of guests came for a launch that wasn't ready. Announce a launch only when the animal or attraction will be there by that morning (Marketing)." % pct.call("launch_flop")])
 	if int(pct.call("sent_home")) >= 5:
 		out.append([CLOSED_PENALTY * 5.0 * float(said.get("sent_home", 0.0)), "Value: %d%% of guests were sent home early when the park closed and felt short-changed. Close the park only for a dangerous animal loose among the guests, and reopen as soon as it is safe." % pct.call("sent_home")])
 	lost = -float(parts["Safety"]) * 5.0

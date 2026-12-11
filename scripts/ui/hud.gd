@@ -119,7 +119,7 @@ const TOAST_TIME := 5.0
 var _toasts: Array[String] = []
 var _toast: PanelContainer = null
 var _toast_t := 0.0
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "journal": "Journal", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements", "reserve": "Nature Reserve"}
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "journal": "Journal", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements", "reserve": "Nature Reserve", "marketing": "Marketing"}
 
 
 func _ready() -> void:
@@ -736,6 +736,7 @@ func _build_dock(root: Control) -> void:
 		["research", "Paleontology", "Your head paleontologist's advice, her studies and surveys, the dig sites and how far each species' genome has come. A badge counts new important advice."],
 		["engineering", "Engineering", "Park development: the projects that unlock more buildings and tools."],
 		["finances", "Finances", "Income and costs, today and yesterday."],
+		["marketing", "Marketing", "The park's reputation and what the papers say, campaigns aimed at families, thrill-seekers, seniors or the wealthy, launches, billboards and the souvenir mascot."],
 		["staff", "Staff", "How many of each kind of staff you employ, and their wages."],
 		["feedback", "Feedback", "What guests think of the park."],
 		["goals", "Goals", "Objectives and their rewards, and the goals that come out of the island's story."],
@@ -816,7 +817,7 @@ func _make_categories() -> Array:
 				attr_b.append(entry)
 			"bus_stop", "bus_depot":
 				roads_b.append(entry)
-			"feeder", "lab", "hatchery", "hq", "rd":
+			"feeder", "lab", "hatchery", "hq", "rd", "billboard":
 				ops_b.append(entry)
 			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "security", "clinic", "helipad", "lodge":
 				staff_b.append(entry)
@@ -1350,6 +1351,8 @@ func _fill_window() -> void:
 			_fill_staff(_window_body)
 		"awards":
 			Achievements.fill(_window_body)
+		"marketing":
+			_fill_marketing(_window_body)
 		"reserve":
 			_fill_reserve(_window_body)
 		"manager":
@@ -3016,9 +3019,133 @@ func guests_tooltip() -> String:
 	lines.append("  Ticket     x%.2f  (fair price about $%d)" % [r["price_f"], int(Game.FEE_ANCHOR)])
 	if float(r["storm_f"]) < 1.0:
 		lines.append("  Storm      x%.2f" % r["storm_f"])
+	if Game.marketing != null and absf(float(r.get("market", 1.0)) - 1.0) >= 0.005:
+		lines.append("Marketing  x%.2f on the draw and arrivals (reputation, campaigns, billboards, a launch: Marketing window)" % float(r["market"]))
 	lines.append("")
 	lines.append("More guests: more and bigger dinosaurs, more species, healthy adults, a better rating.")
 	return "\n".join(lines)
+
+
+# --- Marketing ----------------------------------------------------------------
+
+## The Marketing window (Game.marketing): reputation and the press, campaigns,
+## a launch, billboards and the mascot.
+func _fill_marketing(body: VBoxContainer) -> void:
+	var mk := Game.marketing
+	if mk == null:
+		return
+	var rep := mk.reputation
+	_bar(body, "Reputation", rep / 100.0, 96, "%d" % roundi(rep))
+	var f := mk.draw_factor()
+	var parts: Array[String] = []
+	for p: Array in mk.draw_parts():
+		if absf(float(p[1]) - 1.0) >= 0.005:
+			parts.append("%s x%.2f" % [p[0], p[1]])
+	var more := ("%d%% more" % roundi((f - 1.0) * 100.0)) if f >= 1.0 else ("%d%% fewer" % roundi((1.0 - f) * 100.0))
+	_text(body, "%s. Marketing brings %s guests than none would%s." % [Marketing.rep_word(rep), more, (" (%s)" % ", ".join(parts)) if not parts.is_empty() else ""], DIM)
+	_text(body, "It drifts toward %d, from the rating, the species on show and billboards. Bad news pulls it down at once. Campaigns win it back." % roundi(mk.target()), DIM)
+	_text(body, "")
+	_text(body, "In the papers", ACCENT)
+	if mk.press.is_empty():
+		_text(body, "Nothing yet.", DIM)
+	for i in range(mk.press.size() - 1, maxi(-1, mk.press.size() - 7), -1):
+		var p: Dictionary = mk.press[i]
+		var d := float(p["delta"])
+		_text(body, "Day %d  \"%s\"  %s%d" % [int(p["day"]), String(p["text"]), "+" if d >= 0.0 else "", roundi(d)], GOOD if d > 0.0 else WARN)
+	_text(body, "")
+	_text(body, "Campaigns", ACCENT)
+	if not Advisor.park_open():
+		_text(body, "Open the park first.", DIM)
+	for a: String in Marketing.AUDIENCES:
+		var info: Dictionary = Marketing.AUDIENCES[a]
+		var row := HBoxContainer.new()
+		body.add_child(row)
+		var name_l := _label(row, String(info["name"]))
+		name_l.custom_minimum_size = Vector2(110, 0)
+		name_l.tooltip_text = String(info["desc"])
+		name_l.mouse_filter = Control.MOUSE_FILTER_PASS
+		var cost := int(info["cost"])
+		_label(row, "$%s a day" % thousands(cost)).custom_minimum_size = Vector2(100, 0)
+		var aa := a
+		if mk.running(a):
+			var left := mk.days_left(a)
+			_label(row, "%d day%s left, %d%%" % [left, "" if left == 1 else "s", roundi(mk.strength(a) * 100.0)]).custom_minimum_size = Vector2(150, 0)
+			_button(row, "Stop", func() -> void:
+				mk.stop_campaign(aa)
+				_fill_window(), "Stop paying for it. What it has built up fades over %d days." % int(Marketing.FADE_DAYS))
+			continue
+		if mk.strength(a) > 0.0:
+			_label(row, "fading, %d%%" % roundi(mk.strength(a) * 100.0)).custom_minimum_size = Vector2(90, 0)
+		for days: int in Marketing.CAMPAIGN_DAYS:
+			var dd := days
+			var b := _button(row, "%d days" % days, func() -> void:
+				mk.start_campaign(aa, dd)
+				_fill_window(), "%s\n$%s a day, $%s in all. Up to %d%% more guests once it has built up (half a day). It fades over %d days after it ends." % [String(info["desc"]), thousands(cost), thousands(cost * days), roundi(float(info["draw"]) * 100.0), int(Marketing.FADE_DAYS)])
+			b.disabled = mk.campaign_problem(a, days) != ""
+	_text(body, "Running now: $%s a day." % thousands(mk.campaign_cost()), DIM)
+	var mix := {"Child": 0, "Senior": 0, "thrill": 0, "wealthy": 0}
+	var n := 0
+	for v in Game.visitors:
+		if v.dead or v.staying:
+			continue
+		n += 1
+		if mix.has(v.age_group):
+			mix[v.age_group] += 1
+		if mix.has(v.audience):
+			mix[v.audience] += 1
+	if n > 0:
+		_text(body, "Guests now: children %d%%, seniors %d%%, thrill-seekers %d%%, wealthy %d%%." % [
+			roundi(100.0 * mix["Child"] / n), roundi(100.0 * mix["Senior"] / n), roundi(100.0 * mix["thrill"] / n), roundi(100.0 * mix["wealthy"] / n)], DIM)
+	_text(body, "")
+	_text(body, "Launch", ACCENT)
+	if not mk.launch.is_empty():
+		var l := mk.launch
+		var lname := Marketing.launch_name(l)
+		if Game.day < int(l["day"]):
+			var ok := Marketing.ready(l)
+			_text(body, "The %s launch is on day %d. %s" % [lname, int(l["day"]),
+				"It's ready." if ok else ("Not on show yet. Have it ready by that morning." if String(l["kind"]) == "species" else "Not built yet. Build it before that morning.")], GOOD if ok else WARN)
+		elif mk.launch_result == "on":
+			_text(body, "Launch day: crowds have come for the %s." % lname, GOOD)
+		else:
+			_text(body, "Launch day: the %s isn't there and the guests know it." % lname, BAD)
+	else:
+		_text(body, "Announce a new species or a new kind of attraction %d days ahead for $%s. On the day %d%% more guests come. If it isn't ready by that morning, the crowd still comes, goes home let down, and the papers say so." % [Marketing.LAUNCH_LEAD, thousands(Marketing.LAUNCH_COST), roundi((Marketing.LAUNCH_DRAW - 1.0) * 100.0)], DIM)
+		var opts := mk.launch_options()
+		if opts.is_empty():
+			_text(body, "Nothing to launch now: no new species with a genome and no new attraction unlocked.", DIM)
+		var flow := HFlowContainer.new()
+		body.add_child(flow)
+		for o: Dictionary in opts:
+			var oo := o
+			var b := _button(flow, String(o["name"]), func() -> void:
+				mk.announce(String(oo["kind"]), String(oo["key"]))
+				_fill_window(), "Announce the %s for day %d." % [String(o["name"]), Game.day + Marketing.LAUNCH_LEAD])
+			b.disabled = mk.launch_problem() != ""
+	_text(body, "")
+	_text(body, "Billboards and the mascot", ACCENT)
+	var boards := mk.billboards()
+	_text(body, "%d billboard%s: %d%% more guests. Each one adds less. Build them from Operations." % [boards, "" if boards == 1 else "s", roundi(Marketing.billboard_draw_of(boards) * 100.0)], DIM)
+	_button(body, "Build a billboard ($%s)" % thousands(int(Game.BUILDINGS["billboard"]["cost"])), func() -> void:
+		build_tool.set_tool("building", "billboard"), "Pick the Billboard tool.")
+	if mk.mascot == "":
+		_text(body, "No mascot. A souvenir line of one species sells best when it is the one guests watch most.", DIM)
+	else:
+		_text(body, "Mascot: %s. Pull %d%% (how popular it is against the most watched species). More guests buy souvenirs, pay a little more and spread the word." % [String(Game.SPECIES[mk.mascot]["name"]), roundi(mk.mascot_pull() * 100.0)])
+	if Game.count_buildings_of_type("souvenir_shop") == 0:
+		_text(body, "A mascot needs a Souvenir Shop to sell it.", DIM)
+	var top := Marketing.most_popular()
+	var flow2 := HFlowContainer.new()
+	body.add_child(flow2)
+	for sp: String in Game.species_on_show(true):
+		if sp == mk.mascot:
+			continue
+		var ss := sp
+		var label := String(Game.SPECIES[sp]["name"]) + (" (most watched)" if sp == top else "")
+		var b := _button(flow2, label, func() -> void:
+			mk.set_mascot(ss)
+			_fill_window(), "Make the %s the mascot for $%s." % [String(Game.SPECIES[sp]["name"]), thousands(Marketing.MASCOT_COST)])
+		b.disabled = Game.money < Marketing.MASCOT_COST
 
 
 # --- Small helpers -----------------------------------------------------------

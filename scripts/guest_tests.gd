@@ -302,7 +302,7 @@ func _reach_report() -> void:
 		var v := int(_income[k])
 		if Game.INCOME_CATEGORIES.has(k):
 			income += v
-		elif ["Upkeep", "Salaries", "Staff work", "Compensation"].has(k):
+		elif Game.RUNNING_CATEGORIES.has(k):
 			costs -= v
 	var days := maxf(1.0, float(Game.day - _day0))
 	var whole := days * Game.DAY_LENGTH

@@ -49,6 +49,7 @@ extends Node3D
 ##   --lodgetest         with --demo: staff housing: free hotel rooms without a lodge, twelve to a lodge, their rent, Dave's advice
 ##   --lodge             with --demo: an Employee Lodge by the landing, to look at (prints its cell)
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
+##   --marketingtest     with --demo: campaigns, reputation and headlines, launches, billboards, the mascot, Dave's advice, saving
 ##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
 ##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
 ##   --regioncheck[=X0,Z0,X1,Z1]  with --load: exhibits, where each animal is, fence sections with no ground beside them, a text map
@@ -1095,7 +1096,7 @@ func _show_interior(what: String) -> void:
 func _interior_test() -> void:
 	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "viewing_platform", "viewing_tower", "viewing_dome",
 			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_hut", "camp_tower",
-			"tour_station", "helipad", "balloon_field"]
+			"tour_station", "helipad", "balloon_field", "billboard"]
 	var pl := Game.player
 	var bad: PackedStringArray = []
 	rig.cycle_mode()
@@ -2029,6 +2030,8 @@ func _ready() -> void:
 	add_child(Game.medical)
 	Game.security = Security.new()
 	add_child(Game.security)
+	Game.marketing = Marketing.new()
+	add_child(Game.marketing)
 	Game.livestock = Livestock.new()
 	add_child(Game.livestock)
 	Game.fishery = Fishery.new()
@@ -2397,6 +2400,8 @@ func _ready() -> void:
 		add_child(ContainTest.new())
 	if _args.has("securitytest"):
 		add_child(SecurityTest.new(self))
+	if _args.has("marketingtest"):
+		add_child(MarketingTest.new(self))
 	if _args.has("audittest"):
 		add_child(AuditTest.new(self))
 	if _args.has("lodgetest"):
@@ -2524,6 +2529,7 @@ func _restore(save: Dictionary) -> void:
 	Game.events.from_dict(save.get("events", {}))
 	Game.staff.from_dict(save.get("staff", {}))
 	Game.security.from_dict(save.get("security", {}))
+	Game.marketing.from_dict(save.get("marketing", {}))
 	Game.livestock.from_dict(save.get("livestock", {}))
 	Game.fishery.from_dict(save.get("fishery", {}))
 	Game.wildlife.from_dict(save.get("wildlife", {}))
