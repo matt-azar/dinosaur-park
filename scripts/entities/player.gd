@@ -75,6 +75,12 @@ var pack_open := false
 var chopping := {}
 var _ghost: MeshInstance3D
 var deaths := 0
+# The survival record in a reserve (Survival): this life on foot and the best.
+var alive_time := 0.0           # game-seconds on foot since he last died
+var best_alive := 0.0
+var life_kills := {}            # species or livestock kind -> animals he shot this life
+var most_kills := 0
+var longest_shot := 0.0         # meters, any life
 var hunger := 0.1
 var thirst := 0.1
 var bladder := 0.1
@@ -299,6 +305,9 @@ func revive() -> void:
 	if busy == "camp":
 		wake("")
 	stance = Stance.STAND
+	alive_time = 0.0
+	life_kills = {}
+	pack["water"] = Survival.CANTEEN
 	_hurt_t = 0.0
 	hurt_flash = 0.0
 	_spared = 0.0

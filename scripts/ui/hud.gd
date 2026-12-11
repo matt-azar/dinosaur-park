@@ -277,7 +277,7 @@ func _build_walk(root: Control) -> void:
 func _fill_pack(pl: Player) -> void:
 	var hut := Camp.hut_near(pl.position)
 	var store: Dictionary = Camp.store_of(hut) if hut != null else {}
-	var key := "%s|%s|%s|%s|%s" % [str(pl.pack), pl.build_pick, pl.held, str(store), pl.hunger > 0.02]
+	var key := "%s|%s|%s|%s|%s|%d|%s" % [str(pl.pack), pl.build_pick, pl.held, str(store), pl.hunger > 0.02, int(pl.alive_time / Survival.HOUR), str(pl.life_kills)]
 	if key == _pack_key:
 		return
 	_pack_key = key
@@ -288,6 +288,7 @@ func _fill_pack(pl: Player) -> void:
 	var p := pl.pack
 	_label(_pack_body, "Wood: %d of %d" % [p["wood"], Camp.WOOD_MOST])
 	_label(_pack_body, "Meat: %d raw, %d cooked (at most %d)" % [p["raw"], p["cooked"], Camp.MEAT_MOST])
+	_label(_pack_body, "Canteen: %d of %d sips (T drinks, fill it at a lake or a pond with E)" % [int(p.get("water", 0)), Survival.CANTEEN])
 	_label(_pack_body, "In your hands: %s (Q)" % Player.TOOL_NAMES[pl.held])
 	var eat := HBoxContainer.new()
 	_pack_body.add_child(eat)
@@ -315,6 +316,10 @@ func _fill_pack(pl: Player) -> void:
 		_pack_body.add_child(hrow)
 		_button(hrow, "Store everything", func() -> void: Camp.move_store(pl, hut, true))
 		_button(hrow, "Take what I can", func() -> void: Camp.move_store(pl, hut, false))
+	_label(_pack_body, "Survival record", ).modulate = ACCENT
+	_label(_pack_body, "This life: %s on foot, kills: %s" % [Survival.span(pl.alive_time), Survival.kills_text(pl.life_kills)])
+	_label(_pack_body, "Best: %s on foot, %d kills in one life. Longest shot %s. Deaths %d." % [Survival.span(maxf(pl.best_alive, pl.alive_time)),
+		maxi(pl.most_kills, Survival.kill_count(pl.life_kills)), Units.dist(pl.longest_shot), pl.deaths]).modulate = DIM
 	_button(_pack_body, "Close (I)", func() -> void: pl.pack_open = false)
 
 
@@ -332,7 +337,7 @@ func set_walking(on: bool) -> void:
 	_walk_box.visible = on
 	if started:
 		if Game.reserve:
-			Game.post("On foot with a rifle: WASD to move, R or Shift to run, C to crouch or lie down. Hold the right mouse button to look through the scope, the wheel zooms it, the left button fires. Q changes to the axe and to building, I opens your inventory. Carnivores hunt you, and the herds run from you if they see you. You need food, water and sleep: E drinks at a lake or a pond, cuts meat from a carcass and cooks it at a fire, X eats, Z sleeps. If you die you are back in the park view. Tab leaves.")
+			Game.post("On foot with a rifle: WASD to move, R or Shift to run, C to crouch or lie down. Hold the right mouse button to look through the scope, the wheel zooms it, the left button fires. Q changes to the axe and to building, I opens your inventory. Carnivores hunt you, and the herds run from you if they see you. You need food, water and sleep: E drinks at a lake or a pond and fills your canteen (T drinks from it), cuts meat from a carcass and cooks it at a fire, X eats, Z sleeps. If you die you are back in the park view. Tab leaves.")
 			return
 		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
 
@@ -1616,6 +1621,8 @@ func _fill_wild_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	var dad := w.by_number(d.sire) if d.sire >= 0 else null
 	if d.mother >= 0 or d.sire >= 0:
 		_text(body, "Hatched here. Mother %s, father %s." % [dam.display_name if dam != null and not dam.dead else "dead", dad.display_name if dad != null and not dad.dead else "dead or unknown"], DIM)
+	if d.kills > 0:
+		_text(body, "Has killed %d animal%s." % [d.kills, "" if d.kills == 1 else "s"], DIM)
 	if d.growth >= 1.0 and not d.male:
 		var block := w.breeding_block(d)
 		if block != "":
@@ -2275,6 +2282,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		died += int(w.died_today[cause])
 		causes.append("%d %s" % [int(w.died_today[cause]), cause])
 	_text(body, "Today: %d born, %d died%s. %d eggs in %d nests." % [w.born_today, died, " (%s)" % ", ".join(causes) if died > 0 else "", w.eggs(), w.nests.size()], DIM)
+	_text(body, "%s. Grass and leaves regrow at %d%% of the usual rate." % [Wildlife.season_text(), roundi(Wildlife.season_rate() * 100.0)], GOOD if Wildlife.wet_season() else WARN)
 	if w.full():
 		_text(body, "The island is full: %d dinosaurs, eggs, goats and pigs. No more eggs are laid or young born until numbers fall." % Wildlife.CEILING, WARN)
 	if not w.has_fresh_water():
@@ -2336,6 +2344,25 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		for v: int in [m, f, young, -1, herds.size()]:
 			var l := _label(grid, str(v) if v >= 0 and m + f + young > 0 else "-")
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_food_web(body, w)
+	var notes := w.notables()
+	if not notes.is_empty():
+		_text(body, "")
+		_text(body, "Notable animals", ACCENT)
+		var ng := GridContainer.new()
+		ng.columns = 3
+		ng.add_theme_constant_override("h_separation", 16)
+		body.add_child(ng)
+		for row: Array in notes:
+			var who: Dinosaur = row[1]
+			_label(ng, String(row[0])).modulate = DIM
+			var b := _button(ng, who.display_name, func() -> void:
+				if is_instance_valid(who) and not who.dead:
+					Game.select(who)
+					Game.follow_requested.emit(who), "Click to follow it.")
+			b.flat = true
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			_label(ng, String(row[2]))
 	if w.history.size() >= 2:
 		_text(body, "")
 		var g0 := Graph.new()
@@ -2354,7 +2381,51 @@ func _fill_reserve(body: VBoxContainer) -> void:
 	body.add_child(row)
 	_button(row, "Stock the island", func() -> void:
 		var n: int = Game.wildlife.stock_island()
-		Game.post("%d animals released across the island." % n, "good"), "Releases herds of each herbivore, a raptor pack and a pair of each big carnivore, spread over the island.")
+		Game.post("%d animals released across the island." % n, "good"), "Releases herds of each herbivore, a raptor pack, a pair of each big carnivore and herds of goats and pigs, spread over the island.")
+
+
+## Who has been eating whom over the last week (the Reserve window): a row per
+## hunter with its kills, and what the hunters took, from `Wildlife.history`
+## and today's counts.
+const WEB_DAYS := 7
+
+func _food_web(body: VBoxContainer, w: Wildlife) -> void:
+	var kills := w.kills_today.duplicate()
+	var lost := w.lost_today.duplicate()
+	for i in range(maxi(0, w.history.size() - WEB_DAYS), w.history.size()):
+		var row: Dictionary = w.history[i]
+		for key: String in row:
+			if key.begins_with("kill_"):
+				kills[key.substr(5)] = int(kills.get(key.substr(5), 0)) + int(row[key])
+			elif key.begins_with("lost_"):
+				lost[key.substr(5)] = int(lost.get(key.substr(5), 0)) + int(row[key])
+	if kills.is_empty():
+		return
+	_text(body, "")
+	_text(body, "Kills in the last %d days" % mini(WEB_DAYS + 1, w.history.size() + 1), ACCENT)
+	var hunters: Array[String] = []
+	hunters.assign(kills.keys())
+	hunters.sort_custom(func(a: String, b: String) -> bool: return int(kills[a]) > int(kills[b]))
+	var parts: Array[String] = []
+	for sp in hunters:
+		parts.append("%s %d" % [_kind_name(sp, true), int(kills[sp])])
+	_text(body, "By: " + ", ".join(parts), DIM)
+	var prey: Array[String] = []
+	prey.assign(lost.keys())
+	prey.sort_custom(func(a: String, b: String) -> bool: return int(lost[a]) > int(lost[b]))
+	parts.clear()
+	for sp in prey:
+		parts.append("%s %d" % [_kind_name(sp, true), int(lost[sp])])
+	_text(body, "Taken: " + ", ".join(parts), DIM)
+
+
+## A species' or livestock kind's name for the Reserve window.
+func _kind_name(key: String, plural: bool) -> String:
+	if Game.SPECIES.has(key):
+		return String(Game.SPECIES[key]["name"])
+	if Stock.KINDS.has(key):
+		return String(Stock.KINDS[key]["plural" if plural else "name"]).capitalize()
+	return key.capitalize()
 
 
 ## Selects and follows the next living animal of a species (the Reserve window).
@@ -2899,7 +2970,7 @@ func show_reserve_welcome() -> void:
 	_button(row, "Stock the island for me", func() -> void:
 		var n: int = Game.wildlife.stock_island()
 		Game.post("%d animals released across the island." % n, "good")
-		_close_reserve_welcome(), "Releases herds of each herbivore, a raptor pack and a pair of each big carnivore.")
+		_close_reserve_welcome(), "Releases herds of each herbivore, a raptor pack, a pair of each big carnivore and herds of goats and pigs.")
 	_button(row, "Start with an empty island", _close_reserve_welcome, "Close this and release what you like.")
 	if Game.speed > 0.0:
 		_welcome_speed = Game.speed

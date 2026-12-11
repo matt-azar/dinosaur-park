@@ -341,6 +341,8 @@ func _walk_input(event: InputEvent) -> void:
 			player.cycle_tool()
 		elif k == KEY_I and player.rifle != null:
 			player.pack_open = not player.pack_open
+		elif k == KEY_T and player.rifle != null and player.busy == "" and Survival.active(player):
+			Survival.sip(player)
 		elif k == KEY_X and player.rifle != null and player.busy == "":
 			Camp.eat(player)
 		elif k == KEY_C:

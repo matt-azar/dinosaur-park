@@ -92,6 +92,7 @@ var breed_t := 0.0
 var beaten := 0.0
 var fight_cool := 0.0
 var wins := 0
+var kills := 0           # animals it has killed (reserve records, Wildlife.note_kill)
 var _hunt_t := 0.0
 var _hunt_rest := 0.0
 var _prowl_t := 0.0
@@ -179,7 +180,7 @@ func to_dict() -> Dictionary:
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
 		"watch": [watch_raw, watch_clear, watch_show],
 		"male": male, "band": band, "exile": exile, "mother": mother, "breed_t": breed_t,
-		"beaten": beaten, "wins": wins,
+		"beaten": beaten, "wins": wins, "kills": kills,
 	}
 
 
@@ -205,6 +206,7 @@ func load_dict(d: Dictionary) -> void:
 	breed_t = float(d.get("breed_t", 0.0))
 	beaten = float(d.get("beaten", 0.0))
 	wins = int(d.get("wins", 0))
+	kills = int(d.get("kills", 0))
 	age = float(d.get("age", 0.0))
 	hatched = bool(d.get("hatched", growth < 1.0))
 	life_factor = float(d.get("life_factor", 1.0))
@@ -1486,6 +1488,18 @@ func _start_owner_hunt(pl: Player) -> void:
 	_hunt_t = 0.0
 	_repath = 0.0
 	pl.hunted_by(self)
+	# In a reserve one that sees him from a way off stops and roars before it
+	# comes (2026-12-11, ours): he hears it, and has a moment to shoot or run.
+	_menace_t = 0.0
+	if Game.reserve and _flat_dist(pl.position) > OWNER_MENACE_FROM:
+		_menace_t = OWNER_MENACE
+		model.roar()
+		Audio.contact_call(self)
+
+
+const OWNER_MENACE_FROM := 14.0   # meters beyond which a hunter roars at him first (reserve)
+const OWNER_MENACE := 1.5         # game-seconds it stands roaring
+var _menace_t := 0.0
 
 
 func _valid_prey(t) -> bool:
@@ -1717,6 +1731,7 @@ const DEFEND_CHARGE := 14.0   # meters from which it goes at the hunter itself
 const DEFEND_TIME := 14.0
 const DEFEND_HIT := 0.6       # of its `defense` a second, on a hunter in reach
 const SHELTER := 30.0         # meters the young run to a grown one from
+const FRAGILE := 8.0          # a hunter with less health than this many seconds of a defender's blows breaks off at the first (2026-12-11)
 const DRIVEN_OFF := 25.0       # it was 40
 const BREAK_FED := 0.6          # health a hunter at hunger 0.5 breaks off under
 const BREAK_STARVING := 0.3     # ... and one at hunger 0.95
@@ -1801,9 +1816,15 @@ func struck(amount: float, by: Dinosaur) -> void:
 	health -= amount / max_health()
 	_struck_t = 0.0
 	if health <= 0.0:
+		if Game.wildlife != null:
+			Game.wildlife.note_kill(by, species)
 		die("killed by %s" % by.display_name)
 		return
-	if (state == State.HUNT and health < break_at()) or _food_kind == "eggs" and state in [State.TO_FOOD, State.EAT]:
+	# A small hunter does not trade blows with an armed animal it cannot outlast
+	# (FRAGILE: a raptor gives way to the first blow of a Triceratops, an
+	# Allosaurus only to an Ankylosaurus): one horn or tail is its death.
+	if (state == State.HUNT and (health < break_at() or max_health() < by.power() * FRAGILE)) \
+			or _food_kind == "eggs" and state in [State.TO_FOOD, State.EAT]:
 		break_off(by.position)
 
 
@@ -2390,6 +2411,11 @@ func _act(dt: float) -> void:
 				_target = null
 				return
 			_look = _target.position
+			if _menace_t > 0.0 and _target is Player:
+				_menace_t -= dt
+				_route.clear()
+				_face(_target.position)
+				return
 			if stalking:
 				_stalk(dt)
 			elif Game.reserve:
@@ -2530,6 +2556,7 @@ func _fight(dt: float) -> void:
 			model.roar()
 			Audio.contact_call(self)
 		if foe.health <= 0.0:
+			Game.wildlife.note_kill(self, foe.species)
 			foe.die("a fight with %s" % display_name)
 			Game.wildlife.settle(self, foe)
 			return
@@ -2571,6 +2598,8 @@ func take_damage(amount: float, attacker: Node, answer := true) -> void:
 	health -= amount / max_health()
 	if health <= 0.0:
 		var who: String = attacker.get("display_name") if attacker != null else "an attack"
+		if Game.wildlife != null:
+			Game.wildlife.note_kill(attacker, species)
 		die("killed by %s" % who)
 		return
 	if state == State.SLEEP:

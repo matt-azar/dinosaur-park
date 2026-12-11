@@ -384,6 +384,7 @@ func _segment(a: Vector3, b: Vector3) -> bool:
 		_tell(("Killed the %s." if stock.dead and not was else "Hit the %s.") % stock.kind)
 		if stock.dead and not was:
 			kills += 1
+			Survival.note_kill(player, stock.kind, player.position.distance_to(stock.position) if player != null else 0.0)
 	elif big >= 0.0:
 		Game.titan.take_damage(DAMAGE, self)
 		hits += 1
@@ -407,6 +408,7 @@ func _strike_dino(d: Dinosaur, mult: float, _at: Vector3) -> void:
 	d.shot(amount, "shot by you", player.position if player != null else Vector3.INF)
 	if d.dead:
 		kills += 1
+		Survival.note_kill(player, d.species, player.position.distance_to(d.position) if player != null else 0.0)
 		_tell("Killed %s%s." % [d.display_name, " with a head shot" if mult >= VITAL else ""])
 	else:
 		var where := "in the head" if mult >= VITAL else ("in the chest" if mult >= CHEST else ("in the neck" if mult >= NECK else ""))

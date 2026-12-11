@@ -11,6 +11,14 @@ global uniform vec3 amb_ground;
 global uniform vec3 fill_dir;
 // 0 = plain surfaces (Low preset), 1 = detail textures and bump maps.
 global uniform float surface_detail;
+// 0..1: how far into a nature reserve's dry season (Wildlife.season_phase); 0 in parks.
+global uniform float dry_season;
+
+// Grass browned toward straw in the dry season (`k` varies it over the ground).
+vec3 season_grass(vec3 c, float k) {
+	float lum = dot(c, vec3(0.3, 0.5, 0.2));
+	return mix(c, lum * vec3(1.45, 1.12, 0.58), dry_season * mix(0.35, 0.75, k));
+}
 
 // Soft tiling noise (Tex.clouds): cloud shadows and large-scale variation.
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;

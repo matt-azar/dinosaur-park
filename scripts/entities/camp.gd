@@ -45,7 +45,7 @@ static var _pending := {}
 
 
 static func empty_pack() -> Dictionary:
-	return {"wood": 0, "raw": 0, "cooked": 0}
+	return {"wood": 0, "raw": 0, "cooked": 0, "water": Survival.CANTEEN}
 
 
 static func meat(p: Dictionary) -> int:
@@ -308,7 +308,12 @@ static func to_dict() -> Dictionary:
 		var s: Dictionary = stores[o]
 		keep.append([o.x, o.y, s["wood"], s["raw"], s["cooked"]])
 	var pack: Dictionary = Game.player.pack if Game.player != null else empty_pack()
-	return {"fires": fires, "stores": keep, "pack": pack.duplicate()}
+	var record := {}
+	if Game.player != null:
+		var pl := Game.player
+		record = {"alive": snappedf(pl.alive_time, 0.1), "best": snappedf(pl.best_alive, 0.1), "kills": pl.life_kills.duplicate(),
+			"most": pl.most_kills, "shot": snappedf(pl.longest_shot, 0.1), "deaths": pl.deaths}
+	return {"fires": fires, "stores": keep, "pack": pack.duplicate(), "record": record}
 
 
 static func from_dict(d: Dictionary) -> void:
@@ -325,6 +330,14 @@ static func restore(pl: Player) -> void:
 	var pack: Dictionary = _pending.get("pack", {})
 	for k in ["wood", "raw", "cooked"]:
 		pl.pack[k] = int(pack.get(k, 0))
+	pl.pack["water"] = int(pack.get("water", Survival.CANTEEN))
+	var record: Dictionary = _pending.get("record", {})
+	pl.alive_time = float(record.get("alive", 0.0))
+	pl.best_alive = float(record.get("best", 0.0))
+	pl.life_kills = record.get("kills", {}).duplicate()
+	pl.most_kills = int(record.get("most", 0))
+	pl.longest_shot = float(record.get("shot", 0.0))
+	pl.deaths = int(record.get("deaths", pl.deaths))
 	for row: Array in _pending.get("fires", []):
 		var f := Campfire.make(pl.get_parent(), Vector3(float(row[0]), float(row[1]), float(row[2])), float(row[3]))
 		if f.fuel <= 0.0:

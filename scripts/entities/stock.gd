@@ -278,6 +278,8 @@ func take_damage(amount: float, attacker: Node) -> void:
 		return
 	health -= amount / (float(data["hp"]) * lerpf(0.4, 1.0, growth))
 	if health <= 0.0:
+		if attacker is Dinosaur and Game.wildlife != null:
+			Game.wildlife.note_kill(attacker, kind)
 		_perish("killed by %s" % attacker.display_name if attacker is Dinosaur else "shot")
 
 

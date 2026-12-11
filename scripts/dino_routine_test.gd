@@ -824,7 +824,7 @@ func _check_needs(feeder: Building, ground: Vector2i) -> void:
 	var here := goat.cell()
 	for dx in range(-2, 3):
 		for dz in range(-2, 3):
-			stock._pasture[Vector2i(here.x / Livestock.PATCH + dx, here.y / Livestock.PATCH + dz)] = Vector2(0.0, stock.clock)
+			stock._pasture[Vector2i(here.x / Livestock.PATCH + dx, here.y / Livestock.PATCH + dz)] = Vector2(0.0, stock.grass_clock)
 	goat.hunger = 0.8
 	goat._wait = 0.0
 	Game.day_time = 0.4
@@ -873,7 +873,7 @@ func _check_needs(feeder: Building, ground: Vector2i) -> void:
 	var thin := stock.release(feeder, ground, "goat")
 	for dx in range(-1, 2):
 		for dz in range(-1, 2):
-			stock._pasture[Vector2i(ground.x / Livestock.PATCH + dx, ground.y / Livestock.PATCH + dz)] = Vector2(0.0, stock.clock)
+			stock._pasture[Vector2i(ground.x / Livestock.PATCH + dx, ground.y / Livestock.PATCH + dz)] = Vector2(0.0, stock.grass_clock)
 	thin.hunger = 1.0
 	thin.health = 0.0005
 	_run_stock(2.0)

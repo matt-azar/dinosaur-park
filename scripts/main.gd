@@ -2159,11 +2159,17 @@ func _ready() -> void:
 			rig.set_view(PI, 0.6, 30.0)
 		print("VULTURES at cell %s" % str(base + Vector2i(5, 0)))
 	elif Game.reserve and _args.has("stock") and not _loaded:
-		print("STOCK %d animals" % Game.wildlife.stock_island())
+		# --livestock=G,P sets the goats and pigs a herd (0,0 for none).
+		var lv := String(_args.get("livestock", "%d,%d" % [Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS])).split(",")
+		print("STOCK %d animals" % Game.wildlife.stock_island(int(lv[0]), int(lv[1]) if lv.size() > 1 else int(lv[0])))
 		if String(_args["stock"]) == "look" and not Game.dinosaurs.is_empty():
 			# For pictures: the camera on the first herd, the Reserve window's numbers ready.
 			rig.target = Game.dinosaurs[0].position
 			rig.set_view(PI, 0.7, 45.0)
+	if Game.reserve and _args.has("survivalprobe"):
+		add_child(SurvivalProbe.new(self, String(_args["survivalprobe"])))
+	if Game.reserve and _args.has("season"):
+		Wildlife.season_shift = float(_args["season"])
 	if Game.reserve and _args.has("rifle"):
 		_rifle_look.call_deferred(String(_args["rifle"]))
 	if Game.reserve and _args.has("camp"):
@@ -2171,16 +2177,36 @@ func _ready() -> void:
 	if _args.has("reserverun"):
 		# --reserve --stock --reserverun=DAYS: a line a day of who lives, to tune the ecology.
 		var last_day := int(_args["reserverun"])
+		Wildlife.log_deaths = true
 		var t0 := Time.get_ticks_msec()
 		Game.day_started.connect(func(day: int) -> void:
 			var row: Dictionary = Game.wildlife.history[-1] if not Game.wildlife.history.is_empty() else {}
 			var parts: Array[String] = []
 			for sp: String in Game.SPECIES:
-				parts.append("%s=%d" % [sp.substr(0, 4), int(row.get(sp, 0))])
+				parts.append("%s=%d" % [sp.substr(0, 4) if sp != "deinosuchus" else "croc", int(row.get(sp, 0))])
 			var causes: Array[String] = []
 			for key: String in row:
 				if key.begins_with("died_"):
 					causes.append("%s=%d" % [key.substr(5), int(row[key])])
+			var kills: Array[String] = []
+			for key: String in row:
+				if key.begins_with("kill_") or key.begins_with("lost_"):
+					kills.append("%s=%d" % [key.substr(0, 9), int(row[key])])
+			kills.sort()
+			print("KILLS day=%d %s" % [day - 1, " ".join(kills)])
+			# What keeps each carnivore species' grown females from laying.
+			var blocks := {}
+			for d in Game.dinosaurs:
+				if d.dead or d.male or d.growth < 1.0 or not d.is_carnivore():
+					continue
+				var why := Game.wildlife.breeding_block(d)
+				var key := "%s:%s" % [d.species.substr(0, 4) if d.species != "deinosuchus" else "croc", why.split(" ")[0] if why != "" else "ok"]
+				blocks[key] = int(blocks.get(key, 0)) + 1
+			var bl: Array[String] = []
+			for k: String in blocks:
+				bl.append("%s=%d" % [k, int(blocks[k])])
+			bl.sort()
+			print("BLOCKS day=%d %s" % [day - 1, " ".join(bl)])
 			print("RESERVE day=%d herb=%d carn=%d stock=%d born=%d died=%d (%s) eggs=%d herds=%d | %s | %ds" % [day - 1, int(row.get("herbivores", 0)), int(row.get("carnivores", 0)), int(row.get("livestock", 0)),
 				int(row.get("born", 0)), int(row.get("died", 0)), " ".join(causes), Game.wildlife.eggs(), Game.wildlife.bands.size(), " ".join(parts), (Time.get_ticks_msec() - t0) / 1000])
 			if day > last_day:

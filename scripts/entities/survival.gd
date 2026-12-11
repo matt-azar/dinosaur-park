@@ -30,6 +30,11 @@ const WEARY := 0.15             # energy under which he cannot run
 const SLEEP_NEEDS := 0.5        # hunger and thirst asleep, as a share of awake
 
 
+const CANTEEN := 4              # sips his canteen holds (2026-12-11, ours)
+const SIP := 0.3                # thirst a sip takes off: a full canteen is a day's water and a bit
+const HOUR := 30.0              # game-seconds in an hour of daylight (DAY_LENGTH over 16)
+
+
 static func active(pl: Player) -> bool:
 	return Game.reserve and pl != null and pl.rig != null and pl.rig.walking()
 
@@ -37,6 +42,7 @@ static func active(pl: Player) -> bool:
 ## A game-step of hunger and thirst; returns the cause if he died of it.
 static func tick(pl: Player, sdt: float) -> String:
 	var asleep := pl.busy == "camp"
+	pl.alive_time += sdt
 	var needs := sdt * (SLEEP_NEEDS if asleep else 1.0)
 	pl.hunger = minf(1.0, pl.hunger + needs / HUNGER_TIME)
 	pl.thirst = minf(1.0, pl.thirst + needs / THIRST_TIME)
@@ -75,7 +81,7 @@ static func target(pl: Player) -> Dictionary:
 	if food != null:
 		return {"obj": food, "prompt": "E: cut meat from the %s" % _name(food), "survival": "cut"}
 	var water := water_near(pl.position)
-	if water == 1 and pl.thirst > 0.02:
+	if water == 1 and (pl.thirst > 0.02 or int(pl.pack.get("water", 0)) < CANTEEN):
 		return {"obj": null, "prompt": "E: drink", "survival": "drink"}
 	if water == 2 and pl.thirst > 0.25:
 		return {"obj": null, "prompt": "Seawater. Find a lake or a pond to drink from.", "survival": "sea"}
@@ -103,7 +109,9 @@ static func use(pl: Player, t: Dictionary) -> void:
 				pl.pack_open = true
 		"drink":
 			pl.thirst = 0.0
-			pl.say("You", "You drink your fill.")
+			var had := int(pl.pack.get("water", 0))
+			pl.pack["water"] = CANTEEN
+			pl.say("You", "You drink your fill%s." % (" and fill your canteen" if had < CANTEEN else ""))
 
 
 ## The nearest carcass with meat on it within REACH: a goat, a pig or a dinosaur.
@@ -152,11 +160,65 @@ static func _name(c: Node3D) -> String:
 	return String((c as Stock).kind)
 
 
+## T or the inventory: a sip from the canteen.
+static func sip(pl: Player) -> void:
+	var left := int(pl.pack.get("water", 0))
+	if left <= 0:
+		pl.say("You", "Your canteen is empty. Fill it at a lake or a pond.")
+		return
+	if pl.thirst < 0.05:
+		pl.say("You", "You are not thirsty.")
+		return
+	pl.pack["water"] = left - 1
+	pl.thirst = maxf(0.0, pl.thirst - SIP)
+	pl.say("You", "You drink from your canteen (%d sip%s left)." % [left - 1, "" if left - 1 == 1 else "s"])
+
+
+## A kill of his with the rifle, for the survival record: `what` a species or
+## livestock kind, `dist` meters.
+static func note_kill(pl: Player, what: String, dist: float) -> void:
+	if pl == null or not Game.reserve:
+		return
+	pl.life_kills[what] = int(pl.life_kills.get(what, 0)) + 1
+	pl.longest_shot = maxf(pl.longest_shot, dist)
+
+
+## "1 day 5 hours" (a day of 24 hours, the night included).
+static func span(t: float) -> String:
+	var hours := int(t / HOUR)
+	var days := hours / 24
+	hours %= 24
+	if days == 0:
+		return "%d hour%s" % [hours, "" if hours == 1 else "s"] if hours > 0 else "under an hour"
+	return "%d day%s %d hour%s" % [days, "" if days == 1 else "s", hours, "" if hours == 1 else "s"]
+
+
+## Kills this life as "2 Edmontosaurus, 1 goat".
+static func kills_text(kills: Dictionary) -> String:
+	var parts: Array[String] = []
+	for k: String in kills:
+		var n := int(kills[k])
+		var name := String(Game.SPECIES[k]["name"]) if Game.SPECIES.has(k) else (String(Stock.KINDS[k]["name"] if n == 1 else Stock.KINDS[k]["plural"]).to_lower() if Stock.KINDS.has(k) else k)
+		parts.append("%d %s" % [n, name])
+	return ", ".join(parts) if not parts.is_empty() else "none"
+
+
+static func kill_count(kills: Dictionary) -> int:
+	var n := 0
+	for k: String in kills:
+		n += int(kills[k])
+	return n
+
+
 ## He died: how, back to the park view, and a fresh start next time.
 static func die(pl: Player, how: String) -> void:
 	pl.deaths += 1
 	pl.end_talk()
-	Game.post("You died %s." % how, "alert")
+	var record := pl.alive_time > pl.best_alive
+	pl.best_alive = maxf(pl.best_alive, pl.alive_time)
+	pl.most_kills = maxi(pl.most_kills, kill_count(pl.life_kills))
+	Game.post("You died %s after %s on foot (kills: %s).%s" % [how, span(pl.alive_time), kills_text(pl.life_kills),
+		" Your longest yet." if record and pl.deaths > 1 else ""], "alert")
 	var rig := pl.rig
 	pl.revive()
 	if rig != null and rig.walking():

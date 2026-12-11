@@ -71,6 +71,7 @@ var _slice := 0
 var _band_t := 0.5
 var _full_told := false
 var clock := 0.0              # game-seconds the park's pasture has known (saved)
+var grass_clock := 0.0        # the same at the season's growing rate (Wildlife.season_rate): pasture regrows by it
 var lost := {}                # cause -> animals lost to hunger or thirst today
 var _lost_day := -1
 var _pasture := {}            # block (PATCH cells square) -> Vector2(grass left 0..1, clock then)
@@ -374,6 +375,7 @@ func _process(delta: float) -> void:
 
 func _step(dt: float) -> void:
 	clock += dt
+	grass_clock += dt * (Wildlife.season_rate() if Game.reserve else 1.0)
 	_grid_t -= dt
 	if _grid_t <= 0.0:
 		_grid_t = 1.0
@@ -607,7 +609,7 @@ func pasture(c: Vector2i) -> float:
 	var e: Variant = _pasture.get(Vector2i(c.x / PATCH, c.y / PATCH))
 	if e == null:
 		return 1.0
-	return minf(1.0, (e as Vector2).x + (clock - (e as Vector2).y) / (REGROW_DAYS * Game.DAY_LENGTH))
+	return minf(1.0, (e as Vector2).x + (grass_clock - (e as Vector2).y) / (REGROW_DAYS * Game.DAY_LENGTH))
 
 
 ## An animal at `c` eats up to `want` of its patch: what it got.
@@ -615,7 +617,7 @@ func graze(c: Vector2i, want: float) -> float:
 	var have := pasture(c)
 	var got := minf(have, want)
 	if got > 0.0:
-		_pasture[Vector2i(c.x / PATCH, c.y / PATCH)] = Vector2(have - got, clock)
+		_pasture[Vector2i(c.x / PATCH, c.y / PATCH)] = Vector2(have - got, grass_clock)
 	return got
 
 
@@ -1150,7 +1152,7 @@ func to_dict() -> Dictionary:
 	var eaten := []
 	for b: Vector2i in _pasture:
 		var e: Vector2 = _pasture[b]
-		var left := minf(1.0, e.x + (clock - e.y) / (REGROW_DAYS * Game.DAY_LENGTH))
+		var left := minf(1.0, e.x + (grass_clock - e.y) / (REGROW_DAYS * Game.DAY_LENGTH))
 		if left < 0.97:
 			eaten.append([b.x, b.y, snappedf(left, 0.01)])
 	# One in the back of a ranger's jeep is saved where it was caught.
@@ -1169,6 +1171,7 @@ func from_dict(d: Dictionary) -> void:
 	shot_today = int(d.get("shot_today", 0))
 	_bands = int(d.get("bands", 0))
 	clock = 0.0
+	grass_clock = 0.0
 	for row: Array in d.get("pasture", []):
 		_pasture[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), 0.0)
 	for row: Array in d.get("animals", []):

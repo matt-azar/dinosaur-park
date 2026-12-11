@@ -63,6 +63,10 @@ surface_detail={
 "type": "float",
 "value": 1.0
 }
+dry_season={
+"type": "float",
+"value": 0.0
+}
 fill_dir={
 "type": "vec3",
 "value": Vector3(0, 0, 1)

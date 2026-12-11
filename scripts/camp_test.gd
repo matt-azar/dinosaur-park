@@ -192,6 +192,29 @@ func _hut() -> void:
 	_check(d["fires"].size() == fires and fires >= 1, "the fires are saved (%d)" % fires)
 	Camp.move_store(_pl, hut, false)
 	_check(int(_pl.pack["raw"]) == 2, "and taken out again")
+	# The canteen and the survival record (2026-12-11).
+	_pl.pack["water"] = Survival.CANTEEN
+	_pl.thirst = 0.8
+	Survival.sip(_pl)
+	_check(int(_pl.pack["water"]) == Survival.CANTEEN - 1 and absf(_pl.thirst - (0.8 - Survival.SIP)) < 0.001, "a sip from the canteen")
+	_pl.pack["water"] = 0
+	_pl.thirst = 0.6
+	Survival.sip(_pl)
+	_check(absf(_pl.thirst - 0.6) < 0.001, "an empty canteen gives nothing")
+	_pl.alive_time = Survival.HOUR * 30.0
+	Survival.note_kill(_pl, "goat", 120.0)
+	Survival.note_kill(_pl, "edmontosaurus", 80.0)
+	_check(Survival.span(_pl.alive_time) == "1 day 6 hours", "time on foot reads " + Survival.span(_pl.alive_time))
+	_check(Survival.kill_count(_pl.life_kills) == 2 and is_equal_approx(_pl.longest_shot, 120.0), "his kills and longest shot are kept")
+	var rec := JSON.parse_string(JSON.stringify(Camp.to_dict())) as Dictionary
+	_check(int(rec["pack"]["water"]) == 0 and float(rec["record"]["best"]) >= 0.0 and int(rec["record"]["kills"]["goat"]) == 1, "the canteen and the record are saved")
+	var deaths := _pl.deaths
+	Survival.die(_pl, "of a test")
+	_check(_pl.deaths == deaths + 1 and is_equal_approx(_pl.best_alive, Survival.HOUR * 30.0) and _pl.alive_time == 0.0 \
+		and _pl.life_kills.is_empty() and int(_pl.pack["water"]) == Survival.CANTEEN and _pl.most_kills == 2, "dying keeps the best and starts a new life")
+	var rig: CameraRig = get_parent().rig
+	if not rig.walking():
+		rig.toggle_walk()
 	# Sleeping in it, out of reach.
 	_pl.set_held("rifle")
 	_pl.energy = 0.5

@@ -33,7 +33,7 @@ void fragment() {
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
-	ALBEDO = tex_to_lin(t.rgb) * COLOR.rgb * 2.0 * cloud_factor(wpos.xz);
+	ALBEDO = season_grass(tex_to_lin(t.rgb) * COLOR.rgb * 2.0, fract(wpos.x * 0.013 + wpos.z * 0.017)) * cloud_factor(wpos.xz);
 	EMISSION = ALBEDO * hemi(vec3(0.0, 1.0, 0.0));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.1;

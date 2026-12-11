@@ -58,6 +58,7 @@ const SCENT := 2000.0         # meters a hungry hunter finds its way to prey fro
 const PACK_REACH := 60.0      # meters within which packmates count on each other in a hunt
 const SCAVENGE := 0.4         # hunger at which a hunter goes to a carcass in reach
 const HUNT_FROM := 0.7       # and at which it hunts
+const STARVING := 0.85        # from this hunger a hunter will take another hunter
 const CHASE := 32.0           # game-seconds a hunt lasts before the hunter gives up
 const HUNT_REST := 45.0       # and how long it rests before the next
 const JOIN_REACH := 60.0      # meters within which an animal joins a herd, or herds merge
@@ -71,6 +72,8 @@ const ALERT := 28.0           # meters at which prey sees a hunter coming (the w
 const FED_REACH := 50.0       # meters within which a hunter's young share what their mother eats
 const THIRST := 0.4           # thirst grows this much slower: one long drink a day
 const HISTORY_DAYS := 120
+const STOCK_GOATS := 10       # goats in each of the two herds "Stock the island" lets out
+const STOCK_PIGS := 8         # and pigs in each of its two pig herds
 
 ## Herd number -> {"species", "anchor" (cell), "members" (Array[Dinosaur]),
 ## "center" (Vector3), "move_t", "adults", "males", "females"}. Only "species",
@@ -83,6 +86,9 @@ var nests: Array[Dictionary] = []
 var history: Array[Dictionary] = []
 var born_today := 0
 var died_today := {}          # cause -> count
+static var log_deaths := false  # --reserverun: a DEATH line for each dinosaur that dies
+var kills_today := {}         # hunter species -> animals it killed today (dinosaurs, goats, pigs)
+var lost_today := {}          # prey species or livestock kind -> animals killed by hunters today
 var rng := RandomNumberGenerator.new()
 var _counter := 0
 var _t := 0.0
@@ -92,6 +98,7 @@ var _mm: MultiMesh
 
 func _ready() -> void:
 	rng.seed = 90210
+	RenderingServer.global_shader_parameter_set("dry_season", 0.0)
 	Game.day_started.connect(_close_day)
 	_mm = MultiMesh.new()
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -166,7 +173,9 @@ func release(sp: String, c: Vector2i, male_value := -1) -> Dinosaur:
 ## A starting population spread over the island: herds of each herbivore, a
 ## raptor pack and a pair of each big hunter, the hunters away from the herds.
 ## Returns how many were released.
-func stock_island() -> int:
+## Releases a starting set: herds of each herbivore, a raptor pack, a few of
+## each big hunter, and two herds each of goats (`goats` a herd) and pigs.
+func stock_island(goats := STOCK_GOATS, pigs := STOCK_PIGS) -> int:
 	var plan := [["edmontosaurus", 12], ["triceratops", 8], ["stegosaurus", 6], ["brachiosaurus", 6],
 		["edmontosaurus", 10], ["triceratops", 6], ["ankylosaurus", 5],
 		["deinonychus", 5], ["allosaurus", 3], ["tyrannosaurus", 2], ["spinosaurus", 2], ["deinosuchus", 3]]
@@ -189,6 +198,19 @@ func stock_island() -> int:
 				males += 1
 			release(sp, c, 1 if male else 0)
 			n += 1
+	# Goats and pigs too: the small hunters live on them (a raptor pack cannot
+	# take a grown Triceratops), and they fill the gaps between the herds.
+	for h in 4:
+		var kind := "goat" if h % 2 == 0 else "pig"
+		var count := goats if kind == "goat" else pigs
+		var spot := _open_spot(taken, false)
+		if spot == ParkMap.NO_CELL:
+			continue
+		taken.append(spot)
+		for k in count:
+			var c := _near_cell(spot, 4)
+			if c != ParkMap.NO_CELL and Game.livestock.release_grown(kind, c) != null:
+				n += 1
 	return n
 
 
@@ -262,9 +284,11 @@ func _process(delta: float) -> void:
 	var dt := Game.sim_dt(delta)
 	if dt <= 0.0:
 		return
+	leaf_clock += dt * season_rate()
 	_t -= dt
 	if _t <= 0.0:
 		_t += 1.0
+		RenderingServer.global_shader_parameter_set("dry_season", maxf(0.0, -sin(TAU * season_phase())))
 		_band()
 		_breed(1.0 / Game.DAY_LENGTH)
 		_tick_nests(1.0 / Game.DAY_LENGTH)
@@ -757,6 +781,10 @@ func _takes(h: Dinosaur, d: Dinosaur, might: Vector2) -> bool:
 		return false
 	if d.is_carnivore() and d.max_health() > h.max_health() * 0.4:
 		return false
+	# Another hunter is a rival, not a meal: only a starving one hunts it
+	# (2026-12-11: the two giants were eating most of the raptors).
+	if d.is_carnivore() and h.hunger < STARVING:
+		return false
 	if ECO[d.species].get("safe", false) and d.growth >= 0.8 and d.health > 0.4:
 		return false
 	var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
@@ -989,6 +1017,16 @@ func nest_at(p: Vector3, reach := 2.5) -> Dictionary:
 
 # --- The record ---------------------------------------------------------------
 
+## A hunter killed `prey` (a species or livestock kind). Kept by day for the
+## Reserve window's table of who eats whom and for `--reserverun`.
+func note_kill(hunter: Node, prey: String) -> void:
+	if not Game.reserve or not (hunter is Dinosaur):
+		return
+	var sp: String = (hunter as Dinosaur).species
+	(hunter as Dinosaur).kills += 1
+	kills_today[sp] = int(kills_today.get(sp, 0)) + 1
+	lost_today[prey] = int(lost_today.get(prey, 0)) + 1
+
 func note_death(d: Dinosaur, reason: String) -> void:
 	var cause := "other"
 	if reason.begins_with("killed by") or reason.begins_with("a fight"):
@@ -1002,6 +1040,8 @@ func note_death(d: Dinosaur, reason: String) -> void:
 	elif reason.begins_with("shot"):
 		cause = "shot"
 	died_today[cause] = int(died_today.get(cause, 0)) + 1
+	if log_deaths:
+		print("DEATH %s %s age=%.1f grown=%.2f %s by=%s" % [d.species, cause, d.age, d.growth, "m" if d.male else "f", reason])
 	if bands.has(d.band):
 		(bands[d.band]["members"] as Array).erase(d)
 
@@ -1036,8 +1076,48 @@ static func run_speed(sp: String, usual: float) -> float:
 	return float(ECO[sp].get("run", usual))
 
 
+## Game-seconds of growing the trees have known: runs at the season's rate.
 func _leaf_clock() -> float:
-	return (Game.day + Game.day_time) * Game.DAY_LENGTH
+	return leaf_clock
+
+
+# --- Seasons -------------------------------------------------------------------
+# A reserve has a wet and a dry season (2026-12-11, ours): grass and leaves grow
+# back at `season_rate()`, from 1 + SEASON_SWING at the height of the rains to
+# 1 - SEASON_SWING at the height of the dry, a full turn every SEASON_DAYS. The
+# mean is 1, so a whole year feeds what it did before seasons. The island
+# starts at the beginning of the wet season.
+const SEASON_DAYS := 24.0
+const SEASON_SWING := 0.6
+var leaf_clock := 0.0
+
+
+## 0..1 through the year: 0 the start of the rains, 0.5 the start of the dry.
+static func season_phase() -> float:
+	return fposmod((Game.day - 1 + Game.day_time) / SEASON_DAYS + season_shift, 1.0)
+
+
+## --season=F: start that share of the way through the year (pictures, tests).
+static var season_shift := 0.0
+
+
+## How fast grass and leaves grow back, as a share of the usual (parks: 1).
+static func season_rate() -> float:
+	if not Game.reserve:
+		return 1.0
+	return 1.0 + SEASON_SWING * sin(TAU * season_phase())
+
+
+static func wet_season() -> bool:
+	return season_phase() < 0.5
+
+
+## "Wet season, day 3 of 12" for the Reserve window.
+static func season_text() -> String:
+	var into := season_phase() * SEASON_DAYS
+	var half := SEASON_DAYS * 0.5
+	var day := int(fmod(into, half)) + 1
+	return "%s season, day %d of %d" % ["Wet" if wet_season() else "Dry", day, int(half)]
 
 
 ## Leaves left on the tree at `c`, 0..1.
@@ -1059,6 +1139,62 @@ func take_browse(c: Vector2i, want: float) -> float:
 	if got > 0.0:
 		_browse[c] = Vector2(have - got / k, _leaf_clock())
 	return got
+
+
+## The island's notable animals for the Reserve window: [title, Dinosaur,
+## what makes it so]. The oldest, the heaviest, the deadliest hunter and the
+## one with the most living young and grandyoung.
+func notables() -> Array:
+	var oldest: Dinosaur = null
+	var heaviest: Dinosaur = null
+	var hunter: Dinosaur = null
+	var by_number := {}
+	for d in Game.dinosaurs:
+		if d.dead:
+			continue
+		by_number[d.number] = d
+		if oldest == null or d.age > oldest.age:
+			oldest = d
+		if heaviest == null or d.weight_kg() > heaviest.weight_kg():
+			heaviest = d
+		if d.kills > 0 and (hunter == null or d.kills > hunter.kills):
+			hunter = d
+	# Living descendants: children, and their children, counted to each parent.
+	var family := {}
+	for d in Game.dinosaurs:
+		if d.dead:
+			continue
+		var seen := {}
+		var line: Array[int] = [d.mother, d.sire]
+		var depth := 0
+		while not line.is_empty() and depth < 6:
+			var next: Array[int] = []
+			for n in line:
+				if n < 0 or seen.has(n):
+					continue
+				seen[n] = true
+				family[n] = int(family.get(n, 0)) + 1
+				var p: Dinosaur = by_number.get(n)
+				if p != null:
+					next.append(p.mother)
+					next.append(p.sire)
+			line = next
+			depth += 1
+	var founder: Dinosaur = null
+	for n: int in family:
+		var p: Dinosaur = by_number.get(n)
+		if p != null and (founder == null or int(family[n]) > int(family[founder.number])):
+			founder = p
+	var out := []
+	if oldest != null:
+		out.append(["Oldest", oldest, "%.0f days old" % oldest.age])
+	if heaviest != null:
+		out.append(["Heaviest", heaviest, Dinosaur.weight_text(heaviest.weight_kg())])
+	if hunter != null:
+		out.append(["Deadliest hunter", hunter, "%d kill%s" % [hunter.kills, "" if hunter.kills == 1 else "s"]])
+	if founder != null:
+		out.append(["Largest family", founder, "%d living descendant%s" % [int(family[founder.number]), "" if int(family[founder.number]) == 1 else "s"]])
+	return out
 
 
 func census() -> Dictionary:
@@ -1086,12 +1222,18 @@ func _close_day(day: int) -> void:
 		died += int(died_today[cause])
 		row["died_" + cause.replace(" ", "_")] = int(died_today[cause])
 	row["died"] = died
+	for sp: String in kills_today:
+		row["kill_" + sp] = int(kills_today[sp])
+	for sp: String in lost_today:
+		row["lost_" + sp] = int(lost_today[sp])
 	history.append(row)
 	while history.size() > HISTORY_DAYS:
 		history.pop_front()
 	Game.post("Day %d: %d herbivores, %d carnivores, %d goats and pigs, %d born, %d died." % [day - 1, int(row["herbivores"]), int(row["carnivores"]), int(row["livestock"]), born_today, died], "info", true)
 	born_today = 0
 	died_today = {}
+	kills_today = {}
+	lost_today = {}
 
 
 func to_dict() -> Dictionary:
@@ -1105,7 +1247,7 @@ func to_dict() -> Dictionary:
 		if left < 0.99 and Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0:
 			leaves.append([c.x, c.y, snappedf(left, 0.01)])
 	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves,
-		"born_today": born_today, "died_today": died_today, "camp": Camp.to_dict()}
+		"born_today": born_today, "died_today": died_today, "kills_today": kills_today, "lost_today": lost_today, "camp": Camp.to_dict()}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -1134,4 +1276,6 @@ func from_dict(d: Dictionary) -> void:
 	_counter = int(d.get("counter", 0))
 	born_today = int(d.get("born_today", 0))
 	died_today = d.get("died_today", {})
+	kills_today = d.get("kills_today", {})
+	lost_today = d.get("lost_today", {})
 	_draw_nests()

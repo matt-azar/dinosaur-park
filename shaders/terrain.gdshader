@@ -92,6 +92,7 @@ void fragment() {
 		c = mix(c, textureGrad(ground_tex, vec3(uv * 0.23 + 0.5, 0.0), dx * 0.23, dy * 0.23).rgb, 0.4);
 		c *= mix(vec3(0.8, 0.9, 0.78), vec3(1.2, 1.1, 0.96), smoothstep(0.25, 0.75, patch));
 	}
+	c = season_grass(c, patch);
 	vec3 grass = c;
 	if (w_dirt > 0.003) {
 		c = mix(c, textureGrad(ground_tex, vec3(uv, 1.0), dx, dy).rgb, w_dirt);
