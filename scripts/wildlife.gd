@@ -517,6 +517,12 @@ func roam_goal(d: Dinosaur) -> Vector2i:
 		if mom != null and not mom.dead:
 			center = mom.cell()
 			reach = 3
+	if not d.male and center == here:
+		# A mother stays about her nest while it lies.
+		var nest := nest_of(d.number)
+		if not nest.is_empty():
+			center = map.world_to_cell(Vector3(float(nest["x"]), 0, float(nest["z"])))
+			reach = 4
 	if center == here and not b.is_empty():
 		center = b["anchor"]
 		# A grown male hunter with no mate goes looking where there is one.
@@ -938,6 +944,31 @@ func _draw_nests() -> void:
 		var xf := Transform3D(Basis(Vector3.UP, x * 1.7).scaled(Vector3(k, k, k)), Vector3(x, Game.terrain.height_at(x, z), z))
 		_mm.set_instance_transform(i, xf)
 		_mm.set_instance_color(i, Color.WHITE)
+
+
+## Her nest while it lies ({} for none).
+func nest_of(mother: int) -> Dictionary:
+	for nest in nests:
+		if int(nest["mother"]) == mother:
+			return nest
+	return {}
+
+
+## Whether the nest's mother is near enough to it to see a thief off.
+func guarded(nest: Dictionary) -> bool:
+	var mom := by_number(int(nest["mother"]))
+	if mom == null or mom.dead or mom.carried or mom.power() <= 0.0:
+		return false
+	return Vector2(mom.position.x - float(nest["x"]), mom.position.z - float(nest["z"])).length() < Dinosaur.NEST_GUARD
+
+
+## A thief takes one egg; the last one empties the nest.
+func take_egg(nest: Dictionary, thief: Dinosaur) -> void:
+	nest["eggs"] = int(nest["eggs"]) - 1
+	if int(nest["eggs"]) <= 0:
+		nests.erase(nest)
+		Game.post("%s ate a %s nest's eggs." % [thief.display_name, String(Game.SPECIES[String(nest["species"])]["name"])], "info", true)
+	_draw_nests()
 
 
 ## The nest nearest a point on the ground, for the inspector's hint (or {}).

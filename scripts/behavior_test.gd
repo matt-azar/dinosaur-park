@@ -30,6 +30,10 @@ func _process(_delta: float) -> void:
 	_keep_clear()
 	_frights()
 	_crowd()
+	_mothers()
+	_nests()
+	_chorus()
+	_practice()
 	_done()
 
 
@@ -387,4 +391,94 @@ func _crowd() -> void:
 	var allo := _spawn("allosaurus", 13, 13)
 	allo.hunger = 0.1
 	_check(not allo.routine._go_crowd(), "a fed hunter has no interest in the guests")
+	_clear()
+
+
+func _mothers() -> void:
+	var mom := _spawn("allosaurus", 10, 13)
+	mom.male = false
+	var young := _spawn("allosaurus", 13, 13, 0.3)
+	young.mother = mom.number
+	var raptor := _spawn("deinonychus", 20, 13)
+	raptor.hunger = 0.8
+	raptor._start_hunt(young)
+	raptor.stalking = false
+	_check(mom._guard_brood() and mom.state == Dinosaur.State.DEFEND and mom._target == raptor,
+		"a mother Allosaurus faces a raptor after her young (%s)" % mom.state_name())
+	_run(20.0)
+	_check(not young.dead and raptor.state != Dinosaur.State.HUNT and raptor._hunt_rest > 0.0,
+		"she drives it off (young dead %s, raptor %s)" % [young.dead, raptor.state_name()])
+	var rex := _spawn("tyrannosaurus", 20, 16)
+	raptor.state = Dinosaur.State.IDLE
+	mom.state = Dinosaur.State.IDLE
+	rex.hunger = 0.8
+	rex._start_hunt(young)
+	_check(not mom._guard_brood(), "but not a Tyrannosaurus")
+	_clear()
+
+
+func _nest(sp: String, mother: Dinosaur, dx: int, dz: int, eggs: int) -> Dictionary:
+	var p := Game.map.cell_center(_cell(dx, dz))
+	var nest := {"species": sp, "x": p.x, "z": p.z, "eggs": eggs, "left": 1.0, "band": 0,
+		"mother": mother.number, "sire": -1, "genes": []}
+	Game.wildlife.nests.append(nest)
+	return nest
+
+
+func _nests() -> void:
+	var w := Game.wildlife
+	var edmo := _spawn("edmontosaurus", 4, 4)
+	edmo.male = false
+	var nest := _nest("edmontosaurus", edmo, 13, 13, 3)
+	var raptor := _spawn("deinonychus", 20, 6)
+	raptor.hunger = 0.7
+	_check(not w.guarded(nest), "an Edmontosaurus cannot guard her nest")
+	_check(raptor._go_raid() and raptor.state_name() == "Going for a nest's eggs", "a hungry raptor goes for an unguarded nest (%s)" % raptor.state_name())
+	var before := raptor.hunger
+	_run(30.0)
+	_check(int(nest["eggs"]) < 3 and raptor.hunger < before, "and eats eggs (%d left, hunger %.2f to %.2f)" % [int(nest["eggs"]), before, raptor.hunger])
+	w.nests.erase(nest)
+	var trike := _spawn("triceratops", 13, 15)
+	trike.male = false
+	var nest2 := _nest("triceratops", trike, 13, 13, 3)
+	raptor.hunger = 0.7
+	raptor.state = Dinosaur.State.IDLE
+	_check(w.guarded(nest2) and not raptor._go_raid(), "a raptor leaves a guarded nest alone")
+	trike.position = Game.map.cell_center(_cell(7, 7))
+	_check(raptor._go_raid(), "and goes for it when she has wandered off")
+	raptor._route_to(Game.map.world_to_cell(raptor._nest_point()))
+	_check(trike._guard_brood() and trike.state == Dinosaur.State.DEFEND and trike.state_name() == "Guarding its nest",
+		"she comes back to see the thief off (%s)" % trike.state_name())
+	_run(30.0)
+	_check(int(nest2["eggs"]) > 0 and raptor._food_kind != "eggs" or raptor.state not in [Dinosaur.State.TO_FOOD, Dinosaur.State.EAT],
+		"the raptor is driven off and eggs are left (%d, %s)" % [int(nest2["eggs"]), raptor.state_name()])
+	w.nests.erase(nest2)
+	_clear()
+
+
+func _chorus() -> void:
+	Game.day_time = 0.9
+	var a := _spawn("allosaurus", 8, 8)
+	var b := _spawn("allosaurus", 18, 6)
+	for i in 200:
+		a._dusk_call()
+		if a._chorus_day == Game.day:
+			break
+	_check(a._chorus_day == Game.day and b._answer_t >= 0.0, "a hunter calls at dusk and another hears it")
+	_run(6.0)
+	_check(b._chorus_day == Game.day, "and answers")
+	Game.day_time = 0.15
+	_clear()
+
+
+func _practice() -> void:
+	var young := _spawn("allosaurus", 8, 13, 0.4)
+	var goat := Game.livestock.release_grown("goat", _cell(16, 13))
+	goat.set_process(false)
+	young.routine._practice()
+	_check(young.state == Dinosaur.State.PLAY and young.routine.quarry == goat and young.state_name() == "Practicing its hunt",
+		"a young Allosaurus practices on a goat (%s)" % young.state_name())
+	_run(15.0)
+	_check(not goat.dead and goat._scare_t > 0.0 and young.state != Dinosaur.State.PLAY, "it runs at it and sends it off unharmed")
+	goat.remove()
 	_clear()

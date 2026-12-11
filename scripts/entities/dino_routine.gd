@@ -35,6 +35,9 @@ var dashing := false
 var _lead := false
 var _bout := 0.0
 var _crowd_at := Vector3.INF
+## A young hunter's practice: the goat or pig it is running at (never caught).
+var quarry: Stock = null
+const PRACTICE_REACH := 25.0   # meters a young hunter sees livestock to practice on from
 ## How often a moment with nothing to do goes to each (the figures are ours).
 const SPAR_CHANCE := 0.3       # of meetings between two that could
 const PLAY_CHANCE := 0.3       # for a young animal with another to play with
@@ -102,7 +105,7 @@ func choose() -> void:
 		return
 	# The young play, when they are fed and it is not raining.
 	if animal.growth < 0.6 and animal.growth > 0.25 and not storm and maxf(animal.hunger, animal.thirst) < 0.6 \
-			and social_cooldown <= 0.0 and randf() < PLAY_CHANCE and _play():
+			and social_cooldown <= 0.0 and randf() < PLAY_CHANCE and ((animal.is_carnivore() and _practice()) or _play()):
 		return
 
 	var herd := int((animal.data["social"] as Vector2i).x) > 1
@@ -270,7 +273,39 @@ func _play() -> bool:
 	return true
 
 
+## A young hunter runs at a goat or pig near it, as if to hunt it, and sends
+## its herd running; it never closes its jaws on it.
+func _practice() -> bool:
+	if Game.livestock == null:
+		return false
+	var r := Game.map.region_of(animal.cell())
+	var a := Game.livestock.nearest(animal.position, r, false)
+	if a == null or animal._flat_dist(a.position) > PRACTICE_REACH:
+		return false
+	_begin_play(null, randf_range(8.0, 12.0), false)
+	quarry = a
+	return true
+
+
+func _practice_step(dt: float) -> void:
+	_next_follow_check -= dt
+	if _next_follow_check > 0.0:
+		return
+	_next_follow_check = 0.6
+	if not is_instance_valid(quarry) or quarry.dead or quarry.is_queued_for_deletion():
+		animal._timer = 0.0
+		return
+	if animal._flat_dist(quarry.position) < 2.5 + animal.bulk():
+		Game.livestock.scare(quarry.position, 12.0)
+		ease = minf(1.0, ease + 0.5)
+		animal._timer = 0.0
+		return
+	if not animal._route_to(quarry.cell()):
+		animal._timer = 0.0
+
+
 func _begin_play(d: Dinosaur, seconds: float, lead: bool) -> void:
+	quarry = null
 	partner = d
 	_lead = lead
 	dashing = true
@@ -284,8 +319,12 @@ func _play_step(dt: float) -> void:
 	if animal._timer <= 0.0 or maxf(animal.hunger, animal.thirst) > 0.7:
 		ease = minf(1.0, ease + 0.5)
 		dashing = false
+		quarry = null
 		animal._route.clear()
 		animal.state = Dinosaur.State.IDLE
+		return
+	if quarry != null:
+		_practice_step(dt)
 		return
 	if partner != null and (not is_instance_valid(partner) or partner.state != Dinosaur.State.PLAY or partner.routine.partner != animal):
 		partner = null
