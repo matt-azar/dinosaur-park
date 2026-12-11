@@ -1,0 +1,338 @@
+class_name Camp
+extends RefCounted
+## Living off the land in a nature reserve (Matt, 2026-12-11: "Give him an
+## axe, let him chop down trees, and let him build some small structures like
+## a fence and a small hut (repurposed from existing buildings) when he has
+## enough wood. Let him start fires too. Let him store and cook meat. Create
+## an inventory interface."). The figures are ours.
+##
+## What he carries is `Player.pack` (wood, raw and cooked meat, up to
+## `WOOD_MOST` and `MEAT_MOST`). Q goes round what is in his hands
+## (`Player.held`): the rifle, the axe (`Axe`: left mouse swings it, a tree
+## falls after `CHOPS` blows, a giant after `GIANT_CHOPS`, for `TREE_WOOD` or
+## `GIANT_WOOD`, and two blows take down a fence section for one piece back)
+## and building (left mouse puts up `Player.build_pick` where the ghost
+## shows: a fence section on the cell edge he faces, a campfire, or a hut, for
+## `COST` wood). I opens the inventory (`Hud._fill_pack`): eat, the things to
+## build, and the store of a hut he stands by. E at a carcass cuts a portion
+## of raw meat, E at a fire cooks what he carries or feeds it, X eats (cooked
+## first), and raw meat feeds less and sits badly. The hut is a Landscaping
+## Shed's model (`camp_hut`): E there sleeps safe inside, and it keeps what he
+## stores in it (`stores`, by the hut's cell). Saved with the reserve.
+
+const WOOD_MOST := 40
+const MEAT_MOST := 10           # portions of meat, raw and cooked together
+const CHOPS := 4
+const GIANT_CHOPS := 10
+const FENCE_CHOPS := 2
+const TREE_WOOD := 4
+const GIANT_WOOD := 12
+const PORTION_KG := 1.5         # meat a portion takes off a carcass
+const CUT := 2                  # portions he cuts at a time
+const COOKED_MEAL := 0.45       # hunger a cooked portion takes off
+const RAW_MEAL := 0.25
+const RAW_HARM := 0.04          # health a raw portion costs
+const COST := {"fence": 2, "fire": 3, "hut": 30}
+const NAMES := {"fence": "Fence section", "fire": "Campfire", "hut": "Hut"}
+const HUT := "camp_hut"
+const HUT_REACH := 5.0          # meters from a hut's middle at which its store is open
+const BUILD_AHEAD := 3.0        # meters in front of him a fire or a hut goes
+
+## A hut's store by its origin cell: {"wood", "raw", "cooked"}.
+static var stores := {}
+## Saved fires and the pack, waiting for the park to be built on loading.
+static var _pending := {}
+
+
+static func empty_pack() -> Dictionary:
+	return {"wood": 0, "raw": 0, "cooked": 0}
+
+
+static func meat(p: Dictionary) -> int:
+	return int(p["raw"]) + int(p["cooked"])
+
+
+# --- Eating and cooking ----------------------------------------------------------
+
+## E at a carcass: a couple of portions of raw meat into his pack.
+static func cut_meat(pl: Player, c: Node3D) -> void:
+	var room := MEAT_MOST - meat(pl.pack)
+	if room <= 0:
+		pl.say("You", "You can carry no more meat.")
+		return
+	var n := 0
+	while n < mini(CUT, room) and Livestock.meat_on(c) > 0.05:
+		Livestock.take_meat(c, PORTION_KG)
+		n += 1
+	if n == 0:
+		return
+	pl.pack["raw"] = int(pl.pack["raw"]) + n
+	pl.say("You", "You cut %s of meat from the %s. Cook it at a fire." % ["a portion" if n == 1 else "%d portions" % n, Survival._name(c)])
+
+
+## X or the inventory: eat a portion, cooked if he has one.
+static func eat(pl: Player, raw := false) -> void:
+	if not raw and int(pl.pack["cooked"]) > 0:
+		pl.pack["cooked"] = int(pl.pack["cooked"]) - 1
+		pl.hunger = maxf(0.0, pl.hunger - COOKED_MEAL)
+		pl.say("You", "You eat a portion of cooked meat.")
+	elif int(pl.pack["raw"]) > 0:
+		pl.pack["raw"] = int(pl.pack["raw"]) - 1
+		pl.hunger = maxf(0.0, pl.hunger - RAW_MEAL)
+		pl.health = maxf(0.01, pl.health - RAW_HARM)
+		pl.say("You", "You eat the meat raw. It sits badly.")
+	else:
+		pl.say("You", "You have nothing to eat. Cut meat from a carcass.")
+
+
+## E at a burning fire: cook all he carries, or feed it a piece of wood.
+static func at_fire(pl: Player, f: Campfire) -> void:
+	var raw := int(pl.pack["raw"])
+	if raw > 0:
+		pl.pack["raw"] = 0
+		pl.pack["cooked"] = int(pl.pack["cooked"]) + raw
+		pl.say("You", "You cook %s over the fire." % ("the portion" if raw == 1 else "%d portions" % raw))
+	elif int(pl.pack["wood"]) > 0:
+		pl.pack["wood"] = int(pl.pack["wood"]) - 1
+		f.add_wood(1)
+		pl.say("You", "You put more wood on the fire.")
+	else:
+		pl.say("You", "You have no wood for the fire.")
+
+
+# --- Chopping ---------------------------------------------------------------------
+
+## The tree or fence section in front of him, within the axe's reach:
+## {"tree": cell} or {"fence": edge}, or {}.
+static func chop_target(pl: Player) -> Dictionary:
+	var map := Game.map
+	var f := pl.facing()
+	var fwd := Vector3(sin(f), 0, cos(f))
+	var e := faced_edge(pl)
+	var here := map.world_to_cell(pl.position)
+	var best := ParkMap.NO_CELL
+	var best_d := Axe.REACH + Game.CELL * 0.5
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
+			var c := here + Vector2i(dx, dz)
+			if not map.in_bounds(c) or map.tree[map.idx_v(c)] == 0:
+				continue
+			var to := map.cell_center(c) - pl.position
+			to.y = 0.0
+			var d := to.length()
+			if d < best_d and (d < 1.0 or to.normalized().dot(fwd) > 0.5):
+				best_d = d
+				best = c
+	if best != ParkMap.NO_CELL:
+		return {"tree": best}
+	if map.edge_hp(e) > 0.0:
+		return {"fence": e}
+	return {}
+
+
+## A blow of the axe landed: chop the tree or the fence it was aimed at.
+static func chop(pl: Player, t: Dictionary) -> String:
+	var map := Game.map
+	if t.has("tree"):
+		var c: Vector2i = t["tree"]
+		if map.tree[map.idx_v(c)] == 0:
+			return ""
+		var giant := map.tree[map.idx_v(c)] == ParkMap.TREE_GIANT
+		var hits := int(pl.chopping.get(c, 0)) + 1
+		pl.chopping[c] = hits
+		var p := map.cell_center(c)
+		Audio.at("axe_chop", p + Vector3(0, 1.2, 0))
+		if hits < (GIANT_CHOPS if giant else CHOPS):
+			return "chop"
+		pl.chopping.erase(c)
+		map.remove_tree(c)
+		Audio.at("tree_fall", p)
+		if Game.fx != null:
+			Game.fx.dust(p, 2.5 if giant else 1.5)
+		var got := mini(GIANT_WOOD if giant else TREE_WOOD, WOOD_MOST - int(pl.pack["wood"]))
+		pl.pack["wood"] = int(pl.pack["wood"]) + got
+		if got <= 0:
+			pl.say("You", "The tree is down. You can carry no more wood.")
+		else:
+			pl.say("You", "The tree is down: %d wood." % got)
+		return "felled"
+	if t.has("fence"):
+		var e: Vector3i = t["fence"]
+		if map.edge_hp(e) <= 0.0:
+			return ""
+		var hits := int(pl.chopping.get(e, 0)) + 1
+		pl.chopping[e] = hits
+		Audio.at("axe_chop", pl.position + Vector3(0, 1.0, 0))
+		if hits < FENCE_CHOPS:
+			return "chop"
+		pl.chopping.erase(e)
+		map.remove_fence(e)
+		if int(pl.pack["wood"]) < WOOD_MOST:
+			pl.pack["wood"] = int(pl.pack["wood"]) + 1
+		pl.say("You", "The fence section is down: 1 wood back.")
+		return "felled"
+	return ""
+
+
+# --- Building ---------------------------------------------------------------------
+
+## The cell edge he faces: the side of the cell he stands in that he looks toward.
+static func faced_edge(pl: Player) -> Vector3i:
+	var c := Game.map.world_to_cell(pl.position)
+	var f := pl.facing()
+	var fx := sin(f)
+	var fz := cos(f)
+	if absf(fx) > absf(fz):
+		return Vector3i(c.x + 1, c.y, 1) if fx > 0.0 else Vector3i(c.x, c.y, 1)
+	return Vector3i(c.x, c.y + 1, 0) if fz > 0.0 else Vector3i(c.x, c.y, 0)
+
+
+## Where a hut would go: its origin, the cells BUILD_AHEAD in front of him.
+static func hut_origin(pl: Player) -> Vector2i:
+	var f := pl.facing()
+	var ahead := pl.position + Vector3(sin(f), 0, cos(f)) * (BUILD_AHEAD + Game.CELL * 0.5)
+	return Game.map.world_to_cell(ahead) - Vector2i(1, 1)
+
+
+static func fire_spot(pl: Player) -> Vector3:
+	var f := pl.facing()
+	var p := pl.position + Vector3(sin(f), 0, cos(f)) * 1.6
+	p.y = Game.terrain.height_at(p.x, p.z)
+	return p
+
+
+## Why `what` cannot go up in front of him now, or "".
+static func build_problem(pl: Player, what: String) -> String:
+	if int(pl.pack["wood"]) < int(COST[what]):
+		return "Needs %d wood. You have %d." % [COST[what], pl.pack["wood"]]
+	var map := Game.map
+	match what:
+		"fence":
+			var e := faced_edge(pl)
+			if not map.can_place_fence(e):
+				return "A fence can't go there."
+		"fire":
+			var c := map.world_to_cell(fire_spot(pl))
+			if not map.in_bounds(c) or map.is_water(c) or map.building_at(c) != null:
+				return "Not on water or against a building."
+			if Campfire.near(fire_spot(pl), 2.5, false) != null:
+				return "There is a fire here already."
+		"hut":
+			var why := BuildTool.site_problem(HUT, hut_origin(pl), _hut_rot(pl))
+			if why != "":
+				return "A hut needs clear, dry, fairly level ground in front of you."
+	return ""
+
+
+## Left mouse with building in hand: put up `pl.build_pick`.
+static func build(pl: Player) -> bool:
+	var what := pl.build_pick
+	var why := build_problem(pl, what)
+	if why != "":
+		pl.say("You", why)
+		return false
+	pl.pack["wood"] = int(pl.pack["wood"]) - int(COST[what])
+	match what:
+		"fence":
+			var e := faced_edge(pl)
+			var one: Array[Vector3i] = [e]
+			Game.map.add_fences(one)
+			Audio.at("axe_chop", pl.position + Vector3(0, 0.6, 0), -3.0, 1.3)
+			pl.say("You", "A fence section stands. %d wood left." % pl.pack["wood"])
+		"fire":
+			Campfire.make(pl.get_parent(), fire_spot(pl), Campfire.FUEL_PER_WOOD * int(COST["fire"]))
+			pl.say("You", "The fire catches. E at it cooks meat or adds wood.")
+		"hut":
+			var o := hut_origin(pl)
+			for c in BuildTool._rect_cells(o, Building.footprint(HUT, _hut_rot(pl))):
+				Game.map.remove_tree(c as Vector2i)
+			var b := BuildTool.spawn_building(HUT, o, _hut_rot(pl))
+			stores[b.origin] = empty_pack()
+			Audio.ui("ui_build")
+			pl.say("You", "Your hut stands. E at it sleeps safe inside, and I stores what you carry.")
+	return true
+
+
+## The hut faces him: its front (+Z) toward where he stands.
+static func _hut_rot(pl: Player) -> int:
+	var f := wrapf(pl.facing() + PI, 0.0, TAU)
+	return posmod(roundi(f / (PI * 0.5)), 4)
+
+
+# --- Huts --------------------------------------------------------------------------
+
+## His hut within HUT_REACH, or null.
+static func hut_near(p: Vector3) -> Building:
+	for b in Game.buildings:
+		if b.type != HUT or not is_instance_valid(b):
+			continue
+		var mid := b.global_position
+		if Vector2(mid.x - p.x, mid.z - p.z).length() <= HUT_REACH:
+			return b
+	return null
+
+
+static func store_of(b: Building) -> Dictionary:
+	if not stores.has(b.origin):
+		stores[b.origin] = empty_pack()
+	return stores[b.origin]
+
+
+## Everything he carries into the hut's store (`into`), or all of it out
+## again as far as he can carry it.
+static func move_store(pl: Player, b: Building, into: bool) -> void:
+	var s := store_of(b)
+	var from: Dictionary = pl.pack if into else s
+	var to: Dictionary = s if into else pl.pack
+	for k in ["wood", "raw", "cooked"]:
+		var n := int(from[k])
+		if not into:
+			if k == "wood":
+				n = mini(n, WOOD_MOST - int(to["wood"]))
+			else:
+				n = mini(n, MEAT_MOST - meat(to))
+		from[k] = int(from[k]) - n
+		to[k] = int(to[k]) + n
+	pl.say("You", "You leave what you carry in the hut." if into else "You take what you can carry from the hut.")
+
+
+# --- Saving -------------------------------------------------------------------------
+
+static func to_dict() -> Dictionary:
+	var fires: Array = []
+	for f in Campfire.all:
+		if is_instance_valid(f) and not f.is_queued_for_deletion():
+			fires.append([snappedf(f.global_position.x, 0.01), snappedf(f.global_position.y, 0.01), snappedf(f.global_position.z, 0.01), snappedf(f.fuel, 0.1)])
+	var keep: Array = []
+	for o: Vector2i in stores:
+		var s: Dictionary = stores[o]
+		keep.append([o.x, o.y, s["wood"], s["raw"], s["cooked"]])
+	var pack: Dictionary = Game.player.pack if Game.player != null else empty_pack()
+	return {"fires": fires, "stores": keep, "pack": pack.duplicate()}
+
+
+static func from_dict(d: Dictionary) -> void:
+	stores = {}
+	for row: Array in d.get("stores", []):
+		stores[Vector2i(int(row[0]), int(row[1]))] = {"wood": int(row[2]), "raw": int(row[3]), "cooked": int(row[4])}
+	_pending = d
+
+
+## Once the player stands: his pack and the fires come back.
+static func restore(pl: Player) -> void:
+	if _pending.is_empty():
+		return
+	var pack: Dictionary = _pending.get("pack", {})
+	for k in ["wood", "raw", "cooked"]:
+		pl.pack[k] = int(pack.get(k, 0))
+	for row: Array in _pending.get("fires", []):
+		var f := Campfire.make(pl.get_parent(), Vector3(float(row[0]), float(row[1]), float(row[2])), float(row[3]))
+		if f.fuel <= 0.0:
+			f._show()
+	_pending = {}
+
+
+static func reset() -> void:
+	stores = {}
+	_pending = {}
+	Campfire.all.clear()

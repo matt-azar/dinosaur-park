@@ -1495,6 +1495,8 @@ func _valid_prey(t) -> bool:
 		var pl := t as Player
 		if not pl.exposed() or _flat_dist(pl.position) > Player.outran():
 			return false
+		if Game.reserve and Campfire.guards(pl.position, hunger):
+			return false   # a burning fire keeps the hunters off him
 		if Game.staff != null and Game.staff.guard_near(pl.position, Guard.SHIELD):
 			return false
 		var r := Game.map.region_of(Game.map.world_to_cell(pl.position))

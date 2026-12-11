@@ -154,6 +154,7 @@ func _set_mode(to: String) -> void:
 	if to == "orbit":
 		mode = "orbit"
 		follow = null
+		player.pack_open = false
 		camera.fov = FOV
 		_scoped = false
 		if player.busy == "inside":
@@ -316,9 +317,9 @@ func _walk_input(event: InputEvent) -> void:
 				else:
 					_walk_dist = minf(14.0, _walk_dist * 1.12)
 			MOUSE_BUTTON_LEFT:
-				# The rifle (a reserve on foot): fire where he looks.
-				if player.armed() and not cursor_free() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-					player.rifle.fire()
+				# A reserve on foot: fire the rifle, swing the axe or build (Player.held).
+				if player.rifle != null and not cursor_free() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+					player.use_held()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
 		if k == KEY_E:
@@ -336,6 +337,12 @@ func _walk_input(event: InputEvent) -> void:
 		elif k == KEY_Z:
 			# Sleep where he is, or get up (a reserve on foot).
 			player.sleep_rough()
+		elif k == KEY_Q and player.rifle != null:
+			player.cycle_tool()
+		elif k == KEY_I and player.rifle != null:
+			player.pack_open = not player.pack_open
+		elif k == KEY_X and player.rifle != null and player.busy == "":
+			Camp.eat(player)
 		elif k == KEY_C:
 			# Stand, crouch, lie down (a reserve on foot; in the air C descends).
 			if player.busy == "":
@@ -348,7 +355,7 @@ func _walk_input(event: InputEvent) -> void:
 ## view stops following it and the pointer can click what is on the screen
 ## (advice cards, windows). Letting go of Alt gives the mouse back to the view.
 func cursor_free() -> bool:
-	return walking() and (force_free or Input.is_key_pressed(KEY_ALT))
+	return walking() and (force_free or Input.is_key_pressed(KEY_ALT) or (player != null and player.pack_open))
 
 
 ## Places the camera behind the player (third person) or at their eyes (first).

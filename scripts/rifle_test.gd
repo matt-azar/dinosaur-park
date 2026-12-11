@@ -2,7 +2,7 @@ class_name RifleTest
 extends Node
 ## --reserve --speed=4 --rifletest: the owner's rifle and staying alive in a
 ## nature reserve (Rifle, Survival, Player.stance). Armed on foot, seen less
-## crouched and lying down, a goat and a raptor shot, eating from the kill, a
+## crouched and lying down, a goat and a raptor shot, cutting meat from the kill, a
 ## herbivore running from the sound, a wounded Allosaurus turning on him,
 ## drinking at fresh water and not at the sea, death by thirst and by a bite
 ## back to the park view, and nothing of it in a park.
@@ -157,10 +157,13 @@ func _process(delta: float) -> void:
 			_pl.position = _raptor.position + Vector3(-1.5, 0, 0)
 			_pl.hunger = 0.8
 			var t := _pl.target()
-			_check(String(t.get("survival", "")) == "eat", "E offers a meal at the kill: " + String(t.get("prompt", "")))
+			_check(String(t.get("survival", "")) == "cut", "E offers to cut meat at the kill: " + String(t.get("prompt", "")))
 			var meat := Livestock.meat_on(_raptor)
 			_pl.interact()
-			_check(_pl.hunger < 0.3 and Livestock.meat_on(_raptor) < meat, "eating fills him and takes meat")
+			_check(int(_pl.pack["raw"]) > 0 and Livestock.meat_on(_raptor) < meat, "he cuts raw meat into his pack (%s)" % str(_pl.pack))
+			Camp.eat(_pl)
+			_check(_pl.hunger < 0.8 and _pl.health < 1.0, "raw meat feeds a little and sits badly")
+			_pl.pack["raw"] = 0
 			_pl.position = Game.map.cell_center(_at(0))
 			# An Edmontosaurus at 70 m runs from the sound of a shot.
 			_edmo = BuildTool.spawn_dino("edmontosaurus", _at(35))

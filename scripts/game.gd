@@ -416,6 +416,10 @@ const BUILDINGS := {
 	},
 	# Staff housing (Matt, 2026-12-10; `Staff._house`): three floors of
 	# apartments. Staff with no bed in a lodge take Resort Hotel rooms free.
+	"camp_hut": {
+		"name": "Hut", "kind": "hut", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(2, 2), "color": Color(0.5, 0.4, 0.3),
+		"desc": "Your own hut in the reserve, built from felled trees. Sleep safe inside it and keep food and wood in its store.",
+	},
 	"staff_lodge": {
 		"name": "Employee Lodge", "kind": "lodge", "beds": 12,
 		"cost": 8000, "upkeep": 120, "size": Vector2i(5, 4), "color": Color(0.9, 0.85, 0.72),
@@ -934,6 +938,7 @@ func reset() -> void:
 	day = 1
 	day_time = 0.3
 	night_left = 0.0
+	Camp.reset()
 	rating = 0.0
 	entrance_fee = START_FEE
 	child_ticket = CHILD_TICKET

@@ -6,8 +6,8 @@ extends RefCounted
 ## hunger and thirst grow (`HUNGER_TIME`, `THIRST_TIME`), at the full of
 ## either his health drains (`STARVE_TIME`, `PARCH_TIME`), and he heals only
 ## fed and watered. He drinks with E at a lake or a pond, never the sea
-## (`ParkMap.is_sea`), and eats with E at a carcass (`Livestock.meat_on`,
-## `take_meat`: what he shoots, or what a hunter left). At no health he dies
+## (`ParkMap.is_sea`), and cuts meat with E at a carcass to cook and eat
+## (see Camp). At no health he dies
 ## (`die`): a message says how, the view goes back to the park, and the next
 ## walk starts afresh (`Player.revive`). He needs sleep too (Matt,
 ## 2026-12-11): `Player.energy` runs down over AWAKE_TIME awake, Z sleeps
@@ -21,8 +21,6 @@ const THIRST_TIME := 480.0      # from watered to parched (one day)
 const STARVE_TIME := 300.0      # game-seconds from full health to none, starving
 const PARCH_TIME := 150.0       # parched
 const HEAL_BELOW := 0.8         # heals only with hunger and thirst under this
-const MEAL := 0.55              # hunger a meal takes off
-const MEAL_KG := 1.5            # meat a meal takes from the carcass
 const REACH := 3.0              # meters to a carcass
 const WATER_REACH := 1          # cells to the water's edge
 const AWAKE_TIME := 900.0       # game-seconds awake from rested to spent (a day and a quarter)
@@ -67,26 +65,42 @@ static func may_heal(pl: Player) -> bool:
 
 ## What E would do here: eat, drink, or a word on the sea. {} if nothing.
 static func target(pl: Player) -> Dictionary:
+	var fire := Campfire.near(pl.position, Campfire.REACH)
+	if fire != null:
+		if int(pl.pack["raw"]) > 0:
+			return {"obj": fire, "prompt": "E: cook your meat (%d)" % pl.pack["raw"], "survival": "fire"}
+		if int(pl.pack["wood"]) > 0:
+			return {"obj": fire, "prompt": "E: put wood on the fire", "survival": "fire"}
 	var food := carcass_near(pl.position)
-	if food != null and pl.hunger > 0.05:
-		return {"obj": food, "prompt": "E: eat from the %s" % _name(food), "survival": "eat"}
+	if food != null:
+		return {"obj": food, "prompt": "E: cut meat from the %s" % _name(food), "survival": "cut"}
 	var water := water_near(pl.position)
 	if water == 1 and pl.thirst > 0.02:
 		return {"obj": null, "prompt": "E: drink", "survival": "drink"}
 	if water == 2 and pl.thirst > 0.25:
 		return {"obj": null, "prompt": "Seawater. Find a lake or a pond to drink from.", "survival": "sea"}
+	var hut := Camp.hut_near(pl.position)
+	if hut != null:
+		return {"obj": hut, "prompt": "E: sleep in the hut     I: its store" if pl.energy <= SLEEPY else "I: the hut's store", "survival": "hut"}
 	return {}
 
 
 static func use(pl: Player, t: Dictionary) -> void:
 	match String(t.get("survival", "")):
-		"eat":
+		"cut":
 			var c: Node3D = Game.live(t.get("obj"))
 			if c == null or Livestock.meat_on(c) <= 0.05:
 				return
-			Livestock.take_meat(c, MEAL_KG)
-			pl.hunger = maxf(0.0, pl.hunger - MEAL)
-			pl.say("You", "You cut meat from the %s, cook it over a small fire and eat." % _name(c))
+			Camp.cut_meat(pl, c)
+		"fire":
+			var f: Campfire = Game.live(t.get("obj"))
+			if f != null:
+				Camp.at_fire(pl, f)
+		"hut":
+			if pl.energy <= SLEEPY:
+				pl.sleep_in_hut(Game.live(t.get("obj")))
+			else:
+				pl.pack_open = true
 		"drink":
 			pl.thirst = 0.0
 			pl.say("You", "You drink your fill.")

@@ -70,7 +70,9 @@ extends Node3D
 ##   --reservetest       with --reserve --speed=4: the reserve's rules; prints RESERVETEST PASS
 ##   --rifle[=scope|first|third|prone][,DIST]  with --reserve --stock: on foot with the rifle
 ##                       DIST meters (default 45) from the first Edmontosaurus, facing it, for pictures
+##   --camp[=third|first|pack]  with --reserve: a camp (hut, fire, fences) with the axe in hand; add --night
 ##   --rifletest         with --reserve --speed=4: the owner's rifle, stance and survival; prints RIFLETEST PASS
+##   --camptest          with --reserve --speed=4: axe, wood, building, fire, meat, the pack and the hut; prints CAMPTEST PASS
 ##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
 ##   --mute              no sound (also off under --headless and --screenshot)
@@ -1088,7 +1090,7 @@ func _show_interior(what: String) -> void:
 ## and goes out again by the door to where he came in.
 func _interior_test() -> void:
 	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "viewing_platform", "viewing_tower", "viewing_dome",
-			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder",
+			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_hut",
 			"tour_station", "helipad", "balloon_field"]
 	var pl := Game.player
 	var bad: PackedStringArray = []
@@ -2161,6 +2163,8 @@ func _ready() -> void:
 			rig.set_view(PI, 0.7, 45.0)
 	if Game.reserve and _args.has("rifle"):
 		_rifle_look.call_deferred(String(_args["rifle"]))
+	if Game.reserve and _args.has("camp"):
+		_camp_look.call_deferred(String(_args["camp"]))
 	if _args.has("reserverun"):
 		# --reserve --stock --reserverun=DAYS: a line a day of who lives, to tune the ecology.
 		var last_day := int(_args["reserverun"])
@@ -2328,6 +2332,8 @@ func _ready() -> void:
 	# --reserve --rifletest (scripts/rifle_test.gd): the owner's rifle and survival.
 	if _args.has("rifletest"):
 		add_child(RifleTest.new())
+	if _args.has("camptest"):
+		add_child(CampTest.new())
 	# --reserve --reservetest (scripts/reserve_test.gd): the nature reserve.
 	if _args.has("reservetest"):
 		add_child(ReserveTest.new())
@@ -2912,7 +2918,7 @@ func _update_sky(delta: float) -> void:
 		# Moonlight: dim and blue, enough to make out shapes nearby.
 		amb *= lerpf(1.0, NIGHT_LIGHT, deep)
 		amb_sky = amb_sky.lerp(Color(0.42, 0.52, 0.86), deep)
-		amb_ground = amb_ground.lerp(Color(0.24, 0.27, 0.38), deep)
+		amb_ground = amb_ground.lerp(Color(0.3, 0.33, 0.46), deep)
 	RenderingServer.global_shader_parameter_set("amb_sky", _lin(amb_sky) * 1.15 * amb)
 	RenderingServer.global_shader_parameter_set("amb_ground", _lin(amb_ground) * 1.45 * amb)
 	var away := -sun.global_basis.z
@@ -2992,7 +2998,7 @@ func _update_sky(delta: float) -> void:
 ## begins, so the sun has no light left when it changes sides even if a frame
 ## runs long. Kept short: the park is dark and hard to read in it.
 const NIGHT_FADE := 30.0     # game-seconds the reserve's night takes to deepen, and to lift
-const NIGHT_LIGHT := 0.3     # the twilight's ambient light left in the depth of the night
+const NIGHT_LIGHT := 0.62    # the twilight's ambient light left in the depth of the night
 
 static func night_at(t: float) -> float:
 	return 1.0 - smoothstep(0.005, 0.022, t) + smoothstep(0.978, 0.995, t)
@@ -4098,6 +4104,66 @@ func _report_day(day: int) -> void:
 		for t: Array in s["thoughts"]:
 			print("  %3d%% %s" % [int(float(t[1]) * 100.0), Game.thought_text(t[0])])
 
+
+
+## --reserve --camp[=third|first|pack]: the owner at a camp on open ground near
+## the landing: a hut, a fire with meat to cook, a few fence sections, the axe
+## in his hands (with `pack` the inventory open). Add --night for the dark.
+func _camp_look(arg: String) -> void:
+	var how := arg if arg in ["first", "pack"] else "third"
+	var pl := Game.player
+	var spot := ParkMap.NO_CELL
+	for r in range(0, 60):
+		for k in 16:
+			var a := k * TAU / 16.0
+			var c := LANDING + Vector2i(0, 18) + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
+			var ok := true
+			for dx in range(-4, 5):
+				for dz in range(-4, 5):
+					var q := c + Vector2i(dx, dz)
+					if not map.in_bounds(q) or not map.is_walkable(q) or map.is_water(q) \
+							or map.path[map.idx_v(q)] != 0 or map.road[map.idx_v(q)] != 0:
+						ok = false
+			if ok:
+				spot = c
+				break
+		if spot != ParkMap.NO_CELL:
+			break
+	if spot == ParkMap.NO_CELL:
+		return
+	rig.target = map.cell_center(spot)
+	rig._set_mode("first" if how == "first" else "third")
+	pl.position = map.cell_center(spot)
+	pl.pack = {"wood": 60, "raw": 3, "cooked": 2}
+	pl.set_held("build")
+	pl.heading = 0.0
+	pl.build_pick = "hut"
+	Camp.build(pl)
+	pl.heading = -PI * 0.5
+	pl.build_pick = "fire"
+	Camp.build(pl)
+	pl.heading = -PI * 0.5
+	pl.build_pick = "fence"
+	for k in 4:
+		pl.position = map.cell_center(spot + Vector2i(-3, 1 - k))
+		Camp.build(pl)
+	pl.position = map.cell_center(spot) + Vector3(0.6, 0, -1.2)
+	pl.pack["wood"] = 14
+	var hut := Camp.hut_near(map.cell_center(spot) + Vector3(0, 0, 4))
+	if hut != null:
+		Camp.stores[hut.origin] = {"wood": 20, "raw": 4, "cooked": 1}
+	pl.set_held("axe")
+	pl.heading = -PI * 0.5 + 0.35
+	rig.yaw = pl.heading - PI + 0.45
+	rig._want_yaw = rig.yaw
+	rig._walk_pitch = 0.22 if how != "first" else -0.25
+	pl.hunger = 0.38
+	pl.thirst = 0.22
+	pl.health = 0.92
+	pl.energy = 0.64
+	if how == "pack":
+		pl.pack_open = true
+	print("CAMP at cell %s" % str(spot))
 
 
 ## --reserve --stock --rifle[=scope|first|third|prone][,DIST]: the owner on foot

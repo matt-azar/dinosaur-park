@@ -1105,10 +1105,13 @@ func to_dict() -> Dictionary:
 		if left < 0.99 and Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0:
 			leaves.append([c.x, c.y, snappedf(left, 0.01)])
 	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves,
-		"born_today": born_today, "died_today": died_today}
+		"born_today": born_today, "died_today": died_today, "camp": Camp.to_dict()}
 
 
 func from_dict(d: Dictionary) -> void:
+	Camp.from_dict(d.get("camp", {}))
+	if Game.player != null:
+		Camp.restore(Game.player)
 	bands.clear()
 	var saved: Dictionary = d.get("bands", {})
 	for key: String in saved:

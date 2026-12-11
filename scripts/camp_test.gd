@@ -1,0 +1,210 @@
+class_name CampTest
+extends Node
+## --reserve --speed=4 --camptest: living off the land in a nature reserve
+## (Camp, Axe, Campfire). The tools in turn, a tree felled for wood, a fence
+## section put up and chopped down again, a fire lit, meat cut from a kill,
+## cooked and eaten, a fire keeping a hungry Allosaurus off him, a hut built,
+## its store, sleeping safe in it, the inventory freeing the mouse, and all
+## of it saved and read back.
+
+var failures: Array[String] = []
+var _stage := 0
+var _t := 0.0
+var _row := ParkMap.NO_CELL
+var _pl: Player
+var _allo: Dinosaur
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		failures.append(what)
+		print("CAMPTEST failed: ", what)
+
+
+func _at(dx: int) -> Vector2i:
+	return _row + Vector2i(dx, 0)
+
+
+func _open_row(c: Vector2i, n: int) -> bool:
+	var map := Game.map
+	var h0 := Game.terrain.height_at(map.cell_center(c).x, map.cell_center(c).z)
+	for k in n:
+		for side in range(-3, 4):
+			var q: Vector2i = c + Vector2i(k, side)
+			if not map.in_bounds(q) or not map.is_walkable(q) or map.is_water(q) or map.building_at(q) != null:
+				return false
+			var p := map.cell_center(q)
+			if absf(Game.terrain.height_at(p.x, p.z) - h0) > 3.0:
+				return false
+	return true
+
+
+## Puts him at `c` facing +X (along the row).
+func _stand(c: Vector2i) -> void:
+	_pl.position = Game.map.cell_center(c)
+	_pl.heading = PI * 0.5
+	_pl._wet(0.016)
+	_pl._swim = 0.0
+
+
+func _process(delta: float) -> void:
+	_t += Game.sim_dt(delta)
+	var rig: CameraRig = get_parent().rig
+	match _stage:
+		0:
+			_setup(rig)
+		1:
+			# The fire keeps a hungry Allosaurus off him, and away from it he is prey.
+			if _t < 2.0:
+				return
+			_check(not _allo._valid_prey(_pl), "by a burning fire the Allosaurus leaves him be")
+			_stand(_at(30))
+			_check(_allo._valid_prey(_pl), "away from the fire he is prey again")
+			_allo.die("old age")
+			_stand(_at(0))
+			_hut()
+			_finish()
+
+
+func _setup(rig: CameraRig) -> void:
+	var map := Game.map
+	for z in range(12, map.n - 12, 2):
+		for x in range(12, map.n - 46, 2):
+			if _open_row(Vector2i(x, z), 34):
+				_row = Vector2i(x, z)
+				break
+		if _row != ParkMap.NO_CELL:
+			break
+	_check(_row != ParkMap.NO_CELL, "open ground")
+	if _row == ParkMap.NO_CELL:
+		_finish()
+		return
+	for k in range(-4, 42):
+		for side in range(-4, 5):
+			var q := _at(k) + Vector2i(0, side)
+			if map.in_bounds(q) and map.tree[map.idx_v(q)] != 0:
+				map.remove_tree(q)
+	for d in Game.dinosaurs.duplicate():
+		d.die("old age")
+	rig.focus(map.cell_center(_at(0)))
+	rig.toggle_walk()
+	_pl = Game.player
+	_stand(_at(0))
+	# Q goes round the rifle, the axe and building.
+	_check(_pl.held == "rifle" and _pl.armed(), "the rifle in his hands to start with")
+	_pl.cycle_tool()
+	_check(_pl.held == "axe" and not _pl.armed() and _pl.axe != null, "Q: the axe")
+	# A tree in front of him falls to the axe for wood.
+	map.add_tree(_at(1))
+	var aim := Camp.chop_target(_pl)
+	_check(aim.get("tree", ParkMap.NO_CELL) == _at(1), "the axe finds the tree in front (%s)" % str(aim))
+	for k in Camp.CHOPS:
+		_pl.axe.strike_now()
+	_check(map.tree[map.idx_v(_at(1))] == 0, "the tree falls after %d blows" % Camp.CHOPS)
+	_check(int(_pl.pack["wood"]) == Camp.TREE_WOOD, "wood for it (%d)" % _pl.pack["wood"])
+	# Swinging for real lands its blow a moment later.
+	map.add_tree(_at(1))
+	_pl.axe.swing()
+	_check(_pl.axe.busy(), "a swing is on")
+	# Building: a fence section on the edge he faces, then down again with the axe.
+	_pl.cycle_tool()
+	_check(_pl.held == "build", "Q: building")
+	map.remove_tree(_at(1))
+	_pl.chopping.clear()
+	_pl.pack["wood"] = 10
+	_pl.build_pick = "fence"
+	var e := Camp.faced_edge(_pl)
+	_check(Camp.build(_pl) and map.edge_hp(e) > 0.0, "a fence section goes up")
+	_check(int(_pl.pack["wood"]) == 10 - int(Camp.COST["fence"]), "it costs its wood")
+	_pl.set_held("axe")
+	_check(Camp.chop_target(_pl).has("fence"), "the axe finds the fence")
+	for k in Camp.FENCE_CHOPS:
+		_pl.axe.strike_now()
+	_check(map.edge_hp(e) <= 0.0, "the fence section comes down")
+	# Short of wood, nothing is built.
+	_pl.set_held("build")
+	_pl.pack["wood"] = 1
+	_check(not Camp.build(_pl), "nothing built without the wood")
+	# A fire.
+	_pl.pack["wood"] = 10
+	_pl.build_pick = "fire"
+	_check(Camp.build(_pl), "a fire is lit")
+	var fire := Campfire.near(_pl.position, 4.0)
+	_check(fire != null and fire.burning(), "it burns")
+	# Meat: cut from a goat, cooked at the fire, eaten.
+	var goat: Stock = Game.livestock.release_grown("goat", _at(3))
+	goat.take_damage(1.0e6, _pl)
+	_pl.position = goat.position + Vector3(-1.0, 0, 0)
+	var t := _pl.target()
+	_check(String(t.get("survival", "")) == "cut", "E cuts meat at a carcass: " + String(t.get("prompt", "")))
+	_pl.interact()
+	_check(int(_pl.pack["raw"]) == Camp.CUT, "raw meat in the pack (%s)" % str(_pl.pack))
+	_pl.position = fire.global_position + Vector3(-1.2, 0, 0)
+	t = _pl.target()
+	_check(String(t.get("survival", "")) == "fire", "E at the fire: " + String(t.get("prompt", "")))
+	_pl.interact()
+	_check(int(_pl.pack["raw"]) == 0 and int(_pl.pack["cooked"]) == Camp.CUT, "cooked at the fire (%s)" % str(_pl.pack))
+	_pl.hunger = 0.8
+	Camp.eat(_pl)
+	_check(absf(_pl.hunger - (0.8 - Camp.COOKED_MEAL)) < 0.01 and int(_pl.pack["cooked"]) == Camp.CUT - 1, "a cooked portion eaten")
+	var before := fire.left()
+	_pl.interact()
+	_check(fire.left() > before, "E with no meat puts wood on the fire")
+	# The inventory frees the mouse.
+	_pl.pack_open = true
+	_check(rig.cursor_free(), "the inventory frees the mouse")
+	_pl.pack_open = false
+	# A hungry Allosaurus close by.
+	_allo = BuildTool.spawn_dino("allosaurus", _at(8))
+	_allo.hunger = 0.6
+	_stand(_at(0))
+	_pl.position = fire.global_position + Vector3(-1.5, 0, 0)
+	_stage = 1
+	_t = 0.0
+
+
+func _hut() -> void:
+	var map := Game.map
+	_pl.set_held("build")
+	_pl.build_pick = "hut"
+	_pl.pack["wood"] = 5
+	_check(Camp.build_problem(_pl, "hut") != "", "a hut wants more wood")
+	_pl.pack["wood"] = Camp.WOOD_MOST
+	_stand(_at(16))
+	var why := Camp.build_problem(_pl, "hut")
+	_check(why == "", "room for a hut in front of him (%s)" % why)
+	_check(Camp.build(_pl), "the hut is built")
+	var hut := Camp.hut_near(_pl.position)
+	_check(hut != null and hut.type == Camp.HUT, "his hut stands by him")
+	if hut == null:
+		return
+	# Its store.
+	_pl.pack["raw"] = 2
+	Camp.move_store(_pl, hut, true)
+	var s := Camp.store_of(hut)
+	_check(int(s["raw"]) == 2 and int(_pl.pack["raw"]) == 0, "what he carries goes into the store")
+	# Saved and read back: the store, the fire and his pack.
+	var fires := Campfire.all.size()
+	var d := JSON.parse_string(JSON.stringify(Camp.to_dict())) as Dictionary
+	Camp.stores = {}
+	Camp.from_dict(d)
+	_check(int(Camp.store_of(hut)["raw"]) == 2, "the store is saved")
+	_check(d["fires"].size() == fires and fires >= 1, "the fires are saved (%d)" % fires)
+	Camp.move_store(_pl, hut, false)
+	_check(int(_pl.pack["raw"]) == 2, "and taken out again")
+	# Sleeping in it, out of reach.
+	_pl.set_held("rifle")
+	_pl.energy = 0.5
+	_pl.position = hut.global_position + Vector3(0, 0, 3.0)
+	var t := _pl.target()
+	_check(String(t.get("survival", "")) == "hut", "E at the hut: " + String(t.get("prompt", "")))
+	_pl.interact()
+	_check(_pl.busy == "camp" and _pl.hut == hut and not _pl.exposed(), "asleep in the hut, nothing can reach him")
+	_pl.cancel_busy()
+	_check(_pl.busy == "" and _pl.hut == null, "and up again")
+	_check(map.building_at(hut.origin) == hut, "the hut is on the map")
+
+
+func _finish() -> void:
+	print("CAMPTEST PASS" if failures.is_empty() else "CAMPTEST FAIL: %s" % ", ".join(failures))
+	get_tree().quit(0 if failures.is_empty() else 1)

@@ -147,7 +147,12 @@ func reload() -> bool:
 
 func _process(delta: float) -> void:
 	var on := player != null and player.armed()
-	visible = on and not scoped()
+	# The axe or building in his hands: the rifle stays slung on his back.
+	var slung := player != null and not on and Game.reserve and player.held != "rifle" and player.rig != null \
+			and player.rig.walking() and player.rig.mode == "third" and not player.rig.close_view and player.busy == "" and not player.swimming
+	visible = (on and not scoped()) or slung
+	if slung:
+		_sling()
 	_breath += delta
 	_kick = move_toward(_kick, 0.0, delta * 0.12)
 	last_t = maxf(0.0, last_t - delta)
@@ -203,6 +208,12 @@ func _hold() -> void:
 	else:
 		var low := -0.5 if player.stance == Player.Stance.CROUCH else 0.0
 		global_transform = Transform3D(face * _slung(), base + face * Vector3(-0.2, 0.78 + low, -0.2))
+
+
+func _sling() -> void:
+	var face := Basis(Vector3.UP, player.heading)
+	var low := -0.5 if player.stance == Player.Stance.CROUCH else (-0.62 if player.stance == Player.Stance.PRONE else 0.0)
+	global_transform = Transform3D(face * _slung(), player.global_position + face * Vector3(-0.2, 0.78 + low, -0.2))
 
 
 ## Slung on his back: the butt at his right hip, the muzzle up past his left

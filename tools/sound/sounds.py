@@ -477,6 +477,57 @@ def rifle_bolt():
     return out, False
 
 
+def axe_chop():
+    """An axe biting into a trunk (2026-12-11): a dull wooden thunk with a
+    short crack of splitting wood on top."""
+    seed(83)
+    dur = 0.45
+    out = np.zeros(secs(dur))
+    thunk = lowpass(noise(secs(0.12), "pink"), 700) * env_perc(0.12, 0.001, 0.03)
+    thunk += np.sin(2 * np.pi * 140 * t_axis(0.12)) * env_perc(0.12, 0.001, 0.035) * 0.9
+    place(out, drive(thunk, 1.4), 0, 1.0)
+    crack = bandpass(noise(secs(0.05)), 1200, 4200) * env_perc(0.05, 0.0005, 0.01)
+    place(out, crack, secs(0.004), 0.5)
+    out = reverb(out, 0.5, 0.15, tone_hz=2200)
+    return out, False
+
+
+def tree_fall():
+    """A tree going over: splintering, a creaking lean, the crash of the
+    crown through the brush and the thud of the trunk."""
+    seed(84)
+    dur = 3.2
+    out = np.zeros(secs(dur))
+    for k in range(9):
+        c = bandpass(noise(secs(0.04)), 900, 4000) * env_perc(0.04, 0.0005, 0.012)
+        place(out, c, secs(0.05 * k + R().uniform(0, 0.03)), 0.6 - k * 0.04)
+    t = t_axis(1.1)
+    creak = np.sin(2 * np.pi * np.cumsum(180 + 60 * np.sin(2 * np.pi * 1.3 * t)) / SR) * env_adsr(1.1, 0.2, 0.3, 0.6, 0.3) * 0.25
+    place(out, bandpass(creak + 0.2 * noise(len(t)), 120, 900), secs(0.4), 0.8)
+    brush = lowpass(noise(secs(1.0), "pink"), 2500) * env_perc(1.0, 0.03, 0.35)
+    place(out, brush, secs(1.5), 0.9)
+    thud = lowpass(noise(secs(0.5), "pink"), 300) * env_perc(0.5, 0.002, 0.15) + np.sin(2 * np.pi * 48 * t_axis(0.5)) * env_perc(0.5, 0.003, 0.18)
+    place(out, drive(thud, 1.6), secs(1.75), 1.3)
+    out = reverb(out, 1.4, 0.3, tone_hz=1600)
+    return out, False
+
+
+def fire_loop():
+    """A campfire: a soft roar of flame with pops and crackles (a seamless loop)."""
+    seed(85)
+    dur = 8.0
+    n = secs(dur)
+    roar = fft_band(noise(n, "pink"), 80, 900) * 0.35
+    events = []
+    for _ in range(70):
+        f = R().uniform(1500, 5000)
+        d = R().uniform(0.006, 0.03)
+        pop = bandpass(noise(secs(d)), f * 0.5, f * 1.5) * env_perc(d, 0.0003, d * 0.3)
+        events.append((R().uniform(0, dur), pop, R().uniform(0.2, 0.9)))
+    out = scatter_loop(dur, events, rev=(0.3, 0.15), tone_hz=6000)
+    return roar + out, True
+
+
 # --- Ambience (loops) -----------------------------------------------------------
 
 def amb_wind():
@@ -810,6 +861,9 @@ SPECS = {
     "minigun": (minigun, -15),
     "rifle": (rifle, -16),
     "rifle_bolt": (rifle_bolt, -24),
+    "axe_chop": (axe_chop, -18),
+    "tree_fall": (tree_fall, -17),
+    "fire_loop": (fire_loop, -24),
     "amb_wind": (amb_wind, -24),
     "amb_birds": (amb_birds, -26),
     "amb_night": (amb_night, -28),

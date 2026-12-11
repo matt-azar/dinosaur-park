@@ -40,6 +40,9 @@ var _bottom_col: VBoxContainer
 var _walk_box: VBoxContainer
 var _walk_reply: Label
 var _talk_panel: PanelContainer   # the conversation with a staff character (Player.talk)
+var _pack_panel: PanelContainer   # the inventory in a reserve on foot (I, Camp)
+var _pack_body: VBoxContainer
+var _pack_key := ""
 var _talk_body: VBoxContainer
 var _talk_rev := -1
 var _walk_prompt: Label
@@ -251,6 +254,68 @@ func _build_walk(root: Control) -> void:
 			1: _walk_prompt = l
 			2: _walk_needs = l
 	_walk_needs.add_theme_font_size_override("font_size", 14)
+	_pack_panel = PanelContainer.new()
+	_pack_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+	_pack_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_pack_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_pack_panel.offset_right = -24
+	_pack_panel.visible = false
+	root.add_child(_pack_panel)
+	var pm := MarginContainer.new()
+	for side: String in ["left", "right", "top", "bottom"]:
+		pm.add_theme_constant_override("margin_" + side, 12)
+	_pack_panel.add_child(pm)
+	_pack_body = VBoxContainer.new()
+	_pack_body.add_theme_constant_override("separation", 6)
+	_pack_body.custom_minimum_size = Vector2(300, 0)
+	pm.add_child(_pack_body)
+
+
+## The inventory (Matt, 2026-12-11; I in a reserve on foot, see Camp): what he
+## carries, eating, what he can build and the store of a hut he stands by.
+## Rebuilt only when what it shows changes.
+func _fill_pack(pl: Player) -> void:
+	var hut := Camp.hut_near(pl.position)
+	var store: Dictionary = Camp.store_of(hut) if hut != null else {}
+	var key := "%s|%s|%s|%s|%s" % [str(pl.pack), pl.build_pick, pl.held, str(store), pl.hunger > 0.02]
+	if key == _pack_key:
+		return
+	_pack_key = key
+	for c in _pack_body.get_children():
+		c.queue_free()
+	var title := _label(_pack_body, "Inventory")
+	title.add_theme_font_size_override("font_size", 18)
+	var p := pl.pack
+	_label(_pack_body, "Wood: %d of %d" % [p["wood"], Camp.WOOD_MOST])
+	_label(_pack_body, "Meat: %d raw, %d cooked (at most %d)" % [p["raw"], p["cooked"], Camp.MEAT_MOST])
+	_label(_pack_body, "In your hands: %s (Q)" % Player.TOOL_NAMES[pl.held])
+	var eat := HBoxContainer.new()
+	_pack_body.add_child(eat)
+	var b := _button(eat, "Eat cooked (X)", func() -> void: Camp.eat(pl), "A cooked portion takes off a good share of hunger.")
+	b.disabled = int(p["cooked"]) <= 0
+	b = _button(eat, "Eat raw", func() -> void: Camp.eat(pl, true), "Raw meat feeds less and costs a little health.")
+	b.disabled = int(p["raw"]) <= 0
+	_label(_pack_body, "Build (left mouse with building in hand)")
+	for what: String in ["fence", "fire", "hut"]:
+		var row := HBoxContainer.new()
+		_pack_body.add_child(row)
+		var pick := what
+		var bt := _button(row, "%s%s, %d wood" % ["> " if pl.build_pick == what and pl.held == "build" else "", Camp.NAMES[what], Camp.COST[what]],
+				func() -> void:
+					pl.build_pick = pick
+					pl.set_held("build")
+					pl.pack_open = false,
+				["One section on the edge of the ground you stand on, on the side you face.",
+				"A fire in front of you. It burns two minutes a piece of wood, cooks meat, and keeps hunters off you.",
+				"A small hut in front of you. Sleep safe inside it and keep things in its store."][["fence", "fire", "hut"].find(what)])
+		bt.disabled = int(p["wood"]) < int(Camp.COST[what])
+	if hut != null:
+		_label(_pack_body, "Hut store: %d wood, %d raw, %d cooked" % [store["wood"], store["raw"], store["cooked"]])
+		var hrow := HBoxContainer.new()
+		_pack_body.add_child(hrow)
+		_button(hrow, "Store everything", func() -> void: Camp.move_store(pl, hut, true))
+		_button(hrow, "Take what I can", func() -> void: Camp.move_store(pl, hut, false))
+	_button(_pack_body, "Close (I)", func() -> void: pl.pack_open = false)
 
 
 func set_walking(on: bool) -> void:
@@ -267,7 +332,7 @@ func set_walking(on: bool) -> void:
 	_walk_box.visible = on
 	if started:
 		if Game.reserve:
-			Game.post("On foot with a rifle: WASD to move, R or Shift to run, C to crouch or lie down. Hold the right mouse button to look through the scope, the wheel zooms it, the left button fires. Carnivores hunt you, and the herds run from you if they see you. You need food and water: E drinks at a lake or a pond and eats from a carcass. If you die you are back in the park view. Tab leaves.")
+			Game.post("On foot with a rifle: WASD to move, R or Shift to run, C to crouch or lie down. Hold the right mouse button to look through the scope, the wheel zooms it, the left button fires. Q changes to the axe and to building, I opens your inventory. Carnivores hunt you, and the herds run from you if they see you. You need food, water and sleep: E drinks at a lake or a pond, cuts meat from a carcass and cooks it at a fire, X eats, Z sleeps. If you die you are back in the park view. Tab leaves.")
 			return
 		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
 
@@ -336,6 +401,11 @@ func _update_walk() -> void:
 	if pl.rifle != null:
 		_shot_note.visible = pl.rifle.last_t > 0.0
 		_shot_note.text = pl.rifle.last
+	_pack_panel.visible = pl.pack_open and pl.rifle != null
+	if _pack_panel.visible:
+		_fill_pack(pl)
+	else:
+		_pack_key = ""
 	var talking := not pl.talk.is_empty()
 	_talk_panel.visible = talking
 	if talking and _talk_rev != pl.talk_rev:
@@ -345,8 +415,17 @@ func _update_walk() -> void:
 	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != "" and not talking
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
-	if _walk_prompt.text == "" and pl.armed():
-		_walk_prompt.text = "Right mouse: scope     Left mouse: fire     C: crouch, lie down"
+	if _walk_prompt.text == "" and pl.rifle != null and pl.busy == "" and Game.reserve:
+		match pl.held:
+			"rifle":
+				_walk_prompt.text = "Right mouse: scope     Left mouse: fire"
+			"axe":
+				var aim := Camp.chop_target(pl)
+				_walk_prompt.text = ("Left mouse: chop the tree" if aim.has("tree") else ("Left mouse: chop the fence down" if aim.has("fence") else "Axe: face a tree"))
+			"build":
+				var why := Camp.build_problem(pl, pl.build_pick)
+				_walk_prompt.text = ("Left mouse: build a %s (%d wood)" % [String(Camp.NAMES[pl.build_pick]).to_lower(), Camp.COST[pl.build_pick]]) if why == "" else why
+		_walk_prompt.text += "     Q: %s     I: inventory     C: crouch, lie down" % ["axe", "build", "rifle"][Player.TOOLS.find(pl.held)]
 		if pl.energy <= Survival.SLEEPY:
 			_walk_prompt.text += "     Z: sleep"
 	elif pl.busy == "camp":
@@ -356,10 +435,11 @@ func _update_walk() -> void:
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
 	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
 	if Game.reserve and pl.busy in ["", "camp"]:
-		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%   |   %s   |   Rifle: %s" % [
+		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%   |   %s   |   %s   |   Wood %d   Meat %d" % [
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100),
-			"Asleep" if pl.busy == "camp" else ("Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance])),
-			pl.rifle.status() if pl.rifle != null else "none"]
+			("Asleep in the hut" if pl.hut != null else "Asleep") if pl.busy == "camp" else ("Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance])),
+			("Rifle: " + pl.rifle.status()) if pl.held == "rifle" and pl.rifle != null else Player.TOOL_NAMES[pl.held],
+			pl.pack["wood"], Camp.meat(pl.pack)]
 		if pl.rifle != null and pl.rifle.sighting:
 			_walk_needs.text += "   |   Scope %dx" % roundi(pl.rifle.power)
 		return

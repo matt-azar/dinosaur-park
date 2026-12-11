@@ -64,6 +64,16 @@ const STEALTH_MOST := 1.4
 const NIGHT_SEEN := 0.65       # a reserve's night: the share of his showing that is left in the dark
 var stance := Stance.STAND
 var rifle: Rifle = null
+## A reserve on foot (Camp): what is in his hands (Q: "rifle", "axe",
+## "build"), what he carries, what he means to build, the inventory open (I),
+## blows landed on trees and fence sections not yet down.
+var axe: Axe = null
+var held := "rifle"
+var pack := Camp.empty_pack()
+var build_pick := "fence"
+var pack_open := false
+var chopping := {}
+var _ghost: MeshInstance3D
 var deaths := 0
 var hunger := 0.1
 var thirst := 0.1
@@ -146,11 +156,93 @@ func _ready() -> void:
 		rifle = Rifle.new()
 		rifle.player = self
 		add_child(rifle)
+		axe = Axe.new()
+		axe.player = self
+		add_child(axe)
+		Camp.restore(self)
 
 
 ## He carries the rifle: in a reserve, walking on foot (not swimming, not talking).
 func armed() -> bool:
-	return rifle != null and Game.reserve and rig != null and rig.walking() and busy == "" and not swimming and talk.is_empty()
+	return rifle != null and held == "rifle" and Game.reserve and rig != null and rig.walking() and busy == "" and not swimming and talk.is_empty()
+
+
+## Q: the rifle, the axe, building, and round again (a reserve on foot).
+const TOOLS := ["rifle", "axe", "build"]
+const TOOL_NAMES := {"rifle": "Rifle", "axe": "Axe", "build": "Building"}
+
+func cycle_tool() -> void:
+	if rifle == null or busy != "":
+		return
+	set_held(TOOLS[(TOOLS.find(held) + 1) % TOOLS.size()])
+
+
+func set_held(what: String) -> void:
+	if rifle == null:
+		return
+	held = what
+	rifle.sighting = false
+	if what == "build":
+		say("You", "Building: %s, %d wood. Left mouse builds where the frame shows. I changes what." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
+
+
+## The left mouse button on foot in a reserve, by what is in his hands.
+func use_held() -> void:
+	if busy != "" or swimming or not talk.is_empty():
+		return
+	match held:
+		"rifle":
+			if armed():
+				rifle.fire()
+		"axe":
+			if axe != null:
+				axe.swing()
+		"build":
+			Camp.build(self)
+
+
+## The frame that shows where the thing he is building will go, green or red.
+func _show_ghost() -> void:
+	var want := held == "build" and Game.reserve and rig != null and rig.walking() and busy == "" and not swimming
+	if not want:
+		if _ghost != null:
+			_ghost.visible = false
+		return
+	if _ghost == null:
+		_ghost = MeshInstance3D.new()
+		_ghost.top_level = true
+		_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ghost.mesh = BoxMesh.new()
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.no_depth_test = false
+		_ghost.material_override = m
+		add_child(_ghost)
+	var ok := Camp.build_problem(self, build_pick) == ""
+	(_ghost.material_override as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.4, 0.35) if ok else Color(1.0, 0.3, 0.25, 0.35)
+	var box := _ghost.mesh as BoxMesh
+	var map := Game.map
+	_ghost.visible = true
+	match build_pick:
+		"fence":
+			var e := Camp.faced_edge(self)
+			var cs := map.edge_cells(e)
+			var mid := (map.cell_center(cs[0]) + map.cell_center(cs[1])) * 0.5
+			mid.y = Game.terrain.height_at(mid.x, mid.z) + 0.6
+			box.size = Vector3(0.12, 1.2, Game.CELL) if e.z == 1 else Vector3(Game.CELL, 1.2, 0.12)
+			_ghost.global_transform = Transform3D(Basis.IDENTITY, mid)
+		"fire":
+			var p := Camp.fire_spot(self)
+			box.size = Vector3(1.2, 0.3, 1.2)
+			_ghost.global_transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 0.15, 0))
+		"hut":
+			var o := Camp.hut_origin(self)
+			var a := map.cell_center(o) - Vector3(Game.CELL, 0, Game.CELL) * 0.5
+			var mid := a + Vector3(Game.CELL, 0, Game.CELL)
+			mid.y = Game.terrain.height_at(mid.x, mid.z) + 1.5
+			box.size = Vector3(Game.CELL * 2, 3.0, Game.CELL * 2)
+			_ghost.global_transform = Transform3D(Basis.IDENTITY, mid)
 
 
 ## C: stand > crouch > lie down > stand. Only in a reserve, on dry ground.
@@ -271,6 +363,7 @@ func _process(delta: float) -> void:
 			energy = minf(1.0, energy + sdt / 12.0)
 		elif moving:
 			energy = maxf(0.0, energy - sdt / 700.0)
+	_show_ghost()
 	reply_t = maxf(0.0, reply_t - delta)
 	hurt_flash = maxf(0.0, hurt_flash - delta * 1.5)
 	if sdt > 0.0:
@@ -374,7 +467,7 @@ func _process(delta: float) -> void:
 		_model.position.y = -0.62 * (1.0 - smoothstep(0.0, 0.2, stride) * 0.5)
 	else:
 		_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride * (0.6 if stance == Stance.PRONE else 1.0), _look))
-	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed()
+	_model.visible = rig.mode == "third" and hut == null and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed()
 	var at_wheel := busy == "drive" and is_instance_valid(driving)
 	var show_seat := rig.mode == "third" and ((busy == "ride" and is_instance_valid(riding)) or at_wheel)
 	if show_seat:
@@ -1325,7 +1418,7 @@ func cancel_busy() -> void:
 ## In a vehicle, the helicopter, a building, up a viewing deck or asleep in
 ## his room he is out of reach.
 func exposed() -> bool:
-	return rig != null and rig.walking() and busy in ["", "sit", "bus_wait", "camp"] and _spared <= 0.0
+	return rig != null and rig.walking() and busy in ["", "sit", "bus_wait", "camp"] and _spared <= 0.0 and hut == null
 
 
 # --- Sleeping rough (a nature reserve) ------------------------------------------
@@ -1360,8 +1453,19 @@ func collapse() -> void:
 	_lie_down("You cannot keep your eyes open. You fall asleep where you stand.")
 
 
+## E at his hut when tired: asleep inside it, where nothing can get at him.
+var hut: Building = null
+
+func sleep_in_hut(b: Building) -> void:
+	if b == null or busy != "" or not Survival.active(self):
+		return
+	_lie_down("You bar the door of your hut and sleep.")
+	hut = b
+
+
 func _lie_down(line: String) -> void:
 	end_talk()
+	pack_open = false
 	if rifle != null:
 		rifle.sighting = false
 	busy = "camp"
@@ -1376,6 +1480,9 @@ func wake(line: String) -> void:
 	if busy != "camp":
 		return
 	busy = ""
+	if hut != null:
+		stance = Stance.STAND
+		hut = null
 	Game.set_speed(_speed_before)
 	if line != "":
 		say("You", line)
