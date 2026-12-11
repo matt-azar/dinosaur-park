@@ -9,6 +9,7 @@ var failures: Array[String] = []
 var _t := 0.0
 var _stage := 0
 var _herd: Array[Dinosaur] = []
+var _old: Dinosaur = null  # the herd member that dies of old age (the first still alive at that step)
 var _spot := Vector2i.ZERO
 var _hen: Dinosaur
 var _rex: Dinosaur
@@ -221,7 +222,13 @@ func _process(delta: float) -> void:
 				_check(false, "rival males fight")
 				_stage = 8
 		8:
-			var old := _herd[1]
+			# The hunt may have taken one of the herd (it runs longer since runners gather speed by size).
+			if _old == null:
+				for d in _herd:
+					if not d.dead and d != _herd[0]:
+						_old = d
+						break
+			var old := _old
 			if not old.dead:
 				old.age = old.lifespan() + 0.01
 				return
