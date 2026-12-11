@@ -472,6 +472,19 @@ func sight_point() -> Vector3:
 ## Natural lifespan in game days: the species' years, shortened by up to 60%
 ## for an incomplete genome, and varied a little per animal. Illness, hunger,
 ## thirst and injury can of course end it much sooner.
+## How much of its speed it still has (Matt, 2026-12-11: the very old and the
+## weakened slow down, so hunters pick them off; ours): from 1 down to 0.65
+## over the last fifth of its life (a reserve's), to 0.55 at no health, 0.8
+## starving or parched.
+func vigor() -> float:
+	var old := 1.0
+	if Game.reserve:
+		old = lerpf(1.0, 0.65, clampf((age / maxf(0.01, lifespan()) - 0.8) / 0.2, 0.0, 1.0))
+	var hurt := lerpf(0.55, 1.0, clampf(health / 0.6, 0.0, 1.0))
+	var weak := 0.8 if maxf(hunger, thirst) >= 0.95 else 1.0
+	return minf(old, minf(hurt, weak))
+
+
 func lifespan() -> float:
 	if Game.reserve:
 		return Wildlife.life_days(self)
@@ -3004,7 +3017,7 @@ func _move_step(dt: float) -> void:
 				want = Wildlife.run_speed(species, want)
 			if run:
 				want *= pace
-			want *= lerpf(0.6, 1.0, growth) * (0.6 if sick else 1.0)
+			want *= lerpf(0.6, 1.0, growth) * (0.6 if sick else 1.0) * vigor()
 			# Steers round animals in its way instead of walking through them,
 			# and slows while it is close to one ahead.
 			var aim := Vector2(to.x, to.z) / dist

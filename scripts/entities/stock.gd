@@ -840,6 +840,16 @@ func _give_up() -> void:
 	_water = Vector2i(-1, -1)
 
 
+## How much of its speed it still has (Matt, 2026-12-11: the very old and the
+## weakened slow down, so hunters take them; ours): from 1 down to 0.6 over the
+## last fifth of its life, to 0.55 at no health, 0.8 starving or parched.
+func vigor() -> float:
+	var old := lerpf(1.0, 0.6, clampf((age / maxf(0.01, life) - 0.8) / 0.2, 0.0, 1.0))
+	var hurt := lerpf(0.55, 1.0, clampf(health / 0.6, 0.0, 1.0))
+	var weak := 0.8 if maxf(hunger, thirst) >= 0.95 else 1.0
+	return minf(old, minf(hurt, weak))
+
+
 func _move(dt: float) -> void:
 	var want := 0.0
 	var dir := Vector3.ZERO
@@ -874,6 +884,7 @@ func _move(dt: float) -> void:
 			# Eases up as it arrives (a charge does not).
 			if _route.is_empty() and not charge:
 				want *= clampf(to.length() / 1.2, 0.45, 1.0)
+	want *= vigor()
 	speed = move_toward(speed, want, (9.0 if flee else 3.0) * dt)
 	if speed <= 0.01 or dir == Vector3.ZERO:
 		_stuck = 0.0
