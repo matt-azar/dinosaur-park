@@ -74,6 +74,7 @@ behaviortest | --demo --behaviortest
 herdtest     | --demo --herdtest
 titantest    | --demo --speed=4 --titantest
 reservetest  | --reserve --speed=4 --reservetest
+rifletest    | --reserve --speed=4 --rifletest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest
 showtest     | --demo --showtest

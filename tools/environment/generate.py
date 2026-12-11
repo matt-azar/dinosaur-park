@@ -59,6 +59,14 @@ TREE = ("Single isolated 3D game asset reference render of {subject}. Seen strai
  "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes with a clean silhouette, "
  "dense opaque clumps of foliage, healthy, soft even overcast lighting.")
 TREES = {'giant_a', 'giant_b'}
+# Hand-held props (the rifle, Matt, 2026-12-11): seen straight from the side, lying level, so
+# the fitter can lay the barrel along +Z.
+PROP = ("Single isolated 3D game asset reference render of {subject}. Seen straight from the right side, perfectly level and horizontal, "
+ "the muzzle pointing to the right, the whole object in frame with margin, centered, on a plain flat light-gray studio background, "
+ "no ground, no stand, no hands, no people, no lettering or readable text, no cast shadow. "
+ "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, clean and well kept, "
+ "soft even overcast lighting.")
+PROPS = {'rifle'}
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
@@ -89,7 +97,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (TREE if name in TREES else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (PROP if name in PROPS else TREE if name in TREES else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))

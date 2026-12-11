@@ -88,6 +88,7 @@ const GUARD_SEEK := 90.0      # meters the herd's oldest looks for an armed dino
 const SHADE_REACH := 6        # cells a goat looks for shade in at midday
 const PEOPLE_SHY := 7.0       # meters a goat keeps from you on foot (a pig 2 more, both 3 more while you walk)
 const CURIOUS_LOOK := 14.0    # meters from which a curious goat comes over to you when you stand still
+const WILD_WARY := 30.0       # in a nature reserve: meters at which one that sees you (standing) bolts, less crouched or prone
 const TRAFFIC := 14.0         # meters from a moving vehicle that has them step off its way
 
 var kind := "goat"
@@ -1407,7 +1408,8 @@ func _shade_near(r: int) -> Vector3:
 ## Whether you are on foot near it, where it can reach you.
 func _people_near() -> bool:
 	var pl: Player = Game.player
-	if pl == null or not pl.exposed() or _flat(position, pl.position) > CURIOUS_LOOK + 4.0:
+	var reach := (WILD_WARY if Game.reserve else CURIOUS_LOOK) + 4.0
+	if pl == null or not pl.exposed() or _flat(position, pl.position) > reach:
 		return false
 	return Game.map.region_of(Game.map.world_to_cell(pl.position)) == region
 
@@ -1420,6 +1422,20 @@ func _people(map: ParkMap) -> bool:
 	if _people_near():
 		var pl: Player = Game.player
 		var gap := _flat(position, pl.position)
+		# In a nature reserve they are wild game: one that sees you runs, and
+		# its herd with it. How far off it sees you goes by your stance
+		# (`Player.noticed_by`: crouched about half, prone under a third).
+		if Game.reserve:
+			if pl.noticed_by(position + Vector3(0, 0.8, 0), WILD_WARY):
+				_threat = pl.position
+				_scare_t = 4.0
+				_hops = 0
+				state = "flee"
+				_goal = Vector3.INF
+				_route.clear()
+				head_down = false
+				return true
+			return false
 		var shy := PEOPLE_SHY + (2.0 if kind == "pig" else 0.0) + (3.0 if pl.moving else 0.0)
 		if kind == "goat" and number % 3 == 0 and not pl.moving and _curious_cool <= 0.0 and gap > 3.5 and gap < CURIOUS_LOOK:
 			var to := Vector3(pl.position.x - position.x, 0, pl.position.z - position.z) / gap

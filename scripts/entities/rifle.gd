@@ -1,0 +1,399 @@
+class_name Rifle
+extends Node3D
+## The owner's rifle in a nature reserve (Matt, 2026-12-11: "a bolt action
+## sniper rifle with a working scope. Right click to sight in, left click to
+## fire"). It is his whenever he walks a reserve on foot (`Player.armed`).
+##
+## Holding the right mouse button brings the scope to his eye (`sighting`,
+## `aim_k` eases in): the view narrows to `power` times (the wheel sets 4 to
+## 12) and sways with his breathing, less crouched and least prone
+## (`sway()`, which CameraRig adds to the view, so the sway is real). The left
+## mouse button fires; from the hip the shot goes off wide (`HIP_SPREAD`). Each
+## shot is a bullet in flight (`_bullets`, game time): it leaves at
+## `MUZZLE_SPEED`, falls under gravity (the scope is zeroed at `ZERO` meters,
+## so beyond that he aims high), and strikes the first thing alive along its
+## path, the ground or the water. A dinosaur is hit in one of the balls
+## `DinoModel.hit_balls` lays along its bones: the head and the chest are
+## vital (`VITAL`). After a shot the bolt is worked (`BOLT_TIME`), and after
+## `MAG` rounds he reloads (`RELOAD_TIME`, by itself when the magazine
+## is empty). Ammunition is not counted beyond the magazine.
+##
+## A shot is heard: herbivores and livestock within `HEARD` run from him,
+## and a grown carnivore within `CARNIVORE_HEARS` that is hungry comes to see
+## (`Dinosaur.heard_shot`). A wounded carnivore turns on him (`Dinosaur.shot`).
+## The figures are ours, not Matt's.
+
+const MAG := 5
+const BOLT_TIME := 1.15        # real seconds to work the bolt
+const RELOAD_TIME := 3.0       # real seconds to fill the magazine
+const MUZZLE_SPEED := 820.0    # meters a second
+const GRAVITY := 9.8
+const ZERO := 100.0            # meters at which the bullet crosses the line of the scope
+const REACH := 700.0           # meters a bullet is followed
+const DAMAGE := 130.0          # health a hit takes (a raptor has 90, a Tyrannosaurus 480)
+const VITAL := 3.0             # a hit in the head
+const CHEST := 1.8             # a hit in the heart and lungs
+const HIP_SPREAD := 0.035      # radians a shot from the hip goes off by, at most
+const SCOPE_SPREAD := 0.0006   # radians through the scope
+const POWERS := [4.0, 6.0, 8.0, 10.0, 12.0]
+const HEARD := 140.0           # meters at which herbivores and livestock hear a shot
+const CARNIVORE_HEARS := 70.0
+const STRIKE_SCARE := 25.0     # meters round the strike at which livestock bolts
+## Where the scope and the bore lie on the model (tools/environment/rifle.py):
+## the origin is the butt on the line of the bore, the muzzle 1.12 m along +Z.
+const LENGTH := 1.12
+const SCOPE_UP := 0.06
+
+var rounds := MAG
+var sighting := false
+var aim_k := 0.0
+var power := 8.0
+var shots := 0
+var hits := 0
+var kills := 0
+## What the last shot did ("" until a shot lands), and how long to show it.
+var last := ""
+var last_t := 0.0
+## Tests: aim from here along `test_dir` instead of the camera.
+var test_from := Vector3.INF
+var test_dir := Vector3.ZERO
+var test_steady := false   # no spread
+var test_scope := false    # pictures: the scope up without the mouse
+
+var player: Player
+var _model: MeshInstance3D
+var _bolt := 0.0
+var _reload := 0.0
+var _bolt_sound := 0.0
+var _kick := 0.0
+var _bullets: Array[Dictionary] = []
+var _rng := RandomNumberGenerator.new()
+var _breath := 0.0
+
+static var _mesh: Mesh = null
+
+
+func _ready() -> void:
+	top_level = true
+	_rng.seed = 2026121101
+	if _mesh == null:
+		_mesh = load("res://assets/environment/rifle.res") as Mesh
+	_model = MeshInstance3D.new()
+	_model.mesh = _mesh
+	_model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_model)
+
+
+## The mouse held to the eye, and the view as narrow as the scope's power.
+func scoped() -> bool:
+	return aim_k > 0.85
+
+
+## Degrees of the camera's view for the share `aim_k` of the way to the scope.
+func fov(base: float) -> float:
+	return lerpf(base, base / power, aim_k * aim_k)
+
+
+## The wheel while sighting: the scope's power up or down.
+func zoom(up: bool) -> void:
+	var i := POWERS.find(power)
+	i = clampi(i + (1 if up else -1), 0, POWERS.size() - 1)
+	power = POWERS[i]
+
+
+## How far the view wanders while he holds the scope up, radians (yaw, pitch):
+## his breathing and his pulse, least lying down.
+func sway() -> Vector2:
+	if aim_k <= 0.0 or player == null:
+		return Vector2.ZERO
+	var amp: float = [0.0035, 0.002, 0.0007][player.stance]
+	if player.moving:
+		amp *= 3.0
+	var t := _breath
+	return Vector2(sin(t * 0.9) * 0.6 + sin(t * 2.3) * 0.25, sin(t * 1.3 + 0.7) * 0.8 + sin(t * 3.1) * 0.2) * amp * aim_k + Vector2(0, _kick)
+
+
+## Whether a shot can go now: a round in the chamber, the bolt closed.
+func ready_to_fire() -> bool:
+	return rounds > 0 and _bolt <= 0.0 and _reload <= 0.0
+
+
+func status() -> String:
+	if _reload > 0.0:
+		return "Reloading"
+	if _bolt > 0.0:
+		return "Working the bolt"
+	return "%d of %d" % [rounds, MAG]
+
+
+## A fresh magazine (by itself when the last round is gone).
+func reload() -> bool:
+	if _reload > 0.0 or rounds == MAG:
+		return false
+	_reload = RELOAD_TIME
+	Audio.at("rifle_bolt", global_position, -2.0, 0.8)
+	return true
+
+
+func _process(delta: float) -> void:
+	var on := player != null and player.armed()
+	visible = on and not scoped()
+	_breath += delta
+	_kick = move_toward(_kick, 0.0, delta * 0.12)
+	last_t = maxf(0.0, last_t - delta)
+	if _bolt > 0.0:
+		_bolt -= delta
+		_bolt_sound -= delta
+		if _bolt_sound <= 0.0 and _bolt_sound > -delta * 1.5:
+			Audio.at("rifle_bolt", global_position, -4.0)
+	if _reload > 0.0:
+		_reload -= delta
+		if _reload <= 0.0:
+			rounds = MAG
+	if not on:
+		sighting = false
+		aim_k = move_toward(aim_k, 0.0, delta * 6.0)
+	else:
+		var rig := player.rig
+		var want := test_scope
+		if rig != null and not rig.cursor_free() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not player.keys_taken():
+			want = want or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		sighting = want and _reload <= 0.0
+		aim_k = move_toward(aim_k, 1.0 if sighting else 0.0, delta * 4.5)
+		if rounds <= 0 and _reload <= 0.0 and _bolt <= 0.0:
+			reload()
+		_hold()
+	var dt := Game.sim_dt(delta)
+	if dt > 0.0 and not _bullets.is_empty():
+		_fly(dt)
+
+
+## Where the rifle is drawn: in front of his own view, or in his hands.
+func _hold() -> void:
+	var rig := player.rig
+	if rig == null or rig.camera == null:
+		return
+	var cam := rig.camera
+	if rig.mode == "first" or rig.close_view:
+		# Right of the view and below it, the muzzle ahead, coming up to the eye.
+		var at := Vector3(lerpf(0.16, 0.0, aim_k), lerpf(-0.2, -SCOPE_UP, aim_k), lerpf(0.05, 0.02, aim_k))
+		var b := cam.global_basis * Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.04 * (1.0 - aim_k) - _kick * 4.0)
+		global_transform = Transform3D(b, cam.global_transform * at)
+		return
+	# Third person: across the body, the butt at the right hip, the muzzle
+	# ahead and a little down; lying down, along the ground in front of him.
+	var face := Basis(Vector3.UP, player.heading)
+	var base := player.global_position
+	match player.stance:
+		Player.Stance.PRONE:
+			global_transform = Transform3D(face, base + face * Vector3(0.15, 0.18, 0.6))
+		Player.Stance.CROUCH:
+			global_transform = Transform3D(face * _port_arms(), base + face * Vector3(-0.16, 0.45, 0.28))
+		_:
+			global_transform = Transform3D(face * _port_arms(), base + face * Vector3(-0.18, 0.92, 0.2))
+
+
+## Carried across the chest: the butt at his right hip, the muzzle up past
+## his left shoulder, the scope outward (his own space, facing +Z).
+static func _port_arms() -> Basis:
+	var along := Vector3(0.42, 0.8, 0.28).normalized()
+	return Basis.looking_at(-along, Vector3(0, 0, 1))
+
+
+## The line of the shot: from his eye along the view (the camera's forward
+## through the scope, from the hip toward what lies under the middle of the
+## view). [from, dir]
+func aim_ray() -> Array:
+	if test_from != Vector3.INF and test_dir != Vector3.ZERO:
+		return [test_from, test_dir.normalized()]
+	var cam := player.rig.camera
+	var dir := -cam.global_basis.z
+	var eye := player.eye()
+	if player.rig.mode == "first" or scoped():
+		return [cam.global_position if scoped() else eye, dir]
+	# From behind: the middle of the view is beyond him.
+	var far := cam.global_position + dir * _ground_along(cam.global_position, dir)
+	return [eye, (far - eye).normalized()]
+
+
+func _ground_along(from: Vector3, dir: Vector3) -> float:
+	var t := 2.0
+	while t < 400.0:
+		var p := from + dir * t
+		if p.y <= maxf(Game.terrain.height_at(p.x, p.z), Game.WATER_LEVEL):
+			return t
+		t += 2.0
+	return 400.0
+
+
+## The left mouse button. True if a shot went off.
+func fire() -> bool:
+	if player == null or not player.armed() or not ready_to_fire():
+		if player != null and player.armed() and rounds <= 0 and _reload <= 0.0:
+			reload()
+		return false
+	var ray := aim_ray()
+	var from: Vector3 = ray[0]
+	var dir: Vector3 = ray[1]
+	var spread := 0.0 if test_steady else SCOPE_SPREAD if scoped() else HIP_SPREAD * (1.0 - aim_k * 0.8)
+	if player.moving:
+		spread *= 2.5
+	if test_steady:
+		spread = 0.0
+	var side := dir.cross(Vector3.UP)
+	if side.length() < 0.01:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var up := side.cross(dir).normalized()
+	var a := _rng.randf() * TAU
+	var r := sqrt(_rng.randf()) * spread
+	dir = (dir + side * cos(a) * r + up * sin(a) * r).normalized()
+	# Zeroed at ZERO meters: it leaves a hair above the line and falls back through it there.
+	var t0 := ZERO / MUZZLE_SPEED
+	dir = (dir + up * (0.5 * GRAVITY * t0 * t0 / ZERO)).normalized()
+	_bullets.append({"p": from + dir * 0.6, "v": dir * MUZZLE_SPEED, "gone": 0.6})
+	rounds -= 1
+	shots += 1
+	_bolt = BOLT_TIME
+	_bolt_sound = 0.35
+	_kick = 0.02 if scoped() else 0.035
+	Audio.at("rifle", player.eye(), 0.0, _rng.randf_range(0.96, 1.04))
+	if Game.fx != null:
+		var muzzle := global_transform * Vector3(0, 0, LENGTH)
+		Game.fx.dust(muzzle if visible else from + dir * 1.5, 0.25)
+	_heard(player.position)
+	return true
+
+
+## The shot is heard round where he stands.
+func _heard(at: Vector3) -> void:
+	if Game.livestock != null:
+		Game.livestock.scare(at, HEARD * 0.7)
+	for d in Game.dinosaurs:
+		if d.dead or d.carried:
+			continue
+		var dist := Vector2(d.position.x - at.x, d.position.z - at.z).length()
+		if dist < HEARD:
+			d.heard_shot(at, dist)
+
+
+## Bullets in the air, a step at a time so none passes through anything.
+func _fly(dt: float) -> void:
+	var keep: Array[Dictionary] = []
+	for b in _bullets:
+		var p: Vector3 = b["p"]
+		var v: Vector3 = b["v"]
+		var left := dt
+		var done := false
+		while left > 0.0 and not done:
+			var step := minf(left, 0.02)
+			left -= step
+			var np := p + v * step + Vector3.DOWN * 0.5 * GRAVITY * step * step
+			v += Vector3.DOWN * GRAVITY * step
+			done = _segment(p, np)
+			p = np
+			b["gone"] = float(b["gone"]) + MUZZLE_SPEED * step
+			if float(b["gone"]) > REACH or not Game.map.in_bounds(Game.map.world_to_cell(p)):
+				done = true
+		if not done:
+			b["p"] = p
+			b["v"] = v
+			keep.append(b)
+	_bullets = keep
+
+
+## One leg of a bullet's flight from `a` to `b`: true if it struck something.
+func _segment(a: Vector3, b: Vector3) -> bool:
+	var seg := b - a
+	var length := seg.length()
+	if length < 0.001:
+		return false
+	var dir := seg / length
+	# The ground or the water, sampled each meter.
+	var ground := -1.0
+	var t := 0.0
+	while t <= length:
+		var q := a + dir * t
+		if q.y <= maxf(Game.terrain.height_at(q.x, q.z), Game.WATER_LEVEL):
+			ground = t
+			break
+		t += 1.0
+	var reach := ground if ground >= 0.0 else length
+	var hit_dino: Dinosaur = null
+	var hit_mult := 1.0
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or not d.visible or d.model == null:
+			continue
+		var c := d.position
+		var size := d.girth() + d.model.head_height() * 2.0 + 4.0
+		var near := clampf((c - a).dot(dir), 0.0, reach)
+		if (a + dir * near).distance_squared_to(c) > size * size:
+			continue
+		for ball: Array in d.model.hit_balls(d.girth()):
+			var hit := _ray_ball(a, dir, ball[0], ball[1])
+			if hit >= 0.0 and hit < reach:
+				reach = hit
+				hit_dino = d
+				hit_mult = ball[2]
+	var stock: Stock = Game.livestock.pick(a, dir, reach, 0.05, true) if Game.livestock != null else null
+	if stock != null:
+		reach = (stock.position - a).dot(dir)
+		hit_dino = null
+	var big := Game.titan.ray_hit(a, dir, reach) if Game.titan != null else -1.0
+	if big >= 0.0 and big < reach:
+		reach = big
+		hit_dino = null
+		stock = null
+	var at := a + dir * reach
+	if hit_dino != null:
+		_strike_dino(hit_dino, hit_mult, at)
+	elif stock != null:
+		var was := stock.dead
+		stock.take_damage(DAMAGE, player)
+		hits += 1
+		_tell(("Killed the %s." if stock.dead and not was else "Hit the %s.") % stock.kind)
+		if stock.dead and not was:
+			kills += 1
+	elif big >= 0.0:
+		Game.titan.take_damage(DAMAGE, self)
+		hits += 1
+		_tell("Hit %s." % Titan.NAME)
+	elif ground < 0.0:
+		return false
+	if Game.fx != null:
+		if at.y <= Game.WATER_LEVEL + 0.05 and hit_dino == null and stock == null:
+			Game.fx.splash(Vector3(at.x, Game.WATER_LEVEL, at.z), 0.4)
+		else:
+			Game.fx.dust(at, 0.35)
+	if Game.livestock != null:
+		Game.livestock.scare(at, STRIKE_SCARE)
+	return true
+
+
+func _strike_dino(d: Dinosaur, mult: float, _at: Vector3) -> void:
+	hits += 1
+	d.shot(DAMAGE * mult, "shot by you", player.position if player != null else Vector3.INF)
+	if d.dead:
+		kills += 1
+		_tell("Killed %s%s." % [d.display_name, " with a head shot" if mult >= VITAL else ""])
+	else:
+		var where := "in the head" if mult >= VITAL else ("in the chest" if mult >= CHEST else "")
+		_tell(("Hit %s %s." % [d.display_name, where]).replace(" .", "."))
+
+
+func _tell(text: String) -> void:
+	last = text
+	last_t = 3.0
+
+
+## How far along the ray a ball of radius `r` at `c` is met (-1: not at all).
+static func _ray_ball(from: Vector3, dir: Vector3, c: Vector3, r: float) -> float:
+	var t := (c - from).dot(dir)
+	var off2 := (from + dir * t).distance_squared_to(c)
+	if t < 0.0 or off2 > r * r:
+		return -1.0
+	return maxf(0.0, t - sqrt(r * r - off2))
+
+
+func in_flight() -> int:
+	return _bullets.size()

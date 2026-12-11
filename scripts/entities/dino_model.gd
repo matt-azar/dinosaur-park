@@ -394,6 +394,29 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		_turn(_arms[i], Quaternion(Vector3.RIGHT, a))
 
 
+## Where a bullet can strike it (Rifle), in world space, as it stands posed
+## now: [center, radius, damage factor] balls along the bones. The head is
+## vital (Rifle.VITAL), the chest before the hips (Rifle.CHEST), the tail
+## counts for little. `g` is the animal's girth (`Dinosaur.girth`).
+func hit_balls(g: float) -> Array:
+	if _skel == null or _body < 0:
+		return []
+	var t := _skel.global_transform
+	var body := t * _skel.get_bone_global_pose(_body).origin
+	var neck := t * _skel.get_bone_global_pose(_neck1).origin if _neck1 >= 0 else body
+	var head := t * _skel.get_bone_global_pose(_head).origin if _head >= 0 else neck
+	var down := Vector3.DOWN * g * 0.25
+	var out := [
+		[body + down, g * 0.95, 1.0],
+		[body.lerp(neck, 0.55) + down, g * 0.85, Rifle.CHEST],
+		[neck.lerp(head, 0.5), maxf(0.18, g * 0.4), 1.2],
+		[head, maxf(0.16, g * 0.38), Rifle.VITAL],
+	]
+	for k in mini(2, _tail.size()):
+		out.append([t * _skel.get_bone_global_pose(_tail[k]).origin, g * (0.6 - 0.2 * k), 0.5])
+	return out
+
+
 func set_dead(instant := false) -> void:
 	fishing_pose(-1.0)
 	_dead = true

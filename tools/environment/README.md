@@ -98,3 +98,7 @@ godot --headless --script tools/landscape/export_trees.gd -- "$treestage"
 python tools/landscape/forest.py "$treestage"
 godot --headless --import
 ```
+
+## The rifle (2026-12-11)
+
+The nature reserve's rifle is a prop: `generate.py` has a `PROP` style (a side view, muzzle to the right, 16:9) and `PROPS`. `python tools/environment/rifle.py SOURCE.glb` reduces it through `rebake.py` to about 1,200 triangles on a 512 px picture, lays the barrel along +Z with the butt at the origin on the bore line and writes `assets/environment/rifle.jpg`; `pack.gd` makes `rifle.res`. Sources are in the project files (`art-sources/rifle.glb`, `art-refs/rifle.jpg`).

@@ -1047,6 +1047,8 @@ func _decide() -> void:
 			return
 		if state == State.DEFEND:
 			return
+		if Game.reserve and _wary_of_owner():
+			return
 	if state in [State.HUNT, State.TO_FOOD] and thirst > 0.85 and thirst > hunger and _go_drink():
 		return
 	# The owner on foot nearby comes before anything but a chase already on.
@@ -1451,15 +1453,19 @@ func _hunt_owner() -> bool:
 	var reach := OWNER_HUNGRY if hunger > 0.3 else OWNER_NOTICE
 	if state == State.DOZE:
 		reach *= 0.5
-	if _flat_dist(pl.position) > reach or not _valid_prey(pl):
+	if _flat_dist(pl.position) > reach * Player.STEALTH_MOST or not pl.noticed_by(eye_point(), reach) or not _valid_prey(pl):
 		return false
+	_start_owner_hunt(pl)
+	return true
+
+
+func _start_owner_hunt(pl: Player) -> void:
 	_target = pl
 	state = State.HUNT
 	stalking = false
 	_hunt_t = 0.0
 	_repath = 0.0
 	pl.hunted_by(self)
-	return true
 
 
 func _valid_prey(t) -> bool:
@@ -1467,7 +1473,7 @@ func _valid_prey(t) -> bool:
 		return false
 	if t is Player:
 		var pl := t as Player
-		if not pl.exposed() or _flat_dist(pl.position) > Player.OUTRAN:
+		if not pl.exposed() or _flat_dist(pl.position) > Player.outran():
 			return false
 		if Game.staff != null and Game.staff.guard_near(pl.position, Guard.SHIELD):
 			return false
@@ -2122,7 +2128,7 @@ func _keep_clear() -> bool:
 		return false
 	# The owner on foot, and vehicles driving past.
 	var pl: Player = Game.player
-	if pl != null and pl.exposed() and _flat_dist(pl.position) < OWNER_SHY:
+	if pl != null and pl.exposed() and _flat_dist(pl.position) < OWNER_SHY and pl.noticed_by(eye_point(), OWNER_SHY):
 		return react_to_owner(pl.position)
 	if Game.staff != null:
 		for v in Game.staff.vehicles:
@@ -2130,6 +2136,39 @@ func _keep_clear() -> bool:
 					and step_away(v.position):
 				return true
 	return false
+
+
+## In a reserve a herbivore is wild (Matt, 2026-12-11: he hunts them with a
+## rifle): one that makes out the owner on foot within OWNER_WARY meters
+## (`Player.noticed_by`: less crouched, less again lying down, less among
+## trees) runs and warns its herd. The grown of an armed species stand and
+## watch him instead unless he is close. Ours.
+const OWNER_WARY := 45.0
+
+
+func _wary_of_owner() -> bool:
+	var pl: Player = Game.player
+	if pl == null or not pl.exposed() or state in [State.SLEEP, State.FLEE] or growth < 0.15:
+		return false
+	var reach := OWNER_WARY * (0.6 if state == State.DOZE else 1.0)
+	if _flat_dist(pl.position) > reach * Player.STEALTH_MOST or not pl.noticed_by(eye_point(), reach):
+		return false
+	if guards() and _flat_dist(pl.position) > OWNER_SHY + girth():
+		_route.clear()
+		state = State.WATCH
+		_timer = 3.0
+		_look = pl.position
+		return true
+	_flee_from(pl.position)
+	if state == State.FLEE:
+		_warn_herd(pl.position, ALARM_NEAR)
+		return true
+	return false
+
+
+## Where it looks from: its head, as it stands.
+func eye_point() -> Vector3:
+	return position + Vector3.UP * (model.head_height() if model != null else 2.0)
 
 
 ## A person on foot within OWNER_SHY meters: the curious come to look at him
@@ -2527,21 +2566,51 @@ func take_damage(amount: float, attacker: Node, answer := true) -> void:
 
 
 ## The helicopter's gun on it (Matt, 2026-12-09: anything can be shot).
-func shot(amount: float) -> void:
+## Hit by a gun: the helicopter's (no `shooter`), or the owner's rifle in a
+## reserve (`shooter` is where he stood, `reason` "shot by you").
+func shot(amount: float, reason := "shot from the helicopter", shooter := Vector3.INF) -> void:
 	if dead:
 		return
 	health -= amount / max_health()
 	if health <= 0.0:
-		die("shot from the helicopter")
+		die(reason)
 		return
+	# A wounded carnivore on the ground turns on the man who shot it.
+	if shooter != Vector3.INF and is_carnivore() and growth >= 0.4 and state not in [State.SLEEP, State.FIGHT] \
+			and _flat_dist(shooter) < WOUNDED_CHARGE:
+		var pl: Player = Game.player
+		if pl != null and _valid_prey(pl):
+			_start_owner_hunt(pl)
+			return
 	# It runs from the gunfire, and those of its kind near it with it.
 	var from := position + Vector3(sin(_heading), 0, cos(_heading)) * 8.0
-	if Game.medical != null:
+	if shooter != Vector3.INF:
+		from = shooter
+	elif Game.medical != null:
 		for h in Game.medical.helis:
 			if is_instance_valid(h) and h.position.y - position.y > 2.0:
 				from = h.position
 	if state != State.FLEE and startle(from):
 		_warn_herd(from, ALARM_WATCH)
+
+
+## The owner's rifle went off `dist` meters away at `at` (Rifle._heard): an
+## herbivore bolts from the sound, a hungry grown carnivore within
+## Rifle.CARNIVORE_HEARS comes for him.
+const WOUNDED_CHARGE := 100.0
+
+
+func heard_shot(at: Vector3, dist: float) -> void:
+	if dead or carried or state == State.SLEEP:
+		return
+	if is_carnivore():
+		if dist < Rifle.CARNIVORE_HEARS and hunger > 0.3 and growth >= 0.4 and state not in [State.HUNT, State.FIGHT, State.AMBUSH]:
+			var pl: Player = Game.player
+			if pl != null and _valid_prey(pl):
+				_start_owner_hunt(pl)
+		return
+	if state != State.FLEE and state != State.DEFEND and startle(at):
+		_warn_herd(at, ALARM_NEAR)
 
 
 func die(reason: String) -> void:

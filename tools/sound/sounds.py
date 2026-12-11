@@ -438,6 +438,45 @@ def minigun():
     return out / (np.std(out) + 1e-9) + whirr * 3, True
 
 
+def rifle():
+    """The owner's rifle (2026-12-11): a sharp supersonic crack, the low thump
+    of the muzzle blast, and the report rolling back off the hills."""
+    seed(81)
+    dur = 2.6
+    t = t_axis(dur)
+    n = len(t)
+    out = np.zeros(n)
+    crack = highpass(noise(secs(0.012)), 1800) * env_perc(0.012, 0.0002, 0.003)
+    place(out, crack, 0, 1.6)
+    blast = lowpass(noise(secs(0.35), "pink"), 900) * env_perc(0.35, 0.001, 0.07)
+    blast += np.sin(2 * np.pi * 62 * t_axis(0.35)) * env_perc(0.35, 0.002, 0.09) * 1.4
+    place(out, drive(blast, 1.5), secs(0.002), 1.2)
+    # Echoes: later, softer, darker.
+    for k, (at, g) in enumerate([(0.35, 0.35), (0.7, 0.22), (1.15, 0.14)]):
+        e = lowpass(noise(secs(0.5), "pink"), 500 - k * 120) * env_perc(0.5, 0.02, 0.18)
+        place(out, e, secs(at + R().uniform(-0.03, 0.03)), g)
+    out = reverb(out, 1.8, 0.35, tone_hz=1800)
+    return out, False
+
+
+def rifle_bolt():
+    """Working the bolt: up, back with a slide, forward, down. Small steel clicks."""
+    seed(82)
+    dur = 0.55
+    out = np.zeros(secs(dur))
+    def click(f, d=0.02, g=1.0):
+        return (bandpass(noise(secs(d)), f * 0.6, f * 1.6) * env_perc(d, 0.0003, d * 0.25)
+                + np.sin(2 * np.pi * f * t_axis(d)) * env_perc(d, 0.0003, d * 0.3) * 0.4) * g
+    place(out, click(3200), secs(0.0), 1.0)
+    slide = bandpass(noise(secs(0.09)), 1500, 5000) * env_adsr(0.09, 0.01, 0.02, 0.6, 0.03) * 0.35
+    place(out, slide, secs(0.06), 1.0)
+    place(out, click(2600, 0.025), secs(0.16), 1.1)
+    place(out, slide, secs(0.26), 0.9)
+    place(out, click(2900, 0.025), secs(0.36), 1.2)
+    place(out, click(3600), secs(0.44), 0.9)
+    return out, False
+
+
 # --- Ambience (loops) -----------------------------------------------------------
 
 def amb_wind():
@@ -769,6 +808,8 @@ SPECS = {
     "engine_truck": (engine_truck, -19),
     "rotor": (rotor, -18),
     "minigun": (minigun, -15),
+    "rifle": (rifle, -16),
+    "rifle_bolt": (rifle_bolt, -24),
     "amb_wind": (amb_wind, -24),
     "amb_birds": (amb_birds, -26),
     "amb_night": (amb_night, -28),

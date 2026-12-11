@@ -68,6 +68,9 @@ extends Node3D
 ##   --titan[=X,Z[,H]]   bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z, with the share H of its health left
 ##   --reserve           a new park as a nature reserve (Wildlife); --stock[=look] releases the starting herds; --stock=vultures (with --speed=0) two dinosaur carcasses with their vultures
 ##   --reservetest       with --reserve --speed=4: the reserve's rules; prints RESERVETEST PASS
+##   --rifle[=scope|first|third|prone][,DIST]  with --reserve --stock: on foot with the rifle
+##                       DIST meters (default 45) from the first Edmontosaurus, facing it, for pictures
+##   --rifletest         with --reserve --speed=4: the owner's rifle, stance and survival; prints RIFLETEST PASS
 ##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
 ##   --mute              no sound (also off under --headless and --screenshot)
@@ -2150,6 +2153,8 @@ func _ready() -> void:
 			# For pictures: the camera on the first herd, the Reserve window's numbers ready.
 			rig.target = Game.dinosaurs[0].position
 			rig.set_view(PI, 0.7, 45.0)
+	if Game.reserve and _args.has("rifle"):
+		_rifle_look.call_deferred(String(_args["rifle"]))
 	if _args.has("reserverun"):
 		# --reserve --stock --reserverun=DAYS: a line a day of who lives, to tune the ecology.
 		var last_day := int(_args["reserverun"])
@@ -2314,6 +2319,9 @@ func _ready() -> void:
 	# --titantest (scripts/titan_test.gd) watches a whole visit.
 	if _args.has("titantest"):
 		add_child(TitanTest.new())
+	# --reserve --rifletest (scripts/rifle_test.gd): the owner's rifle and survival.
+	if _args.has("rifletest"):
+		add_child(RifleTest.new())
 	# --reserve --reservetest (scripts/reserve_test.gd): the nature reserve.
 	if _args.has("reservetest"):
 		add_child(ReserveTest.new())
@@ -4064,3 +4072,52 @@ func _report_day(day: int) -> void:
 		for t: Array in s["thoughts"]:
 			print("  %3d%% %s" % [int(float(t[1]) * 100.0), Game.thought_text(t[0])])
 
+
+
+## --reserve --stock --rifle[=scope|first|third|prone][,DIST]: the owner on foot
+## with his rifle, DIST meters from the first Edmontosaurus and facing it
+## (through the scope, in his own view, from behind, or lying down).
+func _rifle_look(arg: String) -> void:
+	var parts := arg.split(",")
+	var how := parts[0] if parts[0] != "" else "scope"
+	var dist := float(parts[1]) if parts.size() > 1 else 45.0
+	var prey: Dinosaur = null
+	for d in Game.dinosaurs:
+		if d.species == "edmontosaurus" and not d.dead and d.growth > 0.9:
+			prey = d
+			break
+	if prey == null and not Game.dinosaurs.is_empty():
+		prey = Game.dinosaurs[0]
+	if prey == null:
+		return
+	var best := ParkMap.NO_CELL
+	var c := map.world_to_cell(prey.position)
+	for k in 24:
+		var a := k * TAU / 24.0
+		var o := c + Vector2i(roundi(cos(a) * dist / Game.CELL), roundi(sin(a) * dist / Game.CELL))
+		if map.in_bounds(o) and map.is_walkable(o) and not map.is_water(o) and map.tree[map.idx_v(o)] == 0:
+			best = o
+			if map.sight(map.cell_center(o) + Vector3.UP * 1.6, prey.position + Vector3.UP * 2.0) > 0.9:
+				break
+	if best == ParkMap.NO_CELL:
+		return
+	rig.target = map.cell_center(best)
+	rig._set_mode("third" if how in ["third", "prone"] else "first")
+	var pl := Game.player
+	pl.position = map.cell_center(best)
+	var to := prey.position - pl.position
+	pl.heading = atan2(to.x, to.z)
+	rig.yaw = pl.heading - PI
+	rig._want_yaw = rig.yaw
+	var rise := prey.position.y + prey.model.head_height() * 0.6 - pl.eye().y
+	rig._walk_pitch = 0.18 if how in ["third", "prone"] else atan2(rise, Vector2(to.x, to.z).length())
+	if how == "prone":
+		pl.stance = Player.Stance.PRONE
+		rig.yaw = pl.heading - PI + 0.6
+	pl.hunger = 0.42
+	pl.thirst = 0.63
+	pl.health = 0.86
+	if pl.rifle != null:
+		pl.rifle.test_scope = how == "scope"
+		pl.rifle.rounds = 4
+	print("RIFLE at cell %s, %s %.0f m off" % [str(best), prey.display_name, pl.position.distance_to(prey.position)])

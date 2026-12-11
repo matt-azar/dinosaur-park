@@ -14,6 +14,10 @@ extends Node3D
 ## is out of harm's way, and at none he is knocked down (`_mauled`): the
 ## paramedics take him to the nearest First Aid Clinic (else the headquarters
 ## or the gate) and the park pays `MAUL_BILL`. He never dies.
+## In a nature reserve (Matt, 2026-12-11) he carries a rifle on foot
+## (`rifle`, see Rifle), crouches and lies down (C goes round `stance`: animals
+## make him out from less far, `noticed_by`), and must eat and drink to live
+## (see Survival): there he can die, and dying returns him to the park view.
 ## A chat cheers a guest up for the rest of their visit (once each), and spurs a
 ## member of staff on: they work and drive BOOST times as fast for BOOST_TIME.
 ## CameraRig places the camera; Hud shows the needs, the prompt and replies.
@@ -40,7 +44,26 @@ const SPARED := 45.0
 const MAUL_BILL := 2500
 ## A chase is given up once he is this far ahead (meters).
 const OUTRAN := 60.0
+## In a reserve a hunter keeps after him further: he may have shot at it from afar.
+const OUTRAN_WILD := 110.0
 
+
+static func outran() -> float:
+	return OUTRAN_WILD if Game.reserve else OUTRAN
+
+## Standing, crouching or lying down (C, in a reserve only).
+enum Stance { STAND, CROUCH, PRONE }
+const CROUCH_SPEED := 1.1
+const PRONE_SPEED := 0.45
+const STANCE_EYE := [1.65, 1.05, 0.38]
+## How far off an animal makes him out, as a share of its usual reach.
+const STANCE_SEEN := [1.0, 0.55, 0.3]
+## The most `stealth()` can be (running, standing): reaches beyond this times
+## an animal's own are never checked.
+const STEALTH_MOST := 1.4
+var stance := Stance.STAND
+var rifle: Rifle = null
+var deaths := 0
 var hunger := 0.1
 var thirst := 0.1
 var bladder := 0.1
@@ -111,12 +134,78 @@ var _busy_t := 0.0
 var _speed_before := 1.0
 var _sleep_day := -1
 var _door_cell := Vector2i.ZERO   # where they stood when they went indoors
+var _prone := 0.0          # 0 standing .. 1 lying flat (drawing)
 
 
 func _ready() -> void:
 	_type = Person.types_for("Adult")[0]
 	_model = Person.single(_type, _look)
 	add_child(_model)
+	if Game.reserve:
+		rifle = Rifle.new()
+		rifle.player = self
+		add_child(rifle)
+
+
+## He carries the rifle: in a reserve, walking on foot (not swimming, not talking).
+func armed() -> bool:
+	return rifle != null and Game.reserve and rig != null and rig.walking() and busy == "" and not swimming and talk.is_empty()
+
+
+## C: stand > crouch > lie down > stand. Only in a reserve, on dry ground.
+func cycle_stance() -> void:
+	if not Game.reserve:
+		return
+	if water_depth() > 0.3:
+		stance = Stance.STAND
+		return
+	stance = (stance + 1) % 3 as Stance
+	if stance != Stance.STAND:
+		run_on = false
+
+
+## How plainly he shows, as a share of an animal's reach: lower crouched,
+## lower again lying down, higher on the move and running. Always 1 in a
+## park, where nothing of this applies.
+func stealth() -> float:
+	if not Game.reserve:
+		return 1.0
+	var k: float = STANCE_SEEN[stance]
+	if moving:
+		k *= 1.4 if running() else 1.1
+	else:
+		k *= 0.85
+	return k
+
+
+## Whether an animal looking from `from` makes him out, when it would see a
+## man standing in the open at `reach` meters: within `reach` x `stealth()`,
+## and further in only as far as the trees and the lie of the ground let it
+## (`ParkMap.sight`: each cell of trees between lets less through, a rise
+## hides him). Close up nothing hides him. In a park: within `reach`.
+func noticed_by(from: Vector3, reach: float) -> bool:
+	var dist := Vector2(position.x - from.x, position.z - from.z).length()
+	if not Game.reserve:
+		return dist <= reach
+	var r := reach * stealth()
+	if dist > r:
+		return false
+	if dist < r * 0.3:
+		return true
+	return dist < r * Game.map.sight(from, eye())
+
+
+## After a death: whole again, fed and watered, standing, a full magazine.
+func revive() -> void:
+	health = 1.0
+	hunger = 0.1
+	thirst = 0.1
+	stance = Stance.STAND
+	_hurt_t = 0.0
+	hurt_flash = 0.0
+	_spared = 0.0
+	if rifle != null:
+		rifle.rounds = Rifle.MAG
 
 
 ## Puts the player on the path (or open ground) nearest to `p`.
@@ -155,12 +244,20 @@ func eye() -> Vector3:
 		# The head leads, just above the water.
 		var fwd := Vector3(sin(heading), 0, cos(heading))
 		return position + fwd * (1.5 * _swim) + Vector3(0, lerpf(EYE, 0.55, _swim), 0)
-	return position + Vector3(0, EYE, 0)
+	if stance == Stance.PRONE:
+		var ahead := Vector3(sin(heading), 0, cos(heading))
+		return position + ahead * 1.3 + Vector3(0, STANCE_EYE[stance], 0)
+	return position + Vector3(0, STANCE_EYE[stance], 0)
 
 
 func _process(delta: float) -> void:
 	var sdt := Game.sim_dt(delta)
-	if sdt > 0.0 and rig.walking():
+	if sdt > 0.0 and Survival.active(self):
+		var died := Survival.tick(self, sdt)
+		if died != "":
+			Survival.die(self, died)
+			return
+	elif sdt > 0.0 and rig.walking():
 		hunger = minf(1.0, hunger + sdt / 600.0)
 		thirst = minf(1.0, thirst + sdt / 500.0)
 		bladder = minf(1.0, bladder + sdt / 520.0)
@@ -173,7 +270,7 @@ func _process(delta: float) -> void:
 	if sdt > 0.0:
 		_spared = maxf(0.0, _spared - sdt)
 		_hurt_t += sdt
-		if _hurt_t > HEAL_AFTER and health < 1.0:
+		if _hurt_t > HEAL_AFTER and health < 1.0 and Survival.may_heal(self):
 			health = minf(1.0, health + sdt / HEAL_TIME)
 	if not talk.is_empty():
 		var who: Variant = talk["who"]
@@ -243,9 +340,14 @@ func _process(delta: float) -> void:
 	else:
 		swimming = false
 		_swim = 0.0
+	if swimming or water_depth() > 0.3:
+		stance = Stance.STAND
 	rotation.y = heading
-	# Swimming: stretched out forward along the surface.
-	rotation.x = _swim * 1.25
+	# Swimming: stretched out forward along the surface. Lying down: flat on
+	# the ground, the head ahead (the eye is there too).
+	_prone = move_toward(_prone, 1.0 if stance == Stance.PRONE else 0.0, delta * 3.0)
+	rotation.x = maxf(_swim * 1.25, _prone * 1.48)
+	_model.position.y = _prone * 0.16
 	# Legs by the ground really covered: walking and running differ, and the
 	# stride stops when a wall does (see Gait).
 	if busy == "" or busy == "inside" or busy == "deck":
@@ -253,7 +355,14 @@ func _process(delta: float) -> void:
 	else:
 		_gait.step(delta, _gait_rest, heading)
 	_phase = _gait.phase
-	_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride, _look))
+	if stance == Stance.CROUCH:
+		# Crouched: the seated pose, sunk till the feet are on the ground,
+		# shuffling on the move.
+		var stride := minf(_gait.stride, 0.08)
+		_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, stride, _look, 0, Person.POSE_SIT))
+		_model.position.y = -0.62 * (1.0 - smoothstep(0.0, 0.2, stride) * 0.5)
+	else:
+		_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride * (0.6 if stance == Stance.PRONE else 1.0), _look))
 	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed()
 	var at_wheel := busy == "drive" and is_instance_valid(driving)
 	var show_seat := rig.mode == "third" and ((busy == "ride" and is_instance_valid(riding)) or at_wheel)
@@ -289,6 +398,12 @@ func _walk(delta: float) -> void:
 	if input == Vector2.ZERO:
 		return
 	var speed := RUN_SPEED if running() else WALK_SPEED
+	if stance == Stance.CROUCH:
+		speed = CROUCH_SPEED
+	elif stance == Stance.PRONE:
+		speed = PRONE_SPEED
+	if rifle != null and rifle.aim_k > 0.5:
+		speed = minf(speed, CROUCH_SPEED)
 	var deep := water_depth()
 	if swimming:
 		speed = SWIM_FAST if running() else SWIM_SPEED
@@ -327,11 +442,15 @@ func _wet(delta: float) -> void:
 
 
 func running() -> bool:
+	if stance != Stance.STAND:
+		return false
 	return run_on or Input.is_key_pressed(KEY_SHIFT)
 
 
 func toggle_run() -> void:
 	run_on = not run_on
+	if run_on:
+		stance = Stance.STAND
 
 
 ## How much faster a member of staff works just now (BOOST after a chat, else 1).
@@ -452,6 +571,10 @@ func target() -> Dictionary:
 		return _deck_target()
 	if busy != "":
 		return {}
+	if Survival.active(self):
+		var need := Survival.target(self)
+		if not need.is_empty():
+			return need
 	if Game.plot != null and Game.plot.near_tooth(position):
 		return {"obj": Game.plot, "prompt": "E: pick up the tooth"}
 	if Game.plot != null and Game.plot.near_stranger(position):
@@ -586,6 +709,9 @@ func interact() -> void:
 		if same or t.is_empty():
 			return
 	if t.is_empty():
+		return
+	if t.has("survival"):
+		Survival.use(self, t)
 		return
 	var obj: Object = Game.live(t["obj"])
 	if Game.plot != null and obj == Game.plot.stranger():
@@ -1199,11 +1325,19 @@ func take_damage(amount: float, attacker: Node) -> void:
 	_hurt_t = 0.0
 	hurt_flash = 1.0
 	if health <= 0.0:
+		if Game.reserve:
+			Survival.die(self, "killed by %s" % ((attacker as Dinosaur).display_name if attacker is Dinosaur else "a dinosaur"))
+			if attacker is Dinosaur:
+				(attacker as Dinosaur).hunger = maxf(0.0, (attacker as Dinosaur).hunger - 0.25)
+			return
 		_mauled(attacker)
 
 
 ## A hunter has set its sights on him: a warning, once per chase.
 func hunted_by(d: Dinosaur) -> void:
+	if Game.reserve:
+		say("You", "%s is coming for you. Shoot it, or run!" % d.display_name)
+		return
 	say("You", "%s is coming for you. Run, or get inside!" % d.display_name)
 
 

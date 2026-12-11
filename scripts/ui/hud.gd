@@ -47,6 +47,8 @@ var _walk_needs: Label
 var _hurt: ColorRect        # walk mode: a red flash when a dinosaur bites the owner
 var _crosshair: Label
 var _reticle: Control        # the gun's sight, in place of the cross while it is live
+var _scope: Control          # the rifle's scope: dark round a circle of view, with its cross hairs
+var _shot_note: Label        # what the last rifle shot did
 var _help_panel: PanelContainer
 var _map_panel: PanelContainer
 var _map_button: IconButton
@@ -176,6 +178,23 @@ func _ready() -> void:
 ## Walk mode's overlay: a crosshair, and at the bottom what was last said,
 ## what E would do, and the player's needs.
 func _build_walk(root: Control) -> void:
+	_scope = Control.new()
+	_scope.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scope.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scope.visible = false
+	_scope.draw.connect(_draw_scope)
+	root.add_child(_scope)
+	_shot_note = Label.new()
+	_shot_note.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_shot_note.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_shot_note.offset_top = 46
+	_shot_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shot_note.add_theme_font_size_override("font_size", 16)
+	_shot_note.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_shot_note.add_theme_constant_override("outline_size", 5)
+	_shot_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shot_note.visible = false
+	root.add_child(_shot_note)
 	_hurt = ColorRect.new()
 	_hurt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hurt.color = Color(0.75, 0.05, 0.02, 0.0)
@@ -243,9 +262,41 @@ func set_walking(on: bool) -> void:
 	if not on:
 		_reticle.visible = false
 		_hurt.visible = false
+		_scope.visible = false
+		_shot_note.visible = false
 	_walk_box.visible = on
 	if started:
+		if Game.reserve:
+			Game.post("On foot with a rifle: WASD to move, R or Shift to run, C to crouch or lie down. Hold the right mouse button to look through the scope, the wheel zooms it, the left button fires. Carnivores hunt you, and the herds run from you if they see you. You need food and water: E drinks at a lake or a pond and eats from a carcass. If you die you are back in the park view. Tab leaves.")
+			return
 		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
+
+
+## The rifle's scope: the world through a round window, black beyond it,
+## fine cross hairs thickening toward the edge, and a dot at each 2 milliradians
+## below the middle for holding over at long range.
+func _draw_scope() -> void:
+	var size := _scope.size
+	var c := size * 0.5
+	var r := minf(size.x, size.y) * 0.46
+	var far := size.length()
+	_scope.draw_arc(c, r + far * 0.5, 0.0, TAU, 96, Color.BLACK, far, false)
+	_scope.draw_arc(c, r, 0.0, TAU, 96, Color(0, 0, 0, 0.9), 6.0, true)
+	var ink := Color(0.02, 0.02, 0.02, 0.95)
+	var fine := maxf(1.0, Settings.ui_scale)
+	for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		_scope.draw_line(c + d * r * 0.12, c + d * r * 0.62, ink, fine, true)
+		_scope.draw_line(c + d * r * 0.62, c + d * r, ink, fine * 4.0, true)
+	_scope.draw_line(c - Vector2(r * 0.12, 0), c + Vector2(r * 0.12, 0), ink, fine, true)
+	_scope.draw_line(c - Vector2(0, r * 0.12), c + Vector2(0, r * 0.12), ink, fine, true)
+	# Holdover dots: 2 mrad apart at the scope's power.
+	var pl := Game.player
+	if pl != null and pl.rifle != null and rig != null:
+		var per_rad := size.y * 0.5 / tan(deg_to_rad(rig.camera.fov) * 0.5)
+		for k in range(1, 6):
+			var y := c.y + per_rad * 0.002 * k
+			if y < c.y + r * 0.6:
+				_scope.draw_circle(Vector2(c.x, y), fine * 1.6, ink)
 
 
 ## The gun's sight: a ring, four ticks and a dot, dark under red.
@@ -275,6 +326,16 @@ func _update_walk() -> void:
 	_reticle.visible = _crosshair.visible and armed
 	if armed:
 		_crosshair.visible = false
+	# The rifle: the scope over the view, and what the last shot did.
+	var scoped := pl.rifle != null and pl.rifle.scoped() and pl.armed()
+	if _scope.visible != scoped:
+		_scope.visible = scoped
+	if scoped:
+		_crosshair.visible = false
+		_scope.queue_redraw()
+	if pl.rifle != null:
+		_shot_note.visible = pl.rifle.last_t > 0.0
+		_shot_note.text = pl.rifle.last
 	var talking := not pl.talk.is_empty()
 	_talk_panel.visible = talking
 	if talking and _talk_rev != pl.talk_rev:
@@ -284,10 +345,20 @@ func _update_walk() -> void:
 	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != "" and not talking
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
+	if _walk_prompt.text == "" and pl.armed():
+		_walk_prompt.text = "Right mouse: scope     Left mouse: fire     C: crouch, lie down"
 	if talking:
 		_walk_prompt.text = "1 to %d: ask     E: goodbye     Hold Alt to click" % (pl.talk_choices().size() + 1)
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
 	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
+	if Game.reserve and pl.busy == "":
+		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   |   %s   |   Rifle: %s" % [
+			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100),
+			"Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance]),
+			pl.rifle.status() if pl.rifle != null else "none"]
+		if pl.rifle != null and pl.rifle.sighting:
+			_walk_needs.text += "   |   Scope %dx" % roundi(pl.rifle.power)
+		return
 	_walk_needs.text = ("Health %d%%   |   " % roundi(pl.health * 100) if pl.health < 0.995 else "") + "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
 		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",

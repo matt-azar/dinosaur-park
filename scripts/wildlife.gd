@@ -999,6 +999,8 @@ func note_death(d: Dinosaur, reason: String) -> void:
 		cause = "thirst"
 	elif reason == "old age":
 		cause = "old age"
+	elif reason.begins_with("shot"):
+		cause = "shot"
 	died_today[cause] = int(died_today.get(cause, 0)) + 1
 	if bands.has(d.band):
 		(bands[d.band]["members"] as Array).erase(d)
