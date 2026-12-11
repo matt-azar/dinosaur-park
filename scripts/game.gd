@@ -33,6 +33,13 @@ const START_FEE := 300
 ## The ticket price guests consider fair for an average visit. Guest value
 ## judgements and how many guests turn up are both scaled from this.
 const FEE_ANCHOR := float(START_FEE)
+## Children and seniors pay these shares of the ticket by default (Matt,
+## 2026-12-11: discounts for both; the shares are ours). The player sets them
+## in Park & Tickets (`child_ticket`, `senior_ticket`, one of
+## CONCESSION_SHARES, saved).
+const CHILD_TICKET := 0.5
+const SENIOR_TICKET := 0.75
+const CONCESSION_SHARES: Array[float] = [0.0, 0.25, 0.5, 0.75, 1.0]
 const COST_PATH := 15
 const COST_TRACK := 30
 const COST_ROAD := 25
@@ -294,7 +301,9 @@ const BUILDINGS := {
 		"desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must touch a path.",
 	},
 	"resort": {
-		"name": "Resort Hotel", "kind": "resort", "serves": "room", "price": 500, "rooms": 48,
+		# $250 a night (Matt, 2026-12-11: hotels were too profitable at $500; the
+		# figure is ours). Guests judge rooms against this fair price.
+		"name": "Resort Hotel", "kind": "resort", "serves": "room", "price": 250, "rooms": 48,
 		# Open to every guest, not just those staying: its restaurant, restrooms and lounge.
 		"also": ["meal", "bladder", "rest"], "meal_price": 60,
 		"cost": 90000, "upkeep": 6000, "salaries": 2000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
@@ -753,6 +762,8 @@ var day := 1
 var day_time := 0.3          # 0..1 through the current day
 var rating := 0.0            # 0..5
 var entrance_fee := START_FEE
+var child_ticket := CHILD_TICKET   # share of the ticket a child pays
+var senior_ticket := SENIOR_TICKET # share of the ticket a senior pays
 ## The owner is inside a building (Interior): main lights the room, not the park.
 var indoors := false
 var visitors_total := 0
@@ -810,6 +821,37 @@ var dinosaurs: Array[Dinosaur] = []
 var visitors: Array[Visitor] = []
 var buildings: Array[Building] = []
 var selected: Object = null
+## The share of the ticket a guest of this age group pays (1 for adults).
+func concession(age: String) -> float:
+	match age:
+		"Child":
+			return child_ticket
+		"Senior":
+			return senior_ticket
+	return 1.0
+
+
+func set_concession(age: String, share: float) -> void:
+	if age == "Child":
+		child_ticket = clampf(share, 0.0, 1.0)
+	elif age == "Senior":
+		senior_ticket = clampf(share, 0.0, 1.0)
+
+
+## The ticket a guest of this age group pays at the gate, rounded to the dollar.
+func ticket_for(age: String) -> int:
+	return roundi(entrance_fee * concession(age))
+
+
+## The mean ticket over the guests who come (Party.age_share): what the crowd
+## at home weighs when deciding whether to come.
+func mean_ticket() -> float:
+	var t := 0.0
+	for age: String in ["Child", "Adult", "Senior"]:
+		t += ticket_for(age) * Party.age_share(age)
+	return t
+
+
 ## Player-set prices by building type (shops, tours, museum, resort). Every
 ## building of a type charges the same; types not listed use the fair price.
 var type_prices := {}
@@ -883,6 +925,8 @@ func reset() -> void:
 	day_time = 0.3
 	rating = 0.0
 	entrance_fee = START_FEE
+	child_ticket = CHILD_TICKET
+	senior_ticket = SENIOR_TICKET
 	visitors_total = 0
 	visitor_deaths = 0
 	crowding = 0.0
@@ -908,7 +952,7 @@ func reset() -> void:
 
 func to_dict() -> Dictionary:
 	return {
-		"money": money, "day": day, "day_time": day_time, "entrance_fee": entrance_fee,
+		"money": money, "day": day, "day_time": day_time, "entrance_fee": entrance_fee, "child_ticket": child_ticket, "senior_ticket": senior_ticket,
 		"visitors_total": visitors_total, "visitor_deaths": visitor_deaths,
 		"finance_today": finance_today, "finance_yesterday": finance_yesterday,
 		"last_profit": last_profit, "feedback": feedback,
@@ -924,6 +968,8 @@ func from_dict(d: Dictionary) -> void:
 	day_time = float(d.get("day_time", 0.3))
 	loaded_day_length = float(d.get("day_length", OLD_DAY_LENGTH))
 	entrance_fee = int(d.get("entrance_fee", START_FEE))
+	child_ticket = clampf(float(d.get("child_ticket", CHILD_TICKET)), 0.0, 1.0)
+	senior_ticket = clampf(float(d.get("senior_ticket", SENIOR_TICKET)), 0.0, 1.0)
 	visitors_total = int(d.get("visitors_total", 0))
 	visitor_deaths = int(d.get("visitor_deaths", 0))
 	finance_today = d.get("finance_today", {})

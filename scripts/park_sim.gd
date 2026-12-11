@@ -260,7 +260,8 @@ static func report() -> Dictionary:
 	var variety := 1.0 + VARIETY_BONUS * maxi(0, species - 1)
 	var attraction := base * variety
 	var rating_f := lerpf(0.4, 1.4, Game.rating / 5.0) if Game.has_rating() else 0.8
-	var price_f := clampf(1.6 - Game.entrance_fee / (Game.FEE_ANCHOR * 1.3), 0.1, 1.3)
+	# Families count the children's cheaper tickets: the crowd weighs the mean ticket.
+	var price_f := clampf(1.6 - Game.mean_ticket() / (Game.FEE_ANCHOR * 1.3), 0.1, 1.3)
 	# A storm keeps people at home (a severe one most of them); a shower doesn't.
 	var storm_f := 1.0
 	if Game.events != null and Game.events.is_stormy():
@@ -280,7 +281,7 @@ static func report() -> Dictionary:
 
 
 ## Brings a party in at the gate (who they are: Party.cast): one home, one
-## purse (on the leader). Everyone pays the ticket.
+## purse (on the leader). Everyone pays the ticket, children their share of it.
 static func spawn_party(info: Dictionary) -> Party:
 	var party := Party.new()
 	party.kind = info["kind"]
@@ -305,5 +306,5 @@ static func spawn_party(info: Dictionary) -> Party:
 		Game.entities.add_child(v)
 		Game.visitors.append(v)
 		Game.visitors_total += 1
-		Game.earn(Game.entrance_fee, "Tickets")
+		Game.earn(Game.ticket_for(v.age_group), "Tickets")
 	return party

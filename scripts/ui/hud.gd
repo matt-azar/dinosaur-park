@@ -1093,7 +1093,9 @@ func _fill_park(body: VBoxContainer) -> void:
 	_button(row, "+", func() -> void:
 		Game.entrance_fee = mini(FEE_MAX, Game.entrance_fee + FEE_STEP)
 		_fill_window(), "Raise the ticket price. Guests judge it against how much they enjoyed the park.")
-	_text(body, "Guests think about $%d is fair. Higher prices bring fewer guests and worse value ratings." % int(Game.FEE_ANCHOR), DIM)
+	_concession_row(body, "Child", "Children pay")
+	_concession_row(body, "Senior", "Seniors pay")
+	_text(body, "Guests think about $%d is fair. Higher prices bring fewer guests and worse value ratings. Guests deciding whether to come count the cheaper tickets, so a discount brings more families and seniors." % int(Game.FEE_ANCHOR), DIM)
 	_text(body, "")
 	_text(body, "Guests and rating, day by day", ACCENT)
 	var graph := Graph.new()
@@ -1133,8 +1135,36 @@ func _fill_park(body: VBoxContainer) -> void:
 		_text(body, line, DIM if line.begins_with("  ") else Color.WHITE)
 
 
+## A discounted ticket in words: "Free", "Quarter", "Half", "Three quarters", "Full".
+func _share_word(t: float) -> String:
+	if t <= 0.0:
+		return "Free"
+	if t >= 1.0:
+		return "Full price"
+	return {0.25: "Quarter", 0.5: "Half", 0.75: "Three quarters"}.get(snappedf(t, 0.25), "%d%%" % roundi(t * 100.0))
+
+
+## One row of Park & Tickets: what children or seniors pay, in quarters of the ticket.
+func _concession_row(body: VBoxContainer, age: String, title: String) -> void:
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	_label(row, title).custom_minimum_size = Vector2(120, 0)
+	var at := Game.CONCESSION_SHARES.find(snappedf(Game.concession(age), 0.25))
+	var who := age.to_lower() + "s" if age != "Child" else "children"
+	_button(row, "-", func() -> void:
+		Game.set_concession(age, Game.CONCESSION_SHARES[maxi(0, at - 1)])
+		_fill_window(), "A bigger discount for %s." % who)
+	var l := _label(row, "%s ($%d)" % [_share_word(Game.concession(age)), Game.ticket_for(age)])
+	l.custom_minimum_size = Vector2(150, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(row, "+", func() -> void:
+		Game.set_concession(age, Game.CONCESSION_SHARES[mini(Game.CONCESSION_SHARES.size() - 1, at + 1)])
+		_fill_window(), "A smaller discount for %s." % who)
+
+
 ## Staff window: how many of each kind to employ (up to what their buildings
 ## hold), their wages and what fewer of them means.
+
 func _fill_staff(body: VBoxContainer) -> void:
 	var st := Game.staff
 	_text(body, "Each staff building holds a crew. Employ fewer to save wages, and the service slows or stops. Wages are paid at the end of each day.", DIM)
@@ -2540,7 +2570,7 @@ func guests_tooltip() -> String:
 		lines.append("The park is closed: nobody is arriving.")
 		return "\n".join(lines)
 	var per_day := float(r["rate"]) * Game.DAY_LENGTH
-	lines.append("Arriving: about %d per day (each pays the $%d ticket)" % [roundi(per_day), Game.entrance_fee])
+	lines.append("Arriving: about %d per day ($%d a ticket, children $%d, seniors $%d)" % [roundi(per_day), Game.entrance_fee, Game.ticket_for("Child"), Game.ticket_for("Senior")])
 	lines.append("")
 	lines.append("Attraction %.1f = dinosaur wow %.1f x variety %.2f (%d species)" % [r["attraction"], r["base"], r["variety"], r["species"]])
 	var dinos: Array = r["dinos"]

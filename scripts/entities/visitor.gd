@@ -274,7 +274,7 @@ func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", 
 	if age_group == "Senior":
 		cash = int(cash * 1.2)
 	budget = cash
-	spent = {"Ticket": Game.entrance_fee}
+	spent = {"Ticket": Game.ticket_for(age_group)}
 	max_time = randf_range(0.5, 1.1) * Game.DAY_LENGTH * float(t["visit"])
 	arrived_day = Game.day
 	_last_day = Game.day
@@ -1142,7 +1142,7 @@ func _update_happiness() -> void:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
 		# to 180% for a thrilling one, plus a bit for a safari ride.
 		var worth := Game.FEE_ANCHOR * (0.4 + 1.4 * e + (0.24 if rode_tour else 0.0))
-		value = clampf((worth - Game.entrance_fee) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
+		value = clampf((worth - Game.ticket_for(age_group)) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
 		if value <= -0.08:
 			thoughts["expensive"] = true
 			thoughts.erase("value")
