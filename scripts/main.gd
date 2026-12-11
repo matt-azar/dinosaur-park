@@ -1964,6 +1964,12 @@ func _ready() -> void:
 		Game.pending_exercise = ""
 	_take_exercise()
 	var seed_value := int(_args.get("seed", "7"))
+	# The island the player picked on the title (an exercise keeps its own).
+	if Game.pending_seed >= 0 and not _loaded and not _args.has("seed"):
+		seed_value = Game.pending_seed
+	Game.pending_seed = -1
+	if not _loaded:
+		Game.island_seed = seed_value
 	seed(int(_args.get("rng", "12345")))
 	if Loading.stage("textures"): await Loading.frame()
 	if Loading.staged:

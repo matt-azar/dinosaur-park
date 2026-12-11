@@ -825,6 +825,10 @@ var closed := false
 ## player shapes the ground, releases dinosaurs and livestock and watches.
 ## Chosen with the new park (`pending_reserve`), saved.
 var reserve := false
+## The seed the island was made from (Matt, 2026-12-11: the player browses
+## seeds on the title's New park and may share one), saved; -1 in parks from
+## before then.
+var island_seed := -1
 ## One row per finished day, oldest first, the last HISTORY_DAYS: {"day",
 ## "rating" (the day's mean, -1 with no guests), "guests" (most at once),
 ## "profit" (operating), "money", "fee"}. The graphs in the Park & Tickets
@@ -915,6 +919,8 @@ var pending_exercise := ""
 var exercise: Exercises = null
 ## The next new park is a nature reserve (the title's New park choice). Survives reset().
 var pending_reserve := false
+## The island seed chosen on the title's New park (-1: the usual). Survives reset().
+var pending_seed := -1
 var wildlife: Wildlife
 
 var _speed_before_pause := 1.0
@@ -1005,7 +1011,7 @@ func to_dict() -> Dictionary:
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
 		"prices": type_prices, "price_days": price_days, "day_length": DAY_LENGTH,
-		"closed": closed, "history": history, "peak_today": peak_today, "rating_day": [_rating_sum, _rating_time], "reserve": reserve, "stories": stories,
+		"closed": closed, "history": history, "peak_today": peak_today, "rating_day": [_rating_sum, _rating_time], "reserve": reserve, "stories": stories, "seed": island_seed,
 	}
 
 
@@ -1025,6 +1031,7 @@ func from_dict(d: Dictionary) -> void:
 	last_profit = int(d.get("last_profit", 0))
 	closed = bool(d.get("closed", false))
 	reserve = bool(d.get("reserve", false))
+	island_seed = int(d.get("seed", -1))
 	peak_today = int(d.get("peak_today", 0))
 	var rated: Array = d.get("rating_day", [])
 	_rating_sum = float(rated[0]) if rated.size() == 2 else 0.0

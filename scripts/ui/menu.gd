@@ -637,6 +637,9 @@ func _refresh() -> void:
 		_current_label.text = "%s\n%s  -  saved %s" % [h["name"], h["summary"], SaveSystem.when(int(h["saved_at"])).to_lower()]
 		_current_save.text = "Save"
 		_current_save.tooltip_text = "Saves over \"%s\" with the park as it is now." % h["name"]
+	# The island's seed, to share (Matt, 2026-12-11). Parks from before then have none.
+	if Game.island_seed >= 0 and Game.exercise == null:
+		_current_label.text += "\nIsland seed %d (%s)" % [Game.island_seed, Game.MAP_SIZE_NAMES[maxi(0, Game.MAP_SIZES.find(Game.map_cells))] if Game.MAP_SIZES.has(Game.map_cells) else "%d cells" % Game.map_cells]
 
 
 func _heading(parent: Node, text: String) -> void:
