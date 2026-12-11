@@ -37,6 +37,7 @@ var _quit_button: Button
 ## exercise starts at once, and the new park is the title's own button.
 var title_mode := false
 var _awards_box: VBoxContainer
+var _seed_label: Label
 
 
 func _ready() -> void:
@@ -71,12 +72,17 @@ func _ready() -> void:
 	tabs.custom_minimum_size = Vector2(640, 500)
 	col.add_child(tabs)
 	_build_game_tab(_tab(tabs, "Load" if title_mode else "Game"))
-	_build_exercises_tab(_tab(tabs, "Exercises"))
+	# Exercises are started from the main menu only (Matt, 2026-12-11).
+	if title_mode:
+		_build_exercises_tab(_tab(tabs, "Exercises"))
 	_graphics_box = _tab(tabs, "Graphics")
 	_build_graphics_tab()
 	_build_interface_tab(_tab(tabs, "Interface"))
 	_build_audio_tab(_tab(tabs, "Sound"))
 	_build_controls_tab(_tab(tabs, "Controls"))
+	# The sandbox has a tab of its own (Matt, 2026-12-11). A reserve has no money.
+	if not title_mode and not Game.reserve:
+		_build_sandbox(_tab(tabs, "Sandbox"))
 	_awards_box = _tab(tabs, "Achievements")
 	_button(col, "Back" if title_mode else "Resume", close)
 	_root.visible = false
@@ -119,8 +125,6 @@ func _build_game_tab(col: VBoxContainer) -> void:
 	_button(both, "Open...", func() -> void: open_browser("open")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_option(col, "Autosave at the end of each day", ["Off", "On"], 1 if Settings.autosave else 0, func(i: int) -> void: Settings.set_value("autosave", i == 1))
 	_build_browser()
-	if not Game.reserve:
-		_build_sandbox(col)
 	_quit_button = _button(col, "Quit to main menu", func() -> void:
 		if _quit_armed:
 			close()
@@ -129,6 +133,10 @@ func _build_game_tab(col: VBoxContainer) -> void:
 			_quit_armed = true
 			_quit_button.text = "Click again to leave this park (save it first)")
 	_button(col, "Quit to desktop", func() -> void: get_tree().quit())
+	# The island's seed, at the foot of the tab (Matt, 2026-12-11).
+	_seed_label = Label.new()
+	_seed_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	col.add_child(_seed_label)
 
 
 # --- Saves -----------------------------------------------------------------------
@@ -587,7 +595,7 @@ func toggle() -> void:
 
 func open(tab := -1) -> void:
 	if tab >= 0:
-		_tabs.current_tab = tab
+		_tabs.current_tab = mini(tab, _tabs.get_tab_count() - 1)
 	Audio.ui("ui_open")
 	if not is_open():
 		_speed_before = Game.speed   # exactly as it was, paused or not: closing gives it back
@@ -637,9 +645,11 @@ func _refresh() -> void:
 		_current_label.text = "%s\n%s  -  saved %s" % [h["name"], h["summary"], SaveSystem.when(int(h["saved_at"])).to_lower()]
 		_current_save.text = "Save"
 		_current_save.tooltip_text = "Saves over \"%s\" with the park as it is now." % h["name"]
-	# The island's seed, to share (Matt, 2026-12-11). Parks from before then have none.
-	if Game.island_seed >= 0 and Game.exercise == null:
-		_current_label.text += "\nIsland seed %d (%s)" % [Game.island_seed, Game.MAP_SIZE_NAMES[maxi(0, Game.MAP_SIZES.find(Game.map_cells))] if Game.MAP_SIZES.has(Game.map_cells) else "%d cells" % Game.map_cells]
+	# The island's seed, to share. Parks from before 2026-12-11 have none.
+	_seed_label.visible = Game.island_seed >= 0 and Game.exercise == null
+	if _seed_label.visible:
+		var size_name := Game.MAP_SIZE_NAMES[Game.MAP_SIZES.find(Game.map_cells)] if Game.MAP_SIZES.has(Game.map_cells) else "%d cells" % Game.map_cells
+		_seed_label.text = "Island seed %d (%s)" % [Game.island_seed, size_name]
 
 
 func _heading(parent: Node, text: String) -> void:

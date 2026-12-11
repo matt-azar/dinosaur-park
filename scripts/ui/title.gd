@@ -23,6 +23,8 @@ const NEUTRAL_FLAGS: Array[String] = ["mute", "title", "titletest", "titlepanel"
 ## The player has chosen something here in this run: main builds a park.
 static var entered := false
 static var _visits := 0
+## A panel to open when the title comes up ("exercises"), set by `open`.
+static var panel := ""
 
 var _menu: Menu
 var _ui: CanvasLayer
@@ -54,7 +56,8 @@ static func wanted(args: Dictionary) -> bool:
 
 
 ## Leaves the park for the main menu.
-static func open(tree: SceneTree) -> void:
+static func open(tree: SceneTree, show := "") -> void:
+	panel = show
 	entered = false
 	Game.pending_load = {}
 	Game.pending_exercise = ""
@@ -296,7 +299,9 @@ func _build_ui() -> void:
 	_menu.title_mode = true
 	add_child(_menu)
 	_fit()
-	match String(_args.get("titlepanel", "")):
+	var want := String(_args.get("titlepanel", panel))
+	panel = ""
+	match want:
 		"new": _toggle_new()
 		"load": _menu.open.call_deferred(0)
 		"exercises": _menu.open.call_deferred(1)

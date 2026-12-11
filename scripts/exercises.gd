@@ -440,7 +440,7 @@ func _show_briefing() -> void:
 
 func _show_result() -> void:
 	if status == "won":
-		_dialog("Exercise complete", "%s\n\n%s\n\nYou can keep playing this park, or pick another exercise from the menu (Esc)." % [def["title"], def["goal"]],
+		_dialog("Exercise complete", "%s\n\n%s\n\nYou can keep playing this park, or pick another from the main menu." % [def["title"], def["goal"]],
 			[["Keep playing", _close_dialog], ["Try another", _open_menu]], false)
 	else:
 		_dialog("Exercise failed", "%s\n\n%s\n\nGoal: %s" % [def["title"], reason, def["goal"]],
@@ -456,9 +456,7 @@ func restart() -> void:
 
 func _open_menu() -> void:
 	_close_dialog()
-	var main := get_parent()
-	if main != null and main.get("menu") != null:
-		(main.get("menu") as Menu).open(1)
+	Title.open(get_tree(), "exercises")
 
 
 func _dialog(title: String, text: String, buttons: Array, pause: bool) -> void:
