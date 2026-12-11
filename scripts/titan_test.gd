@@ -37,8 +37,9 @@ func _process(delta: float) -> void:
 			var map := Game.map
 			var cx := map.n / 2
 			var at := Vector2i(cx + 12, 24)
+			# An Allosaurus on land in its exhibit (one wading is in no region).
 			for d in Game.dinosaurs:
-				if d.species == "allosaurus":
+				if d.species == "allosaurus" and map.is_exhibit(map.region_of(d.cell())):
 					at = d.cell()
 			rex = BuildTool.spawn_dino("tyrannosaurus", at, 1.0, 1.0)
 			print("TITAN rex region %d exhibit %s loose %s, %d fence sections" % [rex.exhibit_region(), map.is_exhibit(rex.exhibit_region()), rex.loose, map.all_fence_edges().size()])
