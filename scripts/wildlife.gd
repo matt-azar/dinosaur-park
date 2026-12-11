@@ -972,7 +972,10 @@ func breeding_block(f: Dinosaur) -> String:
 		return "No grown male in her %s" % group_word(f.species)
 	# A hunter species down to its last few breeds whatever the prey, or the
 	# old founders of a scarce species die out with no young behind them.
-	if f.is_carnivore() and prey_days() < PREY_DAYS and _count(f.species) >= HUNTERS_FEW:
+	# Nor is one with no young or eggs on the island at all: a whole generation
+	# held back for want of prey grew old together and died out (rng 7, day 35).
+	if f.is_carnivore() and prey_days() < PREY_DAYS and _count(f.species) >= HUNTERS_FEW \
+			and _count(f.species + "/young") > 0:
 		return "Too little prey on the island"
 	if full():
 		return "The island is full"
@@ -1000,6 +1003,11 @@ func _count(sp: String) -> int:
 		for d in Game.dinosaurs:
 			if not d.dead:
 				_counts[d.species] = int(_counts.get(d.species, 0)) + 1
+				if d.growth < 1.0:
+					_counts[d.species + "/young"] = int(_counts.get(d.species + "/young", 0)) + 1
+		for nest in nests:
+			var k: String = String(nest["species"]) + "/young"
+			_counts[k] = int(_counts.get(k, 0)) + 1
 	return int(_counts.get(sp, 0))
 const PREY_EVERY := 20.0
 var _prey_days := INF
