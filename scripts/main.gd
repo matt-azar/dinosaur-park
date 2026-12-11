@@ -65,7 +65,7 @@ extends Node3D
 ##   --soundtest         load and play every sound through Audio's pools, check voice limits and sound settings
 ##   --speechtest        with --demo: every spoken line has its clips, guests and staff speak when talked to, the manager's headlines
 ##   --titan[=X,Z[,H]]   bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z, with the share H of its health left
-##   --reserve           a new park as a nature reserve (Wildlife); --stock[=look] releases the starting herds
+##   --reserve           a new park as a nature reserve (Wildlife); --stock[=look] releases the starting herds; --stock=vultures (with --speed=0) two dinosaur carcasses with their vultures
 ##   --reservetest       with --reserve --speed=4: the reserve's rules; prints RESERVETEST PASS
 ##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
@@ -2090,7 +2090,26 @@ func _ready() -> void:
 		rig.set_view(float(p[2]), float(p[3]), float(p[4]))
 	if _args.has("storm") and not _loaded:
 		Game.events.force_storm(120.0)
-	if Game.reserve and _args.has("stock") and not _loaded:
+	if Game.reserve and String(_args.get("stock", "")) == "vultures" and not _loaded:
+		# With --speed=0: two dinosaur carcasses, vultures on one and coming down on the other.
+		var kinds: Array[String] = ["triceratops", "brachiosaurus"]
+		var base: Vector2i = Game.wildlife._open_spot([], false)
+		for x in range(-8, 19):
+			for z in range(-8, 9):
+				Game.map.remove_tree(base + Vector2i(x, z))
+		for i in 2:
+			var body: Dinosaur = Game.wildlife.release(kinds[i], base + Vector2i(i * 10, 0))
+			body.die("old age")
+			body.model.set_dead(true)
+			body._process(0.0)
+			body.lonely = true
+			body.vulture_t = body.vulture_wait() + (30.0 if i == 0 else -4.0)
+			Game.livestock._fallen.append(body)
+		if not _args.has("cam"):
+			rig.target = Game.map.cell_center(base + Vector2i(5, 0))
+			rig.set_view(PI, 0.6, 30.0)
+		print("VULTURES at cell %s" % str(base + Vector2i(5, 0)))
+	elif Game.reserve and _args.has("stock") and not _loaded:
 		print("STOCK %d animals" % Game.wildlife.stock_island())
 		if String(_args["stock"]) == "look" and not Game.dinosaurs.is_empty():
 			# For pictures: the camera on the first herd, the Reserve window's numbers ready.

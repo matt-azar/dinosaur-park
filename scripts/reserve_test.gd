@@ -226,6 +226,27 @@ func _process(delta: float) -> void:
 				old.age = old.lifespan() + 0.01
 				return
 			_check(old.cause_of_death == "old age" and int(w.died_today.get("old age", 0)) >= 1, "old age ends a life")
+			# Vultures come to a dinosaur's carcass in a reserve (Matt, 2026-12-11) once nothing alive is near.
+			var stock := Game.livestock
+			var keep := {}
+			for o: Dinosaur in Game.dinosaurs:
+				if not o.dead and o.position.distance_to(old.position) < 30.0:
+					keep[o] = o.position
+					o.position += Vector3(60, 0, 0)
+			stock._rebuild_grid()
+			stock._watch_carcasses()
+			var alone := old.lonely
+			old._process(0.0)
+			old.vulture_t = old.vulture_wait()
+			var near := _herd[0] if not _herd[0].dead else _rex
+			var was_at := near.position
+			near.position = old.position + Vector3(Livestock.VULTURE_CLEAR - 1.0, 0, 0)
+			stock._watch_carcasses()
+			_check(alone and not old.lonely and old.vulture_wait() >= 30.0 and old.vulture_wait() <= 60.0,
+				"vultures come to a dinosaur's carcass left alone, and not with a live animal within %d m (wait %d s)" % [int(Livestock.VULTURE_CLEAR), int(old.vulture_wait())])
+			near.position = was_at
+			for o: Dinosaur in keep:
+				o.position = keep[o]
 			var rows := w.history.size()
 			w._close_day(Game.day + 1)
 			_check(w.history.size() == rows + 1 and int(w.history[-1]["herbivores"]) == w.census()["herbivores"], "the day's count is kept")

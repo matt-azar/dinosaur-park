@@ -23,7 +23,7 @@ const FAR_SLICES := 10        # animals out of sight take their half-second step
 const SHOW_REACH := 150.0
 const CLOSE_REACH := 60.0      # metres within which an animal is moved every frame
 const BUCKET := 16.0          # metres: the grid animals find each other by
-const VULTURE_CLEAR := 12.0   # metres: nothing alive this near a carcass, or no vultures
+const VULTURE_CLEAR := 6.0    # metres: nothing alive this near a carcass, or no vultures (Matt, 2026-12-11: it was 12)
 const VULTURES := 2           # birds drawn at one, at most
 const KINDS: Array[String] = ["goat", "pig"]
 var _hand_turn := {}          # kind -> how many were released by hand (sexes alternate)
@@ -67,6 +67,7 @@ var coarse := true            # tests turn this off to see every animal move eve
 var _turn := 0
 var _paused := {}             # feeder instance id -> true while it holds back by itself
 var _carcasses: Array[Stock] = []   # the dead lying about, as of the last second
+var _fallen: Array[Dinosaur] = []   # a reserve's dead dinosaurs, as of the last second
 var _vultures: MultiMeshInstance3D
 var _sets := {}               # kind -> MultiMeshInstance3D
 
@@ -612,19 +613,26 @@ func _rebuild_grid() -> void:
 
 ## Vultures (Matt, 2026-12-09) come to a carcass in the wild only while no
 ## living animal, livestock or dinosaur, is within `VULTURE_CLEAR` of it.
+## In a nature reserve they come to a dinosaur's carcass on land too
+## (Matt, 2026-12-11): there they are only drawn and take nothing.
 func _watch_carcasses() -> void:
 	for a in _carcasses:
-		a.lonely = _left_alone(a)
+		a.lonely = a.region >= 0 and not Game.map.is_exhibit(a.region) and _left_alone(a.position)
+	_fallen.clear()
+	if not Game.reserve:
+		return
+	for d: Dinosaur in Game.dinosaurs:
+		if d.dead and not d.is_queued_for_deletion():
+			d.lonely = Game.map.region_of(d.cell()) >= 0 and _left_alone(d.position)
+			_fallen.append(d)
 
 
-func _left_alone(a: Stock) -> bool:
-	if a.region < 0 or Game.map.is_exhibit(a.region):
-		return false
+func _left_alone(at: Vector3) -> bool:
 	var r := VULTURE_CLEAR
-	var x0 := floori((a.position.x - r) / BUCKET)
-	var x1 := floori((a.position.x + r) / BUCKET)
-	var z0 := floori((a.position.z - r) / BUCKET)
-	var z1 := floori((a.position.z + r) / BUCKET)
+	var x0 := floori((at.x - r) / BUCKET)
+	var x1 := floori((at.x + r) / BUCKET)
+	var z0 := floori((at.z - r) / BUCKET)
+	var z1 := floori((at.z + r) / BUCKET)
 	for k in KINDS.size():
 		for bx in range(x0, x1 + 1):
 			for bz in range(z0, z1 + 1):
@@ -632,10 +640,10 @@ func _left_alone(a: Stock) -> bool:
 				if cell == null:
 					continue
 				for o: Stock in cell:
-					if is_instance_valid(o) and not o.dead and o.position.distance_squared_to(a.position) < r * r:
+					if is_instance_valid(o) and not o.dead and o.position.distance_squared_to(at) < r * r:
 						return false
 	for d: Dinosaur in Game.dinosaurs:
-		if not d.dead and d.position.distance_squared_to(a.position) < r * r:
+		if not d.dead and d.position.distance_squared_to(at) < r * r:
 			return false
 	return true
 
@@ -918,31 +926,40 @@ func _draw(step: float) -> void:
 	var vm := _vultures.multimesh
 	var n := 0
 	for a in _carcasses:
-		if not is_instance_valid(a) or n + VULTURES > vm.instance_count:
-			continue
-		var since := a.vulture_t - (a.vulture_wait() - Stock.VULTURE_GLIDE)
-		if since <= 0.0 or a.position.distance_squared_to(eye) > SHOW_REACH * SHOW_REACH:
-			continue
-		for j in a.vulture_count():
-			# The second comes a little behind the first.
-			var down := clampf((since - j * 4.0) / Stock.VULTURE_GLIDE, 0.0, 1.0)
-			if down <= 0.0:
-				continue
-			var at := a.position
-			var basis: Basis
-			if down >= 1.0:
-				# Down and feeding: reared up at its side, wings going.
-				var side := j * PI + a.number
-				at += Vector3(sin(side), 0.0, cos(side)) * 0.9 + Vector3(0, 0.35, 0)
-				basis = Basis(Vector3.UP, side + PI) * Basis(Vector3.RIGHT, -0.9)
-			else:
-				var turn := clock * 0.5 + j * PI + a.number
-				var rad := lerpf(9.0, 1.5, down)
-				at += Vector3(cos(turn) * rad, lerpf(18.0, 0.6, down), sin(turn) * rad)
-				basis = Basis.looking_at(-Vector3(-sin(turn), 0, cos(turn)), Vector3.UP)
-			vm.set_instance_transform(n, Transform3D(basis, at))
-			n += 1
+		if is_instance_valid(a):
+			n = _draw_vultures(vm, n, eye, a.position, a.vulture_t - (a.vulture_wait() - Stock.VULTURE_GLIDE), a.vulture_count(), a.number, Vector3(0, 0.35, 0), 0.9)
+	for d in _fallen:
+		if is_instance_valid(d):
+			n = _draw_vultures(vm, n, eye, d.position, d.vulture_t - (d.vulture_wait() - Stock.VULTURE_GLIDE), d.vulture_count(), d.number, d.vulture_perch(), d.girth() * 0.35)
 	vm.visible_instance_count = n
+
+
+## Writes the birds of one carcass at `at0` from instance `n` on and returns
+## the next free instance. `since`: seconds since the first was seen, `out`:
+## how far from `perch`, the place on or by it where they stand, each one is.
+func _draw_vultures(vm: MultiMesh, n: int, eye: Vector3, at0: Vector3, since: float, count: int, number: int, perch: Vector3, out: float) -> int:
+	if n + VULTURES > vm.instance_count or since <= 0.0 or at0.distance_squared_to(eye) > SHOW_REACH * SHOW_REACH:
+		return n
+	for j in count:
+		# The second comes a little behind the first.
+		var down := clampf((since - j * 4.0) / Stock.VULTURE_GLIDE, 0.0, 1.0)
+		if down <= 0.0:
+			continue
+		var at := at0
+		var basis: Basis
+		if down >= 1.0:
+			# Down and feeding: reared up at its side, wings going.
+			var side := j * PI + number
+			at += perch + Vector3(sin(side), 0.0, cos(side)) * out
+			basis = Basis(Vector3.UP, side + PI) * Basis(Vector3.RIGHT, -0.9)
+		else:
+			var turn := clock * 0.5 + j * PI + number
+			var rad := lerpf(9.0, 1.5, down)
+			at += Vector3(perch.x, 0.0, perch.z) * down + Vector3(cos(turn) * rad, lerpf(18.0, perch.y + 0.25, down), sin(turn) * rad)
+			basis = Basis.looking_at(-Vector3(-sin(turn), 0, cos(turn)), Vector3.UP)
+		vm.set_instance_transform(n, Transform3D(basis, at))
+		n += 1
+	return n
 
 
 func to_dict() -> Dictionary:

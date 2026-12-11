@@ -70,6 +70,8 @@ var _comfort_t := 0.0
 var _heading := 0.0
 var _speed := 0.0
 var _dead_time := 0.0
+var lonely := false                # a reserve's carcass with nothing alive near it (`Livestock` says)
+var vulture_t := 0.0               # game-seconds the vultures have had it to themselves (drawing only)
 var _look := Vector3.INF           # world point the head turns to
 ## Which way to give ground to animals it is about to walk into (see _look_out).
 var _shy := Vector2.ZERO
@@ -518,6 +520,7 @@ func _process(delta: float) -> void:
 	var adt := _pose_dt(dt)
 	if dead:
 		_dead_time += dt
+		vulture_t = vulture_t + dt if lonely else 0.0
 		if adt > 0.0:
 			model.animate(adt, 0.0, false, 0.0, false)
 		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * 0.75:
@@ -1195,6 +1198,21 @@ func _go_drink(near := ParkMap.NO_CELL) -> bool:
 		state = State.TO_WATER
 		return true
 	return false
+
+
+## How long this carcass must lie alone before its vultures are on it, and how many come (as `Stock`).
+func vulture_wait() -> float:
+	return Stock.VULTURE_WAIT + float((number * 37) % Stock.VULTURE_STAGGER)
+
+
+func vulture_count() -> int:
+	return 1 + (number / 2) % 2
+
+
+## Where on the carcass they stand, from its place: on the flank that lies uppermost
+## (the model falls onto its side, back toward its own -X).
+func vulture_perch() -> Vector3:
+	return global_transform.basis * Vector3(-0.8 * model._hip * model._size, 0.8 * model._size + 0.8 * girth(), 0.0)
 
 
 func _find_carcass(r: int) -> Dinosaur:

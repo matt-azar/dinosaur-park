@@ -41,8 +41,8 @@ const KINDS := {
 	},
 }
 const SPOIL_DAYS := 0.5       # how long a carcass lies
-const VULTURE_WAIT := 60.0    # game-seconds (a minute at normal speed) a carcass lies alone before a vulture is down
-const VULTURE_STAGGER := 60   # and up to this many more, by the carcass, so they do not all come at once
+const VULTURE_WAIT := 30.0    # game-seconds a carcass lies alone before a vulture is down (Matt, 2026-12-11: 30 to 60, it was 60 to 120)
+const VULTURE_STAGGER := 31   # and up to this many more, by the carcass, so they do not all come at once
 const VULTURE_GLIDE := 10.0   # of that, the last seconds it is seen circling down
 const VULTURE_RATE := 1.5     # kg of it they take a game-second
 const SCAVENGE_FROM := 0.3    # hunger at which a pig makes for a goat's carcass
