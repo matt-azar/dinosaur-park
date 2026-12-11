@@ -180,17 +180,26 @@ func _hold() -> void:
 		var b := cam.global_basis * Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.04 * (1.0 - aim_k) - _kick * 4.0)
 		global_transform = Transform3D(b, cam.global_transform * at)
 		return
-	# Third person: across the body, the butt at the right hip, the muzzle
-	# ahead and a little down; lying down, along the ground in front of him.
+	# Third person (Matt, 2026-12-11): slung across his back, the butt at
+	# his right hip, the muzzle up past his left shoulder. Lying down, or
+	# bringing it up to sight in, it is in his hands in front of him.
 	var face := Basis(Vector3.UP, player.heading)
 	var base := player.global_position
-	match player.stance:
-		Player.Stance.PRONE:
-			global_transform = Transform3D(face, base + face * Vector3(0.15, 0.18, 0.6))
-		Player.Stance.CROUCH:
-			global_transform = Transform3D(face * _port_arms(), base + face * Vector3(-0.16, 0.45, 0.28))
-		_:
-			global_transform = Transform3D(face * _port_arms(), base + face * Vector3(-0.18, 0.92, 0.2))
+	if player.stance == Player.Stance.PRONE:
+		global_transform = Transform3D(face, base + face * Vector3(0.15, 0.18, 0.6))
+	elif aim_k > 0.02 or sighting:
+		var hip := 0.45 if player.stance == Player.Stance.CROUCH else 0.92
+		global_transform = Transform3D(face * _port_arms(), base + face * Vector3(-0.18, hip, 0.2))
+	else:
+		var low := -0.5 if player.stance == Player.Stance.CROUCH else 0.0
+		global_transform = Transform3D(face * _slung(), base + face * Vector3(-0.2, 0.78 + low, -0.2))
+
+
+## Slung on his back: the butt at his right hip, the muzzle up past his left
+## shoulder, the scope outward behind him (his own space, facing +Z).
+static func _slung() -> Basis:
+	var along := Vector3(0.4, 0.9, -0.04).normalized()
+	return Basis.looking_at(-along, Vector3(0, 0, -1))
 
 
 ## Carried across the chest: the butt at his right hip, the muzzle up past
