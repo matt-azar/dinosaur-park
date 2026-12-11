@@ -66,7 +66,7 @@
  "greet": [
   {"when": "sea_done once", "say": "Boss, come over to the window. Hear that? That is surf. I have not heard it from where I work in eleven years. Thank you for moving us."},
   {"when": "hunt", "say": "It is coming, boss. I do not need the set to hear it now. You should not be at my desk. Go!"},
-  {"when": "beaten once", "say": "I logged it, boss. The time, and the bearing he left on. Nothing since. I have not written signal ceased. I listen at three every morning, the hour he used to call."},
+  {"when": "beaten once", "say": "I logged it, boss. The time, and the bearing he left on. Nothing since. I still listen at three every morning, the hour he used to call."},
   {"when": "peace once", "say": "He called once last night, boss, a long way north. He did not come any nearer. I wrote all well in the log. It is the first time in three years I have put that."},
   {"when": "sea_done", "say": "Good evening, boss. The tide is on the turn. I can hear that from the desk now."}],
  "more": [

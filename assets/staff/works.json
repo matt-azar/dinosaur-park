@@ -12,7 +12,7 @@
  "told": "I went back to see the Deinonychus, boss. She has chipped one on the upper left. I told the rangers. They looked at me oddly.",
  "key": true,
  "more": [
-  {"when": "tooth", "ask": "Would you look at this tooth?", "say": "Hold it still. Oh, my. Tyrannosaur, but half again the size of anything in my drawers. Look at the root, boss. It is not stone. This was shed, maybe last season. The edges are worn nearly flat, so the animal is old. And it is alive, growing the replacement right now. Where did you find it? No. Do not tell me."}],
+  {"when": "tooth", "ask": "Would you look at this tooth?", "say": "Hold it still. Oh, my. Tyrannosaur, but half again the size of anything in my drawers. Look at the root, boss. It is not stone. This was shed, maybe last season. The edges are worn nearly flat, so the animal is old. And it is alive, growing the replacement right now."}],
  "journal": "Ansel was a dentist for fifteen years and reads fossil teeth for me now. He stays away from the live animals. He did go once, at night, and counted the Deinonychus's teeth through the fence when she yawned. Sixty, none missing."},
 
 {"id": "ingrid", "role": "lab", "name": "Ingrid", "sex": "f", "voice": "af_kore", "speed": 0.98,
@@ -283,7 +283,7 @@
  "key": true,
  "greet": [
   {"when": "chase", "say": "I am flying, boss. You gave the order and I will carry it out. I still think it is wrong."},
-  {"when": "peace once", "say": "The line is on the chart now, boss, in ink. North of it I wrote, his. Keep everything of ours south of it."},
+  {"when": "peace once", "say": "The line is on the chart now, boss, in ink. Keep everything of ours south of it."},
   {"when": "search", "say": "I go up again at first light, boss. Nothing yet. I will come and find you the minute there is."},
   {"when": "beaten once", "say": "Nobody found a body, boss, so do not let them tell you he is dead. I am leaving the north square blank."}],
  "more": [

@@ -6078,7 +6078,7 @@
   },
   "st_ansel_m1": {
    "group": "c_ansel",
-   "text": "Hold it still. Oh, my. Tyrannosaur, but half again the size of anything in my drawers. Look at the root, boss. It is not stone. This was shed, maybe last season. The edges are worn nearly flat, so the animal is old. And it is alive, growing the replacement right now. Where did you find it? No. Do not tell me.",
+   "text": "Hold it still. Oh, my. Tyrannosaur, but half again the size of anything in my drawers. Look at the root, boss. It is not stone. This was shed, maybe last season. The edges are worn nearly flat, so the animal is old. And it is alive, growing the replacement right now.",
    "voices": [
     "c_ansel"
    ]
@@ -9067,7 +9067,7 @@
   },
   "st_rupert_g3": {
    "group": "c_rupert",
-   "text": "I logged it, boss. The time, and the bearing he left on. Nothing since. I have not written signal ceased. I listen at three every morning, the hour he used to call.",
+   "text": "I logged it, boss. The time, and the bearing he left on. Nothing since. I still listen at three every morning, the hour he used to call.",
    "voices": [
     "c_rupert"
    ]
@@ -9326,7 +9326,7 @@
   },
   "st_starbuck_g2": {
    "group": "c_starbuck",
-   "text": "The line is on the chart now, boss, in ink. North of it I wrote, his. Keep everything of ours south of it.",
+   "text": "The line is on the chart now, boss, in ink. Keep everything of ours south of it.",
    "voices": [
     "c_starbuck"
    ]

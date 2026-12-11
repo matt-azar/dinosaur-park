@@ -200,7 +200,7 @@ func _heard(id: String, node: String) -> void:
 		"ansel:m1":
 			if quests.get("read", "") != "done":
 				_done("read")
-				write("What the tooth says", "Ansel looked at the tooth under his lamp. A tyrannosaur, half again the size of any on record. Shed, not dug up, perhaps last season. The edges are worn flat, so the animal is old, and it is alive and growing a new one. He started to ask where I found it and then told me not to say.")
+				write("What the tooth says", "Ansel looked at the tooth under his lamp. A tyrannosaur, half again the size of any on record. Shed, not dug up, perhaps last season. The edges are worn flat, so the animal is old, and it is alive and growing a new one.")
 		"silas:g2":
 			# Silas sends the owner on (Matt, 2026-12-10): Starbuck spoke of it
 			# years ago and was laughed at.
@@ -251,7 +251,7 @@ func _open_sea() -> void:
 		write("Rupert and the sea", "Rupert spent twenty years at sea. His desk is close enough to the shore that he can hear the surf through the lobby window. He says that is why he took the job.")
 		return
 	_open("sea")
-	write("Rupert and the sea", "Rupert spent twenty years at sea, until satellites took his job. He says the night desk is not so different from a radio room. But he cannot hear the water from it. If I moved the Resort Hotel down by the shore, he could. It would cost me. I think I will do it.")
+	write("Rupert and the sea", "Rupert spent twenty years at sea, until satellites took his job. He cannot hear the water from the night desk. If I moved the Resort Hotel down by the shore, he could. It would cost me, but I think I will do it.")
 
 
 func _open_noises() -> void:
@@ -463,7 +463,7 @@ func _warned() -> void:
 	quests.erase("starbuck")
 	quests["starbuck"] = "open"
 	_done("starbuck")
-	write("Moby", "Starbuck calls it Moby. The name comes from his survey ship. A white tyrannosaur, twice the size of any I will hatch. He says Moby leaves us alone while we stay down this end, and comes to look each time the fences move north. If I keep building out he will do more than look. I have a park to build. I wrote the name down anyway.")
+	write("Moby", "Starbuck calls it Moby. The name comes from his survey ship. A white tyrannosaur, twice the size of any I will hatch. He says Moby leaves us alone while we stay down this end, and comes to look each time the fences move north. If I keep building out he will do more than look. I have a park to build, so I will keep building for now.")
 	_open("nights")
 
 
@@ -700,10 +700,10 @@ func decide(peace: bool) -> void:
 			flags["turned"] = true
 			flags["line"] = true
 			_open("line")
-			write("Turning back", "I have turned back. The helicopter went north at first light with Starbuck flying and Rachel beside him. I am putting up the line, a fence from shore to shore and a feeder beyond it. He is wounded, and I do not know if he will accept it. I do not know if they will find the boy.")
+			write("Turning back", "I have turned back. The helicopter went north at first light with Starbuck flying. I am putting up the line, a fence from shore to shore and a feeder beyond it. Moby is wounded and may not accept it. The boy has not been found.")
 		else:
 			flags["gave_up"] = true
-			write("Called off", "I have called off the search. There is one helicopter, and tomorrow it hunts. Starbuck asked me to tell Rachel myself, and I did. She did not shout. She told me the boy's name and made me say it back. I am not writing it here.")
+			write("Called off", "I have called off the search. There is one helicopter, and tomorrow it hunts.")
 			stage = 4
 		return
 	if peace:
@@ -711,7 +711,7 @@ func decide(peace: bool) -> void:
 			flags["line"] = true
 			_done("choice")
 			_open("line")
-			write("A line", "I will build the line. A fence from shore to shore at the edge of what we have built, and a Livestock Feeder beyond it for him. Then we stay on our side. It is a great deal of fence.")
+			write("A line", "I will build the line. A fence from shore to shore at the edge of what we have built, and a Livestock Feeder beyond it for him. Then we stay on our side. It will take a lot of fence.")
 		return
 	_done("choice")
 	quests.erase("line")
@@ -720,11 +720,11 @@ func decide(peace: bool) -> void:
 		# He turned back for the search once, and now hunts after all.
 		flags.erase("turned")
 		flags["gave_up"] = true
-		write("Called off", "I have brought the helicopter back. The line is not finished and I am not going to finish it. Starbuck landed and went to load the gun without speaking to me. Rachel was still in the seat beside him. Nobody has found the boy, and from tomorrow nobody is looking.")
+		write("Called off", "I have brought the helicopter back. The line is not finished and I am not going to finish it. Starbuck is loading the gun. The boy has not been found, and the search is over.")
 		stage = 4
 		_open("chase")
 		return
-	write("The hunt", "I have decided to hunt him. Silas says it will not be over in a day. Starbuck says I should not do it at all. Rupert opened the log at a clean page. We start at first light.")
+	write("The hunt", "I have decided to hunt him. Silas says it will not be over in a day. Starbuck says I should not do it at all. We start at first light.")
 	_start_chase()
 
 
@@ -739,12 +739,12 @@ func _rachel() -> void:
 	_shut()
 	if flags.has("final"):
 		flags["gave_up"] = true
-		write("Rachel", "A boy of nine ran from the gate when Moby came, through a gap in the fence and into the wilds. His mother is Rachel. She came to my office and asked for the helicopter. I had a line once, and I broke it. He is coming again in the morning, and the helicopter is the only thing I have that hurts him. I told her no.")
+		write("Rachel", "A boy of nine ran from the gate when Moby came, through a gap in the fence and into the wilds. His mother is Rachel. A search needs the helicopter. I broke the peace, so Moby comes again in the morning, and the helicopter is the only weapon I have. There will be no search.")
 		Game.post("A guest's son is lost in the wilds. The helicopter cannot be spared to search for him.", "alert")
 		return
 	stage = 7
 	_open("rachel")
-	write("Rachel", "A boy of nine ran from the gate when Moby came, through a gap in the fence and into the wilds. His mother is Rachel. She came to my office tonight and asked for the helicopter. There is one, and it hunts or it searches. Starbuck says Moby will hold off while his wounds close, and that I will not get another chance to turn back.")
+	write("Rachel", "A boy of nine ran from the gate when Moby came, through a gap in the fence and into the wilds. His mother is Rachel. There is one helicopter, and it hunts or it searches. Starbuck says Moby will hold off while his wounds close, and that I will not get another chance to turn back.")
 	Game.post("A guest's son is lost in the wilds. Search for him, or go on with The Chase. Choose in the Goals window.", "alert")
 
 
@@ -765,7 +765,7 @@ func _make_peace() -> void:
 		quests["line"] = "open"
 	_done("line")
 	if flags.has("rachel"):
-		write("The line", "The fence runs from shore to shore, and the feeder stands on his side. Two goats were gone from it this morning. I am taking that as his answer. Starbuck flies north of the line every day at first light. Rachel has taken a room at the hotel and meets the helicopter every evening. I have stopped asking him what he saw.")
+		write("The line", "The fence runs from shore to shore, and the feeder stands on his side. Two goats were gone from it this morning, so he is using it. Starbuck flies a search north of the line every morning. The boy has not been found.")
 		return
 	write("The line", "The fence runs from shore to shore now, and the feeder stands on his side. Everything past the wire is his. I have told Dave that nothing of ours crosses it. Starbuck has drawn the line on his chart in ink.")
 
@@ -949,7 +949,7 @@ func _chase_morning() -> void:
 		1:
 			write(chase_title(), "First light. Rupert heard him before anybody saw him. Then the birds went up all along the tree line and he came out under them, white, walking straight at the park. I am going up in the helicopter.")
 		2:
-			write(chase_title(), "He came back the way he left, with yesterday's wounds still open, and he was moving faster. Silas watched him through the glasses. He said he saw a wounded lion do that once, and it did not stop until it was dead.")
+			write(chase_title(), "He came back the way he left, with yesterday's wounds still open, and he was moving faster. Silas says a wounded animal that comes back like that will not stop.")
 		_:
 			write(chase_title(), "He did not go for the animals or the fences this morning. He came straight for the headquarters.")
 	Game.post("%s. Moby is coming. Take the helicopter up (G arms the gun)." % chase_title(), "alert")
@@ -970,12 +970,12 @@ func moby_left() -> void:
 	var hurt := Game.titan.health < moby_health
 	moby_health = Game.titan.health
 	if chase_day == 1:
-		write("First night", "He took the gun for as long as he wanted and then walked back into the trees. He is hurt. So is the park. He will be back tomorrow." if hurt
+		write("First night", "He took fire from the gun for a while and then walked back into the trees. He is wounded. The park has damage to repair. I expect him back tomorrow." if hurt
 			else "He did what he came to do and left. I did not put a mark on him. He will be back tomorrow.")
 		_rachel()
 	elif chase_day == 2:
-		write("Second night", "That is twice he has left on his own feet. He is bleeding from a dozen places and he limps. Half my fences are down. Odette asked me tonight which of us was chasing the other. I did not answer her." if hurt
-			else "He came and went again as he pleased. Odette asked me tonight which of us was chasing the other. I did not answer her.")
+		write("Second night", "He left on his own feet again. He is bleeding and he limps. A lot of fence is down." if hurt
+			else "He came and went again as he pleased. We did not hurt him.")
 	elif flags.has("beaten"):
 		stage = 5
 		_reopen()
@@ -992,7 +992,7 @@ func moby_left() -> void:
 		_epilogue = true
 		quests["chase"] = "done"
 		Game.post("Moby has gone back into the wilds. The chase is over, and he is still alive.", "warn")
-		write("He would not fall", "Three days, and he would not fall. At the end he stood in what was left of my park and looked up at the helicopter. Then he walked away. I did not follow him.")
+		write("He would not fall", "Three days of the gun and he is still alive. At the end he walked back into the wilds. I did not follow.")
 		_after_rachel()
 
 
@@ -1006,7 +1006,7 @@ func moby_beaten() -> void:
 func hq_wrecked() -> void:
 	if stage != 4:
 		return
-	write("The headquarters", "He had nothing left. I watched from the helicopter. The gun had hit him a hundred times and he was down on one knee in the road. Then he got up. He did not look at the helicopter again. He went through the fences to my headquarters and pulled it down to the footings. Then he ran for the trees.")
+	write("The headquarters", "The gun brought him down in the road. Then he got up, went through the fences to my headquarters and pulled it down to the footings. Then he ran for the trees. Nothing we had stopped him.")
 
 
 ## The park is closed from the night the boy goes missing until the line
@@ -1034,7 +1034,7 @@ func _after_rachel() -> void:
 	if not flags.has("gave_up") or flags.has("rachel_left"):
 		return
 	flags["rachel_left"] = true
-	write("The search", "Starbuck took the helicopter north the hour it was over. He flew until dark and found nothing. Too many days had gone by. Rachel left on the supply boat and did not speak to me. Starbuck carried her bag to the jetty. He has not said much to me since.")
+	write("The search", "Starbuck took the helicopter north as soon as it was over. He flew until dark and found nothing.")
 
 
 func over() -> bool:
@@ -1194,7 +1194,7 @@ func _process(delta: float) -> void:
 	if quests.get("sea", "") == "open" and rupert_by_sea():
 		flags["sea_done"] = true
 		_done("sea")
-		write("By the sea", "The hotel stands by the sea now. Rupert has not said anything to me yet. The housekeepers say he opened every window on the ground floor and stood at the desk with his eyes shut.")
+		write("By the sea", "The hotel stands by the sea now. The housekeepers say Rupert opened every window on the ground floor. The rooms are earning more.")
 
 
 ## --story=N: the story told up to stage `n`, for pictures.
