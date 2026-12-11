@@ -407,13 +407,13 @@ func hit_balls(g: float) -> Array:
 	var head := t * _skel.get_bone_global_pose(_head).origin if _head >= 0 else neck
 	var down := Vector3.DOWN * g * 0.25
 	var out := [
-		[body + down, g * 0.95, 1.0],
+		[body + down, g * 0.95, Rifle.BODY],
 		[body.lerp(neck, 0.55) + down, g * 0.85, Rifle.CHEST],
-		[neck.lerp(head, 0.5), maxf(0.18, g * 0.4), 1.2],
+		[neck.lerp(head, 0.5), maxf(0.18, g * 0.4), Rifle.NECK],
 		[head, maxf(0.16, g * 0.38), Rifle.VITAL],
 	]
 	for k in mini(2, _tail.size()):
-		out.append([t * _skel.get_bone_global_pose(_tail[k]).origin, g * (0.6 - 0.2 * k), 0.5])
+		out.append([t * _skel.get_bone_global_pose(_tail[k]).origin, g * (0.6 - 0.2 * k), Rifle.TAIL])
 	return out
 
 

@@ -259,7 +259,28 @@ func _process(delta: float) -> void:
 			_finish()
 
 
+## Matt, 2026-12-11: a head shot kills anything in one, body shots by weight.
+func _damage_rules() -> void:
+	for sp in ["deinonychus", "allosaurus", "tyrannosaurus", "brachiosaurus"]:
+		var kg := float(Game.SPECIES[sp]["mass"])
+		var chest := ceili(1.0 / Rifle.share(kg, Rifle.CHEST))
+		var body := ceili(1.0 / Rifle.share(kg, Rifle.BODY))
+		print("RIFLETEST %s %.0f kg: chest %d shots, body %d" % [sp, kg, chest, body])
+	_check(Rifle.share(75.0, Rifle.CHEST) >= 1.0, "a chest shot drops a raptor")
+	_check(Rifle.share(7500.0, Rifle.CHEST) < 0.25, "a Tyrannosaurus takes several chest shots")
+	var rex := BuildTool.spawn_dino("tyrannosaurus", _at(30))
+	_rifle._strike_dino(rex, Rifle.VITAL, rex.position)
+	_check(rex.dead, "a head shot kills a grown Tyrannosaurus")
+	var brach := BuildTool.spawn_dino("brachiosaurus", _at(36))
+	_rifle._strike_dino(brach, Rifle.BODY, brach.position)
+	_check(not brach.dead and brach.health > 0.9, "a body shot only wounds a Brachiosaurus (%.2f)" % brach.health)
+	_rifle._strike_dino(brach, Rifle.VITAL, brach.position)
+	_check(brach.dead, "a head shot kills a Brachiosaurus")
+
+
 func _finish() -> void:
+	if _rifle != null and not _pl.rig.walking():
+		_damage_rules()
 	if _rifle != null:
 		print("RIFLETEST shots %d, hits %d, kills %d" % [_rifle.shots, _rifle.hits, _rifle.kills])
 	print("RIFLETEST PASS" if failures.is_empty() else "RIFLETEST FAIL: %s" % ", ".join(failures))

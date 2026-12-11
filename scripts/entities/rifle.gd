@@ -13,8 +13,13 @@ extends Node3D
 ## `MUZZLE_SPEED`, falls under gravity (the scope is zeroed at `ZERO` meters,
 ## so beyond that he aims high), and strikes the first thing alive along its
 ## path, the ground or the water. A dinosaur is hit in one of the balls
-## `DinoModel.hit_balls` lays along its bones: the head and the chest are
-## vital (`VITAL`). After a shot the bolt is worked (`BOLT_TIME`), and after
+## `DinoModel.hit_balls` lays along its bones. A head shot kills any animal
+## outright (Matt, 2026-12-11). Elsewhere a hit takes `share(weight, zone)` of
+## its health: the zone's share (`CHEST`, `NECK`, `BODY`, `TAIL`) for an animal
+## of up to `REF_MASS`, less for a heavier one by its weight to the `TOUGH`
+## power, so a chest shot drops a raptor, an Allosaurus takes about four, a
+## Tyrannosaurus six and a Brachiosaurus eleven, and hits further back two
+## and a half times as many. Any hit kills a goat or a pig. After a shot the bolt is worked (`BOLT_TIME`), and after
 ## `MAG` rounds he reloads (`RELOAD_TIME`, by itself when the magazine
 ## is empty). Ammunition is not counted beyond the magazine.
 ##
@@ -30,9 +35,14 @@ const MUZZLE_SPEED := 820.0    # meters a second
 const GRAVITY := 9.8
 const ZERO := 100.0            # meters at which the bullet crosses the line of the scope
 const REACH := 700.0           # meters a bullet is followed
-const DAMAGE := 130.0          # health a hit takes (a raptor has 90, a Tyrannosaurus 480)
-const VITAL := 3.0             # a hit in the head
-const CHEST := 1.8             # a hit in the heart and lungs
+const DAMAGE := 130.0          # health a hit takes from the giant (Moby, `Titan`)
+const VITAL := 100.0           # the zone of the head: kills outright
+const CHEST := 1.0             # heart and lungs: the share of its health a hit takes up to REF_MASS
+const NECK := 0.5
+const BODY := 0.4              # belly and hips
+const TAIL := 0.15
+const REF_MASS := 100.0        # kg up to which a chest shot kills
+const TOUGH := 0.4             # how much a heavier animal takes, as weight ratio to this power
 const HIP_SPREAD := 0.035      # radians a shot from the hip goes off by, at most
 const SCOPE_SPREAD := 0.0006   # radians through the scope
 const POWERS := [4.0, 6.0, 8.0, 10.0, 12.0]
@@ -358,7 +368,7 @@ func _segment(a: Vector3, b: Vector3) -> bool:
 		_strike_dino(hit_dino, hit_mult, at)
 	elif stock != null:
 		var was := stock.dead
-		stock.take_damage(DAMAGE, player)
+		stock.take_damage(1.0e6, player)
 		hits += 1
 		_tell(("Killed the %s." if stock.dead and not was else "Hit the %s.") % stock.kind)
 		if stock.dead and not was:
@@ -381,13 +391,20 @@ func _segment(a: Vector3, b: Vector3) -> bool:
 
 func _strike_dino(d: Dinosaur, mult: float, _at: Vector3) -> void:
 	hits += 1
-	d.shot(DAMAGE * mult, "shot by you", player.position if player != null else Vector3.INF)
+	var amount := d.max_health() * (d.health + 1.0) if mult >= VITAL \
+			else share(d.weight_kg(), mult) * d.max_health()
+	d.shot(amount, "shot by you", player.position if player != null else Vector3.INF)
 	if d.dead:
 		kills += 1
 		_tell("Killed %s%s." % [d.display_name, " with a head shot" if mult >= VITAL else ""])
 	else:
-		var where := "in the head" if mult >= VITAL else ("in the chest" if mult >= CHEST else "")
+		var where := "in the head" if mult >= VITAL else ("in the chest" if mult >= CHEST else ("in the neck" if mult >= NECK else ""))
 		_tell(("Hit %s %s." % [d.display_name, where]).replace(" .", "."))
+
+
+## The share of its health a hit in `zone` takes from an animal of `kg`.
+static func share(kg: float, zone: float) -> float:
+	return zone / pow(maxf(1.0, kg / REF_MASS), TOUGH)
 
 
 func _tell(text: String) -> void:
