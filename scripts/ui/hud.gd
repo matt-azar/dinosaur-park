@@ -2291,10 +2291,11 @@ func _fill_reserve(body: VBoxContainer) -> void:
 	if not w.has_fresh_water():
 		_text(body, "No fresh water on the island. Animals cannot drink from the sea. Dig a pond.", WARN)
 	var grid := GridContainer.new()
-	grid.columns = 6
+	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 16)
 	body.add_child(grid)
-	for head: String in ["Species", "Males", "Females", "Young", "Eggs", "Herds"]:
+	# Young count under their sex (Matt, 2026-12-11: no Young column).
+	for head: String in ["Species", "Males", "Females", "Eggs", "Herds"]:
 		_label(grid, head).modulate = DIM
 	for sp: String in Game.SPECIES:
 		var m := 0
@@ -2303,9 +2304,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		for d in Game.dinosaurs:
 			if d.dead or d.species != sp:
 				continue
-			if d.growth < 1.0:
-				young += 1
-			elif d.male:
+			if d.male:
 				m += 1
 			else:
 				f += 1
@@ -2320,7 +2319,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		if m + f + young == 0:
 			name_l.modulate = DIM
 			name_l.disabled = true
-		for v: int in [m, f, young, w.eggs(sp), herds]:
+		for v: int in [m, f, w.eggs(sp), herds]:
 			var l := _label(grid, str(v) if m + f + young + w.eggs(sp) > 0 else "-")
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for kind in Livestock.KINDS:
@@ -2332,9 +2331,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 			if a.dead or a.kind != kind:
 				continue
 			herds[Vector2i(a.region, a.band)] = true
-			if not a.adult():
-				young += 1
-			elif a.male:
+			if a.male:
 				m += 1
 			else:
 				f += 1
@@ -2344,7 +2341,7 @@ func _fill_reserve(body: VBoxContainer) -> void:
 		if m + f + young == 0:
 			name_l.modulate = DIM
 			name_l.disabled = true
-		for v: int in [m, f, young, -1, herds.size()]:
+		for v: int in [m, f, -1, herds.size()]:
 			var l := _label(grid, str(v) if v >= 0 and m + f + young > 0 else "-")
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_food_web(body, w)
