@@ -651,14 +651,14 @@ const CONTROLS := [
 			"tool_raise", "tool_lower", "tool_flatten", "tool_pond", "tool_bulldoze", "tool_measure"]],
 	]],
 	["Walking", [
-		["Move", ["forward", "back", "left", "right", ["Mouse", "Look"], "jump", "run", "run_park", "pace", "crouch", ["Wheel", "Camera distance"], "view", "walk_mode"]],
-		["Act", ["interact", ["1 to 9", "Pick an answer in a conversation"], "drive", "free_mouse"]],
+		["Move", ["forward", "back", "left", "right", ["Mouse", "Look"], "jump", "run", "crouch_hold", "crouch", "prone", ["Wheel", "Camera distance"], "view", "walk_mode"]],
+		["Act", ["use", ["1 to 9", "Pick an answer in a conversation"], "drive", "free_mouse"]],
 	]],
 	["Driving", [
-		["Vehicle", ["drive", "forward", "back", "left", "right", "interact"]],
+		["Vehicle", ["drive", "forward", "back", "left", "right", "use"]],
 	]],
 	["Helicopter", [
-		["Fly", ["interact", "forward", "back", "left", "right", "climb", "descend", ["Mouse", "Look"]]],
+		["Fly", ["use", "forward", "back", "left", "right", "climb", "descend", ["Mouse", "Look"]]],
 		["Work", ["drive", "hand_call", "gun", ["Left mouse (hold)", "Fire"]]],
 	]],
 	["Nature reserve", [

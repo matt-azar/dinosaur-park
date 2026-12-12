@@ -555,7 +555,7 @@ func set_walking(on: bool) -> void:
 		if Game.reserve:
 			Game.post("On foot with a rifle. Carnivores hunt you, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep. %s opens your inventory. Esc, then Controls, lists every key." % Keys.short("inventory"))
 			return
-		Game.post("Walking. %s talks to people and uses what is in front, %s beside a vehicle drives it, %s goes back to the park view. Carnivores hunt you on foot. Esc, then Controls, lists every key." % [Keys.short("interact"), Keys.short("drive"), Keys.short("walk_mode")])
+		Game.post("Walking. %s talks to people and uses what is in front, %s beside a vehicle drives it, %s goes back to the park view. Carnivores hunt you on foot. Esc, then Controls, lists every key." % [Keys.short("use"), Keys.short("drive"), Keys.short("walk_mode")])
 
 
 ## The rifle's scope: the world through a round window, black beyond it,
@@ -723,7 +723,7 @@ func _update_walk() -> void:
 	elif pl.busy == "camp":
 		_walk_prompt.text = "Asleep.     %s or a move key: get up" % Keys.short("prone")
 	if talking:
-		_walk_prompt.text = "1 to %d: ask     %s: goodbye     Hold %s to click" % [pl.talk_choices().size() + 1, Keys.short("interact"), Keys.short("free_mouse")]
+		_walk_prompt.text = "1 to %d: ask     %s: goodbye     Hold %s to click" % [pl.talk_choices().size() + 1, Keys.short("use"), Keys.short("free_mouse")]
 	else:
 		_walk_prompt.text = Keys.relabel(_walk_prompt.text, Keys.context())
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
@@ -752,7 +752,7 @@ func _update_walk() -> void:
 	# The park: what he is doing in words, his needs as bars (full is good).
 	var doing: Array[String] = []
 	if pl.busy in ["", "inside", "deck"]:
-		doing.append("Swimming" if pl.swimming else ("Running (%s walks)" % Keys.short("run_park") if pl.running() else "Walking (%s runs)" % Keys.short("run_park")))
+		doing.append("Swimming" if pl.swimming else ("Running (%s walks)" % Keys.short("run") if pl.running() else "Walking (%s runs)" % Keys.short("run")))
 	if busy.has(pl.busy):
 		doing.append(String(busy[pl.busy]))
 	_walk_needs.text = "   |   ".join(doing)
@@ -1957,7 +1957,7 @@ func _fill_goals(body: VBoxContainer) -> void:
 ## "Show me" where one sends the owner somewhere, and the story's choices.
 func _fill_story(body: VBoxContainer, story: Array) -> void:
 	if story.is_empty():
-		_text(body, "No story goals yet. Talk to the people who work in your buildings (Tab to walk, E to talk).", DIM)
+		_text(body, "No story goals yet. Talk to the people who work in your buildings (%s to walk, %s to talk)." % [Keys.short("walk_mode"), Keys.short("use")], DIM)
 		return
 	for line: Array in story:
 		_text(body, "%s %s" % ["[done]" if line[1] else "[now]", line[0]], GOOD if line[1] else WARN)
@@ -2051,7 +2051,7 @@ func _office_back(body: VBoxContainer) -> void:
 func _fill_journal(body: VBoxContainer) -> void:
 	var plot := Game.plot
 	if plot == null or plot.journal.is_empty():
-		_text(body, "Nothing written yet. Talk to the people who work in your buildings (Tab to walk, E to talk).", DIM)
+		_text(body, "Nothing written yet. Talk to the people who work in your buildings (%s to walk, %s to talk)." % [Keys.short("walk_mode"), Keys.short("use")], DIM)
 		return
 	for i in range(plot.journal.size() - 1, -1, -1):
 		var e: Dictionary = plot.journal[i]

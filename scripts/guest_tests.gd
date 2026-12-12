@@ -587,7 +587,7 @@ func _fly_test() -> void:
 			pl.place_near(h.position)
 			pl.position = h.position + Vector3(3.5, 0, 0)
 			pl.heading = -PI / 2
-			s["prompt"] = String(pl.target().get("prompt", "")) == "E: fly the helicopter"
+			s["prompt"] = String(pl.target().get("prompt", "")) == "F: fly the helicopter"
 			pl.interact()
 			s["aboard"] = pl.busy == "fly" and h.pilot == pl and not h.can_board()
 			h.test_input = Vector3(0, 0, 1)
@@ -703,7 +703,7 @@ func _drive_test() -> void:
 				return
 			rig.cycle_mode()
 			pl.position = jeep.position + Vector3(2.0, 0, 0)
-			s["prompt"] = String(pl.target().get("prompt", "")).contains("F: drive it yourself")
+			s["prompt"] = String(pl.target().get("prompt", "")).contains("E: drive it yourself")
 			s["idle"] = jeep.busy_with() == ""
 			pl.take_wheel()
 			s["aboard"] = pl.busy == "drive" and jeep.pilot == pl and pl.reply.contains("all yours")
@@ -1541,12 +1541,12 @@ func _hotkey_test() -> void:
 	_key(bt, KEY_R)
 	var rotates_gate := bt.tool == "entrance" and bt.rot == (r0 + 2) % 4
 	var label := BuildTool.with_hotkey("Path", "path", "") == "Path (P)" and BuildTool.with_hotkey("Road", "road", "") == "Road (R)"
-	# Walk mode: he runs until R sets him walking, and R again runs. Build keys do nothing.
+	# Walk mode: he runs until Ctrl sets him walking, and Ctrl again runs. Build keys do nothing.
 	rig.cycle_mode()
 	var was := pl.running()
-	_key(rig, KEY_R)
+	_key(rig, KEY_CTRL)
 	var walks := was and not pl.running()
-	_key(rig, KEY_R)
+	_key(rig, KEY_CTRL)
 	var runs := pl.running()
 	_key(bt, KEY_P)
 	var ignored := bt.tool == "select"
@@ -1572,7 +1572,7 @@ func _hotkey_test() -> void:
 	rig.cycle_mode()
 	rig.cycle_mode()
 	var ok := keys_ok and rotates and rotates_gate and label and runs and walks and ignored and cheered and not again and spurred
-	print("HOTKEYTEST %s (keys %s; R rotates a building %s, the entrance %s; labels %s; walk mode: runs, R walks %s and runs again %s, build keys ignored %s; talk: guest cheered %s (%.2f -> %.2f), only once %s; jeep spurred on %s; help: %s)" % [
+	print("HOTKEYTEST %s (keys %s; R rotates a building %s, the entrance %s; labels %s; walk mode: runs, Ctrl walks %s and runs again %s, build keys ignored %s; talk: guest cheered %s (%.2f -> %.2f), only once %s; jeep spurred on %s; help: %s)" % [
 		"PASS" if ok else "FAIL", got, rotates, rotates_gate, label, walks, runs, ignored, cheered, h0, g.happiness, not again, spurred, BuildTool.hotkey_help()])
 	get_tree().quit()
 

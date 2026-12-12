@@ -69,10 +69,8 @@ const ACTIONS := {
 	# On foot
 	"jump": ["Jump", ["walk", "wild"], [KEY_SPACE]],
 	"run": ["Walk or run", ["walk", "wild"], [KEY_CTRL, KEY_CAPSLOCK]],
-	"run_park": ["Walk or run (in a park)", ["walk"], [KEY_R]],
-	"pace": ["The other pace (hold)", ["walk"], [KEY_SHIFT]],
-	"interact": ["Talk, use, enter, board, get out", ["walk", "drive", "fly"], [KEY_E]],
-	"drive": ["Drive, or do the job", ["walk", "drive", "fly"], [KEY_F]],
+	"use": ["Use, talk, enter, get out", ["walk", "wild", "drive", "fly"], [KEY_F]],
+	"drive": ["Drive, or do the vehicle's job", ["walk", "drive", "fly"], [KEY_E]],
 	"free_mouse": ["Free the mouse (hold)", ["walk", "wild", "drive", "fly"], [KEY_ALT]],
 	# The helicopter
 	"climb": ["Climb", ["fly"], [KEY_SPACE]],
@@ -80,9 +78,9 @@ const ACTIONS := {
 	"gun": ["Arm or disarm the gun", ["fly"], [KEY_G]],
 	"hand_call": ["Hand a call to the pilot", ["fly"], [KEY_H]],
 	# On foot in a reserve
-	"crouch_hold": ["Crouch (hold)", ["wild"], [KEY_SHIFT]],
+	"crouch_hold": ["Crouch (hold)", ["walk", "wild"], [KEY_SHIFT]],
 	"crouch": ["Crouch or stand", ["walk", "wild"], [KEY_C]],
-	"prone": ["Lie down or get up", ["wild"], [KEY_Z]],
+	"prone": ["Lie down or get up", ["walk", "wild"], [KEY_Z]],
 	"sleep": ["Sleep or wake", ["wild"], [KEY_B]],
 	"slot_1": ["Rifle", ["wild"], [KEY_1]],
 	"slot_2": ["Axe", ["wild"], [KEY_2]],
@@ -92,7 +90,6 @@ const ACTIONS := {
 	"reload": ["Reload", ["wild"], [KEY_R]],
 	"breath": ["Hold your breath (aiming)", ["aim"], [KEY_CTRL]],
 	"inventory": ["Inventory", ["wild"], [KEY_E, KEY_I]],
-	"use": ["Cut meat, cook, drink, pick up", ["wild"], [KEY_F]],
 	"eat": ["Eat", ["wild"], [KEY_X]],
 	"sip": ["Drink from the canteen", ["wild"], [KEY_T]],
 	"bandage": ["Bandage", ["wild"], [KEY_H]],
@@ -308,6 +305,6 @@ static func context() -> String:
 		return "fly"
 	if pl.busy == "drive":
 		return "drive"
-	if Game.reserve and pl.rifle != null:
+	if Game.reserve:
 		return "wild"
 	return "walk"

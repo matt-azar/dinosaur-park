@@ -364,12 +364,10 @@ func _walk_input(event: InputEvent) -> void:
 		elif Keys.hit(k, "inventory") and wild:
 			# The inventory, as in Minecraft (I too). F uses what is in front there.
 			player.pack_open = not player.pack_open
-		elif Keys.hit(k, "use") and wild:
+		elif Keys.hit(k, "use"):
 			player.interact()
 		elif Keys.hit(k, "torch") and wild:
 			player.toggle_torch()
-		elif Keys.hit(k, "interact") and not wild:
-			player.interact()
 		elif Keys.hit(k, "drive") and not wild:
 			player.take_wheel()
 		elif Keys.hit(k, "bandage") and wild:
@@ -385,9 +383,7 @@ func _walk_input(event: InputEvent) -> void:
 			if player.held != "rifle":
 				player.set_held("rifle")
 			player.rifle.reload()
-		elif Keys.hit(k, "run_park") and not wild:
-			player.toggle_run()
-		elif Keys.hit(k, "prone") and wild:
+		elif Keys.hit(k, "prone"):
 			# Lie down or get up (asleep: wake).
 			player.press_z()
 		elif Keys.hit(k, "swap") and wild:

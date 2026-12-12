@@ -1939,7 +1939,7 @@ func camera_reach(head: Vector3, back: Vector3, reach: float) -> float:
 func target(p: Vector3, heading: float) -> Dictionary:
 	var q := p - position
 	var fwd := Vector3(sin(heading), 0, cos(heading))
-	var key_name := "F" if Game.reserve else "E"   # a reserve uses things with F (E is the inventory there)
+	var key_name := Keys.short("use")
 	var best: Employee = null
 	var best_d := REACH
 	for e in staff:

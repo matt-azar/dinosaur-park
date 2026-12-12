@@ -38,7 +38,7 @@ func _process(_delta: float) -> void:
 	Keys.reset_all()
 	Game.research.unlock_all()
 	# Defaults, and no clashes among them.
-	_check(Keys.label("run") == "Ctrl or Caps Lock" and Keys.short("interact") == "E" and Keys.label("forward") == "W or Up", "default labels (%s, %s)" % [Keys.label("run"), Keys.label("forward")])
+	_check(Keys.label("run") == "Ctrl or Caps Lock" and Keys.short("use") == "F" and Keys.short("drive") == "E" and Keys.label("forward") == "W or Up", "default labels (%s, %s)" % [Keys.label("run"), Keys.label("forward")])
 	var clashing: Array[String] = []
 	for id: String in Keys.ACTIONS:
 		if not Keys.clashes(id).is_empty():
@@ -70,17 +70,18 @@ func _process(_delta: float) -> void:
 	_check(Keys.clashes("pause").has("tool_track"), "K for pause clashes with the tour track tool")
 	_check(not Keys.clashes("pause").has("tool_track") or not Keys.clashes("jump").has("pause"), "pause and jump do not share a context")
 	# Prompts.
-	Keys.bind("interact", KEY_K)
-	var walk := Keys.relabel("E: talk to Rosa     F: drive it yourself", "walk")
-	var wild := Keys.relabel("E: talk to Rosa", "wild")
-	var press := Keys.relabel("Hop on! Press E at the stop you want.", "walk")
-	_check(walk == "K: talk to Rosa     F: drive it yourself" and wild == "E: talk to Rosa" and press.contains("Press K "), "prompts follow (%s | %s | %s)" % [walk, wild, press])
-	Keys.bind("drive", KEY_E)
-	var swapped := Keys.relabel("E: talk     F: drive", "walk")
-	_check(swapped == "K: talk     E: drive", "two keys swapped in one prompt (%s)" % swapped)
+	Keys.bind("drive", KEY_K)
+	var walk := Keys.relabel("E: dart Rex     F: get out", "drive")
+	var wild := Keys.relabel("E: inventory", "wild")
+	var press := Keys.relabel("Land and press E to get out.", "fly")
+	_check(walk == "K: dart Rex     F: get out" and wild == "E: inventory" and press.contains("press K "), "prompts follow (%s | %s | %s)" % [walk, wild, press])
+	Keys.bind("use", KEY_E)
+	var swapped := Keys.relabel("F: talk     E: drive", "walk")
+	_check(swapped == "E: talk     K: drive", "two keys swapped in one prompt (%s)" % swapped)
 	# Reset.
-	Keys.reset("interact")
-	_check(Keys.short("interact") == "E" and not Keys.changed("interact"), "reset one action")
+	Keys.reset("drive")
+	Keys.reset("use")
+	_check(Keys.short("drive") == "E" and not Keys.changed("drive"), "reset one action")
 	# The menu's rebind: click the key, press one.
 	var m: Menu = main.menu
 	m.open(4)

@@ -1208,7 +1208,7 @@ func _a_how_controls(q: Dictionary) -> Dictionary:
 	if any.call(["camera", "view", "zoom", "pan", "tilt", "screen", "map"]) and not any.call(["open"]):
 		return _say("Drag with the left button to move the view. Hold Ctrl or Alt and drag, or drag with the middle button, to turn it. The wheel zooms. W A S D also move it, Q and E turn it. Click the minimap (M) to jump.")
 	if any.call(["walk", "explore", "foot", "person"]):
-		return _say("Press Tab to walk the park yourself, and Tab again to come back. V switches between third and first person. W A S D to walk, R to run, E to talk to a guest or use what you're facing.")
+		return _say("Press %s to walk the park yourself, and %s again to come back. %s switches between third and first person. W A S D to walk, %s to walk or run, %s to talk to a guest or use what you're facing, %s beside a vehicle to drive it." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view"), Keys.label("run"), Keys.short("use"), Keys.short("drive")])
 	if any.call(["pause", "speed", "fast", "slow", "time", "forward"]):
 		return _say("Space pauses. 1, 2 and 3 set normal, double and four times speed. The buttons are top right.")
 	if any.call(["delete", "remove", "demolish", "bulldoze", "knock", "sell", "rid"]):

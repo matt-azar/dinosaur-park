@@ -1157,7 +1157,7 @@ func _interior_test() -> void:
 		var front := map.access_cells(b, "visitor")
 		var from := map.cell_center(front[0]) if not front.is_empty() else b.center() + Vector3(0, 0, b.size.y * Game.CELL * 0.5 + 1.0)
 		pl.position = from
-		var prompt := Keys.short("interact") + ": " + pl._building_action(b)
+		var prompt := Keys.short("use") + ": " + pl._building_action(b)
 		if t == "food_stand":
 			pl.take_wheel()
 		else:
