@@ -32,6 +32,8 @@ var _hint_panel: PanelContainer
 var _food_style: OptionButton
 var _flyout: PanelContainer
 var _items: HFlowContainer
+var _card: PanelContainer           # the hover card over the flyout (BuildIcons, _show_card)
+var _card_for: Button
 var _cat_buttons: Array[Button] = []
 var _item_buttons: Array = []      # [Button, key, label, tooltip] for the open flyout
 var _camera_panel: PanelContainer
@@ -1087,6 +1089,7 @@ func _show_category(index: int, pick := -1) -> void:
 	_shown_category = index
 	for i in _cat_buttons.size():
 		_cat_buttons[i].set_pressed_no_signal(i == index)
+	_hide_card()
 	_clear(_items)
 	_item_buttons.clear()
 	var entries: Array = _categories[index][1]
@@ -1102,11 +1105,21 @@ func _show_category(index: int, pick := -1) -> void:
 			if not _syncing:
 				build_tool.set_tool(t, a)
 		var label := BuildTool.with_hotkey(String(e[0]), t, a)
-		var b := _button(_items, label if cost <= 0 else "%s\n$%s" % [label, thousands(cost)], pick_tool, e[4])
+		var b := _button(_items, label if cost <= 0 else "%s\n$%s" % [label, thousands(cost)], pick_tool)
 		b.toggle_mode = true
 		b.button_group = _tool_group
 		b.custom_minimum_size = Vector2(96, 46)
 		b.add_theme_font_size_override("font_size", 14)
+		var picture := BuildIcons.texture(BuildIcons.icon_id(t, a))
+		if picture != null:
+			b.icon = picture
+			b.expand_icon = true
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+			b.add_theme_constant_override("icon_max_width", ICON_SIDE)
+			b.custom_minimum_size = Vector2(92, ICON_SIDE + (44 if cost > 0 else 26))
+		b.mouse_entered.connect(_show_card.bind(b, e))
+		b.mouse_exited.connect(_hide_card.bind(b))
 		_item_buttons.append([b, BuildTool.lock_key(t, a), e[4]])
 		if first < 0 and Game.research.is_unlocked(BuildTool.lock_key(t, a)):
 			first = k
@@ -1119,6 +1132,155 @@ func _show_category(index: int, pick := -1) -> void:
 		_syncing = true
 		build_tool.set_tool(entries[first][1], entries[first][2])
 		_syncing = false
+
+
+# --- The build menu's hover card --------------------------------------------
+
+const ICON_SIDE := 60     # the picture on a flyout button, pixels
+const CARD_PICTURE := 112  # and on the hover card
+
+
+## Pointing at a flyout item: a card above it with its picture, price, upkeep,
+## size and what it needs (the long tooltip sentence it replaced).
+func _show_card(b: Button, e: Array) -> void:
+	_hide_card()
+	if not is_instance_valid(b) or not b.is_visible_in_tree():
+		return
+	_card_for = b
+	_card = PanelContainer.new()
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.top_level = true
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.add_child(row)
+	var picture := BuildIcons.texture(BuildIcons.icon_id(String(e[1]), String(e[2])))
+	if picture != null:
+		var pic := TextureRect.new()
+		pic.texture = picture
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.custom_minimum_size = Vector2(CARD_PICTURE, CARD_PICTURE)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(pic)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(col)
+	var facts := card_facts(e)
+	var title := Label.new()
+	title.text = String(e[0])
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", UiKit.ACCENT)
+	col.add_child(title)
+	var chips := HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation", 6)
+	chips.add_theme_constant_override("v_separation", 4)
+	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for chip: Array in facts["chips"]:
+		chips.add_child(UiKit.chip(String(chip[0]), chip[1]))
+	col.add_child(chips)
+	var text := Label.new()
+	text.text = String(facts["text"])
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = 300
+	text.add_theme_font_size_override("font_size", 14)
+	col.add_child(text)
+	for need: Array in facts["needs"]:
+		var l := Label.new()
+		l.text = "• " + String(need[0])
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 300
+		l.add_theme_font_size_override("font_size", 14)
+		l.add_theme_color_override("font_color", need[1])
+		col.add_child(l)
+	for c in _card.find_children("*", "Control", true, false):
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_card)
+	_place_card.call_deferred()
+
+
+## Shows the hover card of the item the tool is on (pictures, --buildcard).
+func card_for_tool() -> void:
+	var pressed := _tool_group.get_pressed_button()
+	if pressed == null or _shown_category < 0:
+		return
+	for k in _item_buttons.size():
+		if _item_buttons[k][0] == pressed:
+			_show_card(pressed, _categories[_shown_category][1][k])
+
+
+## Sets the card above its button, inside the screen.
+func _place_card() -> void:
+	if _card == null or not is_instance_valid(_card_for):
+		return
+	var card_size := _card.get_combined_minimum_size()
+	_card.size = card_size
+	var r := _card_for.get_global_rect()
+	# Over everything stacked above the flyout too (the hint, the style list).
+	var top := r.position.y
+	for c: Control in [_flyout, _food_style, _hint_panel]:
+		if c.is_visible_in_tree():
+			top = minf(top, c.get_global_rect().position.y)
+	var x := clampf(r.get_center().x - card_size.x * 0.5, 8.0, _root.size.x - card_size.x - 8.0)
+	_card.global_position = Vector2(x, maxf(8.0, top - card_size.y - 8.0))
+
+
+func _hide_card(b: Button = null) -> void:
+	if b != null and b != _card_for:
+		return
+	if _card != null:
+		_card.queue_free()
+	_card = null
+	_card_for = null
+
+
+## What the card says about a menu entry [label, tool, arg, cost, text]:
+## {"chips": [[text, color]], "text", "needs": [[text, color]]}.
+static func card_facts(e: Array) -> Dictionary:
+	var tool := String(e[1])
+	var arg := String(e[2])
+	var cost: int = e[3]
+	var chips: Array = []
+	var needs: Array = []
+	var text := String(e[4])
+	if tool == "building" and Game.BUILDINGS.has(arg):
+		var info: Dictionary = Game.BUILDINGS[arg]
+		chips.append(["$" + thousands(cost) if cost > 0 else "Free", UiKit.ACCENT])
+		var upkeep := int(info.get("upkeep", 0))
+		if upkeep > 0 and not Game.reserve:
+			chips.append(["$%s a day" % thousands(upkeep), UiKit.DIM])
+		var wages := int(info.get("salaries", 0))
+		if wages > 0 and not Game.reserve:
+			chips.append(["Staff $%s a day" % thousands(wages), UiKit.DIM])
+		var foot: Vector2i = info.get("size", Vector2i.ONE)
+		chips.append(["%s x %s" % [Units.dist(foot.x * Game.CELL), Units.dist(foot.y * Game.CELL)], UiKit.TEXT])
+		# Sentences that say where it may stand become needs.
+		var kept: PackedStringArray = []
+		for sentence in text.split(". ", false):
+			var line := sentence.strip_edges().trim_suffix(".")
+			if line.begins_with("Must touch") or line.begins_with("Needs no path"):
+				needs.append([line, UiKit.TEXT if line.begins_with("Needs no") else UiKit.WARN])
+			else:
+				kept.append(line)
+		text = ". ".join(kept) + ("." if not kept.is_empty() else "")
+		if info.get("unique", false):
+			needs.append(["One per park", UiKit.TEXT])
+	elif cost > 0:
+		var unit := " a tile"
+		if tool in ["tree", "rock"]:
+			unit = " each" if tool == "tree" else " and up"
+		elif tool == "entrance":
+			unit = ""
+		chips.append(["$%s%s" % [thousands(cost), unit], UiKit.ACCENT])
+	elif tool in ["dino", "stock"]:
+		chips.append(["Free", UiKit.ACCENT])
+	var key := BuildTool.lock_key(tool, arg)
+	if Game.research != null and not Game.research.is_unlocked(key):
+		var tech := Game.tech_for(key)
+		if tech != "":
+			needs.append(["Locked: develop %s first (Engineering)" % Game.TECH[tech]["name"], UiKit.BAD])
+	return {"chips": chips, "text": text, "needs": needs}
 
 
 ## Sizes the item flyout: one row if it fits between the corner panels (the
@@ -1147,7 +1309,7 @@ func _refresh_locks() -> void:
 		var key: String = item[1]
 		var locked := not Game.research.is_unlocked(key)
 		b.disabled = locked
-		b.tooltip_text = "Locked: develop %s first (Engineering panel).\n%s" % [Game.TECH[Game.tech_for(key)]["name"], item[2]] if locked else String(item[2])
+		b.modulate = Color(1, 1, 1, 0.55) if locked else Color.WHITE
 	if _window.visible and _window_kind == "engineering":
 		_fill_window()
 
@@ -1157,6 +1319,11 @@ func _refresh_locks() -> void:
 func toggle_measure() -> void:
 	build_tool.set_tool("select" if build_tool.tool == "measure" else "measure")
 	ruler.set_pressed_no_signal(build_tool.tool == "measure")
+
+
+## Tools whose menu entry is told apart by its argument too (a building's type,
+## the fence's kind, a species...).
+const ARG_TOOLS: Array[String] = ["building", "fence", "bridge", "dino", "stock", "tree"]
 
 
 func _on_tool_changed(tool: String) -> void:
@@ -1170,13 +1337,14 @@ func _on_tool_changed(tool: String) -> void:
 		for k in entries.size():
 			if tool == "entrance" and entries[k][1] == tool and (entries[k][2] == "2") != (build_tool.entrance_slot == 1):
 				continue
-			if entries[k][1] == tool and ((tool != "building" and tool != "fence" and tool != "bridge") or entries[k][2] == build_tool.arg):
-				if (tool == "building" or tool == "fence" or tool == "bridge") and i == _shown_category and _flyout.visible:
+			if entries[k][1] == tool and (not tool in ARG_TOOLS or entries[k][2] == build_tool.arg):
+				if tool in ARG_TOOLS and i == _shown_category and _flyout.visible:
 					return
 				_show_category(i, k)
 				return
 	# Tools with no menu entry ("dino", "move"): show nothing as selected.
 	_flyout.visible = false
+	_hide_card()
 	var pressed := _tool_group.get_pressed_button()
 	if pressed != null:
 		pressed.set_pressed_no_signal(false)
@@ -3547,6 +3715,7 @@ func _process(delta: float) -> void:
 	_hint_panel.visible = building and Game.tool_hint != ""
 	if not building and _flyout.visible and _shown_category != 0:
 		_flyout.visible = false
+		_hide_card()
 		for i in _cat_buttons.size():
 			_cat_buttons[i].set_pressed_no_signal(i == 0)
 		_shown_category = 0

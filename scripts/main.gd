@@ -55,6 +55,7 @@ extends Node3D
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
 ##   --tickettest       with --demo: child and senior discounts, what a party pays at the gate, the shares saved
 ##   --keytest          with --demo: key bindings (Keys): rebinding, saving, clashes, prompts, the menu
+##   --icontest         with --demo: the build menu's pictures and hover cards
 ##   --menutest         with --demo: the Esc menu's tabs in a park, a reserve and on the title
 ##   --nativetest       the native library (native/, docs/native.md) gives the GDScript's answers; with --nonative, that it is off
 ##   --guesttest        how guests are drawn (GuestDraw): the native kernel against the GDScript, and both against the old renderer's sums
@@ -2351,6 +2352,13 @@ func _ready() -> void:
 				Game.player.drive_vehicle(Outpost.truck)
 	if not DevEdits.editing.is_empty():
 		add_child(DevBar.new())
+	if _args.has("bakeicons"):
+		# The build menu's pictures (BuildIcons): photograph, write, quit.
+		var only: Array = String(_args.get("only", "")).split(",", false) if _args.has("only") else []
+		var made := await BuildIcons.bake(self, only)
+		print("BAKEICONS %d made" % made)
+		get_tree().quit()
+		return
 	if _args.has("buildings"):
 		_building_row()
 	if _args.has("vehicles"):
@@ -2651,6 +2659,8 @@ func _ready() -> void:
 		add_child(MenuTest.new(self))
 	if _args.has("keytest"):
 		add_child(KeyTest.new(self))
+	if _args.has("icontest"):
+		add_child(IconTest.new(self))
 	if _args.has("terraintest"):
 		add_child(TerrainTest.new())
 	if _args.has("nativetest"):
@@ -2881,6 +2891,9 @@ func _process(delta: float) -> void:
 	if _args.has("tool") and _frame == 20:
 		var tp: PackedStringArray = String(_args["tool"]).split(":")
 		build_tool.set_tool(tp[0], tp[1] if tp.size() > 1 else "")
+	if _args.has("buildcard") and _frame == 26 and hud != null:
+		# --tool=...: --buildcard shows the hover card of the chosen item, for pictures.
+		hud.card_for_tool()
 	if _args.has("units") and _frame == 1:
 		# --units=D,H: show distances (0 m, 1 yd, 2 ft) and heights (0 m, 1 ft) that way, not saved.
 		var un: PackedStringArray = String(_args["units"]).split(",")

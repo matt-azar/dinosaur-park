@@ -36,7 +36,7 @@ This file is the core: rules, layout, conventions, setup and the main test comma
 | `docs/concepts/interiors-story.md` | Interiors, the owner's office, staff with a story, the island's story (journal, Moby, The Chase) |
 | `docs/concepts/owner.md` | Freeing the mouse, walk mode, talking to people, the owner swimming, the helicopter's gun, flying the helicopter, driving, who is aboard (seating, bus doors), doing the job, measuring, units and the compass |
 | `docs/concepts/saves.md` | Park ids, save slots, export and import, autosave |
-| `docs/concepts/advisers-ui.md` | Dave (park manager and his advice), map overlays, building books, achievements |
+| `docs/concepts/advisers-ui.md` | Dave (park manager and his advice), map overlays, building books, achievements, the build menu's pictures and hover cards |
 | `docs/concepts/research.md` | Dinosaur research and the species order, the head paleontologist (Paula), park development and the R&D Workshop |
 | `docs/concepts/titan.md` | The giant tyrannosaur (Moby) as an easter egg and in The Chase |
 | `docs/concepts/game-modes.md` | Exercises and missions |
