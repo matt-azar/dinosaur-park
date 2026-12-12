@@ -251,13 +251,14 @@ func set_held(what: String) -> void:
 		say("You", "Spear. Left thrusts, right throws.")
 
 
-## The hotbar (Matt, 2026-12-12, as Minecraft's: keys 1 to 7 and the wheel): the
-## rifle, the axe, each thing he can build, and a mission's darts last.
+## The hotbar (Matt, 2026-12-12, as Minecraft's: the number keys and the wheel): the
+## rifle, the axe, a spear once made, and a mission's darts last. What he can build
+## is picked in the inventory only (Matt, same day: "Take Fence, Gate, Fire, Cabin,
+## Tower, Snare out of the bottom bar. Leave them in the inventory for now").
 func hotbar() -> Array:
 	var bar: Array = ["rifle", "axe"]
 	if int(pack.get("spear", 0)) > 0:
 		bar.append("spear")   # once he has made one (Ailments.make)
-	bar.append_array(Camp.BUILDS)
 	if rifle != null and rifle.darts_max > 0:
 		bar.append("dart")
 	return bar
@@ -273,7 +274,7 @@ func hot() -> String:
 
 
 func set_hot(what: String) -> void:
-	if rifle == null or busy != "" or not hotbar().has(what):
+	if rifle == null or busy != "" or not (hotbar().has(what) or Camp.BUILDS.has(what)):
 		return
 	if what == "rifle" or what == "dart":
 		set_held("rifle")
@@ -292,10 +293,15 @@ func set_hot(what: String) -> void:
 ## The wheel: the next or last hotbar slot.
 func cycle_hot(step: int) -> void:
 	var bar := hotbar()
-	set_hot(bar[posmod(bar.find(hot()) + step, bar.size())])
+	var i := bar.find(hot())
+	if i < 0:
+		# Building in hand (picked in the inventory): the wheel goes back to the tools.
+		set_hot(bar[0] if step > 0 else bar[-1])
+		return
+	set_hot(bar[posmod(i + step, bar.size())])
 
 
-## The next or last thing to build (tests; the wheel goes round the hotbar now).
+## The next or last thing to build (tests).
 func cycle_build(step: int) -> void:
 	var i := Camp.BUILDS.find(build_pick)
 	build_pick = Camp.BUILDS[posmod(i + step, Camp.BUILDS.size())]

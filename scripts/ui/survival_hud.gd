@@ -121,7 +121,7 @@ func _vitals(pl: Player) -> void:
 # --- Bottom middle: hotbar ----------------------------------------------------
 
 func _hotbar(pl: Player) -> void:
-	var tools: Array = pl.hotbar()   # keys 1 to 7 and the wheel
+	var tools: Array = pl.hotbar()   # the number keys and the wheel
 	var n := tools.size()
 	var wide := SLOT.x * n + GAP * (n - 1)
 	var x0 := (size.x - wide) * 0.5

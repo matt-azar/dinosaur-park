@@ -323,7 +323,7 @@ func _fill_pack(pl: Player) -> void:
 	for i in Player.TOOLS.size():
 		var tool: String = Player.TOOLS[i]
 		var slot := InvSlot.new(tool)
-		slot.key = str(i + 1)
+		slot.key = str(i + 1) if tool != "build" else ""   # building has no number key
 		slot.selected = pl.held == tool
 		match tool:
 			"rifle":
@@ -516,7 +516,7 @@ func set_walking(on: bool) -> void:
 	_walk_box.visible = on
 	if started:
 		if Game.reserve:
-			Game.post("On foot with a rifle: WASD to move, Space to jump, Ctrl to walk or run, hold Shift to crouch (C keeps you crouched), Z to lie down. Right mouse looks through the scope, left fires, R reloads, hold Ctrl to steady your aim. The wheel or the number keys pick the rifle, the axe or what to build, and right mouse builds it. Q is the last one. L is your torch. Carnivores hunt you, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep: F drinks and fills your canteen at a lake or pond, cuts meat from a carcass and cooks it at a fire. Meat spoils and raw meat can make you sick. X eats, T drinks from the canteen, B sleeps, H bandages a wound. E is your inventory. If you die you drop your pack and wake at your cabin. Tab leaves.")
+			Game.post("On foot with a rifle: WASD to move, Space to jump, Ctrl to walk or run, hold Shift to crouch (C keeps you crouched), Z to lie down. Right mouse looks through the scope, left fires, R reloads, hold Ctrl to steady your aim. The wheel or the number keys pick the rifle or the axe. Pick what to build in the inventory, and right mouse builds it. Q is the last one. L is your torch. Carnivores hunt you, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep: F drinks and fills your canteen at a lake or pond, cuts meat from a carcass and cooks it at a fire. Meat spoils and raw meat can make you sick. X eats, T drinks from the canteen, B sleeps, H bandages a wound. E is your inventory. If you die you drop your pack and wake at your cabin. Tab leaves.")
 			return
 		Game.post("Walking: WASD to move, Space to jump, R or Ctrl to walk or run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
 
@@ -642,7 +642,7 @@ func _update_walk() -> void:
 				_walk_prompt.text = ("Left mouse: chop the tree" if aim.has("tree") else ("Left mouse: chop the fence down (wood back)" if aim.has("fence") else "Left mouse: take it down (half the wood back)" if aim.has("building") else "Axe: face a tree"))
 			"build":
 				var why := Camp.build_problem(pl, pl.build_pick)
-				_walk_prompt.text = (("Right mouse: build a %s (%d wood)" % [String(Camp.NAMES[pl.build_pick]).to_lower(), Camp.COST[pl.build_pick]]) if why == "" else why) + "     Wheel: next slot"
+				_walk_prompt.text = (("Right mouse: build a %s (%d wood)" % [String(Camp.NAMES[pl.build_pick]).to_lower(), Camp.COST[pl.build_pick]]) if why == "" else why) + "     Wheel: back to your tools     E: pick another"
 		if pl.energy <= Survival.SLEEPY:
 			_walk_prompt.text += "     B: sleep"
 	elif pl.busy == "camp":

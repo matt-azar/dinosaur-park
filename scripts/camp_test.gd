@@ -321,16 +321,25 @@ func _hut() -> void:
 		top = maxf(top, _pl.leap)
 		steps += 1
 	_check(top > 0.5 and top < 0.9 and _pl.leap == 0.0, "Space jumps %.2f m and he lands" % top)
-	# The hotbar: the wheel goes rifle, axe, fence, fire, hut, lookout and round again.
+	# The hotbar holds the tools only (Matt, 2026-12-12): what to build is picked in the inventory.
 	_pl.set_hot("rifle")
 	_pl.cycle_hot(1)
 	_check(_pl.hot() == "axe" and _pl.held == "axe", "the wheel goes from the rifle to the axe")
 	_pl.cycle_hot(1)
-	_check(_pl.hot() == "fence" and _pl.held == "build" and _pl.build_pick == "fence", "then to the fence")
+	_check(_pl.hot() == "rifle" and _pl.armed(), "and round to the rifle")
+	var on_bar := false
+	for what: String in Camp.BUILDS:
+		on_bar = on_bar or _pl.hotbar().has(what)
+	_check(not on_bar, "nothing to build is on the bar")
 	_pl.set_hot("hut")
-	_check(_pl.held == "build" and _pl.build_pick == "hut", "a slot of its own for the hut")
-	_pl.cycle_hot(3)
-	_check(_pl.hot() == "rifle" and _pl.armed(), "and round to the rifle (%s)" % _pl.hot())
+	_check(_pl.held == "build" and _pl.build_pick == "hut" and _pl.hot() == "hut", "picked in the inventory, the cabin is in hand")
+	_pl.set_hot("fire")
+	_check(_pl.held == "build" and _pl.build_pick == "fire", "and so is a fire")
+	_pl.cycle_hot(1)
+	_check(_pl.hot() == "rifle" and _pl.armed(), "from building the wheel goes back to the rifle (%s)" % _pl.hot())
+	_pl.set_hot("hut")
+	_pl.cycle_hot(-1)
+	_check(_pl.held != "build", "or the other way to the last tool (%s)" % _pl.hot())
 	_pl.set_held("rifle")
 	_pl.rifle.rounds = 2
 	_check(_pl.rifle.reload(), "R reloads a part-empty magazine")
