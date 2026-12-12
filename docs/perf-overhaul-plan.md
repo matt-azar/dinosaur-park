@@ -184,15 +184,29 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 | Showcase, 1,000 guests, 1x | `--load=showcase --crowd=1000` | | | | | | | |
 | Showcase, 5,000 guests, 1x | `--crowd=5000` | | | | | | | |
 | Reserve, 1,416 animals, 4x | `--reserve --cells=384 --stock --stockx=4 --livestock=65 --speed=4` | | | | | | | |
-| Benchmark, `mjapc` (the reference) | `./play --benchmark=all` | fps and ms per preset. A thread can run it there directly (Remote Control on `mjapc`), before the pass and after each phase | | | | | | |
-| Benchmark, laptop (Low check) | `./play --benchmark=all` | from Matt, at the end | | | | | | |
+| Benchmark, mid-range PC | `./play --benchmark=all` | not yet: `mjapc` turned out to be the laptop (below) | | | | | | |
+| Benchmark, laptop (mjapc) | `./play --benchmark=all` | Low 27.9 fps, Medium 20.9, High 14.4, Ultra 10.0 (below) | | | | | | |
 
-Targets for the end of the pass, on `mjapc`: 60 fps on High with 2,000 guests in the showcase, and a full reserve (1,500 animals) at 4x speed at 60 fps. On the laptop: 45 fps on Low with 350 guests.
+Laptop baseline, 2026-12-12 (dev ae8f5b2, native library loaded). mjapc is Matt's laptop (i7-10510U, Intel UHD, 12 GB, Mesa 26.3.1, mains power, "performance" profile), not a mid-range desktop: the mid-range row still needs its own machine. Benchmark window 1896 x 1030, 350 guests, vsync off:
+
+| Preset | fps | 1% low | mean ms | GPU ms | draw CPU ms | draw calls | triangles |
+|---|---|---|---|---|---|---|---|
+| Low | 27.9 | 10.2 | 35.8 | 22.5 | 6.7 | 745 | 955k |
+| Medium | 20.9 | 7.1 | 47.9 | 42.5 | 8.7 | 880 | 1,668k |
+| High | 14.4 | 5.1 | 69.3 | 63.3 | 9.0 | 1,057 | 2,475k |
+| Ultra | 10.0 | 3.5 | 100.1 | 93.1 | 10.1 | 1,381 | 3,651k |
+
+- GPU bound at every preset: GPU plus draw CPU is the whole frame, so logic cannot be split out of this run.
+- The morning's Medium run in a 941 x 1030 window had GPU 20.8 ms and 28.5 fps. Twice the pixels, about twice the GPU time, so on this GPU the cost follows pixels at full width, unlike the earlier half-render-scale test. Recheck render scale at full width in phase 0.
+- Logic headless on the laptop: showcase with 1,000 guests 18.9 ms mean (cloud about 17), reserve with 376 dinosaurs and 1,040 livestock at 4x 32.1 ms (cloud 23.1).
+- On screen at Medium with `--framecost` (starting camera, vsync on; the benchmark has no crowd or reserve option): showcase with 1,000 guests 52.5 ms (19 fps), reserve 88.0 ms (11 fps).
+
+Targets for the end of the pass, on the mid-range machine (see Decisions 2): 60 fps on High with 2,000 guests in the showcase, and a full reserve (1,500 animals) at 4x speed at 60 fps. On the laptop: 45 fps on Low with 350 guests.
 
 ## Decisions (Matt, 2026-12-12 20:41 UTC: "Yes to all")
 
 1. **The native library is required** on every platform. The browser build uses its own build of it, on one thread, and may lag or lack features. GDScript references are kept only in tests, for the pure kernels. Workstream A makes the switch in phase 0.
-2. **The mid-range reference is Matt's desktop, `mjapc`.** A thread can benchmark it directly. The laptop is kept as the Low preset check. `mjapc`'s CPU and graphics card are not recorded here yet: the first benchmark file names them, and A writes them into the Baseline table. If it is well above the mid-range class in the rules, say so to Matt, because the targets would then need a margin.
+2. **The mid-range reference is Matt's desktop, `mjapc`.** A thread can benchmark it directly. The laptop is kept as the Low preset check. `mjapc`'s CPU and graphics card are not recorded here yet: the first benchmark file names them, and A writes them into the Baseline table. If it is well above the mid-range class in the rules, say so to Matt, because the targets would then need a margin. **Correction, 2026-12-12 evening:** the first benchmark on `mjapc` shows it is Matt's laptop (i7-10510U, Intel UHD), not a desktop. Its figures are the laptop row of the Baseline. The mid-range reference machine is still to be named by Matt.
 3. **Seeded results shift.** Day-by-day test lines and reserve populations will not match old runs. Tests are rebased on new figures and balance is compared by outcome.
 4. **Guest code is frozen** for other threads while workstream C moves guests off nodes.
 
