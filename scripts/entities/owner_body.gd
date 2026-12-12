@@ -31,7 +31,7 @@ extends Node3D
 ## the same skeleton and carry the same clips.
 const MODEL := "res://assets/people/owner.glb"
 ## How much smaller his hands are drawn than the model has them.
-const HAND_SCALE := 0.8
+const HAND_SCALE := 0.9
 const MODEL_PARK := "res://assets/people/owner_park.glb"
 ## Where the left heel strikes in each stepping clip (share of its length).
 const STRIKE := {"walk": 0.0, "jog": 0.95, "sprint": 0.85, "crouch_walk": 0.0, "crawl": 0.25, "swim": 0.85}
