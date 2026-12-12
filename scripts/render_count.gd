@@ -21,7 +21,12 @@ extends Node
 ## each shot is saved there (the same moment every run, so before and after
 ## can be laid side by side). `--rcshot=NAME` counts that shot alone and
 ## `--rcquick` only the whole picture and the shadow pass of each (half a
-## minute, for a look at a change). Also `RMODEL` lines: the triangles and surfaces
+## minute, for a look at a change). With `--rctime[=FRAMES]` (on a real
+## graphics card) each reading is also timed over that many frames (60) with
+## vsync off: `RTIME <shot> <kind> gpu=<ms> draw_cpu=<ms> frame=<ms>` is what
+## taking the kind out saved, so what it costs, and kind `all` is the whole
+## frame. A reading wanders by a few tenths of a millisecond: the whole
+## picture is read twice a shot to show by how much. Also `RMODEL` lines: the triangles and surfaces
 ## of each building type's model and each dinosaur's, by itself.
 
 ## Frames a change is given before the totals are read.
@@ -49,6 +54,13 @@ var _speed := 1.0
 var _sorted := false
 var _only := ""             # --rcshot=NAME: that shot alone
 var _quick := false         # --rcquick: the whole picture of each shot and no kinds
+var _time_frames := 0       # --rctime[=N]: frames each reading is timed over (0: counts only)
+var _acc := [0.0, 0.0]      # GPU and drawing CPU milliseconds summed over the frames so far
+var _acc_n := 0
+var _t0 := 0
+var _timed := [0.0, 0.0, 0.0]      # the last reading: GPU, drawing CPU and whole frame, ms
+var _timed_all := [0.0, 0.0, 0.0]
+var _trows: Array = []      # [shot, kind, gpu, cpu, frame]
 
 
 func setup(main_node: Node3D, camera: CameraRig, args: Dictionary) -> RenderCount:
@@ -58,6 +70,8 @@ func setup(main_node: Node3D, camera: CameraRig, args: Dictionary) -> RenderCoun
 	shots_dir = String(args.get("rcshots", ""))
 	_only = String(args.get("rcshot", ""))
 	_quick = args.has("rcquick")
+	if args.has("rctime"):
+		_time_frames = maxi(10, int(args["rctime"])) if String(args["rctime"]).is_valid_int() else 60
 	return self
 
 
@@ -75,6 +89,10 @@ func _process(_delta: float) -> void:
 		_bench = Benchmark.new()
 		_bench.setup(main, rig, "")
 		Game.day_time = Benchmark.DAY_TIME
+		if _time_frames > 0:
+			RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+			Engine.max_fps = 0
 		if main.has_method("seed_guests"):
 			main.seed_guests(Benchmark.GUESTS)
 		return
@@ -94,21 +112,27 @@ func _process(_delta: float) -> void:
 		_kinds = [] if _quick else _sort()
 		print("RCOUNT %-9s buildings near %d, mid %d, far %d, out %d" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.buildings.counts())))
 		print("RCOUNT %-9s fence chunks piece by piece %d of %d, pieces whole %d, distant %d" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.fence_counts())))
+	if _time_frames > 0 and not _measured():
+		return
 	var now := _read()
 	if _step < 0:
 		_all = now
 		_note("all", now)
+		_timed_all = _timed.duplicate()
+		_note_time("all", _timed)
 		if shots_dir != "":
 			get_viewport().get_texture().get_image().save_png("%s/%s.png" % [shots_dir, Benchmark.SHOTS[_shot]])
 	elif _step <= _kinds.size():
 		_put_back()
 		var label: String = "(shadow pass)" if _step >= _kinds.size() else String(_kinds[_step][0])
-		_note(label, [_all[0] - now[0], _all[1] - now[1], _all[2] - now[2]])
+		if _note(label, [_all[0] - now[0], _all[1] - now[1], _all[2] - now[2]]):
+			_note_time(label, [_timed_all[0] - _timed[0], _timed_all[1] - _timed[1], _timed_all[2] - _timed[2]])
 	_step += 1
 	if _step == _kinds.size() + 1:
 		_wait = SETTLE   # the whole picture once more: it must be what it was
 		return
 	if _step > _kinds.size() + 1:
+		_note_time("all (again)", _timed)
 		if now[0] != _all[0] or absi(now[1] - _all[1]) > 2000:
 			print("RCOUNT %-9s drifted while counting: draws %d > %d, tris %dk > %dk" % [Benchmark.SHOTS[_shot], _all[0], now[0], _all[1] / 1000, now[1] / 1000])
 		_next_shot()
@@ -121,17 +145,46 @@ func _process(_delta: float) -> void:
 	_wait = SETTLE
 
 
+## Times this frame into the reading under way. True once the reading is whole
+## (`_timed`); the frame it started on is not counted.
+func _measured() -> bool:
+	var vp := get_viewport().get_viewport_rid()
+	if _acc_n == 0:
+		_t0 = Time.get_ticks_usec()
+		_acc = [0.0, 0.0]
+		_acc_n = 1
+		return false
+	_acc[0] += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+	_acc[1] += RenderingServer.viewport_get_measured_render_time_cpu(vp) + RenderingServer.get_frame_setup_time_cpu()
+	_acc_n += 1
+	if _acc_n <= _time_frames:
+		return false
+	var n := float(_acc_n - 1)
+	_timed = [_acc[0] / n, _acc[1] / n, (Time.get_ticks_usec() - _t0) / 1000.0 / n]
+	_acc_n = 0
+	return true
+
+
+func _note_time(kind: String, v: Array) -> void:
+	if _time_frames <= 0:
+		return
+	_trows.append([Benchmark.SHOTS[_shot], kind, v[0], v[1], v[2]])
+	print("RTIME  %-9s %-24s gpu=%-7.2f draw_cpu=%-7.2f frame=%.2f" % [Benchmark.SHOTS[_shot], kind, v[0], v[1], v[2]])
+
+
 func _read() -> Array:
 	return [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)]
 
 
-func _note(kind: String, v: Array) -> void:
+## False for a kind that draws nothing in this shot (no line).
+func _note(kind: String, v: Array) -> bool:
 	if kind != "all" and v[0] == 0 and v[1] == 0:
-		return
+		return false
 	_rows.append([Benchmark.SHOTS[_shot], kind, v[0], v[1], v[2]])
 	print("RCOUNT %-9s %-24s draws=%-5d tris=%-6s objects=%d" % [Benchmark.SHOTS[_shot], kind, v[0], "%dk" % roundi(v[1] / 1000.0), v[2]])
+	return true
 
 
 func _next_shot() -> void:
@@ -298,6 +351,12 @@ func _finish() -> void:
 			f.store_line("%s,%s,%d,%d,%d" % r)
 		f.close()
 		print("RCOUNT written to ", out_path)
+		if _time_frames > 0:
+			var t := FileAccess.open(out_path.get_basename() + "-time.csv", FileAccess.WRITE)
+			t.store_line("shot,kind,gpu_ms,draw_cpu_ms,frame_ms")
+			for r: Array in _trows:
+				t.store_line("%s,%s,%.3f,%.3f,%.3f" % r)
+			t.close()
 	print("RCOUNT done preset=%s guests=%d dinosaurs=%d buildings=%d" % [Settings.PRESET_NAMES[mini(Settings.preset, Settings.PRESET_NAMES.size() - 1)],
 		Game.visitors.size(), Game.dinosaurs.size(), Game.buildings.size()])
 	get_tree().quit()
