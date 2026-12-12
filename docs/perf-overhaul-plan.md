@@ -83,6 +83,7 @@ These were fixed by workstream A in phase 0 and are changed afterward only by A,
 - In phase 0 `each` runs the chunks in order on the calling thread. H puts the pool behind it without changing how it is called, so C and D write their loops this way from the start.
 - `Sim.threads` (default cores minus 2, at least 1; `--threads=N`; `Sim.set_threads(n)`) is handed to the library as `jobs.threads`. With 1, or with `--deterministic`, chunks run in order on the calling thread and must give the same rows as with many threads. A test checks that (H).
 - The browser build runs with 1.
+- Loading has threads of its own, outside the library (workstream B, `Loading` in `scripts/ui/loading_screen.gd`, see `docs/perf/render-thread.md`): readers for textures and files and a worker for a new island. They start and end inside the first `Loading.frame()` of a load, and the tick is held while the loading screen is up (`Sim.hold("loading")`). While they run, the main thread runs nothing but the loading screen. Nobody else starts loading threads beside them: in this engine a main-thread `load()` of a file a reader thread is in the middle of hangs both for good.
 
 ### 5. Measuring
 
