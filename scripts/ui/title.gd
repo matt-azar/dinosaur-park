@@ -289,7 +289,6 @@ func _build_ui() -> void:
 		_entry("Quit", func() -> void: get_tree().quit())
 
 	var foot := Label.new()
-	foot.text = "Esc in the park opens the menu: save, load, settings and the way back here."
 	foot.add_theme_font_size_override("font_size", 14)
 	foot.add_theme_color_override("font_color", Color(DIM, 0.8))
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
