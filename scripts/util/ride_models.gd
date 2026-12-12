@@ -16,6 +16,8 @@ const SHUTTLE_DRIVER := Vector3(0.53, 1.30, 2.52)
 ## The bus's doorway, along its side (see `Vehicle.DOOR`).
 const DOOR_Z0 := 1.22
 const DOOR_Z1 := 2.04
+## The doorway's sill, at the floor.
+const DOOR_SILL := 0.9
 const SAFARI_DRIVER := Vector3(0.45, 1.22, 0.29)
 
 
@@ -48,6 +50,100 @@ static func _add_art_cut(mb: MeshBuilder, key: String, cut: Callable) -> void:
 	var distant: PackedInt32Array = model.get_meta("batch_lod", full)
 	arrays[Mesh.ARRAY_INDEX] = _kept(points, full, cut)
 	mb.add_textured(model.surface_get_material(0), arrays, Transform3D.IDENTITY, _kept(points, distant, cut), float(model.get_meta("lod_error", 0.0)))
+
+
+## Adds an imported model with a hole cut through its side wall at -X: every
+## triangle whose middle is at `x` or less loses what lies inside `hole`
+## (z along the rect's x, height along its y). The skin's triangles run the
+## bus's length, so they are clipped, not dropped: the pieces round the hole
+## are new triangles, their vertices weighted from the old ones'.
+static func _add_art_holed(mb: MeshBuilder, key: String, hole: Rect2, x: float) -> void:
+	var model := ParkArt.mesh(key)
+	var arrays: Array = model.surface_get_arrays(0).duplicate()
+	var pos: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var nrm: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var tan = arrays[Mesh.ARRAY_TANGENT]
+	var full: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var distant: PackedInt32Array = model.get_meta("batch_lod", full)
+	var made := {}
+	var out: Array[PackedInt32Array] = []
+	for list: PackedInt32Array in [full, distant]:
+		var kept := PackedInt32Array()
+		for i in range(0, list.size(), 3):
+			var t := [list[i], list[i + 1], list[i + 2]]
+			var a := pos[t[0]]
+			var b := pos[t[1]]
+			var c := pos[t[2]]
+			var lo := Vector2(minf(a.z, minf(b.z, c.z)), minf(a.y, minf(b.y, c.y)))
+			var hi := Vector2(maxf(a.z, maxf(b.z, c.z)), maxf(a.y, maxf(b.y, c.y)))
+			if (a.x + b.x + c.x) / 3.0 > x or not Rect2(lo, hi - lo).intersects(hole):
+				kept.append_array(PackedInt32Array(t))
+				continue
+			var corners: Array[Vector2] = [Vector2(a.z, a.y), Vector2(b.z, b.y), Vector2(c.z, c.y)]
+			# Four pieces round the hole: behind it, ahead of it, under and over it.
+			var z0 := hole.position.x
+			var z1 := hole.end.x
+			var pieces := [[Vector3(-1, 0, z0)], [Vector3(1, 0, z1)], [Vector3(1, 0, z0), Vector3(-1, 0, z1), Vector3(0, -1, hole.position.y)], [Vector3(1, 0, z0), Vector3(-1, 0, z1), Vector3(0, 1, hole.end.y)]]
+			for planes: Array in pieces:
+				var poly: Array[Vector3] = [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)]
+				for plane: Vector3 in planes:
+					poly = _clip(poly, corners, plane)
+					if poly.size() < 3:
+						break
+				if poly.size() < 3:
+					continue
+				var ids := PackedInt32Array()
+				for w: Vector3 in poly:
+					ids.append(_weighted(t, w, made, pos, nrm, uv, tan))
+				for k in range(1, ids.size() - 1):
+					kept.append_array(PackedInt32Array([ids[0], ids[k], ids[k + 1]]))
+		out.append(kept)
+	arrays[Mesh.ARRAY_VERTEX] = pos
+	arrays[Mesh.ARRAY_NORMAL] = nrm
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TANGENT] = tan
+	arrays[Mesh.ARRAY_INDEX] = out[0]
+	mb.add_textured(model.surface_get_material(0), arrays, Transform3D.IDENTITY, out[1], float(model.get_meta("lod_error", 0.0)))
+
+
+## Sutherland-Hodgman on a triangle's barycentric weights. `plane` is a
+## direction (x along z, y along height) and a bound: (1, 0, b) keeps z >= b,
+## (-1, 0, b) keeps z <= b, and likewise (0, 1, b) and (0, -1, b) for height.
+static func _clip(poly: Array[Vector3], corners: Array[Vector2], plane: Vector3) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var side := func(w: Vector3) -> float:
+		var q: Vector2 = corners[0] * w.x + corners[1] * w.y + corners[2] * w.z
+		var d := Vector2(plane.x, plane.y)
+		return d.dot(q) - plane.z * (d.x + d.y)
+	for i in poly.size():
+		var p := poly[i]
+		var q := poly[(i + 1) % poly.size()]
+		var sp: float = side.call(p)
+		var sq: float = side.call(q)
+		if sp >= 0.0:
+			out.append(p)
+		if (sp >= 0.0) != (sq >= 0.0):
+			out.append(p.lerp(q, sp / (sp - sq)))
+	return out
+
+
+## A vertex at weights `w` of triangle `t`: the corner itself, or a new one.
+static func _weighted(t: Array, w: Vector3, made: Dictionary, pos: PackedVector3Array, nrm: PackedVector3Array, uv: PackedVector2Array, tan) -> int:
+	for k in 3:
+		if w[k] > 0.9999:
+			return t[k]
+	var key := [t[0], t[1], t[2], w.snappedf(0.0001)]
+	if made.has(key):
+		return made[key]
+	pos.append(pos[t[0]] * w.x + pos[t[1]] * w.y + pos[t[2]] * w.z)
+	nrm.append((nrm[t[0]] * w.x + nrm[t[1]] * w.y + nrm[t[2]] * w.z).normalized())
+	uv.append(uv[t[0]] * w.x + uv[t[1]] * w.y + uv[t[2]] * w.z)
+	if tan != null:
+		for c in 4:
+			tan.append(tan[t[0] * 4 + c] * w.x + tan[t[1] * 4 + c] * w.y + tan[t[2] * 4 + c] * w.z)
+	made[key] = pos.size() - 1
+	return pos.size() - 1
 
 
 static func _kept(points: PackedVector3Array, indices: PackedInt32Array, cut: Callable) -> PackedInt32Array:
@@ -323,7 +419,11 @@ static func _deck_rail(mb: MeshBuilder, a: Vector3, b: Vector3, col: Color, thic
 static func vehicle(bus: bool) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var panes := MeshBuilder.new()
-	mb.add_art("bus" if bus else "tour", Transform3D.IDENTITY)
+	if bus:
+		# The body's skin is solid where the door is: cut the doorway out of it.
+		_add_art_holed(mb, "bus", Rect2(DOOR_Z0, DOOR_SILL, DOOR_Z1 - DOOR_Z0, 2.74 - DOOR_SILL), -0.75)
+	else:
+		mb.add_art("tour", Transform3D.IDENTITY)
 	if bus:
 		_shuttle(mb, panes)
 	else:
@@ -459,8 +559,8 @@ static func _mirror(mb: MeshBuilder, anchor: Vector3, side: float, width: float)
 	_box(mb, p + Vector3.FORWARD * 0.027, Vector3(width * 0.85, width * 1.12, 0.008), Color(0.56, 0.62, 0.63))
 
 
-## Just outside the body's skin, which has no opening of its own: shut, the
-## leaves cover it; open, the doorway is a dark panel the passengers step through.
+## Just outside the body's skin, where the doorway is cut (`vehicle`): shut,
+## the leaves cover it; open, the passengers step through it onto the floor.
 const DOOR_X := -1.15
 
 
@@ -491,19 +591,6 @@ static func shuttle_leaf(end: float) -> ArrayMesh:
 
 static func door_hinge(end: float) -> Vector3:
 	return Vector3(DOOR_X, 0.0, DOOR_Z0 if end < 0.0 else DOOR_Z1)
-
-
-## The dark of the open doorway, below the windows.
-static func shuttle_doorway() -> ArrayMesh:
-	if _doors.has("way"):
-		return _doors["way"]
-	var mb := MeshBuilder.new()
-	mb.mat = Tex.S_METAL
-	mb.quad(Vector3(DOOR_X, 0.86, DOOR_Z0), Vector3(DOOR_X, 0.86, DOOR_Z1), Vector3(DOOR_X, 1.64, DOOR_Z1), Vector3(DOOR_X, 1.64, DOOR_Z0), RUBBER, Vector3.LEFT)
-	var m := mb.commit()
-	m.surface_set_material(0, Looks.interior())
-	_doors["way"] = m
-	return m
 
 
 static func _shuttle(mb: MeshBuilder, panes: MeshBuilder) -> void:

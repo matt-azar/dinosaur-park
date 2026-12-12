@@ -55,6 +55,8 @@ var _boarding := {}
 var _door_clock := 0.0
 var _door_leaves: Array[MeshInstance3D] = []
 var door_open := 0.0
+## Tests and pictures: keep the doors open (`--seats=bus,N,doors,open`).
+var hold_door := false
 var _still := 0.0
 
 var _route: Array[Vector3] = []
@@ -1148,19 +1150,13 @@ func _show_door(delta := 1.0 / 60.0) -> void:
 			leaf.visibility_range_end = Seating.SHOW_REACH * 2.0
 			_body.add_child(leaf)
 			_door_leaves.append(leaf)
-		var way := MeshInstance3D.new()
-		way.mesh = RideModels.shuttle_doorway()
-		way.visibility_range_end = Seating.SHOW_REACH * 2.0
-		_body.add_child(way)
-		_door_leaves.append(way)
-	var want := absf(drive.speed) < 0.5 and (not _doors.is_empty() or (phase == "dwell" and _timer > DOOR_SWING + 0.2))
+	var want := hold_door or (absf(drive.speed) < 0.5 and (not _doors.is_empty() or (phase == "dwell" and _timer > DOOR_SWING + 0.2)))
 	# In real time while the owner drives, like the passengers.
 	var dt := minf(delta, 0.1) if pilot != null else Game.sim_dt(delta)
 	door_open = move_toward(door_open, 1.0 if want else 0.0, dt / DOOR_SWING)
 	var t := door_open * door_open * (3.0 - 2.0 * door_open)
 	_door_leaves[0].rotation.y = -DOOR_ANGLE * t
 	_door_leaves[1].rotation.y = DOOR_ANGLE * t
-	_door_leaves[2].visible = door_open > 0.03
 
 
 ## The owner at the wheel: the doors open by themselves once he has stopped at
