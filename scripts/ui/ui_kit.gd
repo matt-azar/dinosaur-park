@@ -1,0 +1,420 @@
+class_name UiKit
+## The shared look of the Hud's windows (2026-12-12, Matt: "do everything" after
+## the review of which windows should be more visual): small-caps section heads,
+## tables with striped, clickable rows, small need bars, chips, bar charts and
+## code-drawn glyphs. The Controls tab's table set the style. Everything here is
+## static and builds plain Controls, so any window or panel can use it:
+##
+##   UiKit.section(body, "In the park")
+##   var t := UiKit.table(body, [["Animal", 0], ["Health", 64, "c"], ["Doing", 150]])
+##   UiKit.row(t, ["Rex", UiKit.mini_bar(0.8), "Dozing"], func() -> void: ...)
+##
+## Cells are a String, a [text, color] pair or any Control. A column is
+## [title, width, align]: width 0 takes the room left, align "l" (default),
+## "c" or "r". Explanations belong in tooltips (`tip`), not in the window.
+
+const HEAD := Color(0.6, 0.64, 0.6)
+const TEXT := Color(0.92, 0.94, 0.92)
+const DIM := Color(0.72, 0.76, 0.74)
+const GOOD := Color(0.55, 0.95, 0.55)
+const BAD := Color(1.0, 0.5, 0.45)
+const WARN := Color(1.0, 0.85, 0.35)
+const ACCENT := Color(0.98, 0.78, 0.36)
+const ROW_ODD := Color(1, 1, 1, 0.035)
+const ROW_EVEN := Color(1, 1, 1, 0.0)
+const ROW_HOVER := Color(0.98, 0.78, 0.36, 0.14)
+const SMALL := 13
+const TINY := 12
+
+
+## Red through amber to green for a share that is good when full.
+static func need_color(v: float) -> Color:
+	return Color(0.9, 0.3, 0.25).lerp(Color(0.35, 0.85, 0.4), clampf(v, 0.0, 1.0))
+
+
+## A small-caps heading over a group of rows, as in the Controls tab.
+static func section(parent: Node, text: String, color := HEAD) -> Label:
+	var l := Label.new()
+	l.text = text.to_upper()
+	l.add_theme_font_size_override("font_size", TINY)
+	l.add_theme_color_override("font_color", color)
+	parent.add_child(l)
+	return l
+
+
+## A line of dim, small text: what a tooltip cannot carry.
+static func note(parent: Node, text: String, color := DIM) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(240, 0)
+	l.add_theme_font_size_override("font_size", SMALL)
+	l.add_theme_color_override("font_color", color)
+	parent.add_child(l)
+	return l
+
+
+static func _style(bg: Color, radius := 4, margin := 6) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = margin
+	s.content_margin_right = margin
+	s.content_margin_top = 2
+	s.content_margin_bottom = 2
+	return s
+
+
+## A table: a header row and nothing else yet. Add rows with `row`.
+static func table(parent: Node, cols: Array, header := true) -> VBoxContainer:
+	var t := VBoxContainer.new()
+	t.add_theme_constant_override("separation", 1)
+	t.set_meta("cols", cols)
+	t.set_meta("rows", 0)
+	parent.add_child(t)
+	if header:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		var pad := MarginContainer.new()
+		pad.add_theme_constant_override("margin_left", 9)
+		pad.add_theme_constant_override("margin_right", 6)
+		pad.add_child(h)
+		t.add_child(pad)
+		for c: Array in cols:
+			var l := _cell_label(String(c[0]).to_upper(), HEAD, c)
+			l.add_theme_font_size_override("font_size", TINY)
+			h.add_child(l)
+	return t
+
+
+static func _cell_label(text: String, color: Color, col: Array) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_color_override("font_color", color)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_size_cell(l, col)
+	var align := String(col[2]) if col.size() > 2 else "l"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if align == "r" else (HORIZONTAL_ALIGNMENT_CENTER if align == "c" else HORIZONTAL_ALIGNMENT_LEFT)
+	if int(col[1]) > 0:
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return l
+
+
+static func _size_cell(c: Control, col: Array) -> void:
+	var w := int(col[1])
+	if w > 0:
+		c.custom_minimum_size.x = w
+	else:
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.custom_minimum_size.x = 60
+
+
+## One row of a table. `stripe` colors a thin mark at its left edge (an animal
+## in trouble, an urgent message). With `on_click` the row lights up under the
+## pointer and acts on a left click.
+static func row(t: VBoxContainer, cells: Array, on_click := Callable(), tip := "", stripe := Color(0, 0, 0, 0)) -> PanelContainer:
+	var cols: Array = t.get_meta("cols")
+	var n: int = t.get_meta("rows")
+	t.set_meta("rows", n + 1)
+	var base := ROW_ODD if n % 2 == 0 else ROW_EVEN
+	var p := PanelContainer.new()
+	var st := _style(base, 4, 0)
+	st.content_margin_left = 3
+	st.content_margin_right = 6
+	p.add_theme_stylebox_override("panel", st)
+	p.tooltip_text = tip
+	p.mouse_filter = Control.MOUSE_FILTER_STOP if (on_click.is_valid() or tip != "") else Control.MOUSE_FILTER_PASS
+	t.add_child(p)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(h)
+	var mark := ColorRect.new()
+	mark.color = stripe
+	mark.custom_minimum_size = Vector2(3, 0)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(mark)
+	for i in cells.size():
+		var col: Array = cols[i] if i < cols.size() else ["", 0]
+		var c: Variant = cells[i]
+		var ctl: Control
+		if c is Control:
+			ctl = c
+			_size_cell(ctl, col)
+			ctl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		elif c is Array:
+			ctl = _cell_label(str(c[0]), c[1], col)
+		else:
+			ctl = _cell_label(str(c), TEXT, col)
+		_quiet(ctl)
+		h.add_child(ctl)
+	if on_click.is_valid():
+		p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		p.mouse_entered.connect(func() -> void: st.bg_color = ROW_HOVER)
+		p.mouse_exited.connect(func() -> void: st.bg_color = base)
+		p.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+				on_click.call())
+	return p
+
+
+## Labels and bars inside a row let the row take the pointer; buttons keep it.
+static func _quiet(c: Control) -> void:
+	if c is BaseButton or c is LineEdit:
+		return
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for k in c.get_children():
+		if k is Control:
+			_quiet(k)
+
+
+## A slim bar for a share 0..1, colored red to green unless `color` is given.
+static func mini_bar(value: float, width := 56, color := Color(0, 0, 0, 0), height := 8) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = 1.0
+	bar.value = clampf(value, 0.0, 1.0)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(width, height)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(1, 1, 1, 0.08)
+	bg.set_corner_radius_all(3)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color if color.a > 0.0 else need_color(value)
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", bg)
+	bar.add_theme_stylebox_override("fill", fill)
+	return bar
+
+
+## A labeled bar on its own line: name, bar, optional figure.
+static func meter(parent: Node, name: String, value: float, name_width := 96, suffix := "", color := Color(0, 0, 0, 0), tip := "") -> HBoxContainer:
+	var r := HBoxContainer.new()
+	r.tooltip_text = tip
+	r.mouse_filter = Control.MOUSE_FILTER_STOP if tip != "" else Control.MOUSE_FILTER_IGNORE
+	parent.add_child(r)
+	var l := Label.new()
+	l.text = name
+	l.custom_minimum_size = Vector2(name_width, 0)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.add_child(l)
+	var bar := mini_bar(value, 120, color, 12)
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.add_child(bar)
+	if suffix != "":
+		var s := Label.new()
+		s.text = suffix
+		s.custom_minimum_size = Vector2(44, 0)
+		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_child(s)
+	return r
+
+
+## A rounded tag: a reward, a kind, a count.
+static func chip(text: String, color := ACCENT, tip := "") -> PanelContainer:
+	var p := PanelContainer.new()
+	var c := color
+	c.a = 0.16
+	var st := _style(c, 9, 7)
+	st.border_color = Color(color.r, color.g, color.b, 0.45)
+	st.set_border_width_all(1)
+	p.add_theme_stylebox_override("panel", st)
+	p.tooltip_text = tip
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", SMALL)
+	l.add_theme_color_override("font_color", color.lerp(Color.WHITE, 0.25))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(l)
+	return p
+
+
+## A small picture drawn in code: "check", "ring", "now", "alert", "info",
+## "star", "star_empty", "coin", "clock", "dot", "staff", "cross".
+static func glyph(kind: String, color := TEXT, size := 16) -> Control:
+	var g := Glyph.new()
+	g.kind = kind
+	g.color = color
+	g.custom_minimum_size = Vector2(size, size)
+	g.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return g
+
+
+## A row of `count` stars out of `of`.
+static func stars(count: int, of := 5, size := 14, color := ACCENT) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 1)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in of:
+		h.add_child(glyph("star" if i < count else "star_empty", color, size))
+	return h
+
+
+## A horizontal bar chart. Each row: {label, value, color, text, tip}; bars are
+## scaled to `most` (the largest value if 0). Returns the table.
+static func hbars(parent: Node, rows: Array, most := 0.0, label_width := 150, text_width := 56) -> VBoxContainer:
+	if most <= 0.0:
+		for r: Dictionary in rows:
+			most = maxf(most, absf(float(r["value"])))
+	most = maxf(most, 0.0001)
+	var t := table(parent, [["", label_width], ["", 0], ["", text_width, "r"]], false)
+	for r: Dictionary in rows:
+		var v := absf(float(r["value"])) / most
+		var bar := Bar.new()
+		bar.share = v
+		bar.color = r.get("color", ACCENT)
+		bar.custom_minimum_size = Vector2(60, 12)
+		row(t, [String(r["label"]), bar, [String(r.get("text", "")), r.get("text_color", TEXT)]], Callable(), String(r.get("tip", "")))
+	return t
+
+
+## One bar cut into colored parts ([label, value, color]), with a key under it.
+static func stacked(parent: Node, parts: Array, height := 14, legend := true) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	parent.add_child(box)
+	var s := Stack.new()
+	s.parts = parts
+	s.custom_minimum_size = Vector2(200, height)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(s)
+	if legend:
+		var keys := HFlowContainer.new()
+		keys.add_theme_constant_override("h_separation", 12)
+		box.add_child(keys)
+		for p: Array in parts:
+			if float(p[1]) <= 0.0:
+				continue
+			var k := HBoxContainer.new()
+			k.add_theme_constant_override("separation", 4)
+			var sw := ColorRect.new()
+			sw.color = p[2]
+			sw.custom_minimum_size = Vector2(10, 10)
+			sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			k.add_child(sw)
+			var l := Label.new()
+			l.text = String(p[0])
+			l.add_theme_font_size_override("font_size", SMALL)
+			l.add_theme_color_override("font_color", DIM)
+			k.add_child(l)
+			keys.add_child(k)
+	return box
+
+
+## "- 3 / 4 +": a count with buttons either side.
+static func stepper(text: String, color: Color, minus: Callable, plus: Callable, tip_minus := "", tip_plus := "", width := 58) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 2)
+	h.add_child(_small_button("-", minus, tip_minus))
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size = Vector2(width, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_color_override("font_color", color)
+	h.add_child(l)
+	h.add_child(_small_button("+", plus, tip_plus))
+	return h
+
+
+static func _small_button(text: String, cb: Callable, tip: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.tooltip_text = tip
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(24, 0)
+	b.pressed.connect(cb)
+	return b
+
+
+## A bar filled to `share` of its width (a bar chart's bar).
+class Bar extends Control:
+	var share := 0.0
+	var color := ACCENT
+
+	func _draw() -> void:
+		var h := minf(size.y, 12.0)
+		var y := (size.y - h) * 0.5
+		draw_rect(Rect2(0, y, size.x, h), Color(1, 1, 1, 0.05))
+		if share > 0.0:
+			draw_rect(Rect2(0, y, maxf(2.0, size.x * clampf(share, 0.0, 1.0)), h), color)
+
+
+## One bar in colored parts.
+class Stack extends Control:
+	var parts: Array = []
+
+	func _draw() -> void:
+		var total := 0.0
+		for p: Array in parts:
+			total += maxf(0.0, float(p[1]))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.05))
+		if total <= 0.0:
+			return
+		var x := 0.0
+		for p: Array in parts:
+			var w := size.x * maxf(0.0, float(p[1])) / total
+			if w > 0.0:
+				draw_rect(Rect2(x, 0, w, size.y), p[2])
+				x += w
+				draw_line(Vector2(x, 0), Vector2(x, size.y), Color(0, 0, 0, 0.35), 1.0)
+
+
+class Glyph extends Control:
+	var kind := "dot"
+	var color := TEXT
+
+	func _draw() -> void:
+		var s := minf(size.x, size.y)
+		var c := size * 0.5
+		var r := s * 0.42
+		match kind:
+			"check":
+				draw_circle(c, r, Color(color.r, color.g, color.b, 0.22))
+				draw_polyline(PackedVector2Array([c + Vector2(-r * 0.5, 0.0), c + Vector2(-r * 0.12, r * 0.4), c + Vector2(r * 0.55, -r * 0.45)]), color, maxf(1.5, s * 0.12), true)
+			"ring":
+				draw_arc(c, r, 0.0, TAU, 24, color, maxf(1.0, s * 0.08), true)
+			"now":
+				draw_arc(c, r, 0.0, TAU, 24, color, maxf(1.0, s * 0.1), true)
+				draw_circle(c, r * 0.45, color)
+			"dot":
+				draw_circle(c, r * 0.6, color)
+			"alert":
+				var tri := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, r * 0.8), c + Vector2(-r, r * 0.8)])
+				draw_colored_polygon(tri, color)
+				draw_line(c + Vector2(0, -r * 0.35), c + Vector2(0, r * 0.25), Color(0, 0, 0, 0.8), maxf(1.5, s * 0.1))
+				draw_circle(c + Vector2(0, r * 0.55), maxf(0.8, s * 0.05), Color(0, 0, 0, 0.8))
+			"info":
+				draw_circle(c, r, color)
+				draw_line(c + Vector2(0, -r * 0.05), c + Vector2(0, r * 0.55), Color(0, 0, 0, 0.8), maxf(1.5, s * 0.1))
+				draw_circle(c + Vector2(0, -r * 0.45), maxf(0.8, s * 0.06), Color(0, 0, 0, 0.8))
+			"cross":
+				draw_circle(c, r, Color(color.r, color.g, color.b, 0.22))
+				draw_line(c + Vector2(-r, -r) * 0.45, c + Vector2(r, r) * 0.45, color, maxf(1.5, s * 0.12))
+				draw_line(c + Vector2(r, -r) * 0.45, c + Vector2(-r, r) * 0.45, color, maxf(1.5, s * 0.12))
+			"star", "star_empty":
+				var pts := PackedVector2Array()
+				for i in 10:
+					var a := -PI * 0.5 + i * PI / 5.0
+					pts.append(c + Vector2(cos(a), sin(a)) * (r * 1.12 if i % 2 == 0 else r * 0.46))
+				if kind == "star":
+					draw_colored_polygon(pts, color)
+				else:
+					pts.append(pts[0])
+					draw_polyline(pts, Color(color.r, color.g, color.b, 0.5), 1.0, true)
+			"coin":
+				draw_circle(c, r, color)
+				draw_arc(c, r * 0.68, 0.0, TAU, 20, Color(0, 0, 0, 0.35), 1.0, true)
+			"clock":
+				draw_arc(c, r, 0.0, TAU, 24, color, maxf(1.0, s * 0.09), true)
+				draw_line(c, c + Vector2(0, -r * 0.6), color, maxf(1.0, s * 0.09))
+				draw_line(c, c + Vector2(r * 0.45, 0), color, maxf(1.0, s * 0.09))
+			"staff":
+				draw_circle(c + Vector2(0, -r * 0.45), r * 0.36, color)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.7, r), c + Vector2(-r * 0.45, r * 0.05), c + Vector2(r * 0.45, r * 0.05), c + Vector2(r * 0.7, r)]), color)
