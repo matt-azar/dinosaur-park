@@ -94,6 +94,7 @@ static func _skinned(m: DinoModel) -> Array:
 			b = sk.find_bone(mi.skin.get_bind_name(i))
 		mats.append(sk.global_transform * sk.get_bone_global_pose(b) * mi.skin.get_bind_pose(i))
 		zones.append(DinoModel._zone_of(sk.get_bone_name(b)))
+	var neck := DinoModel.neck_top(sk, mi)
 	var pts := PackedVector3Array()
 	var zone := PackedFloat32Array()
 	pts.resize(verts.size())
@@ -109,6 +110,9 @@ static func _skinned(m: DinoModel) -> Array:
 				top = j
 		pts[v] = p
 		zone[v] = zones[bones[v * per + top]]
+		# The top of the neck counts as head (DinoModel.NECK_TOP).
+		if zone[v] == Rifle.NECK and verts[v].distance_to(Vector3(neck.y, neck.z, neck.w)) < neck.x:
+			zone[v] = Rifle.VITAL
 	# The middle of every edge and face too, so the outline has no pinholes.
 	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 	for t in range(0, idx.size(), 3):

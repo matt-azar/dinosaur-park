@@ -56,6 +56,15 @@ var _jaw_open := 0.0
 var _crouch := 0.0
 var _fall := 0.0
 var _roar := 0.0
+## Hit by a bullet (Matt, 2026-12-12: dinosaurs react to being shot): a jolt
+## that fades in about half a second, the body jerking up and away from the
+## side it was hit on, the head thrown up with the mouth open (`flinch`).
+var _flinch := 0.0
+var _flinch_k := 0.0
+var _flinch_side := 0.0
+## 0..1: how badly it favors a leg (Dinosaur.lame): the body dips and rolls
+## onto the good side on every other step.
+var limp := 0.0
 var _fish: MeshInstance3D
 var _contact := 0.0
 var _dead := false
@@ -229,6 +238,15 @@ func roar() -> void:
 		_roar = 1.8
 
 
+## A bullet strikes it: strength 0..1, side -1 (hit on its left) .. 1 (right).
+func flinch(strength: float, side: float) -> void:
+	if _dead:
+		return
+	_flinch = 1.0
+	_flinch_k = clampf(maxf(strength, _flinch_k * _flinch), 0.0, 1.0)
+	_flinch_side = clampf(side, -1.0, 1.0)
+
+
 ## A short, open-mouthed call that keeps the head turned toward a companion.
 func contact_call() -> void:
 	_contact = 1.0
@@ -269,6 +287,13 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	_lean = lerpf(_lean, clampf(speed_factor - 1.0, 0.0, 1.0) * (0.07 if _biped else 0.03), minf(1.0, dt * 3.0))
 	var cycle := fposmod(_phase / TAU, 1.0)
 	var body_pitch := _lean + cos(_phase * 2.0) * 0.012 * sf
+	# A jolt from a hit: fast up, slow back (`flinch`).
+	var jolt := 0.0
+	if _flinch > 0.0:
+		_flinch = maxf(0.0, _flinch - dt * 2.0)
+		var ft := 1.0 - _flinch
+		jolt = smoothstep(0.0, 0.08, ft) * (1.0 - smoothstep(0.08, 1.0, ft)) * _flinch_k
+		body_pitch -= 0.16 * jolt
 	# The legs follow the clips exactly while the animal moves (a pose that
 	# trails behind lifts planted feet and makes the two legs differ) and
 	# ease between the stride and the stance it was modeled in.
@@ -300,6 +325,9 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	# shifts slowly from foot to foot.
 	var s2 := sin(_phase)
 	var bob := (absf(s2) - 0.6) * 0.07 * clampf(speed_factor, 0.0, 2.0) * (_hip / 2.6)
+	# Favoring a leg: on the bad leg's step the body drops and rolls away from it.
+	var hitch := maxf(0.0, sin(_phase)) * limp * clampf(sf, 0.0, 1.5) if moving else 0.0
+	bob -= 0.06 * hitch * (_hip / 2.6)
 	var sway := s2 * (0.05 if _biped else 0.025) * clampf(speed_factor, 0.0, 1.5) * (_hip / 2.6)
 	var idle := (1.0 - clampf(speed_factor * 3.0, 0.0, 1.0)) * awake
 	var shift := sin(_time * 0.37) * 0.6 + sin(_time * 0.23 + 1.0) * 0.4
@@ -314,6 +342,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		_skel.set_bone_pose_scale(c, Vector3.ONE / breathe)
 	_skel.set_bone_pose_position(_body, _body_rest + Vector3(sway, -_hip * 0.45 * _crouch + bob + br * 0.01, 0))
 	var roll := s2 * 0.04 * clampf(speed_factor, 0.0, 1.5) + shift * 0.015 * idle
+	roll += 0.09 * hitch - 0.14 * jolt * _flinch_side
 	# Leaning into a turn, more the faster it goes.
 	_bank = lerpf(_bank, clampf(-turn_rate * 0.1 * clampf(speed_factor, 0.0, 2.0), -0.16, 0.16), minf(1.0, dt * 4.0))
 	roll += _bank
@@ -372,9 +401,11 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 			want_pitch -= 0.16 * call_open
 			want_jaw += 0.32 * call_open
 	want_pitch = lerpf(want_pitch, -0.45, roaring)
+	want_pitch -= 0.5 * jolt
+	want_jaw += 0.4 * jolt
 	want_jaw = lerpf(want_jaw, 0.62 + sin(_time * 30.0) * 0.03, roaring)
 	want_yaw = want_yaw * (1.0 - roaring) + sin(_time * 7.0) * 0.06 * roaring
-	_head_pitch = lerpf(_head_pitch, want_pitch, minf(1.0, dt * (3.0 + roaring * 6.0)))
+	_head_pitch = lerpf(_head_pitch, want_pitch, minf(1.0, dt * (3.0 + roaring * 6.0 + jolt * 20.0)))
 	_jaw_open = lerpf(_jaw_open, want_jaw, minf(1.0, dt * 10.0))
 	_head_yaw = lerpf(_head_yaw, want_yaw, minf(1.0, dt * 4.0))
 	_neck_yaw = lerpf(_neck_yaw, _head_yaw, minf(1.0, dt * 1.6))
@@ -540,7 +571,17 @@ const HEAD_SLICES := 16
 const HIT_PIECE := 120     # a piece of a bone with fewer points than this joins the bone's largest
 const HIT_PIECE_SLICES := 4
 const HITS_PATH := "res://assets/models/%s.hits"
-const HITS_VERSION := 1
+const HITS_VERSION := 2
+## The top of the neck counts as the head (Matt, 2026-12-12: "for a lot of the
+## dinosaurs, the top of the neck should count as the head. It's currently too
+## hard to get headshots"): a neck slice whose middle lies within HEAD_NECK of
+## the skull's length of the head bone, but at least NECK_TOP and at most
+## NECK_MOST of the neck's length, is `Rifle.VITAL`. So a Brachiosaurus's top
+## third (about 2.6 m of its 7.8 at the model's size) and a raptor's top half.
+## Our reading of "top": the end by the head.
+const NECK_TOP := 0.34
+const NECK_MOST := 0.55
+const HEAD_NECK := 0.8
 const HIT_GRID := 24       # most cells across a slice's picture
 const HIT_PER_CELL := 16   # points of a slice to a cell across, so the skin's ring has no gaps
 static var HIT_DIRS: Array[Vector2] = _hit_dirs()
@@ -611,14 +652,25 @@ static func _fit_hits(probe: Node) -> Array:
 				b = root[b]
 			if a != b:
 				root[b] = a
+	# The top of the neck is a piece of its own, fitted as head (`NECK_TOP`):
+	# its key is the vertex's piece plus the vertex count.
+	var nv := verts.size()
+	var top := neck_top(sk, mi)
+	var top_at := Vector3(top.y, top.z, top.w)
 	var groups := {}    # piece -> PackedVector3Array in its bone's space
+	var key := PackedInt32Array()   # each vertex's piece
+	key.resize(nv)
 	for v in verts.size():
 		var a := v
 		while root[a] != a:
 			a = root[a]
 		root[v] = a
+		key[v] = a
 		if not to_bone.has(owner[v]):
 			continue
+		if top.x > 0.0 and verts[v].distance_to(top_at) < top.x and _zone_of(sk.get_bone_name(to_bone[owner[v]][0])) == Rifle.NECK:
+			a += nv
+			key[v] = a
 		if not groups.has(a):
 			groups[a] = PackedVector3Array()
 		groups[a].append((to_bone[owner[v]][1] as Transform3D) * verts[v])
@@ -628,8 +680,8 @@ static func _fit_hits(probe: Node) -> Array:
 		var i0 := index[f]
 		var i1 := index[f + 1]
 		var i2 := index[f + 2]
-		var piece := root[i0]
-		if root[i1] != piece or root[i2] != piece or not groups.has(piece):
+		var piece := key[i0]
+		if key[i1] != piece or key[i2] != piece or not groups.has(piece):
 			continue
 		var bind: Transform3D = to_bone[owner[i0]][1]
 		var p0 := bind * verts[i0]
@@ -642,13 +694,13 @@ static func _fit_hits(probe: Node) -> Array:
 		g.append((p0 + p1 + p2) / 3.0)
 		groups[piece] = g
 	# A bone's small pieces (a claw, a tooth, a sliver along a seam) go in with its largest.
-	var largest := {}   # bone -> piece
+	var largest := {}   # bone (plus 100000 for a neck's top) -> piece
 	for piece: int in groups:
-		var b: int = to_bone[owner[piece]][0]
+		var b: int = to_bone[owner[piece % nv]][0] + (100000 if piece >= nv else 0)
 		if not largest.has(b) or (groups[piece] as PackedVector3Array).size() > (groups[largest[b]] as PackedVector3Array).size():
 			largest[b] = piece
 	for piece: int in groups.keys():
-		var b: int = to_bone[owner[piece]][0]
+		var b: int = to_bone[owner[piece % nv]][0] + (100000 if piece >= nv else 0)
 		var pts: PackedVector3Array = groups[piece]
 		if piece != largest[b] and pts.size() < HIT_PIECE:
 			var g: PackedVector3Array = groups[largest[b]]
@@ -659,8 +711,8 @@ static func _fit_hits(probe: Node) -> Array:
 	var body_z := sk.get_bone_global_rest(body).origin.z if body >= 0 else 0.0
 	var out := []
 	for piece: int in groups:
-		var b: int = to_bone[owner[piece]][0]
-		var zone := _zone_of(sk.get_bone_name(b))
+		var b: int = to_bone[owner[piece % nv]][0]
+		var zone := Rifle.VITAL if piece >= nv else _zone_of(sk.get_bone_name(b))
 		if zone < 0.0:
 			continue
 		var pts: PackedVector3Array = groups[piece]
@@ -668,7 +720,7 @@ static func _fit_hits(probe: Node) -> Array:
 			continue
 		var head := zone == Rifle.VITAL
 		var most := HEAD_SLICES if head else HIT_SLICES
-		if piece != largest[b]:
+		if piece != largest[b + (100000 if piece >= nv else 0)]:
 			most = HIT_PIECE_SLICES
 		for ball: Array in _slices(pts, most):
 			var z := zone
@@ -678,6 +730,47 @@ static func _fit_hits(probe: Node) -> Array:
 				z = Rifle.CHEST if at.z > body_z else Rifle.BODY
 			out.append([b, ball[0], z, ball[1], ball[2], ball[3], ball[4]])
 	return out
+
+
+## (reach, head bone's place x, y, z) in the model's rest space for
+## `NECK_TOP`, or reach 0 for a model without a neck or head. `--hittest` uses
+## it too, to count what it sees of the top of the neck as head.
+static func neck_top(sk: Skeleton3D, mi: MeshInstance3D) -> Vector4:
+	var hb := sk.find_bone("head")
+	if hb < 0 or mi.skin == null:
+		return Vector4.ZERO
+	var head := sk.get_bone_global_rest(hb).origin
+	# The neck's length: from its first bone to the head, bone by bone.
+	var chain: Array[Vector3] = []
+	var b := sk.get_bone_parent(hb)
+	while b >= 0 and sk.get_bone_name(b).begins_with("neck"):
+		chain.push_front(sk.get_bone_global_rest(b).origin)
+		b = sk.get_bone_parent(b)
+	if chain.is_empty():
+		return Vector4.ZERO
+	chain.append(head)
+	var neck := 0.0
+	for i in range(1, chain.size()):
+		neck += chain[i].distance_to(chain[i - 1])
+	# The skull's length: the furthest point the head bone carries from it.
+	var bind := -1
+	for i in mi.skin.get_bind_count():
+		if mi.skin.get_bind_bone(i) == hb or (mi.skin.get_bind_bone(i) < 0 and mi.skin.get_bind_name(i) == "head"):
+			bind = i
+	var arr := mi.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var per := bones.size() / maxi(verts.size(), 1)
+	var skull := 0.0
+	for v in verts.size():
+		var top := 0
+		for j in range(1, per):
+			if weights[v * per + j] > weights[v * per + top]:
+				top = j
+		if bones[v * per + top] == bind:
+			skull = maxf(skull, verts[v].distance_to(head))
+	return Vector4(clampf(skull * HEAD_NECK, neck * NECK_TOP, neck * NECK_MOST), head.x, head.y, head.z)
 
 
 static func _zone_of(bone: String) -> float:

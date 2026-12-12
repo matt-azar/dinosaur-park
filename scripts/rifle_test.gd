@@ -306,10 +306,14 @@ func _process(delta: float) -> void:
 			_stage = 11
 			_t = 0.0
 		11:
+			# Gone to bed at some point in it (a check of one moment caught it
+			# Resting between two choices once other animals' moves changed).
+			if _trike.state in [Dinosaur.State.DOZE, Dinosaur.State.TO_REST]:
+				_trike_bed = true
 			if _t < 40.0:
 				return
 			_check(Game.dark() and Game.clock_minutes() < 22 * 60 + 8 * 60, "still night after 40 game-seconds")
-			_check(_trike.state in [Dinosaur.State.DOZE, Dinosaur.State.TO_REST], "the Triceratops has gone to bed (%s)" % _trike.state_name())
+			_check(_trike_bed or _trike.state in [Dinosaur.State.DOZE, Dinosaur.State.TO_REST], "the Triceratops has gone to bed (%s)" % _trike.state_name())
 			_check(_pl.busy == "camp", "he sleeps on")
 			_stage = 12
 			_t = 0.0
@@ -338,6 +342,7 @@ func _process(delta: float) -> void:
 
 
 var _trike: Dinosaur
+var _trike_bed := false
 var _night_raptor: Dinosaur
 var _day := 0
 
@@ -374,14 +379,62 @@ func _damage_rules() -> void:
 		print("RIFLETEST %s %.0f kg: chest %d shots, body %d" % [sp, kg, chest, body])
 	_check(Rifle.share(75.0, Rifle.CHEST) >= 1.0, "a chest shot drops a raptor")
 	_check(Rifle.share(7500.0, Rifle.CHEST) < 0.25, "a Tyrannosaurus takes several chest shots")
+	# Matt, 2026-12-12: a raptor or smaller dies from one hit anywhere but a leg or the tail.
+	for z in [Rifle.BODY, Rifle.NECK, Rifle.LIMB, Rifle.TAIL]:
+		var r := BuildTool.spawn_dino("deinonychus", _at(24))
+		r.build = Dinosaur.TRAIT_HIGH
+		_rifle._strike_dino(r, z, r.position)
+		_check(r.dead == (z >= Rifle.BODY), "a raptor hit in zone %.2f %s" % [z, "dies" if z >= Rifle.BODY else "lives"])
+		if not r.dead:
+			r.remove()
+	var quetz := BuildTool.spawn_dino("quetzalcoatlus", _at(26))
+	quetz.build = Dinosaur.TRAIT_LOW
+	_check(not Rifle.one_shot(quetz, Rifle.BODY), "a grown Quetzalcoatlus is not a one-shot kill (%.0f kg)" % quetz.weight_kg())
+	var chick := BuildTool.spawn_dino("thescelosaurus", _at(26), 1.0, 0.0)
+	_check(Rifle.one_shot(chick, Rifle.BODY), "a young Thescelosaurus under a raptor's weight is (%.0f kg)" % chick.weight_kg())
+	quetz.remove()
+	chick.remove()
 	var rex := BuildTool.spawn_dino("tyrannosaurus", _at(30))
 	_rifle._strike_dino(rex, Rifle.VITAL, rex.position)
 	_check(rex.dead, "a head shot kills a grown Tyrannosaurus")
 	var brach := BuildTool.spawn_dino("brachiosaurus", _at(36))
 	_rifle._strike_dino(brach, Rifle.BODY, brach.position)
 	_check(not brach.dead and brach.health > 0.9, "a body shot only wounds a Brachiosaurus (%.2f)" % brach.health)
+	# Matt, 2026-12-12: a hit shows, and a leg hit slows it.
+	var fast := brach.vigor()
+	_check(brach._stagger > 0.0 and brach.lame == 0.0, "a body hit staggers but does not lame")
+	_rifle._strike_dino(brach, Rifle.LIMB, brach.position)
+	_check(brach.lame > 0.0 and brach.vigor() < fast * 0.8, "a leg hit lames (%.2f, vigor %.2f from %.2f)" % [brach.lame, brach.vigor(), fast])
+	_check(float(brach.to_dict().get("lame", 0.0)) == brach.lame, "lameness is saved")
 	_rifle._strike_dino(brach, Rifle.VITAL, brach.position)
 	_check(brach.dead, "a head shot kills a Brachiosaurus")
+	_flyer_falls()
+
+
+## Matt, 2026-12-12: a Quetzalcoatlus shot in flight fell to the ground at once.
+func _flyer_falls() -> void:
+	var q := BuildTool.spawn_dino("quetzalcoatlus", _at(10))
+	if q == null or q.flight == null:
+		_check(false, "a Quetzalcoatlus to fly")
+		return
+	q.flight.start_to(q, Game.map.cell_center(_at(60)))
+	for i in 240:
+		q.flight.step(q, 1.0 / 30.0, 1.0 / 30.0)
+	var ground := Game.map.road_y(q.position.x, q.position.z)
+	var high := q.position.y - ground
+	_check(high > 10.0, "the Quetzalcoatlus is aloft (%.1f m)" % high)
+	q.shot(q.max_health() * 2.0, "shot by you", _pl.position)
+	for i in 6:
+		if q.flight.falling:
+			break
+		q._process(1.0 / 60.0)
+	_check(q.flight.active and q.flight.falling and q.position.y - ground > high * 0.8, "a shot flyer falls, not jumps down (%.1f m)" % (q.position.y - ground))
+	var t := 0.0
+	while q.flight.active and t < 20.0:
+		q.flight.step(q, 1.0 / 30.0, 1.0 / 30.0)
+		t += 1.0 / 30.0
+	_check(not q.flight.active and t > 1.0, "it reaches the ground after %.1f s" % t)
+	print("RIFLETEST shot flyer fell %.1f m in %.1f s" % [high, t])
 
 
 func _finish() -> void:

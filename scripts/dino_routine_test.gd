@@ -114,6 +114,7 @@ func _check_interruptions() -> void:
 	Game.day_time = 0.5
 	a.routine.bed = c
 	a.routine.fatigue = 0.65
+	a.routine.clock_offset = 0.0   # its own clock is random, and can move noon out of its midday
 	a._decide()
 	_check(a.state == Dinosaur.State.DOZE and a.sleep_left == 0.0, "midday nap without tranquilization")
 	var saved := a.to_dict()
@@ -403,10 +404,14 @@ func _check_stray(q: Dinosaur, pen: Vector2i) -> void:
 		out = out or Flight.wants_out(q, 1.0)
 	_check(not out, "a hungry one with fish in its water stays")
 	q.fish_poor = 60.0
-	var tries := 0
-	while tries < 4000 and not Flight.wants_out(q, 1.0):
-		tries += 1
-	_check(tries > 10 and tries < 4000, "with its water fished out it flies off for fish now and then (after %d s)" % tries)
+	# Counted over many seconds (the first try alone came in under 10 s by
+	# chance one time in 25): about one in STRAY_HUNGRY_TIME.
+	var outs := 0
+	for i in 4000:
+		if Flight.wants_out(q, 1.0):
+			outs += 1
+	var want := 4000.0 / Flight.STRAY_HUNGRY_TIME
+	_check(outs > want * 0.5 and outs < want * 2.0, "with its water fished out it flies off for fish now and then (%d times in 4000 s)" % outs)
 	var spot := Flight.stray_spot(q, true)
 	_check(spot != ParkMap.NO_CELL and map.is_region_public(map.region_of(spot)), "to public ground")
 	if spot == ParkMap.NO_CELL:
@@ -450,7 +455,7 @@ func _check_stray(q: Dinosaur, pen: Vector2i) -> void:
 	_check(blown > 8 and blown < 32, "in a severe storm about half its flights are blown off course (%d of 40)" % blown)
 	Game.events.storm = 0.0
 	Game.events.weather = "clear"
-	print("STRAYTEST fish after %d s, blown %d of 40" % [tries, blown])
+	print("STRAYTEST fish %d times in 4000 s, blown %d of 40" % [outs, blown])
 
 
 ## Livestock Feeders let goats and pigs out, only hungry carnivores hunt them,

@@ -595,9 +595,9 @@ func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 
 func _strike_dino(d: Dinosaur, mult: float, _at: Vector3) -> void:
 	hits += 1
-	var amount := d.max_health() * (d.health + 1.0) if mult >= VITAL \
+	var amount := d.max_health() * (d.health + 1.0) if mult >= VITAL or one_shot(d, mult) \
 			else share(d.weight_kg(), mult) * d.max_health()
-	d.shot(amount, "shot by you", player.position if player != null else Vector3.INF)
+	d.shot(amount, "shot by you", player.position if player != null else Vector3.INF, mult >= LIMB and mult < BODY)
 	_mark(d.dead)
 	if d.dead:
 		kills += 1
@@ -606,6 +606,16 @@ func _strike_dino(d: Dinosaur, mult: float, _at: Vector3) -> void:
 	else:
 		var where := "in the head" if mult >= VITAL else ("in the chest" if mult >= CHEST else ("in the neck" if mult >= NECK else ("in the body" if mult >= BODY else ("in the leg" if mult >= LIMB else "in the tail"))))
 		_tell(("Hit %s %s." % [d.display_name, where]).replace(" .", "."))
+
+
+## Matt, 2026-12-12: "make deinonychus and anything smaller than him to be a
+## one-shot kill anywhere except the legs", "or the tail": a hit in the body,
+## chest, neck or head kills any Deinonychus, and any other animal no heavier
+## than a grown one of ordinary build (75 kg: the young of bigger kinds).
+static func one_shot(d: Dinosaur, zone: float) -> bool:
+	if zone < BODY:
+		return false
+	return d.species == "deinonychus" or d.weight_kg() <= float(Game.SPECIES["deinonychus"]["mass"])
 
 
 ## The share of its health a hit in `zone` takes from an animal of `kg`.

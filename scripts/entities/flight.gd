@@ -52,6 +52,21 @@ var _span := 1.0                # seconds aloft in all
 var _top := 0.0
 var _mesh: MeshInstance3D
 var _mat: ShaderMaterial
+## Coming down out of the sky (Matt, 2026-12-12: one shot in flight dropped to
+## the ground at once): `come_down` hands the flight from the glide to a fall.
+## A dead or sleeping flyer drops limp under gravity and tumbles; a live one
+## (shot, startled, called away) dives steeply with weak, ragged wingbeats and
+## lands. The figures are ours.
+var falling := false
+var _limp := false
+var _vel := Vector3.ZERO
+var _last := Vector3.INF
+var _spin := Vector3.ZERO
+const GRAVITY := 9.8
+const DIVE_SINK := 11.0       # m/s down in a live dive
+const DIVE_DRAG := 0.9        # forward speed lost a second in a dive
+const LIMP_DRAG := 0.35       # the same, falling limp
+const MAX_FALL := 40.0
 
 
 ## Whether a walk of this route is worth flying.
@@ -137,6 +152,9 @@ func start_to(d: Dinosaur, to: Vector3, why := "") -> void:
 
 ## One frame aloft. Lands at the end of the route and hands back.
 func step(d: Dinosaur, dt: float, _adt: float) -> void:
+	if falling:
+		_fall(d, dt)
+		return
 	_t += dt
 	var k := clampf(_t / _span, 0.0, 1.0)
 	# Along the line at an even pace once up, height eased up and down.
@@ -145,6 +163,9 @@ func step(d: Dinosaur, dt: float, _adt: float) -> void:
 	var p := _from.lerp(_to, along)
 	var up := smoothstep(0.0, lift * 1.6, k) * (1.0 - smoothstep(1.0 - lift * 1.6, 1.0, k))
 	p.y = lerpf(lerpf(_from.y, _to.y, along), _top, up)
+	if dt > 0.0 and _last != Vector3.INF:
+		_vel = (p - _last) / dt
+	_last = p
 	d.position = p
 	if _mat != null:
 		var beat := 1.0 - smoothstep(lift * 0.6, lift * 1.6, k) + smoothstep(1.0 - lift * 1.6, 1.0 - lift * 0.6, k)
@@ -155,11 +176,69 @@ func step(d: Dinosaur, dt: float, _adt: float) -> void:
 		land(d)
 
 
+## From the glide into a fall where it is: limp (dead or asleep) or a live dive.
+## Turning limp mid-dive (killed by a second shot) is allowed.
+func come_down(d: Dinosaur, limp: bool) -> void:
+	if not active or (falling and (_limp or not limp)):
+		return
+	if not falling:
+		strayed = ""   # it never reaches where it was going
+	falling = true
+	_limp = limp
+	if _vel == Vector3.ZERO:
+		_vel = Vector3(sin(d._heading), 0.0, cos(d._heading)) * SPEED
+	if limp:
+		_vel.y = minf(_vel.y, 1.5)
+		var r := float(d.number % 5) - 2.0
+		_spin = Vector3(2.2 + absf(r) * 0.4, 0.0, 1.6 * signf(r + 0.5))
+
+
+func _fall(d: Dinosaur, dt: float) -> void:
+	if dt <= 0.0:
+		return
+	var p := d.position
+	if _limp:
+		_vel.y = maxf(_vel.y - GRAVITY * dt, -MAX_FALL)
+		var keep := exp(-LIMP_DRAG * dt)
+		_vel.x *= keep
+		_vel.z *= keep
+	else:
+		_vel.y = move_toward(_vel.y, -DIVE_SINK, GRAVITY * 1.5 * dt)
+		var keep := exp(-DIVE_DRAG * dt)
+		_vel.x *= keep
+		_vel.z *= keep
+	p += _vel * dt
+	var ground := maxf(Game.map.road_y(p.x, p.z), Game.WATER_LEVEL if Game.map.is_water(Game.map.world_to_cell(p)) else -INF)
+	d.position = p
+	if _mesh != null:
+		if _limp:
+			_mesh.rotation += _spin * dt
+			if _mat != null:
+				_mat.set_shader_parameter("flap", 0.0)
+		else:
+			# Nose down, wings beating weakly and out of time.
+			_mesh.rotation = _mesh.rotation.lerp(Vector3(0.5, 0.0, sin(_t * 9.0) * 0.12), minf(1.0, dt * 4.0))
+			if _mat != null:
+				_mat.set_shader_parameter("flap", 0.45 + 0.35 * sin(_t * 5.0))
+	_t += dt
+	if p.y <= ground + 0.05:
+		d.position.y = ground
+		if Game.fx != null and Game.map.is_water(d.cell()):
+			Game.fx.splash(d.position, d.size())
+		land(d)
+
+
 ## Down where it was going (or wherever it is, called from outside).
 func land(d: Dinosaur) -> void:
 	if not active:
 		return
 	active = false
+	falling = false
+	_limp = false
+	_last = Vector3.INF
+	_vel = Vector3.ZERO
+	if _mesh != null:
+		_mesh.rotation = Vector3.ZERO
 	if strayed != "":
 		d.stray_why = strayed
 		strayed = ""

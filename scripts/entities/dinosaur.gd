@@ -77,6 +77,13 @@ var fish_balance := 0.0
 ## Game-seconds it leaves fish alone after the water it fished came up empty
 ## (`WaterHabitat.fish_tick`): it eats meat meanwhile. Not saved.
 var fish_poor := 0.0
+## Shot in a leg (Matt, 2026-12-12: a leg hit slows them): 0..LAME_MAX, takes
+## LAME_SLOW of that share off its speed (`vigor`) and shows as a limp
+## (DinoModel.limp). It heals off at LAME_HEAL a game day. Saved.
+var lame := 0.0
+## Seconds left of the stumble after any bullet hit: it all but stops, then
+## goes on (STAGGER, longer for a heavier blow).
+var _stagger := 0.0
 const FISH_POOR := 90.0
 var _fish_misses := 0
 var _fish_flash := 0.0             # game-seconds the last catch still shows in its jaws
@@ -219,7 +226,7 @@ func to_dict() -> Dictionary:
 		"name": custom_name,
 		"swim_bank": [water_habitat.bank.x, water_habitat.bank.y],
 		"species": species, "number": number, "x": at.x, "z": at.z, "heading": _heading,
-		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health,
+		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health, "lame": lame,
 		"growth": growth, "hatched": hatched, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
 		"build": build, "pace": pace, "sire": sire,
 		"dead": dead, "carcass": carcass, "cause": cause_of_death, "dead_time": _dead_time,
@@ -246,6 +253,7 @@ func load_dict(d: Dictionary) -> void:
 		watch_clear = float(w[1])
 		watch_show = float(w[2])
 	health = float(d.get("health", 1.0))
+	lame = float(d.get("lame", 0.0))
 	male = bool(d.get("male", male))
 	band = int(d.get("band", 0))
 	exile = int(d.get("exile", 0))
@@ -535,7 +543,7 @@ func vigor() -> float:
 		old = lerpf(1.0, 0.65, clampf((age / maxf(0.01, lifespan()) - 0.8) / 0.2, 0.0, 1.0))
 	var hurt := lerpf(0.55, 1.0, clampf(health / 0.6, 0.0, 1.0))
 	var weak := 0.8 if maxf(hunger, thirst) >= 0.95 else 1.0
-	return minf(old, minf(hurt, weak))
+	return minf(old, minf(hurt, weak)) * (1.0 - LAME_SLOW * lame)
 
 
 func lifespan() -> float:
@@ -717,8 +725,18 @@ func _process(delta: float) -> void:
 		dt = _sim_owed
 		_sim_owed = 0.0
 	var adt := _pose_dt(dt)
-	if flight != null and flight.active and (dead or carried or state in [State.SLEEP, State.DOZE, State.HUNT, State.FLEE, State.FIGHT, State.DEFEND]):
-		flight.land(self)   # darted, shot, carried off or called away: down at once
+	if flight != null and flight.active:
+		if carried:
+			flight.land(self)
+		elif dead or state in [State.SLEEP, State.DOZE, State.HUNT, State.FLEE, State.FIGHT, State.DEFEND]:
+			# Darted, shot or called away: it comes down from where it is,
+			# limp if dead or asleep, in a dive if not (Flight.come_down), and
+			# nothing else happens to it until it is down.
+			flight.come_down(self, dead or state in [State.SLEEP, State.DOZE])
+		if flight.falling:
+			flight.step(self, dt, adt)
+			if flight.active:
+				return
 	if dead:
 		# In a reserve a carcass with animals about keeps (Matt, 2026-12-11:
 		# large dead dinosaurs should not vanish while there are animals near
@@ -759,6 +777,10 @@ func _process(delta: float) -> void:
 		position.y = _surface_height()
 		return
 	water_habitat.cooldown = maxf(0.0, water_habitat.cooldown - dt)
+	_stagger = maxf(0.0, _stagger - dt)
+	if lame > 0.0:
+		lame = maxf(0.0, lame - dt * LAME_HEAL / Game.DAY_LENGTH)
+		model.limp = lame
 	fish_poor = maxf(0.0, fish_poor - dt)
 	_fish_flash = maxf(0.0, _fish_flash - dt)
 	if flight != null and flight.active:
@@ -3111,7 +3133,8 @@ func take_damage(amount: float, attacker: Node, answer := true) -> void:
 ## The helicopter's gun on it (Matt, 2026-12-09: anything can be shot).
 ## Hit by a gun: the helicopter's (no `shooter`), or the owner's rifle in a
 ## reserve (`shooter` is where he stood, `reason` "shot by you").
-func shot(amount: float, reason := "shot from the helicopter", shooter := Vector3.INF) -> void:
+## `leg`: the bullet struck a leg (Rifle's LIMB zone), which lames it.
+func shot(amount: float, reason := "shot from the helicopter", shooter := Vector3.INF, leg := false) -> void:
 	if dead:
 		return
 	health -= amount / max_health()
@@ -3120,6 +3143,7 @@ func shot(amount: float, reason := "shot from the helicopter", shooter := Vector
 		return
 	if shooter != Vector3.INF:
 		Tracks.wound(self, amount / max_health())   # it bleeds, and leaves a trail
+	_react_to_hit(amount / max_health(), shooter, leg)
 	# A wounded carnivore on the ground turns on the man who shot it.
 	if shooter != Vector3.INF and is_carnivore() and growth >= 0.4 and state not in [State.SLEEP, State.FIGHT] \
 			and _flat_dist(shooter) < WOUNDED_CHARGE:
@@ -3137,6 +3161,45 @@ func shot(amount: float, reason := "shot from the helicopter", shooter := Vector
 				from = h.position
 	if state != State.FLEE and startle(from):
 		_warn_herd(from, ALARM_WATCH)
+
+
+## How a hit shows (Matt, 2026-12-12: dinosaurs react to being shot; figures
+## ours): it jolts away from the side it was hit on and stumbles for STAGGER
+## seconds (more for a heavier blow), a grown carnivore roars, any other cries
+## out as it bolts (the bolt itself is `startle`, in `shot`). A leg hit adds
+## LAME_HIT to `lame`. Asleep, it only jolts.
+const STAGGER := 0.5
+const STAGGER_MAX := 1.2
+const STAGGER_SLOW := 0.85
+const LAME_HIT := 0.5
+const LAME_MAX := 0.9
+const LAME_SLOW := 0.6
+const LAME_HEAL := 0.5
+
+
+func _react_to_hit(share: float, shooter: Vector3, leg: bool) -> void:
+	var k := clampf(0.35 + share * 3.0, 0.35, 1.0)
+	var side := 0.0
+	if shooter != Vector3.INF:
+		var away := Vector2(position.x - shooter.x, position.z - shooter.z).normalized()
+		# Negative when the shot came from its left (its left is +x of the model).
+		side = away.x * cos(_heading) - away.y * sin(_heading)
+	if model != null:
+		model.flinch(k, side)
+	if leg:
+		lame = minf(LAME_MAX, lame + LAME_HIT)
+		if model != null:
+			model.limp = lame
+	if state == State.SLEEP:
+		return
+	_stagger = maxf(_stagger, lerpf(STAGGER, STAGGER_MAX, (k - 0.35) / 0.65))
+	if model != null:
+		if is_carnivore() and growth >= 0.4:
+			model.roar()
+			Audio.contact_call(self)
+		else:
+			model.contact_call()
+			Audio.contact_call(self)
 
 
 ## The owner's rifle went off `dist` meters away at `at` (Rifle._heard): an
@@ -3384,6 +3447,8 @@ func _move_step(dt: float) -> void:
 			if run:
 				want *= pace
 			want *= lerpf(0.6, 1.0, growth) * (0.6 if sick else 1.0) * vigor()
+			if _stagger > 0.0:
+				want *= 1.0 - STAGGER_SLOW * clampf(_stagger / 0.4, 0.0, 1.0)
 			# Steers round animals in its way instead of walking through them,
 			# and slows while it is close to one ahead.
 			var aim := Vector2(to.x, to.z) / dist
