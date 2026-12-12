@@ -22,7 +22,7 @@ extends Node3D
 ## member of staff on: they work and drive BOOST times as fast for BOOST_TIME.
 ## CameraRig places the camera; Hud shows the needs, the prompt and replies.
 
-const WALK_SPEED := 2.2
+const WALK_SPEED := 1.6
 const RUN_SPEED := 5.5
 const SWIM_SPEED := 1.3
 const SWIM_FAST := 2.0      # with Shift or running on

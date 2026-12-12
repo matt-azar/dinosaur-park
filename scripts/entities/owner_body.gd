@@ -36,6 +36,10 @@ const MODEL_PARK := "res://assets/people/owner_park.glb"
 ## Where the left heel strikes in each stepping clip (share of its length).
 const STRIKE := {"walk": 0.0, "jog": 0.95, "sprint": 0.85, "crouch_walk": 0.0, "crawl": 0.25, "swim": 0.85}
 ## The stepping clips' own ground speeds, m/s (tools/people/owner_speeds.gd).
+## Up to this speed he walks, the walk clip alone, its cycle quickened to the
+## ground covered (Matt, 2026-12-12: at the plain pace he looked like a runner).
+## Past it the jog comes in. A little over Player.WALK_SPEED.
+const WALK_UP_TO := 1.75
 const PACE := {"walk": 0.92, "jog": 3.01, "sprint": 4.42, "crouch_walk": 0.70, "crawl": 0.40, "swim": 0.62}
 ## Actions: clip, where in it to start, real seconds, the legs too.
 const ACTIONS := {
@@ -246,7 +250,7 @@ func update(delta: float) -> void:
 
 func _pose(delta: float, pace: float) -> void:
 	# Stepping: one cycle for all the stepping clips, by ground covered.
-	var w_jog := clampf((pace - PACE["walk"]) / (PACE["jog"] - PACE["walk"]), 0.0, 1.0)
+	var w_jog := clampf((pace - WALK_UP_TO) / (PACE["jog"] - WALK_UP_TO), 0.0, 1.0)
 	var w_sprint := clampf((pace - PACE["jog"]) / (PACE["sprint"] - PACE["jog"]), 0.0, 1.0)
 	var d_stand := lerpf(_stride("walk"), _stride("jog"), w_jog) if w_sprint <= 0.0 else lerpf(_stride("jog"), _stride("sprint"), w_sprint)
 	var d := lerpf(lerpf(lerpf(d_stand, _stride("crouch_walk"), crouch_k), _stride("crawl"), prone_k), _stride("swim"), swim_k)
