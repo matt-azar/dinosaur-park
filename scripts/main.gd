@@ -113,6 +113,8 @@ extends Node3D
 ##   --talk[=I,J...]     with --interior=TYPE: in conversation with the person at the desk, those choices asked
 ##   --plottest          with --demo: the island's story: staff remember the owner, the journal, Rupert's goals, the tooth, the nights, the call and the end (prints PLOTTEST PASS)
 ##   --story=N           with --demo: the island's story told up to stage N (0: the stranger at the gate; 3: the choice; 7: Rachel's son), for pictures with --window=journal or goals
+##   --desk              with --interior=park_hq: seated at the owner's computer, its window open
+##   --officetest        with --demo: the owner's office in the headquarters (prints OFFICETEST PASS)
 ##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
 ##   --kids              with --demo: a Fossil Dig Pit and a Dinosaur Playground with families at play, prints the cell
 ##   --relocatetest      with --demo: moving a building keeps its books, staff, story and guests
@@ -1074,6 +1076,9 @@ func _show_interior(what: String) -> void:
 		rig.yaw = float(parts[k + 2])
 		Game.player.heading = rig.yaw + PI
 	print("INTERIOR %s: %s" % [b.type, Game.player.reply])
+	# --desk (with --interior=park_hq): at the owner's computer, its window open.
+	if _args.has("desk"):
+		Game.player.use_desk()
 	# --talk[=I,J...]: in conversation with whoever is at the desk, having asked those choices.
 	if _args.has("talk") and not Game.player.inside.staff.is_empty():
 		var pl := Game.player
@@ -1219,6 +1224,93 @@ func _interior_test() -> void:
 	for line in bad:
 		print("INTERIORTEST problem: ", line)
 	print("INTERIORTEST %s (%d rooms)" % ["PASS" if bad.is_empty() else "FAIL", rooms])
+	get_tree().quit()
+
+
+## --officetest (with --demo): the owner's office in the Park Headquarters
+## (Interior._room_hq): the room has its furniture, every thing to use there can
+## be reached and offers itself, the computer seats him with the mouse free and
+## opens the office window, its buttons open the park's windows with a way back,
+## and walking off gets him up and closes it.
+func _office_test() -> void:
+	var pl := Game.player
+	var bad: PackedStringArray = []
+	var b: Building = null
+	for o in Game.buildings:
+		if o.type == "park_hq":
+			b = o
+	if b == null:
+		b = BuildTool.spawn_building("park_hq", _dry_spot(6, 16, 4, 12, 1.5))
+	rig.cycle_mode()
+	pl.enter(b)
+	var room := pl.inside
+	if room == null:
+		print("OFFICETEST FAIL: could not go in")
+		get_tree().quit()
+		return
+	var models := 0
+	for c in room.get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh is ArrayMesh and c != room.get_child(0):
+			models += 1
+	if models < 15:
+		bad.append("only %d furniture models in the room" % models)
+	for want: String in ["computer", "window:journal", "window:awards", "window:manager", "rest", "leave"]:
+		var use := {}
+		for u: Dictionary in room.uses:
+			if u["do"] == want:
+				use = u
+		if use.is_empty():
+			bad.append("nothing to %s" % want)
+			continue
+		var found := false
+		for k in 64:
+			var a := k * TAU / 16.0
+			var q: Vector3 = room.position + use["at"] + Vector3(sin(a), 0, cos(a)) * (0.15 * (1 + k / 16))
+			if found or not room.can_stand(q):
+				continue
+			pl.position = q
+			for h in 8:
+				pl.heading = h * TAU / 8.0
+				if String(pl.target().get("do", "")) == want:
+					found = true
+					break
+		if not found:
+			bad.append("cannot reach '%s'" % use["prompt"])
+	pl._use_indoors({"do": "computer"})
+	if not pl.at_desk or not room.can_stand(pl.position):
+		bad.append("the computer did not seat him at the desk")
+	hud._update_desk()
+	if hud._window_kind != "office" or not rig.cursor_free():
+		bad.append("the computer opened '%s' (mouse free: %s)" % [hud._window_kind, rig.cursor_free()])
+	hud._from_office = true
+	hud.open_window("finances")
+	hud._update_desk()
+	var back := false
+	for c in hud._window_body.get_children():
+		if c is Button and (c as Button).text == "Back to the computer":
+			back = true
+	if hud._window_kind != "finances" or not back or not pl.at_desk:
+		bad.append("the office's buttons do not open a window with a way back")
+	pl.at_desk = false
+	hud._update_desk()
+	if hud._window_kind != "finances":
+		bad.append("getting up closed a window opened from the office")
+	hud.open_window("office")
+	hud._update_desk()
+	if hud._window_kind == "office":
+		bad.append("the office window stays open after he gets up")
+	pl._use_indoors({"do": "window:journal"})
+	hud._update_desk()
+	if hud._window_kind != "journal":
+		bad.append("the journal on the desk did not open the Journal")
+	hud._toggle_window(hud._window_kind)
+	hud._update_desk()
+	if pl.at_desk:
+		bad.append("closing the window did not get him up")
+	pl.leave_building()
+	for line in bad:
+		print("OFFICETEST problem: ", line)
+	print("OFFICETEST %s (%d models, %d things to use)" % ["PASS" if bad.is_empty() else "FAIL", models, room.uses.size()])
 	get_tree().quit()
 
 
@@ -2682,6 +2774,8 @@ func _process(delta: float) -> void:
 		_walk_test()
 	if _args.has("interiortest") and _frame == 20:
 		_interior_test()
+	if _args.has("officetest") and _frame == 20:
+		_office_test()
 	if _args.has("interior") and _frame == 10:
 		_show_interior(String(_args["interior"]))
 	if _args.has("exercisetest"):

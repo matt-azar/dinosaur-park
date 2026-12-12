@@ -155,6 +155,7 @@ func _set_mode(to: String) -> void:
 		mode = "orbit"
 		follow = null
 		player.pack_open = false
+		player.at_desk = false
 		camera.fov = FOV
 		_scoped = false
 		if player.busy == "inside":
@@ -382,7 +383,7 @@ func _building_in_hand() -> bool:
 ## view stops following it and the pointer can click what is on the screen
 ## (advice cards, windows). Letting go of Alt gives the mouse back to the view.
 func cursor_free() -> bool:
-	return walking() and (force_free or Input.is_key_pressed(KEY_ALT) or (player != null and player.pack_open))
+	return walking() and (force_free or Input.is_key_pressed(KEY_ALT) or (player != null and (player.pack_open or player.at_desk)))
 
 
 ## Places the camera behind the player (third person) or at their eyes (first).

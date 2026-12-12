@@ -119,7 +119,7 @@ const TOAST_TIME := 5.0
 var _toasts: Array[String] = []
 var _toast: PanelContainer = null
 var _toast_t := 0.0
-const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "journal": "Journal", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements", "reserve": "Nature Reserve", "marketing": "Marketing"}
+const WINDOW_TITLES := {"park": "Park & Tickets", "dinos": "Dinosaurs", "research": "Paleontology", "engineering": "Engineering", "finances": "Finances", "feedback": "Guest Feedback", "goals": "Objectives", "journal": "Journal", "notices": "Notifications", "staff": "Staff", "manager": "Park Manager", "awards": "Achievements", "reserve": "Nature Reserve", "marketing": "Marketing", "office": "Office Computer"}
 
 
 func _ready() -> void:
@@ -1328,6 +1328,7 @@ func _fill_window() -> void:
 	_ask_row.visible = _window_kind == "manager" and Game.manager != null
 	if not _ask_row.visible:
 		_ask_edit.release_focus()
+	_office_back(_window_body)
 	match _window_kind:
 		"park":
 			_fill_park(_window_body)
@@ -1357,6 +1358,8 @@ func _fill_window() -> void:
 			_fill_reserve(_window_body)
 		"manager":
 			_fill_manager(_window_body)
+		"office":
+			_fill_office(_window_body)
 	_window_scroll.scroll_vertical = scroll
 
 
@@ -1600,6 +1603,57 @@ func _fill_story(body: VBoxContainer, story: Array) -> void:
 
 
 ## The owner's journal, newest entry first.
+## Windows the owner opened indoors (Player.want_window), and getting up from
+## the computer when its windows are closed or he has walked off.
+func _update_desk() -> void:
+	var pl := Game.player
+	if pl == null:
+		return
+	if pl.want_window != "":
+		var kind := pl.want_window
+		pl.want_window = ""
+		open_window(kind)
+	if pl.at_desk and _window_kind == "":
+		pl.at_desk = false
+	elif not pl.at_desk and _window_kind == "office":
+		_toggle_window("office")
+	if not pl.at_desk:
+		_from_office = false
+
+
+## The owner's computer in his office at the headquarters (Interior._room_hq,
+## Player.use_desk): the day at a glance and every window of the park.
+var _from_office := false
+const OFFICE_WINDOWS := ["park", "finances", "staff", "marketing", "feedback", "dinos", "research", "engineering", "goals", "manager", "journal", "awards", "notices"]
+
+
+func _fill_office(body: VBoxContainer) -> void:
+	_text(body, "Day %d. Cash $%s, yesterday's operating profit $%s." % [Game.day, thousands(Game.money), thousands(Game.last_profit)])
+	if Advisor.park_open():
+		_text(body, "%d guests in the park%s. Rating %s." % [Game.visitors.size(), ", closed to new arrivals" if Game.closed else "", "%.1f" % Game.rating if Game.has_rating() else "not known yet"])
+	var earned := Achievements.earned.size()
+	_text(body, "%d of %d achievements earned." % [earned, Achievements.roster.size()])
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	body.add_child(grid)
+	for kind: String in OFFICE_WINDOWS:
+		var b := _button(grid, WINDOW_TITLES[kind], func() -> void:
+			_from_office = true
+			open_window(kind))
+		b.custom_minimum_size = Vector2(250, 34)
+	_text(body, "Walk away or close this window to get up.", Color(1, 1, 1, 0.6))
+
+
+## A row at the head of a window opened from the office computer, back to it.
+func _office_back(body: VBoxContainer) -> void:
+	var pl := Game.player
+	if pl == null or not pl.at_desk or not _from_office or _window_kind == "office":
+		return
+	_button(body, "Back to the computer", func() -> void: open_window("office"))
+
+
 func _fill_journal(body: VBoxContainer) -> void:
 	var plot := Game.plot
 	if plot == null or plot.journal.is_empty():
@@ -2891,6 +2945,7 @@ func _fill_studies(body: VBoxContainer) -> void:
 # --- Frame update ------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_update_desk()
 	_update_walk()
 	_update_toast(delta)
 	_advice.visible = not _window.visible and not _walk_box.visible

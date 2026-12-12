@@ -92,6 +92,7 @@ movetest1    | --demo --movetest --speed=1             | MOVETEST PASS
 movetest2    | --demo --movetest --speed=2             | MOVETEST PASS
 movetest4    | --demo --movetest --speed=4             | MOVETEST PASS
 interiortest | --buildings --interiortest
+officetest   | --demo --officetest
 peopletest   | --peopletest
 exercisetest | --exercisetest
 starttest    | --starttest

@@ -81,6 +81,11 @@ var _z_down := -1.0             # real seconds Z has been held (-1: not held)
 var pack := Camp.empty_pack()
 var build_pick := "fence"
 var pack_open := false
+## At the computer in his office (Interior._room_hq): the mouse is free and the
+## Hud shows the office window until he closes it or walks off.
+var at_desk := false
+## A window the Hud should open for something he used indoors ("" for none).
+var want_window := ""
 var chopping := {}
 var _ghost: MeshInstance3D
 var deaths := 0
@@ -662,6 +667,7 @@ func _walk(delta: float) -> void:
 		input.x -= 1.0
 	if input == Vector2.ZERO:
 		return
+	at_desk = false
 	var speed := RUN_SPEED if running() else WALK_SPEED
 	if stance == Stance.CROUCH:
 		speed = CROUCH_SPEED
@@ -1175,6 +1181,7 @@ func enter(b: Building) -> void:
 
 ## Out again, to where they came in (or the nearest ground if that has gone).
 func leave_building() -> void:
+	at_desk = false
 	if is_instance_valid(inside):
 		inside.queue_free()
 	inside = null
@@ -1193,9 +1200,16 @@ func leave_building() -> void:
 ## something in the room, or the door.
 func _use_indoors(t: Dictionary) -> void:
 	var b := inside.building
-	match String(t.get("do", "")):
+	var act := String(t.get("do", ""))
+	if act.begins_with("window:"):
+		want_window = act.substr(7)
+		at_desk = true
+		return
+	match act:
 		"leave":
 			leave_building()
+		"computer":
+			use_desk()
 		"bladder":
 			bladder = 0.0
 			say("You", "Much better.")
@@ -1227,6 +1241,17 @@ func _use_indoors(t: Dictionary) -> void:
 				b.customers += 1
 			elif e == inside.staff[0] and not b.broken:
 				_served_indoors(b)
+
+
+## Sits him at his office computer (Interior._room_hq): it opens the park's windows.
+func use_desk() -> void:
+	if not is_instance_valid(inside):
+		return
+	position = inside.position + Interior.OFFICE_DESK + Vector3(1.0, 0, 0)
+	heading = -PI * 0.5
+	rig.face_direction(Vector3.LEFT, -0.5 if rig.mode == "first" else 0.4)
+	at_desk = true
+	want_window = "office"
 
 
 ## What the person at the counter or desk does for the owner besides talking.

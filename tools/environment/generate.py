@@ -81,6 +81,17 @@ HUMAN = ("Single isolated 3D game character reference render of {subject}. Seen 
  "soft even overcast lighting.")
 HUMANS = {'owner', 'owner_park'}
 PROPS = {'rifle', 'axe'}  # the axe (Matt, 2026-12-11) lies with its head at the right
+# The owner's office (Matt, 2026-12-11: "an office in the headquarters", "make sure it looks nice"):
+# furniture seen as the buildings are, but in the office's own materials.
+FURNITURE = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
+ "camera slightly above eye level, the whole object in frame with margin, centered, on a plain flat light-gray studio "
+ "background, no floor, no rug, no wall, no people, no lettering or readable text, no cast shadow. "
+ "Art style: furniture of the owner's office in a tropical island dinosaur park's headquarters, a 1990s expedition outpost, "
+ "well kept, clean and in good repair: dark stained teak, deep green leather, brass fittings, cream and bone tones; "
+ "stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, soft even overcast lighting.")
+FURNISHINGS = {'owner_desk', 'owner_chair', 'trophy_cabinet', 'office_computer', 'chesterfield_sofa',
+ 'office_bookcase', 'fossil_skull', 'floor_globe', 'banker_lamp', 'reception_desk', 'filing_cabinet', 'visitor_chair',
+ 'potted_palm', 'framed_painting', 'island_map', 'coffee_table'}
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
@@ -111,7 +122,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))
