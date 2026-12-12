@@ -114,7 +114,9 @@ func _ready() -> void:
 ## flag standing at the goal (for "stray", where the stray would be).
 ## "start_cell" and "goal_cell" ([x, z] cells, set on the island) take the place of the
 ## landing and of the goal it would find.
-func setup(mission_id: String, start_cell: Vector2i, edit := false) -> void:
+## `placed`: the island brought its own animals (placed by hand), so it is
+## not stocked.
+func setup(mission_id: String, start_cell: Vector2i, edit := false, placed := false) -> void:
 	id = mission_id
 	def = DevEdits.def_of("mission", id)
 	if edit:
@@ -123,7 +125,7 @@ func setup(mission_id: String, start_cell: Vector2i, edit := false) -> void:
 	best_time = best(id)
 	_rng.seed = hash(mission_id)
 	if String(def["kind"]) == "stray" and not edit:
-		_setup_stray()
+		_setup_stray(placed)
 		return
 	goal = _cell_of(def.get("goal_cell"), ParkMap.NO_CELL)
 	if goal == ParkMap.NO_CELL:
@@ -133,7 +135,7 @@ func setup(mission_id: String, start_cell: Vector2i, edit := false) -> void:
 			"stray":
 				goal = find_stray_spot(spawn, float(def["stray_from"]), float(def["stray_to"]))
 	place_flag(goal)
-	if edit:
+	if edit or placed:
 		return
 	if def.get("stock", false) and Game.wildlife != null:
 		Game.wildlife.stock_island(Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS, [spawn, goal])
@@ -163,11 +165,11 @@ func place_flag(cell: Vector2i) -> void:
 
 ## "stray": the island stocked, then the stray set down by fresh water
 ## between stray_from and stray_to meters from the start, fed and alone.
-func _setup_stray() -> void:
+func _setup_stray(placed := false) -> void:
 	var at := _cell_of(def.get("goal_cell"), ParkMap.NO_CELL)
 	if at == ParkMap.NO_CELL:
 		at = find_stray_spot(spawn, float(def["stray_from"]), float(def["stray_to"]))
-	if def.get("stock", false) and Game.wildlife != null:
+	if def.get("stock", false) and Game.wildlife != null and not placed:
 		Game.wildlife.stock_island(Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS, [spawn, at])
 	stray = Game.wildlife.release(String(def["stray"]), at, 0) if Game.wildlife != null else BuildTool.spawn_dino(String(def["stray"]), at)
 	stray.rename(String(def["name"]))
@@ -360,7 +362,7 @@ func _enter() -> void:
 	rig.target = Game.map.cell_center(spawn)
 	var to := (stray.position if stray != null else goal_pos) - rig.target
 	rig.yaw = atan2(to.x, to.z) + PI
-	rig._set_mode("first" if Settings.walk_view == "first" else "third")
+	rig._set_mode("first")   # a mission starts in his own view (Matt, 2026-12-12); V still switches
 	pl.heading = atan2(to.x, to.z)
 	var hud: Hud = get_parent().get("hud") as Hud
 	if hud != null:
@@ -394,6 +396,7 @@ func _enter_editing() -> void:
 	var hud: Hud = get_parent().get("hud") as Hud
 	if hud != null:
 		hud.show_minimap(true)
+	Game.set_speed(0.0)   # animals stay where they are put until he lets time run
 	Game.post("Editing %s. The bar at the top saves the island and sets the start and the goal." % def["title"], "good")
 
 

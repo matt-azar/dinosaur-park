@@ -124,6 +124,22 @@ func _edit_mission() -> void:
 	Game.map.add_tree(spot + Vector2i(3, 0))
 	_s["spot"] = [spot.x, spot.y]
 	_s["h"] = Game.terrain.height_at(Game.map.cell_center(spot).x, Game.map.cell_center(spot).z)
+	# Animals placed by hand: two let out, one taken away again, a goat.
+	_check(Game.speed == 0.0, "paused while editing, so animals stay put")
+	var a := Game.map.nearest_walkable(Vector2i(n / 2 + 30, 40), 12)
+	var b := Game.map.nearest_walkable(Vector2i(n / 2 - 30, 60), 12)
+	var keep := Game.wildlife.release("triceratops", a, 0)
+	var gone := Game.wildlife.release("allosaurus", b, 1)
+	Game.select(gone)
+	var devbar: DevBar = null
+	for c in get_parent().get_children():
+		if c is DevBar:
+			devbar = c
+	if devbar != null:
+		devbar._remove_selected()
+	_check(Game.alive_dinosaurs() == 1, "a selected animal is removed")
+	Game.livestock.release_grown("goat", b)
+	_s["placed"] = [keep.species, keep.cell().x, keep.cell().y]
 	_check(DevEdits.save_island("mission", "summit") == "", "the island is saved")
 	_check(DevEdits.has_island("mission", "summit") and String(DevEdits.read("mission", "summit").get("island", "")) != "", "the edit names its island")
 	_next("mission", "summit", "play")
@@ -137,10 +153,14 @@ func _play_mission() -> void:
 		_check([ms.spawn.x, ms.spawn.y] == _s["start"], "it starts at the start set: %s" % str(ms.spawn))
 		_check([ms.goal.x, ms.goal.y] == _s["goal"], "the flag stands at the goal set: %s" % str(ms.goal))
 		_check(String(ms.def["title"]) == "Summit Test", "with the edited title")
+		_check(Game.player.rig.mode == "first", "a mission starts in first person (%s)" % Game.player.rig.mode)
 	var spot := Vector2i(int(_s["spot"][0]), int(_s["spot"][1]))
 	var h := Game.terrain.height_at(Game.map.cell_center(spot).x, Game.map.cell_center(spot).z)
 	_check(absf(h - float(_s["h"])) < 0.05, "on the edited ground (%.2f m, saved %.2f m)" % [h, float(_s["h"])])
-	_check(not Game.dinosaurs.is_empty(), "the island is stocked when played")
+	var placed: Array = _s["placed"]
+	var d: Dinosaur = Game.dinosaurs[0] if Game.dinosaurs.size() == 1 else null
+	_check(d != null and d.species == placed[0] and d.cell() == Vector2i(int(placed[1]), int(placed[2])), "the placed dinosaur alone is there, where it was put (%d dinosaurs)" % Game.dinosaurs.size())
+	_check(Game.livestock.animals.size() == 1, "and the placed goat (%d)" % Game.livestock.animals.size())
 	DevEdits.revert("mission", "summit")
 	_check(not DevEdits.edited("mission", "summit"), "reverted")
 	_next("exercise", "turnaround", "edit")

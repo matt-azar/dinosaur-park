@@ -6,10 +6,17 @@ extends CanvasLayer
 ## an exercise's are the park's, all unlocked, money to spare). A mission's
 ## start and goal are put where the view is centered (or where he stands on
 ## foot). "Save island" writes the park into the developer folder.
+## A mission's animals (Matt, 2026-12-12: "decide where the dinosaurs will be
+## at the start"): released with the Herbivores and Carnivores tabs, or the
+## usual stocking with "Stock the island", then moved about by removing and
+## releasing again; the game is paused while editing, so they stay put. Saved
+## with the island, they take the place of the stocking when it is played.
 
 var _kind := ""
 var _id := ""
 var _note: Label
+var _count: Label
+var _count_t := 0.0
 
 
 func _ready() -> void:
@@ -47,11 +54,62 @@ func _ready() -> void:
 			DevEdits.start(_kind, _id, "play", get_tree()), "Save, then play it as a player would")
 	_button(row, "Developer tools", func() -> void:
 		Title.open(get_tree(), "dev"), "Back to the main menu's Developer tools (unsaved changes are lost)")
+	if _kind == "mission":
+		var row2 := HBoxContainer.new()
+		row2.add_theme_constant_override("separation", 6)
+		col.add_child(row2)
+		_count = Label.new()
+		row2.add_child(_count)
+		_button(row2, "Stock the island", _stock, "Let out the usual herds and packs (as when the mission is played without placed animals)")
+		_button(row2, "Remove selected", _remove_selected, "Take away the dinosaur, goat or pig you have selected (left-click it first)")
+		_button(row2, "Clear animals", _clear, "Take away every animal on the island")
 	_note = Label.new()
 	_note.text = "Folder: %s" % DevEdits.folder()
 	_note.modulate = Color(0.8, 0.82, 0.8)
 	_note.add_theme_font_size_override("font_size", 12)
 	col.add_child(_note)
+
+
+func _process(delta: float) -> void:
+	_count_t -= delta
+	if _count == null or _count_t > 0.0:
+		return
+	_count_t = 0.5
+	var stock := Game.livestock.animals.size() if Game.livestock != null else 0
+	_count.text = "Animals: %d dinosaurs, %d goats and pigs  " % [Game.alive_dinosaurs(), stock]
+	_count.tooltip_text = "Saved with the island, these are the animals at the start. With none saved, the island is stocked as usual."
+
+
+func _stock() -> void:
+	if Game.wildlife == null:
+		return
+	var avoid: Array = []
+	if Game.mission != null and is_instance_valid(Game.mission):
+		avoid = [Game.mission.spawn, Game.mission.goal]
+	var n := Game.wildlife.stock_island(Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS, avoid)
+	_say("%d animals let out. Save the island to keep them." % n)
+
+
+func _remove_selected() -> void:
+	var s: Object = Game.live(Game.selected)
+	if s is Dinosaur:
+		(s as Dinosaur).remove()
+	elif s is Stock:
+		Game.select(null)
+		(s as Stock).remove()
+	else:
+		_say("Select a dinosaur, goat or pig first (left-click it).")
+		return
+	_say("Removed. Save the island to keep the change.")
+
+
+func _clear() -> void:
+	for d in Game.dinosaurs.duplicate():
+		d.remove()
+	if Game.livestock != null:
+		for a in Game.livestock.animals.duplicate():
+			a.remove()
+	_say("Every animal taken away. Saved like this, the island is stocked as usual when played.")
 
 
 func _button(parent: Node, text: String, cb: Callable, tip: String) -> void:

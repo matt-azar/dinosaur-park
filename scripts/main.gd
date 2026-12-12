@@ -3768,11 +3768,40 @@ func _take_mission() -> void:
 	Game.pending_seed = -1
 
 
+## The dinosaurs, goats and pigs of an island saved from the developer tools,
+## where they stood. Their herds are formed afresh. Returns how many.
+func _restore_animals(save: Dictionary) -> int:
+	if save.is_empty():
+		return 0
+	map.ensure_regions()
+	var n := 0
+	var top := 0
+	for d: Dictionary in save.get("dinosaurs", []):
+		if bool(d.get("dead", false)):
+			continue
+		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
+		var dino := BuildTool.spawn_dino(String(d["species"]), map.world_to_cell(pos), float(d.get("genome", 1.0)), float(d.get("growth", 1.0)), int(d["number"]))
+		dino.position = Vector3(pos.x, terrain.height_at(pos.x, pos.z), pos.z)
+		dino.load_dict(d)
+		dino.band = 0
+		top = maxi(top, int(d["number"]))
+		n += 1
+	Game._dino_counter = maxi(Game._dino_counter, top)
+	var stock: Dictionary = save.get("livestock", {})
+	if not (stock.get("animals", []) as Array).is_empty():
+		Game.livestock.from_dict({"animals": stock["animals"], "counter": stock.get("counter", 0), "bands": stock.get("bands", {})})
+		n += Game.livestock.animals.size()
+	return n
+
+
 func _build_mission() -> void:
 	var ms := Missions.new()
 	add_child(ms)
 	Game.mission = ms
-	ms.setup(_mission_id, LANDING, _dev_mode == "edit")
+	# Animals placed by hand on the island in the developer tools take the
+	# place of the usual stocking (Matt, 2026-12-12).
+	var placed := _restore_animals(_island) > 0
+	ms.setup(_mission_id, LANDING, _dev_mode == "edit", placed)
 	if ms.stray != null:
 		print("MISSION %s start %s stray %s at %s, %.0f m away" % [_mission_id, str(ms.spawn), ms.stray.display_name, str(ms.stray.cell()), Vector2(ms.spawn).distance_to(Vector2(ms.stray.cell())) * Game.CELL])
 		return
