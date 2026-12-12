@@ -58,7 +58,9 @@ const TAIL := 0.15
 const LIMB := 0.25             # legs and arms
 const REF_MASS := 100.0        # kg up to which a chest shot kills
 const TOUGH := 0.4             # how much a heavier animal takes, as weight ratio to this power
-const HIP_SPREAD := 0.035      # radians a shot from the hip goes off by, at most
+const HIP_SPREAD := 0.05       # radians a shot from the hip goes off by, at most (Matt, 2026-12-12: much worse than aimed; it was 0.035)
+const MOVE_SPREAD := 2.5       # times as wide on the move
+const SHOT_BLOOM := 0.6        # a shot widens the next from the hip by this share, settling while the bolt is worked
 const SCOPE_SPREAD := 0.0006   # radians through the scope
 const POWERS := [4.0, 6.0, 8.0, 10.0, 12.0]
 const HEARD := 140.0           # meters at which herbivores and livestock hear a shot
@@ -401,6 +403,18 @@ func _ground_along(from: Vector3, dir: Vector3) -> float:
 	return 400.0
 
 
+## How far a shot would go off now, radians at most: tight at the eye, wide
+## from the hip (wider still on the move and just after a shot). The Hud's
+## hip crosshair is drawn this wide.
+func spread_now() -> float:
+	var spread := SCOPE_SPREAD if scoped() else IRON_SPREAD if at_eye() else lerpf(HIP_SPREAD, IRON_SPREAD, aim_k)
+	if player != null and player.moving:
+		spread *= MOVE_SPREAD
+	if not at_eye():
+		spread *= 1.0 + SHOT_BLOOM * clampf(_bolt / BOLT_TIME, 0.0, 1.0)
+	return spread
+
+
 ## The left mouse button. True if a shot went off.
 func fire() -> bool:
 	if player == null or not player.armed() or not ready_to_fire():
@@ -413,11 +427,7 @@ func fire() -> bool:
 	var ray := aim_ray()
 	var from: Vector3 = ray[0]
 	var dir: Vector3 = ray[1]
-	var spread := 0.0 if test_steady else SCOPE_SPREAD if scoped() else IRON_SPREAD if at_eye() else HIP_SPREAD * (1.0 - aim_k * 0.8)
-	if player.moving:
-		spread *= 2.5
-	if test_steady:
-		spread = 0.0
+	var spread := 0.0 if test_steady else spread_now()
 	var side := dir.cross(Vector3.UP)
 	if side.length() < 0.01:
 		side = Vector3.RIGHT

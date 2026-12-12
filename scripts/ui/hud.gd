@@ -50,6 +50,7 @@ var _walk_needs: Label
 var _hurt: ColorRect        # walk mode: a red flash when a dinosaur bites the owner
 var _crosshair: Label
 var _reticle: Control        # the gun's sight, in place of the cross while it is live
+var _hip_gap := 0.0          # pixels: the rifle's loose crosshair from the hip, 0 for the gun's reticle
 var _survival: SurvivalHud    # on foot in a reserve: vitals, hotbar, compass (see SurvivalHud)
 var status_box: Control       # the status bar top left (money, clock, guests): SurvivalHud keeps its compass clear of it
 var _scope: Control          # the rifle's scope: dark round a circle of view, with its cross hairs
@@ -547,9 +548,29 @@ func _draw_scope() -> void:
 				_scope.draw_circle(Vector2(c.x, y), fine * 1.6, ink)
 
 
-## The gun's sight: a ring, four ticks and a dot, dark under red.
+## The gun's sight: a ring, four ticks and a dot, dark under red. With the
+## rifle from the hip (Matt, 2026-12-12) it is a loose one instead: four ticks
+## round a gap as wide as the shot may go off (`Rifle.spread_now`) and a small dot.
 func _draw_reticle() -> void:
 	var s: float = Settings.ui_scale
+	if _hip_gap > 0.0:
+		# Matt's reference (2026-12-12): thin black ticks top, bottom, left and
+		# right round a gap, and a small square dot, a faint light edge under
+		# them so they read on dark ground.
+		var tick := 9.0 * s
+		var w := maxf(1.0, roundf(2.0 * s))
+		for layer in 2:
+			var col := Color(1, 1, 1, 0.28) if layer == 0 else Color(0.02, 0.02, 0.02, 0.95)
+			var pad := 1.0 if layer == 0 else 0.0
+			for k in 4:
+				var d := Vector2.RIGHT.rotated(k * PI * 0.5)
+				var n := Vector2(-d.y, d.x)
+				var a := d * (_hip_gap - pad) - n * (w * 0.5 + pad)
+				var b := d * (_hip_gap + tick + pad) + n * (w * 0.5 + pad)
+				_reticle.draw_rect(Rect2(a.min(b), (b - a).abs()), col)
+			var dot := w + pad * 2.0
+			_reticle.draw_rect(Rect2(Vector2(-dot * 0.5, -dot * 0.5), Vector2(dot, dot)), col)
+		return
 	for layer in 2:
 		var col := Color(0, 0, 0, 0.55) if layer == 0 else Color(1.0, 0.32, 0.22, 0.95)
 		var w := (4.0 if layer == 0 else 2.0) * s
@@ -579,6 +600,15 @@ func _update_walk() -> void:
 	_reticle.visible = _crosshair.visible and armed
 	if armed:
 		_crosshair.visible = false
+	# From the hip: the loose crosshair, as wide on the screen as the shot may go off.
+	var hip := _reticle.visible and pl.busy != "fly" and pl.rifle != null and pl.held == "rifle"
+	var want := 0.0
+	if hip:
+		var half := deg_to_rad(rig.camera.fov) * 0.5
+		want = maxf(6.0 * Settings.ui_scale, tan(pl.rifle.spread_now()) / tan(half) * _reticle.get_viewport_rect().size.y * 0.5)
+	_hip_gap = (want if _hip_gap <= 0.0 or want <= 0.0 else lerpf(_hip_gap, want, minf(1.0, get_process_delta_time() * 12.0)))
+	if _reticle.visible:
+		_reticle.queue_redraw()
 	# The rifle: the scope over the view, and what the last shot did.
 	var scoped := pl.rifle != null and pl.rifle.scoped() and pl.armed()
 	if _scope.visible != scoped:
