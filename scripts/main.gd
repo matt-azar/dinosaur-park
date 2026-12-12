@@ -2864,6 +2864,8 @@ func _process(delta: float) -> void:
 		_exercise_test()
 	if _args.has("missiontest") and _frame == 1:
 		add_child(MissionTest.new())
+	if _args.has("missionbot") and _frame == 1:
+		add_child(MissionBot.new())
 	if _args.has("balloontest"):
 		_balloon_test()
 	if _args.has("balloons") and _frame == 3:
