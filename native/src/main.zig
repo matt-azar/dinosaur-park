@@ -5,7 +5,7 @@ const gd = @import("gdext.zig");
 
 /// Bumped when a class or method is added, so the game can tell an old build
 /// in bin/ from a current one (Native.VERSION in scripts/util/native.gd).
-pub const VERSION: i64 = 2;
+pub const VERSION: i64 = 3;
 
 const Info = struct {
     unused: u8 = 0, // never zero-sized: the binding allocates @sizeOf(Class)

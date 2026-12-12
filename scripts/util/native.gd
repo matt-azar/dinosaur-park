@@ -11,7 +11,7 @@ class_name Native
 
 ## The library version these scripts expect (main.zig VERSION). An older
 ## library in bin/ is not used: rebuild it with native/build.sh.
-const VERSION := 2
+const VERSION := 3
 
 static var _checked := false
 static var _on := false

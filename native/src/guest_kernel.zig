@@ -135,6 +135,16 @@ pub const GuestKernel = struct {
         return g.present(r, &self.gait, &self.ground, dt, px, py, pz, yaw, rot_x, place_x, place_z, firm != 0, push_to_x, push_to_z);
     }
 
+    /// GuestDraw.follow for guest `id`, now at (x, z) facing `yaw`: the new
+    /// place is left in SX, SY, SZ and SYAW. Answers g.MOVING | g.GROUND.
+    pub fn follow(self: *GuestKernel, id: i64, dt: f64, x: f64, z: f64, yaw: f64, lead_x: f64, lead_z: f64, slot_x: f64, slot_z: f64, face: f64, top: f64, lead_yaw: f64) i64 {
+        const r = self.row(id) orelse return 0;
+        r[g.SX] = x;
+        r[g.SZ] = z;
+        r[g.SYAW] = yaw;
+        return g.follow(r, &self.ground, dt, lead_x, lead_z, slot_x, slot_z, face, top, lead_yaw);
+    }
+
     /// Guests in view that are not drawn yet: the script hands their
     /// simulated place over (`set3(id, SX, position)`, `SYAW`, `ROTX`) before `render`.
     pub fn undrawn(self: *GuestKernel) gd.PackedInt32Array {
@@ -223,6 +233,7 @@ pub const GuestKernel = struct {
         gd.registerMethod(GuestKernel, n, "set3", set3);
         gd.registerMethod(GuestKernel, n, "set_flag", setFlag);
         gd.registerMethod(GuestKernel, n, "present", present);
+        gd.registerMethod(GuestKernel, n, "follow", follow);
         gd.registerMethod(GuestKernel, n, "undrawn", undrawn);
         gd.registerMethod(GuestKernel, n, "render", render);
         gd.registerMethod(GuestKernel, n, "buffer", buffer);

@@ -55,6 +55,7 @@ pub const GROUND = 2; // on a bridge cell: the script sets draw_pos.y from groun
 pub const NEW = 4; // drawn here for the first time (or after a jump)
 pub const WALKED = 8; // striding out: the standing pose is to be chosen again
 
+pub const MOVING = 16; // (`follow`) walking to keep up, not standing in place
 pub const LAG = 7.0; // Visitor.LAG
 const TAU = 6.283185307179586;
 const PI = 3.141592653589793;
@@ -183,6 +184,47 @@ pub fn present(st: []f64, gait: *const Gait, ground: *const Ground, dt: f64, px:
     }
     st[PHASE] += dist * gait.cadence(@max(st[STRIDE], 0.12), st[SCALE]);
     st[WPHASE] = st[PHASE];
+    return code;
+}
+
+/// What `Visitor._follow` does on the ground for one who walks with a party:
+/// their place beside the leader (`slot`, in the leader's frame, turned by the
+/// way the leader is drawn facing, `face`), walked to faster the further
+/// behind. `st[SX..SZ]` and `st[SYAW]` are where the follower is and faces,
+/// in and out. Answers MOVING and, on a bridge cell, GROUND.
+pub fn follow(st: []f64, ground: *const Ground, dt: f64, lead_x: f64, lead_z: f64, slot_x: f64, slot_z: f64, face: f64, top: f64, lead_yaw: f64) i64 {
+    const c = @cos(face);
+    const s = @sin(face);
+    const tx = lead_x + slot_x * c + slot_z * s;
+    const tz = lead_z - slot_x * s + slot_z * c;
+    const dx = tx - st[SX];
+    const dz = tz - st[SZ];
+    const dist = @sqrt(dx * dx + dz * dz);
+    var code: i64 = 0;
+    if (dist > 10.0) {
+        // Just off a bus or out of a building: rejoin at once.
+        st[SX] = tx;
+        st[SZ] = tz;
+    } else if (dist > 0.06) {
+        // The further behind, the faster: they settle into the leader's pace a
+        // short step back instead of stopping and starting.
+        const speed = @min(top, dist * 3.2);
+        const step = @min(dist, speed * dt);
+        st[SX] += dx / dist * step;
+        st[SZ] += dz / dist * step;
+        if (dist > 0.2) st[SYAW] = std.math.atan2(dx, dz);
+        if (speed > 0.2) code |= MOVING;
+    }
+    if (code & MOVING == 0) st[SYAW] = lerpAngle(st[SYAW], lead_yaw, @min(1.0, dt * 4.0));
+    const cell = ground.field.cell;
+    const n = ground.field.n;
+    const cx: i64 = @intFromFloat(@floor(st[SX] / cell));
+    const cz: i64 = @intFromFloat(@floor(st[SZ] / cell));
+    if (cx >= 0 and cz >= 0 and cx < n and cz < n and ground.bridge.len == @as(usize, @intCast(n * n)) and ground.bridge[@intCast(cz * n + cx)] != 0) {
+        code |= GROUND;
+    } else {
+        st[SY] = ground.field.heightAt(st[SX], st[SZ]);
+    }
     return code;
 }
 

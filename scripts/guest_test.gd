@@ -54,6 +54,7 @@ func _process(_delta: float) -> void:
 			for f in GuestDraw.ROW:
 				k.set(id, f, st[i * GuestDraw.ROW + f])
 	_steps(st, k)
+	_follows(k)
 	_views(st, k)
 	print("GUESTTEST %s" % ("PASS" if failures.is_empty() else "FAIL: " + ", ".join(failures)))
 	get_tree().quit(0 if failures.is_empty() else 1)
@@ -176,6 +177,80 @@ func _steps(st: PackedFloat64Array, k: Variant) -> void:
 		map.bridge[patch[i]] = old_bridge[patch[i]]
 		map.deck[patch[i]] = old_deck[patch[i]]
 	map.bridge_rev += 1
+
+
+## A follower's step: the script against the sums `Visitor._follow` did before
+## (vectors, 32-bit), and the kernel against the script.
+func _follows(k: Variant) -> void:
+	var map: ParkMap = Game.map
+	var t: Terrain = Game.terrain
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
+	var span := t.n * t.cell
+	var st := PackedFloat64Array()
+	st.resize(GuestDraw.ROW)
+	var worst_old := 0.0
+	var worst := 0.0
+	var codes_differ := 0
+	var moving := 0
+	var jumps := 0
+	var gd_usec := 0
+	var k_usec := 0
+	var tries := 40000
+	for i in tries:
+		var lead := Vector3(rng.randf_range(10.0, span - 10.0), 0.0, rng.randf_range(10.0, span - 10.0))
+		var gap := [0.03, 0.15, 1.0, 4.0, 14.0][i % 5] as float
+		var at := lead + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized() * gap * rng.randf_range(0.5, 1.5)
+		var yaw := rng.randf_range(-PI, PI)
+		var lead_yaw := rng.randf_range(-PI, PI)
+		var face := rng.randf_range(-PI, PI)
+		var slot: Vector3 = Party.SLOTS[i % Party.SLOTS.size()] if i % 6 != 0 else Party.BESIDE
+		var top := rng.randf_range(1.0, 3.8) * 1.45
+		var dt := [1.0 / 60.0, 1.0 / 15.0, 0.004, 0.27][i % 4] as float
+		# As `_follow` was before 2026-12-12.
+		var pos := at
+		var rot := yaw
+		var was_moving := false
+		var tgt := lead + slot.rotated(Vector3.UP, face)
+		var to := Vector3(tgt.x - pos.x, 0, tgt.z - pos.z)
+		var dist := to.length()
+		if dist > 10.0:
+			pos = tgt
+			jumps += 1
+		elif dist > 0.06:
+			var speed := minf(top, dist * 3.2)
+			pos += to / dist * minf(dist, speed * dt)
+			if dist > 0.2:
+				rot = atan2(to.x, to.z)
+			was_moving = speed > 0.2
+		if not was_moving:
+			rot = lerp_angle(rot, lead_yaw, minf(1.0, dt * 4.0))
+		pos.y = map.ground_y(pos.x, pos.z)
+		if was_moving:
+			moving += 1
+		var t0 := Time.get_ticks_usec()
+		var want := GuestDraw.follow_gd(st, 0, dt, at.x, at.z, yaw, lead.x, lead.z, slot.x, slot.z, face, top, lead_yaw, map)
+		gd_usec += Time.get_ticks_usec() - t0
+		# Near the 0.06 m, 0.2 m and 10 m edges 32 and 64 bits may fall either side.
+		if absf(dist - 0.06) > 1e-4 and absf(dist - 0.2) > 1e-4 and absf(dist - 10.0) > 1e-3 and absf(minf(top, dist * 3.2) - 0.2) > 1e-4:
+			worst_old = maxf(worst_old, maxf(maxf(absf(st[GuestDraw.SX] - pos.x), absf(st[GuestDraw.SZ] - pos.z)), maxf(absf(st[GuestDraw.SY] - pos.y), absf(angle_difference(st[GuestDraw.SYAW], rot)))))
+			if (want & GuestDraw.MOVING != 0) != was_moving:
+				worst_old = 1.0
+		if k == null:
+			continue
+		t0 = Time.get_ticks_usec()
+		var got := GuestDraw.follow_native(k, 0, dt, at.x, at.z, yaw, lead.x, lead.z, slot.x, slot.z, face, top, lead_yaw, map)
+		k_usec += Time.get_ticks_usec() - t0
+		if got != want:
+			codes_differ += 1
+		for f in [GuestDraw.SX, GuestDraw.SY, GuestDraw.SZ, GuestDraw.SYAW]:
+			var b: float = k.get(0, f)
+			worst = maxf(worst, absf(st[f] - b) / maxf(1.0, absf(st[f])))
+	_check(moving > 10000 and jumps > 5000, "the made-up followers walk (%d), stand and rejoin at once (%d)" % [moving, jumps])
+	_check(worst_old < 2e-4, "follow_gd gives what a follower's step gave before (worst %s m)" % String.num_scientific(worst_old))
+	if k != null:
+		_check(codes_differ == 0 and worst < 1e-9, "the kernel's follow gives the script's (%d answers differ, worst %s)" % [codes_differ, String.num_scientific(worst)])
+		print("GUEST speed: follow in GDScript %.0f ns a guest, native %.0f ns" % [gd_usec * 1000.0 / tries, k_usec * 1000.0 / tries])
 
 
 ## The buffers for several views from both, and against the old renderer's sums.

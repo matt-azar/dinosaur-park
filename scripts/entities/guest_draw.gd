@@ -54,6 +54,7 @@ const STAND := 1    # standing or lying: `Visitor._stand` follows
 const GROUND := 2   # (the kernel only) on a bridge cell: draw_pos.y comes from ParkMap.ground_y
 const NEW := 4      # drawn here for the first time, or after a jump
 const WALKED := 8   # striding out: the standing pose is chosen again at the next stop
+const MOVING := 16  # (`follow`) walking to keep up, not standing in place
 
 ## Floats an instance in a guest MultiMesh buffer, and in the blobs'.
 const INSTANCE := 20
@@ -286,6 +287,64 @@ static func present_gd(st: PackedFloat64Array, o: int, dt: float, px: float, py:
 	var phase := st[o + PHASE] + dist * Gait.cadence(maxf(stride, 0.12), scale)
 	st[o + PHASE] = phase
 	st[o + WPHASE] = phase
+	return code
+
+
+## One who walks with a party, now at `at` facing `yaw`: on to their place
+## beside the leader (at `lead`, `slot` in the leader's frame turned by `face`,
+## the way the leader is drawn facing), faster the further behind, at most
+## `top` meters a second. Standing, they turn the way the leader faces
+## (`lead_yaw`). Simulation, not drawing: the new place is left in the row's
+## SX, SY, SZ and SYAW (`get3(id, SX)`), and MOVING is answered while walking.
+static func follow(id: int, dt: float, at: Vector3, yaw: float, lead: Vector3, slot: Vector3, face: float, top: float, lead_yaw: float) -> int:
+	if kernel == null:
+		return follow_gd(rows, id * ROW, dt, at.x, at.z, yaw, lead.x, lead.z, slot.x, slot.z, face, top, lead_yaw, Game.map)
+	if _ground_frame != Engine.get_process_frames():
+		_sync_ground()
+	return follow_native(kernel, id, dt, at.x, at.z, yaw, lead.x, lead.z, slot.x, slot.z, face, top, lead_yaw, Game.map)
+
+
+## `follow` by kernel `k`, and the script's `ground_y` on a bridge.
+static func follow_native(k: Variant, id: int, dt: float, x: float, z: float, yaw: float, lead_x: float, lead_z: float, slot_x: float, slot_z: float, face: float, top: float, lead_yaw: float, map: ParkMap) -> int:
+	var code: int = k.follow(id, dt, x, z, yaw, lead_x, lead_z, slot_x, slot_z, face, top, lead_yaw)
+	if code & GROUND != 0:
+		k.set(id, SY, map.ground_y(k.get(id, SX), k.get(id, SZ)))
+		code &= ~GROUND
+	return code
+
+
+## `follow` in GDScript, on the row at `o` of `st`.
+static func follow_gd(st: PackedFloat64Array, o: int, dt: float, x: float, z: float, yaw: float, lead_x: float, lead_z: float, slot_x: float, slot_z: float, face: float, top: float, lead_yaw: float, map: ParkMap) -> int:
+	# Their place beside the leader: the slot turned about the upright by `face`.
+	var c := cos(face)
+	var s := sin(face)
+	var tx := lead_x + slot_x * c + slot_z * s
+	var tz := lead_z - slot_x * s + slot_z * c
+	var dx := tx - x
+	var dz := tz - z
+	var dist := sqrt(dx * dx + dz * dz)
+	var code := 0
+	if dist > 10.0:
+		# Just off a bus or out of a building: rejoin at once.
+		x = tx
+		z = tz
+	elif dist > 0.06:
+		# The further behind, the faster: they settle into the leader's pace a
+		# short step back instead of stopping and starting.
+		var speed := minf(top, dist * 3.2)
+		var step := minf(dist, speed * dt)
+		x += dx / dist * step
+		z += dz / dist * step
+		if dist > 0.2:
+			yaw = atan2(dx, dz)
+		if speed > 0.2:
+			code |= MOVING
+	if code & MOVING == 0:
+		yaw = lerp_angle(yaw, lead_yaw, minf(1.0, dt * 4.0))
+	st[o + SX] = x
+	st[o + SY] = map.ground_y(x, z)
+	st[o + SZ] = z
+	st[o + SYAW] = yaw
 	return code
 
 

@@ -927,24 +927,12 @@ func _follow(dt: float) -> void:
 		return
 	# Their place beside the leader turns with the way the leader is drawn
 	# facing (which comes round gradually), not with the route's square corners.
-	var tgt := lead.position + party.slot(self).rotated(Vector3.UP, lead.walk_yaw if lead._drawn else lead.rotation.y)
-	var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
-	var dist := to.length()
-	if dist > 10.0:
-		# Just off a bus or out of a building: rejoin at once.
-		position = tgt
-	elif dist > 0.06:
-		# The further behind, the faster: they settle into the leader's pace a
-		# short step back instead of stopping and starting.
-		var top := RUN_SPEED if state == S.FLEE else maxf(_speed, lead._speed) * 1.45
-		var speed := minf(top, dist * 3.2)
-		position += to / dist * minf(dist, speed * dt)
-		if dist > 0.2:
-			rotation.y = atan2(to.x, to.z)
-		_follow_moving = speed > 0.2
-	if not _follow_moving:
-		rotation.y = lerp_angle(rotation.y, lead.rotation.y, minf(1.0, dt * 4.0))
-	position.y = Game.map.ground_y(position.x, position.z)
+	# The sums are GuestDraw's (native when the library is there).
+	var top := RUN_SPEED if state == S.FLEE else maxf(_speed, lead._speed) * 1.45
+	var code := GuestDraw.follow(_gid, dt, position, rotation.y, lead.position, party.slot(self), lead.walk_yaw if lead._drawn else lead.rotation.y, top, lead.rotation.y)
+	position = GuestDraw.get3(_gid, GuestDraw.SX)
+	rotation.y = GuestDraw.get_f(_gid, GuestDraw.SYAW)
+	_follow_moving = code & GuestDraw.MOVING != 0
 
 
 ## Takes over the party after `old` (the leader) has gone.
