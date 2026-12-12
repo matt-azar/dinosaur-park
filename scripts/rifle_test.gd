@@ -397,6 +397,22 @@ func _damage_rules() -> void:
 	var rex := BuildTool.spawn_dino("tyrannosaurus", _at(30))
 	_rifle._strike_dino(rex, Rifle.VITAL, rex.position)
 	_check(rex.dead, "a head shot kills a grown Tyrannosaurus")
+	_check(_rifle.mark_kill and _rifle.mark_head and _rifle.mark_t == Rifle.MARK_KILL_TIME, "a kill shows the red hit marker")
+	# The rifle moves while the bolt is worked and a reload goes on, and is still once it may fire.
+	var keep := [_rifle._bolt, _rifle._reload, _rifle.ammo]
+	_rifle.ammo = "round"
+	_rifle._reload = 0.0
+	_rifle._bolt = Rifle.BOLT_TIME - (Rifle.OPEN_AT + 0.1)
+	var mid := _rifle.work()
+	_rifle._bolt = 0.0
+	_check(mid != Transform3D.IDENTITY and _rifle.work() == Transform3D.IDENTITY, "working the bolt moves the rifle and it settles when ready")
+	_rifle._reload = Rifle.RELOAD_TIME * 0.5
+	_rifle._reload_n = 3
+	_check(_rifle.work().origin.y < -0.05, "reloading lowers the rifle")
+	_check(Rifle.R_CLOSE_AT + 0.14 <= Rifle.RELOAD_TIME and Rifle.ROUND_FIRST + Rifle.ROUND_GAP * (Rifle.MAG - 1) < Rifle.R_CLOSE_AT, "every round goes in before the bolt closes")
+	_rifle._bolt = keep[0]
+	_rifle._reload = keep[1]
+	_rifle.ammo = keep[2]
 	var brach := BuildTool.spawn_dino("brachiosaurus", _at(36))
 	_rifle._strike_dino(brach, Rifle.BODY, brach.position)
 	_check(not brach.dead and brach.health > 0.9, "a body shot only wounds a Brachiosaurus (%.2f)" % brach.health)

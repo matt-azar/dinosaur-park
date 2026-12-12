@@ -116,7 +116,7 @@ func _process(_delta: float) -> void:
 		return
 	var r := player.rifle
 	if r != null and r.visible and r.on_body > 0:
-		r.global_transform = rifle_in_hands() if r.on_body == 2 else rifle_slung()
+		r.global_transform = rifle_in_hands() * r.work() if r.on_body == 2 else rifle_slung()
 	var a := player.axe
 	if a != null and a.visible and a.on_body:
 		a.global_transform = axe_in_hand()

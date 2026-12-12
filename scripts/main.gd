@@ -76,7 +76,7 @@ extends Node3D
 ##   --titan[=X,Z[,H]]   bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z, with the share H of its health left
 ##   --reserve           a new park as a nature reserve (Wildlife); --stock[=look] releases the starting herds; --stock=vultures (with --speed=0) two dinosaur carcasses with their vultures
 ##   --reservetest       with --reserve --speed=4: the reserve's rules; prints RESERVETEST PASS
-##   --rifle[=scope|iron|ironthird|first|third|prone][,DIST]  with --reserve --stock: on foot with the rifle
+##   --rifle[=scope|iron|ironthird|first|third|prone|bolt|reload][,DIST]  with --reserve --stock: on foot with the rifle (bolt, reload: first person, the rifle held mid-way)
 ##                       DIST meters (default 45) from the first Edmontosaurus, facing it, for pictures
 ##   --camp[=third|first|pack|axe]  with --reserve: a camp (hut, fire, fences) with the axe in hand; add --night
 ##   --rifletest         with --reserve --speed=4: the owner's rifle, stance and survival; prints RIFLETEST PASS
@@ -4815,6 +4815,10 @@ func _rifle_look(arg: String) -> void:
 		if how == "iron" or how == "ironthird":
 			pl.rifle.test_scope = true
 		pl.rifle.rounds = 4
+		if how == "bolt":
+			pl.rifle.test_bolt = Rifle.BOLT_TIME - Rifle.OPEN_AT - 0.15
+		elif how == "reload":
+			pl.rifle.test_reload = Rifle.RELOAD_TIME * 0.5
 	print("RIFLE at cell %s, %s %.0f m off" % [str(best), prey.display_name, pl.position.distance_to(prey.position)])
 
 

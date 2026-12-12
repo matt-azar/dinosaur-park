@@ -302,15 +302,27 @@ func _clock() -> void:
 # --- Middle: hit marker, where a bite came from, breath -----------------------
 
 func _marker(pl: Player) -> void:
+	# Matt, 2026-12-12: "show a hitmarker ... Make it satisfying": four slanted
+	# ticks round the middle that punch out big and snap in, white for a hit,
+	# red and larger for a kill (a head shot kill a little larger still), then fade.
 	var r := pl.rifle
 	if r.mark_t <= 0.0:
 		return
+	var life := Rifle.MARK_KILL_TIME if r.mark_kill else Rifle.MARK_TIME
+	var age := life - r.mark_t
+	var pop := 1.0 + 0.55 * (1.0 - smoothstep(0.0, 0.07, age))
+	var a := minf(1.0, r.mark_t / 0.15)
+	var col := Color(1.0, 0.22, 0.16, a) if r.mark_kill else Color(1, 1, 1, a)
+	var inner := (8.0 if r.mark_kill else 6.0) * pop
+	var outer := (22.0 if r.mark_kill else 15.0) * pop * (1.12 if r.mark_head and r.mark_kill else 1.0)
+	var width := 3.0 if r.mark_kill else 2.2
 	var c := size * 0.5
-	var col := Color(1.0, 0.25, 0.2, minf(1.0, r.mark_t * 4.0)) if r.mark_kill else Color(1, 1, 1, minf(1.0, r.mark_t * 4.0))
 	for k in 4:
 		var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
-		draw_line(c + d * 7.0, c + d * 15.0, Color(0, 0, 0, col.a * 0.6), 4.0, true)
-		draw_line(c + d * 7.0, c + d * 15.0, col, 2.0, true)
+		draw_line(c + d * inner, c + d * outer, Color(0, 0, 0, a * 0.55), width + 2.5, true)
+	for k in 4:
+		var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
+		draw_line(c + d * inner, c + d * outer, col, width, true)
 
 
 func _hurt_from(pl: Player) -> void:

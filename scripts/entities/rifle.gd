@@ -121,6 +121,8 @@ var test_from := Vector3.INF
 var test_dir := Vector3.ZERO
 var test_steady := false   # no spread
 var test_scope := false    # pictures: the scope up without the mouse
+var test_bolt := 0.0       # pictures: the bolt held this far from done (seconds left)
+var test_reload := 0.0     # pictures: a reload held this far from done
 
 var player: Player
 var _model: MeshInstance3D
@@ -141,6 +143,26 @@ var _gasp := 0.0
 # A hit marker in the middle of the view (real seconds left; a kill shows red).
 var mark_t := 0.0
 var mark_kill := false
+var mark_head := false
+const MARK_TIME := 0.35
+const MARK_KILL_TIME := 0.7
+
+## Working the rifle (Matt, 2026-12-12: "time the movements and sounds
+## associated with reloading so that they act as an indication to the player
+## that he can shoot again"): after a shot the rifle cants over while the bolt
+## is lifted and drawn (`bolt_open` at OPEN_AT) and run home (`bolt_close` at
+## CLOSE_AT, its lock click 0.14 s in, as the rifle settles and it can fire).
+## A reload lowers and tips it, opens the bolt, presses each round in with a
+## click (`round_in`, ROUND_FIRST then every ROUND_GAP), closes the bolt at
+## the end and brings the rifle back up. `work()` is the movement, in the
+## rifle's own space. The figures are ours.
+const OPEN_AT := 0.3
+const CLOSE_AT := BOLT_TIME - 0.16
+const R_OPEN_AT := 0.25
+const ROUND_FIRST := 0.7
+const ROUND_GAP := 0.36
+const R_CLOSE_AT := RELOAD_TIME - 0.16
+var _reload_n := 0
 
 static var _mesh: Mesh = null
 static var _sighted: Mesh = null
@@ -257,7 +279,7 @@ func reload() -> bool:
 		_tell("No rounds left. Supply crates stand by the old station's buildings.")
 		return false
 	_reload = RELOAD_TIME
-	Audio.at("rifle_bolt", global_position, -2.0, 0.8)
+	_reload_n = mini(MAG - rounds, spare)
 	return true
 
 
@@ -283,13 +305,30 @@ func _process(delta: float) -> void:
 	holding = want_hold
 	_kick = move_toward(_kick, 0.0, delta * 0.12)
 	last_t = maxf(0.0, last_t - delta)
+	if test_bolt > 0.0:
+		_bolt = test_bolt + delta
+	if test_reload > 0.0:
+		_reload = test_reload + delta
+		_reload_n = 4
 	if _bolt > 0.0:
+		var was := _bolt
 		_bolt -= delta
-		_bolt_sound -= delta
-		if _bolt_sound <= 0.0 and _bolt_sound > -delta * 1.5:
-			Audio.at("rifle_bolt", global_position, -4.0)
+		if ammo == "dart":
+			_bolt_sound -= delta
+			if _bolt_sound <= 0.0 and _bolt_sound > -delta * 1.5:
+				Audio.at("rifle_bolt", global_position, -4.0)
+		else:
+			_cue(BOLT_TIME - was, BOLT_TIME - _bolt, OPEN_AT, "bolt_open")
+			_cue(BOLT_TIME - was, BOLT_TIME - _bolt, CLOSE_AT, "bolt_close")
 	if _reload > 0.0:
+		var was := _reload
 		_reload -= delta
+		var e0 := RELOAD_TIME - was
+		var e1 := RELOAD_TIME - _reload
+		_cue(e0, e1, R_OPEN_AT, "bolt_open")
+		for i in _reload_n:
+			_cue(e0, e1, ROUND_FIRST + ROUND_GAP * i, "round_in", 1.0 + 0.03 * i)
+		_cue(e0, e1, R_CLOSE_AT, "bolt_close")
 		if _reload <= 0.0:
 			var got := mini(MAG - rounds, spare)
 			rounds += got
@@ -312,6 +351,48 @@ func _process(delta: float) -> void:
 		_fly(dt)
 
 
+## Plays `sound` once when the time worked passes `at` this frame.
+func _cue(was: float, now: float, at: float, sound: String, pitch := 1.0) -> void:
+	if was < at and now >= at:
+		Audio.at(sound, global_position, 0.0, pitch * _rng.randf_range(0.97, 1.03))
+
+
+## The rifle's movement while the bolt is worked or it is reloaded, in its own
+## space (+Z the muzzle): it cants over, the bolt's tug and push, and in a
+## reload it comes down and tips up with a jolt for each round.
+func work() -> Transform3D:
+	var roll := 0.0
+	var pitch := 0.0
+	var at := Vector3.ZERO
+	if _reload > 0.0:
+		var e := RELOAD_TIME - _reload
+		var k := smoothstep(0.0, 0.3, e) * (1.0 - smoothstep(R_CLOSE_AT + 0.02, RELOAD_TIME, e))
+		roll = 0.55 * k
+		pitch = 0.22 * k
+		at = Vector3(0.0, -0.09 * k, -0.03 * k)
+		var jolts := [R_OPEN_AT] as Array[float]
+		for i in _reload_n:
+			jolts.append(ROUND_FIRST + ROUND_GAP * i)
+		for t: float in jolts:
+			if e > t:
+				at.y -= 0.009 * exp(-(e - t) / 0.05)
+		if e > R_CLOSE_AT:
+			at.z += 0.012 * exp(-(e - R_CLOSE_AT) / 0.06)
+	elif _bolt > 0.0 and ammo == "round":
+		var e := BOLT_TIME - _bolt
+		var k := smoothstep(0.2, OPEN_AT + 0.06, e) * (1.0 - smoothstep(CLOSE_AT + 0.06, BOLT_TIME, e))
+		roll = 0.3 * k
+		pitch = 0.05 * k
+		at = Vector3(0.0, -0.018 * k, 0.0)
+		if e > OPEN_AT:
+			at.z -= 0.022 * exp(-(e - OPEN_AT) / 0.07)   # the bolt drawn back
+		if e > CLOSE_AT:
+			at.z += 0.012 * exp(-(e - CLOSE_AT) / 0.05)  # and run home
+	if roll == 0.0 and at == Vector3.ZERO:
+		return Transform3D.IDENTITY
+	return Transform3D(Basis(Vector3(0, 0, 1), roll) * Basis(Vector3(1, 0, 0), -pitch), at)
+
+
 ## Where the rifle is drawn: in front of his own view, or in his hands.
 func _hold() -> void:
 	on_body = 0
@@ -326,7 +407,7 @@ func _hold() -> void:
 		var to := Vector3(0.0, -SIGHT_Y, EYE_BACK) if iron() else Vector3(0.0, -SCOPE_UP, 0.02)
 		var at := Vector3(lerpf(0.16, to.x, aim_k), lerpf(-0.2, to.y, aim_k), lerpf(0.05, to.z, aim_k))
 		var b := cam.global_basis * Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.04 * (1.0 - aim_k) - _kick * 4.0)
-		global_transform = Transform3D(b, cam.global_transform * at)
+		global_transform = Transform3D(b, cam.global_transform * at) * work()
 		return
 	# Third person (Matt, 2026-12-11): slung across his back, the butt at
 	# his right hip, the muzzle up past his left shoulder. Lying down, or
@@ -334,7 +415,7 @@ func _hold() -> void:
 	if player.body != null and player.body.visible:
 		# The animated owner: in his hands lying down or sighting in, slung otherwise.
 		if player.stance == Player.Stance.PRONE or aim_k > 0.02 or sighting or player.body.aim_k > 0.05:
-			global_transform = player.body.rifle_in_hands()
+			global_transform = player.body.rifle_in_hands() * work()
 			on_body = 2
 		else:
 			global_transform = player.body.rifle_slung()
@@ -343,10 +424,10 @@ func _hold() -> void:
 	var face := Basis(Vector3.UP, player.heading)
 	var base := player.global_position
 	if player.stance == Player.Stance.PRONE:
-		global_transform = Transform3D(face, base + face * Vector3(0.15, 0.18, 0.6))
+		global_transform = Transform3D(face, base + face * Vector3(0.15, 0.18, 0.6)) * work()
 	elif aim_k > 0.02 or sighting:
 		var hip := 0.45 if player.stance == Player.Stance.CROUCH else 0.92
-		global_transform = Transform3D(face * _port_arms(), base + face * Vector3(-0.18, hip, 0.2))
+		global_transform = Transform3D(face * _port_arms(), base + face * Vector3(-0.18, hip, 0.2)) * work()
 	else:
 		var low := -0.5 if player.stance == Player.Stance.CROUCH else 0.0
 		global_transform = Transform3D(face * _slung(), base + face * Vector3(-0.2, 0.78 + low, -0.2))
@@ -571,7 +652,8 @@ func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 		var was := stock.dead
 		stock.take_damage(1.0e6, player)
 		hits += 1
-		_tell(("Killed the %s." if stock.dead and not was else "Hit the %s.") % stock.kind)
+		if stock.dead and not was:
+			_tell("Killed the %s." % stock.kind)
 		_mark(stock.dead)
 		if stock.dead and not was:
 			kills += 1
@@ -579,7 +661,6 @@ func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 	elif big >= 0.0:
 		Game.titan.take_damage(DAMAGE, self)
 		hits += 1
-		_tell("Hit %s." % Titan.NAME)
 		_mark(false)
 	elif ground < 0.0:
 		return false
@@ -598,14 +679,14 @@ func _strike_dino(d: Dinosaur, mult: float, _at: Vector3) -> void:
 	var amount := d.max_health() * (d.health + 1.0) if mult >= VITAL or one_shot(d, mult) \
 			else share(d.weight_kg(), mult) * d.max_health()
 	d.shot(amount, "shot by you", player.position if player != null else Vector3.INF, mult >= LIMB and mult < BODY)
-	_mark(d.dead)
+	_mark(d.dead, mult >= VITAL)
 	if d.dead:
 		kills += 1
 		Survival.note_kill(player, d.species, player.position.distance_to(d.position) if player != null else 0.0)
 		_tell("Killed %s%s." % [d.display_name, " with a head shot" if mult >= VITAL else ""])
-	else:
-		var where := "in the head" if mult >= VITAL else ("in the chest" if mult >= CHEST else ("in the neck" if mult >= NECK else ("in the body" if mult >= BODY else ("in the leg" if mult >= LIMB else "in the tail"))))
-		_tell(("Hit %s %s." % [d.display_name, where]).replace(" .", "."))
+	# A hit that does not kill says nothing on the screen (Matt, 2026-12-12:
+	# "remove the text on the screen saying you hit the dinosaur"): the hit
+	# marker and its sound tell it.
 
 
 ## Matt, 2026-12-12: "make deinonychus and anything smaller than him to be a
@@ -628,9 +709,15 @@ func _tell(text: String) -> void:
 	last_t = 3.0
 
 
-func _mark(kill: bool) -> void:
-	mark_t = 0.35 if not kill else 0.6
+## The hit marker and its sound (Matt, 2026-12-12: "show a hitmarker and a
+## quick thudding/clunking sound (like in FPS games). Make it satisfying"):
+## heard at his ear however far the animal, a heavier one for a kill.
+func _mark(kill: bool, head := false) -> void:
+	mark_t = MARK_KILL_TIME if kill else MARK_TIME
 	mark_kill = kill
+	mark_head = head
+	if player != null:
+		Audio.at("hit_kill" if kill else "hit_flesh", player.eye(), 0.0, _rng.randf_range(0.96, 1.04))
 
 
 func in_flight() -> int:
