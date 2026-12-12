@@ -292,8 +292,9 @@ const BUILDINGS := {
 		"cost": 2200, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.85, 0.75, 0.5),
 		"desc": "A limestone slab with a fossil skeleton, under its own little roof. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
 	},
+	# Out of the build menu (Matt, 2026-12-12: so Amenities fits in two rows). Parks that have one keep it.
 	"egg_sculpture": {
-		"name": "Egg Sculpture", "kind": "decor", "scenery": "sculpture",
+		"name": "Egg Sculpture", "kind": "decor", "scenery": "sculpture", "hidden": true,
 		"cost": 900, "upkeep": 10, "size": Vector2i(1, 1), "color": Color(0.9, 0.87, 0.75),
 		"desc": "Three giant stone eggs in a nest. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
 	},
@@ -604,7 +605,7 @@ static func embryo_for(sp: String) -> String:
 ## projects that must be finished first. One project runs at a time.
 const TECH := {
 	"guest_services": {"name": "Guest Services", "cost": 4000, "days": 0.25,
-		"unlocks": ["souvenir_shop", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "shelter"],
+		"unlocks": ["souvenir_shop", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "gazebo", "dig_pit", "playground", "shelter"],
 		"desc": "Gift shops, gardens, sculptures, play areas and storm shelters for a more comfortable visit."},
 	"sanitation": {"name": "Sanitation", "cost": 3000, "days": 0.2,
 		"unlocks": ["cleaning_hut"],
