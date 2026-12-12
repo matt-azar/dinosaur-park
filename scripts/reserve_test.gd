@@ -18,6 +18,7 @@ var _mate: Dinosaur
 var _hunted := false
 var _fought := false
 var _before := 0
+var _seeded := -1   # the stage the global RNG was last seeded for
 
 
 func _check(ok: bool, what: String) -> void:
@@ -38,6 +39,12 @@ func _process(delta: float) -> void:
 	var w := Game.wildlife
 	var dt := Game.sim_dt(delta)
 	_t += dt
+	# Each stage starts from a seed of its own, so a change elsewhere that
+	# draws the global RNG more or less often (loading, staff, effects) does
+	# not change what happens here.
+	if _stage != _seeded:
+		_seeded = _stage
+		seed(4000 + _stage)
 	match _stage:
 		0:
 			_check(Game.reserve, "a reserve")
@@ -175,15 +182,22 @@ func _process(delta: float) -> void:
 			# A starving hunter by the herd.
 			_rex = w.release("tyrannosaurus", w._near_cell(_spot + Vector2i(10, 0), 2), 1)
 			_rex.hunger = 0.9
-			_before = w.count("edmontosaurus")
+			# One of the herd is hurt: the prey a hunter picks first, so the
+			# test does not hang on whether he finds an easier one elsewhere.
+			var lame: Dinosaur = null
+			for d in _herd:
+				if lame == null or d.position.distance_to(_rex.position) < lame.position.distance_to(_rex.position):
+					lame = d
+			lame.health = 0.3
+			_before = _rex.kills
 			_stage = 5
 			_t = 0.0
 		5:
 			if is_instance_valid(_rex) and _rex.state == Dinosaur.State.HUNT:
 				_hunted = true
-			if w.count("edmontosaurus") < _before or _t > 600.0:
+			if _rex.kills > _before or _t > 600.0:
 				_check(_hunted, "a hungry carnivore hunts")
-				_check(w.count("edmontosaurus") < _before, "and kills")
+				_check(_rex.kills > _before, "and kills")
 				_check(int(w.died_today.get("killed", 0)) >= 1, "the kill is counted")
 				# A mate for him, and a rival with none.
 				_rex.hunger = 0.1

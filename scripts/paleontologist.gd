@@ -4,8 +4,10 @@ extends Advisor
 ## day (she has the first genome ready), works from the first Fossil Lab once
 ## there is one, runs the paleontology studies (Game.PALEO: they need a lab)
 ## and advises on dinosaur
-## research only: which study to run next, where to send the dig teams, labs,
-## which species to hatch and hatchlings to release. Park development and the
+## research and the animals: which study to run next, where to send the dig
+## teams, labs, which species to hatch (and when another of one would draw
+## more guests), hatchlings to release, unhappy animals and exhibits barer
+## than their species wants (2026-12-11, `_welfare`). Park development and the
 ## rest of the park are the park manager's (Manager). Her advice is listed at
 ## the top of the Paleontology window and posted as messages with buttons, like
 ## Dave's (see Advisor).
@@ -62,6 +64,16 @@ func _do(a: Dictionary) -> bool:
 			return r.send(String(a["site"]))
 		"hatch":
 			return r.hatch(String(a["species"]))
+		"plant":
+			var planted := 0
+			for c: Vector2i in a["cells"]:
+				if Game.map.can_place_tree(c) and Game.spend(Game.COST_TREE, "Construction", true):
+					if Game.map.add_tree(c, false):
+						planted += 1
+			if planted > 0:
+				Game.map.trees_changed.emit()
+				Game.post("Landscapers planted %d tree%s in the %s." % [planted, "" if planted == 1 else "s", String(a["exhibit"])], "good", true)
+			return planted > 0
 	return false
 
 
@@ -76,6 +88,7 @@ func survey() -> Array[Dictionary]:
 	_digs(out)
 	_labs(out)
 	_hatch(out)
+	_welfare(out)
 	return out
 
 
@@ -319,6 +332,7 @@ func _hatch(out: Array[Dictionary]) -> void:
 			pick_s = s
 			pick = sp
 	if pick == "":
+		_another(out)
 		return
 	var info: Dictionary = Game.SPECIES[pick]
 	var new_sp: bool = not on_show.has(pick)
@@ -348,3 +362,116 @@ func _hatch(out: Array[Dictionary]) -> void:
 			"%s An egg costs %s and hatches in about %s. Have an enclosure ready for it.%s" % [why, _money_text(int(info["cost"])),
 				Advisor.hours(maxi(1, roundi(Game.INCUBATION / Game.DAY_LENGTH * 16.0))), fence],
 			{"do": "hatch", "species": pick, "label": "Hatch (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "dinos"))
+
+
+
+# --- The animals ---------------------------------------------------------------
+
+## Once every species has its company, another animal is still worth hatching
+## where its exhibit has room for it: the one that would draw the most guests
+## for what the egg costs (ParkSim.report: its adult wow, scaled by its
+## exhibit's mark and the park's variety, through the soft top end). Not when
+## it would bring fewer than MORE_LEAST guests at once.
+const MORE_LEAST := 2.0
+
+
+func _another(out: Array[Dictionary]) -> void:
+	var r := Game.research
+	if Game.count_buildings("hatchery") == 0 or not Advisor.park_open():
+		return
+	var map := Game.map
+	var rep := ParkSim.report()
+	var gates := maxi(1, int(rep["gates"]))
+	var plain := float(rep["plain"]) / gates
+	var best := ""
+	var best_s := 0.0
+	var best_gain := 0.0
+	var best_r := -1
+	for sp: String in Game.SPECIES:
+		if not r.can_breed(sp) or r.hatch_problem(sp) != "":
+			continue
+		var info: Dictionary = Game.SPECIES[sp]
+		if Game.money < int(info["cost"]) + RESERVE:
+			continue
+		# Where its kind lives now: the exhibit holding most of them.
+		var where := {}
+		for d in Game.dinosaurs:
+			if not d.dead and not d.loose and not d.carried and d.species == sp:
+				var er := d.exhibit_region()
+				where[er] = int(where.get(er, 0)) + 1
+		var home := -1
+		for er: int in where:
+			if home < 0 or int(where[er]) > int(where[home]):
+				home = er
+		if home < 0 or not map.is_exhibit(home):
+			continue
+		var kin := int(where[home]) + r.ready_count(sp)
+		for egg in r.eggs:
+			if egg["species"] == sp:
+				kin += 1
+		var social: Vector2i = info["social"]
+		if kin + 1 > social.y:
+			continue
+		var animals := map.region_dinosaurs(home)
+		var room := map.region_size(home)
+		if not animals.is_empty():
+			room += animals[0].swim_area(home)
+		var needed := 0
+		for d in animals:
+			needed += int(d.data["space"])
+		needed += int(info["space"]) * (1 + kin - int(where[home]))
+		if room < needed:
+			continue
+		var card := Exhibit.of(home)
+		var add := float(info["wow"]) * (1.0 if card == null else card.draw()) * float(rep["variety"]) * ParkSim.CAP_PER_WOW
+		var gain := (ParkSim.eased(plain + add) - ParkSim.eased(plain)) * gates
+		if gain < MORE_LEAST:
+			continue
+		var score := gain / (float(info["cost"]) / 1000.0)
+		if score > best_s:
+			best_s = score
+			best = sp
+			best_gain = gain
+			best_r = home
+	if best == "":
+		return
+	var info: Dictionary = Game.SPECIES[best]
+	_add(out, "more:" + best, "hatch", 1, 1.0 + best_s, "Hatch another %s" % info["name"],
+		"Another %s would draw about %d more guests at once when grown, and a crowd while it is newly hatched. The %s has room for it. An egg costs %s and hatches in about %s." % [
+			info["name"], roundi(best_gain), map.exhibit_name(best_r), _money_text(int(info["cost"])),
+			Advisor.hours(maxi(1, roundi(Game.INCUBATION / Game.DAY_LENGTH * 16.0)))],
+		{"do": "hatch", "species": best, "label": "Hatch (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "dinos"))
+
+
+## Unhappy animals, and exhibits barer than their species wants (with the
+## trees to plant at the back in one click, Exhibit.cover_cells). Paula's
+## since 2026-12-11: they were the manager's.
+func _welfare(out: Array[Dictionary]) -> void:
+	var map := Game.map
+	var done := {}
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or d.loose:
+			continue
+		var r := d.exhibit_region()
+		if not map.is_exhibit(r):
+			continue
+		var notes := d.comfort_notes()
+		var bare := notes.has("Wants more trees nearby")
+		var key := "%d:%s" % [r, d.species]
+		if bare and not done.has("cover:" + key):
+			done["cover:" + key] = true
+			var cells := Exhibit.cover_cells(r, d.species)
+			if not cells.is_empty():
+				var exhibit := map.exhibit_name(r)
+				var want := roundi(float(d.data["forest"]) * 100.0)
+				var cost := cells.size() * Game.COST_TREE
+				_add(out, "cover:%d" % d.number, "dino", 1, 3.5, "The %s want more trees" % String(d.data["name"]),
+					"%s are content when about %d%% of the ground round them is trees. Where they stand in the %s there is less. Plant %d tree%s at the back, away from the paths, so the cover does not hide them from the guests." % [
+						String(d.data["name"]), want, exhibit, cells.size(), "" if cells.size() == 1 else "s"],
+					{"do": "plant", "cells": cells, "exhibit": exhibit, "label": "Plant %d tree%s (%s)" % [cells.size(), "" if cells.size() == 1 else "s", _money_text(cost)]},
+					_show(cells[0], ["tree", ""]))
+		if d.comfort < 0.35 and not done.has("comfort:" + key):
+			done["comfort:" + key] = true
+			_add(out, "comfort:%d" % d.number, "dino", 1, 3.0, "%s is unhappy" % d.display_name,
+				"Comfort %d%%%s. Unhappy animals test the fences and thrill guests less." % [_pct(d.comfort), (": " + ", ".join(notes).to_lower()) if not notes.is_empty() else ""],
+				{}, _show(d.cell()))

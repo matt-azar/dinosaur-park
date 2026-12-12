@@ -52,6 +52,10 @@ const TYPES: Array[Dictionary] = [
 	# Security guards: the ranger's mesh in its own colors ("tex": light blue
 	# shirt, navy trousers and hat; tools/people/guard.py).
 	{"mesh": "ranger", "tex": "guard", "age": "Staff", "build": "m", "hair": "short", "hat": "ranger", "outfit": "trousers", "sleeves": "rolled", "extra": "", "uniform": UNI_RANGER},
+	# The owner in a nature reserve (Matt, 2026-12-11: wilderness survival
+	# clothes): the ranger's mesh with an olive field shirt and brown canvas
+	# trousers and bush hat (tools/people/survival.py). Nobody else wears it.
+	{"mesh": "ranger", "tex": "survival", "age": "Owner", "build": "m", "hair": "short", "hat": "ranger", "outfit": "trousers", "sleeves": "rolled", "extra": "", "uniform": UNI_NONE},
 ]
 ## Cleaners on foot (the uniform comes with the type: the look only gives skin and hair).
 const TYPE_POLO := 0
@@ -61,6 +65,7 @@ const TYPE_RANGER := 13
 const TYPE_MECHANIC := 14
 const TYPE_DRIVER := 15
 const TYPE_GUARD := 16
+const TYPE_SURVIVAL := 17
 
 ## How the arms are held while standing (person.gdshader `arm_pose`): the
 ## first three are kept up for as long as someone stands, the rest are

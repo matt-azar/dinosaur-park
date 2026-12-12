@@ -65,6 +65,17 @@ func setup(clinic: Building) -> void:
 
 # What the Security Post's cart (SecurityCart) does differently.
 
+## A new crew (a change of shift, see Shifts).
+func set_driver(p: NpcProfile) -> void:
+	profile = p
+	display_name = _title()
+	var plan := Seating.plan("medic")
+	var mb := MeshBuilder.new()
+	Person.bake(mb, Transform3D(Basis(), (plan["driver"] as Vector3) + (plan["sit"] as Vector3)), p.variant, p.look, true, plan["reach"])
+	_driver.mesh = mb.commit()
+	_crew.mesh = Seating.mesh("medic", {}, [], profile)
+
+
 func _new_profile() -> NpcProfile:
 	return NpcProfile.new(Person.TYPE_DRIVER if randf() < 0.5 else Person.TYPE_CLEANER)
 
@@ -132,7 +143,7 @@ func _process(delta: float) -> void:
 		if test_input != Vector2.INF:
 			throttle = test_input.x
 			turn = test_input.y
-		elif pilot.rig != null and pilot.rig.walking() and not get_viewport().gui_get_focus_owner() is LineEdit:
+		elif pilot.rig != null and pilot.rig.walking() and not pilot.keys_taken():
 			throttle = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
 			turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
 		drive.manual(throttle, turn, minf(delta, 0.1), top_speed())
@@ -208,7 +219,7 @@ func _work(dt: float) -> void:
 	if not is_instance_valid(case["guest"]) or (case["guest"] as Visitor).dead:
 		_finish()
 		return
-	var v: Visitor = case["guest"]
+	var v: Visitor = Game.live(case["guest"])
 	if cargo == null and (v.emergency == "" or bool(case.get("done", false))):
 		_finish()
 		return

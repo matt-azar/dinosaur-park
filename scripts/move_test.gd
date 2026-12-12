@@ -56,6 +56,8 @@ func _process(delta: float) -> void:
 	var dt := Game.sim_dt(delta)
 	if _frame == 5:
 		_lay_out()
+		# Guests walking about to watch (arrivals alone are few in the demo park).
+		main.seed_guests(40, _spot, 40)
 	if _frame < 10 or dt <= 0.0:
 		return
 	_watch_guests(dt)
@@ -82,14 +84,16 @@ func _process(delta: float) -> void:
 		car.rotation.y = _drives[i].heading
 	_check(dt)
 	if _over:
-		# Every case is over: the guests and the park's own traffic are watched a while longer.
-		if _frame > 2400:
+		# Every case is over: the guests and the park's own traffic are watched a
+		# while longer, until enough followers have walked (guests stop longer
+		# to watch a show since 2026-12-11, so fewer are on the move at once).
+		if _frame > 2400 and (_follow_moving >= 300 or _frame > 9000):
 			_report()
 	elif not _done.has(false) or _t > 90.0:
 		_finish_case()
 		if _case + 1 < CASES.size():
 			_start(_case + 1)
-		elif _frame > 2400:
+		elif _frame > 2400 and (_follow_moving >= 300 or _frame > 9000):
 			_report()
 		else:
 			_clear()
@@ -328,7 +332,10 @@ func _report() -> void:
 	var glide := 100.0 * _gliding / maxf(1.0, _moving)
 	var fglide := 100.0 * _follow_gliding / maxf(1.0, _follow_moving)
 	var slid := 100.0 * _slid / maxf(1.0, _rolled)
-	var guests_ok := _moving > 1000 and (_follow_moving >= 100 or _follow_moving == 0) and glide < 1.0 and fglide < 1.0
+	# Followers: under 1% gliding over a hundred samples or more; with fewer
+	# (how many families happen to walk past differs by speed) none may glide.
+	var follow_ok := (fglide < 1.0) if _follow_moving >= 100 else _follow_gliding == 0
+	var guests_ok := _moving > 1000 and follow_ok and glide < 1.0
 	var cars_ok := _rolled > 300 and slid < 1.0
 	print("MOVE guests       %s  %d moving samples, %.2f%% gliding; followers %d, %.2f%% gliding" % ["ok" if guests_ok else "FAIL", _moving, glide, _follow_moving, fglide])
 	print("MOVE park traffic %s  %d rolling samples, mean slip %.3f rad, %.2f%% sliding" % ["ok" if cars_ok else "FAIL", _rolled, _slip_sum / maxf(1.0, _rolled), slid])

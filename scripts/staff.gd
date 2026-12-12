@@ -99,8 +99,14 @@ var _threats_at := -10.0
 var _report_t := 0.0
 
 
+## Who works when, and the walks to and from work (see Shifts).
+var shifts: Shifts
+
+
 func _ready() -> void:
 	grounds.setup(Game.map.n)
+	shifts = Shifts.new()
+	add_child(shifts)
 
 
 func _process(delta: float) -> void:
@@ -329,6 +335,10 @@ func walkers() -> Array[StaffWalker]:
 	out.append_array(guards)
 	out.append_array(managers)
 	out.append_array(paleontologists)
+	if shifts != null:
+		for c in shifts.commuters:
+			if is_instance_valid(c):
+				out.append(c)
 	return out
 
 

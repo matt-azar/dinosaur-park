@@ -113,6 +113,7 @@ var region := PackedInt32Array()
 var region_cells := {}    # region id -> PackedInt32Array of cell indices
 var region_public := {}   # region id -> bool (reachable from the visitor paths)
 var sea := PackedByteArray()   # 1 = water joined to the map's edge
+var _sea_water := PackedByteArray()   # the water `sea` was worked out from
 var fresh_shore := {}     # region id -> the shore cells beside water that is not sea
 var region_shore := {}    # region id -> PackedInt32Array of cells next to water
 var region_weak := {}
@@ -463,6 +464,7 @@ func bridge_plan(a: Vector2i, b: Vector2i, kind: int, widen := false, wide := 1)
 	else:
 		b.x = a.x
 	var d := Vector2i(signi(b.x - a.x), signi(b.y - a.y))
+	out["along_z"] = d.x == 0   # the way it was dragged, even for a one-cell span
 	var foot := kind == BRIDGE_FOOT
 	var drag := "Drag from one bank across the water to the other, or from one side of a road to the other." if foot else "Drag from one bank across the water to the other."
 	if d == Vector2i.ZERO:
@@ -612,19 +614,22 @@ func build_bridge(plan: Dictionary, kind: int) -> void:
 	if bool(plan.get("over", false)):
 		_add_overpass(plan.get("strips", [cells]))
 		return
-	add_bridge(line, kind, cells)
+	add_bridge(line, kind, cells, (1 if bool(plan["along_z"]) else 0) if plan.has("along_z") else -1)
 
 
 ## Builds a bridge over `line` (a straight line between two banks). `cells`
 ## is every cell of it where it is wider than the line: a rectangle, whose
-## dry cells (ragged shore) are decked over like the water.
-func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = []) -> void:
+## dry cells (ragged shore) are decked over like the water. `dir`: 1 along z,
+## 0 along x, -1 read off the line (a one-cell line: the way the banks lie).
+func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = [], dir := -1) -> void:
 	if line.is_empty():
 		return
 	if cells.is_empty():
 		cells = line
 	var along_z := line.size() > 1 and line[1].x == line[0].x
-	if line.size() == 1:
+	if dir >= 0:
+		along_z = dir == 1
+	elif line.size() == 1:
 		# A one-cell bridge: run it the way the banks lie.
 		along_z = not is_water(line[0] + Vector2i(0, 1)) and not is_water(line[0] - Vector2i(0, 1))
 	var step := Vector2i(0, 1) if along_z else Vector2i(1, 0)
@@ -2450,8 +2455,15 @@ func _footprint_touches(origin: Vector2i, size: Vector2i, test: Callable, moving
 	return false
 
 
+## A path beside the footprint that guests can step from into it: one behind
+## a fence is no door (access_cells would find none).
 func footprint_touches_path(origin: Vector2i, size: Vector2i, moving: Building = null) -> bool:
-	return _footprint_touches(origin, size, is_visitor_cell, moving)
+	var door := func(o: Vector2i) -> bool:
+		if not is_visitor_cell(o):
+			return false
+		var c := Vector2i(clampi(o.x, origin.x, origin.x + size.x - 1), clampi(o.y, origin.y, origin.y + size.y - 1))
+		return fence_between(c, o) <= 0.0
+	return _footprint_touches(origin, size, door, moving)
 
 
 func footprint_touches_track(origin: Vector2i, size: Vector2i) -> bool:
@@ -2565,6 +2577,7 @@ func ensure_regions() -> void:
 	reach.resize(nn)
 	for i: int in _visitor_reachable():
 		reach[i] = 1
+
 	# Plain array work throughout: this floods the whole map.
 	var walk := PackedByteArray()
 	walk.resize(nn)
@@ -2586,6 +2599,9 @@ func ensure_regions() -> void:
 	var next_id := 0
 	var queue := PackedInt32Array()
 	queue.resize(nn)
+	# Basic fence met on the way: [cell, the cell beyond, region]. Only fence on
+	# the exhibit's edge makes it weak, never a divider with its ground on both sides.
+	var weak_at := PackedInt32Array()
 	for start in nn:
 		if region[start] != -1 or walk[start] == 0:
 			continue
@@ -2593,7 +2609,6 @@ func ensure_regions() -> void:
 		next_id += 1
 		var shore := PackedInt32Array()
 		var public := false
-		var weak := false
 		queue[0] = start
 		region[start] = rid
 		var head := 0
@@ -2603,8 +2618,8 @@ func ensure_regions() -> void:
 			head += 1
 			var x := i % n
 			var z := i / n
-			if reach[i] == 1:
-				public = true
+			if reach[i] == 1 and bridge[i] & BRIDGE_OVER == 0:
+				public = true   # (guests on a footbridge are up on its deck, not on the road under it)
 			var near_water := false
 			# East, west, south, north: step if open, note unfenced water, and
 			# note a basic fence in the way.
@@ -2618,7 +2633,9 @@ func ensure_regions() -> void:
 					elif water[i + 1] == 1:
 						near_water = true
 				elif fence_kind_v[z * n1 + x + 1] == FENCE_BASIC:
-					weak = true
+					weak_at.append(i)
+					weak_at.append(i + 1)
+					weak_at.append(rid)
 			if x > 0:
 				if fence_v[z * n1 + x] <= 0.0:
 					if walk[i - 1] == 1:
@@ -2629,7 +2646,9 @@ func ensure_regions() -> void:
 					elif water[i - 1] == 1:
 						near_water = true
 				elif fence_kind_v[z * n1 + x] == FENCE_BASIC:
-					weak = true
+					weak_at.append(i)
+					weak_at.append(i - 1)
+					weak_at.append(rid)
 			if z < n - 1:
 				if fence_h[(z + 1) * n + x] <= 0.0:
 					if walk[i + n] == 1:
@@ -2640,7 +2659,9 @@ func ensure_regions() -> void:
 					elif water[i + n] == 1:
 						near_water = true
 				elif fence_kind_h[(z + 1) * n + x] == FENCE_BASIC:
-					weak = true
+					weak_at.append(i)
+					weak_at.append(i + n)
+					weak_at.append(rid)
 			if z > 0:
 				if fence_h[z * n + x] <= 0.0:
 					if walk[i - n] == 1:
@@ -2651,7 +2672,9 @@ func ensure_regions() -> void:
 					elif water[i - n] == 1:
 						near_water = true
 				elif fence_kind_h[z * n + x] == FENCE_BASIC:
-					weak = true
+					weak_at.append(i)
+					weak_at.append(i - n)
+					weak_at.append(rid)
 			if near_water and water[i] == 0:
 				shore.append(i)   # not from up on a bridge deck
 		region_cells[rid] = queue.slice(0, tail)
@@ -2660,14 +2683,21 @@ func ensure_regions() -> void:
 			region_largest = rid
 		region_public[rid] = public
 		region_shore[rid] = shore
-		if weak:
-			region_weak[rid] = true
+	for k in range(0, weak_at.size(), 3):
+		if region[weak_at[k]] != region[weak_at[k + 1]]:
+			region_weak[weak_at[k + 2]] = true
 	_mark_sea(nn)
 
 
 ## The sea is the water joined to the map's edge. `fresh_shore` keeps the banks
 ## of each region that lie beside water that is not sea (lakes, dug ponds).
 func _mark_sea(nn: int) -> void:
+	# Only water makes the sea: a fence or a path leaves it as it was (it is a
+	# fifth of the time of a region rebuild on a big island).
+	if sea.size() == nn and water == _sea_water:
+		_fresh_banks()
+		return
+	_sea_water = water.duplicate()
 	sea.resize(nn)
 	sea.fill(0)
 	var queue := PackedInt32Array()
@@ -2700,6 +2730,11 @@ func _mark_sea(nn: int) -> void:
 			sea[i + n] = 1
 			queue[tail] = i + n
 			tail += 1
+	_fresh_banks()
+
+
+## Each region's banks beside water that is not sea.
+func _fresh_banks() -> void:
 	fresh_shore.clear()
 	for rid: int in region_shore:
 		var fresh := PackedInt32Array()
@@ -2732,7 +2767,9 @@ func drink_shore(r: int) -> PackedInt32Array:
 func _visitor_reachable() -> Dictionary:
 	var out := {}
 	var stack: Array[int] = []
-	for g in gates():
+	# Only gates guests come in by: a second entrance with no path to the first
+	# lets nobody in, so the ground round it is not public.
+	for g in open_gates():
 		var start := idx_v(g)
 		if visitor_graph.has_point(start) and not out.has(start):
 			out[start] = true

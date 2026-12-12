@@ -467,13 +467,17 @@ func opens_ground(c: Vector2i) -> bool:
 
 ## The Viewing Dome a Dome Entrance leads to: the one it was built for
 ## (`dome_at`, saved) while that stands, else the nearest within 30 tiles.
+## Measured across the ground in tiles, as the tool measures it when building
+## (on a hillside the straight line is longer and was refused).
 func linked_dome() -> Building:
 	var best: Building = null
-	var best_d := (30.0 * Game.CELL) ** 2
+	var reach := float(BuildTool.DOME_REACH) ** 2
+	var best_d := reach
+	var mine := Vector2(origin) + Vector2(size) * 0.5
 	for b in Game.buildings:
 		if b.data.get("kind", "") == "dome":
-			var d := center().distance_squared_to(b.center())
-			if b.origin == dome_at and d < (30.0 * Game.CELL) ** 2:
+			var d := mine.distance_squared_to(Vector2(b.origin) + Vector2(b.size) * 0.5)
+			if b.origin == dome_at and d < reach:
 				return b
 			if d < best_d:
 				best_d = d
@@ -864,7 +868,8 @@ const PAD_TOP := 0.3
 const ART := {"entrance": "welcome_center", "maintenance": "maintenance_shop",
 	"first_aid": "first_aid", "rd_workshop": "rd_workshop", "cleaning_hut": "cleaning_hut",
 	"bus_depot": "bus_depot", "bus_stop": "bus_stop", "landscaping_shed": "landscaping_shed",
-	"guest_office": "guest_office", "dome_entrance": "dome_entrance", "security_post": "security_post"}
+	"guest_office": "guest_office", "dome_entrance": "dome_entrance", "security_post": "security_post",
+	"camp_hut": "landscaping_shed"}
 
 ## Builds the model centered on the origin, using the unrotated footprint.
 ## Add a branch here for a new building type (and a _m_ function above).
@@ -900,7 +905,7 @@ func _make_mesh() -> ArrayMesh:
 				mb.mat = Tex.S_METAL
 				_box(mb, Vector3(-0.7, 1.25, -1.05), Vector3(1.2, 0.7, 0.45), STEEL)
 				_box(mb, Vector3(0.8, 1.9, -1.2), Vector3(1.0, 0.06, 0.3), WOOD)
-		"garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo":
+		"garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "billboard":
 			mb.add_art(type, Transform3D.IDENTITY)
 		"dig_pit", "playground":
 			# The pit's pale sand and bones glare in full sun: take them down a little.
@@ -911,8 +916,8 @@ func _make_mesh() -> ArrayMesh:
 			mb.add_art(type, Transform3D.IDENTITY)
 		"viewing_dome":
 			return RideModels.dome()
-		"viewing_platform", "viewing_tower":
-			return RideModels.deck(type == "viewing_tower")
+		"viewing_platform", "viewing_tower", "camp_tower":
+			return RideModels.deck(type != "viewing_platform")
 		"restroom":
 			mb.add_art(type, Transform3D.IDENTITY)
 			_sign(mb, _at(Vector3(0, 2.07, 1.60)), 0.54, 0.38, WOOD_DARK, Tex.SIGN_WC)

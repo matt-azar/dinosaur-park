@@ -140,7 +140,7 @@ func case_text(v: Visitor) -> String:
 	if c.is_empty():
 		return ""
 	var what := String(KINDS.get(String(c["kind"]), ["was taken ill"])[0])
-	var by: Object = c["by"]
+	var by: Object = Game.live(c["by"])
 	var help := "No help is on the way: build a First Aid Clinic nearby, or a Helipad."
 	if by is Building:
 		help = "Being helped to the %s." % (by as Building).display_name()
@@ -163,7 +163,7 @@ func treated_on_spot(c: Dictionary) -> void:
 	_close(c, true)
 	treated += 1
 	if is_instance_valid(c["guest"]) and not (c["guest"] as Visitor).dead:
-		var v: Visitor = c["guest"]
+		var v: Visitor = Game.live(c["guest"])
 		v.stand_up()
 		Game.post("%s has been treated by the paramedic and is back on %s feet." % [v.display_name, v.his()], "good", true)
 
@@ -188,7 +188,7 @@ func delivered(c: Dictionary, by_air: bool) -> void:
 	else:
 		treated += 1
 	if is_instance_valid(c["guest"]) and not (c["guest"] as Visitor).dead:
-		var v: Visitor = c["guest"]
+		var v: Visitor = Game.live(c["guest"])
 		var where := "the mainland hospital" if by_air and String(c.get("to", "")) == "mainland" else "the clinic"
 		Game.post("%s is in good hands at %s." % [v.display_name, where], "good", true)
 		v.to_hospital(by_air)
@@ -212,8 +212,8 @@ func _close(c: Dictionary, helped: bool) -> void:
 
 ## Nobody reached them in time.
 func _fail(c: Dictionary) -> void:
-	var v: Visitor = c["guest"]
-	var by: Object = c["by"]
+	var v: Visitor = Game.live(c["guest"])
+	var by: Object = Game.live(c["by"])
 	_close(c, false)
 	lost += 1
 	if String(c["kind"]) == "mauled":
@@ -229,7 +229,7 @@ func _fail(c: Dictionary) -> void:
 # --- Sending help ------------------------------------------------------------------
 
 func _dispatch(c: Dictionary) -> void:
-	var v: Visitor = c["guest"]
+	var v: Visitor = Game.live(c["guest"])
 	var critical := bool(c["critical"])
 	# Walked in by their party, if a clinic is just along the path.
 	if not critical:

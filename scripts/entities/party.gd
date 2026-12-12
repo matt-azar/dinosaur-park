@@ -83,18 +83,39 @@ static func age_share(age: String) -> float:
 
 
 static func roll() -> Dictionary:
+	var kind := "alone"
+	var ages: Array[String] = ["Adult"]
+	var mk: Marketing = Game.marketing
+	if mk != null and mk.mixing():
+		# Campaigns change who comes (Marketing.party_weight).
+		var weights: Array[float] = []
+		var sum := 0.0
+		for k: Array in KINDS:
+			var w := float(k[0]) * mk.party_weight(String(k[1]), k[2])
+			weights.append(w)
+			sum += w
+		var x := randf() * sum
+		for i in KINDS.size():
+			x -= weights[i]
+			if x < 0.0 or i == KINDS.size() - 1:
+				kind = KINDS[i][1]
+				ages.assign(KINDS[i][2])
+				break
+		return _sexed(kind, ages)
 	var total := 0
 	for k: Array in KINDS:
 		total += int(k[0])
 	var r := randi() % total
-	var kind := "alone"
-	var ages: Array[String] = ["Adult"]
 	for k: Array in KINDS:
 		r -= int(k[0])
 		if r < 0:
 			kind = k[1]
 			ages.assign(k[2])
 			break
+	return _sexed(kind, ages)
+
+
+static func _sexed(kind: String, ages: Array[String]) -> Dictionary:
 	var sexes: Array[String] = []
 	for i in ages.size():
 		if PAIRED.has(kind) and i < 2:

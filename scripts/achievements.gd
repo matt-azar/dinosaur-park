@@ -73,7 +73,7 @@ func _find_live() -> bool:
 		return false
 	for arg in OS.get_cmdline_user_args():
 		var flag := arg.split("=")[0]
-		if flag.ends_with("test") or flag in ["--demo", "--screenshot", "--frames", "--bench", "--loadtime"]:
+		if flag.ends_with("test") or flag in ["--demo", "--screenshot", "--frames", "--bench", "--benchmark", "--loadtime"]:
 			return false
 	return true
 

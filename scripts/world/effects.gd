@@ -1,5 +1,10 @@
 class_name Effects
 extends Node3D
+
+## Drawing only, so its own random numbers: the simulation's must not depend on what is drawn
+## (a --nodraw balance run gives the same results as one that draws).
+static var _rng := RandomNumberGenerator.new()
+
 ## Small touches of life: dust kicked up by running dinosaurs, splashes when
 ## they drink, spray from garden fountains, and a few flocks of birds circling
 ## overhead. Particles are simulated here and drawn with one MultiMesh, birds
@@ -57,9 +62,9 @@ func dust(p: Vector3, scale_k: float) -> void:
 	if not enabled():
 		return
 	for k in 2:
-		var dir := Vector3(randf_range(-1, 1), 0.4, randf_range(-1, 1)).normalized()
-		_spawn(p + dir * 0.3 * scale_k, dir * randf_range(0.6, 1.4) * scale_k + Vector3(0, 0.4, 0),
-				randf_range(0.9, 1.5), 0.35 * scale_k, 0.9 * scale_k, -0.4, Color(0.62, 0.54, 0.42, 0.45))
+		var dir := Vector3(_rng.randf_range(-1, 1), 0.4, _rng.randf_range(-1, 1)).normalized()
+		_spawn(p + dir * 0.3 * scale_k, dir * _rng.randf_range(0.6, 1.4) * scale_k + Vector3(0, 0.4, 0),
+				_rng.randf_range(0.9, 1.5), 0.35 * scale_k, 0.9 * scale_k, -0.4, Color(0.62, 0.54, 0.42, 0.45))
 
 
 ## Droplets thrown up where an animal drinks or something lands in water.
@@ -67,9 +72,9 @@ func splash(p: Vector3, scale_k: float) -> void:
 	if not enabled():
 		return
 	for k in 4:
-		var dir := Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)).normalized()
-		_spawn(p, dir * randf_range(0.5, 1.4) * scale_k + Vector3(0, randf_range(1.8, 3.2) * sqrt(scale_k), 0),
-				randf_range(0.5, 0.8), 0.1 * scale_k, 0.0, 9.0, Color(0.8, 0.9, 1.0, 0.75))
+		var dir := Vector3(_rng.randf_range(-1, 1), 0.0, _rng.randf_range(-1, 1)).normalized()
+		_spawn(p, dir * _rng.randf_range(0.5, 1.4) * scale_k + Vector3(0, _rng.randf_range(1.8, 3.2) * sqrt(scale_k), 0),
+				_rng.randf_range(0.5, 0.8), 0.1 * scale_k, 0.0, 9.0, Color(0.8, 0.9, 1.0, 0.75))
 
 
 func _spawn(p: Vector3, v: Vector3, life: float, size: float, grow: float, grav: float, col: Color) -> void:
@@ -163,9 +168,9 @@ func _update_fountains(dt: float) -> void:
 		var grand: bool = b.type == "grand_garden"
 		var top := b.center() + (Vector3(0, GRAND_FOUNTAIN, 0) if grand else b.global_transform.basis * Vector3(FOUNTAIN.x, FOUNTAIN.y, FOUNTAIN.z))
 		for k in (4 if grand else 2):
-			var a := randf() * TAU
+			var a := _rng.randf() * TAU
 			var out := 1.5 if grand else 1.0
-			_spawn(top, Vector3(cos(a) * 0.7 * out, randf_range(1.6, 2.1) * out, sin(a) * 0.6 * out), 0.6, 0.07 * out, 0.0, 9.0, Color(0.85, 0.93, 1.0, 0.7))
+			_spawn(top, Vector3(cos(a) * 0.7 * out, _rng.randf_range(1.6, 2.1) * out, sin(a) * 0.6 * out), 0.6, 0.07 * out, 0.0, 9.0, Color(0.85, 0.93, 1.0, 0.7))
 
 
 # --- Birds -------------------------------------------------------------------
@@ -203,11 +208,11 @@ func _make_birds() -> void:
 	mm.mesh = m
 	var size := Game.map_cells * Game.CELL
 	for f in 4:
-		var n := randi_range(4, 7)
+		var n := _rng.randi_range(4, 7)
 		_flocks.append({
-			"c": Vector3(randf_range(0.2, 0.8) * size, randf_range(28.0, 45.0), randf_range(0.2, 0.8) * size),
-			"r": randf_range(25.0, 60.0), "a": randf() * TAU, "w": randf_range(0.12, 0.22) * (1.0 if randf() < 0.5 else -1.0),
-			"drift": Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * 1.5, "n": n,
+			"c": Vector3(_rng.randf_range(0.2, 0.8) * size, _rng.randf_range(28.0, 45.0), _rng.randf_range(0.2, 0.8) * size),
+			"r": _rng.randf_range(25.0, 60.0), "a": _rng.randf() * TAU, "w": _rng.randf_range(0.12, 0.22) * (1.0 if _rng.randf() < 0.5 else -1.0),
+			"drift": Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1)).normalized() * 1.5, "n": n,
 		})
 	var total := 0
 	for f in _flocks:

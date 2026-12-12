@@ -33,6 +33,8 @@ ALIASES = {
         "allosaurus": ["allosaurus", "allosaur", "allo"],
         "deinosuchus": ["deinosuchus", "giant crocodile", "giant alligator", "crocodile", "alligator", "croc", "gator"],
         "ankylosaurus": ["ankylosaurus", "ankylosaur", "ankylo", "anky"],
+        "thescelosaurus": ["thescelosaurus", "thescelosaur", "thescelo", "thesco"],
+        "quetzalcoatlus": ["quetzalcoatlus", "quetzal", "pterosaur", "pterodactyl", "flyer", "flying reptile"],
         "spinosaurus": ["spinosaurus", "spino", "spinosaur"],
         "tyrannosaurus": ["tyrannosaurus", "tyrannosaurus rex", "t rex", "trex", "rex", "tyrannosaur"],
     },

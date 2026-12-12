@@ -139,7 +139,10 @@ func start(d: Dinosaur) -> bool:
 	mode = "swim"
 	var keys := parent.keys()
 	var target: Vector2i = keys.pick_random()
-	if Game.reserve:
+	if d.wants_fish() and Game.fishery != null:
+		# Going for fish: to the water with the most of them (Fishery).
+		target = Game.fishery.best_of(keys, d.cell())
+	elif Game.reserve:
 		# The whole island's lakes are its water: it takes one that is near.
 		var here := d.cell()
 		for k in 10:
@@ -277,8 +280,13 @@ func _land(d: Dinosaur) -> void:
 	d.state = Dinosaur.State.HUNT
 	d._repath = 0.0
 	d._hunt_t = 0.0
+	if not is_instance_valid(t):
+		return
+	var map := Game.map
 	var reach := 3.4 * d.size() + 4.0
-	if d._flat_dist(t.position) < reach + (t.bulk() * 1.5 if t is Dinosaur else 0.0):
+	# Only what stands on its own side: never a bite through a fence.
+	if map.region_of(map.world_to_cell(t.position)) == map.region_of(d.cell()) and d.clear_ground_to(t.position) \
+			and d._flat_dist(t.position) < reach + (t.bulk() * 1.5 if t is Dinosaur else 0.0):
 		t.take_damage(float(d.data["attack"]) * lerpf(0.4, 1.0, d.growth) * AMBUSH_BITE, d)
 
 
@@ -322,17 +330,8 @@ func step(d: Dinosaur, dt: float) -> void:
 		if path.is_empty():
 			d._timer = 2.0
 	if d.state == Dinosaur.State.FISH:
-		d._timer -= dt
-		if d._timer <= 0.0:
-			d.thirst = maxf(0.0, d.thirst - 0.4)
-			d.ate_fish(d.food_per_day() * CATCH)
-			if Game.fx != null:
-				Game.fx.splash(Vector3(d.position.x, Game.WATER_LEVEL, d.position.z), d.size())
-			# Fishes on until it is fed or has had its share of fish (the rest is goat).
-			if d.hunger > 0.25 and d.fish_due():
-				d._timer = 2.2
-			else:
-				d.state = Dinosaur.State.RETURN_BANK
+		if not fish_tick(d, dt, c):
+			d.state = Dinosaur.State.RETURN_BANK
 		return
 	if path.is_empty():
 		if d.state == Dinosaur.State.SWIM and map.is_water(c):
@@ -376,26 +375,106 @@ func step(d: Dinosaur, dt: float) -> void:
 			finish(d)
 
 
-func _find_exit(start_cell: Vector2i) -> void:
+## One moment of fishing, in the water or from the bank, at the water cell
+## `at`: every couple of seconds a try at the fish there (`Fishery.catch_at`).
+## False once it is done: fed, its share of fish had, or the fish here too few
+## (MISSES tries in a row come to nothing, and then it leaves fish alone for
+## `Dinosaur.FISH_POOR` game-seconds and eats meat, or comes back to the
+## fullest water it knows).
+func fish_tick(d: Dinosaur, dt: float, at: Vector2i) -> bool:
+	d._timer -= dt
+	if d._timer > 0.0:
+		return true
+	d._timer = 2.2
+	d.thirst = maxf(0.0, d.thirst - (0.4 if swims else 0.15))
+	var got := Game.fishery.catch_at(at, d.food_per_day() * CATCH) if Game.fishery != null else d.food_per_day() * CATCH
+	if got > 0.0:
+		d.ate_fish(got)
+		d._fish_misses = 0
+		d._fish_flash = 1.2
+		if Game.fx != null:
+			var p := Game.map.cell_center(at)
+			Game.fx.splash(Vector3(p.x, Game.WATER_LEVEL, p.z), d.size() * (1.0 if swims else 0.6))
+	else:
+		d._fish_misses += 1
+		if d._fish_misses >= MISSES:
+			d._fish_misses = 0
+			d.fish_poor = Dinosaur.FISH_POOR
+			return false
+	# Fishes on until it is fed or has had its share of fish (the rest is meat).
+	return d.hunger > 0.25 and d.fish_due()
+
+const MISSES := 4
+
+
+func _find_exit(start_cell: Vector2i, main_only := false) -> void:
+	var map := Game.map
 	var cells: Array[Vector2i] = [start_cell]
 	var previous := {start_cell: start_cell}
+	# In a reserve it comes out on the main land if it can, never stranding
+	# itself on an islet (2026-12-11: a Deinosuchus starved on one).
+	var main := map.region_largest if Game.reserve else -1
+	var fallback := ParkMap.NO_CELL
+	var fallback_from := ParkMap.NO_CELL
 	var i := 0
-	while i < cells.size():
+	while i < cells.size() and i < EXIT_SEARCH:
 		var c := cells[i]
 		i += 1
 		for dir in ParkMap.DIRS4:
 			var next := c + dir
-			if previous.has(next) or Game.map.fence_between(c, next) > 0.0:
+			if previous.has(next) or map.fence_between(c, next) > 0.0:
 				continue
-			if Game.map.is_walkable(next) and not Game.map.is_bridge(next):
-				path.append(next)
-				while c != start_cell:
-					path.push_front(c)
-					c = previous[c]
-				return
-			if _open_water(c, next):
+			if map.is_walkable(next) and not map.is_bridge(next):
+				if main < 0 or map.region_of(next) == main:
+					_exit_path(start_cell, c, next, previous)
+					return
+				if fallback == ParkMap.NO_CELL and not main_only:
+					fallback = next
+					fallback_from = c
+				# Off an islet it crosses the islet's own land to the water.
+				if main_only and map.region_of(next) == map.region_of(start_cell):
+					previous[next] = c
+					cells.append(next)
+				continue
+			if _open_water(c, next) and not (Game.reserve and map.is_sea(next)):
 				previous[next] = c
 				cells.append(next)
+	if fallback != ParkMap.NO_CELL:
+		_exit_path(start_cell, fallback_from, fallback, previous)
+
+const EXIT_SEARCH := 20000
+
+
+func _exit_path(start_cell: Vector2i, c: Vector2i, landing: Vector2i, previous: Dictionary) -> void:
+	path.append(landing)
+	while c != start_cell:
+		path.push_front(c)
+		c = previous[c]
+
+
+## A swimmer on land in a reserve that is not the main land (an islet in a
+## pond) swims to the main land's nearest bank. False if it is on the main land
+## or no water leads there.
+func leave_islet(d: Dinosaur) -> bool:
+	var map := Game.map
+	if not Game.reserve or not swims or cooldown > 0.0:
+		return false
+	var here := d.cell()
+	var r := map.region_of(here)
+	if r < 0 or r == map.region_largest:
+		return false
+	path.clear()
+	_find_exit(here, true)
+	if path.is_empty():
+		return false
+	mode = "swim"
+	bank = path[path.size() - 1]
+	trip_version = Game.map.graph_version
+	version = Game.map.graph_version
+	d._route.clear()
+	d.state = Dinosaur.State.RETURN_BANK
+	d._timer = 0.0
+	return true
 
 
 func finish(d: Dinosaur) -> void:

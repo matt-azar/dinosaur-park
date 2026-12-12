@@ -40,6 +40,8 @@ static func of(b: Building) -> Deck:
 	if not is_instance_valid(b):
 		return null
 	var kind: String = b.data.get("kind", "")
+	if kind == "lookout":
+		kind = "tower"   # his lookout in a reserve (Camp): the Viewing Tower's deck and stairs
 	if kind == "dome_entrance":
 		b = b.linked_dome()
 		if b == null:

@@ -66,6 +66,9 @@ var male: bool:
 var party: Party = null
 var age_group := "Adult"
 var origin := "Local"
+## Who a marketing campaign brought (Marketing.on_arrival): "" or "thrill"
+## (more excited by the dinosaurs) or "wealthy" (a tourist with more money).
+var audience := ""
 var variant: int:
 	get: return profile.variant
 var scale_factor := 1.0
@@ -167,6 +170,15 @@ var stay_reasons: Array[String] = []
 var _speed := 1.4
 var _tire := 1.0 / 320.0
 var _thrill := 1.0
+## Going to see a show (ParkSim.shows): the animal, when they last looked
+## round for one, the moments already had (animal instance id -> game time)
+## and the kinds of show seen this visit.
+var _show_for: Dinosaur
+var _show_look := 0.0
+var _show_left := 0.0
+var _moments := {}
+var _went := {}
+var _shows_seen := {}
 var _route: Array[Vector3] = []
 var _route_version := -1
 var _goal_cell := ParkMap.NO_CELL
@@ -414,8 +426,11 @@ func _simulate(dt: float) -> void:
 		# be up to eight times a real second each, so the step grows with the
 		# speed (at most four a real second); everything in _think goes by `tdt`.
 		var every := clampf(0.25 * Game.speed, 0.5, 1.0)
+		# All the time since the last thought, which is more than `every` when
+		# a far guest is stepped in larger steps (FAR_EVERY) or a frame is slow.
+		var tdt := minf(every - _tick, every * 4.0)
 		_tick = every
-		_think(every)
+		_think(tdt)
 		if dead:
 			return
 	if emergency != "":
@@ -1008,6 +1023,7 @@ func _think(tdt: float) -> void:
 					var what := d.spectacle()
 					if what != "":
 						thoughts["saw_" + what] = true
+						_moment(d, what)
 					if d.comfort < Dinosaur.UNHAPPY and dist < 30.0:
 						thoughts["unhappy_dino"] = true
 		# Mostly peering through trees at animals that were near enough to enjoy.
@@ -1022,7 +1038,9 @@ func _think(tdt: float) -> void:
 			elif bonus > 1.0 and state != S.RIDE:
 				thoughts["platform"] = true
 			var cap := excitement_cap()
-			excitement = minf(cap, excitement + gain * 0.012 * bonus * _thrill * tdt * maxf(0.0, 1.0 - excitement / cap))
+			excitement = minf(cap, excitement + gain * 0.012 * bonus * _thrill * (Marketing.THRILL_GAIN if audience == "thrill" else 1.0) * tdt * maxf(0.0, 1.0 - excitement / cap))
+	if not follower:
+		_look_for_show(tdt)
 	if not hidden and state != S.RIDE:
 		var c := map.world_to_cell(position)
 		# Litter: what's underfoot shapes their view of the park's upkeep.
@@ -1142,7 +1160,7 @@ func _update_happiness() -> void:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
 		# to 180% for a thrilling one, plus a bit for a safari ride.
 		var worth := Game.FEE_ANCHOR * (0.4 + 1.4 * e + (0.24 if rode_tour else 0.0))
-		value = clampf((worth - Game.ticket_for(age_group)) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
+		value = clampf((worth - float(spent.get("Ticket", Game.ticket_for(age_group)))) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
 		if value <= -0.08:
 			thoughts["expensive"] = true
 			thoughts.erase("value")
@@ -1153,6 +1171,8 @@ func _update_happiness() -> void:
 	value -= minf(0.12, 0.04 * _gripes.size())
 	if thoughts.has("sent_home"):
 		value -= Game.CLOSED_PENALTY
+	if thoughts.has("launch_flop"):
+		value -= Game.LAUNCH_FLOP_PENALTY
 	parts["Value"] = value
 	parts["Safety"] = (Game.GUARD_HAPPINESS if thoughts.has("saw_guard") else 0.0) - (Game.ROWDY_PENALTY if thoughts.has("rowdy_guest") else 0.0) - fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0) \
 		- (Game.NO_HELP_PENALTY if _no_help else 0.0) - (Game.NO_MEDIC_PENALTY if _saw_no_help else 0.0)
@@ -1215,7 +1235,17 @@ func price_limit(b: Building) -> float:
 			urgency = 1.4 if hunger > 0.85 else 1.0
 		"thirst":
 			urgency = 1.4 if thirst > 0.85 else 1.0
+	if String(b.data.get("serves", "")) == "souvenir" and Game.marketing != null:
+		# A mascot of an animal they love: they pay a little more for it.
+		urgency *= 1.0 + Marketing.MASCOT_PRICE * Game.marketing.mascot_pull()
 	return b.fair_price() * wealth * (1.0 + 0.4 * (happiness - 0.3)) * urgency
+
+
+## How likely an excited guest is to go and buy a souvenir: more with a
+## mascot of a popular animal (Marketing).
+func _souvenir_odds() -> float:
+	var pull := Game.marketing.mascot_pull() if Game.marketing != null else 0.0
+	return 0.5 * (1.0 + Marketing.MASCOT_PULL * pull)
 
 
 ## Whether they'll buy at `b`. Turning it down for its price (or paying well
@@ -1240,10 +1270,13 @@ func _accepts_price(b: Building) -> bool:
 	return true
 
 
-func _pay(b: Building, amount: int, service := "") -> void:
+## Out of this guest's purse; `diner`: whose visit it counts in (a party's
+## leader pays for everyone, but each one's meal is theirs, counted once).
+func _pay(b: Building, amount: int, service := "", diner: Visitor = null) -> void:
 	var cat: String = SPEND_CATEGORIES.get(service if service != "" else String(b.data.get("serves", "")), "Food & drink")
 	cash -= amount
-	spent[cat] = int(spent.get(cat, 0)) + amount
+	var who := diner if diner != null else self
+	who.spent[cat] = int(who.spent.get(cat, 0)) + amount
 	b.revenue += amount
 	b.income_today += amount
 	Game.earn(amount, cat)
@@ -1296,10 +1329,7 @@ func _finish_wait() -> void:
 			if not is_instance_valid(v) or v.dead or v.emergency != "" or _service_price > cash:
 				continue
 			if _service_price > 0:
-				_pay(b, _service_price, serves)
-				if v != self:
-					var cat: String = SPEND_CATEGORIES.get(serves, "Food & drink")
-					v.spent[cat] = int(v.spent.get(cat, 0)) + _service_price
+				_pay(b, _service_price, serves, v)
 			v._apply_service(serves)
 			if serves == "play":
 				v.played(b)
@@ -1406,6 +1436,8 @@ func _apply_service(serves: String) -> void:
 			_bought_souvenir = true
 			amenity = minf(0.2, amenity + 0.04)
 			thoughts["souvenir"] = true
+			if Game.marketing != null:
+				Game.marketing.sold_souvenir()
 		"rest":
 			energy = minf(1.0, energy + 0.5)
 			thoughts["rested"] = true
@@ -1460,7 +1492,7 @@ func _choose_destination() -> void:
 			return
 		if _go_to_building("kind", "shelter") or _go_to_building("kind", "resort"):
 			return
-	if not _bought_souvenir and excitement > 0.45 and randf() < 0.5 and _go_to_service(["souvenir"], true):
+	if not _bought_souvenir and excitement > 0.45 and randf() < _souvenir_odds() and _go_to_service(["souvenir"], true):
 		return
 	if _played.size() < 2 and children() > 0 and randf() < 0.5 and _go_to_service(["play"], true):
 		return
@@ -1564,6 +1596,83 @@ func _distance_cost() -> float:
 	return per_m
 
 
+# --- Going to see a show -----------------------------------------------------
+
+## A hunt, a swim, a Brachiosaurus up in a giant tree or a hatchling about
+## (`Dinosaur.spectacle`, listed in `ParkSim.shows`) draws the guests near
+## it: a party strolling or looking at an exhibit within SHOW_REACH, with
+## nothing pressing, walks over to a path with a view (`_view_spot`) and
+## watches while it lasts, up to SHOW_LONGEST. The first sight of each kind
+## of show is a thrill of its own (`_moment`). All figures are ours.
+const SHOW_REACH := 60.0          # meters
+const SHOW_LOOK := 2.0            # game-seconds between looks round
+const SHOW_WATCH := Vector2(10.0, 16.0)
+const SHOW_LONGEST := 30.0
+const SHOW_BUSY := 0.6            # ParkSim.crowd_cost above which they don't push in
+const SHOW_BREAKS: Array[String] = ["exhibit", "stroll", "souvenir", "museum", "view", "tour", "play"]
+const SHOW_PULL := 0.6            # what a show adds to an exhibit's score (_exhibit_spot)
+const THRILL := {"hunt": 0.14, "swim": 0.09, "giant": 0.08, "newborn": 0.08}
+const THRILL_AGAIN := 0.35        # a later show of a kind already seen
+const MOMENT_GAP := 90.0          # game-seconds before one animal's show counts again
+
+
+## A moment worth remembering: excitement jumps, once per animal and show.
+func _moment(d: Dinosaur, what: String) -> void:
+	var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
+	var id := d.get_instance_id()
+	if _moments.has(id) and now - float(_moments[id]) < MOMENT_GAP:
+		return
+	_moments[id] = now
+	var k: float = THRILL.get(what, 0.05) * (THRILL_AGAIN if _shows_seen.has(what) else 1.0)
+	_shows_seen[what] = true
+	var cap := excitement_cap()
+	excitement = maxf(excitement, minf(cap, excitement + k * _thrill * (Marketing.THRILL_GAIN if audience == "thrill" else 1.0)))
+
+
+func _look_for_show(tdt: float) -> void:
+	if state == S.PAUSE and plan == "show":
+		# Watching: stay while the show goes on.
+		if is_instance_valid(_show_for) and _show_for.spectacle() != "" and _wait < 2.0 and _show_left > 0.0:
+			_wait += 3.0
+			_show_left -= 3.0
+		return
+	_show_look -= tdt
+	if _show_look > 0.0:
+		return
+	_show_look = SHOW_LOOK
+	if ParkSim.shows.is_empty() or hidden or emergency != "" or _pressing_need() != "":
+		return
+	# Strolling, watching, or on the way to something they can do later (a
+	# shop, the museum, a ride): not seeing to a need and not leaving.
+	var free := (state == S.WALK and plan in SHOW_BREAKS) or (state == S.PAUSE and _goal_building == null and plan in ["exhibit", "stroll", "show"])
+	if not free or _hurry:
+		return
+	var best: Dinosaur = null
+	var best_d := SHOW_REACH
+	var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
+	for d in ParkSim.shows:
+		if not is_instance_valid(d) or d == _eyed:
+			continue
+		var id := d.get_instance_id()
+		if (_moments.has(id) and now - float(_moments[id]) < MOMENT_GAP) or (_went.has(id) and now - float(_went[id]) < MOMENT_GAP):
+			continue
+		var dist := position.distance_to(d.position)
+		if dist < best_d:
+			best_d = dist
+			best = d
+	if best == null:
+		return
+	var spot := _view_spot(best)
+	if spot == ParkMap.NO_CELL or ParkSim.crowd_cost(Game.map.cell_center(spot)) > SHOW_BUSY:
+		return
+	_went[best.get_instance_id()] = now
+	if _route_to_cell(spot):
+		plan = "show"
+		_show_for = best
+		_goal_building = null
+		state = S.WALK
+
+
 ## A path tile with a good view of a dinosaur, or NO_CELL if none can be seen
 ## from the paths. Of five animals picked at random they choose by: a species
 ## they haven't watched yet (a strong pull), how impressive it is (the star
@@ -1577,9 +1686,15 @@ func _exhibit_spot() -> Vector2i:
 	var per_m := _distance_cost()
 	var best := ParkMap.NO_CELL
 	var best_score := -INF
+	# Five animals at random, and a couple of those putting on a show.
+	var picks: Array[Dinosaur] = []
 	for k in mini(5, n):
-		var d := Game.dinosaurs[randi() % n]
-		if d.dead or d.loose or d.carried:
+		picks.append(Game.dinosaurs[randi() % n])
+	var on := ParkSim.shows.size()
+	for k in mini(2, on):
+		picks.append(ParkSim.shows[randi() % on])
+	for d in picks:
+		if not is_instance_valid(d) or d.dead or d.loose or d.carried:
 			continue
 		var spot := _view_spot(d)
 		if spot == ParkMap.NO_CELL:
@@ -1588,6 +1703,10 @@ func _exhibit_spot() -> Vector2i:
 		var score := 0.3 * d.wow() + randf() * 0.4 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
 		if float(_seen.get(d.species, 0.0)) <= 5.0:
 			score += 1.5
+		# What it is doing now: word of a hunt or a swim gets round the paths.
+		score += SHOW_PULL * (d.showing() - 1.0)
+		if d.spectacle() != "":
+			score += SHOW_PULL
 		if score > best_score:
 			best_score = score
 			best = spot
@@ -1643,10 +1762,7 @@ func _view_spot(d: Dinosaur) -> Vector2i:
 ## nearest the gate.
 func _go_to_service(serves: Array, spread := false) -> bool:
 	var map := Game.map
-	var best: Building = null
-	var best_cell := Vector2i.ZERO
-	var best_d := INF
-	var best_use := ""
+	var picks: Array[Array] = []   # [score, building, door, use]
 	var saw_broken := false
 	for b in Game.buildings:
 		# Its main service, or one of its extras (the resort's restaurant, restrooms and lounge).
@@ -1683,19 +1799,26 @@ func _go_to_service(serves: Array, spread := false) -> bool:
 		if spread:
 			# A score in meters: nearer is better, but a crowd or a queue counts against it.
 			d = sqrt(d) + (ParkSim.crowd_cost(b.center()) + b.queue.size() * 0.08 + randf() * 0.3) / _distance_cost()
-		if d < best_d:
-			best_d = d
-			best = b
-			best_cell = c
-			best_use = use
-	if best == null and saw_broken:
-		thoughts["broken"] = true
-	if best == null or (best_use == "" and not _accepts_price(best)) or not _route_to_cell(best_cell):
+		picks.append([d, b, c, use])
+	if picks.is_empty():
+		if saw_broken:
+			thoughts["broken"] = true
 		return false
-	_goal_building = best
-	_use = best_use
-	plan = best_use if best_use != "" else String(best.data.get("serves", best.data.get("kind", "")))
-	return true
+	# The best first; one they will not pay for or cannot get to does not
+	# hide the next (a dear restaurant, a restroom cut off by a new fence).
+	picks.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	for k in mini(picks.size(), 4):
+		var b: Building = picks[k][1]
+		var use: String = picks[k][3]
+		if use == "" and not _accepts_price(b):
+			continue
+		if not _route_to_cell(picks[k][2]):
+			continue
+		_goal_building = b
+		_use = use
+		plan = use if use != "" else String(b.data.get("serves", b.data.get("kind", "")))
+		return true
+	return false
 
 
 ## Heads for one particular building.
@@ -1886,6 +2009,10 @@ func leave_bus(c: Vector2i) -> void:
 	_bus = {}
 	hidden = false
 	thoughts["bus"] = true
+	if party != null:
+		for f in party.followers():
+			if is_instance_valid(f) and not f.dead:
+				f.thoughts["bus"] = true   # everyone aboard rode, not only the one who planned it
 	position = Game.map.cell_center(c) + _offset
 	state = S.LEAVE if leaving else S.WALK
 	if goal != ParkMap.NO_CELL and _walk_route(goal):
@@ -2100,6 +2227,9 @@ func _arrive() -> void:
 				_goal_building = null
 				state = S.PAUSE
 				_wait = randf_range(3.0, 9.0)
+				if plan == "show":
+					_wait = randf_range(SHOW_WATCH.x, SHOW_WATCH.y)
+					_show_left = SHOW_LONGEST - _wait
 				_platform = _platform_here()
 
 

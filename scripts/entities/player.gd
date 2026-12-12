@@ -14,6 +14,10 @@ extends Node3D
 ## is out of harm's way, and at none he is knocked down (`_mauled`): the
 ## paramedics take him to the nearest First Aid Clinic (else the headquarters
 ## or the gate) and the park pays `MAUL_BILL`. He never dies.
+## In a nature reserve (Matt, 2026-12-11) he carries a rifle on foot
+## (`rifle`, see Rifle), crouches and lies down (C goes round `stance`: animals
+## make him out from less far, `noticed_by`), and must eat and drink to live
+## (see Survival): there he can die, and dying returns him to the park view.
 ## A chat cheers a guest up for the rest of their visit (once each), and spurs a
 ## member of staff on: they work and drive BOOST times as fast for BOOST_TIME.
 ## CameraRig places the camera; Hud shows the needs, the prompt and replies.
@@ -40,7 +44,57 @@ const SPARED := 45.0
 const MAUL_BILL := 2500
 ## A chase is given up once he is this far ahead (meters).
 const OUTRAN := 60.0
+## In a reserve a hunter keeps after him further: he may have shot at it from afar.
+const OUTRAN_WILD := 110.0
 
+
+static func outran() -> float:
+	return OUTRAN_WILD if Game.reserve else OUTRAN
+
+## Standing, crouching or lying down (C, in a reserve only).
+enum Stance { STAND, CROUCH, PRONE }
+const CROUCH_SPEED := 1.1
+const PRONE_SPEED := 0.45
+const STANCE_EYE := [1.65, 1.05, 0.38]
+## How far off an animal makes him out, as a share of its usual reach.
+const STANCE_SEEN := [1.0, 0.55, 0.3]
+## The most `stealth()` can be (running, standing): reaches beyond this times
+## an animal's own are never checked.
+const STEALTH_MOST := 1.4
+const NIGHT_SEEN := 0.65
+const TORCH_SEEN := 1.3         # the torch lit in the dark: he shows further off than by day       # a reserve's night: the share of his showing that is left in the dark
+var stance := Stance.STAND
+var rifle: Rifle = null
+## A reserve on foot (Camp): what is in his hands (Q: "rifle", "axe",
+## "build"), what he carries, what he means to build, the inventory open (I),
+## blows landed on trees and fence sections not yet down.
+var axe: Axe = null
+var held := "rifle"
+var last_held := "axe"          # Q swaps back to it, as in most shooters
+var torch_on := false           # F in a reserve: a torch that lights the way and shows him up
+var _torch: SpotLight3D
+var hurt_from := Vector3.INF    # where the last bite came from (the Hud's red arc)
+var hurt_dir_t := 0.0           # real seconds the arc still shows
+var home_hut: Building = null   # where he wakes after a death: the hut he last slept in or built
+var _fell := false              # died on foot: the next walk starts at his hut
+var _z_down := -1.0             # real seconds Z has been held (-1: not held)
+var pack := Camp.empty_pack()
+var build_pick := "fence"
+var pack_open := false
+## At the computer in his office (Interior._room_hq): the mouse is free and the
+## Hud shows the office window until he closes it or walks off.
+var at_desk := false
+## A window the Hud should open for something he used indoors ("" for none).
+var want_window := ""
+var chopping := {}
+var _ghost: MeshInstance3D
+var deaths := 0
+# The survival record in a reserve (Survival): this life on foot and the best.
+var alive_time := 0.0           # game-seconds on foot since he last died
+var best_alive := 0.0
+var life_kills := {}            # species or livestock kind -> animals he shot this life
+var most_kills := 0
+var longest_shot := 0.0         # meters, any life
 var hunger := 0.1
 var thirst := 0.1
 var bladder := 0.1
@@ -70,17 +124,15 @@ var driving: Node3D = null        # the Vehicle or Medic buggy they are driving 
 var wait_stop: Building = null    # the bus stop they are waiting at
 var view_eye := Vector3.INF       # where they look from up a tower or in a dome
 var inside: Interior = null       # the room they are in (busy "inside")
-## The viewing deck they are walking on (busy "deck"): a platform's landing, a
-## tower's deck or a dome's floor (see Deck). They walk about it freely, talk
-## to the guests up there, and go back down at the stairs (or the hatch).
+## In a viewing building (busy "deck"): he walks in from the ground and up its
+## stairs, or down its dome entrance's stairs and through the tunnel, on its
+## floors (`walkway`, see Walkway), and off it again onto the ground. `deck` is
+## the deck it leads to (a platform's landing, a tower's deck or a dome's
+## floor, see Deck), whose guests he can talk to; `_piece` the floor he is on.
 var deck: Deck = null
-var _deck_from := Vector3.ZERO    # where they stood before they went up
-## The stairs or tunnel to that deck while they are on them (see Way): they
-## walk along it, forward or back, `_way_s` meters from its foot.
-var _way: Way = null
-var _deck_door: Building = null   # the building they went in by (a dome has several entrances)
-var _way_s := 0.0
-var _way_dir := 1.0
+var walkway: Walkway = null
+var _piece := -1
+var _deck_said := false
 var heading := 0.0
 var moving := false
 ## R toggles running (Shift runs while held either way).
@@ -111,12 +163,299 @@ var _busy_t := 0.0
 var _speed_before := 1.0
 var _sleep_day := -1
 var _door_cell := Vector2i.ZERO   # where they stood when they went indoors
+var _prone := 0.0          # 0 standing .. 1 lying flat (drawing)
+## The animated owner (OwnerBody) in place of the crowd figure, in every park.
+var body: OwnerBody = null
 
 
 func _ready() -> void:
-	_type = Person.types_for("Adult")[0]
+	_type = Person.TYPE_SURVIVAL if Game.reserve else Person.types_for("Adult")[0]
 	_model = Person.single(_type, _look)
 	add_child(_model)
+	if OwnerBody.available():
+		body = OwnerBody.new()
+		body.player = self
+		add_child(body)
+		_model.visible = false
+	if Game.reserve:
+		rifle = Rifle.new()
+		rifle.player = self
+		add_child(rifle)
+		axe = Axe.new()
+		axe.player = self
+		add_child(axe)
+		Camp.restore(self)
+
+
+## He carries the rifle: in a reserve, walking on foot (not swimming, not talking).
+func armed() -> bool:
+	return rifle != null and held == "rifle" and Game.reserve and rig != null and rig.walking() and (busy == "" or on_lookout()) and not swimming and talk.is_empty()
+
+
+## On the deck of his lookout in a reserve (not on its stairs): he may shoot from there.
+func on_lookout() -> bool:
+	return busy == "deck" and walkway != null and walkway.is_deck(_piece) and is_instance_valid(walkway.building) and walkway.building.type == Camp.TOWER
+
+
+## 1, 2, 3 pick the rifle, the axe or building, Q swaps back to the last one
+## (a reserve on foot, as in most shooters).
+const TOOLS := ["rifle", "axe", "build"]
+const TOOL_NAMES := {"rifle": "Rifle", "axe": "Axe", "build": "Build"}
+
+func cycle_tool() -> void:
+	if rifle == null or busy != "":
+		return
+	set_held(TOOLS[(TOOLS.find(held) + 1) % TOOLS.size()])
+
+
+## Q: back to what he held before.
+func swap_tool() -> void:
+	if rifle == null or busy != "":
+		return
+	set_held(last_held if last_held != held else TOOLS[(TOOLS.find(held) + 1) % TOOLS.size()])
+
+
+func set_held(what: String) -> void:
+	if rifle == null:
+		return
+	if what != held:
+		last_held = held
+	held = what
+	rifle.sighting = false
+	if what == "build":
+		say("You", "Building: %s, %d wood. Left mouse builds where the frame shows. The wheel changes what." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
+
+
+## The wheel with building in his hands: the next or last thing to build.
+func cycle_build(step: int) -> void:
+	var i := Camp.BUILDS.find(build_pick)
+	build_pick = Camp.BUILDS[posmod(i + step, Camp.BUILDS.size())]
+
+
+## The left mouse button on foot in a reserve, by what is in his hands.
+func use_held() -> void:
+	if (busy != "" and not (held == "rifle" and on_lookout())) or swimming or not talk.is_empty():
+		return
+	match held:
+		"rifle":
+			if armed():
+				rifle.fire()
+		"axe":
+			if axe != null:
+				axe.swing()
+		"build":
+			Camp.build(self)
+
+
+## The frame that shows where the thing he is building will go, green or red.
+func _show_ghost() -> void:
+	var want := held == "build" and Game.reserve and rig != null and rig.walking() and busy == "" and not swimming
+	if not want:
+		if _ghost != null:
+			_ghost.visible = false
+		return
+	if _ghost == null:
+		_ghost = MeshInstance3D.new()
+		_ghost.top_level = true
+		_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_ghost.mesh = BoxMesh.new()
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.no_depth_test = false
+		_ghost.material_override = m
+		add_child(_ghost)
+	var ok := Camp.build_problem(self, build_pick) == ""
+	(_ghost.material_override as StandardMaterial3D).albedo_color = Color(0.3, 1.0, 0.4, 0.35) if ok else Color(1.0, 0.3, 0.25, 0.35)
+	var box := _ghost.mesh as BoxMesh
+	var map := Game.map
+	_ghost.visible = true
+	match build_pick:
+		"fence":
+			var e := Camp.faced_edge(self)
+			var cs := map.edge_cells(e)
+			var mid := (map.cell_center(cs[0]) + map.cell_center(cs[1])) * 0.5
+			mid.y = Game.terrain.height_at(mid.x, mid.z) + 0.6
+			box.size = Vector3(0.12, 1.2, Game.CELL) if e.z == 1 else Vector3(Game.CELL, 1.2, 0.12)
+			_ghost.global_transform = Transform3D(Basis.IDENTITY, mid)
+		"fire":
+			var p := Camp.fire_spot(self)
+			box.size = Vector3(1.2, 0.3, 1.2)
+			_ghost.global_transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 0.15, 0))
+		"tower":
+			var o := Camp.tower_origin(self)
+			var mid := map.cell_center(o + Vector2i(1, 1))
+			mid.y = Game.terrain.height_at(mid.x, mid.z) + 4.5
+			box.size = Vector3(Game.CELL * 3, 9.0, Game.CELL * 3)
+			_ghost.global_transform = Transform3D(Basis.IDENTITY, mid)
+		"hut":
+			var o := Camp.hut_origin(self)
+			var a := map.cell_center(o) - Vector3(Game.CELL, 0, Game.CELL) * 0.5
+			var mid := a + Vector3(Game.CELL, 0, Game.CELL)
+			mid.y = Game.terrain.height_at(mid.x, mid.z) + 1.5
+			box.size = Vector3(Game.CELL * 2, 3.0, Game.CELL * 2)
+			_ghost.global_transform = Transform3D(Basis.IDENTITY, mid)
+
+
+## C: crouch or stand up again (from lying down, up to a crouch).
+func toggle_crouch() -> void:
+	_set_stance(Stance.STAND if stance == Stance.CROUCH else Stance.CROUCH)
+
+
+## Z (a tap): lie down or get up again.
+func toggle_prone() -> void:
+	_set_stance(Stance.STAND if stance == Stance.PRONE else Stance.PRONE)
+
+
+func _set_stance(to: Stance) -> void:
+	if not Game.reserve or busy != "":
+		return
+	if water_depth() > 0.3:
+		stance = Stance.STAND
+		return
+	stance = to
+	if stance != Stance.STAND:
+		run_on = false
+
+
+## What he is doing, for the Hud.
+func stance_name() -> String:
+	if busy == "camp":
+		return "Asleep in the hut" if hut != null else "Asleep"
+	if on_lookout():
+		return "On the lookout"
+	if swimming:
+		return "Swimming"
+	return ["Running" if running() else ("Walking" if moving else "Standing"), "Crouching", "Lying down"][stance]
+
+
+## How far off a herbivore would make him out in the open just now (cover
+## hides him more): the reach of a wary one times `stealth()`.
+func seen_from() -> float:
+	return Dinosaur.OWNER_WARY * stealth()
+
+
+## F in a reserve on foot: the torch on or off.
+func toggle_torch() -> void:
+	torch_on = not torch_on
+	if torch_on and not Game.dark():
+		say("You", "Torch on. Animals see it from far off in the dark.")
+
+
+## The torch: a spot light from his eye along the view, while he is on foot.
+func _show_torch() -> void:
+	var want := torch_on and Game.reserve and rig != null and rig.walking() and busy in ["", "deck"] and not swimming
+	if not want:
+		if _torch != null:
+			_torch.visible = false
+		return
+	if _torch == null:
+		_torch = SpotLight3D.new()
+		_torch.top_level = true
+		_torch.light_color = Color(1.0, 0.93, 0.78)
+		_torch.light_energy = 2.6
+		_torch.spot_range = 38.0
+		_torch.spot_angle = 24.0
+		_torch.spot_attenuation = 0.8
+		_torch.shadow_enabled = false
+		add_child(_torch)
+	_torch.visible = true
+	var cam := rig.camera
+	var dir := -cam.global_basis.z
+	var from := eye() + Vector3.UP * 0.1
+	_torch.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.98 else Vector3.FORWARD), from)
+
+
+## C: stand > crouch > lie down > stand (tests; the keys now toggle each).
+func cycle_stance() -> void:
+	if not Game.reserve:
+		return
+	if water_depth() > 0.3:
+		stance = Stance.STAND
+		return
+	stance = (stance + 1) % 3 as Stance
+	if stance != Stance.STAND:
+		run_on = false
+
+
+## How plainly he shows, as a share of an animal's reach: lower crouched,
+## lower again lying down, higher on the move and running. Always 1 in a
+## park, where nothing of this applies.
+func stealth() -> float:
+	if not Game.reserve:
+		return 1.0
+	var k: float = STANCE_SEEN[stance]
+	if moving:
+		k *= 1.4 if running() else 1.1
+	else:
+		k *= 0.85
+	if Game.dark():
+		k *= TORCH_SEEN if torch_on else NIGHT_SEEN
+	return k
+
+
+## Whether an animal looking from `from` makes him out, when it would see a
+## man standing in the open at `reach` meters: within `reach` x `stealth()`,
+## and further in only as far as the trees and the lie of the ground let it
+## (`ParkMap.sight`: each cell of trees between lets less through, a rise
+## hides him). Close up nothing hides him. In a park: within `reach`.
+func noticed_by(from: Vector3, reach: float) -> bool:
+	var dist := Vector2(position.x - from.x, position.z - from.z).length()
+	if not Game.reserve:
+		return dist <= reach
+	var r := reach * stealth()
+	if dist > r:
+		return false
+	if dist < r * 0.3:
+		return true
+	return dist < r * Game.map.sight(from, eye())
+
+
+## The hut he wakes at after a death: the one he last slept in, else the
+## newest standing. Null with none.
+func home() -> Building:
+	if home_hut != null and is_instance_valid(home_hut) and not home_hut.is_queued_for_deletion():
+		return home_hut
+	var best: Building = null
+	for b in Game.buildings:
+		if is_instance_valid(b) and b.type == Camp.HUT and not b.is_queued_for_deletion():
+			best = b
+	return best
+
+
+func fell() -> void:
+	_fell = true
+
+
+## Where the next walk starts after a death (his hut), or INF to start where the camera looks.
+func respawn_spot() -> Vector3:
+	if not _fell:
+		return Vector3.INF
+	_fell = false
+	var h := home()
+	if h == null:
+		return Vector3.INF
+	return h.global_position + h.global_basis.z * Game.CELL * 2.0
+
+
+## After a death: whole again, fed and watered, standing, a full magazine.
+func revive() -> void:
+	health = 1.0
+	hunger = 0.1
+	thirst = 0.1
+	energy = 1.0
+	if busy == "camp":
+		wake("")
+	stance = Stance.STAND
+	torch_on = false
+	alive_time = 0.0
+	life_kills = {}
+	pack["water"] = Survival.CANTEEN
+	_hurt_t = 0.0
+	hurt_flash = 0.0
+	_spared = 0.0
+	if rifle != null:
+		rifle.rounds = Rifle.MAG
 
 
 ## Puts the player on the path (or open ground) nearest to `p`.
@@ -155,12 +494,20 @@ func eye() -> Vector3:
 		# The head leads, just above the water.
 		var fwd := Vector3(sin(heading), 0, cos(heading))
 		return position + fwd * (1.5 * _swim) + Vector3(0, lerpf(EYE, 0.55, _swim), 0)
-	return position + Vector3(0, EYE, 0)
+	if stance == Stance.PRONE:
+		var ahead := Vector3(sin(heading), 0, cos(heading))
+		return position + ahead * 1.3 + Vector3(0, STANCE_EYE[stance], 0)
+	return position + Vector3(0, STANCE_EYE[stance], 0)
 
 
 func _process(delta: float) -> void:
 	var sdt := Game.sim_dt(delta)
-	if sdt > 0.0 and rig.walking():
+	if sdt > 0.0 and Survival.active(self):
+		var died := Survival.tick(self, sdt)
+		if died != "":
+			Survival.die(self, died)
+			return
+	elif sdt > 0.0 and rig.walking():
 		hunger = minf(1.0, hunger + sdt / 600.0)
 		thirst = minf(1.0, thirst + sdt / 500.0)
 		bladder = minf(1.0, bladder + sdt / 520.0)
@@ -168,19 +515,23 @@ func _process(delta: float) -> void:
 			energy = minf(1.0, energy + sdt / 12.0)
 		elif moving:
 			energy = maxf(0.0, energy - sdt / 700.0)
+	_show_ghost()
+	_show_torch()
+	_hold_z(delta)
+	hurt_dir_t = maxf(0.0, hurt_dir_t - delta)
 	reply_t = maxf(0.0, reply_t - delta)
 	hurt_flash = maxf(0.0, hurt_flash - delta * 1.5)
 	if sdt > 0.0:
 		_spared = maxf(0.0, _spared - sdt)
 		_hurt_t += sdt
-		if _hurt_t > HEAL_AFTER and health < 1.0:
+		if _hurt_t > HEAL_AFTER and health < 1.0 and Survival.may_heal(self):
 			health = minf(1.0, health + sdt / HEAL_TIME)
 	if not talk.is_empty():
 		var who: Variant = talk["who"]
 		if not is_instance_valid(who) or not rig.walking() or position.distance_to(talk["at"]) > TALK_REACH or busy not in ["", "inside"]:
 			end_talk()
 	if sdt > 0.0 and not boosts.is_empty():
-		for o: Object in boosts.keys():
+		for o: Variant in boosts.keys():
 			var left := float(boosts[o]) - sdt
 			if left <= 0.0 or not is_instance_valid(o):
 				boosts.erase(o)
@@ -210,6 +561,11 @@ func _process(delta: float) -> void:
 			_busy_t -= delta
 			if _busy_t <= 0.0 or energy >= 1.0:
 				busy = ""
+		"camp":
+			if not rig.walking() or not Game.reserve:
+				wake("")
+			elif energy >= 1.0 and not Game.dark():
+				wake("You wake rested." if Game.day_time > 0.05 else "You wake at first light, rested.")
 		"sleep":
 			if Game.day != _sleep_day:
 				Game.set_speed(_speed_before)
@@ -223,15 +579,10 @@ func _process(delta: float) -> void:
 				_walk(delta)
 				position.y = inside.position.y
 		"deck":
-			if deck == null or not is_instance_valid(deck.building) or deck.building.is_queued_for_deletion():
+			if walkway == null or deck == null or not is_instance_valid(walkway.building) or walkway.building.is_queued_for_deletion() or not is_instance_valid(deck.building):
 				leave_deck()
-			elif _way != null:
-				if rig.walking():
-					_walk_way(delta)
 			elif rig.walking():
 				_walk(delta)
-				position.y = deck.floor_y()
-				_way_from_floor()
 		"":
 			if rig.walking():
 				_walk(delta)
@@ -243,9 +594,17 @@ func _process(delta: float) -> void:
 	else:
 		swimming = false
 		_swim = 0.0
+	if swimming or water_depth() > 0.3:
+		stance = Stance.STAND
 	rotation.y = heading
-	# Swimming: stretched out forward along the surface.
-	rotation.x = _swim * 1.25
+	# Swimming: stretched out forward along the surface. Lying down: flat on
+	# the ground, the head ahead (the eye is there too).
+	_prone = move_toward(_prone, 1.0 if stance == Stance.PRONE else 0.0, delta * 3.0)
+	if body != null:
+		rotation.x = 0.0   # the animated owner lies and swims by his clips
+	else:
+		rotation.x = maxf(_swim * 1.25, _prone * 1.48)
+	_model.position.y = _prone * 0.16
 	# Legs by the ground really covered: walking and running differ, and the
 	# stride stops when a wall does (see Gait).
 	if busy == "" or busy == "inside" or busy == "deck":
@@ -253,8 +612,21 @@ func _process(delta: float) -> void:
 	else:
 		_gait.step(delta, _gait_rest, heading)
 	_phase = _gait.phase
-	_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride, _look))
-	_model.visible = rig.mode == "third" and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed()
+	if stance == Stance.CROUCH:
+		# Crouched: the seated pose, sunk till the feet are on the ground,
+		# shuffling on the move.
+		var stride := minf(_gait.stride, 0.08)
+		_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, stride, _look, 0, Person.POSE_SIT))
+		_model.position.y = -0.62 * (1.0 - smoothstep(0.0, 0.2, stride) * 0.5)
+	else:
+		_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride * (0.6 if stance == Stance.PRONE else 1.0), _look))
+	var shown := rig.mode == "third" and hut == null and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed()
+	if body != null:
+		_model.visible = false
+		body.visible = shown
+		body.update(delta)
+	else:
+		_model.visible = shown
 	var at_wheel := busy == "drive" and is_instance_valid(driving)
 	var show_seat := rig.mode == "third" and ((busy == "ride" and is_instance_valid(riding)) or at_wheel)
 	if show_seat:
@@ -269,8 +641,15 @@ func _process(delta: float) -> void:
 		_seated.visible = show_seat
 
 
+## Whether the keys are someone else's now: the menu is open or a box is being typed in.
+func keys_taken() -> bool:
+	return (rig != null and rig.menu != null and rig.menu.is_open()) or get_viewport().gui_get_focus_owner() is LineEdit
+
+
 func _walk(delta: float) -> void:
 	var input := Vector2.ZERO
+	if keys_taken():
+		return
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		input.y += 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
@@ -281,7 +660,14 @@ func _walk(delta: float) -> void:
 		input.x -= 1.0
 	if input == Vector2.ZERO:
 		return
+	at_desk = false
 	var speed := RUN_SPEED if running() else WALK_SPEED
+	if stance == Stance.CROUCH:
+		speed = CROUCH_SPEED
+	elif stance == Stance.PRONE:
+		speed = PRONE_SPEED
+	if rifle != null and rifle.aim_k > 0.5:
+		speed = minf(speed, CROUCH_SPEED)
 	var deep := water_depth()
 	if swimming:
 		speed = SWIM_FAST if running() else SWIM_SPEED
@@ -319,12 +705,33 @@ func _wet(delta: float) -> void:
 		Game.fx.splash(Vector3(position.x, Game.WATER_LEVEL, position.z), 0.35)
 
 
+## Drawing: how far into swimming he is (0..1, eased) and how fast he is going over the ground.
+func swim_share() -> float:
+	return _swim
+
+
+func walk_pace() -> float:
+	return _gait.pace
+
+
+## Drawing: a movement of the animated owner (OwnerBody.ACTIONS), if he has one.
+func gesture(action: String) -> void:
+	if body != null:
+		body.play(action)
+
+
 func running() -> bool:
+	if rifle != null and rifle.sighting:
+		return false
+	if stance != Stance.STAND or (Game.reserve and Survival.active(self) and energy < Survival.WEARY):
+		return false
 	return run_on or Input.is_key_pressed(KEY_SHIFT)
 
 
 func toggle_run() -> void:
 	run_on = not run_on
+	if run_on:
+		stance = Stance.STAND
 
 
 ## How much faster a member of staff works just now (BOOST after a chat, else 1).
@@ -356,6 +763,34 @@ func move(input: Vector2, dist: float) -> void:
 		moving = true
 		heading = atan2(dir.x, dir.z)
 		position = p
+	_settle_walkway()
+
+
+## Tests: walks `pl` to world point `to` (flat) in small steps by the keys'
+## own rules; "" once there, else where he stuck.
+static func walk_test(pl: Player, to: Vector3) -> String:
+	for k in 2000:
+		var gap := Vector2(to.x - pl.position.x, to.z - pl.position.z).length()
+		if gap < 0.03:
+			return ""
+		var was := pl.position
+		pl.step_toward(to, 0.05)
+		if pl.position.is_equal_approx(was):
+			var nxt := pl.position + Vector3(to.x - pl.position.x, 0, to.z - pl.position.z).normalized() * 0.05
+			var bw := Game.map.building_at(Game.map.world_to_cell(nxt))
+			var ww := pl.walkway if pl.walkway != null else (Walkway.of(bw) if bw != null else null)
+			return "stuck at %s (y %.2f, busy %s) [%s]" % [str(Vector2(pl.position.x, pl.position.z)), pl.position.y, pl.busy, ww.debug(nxt, pl.position.y) if ww != null else "no walkway"]
+	return "too far"
+
+
+## A step toward world point `to` (tests: walking a building's way by its points).
+func step_toward(to: Vector3, dist: float) -> void:
+	var flat := Vector2(to.x - position.x, to.z - position.z)
+	if flat.length() < 0.001:
+		return
+	var yaw := atan2(flat.x, flat.y)
+	rig.yaw = yaw + PI
+	move(Vector2(0, 1), minf(dist, flat.length()))
 
 
 ## Whether a step from `a` to `b` (one axis at a time) is allowed: not into a
@@ -363,15 +798,25 @@ func move(input: Vector2, dist: float) -> void:
 func can_move(a: Vector3, b: Vector3) -> bool:
 	if inside != null:
 		return inside.can_stand(b)
-	if deck != null:
-		return deck.can_stand(b)
 	var map := Game.map
 	var ca := map.world_to_cell(a)
 	var cb := map.world_to_cell(b)
+	if walkway != null:
+		if walkway.find(b, a.y) >= 0:
+			return true
+		# Off it onto the open ground, at about the same height.
+		if not map.in_bounds(cb) or map.building_at(cb) != null:
+			return false
+		return absf(map.ground_y(b.x, b.z) - a.y) <= Walkway.STEP and map.fence_between(ca, cb) <= 0.0
 	if ca == cb:
 		return true
-	if not map.in_bounds(cb) or map.building_at(cb) != null:
+	if not map.in_bounds(cb):
 		return false
+	var there := map.building_at(cb)
+	if there != null:
+		# Into a viewing building: on its floors.
+		var w := Walkway.of(there)
+		return w != null and busy == "" and w.find(b, a.y) >= 0 and map.fence_between(ca, cb) <= 0.0
 	# Open water is waded and swum; a bridge is not climbed onto from the water.
 	if map.is_water(ca) and not map.is_bridge(ca) and map.is_bridge(cb):
 		return false
@@ -397,6 +842,18 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 
 
 # --- Interacting -------------------------------------------------------------
+
+## Which way he is looking, for what E reaches: in his own view the camera's
+## way (he can turn his head without a step), otherwise the way he last walked.
+func facing() -> float:
+	if rig != null and rig.mode == "first":
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			var f := -cam.global_basis.z
+			if Vector2(f.x, f.z).length() > 0.05:
+				return atan2(f.x, f.z)
+	return heading
+
 
 ## The nearest thing E would use: {"obj": Object, "prompt": String} or {}.
 func target() -> Dictionary:
@@ -428,16 +885,21 @@ func target() -> Dictionary:
 			return {"obj": heli, "prompt": "Space: take off     E: get out"}
 		return {"obj": heli, "prompt": "W / S: forward, back     A / D: turn     Space: climb     C: descend     G: gun     Land and press E to get out"}
 	if busy == "inside" and inside != null:
-		return inside.target(position, heading)
+		return inside.target(position, facing())
 	if busy == "deck" and deck != null:
 		return _deck_target()
 	if busy != "":
 		return {}
+	if Survival.active(self):
+		var need := Survival.target(self)
+		if not need.is_empty():
+			return need
 	if Game.plot != null and Game.plot.near_tooth(position):
 		return {"obj": Game.plot, "prompt": "E: pick up the tooth"}
 	if Game.plot != null and Game.plot.near_stranger(position):
 		return {"obj": Game.plot.stranger(), "prompt": "E: talk to the stranger"}
-	var fwd := Vector3(sin(heading), 0, cos(heading))
+	var f := facing()
+	var fwd := Vector3(sin(f), 0, cos(f))
 	var best: Object = null
 	var best_d := REACH
 	for v in Game.visitors:
@@ -483,6 +945,9 @@ func target() -> Dictionary:
 		var what := _building_action(b)
 		if what != "":
 			return {"obj": b, "prompt": "E: %s" % what}
+		if busy == "" and Walkway.of(b) != null:
+			var how := {"tower": "Walk in under the frame to climb the stairs", "platform": "Walk up the stairs to the landing", "dome": "Walk in at the door and down to the tunnel"}
+			return {"obj": null, "prompt": how.get(Walkway.of(b).kind, "")}
 	return {}
 
 
@@ -528,12 +993,12 @@ func _building_action(b: Building) -> String:
 		"view":
 			if b.data.has("balloon"):
 				return "take a balloon ride" if not (b.get_node("Balloon") as Balloon).aloft() else ""
-			return "climb the viewing tower" if kind == "tower" else ("go down the tunnel to the viewing dome" if b.view_eye() != Vector3.INF else "")
+			return ""
 		"room":
 			return "sleep at the hotel until morning"
 	match kind:
 		"viewing":
-			return "climb the viewing platform"
+			return ""
 		"bus_stop":
 			return "wait for the bus" if Game.staff.bus_route.has(b) else ""
 		"shelter":
@@ -567,7 +1032,10 @@ func interact() -> void:
 			return
 	if t.is_empty():
 		return
-	var obj: Object = t["obj"]
+	if t.has("survival"):
+		Survival.use(self, t)
+		return
+	var obj: Object = Game.live(t["obj"])
 	if Game.plot != null and obj == Game.plot.stranger():
 		start_talk(obj as Node3D, Plot.STRANGER, Game.plot.stranger_name())
 		return
@@ -578,16 +1046,8 @@ func interact() -> void:
 	if busy == "inside":
 		_use_indoors(t)
 		return
-	if busy == "deck":
-		if String(t.get("do", "")) == "leave":
-			var w := _door_way()
-			if w != null:
-				take_way(w)
-			else:
-				leave_deck()
-			return
-		if obj == null:
-			return
+	if busy == "deck" and obj == null:
+		return
 	var spoken_to := boosts.has(obj)   # staff: already spurred on (for the spoken line)
 	if obj is StaffWalker:
 		var w := obj as StaffWalker
@@ -703,8 +1163,8 @@ func _use(b: Building) -> void:
 				balloon = basket
 				basket.board_player()
 				_go_up(b.view_eye(), "Up and away: the burner roars and the park drops below.")
-			elif Deck.of(b) != null:
-				walk_deck(b, "From up here you can see the whole enclosure." if kind == "tower" else "Face to face with them, behind the glass.")
+			elif Walkway.of(b) != null:
+				say("You", "Walk in to go up." if kind == "tower" else "Walk in at the door to go down.")
 		"room":
 			busy = "sleep"
 			_sleep_day = Game.day
@@ -714,7 +1174,7 @@ func _use(b: Building) -> void:
 		_:
 			match kind:
 				"viewing":
-					walk_deck(b, "A fine view over the fence.")
+					say("You", "Walk up its stairs.")
 				"bus_stop":
 					busy = "bus_wait"
 					wait_stop = b
@@ -747,6 +1207,7 @@ func enter(b: Building) -> void:
 
 ## Out again, to where they came in (or the nearest ground if that has gone).
 func leave_building() -> void:
+	at_desk = false
 	if is_instance_valid(inside):
 		inside.queue_free()
 	inside = null
@@ -765,9 +1226,16 @@ func leave_building() -> void:
 ## something in the room, or the door.
 func _use_indoors(t: Dictionary) -> void:
 	var b := inside.building
-	match String(t.get("do", "")):
+	var act := String(t.get("do", ""))
+	if act.begins_with("window:"):
+		want_window = act.substr(7)
+		at_desk = true
+		return
+	match act:
 		"leave":
 			leave_building()
+		"computer":
+			use_desk()
 		"bladder":
 			bladder = 0.0
 			say("You", "Much better.")
@@ -799,6 +1267,17 @@ func _use_indoors(t: Dictionary) -> void:
 				b.customers += 1
 			elif e == inside.staff[0] and not b.broken:
 				_served_indoors(b)
+
+
+## Sits him at his office computer (Interior._room_hq): it opens the park's windows.
+func use_desk() -> void:
+	if not is_instance_valid(inside):
+		return
+	position = inside.position + Interior.OFFICE_DESK + Vector3(1.0, 0, 0)
+	heading = -PI * 0.5
+	rig.face_direction(Vector3.LEFT, -0.5 if rig.mode == "first" else 0.4)
+	at_desk = true
+	want_window = "office"
 
 
 ## What the person at the counter or desk does for the owner besides talking.
@@ -835,36 +1314,67 @@ func _go_up(eye_at: Vector3, line: String) -> void:
 	say("You", line)
 
 
-## Up the stairs of a platform or tower, or in at a dome's entrance: they walk
-## the stairs or the tunnel (`_way`) and then its deck (busy "deck").
-func walk_deck(b: Building, line := "") -> void:
-	var d := Deck.of(b)
-	if d == null or busy != "":
-		return
-	deck = d
-	_deck_door = b
+## On the floors of a viewing building (busy "deck"): he has walked in from
+## the ground (`_settle_walkway`), or is set straight onto its deck (`walk_deck`).
+func _on_walkway(w: Walkway, i: int) -> void:
+	walkway = w
+	_piece = i
+	deck = w.deck
 	busy = "deck"
-	_deck_from = position
 	under_deck = false
+	_deck_said = false
 	if Game.selected != null:
 		Game.select(null)
-	_way = Deck.way_of(b)
-	if _way != null:
-		_way_s = 0.0
-		_way_dir = 1.0
-		position = _way.at(0.0)
-		heading = _way.yaw(0.0)
-		rig.face_direction(Vector3(sin(heading), 0, cos(heading)), 0.25 if rig.mode == "third" else 0.0)
-	else:
-		_on_floor()
+
+
+## After a step: onto a viewing building's floors from the ground, along them
+## (at their height), or off them onto the ground again.
+func _settle_walkway() -> void:
+	if walkway != null:
+		var i := walkway.find(position, position.y)
+		if i < 0:
+			_off_walkway()
+			return
+		position.y = walkway.y_at(i, position)
+		if walkway.is_deck(i) and not walkway.is_deck(_piece) and not _deck_said:
+			_deck_said = true
+			say("You", {"tower": "From up here you can see the whole enclosure.", "platform": "A fine view over the fence.", "dome": "Face to face with them, behind the glass."}.get(walkway.kind, ""))
+		_piece = i
+	elif busy == "":
+		var b := Game.map.building_at(Game.map.world_to_cell(position))
+		var w := Walkway.of(b) if b != null else null
+		if w != null:
+			var i := w.find(position, position.y)
+			if i >= 0:
+				_on_walkway(w, i)
+				position.y = w.y_at(i, position)
+
+
+func _off_walkway() -> void:
+	walkway = null
+	deck = null
+	_piece = -1
+	if busy == "deck":
+		busy = ""
+	position.y = Game.map.ground_y(position.x, position.z)
+
+
+## Straight onto the deck of a platform or tower, or a dome's floor by entrance `b` (tests, pictures).
+func walk_deck(b: Building, line := "") -> void:
+	var w := Walkway.of(b)
+	if w == null or busy != "":
+		return
+	_on_walkway(w, w.pieces.size() - 1)
+	_on_floor()
+	_deck_said = true
 	if line != "":
 		say("You", line)
 
 
 ## Off the stairs onto the deck: facing out over the rail, an exhibit in view if one is near.
 func _on_floor() -> void:
-	_way = null
 	position = deck.entry()
+	_piece = walkway.pieces.size() - 1 if walkway != null else -1
 	var aim := deck.world(deck.mid) - deck.world(deck.door)
 	var nearest := 70.0
 	for dino in Game.dinosaurs:
@@ -876,120 +1386,51 @@ func _on_floor() -> void:
 	heading = atan2(aim.x, aim.z)
 
 
-## On the stairs or in the tunnel: forward and back along it, whichever way
-## the keys point by the view; the view turns with the bends.
-func _walk_way(delta: float) -> void:
-	var input := Vector2.ZERO
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		input.y += 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		input.y -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		input.x += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		input.x -= 1.0
-	if input == Vector2.ZERO:
-		return
-	move_way(input.normalized(), (RUN_SPEED * 0.7 if running() else WALK_SPEED) * delta)
-
-
-## A step of `dist` meters along the way, by `input` as in `move`.
-func move_way(input: Vector2, dist: float) -> void:
-	var yaw := rig.yaw
-	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
-	var dir := (fwd.cross(Vector3.UP) * input.x + fwd * input.y).normalized()
-	var along := _way.yaw(_way_s)
-	var push := dir.dot(Vector3(sin(along), 0, cos(along)))
-	# Across the way the keys mean what they last meant.
-	if absf(push) > 0.3:
-		_way_dir = signf(push)
-	_way_s += _way_dir * dist
-	moving = true
-	if _way_s >= _way.length:
-		_on_floor()
-		return
-	if _way_s <= 0.0:
-		position = _way.at(0.0)
-		_deck_from = position
-		leave_deck()
-		return
-	position = _way.at(_way_s)
-	var now := _way.yaw(_way_s)
-	rig.turn_by(angle_difference(along, now))
-	heading = now if _way_dir > 0.0 else now + PI
-
-
-## The way they came up by (a dome has an entrance or several, each with its tunnel).
-func _door_way() -> Way:
-	if deck == null:
-		return null
-	return Deck.way_of(_deck_door) if is_instance_valid(_deck_door) else deck.way
-
-
-## Walking off the floor at the head of the stairs puts them back on the way.
-func _way_from_floor() -> void:
-	var w := _door_way()
-	var input := Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_W)) - float(Input.is_key_pressed(KEY_S)))
-	if w == null or input == Vector2.ZERO or position.distance_to(deck.entry()) > 0.5:
-		return
-	var fwd := Vector3(-sin(rig.yaw), 0, -cos(rig.yaw))
-	var dir := (fwd.cross(Vector3.UP) * input.x + fwd * input.y).normalized()
-	var back := w.yaw(w.length) + PI
-	if dir.dot(Vector3(sin(back), 0, cos(back))) > 0.6:
-		take_way(w)
-
-
-## Onto the stairs or into the tunnel from the deck, to go back.
-func take_way(w: Way) -> void:
-	_way = w
-	_way_s = w.length - 0.02
-	_way_dir = -1.0
-	position = w.at(_way_s)
-
-
-## In the tunnel or on its closed stairs, where there is no room for a view from behind.
+## In the dome's hut, on its closed stairs or in the tunnel, where there is no room for a view from behind.
 func enclosed() -> bool:
-	return busy == "deck" and _way != null and deck != null and deck.kind == "dome" and _way_s > 1.3
+	return busy == "deck" and walkway != null and walkway.is_closed(_piece)
 
 
-## How steeply the way climbs where they are, the way they are going (radians, down negative).
+## How steeply the floor climbs where he is, the way he is facing (radians, down negative).
 func way_pitch() -> float:
-	if _way == null:
+	if walkway == null or not walkway.is_stair(_piece):
 		return 0.0
-	var a := _way.at(_way_s - 0.4)
-	var b := _way.at(_way_s + 0.4)
-	return atan2(b.y - a.y, maxf(0.05, Vector2(b.x - a.x, b.z - a.z).length())) * _way_dir
+	var f := Vector3(sin(heading), 0, cos(heading)) * 0.4
+	var i := _piece
+	var a := walkway.y_at(i, position - f)
+	var b := walkway.y_at(i, position + f)
+	return atan2(b - a, 0.8)
 
 
-## On the stairs or in the tunnel (not yet on the deck).
+## On the stairs, the ground under a tower or in the tunnel (not on the deck).
 func on_way() -> bool:
-	return busy == "deck" and _way != null
+	return busy == "deck" and walkway != null and not walkway.is_deck(_piece)
 
 
-## Off the deck: at the foot of the stairs (or outside the dome's entrance),
-## at once if they did not walk back.
+## Out of the viewing building at once (leaving walk mode, the building gone):
+## set down where its way starts outside.
 func leave_deck() -> void:
-	var w := _door_way()
-	var foot := w.at(0.0) if w != null else _deck_from
+	var foot := walkway.outside() if walkway != null and is_instance_valid(walkway.building) else position
+	walkway = null
 	deck = null
-	_way = null
-	_deck_door = null
+	_piece = -1
 	if busy == "deck":
 		busy = ""
 	var map := Game.map
 	var out := map.world_to_cell(foot)
 	if map.building_at(out) != null or not map.is_walkable(out):
 		out = map.nearest_walkable(out, 8)
-		foot = map.cell_center(out) if out != ParkMap.NO_CELL else _deck_from
+		foot = map.cell_center(out) if out != ParkMap.NO_CELL else foot
 	position = foot
+	position.y = map.ground_y(position.x, position.z)
 
 
 ## On a deck E talks to the guest in front, or takes the stairs back at their head.
 func _deck_target() -> Dictionary:
-	if _way != null:
-		var where := "tunnel" if deck.kind == "dome" else "stairs"
-		return {"obj": null, "prompt": "W / S: along the %s" % where}
-	var fwd := Vector3(sin(heading), 0, cos(heading))
+	if not walkway.is_deck(_piece):
+		return {}
+	var f := facing()
+	var fwd := Vector3(sin(f), 0, cos(f))
 	var best: Visitor = null
 	var best_d := 1.6
 	for v in Game.visitors:
@@ -1000,12 +1441,9 @@ func _deck_target() -> Dictionary:
 		if absf(v.draw_pos.y - position.y) < 1.0 and d < best_d and (d < 0.6 or Vector3(to.x, 0, to.z).normalized().dot(fwd) > 0.3):
 			best = v
 			best_d = d
-	var back := "down into the tunnel" if deck.kind == "dome" else "down the stairs"
 	if best != null:
 		return {"obj": best, "prompt": "E: talk to %s" % best.display_name}
-	if deck.at_door(position):
-		return {"obj": deck.building, "do": "leave", "prompt": "E: %s" % back}
-	return {"obj": null, "prompt": "Walk to the stairs to go back %s" % ("up the tunnel" if deck.kind == "dome" else "down")}
+	return {}
 
 
 func _come_down() -> void:
@@ -1148,6 +1586,8 @@ func end_flight() -> void:
 ## Any key that moves them gets them out of a seat, off a viewing deck or away from the bus stop.
 func cancel_busy() -> void:
 	match busy:
+		"camp":
+			wake("You get up.")
 		"sit":
 			busy = ""
 		"view":
@@ -1163,24 +1603,139 @@ func cancel_busy() -> void:
 ## In a vehicle, the helicopter, a building, up a viewing deck or asleep in
 ## his room he is out of reach.
 func exposed() -> bool:
-	return rig != null and rig.walking() and busy in ["", "sit", "bus_wait"] and _spared <= 0.0
+	return rig != null and rig.walking() and (busy in ["", "sit", "bus_wait", "camp"] or (busy == "deck" and walkway != null and walkway.is_ground(_piece))) and _spared <= 0.0 and hut == null
+
+
+# --- Sleeping rough (a nature reserve) ------------------------------------------
+## Z lies him down to sleep where he is (`busy` "camp", lying, the game at
+## SLEEP_SPEED), when he is tired enough (`Survival.SLEEPY`). Out of energy he
+## falls asleep where he stands. He wakes rested once it is day, to a bite, or
+## when he moves. Asleep he is in the open: the hunters can find him.
+const SLEEP_SPEED := 4.0
+
+func sleep_rough() -> void:
+	if busy == "camp":
+		wake("You get up.")
+		return
+	if not Survival.active(self) or busy != "" or not talk.is_empty():
+		return
+	if swimming or water_depth() > 0.1:
+		say("You", "Not in the water.")
+		return
+	if energy > Survival.SLEEPY:
+		say("You", "You are not tired enough to sleep.")
+		return
+	if hunter_near():
+		say("You", "Not with a hunter after you.")
+		return
+	_lie_down("You lie down in the grass and sleep.")
+
+
+## Z pressed (a reserve on foot): a tap lies him down or gets him up, held
+## past Z_HOLD it sleeps (lying down first, as anyone does).
+const Z_HOLD := 0.55
+
+func press_z() -> void:
+	if busy == "camp":
+		wake("You get up.")
+		return
+	_z_down = 0.0
+
+
+func _hold_z(delta: float) -> void:
+	if _z_down < 0.0:
+		return
+	if Input.is_key_pressed(KEY_Z) and not keys_taken():
+		_z_down += delta
+		if _z_down >= Z_HOLD:
+			_z_down = -1.0
+			sleep_rough()
+	else:
+		_z_down = -1.0
+		toggle_prone()
+
+
+## Out of energy: asleep where he stands, whatever is about.
+func collapse() -> void:
+	if busy == "camp" or not Survival.active(self) or busy != "":
+		return
+	_lie_down("You cannot keep your eyes open. You fall asleep where you stand.")
+
+
+## E at his hut when tired: asleep inside it, where nothing can get at him.
+var hut: Building = null
+
+func sleep_in_hut(b: Building) -> void:
+	if b == null or busy != "" or not Survival.active(self):
+		return
+	_lie_down("You bar the door of your hut and sleep.")
+	hut = b
+	home_hut = b
+
+
+func _lie_down(line: String) -> void:
+	end_talk()
+	pack_open = false
+	if rifle != null:
+		rifle.sighting = false
+	busy = "camp"
+	stance = Stance.PRONE
+	run_on = false
+	_speed_before = Game.speed if Game.speed > 0.0 else 1.0
+	Game.set_speed(maxf(Game.speed, SLEEP_SPEED))
+	say("You", line)
+
+
+func wake(line: String) -> void:
+	if busy != "camp":
+		return
+	busy = ""
+	if hut != null:
+		stance = Stance.STAND
+		hut = null
+	Game.set_speed(_speed_before)
+	if line != "":
+		say("You", line)
+
+
+## A carnivore is after him now.
+func hunter_near() -> bool:
+	for d in Game.dinosaurs:
+		if not d.dead and d.state == Dinosaur.State.HUNT and d._target == self:
+			return true
+	return false
 
 
 ## A bite from `attacker` (Dinosaur._act, State.HUNT).
 func take_damage(amount: float, attacker: Node) -> void:
 	if not exposed():
 		return
-	if busy != "":
+	if busy == "camp":
+		wake("You wake to teeth!")
+	elif busy != "":
 		cancel_busy()
 	health -= amount / OWNER_HP
 	_hurt_t = 0.0
+	if hurt_flash < 0.5:
+		gesture("hit")
 	hurt_flash = 1.0
+	if attacker is Node3D:
+		hurt_from = (attacker as Node3D).global_position
+		hurt_dir_t = 1.4
 	if health <= 0.0:
+		if Game.reserve:
+			Survival.die(self, "", ((attacker as Dinosaur).display_name if attacker is Dinosaur else "a dinosaur"))
+			if attacker is Dinosaur:
+				(attacker as Dinosaur).hunger = maxf(0.0, (attacker as Dinosaur).hunger - 0.25)
+			return
 		_mauled(attacker)
 
 
 ## A hunter has set its sights on him: a warning, once per chase.
 func hunted_by(d: Dinosaur) -> void:
+	if Game.reserve:
+		say("You", "%s is coming for you. Shoot it, or run!" % d.display_name)
+		return
 	say("You", "%s is coming for you. Run, or get inside!" % d.display_name)
 
 

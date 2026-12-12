@@ -15,3 +15,5 @@ The production GLBs are rigged, animated adaptations of the approved generated m
 The Tyrannosaurus uses the separately approved text-generated T-rex mesh; its mesh and textures have also been smoothed (`HIDE` in `tools/rigging/rig.py`). All eight have been oriented, scaled, skinned and animated for the game.
 
 Deinosuchus and Ankylosaurus (2026-12-10) were generated for this game with fal (a reference picture from our own description with Nano Banana 2, then a mesh with Hunyuan 3D 3.1 Pro), reduced by `tools/rigging/fit.py` and rigged like the rest. No outside artwork was used for them.
+
+Thescelosaurus and Quetzalcoatlus (2026-12-11) were made the same way. The Quetzalcoatlus in flight (`assets/environment/pterosaur_flight.res`) is a separate fal model of it gliding, reduced by `tools/environment/vulture.py pterosaur`.

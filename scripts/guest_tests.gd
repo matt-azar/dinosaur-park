@@ -302,7 +302,7 @@ func _reach_report() -> void:
 		var v := int(_income[k])
 		if Game.INCOME_CATEGORIES.has(k):
 			income += v
-		elif ["Upkeep", "Salaries", "Staff work", "Compensation"].has(k):
+		elif Game.RUNNING_CATEGORIES.has(k):
 			costs -= v
 	var days := maxf(1.0, float(Game.day - _day0))
 	var whole := days * Game.DAY_LENGTH
@@ -1434,6 +1434,7 @@ func _door_look(bus: Vehicle, n: int) -> void:
 	bus._show_aboard()
 	_waiting(stop, maxi(2, n / 2), bus.global_transform * Vector3(-4.6, 0, 0.5))
 	bus._stop = stop
+	bus.hold_door = String(_args["seats"]).split(",").has("open")
 	bus.set_process(false)
 	bus._call_at(stop)
 	_door_bus = bus

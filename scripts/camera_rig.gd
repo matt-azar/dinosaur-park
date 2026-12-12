@@ -52,8 +52,11 @@ var _orbit_target := Vector3.ZERO
 var close_view := false
 var _slope := 0.0          # the tilt of the view on a closed stair
 var _far_outside := -1.0   # the camera's reach before the owner went indoors
+var _scoped := false
 
 const DRAG_START := 6.0
+## The camera's usual angle of view, degrees (the rifle's scope narrows it).
+const FOV := 50.0
 
 signal walk_changed(mode: String)
 
@@ -63,7 +66,7 @@ var force_free := false
 
 func _ready() -> void:
 	process_priority = 1   # Follow the vehicle after its suspension and the basket after its sway.
-	camera.fov = 50.0
+	camera.fov = FOV
 	camera.near = 0.3
 	camera.far = 1200.0
 	add_child(camera)
@@ -151,6 +154,10 @@ func _set_mode(to: String) -> void:
 	if to == "orbit":
 		mode = "orbit"
 		follow = null
+		player.pack_open = false
+		player.at_desk = false
+		camera.fov = FOV
+		_scoped = false
 		if player.busy == "inside":
 			player.leave_building()
 		if player.busy == "deck":
@@ -167,6 +174,10 @@ func _set_mode(to: String) -> void:
 	else:
 		if mode == "orbit":
 			_orbit_target = target
+			var home := player.respawn_spot()
+			if home != Vector3.INF:
+				follow = null
+				target = Vector3(home.x, target.y, home.z)
 			player.place_near(follow.position if follow != null and is_instance_valid(follow) else target)
 			player.heading = yaw + PI
 			_walk_pitch = 0.25
@@ -281,13 +292,18 @@ func face_direction(direction: Vector3, tilt: float) -> void:
 
 
 func _at_eye() -> bool:
-	return mode == "first" or player.busy in ["view", "sleep"]
+	return mode == "first" or player.busy in ["view", "sleep"] or _scoping()
+
+
+## The rifle at his eye (a reserve, right mouse held): the view is through the scope.
+func _scoping() -> bool:
+	return player != null and player.rifle != null and player.rifle.aim_k > 0.5
 
 
 func _walk_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not cursor_free():
 		var mm := event as InputEventMouseMotion
-		var s := 0.0035
+		var s := 0.0035 * camera.fov / FOV
 		yaw -= mm.relative.x * s
 		_want_yaw = yaw
 		var lo := -1.35 if _at_eye() else -0.5
@@ -296,13 +312,35 @@ func _walk_input(event: InputEvent) -> void:
 		var mb := event as InputEventMouseButton
 		match mb.button_index:
 			MOUSE_BUTTON_WHEEL_UP:
-				_walk_dist = maxf(2.0, _walk_dist * 0.88)
+				if player.rifle != null and player.rifle.sighting:
+					player.rifle.zoom(true)
+				elif _building_in_hand():
+					player.cycle_build(-1)
+				else:
+					_walk_dist = maxf(2.0, _walk_dist * 0.88)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				_walk_dist = minf(14.0, _walk_dist * 1.12)
+				if player.rifle != null and player.rifle.sighting:
+					player.rifle.zoom(false)
+				elif _building_in_hand():
+					player.cycle_build(1)
+				else:
+					_walk_dist = minf(14.0, _walk_dist * 1.12)
+			MOUSE_BUTTON_LEFT:
+				# A reserve on foot: fire the rifle, swing the axe or build (Player.held).
+				if player.rifle != null and not cursor_free() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+					player.use_held()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
-		if k == KEY_E:
+		var wild := player.rifle != null and Game.reserve   # a reserve on foot: the survival keys
+		if wild and k in [KEY_1, KEY_2, KEY_3] and player.busy == "":
+			player.set_held(Player.TOOLS[k - KEY_1])
+			get_viewport().set_input_as_handled()
+		elif k == KEY_CAPSLOCK:
+			player.toggle_run()
+		elif k == KEY_E:
 			player.interact()
+		elif k == KEY_F and wild:
+			player.toggle_torch()
 		elif k == KEY_F:
 			player.take_wheel()
 		elif k == KEY_H:
@@ -311,17 +349,41 @@ func _walk_input(event: InputEvent) -> void:
 			# Only in the air: in the strategy view G is the rock tool.
 			if player.busy == "fly" and is_instance_valid(player.heli):
 				player.heli.toggle_gun()
+		elif k == KEY_R and wild:
+			# Reload, as in any shooter (Shift or Caps Lock runs).
+			if player.held != "rifle":
+				player.set_held("rifle")
+			player.rifle.reload()
 		elif k == KEY_R:
 			player.toggle_run()
+		elif k == KEY_Z and wild:
+			# A tap lies down or gets up, held it sleeps (or wakes him).
+			player.press_z()
+		elif k == KEY_Q and player.rifle != null:
+			player.swap_tool()
+		elif k == KEY_I and player.rifle != null:
+			player.pack_open = not player.pack_open
+		elif k == KEY_T and player.rifle != null and player.busy == "" and Survival.active(player):
+			Survival.sip(player)
+		elif k == KEY_X and player.rifle != null and player.busy == "":
+			Camp.eat(player)
+		elif k == KEY_C:
+			# Crouch or stand (a reserve on foot; in the air C descends).
+			if player.busy == "":
+				player.toggle_crouch()
 		elif k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			player.cancel_busy()
+
+
+func _building_in_hand() -> bool:
+	return player.rifle != null and Game.reserve and player.held == "build" and player.busy == "" and not cursor_free()
 
 
 ## Walking, driving, flying or indoors, holding Alt lets go of the mouse: the
 ## view stops following it and the pointer can click what is on the screen
 ## (advice cards, windows). Letting go of Alt gives the mouse back to the view.
 func cursor_free() -> bool:
-	return walking() and (force_free or Input.is_key_pressed(KEY_ALT))
+	return walking() and (force_free or Input.is_key_pressed(KEY_ALT) or (player != null and (player.pack_open or player.at_desk)))
 
 
 ## Places the camera behind the player (third person) or at their eyes (first).
@@ -349,6 +411,16 @@ func _walk_process() -> void:
 			_want_yaw = yaw
 		_mount_yaw = angle
 	_mount = mount
+	# The rifle's scope: the view narrows, sways with his breathing, and in
+	# third person the camera comes to his eye (the pitch is read the other
+	# way round there, so it is turned over on the way in and out).
+	var scope := _scoping()
+	if scope != _scoped and mode == "third":
+		_walk_pitch = clampf(-_walk_pitch, -1.35, 1.3) if scope else clampf(-_walk_pitch, -0.5, 1.3)
+	_scoped = scope
+	var want_fov := player.rifle.fov(FOV) if player.rifle != null else FOV
+	if absf(camera.fov - want_fov) > 0.01:
+		camera.fov = want_fov
 	var inside := _at_eye()
 	var room := player.inside
 	# In a tunnel there is no room behind him: his own view.
@@ -367,6 +439,12 @@ func _walk_process() -> void:
 		# Down a stair he looks down it, up one up it.
 		_slope = lerpf(_slope, player.way_pitch() * 0.75 if shut else 0.0, minf(1.0, get_process_delta_time() * 5.0))
 		camera.rotation = Vector3(-_walk_pitch + 0.15 + _slope if shut else _walk_pitch, yaw, 0)
+		if player.rifle != null and not shut:
+			var sway := player.rifle.sway()
+			camera.rotation += Vector3(sway.y, sway.x, 0)
+			if scope:
+				# Aiming: he faces where he looks.
+				player.heading = yaw + PI
 		return
 	if room != null:
 		# Behind the owner as far as the walls and ceiling allow.
@@ -385,7 +463,7 @@ func _walk_process() -> void:
 	close_view = false
 	# The helicopter or car itself, not the player's copy of where it was: that
 	# may be a frame old, and at flying speed the view would shake.
-	var head := player.position + Vector3(0, 1.5, 0)
+	var head := player.position + Vector3(0, [1.5, 1.0, 0.55][player.stance], 0)
 	if flying or at_wheel:
 		head = mount.global_position + Vector3(0, 2.2 if flying else 1.9, 0)
 		target = mount.global_position
@@ -436,7 +514,7 @@ func _view_blocked(head: Vector3, back: Vector3, reach: float, flying: bool, alo
 		if not solid and c != here and map.in_bounds(c) and not aloft:
 			var ground := map.ground_y(q.x, q.z)
 			var b := map.building_at(c)
-			solid = b != null and q.y < ground + 7.0 and not (flying and b.data.get("kind", "") == "helipad") and not (player.deck != null and b == player.deck.building)
+			solid = b != null and q.y < ground + 7.0 and not (flying and b.data.get("kind", "") == "helipad") and not (player.deck != null and b == player.deck.building) and not (player.walkway != null and b == player.walkway.building)
 			if not solid and q.y < ground + 9.0:
 				solid = map.tree[map.idx_v(c)] != 0
 				if flying and not solid:

@@ -162,6 +162,8 @@ func _advance_weather() -> void:
 
 func _lightning() -> void:
 	flash = 1.0
+	for d in Game.dinosaurs:
+		d.thunder()
 	var severe := severity >= SEVERE_MIN
 	if randf() > (0.5 if severe else 0.25):
 		return
@@ -247,11 +249,11 @@ func _is_met(id: String) -> bool:
 		"tech1":
 			return Game.research != null and Game.research.projects_done >= 1
 		"species3":
-			return Game.species_on_show().size() >= 3
+			return Game.species_on_show(true).size() >= 3
 		"species6":
-			return Game.species_on_show().size() >= 6
+			return Game.species_on_show(true).size() >= 6
 		"species_all":
-			return Game.species_on_show().size() >= Game.SPECIES.size()
+			return Game.species_on_show(true).size() >= Game.SPECIES.size()
 		"rating3":
 			return Game.feedback.size() >= 20 and Game.rating >= 3.0
 		"rating45":

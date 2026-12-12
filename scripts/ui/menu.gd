@@ -37,6 +37,7 @@ var _quit_button: Button
 ## exercise starts at once, and the new park is the title's own button.
 var title_mode := false
 var _awards_box: VBoxContainer
+var _seed_label: Label
 
 
 func _ready() -> void:
@@ -71,12 +72,17 @@ func _ready() -> void:
 	tabs.custom_minimum_size = Vector2(640, 500)
 	col.add_child(tabs)
 	_build_game_tab(_tab(tabs, "Load" if title_mode else "Game"))
-	_build_exercises_tab(_tab(tabs, "Exercises"))
+	# Exercises are started from the main menu only (Matt, 2026-12-11).
+	if title_mode:
+		_build_exercises_tab(_tab(tabs, "Exercises"))
 	_graphics_box = _tab(tabs, "Graphics")
 	_build_graphics_tab()
 	_build_interface_tab(_tab(tabs, "Interface"))
 	_build_audio_tab(_tab(tabs, "Sound"))
 	_build_controls_tab(_tab(tabs, "Controls"))
+	# The sandbox has a tab of its own (Matt, 2026-12-11). A reserve has no money.
+	if not title_mode and not Game.reserve:
+		_build_sandbox(_tab(tabs, "Sandbox"))
 	_awards_box = _tab(tabs, "Achievements")
 	_button(col, "Back" if title_mode else "Resume", close)
 	_root.visible = false
@@ -119,8 +125,6 @@ func _build_game_tab(col: VBoxContainer) -> void:
 	_button(both, "Open...", func() -> void: open_browser("open")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_option(col, "Autosave at the end of each day", ["Off", "On"], 1 if Settings.autosave else 0, func(i: int) -> void: Settings.set_value("autosave", i == 1))
 	_build_browser()
-	if not Game.reserve:
-		_build_sandbox(col)
 	_quit_button = _button(col, "Quit to main menu", func() -> void:
 		if _quit_armed:
 			close()
@@ -129,6 +133,10 @@ func _build_game_tab(col: VBoxContainer) -> void:
 			_quit_armed = true
 			_quit_button.text = "Click again to leave this park (save it first)")
 	_button(col, "Quit to desktop", func() -> void: get_tree().quit())
+	# The island's seed, at the foot of the tab (Matt, 2026-12-11).
+	_seed_label = Label.new()
+	_seed_label.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+	col.add_child(_seed_label)
 
 
 # --- Saves -----------------------------------------------------------------------
@@ -492,6 +500,7 @@ func _build_graphics_tab() -> void:
 	_option(col, "Effects (dust, spray, birds, cloud shadows)", ["Off", "On"], Settings.effects, func(i: int) -> void: set_and_refresh.call("effects", i))
 	_option(col, "Surface detail", ["Plain", "Textured"], Settings.detail, func(i: int) -> void: set_and_refresh.call("detail", i))
 	_option(col, "Glow", ["Off", "On"], Settings.glow, func(i: int) -> void: set_and_refresh.call("glow", i))
+	_option(col, "Nights in a reserve", Settings.NIGHT_NAMES, Settings.night_light, func(i: int) -> void: Settings.set_value("night_light", i))
 	_option(col, "Anti-aliasing", ["Off", "2x", "4x"], Settings.msaa, func(i: int) -> void: set_and_refresh.call("msaa", i))
 	_option(col, "3D resolution", ["50%", "75%", "100%"], [0.5, 0.75, 1.0].find(Settings.render_scale), func(i: int) -> void: set_and_refresh.call("render_scale", [0.5, 0.75, 1.0][i]))
 
@@ -561,6 +570,7 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"Tab: walk the park yourself. Tab again goes back to the park view.",
 		"V while walking, driving, flying or indoors: switch between third person and first person. The game remembers your choice.",
 		"Walking: WASD to move, R to switch between walking and running (hold Shift to run), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. Walk into water to wade, and swim where it is too deep to stand. Hold Alt to free the mouse and click advice, buttons and windows (the same when driving, flying and indoors). Let go to look round again. A chat cheers a guest up for the day and spurs staff on for a while.",
+		"Walking in a nature reserve: you carry a rifle. Right mouse: look through the scope (wheel: zoom, hold Shift: steady your aim). Left mouse: fire. R: reload. 1: rifle, 2: axe, 3: build (wheel: what to build), Q: the last one. Shift: run, Caps Lock: keep running. C: crouch. Z: lie down, hold Z: sleep (animals see you less crouched and less again lying down). F: torch. I: inventory and your survival record. E: cut meat from a carcass, cook at a fire, drink and fill your canteen at fresh water, pick up your dropped pack. X: eat. T: drink from your canteen. Nights are long and dark, and most animals sleep through them. If you die you drop your pack and wake at your hut.",
 		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out. The driver goes on with the job.",
 		("Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, %s: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out. The pilot flies it home. The pilot points out calls as they come in. Do them yourself, or press H and the pilot flies that one. G arms and disarms the gun. Hold the left mouse button to fire where you are looking. In your own view (V) a reticle in the middle of the screen is the sight. It kills any animal or person it hits, and each death costs what it always does." % ("C" if OS.has_feature("web") else "C or Ctrl")),
 		"Doing the job yourself (F, when the prompt offers it): from the helicopter dart a dinosaur below, hover low over a sleeping one to sling it and set it down elsewhere, land by a guest who has collapsed to take him aboard and land by a First Aid Clinic to hand him over. Ranger jeep: dart, treat, load and let out dinosaurs. Maintenance truck: mend fences and fix buildings. Bus: stop at a Bus Stop and the doors open by themselves for anyone getting off or on there (passengers get off only at the stop they are riding to, and the prompt says where that is and when the doors are shut again), or stop beside a path anywhere and press F to let everyone off to walk. Safari jeep: take guests aboard and let them off at its station. Paramedic's buggy: treat a guest or drive him to the clinic. Each costs what the crew's work costs.",
@@ -585,9 +595,10 @@ func toggle() -> void:
 
 func open(tab := -1) -> void:
 	if tab >= 0:
-		_tabs.current_tab = tab
+		_tabs.current_tab = mini(tab, _tabs.get_tab_count() - 1)
 	Audio.ui("ui_open")
-	_speed_before = Game.speed if Game.speed > 0.0 else _speed_before
+	if not is_open():
+		_speed_before = Game.speed   # exactly as it was, paused or not: closing gives it back
 	Game.speed = 0.0
 	_quit_armed = false
 	if not title_mode:
@@ -604,7 +615,7 @@ func close() -> void:
 	_root.visible = false
 	Audio.ui("ui_close")
 	if not title_mode:
-		Game.set_speed(_speed_before)
+		Game.speed = _speed_before
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -634,6 +645,11 @@ func _refresh() -> void:
 		_current_label.text = "%s\n%s  -  saved %s" % [h["name"], h["summary"], SaveSystem.when(int(h["saved_at"])).to_lower()]
 		_current_save.text = "Save"
 		_current_save.tooltip_text = "Saves over \"%s\" with the park as it is now." % h["name"]
+	# The island's seed, to share. Parks from before 2026-12-11 have none.
+	_seed_label.visible = Game.island_seed >= 0 and Game.exercise == null
+	if _seed_label.visible:
+		var size_name := Game.MAP_SIZE_NAMES[Game.MAP_SIZES.find(Game.map_cells)] if Game.MAP_SIZES.has(Game.map_cells) else "%d cells" % Game.map_cells
+		_seed_label.text = "Island seed %d (%s)" % [Game.island_seed, size_name]
 
 
 func _heading(parent: Node, text: String) -> void:

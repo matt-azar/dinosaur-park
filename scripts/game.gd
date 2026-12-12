@@ -104,6 +104,16 @@ const SPECIES := {
 		"space": 35, "social": Vector2i(2, 6), "forest": 0.2, "aggression": 0.7,
 		"desc": "A small, fast pack hunter. Unhappy alone, and quick to test the fences.",
 	},
+	"thescelosaurus": {
+		"name": "Thescelosaurus", "diet": "herbivore", "model": "thescelosaur",
+		"cost": 7000, "wow": 1.1, "scale": 1.0, "bulk": 0.6, "rarity": 0.8, "life_years": 15, "fossils": 4,
+		"color": Color(0.45, 0.47, 0.3), "color2": Color(0.8, 0.72, 0.52),
+		"walk_speed": 2.4, "run_speed": 9.5,
+		"mass": 300, "food": 12, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
+		"health": 70.0, "attack": 0.0, "defense": 0.0,
+		"space": 30, "social": Vector2i(3, 10), "forest": 0.4, "aggression": 0.1,
+		"desc": "A small, quick plant-eater that lives in groups and breeds fast. Its only defense is speed. A favorite meal of every carnivore.",
+	},
 	"triceratops": {
 		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
 		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
@@ -153,6 +163,16 @@ const SPECIES := {
 		"health": 460.0, "attack": 70.0, "defense": 8.0,
 		"space": 110, "social": Vector2i(1, 3), "forest": 0.0, "aggression": 0.45, "shore": true, "aquatic": true, "ambush": true, "float": 1.7,
 		"desc": "A giant alligator relative, 12 m long. It lies low in the water and lunges at prey that comes to the bank. It also catches fish. Needs at least 192 m² of enclosed water, and is happiest with 480 m².",
+	},
+	"quetzalcoatlus": {
+		"name": "Quetzalcoatlus", "diet": "carnivore", "model": "pterosaur",
+		"cost": 24000, "wow": 3.0, "scale": 1.0, "bulk": 0.8, "rarity": 1.4, "life_years": 30, "fossils": 9,
+		"color": Color(0.6, 0.6, 0.6), "color2": Color(0.55, 0.25, 0.22),
+		"walk_speed": 2.2, "run_speed": 6.0,
+		"mass": 250, "food": 11, "meal": 2.0, "thirst_rate": 1.0 / 240.0,
+		"health": 160.0, "attack": 22.0, "defense": 4.0,
+		"space": 90, "social": Vector2i(1, 4), "forest": 0.0, "aggression": 0.3, "shore": true, "fisher": true, "flies": true,
+		"desc": "A giant pterosaur as tall as a giraffe, with a wingspan of 10 m. It stalks small animals on foot, takes carcasses and catches fish from the shore. It flies over its exhibit but stays inside it. Give it water with fish in it.",
 	},
 	"brachiosaurus": {
 		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
@@ -416,6 +436,22 @@ const BUILDINGS := {
 	},
 	# Staff housing (Matt, 2026-12-10; `Staff._house`): three floors of
 	# apartments. Staff with no bed in a lodge take Resort Hotel rooms free.
+	"camp_hut": {
+		"name": "Hut", "kind": "hut", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(2, 2), "color": Color(0.5, 0.4, 0.3),
+		"desc": "Your own hut in the reserve, built from felled trees. Sleep safe inside it and keep food and wood in its store.",
+	},
+	# A lookout tower he builds in a reserve from felled trees (2026-12-11, ours;
+	# the Viewing Tower's model). Kind "lookout": Deck takes it for a tower.
+	"camp_tower": {
+		"name": "Lookout", "kind": "lookout", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(3, 3), "color": Color(0.5, 0.4, 0.3),
+		"desc": "A lookout tower you built from felled trees. Climb it to see far and shoot from the rail. Nothing can reach you up there.",
+	},
+	# Marketing (Matt, 2026-12-11): always on, cheap. What each adds is Marketing's.
+	"billboard": {
+		"name": "Billboard", "kind": "billboard",
+		"cost": 2000, "upkeep": 30, "size": Vector2i(2, 1), "color": Color(0.45, 0.35, 0.25),
+		"desc": "A painted board that tells the mainland about the park. Each one brings a few more guests, less with every extra board, and lifts the park's reputation a little. Needs no path.",
+	},
 	"staff_lodge": {
 		"name": "Employee Lodge", "kind": "lodge", "beds": 12,
 		"cost": 8000, "upkeep": 120, "size": Vector2i(5, 4), "color": Color(0.9, 0.85, 0.72),
@@ -436,11 +472,11 @@ const BUILDINGS := {
 const DIG_SITES := {
 	"ashfall": {
 		"name": "Ashfall Badlands", "cost": 4000, "days": 0.4, "finds": Vector2i(2, 3),
-		"species": {"deinonychus": 3, "triceratops": 1, "edmontosaurus": 1},
+		"species": {"deinonychus": 3, "thescelosaurus": 1, "triceratops": 1, "edmontosaurus": 1},
 	},
 	"kestrel": {
 		"name": "Kestrel Ridge Quarry", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
-		"species": {"triceratops": 3, "stegosaurus": 2, "deinonychus": 1},
+		"species": {"triceratops": 3, "stegosaurus": 2, "deinonychus": 1, "thescelosaurus": 1},
 	},
 	"saltmarsh": {
 		"name": "Saltmarsh Flats", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
@@ -448,7 +484,7 @@ const DIG_SITES := {
 	},
 	"cypressbend": {
 		"name": "Cypress Bend Clay Beds", "cost": 8000, "days": 0.8, "finds": Vector2i(2, 4),
-		"species": {"ankylosaurus": 3, "deinosuchus": 3},
+		"species": {"ankylosaurus": 3, "deinosuchus": 3, "quetzalcoatlus": 2},
 	},
 	"redmesa": {
 		"name": "Red Mesa Basin", "cost": 9000, "days": 0.9, "finds": Vector2i(2, 4),
@@ -494,7 +530,9 @@ const PALEO := {
 		"desc": "A permanent camp and a third dig team in the field."},
 	"embryo_deinonychus": {"name": "Raptor Embryology", "species": "deinonychus", "cost": 4000, "days": 0.9,
 		"desc": "The park's second species and its first carnivore: a viable Deinonychus embryo."},
-	"embryo_triceratops": {"name": "Ceratopsian Embryology", "species": "triceratops", "cost": 5000, "days": 1.2, "needs": ["embryo_deinonychus"],
+	"embryo_thescelosaurus": {"name": "Ornithopod Embryology", "species": "thescelosaurus", "cost": 4000, "days": 0.4, "needs": ["embryo_deinonychus"],
+		"desc": "A small, quick plant-eater that breeds fast: a viable Thescelosaurus embryo."},
+	"embryo_triceratops": {"name": "Ceratopsian Embryology", "species": "triceratops", "cost": 5000, "days": 1.2, "needs": ["embryo_thescelosaurus"],
 		"desc": "Grow a viable Triceratops embryo from the decoded genome."},
 	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 8000, "days": 1.6, "needs": ["embryo_triceratops"],
 		"desc": "Grow a viable Stegosaurus embryo from the decoded genome."},
@@ -503,20 +541,22 @@ const PALEO := {
 	"embryo_allosaurus": {"name": "Large Theropod Embryology", "species": "allosaurus", "cost": 17000, "days": 2.5, "needs": ["embryo_stegosaurus"],
 		"desc": "The first big hunter: a viable Allosaurus embryo."},
 	"survey_cypressbend": {"name": "Survey Cypress Bend", "site": "cypressbend", "cost": 6000, "days": 1.0, "needs": ["survey_saltmarsh"],
-		"desc": "An old river mouth full of armor and teeth: the giant alligator Deinosuchus and Ankylosaurus."},
+		"desc": "An old river mouth full of armor and teeth: the giant alligator Deinosuchus, Ankylosaurus and the pterosaur Quetzalcoatlus."},
 	"embryo_ankylosaurus": {"name": "Ankylosaur Embryology", "species": "ankylosaurus", "cost": 12000, "days": 1.8, "needs": ["embryo_allosaurus"],
 		"desc": "Armor that grows with the animal: a viable Ankylosaurus embryo."},
 	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 13000, "days": 2.0, "needs": ["embryo_ankylosaurus"],
 		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
-	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 2.6, "needs": ["embryo_deinosuchus"],
+	"embryo_quetzalcoatlus": {"name": "Pterosaur Embryology", "species": "quetzalcoatlus", "cost": 14000, "days": 1.0, "needs": ["embryo_deinosuchus"],
+		"desc": "Not a dinosaur but a flying reptile with a wingspan of 10 m: a viable Quetzalcoatlus embryo."},
+	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 2.3, "needs": ["embryo_quetzalcoatlus"],
 		"desc": "An egg for an animal that grows to fifty tons: a viable Brachiosaurus embryo."},
 	"survey_amberdelta": {"name": "Survey Amber Delta", "site": "amberdelta", "cost": 25000, "days": 2.6, "needs": ["survey_saltmarsh", "survey_redmesa"],
 		"desc": "An old river delta far inland: Spinosaurus."},
 	"survey_coldwater": {"name": "Survey Coldwater Coulee", "site": "coldwater", "cost": 28000, "days": 2.6, "needs": ["survey_amberdelta"],
 		"desc": "A deep northern coulee: Tyrannosaurus."},
-	"embryo_spinosaurus": {"name": "Spinosaur Embryology", "species": "spinosaurus", "cost": 38000, "days": 3.4, "needs": ["embryo_brachiosaurus"],
+	"embryo_spinosaurus": {"name": "Spinosaur Embryology", "species": "spinosaurus", "cost": 38000, "days": 2.8, "needs": ["embryo_brachiosaurus"],
 		"desc": "The strangest hunter of all: a viable Spinosaurus embryo."},
-	"embryo_tyrannosaurus": {"name": "Tyrannosaur Embryology", "species": "tyrannosaurus", "cost": 42000, "days": 4.0, "needs": ["embryo_spinosaurus"],
+	"embryo_tyrannosaurus": {"name": "Tyrannosaur Embryology", "species": "tyrannosaurus", "cost": 42000, "days": 3.2, "needs": ["embryo_spinosaurus"],
 		"desc": "The tyrant: a viable Tyrannosaurus embryo."},
 }
 
@@ -628,6 +668,8 @@ const THOUGHTS := {
 	"unhappy_dino": ["One of the dinosaurs looked miserable in its pen", false],
 	"saw_hunt": ["Watched a predator hunt and feed", true],
 	"saw_swim": ["Watched a dinosaur swim and fish", true],
+	"saw_giant": ["Watched a Brachiosaurus feed high in a giant tree", true],
+	"saw_newborn": ["Saw a newly hatched dinosaur", true],
 	"no_food": ["Was hungry and couldn't find food", false],
 	"no_restroom": ["Couldn't find a restroom", false],
 	"expensive": ["The ticket was too expensive", false],
@@ -682,11 +724,14 @@ const THOUGHTS := {
 	"saw_guard": ["Felt safe with security about", true],
 	"guard_help": ["Security kept us safe when a dinosaur got out", true],
 	"rowdy_guest": ["A guest made an ugly scene and nobody dealt with it", false],
+	"launch_flop": ["Came for the big launch and it wasn't there", false],
 }
 
 const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]
 ## Money that counts as operating income (one-offs like rewards and refunds do not).
 const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort", "Staff rent"]
+## Costs that count against operating profit.
+const RUNNING_CATEGORIES: Array[String] = ["Upkeep", "Salaries", "Staff work", "Compensation", "Marketing"]
 ## How a guest's happiness (0..1; the park rating is its average x 5 stars) is
 ## made up. A guest with no complaints who saw nothing scores BASE (2 stars);
 ## dinosaurs add up to DINO_HAPPINESS (2.25 stars), amenities up to
@@ -707,6 +752,7 @@ const GUARD_HAPPINESS := 0.03      # passed a security guard on his round (Safet
 const ROWDY_PENALTY := 0.06        # near a guest's scene that security did not come to (Safety)
 const STORM_PENALTY := 0.08
 const CLOSED_PENALTY := 0.05     # sent home early because the park was closed (Value)
+const LAUNCH_FLOP_PENALTY := 0.06  # came on a launch day for something that was not there (Value; Marketing)
 ## A newly hatched animal is the talk of the mainland: it counts NEWBORN_WOW
 ## times an adult at first, easing to the usual by NEWBORN_DAYS (Dinosaur.wow).
 const NEWBORN_WOW := 1.5
@@ -758,8 +804,17 @@ const OBJECTIVES: Array[Dictionary] = [
 # --- State -------------------------------------------------------------------
 var money := START_MONEY
 var speed := 1.0
+## --nodraw (balance runs): nothing is drawn or posed, only simulated. Headless only.
+var no_draw := false
 var day := 1
 var day_time := 0.3          # 0..1 through the current day
+## A nature reserve has real nights (Matt, 2026-12-11): at 22:00 the clock is
+## held at the day's end, fully dark, for NIGHT_LENGTH game-seconds (eight
+## hours at the daytime rate), and the next day starts at 06:00 when it runs
+## out. Game-seconds of night left, 0 by day and always 0 in a park.
+const NIGHT_LENGTH := 240.0
+const NIGHT_HOLD := 0.99999
+var night_left := 0.0
 var rating := 0.0            # 0..5
 var entrance_fee := START_FEE
 var child_ticket := CHILD_TICKET   # share of the ticket a child pays
@@ -782,6 +837,10 @@ var closed := false
 ## player shapes the ground, releases dinosaurs and livestock and watches.
 ## Chosen with the new park (`pending_reserve`), saved.
 var reserve := false
+## The seed the island was made from (Matt, 2026-12-11: the player browses
+## seeds on the title's New park and may share one), saved; -1 in parks from
+## before then.
+var island_seed := -1
 ## One row per finished day, oldest first, the last HISTORY_DAYS: {"day",
 ## "rating" (the day's mean, -1 with no guests), "guests" (most at once),
 ## "profit" (operating), "money", "fee"}. The graphs in the Park & Tickets
@@ -807,7 +866,10 @@ var events: Events
 var staff: Staff
 var medical: Medical
 var security: Security
+## Marketing, reputation and the press (scripts/marketing.gd); parks only.
+var marketing: Marketing
 var livestock: Livestock
+var fishery: Fishery
 var titan: Titan
 var plot: Plot
 ## The park manager's advice (scripts/manager.gd); silent without a Park Headquarters.
@@ -871,6 +933,8 @@ var pending_exercise := ""
 var exercise: Exercises = null
 ## The next new park is a nature reserve (the title's New park choice). Survives reset().
 var pending_reserve := false
+## The island seed chosen on the title's New park (-1: the usual). Survives reset().
+var pending_seed := -1
 var wildlife: Wildlife
 
 var _speed_before_pause := 1.0
@@ -913,6 +977,7 @@ func set_type_price(type: String, value: int) -> void:
 
 
 func reset() -> void:
+	indoors = false   # a park loaded from inside a building starts out of doors
 	Exhibit.clear()
 	ParkSim.need_marks.clear()
 	notices.clear()
@@ -923,6 +988,8 @@ func reset() -> void:
 	speed = 1.0
 	day = 1
 	day_time = 0.3
+	night_left = 0.0
+	Camp.reset()
 	rating = 0.0
 	entrance_fee = START_FEE
 	child_ticket = CHILD_TICKET
@@ -952,13 +1019,13 @@ func reset() -> void:
 
 func to_dict() -> Dictionary:
 	return {
-		"money": money, "day": day, "day_time": day_time, "entrance_fee": entrance_fee, "child_ticket": child_ticket, "senior_ticket": senior_ticket,
+		"money": money, "day": day, "day_time": day_time, "night_left": night_left, "entrance_fee": entrance_fee, "child_ticket": child_ticket, "senior_ticket": senior_ticket,
 		"visitors_total": visitors_total, "visitor_deaths": visitor_deaths,
 		"finance_today": finance_today, "finance_yesterday": finance_yesterday,
 		"last_profit": last_profit, "feedback": feedback,
 		"dino_counter": _dino_counter, "visitor_counter": _visitor_counter,
 		"prices": type_prices, "price_days": price_days, "day_length": DAY_LENGTH,
-		"closed": closed, "history": history, "peak_today": peak_today, "rating_day": [_rating_sum, _rating_time], "reserve": reserve, "stories": stories,
+		"closed": closed, "history": history, "peak_today": peak_today, "rating_day": [_rating_sum, _rating_time], "reserve": reserve, "stories": stories, "seed": island_seed,
 	}
 
 
@@ -966,6 +1033,7 @@ func from_dict(d: Dictionary) -> void:
 	money = int(d.get("money", START_MONEY))
 	day = int(d.get("day", 1))
 	day_time = float(d.get("day_time", 0.3))
+	night_left = float(d.get("night_left", 0.0))
 	loaded_day_length = float(d.get("day_length", OLD_DAY_LENGTH))
 	entrance_fee = int(d.get("entrance_fee", START_FEE))
 	child_ticket = clampf(float(d.get("child_ticket", CHILD_TICKET)), 0.0, 1.0)
@@ -977,6 +1045,7 @@ func from_dict(d: Dictionary) -> void:
 	last_profit = int(d.get("last_profit", 0))
 	closed = bool(d.get("closed", false))
 	reserve = bool(d.get("reserve", false))
+	island_seed = int(d.get("seed", -1))
 	peak_today = int(d.get("peak_today", 0))
 	var rated: Array = d.get("rating_day", [])
 	_rating_sum = float(rated[0]) if rated.size() == 2 else 0.0
@@ -1007,15 +1076,40 @@ func from_dict(d: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if speed <= 0.0:
 		return
-	day_time += delta * speed / DAY_LENGTH
 	peak_today = maxi(peak_today, visitors.size())
 	if has_rating():
 		_rating_sum += rating * delta * speed
 		_rating_time += delta * speed
+	if night_left > 0.0:
+		night_left -= delta * speed
+		day_time = NIGHT_HOLD
+		if night_left > 0.0:
+			return
+		night_left = 0.0
+		day_time = 1.0
+	else:
+		day_time += delta * speed / DAY_LENGTH
+		if day_time >= 1.0 and reserve:
+			night_left = NIGHT_LENGTH
+			day_time = NIGHT_HOLD
+			return
 	if day_time >= 1.0:
 		day_time -= 1.0
 		day += 1
 		_end_of_day()
+
+
+## The reserve's night is on (see NIGHT_LENGTH).
+func dark() -> bool:
+	return night_left > 0.0
+
+
+## Minutes past midnight on the clock: 06:00 to 22:00 by day, on round to
+## 06:00 through a reserve's night.
+func clock_minutes() -> int:
+	if night_left > 0.0:
+		return (22 * 60 + int((1.0 - night_left / NIGHT_LENGTH) * 8.0 * 60.0)) % (24 * 60)
+	return int(day_time * 16.0 * 60.0) + 6 * 60
 
 
 ## A moment `at` (in days, as Game.day + Game.day_time) from a save made with
@@ -1026,6 +1120,13 @@ func day_rescale(at: float) -> float:
 
 
 ## Converts a frame delta into simulation time (0 while paused).
+## `v` if it is a live object, else null. Read a node kept in a dictionary or
+## array through this before giving it a type: assigning a freed node to a
+## typed variable is an error that stops the function (Godot 4).
+static func live(v: Variant) -> Object:
+	return v if is_instance_valid(v) else null
+
+
 func sim_dt(delta: float) -> float:
 	return delta * speed
 
@@ -1049,7 +1150,7 @@ func toggle_pause() -> void:
 func spend(amount: int, category := "Construction", quiet := false) -> bool:
 	if reserve:
 		return true   # a reserve has no money: everything is free
-	if amount > money:
+	if amount > 0 and amount > money:   # free things are free even in debt
 		var now := Time.get_ticks_msec() / 1000.0
 		if not quiet or now - _no_money_warned_at > 3.0:
 			_no_money_warned_at = now
@@ -1151,7 +1252,7 @@ func _end_of_day() -> void:
 	for cat: String in INCOME_CATEGORIES:
 		income += int(finance_today.get(cat, 0))
 	var running := 0
-	for cat: String in ["Upkeep", "Salaries", "Staff work", "Compensation"]:
+	for cat: String in RUNNING_CATEGORIES:
 		running -= int(finance_today.get(cat, 0))
 	last_profit = income - running
 	post("Day %d: income $%d, running costs $%d, operating profit $%d." % [day - 1, income, running, last_profit])
@@ -1258,10 +1359,12 @@ func alive_dinosaurs() -> int:
 	return n
 
 
-func species_on_show() -> Dictionary:
+## The species alive in the park; `exhibited`: only those with an animal in
+## its exhibit (a loose one draws nobody, ParkSim.report, and wins no goal).
+func species_on_show(exhibited := false) -> Dictionary:
 	var out := {}
 	for d in dinosaurs:
-		if not d.dead:
+		if not d.dead and not (exhibited and d.loose):
 			out[d.species] = true
 	return out
 
@@ -1407,6 +1510,8 @@ func rating_advice() -> Array:
 		out.append([lost, text.strip_edges()])
 	if int(pct.call("rowdy_guest")) >= 3:
 		out.append([ROWDY_PENALTY * 5.0 * float(said.get("rowdy_guest", 0.0)), "Safety: %d%% of guests were near a guest who made a scene that security did not reach in time. Build a Security Post within 240 m of your restaurants and the hotel, and keep it staffed." % pct.call("rowdy_guest")])
+	if int(pct.call("launch_flop")) >= 5:
+		out.append([LAUNCH_FLOP_PENALTY * 5.0 * float(said.get("launch_flop", 0.0)), "Value: %d%% of guests came for a launch that wasn't ready. Announce a launch only when the animal or attraction will be there by that morning (Marketing)." % pct.call("launch_flop")])
 	if int(pct.call("sent_home")) >= 5:
 		out.append([CLOSED_PENALTY * 5.0 * float(said.get("sent_home", 0.0)), "Value: %d%% of guests were sent home early when the park closed and felt short-changed. Close the park only for a dangerous animal loose among the guests, and reopen as soon as it is safe." % pct.call("sent_home")])
 	lost = -float(parts["Safety"]) * 5.0

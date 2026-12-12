@@ -95,6 +95,8 @@ SPECS = {
     # The last two open-air buildings (Matt, 2026-12-10).
     "helipad": (7.8, 0, 7.8, 1400),
     "picnic_area": (3.8, 0, 3.8, 1500),
+    # Marketing (2026-12-11).
+    "billboard": (3.8, 0, 1.9, 1100),
 }
 PROPS = [
     "bench",

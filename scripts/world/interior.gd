@@ -66,7 +66,7 @@ const ROLES := {
 	"office": {"role": "Guest services clerk", "type": -1, "shirt": 2, "size": Vector3(7, 2.9, 6), "wall": Color(0.9, 0.88, 0.8), "dado": Color(0.25, 0.46, 0.66), "floor": Color(0.42, 0.48, 0.56), "floor_mat": "canvas"},
 	"guard": {"role": "Duty guard", "type": Person.TYPE_GUARD, "size": Vector3(6, 2.9, 5.5), "wall": Color(0.88, 0.88, 0.84), "dado": Color(0.2, 0.28, 0.46), "floor": Color(0.52, 0.54, 0.56), "floor_mat": "concrete"},
 	"lodge": {"role": "Lodge warden", "type": -1, "shirt": 8, "size": Vector3(8, 2.9, 6.5), "wall": Color(0.92, 0.87, 0.74), "dado": Color(0.42, 0.52, 0.42), "floor": Color(0.5, 0.38, 0.27), "floor_mat": "wood"},
-	"hq": {"role": "Office secretary", "type": -1, "shirt": 5, "size": Vector3(9, 3.2, 7), "wall": Color(0.9, 0.86, 0.76), "dado": Color(0.5, 0.28, 0.2), "floor": Color(0.5, 0.36, 0.26), "floor_mat": "wood"},
+	"hq": {"role": "Office secretary", "type": -1, "shirt": 5, "size": Vector3(14, 3.3, 8), "wall": Color(0.9, 0.86, 0.76), "dado": Color(0.36, 0.22, 0.14), "floor": Color(0.5, 0.36, 0.26), "floor_mat": "wood"},
 	"food": {"role": "Cook", "type": -1, "shirt": 7, "size": Vector3(6.4, 2.9, 5.8), "wall": VenueDesign.PLASTER, "dado": VenueDesign.OAK, "floor": VenueDesign.STONE, "floor_mat": "tile"},
 	"drinks": {"role": "Drinks seller", "type": -1, "shirt": 11},
 }
@@ -80,6 +80,11 @@ const WHITE := Building.WHITE
 const STEEL := Building.STEEL
 const TRIM := Building.TRIM
 const PAPER := Color(0.93, 0.92, 0.86)
+## The headquarters (room space): the partition between the front office and
+## the owner's, where its doorway is, and the middle of the owner's desk.
+const OFFICE_WALL := 1.6
+const OFFICE_DOOR := 2.6
+const OFFICE_DESK := Vector3(4.4, 0, -0.7)
 const BONE := Color(0.87, 0.82, 0.68)
 
 var building: Building
@@ -1667,42 +1672,163 @@ func _room_guard() -> void:
 	_window(Vector3(1.8, 1.9, hd), Vector3.FORWARD, 1.3, 0.9)
 
 
-## Park Headquarters: the front office, and the manager's desk under the park plan.
+## Park Headquarters (Matt, 2026-12-11: "give the player an office in the
+## headquarters"): the front office with the secretary and Dave's desk under
+## the park plan, and through a doorway in the partition the owner's own
+## office, furnished with fal models (tools/environment/office_props.py). Its computer opens the
+## park's windows (Player.use_desk, Hud "office"), the journal lies on the
+## desk, the trophy case opens the achievements, and the sofa is a seat.
 func _room_hq() -> void:
 	var hw := half.x
 	var hd := half.y
-	# The manager's end: a big desk, his chair, the plan of the park.
-	_desk(Vector3(2.4, 0, -hd + 1.5), 0.0, WOOD_DARK, 2)
+	var px := OFFICE_WALL
+	_office_wall(px, OFFICE_DOOR, 1.15)
+	# --- The front office ---
+	var dave := Vector3(-3.2, 0, -hd + 1.45)
+	_art("owner_desk", dave, 0.0)
+	_block(dave, Vector2(2.0, 1.25))
+	_art("owner_chair", dave + Vector3(0, 0, -0.95), PI)
+	_art("office_computer", dave + Vector3(0.55, 0.79, -0.15), PI)
+	_art("banker_lamp", dave + Vector3(-0.7, 0.79, -0.3), PI)
 	_mb.mat = Tex.S_PLAIN
-	_box(Vector3(2.4, 0.8, -hd + 1.8), Vector3(0.5, 0.08, 0.05), Color(0.85, 0.72, 0.3))
+	_box(dave + Vector3(-0.15, 0.8, 0.3), Vector3(0.5, 0.06, 0.05), Color(0.85, 0.72, 0.3))
+	_art("island_map", Vector3(dave.x, 1.5, -hd + 0.06), 0.0)
+	for x: float in [-0.65, 0.65]:
+		_art("visitor_chair", dave + Vector3(x, 0, 1.25), PI)
+	_carpet(dave + Vector3(0, 0, 0.7), Vector2(3.4, 2.6))
+	uses.append({"at": dave + Vector3(0, 0, 1.0), "prompt": "look over %s's list" % Manager.NAME, "do": "window:manager", "reach": 1.2})
+	var desk := Vector3(-1.8, 0, 1.4)
+	var desk_size := _art("reception_desk", desk, 0.0)
+	_block(desk + Vector3(0, 0, 0.2), Vector2(desk_size.x, maxf(0.9, desk_size.z - 0.5)))
+	_add_staff(desk + Vector3(0, 0, -1.1), 0.0)
+	for z: float in [-hd + 0.45, -hd + 1.1]:
+		_art("filing_cabinet", Vector3(-hw + 0.36, 0, z), PI * 0.5)
+		_block(Vector3(-hw + 0.36, 0, z), Vector2(0.62, 0.62))
+	for z: float in [1.2, 2.0]:
+		_art("visitor_chair", Vector3(-hw + 0.45, 0, z), PI * 0.5)
+		_block(Vector3(-hw + 0.45, 0, z), Vector2(0.6, 0.6))
+	var shelf := Vector3(px - 1.0, 0, -hd + 0.3)
+	_art("office_bookcase", shelf, 0.0)
+	_block(shelf, Vector2(1.56, 0.56))
+	_art("framed_painting", Vector3(-hw + 0.06, 1.35, 1.6), PI * 0.5)
+	_board(Vector3(-hw, 1.8, -1.0), Vector3.RIGHT, 1.4, 0.9)
+	for c: Vector3 in [Vector3(-hw + 0.6, 0, hd - 0.6), Vector3(px - 0.6, 0, hd - 0.6)]:
+		_art("potted_palm", c, 0.6)
+		_block(c, Vector2(0.6, 0.6))
+	_window(Vector3(-hw + 2.4, 2.0, hd), Vector3.FORWARD, 1.6, 1.2)
+	# --- The owner's office ---
+	var ox := (px + hw) * 0.5
+	_carpet(Vector3(ox + 0.35, 0, -0.7), Vector2(3.6, 3.2))
+	var top := _art("owner_desk", OFFICE_DESK, -PI * 0.5).y
+	_block(OFFICE_DESK, Vector2(2.0, 1.0), PI * 0.5)
+	var seat := OFFICE_DESK + Vector3(1.0, 0, 0)
+	_art("owner_chair", seat, -PI * 0.5)
+	_art("office_computer", OFFICE_DESK + Vector3(0.05, top, -0.5), PI * 0.5)
+	_art("banker_lamp", OFFICE_DESK + Vector3(-0.18, top, 0.62), PI * 0.5)
+	_journal(OFFICE_DESK + Vector3(0.15, top, 0.18))
+	if Plot.holds("tooth"):
+		_tooth(OFFICE_DESK + Vector3(-0.25, top, -0.05))
+	for z: float in [-1.05, 0.25]:
+		_art("visitor_chair", OFFICE_DESK + Vector3(-1.2, 0, z), PI * 0.5)
+		_block(OFFICE_DESK + Vector3(-1.2, 0, z), Vector2(0.55, 0.55))
+	var case_at := Vector3(ox - 0.3, 0, -hd + 0.3)
+	var case_size := _art("trophy_cabinet", case_at, 0.0)
+	_block(case_at, Vector2(case_size.x, case_size.z))
+	var books := Vector3(hw - 0.25, 0, -0.7)
+	var books_size := _art("office_bookcase", books, -PI * 0.5)
+	_block(books, Vector2(books_size.z, books_size.x))
+	var globe := Vector3(hw - 0.55, 0, -hd + 0.55)
+	_art("floor_globe", globe, PI * 0.25)
+	_block(globe, Vector2(0.6, 0.6))
+	var sofa := Vector3(ox + 0.6, 0, hd - 0.55)
+	var sofa_size := _art("chesterfield_sofa", sofa, PI)
+	_block(sofa, Vector2(sofa_size.x, sofa_size.z))
+	# A low sideboard by the partition with the skull cast on it.
+	var side := Vector3(px + 0.4, 0, -1.9)
+	_cabinet(side, PI * 0.5, 1.5, 0.8, WOOD_DARK, 3, 0.5)
+	_art("fossil_skull", side + Vector3(0, 0.8, 0), PI * 0.5)
+	_art("island_map", Vector3(px + 0.14, 1.85, -1.9), PI * 0.5)
+	_art("framed_painting", Vector3(hw - 0.06, 1.3, 2.1), -PI * 0.5)
+	_art("coffee_table", sofa + Vector3(0, 0, -1.6), 0.0)
+	_block(sofa + Vector3(0, 0, -1.6), Vector2(1.2, 0.62))
+	_art("potted_palm", Vector3(px + 0.6, 0, hd - 0.6), 2.0)
+	_block(Vector3(px + 0.6, 0, hd - 0.6), Vector2(0.6, 0.6))
+	_window(Vector3(ox + 0.6, 2.05, hd), Vector3.FORWARD, 2.0, 1.1)
+	uses.append({"at": seat, "prompt": "use the computer", "do": "computer", "reach": 0.75})
+	uses.append({"at": OFFICE_DESK + Vector3(-0.8, 0, 0.18), "prompt": "read your journal", "do": "window:journal", "reach": 0.65})
+	uses.append({"at": case_at + Vector3(0, 0, 0.9), "prompt": "look at your trophies", "do": "window:awards", "reach": 1.0})
+	uses.append({"at": sofa + Vector3(0, 0, -0.8), "prompt": "sit down for a while", "do": "rest", "reach": 1.0})
+
+
+## The office's partition: a wall across the room at x = `x`, with an open
+## doorway centered on `door_z`, `w` wide.
+func _office_wall(x: float, door_z: float, w: float) -> void:
+	var info: Dictionary = ROLES[key]
+	var wall: Color = info["wall"]
+	var dado: Color = info["dado"]
+	var t := 0.16
+	var z0 := door_z - w * 0.5
+	var z1 := door_z + w * 0.5
+	for span: Vector2 in [Vector2(-half.y, z0), Vector2(z1, half.y)]:
+		var mid := (span.x + span.y) * 0.5
+		var span_len := span.y - span.x
+		_mb.mat = Tex.S_PLAIN
+		_box(Vector3(x, 0.475, mid), Vector3(t + 0.01, 0.95, span_len), dado)
+		_mb.mat = Tex.S_PLASTER
+		_box(Vector3(x, 0.95 + (height - 0.95) * 0.5, mid), Vector3(t, height - 0.95, span_len), wall, MeshBuilder.NO_TOP | MeshBuilder.NO_BOTTOM)
+		_mb.mat = Tex.S_PLAIN
+		_box(Vector3(x, 0.97, mid), Vector3(t + 0.05, 0.07, span_len), dado.darkened(0.25))
+		_block(Vector3(x, 0, mid), Vector2(t, span_len))
+	_mb.mat = Tex.S_PLASTER
+	_box(Vector3(x, 2.3 + (height - 2.3) * 0.5, door_z), Vector3(t, height - 2.3, w), wall, MeshBuilder.NO_TOP)
+	_mb.mat = Tex.S_WOOD
+	for z: float in [z0, z1]:
+		_box(Vector3(x, 1.15, z), Vector3(t + 0.06, 2.3, 0.08), WOOD_DARK)
+	_box(Vector3(x, 2.33, door_z), Vector3(t + 0.06, 0.08, w + 0.08), WOOD_DARK)
+	_caption("Owner", Vector3(x - t * 0.5 - 0.04, 2.6, door_z), 0.9, -PI * 0.5, 0.1)
+
+
+## A carpet: a deep red field inside a dark border and a thin gold line.
+func _carpet(p: Vector3, size: Vector2) -> void:
 	_mb.mat = Tex.S_PLAIN
-	_box(Vector3(2.4, 0.3, -hd + 0.7), Vector3(0.6, 0.6, 0.6), Color(0.3, 0.16, 0.12), MeshBuilder.NO_BOTTOM)
-	_box(Vector3(2.4, 0.9, -hd + 0.45), Vector3(0.6, 0.8, 0.12), Color(0.3, 0.16, 0.12))
-	_block(Vector3(2.4, 0, -hd + 0.65), Vector2(0.6, 0.7))
-	var plan := Building._wall(Vector3(2.4, 2.1, -hd + 0.02), Vector3.BACK)
+	_box(p + Vector3(0, 0.008, 0), Vector3(size.x, 0.016, size.y), Color(0.16, 0.12, 0.1), MeshBuilder.NO_BOTTOM)
+	_box(p + Vector3(0, 0.012, 0), Vector3(size.x - 0.24, 0.016, size.y - 0.24), Color(0.62, 0.48, 0.24), MeshBuilder.NO_BOTTOM)
+	_box(p + Vector3(0, 0.016, 0), Vector3(size.x - 0.32, 0.016, size.y - 0.32), Color(0.4, 0.12, 0.1), MeshBuilder.NO_BOTTOM)
+
+
+## A fal model (tools/environment/office_props.py) standing at `p`, turned by `yaw`. Returns its size
+## (width, height, depth before the turn), or zero if the file is missing.
+func _art(model: String, p: Vector3, yaw: float) -> Vector3:
+	if not ResourceLoader.exists("res://assets/environment/%s.res" % model):
+		return Vector3.ZERO
+	var m := ParkArt.mesh(model)
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.position = p
+	mi.rotation.y = yaw
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return m.get_aabb().size
+
+
+## The owner's journal: a leather book lying open, as many entries thick as he has written.
+func _journal(p: Vector3) -> void:
+	var n := Game.plot.journal.size() if Game.plot != null else 0
+	var thick := 0.025 + minf(0.03, n * 0.002)
+	_mb.mat = Tex.S_CANVAS
+	_box(p + Vector3(0, thick * 0.5, 0), Vector3(0.24, thick, 0.32), Color(0.32, 0.18, 0.1), MeshBuilder.NO_BOTTOM)
 	_mb.mat = Tex.S_PLAIN
-	_lbox(plan, Vector3(0, 0, 0.015), Vector3(2.5, 1.3, 0.03), WOOD_DARK, MeshBuilder.NO_BACK)
-	_lbox(plan, Vector3(0, 0, 0.035), Vector3(2.4, 1.2, 0.01), Color(0.45, 0.62, 0.8), MeshBuilder.NO_BACK)
-	_lbox(plan, Vector3(0, 0, 0.045), Vector3(1.7, 0.85, 0.01), Color(0.5, 0.68, 0.42), MeshBuilder.NO_BACK)
-	_lbox(plan, Vector3(0.2, -0.1, 0.055), Vector3(0.5, 0.3, 0.01), Color(0.82, 0.76, 0.56), MeshBuilder.NO_BACK)
-	_lbox(plan, Vector3(-0.4, 0.15, 0.055), Vector3(0.3, 0.2, 0.01), Color(0.4, 0.6, 0.8), MeshBuilder.NO_BACK)
-	for x: float in [1.6, 3.2]:
-		_chair(Vector3(x, 0, -hd + 2.6), PI, WOOD_DARK)
-	# The front office.
-	_desk(Vector3(-2.2, 0, -0.2), PI * 0.5, WOOD, 2)
-	_chair(Vector3(-2.9, 0, -0.2), PI * 0.5)
-	_add_staff(Vector3(-2.2, 0, 0.9), PI * 0.6)
-	_cabinet(Vector3(-hw + 0.3, 0, -hd + 0.8), PI * 0.5, 1.2, 1.4, Color(0.5, 0.52, 0.5), 2, 0.55)
-	_cabinet(Vector3(-hw + 0.3, 0, -hd + 2.1), PI * 0.5, 1.2, 1.4, Color(0.5, 0.52, 0.5), 2, 0.55)
-	_shelf(Vector3(-1.6, 0, -hd + 0.2), 0.0, 2.2, 2.2, [Color(0.5, 0.2, 0.18), Color(0.2, 0.3, 0.5), Color(0.25, 0.4, 0.28), Color(0.75, 0.7, 0.55)], WOOD_DARK, 0.36)
-	_rug(Vector3(2.4, 0, -hd + 2.6), Vector2(3.6, 2.4), Color(0.45, 0.2, 0.18))
-	_sofa(Vector3(hw - 0.55, 0, 1.6), -PI * 0.5, 2.0, Color(0.36, 0.24, 0.18))
-	_picture(Vector3(hw, 2.0, 1.6), Vector3.LEFT, 1.4, 0.9, Color(0.55, 0.68, 0.5))
-	_picture(Vector3(-hw, 2.0, 1.2), Vector3.RIGHT, 1.0, 1.3, Color(0.85, 0.8, 0.62))
-	_plant(Vector3(hw - 0.5, 0, hd - 0.5), 1.6)
-	_plant(Vector3(-hw + 0.5, 0, hd - 0.5), 1.6)
-	_window(Vector3(-2.6, 2.0, hd), Vector3.FORWARD, 1.8, 1.2)
-	_window(Vector3(2.6, 2.0, hd), Vector3.FORWARD, 1.8, 1.2)
+	_box(p + Vector3(0, thick + 0.004, 0), Vector3(0.2, 0.008, 0.29), PAPER, MeshBuilder.NO_BOTTOM)
+	_box(p + Vector3(0.02, thick + 0.009, 0), Vector3(0.006, 0.004, 0.26), Color(0.6, 0.12, 0.1), MeshBuilder.NO_BOTTOM)
+
+
+## The tooth found on the island, on a small stand.
+func _tooth(p: Vector3) -> void:
+	_mb.mat = Tex.S_WOOD
+	_box(p + Vector3(0, 0.02, 0), Vector3(0.12, 0.04, 0.34), WOOD_DARK, MeshBuilder.NO_BOTTOM)
+	_mb.mat = Tex.S_PLAIN
+	_box(p + Vector3(0, 0.06, 0), Vector3(0.05, 0.05, 0.05), Color(0.62, 0.5, 0.3), MeshBuilder.NO_BOTTOM)
+	_mb.add_cylinder(Building._at(p + Vector3(0, 0.085, 0)), 0.04, 0.004, 0.3, 8, Color(0.9, 0.88, 0.8))
 
 
 # --- Moving about and using things ------------------------------------------

@@ -27,6 +27,8 @@ extends Node3D
 ##   --tool=NAME[:ARG]   pick a build tool at start (e.g. building:restaurant), for UI screenshots
 ##   --menutab=N         with --window=menu: open that menu tab
 ##   --units=D,H         distances in meters, yards or feet (0, 1, 2) and heights in meters or feet (0, 1) for this run
+##   --benchmark[=all|N] the frame-rate benchmark on the showcase park (scripts/benchmark.gd)
+##   --nodraw            headless: simulate without drawing or posing (balance runs, same results)
 ##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
 ##   --mapimg=PATH       save the minimap picture of the whole island as a PNG, then quit
 ##   --bench             print how long the map-wide rebuilds take (regions, trees, fences, graphs)
@@ -45,9 +47,14 @@ extends Node3D
 ##   --waterfence        builds a fence straight across the lake crossing nearest the landing, to look at
 ##   --busfit[=watch]    (with --load) puts a Bus Stop near each Bus Depot where one fits (watch: doesn't), then reports bus use
 ##   --security          with --demo: a Security Post by the landing, to look at (prints its cell)
+##   --shifttest         with --demo --speed=4: staff shifts, the walk to and from the lodge, a meal off duty
 ##   --lodgetest         with --demo: staff housing: free hotel rooms without a lodge, twelve to a lodge, their rent, Dave's advice
 ##   --lodge             with --demo: an Employee Lodge by the landing, to look at (prints its cell)
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
+##   --tickettest       with --demo: child and senior discounts, what a party pays at the gate, the shares saved
+##   --menutest         with --demo: the Esc menu's tabs in a park, a reserve and on the title
+##   --terraintest      the island generator: same seed same island, limits, sea at the edge, a gentle landing, mountains away from it
+##   --marketingtest     with --demo: campaigns, reputation and headlines, launches, billboards, the mascot, Dave's advice, saving
 ##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
 ##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
 ##   --regioncheck[=X0,Z0,X1,Z1]  with --load: exhibits, where each animal is, fence sections with no ground beside them, a text map
@@ -68,6 +75,11 @@ extends Node3D
 ##   --titan[=X,Z[,H]]   bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z, with the share H of its health left
 ##   --reserve           a new park as a nature reserve (Wildlife); --stock[=look] releases the starting herds; --stock=vultures (with --speed=0) two dinosaur carcasses with their vultures
 ##   --reservetest       with --reserve --speed=4: the reserve's rules; prints RESERVETEST PASS
+##   --rifle[=scope|first|third|prone][,DIST]  with --reserve --stock: on foot with the rifle
+##                       DIST meters (default 45) from the first Edmontosaurus, facing it, for pictures
+##   --camp[=third|first|pack|axe]  with --reserve: a camp (hut, fire, fences) with the axe in hand; add --night
+##   --rifletest         with --reserve --speed=4: the owner's rifle, stance and survival; prints RIFLETEST PASS
+##   --camptest          with --reserve --speed=4: axe, wood, building, fire, meat, the pack and the hut; prints CAMPTEST PASS
 ##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
 ##   --mute              no sound (also off under --headless and --screenshot)
@@ -106,6 +118,8 @@ extends Node3D
 ##   --talk[=I,J...]     with --interior=TYPE: in conversation with the person at the desk, those choices asked
 ##   --plottest          with --demo: the island's story: staff remember the owner, the journal, Rupert's goals, the tooth, the nights, the call and the end (prints PLOTTEST PASS)
 ##   --story=N           with --demo: the island's story told up to stage N (0: the stranger at the gate; 3: the choice; 7: Rachel's son), for pictures with --window=journal or goals
+##   --desk              with --interior=park_hq: seated at the owner's computer, its window open
+##   --officetest        with --demo: the owner's office in the headquarters (prints OFFICETEST PASS)
 ##   --storytest         with --demo: the staff characters: clips, casting without repeats, a whole conversation, saving (prints STORYTEST PASS)
 ##   --kids              with --demo: a Fossil Dig Pit and a Dinosaur Playground with families at play, prints the cell
 ##   --relocatetest      with --demo: moving a building keeps its books, staff, story and guests
@@ -122,9 +136,14 @@ extends Node3D
 ##   --asktest           with --demo: questions typed to the manager (the model loads and matches its Python reference, every kind is answered)
 ##   --ask=QUESTION      (with --load=SLOT or --demo) prints the manager's answer to a typed question
 ##   --daytime=T         start at time of day T (0 = 06:00 .. 1 = 22:00), to look at the light (with --speed=0 it stays)
+##   --night[=F]         a reserve: start that share F (default 0.5) into the night
+##   --nightlight=N      the night brightness setting 0..3 for this run (Settings.night_light)
 ##   --stockrun=DAYS[,GOATS,PIGS]  with --demo: a wild herd left alone that long; a STOCKRUN line a day, then quits
 ##   --goats[=poses|vultures]    with --demo: six goats and pigs out of every Livestock Feeder at once (to look at)
+##   --flylook[=fished]  with --demo: fish in the predators' pond and a Quetzalcoatlus gliding over it, to look at
+##   --fishtest          with --demo: fish stocks and the Quetzalcoatlus fishing and flying (part of --dinotest)
 ##   --dinotest          with --demo: observe a full day and check social, rest and survival decisions
+##   --behaviortest      with --demo: stalking, herd defense, rank at a kill, sparring, play, baths, basking, guests, frights (prints BEHAVIORTEST PASS)
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
 ##   --titletest         with --title: the main menu, a new park from it and back again (prints TITLETEST PASS)
@@ -811,18 +830,24 @@ func _decks_show() -> void:
 			if parts.has("first"):
 				rig.cycle_mode()
 			var pl := Game.player
-			pl.walk_deck(Game.test_state[parts[0]])
-			# `at=F`: that far along the stairs or tunnel; else on the deck.
+			# `at=F`: walked in that far along the stairs or tunnel; else straight onto the deck.
 			var along := -1.0
 			for part in parts:
 				if part.begins_with("at="):
 					along = float(part.substr(3))
-			if along >= 0.0 and pl.on_way():
-				pl.move_way(Vector2(0, 1), 0.02)
-				for k in int(pl._way.length * along / 0.1):
-					pl.move_way(Vector2(0, 1), 0.1)
-			elif pl.on_way():
-				pl._on_floor()
+			var bw: Building = Game.test_state[parts[0]]
+			var way := Deck.way_of(bw)
+			if along >= 0.0 and way != null:
+				pl.position = way.at(0.0)
+				pl.position.y = map.ground_y(pl.position.x, pl.position.z)
+				var s := 0.0
+				while s < way.length * along:
+					s = minf(s + 0.3, way.length * along)
+					Player.walk_test(pl, way.at(s))
+				rig._want_yaw = rig.yaw
+				rig._walk_pitch = 0.25 if rig.mode == "third" else -0.1
+			else:
+				pl.walk_deck(bw)
 				rig.face_direction(Vector3(sin(pl.heading), 0, cos(pl.heading)), 0.25 if rig.mode == "third" else -0.1)
 			if _args.has("turn"):
 				rig.yaw += float(_args["turn"])
@@ -847,48 +872,56 @@ func _deck_walk_check(tower: Building, door: Building, notes: Array[String]) -> 
 		if good:
 			var access := map.access_cells(b, "visitor")
 			pl.cancel_busy()
+			if pl.busy == "deck":
+				pl.leave_deck()
 			pl.position = map.cell_center(access[0])
+			pl.position.y = map.ground_y(pl.position.x, pl.position.z)
 			var from := pl.position
-			var near := pl._building_near()
-			good = near == b and pl._building_action(b) != ""
-			pl._use(b)
-			# Up the stairs, or down and along the tunnel, a step at a time.
+			# He just walks in: up the stairs, or down and along the tunnel,
+			# from point to point of the way, on the floors (Walkway).
 			var way := Deck.way_of(b)
-			good = good and way != null and pl.on_way() and pl.position.distance_to(way.at(0.0)) < 0.01
+			var pts := way.pts if way != null else PackedVector3Array()
+			var where := ""
 			var far := 0.0
-			var steps := 0
-			while good and pl.on_way() and steps < 4000:
-				pl.move_way(Vector2(0, 1), 0.1)
-				steps += 1
+			for i in pts.size():
+				var r := Player.walk_test(pl, pts[i])
 				far = maxf(far, absf(pl.position.y - from.y))
-			good = good and steps > int(way.length * 9.0) and far > (1.5 if deck.kind == "platform" else 2.4)
+				if r != "":
+					where = "to point %d of %d: %s" % [i, pts.size(), r]
+					break
+			good = good and way != null and where == "" and far > (1.5 if deck.kind == "platform" else 2.4)
 			good = good and pl.busy == "deck" and pl.deck == deck and absf(pl.position.y - deck.floor_y()) < 0.01 and deck.can_stand(pl.position)
 			# Every way as far as it goes: never off the floor.
 			var reach := 0.0
+			# (Over the head of the stairs he may go down them: he must still be
+			# on its floors, never off a rail.)
 			for k in 8:
 				rig.yaw = k * PI / 4
 				for step in 60:
 					pl.move(Vector2(0, 1), 0.1)
-				good = good and deck.can_stand(pl.position)
-				reach = maxf(reach, pl.position.distance_to(deck.world(deck.mid)))
+				if pl.busy == "":
+					# Down the stairs and out: on the open ground.
+					good = good and map.building_at(map.world_to_cell(pl.position)) == null and absf(pl.position.y - map.ground_y(pl.position.x, pl.position.z)) < 0.01
+					pl.walk_deck(b)
+				else:
+					good = good and pl.busy == "deck" and pl.walkway != null
+				if pl.walkway != null and pl.walkway.is_deck(pl._piece):
+					good = good and deck.can_stand(pl.position) and absf(pl.position.y - deck.floor_y()) < 0.01
+					reach = maxf(reach, pl.position.distance_to(deck.world(deck.mid)))
+				pl._on_floor()
 			good = good and reach > (0.3 if deck.kind == "platform" else 1.8)
-			pl.position = deck.entry()
-			# A guest who happens to be up here would be offered to talk to first.
-			for v in Game.visitors:
-				if v.on_deck == deck:
-					v.hidden = true
-			var t := pl.target()
-			good = good and String(t.get("do", "")) == "leave"
-			pl.interact()
-			good = good and pl.on_way()
-			# Back the way he came, facing down it.
-			rig.yaw = way.yaw(way.length)
-			steps = 0
-			while good and pl.on_way() and steps < 4000:
-				pl.move_way(Vector2(0, 1), 0.1)
-				steps += 1
-			good = good and steps > int(way.length * 9.0) and pl.busy == "" and pl.deck == null and pl.position.distance_to(from) < 4.5 and pl.position.distance_to(way.at(0.0)) < 2.1 and map.building_at(map.world_to_cell(pl.position)) == null
-			notes.append("owner on the %s %s (way %.1f m, reach %.1f m)" % [deck.kind, good, way.length, reach])
+			# Back the way he came, and on out onto the ground.
+			var back := ""
+			for i in range(pts.size() - 1, -1, -1):
+				var r := Player.walk_test(pl, pts[i])
+				if r != "" and not (i == 0 and pl.busy == ""):
+					back = "to point %d: %s" % [i, r]
+					break
+			var out := pts[0] + (pts[0] - pts[1 if pts.size() > 1 else 0]).normalized() * 1.5 if pts.size() > 1 else from
+			Player.walk_test(pl, Vector3(out.x, pl.position.y, out.z))
+			var good_up := good
+			good = good and back == "" and pl.busy == "" and pl.deck == null and pl.walkway == null and map.building_at(map.world_to_cell(pl.position)) == null and absf(pl.position.y - map.ground_y(pl.position.x, pl.position.z)) < 0.01
+			notes.append("owner on the %s %s (way %.1f m, reach %.1f m%s%s)" % [deck.kind, good, way.length if way != null else 0.0, reach, (", up: " + where) if where != "" else "", (", back: " + back) if back != "" else ""] + ("" if good or not good_up else " [out: busy %s, y %.2f / %.2f]" % [pl.busy, pl.position.y, map.ground_y(pl.position.x, pl.position.z)]))
 		else:
 			notes.append("no deck for %s" % (b.type if b != null else "a missing building"))
 		ok = ok and good
@@ -1062,6 +1095,9 @@ func _show_interior(what: String) -> void:
 		rig.yaw = float(parts[k + 2])
 		Game.player.heading = rig.yaw + PI
 	print("INTERIOR %s: %s" % [b.type, Game.player.reply])
+	# --desk (with --interior=park_hq): at the owner's computer, its window open.
+	if _args.has("desk"):
+		Game.player.use_desk()
 	# --talk[=I,J...]: in conversation with whoever is at the desk, having asked those choices.
 	if _args.has("talk") and not Game.player.inside.staff.is_empty():
 		var pl := Game.player
@@ -1083,8 +1119,8 @@ func _show_interior(what: String) -> void:
 ## and goes out again by the door to where he came in.
 func _interior_test() -> void:
 	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "viewing_platform", "viewing_tower", "viewing_dome",
-			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder",
-			"tour_station", "helipad", "balloon_field"]
+			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_hut", "camp_tower",
+			"tour_station", "helipad", "balloon_field", "billboard"]
 	var pl := Game.player
 	var bad: PackedStringArray = []
 	rig.cycle_mode()
@@ -1207,6 +1243,93 @@ func _interior_test() -> void:
 	for line in bad:
 		print("INTERIORTEST problem: ", line)
 	print("INTERIORTEST %s (%d rooms)" % ["PASS" if bad.is_empty() else "FAIL", rooms])
+	get_tree().quit()
+
+
+## --officetest (with --demo): the owner's office in the Park Headquarters
+## (Interior._room_hq): the room has its furniture, every thing to use there can
+## be reached and offers itself, the computer seats him with the mouse free and
+## opens the office window, its buttons open the park's windows with a way back,
+## and walking off gets him up and closes it.
+func _office_test() -> void:
+	var pl := Game.player
+	var bad: PackedStringArray = []
+	var b: Building = null
+	for o in Game.buildings:
+		if o.type == "park_hq":
+			b = o
+	if b == null:
+		b = BuildTool.spawn_building("park_hq", _dry_spot(6, 16, 4, 12, 1.5))
+	rig.cycle_mode()
+	pl.enter(b)
+	var room := pl.inside
+	if room == null:
+		print("OFFICETEST FAIL: could not go in")
+		get_tree().quit()
+		return
+	var models := 0
+	for c in room.get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh is ArrayMesh and c != room.get_child(0):
+			models += 1
+	if models < 15:
+		bad.append("only %d furniture models in the room" % models)
+	for want: String in ["computer", "window:journal", "window:awards", "window:manager", "rest", "leave"]:
+		var use := {}
+		for u: Dictionary in room.uses:
+			if u["do"] == want:
+				use = u
+		if use.is_empty():
+			bad.append("nothing to %s" % want)
+			continue
+		var found := false
+		for k in 64:
+			var a := k * TAU / 16.0
+			var q: Vector3 = room.position + use["at"] + Vector3(sin(a), 0, cos(a)) * (0.15 * (1 + k / 16))
+			if found or not room.can_stand(q):
+				continue
+			pl.position = q
+			for h in 8:
+				pl.heading = h * TAU / 8.0
+				if String(pl.target().get("do", "")) == want:
+					found = true
+					break
+		if not found:
+			bad.append("cannot reach '%s'" % use["prompt"])
+	pl._use_indoors({"do": "computer"})
+	if not pl.at_desk or not room.can_stand(pl.position):
+		bad.append("the computer did not seat him at the desk")
+	hud._update_desk()
+	if hud._window_kind != "office" or not rig.cursor_free():
+		bad.append("the computer opened '%s' (mouse free: %s)" % [hud._window_kind, rig.cursor_free()])
+	hud._from_office = true
+	hud.open_window("finances")
+	hud._update_desk()
+	var back := false
+	for c in hud._window_body.get_children():
+		if c is Button and (c as Button).text == "Back to the computer":
+			back = true
+	if hud._window_kind != "finances" or not back or not pl.at_desk:
+		bad.append("the office's buttons do not open a window with a way back")
+	pl.at_desk = false
+	hud._update_desk()
+	if hud._window_kind != "finances":
+		bad.append("getting up closed a window opened from the office")
+	hud.open_window("office")
+	hud._update_desk()
+	if hud._window_kind == "office":
+		bad.append("the office window stays open after he gets up")
+	pl._use_indoors({"do": "window:journal"})
+	hud._update_desk()
+	if hud._window_kind != "journal":
+		bad.append("the journal on the desk did not open the Journal")
+	hud._toggle_window(hud._window_kind)
+	hud._update_desk()
+	if pl.at_desk:
+		bad.append("closing the window did not get him up")
+	pl.leave_building()
+	for line in bad:
+		print("OFFICETEST problem: ", line)
+	print("OFFICETEST %s (%d models, %d things to use)" % ["PASS" if bad.is_empty() else "FAIL", models, room.uses.size()])
 	get_tree().quit()
 
 
@@ -1645,8 +1768,35 @@ func _slot_test() -> void:
 	check.call("autosave knows its park", String(SaveSystem.read("autotest").get("park_slot", "")) == a)
 	check.call("no save by hand may take the autosave's file", not SaveSystem.is_auto(SaveSystem.new_slot("autotest")) and not SaveSystem.is_auto(SaveSystem.new_slot("autosave")) and SaveSystem.is_auto("autosave"))
 	check.call("never autosaves in a test", not SaveSystem.auto_wanted())
+	# The first version's rotating autosaves are the player's: a test autosave leaves them.
+	var made_old := not SaveSystem.exists("auto1")
+	if made_old:
+		DirAccess.copy_absolute(SaveSystem.path(a), SaveSystem.path("auto1"))
+	SaveSystem.autosave()
+	check.call("old autosaves left alone by the test", SaveSystem.exists("auto1"))
+	if made_old:
+		SaveSystem.delete("auto1")
 	SaveSystem.delete("autotest")
 	SaveSystem.auto_slot = auto_was
+	# Another park's save of the same name is never this park's own (audit
+	# 2026-12-11: a quick save of a park whose save was deleted and reused).
+	var id_was := SaveSystem.park_id
+	SaveSystem.park_id = "park-one"
+	var cross := SaveSystem.save_new("Slot Test: Cross")
+	SaveSystem.park_id = "park-two"
+	SaveSystem.current = cross
+	check.call("one-click save never writes over another park", SaveSystem.save_current() and SaveSystem.current != cross
+		and String(SaveSystem.head(cross).get("park", "")) == "park-one")
+	SaveSystem.delete(SaveSystem.current)
+	SaveSystem.delete(cross)
+	SaveSystem.park_id = id_was
+	SaveSystem.current = a
+	# A file with parts of the park missing is refused before anything is replaced.
+	var full_text := SaveSystem.export_text(a)
+	var cut_save: Dictionary = JSON.parse_string(full_text)
+	cut_save.erase("head")
+	cut_save.erase("terrain")
+	check.call("an incomplete save is refused", SaveSystem.import_problem(JSON.stringify(cut_save)) != "" and SaveSystem.import_problem(full_text) == "")
 	# Save files out and in again: a copy of its own, the same park, and
 	# anything that is not a save refused.
 	var count := SaveSystem.list().size()
@@ -1769,6 +1919,24 @@ func _clean_test() -> void:
 			get_tree().quit()
 
 
+## Parties dropped on random path tiles until there are `want` guests (`--crowd`,
+## and tests that need people about: the demo park's arrivals are few and
+## depend on the random stream).
+## Not within `reach` cells of `away` (a test's own ground).
+func seed_guests(want: int, away := ParkMap.NO_CELL, reach := 0) -> void:
+	var ids: Array = []
+	for id: int in map.visitor_graph.get_point_ids():
+		if away == ParkMap.NO_CELL or map.cell_of(id).distance_to(away) > reach:
+			ids.append(id)
+	if ids.is_empty():
+		return
+	while Game.visitors.size() < want:
+		var party := ParkSim.spawn_party(Party.roll())
+		var at := map.cell_center(map.cell_of(int(ids[randi() % ids.size()])))
+		for v in party.members:
+			v.position = at + (v.position - party.leader.position)
+
+
 ## --grasstest (with --demo): grass grows, guests walking past long grass
 ## and a neglected garden complain and lose stars, and landscapers mow it and
 ## tend the garden.
@@ -1791,6 +1959,8 @@ func _grass_test() -> void:
 		# One block cut now, to watch it grow back.
 		var probe := g.block_of(map.entrance_cell)
 		g.cut(probe)
+		# Guests about to walk past the long grass.
+		seed_guests(30)
 		Game.test_state = {"shed": shed, "garden": garden, "probe": probe, "t": 0.0, "phase": 1, "off": 0, "pen": 0}
 	elif _frame > 20:
 		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
@@ -1857,6 +2027,7 @@ var _peak_guests := 0
 var _sky_cloud := -1.0
 var _sky_golden := -1.0
 var _sky_night := -1.0
+var _sky_deep := -1.0
 var _wind := 1.0
 var _cloud_offset := Vector2.ZERO
 var _height_tex: ImageTexture
@@ -1895,6 +2066,12 @@ func _ready() -> void:
 		return
 	if _args.has("preset"):
 		Settings.apply_preset(int(_args["preset"]))
+	# --nodraw (headless only): simulate without drawing or posing anything, for
+	# long balance runs (tools/test/reserve_runs.py). The simulation must not read
+	# anything this skips, so a run gives the same lines with or without it.
+	Game.no_draw = _args.has("nodraw") and DisplayServer.get_name() == "headless"
+	if _args.has("benchmark") and Game.pending_load.is_empty():
+		Game.pending_load = SaveSystem.read_showcase()   # the benchmark's fixed scene
 	var save: Dictionary = Game.pending_load
 	# On screen --load reads the save here, so the park is built once, behind
 	# the loading screen (headless it is loaded at frame 2, as it always was).
@@ -1902,9 +2079,15 @@ func _ready() -> void:
 		save = SaveSystem.read(String(_args["load"]))
 	Game.pending_load = {}
 	_loaded = not save.is_empty()
+	SaveSystem.park_id = String(save.get("park_id", ""))
+	if SaveSystem.park_id == "":
+		SaveSystem.park_id = SaveSystem.new_park_id()   # a new park, or a save from before ids
 	var from := String(save.get("slot", ""))
 	if from == SaveSystem.QUICK or SaveSystem.is_auto(from):
 		from = String(save.get("park_slot", ""))
+		# Its park's save may since have been deleted and the name reused by another park.
+		if from != "" and SaveSystem.exists(from) and not SaveSystem.same_park(from):
+			from = ""
 	SaveSystem.current = "" if SaveSystem.HIDDEN.has(from) else from
 	# The loading screen (scripts/ui/loading_screen.gd). A staged load draws a
 	# frame between the stages below; until it is done this node and its
@@ -1920,6 +2103,12 @@ func _ready() -> void:
 		Game.pending_exercise = ""
 	_take_exercise()
 	var seed_value := int(_args.get("seed", "7"))
+	# The island the player picked on the title (an exercise keeps its own).
+	if Game.pending_seed >= 0 and not _loaded and not _args.has("seed"):
+		seed_value = Game.pending_seed
+	Game.pending_seed = -1
+	if not _loaded:
+		Game.island_seed = seed_value
 	seed(int(_args.get("rng", "12345")))
 	if Loading.stage("textures"): await Loading.frame()
 	if Loading.staged:
@@ -1978,8 +2167,12 @@ func _ready() -> void:
 	add_child(Game.medical)
 	Game.security = Security.new()
 	add_child(Game.security)
+	Game.marketing = Marketing.new()
+	add_child(Game.marketing)
 	Game.livestock = Livestock.new()
 	add_child(Game.livestock)
+	Game.fishery = Fishery.new()
+	add_child(Game.fishery)
 	Game.wildlife = Wildlife.new()
 	add_child(Game.wildlife)
 	Game.titan = Titan.new()
@@ -2017,6 +2210,16 @@ func _ready() -> void:
 	menu = Menu.new()
 	add_child(menu)
 	rig.menu = menu
+	if Game.no_draw:
+		for n: Node in [hud, visuals, terrain, clutter, Game.fx]:
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+		for n: Node in get_children():
+			if n is VisitorRenderer or n is LitterRenderer:
+				n.process_mode = Node.PROCESS_MODE_DISABLED
+	if _args.has("benchmark"):
+		var bench := Benchmark.new()
+		bench.setup(self, rig, String(_args["benchmark"]))
+		add_child(bench)
 	var player := Player.new()
 	player.rig = rig
 	add_child(player)
@@ -2039,7 +2242,15 @@ func _ready() -> void:
 			if _args.has("savebrowser"):
 				menu.open_browser.call_deferred(String(_args["savebrowser"]))
 		else:
+			if _args.has("wintab"):
+				hud.reserve_tab = int(_args["wintab"])
+				for k: String in String(_args.get("ecoshow", "")).split(",", false):
+					hud.eco_shown[k] = true
 			hud.open_window.call_deferred(String(_args["window"]))
+			if _args.has("winscroll"):
+				# Scrolls the open window down that many pixels, for pictures.
+				get_tree().create_timer(1.0).timeout.connect(func() -> void:
+					hud._window_scroll.scroll_vertical = int(_args["winscroll"]))
 	_add_selection_ring()
 	_add_rain()
 	Settings.changed.connect(_apply_settings)
@@ -2082,6 +2293,12 @@ func _ready() -> void:
 		Game.set_speed(float(_args["speed"]))
 	if _args.has("daytime") and not _loaded:
 		Game.day_time = clampf(float(_args["daytime"]), 0.0, 0.9999)
+	if _args.has("nightlight"):
+		Settings.night_light = clampi(int(_args["nightlight"]), 0, Settings.NIGHT_LIGHTS.size() - 1)   # for this run only, not saved
+	if _args.has("night") and Game.reserve and not _loaded:
+		var into := 0.5 if String(_args["night"]) == "1" else clampf(float(_args["night"]), 0.0, 0.99)
+		Game.day_time = Game.NIGHT_HOLD
+		Game.night_left = Game.NIGHT_LENGTH * (1.0 - into)
 	if _args.has("cam"):
 		var p: PackedStringArray = String(_args["cam"]).split(",")
 		rig.target = map.cell_center(Vector2i(int(p[0]), int(p[1])))
@@ -2111,26 +2328,88 @@ func _ready() -> void:
 			rig.set_view(PI, 0.6, 30.0)
 		print("VULTURES at cell %s" % str(base + Vector2i(5, 0)))
 	elif Game.reserve and _args.has("stock") and not _loaded:
-		print("STOCK %d animals" % Game.wildlife.stock_island())
+		# --livestock=G,P sets the goats and pigs a herd (0,0 for none).
+		var lv := String(_args.get("livestock", "%d,%d" % [Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS])).split(",")
+		print("STOCK %d animals" % Game.wildlife.stock_island(int(lv[0]), int(lv[1]) if lv.size() > 1 else int(lv[0])))
 		if String(_args["stock"]) == "look" and not Game.dinosaurs.is_empty():
 			# For pictures: the camera on the first herd, the Reserve window's numbers ready.
 			rig.target = Game.dinosaurs[0].position
 			rig.set_view(PI, 0.7, 45.0)
+	if Game.reserve and _args.has("survivalprobe"):
+		add_child(SurvivalProbe.new(self, String(_args["survivalprobe"])))
+	if Game.reserve and _args.has("season"):
+		Wildlife.season_shift = float(_args["season"])
+	if Game.reserve and _args.has("rifle"):
+		_rifle_look.call_deferred(String(_args["rifle"]))
+	if Game.reserve and _args.has("camp"):
+		_camp_look.call_deferred(String(_args["camp"]))
+	if _args.has("ownerlook"):
+		_owner_look.call_deferred(String(_args["ownerlook"]))
+	if _args.has("watch"):
+		# Prints every animal of one species twice a game-minute: to see why one dies.
+		var sp := String(_args["watch"])
+		var tm := Timer.new()
+		tm.wait_time = 30.0 / maxf(1.0, Game.speed)
+		tm.autostart = true
+		add_child(tm)
+		tm.timeout.connect(func() -> void:
+			for d in Game.dinosaurs:
+				if d.species == sp and not d.dead:
+					print("WATCH d%d %.2f #%d %s hunger=%.2f thirst=%.2f health=%.2f state=%s" % [Game.day, Game.day_time, d.number, "m" if d.male else "f", d.hunger, d.thirst, d.health, Dinosaur.State.keys()[d.state]]))
 	if _args.has("reserverun"):
 		# --reserve --stock --reserverun=DAYS: a line a day of who lives, to tune the ecology.
 		var last_day := int(_args["reserverun"])
+		Wildlife.log_deaths = true
 		var t0 := Time.get_ticks_msec()
 		Game.day_started.connect(func(day: int) -> void:
 			var row: Dictionary = Game.wildlife.history[-1] if not Game.wildlife.history.is_empty() else {}
 			var parts: Array[String] = []
 			for sp: String in Game.SPECIES:
-				parts.append("%s=%d" % [sp.substr(0, 4), int(row.get(sp, 0))])
+				parts.append("%s=%d" % [sp.substr(0, 4) if sp != "deinosuchus" else "croc", int(row.get(sp, 0))])
 			var causes: Array[String] = []
 			for key: String in row:
 				if key.begins_with("died_"):
 					causes.append("%s=%d" % [key.substr(5), int(row[key])])
-			print("RESERVE day=%d herb=%d carn=%d stock=%d born=%d died=%d (%s) eggs=%d herds=%d | %s | %ds" % [day - 1, int(row.get("herbivores", 0)), int(row.get("carnivores", 0)), int(row.get("livestock", 0)),
-				int(row.get("born", 0)), int(row.get("died", 0)), " ".join(causes), Game.wildlife.eggs(), Game.wildlife.bands.size(), " ".join(parts), (Time.get_ticks_msec() - t0) / 1000])
+			var kills: Array[String] = []
+			for key: String in row:
+				if key.begins_with("kill_") or key.begins_with("lost_"):
+					kills.append("%s=%d" % [key.substr(0, 9) if not key.ends_with("deinosuchus") else key.substr(0, 5) + "croc", int(row[key])])
+			kills.sort()
+			print("KILLS day=%d %s" % [day - 1, " ".join(kills)])
+			# What keeps each carnivore species' grown females from laying.
+			var blocks := {}
+			for d in Game.dinosaurs:
+				if d.dead or d.male or d.growth < 1.0:
+					continue
+				var why := Game.wildlife.breeding_block(d)
+				var key := "%s:%s" % [d.species.substr(0, 4) if d.species != "deinosuchus" else "croc", why.split(" ")[0] if why != "" else "ok"]
+				blocks[key] = int(blocks.get(key, 0)) + 1
+			var bl: Array[String] = []
+			for k: String in blocks:
+				bl.append("%s=%d" % [k, int(blocks[k])])
+			bl.sort()
+			print("BLOCKS day=%d %s" % [day - 1, " ".join(bl)])
+			# Where each big hunter's mate is: band, its size, the nearest grown
+			# one of the other sex of its species and whether that is a band mate.
+			var pairs: Array[String] = []
+			for d in Game.dinosaurs:
+				if d.dead or d.male or d.growth < 1.0 or not d.species in ["tyrannosaurus", "spinosaurus", "allosaurus", "deinosuchus"]:
+					continue
+				var near_m: Dinosaur = null
+				for m in Game.dinosaurs:
+					if m.dead or not m.male or m.growth < 1.0 or m.species != d.species:
+						continue
+					if near_m == null or m.position.distance_to(d.position) < near_m.position.distance_to(d.position):
+						near_m = m
+				pairs.append("%s#%d:b%d/%d:m%s" % [d.species.substr(0, 4), d.number, d.band, Game.wildlife.herd_size(d),
+					"-" if near_m == null else "%dm%s%s" % [roundi(near_m.position.distance_to(d.position)), "=" if near_m.band == d.band else "x", "B" if near_m.beaten > 0.0 else ""]])
+			print("PAIRS day=%d %s" % [day - 1, " ".join(pairs)])
+			if _args.has("saveat") and day - 1 == int(_args["saveat"]):
+				# For pictures of a reserve some days on: saved to the hidden "test" slot.
+				SaveSystem.save("test")
+				print("SAVED test on day %d" % (day - 1))
+			print("RESERVE day=%d herb=%d carn=%d stock=%d born=%d died=%d (%s) eggs=%d herds=%d prey=%.0fd | %s | %ds" % [day - 1, int(row.get("herbivores", 0)), int(row.get("carnivores", 0)), int(row.get("livestock", 0)),
+				int(row.get("born", 0)), int(row.get("died", 0)), " ".join(causes), Game.wildlife.eggs(), Game.wildlife.bands.size(), Game.wildlife.prey_days(), " ".join(parts), (Time.get_ticks_msec() - t0) / 1000])
 			if day > last_day:
 				get_tree().quit())
 	if _args.has("simtest") or _args.has("savetest"):
@@ -2172,6 +2451,9 @@ func _ready() -> void:
 		sight_test.books = _args.has("bookstest")
 		sight_test.main = self
 		add_child(sight_test)
+	# What the animals do drives the guests and the advisers (scripts/show_test.gd).
+	if _args.has("showtest"):
+		add_child(ShowTest.new())
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):
 		add_child(MoveTest.new(self))
@@ -2251,16 +2533,34 @@ func _ready() -> void:
 					Game.livestock._rebuild_grid()
 					print("VULTURES at cell %s" % str(LANDING + Vector2i(21, 8)))
 				break
+	if _args.has("herdtest"):
+		add_child(HerdTest.new())
 	if _args.has("dinotest"):
 		add_child(DinoRoutineTest.new())
+	if _args.has("fishtest"):
+		var ft := DinoRoutineTest.new()
+		ft.only_fish = true
+		add_child(ft)
+	if _args.has("behaviortest"):
+		add_child(BehaviorTest.new())
 	if _args.has("containtest"):
 		add_child(ContainTest.new())
 	if _args.has("securitytest"):
 		add_child(SecurityTest.new(self))
+	if _args.has("marketingtest"):
+		add_child(MarketingTest.new(self))
+	if _args.has("tickettest"):
+		add_child(TicketTest.new(self))
+	if _args.has("menutest"):
+		add_child(MenuTest.new(self))
+	if _args.has("terraintest"):
+		add_child(TerrainTest.new())
 	if _args.has("audittest"):
 		add_child(AuditTest.new(self))
 	if _args.has("lodgetest"):
 		add_child(LodgeTest.new(self))
+	if _args.has("shifttest"):
+		add_child(ShiftTest.new(self))
 	if _args.has("lodge"):
 		# For pictures: an Employee Lodge by the landing (prints its cell).
 		var lodge := _place_near("staff_lodge", Vector2i(Game.map_cells / 2 + 4, 16), 14)
@@ -2273,6 +2573,11 @@ func _ready() -> void:
 	# --titantest (scripts/titan_test.gd) watches a whole visit.
 	if _args.has("titantest"):
 		add_child(TitanTest.new())
+	# --reserve --rifletest (scripts/rifle_test.gd): the owner's rifle and survival.
+	if _args.has("rifletest"):
+		add_child(RifleTest.new())
+	if _args.has("camptest"):
+		add_child(CampTest.new())
 	# --reserve --reservetest (scripts/reserve_test.gd): the nature reserve.
 	if _args.has("reservetest"):
 		add_child(ReserveTest.new())
@@ -2328,6 +2633,10 @@ func _prebuild() -> void:
 			if Loading.part(float(i) / chunks.size()): await Loading.frame()
 
 
+const OLD_PARK := "oldpark"
+const OLD_PARK_FILE := "res://tools/test/fixtures/v2_park.json"
+
+
 func _parse_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		var s := a.trim_prefix("--")
@@ -2336,6 +2645,14 @@ func _parse_args() -> void:
 			_args[s.substr(0, eq)] = s.substr(eq + 1)
 		else:
 			_args[s] = "1"
+	# --migratetest with no --load: the version-2 park kept with the tests
+	# (made by the game of 2026-12-07, a 96-cell demo on its day 3 with the
+	# ticket and two prices changed), copied into a hidden slot first.
+	if _args.has("migratetest") and not _args.has("load"):
+		var dir := SaveSystem.path(OLD_PARK).get_base_dir()
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(OLD_PARK_FILE), ProjectSettings.globalize_path(SaveSystem.path(OLD_PARK)))
+		_args["load"] = OLD_PARK
 
 
 func _restore(save: Dictionary) -> void:
@@ -2343,7 +2660,7 @@ func _restore(save: Dictionary) -> void:
 	var saved_buildings: Array = save["buildings"]
 	var done := 0
 	for b: Dictionary in saved_buildings:
-		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)), String(b.get("food_theme", VenueDesign.DEFAULT)))
+		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)), String(b.get("food_theme", VenueDesign.DEFAULT)), false)
 		built.load_dict(b)
 		done += 1
 		if Loading.part(0.8 * done / saved_buildings.size()): await Loading.frame()
@@ -2377,7 +2694,9 @@ func _restore(save: Dictionary) -> void:
 	Game.events.from_dict(save.get("events", {}))
 	Game.staff.from_dict(save.get("staff", {}))
 	Game.security.from_dict(save.get("security", {}))
+	Game.marketing.from_dict(save.get("marketing", {}))
 	Game.livestock.from_dict(save.get("livestock", {}))
+	Game.fishery.from_dict(save.get("fishery", {}))
 	Game.wildlife.from_dict(save.get("wildlife", {}))
 	Game.plot.from_dict(save.get("plot", {}))
 	Game.manager.from_dict(save.get("manager", {}))
@@ -2400,14 +2719,17 @@ func _process(delta: float) -> void:
 		print("Saved map image to ", _args["mapimg"])
 		get_tree().quit()
 	if _args.has("crowd") and _frame == 5:
-		# Parties dropped on random path tiles until there are N guests.
-		var want := int(_args["crowd"])
-		var ids := map.visitor_graph.get_point_ids()
-		while Game.visitors.size() < want:
-			var party := ParkSim.spawn_party(Party.roll())
-			var at := map.cell_center(map.cell_of(int(ids[randi() % ids.size()])))
-			for v in party.members:
-				v.position = at + (v.position - party.leader.position)
+		seed_guests(int(_args["crowd"]))
+	if _args.has("framecost"):
+		# Frame time of the game logic after N frames (headless: no drawing),
+		# with the counts behind it. Reset at frame 300, once things settle.
+		if _frame == 300:
+			_frame_ms_avg = 0.0
+			_frame_ms_max = 0.0
+		if _frame == int(_args["framecost"]):
+			print("FRAMECOST frames=%d avg=%.2f ms max=%.1f ms dinosaurs=%d livestock=%d" % [_frame, _frame_ms_avg, _frame_ms_max,
+				Game.dinosaurs.filter(func(d: Dinosaur) -> bool: return not d.dead).size(), Game.livestock.count()])
+			get_tree().quit()
 	if _args.has("fee") and _frame == 5:
 		Game.entrance_fee = int(_args["fee"])
 	if _args.has("load") and not _loaded and _frame == 2:
@@ -2518,6 +2840,8 @@ func _process(delta: float) -> void:
 		_walk_test()
 	if _args.has("interiortest") and _frame == 20:
 		_interior_test()
+	if _args.has("officetest") and _frame == 20:
+		_office_test()
 	if _args.has("interior") and _frame == 10:
 		_show_interior(String(_args["interior"]))
 	if _args.has("exercisetest"):
@@ -2577,6 +2901,19 @@ func _process(delta: float) -> void:
 				if d.water_habitat.start(d) and not _args.has("wade_said"):
 					_args["wade_said"] = true
 					print("WADE %s makes for the water at cell %s" % [d.display_name, d.water_habitat.bank])
+	if _args.has("flylook") and _frame == 3:
+		# To look at: fish in the predators' pond (made bigger) and a Quetzalcoatlus
+		# gliding over it. `--flylook=fished`: the pond fished half out first.
+		var fx := Game.map_cells / 2
+		Game.terrain.apply_brush(Vector2(fx + 10, 25), 6.0, "flatten", 1.0, -2.8)
+		if String(_args["flylook"]) == "fished":
+			for i in 600:
+				Game.fishery.catch_at(Vector2i(fx + 8 + i % 5, 23 + (i / 5) % 5), 4.0)
+		var q := BuildTool.spawn_dino("quetzalcoatlus", Vector2i(fx + 18, 34))
+		var path: Array[Vector3] = [map.cell_center(Vector2i(fx - 4, 16))]
+		q.flight.start(q, path)
+		q.flight.step(q, q.flight._span * 0.3, 0.0)
+		print("FLYLOOK pond at cell (%d, 25), the Quetzalcoatlus over (%d, %d)" % [fx + 10, q.cell().x, q.cell().y])
 	if _args.has("lurk") and _frame == 3:
 		# To look at: a Deinosuchus lying in wait in the predators' pond (made bigger for it).
 		# `--lurk=goat`: a goat comes to the bank once it floats, for the lunge.
@@ -2696,6 +3033,10 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if menu != null and menu.is_open():
+		return   # the menu holds the park still: no speed keys behind it
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return   # typing a name or a question
 	if event is InputEventKey and event.pressed and not event.echo:
 		match (event as InputEventKey).keycode:
 			KEY_SPACE:
@@ -2827,6 +3168,11 @@ func _update_sky(delta: float) -> void:
 	# toward the horizon and its light fades to nothing, and only then does
 	# it change sides. `night` is 1 across the change, 0 for most of the day.
 	var night := night_at(t)
+	# A reserve's real night (Game.NIGHT_LENGTH): the twilight deepens into
+	# dark over its first half minute and lifts over its last.
+	var deep := 0.0
+	if Game.night_left > 0.0:
+		deep = smoothstep(0.0, NIGHT_FADE, Game.NIGHT_LENGTH - Game.night_left) * smoothstep(0.0, NIGHT_FADE, Game.night_left)
 	var sun_k := 1.0 - night
 	var sun_angle := lerpf(18.0, 162.0, t)
 	sun_angle = lerpf(sun_angle, 7.0 if t < 0.5 else 173.0, night)
@@ -2844,6 +3190,11 @@ func _update_sky(delta: float) -> void:
 		# twilight is soft and shadowless but never too dark to play in.
 		amb_sky = amb_sky.lerp(Color(0.5, 0.6, 0.86), night * 0.8)
 		amb_ground = amb_ground.lerp(Color(0.38, 0.4, 0.5), night * 0.8)
+	if deep > 0.0:
+		# Moonlight: dim and blue, enough to make out shapes nearby.
+		amb *= lerpf(1.0, Settings.night_share(), deep)
+		amb_sky = amb_sky.lerp(Color(0.42, 0.52, 0.86), deep)
+		amb_ground = amb_ground.lerp(Color(0.34, 0.37, 0.5), deep)
 	RenderingServer.global_shader_parameter_set("amb_sky", _lin(amb_sky) * 1.15 * amb)
 	RenderingServer.global_shader_parameter_set("amb_ground", _lin(amb_ground) * 1.45 * amb)
 	var away := -sun.global_basis.z
@@ -2874,7 +3225,11 @@ func _update_sky(delta: float) -> void:
 	sky.set_shader_parameter("sun_glow", sun_k)
 	# The sky is only repainted when the weather or light has visibly moved on.
 	var mix := cloud * 0.6 + storm * 0.4
-	if absf(mix - _sky_cloud) > 0.02 or absf(golden - _sky_golden) > 0.03 or absf(night - _sky_night) > 0.015 or (night == 0.0) != (_sky_night == 0.0):
+	# The sky and fog of the deep night lift a little with a brighter Night setting.
+	var dsky := deep * (1.0 - 0.12 * Settings.night_light)
+	if absf(mix - _sky_cloud) > 0.02 or absf(golden - _sky_golden) > 0.03 or absf(night - _sky_night) > 0.015 or (night == 0.0) != (_sky_night == 0.0) \
+			or absf(dsky - _sky_deep) > 0.015 or (dsky == 0.0) != (_sky_deep == 0.0):
+		_sky_deep = dsky
 		_sky_cloud = mix
 		_sky_golden = golden
 		_sky_night = night
@@ -2892,6 +3247,11 @@ func _update_sky(delta: float) -> void:
 			horizon = horizon.lerp(Color(0.36, 0.34, 0.5), night * 0.7)
 			lit = lit.lerp(Color(0.4, 0.4, 0.52), night * 0.75)
 			dark = dark.lerp(Color(0.2, 0.22, 0.32), night * 0.75)
+		if dsky > 0.0:
+			top = top.lerp(Color(0.02, 0.03, 0.08), dsky)
+			horizon = horizon.lerp(Color(0.07, 0.08, 0.15), dsky)
+			lit = lit.lerp(Color(0.16, 0.17, 0.24), dsky)
+			dark = dark.lerp(Color(0.05, 0.06, 0.1), dsky)
 		sky.set_shader_parameter("top_col", top)
 		sky.set_shader_parameter("horizon_col", horizon)
 		sky.set_shader_parameter("cloud_lit", lit)
@@ -2899,7 +3259,7 @@ func _update_sky(delta: float) -> void:
 		sky.set_shader_parameter("sun_col", sun.light_color)
 		sky.set_shader_parameter("cover", cover)
 		env.background_color = horizon
-		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(gray, mix).lerp(Color(0.3, 0.31, 0.44), night * 0.7)
+		env.fog_light_color = Color(0.75, 0.82, 0.88).lerp(Color(0.92, 0.75, 0.6), golden * 0.6).lerp(gray, mix).lerp(Color(0.3, 0.31, 0.44), night * 0.7).lerp(Color(0.05, 0.06, 0.11), dsky)
 		var water := Looks.water()
 		water.set_shader_parameter("sky_col", horizon.lerp(top, 0.45))
 		water.set_shader_parameter("cloud_col", lit)
@@ -2915,6 +3275,8 @@ func _update_sky(delta: float) -> void:
 ## little before the day ends and staying there until a little after the next
 ## begins, so the sun has no light left when it changes sides even if a frame
 ## runs long. Kept short: the park is dark and hard to read in it.
+const NIGHT_FADE := 30.0     # game-seconds the reserve's night takes to deepen, and to lift
+
 static func night_at(t: float) -> float:
 	return 1.0 - smoothstep(0.005, 0.022, t) + smoothstep(0.978, 0.995, t)
 
@@ -3036,6 +3398,8 @@ func _place_entrance() -> void:
 
 
 ## The share of a new island's trees that are giants (ParkMap "Giant trees").
+const TREE_LINE := 30.0      # m: above it new islands' woods thin out
+const TREE_LINE_TOP := 42.0  # m: no tree above it
 const GIANT_SHARE := 0.012
 
 func _scatter_trees(seed_value: int) -> void:
@@ -3052,6 +3416,9 @@ func _scatter_trees(seed_value: int) -> void:
 			if not map.can_place_tree(c) or terrain.cell_slope(c) > 2.5:
 				continue
 			if terrain.cell_height(c) < 0.4:
+				continue
+			# A tree line: woods thin out up a mountain and its peaks are bare.
+			if terrain.cell_height(c) > TREE_LINE + (TREE_LINE_TOP - TREE_LINE) * Terrain._hash01(x * 13 + 3, z * 7 + 11):
 				continue
 			var forest := noise.get_noise_2d(x, z)
 			if (forest > 0.2 and randf() < 0.5) or randf() < 0.015:
@@ -4019,3 +4386,242 @@ func _report_day(day: int) -> void:
 		for t: Array in s["thoughts"]:
 			print("  %3d%% %s" % [int(float(t[1]) * 100.0), Game.thought_text(t[0])])
 
+
+
+## --reserve --camp[=third|first|pack|axe]: the owner at a camp on open ground near
+## the landing: a hut, a fire with meat to cook, a few fence sections, the axe
+## in his hands (with `pack` the inventory open). Add --night for the dark.
+func _camp_look(arg: String) -> void:
+	var how := arg if arg in ["first", "pack", "axe", "lookout"] else "third"
+	var pl := Game.player
+	var spot := ParkMap.NO_CELL
+	for r in range(0, 60):
+		for k in 16:
+			var a := k * TAU / 16.0
+			var c := LANDING + Vector2i(0, 18) + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
+			var ok := true
+			for dx in range(-4, 5):
+				for dz in range(-4, 5):
+					var q := c + Vector2i(dx, dz)
+					if not map.in_bounds(q) or not map.is_walkable(q) or map.is_water(q) \
+							or map.path[map.idx_v(q)] != 0 or map.road[map.idx_v(q)] != 0:
+						ok = false
+			if ok:
+				spot = c
+				break
+		if spot != ParkMap.NO_CELL:
+			break
+	if spot == ParkMap.NO_CELL:
+		return
+	rig.target = map.cell_center(spot)
+	rig._set_mode("first" if how == "first" else "third")
+	pl.position = map.cell_center(spot)
+	pl.pack = {"wood": 60, "raw": 3, "cooked": 2}
+	pl.set_held("build")
+	pl.heading = 0.0
+	pl.build_pick = "hut"
+	Camp.build(pl)
+	pl.heading = -PI * 0.5
+	pl.build_pick = "fire"
+	Camp.build(pl)
+	pl.heading = -PI * 0.5
+	pl.build_pick = "fence"
+	for k in 4:
+		pl.position = map.cell_center(spot + Vector2i(-3, 1 - k))
+		Camp.build(pl)
+	pl.position = map.cell_center(spot) + Vector3(0.6, 0, -1.2)
+	pl.pack["wood"] = 14
+	var hut := Camp.hut_near(map.cell_center(spot) + Vector3(0, 0, 4))
+	if hut != null:
+		Camp.stores[hut.origin] = {"wood": 20, "raw": 4, "cooked": 1}
+	pl.set_held("axe")
+	pl.heading = -PI * 0.5 + 0.35
+	rig.yaw = pl.heading - PI + 0.45
+	rig._want_yaw = rig.yaw
+	rig._walk_pitch = 0.22 if how != "first" else -0.25
+	pl.hunger = 0.38
+	pl.thirst = 0.22
+	pl.health = 0.92
+	pl.energy = 0.64
+	if how == "pack":
+		pl.pack_open = true
+	if _args.has("torch"):
+		pl.torch_on = true
+	if how == "axe":
+		# Close in from his right, to see the axe in his hand and the fire beyond.
+		rig._walk_dist = 3.0
+		rig.yaw = pl.heading - PI - 1.9
+		rig._want_yaw = rig.yaw
+		rig._walk_pitch = 0.35
+	if how == "lookout":
+		# A lookout beside the camp, the owner up on it, sighting along the island.
+		pl.set_held("build")
+		pl.build_pick = "tower"
+		pl.pack["wood"] = Camp.WOOD_MOST
+		for dz in range(6, 30, 2):
+			pl.position = map.cell_center(spot + Vector2i(2, dz))
+			pl.heading = 0.0
+			if Camp.build_problem(pl, "tower") == "" and Camp.build(pl):
+				break
+		var tower := Camp.tower_near(pl.position)
+		if tower != null:
+			pl.set_held("rifle")
+			pl.walk_deck(tower)
+			pl._on_floor()
+			rig._walk_dist = 7.0
+			rig._walk_pitch = 0.3
+			rig.yaw = pl.heading - PI + 0.6
+			rig._want_yaw = rig.yaw
+	print("CAMP at cell %s" % str(spot))
+
+
+## [--reserve] --ownerlook=POSE[,ANGLE[,DIST]]: the animated owner (OwnerBody) on
+## open ground for pictures, seen from ANGLE radians round from behind him at
+## DIST meters. POSE: idle, walk, run, crouch, sneak, prone, crawl, aim,
+## aimcrouch, chop, eat, swim, tread, sleep, slope (standing across a slope).
+func _owner_look(arg: String) -> void:
+	var parts := arg.split(",")
+	var pose := parts[0] if parts[0] != "" else "idle"
+	var angle := float(parts[1]) if parts.size() > 1 else 1.2
+	var dist := float(parts[2]) if parts.size() > 2 else 4.0
+	var pl := Game.player
+	var spot := ParkMap.NO_CELL
+	var best := 0.0
+	for r in range(0, 140):
+		for k in 24:
+			var a := k * TAU / 24.0
+			var c := LANDING + Vector2i(0, 20) + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
+			if not map.in_bounds(c) or map.road[map.idx_v(c)] != 0 or map.path[map.idx_v(c)] != 0:
+				continue
+			if pose in ["swim", "tread"]:
+				if map.is_water(c) and map.sea[map.idx_v(c)] == 0 and Game.WATER_LEVEL - terrain.height_at(map.cell_center(c).x, map.cell_center(c).z) > 2.0:
+					spot = c
+			elif pose == "slope":
+				if map.is_walkable(c) and not map.is_water(c) and map.tree[map.idx_v(c)] == 0:
+					var p := map.cell_center(c)
+					var g := absf(terrain.height_at(p.x + 1.0, p.z) - terrain.height_at(p.x - 1.0, p.z))
+					if g > best and g < 1.1:
+						best = g
+						spot = c
+			else:
+				var ok := true
+				for dx in range(-5, 6):
+					for dz in range(-5, 6):
+						var q := c + Vector2i(dx, dz)
+						if not map.in_bounds(q) or not map.is_walkable(q) or map.is_water(q) or map.tree[map.idx_v(q)] != 0:
+							ok = false
+				if ok:
+					spot = c
+			if spot != ParkMap.NO_CELL and pose != "slope":
+				break
+		if spot != ParkMap.NO_CELL and (pose != "slope" or r > 60):
+			break
+	if spot == ParkMap.NO_CELL:
+		print("OWNERLOOK no place for ", pose)
+		return
+	rig._set_mode("third")
+	pl.position = map.cell_center(spot)
+	rig.target = pl.position
+	pl.heading = PI * 0.5 if pose == "slope" else 0.0
+	pl.set_held("axe" if pose == "chop" else "rifle")
+	if pose in ["crouch", "sneak", "aimcrouch"]:
+		pl.stance = Player.Stance.CROUCH
+	elif pose in ["prone", "crawl"]:
+		pl.stance = Player.Stance.PRONE
+	if pose == "sleep":
+		pl.busy = "camp"
+	rig._walk_dist = dist
+	rig._walk_pitch = 0.12
+	var mover := OwnerLook.new()
+	mover.pose = pose
+	mover.angle = angle
+	mover.rig = rig
+	add_child(mover)
+	print("OWNERLOOK %s at cell %s" % [pose, str(spot)])
+
+
+## --reserve --stock --rifle[=scope|first|third|prone][,DIST]: the owner on foot
+## with his rifle, DIST meters from the first Edmontosaurus and facing it
+## (through the scope, in his own view, from behind, or lying down).
+func _rifle_look(arg: String) -> void:
+	var parts := arg.split(",")
+	var how := parts[0] if parts[0] != "" else "scope"
+	var dist := float(parts[1]) if parts.size() > 1 else 45.0
+	var prey: Dinosaur = null
+	for d in Game.dinosaurs:
+		if d.species == "edmontosaurus" and not d.dead and d.growth > 0.9:
+			prey = d
+			break
+	if prey == null and not Game.dinosaurs.is_empty():
+		prey = Game.dinosaurs[0]
+	if prey == null:
+		return
+	var best := ParkMap.NO_CELL
+	var c := map.world_to_cell(prey.position)
+	for k in 24:
+		var a := k * TAU / 24.0
+		var o := c + Vector2i(roundi(cos(a) * dist / Game.CELL), roundi(sin(a) * dist / Game.CELL))
+		if map.in_bounds(o) and map.is_walkable(o) and not map.is_water(o) and map.tree[map.idx_v(o)] == 0:
+			best = o
+			if map.sight(map.cell_center(o) + Vector3.UP * 1.6, prey.position + Vector3.UP * 2.0) > 0.9:
+				break
+	if best == ParkMap.NO_CELL:
+		return
+	rig.target = map.cell_center(best)
+	rig._set_mode("third" if how in ["third", "prone"] else "first")
+	var pl := Game.player
+	pl.position = map.cell_center(best)
+	var to := prey.position - pl.position
+	pl.heading = atan2(to.x, to.z)
+	rig.yaw = pl.heading - PI
+	rig._want_yaw = rig.yaw
+	var rise := prey.position.y + prey.model.head_height() * 0.6 - pl.eye().y
+	rig._walk_pitch = 0.18 if how in ["third", "prone"] else atan2(rise, Vector2(to.x, to.z).length())
+	if how == "prone":
+		pl.stance = Player.Stance.PRONE
+		rig.yaw = pl.heading - PI + 0.6
+	pl.hunger = 0.42
+	pl.thirst = 0.63
+	pl.health = 0.86
+	if pl.rifle != null:
+		pl.rifle.test_scope = how == "scope"
+		pl.rifle.rounds = 4
+	print("RIFLE at cell %s, %s %.0f m off" % [str(best), prey.display_name, pl.position.distance_to(prey.position)])
+
+
+## Walks the owner for --ownerlook (pictures only).
+class OwnerLook extends Node:
+	var pose := ""
+	var angle := 0.0
+	var rig: CameraRig
+	var _t := 0.0
+	var _home := Vector3.INF
+
+	func _process(delta: float) -> void:
+		var pl := Game.player
+		_t += delta
+		var speed := {"walk": Player.WALK_SPEED, "run": Player.RUN_SPEED, "sneak": Player.CROUCH_SPEED,
+				"crawl": Player.PRONE_SPEED, "swim": Player.SWIM_SPEED}.get(pose, 0.0) as float
+		if _home == Vector3.INF:
+			_home = pl.position
+		if speed > 0.0:
+			# Back and forth over the same few meters, so the place stays open.
+			var along := fmod(_t * speed, 12.0)
+			pl.heading = 0.0 if along < 6.0 else PI
+			var at := _home + Vector3(0, 0, along if along < 6.0 else 12.0 - along)
+			pl.position = Vector3(at.x, pl.position.y, at.z)
+			pl.moving = true
+		if pl.body != null:
+			pl.body.force_aim = 1.0 if pose in ["aim", "aimcrouch"] else -1.0
+		if pose == "chop" and fmod(_t, 1.3) < delta:
+			pl.axe.swing()
+		if pose == "eat" and fmod(_t, 2.2) < delta:
+			pl.gesture("eat")
+		if pose == "sleep":
+			pl.energy = 0.2
+			pl.busy = "camp"
+		if pose in ["swim", "tread"]:
+			rig._walk_pitch = 0.45
+		rig.yaw = pl.heading - PI + angle
+		rig._want_yaw = rig.yaw
+		rig.target = pl.position

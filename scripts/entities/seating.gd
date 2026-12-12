@@ -120,9 +120,18 @@ static func assign(kind: String, places: Dictionary, riders: Array[Visitor]) -> 
 	var taken := {}
 	for id: int in places:
 		taken[places[id]] = true
+	# The biggest parties choose first, so a family is not left with only
+	# scattered seats between the couples who came before it.
+	var order: Array[Visitor] = []
+	var size_of := {}
 	for lead in riders:
 		if not is_instance_valid(lead) or lead.dead:
 			continue
+		var one: Array[Visitor] = [lead]
+		size_of[lead.get_instance_id()] = members(one).size()
+		order.append(lead)
+	order.sort_custom(func(a: Visitor, b: Visitor) -> bool: return int(size_of[a.get_instance_id()]) > int(size_of[b.get_instance_id()]))
+	for lead in order:
 		var group: Array[Visitor] = []
 		var one: Array[Visitor] = [lead]
 		for m in members(one):
@@ -177,9 +186,12 @@ static func _block(seats: Array[Vector3], free: Array[int], taken: Dictionary, w
 		var order := free.duplicate()
 		order.sort_custom(func(i: int, j: int) -> bool: return _apart(seats[a], seats[i]) < _apart(seats[a], seats[j]))
 		var block: Array[int] = order.slice(0, want)
+		# How far apart the two furthest of them sit (measured from `a` alone,
+		# a party of four could take the rows in front of and behind it).
 		var spread := 0.0
 		for i in block:
-			spread = maxf(spread, _apart(seats[a], seats[i]))
+			for j in block:
+				spread = maxf(spread, _apart(seats[i], seats[j]))
 		var clear := 6.0
 		for i in block:
 			for t: int in taken:

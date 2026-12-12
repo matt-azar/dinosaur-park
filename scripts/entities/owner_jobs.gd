@@ -104,7 +104,7 @@ static func _guest_down(p: Vector3, reach: float) -> Dictionary:
 	var best := {}
 	var best_d := reach
 	for c in Game.medical.cases:
-		var g: Visitor = c["guest"]
+		var g: Visitor = Game.live(c["guest"])
 		if not is_instance_valid(g) or g.dead or g.hidden:
 			continue
 		var dist := _flat(g.position, p)
@@ -115,8 +115,8 @@ static func _guest_down(p: Vector3, reach: float) -> Dictionary:
 
 
 static func _take_aboard(c: Dictionary, by: Node3D, how: String) -> void:
-	var g: Visitor = c["guest"]
-	var was: Object = c["by"]
+	var g: Visitor = Game.live(c["guest"])
+	var was: Object = Game.live(c["by"])
 	c["by"] = by
 	Game.medical.reached(c, by)
 	g.carry_off(how)
@@ -164,7 +164,7 @@ static func _heli(h: Helicopter) -> Dictionary:
 	if h.landed():
 		var c := _guest_down(h.position, HELI_GUEST_REACH)
 		if not c.is_empty():
-			var g: Visitor = c["guest"]
+			var g: Visitor = Game.live(c["guest"])
 			return {"prompt": "F: take %s aboard" % g.first_name, "do": func() -> void:
 				_take_aboard(c, h, "Being flown to care by the owner")
 				h.cargo = g}
@@ -393,7 +393,7 @@ static func _medic(m: Medic) -> Dictionary:
 	var c := _guest_down(m.position, GUEST_REACH)
 	if c.is_empty():
 		return {}
-	var g: Visitor = c["guest"]
+	var g: Visitor = Game.live(c["guest"])
 	if not m.can_get_out():
 		return {"prompt": "Stop beside %s" % g.first_name}
 	if bool(c["critical"]):
@@ -401,7 +401,7 @@ static func _medic(m: Medic) -> Dictionary:
 			_take_aboard(c, m, "Being driven to the clinic by the owner")
 			m.cargo = g}
 	return {"prompt": "F: treat %s" % g.first_name, "do": func() -> void:
-		var was: Object = c["by"]
+		var was: Object = Game.live(c["by"])
 		med.treated_on_spot(c)
 		if is_instance_valid(was) and was is Medic and (was as Medic).case == c:
 			(was as Medic)._finish()}
@@ -415,7 +415,7 @@ static func _cart(c: SecurityCart) -> Dictionary:
 	if sec == null:
 		return {}
 	for s: Dictionary in sec.scenes:
-		var b: Building = s["building"]
+		var b: Building = Game.live(s["building"])
 		var far := _flat(b.center(), c.position)
 		if far < 14.0 + (b.data["size"] as Vector2i).length():
 			if not c.can_get_out():

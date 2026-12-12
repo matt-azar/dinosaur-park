@@ -84,6 +84,11 @@ const SOUNDS := {
 	"engine_truck": {"bus": "Effects", "db": -5.0, "prio": 0, "dist": ENGINE_HEAR, "loop": true},
 	"rotor": {"bus": "Effects", "db": -2.0, "prio": 0, "dist": 160.0, "loop": true},
 	"minigun": {"bus": "Effects", "db": 0.0, "prio": 2, "dist": 220.0, "loop": true},
+	"rifle": {"bus": "Effects", "db": 0.0, "prio": 3, "dist": 400.0},
+	"rifle_bolt": {"bus": "Effects", "db": -4.0, "prio": 2, "dist": 15.0},
+	"axe_chop": {"bus": "Effects", "db": -2.0, "prio": 2, "dist": 60.0},
+	"tree_fall": {"bus": "Effects", "db": 0.0, "prio": 3, "dist": 150.0},
+	"fire_loop": {"bus": "Effects", "db": -3.0, "prio": 0, "dist": 30.0, "loop": true},
 	"amb_wind": {"bus": "Ambience", "db": -2.0, "loop": true},
 	"amb_birds": {"bus": "Ambience", "db": -1.0, "loop": true},
 	"amb_night": {"bus": "Ambience", "db": -2.0, "loop": true},
@@ -112,6 +117,9 @@ const CALLS := {
 	# The two of 2026-12-10 borrow a call at another pitch (no sounds of their own yet).
 	"crocodilian": {"idle": "roar_spinosaurus", "alarm": "roar_spinosaurus", "rage": "roar_spinosaurus", "pitch": 0.72, "every": 120.0},
 	"ankylosaur": {"idle": "grunt_ceratopsian", "alarm": "grunt_ceratopsian", "rage": "grunt_ceratopsian", "pitch": 0.8, "every": 50.0},
+	# And the two of 2026-12-11 likewise.
+	"thescelosaur": {"idle": "honk_hadrosaur", "alarm": "call_raptor", "rage": "call_raptor", "pitch": 1.45, "every": 40.0},
+	"pterosaur": {"idle": "screech_raptor", "alarm": "screech_raptor", "rage": "screech_raptor", "pitch": 0.6, "every": 70.0},
 	"tyrannosaur": {"idle": "roar_tyrannosaurus", "alarm": "roar_tyrannosaurus", "rage": "roar_tyrannosaurus", "pitch": 1.0, "every": 90.0},
 }
 
@@ -449,6 +457,10 @@ func _tick(delta: float) -> void:
 		_dino_last.clear()
 		_step_dinos.clear()
 		_manager_said.clear()
+		# Nothing queued for the last park is said in this one.
+		_manager_queue.clear()
+		for q in _speech_queue:
+			q.clear()
 	_place_listener(cam)
 	_watch_money()
 	_scan_t -= delta
@@ -910,6 +922,8 @@ func say(who: Node3D, voice: String, ids: Array[String], pitch := 1.0, volume_db
 	if clips.is_empty():
 		return false
 	var mouth := who.global_position + Vector3(0, 1.5, 0)
+	if who is Visitor and (who as Visitor)._drawn:
+		mouth = (who as Visitor).draw_pos + Vector3(0, 1.5, 0)   # where he is seen (a deck, a dome)
 	if mouth.distance_to(_listener.global_position) > SPEECH_REACH:
 		stats["culled"] += 1
 		return false
@@ -1026,6 +1040,8 @@ func _speech_tick(delta: float) -> void:
 	# The manager: one headline after another, and never a third voice.
 	if _manager.playing:
 		_manager_next = _now + MANAGER_GAP
+	elif not _manager_queue.is_empty() and not Settings.manager_voice:
+		_manager_queue.clear()   # turned off since it was queued
 	elif not _manager_queue.is_empty() and _now >= _manager_next:
 		if _speech[0].playing and _speech[1].playing:
 			_speech[1].stop()

@@ -23,6 +23,8 @@ const NEUTRAL_FLAGS: Array[String] = ["mute", "title", "titletest", "titlepanel"
 ## The player has chosen something here in this run: main builds a park.
 static var entered := false
 static var _visits := 0
+## A panel to open when the title comes up ("exercises"), set by `open`.
+static var panel := ""
 
 var _menu: Menu
 var _ui: CanvasLayer
@@ -54,7 +56,8 @@ static func wanted(args: Dictionary) -> bool:
 
 
 ## Leaves the park for the main menu.
-static func open(tree: SceneTree) -> void:
+static func open(tree: SceneTree, show := "") -> void:
+	panel = show
 	entered = false
 	Game.pending_load = {}
 	Game.pending_exercise = ""
@@ -276,8 +279,8 @@ func _build_ui() -> void:
 		about.add_theme_font_size_override("font_size", 14)
 		about.add_theme_color_override("font_color", DIM)
 		_buttons.add_child(about)
-	var load_button := _entry("Load park", func() -> void: _menu.open(0))
-	load_button.disabled = _continue.is_empty()
+	# Always open: the list is also where a save file is imported.
+	_entry("Load park", func() -> void: _menu.open(0))
 	_entry("Exercises", func() -> void: _menu.open(1))
 	_entry("Settings", func() -> void: _menu.open(2))
 	if not OS.has_feature("web"):  # a browser tab cannot be quit from inside
@@ -296,7 +299,9 @@ func _build_ui() -> void:
 	_menu.title_mode = true
 	add_child(_menu)
 	_fit()
-	match String(_args.get("titlepanel", "")):
+	var want := String(_args.get("titlepanel", panel))
+	panel = ""
+	match want:
 		"new": _toggle_new()
 		"load": _menu.open.call_deferred(0)
 		"exercises": _menu.open.call_deferred(1)
@@ -326,11 +331,17 @@ func _entry(text: String, cb: Callable) -> Button:
 
 func _make_new_row() -> Control:
 	var panel := PanelContainer.new()
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	panel.add_child(row)
+	# The choices on the left, the island they make on the right.
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.custom_minimum_size = Vector2(215, 0)
+	box.add_child(row)
 	var l := Label.new()
 	l.text = "Island"
+	l.visible = false
 	row.add_child(l)
 	var ob := OptionButton.new()
 	ob.focus_mode = Control.FOCUS_NONE
@@ -338,7 +349,9 @@ func _make_new_row() -> Control:
 	for c: String in Game.MAP_SIZE_NAMES:
 		ob.add_item(c)
 	ob.selected = clampi(Settings.map_size, 0, Game.MAP_SIZE_NAMES.size() - 1)
-	ob.item_selected.connect(func(i: int) -> void: Settings.set_value("map_size", i))
+	ob.item_selected.connect(func(i: int) -> void:
+		Settings.set_value("map_size", i)
+		_show_island())
 	row.add_child(ob)
 	# A normal park, or a nature reserve (Game.reserve): no park at all, the
 	# island left to the animals.
@@ -356,16 +369,97 @@ func _make_new_row() -> Control:
 	go.name = "Start"
 	go.focus_mode = Control.FOCUS_NONE
 	go.pressed.connect(_on_new)
+	# The island (Matt, 2026-12-11: browse seeds and pick one): a picture of the
+	# island the seed makes, the seed itself to type in or share, and buttons
+	# to step through seeds or roll a new one.
+	var seeds := HBoxContainer.new()
+	seeds.add_theme_constant_override("separation", 6)
+	row.add_child(seeds)
+	var sl := Label.new()
+	sl.text = "Seed"
+	seeds.add_child(sl)
+	_seed_box = LineEdit.new()
+	_seed_box.name = "Seed"
+	_seed_box.custom_minimum_size = Vector2(110, 0)
+	_seed_box.max_length = 9
+	_seed_box.tooltip_text = "The number the island is made from. The same seed and size always make the same island, so a seed can be shared."
+	_seed_box.text_submitted.connect(func(_t: String) -> void: _take_seed_text())
+	_seed_box.focus_exited.connect(_take_seed_text)
+	_seed_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seeds.add_child(_seed_box)
+	var steps := HBoxContainer.new()
+	steps.add_theme_constant_override("separation", 6)
+	row.add_child(steps)
+	for spec: Array in [["Previous", -1], ["Next", 1]]:
+		var b := Button.new()
+		b.text = spec[0]
+		b.name = spec[0]
+		b.focus_mode = Control.FOCUS_NONE
+		var step: int = spec[1]
+		b.pressed.connect(func() -> void: _set_seed(_seed + step))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		steps.add_child(b)
+	var rnd := Button.new()
+	rnd.text = "Random"
+	rnd.name = "Random"
+	rnd.focus_mode = Control.FOCUS_NONE
+	rnd.pressed.connect(func() -> void: _set_seed(_random_seed()))
+	rnd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	steps.add_child(rnd)
 	row.add_child(go)
+	_preview = IslandPreview.new()
+	_preview.name = "Preview"
+	_preview.custom_minimum_size = Vector2(196, 196)
+	_preview.tooltip_text = "The island seen from above. North is up and the red mark is the landing, where a park begins."
+	box.add_child(_preview)
+	_set_seed(_random_seed())
 	return panel
+
+
+const SEED_MOST := 999999999
+const TEST_SEED := 4242
+var _seed := 7
+var _seed_box: LineEdit
+var _preview: IslandPreview
+
+
+func _random_seed() -> int:
+	return randi_range(1, 999999)
+
+
+func _set_seed(s: int) -> void:
+	_seed = clampi(s, 0, SEED_MOST)
+	if _seed_box != null:
+		_seed_box.text = str(_seed)
+	_show_island()
+
+
+func _take_seed_text() -> void:
+	var t := _seed_box.text.strip_edges()
+	if t.is_valid_int():
+		if int(t) != _seed:
+			_set_seed(int(t))
+	else:
+		_seed_box.text = str(_seed)
+
+
+func _show_island() -> void:
+	if _preview != null and _new_row != null and _new_row.visible:
+		_preview.show_seed(_seed, Game.MAP_SIZES[clampi(Settings.map_size, 0, Game.MAP_SIZES.size() - 1)])
 
 
 func _toggle_new() -> void:
 	_new_row.visible = not _new_row.visible
+	_show_island()
 
 
 func _on_continue() -> void:
-	Game.pending_load = _continue["data"]
+	# The newest save as it is now: the one shown may have been deleted, or
+	# another imported, since the menu was made.
+	var now := SaveSystem.latest()
+	if now.is_empty():
+		return
+	Game.pending_load = now["data"]
 	start(get_tree())
 
 
@@ -390,6 +484,9 @@ func _on_new() -> void:
 	Game.pending_load = {}
 	Game.pending_exercise = ""
 	Game.pending_reserve = _reserve
+	if _seed_box != null:
+		_take_seed_text()
+	Game.pending_seed = _seed
 	start(get_tree())
 
 
@@ -417,6 +514,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _test() -> void:
 	if _visits >= 2:
 		var ok := not entered and not Game.is_processing() and _model != null
+		if Game.island_seed != TEST_SEED:
+			print("TITLETEST FAIL: the island seed typed in was not used (%d)" % Game.island_seed)
+			get_tree().quit()
+			return
 		print("TITLETEST %s" % ("PASS" if ok else "FAIL: back at the menu in the wrong state"))
 		get_tree().quit()
 		return
@@ -442,5 +543,14 @@ func _test() -> void:
 	for tab in 3:
 		_menu.open(tab)
 		_menu.close()
-	print("TITLETEST menu ok (%s), starting a new park" % ", ".join(names))
+	# The seed box: typed in, stepped, and the park made from it.
+	_toggle_new()
+	_seed_box.text = str(TEST_SEED + 1)
+	_take_seed_text()
+	_set_seed(_seed - 1)
+	if _seed != TEST_SEED or _seed_box.text != str(TEST_SEED) or _preview == null:
+		print("TITLETEST FAIL: the seed box")
+		get_tree().quit()
+		return
+	print("TITLETEST menu ok (%s), starting a new park from seed %d" % [", ".join(names), _seed])
 	_on_new()

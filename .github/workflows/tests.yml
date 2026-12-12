@@ -1,0 +1,70 @@
+# Runs the whole headless test suite (tools/test/run_all.sh) on the dev branch once a
+# night (Matt, 2026-12-12: not on every push, to save Actions minutes), and on demand
+# from the Actions tab with "Run workflow". GitHub reads scheduled workflows from the
+# default branch, so the nightly run starts once this file is on master; it always
+# tests dev. Each failing test is an error annotation on the check, the total a notice.
+# Logs of every test are kept as an artifact for a week.
+name: tests
+
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 1
+
+      - name: Cache Godot
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/dinopark
+          key: godot-4.7-stable
+
+      - name: Set up (Godot 4.7, project import)
+        run: |
+          export DINOPARK_CACHE=$HOME/.cache/dinopark
+          tools/setup.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Run the test suite
+        run: |
+          export PATH=$HOME/.local/bin:$PATH
+          export TMPDIR=$RUNNER_TEMP
+          tools/test/run_all.sh -j "$(nproc)" godot 2>&1 | tee "$RUNNER_TEMP/summary.txt"
+          status=${PIPESTATUS[0]}
+          # Each failure as an annotation on the commit's check, readable without the logs
+          # (gh api repos/OWNER/REPO/check-runs/ID/annotations), and the total as a notice.
+          grep '^FAIL' "$RUNNER_TEMP/summary.txt" | while read -r _ name secs why; do
+            echo "::error title=$name failed::$secs $why"
+          done
+          echo "::notice title=Test suite::$(tail -1 "$RUNNER_TEMP/summary.txt")"
+          exit "$status"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### Test suite'
+            echo '```'
+            cat "$RUNNER_TEMP/summary.txt" 2>/dev/null || echo "no summary"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: ${{ runner.temp }}/dinopark-tests/
+          retention-days: 7

@@ -4,12 +4,14 @@ extends Node3D
 ## what it does with the rest of the day.
 
 enum State { IDLE, WANDER, TO_FOOD, EAT, TO_WATER, DRINK, HUNT, FLEE, RAMPAGE, SLEEP, DEAD,
-	TO_REST, DOZE, WATCH, FOLLOW, GREET, PATROL, INVESTIGATE, TO_SWIM, SWIM, FISH, RETURN_BANK, WADE, FIGHT, AMBUSH }
+	TO_REST, DOZE, WATCH, FOLLOW, GREET, PATROL, INVESTIGATE, TO_SWIM, SWIM, FISH, RETURN_BANK, WADE, FIGHT, AMBUSH,
+	DEFEND, YIELD, SPAR, PLAY, WALLOW, BASK }
 const STATE_NAMES: Array[String] = [
 	"Resting", "Exploring", "Going to eat", "Eating", "Going to drink",
 	"Drinking", "Hunting", "Fleeing", "Attacking a fence", "Tranquilized", "Dead",
 	"Returning to its resting spot", "Dozing", "Keeping watch", "Following",
 	"Exchanging calls", "Patrolling", "Investigating the ground", "Heading to the water", "Swimming", "Catching fish", "Swimming to shore", "Wading", "Fighting a rival", "Lunging from the water",
+	"Defending its herd", "Waiting for its turn at the kill", "Sparring", "Playing", "Wallowing in the mud", "Basking in the sun",
 ]
 
 var water_habitat: WaterHabitat
@@ -62,6 +64,17 @@ var _food_kind := ""               # "feeder", "carcass", "goat" or "browse"
 ## Swimmers: kilograms of fish eaten less kilograms of goat, kept within a day's food
 ## either way. At or below zero it fishes for its next meal, above it hunts (half and half).
 var fish_balance := 0.0
+## Game-seconds it leaves fish alone after the water it fished came up empty
+## (`WaterHabitat.fish_tick`): it eats meat meanwhile. Not saved.
+var fish_poor := 0.0
+const FISH_POOR := 90.0
+var _fish_misses := 0
+var _fish_flash := 0.0             # game-seconds the last catch still shows in its jaws
+var _fish_cell := ParkMap.NO_CELL  # the water a shore fisher is fishing
+var flight: Flight                 # flyers only (species data "flies")
+var _fly_check := false            # a new route to look at for flying
+## What a flyer takes to the air for (Flight).
+const FLY_STATES := [State.WANDER, State.TO_FOOD, State.TO_WATER, State.TO_REST, State.PATROL]
 var _target_edge := ParkMap.NO_EDGE
 var _timer := 0.0
 var _think := 0.0
@@ -72,7 +85,26 @@ var _speed := 0.0
 var _dead_time := 0.0
 var lonely := false                # a reserve's carcass with nothing alive near it (`Livestock` says)
 var vulture_t := 0.0               # game-seconds the vultures have had it to themselves
-const VULTURE_STRIP := 90.0        # game-seconds in which vultures strip a whole carcass of any size
+const VULTURE_KG := 4.0            # kg of a carcass vultures eat a game-second
+const CROWDED_ROT := 0.25          # how fast a reserve carcass spoils with animals beside it
+
+## Days a carcass lies before it is gone: 0.75, and in a reserve a day more
+## for every tonne of meat, at most three in all.
+func spoil_days() -> float:
+	if not Game.reserve:
+		return 0.75
+	return minf(3.0, 0.75 + weight_kg() * 0.5 / 1000.0)
+
+
+## The share of its meat still on it, 0..1.
+func meat_share() -> float:
+	return clampf(carcass / maxf(0.01, max_health() / 100.0), 0.0, 1.0)
+
+
+## A carcass sinks flatter as it is eaten, so how much is left shows.
+func _show_meat() -> void:
+	var k := lerpf(0.35, 1.0, meat_share())
+	model.scale = Vector3(model._size * k, model._size * lerpf(0.8, 1.0, meat_share()), model._size)
 var _look := Vector3.INF           # world point the head turns to
 ## Which way to give ground to animals it is about to walk into (see _look_out).
 var _shy := Vector2.ZERO
@@ -90,12 +122,26 @@ var breed_t := 0.0
 var beaten := 0.0
 var fight_cool := 0.0
 var wins := 0
+var kills := 0           # animals it has killed (reserve records, Wildlife.note_kill)
 var _hunt_t := 0.0
 var _hunt_rest := 0.0
 var _prowl_t := 0.0
 var _mom: Dinosaur
 var _edge := 1.0                   # this fight's luck and strength
 var _roar_t := 0.0
+## Hunting at a walk, low and unseen, until it is near enough to rush or its
+## prey has seen it (see "Stalking"). Never saved: a loaded hunt is a chase.
+var stalking := false
+var _stalk_t := 0.0
+## The kill a stronger animal drove it from, and for how long it keeps off it.
+var _shunned: Object = null
+var _shun_t := 0.0
+var _struck_t := 100.0             # game-seconds since a defender last struck it
+var _think_n := 0                  # decisions made (some things are looked at only every few)
+var _nest: Dictionary = {}         # the nest it is raiding
+var _egg_t := 0.0
+var _chorus_day := -1              # the day it last called at dusk
+var _answer_t := -1.0              # game-seconds until it answers another's call
 
 
 func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value := 1.0) -> void:
@@ -105,6 +151,8 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	routine = DinoRoutine.new(self)
 	water_habitat = WaterHabitat.new()
 	water_habitat.swims = bool(data.get("aquatic", false))
+	if data.get("flies", false):
+		flight = Flight.new()
 	display_name = "%s #%d" % [data["name"], num]
 	variant = num % DinoModel.VARIANTS
 	genome = genome_value
@@ -164,7 +212,7 @@ func to_dict() -> Dictionary:
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
 		"watch": [watch_raw, watch_clear, watch_show],
 		"male": male, "band": band, "exile": exile, "mother": mother, "breed_t": breed_t,
-		"beaten": beaten, "wins": wins,
+		"beaten": beaten, "wins": wins, "kills": kills,
 	}
 
 
@@ -190,6 +238,7 @@ func load_dict(d: Dictionary) -> void:
 	breed_t = float(d.get("breed_t", 0.0))
 	beaten = float(d.get("beaten", 0.0))
 	wins = int(d.get("wins", 0))
+	kills = int(d.get("kills", 0))
 	age = float(d.get("age", 0.0))
 	hatched = bool(d.get("hatched", growth < 1.0))
 	life_factor = float(d.get("life_factor", 1.0))
@@ -299,6 +348,8 @@ func eat_kg(kg: float) -> void:
 ## only when fish, not goat, is due (see `fish_balance`); a starving one
 ## takes whichever it can get.
 func wants_fish() -> bool:
+	if fish_poor > 0.0:
+		return false
 	return hunger > 0.75 or (hunger > 0.5 and fish_balance <= 0.0)
 
 
@@ -349,6 +400,7 @@ const SHOW := {
 	State.SWIM: 1.4, State.FISH: 1.5, State.WADE: 1.25, State.TO_SWIM: 1.1, State.RETURN_BANK: 1.2,
 	State.GREET: 1.2, State.FOLLOW: 1.1, State.PATROL: 1.05, State.FLEE: 1.2,
 	State.DOZE: 0.6, State.SLEEP: 1.0,
+	State.DEFEND: 1.5, State.SPAR: 1.45, State.PLAY: 1.35, State.WALLOW: 1.25, State.BASK: 0.9, State.YIELD: 1.1,
 }
 const UNHAPPY := 0.35          # comfort below which guests can tell
 const UNHAPPY_SHOW := 0.7
@@ -365,16 +417,27 @@ func showing() -> float:
 	return f
 
 
-## What guests notice the animal doing, as a memory: "hunt", "swim" (real
-## swimming and fishing: wading is too common to remember) or "".
+## What guests notice the animal doing, as a memory and as something worth
+## walking over to see (`ParkSim.shows`, `Visitor._go_to_show`): "hunt" (a
+## hunt, an ambush, a carnivore at its kill), "swim" (real swimming and
+## fishing: wading is too common to remember), "giant" (a Brachiosaurus in the
+## crown of a giant tree), "newborn" (a hatchling up and about in its first
+## days) or "".
 func spectacle() -> String:
+	if dead or carried:
+		return ""
 	match state:
 		State.HUNT, State.AMBUSH:
 			return "hunt"
 		State.EAT:
-			return "hunt" if is_carnivore() else ""
+			if is_carnivore():
+				return "hunt"
+			if _food_kind == "browse" and Game.map.is_giant(_browse_tree):
+				return "giant"
 		State.SWIM, State.FISH:
 			return "swim"
+	if newborn() and state != State.SLEEP and state != State.DOZE:
+		return "newborn"
 	return ""
 
 
@@ -390,6 +453,30 @@ func watched(weight: float, clear: float) -> void:
 	watch_raw += weight
 	watch_clear += weight * clear
 	watch_show += weight * clear * showing()
+	if clear < 0.5 and weight > 0.0:
+		_note_hidden()
+
+
+## Where it was when guests looked and could hardly see it: the last few
+## cells, for the manager's advice on what is in the way (`Exhibit.blockers`).
+## Not saved.
+var hid_cells: Array[Vector2i] = []
+const HID_KEPT := 8
+
+
+func _note_hidden() -> void:
+	var c := cell()
+	if not hid_cells.is_empty() and absi(hid_cells[-1].x - c.x) + absi(hid_cells[-1].y - c.y) < 3:
+		return
+	hid_cells.erase(c)
+	hid_cells.append(c)
+	if hid_cells.size() > HID_KEPT:
+		hid_cells.remove_at(0)
+
+
+## The share of guests' looks that saw it clearly, or -1 before enough looks.
+func seen_share() -> float:
+	return watch_clear / watch_raw if watch_raw >= Exhibit.WATCHED_ENOUGH else -1.0
 
 
 ## The point guests look at: most of the way up to its head.
@@ -400,6 +487,19 @@ func sight_point() -> Vector3:
 ## Natural lifespan in game days: the species' years, shortened by up to 60%
 ## for an incomplete genome, and varied a little per animal. Illness, hunger,
 ## thirst and injury can of course end it much sooner.
+## How much of its speed it still has (Matt, 2026-12-11: the very old and the
+## weakened slow down, so hunters pick them off; ours): from 1 down to 0.65
+## over the last fifth of its life (a reserve's), to 0.55 at no health, 0.8
+## starving or parched.
+func vigor() -> float:
+	var old := 1.0
+	if Game.reserve:
+		old = lerpf(1.0, 0.65, clampf((age / maxf(0.01, lifespan()) - 0.8) / 0.2, 0.0, 1.0))
+	var hurt := lerpf(0.55, 1.0, clampf(health / 0.6, 0.0, 1.0))
+	var weak := 0.8 if maxf(hunger, thirst) >= 0.95 else 1.0
+	return minf(old, minf(hurt, weak))
+
+
 func lifespan() -> float:
 	if Game.reserve:
 		return Wildlife.life_days(self)
@@ -411,6 +511,8 @@ func cell() -> Vector2i:
 
 
 func exhibit_region() -> int:
+	if flight != null and flight.active:
+		return Game.map.region_of(flight.home)
 	if _in_water():
 		return Game.map.region_of(water_habitat.bank)
 	return Game.map.region_of(cell())
@@ -427,6 +529,18 @@ func swims() -> bool:
 	return water_habitat.swims
 
 
+## Fishers: the swimmers, and the Quetzalcoatlus, which fishes from the bank
+## (species data `"fisher"`). Half their food is fish (`fish_balance`) while
+## the water has any (`Fishery`).
+func fishes() -> bool:
+	return water_habitat.swims or data.get("fisher", false)
+
+
+## Flyers (species data `"flies"`: the Quetzalcoatlus) past half grown.
+func flies() -> bool:
+	return flight != null and growth >= 0.5
+
+
 ## Whether its head comes up to the crowns of the giant trees (ParkMap
 ## "Giant trees"): of the roster only a Brachiosaurus past about half grown.
 func reaches_giants() -> bool:
@@ -435,6 +549,18 @@ func reaches_giants() -> bool:
 
 ## Guests' gain from an animal feeding in a giant's crown, and how much faster
 ## than from an ordinary tree its leaves fill it (a feeder is 1.5).
+## In a park a carnivore takes its time over a kill (a goat, a pig or a
+## carcass), so the guests who hear of it can get there and watch
+## (`Visitor._look_for_show`): about this many game-seconds for a full
+## stomach. The kilograms it eats a day do not change. A reserve keeps the
+## quick meal it was tuned with. Ours.
+const MEAL_TIME := 50.0
+
+
+func _feeds_at_kill() -> bool:
+	return not Game.reserve and is_carnivore() and (_food_kind == "goat" or _food_kind == "carcass")
+
+
 const GIANT_SHOW := 1.45
 const GIANT_BITE := 1.8
 
@@ -467,6 +593,34 @@ func state_name() -> String:
 		return "Grazing"
 	if state == State.FIGHT and is_instance_valid(_target):
 		return "Fighting %s" % (_target as Dinosaur).display_name
+	if state == State.HUNT and stalking:
+		return "Stalking its prey"
+	if state == State.DEFEND and is_instance_valid(_target) and _target is Dinosaur and (_target as Dinosaur)._food_kind == "eggs":
+		return "Guarding its nest"
+	if state == State.DEFEND and is_instance_valid(_target):
+		return "Facing down %s" % (_target as Dinosaur).display_name
+	if state == State.SPAR and is_instance_valid(routine.partner):
+		return "Sparring with %s" % routine.partner.display_name
+	if state == State.PLAY and routine.quarry != null:
+		return "Practicing its hunt"
+	if state == State.PLAY:
+		return "Playing with %s" % routine.partner.display_name if is_instance_valid(routine.partner) else "Playing"
+	if state == State.WALLOW and routine.bath == "dust":
+		return "Taking a dust bath"
+	if state in [State.TO_FOOD, State.EAT] and _food_kind == "eggs":
+		return "Raiding a nest" if state == State.EAT else "Going for a nest's eggs"
+	if routine.errand == "crowd" and state in [State.WANDER, State.PATROL, State.WATCH]:
+		if state != State.WATCH:
+			return "Going to look at the guests"
+		return "Eyeing the guests" if is_carnivore() else "Watching the guests"
+	if routine.errand == "wallow" and state in [State.WANDER, State.PATROL]:
+		return "Going for a wallow"
+	if routine.errand == "bask" and state in [State.WANDER, State.PATROL]:
+		return "Going to bask on the bank"
+	if routine.on_watch and state == State.WATCH:
+		return "Keeping watch for the herd"
+	if state == State.DOZE and night_rest():
+		return "Asleep for the night"
 	return STATE_NAMES[state]
 
 
@@ -519,15 +673,24 @@ func _process(delta: float) -> void:
 		dt = _sim_owed
 		_sim_owed = 0.0
 	var adt := _pose_dt(dt)
+	if flight != null and flight.active and (dead or carried or state in [State.SLEEP, State.DOZE, State.HUNT, State.FLEE, State.FIGHT, State.DEFEND]):
+		flight.land(self)   # darted, shot, carried off or called away: down at once
 	if dead:
-		_dead_time += dt
+		# In a reserve a carcass with animals about keeps (Matt, 2026-12-11:
+		# large dead dinosaurs should not vanish while there are animals near
+		# to eat them): it spoils at CROWDED_ROT of the pace, and a big one
+		# keeps longer anyway (`spoil_days`).
+		_dead_time += dt * (CROWDED_ROT if Game.reserve and not lonely else 1.0)
 		vulture_t = vulture_t + dt if lonely else 0.0
 		if vulture_t > vulture_wait():
-			# Matt, 2026-12-11: they eat it, so a kill left lying is soon no meal for anyone.
-			carcass -= max_health() / 100.0 / VULTURE_STRIP * dt
+			# Matt, 2026-12-11: they eat it, so a kill left lying is soon no meal
+			# for anyone. At VULTURE_KG a second (later the same day: a big
+			# carcass is no longer gone in a minute and a half).
+			Livestock.take_meat(self, VULTURE_KG * dt)
 		if adt > 0.0:
 			model.animate(adt, 0.0, false, 0.0, false)
-		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * 0.75:
+		_show_meat()
+		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * spoil_days():
 			remove()
 		return
 	_update_needs(dt)
@@ -545,6 +708,29 @@ func _process(delta: float) -> void:
 		position.y = _surface_height()
 		return
 	water_habitat.cooldown = maxf(0.0, water_habitat.cooldown - dt)
+	fish_poor = maxf(0.0, fish_poor - dt)
+	_fish_flash = maxf(0.0, _fish_flash - dt)
+	if flight != null and flight.active:
+		flight.step(self, dt, adt)
+		return
+	if _fly_check:
+		# A long walk on an errand is flown instead (Flight). Never a chase or a fight.
+		_fly_check = false
+		if state in FLY_STATES and not _in_water() and Flight.worth(self, _route):
+			flight.start(self, _route)
+			_route.clear()
+			_speed = 0.0
+			return
+	if state == State.FISH and not swims():
+		# A shore fisher: it stands on the bank, head down to the water.
+		if _fish_cell == ParkMap.NO_CELL or not water_habitat.fish_tick(self, dt, _fish_cell):
+			state = State.IDLE
+			_fish_cell = ParkMap.NO_CELL
+		position.y = _surface_height()
+		if adt > 0.0:
+			model.animate(adt, 0.0, true, 0.0, false)
+			model.fishing_pose(_fish_flash - 0.1 if _fish_flash > 0.1 else -1.0)
+		return
 	if _in_water() and state not in [State.SWIM, State.FISH, State.RETURN_BANK, State.WADE, State.AMBUSH]:
 		# Woke up or was set down in the water: make for the bank.
 		state = State.RETURN_BANK
@@ -561,7 +747,7 @@ func _process(delta: float) -> void:
 			if adt > 0.0:
 				model.animate(adt, 0.0 if wet else walk_f, state == State.FISH, 0.0, false,
 					DinoModel.Attention.SWIM if wet else DinoModel.Attention.NEUTRAL)
-				model.fishing_pose(_timer if state == State.FISH else -1.0)
+				model.fishing_pose(_fish_flash - 0.1 if state == State.FISH and _fish_flash > 0.1 else -1.0)
 		else:
 			# Wading: it walks on the bed, and now and then lowers its head to drink.
 			if adt > 0.0:
@@ -574,7 +760,12 @@ func _process(delta: float) -> void:
 	_think -= dt
 	if _think <= 0.0:
 		_think = randf_range(0.5, 0.9)
+		_think_n += 1
 		_decide()
+	if _answer_t >= 0.0:
+		_answer_t -= dt
+		if _answer_t < 0.0 and state in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE, State.WANDER, State.DOZE, State.WALLOW, State.BASK]:
+			_call_out_loud()
 	_act(dt)
 	var was := _heading
 	_move(dt)
@@ -600,13 +791,17 @@ func _process(delta: float) -> void:
 			attention = DinoModel.Attention.WATCH
 		State.INVESTIGATE:
 			attention = DinoModel.Attention.INVESTIGATE
+		State.HUNT:
+			if stalking:
+				attention = DinoModel.Attention.WATCH
 		State.EAT:
 			if _food_kind == "browse":
 				attention = DinoModel.Attention.BROWSE
 	if adt > 0.0:
 		# Feeding in a giant tree's crown the head stays up where the leaves are.
 		var head_up := state == State.EAT and _food_kind == "browse" and Game.map.is_giant(_browse_tree)
-		model.animate(adt, speed_f, (state == State.EAT and not head_up) or state == State.DRINK, look_yaw, state == State.DOZE, attention, look_pitch)
+		model.animate(adt, speed_f, (state == State.EAT and not head_up) or state == State.DRINK or (state == State.SPAR and routine.locked),
+				look_yaw, state == State.DOZE or state == State.BASK or (state == State.WALLOW and routine.down), attention, look_pitch)
 	_fx_t -= dt
 	if _fx_t <= 0.0 and Game.fx != null:
 		_fx_t = 0.18
@@ -617,6 +812,8 @@ func _process(delta: float) -> void:
 			var fwd := Vector3(sin(_heading), 0, cos(_heading))
 			var p := position + fwd * 3.0 * size()
 			Game.fx.splash(Vector3(p.x, Game.WATER_LEVEL, p.z), k)
+		elif _lod <= 1 and ((state == State.WALLOW and randf() < 0.3) or (state == State.SPAR and routine.locked and randf() < 0.5)):
+			Game.fx.dust(position + Vector3(randf_range(-1.0, 1.0) * k, 0.2, randf_range(-1.0, 1.0) * k), k * 0.8)
 
 
 ## How closely an animal is being watched, worked out once a frame per
@@ -695,14 +892,20 @@ func remove() -> void:
 func _update_needs(dt: float) -> void:
 	var slow := 0.3 if state == State.SLEEP else 1.0   # thirst only
 	# A day's food a day, asleep or not: empty after `meal` days.
-	hunger = minf(1.0, hunger + dt / (float(data["meal"]) * Game.DAY_LENGTH))
+	# Asleep through a reserve's night it burns half as much (2026-12-11: the
+	# eight-hour night is on top of the day, and grazers woke too hungry to breed).
+	var burn := NIGHT_BURN if Game.reserve and state in [State.SLEEP, State.DOZE] and Game.dark() else 1.0
+	hunger = minf(1.0, hunger + burn * dt / (float(data["meal"]) * Game.DAY_LENGTH))
 	thirst = minf(1.0, thirst + float(data["thirst_rate"]) * dt * slow * (Wildlife.THIRST if Game.reserve else 1.0))
 	var day_dt := dt / Game.DAY_LENGTH
 	age += day_dt
 	beaten = maxf(0.0, beaten - day_dt)
 	fight_cool = maxf(0.0, fight_cool - dt)
-	_hunt_rest = maxf(0.0, _hunt_rest - dt)
+	_hunt_rest = maxf(0.0, _hunt_rest - dt * (DESPERATE_REST if desperate() else 1.0))
+	_raid_rest = maxf(0.0, _raid_rest - dt)
 	_prowl_t = maxf(0.0, _prowl_t - dt)
+	_shun_t = maxf(0.0, _shun_t - dt)
+	_struck_t += dt
 	if growth < 1.0:
 		growth = minf(1.0, growth + day_dt / (Wildlife.grow_days(species) if Game.reserve else Game.GROW_DAYS))
 		model.set_size(size())
@@ -719,7 +922,7 @@ func _update_needs(dt: float) -> void:
 		if _mom != null and not _mom.dead and position.distance_squared_to(_mom.position) < Wildlife.FED_REACH * Wildlife.FED_REACH:
 			hunger = minf(hunger, maxf(_mom.hunger, 0.45))
 	if Game.reserve and hunger >= 1.0 and thirst < 1.0:
-		health -= dt / Wildlife.STARVE   # a wild animal lasts longer on an empty stomach
+		health -= dt / (Wildlife.STARVE_HUNTER if is_carnivore() and float(data["mass"]) >= Wildlife.BIG_HUNTER else Wildlife.STARVE)   # a wild animal lasts longer on an empty stomach
 	elif hunger >= 1.0 or thirst >= 1.0:
 		health -= dt / 90.0
 	elif sick:
@@ -815,7 +1018,7 @@ func _compute_comfort() -> float:
 		c -= 0.15
 		notes.append("Frightened by the storm")
 	_comfort_notes = notes
-	return clampf(c, 0.0, 1.0)
+	return clampf(c + EASE_COMFORT * routine.ease, 0.0, 1.0)
 
 
 ## A reserve has no enclosures: what troubles an animal is being alone,
@@ -843,7 +1046,12 @@ func _wild_comfort() -> float:
 		c -= 0.15
 		notes.append("Frightened by the storm")
 	_comfort_notes = notes
-	return clampf(c, 0.0, 1.0)
+	return clampf(c + EASE_COMFORT * routine.ease, 0.0, 1.0)
+
+
+## What an animal that has lately wallowed, basked, played or won a bout is
+## the better for, at most (`DinoRoutine.ease`, 0..1, gone in half a day). Ours.
+const EASE_COMFORT := 0.06
 
 
 func _update_loose() -> void:
@@ -887,6 +1095,7 @@ func tranquilize(duration: float) -> void:
 	_route.clear()
 	_speed = 0.0
 	_target = null
+	stalking = false
 
 
 ## Puts the animal down somewhere else (after a jeep or helicopter move).
@@ -903,31 +1112,84 @@ func place_at(c: Vector2i) -> void:
 
 # --- Decisions ---------------------------------------------------------------
 
+## A reserve's night (Game.dark): the day animals sleep in their herd's bed,
+## waking only to a hunter close by, real hunger or thirst. The night
+## hunters (`Wildlife.nocturnal`) go about as by day, and prey sees any
+## hunter from only NIGHT_SIGHT of the usual distance. The figures are ours.
+const NIGHT_SIGHT := 0.6
+const NIGHT_APPETITE := 0.75   # hunger from which a day animal leaves its bed to eat
+const NIGHT_THIRST := 0.8
+
+func night_rest() -> bool:
+	return Game.reserve and Game.dark() and not Wildlife.nocturnal(species)
+
+
+## Desperation in a reserve (Matt, 2026-12-11: a Deinosuchus starved dozing on
+## an islet in a pond; "the animals should get desperate when starving", hunters
+## and herbivores alike). The figures are ours. A hunter past DESPERATE hunger
+## looks twice as far for a carcass or prey (DESPERATE_SENSE), stops lying in
+## wait in the water, gets over being driven off three times as fast, swims off
+## an islet with no prey on it and, with nothing in reach, goes far afield
+## (`_range_far`) instead of resting. A herbivore past it walks much further for
+## grass, sees a hunter from only STARVING_NERVE of the usual distance and does
+## not step aside from carnivores that are not hunting: it takes its chances.
+const DESPERATE := 0.8
+const DESPERATE_SENSE := 2.0
+const THIRST_FIRST := 0.8
+const DESPERATE_REST := 3.0
+const STARVING_NERVE := 0.6
+
+func desperate() -> bool:
+	return Game.reserve and growth > 0.3 and (hunger > DESPERATE or (not is_carnivore() and thirst > DESPERATE))
+
+
 func _decide() -> void:
 	_update_loose()
 	if state in [State.FLEE, State.RAMPAGE, State.FIGHT]:
 		return
+	if state != State.HUNT:
+		stalking = false
+	if Game.reserve and _think_n % 2 == 0 and state != State.DEFEND and _guard_brood():
+		return
+	if is_carnivore() and growth < 0.6 and Game.reserve and _think_n % 2 == 1 and _hide_from_hunter():
+		return
+	if is_carnivore() and growth > 0.6:
+		_dusk_call()
 	if not is_carnivore():
-		var alert := routine.temperament == DinoRoutine.Temperament.WATCHFUL or state == State.WATCH
-		var threat := _nearest_threat((25.0 if alert else 16.0) if not Game.reserve else Wildlife.ALERT + (10.0 if alert else 0.0))
+		# The grown of an armed species keep an eye out for their herd.
+		var alert := routine.temperament == DinoRoutine.Temperament.WATCHFUL or state == State.WATCH or guards()
+		var threat := _nearest_threat((25.0 if alert else 16.0) if not Game.reserve else (Wildlife.ALERT + (10.0 if alert else 0.0)) * (NIGHT_SIGHT if Game.dark() else 1.0) * (STARVING_NERVE if desperate() else 1.0))
 		if threat != null:
-			if float(data["defense"]) >= 20.0 and growth > 0.7:
+			if guards():
+				if state == State.DEFEND or _confront(threat):
+					return
 				_route.clear()
 				state = State.WATCH
 				_timer = 2.0
 				_look = threat.position
 			else:
-				_flee_from(threat.position)
+				# The young and the unarmed of an armed species run to a grown one.
+				if not _run_to_guard(threat.position):
+					_flee_from(threat.position)
 				if state == State.FLEE:
-					_warn_herd(threat)
+					# One that was keeping watch saw it from further and calls louder.
+					_warn_herd(threat.position, ALARM_WATCH if alert else ALARM_NEAR)
+					if alert:
+						routine.call_out()
+			return
+		if state == State.DEFEND:
+			return
+		if Game.reserve and _wary_of_owner():
 			return
 	if state in [State.HUNT, State.TO_FOOD] and thirst > 0.85 and thirst > hunger and _go_drink():
 		return
 	# The owner on foot nearby comes before anything but a chase already on.
 	if is_carnivore() and state != State.HUNT and _hunt_owner():
 		return
+	if is_carnivore() and state in [State.TO_FOOD, State.EAT] and _food_kind in ["carcass", "goat"] and _give_way():
+		return
 	match state:
-		State.EAT, State.DRINK, State.TO_FOOD, State.TO_WATER:
+		State.EAT, State.DRINK, State.TO_FOOD, State.TO_WATER, State.YIELD, State.SPAR, State.PLAY, State.DEFEND:
 			return
 		State.HUNT:
 			if _valid_prey(_target):
@@ -939,13 +1201,21 @@ func _decide() -> void:
 	var appetite := 0.32 if forage else 0.5
 	if Game.reserve and is_carnivore():
 		appetite = Wildlife.SCAVENGE   # a carcass sooner than a hunt (see _wild_eat)
-	if thirst > 0.55 and thirst >= hunger and _go_drink():
+	var dry := 0.55
+	if night_rest():
+		appetite = maxf(appetite, NIGHT_APPETITE)
+		dry = NIGHT_THIRST
+	# Near dying of thirst it drinks first, however hungry (2026-12-11: hunters
+	# ranging far in desperation died of thirst on the way).
+	if thirst > dry and (thirst >= hunger or thirst > THIRST_FIRST) and _go_drink():
 		return
 	if hunger > appetite and _go_eat(forage and hunger < 0.65):
 		return
-	if thirst > 0.55 and _go_drink():
+	if thirst > dry and _go_drink():
 		return
 	if is_carnivore() and loose and hunger > 0.3 and _hunt_visitor():
+		return
+	if state in [State.IDLE, State.WANDER, State.WATCH, State.INVESTIGATE] and not desperate() and _keep_clear():
 		return
 	if Game.reserve:
 		if state == State.IDLE:
@@ -974,22 +1244,23 @@ func _go_eat(prefer_browse := false) -> bool:
 		return false
 	if Game.reserve:
 		return _wild_eat(my_r)
-	# A swimmer takes half its food from the water: fish when fish is due.
-	if swims() and fish_balance <= 0.0:
-		if water_habitat.start(self):
+	# A fisher takes half its food from the water: fish when fish is due,
+	# unless the water has lately come up empty (`fish_poor`).
+	if fishes() and fish_balance <= 0.0 and fish_poor <= 0.0:
+		if _go_fish():
 			return true
-		if hunger < 0.75:
+		if hunger < 0.75 and swims():
 			return false
 	if is_carnivore():
 		var carc := _find_carcass(my_r)
-		if carc != null and _route_to(carc.cell()):
+		if carc != null and not _shuns(carc) and _route_to(carc.cell()):
 			_target = carc
 			_food_kind = "carcass"
 			state = State.TO_FOOD
 			return true
 		if Game.livestock != null:
 			var left := Game.livestock.nearest(position, my_r, true)
-			if left != null and _route_to(left.cell()):
+			if left != null and not _shuns(left) and _route_to(left.cell()):
 				_target = left
 				_food_kind = "goat"
 				state = State.TO_FOOD
@@ -999,9 +1270,7 @@ func _go_eat(prefer_browse := false) -> bool:
 				return state == State.TO_SWIM
 			var goat := _find_goat(my_r)
 			if goat != null:
-				_target = goat
-				state = State.HUNT
-				_repath = 0.0
+				_start_hunt(goat)
 				return true
 	if prefer_browse and _go_browse(my_r):
 		return true
@@ -1028,18 +1297,17 @@ func _go_eat(prefer_browse := false) -> bool:
 		state = State.TO_FOOD
 		return true
 	if is_carnivore():
-		# Nothing else on land: a starving swimmer fishes whatever the balance.
-		if swims() and hunger > 0.75 and water_habitat.start(self):
+		# Nothing else on land: a starving fisher fishes whatever the balance.
+		if fishes() and hunger > 0.75 and fish_poor <= 0.0 and _go_fish():
 			return true
 		# With a Livestock Feeder it waits for the next goat before turning on
 		# the animals it lives with, until it is nearly starving.
 		if hunger < 0.85 and Livestock.feeders_in(my_r) > 0:
 			return false
-		var prey := _find_prey(my_r)
+		# Driven off by the herd's defenders: it leaves them be for a while.
+		var prey := _find_prey(my_r) if _hunt_rest <= 0.0 else null
 		if prey != null:
-			_target = prey
-			state = State.HUNT
-			_repath = 0.0
+			_start_hunt(prey)
 			return true
 		return false
 	return not prefer_browse and _go_browse(my_r)
@@ -1048,41 +1316,50 @@ func _go_eat(prefer_browse := false) -> bool:
 ## A reserve: hunters take a carcass or a kill within their senses, the rest
 ## graze where they stand or walk to better grass (or to a tree, for browsers).
 func _wild_eat(r: int) -> bool:
-	if swims() and fish_balance <= 0.0:
-		if water_habitat.start(self):
+	if fishes() and fish_balance <= 0.0 and fish_poor <= 0.0:
+		if _go_fish():
 			return true
 		# Fish is due and there is water for it: it waits for that until it is
 		# hungrier. With no water to fish in it takes meat like any hunter.
-		if hunger < 0.6 and water_habitat.has_pool(self):
+		if hunger < 0.6 and swims() and water_habitat.has_pool(self):
 			return false
 	if is_carnivore():
-		var sense := Wildlife.SENSE
+		var sense := Wildlife.SENSE * (DESPERATE_SENSE if desperate() else 1.0)
 		var carc := _find_carcass(r)
-		if carc != null and _flat_dist(carc.position) < sense and _route_to(carc.cell()):
+		if carc != null and not _shuns(carc) and _flat_dist(carc.position) < sense and _route_to(carc.cell()):
 			_target = carc
 			_food_kind = "carcass"
 			state = State.TO_FOOD
 			return true
 		var left := Game.livestock.nearest(position, r, true)
-		if left != null and _flat_dist(left.position) < sense and _route_to(left.cell()):
+		if left != null and not _shuns(left) and _flat_dist(left.position) < sense and _route_to(left.cell()):
 			_target = left
 			_food_kind = "goat"
 			state = State.TO_FOOD
 			return true
-		if hunger < 0.85 and water_habitat.lurk(self) > 0:
+		if _tend_nest():
+			return true
+		if not desperate() and water_habitat.lurk(self) > 0:
 			return state == State.TO_SWIM
 		if _hunt_rest <= 0.0 and growth > 0.3 and hunger > Wildlife.HUNT_FROM:
 			var prey: Object = Game.wildlife.prey_for(self)
 			if prey != null:
-				_target = prey
-				state = State.HUNT
-				_hunt_t = 0.0
-				_repath = 0.0
+				_start_hunt(prey)
 				return true
-		if swims() and hunger > 0.75 and water_habitat.start(self):
+		elif _hunt_rest <= 0.0 and growth > 0.3 and hunger > Wildlife.OPPORTUNE:
+			var easy: Object = Game.wildlife.easy_prey(self)
+			if easy != null:
+				_start_hunt(easy)
+				return true
+		# Eggs come after live prey (Matt, 2026-12-11: the raptors were living
+		# on the big hunters' eggs): a nest close by once peckish, one anywhere
+		# in its senses only when hungry and nothing else is in reach.
+		if hunger > Wildlife.OPPORTUNE and _go_raid(Wildlife.SENSE if hunger > Wildlife.HUNT_FROM else RAID_NEAR):
+			return true
+		if fishes() and hunger > 0.75 and fish_poor <= 0.0 and _go_fish():
 			return true
 		# Nothing in reach of its senses: it goes looking, toward the nearest herd.
-		if hunger > Wildlife.HUNT_FROM and growth > 0.3:
+		if hunger > Wildlife.PROWL_FROM and growth > 0.3:
 			if state == State.PATROL and _prowl_t > 0.0 and not _route.is_empty():
 				return true
 			var toward: Vector2i = Game.wildlife.prowl_cell(self)
@@ -1090,6 +1367,12 @@ func _wild_eat(r: int) -> bool:
 				_prowl_t = 10.0
 				state = State.PATROL
 				return true
+		# Stranded on land with nothing to eat (an islet): a swimmer swims for
+		# the main land. With still nothing, a desperate hunter ranges far.
+		if hunger > Wildlife.HUNT_FROM and swims() and water_habitat.leave_islet(self):
+			return true
+		if desperate() and _range_far():
+			return true
 		return false
 	# Browsers feed from trees, grazers from grass, some from both (Wildlife.ECO
 	# "browse"). A pure browser grazes only when it is starving.
@@ -1107,13 +1390,34 @@ func _wild_eat(r: int) -> bool:
 		state = State.EAT
 		_timer = 8.0
 		return true
-	var fresh: Vector2i = Game.wildlife.fresh_ground(self, here, 28 if hunger > 0.7 else 9)
+	var fresh: Vector2i = Game.wildlife.fresh_ground(self, here, 60 if desperate() else 28 if hunger > 0.7 else 9)
 	if fresh != ParkMap.NO_CELL and _route_to(fresh):
 		_target = null
 		_food_kind = "graze"
 		state = State.TO_FOOD
 		return true
-	return share > 0.0 and _go_browse(r)
+	if share > 0.0 and _go_browse(r):
+		return true
+	return desperate() and _range_far()
+
+
+## A desperate animal with nothing in reach sets off 50 to 120 m in a random
+## direction on its own land, so it ends up where it has not looked.
+func _range_far() -> bool:
+	if state == State.PATROL and _prowl_t > 0.0 and not _route.is_empty():
+		return true
+	var map := Game.map
+	var r := map.region_of(cell())
+	for k in 8:
+		var ang := randf() * TAU
+		var dist := randf_range(25.0, 60.0)
+		var c := cell() + Vector2i(roundi(cos(ang) * dist), roundi(sin(ang) * dist))
+		if map.in_bounds(c) and map.region_of(c) == r and _route_to(c):
+			_prowl_t = 20.0
+			_target = null
+			state = State.PATROL
+			return true
+	return false
 
 
 func _go_browse(r: int) -> bool:
@@ -1306,6 +1610,7 @@ func _hunt_visitor() -> bool:
 		return false
 	_target = best
 	state = State.HUNT
+	stalking = false
 	_repath = 0.0
 	return true
 
@@ -1324,14 +1629,33 @@ func _hunt_owner() -> bool:
 	var reach := OWNER_HUNGRY if hunger > 0.3 else OWNER_NOTICE
 	if state == State.DOZE:
 		reach *= 0.5
-	if _flat_dist(pl.position) > reach or not _valid_prey(pl):
+	if Game.dark() and Wildlife.nocturnal(species):
+		reach /= Player.NIGHT_SEEN   # it sees in the dark
+	if _flat_dist(pl.position) > reach * Player.STEALTH_MOST or not pl.noticed_by(eye_point(), reach) or not _valid_prey(pl):
 		return false
+	_start_owner_hunt(pl)
+	return true
+
+
+func _start_owner_hunt(pl: Player) -> void:
 	_target = pl
 	state = State.HUNT
+	stalking = false
 	_hunt_t = 0.0
 	_repath = 0.0
 	pl.hunted_by(self)
-	return true
+	# In a reserve one that sees him from a way off stops and roars before it
+	# comes (2026-12-11, ours): he hears it, and has a moment to shoot or run.
+	_menace_t = 0.0
+	if Game.reserve and _flat_dist(pl.position) > OWNER_MENACE_FROM:
+		_menace_t = OWNER_MENACE
+		model.roar()
+		Audio.contact_call(self)
+
+
+const OWNER_MENACE_FROM := 14.0   # meters beyond which a hunter roars at him first (reserve)
+const OWNER_MENACE := 1.5         # game-seconds it stands roaring
+var _menace_t := 0.0
 
 
 func _valid_prey(t) -> bool:
@@ -1339,8 +1663,10 @@ func _valid_prey(t) -> bool:
 		return false
 	if t is Player:
 		var pl := t as Player
-		if not pl.exposed() or _flat_dist(pl.position) > Player.OUTRAN:
+		if not pl.exposed() or _flat_dist(pl.position) > Player.outran():
 			return false
+		if Game.reserve and Campfire.guards(pl.position, hunger):
+			return false   # a burning fire keeps the hunters off him
 		if Game.staff != null and Game.staff.guard_near(pl.position, Guard.SHIELD):
 			return false
 		var r := Game.map.region_of(Game.map.world_to_cell(pl.position))
@@ -1387,25 +1713,39 @@ func _nearest_threat(radius: float) -> Dinosaur:
 	var nearest: Dinosaur
 	var best := radius * radius
 	for d in Game.dinosaurs:
-		if d.dead or d.carried or not d.is_carnivore() or d.state != State.HUNT:
+		if d.dead or d.carried or not d.is_carnivore():
 			continue
 		var distance := position.distance_squared_to(d.position)
-		if distance < best and my_r >= 0 and Game.map.region_of(d.cell()) == my_r:
+		# In a reserve a hungry hunter on the prowl is a threat too, nearer.
+		if d.state != State.HUNT and not (Game.reserve and d.state == State.PATROL and d.growth > 0.5 \
+				and distance < radius * radius * PROWL_SEEN * PROWL_SEEN):
+			continue
+		if distance >= best or my_r < 0:
+			continue
+		if d.stalking:
+			# One coming in low is seen from closer (see "Stalking").
+			var k := _notice(d)
+			if distance >= radius * radius * k * k:
+				continue
+		if Game.map.region_of(d.cell()) == my_r:
 			nearest = d
 			best = distance
 	return nearest
 
 
 ## Only a direct sighting starts an alarm, so it cannot echo around the herd.
-func _warn_herd(threat: Dinosaur) -> void:
+## Those of its kind within `reach` meters run from `from` (the armed and
+## grown stay: they face it).
+func _warn_herd(from: Vector3, reach := ALARM_NEAR) -> void:
 	var r := Game.map.region_of(cell())
 	for d in Game.dinosaurs:
-		if d == self or d.species != species or d.dead or d.carried or d.state in [State.FLEE, State.SLEEP, State.RAMPAGE]:
+		if d == self or d.species != species or d.dead or d.carried or d.state in [State.FLEE, State.SLEEP, State.RAMPAGE, State.DEFEND]:
 			continue
-		if d.growth > 0.7 and float(d.data["defense"]) >= 20.0:
+		if d.guards() or d._in_water():
 			continue
-		if position.distance_squared_to(d.position) < 12.0 * 12.0 and Game.map.region_of(d.cell()) == r:
-			d._flee_from(threat.position)
+		if position.distance_squared_to(d.position) < reach * reach and Game.map.region_of(d.cell()) == r:
+			if not d._run_to_guard(from):
+				d._flee_from(from)
 
 
 func _flee_from(from: Vector3) -> void:
@@ -1413,8 +1753,9 @@ func _flee_from(from: Vector3) -> void:
 	var my := cell()
 	var r := map.region_of(my)
 	var away := Vector3(position.x - from.x, 0, position.z - from.z).normalized()
+	var far := WILD_FLEE if Game.reserve else 1.0
 	for dist: int in [12, 8, 5]:
-		var c := my + Vector2i(roundi(away.x * dist), roundi(away.z * dist))
+		var c := my + Vector2i(roundi(away.x * dist * far), roundi(away.z * dist * far))
 		if map.region_of(c) == r and _route_to(c):
 			state = State.FLEE
 			return
@@ -1467,21 +1808,758 @@ func _start_rampage(testing := false) -> bool:
 	return true
 
 
+# --- Stalking ----------------------------------------------------------------
+## A hunter does not run at its prey from wherever it first wants it: it comes
+## in at a walk, low, and breaks into its run only within `rush_reach()`, when
+## its prey has seen it, or after STALK_MOST game-seconds. Prey sees a stalker
+## at STALK_SEEN of the usual distance: less with its head down or the hunter
+## among trees, more for one keeping watch (`DinoRoutine.on_watch`, a
+## watchful temperament). The figures are ours.
+const STALK_RUSH := 10.0      # meters, beside its own reach, from which it rushes
+const STALK_MOST := 45.0
+const STALK_PACE := 0.85      # of its walking speed
+const STALK_SEEN := 0.55
+const ALARM_NEAR := 12.0      # meters within which its kind runs when it bolts
+const ALARM_WATCH := 28.0     # and when the one that saw it was keeping watch
+
+
+func rush_reach() -> float:
+	return STALK_RUSH + 3.4 * size()
+
+
+## Whether prey already knows it is hunted.
+static func on_guard(prey: Object) -> bool:
+	if prey is Dinosaur:
+		return (prey as Dinosaur).state in [State.FLEE, State.DEFEND]
+	if prey is Stock:
+		return (prey as Stock).state == "flee"
+	return true
+
+
+func _start_hunt(prey: Object) -> void:
+	_target = prey
+	state = State.HUNT
+	_hunt_t = 0.0
+	_repath = 0.0
+	_stalk_t = 0.0
+	stalking = _flat_dist(prey.position) > rush_reach() and not on_guard(prey)
+	if stalking:
+		# A packmate already running at it: no use creeping.
+		for d in Game.dinosaurs:
+			if d != self and d.state == State.HUNT and d._target == prey and not d.stalking:
+				stalking = false
+				break
+
+
+func _stalk(dt: float) -> void:
+	_stalk_t += dt
+	if _stalk_t < STALK_MOST and _flat_dist(_target.position) >= rush_reach() and not on_guard(_target):
+		return
+	# The rush: the whole pack goes at once.
+	for d in Game.dinosaurs:
+		if d.state == State.HUNT and d._target == _target:
+			d.stalking = false
+	if _lod <= 1 and bulk() >= 1.0:
+		model.roar()
+
+
+## How much of the usual distance it sees stalking hunter `h` at.
+func _notice(h: Dinosaur) -> float:
+	var k := STALK_SEEN
+	if state == State.WATCH or routine.temperament == DinoRoutine.Temperament.WATCHFUL:
+		k *= 1.6
+	elif state in [State.EAT, State.DRINK, State.DOZE, State.WALLOW, State.BASK, State.SPAR]:
+		k *= 0.7
+	if Game.map.tree_fraction(h.cell(), 1) > 0.3:
+		k *= 0.75
+	return minf(1.0, k)
+
+
+# --- Defending the herd ------------------------------------------------------
+## The grown animals of an armed species (Triceratops, Stegosaurus,
+## Ankylosaurus, and a Brachiosaurus by its bulk) do not only stand their
+## ground: when a hunter comes for one of their kind within DEFEND_REACH they
+## put themselves in its way and strike it when it comes in reach
+## (`State.DEFEND`). The young and the half-grown run to the nearest of them
+## instead of away. A hunter struck by a defender breaks off once its health is
+## under `break_at()`: BREAK_FED when it is only hungry, down to BREAK_STARVING
+## as it starves (Matt, 2026-12-11: hunters gave up too easily against an
+## armored herd; it was 0.8, and 0.5 when starving), and then leaves dinosaurs
+## alone for DRIVEN_OFF game-seconds. The figures are ours.
+const STAND := 18.0           # the `defense` from which a grown animal faces a hunter
+const DEFEND_REACH := 24.0    # meters from it to the one of its kind that is hunted
+const DEFEND_CHARGE := 14.0   # meters from which it goes at the hunter itself
+const DEFEND_TIME := 14.0
+const DEFEND_HIT := 0.6       # of its `defense` a second, on a hunter in reach
+const SHELTER := 30.0         # meters the young run to a grown one from
+const NIGHT_BURN := 0.5        # hunger asleep at night in a reserve, as a share of awake
+const OUTMATCHED := 90.0      # game-seconds an outmatched hunter leaves dinosaurs alone (2026-12-11)
+const FRAGILE := 16.0         # a hunter with less health than this many seconds of a defender's blows breaks off at the first (2026-12-11)
+const DRIVEN_OFF := 25.0       # it was 40
+const BREAK_FED := 0.6          # health a hunter at hunger 0.5 breaks off under
+const BREAK_STARVING := 0.3     # ... and one at hunger 0.95
+
+
+## Health under which a hunter struck by a defender gives up its hunt.
+func break_at() -> float:
+	return lerpf(BREAK_FED, BREAK_STARVING, clampf((hunger - 0.5) / 0.45, 0.0, 1.0))
+
+
+func guards() -> bool:
+	return float(data["defense"]) >= STAND and growth > 0.7
+
+
+func _confront(threat: Dinosaur) -> bool:
+	if health < 0.35 or _in_water():
+		return false
+	var quarry: Variant = threat._target
+	var mine: bool = quarry == self
+	if not mine and quarry is Dinosaur and is_instance_valid(quarry):
+		var q := quarry as Dinosaur
+		mine = q.species == species and (_flat_dist(q.position) < DEFEND_REACH or q.mother == number)
+	if not mine:
+		return false
+	if state != State.DEFEND:
+		_roar_t = 0.0
+	_target = threat
+	state = State.DEFEND
+	_timer = DEFEND_TIME
+	_repath = 0.0
+	return true
+
+
+func _defend(dt: float) -> void:
+	var foe := _target as Dinosaur
+	_timer -= dt
+	if foe == null or not is_instance_valid(foe) or foe.dead or foe.carried or not foe._menacing() or _timer <= 0.0 \
+			or Game.map.region_of(foe.cell()) != Game.map.region_of(cell()):
+		_route.clear()
+		state = State.WATCH
+		_timer = 3.0
+		_look = foe.position if foe != null and is_instance_valid(foe) else Vector3.INF
+		_target = null
+		return
+	_look = foe.position
+	var dist := _flat_dist(foe.position)
+	if dist < 2.6 * size() + 1.2 + foe.bulk() * 1.2 and clear_ground_to(foe.position):
+		_route.clear()
+		_face(foe.position)
+		foe.struck(power() * DEFEND_HIT * dt, self)
+		_roar_t -= dt
+		if _roar_t <= 0.0:
+			_roar_t = randf_range(3.0, 5.0)
+			model.roar()
+			Audio.contact_call(self)
+		return
+	_repath -= dt
+	if _repath > 0.0 and not _route.is_empty():
+		return
+	_repath = 0.7
+	var quarry: Variant = foe._target
+	if foe._food_kind == "eggs" and foe.state in [State.TO_FOOD, State.EAT]:
+		quarry = null   # a nest raider: straight at it
+		dist = 0.0
+	var goal := foe.position
+	if dist > DEFEND_CHARGE:
+		if quarry == self or not (quarry is Node3D) or not is_instance_valid(quarry):
+			# It is the one hunted: it turns to face it and waits.
+			_route.clear()
+			_face(foe.position)
+			return
+		# Between the hunter and the one it is after.
+		goal = (quarry as Node3D).position.lerp(foe.position, 0.35)
+	if not _route_to(Game.map.world_to_cell(goal)):
+		_face(foe.position)
+
+
+## A blow from an animal defending its herd.
+func struck(amount: float, by: Dinosaur) -> void:
+	if dead:
+		return
+	health -= amount / max_health()
+	_struck_t = 0.0
+	if health <= 0.0:
+		if Game.wildlife != null:
+			Game.wildlife.note_kill(by, species)
+		die("killed by %s" % by.display_name)
+		return
+	# A small hunter does not trade blows with an armed animal it cannot outlast
+	# (FRAGILE: a raptor gives way to the first blow of a Triceratops, an
+	# Allosaurus only to an Ankylosaurus): one horn or tail is its death.
+	if state == State.HUNT and max_health() < by.power() * FRAGILE:
+		# Outmatched: it stays off armed herds longer than one merely beaten back.
+		break_off(by.position, OUTMATCHED)
+	elif _food_kind == "eggs" and state in [State.TO_FOOD, State.EAT]:
+		# Caught at a nest: it keeps off nests for a good while.
+		_raid_rest = RAID_SCARED
+		break_off(by.position)
+	elif state == State.HUNT and health < break_at():
+		break_off(by.position)
+
+
+## Gives up its hunt and gets clear of `from`.
+func break_off(from: Vector3, rest := DRIVEN_OFF) -> void:
+	stalking = false
+	_nest = {}
+	_target = null
+	_route.clear()
+	state = State.IDLE
+	_hunt_rest = maxf(_hunt_rest, rest)
+	_flee_from(from)
+
+
+## One of an armed species that is not itself grown: to the nearest grown one
+## of its kind, on the side away from the danger at `from`. False: none near.
+func _run_to_guard(from: Vector3) -> bool:
+	if float(data["defense"]) < STAND or guards():
+		return false
+	var r := Game.map.region_of(cell())
+	var best: Dinosaur = null
+	var best_d := SHELTER * SHELTER
+	for d in Game.dinosaurs:
+		if d == self or d.species != species or d.dead or d.carried or d.state == State.SLEEP or not d.guards():
+			continue
+		var dist := position.distance_squared_to(d.position)
+		if dist < best_d and Game.map.region_of(d.cell()) == r:
+			best_d = dist
+			best = d
+	if best == null:
+		return false
+	if best_d < (5.0 + best.girth()) * (5.0 + best.girth()):
+		# There already: it keeps behind and watches.
+		_route.clear()
+		state = State.WATCH
+		_timer = 2.0
+		_look = from
+		return true
+	var away := Vector3(best.position.x - from.x, 0, best.position.z - from.z).normalized()
+	for k: float in [3.0, 1.5, 0.0]:
+		var c := Game.map.world_to_cell(best.position + away * (best.girth() + k))
+		if Game.map.region_of(c) == r and _route_to(c):
+			state = State.FLEE
+			return true
+	return false
+
+
+# --- Mothers, nests and calls (nature reserve) -------------------------------
+## A grown female that can fight (`power()`) stands up for her own young
+## when a hunter not much bigger than she is comes for one, and for her nest
+## when an egg thief comes to it: as a herd's defenders do (`State.DEFEND`).
+## A young hunter that is hunted itself runs to its mother. A small hunter
+## (a stomach under NEST_STOMACH kg: the raptor) that finds a nest of another
+## species with nobody guarding it within its senses eats the eggs, one every
+## EGG_TIME game-seconds, each EGG_KG. A mother stays about her nest while
+## it lies (`Wildlife.roam_goal`). The figures are ours.
+const NEST_GUARD := 16.0      # meters from her nest within which she guards it
+const NEST_STOMACH := 60.0
+const EGG_KG := 4.0
+const EGG_TIME := 3.0
+const MOTHER_TAKES := 2.5     # how much bigger than her a hunter may be and she still faces it
+## Hunters guard their nests (Matt, 2026-12-11: raptors were eating the big
+## hunters' eggs unopposed). Both parents of a carnivore's nest watch it from
+## NEST_WATCH, take turns at it (one goes back while it is fed under
+## TEND_HUNGER and the other is away) and see off a thief there. A thief they
+## strike keeps off nests for RAID_SCARED game-seconds. Figures ours.
+const NEST_WATCH := 45.0
+const TEND_HUNGER := 0.7
+const RAID_NEAR := 30.0
+const RAID_SCARED := 480.0
+var _raid_rest := 0.0
+
+
+## What it strikes with in defense: its armor's `defense`, or a hunter's bite.
+func power() -> float:
+	return maxf(float(data["defense"]), float(data["attack"]) * 0.6)
+
+
+## Hunting something of its own, or raiding a nest: what a defender goes for.
+func _menacing() -> bool:
+	return state == State.HUNT or (_food_kind == "eggs" and state in [State.TO_FOOD, State.EAT])
+
+
+func _guard_brood() -> bool:
+	if growth < 1.0 or power() <= 0.0 or health < 0.4 or _in_water():
+		return false
+	var nest: Dictionary = Game.wildlife.nest_of(number)
+	if male:
+		# A hunter's sire guards the nest with her (not a herbivore's).
+		if not is_carnivore():
+			return false
+		nest = Game.wildlife.nest_of_sire(number)
+		if nest.is_empty():
+			return false
+	var watch := Game.wildlife.nest_watch(self)
+	var r := Game.map.region_of(cell())
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or d.species == species or not d.is_carnivore() or not d._menacing():
+			continue
+		if d.weight_kg() > weight_kg() * MOTHER_TAKES:
+			continue
+		var mine := false
+		# (an armed herbivore's young are the herd's to defend: see _confront)
+		if not male and d.state == State.HUNT and d._target is Dinosaur and is_instance_valid(d._target) and not guards():
+			var q := d._target as Dinosaur
+			mine = q.mother == number and q.growth < 0.6 and _flat_dist(q.position) < DEFEND_REACH
+		elif d._food_kind == "eggs" and not nest.is_empty() and d._nest == nest:
+			mine = _flat_dist(d._nest_point()) < watch + 8.0
+		if not mine or Game.map.region_of(d.cell()) != r:
+			continue
+		_target = d
+		state = State.DEFEND
+		_timer = DEFEND_TIME
+		_repath = 0.0
+		_roar_t = 0.0
+		return true
+	return false
+
+
+## A young hunter with something after it: to its mother if she is near.
+func _hide_from_hunter() -> bool:
+	if state in [State.FLEE, State.SLEEP] or mother < 0:
+		return false
+	var after: Dinosaur = null
+	for d in Game.dinosaurs:
+		if d.state == State.HUNT and d._target == self and not d.dead:
+			after = d
+			break
+	if after == null:
+		return false
+	var mom: Dinosaur = Game.wildlife.by_number(mother)
+	if mom == null or mom.dead or _flat_dist(mom.position) > SHELTER or Game.map.region_of(mom.cell()) != Game.map.region_of(cell()):
+		_flee_from(after.position)
+		return state == State.FLEE
+	var away := Vector3(mom.position.x - after.position.x, 0, mom.position.z - after.position.z).normalized()
+	if _route_to(Game.map.world_to_cell(mom.position + away * (mom.girth() + 1.5))):
+		state = State.FLEE
+		return true
+	return false
+
+
+func _nest_point() -> Vector3:
+	return Vector3(float(_nest.get("x", position.x)), position.y, float(_nest.get("z", position.z)))
+
+
+## A parent of a hunter's nest, fed enough, with the other parent away: back
+## to it (state PATROL) rather than off after prey.
+func _tend_nest() -> bool:
+	if not Game.reserve or growth < 1.0 or hunger > TEND_HUNGER or desperate():
+		return false
+	var nest: Dictionary = Game.wildlife.nest_of_sire(number) if male else Game.wildlife.nest_of(number)
+	if nest.is_empty():
+		return false
+	var p := Vector3(float(nest["x"]), position.y, float(nest["z"]))
+	if _flat_dist(p) < NEST_GUARD or Game.wildlife.guarded(nest, self):
+		return false
+	if not _route_to(Game.map.world_to_cell(p)):
+		return false
+	_target = null
+	state = State.PATROL
+	_prowl_t = 20.0
+	return true
+
+
+## A small hunter: an unguarded nest of another species within `reach`.
+func _go_raid(reach := Wildlife.SENSE) -> bool:
+	if stomach() >= NEST_STOMACH or growth < 0.5 or Game.wildlife == null or _raid_rest > 0.0:
+		return false
+	var best: Dictionary = {}
+	var best_d := reach * reach
+	for nest: Dictionary in Game.wildlife.nests:
+		if String(nest["species"]) == species or int(nest["eggs"]) <= 0:
+			continue
+		var p := Vector3(float(nest["x"]), 0, float(nest["z"]))
+		var d2 := Vector2(p.x - position.x, p.z - position.z).length_squared()
+		if d2 >= best_d or Game.wildlife.guarded(nest):
+			continue
+		best_d = d2
+		best = nest
+	if best.is_empty():
+		return false
+	_nest = best
+	if not _route_to(Game.map.world_to_cell(_nest_point())):
+		_nest = {}
+		return false
+	_target = null
+	_food_kind = "eggs"
+	state = State.TO_FOOD
+	return true
+
+
+func _eat_eggs(dt: float) -> bool:
+	if not Game.wildlife.nests.has(_nest) or int(_nest["eggs"]) <= 0:
+		state = State.IDLE
+		_nest = {}
+		return false
+	_egg_t += dt
+	if _egg_t < EGG_TIME:
+		return true
+	_egg_t = 0.0
+	Game.wildlife.take_egg(_nest, self)
+	eat_kg(EGG_KG)
+	if hunger <= 0.05 or not Game.wildlife.nests.has(_nest):
+		state = State.IDLE
+		_nest = {}
+		return false
+	return true
+
+
+## Dusk: a grown hunter calls once (CHORUS_CHANCE a decision in the hour
+## after sunset), and others of its kind within CHORUS_REACH answer a few
+## seconds later, each once a day. Sound and the roar only.
+const CHORUS_CHANCE := 0.12
+const CHORUS_REACH := 220.0
+
+
+func _dusk_call() -> void:
+	if _chorus_day == Game.day or Game.day_time < 0.86 or Game.day_time > 0.96 or randf() > CHORUS_CHANCE:
+		return
+	if state not in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE, State.WANDER]:
+		return
+	_call_out_loud()
+	for d in Game.dinosaurs:
+		if d != self and d.species == species and not d.dead and not d.carried and d.growth > 0.6 and d._chorus_day != Game.day \
+				and _flat_dist(d.position) < CHORUS_REACH:
+			d._answer_t = randf_range(1.5, 5.0)
+
+
+func _call_out_loud() -> void:
+	_chorus_day = Game.day
+	_answer_t = -1.0
+	model.roar()
+	Audio.contact_call(self)
+
+
+# --- Rank at a kill ----------------------------------------------------------
+## Hunters of different species do not share a carcass. What counts is the
+## bite each species has at it (`clout()`: attack by growth and health, added
+## up over those of one species eating there), so a pack of raptors holds its
+## kill against one Allosaurus and loses it to a Tyrannosaurus. The weaker
+## draws off about KILL_BACK meters and waits (`State.YIELD`), and goes back
+## in when the stronger has left. A starving animal does not give way. Ours.
+const KILL_REACH := 14.0
+const KILL_BACK := 11.0
+const KILL_EDGE := 1.2        # how much more clout drives the other off
+const KILL_WAIT := 24.0
+
+
+func clout() -> float:
+	return float(data["attack"]) * lerpf(0.4, 1.0, growth) * health
+
+
+## The strongest other species eating at kill `k`, if it outranks this one's.
+func _boss_at(k: Object) -> Dinosaur:
+	var at: Vector3 = k.position
+	var sums := {}
+	var first := {}
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or not d.is_carnivore() or d._target != k or d.state not in [State.EAT, State.TO_FOOD]:
+			continue
+		if d != self and d._flat_dist(at) > KILL_REACH:
+			continue
+		sums[d.species] = float(sums.get(d.species, 0.0)) + d.clout()
+		if d.state == State.EAT or not first.has(d.species):
+			first[d.species] = d
+	var mine: float = sums.get(species, 0.0)
+	if not (_target == k and state in [State.EAT, State.TO_FOOD]):
+		mine += clout()   # it was not counted with them
+	var boss: Dinosaur = null
+	var most := mine * KILL_EDGE
+	for sp: String in sums:
+		if sp != species and float(sums[sp]) > most:
+			most = sums[sp]
+			boss = first[sp]
+	return boss
+
+
+func _give_way() -> bool:
+	if _target == null or not is_instance_valid(_target) or hunger > 0.92:
+		return false
+	if _flat_dist(_target.position) > KILL_REACH:
+		return false
+	var boss := _boss_at(_target)
+	if boss == null:
+		return false
+	var kill: Vector3 = _target.position
+	_shunned = _target
+	_shun_t = KILL_WAIT + 6.0
+	_route.clear()
+	state = State.YIELD
+	_timer = KILL_WAIT
+	_repath = 2.0
+	_look = kill
+	if boss._lod <= 1:
+		boss.model.roar()
+	# Off to one side, away from the one that drove it off.
+	var away := Vector3(position.x - boss.position.x, 0, position.z - boss.position.z)
+	if away.length() < 0.5:
+		away = Vector3(position.x - kill.x, 0, position.z - kill.z)
+	if away.length() < 0.5:
+		away = Vector3(sin(_heading), 0, cos(_heading))
+	away = away.normalized()
+	var r := Game.map.region_of(cell())
+	for turn: float in [0.0, 0.7, -0.7, 1.5, -1.5]:
+		var c := Game.map.world_to_cell(kill + away.rotated(Vector3.UP, turn) * KILL_BACK)
+		if Game.map.region_of(c) == r and _route_to(c):
+			break
+	return true
+
+
+func _wait_at_kill(dt: float) -> void:
+	_timer -= dt
+	var k: Variant = _shunned
+	if _timer <= 0.0 or k == null or not is_instance_valid(k) or (k is Dinosaur and (k as Dinosaur).carcass <= 0.0) \
+			or (k is Stock and (k as Stock).meat <= 0.05):
+		state = State.IDLE
+		return
+	if _route.is_empty():
+		turn_toward(k.position, dt)
+	_repath -= dt
+	if _repath <= 0.0:
+		_repath = 2.0
+		_target = k
+		if _boss_at(k) == null:
+			# Its turn: back to it at the next decision.
+			_shun_t = 0.0
+			state = State.IDLE
+		_target = null
+
+
+func _shuns(o: Object) -> bool:
+	return _shun_t > 0.0 and o == _shunned
+
+
+# --- Keeping clear, and frights ----------------------------------------------
+## An animal with nothing pressing does not stand beside a hunter that is
+## awake, whatever the hunter is doing: within WARY meters (beside both their
+## girths) it walks off. The armed and grown do not trouble, and a hunter
+## moves only for one of another species at least twice its size. An animal
+## lying in the water is not seen. Ours.
+const WARY := 7.0
+## Herbivores in a reserve keep further from carnivores (Matt, 2026-12-11, to
+## balance desperate hunters; ours): twice WARY from an awake one, a hunter on
+## the prowl seen from PROWL_SEEN of the alert distance, and they flee
+## WILD_FLEE times as far. Wildlife.ALERT went from 28 to 36 m too.
+const WILD_WARY := 2.0
+const PROWL_SEEN := 0.6
+const WILD_FLEE := 1.5
+var _wary_t := 0.0
+
+
+## The animals in the squares round it (`_look_out`'s grid: about 8 to 16 m).
+func _around() -> Array:
+	var out := []
+	var kx := floori(position.x / NEAR_CELL)
+	var kz := floori(position.z / NEAR_CELL)
+	for gz in range(kz - 1, kz + 2):
+		for gx in range(kx - 1, kx + 2):
+			var here: Variant = _near.get(Vector2i(gx, gz))
+			if here == null:
+				continue
+			for o: Variant in here:
+				if is_instance_valid(o) and o != self:
+					out.append(o)
+	return out
+
+
+func _keep_clear() -> bool:
+	if guards() or loose or _think_n % 4 != 0:
+		return false
+	var mine := rated_health()
+	var r := -2
+	for it: Variant in _around():
+		var o := it as Dinosaur
+		if o.species == species or not o.is_carnivore() or o.growth < 0.5 or o.dead or o.carried:
+			continue
+		if o.state in [State.SLEEP, State.DOZE, State.BASK] or o._in_water():
+			continue
+		if is_carnivore() and o.rated_health() < mine * 2.0:
+			continue
+		if _flat_dist(o.position) > (WARY * WILD_WARY if Game.reserve and not is_carnivore() else WARY) + o.girth() + girth():
+			continue
+		if r == -2:
+			r = Game.map.region_of(cell())
+		if r >= 0 and Game.map.region_of(o.cell()) == r and step_away(o.position):
+			return true
+	if is_carnivore():
+		return false
+	# The owner on foot, and vehicles driving past.
+	var pl: Player = Game.player
+	if pl != null and pl.exposed() and _flat_dist(pl.position) < OWNER_SHY and pl.noticed_by(eye_point(), OWNER_SHY):
+		return react_to_owner(pl.position)
+	if Game.staff != null:
+		for v in Game.staff.vehicles:
+			if is_instance_valid(v) and absf(v._speed) > VEHICLE_MOVING and _flat_dist(v.position) < VEHICLE_SHY + girth() \
+					and step_away(v.position):
+				return true
+	return false
+
+
+## In a reserve a herbivore is wild (Matt, 2026-12-11: he hunts them with a
+## rifle): one that makes out the owner on foot within OWNER_WARY meters
+## (`Player.noticed_by`: less crouched, less again lying down, less among
+## trees) runs and warns its herd. The grown of an armed species stand and
+## watch him instead unless he is close. Ours.
+const OWNER_WARY := 45.0
+
+
+func _wary_of_owner() -> bool:
+	var pl: Player = Game.player
+	if pl == null or not pl.exposed() or state in [State.SLEEP, State.FLEE] or growth < 0.15:
+		return false
+	var reach := OWNER_WARY * (0.6 if state == State.DOZE else 1.0)
+	if _flat_dist(pl.position) > reach * Player.STEALTH_MOST or not pl.noticed_by(eye_point(), reach):
+		return false
+	if guards() and _flat_dist(pl.position) > OWNER_SHY + girth():
+		_route.clear()
+		state = State.WATCH
+		_timer = 3.0
+		_look = pl.position
+		return true
+	_flee_from(pl.position)
+	if state == State.FLEE:
+		_warn_herd(pl.position, ALARM_NEAR)
+		return true
+	return false
+
+
+## Where it looks from: its head, as it stands.
+func eye_point() -> Vector3:
+	return position + Vector3.UP * (model.head_height() if model != null else 2.0)
+
+
+## A person on foot within OWNER_SHY meters: the curious come to look at him
+## (they stop OWNER_LOOK off and watch), the rest walk off. Ours.
+const OWNER_SHY := 10.0
+const OWNER_LOOK := 6.0
+const VEHICLE_SHY := 9.0
+const VEHICLE_MOVING := 2.0
+
+
+func react_to_owner(at: Vector3) -> bool:
+	if routine.temperament == DinoRoutine.Temperament.CURIOUS and growth > 0.3:
+		_route.clear()
+		state = State.WATCH
+		_timer = randf_range(4.0, 7.0)
+		_look = at
+		var gap := _flat_dist(at)
+		if gap > OWNER_LOOK + girth():
+			var c := Game.map.world_to_cell(at.lerp(position, (OWNER_LOOK + girth()) / gap))
+			if Game.map.region_of(c) == Game.map.region_of(cell()) and _route_to(c):
+				state = State.WANDER
+		return true
+	return step_away(at)
+
+
+## Shifts it a short way without a route (sparring), if the ground allows.
+func nudge(by: Vector3) -> void:
+	var np := position + by
+	if _may_step(cell(), Game.map.world_to_cell(np)):
+		position.x = np.x
+		position.z = np.z
+
+
+## Walks a little way off from `from`. False if there is nowhere to go.
+func step_away(from: Vector3) -> bool:
+	var map := Game.map
+	var my := cell()
+	var r := map.region_of(my)
+	var away := Vector3(position.x - from.x, 0, position.z - from.z)
+	if away.length() < 0.1:
+		away = Vector3(sin(_heading), 0, cos(_heading))
+	away = away.normalized()
+	for turn: float in [0.0, 0.8, -0.8]:
+		var dir := away.rotated(Vector3.UP, turn)
+		for dist: int in [7, 4]:
+			var c := my + Vector2i(roundi(dir.x * dist), roundi(dir.z * dist))
+			if map.region_of(c) == r and r >= 0 and _route_to(c):
+				routine.errand = ""
+				_look = Vector3.INF
+				state = State.WANDER
+				return true
+	return false
+
+
+## A fright at `from` (gunfire, thunder): it runs, if it is doing nothing it
+## cannot leave. True if it ran.
+func startle(from: Vector3) -> bool:
+	if dead or carried or state in [State.SLEEP, State.FLEE, State.RAMPAGE, State.FIGHT, State.HUNT, State.DEFEND,
+			State.AMBUSH, State.TO_SWIM, State.SWIM, State.FISH, State.RETURN_BANK, State.WADE]:
+		return false
+	_flee_from(from)
+	return state == State.FLEE
+
+
+## Lightning close by (`Events._lightning`): the big hunters roar back at it,
+## the armed stand, and of the rest some bolt and take those near them along.
+const THUNDER_BOLT := 0.25
+
+
+func thunder() -> void:
+	if dead or carried or state == State.SLEEP:
+		return
+	if is_carnivore():
+		if bulk() >= 1.0 and randf() < 0.3 and state in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE]:
+			model.roar()
+		return
+	if guards() or randf() > THUNDER_BOLT:
+		return
+	var a := randf() * TAU
+	var from := position + Vector3(sin(a), 0, cos(a)) * 10.0
+	if startle(from):
+		_warn_herd(from)
+
+
 # --- Actions -----------------------------------------------------------------
 
+## An animal on its way to food, water or a prowl that has stood still for
+## STILL_GIVE_UP game-seconds (its goal raised, filled in or cut off under it)
+## drops the errand and thinks again (Matt, 2026-12-11: more adaptable animals).
+const STILL_GIVE_UP := 8.0
+var _still_t := 0.0
+
 func _act(dt: float) -> void:
+	if state in [State.TO_FOOD, State.TO_WATER, State.PATROL] and _speed < 0.05:
+		_still_t += dt
+		if _still_t > STILL_GIVE_UP:
+			_still_t = 0.0
+			_route.clear()
+			_target = null
+			_prowl_t = 0.0
+			state = State.IDLE
+			return
+	else:
+		_still_t = 0.0
 	var map := Game.map
 	match state:
 		State.TO_FOOD:
-			if _food_kind not in ["browse", "graze"] and (_target == null or not is_instance_valid(_target)):
+			if _food_kind not in ["browse", "graze", "eggs", "fish"] and (_target == null or not is_instance_valid(_target)):
 				state = State.IDLE
 				return
 			if _route.is_empty():
+				if _food_kind == "eggs":
+					if _flat_dist(_nest_point()) > 3.0 + size() or int(_nest.get("eggs", 0)) <= 0:
+						state = State.IDLE
+						return
+					state = State.EAT
+					_timer = 20.0
+					_egg_t = 0.0
+					_face(_nest_point())
+					return
 				if cell() != _goal_cell and _food_kind not in ["carcass", "goat"]:
 					state = State.IDLE
 					return
 				if _food_kind == "browse" and not _can_browse():
 					state = State.IDLE
+					return
+				if _food_kind == "fish":
+					_fish_cell = _fishing_edge()
+					if _fish_cell == ParkMap.NO_CELL:
+						state = State.IDLE
+						return
+					_face(map.cell_center(_fish_cell))
+					state = State.FISH
+					_timer = 2.2
+					_fish_misses = 0
 					return
 				if _food_kind in ["carcass", "goat"] and _flat_dist(_target.position) > (6.0 if _food_kind == "carcass" else 2.0 + 3.4 * size()):
 					if not _route_to(_target.cell()):
@@ -1489,6 +2567,8 @@ func _act(dt: float) -> void:
 					return
 				state = State.EAT
 				_timer = 8.0
+				if _feeds_at_kill():
+					_timer = MEAL_TIME
 				if _food_kind == "browse":
 					_face(map.cell_center(_browse_tree))
 				elif _target != null:
@@ -1501,9 +2581,11 @@ func _act(dt: float) -> void:
 					if _target == null or not is_instance_valid(_target) or _target.carcass <= 0.0:
 						state = State.IDLE
 						return
+					if _feeds_at_kill():
+						bite *= 8.0 / MEAL_TIME
 					_target.carcass -= bite
 					hunger -= bite * 1.2
-					if swims():
+					if fishes():
 						fish_balance = maxf(fish_balance - bite * 1.2 * stomach(), -food_per_day())
 				"goat":
 					if _target == null or not is_instance_valid(_target) or not (_target is Stock) or _target.meat <= 0.0:
@@ -1511,11 +2593,12 @@ func _act(dt: float) -> void:
 						_target = null
 						return
 					var goat := _target as Stock
-					# A full stomach in about ten seconds, or as much as is left.
-					var kg := minf(minf(stomach() * dt / 10.0, goat.meat), hunger * stomach())
+					# A full stomach in about ten seconds, or as much as is left (in
+					# a park it takes its time over a kill: MEAL_TIME).
+					var kg := minf(minf(stomach() * dt / (MEAL_TIME if _feeds_at_kill() else 10.0), goat.meat), hunger * stomach())
 					goat.meat -= kg
 					eat_kg(kg)
-					if swims():
+					if fishes():
 						fish_balance = maxf(fish_balance - kg, -food_per_day())
 				"feeder":
 					if not is_instance_valid(_target) or _target.is_queued_for_deletion():
@@ -1533,6 +2616,9 @@ func _act(dt: float) -> void:
 						hunger -= bite * (GIANT_BITE if map.is_giant(_browse_tree) else 0.8)
 				"graze":
 					if not _crop(cell(), dt):
+						return
+				"eggs":
+					if not _eat_eggs(dt):
 						return
 			hunger = maxf(0.0, hunger)
 			if hunger <= 0.02 or _timer <= 0.0:
@@ -1565,7 +2651,14 @@ func _act(dt: float) -> void:
 				_target = null
 				return
 			_look = _target.position
-			if Game.reserve:
+			if _menace_t > 0.0 and _target is Player:
+				_menace_t -= dt
+				_route.clear()
+				_face(_target.position)
+				return
+			if stalking:
+				_stalk(dt)
+			elif Game.reserve:
 				# A chase that is not won in time is given up, and it rests.
 				_hunt_t += dt
 				if _hunt_t > Wildlife.CHASE:
@@ -1580,6 +2673,7 @@ func _act(dt: float) -> void:
 			if _flat_dist(_target.position) < reach and clear_ground_to(_target.position):
 				_route.clear()
 				_face(_target.position)
+				stalking = false
 				_hunt_t = 0.0   # it has caught up: the fight goes on to the end
 				_target.take_damage(float(data["attack"]) * lerpf(0.4, 1.0, growth) * dt, self)
 				if _target.dead:
@@ -1603,13 +2697,22 @@ func _act(dt: float) -> void:
 		State.FLEE:
 			if _route.is_empty():
 				state = State.IDLE
+		State.DEFEND:
+			_defend(dt)
+		State.YIELD:
+			_wait_at_kill(dt)
 		State.RAMPAGE:
 			_timer -= dt
 			if _timer <= 0.0 or map.edge_hp(_target_edge) <= 0.0:
 				state = State.IDLE
 				return
 			if _route.is_empty():
-				_face(map.edge_midpoint(_target_edge))
+				var mid := map.edge_midpoint(_target_edge)
+				if Vector2(mid.x - position.x, mid.z - position.z).length() > Game.CELL * 1.5 + girth():
+					# Its way there was cut (a new fence): it cannot reach the fence it meant to.
+					state = State.IDLE
+					return
+				_face(mid)
 				var dmg := (30.0 if is_carnivore() else 15.0) * bulk()
 				if needs_high_fence() and map.edge_kind(_target_edge) == ParkMap.FENCE_BASIC:
 					dmg *= 4.0
@@ -1693,6 +2796,7 @@ func _fight(dt: float) -> void:
 			model.roar()
 			Audio.contact_call(self)
 		if foe.health <= 0.0:
+			Game.wildlife.note_kill(self, foe.species)
 			foe.die("a fight with %s" % display_name)
 			Game.wildlife.settle(self, foe)
 			return
@@ -1716,6 +2820,63 @@ func _can_browse() -> bool:
 
 
 ## Face the water at the actual shoreline, including after terrain or fence edits.
+## To the fish: a swimmer swims out to the fullest water of its pool, a shore
+## fisher walks (or flies) to the bank beside the fullest water in reach.
+func _go_fish() -> bool:
+	if swims():
+		return water_habitat.start(self)
+	if growth < 0.3 or Game.fishery == null:
+		return false
+	var map := Game.map
+	var r := map.region_of(cell())
+	if r < 0:
+		return false
+	var shore := map.drink_shore(r)   # in a reserve, fresh water only, like the swimmers
+	if shore.is_empty():
+		return false
+	var here := cell()
+	var reach := 320 if flies() else 90   # cells: a flyer goes much further for its fish
+	var best := ParkMap.NO_CELL
+	var best_s := 0.15                    # less than this much fish is not worth the trip
+	for k in mini(48, shore.size()):
+		var c := map.cell_of(shore[randi() % shore.size()] if shore.size() > 48 else shore[k])
+		var far := sqrt(float(c.distance_squared_to(here)))
+		if far > reach:
+			continue
+		var water := _water_beside(c)
+		if water == ParkMap.NO_CELL:
+			continue
+		var s := Game.fishery.density(water) - far / (reach * 3.0)
+		if s > best_s:
+			best_s = s
+			best = c
+	if best == ParkMap.NO_CELL or not _route_to(best):
+		return false
+	_target = null
+	_food_kind = "fish"
+	state = State.TO_FOOD
+	return true
+
+
+func _water_beside(c: Vector2i) -> Vector2i:
+	var map := Game.map
+	var best := ParkMap.NO_CELL
+	var best_d := -1.0
+	for dir in ParkMap.DIRS4:
+		var w := c + dir
+		if map.is_water(w) and not map.is_bridge(w) and map.fence_between(c, w) <= 0.0:
+			var dens := Game.fishery.density(w) if Game.fishery != null else 1.0
+			if dens > best_d:
+				best_d = dens
+				best = w
+	return best
+
+
+## The water a shore fisher on the bank fishes: the fullest beside it.
+func _fishing_edge() -> Vector2i:
+	return _water_beside(cell())
+
+
 func _drinking_edge() -> Vector2i:
 	var here := cell()
 	for dir in ParkMap.DIRS4:
@@ -1726,12 +2887,16 @@ func _drinking_edge() -> Vector2i:
 	return ParkMap.NO_CELL
 
 
-func take_damage(amount: float, attacker: Node) -> void:
+## `answer`: whether it may hit back. A blow given back is never answered in
+## turn, or two armed animals trade the whole fight inside one bite.
+func take_damage(amount: float, attacker: Node, answer := true) -> void:
 	if dead:
 		return
 	health -= amount / max_health()
 	if health <= 0.0:
 		var who: String = attacker.get("display_name") if attacker != null else "an attack"
+		if Game.wildlife != null:
+			Game.wildlife.note_kill(attacker, species)
 		die("killed by %s" % who)
 		return
 	if state == State.SLEEP:
@@ -1740,20 +2905,60 @@ func take_damage(amount: float, attacker: Node) -> void:
 	if attacker is Dinosaur:
 		var foe := attacker as Dinosaur
 		_look = foe.position
-		if defense > 0.0:
+		if defense > 0.0 and answer:
 			# Hits back: scaled so a second of defense answers a second of attack.
-			foe.take_damage(defense * amount / maxf(1.0, float(foe.data["attack"])), self)
-		if not is_carnivore() and state != State.FLEE and defense < 20.0:
-			_flee_from(foe.position)
+			foe.take_damage(defense * amount / maxf(1.0, float(foe.data["attack"])), self, false)
+		if not is_carnivore() and state not in [State.FLEE, State.DEFEND] and not guards():
+			if not _run_to_guard(foe.position):
+				_flee_from(foe.position)
 
 
 ## The helicopter's gun on it (Matt, 2026-12-09: anything can be shot).
-func shot(amount: float) -> void:
+## Hit by a gun: the helicopter's (no `shooter`), or the owner's rifle in a
+## reserve (`shooter` is where he stood, `reason` "shot by you").
+func shot(amount: float, reason := "shot from the helicopter", shooter := Vector3.INF) -> void:
 	if dead:
 		return
 	health -= amount / max_health()
 	if health <= 0.0:
-		die("shot from the helicopter")
+		die(reason)
+		return
+	# A wounded carnivore on the ground turns on the man who shot it.
+	if shooter != Vector3.INF and is_carnivore() and growth >= 0.4 and state not in [State.SLEEP, State.FIGHT] \
+			and _flat_dist(shooter) < WOUNDED_CHARGE:
+		var pl: Player = Game.player
+		if pl != null and _valid_prey(pl):
+			_start_owner_hunt(pl)
+			return
+	# It runs from the gunfire, and those of its kind near it with it.
+	var from := position + Vector3(sin(_heading), 0, cos(_heading)) * 8.0
+	if shooter != Vector3.INF:
+		from = shooter
+	elif Game.medical != null:
+		for h in Game.medical.helis:
+			if is_instance_valid(h) and h.position.y - position.y > 2.0:
+				from = h.position
+	if state != State.FLEE and startle(from):
+		_warn_herd(from, ALARM_WATCH)
+
+
+## The owner's rifle went off `dist` meters away at `at` (Rifle._heard): an
+## herbivore bolts from the sound, a hungry grown carnivore within
+## Rifle.CARNIVORE_HEARS comes for him.
+const WOUNDED_CHARGE := 100.0
+
+
+func heard_shot(at: Vector3, dist: float) -> void:
+	if dead or carried or state == State.SLEEP:
+		return
+	if is_carnivore():
+		if dist < Rifle.CARNIVORE_HEARS and hunger > 0.3 and growth >= 0.4 and state not in [State.HUNT, State.FIGHT, State.AMBUSH]:
+			var pl: Player = Game.player
+			if pl != null and _valid_prey(pl):
+				_start_owner_hunt(pl)
+		return
+	if state != State.FLEE and state != State.DEFEND and startle(at):
+		_warn_herd(at, ALARM_NEAR)
 
 
 func die(reason: String) -> void:
@@ -1801,6 +3006,7 @@ func _route_to(c: Vector2i) -> bool:
 		_route.pop_front()
 	_route_version = map.graph_version
 	_goal_cell = c
+	_fly_check = flight != null
 	return true
 
 
@@ -1971,13 +3177,16 @@ func _move_step(dt: float) -> void:
 		if dist < 0.8:
 			_route.pop_front()
 		else:
-			var run := state == State.HUNT or state == State.FLEE or state == State.FIGHT
+			var run := (state == State.HUNT and not stalking) or state == State.FLEE or state == State.FIGHT \
+				or state == State.DEFEND or (state == State.PLAY and routine.dashing)
 			want = float(data["run_speed"]) if run else float(data["walk_speed"])
+			if stalking:
+				want *= STALK_PACE
 			if run and Game.reserve:
 				want = Wildlife.run_speed(species, want)
 			if run:
 				want *= pace
-			want *= lerpf(0.6, 1.0, growth) * (0.6 if sick else 1.0)
+			want *= lerpf(0.6, 1.0, growth) * (0.6 if sick else 1.0) * vigor()
 			# Steers round animals in its way instead of walking through them,
 			# and slows while it is close to one ahead.
 			var aim := Vector2(to.x, to.z) / dist
@@ -2002,7 +3211,7 @@ func _move_step(dt: float) -> void:
 	# stopping dead (a runner keeps its pace to the last: it has prey to reach).
 	var gain := quickness()
 	var brake := maxf(gain * BRAKE, 2.0) if gain < QUICK_MOST else gain
-	if want > 0.0 and _route.size() == 1 and state not in [State.HUNT, State.FLEE, State.FIGHT]:
+	if want > 0.0 and _route.size() == 1 and state not in [State.HUNT, State.FLEE, State.FIGHT, State.DEFEND, State.PLAY]:
 		var last := _route[0]
 		var room := maxf(0.0, Vector2(last.x - position.x, last.z - position.z).length() - 0.8)
 		want = minf(want, sqrt(2.0 * brake * room) + 0.35)

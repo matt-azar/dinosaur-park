@@ -230,6 +230,7 @@ func _process(_delta: float) -> void:
 				_check(sec.carts.size() == 1, "the cart is back")
 				s["scene"] = sec.start_scene(diner)
 				s["money"] = Game.money
+				s["comp"] = int(Game.finance_today.get("Compensation", 0))
 				_check((s["scene"] as Dictionary)["by"] == sec.carts[0] and not sec.carts[0].is_free(), "a guest makes a scene in the restaurant: the cart is sent")
 				Game.set_speed(4.0)
 				_stage = 6
@@ -237,7 +238,7 @@ func _process(_delta: float) -> void:
 		6:
 			var sec := Game.security
 			if sec.settled >= 1 or sec.ignored >= 1 or _frame > _t0 + 1500:
-				_check(sec.settled == 1 and sec.ignored == 0 and Game.money == int(s["money"]), "security settles it in time and it costs nothing (%.0f game-seconds)" % ((_frame - _t0) / 60.0 * Game.speed))
+				_check(sec.settled == 1 and sec.ignored == 0 and int(Game.finance_today.get("Compensation", 0)) == int(s["comp"]), "security settles it in time and it costs nothing (%.0f game-seconds)" % ((_frame - _t0) / 60.0 * Game.speed))
 				_check(sec.carts[0].settled + st.guards[0].settled + st.guards[1].settled == 1, "whoever got there has it on his tally (cart %d, guards %d)" % [sec.carts[0].settled, st.guards[0].settled + st.guards[1].settled])
 				# Again with nobody employed.
 				st.set_employed("security", 0)
@@ -253,6 +254,7 @@ func _process(_delta: float) -> void:
 				var sc := sec.start_scene(diner)
 				sc["left"] = 3.0
 				s["money"] = Game.money
+				s["comp"] = int(Game.finance_today.get("Compensation", 0))
 				_stage = 7
 				_t0 = _frame
 		7:
@@ -262,7 +264,7 @@ func _process(_delta: float) -> void:
 				by.position = (s["diner"] as Building).center()
 			if sec.ignored >= 1 or _frame > _t0 + 600:
 				by._update_happiness()
-				_check(sec.ignored == 1 and Game.money == int(s["money"]) - Security.SCENE_COST, "with no security it costs $1,000 in refunds")
+				_check(sec.ignored == 1 and int(Game.finance_today.get("Compensation", 0)) == int(s["comp"]) - Security.SCENE_COST, "with no security it costs $1,000 in refunds")
 				_check(by.thoughts.has("rowdy_guest") and float(by.parts["Safety"]) < 0.0, "and the guests around are angry")
 				_check(Speech.THOUGHT_LINES.has("rowdy_guest") and Game.rating_advice() != null, "with the words for it")
 				var d: Variant = JSON.parse_string(JSON.stringify(sec.to_dict()))

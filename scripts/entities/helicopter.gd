@@ -209,7 +209,7 @@ func landed() -> bool:
 func waiting_call() -> Dictionary:
 	if Game.medical != null:
 		for c in Game.medical.cases:
-			var g: Visitor = c["guest"]
+			var g: Visitor = Game.live(c["guest"])
 			if c["by"] == null and is_instance_valid(g) and not g.dead and not g.hidden:
 				return {"key": g, "text": "%s is down, %s. Land beside %s and press F, or H and I'll fly it." % [g.display_name, _bearing(g.position), g.him()]}
 	for d in Game.dinosaurs:
@@ -250,7 +250,7 @@ func assign_case(c: Dictionary) -> void:
 	_drop_task()
 	task = {"type": "case", "case": c}
 	phase = "go"
-	var v: Visitor = c["guest"]
+	var v: Visitor = Game.live(c["guest"])
 	_set_goal(_landing_spot(Game.map.world_to_cell(v.position)), true)
 
 
@@ -374,7 +374,7 @@ func _work_case(dt: float) -> void:
 		task = {}
 		cargo = null
 		return
-	var v: Visitor = c["guest"]
+	var v: Visitor = Game.live(c["guest"])
 	if cargo == null and (v.emergency == "" or bool(c.get("done", false))):
 		task = {}
 		return
@@ -419,7 +419,7 @@ func _work_tranq(dt: float) -> void:
 	if not is_instance_valid(task["target"]) or (task["target"] as Dinosaur).dead:
 		_drop_task()
 		return
-	var d: Dinosaur = task["target"]
+	var d: Dinosaur = Game.live(task["target"])
 	var map := Game.map
 	match phase:
 		"go":
@@ -568,7 +568,7 @@ func _floor(x: float, z: float) -> float:
 func _fly_manual(dt: float) -> void:
 	status = "You are flying it"
 	rotor = minf(1.0, rotor + dt / SPOOL_TIME)
-	var typing := get_viewport().gui_get_focus_owner() is LineEdit
+	var typing := pilot.keys_taken()
 	var fwd := 0.0
 	var turn := 0.0
 	var up := 0.0

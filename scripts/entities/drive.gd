@@ -89,6 +89,11 @@ func _init(node: Node3D) -> void:
 ## Call when the vehicle is removed.
 func retire() -> void:
 	all.erase(self)
+	# Two cars waiting on each other hold each other (RefCounted): break it.
+	_gap_drive = null
+	for d in all:
+		if d._gap_drive == self:
+			d._gap_drive = null
 
 
 ## After a teleport: stands still, and the next route starts from here.

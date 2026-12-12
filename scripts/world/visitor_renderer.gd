@@ -84,17 +84,19 @@ func _process(_delta: float) -> void:
 	var shown := 0
 	blob_buf.resize(Game.visitors.size() * 12)
 	for v in Game.visitors:
-		if (v.hidden and not v.bus_walk) or v.position.distance_squared_to(cam_p) > reach2:
+		# Culled where they are drawn: up a tower or in a dome that is far from
+		# the path cell the simulation keeps them at.
+		var at := v.draw_pos if v._drawn else v.position
+		if (v.hidden and not v.bus_walk) or at.distance_squared_to(cam_p) > reach2:
 			continue
 		var out := false
 		for pl: Plane in planes:
-			if pl.distance_to(v.position) > margin:
+			if pl.distance_to(at) > margin:
 				out = true
 				break
 		if out:
 			continue
 		groups[v.variant].append(v)
-		var at := v.draw_pos if v._drawn else v.position
 		var s := 0.45 * v.scale_factor
 		var o := shown * 12
 		blob_buf[o] = s

@@ -11,10 +11,12 @@ extends Node
 ## them per entrance (two entrances: 0.6) when parks could have two, and
 ## halved again (0.15) when the fair ticket went from $200 to $300 (Matt,
 ## 2026-12-09; no other price changed).
-const BASE_CAP := 2.25
-const CAP_PER_WOW := 2.1
-const BASE_RATE := 0.006
-const RATE_PER_WOW := 0.0075
+# Matt, 2026-12-11: two thirds of what they were, so a well-run launch
+# (Marketing.LAUNCH_DRAW, 1.5) brings in what an ordinary day used to.
+const BASE_CAP := 1.5
+const CAP_PER_WOW := 1.4
+const BASE_RATE := 0.004
+const RATE_PER_WOW := 0.005
 const VARIETY_BONUS := 0.15
 ## A soft top end (Matt, 2026-12-10: about 600 day guests per entrance, "not a
 ## hard cap, just downward pressure", the bend starting at 200 "to make it
@@ -50,6 +52,12 @@ const PUSH_MAX := 0.36
 static var _cells: Array = []
 static var _frame := 0
 
+## Animals putting on a show right now (`Dinosaur.spectacle`), in an exhibit
+## and not loose: listed once a game-second so guests nearby can walk over to
+## watch (`Visitor._go_to_show`) without each of them going through every animal.
+static var shows: Array[Dinosaur] = []
+var _shows_t := 0.0
+
 var _spawn_acc := 0.0
 ## What the dinosaurs draw, worked out once a game-second: it changes only
 ## when an animal, an exhibit's mark, the rating, the ticket or the weather does.
@@ -63,6 +71,7 @@ func _ready() -> void:
 	# The cells are static: drop what a park before this one left in them.
 	people.clear()
 	_cells.clear()
+	shows.clear()
 
 
 func _process(delta: float) -> void:
@@ -75,6 +84,10 @@ func _process(delta: float) -> void:
 	Visitor.eye = cam.global_position if cam != null else Vector3.INF
 	_separate()
 	Crowd.tick(dt)
+	_shows_t -= dt
+	if _shows_t <= 0.0:
+		_shows_t = 1.0
+		list_shows()
 	_crowd_t -= dt
 	if _crowd_t <= 0.0:
 		_crowd_t = 2.0
@@ -92,16 +105,32 @@ func _process(delta: float) -> void:
 	_spawn_acc += float(r["rate"]) * dt
 	if _next_party.is_empty():
 		_next_party = Party.roll()
+	var rerolls := 0
 	while _spawn_acc >= (_next_party["ages"] as Array).size():
 		var n := (_next_party["ages"] as Array).size()
 		# Let the next group wait together. Rerolling at a nearly full gate
 		# preferentially admits lone adults and turns families away.
+		if n > int(r["cap"]):
+			# A party larger than the whole draw would wait for ever and keep
+			# everyone else out: it does not come today.
+			_next_party = Party.roll()
+			rerolls += 1
+			if rerolls > 4:
+				break
+			continue
 		if Game.day_visitors() + n > int(r["cap"]):
 			_spawn_acc = n
 			break
 		_spawn_acc -= n
 		spawn_party(_next_party)
 		_next_party = Party.roll()
+
+
+static func list_shows() -> void:
+	shows.clear()
+	for d in Game.dinosaurs:
+		if not d.loose and d.spectacle() != "":
+			shows.append(d)
 
 
 ## The guests standing in cell `i` (map.idx_v), as last counted.
@@ -256,7 +285,7 @@ static func report() -> Dictionary:
 			note = ", ".join(bits)
 		base += w
 		dinos.append([d.display_name, w, note])
-	var species := Game.species_on_show().size()
+	var species := Game.species_on_show(true).size()
 	var variety := 1.0 + VARIETY_BONUS * maxi(0, species - 1)
 	var attraction := base * variety
 	var rating_f := lerpf(0.4, 1.4, Game.rating / 5.0) if Game.has_rating() else 0.8
@@ -267,8 +296,11 @@ static func report() -> Dictionary:
 	if Game.events != null and Game.events.is_stormy():
 		storm_f = 0.3 if Game.events.severity >= Events.SEVERE_MIN else 0.55
 	var gates := maxi(1, Game.map.open_gates().size())
+	# Marketing (reputation, campaigns, billboards, a launch) scales the plain
+	# draw before the soft top end bends it, like more to see would.
+	var market := Game.marketing.draw_factor() if Game.marketing != null else 1.0
 	# Per entrance: the plain draw, and what is left of it past the soft top end.
-	var plain := BASE_CAP + attraction * CAP_PER_WOW
+	var plain := (BASE_CAP + attraction * CAP_PER_WOW) * market
 	var share := eased(plain) / plain
 	return {
 		"dinos": dinos, "base": base, "species": species, "variety": variety,
@@ -276,7 +308,8 @@ static func report() -> Dictionary:
 		"plain": int(plain * gates), "ease": share,
 		"cap": int(plain * share * gates),
 		"rating_f": rating_f, "price_f": price_f, "storm_f": storm_f,
-		"rate": (BASE_RATE + attraction * RATE_PER_WOW) * share * gates * rating_f * price_f * storm_f,
+		"market": market,
+		"rate": (BASE_RATE + attraction * RATE_PER_WOW) * market * share * gates * rating_f * price_f * storm_f,
 	}
 
 
@@ -303,6 +336,10 @@ static func spawn_party(info: Dictionary) -> Party:
 			v.cash = 0
 			v.max_time = party.leader.max_time
 			v.position = party.leader.position + Party.SLOTS[mini(party.members.size() - 2, Party.SLOTS.size() - 1)]
+		if Game.marketing != null:
+			Game.marketing.on_arrival(v)
+			if Game.marketing.flopped():
+				v.thoughts["launch_flop"] = true
 		Game.entities.add_child(v)
 		Game.visitors.append(v)
 		Game.visitors_total += 1

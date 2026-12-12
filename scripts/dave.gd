@@ -254,7 +254,7 @@ static func _operating(f: Dictionary) -> Vector2i:
 	for cat: String in Game.INCOME_CATEGORIES:
 		income += int(f.get(cat, 0))
 	var running := 0
-	for cat: String in ["Upkeep", "Salaries", "Staff work", "Compensation"]:
+	for cat: String in Game.RUNNING_CATEGORIES:
 		running -= int(f.get(cat, 0))
 	return Vector2i(income, running)
 
@@ -1162,7 +1162,9 @@ func _a_how_care(q: Dictionary) -> Dictionary:
 		var meat := String(info["diet"]) == "carnivore"
 		var eats := "It eats about %d kg of plants a day." % int(info["food"])
 		if info.get("aquatic", false):
-			eats = "It eats about %d kg a day, half of it fish it catches in its pool and half goats and pigs from the feeder, which it hunts when it is hungry." % int(info["food"])
+			eats = "It eats about %d kg a day, half of it fish it catches in its pool and half goats and pigs from the feeder, which it hunts when it is hungry. Fish run short when too many fish one pool." % int(info["food"])
+		elif info.get("fisher", false):
+			eats = "It eats about %d kg a day, half of it fish it catches from the bank and half goats and pigs from the feeder. Give it a pond, and fish run short when too many fish one pool." % int(info["food"])
 		elif meat:
 			eats = "It eats about %d kg of meat a day: the feeder lets out live goats and pigs (%d and %d kg each, %d a day) and it hunts one when it is hungry." % [int(info["food"]), roundi(float(Stock.KINDS["goat"]["meat"])), roundi(float(Stock.KINDS["pig"]["meat"])), roundi(Livestock.per_day())]
 		return _say("%s: a %s. It wants about %d cells of its enclosure for each animal in it, %s, %s, water it can reach inside its fence, and a %s. %s%s %s" % [info["name"], info["diet"], int(info["space"]),

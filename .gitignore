@@ -4,6 +4,8 @@ export/
 __pycache__/
 # The dinosaur textures need their import settings (VRAM compression, mipmaps).
 !assets/models/*.png.import
+# The owner's model and textures (lossless normal map, see tools/people/owner.py).
+!assets/people/owner*.import
 .claude/worktrees/
 # The text-to-speech model files (tools/speech/build.py --download).
 tools/speech/cache/

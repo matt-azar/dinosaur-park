@@ -1,5 +1,10 @@
 class_name DinoModel
 extends Node3D
+
+## Drawing only, so its own random numbers: the simulation's must not depend on what is drawn
+## (a --nodraw balance run gives the same results as one that draws).
+static var _rng := RandomNumberGenerator.new()
+
 ## Skinned species assets face +Z with their feet at ground level. Imported
 ## walk/run cycles drive the legs on the simulation clock. The upper body
 ## responds independently to gaze, feeding, calls, sleep and death.
@@ -18,7 +23,7 @@ const DIR := "res://assets/models/"
 const GRAZE_PITCH := {
 	"theropod": 0.75, "raptor": 0.75, "tyrannosaur": 0.7, "spinosaur": 0.6,
 	"hadrosaur": 0.6, "ceratopsian": 0.3, "stegosaur": 0.25, "sauropod": 0.25,
-	"crocodilian": 0.12, "ankylosaur": 0.2,
+	"crocodilian": 0.12, "ankylosaur": 0.2, "thescelosaur": 0.65, "pterosaur": 0.7,
 }
 static var _shared := {}  # model -> {"scene", "detail"}; "model:variant" -> material
 
@@ -70,8 +75,8 @@ var _bank := 0.0
 func build(_species: String, data: Dictionary, variant: int) -> void:
 	var model := String(data["model"])
 	_graze_pitch = GRAZE_PITCH.get(model, 0.6)
-	_time = randf() * 10.0
-	_phase = randf() * TAU
+	_time = _rng.randf() * 10.0
+	_phase = _rng.randf() * TAU
 	var shared := _model(model)
 	var inst: Node = (shared["scene"] as PackedScene).instantiate()
 	add_child(inst)
@@ -120,7 +125,7 @@ func build(_species: String, data: Dictionary, variant: int) -> void:
 	var walk_stride := 2.0 * hip_y * sin(0.36) / 0.63
 	_walk_cadence = float(data["walk_speed"]) / (float(data["scale"]) * walk_stride)
 	_body_rest = _skel.get_bone_rest(_body).origin
-	_glance_t = randf() * 3.0
+	_glance_t = _rng.randf() * 3.0
 
 
 ## The scene and a few measurements for a model, loaded once.
@@ -238,6 +243,8 @@ func _turn(b: int, q: Quaternion) -> void:
 ## speed_factor: speed relative to walking. look_yaw: where the head should
 ## turn, relative to the body, in radians. sleeping: lie down.
 func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sleeping: bool, attention := Attention.NEUTRAL, look_pitch := 0.0) -> void:
+	if Game.no_draw:
+		return
 	if _dead:
 		if _fall < 1.0:
 			_fall = minf(1.0, _fall + dt * 1.2)
@@ -318,8 +325,8 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	# snapping there quickly and holding.
 	_glance_t -= dt
 	if _glance_t <= 0.0:
-		_glance_t = randf_range(1.5, 5.0)
-		_glance = Vector2(randf_range(-0.7, 0.7), randf_range(-0.12, 0.2)) if randf() < 0.75 else Vector2.ZERO
+		_glance_t = _rng.randf_range(1.5, 5.0)
+		_glance = Vector2(_rng.randf_range(-0.7, 0.7), _rng.randf_range(-0.12, 0.2)) if _rng.randf() < 0.75 else Vector2.ZERO
 	var want_pitch := 0.0
 	var want_jaw := 0.0
 	var want_yaw := clampf(look_yaw, -0.9, 0.9)
@@ -392,6 +399,29 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		var side := 1.0 if _skel.get_bone_name(_arms[i]).ends_with("_L") else -1.0
 		var a := (-sin(_phase) * 0.12 * side * clampf(speed_factor, 0.0, 1.5) + sin(_time * 0.9 + i) * 0.03) * awake + 0.25 * _crouch
 		_turn(_arms[i], Quaternion(Vector3.RIGHT, a))
+
+
+## Where a bullet can strike it (Rifle), in world space, as it stands posed
+## now: [center, radius, damage factor] balls along the bones. The head is
+## vital (Rifle.VITAL), the chest before the hips (Rifle.CHEST), the tail
+## counts for little. `g` is the animal's girth (`Dinosaur.girth`).
+func hit_balls(g: float) -> Array:
+	if _skel == null or _body < 0:
+		return []
+	var t := _skel.global_transform
+	var body := t * _skel.get_bone_global_pose(_body).origin
+	var neck := t * _skel.get_bone_global_pose(_neck1).origin if _neck1 >= 0 else body
+	var head := t * _skel.get_bone_global_pose(_head).origin if _head >= 0 else neck
+	var down := Vector3.DOWN * g * 0.25
+	var out := [
+		[body + down, g * 0.95, Rifle.BODY],
+		[body.lerp(neck, 0.55) + down, g * 0.85, Rifle.CHEST],
+		[neck.lerp(head, 0.5), maxf(0.18, g * 0.4), Rifle.NECK],
+		[head, maxf(0.16, g * 0.38), Rifle.VITAL],
+	]
+	for k in mini(2, _tail.size()):
+		out.append([t * _skel.get_bone_global_pose(_tail[k]).origin, g * (0.6 - 0.2 * k), Rifle.TAIL])
+	return out
 
 
 func set_dead(instant := false) -> void:

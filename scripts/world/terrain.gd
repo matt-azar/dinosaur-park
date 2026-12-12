@@ -9,7 +9,7 @@ signal heights_changed(cell_rect: Rect2i)
 
 const CHUNK := 32
 const MIN_H := -6.0
-const MAX_H := 24.0
+const MAX_H := 72.0
 ## What cell_surface can answer: bare land, a guest path, tour track, the
 ## forest floor under a tree, worn ground under a building, a road, a road
 ## with a path across it (a zebra crossing), or a bridge (drawn by
@@ -35,6 +35,15 @@ var vertex_locked: Callable
 var _chunks := {}   # Vector2i -> MeshInstance3D
 var _tint_noise: FastNoiseLite
 var _dirty := {}    # Vector2i -> true
+## Mountains (Matt, 2026-12-11: triple their height): the heart of a range of
+## hills rises MOUNTAIN m more, give or take MOUNTAIN_CRAG, so peaks reach about
+## 55 m where hills used to top out at about 18. Not within MOUNTAIN_FROM cells
+## (less on a small island) of the landing place, rising to full height at twice that.
+const MOUNTAIN := 35.0
+const MOUNTAIN_CRAG := 12.0
+const MOUNTAIN_FROM := 55.0
+## Cells of island to one drop of rain in the erosion pass (Erosion).
+const ERODE_CELLS := 6
 
 
 ## An island: rolling ground, with a few ranges of hills and some low basins
@@ -66,22 +75,80 @@ func generate(cells: int, seed_value: int) -> void:
 	coast.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	coast.frequency = 0.02
 	coast.fractal_octaves = 2
+	# Ranges (Matt, 2026-12-11: more realistic): ridged noise, its grid bent by
+	# a warp so the ridges wander, gives knife-edge crests and spurs in place of
+	# round cones. Low coast noise cuts headlands and wide bays.
+	var ridge := FastNoiseLite.new()
+	ridge.seed = seed_value + 131
+	ridge.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	ridge.frequency = 0.009
+	ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	ridge.fractal_octaves = 2
+	ridge.fractal_gain = 0.45
+	ridge.domain_warp_enabled = true
+	ridge.domain_warp_amplitude = 22.0
+	ridge.domain_warp_frequency = 0.01
+	var bays := FastNoiseLite.new()
+	bays.seed = seed_value + 157
+	bays.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	bays.frequency = 0.007
+	bays.fractal_octaves = 2
 	var home := Vector2(n * 0.5, 22.0)
 	var bay := n * 0.07
+	var from := minf(MOUNTAIN_FROM, n * 0.3)   # a small island has less room
+	var mid := n * 0.5
+	var erode := PackedFloat32Array()
+	erode.resize((n + 1) * (n + 1))
 	for z in n + 1:
 		for x in n + 1:
 			var h := noise.get_noise_2d(x, z) * 8.0 + 2.6
-			var calm := smoothstep(26.0, 64.0, Vector2(x, z).distance_to(home))
+			var home_d := Vector2(x, z).distance_to(home)
+			var calm := smoothstep(26.0, 64.0, home_d)
 			var r := relief.get_noise_2d(x, z)
 			var hill := smoothstep(0.12, 0.6, r) * calm
+			var far := smoothstep(from, from * 2.0, home_d)
 			if hill > 0.0:
-				h += hill * (8.0 + 5.0 * crag.get_noise_2d(x, z))
+				var rock := crag.get_noise_2d(x, z)
+				h += hill * (8.0 + 5.0 * rock) * (1.0 - 0.5 * far)
+				# Mountains: the heart of a range climbs on to peaks three times as
+				# high (Matt, 2026-12-11), away from where a park starts. The
+				# height follows the ridges, so it falls away in spurs and valleys.
+				var core := pow(smoothstep(0.15, 0.7, r), 1.3) * far
+				if core > 0.0:
+					# A broad massif (concave flanks), with ridges and their spurs
+					# standing out of it more toward the top.
+					var crest := ridge.get_noise_2d(x, z) * 0.5 + 0.5
+					h += core * (MOUNTAIN + MOUNTAIN_CRAG) * (0.62 + 0.38 * crest * crest * (0.4 + 0.6 * core) + 0.12 * rock * core)
 			h -= smoothstep(0.25, 0.6, -r) * calm * 5.0
-			# Island: the sea cuts bays into the coast, then the land slopes down into it.
-			var edge := float(mini(mini(x, z), mini(n - x, n - z)))
+			# Island: rounded corners, then the sea cuts headlands and bays into
+			# the coast, and the land slopes down into it.
+			var ax := absf(x - mid) / mid
+			var az := absf(z - mid) / mid
+			var round_edge := mid * (1.0 - pow(pow(ax, 3.0) + pow(az, 3.0), 1.0 / 3.0))
+			var edge := minf(float(mini(mini(x, z), mini(n - x, n - z))), round_edge)
 			edge -= (coast.get_noise_2d(x, z) * 0.5 + 0.5) * bay * calm
+			edge += bays.get_noise_2d(x, z) * bay * 1.6 * calm
+			# A headland never runs off the map: the land meets the sea before
+			# the map's edge (--terraintest found it dry there on 128 and 384 cells).
+			edge = minf(edge, float(mini(mini(x, z), mini(n - x, n - z))) * 2.0)
 			h = lerpf(-4.0, h, smoothstep(0.0, 14.0, edge))
 			heights[_vi(x, z)] = clampf(h, MIN_H, MAX_H)
+			erode[_vi(x, z)] = smoothstep(from * 0.8, from * 1.4, home_d)
+	# Rain wears the high ground into valleys (only away from the landing).
+	Erosion.run(heights, n, erode, n * n / ERODE_CELLS, seed_value, 8.0)
+	# One soft pass over the worn ground takes the needles off the crests.
+	var worn := heights.duplicate()
+	var w1 := n + 1
+	for z in range(1, n):
+		for x in range(1, n):
+			var i := z * w1 + x
+			var k := erode[i]
+			if k <= 0.0:
+				continue
+			var avg := (worn[i] * 4.0 + worn[i - 1] + worn[i + 1] + worn[i - w1] + worn[i + w1]) / 8.0
+			heights[i] = lerpf(worn[i], avg, k * 0.6)
+	for i in heights.size():
+		heights[i] = clampf(heights[i], MIN_H, MAX_H)
 	# A gentle, dry landing area at the south edge for the park entrance.
 	blend_rect(Rect2i(n / 2 - 8, 3, 17, 16), 1.2, 5.0)
 	# The chunks are meshed in the first frame (or by main._prebuild), once the
@@ -189,12 +256,15 @@ func _mark_vertex_rect_dirty(x0: int, z0: int, x1: int, z1: int) -> void:
 
 
 ## Raise, lower or flatten corners around `center` (in corner units).
-func apply_brush(center: Vector2, radius: float, mode: String, amount: float, target := 0.0) -> void:
+## True if the ground really moved (by more than a few millimeters anywhere):
+## the tool charges only then.
+func apply_brush(center: Vector2, radius: float, mode: String, amount: float, target := 0.0) -> bool:
 	var x0 := maxi(0, floori(center.x - radius))
 	var x1 := mini(n, ceili(center.x + radius))
 	var z0 := maxi(0, floori(center.y - radius))
 	var z1 := mini(n, ceili(center.y + radius))
 	var changed := false
+	var moved := false
 	for z in range(z0, z1 + 1):
 		for x in range(x0, x1 + 1):
 			var d := Vector2(x, z).distance_to(center)
@@ -215,10 +285,13 @@ func apply_brush(center: Vector2, radius: float, mode: String, amount: float, ta
 					h = lerpf(h, target, clampf(amount * (0.35 + w), 0.0, 1.0))
 			h = clampf(h, MIN_H, MAX_H)
 			if not is_equal_approx(h, heights[i]):
+				if absf(h - heights[i]) > 0.003:
+					moved = true
 				heights[i] = h
 				changed = true
 	if changed:
 		_after_edit(x0, z0, x1, z1)
+	return moved
 
 
 ## Sets every corner of a cell rectangle to height `h`.
@@ -356,8 +429,10 @@ func _build_chunk(c: Vector2i) -> void:
 			c_pos[i] = Vector3(gx * cell, h, gz * cell)
 			c_nrm[i] = Vector3(-dx, 2.0 * cell, -dz).normalized()
 			var steep := sqrt(dx * dx + dz * dz) / (2.0 * cell)
-			# Rock shows on steep ground, and more readily the higher it is.
-			c_rock[i] = smoothstep(0.75, 1.25, steep + maxf(0.0, h - 9.0) * 0.07)
+			# Rock shows on steep ground, and more readily the higher it is:
+			# grass climbs the gentler slopes of a mountain and gives out near
+			# the top (it used to give out at about 20 m whatever the slope).
+			c_rock[i] = smoothstep(0.7, 1.15, steep + maxf(0.0, h - 24.0) * 0.035)
 			var trees := 0
 			for k in 4:
 				if kinds[(z + (k >> 1)) * kw + x + (k & 1)] == SURFACE_TREES:
@@ -366,7 +441,7 @@ func _build_chunk(c: Vector2i) -> void:
 			c_uv[i] = Vector2(trees * 0.22, sand)
 			# Lusher low down, drier and paler up high; every corner a little different.
 			# Broad patches of greener and drier grass keep big views from looking flat.
-			var dry := clampf(h / 11.0 + _tint_noise.get_noise_2d(gx, gz) * 0.45, 0.0, 1.0)
+			var dry := clampf(minf(h, 30.0) / 18.0 + _tint_noise.get_noise_2d(gx, gz) * 0.45, 0.0, 1.0)
 			var rnd := (_hash01(gx, gz) - 0.5) * 0.1
 			var t := Color(0.43, 0.5, 0.43).lerp(Color(0.62, 0.55, 0.46), dry)
 			c_col[i] = Color(t.r + rnd, t.g + rnd, t.b + rnd)

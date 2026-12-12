@@ -55,6 +55,8 @@ var _boarding := {}
 var _door_clock := 0.0
 var _door_leaves: Array[MeshInstance3D] = []
 var door_open := 0.0
+## Tests and pictures: keep the doors open (`--seats=bus,N,doors,open`).
+var hold_door := false
 var _still := 0.0
 
 var _route: Array[Vector3] = []
@@ -320,7 +322,7 @@ func _manual(dt: float) -> void:
 	if test_input != Vector2.INF:
 		throttle = test_input.x
 		turn = test_input.y
-	elif pilot.rig != null and pilot.rig.walking() and not get_viewport().gui_get_focus_owner() is LineEdit:
+	elif pilot.rig != null and pilot.rig.walking() and not pilot.keys_taken():
 		throttle = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
 		turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
 	drive.manual(throttle, turn, dt, top_speed())
@@ -533,7 +535,7 @@ func _process_ranger(dt: float) -> void:
 					map.repair_fence(e)
 					_finish()
 		"fix":
-			var b: Building = job["target"]
+			var b: Building = Game.live(job["target"])
 			if not is_instance_valid(b) or not b.broken:
 				_finish()
 				return
@@ -556,7 +558,7 @@ func _process_ranger(dt: float) -> void:
 					Game.post("Mechanics fixed the %s." % b.display_name(), "good", true)
 					_finish()
 		"treat":
-			var d: Dinosaur = job["target"]
+			var d: Dinosaur = Game.live(job["target"])
 			if not is_instance_valid(d) or d.dead or not d.sick:
 				_finish()
 				return
@@ -573,7 +575,7 @@ func _process_ranger(dt: float) -> void:
 					Game.post("%s has been treated." % d.display_name, "good", true)
 					_finish()
 		"tranq":
-			var d: Dinosaur = job["target"]
+			var d: Dinosaur = Game.live(job["target"])
 			if not is_instance_valid(d) or d.dead:
 				_finish()
 				return
@@ -867,6 +869,13 @@ func _next_stop(route: Array[Building]) -> void:
 func _call_at(stop: Building) -> void:
 	_clear_doors()
 	phase = "dwell"
+	var at := Game.map.cell_center(Game.staff.stop_road_cell(stop))
+	if pilot == null and Vector2(at.x - position.x, at.z - position.z).length() > 14.0:
+		# No way there (the road is cut, or the stop is on land of its own):
+		# nobody gets on or off from afar. It goes on to the next stop.
+		_timer = 2.0
+		status = "Cannot reach the %s" % stop.display_name()
+		return
 	_timer = BUS_DWELL if pilot == null else DOOR_SWING + 1.0
 	_door_clock = 0.0
 	var walk := Game.staff.stop_walk_cell(stop)
@@ -1141,19 +1150,13 @@ func _show_door(delta := 1.0 / 60.0) -> void:
 			leaf.visibility_range_end = Seating.SHOW_REACH * 2.0
 			_body.add_child(leaf)
 			_door_leaves.append(leaf)
-		var way := MeshInstance3D.new()
-		way.mesh = RideModels.shuttle_doorway()
-		way.visibility_range_end = Seating.SHOW_REACH * 2.0
-		_body.add_child(way)
-		_door_leaves.append(way)
-	var want := absf(drive.speed) < 0.5 and (not _doors.is_empty() or (phase == "dwell" and _timer > DOOR_SWING + 0.2))
+	var want := hold_door or (absf(drive.speed) < 0.5 and (not _doors.is_empty() or (phase == "dwell" and _timer > DOOR_SWING + 0.2)))
 	# In real time while the owner drives, like the passengers.
 	var dt := minf(delta, 0.1) if pilot != null else Game.sim_dt(delta)
 	door_open = move_toward(door_open, 1.0 if want else 0.0, dt / DOOR_SWING)
 	var t := door_open * door_open * (3.0 - 2.0 * door_open)
 	_door_leaves[0].rotation.y = -DOOR_ANGLE * t
 	_door_leaves[1].rotation.y = DOOR_ANGLE * t
-	_door_leaves[2].visible = door_open > 0.03
 
 
 ## The owner at the wheel: the doors open by themselves once he has stopped at
@@ -1218,6 +1221,17 @@ func current_stop() -> Building:
 
 # --- Mesh --------------------------------------------------------------------
 # The chassis is shared between vehicles. Each driver has their own seated mesh.
+
+## A new driver at the wheel (a change of shift, see Shifts).
+func set_driver(p: NpcProfile) -> void:
+	profile = p
+	var plan := Seating.plan(kind)
+	var mb := MeshBuilder.new()
+	Person.bake(mb, Transform3D(Basis(), (plan["driver"] as Vector3) + (plan["sit"] as Vector3)), p.variant, p.look, true, plan["reach"])
+	_driver.mesh = mb.commit()
+	if _crew != null:
+		_crew.mesh = Seating.mesh(kind, {}, [], profile)
+
 
 static func driver_profile(k: String) -> NpcProfile:
 	var type := Person.TYPE_DRIVER

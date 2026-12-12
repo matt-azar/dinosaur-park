@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 		return
 	for i in range(scenes.size() - 1, -1, -1):
 		var s := scenes[i]
-		var b: Building = s["building"]
+		var b: Building = Game.live(s["building"])
 		if not is_instance_valid(b) or not Game.buildings.has(b):
 			scenes.remove_at(i)
 			continue
@@ -118,7 +118,7 @@ func start_scene(b: Building) -> Dictionary:
 ## Sends the nearest free cart in reach. Guards on foot take a scene on their
 ## round themselves (Guard._decide > scene_for).
 func _dispatch(s: Dictionary) -> void:
-	var b: Building = s["building"]
+	var b: Building = Game.live(s["building"])
 	var best: SecurityCart = null
 	var best_d := INF
 	for c in carts:
@@ -141,7 +141,9 @@ func scene_for(g: Guard) -> Dictionary:
 	for s in scenes:
 		if bool(s["reached"]) and s["by"] != g:
 			continue
-		var b: Building = s["building"]
+		var b: Building = Game.live(s["building"])
+		if b == null:
+			continue
 		if Vector2(b.origin - g.home.origin).length() > Guard.WORK_RADIUS:
 			continue
 		if s["by"] == g:
@@ -182,7 +184,7 @@ func _fail(s: Dictionary) -> void:
 	scenes.erase(s)
 	ignored += 1
 	losses += SCENE_COST
-	var b: Building = s["building"]
+	var b: Building = Game.live(s["building"])
 	var at := b.center()
 	for v in Game.visitors:
 		if not v.dead and v.position.distance_to(at) < SCENE_RANGE:

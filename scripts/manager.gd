@@ -18,7 +18,7 @@ extends Advisor
 
 ## Days a piece of advice stays quiet after its one-click action was applied, by kind.
 const SETTLE := {"fee": 1.5, "price": 1.0, "staff": 0.5, "research": 0.25,
-	"fence": 0.25, "repair": 0.25, "dino": 0.1, "contract": 0.25, "park": 0.02}
+	"fence": 0.25, "repair": 0.25, "dino": 0.1, "contract": 0.25, "park": 0.02, "market": 1.0}
 ## Guests in need within this many meters of a place to see to it are on their way.
 const NEAR_M := 90.0
 ## Guest feedback needed before judging from it.
@@ -152,12 +152,27 @@ func _do(a: Dictionary) -> bool:
 				return false
 			st.request_tranq(d)
 			return true
+		"clear":
+			var cleared := 0
+			for c: Vector2i in a["cells"]:
+				if Game.map.tree[Game.map.idx_v(c)] == ParkMap.TREE:
+					Game.map.remove_tree(c)
+					cleared += 1
+			if cleared > 0:
+				Game.post("Landscapers cleared %d tree%s from in front of the %s." % [cleared, "" if cleared == 1 else "s", String(a["exhibit"])], "good", true)
+			return cleared > 0
 		"close":
 			Game.set_closed(true)
 			return true
 		"open":
 			Game.set_closed(false)
 			return true
+		"campaign":
+			return Game.marketing.start_campaign(String(a["audience"]), int(a["days"]))
+		"launch":
+			return Game.marketing.announce(String(a["kind"]), String(a["key"]))
+		"mascot":
+			return Game.marketing.set_mascot(String(a["species"]))
 		"treat":
 			var d := _dino(int(a["dino"]))
 			if d == null or not st.request_treat(d):
@@ -244,6 +259,7 @@ func survey() -> Array[Dictionary]:
 		for p: String in ["Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]:
 			lost[p] = -float(parts.get(p, 0.0)) * 5.0
 	_safety(out)
+	_hidden(out)
 	_dino_care(out)
 	_money(out)
 	_prices(out, said)
@@ -254,6 +270,7 @@ func survey() -> Array[Dictionary]:
 	_medical(out, said)
 	_scenery(out, said, lost)
 	_play(out)
+	_marketing(out)
 	_buses(out, said)
 	_research_advice(out, said, lost)
 	_dino_supply(out, said, lost)
@@ -434,6 +451,52 @@ func _first_number(ds: Array[Dinosaur]) -> int:
 	return best
 
 
+## Below this mark an exhibit gets advice (a suggestion from 6 up, posted below it).
+const EXHIBIT_ADVICE := 7.5
+## An animal whose looks were clear less often than this is "rarely seen".
+const HIDDEN_SEEN := 0.55
+var _hidden_in := {}   # exhibit regions with hidden-animal advice this survey
+
+
+## Animals the guests can hardly see (Dinosaur.seen_share): one piece of
+## advice per exhibit, about the most hidden of them, with the trees that are
+## in the way of the most looks (Exhibit.blockers) to clear in one click. Not
+## tied to the exhibit's mark, so it speaks up in a good park too.
+func _hidden(out: Array[Dictionary]) -> void:
+	_hidden_in.clear()
+	if not Advisor.park_open():
+		return
+	var map := Game.map
+	var worst := {}   # region -> Dinosaur
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or d.loose:
+			continue
+		var seen := d.seen_share()
+		if seen < 0.0 or seen >= HIDDEN_SEEN:
+			continue
+		var r := d.exhibit_region()
+		if not map.is_exhibit(r):
+			continue
+		if not worst.has(r) or seen < (worst[r] as Dinosaur).seen_share():
+			worst[r] = d
+	for r: int in worst:
+		var d: Dinosaur = worst[r]
+		var exhibit := map.exhibit_name(r)
+		var trees := Exhibit.blockers(r)
+		_hidden_in[r] = true
+		var pct := _pct(d.seen_share())
+		if trees.is_empty():
+			_add(out, "hidden:%d" % d.number, "dino", 1, 3.0 + (HIDDEN_SEEN - d.seen_share()) * 5.0, "Guests can hardly see %s" % d.display_name,
+				"Only %d%% of the time guests look at it do they see it clearly, and it is not the trees: the ground is in the way, or no path comes near where it spends its time. Run a path along the fence there, or build a Viewing Tower, which sees over the ground and the treetops." % pct,
+				{}, _show(d.cell(), _tool("viewing_tower"), "", "viewing"))
+			continue
+		_add(out, "hidden:%d" % d.number, "dino", 1, 3.0 + (HIDDEN_SEEN - d.seen_share()) * 5.0, "Guests can hardly see %s" % d.display_name,
+			"Only %d%% of the time guests look at it do they see it clearly. %s between the paths and where it spends its time %s the most looks. Clearing %s leaves the animals in the %s the cover they want. Or build a Viewing Tower, which sees over the treetops." % [
+				pct, "One tree" if trees.size() == 1 else "%d trees" % trees.size(), "blocks" if trees.size() == 1 else "block", "it" if trees.size() == 1 else "them", exhibit],
+			{"do": "clear", "cells": trees, "exhibit": exhibit, "label": "Clear %d tree%s (free)" % [trees.size(), "" if trees.size() == 1 else "s"]},
+			_show(trees[0], [], "", "viewing"))
+
+
 ## Food, water and comfort, one piece of advice per exhibit and problem.
 func _dino_care(out: Array[Dictionary]) -> void:
 	var map := Game.map
@@ -481,18 +544,14 @@ func _dino_care(out: Array[Dictionary]) -> void:
 		if Advisor.park_open() and not done.has("exhibit:%d" % r):
 			done["exhibit:%d" % r] = true
 			var card := Exhibit.of(r)
-			if card != null and card.mark < 6.0 and card.weakest() != "welfare":
-				var weak := card.weakest()
-				_add(out, "exhibit:%d" % r, "dino", 1, 2.5 + (6.0 - card.mark) * 0.4, "The %s shows poorly" % exhibit,
+			var weak := "" if card == null else card.weakest()
+			# A hidden animal has advice of its own, with the trees named (_hidden).
+			if card != null and card.mark < EXHIBIT_ADVICE and weak != "welfare" and not (weak == "visibility" and _hidden_in.has(r)):
+				_add(out, "exhibit:%d" % r, "dino", 1 if card.mark < 6.0 else 0, 2.5 + (6.0 - card.mark) * 0.4, "The %s shows poorly" % exhibit,
 					"As something to visit it scores %.1f out of 10, so its animals draw %d%% fewer guests than they could. %s is weakest (%d%%). %s" % [
 						card.mark, roundi((1.0 - card.draw()) * 100.0), Exhibit.SCORE_NAMES[weak], _pct(card.score(weak)), card.cause(weak)],
 					{}, _show(d.cell(), [], "", "viewing"))
-		if d.comfort < 0.35 and not done.has("comfort:%d:%s" % [r, d.species]):
-			done["comfort:%d:%s" % [r, d.species]] = true
-			var notes := d.comfort_notes()
-			_add(out, "comfort:%d" % d.number, "dino", 1, 3.0, "%s is unhappy" % d.display_name,
-				"Comfort %d%%%s. Unhappy animals test the fences and thrill guests less." % [_pct(d.comfort), (": " + ", ".join(notes).to_lower()) if not notes.is_empty() else ""],
-				{}, _show(d.cell()))
+		# An unhappy animal is Paula's to speak of (Paleontologist._welfare).
 
 
 ## Debt and losses.
@@ -920,6 +979,105 @@ func _play(out: Array[Dictionary]) -> void:
 		return
 	_add(out, "build:play", "build", 0, 0.4, "Build a Fossil Dig Pit",
 		"%d of your %d guests are children and the park has nowhere for them to play. A Fossil Dig Pit or a Dinosaur Playground is free to use. Children who play there enjoy the visit more, and so do the adults with them." % [kids, Game.visitors.size()], {}, _show(_busiest_cell(), _tool("dig_pit")))
+
+
+## Marketing (Game.marketing): winning back the papers, a campaign the guests'
+## make-up calls for, a launch for an egg on the way, a mascot.
+func _marketing(out: Array[Dictionary]) -> void:
+	var mk := Game.marketing
+	if mk == null or Game.reserve:
+		return
+	var guests := 0
+	var kids := 0
+	var seniors := 0
+	for v in Game.visitors:
+		if v.dead or v.staying:
+			continue
+		guests += 1
+		if v.age_group == "Child":
+			kids += 1
+		elif v.age_group == "Senior":
+			seniors += 1
+	var any_running := false
+	for a: String in Marketing.AUDIENCES:
+		if mk.running(a):
+			any_running = true
+	var fit := _audience_fit(guests, kids)
+	if mk.reputation < 35.0 and not any_running:
+		var bad := ""
+		for i in range(mk.press.size() - 1, -1, -1):
+			if float(mk.press[i]["delta"]) < 0.0:
+				bad = String(mk.press[i]["text"])
+				break
+		_add(out, "market:rep", "market", 2, 3.0, "Win back the papers",
+			"Our reputation is down to %d%s. That costs us %d%% of the guests we would draw. A campaign wins it back a little each day and brings guests meanwhile." % [roundi(mk.reputation), (" since \"%s\"" % bad) if bad != "" else "", roundi((1.0 - mk.rep_factor()) * 100.0)],
+			_campaign_action(fit), _show(ParkMap.NO_CELL, [], "marketing"))
+	if guests >= 30:
+		if Game.count_buildings("play") > 0 and not mk.running("families") and float(kids) / guests < 0.22:
+			_add(out, "market:families", "market", 0, 0.5, "Bring in more families",
+				"Only %d%% of our %d guests are children, and we have somewhere for them to play. A campaign aimed at families brings more of them." % [_pct(float(kids) / guests), guests],
+				_campaign_action("families"), _show(ParkMap.NO_CELL, [], "marketing"))
+		var rooms := 0
+		var free := 0
+		for b in Game.buildings:
+			if b.rooms() > 0:
+				rooms += b.rooms()
+				free += b.vacancies()
+		if rooms > 0 and free * 2 > rooms and not mk.running("wealthy"):
+			_add(out, "market:wealthy", "market", 0, 0.45, "Fill the hotel",
+				"%d of our %d hotel rooms stand empty. A campaign aimed at the wealthy brings tourists with money to spend, and more of them stay the night." % [free, rooms],
+				_campaign_action("wealthy"), _show(ParkMap.NO_CELL, [], "marketing"))
+		var hunters := 0
+		for sp: String in Game.species_on_show(true):
+			if String(Game.SPECIES[sp]["diet"]) == "carnivore":
+				hunters += 1
+		if hunters >= 2 and not mk.running("thrill") and not any_running:
+			_add(out, "market:thrill", "market", 0, 0.35, "Sell the carnivores",
+				"We have %d carnivore species on show. A campaign aimed at thrill-seekers brings adults who get more out of every dinosaur." % hunters,
+				_campaign_action("thrill"), _show(ParkMap.NO_CELL, [], "marketing"))
+		if Game.senior_ticket < 0.75 and not mk.running("seniors") and float(seniors) / guests < 0.1:
+			_add(out, "market:seniors", "market", 0, 0.3, "Tell seniors about their ticket",
+				"Seniors pay %d%% of the ticket here, but only %d%% of our guests are seniors. A campaign aimed at them is the cheapest we run." % [_pct(Game.senior_ticket), _pct(float(seniors) / guests)],
+				_campaign_action("seniors"), _show(ParkMap.NO_CELL, [], "marketing"))
+	if mk.launch.is_empty() and Game.research != null and Game.money >= Marketing.LAUNCH_COST:
+		var showing := Game.species_on_show(true)
+		var coming: Array[String] = []
+		for e: Dictionary in Game.research.eggs:
+			coming.append(String(e["species"]))
+		coming.append_array(Game.research.hatchlings)
+		for sp in coming:
+			if showing.has(sp) or mk.shown.has(sp):
+				continue
+			var nm := String(Game.SPECIES[sp]["name"])
+			_add(out, "market:launch:" + sp, "market", 1, 0.8, "Announce the %s" % nm,
+				"Our first %s is on the way. Announce its launch for day %d and %d%% more guests come that day. It must be on show by that morning." % [nm, Game.day + Marketing.LAUNCH_LEAD, roundi((Marketing.LAUNCH_DRAW - 1.0) * 100.0)],
+				{"do": "launch", "kind": "species", "key": sp, "label": "Announce ($%s)" % Hud.thousands(Marketing.LAUNCH_COST)}, _show(ParkMap.NO_CELL, [], "marketing"))
+			break
+	if mk.mascot == "" and Game.count_buildings_of_type("souvenir_shop") > 0 and Game.money >= Marketing.MASCOT_COST * 2:
+		var top := Marketing.most_popular()
+		if top != "":
+			var nm := String(Game.SPECIES[top]["name"])
+			_add(out, "market:mascot", "market", 0, 0.3, "Make the %s our mascot" % nm,
+				"Guests watch the %s more than any other animal. A mascot of it in the souvenir shops sells more, for a little more, and gets the park talked about." % nm,
+				{"do": "mascot", "species": top, "label": "Do it ($%s)" % Hud.thousands(Marketing.MASCOT_COST)}, _show(ParkMap.NO_CELL, [], "marketing"))
+
+
+## The audience the park suits best now.
+func _audience_fit(guests: int, kids: int) -> String:
+	for b in Game.buildings:
+		if b.rooms() > 0 and b.vacancies() * 2 > b.rooms():
+			return "wealthy"
+	if Game.count_buildings("play") > 0:
+		return "families"
+	for sp: String in Game.species_on_show(true):
+		if String(Game.SPECIES[sp]["diet"]) == "carnivore":
+			return "thrill"
+	return "families"
+
+
+func _campaign_action(a: String) -> Dictionary:
+	var info: Dictionary = Marketing.AUDIENCES[a]
+	return {"do": "campaign", "audience": a, "days": 7, "label": "7 days for %s (%s/day)" % [String(info["name"]).to_lower(), _money_text(int(info["cost"]))]}
 
 
 ## The park bus.
