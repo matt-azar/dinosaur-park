@@ -624,7 +624,12 @@ static func _shuttle(mb: MeshBuilder, panes: MeshBuilder) -> void:
 			rear = z
 		mb.add_bar(Vector3(x, 1.64, rear), Vector3(x, 2.77, rear), 0.06, 0.06, FRAME)
 		panes.tri(Vector3(x, 1.65, rear), bottom + Vector3.RIGHT * x, top + Vector3.RIGHT * x, Color.WHITE, Vector3.RIGHT * side)
-		mb.add_bar(Vector3(x, 1.64, -3.78), bottom + Vector3.RIGHT * x, 0.065, 0.065, FRAME)
+		if side < 0.0:
+			# The sill rail stops either side of the doorway.
+			mb.add_bar(Vector3(x, 1.64, -3.78), Vector3(x, 1.64, DOOR_Z0), 0.065, 0.065, FRAME)
+			mb.add_bar(Vector3(x, 1.64, DOOR_Z1), bottom + Vector3.RIGHT * x, 0.065, 0.065, FRAME)
+		else:
+			mb.add_bar(Vector3(x, 1.64, -3.78), bottom + Vector3.RIGHT * x, 0.065, 0.065, FRAME)
 		mb.add_bar(Vector3(x, 2.76, -3.78), top + Vector3.RIGHT * x, 0.065, 0.065, FRAME)
 		mb.add_bar(Vector3(x * 0.76, 2.54, -3.40), Vector3(x * 0.76, 2.54, 1.58), 0.032, 0.032, FRAME)
 		for z: float in [-3.40, -0.88, 1.58]:
