@@ -4,9 +4,10 @@ Written 2026-12-12 (evening) for the large pass Matt asked for: "as much native 
 
 New rules for this pass (Matt, 2026-12-12, relayed by the coordinator):
 
-- The target is a mid-range PC (about a 6-core CPU and a GTX 1660 or RTX 3050 class card). Matt's laptop becomes the Low preset, not the goal.
+- The target is a mid-range PC (about a 6-core CPU and a GTX 1660 or RTX 3050 class card). The reference machine is Matt's desktop, `mjapc`. Matt's laptop becomes the Low preset check, not the goal.
 - The browser build must never constrain the desktop game. It may lag behind or drop features.
 - As much of the simulation's hot code in Zig as is practical.
+- The native library is required (Matt, 20:41 UTC). See "Decisions" near the end.
 
 ## What the measurements say
 
@@ -87,7 +88,8 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 - **Goal:** the tick, the measuring tools, the deterministic mode and the native core that the others build on. Afterward: integrate, keep the suite green, measure the whole.
 - **Owns:** `scripts/sim.gd` (new), `scripts/util/native.gd`, `scripts/benchmark.gd`, `native/src/main.zig`, `native/src/gdext.zig`, `native/src/world.zig` (new), `native/src/jobs.zig` (new, phase 2 with H), `native/build.sh`, `tools/test/run_all.sh`, `tools/setup.sh`, `.github/workflows/tests.yml`, `tools/profile/`, `docs/perf-overhaul-plan.md`, `docs/native.md`.
 - **Delivers in phase 0:** `Sim` with the tick loop driving a list of systems (at first one system that calls the old per-frame code, so nothing changes yet); `--ticks`, `--deterministic`; per-system timers and the new `--framecost` lines; per-class versions in `Native`; `World` with the height field moved into it and `MapKernel` reading it; binding support for passing an engine object and for 64-bit integer arrays if a workstream needs them; the benchmark writing a logic breakdown; a baseline table in this file (cloud logic figures per system, and Matt's benchmark on the mid-range machine).
-- **Acceptance:** suite green with and without the library; `--framecost` lines add up to the frame; a tick-count run prints the same checksum at `--fixed-fps 30` and `60`.
+- **Library required:** A also makes the library required. The game stops at startup with a clear message when the library is missing or a class's version does not match. `--nonative`, `DINOPARK_NONATIVE` and the `guestoff` line of `run_all.sh` go. The GDScript twins that exist (`height_at_gd`, `present_gd`, `follow_gd`, `render_gd`) are no longer called by the game and stay only as references for `--nativetest` and `--guesttest`. `docs/native.md` is updated to say so.
+- **Acceptance:** suite green; the game refuses to start without the library, with the message naming `native/build.sh`; `--framecost` lines add up to the frame; a tick-count run prints the same checksum at `--fixed-fps 30` and `60`.
 - **Risks:** the tick changes when things happen, so seeded tests shift. Phase 0 keeps the old per-frame path as the default until each file converts, so shifts arrive one workstream at a time.
 
 ### B. Render thread and background loading
@@ -167,9 +169,11 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 
 - All work on `dev`, as always: pull before starting, rebase right before each push, no other branches.
 - Push small and often (a step that leaves the suite green), so others rebase over little. Never hold a large change for hours.
-- Before each push: `godot --headless --path . --import`, then `tools/test/run_all.sh`. When a kernel changes what the game computes, also `DINOPARK_NONATIVE=1 tools/test/run_all.sh` while the fallback exists (see the open decision below).
+- Before each push: `godot --headless --path . --import`, then `tools/test/run_all.sh`. The library is required, so there is no second run without it. A pure kernel (numbers in, numbers out) still gets a GDScript reference in its test. Rows, batches and anything threaded are written once, in Zig.
 - A rebase conflict in a file you do not own: take theirs, then re-apply your one line. Never resolve by rewriting another workstream's code.
 - A need from another workstream (a field, a function, a rule change) goes to that thread as a message, and to A if it changes a contract. Do not edit their file.
+- Guest code is frozen for every thread but C while C runs (Matt, 20:41 UTC): `scripts/entities/visitor.gd`, `guest_draw.gd`, `party.gd` and `scripts/world/visitor_renderer.gd`. A thread that needs a change there sends it to C.
+- Seeded results shift with the tick (accepted by Matt). A test that pinned a day-by-day line is rebased on the new figures by the workstream that moved it, and reserve balance is compared by outcome (species alive, populations in range over four seeds), not line by line.
 - If the suite is red on `dev` after a pull and the cause is not yours, tell A and carry on with what is unaffected.
 - Every measurement in a reply names the scene, the flags and the system line it came from.
 
@@ -180,24 +184,24 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 | Showcase, 1,000 guests, 1x | `--load=showcase --crowd=1000` | | | | | | | |
 | Showcase, 5,000 guests, 1x | `--crowd=5000` | | | | | | | |
 | Reserve, 1,416 animals, 4x | `--reserve --cells=384 --stock --stockx=4 --livestock=65 --speed=4` | | | | | | | |
-| Benchmark, mid-range PC | `./play --benchmark=all` | fps and ms per preset, from Matt | | | | | | |
-| Benchmark, laptop | `./play --benchmark=all` | from Matt | | | | | | |
+| Benchmark, `mjapc` (the reference) | `./play --benchmark=all` | fps and ms per preset. A thread can run it there directly (Remote Control on `mjapc`), before the pass and after each phase | | | | | | |
+| Benchmark, laptop (Low check) | `./play --benchmark=all` | from Matt, at the end | | | | | | |
 
-Targets for the end of the pass, on the mid-range machine: 60 fps on High with 2,000 guests in the showcase, and a full reserve (1,500 animals) at 4x speed at 60 fps. On the laptop: 45 fps on Low with 350 guests.
+Targets for the end of the pass, on `mjapc`: 60 fps on High with 2,000 guests in the showcase, and a full reserve (1,500 animals) at 4x speed at 60 fps. On the laptop: 45 fps on Low with 350 guests.
 
-## Open decisions for Matt
+## Decisions (Matt, 2026-12-12 20:41 UTC: "Yes to all")
 
-1. **Is the native library required?** Today every kernel has a GDScript twin so the game runs without the library. For rows and batch kernels that means writing everything twice. Recommended: the library becomes required on every platform (the browser build uses its own build of it, on one thread), and GDScript references are kept only in tests, for the pure kernels.
-2. **Which machine is the mid-range reference?** The cloud cannot measure a GPU. One `./play --benchmark=all` on that machine before the pass and one after is the proof.
-3. **Seeded results will shift.** The tick changes when things happen, so day-by-day test lines and reserve populations will not match old runs. Tests are rebased on new figures; balance is compared by outcome.
-4. **Hold on guest edits.** Threads changing the guest inspector or guest pathing should pause changes to `visitor.gd` while workstream C moves guests off nodes.
+1. **The native library is required** on every platform. The browser build uses its own build of it, on one thread, and may lag or lack features. GDScript references are kept only in tests, for the pure kernels. Workstream A makes the switch in phase 0.
+2. **The mid-range reference is Matt's desktop, `mjapc`.** A thread can benchmark it directly. The laptop is kept as the Low preset check. `mjapc`'s CPU and graphics card are not recorded here yet: the first benchmark file names them, and A writes them into the Baseline table. If it is well above the mid-range class in the rules, say so to Matt, because the targets would then need a margin.
+3. **Seeded results shift.** Day-by-day test lines and reserve populations will not match old runs. Tests are rebased on new figures and balance is compared by outcome.
+4. **Guest code is frozen** for other threads while workstream C moves guests off nodes.
 
 ## Thread prompts
 
 Each prompt assumes the thread reads `CLAUDE.md`, runs `tools/setup.sh`, and reads this file first.
 
 **A. Foundation**
-> Read docs/perf-overhaul-plan.md. You are workstream A (Foundation), phase 0. Build the contracts under "Contracts": the `Sim` autoload with the fixed tick driving a list of systems (the old per-frame code as its only system at first, so behavior is unchanged), `--ticks` and `--deterministic`, per-system timers with the new `--framecost` lines, per-class versions in `Native`, `native/src/world.zig` holding the height field with `MapKernel` reading it. Fill in the Baseline table from the cloud. Edit only the files A owns and the shared files by their rules. Suite green with and without the library before each push to dev. Reply when phase 1 threads can start, with the baseline table.
+> Read docs/perf-overhaul-plan.md. You are workstream A (Foundation), phase 0. Build the contracts under "Contracts": the `Sim` autoload with the fixed tick driving a list of systems (the old per-frame code as its only system at first, so behavior is unchanged), `--ticks` and `--deterministic`, per-system timers with the new `--framecost` lines, per-class versions in `Native`, `native/src/world.zig` holding the height field with `MapKernel` reading it. Fill in the Baseline table from the cloud. Edit only the files A owns and the shared files by their rules. Make the library required as your section says. Suite green before each push to dev. Run `./play --benchmark=all` on `mjapc` for the baseline if you can reach it, otherwise ask Matt for one run. Reply when phase 1 threads can start, with the baseline table.
 
 **B. Render thread and background loading**
 > Read docs/perf-overhaul-plan.md. You are workstream B. First try the engine's separate render thread setting under the Compatibility renderer and report plainly whether it works and what it gains (cloud: does it run and pass the suite; the fps figure needs Matt's benchmark). Then move island generation, erosion and save loading off the main thread behind the staged loading screen. Edit only the files B owns. Write docs/perf/render-thread.md. Acceptance and risks are in your section.
@@ -209,7 +213,7 @@ Each prompt assumes the thread reads `CLAUDE.md`, runs `tools/setup.sh`, and rea
 > Read docs/perf-overhaul-plan.md, docs/native.md and docs/concepts/reserve.md. You are workstream D. Build the spatial index in the native world and replace the who-is-near scans, then move livestock and then dinosaurs' place, needs and timers into rows with movement kernels, in the steps of your section. Decisions stay GDScript. Edit only the files D owns. Keep `--reservetest` and `--behaviortest` green and compare 40-day reserve runs on four seeds before and after. Report the animals line of `--framecost` in the 1,416-animal reserve at 4x. Write docs/perf/animals.md.
 
 **E. Geometry, draw calls, LOD and presets**
-> Read docs/perf-overhaul-plan.md and docs/concepts/performance.md. You are workstream E. Count triangles and draw calls by kind on the showcase first and post the table. Then cut them in the steps of your section, each with a before and after picture. Edit only the files E owns. At the end retune the presets for the mid-range target with Low for the laptop. GPU figures come only from Matt's `./play --benchmark=all`: ask for a run when a step is ready. Write docs/perf/rendering.md.
+> Read docs/perf-overhaul-plan.md and docs/concepts/performance.md. You are workstream E. Count triangles and draw calls by kind on the showcase first and post the table. Then cut them in the steps of your section, each with a before and after picture. Edit only the files E owns. At the end retune the presets for the mid-range target with Low for the laptop. GPU figures come only from `./play --benchmark=all` on `mjapc` (the reference): run it there directly when a step is ready, or ask Matt for a run. Write docs/perf/rendering.md.
 
 **F. Map kernels**
 > Read docs/perf-overhaul-plan.md and docs/native.md. You are workstream F. Move the map's cell grids into the native world with change counters at every write, then port `sight`, `can_step`, `fenced`, regions and `ground_y` with bridge decks, each to the bit against its GDScript in `--nativetest`. Publish the Zig function list in docs/perf/map.md in your first push: workstreams C and D code against it. Make terrain generation callable off the main thread for workstream B. Edit only the files F owns.
