@@ -38,8 +38,9 @@ const STARTER := 30000
 ## seeds. one 259, two 224: aggressive is now short of money, behind two.
 ## Left for the economy re-tune Matt has planned.)
 ## (Raised to 270 on 2026-12-12 when Matt swapped Triceratops and Deinosuchus:
-## the $22,000 crocodile egg and its enclosure now come fourth, so this
-## strategy runs out of money sooner. It measures 258, one 266, two 238.)
+## the crocodile and its enclosure now come fourth, so this strategy runs out
+## of money sooner. It measured 258 with the egg at $22,000, and 250 once Matt
+## had the two eggs' prices swapped too ($12,000); one 267, two 235.)
 const TARGET := {"one": Vector2(230.0, 290.0), "two": Vector2(200.0, 245.0), "aggressive": Vector2(165.0, 270.0)}
 const LAB_LIMIT := {"one": 1, "two": 2, "aggressive": Research.STUDY_LABS_MAX}
 const STEP := 5.0

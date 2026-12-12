@@ -116,7 +116,7 @@ const SPECIES := {
 	},
 	"deinosuchus": {
 		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
-		"cost": 22000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
+		"cost": 12000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
 		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
 		"walk_speed": 1.5, "run_speed": 5.0,
 		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
@@ -156,7 +156,7 @@ const SPECIES := {
 	},
 	"triceratops": {
 		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
-		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
+		"cost": 22000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
 		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
 		"walk_speed": 2.0, "run_speed": 5.5,
 		"mass": 7000, "food": 190, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
