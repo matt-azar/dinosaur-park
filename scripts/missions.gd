@@ -26,7 +26,7 @@ const LIST := {
 	"summit": {
 		"title": "Summit Run",
 		"goal": "Reach the flag on the far mountain top without dying.",
-		"brief": "A flag stands on the highest ground at the far end of the island. Get to it on foot. The island is stocked as usual, so hunters are about and herds will give you away. You have your rifle, your axe and a full canteen. Your time runs from the first step.",
+		"brief": "A flag stands on a mountaintop on the other side of the island. Get to it without dying."
 		"kind": "summit",
 		"cells": 192, "seed": 24,
 		"stock": true,
