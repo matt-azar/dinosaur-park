@@ -17,3 +17,8 @@ tools/speech/cache/
 # Environment albedo maps use mipmaps at park camera distances.
 !assets/environment/*.jpg.import
 !assets/environment/*.png.import
+native/spike/project/bin/
+native/spike/project/.godot/
+native/spike/**/*.o
+native/spike/cpp/.sconsign.dblite
+native/spike/**/*.os

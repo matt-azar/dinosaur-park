@@ -4,11 +4,37 @@
 
 ## Short answer
 
-1. **C++ with godot-cpp, clearly.** Zig is not viable as the binding today, and Rust is a reasonable second whose web build is the weak point. Reasons below.
+1. **C++ (godot-cpp) or Zig with a thin binding of our own: both work, on the desktop and in the browser** (see The spike). The first version of this plan said C++ clearly, because the existing Zig bindings are not ready. That is still true of them, but the kernels need so little of Godot that 277 lines of our own are enough. Rust was not tried: its web build needs a nightly toolchain.
 2. **Not everything slow needs native code.** About a fifth of the big reserve's frame is three plain GDScript faults (a scan over every dinosaur, two counts over every animal), which a GDScript change removes in an hour with no new toolchain. Do those first.
 3. **Port kernels, not classes.** The gain comes from moving small numeric loops (height lookups, neighbor searches, movement) that run thousands of times a frame, called in batches. Decisions (`_think`, `_decide`) change every week and should stay in GDScript.
 4. **It will not fix the laptop's frame rate by itself**: at 350 guests the GPU is the larger share there. It is the fix for big crowds, full reserves and the fast game speeds.
 5. **Expected:** 1,000 guests from about 17 ms a frame to about 10, the 1,400-animal reserve at speed 4 from about 32 ms to about 14. These are estimates from the measured shares, not measurements.
+
+## The spike (2026-12-12, later the same day)
+
+Matt asked what would make Zig viable and said yes to trying it. `native/spike/` now holds one kernel (`Terrain.height_at`, single and batch) written twice, a small Godot project that checks both against the GDScript, and `build.sh`. Nothing in the game uses it.
+
+| | C++ (godot-cpp) | Zig 0.17.1 (our own thin binding) |
+|---|---|---|
+| Same answers as GDScript, 200,000 points on and off the map | bit for bit | bit for bit |
+| Linux, batch | 16 ns a lookup (GDScript 1,020 to 1,130: about 60 times) | 18 ns |
+| Linux, one call a lookup | 170 ns | 140 ns |
+| Web (headless Chromium, the official single-threaded template with extension support), batch | 36 ns (GDScript 1,700) | 57 ns |
+| Loads in the whole game's web export | yes | yes |
+| Library size, Linux / web | 286 KB / 1,015 KB | 67 KB / 6 KB |
+| First build | 1 minute for Linux, 8 for the web (godot-cpp's 1,000 generated files, 4 cores), seconds after | 3 seconds each |
+| Other platforms | not tried | Windows, macOS (both chips) and ARM Linux libraries built from here in 3 s each (built only: none was loaded) |
+| Code | kernel 28 lines, glue 60 | kernel 29 lines, glue 44, binding 277 (`gdext.zig`) plus `gde.zig`, made from Godot's header by `zig translate-c` |
+
+What it settled:
+
+- **The web export works for both**, which was the one real unknown. The official 4.7 templates include the single-threaded build with extension support (`web_dlink_nothreads_release.zip`). The whole game exported that way starts in headless Chromium with both libraries loaded, in the same time as today's build (351 s against 354 to frame 320 in software rendering). The export grows by about 10 MB (the engine's `index.side.wasm` is 44 MB where `index.wasm` was 39.5). Not tried: Firefox, Safari, a real GPU, itch.io itself.
+- **Zig is viable.** The thin binding is enough for kernels over packed arrays, and Zig objects link as an Emscripten side module with one `emcc` line.
+- **The cost of Zig showed up exactly where expected.** Three things in the binding had to be fixed against Zig 0.17, which is newer than anything I knew (`@typeInfo` of a function, `std.meta.Tuple` gone, in an hour). And one against Godot 4.7: the binding first mixed the 4.7 class registration with the older object constructor, and every kernel object leaked (a reference count of 2) until it used `classdb_construct_object3`. godot-cpp hides that kind of change; with our own binding it is ours to find. The comparison project now checks the count.
+- The engine's web build used Emscripten 4.0.20. The spike linked with 4.0.11 and loaded, but the real build should pin 4.0.20.
+- `ziglang.org` is blocked from cloud threads. Zig comes from PyPI instead (`uv run --with ziglang==0.17.1 python -m ziglang`), which is the Zig project's own package.
+
+So the choice is now taste and upkeep, not feasibility. C++: nothing of ours to maintain between Godot versions, most examples, slow first build, a 1 MB web library. Zig: tiny and fast to build, cross-compiles everywhere from one machine, but the 277-line binding and the pinned Zig version are ours to keep working, and it only covers numbers and packed arrays (which is all this plan needs).
 
 ## What was measured
 
@@ -107,7 +133,7 @@ Step 0 should be done now, whatever is decided about native code. Step 1 is the 
 | Agents maintaining it | Most examples and docs are C++; the engine's own source is the reference | Good, fewer Godot examples | Few examples, API moving |
 | Safety | Manual memory, but kernels over arrays allocate almost nothing | Strongest | Middling |
 
-**C++ is the clear choice** because of the web build. The browser game is a shipped deliverable, it is single-threaded, and C++ is the only one of the three whose web path is the engine's own. Rust's safety matters most in large object-heavy code, which is exactly what this plan keeps in GDScript; for 300-line numeric kernels it buys little and costs a nightly toolchain on the web. Zig's language would suit kernels well, but its Godot binding is not ready and both it and the language are moving targets, which is the wrong thing to hand to threads that start with no memory.
+(Written before the spike, which showed Zig's web build works with a binding of our own: read "Zig" in this table as the existing community bindings.) **C++ was the clear choice on paper** because of the web build. The browser game is a shipped deliverable, it is single-threaded, and C++ is the only one of the three whose web path is the engine's own. Rust's safety matters most in large object-heavy code, which is exactly what this plan keeps in GDScript; for 300-line numeric kernels it buys little and costs a nightly toolchain on the web. Zig's language would suit kernels well, but its Godot binding is not ready and both it and the language are moving targets, which is the wrong thing to hand to threads that start with no memory.
 
 Where Zig is useful: `zig cc` as the cross-compiler for the C++ (Windows and Linux binaries from one Linux CI job, no MinGW setup). That is worth trying in step 1. Writing kernels in Zig behind a C interface with a C++ shim would work too, but it is a second toolchain for no gain I can name.
 
@@ -115,13 +141,13 @@ Where Zig is useful: `zig cc` as the cross-compiler for the C++ (Windows and Lin
 
 - **A build step.** Today a thread clones and runs. With an extension, `tools/setup.sh` must build it (or fetch a cached binary from the project files), and the fallback above covers threads that skip it.
 - **Binaries.** Linux, Windows and web at least (macOS if wanted). They should be built by CI and kept out of git, or committed under `bin/` if Matt would rather pull and play: about 1 to 3 MB each.
-- **The web export changes.** Extensions Support must be turned on in the preset, which uses the engine's dynamic-linking web template (`web_dlink_nothreads_release.zip`). That build is somewhat larger and has had browser limits in the past (Firefox before Godot 4.3). **This is the one real unknown**: it must be tried with a ten-line extension before any kernel is written, and measured in the browser (size against itch.io's limits, load time, Chromium and Firefox).
+- **The web export changes.** Extensions Support must be turned on in the preset, which uses the engine's dynamic-linking web template (`web_dlink_nothreads_release.zip`). The spike showed it works in Chromium and costs about 10 MB. Still to try: Firefox, Safari and itch.io itself.
 - **Two versions of each kernel** to keep in step, by the comparison test.
 
 ## Suggested first three pieces of work
 
 1. Step 0 in GDScript, with before and after frame times on the reserve scene. Half a day.
-2. A spike: empty godot-cpp extension, built for Linux and web, loaded by the game on the desktop and in headless Chromium from the itch.io zip, CI building it. Decide go or no-go on native code from that. A day.
+2. Done: the spike (above). Left from it: choose the language, put the build in `tools/setup.sh` and CI, try Firefox.
 3. `MapKernel` with its comparison test, then measure. Two days.
 
 ## Re-measuring
