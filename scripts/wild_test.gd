@@ -380,6 +380,42 @@ func _cold() -> void:
 	Ailments.reset(_pl)
 	_pl.health = 1.0
 	Game.night_left = 0.0
+	# A swim wets him as rain does (Matt, 2026-12-12: "Make swimming have the
+	# same effect as chill from rain if you swim shortly before or during night").
+	_pl.swimming = true
+	Ailments.tick(_pl, 3.0)
+	_pl.swimming = false
+	_check(_pl.wet == 1.0, "a swim soaks him")
+	Ailments.tick(_pl, 2.0 * Survival.HOUR)
+	_check(_pl.wet > 0.3, "two hours of sun later he is still wet (%.2f)" % _pl.wet)
+	Game.night_left = 100.0
+	var wet_swim := _pl.wet
+	Ailments.tick(_pl, 30.0)
+	var cold_swim := _pl.cold
+	_check(cold_swim > 0.35, "so a swim two hours before dark chills him at nightfall (%.2f)" % cold_swim)
+	# Rain that left him as wet chills him exactly as much.
+	Ailments.reset(_pl)
+	Game.night_left = 0.0
+	Game.events.force_storm(60.0, 0.9)
+	Game.events.storm = 0.9
+	Ailments.tick(_pl, Ailments.WET_IN)
+	_check(_pl.wet == 1.0, "rain soaks him too")
+	Game.events.weather = "clear"
+	Game.events.storm = 0.0
+	_pl.wet = wet_swim
+	Game.night_left = 100.0
+	Ailments.tick(_pl, 30.0)
+	_check(is_equal_approx(_pl.cold, cold_swim), "and chills him just the same (%.2f)" % _pl.cold)
+	# Swimming at night chills him while he is in the water.
+	Ailments.reset(_pl)
+	_pl.swimming = true
+	Ailments.tick(_pl, 3.0)
+	Ailments.tick(_pl, Ailments.COLD_IN)
+	_check(_pl.cold >= 1.0, "a swim at night chills him through")
+	_pl.swimming = false
+	Ailments.reset(_pl)
+	_pl.health = 1.0
+	Game.night_left = 0.0
 
 
 func _pack() -> void:
