@@ -522,7 +522,12 @@ func _update_walk() -> void:
 	_hurt.color.a = red
 	_crosshair.visible = (rig.mode == "first" or (pl.armed() and pl.held == "rifle")) and pl.busy != "sleep" and not rig.cursor_free()
 	# While the helicopter's gun is live a reticle takes the cross's place (Matt, 2026-12-09).
-	var armed := pl.busy == "fly" and is_instance_valid(pl.heli) and pl.heli.gun_on
+	# The same reticle while the rifle is in his hands (Matt, 2026-12-12), but
+	# not at his eye: the scope's cross hairs or the iron sights are the sight then.
+	var armed := (pl.busy == "fly" and is_instance_valid(pl.heli) and pl.heli.gun_on) \
+			or (pl.armed() and pl.held == "rifle" and not pl.rifle.at_eye())
+	if pl.armed() and pl.held == "rifle" and pl.rifle.at_eye() and Rifle.iron():
+		_crosshair.visible = false
 	_reticle.visible = _crosshair.visible and armed
 	if armed:
 		_crosshair.visible = false
@@ -553,7 +558,7 @@ func _update_walk() -> void:
 	if _walk_prompt.text == "" and pl.rifle != null and pl.busy == "" and Game.reserve:
 		match pl.held:
 			"rifle":
-				_walk_prompt.text = "Right mouse: scope     Left mouse: fire     R: reload" if not pl.rifle.sighting else "Wheel: zoom     Hold Ctrl: steady"
+				_walk_prompt.text = ("Right mouse: %s     Left mouse: fire     R: reload     Middle mouse: %s" % [["scope", "iron sights"][Settings.rifle_sight], ["iron sights", "scope"][Settings.rifle_sight]]) if not pl.rifle.sighting else ("Hold Ctrl: steady" if Rifle.iron() else "Wheel: zoom     Hold Ctrl: steady")
 			"axe":
 				var aim := Camp.chop_target(pl)
 				_walk_prompt.text = ("Left mouse: chop the tree" if aim.has("tree") else ("Left mouse: chop the fence down" if aim.has("fence") else "Axe: face a tree"))
@@ -580,7 +585,7 @@ func _update_walk() -> void:
 			("Rifle: " + pl.rifle.status()) if pl.held == "rifle" and pl.rifle != null else Player.TOOL_NAMES[pl.held],
 			pl.pack["wood"], Camp.meat(pl.pack)]
 		if pl.rifle != null and pl.rifle.sighting:
-			_walk_needs.text += "   |   Scope %dx" % roundi(pl.rifle.power)
+			_walk_needs.text += ("   |   Iron sights" if Rifle.iron() else "   |   Scope %dx" % roundi(pl.rifle.power))
 		return
 	_walk_needs.text = ("Health %d%%   |   " % roundi(pl.health * 100) if pl.health < 0.995 else "") + "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
 		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",

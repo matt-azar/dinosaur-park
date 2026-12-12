@@ -603,6 +603,7 @@ func _slider(parent: Node, text: String, key: String, bus: String) -> void:
 
 
 func _build_controls_tab(col: VBoxContainer) -> void:
+	_option(col, "Rifle sight in a reserve (middle mouse switches)", ["Scope", "Iron sights"], Settings.rifle_sight, func(i: int) -> void: Settings.set_value("rifle_sight", i))
 	for line: String in [
 		"Left-click: inspect a dinosaur, guest, vehicle or building (works with any tool).",
 		"Double-click: follow it with the camera.",

@@ -92,6 +92,19 @@ func _process(delta: float) -> void:
 			_rifle = _pl.rifle
 			_check(_rifle != null and _pl.armed(), "armed on foot in a reserve")
 			_rifle.test_steady = true
+			# Iron sights (Settings.rifle_sight): the scope comes off, the view narrows
+			# only a little, no scope over the screen, and back again.
+			var was := Settings.rifle_sight
+			Settings.rifle_sight = 1
+			_rifle.aim_k = 1.0
+			var iron_mesh := Rifle._iron()
+			_check(iron_mesh != null and iron_mesh != Rifle._mesh and iron_mesh.get_surface_count() == 2, "an iron-sighted rifle model is made")
+			_check(_rifle.at_eye() and not _rifle.scoped(), "iron sights at the eye are not the scope")
+			_check(is_equal_approx(_rifle.fov(70.0), 70.0 / Rifle.IRON_POWER), "iron sights narrow the view only %.2fx" % Rifle.IRON_POWER)
+			Settings.rifle_sight = 0
+			_check(_rifle.scoped() and _rifle.fov(70.0) < 70.0 / 3.0, "the scope again")
+			Settings.rifle_sight = was
+			_rifle.aim_k = 0.0
 			# Seen less crouched, less again lying down.
 			var eye := map.cell_center(_at(14)) + Vector3.UP * 2.0
 			_pl.stance = Player.Stance.STAND

@@ -75,7 +75,7 @@ extends Node3D
 ##   --titan[=X,Z[,H]]   bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z, with the share H of its health left
 ##   --reserve           a new park as a nature reserve (Wildlife); --stock[=look] releases the starting herds; --stock=vultures (with --speed=0) two dinosaur carcasses with their vultures
 ##   --reservetest       with --reserve --speed=4: the reserve's rules; prints RESERVETEST PASS
-##   --rifle[=scope|first|third|prone][,DIST]  with --reserve --stock: on foot with the rifle
+##   --rifle[=scope|iron|ironthird|first|third|prone][,DIST]  with --reserve --stock: on foot with the rifle
 ##                       DIST meters (default 45) from the first Edmontosaurus, facing it, for pictures
 ##   --camp[=third|first|pack|axe]  with --reserve: a camp (hut, fire, fences) with the axe in hand; add --night
 ##   --rifletest         with --reserve --speed=4: the owner's rifle, stance and survival; prints RIFLETEST PASS
@@ -4629,7 +4629,7 @@ func _rifle_look(arg: String) -> void:
 	if best == ParkMap.NO_CELL:
 		return
 	rig.target = map.cell_center(best)
-	rig._set_mode("third" if how in ["third", "prone"] else "first")
+	rig._set_mode("third" if how in ["third", "prone", "ironthird"] else "first")
 	var pl := Game.player
 	pl.position = map.cell_center(best)
 	var to := prey.position - pl.position
@@ -4645,7 +4645,10 @@ func _rifle_look(arg: String) -> void:
 	pl.thirst = 0.63
 	pl.health = 0.86
 	if pl.rifle != null:
-		pl.rifle.test_scope = how == "scope"
+		pl.rifle.test_scope = how in ["scope", "iron"]
+		if how == "iron" or how == "ironthird":
+			Settings.rifle_sight = 1   # this run only, not saved
+			pl.rifle.test_scope = true
 		pl.rifle.rounds = 4
 	print("RIFLE at cell %s, %s %.0f m off" % [str(best), prey.display_name, pl.position.distance_to(prey.position)])
 

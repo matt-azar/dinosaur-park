@@ -630,7 +630,7 @@ func _process(delta: float) -> void:
 		_model.position.y = -0.62 * (1.0 - smoothstep(0.0, 0.2, stride) * 0.5)
 	else:
 		_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride * (0.6 if stance == Stance.PRONE else 1.0), _look))
-	var shown := rig.mode == "third" and hut == null and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed()
+	var shown := rig.mode == "third" and hut == null and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed() and not (rifle != null and Rifle.iron() and rifle.aim_k > 0.5)
 	if body != null:
 		_model.visible = false
 		body.visible = shown

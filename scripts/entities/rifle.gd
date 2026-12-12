@@ -27,6 +27,16 @@ extends Node3D
 ## and a grown carnivore within `CARNIVORE_HEARS` that is hungry comes to see
 ## (`Dinosaur.heard_shot`). A wounded carnivore turns on him (`Dinosaur.shot`).
 ## The figures are ours, not Matt's.
+##
+## Iron sights (Matt, 2026-12-12: "I want to try iron sights"): with
+## `Settings.rifle_sight` 1 (menu Controls tab, or the middle mouse button
+## with the rifle in hand) the scope is taken off the model (`_iron_mesh`:
+## its triangles over the receiver are left out and a notched rear leaf and a
+## bead front post are built in code at `SIGHT_Y` over the bore). Sighting in
+## then brings the rifle itself up to his eye, in either view, with the
+## sights on the middle of the screen: the view narrows only `IRON_POWER`,
+## the wheel does nothing, and no scope covers the screen. The bullet still
+## goes along the line of sight and drops the same.
 
 const MAG := 5
 const BOLT_TIME := 1.15        # real seconds to work the bolt
@@ -54,6 +64,21 @@ const STRIKE_SCARE := 25.0     # meters round the strike at which livestock bolt
 ## the origin is the butt on the line of the bore, the muzzle 1.12 m along +Z.
 const LENGTH := 1.12
 const SCOPE_UP := 0.06
+# Iron sights (ours): the line of sight over the bore, how far behind his eye
+# the butt sits with his cheek on the stock, how little the view narrows, and
+# how far a shot goes off held at the eye (more than the scope: no glass).
+const SIGHT_Y := 0.018
+const EYE_BACK := 0.2
+const IRON_POWER := 1.35
+const IRON_SPREAD := 0.0012
+# The scope's place on the model, for leaving it out (from the mesh: tube and
+# bells between these lengths, everything above this height over the bore).
+const SCOPE_Z0 := 0.26
+const SCOPE_Z1 := 0.70
+const SCOPE_CUT := -0.028
+const SCOPE_HIGH := -0.012
+const REAR_Z := 0.80
+const FRONT_Z := 1.082
 
 var rounds := MAG
 ## Tranquilizer darts (a mission gives some, Missions "darts"): 4 loads one
@@ -103,6 +128,7 @@ var mark_t := 0.0
 var mark_kill := false
 
 static var _mesh: Mesh = null
+static var _iron_mesh: Mesh = null
 
 
 ## Where on the animated owner it was put this frame (0 not on him, 1 slung,
@@ -112,11 +138,14 @@ var on_body := 0
 
 func _ready() -> void:
 	top_level = true
+	# Placed after the camera has moved and swayed (CameraRig is 1), so the
+	# iron sights stay on the middle of the view.
+	process_priority = 2
 	_rng.seed = 2026121101
 	if _mesh == null:
 		_mesh = load("res://assets/environment/rifle.res") as Mesh
 	_model = MeshInstance3D.new()
-	_model.mesh = _mesh
+	_model.mesh = _iron() if iron() else _mesh
 	_model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_model)
 
@@ -128,16 +157,39 @@ func kick() -> float:
 
 ## The mouse held to the eye, and the view as narrow as the scope's power.
 func scoped() -> bool:
+	return aim_k > 0.85 and not iron()
+
+
+## The rifle at his eye, through the scope or over the iron sights.
+func at_eye() -> bool:
 	return aim_k > 0.85
+
+
+## Iron sights in place of the scope (Settings.rifle_sight).
+static func iron() -> bool:
+	return Settings.rifle_sight == 1
+
+
+## The middle mouse button: scope or iron sights, kept as a setting.
+func switch_sight() -> void:
+	Settings.set_value("rifle_sight", 0 if iron() else 1)
+	_tell("Iron sights" if iron() else "Scope")
+
+
+## The magnification the view narrows by at the eye.
+func magnification() -> float:
+	return IRON_POWER if iron() else power
 
 
 ## Degrees of the camera's view for the share `aim_k` of the way to the scope.
 func fov(base: float) -> float:
-	return lerpf(base, base / power, aim_k * aim_k)
+	return lerpf(base, base / magnification(), aim_k * aim_k)
 
 
 ## The wheel while sighting: the scope's power up or down.
 func zoom(up: bool) -> void:
+	if iron():
+		return
 	var i := POWERS.find(power)
 	i = clampi(i + (1 if up else -1), 0, POWERS.size() - 1)
 	power = POWERS[i]
@@ -203,6 +255,10 @@ func _process(delta: float) -> void:
 	var slung := player != null and not on and Game.reserve and player.held != "rifle" and player.rig != null \
 			and player.rig.walking() and player.rig.mode == "third" and not player.rig.close_view and player.busy == "" and not player.swimming
 	visible = (on and not scoped()) or slung
+	if _mesh != null:
+		var want_mesh := _iron() if iron() else _mesh
+		if _model.mesh != want_mesh:
+			_model.mesh = want_mesh
 	if slung:
 		_sling()
 	_breath += delta
@@ -253,9 +309,12 @@ func _hold() -> void:
 	if rig == null or rig.camera == null:
 		return
 	var cam := rig.camera
-	if rig.mode == "first" or rig.close_view:
-		# Right of the view and below it, the muzzle ahead, coming up to the eye.
-		var at := Vector3(lerpf(0.16, 0.0, aim_k), lerpf(-0.2, -SCOPE_UP, aim_k), lerpf(0.05, 0.02, aim_k))
+	var irons := iron() and (rig.mode == "first" or rig.close_view or aim_k > 0.5)
+	if rig.mode == "first" or rig.close_view or irons:
+		# Right of the view and below it, the muzzle ahead, coming up to the eye
+		# (with iron sights: the sights on the middle of the view, the stock at his cheek).
+		var to := Vector3(0.0, -SIGHT_Y, EYE_BACK) if iron() else Vector3(0.0, -SCOPE_UP, 0.02)
+		var at := Vector3(lerpf(0.16, to.x, aim_k), lerpf(-0.2, to.y, aim_k), lerpf(0.05, to.z, aim_k))
 		var b := cam.global_basis * Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -0.04 * (1.0 - aim_k) - _kick * 4.0)
 		global_transform = Transform3D(b, cam.global_transform * at)
 		return
@@ -317,8 +376,8 @@ func aim_ray() -> Array:
 	var cam := player.rig.camera
 	var dir := -cam.global_basis.z
 	var eye := player.eye()
-	if player.rig.mode == "first" or scoped():
-		return [cam.global_position if scoped() else eye, dir]
+	if player.rig.mode == "first" or at_eye():
+		return [cam.global_position if at_eye() else eye, dir]
 	# From behind: the middle of the view is beyond him.
 	var far := cam.global_position + dir * _ground_along(cam.global_position, dir)
 	return [eye, (far - eye).normalized()]
@@ -346,7 +405,7 @@ func fire() -> bool:
 	var ray := aim_ray()
 	var from: Vector3 = ray[0]
 	var dir: Vector3 = ray[1]
-	var spread := 0.0 if test_steady else SCOPE_SPREAD if scoped() else HIP_SPREAD * (1.0 - aim_k * 0.8)
+	var spread := 0.0 if test_steady else SCOPE_SPREAD if scoped() else IRON_SPREAD if at_eye() else HIP_SPREAD * (1.0 - aim_k * 0.8)
 	if player.moving:
 		spread *= 2.5
 	if test_steady:
@@ -374,7 +433,7 @@ func fire() -> bool:
 		return true
 	rounds -= 1
 	_bolt = BOLT_TIME
-	_kick = 0.02 if scoped() else 0.035
+	_kick = 0.02 if at_eye() else 0.035
 	Audio.at("rifle", player.eye(), 0.0, _rng.randf_range(0.96, 1.04))
 	if Game.fx != null:
 		var muzzle := global_transform * Vector3(0, 0, LENGTH)
@@ -548,3 +607,78 @@ func _mark(kill: bool) -> void:
 
 func in_flight() -> int:
 	return _bullets.size()
+
+
+## The rifle without its scope and with iron sights (made once from the
+## fitted model): the scope's triangles over the receiver are left out, a
+## notched rear leaf goes on the barrel ahead of the receiver and a post with a
+## brass bead at the muzzle, both on the line `SIGHT_Y` over the bore.
+static func _iron() -> Mesh:
+	if _iron_mesh != null or _mesh == null:
+		return _iron_mesh if _iron_mesh != null else _mesh
+	var arrays := _mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var keep := PackedInt32Array()
+	for t in range(0, idx.size(), 3):
+		var c := (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3.0
+		var hi := maxf(v[idx[t]].y, maxf(v[idx[t + 1]].y, v[idx[t + 2]].y))
+		if c.z > SCOPE_Z0 and c.z < SCOPE_Z1 and c.y > SCOPE_CUT:
+			continue
+		# The bolt handle's knob, which stood up beside the scope.
+		if c.z > SCOPE_Z0 and c.z < SCOPE_Z1 and c.y > -0.045 and absf(c.x) > 0.018:
+			continue
+		# Long triangles reaching up into the scope's bells from just outside.
+		if c.z > SCOPE_Z0 - 0.08 and c.z < SCOPE_Z1 + 0.14 and hi > SCOPE_HIGH:
+			continue
+		keep.append(idx[t])
+		keep.append(idx[t + 1])
+		keep.append(idx[t + 2])
+	arrays[Mesh.ARRAY_INDEX] = keep
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	m.surface_set_material(0, _mesh.surface_get_material(0))
+	# The sights: blued steel, the bead brass. Plain boxes, a few dozen triangles.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var dark := Color(0.05, 0.05, 0.055)
+	var top := -0.016   # the barrel's top under the rear leaf
+	# Rear leaf: a base on the barrel and two cheeks either side of a U notch.
+	_box(st, Vector3(-0.008, top - 0.004, REAR_Z - 0.006), Vector3(0.008, top + 0.004, REAR_Z + 0.01), dark)
+	_box(st, Vector3(-0.008, top + 0.004, REAR_Z), Vector3(-0.003, SIGHT_Y + 0.004, REAR_Z + 0.003), dark)
+	_box(st, Vector3(0.003, top + 0.004, REAR_Z), Vector3(0.008, SIGHT_Y + 0.004, REAR_Z + 0.003), dark)
+	_box(st, Vector3(-0.003, top + 0.004, REAR_Z), Vector3(0.003, SIGHT_Y - 0.0055, REAR_Z + 0.003), dark)
+	# A plain receiver top where the scope's mounts were taken off.
+	_box(st, Vector3(-0.0135, -0.046, SCOPE_Z0 - 0.01), Vector3(0.0135, -0.027, SCOPE_Z1 - 0.01), Color(0.07, 0.075, 0.085))
+	# A short bolt handle on the right, turned down.
+	_box(st, Vector3(-0.034, -0.05, 0.33), Vector3(-0.0135, -0.04, 0.345), dark)
+	_box(st, Vector3(-0.042, -0.062, 0.328), Vector3(-0.03, -0.048, 0.347), dark)
+	# Front: the model's own blade at the muzzle, a post on it and a brass bead.
+	_box(st, Vector3(-0.0015, 0.0, FRONT_Z - 0.004), Vector3(0.0015, SIGHT_Y, FRONT_Z), dark)
+	_box(st, Vector3(-0.0025, SIGHT_Y - 0.0025, FRONT_Z - 0.005), Vector3(0.0025, SIGHT_Y + 0.0025, FRONT_Z), Color(0.85, 0.66, 0.3))
+	st.generate_normals()
+	var sights := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.45
+	mat.metallic = 0.5
+	# The environment's ambient light is off: a little of their own so they read in shade.
+	mat.emission_enabled = true
+	mat.emission = Color(0.1, 0.1, 0.11)
+	var arr := sights.surface_get_arrays(0)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.surface_set_material(1, mat)
+	_iron_mesh = m
+	return m
+
+
+static func _box(st: SurfaceTool, a: Vector3, b: Vector3, col: Color) -> void:
+	var p := [Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, b.y, a.z), Vector3(a.x, b.y, a.z),
+			Vector3(a.x, a.y, b.z), Vector3(b.x, a.y, b.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z)]
+	# Faces wound to face outward (Godot: clockwise from the front).
+	for f: Array in [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]]:
+		st.set_smooth_group(-1)
+		st.set_color(col)
+		for k: int in [f[0], f[1], f[2], f[0], f[2], f[3]]:
+			st.add_vertex(p[k])
