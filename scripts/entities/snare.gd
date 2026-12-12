@@ -59,8 +59,9 @@ func _ready() -> void:
 	mat.roughness = 1.0
 	body.material = mat
 	_catch.mesh = body
-	_catch.position = Vector3(0, 0.38, 0)
-	_catch.rotation.z = 0.25
+	_catch.position = Vector3(0, 0.16, 0.1)
+	_catch.rotation.z = PI * 0.5
+	_catch.rotation.y = 0.5
 	add_child(_catch)
 
 

@@ -185,7 +185,7 @@ func _show(pl: Player) -> void:
 			var s := float(m["size"])
 			_mm[k].set_instance_transform(i, Transform3D(Basis(x * s, n, z * s), p + n * 0.07))
 			var a := clampf(1.0 - (clock - float(m["t"])) / LAST, 0.0, 1.0)
-			_mm[k].set_instance_color(i, Color(0.42, 0.02, 0.02, 0.35 + 0.55 * a) if k == 2 else Color(0.1, 0.075, 0.05, 0.2 + 0.45 * a))
+			_mm[k].set_instance_color(i, Color(0.42, 0.02, 0.02, 0.35 + 0.55 * a) if k == 2 else Color(0.08, 0.06, 0.04, 0.3 + 0.5 * a))
 
 
 static func _normal(p: Vector3) -> Vector3:
