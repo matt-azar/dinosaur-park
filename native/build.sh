@@ -69,8 +69,8 @@ for t in "${want[@]}"; do
 	esac
 done
 
-# The extension file lists only what is built, so a missing library is no error:
-# the game runs its GDScript versions instead (scripts/util/native.gd).
+# The extension file lists only what is built. The game needs the library of
+# the machine it runs on: without it, it stops at startup (scripts/util/native.gd).
 {
 	echo '; Written by native/build.sh. Not in git: bin/ is built, see docs/native.md.'
 	echo '[configuration]'

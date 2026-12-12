@@ -10,8 +10,8 @@ extends Node
 ##    give what the renderer wrote before (a Basis and `Person.custom`).
 ##  - A guest has a row from when it is made until it is freed, is drawn only
 ##    while in the scene, and the park's own guests are all there.
-## With --nonative the kernel parts are left out and the rest must hold.
-## Without the library (and no --nonative) it fails and says so.
+## The GDScript here (`present_gd`, `render_gd`, `follow_gd`) is the kernel's
+## reference: the game itself always draws by the kernel.
 
 const GUESTS := 300
 const FRAMES := 240
@@ -38,15 +38,11 @@ func _process(_delta: float) -> void:
 	if _frame < 240:
 		return
 	set_process(false)
-	var off := "--nonative" in OS.get_cmdline_user_args()
-	print("GUEST status: ", Native.status())
-	_check((GuestDraw.kernel == null) == off, "the park's guests are drawn %s" % ("by the script" if off else "by the kernel"))
+	_check(GuestDraw.kernel != null, "the park's guests are drawn by the kernel")
 	_slots()
 	var st := _rows()
-	var k: Variant = null
-	if not off:
-		k = Native.make("GuestKernel")
-		_check(k != null, "GuestKernel exists")
+	var k: Variant = Native.make("GuestKernel", 1)
+	print("GUEST status: ", Native.status())
 	if k != null:
 		k.set_gait(Gait.LEG, Gait.WALK_SWING, Gait.RUN_SWING, Gait.WALK_PACE, Gait.RUN_PACE)
 		for i in GUESTS:

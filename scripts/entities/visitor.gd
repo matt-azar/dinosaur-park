@@ -433,7 +433,7 @@ var _owed := 0.0
 
 
 func _process(delta: float) -> void:
-	var dt := delta * Game.speed   # Game.sim_dt, without the call: a thousand guests a frame
+	var dt := Game.locked_dt if Game.locked_dt >= 0.0 else delta * Game.speed   # Game.sim_dt, without the call: a thousand guests a frame
 	if dt <= 0.0 or dead:
 		return
 	if _far:

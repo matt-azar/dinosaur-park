@@ -10,6 +10,9 @@ extends Node3D
 ##   --cam=x,z,yaw,pitch,dist[,height]   camera placement (cells, cells, radians, radians, meters, meters above ground)
 ##   --frames=N --screenshot=PATH   save a PNG after N frames, then quit
 ##   --simtest=N         run N frames, print a daily report, then quit
+##   --showcase          start in the showcase park (assets/parks/showcase.json), as the benchmark does; --load=showcase is the same when no save has that name
+##   --ticks=N           run N simulation ticks (scripts/sim.gd), one a frame whatever the frame rate, print TICKS and the checksum, then quit; with --simtest the daily report too
+##   --deterministic     a tick every frame and the native library's jobs on one thread; --threads=N sets the threads; --unlocked keeps the real pace with --ticks
 ##   --breach            with --demo: open the predator pen, no feeder (escape test)
 ##   --storm             force a storm at the start
 ##   --research          run expeditions and hatch whatever becomes available
@@ -58,7 +61,8 @@ extends Node3D
 ##   --keytest          with --demo: key bindings (Keys): rebinding, saving, clashes, prompts, the menu
 ##   --icontest         with --demo: the build menu's pictures and hover cards
 ##   --menutest         with --demo: the Esc menu's tabs in a park, a reserve and on the title
-##   --nativetest       the native library (native/, docs/native.md) gives the GDScript's answers; with --nonative, that it is off
+##   --nativetest       the native library (native/, docs/native.md) gives the GDScript's answers, and its core and world hold
+##   --ticktest         the tick's contract on made-up systems (scripts/sim.gd): order, pace, draws, timers
 ##   --guesttest        how guests are drawn (GuestDraw): the native kernel against the GDScript, and both against the old renderer's sums
 ##   --terraintest      the island generator: same seed same island, limits, sea at the edge, a gentle landing, mountains away from it
 ##   --marketingtest     with --demo: campaigns, reputation and headlines, launches, billboards, the mascot, Dave's advice, saving
@@ -752,7 +756,7 @@ func _view_test() -> void:
 			_view_guests.append(g)
 		_view_t = 0.0
 	elif _frame > 20:
-		_view_t += get_process_delta_time() * Game.speed
+		_view_t += Game.sim_dt(get_process_delta_time())
 		var s := Game.test_state
 		for g in _view_guests:
 			if not is_instance_valid(g):
@@ -971,7 +975,7 @@ func _bus_fit() -> void:
 		print("BUSFIT placed %d stops, route %d stops, buses %d" % [placed, Game.staff.bus_route.size(), Game.staff.vehicles.filter(func(v: Vehicle) -> bool: return v.kind == "bus").size()])
 		_view_t = 0.0
 	elif _frame > 30:
-		_view_t += get_process_delta_time() * Game.speed
+		_view_t += Game.sim_dt(get_process_delta_time())
 		if _view_t >= 120.0:
 			_view_t = 0.0
 			var rode := 0
@@ -1426,7 +1430,7 @@ func _walk_test() -> void:
 		s["rode"] = false
 		Game.speed = 4.0
 	elif _frame > 20 and s.has("station"):
-		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
+		s["t"] = float(s["t"]) + Game.sim_dt(get_process_delta_time())
 		if pl.busy == "" and not s["rode"] and float(s["t"]) > 0.5:
 			pl.interact()   # the jeep may be out: keep asking
 		if pl.busy == "ride":
@@ -1572,7 +1576,7 @@ func _bus_test() -> void:
 			kept = kept and w._bus.is_empty() and w.state != Visitor.S.WAIT_BUS and w.bus_to() == null
 		Game.test_state["gone"] = kept
 	elif _frame > 30:
-		_bus_t += get_process_delta_time() * Game.speed
+		_bus_t += Game.sim_dt(get_process_delta_time())
 		var g := _bus_guest
 		if is_instance_valid(g):
 			# Nothing else on their mind (a thirsty guest rightly heads off for a drink).
@@ -1636,7 +1640,7 @@ func _fence_test() -> void:
 		Game.test_state = {"weak": weak, "started": started}
 		_fence_t = 0.0
 	elif _frame > 10 and not Game.test_state.has("broke"):
-		_fence_t += get_process_delta_time() * Game.speed
+		_fence_t += Game.sim_dt(get_process_delta_time())
 		if not map.broken.is_empty():
 			Game.test_state["broke"] = _fence_t
 		elif _fence_t > 120.0:
@@ -1657,7 +1661,7 @@ func _fence_test() -> void:
 			Game.test_state["rampage"] = _fence_rex._start_rampage(false)
 			_fence_t = 0.0
 	elif Game.test_state.has("broke") and not Game.test_state.has("held"):
-		_fence_t += get_process_delta_time() * Game.speed
+		_fence_t += Game.sim_dt(get_process_delta_time())
 		if not map.broken.is_empty():
 			Game.test_state["held"] = false
 		elif _fence_rex.state != Dinosaur.State.RAMPAGE and _fence_t > 5.0:
@@ -1912,7 +1916,7 @@ func _clean_test() -> void:
 		map.litter_version += 1
 		Game.test_state = {"put": put, "t": 0.0, "away": 0, "clean_at": -1.0}
 	elif _frame > 20:
-		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
+		s["t"] = float(s["t"]) + Game.sim_dt(get_process_delta_time())
 		var left := 0
 		for a in map.litter:
 			if a >= 0.15:
@@ -1977,7 +1981,7 @@ func _grass_test() -> void:
 		seed_guests(30)
 		Game.test_state = {"shed": shed, "garden": garden, "probe": probe, "t": 0.0, "phase": 1, "off": 0, "pen": 0}
 	elif _frame > 20:
-		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
+		s["t"] = float(s["t"]) + Game.sim_dt(get_process_delta_time())
 		var shed: Building = s["shed"]
 		for w in st.gardeners:
 			var c := w.cell()
@@ -2091,8 +2095,8 @@ func _ready() -> void:
 	# long balance runs (tools/test/reserve_runs.py). The simulation must not read
 	# anything this skips, so a run gives the same lines with or without it.
 	Game.no_draw = _args.has("nodraw") and DisplayServer.get_name() == "headless"
-	if (_args.has("benchmark") or (_args.has("rendercount") and not _args.has("load"))) and Game.pending_load.is_empty():
-		Game.pending_load = SaveSystem.read_showcase()   # the benchmark's fixed scene
+	if (_args.has("benchmark") or _args.has("showcase") or (_args.has("rendercount") and not _args.has("load"))) and Game.pending_load.is_empty():
+		Game.pending_load = SaveSystem.read_showcase()   # the benchmark's fixed scene, and the measurements
 	var save: Dictionary = Game.pending_load
 	# On screen --load reads the save here, so the park is built once, behind
 	# the loading screen (headless it is loaded at frame 2, as it always was).
@@ -2146,6 +2150,7 @@ func _ready() -> void:
 	if not _loaded:
 		Game.island_seed = seed_value
 	seed(int(_args.get("rng", "12345")))
+	Sim.begin(self, int(_args.get("rng", "12345")))   # the tick: no systems yet, the native world empty
 	if Loading.stage("textures"): await Loading.frame()
 	if Loading.staged:
 		# One texture set at a time (Tex keeps them; warm_up then finds them made).
@@ -2158,6 +2163,7 @@ func _ready() -> void:
 	if Loading.stage("island"): await Loading.frame()
 	terrain = Terrain.new()
 	terrain.name = "Terrain"
+	terrain.join_world()   # the park's ground: its heights are the native world's
 	add_child(terrain)
 	if _loaded:
 		terrain.load_heights(int(save["cells"]), Marshalls.base64_to_raw(save["terrain"]).to_float32_array())
@@ -2667,6 +2673,8 @@ func _ready() -> void:
 		add_child(TerrainTest.new())
 	if _args.has("nativetest"):
 		add_child(NativeTest.new())
+	if _args.has("ticktest"):
+		add_child(SimTest.new(self))
 	if _args.has("guesttest"):
 		add_child(GuestTest.new(self))
 	if _args.has("audittest"):
@@ -2780,6 +2788,11 @@ func _parse_args() -> void:
 			_args[s.substr(0, eq)] = s.substr(eq + 1)
 		else:
 			_args[s] = "1"
+	if _args.has("ticks") and _args.has("simtest"):
+		_args["simtest"] = "2000000000"   # Sim ends the run after its ticks, not a frame count
+	if String(_args.get("load", "")) == "showcase" and not SaveSystem.exists("showcase"):
+		_args.erase("load")   # --load=showcase with no save of that name is --showcase: the park that ships with the game
+		_args["showcase"] = "1"
 	# --migratetest with no --load: the version-2 park kept with the tests
 	# (made by the game of 2026-12-07, a 96-cell demo on its day 3 with the
 	# ticket and two prices changed), copied into a hidden slot first.
@@ -2861,15 +2874,19 @@ func _process(delta: float) -> void:
 		seed_guests(int(_args["crowd"]))
 	if _args.has("framecost"):
 		# Frame time of the game logic after N frames (headless: no drawing),
-		# with the counts behind it. Reset at frame 300, once things settle.
+		# with the counts behind it and a line a system (Sim's timers, which
+		# add up to the frame). Reset at frame 300, once things settle.
 		if _frame == 300:
 			_frame_ms_sum = 0.0
 			_frame_ms_n = 0
 			_frame_ms_avg = 0.0
 			_frame_ms_max = 0.0
+			Sim.cost_reset()
 		if _frame == int(_args["framecost"]):
-			print("FRAMECOST frames=%d mean=%.2f ms max=%.1f ms dinosaurs=%d livestock=%d" % [_frame, _frame_ms_sum / maxf(1.0, _frame_ms_n), _frame_ms_max,
-				Game.dinosaurs.filter(func(d: Dinosaur) -> bool: return not d.dead).size(), Game.livestock.count()])
+			print("FRAMECOST frames=%d mean=%.2f ms max=%.1f ms dinosaurs=%d livestock=%d guests=%d median=%.2f ms" % [_frame, _frame_ms_sum / maxf(1.0, _frame_ms_n), _frame_ms_max,
+				Game.dinosaurs.filter(func(d: Dinosaur) -> bool: return not d.dead).size(), Game.livestock.count(), Game.visitors.size(), Sim.cost()["median"]])
+			for line in Sim.cost_lines():
+				print(line)
 			get_tree().quit()
 	if _args.has("fee") and _frame == 5:
 		Game.entrance_fee = int(_args["fee"])
@@ -3170,7 +3187,7 @@ func _process(delta: float) -> void:
 		build_tool.tool = "select"
 		print("ROCKS at cell %s" % at)
 	_peak_guests = maxi(_peak_guests, Game.visitors.size())
-	if _args.has("simtest") and _frame >= int(_args["simtest"]):
+	if _args.has("simtest") and (_frame >= int(_args["simtest"]) or Sim.finished):   # --simtest --ticks=N: Sim ends the run
 		_report_day(Game.day)
 		print("LEDGER %s (%d days checked)" % ["PASS" if _ledger_bad == 0 and _ledger_days > 0 else ("FAIL" if _ledger_bad > 0 else "NONE"), _ledger_days])
 		get_tree().quit()
@@ -4118,7 +4135,7 @@ func _balloon_test() -> void:
 		Game.test_state = {"field": field, "party": party, "going": going, "rev": field.revenue if field != null else 0, "t": 0.0, "board": -1.0, "land": -1.0, "alt": 0.0, "pl_alt": 0.0}
 		Game.set_speed(4.0)
 	elif _frame > 20 and s.has("party"):
-		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
+		s["t"] = float(s["t"]) + Game.sim_dt(get_process_delta_time())
 		var party: Party = s["party"]
 		var field: Building = s["field"]
 		var lead := party.leader

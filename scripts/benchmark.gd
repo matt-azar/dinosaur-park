@@ -50,6 +50,7 @@ var _started_at := ""
 var _shot_saved := -1
 var _skip := false   # the frame after a picture is saved is not counted (reading the picture back stalls it)
 var _guests: Array[int] = []   # guests in the park as each pass started measuring
+var _costs: Array = []         # each pass's cost lines by system (Sim.cost_lines)
 
 
 func setup(main_node: Node3D, camera: CameraRig, arg: String) -> void:
@@ -91,6 +92,7 @@ func _process(_delta: float) -> void:
 		_aim(0, 0.0)
 		if _warm <= 0.0:
 			_guests.append(Game.visitors.size())
+			Sim.cost_reset()   # the pass's costs by system start here
 		return
 	var shot := mini(int(_t / SHOT), SHOTS.size() - 1)
 	if _skip:
@@ -117,6 +119,10 @@ func _process(_delta: float) -> void:
 
 
 func _next_pass() -> void:
+	if _pass >= 0:
+		_costs.append(Sim.cost_lines())   # the pass that just ended
+	else:
+		Sim.measure(true)   # time every system, old code too (scripts/sim.gd)
 	_pass += 1
 	if _pass >= presets.size():
 		_finish()
@@ -184,6 +190,7 @@ func _preset_name(p: int) -> String:
 
 func _finish() -> void:
 	set_process(false)
+	Sim.measure(false)
 	var dir := "user://benchmarks"
 	DirAccess.make_dir_recursive_absolute(dir)
 	var base := "%s/%s" % [dir, _started_at]
@@ -271,4 +278,10 @@ func _report() -> String:
 		t += _line("all", rows)
 		for i in SHOTS.size():
 			t += _line(SHOTS[i], rows.filter(func(r: Array) -> bool: return r[1] == i))
+		if p < _costs.size():
+			# Where the frame goes on the CPU, by system (Sim's timers: they add up to the
+			# mean frame). "engine" is the engine's own work and, on screen, the drawing.
+			t += "  The frame by system, ms:\n"
+			for line: String in _costs[p]:
+				t += "    %s\n" % line.trim_prefix("COST ")
 	return t

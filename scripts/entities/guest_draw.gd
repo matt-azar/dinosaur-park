@@ -3,11 +3,12 @@ class_name GuestDraw
 ## a guest a frame (`present`, from `Visitor._present`) and turned into the
 ## MultiMesh buffers for all of them at once (`render`, from VisitorRenderer).
 ##
-## With the native library the rows live in its `GuestKernel`
-## (native/src/guests.zig, docs/native.md) and both steps run there. Without
-## it (`--nonative`, no library) they live in `rows` here and `present_gd` and
-## `render_gd` do the work: the reference and the fallback, the same sums in
-## the same order (`--guesttest` compares them).
+## The rows live in the native library's `GuestKernel` (native/src/guests.zig,
+## docs/native.md) and both steps run there: the game does not start without
+## the library (2026-12-12), so `kernel` is never null. `present_gd`,
+## `render_gd` and `follow_gd` are the kernel's references in `--guesttest`
+## (the same sums in the same order), not called by the game. The branches
+## below for a missing kernel are dead and go with workstream C's rewrite.
 ##
 ## Drawing only: the simulation keeps a guest at `position`. `Visitor`'s
 ## `draw_pos`, `draw_yaw`, `stride` and the rest read and write these rows.
@@ -74,7 +75,7 @@ static var _ground_key := ""
 
 static func _start() -> void:
 	_started = true
-	kernel = Native.make("GuestKernel")
+	kernel = Native.make("GuestKernel", 1)
 	if kernel != null:
 		kernel.set_gait(Gait.LEG, Gait.WALK_SWING, Gait.RUN_SWING, Gait.WALK_PACE, Gait.RUN_PACE)
 

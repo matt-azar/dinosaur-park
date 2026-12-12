@@ -7,8 +7,11 @@ extends Node
 ##  - The kernel keeps its own copy of the heights when the script's change
 ##    (copy on write), ignores heights of the wrong size, and does not leak
 ##    (a reference count of 1: an older binding leaked every object).
-##  - With --nonative, Native.make returns null and the game would use GDScript.
-## Without the library it fails and says so: CI and tools/setup.sh build it.
+##  - The core (`DinoparkNative`): its allocator, row table, job chunks and
+##    random numbers (`self_test`), the tick and seed Sim hands it.
+##  - The world: the park's terrain is the world's map, which any kernel that
+##    joins the world reads, and a kernel that has not keeps a map of its own.
+## The game does not start without the library (Native.stop), so neither does this.
 
 const POINTS := 200000
 
@@ -23,17 +26,33 @@ func _check(ok: bool, what: String) -> void:
 
 func _process(_delta: float) -> void:
 	set_process(false)
+	var core: Object = Native.core()
+	_check(core != null and int(core.call("version")) == Native.CORE, "the library is loaded and its core is version %d" % Native.CORE)
+	var k: Object = Native.make("MapKernel", 2)
 	print("NATIVE status: ", Native.status())
-	if "--nonative" in OS.get_cmdline_user_args():
-		_check(not Native.available() and Native.make("MapKernel") == null, "--nonative turns the library off")
-		_finish()
-		return
-	_check(Native.available(), "the library is loaded (%s)" % Native.status())
-	var k: Object = Native.make("MapKernel")
-	if k == null:
-		_check(false, "MapKernel exists")
-		_finish()
-		return
+	_check(Native.status().contains("MapKernel 2"), "each class answers its own version (%s)" % Native.status())
+	var step: int = core.call("self_test")
+	_check(step == 0, "the core's allocator, row table, job chunks and random numbers hold (step %d)" % step)
+	_check(int(core.call("threads")) == Sim.threads and int(core.call("chunk")) > 0, "jobs may use Sim.threads threads (%d), %d rows a chunk" % [Sim.threads, core.call("chunk")])
+	_check(int(core.call("tick")) == Sim.tick and int(core.call("seed")) == 12345, "the world has Sim's tick (%d) and the run's seed" % Sim.tick)
+	var draw: float = core.call("random", 5, 1, 0)
+	_check(draw >= 0.0 and draw < 1.0 and draw == float(core.call("random", 5, 1, 0)) and draw != float(core.call("random", 6, 1, 0))
+		and draw != float(core.call("random", 5, 2, 0)) and draw != float(core.call("random", 5, 1, 1)),
+		"an entity's random numbers follow from its id, the tick and the purpose")
+	# The park's terrain is the world's map: a kernel that joins the world reads it.
+	var park: Terrain = Game.terrain
+	var joined: Object = Native.make("MapKernel", 2)
+	_check(int(joined.call("in_world")) == 0 and float(joined.call("height_at", 300.0, 280.0)) == 0.0, "a new kernel has an empty map of its own")
+	joined.call("use_world")
+	var park_h := park.height_at(300.0, 280.0)
+	_check(int(park._kernel.call("in_world")) == 1 and int(joined.call("in_world")) == 1
+		and float(joined.call("height_at", 300.0, 280.0)) == park_h and park_h == park.height_at_gd(300.0, 280.0),
+		"the park's terrain is the world's map, and a kernel that joins the world reads it (%.3f m)" % park_h)
+	var rev: int = joined.call("rev")
+	park.apply_brush(Vector2(300.0, 280.0) / park.cell, 6.0, "raise", 2.0)   # the brush works in corners
+	var raised := park.height_at(300.0, 280.0)
+	_check(raised > park_h and float(joined.call("height_at", 300.0, 280.0)) == raised and int(joined.call("rev")) > rev,
+		"an edit to the park's ground reaches the world (%.3f m, handed over %d times)" % [raised, joined.call("rev")])
 	var refs: int = k.call("get_reference_count")
 	_check(refs == 1, "a new kernel has one reference (%d)" % refs)
 	var t := Terrain.new()
@@ -92,7 +111,8 @@ func _process(_delta: float) -> void:
 		if t.height_at(points[i].x, points[i].y) != want[i]:
 			wrong_game += 1
 	var game_ns := (Time.get_ticks_usec() - t0) * 1000.0 / POINTS
-	_check(t._kernel != null and wrong_game == 0, "Terrain.height_at answers from the kernel, the same (%d differ, %.0f ns a lookup)" % [wrong_game, game_ns])
+	_check(int(t._kernel.call("in_world")) == 0 and wrong_game == 0, "a terrain outside the park answers from a kernel of its own, the same (%d differ, %.0f ns a lookup)" % [wrong_game, game_ns])
+	_check(float(joined.call("height_at", 300.0, 280.0)) == raised, "and leaves the world's map alone")
 	var edits_ok := true
 	t.apply_brush(Vector2(60.0, 60.0), 6.0, "raise", 3.0)
 	edits_ok = edits_ok and _same(t, points)
@@ -110,7 +130,7 @@ func _process(_delta: float) -> void:
 	t.load_heights(128, ramp)
 	edits_ok = edits_ok and _same(t, points)
 	_check(edits_ok, "and follows every way the heights are edited or loaded")
-	var empty: Object = Native.make("MapKernel")
+	var empty: Object = Native.make("MapKernel", 2)
 	_check(empty.call("height_at", 10.0, 10.0) == 0.0 and (empty.call("heights_at", points) as PackedFloat32Array).is_empty(), "a kernel with no heights answers 0 and nothing")
 	t.free()
 	_finish()

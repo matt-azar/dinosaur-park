@@ -11,8 +11,19 @@
 # with FAIL, and it ends by itself within the time limit. Logs are kept in
 # $TMPDIR/dinopark-tests/<name>.log. Exit status: the number of failures.
 #
-# A new test: one line in TESTS below, "name | game flags | PASS pattern".
-# The pattern defaults to the name in capitals followed by " PASS".
+# A new test: one line in TESTS below, "name | game flags | PASS pattern",
+# added by its owner at the end of its group. The pattern defaults to the name
+# in capitals followed by " PASS". Flags that begin with a word in capitals
+# are another kind of test:
+#   SCENE path          runs a scene by itself
+#   SAME F1 F2 flags    runs the flags at --fixed-fps F1 and F2 (a --ticks
+#                       run): passes when both print the same TICKS line
+#   REFUSE flags        the game must stop at startup, saying NATIVE FATAL
+#                       and native/build.sh, with a failing exit status
+#
+# The native library is built first (native/build.sh, a few seconds): the game
+# does not start without it, or with one built from other sources. NO_BUILD=1
+# skips that.
 set -u
 cd "$(dirname "$0")/../.."
 
@@ -30,6 +41,9 @@ GODOT=${1:-godot}
 LIMIT=${LIMIT:-900}
 OUT=${TMPDIR:-/tmp}/dinopark-tests
 mkdir -p "$OUT"
+if [ -z "${NO_BUILD:-}" ]; then
+	native/build.sh >"$OUT/native-build.log" 2>&1 || { cat "$OUT/native-build.log"; echo "The native library did not build."; exit 1; }
+fi
 
 TESTS='
 simtest      | --demo --speed=4 --simtest=15000        | LEDGER PASS
@@ -116,9 +130,11 @@ paleo-aggr   | --paleotest=aggressive                  | PACETEST PASS
 titletest    | --title --titletest
 terraintest  | --terraintest
 nativetest   | --nativetest
-nativeoff    | --nativetest --nonative                 | NATIVETEST PASS
+refuse       | REFUSE --demo --nativestale
+ticktest     | --demo --ticktest
+tickrates    | SAME 30 144 --demo --speed=4 --ticks=4000
+tickreserve  | SAME 60 50 --reserve --stock --speed=4 --ticks=1500
 guesttest    | --demo --crowd=150 --guesttest
-guestoff     | --demo --crowd=150 --guesttest --nonative | GUESTTEST PASS
 migratetest  | --migratetest
 rigtest      | SCENE tools/rigging/check.tscn
 '
@@ -137,6 +153,40 @@ run_one() {
 	if [[ $flags == SCENE* ]]; then
 		XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
 			timeout "$LIMIT" "$GODOT" --headless --path . ${flags#SCENE } >"$log" 2>&1
+	elif [[ $flags == SAME* ]]; then
+		# The same tick run at two frame rates must end in the same state.
+		local f1 f2 rest
+		read -r _ f1 f2 rest <<<"$flags"
+		XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
+			timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps "$f1" -- $rest >"$log" 2>&1
+		status=$?
+		if [ $status -eq 0 ]; then
+			rm -rf "$home/data"
+			XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
+				timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps "$f2" -- $rest >"$log.2" 2>&1
+			status=$?
+			cat "$log.2" >>"$log"; rm -f "$log.2"
+		fi
+		if [ $status -eq 0 ]; then
+			if [ "$(grep -c '^TICKS ' "$log")" = 2 ] && [ "$(grep '^TICKS ' "$log" | sort -u | wc -l)" = 1 ]; then
+				echo "${name^^} PASS: the same TICKS line at $f1 and $f2 fps" >>"$log"
+			else
+				echo "$name FAIL: the TICKS lines at $f1 and $f2 fps differ" >>"$log"
+			fi
+		fi
+		( exit $status )
+	elif [[ $flags == REFUSE* ]]; then
+		# The game ends itself with a kill: keep the shell's "Killed" line out of the results.
+		{ XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
+			timeout 120 "$GODOT" --headless --path . --fixed-fps 60 -- ${flags#REFUSE } >"$log" 2>&1; } 2>/dev/null
+		status=$?
+		if [ $status -ne 0 ] && [ $status -ne 124 ] && grep -q "NATIVE FATAL" "$log" && grep -q "native/build.sh" "$log" && ! grep -q "SCRIPT ERROR" "$log"; then
+			echo "${name^^} PASS: stopped with status $status" >>"$log"
+			( exit 0 )
+		else
+			echo "$name FAIL: the game did not refuse to start (status $status)" >>"$log"
+			( exit 1 )
+		fi
 	else
 		XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
 			timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps 60 -- $flags >"$log" 2>&1

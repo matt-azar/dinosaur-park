@@ -2,7 +2,7 @@
 
     cp -a . /tmp/prof && python3 tools/profile/instrument.py /tmp/prof [ONLY_REGEX]
     cd /tmp/prof && godot --headless --path . --import
-    godot --headless --path . --fixed-fps 60 -- --load=showcase --crowd=1000 --framecost=1500
+    godot --headless --path . --fixed-fps 60 -- --showcase --crowd=1000 --framecost=1500
 
 Every top-level function is renamed NAME__r and a wrapper of the old name times
 it (functions with await or super, and _init, are left alone). `--framecost=N`

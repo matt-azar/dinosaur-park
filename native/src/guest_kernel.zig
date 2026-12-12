@@ -10,6 +10,8 @@ const HeightField = @import("height_field.zig").HeightField;
 const MAX_VARIANTS = 64;
 
 pub const GuestKernel = struct {
+    pub const VERSION: i64 = 1;
+
     rows: gd.PackedFloat64Array, // g.ROW numbers a slot
     slots: usize,
     free_from: usize, // no free slot below this

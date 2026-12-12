@@ -17,6 +17,23 @@ if ! command -v godot >/dev/null 2>&1; then
 	echo "dinopark: godot (Godot 4) is not installed or not on PATH" >&2
 	exit 1
 fi
+# The native library is required (docs/native.md): the game refuses to start
+# without it, or with one older than the scripts expect. So when it is missing
+# or a source file is newer than it (after a pull), it is built first (a few
+# seconds; before the import below, which is what makes Godot find a new one).
+built="$here/bin/dinopark.gdextension"
+if [ ! -f "$built" ] || [ -n "$(find "$here/native/src" "$here/native/build.sh" -type f -newer "$built" -print -quit)" ]; then
+	case "$(uname -s)-$(uname -m)" in
+		Linux-x86_64) target=linux ;;
+		Linux-aarch64) target=linux-arm ;;
+		Darwin-*) target=macos ;;
+		*) target= ;;
+	esac
+	if [ -n "$target" ]; then
+		echo "dinopark: building the native library..."
+		"$here/native/build.sh" "$target" >/dev/null || echo "dinopark: native/build.sh failed (run it by itself to see why, or tools/setup.sh to install Zig)" >&2
+	fi
+fi
 stamp="$here/.godot/play_imported"
 if [ ! -f "$stamp" ] || [ -n "$(find "$here" \( -path "$here/.godot" -o -path "$here/.git" -o -path "$here/tools" \) -prune -o -type f -newer "$stamp" -print -quit)" ]; then
 	echo "dinopark: importing new or changed assets..."

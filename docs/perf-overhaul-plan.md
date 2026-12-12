@@ -1,10 +1,13 @@
 # Performance overhaul plan
 
-Written 2026-12-12 (evening) for the large pass Matt asked for: "as much native zig porting of hotspots as possible along with all of the potential improvements you've just outlined". Plan only. Nothing here is built yet. It follows `docs/native-plan.md` (the profile and what the first kernels taught) and `docs/native.md` (the Zig build).
+Written 2026-12-12 (evening) for the large pass Matt asked for: "as much native zig porting of hotspots as possible along with all of the potential improvements you've just outlined". It follows `docs/native-plan.md` (the profile and what the first kernels taught) and `docs/native.md` (the Zig build).
+
+**Phase 0 is built (workstream A, 2026-12-12 night).** The contracts below are written as they stand in the code, and "What phase 0 built" after them is the short list a phase 1 thread starts from. Everything under "Workstreams" from B on is still the plan.
 
 New rules for this pass (Matt, 2026-12-12, relayed by the coordinator):
 
-- The target is a mid-range PC (about a 6-core CPU and a GTX 1660 or RTX 3050 class card). The reference machine is Matt's desktop, `mjapc`. Matt's laptop becomes the Low preset check, not the goal.
+- The target is a mid-range PC (about a 6-core CPU and a GTX 1660 or RTX 3050 class card). The mid-range reference machine is Matt's 2019 gaming laptop, `omarchy`. His older laptop, `mjapc` (i7-10510U, Intel UHD), is the Low preset check, not the goal.
+- Frame rates (Matt, 2026-12-12 22:00 UTC): at least 30 fps everywhere, the Low preset on `mjapc` included. 60 fps is the goal on mid-range machines (`omarchy`), mainly for first person (walking, driving, the helicopter, the rifle). Do not chase 60 on weak hardware: tune the presets and LOD distances to these two figures.
 - The browser build must never constrain the desktop game. It may lag behind or drop features.
 - As much of the simulation's hot code in Zig as is practical.
 - The native library is required (Matt, 20:41 UTC). See "Decisions" near the end.
@@ -34,50 +37,80 @@ Beside these: the render thread setting, the geometry and draw-call pass, backgr
 
 | Phase | What | Who | Blocks |
 |---|---|---|---|
-| 0 | Baseline and tools: per-system timers, benchmark profile, deterministic mode, native core contracts | workstream A alone | everything |
+| 0 (done) | Baseline and tools: per-system timers, benchmark profile, deterministic mode, native core contracts | workstream A alone | everything |
 | 1 | In parallel: B render thread and loading, C guests as rows, D animals as rows and spatial index, E geometry and LOD, F map kernels, G staff and vehicles onto the tick | one thread each | phase 2 |
 | 2 | Threads over the kernels (H), presets retuned (E), whole-game measurement, docs folded together | A and H, then E | merge to master |
 
-Phase 0 must be on dev before any phase 1 thread starts. It is small on purpose (a few hours): it only fixes the contracts the others build on. Phase 1 threads never wait on each other, only on phase 0. Phase 2 starts when C, D and F have their rows and kernels in.
+Phase 0 had to be on dev before any phase 1 thread that touches the simulation started (B and E, which do not, began beside it). It was small on purpose: it only fixed the contracts the others build on. Phase 1 threads never wait on each other, only on phase 0. Phase 2 starts when C, D and F have their rows and kernels in.
 
 ## Contracts
 
-These are fixed by workstream A in phase 0 and changed afterward only by A, on request.
+These were fixed by workstream A in phase 0 and are changed afterward only by A, on request. They are written here as built.
 
 ### 1. The tick (`scripts/sim.gd`, autoload `Sim`)
 
-- `Sim.TICK` is a fixed length of game time (start at 1/15 game-second, tune by measurement). Each frame `Sim` runs as many ticks as the game speed and the real time passed call for, up to a cap a frame (`Sim.MAX_TICKS`, so a slow frame cannot spiral). Paused: none.
-- Systems step in one fixed order, listed in `Sim.ORDER` (guests, parties, animals, wildlife, staff, vehicles, research, events...). A system registers `sim_tick(dt)`.
-- An entity has two halves: `sim_tick(dt)` (simulation: may change state) and `draw_frame(delta, alpha)` (drawing: reads state, changes only what is drawn). `alpha` is how far the frame is between the last tick and the next. Nothing in `_process` may change simulated state once a file is converted.
-- `Game.sim_dt(delta)` stays for unconverted code and returns what it does today, so files convert one at a time.
-- Tests: `--ticks=N` runs N ticks and quits, replacing `--fixed-fps 60` and frame counts in new tests. The same seed and tick count give the same run at any frame rate.
+- `Sim.TICK` is 1/15 game-second (four 60 fps frames at speed 1, one at speed 4, which is the step the headless tests always took). Each frame `Sim` runs as many ticks as the game speed and the real time passed call for, at most `Sim.MAX_TICKS` (8) a frame, so a slow frame cannot spiral: the game falls behind real time instead and the backlog is dropped. Paused, or held (`Sim.hold("loading")` / `Sim.release("loading")`): none.
+- A system is any object registered in a slot: `Sim.register("vehicles", self)`. The slots step in the order of `Sim.ORDER` (clock, guests, parties, arrivals, animals, livestock, fishery, wildlife, staff, medical, security, vehicles, research, events, marketing, story, world), every tick. Several systems may share a slot and step in the order they registered. A freed system drops out by itself. `Sim.unregister(self)` takes one out. A new slot is one line in `ORDER`, added by A on request.
+- A system has either half or both: `sim_tick(dt)` (simulation: may change state, `dt` is always `Sim.TICK`) and `draw_frame(delta, alpha)` (drawing: reads state, changes only what is drawn). `alpha` is how far the frame is between the last tick and the next, 0 to 1 (1 in a locked run). Each frame `Sim` runs the due ticks, then every `draw_frame` once, all before any node's `_process` (`Sim` is the first autoload and has process priority -1000). Nothing in `_process` or `draw_frame` may change simulated state once a file is converted.
+- A system registers once for the kind, not once an entity: a manager object loops over its entities (or its rows) in `sim_tick`. `Sim.begin(park, seed)` in `main.gd` forgets every system of the park before, so register when the park is built.
+- `Game.sim_dt(delta)` stays for unconverted code and returns what it did (`delta * Game.speed`), so files convert one at a time. `Sim.tick` is the tick number, `Sim.now()` the game time in seconds since the park started, `Sim.ticks_frame` how many ticks this frame ran.
+- Tests: `--ticks=N` runs N ticks and quits with a `TICKS <n> <checksum>` line, and is what new tests use in place of frame counts (`--simtest=N --ticks=N` keeps the `DAY` lines). It locks the tick to the frame: every frame is one tick for everything, unconverted code included (`Game.sim_dt` returns `TICK`), and with the engine's `--fixed-fps F`, any F, the frame's own delta is a tick's worth of real time too, so the UI and its timers see the same frames. The same seed and tick count then give the same checksum at any `--fixed-fps` (`tickrates` and `tickreserve` in `run_all.sh` compare 30 with 144 and 60 with 50). `--deterministic` locks the same way without a tick count and runs the library's jobs on one thread.
+- `--unlocked` with `--ticks` keeps the real pace (ticks follow frame time and speed) and still stops after exactly N. Two frame rates then agree only when nothing per frame changes simulated state, so it is the test a workstream runs on a scene whose code it has fully converted. The unconverted game does not pass it, and not only because of `_process`: an exhibit's marks are measured when something asks (the UI's refresh among others), so they follow the frame rate too. G's acceptance ("a park at 30 and 144 fps gives the same checksum") is this flag once everything is on the tick.
+- Seeded runs moved once with phase 0, and will again whenever a thread adds or removes an object made at startup: several systems spread their timing by `get_instance_id()` (`shifts.gd`, `crowd.gd`, `speech.gd`, `park_sim.gd`), so one more autoload shifts them. Converted code should take its phase from the entity's row id or its own counter, never the instance id.
 
 ### 2. Rows and the thin object
 
-- Rows are 64-bit numbers in arrays owned by the library, a fixed set of named fields per kind (`GuestDraw` in `scripts/entities/guest_draw.gd` is the pattern). Field indexes are constants in one GDScript file and one Zig file per kind, kept in step, checked by a test that compares them through a `fields()` method of the kernel.
+- Rows are 64-bit numbers in arrays owned by the library, a fixed set of named fields per kind (`GuestDraw` in `scripts/entities/guest_draw.gd` is the pattern). `native/src/rows.zig` has the table every kind uses: `rows.Table` (`init(width)`, `add()` gives the lowest free id with the row wiped, `remove(id)`, `row(id)`, `all()` and `taken()` to loop over, `clear()`).
+- A kind declares its fields once in Zig as `pub const F = enum(usize) { X, Y, ... }` and its class offers `fields()` returning `rows.names(F)`. The GDScript side keeps constants of the same names, and a test calls `Native.fields_differ(kernel, Script)`, which says which names are missing or have another index ("" when they agree).
 - An entity keeps a GDScript object with the same public names as today (`position`, `state`, `hunger`, `hidden`...). Fields that moved are properties that read and write the row. Other threads' code and the UI do not change.
 - Strings, references to other objects, dictionaries and decisions stay in GDScript on the object. Only numbers and small codes move.
 - An id is a row index, stable for the entity's life, reused after it is freed. Rows are wiped on reuse.
 
 ### 3. The native world (`native/src/world.zig`)
 
-- One `World` struct holds what kernels share: the height field, cell grids (water, walkable, region, bridge, fence edges), the spatial index, and the row tables of each kind. `main.zig` owns the single instance.
-- A kernel file exports plain functions over `World` and slices. Its class file (the binding) only converts arguments. Kernels call each other directly in Zig.
-- GDScript hands map arrays over when they change (`rev` counters, as `Terrain.rev` and `ParkMap.bridge_rev` do today). Kernels never call into the engine.
-- Versions: each native class has its own `version()`; `Native.make(cls, want)` checks that class only. No shared `VERSION` number, so workstreams do not collide on it.
+- One `World` holds what kernels share. `world.get()` is the running park's. `Sim.begin` resets it for each park (`DinoparkNative.reset(seed)`), and `Sim` tells it the tick before the systems step (`begin_tick`), so a kernel reads `world.tick` and `world.seed`.
+- A part of the world is a struct in its owner's file with `init(self)` and `deinit(self)`, and three lines in `world.zig` (the field, its `init`, its `deinit`), added by its owner. The first part is `map: Map` (`native/src/map.zig`, F's from now on), holding the height field. D adds the spatial index, C and D their row tables.
+- A kernel file exports plain functions over `*World` and slices. Its class file (the binding) only converts arguments. Kernels call each other directly in Zig and never call into the engine.
+- GDScript hands map arrays over when they change (`rev` counters, as `Terrain.rev` and `ParkMap.bridge_rev` do today). A class that works on the park's map calls `use_world()` once (`Terrain.join_world()` does it for the park's terrain). Without it a `MapKernel` keeps a private map, which is what the title screen's and the tests' made-up terrains use, so they never disturb the park's.
+- Memory: `gd.allocator` (in `gdext.zig`) is a Zig allocator backed by the engine's, for lists and scratch space. Packed arrays (`gd.PackedFloat64Array`, `PackedInt64Array`, `PackedVector3Array`, `PackedByteArray`, ...) are for anything handed to or from the script. An engine object can be taken as an argument (`gd.Object`) and called through `gd.methodBind` / `gd.callBind`.
+- Versions: each native class declares `pub const VERSION: i64` and gets a `version()` method from `registerClass`. `Native.make("MapKernel", 2)` checks that class only and stops the game if it does not match exactly. Raise a class's number, and the number at its `Native.make` call, whenever its methods or what they compute change. There is no shared version number left to collide on (`Native.CORE` is the core class's own, A's).
 
 ### 4. Threads (`native/src/jobs.zig`)
 
 - Only the library starts threads, only over rows, only inside one kernel call that returns when all are done. No engine object is touched off the main thread.
-- A job splits a row range into fixed chunks. Each chunk writes only its own rows or its own output slice. Anything shared (a kill, a purchase, a collision between two rows) is written to a per-chunk list and applied on the main thread in row order afterward.
-- Random numbers in a threaded kernel come from a seed made of the entity's id and the tick number, never from a shared generator.
-- `Sim.threads` (setting, default cores minus 2, at least 1). With 1, or with `--deterministic`, chunks run in order on the calling thread and must give the same rows as with many threads. A test checks that.
+- A kernel's loop over rows goes through `jobs.each(ctx, n, body)`, which calls `body(ctx, chunk, from, to)` for every chunk of `jobs.CHUNK` (256) rows. The chunk size is fixed, so chunks and their lists do not depend on the number of threads. Each chunk writes only its own rows or its own output slice. Anything shared (a kill, a purchase, a collision between two rows) is written to a per-chunk list (indexed by `chunk`) and applied on the main thread in chunk order afterward, which is row order.
+- Random numbers in a kernel come from `world.random(id, salt)` (`rng.at(seed, id, tick, salt)` in `native/src/rng.zig`): a generator of the entity's own for this tick and purpose, the same on any thread in any order. Never from a shared generator. GDScript can draw the same numbers for a reference with `Native.core().random(id, salt, k)`.
+- In phase 0 `each` runs the chunks in order on the calling thread. H puts the pool behind it without changing how it is called, so C and D write their loops this way from the start.
+- `Sim.threads` (default cores minus 2, at least 1; `--threads=N`; `Sim.set_threads(n)`) is handed to the library as `jobs.threads`. With 1, or with `--deterministic`, chunks run in order on the calling thread and must give the same rows as with many threads. A test checks that (H).
 - The browser build runs with 1.
 
 ### 5. Measuring
 
-- `--framecost=N` prints, beside the mean, the median and a line a system (guests, animals, wildlife, staff, vehicles, map, drawing prep), from timers `Sim` keeps round each system's tick. Every workstream reports its own line before and after.
-- `./play --benchmark=all` on a real machine is the only GPU figure. The cloud has no GPU. Each rendering change is checked in the cloud for draw calls and triangles (the `RENDER` line) and confirmed on Matt's machines.
+- `--framecost=N` prints the mean and the median frame from frame 300 to N, then a `COST` line a system: guests, animals, wildlife, staff, vehicles, world (the map and the park's own node), player, drawing (what the game prepares for the renderer), ui, engine (what the engine does between our scripts: scene tree, physics, rendering) and rest. Each line names its parts (`visitor`, `park_sim`, `dinosaur`, `livestock`...). The lines add up to the mean frame, and `COST sum` says so. Every workstream reports its own line before and after.
+- A converted system is timed round its ticks and its draws, under its slot's line (`Sim.SLOT_LINE`). Unconverted nodes are timed by putting each kind in its own process-priority group with a marker node between groups. That keeps the order kinds ran in, with one difference: entities of different kinds under `Game.entities` used to run interleaved in the order they were made, and while measuring they run kind by kind. So a seeded run with `--framecost` is not the same run as without it (`--nomeasure` prints the frame figures without the timers). Measuring costs nothing that shows (11.2 to 12.0 ms with, 11.5 to 11.8 without, on the showcase with 1,000 guests).
+- Time spent inside another system's line can be named with `var t := Sim.clock()` ... `Sim.charge("map.sight", t)`. It is listed apart ("of which, inside the lines above") and not added twice. A file whose script should count under another line is one entry in `Sim.SCRIPT_LINE`, added by A on request.
+- The benchmark measures the same way and writes "The frame by system" for each preset into its report.
+- `./play --benchmark=all` on a real machine is the only GPU figure. The cloud has no GPU. Each rendering change is checked in the cloud for draw calls and triangles (`--rendercount`) and confirmed on Matt's machines.
+- The showcase park in a headless test is `--showcase` (`--load=showcase` only worked where a save of that name existed, and now falls back to it).
+
+### What phase 0 built
+
+The list a phase 1 thread starts from. Details are in the contracts above, `scripts/sim.gd`'s header and `docs/native.md`.
+
+| What | Where | For |
+|---|---|---|
+| `Sim.register(slot, system)`, `sim_tick(dt)`, `draw_frame(delta, alpha)`, `Sim.ORDER`, `Sim.hold` / `release`, `Sim.tick`, `Sim.now()` | `scripts/sim.gd` | B (hold while loading), C, D, G |
+| `--ticks=N`, `--deterministic`, `--unlocked`, `--threads=N`, `--showcase` | `scripts/sim.gd`, `main.gd` | every test from now on |
+| `--framecost=N` `COST` lines, `Sim.clock()` / `Sim.charge(key, t)`, `Sim.cost()` | `scripts/sim.gd` | every workstream's before and after |
+| `Native.make(cls, want)`, `pub const VERSION` a class, `Native.core()`, `Native.stop(why)` | `scripts/util/native.gd`, `native/src/gdext.zig` | C, D, F |
+| `World` and its parts, `world.get()`, `world.random(id, salt)` | `native/src/world.zig` | C, D, F |
+| `Map` (heights so far), `MapKernel.use_world()`, `Terrain.join_world()` | `native/src/map.zig`, `map_kernel.zig` | F takes these over |
+| `rows.Table`, `rows.names(F)`, `fields()`, `Native.fields_differ` | `native/src/rows.zig` | C, D |
+| `jobs.each`, `jobs.CHUNK`, `jobs.threads` | `native/src/jobs.zig` | C, D now, H in phase 2 |
+| `gd.allocator`, `gd.Object`, `gd.PackedInt64Array`, `gd.PackedVector3Array`, `gd.methodBind` | `native/src/gdext.zig` | C, D, F |
+| Tests `refuse`, `ticktest`, `tickrates`, `tickreserve`; the suite builds the library first | `tools/test/run_all.sh` | all |
+
+What phase 0 did not do, on purpose: no system is converted yet. Every `_process` still steps as before, and the `COST` lines come from the node groups. The game's clock (`Game._process`) is still per frame and belongs in the `clock` slot when G converts the rest.
 
 ## Workstreams
 
@@ -87,10 +120,10 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 
 - **Goal:** the tick, the measuring tools, the deterministic mode and the native core that the others build on. Afterward: integrate, keep the suite green, measure the whole.
 - **Owns:** `scripts/sim.gd` (new), `scripts/util/native.gd`, `scripts/benchmark.gd`, `native/src/main.zig`, `native/src/gdext.zig`, `native/src/world.zig` (new), `native/src/jobs.zig` (new, phase 2 with H), `native/build.sh`, `tools/test/run_all.sh`, `tools/setup.sh`, `.github/workflows/tests.yml`, `tools/profile/`, `docs/perf-overhaul-plan.md`, `docs/native.md`.
-- **Delivers in phase 0:** `Sim` with the tick loop driving a list of systems (at first one system that calls the old per-frame code, so nothing changes yet); `--ticks`, `--deterministic`; per-system timers and the new `--framecost` lines; per-class versions in `Native`; `World` with the height field moved into it and `MapKernel` reading it; binding support for passing an engine object and for 64-bit integer arrays if a workstream needs them; the benchmark writing a logic breakdown; a baseline table in this file (cloud logic figures per system, and Matt's benchmark on the mid-range machine).
+- **Delivers in phase 0 (done, see "What phase 0 built"):** `Sim` with the tick loop driving a list of systems (at first one system that calls the old per-frame code, so nothing changes yet); `--ticks`, `--deterministic`; per-system timers and the new `--framecost` lines; per-class versions in `Native`; `World` with the height field moved into it and `MapKernel` reading it; binding support for passing an engine object and for 64-bit integer arrays if a workstream needs them; the benchmark writing a logic breakdown; a baseline table in this file (cloud logic figures per system, and Matt's benchmark on the mid-range machine).
 - **Library required:** A also makes the library required. The game stops at startup with a clear message when the library is missing or a class's version does not match. `--nonative`, `DINOPARK_NONATIVE` and the `guestoff` line of `run_all.sh` go. The GDScript twins that exist (`height_at_gd`, `present_gd`, `follow_gd`, `render_gd`) are no longer called by the game and stay only as references for `--nativetest` and `--guesttest`. `docs/native.md` is updated to say so.
 - **Acceptance:** suite green; the game refuses to start without the library, with the message naming `native/build.sh`; `--framecost` lines add up to the frame; a tick-count run prints the same checksum at `--fixed-fps 30` and `60`.
-- **Risks:** the tick changes when things happen, so seeded tests shift. Phase 0 keeps the old per-frame path as the default until each file converts, so shifts arrive one workstream at a time.
+- **Risks:** the tick changes when things happen, so seeded tests shift. Phase 0 keeps the old per-frame path as the default until each file converts, so shifts arrive one workstream at a time. (As it turned out, phase 0 itself shifted seeded runs once, by adding the `Sim` autoload: see the last point of "The tick".)
 
 ### B. Render thread and background loading
 
@@ -107,7 +140,7 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 - **Owns:** `scripts/entities/visitor.gd`, `party.gd`, `crowd.gd`, `guest_draw.gd`, `scripts/park_sim.gd`, `scripts/world/visitor_renderer.gd`, `scripts/guest_test.gd`, `scripts/crowd_test.gd`, `scripts/guest_tests.gd`, `native/src/guests.zig`, `guest_kernel.zig`, `docs/perf/guests.md` (new).
 - **Steps:** (1) `Visitor` stops being a node: a plain object with the same names, its place and facing in rows (`position` and `rotation` become properties), drawn only by the renderer as now. (2) Needs, timers and state codes move into rows. (3) Kernels: needs and timers for all, followers for all (party tables in rows), walking a route (routes as arrays of points in the library), drawing as today. Each kernel returns short lists of ids for GDScript to act on (timer ran out, route finished, needs a thought). (4) Convert to `sim_tick` and `draw_frame`.
 - **Contracts:** keeps every public name other files read (56 files mention guests). Anything that must change is announced to the coordinator first. Uses `World` for ground and bridges. Leaves chunked row ranges ready for H.
-- **Acceptance:** `--guesttest` extended to each kernel against a GDScript reference on made-up guests; suite green; guests line of `--framecost` at 1,000 guests from about 13 ms toward 3; 5,000 guests run.
+- **Acceptance:** `--guesttest` extended to each kernel against a GDScript reference on made-up guests; suite green; guests line of `--framecost` at 1,000 guests from 7.4 ms (the Baseline) toward 2, and at 5,000 from 39 toward 10.
 - **Risks:** the largest change in the pass. Other threads edit the guest inspector and guest pathing: they must rebase onto C, not the other way, and should hold changes to `visitor.gd` while C's step 1 is in flight.
 
 ### D. Animals as rows and the spatial index
@@ -116,14 +149,14 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 - **Owns:** `scripts/entities/dinosaur.gd`, `stock.gd`, `water_habitat.gd`, `dino_routine.gd`, `scripts/livestock.gd`, `scripts/wildlife.gd`, `scripts/reserve_test.gd`, `scripts/behavior_test.gd`, `native/src/spatial.zig`, `animals.zig`, `animal_kernel.zig` (new), `docs/perf/animals.md` (new).
 - **Steps:** (1) `SpatialIndex` in `World`: a grid rebuilt each tick from the rows, with queries by radius, kind and a filter mask; replace `_look_out`, `Livestock.near`, `dinos_near`, `_nearest_threat`, `_keep_clear`, `_warn_herd`. (2) Livestock rows and kernels (the simplest animal, over a thousand of them): needs, grazing draw-down, movement and separation. (3) Dinosaur rows for place, needs and timers; movement and steering kernels. Decisions (`_decide`, hunting choices, breeding) stay GDScript. (4) Convert to `sim_tick` and `draw_frame`; `DinoModel` draws from eased state.
 - **Contracts:** dinosaurs stay nodes (they have models and skeletons), so their place is mirrored: the row is the truth during a tick and the node is set in `draw_frame`. Uses F's cell grids through `World`. Offers the spatial index to C (guests near an animal) and G.
-- **Acceptance:** kernel-against-reference tests in `--nativetest`; `--reservetest` and `--behaviortest` green; 40-day reserve runs on four seeds keep every species alive as today (`tools/test/reserve_runs.py`); animals line at 1,416 animals and 4x from about 20 ms toward 6.
+- **Acceptance:** kernel-against-reference tests in `--nativetest`; `--reservetest` and `--behaviortest` green; 40-day reserve runs on four seeds keep every species alive as today (`tools/test/reserve_runs.py`); animals line at 1,416 animals and 4x from 17.3 ms (the Baseline) toward 5.
 - **Risks:** reserve balance is sensitive to order and timing. Budget time for re-tuning after the tick lands, and compare populations, not exact lines.
 
 ### E. Geometry, draw calls, LOD and presets
 
 - **Goal:** far fewer triangles and draw calls for the same picture, then presets retuned for the new target with the freed budget spent on looks at High and Ultra.
 - **Owns:** `scripts/world/park_visuals.gd`, `clutter.gd`, `litter_renderer.gd`, `effects.gd`, `scripts/entities/building.gd`, `dino_model.gd`, `person.gd`, `scripts/util/` (`looks.gd`, `mesh_builder.gd`, `park_art.gd`, `ride_models.gd`, `tex.gd`, `loft.gd`), `shaders/`, `assets/environment/`, `tools/environment/`, `scripts/settings.gd`, `docs/perf/rendering.md` (new).
-- **Steps:** (1) Count first: triangles and draw calls by kind on the showcase (buildings, fences, trees near and far, clutter, people, animals, terrain, water). (2) Far meshes for buildings and decorations (a second, simpler mesh past a distance, as fences have). (3) Static scenery of a chunk merged into one mesh a material. (4) Small things culled by distance and size. (5) Dinosaur models: a lower level of detail and slower skeleton updates far away. (6) Presets: Low for Matt's laptop (must reach 45 fps there at 350 guests), Medium and High for the mid-range target, Ultra open-ended.
+- **Steps:** (1) Count first: triangles and draw calls by kind on the showcase (buildings, fences, trees near and far, clutter, people, animals, terrain, water). (2) Far meshes for buildings and decorations (a second, simpler mesh past a distance, as fences have). (3) Static scenery of a chunk merged into one mesh a material. (4) Small things culled by distance and size. (5) Dinosaur models: a lower level of detail and slower skeleton updates far away. (6) Presets: Low for Matt's laptop (at least 30 fps there at 350 guests, Matt's floor, not more), Medium and High for the mid-range target (60 fps as the goal on `omarchy`, first person first), Ultra open-ended.
 - **Contracts:** none with the simulation. Reads only. Animal model LOD is agreed with D (D owns `dinosaur.gd`, E owns `dino_model.gd`).
 - **Acceptance:** showcase overview on Medium under 600 draw calls and under 1 million triangles with before and after pictures that match; Matt's benchmark on both machines.
 - **Risks:** looks. Every step ships with a before and after picture.
@@ -142,7 +175,7 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 - **Goal:** everything that is not a guest or an animal steps on the tick and draws eased, so the whole game is off per-frame simulation.
 - **Owns:** `scripts/staff.gd`, `scripts/medical.gd`, `scripts/research.gd`, `scripts/events.gd`, `scripts/entities/vehicle.gd`, `staff_walker.gd`, `cleaner.gd`, `gardener.gd`, `guard.gd`, `medic.gd`, `helicopter.gd`, `employee.gd`, `surveyor.gd`, `park_manager.gd`, `scripts/marketing.gd`, `docs/perf/tick-rest.md` (new).
 - **Work:** split each `_process` into `sim_tick` and `draw_frame`; vehicles ease along their route between ticks. The player (walk mode, driving, flying) stays per frame: input must feel immediate.
-- **Acceptance:** suite green; a park at 30 and 144 fps gives the same checksum after the same ticks; staff and vehicles lines of `--framecost`.
+- **Acceptance:** suite green; a park at 30 and 144 fps gives the same checksum after the same ticks (`--ticks=N --unlocked`, once C and D are on the tick too; until then on a scene with only G's kinds in it); staff and vehicles lines of `--framecost`.
 - **Risks:** medium, wide but shallow. Bus doors and boarding are timing-sensitive.
 
 ### H. Threads over the kernels (phase 2)
@@ -177,17 +210,31 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 - If the suite is red on `dev` after a pull and the cause is not yours, tell A and carry on with what is unaffected.
 - Every measurement in a reply names the scene, the flags and the system line it came from.
 
-## Baseline (phase 0 fills this in)
+## Baseline
 
-| Scene | Flags | Total logic | Guests | Animals | Wildlife | Staff and vehicles | Map | Drawing prep |
-|---|---|---|---|---|---|---|---|---|
-| Showcase, 1,000 guests, 1x | `--load=showcase --crowd=1000` | | | | | | | |
-| Showcase, 5,000 guests, 1x | `--crowd=5000` | | | | | | | |
-| Reserve, 1,416 animals, 4x | `--reserve --cells=384 --stock --stockx=4 --livestock=65 --speed=4` | | | | | | | |
-| Benchmark, mid-range PC | `./play --benchmark=all` | not yet: `mjapc` turned out to be the laptop (below) | | | | | | |
-| Benchmark, laptop (mjapc) | `./play --benchmark=all` | Low 27.9 fps, Medium 20.9, High 14.4, Ultra 10.0 (below) | | | | | | |
+Logic by system, measured by workstream A on 2026-12-12 night in a cloud container (4 cores, headless, `godot --headless --path . --fixed-fps 60 -- <flags> --framecost=1500`, mean ms a frame over frames 300 to 1,500, nothing converted to the tick yet). These are the "before" figures of each workstream's line. The cloud varies by about half a millisecond between runs on the first row and more on the others, so compare lines, not totals.
 
-Laptop baseline, 2026-12-12 (dev ae8f5b2, native library loaded). mjapc is Matt's laptop (i7-10510U, Intel UHD, 12 GB, Mesa 26.3.1, mains power, "performance" profile), not a mid-range desktop: the mid-range row still needs its own machine. Benchmark window 1896 x 1030, 350 guests, vsync off:
+| Scene | Flags | Mean frame | Median | Guests | Animals | Wildlife | Staff | Vehicles | World | Drawing | UI | Engine |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Showcase, 1,000 guests, 1x | `--showcase --crowd=1000` | 11.57 | 10.91 | 7.43 | 1.17 | 0.00 | 0.87 | 0.80 | 0.30 | 0.27 | 0.44 | 0.25 |
+| Showcase, 5,000 guests, 1x | `--showcase --crowd=5000` | 44.27 | 43.56 | 39.32 | 1.29 | 0.00 | 0.98 | 1.04 | 0.34 | 0.40 | 0.52 | 0.32 |
+| Reserve, 376 dinosaurs and 1,040 livestock, 4x | `--reserve --cells=384 --stock --stockx=4 --livestock=65 --speed=4` | 19.85 | 19.13 | 0.09 | 17.28 | 0.20 | 0.09 | 0.01 | 0.15 | 0.11 | 0.62 | 1.25 |
+
+- Guests at 1,000: `visitor` 6.72, `park_sim` 0.62, `visitor_renderer` 0.09. At 5,000: `visitor` 35.75, `park_sim` 3.26, `visitor_renderer` 0.31. The cost is the per-guest script step, and it grows in step with the number of guests (7.4 ms a thousand at 1,000, 7.9 at 5,000). That is C's line.
+- Animals in the reserve: `dinosaur` 9.27 (376 of them, 25 µs each a frame), `livestock` 8.00 (1,040, 7.7 µs each). That is D's line. The reserve's larger engine share (1.25) is the scene tree moving 1,400 nodes.
+- Staff in the showcase: `commuter` 0.41, `staff` 0.18, `cleaner` 0.12, `gardener` 0.12. Vehicles: `vehicle` 0.78. Those are G's lines.
+- The map has no line of its own yet: its cost is inside its callers' lines. F names it with `Sim.charge("map.sight", t)` and the like, which lists it under "of which" without counting it twice.
+- The cloud figures near the top of this file (about 17 ms with 13 of it guests, and 23 ms for the reserve) are from the morning's profile, on older code and another container, and are not comparable with this table. The laptop's headless figures below (18.9 and 32.1 ms) are both 1.6 times these, which is the difference between the two CPUs.
+- `--load=showcase` loads nothing where there is no save of that name (a fresh cloud thread), which gave a 0.45 ms frame of an empty island. Use `--showcase`.
+
+Benchmarks on real machines (`./play --benchmark=all`). The benchmark report now also carries "The frame by system" for each preset, so the next run on either machine splits logic from drawing.
+
+| Machine | Result |
+|---|---|
+| Mid-range, `omarchy` (Matt's 2019 gaming laptop) | being measured in the thread "Benchmark the gaming laptop as mid-range". Its figures go here |
+| Laptop, `mjapc` | Low 27.9 fps, Medium 20.9, High 14.4, Ultra 10.0 (below) |
+
+Laptop baseline, 2026-12-12 (dev ae8f5b2, native library loaded). mjapc is Matt's laptop (i7-10510U, Intel UHD, 12 GB, Mesa 26.3.1, mains power, "performance" profile), not a mid-range desktop: the mid-range machine is `omarchy`. Benchmark window 1896 x 1030, 350 guests, vsync off:
 
 | Preset | fps | 1% low | mean ms | GPU ms | draw CPU ms | draw calls | triangles |
 |---|---|---|---|---|---|---|---|
@@ -201,14 +248,19 @@ Laptop baseline, 2026-12-12 (dev ae8f5b2, native library loaded). mjapc is Matt'
 - Logic headless on the laptop: showcase with 1,000 guests 18.9 ms mean (cloud about 17), reserve with 376 dinosaurs and 1,040 livestock at 4x 32.1 ms (cloud 23.1).
 - On screen at Medium with `--framecost` (starting camera, vsync on; the benchmark has no crowd or reserve option): showcase with 1,000 guests 52.5 ms (19 fps), reserve 88.0 ms (11 fps).
 
-Targets for the end of the pass, on the mid-range machine (see Decisions 2): 60 fps on High with 2,000 guests in the showcase, and a full reserve (1,500 animals) at 4x speed at 60 fps. On the laptop: 45 fps on Low with 350 guests.
+Targets for the end of the pass (Matt, 2026-12-12 22:00 UTC, which replace the 45 fps on Low written here before):
+
+- At least 30 fps everywhere, the Low preset on the laptop (`mjapc`) with 350 guests included. Low measures 27.9 fps there today (35.8 ms a frame), so it is short by about 2.5 ms. (Our reading of "everywhere": every scene and mode on a machine at the preset meant for it, not Ultra on the laptop.)
+- 60 fps as the goal on the mid-range machine (`omarchy`), mainly for first person (walking, driving, the helicopter, the rifle): High with 2,000 guests in the showcase, and a full reserve (1,500 animals) at 4x speed.
+- Do not chase 60 on weak hardware. Where a choice trades the laptop's frame rate above 30 against looks or play on the mid-range machine, the mid-range machine wins (from Matt's rule of 20:12 UTC: the laptop is a Low reference, not the target).
 
 ## Decisions (Matt, 2026-12-12 20:41 UTC: "Yes to all")
 
 1. **The native library is required** on every platform. The browser build uses its own build of it, on one thread, and may lag or lack features. GDScript references are kept only in tests, for the pure kernels. Workstream A makes the switch in phase 0.
-2. **The mid-range reference is Matt's desktop, `mjapc`.** A thread can benchmark it directly. The laptop is kept as the Low preset check. `mjapc`'s CPU and graphics card are not recorded here yet: the first benchmark file names them, and A writes them into the Baseline table. If it is well above the mid-range class in the rules, say so to Matt, because the targets would then need a margin. **Correction, 2026-12-12 evening:** the first benchmark on `mjapc` shows it is Matt's laptop (i7-10510U, Intel UHD), not a desktop. Its figures are the laptop row of the Baseline. The mid-range reference machine is still to be named by Matt.
+2. **The mid-range reference is Matt's desktop, `mjapc`.** A thread can benchmark it directly. The laptop is kept as the Low preset check. `mjapc`'s CPU and graphics card are not recorded here yet: the first benchmark file names them, and A writes them into the Baseline table. If it is well above the mid-range class in the rules, say so to Matt, because the targets would then need a margin. **Correction, 2026-12-12 evening:** the first benchmark on `mjapc` shows it is Matt's laptop (i7-10510U, Intel UHD), not a desktop. Its figures are the laptop row of the Baseline. The mid-range reference machine is Matt's 2019 gaming laptop, `omarchy` (named by Matt the same evening).
 3. **Seeded results shift.** Day-by-day test lines and reserve populations will not match old runs. Tests are rebased on new figures and balance is compared by outcome.
 4. **Guest code is frozen** for other threads while workstream C moves guests off nodes.
+5. **Frame rates** (Matt, 22:00 UTC): at least 30 fps everywhere, Low on `mjapc` included. 60 fps is the goal on mid-range machines (`omarchy`), mainly for first person. Do not chase 60 on weak hardware.
 
 ## Thread prompts
 
@@ -227,7 +279,7 @@ Each prompt assumes the thread reads `CLAUDE.md`, runs `tools/setup.sh`, and rea
 > Read docs/perf-overhaul-plan.md, docs/native.md and docs/concepts/reserve.md. You are workstream D. Build the spatial index in the native world and replace the who-is-near scans, then move livestock and then dinosaurs' place, needs and timers into rows with movement kernels, in the steps of your section. Decisions stay GDScript. Edit only the files D owns. Keep `--reservetest` and `--behaviortest` green and compare 40-day reserve runs on four seeds before and after. Report the animals line of `--framecost` in the 1,416-animal reserve at 4x. Write docs/perf/animals.md.
 
 **E. Geometry, draw calls, LOD and presets**
-> Read docs/perf-overhaul-plan.md and docs/concepts/performance.md. You are workstream E. Count triangles and draw calls by kind on the showcase first and post the table. Then cut them in the steps of your section, each with a before and after picture. Edit only the files E owns. At the end retune the presets for the mid-range target with Low for the laptop. GPU figures come only from `./play --benchmark=all` on `mjapc` (the reference): run it there directly when a step is ready, or ask Matt for a run. Write docs/perf/rendering.md.
+> Read docs/perf-overhaul-plan.md and docs/concepts/performance.md. You are workstream E. Count triangles and draw calls by kind on the showcase first and post the table. Then cut them in the steps of your section, each with a before and after picture. Edit only the files E owns. At the end retune the presets for the mid-range target with Low for the laptop. GPU figures come only from `./play --benchmark=all` on `omarchy` (the mid-range reference) and `mjapc` (the Low check): run it there directly when a step is ready, or ask Matt for a run. Write docs/perf/rendering.md.
 
 **F. Map kernels**
 > Read docs/perf-overhaul-plan.md and docs/native.md. You are workstream F. Move the map's cell grids into the native world with change counters at every write, then port `sight`, `can_step`, `fenced`, regions and `ground_y` with bridge decks, each to the bit against its GDScript in `--nativetest`. Publish the Zig function list in docs/perf/map.md in your first push: workstreams C and D code against it. Make terrain generation callable off the main thread for workstream B. Edit only the files F owns.

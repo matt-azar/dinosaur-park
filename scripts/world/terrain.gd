@@ -32,10 +32,11 @@ var cell_bend: Callable
 ## Optional lock test: func(x: int, z: int) -> bool. Locked corners can't be edited.
 var vertex_locked: Callable
 
-## The native MapKernel, or null (no library, `--nonative`). It shares
-## `heights` until the script next writes them, so every writer ends in
-## `_after_edit` or `_mark_all_dirty`, which hand it the heights again.
-var _kernel: Variant = Native.make("MapKernel")
+## The native MapKernel (docs/native.md). It shares `heights` until the script
+## next writes them, so every writer ends in `_after_edit` or
+## `_mark_all_dirty`, which hand it the heights again. A terrain has a map of
+## its own (a preview, a test) until `join_world` makes it the park's.
+var _kernel: Object = Native.make("MapKernel", 2)
 var _kernel_stale := true
 ## Goes up whenever the heights change: others that keep a copy (GuestDraw) watch it.
 var rev := 0
@@ -206,20 +207,25 @@ func cell_slope(c: Vector2i) -> float:
 	return maxf(maxf(a, b), maxf(d, e)) - minf(minf(a, b), minf(d, e))
 
 
+## Makes this the park's ground: from now on its heights are the native
+## world's map, which every kernel reads (native/src/world.zig). main, once.
+func join_world() -> void:
+	_kernel.use_world()
+	_kernel_stale = true
+
+
 ## Exact surface height at a world position (matches the rendered triangles).
 ## Asked about a thousand times a frame in a full park, so the native library
-## answers when it is there (`MapKernel`, docs/native.md: about a fifth of the
-## time); `height_at_gd` is the reference and the fallback, the same to the bit.
+## answers (`MapKernel`, docs/native.md: about a fifth of the time).
+## `height_at_gd` is its reference in `--nativetest`, the same to the bit.
 func height_at(wx: float, wz: float) -> float:
-	if _kernel != null:
-		if _kernel_stale:
-			_kernel_stale = false
-			_kernel.set_heights(heights, n, cell)
-		return _kernel.height_at(wx, wz)
-	return height_at_gd(wx, wz)
+	if _kernel_stale:
+		_kernel_stale = false
+		_kernel.set_heights(heights, n, cell)
+	return _kernel.height_at(wx, wz)
 
 
-## `height_at` in GDScript.
+## `height_at` in GDScript: the reference for tests, not called by the game.
 func height_at_gd(wx: float, wz: float) -> float:
 	var fx := clampf(wx / cell, 0.0, n - 0.001)
 	var fz := clampf(wz / cell, 0.0, n - 0.001)

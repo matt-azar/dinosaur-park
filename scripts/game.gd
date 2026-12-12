@@ -1103,19 +1103,20 @@ func from_dict(d: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if speed <= 0.0:
 		return
+	var dt := sim_dt(delta)
 	peak_today = maxi(peak_today, visitors.size())
 	if has_rating():
-		_rating_sum += rating * delta * speed
-		_rating_time += delta * speed
+		_rating_sum += rating * dt
+		_rating_time += dt
 	if night_left > 0.0:
-		night_left -= delta * speed
+		night_left -= dt
 		day_time = NIGHT_HOLD
 		if night_left > 0.0:
 			return
 		night_left = 0.0
 		day_time = 1.0
 	else:
-		day_time += delta * speed / DAY_LENGTH
+		day_time += dt / DAY_LENGTH
 		if day_time >= 1.0 and reserve:
 			night_left = NIGHT_LENGTH
 			day_time = NIGHT_HOLD
@@ -1146,7 +1147,6 @@ func day_rescale(at: float) -> float:
 	return now - (now - at) * loaded_day_length / DAY_LENGTH
 
 
-## Converts a frame delta into simulation time (0 while paused).
 ## `v` if it is a live object, else null. Read a node kept in a dictionary or
 ## array through this before giving it a type: assigning a freed node to a
 ## typed variable is an error that stops the function (Godot 4).
@@ -1154,8 +1154,17 @@ static func live(v: Variant) -> Object:
 	return v if is_instance_valid(v) else null
 
 
+## The game time of this frame while the tick is locked to the frame (Sim:
+## --ticks, --deterministic), otherwise below 0.
+var locked_dt := -1.0
+
+
+## Converts a frame delta into simulation time (0 while paused), for code that
+## still steps every frame. Code on the tick gets its time from `Sim`
+## (scripts/sim.gd). Locked to the frame, every frame is one tick long
+## whatever its real length, so a run does not depend on the frame rate.
 func sim_dt(delta: float) -> float:
-	return delta * speed
+	return delta * speed if locked_dt < 0.0 else locked_dt
 
 
 func set_speed(s: float, asleep := false) -> void:
