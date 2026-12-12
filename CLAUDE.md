@@ -43,6 +43,7 @@ This file is the core: rules, layout, conventions, setup and the main test comma
 | `docs/concepts/movement.md` | People's gait, guests standing, crowds, vehicles (`Drive`), two-lane roads, curved roads, bridges, tour track, dinosaurs steering, fences at any frame rate |
 | `docs/concepts/performance.md` | Frame cost of a big park: far guests, thinking rate, minimap, fence shadows and far meshes, guest culling |
 | `docs/native-plan.md` | Plan for native (C++ GDExtension) simulation kernels: the 2026-12-12 profile, what to port in which order, the spike in `native/spike/` (one kernel in C++ and in Zig, both working on the desktop and in the browser); `tools/profile/instrument.py` |
+| `docs/perf-overhaul-plan.md` | Plan for the large performance pass (2026-12-12): the simulation tick, entities as rows, native world and threads, the workstreams with the files each owns, contracts, phases and thread prompts. A thread in that pass reads it first |
 | `docs/native.md` | The native library (Zig, `native/`): layout, `native/build.sh`, the pinned Zig, the web side module without Emscripten, the GDScript fallback (`Native.make`, `--nonative`), `--nativetest`, CI |
 | `docs/main-menu.md` | The title screen, island seeds, the showcase park; the staged loading screen |
 | `docs/models.md` | Rigged dinosaur models (fal, `fit.py`, `rig.py`, `check.tscn`); the crowd's person meshes |
