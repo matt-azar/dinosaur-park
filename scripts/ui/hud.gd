@@ -635,6 +635,11 @@ func _update_walk() -> void:
 		if pl.rifle != null and pl.rifle.sighting:
 			_walk_needs.text += ("   |   Iron sights" if Rifle.iron() else "   |   Scope %dx" % roundi(pl.rifle.power))
 		return
+	if Game.reserve and pl.busy == "drive":
+		# The old truck in a reserve: his survival needs, no restroom.
+		_walk_needs.text = "Driving   |   Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%" % [
+			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100)]
+		return
 	_walk_needs.text = ("Health %d%%   |   " % roundi(pl.health * 100) if pl.health < 0.995 else "") + "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
 		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",

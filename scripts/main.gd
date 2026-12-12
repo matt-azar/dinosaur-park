@@ -1124,7 +1124,7 @@ func _interior_test() -> void:
 	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "viewing_platform", "viewing_tower", "viewing_dome",
 			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_tower",
 			"tour_station", "helipad", "balloon_field", "billboard",
-			"ruin_lab", "ruin_bunkhouse", "ruin_relay", "ruin_tank", "ruin_truck", "ruin_shed"]
+			"ruin_lab", "ruin_bunkhouse", "ruin_relay", "ruin_tank", "ruin_truck", "ruin_shed", "ruin_garage"]
 	var pl := Game.player
 	var bad: PackedStringArray = []
 	rig.cycle_mode()
@@ -2310,15 +2310,32 @@ func _ready() -> void:
 		if _args.has("ruins") and Outpost.active():
 			var bits := String(_args["ruins"]).split(",")
 			var k := clampi(int(bits[0]) if bits[0].is_valid_int() else 1, 0, Outpost.sites.size() - 1)
+			if bits[0] == "garage" and not Outpost.garage_site().is_empty():
+				k = Outpost.sites.find(Outpost.garage_site())   # --ruins=garage[,walk]: the old garage, seen into its bay
 			for i in Outpost.sites.size():
 				print("RUIN %d %s at cell %s part '%s'" % [i, Outpost.sites[i]["type"], str(Outpost.sites[i]["o"]), Outpost.sites[i]["part"]])
 			var s: Dictionary = Outpost.sites[k]
 			var size := Building.footprint(String(s["type"]), int(s["r"]))
 			rig.target = map.cell_center(s["o"]) + Vector3(size.x - 1, 0, size.y - 1) * Game.CELL * 0.5
 			rig.set_view(float(int(s["r"])) * PI * 0.5 + 0.6, 0.75, 36.0)
+			if String(s["type"]) == Outpost.GARAGE:
+				rig.set_view(float(int(s["r"])) * PI * 0.5 + PI * 0.5 + 0.5, 0.45, 22.0)
 			if bits.has("walk"):
 				rig.target = map.cell_center(Building.front_cell(String(s["type"]), s["o"], int(s["r"])))
+				if String(s["type"]) == Outpost.GARAGE:
+					var w := Building.to_world_xz(Outpost.GARAGE, s["o"], int(s["r"]), Vector2(7.0, 2.0))
+					rig.target = Vector3(w.x, 0.0, w.y)
 				rig.toggle_walk()
+			if bits.has("drive") and Outpost.truck != null:
+				# --ruins=garage,drive[,first]: the truck mended, rolled out of the bay, him at the wheel.
+				Outpost.truck_fixed = true
+				var out := Building.to_world_xz(Outpost.GARAGE, s["o"], int(s["r"]), Vector2(9.0, -1.1))
+				Outpost.truck.park_at(Vector3(out.x, map.ground_y(out.x, out.y), out.y), Outpost.truck_home(s)[1] - 0.5)
+				rig.target = Outpost.truck.position
+				rig.toggle_walk()
+				if bits.has("first") and rig.mode != "first":
+					rig.toggle_view()
+				Game.player.drive_vehicle(Outpost.truck)
 	if not DevEdits.editing.is_empty():
 		add_child(DevBar.new())
 	if _args.has("buildings"):

@@ -566,7 +566,7 @@ func eye() -> Vector3:
 	if busy == "fly" and is_instance_valid(heli):
 		return heli.eye()
 	if busy == "drive" and is_instance_valid(driving):
-		return driving.driver_eye()
+		return driving.view_eye() if driving.has_method("view_eye") else driving.driver_eye()
 	if busy == "view" and is_instance_valid(balloon):
 		return balloon.eye()
 	if busy == "view" and view_eye != Vector3.INF:
@@ -1070,12 +1070,13 @@ func target() -> Dictionary:
 	if busy == "ride" and is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
 		return {"obj": riding, "prompt": "E: get off at the %s" % riding.current_stop().display_name()}
 	if busy == "drive" and is_instance_valid(driving):
+		var out := "F" if rifle != null and Game.reserve else "E"   # a reserve on foot: F uses, E is the pack
 		var work := _job_line(driving)
 		if work != "":
-			return {"obj": driving, "prompt": work + ("     E: get out" if driving.can_get_out() else "")}
+			return {"obj": driving, "prompt": work + ("     %s: get out" % out if driving.can_get_out() else "")}
 		if driving.can_get_out():
-			return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     E: get out"}
-		return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     Stop and press E to get out"}
+			return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     %s: get out" % out}
+		return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     Stop and press %s to get out" % out}
 	if busy == "fly" and is_instance_valid(heli):
 		if heli.on_call():
 			return {"obj": heli, "prompt": "The pilot has the controls: %s" % heli.status.to_lower()}
@@ -1741,7 +1742,8 @@ func drive_vehicle(v: Node3D) -> void:
 	var line: String = v.take_over(self)
 	position = v.position
 	rig.face_direction(v.global_transform.basis.z, 0.3 if rig.mode == "third" else -0.05)
-	say((v as Medic).crew_word().capitalize() if v is Medic else "Driver", line)
+	if line != "":
+		say((v as Medic).crew_word().capitalize() if v is Medic else "Driver", line)
 	if Game.selected == v:
 		Game.select(null)
 

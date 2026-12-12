@@ -102,7 +102,14 @@ RUIN = ("Single isolated 3D game asset reference render of {subject}. Three-quar
  "Art style: a tropical island research outpost of the 1970s abandoned for decades and taken back by the jungle: "
  "faded cream and pale green paint peeling off, rust, moss and dark water stains, heavy green vines and creepers, ferns and small saplings growing on it; "
  "stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, soft even overcast lighting.")
-RUINS = {'ruin_lab', 'ruin_bunkhouse', 'ruin_relay', 'ruin_tank', 'ruin_truck', 'ruin_shed', 'supply_crate'}
+RUINS = {'ruin_lab', 'ruin_bunkhouse', 'ruin_relay', 'ruin_tank', 'ruin_truck', 'ruin_shed', 'supply_crate', 'ruin_garage'}
+# The old truck in the garage (Matt, 2026-12-12): sheltered for decades, so dust and rust, no plants.
+OLD = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
+ "camera slightly above eye level, the whole object in frame with margin, centered, on a plain flat light-gray studio "
+ "background, no ground plane, no people, no animals, no lettering or readable text, no cast shadow. "
+ "Art style: stylized realism with hand-painted textures like an early-2000s console game, weathered and dusty but intact, "
+ "chunky readable shapes, soft even overcast lighting.")
+OLDS = {'old_truck'}
 RUIN_PROPS = {'supply_crate'}  # fitted by office_props.py like the furniture
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
@@ -134,7 +141,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (RUIN if name in RUINS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))

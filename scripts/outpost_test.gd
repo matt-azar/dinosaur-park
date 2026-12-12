@@ -5,7 +5,10 @@ extends Node
 ## buildings; a crate's rounds go to his spare and a reload takes from them, with
 ## none left no reload; searching finds the parts and the notes; the relay calls
 ## the helicopter, it comes down by the relay and boarding it ends the run; the
-## lot is saved and read back. Prints OUTPOSTTEST PASS.
+## lot is saved and read back. The old garage: its bay is open ground, the
+## truck's three parts are found in it, fitted, and the truck drives out and
+## stops for a tree; it is saved where it was left, and a rescue puts it back.
+## Prints OUTPOSTTEST PASS.
 
 var failures: Array[String] = []
 var _stage := 0
@@ -30,6 +33,8 @@ func _process(delta: float) -> void:
 	match _stage:
 		0:
 			_setup()
+		2:
+			_drive_out(delta)
 		1:
 			if Outpost.evac == "landed" or _t > 200.0:
 				_check(Outpost.evac == "landed", "the helicopter comes down by the relay (%s, %.0f s)" % [Outpost.evac, _t])
@@ -125,6 +130,94 @@ func _setup() -> void:
 	_check(String(Outpost.reading.get("id", "")) == Outpost.read[0], "J shows the first note found")
 	Outpost.next_note(_pl)
 	_check(String(Outpost.reading.get("id", "")) == Outpost.read[1], "J again: the next")
+	_garage()
+
+
+var _drive_t := 0.0
+var _from := Vector3.ZERO
+
+
+## The garage: open bay, three spots with the truck's parts, the truck fixed and driven.
+func _garage() -> void:
+	var map := Game.map
+	var g := Outpost.garage_site()
+	_check(not g.is_empty(), "an old garage on the island")
+	if g.is_empty():
+		_after_garage()
+		return
+	var b := Outpost.building_of(g)
+	_check(b != null and b.cells().size() == 10, "the garage holds 10 of its 16 cells, the bay is open (%d)" % (b.cells().size() if b != null else -1))
+	var truck := Outpost.truck
+	_check(truck != null and is_instance_valid(truck), "the truck stands in the garage")
+	if truck == null:
+		_after_garage()
+		return
+	var tc := map.world_to_cell(truck.position)
+	_check(map.is_walkable(tc) and map.bld[map.idx_v(tc)] == null, "the truck's cell is open ground")
+	_check(Outpost.truck_home(g)[0].distance_to(truck.position) < 0.5, "it stands where the bay is")
+	# Looking at it first: it needs parts.
+	_pl.position = truck.position + Vector3(0.3, 0, 0.3)
+	var t := Survival.target(_pl)
+	_check(String(t.get("do", "")) == "truck" or String(t.get("do", "")) == "spot", "F at the truck or by a spot (%s)" % str(t.get("prompt", "")))
+	Outpost.work_on_truck(_pl)
+	_check(not Outpost.truck_fixed, "no start without the parts")
+	for spot: Dictionary in Outpost.GARAGE_SPOTS:
+		_pl.position = Outpost.spot_pos(g, spot) + (Outpost.truck_home(g)[0] - Outpost.spot_pos(g, spot)).normalized() * 1.2
+		t = Survival.target(_pl)
+		_check(String(t.get("do", "")) == "spot" and String(t.get("spot", "")) == String(spot["id"]), "F at the %s searches it (%s)" % [spot["name"], str(t.get("prompt", ""))])
+		Survival.use(_pl, t)
+	_check(Outpost.truck_have.size() == Outpost.TRUCK_PARTS.size(), "the three truck parts found (%s)" % str(Outpost.truck_have))
+	_check(Outpost.read.has(Outpost.GARAGE_NOTE), "the mechanic's note on the bench")
+	_pl.position = truck.position + Vector3(0.3, 0, 0.3)
+	t = Survival.target(_pl)
+	_check(String(t.get("prompt", "")).contains("start the truck"), "with the parts: fit them (%s)" % str(t.get("prompt", "")))
+	Survival.use(_pl, t)
+	_check(Outpost.truck_fixed, "the truck runs")
+	t = Survival.target(_pl)
+	_check(String(t.get("prompt", "")) == "F: drive the truck", "then: drive it (%s)" % str(t.get("prompt", "")))
+	Survival.use(_pl, t)
+	_check(_pl.busy == "drive" and _pl.driving == truck, "at the wheel")
+	_check(String(_pl.target().get("prompt", "")).contains("F: get out"), "F gets out in a reserve")
+	_from = truck.position
+	truck.test_input = Vector2(1, 0)
+	_drive_t = 0.0
+	_stage = 2
+
+
+func _drive_out(delta: float) -> void:
+	var truck := Outpost.truck
+	_drive_t += delta
+	if _drive_t < 2.5:
+		return
+	truck.test_input = Vector2(-1, 0)   # brake
+	if absf(truck.drive.speed) > 0.3 and _drive_t < 6.0:
+		return
+	truck.test_input = Vector2(0, 0)
+	_stage = -1
+	_check(truck.position.distance_to(_from) > 4.0, "it drives out of the bay (%.1f m)" % truck.position.distance_to(_from))
+	_pl.interact()
+	_check(_pl.busy == "", "F gets him out")
+	truck.test_input = Vector2.INF
+	# Trees stop it.
+	var map := Game.map
+	var ahead := map.world_to_cell(truck.position + Vector3(sin(truck.drive.heading), 0, cos(truck.drive.heading)) * 3.0)
+	_check(truck.drive._solid(ahead) == (map.tree[map.idx_v(ahead)] != 0 or map.rock[map.idx_v(ahead)] != 0 or not map.is_drivable(ahead)), "trees and rocks are solid to it")
+	var was := map.tree[map.idx_v(ahead)]
+	map.tree[map.idx_v(ahead)] = 1
+	_check(truck.drive._solid(ahead), "a tree in its way stops it")
+	map.tree[map.idx_v(ahead)] = was
+	var d := Outpost.to_dict()
+	var json: Variant = JSON.parse_string(JSON.stringify(d))
+	var at := truck.position
+	Outpost.from_dict(json)
+	_check(Outpost.truck_fixed and Vector2(Outpost.truck_pos.x, Outpost.truck_pos.z).distance_to(Vector2(at.x, at.z)) < 0.1, "the truck is saved where he left it")
+	Outpost.truck = truck
+	_after_garage()
+
+
+func _after_garage() -> void:
+	var sites := Outpost.sites
+	var t: Dictionary
 	# Saved and read back.
 	var d := Outpost.to_dict()
 	var json: Variant = JSON.parse_string(JSON.stringify(d))
@@ -154,6 +247,10 @@ func _land() -> void:
 		Survival.use(_pl, t)
 	_check(Outpost.rescues == 1 and Outpost.evac == "", "rescued")
 	_check(Outpost.have.is_empty() and not bool(Outpost.sites[1]["searched"]), "the parts are back for the next run")
+	var g := Outpost.garage_site()
+	if not g.is_empty() and Outpost.truck != null:
+		_check(not Outpost.truck_fixed and Outpost.truck_have.is_empty() and Outpost.spots_done.is_empty(), "the truck's parts are back too")
+		_check(Outpost.truck.position.distance_to(Outpost.truck_home(g)[0]) < 0.5, "the truck is back in the garage")
 	_check(not _pl.rig.walking(), "back to the park view")
 	_finish()
 

@@ -457,6 +457,10 @@ const BUILDINGS := {
 		"desc": "A truck of the old research station, left where it stopped."},
 	"ruin_shed": {"name": "Old Storage Shed", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(3, 2), "color": Color(0.55, 0.55, 0.5),
 		"desc": "A storage shed of the old research station, half fallen in."},
+	# The mechanic's garage (Matt, 2026-12-12: "an old mechanics shack with an old truck in the
+	# garage"): one to an island. Its open bay is not part of the footprint (`Building.open_inside`).
+	"ruin_garage": {"name": "Old Garage", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(4, 4), "color": Color(0.55, 0.55, 0.5),
+		"desc": "The old research station's motor garage, open on one side."},
 	# A lookout tower he builds in a reserve from felled trees (2026-12-11, ours;
 	# the Viewing Tower's model). Kind "lookout": Deck takes it for a tower.
 	"camp_tower": {
