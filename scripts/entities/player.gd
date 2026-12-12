@@ -204,6 +204,7 @@ func _ready() -> void:
 		spear.player = self
 		add_child(spear)
 		Camp.restore(self)
+		Outpost.restore(self)
 
 
 ## He carries the rifle: in a reserve, walking on foot (not swimming, not talking).
@@ -535,8 +536,7 @@ func revive() -> void:
 	_hurt_t = 0.0
 	hurt_flash = 0.0
 	_spared = 0.0
-	if rifle != null:
-		rifle.rounds = Rifle.MAG
+	# The magazine is not filled again: rounds come only from the crates (Outpost).
 
 
 ## Puts the player on the path (or open ground) nearest to `p`.

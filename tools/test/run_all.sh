@@ -86,6 +86,7 @@ devedittest  | --devedittest
 hittest      | --demo --hittest
 camptest     | --reserve --speed=4 --camptest
 wildtest     | --reserve --speed=4 --wildtest
+outposttest  | --reserve --speed=4 --outposttest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest
 showtest     | --demo --showtest

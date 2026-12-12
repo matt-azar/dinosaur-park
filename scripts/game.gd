@@ -442,6 +442,21 @@ const BUILDINGS := {
 		"name": "Cabin", "kind": "hut", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(2, 2), "color": Color(0.5, 0.4, 0.3),
 		"desc": "Your own cabin in the reserve, built from felled trees. Sleep safe on its cot and keep food and wood in its locker.",
 	},
+	# The abandoned research outpost in a nature reserve (Matt, 2026-12-12: "sparsely
+	# placed and heavily overgrown buildings (not used in years)"; `Outpost` places them).
+	# Kind "ruin": nobody works there, nothing is sold, the axe leaves them alone.
+	"ruin_lab": {"name": "Old Laboratory", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(5, 3), "color": Color(0.6, 0.6, 0.5),
+		"desc": "A field laboratory of the old research station, empty for decades."},
+	"ruin_bunkhouse": {"name": "Old Bunkhouse", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(6, 3), "color": Color(0.5, 0.6, 0.5),
+		"desc": "Where the old research station's crew slept, empty for decades."},
+	"ruin_relay": {"name": "Radio Relay", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(4, 4), "color": Color(0.6, 0.55, 0.5),
+		"desc": "The old research station's radio relay. Its radio could still reach the mainland."},
+	"ruin_tank": {"name": "Old Water Tower", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(3, 3), "color": Color(0.55, 0.45, 0.4),
+		"desc": "The old research station's water tower, rusted through."},
+	"ruin_truck": {"name": "Abandoned Truck", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(2, 3), "color": Color(0.45, 0.5, 0.4),
+		"desc": "A truck of the old research station, left where it stopped."},
+	"ruin_shed": {"name": "Old Storage Shed", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(3, 2), "color": Color(0.55, 0.55, 0.5),
+		"desc": "A storage shed of the old research station, half fallen in."},
 	# A lookout tower he builds in a reserve from felled trees (2026-12-11, ours;
 	# the Viewing Tower's model). Kind "lookout": Deck takes it for a tower.
 	"camp_tower": {
@@ -996,6 +1011,7 @@ func reset() -> void:
 	day_time = 0.3
 	night_left = 0.0
 	Camp.reset()
+	Outpost.reset()
 	rating = 0.0
 	entrance_fee = START_FEE
 	child_ticket = CHILD_TICKET

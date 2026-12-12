@@ -271,6 +271,7 @@ func _marks() -> Array:
 		out.append([Game.player.position + Vector3(w.x, 0, w.y) * 1000.0, "Scent", Color(0.75, 0.88, 1.0, 0.55 + 0.45 * Wind.strength()), "drifts"])
 	if Game.mission != null and is_instance_valid(Game.mission):
 		out.append_array(Game.mission.marks())
+	out.append_array(Outpost.marks())
 	return out
 
 

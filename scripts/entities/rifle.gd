@@ -21,7 +21,8 @@ extends Node3D
 ## Tyrannosaurus six and a Brachiosaurus eleven, and hits further back two
 ## and a half times as many. Any hit kills a goat or a pig. After a shot the bolt is worked (`BOLT_TIME`), and after
 ## `MAG` rounds he reloads (`RELOAD_TIME`, by itself when the magazine
-## is empty). Ammunition is not counted beyond the magazine.
+## is empty) from his spare rounds (`spare`), which come only from the supply
+## crates of the abandoned outpost (Matt, 2026-12-12; `Outpost`).
 ##
 ## A shot is heard: herbivores and livestock within `HEARD` run from him,
 ## and a grown carnivore within `CARNIVORE_HEARS` that is hungry comes to see
@@ -85,6 +86,8 @@ const MODEL := "res://assets/environment/rifle_iron.res"
 const SCOPE_MODEL := "res://assets/environment/rifle.res"
 
 var rounds := MAG
+## Rounds he carries beside the magazine (Outpost: supply crates, START_SPARE at first).
+var spare := Outpost.START_SPARE
 ## Tranquilizer darts (a mission gives some, Missions "darts"): 4 loads one
 ## instead of a round, 1 goes back to rounds. A dart flies slower and drops
 ## more, is quiet, and puts an animal to sleep (Dinosaur.dart). One at a time,
@@ -223,7 +226,7 @@ func status() -> String:
 		return "Loading" if ammo == "dart" else "Working the bolt"
 	if ammo == "dart":
 		return "Dart %d" % darts if darts > 0 else "No darts"
-	return "%d of %d" % [rounds, MAG]
+	return "%d of %d" % [rounds, spare]   # loaded, and spare beside it (Outpost)
 
 
 ## Rounds or darts (keys 1 and 4): the other is chambered.
@@ -241,6 +244,9 @@ func set_ammo(kind: String) -> void:
 ## A fresh magazine (by itself when the last round is gone).
 func reload() -> bool:
 	if ammo == "dart" or _reload > 0.0 or rounds == MAG:
+		return false
+	if spare <= 0:
+		_tell("No rounds left. Supply crates stand by the old station's buildings.")
 		return false
 	_reload = RELOAD_TIME
 	Audio.at("rifle_bolt", global_position, -2.0, 0.8)
@@ -277,7 +283,9 @@ func _process(delta: float) -> void:
 	if _reload > 0.0:
 		_reload -= delta
 		if _reload <= 0.0:
-			rounds = MAG
+			var got := mini(MAG - rounds, spare)
+			rounds += got
+			spare -= got
 	if not on:
 		sighting = false
 		aim_k = move_toward(aim_k, 0.0, delta * 6.0)
@@ -288,7 +296,7 @@ func _process(delta: float) -> void:
 			want = want or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 		sighting = want and _reload <= 0.0
 		aim_k = move_toward(aim_k, 1.0 if sighting else 0.0, delta * 4.5)
-		if ammo == "round" and rounds <= 0 and _reload <= 0.0 and _bolt <= 0.0:
+		if ammo == "round" and rounds <= 0 and _reload <= 0.0 and _bolt <= 0.0 and spare > 0:
 			reload()
 		_hold()
 	var dt := Game.sim_dt(delta)

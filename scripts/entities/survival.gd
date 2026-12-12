@@ -87,6 +87,9 @@ static func target(pl: Player) -> Dictionary:
 	var snare := Snare.near(pl.position)
 	if snare != null:
 		return {"obj": snare, "prompt": "F: take the catch from the snare" if snare.caught else "A snare, set. Nothing yet.", "survival": "snare"}
+	var ruin := Outpost.target(pl)
+	if not ruin.is_empty():
+		return ruin
 	var fire := Campfire.near(pl.position, Campfire.REACH)
 	if fire != null:
 		if int(pl.pack["raw"]) > 0:
@@ -149,6 +152,8 @@ static func use(pl: Player, t: Dictionary) -> void:
 		"forage":
 			pl.gesture("interact")
 			forage(pl, t.get("cell", ParkMap.NO_CELL))
+		"outpost":
+			Outpost.use(pl, t)
 		"pack":
 			pl.gesture("pick_up")
 			Camp.take_pack(pl)

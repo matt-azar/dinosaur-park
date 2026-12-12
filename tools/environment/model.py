@@ -65,7 +65,7 @@ def kind_of(name):
         return "human"
     if name in generate.DINOS:
         return "dino"
-    if name in generate.FURNISHINGS:
+    if name in generate.FURNISHINGS or name in generate.RUIN_PROPS:
         return "furniture"
     if name in generate.TREES:
         return "tree"

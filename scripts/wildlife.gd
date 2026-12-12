@@ -1531,11 +1531,12 @@ func to_dict() -> Dictionary:
 		if left < 0.99 and bears(c):
 			picked.append([c.x, c.y, snappedf(left, 0.01)])
 	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves, "forage": picked,
-		"born_today": born_today, "died_today": died_today, "kills_today": kills_today, "lost_today": lost_today, "camp": Camp.to_dict()}
+		"born_today": born_today, "died_today": died_today, "kills_today": kills_today, "lost_today": lost_today, "camp": Camp.to_dict(), "outpost": Outpost.to_dict()}
 
 
 func from_dict(d: Dictionary) -> void:
 	Camp.from_dict(d.get("camp", {}))
+	Outpost.from_dict(d.get("outpost", {}))
 	if Game.player != null:
 		Camp.restore(Game.player)
 	bands.clear()

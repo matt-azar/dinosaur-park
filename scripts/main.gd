@@ -80,6 +80,7 @@ extends Node3D
 ##   --camp[=third|first|pack|axe]  with --reserve: a camp (hut, fire, fences) with the axe in hand; add --night
 ##   --rifletest         with --reserve --speed=4: the owner's rifle, stance and survival; prints RIFLETEST PASS
 ##   --wildtest          with --reserve --speed=4: scent, tracks, injuries, spoiled meat, spear, snare, cold, the night pack; prints WILDTEST PASS
+##   --outposttest       with --reserve --speed=4: the abandoned outpost's ruins, crates, parts, notes and the rescue; prints OUTPOSTTEST PASS
 ##   --camptest          with --reserve --speed=4: axe, wood, building, fire, meat, the pack and the hut; prints CAMPTEST PASS
 ##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
@@ -1122,7 +1123,8 @@ func _show_interior(what: String) -> void:
 func _interior_test() -> void:
 	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "viewing_platform", "viewing_tower", "viewing_dome",
 			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_tower",
-			"tour_station", "helipad", "balloon_field", "billboard"]
+			"tour_station", "helipad", "balloon_field", "billboard",
+			"ruin_lab", "ruin_bunkhouse", "ruin_relay", "ruin_tank", "ruin_truck", "ruin_shed"]
 	var pl := Game.player
 	var bad: PackedStringArray = []
 	rig.cycle_mode()
@@ -2301,6 +2303,22 @@ func _ready() -> void:
 		_build_exercise(String(_args["exercise"]))
 	if _mission_id != "":
 		_build_mission()
+	# The abandoned outpost's ruins, once per reserve island (Outpost; not in missions).
+	if Game.reserve and not _args.has("noruins"):
+		Outpost.settle(self)
+		# --ruins[=K[,walk]] for pictures: the camera on site K (0 is the relay), printing them all.
+		if _args.has("ruins") and Outpost.active():
+			var bits := String(_args["ruins"]).split(",")
+			var k := clampi(int(bits[0]) if bits[0].is_valid_int() else 1, 0, Outpost.sites.size() - 1)
+			for i in Outpost.sites.size():
+				print("RUIN %d %s at cell %s part '%s'" % [i, Outpost.sites[i]["type"], str(Outpost.sites[i]["o"]), Outpost.sites[i]["part"]])
+			var s: Dictionary = Outpost.sites[k]
+			var size := Building.footprint(String(s["type"]), int(s["r"]))
+			rig.target = map.cell_center(s["o"]) + Vector3(size.x - 1, 0, size.y - 1) * Game.CELL * 0.5
+			rig.set_view(float(int(s["r"])) * PI * 0.5 + 0.6, 0.75, 36.0)
+			if bits.has("walk"):
+				rig.target = map.cell_center(Building.front_cell(String(s["type"]), s["o"], int(s["r"])))
+				rig.toggle_walk()
 	if not DevEdits.editing.is_empty():
 		add_child(DevBar.new())
 	if _args.has("buildings"):
@@ -2626,6 +2644,8 @@ func _ready() -> void:
 		add_child(CampTest.new())
 	if _args.has("wildtest"):
 		add_child(WildTest.new())
+	if _args.has("outposttest"):
+		add_child(OutpostTest.new())
 	# --reserve --reservetest (scripts/reserve_test.gd): the nature reserve.
 	if _args.has("reservetest"):
 		add_child(ReserveTest.new())
