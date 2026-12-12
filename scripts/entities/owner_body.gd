@@ -30,6 +30,8 @@ extends Node3D
 ## park (Matt, 2026-12-12: the animated owner everywhere). Both are bound to
 ## the same skeleton and carry the same clips.
 const MODEL := "res://assets/people/owner.glb"
+## How much smaller his hands are drawn than the model has them.
+const HAND_SCALE := 0.8
 const MODEL_PARK := "res://assets/people/owner_park.glb"
 ## Where the left heel strikes in each stepping clip (share of its length).
 const STRIKE := {"walk": 0.0, "jog": 0.95, "sprint": 0.85, "crouch_walk": 0.0, "crawl": 0.25, "swim": 0.85}
@@ -175,6 +177,10 @@ func _ready() -> void:
 	# goes with him (crouched, lying, running).
 	_lay(_a_rot, _a_pos, "idle", 0.0, 1.0, 1.0)
 	_write()
+	# The model's hands came out large (Matt, 2026-12-12): scaled at the
+	# wrist, the fingers go with them. The clips set no scale, so it holds.
+	for nm in ["hand_l", "hand_r"]:
+		skel.set_bone_pose_scale(_bone[nm], Vector3.ONE * HAND_SCALE)
 	# The butt rides on his right buttock and the barrel lies over his left
 	# shoulder blade, each held by its own bone, so the rifle stays on his
 	# back however the spine bends between them (Matt, 2026-12-11: running,
