@@ -150,14 +150,18 @@ func _stalking() -> void:
 	var walk := float(allo.data["walk_speed"]) * allo.pace
 	var fastest := [0.0]
 	var rushed_at := [-1.0]
+	# Whether the prey had seen it when it rushed (a sentinel may spot it
+	# early; the prey is long dead or calm again when the run ends).
+	var seen := [false]
 	_run(40.0, func() -> void:
 		if allo.state == Dinosaur.State.HUNT and allo.stalking:
 			fastest[0] = maxf(fastest[0], allo._speed)
 		elif rushed_at[0] < 0.0 and allo.state == Dinosaur.State.HUNT:
-			rushed_at[0] = allo._flat_dist(prey.position))
+			rushed_at[0] = allo._flat_dist(prey.position)
+			seen[0] = Dinosaur.on_guard(prey))
 	_check(fastest[0] > 0.3 and fastest[0] <= walk * 1.01, "it stalks at a walk (%.1f of %.1f m/s)" % [fastest[0], walk])
-	_check(rushed_at[0] > 0.0 and rushed_at[0] <= allo.rush_reach() + 1.5 or prey.state == Dinosaur.State.FLEE,
-		"it breaks into its run from close by (%.1f m, reach %.1f)" % [rushed_at[0], allo.rush_reach()])
+	_check(rushed_at[0] > 0.0 and (rushed_at[0] <= allo.rush_reach() + 1.5 or seen[0]),
+		"it breaks into its run from close by, or once seen (%.1f m, reach %.1f, seen %s)" % [rushed_at[0], allo.rush_reach(), seen[0]])
 	_clear()
 
 
