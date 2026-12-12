@@ -11,7 +11,7 @@ class_name Native
 
 ## The library version these scripts expect (main.zig VERSION). An older
 ## library in bin/ is not used: rebuild it with native/build.sh.
-const VERSION := 1
+const VERSION := 2
 
 static var _checked := false
 static var _on := false
@@ -24,6 +24,9 @@ static func available() -> bool:
 		_checked = true
 		if "--nonative" in OS.get_cmdline_user_args():
 			_why = "switched off with --nonative"
+		elif OS.get_environment("DINOPARK_NONATIVE") != "":
+			# For a whole test run on the GDScript: DINOPARK_NONATIVE=1 tools/test/run_all.sh
+			_why = "switched off with DINOPARK_NONATIVE"
 		elif not ClassDB.class_exists("DinoparkNative"):
 			_why = "no library (native/build.sh, then import the project)"
 		else:

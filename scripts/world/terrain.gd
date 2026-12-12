@@ -37,6 +37,8 @@ var vertex_locked: Callable
 ## `_after_edit` or `_mark_all_dirty`, which hand it the heights again.
 var _kernel: Variant = Native.make("MapKernel")
 var _kernel_stale := true
+## Goes up whenever the heights change: others that keep a copy (GuestDraw) watch it.
+var rev := 0
 
 var _chunks := {}   # Vector2i -> MeshInstance3D
 var _tint_noise: FastNoiseLite
@@ -172,6 +174,7 @@ func load_heights(cells: int, data: PackedFloat32Array) -> void:
 
 func _mark_all_dirty() -> void:
 	_kernel_stale = true
+	rev += 1
 	for cz in ceili(float(n) / CHUNK):
 		for cx in ceili(float(n) / CHUNK):
 			_dirty[Vector2i(cx, cz)] = true
@@ -393,6 +396,7 @@ func raise_rect(rect: Rect2i, h: float, blend: float) -> float:
 
 func _after_edit(x0: int, z0: int, x1: int, z1: int) -> void:
 	_kernel_stale = true
+	rev += 1
 	_mark_vertex_rect_dirty(x0, z0, x1, z1)
 	heights_changed.emit(Rect2i(x0 - 1, z0 - 1, x1 - x0 + 2, z1 - z0 + 2))
 

@@ -3,8 +3,8 @@ extends Node3D
 ## Draws every guest with a handful of MultiMeshes (one per Person type)
 ## instead of one mesh node each, so hundreds of guests cost about a dozen
 ## draw calls (types nobody is wearing are hidden). Each frame's transforms,
-## walk phases and looks are packed into one buffer per type; the person
-## shader does the walking, bobbing and idling.
+## walk phases and looks are packed into one buffer per type (`GuestDraw.render`);
+## the person shader does the walking, bobbing and idling.
 
 ## Floats per instance in a MultiMesh buffer: a 3x4 transform, color, custom data.
 const STRIDE := 20
@@ -67,89 +67,41 @@ func _process(_delta: float) -> void:
 	if not _sets.is_empty() and _sets[0].cast_shadow != shadows:
 		for mmi in _sets:
 			mmi.cast_shadow = shadows
-	var groups: Array[Array] = []
-	for k in _sets.size():
-		groups.append([])
 	var cam := get_viewport().get_camera_3d()
 	var cam_p := cam.global_position if cam != null else Vector3.ZERO
 	var reach := Settings.view_distance() * 0.6
-	var reach2 := reach * reach
 	var margin := SHADOW_MARGIN if Settings.shadows >= 2 else FRUSTUM_MARGIN
 	# Guests outside the view are not sent to the shader at all (the
 	# MultiMeshes cover the whole map, so the engine cannot cull them).
-	var planes: Array[Plane] = []
+	var planes := PackedFloat32Array()
 	if cam != null:
-		planes.assign(cam.get_frustum())
-	var blob_buf := PackedFloat32Array()
-	var shown := 0
-	blob_buf.resize(Game.visitors.size() * 12)
-	for v in Game.visitors:
-		# Culled where they are drawn: up a tower or in a dome that is far from
-		# the path cell the simulation keeps them at.
-		var at := v.draw_pos if v._drawn else v.position
-		if (v.hidden and not v.bus_walk) or at.distance_squared_to(cam_p) > reach2:
-			continue
-		var out := false
-		for pl: Plane in planes:
-			if pl.distance_to(at) > margin:
-				out = true
-				break
-		if out:
-			continue
-		groups[v.variant].append(v)
-		var s := 0.45 * v.scale_factor
-		var o := shown * 12
-		blob_buf[o] = s
-		blob_buf[o + 3] = at.x
-		blob_buf[o + 5] = 1.0
-		blob_buf[o + 7] = at.y + 0.05
-		blob_buf[o + 10] = s
-		blob_buf[o + 11] = at.z
-		shown += 1
+		for pl: Plane in cam.get_frustum():
+			planes.append_array([pl.normal.x, pl.normal.y, pl.normal.z, pl.d])
+	# One not drawn yet (new, or just out of a building) is shown where the
+	# simulation has it. Culled where they are drawn otherwise: up a tower or
+	# in a dome that is far from the path cell the simulation keeps them at.
+	for id in GuestDraw.undrawn():
+		var v: Visitor = GuestDraw.owners[id]
+		GuestDraw.set3(id, GuestDraw.SX, v.position)
+		GuestDraw.set_f(id, GuestDraw.SYAW, v.rotation.y)
+		GuestDraw.set_f(id, GuestDraw.ROTX, v.rotation.x)
+	# The transforms, walk phases and looks of everyone in view, packed by
+	# GuestDraw (natively when the library is there): a buffer a body type
+	# and the blobs' last.
+	var bufs := GuestDraw.render(cam_p, reach, planes, margin, _sets.size())
+	var blob_buf := bufs[_sets.size()]
+	var shown := blob_buf.size() / GuestDraw.BLOB
 	var bm := _blobs.multimesh
 	if bm.instance_count != shown:
 		bm.instance_count = shown
 	if shown > 0:
-		blob_buf.resize(shown * 12)
 		bm.buffer = blob_buf
 	for k in _sets.size():
-		var group: Array = groups[k]
-		var buf := PackedFloat32Array()
-		buf.resize(group.size() * STRIDE)
-		var o := 0
-		for v: Visitor in group:
-			# rotation.x lays a guest who has collapsed on the ground.
-			# Drawn where the guest's smoothed position and facing are (Visitor._present).
-			var b := (Basis(Vector3.UP, v.draw_yaw if v._drawn else v.rotation.y) * Basis(Vector3.RIGHT, v.rotation.x)).scaled_local(v.body_scale)
-			var p := v.draw_pos if v._drawn else v.position
-			# MultiMesh buffer layout: a 3x4 matrix, row by row.
-			buf[o] = b.x.x
-			buf[o + 1] = b.y.x
-			buf[o + 2] = b.z.x
-			buf[o + 3] = p.x
-			buf[o + 4] = b.x.y
-			buf[o + 5] = b.y.y
-			buf[o + 6] = b.z.y
-			buf[o + 7] = p.y
-			buf[o + 8] = b.x.z
-			buf[o + 9] = b.y.z
-			buf[o + 10] = b.z.z
-			buf[o + 11] = p.z
-			# Color (white: see _ready), then custom data: walk phase,
-			# stride, look (see Person.custom). The shader bobs the body.
-			buf[o + 12] = 1.0
-			buf[o + 13] = 1.0
-			buf[o + 14] = 1.0
-			buf[o + 15] = 1.0
-			var cd := Person.custom(v.walk_phase, v.stride, v.look, v.gait, v.pose, v.head_yaw, v.head_k)
-			buf[o + 16] = cd.r
-			buf[o + 17] = cd.g
-			buf[o + 18] = cd.b
-			buf[o + 19] = cd.a
-			o += STRIDE
+		var buf := bufs[k]
+		var count := buf.size() / STRIDE
 		var mm := _sets[k].multimesh
-		if mm.instance_count != group.size():
-			mm.instance_count = group.size()
-		_sets[k].visible = not group.is_empty()
-		if not group.is_empty():
+		if mm.instance_count != count:
+			mm.instance_count = count
+		_sets[k].visible = count > 0
+		if count > 0:
 			mm.buffer = buf

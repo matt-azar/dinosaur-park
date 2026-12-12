@@ -48,6 +48,7 @@ done
 mkdir -p bin
 lib() { # zig target, output file, extra flags
 	local target=$1 out=$2; shift 2
+	rm -f "bin/$out"   # a failed build must not leave the last one looking new
 	# LLD warns that -shared on wasm is "not yet stable"; it is what Emscripten itself uses.
 	$ZIG build-lib -dynamic -fPIC -fstrip -O ReleaseFast -target "$target" "$@" \
 		native/src/main.zig -femit-bin="bin/$out" 2>&1 \

@@ -54,6 +54,8 @@ var road := PackedByteArray()
 ## and the road cells it spans (those keep their road; guests are up on the
 ## deck, `ground_y`, and vehicles pass underneath, `road_y`).
 var bridge := PackedByteArray()
+## Goes up whenever `bridge` is written: GuestDraw's kernel keeps a copy and watches it.
+var bridge_rev := 0
 var deck := PackedFloat32Array()
 var tree := PackedByteArray()
 ## Rocks set down as scenery: 0 = none, else Rocks.code(shape, size). Looks only.
@@ -143,6 +145,7 @@ func setup(t: Terrain) -> void:
 	track_mid.resize(nn)
 	road.resize(nn)
 	bridge.resize(nn)
+	bridge_rev += 1
 	deck.resize(nn)
 	tree.resize(nn)
 	rock.resize(nn)
@@ -292,6 +295,7 @@ func load_dict(d: Dictionary) -> void:
 	var dk := Marshalls.base64_to_raw(d.get("deck", "")).to_float32_array()
 	if br.size() == nn and dk.size() == nn:
 		bridge = br
+		bridge_rev += 1
 		deck = dk
 	if tr.size() == nn:
 		tree = tr
@@ -645,6 +649,7 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = [], d
 			_tree_changed(c)
 			trees_removed = true
 		bridge[i] = kind | (BRIDGE_ALONG_Z if along_z else 0)
+		bridge_rev += 1
 		if kind == BRIDGE_FOOT:
 			path[i] = 1
 		elif kind == BRIDGE_TRACK:
@@ -816,6 +821,7 @@ func _add_overpass(strips: Array) -> void:
 			all.append(c)
 			var i := idx_v(c)
 			bridge[i] = BRIDGE_FOOT | BRIDGE_OVER | (BRIDGE_ALONG_Z if along_z else 0)
+			bridge_rev += 1
 			path[i] = 1
 			if rock[i] != 0:
 				rock[i] = 0
@@ -914,6 +920,7 @@ func restair() -> int:
 					continue
 				var j := idx_v(cells[k])
 				bridge[j] = 0
+				bridge_rev += 1
 				deck[j] = 0.0
 				_cell_fences_changed(cells[k])
 				_road_marks_dirty(cells[k])
@@ -985,6 +992,7 @@ func square_bridges() -> int:
 						continue
 					if (track[j] == 1) if b & 3 == BRIDGE_TRACK else (road[j] == 1):
 						bridge[j] = b
+						bridge_rev += 1
 						seen[j] = true
 						cells.append(t)
 						grew = true
@@ -1037,6 +1045,7 @@ func remove_bridge(c: Vector2i) -> int:
 		var i := idx_v(b)
 		var over := bridge[i] & BRIDGE_OVER != 0
 		bridge[i] = 0
+		bridge_rev += 1
 		deck[i] = 0.0
 		path[i] = 0
 		if not over:

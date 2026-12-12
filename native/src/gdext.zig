@@ -12,6 +12,13 @@ pub const StringName = extern struct { p: usize = 0 };
 pub const String = extern struct { p: usize = 0 };
 pub const Variant = extern struct { d: [3]u64 = .{ 0, 0, 0 } };
 pub const Vector2 = extern struct { x: f32, y: f32 };
+/// Passed in as `*const Vector3`, returned by value.
+pub const Vector3 = extern struct {
+    x: f32 = 0,
+    y: f32 = 0,
+    z: f32 = 0,
+    pub const variant_type = c.GDEXTENSION_VARIANT_TYPE_VECTOR3;
+};
 
 pub fn Packed(comptime Elem: type, comptime vtype: c_uint, comptime index_name: [*:0]const u8) type {
     return extern struct {
@@ -85,6 +92,9 @@ pub fn Packed(comptime Elem: type, comptime vtype: c_uint, comptime index_name: 
     };
 }
 pub const PackedFloat32Array = Packed(f32, c.GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY, "packed_float32_array_operator_index");
+pub const PackedFloat64Array = Packed(f64, c.GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT64_ARRAY, "packed_float64_array_operator_index");
+pub const PackedInt32Array = Packed(i32, c.GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY, "packed_int32_array_operator_index");
+pub const PackedByteArray = Packed(u8, c.GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, "packed_byte_array_operator_index");
 pub const PackedVector2Array = Packed(Vector2, c.GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR2_ARRAY, "packed_vector2_array_operator_index");
 
 pub var get_proc: c.GDExtensionInterfaceGetProcAddress = null;
@@ -119,6 +129,11 @@ fn metadata(comptime T: type) c_uint {
         f64 => c.GDEXTENSION_METHOD_ARGUMENT_METADATA_REAL_IS_DOUBLE,
         else => c.GDEXTENSION_METHOD_ARGUMENT_METADATA_NONE,
     };
+}
+
+/// Whether a value owns engine memory (a packed array): it has a `deinit`.
+fn owns(comptime T: type) bool {
+    return @typeInfo(T) == .@"struct" and @hasDecl(T, "deinit");
 }
 
 /// The value a typed call passes for a parameter: numbers by value, packed arrays by pointer.
@@ -168,7 +183,7 @@ pub fn registerClass(comptime Class: type, comptime class_name: [*:0]const u8) v
 }
 
 /// Registers `func` (`fn (self: *Class, ...) R`) as a method. Parameters and
-/// the result may be i64, f64 and packed arrays (`*const Packed...` in, by value out).
+/// the result may be i64, f64, packed arrays and Vector3 (`*const ...` in, by value out).
 pub fn registerMethod(comptime Class: type, comptime class_name: [*:0]const u8, comptime method_name: [*:0]const u8, comptime func: anytype) void {
     const F = @typeInfo(@TypeOf(func)).@"fn";
     const R = F.return_type.?;
@@ -188,7 +203,7 @@ pub fn registerMethod(comptime Class: type, comptime class_name: [*:0]const u8, 
             } else {
                 const out: *R = @ptrCast(@alignCast(ret));
                 // The engine hands over a live default value: a packed array's must go first.
-                if (R != i64 and R != f64) out.deinit();
+                if (comptime owns(R)) out.deinit();
                 out.* = @call(.auto, func, call_args);
             }
         }
@@ -208,13 +223,13 @@ pub fn registerMethod(comptime Class: type, comptime class_name: [*:0]const u8, 
             if (R == void) {
                 ptrcall(null, instance, &ptrs, null);
             } else {
-                var out: R = if (R == i64 or R == f64) 0 else R.init();
+                var out: R = if (R == i64 or R == f64) 0 else if (comptime owns(R)) R.init() else .{};
                 ptrcall(null, instance, &ptrs, &out);
                 from_type.?(ret, &out);
-                if (R != i64 and R != f64) out.deinit();
+                if (comptime owns(R)) out.deinit();
             }
             inline for (0..argc) |i| {
-                if (@typeInfo(F.param_types[i + 1].?) == .pointer) store[i].deinit();
+                if (comptime owns(Stored(F.param_types[i + 1].?))) store[i].deinit();
             }
             err.*.@"error" = c.GDEXTENSION_CALL_OK;
         }

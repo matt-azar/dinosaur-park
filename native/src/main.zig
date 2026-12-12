@@ -5,7 +5,7 @@ const gd = @import("gdext.zig");
 
 /// Bumped when a class or method is added, so the game can tell an old build
 /// in bin/ from a current one (Native.VERSION in scripts/util/native.gd).
-pub const VERSION: i64 = 1;
+pub const VERSION: i64 = 2;
 
 const Info = struct {
     unused: u8 = 0, // never zero-sized: the binding allocates @sizeOf(Class)
@@ -20,6 +20,7 @@ fn register() void {
     gd.registerClass(Info, "DinoparkNative");
     gd.registerMethod(Info, "DinoparkNative", "version", Info.version);
     @import("map_kernel.zig").MapKernel.register();
+    @import("guest_kernel.zig").GuestKernel.register();
 }
 
 export fn dinopark_native_init(get_proc: gd.c.GDExtensionInterfaceGetProcAddress, library: gd.c.GDExtensionClassLibraryPtr, r_init: [*c]gd.c.GDExtensionInitialization) gd.c.GDExtensionBool {

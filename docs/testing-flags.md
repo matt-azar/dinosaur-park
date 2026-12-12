@@ -9,3 +9,4 @@ Real input on a real screen (2026-12-12): `--inputbot="T:EVENT;..."` (`scripts/i
 `--wildtest` (with `--reserve --speed=4`): scent, tracks and blood, injuries and bandages, spoiled and raw meat, the spear, the snare, wet and cold, the raptor pack at night, fruit on bearing trees, all saved; must print `WILDTEST PASS`. `--camp=wild` and `--camp=wildpack` (with `--reserve --stock`): the camp with a spear in hand, a snare with a catch, fruit, tracks and blood and ailments on the HUD, for pictures.
 
 `--stockx=N` (with `--reserve --stock`): stocks the island N times over, for frame cost near the reserve's limit (`--stockx=4 --livestock=65` is 376 dinosaurs and 1,040 goats and pigs). With `--framecost=N`; see `docs/native-plan.md`.
+- `--demo --crowd=150 --guesttest` (2026-12-12): how guests are drawn (`GuestDraw`): the native kernel against the GDScript and both against the old renderer's sums, see `docs/native.md`. Must print `GUESTTEST PASS`, also with `--nonative`.

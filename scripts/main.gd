@@ -55,6 +55,7 @@ extends Node3D
 ##   --keytest          with --demo: key bindings (Keys): rebinding, saving, clashes, prompts, the menu
 ##   --menutest         with --demo: the Esc menu's tabs in a park, a reserve and on the title
 ##   --nativetest       the native library (native/, docs/native.md) gives the GDScript's answers; with --nonative, that it is off
+##   --guesttest        how guests are drawn (GuestDraw): the native kernel against the GDScript, and both against the old renderer's sums
 ##   --terraintest      the island generator: same seed same island, limits, sea at the edge, a gentle landing, mountains away from it
 ##   --marketingtest     with --demo: campaigns, reputation and headlines, launches, billboards, the mascot, Dave's advice, saving
 ##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
@@ -2646,6 +2647,8 @@ func _ready() -> void:
 		add_child(TerrainTest.new())
 	if _args.has("nativetest"):
 		add_child(NativeTest.new())
+	if _args.has("guesttest"):
+		add_child(GuestTest.new(self))
 	if _args.has("audittest"):
 		add_child(AuditTest.new(self))
 	if _args.has("lodgetest"):

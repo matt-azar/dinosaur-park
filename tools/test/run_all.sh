@@ -115,6 +115,8 @@ titletest    | --title --titletest
 terraintest  | --terraintest
 nativetest   | --nativetest
 nativeoff    | --nativetest --nonative                 | NATIVETEST PASS
+guesttest    | --demo --crowd=150 --guesttest
+guestoff     | --demo --crowd=150 --guesttest --nonative | GUESTTEST PASS
 migratetest  | --migratetest
 rigtest      | SCENE tools/rigging/check.tscn
 '
