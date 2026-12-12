@@ -209,6 +209,7 @@ func _run() -> void:
 	print("SIGHT cost: %.2f us walked (%d cells), %.2f us remembered" % [walked, between.size(), kept_cost])
 	for i in between.size():
 		map.tree[between[i].y * map.n + between[i].x] = kept[i]
+	map._sight_cache.clear()   # (trees written straight into `tree`: this also tells the native map)
 
 
 ## --exhibittest (with --demo): the card of an exhibit (Exhibit) reads the

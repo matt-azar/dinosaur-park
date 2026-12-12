@@ -32,12 +32,12 @@ var cell_bend: Callable
 ## Optional lock test: func(x: int, z: int) -> bool. Locked corners can't be edited.
 var vertex_locked: Callable
 
-## The native MapKernel (docs/native.md). It shares `heights` until the script
-## next writes them, so every writer ends in `_after_edit` or
-## `_mark_all_dirty`, which hand it the heights again. A terrain has a map of
-## its own (a preview, a test) until `join_world` makes it the park's.
-var _kernel: Object = Native.make("MapKernel", 2)
-var _kernel_stale := true
+## The native map (`MapKernel`, docs/perf/map.md). It is told of every change
+## to `heights` as it is made, so every writer ends in `_after_edit` (the
+## corners it changed) or `_mark_all_dirty` (all of them): the library's map
+## is never behind the script's. A terrain has a map of its own (a preview, a
+## test) until `join_world` makes it the park's.
+var _kernel: Object = Native.make("MapKernel", 3)
 ## Goes up whenever the heights change: others that keep a copy (GuestDraw) watch it.
 var rev := 0
 
@@ -174,7 +174,7 @@ func load_heights(cells: int, data: PackedFloat32Array) -> void:
 
 
 func _mark_all_dirty() -> void:
-	_kernel_stale = true
+	_kernel.set_heights(heights, n, cell)
 	rev += 1
 	for cz in ceili(float(n) / CHUNK):
 		for cx in ceili(float(n) / CHUNK):
@@ -211,7 +211,8 @@ func cell_slope(c: Vector2i) -> float:
 ## world's map, which every kernel reads (native/src/world.zig). main, once.
 func join_world() -> void:
 	_kernel.use_world()
-	_kernel_stale = true
+	if n > 0:
+		_kernel.set_heights(heights, n, cell)
 
 
 ## Exact surface height at a world position (matches the rendered triangles).
@@ -219,9 +220,6 @@ func join_world() -> void:
 ## answers (`MapKernel`, docs/native.md: about a fifth of the time).
 ## `height_at_gd` is its reference in `--nativetest`, the same to the bit.
 func height_at(wx: float, wz: float) -> float:
-	if _kernel_stale:
-		_kernel_stale = false
-		_kernel.set_heights(heights, n, cell)
 	return _kernel.height_at(wx, wz)
 
 
@@ -401,7 +399,7 @@ func raise_rect(rect: Rect2i, h: float, blend: float) -> float:
 
 
 func _after_edit(x0: int, z0: int, x1: int, z1: int) -> void:
-	_kernel_stale = true
+	_kernel.patch_heights(heights, n, cell, x0, z0, x1, z1)
 	rev += 1
 	_mark_vertex_rect_dirty(x0, z0, x1, z1)
 	heights_changed.emit(Rect2i(x0 - 1, z0 - 1, x1 - x0 + 2, z1 - z0 + 2))

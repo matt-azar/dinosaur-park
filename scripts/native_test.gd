@@ -11,6 +11,13 @@ extends Node
 ##    random numbers (`self_test`), the tick and seed Sim hands it.
 ##  - The world: the park's terrain is the world's map, which any kernel that
 ##    joins the world reads, and a kernel that has not keeps a map of its own.
+##  - The map (docs/perf/map.md): the library's copy of the cells, the fences
+##    and the heights is the script's (`ParkMap.drift`) after every kind of
+##    edit the build tool, the terrain tools, a storm and a load can make, and
+##    every question it answers (what lies on a cell, steps and fences, the
+##    ground with bridge decks, trees, sight lines, rays, regions) is the
+##    script's answer to the bit. On a new island and, with --showcase, on the
+##    showcase park.
 ## The game does not start without the library (Native.stop), so neither does this.
 
 const POINTS := 200000
@@ -28,9 +35,9 @@ func _process(_delta: float) -> void:
 	set_process(false)
 	var core: Object = Native.core()
 	_check(core != null and int(core.call("version")) == Native.CORE, "the library is loaded and its core is version %d" % Native.CORE)
-	var k: Object = Native.make("MapKernel", 2)
+	var k: Object = Native.make("MapKernel", 3)
 	print("NATIVE status: ", Native.status())
-	_check(Native.status().contains("MapKernel 2"), "each class answers its own version (%s)" % Native.status())
+	_check(Native.status().contains("MapKernel 3"), "each class answers its own version (%s)" % Native.status())
 	var step: int = core.call("self_test")
 	_check(step == 0, "the core's allocator, row table, job chunks and random numbers hold (step %d)" % step)
 	_check(int(core.call("threads")) == Sim.threads and int(core.call("chunk")) > 0, "jobs may use Sim.threads threads (%d), %d rows a chunk" % [Sim.threads, core.call("chunk")])
@@ -41,7 +48,7 @@ func _process(_delta: float) -> void:
 		"an entity's random numbers follow from its id, the tick and the purpose")
 	# The park's terrain is the world's map: a kernel that joins the world reads it.
 	var park: Terrain = Game.terrain
-	var joined: Object = Native.make("MapKernel", 2)
+	var joined: Object = Native.make("MapKernel", 3)
 	_check(int(joined.call("in_world")) == 0 and float(joined.call("height_at", 300.0, 280.0)) == 0.0, "a new kernel has an empty map of its own")
 	joined.call("use_world")
 	var park_h := park.height_at(300.0, 280.0)
@@ -49,10 +56,13 @@ func _process(_delta: float) -> void:
 		and float(joined.call("height_at", 300.0, 280.0)) == park_h and park_h == park.height_at_gd(300.0, 280.0),
 		"the park's terrain is the world's map, and a kernel that joins the world reads it (%.3f m)" % park_h)
 	var rev: int = joined.call("rev")
-	park.apply_brush(Vector2(300.0, 280.0) / park.cell, 6.0, "raise", 2.0)   # the brush works in corners
-	var raised := park.height_at(300.0, 280.0)
-	_check(raised > park_h and float(joined.call("height_at", 300.0, 280.0)) == raised and int(joined.call("rev")) > rev,
-		"an edit to the park's ground reaches the world (%.3f m, handed over %d times)" % [raised, joined.call("rev")])
+	var open := _open_corner()   # (a building or a bridge holds the corners round it in place)
+	var open_h := park.height_at(open.x * park.cell, open.y * park.cell)
+	park.apply_brush(Vector2(open), 6.0, "raise", 2.0)   # the brush works in corners
+	var raised := park.height_at(open.x * park.cell, open.y * park.cell)
+	_check(raised > open_h and float(joined.call("height_at", open.x * park.cell, open.y * park.cell)) == raised and int(joined.call("rev")) > rev,
+		"an edit to the park's ground reaches the world (%.3f m to %.3f m, handed over %d times)" % [open_h, raised, joined.call("rev")])
+	raised = park.height_at(300.0, 280.0)
 	var refs: int = k.call("get_reference_count")
 	_check(refs == 1, "a new kernel has one reference (%d)" % refs)
 	var t := Terrain.new()
@@ -115,29 +125,45 @@ func _process(_delta: float) -> void:
 	_check(float(joined.call("height_at", 300.0, 280.0)) == raised, "and leaves the world's map alone")
 	var edits_ok := true
 	t.apply_brush(Vector2(60.0, 60.0), 6.0, "raise", 3.0)
-	edits_ok = edits_ok and _same(t, points)
+	edits_ok = edits_ok and _heights_same(t, points)
 	t.set_rect_height(Vector2i(100, 90), Vector2i(4, 3), 5.5)
-	edits_ok = edits_ok and _same(t, points)
+	edits_ok = edits_ok and _heights_same(t, points)
 	t.set_corners([Vector2i(30, 30), Vector2i(31, 30)], 9.0)
-	edits_ok = edits_ok and _same(t, points)
+	edits_ok = edits_ok and _heights_same(t, points)
 	t.blend_rect(Rect2i(140, 60, 5, 5), 7.0, 4.0)
-	edits_ok = edits_ok and _same(t, points)
-	edits_ok = edits_ok and t.raise_rect(Rect2i(20, 200, 5, 5), 30.0, 4.0) > 0.0 and _same(t, points)
+	edits_ok = edits_ok and _heights_same(t, points)
+	edits_ok = edits_ok and t.raise_rect(Rect2i(20, 200, 5, 5), 30.0, 4.0) > 0.0 and _heights_same(t, points)
 	var ramp := PackedFloat32Array()
 	ramp.resize(129 * 129)
 	for i in ramp.size():
 		ramp[i] = (i % 129) * 0.25 + (i / 129) * 0.125
 	t.load_heights(128, ramp)
-	edits_ok = edits_ok and _same(t, points)
+	edits_ok = edits_ok and _heights_same(t, points)
 	_check(edits_ok, "and follows every way the heights are edited or loaded")
-	var empty: Object = Native.make("MapKernel", 2)
+	var empty: Object = Native.make("MapKernel", 3)
 	_check(empty.call("height_at", 10.0, 10.0) == 0.0 and (empty.call("heights_at", points) as PackedFloat32Array).is_empty(), "a kernel with no heights answers 0 and nothing")
 	t.free()
+	_map_checks()
 	_finish()
 
 
+## A corner of the park's ground with nothing built within eight cells of it.
+func _open_corner() -> Vector2i:
+	var map: ParkMap = Game.map
+	for z in range(20, map.n - 20, 6):
+		for x in range(20, map.n - 20, 6):
+			var free := true
+			for dz in range(-8, 9):
+				for dx in range(-8, 9):
+					if map.is_vertex_locked(x + dx, z + dz):
+						free = false
+			if free:
+				return Vector2i(x, z)
+	return Vector2i(150, 140)
+
+
 ## Terrain.height_at (the kernel) against the GDScript on a sample of the points.
-func _same(t: Terrain, points: PackedVector2Array) -> bool:
+func _heights_same(t: Terrain, points: PackedVector2Array) -> bool:
 	for i in range(0, points.size(), 7):
 		if t.height_at(points[i].x, points[i].y) != t.height_at_gd(points[i].x, points[i].y):
 			return false
@@ -147,3 +173,598 @@ func _same(t: Terrain, points: PackedVector2Array) -> bool:
 func _finish() -> void:
 	print("NATIVETEST %s" % ("PASS" if failures.is_empty() else "FAIL: " + ", ".join(failures)))
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+# --- The map -----------------------------------------------------------------------
+
+const NEAR9: Array[Vector2i] = [
+	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1), Vector2i(0, 0),
+]
+const FAR3: Array[Vector2i] = [Vector2i(2, 0), Vector2i(1, -2), Vector2i(-2, 2)]
+
+var _map: ParkMap
+var _t: Terrain
+var _k: Object
+var _rng := RandomNumberGenerator.new()
+var _asked := 0
+
+
+## The park's map: the library's copy against the script's arrays, and its
+## answers against the script's, as the park was built, after every kind of
+## edit, and after a save and load.
+func _map_checks() -> void:
+	_map = Game.map
+	_t = Game.terrain
+	_k = _t._kernel
+	_rng.seed = 11
+	var t0 := Time.get_ticks_msec()
+	var n := _map.n
+	var whole := Rect2i(-2, -2, n + 4, n + 4)
+	var bridges := 0
+	var fences := _map.all_fence_edges().size()
+	for i in n * n:
+		if _map.bridge[i] != 0:
+			bridges += 1
+	print("NATIVE map: %d cells a side, %d buildings, %d fence sections, %d bridge cells, %d regions" % [n, Game.buildings.size(), fences, bridges, _map.region_cells.size()])
+	_same("as the park was built,", whole, true)
+	var site := _site(40, 34)
+	_check(site != ParkMap.NO_CELL, "there is open ground for the edits (at %s)" % site)
+	if site == ParkMap.NO_CELL:
+		return
+	_edits(site)
+	_same("after all of it,", whole, true)
+	_speed(whole)
+	print("NATIVE map: %d answers compared in %d ms" % [_asked, Time.get_ticks_msec() - t0])
+
+
+## One line: the library's copy is the script's, and over `rect` (cells) its
+## answers are the script's. `full` asks more of each.
+func _same(when: String, rect: Rect2i, full := false) -> void:
+	var bad: Array[String] = []
+	var was := _asked
+	var d := _map.drift()
+	if d != "":
+		bad.append("its copy differs (%s)" % d)
+	_note(bad, _cells_wrong(rect), "cells")
+	_note(bad, _steps_wrong(rect, 1 if full else 3), "steps")
+	_note(bad, _ground_wrong(_ground_points(rect, 6000 if full else 500)), "heights of the ground")
+	_note(bad, _centers_wrong(rect, 7 if full else 1), "cell centers")
+	_note(bad, _trees_wrong(rect, 1200 if full else 120), "answers about trees and the nearest ground")
+	_note(bad, _sight_wrong(rect, 20000 if full else 1500), "sight lines")
+	_note(bad, _rays_wrong(rect, 300 if full else 30), "rays")
+	var r := _regions_wrong()
+	if r != "":
+		bad.append("regions (%s)" % r)
+	_check(bad.is_empty(), "%s the library's map is the script's, and so are its answers (%d compared%s)" % [when, _asked - was, "" if bad.is_empty() else "; wrong: " + ", ".join(bad)])
+
+
+func _note(bad: Array[String], wrong: int, what: String) -> void:
+	if wrong > 0:
+		bad.append("%d %s" % [wrong, what])
+
+
+## What lies on each cell (`flags_at`, `walkable`), and `built` against `bld`.
+func _cells_wrong(rect: Rect2i) -> int:
+	var wrong := 0
+	for z in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var c := Vector2i(x, z)
+			var want := 0
+			if _map.in_bounds(c):
+				var i := _map.idx_v(c)
+				want = (1 if _map.water[i] != 0 else 0) | (2 if _map.path[i] != 0 else 0) | (4 if _map.road[i] != 0 else 0) | (8 if _map.track[i] != 0 else 0) \
+					| (16 if _map.bld[i] != null else 0) | (32 if _map.bollard[i] != 0 else 0) | (64 if _map.track_mid[i] != 0 else 0) | (128 if _map.is_walkable(c) else 0)
+				if (_map.built[i] != 0) != (_map.bld[i] != null):
+					wrong += 1
+			if int(_k.flags_at(x, z)) != want or (int(_k.walkable(x, z)) == 1) != _map.is_walkable(c):
+				wrong += 1
+			_asked += 2
+	return wrong
+
+
+## Dinosaur._may_step, on the script's own functions.
+func _may_step(a: Vector2i, b: Vector2i) -> bool:
+	if a == b:
+		return true
+	if _map.is_walkable(a):
+		return _map.can_step(a, b)
+	return not _map.fenced(a, b)
+
+
+## `can_step`, `fenced` and `may_step` from every cell of `rect` to its eight
+## neighbors, to itself and (every `thin`th cell) to cells further off.
+func _steps_wrong(rect: Rect2i, thin: int) -> int:
+	var wrong := 0
+	for z in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var a := Vector2i(x, z)
+			var more := (x * 7 + z * 13) % (thin * 5) == 0
+			for d in NEAR9:
+				var b := a + d
+				if (int(_k.can_step(x, z, b.x, b.y)) == 1) != _map.can_step(a, b):
+					wrong += 1
+				if (int(_k.fenced(x, z, b.x, b.y)) == 1) != _map.fenced(a, b):
+					wrong += 1
+				_asked += 2
+				if more or thin > 1:
+					if (int(_k.may_step(x, z, b.x, b.y)) == 1) != _may_step(a, b):
+						wrong += 1
+					_asked += 1
+			if more:
+				for d in FAR3:
+					var b := a + d
+					if (int(_k.can_step(x, z, b.x, b.y)) == 1) != _map.can_step(a, b) or (int(_k.fenced(x, z, b.x, b.y)) == 1) != _map.fenced(a, b) \
+							or (int(_k.may_step(x, z, b.x, b.y)) == 1) != _may_step(a, b):
+						wrong += 1
+					_asked += 3
+	return wrong
+
+
+## World points (x, z) over `rect`: `count` anywhere (some on cell corners and
+## edges), and a grid of points over every bridge cell and the cells beside it.
+func _ground_points(rect: Rect2i, count: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var cell := Game.CELL
+	for i in count:
+		var p := Vector2(_rng.randf_range(rect.position.x, rect.end.x), _rng.randf_range(rect.position.y, rect.end.y))
+		if i % 8 == 0:
+			p = p.round()
+		elif i % 8 == 1:
+			p = Vector2(roundf(p.x), p.y)
+		out.append(p * cell)
+	var seen := {}
+	for z in range(maxi(0, rect.position.y), mini(_map.n, rect.end.y)):
+		for x in range(maxi(0, rect.position.x), mini(_map.n, rect.end.x)):
+			if _map.bridge[z * _map.n + x] == 0:
+				continue
+			for d: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var c := Vector2i(x, z) + d
+				if seen.has(c):
+					continue
+				seen[c] = true
+				for fz: float in [0.0, 0.02, 0.25, 0.5, 0.75, 0.98]:
+					for fx: float in [0.0, 0.02, 0.25, 0.5, 0.75, 0.98]:
+						out.append(Vector2(c.x + fx, c.y + fz) * cell)
+	return out
+
+
+func _ground_wrong(points: PackedVector2Array) -> int:
+	var wrong := 0
+	for p in points:
+		if float(_k.ground_y(p.x, p.y)) != _map.ground_y(p.x, p.y):
+			wrong += 1
+		if float(_k.road_y(p.x, p.y)) != _map.road_y(p.x, p.y):
+			wrong += 1
+	_asked += points.size() * 2
+	return wrong
+
+
+func _centers_wrong(rect: Rect2i, every: int) -> int:
+	var wrong := 0
+	for z in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			if (x + z * 3) % every != 0 and not (_map.in_bounds(Vector2i(x, z)) and _map.bridge[z * _map.n + x] != 0):
+				continue
+			var got: Vector3 = _k.cell_center(x, z)
+			if got != _map.cell_center(Vector2i(x, z)):
+				wrong += 1
+			_asked += 1
+	return wrong
+
+
+## `tree_fraction`, `giant_near` and `nearest_walkable` round `count` cells of `rect`.
+func _trees_wrong(rect: Rect2i, count: int) -> int:
+	var wrong := 0
+	for i in count:
+		var c := Vector2i(_rng.randi_range(rect.position.x, rect.end.x - 1), _rng.randi_range(rect.position.y, rect.end.y - 1))
+		for r: int in [0, 1, 3, 6]:
+			if float(_k.tree_fraction(c.x, c.y, r)) != _map.tree_fraction(c, r):
+				wrong += 1
+			if (int(_k.giant_near(c.x, c.y, r)) == 1) != _map.giant_near(c, r):
+				wrong += 1
+		for radius: int in [0, 2, 4, 7]:
+			var want := _map.nearest_walkable(c, radius)
+			if int(_k.nearest_walkable(c.x, c.y, radius)) != (-1 if want == ParkMap.NO_CELL else _map.idx_v(want)):
+				wrong += 1
+		_asked += 12
+	return wrong
+
+
+const EYES: Array[float] = [1.6, 1.6, 0.4, 4.0, 12.0, 40.0]
+const TARGETS: Array[float] = [0.5, 1.5, 3.0, 6.0, 9.5, 14.0, 20.0]
+
+## `sight` between `count` pairs of points over `rect`, from a guest's eye to
+## a balloon's, to targets from the ground to over the giants' crowns.
+func _sight_wrong(rect: Rect2i, count: int) -> int:
+	var wrong := 0
+	var cell := Game.CELL
+	for i in count:
+		var a := Vector2(_rng.randf_range(rect.position.x, rect.end.x), _rng.randf_range(rect.position.y, rect.end.y)) * cell
+		var b := a + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(1.0, 110.0)
+		var eye := Vector3(a.x, _t.height_at(a.x, a.y) + EYES[i % EYES.size()], a.y)
+		var target := Vector3(b.x, _t.height_at(b.x, b.y) + TARGETS[i % TARGETS.size()], b.y)
+		if float(_k.sight(eye, target)) != _map.sight_gd(eye, target):
+			wrong += 1
+	_asked += count
+	return wrong
+
+
+## `raycast` for `count` rays from over `rect`, most of them down at the ground.
+func _rays_wrong(rect: Rect2i, count: int) -> int:
+	var wrong := 0
+	var cell := Game.CELL
+	for i in count:
+		var from := Vector3(_rng.randf_range(rect.position.x, rect.end.x) * cell, _rng.randf_range(1.0, 140.0), _rng.randf_range(rect.position.y, rect.end.y) * cell)
+		var dir := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 0.15), _rng.randf_range(-1.0, 1.0)).normalized()
+		var far := _rng.randf_range(20.0, 900.0)
+		var want: Variant = _t.raycast(from, dir, far)
+		var got: Vector3 = _k.raycast(from, dir, far)
+		if (want == null) != is_nan(got.x) or (want != null and got != want):
+			wrong += 1
+	_asked += count
+	return wrong
+
+
+## The regions: every cell's, each region's cells in order, its shore, its
+## fresh shore, whether guests can walk in and whether its fence is weak, the
+## largest, and the sea. "" if all the same.
+func _regions_wrong() -> String:
+	_map.ensure_regions()
+	_asked += 1
+	var grid: PackedInt32Array = _k.region_grid()
+	if grid != _map.region:
+		return "the region of a cell"
+	var info: PackedInt32Array = _k.region_info()
+	var count := info[0]
+	if count != _map.region_cells.size():
+		return "%d regions, not %d" % [count, _map.region_cells.size()]
+	if info[1] != _map.region_largest:
+		return "the largest"
+	var at := 5 + count * 5
+	var shore_at := at + info[2]
+	var fresh_at := shore_at + info[3]
+	if info.size() != fresh_at + info[4]:
+		return "the lists' size"
+	for r in count:
+		var head := 5 + r * 5
+		if (info[head] == 1) != _map.is_region_public(r):
+			return "region %d public" % r
+		if (info[head + 1] == 1) != bool(_map.region_weak.get(r, false)):
+			return "region %d weak" % r
+		if info.slice(at, at + info[head + 2]) != _map.region_cells[r]:
+			return "region %d's cells" % r
+		at += info[head + 2]
+		if info.slice(shore_at, shore_at + info[head + 3]) != _map.region_shore[r]:
+			return "region %d's shore" % r
+		shore_at += info[head + 3]
+		if info.slice(fresh_at, fresh_at + info[head + 4]) != _map.fresh_shore[r]:
+			return "region %d's fresh shore" % r
+		fresh_at += info[head + 4]
+	var sea: PackedByteArray = _k.sea_grid()
+	if sea != _map.sea:
+		return "the sea"
+	for i in 400:
+		var c := Vector2i(_rng.randi_range(-2, _map.n + 1), _rng.randi_range(-2, _map.n + 1))
+		if int(_k.region_at(c.x, c.y)) != _map.region_of(c):
+			return "region_at %s" % c
+	return ""
+
+
+## The first block of `w` by `h` cells of open, dry, fairly level ground with
+## nothing on it but trees, away from the map's edge. NO_CELL if there is none.
+func _site(w: int, h: int) -> Vector2i:
+	var n := _map.n
+	_map.ensure_regions()
+	# Cells that will not do, summed so that a block is four lookups.
+	var sum := PackedInt32Array()
+	sum.resize((n + 1) * (n + 1))
+	for z in n:
+		var row := 0
+		for x in n:
+			var i := z * n + x
+			var c := Vector2i(x, z)
+			var bad := _map.water[i] != 0 or _map.bld[i] != null or _map.path[i] != 0 or _map.road[i] != 0 or _map.track[i] != 0 or _map.bridge[i] != 0 \
+				or _map.region[i] != _map.region_largest or _map.fence_h[i] > 0.0 or _map.fence_v[z * (n + 1) + x] > 0.0 or _t.cell_slope(c) > 1.6 or _t.cell_height(c) < 0.6
+			row += 1 if bad else 0
+			sum[(z + 1) * (n + 1) + x + 1] = sum[z * (n + 1) + x + 1] + row
+	for z in range(10, n - h - 10, 2):
+		for x in range(10, n - w - 10, 2):
+			if sum[(z + h) * (n + 1) + x + w] - sum[z * (n + 1) + x + w] - sum[(z + h) * (n + 1) + x] + sum[z * (n + 1) + x] == 0:
+				return Vector2i(x, z)
+	return ParkMap.NO_CELL
+
+
+func _line(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var d := Vector2i(signi(b.x - a.x), signi(b.y - a.y))
+	var c := a
+	while true:
+		out.append(c)
+		if c == b:
+			break
+		c += d
+	return out
+
+
+## A bridge of `kind` from `a` to `b`; true if it was built.
+func _bridge(a: Vector2i, b: Vector2i, kind: int, wide := 1) -> bool:
+	var plan := _map.bridge_plan(a, b, kind, false, wide)
+	if String(plan["problem"]) != "":
+		print("NATIVE (no bridge %s to %s: %s)" % [a, b, plan["problem"]])
+		return false
+	_map.build_bridge(plan, kind)
+	return true
+
+
+## Every way the build tool, the terrain tools, a storm and a load change the
+## map, on the block of open ground at `o`. After each the library's copy and
+## its answers there are compared with the script's.
+func _edits(o: Vector2i) -> void:
+	var m := _map
+	var site := Rect2i(o - Vector2i(3, 3), Vector2i(46, 40))
+	var built_ok := true
+	# Bare, level ground.
+	for z in range(o.y, o.y + 34):
+		for x in range(o.x, o.x + 40):
+			m.remove_tree(Vector2i(x, z))
+			m.remove_rock(Vector2i(x, z))
+	_t.set_rect_height(o, Vector2i(40, 34), maxf(1.5, _t.cell_height(o + Vector2i(20, 17))))
+	_same("the ground cleared and leveled:", site)
+	# Paths, and a gate where the park has none.
+	m.add_paths(_line(o + Vector2i(2, 2), o + Vector2i(37, 2)))
+	m.add_paths(_line(o + Vector2i(6, 2), o + Vector2i(6, 4)))
+	var gate_was := m.entrance_cell
+	if not m.in_bounds(m.entrance_cell):
+		m.set_entrance(o + Vector2i(2, 2))
+	m.add_bollard(o + Vector2i(12, 2))
+	_same("paths, a gate and a bollard:", site)
+	# An exhibit of basic fence, a divider of high fence, then every change to a fence.
+	var x0 := o.x + 4
+	var x1 := o.x + 16
+	var z0 := o.y + 5
+	var z1 := o.y + 13
+	var ring: Array[Vector3i] = []
+	ring.append_array(m.fence_line_edges(Vector2i(x0, z0), Vector2i(x1, z0)))
+	ring.append_array(m.fence_line_edges(Vector2i(x0, z1), Vector2i(x1, z1)))
+	ring.append_array(m.fence_line_edges(Vector2i(x0, z0), Vector2i(x0, z1)))
+	ring.append_array(m.fence_line_edges(Vector2i(x1, z0), Vector2i(x1, z1)))
+	var regions_were := m.region_cells.size()
+	m.add_fences(ring)
+	m.ensure_regions()
+	var inside := m.region_of(Vector2i(x0 + 2, z0 + 2))
+	_check(m.region_cells.size() == regions_were + 1 and m.is_exhibit(inside) and m.is_region_weak(inside), "a ring of fence makes an exhibit")
+	_same("an exhibit fenced:", site)
+	var divider := m.fence_line_edges(Vector2i(o.x + 10, z0), Vector2i(o.x + 10, z1))
+	m.add_fences(divider, ParkMap.FENCE_HIGH)
+	m.upgrade_fences(m.fence_line_edges(Vector2i(x0, z0), Vector2i(o.x + 10, z0)))
+	m.damage_fence(ring[1], 100.0)
+	m.damage_fence(ring[2], 1.0e6)   # battered down: the exhibit is open
+	_same("a divider, an upgrade and a fence battered down:", site)
+	m.repair_fence(ring[1])
+	m.repair_fence(ring[2])
+	m.remove_fence(divider[3])
+	m.remove_fence(ring[ring.size() - 1])
+	m.upgrade_fences([ring[ring.size() - 2]] as Array[Vector3i])
+	_same("fences mended, taken down and upgraded:", site)
+	m.add_fences([ring[ring.size() - 1]] as Array[Vector3i], ParkMap.FENCE_HIGH)
+	# A path into the west half: that half is public, the other still an exhibit.
+	m.add_paths(_line(o + Vector2i(6, 5), o + Vector2i(6, 8)))
+	m.remove_fence(m.edge_between(o + Vector2i(6, 4), o + Vector2i(6, 5)))
+	_same("a path into one half of it:", site)
+	# Trees, a giant, rocks.
+	for k in 30:
+		m.add_tree(o + Vector2i(11 + k % 5, 6 + k / 5))
+	m.add_tree(o + Vector2i(13, 11), true, ParkMap.TREE_GIANT)
+	m.add_tree(o + Vector2i(19, 8), true, ParkMap.TREE_GIANT)
+	m.remove_tree(o + Vector2i(12, 7))
+	m.add_rock(o + Vector2i(18, 10), 1, 1)
+	m.add_rock(o + Vector2i(19, 11), 0, 2)
+	m.remove_rock(o + Vector2i(18, 10))
+	_same("trees, giants and rocks:", site)
+	# A road three cells wide, a footbridge over it, a tour track two cells wide.
+	built_ok = m.lay_road(_line(o + Vector2i(3, 17), o + Vector2i(36, 17))) > 0 and built_ok
+	built_ok = _bridge(o + Vector2i(10, 15), o + Vector2i(10, 19), ParkMap.BRIDGE_FOOT) and built_ok
+	built_ok = _bridge(o + Vector2i(14, 15), o + Vector2i(14, 19), ParkMap.BRIDGE_FOOT, 3) and built_ok
+	built_ok = m.lay_track(_line(o + Vector2i(3, 23), o + Vector2i(36, 23))) > 0 and built_ok
+	_same("a road, footbridges over it and a tour track:", site)
+	# A canal dug across all of them: what it drowns goes.
+	_t.set_rect_height(o + Vector2i(24, 1), Vector2i(4, 32), -1.5)
+	_check(m.is_water(o + Vector2i(25, 2)) and not m.is_road(o + Vector2i(25, 17)) and not m.is_track(o + Vector2i(25, 23)), "a canal dug across the path, the road and the track drowns them")
+	_same("a canal dug across them:", site)
+	# Bridges over it: a footbridge, a wide one, a road bridge, a track bridge.
+	built_ok = _bridge(o + Vector2i(23, 2), o + Vector2i(28, 2), ParkMap.BRIDGE_FOOT) and built_ok
+	built_ok = _bridge(o + Vector2i(23, 10), o + Vector2i(28, 10), ParkMap.BRIDGE_FOOT, 3) and built_ok
+	built_ok = _bridge(o + Vector2i(23, 17), o + Vector2i(28, 17), ParkMap.BRIDGE_ROAD) and built_ok
+	built_ok = _bridge(o + Vector2i(23, 23), o + Vector2i(28, 23), ParkMap.BRIDGE_TRACK) and built_ok
+	m.lay_road(_line(o + Vector2i(3, 17), o + Vector2i(22, 17)))
+	m.lay_road(_line(o + Vector2i(29, 17), o + Vector2i(36, 17)))
+	m.lay_track(_line(o + Vector2i(3, 23), o + Vector2i(22, 23)))
+	m.lay_track(_line(o + Vector2i(30, 23), o + Vector2i(36, 23)))
+	_check(built_ok, "the road, the track and every bridge were built")
+	_same("four bridges over the canal:", site)
+	# Buildings: one with footpaths through it, one put on a path's bollard, one taken away.
+	var garden := BuildTool.spawn_building("grand_garden", o + Vector2i(30, 4))
+	var statue := BuildTool.spawn_building("statue", o + Vector2i(6, 27))
+	m.add_paths(_line(o + Vector2i(3, 30), o + Vector2i(9, 30)))
+	m.add_bollard(o + Vector2i(5, 30))
+	var shed := BuildTool.spawn_building("ruin_shed", o + Vector2i(11, 27))
+	_same("three buildings:", site)
+	m.remove_building(statue)
+	Game.buildings.erase(statue)
+	statue.queue_free()
+	m.remove_bollard(o + Vector2i(12, 2))
+	_same("a building demolished, a bollard taken up:", site)
+	# The terrain tools: a hill, a pond that drowns trees and a path, a flat, raised and blended ground.
+	for k in 12:
+		m.add_tree(o + Vector2i(31 + k % 4, 27 + k / 4))
+	m.add_paths(_line(o + Vector2i(30, 31), o + Vector2i(37, 31)))
+	_t.apply_brush(Vector2(o.x + 16, o.y + 29), 4.0, "raise", 3.0)
+	for k in 80:
+		if not m.is_water(o + Vector2i(33, 29)):
+			_t.apply_brush(Vector2(o.x + 33, o.y + 29), 4.5, "lower", 1.2)
+	_check(m.is_water(o + Vector2i(33, 29)), "the lower brush digs a pond")
+	_t.apply_brush(Vector2(o.x + 20, o.y + 30), 3.0, "flatten", 0.8, 2.5)
+	_t.raise_rect(Rect2i(o.x + 2, o.y + 26, 2, 2), 4.0, 2.0)
+	_t.blend_rect(Rect2i(o.x + 18, o.y + 3, 3, 2), 0.4, 2.0)
+	_t.set_corners([o + Vector2i(22, 31), o + Vector2i(23, 31)] as Array[Vector2i], 2.2)
+	_same("the terrain raised, lowered into a pond, flattened and blended:", site)
+	# Things taken up again.
+	m.remove_bridge(o + Vector2i(25, 2))
+	m.remove_road(o + Vector2i(33, 17))
+	m.remove_track(o + Vector2i(8, 23))
+	m.remove_path(o + Vector2i(20, 2))
+	m.remove_road(o + Vector2i(10, 17))   # under a footbridge: the bridge comes down with it
+	_same("a bridge, road, track and path taken up:", site)
+	# Buses join two path networks: where guests can get to follows.
+	var links_were := m.bus_links
+	m.set_bus_links(PackedInt32Array([m.idx_v(o + Vector2i(4, 2)), m.idx_v(o + Vector2i(31, 31))]))
+	_same("a bus line between two paths:", site)
+	m.set_bus_links(links_were)
+	# What old parks are put through when they load.
+	m.restair()
+	m.widen_bridges()
+	m.square_bridges()
+	m.widen_roads()
+	m.widen_tracks()
+	_same("old parks' bridges, roads and track brought up to date:", site)
+	# Code outside ParkMap that writes its arrays: the hooks it calls hand them over.
+	var i0 := m.idx_v(o + Vector2i(20, 20))
+	m.tree[i0] = ParkMap.TREE
+	m._sight_cache.clear()
+	_check(m.drift() == "", "a tree written straight into `tree`, then the sight cache cleared, reaches the library")
+	m.tree[i0] = 0
+	m.trees_changed.emit()
+	_check(m.drift() == "", "and so does one followed by `trees_changed`")
+	m.bridge[i0] = ParkMap.BRIDGE_FOOT
+	m.deck[i0] = 3.25
+	m.bridge_rev += 1
+	_check(m.drift() == "" and float(_k.ground_y((o.x + 20.5) * Game.CELL, (o.y + 20.5) * Game.CELL)) == m.ground_y((o.x + 20.5) * Game.CELL, (o.y + 20.5) * Game.CELL),
+		"a deck written straight into `bridge` and `deck`, then `bridge_rev` bumped, reaches the library")
+	m.bridge[i0] = 0
+	m.deck[i0] = 0.0
+	m.bridge_rev += 1
+	# A write behind every hook's back is found, and mended by `touch`.
+	m.path[i0] = 1
+	var found := m.drift()
+	m.touch()
+	_check(found.begins_with("path at cell") and m.drift() == "", "a path written behind the hooks' backs is found (%s) and `touch` hands it over" % found)
+	m.path[i0] = 0
+	m.touch()
+	var e0 := (o.y + 20) * m.n + o.x + 20
+	m.fence_h[e0] = 400.0
+	found = m.drift()
+	m.fence_h[e0] = 0.0
+	var corner := _t._vi(o.x + 20, o.y + 20)
+	var h_was := _t.heights[corner]
+	_t.heights[corner] = h_was + 1.0
+	var found_h := m.drift()
+	_t.heights[corner] = h_was
+	_check(found.begins_with("the fence on edge") and found_h.begins_with("the height of corner") and m.drift() == "", "and so are a fence and a height (%s, %s)" % [found, found_h])
+	# Saved and loaded.
+	m.load_dict(m.to_dict())
+	m.rebuild_all()
+	_same("saved and loaded:", site)
+	if not m.in_bounds(gate_was):
+		m.set_entrance(ParkMap.NO_CELL)
+	Game.buildings.erase(garden)
+	Game.buildings.erase(shed)
+	m.remove_building(garden)
+	m.remove_building(shed)
+	garden.queue_free()
+	shed.queue_free()
+
+
+## What a question costs the script and the library (one at a time, as the
+## script calls it), for docs/perf/map.md.
+func _speed(rect: Rect2i) -> void:
+	var cell := Game.CELL
+	var pts := PackedVector2Array()
+	var cells: Array[Vector2i] = []
+	for i in 20000:
+		pts.append(Vector2(_rng.randf_range(0, _map.n), _rng.randf_range(0, _map.n)) * cell)
+		cells.append(Vector2i(_rng.randi_range(0, _map.n - 2), _rng.randi_range(0, _map.n - 2)))
+	var out: Array[String] = []
+	var t0 := Time.get_ticks_usec()
+	for p in pts:
+		_map.ground_y(p.x, p.y)
+	var gd := (Time.get_ticks_usec() - t0) * 1000.0 / pts.size()
+	t0 = Time.get_ticks_usec()
+	for p in pts:
+		_k.ground_y(p.x, p.y)
+	out.append("ground_y %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / pts.size()])
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_map.is_walkable(c)
+	gd = (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_k.walkable(c.x, c.y)
+	out.append("is_walkable %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()])
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_map.can_step(c, c + Vector2i(1, 1))
+	gd = (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_k.can_step(c.x, c.y, c.x + 1, c.y + 1)
+	out.append("can_step (diagonal) %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()])
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_map.fenced(c, c + Vector2i(1, 0))
+	gd = (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_k.fenced(c.x, c.y, c.x + 1, c.y)
+	out.append("fenced %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()])
+	t0 = Time.get_ticks_usec()
+	for i in 4000:
+		_map.tree_fraction(cells[i], 6)
+	gd = (Time.get_ticks_usec() - t0) * 1000.0 / 4000
+	t0 = Time.get_ticks_usec()
+	for i in 4000:
+		_k.tree_fraction(cells[i].x, cells[i].y, 6)
+	out.append("tree_fraction (6 cells) %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / 4000])
+	var eyes: Array[Vector3] = []
+	var targets: Array[Vector3] = []
+	for i in 4000:
+		var a := pts[i]
+		var b := a + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(10.0, 80.0)
+		eyes.append(Vector3(a.x, _t.height_at(a.x, a.y) + 1.6, a.y))
+		targets.append(Vector3(b.x, _t.height_at(b.x, b.y) + 2.0, b.y))
+	t0 = Time.get_ticks_usec()
+	for i in 4000:
+		_map.sight_gd(eyes[i], targets[i])
+	gd = (Time.get_ticks_usec() - t0) * 1000.0 / 4000
+	t0 = Time.get_ticks_usec()
+	for i in 4000:
+		_k.sight(eyes[i], targets[i])
+	out.append("sight (10 to 80 m, walked) %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / 4000])
+	t0 = Time.get_ticks_usec()
+	for i in 200:
+		_t.raycast(Vector3(pts[i].x, 60.0, pts[i].y), Vector3(0.5, -0.7, 0.5).normalized(), 400.0)
+	gd = (Time.get_ticks_usec() - t0) * 1000.0 / 200
+	t0 = Time.get_ticks_usec()
+	for i in 200:
+		_k.raycast(Vector3(pts[i].x, 60.0, pts[i].y), Vector3(0.5, -0.7, 0.5).normalized(), 400.0)
+	out.append("raycast %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / 200])
+	print("NATIVE map speed, ns a question, script / library: %s" % "; ".join(out))
+	# The regions: the script's flood against the library's.
+	_map._regions_dirty = true
+	t0 = Time.get_ticks_usec()
+	_map.ensure_regions()
+	var flood_gd := (Time.get_ticks_usec() - t0) / 1000.0
+	_map._regions_dirty = true
+	t0 = Time.get_ticks_usec()
+	_k.region_rev()
+	var flood := (Time.get_ticks_usec() - t0) / 1000.0
+	var parts: Array[float] = []
+	var drift := ""
+	for part in 3:
+		t0 = Time.get_ticks_usec()
+		for k in 10:
+			drift += _map.drift(part)
+		parts.append((Time.get_ticks_usec() - t0) / 10000.0)
+	t0 = Time.get_ticks_usec()
+	_map.touch()
+	print("NATIVE map speed, ms: regions flooded by the script %.2f, by the library %.3f; compared (drift): cells %.3f, fences %.3f, heights %.3f%s; all handed over again (touch) %.3f" % [flood_gd, flood, parts[0], parts[1], parts[2], "" if drift == "" else " DIFFERS", (Time.get_ticks_usec() - t0) / 1000.0])

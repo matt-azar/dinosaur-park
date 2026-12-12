@@ -54,8 +54,16 @@ var road := PackedByteArray()
 ## and the road cells it spans (those keep their road; guests are up on the
 ## deck, `ground_y`, and vehicles pass underneath, `road_y`).
 var bridge := PackedByteArray()
-## Goes up whenever `bridge` is written: GuestDraw's kernel keeps a copy and watches it.
-var bridge_rev := 0
+## Goes up whenever `bridge` is written: GuestDraw's kernel keeps a copy and
+## watches it. Code outside this file that writes `bridge` or `deck` itself
+## bumps it afterward, which hands every cell to the library again.
+var bridge_rev: int:
+	get:
+		return _bridge_rev
+	set(v):
+		_bridge_rev = v
+		_push_cells()
+var _bridge_rev := 0
 var deck := PackedFloat32Array()
 var tree := PackedByteArray()
 ## Rocks set down as scenery: 0 = none, else Rocks.code(shape, size). Looks only.
@@ -71,6 +79,8 @@ var water := PackedByteArray()
 var litter := PackedFloat32Array()
 var litter_version := 0
 var bld: Array = []                 # Building or null, per cell
+## 1 where a building stands (`bld[i] != null`): what the library is given.
+var built := PackedByteArray()
 var fence_h := PackedFloat32Array() # fence health on dir-0 edges, index z*n + x
 var fence_v := PackedFloat32Array() # fence health on dir-1 edges, index z*(n+1) + x
 var fence_kind_h := PackedByteArray() # FENCE_BASIC / FENCE_HIGH, same indexing as fence_h
@@ -127,14 +137,20 @@ var sea := PackedByteArray()   # 1 = water joined to the map's edge
 var _sea_water := PackedByteArray()   # the water `sea` was worked out from
 var fresh_shore := {}     # region id -> the shore cells beside water that is not sea
 var region_shore := {}    # region id -> PackedInt32Array of cells next to water
-var region_weak := {}
+var region_weak := {}     # region id -> true if any of its fence is basic (not high-security)
 ## The biggest region: the open land outside the enclosures.
 var region_largest := -1
 ## Visitor-graph ids of the bus stops' pavement cells. Guests can ride between
 ## any two, so a path network joined to the entrance only by bus still counts
 ## as reachable (and its enclosures public).
-var bus_links := PackedInt32Array()     # region id -> true if any of its fence is basic (not high-security)
-var _regions_dirty := true
+var bus_links := PackedInt32Array()
+## The regions must be flooded again. (The library floods its own when it is
+## next asked: it is told here where guests come in.)
+var _regions_dirty := true:
+	set(v):
+		_regions_dirty = v
+		if v and _k != null:
+			_k.regions_stale(idx_v(entrance_cell) if in_bounds(entrance_cell) else -1, idx_v(entrance2_cell) if in_bounds(entrance2_cell) else -1, bus_links)
 ## Chunks (of VIS_CHUNK cells) whose trees or fences changed since ParkVisuals
 ## last drew them; `*_all` asks for everything.
 const VIS_CHUNK := 32
@@ -153,7 +169,7 @@ func setup(t: Terrain) -> void:
 	track_mid.resize(nn)
 	road.resize(nn)
 	bridge.resize(nn)
-	bridge_rev += 1
+	_bridge_rev += 1
 	deck.resize(nn)
 	tree.resize(nn)
 	rock.resize(nn)
@@ -162,6 +178,7 @@ func setup(t: Terrain) -> void:
 	litter.resize(nn)
 	region.resize(nn)
 	bld.resize(nn)
+	built.resize(nn)
 	fence_h.resize((n + 1) * n)
 	fence_v.resize(n * (n + 1))
 	fence_kind_h.resize((n + 1) * n)
@@ -174,6 +191,11 @@ func setup(t: Terrain) -> void:
 	terrain.cell_bend = bend_code
 	terrain.vertex_locked = is_vertex_locked
 	terrain.heights_changed.connect(_on_heights_changed)
+	_k = terrain._kernel
+	_sight_cache.map = self
+	_push_all()
+	trees_changed.connect(_rehand_trees)
+	Sim.register("world", self)
 
 
 ## Rebuilds water flags and all three graphs from the cell and fence arrays.
@@ -196,12 +218,14 @@ func rebuild_all() -> void:
 			var v := z * n1 + x
 			var w := 1 if hs[v] + hs[v + 1] + hs[v + n1] + hs[v + n1 + 1] < wl4 else 0
 			water[i] = w
+			built[i] = 0 if bld[i] == null else 1
 			walk[i] = 1 if (w == 0 or bridge[i] & 3 == BRIDGE_TRACK) and bld[i] == null else 0
 			stf[i] = 1 if path[i] == 1 and bld[i] == null and (w == 0 or bridge[i] & 3 == BRIDGE_FOOT) else 0
 			vis[i] = 1 if stf[i] == 1 and bollard[i] == 0 else 0
 			var bb := bridge[i]
 			if bb != 0 and bb & 3 != BRIDGE_TRACK and not (bb & BRIDGE_OVER != 0 and road[i] == 1):
 				walk[i] = 0   # stairs stand here, or a deck over a ragged shore
+	_push_all()
 	# Open steps to the east and to the south of each cell.
 	var east := PackedByteArray()
 	var south := PackedByteArray()
@@ -315,7 +339,7 @@ func load_dict(d: Dictionary) -> void:
 	var dk := Marshalls.base64_to_raw(d.get("deck", "")).to_float32_array()
 	if br.size() == nn and dk.size() == nn:
 		bridge = br
-		bridge_rev += 1
+		_bridge_rev += 1
 		deck = dk
 	if tr.size() == nn:
 		tree = tr
@@ -346,6 +370,114 @@ func load_dict(d: Dictionary) -> void:
 	broken.clear()
 	for b: Array in d.get("broken", []):
 		broken[Vector3i(int(b[0]), int(b[1]), int(b[2]))] = int(b[3]) if b.size() > 3 else FENCE_BASIC
+	_push_all()
+
+
+# --- The native map ------------------------------------------------------------
+# The library keeps a copy of what lies on the cells and of the fences
+# (native/src/map.zig; the function list is docs/perf/map.md), and every
+# kernel asks it there, never the script. So it is told of each write as it is
+# made: `_push(i)` once a cell's arrays are written, `_push_edge(e)` for a
+# fence edge, `_push_all()` after a load. Code outside this file that writes
+# the arrays itself calls `touch()` afterward (`_tree_changed`, `trees_changed`
+# and `bridge_rev += 1` do as much for what they are about).
+
+## The map's kernel (`MapKernel`): the terrain's own, which in a park is the
+## native world's map.
+var _k: Object
+## Times the library's map was found behind these arrays (`sim_tick`): 0
+## unless something wrote them behind the hooks' backs.
+var drifts := 0
+## Every this many ticks one part of the map is compared with the library's.
+const DRIFT_EVERY := 32
+const _DRIFT_NAMES: PackedStringArray = ["water", "path", "road", "track", "track_mid", "bridge", "tree", "bollard", "built", "deck", "the arrays' size"]
+
+
+## Tells the library what cell `i` now holds.
+func _push(i: int) -> void:
+	_k.set_cell(i, water[i] | (path[i] << 8) | (road[i] << 16) | (track[i] << 24) | (built[i] << 32) | (bollard[i] << 40) | (track_mid[i] << 48), bridge[i], tree[i], deck[i])
+
+
+## Tells the library what stands on fence edge `e`: nothing, or which kind.
+func _push_edge(e: Vector3i) -> void:
+	if e.z == 0:
+		var at := e.y * n + e.x
+		_k.set_edge(0, at, fence_kind_h[at] + 1 if fence_h[at] > 0.0 else 0)
+	else:
+		var at := e.y * (n + 1) + e.x
+		_k.set_edge(1, at, fence_kind_v[at] + 1 if fence_v[at] > 0.0 else 0)
+
+
+## Hands the library every cell again.
+func _push_cells() -> void:
+	if _k != null:
+		_k.set_cells(n, water, path, road, track, track_mid, bridge, tree, bollard, built, deck)
+
+
+## Hands the library every cell and every fence edge again.
+func _push_all() -> void:
+	_k.set_water_level(Game.WATER_LEVEL)
+	_push_cells()
+	_k.set_fences(fence_h, fence_v, fence_kind_h, fence_kind_v)
+	_regions_dirty = true
+
+
+## The trees again (`trees_changed`: whoever planted them may have written `tree` itself).
+func _rehand_trees() -> void:
+	_k.set_trees(tree)
+
+
+## The map's arrays (or the terrain's heights) were written from outside this
+## file or Terrain: the library takes them all again.
+func touch() -> void:
+	_push_all()
+	_k.set_heights(terrain.heights, terrain.n, terrain.cell)
+
+
+## "" if the library's map is what these arrays say, otherwise what differs
+## first. `part`: 0 the cells, 1 the fences, 2 the heights, -1 all three.
+func drift(part := -1) -> String:
+	if part <= 0:
+		var c: int = _k.cells_drift(water, path, road, track, track_mid, bridge, tree, bollard, built, deck)
+		if c >= 0:
+			return "%s at cell %s" % [_DRIFT_NAMES[c >> 32], cell_of(c & 0xffffffff)]
+	if part < 0 or part == 1:
+		var f: int = _k.fences_drift(fence_h, fence_v, fence_kind_h, fence_kind_v)
+		var at := f & 0xffffffff
+		if f >= 0 and f >> 32 == 0:
+			return "the fence on edge %s" % Vector3i(at % n, at / n, 0)
+		if f >= 0:
+			return "the fence on edge %s" % Vector3i(at % (n + 1), at / (n + 1), 1) if f >> 32 == 1 else "the fence arrays' size"
+	if part < 0 or part == 2:
+		var h: int = _k.heights_drift(terrain.heights)
+		if h >= 0:
+			return "the height of corner %s" % Vector2i(h % (n + 1), h / (n + 1))
+	return ""
+
+
+## The safety net (the map is registered with Sim): every DRIFT_EVERY ticks
+## one part of the map is compared with the library's copy. A difference
+## means a write went round the hooks: it is said (a test fails on the line)
+## and everything is handed over again.
+func sim_tick(_dt: float) -> void:
+	if Sim.tick % DRIFT_EVERY != 0:
+		return
+	_drifted(drift(Sim.tick / DRIFT_EVERY % 3))
+
+
+## A last look when the park is left (the game quits, another park loads), so
+## that a test that ends in the frame it changed the map in is checked too.
+func _exit_tree() -> void:
+	if _k != null and is_instance_valid(terrain):
+		_drifted(drift())
+
+
+func _drifted(what: String) -> void:
+	if what == "":
+		return
+	drifts += 1
+	print("MAP FAIL: the library's map was behind the script's (%s). Handed over again. Code that writes ParkMap's arrays itself must call touch() afterward." % what)
+	touch()
 
 
 # --- Basic queries -----------------------------------------------------------
@@ -673,7 +805,7 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = [], d
 			_tree_changed(c)
 			trees_removed = true
 		bridge[i] = kind | (BRIDGE_ALONG_Z if along_z else 0)
-		bridge_rev += 1
+		_bridge_rev += 1
 		if kind == BRIDGE_FOOT:
 			path[i] = 1
 		elif kind == BRIDGE_TRACK:
@@ -681,6 +813,7 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = [], d
 			track_mid[i] = 1 if line.has(c) else 0
 		else:
 			road[i] = 1
+		_push(i)
 		_cell_fences_changed(c)
 		_road_marks_dirty(c)
 	_shape_bridge(cells, along_z)
@@ -697,6 +830,7 @@ func add_bridge(line: Array[Vector2i], kind: int, cells: Array[Vector2i] = [], d
 					if line.has(c):
 						add_tracks([o] as Array[Vector2i], false)
 						track_mid[idx_v(o)] = 1
+						_push(idx_v(o))
 			elif can_place_path(o) if kind == BRIDGE_FOOT else can_place_road(o):
 				banks.append(o)
 	if kind == BRIDGE_FOOT:
@@ -755,6 +889,7 @@ func _shape_bridge(cells: Array[Vector2i], along_z: bool) -> bool:
 		var h := minf(top, minf(ha + (k + 0.5) * DECK_RISE, hb + (count - k - 0.5) * DECK_RISE))
 		h = maxf(h, lerpf(ha, hb, (k + 0.5) / count))
 		deck[idx_v(c)] = maxf(h, land[k] + 0.05)
+		_push(idx_v(c))
 	return leveled
 
 
@@ -845,7 +980,7 @@ func _add_overpass(strips: Array) -> void:
 			all.append(c)
 			var i := idx_v(c)
 			bridge[i] = BRIDGE_FOOT | BRIDGE_OVER | (BRIDGE_ALONG_Z if along_z else 0)
-			bridge_rev += 1
+			_bridge_rev += 1
 			path[i] = 1
 			if rock[i] != 0:
 				rock[i] = 0
@@ -854,6 +989,7 @@ func _add_overpass(strips: Array) -> void:
 				tree[i] = 0
 				_tree_changed(c)
 				trees_removed = true
+			_push(i)
 			_cell_fences_changed(c)
 			_road_marks_dirty(c)
 	_shape_overpass(strips)
@@ -908,6 +1044,8 @@ func _shape_overpass(strips: Array) -> void:
 			deck[idx_v(strip[k])] = lerpf(ha, ta, (k + 0.5) / first)
 		for k in after:
 			deck[idx_v(strip[count - 1 - k])] = lerpf(hb, tb, (k + 0.5) / after)
+		for c: Vector2i in strip:
+			_push(idx_v(c))
 
 
 ## Parks saved while footbridges over roads had ramps four cells long: each
@@ -944,8 +1082,9 @@ func restair() -> int:
 					continue
 				var j := idx_v(cells[k])
 				bridge[j] = 0
-				bridge_rev += 1
+				_bridge_rev += 1
 				deck[j] = 0.0
+				_push(j)
 				_cell_fences_changed(cells[k])
 				_road_marks_dirty(cells[k])
 			if keep.size() == cells.size():
@@ -1016,7 +1155,8 @@ func square_bridges() -> int:
 						continue
 					if (track[j] == 1) if b & 3 == BRIDGE_TRACK else (road[j] == 1):
 						bridge[j] = b
-						bridge_rev += 1
+						_bridge_rev += 1
+						_push(j)
 						seen[j] = true
 						cells.append(t)
 						grew = true
@@ -1069,13 +1209,14 @@ func remove_bridge(c: Vector2i) -> int:
 		var i := idx_v(b)
 		var over := bridge[i] & BRIDGE_OVER != 0
 		bridge[i] = 0
-		bridge_rev += 1
+		_bridge_rev += 1
 		deck[i] = 0.0
 		path[i] = 0
 		if not over:
 			road[i] = 0
 			track[i] = 0
 			track_mid[i] = 0
+		_push(i)
 		_cell_fences_changed(b)
 		_road_marks_dirty(b)
 	if not cells.is_empty():
@@ -1151,6 +1292,7 @@ func add_bollard(c: Vector2i) -> bool:
 	if not can_place_bollard(c):
 		return false
 	bollard[idx_v(c)] = 1
+	_push(idx_v(c))
 	_bollards_changed([c])
 	return true
 
@@ -1159,6 +1301,7 @@ func remove_bollard(c: Vector2i) -> bool:
 	if not in_bounds(c) or bollard[idx_v(c)] == 0:
 		return false
 	bollard[idx_v(c)] = 0
+	_push(idx_v(c))
 	_bollards_changed([c])
 	return true
 
@@ -1207,7 +1350,8 @@ func nearest_walkable(c: Vector2i, radius := 4) -> Vector2i:
 
 func _tree_changed(c: Vector2i) -> void:
 	changes += 1
-	_sight_cache.clear()
+	_sight_cache.kept.clear()
+	_push(idx_v(c))
 	tree_dirty[Vector2i(c.x / VIS_CHUNK, c.y / VIS_CHUNK)] = true
 
 
@@ -1266,6 +1410,7 @@ func _set_edge_kind(e: Vector3i, kind: int) -> void:
 		fence_kind_h[e.y * n + e.x] = kind
 	else:
 		fence_kind_v[e.y * (n + 1) + e.x] = kind
+	_push_edge(e)
 
 
 func _set_edge_hp(e: Vector3i, hp: float) -> void:
@@ -1273,6 +1418,7 @@ func _set_edge_hp(e: Vector3i, hp: float) -> void:
 		fence_h[e.y * n + e.x] = hp
 	else:
 		fence_v[e.y * (n + 1) + e.x] = hp
+	_push_edge(e)
 
 
 ## The two cells an edge separates (either may be out of bounds).
@@ -1654,6 +1800,9 @@ func _neighborhood(cells: Array[Vector2i]) -> Array[Vector2i]:
 
 
 func _refresh_dino_graph(cells: Array[Vector2i]) -> void:
+	for c in cells:
+		if in_bounds(c):
+			_push(idx_v(c))   # (told already where this file wrote it: for a writer outside it)
 	for a in _neighborhood(cells):
 		var ia := idx_v(a)
 		for d in DIRS8:
@@ -1690,6 +1839,9 @@ func _bridge_graphs(cells: Array[Vector2i]) -> void:
 
 
 func _refresh_visitor_graph(cells: Array[Vector2i]) -> void:
+	for c in cells:
+		if in_bounds(c):
+			_push(idx_v(c))
 	var area := _neighborhood(cells)
 	_refresh_foot_graph(visitor_graph, area, is_visitor_cell)
 	_refresh_foot_graph(staff_graph, area, is_staff_cell)
@@ -1808,6 +1960,7 @@ func add_roads(cells: Array[Vector2i]) -> void:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
+		_push(i)
 		placed.append(c)
 		_road_marks_dirty(c)
 	if placed.is_empty():
@@ -2042,6 +2195,7 @@ func remove_road(c: Vector2i) -> void:
 		if bridge[i] & BRIDGE_OVER != 0:
 			remove_bridge(t)
 		road[i] = 0
+		_push(i)
 		vehicle_grid.set_point_weight_scale(t, OFFROAD_WEIGHT)
 		_cell_fences_changed(t)
 		_road_marks_dirty(t)
@@ -2066,6 +2220,7 @@ func add_paths(cells: Array[Vector2i]) -> void:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
+		_push(i)
 		placed.append(c)
 		_surface_dirty(c.x, c.y)
 	if placed.is_empty():
@@ -2208,6 +2363,7 @@ func remove_path(c: Vector2i) -> void:
 		bollard_version += 1
 	litter[idx_v(c)] = 0.0
 	litter_version += 1
+	_push(idx_v(c))
 	_surface_dirty(c.x, c.y)
 	_refresh_visitor_graph([c])
 	paths_changed.emit()
@@ -2238,6 +2394,7 @@ func add_tracks(cells: Array[Vector2i], mid := true) -> void:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
+		_push(i)
 		_surface_dirty(c.x, c.y)
 	if any:
 		fences_changed.emit()  # gates may have appeared
@@ -2283,6 +2440,7 @@ func lay_track(line: Array[Vector2i]) -> int:
 	for c in line:
 		if is_track(c) and bridge[idx_v(c)] == 0:
 			track_mid[idx_v(c)] = 1
+			_push(idx_v(c))
 	return cells.size()
 
 
@@ -2341,6 +2499,7 @@ func remove_track(c: Vector2i) -> void:
 	for t in gone:
 		track[idx_v(t)] = 0
 		track_mid[idx_v(t)] = 0
+		_push(idx_v(t))
 		_cell_fences_changed(t)
 		_road_marks_dirty(t)
 	fences_changed.emit()
@@ -2472,7 +2631,17 @@ const SIGHT_TREE_TOP := 8.0
 const SIGHT_MIN := 0.06
 const SIGHT_KEEP := 2.0        # game-seconds an answer is remembered
 
-var _sight_cache := {}
+## What `sight` remembers. Tests that write `tree` themselves clear it
+## afterward, which also hands the library the trees again.
+class SightCache:
+	var kept := {}
+	var map: ParkMap
+	func clear() -> void:
+		kept.clear()
+		if map != null and map._k != null:
+			map._k.set_trees(map.tree)
+
+var _sight_cache := SightCache.new()
 var _sight_at := -100.0
 var sight_asked := 0           # counted for --sighttest and --crowd
 var sight_walked := 0
@@ -2497,12 +2666,28 @@ func sight(eye: Vector3, target: Vector3) -> float:
 	var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
 	if absf(now - _sight_at) > SIGHT_KEEP:
 		_sight_at = now
-		_sight_cache.clear()
+		_sight_cache.kept.clear()
 	var key := (((az * n + ax) * n * n + bz * n + bx) << 12) | ((int(eye.y + 16.0) & 63) << 6) | (int(target.y + 16.0) & 63)
-	var kept: Variant = _sight_cache.get(key)
+	var kept: Variant = _sight_cache.kept.get(key)
 	if kept != null:
 		return kept
 	sight_walked += 1
+	var s := sight_gd(eye, target)
+	_sight_cache.kept[key] = s
+	return s
+
+
+## The line walked, nothing remembered: what the library's `sight` answers
+## (native/src/map.zig), and its reference in `--nativetest`.
+func sight_gd(eye: Vector3, target: Vector3) -> float:
+	var cell := Game.CELL
+	var ax := clampi(int(eye.x / cell), 0, n - 1)
+	var az := clampi(int(eye.z / cell), 0, n - 1)
+	var bx := clampi(int(target.x / cell), 0, n - 1)
+	var bz := clampi(int(target.z / cell), 0, n - 1)
+	var steps := maxi(absi(bx - ax), absi(bz - az))
+	if steps < 2:
+		return 1.0
 	var s := 1.0
 	var inv := 1.0 / steps
 	for i in range(1, steps):
@@ -2512,16 +2697,13 @@ func sight(eye: Vector3, target: Vector3) -> float:
 		var line_y := lerpf(eye.y, target.y, t)
 		var ground := terrain.vh(cx, cz)
 		if ground > line_y + 0.4:
-			s = 0.0
-			break
+			return 0.0
 		var tr := tree[cz * n + cx]
 		# A giant's trunk is bare: only its crown, high up, is in the way.
 		if tr != 0 and (line_y < ground + SIGHT_TREE_TOP if tr == TREE else (line_y > ground + GIANT_CROWN - 1.0 and line_y < ground + GIANT_TOP)):
 			s *= SIGHT_TREE
 			if s < SIGHT_MIN:
-				s = 0.0
-				break
-	_sight_cache[key] = s
+				return 0.0
 	return s
 
 
@@ -2632,6 +2814,7 @@ func place_building(b: Building) -> void:
 	for c in cells:
 		var i := idx_v(c)
 		bld[i] = b
+		built[i] = 1
 		if bollard[i] != 0:
 			bollard[i] = 0
 			bollard_version += 1
@@ -2643,6 +2826,7 @@ func place_building(b: Building) -> void:
 			tree[i] = 0
 			_tree_changed(c)
 			trees_removed = true
+		_push(i)
 	_refresh_dino_graph(cells)
 	_refresh_visitor_graph(cells)
 	if trees_removed:
@@ -2654,6 +2838,8 @@ func remove_building(b: Building) -> void:
 	for c in cells:
 		if bld[idx_v(c)] == b:
 			bld[idx_v(c)] = null
+			built[idx_v(c)] = 0
+			_push(idx_v(c))
 			_surface_dirty(c.x, c.y)
 	_refresh_dino_graph(cells)
 	_refresh_visitor_graph(cells)
@@ -2972,6 +3158,7 @@ func _on_heights_changed(rect: Rect2i) -> void:
 			water[i] = w
 			changed.append(c)
 			if w == 1 and bridge[i] != 0:
+				_push(i)
 				continue
 			if w == 1:
 				track[i] = 0
@@ -2985,6 +3172,7 @@ func _on_heights_changed(rect: Rect2i) -> void:
 				if path[i] == 1 and not is_entrance_gate(c):
 					path[i] = 0
 					paths_removed = true
+			_push(i)
 	if changed.is_empty():
 		return
 	for c in drowned:

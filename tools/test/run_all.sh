@@ -130,6 +130,7 @@ paleo-aggr   | --paleotest=aggressive                  | PACETEST PASS
 titletest    | --title --titletest
 terraintest  | --terraintest
 nativetest   | --nativetest
+nativeshow   | --showcase --nativetest                 | NATIVETEST PASS
 refuse       | REFUSE --demo --nativestale
 ticktest     | --demo --ticktest
 tickrates    | SAME 30 144 --demo --speed=4 --ticks=4000
