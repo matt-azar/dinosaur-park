@@ -2040,6 +2040,8 @@ var _height_dirty := false
 var _test_t := 0.0
 var _scratch_t := 0.0
 var _frame_ms_avg := 0.0
+var _frame_ms_sum := 0.0   # since frame 300, for --framecost's mean
+var _frame_ms_n := 0
 var _frame_ms_max := 0.0
 var _last_usec := 0
 var _scratch_pen := Vector2i.ZERO
@@ -2802,6 +2804,8 @@ func _process(delta: float) -> void:
 	if _last_usec > 0:
 		var ms := (now - _last_usec) / 1000.0
 		_frame_ms_avg = lerpf(_frame_ms_avg, ms, 0.02)
+		_frame_ms_sum += ms
+		_frame_ms_n += 1
 		_frame_ms_max = maxf(_frame_ms_max, ms)
 	_last_usec = now
 	if _args.has("bench") and _frame == 10:
@@ -2816,10 +2820,12 @@ func _process(delta: float) -> void:
 		# Frame time of the game logic after N frames (headless: no drawing),
 		# with the counts behind it. Reset at frame 300, once things settle.
 		if _frame == 300:
+			_frame_ms_sum = 0.0
+			_frame_ms_n = 0
 			_frame_ms_avg = 0.0
 			_frame_ms_max = 0.0
 		if _frame == int(_args["framecost"]):
-			print("FRAMECOST frames=%d avg=%.2f ms max=%.1f ms dinosaurs=%d livestock=%d" % [_frame, _frame_ms_avg, _frame_ms_max,
+			print("FRAMECOST frames=%d mean=%.2f ms max=%.1f ms dinosaurs=%d livestock=%d" % [_frame, _frame_ms_sum / maxf(1.0, _frame_ms_n), _frame_ms_max,
 				Game.dinosaurs.filter(func(d: Dinosaur) -> bool: return not d.dead).size(), Game.livestock.count()])
 			get_tree().quit()
 	if _args.has("fee") and _frame == 5:

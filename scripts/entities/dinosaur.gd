@@ -18,6 +18,7 @@ var water_habitat: WaterHabitat
 var routine: DinoRoutine
 var species := ""
 var data: Dictionary = {}
+var carnivore := false     # data["diet"] == "carnivore", read thousands of times a frame
 var display_name := ""
 ## The name the player gave it ("" = none: the species and its number).
 var custom_name := ""
@@ -45,7 +46,10 @@ const TRAIT_HIGH := 1.25
 var sick := false
 var state := State.IDLE
 var loose := false
-var dead := false
+var dead := false:
+	set(value):
+		dead = value
+		changes += 1
 var carried := false     # riding in a ranger jeep
 var carcass := 0.0
 var cause_of_death := ""
@@ -156,6 +160,8 @@ var _answer_t := -1.0              # game-seconds until it answers another's cal
 func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value := 1.0) -> void:
 	species = sp
 	data = Game.SPECIES[sp]
+	carnivore = data["diet"] == "carnivore"
+	changes += 1
 	number = num
 	routine = DinoRoutine.new(self)
 	water_habitat = WaterHabitat.new()
@@ -317,7 +323,29 @@ static func sex_of(sp: String, num: int) -> bool:
 
 
 func is_carnivore() -> bool:
-	return data["diet"] == "carnivore"
+	return carnivore
+
+
+## Bumped whenever a dinosaur is set up or one's `dead` is written: what is
+## counted over all of them (`Wildlife.count`) is kept until this moves.
+static var changes := 0
+static var _hunters: Array[Dinosaur] = []
+static var _hunters_changes := -1
+static var _hunters_size := -1
+
+
+## The carnivores among `Game.dinosaurs`, in the same order, listed again
+## only when one is set up, removed or dies: the scans for threats ran over every dinosaur for each animal
+## (3 ms a frame in a full reserve, see docs/native-plan.md).
+static func hunters() -> Array[Dinosaur]:
+	if changes != _hunters_changes or Game.dinosaurs.size() != _hunters_size:
+		_hunters_changes = changes
+		_hunters_size = Game.dinosaurs.size()
+		_hunters.clear()
+		for d in Game.dinosaurs:
+			if d.carnivore:
+				_hunters.append(d)
+	return _hunters
 
 
 ## Visual and physical size relative to the species' adult model.
@@ -916,6 +944,7 @@ func _surface_height() -> float:
 
 func remove() -> void:
 	Game.dinosaurs.erase(self)
+	changes += 1
 	if Game.selected == self:
 		Game.select(null)
 	queue_free()
@@ -1876,8 +1905,8 @@ func _nearest_threat(radius: float) -> Dinosaur:
 	var my_r := Game.map.region_of(cell())
 	var nearest: Dinosaur
 	var best := radius * radius
-	for d in Game.dinosaurs:
-		if d.dead or d.carried or not d.is_carnivore():
+	for d in hunters():
+		if d.dead or d.carried:
 			continue
 		var distance := position.distance_squared_to(d.position)
 		# In a reserve a hungry hunter on the prowl is a threat too, nearer.
@@ -2254,8 +2283,8 @@ func _guard_brood() -> bool:
 			return false
 	var watch := Game.wildlife.nest_watch(self)
 	var r := Game.map.region_of(cell())
-	for d in Game.dinosaurs:
-		if d.dead or d.carried or d.species == species or not d.is_carnivore() or not d._menacing():
+	for d in hunters():
+		if d.dead or d.carried or d.species == species or not d._menacing():
 			continue
 		if d.weight_kg() > weight_kg() * MOTHER_TAKES:
 			continue

@@ -343,11 +343,24 @@ func _process(delta: float) -> void:
 		_rivals()
 
 
+var _living: Dictionary[String, int] = {}
+var _tally_changes := -1
+var _tally_size := -1
+
+
 func count(sp := "") -> int:
+	# Kept until a dinosaur is set up, removed or dies (`Dinosaur.changes`).
+	if _tally_changes != Dinosaur.changes or _tally_size != Game.dinosaurs.size():
+		_tally_changes = Dinosaur.changes
+		_tally_size = Game.dinosaurs.size()
+		_living.clear()
+	if _living.has(sp):
+		return _living[sp]
 	var n := 0
 	for d in Game.dinosaurs:
 		if not d.dead and (sp == "" or d.species == sp):
 			n += 1
+	_living[sp] = n
 	return n
 
 

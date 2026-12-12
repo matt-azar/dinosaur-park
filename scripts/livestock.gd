@@ -167,12 +167,26 @@ static func demand(r: int) -> float:
 	return kg
 
 
+var _tally: Dictionary[String, int] = {}
+var _tally_changes := -1
+var _tally_size := -1
+
+
 ## Living animals: all, or of one kind.
 func count(kind := "") -> int:
+	# Asked many times a frame (every birth and feeder asks for room), so the
+	# answers are kept until an animal is added, removed or dies.
+	if _tally_changes != Stock.changes or _tally_size != animals.size():
+		_tally_changes = Stock.changes
+		_tally_size = animals.size()
+		_tally.clear()
+	if _tally.has(kind):
+		return _tally[kind]
 	var n := 0
 	for a in animals:
 		if not a.dead and (kind == "" or a.kind == kind):
 			n += 1
+	_tally[kind] = n
 	return n
 
 

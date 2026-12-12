@@ -163,7 +163,7 @@ open(os.path.join(root, "scripts", "prof.gd"), "w").write(prof)
 p = os.path.join(root, "scripts", "main.gd")
 m = open(p).read()
 for a, b in [
-    ("\t\tif _frame == 300:\n\t\t\t_frame_ms_avg = 0.0", "\t\tif _frame == 300:\n\t\t\tProf.reset()\n\t\t\t_frame_ms_avg = 0.0"),
+    ("\t\tif _frame == 300:\n\t\t\t_frame_ms_sum = 0.0", "\t\tif _frame == 300:\n\t\t\tProf.reset()\n\t\t\t_frame_ms_sum = 0.0"),
     ("\t\t\tprint(\"FRAMECOST frames", "\t\t\tProf.dump(\"run\")\n\t\t\tprint(\"FRAMECOST frames"),
     ("\tif _args.has(\"framecost\"):\n", "\tif _args.has(\"framecost\"):\n\t\tProf.frames += 1\n"),
 ]:

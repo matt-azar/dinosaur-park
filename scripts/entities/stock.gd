@@ -105,7 +105,12 @@ var growth := 1.0             # 0 newborn .. 1 adult
 var feeder: Building          # the feeder that let it out, while that stands
 var mother: Stock
 var mother_number := -1    # hers in a save, until Livestock.from_dict finds her again
-var dead := false
+var dead := false:
+	set(value):
+		dead = value
+		changes += 1
+## Bumped whenever one's `dead` is written: `Livestock.count` keeps its answers until this moves.
+static var changes := 0
 var lonely := false           # a carcass in the wild with nothing alive near it (`Livestock` says)
 var vulture_t := 0.0          # game-seconds the vultures have had it to themselves
 var _carrion: Node3D          # the carcass a pig is eating of: a goat's or a dinosaur's
