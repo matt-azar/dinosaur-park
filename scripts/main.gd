@@ -146,6 +146,7 @@ extends Node3D
 ##   --behaviortest      with --demo: stalking, herd defense, rank at a kill, sparring, play, baths, basking, guests, frights (prints BEHAVIORTEST PASS)
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
+##   --inputbot="T:EVENT;..."  plays keys and mouse on a schedule (scripts/input_bot.gd), for recordings on a real screen
 ##   --titletest         with --title: the main menu, a new park from it and back again (prints TITLETEST PASS)
 ##   --nohud             hide the whole interface (for screenshots of the park alone)
 ##   --loadtime          print how long each stage of loading took and the first frames (scripts/ui/loading_screen.gd)
@@ -2866,6 +2867,10 @@ func _process(delta: float) -> void:
 		add_child(MissionTest.new())
 	if _args.has("missionbot") and _frame == 1:
 		add_child(MissionBot.new())
+	if _args.has("inputbot") and _frame == 1:
+		var bot := InputBot.new()
+		bot.setup(String(_args["inputbot"]))
+		add_child(bot)
 	if _args.has("balloontest"):
 		_balloon_test()
 	if _args.has("balloons") and _frame == 3:

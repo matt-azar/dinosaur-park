@@ -91,6 +91,10 @@ func _ready() -> void:
 	_build_ui()
 	if _args.has("titletest"):
 		_test.call_deferred()
+	if _args.has("inputbot") and _visits == 1:
+		var bot := InputBot.new()
+		bot.setup(String(_args["inputbot"]))
+		add_child(bot)
 
 
 # --- The stage ---------------------------------------------------------------

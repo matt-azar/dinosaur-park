@@ -51,6 +51,7 @@ var _hurt: ColorRect        # walk mode: a red flash when a dinosaur bites the o
 var _crosshair: Label
 var _reticle: Control        # the gun's sight, in place of the cross while it is live
 var _survival: SurvivalHud    # on foot in a reserve: vitals, hotbar, compass (see SurvivalHud)
+var status_box: Control       # the status bar top left (money, clock, guests): SurvivalHud keeps its compass clear of it
 var _scope: Control          # the rifle's scope: dark round a circle of view, with its cross hairs
 var _shot_note: Label        # what the last rifle shot did
 var _help_panel: PanelContainer
@@ -209,6 +210,7 @@ func _build_walk(root: Control) -> void:
 	_hurt.visible = false
 	root.add_child(_hurt)
 	_survival = SurvivalHud.new()
+	_survival.hud = self
 	root.add_child(_survival)
 	_crosshair = Label.new()
 	_crosshair.text = "+"
@@ -690,6 +692,7 @@ func _bar_panel(parent: Control, sep := 10) -> HBoxContainer:
 
 func _build_status(root: Control) -> void:
 	var col := VBoxContainer.new()
+	status_box = col
 	col.position = Vector2(10, 10)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 6)

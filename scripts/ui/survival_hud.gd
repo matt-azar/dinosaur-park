@@ -36,6 +36,7 @@ const VITALS := [
 
 var _font: Font
 var _t := 0.0
+var hud: Hud   # for the status bar's width, which the compass keeps clear of
 
 
 func _ready() -> void:
@@ -151,11 +152,28 @@ func _hotbar(pl: Player) -> void:
 		_text(Vector2(r.position.x, r.position.y + 45), sub, 13, sub_col, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	# Above the slots: what he can eat and drink, and his wood, with their keys.
 	var p := pl.pack
-	var row := "X eat: %d cooked, %d raw      T drink: %d / %d      Wood %d / %d      I inventory      Q last tool" % [
-		int(p["cooked"]), int(p["raw"]), int(p.get("water", 0)), Survival.CANTEEN, int(p["wood"]), Camp.WOOD_MOST]
-	var tw := _font.get_string_size(row, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	draw_rect(Rect2((size.x - tw) * 0.5 - 8, y0 - 24, tw + 16, 20), BACK)
-	_text(Vector2((size.x - tw) * 0.5, y0 - 9), row, 13, DIM)
+	var parts := PackedStringArray(["X eat: %d cooked, %d raw" % [int(p["cooked"]), int(p["raw"])],
+		"T drink: %d / %d" % [int(p.get("water", 0)), Survival.CANTEEN],
+		"Wood %d / %d" % [int(p["wood"]), Camp.WOOD_MOST], "I inventory", "Q last tool"])
+	# Centered, but clear of the vitals box and the minimap in a narrow window
+	# (the desktop tiling the game beside another, 2026-12-12): closer spacing
+	# first, then as far right of the vitals as it fits.
+	var left := 12.0 + 64.0 + BAR + 46.0 + 16.0
+	var right := size.x - 250.0
+	var row := ""
+	var tw := 0.0
+	var rx := 0.0
+	for gap: String in ["      ", "   "]:
+		row = gap.join(parts)
+		tw = _font.get_string_size(row, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		rx = (size.x - tw) * 0.5
+		if rx >= left and rx + tw <= right:
+			break
+		if tw <= right - left:
+			rx = clampf(rx, left, right - tw)
+			break
+	draw_rect(Rect2(rx - 8, y0 - 24, tw + 16, 20), BACK)
+	_text(Vector2(rx, y0 - 9), row, 13, DIM)
 
 
 # --- Top middle: compass ------------------------------------------------------
@@ -171,10 +189,16 @@ func _compass(pl: Player) -> void:
 		return
 	var fwd := -cam.global_basis.z
 	var head := _bearing(fwd.x, fwd.z)
-	var box := Rect2((size.x - COMPASS_W) * 0.5, 10, COMPASS_W, 26)
+	# In a narrow window (the desktop tiling it beside another, 2026-12-12) the
+	# strip lay over the status bar's dinosaur count: it narrows to stay clear.
+	var wide := COMPASS_W
+	if hud != null and hud.status_box != null:
+		var clear := hud.status_box.get_rect().end.x + 12.0
+		wide = clampf(size.x - 2.0 * clear - 2.0 * 48.0, 160.0, COMPASS_W)
+	var box := Rect2((size.x - wide) * 0.5, 10, wide, 26)
 	draw_rect(box, BACK)
-	var mid := box.position.x + COMPASS_W * 0.5
-	var per := COMPASS_W / COMPASS_SPAN
+	var mid := box.position.x + wide * 0.5
+	var per := wide / COMPASS_SPAN
 	var names := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 	for k in 24:
 		var b := k * TAU / 24.0
