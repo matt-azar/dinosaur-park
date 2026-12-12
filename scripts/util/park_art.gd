@@ -25,5 +25,13 @@ static func mesh(key: String) -> ArrayMesh:
 			material.set_shader_parameter("park_finish", 1.0 if finish else 0.0)
 			model.surface_set_material(0, material)
 			_materials[material_key] = material
+		if not model.has_meta("batch_lod"):
+			# Every model is packed with a distant level (tools/environment/pack.gd),
+			# but only some were marked for merging: the rest take theirs from the
+			# surface, so a merged or far copy of any model is as cheap as it can be.
+			var distant := MeshLod.coarsest(model, 0)
+			if not distant.is_empty() and distant.size() < model.surface_get_array_index_len(0):
+				model.set_meta("batch_lod", distant)
+				model.set_meta("lod_error", MeshLod.coarsest_error(model, 0))
 		_meshes[key] = model
 	return _meshes[key]

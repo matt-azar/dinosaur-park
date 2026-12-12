@@ -6,7 +6,7 @@ extends Node
 ## animals and the rest, from the benchmark's five camera shots on the park
 ## that is loaded (the showcase with `--load=showcase` or `--benchmark`'s park).
 ##
-##   xvfb-run ... godot --path . --rendering-driver opengl3 --resolution 1600x900 -- --rendercount [--load=SLOT] [--preset=N] [--rcout=CSV] [--rcshots=DIR] [--nohud]
+##   xvfb-run ... godot --path . --rendering-driver opengl3 --resolution 1600x900 -- --rendercount [--load=SLOT] [--preset=N] [--rcout=CSV] [--rcshots=DIR] [--rcshot=NAME] [--rcquick] [--nohud]
 ##
 ## A kind is counted by taking it out of the picture (its instances' layers set
 ## to 0, so neither the camera nor the sun's shadow pass draws it) and reading
@@ -19,7 +19,9 @@ extends Node
 ## picture as kind `all`, the shadow pass by itself as `(shadow pass)`. With
 ## `--rcout=PATH` the same goes to a CSV, and with `--rcshots=DIR` a picture of
 ## each shot is saved there (the same moment every run, so before and after
-## can be laid side by side). Also `RMODEL` lines: the triangles and surfaces
+## can be laid side by side). `--rcshot=NAME` counts that shot alone and
+## `--rcquick` only the whole picture and the shadow pass of each (half a
+## minute, for a look at a change). Also `RMODEL` lines: the triangles and surfaces
 ## of each building type's model and each dinosaur's, by itself.
 
 ## Frames a change is given before the totals are read.
@@ -44,6 +46,9 @@ var _all := [0, 0, 0]
 var _saved := {}            # VisualInstance3D -> its layers, while a kind is out
 var _sun_shadows := true
 var _speed := 1.0
+var _sorted := false
+var _only := ""             # --rcshot=NAME: that shot alone
+var _quick := false         # --rcquick: the whole picture of each shot and no kinds
 
 
 func setup(main_node: Node3D, camera: CameraRig, args: Dictionary) -> RenderCount:
@@ -51,6 +56,8 @@ func setup(main_node: Node3D, camera: CameraRig, args: Dictionary) -> RenderCoun
 	rig = camera
 	out_path = String(args.get("rcout", ""))
 	shots_dir = String(args.get("rcshots", ""))
+	_only = String(args.get("rcshot", ""))
+	_quick = args.has("rcquick")
 	return self
 
 
@@ -81,6 +88,12 @@ func _process(_delta: float) -> void:
 		Game.speed = 0.0   # every kind is counted at the same moment
 		_next_shot()
 		return
+	if not _sorted:
+		# Sorted once the camera has settled: buildings change level with it.
+		_sorted = true
+		_kinds = [] if _quick else _sort()
+		print("RCOUNT %-9s buildings near %d, mid %d, far %d, out %d" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.buildings.counts())))
+		print("RCOUNT %-9s fence chunks piece by piece %d of %d, pieces whole %d, distant %d" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.fence_counts())))
 	var now := _read()
 	if _step < 0:
 		_all = now
@@ -123,11 +136,13 @@ func _note(kind: String, v: Array) -> void:
 
 func _next_shot() -> void:
 	_shot += 1
+	while _only != "" and _shot < Benchmark.SHOTS.size() and Benchmark.SHOTS[_shot] != _only:
+		_shot += 1
 	if _shot >= Benchmark.SHOTS.size():
 		_finish()
 		return
 	_bench._aim(_shot, 0.5)
-	_kinds = _sort()
+	_sorted = false
 	_step = -1
 	_wait = SETTLE_CAMERA
 
@@ -178,17 +193,23 @@ func _sort() -> Array:
 		elif n is ParkVisuals:
 			var v := n as ParkVisuals
 			for m: Node in v._fence_chunks.values():
-				add.call("fences near", m)
+				add.call("fences plain parts", m)
 			for m: Node in v._fence_far.values():
 				add.call("fences far", m)
+			for m: Node in v._fence_pieces:
+				add.call("fences near", m)
 			for m: Node in v._tree_chunks.values():
 				add.call("trees near", m)
 			for m: Node in v._far_chunks.values():
 				add.call("trees far", m)
 			for m: Node in v._rock_chunks.values():
 				add.call("rocks", m)
+			for m in v.buildings.get_children():
+				add.call("buildings mid" if (m as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else "buildings far", m)
 			for m in v.get_children():
-				if not (v._fence_chunks.values().has(m) or v._fence_far.values().has(m) or v._tree_chunks.values().has(m)
+				if m == v.buildings:
+					continue
+				if not (v._fence_chunks.values().has(m) or v._fence_far.values().has(m) or v._fence_pieces.has(m) or v._tree_chunks.values().has(m)
 						or v._far_chunks.values().has(m) or v._rock_chunks.values().has(m)):
 					add.call("scenery (other)", m)
 		elif n == Game.entities:
@@ -277,6 +298,6 @@ func _finish() -> void:
 			f.store_line("%s,%s,%d,%d,%d" % r)
 		f.close()
 		print("RCOUNT written to ", out_path)
-	print("RCOUNT done preset=%s guests=%d dinosaurs=%d buildings=%d" % [Settings.PRESET_NAMES[Settings.preset],
+	print("RCOUNT done preset=%s guests=%d dinosaurs=%d buildings=%d" % [Settings.PRESET_NAMES[mini(Settings.preset, Settings.PRESET_NAMES.size() - 1)],
 		Game.visitors.size(), Game.dinosaurs.size(), Game.buildings.size()])
 	get_tree().quit()

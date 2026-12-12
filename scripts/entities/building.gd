@@ -47,6 +47,8 @@ var _within: MeshInstance3D
 var customers_at_fix := 0
 var dome_at := ParkMap.NO_CELL   # a Dome Entrance: the origin of the dome it was built for
 var _broken_sign: MeshInstance3D
+## Its place in BuildingDraw, which draws it while it is not near the camera (-1: none).
+var draw_id := -1
 static var _sign_mesh: ArrayMesh
 ## Built models by type (see _make_mesh).
 static var _models := {}
@@ -120,6 +122,14 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 	Game.set_view_range(self)
 
 
+func _enter_tree() -> void:
+	BuildingDraw.add(self)
+
+
+func _exit_tree() -> void:
+	BuildingDraw.remove(self)
+
+
 ## The cell that decides who works here: where it was first built.
 func cast_cell() -> Vector2i:
 	return founded if founded != ParkMap.NO_CELL else origin
@@ -144,6 +154,7 @@ func move_to(o: Vector2i, r: int) -> void:
 		_within.transform = mi.transform
 	if _broken_sign != null:
 		_broken_sign.position = mi.position + Vector3.UP * lift
+	BuildingDraw.moved(self)
 	Deck.forget(self)
 	var balloon := get_node_or_null("Balloon") as Balloon
 	if balloon != null:

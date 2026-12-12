@@ -9,7 +9,7 @@ const CHUNK := ParkMap.VIS_CHUNK
 var map: ParkMap
 var terrain: Terrain
 
-var _fence_chunks := {}  # Vector2i -> MeshInstance3D
+var _fence_chunks := {}  # Vector2i -> MeshInstance3D: the chunk's plain parts (feet, piers, wires, gates, bridges)
 var _tree_meshes: Array[ArrayMesh] = []
 var _tree_chunks := {}   # Vector3i(cx, cz, kind) -> MultiMeshInstance3D
 var _tree_frames: Array[Transform3D] = []
@@ -18,6 +18,8 @@ var _rock_chunks := {}   # Vector2i -> MeshInstance3D: the chunk's rocks merged 
 var _far_chunks := {}    # Vector2i -> MultiMeshInstance3D: one quad per tree, sharing the view atlas
 var _tree_distance := 400.0
 var _lod_distance := 180.0
+## Buildings that are not near the camera, drawn together (scripts/world/building_draw.gd).
+var buildings: BuildingDraw
 
 
 ## The tree models, two silhouettes a kind: the last pair are the giants
@@ -36,6 +38,10 @@ func setup(m: ParkMap, t: Terrain) -> void:
 		var box := model.get_aabb()
 		var span := box.size.length() * 1.035
 		_tree_frames.append(Transform3D(Basis.from_scale(Vector3.ONE * span), box.get_center()))
+	buildings = BuildingDraw.new()
+	buildings.name = "BuildingDraw"
+	add_child(buildings)
+	_make_fence_pieces()
 	_far_mesh = QuadMesh.new()
 	_far_mesh.material = Looks.tree_far()
 	# Fences and trees stand on the ground: both follow a terrain edit.
@@ -60,6 +66,9 @@ func set_tree_distance(d: float) -> void:
 		_fence_ranges(c)
 	for mi: MeshInstance3D in _rock_chunks.values():
 		mi.visibility_range_end = d
+	buildings.apply_settings()
+	_fence_full_r = FENCE_FULL_R[clampi(Settings.view, 0, 3)]
+	_levels_dirty = true
 
 
 func _process(_delta: float) -> void:
@@ -67,6 +76,7 @@ func _process(_delta: float) -> void:
 		_rebuild_fences()
 	if map.tree_dirty_all or not map.tree_dirty.is_empty():
 		_rebuild_trees()
+	_fence_levels()
 	_shade_t -= 1
 	if _shade_t <= 0:
 		_shade_t = 10
@@ -189,6 +199,9 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 			_fence_chunks.erase(c)
 			_fence_far[c].queue_free()
 			_fence_far.erase(c)
+			_fence_art.erase(c)
+			if _fence_near.erase(c):
+				_fill_fence_pieces()
 		return
 	if mi == null:
 		mi = MeshInstance3D.new()
@@ -201,28 +214,195 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 		add_child(far_mi)
 		_fence_far[c] = far_mi
 	_fence_ranges(c)
-	for far: bool in [false, true]:
-		var mb := MeshBuilder.new()
-		mb.far = far
-		_fill_fence_chunk(mb, edges, bridges, stumps)
-		mb.commit((_fence_far[c] if far else mi).mesh as ArrayMesh)
+	# One pass: the plain parts into the chunk's own mesh, the imported posts
+	# and panels at their distant level into the far mesh, and each of them
+	# noted for drawing piece by piece while the camera is near.
+	var mb := MeshBuilder.new()
+	mb.far = true
+	mb.log_art = true
+	_fill_fence_chunk(mb, edges, bridges, stumps)
+	mb.commit(mi.mesh as ArrayMesh, MeshBuilder.PLAIN)
+	mb.commit((_fence_far[c] as MeshInstance3D).mesh as ArrayMesh, MeshBuilder.ART)
+	_fence_art[c] = _fence_runs(c, mb.art_log)
+	if _fence_near.has(c):
+		_fill_fence_pieces()
+	_levels_dirty = true
 
 
-## Near and far copies of a chunk of fence (`_fence_far`: the imported posts
-## and panels at their distant level, a tenth of the triangles) meet at
-## `FENCE_NEAR` from the chunk's middle, so the full ones are drawn only
-## within about 55 m of the camera. Measured on the showcase park, Medium,
-## looking across it from 90 m: 2.44 million triangles down to about 1.3.
-const FENCE_NEAR := 100.0
-var _fence_far := {}  # Vector2i -> MeshInstance3D
+## A chunk's imported posts and panels (`_fence_far`: at their distant level,
+## a tenth of the triangles, merged into one mesh) are drawn that way from
+## anywhere but close by. Close by they are the pieces of four MultiMeshes a
+## level (`_fence_pieces`), told apart in blocks of `BLOCK` cells: a block
+## within `_fence_full_r` of the camera is drawn at full detail, the rest of a
+## chunk that has such a block at the distant level, and the chunk's merged
+## mesh is hidden meanwhile. So the 2,900 triangles of a full section are spent
+## only where they show (2026-12-12; before, the whole 64 m chunk was merged at
+## full detail and drawn so within about 55 m, and again for its shadow).
+## Measured on the showcase, Medium: see docs/perf/rendering.md.
+const BLOCK := 8
+## Full detail nearer than this, by the View distance setting.
+const FENCE_FULL_R: Array[float] = [16.0, 24.0, 34.0, 50.0]
+const FENCE_PARTS: Array[String] = ["fence_post", "fence_panel", "high_post", "high_panel"]
+## The size each part is always drawn at (`_post`, `_panel`: a panel's length
+## is the cell's on level ground), baked into the pieces' meshes so that an
+## instance's transform is a turn and a place, and normals stay true.
+const FENCE_PART_SIZE: Array[Vector3] = [Vector3(0.26, 3.2, 0.26), Vector3(Game.CELL, 2.05, 0.14), Vector3(0.4, 5.9, 0.4), Vector3(Game.CELL, 4.4, 0.2)]
+const LEVEL_SLACK := 3.0
+var _fence_far := {}     # Vector2i -> MeshInstance3D: the chunk's posts and panels at their distant level
+var _fence_art := {}     # Vector2i -> {block * 4 + part: PackedFloat32Array}: the same as MultiMesh rows
+var _fence_near := {}    # Vector2i -> PackedByteArray: a near chunk's blocks, 1 where at full detail
+var _fence_pieces: Array[MultiMeshInstance3D] = []   # [level * 4 + part]: level 0 distant, 1 full
+var _fence_full_r := 24.0
+var _levels_eye := Vector3.INF
+var _levels_dirty := true
 
 
 func _fence_ranges(c: Vector2i) -> void:
-	var near := minf(FENCE_NEAR, _tree_distance)
-	(_fence_chunks[c] as MeshInstance3D).visibility_range_end = near
-	var far_mi: MeshInstance3D = _fence_far[c]
-	far_mi.visibility_range_begin = near
-	far_mi.visibility_range_end = _tree_distance
+	(_fence_chunks[c] as MeshInstance3D).visibility_range_end = _tree_distance
+	(_fence_far[c] as MeshInstance3D).visibility_range_end = _tree_distance
+
+
+func _make_fence_pieces() -> void:
+	var big := map.n * Game.CELL
+	for level in 2:
+		for part in FENCE_PARTS.size():
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = _piece_mesh(part, level == 1)
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.custom_aabb = AABB(Vector3(-40, -30, -40), Vector3(big + 80, 160, big + 80))
+			mmi.visible = false
+			add_child(mmi)
+			_fence_pieces.append(mmi)
+
+
+## A fence part at the size it is drawn, whole (`full`) or at its distant level.
+func _piece_mesh(part: int, full: bool) -> ArrayMesh:
+	var model := ParkArt.mesh(FENCE_PARTS[part])
+	var arrays := model.surface_get_arrays(0)
+	if not full and model.has_meta("batch_lod"):
+		arrays = MeshLod.compact(arrays, model.get_meta("batch_lod"))
+	var size := FENCE_PART_SIZE[part]
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for i in points.size():
+		points[i] = points[i] * size
+		normals[i] = (normals[i] / size).normalized()
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, model.surface_get_material(0))
+	return mesh
+
+
+## The pieces of chunk `c` as rows of a MultiMesh buffer (a 3 x 4 transform and
+## a color each), by block and part.
+func _fence_runs(c: Vector2i, pieces: Array) -> Dictionary:
+	var runs := {}
+	var per := CHUNK / BLOCK
+	for piece: Array in pieces:
+		var part := FENCE_PARTS.find(String(piece[0]))
+		if part < 0:
+			continue
+		var xf: Transform3D = piece[1]
+		var tint: Color = piece[2]
+		var size := FENCE_PART_SIZE[part]
+		var bx := clampi(floori(xf.origin.x / Game.CELL) - c.x * CHUNK, 0, CHUNK - 1) / BLOCK
+		var bz := clampi(floori(xf.origin.z / Game.CELL) - c.y * CHUNK, 0, CHUNK - 1) / BLOCK
+		var key := (bz * per + bx) * 4 + part
+		var x := xf.basis.x / size.x
+		var y := xf.basis.y / size.y
+		var z := xf.basis.z / size.z
+		var rows: PackedFloat32Array = runs.get(key, PackedFloat32Array())
+		rows.append_array([
+			x.x, y.x, z.x, xf.origin.x, x.y, y.y, z.y, xf.origin.y, x.z, y.z, z.z, xf.origin.z,
+			tint.r, tint.g, tint.b, 1.0])
+		runs[key] = rows
+	return runs
+
+
+## Which chunks have their pieces drawn one by one and which blocks of those
+## at full detail: looked at again once the camera has moved a meter.
+func _fence_levels() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var eye := cam.global_position
+	if not _levels_dirty and eye.distance_squared_to(_levels_eye) < 1.0:
+		return
+	_levels_eye = eye
+	_levels_dirty = false
+	var side := CHUNK * Game.CELL
+	var bside := BLOCK * Game.CELL
+	var per := CHUNK / BLOCK
+	# Fences stand on the ground: a camera high over them is that much further off.
+	var span := map.n * Game.CELL
+	var dy := maxf(0.0, eye.y - terrain.height_at(clampf(eye.x, 0.0, span), clampf(eye.z, 0.0, span)) - 6.0)
+	var changed := false
+	for c: Vector2i in _fence_art:
+		var was: bool = _fence_near.has(c)
+		var reach := _fence_full_r + LEVEL_SLACK * (2.0 if was else 1.0)
+		var cx := maxf(0.0, maxf(c.x * side - eye.x, eye.x - (c.x + 1) * side))
+		var cz := maxf(0.0, maxf(c.y * side - eye.z, eye.z - (c.y + 1) * side))
+		var near := cx * cx + cz * cz + dy * dy < reach * reach and not (_fence_art[c] as Dictionary).is_empty()
+		if near:
+			var old: PackedByteArray = _fence_near[c] if was else PackedByteArray()
+			var fresh := PackedByteArray()
+			fresh.resize(per * per)
+			for bz in per:
+				for bx in per:
+					var k := bz * per + bx
+					var r := _fence_full_r + (LEVEL_SLACK if was and old[k] == 1 else 0.0)
+					var x0 := c.x * side + bx * bside
+					var z0 := c.y * side + bz * bside
+					var ex := maxf(0.0, maxf(x0 - eye.x, eye.x - x0 - bside))
+					var ez := maxf(0.0, maxf(z0 - eye.z, eye.z - z0 - bside))
+					fresh[k] = 1 if ex * ex + ez * ez + dy * dy < r * r else 0
+			if not was or fresh != old:
+				changed = true
+			_fence_near[c] = fresh
+		elif was:
+			_fence_near.erase(c)
+			changed = true
+		if near != was:
+			(_fence_far[c] as MeshInstance3D).visible = not near
+	if changed:
+		_fill_fence_pieces()
+
+
+func _fill_fence_pieces() -> void:
+	var bufs: Array[PackedFloat32Array] = []
+	for i in _fence_pieces.size():
+		bufs.append(PackedFloat32Array())
+	for c: Vector2i in _fence_near:
+		var levels: PackedByteArray = _fence_near[c]
+		var runs: Dictionary = _fence_art.get(c, {})
+		for key: int in runs:
+			var at := levels[key >> 2] * 4 + (key & 3)
+			var rows := bufs[at]
+			rows.append_array(runs[key])
+			bufs[at] = rows
+	for i in _fence_pieces.size():
+		var mmi := _fence_pieces[i]
+		var count := bufs[i].size() / 16
+		mmi.visible = count > 0
+		if count > 0:
+			var mm := mmi.multimesh
+			if mm.instance_count != count:
+				mm.instance_count = count
+			mm.buffer = bufs[i]
+
+
+## [chunks drawn piece by piece, chunks with fence, pieces whole, pieces distant], for `--rendercount`.
+func fence_counts() -> Array[int]:
+	var out: Array[int] = [_fence_near.size(), _fence_art.size(), 0, 0]
+	for i in _fence_pieces.size():
+		if _fence_pieces[i].visible:
+			out[2 if i >= 4 else 3] += _fence_pieces[i].multimesh.instance_count
+	return out
 
 
 func _fill_fence_chunk(mb: MeshBuilder, edges: Array[Vector3i], bridges: Array[Vector2i], stumps: Array) -> void:

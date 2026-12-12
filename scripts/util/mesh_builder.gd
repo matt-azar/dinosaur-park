@@ -324,7 +324,14 @@ var _textured := {}
 var far := false
 static var _source_arrays := {}
 
+## With `log_art`, every model added is also noted in `art_log` as [key,
+## transform, tint]: the fences draw those near the camera piece by piece.
+var log_art := false
+var art_log: Array = []
+
 func add_art(key: String, xf: Transform3D, tint := Color.WHITE) -> void:
+	if log_art:
+		art_log.append([key, xf, tint])
 	var model := ParkArt.mesh(key)
 	var material := model.surface_get_material(0)
 	if not _source_arrays.has(key):
@@ -341,16 +348,21 @@ func add_textured(material: Material, arrays: Array, xf: Transform3D, distant: P
 	_textured[material].append(arrays, distant, error, xf, tint)
 
 
-## Writes the accumulated surfaces into a new or reusable mesh.
-func commit(mesh: ArrayMesh = null) -> ArrayMesh:
+## Writes the accumulated surfaces into a new or reusable mesh: all of them,
+## or only the plain (vertex-colored) parts or only the imported models.
+const PLAIN := 1
+const ART := 2
+
+func commit(mesh: ArrayMesh = null, what := PLAIN | ART) -> ArrayMesh:
 	if mesh == null:
 		mesh = ArrayMesh.new()
 	else:
 		mesh.clear_surfaces()
-	if not verts.is_empty():
+	if what & PLAIN and not verts.is_empty():
 		_append_plain_surface(mesh)
-	for material: Material in _textured:
-		_textured[material].commit_to(mesh, material)
+	if what & ART:
+		for material: Material in _textured:
+			_textured[material].commit_to(mesh, material)
 	return mesh
 
 
