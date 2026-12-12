@@ -12,10 +12,10 @@ extends Node3D
 ## shot is a bullet in flight (`_bullets`, game time): it leaves at
 ## `MUZZLE_SPEED`, falls under gravity (the scope is zeroed at `ZERO` meters,
 ## so beyond that he aims high), and strikes the first thing alive along its
-## path, the ground or the water. A dinosaur is hit in one of the balls
-## `DinoModel.hit_balls` lays along its bones. A head shot kills any animal
+## path, the ground or the water. A dinosaur is hit in one of the shapes
+## `DinoModel.hit_shapes` fits to its mesh and moves with its bones (`DinoModel.ray_hit`). A head shot kills any animal
 ## outright (Matt, 2026-12-11). Elsewhere a hit takes `share(weight, zone)` of
-## its health: the zone's share (`CHEST`, `NECK`, `BODY`, `TAIL`) for an animal
+## its health: the zone's share (`CHEST`, `NECK`, `BODY`, `TAIL`, `LIMB`) for an animal
 ## of up to `REF_MASS`, less for a heavier one by its weight to the `TOUGH`
 ## power, so a chest shot drops a raptor, an Allosaurus takes about four, a
 ## Tyrannosaurus six and a Brachiosaurus eleven, and hits further back two
@@ -41,6 +41,7 @@ const CHEST := 1.0             # heart and lungs: the share of its health a hit 
 const NECK := 0.5
 const BODY := 0.4              # belly and hips
 const TAIL := 0.15
+const LIMB := 0.25             # legs and arms
 const REF_MASS := 100.0        # kg up to which a chest shot kills
 const TOUGH := 0.4             # how much a heavier animal takes, as weight ratio to this power
 const HIP_SPREAD := 0.035      # radians a shot from the hip goes off by, at most
@@ -409,12 +410,11 @@ func _segment(a: Vector3, b: Vector3) -> bool:
 		var near := clampf((c - a).dot(dir), 0.0, reach)
 		if (a + dir * near).distance_squared_to(c) > size * size:
 			continue
-		for ball: Array in d.model.hit_balls(d.girth()):
-			var hit := _ray_ball(a, dir, ball[0], ball[1])
-			if hit >= 0.0 and hit < reach:
-				reach = hit
-				hit_dino = d
-				hit_mult = ball[2]
+		var struck: Array = d.model.ray_hit(a, dir, reach)
+		if not struck.is_empty():
+			reach = struck[0]
+			hit_dino = d
+			hit_mult = struck[1]
 	var stock: Stock = Game.livestock.pick(a, dir, reach, 0.05, true) if Game.livestock != null else null
 	if stock != null:
 		reach = (stock.position - a).dot(dir)
@@ -464,7 +464,7 @@ func _strike_dino(d: Dinosaur, mult: float, _at: Vector3) -> void:
 		Survival.note_kill(player, d.species, player.position.distance_to(d.position) if player != null else 0.0)
 		_tell("Killed %s%s." % [d.display_name, " with a head shot" if mult >= VITAL else ""])
 	else:
-		var where := "in the head" if mult >= VITAL else ("in the chest" if mult >= CHEST else ("in the neck" if mult >= NECK else ""))
+		var where := "in the head" if mult >= VITAL else ("in the chest" if mult >= CHEST else ("in the neck" if mult >= NECK else ("in the body" if mult >= BODY else ("in the leg" if mult >= LIMB else "in the tail"))))
 		_tell(("Hit %s %s." % [d.display_name, where]).replace(" .", "."))
 
 
@@ -481,15 +481,6 @@ func _tell(text: String) -> void:
 func _mark(kill: bool) -> void:
 	mark_t = 0.35 if not kill else 0.6
 	mark_kill = kill
-
-
-## How far along the ray a ball of radius `r` at `c` is met (-1: not at all).
-static func _ray_ball(from: Vector3, dir: Vector3, c: Vector3, r: float) -> float:
-	var t := (c - from).dot(dir)
-	var off2 := (from + dir * t).distance_squared_to(c)
-	if t < 0.0 or off2 > r * r:
-		return -1.0
-	return maxf(0.0, t - sqrt(r * r - off2))
 
 
 func in_flight() -> int:

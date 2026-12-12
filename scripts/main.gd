@@ -2294,6 +2294,15 @@ func _ready() -> void:
 		get_tree().quit()
 	if _args.has("models"):
 		_model_lineup(String(_args["models"]))
+	if _args.has("hitballs"):
+		add_child(HitView.new())   # every dinosaur's hit shapes drawn over it
+	if _args.has("bakehits"):
+		DinoModel.bake_hits()
+		get_tree().quit()
+		return
+	if _args.has("hittest"):
+		HitTest.run(self)
+		get_tree().quit()
 	if _args.has("speed"):
 		Game.set_speed(float(_args["speed"]))
 	if _args.has("daytime") and not _loaded:
@@ -3529,6 +3538,7 @@ func _model_lineup(mode: String) -> void:
 		p.y = terrain.height_at(p.x, p.z)
 		m.position = p
 		m.rotation.y = float(_args.get("turn", "0.55"))
+		m.add_to_group("hit_models")
 		models.append(m)
 		k += 1
 	print("MODELS built in %d ms" % (Time.get_ticks_msec() - t0))

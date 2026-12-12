@@ -147,11 +147,26 @@ func _process(delta: float) -> void:
 			_check(not _raptor.dead and _raptor.state != Dinosaur.State.HUNT, "a fed raptor at 40 m leaves him alone (%s)" % Dinosaur.State.keys()[_raptor.state])
 			# Facing him, so the aim at the chest is not blocked by the hips when
 			# it happens to have wandered off facing away.
-			_raptor._heading = atan2(_pl.position.x - _raptor.position.x, _pl.position.z - _raptor.position.z)
+			_raptor._heading = atan2(_pl.position.x - _raptor.position.x, _pl.position.z - _raptor.position.z) + PI * 0.5
 			_raptor.rotation.y = _raptor._heading
-			var balls: Array = _raptor.model.hit_balls(_raptor.girth())
-			_check(balls.size() >= 4, "a dinosaur has balls to hit")
-			_aim_at(balls[1][0] if balls.size() > 1 else _raptor.position + Vector3.UP)
+			var shapes: Array = _raptor.model.hit_shapes()
+			_check(shapes.size() >= 12, "a dinosaur has shapes to hit (%d)" % shapes.size())
+			# A chest shape he can see: the line to its middle strikes the chest first.
+			var aim := _raptor.position + Vector3.UP
+			var found := false
+			var widest := 0.0
+			var eye: Vector3 = _pl.position + Vector3.UP * 1.5
+			for shape: Array in shapes:
+				if float(shape[2]) != Rifle.CHEST:
+					continue
+				var c: Vector3 = shape[0]
+				var struck: Array = _raptor.model.ray_hit(eye, (c - eye).normalized(), 500.0)
+				if not struck.is_empty() and float(struck[1]) == Rifle.CHEST and float(shape[1]) > widest:
+					aim = c
+					found = true
+					widest = shape[1]
+			_check(found, "its chest can be seen and struck")
+			_aim_at(aim)
 			_rifle._bolt = 0.0
 			_check(_rifle.fire(), "a second shot")
 			_stage = 4

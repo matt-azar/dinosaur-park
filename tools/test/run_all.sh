@@ -81,6 +81,7 @@ titantest    | --demo --speed=4 --titantest
 reservetest  | --reserve --speed=4 --reservetest
 rifletest    | --reserve --speed=4 --rifletest
 missiontest  | --mission=summit --speed=4 --missiontest
+hittest      | --demo --hittest
 camptest     | --reserve --speed=4 --camptest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest
