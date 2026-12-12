@@ -114,15 +114,15 @@ const SPECIES := {
 		"space": 30, "social": Vector2i(3, 10), "forest": 0.4, "aggression": 0.1,
 		"desc": "A small, quick plant-eater that lives in groups and breeds fast. Its only defense is speed. A favorite meal of every carnivore.",
 	},
-	"triceratops": {
-		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
-		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
-		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
-		"walk_speed": 2.0, "run_speed": 5.5,
-		"mass": 7000, "food": 190, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
-		"health": 420.0, "attack": 0.0, "defense": 28.0,
-		"space": 60, "social": Vector2i(1, 5), "forest": 0.15, "aggression": 0.3,
-		"desc": "A horned tank. Stands its ground and fights back against predators.",
+	"deinosuchus": {
+		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
+		"cost": 22000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
+		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
+		"walk_speed": 1.5, "run_speed": 5.0,
+		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
+		"health": 460.0, "attack": 70.0, "defense": 8.0,
+		"space": 110, "social": Vector2i(1, 3), "forest": 0.0, "aggression": 0.45, "shore": true, "aquatic": true, "ambush": true, "float": 1.7,
+		"desc": "A giant alligator relative, 12 m long. It lies low in the water and lunges at prey that comes to the bank. It also catches fish. Needs at least 192 m² of enclosed water, and is happiest with 480 m².",
 	},
 	"stegosaurus": {
 		"name": "Stegosaurus", "diet": "herbivore", "model": "stegosaur",
@@ -154,15 +154,15 @@ const SPECIES := {
 		"space": 60, "social": Vector2i(1, 4), "forest": 0.2, "aggression": 0.25,
 		"desc": "A living tank with a bone club on its tail. No animal in the park is harder to bring down.",
 	},
-	"deinosuchus": {
-		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
-		"cost": 22000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
-		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
-		"walk_speed": 1.5, "run_speed": 5.0,
-		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
-		"health": 460.0, "attack": 70.0, "defense": 8.0,
-		"space": 110, "social": Vector2i(1, 3), "forest": 0.0, "aggression": 0.45, "shore": true, "aquatic": true, "ambush": true, "float": 1.7,
-		"desc": "A giant alligator relative, 12 m long. It lies low in the water and lunges at prey that comes to the bank. It also catches fish. Needs at least 192 m² of enclosed water, and is happiest with 480 m².",
+	"triceratops": {
+		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
+		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
+		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
+		"walk_speed": 2.0, "run_speed": 5.5,
+		"mass": 7000, "food": 190, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
+		"health": 420.0, "attack": 0.0, "defense": 28.0,
+		"space": 60, "social": Vector2i(1, 5), "forest": 0.15, "aggression": 0.3,
+		"desc": "A horned tank. Stands its ground and fights back against predators.",
 	},
 	"quetzalcoatlus": {
 		"name": "Quetzalcoatlus", "diet": "carnivore", "model": "pterosaur",
@@ -472,11 +472,11 @@ const BUILDINGS := {
 const DIG_SITES := {
 	"ashfall": {
 		"name": "Ashfall Badlands", "cost": 4000, "days": 0.4, "finds": Vector2i(2, 3),
-		"species": {"deinonychus": 3, "thescelosaurus": 1, "triceratops": 1, "edmontosaurus": 1},
+		"species": {"deinonychus": 3, "thescelosaurus": 1, "deinosuchus": 1, "edmontosaurus": 1},
 	},
 	"kestrel": {
 		"name": "Kestrel Ridge Quarry", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
-		"species": {"triceratops": 3, "stegosaurus": 2, "deinonychus": 1, "thescelosaurus": 1},
+		"species": {"deinosuchus": 3, "stegosaurus": 2, "deinonychus": 1, "thescelosaurus": 1},
 	},
 	"saltmarsh": {
 		"name": "Saltmarsh Flats", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
@@ -484,7 +484,7 @@ const DIG_SITES := {
 	},
 	"cypressbend": {
 		"name": "Cypress Bend Clay Beds", "cost": 8000, "days": 0.8, "finds": Vector2i(2, 4),
-		"species": {"ankylosaurus": 3, "deinosuchus": 3, "quetzalcoatlus": 2},
+		"species": {"ankylosaurus": 3, "triceratops": 3, "quetzalcoatlus": 2, "deinosuchus": 1},
 	},
 	"redmesa": {
 		"name": "Red Mesa Basin", "cost": 9000, "days": 0.9, "finds": Vector2i(2, 4),
@@ -507,46 +507,47 @@ const DIG_SITES := {
 ##     species (and needs its genome at HATCH_GENOME first).
 ## Others improve the work ("teams": extra dig teams). "needs" lists studies
 ## to finish first. The embryology studies are a chain, so species always
-## come in one order (Matt, 2026-12-08): Edmontosaurus (known from the start),
-## Deinonychus, Triceratops, Stegosaurus, Allosaurus, Ankylosaurus and
-## Deinosuchus (2026-12-10, in that order at his word), Brachiosaurus,
-## Spinosaurus, Tyrannosaurus; SPECIES is listed in that order and the dig
-## sites open in step with it. These carry the long climb to the top predators: about
+## come in one order (Matt, 2026-12-08, 2026-12-10 and 2026-12-12, when he
+## swapped Triceratops and Deinosuchus): Edmontosaurus (known from the start),
+## Deinonychus, Thescelosaurus, Deinosuchus, Stegosaurus, Allosaurus,
+## Ankylosaurus, Triceratops, Quetzalcoatlus, Brachiosaurus, Spinosaurus,
+## Tyrannosaurus. The embryology costs and days go by place in the chain, not
+## by species; SPECIES is listed in that order and the dig sites open in step
+## with it (Deinosuchus at Kestrel Ridge, Triceratops at Cypress Bend). These carry the long climb to the top predators: about
 ## 33 park days of studies with one Fossil Lab ($258k in all), faster with
 ## more labs (Research.study_rate). Measured by --paleotest (modeled income)
 ## on 2026-12-10, with the two new species in the chain and the later studies
 ## shortened to make room: both Spinosaurus and Tyrannosaurus can be hatched
 ## after about 4.3 hours of play with one lab, 3.7 with two, 3.4 building up
-## to five. First eggs with one lab, in minutes: Deinonychus 26, Triceratops 53,
-## Stegosaurus 85, Allosaurus 109, Ankylosaurus 124, Deinosuchus 141,
-## Brachiosaurus 191, Spinosaurus 225, Tyrannosaurus 258. (The advice picks
+## to five (figures from before the 2026-12-11 and 2026-12-12 changes; see
+## CLAUDE.md for the latest). (The advice picks
 ## studies by worth, so the early figures move a good deal with any change.)
 const PALEO := {
 	"survey_kestrel": {"name": "Survey Kestrel Ridge", "site": "kestrel", "cost": 5000, "days": 1.3,
-		"desc": "Map the quarry's bone beds: Triceratops and Stegosaurus, with a few Deinonychus."},
+		"desc": "Map the quarry's bone beds, cut through an old river channel: Deinosuchus and Stegosaurus, with a few Deinonychus."},
 	"survey_saltmarsh": {"name": "Survey Saltmarsh Flats", "site": "saltmarsh", "cost": 5000, "days": 1.3,
-		"desc": "Find where the tidal flats hold bones: Allosaurus, with some Stegosaurus and Triceratops."},
+		"desc": "Find where the tidal flats hold bones: Allosaurus, with some Stegosaurus."},
 	"field_camp": {"name": "Field Camp", "teams": 1, "cost": 13000, "days": 1.9, "needs": ["survey_kestrel"],
 		"desc": "A permanent camp and a third dig team in the field."},
 	"embryo_deinonychus": {"name": "Raptor Embryology", "species": "deinonychus", "cost": 4000, "days": 0.9,
 		"desc": "The park's second species and its first carnivore: a viable Deinonychus embryo."},
 	"embryo_thescelosaurus": {"name": "Ornithopod Embryology", "species": "thescelosaurus", "cost": 4000, "days": 0.4, "needs": ["embryo_deinonychus"],
 		"desc": "A small, quick plant-eater that breeds fast: a viable Thescelosaurus embryo."},
-	"embryo_triceratops": {"name": "Ceratopsian Embryology", "species": "triceratops", "cost": 5000, "days": 1.2, "needs": ["embryo_thescelosaurus"],
-		"desc": "Grow a viable Triceratops embryo from the decoded genome."},
-	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 8000, "days": 1.6, "needs": ["embryo_triceratops"],
+	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 5000, "days": 1.2, "needs": ["embryo_thescelosaurus"],
+		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
+	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 8000, "days": 1.6, "needs": ["embryo_deinosuchus"],
 		"desc": "Grow a viable Stegosaurus embryo from the decoded genome."},
 	"survey_redmesa": {"name": "Survey Red Mesa Basin", "site": "redmesa", "cost": 14000, "days": 2.5, "needs": ["survey_kestrel"],
 		"desc": "A remote basin of giants: Brachiosaurus and Allosaurus."},
 	"embryo_allosaurus": {"name": "Large Theropod Embryology", "species": "allosaurus", "cost": 17000, "days": 2.5, "needs": ["embryo_stegosaurus"],
 		"desc": "The first big hunter: a viable Allosaurus embryo."},
 	"survey_cypressbend": {"name": "Survey Cypress Bend", "site": "cypressbend", "cost": 6000, "days": 1.0, "needs": ["survey_saltmarsh"],
-		"desc": "An old river mouth full of armor and teeth: the giant alligator Deinosuchus, Ankylosaurus and the pterosaur Quetzalcoatlus."},
+		"desc": "An old river mouth full of horns and armor: Triceratops, Ankylosaurus and the pterosaur Quetzalcoatlus."},
 	"embryo_ankylosaurus": {"name": "Ankylosaur Embryology", "species": "ankylosaurus", "cost": 12000, "days": 1.8, "needs": ["embryo_allosaurus"],
 		"desc": "Armor that grows with the animal: a viable Ankylosaurus embryo."},
-	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 13000, "days": 2.0, "needs": ["embryo_ankylosaurus"],
-		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
-	"embryo_quetzalcoatlus": {"name": "Pterosaur Embryology", "species": "quetzalcoatlus", "cost": 14000, "days": 1.0, "needs": ["embryo_deinosuchus"],
+	"embryo_triceratops": {"name": "Ceratopsian Embryology", "species": "triceratops", "cost": 13000, "days": 2.0, "needs": ["embryo_ankylosaurus"],
+		"desc": "Grow a viable Triceratops embryo from the decoded genome."},
+	"embryo_quetzalcoatlus": {"name": "Pterosaur Embryology", "species": "quetzalcoatlus", "cost": 14000, "days": 1.0, "needs": ["embryo_triceratops"],
 		"desc": "Not a dinosaur but a flying reptile with a wingspan of 10 m: a viable Quetzalcoatlus embryo."},
 	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 2.3, "needs": ["embryo_quetzalcoatlus"],
 		"desc": "An egg for an animal that grows to fifty tons: a viable Brachiosaurus embryo."},

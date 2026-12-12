@@ -355,6 +355,8 @@ func _hatch(out: Array[Dictionary]) -> void:
 	if new_sp and info.get("flies", false):
 		# Matt, 2026-12-12: say why a flyer does not just fly away (Flight).
 		fence += " It flies, but it comes home. We raise them by hand at the exhibit's water, where the fish are, and each wears a tracking collar. Keep fish in that water and have rangers ready. A hungry one, or one caught in a storm, can stray."
+	if new_sp and info.get("aquatic", false):
+		fence += " It lives in water: its enclosure needs at least %d m² of pond inside the fence." % (WaterHabitat.REQUIRED * 4)
 	if Game.count_buildings("hatchery") == 0:
 		# Before the park is open the manager asks for the first one (Manager._startup).
 		if Advisor.park_open():
