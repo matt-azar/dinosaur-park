@@ -148,7 +148,7 @@ func _build_game_tab(col: VBoxContainer) -> void:
 			Title.open(get_tree())
 		else:
 			_quit_armed = true
-			_quit_button.text = "Click again to leave this park (save it first)")
+			_quit_button.text = "Are you sure?")
 	_button(col, "Quit to desktop", func() -> void: get_tree().quit())
 	# The island's seed, at the foot of the tab (Matt, 2026-12-11).
 	_seed_label = Label.new()
