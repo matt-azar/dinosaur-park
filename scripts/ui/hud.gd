@@ -286,8 +286,17 @@ func _fill_pack(pl: Player) -> void:
 	var hut := Camp.locker_of(pl)   # the locker in his cabin, when he is inside it
 	var store: Dictionary = Camp.store_of(hut) if hut != null else {}
 	var rounds := pl.rifle.rounds if pl.rifle != null else 0
-	var key := "%s|%s|%s|%s|%s|%d|%s" % [str(pl.pack), pl.build_pick, pl.held, str(store), pl.hunger > 0.02, int(pl.alive_time / Survival.HOUR), str(pl.life_kills)] \
-			+ "|%s|%s|%s|%d|%s" % [pl.torch_on, pl.energy > Survival.SLEEPY, str(Camp.dropped), rounds, pl.thirst > 0.05]
+	var counted := {}
+	for k: String in pl.pack:
+		if not k.ends_with("_t"):
+			counted[k] = pl.pack[k]
+	var stored := {}
+	for k: String in store:
+		if not k.ends_with("_t"):
+			stored[k] = store[k]
+	var key := "%s|%s|%s|%s|%s|%d|%s" % [str(counted), pl.build_pick, pl.held, str(stored), pl.hunger > 0.02, int(pl.alive_time / Survival.HOUR), str(pl.life_kills)] \
+			+ "|%s|%s|%s|%d|%s" % [pl.torch_on, pl.energy > Survival.SLEEPY, str(Camp.dropped), rounds, pl.thirst > 0.05] \
+			+ "|%s|%s|%d|%d" % [pl.bleed > 0.0, pl.sprain > 0.0 and not pl.sprain_bound, int(Ailments.keeps_left(pl.pack, "raw") / Survival.HOUR), int(Ailments.keeps_left(pl.pack, "cooked") / Survival.HOUR)]
 	if key == _pack_key:
 		return
 	_pack_key = key
@@ -344,6 +353,11 @@ func _fill_pack(pl: Player) -> void:
 			stacks.append([kind, mini(n, per)])
 			n -= per
 	stacks.append(["water", int(p.get("water", 0))])
+	stacks.append(["bandage", int(p.get("bandage", 0))])
+	if int(p.get("fiber", 0)) > 0:
+		stacks.append(["fiber", int(p.get("fiber", 0))])
+	if int(p.get("spear", 0)) > 0:
+		stacks.append(["spear", 1])
 	for i in PACK_SLOTS:
 		var slot := InvSlot.new()
 		if i < stacks.size():
@@ -355,8 +369,26 @@ func _fill_pack(pl: Player) -> void:
 				"wood":
 					slot.title = "Wood (%d of %d carried)" % [int(p["wood"]), Camp.WOOD_MOST]
 					slot.hint = "For fences, fires, huts and lookouts."
+				"bandage":
+					slot.key = "H"
+					slot.title = "Bandages"
+					slot.hint = "Click to use one (H). Stops bleeding, or binds a sprained leg. Two fiber make one."
+					slot.enabled = n > 0 and (pl.bleed > 0.0 or (pl.sprain > 0.0 and not pl.sprain_bound))
+					slot.used.connect(func(right: bool) -> void:
+						if not right:
+							Ailments.bandage(pl))
+				"fiber":
+					slot.title = "Fiber (%d of %d carried)" % [n, Ailments.FIBER_MOST]
+					slot.hint = "Bark and vine from felled trees. For bandages, a spear and snares."
+				"spear":
+					slot.title = "Spear"
+					slot.hint = "Click to take it in hand. Left mouse thrusts, right mouse throws. Quiet."
+					slot.used.connect(func(right: bool) -> void:
+						if not right:
+							pl.set_held("spear")
+							pl.pack_open = false)
 				"cooked":
-					slot.title = "Cooked meat"
+					slot.title = "Cooked meat (spoils in %s)" % Survival.span(Ailments.keeps_left(p, "cooked"))
 					slot.hint = "Click to eat (X). Takes off a good share of hunger."
 					slot.enabled = pl.hunger > 0.02
 					slot.used.connect(func(right: bool) -> void:
@@ -365,8 +397,8 @@ func _fill_pack(pl: Player) -> void:
 						elif not right:
 							Camp.eat(pl))
 				"raw":
-					slot.title = "Raw meat"
-					slot.hint = "Cook it at a fire. Click to eat it raw: feeds less and costs a little health."
+					slot.title = "Raw meat (spoils in %s)" % Survival.span(Ailments.keeps_left(p, "raw"))
+					slot.hint = "Cook it at a fire. Click to eat it raw: feeds less and may make you sick."
 					slot.used.connect(func(right: bool) -> void:
 						if right and hut != null:
 							Camp.move_kind(pl, hut, "raw", true, n)
@@ -396,8 +428,8 @@ func _fill_pack(pl: Player) -> void:
 		var slot := InvSlot.new(what)
 		slot.sub = "%d" % int(Camp.COST[what])
 		slot.selected = pl.build_pick == what and pl.held == "build"
-		slot.enabled = int(p["wood"]) >= int(Camp.COST[what])
-		slot.title = "%s, %d wood" % [Camp.NAMES[what], Camp.COST[what]]
+		slot.enabled = int(p["wood"]) >= int(Camp.COST[what]) and int(p.get("fiber", 0)) >= int(Camp.FIBER.get(what, 0))
+		slot.title = "%s, %s" % [Camp.NAMES[what], Camp.cost_text(what)]
 		slot.hint = BUILD_HINTS[what]
 		slot.used.connect(func(_right: bool) -> void:
 			pl.build_pick = what
@@ -405,14 +437,28 @@ func _fill_pack(pl: Player) -> void:
 			pl.pack_open = false)
 		tell.call(slot)
 		builds.add_child(slot)
+	# What he can make by hand.
+	_label(_pack_body, "Make").modulate = ACCENT
+	var makes := HBoxContainer.new()
+	_pack_body.add_child(makes)
+	for what: String in Ailments.RECIPES:
+		var slot := InvSlot.new(what)
+		slot.enabled = Ailments.can_make(pl, what)
+		slot.title = "Make %s: %s" % [Ailments.MADE_NAMES[what], Ailments.needs_text(what)]
+		slot.hint = "A felled tree gives fiber." if what == "bandage" else "A quiet weapon. Left mouse thrusts, right mouse throws. You carry one."
+		slot.used.connect(func(right: bool) -> void:
+			if not right:
+				Ailments.make(pl, what))
+		tell.call(slot)
+		makes.add_child(slot)
 	if hut != null:
 		_label(_pack_body, "Locker").modulate = ACCENT
 		var shelf := HBoxContainer.new()
 		_pack_body.add_child(shelf)
 		for kind: String in ["wood", "cooked", "raw"]:
 			var slot := InvSlot.new(kind if int(store[kind]) > 0 else "", int(store[kind]))
-			slot.title = "%s in the hut" % {"wood": "Wood", "cooked": "Cooked meat", "raw": "Raw meat"}[kind]
-			slot.hint = "Click to take a stack."
+			slot.title = "%s in the locker" % {"wood": "Wood", "cooked": "Cooked meat", "raw": "Raw meat"}[kind]
+			slot.hint = "Click to take a stack." if kind == "wood" else "Click to take a stack. Spoils in %s." % Survival.span(Ailments.keeps_left(store, kind))
 			slot.used.connect(func(_right: bool) -> void:
 				Camp.move_kind(pl, hut, kind, false, int(PACK_STACK[kind])))
 			tell.call(slot)
@@ -443,13 +489,14 @@ func _fill_pack(pl: Player) -> void:
 
 
 ## The inventory's slots: how many a pack has and how much one holds.
-const PACK_SLOTS := 8
+const PACK_SLOTS := 12
 const PACK_STACK := {"wood": 10, "cooked": 5, "raw": 5}
 const BUILD_HINTS := {
 	"fence": "One section on the edge of the ground you stand on, on the side you face.",
 	"gate": "A gate on the edge you face, or in place of a fence section there. You walk through it. Animals do not.",
 	"fire": "A fire in front of you. It burns two minutes a piece of wood, cooks meat, and keeps hunters off you.",
 	"hut": "A cabin in front of you. Sleep safe on its cot and keep things in its locker.",
+	"snare": "A snare in front of you. It catches small game while you are away: two portions of raw meat. Sooner among trees.",
 	"tower": "A lookout tower in front of you, 9 m to the deck. Nothing can reach you up there, and you can shoot from the rail.",
 }
 
@@ -468,7 +515,7 @@ func set_walking(on: bool) -> void:
 	_walk_box.visible = on
 	if started:
 		if Game.reserve:
-			Game.post("On foot with a rifle: WASD to move, Space to jump, Ctrl to run or walk, hold Shift to crouch (C keeps you crouched), Z to lie down. Right mouse looks through the scope, left fires, R reloads, hold Ctrl to steady your aim. The wheel or 1 to 6 picks the rifle, the axe or what to build, and right mouse builds it. Q is the last one. L is your torch. Carnivores hunt you, and herds run if they see you. You need food, water and sleep: F drinks and fills your canteen at a lake or pond, cuts meat from a carcass and cooks it at a fire. X eats, T drinks from the canteen, B sleeps. E is your inventory. If you die you drop your pack and wake at your hut. Tab leaves.")
+			Game.post("On foot with a rifle: WASD to move, Space to jump, Ctrl to run or walk, hold Shift to crouch (C keeps you crouched), Z to lie down. Right mouse looks through the scope, left fires, R reloads, hold Ctrl to steady your aim. The wheel or the number keys pick the rifle, the axe or what to build, and right mouse builds it. Q is the last one. L is your torch. Carnivores hunt you, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep: F drinks and fills your canteen at a lake or pond, cuts meat from a carcass and cooks it at a fire. Meat spoils and raw meat can make you sick. X eats, T drinks from the canteen, B sleeps, H bandages a wound. E is your inventory. If you die you drop your pack and wake at your cabin. Tab leaves.")
 			return
 		Game.post("Walking: WASD to move, Space to jump, R, Ctrl or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
 

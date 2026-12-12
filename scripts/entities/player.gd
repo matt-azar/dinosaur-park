@@ -99,6 +99,18 @@ var thirst := 0.1
 var bladder := 0.1
 var energy := 1.0
 var health := 1.0
+# What else ails him in a reserve (Ailments).
+var bleed := 0.0                # health he still has to lose to an open wound
+var sprain := 0.0               # game-seconds his sprained leg has left
+var sprain_bound := false
+var sick := 0.0                 # game-seconds of sickness left
+var wet := 0.0                  # 0..1, from rain or a swim
+var cold := 0.0                 # 0..1, chilled through at 1
+var spear: Spear
+var _bite_sum := 0.0
+var _bite_at := -100.0
+var _bite_rolled := false
+var circled_at := -1000.0       # `alive_time` when he was last told the pack circles his fire
 ## Always false: he is never killed (Dinosaur._valid_prey reads it).
 var dead := false
 var _hurt_t := 0.0          # game-seconds since the last bite
@@ -188,6 +200,9 @@ func _ready() -> void:
 		axe = Axe.new()
 		axe.player = self
 		add_child(axe)
+		spear = Spear.new()
+		spear.player = self
+		add_child(spear)
 		Camp.restore(self)
 
 
@@ -204,7 +219,7 @@ func on_lookout() -> bool:
 ## 1, 2, 3 pick the rifle, the axe or building, Q swaps back to the last one
 ## (a reserve on foot, as in most shooters).
 const TOOLS := ["rifle", "axe", "build"]
-const TOOL_NAMES := {"rifle": "Rifle", "axe": "Axe", "build": "Build", "dart": "Darts"}
+const TOOL_NAMES := {"rifle": "Rifle", "axe": "Axe", "build": "Build", "dart": "Darts", "spear": "Spear"}
 
 func cycle_tool() -> void:
 	if rifle == null or busy != "":
@@ -227,13 +242,17 @@ func set_held(what: String) -> void:
 	held = what
 	rifle.sighting = false
 	if what == "build":
-		say("You", "Building: %s, %d wood. Right mouse builds where the frame shows." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
+		say("You", "Building: %s, %s. Right mouse builds where the frame shows." % [Camp.NAMES[build_pick], Camp.cost_text(build_pick)])
+	elif what == "spear":
+		say("You", "Spear: left mouse thrusts, right mouse throws.")
 
 
 ## The hotbar (Matt, 2026-12-12, as Minecraft's: keys 1 to 7 and the wheel): the
 ## rifle, the axe, each thing he can build, and a mission's darts last.
 func hotbar() -> Array:
 	var bar: Array = ["rifle", "axe"]
+	if int(pack.get("spear", 0)) > 0:
+		bar.append("spear")   # once he has made one (Ailments.make)
 	bar.append_array(Camp.BUILDS)
 	if rifle != null and rifle.darts_max > 0:
 		bar.append("dart")
@@ -255,15 +274,15 @@ func set_hot(what: String) -> void:
 	if what == "rifle" or what == "dart":
 		set_held("rifle")
 		rifle.set_ammo("dart" if what == "dart" else "round")
-	elif what == "axe":
-		set_held("axe")
+	elif what == "axe" or what == "spear":
+		set_held(what)
 	else:
 		var same := held == "build" and build_pick == what
 		build_pick = what
 		if held != "build":
 			set_held("build")
 		elif not same:
-			say("You", "Building: %s, %d wood. Right mouse builds where the frame shows." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
+			say("You", "Building: %s, %s. Right mouse builds where the frame shows." % [Camp.NAMES[build_pick], Camp.cost_text(build_pick)])
 
 
 ## The wheel: the next or last hotbar slot.
@@ -290,6 +309,11 @@ func use_held(right := false) -> void:
 		"axe":
 			if axe != null and not right:
 				axe.swing()
+		"spear":
+			if spear != null and right:
+				spear.throw()
+			elif spear != null:
+				spear.thrust()
 		"build":
 			if right:
 				Camp.build(self)
@@ -326,6 +350,10 @@ func _show_ghost() -> void:
 			mid.y = Game.terrain.height_at(mid.x, mid.z) + 0.6
 			box.size = Vector3(0.12, 1.2, Game.CELL) if e.z == 1 else Vector3(Game.CELL, 1.2, 0.12)
 			_ghost.global_transform = Transform3D(Basis.IDENTITY, mid)
+		"snare":
+			var p := Camp.fire_spot(self)
+			box.size = Vector3(0.8, 0.5, 0.8)
+			_ghost.global_transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 0.25, 0))
 		"fire":
 			var p := Camp.fire_spot(self)
 			box.size = Vector3(1.2, 0.3, 1.2)
@@ -451,6 +479,9 @@ func noticed_by(from: Vector3, reach: float) -> bool:
 	var dist := Vector2(position.x - from.x, position.z - from.z).length()
 	if not Game.reserve:
 		return dist <= reach
+	# Downwind of him an animal smells him, whatever his stance or cover (Wind).
+	if dist <= reach * Wind.SCENT * Wind.scent(position, from):
+		return true
 	var r := reach * stealth()
 	if dist > r:
 		return false
@@ -498,6 +529,8 @@ func revive() -> void:
 	torch_on = false
 	alive_time = 0.0
 	life_kills = {}
+	Ailments.reset(self)
+	pack["bandage"] = maxi(int(pack.get("bandage", 0)), Ailments.BANDAGES)
 	pack["water"] = Survival.CANTEEN
 	_hurt_t = 0.0
 	hurt_flash = 0.0
@@ -727,6 +760,7 @@ func _walk(delta: float) -> void:
 		speed = PRONE_SPEED
 	if rifle != null and rifle.aim_k > 0.5:
 		speed = minf(speed, CROUCH_SPEED)
+	speed *= Ailments.pace(self)   # a sprained leg
 	var deep := water_depth()
 	if swimming:
 		speed = SWIM_FAST if running() else SWIM_SPEED
@@ -861,7 +895,7 @@ func gesture(action: String) -> void:
 func running() -> bool:
 	if rifle != null and rifle.sighting:
 		return false
-	if stance != Stance.STAND or (Game.reserve and Survival.active(self) and energy < Survival.WEARY):
+	if stance != Stance.STAND or (Game.reserve and Survival.active(self) and (energy < Survival.WEARY or not Ailments.can_run(self))):
 		return false
 	# In a reserve running is a toggle (Ctrl or Caps Lock; Matt, 2026-12-12) and Shift crouches. Parks: Shift runs while held.
 	if rifle != null and Game.reserve:
@@ -1918,6 +1952,14 @@ func take_damage(amount: float, attacker: Node) -> void:
 		cancel_busy()
 	health -= amount / OWNER_HP
 	_hurt_t = 0.0
+	if health > 0.0:
+		# A bite leaves a wound, and enough of it in a few seconds may sprain his leg.
+		if alive_time - _bite_at > 6.0:
+			_bite_sum = 0.0
+			_bite_rolled = false
+		_bite_at = alive_time
+		_bite_sum += amount / OWNER_HP
+		Ailments.bitten(self, amount / OWNER_HP)
 	if hurt_flash < 0.5:
 		gesture("hit")
 	hurt_flash = 1.0

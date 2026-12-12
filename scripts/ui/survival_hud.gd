@@ -93,6 +93,14 @@ func _vitals(pl: Player) -> void:
 	var line := stance if pl.busy == "camp" or pl.on_lookout() else "%s, seen from %s" % [stance, Units.dist(seen)]
 	var warn := Color(0.55, 0.9, 0.5).lerp(Color(1.0, 0.5, 0.35), clampf((seen - 10.0) / 40.0, 0.0, 1.0))
 	_text(box.position + Vector2(10, 20), line, 14, warn if pl.busy == "" else DIM)
+	# What ails him, stacked above the box (Ailments).
+	var ails := Ailments.status(pl)
+	for i in ails.size():
+		var row: Array = ails[ails.size() - 1 - i]
+		var w := _font.get_string_size(String(row[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 20.0
+		var r := Rect2(box.position.x, box.position.y - 26.0 * (i + 1), w, 22.0)
+		draw_rect(r, BACK)
+		_text(r.position + Vector2(10, 16), String(row[0]), 14, row[1])
 	if pl.torch_on:
 		_text(box.position + Vector2(box.size.x - 10, 20), "Torch", 13, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 0.0)
 	for i in 4:
@@ -145,6 +153,12 @@ func _hotbar(pl: Player) -> void:
 				sub = sub.replace(" of ", " / ")
 			"axe":
 				sub = "Chop"
+			"spear":
+				sub = "Thrust"
+			"snare":
+				sub = "%dw %df" % [Camp.COST[what], Camp.FIBER[what]]
+				if int(pl.pack["wood"]) < int(Camp.COST[what]) or int(pl.pack.get("fiber", 0)) < int(Camp.FIBER[what]):
+					sub_col = Color(1.0, 0.6, 0.45)
 			_:
 				sub = "%d wood" % Camp.COST[what]
 				if int(pl.pack["wood"]) < int(Camp.COST[what]):
@@ -154,7 +168,7 @@ func _hotbar(pl: Player) -> void:
 	var p := pl.pack
 	var parts := PackedStringArray(["X eat: %d cooked, %d raw" % [int(p["cooked"]), int(p["raw"])],
 		"T drink: %d / %d" % [int(p.get("water", 0)), Survival.CANTEEN],
-		"Wood %d / %d" % [int(p["wood"]), Camp.WOOD_MOST], "E inventory", "F use"])
+		"Wood %d / %d" % [int(p["wood"]), Camp.WOOD_MOST], "H bandage: %d" % int(p.get("bandage", 0)), "E inventory", "F use"])
 	# Centered, but clear of the vitals box and the minimap in a narrow window
 	# (the desktop tiling the game beside another, 2026-12-12): closer spacing
 	# first, then as far right of the vitals as it fits.
@@ -251,6 +265,10 @@ func _marks() -> Array:
 			out.append([f.global_position, "Fire", Color(1.0, 0.6, 0.3)])
 	if not Camp.dropped.is_empty():
 		out.append([Camp.dropped["p"], "Your pack", Color(0.6, 0.95, 1.0)])
+	# Where the wind carries his scent: animals that way smell him (Wind).
+	if Game.reserve and Game.player != null:
+		var w := Wind.toward()
+		out.append([Game.player.position + Vector3(w.x, 0, w.y) * 1000.0, "Scent", Color(0.75, 0.88, 1.0, 0.55 + 0.45 * Wind.strength()), "drifts"])
 	if Game.mission != null and is_instance_valid(Game.mission):
 		out.append_array(Game.mission.marks())
 	return out

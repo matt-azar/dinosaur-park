@@ -1728,11 +1728,67 @@ func _hunt_visitor() -> bool:
 const OWNER_NOTICE := 22.0
 const OWNER_HUNGRY := 45.0
 
+## Raptors by night (Matt, 2026-12-12, from the survival list he approved:
+## "Raptors stalk in packs after dark and circle your fire."). After dark in a
+## reserve a pack hunter that is nocturnal (`night_pack`: the Deinonychus)
+## looks for him from OWNER_HUNGRY whatever its hunger, and the one that finds
+## him brings its packmates within Wildlife.PACK_REACH (`_rally`). A burning
+## fire still keeps them off him, but they do not give up: they circle it at
+## CIRCLE meters (`_circle`), each at its own place on the ring, until the
+## fire burns out (then they come) or day breaks (then they leave). Ours.
+const CIRCLE := 13.0
+const CIRCLE_TURN := 0.18      # radians a second round the fire
+
+func night_pack() -> bool:
+	return Game.reserve and Game.dark() and Wildlife.nocturnal(species) and is_carnivore() and int(Wildlife.ECO[species]["herd"]) >= Wildlife.PACK_LEADS and growth >= 0.4
+
+
+func _rally(pl: Player) -> void:
+	var n := 0
+	for m in Game.dinosaurs:
+		if m == self or m.dead or m.carried or m.species != species or m.band != band or not m.night_pack() \
+				or m.state in [State.HUNT, State.FIGHT, State.SLEEP, State.FLEE, State.EAT] \
+				or position.distance_squared_to(m.position) > Wildlife.PACK_REACH * Wildlife.PACK_REACH or not m._valid_prey(pl):
+			continue
+		m._target = pl
+		m.state = State.HUNT
+		m.stalking = false
+		m._hunt_t = 0.0
+		m._repath = 0.0
+		m._menace_t = 0.0
+		n += 1
+	if n > 0:
+		pl.say("You", "A pack of %s is hunting you. %d more are coming." % [String(Game.SPECIES[species]["name"]), n])
+
+
+## One step of the ring round the fire that guards him: true while it circles.
+func _circle(pl: Player, dt: float) -> bool:
+	var fire := Campfire.near(pl.position, Campfire.GUARD)
+	if fire == null or hunger >= Campfire.STARVING:
+		return false
+	_hunt_t = 0.0   # a siege is no chase: it does not tire of it
+	_circle_a += CIRCLE_TURN * dt * (1.0 if get_instance_id() % 2 == 0 else -1.0)
+	var a := _circle_a + float(get_instance_id() % 628) * 0.01
+	var at := fire.global_position + Vector3(sin(a), 0, cos(a)) * CIRCLE
+	_repath -= dt
+	if _repath <= 0.0 or _route.is_empty():
+		_repath = 1.2
+		if not _route_to(Game.map.world_to_cell(at)):
+			_face(fire.global_position)
+	if pl.alive_time - pl.circled_at > 60.0:
+		pl.circled_at = pl.alive_time
+		pl.say("You", "They circle the fire. Keep it burning until dawn.")
+	return true
+
+
+var _circle_a := 0.0
+
+
 func _hunt_owner() -> bool:
 	var pl: Player = Game.player
 	if pl == null or not pl.exposed() or growth < 0.4:
 		return false
-	var reach := OWNER_HUNGRY if hunger > 0.3 else OWNER_NOTICE
+	var reach := OWNER_HUNGRY if hunger > 0.3 or night_pack() else OWNER_NOTICE
 	if state == State.DOZE:
 		reach *= 0.5
 	if Game.dark() and Wildlife.nocturnal(species):
@@ -1757,6 +1813,8 @@ func _start_owner_hunt(pl: Player) -> void:
 		_menace_t = OWNER_MENACE
 		model.roar()
 		Audio.contact_call(self)
+	if night_pack():
+		_rally(pl)
 
 
 const OWNER_MENACE_FROM := 14.0   # meters beyond which a hunter roars at him first (reserve)
@@ -1771,8 +1829,8 @@ func _valid_prey(t) -> bool:
 		var pl := t as Player
 		if not pl.exposed() or _flat_dist(pl.position) > Player.outran():
 			return false
-		if Game.reserve and Campfire.guards(pl.position, hunger):
-			return false   # a burning fire keeps the hunters off him
+		if Game.reserve and Campfire.guards(pl.position, hunger) and not night_pack():
+			return false   # a burning fire keeps the hunters off him (a raptor pack by night circles it)
 		if Game.staff != null and Game.staff.guard_near(pl.position, Guard.SHIELD):
 			return false
 		var r := Game.map.region_of(Game.map.world_to_cell(pl.position))
@@ -2762,6 +2820,8 @@ func _act(dt: float) -> void:
 				_route.clear()
 				_face(_target.position)
 				return
+			if _target is Player and night_pack() and _circle(_target as Player, dt):
+				return
 			if stalking:
 				_stalk(dt)
 			elif Game.reserve:
@@ -3029,6 +3089,8 @@ func shot(amount: float, reason := "shot from the helicopter", shooter := Vector
 	if health <= 0.0:
 		die(reason)
 		return
+	if shooter != Vector3.INF:
+		Tracks.wound(self, amount / max_health())   # it bleeds, and leaves a trail
 	# A wounded carnivore on the ground turns on the man who shot it.
 	if shooter != Vector3.INF and is_carnivore() and growth >= 0.4 and state not in [State.SLEEP, State.FIGHT] \
 			and _flat_dist(shooter) < WOUNDED_CHARGE:

@@ -79,6 +79,7 @@ extends Node3D
 ##                       DIST meters (default 45) from the first Edmontosaurus, facing it, for pictures
 ##   --camp[=third|first|pack|axe]  with --reserve: a camp (hut, fire, fences) with the axe in hand; add --night
 ##   --rifletest         with --reserve --speed=4: the owner's rifle, stance and survival; prints RIFLETEST PASS
+##   --wildtest          with --reserve --speed=4: scent, tracks, injuries, spoiled meat, spear, snare, cold, the night pack; prints WILDTEST PASS
 ##   --camptest          with --reserve --speed=4: axe, wood, building, fire, meat, the pack and the hut; prints CAMPTEST PASS
 ##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
@@ -2202,6 +2203,8 @@ func _ready() -> void:
 	Game.wildlife = Wildlife.new()
 	add_child(Game.wildlife)
 	add_child(GrazeMarks.new())
+	add_child(ForageMarks.new())
+	add_child(Tracks.new())
 	Game.titan = Titan.new()
 	add_child(Game.titan)
 	Game.plot = Plot.new()
@@ -2621,6 +2624,8 @@ func _ready() -> void:
 		add_child(RifleTest.new())
 	if _args.has("camptest"):
 		add_child(CampTest.new())
+	if _args.has("wildtest"):
+		add_child(WildTest.new())
 	# --reserve --reservetest (scripts/reserve_test.gd): the nature reserve.
 	if _args.has("reservetest"):
 		add_child(ReserveTest.new())
@@ -4512,7 +4517,7 @@ func _report_day(day: int) -> void:
 ## the landing: a hut, a fire with meat to cook, a few fence sections, the axe
 ## in his hands (with `pack` the inventory open). Add --night for the dark.
 func _camp_look(arg: String) -> void:
-	var how := arg if arg in ["first", "pack", "axe", "lookout"] else "third"
+	var how := arg if arg in ["first", "pack", "axe", "lookout", "wild", "wildpack"] else "third"
 	var pl := Game.player
 	var spot := ParkMap.NO_CELL
 	for r in range(0, 60):
@@ -4536,7 +4541,8 @@ func _camp_look(arg: String) -> void:
 	rig.target = map.cell_center(spot)
 	rig._set_mode("first" if how == "first" else "third")
 	pl.position = map.cell_center(spot)
-	pl.pack = {"wood": 60, "raw": 3, "cooked": 2}
+	pl.pack = Camp.empty_pack()
+	pl.pack.merge({"wood": 60, "raw": 3, "cooked": 2}, true)
 	pl.set_held("build")
 	pl.heading = 0.0
 	pl.build_pick = "hut"
@@ -4564,6 +4570,29 @@ func _camp_look(arg: String) -> void:
 	pl.thirst = 0.22
 	pl.health = 0.92
 	pl.energy = 0.64
+	if how == "wild" or how == "wildpack":
+		# What the 2026-12-12 survival pass added, in one view: the spear in his
+		# hands, a snare with a catch, fruit on the trees, tracks and blood, and
+		# what ails him on the HUD.
+		pl.pack.merge({"fiber": 7, "spear": 1, "bandage": 1, "raw_t": 300.0}, true)
+		pl.set_held("spear")
+		var f := pl.heading
+		var fwd := Vector3(sin(f), 0, cos(f))
+		var right := Vector3(fwd.z, 0, -fwd.x)
+		Snare.make(self, pl.position + fwd * 3.2 - right * 1.6, 100.0, true)
+		Wildlife.all_bear = true
+		for o: Vector2i in [Vector2i(-2, -3), Vector2i(-4, -1)]:
+			map.add_tree(spot + o)
+		for k in 9:
+			var at := pl.position - fwd * (1.0 - k * 1.5) - right * (3.4 + (0.45 if k % 2 == 0 else -0.45))
+			Tracks.it._add(at, f, 0.75, 0, "Allosaurus")
+			if k % 2 == 1:
+				Tracks.it._add(at - right * 1.4, f, 0.4, 2, "Edmontosaurus #3")
+		pl.bleed = 0.2
+		pl.sprain = 200.0
+		pl.wet = 0.6
+		if how == "wildpack":
+			pl.pack_open = true
 	if how == "pack":
 		pl.pack_open = true
 	if _args.has("torch"):

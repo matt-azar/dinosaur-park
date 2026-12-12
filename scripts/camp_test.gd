@@ -329,7 +329,7 @@ func _hut() -> void:
 	_check(_pl.hot() == "fence" and _pl.held == "build" and _pl.build_pick == "fence", "then to the fence")
 	_pl.set_hot("hut")
 	_check(_pl.held == "build" and _pl.build_pick == "hut", "a slot of its own for the hut")
-	_pl.cycle_hot(2)
+	_pl.cycle_hot(3)
 	_check(_pl.hot() == "rifle" and _pl.armed(), "and round to the rifle (%s)" % _pl.hot())
 	_pl.set_held("rifle")
 	_pl.rifle.rounds = 2

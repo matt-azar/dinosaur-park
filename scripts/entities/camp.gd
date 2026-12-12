@@ -32,10 +32,11 @@ const CUT := 2                  # portions he cuts at a time
 const COOKED_MEAL := 0.45       # hunger a cooked portion takes off
 const RAW_MEAL := 0.25
 const RAW_HARM := 0.04          # health a raw portion costs
-const COST := {"fence": 2, "gate": 3, "fire": 3, "hut": 30, "tower": 40}
-const NAMES := {"fence": "Fence section", "gate": "Gate", "fire": "Campfire", "hut": "Cabin", "tower": "Lookout"}
-const SHORT := {"fence": "Fence", "gate": "Gate", "fire": "Fire", "hut": "Cabin", "tower": "Tower"}
-const BUILDS := ["fence", "gate", "fire", "hut", "tower"]   # hotbar slots, in this order
+const COST := {"fence": 2, "gate": 3, "fire": 3, "hut": 30, "tower": 40, "snare": 1}
+const FIBER := {"snare": 3}     # fiber on top of the wood (Ailments: a felled tree gives it)
+const NAMES := {"fence": "Fence section", "gate": "Gate", "fire": "Campfire", "hut": "Cabin", "tower": "Lookout", "snare": "Snare"}
+const SHORT := {"fence": "Fence", "gate": "Gate", "fire": "Fire", "hut": "Cabin", "tower": "Tower", "snare": "Snare"}
+const BUILDS := ["fence", "gate", "fire", "hut", "tower", "snare"]   # hotbar slots, in this order
 ## Taking his own things down with the axe (Matt, 2026-12-12: "to get some of the wood back"): blows, and the share of the wood that comes back.
 const BUILDING_CHOPS := 8
 const WOOD_BACK := 0.5
@@ -57,7 +58,16 @@ static var _drop_node: MeshInstance3D
 
 
 static func empty_pack() -> Dictionary:
-	return {"wood": 0, "raw": 0, "cooked": 0, "water": Survival.CANTEEN}
+	return {"wood": 0, "raw": 0, "cooked": 0, "water": Survival.CANTEEN,
+		"fiber": 0, "bandage": Ailments.BANDAGES, "spear": 0, "raw_t": 0.0, "cooked_t": 0.0}
+
+
+## "1 wood, 3 fiber": what `what` costs to build.
+static func cost_text(what: String) -> String:
+	var t := "%d wood" % int(COST[what])
+	if FIBER.has(what):
+		t += ", %d fiber" % int(FIBER[what])
+	return t
 
 
 static func meat(p: Dictionary) -> int:
@@ -78,7 +88,7 @@ static func cut_meat(pl: Player, c: Node3D) -> void:
 		n += 1
 	if n == 0:
 		return
-	pl.pack["raw"] = int(pl.pack["raw"]) + n
+	Ailments.add_meat(pl.pack, "raw", n)
 	pl.say("You", "You cut %s of meat from the %s. Cook it at a fire." % ["a portion" if n == 1 else "%d portions" % n, Survival._name(c)])
 
 
@@ -92,9 +102,9 @@ static func eat(pl: Player, raw := false) -> void:
 	elif int(pl.pack["raw"]) > 0:
 		pl.pack["raw"] = int(pl.pack["raw"]) - 1
 		pl.hunger = maxf(0.0, pl.hunger - RAW_MEAL)
-		pl.health = maxf(0.01, pl.health - RAW_HARM)
 		pl.gesture("eat")
-		pl.say("You", "You eat the meat raw. It sits badly.")
+		pl.say("You", "You eat the meat raw.")
+		Ailments.ate_raw(pl)   # as often as not it makes him sick
 	else:
 		pl.say("You", "You have nothing to eat. Cut meat from a carcass.")
 
@@ -104,7 +114,8 @@ static func at_fire(pl: Player, f: Campfire) -> void:
 	var raw := int(pl.pack["raw"])
 	if raw > 0:
 		pl.pack["raw"] = 0
-		pl.pack["cooked"] = int(pl.pack["cooked"]) + raw
+		pl.pack["raw_t"] = 0.0
+		Ailments.add_meat(pl.pack, "cooked", raw)   # cooking makes it keep
 		pl.say("You", "You cook %s over the fire." % ("the portion" if raw == 1 else "%d portions" % raw))
 	elif int(pl.pack["wood"]) > 0:
 		pl.pack["wood"] = int(pl.pack["wood"]) - 1
@@ -147,6 +158,9 @@ static func chop_target(pl: Player) -> Dictionary:
 		var b: Building = map.building_at(c) if map.in_bounds(c) else null
 		if b != null and (b.type == HUT or b.type == TOWER):
 			return {"building": b}
+	var sn := Snare.near(pl.position + fwd * 1.2, 1.6)
+	if sn != null:
+		return {"snare": sn}
 	return {}
 
 
@@ -252,10 +266,23 @@ static func chop(pl: Player, t: Dictionary) -> String:
 			Game.fx.dust(p, 2.5 if giant else 1.5)
 		var got := mini(GIANT_WOOD if giant else TREE_WOOD, WOOD_MOST - int(pl.pack["wood"]))
 		pl.pack["wood"] = int(pl.pack["wood"]) + got
+		# Bark and vine off it: fiber for bandages, snares and a spear.
+		var fiber := mini(Ailments.TREE_FIBER, Ailments.FIBER_MOST - int(pl.pack.get("fiber", 0)))
+		pl.pack["fiber"] = int(pl.pack.get("fiber", 0)) + fiber
+		var more := (" and %d fiber" % fiber) if fiber > 0 else ""
 		if got <= 0:
 			pl.say("You", "The tree is down. You can carry no more wood.")
 		else:
-			pl.say("You", "The tree is down: %d wood." % got)
+			pl.say("You", "The tree is down: %d wood%s." % [got, more])
+		return "felled"
+	if t.has("snare"):
+		var sn: Snare = Game.live(t["snare"])
+		if sn == null:
+			return ""
+		sn.queue_free()
+		Snare.all.erase(sn)
+		var back := _give_wood(pl, 1)
+		pl.say("You", "You take up the snare%s." % (": 1 wood back" if back > 0 else ""))
 		return "felled"
 	if t.has("fence"):
 		var e: Vector3i = t["fence"]
@@ -344,8 +371,16 @@ static func fire_spot(pl: Player) -> Vector3:
 static func build_problem(pl: Player, what: String) -> String:
 	if int(pl.pack["wood"]) < int(COST[what]):
 		return "Needs %d wood. You have %d." % [COST[what], pl.pack["wood"]]
+	if FIBER.has(what) and int(pl.pack.get("fiber", 0)) < int(FIBER[what]):
+		return "Needs %d fiber. You have %d. A felled tree gives fiber." % [FIBER[what], int(pl.pack.get("fiber", 0))]
 	var map := Game.map
 	match what:
+		"snare":
+			var c := map.world_to_cell(fire_spot(pl))
+			if not map.in_bounds(c) or map.is_water(c) or map.building_at(c) != null:
+				return "Not on water or against a building."
+			if Snare.near(fire_spot(pl), 3.0) != null:
+				return "There is a snare here already."
 		"fence":
 			var e := faced_edge(pl)
 			if not map.can_place_fence(e):
@@ -382,7 +417,12 @@ static func build(pl: Player) -> bool:
 		pl.say("You", why)
 		return false
 	pl.pack["wood"] = int(pl.pack["wood"]) - int(COST[what])
+	if FIBER.has(what):
+		pl.pack["fiber"] = int(pl.pack.get("fiber", 0)) - int(FIBER[what])
 	match what:
+		"snare":
+			Snare.make(pl.get_parent(), fire_spot(pl))
+			pl.say("You", "The snare is set. Leave it be and come back for the catch.")
 		"fence":
 			var e := faced_edge(pl)
 			var one: Array[Vector3i] = [e]
@@ -476,7 +516,10 @@ static func move_store(pl: Player, b: Building, into: bool) -> void:
 			else:
 				n = mini(n, MEAT_MOST - meat(to))
 		from[k] = int(from[k]) - n
-		to[k] = int(to[k]) + n
+		if k == "wood":
+			to[k] = int(to[k]) + n
+		else:
+			Ailments.add_meat(to, k, n, float(from.get(k + "_t", 0.0)))
 	pl.say("You", "You leave what you carry in the locker." if into else "You take what you can carry from the locker.")
 
 
@@ -494,7 +537,10 @@ static func move_kind(pl: Player, b: Building, kind: String, into: bool, n: int)
 			pl.say("You", "You can carry no more.")
 		return 0
 	from[kind] = int(from[kind]) - n
-	to[kind] = int(to[kind]) + n
+	if kind == "wood":
+		to[kind] = int(to[kind]) + n
+	else:
+		Ailments.add_meat(to, kind, n, float(from.get(kind + "_t", 0.0)))
 	return n
 
 
@@ -510,7 +556,8 @@ static func drop_pack(pl: Player) -> bool:
 		return false
 	var at := pl.global_position
 	at.y = Game.map.ground_y(at.x, at.z) if Game.map != null else at.y
-	dropped = {"p": at, "wood": int(p["wood"]), "raw": int(p["raw"]), "cooked": int(p["cooked"])}
+	dropped = {"p": at, "wood": int(p["wood"]), "raw": int(p["raw"]), "cooked": int(p["cooked"]),
+		"raw_t": float(p.get("raw_t", 0.0)), "cooked_t": float(p.get("cooked_t", 0.0))}
 	p["wood"] = 0
 	p["raw"] = 0
 	p["cooked"] = 0
@@ -535,8 +582,8 @@ static func take_pack(pl: Player) -> void:
 	var room := MEAT_MOST - meat(p)
 	var cooked := mini(int(dropped["cooked"]), room)
 	var raw := mini(int(dropped["raw"]), room - cooked)
-	p["cooked"] = int(p["cooked"]) + cooked
-	p["raw"] = int(p["raw"]) + raw
+	Ailments.add_meat(p, "cooked", cooked, float(dropped.get("cooked_t", 0.0)))
+	Ailments.add_meat(p, "raw", raw, float(dropped.get("raw_t", 0.0)))
 	dropped["wood"] = int(dropped["wood"]) - wood
 	dropped["cooked"] = int(dropped["cooked"]) - cooked
 	dropped["raw"] = int(dropped["raw"]) - raw
@@ -579,16 +626,26 @@ static func to_dict() -> Dictionary:
 	var keep: Array = []
 	for o: Vector2i in stores:
 		var s: Dictionary = stores[o]
-		keep.append([o.x, o.y, s["wood"], s["raw"], s["cooked"]])
+		keep.append([o.x, o.y, s["wood"], s["raw"], s["cooked"], snappedf(float(s.get("raw_t", 0.0)), 0.1), snappedf(float(s.get("cooked_t", 0.0)), 0.1)])
 	var pack: Dictionary = Game.player.pack if Game.player != null else empty_pack()
 	var record := {}
 	if Game.player != null:
 		var pl := Game.player
 		record = {"alive": snappedf(pl.alive_time, 0.1), "best": snappedf(pl.best_alive, 0.1), "kills": pl.life_kills.duplicate(),
-			"most": pl.most_kills, "shot": snappedf(pl.longest_shot, 0.1), "deaths": pl.deaths}
+			"most": pl.most_kills, "shot": snappedf(pl.longest_shot, 0.1), "deaths": pl.deaths,
+			"ail": [snappedf(pl.bleed, 0.001), snappedf(pl.sprain, 0.1), pl.sprain_bound, snappedf(pl.sick, 0.1), snappedf(pl.wet, 0.01), snappedf(pl.cold, 0.01)]}
+		if pl.spear != null and pl.spear.lying:
+			var sp := pl.spear.global_position
+			record["spear"] = [snappedf(sp.x, 0.01), snappedf(sp.y, 0.01), snappedf(sp.z, 0.01)]
 	if Game.player != null and Game.player.home_hut != null and is_instance_valid(Game.player.home_hut):
 		record["home"] = [Game.player.home_hut.origin.x, Game.player.home_hut.origin.y]
 	var out := {"fires": fires, "stores": keep, "pack": pack.duplicate(), "record": record}
+	var snares: Array = []
+	for sn in Snare.all:
+		if is_instance_valid(sn) and not sn.is_queued_for_deletion():
+			snares.append([snappedf(sn.global_position.x, 0.01), snappedf(sn.global_position.z, 0.01), snappedf(sn.wait, 0.1), sn.caught, snappedf(sn.held, 0.1)])
+	if not snares.is_empty():
+		out["snares"] = snares
 	var gates: Array = []
 	if Game.map != null:
 		for e: Vector3i in Game.map.hand_gates:
@@ -604,7 +661,8 @@ static func to_dict() -> Dictionary:
 static func from_dict(d: Dictionary) -> void:
 	stores = {}
 	for row: Array in d.get("stores", []):
-		stores[Vector2i(int(row[0]), int(row[1]))] = {"wood": int(row[2]), "raw": int(row[3]), "cooked": int(row[4])}
+		stores[Vector2i(int(row[0]), int(row[1]))] = {"wood": int(row[2]), "raw": int(row[3]), "cooked": int(row[4]),
+			"raw_t": float(row[5]) if row.size() > 5 else 0.0, "cooked_t": float(row[6]) if row.size() > 6 else 0.0}
 	_pending = d
 
 
@@ -616,6 +674,11 @@ static func restore(pl: Player) -> void:
 	for k in ["wood", "raw", "cooked"]:
 		pl.pack[k] = int(pack.get(k, 0))
 	pl.pack["water"] = int(pack.get("water", Survival.CANTEEN))
+	for k in ["fiber", "spear"]:
+		pl.pack[k] = int(pack.get(k, 0))
+	pl.pack["bandage"] = int(pack.get("bandage", Ailments.BANDAGES))
+	for k in ["raw_t", "cooked_t"]:
+		pl.pack[k] = float(pack.get(k, 0.0))
 	var record: Dictionary = _pending.get("record", {})
 	pl.alive_time = float(record.get("alive", 0.0))
 	pl.best_alive = float(record.get("best", 0.0))
@@ -623,6 +686,19 @@ static func restore(pl: Player) -> void:
 	pl.most_kills = int(record.get("most", 0))
 	pl.longest_shot = float(record.get("shot", 0.0))
 	pl.deaths = int(record.get("deaths", pl.deaths))
+	var ail: Array = record.get("ail", [])
+	if ail.size() == 6:
+		pl.bleed = float(ail[0])
+		pl.sprain = float(ail[1])
+		pl.sprain_bound = bool(ail[2])
+		pl.sick = float(ail[3])
+		pl.wet = float(ail[4])
+		pl.cold = float(ail[5])
+	var lay: Array = record.get("spear", [])
+	if lay.size() == 3 and pl.spear != null:
+		pl.spear.lie_at(Vector3(float(lay[0]), float(lay[1]), float(lay[2])))
+	for row: Array in _pending.get("snares", []):
+		Snare.make(pl.get_parent(), Vector3(float(row[0]), 0, float(row[1])), float(row[2]), bool(row[3]), float(row[4]))
 	var home: Array = record.get("home", [])
 	if home.size() == 2:
 		var o := Vector2i(int(home[0]), int(home[1]))
@@ -651,3 +727,4 @@ static func reset() -> void:
 	_drop_node = null
 	_gate_nodes = {}
 	Campfire.all.clear()
+	Snare.all.clear()

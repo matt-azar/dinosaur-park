@@ -92,7 +92,7 @@ FURNITURE = ("Single isolated 3D game asset reference render of {subject}. Three
  "stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, soft even overcast lighting.")
 FURNISHINGS = {'owner_desk', 'owner_chair', 'trophy_cabinet', 'office_computer', 'chesterfield_sofa',
  'office_bookcase', 'fossil_skull', 'floor_globe', 'banker_lamp', 'reception_desk', 'filing_cabinet', 'visitor_chair',
- 'potted_palm', 'framed_painting', 'island_map', 'coffee_table', 'camp_locker', 'camp_cot', 'camp_gate'}
+ 'potted_palm', 'framed_painting', 'island_map', 'coffee_table', 'camp_locker', 'camp_cot', 'camp_gate', 'camp_spear', 'camp_snare'}
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']

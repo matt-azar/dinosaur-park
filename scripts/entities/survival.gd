@@ -69,6 +69,8 @@ static func tick(pl: Player, sdt: float) -> String:
 		pl.health -= loss
 		if pl.health <= 0.0:
 			return "of thirst" if pl.thirst >= 1.0 else "of hunger"
+	if Game.mission == null or not is_instance_valid(Game.mission):
+		return Ailments.tick(pl, sdt)
 	return ""
 
 
@@ -80,6 +82,11 @@ static func may_heal(pl: Player) -> bool:
 static func target(pl: Player) -> Dictionary:
 	if Camp.pack_near(pl.position):
 		return {"obj": null, "prompt": "F: pick up your pack", "survival": "pack"}
+	if pl.spear != null and pl.spear.near(pl.position):
+		return {"obj": pl.spear, "prompt": "F: take your spear", "survival": "spear"}
+	var snare := Snare.near(pl.position)
+	if snare != null:
+		return {"obj": snare, "prompt": "F: take the catch from the snare" if snare.caught else "A snare, set. Nothing yet.", "survival": "snare"}
 	var fire := Campfire.near(pl.position, Campfire.REACH)
 	if fire != null:
 		if int(pl.pack["raw"]) > 0:
@@ -103,6 +110,10 @@ static func target(pl: Player) -> Dictionary:
 	var hut := Camp.hut_near(pl.position)
 	if hut != null:
 		return {"obj": hut, "prompt": "F: go into your cabin", "survival": "hut"}
+	if Tracks.it != null and pl.busy == "":
+		var sign := Tracks.it.read(pl.position)
+		if sign != "":
+			return {"obj": null, "prompt": sign}
 	return {}
 
 
@@ -128,6 +139,13 @@ static func use(pl: Player, t: Dictionary) -> void:
 			if cabin != null:
 				pl.stance = Player.Stance.STAND
 				pl.enter(cabin)
+		"spear":
+			pl.gesture("pick_up")
+			pl.spear.take()
+		"snare":
+			var sn: Snare = Game.live(t.get("obj"))
+			if sn != null:
+				sn.collect(pl)
 		"forage":
 			pl.gesture("interact")
 			forage(pl, t.get("cell", ParkMap.NO_CELL))

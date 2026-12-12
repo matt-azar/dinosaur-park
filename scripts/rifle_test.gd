@@ -83,6 +83,7 @@ func _process(delta: float) -> void:
 			for d in Game.dinosaurs.duplicate():
 				d.die("old age")
 			rig.focus(map.cell_center(_at(0)))
+			Wind.fixed = Vector2(-1, 0)   # the animals of this test stand upwind of him (WildTest has the scent)
 			rig.toggle_walk()
 			_pl = Game.player
 			_pl.position = map.cell_center(_at(0))
@@ -191,8 +192,11 @@ func _process(delta: float) -> void:
 			var meat := Livestock.meat_on(_raptor)
 			_pl.interact()
 			_check(int(_pl.pack["raw"]) > 0 and Livestock.meat_on(_raptor) < meat, "he cuts raw meat into his pack (%s)" % str(_pl.pack))
+			Ailments.sure = 1
 			Camp.eat(_pl)
-			_check(_pl.hunger < 0.8 and _pl.health < 1.0, "raw meat feeds a little and sits badly")
+			_check(_pl.hunger < 0.8 and _pl.sick > 0.0, "raw meat feeds a little and sits badly")
+			Ailments.sure = -1
+			_pl.sick = 0.0
 			_pl.pack["raw"] = 0
 			_pl.position = Game.map.cell_center(_at(0))
 			# An Edmontosaurus at 70 m runs from the sound of a shot.

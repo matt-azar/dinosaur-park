@@ -367,6 +367,8 @@ func _walk_input(event: InputEvent) -> void:
 			player.interact()
 		elif k == KEY_F:
 			player.take_wheel()
+		elif k == KEY_H and wild:
+			Ailments.bandage(player)
 		elif k == KEY_H:
 			player.hand_call()
 		elif k == KEY_G:

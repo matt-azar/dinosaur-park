@@ -85,6 +85,7 @@ straytest    | --mission=stray --speed=4 --missiontest | MISSIONTEST PASS
 devedittest  | --devedittest
 hittest      | --demo --hittest
 camptest     | --reserve --speed=4 --camptest
+wildtest     | --reserve --speed=4 --wildtest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest
 showtest     | --demo --showtest

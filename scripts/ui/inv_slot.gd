@@ -11,7 +11,7 @@ signal hovered(on: bool)
 
 const SIDE := 62.0
 ## What can lie in a slot: the pictures `_icon` draws.
-const KINDS := ["", "rifle", "axe", "build", "wood", "raw", "cooked", "water", "fence", "gate", "fire", "hut", "tower"]
+const KINDS := ["", "rifle", "axe", "build", "wood", "raw", "cooked", "water", "fence", "gate", "fire", "hut", "tower", "snare", "spear", "fiber", "bandage"]
 
 var kind := ""
 var count := -1          # drawn when 0 or more ("x/y" in `sub` instead when set)
@@ -140,6 +140,26 @@ func _icon(r: Rect2, a: float) -> void:
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-1.2, 2.6) * u, c + Vector2(0.2, -1.4) * u, c + Vector2(1.4, 2.6) * u]), Color(1.0, 0.86, 0.35, a))
 		"hut":
 			_house(c + Vector2(0, 0.8) * u, 4.2 * u, a)
+		"spear":
+			_bar(c + Vector2(-4.4, 4.2) * u, c + Vector2(2.6, -2.6) * u, 0.55 * u, wood)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(4.6, -4.6) * u, c + Vector2(3.4, -1.6) * u, c + Vector2(1.6, -3.4) * u]), Color(0.3, 0.31, 0.34, a))
+			_bar(c + Vector2(1.8, -1.8) * u, c + Vector2(2.6, -2.6) * u, 0.9 * u, wood_end)
+		"snare":
+			draw_arc(c + Vector2(-0.6, 0.6) * u, 3.6 * u, PI, TAU * 0.92, 14, Color(0.4, 0.58, 0.3, a), 0.6 * u)
+			draw_arc(c + Vector2(1.4, 2.6) * u, 1.5 * u, 0.0, TAU, 14, wood_end, 0.45 * u)
+			for x in [-4.2, 3.4]:
+				draw_rect(Rect2(c + Vector2(x - 0.4, 1.6) * u, Vector2(0.8, 2.8) * u), wood)
+		"fiber":
+			for k in 4:
+				var x := (-2.4 + k * 1.6) * u
+				draw_arc(c + Vector2(x / u - 0.6, 0) * u, 3.4 * u, -0.9, 0.9, 10, Color(0.62, 0.66, 0.36, a), 0.5 * u)
+			draw_rect(Rect2(c + Vector2(-1.2, -0.6) * u, Vector2(4.6, 1.2) * u), wood_end)
+		"bandage":
+			draw_rect(Rect2(c + Vector2(-3.4, -2.2) * u, Vector2(6.8, 4.4) * u), Color(0.92, 0.9, 0.84, a))
+			draw_circle(c + Vector2(-3.4, 0) * u, 2.2 * u, Color(0.86, 0.84, 0.78, a))
+			draw_circle(c + Vector2(-3.4, 0) * u, 0.9 * u, Color(0.7, 0.68, 0.62, a))
+			draw_rect(Rect2(c + Vector2(0.6, -0.5) * u, Vector2(2.2, 1.0) * u), Color(0.8, 0.2, 0.18, a))
+			draw_rect(Rect2(c + Vector2(1.2, -1.1) * u, Vector2(1.0, 2.2) * u), Color(0.8, 0.2, 0.18, a))
 		"tower":
 			for x in [-2.6, 2.6]:
 				_bar(c + Vector2(x * 1.2, 4.6) * u, c + Vector2(x * 0.8, -2.0) * u, 0.6 * u, wood)
