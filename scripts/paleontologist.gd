@@ -448,6 +448,42 @@ func _another(out: Array[Dictionary]) -> void:
 		{"do": "hatch", "species": best, "label": "Hatch (%s)" % _money_text(int(info["cost"]))}, _show(ParkMap.NO_CELL, [], "dinos"))
 
 
+## What exhibit `r` lacks in trees for the most wooded of its species that is
+## short (Exhibit.cover_short), as one piece of advice for the exhibit,
+## under an id that outlives the region's number (its first cell), so it
+## settles once planted. Planting makes it up for good, because an animal
+## feels the exhibit's share of trees wherever it stands (Dinosaur.cover).
+## A suggestion, not posted (Matt, 2026-12-12: she kept asking): too few
+## trees alone costs an animal at most 0.3 comfort, and an animal that is
+## really unhappy is posted as `comfort:`.
+func _cover(out: Array[Dictionary], r: int) -> void:
+	var map := Game.map
+	var sp := ""
+	var short := 0
+	for d in map.region_dinosaurs(r):
+		var k := Exhibit.cover_short(r, d.species)
+		if k > short:
+			short = k
+			sp = d.species
+	if sp == "":
+		return
+	var cells := Exhibit.cover_cells(r, sp)
+	if cells.is_empty():
+		return
+	var exhibit := map.exhibit_name(r)
+	var counts := map.region_tree_counts(r)
+	var want := roundi(float(Game.SPECIES[sp]["forest"]) * 100.0)
+	var cost := cells.size() * Game.COST_TREE
+	var first: int = (map.region_cells[r] as PackedInt32Array)[0]
+	var them := String(Game.SPECIES[sp]["name"])
+	_add(out, "cover:%d:%d" % [first % map.n, first / map.n], "dino", 0, 3.5, "The %s want more trees" % them,
+		"%s are content when about %d%% of their exhibit is trees. The %s is %d%% trees. Plant %d tree%s at the back, away from the paths, so the cover does not hide them from the guests.%s" % [
+			them, want, exhibit, roundi(100.0 * counts.y / maxf(1.0, counts.x)), cells.size(), "" if cells.size() == 1 else "s",
+			"" if short <= cells.size() else " It needs %d in all." % short],
+		{"do": "plant", "cells": cells, "exhibit": exhibit, "label": "Plant %d tree%s (%s)" % [cells.size(), "" if cells.size() == 1 else "s", _money_text(cost)]},
+		_show(cells[0], ["tree", ""]))
+
+
 ## Unhappy animals, and exhibits barer than their species wants (with the
 ## trees to plant at the back in one click, Exhibit.cover_cells). Paula's
 ## since 2026-12-11: they were the manager's.
@@ -461,20 +497,10 @@ func _welfare(out: Array[Dictionary]) -> void:
 		if not map.is_exhibit(r):
 			continue
 		var notes := d.comfort_notes()
-		var bare := notes.has("Wants more trees nearby")
 		var key := "%d:%s" % [r, d.species]
-		if bare and not done.has("cover:" + key):
-			done["cover:" + key] = true
-			var cells := Exhibit.cover_cells(r, d.species)
-			if not cells.is_empty():
-				var exhibit := map.exhibit_name(r)
-				var want := roundi(float(d.data["forest"]) * 100.0)
-				var cost := cells.size() * Game.COST_TREE
-				_add(out, "cover:%d" % d.number, "dino", 1, 3.5, "The %s want more trees" % String(d.data["name"]),
-					"%s are content when about %d%% of the ground round them is trees. Where they stand in the %s there is less. Plant %d tree%s at the back, away from the paths, so the cover does not hide them from the guests." % [
-						String(d.data["name"]), want, exhibit, cells.size(), "" if cells.size() == 1 else "s"],
-					{"do": "plant", "cells": cells, "exhibit": exhibit, "label": "Plant %d tree%s (%s)" % [cells.size(), "" if cells.size() == 1 else "s", _money_text(cost)]},
-					_show(cells[0], ["tree", ""]))
+		if notes.has("Wants more trees nearby") and not done.has("cover:%d" % r):
+			done["cover:%d" % r] = true
+			_cover(out, r)
 		if d.flies() and d.fish_poor > 0.0 and not done.has("strayfish:%d" % r):
 			# Its water is fished out: hungry, it will fly off for fish (Flight).
 			done["strayfish:%d" % r] = true

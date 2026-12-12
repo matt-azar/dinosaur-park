@@ -108,6 +108,7 @@ var graph_version := 0
 ## Counts every change to what stands on the map (trees, fences, surfaces,
 ## buildings): the minimap repaints quickly only after one.
 var changes := 0
+var _tree_share := {}   # region -> [key, Vector2i(land, trees)], region_tree_counts
 
 var region := PackedInt32Array()
 var region_cells := {}    # region id -> PackedInt32Array of cell indices
@@ -2438,6 +2439,36 @@ func tree_fraction(c: Vector2i, r: int) -> float:
 				land += 1
 				trees += 1 if tree[i] != 0 else 0
 	return float(trees) / maxf(1.0, land)
+
+
+## The share of region `r`'s dry land that is trees (any kind), kept until
+## a tree, the ground or the regions change. What an animal in an exhibit
+## feels as cover (`Dinosaur.cover`) and what Paula plants toward.
+func region_tree_share(r: int) -> float:
+	var counts := region_tree_counts(r)
+	return float(counts.y) / maxf(1.0, counts.x)
+
+
+## Dry land cells and tree cells of region `r`, as Vector2i(land, trees).
+func region_tree_counts(r: int) -> Vector2i:
+	ensure_regions()
+	if not region_cells.has(r):
+		return Vector2i.ZERO
+	var cells: PackedInt32Array = region_cells[r]
+	var key := Vector3i(changes, cells.size(), cells[0] if cells.size() > 0 else -1)
+	var kept: Array = _tree_share.get(r, [])
+	if not kept.is_empty() and kept[0] == key:
+		return kept[1]
+	var land := 0
+	var trees := 0
+	for i in cells:
+		if water[i] == 0:
+			land += 1
+			if tree[i] != 0:
+				trees += 1
+	var out := Vector2i(land, trees)
+	_tree_share[r] = [key, out]
+	return out
 
 
 ## `moving`: a building being moved. Its own cells, and the footpaths laid

@@ -1037,6 +1037,24 @@ func _update_needs(dt: float) -> void:
 		watch_show *= fade
 
 
+## The tree cover an animal feels, against its species' `"forest"` (content
+## from `COVER_OK` of it). In an exhibit it is the trees round where it stands
+## or the exhibit's share of trees as a whole, whichever is more: it lives in
+## the whole exhibit, not on the spot it stands on now (Matt, 2026-12-12: the
+## spot alone sent Paula after trees every time an animal went to the water
+## or the open ground, however wooded the exhibit). In a reserve and loose,
+## the spot.
+func cover() -> float:
+	var map := Game.map
+	var here := map.tree_fraction(cell(), COVER_REACH)
+	if Game.reserve or loose:
+		return here
+	var r := exhibit_region()
+	if not map.is_exhibit(r):
+		return here
+	return maxf(here, map.region_tree_share(r))
+
+
 func _compute_comfort() -> float:
 	if Game.reserve:
 		return _wild_comfort()
@@ -1072,8 +1090,8 @@ func _compute_comfort() -> float:
 		c -= minf(0.3, 0.1 * (group - social.y))
 		notes.append("Too many of its own kind")
 	var want_forest: float = data["forest"]
-	var forest := map.tree_fraction(my, 6)
-	if forest < want_forest * 0.9:
+	var forest := cover()
+	if forest < want_forest * COVER_OK:
 		c -= 0.3 * (1.0 - forest / want_forest)
 		notes.append("Wants more trees nearby")
 	if needs_high_fence() and in_weak_pen():
@@ -1118,7 +1136,7 @@ func _wild_comfort() -> float:
 		notes.append("Alone: wants a %s of %d or more" % [Wildlife.group_word(species), social.x])
 	var want_forest: float = data["forest"]
 	var forest := Game.map.tree_fraction(cell(), 6)
-	if forest < want_forest * 0.9:
+	if forest < want_forest * COVER_OK:
 		c -= 0.2 * (1.0 - forest / want_forest)
 		notes.append("Wants more trees nearby")
 	if hunger > 0.6 or thirst > 0.6:
@@ -1137,6 +1155,8 @@ func _wild_comfort() -> float:
 ## What an animal that has lately wallowed, basked, played or won a bout is
 ## the better for, at most (`DinoRoutine.ease`, 0..1, gone in half a day). Ours.
 const EASE_COMFORT := 0.06
+const COVER_OK := 0.9      # share of its "forest" an animal is content with (cover)
+const COVER_REACH := 6     # cells round it that count as the trees near it
 
 
 func _update_loose() -> void:

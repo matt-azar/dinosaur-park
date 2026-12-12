@@ -19,6 +19,7 @@ extends RefCounted
 ## (`draw_factor`, `ParkSim.report`): `DRAW_LOW` at 0, 1 at `MID_MARK` (what
 ## the showcase and starter parks' exhibits measure), `DRAW_HIGH` at 10.
 
+const MOST_PLANTED := 200   # trees Paula's one click plants at most
 const W_WELFARE := 0.3
 const W_VISIBILITY := 0.35
 const W_SHOWING := 0.15
@@ -335,21 +336,26 @@ static func _trees_in_way(eye: Vector3, target: Vector3) -> Array[Vector2i]:
 	return found
 
 
-## Whether every animal near `c` keeps the cover its species wants (within the
-## six cells `Dinosaur` counts) once `c` and the cells in `taken` are cleared.
+## Whether every animal near `c` keeps the cover its species wants
+## (`Dinosaur.cover`: the trees within `COVER_REACH` or the exhibit's share)
+## once `c` and the cells in `taken` are cleared.
 static func _cover_left_ok(animals: Array[Dinosaur], c: Vector2i, taken: Dictionary) -> bool:
 	var map := Game.map
+	var reach := Dinosaur.COVER_REACH
 	for d in animals:
 		var a := d.cell()
-		if absi(a.x - c.x) > 6 or absi(a.y - c.y) > 6:
+		if absi(a.x - c.x) > reach or absi(a.y - c.y) > reach:
 			continue
-		var want: float = d.data["forest"]
+		var want: float = float(d.data["forest"]) * Dinosaur.COVER_OK
 		if want <= 0.0:
+			continue
+		var counts := map.region_tree_counts(d.exhibit_region())
+		if float(counts.y - taken.size() - 1) / maxf(1.0, counts.x) >= want:
 			continue
 		var land := 0
 		var trees := 0
-		for z in range(maxi(0, a.y - 6), mini(map.n, a.y + 7)):
-			for x in range(maxi(0, a.x - 6), mini(map.n, a.x + 7)):
+		for z in range(maxi(0, a.y - reach), mini(map.n, a.y + reach + 1)):
+			for x in range(maxi(0, a.x - reach), mini(map.n, a.x + reach + 1)):
 				var i := z * map.n + x
 				if map.water[i] != 0:
 					continue
@@ -362,47 +368,87 @@ static func _cover_left_ok(animals: Array[Dinosaur], c: Vector2i, taken: Diction
 	return true
 
 
-## Cells to plant for animals of `species` in exhibit `r` whose ground is
-## barer than they want: inside the exhibit near where they stand, as far
-## from the guests' paths as the ground allows (at least three cells), so the
-## cover goes at the back and does not block the view. Enough to bring the
-## barest of them up to what it wants, at most `most`.
-static func cover_cells(r: int, species: String, most := 40) -> Array[Vector2i]:
+## Trees exhibit `r` lacks for `species`: none while its share of trees is
+## at least `Dinosaur.COVER_OK` of what the species wants, else enough to
+## bring it up to the whole of it (so it does not sit at the edge).
+static func cover_short(r: int, species: String) -> int:
+	var want: float = Game.SPECIES[species]["forest"]
+	var counts := Game.map.region_tree_counts(r)
+	if want <= 0.0 or counts.x == 0 or float(counts.y) / counts.x >= want * Dinosaur.COVER_OK:
+		return 0
+	return maxi(1, ceili(want * counts.x) - counts.y)
+
+
+## Cells to plant so exhibit `r` has the share of trees `species` wants
+## (`cover_short`): anywhere inside it at least three cells from the guests'
+## paths, furthest first, so the cover goes at the back and does not block
+## the view. At most `most` at a time.
+static func cover_cells(r: int, species: String, most := MOST_PLANTED) -> Array[Vector2i]:
 	var map := Game.map
-	var n := map.n
 	var out: Array[Vector2i] = []
-	var short := 0.0
-	var spots: Array[Vector2i] = []
-	for d in map.region_dinosaurs(r):
-		if d.species != species:
-			continue
-		var want: float = d.data["forest"]
-		var have := map.tree_fraction(d.cell(), 6)
-		if have < want * 0.95:
-			short = maxf(short, want * 0.95 - have)
-			spots.append(d.cell())
-	if spots.is_empty():
+	var count := mini(cover_short(r, species), most)
+	if count <= 0:
 		return out
-	var count := clampi(ceili(short * 169.0), 3, most)
+	var cells: PackedInt32Array = map.region_cells.get(r, PackedInt32Array())
+	var gaps := _path_gaps(cells, 8)
 	var scored: Array = []
-	var seen := {}
-	for a in spots:
-		for z in range(maxi(0, a.y - 6), mini(n, a.y + 7)):
-			for x in range(maxi(0, a.x - 6), mini(n, a.x + 7)):
-				var c := Vector2i(x, z)
-				if seen.has(c):
-					continue
-				seen[c] = true
-				if map.region_of(c) != r or not map.can_place_tree(c):
-					continue
-				var back := _path_gap(c, 8)
-				if back < 3:
-					continue
-				# Further from the paths first; ties broken by the cell, not by chance.
-				scored.append([back * 1000 + (hash(c) & 255), c])
+	for i in cells:
+		var c := Vector2i(i % map.n, i / map.n)
+		var back: int = gaps.get(i, 9)
+		if back < 3 or not map.can_place_tree(c):
+			continue
+		# Further from the paths first; ties broken by the cell, not by chance.
+		scored.append([back * 1000 + (hash(c) & 255), c])
 	scored.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) > int(b[0]))
 	for k in mini(count, scored.size()):
 		out.append(scored[k][1])
+	return out
+
+
+## `_path_gap` for every cell of `cells` at once (cell index -> cells to the
+## nearest path, Chebyshev, `reach` + 1 past `reach`): one spread out from the
+## paths round them, so a whole exhibit costs about as much as its area.
+static func _path_gaps(cells: PackedInt32Array, reach: int) -> Dictionary:
+	var map := Game.map
+	var n := map.n
+	var out := {}
+	if cells.is_empty():
+		return out
+	var lo := Vector2i(n, n)
+	var hi := Vector2i(-1, -1)
+	for i in cells:
+		lo = Vector2i(mini(lo.x, i % n), mini(lo.y, i / n))
+		hi = Vector2i(maxi(hi.x, i % n), maxi(hi.y, i / n))
+	lo = Vector2i(maxi(0, lo.x - reach), maxi(0, lo.y - reach))
+	hi = Vector2i(mini(n - 1, hi.x + reach), mini(n - 1, hi.y + reach))
+	var w := hi.x - lo.x + 1
+	var h := hi.y - lo.y + 1
+	var dist := PackedInt32Array()
+	dist.resize(w * h)
+	dist.fill(reach + 1)
+	var front: Array[int] = []
+	for z in h:
+		for x in w:
+			if map.path[(lo.y + z) * n + lo.x + x] != 0:
+				dist[z * w + x] = 0
+				front.append(z * w + x)
+	for k in range(1, reach + 1):
+		var next: Array[int] = []
+		for j in front:
+			var x0 := j % w
+			var z0 := j / w
+			for dz in range(-1, 2):
+				for dx in range(-1, 2):
+					var x := x0 + dx
+					var z := z0 + dz
+					if x < 0 or z < 0 or x >= w or z >= h:
+						continue
+					if dist[z * w + x] > k:
+						dist[z * w + x] = k
+						next.append(z * w + x)
+		front = next
+	for i in cells:
+		out[i] = dist[(i / n - lo.y) * w + (i % n - lo.x)]
 	return out
 
 
