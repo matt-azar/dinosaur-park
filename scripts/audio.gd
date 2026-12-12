@@ -918,7 +918,7 @@ func _speech_clip(voice: String, id: String) -> AudioStream:
 ## they stand. slot 0 is the conversation the player started (a new one cuts
 ## the last short); slot 1 is for remarks nobody asked for. Returns false if
 ## nothing was said (sound off, no such clips, too far away).
-func say(who: Node3D, voice: String, ids: Array[String], pitch := 1.0, volume_db := 0.0, slot := 0) -> bool:
+func say(who: Node, voice: String, ids: Array[String], pitch := 1.0, volume_db := 0.0, slot := 0) -> bool:
 	if not enabled or who == null or slot < 0 or slot >= _speech.size():
 		return false
 	var clips: Array[AudioStream] = []
@@ -928,7 +928,7 @@ func say(who: Node3D, voice: String, ids: Array[String], pitch := 1.0, volume_db
 			clips.append(clip)
 	if clips.is_empty():
 		return false
-	var mouth := who.global_position + Vector3(0, 1.5, 0)
+	var mouth: Vector3 = who.global_position + Vector3(0, 1.5, 0)   # (a guest is a Node with a place, not a Node3D)
 	if who is Visitor and (who as Visitor)._drawn:
 		mouth = (who as Visitor).draw_pos + Vector3(0, 1.5, 0)   # where he is seen (a deck, a dome)
 	if mouth.distance_to(_listener.global_position) > SPEECH_REACH:
@@ -962,7 +962,7 @@ func hush() -> void:
 ## meeting the owner for the first time, or staff spoken to afresh; `spur`:
 ## staff who promise to get a move on.
 func talk(who: Object, first := false, spur := true) -> bool:
-	if not enabled or not (who is Node3D) or not is_instance_valid(who):
+	if not enabled or not (who is Node) or not is_instance_valid(who):
 		return false
 	if who is Visitor:
 		var v := who as Visitor
@@ -973,7 +973,7 @@ func talk(who: Object, first := false, spur := true) -> bool:
 		if line != "":
 			ids.append(line)
 		return say(v, Speech.guest_voice(v), ids, Speech.guest_pitch(v))
-	return say(who as Node3D, Speech.staff_voice(who), Speech.staff_lines(who, first, spur))
+	return say(who as Node, Speech.staff_voice(who), Speech.staff_lines(who, first, spur))
 
 
 ## An adviser says a headline (interface level, not from a place): the
@@ -1030,13 +1030,13 @@ func _speech_tick(delta: float) -> void:
 		var who: Variant = _speech_who[i]
 		if who == null:
 			continue
-		if not is_instance_valid(who) or not (who as Node3D).is_inside_tree():
+		if not is_instance_valid(who) or not (who as Node).is_inside_tree():
 			# The speaker left the park: stop mid-word.
 			p.stop()
 			_speech_queue[i].clear()
 			_speech_who[i] = null
 			continue
-		p.global_position = (who as Node3D).global_position + Vector3(0, 1.5, 0)
+		p.global_position = (who as Node).global_position + Vector3(0, 1.5, 0)
 		if not p.playing:
 			if _speech_queue[i].is_empty():
 				_speech_who[i] = null

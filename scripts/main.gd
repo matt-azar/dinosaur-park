@@ -2287,8 +2287,8 @@ func _ready() -> void:
 	build_tool.menu_requested.connect(menu.open)
 	hud.menu_requested.connect(menu.toggle)
 	Game.follow_requested.connect(func(obj: Object) -> void:
-		if obj is Node3D:
-			rig.focus((obj as Node3D).position)
+		if obj is Node3D or obj is Visitor:   # (a guest is a Node with a place, not a Node3D)
+			rig.focus(obj.position)
 			rig.follow = obj)
 	if _args.has("window"):
 		if _args["window"] == "menu":
@@ -3537,10 +3537,10 @@ func _update_ring() -> void:
 		ring.position = map.edge_midpoint((obj as FencePart).edge) + Vector3(0, 0.2, 0)
 		ring.scale = Vector3(1.6, 1.0, 1.6)
 		return
-	if obj == null or not is_instance_valid(obj) or not obj is Node3D:
+	if obj == null or not is_instance_valid(obj) or not (obj is Node3D or obj is Visitor):
 		ring.visible = false
 		return
-	var pos := (obj as Node3D).position
+	var pos: Vector3 = obj.position
 	var radius := 1.0
 	if obj is Dinosaur:
 		var d := obj as Dinosaur

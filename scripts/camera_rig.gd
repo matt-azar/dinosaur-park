@@ -24,7 +24,7 @@ var target := Vector3.ZERO
 var yaw := 0.0
 var pitch := DEFAULT_PITCH
 var distance := DEFAULT_DISTANCE
-var follow: Node3D = null   # keeps the view centered on this object until the player pans
+var follow: Node = null   # keeps the view centered on this object (a Node3D or a guest) until the player pans
 var lift := 0.0   # how far above the ground the look-at point sits (screenshots)
 var _want_distance := DEFAULT_DISTANCE
 var _want_yaw := 0.0
@@ -181,7 +181,8 @@ func _set_mode(to: String) -> void:
 			if home != Vector3.INF:
 				follow = null
 				target = Vector3(home.x, target.y, home.z)
-			player.place_near(follow.position if follow != null and is_instance_valid(follow) else target)
+			var beside: Vector3 = follow.position if follow != null and is_instance_valid(follow) else target
+			player.place_near(beside)
 			player.heading = yaw + PI
 			_walk_pitch = 0.25
 		elif to == "third":
@@ -589,8 +590,9 @@ func _process(delta: float) -> void:
 			tilt_by(-1.2 * delta)
 	if follow != null:
 		if is_instance_valid(follow) and follow.is_inside_tree():
-			target.x = lerpf(target.x, follow.position.x, minf(1.0, delta * 6.0))
-			target.z = lerpf(target.z, follow.position.z, minf(1.0, delta * 6.0))
+			var at: Vector3 = follow.position
+			target.x = lerpf(target.x, at.x, minf(1.0, delta * 6.0))
+			target.z = lerpf(target.z, at.z, minf(1.0, delta * 6.0))
 		else:
 			follow = null
 	var ease_t := minf(1.0, delta * 10.0)

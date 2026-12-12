@@ -1,17 +1,17 @@
 class_name GuestDraw
-## Where and how every guest is drawn: a row of numbers a guest, stepped once
-## a guest a frame (`present`, from `Visitor._present`) and turned into the
-## MultiMesh buffers for all of them at once (`render`, from VisitorRenderer).
+## Every guest's row of numbers: where the simulation has them and how they
+## are drawn. The rows live in the native library's `GuestKernel`
+## (native/src/guests.zig, docs/native.md, docs/perf/guests.md), which steps
+## a guest's drawn place (`present`, from `Visitor._present`) and turns the
+## rows into the MultiMesh buffers for all of them at once (`render`, from
+## VisitorRenderer). The game does not start without the library, so `kernel`
+## is there from the first guest on. `present_gd`, `render_gd` and `follow_gd`
+## are the kernel's references in `--guesttest` (the same sums in the same
+## order), not called by the game.
 ##
-## The rows live in the native library's `GuestKernel` (native/src/guests.zig,
-## docs/native.md) and both steps run there: the game does not start without
-## the library (2026-12-12), so `kernel` is never null. `present_gd`,
-## `render_gd` and `follow_gd` are the kernel's references in `--guesttest`
-## (the same sums in the same order), not called by the game. The branches
-## below for a missing kernel are dead and go with workstream C's rewrite.
-##
-## Drawing only: the simulation keeps a guest at `position`. `Visitor`'s
-## `draw_pos`, `draw_yaw`, `stride` and the rest read and write these rows.
+## A guest is not a Node3D (2026-12-12): `Visitor.position` and `rotation`
+## read and write SX, SY, SZ, SYAW and ROTX here, and `draw_pos`, `draw_yaw`,
+## `stride` and the rest of what is drawn the fields before them.
 
 ## Numbers a guest, and where each is in the row (guests.zig has the same).
 const ROW := 28
@@ -30,10 +30,10 @@ const PUSHX := 11    # _push
 const PUSHZ := 12
 const PLX := 13      # _placed
 const PLZ := 14
-const SX := 15       # where the simulation has one who is not drawn yet
+const SX := 15       # position: where the simulation has them (SX, SY, SZ)
 const SY := 16
 const SZ := 17
-const SYAW := 18
+const SYAW := 18     # rotation.y: the way the simulation has them facing
 const ROTX := 19     # rotation.x: lying down
 const FRAME := 20    # profile.frame
 const SCALE := 21    # scale_factor
@@ -52,7 +52,7 @@ const IN_PARK := 16   # in the scene: only these are drawn
 
 ## What `present` answers (bits).
 const STAND := 1    # standing or lying: `Visitor._stand` follows
-const GROUND := 2   # (the kernel only) on a bridge cell: draw_pos.y comes from ParkMap.ground_y
+const GROUND := 2   # on a bridge cell: the height comes from ParkMap.ground_y
 const NEW := 4      # drawn here for the first time, or after a jump
 const WALKED := 8   # striding out: the standing pose is chosen again at the next stop
 const MOVING := 16  # (`follow`) walking to keep up, not standing in place
@@ -61,45 +61,29 @@ const MOVING := 16  # (`follow`) walking to keep up, not standing in place
 const INSTANCE := 20
 const BLOB := 12
 
-## The native kernel, or null.
-static var kernel: Variant = null
-## The rows without it.
-static var rows := PackedFloat64Array()
-## Who has each slot (a Visitor, or null).
+## The version of `GuestKernel` these scripts were written for.
+const KERNEL := 2
+
+## The native kernel that holds the rows, made when this script loads. Typed,
+## so a call is the library's own function and not a lookup by name (a third
+## of the time).
+static var kernel: GuestKernel = _make()
+## Who has each row (a Visitor, or null).
 static var owners: Array = []
-static var _free: Array[int] = []
-static var _started := false
 static var _ground_frame := -1
 static var _ground_key := ""
 
 
-static func _start() -> void:
-	_started = true
-	kernel = Native.make("GuestKernel", 1)
-	if kernel != null:
-		kernel.set_gait(Gait.LEG, Gait.WALK_SWING, Gait.RUN_SWING, Gait.WALK_PACE, Gait.RUN_PACE)
+static func _make() -> GuestKernel:
+	var k := Native.make("GuestKernel", KERNEL) as GuestKernel
+	if k != null:
+		k.set_gait(Gait.LEG, Gait.WALK_SWING, Gait.RUN_SWING, Gait.WALK_PACE, Gait.RUN_PACE)
+	return k
 
 
-## A slot for a new guest.
+## A row for a new guest.
 static func add(owner: Object) -> int:
-	if not _started:
-		_start()
-	var id: int
-	if kernel != null:
-		id = kernel.add()
-	elif not _free.is_empty():
-		id = _free.pop_back()
-	else:
-		id = rows.size() / ROW
-		rows.resize(rows.size() + ROW)
-	if kernel == null:
-		var o := id * ROW
-		for i in ROW:
-			rows[o + i] = 0.0
-		rows[o + FLAGS] = USED
-		rows[o + SCALE] = 1.0
-		rows[o + FRAME] = 1.0
-		rows[o + STRIDEK] = 1.0
+	var id := kernel.add()
 	if id >= owners.size():
 		owners.resize(id + 1)
 	owners[id] = owner
@@ -110,67 +94,36 @@ static func remove(id: int) -> void:
 	if id < 0 or id >= owners.size() or owners[id] == null:
 		return
 	owners[id] = null
-	if kernel != null:
-		kernel.remove(id)
-	else:
-		rows[id * ROW + FLAGS] = 0.0
-		_free.append(id)
+	kernel.remove(id)
 
 
 static func get_f(id: int, field: int) -> float:
-	if kernel != null:
-		return kernel.get(id, field)
-	return rows[id * ROW + field]
+	return kernel.get_f(id, field)
 
 
 static func set_f(id: int, field: int, value: float) -> void:
-	if kernel != null:
-		kernel.set(id, field, value)
-	else:
-		rows[id * ROW + field] = value
+	kernel.set_f(id, field, value)
 
 
 static func get3(id: int, field: int) -> Vector3:
-	if kernel != null:
-		return kernel.get3(id, field)
-	var o := id * ROW + field
-	return Vector3(rows[o], rows[o + 1], rows[o + 2])
+	return kernel.get3(id, field)
 
 
 static func set3(id: int, field: int, v: Vector3) -> void:
-	if kernel != null:
-		kernel.set3(id, field, v)
-	else:
-		var o := id * ROW + field
-		rows[o] = v.x
-		rows[o + 1] = v.y
-		rows[o + 2] = v.z
+	kernel.set3(id, field, v)
 
 
 static func get2(id: int, field: int) -> Vector2:
-	if kernel != null:
-		return Vector2(kernel.get(id, field), kernel.get(id, field + 1))
-	var o := id * ROW + field
-	return Vector2(rows[o], rows[o + 1])
+	return Vector2(kernel.get_f(id, field), kernel.get_f(id, field + 1))
 
 
 static func set2(id: int, field: int, v: Vector2) -> void:
-	if kernel != null:
-		kernel.set(id, field, v.x)
-		kernel.set(id, field + 1, v.y)
-	else:
-		var o := id * ROW + field
-		rows[o] = v.x
-		rows[o + 1] = v.y
+	kernel.set_f(id, field, v.x)
+	kernel.set_f(id, field + 1, v.y)
 
 
 static func set_flag(id: int, flag: int, on: bool) -> void:
-	if kernel != null:
-		kernel.set_flag(id, flag, 1 if on else 0)
-	else:
-		var o := id * ROW + FLAGS
-		var f := int(rows[o])
-		rows[o] = float(((f | flag) if on else (f & ~flag)) | USED)
+	kernel.set_flag(id, flag, 1 if on else 0)
 
 
 ## The kernel reads the ground from the terrain's heights and the map's
@@ -193,8 +146,6 @@ static func _sync_ground() -> void:
 ## keeping the place the crowd gave it (`place`, exact if `firm`) and clear of
 ## others (`push_to`), and the legs go by the ground really covered.
 static func present(id: int, dt: float, p: Vector3, yaw: float, rot_x: float, place: Vector2, firm: bool, push_to: Vector2) -> int:
-	if kernel == null:
-		return present_gd(rows, id * ROW, dt, p.x, p.y, p.z, yaw, rot_x, place.x, place.y, firm, push_to.x, push_to.y, Game.map)
 	if _ground_frame != Engine.get_process_frames():
 		_sync_ground()
 	return present_native(kernel, id, dt, p.x, p.y, p.z, yaw, rot_x, place.x, place.y, firm, push_to.x, push_to.y, Game.map)
@@ -202,10 +153,10 @@ static func present(id: int, dt: float, p: Vector3, yaw: float, rot_x: float, pl
 
 ## `present` by kernel `k`: its sums, and the script's `ground_y` where the
 ## guest is drawn on a bridge (the kernel knows the ground, not the decks).
-static func present_native(k: Variant, id: int, dt: float, px: float, py: float, pz: float, yaw: float, rot_x: float, place_x: float, place_z: float, firm: bool, push_to_x: float, push_to_z: float, map: ParkMap) -> int:
+static func present_native(k: GuestKernel, id: int, dt: float, px: float, py: float, pz: float, yaw: float, rot_x: float, place_x: float, place_z: float, firm: bool, push_to_x: float, push_to_z: float, map: ParkMap) -> int:
 	var code: int = k.present(id, dt, px, py, pz, yaw, rot_x, place_x, place_z, 1 if firm else 0, push_to_x, push_to_z)
 	if code & GROUND != 0:
-		k.set(id, DY, map.ground_y(k.get(id, DX), k.get(id, DZ)))
+		k.set_f(id, DY, map.ground_y(k.get_f(id, DX), k.get_f(id, DZ)))
 		code &= ~GROUND
 	return code
 
@@ -298,18 +249,16 @@ static func present_gd(st: PackedFloat64Array, o: int, dt: float, px: float, py:
 ## (`lead_yaw`). Simulation, not drawing: the new place is left in the row's
 ## SX, SY, SZ and SYAW (`get3(id, SX)`), and MOVING is answered while walking.
 static func follow(id: int, dt: float, at: Vector3, yaw: float, lead: Vector3, slot: Vector3, face: float, top: float, lead_yaw: float) -> int:
-	if kernel == null:
-		return follow_gd(rows, id * ROW, dt, at.x, at.z, yaw, lead.x, lead.z, slot.x, slot.z, face, top, lead_yaw, Game.map)
 	if _ground_frame != Engine.get_process_frames():
 		_sync_ground()
 	return follow_native(kernel, id, dt, at.x, at.z, yaw, lead.x, lead.z, slot.x, slot.z, face, top, lead_yaw, Game.map)
 
 
 ## `follow` by kernel `k`, and the script's `ground_y` on a bridge.
-static func follow_native(k: Variant, id: int, dt: float, x: float, z: float, yaw: float, lead_x: float, lead_z: float, slot_x: float, slot_z: float, face: float, top: float, lead_yaw: float, map: ParkMap) -> int:
+static func follow_native(k: GuestKernel, id: int, dt: float, x: float, z: float, yaw: float, lead_x: float, lead_z: float, slot_x: float, slot_z: float, face: float, top: float, lead_yaw: float, map: ParkMap) -> int:
 	var code: int = k.follow(id, dt, x, z, yaw, lead_x, lead_z, slot_x, slot_z, face, top, lead_yaw)
 	if code & GROUND != 0:
-		k.set(id, SY, map.ground_y(k.get(id, SX), k.get(id, SZ)))
+		k.set_f(id, SY, map.ground_y(k.get_f(id, SX), k.get_f(id, SZ)))
 		code &= ~GROUND
 	return code
 
@@ -352,15 +301,7 @@ static func follow_gd(st: PackedFloat64Array, o: int, dt: float, x: float, z: fl
 ## Slots of guests in view that are not drawn yet (new, or just out of a
 ## building): the renderer hands their simulated place over before `render`.
 static func undrawn() -> PackedInt32Array:
-	if kernel != null:
-		return kernel.undrawn()
-	var out := PackedInt32Array()
-	var slots := rows.size() / ROW
-	for i in slots:
-		var f := int(rows[i * ROW + FLAGS])
-		if f & IN_PARK != 0 and f & DRAWN == 0 and (f & HIDDEN == 0 or f & BUS_WALK != 0):
-			out.append(i)
-	return out
+	return kernel.undrawn()
 
 
 ## The buffers for the guests in view: one a body type (`INSTANCE` floats a
@@ -368,8 +309,6 @@ static func undrawn() -> PackedInt32Array:
 ## the blobs' (`BLOB` floats). In view: within `reach` of `cam` and inside
 ## every plane of `planes` (normal and d, four numbers a plane) by `margin`.
 static func render(cam: Vector3, reach: float, planes: PackedFloat32Array, margin: float, variants: int) -> Array[PackedFloat32Array]:
-	if kernel == null:
-		return render_gd(rows, cam, reach, planes, margin, variants)
 	kernel.render(cam, reach * reach, planes, margin, variants)
 	var out: Array[PackedFloat32Array] = []
 	for v in variants:

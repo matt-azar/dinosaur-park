@@ -722,7 +722,7 @@ func _work_gun(dt: float, manual: bool) -> void:
 		reach = (hit.position - from).dot(dir)
 	# Anything else alive in the line of fire (Matt, 2026-12-09): the park's
 	# dinosaurs, its guests and its staff on foot. The nearest thing takes it.
-	var other: Node3D = null
+	var other: Node = null   # (a guest is a Node with a place, not a Node3D)
 	for d in Game.dinosaurs:
 		if d.dead or not d.visible:
 			continue

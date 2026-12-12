@@ -2196,13 +2196,14 @@ func _defend(dt: float) -> void:
 		dist = 0.0
 	var goal := foe.position
 	if dist > DEFEND_CHARGE:
-		if quarry == self or not is_instance_valid(quarry) or not (quarry is Node3D):
+		if quarry == self or not is_instance_valid(quarry) or not (quarry is Node3D or quarry is Visitor):
 			# It is the one hunted: it turns to face it and waits.
 			_route.clear()
 			_face(foe.position)
 			return
 		# Between the hunter and the one it is after.
-		goal = (quarry as Node3D).position.lerp(foe.position, 0.35)
+		var quarry_at: Vector3 = quarry.position
+		goal = quarry_at.lerp(foe.position, 0.35)
 	if not _route_to(Game.map.world_to_cell(goal)):
 		_face(foe.position)
 
@@ -3298,7 +3299,7 @@ const GAZE_DOWN := 0.4
 const GAZE_GUEST := 28.0
 const GAZE_VEHICLE := 45.0
 const GAZE_HELI := 110.0
-var _gaze: Node3D
+var _gaze: Node   # (a guest is a Node with a place, not a Node3D)
 var _gaze_t := 0.0
 var _gaze_n := 0
 
@@ -3316,7 +3317,7 @@ func _gaze_point(dt: float) -> Vector3:
 	if not is_instance_valid(_gaze) or not _gaze.is_inside_tree():
 		_gaze = null
 		return Vector3.INF
-	var p := _gaze.position
+	var p: Vector3 = _gaze.position
 	if p.distance_squared_to(position) > GAZE_HELI * GAZE_HELI:
 		_gaze = null
 		return Vector3.INF
@@ -3325,7 +3326,7 @@ func _gaze_point(dt: float) -> Vector3:
 
 ## The likeliest thing to look at: a helicopter in the air, the owner on
 ## foot, a vehicle on the move, else the nearest guest.
-func _interest() -> Node3D:
+func _interest() -> Node:
 	if Game.medical != null:
 		for h in Game.medical.helis:
 			if is_instance_valid(h) and h.position.y - position.y > 6.0 and h.position.distance_to(position) < GAZE_HELI:
@@ -3333,7 +3334,7 @@ func _interest() -> Node3D:
 	var pl := Game.player
 	if pl != null and pl.rig != null and pl.rig.mode != "orbit" and pl.busy == "" and pl.position.distance_to(position) < GAZE_GUEST:
 		return pl
-	var best: Node3D = null
+	var best: Node = null
 	var best_d := GAZE_VEHICLE * GAZE_VEHICLE
 	if Game.staff != null:
 		for v in Game.staff.vehicles:

@@ -1,5 +1,5 @@
 class_name Visitor
-extends Node3D
+extends Node
 ## A park guest. Walks the path network, watches dinosaurs (which builds
 ## excitement), eats, drinks, rests, shops, rides the safari tour, visits the
 ## museum, may book a room at the resort, drops litter, and eventually leaves.
@@ -11,6 +11,12 @@ extends Node3D
 ## weather, crowding, cleanliness), and each guest collects "thoughts"
 ## explaining them; both feed the park's rating and the Guest Feedback panel.
 ## Drawn by VisitorRenderer, not by a mesh of its own.
+##
+## Not a Node3D (2026-12-12, docs/perf/guests.md): a guest's numbers are a row
+## in the native library (`GuestDraw`), so that the loops over every guest
+## can run there. `position`, `rotation` and `global_position` read and write
+## that row and mean what they did. The guest is still a child of
+## `Game.entities` (a bare Node): freed with the park, in the tree while in it.
 
 enum S { WALK, PAUSE, USE, LEAVE, FLEE, QUEUE, RIDE, WAIT_BUS, DOWN }
 const STATE_NAMES: Array[String] = ["Walking", "Watching", "Using a building", "Leaving", "Fleeing!", "Queueing for the tour", "On the safari tour", "Waiting for the bus", "Collapsed: needs first aid"]
@@ -53,6 +59,28 @@ const SPEND_CATEGORIES := {
 	"souvenir": "Souvenirs", "tour": "Tours", "museum": "Museum", "room": "Resort",
 }
 
+## This guest's row in GuestDraw, from first to last.
+var _gid := GuestDraw.add(self)
+## Where the simulation has them (meters, the ground's height in y).
+var position: Vector3:
+	get: return GuestDraw.kernel.get3(_gid, GuestDraw.SX)
+	set(value): GuestDraw.kernel.set3(_gid, GuestDraw.SX, value)
+var global_position: Vector3:
+	get: return GuestDraw.kernel.get3(_gid, GuestDraw.SX)
+	set(value): GuestDraw.kernel.set3(_gid, GuestDraw.SX, value)
+## As a Node3D's: y is the way they face, x lays them down (collapsed). The
+## two as numbers are `facing` and `lie`, which is what this file uses.
+var rotation: Vector3:
+	get: return Vector3(GuestDraw.kernel.get_f(_gid, GuestDraw.ROTX), GuestDraw.kernel.get_f(_gid, GuestDraw.SYAW), 0.0)
+	set(value):
+		GuestDraw.kernel.set_f(_gid, GuestDraw.ROTX, value.x)
+		GuestDraw.kernel.set_f(_gid, GuestDraw.SYAW, value.y)
+var facing: float:
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.SYAW)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.SYAW, value)
+var lie: float:
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.ROTX)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.ROTX, value)
 var health := 1.0            # only the helicopter's gun takes it
 var state := S.PAUSE
 var display_name := ""
@@ -74,8 +102,6 @@ var variant: int:
 var scale_factor := 1.0
 var body_scale: Vector3:
 	get: return Vector3(profile.frame, 1.0, profile.frame) * scale_factor
-## This guest's row in GuestDraw (what is drawn of them), from first to last.
-var _gid := GuestDraw.add(self)
 var hidden := false:     # riding a vehicle or indoors at the resort
 	set(value):
 		if value != hidden:
@@ -575,7 +601,7 @@ func _present(dt: float) -> void:
 			Crowd.place(self)
 	# The rest is sums on this guest's row: where they are drawn follows the
 	# simulated place a moment behind, the legs go by the ground covered.
-	var code := GuestDraw.present(_gid, dt, p, rotation.y, rotation.x, _place, _firm, push_to)
+	var code := GuestDraw.present(_gid, dt, p, facing, lie, _place, _firm, push_to)
 	if code & GuestDraw.NEW != 0:
 		_drawn = true
 	if code & GuestDraw.WALKED != 0:
@@ -620,7 +646,7 @@ const WATCH_REACH := 70.0
 ## and someone with a view of an animal turns to it and follows it with the
 ## head.
 func _stand(dt: float) -> void:
-	var lying := rotation.x != 0.0
+	var lying := lie != 0.0
 	if not _pose_set:
 		_pose_set = true
 		_stops += 1
@@ -640,7 +666,7 @@ func _stand(dt: float) -> void:
 		# The whole body comes round to face it, unhurried.
 		draw_yaw = lerp_angle(draw_yaw, to_it, 1.0 - exp(-dt * 2.2))
 	else:
-		var face := rotation.y if is_nan(_face) else _face
+		var face := facing if is_nan(_face) else _face
 		if is_nan(_face) and not watching and not lying and state == S.PAUSE and party != null and party.members.size() > 1:
 			# A party that has stopped with nothing to look at turns to itself.
 			var mx := 0.0
@@ -656,9 +682,9 @@ func _stand(dt: float) -> void:
 				mz = mz / n - draw_pos.z
 				if mx * mx + mz * mz > 0.04:
 					face = atan2(mx, mz)
-		draw_yaw = lerp_angle(draw_yaw, face, 1.0 - exp(-dt * (5.0 if face == rotation.y else 2.5)))
+		draw_yaw = lerp_angle(draw_yaw, face, 1.0 - exp(-dt * (5.0 if face == facing else 2.5)))
 		if not watching and is_nan(_face):
-			walk_yaw = lerp_angle(walk_yaw, rotation.y, 1.0 - exp(-dt * 5.0))
+			walk_yaw = lerp_angle(walk_yaw, facing, 1.0 - exp(-dt * 5.0))
 	head_k = move_toward(head_k, 1.0 if watching else 0.0, dt * 1.8)
 	var want := clampf(wrapf(to_it - draw_yaw, -PI, PI), -HEAD_TURN, HEAD_TURN) if watching else 0.0
 	head_yaw = lerpf(head_yaw, want, 1.0 - exp(-dt * 4.0))
@@ -719,7 +745,7 @@ func _present_sit(b: Building, dt: float) -> bool:
 			return false
 	if not _drawn:
 		draw_pos = position
-		draw_yaw = rotation.y
+		draw_yaw = facing
 	var s := b.seat(_seat)
 	var at: Vector3 = s[0]
 	var gap := Vector2(at.x - draw_pos.x, at.z - draw_pos.z)
@@ -753,7 +779,7 @@ func _playing_at() -> Building:
 func _present_play(b: Building, dt: float) -> void:
 	if not _drawn:
 		draw_pos = position
-		draw_yaw = rotation.y
+		draw_yaw = facing
 	_at_play = true
 	var h := hash(Vector2i(get_instance_id() % 100003, int(time_in_park / 3.5)))
 	var reach := minf(b.size.x, b.size.y) * Game.CELL * 0.5 - 1.0
@@ -833,7 +859,7 @@ func _present_deck(deck: Deck, dt: float) -> void:
 			_deck_t = 0.0
 		if not _drawn:
 			draw_pos = position
-			draw_yaw = rotation.y
+			draw_yaw = facing
 		_drawn = true
 	_deck_el += dt
 	var way: Way = deck.way if deck.kind == "platform" else Deck.way_of(lead._goal_building)
@@ -929,9 +955,8 @@ func _follow(dt: float) -> void:
 	# facing (which comes round gradually), not with the route's square corners.
 	# The sums are GuestDraw's (native when the library is there).
 	var top := RUN_SPEED if state == S.FLEE else maxf(_speed, lead._speed) * 1.45
-	var code := GuestDraw.follow(_gid, dt, position, rotation.y, lead.position, party.slot(self), lead.walk_yaw if lead._drawn else lead.rotation.y, top, lead.rotation.y)
-	position = GuestDraw.get3(_gid, GuestDraw.SX)
-	rotation.y = GuestDraw.get_f(_gid, GuestDraw.SYAW)
+	# (The step leaves the new place and facing in this guest's row, where `position` is.)
+	var code := GuestDraw.follow(_gid, dt, position, facing, lead.position, party.slot(self), lead.walk_yaw if lead._drawn else lead.facing, top, lead.facing)
 	_follow_moving = code & GuestDraw.MOVING != 0
 
 
@@ -2172,15 +2197,14 @@ func _move(dt: float) -> void:
 		var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
 		var dist := to.length()
 		if dist <= step:
-			position.x = tgt.x
-			position.z = tgt.z
+			position = Vector3(tgt.x, position.y, tgt.z)
 			_route.pop_front()
 			step -= dist
 			if step < 0.02:
 				break
 		else:
 			position += to / dist * step
-			rotation.y = atan2(to.x, to.z)
+			facing = atan2(to.x, to.z)
 			break
 	position.y = Game.map.ground_y(position.x, position.z)
 
@@ -2524,7 +2548,7 @@ func take_damage(_amount: float, attacker: Node) -> void:
 		return
 	if emergency == "" and not hidden and Game.medical != null and randf() < Medical.MAUL_SURVIVE:
 		collapse("mauled")
-		rotation.x = -1.45
+		lie = -1.45
 		if attacker is Dinosaur:
 			var d := attacker as Dinosaur
 			d.hunger = maxf(0.0, d.hunger - 0.25)
@@ -2605,7 +2629,7 @@ func collapse(kind: String) -> void:
 	_use = ""
 	activity = ""
 	state = S.DOWN
-	rotation.x = -1.45
+	lie = -1.45
 	bob = 0.0
 	stride = 0.0
 	Game.medical.report(self, kind)
@@ -2615,7 +2639,7 @@ func _process_down(dt: float) -> void:
 	match state:
 		S.WALK:
 			# Helped along to the clinic.
-			rotation.x = 0.0
+			lie = 0.0
 			_move(dt)
 			return
 		S.USE:
@@ -2633,7 +2657,7 @@ func _process_down(dt: float) -> void:
 		_:
 			# Lost the way to the clinic: down again, and help is sent.
 			state = S.DOWN
-			rotation.x = -1.45
+			lie = -1.45
 			Game.medical.redispatch(self)
 
 
@@ -2642,7 +2666,7 @@ func stand_up() -> void:
 	emergency = ""
 	hidden = false
 	activity = ""
-	rotation.x = 0.0
+	lie = 0.0
 	_goal_building = null
 	_use = ""
 	thoughts["treated"] = true
@@ -2668,7 +2692,7 @@ func carry_off(what: String) -> void:
 	hidden = true
 	state = S.RIDE
 	activity = what
-	rotation.x = 0.0
+	lie = 0.0
 	_route.clear()
 
 
@@ -2741,7 +2765,7 @@ func _stand_by(dt: float) -> bool:
 	var moving := dist > 1.6
 	if moving:
 		position += to / dist * minf(dist - 1.5, _speed * dt)
-		rotation.y = atan2(to.x, to.z)
+		facing = atan2(to.x, to.z)
 		position.y = Game.map.ground_y(position.x, position.z)
 	return true
 

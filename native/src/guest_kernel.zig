@@ -10,7 +10,7 @@ const HeightField = @import("height_field.zig").HeightField;
 const MAX_VARIANTS = 64;
 
 pub const GuestKernel = struct {
-    pub const VERSION: i64 = 1;
+    pub const VERSION: i64 = 2;
 
     rows: gd.PackedFloat64Array, // g.ROW numbers a slot
     slots: usize,
@@ -99,12 +99,14 @@ pub const GuestKernel = struct {
         return n;
     }
 
-    pub fn get(self: *GuestKernel, id: i64, field: i64) f64 {
+    /// One number of guest `id`'s row (`getF` and `setF`: not `get` and `set`,
+    /// which every engine object has already).
+    pub fn getF(self: *GuestKernel, id: i64, field: i64) f64 {
         const r = self.row(id) orelse return 0.0;
         if (field < 0 or field >= g.ROW) return 0.0;
         return r[@intCast(field)];
     }
-    pub fn set(self: *GuestKernel, id: i64, field: i64, value: f64) void {
+    pub fn setF(self: *GuestKernel, id: i64, field: i64, value: f64) void {
         const r = self.row(id) orelse return;
         if (field < 0 or field >= g.ROW) return;
         r[@intCast(field)] = value;
@@ -229,8 +231,8 @@ pub const GuestKernel = struct {
         gd.registerMethod(GuestKernel, n, "add", add);
         gd.registerMethod(GuestKernel, n, "remove", remove);
         gd.registerMethod(GuestKernel, n, "count", count);
-        gd.registerMethod(GuestKernel, n, "get", get);
-        gd.registerMethod(GuestKernel, n, "set", set);
+        gd.registerMethod(GuestKernel, n, "get_f", getF);
+        gd.registerMethod(GuestKernel, n, "set_f", setF);
         gd.registerMethod(GuestKernel, n, "get3", get3);
         gd.registerMethod(GuestKernel, n, "set3", set3);
         gd.registerMethod(GuestKernel, n, "set_flag", setFlag);

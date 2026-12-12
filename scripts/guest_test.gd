@@ -41,14 +41,14 @@ func _process(_delta: float) -> void:
 	_check(GuestDraw.kernel != null, "the park's guests are drawn by the kernel")
 	_slots()
 	var st := _rows()
-	var k: Variant = Native.make("GuestKernel", 1)
+	var k := Native.make("GuestKernel", GuestDraw.KERNEL) as GuestKernel
 	print("GUEST status: ", Native.status())
 	if k != null:
 		k.set_gait(Gait.LEG, Gait.WALK_SWING, Gait.RUN_SWING, Gait.WALK_PACE, Gait.RUN_PACE)
 		for i in GUESTS:
 			var id: int = k.add()
 			for f in GuestDraw.ROW:
-				k.set(id, f, st[i * GuestDraw.ROW + f])
+				k.set_f(id, f, st[i * GuestDraw.ROW + f])
 	_steps(st, k)
 	_follows(k)
 	_views(st, k)
@@ -76,7 +76,7 @@ func _rows() -> PackedFloat64Array:
 
 
 ## Steps every made-up guest FRAMES times through both and compares the rows.
-func _steps(st: PackedFloat64Array, k: Variant) -> void:
+func _steps(st: PackedFloat64Array, k: GuestKernel) -> void:
 	var map: ParkMap = Game.map
 	var t: Terrain = Game.terrain
 	# A patch of bridge deck over the ground for some of them to be drawn on.
@@ -150,7 +150,7 @@ func _steps(st: PackedFloat64Array, k: Variant) -> void:
 				codes_differ += 1
 			for f in GuestDraw.ROW:
 				var a := st[o + f]
-				var b: float = k.get(i, f)
+				var b: float = k.get_f(i, f)
 				var err := absf(a - b) / maxf(1.0, absf(a))
 				if err > worst:
 					worst = err
@@ -168,7 +168,7 @@ func _steps(st: PackedFloat64Array, k: Variant) -> void:
 		# The kernel now has the script's rows exactly, for the views.
 		for i in GUESTS:
 			for f in GuestDraw.ROW:
-				k.set(i, f, st[i * GuestDraw.ROW + f])
+				k.set_f(i, f, st[i * GuestDraw.ROW + f])
 	for i in patch.size():
 		map.bridge[patch[i]] = old_bridge[patch[i]]
 		map.deck[patch[i]] = old_deck[patch[i]]
@@ -177,7 +177,7 @@ func _steps(st: PackedFloat64Array, k: Variant) -> void:
 
 ## A follower's step: the script against the sums `Visitor._follow` did before
 ## (vectors, 32-bit), and the kernel against the script.
-func _follows(k: Variant) -> void:
+func _follows(k: GuestKernel) -> void:
 	var map: ParkMap = Game.map
 	var t: Terrain = Game.terrain
 	var rng := RandomNumberGenerator.new()
@@ -240,7 +240,7 @@ func _follows(k: Variant) -> void:
 		if got != want:
 			codes_differ += 1
 		for f in [GuestDraw.SX, GuestDraw.SY, GuestDraw.SZ, GuestDraw.SYAW]:
-			var b: float = k.get(0, f)
+			var b: float = k.get_f(0, f)
 			worst = maxf(worst, absf(st[f] - b) / maxf(1.0, absf(st[f])))
 	_check(moving > 10000 and jumps > 5000, "the made-up followers walk (%d), stand and rejoin at once (%d)" % [moving, jumps])
 	_check(worst_old < 2e-4, "follow_gd gives what a follower's step gave before (worst %s m)" % String.num_scientific(worst_old))
@@ -250,7 +250,7 @@ func _follows(k: Variant) -> void:
 
 
 ## The buffers for several views from both, and against the old renderer's sums.
-func _views(st: PackedFloat64Array, k: Variant) -> void:
+func _views(st: PackedFloat64Array, k: GuestKernel) -> void:
 	var variants := 6
 	# Some are hidden, some not drawn yet, one hidden but walking to a bus, some lying.
 	for i in GUESTS:
@@ -273,7 +273,7 @@ func _views(st: PackedFloat64Array, k: Variant) -> void:
 			st[o + GuestDraw.ROTX] = -1.45
 		if k != null:
 			for field in [GuestDraw.FLAGS, GuestDraw.STRIDE, GuestDraw.HEADK, GuestDraw.HEADYAW, GuestDraw.ROTX]:
-				k.set(i, field, st[o + field])
+				k.set_f(i, field, st[o + field])
 	var hidden_ok := true
 	if k != null:
 		var a: PackedInt32Array = k.undrawn()
