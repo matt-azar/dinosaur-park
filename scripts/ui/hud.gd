@@ -565,7 +565,7 @@ func _update_walk() -> void:
 	if talking:
 		_walk_prompt.text = "1 to %d: ask     E: goodbye     Hold Alt to click" % (pl.talk_choices().size() + 1)
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
-	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": "On the viewing deck", "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
+	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": ("On the viewing deck" if not pl.on_way() else ("In the tunnel" if pl.enclosed() else "On the stairs")), "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
 	var wild := SurvivalHud.shown()
 	_walk_box.offset_bottom = -SurvivalHud.HOTBAR_TOP - 8.0 if wild else -14.0
 	_walk_needs.get_parent().visible = not wild

@@ -124,17 +124,15 @@ var driving: Node3D = null        # the Vehicle or Medic buggy they are driving 
 var wait_stop: Building = null    # the bus stop they are waiting at
 var view_eye := Vector3.INF       # where they look from up a tower or in a dome
 var inside: Interior = null       # the room they are in (busy "inside")
-## The viewing deck they are walking on (busy "deck"): a platform's landing, a
-## tower's deck or a dome's floor (see Deck). They walk about it freely, talk
-## to the guests up there, and go back down at the stairs (or the hatch).
+## In a viewing building (busy "deck"): he walks in from the ground and up its
+## stairs, or down its dome entrance's stairs and through the tunnel, on its
+## floors (`walkway`, see Walkway), and off it again onto the ground. `deck` is
+## the deck it leads to (a platform's landing, a tower's deck or a dome's
+## floor, see Deck), whose guests he can talk to; `_piece` the floor he is on.
 var deck: Deck = null
-var _deck_from := Vector3.ZERO    # where they stood before they went up
-## The stairs or tunnel to that deck while they are on them (see Way): they
-## walk along it, forward or back, `_way_s` meters from its foot.
-var _way: Way = null
-var _deck_door: Building = null   # the building they went in by (a dome has several entrances)
-var _way_s := 0.0
-var _way_dir := 1.0
+var walkway: Walkway = null
+var _piece := -1
+var _deck_said := false
 var heading := 0.0
 var moving := false
 ## R toggles running (Shift runs while held either way).
@@ -196,7 +194,7 @@ func armed() -> bool:
 
 ## On the deck of his lookout in a reserve (not on its stairs): he may shoot from there.
 func on_lookout() -> bool:
-	return busy == "deck" and _way == null and deck != null and is_instance_valid(deck.building) and deck.building.type == Camp.TOWER
+	return busy == "deck" and walkway != null and walkway.is_deck(_piece) and is_instance_valid(walkway.building) and walkway.building.type == Camp.TOWER
 
 
 ## 1, 2, 3 pick the rifle, the axe or building, Q swaps back to the last one
@@ -581,15 +579,10 @@ func _process(delta: float) -> void:
 				_walk(delta)
 				position.y = inside.position.y
 		"deck":
-			if deck == null or not is_instance_valid(deck.building) or deck.building.is_queued_for_deletion():
+			if walkway == null or deck == null or not is_instance_valid(walkway.building) or walkway.building.is_queued_for_deletion() or not is_instance_valid(deck.building):
 				leave_deck()
-			elif _way != null:
-				if rig.walking():
-					_walk_way(delta)
 			elif rig.walking():
 				_walk(delta)
-				position.y = deck.floor_y()
-				_way_from_floor()
 		"":
 			if rig.walking():
 				_walk(delta)
@@ -770,6 +763,34 @@ func move(input: Vector2, dist: float) -> void:
 		moving = true
 		heading = atan2(dir.x, dir.z)
 		position = p
+	_settle_walkway()
+
+
+## Tests: walks `pl` to world point `to` (flat) in small steps by the keys'
+## own rules; "" once there, else where he stuck.
+static func walk_test(pl: Player, to: Vector3) -> String:
+	for k in 2000:
+		var gap := Vector2(to.x - pl.position.x, to.z - pl.position.z).length()
+		if gap < 0.03:
+			return ""
+		var was := pl.position
+		pl.step_toward(to, 0.05)
+		if pl.position.is_equal_approx(was):
+			var nxt := pl.position + Vector3(to.x - pl.position.x, 0, to.z - pl.position.z).normalized() * 0.05
+			var bw := Game.map.building_at(Game.map.world_to_cell(nxt))
+			var ww := pl.walkway if pl.walkway != null else (Walkway.of(bw) if bw != null else null)
+			return "stuck at %s (y %.2f, busy %s) [%s]" % [str(Vector2(pl.position.x, pl.position.z)), pl.position.y, pl.busy, ww.debug(nxt, pl.position.y) if ww != null else "no walkway"]
+	return "too far"
+
+
+## A step toward world point `to` (tests: walking a building's way by its points).
+func step_toward(to: Vector3, dist: float) -> void:
+	var flat := Vector2(to.x - position.x, to.z - position.z)
+	if flat.length() < 0.001:
+		return
+	var yaw := atan2(flat.x, flat.y)
+	rig.yaw = yaw + PI
+	move(Vector2(0, 1), minf(dist, flat.length()))
 
 
 ## Whether a step from `a` to `b` (one axis at a time) is allowed: not into a
@@ -777,15 +798,25 @@ func move(input: Vector2, dist: float) -> void:
 func can_move(a: Vector3, b: Vector3) -> bool:
 	if inside != null:
 		return inside.can_stand(b)
-	if deck != null:
-		return deck.can_stand(b)
 	var map := Game.map
 	var ca := map.world_to_cell(a)
 	var cb := map.world_to_cell(b)
+	if walkway != null:
+		if walkway.find(b, a.y) >= 0:
+			return true
+		# Off it onto the open ground, at about the same height.
+		if not map.in_bounds(cb) or map.building_at(cb) != null:
+			return false
+		return absf(map.ground_y(b.x, b.z) - a.y) <= Walkway.STEP and map.fence_between(ca, cb) <= 0.0
 	if ca == cb:
 		return true
-	if not map.in_bounds(cb) or map.building_at(cb) != null:
+	if not map.in_bounds(cb):
 		return false
+	var there := map.building_at(cb)
+	if there != null:
+		# Into a viewing building: on its floors.
+		var w := Walkway.of(there)
+		return w != null and busy == "" and w.find(b, a.y) >= 0 and map.fence_between(ca, cb) <= 0.0
 	# Open water is waded and swum; a bridge is not climbed onto from the water.
 	if map.is_water(ca) and not map.is_bridge(ca) and map.is_bridge(cb):
 		return false
@@ -914,6 +945,9 @@ func target() -> Dictionary:
 		var what := _building_action(b)
 		if what != "":
 			return {"obj": b, "prompt": "E: %s" % what}
+		if busy == "" and Walkway.of(b) != null:
+			var how := {"tower": "Walk in under the frame to climb the stairs", "platform": "Walk up the stairs to the landing", "dome": "Walk in at the door and down to the tunnel"}
+			return {"obj": null, "prompt": how.get(Walkway.of(b).kind, "")}
 	return {}
 
 
@@ -959,12 +993,12 @@ func _building_action(b: Building) -> String:
 		"view":
 			if b.data.has("balloon"):
 				return "take a balloon ride" if not (b.get_node("Balloon") as Balloon).aloft() else ""
-			return "climb the viewing tower" if kind == "tower" else ("go down the tunnel to the viewing dome" if b.view_eye() != Vector3.INF else "")
+			return ""
 		"room":
 			return "sleep at the hotel until morning"
 	match kind:
 		"viewing":
-			return "climb the viewing platform"
+			return ""
 		"bus_stop":
 			return "wait for the bus" if Game.staff.bus_route.has(b) else ""
 		"shelter":
@@ -1012,16 +1046,8 @@ func interact() -> void:
 	if busy == "inside":
 		_use_indoors(t)
 		return
-	if busy == "deck":
-		if String(t.get("do", "")) == "leave":
-			var w := _door_way()
-			if w != null:
-				take_way(w)
-			else:
-				leave_deck()
-			return
-		if obj == null:
-			return
+	if busy == "deck" and obj == null:
+		return
 	var spoken_to := boosts.has(obj)   # staff: already spurred on (for the spoken line)
 	if obj is StaffWalker:
 		var w := obj as StaffWalker
@@ -1137,8 +1163,8 @@ func _use(b: Building) -> void:
 				balloon = basket
 				basket.board_player()
 				_go_up(b.view_eye(), "Up and away: the burner roars and the park drops below.")
-			elif Deck.of(b) != null:
-				walk_deck(b, "From up here you can see the whole enclosure." if kind == "tower" else "Face to face with them, behind the glass.")
+			elif Walkway.of(b) != null:
+				say("You", "Walk in to go up." if kind == "tower" else "Walk in at the door to go down.")
 		"room":
 			busy = "sleep"
 			_sleep_day = Game.day
@@ -1148,7 +1174,7 @@ func _use(b: Building) -> void:
 		_:
 			match kind:
 				"viewing":
-					walk_deck(b, "A fine view over the fence.")
+					say("You", "Walk up its stairs.")
 				"bus_stop":
 					busy = "bus_wait"
 					wait_stop = b
@@ -1288,36 +1314,67 @@ func _go_up(eye_at: Vector3, line: String) -> void:
 	say("You", line)
 
 
-## Up the stairs of a platform or tower, or in at a dome's entrance: they walk
-## the stairs or the tunnel (`_way`) and then its deck (busy "deck").
-func walk_deck(b: Building, line := "") -> void:
-	var d := Deck.of(b)
-	if d == null or busy != "":
-		return
-	deck = d
-	_deck_door = b
+## On the floors of a viewing building (busy "deck"): he has walked in from
+## the ground (`_settle_walkway`), or is set straight onto its deck (`walk_deck`).
+func _on_walkway(w: Walkway, i: int) -> void:
+	walkway = w
+	_piece = i
+	deck = w.deck
 	busy = "deck"
-	_deck_from = position
 	under_deck = false
+	_deck_said = false
 	if Game.selected != null:
 		Game.select(null)
-	_way = Deck.way_of(b)
-	if _way != null:
-		_way_s = 0.0
-		_way_dir = 1.0
-		position = _way.at(0.0)
-		heading = _way.yaw(0.0)
-		rig.face_direction(Vector3(sin(heading), 0, cos(heading)), 0.25 if rig.mode == "third" else 0.0)
-	else:
-		_on_floor()
+
+
+## After a step: onto a viewing building's floors from the ground, along them
+## (at their height), or off them onto the ground again.
+func _settle_walkway() -> void:
+	if walkway != null:
+		var i := walkway.find(position, position.y)
+		if i < 0:
+			_off_walkway()
+			return
+		position.y = walkway.y_at(i, position)
+		if walkway.is_deck(i) and not walkway.is_deck(_piece) and not _deck_said:
+			_deck_said = true
+			say("You", {"tower": "From up here you can see the whole enclosure.", "platform": "A fine view over the fence.", "dome": "Face to face with them, behind the glass."}.get(walkway.kind, ""))
+		_piece = i
+	elif busy == "":
+		var b := Game.map.building_at(Game.map.world_to_cell(position))
+		var w := Walkway.of(b) if b != null else null
+		if w != null:
+			var i := w.find(position, position.y)
+			if i >= 0:
+				_on_walkway(w, i)
+				position.y = w.y_at(i, position)
+
+
+func _off_walkway() -> void:
+	walkway = null
+	deck = null
+	_piece = -1
+	if busy == "deck":
+		busy = ""
+	position.y = Game.map.ground_y(position.x, position.z)
+
+
+## Straight onto the deck of a platform or tower, or a dome's floor by entrance `b` (tests, pictures).
+func walk_deck(b: Building, line := "") -> void:
+	var w := Walkway.of(b)
+	if w == null or busy != "":
+		return
+	_on_walkway(w, w.pieces.size() - 1)
+	_on_floor()
+	_deck_said = true
 	if line != "":
 		say("You", line)
 
 
 ## Off the stairs onto the deck: facing out over the rail, an exhibit in view if one is near.
 func _on_floor() -> void:
-	_way = null
 	position = deck.entry()
+	_piece = walkway.pieces.size() - 1 if walkway != null else -1
 	var aim := deck.world(deck.mid) - deck.world(deck.door)
 	var nearest := 70.0
 	for dino in Game.dinosaurs:
@@ -1329,121 +1386,49 @@ func _on_floor() -> void:
 	heading = atan2(aim.x, aim.z)
 
 
-## On the stairs or in the tunnel: forward and back along it, whichever way
-## the keys point by the view; the view turns with the bends.
-func _walk_way(delta: float) -> void:
-	var input := Vector2.ZERO
-	if keys_taken():
-		return
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-		input.y += 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-		input.y -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		input.x += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		input.x -= 1.0
-	if input == Vector2.ZERO:
-		return
-	move_way(input.normalized(), (RUN_SPEED * 0.7 if running() else WALK_SPEED) * delta)
-
-
-## A step of `dist` meters along the way, by `input` as in `move`.
-func move_way(input: Vector2, dist: float) -> void:
-	var yaw := rig.yaw
-	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
-	var dir := (fwd.cross(Vector3.UP) * input.x + fwd * input.y).normalized()
-	var along := _way.yaw(_way_s)
-	var push := dir.dot(Vector3(sin(along), 0, cos(along)))
-	# Across the way the keys mean what they last meant.
-	if absf(push) > 0.3:
-		_way_dir = signf(push)
-	_way_s += _way_dir * dist
-	moving = true
-	if _way_s >= _way.length:
-		_on_floor()
-		return
-	if _way_s <= 0.0:
-		position = _way.at(0.0)
-		_deck_from = position
-		leave_deck()
-		return
-	position = _way.at(_way_s)
-	var now := _way.yaw(_way_s)
-	rig.turn_by(angle_difference(along, now))
-	heading = now if _way_dir > 0.0 else now + PI
-
-
-## The way they came up by (a dome has an entrance or several, each with its tunnel).
-func _door_way() -> Way:
-	if deck == null:
-		return null
-	return Deck.way_of(_deck_door) if is_instance_valid(_deck_door) else deck.way
-
-
-## Walking off the floor at the head of the stairs puts them back on the way.
-func _way_from_floor() -> void:
-	var w := _door_way()
-	var input := Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_W)) - float(Input.is_key_pressed(KEY_S)))
-	if w == null or input == Vector2.ZERO or position.distance_to(deck.entry()) > 0.5:
-		return
-	var fwd := Vector3(-sin(rig.yaw), 0, -cos(rig.yaw))
-	var dir := (fwd.cross(Vector3.UP) * input.x + fwd * input.y).normalized()
-	var back := w.yaw(w.length) + PI
-	if dir.dot(Vector3(sin(back), 0, cos(back))) > 0.6:
-		take_way(w)
-
-
-## Onto the stairs or into the tunnel from the deck, to go back.
-func take_way(w: Way) -> void:
-	_way = w
-	_way_s = w.length - 0.02
-	_way_dir = -1.0
-	position = w.at(_way_s)
-
-
-## In the tunnel or on its closed stairs, where there is no room for a view from behind.
+## In the dome's hut, on its closed stairs or in the tunnel, where there is no room for a view from behind.
 func enclosed() -> bool:
-	return busy == "deck" and _way != null and deck != null and deck.kind == "dome" and _way_s > 1.3
+	return busy == "deck" and walkway != null and walkway.is_closed(_piece)
 
 
-## How steeply the way climbs where they are, the way they are going (radians, down negative).
+## How steeply the floor climbs where he is, the way he is facing (radians, down negative).
 func way_pitch() -> float:
-	if _way == null:
+	if walkway == null or not walkway.is_stair(_piece):
 		return 0.0
-	var a := _way.at(_way_s - 0.4)
-	var b := _way.at(_way_s + 0.4)
-	return atan2(b.y - a.y, maxf(0.05, Vector2(b.x - a.x, b.z - a.z).length())) * _way_dir
+	var f := Vector3(sin(heading), 0, cos(heading)) * 0.4
+	var i := _piece
+	var a := walkway.y_at(i, position - f)
+	var b := walkway.y_at(i, position + f)
+	return atan2(b - a, 0.8)
 
 
-## On the stairs or in the tunnel (not yet on the deck).
+## On the stairs, the ground under a tower or in the tunnel (not on the deck).
 func on_way() -> bool:
-	return busy == "deck" and _way != null
+	return busy == "deck" and walkway != null and not walkway.is_deck(_piece)
 
 
-## Off the deck: at the foot of the stairs (or outside the dome's entrance),
-## at once if they did not walk back.
+## Out of the viewing building at once (leaving walk mode, the building gone):
+## set down where its way starts outside.
 func leave_deck() -> void:
-	var w := _door_way()
-	var foot := w.at(0.0) if w != null else _deck_from
+	var foot := walkway.outside() if walkway != null and is_instance_valid(walkway.building) else position
+	walkway = null
 	deck = null
-	_way = null
-	_deck_door = null
+	_piece = -1
 	if busy == "deck":
 		busy = ""
 	var map := Game.map
 	var out := map.world_to_cell(foot)
 	if map.building_at(out) != null or not map.is_walkable(out):
 		out = map.nearest_walkable(out, 8)
-		foot = map.cell_center(out) if out != ParkMap.NO_CELL else _deck_from
+		foot = map.cell_center(out) if out != ParkMap.NO_CELL else foot
 	position = foot
+	position.y = map.ground_y(position.x, position.z)
 
 
 ## On a deck E talks to the guest in front, or takes the stairs back at their head.
 func _deck_target() -> Dictionary:
-	if _way != null:
-		var where := "tunnel" if deck.kind == "dome" else "stairs"
-		return {"obj": null, "prompt": "W / S: along the %s" % where}
+	if not walkway.is_deck(_piece):
+		return {}
 	var f := facing()
 	var fwd := Vector3(sin(f), 0, cos(f))
 	var best: Visitor = null
@@ -1456,12 +1441,9 @@ func _deck_target() -> Dictionary:
 		if absf(v.draw_pos.y - position.y) < 1.0 and d < best_d and (d < 0.6 or Vector3(to.x, 0, to.z).normalized().dot(fwd) > 0.3):
 			best = v
 			best_d = d
-	var back := "down into the tunnel" if deck.kind == "dome" else "down the stairs"
 	if best != null:
 		return {"obj": best, "prompt": "E: talk to %s" % best.display_name}
-	if deck.at_door(position):
-		return {"obj": deck.building, "do": "leave", "prompt": "E: %s" % back}
-	return {"obj": null, "prompt": "Walk to the stairs to go back %s" % ("up the tunnel" if deck.kind == "dome" else "down")}
+	return {}
 
 
 func _come_down() -> void:
@@ -1621,7 +1603,7 @@ func cancel_busy() -> void:
 ## In a vehicle, the helicopter, a building, up a viewing deck or asleep in
 ## his room he is out of reach.
 func exposed() -> bool:
-	return rig != null and rig.walking() and busy in ["", "sit", "bus_wait", "camp"] and _spared <= 0.0 and hut == null
+	return rig != null and rig.walking() and (busy in ["", "sit", "bus_wait", "camp"] or (busy == "deck" and walkway != null and walkway.is_ground(_piece))) and _spared <= 0.0 and hut == null
 
 
 # --- Sleeping rough (a nature reserve) ------------------------------------------

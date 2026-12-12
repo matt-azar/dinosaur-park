@@ -828,18 +828,24 @@ func _decks_show() -> void:
 			if parts.has("first"):
 				rig.cycle_mode()
 			var pl := Game.player
-			pl.walk_deck(Game.test_state[parts[0]])
-			# `at=F`: that far along the stairs or tunnel; else on the deck.
+			# `at=F`: walked in that far along the stairs or tunnel; else straight onto the deck.
 			var along := -1.0
 			for part in parts:
 				if part.begins_with("at="):
 					along = float(part.substr(3))
-			if along >= 0.0 and pl.on_way():
-				pl.move_way(Vector2(0, 1), 0.02)
-				for k in int(pl._way.length * along / 0.1):
-					pl.move_way(Vector2(0, 1), 0.1)
-			elif pl.on_way():
-				pl._on_floor()
+			var bw: Building = Game.test_state[parts[0]]
+			var way := Deck.way_of(bw)
+			if along >= 0.0 and way != null:
+				pl.position = way.at(0.0)
+				pl.position.y = map.ground_y(pl.position.x, pl.position.z)
+				var s := 0.0
+				while s < way.length * along:
+					s = minf(s + 0.3, way.length * along)
+					Player.walk_test(pl, way.at(s))
+				rig._want_yaw = rig.yaw
+				rig._walk_pitch = 0.25 if rig.mode == "third" else -0.1
+			else:
+				pl.walk_deck(bw)
 				rig.face_direction(Vector3(sin(pl.heading), 0, cos(pl.heading)), 0.25 if rig.mode == "third" else -0.1)
 			if _args.has("turn"):
 				rig.yaw += float(_args["turn"])
@@ -864,48 +870,56 @@ func _deck_walk_check(tower: Building, door: Building, notes: Array[String]) -> 
 		if good:
 			var access := map.access_cells(b, "visitor")
 			pl.cancel_busy()
+			if pl.busy == "deck":
+				pl.leave_deck()
 			pl.position = map.cell_center(access[0])
+			pl.position.y = map.ground_y(pl.position.x, pl.position.z)
 			var from := pl.position
-			var near := pl._building_near()
-			good = near == b and pl._building_action(b) != ""
-			pl._use(b)
-			# Up the stairs, or down and along the tunnel, a step at a time.
+			# He just walks in: up the stairs, or down and along the tunnel,
+			# from point to point of the way, on the floors (Walkway).
 			var way := Deck.way_of(b)
-			good = good and way != null and pl.on_way() and pl.position.distance_to(way.at(0.0)) < 0.01
+			var pts := way.pts if way != null else PackedVector3Array()
+			var where := ""
 			var far := 0.0
-			var steps := 0
-			while good and pl.on_way() and steps < 4000:
-				pl.move_way(Vector2(0, 1), 0.1)
-				steps += 1
+			for i in pts.size():
+				var r := Player.walk_test(pl, pts[i])
 				far = maxf(far, absf(pl.position.y - from.y))
-			good = good and steps > int(way.length * 9.0) and far > (1.5 if deck.kind == "platform" else 2.4)
+				if r != "":
+					where = "to point %d of %d: %s" % [i, pts.size(), r]
+					break
+			good = good and way != null and where == "" and far > (1.5 if deck.kind == "platform" else 2.4)
 			good = good and pl.busy == "deck" and pl.deck == deck and absf(pl.position.y - deck.floor_y()) < 0.01 and deck.can_stand(pl.position)
 			# Every way as far as it goes: never off the floor.
 			var reach := 0.0
+			# (Over the head of the stairs he may go down them: he must still be
+			# on its floors, never off a rail.)
 			for k in 8:
 				rig.yaw = k * PI / 4
 				for step in 60:
 					pl.move(Vector2(0, 1), 0.1)
-				good = good and deck.can_stand(pl.position)
-				reach = maxf(reach, pl.position.distance_to(deck.world(deck.mid)))
+				if pl.busy == "":
+					# Down the stairs and out: on the open ground.
+					good = good and map.building_at(map.world_to_cell(pl.position)) == null and absf(pl.position.y - map.ground_y(pl.position.x, pl.position.z)) < 0.01
+					pl.walk_deck(b)
+				else:
+					good = good and pl.busy == "deck" and pl.walkway != null
+				if pl.walkway != null and pl.walkway.is_deck(pl._piece):
+					good = good and deck.can_stand(pl.position) and absf(pl.position.y - deck.floor_y()) < 0.01
+					reach = maxf(reach, pl.position.distance_to(deck.world(deck.mid)))
+				pl._on_floor()
 			good = good and reach > (0.3 if deck.kind == "platform" else 1.8)
-			pl.position = deck.entry()
-			# A guest who happens to be up here would be offered to talk to first.
-			for v in Game.visitors:
-				if v.on_deck == deck:
-					v.hidden = true
-			var t := pl.target()
-			good = good and String(t.get("do", "")) == "leave"
-			pl.interact()
-			good = good and pl.on_way()
-			# Back the way he came, facing down it.
-			rig.yaw = way.yaw(way.length)
-			steps = 0
-			while good and pl.on_way() and steps < 4000:
-				pl.move_way(Vector2(0, 1), 0.1)
-				steps += 1
-			good = good and steps > int(way.length * 9.0) and pl.busy == "" and pl.deck == null and pl.position.distance_to(from) < 4.5 and pl.position.distance_to(way.at(0.0)) < 2.1 and map.building_at(map.world_to_cell(pl.position)) == null
-			notes.append("owner on the %s %s (way %.1f m, reach %.1f m)" % [deck.kind, good, way.length, reach])
+			# Back the way he came, and on out onto the ground.
+			var back := ""
+			for i in range(pts.size() - 1, -1, -1):
+				var r := Player.walk_test(pl, pts[i])
+				if r != "" and not (i == 0 and pl.busy == ""):
+					back = "to point %d: %s" % [i, r]
+					break
+			var out := pts[0] + (pts[0] - pts[1 if pts.size() > 1 else 0]).normalized() * 1.5 if pts.size() > 1 else from
+			Player.walk_test(pl, Vector3(out.x, pl.position.y, out.z))
+			var good_up := good
+			good = good and back == "" and pl.busy == "" and pl.deck == null and pl.walkway == null and map.building_at(map.world_to_cell(pl.position)) == null and absf(pl.position.y - map.ground_y(pl.position.x, pl.position.z)) < 0.01
+			notes.append("owner on the %s %s (way %.1f m, reach %.1f m%s%s)" % [deck.kind, good, way.length if way != null else 0.0, reach, (", up: " + where) if where != "" else "", (", back: " + back) if back != "" else ""] + ("" if good or not good_up else " [out: busy %s, y %.2f / %.2f]" % [pl.busy, pl.position.y, map.ground_y(pl.position.x, pl.position.z)]))
 		else:
 			notes.append("no deck for %s" % (b.type if b != null else "a missing building"))
 		ok = ok and good

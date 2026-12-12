@@ -98,7 +98,7 @@ static func target(pl: Player) -> Dictionary:
 		return {"obj": null, "cell": tree, "prompt": "E: forage this tree" if Game.wildlife.wet_season() else "E: forage this tree (little in the dry season)", "survival": "forage"}
 	var tower := Camp.tower_near(pl.position)
 	if tower != null and pl.busy == "":
-		return {"obj": tower, "prompt": "E: climb the lookout", "survival": "tower"}
+		return {"obj": null, "prompt": "Walk in under the frame to climb the lookout"}
 	var hut := Camp.hut_near(pl.position)
 	if hut != null:
 		return {"obj": hut, "prompt": "E: sleep in the hut     I: its store" if pl.energy <= SLEEPY else "I: the hut's store", "survival": "hut"}

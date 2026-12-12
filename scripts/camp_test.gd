@@ -309,11 +309,16 @@ func _hut() -> void:
 	if tower == null:
 		return
 	_pl.set_held("rifle")
-	var tt := _pl.target()
-	_check(String(tt.get("survival", "")) == "tower", "E at its foot: " + String(tt.get("prompt", "")))
-	_pl.interact()
-	_check(_pl.busy == "deck", "he climbs it")
-	_pl._on_floor()
+	# He walks in under the frame and up the stairs.
+	var way := Deck.way_of(tower)
+	_pl.position = way.at(0.0)
+	_pl.position.y = Game.map.ground_y(_pl.position.x, _pl.position.z)
+	var stuck := ""
+	for p in way.pts:
+		stuck = Player.walk_test(_pl, p)
+		if stuck != "":
+			break
+	_check(_pl.busy == "deck" and stuck == "", "he climbs it " + stuck)
 	_check(_pl.on_lookout() and _pl.armed() and not _pl.exposed(), "on the deck: armed and out of reach")
 	_check(_pl.position.y > Game.terrain.height_at(_pl.position.x, _pl.position.z) + 7.0, "up high (%.1f m)" % (_pl.position.y - Game.terrain.height_at(_pl.position.x, _pl.position.z)))
 	_pl.leave_deck()

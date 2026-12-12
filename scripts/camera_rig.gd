@@ -514,7 +514,7 @@ func _view_blocked(head: Vector3, back: Vector3, reach: float, flying: bool, alo
 		if not solid and c != here and map.in_bounds(c) and not aloft:
 			var ground := map.ground_y(q.x, q.z)
 			var b := map.building_at(c)
-			solid = b != null and q.y < ground + 7.0 and not (flying and b.data.get("kind", "") == "helipad") and not (player.deck != null and b == player.deck.building)
+			solid = b != null and q.y < ground + 7.0 and not (flying and b.data.get("kind", "") == "helipad") and not (player.deck != null and b == player.deck.building) and not (player.walkway != null and b == player.walkway.building)
 			if not solid and q.y < ground + 9.0:
 				solid = map.tree[map.idx_v(c)] != 0
 				if flying and not solid:

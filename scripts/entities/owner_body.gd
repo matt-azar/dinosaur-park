@@ -384,6 +384,9 @@ func _turn_head(delta: float) -> void:
 func _feet(delta: float) -> void:
 	var p := player
 	var on_land := p.busy in ["", "sit", "bus_wait"] and not p.swimming and p.water_depth() < 0.05 and p.deck == null and not p.under_deck
+	# In a viewing building each foot goes on the tread or floor under it.
+	var climbing := p.busy == "deck" and p.walkway != null
+	on_land = on_land or climbing
 	var k := (1.0 - prone_k) * (1.0 - sleep_k) * (1.0 - swim_k) * (1.0 if on_land else 0.0)
 	var to_world := skel.global_transform
 	var base := global_position.y
@@ -392,7 +395,8 @@ func _feet(delta: float) -> void:
 	if k > 0.01:
 		for i in 2:
 			var at := to_world * skel.get_bone_global_pose(feet[i]).origin
-			want[i] = clampf(Game.map.ground_y(at.x, at.z) - base, -FOOT_MOST, FOOT_MOST) * k
+			var floor_y := p.walkway.tread_at(at, p.position.y) if climbing else Game.map.ground_y(at.x, at.z)
+			want[i] = clampf(floor_y - base, -FOOT_MOST, FOOT_MOST) * k
 	var ease := 1.0 - exp(-delta * 18.0)
 	for i in 2:
 		_foot[i] = lerpf(_foot[i], want[i], ease)
@@ -402,7 +406,8 @@ func _feet(delta: float) -> void:
 	var pelvis: int = _bone["pelvis"]
 	skel.set_bone_pose_position(pelvis, skel.get_bone_pose_position(pelvis) + Vector3(0, _hips, 0))
 	var legs := [["thigh_l", "calf_l", "foot_l"], ["thigh_r", "calf_r", "foot_r"]]
-	var n := _ground_normal()
+	var n := skel.global_basis.inverse() * Vector3.UP if climbing else _ground_normal()
+	n = n.normalized()
 	for i in 2:
 		var leg: Array = legs[i]
 		var f: int = _bone[leg[2]]
