@@ -69,6 +69,7 @@ func setup(main_node: Node3D, camera: CameraRig, arg: String) -> void:
 
 func _ready() -> void:
 	process_priority = 1000   # after everything else in the frame
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if DisplayServer.get_name() != "headless":
 		_old_vsync = DisplayServer.window_get_vsync_mode()
 	_old_max_fps = Engine.max_fps
@@ -98,7 +99,9 @@ func _process(_delta: float) -> void:
 		return
 	_frames.append([_pass, shot, ms,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu(),
+		RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
 	_t += ms / 1000.0
 	if _t >= SHOT * SHOTS.size():
 		_next_pass()
@@ -240,11 +243,15 @@ func _line(label: String, rows: Array) -> String:
 		return "%-10s no frames\n" % label
 	var draws := 0.0
 	var tris := 0.0
+	var rcpu := 0.0
+	var rgpu := 0.0
 	for r: Array in rows:
 		draws += r[3]
 		tris += r[4]
-	return "%-10s %6.1f fps  1%% low %5.1f  mean %6.2f ms  p50 %6.2f  p95 %6.2f  p99 %6.2f  max %6.1f  draws %4d  tris %5dk  (%d frames)\n" % [
-		label, s.fps, s.low1, s.mean, s.p50, s.p95, s.p99, s.max,
+		rcpu += r[5]
+		rgpu += r[6]
+	return "%-10s %6.1f fps  1%% low %5.1f  mean %6.2f ms  p50 %6.2f  p95 %6.2f  p99 %6.2f  max %6.1f  draw CPU %5.2f GPU %5.2f ms  draws %4d  tris %5dk  (%d frames)\n" % [
+		label, s.fps, s.low1, s.mean, s.p50, s.p95, s.p99, s.max, rcpu / rows.size(), rgpu / rows.size(),
 		roundi(draws / rows.size()), roundi(tris / rows.size() / 1000.0), s.frames]
 
 
