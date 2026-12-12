@@ -1,0 +1,7 @@
+[configuration]
+entry_symbol = "kernel_cpp_init"
+compatibility_minimum = "4.7"
+
+[libraries]
+linux.x86_64 = "res://bin/libkernel_cpp.linux.template_release.x86_64.so"
+web.wasm32 = "res://bin/libkernel_cpp.web.template_release.wasm32.nothreads.wasm"

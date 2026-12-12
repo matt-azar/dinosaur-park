@@ -1,6 +1,6 @@
 # Dave's question model
 
-`words.bin` and `head.bin` are built by `tools/dave/` (see CLAUDE.md, "Asking the manager").
+`words.bin` and `head.bin` are built by `tools/dave/` (see `docs/dave.md`).
 
 - `words.bin`: word vectors distilled by `tools/dave/embed.py` from the sentence-embedding model
   **mxbai-embed-large-v1** by Mixedbread (Apache License 2.0,

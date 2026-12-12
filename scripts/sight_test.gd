@@ -402,7 +402,7 @@ func _run_books() -> void:
 	_check(found, "the Finances window does not list the shop")
 	var n := box.get_child_count()
 	hud._building_books(box, shop)
-	_check(box.get_child_count() >= n + 3, "the inspector shows no history")
+	_check(box.get_child_count() >= n + 2 and not box.find_children("*", "BooksChart", true, false).is_empty(), "the inspector shows no history")
 	box.queue_free()
 
 

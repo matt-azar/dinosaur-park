@@ -114,6 +114,7 @@ func _check_interruptions() -> void:
 	Game.day_time = 0.5
 	a.routine.bed = c
 	a.routine.fatigue = 0.65
+	a.routine.clock_offset = 0.0   # its own clock is random, and can move noon out of its midday
 	a._decide()
 	_check(a.state == Dinosaur.State.DOZE and a.sleep_left == 0.0, "midday nap without tranquilization")
 	var saved := a.to_dict()
@@ -380,8 +381,81 @@ func _check_fish() -> void:
 		print("FLIGHTTEST flew %s, %.0f m up, landed at %s" % [flew, high, q.cell()])
 	else:
 		print("FLIGHTTEST skipped: the exhibit is under %d m across" % int(Flight.FLY_FROM))
+	_check_stray(q, Vector2i(cx + 14, 30))
 	print("FISHTEST patch %.2f to %.2f, back to %.2f in six days, fished %s" % [full, low, back, fished])
 	q.remove()
+
+
+## Matt, 2026-12-12: a park's Quetzalcoatlus comes home (hand-reared, collared),
+## but hungry over a fished-out pool, or blown off course in a storm, it comes
+## down loose on public ground, Paula says why, and the rangers bring it home.
+func _check_stray(q: Dinosaur, pen: Vector2i) -> void:
+	var map := Game.map
+	q.place_at(pen)
+	q.home_cell = pen
+	q.flight.land(q)
+	q._update_loose()
+	var home := map.region_of(pen)
+	_check(map.is_exhibit(home) and not q.loose and Flight.may_stray(q), "back in its exhibit it may stray")
+	q.fish_poor = 0.0
+	q.hunger = 0.9
+	var out := false
+	for i in 2000:
+		out = out or Flight.wants_out(q, 1.0)
+	_check(not out, "a hungry one with fish in its water stays")
+	q.fish_poor = 60.0
+	# Counted over many seconds (the first try alone came in under 10 s by
+	# chance one time in 25): about one in STRAY_HUNGRY_TIME.
+	var outs := 0
+	for i in 4000:
+		if Flight.wants_out(q, 1.0):
+			outs += 1
+	var want := 4000.0 / Flight.STRAY_HUNGRY_TIME
+	_check(outs > want * 0.5 and outs < want * 2.0, "with its water fished out it flies off for fish now and then (%d times in 4000 s)" % outs)
+	var spot := Flight.stray_spot(q, true)
+	_check(spot != ParkMap.NO_CELL and map.is_region_public(map.region_of(spot)), "to public ground")
+	if spot == ParkMap.NO_CELL:
+		return
+	seed(31)
+	q.state = Dinosaur.State.WANDER
+	q.fish_poor = 100000.0
+	q.hunger = 0.9
+	var flew := false
+	var states := {}
+	for i in 20000:
+		if not flew:
+			q.hunger = 0.9   # no meat in its pen in this test: it stays hungry
+		q._process(1.0 / 30.0)
+		states[q.state] = true
+		flew = flew or q.flight.active
+		if flew and not q.flight.active:
+			break
+	q._update_loose()
+	_check(flew and q.loose and q.stray_why == "fish", "it flew off and came down loose (flew %s, loose %s, why '%s', states %s)" % [flew, q.loose, q.stray_why, states.keys()])
+	_check(map.region_of(q.home_cell) == home, "its home is still its exhibit")
+	var hunts := q.is_carnivore() and q.loose and q.stray_why == ""
+	_check(not hunts, "a stray does not hunt guests")
+	_check(Game.paleo == null or q.stray_why != "", "Paula has said why")
+	# Rangers bring it home: darted, it lands, is carried and set down at home.
+	q.place_at(q.home_cell)
+	q._update_loose()
+	_check(not q.loose and q.stray_why == "", "set down at home it is contained again")
+	# A storm: a flight then can end outside.
+	Game.events.force_storm(600.0, 0.95)
+	Game.events.storm = 1.0
+	var blown := 0
+	for i in 40:
+		var to: Array[Vector3] = [map.cell_center(pen + Vector2i(1, 0))]
+		q.flight.start(q, to)
+		if q.flight.strayed == "storm":
+			blown += 1
+		q.flight.strayed = ""
+		q.flight.land(q)
+		q.place_at(pen)
+	_check(blown > 8 and blown < 32, "in a severe storm about half its flights are blown off course (%d of 40)" % blown)
+	Game.events.storm = 0.0
+	Game.events.weather = "clear"
+	print("STRAYTEST fish %d times in 4000 s, blown %d of 40" % [outs, blown])
 
 
 ## Livestock Feeders let goats and pigs out, only hungry carnivores hunt them,

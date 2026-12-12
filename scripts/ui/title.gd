@@ -11,7 +11,7 @@ extends Node3D
 ## menu's "Quit to main menu" comes back with `open`.
 ##   --title             show the main menu whatever the other flags
 ##   --title --titletest (headless) menu, new park, back to the menu; prints TITLETEST PASS
-##   --title --screenshot=PATH [--frames=N] [--titlepanel=new|load|exercises|settings]
+##   --title --screenshot=PATH [--frames=N] [--titlepanel=new|load|exercises|missions|settings|dev|controls]
 
 const SCENE := "res://scenes/title.tscn"
 const BG := Color(0.035, 0.05, 0.045)       # the loading screen's background
@@ -39,6 +39,13 @@ var _args := {}
 var _continue: Dictionary = {}
 var _new_row: Control
 var _buttons: VBoxContainer
+## Turning the animal with the mouse (Matt, 2026-12-12): left-drag on the
+## stage turns it, it keeps a little spin after letting go and slows to rest.
+const TURN_PER_PIXEL := 0.008
+const TURN_FRICTION := 3.0
+var _dragging := false
+var _spin := 0.0
+var _moved_at := 0
 
 
 ## Whether a run started with these flags (main's `_args`) begins at the main menu.
@@ -61,6 +68,7 @@ static func open(tree: SceneTree, show := "") -> void:
 	entered = false
 	Game.pending_load = {}
 	Game.pending_exercise = ""
+	Game.pending_mission = ""
 	Game.select(null)
 	tree.change_scene_to_file.call_deferred(SCENE)
 
@@ -83,6 +91,10 @@ func _ready() -> void:
 	_build_ui()
 	if _args.has("titletest"):
 		_test.call_deferred()
+	if _args.has("inputbot") and _visits == 1:
+		var bot := InputBot.new()
+		bot.setup(String(_args["inputbot"]))
+		add_child(bot)
 
 
 # --- The stage ---------------------------------------------------------------
@@ -188,6 +200,9 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_frames += 1
 	if _model != null:
+		if not _dragging and absf(_spin) > 0.001:
+			_model.rotation.y += _spin * delta
+			_spin *= exp(-TURN_FRICTION * delta)
 		_model.animate(delta, 0.0, false, 0.45 * sin(_clock * 0.37) + 0.3, false)
 		_place_camera()
 	if _args.has("screenshot") and not _args.has("titletest") and _frames == int(_args.get("frames", "30")):
@@ -282,12 +297,12 @@ func _build_ui() -> void:
 	# Always open: the list is also where a save file is imported.
 	_entry("Load park", func() -> void: _menu.open(0))
 	_entry("Exercises", func() -> void: _menu.open(1))
-	_entry("Settings", func() -> void: _menu.open(2))
+	_entry("Missions", func() -> void: _menu.open(2))
+	_entry("Settings", func() -> void: _menu.open(3))
 	if not OS.has_feature("web"):  # a browser tab cannot be quit from inside
 		_entry("Quit", func() -> void: get_tree().quit())
 
 	var foot := Label.new()
-	foot.text = "Esc in the park opens the menu: save, load, settings and the way back here."
 	foot.add_theme_font_size_override("font_size", 14)
 	foot.add_theme_color_override("font_color", Color(DIM, 0.8))
 	foot.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -305,7 +320,12 @@ func _build_ui() -> void:
 		"new": _toggle_new()
 		"load": _menu.open.call_deferred(0)
 		"exercises": _menu.open.call_deferred(1)
-		"settings": _menu.open.call_deferred(2)
+		"missions": _menu.open.call_deferred(2)
+		"settings": _menu.open.call_deferred(3)
+		"dev": _menu.open_named.call_deferred("Developer")
+		"controls":
+			_menu.open_named.call_deferred("Controls")
+			_menu.show_controls.call_deferred(int(_args.get("controlspage", "0")))
 
 
 ## Everything is laid out for a 900-pixel-high window and scaled to this one.
@@ -501,7 +521,39 @@ static func start(tree: SceneTree) -> void:
 	Loading.reload(tree)
 
 
+## A press that no button or panel took starts a turn. Motion and release are
+## read in `_input`, so the turn goes on over the menu and always ends.
+func _input(event: InputEvent) -> void:
+	if not _dragging:
+		return
+	if event is InputEventMouseMotion:
+		var dx := (event as InputEventMouseMotion).relative.x
+		_model.rotation.y += dx * TURN_PER_PIXEL
+		var dt := maxf(get_process_delta_time(), 0.001)
+		_spin = lerpf(_spin, clampf(dx * TURN_PER_PIXEL / dt, -12.0, 12.0), 0.5)
+		_moved_at = Time.get_ticks_msec()
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		_dragging = false
+		# Held still before letting go: no spin.
+		if Time.get_ticks_msec() - _moved_at > 120:
+			_spin = 0.0
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
+
+func _exit_tree() -> void:
+	if _dragging:
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW)
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and _model != null:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_dragging = true
+			_spin = 0.0
+			Input.set_default_cursor_shape(Input.CURSOR_DRAG)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_ESCAPE and _new_row.visible:
 		_new_row.visible = false
 		get_viewport().set_input_as_handled()
@@ -525,7 +577,7 @@ func _test() -> void:
 	for c in _buttons.get_children():
 		if c is Button:
 			names.append((c as Button).text)
-	var want: Array[String] = ["New park", "Load park", "Exercises", "Settings"]
+	var want: Array[String] = ["New park", "Load park", "Exercises", "Missions", "Settings"]
 	if not OS.has_feature("web"):
 		want.append("Quit")
 	if SaveSystem.showcase_summary() != "":
@@ -543,6 +595,28 @@ func _test() -> void:
 	for tab in 3:
 		_menu.open(tab)
 		_menu.close()
+	# Dragging on the stage turns the animal and leaves it spinning a little.
+	var size := get_viewport().get_visible_rect().size
+	var at := Vector2(size.x * 0.85, size.y * 0.5)
+	var before := _model.rotation.y
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = at
+	get_viewport().push_input(press)
+	var move := InputEventMouseMotion.new()
+	move.position = at + Vector2(40, 0)
+	move.relative = Vector2(40, 0)
+	get_viewport().push_input(move)
+	var free := press.duplicate() as InputEventMouseButton
+	free.pressed = false
+	free.position = move.position
+	get_viewport().push_input(free)
+	if _dragging or absf(_model.rotation.y - before - 40 * TURN_PER_PIXEL) > 0.001 or _spin <= 0.0:
+		print("TITLETEST FAIL: dragging the animal (turned %.3f, spin %.2f)" % [_model.rotation.y - before, _spin])
+		get_tree().quit()
+		return
+	_spin = 0.0
 	# The seed box: typed in, stepped, and the park made from it.
 	_toggle_new()
 	_seed_box.text = str(TEST_SEED + 1)

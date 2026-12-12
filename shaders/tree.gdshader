@@ -9,9 +9,11 @@ varying vec2 frame;
 varying vec3 axis_x;
 varying vec3 axis_z;
 varying vec3 wpos;
+varying float stripped;
 
 void vertex() {
 	vec3 center = MODEL_MATRIX[3].xyz;
+	stripped = 1.0 - leaves_left(center.xz);
 	float span = length(MODEL_MATRIX[0].xyz);
 	axis_x = MODEL_MATRIX[0].xyz / span;
 	axis_z = MODEL_MATRIX[2].xyz / span;
@@ -35,6 +37,13 @@ void fragment() {
 	vec3 normal_world = normalize(axis_x*n.x + vec3(0.0,n.y,0.0) + axis_z*n.z);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal_world,0.0)).xyz);
 	ALPHA = leaf.a;
+	// Stripped by browsers (far away: thinner, lower half first).
+	if (stripped > 0.01 && leaf.g > max(leaf.r, leaf.b) + 0.015) {
+		float clump = texture(noise_tex, UV * 3.0 + frame * 0.37).r;
+		if (clump < stripped * 1.35 - (1.0 - UV.y) * 0.65) {
+			ALPHA = 0.0;
+		}
+	}
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 	ALBEDO = (OUTPUT_IS_SRGB ? leaf.rgb : srgb_to_lin(leaf.rgb)) * cloud_factor(wpos.xz);
 	EMISSION = ALBEDO * hemi(normal_world);

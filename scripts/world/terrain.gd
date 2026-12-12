@@ -32,6 +32,14 @@ var cell_bend: Callable
 ## Optional lock test: func(x: int, z: int) -> bool. Locked corners can't be edited.
 var vertex_locked: Callable
 
+## The native MapKernel, or null (no library, `--nonative`). It shares
+## `heights` until the script next writes them, so every writer ends in
+## `_after_edit` or `_mark_all_dirty`, which hand it the heights again.
+var _kernel: Variant = Native.make("MapKernel")
+var _kernel_stale := true
+## Goes up whenever the heights change: others that keep a copy (GuestDraw) watch it.
+var rev := 0
+
 var _chunks := {}   # Vector2i -> MeshInstance3D
 var _tint_noise: FastNoiseLite
 var _dirty := {}    # Vector2i -> true
@@ -165,6 +173,8 @@ func load_heights(cells: int, data: PackedFloat32Array) -> void:
 
 
 func _mark_all_dirty() -> void:
+	_kernel_stale = true
+	rev += 1
 	for cz in ceili(float(n) / CHUNK):
 		for cx in ceili(float(n) / CHUNK):
 			_dirty[Vector2i(cx, cz)] = true
@@ -197,7 +207,20 @@ func cell_slope(c: Vector2i) -> float:
 
 
 ## Exact surface height at a world position (matches the rendered triangles).
+## Asked about a thousand times a frame in a full park, so the native library
+## answers when it is there (`MapKernel`, docs/native.md: about a fifth of the
+## time); `height_at_gd` is the reference and the fallback, the same to the bit.
 func height_at(wx: float, wz: float) -> float:
+	if _kernel != null:
+		if _kernel_stale:
+			_kernel_stale = false
+			_kernel.set_heights(heights, n, cell)
+		return _kernel.height_at(wx, wz)
+	return height_at_gd(wx, wz)
+
+
+## `height_at` in GDScript.
+func height_at_gd(wx: float, wz: float) -> float:
 	var fx := clampf(wx / cell, 0.0, n - 0.001)
 	var fz := clampf(wz / cell, 0.0, n - 0.001)
 	var ix := int(fx)
@@ -372,6 +395,8 @@ func raise_rect(rect: Rect2i, h: float, blend: float) -> float:
 
 
 func _after_edit(x0: int, z0: int, x1: int, z1: int) -> void:
+	_kernel_stale = true
+	rev += 1
 	_mark_vertex_rect_dirty(x0, z0, x1, z1)
 	heights_changed.emit(Rect2i(x0 - 1, z0 - 1, x1 - x0 + 2, z1 - z0 + 2))
 

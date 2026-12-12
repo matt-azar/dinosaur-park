@@ -28,7 +28,7 @@ Without the launcher, import the assets on a fresh checkout or after pulling, th
 godot --headless --path . --import && godot --path .
 ```
 
-Game flags go after the launcher's name (`./play --demo`, `./play --load=slot2`) or after `--` with Godot (`godot --path . -- --demo`). `--demo` starts in a ready-built showcase park. `CLAUDE.md` lists the rest, including the tests.
+Game flags go after the launcher's name (`./play --demo`, `./play --load=slot2`) or after `--` with Godot (`godot --path . -- --demo`). `--demo` starts in a ready-built showcase park. `CLAUDE.md` and `docs/testing-flags.md` list the rest, including the tests.
 
 ## Starting a park
 
@@ -87,7 +87,7 @@ Click an animal to see its temperament, current activity, and the companion it r
 
 ## For developers
 
-`scenes/main.tscn` is a bare node, and `scripts/main.gd` builds the whole world in code. `CLAUDE.md` describes the layout, the concepts, the tools that make the models, sounds and voices, and every test flag.
+`scenes/main.tscn` is a bare node, and `scripts/main.gd` builds the whole world in code. `CLAUDE.md` describes the rules, the layout and the main commands, and indexes the notes in `docs/` on each part of the game, the tools that make the models, sounds and voices, and every test flag.
 
 After changing scripts, catch parse errors with an import, then run a headless simulation:
 

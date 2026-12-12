@@ -1169,7 +1169,7 @@ func _a_how_care(q: Dictionary) -> Dictionary:
 			eats = "It eats about %d kg of meat a day: the feeder lets out live goats and pigs (%d and %d kg each, %d a day) and it hunts one when it is hungry." % [int(info["food"]), roundi(float(Stock.KINDS["goat"]["meat"])), roundi(float(Stock.KINDS["pig"]["meat"])), roundi(Livestock.per_day())]
 		return _say("%s: a %s. It wants about %d cells of its enclosure for each animal in it, %s, %s, water it can reach inside its fence, and a %s. %s%s %s" % [info["name"], info["diet"], int(info["space"]),
 			"to live alone" if social.y <= 1 else "company: %d to %d of its kind" % [social.x, social.y],
-			"some tree cover" if float(info["forest"]) >= 0.2 else "mostly open ground", _name_of("carnivore_feeder" if meat else "herbivore_feeder"),
+			"some tree cover" if float(info["forest"]) >= 0.1 else "mostly open ground", _name_of("carnivore_feeder" if meat else "herbivore_feeder"),
 			eats, " It needs high-security fence." if int(info.get("security", 0)) > 0 else "", String(info["desc"])])
 	return _say("Every dinosaur needs water it can reach inside its own fence (Dig Pond), food (a Herbivore Feeder, or for carnivores a Livestock Feeder, which lets out live goats and pigs for them to hunt), enough room, the right company for its species and the tree cover it likes. "
 		+ "Short of those its comfort drops, and unhappy animals test the fences. Carnivores kill herbivores they share a pen with. Rangers treat the sick. Each animal costs %s a day to keep, and they do grow old. Click one to see what it lacks." % _m(Game.DINO_UPKEEP),
@@ -1208,7 +1208,7 @@ func _a_how_controls(q: Dictionary) -> Dictionary:
 	if any.call(["camera", "view", "zoom", "pan", "tilt", "screen", "map"]) and not any.call(["open"]):
 		return _say("Drag with the left button to move the view. Hold Ctrl or Alt and drag, or drag with the middle button, to turn it. The wheel zooms. W A S D also move it, Q and E turn it. Click the minimap (M) to jump.")
 	if any.call(["walk", "explore", "foot", "person"]):
-		return _say("Press Tab to walk the park yourself, and Tab again to come back. V switches between third and first person. W A S D to walk, R to run, E to talk to a guest or use what you're facing.")
+		return _say("Press %s to walk the park yourself, and %s again to come back. %s switches between third and first person. W A S D to walk, %s to walk or run, %s to talk to a guest or use what you're facing, %s beside a vehicle to drive it." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view"), Keys.label("run"), Keys.short("use"), Keys.short("drive")])
 	if any.call(["pause", "speed", "fast", "slow", "time", "forward"]):
 		return _say("Space pauses. 1, 2 and 3 set normal, double and four times speed. The buttons are top right.")
 	if any.call(["delete", "remove", "demolish", "bulldoze", "knock", "sell", "rid"]):
@@ -1226,10 +1226,8 @@ func _a_how_controls(q: Dictionary) -> Dictionary:
 	if any.call(["move", "relocate"]):
 		return _say("Click a building and use Move in its panel. It costs %d%% of the building's price. Click a dinosaur and use Move in its panel (%s). The Park Entrance tool moves the entrance (%s)." % [roundi(Game.BUILDING_MOVE_SHARE * 100.0), _m(Game.MOVE_COST), _m(Game.ENTRANCE_MOVE_COST)])
 	var keys: Array[String] = []
-	for key: int in BuildTool.HOTKEYS:
-		var h: Array = BuildTool.HOTKEYS[key]
-		if String(h[2]) != "":
-			keys.append("%s %s" % [OS.get_keycode_string(key), h[2]])
+	for id: String in BuildTool.TOOL_KEYS:
+		keys.append("%s %s" % [Keys.short(id), BuildTool.TOOL_KEYS[id][2]])
 	return _say("Pick a tool from the bar at the bottom or by its key, then right-click to build. Left-click always inspects, left-drag moves the view. Keys: %s. Space pauses, 1 2 3 set the speed, Tab walks, M the minimap, N my window, Esc the menu." % ", ".join(keys))
 
 

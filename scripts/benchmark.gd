@@ -23,6 +23,12 @@ const SHOT := 12.0
 const SHOTS: Array[String] = ["overview", "exhibit", "sweep", "low", "horizon"]
 ## Late morning (0..1 is 06:00 to 22:00) at the start of each pass.
 const DAY_TIME := 0.3
+## Guests in the park before measuring starts. The showcase was saved at dawn
+## with only a few, and the morning crowd kept arriving through the run, so the
+## later presets were measured with several times the guests of the first
+## (2026-12-12 on the laptop: Low about 50, Ultra 350). Topped up to this at the
+## start of each pass, so every preset draws and thinks about the same crowd.
+const GUESTS := 350
 
 var main: Node3D
 var rig: CameraRig
@@ -43,6 +49,7 @@ var _animal_d: Dinosaur = null   # followed in the exhibit shot (it stays in its
 var _started_at := ""
 var _shot_saved := -1
 var _skip := false   # the frame after a picture is saved is not counted (reading the picture back stalls it)
+var _guests: Array[int] = []   # guests in the park as each pass started measuring
 
 
 func setup(main_node: Node3D, camera: CameraRig, arg: String) -> void:
@@ -62,6 +69,7 @@ func setup(main_node: Node3D, camera: CameraRig, arg: String) -> void:
 
 func _ready() -> void:
 	process_priority = 1000   # after everything else in the frame
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	if DisplayServer.get_name() != "headless":
 		_old_vsync = DisplayServer.window_get_vsync_mode()
 	_old_max_fps = Engine.max_fps
@@ -81,6 +89,8 @@ func _process(_delta: float) -> void:
 	if _warm > 0.0:
 		_warm -= ms / 1000.0
 		_aim(0, 0.0)
+		if _warm <= 0.0:
+			_guests.append(Game.visitors.size())
 		return
 	var shot := mini(int(_t / SHOT), SHOTS.size() - 1)
 	if _skip:
@@ -89,7 +99,9 @@ func _process(_delta: float) -> void:
 		return
 	_frames.append([_pass, shot, ms,
 		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
-		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+		RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid()) + RenderingServer.get_frame_setup_time_cpu(),
+		RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
 	_t += ms / 1000.0
 	if _t >= SHOT * SHOTS.size():
 		_next_pass()
@@ -117,6 +129,8 @@ func _next_pass() -> void:
 	_t = 0.0
 	_warm = WARM_UP
 	Game.day_time = DAY_TIME   # the same light every pass (the showcase was saved at dawn)
+	if main.has_method("seed_guests"):
+		main.seed_guests(GUESTS)
 	print("BENCHMARK pass %d of %d: %s" % [_pass + 1, presets.size(), _preset_name(presets[_pass])])
 
 
@@ -229,11 +243,15 @@ func _line(label: String, rows: Array) -> String:
 		return "%-10s no frames\n" % label
 	var draws := 0.0
 	var tris := 0.0
+	var rcpu := 0.0
+	var rgpu := 0.0
 	for r: Array in rows:
 		draws += r[3]
 		tris += r[4]
-	return "%-10s %6.1f fps  1%% low %5.1f  mean %6.2f ms  p50 %6.2f  p95 %6.2f  p99 %6.2f  max %6.1f  draws %4d  tris %5dk  (%d frames)\n" % [
-		label, s.fps, s.low1, s.mean, s.p50, s.p95, s.p99, s.max,
+		rcpu += r[5]
+		rgpu += r[6]
+	return "%-10s %6.1f fps  1%% low %5.1f  mean %6.2f ms  p50 %6.2f  p95 %6.2f  p99 %6.2f  max %6.1f  draw CPU %5.2f GPU %5.2f ms  draws %4d  tris %5dk  (%d frames)\n" % [
+		label, s.fps, s.low1, s.mean, s.p50, s.p95, s.p99, s.max, rcpu / rows.size(), rgpu / rows.size(),
 		roundi(draws / rows.size()), roundi(tris / rows.size() / 1000.0), s.frames]
 
 
@@ -244,12 +262,12 @@ func _report() -> String:
 		RenderingServer.get_video_adapter_api_version()]
 	t += "OS: %s. Window %s, screen %s, UI scale %s\n" % [OS.get_name(),
 		str(get_viewport().get_visible_rect().size), str(DisplayServer.screen_get_size()), str(Settings.get("ui_scale"))]
-	t += "Park: the showcase, %d cells, %d dinosaurs, %d guests at the start. Vsync off.\n" % [
-		Game.map.n, Game.dinosaurs.size(), Game.visitors.size()]
+	t += "Park: the showcase, %d cells, %d dinosaurs, guests topped up to %d at the start of each pass. Vsync off.\n" % [
+		Game.map.n, Game.dinosaurs.size(), GUESTS]
 	t += "Each preset: %d s warm-up, then %s, %d s each.\n" % [int(WARM_UP), ", ".join(SHOTS), int(SHOT)]
 	for p in presets.size():
 		var rows: Array = _frames.filter(func(r: Array) -> bool: return r[0] == p)
-		t += "\n%s\n" % _preset_name(presets[p])
+		t += "\n%s (%d guests)\n" % [_preset_name(presets[p]), _guests[p] if p < _guests.size() else Game.visitors.size()]
 		t += _line("all", rows)
 		for i in SHOTS.size():
 			t += _line(SHOTS[i], rows.filter(func(r: Array) -> bool: return r[1] == i))

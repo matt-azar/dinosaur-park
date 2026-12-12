@@ -1,0 +1,23 @@
+{
+ "about": "The researchers' notes in the reserve's ruins (Outpost, Matt 2026-12-12: fragments, vague, open to interpretation). Story notes go to the searchable ruins by distance from the landing, in this order. 'relay' is the card at the radio relay. 'garage_1' lies on the old garage's workbench.",
+ "notes": [
+  {"id": "incubator_1", "title": "Incubator log, room B. E. Hale", "text": "Tray 4: twelve eggs set. Temperature steady at 31.2. Humidity low again, refilled the pans by hand. Tray 6 still empty. Brandt wants it filled by Friday."},
+  {"id": "supplies_1", "title": "Supply list. P. Lund", "text": "For the next boat: diesel, six drums. Fence wire, two rolls. Coffee. Batteries for the handsets. Formalin. Padlocks, ten. Somebody took the last ones."},
+  {"id": "fence_1", "title": "Shift handover, fence crew. J. Okoye", "text": "North line walked at 0600. All posts sound. Current on. East gate chain replaced. Night log for the 14th is missing from the book. Ask Pereira."},
+  {"id": "incubator_2", "title": "Incubator log, room B. E. Hale", "text": "Tray 4 hatched. Eleven out, one shell not opened. Tray 6 filled. Brandt says tray 4 was eleven from the start. I set twelve."},
+  {"id": "letter_1", "title": "Letter, never sent. M. Ruiz", "text": "Dear Ana, the work is going better than anyone hoped. I can't say more than that. The food is bad and the rain never stops. I sleep well. Tell Papa I will be home by the dry season."},
+  {"id": "vet_1", "title": "Veterinary notes. M. Ruiz", "text": "Juveniles 3 to 9 weighed. All above the curve. Number 7 watches the door when I come in. Not afraid. They have started calling to each other at night. A two-note call. Recording it."},
+  {"id": "fence_2", "title": "Shift handover, fence crew. J. Okoye", "text": "Pereira not at the 0600 handover. His bunk made. Walked the north line alone. Current on. Earth at post 31 dug out from the inside. Filled it in."},
+  {"id": "radio_1", "title": "Radio log. P. Lund", "text": "1900. Coast station, routine. Weather fair. 2300. Coast station, no answer. 0100. Static. Knocking at the hut door. Okoye, I think. Did not open. 0130. Knocking again. Lower on the door this"},
+  {"id": "memo_1", "title": "Memo from the station chief. K. Brandt", "text": "To all staff. The program is ahead of schedule. From today tray counts are kept by me alone. Talk about the north line stays out of the logs. Keep to your buildings after dark."},
+  {"id": "incubator_3", "title": "Incubator log, room B. E. Hale", "text": "Tray 6 hatched. Did not count them. Brandt had taken them before I came in. Shells swept up. [The rest of the page is water-damaged.]"},
+  {"id": "vet_2", "title": "Veterinary notes. M. Ruiz", "text": "Number 7 not in the pen at feeding. Gate shut and locked. The lock had been oiled. Nobody here oils locks. The others quiet all day. Calling again tonight, from further off. Answered from the hills."},
+  {"id": "torn_1", "title": "A torn page. No name", "text": "[Water-damaged.] ...not the fence. The fence held. We counted wrong from the start, or we never counted at all. Ruiz thinks they"},
+  {"id": "fence_3", "title": "Shift handover, fence crew. No name", "text": "North line not walked. Current off since 0200. Generator running fine. Nobody turned it off. Leaving the book here."},
+  {"id": "supplies_2", "title": "Supply list. P. Lund", "text": "Boat did not come. Diesel, one drum. Rifle rounds: what is left is in the crates, one by each building. Padlocks, none. We do not need them now."},
+  {"id": "letter_2", "title": "Letter, never sent. E. Hale", "text": "If this reaches the mainland, we are all right. The lab door is shut and we keep a lamp lit. Something walks on the roof at night. Light, unhurried. Brandt has the radio's battery. Lund has"},
+  {"id": "vet_3", "title": "Veterinary notes, last page. M. Ruiz", "text": "Tray 4, tray 6, the ones from the north line. I think it is all one group now. They are not hungry. There is food enough out there. So why do they come back every night"},
+  {"id": "garage_1", "title": "Motor pool. T. Sato", "text": "Truck 2 in for a new fan belt. Battery out, plugs out, both put away. Brandt's order: no vehicle leaves the yard without his signature. Okoye came for the keys at 0200. Said he only wanted to drive the north line. Told him to ask Brandt. Keys are in the usual place."},
+  {"id": "relay", "title": "Card on the relay wall", "text": "To reach the coast station: battery, handset, tuning coil and antenna lead fitted. Transmit on the marked dial. The coast station keeps a watch day and night."}
+ ]
+}

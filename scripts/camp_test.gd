@@ -111,15 +111,36 @@ func _setup(rig: CameraRig) -> void:
 	_check(_pl.held == "build", "Q: building")
 	# Foraging (2026-12-11): E at the tree takes a handful off his hunger and
 	# off the tree's leaves, and a stripped tree gives no more.
+	# Matt, 2026-12-12: about a quarter of the trees bear anything, and what is
+	# picked grows back at the grass's rate.
+	var bearing := 0
+	var trees := 0
+	for i in map.tree.size():
+		if map.tree[i] != 0 and not map.is_giant(map.cell_of(i)):
+			trees += 1
+			if Game.wildlife.bears(map.cell_of(i)):
+				bearing += 1
+	_check(trees > 200 and absf(float(bearing) / trees - Wildlife.FORAGE_SHARE) < 0.05, "a quarter of the trees bear forage (%d of %d)" % [bearing, trees])
+	Wildlife.all_bear = false
+	var seed_was := Game.island_seed
+	while Game.wildlife.bears(_at(1)) and Game.island_seed < seed_was + 40:
+		Game.island_seed += 1
+	_check(not Game.wildlife.bears(_at(1)) and String(_pl.target().get("survival", "")) != "forage", "a tree that bears nothing offers nothing")
+	Game.island_seed = seed_was
+	Wildlife.all_bear = true
 	_pl.hunger = 0.6
 	var ft := _pl.target()
-	_check(String(ft.get("survival", "")) == "forage", "E at a tree forages: " + String(ft.get("prompt", "")))
+	_check(String(ft.get("survival", "")) == "forage", "E at a bearing tree forages: " + String(ft.get("prompt", "")))
 	var leaves := Game.wildlife.browse(_at(1))
 	_pl.interact()
-	_check(_pl.hunger < 0.6 and Game.wildlife.browse(_at(1)) < leaves, "a handful eaten (hunger %.2f)" % _pl.hunger)
+	_check(_pl.hunger < 0.6 and Game.wildlife.forage_left(_at(1)) < 0.99, "a handful eaten (hunger %.2f)" % _pl.hunger)
+	_check(is_equal_approx(Game.wildlife.browse(_at(1)), leaves), "the browsers' leaves are left alone")
 	for k in 6:
 		Survival.forage(_pl, _at(1))
 	_check(Survival.forage_tree(_pl) == ParkMap.NO_CELL, "a stripped tree is passed over")
+	Game.wildlife.leaf_clock += Livestock.REGROW_DAYS * Game.DAY_LENGTH * 0.5
+	_check(absf(Game.wildlife.forage_left(_at(1)) - 0.5) < 0.02 and Survival.forage_tree(_pl) == _at(1), "half grown back in half the grass's time")
+	Wildlife.all_bear = false
 	_pl.hunger = 0.0
 	map.remove_tree(_at(1))
 	_pl.chopping.clear()
@@ -270,13 +291,56 @@ func _hut() -> void:
 	_check(_pl.held == "rifle", "Q swaps back to the rifle")
 	_pl.build_pick = "fence"
 	_pl.cycle_build(1)
-	_check(_pl.build_pick == "fire", "the wheel goes to the next thing to build")
+	_check(_pl.build_pick == "gate", "the next thing to build after the fence is the gate")
 	_pl.toggle_crouch()
 	_check(_pl.stance == Player.Stance.CROUCH, "C crouches")
 	_pl.toggle_prone()
 	_check(_pl.stance == Player.Stance.PRONE, "Z lies down")
 	_pl.toggle_prone()
 	_check(_pl.stance == Player.Stance.STAND, "and gets up")
+	# Minecraft's buttons (Matt, 2026-12-12): the right mouse button builds, the left does not, Space jumps.
+	_pl.set_held("build")
+	_pl.build_pick = "fire"
+	_pl.pack["wood"] = 5
+	var lit := Campfire.all.size()
+	var can := Camp.build_problem(_pl, "fire") == ""
+	_pl.use_held()
+	_check(Campfire.all.size() == lit, "the left button builds nothing")
+	_pl.use_held(true)
+	_check(not can or Campfire.all.size() == lit + 1, "the right button builds (%s)" % ("a fire" if can else "no room here"))
+	if Campfire.all.size() > lit:
+		Campfire.all.back().free()   # the checks after this count on the fires as they were
+	_pl.toggle_crouch()
+	_pl.jump()
+	_check(_pl.stance == Player.Stance.STAND and _pl.leap == 0.0, "Space gets him up from a crouch")
+	_pl.jump()
+	var top := 0.0
+	var steps := 0
+	while _pl.leap > 0.0 and steps < 200:
+		_pl._leap(0.02)
+		top = maxf(top, _pl.leap)
+		steps += 1
+	_check(top > 0.5 and top < 0.9 and _pl.leap == 0.0, "Space jumps %.2f m and he lands" % top)
+	# The hotbar holds the tools only (Matt, 2026-12-12): what to build is picked in the inventory.
+	_pl.set_hot("rifle")
+	_pl.cycle_hot(1)
+	_check(_pl.hot() == "axe" and _pl.held == "axe", "the wheel goes from the rifle to the axe")
+	_pl.cycle_hot(1)
+	_check(_pl.hot() == "rifle" and _pl.armed(), "and round to the rifle")
+	var on_bar := false
+	for what: String in Camp.BUILDS:
+		on_bar = on_bar or _pl.hotbar().has(what)
+	_check(not on_bar, "nothing to build is on the bar")
+	_pl.set_hot("hut")
+	_check(_pl.held == "build" and _pl.build_pick == "hut" and _pl.hot() == "hut", "picked in the inventory, the cabin is in hand")
+	_pl.set_hot("fire")
+	_check(_pl.held == "build" and _pl.build_pick == "fire", "and so is a fire")
+	_pl.cycle_hot(1)
+	_check(_pl.hot() == "rifle" and _pl.armed(), "from building the wheel goes back to the rifle (%s)" % _pl.hot())
+	_pl.set_hot("hut")
+	_pl.cycle_hot(-1)
+	_check(_pl.held != "build", "or the other way to the last tool (%s)" % _pl.hot())
+	_pl.set_held("rifle")
 	_pl.rifle.rounds = 2
 	_check(_pl.rifle.reload(), "R reloads a part-empty magazine")
 	# Sleeping in it, out of reach.
@@ -285,11 +349,62 @@ func _hut() -> void:
 	_pl.position = hut.global_position + Vector3(0, 0, 3.0)
 	var t := _pl.target()
 	_check(String(t.get("survival", "")) == "hut", "E at the hut: " + String(t.get("prompt", "")))
-	_pl.interact()
-	_check(_pl.busy == "camp" and _pl.hut == hut and not _pl.exposed(), "asleep in the hut, nothing can reach him")
+	# The cabin (Matt, 2026-12-12): F at it goes in, the locker is its store, the cot is his bed.
+	Survival.use(_pl, {"survival": "hut", "obj": hut})
+	_check(_pl.busy == "inside" and _pl.inside != null and _pl.inside.key == "cabin", "F at the cabin goes in (%s)" % _pl.busy)
+	if _pl.busy != "inside":
+		return
+	_check(Camp.locker_of(_pl) == hut and _pl.inside.cot != Vector3.INF and _pl.inside.staff.is_empty(), "a locker and a cot inside, and nobody else")
+	var uses: PackedStringArray = []
+	for u: Dictionary in _pl.inside.uses:
+		uses.append(String(u["do"]))
+	_check(uses.has("cot") and uses.has("locker") and uses.has("leave"), "F there sleeps, opens the locker or leaves")
+	_pl.energy = 0.9
+	_pl._use_indoors({"do": "cot"})
+	_check(_pl.busy == "inside", "no sleep while he is rested")
+	_pl.energy = 0.1
+	_pl._use_indoors({"do": "cot"})
+	_check(_pl.busy == "camp" and _pl.hut == hut and not _pl.exposed(), "asleep on the cot, nothing can reach him")
 	_pl.cancel_busy()
-	_check(_pl.busy == "" and _pl.hut == null, "and up again")
+	_check(_pl.busy == "inside" and _pl.hut == null, "and up again, still indoors")
+	_pl._use_indoors({"do": "locker"})
+	_check(_pl.pack_open, "the locker opens the inventory")
+	_pl.pack_open = false
+	_pl.leave_building()
+	_check(_pl.busy == "" and _pl.inside == null and Camp.locker_of(_pl) == null, "and out by the door")
 	_check(map.building_at(hut.origin) == hut, "the hut is on the map")
+	# A gate (Matt, 2026-12-12): placed like a fence section, he walks through it, animals do not.
+	_stand(_at(10))
+	_pl.pack["wood"] = 10
+	_pl.set_hot("gate")
+	var ge := Camp.faced_edge(_pl)
+	var gate_why := Camp.build_problem(_pl, "gate")
+	_check(gate_why == "", "room for a gate (%s)" % gate_why)
+	if gate_why == "":
+		_pl.use_held(true)
+		_check(map.hand_gates.has(ge) and map.edge_hp(ge) > 0.0 and map.is_gate(ge) and int(_pl.pack["wood"]) == 10 - int(Camp.COST["gate"]), "the gate stands and took its wood")
+		var gc := map.edge_cells(ge)
+		var ga := map.cell_center(gc[0])
+		var gb := map.cell_center(gc[1])
+		ga.y = map.ground_y(ga.x, ga.z)
+		gb.y = map.ground_y(gb.x, gb.z)
+		_pl.position = ga
+		_check(_pl.can_move(ga, gb) and map.fenced(gc[0], gc[1]), "he walks through it and it is a fence to everything else")
+		var kept := JSON.parse_string(JSON.stringify(Camp.to_dict())) as Dictionary
+		_check(kept.has("gates") and kept["gates"].size() == 1, "the gate is saved")
+		# The axe takes his own things down for half the wood (Matt, same day).
+		var before := int(_pl.pack["wood"])
+		for i in Camp.FENCE_CHOPS:
+			Camp.chop(_pl, {"fence": ge})
+		_check(map.edge_hp(ge) <= 0.0 and not map.hand_gates.has(ge) and int(_pl.pack["wood"]) == before + Camp.wood_back("gate"), "chopped down, the gate gives %d wood back" % Camp.wood_back("gate"))
+	Camp.store_of(hut)["raw"] = 1
+	_pl.pack["wood"] = 0
+	_check(Camp.chop(_pl, {"building": hut}) == "" and map.building_at(hut.origin) == hut, "a cabin with things in its locker is left standing")
+	Camp.store_of(hut)["raw"] = 0
+	var hut_at := hut.origin
+	for i in Camp.BUILDING_CHOPS:
+		Camp.chop(_pl, {"building": hut})
+	_check(map.building_at(hut_at) == null and not Game.buildings.has(hut) and int(_pl.pack["wood"]) == Camp.wood_back("hut") and _pl.home() == null, "the axe takes the cabin down for %d wood" % Camp.wood_back("hut"))
 	# A lookout (2026-12-11): built from a full load of wood, climbed, shot from.
 	_pl.set_held("build")
 	_pl.build_pick = "tower"

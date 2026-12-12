@@ -139,7 +139,7 @@ static func _heli(h: Helicopter) -> Dictionary:
 		var c := map.nearest_walkable(map.world_to_cell(h.position), 3)
 		if c == ParkMap.NO_CELL or up > Helicopter.SLING + 6.0:
 			return {"prompt": "Come down low over open ground to set %s down" % d.display_name}
-		return {"prompt": "F: set %s down here" % d.display_name, "do": func() -> void:
+		return {"prompt": Keys.short("drive") + ": set %s down here" % d.display_name, "do": func() -> void:
 			h.sling = null
 			_set_down(d, c)}
 	if h.cargo != null and is_instance_valid(h.cargo):
@@ -149,13 +149,13 @@ static func _heli(h: Helicopter) -> Dictionary:
 		var out := maxf(maxf(-h.position.x, h.position.x - size), maxf(-h.position.z, h.position.z - size))
 		var clinic := med.nearest_clinic(h.position)
 		if out > 40.0:
-			return {"prompt": "F: fly %s on to the mainland hospital" % g.first_name, "do": func() -> void:
+			return {"prompt": Keys.short("drive") + ": fly %s on to the mainland hospital" % g.first_name, "do": func() -> void:
 				h.cargo = null
 				if not c.is_empty():
 					c["to"] = "mainland"
 					med.delivered(c, true)}
 		if clinic != null and h.landed() and _flat(clinic.center(), h.position) < CLINIC_REACH:
-			return {"prompt": "F: hand %s over at the clinic" % g.first_name, "do": func() -> void:
+			return {"prompt": Keys.short("drive") + ": hand %s over at the clinic" % g.first_name, "do": func() -> void:
 				h.cargo = null
 				if not c.is_empty():
 					c["to"] = "clinic"
@@ -165,20 +165,20 @@ static func _heli(h: Helicopter) -> Dictionary:
 		var c := _guest_down(h.position, HELI_GUEST_REACH)
 		if not c.is_empty():
 			var g: Visitor = Game.live(c["guest"])
-			return {"prompt": "F: take %s aboard" % g.first_name, "do": func() -> void:
+			return {"prompt": Keys.short("drive") + ": take %s aboard" % g.first_name, "do": func() -> void:
 				_take_aboard(c, h, "Being flown to care by the owner")
 				h.cargo = g}
 	var asleep := _dino_near(h.position, SLING_REACH, 1)
 	if asleep != null:
 		var over := h.position.y - asleep.position.y
 		if over >= Helicopter.SLING - 1.0 and over <= Helicopter.SLING + 8.0:
-			return {"prompt": "F: sling %s" % asleep.display_name, "do": func() -> void:
+			return {"prompt": Keys.short("drive") + ": sling %s" % asleep.display_name, "do": func() -> void:
 				asleep.carried = true
 				h.sling = asleep}
 		return {"prompt": "Hover %s over %s to sling it" % ["lower" if over > Helicopter.SLING else "a little higher", asleep.display_name]}
 	var awake := _dino_near(h.position, DART_REACH, 0)
 	if awake != null and h.position.y - awake.position.y < DART_HEIGHT:
-		return {"prompt": "F: dart %s (%s)" % [awake.display_name, _money(Game.TRANQ_COST)], "do": func() -> void:
+		return {"prompt": Keys.short("drive") + ": dart %s (%s)" % [awake.display_name, _money(Game.TRANQ_COST)], "do": func() -> void:
 			h.darted += 1
 			_dart(awake, "helicopter")}
 	return {}
@@ -193,7 +193,7 @@ static func _ranger(j: Vehicle) -> Dictionary:
 		var c := map.nearest_walkable(j.cell(), 3)
 		if c == ParkMap.NO_CELL or not j.can_get_out():
 			return {"prompt": "Stop on open ground to let %s out" % d.display_name}
-		return {"prompt": "F: let %s out here" % d.display_name, "do": func() -> void:
+		return {"prompt": Keys.short("drive") + ": let %s out here" % d.display_name, "do": func() -> void:
 			j.carrying = null
 			_set_down(d, c)}
 	var d := _dino_near(j.position, JEEP_DART)
@@ -207,14 +207,14 @@ static func _ranger(j: Vehicle) -> Dictionary:
 				break
 	var dist := _flat(d.position, j.position)
 	if d.sick and dist < JEEP_TREAT:
-		return {"prompt": "F: treat %s (%s)" % [d.display_name, _money(Game.TREAT_COST)], "do": func() -> void:
+		return {"prompt": Keys.short("drive") + ": treat %s (%s)" % [d.display_name, _money(Game.TREAT_COST)], "do": func() -> void:
 			d.cure()
 			Game.charge(Game.TREAT_COST, "Staff work")
 			Game.post("You treated %s." % d.display_name, "good", true)}
 	if d.state != Dinosaur.State.SLEEP:
-		return {"prompt": "F: dart %s (%s)" % [d.display_name, _money(Game.TRANQ_COST)], "do": func() -> void: _dart(d, "jeep")}
+		return {"prompt": Keys.short("drive") + ": dart %s (%s)" % [d.display_name, _money(Game.TRANQ_COST)], "do": func() -> void: _dart(d, "jeep")}
 	if dist < JEEP_LOAD and j.can_get_out():
-		return {"prompt": "F: load %s into the jeep" % d.display_name, "do": func() -> void:
+		return {"prompt": Keys.short("drive") + ": load %s into the jeep" % d.display_name, "do": func() -> void:
 			d.carried = true
 			d.visible = false
 			j.carrying = d}
@@ -227,7 +227,7 @@ static func _mechanic(j: Vehicle) -> Dictionary:
 	var map := Game.map
 	for b in Game.buildings:
 		if b.broken and _flat(b.center(), j.position) < maxf(b.size.x, b.size.y) * Game.CELL * 0.5 + 6.0:
-			return {"prompt": "F: fix the %s (%s)" % [b.display_name(), _money(Game.FIX_COST)], "do": func() -> void:
+			return {"prompt": Keys.short("drive") + ": fix the %s (%s)" % [b.display_name(), _money(Game.FIX_COST)], "do": func() -> void:
 				Game.charge(Game.FIX_COST, "Staff work")
 				b.set_broken(false)
 				Game.post("You fixed the %s." % b.display_name(), "good", true)}
@@ -240,7 +240,7 @@ static func _mechanic(j: Vehicle) -> Dictionary:
 				best_d = dist
 				best = e
 	if best.x >= 0:
-		return {"prompt": "F: mend the fence (%s)" % _money(Game.REPAIR_COST), "do": func() -> void:
+		return {"prompt": Keys.short("drive") + ": mend the fence (%s)" % _money(Game.REPAIR_COST), "do": func() -> void:
 			Game.charge(Game.REPAIR_COST, "Staff work")
 			map.repair_fence(best)}
 	return {}
@@ -277,7 +277,7 @@ static func _bus(j: Vehicle) -> Dictionary:
 		if not j.can_get_out():
 			return {"prompt": "Doors shut. Nobody for this stop. %s" % _bound(j)}
 		# They are all going somewhere else, but the owner may turn them out.
-		return {"prompt": "Doors shut. Nobody for this stop. %s. F: everyone off here" % _bound(j), "do": func() -> void:
+		return {"prompt": "Doors shut. Nobody for this stop. %s. %s: everyone off here" % [_bound(j), Keys.short("drive")], "do": func() -> void:
 			j.let_off_here(Game.staff.stop_walk_cell(stop))}
 	if aboard == 0:
 		return {}
@@ -285,7 +285,7 @@ static func _bus(j: Vehicle) -> Dictionary:
 	# all off beside a path, to walk the rest.
 	var path := _path_near(j.position)
 	if j.can_get_out() and path != ParkMap.NO_CELL:
-		return {"prompt": "Doors shut. %s. F: everyone off here" % _bound(j), "do": func() -> void: j.let_off_here(path)}
+		return {"prompt": "Doors shut. %s. %s: everyone off here" % [_bound(j), Keys.short("drive")], "do": func() -> void: j.let_off_here(path)}
 	return {"prompt": "Doors shut. %s" % _bound(j)}
 
 
@@ -348,7 +348,7 @@ static func _tour(j: Vehicle) -> Dictionary:
 	if not j.can_get_out():
 		return {"prompt": "Stop at the station"}
 	if not j.riders.is_empty():
-		return {"prompt": "F: let the guests off", "do": func() -> void:
+		return {"prompt": Keys.short("drive") + ": let the guests off", "do": func() -> void:
 			var drops := map.access_cells(st, "visitor")
 			var drop := map.entrance_cell if drops.is_empty() else drops[0]
 			for v in j.riders:
@@ -361,7 +361,7 @@ static func _tour(j: Vehicle) -> Dictionary:
 			waiting += v.party_size()
 	if waiting == 0:
 		return {}
-	return {"prompt": "F: take guests aboard (%d waiting)" % waiting, "do": func() -> void:
+	return {"prompt": Keys.short("drive") + ": take guests aboard (%d waiting)" % waiting, "do": func() -> void:
 		var seats := 0
 		while not st.queue.is_empty():
 			var v: Visitor = st.queue[0]
@@ -384,7 +384,7 @@ static func _medic(m: Medic) -> Dictionary:
 		var g := m.cargo
 		var clinic := med.nearest_clinic(m.position)
 		if clinic != null and m.can_get_out() and _flat(clinic.center(), m.position) < CLINIC_REACH * 0.6:
-			return {"prompt": "F: hand %s over at the clinic" % g.first_name, "do": func() -> void:
+			return {"prompt": Keys.short("drive") + ": hand %s over at the clinic" % g.first_name, "do": func() -> void:
 				var c := med.case_of(g)
 				m.cargo = null
 				if not c.is_empty():
@@ -397,10 +397,10 @@ static func _medic(m: Medic) -> Dictionary:
 	if not m.can_get_out():
 		return {"prompt": "Stop beside %s" % g.first_name}
 	if bool(c["critical"]):
-		return {"prompt": "F: lift %s aboard (he needs the clinic)" % g.first_name if g.male else "F: lift %s aboard (she needs the clinic)" % g.first_name, "do": func() -> void:
+		return {"prompt": Keys.short("drive") + ": lift %s aboard (he needs the clinic)" % g.first_name if g.male else Keys.short("drive") + ": lift %s aboard (she needs the clinic)" % g.first_name, "do": func() -> void:
 			_take_aboard(c, m, "Being driven to the clinic by the owner")
 			m.cargo = g}
-	return {"prompt": "F: treat %s" % g.first_name, "do": func() -> void:
+	return {"prompt": Keys.short("drive") + ": treat %s" % g.first_name, "do": func() -> void:
 		var was: Object = Game.live(c["by"])
 		med.treated_on_spot(c)
 		if is_instance_valid(was) and was is Medic and (was as Medic).case == c:
@@ -420,7 +420,7 @@ static func _cart(c: SecurityCart) -> Dictionary:
 		if far < 14.0 + (b.data["size"] as Vector2i).length():
 			if not c.can_get_out():
 				return {"prompt": "Stop at the %s" % b.display_name()}
-			return {"prompt": "F: calm the guest in the %s" % b.display_name(), "do": func() -> void:
+			return {"prompt": Keys.short("drive") + ": calm the guest in the %s" % b.display_name(), "do": func() -> void:
 				c.settled += 1
 				sec.settle_now(s)}
 		return {"prompt": "A guest is making a scene in the %s: %s %s" % [b.display_name(), Units.dist(far), ParkMap.compass(b.center().x - c.position.x, b.center().z - c.position.z)]}

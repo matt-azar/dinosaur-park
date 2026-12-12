@@ -31,11 +31,15 @@ extends Node3D
 ## the same skeleton and carry the same clips.
 const MODEL := "res://assets/people/owner.glb"
 ## How much smaller his hands are drawn than the model has them.
-const HAND_SCALE := 0.8
+const HAND_SCALE := 0.9
 const MODEL_PARK := "res://assets/people/owner_park.glb"
 ## Where the left heel strikes in each stepping clip (share of its length).
 const STRIKE := {"walk": 0.0, "jog": 0.95, "sprint": 0.85, "crouch_walk": 0.0, "crawl": 0.25, "swim": 0.85}
 ## The stepping clips' own ground speeds, m/s (tools/people/owner_speeds.gd).
+## Up to this speed he walks, the walk clip alone, its cycle quickened to the
+## ground covered (Matt, 2026-12-12: at the plain pace he looked like a runner).
+## Past it the jog comes in. A little over Player.WALK_SPEED.
+const WALK_UP_TO := 1.75
 const PACE := {"walk": 0.92, "jog": 3.01, "sprint": 4.42, "crouch_walk": 0.70, "crawl": 0.40, "swim": 0.62}
 ## Actions: clip, where in it to start, real seconds, the legs too.
 const ACTIONS := {
@@ -58,9 +62,25 @@ var prone_k := 0.0
 var swim_k := 0.0
 var sleep_k := 0.0
 var move_k := 0.0
+var air_k := 0.0     # off the ground in a jump: knees tucked, feet not reaching for the ground
 var aim_k := 0.0
 var mud := 0.0
 var force_aim := -1.0   # pictures (--ownerlook): sighting in without the mouse
+## In a vehicle (Matt, 2026-12-12: the old crowd figure sat at the wheel):
+## `Player` sets these each frame. `seat` is the cushion in the world, its
+## basis the vehicle's; `wheel` how far ahead the wheel is, below 0 for a
+## passenger, whose hands stay in his lap.
+var seated := false
+var seat := Transform3D.IDENTITY
+var wheel := -1.0
+## The pelvis over the cushion, and the steering wheel from the cushion
+## (up, then ahead by WHEEL_AHEAD plus a share of `wheel`) and its grips
+## either side.
+const SEAT_HIPS := 0.13
+const WHEEL_UP := 0.40
+const WHEEL_AHEAD := 0.25
+const WHEEL_SHARE := 0.25
+const WHEEL_GRIP := 0.17
 
 static var _scenes := {}   # model path -> PackedScene
 var _mat: ShaderMaterial
@@ -111,7 +131,7 @@ func _process(_delta: float) -> void:
 		return
 	var r := player.rifle
 	if r != null and r.visible and r.on_body > 0:
-		r.global_transform = rifle_in_hands() if r.on_body == 2 else rifle_slung()
+		r.global_transform = rifle_in_hands() * r.work() if r.on_body == 2 else rifle_slung()
 	var a := player.axe
 	if a != null and a.visible and a.on_body:
 		a.global_transform = axe_in_hand()
@@ -157,7 +177,8 @@ func _ready() -> void:
 		_tracks[clip] = [rt, rb, pt, pb]
 	ap.queue_free()
 	for nm in ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head", "thigh_l", "calf_l", "foot_l",
-			"thigh_r", "calf_r", "foot_r", "hand_l", "hand_r", "index_01_r", "pinky_01_r", "middle_01_r"]:
+			"thigh_r", "calf_r", "foot_r", "hand_l", "hand_r", "index_01_r", "pinky_01_r", "middle_01_r",
+			"upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r"]:
 		_bone[nm] = skel.find_bone(nm)
 	_upper.resize(n)
 	for b in n:
@@ -208,6 +229,11 @@ func update(delta: float) -> void:
 	var p := player
 	if p == null or delta <= 0.0:
 		return
+	if seated:
+		_idle_t += delta
+		if is_visible_in_tree():
+			_pose_seated()
+		return
 	var sleeping := p.busy == "camp"
 	if sleep_k > 0.5 and not sleeping:
 		sleep_k = 0.0
@@ -218,6 +244,7 @@ func update(delta: float) -> void:
 	sleep_k = move_toward(sleep_k, 1.0 if sleeping else 0.0, delta * 1.2)
 	var pace := p.walk_pace() if p.busy in ["", "deck", "inside"] else 0.0
 	move_k = move_toward(move_k, smoothstep(0.06, 0.45, pace), delta * 5.0)
+	air_k = move_toward(air_k, 1.0 if p.leap > 0.03 else 0.0, delta * (9.0 if p.leap > 0.03 else 6.0))
 	var sighting := p.rifle != null and p.armed() and p.stance != Player.Stance.PRONE
 	aim_k = p.rifle.aim_k if sighting else move_toward(aim_k, 0.0, delta * 5.0)
 	if force_aim >= 0.0:
@@ -236,8 +263,8 @@ func update(delta: float) -> void:
 	if aim_k > 0.05 and p.rig != null and force_aim < 0.0:
 		want_yaw = wrapf(p.rig.yaw + PI - p.heading, -PI, PI)
 	_yaw = lerp_angle(_yaw, want_yaw, 1.0 - exp(-delta * 14.0))
-	rotation.y = _yaw
-	position.y = swim_k * SWIM_LIFT
+	# Whole, not only the yaw: a seat in a vehicle may have moved and tilted him.
+	transform = Transform3D(Basis(Vector3.UP, _yaw), Vector3(0, swim_k * SWIM_LIFT, 0))
 	if not is_visible_in_tree():
 		return
 	_mat.set_shader_parameter("mud", mud)
@@ -246,7 +273,7 @@ func update(delta: float) -> void:
 
 func _pose(delta: float, pace: float) -> void:
 	# Stepping: one cycle for all the stepping clips, by ground covered.
-	var w_jog := clampf((pace - PACE["walk"]) / (PACE["jog"] - PACE["walk"]), 0.0, 1.0)
+	var w_jog := clampf((pace - WALK_UP_TO) / (PACE["jog"] - WALK_UP_TO), 0.0, 1.0)
 	var w_sprint := clampf((pace - PACE["jog"]) / (PACE["sprint"] - PACE["jog"]), 0.0, 1.0)
 	var d_stand := lerpf(_stride("walk"), _stride("jog"), w_jog) if w_sprint <= 0.0 else lerpf(_stride("jog"), _stride("sprint"), w_sprint)
 	var d := lerpf(lerpf(lerpf(d_stand, _stride("crouch_walk"), crouch_k), _stride("crawl"), prone_k), _stride("swim"), swim_k)
@@ -277,6 +304,9 @@ func _pose(delta: float, pace: float) -> void:
 				_a_rot[b] = _a_rot[b].slerp(_b_rot[b], go)
 				if _posed[b] == 1:
 					_a_pos[b] = _a_pos[b].lerp(_b_pos[b], go)
+	# In the air: the legs part way to the crouch.
+	if air_k > 0.001:
+		_lay(_a_rot, _a_pos, "crouch_idle", _loop_t("crouch_idle", _idle_t), air_k * 0.45, 0.0)
 	# The rifle at the shoulder in the upper body.
 	var aim := aim_k * (1.0 - prone_k) * (1.0 - swim_k) * (1.0 - sleep_k)
 	if aim > 0.001:
@@ -298,6 +328,29 @@ func _pose(delta: float, pace: float) -> void:
 	_aim_spine()
 	_turn_head(delta)
 	_feet(delta)
+
+
+## Sitting in a vehicle: the sitting clip, the pelvis set on the cushion and,
+## at the wheel, both hands on it (two-bone arms).
+func _pose_seated() -> void:
+	_lay(_a_rot, _a_pos, "sit", _loop_t("sit", _idle_t), 1.0, 1.0)
+	_write()
+	var b := seat.basis.orthonormalized()
+	global_transform = Transform3D(b, seat.origin)
+	var pelvis := skel.global_transform * skel.get_bone_global_pose(_bone["pelvis"]).origin
+	global_position += seat.origin + b.y * SEAT_HIPS - pelvis
+	if wheel < 0.0:
+		return
+	var to_skel := skel.global_transform.affine_inverse()
+	var mid := seat.origin + b.y * WHEEL_UP + b.z * (WHEEL_AHEAD + wheel * WHEEL_SHARE)
+	# His left is +X in his own space.
+	for side: String in ["l", "r"]:
+		var grip := mid + b.x * (WHEEL_GRIP if side == "l" else -WHEEL_GRIP)
+		var hand: int = _bone["hand_" + side]
+		_two_bone(_bone["upperarm_" + side], _bone["lowerarm_" + side], hand, to_skel * grip)
+		# The hand along the forearm, palm in toward the rim.
+		var fore := skel.get_bone_global_pose(_bone["lowerarm_" + side]).basis
+		_set_global(hand, fore)
 
 
 func _stride(clip: String) -> float:
@@ -387,7 +440,7 @@ func _feet(delta: float) -> void:
 	# In a viewing building each foot goes on the tread or floor under it.
 	var climbing := p.busy == "deck" and p.walkway != null
 	on_land = on_land or climbing
-	var k := (1.0 - prone_k) * (1.0 - sleep_k) * (1.0 - swim_k) * (1.0 if on_land else 0.0)
+	var k := (1.0 - prone_k) * (1.0 - sleep_k) * (1.0 - swim_k) * (1.0 - air_k) * (1.0 if on_land else 0.0)
 	var to_world := skel.global_transform
 	var base := global_position.y
 	var feet := [_bone["foot_l"], _bone["foot_r"]]

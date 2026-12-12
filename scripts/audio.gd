@@ -102,6 +102,13 @@ const SOUNDS := {
 	"music_loop": {"bus": "Music", "db": -4.0, "loop": true},
 	# The main menu's theme: a Riff song, built by tools/music/build.py.
 	"music_menu": {"bus": "Music", "db": -8.0, "loop": true},
+	# The rifle in his hands (Matt, 2026-12-12): hits heard at his ear, the
+	# bolt and the rounds timed with the rifle's movements (Rifle._cue, Rifle.work).
+	"hit_flesh": {"bus": "Effects", "db": -1.0, "prio": 4, "dist": 15.0},
+	"hit_kill": {"bus": "Effects", "db": 0.0, "prio": 4, "dist": 15.0},
+	"bolt_open": {"bus": "Effects", "db": -3.0, "prio": 3, "dist": 15.0},
+	"bolt_close": {"bus": "Effects", "db": -2.0, "prio": 3, "dist": 15.0},
+	"round_in": {"bus": "Effects", "db": -4.0, "prio": 3, "dist": 15.0},
 }
 
 ## Each species' calls: idle, alarm (fleeing, hunting) and rage (rampage,
@@ -873,7 +880,7 @@ func _player_steps() -> void:
 		return   # wading or swimming: no footfalls
 	var c := Game.map.world_to_cell(pl.position)
 	var hard := Game.map.in_bounds(c) and (Game.map.path[Game.map.idx_v(c)] == 1 or Game.map.is_road(c))
-	var run: bool = pl.running() if pl.has_method("running") else Input.is_key_pressed(KEY_SHIFT)
+	var run: bool = pl.running() if pl.has_method("running") else false
 	at("step_path" if hard else "step_grass", pl.position, 2.0 if run else 0.0, _rng.randf_range(0.9, 1.1))
 
 

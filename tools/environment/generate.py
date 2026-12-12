@@ -81,7 +81,7 @@ HUMAN = ("Single isolated 3D game character reference render of {subject}. Seen 
  "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, clean and well kept, "
  "soft even overcast lighting.")
 HUMANS = {'owner', 'owner_park'}
-PROPS = {'rifle', 'axe'}  # the axe (Matt, 2026-12-11) lies with its head at the right
+PROPS = {'rifle', 'rifle_iron', 'axe'}  # the axe (Matt, 2026-12-11) lies with its head at the right
 # The owner's office (Matt, 2026-12-11: "an office in the headquarters", "make sure it looks nice"):
 # furniture seen as the buildings are, but in the office's own materials.
 FURNITURE = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
@@ -92,7 +92,25 @@ FURNITURE = ("Single isolated 3D game asset reference render of {subject}. Three
  "stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, soft even overcast lighting.")
 FURNISHINGS = {'owner_desk', 'owner_chair', 'trophy_cabinet', 'office_computer', 'chesterfield_sofa',
  'office_bookcase', 'fossil_skull', 'floor_globe', 'banker_lamp', 'reception_desk', 'filing_cabinet', 'visitor_chair',
- 'potted_palm', 'framed_painting', 'island_map', 'coffee_table'}
+ 'potted_palm', 'framed_painting', 'island_map', 'coffee_table', 'camp_locker', 'camp_cot', 'camp_gate', 'camp_spear', 'camp_snare'}
+# The abandoned research outpost in a nature reserve (Matt, 2026-12-12: "sparsely placed and
+# heavily overgrown buildings (not used in years)", "remnants of some sort of abandoned research
+# outpost"): the park's own palette decades on, left to the jungle.
+RUIN = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
+ "camera slightly above eye level, the whole object in frame with margin, centered, on a plain flat light-gray studio "
+ "background, no ground beyond the object's own base and the plants growing on it, no people, no animals, no lettering or readable text, no cast shadow. "
+ "Art style: a tropical island research outpost of the 1970s abandoned for decades and taken back by the jungle: "
+ "faded cream and pale green paint peeling off, rust, moss and dark water stains, heavy green vines and creepers, ferns and small saplings growing on it; "
+ "stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, soft even overcast lighting.")
+RUINS = {'ruin_lab', 'ruin_bunkhouse', 'ruin_relay', 'ruin_tank', 'ruin_truck', 'ruin_shed', 'supply_crate', 'ruin_garage'}
+# The old truck in the garage (Matt, 2026-12-12): sheltered for decades, so dust and rust, no plants.
+OLD = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
+ "camera slightly above eye level, the whole object in frame with margin, centered, on a plain flat light-gray studio "
+ "background, no ground plane, no people, no animals, no lettering or readable text, no cast shadow. "
+ "Art style: stylized realism with hand-painted textures like an early-2000s console game, weathered and dusty but intact, "
+ "chunky readable shapes, soft even overcast lighting.")
+OLDS = {'old_truck'}
+RUIN_PROPS = {'supply_crate'}  # fitted by office_props.py like the furniture
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):
     HEADERS['Authorization'] = 'Key ' + os.environ['FAL_KEY']
@@ -123,7 +141,7 @@ def run(model, body, label):
 def fetch(url, path):
     urllib.request.urlretrieve(url, path)
 def ref(name, prompts):
-    out = run('fal-ai/nano-banana-2', {'prompt': (HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
+    out = run('fal-ai/nano-banana-2', {'prompt': (RUIN if name in RUINS else OLD if name in OLDS else HUMAN if name in HUMANS else PROP if name in PROPS else TREE if name in TREES else BIPED if name in BIPEDS else DINO if name in DINOS else BIRD if name in BIRDS else ANIMAL if name in ANIMALS else FURNITURE if name in FURNISHINGS else STYLE).format(subject=prompts[name]), 'aspect_ratio': '9:16' if name in TREES else '16:9' if name in PROPS else '1:1',
         'num_images': 1, 'output_format': 'jpeg', 'resolution': '4K' if name in DETAIL else '1K'}, name)
     url = out['images'][0]['url']
     fetch(url, SRC / 'refs' / (name + '.jpg'))

@@ -75,6 +75,17 @@ SPECS = {
     "dome_entrance": (1.9, 0, 3.8, 1300),
     "balloon_kiosk": (1.7, 0, 1.7, 900),
     "security_post": (3.8, 0, 3.8, 1600),
+    "camp_cabin": (3.8, 0, 3.8, 1800),
+    # The abandoned outpost in a reserve (2026-12-12): ruins under vines, sized to their footprints.
+    "ruin_lab": (9.6, 0, 5.6, 2000),
+    "ruin_bunkhouse": (11.6, 0, 5.6, 2000),
+    "ruin_relay": (7.6, 0, 7.6, 1800),
+    "ruin_tank": (5.6, 0, 5.6, 1400),
+    "ruin_truck": (3.6, 0, 5.8, 1400),
+    "ruin_shed": (5.6, 0, 3.6, 1400),
+    # The mechanic's garage (Matt, 2026-12-12): the workshop is the building, the open bay hangs off its side.
+    "ruin_garage": (9.6, 0, 7.6, 2000),
+    "old_truck": (2.10, 2.15, 4.40, 2600),
     "staff_lodge": (9.6, 0, 7.4, 2200),
     # Giant trees (2026-12-10): the height sets the size, crowns begin about 9 m up.
     "giant_a": (8.0, 16.0, 8.0, 420),
@@ -113,7 +124,7 @@ PROPS = [
 for name, triangles in zip(PROPS, [500, 360, 260, 480, 300, 320, 110, 64, 180, 210]):
     SPECS[name] = (1, 1, 1, triangles)
 
-FLEET = {"tour", "ranger", "maintenance", "bus", "helicopter", "medic_buggy", "security_cart"}
+FLEET = {"old_truck", "tour", "ranger", "maintenance", "bus", "helicopter", "medic_buggy", "security_cart"}
 OUT = Path("assets/environment")
 # Quarter turns after squaring the footprint. Set from the +Z contact sheet.
 TURNS = {"bench": 2}
@@ -132,7 +143,10 @@ DETAIL.update({"garden": (6000, 1024), "flower_garden": (5000, 1024), "topiary":
     "dig_pit": (5000, 1024), "playground": (5500, 1024),
     "helipad": (3500, 1024), "picnic_area": (5000, 1024),
     # The Employee Lodge: the usual route smeared its plain back wall.
-    "staff_lodge": (6000, 1024)})
+    "staff_lodge": (6000, 1024),
+    # The outpost's ruins: vines and ferns all over, like the gardens.
+    "ruin_lab": (6000, 1024), "ruin_bunkhouse": (6000, 1024), "ruin_relay": (5000, 1024),
+    "ruin_tank": (4500, 1024), "ruin_truck": (4500, 1024), "ruin_shed": (4500, 1024), "ruin_garage": (6000, 1024)})
 
 
 def rotation(angle):

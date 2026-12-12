@@ -477,6 +477,76 @@ def rifle_bolt():
     return out, False
 
 
+def _steel(f, d=0.02):
+    """A small steel click at about f Hz."""
+    return (bandpass(noise(secs(d)), f * 0.6, f * 1.6) * env_perc(d, 0.0003, d * 0.25)
+            + np.sin(2 * np.pi * f * t_axis(d)) * env_perc(d, 0.0003, d * 0.3) * 0.4)
+
+
+def _thud(dur, f0, f1, decay, tick_hz, tick_gain, seed_n):
+    """A bullet striking an animal: a crisp tick on top of a meaty, falling thump."""
+    seed(seed_n)
+    out = np.zeros(secs(dur))
+    tick = bandpass(noise(secs(0.012)), tick_hz * 0.7, tick_hz * 1.5) * env_perc(0.012, 0.0002, 0.0025)
+    place(out, tick, 0, tick_gain)
+    sweep = curve([(0, f0), (decay * 2.5, f1)], dur * 0.8, "exp")
+    body = np.sin(2 * np.pi * lib.phase_of(sweep)) * env_perc(dur * 0.8, 0.0015, decay)
+    place(out, drive(body, 2.2), secs(0.002), 1.0)
+    slap = lowpass(noise(secs(0.08), "pink"), 900) * env_perc(0.08, 0.0008, 0.018)
+    place(out, slap, secs(0.001), 0.7)
+    return out
+
+
+def hit_flesh():
+    """Hit marker sound (Matt, 2026-12-12: "a quick thudding/clunking sound
+    (like in FPS games). Make it satisfying"): a crisp tick and a short, punchy
+    thump, heard at the shooter's ear when a bullet strikes an animal."""
+    return _thud(0.22, 190, 70, 0.045, 3400, 0.9, 91), False
+
+
+def hit_kill():
+    """The same for a kill: a deeper, heavier thump and a second, brighter
+    clunk just after, so a kill is known by ear."""
+    out = _thud(0.42, 150, 45, 0.09, 2600, 1.0, 92)
+    place(out, _steel(1900, 0.03) * 0.8 + _thud(0.1, 260, 140, 0.02, 4200, 0.6, 93)[:secs(0.03)] * 0.5, secs(0.075), 0.9)
+    return out, False
+
+
+def bolt_open():
+    """The bolt lifted and drawn back (2026-12-12, after Matt's ask that the
+    reload's sounds tell when the rifle is ready): a click, a slide, a stop."""
+    seed(94)
+    out = np.zeros(secs(0.26))
+    place(out, _steel(3200), 0, 1.0)
+    slide = bandpass(noise(secs(0.1)), 1500, 5000) * env_adsr(0.1, 0.01, 0.02, 0.6, 0.03) * 0.4
+    place(out, slide, secs(0.05), 1.0)
+    place(out, _steel(2400, 0.03), secs(0.16), 1.1)
+    return out, False
+
+
+def bolt_close():
+    """The bolt run home and turned down: a slide, a firm clack as it seats and
+    a bright lock click at 0.14 s. That last click means it can fire."""
+    seed(95)
+    out = np.zeros(secs(0.24))
+    slide = bandpass(noise(secs(0.07)), 1500, 5000) * env_adsr(0.07, 0.01, 0.02, 0.6, 0.02) * 0.4
+    place(out, slide, 0, 1.0)
+    seat = _steel(2700, 0.03) + lowpass(noise(secs(0.03), "pink"), 1200) * env_perc(0.03, 0.0005, 0.008) * 0.8
+    place(out, seat, secs(0.07), 1.2)
+    place(out, _steel(3800, 0.025), secs(0.14), 1.3)
+    return out, False
+
+
+def round_in():
+    """A cartridge pressed down into the magazine: a click and a brass tink."""
+    seed(96)
+    out = np.zeros(secs(0.1))
+    place(out, _steel(2200, 0.025), 0, 1.0)
+    tink = np.sin(2 * np.pi * 5200 * t_axis(0.05)) * env_perc(0.05, 0.0003, 0.012)
+    place(out, tink, secs(0.012), 0.35)
+    return out, False
+
+
 def axe_chop():
     """An axe biting into a trunk (2026-12-11): a dull wooden thunk with a
     short crack of splitting wood on top."""
@@ -861,6 +931,11 @@ SPECS = {
     "minigun": (minigun, -15),
     "rifle": (rifle, -16),
     "rifle_bolt": (rifle_bolt, -24),
+    "hit_flesh": (hit_flesh, -15),
+    "hit_kill": (hit_kill, -15),
+    "bolt_open": (bolt_open, -23),
+    "bolt_close": (bolt_close, -22),
+    "round_in": (round_in, -24),
     "axe_chop": (axe_chop, -18),
     "tree_fall": (tree_fall, -17),
     "fire_loop": (fire_loop, -24),

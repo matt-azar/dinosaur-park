@@ -45,7 +45,10 @@ securitytest | --demo --securitytest
 marketingtest | --demo --marketingtest
 tickettest   | --demo --tickettest
 menutest     | --demo --menutest
+icontest     | --demo --icontest
+keytest      | --demo --keytest
 lodgetest    | --demo --lodgetest
+bollardtest  | --demo --speed=4 --bollardtest
 shifttest    | --demo --speed=4 --shifttest
 audittest    | --demo --audittest
 roadtest     | --demo --roadtest
@@ -80,7 +83,13 @@ herdtest     | --demo --herdtest
 titantest    | --demo --speed=4 --titantest
 reservetest  | --reserve --speed=4 --reservetest
 rifletest    | --reserve --speed=4 --rifletest
+missiontest  | --mission=summit --speed=4 --missiontest
+straytest    | --mission=stray --speed=4 --missiontest | MISSIONTEST PASS
+devedittest  | --devedittest
+hittest      | --demo --hittest
 camptest     | --reserve --speed=4 --camptest
+wildtest     | --reserve --speed=4 --wildtest
+outposttest  | --reserve --speed=4 --outposttest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest
 showtest     | --demo --showtest
@@ -106,6 +115,10 @@ paleo-two    | --paleotest=two                         | PACETEST PASS
 paleo-aggr   | --paleotest=aggressive                  | PACETEST PASS
 titletest    | --title --titletest
 terraintest  | --terraintest
+nativetest   | --nativetest
+nativeoff    | --nativetest --nonative                 | NATIVETEST PASS
+guesttest    | --demo --crowd=150 --guesttest
+guestoff     | --demo --crowd=150 --guesttest --nonative | GUESTTEST PASS
 migratetest  | --migratetest
 rigtest      | SCENE tools/rigging/check.tscn
 '

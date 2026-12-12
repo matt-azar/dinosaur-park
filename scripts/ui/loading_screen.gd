@@ -432,7 +432,7 @@ func _draw_screen() -> void:
 	v.draw_rect(Rect2(panel_rect.position + Vector2(0, 14 * u), Vector2(maxf(2.0, 3 * u), ph - 28 * u)), ACCENT)
 	var a := clampf(minf(_tip_t / 0.4, (TIP_SECONDS - _tip_t) / 0.4), 0.0, 1.0)
 	v.draw_string(font, panel_rect.position + Vector2(24 * u, 32 * u), String(tip[0]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(14 * u), Color(ACCENT, a))
-	v.draw_multiline_string(font, panel_rect.position + Vector2(24 * u, 60 * u), String(tip[1]), HORIZONTAL_ALIGNMENT_LEFT, pw - 48 * u, roundi(18 * u), 2, Color(TEXT, a))
+	v.draw_multiline_string(font, panel_rect.position + Vector2(24 * u, 60 * u), Keys.relabel(String(tip[1]), "park"), HORIZONTAL_ALIGNMENT_LEFT, pw - 48 * u, roundi(18 * u), 2, Color(TEXT, a))
 
 
 ## A three-toed trackway: prints appear one by one, left and right, and fade

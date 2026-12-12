@@ -3,7 +3,9 @@
 #
 #   tools/setup.sh [--meshopt] [--speech] [--all] [--no-import]
 #
-#   (always)     Godot 4.7 on PATH as `godot`, then the project imported
+#   (always)     Godot 4.7 on PATH as `godot`, Zig (pinned) and the game's native
+#                library built for this machine (native/build.sh), then the project imported
+#   --no-native  skip Zig and the native library (the game then runs its GDScript versions)
 #   --meshopt    meshoptimizer built for the model tools (tools/environment, tools/rigging)
 #   --speech     the Kokoro text-to-speech model files in tools/speech/cache/
 #   --all        both of the above
@@ -24,15 +26,26 @@ GODOT_VERSION=4.7-stable
 GODOT_ZIP=Godot_v${GODOT_VERSION}_linux.x86_64.zip
 GODOT_URL=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/${GODOT_ZIP}
 MESHOPT_COMMIT=a225a57   # the commit tools/environment/README.md was tested with
+# Zig for native/ (docs/native.md), from the Zig project's own PyPI package:
+# ziglang.org is blocked from cloud threads, PyPI is not. Keep in step with
+# ZIG_VERSION in native/build.sh.
+ZIG_VERSION=0.17.1
+ZIG_WHEEL_x86_64=ziglang-0.17.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl
+ZIG_SHA_x86_64=ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54
+ZIG_URL_x86_64=https://files.pythonhosted.org/packages/59/e3/2a34676370a11c36b7cd04ffb2439c1089c0530cf4b01408c77cf7f8d9c3/$ZIG_WHEEL_x86_64
+ZIG_WHEEL_aarch64=ziglang-0.17.1-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl
+ZIG_SHA_aarch64=b7c5f02fccd40f89b999ee16a1f5ddced56e6182370f8affe494bcf8a28cf07e
+ZIG_URL_aarch64=https://files.pythonhosted.org/packages/91/72/bb7c4f098ba3e535fa2ebefd9f26327ba63fb0672562959255cb5dd37aff/$ZIG_WHEEL_aarch64
 
-MESHOPT=0; SPEECH=0; IMPORT=1
+MESHOPT=0; SPEECH=0; IMPORT=1; NATIVE=1
 for a in "$@"; do
 	case $a in
 		--meshopt) MESHOPT=1 ;;
 		--speech) SPEECH=1 ;;
 		--all) MESHOPT=1; SPEECH=1 ;;
 		--no-import) IMPORT=0 ;;
-		-h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+		--no-native) NATIVE=0 ;;
+		-h|--help) sed -n '2,22p' "$0"; exit 0 ;;
 		*) echo "setup: unknown option $a" >&2; exit 64 ;;
 	esac
 done
@@ -72,6 +85,43 @@ else
 	say "installed $(godot --version | head -1) at ~/.local/bin/godot"
 fi
 ln -sf "$ROOT/play" "$HOME/.local/bin/dinopark"
+
+# --- Zig and the native library ---------------------------------------------
+if [ $NATIVE = 1 ]; then
+	zdir=$HOME/.local/opt/zig-$ZIG_VERSION
+	if [ -x "$zdir/zig" ] && [ "$("$zdir/zig" version)" = "$ZIG_VERSION" ]; then
+		say "Zig $ZIG_VERSION is installed"
+	else
+		arch=$(uname -m)
+		wheel_var=ZIG_WHEEL_$arch; sha_var=ZIG_SHA_$arch; url_var=ZIG_URL_$arch
+		if [ "$(uname -s)" != Linux ] || [ -z "${!wheel_var:-}" ]; then
+			say "no pinned Zig for $(uname -s) $arch: native/build.sh will use uv (uv run --with ziglang==$ZIG_VERSION)"
+		else
+			wheel=$CACHE/${!wheel_var}
+			if [ ! -s "$wheel" ]; then
+				say "downloading Zig $ZIG_VERSION (about 100 MB)"
+				curl -fsSL --retry 4 --retry-delay 3 -o "$wheel.part" "${!url_var}"
+				mv "$wheel.part" "$wheel"
+			else
+				say "Zig from the cache"
+			fi
+			echo "${!sha_var}  $wheel" | sha256sum -c --quiet - || { rm -f "$wheel"; echo "setup: the Zig download does not match its checksum" >&2; exit 1; }
+			tmp=$(mktemp -d)
+			unzip -q "$wheel" 'ziglang/*' -d "$tmp"
+			rm -rf "$zdir"; mkdir -p "$(dirname "$zdir")"
+			mv "$tmp/ziglang" "$zdir"; rm -rf "$tmp"
+			chmod +x "$zdir/zig"
+			say "installed Zig $("$zdir/zig" version) at $zdir"
+		fi
+	fi
+	[ -x "$zdir/zig" ] && ln -sf "$zdir/zig" "$HOME/.local/bin/zig"
+	case "$(uname -s)-$(uname -m)" in
+		Linux-x86_64) native/build.sh linux ;;
+		Linux-aarch64) native/build.sh linux-arm ;;
+		Darwin-*) native/build.sh macos ;;
+		*) say "no native target for this machine: the game runs its GDScript versions" ;;
+	esac
+fi
 
 # --- meshoptimizer ----------------------------------------------------------
 if [ $MESHOPT = 1 ]; then

@@ -36,6 +36,7 @@ const VITALS := [
 
 var _font: Font
 var _t := 0.0
+var hud: Hud   # for the status bar's width, which the compass keeps clear of
 
 
 func _ready() -> void:
@@ -68,6 +69,7 @@ func _draw() -> void:
 	_vitals(pl)
 	_hotbar(pl)
 	_compass(pl)
+	_clock()
 	_hurt_from(pl)
 	_marker(pl)
 	_breath(pl)
@@ -88,9 +90,17 @@ func _vitals(pl: Player) -> void:
 	# What he is doing and how far off an animal would make him out.
 	var stance := pl.stance_name()
 	var seen := pl.seen_from()
-	var line := stance if pl.busy == "camp" or pl.on_lookout() else "%s, seen from %s" % [stance, Units.dist(seen)]
+	var line := stance if pl.busy == "camp" or pl.on_lookout() else "%s, visible from %s" % [stance, Units.dist(seen)]
 	var warn := Color(0.55, 0.9, 0.5).lerp(Color(1.0, 0.5, 0.35), clampf((seen - 10.0) / 40.0, 0.0, 1.0))
 	_text(box.position + Vector2(10, 20), line, 14, warn if pl.busy == "" else DIM)
+	# What ails him, stacked above the box (Ailments).
+	var ails := Ailments.status(pl)
+	for i in ails.size():
+		var row: Array = ails[ails.size() - 1 - i]
+		var w := _font.get_string_size(String(row[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 20.0
+		var r := Rect2(box.position.x, box.position.y - 26.0 * (i + 1), w, 22.0)
+		draw_rect(r, BACK)
+		_text(r.position + Vector2(10, 16), String(row[0]), 14, row[1])
 	if pl.torch_on:
 		_text(box.position + Vector2(box.size.x - 10, 20), "Torch", 13, GOLD, HORIZONTAL_ALIGNMENT_RIGHT, 0.0)
 	for i in 4:
@@ -111,21 +121,31 @@ func _vitals(pl: Player) -> void:
 # --- Bottom middle: hotbar ----------------------------------------------------
 
 func _hotbar(pl: Player) -> void:
-	var n := Player.TOOLS.size()
+	var tools: Array = pl.hotbar()   # the number keys and the wheel
+	var n := tools.size()
 	var wide := SLOT.x * n + GAP * (n - 1)
 	var x0 := (size.x - wide) * 0.5
 	var y0 := size.y - BOTTOM - SLOT.y
+	var darting := pl.held == "rifle" and pl.rifle.ammo == "dart"
+	var in_hand := pl.hot()
 	for i in n:
-		var what: String = Player.TOOLS[i]
+		var what: String = tools[i]
 		var r := Rect2(Vector2(x0 + i * (SLOT.x + GAP), y0), SLOT)
-		var on := pl.held == what
+		var on := what == in_hand
 		draw_rect(r, Color(0.12, 0.14, 0.12, 0.85) if on else BACK)
 		draw_rect(r, GOLD if on else Color(1, 1, 1, 0.18), false, 2.0 if on else 1.0)
-		_text(r.position + Vector2(5, 14), str(i + 1), 12, GOLD if on else DIM)
-		_text(Vector2(r.position.x, r.position.y + 25), Player.TOOL_NAMES[what], 15, INK if on else DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		_text(r.position + Vector2(5, 14), Keys.short("slot_%d" % (i + 1)) if i < 4 else "", 12, GOLD if on else DIM)
+		var title: String = Camp.SHORT[what] if Camp.SHORT.has(what) else Player.TOOL_NAMES[what]
+		_text(Vector2(r.position.x, r.position.y + 25), title, 15, INK if on else DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		var sub := ""
 		var sub_col := DIM
 		match what:
+			"dart":
+				sub = "Loading" if darting and not pl.rifle.ready_to_fire() and pl.rifle.darts > 0 else "%d left" % pl.rifle.darts
+				if pl.rifle.darts <= 1:
+					sub_col = Color(1.0, 0.6, 0.45)
+			"rifle" when darting:
+				sub = "%d / %d" % [pl.rifle.rounds, Rifle.MAG]
 			"rifle":
 				sub = pl.rifle.status() if pl.rifle.status().length() < 9 else ("Reloading" if pl.rifle.status() == "Reloading" else "Bolt")
 				if pl.rifle.rounds <= 1 and sub.contains("of"):
@@ -133,18 +153,42 @@ func _hotbar(pl: Player) -> void:
 				sub = sub.replace(" of ", " / ")
 			"axe":
 				sub = "Chop"
-			"build":
-				sub = "%s %d" % [Camp.SHORT[pl.build_pick], Camp.COST[pl.build_pick]]
-				if int(pl.pack["wood"]) < int(Camp.COST[pl.build_pick]):
+			"spear":
+				sub = "Thrust"
+			"snare":
+				sub = "%dw %df" % [Camp.COST[what], Camp.FIBER[what]]
+				if int(pl.pack["wood"]) < int(Camp.COST[what]) or int(pl.pack.get("fiber", 0)) < int(Camp.FIBER[what]):
+					sub_col = Color(1.0, 0.6, 0.45)
+			_:
+				sub = "%d wood" % Camp.COST[what]
+				if int(pl.pack["wood"]) < int(Camp.COST[what]):
 					sub_col = Color(1.0, 0.6, 0.45)
 		_text(Vector2(r.position.x, r.position.y + 45), sub, 13, sub_col, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	# Above the slots: what he can eat and drink, and his wood, with their keys.
 	var p := pl.pack
-	var row := "X eat: %d cooked, %d raw      T drink: %d / %d      Wood %d / %d      I inventory      Q last tool" % [
-		int(p["cooked"]), int(p["raw"]), int(p.get("water", 0)), Survival.CANTEEN, int(p["wood"]), Camp.WOOD_MOST]
-	var tw := _font.get_string_size(row, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	draw_rect(Rect2((size.x - tw) * 0.5 - 8, y0 - 24, tw + 16, 20), BACK)
-	_text(Vector2((size.x - tw) * 0.5, y0 - 9), row, 13, DIM)
+	var parts := PackedStringArray(["%s eat: %d cooked, %d raw" % [Keys.short("eat"), int(p["cooked"]), int(p["raw"])],
+		"%s drink: %d / %d" % [Keys.short("sip"), int(p.get("water", 0)), Survival.CANTEEN],
+		"Wood %d / %d" % [int(p["wood"]), Camp.WOOD_MOST], "%s bandage: %d" % [Keys.short("bandage"), int(p.get("bandage", 0))],
+		"%s inventory" % Keys.short("inventory"), "%s use" % Keys.short("use")])
+	# Centered, but clear of the vitals box and the minimap in a narrow window
+	# (the desktop tiling the game beside another, 2026-12-12): closer spacing
+	# first, then as far right of the vitals as it fits.
+	var left := 12.0 + 64.0 + BAR + 46.0 + 16.0
+	var right := size.x - 250.0
+	var row := ""
+	var tw := 0.0
+	var rx := 0.0
+	for gap: String in ["      ", "   "]:
+		row = gap.join(parts)
+		tw = _font.get_string_size(row, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		rx = (size.x - tw) * 0.5
+		if rx >= left and rx + tw <= right:
+			break
+		if tw <= right - left:
+			rx = clampf(rx, left, right - tw)
+			break
+	draw_rect(Rect2(rx - 8, y0 - 24, tw + 16, 20), BACK)
+	_text(Vector2(rx, y0 - 9), row, 13, DIM)
 
 
 # --- Top middle: compass ------------------------------------------------------
@@ -160,10 +204,16 @@ func _compass(pl: Player) -> void:
 		return
 	var fwd := -cam.global_basis.z
 	var head := _bearing(fwd.x, fwd.z)
-	var box := Rect2((size.x - COMPASS_W) * 0.5, 10, COMPASS_W, 26)
+	# In a narrow window (the desktop tiling it beside another, 2026-12-12) the
+	# strip lay over the status bar's dinosaur count: it narrows to stay clear.
+	var wide := COMPASS_W
+	if hud != null and hud.status_box != null:
+		var clear := hud.status_box.get_rect().end.x + 12.0
+		wide = clampf(size.x - 2.0 * clear - 2.0 * 48.0, 160.0, COMPASS_W)
+	var box := Rect2((size.x - wide) * 0.5, 10, wide, 26)
 	draw_rect(box, BACK)
-	var mid := box.position.x + COMPASS_W * 0.5
-	var per := COMPASS_W / COMPASS_SPAN
+	var mid := box.position.x + wide * 0.5
+	var per := wide / COMPASS_SPAN
 	var names := ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
 	for k in 24:
 		var b := k * TAU / 24.0
@@ -197,7 +247,8 @@ func _compass(pl: Player) -> void:
 		var y := box.end.y + 4.0
 		draw_colored_polygon(PackedVector2Array([Vector2(x, y), Vector2(x - 5, y + 8), Vector2(x + 5, y + 8)]), col)
 		if not edge:
-			_text(Vector2(x - 50, y + 22), "%s %s" % [m[1], Units.dist(dist)], 11, col, HORIZONTAL_ALIGNMENT_CENTER, 100)
+			var far: String = m[3] if m.size() > 3 else Units.dist(dist)
+			_text(Vector2(x - 60, y + 22), "%s %s" % [m[1], far], 11, col, HORIZONTAL_ALIGNMENT_CENTER, 120)
 
 
 ## [position, name, color] of what the compass marks.
@@ -207,7 +258,7 @@ func _marks() -> Array:
 		if not is_instance_valid(b):
 			continue
 		if b.type == Camp.HUT:
-			out.append([b.global_position, "Hut", Color(0.95, 0.85, 0.55)])
+			out.append([b.global_position, "Cabin", Color(0.95, 0.85, 0.55)])
 		elif b.type == Camp.TOWER:
 			out.append([b.global_position, "Lookout", Color(0.8, 0.9, 0.7)])
 	for f in Campfire.all:
@@ -215,21 +266,64 @@ func _marks() -> Array:
 			out.append([f.global_position, "Fire", Color(1.0, 0.6, 0.3)])
 	if not Camp.dropped.is_empty():
 		out.append([Camp.dropped["p"], "Your pack", Color(0.6, 0.95, 1.0)])
+	# Where the wind carries his scent: animals that way smell him (Wind).
+	if Game.reserve and Game.player != null:
+		var w := Wind.toward()
+		out.append([Game.player.position + Vector3(w.x, 0, w.y) * 1000.0, "Scent", Color(0.75, 0.88, 1.0, 0.55 + 0.45 * Wind.strength()), "drifts"])
+	if Game.mission != null and is_instance_valid(Game.mission):
+		out.append_array(Game.mission.marks())
+	out.append_array(Outpost.marks())
 	return out
+
+
+# --- Top: a mission's clock ----------------------------------------------------
+
+## The time so far, the distance left and the best, under the compass and its
+## marks (left of the compass it lay over the status bar's dinosaur count).
+func _clock() -> void:
+	var ms := Game.mission
+	if ms == null or not is_instance_valid(ms) or ms.status == "editing":
+		return
+	# Top left, under the status bar with the menu button (Matt, 2026-12-12).
+	var box := Rect2(10, 60, 180, 42)
+	draw_rect(box, BACK)
+	var col := INK
+	if ms.status == "won":
+		col = GOLD
+	elif ms.status == "failed":
+		col = Color(1.0, 0.4, 0.35)
+	_text(Vector2(box.position.x, box.position.y + 24), Missions.time_text(ms.elapsed), 24, col, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
+	var best := ms.best_time
+	var sub := ms.clock_line()
+	if best > 0.0:
+		sub += "   Best %s" % Missions.time_text(best)
+	_text(Vector2(box.position.x, box.end.y - 5), sub, 12, DIM, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
 
 
 # --- Middle: hit marker, where a bite came from, breath -----------------------
 
 func _marker(pl: Player) -> void:
+	# Matt, 2026-12-12: "show a hitmarker ... Make it satisfying": four slanted
+	# ticks round the middle that punch out big and snap in, white for a hit,
+	# red and larger for a kill (a head shot kill a little larger still), then fade.
 	var r := pl.rifle
 	if r.mark_t <= 0.0:
 		return
+	var life := Rifle.MARK_KILL_TIME if r.mark_kill else Rifle.MARK_TIME
+	var age := life - r.mark_t
+	var pop := 1.0 + 0.55 * (1.0 - smoothstep(0.0, 0.07, age))
+	var a := minf(1.0, r.mark_t / 0.15)
+	var col := Color(1.0, 0.22, 0.16, a) if r.mark_kill else Color(1, 1, 1, a)
+	var inner := (8.0 if r.mark_kill else 6.0) * pop
+	var outer := (22.0 if r.mark_kill else 15.0) * pop * (1.12 if r.mark_head and r.mark_kill else 1.0)
+	var width := 3.0 if r.mark_kill else 2.2
 	var c := size * 0.5
-	var col := Color(1.0, 0.25, 0.2, minf(1.0, r.mark_t * 4.0)) if r.mark_kill else Color(1, 1, 1, minf(1.0, r.mark_t * 4.0))
 	for k in 4:
 		var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
-		draw_line(c + d * 7.0, c + d * 15.0, Color(0, 0, 0, col.a * 0.6), 4.0, true)
-		draw_line(c + d * 7.0, c + d * 15.0, col, 2.0, true)
+		draw_line(c + d * inner, c + d * outer, Color(0, 0, 0, a * 0.55), width + 2.5, true)
+	for k in 4:
+		var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
+		draw_line(c + d * inner, c + d * outer, col, width, true)
 
 
 func _hurt_from(pl: Player) -> void:
@@ -255,4 +349,4 @@ func _breath(pl: Player) -> void:
 	var at := Vector2((size.x - w) * 0.5, size.y * 0.5 + minf(size.x, size.y) * 0.27)
 	draw_rect(Rect2(at, Vector2(w, 5)), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(at, Vector2(w * r.lungs, 5)), Color(0.85, 0.9, 0.95, 0.85))
-	_text(Vector2(at.x - 40, at.y + 20), "Holding your breath" if r.holding else "Hold Shift: steady", 13, INK, HORIZONTAL_ALIGNMENT_CENTER, w + 80)
+	_text(Vector2(at.x - 40, at.y + 20), "Holding your breath" if r.holding else "Hold %s: steady" % Keys.short("breath"), 13, INK, HORIZONTAL_ALIGNMENT_CENTER, w + 80)

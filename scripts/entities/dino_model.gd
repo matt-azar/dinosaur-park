@@ -1,8 +1,9 @@
 class_name DinoModel
 extends Node3D
 
-## Drawing only, so its own random numbers: the simulation's must not depend on what is drawn
-## (a --nodraw balance run gives the same results as one that draws).
+## The glances in animate() draw from their own random numbers: the simulation's must not depend on
+## what is drawn (a --nodraw balance run gives the same results as one that draws). build() runs with
+## or without drawing and keeps the global RNG, as several tests are tuned to that sequence.
 static var _rng := RandomNumberGenerator.new()
 
 ## Skinned species assets face +Z with their feet at ground level. Imported
@@ -32,6 +33,7 @@ var _rest_rot: Array[Quaternion] = []   # each bone's rest rotation (local)
 var _grest: Array[Quaternion] = []      # each bone's rest rotation (model space)
 var _body := -1
 var _tail: Array[int] = []
+var _hits: Array = []   # [bone, the prism's transform in bone space, zone, sides, widest side, lines, grid] (`_fit_hits`)
 var _neck1 := -1
 var _neck2 := -1
 var _head := -1
@@ -54,6 +56,15 @@ var _jaw_open := 0.0
 var _crouch := 0.0
 var _fall := 0.0
 var _roar := 0.0
+## Hit by a bullet (Matt, 2026-12-12: dinosaurs react to being shot): a jolt
+## that fades in about half a second, the body jerking up and away from the
+## side it was hit on, the head thrown up with the mouth open (`flinch`).
+var _flinch := 0.0
+var _flinch_k := 0.0
+var _flinch_side := 0.0
+## 0..1: how badly it favors a leg (Dinosaur.lame): the body dips and rolls
+## onto the good side on every other step.
+var limp := 0.0
 var _fish: MeshInstance3D
 var _contact := 0.0
 var _dead := false
@@ -75,9 +86,10 @@ var _bank := 0.0
 func build(_species: String, data: Dictionary, variant: int) -> void:
 	var model := String(data["model"])
 	_graze_pitch = GRAZE_PITCH.get(model, 0.6)
-	_time = _rng.randf() * 10.0
-	_phase = _rng.randf() * TAU
+	_time = randf() * 10.0
+	_phase = randf() * TAU
 	var shared := _model(model)
+	_hits = shared["hits"]
 	var inst: Node = (shared["scene"] as PackedScene).instantiate()
 	add_child(inst)
 	_skel = inst.find_children("*", "Skeleton3D", true, false)[0]
@@ -125,7 +137,7 @@ func build(_species: String, data: Dictionary, variant: int) -> void:
 	var walk_stride := 2.0 * hip_y * sin(0.36) / 0.63
 	_walk_cadence = float(data["walk_speed"]) / (float(data["scale"]) * walk_stride)
 	_body_rest = _skel.get_bone_rest(_body).origin
-	_glance_t = _rng.randf() * 3.0
+	_glance_t = randf() * 3.0
 
 
 ## The scene and a few measurements for a model, loaded once.
@@ -156,8 +168,9 @@ static func _model(model: String) -> Dictionary:
 		if a2 > 0.0:
 			# About 1.6 scale-texture repeats per meter of hide.
 			detail = 1.6 * sqrt(a3 / a2)
+	var hits := _read_hits(model, probe)
 	probe.free()
-	var s := {"scene": scene, "detail": detail}
+	var s := {"scene": scene, "detail": detail, "hits": hits}
 	_shared[model] = s
 	return s
 
@@ -225,6 +238,15 @@ func roar() -> void:
 		_roar = 1.8
 
 
+## A bullet strikes it: strength 0..1, side -1 (hit on its left) .. 1 (right).
+func flinch(strength: float, side: float) -> void:
+	if _dead:
+		return
+	_flinch = 1.0
+	_flinch_k = clampf(maxf(strength, _flinch_k * _flinch), 0.0, 1.0)
+	_flinch_side = clampf(side, -1.0, 1.0)
+
+
 ## A short, open-mouthed call that keeps the head turned toward a companion.
 func contact_call() -> void:
 	_contact = 1.0
@@ -265,6 +287,13 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	_lean = lerpf(_lean, clampf(speed_factor - 1.0, 0.0, 1.0) * (0.07 if _biped else 0.03), minf(1.0, dt * 3.0))
 	var cycle := fposmod(_phase / TAU, 1.0)
 	var body_pitch := _lean + cos(_phase * 2.0) * 0.012 * sf
+	# A jolt from a hit: fast up, slow back (`flinch`).
+	var jolt := 0.0
+	if _flinch > 0.0:
+		_flinch = maxf(0.0, _flinch - dt * 2.0)
+		var ft := 1.0 - _flinch
+		jolt = smoothstep(0.0, 0.08, ft) * (1.0 - smoothstep(0.08, 1.0, ft)) * _flinch_k
+		body_pitch -= 0.16 * jolt
 	# The legs follow the clips exactly while the animal moves (a pose that
 	# trails behind lifts planted feet and makes the two legs differ) and
 	# ease between the stride and the stance it was modeled in.
@@ -296,6 +325,9 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 	# shifts slowly from foot to foot.
 	var s2 := sin(_phase)
 	var bob := (absf(s2) - 0.6) * 0.07 * clampf(speed_factor, 0.0, 2.0) * (_hip / 2.6)
+	# Favoring a leg: on the bad leg's step the body drops and rolls away from it.
+	var hitch := maxf(0.0, sin(_phase)) * limp * clampf(sf, 0.0, 1.5) if moving else 0.0
+	bob -= 0.06 * hitch * (_hip / 2.6)
 	var sway := s2 * (0.05 if _biped else 0.025) * clampf(speed_factor, 0.0, 1.5) * (_hip / 2.6)
 	var idle := (1.0 - clampf(speed_factor * 3.0, 0.0, 1.0)) * awake
 	var shift := sin(_time * 0.37) * 0.6 + sin(_time * 0.23 + 1.0) * 0.4
@@ -310,6 +342,7 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 		_skel.set_bone_pose_scale(c, Vector3.ONE / breathe)
 	_skel.set_bone_pose_position(_body, _body_rest + Vector3(sway, -_hip * 0.45 * _crouch + bob + br * 0.01, 0))
 	var roll := s2 * 0.04 * clampf(speed_factor, 0.0, 1.5) + shift * 0.015 * idle
+	roll += 0.09 * hitch - 0.14 * jolt * _flinch_side
 	# Leaning into a turn, more the faster it goes.
 	_bank = lerpf(_bank, clampf(-turn_rate * 0.1 * clampf(speed_factor, 0.0, 2.0), -0.16, 0.16), minf(1.0, dt * 4.0))
 	roll += _bank
@@ -368,9 +401,11 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 			want_pitch -= 0.16 * call_open
 			want_jaw += 0.32 * call_open
 	want_pitch = lerpf(want_pitch, -0.45, roaring)
+	want_pitch -= 0.5 * jolt
+	want_jaw += 0.4 * jolt
 	want_jaw = lerpf(want_jaw, 0.62 + sin(_time * 30.0) * 0.03, roaring)
 	want_yaw = want_yaw * (1.0 - roaring) + sin(_time * 7.0) * 0.06 * roaring
-	_head_pitch = lerpf(_head_pitch, want_pitch, minf(1.0, dt * (3.0 + roaring * 6.0)))
+	_head_pitch = lerpf(_head_pitch, want_pitch, minf(1.0, dt * (3.0 + roaring * 6.0 + jolt * 20.0)))
 	_jaw_open = lerpf(_jaw_open, want_jaw, minf(1.0, dt * 10.0))
 	_head_yaw = lerpf(_head_yaw, want_yaw, minf(1.0, dt * 4.0))
 	_neck_yaw = lerpf(_neck_yaw, _head_yaw, minf(1.0, dt * 1.6))
@@ -402,26 +437,562 @@ func animate(dt: float, speed_factor: float, grazing: bool, look_yaw: float, sle
 
 
 ## Where a bullet can strike it (Rifle), in world space, as it stands posed
-## now: [center, radius, damage factor] balls along the bones. The head is
-## vital (Rifle.VITAL), the chest before the hips (Rifle.CHEST), the tail
-## counts for little. `g` is the animal's girth (`Dinosaur.girth`).
-func hit_balls(g: float) -> Array:
-	if _skel == null or _body < 0:
+## now: a shape per slice of each bone (`_fit_hits`), as [middle, outer radius,
+## zone, Transform3D, outline sides, the picture's edge for drawing (only with
+## `lines`), the picture]. The zone is the damage factor (Rifle.VITAL the head).
+func hit_shapes(lines := false) -> Array:
+	if _skel == null or _hits.is_empty():
 		return []
 	var t := _skel.global_transform
-	var body := t * _skel.get_bone_global_pose(_body).origin
-	var neck := t * _skel.get_bone_global_pose(_neck1).origin if _neck1 >= 0 else body
-	var head := t * _skel.get_bone_global_pose(_head).origin if _head >= 0 else neck
-	var down := Vector3.DOWN * g * 0.25
-	var out := [
-		[body + down, g * 0.95, Rifle.BODY],
-		[body.lerp(neck, 0.55) + down, g * 0.85, Rifle.CHEST],
-		[neck.lerp(head, 0.5), maxf(0.18, g * 0.4), Rifle.NECK],
-		[head, maxf(0.16, g * 0.38), Rifle.VITAL],
-	]
-	for k in mini(2, _tail.size()):
-		out.append([t * _skel.get_bone_global_pose(_tail[k]).origin, g * (0.6 - 0.2 * k), Rifle.TAIL])
+	var out := []
+	for h: Array in _hits:
+		if lines and (h[5] as PackedVector2Array).is_empty():
+			h[5] = grid_lines(h[6])
+		var shape: Transform3D = t * _skel.get_bone_global_pose(h[0]) * (h[1] as Transform3D)
+		var r := sqrt(shape.basis.x.length_squared() + shape.basis.y.length_squared() * float(h[4]) * float(h[4]))
+		out.append([shape.origin, r, h[2], shape, h[3], h[5], h[6]])
 	return out
+
+
+## Where a ray first strikes the animal as it is posed now: [distance, zone],
+## or an empty array for a miss. The zone is that of the first shape the ray
+## enters, except that the head wins wherever the ray reaches it before leaving
+## that first shape: the head overlaps the neck and the jaw, and a shot that
+## goes into the skull is a head shot (Matt, 2026-12-12: "the head is the most
+## important by far").
+func ray_hit(from: Vector3, dir: Vector3, reach: float) -> Array:
+	var first := reach
+	var first_out := -1.0
+	var zone := -1.0
+	var head := -1.0
+	for ball: Array in hit_shapes():
+		var c: Vector3 = ball[0]
+		var r: float = ball[1]
+		var along := (c - from).dot(dir)
+		if along < -r or along > reach + r or (from + dir * along).distance_squared_to(c) > r * r:
+			continue
+		var span := ray_span(from, dir, ball[3], ball[4], ball[6])
+		if span.x < 0.0 or span.x >= reach:
+			continue
+		if float(ball[2]) >= Rifle.VITAL and (head < 0.0 or span.x < head):
+			head = span.x
+		if span.x < first:
+			first = span.x
+			first_out = span.y
+			zone = ball[2]
+	if zone < 0.0:
+		return []
+	if head >= 0.0 and head <= first_out:
+		zone = Rifle.VITAL
+	return [first, zone]
+
+
+## Where a ray enters and leaves a hit shape, as distances along it, or
+## (-1, -1) for a miss. A shape is a prism under its transform: along x from
+## -1 to 1 (its slice of the bone), and across (y, z) first the many-sided outline
+## whose side `k` lies `sides[k]` out from the middle in the direction
+## `HIT_DIRS[k]`, then the slice's own picture (`grid`).
+static func ray_span(from: Vector3, dir: Vector3, shape: Transform3D, sides: PackedFloat32Array, grid := []) -> Vector2:
+	var inv := shape.affine_inverse()
+	var o := inv * from
+	var d := inv.basis * dir
+	var t0 := 0.0
+	var t1 := INF
+	if absf(d.x) < 1e-9:
+		if absf(o.x) > 1.0:
+			return Vector2(-1, -1)
+	else:
+		var e0 := (-1.0 - o.x) / d.x
+		var e1 := (1.0 - o.x) / d.x
+		t0 = maxf(t0, minf(e0, e1))
+		t1 = minf(t1, maxf(e0, e1))
+	for k in sides.size():
+		var n: Vector2 = HIT_DIRS[k]
+		var gap := sides[k] - (n.x * o.y + n.y * o.z)
+		var rate := n.x * d.y + n.y * d.z
+		if absf(rate) < 1e-9:
+			if gap < 0.0:
+				return Vector2(-1, -1)
+		elif rate > 0.0:
+			t1 = minf(t1, gap / rate)
+		else:
+			t0 = maxf(t0, gap / rate)
+		if t0 > t1:
+			return Vector2(-1, -1)
+	if grid.is_empty():
+		return Vector2(t0, t1)
+	# Inside the outline, the slice's own picture: the cells of a grid across it
+	# that the model fills, so the air between two horns, two rows of plates or
+	# under a wing is not struck. The line is walked across it half a cell at a time.
+	var n: int = grid[0]
+	var du: float = grid[3]
+	var dv: float = grid[4]
+	var bits: PackedByteArray = grid[5]
+	var gu := (o.y + d.y * t0 - float(grid[1])) / du
+	var gv := (o.z + d.z * t0 - float(grid[2])) / dv
+	var su := d.y * (t1 - t0) / du
+	var sv := d.z * (t1 - t0) / dv
+	var steps := clampi(ceili(maxf(absf(su), absf(sv)) * 2.0), 1, 4 * n)
+	var first := -1.0
+	var last := -1.0
+	for i in steps + 1:
+		var f := float(i) / steps
+		var cu := int(floor(gu + su * f))
+		var cv := int(floor(gv + sv * f))
+		if cu < 0 or cv < 0 or cu >= n or cv >= n or bits[cv * n + cu] == 0:
+			continue
+		last = t0 + (t1 - t0) * f
+		if first < 0.0:
+			first = last
+	if first < 0.0:
+		return Vector2(-1, -1)
+	return Vector2(first, last)
+
+
+## Fits the hit shapes to a model's own mesh, once per model (Matt,
+## 2026-12-12: "make sure they're tightly tied to the models", "the head is the
+## most important by far"). Every vertex belongs to the bone that weighs on it
+## most. A bone's vertices, in that bone's own space as the skin binds them, are
+## parted into the pieces the mesh's triangles join and each piece is cut into
+## slices along its longest line. Each slice is a prism: as long as the slice,
+## so the slices leave no gap between them, and across it a picture of the
+## slice's own points, a grid of cells filled where the model is (`_slices`),
+## so a boxy skull, a tall sail, two rows of plates and a round belly are each
+## fitted as they are and the air between horns is left out. The shapes ride on the bones as posed, so
+## they follow the walk, the run, grazing, lying down, swimming and the fall of
+## a dead animal. `hit_shapes` gives each as [middle, outer radius, zone,
+## Transform3D, sides, lines, grid], `ray_hit` is the test the rifle uses,
+## `--hitballs` draws them over the animals, `--hittest` measures them against
+## the mesh and `--bakehits` writes them to the files a load reads.
+const HIT_SIDES := 12
+const HIT_KEEP := 1.0      # share of a slice's points inside each side of its outline: all of them
+const HIT_SLICES := 16     # most slices to a bone
+const HEAD_SLICES := 16
+const HIT_PIECE := 120     # a piece of a bone with fewer points than this joins the bone's largest
+const HIT_PIECE_SLICES := 4
+const HITS_PATH := "res://assets/models/%s.hits"
+const HITS_VERSION := 2
+## The top of the neck counts as the head (Matt, 2026-12-12: "for a lot of the
+## dinosaurs, the top of the neck should count as the head. It's currently too
+## hard to get headshots"): a neck slice whose middle lies within HEAD_NECK of
+## the skull's length of the head bone, but at least NECK_TOP and at most
+## NECK_MOST of the neck's length, is `Rifle.VITAL`. So a Brachiosaurus's top
+## third (about 2.6 m of its 7.8 at the model's size) and a raptor's top half.
+## Our reading of "top": the end by the head.
+const NECK_TOP := 0.34
+const NECK_MOST := 0.55
+const HEAD_NECK := 0.8
+const HIT_GRID := 24       # most cells across a slice's picture
+const HIT_PER_CELL := 16   # points of a slice to a cell across, so the skin's ring has no gaps
+static var HIT_DIRS: Array[Vector2] = _hit_dirs()
+
+
+static func _hit_dirs() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for k in HIT_SIDES:
+		out.append(Vector2.from_angle(TAU * k / HIT_SIDES))
+	return out
+
+
+static func _fit_hits(probe: Node) -> Array:
+	var sks := probe.find_children("*", "Skeleton3D", true, false)
+	var mis := probe.find_children("*", "MeshInstance3D", true, false)
+	if sks.is_empty() or mis.is_empty():
+		return []
+	var sk := sks[0] as Skeleton3D
+	var mi := mis[0] as MeshInstance3D
+	if mi.skin == null:
+		return []
+	var arr := mi.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var index: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var per := bones.size() / maxi(verts.size(), 1)
+	var skin := mi.skin
+	var to_bone := {}   # skin index -> [skeleton bone, bind]
+	for i in skin.get_bind_count():
+		var b := skin.get_bind_bone(i)
+		if b < 0:
+			b = sk.find_bone(skin.get_bind_name(i))
+		to_bone[i] = [b, skin.get_bind_pose(i)]
+	# Each vertex's bone, and the vertices that share a place (the mesh is cut
+	# along its picture's seams) as one.
+	var owner := PackedInt32Array()
+	var root := PackedInt32Array()
+	owner.resize(verts.size())
+	root.resize(verts.size())
+	var place := {}
+	for v in verts.size():
+		var top := 0
+		for j in range(1, per):
+			if weights[v * per + j] > weights[v * per + top]:
+				top = j
+		owner[v] = bones[v * per + top]
+		var key := Vector3i(verts[v] * 20000.0)
+		if place.has(key) and owner[place[key]] == owner[v]:
+			root[v] = place[key]
+		else:
+			place[key] = v
+			root[v] = v
+	# Pieces: vertices of one bone joined by the mesh's own triangles. A bone
+	# may weigh on parts that do not touch (a thigh and the plates above it):
+	# each is fitted by itself, or the shapes would span the air between them.
+	for f in range(0, index.size() - 2, 3):
+		for e in 3:
+			var a := index[f + e]
+			var b := index[f + (e + 1) % 3]
+			if owner[a] != owner[b]:
+				continue
+			while root[a] != a:
+				root[a] = root[root[a]]
+				a = root[a]
+			while root[b] != b:
+				root[b] = root[root[b]]
+				b = root[b]
+			if a != b:
+				root[b] = a
+	# The top of the neck is a piece of its own, fitted as head (`NECK_TOP`):
+	# its key is the vertex's piece plus the vertex count.
+	var nv := verts.size()
+	var top := neck_top(sk, mi)
+	var top_at := Vector3(top.y, top.z, top.w)
+	var groups := {}    # piece -> PackedVector3Array in its bone's space
+	var key := PackedInt32Array()   # each vertex's piece
+	key.resize(nv)
+	for v in verts.size():
+		var a := v
+		while root[a] != a:
+			a = root[a]
+		root[v] = a
+		key[v] = a
+		if not to_bone.has(owner[v]):
+			continue
+		if top.x > 0.0 and verts[v].distance_to(top_at) < top.x and _zone_of(sk.get_bone_name(to_bone[owner[v]][0])) == Rifle.NECK:
+			a += nv
+			key[v] = a
+		if not groups.has(a):
+			groups[a] = PackedVector3Array()
+		groups[a].append((to_bone[owner[v]][1] as Transform3D) * verts[v])
+	# The middle of every edge and face that lies in one piece too, so a slice
+	# with few vertices still knows how far it reaches every way.
+	for f in range(0, index.size() - 2, 3):
+		var i0 := index[f]
+		var i1 := index[f + 1]
+		var i2 := index[f + 2]
+		var piece := key[i0]
+		if key[i1] != piece or key[i2] != piece or not groups.has(piece):
+			continue
+		var bind: Transform3D = to_bone[owner[i0]][1]
+		var p0 := bind * verts[i0]
+		var p1 := bind * verts[i1]
+		var p2 := bind * verts[i2]
+		var g: PackedVector3Array = groups[piece]
+		g.append((p0 + p1) * 0.5)
+		g.append((p1 + p2) * 0.5)
+		g.append((p2 + p0) * 0.5)
+		g.append((p0 + p1 + p2) / 3.0)
+		groups[piece] = g
+	# A bone's small pieces (a claw, a tooth, a sliver along a seam) go in with its largest.
+	var largest := {}   # bone (plus 100000 for a neck's top) -> piece
+	for piece: int in groups:
+		var b: int = to_bone[owner[piece % nv]][0] + (100000 if piece >= nv else 0)
+		if not largest.has(b) or (groups[piece] as PackedVector3Array).size() > (groups[largest[b]] as PackedVector3Array).size():
+			largest[b] = piece
+	for piece: int in groups.keys():
+		var b: int = to_bone[owner[piece % nv]][0] + (100000 if piece >= nv else 0)
+		var pts: PackedVector3Array = groups[piece]
+		if piece != largest[b] and pts.size() < HIT_PIECE:
+			var g: PackedVector3Array = groups[largest[b]]
+			g.append_array(pts)
+			groups[largest[b]] = g
+			groups.erase(piece)
+	var body := sk.find_bone("body")
+	var body_z := sk.get_bone_global_rest(body).origin.z if body >= 0 else 0.0
+	var out := []
+	for piece: int in groups:
+		var b: int = to_bone[owner[piece % nv]][0]
+		var zone := Rifle.VITAL if piece >= nv else _zone_of(sk.get_bone_name(b))
+		if zone < 0.0:
+			continue
+		var pts: PackedVector3Array = groups[piece]
+		if pts.size() < 8:
+			continue
+		var head := zone == Rifle.VITAL
+		var most := HEAD_SLICES if head else HIT_SLICES
+		if piece != largest[b + (100000 if piece >= nv else 0)]:
+			most = HIT_PIECE_SLICES
+		for ball: Array in _slices(pts, most):
+			var z := zone
+			if b == body:
+				# The body's front half is the chest (heart and lungs), the rest belly and hips.
+				var at := sk.get_bone_global_rest(b) * (ball[0] as Transform3D).origin
+				z = Rifle.CHEST if at.z > body_z else Rifle.BODY
+			out.append([b, ball[0], z, ball[1], ball[2], ball[3], ball[4]])
+	return out
+
+
+## (reach, head bone's place x, y, z) in the model's rest space for
+## `NECK_TOP`, or reach 0 for a model without a neck or head. `--hittest` uses
+## it too, to count what it sees of the top of the neck as head.
+static func neck_top(sk: Skeleton3D, mi: MeshInstance3D) -> Vector4:
+	var hb := sk.find_bone("head")
+	if hb < 0 or mi.skin == null:
+		return Vector4.ZERO
+	var head := sk.get_bone_global_rest(hb).origin
+	# The neck's length: from its first bone to the head, bone by bone.
+	var chain: Array[Vector3] = []
+	var b := sk.get_bone_parent(hb)
+	while b >= 0 and sk.get_bone_name(b).begins_with("neck"):
+		chain.push_front(sk.get_bone_global_rest(b).origin)
+		b = sk.get_bone_parent(b)
+	if chain.is_empty():
+		return Vector4.ZERO
+	chain.append(head)
+	var neck := 0.0
+	for i in range(1, chain.size()):
+		neck += chain[i].distance_to(chain[i - 1])
+	# The skull's length: the furthest point the head bone carries from it.
+	var bind := -1
+	for i in mi.skin.get_bind_count():
+		if mi.skin.get_bind_bone(i) == hb or (mi.skin.get_bind_bone(i) < 0 and mi.skin.get_bind_name(i) == "head"):
+			bind = i
+	var arr := mi.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+	var per := bones.size() / maxi(verts.size(), 1)
+	var skull := 0.0
+	for v in verts.size():
+		var top := 0
+		for j in range(1, per):
+			if weights[v * per + j] > weights[v * per + top]:
+				top = j
+		if bones[v * per + top] == bind:
+			skull = maxf(skull, verts[v].distance_to(head))
+	return Vector4(clampf(skull * HEAD_NECK, neck * NECK_TOP, neck * NECK_MOST), head.x, head.y, head.z)
+
+
+static func _zone_of(bone: String) -> float:
+	if bone == "head" or bone == "jaw":
+		return Rifle.VITAL
+	if bone.begins_with("neck"):
+		return Rifle.NECK
+	if bone == "body":
+		return Rifle.BODY
+	if bone.begins_with("tail"):
+		return Rifle.TAIL
+	if bone.begins_with("thigh") or bone.begins_with("shin") or bone.begins_with("foot") or bone.begins_with("arm") or bone.begins_with("forearm"):
+		return Rifle.LIMB
+	return -1.0
+
+
+## Prisms along a cloud of points: cut along its longest line into slices
+## about a quarter as long as the cloud is thick. Each: [transform (x along the
+## line, half the slice long; y and z across, in the cloud's own units), how far
+## out each of the `HIT_SIDES` sides lies, the furthest of them, an empty array
+## (the picture's edge, made when drawn), the picture: cells a side, where it
+## starts in (y, z), a cell's size each way, the cells].
+static func _slices(pts: PackedVector3Array, most: int) -> Array:
+	var mid := Vector3.ZERO
+	for p in pts:
+		mid += p
+	mid /= pts.size()
+	var cov := Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
+	for p in pts:
+		var d := p - mid
+		cov.x += d * d.x
+		cov.y += d * d.y
+		cov.z += d * d.z
+	# The longest line: power iteration on the spread.
+	var axis := Vector3(1, 0.7, 0.4).normalized()
+	for _i in 32:
+		var nx := cov * axis
+		if nx.length_squared() < 1e-12:
+			break
+		axis = nx.normalized()
+	var u0 := axis.cross(Vector3.UP if absf(axis.y) < 0.9 else Vector3.RIGHT).normalized()
+	var v0 := axis.cross(u0)
+	var along := PackedFloat32Array()
+	var pu := PackedFloat32Array()
+	var pv := PackedFloat32Array()
+	var side := PackedFloat32Array()
+	for p in pts:
+		var d := p - mid
+		along.append(d.dot(axis))
+		pu.append(d.dot(u0))
+		pv.append(d.dot(v0))
+		side.append(Vector2(d.dot(u0), d.dot(v0)).length())
+	var lo := _quantile(along, 0.002)
+	var hi := _quantile(along, 0.998)
+	var thick := _quantile(side, 0.75) * 2.0
+	var n := clampi(roundi(4.0 * (hi - lo) / maxf(thick, 0.001)), 1, most)
+	var step := (hi - lo) / n
+	var out := []
+	for k in n:
+		var a0 := lo + step * k
+		var a1 := a0 + step
+		var su := PackedFloat32Array()
+		var sv := PackedFloat32Array()
+		var mu := 0.0
+		var mv := 0.0
+		for i in pts.size():
+			# The first and last slices take the few points beyond the ends too.
+			if (along[i] >= a0 or k == 0) and (along[i] < a1 or k == n - 1):
+				su.append(pu[i])
+				sv.append(pv[i])
+				mu += pu[i]
+				mv += pv[i]
+		if su.size() < 6:
+			continue
+		mu /= su.size()
+		mv /= su.size()
+		var sides := PackedFloat32Array()
+		var widest := 0.0
+		var proj := PackedFloat32Array()
+		proj.resize(su.size())
+		for j in HIT_SIDES:
+			var dir: Vector2 = HIT_DIRS[j]
+			for i in su.size():
+				proj[i] = (su[i] - mu) * dir.x + (sv[i] - mv) * dir.y
+			var h := maxf(_quantile(proj, HIT_KEEP), 0.004)
+			sides.append(h)
+			widest = maxf(widest, h)
+		# A many-sided outline's corner lies further out than its sides.
+		widest /= cos(PI / HIT_SIDES)
+		var half := maxf(step * 0.5, 0.004)
+		var center := mid + axis * (a0 + step * 0.5) + u0 * mu + v0 * mv
+		# The slice's picture: a grid across it, a cell filled where the model is.
+		# The points lie on the skin, so the cells they fall in ring the slice,
+		# and what cannot be reached from outside the ring is inside it.
+		var umin := INF
+		var umax := -INF
+		var vmin := INF
+		var vmax := -INF
+		for i in su.size():
+			umin = minf(umin, su[i])
+			umax = maxf(umax, su[i])
+			vmin = minf(vmin, sv[i])
+			vmax = maxf(vmax, sv[i])
+		var gn := clampi(su.size() / HIT_PER_CELL, 6, HIT_GRID)
+		var du := maxf((umax - umin) / gn, 0.002)
+		var dv := maxf((vmax - vmin) / gn, 0.002)
+		var gm := gn + 2
+		var cells := PackedByteArray()
+		cells.resize(gm * gm)
+		for i in su.size():
+			var cu := clampi(int((su[i] - umin) / du), 0, gn - 1) + 1
+			var cv := clampi(int((sv[i] - vmin) / dv), 0, gn - 1) + 1
+			cells[cv * gm + cu] = 1
+		var todo := PackedInt32Array([0])
+		cells[0] = 2
+		while not todo.is_empty():
+			var c := todo[todo.size() - 1]
+			todo.resize(todo.size() - 1)
+			var cx := c % gm
+			var cy := c / gm
+			if cx > 0 and cells[c - 1] == 0:
+				cells[c - 1] = 2
+				todo.append(c - 1)
+			if cx < gm - 1 and cells[c + 1] == 0:
+				cells[c + 1] = 2
+				todo.append(c + 1)
+			if cy > 0 and cells[c - gm] == 0:
+				cells[c - gm] = 2
+				todo.append(c - gm)
+			if cy < gm - 1 and cells[c + gm] == 0:
+				cells[c + gm] = 2
+				todo.append(c + gm)
+		var bits := PackedByteArray()
+		bits.resize(gn * gn)
+		for cy in gn:
+			for cx in gn:
+				if cells[(cy + 1) * gm + cx + 1] != 2:
+					bits[cy * gn + cx] = 1
+		out.append([Transform3D(Basis(axis * half, u0, v0), center), sides, widest, PackedVector2Array(), [gn, umin - mu, vmin - mv, du, dv, bits]])
+	return out
+
+
+## The edge of a slice's picture (`grid`: cells across, where it starts, a
+## cell's size, the cells), as pairs of points, for drawing.
+static func grid_lines(grid: Array) -> PackedVector2Array:
+	var n: int = grid[0]
+	var at := Vector2(grid[1], grid[2])
+	var du: float = grid[3]
+	var dv: float = grid[4]
+	var bits: PackedByteArray = grid[5]
+	var lines := PackedVector2Array()
+	for cy in n:
+		for cx in n:
+			if bits[cy * n + cx] == 0:
+				continue
+			var a := at + Vector2(cx * du, cy * dv)
+			if cx == 0 or bits[cy * n + cx - 1] == 0:
+				lines.append(a)
+				lines.append(a + Vector2(0, dv))
+			if cx == n - 1 or bits[cy * n + cx + 1] == 0:
+				lines.append(a + Vector2(du, 0))
+				lines.append(a + Vector2(du, dv))
+			if cy == 0 or bits[(cy - 1) * n + cx] == 0:
+				lines.append(a)
+				lines.append(a + Vector2(du, 0))
+			if cy == n - 1 or bits[(cy + 1) * n + cx] == 0:
+				lines.append(a + Vector2(0, dv))
+				lines.append(a + Vector2(du, dv))
+	return lines
+
+
+## The hit shapes of a model: read from `assets/models/<model>.hits` when that
+## was fitted to this very mesh (`--bakehits` writes them: fitting takes about
+## half a second a species, too long for every load), else fitted now.
+static func _read_hits(model: String, probe: Node) -> Array:
+	var sks := probe.find_children("*", "Skeleton3D", true, false)
+	var mis := probe.find_children("*", "MeshInstance3D", true, false)
+	if sks.is_empty() or mis.is_empty():
+		return []
+	var sk := sks[0] as Skeleton3D
+	var count := ((mis[0] as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var path := HITS_PATH % model
+	if FileAccess.file_exists(path):
+		var f := FileAccess.open_compressed(path, FileAccess.READ)
+		if f != null:
+			var d: Variant = f.get_var()
+			if d is Dictionary and int(d.get("verts", -1)) == count and int(d.get("version", 0)) == HITS_VERSION:
+				var out := []
+				for h: Array in d["shapes"]:
+					var b := sk.find_bone(h[0])
+					if b >= 0:
+						out.append([b, h[1], h[2], h[3], h[4], PackedVector2Array(), h[5]])
+				return out
+	return _fit_hits(probe)
+
+
+## Fits every model's hit shapes and writes them beside the models (`--bakehits`).
+## Run it after a model's mesh or skin changes: a file fitted to another mesh is
+## not used.
+static func bake_hits() -> void:
+	for sp: String in Game.SPECIES:
+		var model: String = Game.SPECIES[sp]["model"]
+		var scene: PackedScene = load("res://assets/models/%s.glb" % model)
+		var probe := scene.instantiate()
+		var sk := probe.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		var count := ((probe.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		var shapes := []
+		for h: Array in _fit_hits(probe):
+			shapes.append([sk.get_bone_name(h[0]), h[1], h[2], h[3], h[4], h[6]])
+		var f := FileAccess.open_compressed(HITS_PATH % model, FileAccess.WRITE)
+		f.store_var({"version": HITS_VERSION, "verts": count, "shapes": shapes})
+		f.close()
+		print("BAKEHITS %s: %d shapes, %d bytes" % [model, shapes.size(), FileAccess.get_file_as_bytes(HITS_PATH % model).size()])
+		probe.free()
+
+
+static func _quantile(v: PackedFloat32Array, q: float) -> float:
+	if v.is_empty():
+		return 0.0
+	var s := v.duplicate()
+	s.sort()
+	return s[clampi(int(q * (s.size() - 1)), 0, s.size() - 1)]
 
 
 func set_dead(instant := false) -> void:

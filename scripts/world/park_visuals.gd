@@ -256,7 +256,9 @@ func _basic_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: floa
 			posts[v[i]] = true
 			_post(mb, v[i], a if i == 0 else b, 0.26, 3.2, true)
 	if gate:
-		_gate(mb, a, b, 3.2, 0.26, false)
+		# His own gate in a reserve is a model of its own that swings (Camp.show_gates): only the posts here.
+		if not map.hand_gates.has(e):
+			_gate(mb, a, b, 3.2, 0.26, false)
 		return
 	var hurt := 1.0 - hp if hp < 0.99 else 0.0
 	_panel(mb, "fence_panel", a, b, 0.6, 2.05, 0.14, hurt)
@@ -634,6 +636,11 @@ func _rebuild_rocks(c: Vector2i) -> void:
 	mi.visible = true
 
 
+## Where the tree of a cell stands (x, z): up to half a meter off the middle.
+static func tree_spot(cx: int, cz: int) -> Vector2:
+	return Vector2((cx + 0.5) * Game.CELL + Terrain._hash01(cx, cz * 3) - 0.5, (cz + 0.5) * Game.CELL + Terrain._hash01(cx * 5, cz) - 0.5)
+
+
 ## Where the rock of a cell stands: near the middle, on the ground (or the bed of a lake).
 static func rock_base(t: Terrain, c: Vector2i) -> Vector3:
 	var x := (c.x + 0.5) * Game.CELL + (Terrain._hash01(c.x * 3 + 2, c.y) - 0.5) * 0.6
@@ -669,8 +676,9 @@ func _rebuild_trees() -> void:
 					kind = 1
 				elif Terrain._hash01(cx * 3 + 1, cz * 7 + 2) < 0.15 + 0.6 * stand:
 					kind = 2
-				var x := (cx + 0.5) * Game.CELL + Terrain._hash01(cx, cz * 3) - 0.5
-				var z := (cz + 0.5) * Game.CELL + Terrain._hash01(cx * 5, cz) - 0.5
+				var at := tree_spot(cx, cz)
+				var x := at.x
+				var z := at.y
 				var grow := 0.8 + r * 0.6
 				if planted == ParkMap.TREE_GIANT:
 					kind = GIANT_KIND

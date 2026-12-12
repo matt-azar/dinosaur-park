@@ -32,11 +32,13 @@ var _exercise_buttons := {}
 var _exercise_armed := ""
 var _quit_armed := false
 var _quit_button: Button
+var _mission_row: Control   # Restart mission, shown only in a mission
 ## Set before adding it to the tree: the main menu's version (scripts/ui/title.gd).
 ## There is no park yet, so nothing to save or abandon: slots only load, an
 ## exercise starts at once, and the new park is the title's own button.
 var title_mode := false
 var _awards_box: VBoxContainer
+var _dev: DevTools   # the title's Developer tab (DevEdits), in a build made to be worked on
 var _seed_label: Label
 
 
@@ -75,6 +77,7 @@ func _ready() -> void:
 	# Exercises are started from the main menu only (Matt, 2026-12-11).
 	if title_mode:
 		_build_exercises_tab(_tab(tabs, "Exercises"))
+		_build_missions_tab(_tab(tabs, "Missions"))
 	_graphics_box = _tab(tabs, "Graphics")
 	_build_graphics_tab()
 	_build_interface_tab(_tab(tabs, "Interface"))
@@ -84,6 +87,15 @@ func _ready() -> void:
 	if not title_mode and not Game.reserve:
 		_build_sandbox(_tab(tabs, "Sandbox"))
 	_awards_box = _tab(tabs, "Achievements")
+	# Last, so the other tabs keep their places (Title opens them by number).
+	if title_mode and DevEdits.enabled():
+		_dev = DevTools.new()
+		var scroll := ScrollContainer.new()
+		scroll.name = "Developer"
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		tabs.add_child(scroll)
+		_dev.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(_dev)
 	_button(col, "Back" if title_mode else "Resume", close)
 	_root.visible = false
 
@@ -108,6 +120,11 @@ func _build_game_tab(col: VBoxContainer) -> void:
 		col.add_child(_title_list)
 		_button(col, IMPORT_LABEL, import_save).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		return
+	_mission_row = _button(col, "Restart mission", func() -> void:
+		close()
+		if Game.mission != null and is_instance_valid(Game.mission):
+			Game.mission.restart())
+	_mission_row.visible = false
 	_heading(col, "Save and load  (F5 quick-saves, F9 quick-loads)")
 	var row := HBoxContainer.new()
 	col.add_child(row)
@@ -131,7 +148,7 @@ func _build_game_tab(col: VBoxContainer) -> void:
 			Title.open(get_tree())
 		else:
 			_quit_armed = true
-			_quit_button.text = "Click again to leave this park (save it first)")
+			_quit_button.text = "Are you sure?")
 	_button(col, "Quit to desktop", func() -> void: get_tree().quit())
 	# The island's seed, at the foot of the tab (Matt, 2026-12-11).
 	_seed_label = Label.new()
@@ -424,8 +441,8 @@ func _build_sandbox(col: VBoxContainer) -> void:
 ## Exercises (scripts/exercises.gd): one entry each, started with a second click.
 func _build_exercises_tab(col: VBoxContainer) -> void:
 	_heading(col, "Exercises are ready-made parks, each with one assignment." + ("" if title_mode else " Starting one leaves the park you are playing (save it first)."))
-	for id: String in Exercises.LIST:
-		var def: Dictionary = Exercises.LIST[id]
+	for id: String in DevEdits.ids("exercise"):
+		var def := DevEdits.def_of("exercise", id)
 		var panel := PanelContainer.new()
 		col.add_child(panel)
 		var box := VBoxContainer.new()
@@ -440,15 +457,15 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(t)
 		var sub := Label.new()
-		sub.text = String(def["lesson"])
+		sub.text = String(def.get("lesson", ""))
 		sub.modulate = Color(0.75, 0.78, 0.75)
 		head.add_child(sub)
 		var goal := Label.new()
-		goal.text = "Goal: %s" % def["goal"]
+		goal.text = "Goal: %s" % str(def.get("goal", ""))
 		goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		goal.custom_minimum_size = Vector2(470, 0)
 		box.add_child(goal)
-		_heading(box, String(def["brief"]))
+		_heading(box, str(def.get("brief", "")))
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_END
 		box.add_child(row)
@@ -459,6 +476,50 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 		_exercise_buttons[id] = _button(row, "Start", func() -> void: _start_exercise(id))
 
 
+## Missions (scripts/missions.gd), on the title only: one entry each with the best time.
+func _build_missions_tab(col: VBoxContainer) -> void:
+	# _heading(col, "Missions are trials on foot in a nature reserve. Every try is on the same island, so your times compare.")
+	for id: String in DevEdits.ids("mission"):
+		var def := DevEdits.def_of("mission", id)
+		var panel := PanelContainer.new()
+		col.add_child(panel)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 4)
+		panel.add_child(box)
+		var t := Label.new()
+		t.text = String(def["title"])
+		t.add_theme_font_size_override("font_size", 18)
+		t.add_theme_color_override("font_color", Hud.ACCENT)
+		box.add_child(t)
+		var goal := Label.new()
+		goal.text = "Goal: %s" % str(def.get("goal", ""))
+		goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		goal.custom_minimum_size = Vector2(470, 0)
+		box.add_child(goal)
+		_heading(box, str(def.get("brief", "")))
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_END
+		box.add_child(row)
+		var best := Missions.best(id)
+		var note := Label.new()
+		note.text = "%s island   Best time: %s  " % [Game.MAP_SIZE_NAMES[maxi(0, Game.MAP_SIZES.find(int(def["cells"])))].get_slice(" ", 0),
+				Missions.time_text(best) if best > 0.0 else "none yet"]
+		note.modulate = Color(0.75, 0.78, 0.75)
+		row.add_child(note)
+		_button(row, "Start", func() -> void: _start_mission(id))
+
+
+func _start_mission(id: String) -> void:
+	close()
+	if DevEdits.edited("mission", id):
+		DevEdits.start("mission", id, "play", get_tree())
+		return
+	Game.pending_load = {}
+	Game.pending_exercise = ""
+	Game.pending_mission = id
+	Title.start(get_tree())
+
+
 func _start_exercise(id: String) -> void:
 	if _exercise_armed != id and not title_mode:
 		_disarm_exercises()
@@ -466,6 +527,9 @@ func _start_exercise(id: String) -> void:
 		(_exercise_buttons[id] as Button).text = "Click again to leave this park and start"
 		return
 	close()
+	if DevEdits.edited("exercise", id):
+		DevEdits.start("exercise", id, "play", get_tree())
+		return
 	Game.pending_load = {}
 	Game.pending_exercise = id
 	if title_mode:
@@ -489,7 +553,6 @@ func _build_graphics_tab() -> void:
 		if i < Settings.CUSTOM:
 			Settings.apply_preset(i)
 			_build_graphics_tab.call_deferred())
-	_heading(col, "Medium is the default and should run smoothly on integrated graphics. Ultra is the most your hardware may manage. If the game stutters, step down. F3 shows the frame rate.")
 	var set_and_refresh := func(key: String, value: Variant) -> void:
 		Settings.set_value(key, value)
 		_build_graphics_tab.call_deferred()
@@ -554,32 +617,236 @@ func _slider(parent: Node, text: String, key: String, bus: String) -> void:
 	row.add_child(pct)
 
 
+## The Controls tab: one table per way of playing, grouped, key on the left
+## (Matt, 2026-12-12: the paragraphs were unreadable). Keep it in step with
+## CameraRig._walk_input, BuildTool.HOTKEYS and main._unhandled_input.
+var controls_pages: Array[VBoxContainer] = []   # the Controls tab, one per way of playing (pictures, tests)
+var _controls_picks: Array[Button] = []
+var _controls_col: VBoxContainer
+var _controls_page := 0
+var rebinding := ""               # the action waiting for a key (Keys), "" if none
+var _key_buttons := {}            # action id -> its Button in the tab
+
+## The Controls tab (Matt, 2026-12-12: the paragraphs were unreadable; then
+## "let the player change hotkeys"): a page per way of playing, picked by the
+## buttons at the top, each a table of key and short action in groups. A row
+## that is a String is an action of `Keys`: its key is a button, click it and
+## press a key. Other rows are [key, action] and fixed (the mouse, Esc).
+const CONTROLS := [
+	["Park view", [
+		["Mouse", [
+			["Left click", "Inspect anything"],
+			["Double-click", "Follow it with the camera"],
+			["Right click", "Use the build tool (hold or drag)"],
+			["Left drag", "Pan"],
+			["Ctrl + left drag", "Turn and tilt"],
+			["Middle drag", "Turn and tilt"],
+			["Wheel", "Zoom, or size of the tool"],
+			["Ctrl + wheel", "Zoom while a tool is sized"],
+			["Shift + wheel", "Tilt"],
+		]],
+		["Camera", ["forward", "back", "left", "right", "turn_left", "turn_right", "tilt_down", "tilt_up", "zoom_in", "zoom_out", "top_down", "reset_view"]],
+		["Game", ["pause", "speed_1", "speed_2", "speed_3", ["Esc", "Back, close, menu"], "walk_mode", "map", "advice", "quick_save", "quick_load", "stats"]],
+		["Build tools", ["rotate", "tool_select", "tool_path", "tool_road", "tool_fence", "tool_high", "tool_track", "tool_tree", "tool_rock",
+			"tool_raise", "tool_lower", "tool_flatten", "tool_pond", "tool_bulldoze", "tool_measure"]],
+	]],
+	["Walking", [
+		["Move", ["forward", "back", "left", "right", ["Mouse", "Look"], "jump", "run", "crouch_hold", "crouch", "prone", ["Wheel", "Camera distance"], "view", "walk_mode"]],
+		["Act", ["use", ["1 to 9", "Pick an answer in a conversation"], "drive", "free_mouse"]],
+	]],
+	["Driving", [
+		["Vehicle", ["drive", "forward", "back", "left", "right", "use"]],
+	]],
+	["Helicopter", [
+		["Fly", ["use", "forward", "back", "left", "right", "climb", "descend", ["Mouse", "Look"]]],
+		["Work", ["drive", "hand_call", "gun", ["Left mouse (hold)", "Fire"]]],
+	]],
+	["Nature reserve", [
+		["Move", ["forward", "back", "left", "right", "jump", "run", "crouch_hold", "crouch", "prone", "sleep"]],
+		["Hands", ["slot_1", "slot_2", "slot_3", ["Wheel", "Next in hand"], "swap"]],
+		["Rifle", [["Right mouse (hold)", "Aim"], ["Left mouse", "Fire"], "breath", "reload"]],
+		["Axe and spear", [["Left mouse", "Chop, or thrust the spear"], ["Right mouse", "Throw the spear"]]],
+		["Items", ["inventory", ["Right mouse", "Build what you picked"], "use", "eat", "sip", "bandage", "torch", "notes"]],
+	]],
+	["Missions", [
+		["Extra", ["slot_4", ["Esc", "Restart mission"], ["Tab", "Off: you stay on foot"]]],
+	]],
+]
+
+
 func _build_controls_tab(col: VBoxContainer) -> void:
-	for line: String in [
-		"Left-click: inspect a dinosaur, guest, vehicle or building (works with any tool).",
-		"Double-click: follow it with the camera.",
-		"Right-click: use the current build tool (hold or drag for paths, fences, terrain).",
-		"Esc: back to inspecting, then close the inspector, then this menu.",
-		"Left-drag or WASD / arrows: pan.   Mouse wheel or + / -: zoom.",
-		"With a terrain, tree, rock, path or bulldoze tool: mouse wheel sets its size or width, Ctrl + wheel zooms.",
-		"Placing a restaurant or food stand: mouse wheel goes through its styles, Ctrl + wheel zooms.",
-		"Ctrl + left-drag or middle-drag: turn and tilt.   Q / E: turn.   Z / C or Shift + wheel: tilt.",
-		"V: top-down view.   Home: reset the view.   R: rotate a building while placing it (otherwise R picks the Road tool).",
-		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.   N: park manager's advice.",
-		"Tool hotkeys: %s." % BuildTool.hotkey_help(),
-		"Tab: walk the park yourself. Tab again goes back to the park view.",
-		"V while walking, driving, flying or indoors: switch between third person and first person. The game remembers your choice.",
-		"Walking: WASD to move, R to switch between walking and running (hold Shift to run), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. Walk into water to wade, and swim where it is too deep to stand. Hold Alt to free the mouse and click advice, buttons and windows (the same when driving, flying and indoors). Let go to look round again. A chat cheers a guest up for the day and spurs staff on for a while.",
-		"Walking in a nature reserve: you carry a rifle. Right mouse: look through the scope (wheel: zoom, hold Shift: steady your aim). Left mouse: fire. R: reload. 1: rifle, 2: axe, 3: build (wheel: what to build), Q: the last one. Shift: run, Caps Lock: keep running. C: crouch. Z: lie down, hold Z: sleep (animals see you less crouched and less again lying down). F: torch. I: inventory and your survival record. E: cut meat from a carcass, cook at a fire, drink and fill your canteen at fresh water, pick up your dropped pack. X: eat. T: drink from your canteen. Nights are long and dark, and most animals sleep through them. If you die you drop your pack and wake at your hut.",
-		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out. The driver goes on with the job.",
-		("Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, %s: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out. The pilot flies it home. The pilot points out calls as they come in. Do them yourself, or press H and the pilot flies that one. G arms and disarms the gun. Hold the left mouse button to fire where you are looking. In your own view (V) a reticle in the middle of the screen is the sight. It kills any animal or person it hits, and each death costs what it always does." % ("C" if OS.has_feature("web") else "C or Ctrl")),
-		"Doing the job yourself (F, when the prompt offers it): from the helicopter dart a dinosaur below, hover low over a sleeping one to sling it and set it down elsewhere, land by a guest who has collapsed to take him aboard and land by a First Aid Clinic to hand him over. Ranger jeep: dart, treat, load and let out dinosaurs. Maintenance truck: mend fences and fix buildings. Bus: stop at a Bus Stop and the doors open by themselves for anyone getting off or on there (passengers get off only at the stop they are riding to, and the prompt says where that is and when the doors are shut again), or stop beside a path anywhere and press F to let everyone off to walk. Safari jeep: take guests aboard and let them off at its station. Paramedic's buggy: treat a guest or drive him to the clinic. Each costs what the crew's work costs.",
-	]:
-		var l := Label.new()
-		l.text = line
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(480, 0)
-		col.add_child(l)
+	_controls_col = col
+	_fill_controls()
+
+
+func _fill_controls() -> void:
+	var col := _controls_col
+	for c in col.get_children():
+		col.remove_child(c)
+		c.queue_free()
+	controls_pages.clear()
+	_controls_picks.clear()
+	_key_buttons.clear()
+	var top := HBoxContainer.new()
+	col.add_child(top)
+	var note := Label.new()
+	note.text = "Click a key, then press the new one. Esc cancels."
+	note.add_theme_color_override("font_color", Color(0.7, 0.74, 0.7))
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(note)
+	var reset := _button(top, "Reset all keys", func() -> void:
+		Keys.reset_all()
+		rebinding = ""
+		_fill_controls())
+	reset.disabled = not Keys.any_changed()
+	# One way of playing at a time, picked by the buttons at the top.
+	var picks := HFlowContainer.new()
+	picks.add_theme_constant_override("h_separation", 4)
+	picks.add_theme_constant_override("v_separation", 4)
+	col.add_child(picks)
+	var group := ButtonGroup.new()
+	for pi in CONTROLS.size():
+		var s: Array = CONTROLS[pi]
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation", 6)
+		page.visible = pi == _controls_page
+		col.add_child(page)
+		controls_pages.append(page)
+		var b := Button.new()
+		b.text = String(s[0])
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = page.visible
+		b.focus_mode = Control.FOCUS_NONE
+		b.toggled.connect(func(on: bool) -> void:
+			page.visible = on
+			if on:
+				_controls_page = pi)
+		picks.add_child(b)
+		_controls_picks.append(b)
+		for g: Array in s[1]:
+			var sub := Label.new()
+			sub.text = String(g[0]).to_upper()
+			sub.add_theme_font_size_override("font_size", 12)
+			sub.add_theme_color_override("font_color", Color(0.6, 0.64, 0.6))
+			page.add_child(sub)
+			var grid := GridContainer.new()
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 14)
+			grid.add_theme_constant_override("v_separation", 3)
+			page.add_child(grid)
+			for row: Variant in g[1]:
+				if row is String:
+					_key_row(grid, String(row))
+				else:
+					_fixed_row(grid, String(row[0]), String(row[1]))
+
+
+func _key_style(bg: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = bg
+	box.set_corner_radius_all(4)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	box.content_margin_top = 1
+	box.content_margin_bottom = 1
+	return box
+
+
+func _fixed_row(grid: GridContainer, key: String, what: String) -> void:
+	var k := Label.new()
+	k.text = key
+	k.custom_minimum_size = Vector2(170, 0)
+	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	k.add_theme_color_override("font_color", Color(0.75, 0.75, 0.7))
+	k.add_theme_stylebox_override("normal", _key_style(Color(1, 1, 1, 0.03)))
+	grid.add_child(k)
+	_action_label(grid, what)
+
+
+func _key_row(grid: GridContainer, id: String) -> void:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(170, 0)
+	b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	b.add_theme_stylebox_override("normal", _key_style(Color(1, 1, 1, 0.07)))
+	b.add_theme_stylebox_override("hover", _key_style(Color(0.95, 0.78, 0.36, 0.18)))
+	b.add_theme_stylebox_override("pressed", _key_style(Color(0.95, 0.78, 0.36, 0.3)))
+	b.pressed.connect(func() -> void:
+		rebinding = "" if rebinding == id else id
+		_show_keys())
+	grid.add_child(b)
+	_key_buttons[id] = b
+	_action_label(grid, Keys.title(id))
+	_show_key(id)
+
+
+func _action_label(grid: GridContainer, what: String) -> void:
+	var a := Label.new()
+	a.text = what
+	a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	a.custom_minimum_size = Vector2(280, 0)
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(a)
+
+
+## Every key button's text and color (an action shows on several pages).
+func _show_keys() -> void:
+	for id: String in _key_buttons:
+		_show_key(id)
+
+
+func _show_key(id: String) -> void:
+	var b: Button = Game.live(_key_buttons.get(id))
+	if b == null:
+		return
+	var clash := Keys.clashes(id)
+	var col := Color(0.98, 0.93, 0.8)
+	if rebinding == id:
+		b.text = "Press a key..."
+		col = Color(0.95, 0.78, 0.36)
+	else:
+		b.text = Keys.label(id)
+		if not clash.is_empty():
+			col = Color(1.0, 0.5, 0.42)
+		elif Keys.changed(id):
+			col = Color(0.75, 0.95, 0.7)
+	for st: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(st, col)
+	var tip := "Click, then press the new key."
+	if not clash.is_empty():
+		var names: Array[String] = []
+		for c: String in clash:
+			names.append(Keys.title(c))
+		tip = "Also: %s. Click, then press the new key." % ", ".join(names)
+	if Keys.changed(id):
+		tip += " Was %s." % _default_label(id)
+	b.tooltip_text = tip
+
+
+func _default_label(id: String) -> String:
+	var bits: Array[String] = []
+	for c: int in Keys.defaults(id):
+		bits.append(Keys.key_name(c))
+	return " or ".join(bits)
+
+
+## Takes the next key for the action being rebound. Esc cancels.
+func _input(event: InputEvent) -> void:
+	if rebinding == "" or not is_open() or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	var code := (event as InputEventKey).keycode
+	if code != KEY_ESCAPE:
+		Keys.bind(rebinding, code)
+	rebinding = ""
+	get_viewport().set_input_as_handled()
+	_fill_controls()
+
+
+## Shows the Controls tab's page `i` (pictures).
+func show_controls(i: int) -> void:
+	if i >= 0 and i < _controls_picks.size():
+		_controls_picks[i].button_pressed = true
 
 
 func is_open() -> bool:
@@ -603,15 +870,28 @@ func open(tab := -1) -> void:
 	_quit_armed = false
 	if not title_mode:
 		_quit_button.text = "Quit to main menu"
+		_mission_row.visible = Game.mission != null and is_instance_valid(Game.mission)
 	_disarm_exercises()
 	_refresh()
 	_root.visible = true
+
+
+## Opens the menu on the tab of that name (the title's "Developer").
+func open_named(tab_name: String) -> void:
+	for i in _tabs.get_tab_count():
+		if _tabs.get_tab_control(i).name == tab_name:
+			open(i)
+			return
+	open()
 
 
 func close() -> void:
 	if not is_open():
 		return
 	close_browser()
+	if rebinding != "":
+		rebinding = ""
+		_show_keys()
 	_root.visible = false
 	Audio.ui("ui_close")
 	if not title_mode:

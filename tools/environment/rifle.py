@@ -3,7 +3,7 @@ a nature reserve): about 1,200 triangles, a new 512 px picture, the barrel
 along +Z with the muzzle forward, the scope up and the origin at the butt on
 the line of the bore.
 
-    python tools/environment/rifle.py STAGE [flip] [upend]   (STAGE/rifle.glb from generate.py)
+    python tools/environment/rifle.py STAGE [flip] [upend] [name=rifle_iron]   (STAGE/NAME.glb from generate.py)
     godot --headless --import
     godot --headless --script tools/environment/pack.gd -- STAGE/rifle.json
 
@@ -30,8 +30,8 @@ PIXELS = 512
 OUT = Path("assets/environment")
 
 
-def build(stage, flip, upend):
-    doc, pos, norm, uv, indices, images = read_mesh(stage / "rifle.glb")
+def build(stage, flip, upend, name="rifle"):
+    doc, pos, norm, uv, indices, images = read_mesh(stage / f"{name}.glb")
     prim = doc["meshes"][0]["primitives"][0]
     material = doc["materials"][prim.get("material", 0)]
     texture = material["pbrMetallicRoughness"]["baseColorTexture"]["index"]
@@ -63,19 +63,20 @@ def build(stage, flip, upend):
     pos -= np.array([(pos[:, 0].min() + pos[:, 0].max()) / 2, bore_y, z0])
     mid = (pos[:, 2] > 0.3 * LENGTH) & (pos[:, 2] < 0.6 * LENGTH)
     scope_top = float(pos[mid, 1].max())
-    image.save(OUT / "rifle.jpg", quality=93)
+    image.save(OUT / f"{name}.jpg", quality=93)
     out = {
         "vertices": np.column_stack((pos, norm, uv)).round(5).tolist(),
         "indices": tri.reshape(-1, 3)[:, ::-1].ravel().tolist(),
-        "texture": "rifle",
+        "texture": name,
         "tree": False,
         "shader": "rifle",
     }
-    (stage / "rifle.json").write_text(json.dumps(out, separators=(",", ":")))
-    print(f"rifle: {len(tri.reshape(-1, 3))} triangles, {len(pos)} vertices, {np.ptp(pos[:, 2]):.2f} m long, "
+    (stage / f"{name}.json").write_text(json.dumps(out, separators=(",", ":")))
+    print(f"{name}: {len(tri.reshape(-1, 3))} triangles, {len(pos)} vertices, {np.ptp(pos[:, 2]):.2f} m long, "
           f"{np.ptp(pos[:, 1]):.2f} m deep, {np.ptp(pos[:, 0]):.2f} m wide, top of the scope {scope_top:.3f} m over the bore, "
           f"lowest point {pos[:, 1].min():.3f} m")
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]), "flip" in sys.argv[2:], "upend" in sys.argv[2:])
+    names = [a[5:] for a in sys.argv[2:] if a.startswith("name=")]
+    build(Path(sys.argv[1]), "flip" in sys.argv[2:], "upend" in sys.argv[2:], names[0] if names else "rifle")

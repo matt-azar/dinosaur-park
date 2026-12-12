@@ -91,7 +91,7 @@ const SPECIES := {
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 4000, "food": 130, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 300.0, "attack": 0.0, "defense": 0.0,
-		"space": 50, "social": Vector2i(2, 8), "forest": 0.25, "aggression": 0.1, "wade": 0.14,
+		"space": 50, "social": Vector2i(2, 8), "forest": 0.125, "aggression": 0.1, "wade": 0.14,
 		"desc": "A gentle duck-billed herd animal. Easy to keep, likes company and some tree cover.",
 	},
 	"deinonychus": {
@@ -101,28 +101,28 @@ const SPECIES := {
 		"walk_speed": 2.6, "run_speed": 9.0,
 		"mass": 75, "food": 3, "meal": 4.0, "thirst_rate": 1.0 / 260.0,
 		"health": 90.0, "attack": 16.0, "defense": 0.0,
-		"space": 35, "social": Vector2i(2, 6), "forest": 0.2, "aggression": 0.7,
-		"desc": "A small, fast pack hunter. Unhappy alone, and quick to test the fences.",
+		"space": 35, "social": Vector2i(2, 6), "forest": 0.1, "aggression": 0.7,
+		"desc": "A small, fast carnivore that hunts in packs. Unhappy alone, and quick to test the fences.",
 	},
 	"thescelosaurus": {
 		"name": "Thescelosaurus", "diet": "herbivore", "model": "thescelosaur",
 		"cost": 7000, "wow": 1.1, "scale": 1.0, "bulk": 0.6, "rarity": 0.8, "life_years": 15, "fossils": 4,
 		"color": Color(0.45, 0.47, 0.3), "color2": Color(0.8, 0.72, 0.52),
-		"walk_speed": 2.4, "run_speed": 9.5,
+		"walk_speed": 2.4, "run_speed": 8.0,
 		"mass": 300, "food": 12, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 70.0, "attack": 0.0, "defense": 0.0,
-		"space": 30, "social": Vector2i(3, 10), "forest": 0.4, "aggression": 0.1,
+		"space": 30, "social": Vector2i(3, 10), "forest": 0.2, "aggression": 0.1,
 		"desc": "A small, quick plant-eater that lives in groups and breeds fast. Its only defense is speed. A favorite meal of every carnivore.",
 	},
-	"triceratops": {
-		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
-		"cost": 12000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
-		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
-		"walk_speed": 2.0, "run_speed": 5.5,
-		"mass": 7000, "food": 190, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
-		"health": 420.0, "attack": 0.0, "defense": 28.0,
-		"space": 60, "social": Vector2i(1, 5), "forest": 0.15, "aggression": 0.3,
-		"desc": "A horned tank. Stands its ground and fights back against predators.",
+	"deinosuchus": {
+		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
+		"cost": 12000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
+		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
+		"walk_speed": 1.5, "run_speed": 5.0,
+		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
+		"health": 460.0, "attack": 70.0, "defense": 8.0,
+		"space": 110, "social": Vector2i(1, 3), "forest": 0.0, "aggression": 0.45, "shore": true, "aquatic": true, "ambush": true, "float": 1.7,
+		"desc": "A giant alligator relative, 12 m long. It lies low in the water and lunges at prey that comes to the bank. It also catches fish. Needs at least 192 m² of enclosed water, and is happiest with 480 m².",
 	},
 	"stegosaurus": {
 		"name": "Stegosaurus", "diet": "herbivore", "model": "stegosaur",
@@ -131,7 +131,7 @@ const SPECIES := {
 		"walk_speed": 1.8, "run_speed": 4.5,
 		"mass": 3500, "food": 110, "meal": 0.75, "thirst_rate": 1.0 / 270.0,
 		"health": 360.0, "attack": 0.0, "defense": 20.0,
-		"space": 55, "social": Vector2i(1, 6), "forest": 0.3, "aggression": 0.2,
+		"space": 55, "social": Vector2i(1, 6), "forest": 0.15, "aggression": 0.2,
 		"desc": "A plated browser with a spiked tail. Slow, but dangerous to attack. Loves forest.",
 	},
 	"allosaurus": {
@@ -141,7 +141,7 @@ const SPECIES := {
 		"walk_speed": 2.5, "run_speed": 7.5,
 		"mass": 1800, "food": 30, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
 		"health": 260.0, "attack": 45.0, "defense": 0.0,
-		"space": 120, "social": Vector2i(1, 3), "forest": 0.12, "aggression": 0.6,
+		"space": 120, "social": Vector2i(1, 3), "forest": 0.06, "aggression": 0.6,
 		"desc": "A big predator and a star attraction. Keep it fed, and keep the fences strong.",
 	},
 	"ankylosaurus": {
@@ -151,18 +151,18 @@ const SPECIES := {
 		"walk_speed": 1.7, "run_speed": 4.2,
 		"mass": 6000, "food": 160, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 440.0, "attack": 0.0, "defense": 34.0,
-		"space": 60, "social": Vector2i(1, 4), "forest": 0.2, "aggression": 0.25,
+		"space": 60, "social": Vector2i(1, 4), "forest": 0.1, "aggression": 0.25,
 		"desc": "A living tank with a bone club on its tail. No animal in the park is harder to bring down.",
 	},
-	"deinosuchus": {
-		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
-		"cost": 22000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
-		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
-		"walk_speed": 1.5, "run_speed": 5.0,
-		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
-		"health": 460.0, "attack": 70.0, "defense": 8.0,
-		"space": 110, "social": Vector2i(1, 3), "forest": 0.0, "aggression": 0.45, "shore": true, "aquatic": true, "ambush": true, "float": 1.7,
-		"desc": "A giant alligator relative, 12 m long. It lies low in the water and lunges at prey that comes to the bank. It also catches fish. Needs at least 192 m² of enclosed water, and is happiest with 480 m².",
+	"triceratops": {
+		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
+		"cost": 22000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
+		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
+		"walk_speed": 2.0, "run_speed": 5.5,
+		"mass": 7000, "food": 190, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
+		"health": 420.0, "attack": 0.0, "defense": 28.0,
+		"space": 60, "social": Vector2i(1, 5), "forest": 0.075, "aggression": 0.3,
+		"desc": "A horned tank. Stands its ground and fights back against predators.",
 	},
 	"quetzalcoatlus": {
 		"name": "Quetzalcoatlus", "diet": "carnivore", "model": "pterosaur",
@@ -172,7 +172,7 @@ const SPECIES := {
 		"mass": 250, "food": 11, "meal": 2.0, "thirst_rate": 1.0 / 240.0,
 		"health": 160.0, "attack": 22.0, "defense": 4.0,
 		"space": 90, "social": Vector2i(1, 4), "forest": 0.0, "aggression": 0.3, "shore": true, "fisher": true, "flies": true,
-		"desc": "A giant pterosaur as tall as a giraffe, with a wingspan of 10 m. It stalks small animals on foot, takes carcasses and catches fish from the shore. It flies over its exhibit but stays inside it. Give it water with fish in it.",
+		"desc": "A giant pterosaur as tall as a giraffe, with a wingspan of 10 m. It stalks small animals on foot, takes carcasses and catches fish from the shore. Raised by hand and fitted with a tracking collar, it flies home to its exhibit's water. Keep fish in that water. A hungry one, or one caught in a storm, can stray, and rangers bring it back.",
 	},
 	"brachiosaurus": {
 		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
@@ -181,7 +181,7 @@ const SPECIES := {
 		"walk_speed": 2.0, "run_speed": 3.5,
 		"mass": 35000, "food": 500, "meal": 0.6, "thirst_rate": 1.0 / 240.0,
 		"health": 900.0, "attack": 0.0, "defense": 18.0,
-		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15, "security": 1, "wade": 0.12,
+		"space": 130, "social": Vector2i(1, 4), "forest": 0.15, "aggression": 0.15, "security": 1, "wade": 0.12,
 		"desc": "A towering giant and a huge draw. Needs lots of room, lots of food and high-security fences.",
 	},
 	"spinosaurus": {
@@ -191,8 +191,8 @@ const SPECIES := {
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 7000, "food": 70, "meal": 2.0, "thirst_rate": 1.0 / 220.0,
 		"health": 420.0, "attack": 60.0, "defense": 0.0,
-		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true, "aquatic": true, "security": 1,
-		"desc": "A sail-backed river giant, longer than any other hunter. It swims and catches fish. Needs high-security fences and at least 192 m² of enclosed water, and is happiest with 480 m².",
+		"space": 150, "social": Vector2i(1, 2), "forest": 0.025, "aggression": 0.5, "shore": true, "aquatic": true, "security": 1,
+		"desc": "A sail-backed river giant, longer than any other carnivore. It swims and catches fish. Needs high-security fences and at least 192 m² of enclosed water, and is happiest with 480 m².",
 	},
 	"tyrannosaurus": {
 		"name": "Tyrannosaurus", "diet": "carnivore", "model": "tyrannosaur",
@@ -201,7 +201,7 @@ const SPECIES := {
 		"walk_speed": 2.6, "run_speed": 7.0,
 		"mass": 7500, "food": 75, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
 		"health": 480.0, "attack": 80.0, "defense": 0.0,
-		"space": 170, "social": Vector2i(1, 2), "forest": 0.1, "aggression": 0.8, "security": 1,
+		"space": 170, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.8, "security": 1,
 		"desc": "The park's greatest draw and its greatest danger. Needs a huge enclosure and high-security fences.",
 	},
 }
@@ -237,7 +237,7 @@ const BUILDINGS := {
 	"helipad": {
 		"name": "Helipad", "kind": "helipad", "salaries": 400,
 		"cost": 22000, "upkeep": 500, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
-		"desc": "The park's helicopter flies seriously ill or injured guests to your First Aid Clinic or the mainland from anywhere in the park. Its ranger darts loose dinosaurs from the air and it lifts them home. On its pad you can fly it yourself (select it, or walk up and press E) and do its work with F.",
+		"desc": "The park's helicopter flies seriously ill or injured guests to your First Aid Clinic or the mainland from anywhere in the park. Its ranger darts loose dinosaurs from the air and it lifts them home. On its pad you can fly it yourself (select it, or walk up and press F) and do its work with E.",
 	},
 	"souvenir_shop": {
 		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 40,
@@ -292,8 +292,9 @@ const BUILDINGS := {
 		"cost": 2200, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.85, 0.75, 0.5),
 		"desc": "A limestone slab with a fossil skeleton, under its own little roof. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
 	},
+	# Out of the build menu (Matt, 2026-12-12: so Amenities fits in two rows). Parks that have one keep it.
 	"egg_sculpture": {
-		"name": "Egg Sculpture", "kind": "decor", "scenery": "sculpture",
+		"name": "Egg Sculpture", "kind": "decor", "scenery": "sculpture", "hidden": true,
 		"cost": 900, "upkeep": 10, "size": Vector2i(1, 1), "color": Color(0.9, 0.87, 0.75),
 		"desc": "Three giant stone eggs in a nest. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
 	},
@@ -436,10 +437,31 @@ const BUILDINGS := {
 	},
 	# Staff housing (Matt, 2026-12-10; `Staff._house`): three floors of
 	# apartments. Staff with no bed in a lodge take Resort Hotel rooms free.
-	"camp_hut": {
-		"name": "Hut", "kind": "hut", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(2, 2), "color": Color(0.5, 0.4, 0.3),
-		"desc": "Your own hut in the reserve, built from felled trees. Sleep safe inside it and keep food and wood in its store.",
+	# His cabin in a reserve (Matt, 2026-12-12: "replace the hut with a new building: cabin",
+	# with an inside, a storage locker and a cot; a fal model). Saves' "camp_hut" loads as this.
+	"camp_cabin": {
+		"name": "Cabin", "kind": "hut", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(2, 2), "color": Color(0.5, 0.4, 0.3),
+		"desc": "Your own cabin in the reserve, built from felled trees. Sleep safe on its cot and keep food and wood in its locker.",
 	},
+	# The abandoned research outpost in a nature reserve (Matt, 2026-12-12: "sparsely
+	# placed and heavily overgrown buildings (not used in years)"; `Outpost` places them).
+	# Kind "ruin": nobody works there, nothing is sold, the axe leaves them alone.
+	"ruin_lab": {"name": "Old Laboratory", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(5, 3), "color": Color(0.6, 0.6, 0.5),
+		"desc": "A field laboratory of the old research station, empty for decades."},
+	"ruin_bunkhouse": {"name": "Old Bunkhouse", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(6, 3), "color": Color(0.5, 0.6, 0.5),
+		"desc": "Where the old research station's crew slept, empty for decades."},
+	"ruin_relay": {"name": "Radio Relay", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(4, 4), "color": Color(0.6, 0.55, 0.5),
+		"desc": "The old research station's radio relay. Its radio could still reach the mainland."},
+	"ruin_tank": {"name": "Old Water Tower", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(3, 3), "color": Color(0.55, 0.45, 0.4),
+		"desc": "The old research station's water tower, rusted through."},
+	"ruin_truck": {"name": "Abandoned Truck", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(2, 3), "color": Color(0.45, 0.5, 0.4),
+		"desc": "A truck of the old research station, left where it stopped."},
+	"ruin_shed": {"name": "Old Storage Shed", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(3, 2), "color": Color(0.55, 0.55, 0.5),
+		"desc": "A storage shed of the old research station, half fallen in."},
+	# The mechanic's garage (Matt, 2026-12-12: "an old mechanics shack with an old truck in the
+	# garage"): one to an island. Its open bay is not part of the footprint (`Building.open_inside`).
+	"ruin_garage": {"name": "Old Garage", "kind": "ruin", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(4, 4), "color": Color(0.55, 0.55, 0.5),
+		"desc": "The old research station's motor garage, open on one side."},
 	# A lookout tower he builds in a reserve from felled trees (2026-12-11, ours;
 	# the Viewing Tower's model). Kind "lookout": Deck takes it for a tower.
 	"camp_tower": {
@@ -472,11 +494,11 @@ const BUILDINGS := {
 const DIG_SITES := {
 	"ashfall": {
 		"name": "Ashfall Badlands", "cost": 4000, "days": 0.4, "finds": Vector2i(2, 3),
-		"species": {"deinonychus": 3, "thescelosaurus": 1, "triceratops": 1, "edmontosaurus": 1},
+		"species": {"deinonychus": 3, "thescelosaurus": 1, "deinosuchus": 1, "edmontosaurus": 1},
 	},
 	"kestrel": {
 		"name": "Kestrel Ridge Quarry", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
-		"species": {"triceratops": 3, "stegosaurus": 2, "deinonychus": 1, "thescelosaurus": 1},
+		"species": {"deinosuchus": 3, "stegosaurus": 2, "deinonychus": 1, "thescelosaurus": 1},
 	},
 	"saltmarsh": {
 		"name": "Saltmarsh Flats", "cost": 6000, "days": 0.6, "finds": Vector2i(2, 3),
@@ -484,7 +506,7 @@ const DIG_SITES := {
 	},
 	"cypressbend": {
 		"name": "Cypress Bend Clay Beds", "cost": 8000, "days": 0.8, "finds": Vector2i(2, 4),
-		"species": {"ankylosaurus": 3, "deinosuchus": 3, "quetzalcoatlus": 2},
+		"species": {"ankylosaurus": 3, "triceratops": 3, "quetzalcoatlus": 2, "deinosuchus": 1},
 	},
 	"redmesa": {
 		"name": "Red Mesa Basin", "cost": 9000, "days": 0.9, "finds": Vector2i(2, 4),
@@ -507,46 +529,47 @@ const DIG_SITES := {
 ##     species (and needs its genome at HATCH_GENOME first).
 ## Others improve the work ("teams": extra dig teams). "needs" lists studies
 ## to finish first. The embryology studies are a chain, so species always
-## come in one order (Matt, 2026-12-08): Edmontosaurus (known from the start),
-## Deinonychus, Triceratops, Stegosaurus, Allosaurus, Ankylosaurus and
-## Deinosuchus (2026-12-10, in that order at his word), Brachiosaurus,
-## Spinosaurus, Tyrannosaurus; SPECIES is listed in that order and the dig
-## sites open in step with it. These carry the long climb to the top predators: about
+## come in one order (Matt, 2026-12-08, 2026-12-10 and 2026-12-12, when he
+## swapped Triceratops and Deinosuchus): Edmontosaurus (known from the start),
+## Deinonychus, Thescelosaurus, Deinosuchus, Stegosaurus, Allosaurus,
+## Ankylosaurus, Triceratops, Quetzalcoatlus, Brachiosaurus, Spinosaurus,
+## Tyrannosaurus. The embryology costs and days go by place in the chain, not
+## by species; SPECIES is listed in that order and the dig sites open in step
+## with it (Deinosuchus at Kestrel Ridge, Triceratops at Cypress Bend). These carry the long climb to the top predators: about
 ## 33 park days of studies with one Fossil Lab ($258k in all), faster with
 ## more labs (Research.study_rate). Measured by --paleotest (modeled income)
 ## on 2026-12-10, with the two new species in the chain and the later studies
 ## shortened to make room: both Spinosaurus and Tyrannosaurus can be hatched
 ## after about 4.3 hours of play with one lab, 3.7 with two, 3.4 building up
-## to five. First eggs with one lab, in minutes: Deinonychus 26, Triceratops 53,
-## Stegosaurus 85, Allosaurus 109, Ankylosaurus 124, Deinosuchus 141,
-## Brachiosaurus 191, Spinosaurus 225, Tyrannosaurus 258. (The advice picks
+## to five (figures from before the 2026-12-11 and 2026-12-12 changes; see
+## docs/concepts/research.md for the latest). (The advice picks
 ## studies by worth, so the early figures move a good deal with any change.)
 const PALEO := {
 	"survey_kestrel": {"name": "Survey Kestrel Ridge", "site": "kestrel", "cost": 5000, "days": 1.3,
-		"desc": "Map the quarry's bone beds: Triceratops and Stegosaurus, with a few Deinonychus."},
+		"desc": "Map the quarry's bone beds, cut through an old river channel: Deinosuchus and Stegosaurus, with a few Deinonychus."},
 	"survey_saltmarsh": {"name": "Survey Saltmarsh Flats", "site": "saltmarsh", "cost": 5000, "days": 1.3,
-		"desc": "Find where the tidal flats hold bones: Allosaurus, with some Stegosaurus and Triceratops."},
+		"desc": "Find where the tidal flats hold bones: Allosaurus, with some Stegosaurus."},
 	"field_camp": {"name": "Field Camp", "teams": 1, "cost": 13000, "days": 1.9, "needs": ["survey_kestrel"],
 		"desc": "A permanent camp and a third dig team in the field."},
 	"embryo_deinonychus": {"name": "Raptor Embryology", "species": "deinonychus", "cost": 4000, "days": 0.9,
 		"desc": "The park's second species and its first carnivore: a viable Deinonychus embryo."},
 	"embryo_thescelosaurus": {"name": "Ornithopod Embryology", "species": "thescelosaurus", "cost": 4000, "days": 0.4, "needs": ["embryo_deinonychus"],
 		"desc": "A small, quick plant-eater that breeds fast: a viable Thescelosaurus embryo."},
-	"embryo_triceratops": {"name": "Ceratopsian Embryology", "species": "triceratops", "cost": 5000, "days": 1.2, "needs": ["embryo_thescelosaurus"],
-		"desc": "Grow a viable Triceratops embryo from the decoded genome."},
-	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 8000, "days": 1.6, "needs": ["embryo_triceratops"],
+	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 5000, "days": 1.2, "needs": ["embryo_thescelosaurus"],
+		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
+	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 8000, "days": 1.6, "needs": ["embryo_deinosuchus"],
 		"desc": "Grow a viable Stegosaurus embryo from the decoded genome."},
 	"survey_redmesa": {"name": "Survey Red Mesa Basin", "site": "redmesa", "cost": 14000, "days": 2.5, "needs": ["survey_kestrel"],
 		"desc": "A remote basin of giants: Brachiosaurus and Allosaurus."},
 	"embryo_allosaurus": {"name": "Large Theropod Embryology", "species": "allosaurus", "cost": 17000, "days": 2.5, "needs": ["embryo_stegosaurus"],
-		"desc": "The first big hunter: a viable Allosaurus embryo."},
+		"desc": "The first big carnivore: a viable Allosaurus embryo."},
 	"survey_cypressbend": {"name": "Survey Cypress Bend", "site": "cypressbend", "cost": 6000, "days": 1.0, "needs": ["survey_saltmarsh"],
-		"desc": "An old river mouth full of armor and teeth: the giant alligator Deinosuchus, Ankylosaurus and the pterosaur Quetzalcoatlus."},
+		"desc": "An old river mouth full of horns and armor: Triceratops, Ankylosaurus and the pterosaur Quetzalcoatlus."},
 	"embryo_ankylosaurus": {"name": "Ankylosaur Embryology", "species": "ankylosaurus", "cost": 12000, "days": 1.8, "needs": ["embryo_allosaurus"],
 		"desc": "Armor that grows with the animal: a viable Ankylosaurus embryo."},
-	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 13000, "days": 2.0, "needs": ["embryo_ankylosaurus"],
-		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
-	"embryo_quetzalcoatlus": {"name": "Pterosaur Embryology", "species": "quetzalcoatlus", "cost": 14000, "days": 1.0, "needs": ["embryo_deinosuchus"],
+	"embryo_triceratops": {"name": "Ceratopsian Embryology", "species": "triceratops", "cost": 13000, "days": 2.0, "needs": ["embryo_ankylosaurus"],
+		"desc": "Grow a viable Triceratops embryo from the decoded genome."},
+	"embryo_quetzalcoatlus": {"name": "Pterosaur Embryology", "species": "quetzalcoatlus", "cost": 14000, "days": 1.0, "needs": ["embryo_triceratops"],
 		"desc": "Not a dinosaur but a flying reptile with a wingspan of 10 m: a viable Quetzalcoatlus embryo."},
 	"embryo_brachiosaurus": {"name": "Sauropod Embryology", "species": "brachiosaurus", "cost": 23000, "days": 2.3, "needs": ["embryo_quetzalcoatlus"],
 		"desc": "An egg for an animal that grows to fifty tons: a viable Brachiosaurus embryo."},
@@ -555,7 +578,7 @@ const PALEO := {
 	"survey_coldwater": {"name": "Survey Coldwater Coulee", "site": "coldwater", "cost": 28000, "days": 2.6, "needs": ["survey_amberdelta"],
 		"desc": "A deep northern coulee: Tyrannosaurus."},
 	"embryo_spinosaurus": {"name": "Spinosaur Embryology", "species": "spinosaurus", "cost": 38000, "days": 2.8, "needs": ["embryo_brachiosaurus"],
-		"desc": "The strangest hunter of all: a viable Spinosaurus embryo."},
+		"desc": "The strangest carnivore of all: a viable Spinosaurus embryo."},
 	"embryo_tyrannosaurus": {"name": "Tyrannosaur Embryology", "species": "tyrannosaurus", "cost": 42000, "days": 3.2, "needs": ["embryo_spinosaurus"],
 		"desc": "The tyrant: a viable Tyrannosaurus embryo."},
 }
@@ -582,7 +605,7 @@ static func embryo_for(sp: String) -> String:
 ## projects that must be finished first. One project runs at a time.
 const TECH := {
 	"guest_services": {"name": "Guest Services", "cost": 4000, "days": 0.25,
-		"unlocks": ["souvenir_shop", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "shelter"],
+		"unlocks": ["souvenir_shop", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "gazebo", "dig_pit", "playground", "shelter"],
 		"desc": "Gift shops, gardens, sculptures, play areas and storm shelters for a more comfortable visit."},
 	"sanitation": {"name": "Sanitation", "cost": 3000, "days": 0.2,
 		"unlocks": ["cleaning_hut"],
@@ -930,6 +953,9 @@ var test_state := {}
 ## Exercises (scripts/exercises.gd): the scenario to set up on the next scene
 ## load (survives reset()), and the one being played (null in a free park).
 var pending_exercise := ""
+## Missions (scripts/missions.gd): the one chosen on the title, and the one being played.
+var pending_mission := ""
+var mission: Missions = null
 var exercise: Exercises = null
 ## The next new park is a nature reserve (the title's New park choice). Survives reset().
 var pending_reserve := false
@@ -990,6 +1016,7 @@ func reset() -> void:
 	day_time = 0.3
 	night_left = 0.0
 	Camp.reset()
+	Outpost.reset()
 	rating = 0.0
 	entrance_fee = START_FEE
 	child_ticket = CHILD_TICKET
@@ -1131,7 +1158,10 @@ func sim_dt(delta: float) -> float:
 	return delta * speed
 
 
-func set_speed(s: float) -> void:
+func set_speed(s: float, asleep := false) -> void:
+	# A mission is played at the game's own pace (pausing is allowed, and a night's sleep still passes quickly).
+	if s > 1.0 and not asleep and mission != null and is_instance_valid(mission) and mission.locks_walk():
+		s = 1.0
 	speed = s
 	if s > 0.0:
 		_speed_before_pause = s
@@ -1142,7 +1172,7 @@ func toggle_pause() -> void:
 		_speed_before_pause = speed
 		speed = 0.0
 	else:
-		speed = _speed_before_pause
+		set_speed(_speed_before_pause)
 
 
 # --- Money -------------------------------------------------------------------
@@ -1293,7 +1323,7 @@ func set_closed(on: bool) -> void:
 # --- Messages and selection --------------------------------------------------
 
 ## Every message of this session, oldest first (the Notifications window):
-## {"text", "kind", "day", "time" (day_time), "minor", "from"}. Not saved.
+## {"text", "kind", "day", "time" (day_time), "minor", "from", "icon" (an adviser's Portrait kind or "")}. Not saved.
 var notices: Array[Dictionary] = []
 const NOTICES_KEPT := 200
 
@@ -1308,8 +1338,8 @@ func post(text: String, kind := "info", minor := false) -> void:
 	print("[%s] %s" % [kind, text])
 
 
-func _note(text: String, kind: String, minor: bool, from: String) -> void:
-	notices.append({"text": text, "kind": kind, "day": day, "time": day_time, "minor": minor, "from": from})
+func _note(text: String, kind: String, minor: bool, from: String, icon := "") -> void:
+	notices.append({"text": text, "kind": kind, "day": day, "time": day_time, "minor": minor, "from": from, "icon": icon})
 	if notices.size() > NOTICES_KEPT:
 		notices.pop_front()
 
@@ -1322,7 +1352,7 @@ func post_actions(msg: Dictionary) -> void:
 	var said := String(msg.get("text", ""))
 	if msg.has("title"):
 		said = String(msg["title"]) + ". " + said
-	_note(said, String(msg.get("kind", "info")), false, String(msg.get("from", "")))
+	_note(said, String(msg.get("kind", "info")), false, String(msg.get("from", "")), String(msg.get("icon", "")))
 	action_message_posted.emit(msg)
 	print("[%s] %s%s" % [msg.get("kind", "info"), (String(msg["title"]) + ": ") if msg.has("title") else "", msg.get("text", "")])
 

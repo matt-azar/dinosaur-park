@@ -141,7 +141,8 @@ func _decorations(c: Vector2i) -> void:
 	var x := -24
 	for type in kinds:
 		_check("%s has a model" % type, ResourceLoader.exists("res://assets/environment/%s.res" % type))
-		_check("%s is unlocked by a project" % type, Game.tech_for(type) != "")
+		# A hidden one (the Egg Sculpture, out of the menu) is only kept for parks that have it.
+		_check("%s is unlocked by a project" % type, Game.tech_for(type) != "" or Game.BUILDINGS[type].get("hidden", false))
 		var b: Building = main._buy_building(type, c + Vector2i(x, 0), false, false)
 		_check("%s is built" % type, b != null)
 		if b != null:

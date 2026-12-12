@@ -1,0 +1,9 @@
+#!/usr/bin/env python
+# Builds the C++ kernel against godot-cpp (its path in GODOT_CPP, default ../../godot-cpp).
+import os
+
+env = SConscript(os.path.join(os.environ.get("GODOT_CPP", "../../godot-cpp"), "SConstruct"))
+env.Append(CPPPATH=["src/"])
+suffix = env["suffix"].replace(".dev", "").replace(".universal", "")
+lib = env.SharedLibrary("../project/bin/libkernel_cpp{}{}".format(suffix, env["SHLIBSUFFIX"]), source=Glob("src/*.cpp"))
+Default(lib)

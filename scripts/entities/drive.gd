@@ -47,6 +47,8 @@ var lanes := true
 var offroad_factor := 0.6
 ## A dinosaur it is driving up to on purpose.
 var ignore: Node3D = null
+## Trees and rocks stop it as walls do (the old truck in a reserve, which has no roads).
+var solid_trees := false
 ## Stops for dinosaurs in its way (off only for the test cars of --movetest).
 var heeds_animals := true
 
@@ -429,7 +431,12 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 
 func _solid(c: Vector2i) -> bool:
 	var g := Game.map.vehicle_grid
-	return not g.is_in_boundsv(c) or g.is_point_solid(c)
+	if not g.is_in_boundsv(c) or g.is_point_solid(c):
+		return true
+	if solid_trees:
+		var i := Game.map.idx_v(c)
+		return Game.map.tree[i] != 0 or Game.map.rock[i] != 0
+	return false
 
 
 ## Room to roll a length forward (`way` 1) or back (-1).

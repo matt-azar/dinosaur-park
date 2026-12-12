@@ -21,8 +21,30 @@ const SPEED := 13.0
 ## Seconds of beating wings to take off and to land.
 const LIFT := 3.0
 
+## Why a park's flyers come home (Matt, 2026-12-12: the player must be told
+## why they do not just fly off; Paula explains it). They are hand-reared and
+## imprinted on their exhibit's water, where the fish are, and wear tracking
+## collars. So a flight in a park ends in its own exhibit, unless:
+## - a storm blows it off course: a flight that starts in a storm ends outside
+##   with the chance STRAY_STORM (STRAY_SEVERE in a severe one);
+## - it is hungry and its water is fished out (`Dinosaur.fish_poor`, hunger
+##   over STRAY_HUNGER): it flies off to fish elsewhere, on average once in
+##   STRAY_HUNGRY_TIME game-seconds.
+## It lands on open ground guests can reach, STRAY_LEAST to STRAY_REACH meters
+## off (near water when it went for fish), so it is loose, and the rangers dart
+## it and bring it home as any other (`Staff._ranger_jobs`). Never in a nature
+## reserve, where nothing is fenced. The figures are ours.
+const STRAY_STORM := 0.3
+const STRAY_SEVERE := 0.5
+const STRAY_HUNGER := 0.6
+const STRAY_HUNGRY_TIME := 120.0
+const STRAY_LEAST := 40.0
+const STRAY_REACH := 160.0
+const STRAY_TRIES := 80
+
 var active := false
 var home := ParkMap.NO_CELL     # the cell it took off from
+var strayed := ""               # "storm" or "fish" while flying off course
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _t := 0.0
@@ -30,6 +52,21 @@ var _span := 1.0                # seconds aloft in all
 var _top := 0.0
 var _mesh: MeshInstance3D
 var _mat: ShaderMaterial
+## Coming down out of the sky (Matt, 2026-12-12: one shot in flight dropped to
+## the ground at once): `come_down` hands the flight from the glide to a fall.
+## A dead or sleeping flyer drops limp under gravity and tumbles; a live one
+## (shot, startled, called away) dives steeply with weak, ragged wingbeats and
+## lands. The figures are ours.
+var falling := false
+var _limp := false
+var _vel := Vector3.ZERO
+var _last := Vector3.INF
+var _spin := Vector3.ZERO
+const GRAVITY := 9.8
+const DIVE_SINK := 11.0       # m/s down in a live dive
+const DIVE_DRAG := 0.9        # forward speed lost a second in a dive
+const LIMP_DRAG := 0.35       # the same, falling limp
+const MAX_FALL := 40.0
 
 
 ## Whether a walk of this route is worth flying.
@@ -44,10 +81,64 @@ static func worth(d: Dinosaur, route: Array[Vector3]) -> bool:
 func start(d: Dinosaur, route: Array[Vector3]) -> void:
 	if route.is_empty():
 		return
+	var to := route[route.size() - 1]
+	var why := ""
+	if Game.events != null and Game.events.is_stormy() and may_stray(d):
+		var odds := STRAY_SEVERE if Game.events.severity >= Events.SEVERE_MIN else STRAY_STORM
+		if randf() < odds:
+			var c := stray_spot(d, false)
+			if c != ParkMap.NO_CELL:
+				to = Game.map.cell_center(c)
+				why = "storm"
+	start_to(d, to, why)
+
+
+## Whether this flyer could stray now: a park's, grown enough to fly, at home.
+static func may_stray(d: Dinosaur) -> bool:
+	return not Game.reserve and d.flies() and not d.loose and d.home_cell != ParkMap.NO_CELL \
+		and Game.map.is_exhibit(d.exhibit_region())
+
+
+## Hungry with its water fished out: whether to fly off for fish this step.
+static func wants_out(d: Dinosaur, dt: float) -> bool:
+	return d.fish_poor > 0.0 and d.hunger > STRAY_HUNGER and may_stray(d) and randf() < dt / STRAY_HUNGRY_TIME
+
+
+## Where a stray comes down: a cell of public ground (guests can reach it, so
+## it counts as loose) STRAY_LEAST to STRAY_REACH meters off. For fish, beside
+## water with fish in it if there is any such place in reach.
+static func stray_spot(d: Dinosaur, for_fish: bool) -> Vector2i:
+	var map := Game.map
+	var at := d.cell()
+	var cells := STRAY_REACH / Game.CELL
+	var least := STRAY_LEAST / Game.CELL
+	var best := ParkMap.NO_CELL
+	var best_s := -1.0
+	for i in STRAY_TRIES:
+		var a := randf() * TAU
+		var r := lerpf(least, cells, sqrt(randf()))
+		var c := at + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
+		if not map.in_bounds(c) or not map.is_walkable(c):
+			continue
+		var reg := map.region_of(c)
+		if reg < 0 or not map.is_region_public(reg) or map.is_road(c) or map.path[map.idx_v(c)] != 0:
+			continue
+		var s := randf() * 0.1
+		if for_fish and Game.fishery != null:
+			var f: Vector2 = Game.fishery.near(c, 4)
+			s += f.x if f.y >= 1.0 else 0.0
+		if s > best_s:
+			best_s = s
+			best = c
+	return best
+
+
+func start_to(d: Dinosaur, to: Vector3, why := "") -> void:
 	active = true
+	strayed = why
 	home = d.cell()
 	_from = d.position
-	_to = route[route.size() - 1]
+	_to = to
 	_to.y = Game.map.road_y(_to.x, _to.z)
 	var far := Vector2(_to.x - _from.x, _to.z - _from.z).length()
 	_span = far / SPEED + LIFT * 2.0
@@ -61,6 +152,9 @@ func start(d: Dinosaur, route: Array[Vector3]) -> void:
 
 ## One frame aloft. Lands at the end of the route and hands back.
 func step(d: Dinosaur, dt: float, _adt: float) -> void:
+	if falling:
+		_fall(d, dt)
+		return
 	_t += dt
 	var k := clampf(_t / _span, 0.0, 1.0)
 	# Along the line at an even pace once up, height eased up and down.
@@ -69,6 +163,9 @@ func step(d: Dinosaur, dt: float, _adt: float) -> void:
 	var p := _from.lerp(_to, along)
 	var up := smoothstep(0.0, lift * 1.6, k) * (1.0 - smoothstep(1.0 - lift * 1.6, 1.0, k))
 	p.y = lerpf(lerpf(_from.y, _to.y, along), _top, up)
+	if dt > 0.0 and _last != Vector3.INF:
+		_vel = (p - _last) / dt
+	_last = p
 	d.position = p
 	if _mat != null:
 		var beat := 1.0 - smoothstep(lift * 0.6, lift * 1.6, k) + smoothstep(1.0 - lift * 1.6, 1.0 - lift * 0.6, k)
@@ -79,11 +176,72 @@ func step(d: Dinosaur, dt: float, _adt: float) -> void:
 		land(d)
 
 
+## From the glide into a fall where it is: limp (dead or asleep) or a live dive.
+## Turning limp mid-dive (killed by a second shot) is allowed.
+func come_down(d: Dinosaur, limp: bool) -> void:
+	if not active or (falling and (_limp or not limp)):
+		return
+	if not falling:
+		strayed = ""   # it never reaches where it was going
+	falling = true
+	_limp = limp
+	if _vel == Vector3.ZERO:
+		_vel = Vector3(sin(d._heading), 0.0, cos(d._heading)) * SPEED
+	if limp:
+		_vel.y = minf(_vel.y, 1.5)
+		var r := float(d.number % 5) - 2.0
+		_spin = Vector3(2.2 + absf(r) * 0.4, 0.0, 1.6 * signf(r + 0.5))
+
+
+func _fall(d: Dinosaur, dt: float) -> void:
+	if dt <= 0.0:
+		return
+	var p := d.position
+	if _limp:
+		_vel.y = maxf(_vel.y - GRAVITY * dt, -MAX_FALL)
+		var keep := exp(-LIMP_DRAG * dt)
+		_vel.x *= keep
+		_vel.z *= keep
+	else:
+		_vel.y = move_toward(_vel.y, -DIVE_SINK, GRAVITY * 1.5 * dt)
+		var keep := exp(-DIVE_DRAG * dt)
+		_vel.x *= keep
+		_vel.z *= keep
+	p += _vel * dt
+	var ground := maxf(Game.map.road_y(p.x, p.z), Game.WATER_LEVEL if Game.map.is_water(Game.map.world_to_cell(p)) else -INF)
+	d.position = p
+	if _mesh != null:
+		if _limp:
+			_mesh.rotation += _spin * dt
+			if _mat != null:
+				_mat.set_shader_parameter("flap", 0.0)
+		else:
+			# Nose down, wings beating weakly and out of time.
+			_mesh.rotation = _mesh.rotation.lerp(Vector3(0.5, 0.0, sin(_t * 9.0) * 0.12), minf(1.0, dt * 4.0))
+			if _mat != null:
+				_mat.set_shader_parameter("flap", 0.45 + 0.35 * sin(_t * 5.0))
+	_t += dt
+	if p.y <= ground + 0.05:
+		d.position.y = ground
+		if Game.fx != null and Game.map.is_water(d.cell()):
+			Game.fx.splash(d.position, d.size())
+		land(d)
+
+
 ## Down where it was going (or wherever it is, called from outside).
 func land(d: Dinosaur) -> void:
 	if not active:
 		return
 	active = false
+	falling = false
+	_limp = false
+	_last = Vector3.INF
+	_vel = Vector3.ZERO
+	if _mesh != null:
+		_mesh.rotation = Vector3.ZERO
+	if strayed != "":
+		d.stray_why = strayed
+		strayed = ""
 	var c := Game.map.nearest_walkable(d.cell(), 4)
 	if c != ParkMap.NO_CELL and Game.map.cell_center(c).distance_to(Vector3(d.position.x, 0, d.position.z)) > 1.5:
 		var at := Game.map.cell_center(c)

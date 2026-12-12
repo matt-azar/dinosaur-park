@@ -1,13 +1,17 @@
 #!/bin/sh
 # Builds the browser version: export/web/ (the page and its files) and
 # export/dinosaur-park-web.zip (the same, ready to upload to itch.io).
-# Needs Godot 4.7 with its web export templates (web_nothreads_release.zip).
+# Needs Godot 4.7 with its web export template for extensions
+# (web_dlink_nothreads_release.zip: the preset has Extensions Support on, so the
+# native library, bin/libdinopark.web.wasm32.wasm, is loaded as a side module;
+# docs/native.md). Zig builds that library here first (native/build.sh web).
 # Usage: tools/web/build.sh [path to godot]
 set -e
 cd "$(dirname "$0")/../.."
 GODOT="${1:-godot}"
 rm -rf export/web export/dinosaur-park-web.zip
 mkdir -p export/web
+native/build.sh web
 "$GODOT" --headless --path . --import
 "$GODOT" --headless --path . --export-release Web export/web/index.html
 # Game flags in the address: index.html?args=--demo%20--speed=4

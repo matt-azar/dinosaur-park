@@ -123,6 +123,9 @@ func walking() -> bool:
 ## Tab: into walk mode, in the view last used there (`Settings.walk_view`), and back out.
 func toggle_walk() -> void:
 	if walking():
+		if Game.mission != null and Game.mission.locks_walk():
+			Game.post("No park view in a mission. Reach the flag.")
+			return
 		_set_mode("orbit")
 	else:
 		_set_mode("first" if Settings.walk_view == "first" else "third")
@@ -206,11 +209,12 @@ func _input(event: InputEvent) -> void:
 		player.choose(key - KEY_1)
 		get_viewport().set_input_as_handled()
 		return
-	if key != KEY_TAB and not (key == KEY_V and walking()):
+	var tab := Keys.hit(key, "walk_mode")
+	if not tab and not (Keys.hit(key, "view") and walking()):
 		return
 	if get_viewport().gui_get_focus_owner() is LineEdit or (menu != null and menu.is_open()):
 		return
-	if key == KEY_TAB:
+	if tab:
 		toggle_walk()
 	else:
 		toggle_view()
@@ -273,15 +277,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMagnifyGesture:
 		zoom_by(1.0 / (event as InputEventMagnifyGesture).factor)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		match (event as InputEventKey).keycode:
-			KEY_V:
-				toggle_top_down()
-			KEY_HOME:
-				reset_view()
-			KEY_EQUAL, KEY_KP_ADD:
-				zoom_by(0.8)
-			KEY_MINUS, KEY_KP_SUBTRACT:
-				zoom_by(1.25)
+		var code := (event as InputEventKey).keycode
+		if Keys.hit(code, "top_down"):
+			toggle_top_down()
+		elif Keys.hit(code, "reset_view"):
+			reset_view()
+		elif Keys.hit(code, "zoom_in"):
+			zoom_by(0.8)
+		elif Keys.hit(code, "zoom_out"):
+			zoom_by(1.25)
 
 
 func face_direction(direction: Vector3, tilt: float) -> void:
@@ -301,6 +305,8 @@ func _scoping() -> bool:
 
 
 func _walk_input(event: InputEvent) -> void:
+	if event is InputEventKey and Game.mission != null and Game.mission.dialog_open():
+		return   # no stance, tool or sleep keys under a mission's briefing or result
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not cursor_free():
 		var mm := event as InputEventMouseMotion
 		var s := 0.0035 * camera.fov / FOV
@@ -314,65 +320,89 @@ func _walk_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP:
 				if player.rifle != null and player.rifle.sighting:
 					player.rifle.zoom(true)
-				elif _building_in_hand():
-					player.cycle_build(-1)
+				elif _hotbar_live():
+					player.cycle_hot(-1)
 				else:
 					_walk_dist = maxf(2.0, _walk_dist * 0.88)
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if player.rifle != null and player.rifle.sighting:
 					player.rifle.zoom(false)
-				elif _building_in_hand():
-					player.cycle_build(1)
+				elif _hotbar_live():
+					player.cycle_hot(1)
 				else:
 					_walk_dist = minf(14.0, _walk_dist * 1.12)
 			MOUSE_BUTTON_LEFT:
 				# A reserve on foot: fire the rifle, swing the axe or build (Player.held).
 				if player.rifle != null and not cursor_free() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 					player.use_held()
+			MOUSE_BUTTON_RIGHT:
+				# Building is on the right button (with the rifle it is the scope, held).
+				if _building_in_hand() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+					player.use_held(true)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
 		var wild := player.rifle != null and Game.reserve   # a reserve on foot: the survival keys
-		if wild and k in [KEY_1, KEY_2, KEY_3] and player.busy == "":
-			player.set_held(Player.TOOLS[k - KEY_1])
+		var slot := -1
+		for i in 4:
+			if Keys.hit(k, "slot_%d" % (i + 1)):
+				slot = i
+		if wild and slot >= 0 and player.busy == "":
+			# The hotbar: rifle, axe, spear, a mission's darts last.
+			var bar := player.hotbar()
+			if slot < bar.size():
+				player.set_hot(bar[slot])
 			get_viewport().set_input_as_handled()
-		elif k == KEY_CAPSLOCK:
+		elif Keys.hit(k, "jump"):
+			# On foot Space jumps (it pauses only in the park view; in the air it climbs).
+			player.jump()
+		elif Keys.hit(k, "run") and (k == KEY_CAPSLOCK or (player.busy == "" and not (player.rifle != null and player.rifle.sighting and Keys.hit(k, "breath")))):
+			# Running is a toggle (while sighting in, Ctrl held steadies the aim instead).
 			player.toggle_run()
-		elif k == KEY_E:
+		elif Keys.hit(k, "sleep") and wild:
+			# Sleep where he is (or wake).
+			player.sleep_rough()
+		elif Keys.hit(k, "inventory") and wild:
+			# The inventory, as in Minecraft (I too). F uses what is in front there.
+			player.pack_open = not player.pack_open
+		elif Keys.hit(k, "use"):
 			player.interact()
-		elif k == KEY_F and wild:
+		elif Keys.hit(k, "torch") and wild:
 			player.toggle_torch()
-		elif k == KEY_F:
+		elif Keys.hit(k, "drive") and not wild:
 			player.take_wheel()
-		elif k == KEY_H:
+		elif Keys.hit(k, "bandage") and wild:
+			Ailments.bandage(player)
+		elif Keys.hit(k, "hand_call") and not wild:
 			player.hand_call()
-		elif k == KEY_G:
+		elif Keys.hit(k, "gun") and not wild:
 			# Only in the air: in the strategy view G is the rock tool.
 			if player.busy == "fly" and is_instance_valid(player.heli):
 				player.heli.toggle_gun()
-		elif k == KEY_R and wild:
+		elif Keys.hit(k, "reload") and wild:
 			# Reload, as in any shooter (Shift or Caps Lock runs).
 			if player.held != "rifle":
 				player.set_held("rifle")
 			player.rifle.reload()
-		elif k == KEY_R:
-			player.toggle_run()
-		elif k == KEY_Z and wild:
-			# A tap lies down or gets up, held it sleeps (or wakes him).
+		elif Keys.hit(k, "prone"):
+			# Lie down or get up (asleep: wake).
 			player.press_z()
-		elif k == KEY_Q and player.rifle != null:
+		elif Keys.hit(k, "swap") and wild:
 			player.swap_tool()
-		elif k == KEY_I and player.rifle != null:
-			player.pack_open = not player.pack_open
-		elif k == KEY_T and player.rifle != null and player.busy == "" and Survival.active(player):
+		elif Keys.hit(k, "sip") and wild and player.busy == "" and Survival.active(player):
 			Survival.sip(player)
-		elif k == KEY_X and player.rifle != null and player.busy == "":
+		elif Keys.hit(k, "eat") and wild and player.busy == "":
 			Camp.eat(player)
-		elif k == KEY_C:
+		elif Keys.hit(k, "crouch"):
 			# Crouch or stand (a reserve on foot; in the air C descends).
 			if player.busy == "":
 				player.toggle_crouch()
-		elif k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+		elif Keys.hit(k, "forward") or Keys.hit(k, "back") or Keys.hit(k, "left") or Keys.hit(k, "right"):
 			player.cancel_busy()
+
+
+## On foot in a reserve with nothing else going on: the wheel goes round the hotbar.
+func _hotbar_live() -> bool:
+	return player.rifle != null and Game.reserve and player.busy == "" and not cursor_free()
 
 
 func _building_in_hand() -> bool:
@@ -383,7 +413,8 @@ func _building_in_hand() -> bool:
 ## view stops following it and the pointer can click what is on the screen
 ## (advice cards, windows). Letting go of Alt gives the mouse back to the view.
 func cursor_free() -> bool:
-	return walking() and (force_free or Input.is_key_pressed(KEY_ALT) or (player != null and (player.pack_open or player.at_desk)))
+	return walking() and (force_free or Keys.held("free_mouse") or (player != null and (player.pack_open or player.at_desk)) \
+			or (Game.mission != null and is_instance_valid(Game.mission) and Game.mission.dialog_open()))
 
 
 ## Places the camera behind the player (third person) or at their eyes (first).
@@ -537,24 +568,24 @@ func _process(delta: float) -> void:
 	# Keys move the view, but not while a question is being typed.
 	if not get_viewport().gui_get_focus_owner() is LineEdit:
 		var move := Vector2.ZERO
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+		if Keys.held("forward"):
 			move.y += 1.0
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+		if Keys.held("back"):
 			move.y -= 1.0
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		if Keys.held("right"):
 			move.x += 1.0
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		if Keys.held("left"):
 			move.x -= 1.0
 		if move != Vector2.ZERO:
 			var s := (20.0 + distance * 0.9) * delta
 			_pan(move.x * s, move.y * s)
-		if Input.is_key_pressed(KEY_Q):
+		if Keys.held("turn_left"):
 			_want_yaw += 1.6 * delta
-		if Input.is_key_pressed(KEY_E):
+		if Keys.held("turn_right"):
 			_want_yaw -= 1.6 * delta
-		if Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_PAGEUP):
+		if Keys.held("tilt_down"):
 			tilt_by(1.2 * delta)
-		if Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_PAGEDOWN):
+		if Keys.held("tilt_up"):
 			tilt_by(-1.2 * delta)
 	if follow != null:
 		if is_instance_valid(follow) and follow.is_inside_tree():

@@ -119,7 +119,7 @@ func _decide() -> void:
 			mode = "scene"
 			ward = null
 			status = "Going to a scene in the %s" % sb.display_name()
-			var doors := Game.map.access_cells(sb, "visitor")
+			var doors := Game.map.access_cells(sb, "staff")
 			if doors.is_empty() or not route_to(doors[0]):
 				scene["by"] = null
 				scene = {}
@@ -185,7 +185,7 @@ func _in_reach(p: Vector3) -> bool:
 func _path_cell_by(p: Vector3) -> Vector2i:
 	var map := Game.map
 	var c := map.world_to_cell(p)
-	var g := map.visitor_graph
+	var g := map.staff_graph
 	if map.in_bounds(c) and g.has_point(map.idx_v(c)):
 		return c
 	if g.get_point_count() == 0:
@@ -204,7 +204,7 @@ func _patrol() -> void:
 		if not is_instance_valid(v) or v.hidden or not _in_reach(v.position):
 			continue
 		var c := map.world_to_cell(v.position)
-		if map.in_bounds(c) and map.visitor_graph.has_point(map.idx_v(c)) and route_to(c):
+		if map.in_bounds(c) and map.staff_graph.has_point(map.idx_v(c)) and route_to(c):
 			status = "On patrol"
 			return
 	status = "At the post"

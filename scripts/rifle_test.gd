@@ -83,6 +83,7 @@ func _process(delta: float) -> void:
 			for d in Game.dinosaurs.duplicate():
 				d.die("old age")
 			rig.focus(map.cell_center(_at(0)))
+			Wind.fixed = Vector2(-1, 0)   # the animals of this test stand upwind of him (WildTest has the scent)
 			rig.toggle_walk()
 			_pl = Game.player
 			_pl.position = map.cell_center(_at(0))
@@ -92,6 +93,14 @@ func _process(delta: float) -> void:
 			_rifle = _pl.rifle
 			_check(_rifle != null and _pl.armed(), "armed on foot in a reserve")
 			_rifle.test_steady = true
+			# Iron sights (the scope is archived): the fal model with its sights laid
+			# over, the view narrows only a little and no scope covers the screen.
+			_rifle.aim_k = 1.0
+			var sighted := Rifle._with_sights()
+			_check(sighted != null and sighted.get_surface_count() == 2 and Rifle._mesh.resource_path.ends_with("rifle_iron.res"), "the iron-sighted rifle model with its sights")
+			_check(_rifle.at_eye() and not _rifle.scoped(), "at the eye over iron sights, no scope")
+			_check(is_equal_approx(_rifle.fov(70.0), 70.0 / Rifle.IRON_POWER), "iron sights narrow the view only %.2fx" % Rifle.IRON_POWER)
+			_rifle.aim_k = 0.0
 			# Seen less crouched, less again lying down.
 			var eye := map.cell_center(_at(14)) + Vector3.UP * 2.0
 			_pl.stance = Player.Stance.STAND
@@ -147,11 +156,26 @@ func _process(delta: float) -> void:
 			_check(not _raptor.dead and _raptor.state != Dinosaur.State.HUNT, "a fed raptor at 40 m leaves him alone (%s)" % Dinosaur.State.keys()[_raptor.state])
 			# Facing him, so the aim at the chest is not blocked by the hips when
 			# it happens to have wandered off facing away.
-			_raptor._heading = atan2(_pl.position.x - _raptor.position.x, _pl.position.z - _raptor.position.z)
+			_raptor._heading = atan2(_pl.position.x - _raptor.position.x, _pl.position.z - _raptor.position.z) + PI * 0.5
 			_raptor.rotation.y = _raptor._heading
-			var balls: Array = _raptor.model.hit_balls(_raptor.girth())
-			_check(balls.size() >= 4, "a dinosaur has balls to hit")
-			_aim_at(balls[1][0] if balls.size() > 1 else _raptor.position + Vector3.UP)
+			var shapes: Array = _raptor.model.hit_shapes()
+			_check(shapes.size() >= 12, "a dinosaur has shapes to hit (%d)" % shapes.size())
+			# A chest shape he can see: the line to its middle strikes the chest first.
+			var aim := _raptor.position + Vector3.UP
+			var found := false
+			var widest := 0.0
+			var eye: Vector3 = _pl.position + Vector3.UP * 1.5
+			for shape: Array in shapes:
+				if float(shape[2]) != Rifle.CHEST:
+					continue
+				var c: Vector3 = shape[0]
+				var struck: Array = _raptor.model.ray_hit(eye, (c - eye).normalized(), 500.0)
+				if not struck.is_empty() and float(struck[1]) == Rifle.CHEST and float(shape[1]) > widest:
+					aim = c
+					found = true
+					widest = shape[1]
+			_check(found, "its chest can be seen and struck")
+			_aim_at(aim)
 			_rifle._bolt = 0.0
 			_check(_rifle.fire(), "a second shot")
 			_stage = 4
@@ -168,8 +192,11 @@ func _process(delta: float) -> void:
 			var meat := Livestock.meat_on(_raptor)
 			_pl.interact()
 			_check(int(_pl.pack["raw"]) > 0 and Livestock.meat_on(_raptor) < meat, "he cuts raw meat into his pack (%s)" % str(_pl.pack))
+			Ailments.sure = 1
 			Camp.eat(_pl)
-			_check(_pl.hunger < 0.8 and _pl.health < 1.0, "raw meat feeds a little and sits badly")
+			_check(_pl.hunger < 0.8 and _pl.sick > 0.0, "raw meat feeds a little and sits badly")
+			Ailments.sure = -1
+			_pl.sick = 0.0
 			_pl.pack["raw"] = 0
 			_pl.position = Game.map.cell_center(_at(0))
 			# An Edmontosaurus at 70 m runs from the sound of a shot.
@@ -279,10 +306,14 @@ func _process(delta: float) -> void:
 			_stage = 11
 			_t = 0.0
 		11:
+			# Gone to bed at some point in it (a check of one moment caught it
+			# Resting between two choices once other animals' moves changed).
+			if _trike.state in [Dinosaur.State.DOZE, Dinosaur.State.TO_REST]:
+				_trike_bed = true
 			if _t < 40.0:
 				return
 			_check(Game.dark() and Game.clock_minutes() < 22 * 60 + 8 * 60, "still night after 40 game-seconds")
-			_check(_trike.state in [Dinosaur.State.DOZE, Dinosaur.State.TO_REST], "the Triceratops has gone to bed (%s)" % _trike.state_name())
+			_check(_trike_bed or _trike.state in [Dinosaur.State.DOZE, Dinosaur.State.TO_REST], "the Triceratops has gone to bed (%s)" % _trike.state_name())
 			_check(_pl.busy == "camp", "he sleeps on")
 			_stage = 12
 			_t = 0.0
@@ -311,6 +342,7 @@ func _process(delta: float) -> void:
 
 
 var _trike: Dinosaur
+var _trike_bed := false
 var _night_raptor: Dinosaur
 var _day := 0
 
@@ -347,14 +379,78 @@ func _damage_rules() -> void:
 		print("RIFLETEST %s %.0f kg: chest %d shots, body %d" % [sp, kg, chest, body])
 	_check(Rifle.share(75.0, Rifle.CHEST) >= 1.0, "a chest shot drops a raptor")
 	_check(Rifle.share(7500.0, Rifle.CHEST) < 0.25, "a Tyrannosaurus takes several chest shots")
+	# Matt, 2026-12-12: a raptor or smaller dies from one hit anywhere but a leg or the tail.
+	for z in [Rifle.BODY, Rifle.NECK, Rifle.LIMB, Rifle.TAIL]:
+		var r := BuildTool.spawn_dino("deinonychus", _at(24))
+		r.build = Dinosaur.TRAIT_HIGH
+		_rifle._strike_dino(r, z, r.position)
+		_check(r.dead == (z >= Rifle.BODY), "a raptor hit in zone %.2f %s" % [z, "dies" if z >= Rifle.BODY else "lives"])
+		if not r.dead:
+			r.remove()
+	var quetz := BuildTool.spawn_dino("quetzalcoatlus", _at(26))
+	quetz.build = Dinosaur.TRAIT_LOW
+	_check(not Rifle.one_shot(quetz, Rifle.BODY), "a grown Quetzalcoatlus is not a one-shot kill (%.0f kg)" % quetz.weight_kg())
+	var chick := BuildTool.spawn_dino("thescelosaurus", _at(26), 1.0, 0.0)
+	_check(Rifle.one_shot(chick, Rifle.BODY), "a young Thescelosaurus under a raptor's weight is (%.0f kg)" % chick.weight_kg())
+	quetz.remove()
+	chick.remove()
 	var rex := BuildTool.spawn_dino("tyrannosaurus", _at(30))
 	_rifle._strike_dino(rex, Rifle.VITAL, rex.position)
 	_check(rex.dead, "a head shot kills a grown Tyrannosaurus")
+	_check(_rifle.mark_kill and _rifle.mark_head and _rifle.mark_t == Rifle.MARK_KILL_TIME, "a kill shows the red hit marker")
+	# The rifle moves while the bolt is worked and a reload goes on, and is still once it may fire.
+	var keep := [_rifle._bolt, _rifle._reload, _rifle.ammo]
+	_rifle.ammo = "round"
+	_rifle._reload = 0.0
+	_rifle._bolt = Rifle.BOLT_TIME - (Rifle.OPEN_AT + 0.1)
+	var mid := _rifle.work()
+	_rifle._bolt = 0.0
+	_check(mid != Transform3D.IDENTITY and _rifle.work() == Transform3D.IDENTITY, "working the bolt moves the rifle and it settles when ready")
+	_rifle._reload = Rifle.RELOAD_TIME * 0.5
+	_rifle._reload_n = 3
+	_check(_rifle.work().origin.y < -0.05, "reloading lowers the rifle")
+	_check(Rifle.R_CLOSE_AT + 0.14 <= Rifle.RELOAD_TIME and Rifle.ROUND_FIRST + Rifle.ROUND_GAP * (Rifle.MAG - 1) < Rifle.R_CLOSE_AT, "every round goes in before the bolt closes")
+	_rifle._bolt = keep[0]
+	_rifle._reload = keep[1]
+	_rifle.ammo = keep[2]
 	var brach := BuildTool.spawn_dino("brachiosaurus", _at(36))
 	_rifle._strike_dino(brach, Rifle.BODY, brach.position)
 	_check(not brach.dead and brach.health > 0.9, "a body shot only wounds a Brachiosaurus (%.2f)" % brach.health)
+	# Matt, 2026-12-12: a hit shows, and a leg hit slows it.
+	var fast := brach.vigor()
+	_check(brach._stagger > 0.0 and brach.lame == 0.0, "a body hit staggers but does not lame")
+	_rifle._strike_dino(brach, Rifle.LIMB, brach.position)
+	_check(brach.lame > 0.0 and brach.vigor() < fast * 0.8, "a leg hit lames (%.2f, vigor %.2f from %.2f)" % [brach.lame, brach.vigor(), fast])
+	_check(float(brach.to_dict().get("lame", 0.0)) == brach.lame, "lameness is saved")
 	_rifle._strike_dino(brach, Rifle.VITAL, brach.position)
 	_check(brach.dead, "a head shot kills a Brachiosaurus")
+	_flyer_falls()
+
+
+## Matt, 2026-12-12: a Quetzalcoatlus shot in flight fell to the ground at once.
+func _flyer_falls() -> void:
+	var q := BuildTool.spawn_dino("quetzalcoatlus", _at(10))
+	if q == null or q.flight == null:
+		_check(false, "a Quetzalcoatlus to fly")
+		return
+	q.flight.start_to(q, Game.map.cell_center(_at(60)))
+	for i in 240:
+		q.flight.step(q, 1.0 / 30.0, 1.0 / 30.0)
+	var ground := Game.map.road_y(q.position.x, q.position.z)
+	var high := q.position.y - ground
+	_check(high > 10.0, "the Quetzalcoatlus is aloft (%.1f m)" % high)
+	q.shot(q.max_health() * 2.0, "shot by you", _pl.position)
+	for i in 6:
+		if q.flight.falling:
+			break
+		q._process(1.0 / 60.0)
+	_check(q.flight.active and q.flight.falling and q.position.y - ground > high * 0.8, "a shot flyer falls, not jumps down (%.1f m)" % (q.position.y - ground))
+	var t := 0.0
+	while q.flight.active and t < 20.0:
+		q.flight.step(q, 1.0 / 30.0, 1.0 / 30.0)
+		t += 1.0 / 30.0
+	_check(not q.flight.active and t > 1.0, "it reaches the ground after %.1f s" % t)
+	print("RIFLETEST shot flyer fell %.1f m in %.1f s" % [high, t])
 
 
 func _finish() -> void:

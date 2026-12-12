@@ -33,12 +33,13 @@ const SLEEP_NEEDS := 0.5        # hunger and thirst asleep, as a share of awake
 const CANTEEN := 4              # sips his canteen holds (2026-12-11, ours)
 const SIP := 0.3                # thirst a sip takes off: a full canteen is a day's water and a bit
 const HOUR := 30.0              # game-seconds in an hour of daylight (DAY_LENGTH over 16)
-# Foraging (2026-12-11, ours): fruit, nuts and shoots off an ordinary tree,
-# drawn from the same leaves the browsing dinosaurs eat (`Wildlife.browse`).
-const FORAGE_TAKE := 0.2         # a tree's worth of leaves one handful takes (five to strip it)
+# Foraging (2026-12-11, ours): fruit, nuts and shoots off an ordinary tree.
+# Matt, 2026-12-12: only a quarter of the trees bear any, and what is picked
+# grows back at the grass's rate (`Wildlife.bears`, `forage_left`).
+const FORAGE_TAKE := 0.2         # a tree's worth one handful takes (five to strip it)
 const FORAGE_MEAL := 0.07        # hunger a handful takes off in the wet season
 const FORAGE_DRY := 0.5          # share of that in the dry season
-const FORAGE_LEAST := 0.25       # leaves a tree must have left to be worth it
+const FORAGE_LEAST := 0.2        # what a tree must have left to be worth it: a handful
 
 
 static func active(pl: Player) -> bool:
@@ -68,6 +69,8 @@ static func tick(pl: Player, sdt: float) -> String:
 		pl.health -= loss
 		if pl.health <= 0.0:
 			return "of thirst" if pl.thirst >= 1.0 else "of hunger"
+	if Game.mission == null or not is_instance_valid(Game.mission):
+		return Ailments.tick(pl, sdt)
 	return ""
 
 
@@ -78,30 +81,42 @@ static func may_heal(pl: Player) -> bool:
 ## What E would do here: eat, drink, or a word on the sea. {} if nothing.
 static func target(pl: Player) -> Dictionary:
 	if Camp.pack_near(pl.position):
-		return {"obj": null, "prompt": "E: pick up your pack", "survival": "pack"}
+		return {"obj": null, "prompt": "F: pick up your pack", "survival": "pack"}
+	if pl.spear != null and pl.spear.near(pl.position):
+		return {"obj": pl.spear, "prompt": "F: take your spear", "survival": "spear"}
+	var snare := Snare.near(pl.position)
+	if snare != null:
+		return {"obj": snare, "prompt": "F: take the catch from the snare" if snare.caught else "A snare, set. Nothing yet.", "survival": "snare"}
+	var ruin := Outpost.target(pl)
+	if not ruin.is_empty():
+		return ruin
 	var fire := Campfire.near(pl.position, Campfire.REACH)
 	if fire != null:
 		if int(pl.pack["raw"]) > 0:
-			return {"obj": fire, "prompt": "E: cook your meat (%d)" % pl.pack["raw"], "survival": "fire"}
+			return {"obj": fire, "prompt": "F: cook your meat (%d)" % pl.pack["raw"], "survival": "fire"}
 		if int(pl.pack["wood"]) > 0:
-			return {"obj": fire, "prompt": "E: put wood on the fire", "survival": "fire"}
+			return {"obj": fire, "prompt": "F: put wood on the fire", "survival": "fire"}
 	var food := carcass_near(pl.position)
 	if food != null:
-		return {"obj": food, "prompt": "E: cut meat from the %s" % _name(food), "survival": "cut"}
+		return {"obj": food, "prompt": "F: cut meat from the %s" % _name(food), "survival": "cut"}
 	var water := water_near(pl.position)
 	if water == 1 and (pl.thirst > 0.02 or int(pl.pack.get("water", 0)) < CANTEEN):
-		return {"obj": null, "prompt": "E: drink", "survival": "drink"}
+		return {"obj": null, "prompt": "F: drink", "survival": "drink"}
 	if water == 2 and pl.thirst > 0.25:
 		return {"obj": null, "prompt": "Seawater. Find a lake or a pond to drink from.", "survival": "sea"}
 	var tree := forage_tree(pl)
 	if tree != ParkMap.NO_CELL and pl.hunger > 0.05:
-		return {"obj": null, "cell": tree, "prompt": "E: forage this tree" if Game.wildlife.wet_season() else "E: forage this tree (little in the dry season)", "survival": "forage"}
+		return {"obj": null, "cell": tree, "prompt": "F: forage this tree" if Game.wildlife.wet_season() else "F: forage this tree (little in the dry season)", "survival": "forage"}
 	var tower := Camp.tower_near(pl.position)
 	if tower != null and pl.busy == "":
 		return {"obj": null, "prompt": "Walk in under the frame to climb the lookout"}
 	var hut := Camp.hut_near(pl.position)
 	if hut != null:
-		return {"obj": hut, "prompt": "E: sleep in the hut     I: its store" if pl.energy <= SLEEPY else "I: the hut's store", "survival": "hut"}
+		return {"obj": hut, "prompt": "F: go into your cabin", "survival": "hut"}
+	if Tracks.it != null and pl.busy == "":
+		var sign := Tracks.it.read(pl.position)
+		if sign != "":
+			return {"obj": null, "prompt": sign}
 	return {}
 
 
@@ -121,15 +136,24 @@ static func use(pl: Player, t: Dictionary) -> void:
 		"tower":
 			var b: Building = Game.live(t.get("obj"))
 			if b != null:
-				pl.walk_deck(b, "You climb the lookout. Nothing can reach you up here.")
+				pl.walk_deck(b, "Up the lookout. Safe here.")
 		"hut":
-			if pl.energy <= SLEEPY:
-				pl.sleep_in_hut(Game.live(t.get("obj")))
-			else:
-				pl.pack_open = true
+			var cabin: Building = Game.live(t.get("obj"))
+			if cabin != null:
+				pl.stance = Player.Stance.STAND
+				pl.enter(cabin)
+		"spear":
+			pl.gesture("pick_up")
+			pl.spear.take()
+		"snare":
+			var sn: Snare = Game.live(t.get("obj"))
+			if sn != null:
+				sn.collect(pl)
 		"forage":
 			pl.gesture("interact")
 			forage(pl, t.get("cell", ParkMap.NO_CELL))
+		"outpost":
+			Outpost.use(pl, t)
 		"pack":
 			pl.gesture("pick_up")
 			Camp.take_pack(pl)
@@ -138,11 +162,11 @@ static func use(pl: Player, t: Dictionary) -> void:
 			pl.thirst = 0.0
 			var had := int(pl.pack.get("water", 0))
 			pl.pack["water"] = CANTEEN
-			pl.say("You", "You drink your fill%s." % (" and fill your canteen" if had < CANTEEN else ""))
+			pl.say("You", "Drank%s." % (" and filled the canteen" if had < CANTEEN else ""))
 
 
-## The ordinary tree within reach in front of him with leaves left, or NO_CELL.
-## Giant trees are out of reach.
+## The bearing tree within reach in front of him with something left on it, or
+## NO_CELL. Giant trees are out of reach.
 static func forage_tree(pl: Player) -> Vector2i:
 	if Game.wildlife == null or pl.held == "axe":
 		return ParkMap.NO_CELL
@@ -150,22 +174,21 @@ static func forage_tree(pl: Player) -> Vector2i:
 	if not t.has("tree"):
 		return ParkMap.NO_CELL
 	var c: Vector2i = t["tree"]
-	if Game.map.is_giant(c) or Game.wildlife.browse(c) < FORAGE_LEAST:
+	if Game.wildlife.forage_left(c) < FORAGE_LEAST - 0.001:
 		return ParkMap.NO_CELL
 	return c
 
 
-## A handful off the tree at `c`: less in the dry season. Takes from the
-## leaves the browsers live on too.
+## A handful off the tree at `c`: less in the dry season.
 static func forage(pl: Player, c: Vector2i) -> void:
 	if c == ParkMap.NO_CELL or Game.wildlife == null:
 		return
-	var got := Game.wildlife.take_browse(c, FORAGE_TAKE)
+	var got := Game.wildlife.take_forage(c, FORAGE_TAKE)
 	if got <= 0.0:
 		return
 	var meal := FORAGE_MEAL * (got / FORAGE_TAKE) * (1.0 if Game.wildlife.wet_season() else FORAGE_DRY)
 	pl.hunger = maxf(0.0, pl.hunger - meal)
-	pl.say("You", "Fruit and nuts. It takes the edge off." if Game.wildlife.wet_season() else "A few dry nuts. Not much.")
+	pl.say("You", "Fruit and nuts." if Game.wildlife.wet_season() else "A few dry nuts.")
 
 
 ## The nearest carcass with meat on it within REACH: a goat, a pig or a dinosaur.
@@ -218,15 +241,15 @@ static func _name(c: Node3D) -> String:
 static func sip(pl: Player) -> void:
 	var left := int(pl.pack.get("water", 0))
 	if left <= 0:
-		pl.say("You", "Your canteen is empty. Fill it at a lake or a pond.")
+		pl.say("You", "Canteen empty.")
 		return
 	if pl.thirst < 0.05:
-		pl.say("You", "You are not thirsty.")
+		pl.say("You", "Not thirsty.")
 		return
 	pl.pack["water"] = left - 1
 	pl.gesture("drink")
 	pl.thirst = maxf(0.0, pl.thirst - SIP)
-	pl.say("You", "You drink from your canteen (%d sip%s left)." % [left - 1, "" if left - 1 == 1 else "s"])
+	pl.say("You", "Drank from the canteen. %d sip%s left." % [left - 1, "" if left - 1 == 1 else "s"])
 
 
 ## A kill of his with the rifle, for the survival record: `what` a species or
@@ -268,6 +291,15 @@ static func kill_count(kills: Dictionary) -> int:
 ## He died: how, back to the park view, and a fresh start next time.
 ## `how` is "of thirst" or "of hunger"; a killer's name goes in `killer`.
 static func die(pl: Player, how: String, killer := "") -> void:
+	if Game.mission != null and is_instance_valid(Game.mission):
+		# A mission ends here: no pack to drop, no waking at the hut.
+		if Game.mission.status in ["ready", "running"]:
+			pl.end_talk()
+			Game.mission.failed(("%s killed you" % killer) if killer != "" else ("You died %s" % how))
+			pl.revive()
+		elif Game.mission.status == "editing":
+			pl.revive()   # the developer tools: nothing to fail
+		return
 	pl.deaths += 1
 	pl.end_talk()
 	var record := pl.alive_time > pl.best_alive
@@ -279,10 +311,10 @@ static func die(pl: Player, how: String, killer := "") -> void:
 	var dropped := Camp.drop_pack(pl)
 	var home := pl.home()
 	pl.fell()
-	Game.post("%s. You lasted %s on foot (kills: %s).%s%s%s" % [opening, span(pl.alive_time), kills_text(pl.life_kills),
+	Game.post("%s. Survived %s, kills: %s.%s%s%s" % [opening, span(pl.alive_time), kills_text(pl.life_kills),
 		" Your longest yet." if record and pl.deaths > 1 else "",
-		" Your pack lies where you fell." if dropped else "",
-		" You will wake at your hut." if home != null else ""], "alert")
+		" Pack dropped." if dropped else "",
+		" You wake at your cabin." if home != null else ""], "alert")
 	var rig := pl.rig
 	pl.revive()
 	if rig != null and rig.walking():

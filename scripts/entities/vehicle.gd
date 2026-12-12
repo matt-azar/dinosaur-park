@@ -24,6 +24,8 @@ const BUS_SEATS := 16
 ## Guests a bus takes in all: its seats and those standing in the aisle.
 const BUS_ROOM := 22
 const BUS_DWELL := 6.0
+## The old station's truck across open country (m/s, about 40 km/h).
+const OLD_TRUCK_SPEED := 11.0
 
 var profile: NpcProfile
 var kind := "ranger"
@@ -107,9 +109,28 @@ func setup(k: String, station: Building) -> void:
 		"maintenance":
 			drive.length = 4.9
 			drive.width = 2.2
+	if k == "old_truck":
+		# The old station's truck (Outpost): nobody's, no home, a little slower.
+		drive.length = 4.4
+		drive.solid_trees = true
+		_eye = Seating.eye(k, Seating.plan(k)["driver"])
+		return
 	position = Game.map.cell_center(_park_cell())
 	phase = "wait" if k == "tour" else ""
 	_eye = Seating.eye(k, Seating.plan(k)["driver"])
+
+
+## Puts it standing at p facing heading h (the old truck, when it is placed or loaded).
+func park_at(p: Vector3, h: float) -> void:
+	position = p
+	drive.heading = h
+	_heading = h
+	_halt()
+	_pose(1.0 / 60.0)
+	_pitch = 0.0
+	_roll = 0.0
+	_pitch_v = 0.0
+	_roll_v = 0.0
 
 
 ## World-space eye of the reserved passenger seat, including suspension travel.
@@ -174,6 +195,16 @@ func _process(delta: float) -> void:
 	if pilot != null:
 		_manual(minf(delta, 0.1))
 		return
+	if kind == "old_truck":
+		# Nobody at the wheel: it rolls to a stop where he left it.
+		var idle := Game.sim_dt(delta)
+		if idle > 0.0 and (absf(drive.speed) > 0.01 or absf(_pitch_v) + absf(_roll_v) > 0.001):
+			drive.idle(idle)
+			_heading = drive.heading
+			_speed = drive.speed
+			_yaw_rate = drive.yaw_rate
+			_pose(idle)
+		return
 	var dt := Game.sim_dt(delta) * Player.work_boost(self)   # faster for a while after a chat with the owner
 	if dt <= 0.0:
 		return
@@ -205,6 +236,9 @@ func _process(delta: float) -> void:
 ## their places (rebuilt only when somebody gets on or off) and the driver at
 ## the wheel, or in the crew seat while the owner drives.
 func _show_aboard() -> void:
+	if kind == "old_truck":
+		_driver.visible = false   # he sits at the wheel himself (Player._seated)
+		return
 	var owner_drives := pilot != null
 	if _driver.visible == owner_drives:
 		_driver.visible = not owner_drives
@@ -268,6 +302,9 @@ func take_over(pl: Player) -> String:
 	pilot = pl
 	_parked = false
 	drive.offroad_factor = 1.0 if kind == "tour" else OFFROAD_FACTOR
+	if kind == "old_truck":
+		drive.offroad_factor = 1.0   # there are no roads on a reserve's island
+		return ""
 	if doing != "":
 		return "Er, boss, I'm in the middle of something: %s. ... All right, you're the boss. She's yours." % (doing.left(1).to_lower() + doing.substr(1))
 	return "She's all yours, boss."
@@ -277,6 +314,8 @@ func take_over(pl: Player) -> String:
 ## on with what it was doing.
 func hand_back() -> void:
 	pilot = null
+	if kind == "old_truck":
+		return
 	OwnerJobs.resume(self)
 	_repath = 0.0
 	_parked = false
@@ -304,6 +343,16 @@ func driver_eye() -> Vector3:
 	return _body.global_transform * _eye
 
 
+## Where he looks out from in first person. The old truck's windows are painted
+## on (grimy, not see-through), so its view is from over the hood.
+const HOOD_EYE := Vector3(0.0, 1.78, 0.95)
+
+func view_eye() -> Vector3:
+	if kind == "old_truck":
+		return _body.global_transform * HOOD_EYE
+	return driver_eye()
+
+
 ## With the owner driving: half as fast again as it was (Matt, 2026-12-08).
 ## The crews' own speeds (SPEED, TOUR_SPEED, BUS_SPEED) are unchanged.
 func top_speed() -> float:
@@ -312,6 +361,8 @@ func top_speed() -> float:
 			return 13.5
 		"bus":
 			return 16.5
+		"old_truck":
+			return OLD_TRUCK_SPEED
 	return 21.0
 
 
@@ -323,8 +374,8 @@ func _manual(dt: float) -> void:
 		throttle = test_input.x
 		turn = test_input.y
 	elif pilot.rig != null and pilot.rig.walking() and not pilot.keys_taken():
-		throttle = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
-		turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
+		throttle = float(Keys.held("forward")) - float(Keys.held("back"))
+		turn = float(Keys.held("left")) - float(Keys.held("right"))
 	drive.manual(throttle, turn, dt, top_speed())
 	_heading = drive.heading
 	_speed = drive.speed
@@ -1248,7 +1299,8 @@ static func _model(k: String, driver: NpcProfile) -> MeshInstance3D:
 			_meshes[k] = RideModels.vehicle(k == "bus")
 		else:
 			var shell := MeshBuilder.new()
-			shell.add_art(k, Transform3D.IDENTITY)
+			# The old truck's picture came out pale: taken down toward its faded green.
+			shell.add_art(k, Transform3D.IDENTITY, Color(0.74, 0.8, 0.7) if k == "old_truck" else Color.WHITE)
 			_meshes[k] = shell.commit()
 	var body := MeshInstance3D.new()
 	body.mesh = _meshes[k]

@@ -233,10 +233,17 @@ func worst(field: String) -> float:
 
 ## Where member `m` walks relative to the leader (leader's frame).
 func slot(m: Visitor) -> Vector3:
-	var all := followers()
-	if all.size() == 1:
+	# Counted in place (asked for every follower every frame): how many
+	# follow, and which of them `m` is, as `followers()` would list them.
+	var count := 0
+	var k := -1
+	for x in members:
+		if x != leader and is_instance_valid(x) and not x.dead:
+			if x == m:
+				k = count
+			count += 1
+	if count == 1:
 		return BESIDE   # two walk side by side
-	var k := all.find(m)
 	return SLOTS[clampi(k, 0, SLOTS.size() - 1)]
 
 
@@ -279,5 +286,7 @@ func remove(m: Visitor) -> void:
 			break
 	if leader != null:
 		leader.cash += m.cash
+		leader.budget += m.budget
 		m.cash = 0
+		m.budget = 0
 		leader.take_lead(m)

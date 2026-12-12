@@ -27,25 +27,25 @@ const POND_DEPTH := -1.6
 const DOME_REACH := 30
 ## Building kinds that guests (or cleaners) reach from a path.
 const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "play", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "guest_services", "clinic", "security"]
-## Tool hotkeys: key -> [tool, arg, what it is called in the help]. R is
-## contextual: while placing a building or the entrance it rotates it.
-## (WASD, Q/E, Z/C, V, M, N, Space, 1-3, Tab, F3, F5 and F9 belong to the camera and the game.)
-const HOTKEYS := {
-	KEY_I: ["select", "", "inspect"],
-	KEY_P: ["path", "", "path"],
-	KEY_R: ["road", "", "road"],
-	KEY_F: ["fence", "", "fence"],
-	KEY_H: ["fence", "high", "high-security fence"],
-	KEY_K: ["track", "", "tour track"],
-	KEY_T: ["tree", "", "trees"],
-	KEY_G: ["rock", "", "rocks"],
-	KEY_U: ["raise", "", "raise ground"],
-	KEY_J: ["lower", "", "lower ground"],
-	KEY_L: ["flatten", "", "level ground"],
-	KEY_O: ["pond", "", "dig pond"],
-	KEY_X: ["bulldoze", "", "bulldoze"],
-	KEY_B: ["measure", "", "measure"],
-	KEY_DELETE: ["bulldoze", "", ""],
+## Tool hotkeys: action id (`Keys.ACTIONS`) -> [tool, arg, what it is called
+## in the help]. The key comes from Keys, so the player may change it. R is
+## contextual: while placing a building or the entrance it rotates it
+## (`Keys` "rotate"). The camera's and the game's keys are in Keys too.
+const TOOL_KEYS := {
+	"tool_select": ["select", "", "inspect"],
+	"tool_path": ["path", "", "path"],
+	"tool_road": ["road", "", "road"],
+	"tool_fence": ["fence", "", "fence"],
+	"tool_high": ["fence", "high", "high-security fence"],
+	"tool_track": ["track", "", "tour track"],
+	"tool_tree": ["tree", "", "trees"],
+	"tool_rock": ["rock", "", "rocks"],
+	"tool_raise": ["raise", "", "raise ground"],
+	"tool_lower": ["lower", "", "lower ground"],
+	"tool_flatten": ["flatten", "", "level ground"],
+	"tool_pond": ["pond", "", "dig pond"],
+	"tool_bulldoze": ["bulldoze", "", "bulldoze"],
+	"tool_measure": ["measure", "", "measure"],
 }
 
 var camera: Camera3D
@@ -71,6 +71,7 @@ var rock_size := 3         # the rock tool's size step (mouse wheel), 0..Rocks.S
 var door_spot := ParkMap.NO_CELL
 var door_rot := 0
 var rock_shape := -1       # the rock tool's shape (R cycles); -1 = mixed, a shape per cell
+var _bollard_removing := false   # this stroke of the bollard tool began on one: it takes them up
 ## The Measure tool: 0 = nothing set, 1 = the first point is set and the line
 ## follows the pointer, 2 = both points are set. Points are on the ground, or on
 ## the surface of water.
@@ -263,23 +264,26 @@ func _unhandled_input(event: InputEvent) -> void:
 				Game.select(null)
 			else:
 				menu_requested.emit()
-		elif k.keycode == KEY_R and (tool == "building" or tool == "entrance" or tool == "relocate"):
+		elif Keys.hit(k.keycode, "rotate") and (tool == "building" or tool == "entrance" or tool == "relocate"):
 			rot = (rot + 1) % 4
 			_preview_key = ""
-		elif k.keycode == KEY_R and tool == "rock":
+		elif Keys.hit(k.keycode, "rotate") and tool == "rock":
 			rock_shape = rock_shape + 1 if rock_shape < Rocks.SHAPES - 1 else -1
 			_preview_key = ""
-		elif HOTKEYS.has(k.keycode) and not k.ctrl_pressed and not k.alt_pressed:
-			var h: Array = HOTKEYS[k.keycode]
-			set_tool(h[0], h[1])
+		elif not k.ctrl_pressed and not k.alt_pressed:
+			for id: String in TOOL_KEYS:
+				if Keys.hit(k.keycode, id):
+					var h: Array = TOOL_KEYS[id]
+					set_tool(h[0], h[1])
+					break
 
 
 ## The hotkey letter for a tool ("" if none).
 static func hotkey_for(t: String, a: String) -> String:
-	for key: int in HOTKEYS:
-		var h: Array = HOTKEYS[key]
-		if h[0] == t and h[1] == a and String(h[2]) != "":
-			return OS.get_keycode_string(key)
+	for id: String in TOOL_KEYS:
+		var h: Array = TOOL_KEYS[id]
+		if h[0] == t and h[1] == a:
+			return Keys.short(id)
 	return ""
 
 
@@ -292,11 +296,9 @@ static func with_hotkey(label: String, t: String, a: String) -> String:
 ## "I inspect, P path, ...", for the help panel and the Controls tab.
 static func hotkey_help() -> String:
 	var bits: Array[String] = []
-	for key: int in HOTKEYS:
-		var h: Array = HOTKEYS[key]
-		if String(h[2]) != "":
-			bits.append("%s %s" % [OS.get_keycode_string(key), h[2]])
-	return ", ".join(bits) + ", Delete bulldoze"
+	for id: String in TOOL_KEYS:
+		bits.append("%s %s" % [Keys.label(id), TOOL_KEYS[id][2]])
+	return ", ".join(bits)
 
 
 ## Grows or shrinks the current tool's area. False if the tool has no area.
@@ -389,7 +391,7 @@ func _process(delta: float) -> void:
 					if _brush_timer <= 0.0:
 						_brush_timer = 0.08
 						_apply_brush()
-				"tree", "bulldoze", "rock":
+				"tree", "bulldoze", "rock", "bollard":
 					_paint()
 	_refresh_preview()
 
@@ -428,7 +430,7 @@ func _on_press(double_click: bool) -> void:
 		"fence":
 			_dragging = true
 			_drag_vertex = _hover_vertex
-		"tree", "bulldoze", "rock":
+		"tree", "bulldoze", "rock", "bollard":
 			_dragging = true
 			_last_paint = Vector2i(-99, -99)
 			_paint(true)
@@ -901,6 +903,8 @@ func _paint(pressed := false) -> void:
 	_last_paint = _hover_cell
 	var map := Game.map
 	var c := _hover_cell
+	if pressed:
+		_bollard_removing = false
 	if tool == "tree":
 		var planted := false
 		var kind := tree_kind()
@@ -913,6 +917,19 @@ func _paint(pressed := false) -> void:
 	if tool == "rock":
 		if map.can_place_rock(c) and Game.spend(Rocks.cost(rock_size), "Construction", true):
 			map.add_rock(c, rock_shape_at(c), rock_size)
+			Audio.ui("ui_build")
+		return
+	if tool == "bollard":
+		# A press on a bollard takes it up again; a drag only puts them down.
+		if pressed and map.has_bollard(c):
+			map.remove_bollard(c)
+			Audio.ui("ui_bulldoze")
+			_bollard_removing = true
+		elif _bollard_removing:
+			if map.has_bollard(c):
+				map.remove_bollard(c)
+		elif map.can_place_bollard(c) and Game.spend(Bollards.COST, "Construction", true):
+			map.add_bollard(c)
 			Audio.ui("ui_build")
 		return
 	if paint_size > 0:
@@ -948,6 +965,8 @@ func _paint(pressed := false) -> void:
 		map.remove_tree(c)
 	elif map.rock[map.idx_v(c)] != 0:
 		map.remove_rock(c)
+	elif map.has_bollard(c):
+		map.remove_bollard(c)   # the bollards first, then the path under them
 	elif map.is_bridge(c):
 		map.remove_bridge(c)
 	elif map.is_track(c):
@@ -1782,12 +1801,21 @@ func _refresh_preview() -> void:
 					hint = "Giant trees: right-click or right-drag to plant. $%d each. Only a grown Brachiosaurus reaches the leaves. They stand at least %d cells apart and do not hide animals from guests on the ground. Mouse wheel: size." % [Game.COST_GIANT_TREE, ParkMap.GIANT_GAP + 1]
 				elif paint_size > 1:
 					hint += " A big brush plants a thin scatter (about %d%% of the ground): go over it again for a denser wood." % roundi(tree_density() * 100.0)
+			"bollard":
+				var here := map.has_bollard(_hover_cell)
+				_cell_quad(mb, _hover_cell, BAD_COL if here or not map.can_place_bollard(_hover_cell) else OK_COL)
+				for c in map.bollard_cells():
+					if Vector2(c - _hover_cell).length() < 40.0:
+						_cell_quad(mb, c, Color(1.0, 0.8, 0.2, 0.35))
+				hint = "Employees only: right-click or right-drag across a path to put up bollards. Staff walk through, guests turn back. $%d a tile. Right-click a bollard to take it down." % Bollards.COST
+				if here:
+					hint = "Right-click to take these bollards down."
 			"rock":
 				var ok := map.can_place_rock(_hover_cell)
 				var shape := rock_shape_at(_hover_cell)
 				Rocks.add(mb, Rocks.code(shape, rock_size), _hover_cell, ParkVisuals.rock_base(Game.terrain, _hover_cell), OK_COL if ok else BAD_COL)
-				hint = "Rocks (%s, about %s): right-click or right-drag to set them down, on land or in water. $%d each. Mouse wheel: size. R: shape." % [
-					"mixed shapes" if rock_shape < 0 else Rocks.NAMES[rock_shape].to_lower(), Units.dist(Rocks.width(rock_size), true), Rocks.cost(rock_size)]
+				hint = "Rocks (%s, about %s): right-click or right-drag to set them down, on land or in water. $%d each. Mouse wheel: size. %s: shape." % [
+					"mixed shapes" if rock_shape < 0 else Rocks.NAMES[rock_shape].to_lower(), Units.dist(Rocks.width(rock_size), true), Rocks.cost(rock_size), Keys.short("rotate")]
 			"bulldoze":
 				var e := map.fence_edge_near(_hover_point, 0.7)
 				if paint_size > 0:

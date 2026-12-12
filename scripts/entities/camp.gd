@@ -32,12 +32,16 @@ const CUT := 2                  # portions he cuts at a time
 const COOKED_MEAL := 0.45       # hunger a cooked portion takes off
 const RAW_MEAL := 0.25
 const RAW_HARM := 0.04          # health a raw portion costs
-const COST := {"fence": 2, "fire": 3, "hut": 30, "tower": 40}
-const NAMES := {"fence": "Fence section", "fire": "Campfire", "hut": "Hut", "tower": "Lookout"}
-const SHORT := {"fence": "Fence", "fire": "Fire", "hut": "Hut", "tower": "Tower"}
-const BUILDS := ["fence", "fire", "hut", "tower"]   # the wheel goes round these
+const COST := {"fence": 2, "gate": 3, "fire": 3, "hut": 30, "tower": 40, "snare": 1}
+const FIBER := {"snare": 3}     # fiber on top of the wood (Ailments: a felled tree gives it)
+const NAMES := {"fence": "Fence section", "gate": "Gate", "fire": "Campfire", "hut": "Cabin", "tower": "Lookout", "snare": "Snare"}
+const SHORT := {"fence": "Fence", "gate": "Gate", "fire": "Fire", "hut": "Cabin", "tower": "Tower", "snare": "Snare"}
+const BUILDS := ["fence", "gate", "fire", "hut", "tower", "snare"]   # hotbar slots, in this order
+## Taking his own things down with the axe (Matt, 2026-12-12: "to get some of the wood back"): blows, and the share of the wood that comes back.
+const BUILDING_CHOPS := 8
+const WOOD_BACK := 0.5
 const PACK_REACH := 2.5         # meters from a dropped pack at which E picks it up
-const HUT := "camp_hut"
+const HUT := "camp_cabin"
 const TOWER := "camp_tower"     # the lookout (2026-12-11): a full load of wood, ten trees
 const TOWER_REACH := 7.0        # meters from its middle at which E climbs it
 const HUT_REACH := 5.0          # meters from a hut's middle at which its store is open
@@ -54,7 +58,16 @@ static var _drop_node: MeshInstance3D
 
 
 static func empty_pack() -> Dictionary:
-	return {"wood": 0, "raw": 0, "cooked": 0, "water": Survival.CANTEEN}
+	return {"wood": 0, "raw": 0, "cooked": 0, "water": Survival.CANTEEN,
+		"fiber": 0, "bandage": Ailments.BANDAGES, "spear": 0, "raw_t": 0.0, "cooked_t": 0.0}
+
+
+## "1 wood, 3 fiber": what `what` costs to build.
+static func cost_text(what: String) -> String:
+	var t := "%d wood" % int(COST[what])
+	if FIBER.has(what):
+		t += ", %d fiber" % int(FIBER[what])
+	return t
 
 
 static func meat(p: Dictionary) -> int:
@@ -67,7 +80,7 @@ static func meat(p: Dictionary) -> int:
 static func cut_meat(pl: Player, c: Node3D) -> void:
 	var room := MEAT_MOST - meat(pl.pack)
 	if room <= 0:
-		pl.say("You", "You can carry no more meat.")
+		pl.say("You", "No room for more meat.")
 		return
 	var n := 0
 	while n < mini(CUT, room) and Livestock.meat_on(c) > 0.05:
@@ -75,8 +88,8 @@ static func cut_meat(pl: Player, c: Node3D) -> void:
 		n += 1
 	if n == 0:
 		return
-	pl.pack["raw"] = int(pl.pack["raw"]) + n
-	pl.say("You", "You cut %s of meat from the %s. Cook it at a fire." % ["a portion" if n == 1 else "%d portions" % n, Survival._name(c)])
+	Ailments.add_meat(pl.pack, "raw", n)
+	pl.say("You", "Cut %d meat from the %s." % [n, Survival._name(c)])
 
 
 ## X or the inventory: eat a portion, cooked if he has one.
@@ -85,15 +98,15 @@ static func eat(pl: Player, raw := false) -> void:
 		pl.pack["cooked"] = int(pl.pack["cooked"]) - 1
 		pl.hunger = maxf(0.0, pl.hunger - COOKED_MEAL)
 		pl.gesture("eat")
-		pl.say("You", "You eat a portion of cooked meat.")
+		pl.say("You", "Ate cooked meat.")
 	elif int(pl.pack["raw"]) > 0:
 		pl.pack["raw"] = int(pl.pack["raw"]) - 1
 		pl.hunger = maxf(0.0, pl.hunger - RAW_MEAL)
-		pl.health = maxf(0.01, pl.health - RAW_HARM)
 		pl.gesture("eat")
-		pl.say("You", "You eat the meat raw. It sits badly.")
+		pl.say("You", "Ate raw meat.")
+		Ailments.ate_raw(pl)   # as often as not it makes him sick
 	else:
-		pl.say("You", "You have nothing to eat. Cut meat from a carcass.")
+		pl.say("You", "Nothing to eat.")
 
 
 ## E at a burning fire: cook all he carries, or feed it a piece of wood.
@@ -101,14 +114,15 @@ static func at_fire(pl: Player, f: Campfire) -> void:
 	var raw := int(pl.pack["raw"])
 	if raw > 0:
 		pl.pack["raw"] = 0
-		pl.pack["cooked"] = int(pl.pack["cooked"]) + raw
-		pl.say("You", "You cook %s over the fire." % ("the portion" if raw == 1 else "%d portions" % raw))
+		pl.pack["raw_t"] = 0.0
+		Ailments.add_meat(pl.pack, "cooked", raw)   # cooking makes it keep
+		pl.say("You", "Cooked %d meat." % raw)
 	elif int(pl.pack["wood"]) > 0:
 		pl.pack["wood"] = int(pl.pack["wood"]) - 1
 		f.add_wood(1)
-		pl.say("You", "You put more wood on the fire.")
+		pl.say("You", "Wood on the fire.")
 	else:
-		pl.say("You", "You have no wood for the fire.")
+		pl.say("You", "No wood.")
 
 
 # --- Chopping ---------------------------------------------------------------------
@@ -138,7 +152,97 @@ static func chop_target(pl: Player) -> Dictionary:
 		return {"tree": best}
 	if map.edge_hp(e) > 0.0:
 		return {"fence": e}
+	# His own cabin or lookout, right in front of him.
+	for reach: float in [1.0, 2.0]:
+		var c := map.world_to_cell(pl.position + fwd * reach)
+		var b: Building = map.building_at(c) if map.in_bounds(c) else null
+		if b != null and (b.type == HUT or b.type == TOWER):
+			return {"building": b}
+	var sn := Snare.near(pl.position + fwd * 1.2, 1.6)
+	if sn != null:
+		return {"snare": sn}
 	return {}
+
+
+# --- Gates ------------------------------------------------------------------------
+
+## A gate of his (Matt, 2026-12-12: "you place it like any other fence piece";
+## a fal model, `camp_gate`, tools/environment/office_props.py): a fence
+## section on the map (`ParkMap.hand_gates`), so animals are kept out, drawn
+## as a timber leaf between the fence's posts that swings open while he is
+## within GATE_OPEN_AT of it. Drawing only: `Player.can_move` lets him through.
+const GATE_MODEL := "camp_gate"
+const GATE_OPEN_AT := 2.3
+const GATE_SWING := 1.45
+const GATE_WIDE := 1.7
+static var _gate_nodes := {}   # edge -> the hinge Node3D
+
+static func show_gates(pl: Player) -> void:
+	var map := Game.map
+	if map == null or pl == null:
+		return
+	for e: Vector3i in _gate_nodes.keys():
+		var n: Node3D = Game.live(_gate_nodes[e])
+		if n == null or not map.hand_gates.has(e):
+			if n != null:
+				n.queue_free()
+			_gate_nodes.erase(e)
+	for e: Vector3i in map.hand_gates:
+		if not _gate_nodes.has(e):
+			_gate_nodes[e] = _make_gate(pl.get_parent(), e)
+	var dt := pl.get_process_delta_time()
+	for e: Vector3i in _gate_nodes:
+		var hinge: Node3D = _gate_nodes[e]
+		var mid: Vector3 = hinge.get_meta("mid")
+		var near := Vector2(mid.x - pl.global_position.x, mid.z - pl.global_position.z).length() < GATE_OPEN_AT and absf(pl.global_position.y - mid.y) < 3.0
+		var open := move_toward(float(hinge.get_meta("open")), 1.0 if near else 0.0, dt * 2.6)
+		hinge.set_meta("open", open)
+		hinge.rotation.y = float(hinge.get_meta("yaw")) + smoothstep(0.0, 1.0, open) * GATE_SWING
+
+
+static func _make_gate(parent: Node, e: Vector3i) -> Node3D:
+	var map := Game.map
+	var cs := map.edge_cells(e)
+	var mid := (map.cell_center(cs[0]) + map.cell_center(cs[1])) * 0.5
+	var dir := Vector3.RIGHT if e.z == 0 else Vector3.BACK
+	var a := mid - dir * (GATE_WIDE * 0.5)
+	a.y = Game.terrain.height_at(a.x, a.z)
+	var b := mid + dir * (GATE_WIDE * 0.5)
+	b.y = Game.terrain.height_at(b.x, b.z)
+	mid.y = (a.y + b.y) * 0.5
+	var hinge := Node3D.new()
+	var yaw := atan2(-dir.z, dir.x)
+	hinge.set_meta("yaw", yaw)
+	hinge.set_meta("open", 0.0)
+	hinge.set_meta("mid", mid)
+	var leaf := MeshInstance3D.new()
+	if ResourceLoader.exists("res://assets/environment/%s.res" % GATE_MODEL):
+		leaf.mesh = ParkArt.mesh(GATE_MODEL)
+	else:
+		var box := BoxMesh.new()
+		box.size = Vector3(GATE_WIDE, 2.0, 0.08)
+		leaf.mesh = box
+		leaf.position.y = 1.0
+	leaf.position.x = GATE_WIDE * 0.5
+	leaf.position.y += 0.1
+	# The leaf leans with the ground between its posts.
+	leaf.rotation.z = atan2(b.y - a.y, GATE_WIDE)
+	hinge.add_child(leaf)
+	parent.add_child(hinge)
+	hinge.global_position = a
+	hinge.rotation.y = yaw
+	return hinge
+
+
+## Wood back for taking `what` ("fence", "gate", "hut", "tower") down.
+static func wood_back(what: String) -> int:
+	return int(floor(float(COST[what]) * WOOD_BACK))
+
+
+static func _give_wood(pl: Player, n: int) -> int:
+	var got := mini(n, WOOD_MOST - int(pl.pack["wood"]))
+	pl.pack["wood"] = int(pl.pack["wood"]) + got
+	return got
 
 
 ## A blow of the axe landed: chop the tree or the fence it was aimed at.
@@ -162,10 +266,23 @@ static func chop(pl: Player, t: Dictionary) -> String:
 			Game.fx.dust(p, 2.5 if giant else 1.5)
 		var got := mini(GIANT_WOOD if giant else TREE_WOOD, WOOD_MOST - int(pl.pack["wood"]))
 		pl.pack["wood"] = int(pl.pack["wood"]) + got
+		# Bark and vine off it: fiber for bandages, snares and a spear.
+		var fiber := mini(Ailments.TREE_FIBER, Ailments.FIBER_MOST - int(pl.pack.get("fiber", 0)))
+		pl.pack["fiber"] = int(pl.pack.get("fiber", 0)) + fiber
+		var more := (" and %d fiber" % fiber) if fiber > 0 else ""
 		if got <= 0:
-			pl.say("You", "The tree is down. You can carry no more wood.")
+			pl.say("You", "Tree down. No room for wood.")
 		else:
-			pl.say("You", "The tree is down: %d wood." % got)
+			pl.say("You", "Tree down: %d wood%s." % [got, more])
+		return "felled"
+	if t.has("snare"):
+		var sn: Snare = Game.live(t["snare"])
+		if sn == null:
+			return ""
+		sn.queue_free()
+		Snare.all.erase(sn)
+		var back := _give_wood(pl, 1)
+		pl.say("You", "Snare taken up%s." % (": 1 wood back" if back > 0 else ""))
 		return "felled"
 	if t.has("fence"):
 		var e: Vector3i = t["fence"]
@@ -177,10 +294,41 @@ static func chop(pl: Player, t: Dictionary) -> String:
 		if hits < FENCE_CHOPS:
 			return "chop"
 		pl.chopping.erase(e)
+		var gate := map.hand_gates.has(e)
 		map.remove_fence(e)
-		if int(pl.pack["wood"]) < WOOD_MOST:
-			pl.pack["wood"] = int(pl.pack["wood"]) + 1
-		pl.say("You", "The fence section is down: 1 wood back.")
+		var got := _give_wood(pl, wood_back("gate" if gate else "fence"))
+		pl.say("You", "%s down: %d wood back." % ["Gate" if gate else "Fence", got])
+		return "felled"
+	if t.has("building"):
+		var b: Building = Game.live(t["building"])
+		if b == null or b.is_queued_for_deletion():
+			return ""
+		var cabin := b.type == HUT
+		if cabin:
+			var st := store_of(b)
+			if int(st["wood"]) + int(st["raw"]) + int(st["cooked"]) > 0:
+				pl.say("You", "Empty the locker first.")
+				return ""
+		var hits := int(pl.chopping.get(b, 0)) + 1
+		pl.chopping[b] = hits
+		Audio.at("axe_chop", pl.position + Vector3(0, 1.0, 0))
+		if hits < BUILDING_CHOPS:
+			return "chop"
+		pl.chopping.erase(b)
+		var at := b.global_position
+		stores.erase(b.origin)
+		if pl.home_hut == b:
+			pl.home_hut = null
+		map.remove_building(b)
+		Game.buildings.erase(b)
+		if Game.selected == b:
+			Game.select(null)
+		b.queue_free()
+		Audio.at("tree_fall", at)
+		if Game.fx != null:
+			Game.fx.dust(at, 2.5)
+		var got := _give_wood(pl, wood_back("hut" if cabin else "tower"))
+		pl.say("You", "%s down: %d wood back." % ["Cabin" if cabin else "Lookout", got])
 		return "felled"
 	return ""
 
@@ -223,26 +371,41 @@ static func fire_spot(pl: Player) -> Vector3:
 static func build_problem(pl: Player, what: String) -> String:
 	if int(pl.pack["wood"]) < int(COST[what]):
 		return "Needs %d wood. You have %d." % [COST[what], pl.pack["wood"]]
+	if FIBER.has(what) and int(pl.pack.get("fiber", 0)) < int(FIBER[what]):
+		return "Needs %d fiber. You have %d." % [FIBER[what], int(pl.pack.get("fiber", 0))]
 	var map := Game.map
 	match what:
+		"snare":
+			var c := map.world_to_cell(fire_spot(pl))
+			if not map.in_bounds(c) or map.is_water(c) or map.building_at(c) != null:
+				return "Not on water or against a building."
+			if Snare.near(fire_spot(pl), 3.0) != null:
+				return "A snare is here already."
 		"fence":
 			var e := faced_edge(pl)
 			if not map.can_place_fence(e):
 				return "A fence can't go there."
+		"gate":
+			# On a bare edge, or in place of a fence section of his that stands there.
+			var e := faced_edge(pl)
+			if map.hand_gates.has(e):
+				return "A gate is here already."
+			if map.edge_hp(e) <= 0.0 and not map.can_place_fence(e):
+				return "A gate can't go there."
 		"fire":
 			var c := map.world_to_cell(fire_spot(pl))
 			if not map.in_bounds(c) or map.is_water(c) or map.building_at(c) != null:
 				return "Not on water or against a building."
 			if Campfire.near(fire_spot(pl), 2.5, false) != null:
-				return "There is a fire here already."
+				return "A fire is here already."
 		"hut":
 			var why := BuildTool.site_problem(HUT, hut_origin(pl), _hut_rot(pl))
 			if why != "":
-				return "A hut needs clear, dry, fairly level ground in front of you."
+				return "A cabin needs clear, level ground."
 		"tower":
 			var why := BuildTool.site_problem(TOWER, tower_origin(pl), _hut_rot(pl))
 			if why != "":
-				return "A lookout needs clear, dry, fairly level ground in front of you."
+				return "A lookout needs clear, level ground."
 	return ""
 
 
@@ -254,16 +417,29 @@ static func build(pl: Player) -> bool:
 		pl.say("You", why)
 		return false
 	pl.pack["wood"] = int(pl.pack["wood"]) - int(COST[what])
+	if FIBER.has(what):
+		pl.pack["fiber"] = int(pl.pack.get("fiber", 0)) - int(FIBER[what])
 	match what:
+		"snare":
+			Snare.make(pl.get_parent(), fire_spot(pl))
+			pl.say("You", "Snare set.")
 		"fence":
 			var e := faced_edge(pl)
 			var one: Array[Vector3i] = [e]
 			Game.map.add_fences(one)
 			Audio.at("axe_chop", pl.position + Vector3(0, 0.6, 0), -3.0, 1.3)
-			pl.say("You", "A fence section stands. %d wood left." % pl.pack["wood"])
+			pl.say("You", "Fence up. %d wood left." % pl.pack["wood"])
+		"gate":
+			var e := faced_edge(pl)
+			if Game.map.edge_hp(e) <= 0.0:
+				var one: Array[Vector3i] = [e]
+				Game.map.add_fences(one)
+			Game.map.set_hand_gate(e, true)
+			Audio.at("axe_chop", pl.position + Vector3(0, 0.6, 0), -3.0, 1.3)
+			pl.say("You", "Gate up. %d wood left." % pl.pack["wood"])
 		"fire":
 			Campfire.make(pl.get_parent(), fire_spot(pl), Campfire.FUEL_PER_WOOD * int(COST["fire"]))
-			pl.say("You", "The fire catches. E at it cooks meat or adds wood.")
+			pl.say("You", "Fire lit.")
 		"hut":
 			var o := hut_origin(pl)
 			for c in BuildTool._rect_cells(o, Building.footprint(HUT, _hut_rot(pl))):
@@ -272,14 +448,14 @@ static func build(pl: Player) -> bool:
 			stores[b.origin] = empty_pack()
 			pl.home_hut = b
 			Audio.ui("ui_build")
-			pl.say("You", "Your hut stands. E at it sleeps safe inside, and I stores what you carry.")
+			pl.say("You", "Cabin built. F at the door goes in.")
 		"tower":
 			var o := tower_origin(pl)
 			for c in BuildTool._rect_cells(o, Building.footprint(TOWER, _hut_rot(pl))):
 				Game.map.remove_tree(c as Vector2i)
 			BuildTool.spawn_building(TOWER, o, _hut_rot(pl))
 			Audio.ui("ui_build")
-			pl.say("You", "Your lookout stands. E at its foot climbs it.")
+			pl.say("You", "Lookout built. Walk in to climb.")
 	return true
 
 
@@ -313,6 +489,13 @@ static func hut_near(p: Vector3) -> Building:
 	return null
 
 
+## The cabin whose locker he can reach: the one he is inside, or null.
+static func locker_of(pl: Player) -> Building:
+	if pl.inside != null and is_instance_valid(pl.inside) and is_instance_valid(pl.inside.building) and pl.inside.building.type == HUT:
+		return pl.inside.building
+	return null
+
+
 static func store_of(b: Building) -> Dictionary:
 	if not stores.has(b.origin):
 		stores[b.origin] = empty_pack()
@@ -333,8 +516,11 @@ static func move_store(pl: Player, b: Building, into: bool) -> void:
 			else:
 				n = mini(n, MEAT_MOST - meat(to))
 		from[k] = int(from[k]) - n
-		to[k] = int(to[k]) + n
-	pl.say("You", "You leave what you carry in the hut." if into else "You take what you can carry from the hut.")
+		if k == "wood":
+			to[k] = int(to[k]) + n
+		else:
+			Ailments.add_meat(to, k, n, float(from.get(k + "_t", 0.0)))
+	pl.say("You", "Stored in the locker." if into else "Taken from the locker.")
 
 
 ## One kind ("wood", "raw", "cooked"), up to `n`, between his pack and a hut's
@@ -348,10 +534,13 @@ static func move_kind(pl: Player, b: Building, kind: String, into: bool, n: int)
 		n = mini(n, WOOD_MOST - int(to["wood"]) if kind == "wood" else MEAT_MOST - meat(to))
 	if n <= 0:
 		if not into:
-			pl.say("You", "You can carry no more.")
+			pl.say("You", "No room.")
 		return 0
 	from[kind] = int(from[kind]) - n
-	to[kind] = int(to[kind]) + n
+	if kind == "wood":
+		to[kind] = int(to[kind]) + n
+	else:
+		Ailments.add_meat(to, kind, n, float(from.get(kind + "_t", 0.0)))
 	return n
 
 
@@ -367,7 +556,8 @@ static func drop_pack(pl: Player) -> bool:
 		return false
 	var at := pl.global_position
 	at.y = Game.map.ground_y(at.x, at.z) if Game.map != null else at.y
-	dropped = {"p": at, "wood": int(p["wood"]), "raw": int(p["raw"]), "cooked": int(p["cooked"])}
+	dropped = {"p": at, "wood": int(p["wood"]), "raw": int(p["raw"]), "cooked": int(p["cooked"]),
+		"raw_t": float(p.get("raw_t", 0.0)), "cooked_t": float(p.get("cooked_t", 0.0))}
 	p["wood"] = 0
 	p["raw"] = 0
 	p["cooked"] = 0
@@ -392,16 +582,16 @@ static func take_pack(pl: Player) -> void:
 	var room := MEAT_MOST - meat(p)
 	var cooked := mini(int(dropped["cooked"]), room)
 	var raw := mini(int(dropped["raw"]), room - cooked)
-	p["cooked"] = int(p["cooked"]) + cooked
-	p["raw"] = int(p["raw"]) + raw
+	Ailments.add_meat(p, "cooked", cooked, float(dropped.get("cooked_t", 0.0)))
+	Ailments.add_meat(p, "raw", raw, float(dropped.get("raw_t", 0.0)))
 	dropped["wood"] = int(dropped["wood"]) - wood
 	dropped["cooked"] = int(dropped["cooked"]) - cooked
 	dropped["raw"] = int(dropped["raw"]) - raw
 	if int(dropped["wood"]) + int(dropped["raw"]) + int(dropped["cooked"]) <= 0:
 		dropped = {}
-		pl.say("You", "You have your pack back.")
+		pl.say("You", "Pack recovered.")
 	else:
-		pl.say("You", "You take what you can carry.")
+		pl.say("You", "Took what fits.")
 	_show_drop(pl.get_parent())
 
 
@@ -436,16 +626,32 @@ static func to_dict() -> Dictionary:
 	var keep: Array = []
 	for o: Vector2i in stores:
 		var s: Dictionary = stores[o]
-		keep.append([o.x, o.y, s["wood"], s["raw"], s["cooked"]])
+		keep.append([o.x, o.y, s["wood"], s["raw"], s["cooked"], snappedf(float(s.get("raw_t", 0.0)), 0.1), snappedf(float(s.get("cooked_t", 0.0)), 0.1)])
 	var pack: Dictionary = Game.player.pack if Game.player != null else empty_pack()
 	var record := {}
 	if Game.player != null:
 		var pl := Game.player
 		record = {"alive": snappedf(pl.alive_time, 0.1), "best": snappedf(pl.best_alive, 0.1), "kills": pl.life_kills.duplicate(),
-			"most": pl.most_kills, "shot": snappedf(pl.longest_shot, 0.1), "deaths": pl.deaths}
+			"most": pl.most_kills, "shot": snappedf(pl.longest_shot, 0.1), "deaths": pl.deaths,
+			"ail": [snappedf(pl.bleed, 0.001), snappedf(pl.sprain, 0.1), pl.sprain_bound, snappedf(pl.sick, 0.1), snappedf(pl.wet, 0.01), snappedf(pl.cold, 0.01)]}
+		if pl.spear != null and pl.spear.lying:
+			var sp := pl.spear.global_position
+			record["spear"] = [snappedf(sp.x, 0.01), snappedf(sp.y, 0.01), snappedf(sp.z, 0.01)]
 	if Game.player != null and Game.player.home_hut != null and is_instance_valid(Game.player.home_hut):
 		record["home"] = [Game.player.home_hut.origin.x, Game.player.home_hut.origin.y]
 	var out := {"fires": fires, "stores": keep, "pack": pack.duplicate(), "record": record}
+	var snares: Array = []
+	for sn in Snare.all:
+		if is_instance_valid(sn) and not sn.is_queued_for_deletion():
+			snares.append([snappedf(sn.global_position.x, 0.01), snappedf(sn.global_position.z, 0.01), snappedf(sn.wait, 0.1), sn.caught, snappedf(sn.held, 0.1)])
+	if not snares.is_empty():
+		out["snares"] = snares
+	var gates: Array = []
+	if Game.map != null:
+		for e: Vector3i in Game.map.hand_gates:
+			gates.append([e.x, e.y, e.z])
+	if not gates.is_empty():
+		out["gates"] = gates
 	if not dropped.is_empty():
 		var at: Vector3 = dropped["p"]
 		out["dropped"] = [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01), dropped["wood"], dropped["raw"], dropped["cooked"]]
@@ -455,7 +661,8 @@ static func to_dict() -> Dictionary:
 static func from_dict(d: Dictionary) -> void:
 	stores = {}
 	for row: Array in d.get("stores", []):
-		stores[Vector2i(int(row[0]), int(row[1]))] = {"wood": int(row[2]), "raw": int(row[3]), "cooked": int(row[4])}
+		stores[Vector2i(int(row[0]), int(row[1]))] = {"wood": int(row[2]), "raw": int(row[3]), "cooked": int(row[4]),
+			"raw_t": float(row[5]) if row.size() > 5 else 0.0, "cooked_t": float(row[6]) if row.size() > 6 else 0.0}
 	_pending = d
 
 
@@ -467,6 +674,11 @@ static func restore(pl: Player) -> void:
 	for k in ["wood", "raw", "cooked"]:
 		pl.pack[k] = int(pack.get(k, 0))
 	pl.pack["water"] = int(pack.get("water", Survival.CANTEEN))
+	for k in ["fiber", "spear"]:
+		pl.pack[k] = int(pack.get(k, 0))
+	pl.pack["bandage"] = int(pack.get("bandage", Ailments.BANDAGES))
+	for k in ["raw_t", "cooked_t"]:
+		pl.pack[k] = float(pack.get(k, 0.0))
 	var record: Dictionary = _pending.get("record", {})
 	pl.alive_time = float(record.get("alive", 0.0))
 	pl.best_alive = float(record.get("best", 0.0))
@@ -474,12 +686,29 @@ static func restore(pl: Player) -> void:
 	pl.most_kills = int(record.get("most", 0))
 	pl.longest_shot = float(record.get("shot", 0.0))
 	pl.deaths = int(record.get("deaths", pl.deaths))
+	var ail: Array = record.get("ail", [])
+	if ail.size() == 6:
+		pl.bleed = float(ail[0])
+		pl.sprain = float(ail[1])
+		pl.sprain_bound = bool(ail[2])
+		pl.sick = float(ail[3])
+		pl.wet = float(ail[4])
+		pl.cold = float(ail[5])
+	var lay: Array = record.get("spear", [])
+	if lay.size() == 3 and pl.spear != null:
+		pl.spear.lie_at(Vector3(float(lay[0]), float(lay[1]), float(lay[2])))
+	for row: Array in _pending.get("snares", []):
+		Snare.make(pl.get_parent(), Vector3(float(row[0]), 0, float(row[1])), float(row[2]), bool(row[3]), float(row[4]))
 	var home: Array = record.get("home", [])
 	if home.size() == 2:
 		var o := Vector2i(int(home[0]), int(home[1]))
 		for b in Game.buildings:
 			if is_instance_valid(b) and b.type == HUT and b.origin == o:
 				pl.home_hut = b
+	for g: Array in _pending.get("gates", []):
+		var e := Vector3i(int(g[0]), int(g[1]), int(g[2]))
+		if Game.map.edge_hp(e) > 0.0:
+			Game.map.set_hand_gate(e, true)
 	var d: Array = _pending.get("dropped", [])
 	if d.size() == 6:
 		dropped = {"p": Vector3(float(d[0]), float(d[1]), float(d[2])), "wood": int(d[3]), "raw": int(d[4]), "cooked": int(d[5])}
@@ -496,4 +725,6 @@ static func reset() -> void:
 	_pending = {}
 	dropped = {}
 	_drop_node = null
+	_gate_nodes = {}
 	Campfire.all.clear()
+	Snare.all.clear()

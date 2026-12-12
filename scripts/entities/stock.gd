@@ -105,7 +105,12 @@ var growth := 1.0             # 0 newborn .. 1 adult
 var feeder: Building          # the feeder that let it out, while that stands
 var mother: Stock
 var mother_number := -1    # hers in a save, until Livestock.from_dict finds her again
-var dead := false
+var dead := false:
+	set(value):
+		dead = value
+		changes += 1
+## Bumped whenever one's `dead` is written: `Livestock.count` keeps its answers until this moves.
+static var changes := 0
 var lonely := false           # a carcass in the wild with nothing alive near it (`Livestock` says)
 var vulture_t := 0.0          # game-seconds the vultures have had it to themselves
 var _carrion: Node3D          # the carcass a pig is eating of: a goat's or a dinosaur's
@@ -237,7 +242,7 @@ func state_name() -> String:
 		"watch": return "Keeping watch for the herd"
 		"wallow": return "Wallowing in the mud"
 		"butt": return "Butting heads with %s" % (_rival.display_name if is_instance_valid(_rival) else "a rival")
-		"defend": return "Standing up to %s" % (_foe.display_name if is_instance_valid(_foe) else "a hunter")
+		"defend": return "Standing up to %s" % (_foe.display_name if is_instance_valid(_foe) else "a carnivore")
 		"wary": return "Keeping clear of %s" % (_foe.display_name if is_instance_valid(_foe) else "a carnivore")
 		"aside": return "Making way for %s" % (_foe.display_name if is_instance_valid(_foe) else "a dinosaur")
 		"shelter": return "Sheltering from the storm"
@@ -1007,7 +1012,7 @@ func _stand_up(h: Dinosaur) -> bool:
 		return false
 	if state == "defend" and _foe == h:
 		return true
-	if h.weight_kg() > GUARD_MASS or not (h._target is Stock) or not is_instance_valid(h._target):
+	if h.weight_kg() > GUARD_MASS or not is_instance_valid(h._target) or not (h._target is Stock):
 		return false
 	var prey := h._target as Stock
 	if prey != self and (prey.band != band or prey.region != region):
@@ -1026,7 +1031,7 @@ func _stand_up(h: Dinosaur) -> bool:
 ## Goes on at the hunter, or gives it up: then it runs like the rest.
 func _defending(dt: float) -> bool:
 	_defend_t -= dt
-	var f := _foe
+	var f: Dinosaur = _foe if is_instance_valid(_foe) else null
 	var on := f != null and is_instance_valid(f) and not f.dead and not f.carried and f.state == Dinosaur.State.HUNT
 	if on and _defend_t > 0.0 and health >= 0.3 and position.distance_to(f.position) < 30.0:
 		_head_for(f.position, true)
@@ -1051,7 +1056,7 @@ func _contact(dt: float) -> void:
 		return
 	if state != "butt" or not is_instance_valid(_rival):
 		return
-	var o := _rival
+	var o: Stock = _rival if is_instance_valid(_rival) else null
 	var gap := _flat(position, o.position)
 	if _rushing and gap < 0.55 * (size() + o.size()) + 0.35:
 		# Heads meet: both stop dead and stand a moment.
@@ -1215,7 +1220,7 @@ func _start_bout(o: Stock, rounds: int) -> void:
 ## A decision in a bout: back off and square up, then run at him with the
 ## head down (`_contact` has them meet). False once it is over.
 func _butting(dt: float) -> bool:
-	var o := _rival
+	var o: Stock = _rival if is_instance_valid(_rival) else null
 	if o == null or not is_instance_valid(o) or o.dead or o.state != "butt" or o._rival != self or o.region != region:
 		_end_bout()
 		return false

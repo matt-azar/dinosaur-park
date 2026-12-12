@@ -91,6 +91,9 @@ static func collect() -> Dictionary:
 ## overwritten keeps its name. The file's first line is a short head (name,
 ## summary, when) so the menu can list many saves without parsing each park.
 static func save(slot: String, name := "") -> bool:
+	if Game.mission != null and is_instance_valid(Game.mission):
+		Game.post("A mission cannot be saved.", "warn")
+		return false
 	DirAccess.make_dir_recursive_absolute(DIR)
 	if name.strip_edges() == "":
 		name = name_of(slot)
@@ -150,7 +153,7 @@ static func is_auto(slot: String) -> bool:
 ## Whether this run saves by itself: the setting, and never in a headless run,
 ## a test or a screenshot (their parks are not the player's).
 static func auto_wanted() -> bool:
-	if not Settings.autosave or DisplayServer.get_name() == "headless" or Game.map == null:
+	if not Settings.autosave or DisplayServer.get_name() == "headless" or Game.map == null or Game.mission != null:
 		return false
 	for arg in OS.get_cmdline_user_args():
 		var flag := arg.split("=")[0]

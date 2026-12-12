@@ -82,6 +82,12 @@ var _tracer_t := 0.0
 var _flash: MeshInstance3D
 var _fx_t := 0.0
 var _scare_t := 0.0
+# The gun's hit marker (Matt, 2026-12-12: the rifle's hitmarker and thud,
+# brought to the park's gun): `Hud._draw_reticle` draws it while mark_t lasts.
+var mark_t := 0.0
+var mark_kill := false
+var _thud_t := 0.0            # real seconds to the next thud (a minigun hits many times a second)
+const THUD_GAP := 0.11
 var _gun_sound := false
 var _strike := Vector3.INF     # where the burst is landing
 
@@ -211,10 +217,10 @@ func waiting_call() -> Dictionary:
 		for c in Game.medical.cases:
 			var g: Visitor = Game.live(c["guest"])
 			if c["by"] == null and is_instance_valid(g) and not g.dead and not g.hidden:
-				return {"key": g, "text": "%s is down, %s. Land beside %s and press F, or H and I'll fly it." % [g.display_name, _bearing(g.position), g.him()]}
+				return {"key": g, "text": "%s is down, %s. Land beside %s and press %s, or %s and I'll fly it." % [g.display_name, _bearing(g.position), g.him(), Keys.short("drive"), Keys.short("hand_call")]}
 	for d in Game.dinosaurs:
 		if d.loose and not d.dead and not d.carried and d.state != Dinosaur.State.SLEEP and (Game.staff == null or Game.staff.ranger_for(d) == null):
-			return {"key": d, "text": "%s is loose, %s. Get over it and press F to dart it, or H and I'll see to it." % [d.display_name, _bearing(d.position)]}
+			return {"key": d, "text": "%s is loose, %s. Get over it and press %s to dart it, or %s and I'll see to it." % [d.display_name, _bearing(d.position), Keys.short("drive"), Keys.short("hand_call")]}
 	return {}
 
 
@@ -319,6 +325,8 @@ func _process(delta: float) -> void:
 		speed = Vector2(_vel.x, _vel.z).dot(Vector2(sin(_heading), cos(_heading)))
 	# Nose down into the way it is going (a positive turn about X dips +Z).
 	rotation = Vector3(speed / CRUISE_SPEED * 0.22, _heading, _roll)
+	mark_t = maxf(0.0, mark_t - delta)
+	_thud_t = maxf(0.0, _thud_t - delta)
 	_work_gun(minf(delta, 0.1), manual)
 	if cargo != null and is_instance_valid(cargo):
 		cargo.position = position
@@ -565,6 +573,14 @@ func _floor(x: float, z: float) -> float:
 ## The owner at the controls: W / S forward and back, A / D turn, Space up,
 ## C or Ctrl down. It cannot be flown into a building or a tree (it stops short)
 ## and the ground pushes it up.
+## The descend keys held. In a browser Ctrl + W closes the tab, so Ctrl never descends there.
+func _descending() -> bool:
+	for c: int in Keys.keys("descend"):
+		if Input.is_key_pressed(c) and not (c == KEY_CTRL and OS.has_feature("web")):
+			return true
+	return false
+
+
 func _fly_manual(dt: float) -> void:
 	status = "You are flying it"
 	rotor = minf(1.0, rotor + dt / SPOOL_TIME)
@@ -573,9 +589,9 @@ func _fly_manual(dt: float) -> void:
 	var turn := 0.0
 	var up := 0.0
 	if not typing and pilot.rig != null and pilot.rig.walking():
-		fwd = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
-		turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
-		up = float(Input.is_key_pressed(KEY_SPACE)) - float(Input.is_key_pressed(KEY_C) or (Input.is_key_pressed(KEY_CTRL) and not OS.has_feature("web")))  # in a browser Ctrl + W closes the tab
+		fwd = float(Keys.held("forward")) - float(Keys.held("back"))
+		turn = float(Keys.held("left")) - float(Keys.held("right"))
+		up = float(Keys.held("climb")) - float(_descending())
 	if test_input != Vector3.INF:
 		fwd = test_input.x
 		turn = test_input.y
@@ -729,13 +745,19 @@ func _work_gun(dt: float, manual: bool) -> void:
 				reach = t
 				other = w
 	if other != null:
+		var was := _alive(other)
 		other.call("shot", GUN_DAMAGE * dt)
+		_mark(was and not _alive(other))
 	elif big >= 0.0 and hit == null:
+		var before: float = Game.titan.health
 		Game.titan.take_damage(GUN_DAMAGE * dt, self)
+		_mark(before > 0.0 and Game.titan.health <= 0.0)
 	elif hit != null:
+		var was := not hit.dead
 		hit.take_damage(GUN_DAMAGE * dt, self)
 		if hit.dead:
 			gun_kills += 1
+		_mark(was and hit.dead)
 	_strike = from + dir * reach
 	_scare_t -= dt
 	if _scare_t <= 0.0 and Game.livestock != null:
@@ -767,6 +789,33 @@ func _work_gun(dt: float, manual: bool) -> void:
 		_tracer.global_transform = Transform3D(Basis.looking_at(-along, Vector3.UP if absf(along.y) < 0.99 else Vector3.RIGHT).scaled(Vector3(1, 1, length)), muzzle + along * (start + length * 0.5))
 		_tracer.visible = true
 		_flash.visible = Engine.get_process_frames() % 2 == 0
+
+
+## Whether something the gun can hit is still alive (dinosaurs and guests
+## have `dead`, staff on foot only their health).
+static func _alive(n: Node) -> bool:
+	if not is_instance_valid(n):
+		return false
+	var dead: Variant = n.get("dead")
+	if dead is bool:
+		return not dead
+	var h: Variant = n.get("health")
+	return not (h is float and h <= 0.0)
+
+
+## A round has struck something alive: the marker, and a thud at the pilot's
+## ear now and then (a kill always, and heavier).
+func _mark(kill: bool) -> void:
+	if kill:
+		mark_t = Rifle.MARK_KILL_TIME
+		mark_kill = true
+	elif not mark_kill or mark_t < Rifle.MARK_KILL_TIME - 0.25:
+		mark_t = maxf(mark_t, Rifle.MARK_TIME)
+		mark_kill = false
+	if pilot == null or (not kill and _thud_t > 0.0):
+		return
+	_thud_t = THUD_GAP
+	Audio.at("hit_kill" if kill else "hit_flesh", pilot.eye(), -2.0 if not kill else 0.0)
 
 
 ## How far along the ray a ball of radius `r` at `c` is met (-1: not at all).

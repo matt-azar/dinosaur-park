@@ -36,6 +36,7 @@ func _process(_delta: float) -> void:
 	_seeded(14, _practice)
 	_seeded(15, _together)
 	_seeded(16, _people)
+	_seeded(17, _freed_target)
 	_done()
 
 
@@ -130,6 +131,23 @@ func _run(seconds: float, watch := Callable(), dt := 0.1) -> void:
 				d._process(dt)
 		if watch.is_valid():
 			watch.call()
+
+
+## A hunter whose quarry has been freed (a carcass eaten up, an animal
+## removed): a defender looking at it, and the hunter itself, must not touch
+## the freed object (Matt, 2026-12-12: "previously freed instance" every frame
+## in `_confront`). A script error fails the test in run_all.sh.
+func _freed_target() -> void:
+	var adult := _spawn("triceratops", 8, 13)
+	var allo := _spawn("allosaurus", 14, 13)
+	var gone := Node3D.new()
+	allo._target = gone
+	allo.state = Dinosaur.State.TO_FOOD
+	gone.free()
+	_check(not adult._confront(allo), "a defender ignores a hunter whose quarry is gone")
+	allo._process(0.1)
+	_check(allo._target == null, "the hunter forgets a freed quarry")
+	_clear()
 
 
 func _stalking() -> void:

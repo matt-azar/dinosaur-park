@@ -22,7 +22,7 @@ extends Node3D
 ## member of staff on: they work and drive BOOST times as fast for BOOST_TIME.
 ## CameraRig places the camera; Hud shows the needs, the prompt and replies.
 
-const WALK_SPEED := 2.2
+const WALK_SPEED := 1.6
 const RUN_SPEED := 5.5
 const SWIM_SPEED := 1.3
 const SWIM_FAST := 2.0      # with Shift or running on
@@ -71,13 +71,12 @@ var rifle: Rifle = null
 var axe: Axe = null
 var held := "rifle"
 var last_held := "axe"          # Q swaps back to it, as in most shooters
-var torch_on := false           # F in a reserve: a torch that lights the way and shows him up
+var torch_on := false           # L in a reserve: a torch that lights the way and shows him up
 var _torch: SpotLight3D
 var hurt_from := Vector3.INF    # where the last bite came from (the Hud's red arc)
 var hurt_dir_t := 0.0           # real seconds the arc still shows
 var home_hut: Building = null   # where he wakes after a death: the hut he last slept in or built
 var _fell := false              # died on foot: the next walk starts at his hut
-var _z_down := -1.0             # real seconds Z has been held (-1: not held)
 var pack := Camp.empty_pack()
 var build_pick := "fence"
 var pack_open := false
@@ -100,6 +99,18 @@ var thirst := 0.1
 var bladder := 0.1
 var energy := 1.0
 var health := 1.0
+# What else ails him in a reserve (Ailments).
+var bleed := 0.0                # health he still has to lose to an open wound
+var sprain := 0.0               # game-seconds his sprained leg has left
+var sprain_bound := false
+var sick := 0.0                 # game-seconds of sickness left
+var wet := 0.0                  # 0..1, from rain or a swim
+var cold := 0.0                 # 0..1, chilled through at 1
+var spear: Spear
+var _bite_sum := 0.0
+var _bite_at := -100.0
+var _bite_rolled := false
+var circled_at := -1000.0       # `alive_time` when he was last told the pack circles his fire
 ## Always false: he is never killed (Dinosaur._valid_prey reads it).
 var dead := false
 var _hurt_t := 0.0          # game-seconds since the last bite
@@ -136,7 +147,15 @@ var _deck_said := false
 var heading := 0.0
 var moving := false
 ## R toggles running (Shift runs while held either way).
-var run_on := false
+## Running is how he moves unless the toggle has set him walking (Matt, 2026-12-12:
+## "Make running the default movement mode for the player in all game modes. Hitting
+## the toggle for the first time makes you walk").
+var run_on := true
+## Space on foot: a small jump (Matt, 2026-12-12). `leap` is how far his feet are off the ground.
+const JUMP_SPEED := 4.2      # m/s upward at the start: about 0.7 m high, two thirds of a second in the air (ours)
+const JUMP_FALL := 13.0      # m/s2
+var leap := 0.0
+var _leap_v := 0.0
 ## Staff spurred on by a chat: Object -> game-seconds left.
 var boosts := {}
 ## The last line someone said to them (Hud shows it for a few seconds).
@@ -184,7 +203,11 @@ func _ready() -> void:
 		axe = Axe.new()
 		axe.player = self
 		add_child(axe)
+		spear = Spear.new()
+		spear.player = self
+		add_child(spear)
 		Camp.restore(self)
+		Outpost.restore(self)
 
 
 ## He carries the rifle: in a reserve, walking on foot (not swimming, not talking).
@@ -200,7 +223,7 @@ func on_lookout() -> bool:
 ## 1, 2, 3 pick the rifle, the axe or building, Q swaps back to the last one
 ## (a reserve on foot, as in most shooters).
 const TOOLS := ["rifle", "axe", "build"]
-const TOOL_NAMES := {"rifle": "Rifle", "axe": "Axe", "build": "Build"}
+const TOOL_NAMES := {"rifle": "Rifle", "axe": "Axe", "build": "Build", "dart": "Darts", "spear": "Spear"}
 
 func cycle_tool() -> void:
 	if rifle == null or busy != "":
@@ -223,28 +246,87 @@ func set_held(what: String) -> void:
 	held = what
 	rifle.sighting = false
 	if what == "build":
-		say("You", "Building: %s, %d wood. Left mouse builds where the frame shows. The wheel changes what." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
+		say("You", "%s: %s. Right click builds." % [Camp.NAMES[build_pick], Camp.cost_text(build_pick)])
+	elif what == "spear":
+		say("You", "Spear. Left thrusts, right throws.")
 
 
-## The wheel with building in his hands: the next or last thing to build.
+## The hotbar (Matt, 2026-12-12, as Minecraft's: the number keys and the wheel): the
+## rifle, the axe, a spear once made, and a mission's darts last. What he can build
+## is picked in the inventory only (Matt, same day: "Take Fence, Gate, Fire, Cabin,
+## Tower, Snare out of the bottom bar. Leave them in the inventory for now").
+func hotbar() -> Array:
+	var bar: Array = ["rifle", "axe"]
+	if int(pack.get("spear", 0)) > 0:
+		bar.append("spear")   # once he has made one (Ailments.make)
+	if rifle != null and rifle.darts_max > 0:
+		bar.append("dart")
+	return bar
+
+
+## Which hotbar slot is in his hands.
+func hot() -> String:
+	if held == "build":
+		return build_pick
+	if held == "rifle" and rifle != null and rifle.ammo == "dart":
+		return "dart"
+	return held
+
+
+func set_hot(what: String) -> void:
+	if rifle == null or busy != "" or not (hotbar().has(what) or Camp.BUILDS.has(what)):
+		return
+	if what == "rifle" or what == "dart":
+		set_held("rifle")
+		rifle.set_ammo("dart" if what == "dart" else "round")
+	elif what == "axe" or what == "spear":
+		set_held(what)
+	else:
+		var same := held == "build" and build_pick == what
+		build_pick = what
+		if held != "build":
+			set_held("build")
+		elif not same:
+			say("You", "%s: %s. Right click builds." % [Camp.NAMES[build_pick], Camp.cost_text(build_pick)])
+
+
+## The wheel: the next or last hotbar slot.
+func cycle_hot(step: int) -> void:
+	var bar := hotbar()
+	var i := bar.find(hot())
+	if i < 0:
+		# Building in hand (picked in the inventory): the wheel goes back to the tools.
+		set_hot(bar[0] if step > 0 else bar[-1])
+		return
+	set_hot(bar[posmod(i + step, bar.size())])
+
+
+## The next or last thing to build (tests).
 func cycle_build(step: int) -> void:
 	var i := Camp.BUILDS.find(build_pick)
 	build_pick = Camp.BUILDS[posmod(i + step, Camp.BUILDS.size())]
 
 
-## The left mouse button on foot in a reserve, by what is in his hands.
-func use_held() -> void:
+## A mouse button on foot in a reserve, by what is in his hands: the left one
+## fires or chops, the right one builds (Matt, 2026-12-12: as in Minecraft).
+func use_held(right := false) -> void:
 	if (busy != "" and not (held == "rifle" and on_lookout())) or swimming or not talk.is_empty():
 		return
 	match held:
 		"rifle":
-			if armed():
+			if armed() and not right:
 				rifle.fire()
 		"axe":
-			if axe != null:
+			if axe != null and not right:
 				axe.swing()
+		"spear":
+			if spear != null and right:
+				spear.throw()
+			elif spear != null:
+				spear.thrust()
 		"build":
-			Camp.build(self)
+			if right:
+				Camp.build(self)
 
 
 ## The frame that shows where the thing he is building will go, green or red.
@@ -271,13 +353,17 @@ func _show_ghost() -> void:
 	var map := Game.map
 	_ghost.visible = true
 	match build_pick:
-		"fence":
+		"fence", "gate":
 			var e := Camp.faced_edge(self)
 			var cs := map.edge_cells(e)
 			var mid := (map.cell_center(cs[0]) + map.cell_center(cs[1])) * 0.5
 			mid.y = Game.terrain.height_at(mid.x, mid.z) + 0.6
 			box.size = Vector3(0.12, 1.2, Game.CELL) if e.z == 1 else Vector3(Game.CELL, 1.2, 0.12)
 			_ghost.global_transform = Transform3D(Basis.IDENTITY, mid)
+		"snare":
+			var p := Camp.fire_spot(self)
+			box.size = Vector3(0.8, 0.5, 0.8)
+			_ghost.global_transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 0.25, 0))
 		"fire":
 			var p := Camp.fire_spot(self)
 			box.size = Vector3(1.2, 0.3, 1.2)
@@ -308,20 +394,18 @@ func toggle_prone() -> void:
 
 
 func _set_stance(to: Stance) -> void:
-	if not Game.reserve or busy != "":
+	if busy != "":
 		return
 	if water_depth() > 0.3:
 		stance = Stance.STAND
 		return
 	stance = to
-	if stance != Stance.STAND:
-		run_on = false
 
 
 ## What he is doing, for the Hud.
 func stance_name() -> String:
 	if busy == "camp":
-		return "Asleep in the hut" if hut != null else "Asleep"
+		return "Asleep in the cabin" if hut != null else "Asleep"
 	if on_lookout():
 		return "On the lookout"
 	if swimming:
@@ -339,7 +423,7 @@ func seen_from() -> float:
 func toggle_torch() -> void:
 	torch_on = not torch_on
 	if torch_on and not Game.dark():
-		say("You", "Torch on. Animals see it from far off in the dark.")
+		say("You", "Torch on. Animals see it.")
 
 
 ## The torch: a spot light from his eye along the view, while he is on foot.
@@ -374,8 +458,6 @@ func cycle_stance() -> void:
 		stance = Stance.STAND
 		return
 	stance = (stance + 1) % 3 as Stance
-	if stance != Stance.STAND:
-		run_on = false
 
 
 ## How plainly he shows, as a share of an animal's reach: lower crouched,
@@ -403,6 +485,9 @@ func noticed_by(from: Vector3, reach: float) -> bool:
 	var dist := Vector2(position.x - from.x, position.z - from.z).length()
 	if not Game.reserve:
 		return dist <= reach
+	# Downwind of him an animal smells him, whatever his stance or cover (Wind).
+	if dist <= reach * Wind.SCENT * Wind.scent(position, from):
+		return true
 	var r := reach * stealth()
 	if dist > r:
 		return false
@@ -450,12 +535,13 @@ func revive() -> void:
 	torch_on = false
 	alive_time = 0.0
 	life_kills = {}
+	Ailments.reset(self)
+	pack["bandage"] = maxi(int(pack.get("bandage", 0)), Ailments.BANDAGES)
 	pack["water"] = Survival.CANTEEN
 	_hurt_t = 0.0
 	hurt_flash = 0.0
 	_spared = 0.0
-	if rifle != null:
-		rifle.rounds = Rifle.MAG
+	# The magazine is not filled again: rounds come only from the crates (Outpost).
 
 
 ## Puts the player on the path (or open ground) nearest to `p`.
@@ -485,7 +571,7 @@ func eye() -> Vector3:
 	if busy == "fly" and is_instance_valid(heli):
 		return heli.eye()
 	if busy == "drive" and is_instance_valid(driving):
-		return driving.driver_eye()
+		return driving.view_eye() if driving.has_method("view_eye") else driving.driver_eye()
 	if busy == "view" and is_instance_valid(balloon):
 		return balloon.eye()
 	if busy == "view" and view_eye != Vector3.INF:
@@ -501,6 +587,7 @@ func eye() -> Vector3:
 
 
 func _process(delta: float) -> void:
+	position.y -= leap   # he stands on the ground for everything below
 	var sdt := Game.sim_dt(delta)
 	if sdt > 0.0 and Survival.active(self):
 		var died := Survival.tick(self, sdt)
@@ -517,7 +604,9 @@ func _process(delta: float) -> void:
 			energy = maxf(0.0, energy - sdt / 700.0)
 	_show_ghost()
 	_show_torch()
-	_hold_z(delta)
+	_hold_shift()
+	if rifle != null and Game.reserve:
+		Camp.show_gates(self)
 	hurt_dir_t = maxf(0.0, hurt_dir_t - delta)
 	reply_t = maxf(0.0, reply_t - delta)
 	hurt_flash = maxf(0.0, hurt_flash - delta * 1.5)
@@ -565,7 +654,7 @@ func _process(delta: float) -> void:
 			if not rig.walking() or not Game.reserve:
 				wake("")
 			elif energy >= 1.0 and not Game.dark():
-				wake("You wake rested." if Game.day_time > 0.05 else "You wake at first light, rested.")
+				wake("You wake rested.")
 		"sleep":
 			if Game.day != _sleep_day:
 				Game.set_speed(_speed_before)
@@ -591,7 +680,10 @@ func _process(delta: float) -> void:
 			under_deck = false
 		position.y = Game.terrain.height_at(position.x, position.z) if under_deck else Game.map.ground_y(position.x, position.z)
 		_wet(delta)
+		_leap(delta)
 	else:
+		leap = 0.0
+		_leap_v = 0.0
 		swimming = false
 		_swim = 0.0
 	if swimming or water_depth() > 0.3:
@@ -620,15 +712,20 @@ func _process(delta: float) -> void:
 		_model.position.y = -0.62 * (1.0 - smoothstep(0.0, 0.2, stride) * 0.5)
 	else:
 		_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride * (0.6 if stance == Stance.PRONE else 1.0), _look))
-	var shown := rig.mode == "third" and hut == null and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed()
-	if body != null:
-		_model.visible = false
-		body.visible = shown
-		body.update(delta)
-	else:
-		_model.visible = shown
+	var shown := rig.mode == "third" and (hut == null or inside != null) and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed() and not (rifle != null and Rifle.iron() and rifle.aim_k > 0.5)
 	var at_wheel := busy == "drive" and is_instance_valid(driving)
 	var show_seat := rig.mode == "third" and ((busy == "ride" and is_instance_valid(riding)) or at_wheel)
+	if body != null:
+		_model.visible = false
+		body.seated = show_seat
+		if show_seat:
+			_seat_body(at_wheel)
+		body.visible = shown or show_seat
+		body.update(delta)
+		if _seated != null:
+			_seated.visible = false
+		return
+	_model.visible = shown
 	if show_seat:
 		if _seated == null:
 			var mb := MeshBuilder.new()
@@ -641,8 +738,21 @@ func _process(delta: float) -> void:
 		_seated.visible = show_seat
 
 
-## Whether the keys are someone else's now: the menu is open or a box is being typed in.
+## The animated owner on the driver's cushion or the crew seat (drawing only).
+func _seat_body(at_wheel: bool) -> void:
+	var v: Node3D = driving if at_wheel else riding
+	var kind: String = v.kind if v is Vehicle else "medic"
+	var plan := Seating.plan(kind)
+	var cushion: Vector3 = plan["driver"] if at_wheel else plan["crew"]
+	var frame: Transform3D = v.passenger_mount() * Transform3D(Basis(), -Seating.eye(kind, plan["crew"])) if v.has_method("passenger_mount") else v.global_transform
+	body.seat = Transform3D(frame.basis, frame * cushion)
+	body.wheel = float(plan["reach"]) if at_wheel else -1.0
+
+
+## Whether the keys are someone else's now: the menu is open, a box is being typed in or a mission's dialog is up.
 func keys_taken() -> bool:
+	if Game.mission != null and Game.mission.dialog_open():
+		return true   # a mission's briefing or result is up: he stands still
 	return (rig != null and rig.menu != null and rig.menu.is_open()) or get_viewport().gui_get_focus_owner() is LineEdit
 
 
@@ -650,15 +760,18 @@ func _walk(delta: float) -> void:
 	var input := Vector2.ZERO
 	if keys_taken():
 		return
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if Keys.held("forward"):
 		input.y += 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if Keys.held("back"):
 		input.y -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if Keys.held("right"):
 		input.x += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if Keys.held("left"):
 		input.x -= 1.0
 	if input == Vector2.ZERO:
+		return
+	# On foot in a reserve nothing moves while the game is paused, and neither does he.
+	if Game.speed <= 0.0 and Survival.active(self) and inside == null:
 		return
 	at_desk = false
 	var speed := RUN_SPEED if running() else WALK_SPEED
@@ -668,13 +781,94 @@ func _walk(delta: float) -> void:
 		speed = PRONE_SPEED
 	if rifle != null and rifle.aim_k > 0.5:
 		speed = minf(speed, CROUCH_SPEED)
+	speed *= Ailments.pace(self)   # a sprained leg
 	var deep := water_depth()
 	if swimming:
 		speed = SWIM_FAST if running() else SWIM_SPEED
 	elif deep > 0.3:
 		# Wading: slower the deeper it gets.
 		speed = minf(speed, lerpf(WALK_SPEED, SWIM_SPEED, clampf(deep / SWIM_DEPTH, 0.0, 1.0)))
+	elif _rough_going():
+		speed *= slope_pace(input.normalized())
 	move(input.normalized(), speed * delta)
+
+
+# On foot the ground counts (Matt, 2026-12-12, after a bot ran Summit Run in
+# 0:56.2: "do all 4"; in parks too since Matt's "incorporate them wherever
+# practical", same day; the figures are ours): steep ground slows him and
+# trees and rocks are solid.
+const SLOPE_EASY := 0.2        # rise over run he still runs up at full speed
+const SLOPE_UP := 2.2          # how fast steeper ground slows him going up
+const SLOPE_DOWN_EASY := 0.5   # going down, from this steep he must mind his feet
+const SLOPE_LEAST := 0.3       # the least share of his speed a slope leaves
+const SLOPE_PROBE := 0.6       # meters ahead the ground is felt
+const TRUNK := 0.4             # meters from a tree's middle he cannot come nearer (trunk and himself)
+const TRUNK_GIANT := 1.1
+const ROCK_STEP := 1.0         # rocks narrower than this are stepped over
+const BODY := 0.2
+
+func _rough_going() -> bool:
+	return inside == null and deck == null and walkway == null and not under_deck and busy == ""
+
+
+## The share of his speed the slope ahead leaves, moving along `input` (as in `move`).
+func slope_pace(input: Vector2) -> float:
+	var yaw := rig.yaw
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var dir := (fwd.cross(Vector3.UP) * input.x + fwd * input.y).normalized()
+	var here := Game.map.ground_y(position.x, position.z)
+	var there := Game.map.ground_y(position.x + dir.x * SLOPE_PROBE, position.z + dir.z * SLOPE_PROBE)
+	return slope_share((there - here) / SLOPE_PROBE)
+
+
+## The share of his speed left on ground that rises `grade` (rise over run, negative downhill).
+static func slope_share(grade: float) -> float:
+	if grade > SLOPE_EASY:
+		return maxf(SLOPE_LEAST, 1.0 / (1.0 + SLOPE_UP * (grade - SLOPE_EASY)))
+	if grade < -SLOPE_DOWN_EASY:
+		return maxf(0.6, 1.0 + (grade + SLOPE_DOWN_EASY) * 0.8)
+	return 1.0
+
+
+## Where a step from `a` to `b` ends once trees' trunks and rocks have had
+## their say: he is kept out of them and so slides round. One he is already
+## inside (set down there) lets him out: he is only kept from going further in.
+func clear_of_scenery(a: Vector3, b: Vector3) -> Vector3:
+	var map := Game.map
+	var cb := map.world_to_cell(b)
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
+			var c := cb + Vector2i(dx, dz)
+			if not map.in_bounds(c):
+				continue
+			var i := map.idx_v(c)
+			var t := map.tree[i]
+			if t != 0 and absi(dx) <= 1 and absi(dz) <= 1:
+				b = _keep_out(a, b, ParkVisuals.tree_spot(c.x, c.y), TRUNK_GIANT if t == ParkMap.TREE_GIANT else TRUNK)
+			var rk := map.rock[i]
+			if rk != 0:
+				var w := Rocks.width(Rocks.size_of(rk))
+				if w >= ROCK_STEP:
+					var rp := ParkVisuals.rock_base(Game.terrain, c)
+					b = _keep_out(a, b, Vector2(rp.x, rp.z), w * 0.4 + BODY)
+	return b
+
+
+func _keep_out(a: Vector3, b: Vector3, at: Vector2, r: float) -> Vector3:
+	var off := Vector2(b.x - at.x, b.z - at.y)
+	var d := off.length()
+	if d >= r:
+		return b
+	var keep := minf(r, Vector2(a.x - at.x, a.z - at.y).length())
+	if d >= keep:
+		return b
+	if d < 0.001:
+		off = Vector2(a.x - at.x, a.z - at.y)
+		if off.length() < 0.001:
+			return a
+		d = off.length()
+	off = off / d * keep
+	return Vector3(at.x + off.x, b.y, at.y + off.y)
 
 
 ## How deep the water is where they are (0 on land, on a bridge or indoors).
@@ -723,15 +917,49 @@ func gesture(action: String) -> void:
 func running() -> bool:
 	if rifle != null and rifle.sighting:
 		return false
-	if stance != Stance.STAND or (Game.reserve and Survival.active(self) and energy < Survival.WEARY):
+	if stance != Stance.STAND or (Game.reserve and Survival.active(self) and (energy < Survival.WEARY or not Ailments.can_run(self))):
 		return false
-	return run_on or Input.is_key_pressed(KEY_SHIFT)
+	# Running is the default and Ctrl or Caps Lock switches to walking and back (Matt, 2026-12-12).
+	# In a reserve Shift crouches. In a park Shift held gives the other pace.
+	if rifle != null and Game.reserve:
+		return run_on
+	return run_on
+
+
+## Space: a jump from standing on dry ground. Crouched or lying down, he gets up instead.
+func jump() -> void:
+	if busy != "" or swimming or leap > 0.0 or not talk.is_empty() or keys_taken() or water_depth() > 0.3:
+		return
+	if Game.speed <= 0.0 and Survival.active(self):
+		return
+	if stance != Stance.STAND:
+		_set_stance(Stance.STAND)
+		return
+	_leap_v = JUMP_SPEED
+	leap = 0.001
+
+
+func _leap(delta: float) -> void:
+	if leap <= 0.0:
+		return
+	if swimming:
+		leap = 0.0
+		_leap_v = 0.0
+		return
+	_leap_v -= JUMP_FALL * delta
+	leap = maxf(0.0, leap + _leap_v * delta)
+	if leap <= 0.0:
+		_leap_v = 0.0
+	position.y += leap
 
 
 func toggle_run() -> void:
-	run_on = not run_on
-	if run_on:
+	if stance != Stance.STAND:
+		# Crouched or lying down, the key gets him up and running.
 		stance = Stance.STAND
+		run_on = true
+		return
+	run_on = not run_on
 
 
 ## How much faster a member of staff works just now (BOOST after a chat, else 1).
@@ -759,6 +987,11 @@ func move(input: Vector2, dist: float) -> void:
 	var nz := Vector3(p.x, p.y, p.z + step.z)
 	if can_move(p, nz):
 		p = nz
+	if p != position and _rough_going():
+		# Trunks and rocks are solid there: he slides round them (onto ground he may stand on).
+		var q := clear_of_scenery(position, p)
+		if q != p:
+			p = q if can_move(position, Vector3(q.x, position.y, position.z)) and can_move(Vector3(q.x, position.y, position.z), q) else position
 	if p != position:
 		moving = true
 		heading = atan2(dir.x, dir.z)
@@ -838,7 +1071,8 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 				return false
 		elif sideways:
 			return false   # up on the deck, between the rails
-	return map.fence_between(ca, cb) <= 0.0
+	# A fence stops him, but a gate of his own lets him through.
+	return map.fence_between(ca, cb) <= 0.0 or (ca.x == cb.x or ca.y == cb.y) and map.hand_gates.has(map.edge_between(ca, cb))
 
 
 # --- Interacting -------------------------------------------------------------
@@ -856,18 +1090,24 @@ func facing() -> float:
 
 
 ## The nearest thing E would use: {"obj": Object, "prompt": String} or {}.
+## "W / S: forward, brake and reverse     A / D: steer" with the player's keys.
+static func _drive_keys() -> String:
+	return "%s / %s: forward, brake and reverse     %s / %s: steer" % [Keys.short("forward"), Keys.short("back"), Keys.short("left"), Keys.short("right")]
+
+
 func target() -> Dictionary:
 	if busy == "view":
-		return {"obj": null, "prompt": "E or move: come back down"}
+		return {"obj": null, "prompt": "%s or move: come back down" % Keys.short("use")}
 	if busy == "ride" and is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
-		return {"obj": riding, "prompt": "E: get off at the %s" % riding.current_stop().display_name()}
+		return {"obj": riding, "prompt": "%s: get off at the %s" % [Keys.short("use"), riding.current_stop().display_name()]}
 	if busy == "drive" and is_instance_valid(driving):
+		var out := Keys.short("use")   # a reserve on foot: F uses, E is the pack
 		var work := _job_line(driving)
 		if work != "":
-			return {"obj": driving, "prompt": work + ("     E: get out" if driving.can_get_out() else "")}
+			return {"obj": driving, "prompt": work + ("     %s: get out" % out if driving.can_get_out() else "")}
 		if driving.can_get_out():
-			return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     E: get out"}
-		return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     Stop and press E to get out"}
+			return {"obj": driving, "prompt": "%s     %s: get out" % [_drive_keys(), out]}
+		return {"obj": driving, "prompt": "%s     Stop and press %s to get out" % [_drive_keys(), out]}
 	if busy == "fly" and is_instance_valid(heli):
 		if heli.on_call():
 			return {"obj": heli, "prompt": "The pilot has the controls: %s" % heli.status.to_lower()}
@@ -875,15 +1115,15 @@ func target() -> Dictionary:
 			return {"obj": heli, "prompt": "The rotor is spinning up..."}
 		var work := _job_line(heli)
 		if work == "" and not heli.waiting_call().is_empty():
-			work = "H: let the pilot take the call"
+			work = "%s: let the pilot take the call" % Keys.short("hand_call")
 		if heli.gun_on:
-			return {"obj": heli, "prompt": "Gun live: hold the left mouse button to fire%s     G: gun off%s" % [
-				" at the reticle" if rig.mode == "first" else " (V: your own view, with a reticle to aim by)", "     " + work if work != "" else ""]}
+			return {"obj": heli, "prompt": "Gun live: hold the left mouse button to fire%s     %s: gun off%s" % [
+				" at the reticle" if rig.mode == "first" else " (%s: your own view, with a reticle to aim by)" % Keys.short("view"), Keys.short("gun"), "     " + work if work != "" else ""]}
 		if work != "":
-			return {"obj": heli, "prompt": work + ("     E: get out" if heli.can_alight() else "")}
+			return {"obj": heli, "prompt": work + ("     %s: get out" % Keys.short("use") if heli.can_alight() else "")}
 		if heli.can_alight():
-			return {"obj": heli, "prompt": "Space: take off     E: get out"}
-		return {"obj": heli, "prompt": "W / S: forward, back     A / D: turn     Space: climb     C: descend     G: gun     Land and press E to get out"}
+			return {"obj": heli, "prompt": "%s: take off     %s: get out" % [Keys.short("climb"), Keys.short("use")]}
+		return {"obj": heli, "prompt": "%s / %s: forward, back     %s / %s: turn     %s: climb     %s: descend     %s: gun     Land and press %s to get out" % [Keys.short("forward"), Keys.short("back"), Keys.short("left"), Keys.short("right"), Keys.short("climb"), Keys.short("descend"), Keys.short("gun"), Keys.short("use")]}
 	if busy == "inside" and inside != null:
 		return inside.target(position, facing())
 	if busy == "deck" and deck != null:
@@ -895,9 +1135,9 @@ func target() -> Dictionary:
 		if not need.is_empty():
 			return need
 	if Game.plot != null and Game.plot.near_tooth(position):
-		return {"obj": Game.plot, "prompt": "E: pick up the tooth"}
+		return {"obj": Game.plot, "prompt": "%s: pick up the tooth" % Keys.short("use")}
 	if Game.plot != null and Game.plot.near_stranger(position):
-		return {"obj": Game.plot.stranger(), "prompt": "E: talk to the stranger"}
+		return {"obj": Game.plot.stranger(), "prompt": "%s: talk to the stranger" % Keys.short("use")}
 	var f := facing()
 	var fwd := Vector3(sin(f), 0, cos(f))
 	var best: Object = null
@@ -934,20 +1174,25 @@ func target() -> Dictionary:
 				best = u
 				best_d = d
 	if best is Helicopter and (best as Helicopter).can_board():
-		return {"obj": best, "prompt": "E: fly the helicopter"}
+		return {"obj": best, "prompt": "%s: fly the helicopter" % Keys.short("use")}
 	if best is Vehicle or best is Medic:
-		return {"obj": best, "prompt": "E: talk to the %s     F: drive it yourself" % ((best as Medic).crew_word() if best is Medic else "driver")}
+		return {"obj": best, "prompt": "%s: talk to the %s     %s: drive it yourself" % [Keys.short("use"), (best as Medic).crew_word() if best is Medic else "driver", Keys.short("drive")]}
 	if best != null:
 		var name: String = best.display_name if best is Visitor or best is StaffWalker else ("the %s" % ("cleaner" if best is Cleaner else ((best as Medic).crew_word() if best is Medic else ("pilot" if best is Helicopter else "driver"))))
-		return {"obj": best, "prompt": "E: talk to %s" % name}
+		return {"obj": best, "prompt": "%s: talk to %s" % [Keys.short("use"), name]}
 	var b := _building_near()
 	if b != null:
 		var what := _building_action(b)
 		if what != "":
-			return {"obj": b, "prompt": "E: %s" % what}
+			return {"obj": b, "prompt": "%s: %s" % [Keys.short("use"), what]}
 		if busy == "" and Walkway.of(b) != null:
 			var how := {"tower": "Walk in under the frame to climb the stairs", "platform": "Walk up the stairs to the landing", "dome": "Walk in at the door and down to the tunnel"}
 			return {"obj": null, "prompt": how.get(Walkway.of(b).kind, "")}
+	# Footprints in a park too (a reserve reads them in Survival.target).
+	if Tracks.it != null and not Game.reserve:
+		var sign := Tracks.it.read(position)
+		if sign != "":
+			return {"obj": null, "prompt": sign}
 	return {}
 
 
@@ -1236,6 +1481,10 @@ func _use_indoors(t: Dictionary) -> void:
 			leave_building()
 		"computer":
 			use_desk()
+		"cot":
+			sleep_on_cot()
+		"locker":
+			pack_open = true
 		"bladder":
 			bladder = 0.0
 			say("You", "Much better.")
@@ -1442,7 +1691,7 @@ func _deck_target() -> Dictionary:
 			best = v
 			best_d = d
 	if best != null:
-		return {"obj": best, "prompt": "E: talk to %s" % best.display_name}
+		return {"obj": best, "prompt": "%s: talk to %s" % [Keys.short("use"), best.display_name]}
 	return {}
 
 
@@ -1471,7 +1720,7 @@ func board_bus(bus: Vehicle) -> void:
 	wait_stop = null
 	busy = "ride"
 	rig.face_direction(bus.global_transform.basis.z, -0.05)
-	say("Driver", "Hop on! Press E at the stop you want.")
+	say("Driver", "Hop on! Press %s at the stop you want." % Keys.short("use"))
 
 
 ## Off the tour jeep or bus at `c`.
@@ -1529,7 +1778,8 @@ func drive_vehicle(v: Node3D) -> void:
 	var line: String = v.take_over(self)
 	position = v.position
 	rig.face_direction(v.global_transform.basis.z, 0.3 if rig.mode == "third" else -0.05)
-	say((v as Medic).crew_word().capitalize() if v is Medic else "Driver", line)
+	if line != "":
+		say((v as Medic).crew_word().capitalize() if v is Medic else "Driver", line)
 	if Game.selected == v:
 		Game.select(null)
 
@@ -1623,43 +1873,45 @@ func sleep_rough() -> void:
 		say("You", "Not in the water.")
 		return
 	if energy > Survival.SLEEPY:
-		say("You", "You are not tired enough to sleep.")
+		say("You", "Not tired enough to sleep.")
 		return
 	if hunter_near():
-		say("You", "Not with a hunter after you.")
+		say("You", "Not with a carnivore after you.")
 		return
-	_lie_down("You lie down in the grass and sleep.")
+	_lie_down("You sleep in the open.")
 
 
 ## Z pressed (a reserve on foot): a tap lies him down or gets him up, held
-## past Z_HOLD it sleeps (lying down first, as anyone does).
-const Z_HOLD := 0.55
+## (sleep is on B).
 
 func press_z() -> void:
 	if busy == "camp":
 		wake("You get up.")
 		return
-	_z_down = 0.0
+	toggle_prone()
 
 
-func _hold_z(delta: float) -> void:
-	if _z_down < 0.0:
+## Shift held on foot in a reserve: crouched while it is down (Matt, 2026-12-12: as Minecraft sneaks; C still toggles).
+var _shift_crouch := false
+
+func _hold_shift() -> void:
+	if rig == null or not rig.walking():
 		return
-	if Input.is_key_pressed(KEY_Z) and not keys_taken():
-		_z_down += delta
-		if _z_down >= Z_HOLD:
-			_z_down = -1.0
-			sleep_rough()
-	else:
-		_z_down = -1.0
-		toggle_prone()
+	var down := Keys.held("crouch_hold") and busy == "" and not keys_taken() and talk.is_empty()
+	if down and stance == Stance.STAND and not swimming and leap <= 0.0:
+		_set_stance(Stance.CROUCH)
+		_shift_crouch = stance == Stance.CROUCH
+	elif not down and _shift_crouch:
+		_shift_crouch = false
+		if stance == Stance.CROUCH:
+			_set_stance(Stance.STAND)
 
 
 ## Out of energy: asleep where he stands, whatever is about.
 func collapse() -> void:
 	if busy == "camp" or not Survival.active(self) or busy != "":
 		return
-	_lie_down("You cannot keep your eyes open. You fall asleep where you stand.")
+	_lie_down("You collapse, asleep.")
 
 
 ## E at his hut when tired: asleep inside it, where nothing can get at him.
@@ -1668,7 +1920,7 @@ var hut: Building = null
 func sleep_in_hut(b: Building) -> void:
 	if b == null or busy != "" or not Survival.active(self):
 		return
-	_lie_down("You bar the door of your hut and sleep.")
+	_lie_down("You sleep in your cabin.")
 	hut = b
 	home_hut = b
 
@@ -1680,19 +1932,40 @@ func _lie_down(line: String) -> void:
 		rifle.sighting = false
 	busy = "camp"
 	stance = Stance.PRONE
-	run_on = false
 	_speed_before = Game.speed if Game.speed > 0.0 else 1.0
-	Game.set_speed(maxf(Game.speed, SLEEP_SPEED))
+	Game.set_speed(maxf(Game.speed, SLEEP_SPEED), true)
 	say("You", line)
+
+
+## F at the cot in his cabin: asleep on it, the door barred (nothing can get at him).
+var _cot_from := Vector3.ZERO
+
+func sleep_on_cot() -> void:
+	if inside == null or busy != "inside" or not Survival.active(self):
+		return
+	if energy > Survival.SLEEPY:
+		say("You", "Not tired enough to sleep.")
+		return
+	_cot_from = position
+	var b := inside.building
+	_lie_down("You sleep on the cot.")
+	hut = b
+	home_hut = b
+	if inside.cot != Vector3.INF:
+		position = inside.position + inside.cot
+		heading = inside.cot_yaw
 
 
 func wake(line: String) -> void:
 	if busy != "camp":
 		return
-	busy = ""
+	var indoors := inside != null and is_instance_valid(inside)
+	busy = "inside" if indoors else ""
 	if hut != null:
 		stance = Stance.STAND
 		hut = null
+		if indoors:
+			position = _cot_from
 	Game.set_speed(_speed_before)
 	if line != "":
 		say("You", line)
@@ -1716,6 +1989,14 @@ func take_damage(amount: float, attacker: Node) -> void:
 		cancel_busy()
 	health -= amount / OWNER_HP
 	_hurt_t = 0.0
+	if health > 0.0:
+		# A bite leaves a wound, and enough of it in a few seconds may sprain his leg.
+		if alive_time - _bite_at > 6.0:
+			_bite_sum = 0.0
+			_bite_rolled = false
+		_bite_at = alive_time
+		_bite_sum += amount / OWNER_HP
+		Ailments.bitten(self, amount / OWNER_HP)
 	if hurt_flash < 0.5:
 		gesture("hit")
 	hurt_flash = 1.0
@@ -1734,9 +2015,9 @@ func take_damage(amount: float, attacker: Node) -> void:
 ## A hunter has set its sights on him: a warning, once per chase.
 func hunted_by(d: Dinosaur) -> void:
 	if Game.reserve:
-		say("You", "%s is coming for you. Shoot it, or run!" % d.display_name)
+		say("You", "%s is hunting you!" % d.display_name)
 		return
-	say("You", "%s is coming for you. Run, or get inside!" % d.display_name)
+	say("You", "%s is hunting you. Get inside!" % d.display_name)
 
 
 ## Knocked down: the paramedics take him to the nearest First Aid Clinic (the
@@ -1765,7 +2046,7 @@ func _mauled(attacker: Node) -> void:
 	Game.charge(MAUL_BILL, "Medical")
 	var bill := "" if Game.reserve else " The treatment cost $%d." % MAUL_BILL
 	Game.post("%s mauled you. The paramedics took you to %s.%s" % [by, where, bill], "alert")
-	say("You", "Patched up at %s. Stay clear of the carnivores on foot." % where)
+	say("You", "Patched up at %s." % where)
 
 
 func _recovery_building(p: Vector3) -> Building:

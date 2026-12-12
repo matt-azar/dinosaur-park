@@ -12,6 +12,7 @@ extends Node
 
 var main: Node
 var _frame := 0
+var _told := false
 var _fails: Array[String] = []
 var _stage := 0
 var _total := 0
@@ -32,19 +33,23 @@ func _process(_delta: float) -> void:
 	_frame += 1
 	match _stage:
 		0:
-			if Game.day_visitors() >= 12 or _frame > 4000:
+			# Since the guest rate was cut a dozen guests rarely come by frame
+			# 4000: then any guest in the park will do, so there is one to send home.
+			if Game.day_visitors() >= 12 or (_frame > 4000 and Game.day_visitors() >= 1) or _frame > 5500:
 				_newborn()
 				_close()
 				_stage = 1
 				_mark = _frame
 		1:
-			if _frame == _mark + 30:
-				var told := 0
+			# A guest learns of it when he next walks: one inside a building
+			# takes longer than a fixed 30 frames (the check failed by chance).
+			if not _told:
 				for v in Game.visitors:
 					if v.thoughts.has("sent_home"):
-						told += 1
-				_check("guests sent home say so (%d)" % told, told > 0)
+						_told = true
+						break
 			if _frame >= _mark + 1500:
+				_check("guests sent home say so", _told)
 				_check("nobody came in while closed", Game.visitors_total == _total)
 				_check("day guests left (%d of %d still here)" % [Game.day_visitors(), _guests], Game.day_visitors() <= _guests / 3)
 				_reopen()

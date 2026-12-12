@@ -352,8 +352,38 @@ func cells() -> Array[Vector2i]:
 		for x in range(origin.x, origin.x + size.x):
 			if open and is_walk(type, x - origin.x, z - origin.y):
 				continue
+			if type == "ruin_garage" and open_inside(type, origin, rot, Vector2i(x, z)):
+				continue
 			out.append(Vector2i(x, z))
 	return out
+
+
+## The cells under the Old Garage's open bay (the model's +x half, between its
+## back and side walls) are not the building's: he walks in and the truck drives out.
+static func open_inside(t: String, o: Vector2i, r: int, c: Vector2i) -> bool:
+	if t != "ruin_garage":
+		return false
+	var local := to_local_xz(t, o, r, (Vector2(c) + Vector2(0.5, 0.5)) * Game.CELL)
+	return local.x > -Game.CELL and absf(local.y) < Game.CELL
+
+
+## A point on the ground (x, z in meters) in the model's own space (x, z), for a
+## building of type t at origin o turned r quarter turns.
+static func to_local_xz(t: String, o: Vector2i, r: int, p: Vector2) -> Vector2:
+	var s := footprint(t, r)
+	var mid := (Vector2(o) + Vector2(s) * 0.5) * Game.CELL
+	var d := p - mid
+	var a := r * PI * 0.5
+	# The mesh is turned by a about Y: world = (x cos a + z sin a, -x sin a + z cos a).
+	return Vector2(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a))
+
+
+## The other way: a point in the model's space to the ground (x, z in meters).
+static func to_world_xz(t: String, o: Vector2i, r: int, local: Vector2) -> Vector2:
+	var s := footprint(t, r)
+	var mid := (Vector2(o) + Vector2(s) * 0.5) * Game.CELL
+	var a := r * PI * 0.5
+	return mid + Vector2(local.x * cos(a) + local.y * sin(a), -local.x * sin(a) + local.y * cos(a))
 
 
 ## The Grand Garden (Matt, 2026-12-10: 9 x 9, a footpath from each side to a
@@ -869,7 +899,8 @@ const ART := {"entrance": "welcome_center", "maintenance": "maintenance_shop",
 	"first_aid": "first_aid", "rd_workshop": "rd_workshop", "cleaning_hut": "cleaning_hut",
 	"bus_depot": "bus_depot", "bus_stop": "bus_stop", "landscaping_shed": "landscaping_shed",
 	"guest_office": "guest_office", "dome_entrance": "dome_entrance", "security_post": "security_post",
-	"camp_hut": "landscaping_shed"}
+	"camp_cabin": "camp_cabin", "ruin_lab": "ruin_lab", "ruin_bunkhouse": "ruin_bunkhouse",
+	"ruin_relay": "ruin_relay", "ruin_tank": "ruin_tank", "ruin_truck": "ruin_truck", "ruin_shed": "ruin_shed", "ruin_garage": "ruin_garage"}
 
 ## Builds the model centered on the origin, using the unrotated footprint.
 ## Add a branch here for a new building type (and a _m_ function above).

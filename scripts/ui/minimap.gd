@@ -392,6 +392,7 @@ func _draw() -> void:
 		var col := Color(1.0, 0.35, 0.25) if d.data["diet"] == "carnivore" else Color(1.0, 0.9, 0.3)
 		draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), col)
+	_draw_goal()
 	if rig != null:
 		# Where the camera looks, and the direction it looks in.
 		var p := _to_local_point(rig.target)
@@ -403,6 +404,49 @@ func _draw() -> void:
 		draw_polyline(PackedVector2Array([pts[1], pts[0], pts[2]]), Color(1, 1, 1, 0.85), 1.0, true)
 		draw_circle(p, 2.5, Color.WHITE)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.15), false, 1.0)
+
+
+## A mission's flag (Missions): a pole and a red pennant, on the map's edge
+## pointing in when the map is zoomed away from it.
+func _draw_goal() -> void:
+	var ms := Game.mission
+	if ms != null and is_instance_valid(ms) and ms.stray != null:
+		_draw_collar(ms)
+		return
+	if ms == null or not is_instance_valid(ms) or ms.goal == ParkMap.NO_CELL:
+		return
+	var p := _to_local_point(ms.goal_pos)
+	var inside := Rect2(Vector2.ZERO, size).grow(-4.0).has_point(p)
+	p = p.clamp(Vector2(4, 19), size - Vector2(15, 3))
+	var a := 1.0 if inside else 0.6
+	var red := Color(0.95, 0.18, 0.12, a)
+	var ink := Color(0, 0, 0, 0.8 * a)
+	draw_line(p + Vector2(0, 2), p + Vector2(0, -17), ink, 4.0)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(0, -18), p + Vector2(14, -12.5), p + Vector2(0, -7)]), ink)
+	draw_line(p, p + Vector2(0, -16), Color(1, 1, 1, a), 2.0)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(1, -16.5), p + Vector2(12, -12.5), p + Vector2(1, -8.5)]), red)
+	draw_circle(p, 2.5, Color(1, 1, 1, a))
+
+
+## A mission's collared stray (Missions "stray"): the circle the collar's
+## last fix puts it in, or a ring on it once near or down.
+func _draw_collar(ms: Missions) -> void:
+	if ms.status == "won" or not is_instance_valid(ms.stray):
+		return
+	var green := Color(0.45, 1.0, 0.55)
+	var ink := Color(0, 0, 0, 0.75)
+	if ms.fix_radius > 0.0:
+		var p := _to_local_point(ms.fix_pos)
+		var r := ms.fix_radius / (_n * Game.CELL * view.size.x) * size.x
+		if not Rect2(Vector2.ZERO, size).grow(r).has_point(p):
+			return
+		draw_circle(p, r, Color(green, 0.14))
+		draw_arc(p, r, 0.0, TAU, 40, ink, 3.0, true)
+		draw_arc(p, r, 0.0, TAU, 40, green, 1.5, true)
+		return
+	var q := _to_local_point(ms.stray.position).clamp(Vector2(6, 6), size - Vector2(6, 6))
+	draw_arc(q, 6.0, 0.0, TAU, 20, ink, 3.5, true)
+	draw_arc(q, 6.0, 0.0, TAU, 20, green, 2.0, true)
 
 
 func _gui_input(event: InputEvent) -> void:

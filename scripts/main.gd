@@ -49,10 +49,16 @@ extends Node3D
 ##   --security          with --demo: a Security Post by the landing, to look at (prints its cell)
 ##   --shifttest         with --demo --speed=4: staff shifts, the walk to and from the lodge, a meal off duty
 ##   --lodgetest         with --demo: staff housing: free hotel rooms without a lodge, twelve to a lodge, their rent, Dave's advice
+##   --bollardtest       with --demo --speed=4: "employees only" bollards: guests' graph stops at them, staff's goes on, saved, drawn
+##   --bollards          with --demo: a spur of path with bollards across it, for pictures (prints the cell)
 ##   --lodge             with --demo: an Employee Lodge by the landing, to look at (prints its cell)
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
 ##   --tickettest       with --demo: child and senior discounts, what a party pays at the gate, the shares saved
+##   --keytest          with --demo: key bindings (Keys): rebinding, saving, clashes, prompts, the menu
+##   --icontest         with --demo: the build menu's pictures and hover cards
 ##   --menutest         with --demo: the Esc menu's tabs in a park, a reserve and on the title
+##   --nativetest       the native library (native/, docs/native.md) gives the GDScript's answers; with --nonative, that it is off
+##   --guesttest        how guests are drawn (GuestDraw): the native kernel against the GDScript, and both against the old renderer's sums
 ##   --terraintest      the island generator: same seed same island, limits, sea at the edge, a gentle landing, mountains away from it
 ##   --marketingtest     with --demo: campaigns, reputation and headlines, launches, billboards, the mascot, Dave's advice, saving
 ##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
@@ -75,10 +81,12 @@ extends Node3D
 ##   --titan[=X,Z[,H]]   bring the giant (entities/titan.gd) at once, from an empty corner or from cell X,Z, with the share H of its health left
 ##   --reserve           a new park as a nature reserve (Wildlife); --stock[=look] releases the starting herds; --stock=vultures (with --speed=0) two dinosaur carcasses with their vultures
 ##   --reservetest       with --reserve --speed=4: the reserve's rules; prints RESERVETEST PASS
-##   --rifle[=scope|first|third|prone][,DIST]  with --reserve --stock: on foot with the rifle
+##   --rifle[=scope|iron|ironthird|first|third|prone|bolt|reload][,DIST]  with --reserve --stock: on foot with the rifle (bolt, reload: first person, the rifle held mid-way)
 ##                       DIST meters (default 45) from the first Edmontosaurus, facing it, for pictures
 ##   --camp[=third|first|pack|axe]  with --reserve: a camp (hut, fire, fences) with the axe in hand; add --night
 ##   --rifletest         with --reserve --speed=4: the owner's rifle, stance and survival; prints RIFLETEST PASS
+##   --wildtest          with --reserve --speed=4: scent, tracks, injuries, spoiled meat, spear, snare, cold, the night pack; prints WILDTEST PASS
+##   --outposttest       with --reserve --speed=4: the abandoned outpost's ruins, crates, parts, notes and the rescue; prints OUTPOSTTEST PASS
 ##   --camptest          with --reserve --speed=4: axe, wood, building, fire, meat, the pack and the hut; prints CAMPTEST PASS
 ##   --reserverun=DAYS   with --reserve --stock --speed=4: a RESERVE line a day of who lives
 ##   --titantest         with --demo --speed=4: a whole visit of the giant; prints TITANTEST PASS
@@ -146,6 +154,7 @@ extends Node3D
 ##   --behaviortest      with --demo: stalking, herd defense, rank at a kill, sparring, play, baths, basking, guests, frights (prints BEHAVIORTEST PASS)
 ##   --daytest[=walk|first]  with --demo: log the frames either side of the day's change; nothing may jump
 ##   --title             start at the main menu whatever the other flags (scripts/ui/title.gd; without flags the game starts there anyway)
+##   --inputbot="T:EVENT;..."  plays keys and mouse on a schedule (scripts/input_bot.gd), for recordings on a real screen
 ##   --titletest         with --title: the main menu, a new park from it and back again (prints TITLETEST PASS)
 ##   --nohud             hide the whole interface (for screenshots of the park alone)
 ##   --loadtime          print how long each stage of loading took and the first frames (scripts/ui/loading_screen.gd)
@@ -163,6 +172,7 @@ var _scroll_worst := 0
 func _scroll_test() -> void:
 	var sc: ScrollContainer = hud._window_scroll
 	if _frame == 10:
+		hud.paleo_tab = 2   # Dig sites: taller than the window
 		hud.open_window("research")
 	elif _frame == 40:
 		sc.scroll_vertical = 100000
@@ -1119,8 +1129,9 @@ func _show_interior(what: String) -> void:
 ## and goes out again by the door to where he came in.
 func _interior_test() -> void:
 	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "viewing_platform", "viewing_tower", "viewing_dome",
-			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_hut", "camp_tower",
-			"tour_station", "helipad", "balloon_field", "billboard"]
+			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_tower",
+			"tour_station", "helipad", "balloon_field", "billboard",
+			"ruin_lab", "ruin_bunkhouse", "ruin_relay", "ruin_tank", "ruin_truck", "ruin_shed", "ruin_garage"]
 	var pl := Game.player
 	var bad: PackedStringArray = []
 	rig.cycle_mode()
@@ -1146,7 +1157,7 @@ func _interior_test() -> void:
 		var front := map.access_cells(b, "visitor")
 		var from := map.cell_center(front[0]) if not front.is_empty() else b.center() + Vector3(0, 0, b.size.y * Game.CELL * 0.5 + 1.0)
 		pl.position = from
-		var prompt := "E: " + pl._building_action(b)
+		var prompt := Keys.short("use") + ": " + pl._building_action(b)
 		if t == "food_stand":
 			pl.take_wheel()
 		else:
@@ -1366,6 +1377,8 @@ func _walk_test() -> void:
 			best = maxf(best, from.distance_to(pl.position))
 			pl.position = from
 		s["walked"] = best
+		# On foot in a park the ground counts too: trees are solid, slopes slow him.
+		s["rough"] = pl._rough_going() and Player.slope_share(0.6) < 0.8
 		# Blocked by buildings; open water can be walked into.
 		var bld: Building = null
 		for b in Game.buildings:
@@ -1442,7 +1455,7 @@ func _walk_test() -> void:
 			Settings.set_value("walk_view", kept)
 			print("WALKVIEW V to first %s, V back to third %s, Tab out %s, Tab in again in the view last used %s" % [first, third, orbit, again])
 			first = first and third and again
-			var ok: bool = s["cursor"] and s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["blocked_building"] and s["blocked_water"] \
+			var ok: bool = s["cursor"] and s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["rough"] and s["blocked_building"] and s["blocked_water"] \
 				and s["drank"] and String(s["talk"]) != "" and s["selected"] and back and float(s.get("max_dist", 0.0)) > 10.0 and first and orbit and feet < 0.05
 			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s, may enter water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [
 				"PASS" if ok else "FAIL", s["on_path"], s["walked"], s["blocked_building"], s["blocked_water"], s["drink_prompt"], s["drank"],
@@ -2035,11 +2048,18 @@ var _height_dirty := false
 var _test_t := 0.0
 var _scratch_t := 0.0
 var _frame_ms_avg := 0.0
+var _frame_ms_sum := 0.0   # since frame 300, for --framecost's mean
+var _frame_ms_n := 0
 var _frame_ms_max := 0.0
 var _last_usec := 0
 var _scratch_pen := Vector2i.ZERO
 var _scratch_spent := 0
 var _loaded := false
+var _mission_id := ""   # a mission being set up (scripts/missions.gd)
+## Developer tools (scripts/dev_edits.gd): "edit" while an island is open
+## for editing, and a mission's edited island (a park save) to build on.
+var _dev_mode := ""
+var _island: Dictionary = {}
 
 
 func _ready() -> void:
@@ -2101,7 +2121,22 @@ func _ready() -> void:
 	Game.pending_reserve = false
 	if Game.reserve:
 		Game.pending_exercise = ""
+	var dev: Dictionary = DevEdits.pending
+	DevEdits.pending = {}
+	# --devedit=KIND:ID[:play] opens one as the Developer tab would (pictures, agents).
+	if dev.is_empty() and _args.has("devedit") and not _loaded:
+		var bits := String(_args["devedit"]).split(":")
+		if bits.size() >= 2:
+			dev = {"kind": bits[0], "id": bits[1], "mode": bits[2] if bits.size() > 2 else "edit"}
+			_args.erase("devedit")
+			if bits[0] == "mission":
+				Game.pending_mission = bits[1]
+			else:
+				Game.pending_exercise = bits[1]
+	_dev_mode = String(dev.get("mode", ""))
+	DevEdits.editing = {"kind": dev["kind"], "id": dev["id"]} if _dev_mode == "edit" else {}
 	_take_exercise()
+	_take_mission()
 	var seed_value := int(_args.get("seed", "7"))
 	# The island the player picked on the title (an exercise keeps its own).
 	if Game.pending_seed >= 0 and not _loaded and not _args.has("seed"):
@@ -2125,6 +2160,9 @@ func _ready() -> void:
 	add_child(terrain)
 	if _loaded:
 		terrain.load_heights(int(save["cells"]), Marshalls.base64_to_raw(save["terrain"]).to_float32_array())
+	elif not _island.is_empty():
+		# A mission's island as edited with the developer tools.
+		terrain.load_heights(int(_island["cells"]), Marshalls.base64_to_raw(_island["terrain"]).to_float32_array())
 	else:
 		terrain.generate(int(_args.get("cells", str(Game.MAP_SIZES[clampi(Settings.map_size, 0, Game.MAP_SIZES.size() - 1)]))), seed_value)
 	Game.map_cells = terrain.n
@@ -2136,6 +2174,8 @@ func _ready() -> void:
 	map.setup(terrain)
 	if _loaded:
 		map.load_dict(save["map"])
+	elif not _island.is_empty():
+		map.load_dict(_island["map"])
 	if Loading.part(0.3): await Loading.frame()
 	map.rebuild_all()
 	Game.terrain = terrain
@@ -2152,6 +2192,8 @@ func _ready() -> void:
 	Game.entities = entities
 	add_child(VisitorRenderer.new())
 	add_child(LitterRenderer.new())
+	if not Game.reserve:
+		add_child(Bollards.new())
 	var clutter := Clutter.new()
 	add_child(clutter)
 	clutter.setup(map, terrain)
@@ -2175,6 +2217,9 @@ func _ready() -> void:
 	add_child(Game.fishery)
 	Game.wildlife = Wildlife.new()
 	add_child(Game.wildlife)
+	add_child(GrazeMarks.new())
+	add_child(ForageMarks.new())
+	add_child(Tracks.new())
 	Game.titan = Titan.new()
 	add_child(Game.titan)
 	Game.plot = Plot.new()
@@ -2191,7 +2236,8 @@ func _ready() -> void:
 	else:
 		if _args.has("demo"):
 			_place_entrance()
-		await _scatter_trees(seed_value)
+		if _island.is_empty():   # an edited island brings its own trees
+			await _scatter_trees(seed_value)
 
 	if Loading.stage("office"): await Loading.frame()
 	rig = CameraRig.new()
@@ -2214,7 +2260,7 @@ func _ready() -> void:
 		for n: Node in [hud, visuals, terrain, clutter, Game.fx]:
 			n.process_mode = Node.PROCESS_MODE_DISABLED
 		for n: Node in get_children():
-			if n is VisitorRenderer or n is LitterRenderer:
+			if n is VisitorRenderer or n is LitterRenderer or n is Bollards:
 				n.process_mode = Node.PROCESS_MODE_DISABLED
 	if _args.has("benchmark"):
 		var bench := Benchmark.new()
@@ -2244,6 +2290,7 @@ func _ready() -> void:
 		else:
 			if _args.has("wintab"):
 				hud.reserve_tab = int(_args["wintab"])
+				hud.paleo_tab = int(_args["wintab"])
 				for k: String in String(_args.get("ecoshow", "")).split(",", false):
 					hud.eco_shown[k] = true
 			hud.open_window.call_deferred(String(_args["window"]))
@@ -2268,6 +2315,50 @@ func _ready() -> void:
 		_build_scratch()
 	if _args.has("exercise") and not _loaded:
 		_build_exercise(String(_args["exercise"]))
+	if _mission_id != "":
+		_build_mission()
+	# The abandoned outpost's ruins, once per reserve island (Outpost; not in missions).
+	if Game.reserve and not _args.has("noruins"):
+		Outpost.settle(self)
+		# --ruins[=K[,walk]] for pictures: the camera on site K (0 is the relay), printing them all.
+		if _args.has("ruins") and Outpost.active():
+			var bits := String(_args["ruins"]).split(",")
+			var k := clampi(int(bits[0]) if bits[0].is_valid_int() else 1, 0, Outpost.sites.size() - 1)
+			if bits[0] == "garage" and not Outpost.garage_site().is_empty():
+				k = Outpost.sites.find(Outpost.garage_site())   # --ruins=garage[,walk]: the old garage, seen into its bay
+			for i in Outpost.sites.size():
+				print("RUIN %d %s at cell %s part '%s'" % [i, Outpost.sites[i]["type"], str(Outpost.sites[i]["o"]), Outpost.sites[i]["part"]])
+			var s: Dictionary = Outpost.sites[k]
+			var size := Building.footprint(String(s["type"]), int(s["r"]))
+			rig.target = map.cell_center(s["o"]) + Vector3(size.x - 1, 0, size.y - 1) * Game.CELL * 0.5
+			rig.set_view(float(int(s["r"])) * PI * 0.5 + 0.6, 0.75, 36.0)
+			if String(s["type"]) == Outpost.GARAGE:
+				rig.set_view(float(int(s["r"])) * PI * 0.5 + PI * 0.5 + 0.5, 0.45, 22.0)
+			if bits.has("walk"):
+				rig.target = map.cell_center(Building.front_cell(String(s["type"]), s["o"], int(s["r"])))
+				if String(s["type"]) == Outpost.GARAGE:
+					var w := Building.to_world_xz(Outpost.GARAGE, s["o"], int(s["r"]), Vector2(7.0, 2.0))
+					rig.target = Vector3(w.x, 0.0, w.y)
+				rig.toggle_walk()
+			if bits.has("drive") and Outpost.truck != null:
+				# --ruins=garage,drive[,first]: the truck mended, rolled out of the bay, him at the wheel.
+				Outpost.truck_fixed = true
+				var out := Building.to_world_xz(Outpost.GARAGE, s["o"], int(s["r"]), Vector2(9.0, -1.1))
+				Outpost.truck.park_at(Vector3(out.x, map.ground_y(out.x, out.y), out.y), Outpost.truck_home(s)[1] - 0.5)
+				rig.target = Outpost.truck.position
+				rig.toggle_walk()
+				if bits.has("first") and rig.mode != "first":
+					rig.toggle_view()
+				Game.player.drive_vehicle(Outpost.truck)
+	if not DevEdits.editing.is_empty():
+		add_child(DevBar.new())
+	if _args.has("bakeicons"):
+		# The build menu's pictures (BuildIcons): photograph, write, quit.
+		var only: Array = String(_args.get("only", "")).split(",", false) if _args.has("only") else []
+		var made := await BuildIcons.bake(self, only)
+		print("BAKEICONS %d made" % made)
+		get_tree().quit()
+		return
 	if _args.has("buildings"):
 		_building_row()
 	if _args.has("vehicles"):
@@ -2289,6 +2380,15 @@ func _ready() -> void:
 		get_tree().quit()
 	if _args.has("models"):
 		_model_lineup(String(_args["models"]))
+	if _args.has("hitballs"):
+		add_child(HitView.new())   # every dinosaur's hit shapes drawn over it
+	if _args.has("bakehits"):
+		DinoModel.bake_hits()
+		get_tree().quit()
+		return
+	if _args.has("hittest"):
+		HitTest.run(self)
+		get_tree().quit()
 	if _args.has("speed"):
 		Game.set_speed(float(_args["speed"]))
 	if _args.has("daytime") and not _loaded:
@@ -2330,7 +2430,9 @@ func _ready() -> void:
 	elif Game.reserve and _args.has("stock") and not _loaded:
 		# --livestock=G,P sets the goats and pigs a herd (0,0 for none).
 		var lv := String(_args.get("livestock", "%d,%d" % [Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS])).split(",")
-		print("STOCK %d animals" % Game.wildlife.stock_island(int(lv[0]), int(lv[1]) if lv.size() > 1 else int(lv[0])))
+		# --stockx=N stocks it N times over (frame cost near the reserve's limit).
+		for _r in int(_args.get("stockx", 1)):
+			print("STOCK %d animals" % Game.wildlife.stock_island(int(lv[0]), int(lv[1]) if lv.size() > 1 else int(lv[0])))
 		if String(_args["stock"]) == "look" and not Game.dinosaurs.is_empty():
 			# For pictures: the camera on the first herd, the Reserve window's numbers ready.
 			rig.target = Game.dinosaurs[0].position
@@ -2425,7 +2527,9 @@ func _ready() -> void:
 			print("  after:  ", now)
 	elif map.in_bounds(map.entrance_cell) and Game.exercise == null:
 		Game.post("Welcome! Fence an enclosure, then open Research to hatch your first dinosaurs.", "good")
-	if Game.reserve and not _loaded:
+	if _mission_id != "":
+		pass   # the mission has its own briefing
+	elif Game.reserve and not _loaded:
 		Game.post("Welcome to the reserve. Release animals from the Herbivores and Carnivores tabs.", "good")
 		if not _args.has("stock"):
 			hud.show_reserve_welcome.call_deferred()
@@ -2553,12 +2657,37 @@ func _ready() -> void:
 		add_child(TicketTest.new(self))
 	if _args.has("menutest"):
 		add_child(MenuTest.new(self))
+	if _args.has("keytest"):
+		add_child(KeyTest.new(self))
+	if _args.has("icontest"):
+		add_child(IconTest.new(self))
 	if _args.has("terraintest"):
 		add_child(TerrainTest.new())
+	if _args.has("nativetest"):
+		add_child(NativeTest.new())
+	if _args.has("guesttest"):
+		add_child(GuestTest.new(self))
 	if _args.has("audittest"):
 		add_child(AuditTest.new(self))
 	if _args.has("lodgetest"):
 		add_child(LodgeTest.new(self))
+	if _args.has("bollardtest"):
+		add_child(BollardTest.new(self))
+	if _args.has("bollards"):
+		# For pictures: a spur of path off the guests' paths, two cells wide,
+		# with bollards across it (prints the bollards' cell).
+		var look := BollardTest.new(self)
+		var found := look._find_spur()
+		look.free()
+		if not found.is_empty():
+			var p0: Vector2i = found[0]
+			var d0: Vector2i = found[1]
+			var spur: Array[Vector2i] = []
+			for k in range(1, BollardTest.SPUR + 1):
+				spur.append(p0 + d0 * k)
+			map.add_paths(spur)
+			map.add_bollard(spur[2])
+			print("BOLLARDS at cell ", spur[2])
 	if _args.has("shifttest"):
 		add_child(ShiftTest.new(self))
 	if _args.has("lodge"):
@@ -2578,6 +2707,10 @@ func _ready() -> void:
 		add_child(RifleTest.new())
 	if _args.has("camptest"):
 		add_child(CampTest.new())
+	if _args.has("wildtest"):
+		add_child(WildTest.new())
+	if _args.has("outposttest"):
+		add_child(OutpostTest.new())
 	# --reserve --reservetest (scripts/reserve_test.gd): the nature reserve.
 	if _args.has("reservetest"):
 		add_child(ReserveTest.new())
@@ -2660,6 +2793,8 @@ func _restore(save: Dictionary) -> void:
 	var saved_buildings: Array = save["buildings"]
 	var done := 0
 	for b: Dictionary in saved_buildings:
+		if String(b["type"]) == "camp_hut":
+			b["type"] = Camp.HUT   # the hut became the cabin (2026-12-12)
 		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)), String(b.get("food_theme", VenueDesign.DEFAULT)), false)
 		built.load_dict(b)
 		done += 1
@@ -2710,6 +2845,8 @@ func _process(delta: float) -> void:
 	if _last_usec > 0:
 		var ms := (now - _last_usec) / 1000.0
 		_frame_ms_avg = lerpf(_frame_ms_avg, ms, 0.02)
+		_frame_ms_sum += ms
+		_frame_ms_n += 1
 		_frame_ms_max = maxf(_frame_ms_max, ms)
 	_last_usec = now
 	if _args.has("bench") and _frame == 10:
@@ -2724,10 +2861,12 @@ func _process(delta: float) -> void:
 		# Frame time of the game logic after N frames (headless: no drawing),
 		# with the counts behind it. Reset at frame 300, once things settle.
 		if _frame == 300:
+			_frame_ms_sum = 0.0
+			_frame_ms_n = 0
 			_frame_ms_avg = 0.0
 			_frame_ms_max = 0.0
 		if _frame == int(_args["framecost"]):
-			print("FRAMECOST frames=%d avg=%.2f ms max=%.1f ms dinosaurs=%d livestock=%d" % [_frame, _frame_ms_avg, _frame_ms_max,
+			print("FRAMECOST frames=%d mean=%.2f ms max=%.1f ms dinosaurs=%d livestock=%d" % [_frame, _frame_ms_sum / maxf(1.0, _frame_ms_n), _frame_ms_max,
 				Game.dinosaurs.filter(func(d: Dinosaur) -> bool: return not d.dead).size(), Game.livestock.count()])
 			get_tree().quit()
 	if _args.has("fee") and _frame == 5:
@@ -2752,6 +2891,9 @@ func _process(delta: float) -> void:
 	if _args.has("tool") and _frame == 20:
 		var tp: PackedStringArray = String(_args["tool"]).split(":")
 		build_tool.set_tool(tp[0], tp[1] if tp.size() > 1 else "")
+	if _args.has("buildcard") and _frame == 26 and hud != null:
+		# --tool=...: --buildcard shows the hover card of the chosen item, for pictures.
+		hud.card_for_tool()
 	if _args.has("units") and _frame == 1:
 		# --units=D,H: show distances (0 m, 1 yd, 2 ft) and heights (0 m, 1 ft) that way, not saved.
 		var un: PackedStringArray = String(_args["units"]).split(",")
@@ -2846,6 +2988,16 @@ func _process(delta: float) -> void:
 		_show_interior(String(_args["interior"]))
 	if _args.has("exercisetest"):
 		_exercise_test()
+	if _args.has("missiontest") and _frame == 1:
+		add_child(MissionTest.new())
+	if _args.has("devedittest") and _frame == 1:
+		add_child(DevEditTest.new())
+	if _args.has("missionbot") and _frame == 1:
+		add_child(MissionBot.new())
+	if _args.has("inputbot") and _frame == 1:
+		var bot := InputBot.new()
+		bot.setup(String(_args["inputbot"]))
+		add_child(bot)
 	if _args.has("balloontest"):
 		_balloon_test()
 	if _args.has("balloons") and _frame == 3:
@@ -3038,27 +3190,27 @@ func _unhandled_input(event: InputEvent) -> void:
 	if get_viewport().gui_get_focus_owner() is LineEdit:
 		return   # typing a name or a question
 	if event is InputEventKey and event.pressed and not event.echo:
-		match (event as InputEventKey).keycode:
-			KEY_SPACE:
-				# Flying the helicopter, Space climbs.
-				if Game.player == null or Game.player.busy != "fly":
-					Game.toggle_pause()
-			KEY_1:
-				Game.set_speed(1.0)
-			KEY_2:
-				Game.set_speed(2.0)
-			KEY_3:
-				Game.set_speed(4.0)
-			KEY_M:
-				hud.toggle_minimap()
-			KEY_N:
-				hud.toggle_manager()
-			KEY_F3:
-				Settings.set_value("show_stats", not Settings.show_stats)
-			KEY_F5:
-				SaveSystem.save(SaveSystem.QUICK)
-			KEY_F9:
-				SaveSystem.load_slot(SaveSystem.QUICK, get_tree())
+		var code := (event as InputEventKey).keycode
+		# Flying the helicopter, Space climbs.
+		# Walking, Space jumps (Matt, 2026-12-12: no pause key there). It pauses in the park view.
+		if Keys.hit(code, "pause") and not rig.walking():
+			Game.toggle_pause()
+		elif Keys.hit(code, "speed_1"):
+			Game.set_speed(1.0)
+		elif Keys.hit(code, "speed_2"):
+			Game.set_speed(2.0)
+		elif Keys.hit(code, "speed_3"):
+			Game.set_speed(4.0)
+		elif Keys.hit(code, "map"):
+			hud.toggle_minimap()
+		elif Keys.hit(code, "advice"):
+			hud.toggle_manager()
+		elif Keys.hit(code, "stats"):
+			Settings.set_value("show_stats", not Settings.show_stats)
+		elif Keys.hit(code, "quick_save"):
+			SaveSystem.save(SaveSystem.QUICK)
+		elif Keys.hit(code, "quick_load"):
+			SaveSystem.load_slot(SaveSystem.QUICK, get_tree())
 
 
 # --- World setup -------------------------------------------------------------
@@ -3520,6 +3672,7 @@ func _model_lineup(mode: String) -> void:
 		p.y = terrain.height_at(p.x, p.z)
 		m.position = p
 		m.rotation.y = float(_args.get("turn", "0.55"))
+		m.add_to_group("hit_models")
 		models.append(m)
 		k += 1
 	print("MODELS built in %d ms" % (Time.get_ticks_msec() - t0))
@@ -3643,6 +3796,70 @@ func _build_demo() -> void:
 
 
 # --- Exercises ----------------------------------------------------------------
+# Missions (scripts/missions.gd): a reserve on a fixed island, the owner on
+# foot from the start. The title sets Game.pending_mission (or --mission=ID).
+
+## Picks up the mission chosen and makes this park a reserve on its island.
+func _take_mission() -> void:
+	Game.mission = null
+	var id := Game.pending_mission
+	Game.pending_mission = ""
+	if id == "":
+		id = String(_args.get("mission", ""))
+	if _loaded or not DevEdits.has("mission", id):
+		return
+	var def: Dictionary = DevEdits.def_of("mission", id)
+	_mission_id = id
+	_island = DevEdits.island("mission", id)
+	Game.reserve = true
+	Game.exercise = null
+	_args.erase("exercise")
+	_args["cells"] = str(def["cells"])
+	if not _args.has("seed"):   # --seed tries another island
+		_args["seed"] = str(def["seed"])
+	Game.pending_seed = -1
+
+
+## The dinosaurs, goats and pigs of an island saved from the developer tools,
+## where they stood. Their herds are formed afresh. Returns how many.
+func _restore_animals(save: Dictionary) -> int:
+	if save.is_empty():
+		return 0
+	map.ensure_regions()
+	var n := 0
+	var top := 0
+	for d: Dictionary in save.get("dinosaurs", []):
+		if bool(d.get("dead", false)):
+			continue
+		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
+		var dino := BuildTool.spawn_dino(String(d["species"]), map.world_to_cell(pos), float(d.get("genome", 1.0)), float(d.get("growth", 1.0)), int(d["number"]))
+		dino.position = Vector3(pos.x, terrain.height_at(pos.x, pos.z), pos.z)
+		dino.load_dict(d)
+		dino.band = 0
+		top = maxi(top, int(d["number"]))
+		n += 1
+	Game._dino_counter = maxi(Game._dino_counter, top)
+	var stock: Dictionary = save.get("livestock", {})
+	if not (stock.get("animals", []) as Array).is_empty():
+		Game.livestock.from_dict({"animals": stock["animals"], "counter": stock.get("counter", 0), "bands": stock.get("bands", {})})
+		n += Game.livestock.animals.size()
+	return n
+
+
+func _build_mission() -> void:
+	var ms := Missions.new()
+	add_child(ms)
+	Game.mission = ms
+	# Animals placed by hand on the island in the developer tools take the
+	# place of the usual stocking (Matt, 2026-12-12).
+	var placed := _restore_animals(_island) > 0
+	ms.setup(_mission_id, LANDING, _dev_mode == "edit", placed)
+	if ms.stray != null:
+		print("MISSION %s start %s stray %s at %s, %.0f m away" % [_mission_id, str(ms.spawn), ms.stray.display_name, str(ms.stray.cell()), Vector2(ms.spawn).distance_to(Vector2(ms.stray.cell())) * Game.CELL])
+		return
+	print("MISSION %s start %s goal %s at %.1f m, %.0f m away" % [_mission_id, str(ms.spawn), str(ms.goal), ms.goal_pos.y, Vector2(ms.spawn).distance_to(Vector2(ms.goal)) * Game.CELL])
+
+
 # Scenarios (scripts/exercises.gd). The menu sets Game.pending_exercise and
 # reloads the scene; the island is made from the exercise's size and seed,
 # then _build_exercise lays the park out and hands over to an Exercises node.
@@ -3656,16 +3873,16 @@ func _take_exercise() -> void:
 	if id == "":
 		id = String(_args.get("exercise", ""))
 	_args.erase("exercise")
-	if _loaded or not Exercises.LIST.has(id):
+	if _loaded or not DevEdits.has("exercise", id):
 		return
-	var def: Dictionary = Exercises.LIST[id]
+	var def: Dictionary = DevEdits.def_of("exercise", id)
 	_args["exercise"] = id
 	_args["cells"] = str(def["cells"])
 	_args["seed"] = str(def["seed"])
 
 
 func _build_exercise(id: String) -> void:
-	var def: Dictionary = Exercises.LIST[id]
+	var def: Dictionary = DevEdits.def_of("exercise", id)
 	var r := Game.research
 	var unlock: Array = def.get("unlock", [])
 	if unlock.has("all"):
@@ -3700,7 +3917,19 @@ func _build_exercise(id: String) -> void:
 	var ex := Exercises.new()
 	add_child(ex)
 	Game.exercise = ex
-	ex.start(id)
+	if _dev_mode == "edit":
+		_edit_exercise(ex, id)
+	else:
+		ex.start(id)
+
+
+## Developer tools: the exercise's park open to build on, paused, with every
+## project unlocked and money to spend; nothing is judged.
+func _edit_exercise(ex: Exercises, id: String) -> void:
+	ex.start(id, true)
+	Game.research.unlock_all()
+	Game.money = maxi(Game.money, 10000000)
+	Game.set_speed(0.0)
 
 
 ## One layout step of an exercise; x is relative to the island's middle column
@@ -3744,12 +3973,28 @@ func _exercise_step(s: Array) -> void:
 
 func _restore_exercise(save: Dictionary) -> void:
 	var d: Dictionary = save.get("exercise", {})
-	if d.is_empty() or not Exercises.LIST.has(String(d.get("id", ""))):
+	if d.is_empty() or not DevEdits.has("exercise", String(d.get("id", ""))):
 		return
 	var ex := Exercises.new()
 	add_child(ex)
 	Game.exercise = ex
 	ex.from_dict(d)
+	if ex.status != "editing":
+		return
+	if _dev_mode == "edit":
+		_edit_exercise(ex, ex.id)
+		return
+	# An island saved from the developer tools, played: it starts over from
+	# the exercise's own money, ticket and prices.
+	var def := ex.def
+	Game.money = int(def["money"])
+	Game.finance_today = {}
+	Game.entrance_fee = int(def.get("fee", Game.START_FEE))
+	var prices: Dictionary = def.get("prices", {})
+	for t: String in prices:
+		Game.set_type_price(t, int(prices[t]))
+	Game.set_speed(1.0)
+	ex.start(ex.id)
 
 
 ## --exercisetest: each exercise in turn is set up (checked, its goal
@@ -4392,7 +4637,7 @@ func _report_day(day: int) -> void:
 ## the landing: a hut, a fire with meat to cook, a few fence sections, the axe
 ## in his hands (with `pack` the inventory open). Add --night for the dark.
 func _camp_look(arg: String) -> void:
-	var how := arg if arg in ["first", "pack", "axe", "lookout"] else "third"
+	var how := arg if arg in ["first", "pack", "axe", "lookout", "wild", "wildpack"] else "third"
 	var pl := Game.player
 	var spot := ParkMap.NO_CELL
 	for r in range(0, 60):
@@ -4416,7 +4661,8 @@ func _camp_look(arg: String) -> void:
 	rig.target = map.cell_center(spot)
 	rig._set_mode("first" if how == "first" else "third")
 	pl.position = map.cell_center(spot)
-	pl.pack = {"wood": 60, "raw": 3, "cooked": 2}
+	pl.pack = Camp.empty_pack()
+	pl.pack.merge({"wood": 60, "raw": 3, "cooked": 2}, true)
 	pl.set_held("build")
 	pl.heading = 0.0
 	pl.build_pick = "hut"
@@ -4428,6 +4674,7 @@ func _camp_look(arg: String) -> void:
 	pl.build_pick = "fence"
 	for k in 4:
 		pl.position = map.cell_center(spot + Vector2i(-3, 1 - k))
+		pl.build_pick = "gate" if k == 1 else "fence"
 		Camp.build(pl)
 	pl.position = map.cell_center(spot) + Vector3(0.6, 0, -1.2)
 	pl.pack["wood"] = 14
@@ -4443,6 +4690,29 @@ func _camp_look(arg: String) -> void:
 	pl.thirst = 0.22
 	pl.health = 0.92
 	pl.energy = 0.64
+	if how == "wild" or how == "wildpack":
+		# What the 2026-12-12 survival pass added, in one view: the spear in his
+		# hands, a snare with a catch, fruit on the trees, tracks and blood, and
+		# what ails him on the HUD.
+		pl.pack.merge({"fiber": 7, "spear": 1, "bandage": 1, "raw_t": 300.0}, true)
+		pl.set_held("spear")
+		var f := pl.heading
+		var fwd := Vector3(sin(f), 0, cos(f))
+		var right := Vector3(fwd.z, 0, -fwd.x)
+		Snare.make(self, pl.position + fwd * 3.2 - right * 1.6, 100.0, true)
+		Wildlife.all_bear = true
+		for o: Vector2i in [Vector2i(-2, -3), Vector2i(-4, -1)]:
+			map.add_tree(spot + o)
+		for k in 9:
+			var at := pl.position - fwd * (1.0 - k * 1.5) - right * (3.4 + (0.45 if k % 2 == 0 else -0.45))
+			Tracks.it._add(at, f, 0.75, 0, "Allosaurus")
+			if k % 2 == 1:
+				Tracks.it._add(at - right * 1.4, f, 0.4, 2, "Edmontosaurus #3")
+		pl.bleed = 0.2
+		pl.sprain = 200.0
+		pl.wet = 0.6
+		if how == "wildpack":
+			pl.pack_open = true
 	if how == "pack":
 		pl.pack_open = true
 	if _args.has("torch"):
@@ -4568,7 +4838,7 @@ func _rifle_look(arg: String) -> void:
 	if best == ParkMap.NO_CELL:
 		return
 	rig.target = map.cell_center(best)
-	rig._set_mode("third" if how in ["third", "prone"] else "first")
+	rig._set_mode("third" if how in ["third", "prone", "ironthird"] else "first")
 	var pl := Game.player
 	pl.position = map.cell_center(best)
 	var to := prey.position - pl.position
@@ -4584,8 +4854,14 @@ func _rifle_look(arg: String) -> void:
 	pl.thirst = 0.63
 	pl.health = 0.86
 	if pl.rifle != null:
-		pl.rifle.test_scope = how == "scope"
+		pl.rifle.test_scope = how in ["scope", "iron"]
+		if how == "iron" or how == "ironthird":
+			pl.rifle.test_scope = true
 		pl.rifle.rounds = 4
+		if how == "bolt":
+			pl.rifle.test_bolt = Rifle.BOLT_TIME - Rifle.OPEN_AT - 0.15
+		elif how == "reload":
+			pl.rifle.test_reload = Rifle.RELOAD_TIME * 0.5
 	print("RIFLE at cell %s, %s %.0f m off" % [str(best), prey.display_name, pl.position.distance_to(prey.position)])
 
 

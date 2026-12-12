@@ -37,7 +37,11 @@ const STARTER := 30000
 ## 239 once drawing stopped using the global random numbers, which moved the
 ## seeds. one 259, two 224: aggressive is now short of money, behind two.
 ## Left for the economy re-tune Matt has planned.)
-const TARGET := {"one": Vector2(230.0, 290.0), "two": Vector2(200.0, 245.0), "aggressive": Vector2(165.0, 245.0)}
+## (Raised to 270 on 2026-12-12 when Matt swapped Triceratops and Deinosuchus:
+## the crocodile and its enclosure now come fourth, so this strategy runs out
+## of money sooner. It measured 258 with the egg at $22,000, and 250 once Matt
+## had the two eggs' prices swapped too ($12,000); one 267, two 235.)
+const TARGET := {"one": Vector2(230.0, 290.0), "two": Vector2(200.0, 245.0), "aggressive": Vector2(165.0, 270.0)}
 const LAB_LIMIT := {"one": 1, "two": 2, "aggressive": Research.STUDY_LABS_MAX}
 const STEP := 5.0
 const MAX_DAYS := 50

@@ -188,7 +188,7 @@ func _process(delta: float) -> void:
 			for d in _herd:
 				if lame == null or d.position.distance_to(_rex.position) < lame.position.distance_to(_rex.position):
 					lame = d
-			lame.health = 0.3
+			lame.health = 0.15
 			_before = _rex.kills
 			_stage = 5
 			_t = 0.0

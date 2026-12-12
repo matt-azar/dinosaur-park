@@ -35,8 +35,9 @@ extends Node3D
 const ECO := {
 	"edmontosaurus": {"life": [30, 40], "grow": 5.0, "clutch": [2, 4], "breed": 5.0, "incubate": 1.5, "herd": 14, "males": 99, "spread": 7, "browse": 0.25},
 	"deinonychus": {"night": true, "life": [24, 32], "grow": 4.0, "clutch": [3, 5], "breed": 4.0, "incubate": 1.5, "herd": 6, "males": 3, "spread": 6, "range": 22},
-	# 2026-12-11 (ours): small, quick, short-lived and fast-breeding prey.
-	"thescelosaurus": {"life": [16, 22], "grow": 3.0, "clutch": [3, 6], "breed": 3.0, "incubate": 1.0, "herd": 12, "males": 99, "spread": 6, "browse": 0.3},
+	# 2026-12-11 (ours): small, quick, short-lived prey. Matt, 2026-12-12: it bred
+	# far too fast (3-6 eggs every 3 days, grown in 3), now a little faster than the Edmontosaurus.
+	"thescelosaurus": {"life": [16, 22], "grow": 4.0, "clutch": [3, 5], "breed": 4.0, "incubate": 1.5, "herd": 12, "males": 99, "spread": 6, "browse": 0.3, "quarry": true},
 	"triceratops": {"life": [32, 44], "grow": 6.0, "clutch": [2, 3], "breed": 5.0, "incubate": 1.5, "herd": 8, "males": 99, "spread": 7},
 	"stegosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 99, "spread": 7, "browse": 0.6},
 	"allosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [2, 3], "breed": 4.5, "incubate": 2.0, "herd": 3, "males": 1, "spread": 6, "range": 28},
@@ -70,6 +71,11 @@ const PACK_REACH := 60.0      # meters within which packmates count on each othe
 const SCAVENGE := 0.15        # hunger at which a hunter goes to a carcass in reach
 const OPPORTUNE := 0.25
 const EASY_REACH := 30.0
+## A natural quarry seems this much nearer to a small hunter, and to the rest.
+const QUARRY_SMALL := 0.45
+const QUARRY_BIG := 0.8
+## How far a small hunter that is peckish goes looking for a natural quarry.
+const QUARRY_SCENT := 300.0
 const HUNT_FROM := 0.5       # and at which it hunts
 const PROWL_FROM := 0.65
 const STARVING := 0.85        # from this hunger a hunter will take another hunter
@@ -210,11 +216,14 @@ func release(sp: String, c: Vector2i, male_value := -1) -> Dinosaur:
 ## Returns how many were released.
 ## Releases a starting set: herds of each herbivore, a raptor pack, a few of
 ## each big hunter, and two herds each of goats (`goats` a herd) and pigs.
-func stock_island(goats := STOCK_GOATS, pigs := STOCK_PIGS) -> int:
+## `avoid`: cells to keep the herds away from (a mission's start and goal).
+func stock_island(goats := STOCK_GOATS, pigs := STOCK_PIGS, avoid: Array = []) -> int:
 	var plan := [["edmontosaurus", 12], ["triceratops", 8], ["stegosaurus", 6], ["brachiosaurus", 6],
 		["edmontosaurus", 10], ["triceratops", 6], ["ankylosaurus", 5], ["thescelosaurus", 12], ["thescelosaurus", 10],
 		["deinonychus", 5], ["quetzalcoatlus", 4], ["allosaurus", 3], ["tyrannosaurus", 2], ["spinosaurus", 2], ["deinosuchus", 3]]
 	var taken: Array[Vector2i] = []
+	for c: Vector2i in avoid:
+		taken.append(c)
 	var n := 0
 	for row: Array in plan:
 		var sp: String = row[0]
@@ -334,11 +343,24 @@ func _process(delta: float) -> void:
 		_rivals()
 
 
+var _living: Dictionary[String, int] = {}
+var _tally_changes := -1
+var _tally_size := -1
+
+
 func count(sp := "") -> int:
+	# Kept until a dinosaur is set up, removed or dies (`Dinosaur.changes`).
+	if _tally_changes != Dinosaur.changes or _tally_size != Game.dinosaurs.size():
+		_tally_changes = Dinosaur.changes
+		_tally_size = Game.dinosaurs.size()
+		_living.clear()
+	if _living.has(sp):
+		return _living[sp]
 	var n := 0
 	for d in Game.dinosaurs:
 		if not d.dead and (sp == "" or d.species == sp):
 			n += 1
+	_living[sp] = n
 	return n
 
 
@@ -767,16 +789,40 @@ func easy_prey(h: Dinosaur) -> Object:
 	var best: Object = null
 	var best_d := EASY_REACH
 	for d in Game.dinosaurs:
-		if d.growth >= 0.7 and d.health >= 0.6:
+		if d.growth >= 0.7 and d.health >= 0.6 and _quarry_pull(h, d) >= 1.0:
 			continue
-		var dist := h.position.distance_to(d.position)
+		var dist := h.position.distance_to(d.position) * _quarry_pull(h, d)
 		if dist < best_d and _takes(h, d, might) and Game.map.region_of(d.cell()) == r:
 			best = d
 			best_d = dist
+	# A small hunter with its quarry about leaves the goats for it.
+	if best == null and quarry_cell(h) != ParkMap.NO_CELL:
+		return null
 	if Game.livestock != null and int(_pop.get("livestock", RESPITE)) >= RESPITE:
 		var a := Game.livestock.nearest(h.position, r, false)
 		if a != null and h.position.distance_to(a.position) < best_d:
 			best = a
+	return best
+
+
+## Where a small hunter that is peckish and has nothing easy by it goes: the
+## nearest natural quarry within QUARRY_SCENT (Matt, 2026-12-12: steer the
+## raptors to the Thescelosaurus; they lived on goats by their den). NO_CELL
+## for a big hunter or with none in reach.
+func quarry_cell(h: Dinosaur) -> Vector2i:
+	if not _quarry_hunter(h):
+		return ParkMap.NO_CELL
+	var r := Game.map.region_of(h.cell())
+	var might := _might(h)
+	var best := ParkMap.NO_CELL
+	var best_d := QUARRY_SCENT
+	for d in Game.dinosaurs:
+		if not ECO[d.species].get("quarry", false):
+			continue
+		var dist := h.position.distance_to(d.position)
+		if dist < best_d and _takes(h, d, might) and Game.map.region_of(d.cell()) == r:
+			best = d.cell()
+			best_d = dist
 	return best
 
 
@@ -813,6 +859,7 @@ func prey_for(h: Dinosaur) -> Object:
 		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defense / 25.0)
 		# Hunters go for what there is most of, so a species grown scarce gets a rest.
 		s *= clampf(RARE / maxf(1.0, float(_pop.get(d.species, 0))), 1.0, 3.0)
+		s *= _quarry_pull(h, d)
 		if s < best_s:
 			best_s = s
 			best = d
@@ -825,6 +872,21 @@ func prey_for(h: Dinosaur) -> Object:
 			if s < best_s:
 				best = a
 	return best
+
+
+## How much nearer a natural quarry (ECO "quarry": the Thescelosaurus) seems
+## to a hunter: a small hunter would rather have one than a goat (0.6 in
+## `prey_for`), the rest lean to it a little (Matt, 2026-12-12: raptors and
+## Allosaurus should catch it; the figures are ours).
+func _quarry_pull(h: Dinosaur, d: Dinosaur) -> float:
+	if not ECO[d.species].get("quarry", false):
+		return 1.0
+	return QUARRY_SMALL if _quarry_hunter(h) else QUARRY_BIG
+
+
+## A small hunter on land: the raptor (the Quetzalcoatlus fishes).
+func _quarry_hunter(h: Dinosaur) -> bool:
+	return h.stomach() < 60.0 and not h.fishes()
 
 
 ## What a hunter can bring to a hunt with the packmates near it: the most
@@ -848,6 +910,9 @@ func _might(h: Dinosaur) -> Vector2:
 func _takes(h: Dinosaur, d: Dinosaur, might: Vector2) -> bool:
 	if d.dead or d.carried or d.species == h.species or d.max_health() > might.x:
 		return false
+	# Asleep from a dart (a mission's stray): it cannot run or fight back.
+	if d.darted and d.state == Dinosaur.State.SLEEP:
+		return true
 	if d.is_carnivore() and d.max_health() > h.max_health() * 0.4:
 		return false
 	# Another hunter is a rival, not a meal: only a starving one hunts it
@@ -1330,6 +1395,44 @@ func take_browse(c: Vector2i, want: float) -> float:
 	return got
 
 
+## Forage for the owner (Matt, 2026-12-12): "Not every tree should have
+## forageables for the player. Maybe something like 25% (they regenerate at the
+## same rate as grass)". Which trees bear is fixed by the cell and the island's
+## seed, so it is the same after a load. What is taken grows back over
+## `Livestock.REGROW_DAYS` on the season's clock, like pasture, and is a store
+## of its own: the browsers' leaves are not touched.
+const FORAGE_SHARE := 0.25
+static var all_bear := false   # tests: every tree bears
+
+var _forage := {}             # bearing tree cell -> Vector2(forage left 0..1, the clock then), only trees picked from
+
+
+func bears(c: Vector2i) -> bool:
+	if not Game.map.in_bounds(c) or Game.map.tree[Game.map.idx_v(c)] == 0 or Game.map.is_giant(c):
+		return false
+	if all_bear:
+		return true
+	return float(hash(Vector3i(c.x, c.y, Game.island_seed)) % 1000) < FORAGE_SHARE * 1000.0
+
+
+## Fruit, nuts and shoots left on the tree at `c`, 0..1 (0 on a tree that bears none).
+func forage_left(c: Vector2i) -> float:
+	if not bears(c):
+		return 0.0
+	var e: Variant = _forage.get(c)
+	if e == null:
+		return 1.0
+	return minf(1.0, (e as Vector2).x + (_leaf_clock() - (e as Vector2).y) / (Livestock.REGROW_DAYS * Game.DAY_LENGTH))
+
+
+func take_forage(c: Vector2i, want: float) -> float:
+	var have := forage_left(c)
+	var got := minf(have, want)
+	if got > 0.0:
+		_forage[c] = Vector2(have - got, _leaf_clock())
+	return got
+
+
 ## The island's notable animals for the Reserve window: [title, Dinosaur,
 ## what makes it so]. The oldest, the heaviest, the deadliest hunter and the
 ## one with the most living young and grandyoung.
@@ -1380,7 +1483,7 @@ func notables() -> Array:
 	if heaviest != null:
 		out.append(["Heaviest", heaviest, Dinosaur.weight_text(heaviest.weight_kg())])
 	if hunter != null:
-		out.append(["Deadliest hunter", hunter, "%d kill%s" % [hunter.kills, "" if hunter.kills == 1 else "s"]])
+		out.append(["Deadliest carnivore", hunter, "%d kill%s" % [hunter.kills, "" if hunter.kills == 1 else "s"]])
 	if founder != null:
 		out.append(["Largest family", founder, "%d living descendant%s" % [int(family[founder.number]), "" if int(family[founder.number]) == 1 else "s"]])
 	return out
@@ -1435,12 +1538,18 @@ func to_dict() -> Dictionary:
 		var left := browse(c)
 		if left < 0.99 and Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0:
 			leaves.append([c.x, c.y, snappedf(left, 0.01)])
-	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves,
-		"born_today": born_today, "died_today": died_today, "kills_today": kills_today, "lost_today": lost_today, "camp": Camp.to_dict()}
+	var picked: Array = []
+	for c: Vector2i in _forage:
+		var left := forage_left(c)
+		if left < 0.99 and bears(c):
+			picked.append([c.x, c.y, snappedf(left, 0.01)])
+	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves, "forage": picked,
+		"born_today": born_today, "died_today": died_today, "kills_today": kills_today, "lost_today": lost_today, "camp": Camp.to_dict(), "outpost": Outpost.to_dict()}
 
 
 func from_dict(d: Dictionary) -> void:
 	Camp.from_dict(d.get("camp", {}))
+	Outpost.from_dict(d.get("outpost", {}))
 	if Game.player != null:
 		Camp.restore(Game.player)
 	bands.clear()
@@ -1462,6 +1571,9 @@ func from_dict(d: Dictionary) -> void:
 	_browse.clear()
 	for row: Array in d.get("browse", []):
 		_browse[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())
+	_forage.clear()
+	for row: Array in d.get("forage", []):
+		_forage[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())
 	_counter = int(d.get("counter", 0))
 	born_today = int(d.get("born_today", 0))
 	died_today = d.get("died_today", {})

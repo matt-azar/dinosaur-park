@@ -223,7 +223,7 @@ func _survey() -> void:
 ## it was).
 func fill(col: VBoxContainer, width := 520.0) -> void:
 	var head := Label.new()
-	head.text = "%d of %d earned. Achievements are yours, whatever park you play." % [count(), roster.size()]
+	head.text = "%d of %d earned." % [count(), roster.size()]
 	head.modulate = Color(0.75, 0.78, 0.75)
 	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head.custom_minimum_size = Vector2(width, 0)

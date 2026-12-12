@@ -348,7 +348,7 @@ func _send_out(c: Commuter) -> bool:
 		var pick: Building = near[_rng.randi() % mini(5, near.size())][1]
 		c.go_out(pick, ParkMap.NO_CELL)
 		return true
-	var g := map.visitor_graph
+	var g := map.staff_graph
 	if g.get_point_count() == 0:
 		return false
 	var aim := Vector2(here) + Vector2(_rng.randf_range(-40, 40), _rng.randf_range(-40, 40))
@@ -363,7 +363,7 @@ func _send_out(c: Commuter) -> bool:
 static func door(b: Building) -> Vector2i:
 	if b == null or not is_instance_valid(b):
 		return ParkMap.NO_CELL
-	var cells := Game.map.access_cells(b, "visitor")
+	var cells := Game.map.access_cells(b, "staff")
 	if cells.is_empty():
 		cells = Game.map.access_cells(b, "walk")
 	return cells[0] if not cells.is_empty() else ParkMap.NO_CELL

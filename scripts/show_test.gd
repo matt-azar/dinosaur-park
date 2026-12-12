@@ -185,23 +185,22 @@ func _cover() -> void:
 	var map := Game.map
 	var d: Dinosaur = null
 	for o in Game.dinosaurs:
-		if not o.dead and not o.loose and not o.carried and float(o.data["forest"]) >= 0.15 and map.is_exhibit(o.exhibit_region()):
+		if not o.dead and not o.loose and not o.carried and float(o.data["forest"]) >= 0.1 and map.is_exhibit(o.exhibit_region()):
 			d = o
 			break
 	if d == null:
 		_fails.append("no woodland animal in an exhibit")
 		return
-	var c0 := d.cell()
-	for z in range(c0.y - 8, c0.y + 9):
-		for x in range(c0.x - 8, c0.x + 9):
-			var c := Vector2i(x, z)
-			if map.in_bounds(c) and map.tree[map.idx_v(c)] == ParkMap.TREE:
-				map.remove_tree(c)
-	d._comfort_notes.clear()
-	d._comfort_notes.append("Wants more trees nearby")
+	# Cover is the exhibit's as a whole (Dinosaur.cover): bare all of it.
+	var r := d.exhibit_region()
+	for i in map.region_cells[r]:
+		if map.tree[i] == ParkMap.TREE:
+			map.remove_tree(Vector2i(i % map.n, i / map.n))
+	d.comfort = d._compute_comfort()
+	_check(d.comfort_notes().has("Wants more trees nearby"), "a %s in a bare exhibit does not miss trees" % d.data["name"])
 	var item := {}
 	for it in Game.paleo.survey():
-		if String(it["id"]) == "cover:%d" % d.number:
+		if String(it["id"]).begins_with("cover:"):
 			item = it
 	_check(not item.is_empty(), "Paula says nothing of a %s on bare ground" % d.data["name"])
 	if item.is_empty():
@@ -219,6 +218,19 @@ func _cover() -> void:
 		grown += 1 if map.tree[map.idx_v(c)] != 0 else 0
 	_check(ok and grown == cells.size(), "Paula's one click planted %d of %d" % [grown, cells.size()])
 	_check(money - Game.money == grown * Game.COST_TREE, "planting cost $%d for %d trees" % [money - Game.money, grown])
+	# Planted up to what the whole exhibit lacks, nobody there misses trees
+	# wherever it stands, and she asks no more (Matt, 2026-12-12: she asked
+	# again every time an animal walked out onto open ground).
+	_check(Exhibit.cover_short(r, d.species) == 0 or cells.size() == Exhibit.MOST_PLANTED, "after planting the exhibit still lacks %d trees" % Exhibit.cover_short(r, d.species))
+	if Exhibit.cover_short(r, d.species) == 0:
+		for o in map.region_dinosaurs(r):
+			if o.species != d.species:
+				continue
+			o.comfort = o._compute_comfort()
+			_check(not o.comfort_notes().has("Wants more trees nearby"), "%s still wants trees after planting (cover %.2f, wants %.2f)" % [o.display_name, o.cover(), float(o.data["forest"])])
+		Game.paleo.settled.clear()
+		for it in Game.paleo.survey():
+			_check(not String(it["id"]).begins_with("cover:"), "Paula still asks for trees after planting: %s" % it["title"])
 	# The next hatch by what it draws: only reported (the demo park may have no room).
 	for it in Game.paleo.survey():
 		if String(it["id"]).begins_with("more:"):
