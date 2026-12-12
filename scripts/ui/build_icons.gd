@@ -38,6 +38,8 @@ static func icon_id(tool: String, arg: String) -> String:
 			return "dino_" + arg
 		"stock":
 			return "stock_" + arg
+		"bollard":
+			return "bollard"
 	return String(BuildGlyph.IDS.get(tool, ""))
 
 
@@ -56,7 +58,7 @@ static func all_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for g: String in BuildGlyph.IDS.values():
 		ids.append(g)
-	ids.append_array(["entrance", "tree", "tree_giant", "rock", "fence", "fence_high"])
+	ids.append_array(["entrance", "tree", "tree_giant", "rock", "fence", "fence_high", "bollard"])
 	for key: String in Game.BUILDINGS:
 		if not Game.BUILDINGS[key].get("hidden", false) and not ids.has(key):
 			ids.append(key)
@@ -260,6 +262,11 @@ static func _subject(id: String) -> Node3D:
 			Rocks.add(mb, Rocks.code(0, 5), Vector2i(3, 7), Vector3.ZERO)
 			Rocks.add(mb, Rocks.code(0, 2), Vector2i(9, 2), Vector3(-2.2, 0, 1.4))
 			root.add_child(_mesh_node(mb.commit()))
+			return root
+		"bollard":
+			# A row of three across a path.
+			for i in 3:
+				root.add_child(_mesh_node(Bollards.post_mesh(), Transform3D(Basis(), Vector3((i - 1) * 1.1, 0, 0))))
 			return root
 		"fence", "fence_high":
 			root.add_child(_mesh_node(_fence(id == "fence_high")))
