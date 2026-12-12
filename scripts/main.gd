@@ -2196,7 +2196,7 @@ func _ready() -> void:
 		_rifle_look.call_deferred(String(_args["rifle"]))
 	if Game.reserve and _args.has("camp"):
 		_camp_look.call_deferred(String(_args["camp"]))
-	if Game.reserve and _args.has("ownerlook"):
+	if _args.has("ownerlook"):
 		_owner_look.call_deferred(String(_args["ownerlook"]))
 	if _args.has("watch"):
 		# Prints every animal of one species twice a game-minute: to see why one dies.
@@ -4315,7 +4315,7 @@ func _camp_look(arg: String) -> void:
 	print("CAMP at cell %s" % str(spot))
 
 
-## --reserve --ownerlook=POSE[,ANGLE[,DIST]]: the animated owner (OwnerBody) on
+## [--reserve] --ownerlook=POSE[,ANGLE[,DIST]]: the animated owner (OwnerBody) on
 ## open ground for pictures, seen from ANGLE radians round from behind him at
 ## DIST meters. POSE: idle, walk, run, crouch, sneak, prone, crawl, aim,
 ## aimcrouch, chop, eat, swim, tread, sleep, slope (standing across a slope).

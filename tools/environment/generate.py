@@ -79,7 +79,7 @@ HUMAN = ("Single isolated 3D game character reference render of {subject}. Seen 
  "palms down, fingers together, head level looking straight ahead, mouth closed. Clothes fit close to the body, sleeves end clear of the wrists. "
  "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, clean and well kept, "
  "soft even overcast lighting.")
-HUMANS = {'owner'}
+HUMANS = {'owner', 'owner_park'}
 PROPS = {'rifle', 'axe'}  # the axe (Matt, 2026-12-11) lies with its head at the right
 HEADERS = {'Content-Type': 'application/json'}
 if os.environ.get('FAL_KEY'):

@@ -161,7 +161,7 @@ var _speed_before := 1.0
 var _sleep_day := -1
 var _door_cell := Vector2i.ZERO   # where they stood when they went indoors
 var _prone := 0.0          # 0 standing .. 1 lying flat (drawing)
-## In a reserve: the animated owner (OwnerBody) in place of the crowd figure.
+## The animated owner (OwnerBody) in place of the crowd figure, in every park.
 var body: OwnerBody = null
 
 
@@ -169,7 +169,7 @@ func _ready() -> void:
 	_type = Person.TYPE_SURVIVAL if Game.reserve else Person.types_for("Adult")[0]
 	_model = Person.single(_type, _look)
 	add_child(_model)
-	if Game.reserve and OwnerBody.available():
+	if OwnerBody.available():
 		body = OwnerBody.new()
 		body.player = self
 		add_child(body)

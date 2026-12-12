@@ -1,6 +1,6 @@
 class_name OwnerBody
 extends Node3D
-## The owner as drawn in a nature reserve (Matt, 2026-12-11: "real crouching
+## The owner as drawn on foot, in every park (Matt, 2026-12-11: "real crouching
 ## and prone positions and better movement animations ... it's the only person
 ## model in the park"). A fal model (`assets/people/owner.glb`, made by
 ## `tools/people/owner.py`) bound to the skeleton of Quaternius's Universal
@@ -26,7 +26,11 @@ extends Node3D
 ## Drawing only: nothing here feeds the simulation. `Player` calls `update`
 ## each frame and the rifle and the axe ask where his hands and back are.
 
+## In wilderness clothes in a nature reserve, in a park owner's clothes in a
+## park (Matt, 2026-12-12: the animated owner everywhere). Both are bound to
+## the same skeleton and carry the same clips.
 const MODEL := "res://assets/people/owner.glb"
+const MODEL_PARK := "res://assets/people/owner_park.glb"
 ## Where the left heel strikes in each stepping clip (share of its length).
 const STRIKE := {"walk": 0.0, "jog": 0.95, "sprint": 0.85, "crouch_walk": 0.0, "crawl": 0.25, "swim": 0.85}
 ## The stepping clips' own ground speeds, m/s (tools/people/owner_speeds.gd).
@@ -56,7 +60,7 @@ var aim_k := 0.0
 var mud := 0.0
 var force_aim := -1.0   # pictures (--ownerlook): sighting in without the mouse
 
-static var _scene: PackedScene = null
+static var _scenes := {}   # model path -> PackedScene
 var _mat: ShaderMaterial
 var _anims := {}       # clip -> Animation
 var _tracks := {}      # clip -> [rotation tracks, their bones, position tracks, their bones]
@@ -89,7 +93,11 @@ var _bone := {}        # name -> index, for the few looked up by name
 
 
 static func available() -> bool:
-	return ResourceLoader.exists(MODEL)
+	return ResourceLoader.exists(model_path())
+
+
+static func model_path() -> String:
+	return MODEL if Game.reserve else MODEL_PARK
 
 
 ## Last in the frame, after everything has moved him (`process_priority`):
@@ -109,17 +117,19 @@ func _process(_delta: float) -> void:
 
 func _ready() -> void:
 	process_priority = 100
-	if _scene == null:
-		_scene = load(MODEL) as PackedScene
-	var model := _scene.instantiate()
+	var path := model_path()
+	if not _scenes.has(path):
+		_scenes[path] = load(path)
+	var model := (_scenes[path] as PackedScene).instantiate()
 	add_child(model)
 	skel = model.find_child("Skeleton3D", true, false) as Skeleton3D
 	mesh = model.find_child("Owner", true, false) as MeshInstance3D
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://shaders/owner.gdshader")
-	_mat.set_shader_parameter("albedo_tex", load("res://assets/people/owner_0.jpg"))
-	_mat.set_shader_parameter("normal_tex", load("res://assets/people/owner_1.png"))
-	_mat.set_shader_parameter("orm_tex", load("res://assets/people/owner_2.jpg"))
+	var stem := path.get_basename()   # its pictures were taken out of the GLB on import
+	_mat.set_shader_parameter("albedo_tex", load(stem + "_0.jpg"))
+	_mat.set_shader_parameter("normal_tex", load(stem + "_1.png"))
+	_mat.set_shader_parameter("orm_tex", load(stem + "_2.jpg"))
 	mesh.material_override = _mat
 	var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	var n := skel.get_bone_count()
@@ -367,7 +377,7 @@ func _turn_head(delta: float) -> void:
 ## Each foot on the ground under it, the hips lowered for the lower one.
 func _feet(delta: float) -> void:
 	var p := player
-	var on_land := p.busy == "" and not p.swimming and p.water_depth() < 0.05 and p.deck == null
+	var on_land := p.busy in ["", "sit", "bus_wait"] and not p.swimming and p.water_depth() < 0.05 and p.deck == null and not p.under_deck
 	var k := (1.0 - prone_k) * (1.0 - sleep_k) * (1.0 - swim_k) * (1.0 if on_land else 0.0)
 	var to_world := skel.global_transform
 	var base := global_position.y
