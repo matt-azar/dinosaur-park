@@ -1382,6 +1382,44 @@ func take_browse(c: Vector2i, want: float) -> float:
 	return got
 
 
+## Forage for the owner (Matt, 2026-12-12): "Not every tree should have
+## forageables for the player. Maybe something like 25% (they regenerate at the
+## same rate as grass)". Which trees bear is fixed by the cell and the island's
+## seed, so it is the same after a load. What is taken grows back over
+## `Livestock.REGROW_DAYS` on the season's clock, like pasture, and is a store
+## of its own: the browsers' leaves are not touched.
+const FORAGE_SHARE := 0.25
+static var all_bear := false   # tests: every tree bears
+
+var _forage := {}             # bearing tree cell -> Vector2(forage left 0..1, the clock then), only trees picked from
+
+
+func bears(c: Vector2i) -> bool:
+	if not Game.map.in_bounds(c) or Game.map.tree[Game.map.idx_v(c)] == 0 or Game.map.is_giant(c):
+		return false
+	if all_bear:
+		return true
+	return float(hash(Vector3i(c.x, c.y, Game.island_seed)) % 1000) < FORAGE_SHARE * 1000.0
+
+
+## Fruit, nuts and shoots left on the tree at `c`, 0..1 (0 on a tree that bears none).
+func forage_left(c: Vector2i) -> float:
+	if not bears(c):
+		return 0.0
+	var e: Variant = _forage.get(c)
+	if e == null:
+		return 1.0
+	return minf(1.0, (e as Vector2).x + (_leaf_clock() - (e as Vector2).y) / (Livestock.REGROW_DAYS * Game.DAY_LENGTH))
+
+
+func take_forage(c: Vector2i, want: float) -> float:
+	var have := forage_left(c)
+	var got := minf(have, want)
+	if got > 0.0:
+		_forage[c] = Vector2(have - got, _leaf_clock())
+	return got
+
+
 ## The island's notable animals for the Reserve window: [title, Dinosaur,
 ## what makes it so]. The oldest, the heaviest, the deadliest hunter and the
 ## one with the most living young and grandyoung.
@@ -1487,7 +1525,12 @@ func to_dict() -> Dictionary:
 		var left := browse(c)
 		if left < 0.99 and Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0:
 			leaves.append([c.x, c.y, snappedf(left, 0.01)])
-	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves,
+	var picked: Array = []
+	for c: Vector2i in _forage:
+		var left := forage_left(c)
+		if left < 0.99 and bears(c):
+			picked.append([c.x, c.y, snappedf(left, 0.01)])
+	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves, "forage": picked,
 		"born_today": born_today, "died_today": died_today, "kills_today": kills_today, "lost_today": lost_today, "camp": Camp.to_dict()}
 
 
@@ -1514,6 +1557,9 @@ func from_dict(d: Dictionary) -> void:
 	_browse.clear()
 	for row: Array in d.get("browse", []):
 		_browse[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())
+	_forage.clear()
+	for row: Array in d.get("forage", []):
+		_forage[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())
 	_counter = int(d.get("counter", 0))
 	born_today = int(d.get("born_today", 0))
 	died_today = d.get("died_today", {})

@@ -869,7 +869,7 @@ const ART := {"entrance": "welcome_center", "maintenance": "maintenance_shop",
 	"first_aid": "first_aid", "rd_workshop": "rd_workshop", "cleaning_hut": "cleaning_hut",
 	"bus_depot": "bus_depot", "bus_stop": "bus_stop", "landscaping_shed": "landscaping_shed",
 	"guest_office": "guest_office", "dome_entrance": "dome_entrance", "security_post": "security_post",
-	"camp_hut": "landscaping_shed"}
+	"camp_cabin": "camp_cabin"}
 
 ## Builds the model centered on the origin, using the unrotated footprint.
 ## Add a branch here for a new building type (and a _m_ function above).

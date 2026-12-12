@@ -319,7 +319,7 @@ func _show_ghost() -> void:
 	var map := Game.map
 	_ghost.visible = true
 	match build_pick:
-		"fence":
+		"fence", "gate":
 			var e := Camp.faced_edge(self)
 			var cs := map.edge_cells(e)
 			var mid := (map.cell_center(cs[0]) + map.cell_center(cs[1])) * 0.5
@@ -369,7 +369,7 @@ func _set_stance(to: Stance) -> void:
 ## What he is doing, for the Hud.
 func stance_name() -> String:
 	if busy == "camp":
-		return "Asleep in the hut" if hut != null else "Asleep"
+		return "Asleep in the cabin" if hut != null else "Asleep"
 	if on_lookout():
 		return "On the lookout"
 	if swimming:
@@ -567,6 +567,8 @@ func _process(delta: float) -> void:
 	_show_ghost()
 	_show_torch()
 	_hold_shift()
+	if rifle != null and Game.reserve:
+		Camp.show_gates(self)
 	hurt_dir_t = maxf(0.0, hurt_dir_t - delta)
 	reply_t = maxf(0.0, reply_t - delta)
 	hurt_flash = maxf(0.0, hurt_flash - delta * 1.5)
@@ -672,7 +674,7 @@ func _process(delta: float) -> void:
 		_model.position.y = -0.62 * (1.0 - smoothstep(0.0, 0.2, stride) * 0.5)
 	else:
 		_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride * (0.6 if stance == Stance.PRONE else 1.0), _look))
-	var shown := rig.mode == "third" and hut == null and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed() and not (rifle != null and Rifle.iron() and rifle.aim_k > 0.5)
+	var shown := rig.mode == "third" and (hut == null or inside != null) and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed() and not (rifle != null and Rifle.iron() and rifle.aim_k > 0.5)
 	if body != null:
 		_model.visible = false
 		body.visible = shown
@@ -1009,7 +1011,8 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 				return false
 		elif sideways:
 			return false   # up on the deck, between the rails
-	return map.fence_between(ca, cb) <= 0.0
+	# A fence stops him, but a gate of his own lets him through.
+	return map.fence_between(ca, cb) <= 0.0 or (ca.x == cb.x or ca.y == cb.y) and map.hand_gates.has(map.edge_between(ca, cb))
 
 
 # --- Interacting -------------------------------------------------------------
@@ -1407,6 +1410,10 @@ func _use_indoors(t: Dictionary) -> void:
 			leave_building()
 		"computer":
 			use_desk()
+		"cot":
+			sleep_on_cot()
+		"locker":
+			pack_open = true
 		"bladder":
 			bladder = 0.0
 			say("You", "Much better.")
@@ -1859,13 +1866,35 @@ func _lie_down(line: String) -> void:
 	say("You", line)
 
 
+## F at the cot in his cabin: asleep on it, the door barred (nothing can get at him).
+var _cot_from := Vector3.ZERO
+
+func sleep_on_cot() -> void:
+	if inside == null or busy != "inside" or not Survival.active(self):
+		return
+	if energy > Survival.SLEEPY:
+		say("You", "You are not tired enough to sleep.")
+		return
+	_cot_from = position
+	var b := inside.building
+	_lie_down("You bar the door and lie down on the cot.")
+	hut = b
+	home_hut = b
+	if inside.cot != Vector3.INF:
+		position = inside.position + inside.cot
+		heading = inside.cot_yaw
+
+
 func wake(line: String) -> void:
 	if busy != "camp":
 		return
-	busy = ""
+	var indoors := inside != null and is_instance_valid(inside)
+	busy = "inside" if indoors else ""
 	if hut != null:
 		stance = Stance.STAND
 		hut = null
+		if indoors:
+			position = _cot_from
 	Game.set_speed(_speed_before)
 	if line != "":
 		say("You", line)

@@ -256,7 +256,9 @@ func _basic_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: floa
 			posts[v[i]] = true
 			_post(mb, v[i], a if i == 0 else b, 0.26, 3.2, true)
 	if gate:
-		_gate(mb, a, b, 3.2, 0.26, false)
+		# His own gate in a reserve is a model of its own that swings (Camp.show_gates): only the posts here.
+		if not map.hand_gates.has(e):
+			_gate(mb, a, b, 3.2, 0.26, false)
 		return
 	var hurt := 1.0 - hp if hp < 0.99 else 0.0
 	_panel(mb, "fence_panel", a, b, 0.6, 2.05, 0.14, hurt)

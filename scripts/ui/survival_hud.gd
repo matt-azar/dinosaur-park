@@ -243,7 +243,7 @@ func _marks() -> Array:
 		if not is_instance_valid(b):
 			continue
 		if b.type == Camp.HUT:
-			out.append([b.global_position, "Hut", Color(0.95, 0.85, 0.55)])
+			out.append([b.global_position, "Cabin", Color(0.95, 0.85, 0.55)])
 		elif b.type == Camp.TOWER:
 			out.append([b.global_position, "Lookout", Color(0.8, 0.9, 0.7)])
 	for f in Campfire.all:

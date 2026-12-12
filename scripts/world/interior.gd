@@ -36,7 +36,7 @@ const ROOMS := {
 	"ranger_station": "ranger", "cleaning_hut": "store", "bus_depot": "depot",
 	"maintenance": "workshop", "landscaping_shed": "shed",
 	"guest_office": "office", "park_hq": "hq", "security_post": "guard",
-	"staff_lodge": "lodge",
+	"staff_lodge": "lodge", "camp_cabin": "cabin",
 }
 ## Stands served over an open counter: type -> key. `at`, `yaw`: where the
 ## server stands in the building's model.
@@ -69,9 +69,10 @@ const ROLES := {
 	"hq": {"role": "Office secretary", "type": -1, "shirt": 5, "size": Vector3(14, 3.3, 8), "wall": Color(0.9, 0.86, 0.76), "dado": Color(0.36, 0.22, 0.14), "floor": Color(0.5, 0.36, 0.26), "floor_mat": "wood"},
 	"food": {"role": "Cook", "type": -1, "shirt": 7, "size": Vector3(6.4, 2.9, 5.8), "wall": VenueDesign.PLASTER, "dado": VenueDesign.OAK, "floor": VenueDesign.STONE, "floor_mat": "tile"},
 	"drinks": {"role": "Drinks seller", "type": -1, "shirt": 11},
+	"cabin": {"role": "", "type": -1, "size": Vector3(4.6, 2.6, 4.2), "wall": Color(0.5, 0.36, 0.24), "dado": Color(0.4, 0.28, 0.18), "floor": Color(0.5, 0.38, 0.27), "floor_mat": "wood", "wall_mat": "wood", "lights": "own"},
 }
 ## Rooms where nobody works (Matt, 2026-12-10: restrooms need no attendant).
-const UNSTAFFED: Array[String] = ["restroom"]
+const UNSTAFFED: Array[String] = ["restroom", "cabin"]
 const MATS := {"tile": Tex.S_TILE, "wood": Tex.S_WOOD, "stone": Tex.S_STONE, "concrete": Tex.S_CONCRETE, "canvas": Tex.S_CANVAS, "plaster": Tex.S_PLASTER}
 
 const WOOD := Building.WOOD
@@ -100,6 +101,8 @@ var places: Array[Dictionary] = []
 var _guests: InteriorGuests
 ## Where hotel guests take the lift to their rooms (INF: no lift here).
 var lift := Vector3.INF
+var cot := Vector3.INF       # the cabin's cot: where he lies (room space) and which way
+var cot_yaw := 0.0
 
 
 # --- Who works where ---------------------------------------------------------
@@ -1672,6 +1675,75 @@ func _room_guard() -> void:
 	_window(Vector3(1.8, 1.9, hd), Vector3.FORWARD, 1.3, 0.9)
 
 
+## His cabin in a reserve (Matt, 2026-12-12: "an actual interior with a storage
+## locker and a cot"): one timber room. The cot along the left wall (F sleeps,
+## Player.sleep_on_cot), the locker against the back wall (F opens the
+## inventory with the cabin's store beside his pack, Camp.locker_of), a table
+## and stool under the window, a stove in the corner. Cot and locker are fal
+## models (camp_cot, camp_locker, tools/environment/office_props.py), with
+## plain ones in code if the files are missing. Nobody works here.
+func _room_cabin() -> void:
+	var hw := half.x
+	var hd := half.y
+	# The cot, its long side along the left wall, head to the back.
+	var at := Vector3(-hw + 0.55, 0, -0.45)
+	var size := _art("camp_cot", at, PI * 0.5)
+	if size == Vector3.ZERO:
+		_bed(at, 0.0, Color(0.5, 0.6, 0.45))
+	else:
+		_block(at, Vector2(0.85, 1.95))
+	cot = at + Vector3(0, 0.46, 0.05)
+	cot_yaw = PI
+	uses.append({"at": at + Vector3(0.75, 0, 0), "prompt": "sleep on the cot", "do": "cot", "reach": 1.2})
+	# The locker against the back wall.
+	var lk := Vector3(0.9, 0, -hd + 0.42)
+	if _art("camp_locker", lk, 0.0) == Vector3.ZERO:
+		_crate(lk, 0.8)
+	_block(lk, Vector2(1.15, 0.7))
+	uses.append({"at": lk + Vector3(0, 0, 0.75), "prompt": "open the locker", "do": "locker", "reach": 1.2})
+	# A shelf of tins and a coil of rope over it.
+	_shelf(Vector3(0.9, 1.25, -hd + 0.16), 0.0, 1.3, 0.75, [Color(0.7, 0.3, 0.22), Color(0.82, 0.76, 0.5), Color(0.36, 0.46, 0.36), Color(0.6, 0.6, 0.62)], WOOD_DARK, 0.26)
+	# A small iron stove in the back left corner, its pipe up through the roof.
+	var st := Vector3(-hw + 0.5, 0, -hd + 0.5)
+	_mb.mat = Tex.S_METAL
+	_box(st + Vector3(0, 0.4, 0), Vector3(0.55, 0.6, 0.5), Color(0.14, 0.14, 0.15))
+	_box(st + Vector3(0, 0.05, 0), Vector3(0.62, 0.1, 0.56), Color(0.1, 0.1, 0.11))
+	_box(st + Vector3(0, 0.72, 0), Vector3(0.6, 0.04, 0.54), Color(0.2, 0.2, 0.21))
+	_mb.add_beam(st + Vector3(0, 0.74, -0.1), st + Vector3(0, height, -0.1), 0.07, 0.07, Color(0.16, 0.16, 0.17))
+	_mb.mat = Tex.S_PLAIN
+	_box(st + Vector3(0, 0.38, 0.255), Vector3(0.26, 0.2, 0.01), Color(1.5, 0.7, 0.25))
+	_block(st, Vector2(0.7, 0.65))
+	# A table and stool under the window in the right wall, a lantern and a tin mug on it.
+	var tb := Vector3(hw - 0.5, 0, 0.5)
+	_mb.mat = Tex.S_WOOD
+	_box(tb + Vector3(0, 0.74, 0), Vector3(0.7, 0.05, 1.1), WOOD)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_box(tb + Vector3(sx * 0.29, 0.36, sz * 0.48), Vector3(0.06, 0.72, 0.06), WOOD_DARK, MeshBuilder.NO_BOTTOM)
+	_box(tb + Vector3(-0.75, 0.24, 0), Vector3(0.36, 0.05, 0.36), WOOD)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			_box(tb + Vector3(-0.75 + sx * 0.13, 0.11, sz * 0.13), Vector3(0.05, 0.22, 0.05), WOOD_DARK, MeshBuilder.NO_BOTTOM)
+	_mb.mat = Tex.S_METAL
+	_box(tb + Vector3(0.05, 0.8, -0.3), Vector3(0.12, 0.06, 0.12), Color(0.2, 0.28, 0.22))
+	_box(tb + Vector3(0.05, 1.0, -0.3), Vector3(0.1, 0.03, 0.1), Color(0.2, 0.28, 0.22))
+	_box(tb + Vector3(-0.1, 0.81, 0.25), Vector3(0.08, 0.09, 0.08), Color(0.75, 0.76, 0.78))
+	_mb.mat = Tex.S_PLAIN
+	_box(tb + Vector3(0.05, 0.9, -0.3), Vector3(0.08, 0.16, 0.08), Color(1.7, 1.35, 0.8))
+	_block(tb, Vector2(0.75, 1.15))
+	_block(tb + Vector3(-0.75, 0, 0), Vector2(0.4, 0.4))
+	_window(Vector3(hw, 1.6, 0.5), Vector3.LEFT, 0.9, 0.8)
+	_rug(Vector3(0.1, 0, 0.5), Vector2(1.7, 1.3), Color(0.42, 0.3, 0.24))
+	_pendant(Vector3(0.0, height - 0.55, 0.2), Color(0.3, 0.36, 0.3), 0.22)
+	# Pegs by the door with a coat and a coil of rope.
+	var pegs := Building._wall(Vector3(-1.3, 1.6, hd - 0.02), Vector3.FORWARD)
+	_mb.mat = Tex.S_WOOD
+	_lbox(pegs, Vector3(0, 0, 0.02), Vector3(0.9, 0.08, 0.04), WOOD_DARK, MeshBuilder.NO_BACK)
+	_mb.mat = Tex.S_CANVAS
+	_lbox(pegs, Vector3(-0.2, -0.4, 0.06), Vector3(0.36, 0.75, 0.08), Color(0.36, 0.4, 0.3), MeshBuilder.NO_BACK)
+	_lbox(pegs, Vector3(0.25, -0.2, 0.06), Vector3(0.26, 0.3, 0.06), Color(0.74, 0.66, 0.48), MeshBuilder.NO_BACK)
+
+
 ## Park Headquarters (Matt, 2026-12-11: "give the player an office in the
 ## headquarters"): the front office with the secretary and Dave's desk under
 ## the park plan, and through a doorway in the partition the owner's own
@@ -1867,6 +1939,7 @@ func camera_reach(head: Vector3, back: Vector3, reach: float) -> float:
 func target(p: Vector3, heading: float) -> Dictionary:
 	var q := p - position
 	var fwd := Vector3(sin(heading), 0, cos(heading))
+	var key_name := "F" if Game.reserve else "E"   # a reserve uses things with F (E is the inventory there)
 	var best: Employee = null
 	var best_d := REACH
 	for e in staff:
@@ -1886,7 +1959,7 @@ func target(p: Vector3, heading: float) -> Dictionary:
 			use_d = to.length()
 	# The door wins when the owner is at it; otherwise the person in front.
 	if not use.is_empty() and (best == null or use_d < best_d * 0.6):
-		return {"obj": self, "prompt": "E: %s" % use["prompt"], "do": use["do"]}
+		return {"obj": self, "prompt": "%s: %s" % [key_name, use["prompt"]], "do": use["do"]}
 	if best != null:
-		return {"obj": best, "prompt": "E: talk to %s" % best.display_name, "do": "talk"}
+		return {"obj": best, "prompt": "%s: talk to %s" % [key_name, best.display_name], "do": "talk"}
 	return {}

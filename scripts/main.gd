@@ -1120,7 +1120,7 @@ func _show_interior(what: String) -> void:
 ## and goes out again by the door to where he came in.
 func _interior_test() -> void:
 	const OPEN_AIR: Array[String] = ["picnic_area", "garden", "grand_garden", "flower_garden", "topiary", "statue", "fossil_display", "egg_sculpture", "gazebo", "dig_pit", "playground", "viewing_platform", "viewing_tower", "viewing_dome",
-			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_hut", "camp_tower",
+			"dome_entrance", "shelter", "bus_stop", "herbivore_feeder", "carnivore_feeder", "camp_tower",
 			"tour_station", "helipad", "balloon_field", "billboard"]
 	var pl := Game.player
 	var bad: PackedStringArray = []
@@ -2703,6 +2703,8 @@ func _restore(save: Dictionary) -> void:
 	var saved_buildings: Array = save["buildings"]
 	var done := 0
 	for b: Dictionary in saved_buildings:
+		if String(b["type"]) == "camp_hut":
+			b["type"] = Camp.HUT   # the hut became the cabin (2026-12-12)
 		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)), String(b.get("food_theme", VenueDesign.DEFAULT)), false)
 		built.load_dict(b)
 		done += 1
@@ -4546,6 +4548,7 @@ func _camp_look(arg: String) -> void:
 	pl.build_pick = "fence"
 	for k in 4:
 		pl.position = map.cell_center(spot + Vector2i(-3, 1 - k))
+		pl.build_pick = "gate" if k == 1 else "fence"
 		Camp.build(pl)
 	pl.position = map.cell_center(spot) + Vector3(0.6, 0, -1.2)
 	pl.pack["wood"] = 14

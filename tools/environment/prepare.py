@@ -75,6 +75,7 @@ SPECS = {
     "dome_entrance": (1.9, 0, 3.8, 1300),
     "balloon_kiosk": (1.7, 0, 1.7, 900),
     "security_post": (3.8, 0, 3.8, 1600),
+    "camp_cabin": (3.8, 0, 3.8, 1800),
     "staff_lodge": (9.6, 0, 7.4, 2200),
     # Giant trees (2026-12-10): the height sets the size, crowns begin about 9 m up.
     "giant_a": (8.0, 16.0, 8.0, 420),

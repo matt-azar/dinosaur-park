@@ -32,12 +32,15 @@ const CUT := 2                  # portions he cuts at a time
 const COOKED_MEAL := 0.45       # hunger a cooked portion takes off
 const RAW_MEAL := 0.25
 const RAW_HARM := 0.04          # health a raw portion costs
-const COST := {"fence": 2, "fire": 3, "hut": 30, "tower": 40}
-const NAMES := {"fence": "Fence section", "fire": "Campfire", "hut": "Hut", "tower": "Lookout"}
-const SHORT := {"fence": "Fence", "fire": "Fire", "hut": "Hut", "tower": "Tower"}
-const BUILDS := ["fence", "fire", "hut", "tower"]   # the wheel goes round these
+const COST := {"fence": 2, "gate": 3, "fire": 3, "hut": 30, "tower": 40}
+const NAMES := {"fence": "Fence section", "gate": "Gate", "fire": "Campfire", "hut": "Cabin", "tower": "Lookout"}
+const SHORT := {"fence": "Fence", "gate": "Gate", "fire": "Fire", "hut": "Cabin", "tower": "Tower"}
+const BUILDS := ["fence", "gate", "fire", "hut", "tower"]   # hotbar slots, in this order
+## Taking his own things down with the axe (Matt, 2026-12-12: "to get some of the wood back"): blows, and the share of the wood that comes back.
+const BUILDING_CHOPS := 8
+const WOOD_BACK := 0.5
 const PACK_REACH := 2.5         # meters from a dropped pack at which E picks it up
-const HUT := "camp_hut"
+const HUT := "camp_cabin"
 const TOWER := "camp_tower"     # the lookout (2026-12-11): a full load of wood, ten trees
 const TOWER_REACH := 7.0        # meters from its middle at which E climbs it
 const HUT_REACH := 5.0          # meters from a hut's middle at which its store is open
@@ -138,7 +141,94 @@ static func chop_target(pl: Player) -> Dictionary:
 		return {"tree": best}
 	if map.edge_hp(e) > 0.0:
 		return {"fence": e}
+	# His own cabin or lookout, right in front of him.
+	for reach: float in [1.0, 2.0]:
+		var c := map.world_to_cell(pl.position + fwd * reach)
+		var b: Building = map.building_at(c) if map.in_bounds(c) else null
+		if b != null and (b.type == HUT or b.type == TOWER):
+			return {"building": b}
 	return {}
+
+
+# --- Gates ------------------------------------------------------------------------
+
+## A gate of his (Matt, 2026-12-12: "you place it like any other fence piece";
+## a fal model, `camp_gate`, tools/environment/office_props.py): a fence
+## section on the map (`ParkMap.hand_gates`), so animals are kept out, drawn
+## as a timber leaf between the fence's posts that swings open while he is
+## within GATE_OPEN_AT of it. Drawing only: `Player.can_move` lets him through.
+const GATE_MODEL := "camp_gate"
+const GATE_OPEN_AT := 2.3
+const GATE_SWING := 1.45
+const GATE_WIDE := 1.7
+static var _gate_nodes := {}   # edge -> the hinge Node3D
+
+static func show_gates(pl: Player) -> void:
+	var map := Game.map
+	if map == null or pl == null:
+		return
+	for e: Vector3i in _gate_nodes.keys():
+		var n: Node3D = Game.live(_gate_nodes[e])
+		if n == null or not map.hand_gates.has(e):
+			if n != null:
+				n.queue_free()
+			_gate_nodes.erase(e)
+	for e: Vector3i in map.hand_gates:
+		if not _gate_nodes.has(e):
+			_gate_nodes[e] = _make_gate(pl.get_parent(), e)
+	var dt := pl.get_process_delta_time()
+	for e: Vector3i in _gate_nodes:
+		var hinge: Node3D = _gate_nodes[e]
+		var mid: Vector3 = hinge.get_meta("mid")
+		var near := Vector2(mid.x - pl.global_position.x, mid.z - pl.global_position.z).length() < GATE_OPEN_AT and absf(pl.global_position.y - mid.y) < 3.0
+		var open := move_toward(float(hinge.get_meta("open")), 1.0 if near else 0.0, dt * 2.6)
+		hinge.set_meta("open", open)
+		hinge.rotation.y = float(hinge.get_meta("yaw")) + smoothstep(0.0, 1.0, open) * GATE_SWING
+
+
+static func _make_gate(parent: Node, e: Vector3i) -> Node3D:
+	var map := Game.map
+	var cs := map.edge_cells(e)
+	var mid := (map.cell_center(cs[0]) + map.cell_center(cs[1])) * 0.5
+	var dir := Vector3.RIGHT if e.z == 0 else Vector3.BACK
+	var a := mid - dir * (GATE_WIDE * 0.5)
+	a.y = Game.terrain.height_at(a.x, a.z)
+	var b := mid + dir * (GATE_WIDE * 0.5)
+	b.y = Game.terrain.height_at(b.x, b.z)
+	mid.y = (a.y + b.y) * 0.5
+	var hinge := Node3D.new()
+	var yaw := atan2(-dir.z, dir.x)
+	hinge.set_meta("yaw", yaw)
+	hinge.set_meta("open", 0.0)
+	hinge.set_meta("mid", mid)
+	var leaf := MeshInstance3D.new()
+	if ResourceLoader.exists("res://assets/environment/%s.res" % GATE_MODEL):
+		leaf.mesh = ParkArt.mesh(GATE_MODEL)
+	else:
+		var box := BoxMesh.new()
+		box.size = Vector3(GATE_WIDE, 2.0, 0.08)
+		leaf.mesh = box
+		leaf.position.y = 1.0
+	leaf.position.x = GATE_WIDE * 0.5
+	leaf.position.y += 0.1
+	# The leaf leans with the ground between its posts.
+	leaf.rotation.z = atan2(b.y - a.y, GATE_WIDE)
+	hinge.add_child(leaf)
+	parent.add_child(hinge)
+	hinge.global_position = a
+	hinge.rotation.y = yaw
+	return hinge
+
+
+## Wood back for taking `what` ("fence", "gate", "hut", "tower") down.
+static func wood_back(what: String) -> int:
+	return int(floor(float(COST[what]) * WOOD_BACK))
+
+
+static func _give_wood(pl: Player, n: int) -> int:
+	var got := mini(n, WOOD_MOST - int(pl.pack["wood"]))
+	pl.pack["wood"] = int(pl.pack["wood"]) + got
+	return got
 
 
 ## A blow of the axe landed: chop the tree or the fence it was aimed at.
@@ -177,10 +267,41 @@ static func chop(pl: Player, t: Dictionary) -> String:
 		if hits < FENCE_CHOPS:
 			return "chop"
 		pl.chopping.erase(e)
+		var gate := map.hand_gates.has(e)
 		map.remove_fence(e)
-		if int(pl.pack["wood"]) < WOOD_MOST:
-			pl.pack["wood"] = int(pl.pack["wood"]) + 1
-		pl.say("You", "The fence section is down: 1 wood back.")
+		var got := _give_wood(pl, wood_back("gate" if gate else "fence"))
+		pl.say("You", "The %s is down: %d wood back." % ["gate" if gate else "fence section", got])
+		return "felled"
+	if t.has("building"):
+		var b: Building = Game.live(t["building"])
+		if b == null or b.is_queued_for_deletion():
+			return ""
+		var cabin := b.type == HUT
+		if cabin:
+			var st := store_of(b)
+			if int(st["wood"]) + int(st["raw"]) + int(st["cooked"]) > 0:
+				pl.say("You", "Empty the locker first.")
+				return ""
+		var hits := int(pl.chopping.get(b, 0)) + 1
+		pl.chopping[b] = hits
+		Audio.at("axe_chop", pl.position + Vector3(0, 1.0, 0))
+		if hits < BUILDING_CHOPS:
+			return "chop"
+		pl.chopping.erase(b)
+		var at := b.global_position
+		stores.erase(b.origin)
+		if pl.home_hut == b:
+			pl.home_hut = null
+		map.remove_building(b)
+		Game.buildings.erase(b)
+		if Game.selected == b:
+			Game.select(null)
+		b.queue_free()
+		Audio.at("tree_fall", at)
+		if Game.fx != null:
+			Game.fx.dust(at, 2.5)
+		var got := _give_wood(pl, wood_back("hut" if cabin else "tower"))
+		pl.say("You", "Your %s is down: %d wood back." % ["cabin" if cabin else "lookout", got])
 		return "felled"
 	return ""
 
@@ -229,6 +350,13 @@ static func build_problem(pl: Player, what: String) -> String:
 			var e := faced_edge(pl)
 			if not map.can_place_fence(e):
 				return "A fence can't go there."
+		"gate":
+			# On a bare edge, or in place of a fence section of his that stands there.
+			var e := faced_edge(pl)
+			if map.hand_gates.has(e):
+				return "There is a gate here already."
+			if map.edge_hp(e) <= 0.0 and not map.can_place_fence(e):
+				return "A gate can't go there."
 		"fire":
 			var c := map.world_to_cell(fire_spot(pl))
 			if not map.in_bounds(c) or map.is_water(c) or map.building_at(c) != null:
@@ -238,7 +366,7 @@ static func build_problem(pl: Player, what: String) -> String:
 		"hut":
 			var why := BuildTool.site_problem(HUT, hut_origin(pl), _hut_rot(pl))
 			if why != "":
-				return "A hut needs clear, dry, fairly level ground in front of you."
+				return "A cabin needs clear, dry, fairly level ground in front of you."
 		"tower":
 			var why := BuildTool.site_problem(TOWER, tower_origin(pl), _hut_rot(pl))
 			if why != "":
@@ -261,6 +389,14 @@ static func build(pl: Player) -> bool:
 			Game.map.add_fences(one)
 			Audio.at("axe_chop", pl.position + Vector3(0, 0.6, 0), -3.0, 1.3)
 			pl.say("You", "A fence section stands. %d wood left." % pl.pack["wood"])
+		"gate":
+			var e := faced_edge(pl)
+			if Game.map.edge_hp(e) <= 0.0:
+				var one: Array[Vector3i] = [e]
+				Game.map.add_fences(one)
+			Game.map.set_hand_gate(e, true)
+			Audio.at("axe_chop", pl.position + Vector3(0, 0.6, 0), -3.0, 1.3)
+			pl.say("You", "A gate stands. You walk through it. Animals do not. %d wood left." % pl.pack["wood"])
 		"fire":
 			Campfire.make(pl.get_parent(), fire_spot(pl), Campfire.FUEL_PER_WOOD * int(COST["fire"]))
 			pl.say("You", "The fire catches. F at it cooks meat or adds wood.")
@@ -272,7 +408,7 @@ static func build(pl: Player) -> bool:
 			stores[b.origin] = empty_pack()
 			pl.home_hut = b
 			Audio.ui("ui_build")
-			pl.say("You", "Your hut stands. F at it sleeps safe inside, and E stores what you carry.")
+			pl.say("You", "Your cabin stands. F at its door goes in. Sleep on the cot and keep things in the locker.")
 		"tower":
 			var o := tower_origin(pl)
 			for c in BuildTool._rect_cells(o, Building.footprint(TOWER, _hut_rot(pl))):
@@ -313,6 +449,13 @@ static func hut_near(p: Vector3) -> Building:
 	return null
 
 
+## The cabin whose locker he can reach: the one he is inside, or null.
+static func locker_of(pl: Player) -> Building:
+	if pl.inside != null and is_instance_valid(pl.inside) and is_instance_valid(pl.inside.building) and pl.inside.building.type == HUT:
+		return pl.inside.building
+	return null
+
+
 static func store_of(b: Building) -> Dictionary:
 	if not stores.has(b.origin):
 		stores[b.origin] = empty_pack()
@@ -334,7 +477,7 @@ static func move_store(pl: Player, b: Building, into: bool) -> void:
 				n = mini(n, MEAT_MOST - meat(to))
 		from[k] = int(from[k]) - n
 		to[k] = int(to[k]) + n
-	pl.say("You", "You leave what you carry in the hut." if into else "You take what you can carry from the hut.")
+	pl.say("You", "You leave what you carry in the locker." if into else "You take what you can carry from the locker.")
 
 
 ## One kind ("wood", "raw", "cooked"), up to `n`, between his pack and a hut's
@@ -446,6 +589,12 @@ static func to_dict() -> Dictionary:
 	if Game.player != null and Game.player.home_hut != null and is_instance_valid(Game.player.home_hut):
 		record["home"] = [Game.player.home_hut.origin.x, Game.player.home_hut.origin.y]
 	var out := {"fires": fires, "stores": keep, "pack": pack.duplicate(), "record": record}
+	var gates: Array = []
+	if Game.map != null:
+		for e: Vector3i in Game.map.hand_gates:
+			gates.append([e.x, e.y, e.z])
+	if not gates.is_empty():
+		out["gates"] = gates
 	if not dropped.is_empty():
 		var at: Vector3 = dropped["p"]
 		out["dropped"] = [snappedf(at.x, 0.01), snappedf(at.y, 0.01), snappedf(at.z, 0.01), dropped["wood"], dropped["raw"], dropped["cooked"]]
@@ -480,6 +629,10 @@ static func restore(pl: Player) -> void:
 		for b in Game.buildings:
 			if is_instance_valid(b) and b.type == HUT and b.origin == o:
 				pl.home_hut = b
+	for g: Array in _pending.get("gates", []):
+		var e := Vector3i(int(g[0]), int(g[1]), int(g[2]))
+		if Game.map.edge_hp(e) > 0.0:
+			Game.map.set_hand_gate(e, true)
 	var d: Array = _pending.get("dropped", [])
 	if d.size() == 6:
 		dropped = {"p": Vector3(float(d[0]), float(d[1]), float(d[2])), "wood": int(d[3]), "raw": int(d[4]), "cooked": int(d[5])}
@@ -496,4 +649,5 @@ static func reset() -> void:
 	_pending = {}
 	dropped = {}
 	_drop_node = null
+	_gate_nodes = {}
 	Campfire.all.clear()

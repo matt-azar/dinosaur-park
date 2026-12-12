@@ -1214,8 +1214,31 @@ func cell_edges(c: Vector2i) -> Array[Vector3i]:
 
 ## A fence section the safari track or a road passes through is drawn as a gate.
 func is_gate(e: Vector3i) -> bool:
+	if hand_gates.has(e):
+		return true
 	var cs := edge_cells(e)
 	return (is_track(cs[0]) and is_track(cs[1])) or (is_road(cs[0]) and is_road(cs[1]))
+
+
+## Gates the owner built in a reserve (Camp, Matt 2026-12-12): fence sections
+## drawn as gates that he walks through and animals do not. Saved by Camp.
+var hand_gates := {}   # Vector3i edge -> true
+
+func set_hand_gate(e: Vector3i, on: bool) -> void:
+	if on == hand_gates.has(e):
+		return
+	if on:
+		hand_gates[e] = true
+	else:
+		hand_gates.erase(e)
+	_fence_changed(e)
+
+
+## The edge between two neighboring cells.
+func edge_between(a: Vector2i, b: Vector2i) -> Vector3i:
+	if a.x == b.x:
+		return Vector3i(a.x, maxi(a.y, b.y), 0)
+	return Vector3i(maxi(a.x, b.x), a.y, 1)
 
 
 ## Straight run of edges from corner `a` toward corner `b` along the longer axis.
@@ -1302,6 +1325,7 @@ func remove_fence(e: Vector3i, was_destroyed := false) -> void:
 		return
 	var kind := edge_kind(e)
 	_set_edge_hp(e, 0.0)
+	hand_gates.erase(e)
 	_fence_changed(e)
 	damaged.erase(e)
 	if was_destroyed:

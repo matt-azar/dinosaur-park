@@ -436,9 +436,11 @@ const BUILDINGS := {
 	},
 	# Staff housing (Matt, 2026-12-10; `Staff._house`): three floors of
 	# apartments. Staff with no bed in a lodge take Resort Hotel rooms free.
-	"camp_hut": {
-		"name": "Hut", "kind": "hut", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(2, 2), "color": Color(0.5, 0.4, 0.3),
-		"desc": "Your own hut in the reserve, built from felled trees. Sleep safe inside it and keep food and wood in its store.",
+	# His cabin in a reserve (Matt, 2026-12-12: "replace the hut with a new building: cabin",
+	# with an inside, a storage locker and a cot; a fal model). Saves' "camp_hut" loads as this.
+	"camp_cabin": {
+		"name": "Cabin", "kind": "hut", "cost": 0, "upkeep": 0, "hidden": true, "size": Vector2i(2, 2), "color": Color(0.5, 0.4, 0.3),
+		"desc": "Your own cabin in the reserve, built from felled trees. Sleep safe on its cot and keep food and wood in its locker.",
 	},
 	# A lookout tower he builds in a reserve from felled trees (2026-12-11, ours;
 	# the Viewing Tower's model). Kind "lookout": Deck takes it for a tower.

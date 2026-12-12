@@ -283,7 +283,7 @@ func _build_walk(root: Control) -> void:
 ## carries, eating, what he can build and the store of a hut he stands by.
 ## Rebuilt only when what it shows changes.
 func _fill_pack(pl: Player) -> void:
-	var hut := Camp.hut_near(pl.position)
+	var hut := Camp.locker_of(pl)   # the locker in his cabin, when he is inside it
 	var store: Dictionary = Camp.store_of(hut) if hut != null else {}
 	var rounds := pl.rifle.rounds if pl.rifle != null else 0
 	var key := "%s|%s|%s|%s|%s|%d|%s" % [str(pl.pack), pl.build_pick, pl.held, str(store), pl.hunger > 0.02, int(pl.alive_time / Survival.HOUR), str(pl.life_kills)] \
@@ -301,11 +301,11 @@ func _fill_pack(pl: Player) -> void:
 	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	about.custom_minimum_size = Vector2(0, 40 * Settings.ui_scale)
 	about.modulate = DIM
-	about.text = "Left click uses. Right click moves to or from a hut." if hut != null else "Left click uses or picks."
+	about.text = "Left click uses. Right click moves to or from the locker." if hut != null else "Left click uses or picks."
 	var tell := func(slot: InvSlot) -> void:
 		slot.hovered.connect(func(on: bool) -> void:
 			if is_instance_valid(about):
-				about.text = (slot.title + ". " + slot.hint) if on else ("Left click uses. Right click moves to or from a hut." if hut != null else "Left click uses or picks."))
+				about.text = (slot.title + ". " + slot.hint) if on else ("Left click uses. Right click moves to or from the locker." if hut != null else "Left click uses or picks."))
 	# In his hands: 1, 2, 3.
 	_label(_pack_body, "In your hands").modulate = ACCENT
 	var hands := HBoxContainer.new()
@@ -406,7 +406,7 @@ func _fill_pack(pl: Player) -> void:
 		tell.call(slot)
 		builds.add_child(slot)
 	if hut != null:
-		_label(_pack_body, "Hut store").modulate = ACCENT
+		_label(_pack_body, "Locker").modulate = ACCENT
 		var shelf := HBoxContainer.new()
 		_pack_body.add_child(shelf)
 		for kind: String in ["wood", "cooked", "raw"]:
@@ -447,8 +447,9 @@ const PACK_SLOTS := 8
 const PACK_STACK := {"wood": 10, "cooked": 5, "raw": 5}
 const BUILD_HINTS := {
 	"fence": "One section on the edge of the ground you stand on, on the side you face.",
+	"gate": "A gate on the edge you face, or in place of a fence section there. You walk through it. Animals do not.",
 	"fire": "A fire in front of you. It burns two minutes a piece of wood, cooks meat, and keeps hunters off you.",
-	"hut": "A small hut in front of you. Sleep safe inside it and keep things in its store.",
+	"hut": "A cabin in front of you. Sleep safe on its cot and keep things in its locker.",
 	"tower": "A lookout tower in front of you, 9 m to the deck. Nothing can reach you up there, and you can shoot from the rail.",
 }
 
@@ -561,7 +562,7 @@ func _update_walk() -> void:
 				_walk_prompt.text = ("Right mouse: aim     Left mouse: fire     R: reload" if Rifle.iron() else "Right mouse: scope     Left mouse: fire     R: reload") if not pl.rifle.sighting else ("Hold Ctrl: steady" if Rifle.iron() else "Wheel: zoom     Hold Ctrl: steady")
 			"axe":
 				var aim := Camp.chop_target(pl)
-				_walk_prompt.text = ("Left mouse: chop the tree" if aim.has("tree") else ("Left mouse: chop the fence down" if aim.has("fence") else "Axe: face a tree"))
+				_walk_prompt.text = ("Left mouse: chop the tree" if aim.has("tree") else ("Left mouse: chop the fence down (wood back)" if aim.has("fence") else "Left mouse: take it down (half the wood back)" if aim.has("building") else "Axe: face a tree"))
 			"build":
 				var why := Camp.build_problem(pl, pl.build_pick)
 				_walk_prompt.text = (("Right mouse: build a %s (%d wood)" % [String(Camp.NAMES[pl.build_pick]).to_lower(), Camp.COST[pl.build_pick]]) if why == "" else why) + "     Wheel: next slot"
@@ -581,7 +582,7 @@ func _update_walk() -> void:
 	if Game.reserve and (pl.busy in ["", "camp"] or pl.on_lookout()):
 		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%   |   %s   |   %s   |   Wood %d   Meat %d" % [
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100),
-			("Asleep in the hut" if pl.hut != null else "Asleep") if pl.busy == "camp" else "On the lookout" if pl.on_lookout() else ("Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance])),
+			("Asleep in the cabin" if pl.hut != null else "Asleep") if pl.busy == "camp" else "On the lookout" if pl.on_lookout() else ("Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance])),
 			("Rifle: " + pl.rifle.status()) if pl.held == "rifle" and pl.rifle != null else Player.TOOL_NAMES[pl.held],
 			pl.pack["wood"], Camp.meat(pl.pack)]
 		if pl.rifle != null and pl.rifle.sighting:

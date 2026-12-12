@@ -11,7 +11,7 @@ signal hovered(on: bool)
 
 const SIDE := 62.0
 ## What can lie in a slot: the pictures `_icon` draws.
-const KINDS := ["", "rifle", "axe", "build", "wood", "raw", "cooked", "water", "fence", "fire", "hut", "tower"]
+const KINDS := ["", "rifle", "axe", "build", "wood", "raw", "cooked", "water", "fence", "gate", "fire", "hut", "tower"]
 
 var kind := ""
 var count := -1          # drawn when 0 or more ("x/y" in `sub` instead when set)
@@ -124,6 +124,13 @@ func _icon(r: Rect2, a: float) -> void:
 				draw_rect(Rect2(c + Vector2(x - 0.5, -3.6) * u, Vector2(1.0, 7.4) * u), wood)
 			for y in [-1.8, 1.4]:
 				draw_rect(Rect2(c + Vector2(-4.4, y - 0.4) * u, Vector2(8.8, 0.8) * u), wood_end)
+		"gate":
+			for x in [-3.8, 3.8]:
+				draw_rect(Rect2(c + Vector2(x - 0.6, -4.4) * u, Vector2(1.2, 8.4) * u), wood)
+			draw_rect(Rect2(c + Vector2(-4.4, -4.8) * u, Vector2(8.8, 0.9) * u), wood_end)
+			for y in [-2.0, 2.4]:
+				draw_rect(Rect2(c + Vector2(-3.0, y - 0.4) * u, Vector2(6.0, 0.8) * u), wood_end)
+			_bar(c + Vector2(-3.0, 2.4) * u, c + Vector2(3.0, -2.0) * u, 0.7 * u, wood)
 		"fire":
 			_bar(c + Vector2(-3.6, 3.6) * u, c + Vector2(3.6, 2.4) * u, 0.9 * u, wood)
 			_bar(c + Vector2(-3.6, 2.4) * u, c + Vector2(3.6, 3.6) * u, 0.9 * u, wood)
