@@ -67,29 +67,27 @@ func go_out(b: Building, c: Vector2i) -> void:
 	_routed = false
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+## Once a tick (Shifts, with everyone on foot: docs/perf/tick-rest.md). What
+## he is doing is put into words when it changes, not every tick.
+func sim_tick(dt: float) -> void:
 	match go:
 		Go.TO_WORK:
 			if not is_instance_valid(worker):
 				head_home()
 				return
-			status = "On his way in to take over from %s" % Shifts.name_of(worker)
 			_retarget -= dt
 			if _retarget <= 0.0:
 				_retarget = 2.0
+				status = "On his way in to take over from %s" % Shifts.name_of(worker)
 				var c := Shifts.meet_cell(worker)
-				if c != ParkMap.NO_CELL and (c != _goal or _route.is_empty()) and cell() != c:
+				if c != ParkMap.NO_CELL and cell() != c and (_route.is_empty() or _off_goal(c)):
 					if not route_to(c):
 						_route.clear()
-			if _walk(dt, WALK):
-				_stand()
+			_walk(dt, WALK)
 		Go.TO_BED:
-			status = "Off duty, on his way back to %s" % ("the boat for the mainland" if not is_instance_valid(bed) else "the %s" % bed.display_name())
 			if not _routed:
 				_routed = true
+				status = "Off duty, on his way back to %s" % ("the boat for the mainland" if not is_instance_valid(bed) else "the %s" % bed.display_name())
 				if bed_cell == ParkMap.NO_CELL or not route_to(bed_cell):
 					_route.clear()
 			if _walk(dt, WALK):
@@ -98,14 +96,14 @@ func _process(delta: float) -> void:
 			if venue != null and not is_instance_valid(venue):
 				head_home()
 				return
-			var c := stroll_cell
-			if venue != null:
-				c = Shifts.door(venue)
-				status = "Off duty, on his way to the %s" % venue.display_name()
-			else:
-				status = "Off duty, taking a walk round the park"
 			if not _routed:
 				_routed = true
+				var c := stroll_cell
+				if venue != null:
+					c = Shifts.door(venue)
+					status = "Off duty, on his way to the %s" % venue.display_name()
+				else:
+					status = "Off duty, taking a walk round the park"
 				if c == ParkMap.NO_CELL or not route_to(c):
 					head_home()
 					return
@@ -113,9 +111,17 @@ func _process(delta: float) -> void:
 				_arrive()
 		Go.AT_OUTING:
 			stay -= dt
-			_stand()
 			if stay <= 0.0:
 				head_home()
+
+
+## Whether the one he is to relieve, now at cell `c`, has gone too far from
+## where his route ends for it to do: far off a few cells make no difference
+## (an eighth of the cells still to walk), close by every cell does. A way
+## over open ground takes about a millisecond to find, and before 2026-12-12
+## everyone on his way in found his again every two seconds.
+func _off_goal(c: Vector2i) -> bool:
+	return maxi(absi(c.x - _goal.x), absi(c.y - _goal.y)) > _route.size() / 8
 
 
 ## At the venue: inside for a meal (out of sight), at the counter or looking
@@ -123,11 +129,11 @@ func _process(delta: float) -> void:
 func _arrive() -> void:
 	go = Go.AT_OUTING
 	if venue == null or not is_instance_valid(venue):
-		stay = randf_range(10.0, 20.0)
+		stay = Game.staff.rng.randf_range(10.0, 20.0)
 		status = "Off duty, watching the park go by"
 		return
 	var serves := String(venue.data.get("serves", ""))
-	stay = float(Shifts.STAYS.get(serves, 16.0)) * randf_range(0.8, 1.3)
+	stay = float(Shifts.STAYS.get(serves, 16.0)) * Game.staff.rng.randf_range(0.8, 1.3)
 	if venue.broken:
 		stay = 2.0
 		return

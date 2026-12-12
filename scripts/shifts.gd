@@ -55,6 +55,7 @@ var unmet := 0         # handovers made where the newcomer stood (they never met
 var _posts := {}       # worker instance id -> {"w", "other", "done", "off", "due", "relief", "out"}
 var _beds := {}        # worker instance id -> Building (null: the mainland)
 var _tick := 0.0
+var _made := 0         # posts made so far
 var _rng := RandomNumberGenerator.new()
 
 
@@ -62,10 +63,15 @@ func _ready() -> void:
 	_rng.seed = 7_211
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0 or Game.reserve or Game.staff == null:
+## Once a tick (Staff's system, after those at work: docs/perf/tick-rest.md):
+## the posts every half game-second, and everyone off duty on his way.
+func sim_tick(dt: float) -> void:
+	if Game.reserve or Game.staff == null:
 		return
+	for c: Commuter in commuters.duplicate():   # (one who gets home leaves the list)
+		if is_instance_valid(c) and not c.is_queued_for_deletion():
+			c.sim_tick(dt)
+			c.ticked()
 	_tick -= dt
 	if _tick > 0.0:
 		return
@@ -124,7 +130,9 @@ static func index_at(t: float, off: float) -> int:
 
 
 func _new_post(w: Node3D) -> Dictionary:
-	var off := (float(absi(hash(w.get_instance_id() * 31 + 7)) % 1000) / 1000.0 * 2.0 - 1.0) * SPREAD
+	# By the count of posts made (not the worker's instance id, which differs from run to run).
+	_made += 1
+	var off := (float(absi(hash(_made * 31 + 7)) % 1000) / 1000.0 * 2.0 - 1.0) * SPREAD
 	var p: NpcProfile = w.get("profile")
 	return {"w": w, "other": NpcProfile.new(p.variant), "done": index_at(now(), off), "off": off,
 		"due": 0.0, "relief": null, "out": null}
@@ -363,10 +371,33 @@ func _send_out(c: Commuter) -> bool:
 static func door(b: Building) -> Vector2i:
 	if b == null or not is_instance_valid(b):
 		return ParkMap.NO_CELL
-	var cells := Game.map.access_cells(b, "staff")
-	if cells.is_empty():
-		cells = Game.map.access_cells(b, "walk")
-	return cells[0] if not cells.is_empty() else ParkMap.NO_CELL
+	var c := access(b, "staff")
+	return c if c != ParkMap.NO_CELL else access(b, "walk")
+
+
+## The first cell beside building `b` of `kind` (as `ParkMap.access_cells`),
+## NO_CELL if there is none. Kept for the map as it is now: finding it walks
+## round the whole building (tens of microseconds), the posts ask for their
+## doors twice a game-second, and it changes only when the paths, the fences
+## or the buildings do (`ParkMap.graph_version`).
+static func access(b: Building, kind: String) -> Vector2i:
+	var map := Game.map
+	if map.get_instance_id() != _access_map or map.graph_version != _access_version:
+		_access_map = map.get_instance_id()
+		_access_version = map.graph_version
+		_access.clear()
+	var key := "%d %s" % [b.get_instance_id(), kind]
+	var found: Variant = _access.get(key)
+	if found != null:
+		return found
+	var cells := map.access_cells(b, kind)
+	var c := cells[0] if not cells.is_empty() else ParkMap.NO_CELL
+	_access[key] = c
+	return c
+
+static var _access := {}
+static var _access_map := 0
+static var _access_version := -1
 
 
 ## The door of a vehicle's building, in the world (null if none).

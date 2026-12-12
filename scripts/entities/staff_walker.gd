@@ -3,8 +3,18 @@ extends Node3D
 ## A member of staff on foot who walks the guest paths (guest services, the
 ## advisers) or, with `off_path`, straight over open ground as well
 ## (landscapers). Subclasses decide where to go and what to do there.
+##
+## On the tick (docs/perf/tick-rest.md): a subclass's `sim_tick(dt)` walks the
+## route and decides. The Staff system calls it once a tick for everyone on
+## foot, then `ticked`. `draw_frame` puts the node between its last two places
+## and walks the legs by the ground covered: every frame near the camera,
+## every fourth further off than `FAR`, and not at all while he stands still.
+## The node's own `rotation.y` is the way he faces as simulated (it turns at
+## once, as it always did): the body under it turns round smoothly (`Gait`).
 
 const SPEED := 1.6
+## Further than this from the camera he is drawn afresh every fourth frame (meters).
+const FAR := 130.0
 
 var profile: NpcProfile
 var home: Building
@@ -21,12 +31,52 @@ var _version := -1
 var _body: MultiMeshInstance3D
 var _phase := 0.0
 var _gait := Gait.new()
+## Drawn between ticks (see `draw_frame`).
+var _ease := Eased.new(self)
+var _resting := false    # drawn standing still: nothing more to draw until he moves or turns
+var _far := false        # far from the camera when last drawn
+var _draw_dt := 0.0      # game time since he was last drawn
+var _slot := 0           # which of four frames he is drawn in when far off
+
+static var _made := 0
 
 
 func _make_body(person: NpcProfile) -> void:
 	profile = person
 	_body = Person.single(profile.variant, profile.look)
 	add_child(_body)
+	_slot = _made
+	_made += 1
+
+
+## After his tick (the Staff system): where he stands now and the way he faces
+## are his simulated place.
+func ticked() -> void:
+	_ease.ticked(rotation.y)
+
+
+## Drawn `alpha` of the way from the tick before to this one, the legs walked
+## by the ground covered in the `dt` game-seconds since the last frame.
+func draw_frame(dt: float, alpha: float) -> void:
+	_draw_dt += dt
+	if _far and (Eased.frame + _slot) & 3 != 0:
+		return
+	var moved := _ease.draw(alpha)
+	var step := _draw_dt
+	_draw_dt = 0.0
+	if (_resting and not moved) or step <= 0.0:
+		return
+	_far = Eased.far(position, FAR)
+	_gait.step(step, position, rotation.y)
+	_phase = _gait.phase
+	_body.rotation.y = _body_yaw()
+	Person.set_pose(_body, _gait.phase, _gait.stride)
+	_resting = not moved and _gait.stride <= 0.0 and absf(angle_difference(_gait.yaw, rotation.y)) < 0.01
+
+
+## The body's turn under the node: round to the way the legs are going.
+func _body_yaw() -> float:
+	return _gait.yaw - rotation.y
 
 
 func _start_at_home() -> void:
@@ -37,10 +87,10 @@ func _start_at_home() -> void:
 ## The cell at the building's door: on a path where it touches one, else (for
 ## staff who leave the paths) any open ground beside it.
 func home_cell() -> Vector2i:
-	var cells := Game.map.access_cells(home, "staff")
-	if cells.is_empty() and off_path:
-		cells = Game.map.access_cells(home, "walk")
-	return cells[0] if not cells.is_empty() else ParkMap.NO_CELL
+	var c := Shifts.access(home, "staff")
+	if c == ParkMap.NO_CELL and off_path:
+		c = Shifts.access(home, "walk")
+	return c
 
 
 ## Walks along the route. Returns true once there is nowhere left to go.
@@ -63,22 +113,13 @@ func _walk(dt: float, speed := SPEED) -> bool:
 		position += to / dist * step
 		rotation.y = atan2(to.x, to.z)
 	position.y = map.ground_y(position.x, position.z)
-	_stride(dt)
 	return _route.is_empty()
 
 
-## Standing: the legs come to rest (a step or two, not a snap).
+## Standing: nothing to simulate. The legs come to rest when he is drawn (a
+## step or two, not a snap: `draw_frame`).
 func _stand() -> void:
-	_stride(Game.sim_dt(get_process_delta_time()))
-
-
-## Walks the legs by the ground covered since the last frame and turns the
-## body round to the way it is going (see Gait).
-func _stride(dt: float) -> void:
-	_gait.step(dt, position, rotation.y)
-	_phase = _gait.phase
-	_body.rotation.y = _gait.yaw - rotation.y
-	Person.set_pose(_body, _gait.phase, _gait.stride)
+	pass
 
 
 ## Plans a walk to cell `c`: along the paths (bollards too), or for `off_path` staff

@@ -93,7 +93,15 @@ var unfilled := {}
 ## "summary", "advice", "stars", "rating"}, or {} if there has never been one.
 var report := {}
 
+## The staff's own random numbers (pauses, picks, how long an outing lasts): a
+## stream apart, seeded from the run's seed, so that nothing drawn per frame
+## shifts what the staff do and they shift nobody else's dice.
+var rng := RandomNumberGenerator.new()
+
 var _tick := 0.0
+## During `_sync` only: the park's buildings by kind, counted once for the round.
+var _census := {}
+var _counted := false
 var _threats: Array[Vector3] = []
 var _threats_at := -10.0
 var _report_t := 0.0
@@ -107,12 +115,18 @@ func _ready() -> void:
 	grounds.setup(Game.map.n)
 	shifts = Shifts.new()
 	add_child(shifts)
+	rng.seed = hash("staff %d" % int(Sim.core.call("seed")))
+	# On the tick (docs/perf/tick-rest.md): first the nodes drawn between ticks
+	# go back to their simulated places, then the systems step in their slots.
+	Eased.begin()
+	Sim.register("staff", self)
+	Sim.register("vehicles", Vehicle.Fleet.new())
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+## One tick (Sim slot "staff"): the half-second round (who is employed, jobs
+## for the jeeps and trucks, the guests' report), then everyone at work on
+## foot, then the shifts and those off duty.
+func sim_tick(dt: float) -> void:
 	_tick -= dt
 	if _tick <= 0.0:
 		_tick = 0.5
@@ -122,6 +136,46 @@ func _process(delta: float) -> void:
 		_assign("ranger", _ranger_jobs())
 		_assign("maintenance", _maintenance_jobs())
 		_update_report(0.5)
+	for c in cleaners:
+		c.sim_tick(dt)
+		c.ticked()
+	for g in gardeners:
+		g.sim_tick(dt)
+		g.ticked()
+	for s in surveyors:
+		s.sim_tick(dt)
+		s.ticked()
+	for g in guards:
+		g.sim_tick(dt)
+		g.ticked()
+	for m in managers:
+		m.sim_tick(dt)
+		m.ticked()
+	for p in paleontologists:
+		p.sim_tick(dt)
+		p.ticked()
+	shifts.sim_tick(dt)
+
+
+## Every frame: everyone on foot between his last two simulated places, the
+## legs walked by the ground covered in the frame's game time.
+func draw_frame(delta: float, alpha: float) -> void:
+	var dt := Game.sim_dt(delta)
+	for c in cleaners:
+		c.draw_frame(dt, alpha)
+	for g in gardeners:
+		g.draw_frame(dt, alpha)
+	for s in surveyors:
+		s.draw_frame(dt, alpha)
+	for g in guards:
+		g.draw_frame(dt, alpha)
+	for m in managers:
+		m.draw_frame(dt, alpha)
+	for p in paleontologists:
+		p.draw_frame(dt, alpha)
+	for c in shifts.commuters:
+		if is_instance_valid(c):
+			c.draw_frame(dt, alpha)
 
 
 func to_dict() -> Dictionary:
@@ -172,9 +226,10 @@ static func wage(kind: String) -> int:
 
 ## Most that can be employed: the crew of every building of that kind.
 func capacity(kind: String) -> int:
+	var n := (_census.get(kind, []) as Array).size() if _counted else Game.count_buildings(kind)
 	if ONE_PER_PARK.has(kind):
-		return mini(1, Game.count_buildings(kind))
-	return crew_size(kind) * Game.count_buildings(kind)
+		return mini(1, n)
+	return crew_size(kind) * n
 
 
 func employed(kind: String) -> int:
@@ -215,10 +270,13 @@ func pays(b: Building) -> bool:
 ## evenly, earlier buildings first.
 func _posts(kind: String) -> Dictionary:
 	var out := {}
-	var mine: Array[Building] = []
-	for b in Game.buildings:
-		if b.data.get("kind", "") == kind:
-			mine.append(b)
+	var mine: Array = []
+	if _counted:
+		mine = _census.get(kind, [])
+	else:
+		for b in Game.buildings:
+			if b.data.get("kind", "") == kind:
+				mine.append(b)
 	if mine.is_empty():
 		return out
 	var staff := employed(kind)
@@ -371,6 +429,25 @@ func request_tranq(d: Dinosaur) -> void:
 		Game.post("A ranger has been sent to tranquilize %s." % d.display_name, "info", true)
 
 
+## The path tiles with litter a cleaner would sweep (`Cleaner.SWEEP_FROM`), as
+## of this game-second: one pass over the paths for every cleaner who is
+## looking for work. (A tile swept since may still be listed: the cleaner
+## looks at its litter again.)
+func littered() -> PackedInt64Array:
+	if Sim.tick - _littered_at >= 15 or Sim.tick < _littered_at:
+		_littered_at = Sim.tick
+		_littered = PackedInt64Array()
+		var map := Game.map
+		var litter := map.litter
+		for id in map.staff_graph.get_point_ids():
+			if litter[id] >= Cleaner.SWEEP_FROM:
+				_littered.append(id)
+	return _littered
+
+var _littered := PackedInt64Array()
+var _littered_at := -1000
+
+
 ## Tiles other cleaners are already heading for.
 func cleaner_targets(except: Cleaner) -> Dictionary:
 	var out := {}
@@ -397,6 +474,25 @@ func building_moved(b: Building) -> void:
 ## Also lays off staff beyond what the player employs (a vehicle once it is
 ## back from its job, so no dinosaur is dropped and no guest stranded).
 func _sync() -> void:
+	# One look at the park's buildings for the whole round (it runs twice a
+	# game-second: asking Game for each kind's count, and looking each
+	# employee's building up in the list, took two to four milliseconds).
+	_census.clear()
+	var live := {}
+	for b in Game.buildings:
+		live[b] = true
+		var kind: String = b.data.get("kind", "")
+		if kind != "":
+			if not _census.has(kind):
+				_census[kind] = []
+			(_census[kind] as Array).append(b)
+	_counted = true
+	_sync_crews(live)
+	_counted = false
+	_census.clear()
+
+
+func _sync_crews(live: Dictionary) -> void:
 	_update_buses()
 	var posts := {}   # building -> how many work from it
 	for k in kinds():
@@ -404,7 +500,7 @@ func _sync() -> void:
 	var have := {}
 	for i in range(vehicles.size() - 1, -1, -1):
 		var v := vehicles[i]
-		var gone := not is_instance_valid(v.home) or not Game.buildings.has(v.home)
+		var gone := not is_instance_valid(v.home) or not live.has(v.home)
 		var n := 0 if gone else int(have.get(v.home, 0)) + 1
 		var surplus := not gone and n > int(posts.get(v.home, 0)) and not v.has_job() and v.carrying == null and v.riders.is_empty() and not v.player_aboard
 		if gone or surplus:
@@ -417,21 +513,21 @@ func _sync() -> void:
 			vehicles.remove_at(i)
 		else:
 			have[v.home] = n
-	_trim(cleaners, posts, have)
-	_trim(gardeners, posts, have)
-	_trim(surveyors, posts, have)
+	_trim(cleaners, posts, have, live)
+	_trim(gardeners, posts, have, live)
+	_trim(surveyors, posts, have, live)
 	# A Security Post: two guards on foot, and its third employee has the cart.
 	var foot := {}
 	for b: Building in posts:
 		if b.data.get("kind", "") == "security":
 			foot[b] = mini(GUARDS_ON_FOOT, int(posts[b]))
-	_trim(guards, foot, have)
+	_trim(guards, foot, have, live)
 	var carted := {}
 	if Game.security != null:
 		var carts := Game.security.carts
 		for i in range(carts.size() - 1, -1, -1):
 			var c := carts[i]
-			var gone := not is_instance_valid(c.home) or not Game.buildings.has(c.home)
+			var gone := not is_instance_valid(c.home) or not live.has(c.home)
 			if gone or (int(posts.get(c.home, 0)) <= GUARDS_ON_FOOT and c.is_free() and c.pilot == null):
 				c.dismiss()
 				if Game.selected == c:
@@ -440,8 +536,8 @@ func _sync() -> void:
 				carts.remove_at(i)
 			else:
 				carted[c.home] = true
-	_trim(managers, posts, have)
-	_trim(paleontologists, posts, have)
+	_trim(managers, posts, have, live)
+	_trim(paleontologists, posts, have, live)
 	for b: Building in posts:
 		var kind: String = b.data.get("kind", "")
 		for k in range(int(have.get(b, 0)), int(posts[b])):
@@ -492,11 +588,11 @@ func _sync() -> void:
 
 ## Removes staff on foot whose building is gone or who are no longer employed,
 ## counting the rest into `have` (building -> number).
-func _trim(list: Array, posts: Dictionary, have: Dictionary) -> void:
+func _trim(list: Array, posts: Dictionary, have: Dictionary, live: Dictionary) -> void:
 	for i in range(list.size() - 1, -1, -1):
 		var w: Node3D = list[i]
 		var home: Variant = w.get("home")
-		var gone := not is_instance_valid(home) or not Game.buildings.has(home)
+		var gone := not is_instance_valid(home) or not live.has(home)
 		var n := int(have.get(home, 0)) + 1 if not gone else 0
 		if gone or n > int(posts.get(home, 0)):
 			if Game.selected == w:
@@ -639,10 +735,10 @@ func _update_buses() -> void:
 		if kind == "bus_depot" and depot == null:
 			depot = b
 		elif kind == "bus_stop":
-			var walk := map.access_cells(b, "visitor")
-			var road := map.access_cells(b, "road")
-			if not walk.is_empty() and not road.is_empty():
-				_stop_cells[b] = {"walk": walk[0], "road": road[0]}
+			var walk := Shifts.access(b, "visitor")
+			var road := Shifts.access(b, "road")
+			if walk != ParkMap.NO_CELL and road != ParkMap.NO_CELL:
+				_stop_cells[b] = {"walk": walk, "road": road}
 				stops.append(b)
 	var route: Array[Building] = []
 	# No bus runs without a driver (Staff window): guests then walk.

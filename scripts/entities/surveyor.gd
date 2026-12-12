@@ -19,19 +19,15 @@ func setup(office: Building) -> void:
 	_make_body(NpcProfile.new(Person.TYPE_DRIVER))
 	display_name = "Guest Services: %s" % profile.first_name
 	_start_at_home()
-	_think = randf() * 3.0
+	_think = Game.staff.rng.randf() * 3.0 if Game.staff != null else 0.0
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+func sim_tick(dt: float) -> void:
 	if _guest != null and (not is_instance_valid(_guest) or _guest.hidden):
 		_guest = null
 		_asking = 0.0
 	if _asking > 0.0:
 		_asking -= dt
-		_stand()
 		if _guest != null:
 			var to := _guest.position - position
 			rotation.y = atan2(to.x, to.z)
@@ -52,8 +48,6 @@ func _process(delta: float) -> void:
 				status = "Asking %s about %s visit" % [_guest.display_name, _guest.his()]
 			elif not route_to(Game.map.world_to_cell(_guest.position)):
 				_guest = null
-		else:
-			_stand()
 
 
 ## A guest on the paths near the office, nearest first (with some chance).
@@ -65,7 +59,7 @@ func _pick() -> void:
 	for v in Game.visitors:
 		if v.hidden or v.is_follower():
 			continue
-		var d := v.position.distance_to(position) * randf_range(0.6, 1.4)
+		var d := v.position.distance_to(position) * Game.staff.rng.randf_range(0.6, 1.4)
 		if Vector2(Game.map.world_to_cell(v.position) - home.origin).length() < WORK_RADIUS and d < best_d:
 			best_d = d
 			best = v

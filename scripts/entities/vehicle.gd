@@ -12,6 +12,11 @@ extends Node3D
 ## up to turn round). The body (a child of this node) is sprung: it pitches
 ## with the slope, dives, squats and leans. Riders and cargo stay on the
 ## node, so they are not swung around by that lean.
+##
+## Vehicles step on the simulation's tick (`sim_tick`, called by `Fleet` in
+## Sim's "vehicles" slot) and are drawn between ticks (`draw_frame`): see "On
+## the tick" below and docs/perf/tick-rest.md. With the owner at the wheel a
+## vehicle is his, frame by frame (`_process`).
 
 const SPEED := 11.0
 const CATCH_REACH := 7.0     # meters from a wild goat or pig at which rangers can take it
@@ -80,8 +85,26 @@ var _drove := false
 ## Steering, speed, lanes and looking out for others: see Drive.
 var drive: Drive
 var _body: MeshInstance3D
+## Drawn between ticks (see "On the tick"): the node between its last two
+## simulated places, and the heading and the body's lean of the tick before.
+var _ease := Eased.new(self)
+var _heading_was := 0.0
+var _pitch_was := 0.0
+var _roll_was := 0.0
+var _heading_now := 0.0  # the heading the springs last stepped at
+var _pose_tick := -1     # the last tick its heading or lean changed
+var _posed := false      # the node shows the pose it came to rest in
+var _calm := false       # the springs are at rest on the ground under it
+var _rest := 0           # ticks it has stood calm
+
+var _door_dt := 0.0      # game time since the passengers at the door were last drawn
+var _door_wait := 0      # frames since then
 
 static var _meshes := {}
+## Every vehicle in the park, the old truck of a reserve too, in the order made.
+static var all: Array[Vehicle] = []
+## How near the camera a bus or tour jeep shows who is aboard (meters).
+const VIEW_NEAR := Seating.SHOW_REACH * 1.2
 
 
 func setup(k: String, station: Building) -> void:
@@ -114,6 +137,7 @@ func setup(k: String, station: Building) -> void:
 		drive.length = 4.4
 		drive.solid_trees = true
 		_eye = Seating.eye(k, Seating.plan(k)["driver"])
+		_driver.visible = false   # he sits at the wheel himself (Player._seated)
 		return
 	position = Game.map.cell_center(_park_cell())
 	phase = "wait" if k == "tour" else ""
@@ -131,6 +155,8 @@ func park_at(p: Vector3, h: float) -> void:
 	_roll = 0.0
 	_pitch_v = 0.0
 	_roll_v = 0.0
+	_show_pose()
+	_ease.reset()
 
 
 ## World-space eye of the reserved passenger seat, including suspension travel.
@@ -183,51 +209,124 @@ func dismiss() -> void:
 	riders.clear()
 
 
+# --- On the tick ---------------------------------------------------------------
+# A vehicle steps on the simulation's tick and is drawn between ticks
+# (docs/perf/tick-rest.md). During a tick the node stands where the simulation
+# has it, so `Drive` and everything that reads `position` see the truth. When
+# the frame is drawn the node is put between its last two places (`Eased`),
+# turned between its last two headings and leaned between the springs' last
+# two states. With the owner at the wheel it is his, frame by frame and in
+# real time (`_process`): the tick leaves it alone.
+
+func _enter_tree() -> void:
+	if not all.has(self):
+		all.append(self)
+
+
+func _exit_tree() -> void:
+	all.erase(self)
+
+
+## The system: every vehicle's tick, then every vehicle drawn (Sim slot
+## "vehicles", registered by Staff when the park is built). One stopped with
+## `set_process(false)` (tests, pictures) stands as it is.
+class Fleet extends RefCounted:
+	func sim_tick(dt: float) -> void:
+		var i := 0
+		while i < Vehicle.all.size():
+			var v := Vehicle.all[i]
+			i += 1
+			if v.is_processing() and not v.is_queued_for_deletion() and v.drive != null:
+				v.sim_tick(dt)
+
+	func draw_frame(delta: float, alpha: float) -> void:
+		for v in Vehicle.all:
+			if v.is_processing() and v.drive != null:
+				v.draw_frame(delta, alpha)
+
+
+## The owner at the wheel: driven by the keys, in real time (paused too).
 func _process(delta: float) -> void:
+	if pilot == null:
+		return
 	_show_aboard()
 	if kind == "bus":
 		_show_door(delta)
-		if pilot != null:
-			_owner_stop(minf(delta, 0.1))
+		_owner_stop(minf(delta, 0.1))
 		if not _doors.is_empty():
 			# In real time while the owner drives (he drives paused too).
-			_tick_doors(minf(delta, 0.1) if pilot != null else Game.sim_dt(delta))
+			_tick_doors(minf(delta, 0.1))
+	_manual(minf(delta, 0.1))
+
+
+## One tick of its crew's work: the job, the round or the tour, then the
+## springs and what it carries.
+func sim_tick(dt: float) -> void:
 	if pilot != null:
-		_manual(minf(delta, 0.1))
 		return
+	if kind == "bus" and not _doors.is_empty():
+		_door_step(dt)
 	if kind == "old_truck":
 		# Nobody at the wheel: it rolls to a stop where he left it.
-		var idle := Game.sim_dt(delta)
-		if idle > 0.0 and (absf(drive.speed) > 0.01 or absf(_pitch_v) + absf(_roll_v) > 0.001):
-			drive.idle(idle)
+		if absf(drive.speed) > 0.01 or absf(_pitch_v) + absf(_roll_v) > 0.001:
+			drive.idle(dt)
 			_heading = drive.heading
 			_speed = drive.speed
 			_yaw_rate = drive.yaw_rate
-			_pose(idle)
+			_settle(dt)
+		_ease.ticked()
 		return
-	var dt := Game.sim_dt(delta) * Player.work_boost(self)   # faster for a while after a chat with the owner
-	if dt <= 0.0:
-		return
+	var step := dt * Player.work_boost(self)   # faster for a while after a chat with the owner
 	if kind == "tour":
-		_process_tour(dt)
+		_process_tour(step)
 	elif kind == "bus":
-		_process_bus(dt)
+		_process_bus(step)
 	else:
-		_process_ranger(dt)
+		_process_ranger(step)
 	if not _drove:
-		# Nothing to drive to this frame: roll to a stop.
-		drive.idle(dt)
+		# Nothing to drive to this tick: roll to a stop.
+		drive.idle(step)
 		_heading = drive.heading
 		_speed = drive.speed
 		_yaw_rate = drive.yaw_rate
 	_drove = false
-	_pose(dt)
-	if carrying != null and is_instance_valid(carrying):
-		carrying.position = position
-	if kind == "tour" or kind == "bus":
-		for v in riders:
-			if is_instance_valid(v):
-				v.position = position
+	_settle(step)
+	_carry_along()
+	_ease.ticked()
+
+
+## Drawn `alpha` of the way from the tick before to this one. Changes only
+## what is seen: the node's place and turn, the body's lean, who sits aboard,
+## the door's leaves and the passengers walking on and off.
+func draw_frame(delta: float, alpha: float) -> void:
+	if pilot != null:
+		return   # posed where he drives it (`_manual`)
+	if kind == "bus" or kind == "tour":
+		# Who sits aboard is seen only from near (`Seating.SHOW_REACH`): from
+		# further off they are not made again each time somebody gets on or off
+		# (a full bus's passengers take tens of milliseconds to make), and the
+		# passengers walking at the door are drawn afresh a few times a second.
+		var near := not Eased.far(position, VIEW_NEAR)
+		if kind == "bus":
+			_show_door(delta)
+			if _doors.is_empty():
+				_door_dt = 0.0
+			else:
+				_door_dt += Game.sim_dt(delta)
+				_door_wait += 1
+				if near or _door_wait >= 4:
+					_door_show(_door_dt, alpha)
+					_door_dt = 0.0
+					_door_wait = 0
+		if near and (Sim.ticks_frame > 0 or _aboard_key < 0):
+			_show_aboard()
+	_ease.draw(alpha)
+	if _pose_tick == Sim.tick and alpha < 1.0:
+		_posed = false
+		_body.rotation = Vector3(lerpf(_pitch_was, _pitch, alpha), 0.0, lerpf(_roll_was, _roll, alpha))
+		rotation.y = lerp_angle(_heading_was, _heading, alpha)
+	elif not _posed:
+		_show_pose()
 
 
 # --- Who is aboard ------------------------------------------------------------
@@ -237,8 +336,7 @@ func _process(delta: float) -> void:
 ## the wheel, or in the crew seat while the owner drives.
 func _show_aboard() -> void:
 	if kind == "old_truck":
-		_driver.visible = false   # he sits at the wheel himself (Player._seated)
-		return
+		return   # he sits at the wheel himself (Player._seated): no driver is drawn
 	var owner_drives := pilot != null
 	if _driver.visible == owner_drives:
 		_driver.visible = not owner_drives
@@ -301,6 +399,8 @@ func take_over(pl: Player) -> String:
 	var doing := busy_with()
 	pilot = pl
 	_parked = false
+	_ease.reset()   # his from where it is drawn
+	_show_aboard()
 	drive.offroad_factor = 1.0 if kind == "tour" else OFFROAD_FACTOR
 	if kind == "old_truck":
 		drive.offroad_factor = 1.0   # there are no roads on a reserve's island
@@ -314,6 +414,9 @@ func take_over(pl: Player) -> String:
 ## on with what it was doing.
 func hand_back() -> void:
 	pilot = null
+	_ease.reset()
+	_calm = false
+	_show_aboard()
 	if kind == "old_truck":
 		return
 	OwnerJobs.resume(self)
@@ -417,7 +520,9 @@ func _park_cell() -> Vector2i:
 		cells = Game.map.access_cells(home, kind_wanted)
 	if cells.is_empty():
 		return Game.map.nearest_walkable(home.origin + Vector2i(-1, 0), 6)
-	return cells[home.get_instance_id() % cells.size()] if kind != "tour" else cells[0]
+	# Which of them: by where the building stands (not by an instance id, which
+	# differs from run to run).
+	return cells[posmod(home.origin.x * 7 + home.origin.y * 13, cells.size())] if kind != "tour" else cells[0]
 
 
 func _go_to(c: Vector2i) -> bool:
@@ -485,12 +590,25 @@ func _halt() -> void:
 	_speed = 0.0
 	_speed_prev = 0.0
 	_yaw_rate = 0.0
+	_calm = false   # the ground under it is new
 
 
-## Sits the body on the ground under the wheels. The body is sprung: it dives
-## under braking, squats pulling away, leans out of corners and rocks back
-## after each, and jolts over rough ground off the road.
-func _pose(dt: float) -> void:
+## Sits it on the ground under the wheels and steps the springs (simulated,
+## once a tick; `_show_pose` or `draw_frame` shows the result). The body is
+## sprung: it dives under braking, squats pulling away, leans out of corners
+## and rocks back after each, and jolts over rough ground off the road.
+## One that stands with its springs at rest is left alone, but for a look at
+## the ground under it about once a game-second (the land may be raised).
+func _settle(dt: float) -> void:
+	if _calm and _speed == 0.0 and _speed_prev == 0.0:
+		_rest += 1
+		if _rest & 15 != 0:
+			return
+	else:
+		_rest = 0
+	_heading_was = _heading_now
+	_pitch_was = _pitch
+	_roll_was = _roll
 	var map := Game.map
 	var fwd := Vector3(sin(_heading), 0.0, cos(_heading))
 	var right := Vector3(fwd.z, 0.0, -fwd.x)
@@ -521,7 +639,7 @@ func _pose(dt: float) -> void:
 	pitch_t = clampf(pitch_t, -0.42, 0.42)
 	roll_t = clampf(roll_t, -0.28, 0.28)
 	# Springs and dampers (a little under-damped, so it settles with one rock).
-	# Cut into short steps: fast-forward frames are long.
+	# Cut into short steps: a tick is long.
 	var steps := clampi(ceili(dt / 0.02), 1, 8)
 	var h := dt / steps
 	for i in steps:
@@ -529,9 +647,28 @@ func _pose(dt: float) -> void:
 		_roll_v += ((roll_t - _roll) * 90.0 - _roll_v * 11.0) * h
 		_pitch += _pitch_v * h
 		_roll += _roll_v * h
+	_heading_now = _heading
+	_calm = absf(_pitch_v) + absf(_roll_v) < 0.0004 and absf(pitch_t - _pitch) + absf(roll_t - _roll) < 0.0004
+	_pose_tick = Sim.tick
+	_posed = false
+
+
+## Shows the pose as simulated, with nothing eased toward it: the body's lean
+## and the way it points.
+func _show_pose() -> void:
+	_posed = true
+	_pose_tick = -1
+	_heading_now = _heading
 	if _body != null:
 		_body.rotation = Vector3(_pitch, 0.0, _roll)
 	rotation.y = _heading
+
+
+## Simulates and shows in one go (the owner at the wheel, a vehicle put somewhere).
+func _pose(dt: float) -> void:
+	_calm = false
+	_settle(dt)
+	_show_pose()
 
 
 func _flat_dist(p: Vector3) -> float:
@@ -657,12 +794,9 @@ func _process_catch(dt: float) -> void:
 			phase = "work"
 			_timer = 3.0
 			return
-		_repath -= dt
-		if _repath <= 0.0 or _route.is_empty():
-			_repath = 1.5
-			if not _go_to(a.cell()):
-				_finish()
-				return
+		if not _route_after(a.cell(), dt, 1.5):
+			_finish()
+			return
 		_drive(dt, SPEED)
 	else:
 		_timer -= dt
@@ -717,13 +851,29 @@ func _chase(d: Dinosaur, dt: float, reach: float) -> bool:
 	if _flat_dist(d.position) < reach:
 		_route.clear()
 		return true
-	_repath -= dt
-	if _repath <= 0.0 or _route.is_empty():
-		_repath = 1.0
-		if not _go_to(d.cell()):
-			return false
+	if not _route_after(d.cell(), dt, 1.0):
+		return false
 	_drive(dt, SPEED)
 	return false
+
+
+## Keeps a route to an animal now at cell `c`, looked at every `every`
+## game-seconds: a new one when there is none, or when the animal has gone
+## too far from where this one ends. Far off a few cells make no difference
+## (an eighth of the cells still to go), close by every cell does. False: no
+## way there. A route across the island takes milliseconds to find, and a
+## grazing goat hardly moves: before 2026-12-12 it was found again every time.
+func _route_after(c: Vector2i, dt: float, every: float) -> bool:
+	_repath -= dt
+	if not _route.is_empty():
+		if _repath > 0.0:
+			return true
+		_repath = every
+		var end := Game.map.world_to_cell(_route[_route.size() - 1])
+		if maxi(absi(end.x - c.x), absi(end.y - c.y)) <= _route.size() / 8:
+			return true
+	_repath = every
+	return _go_to(c)
 
 
 func _process_tranq(d: Dinosaur, dt: float) -> void:
@@ -987,6 +1137,12 @@ func let_off_here(cell: Vector2i) -> void:
 # the simulation (`Visitor.leave_bus`) when its last member is on the ground; a
 # party getting on is aboard at once and joins the seated mesh when all of it
 # has reached its places.
+#
+# On the tick (2026-12-12) the two halves are apart. The simulation keeps only
+# times: the door clock, when each passenger sets off ("start") and how long
+# his way takes ("took", from where the simulation has him), so the bus leaves
+# at the same tick whatever is drawn (`_door_step`). The drawing walks each one
+# along his way from where he is drawn, in that time (`_door_show`).
 
 ## The door is opposite the driver, between the front bench and the first row.
 const DOOR := Vector3(-0.77, Seating.BUS_FLOOR, 1.63)
@@ -1004,6 +1160,9 @@ const STOP_NEAR := 14.0
 const SEAT_STAND := 0.3
 ## The doors never hold the bus longer than this.
 const DOOR_LIMIT := 45.0
+## Game-seconds a passenger who stands still is drawn afresh: his legs come to
+## rest and he turns to face the way he should in that time.
+const DOOR_SETTLE := 1.6
 
 
 ## Where a place is entered from on foot, in the bus's space.
@@ -1030,19 +1189,19 @@ func _walk_off(leads: Array[Visitor], cell: Vector2i) -> float:
 			# Clear of the door, in a loose group, until the party is together.
 			var wait := Vector3(DOOR_OUT.x - 0.75 - 0.55 * (n % 2), 0.0, DOOR_OUT.z - 0.7 - 0.6 * (n / 2) - 0.35 * (all.size() % 3))
 			var pts: Array[Vector3] = [aisle, Vector3(aisle.x, aisle.y, DOOR.z), DOOR, DOOR_STEP, DOOR_OUT, wait]
-			all.append({"v": m, "lead": lead.get_instance_id(), "on": false, "pts": pts, "i": 0, "at": from, "done": false})
+			all.append({"v": m, "lead": lead.get_instance_id(), "on": false, "pts": pts, "from": from, "took": _way_length(from, pts) / DOOR_PACE, "done": false})
 			m.bus_walk = true
 			n += 1
 		if n == 0:
 			lead.leave_bus(cell)
 		else:
 			_door_parties[lead.get_instance_id()] = {"lead": lead, "on": false, "left": n, "cell": cell}
-	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["at"] as Vector3).z > (b["at"] as Vector3).z)
+	all.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["from"] as Vector3).z > (b["from"] as Vector3).z)
 	var clear_at := 0.0
 	for k in all.size():
 		var w := all[k]
 		w["start"] = DOOR_SWING + k * DOOR_GAP
-		var at: Vector3 = w["at"]
+		var at: Vector3 = w["from"]
 		clear_at = maxf(clear_at, DOOR_SWING + k * DOOR_GAP + (absf(at.x - Seating.BUS_AISLE) + absf(DOOR.z - at.z) + 2.2) / DOOR_PACE)
 		_doors.append(w)
 	return clear_at
@@ -1051,6 +1210,8 @@ func _walk_off(leads: Array[Visitor], cell: Vector2i) -> float:
 ## Those getting on follow, the ones who sit furthest back first.
 func _walk_on(leads: Array[Visitor], clear_at: float) -> void:
 	var all: Array[Dictionary] = []
+	# The bus's space as simulated (the body's lean is only drawn).
+	var here := Transform3D(Basis(Vector3.UP, _heading), position).affine_inverse()
 	for lead in leads:
 		var group: Array[Visitor] = [lead]
 		var n := 0
@@ -1060,7 +1221,10 @@ func _walk_on(leads: Array[Visitor], clear_at: float) -> void:
 			var to := _place_stand(_places[m.get_instance_id()])
 			var aisle := Vector3(Seating.BUS_AISLE, to.y, to.z)
 			var pts: Array[Vector3] = [DOOR_OUT, DOOR_STEP, DOOR, Vector3(aisle.x, aisle.y, DOOR.z), aisle, to]
-			all.append({"v": m, "lead": lead.get_instance_id(), "on": true, "pts": pts, "i": 0, "done": false})
+			# How long his way takes: from where the simulation has him, round the bus if need be.
+			var from: Vector3 = here * m.position
+			from.y = 0.0
+			all.append({"v": m, "lead": lead.get_instance_id(), "on": true, "pts": pts, "from": from, "took": _way_length(from, _way_round(from) + pts) / DOOR_PACE, "done": false})
 			m.bus_walk = true
 			_boarding[m.get_instance_id()] = true
 			n += 1
@@ -1076,6 +1240,28 @@ func _walk_on(leads: Array[Visitor], clear_at: float) -> void:
 		_doors.append(all[k])
 
 
+## The points that take someone standing at `from` (the bus's space) round the
+## bus to its door side: none if he is there already.
+func _way_round(from: Vector3) -> Array[Vector3]:
+	var pts: Array[Vector3] = []
+	if from.x > -1.35:
+		var end := 4.8 if from.z > 0.3 else -4.7
+		if absf(from.z) < absf(end):
+			pts.append(Vector3(maxf(from.x, 1.75), 0.0, end))
+		pts.append(Vector3(DOOR_OUT.x, 0.0, end))
+	return pts
+
+
+## Meters from `from` along `pts`.
+func _way_length(from: Vector3, pts: Array[Vector3]) -> float:
+	var d := 0.0
+	var at := from
+	for p in pts:
+		d += at.distance_to(p)
+		at = p
+	return d
+
+
 ## A point of the bus's space in the world; below the floor it comes down to the ground.
 func _door_world(at: Vector3) -> Vector3:
 	var p: Vector3 = _body.global_transform * at
@@ -1085,15 +1271,21 @@ func _door_world(at: Vector3) -> Vector3:
 	return p
 
 
+## Both halves at once: the owner at the wheel (real time, frame by frame) and tests.
 func _tick_doors(dt: float) -> void:
+	_door_step(dt)
+	_door_show(dt, 1.0)
+
+
+## The simulated half (once a tick): the door clock, who has reached the end
+## of his way, and the parties that are all through.
+func _door_step(dt: float) -> void:
 	if dt <= 0.0 or _doors.is_empty():
 		return
 	_door_clock += dt
 	if (pilot != null and absf(drive.speed) > 0.5) or _door_clock > DOOR_LIMIT:
 		_clear_doors()   # the owner drove off, or something held them up
 		return
-	var basis := _body.global_transform.basis
-	var ahead := atan2(basis.z.x, basis.z.z)
 	var finished: Array[int] = []
 	for w in _doors:
 		var v: Visitor = w["v"]
@@ -1103,52 +1295,74 @@ func _tick_doors(dt: float) -> void:
 				w["done"] = true
 				if not party.is_empty():
 					party["left"] -= 1
-		elif w["done"]:
-			v.present_step(_door_world(w["at"]), dt, ahead if w["on"] else NAN)
-			continue
-		elif _door_clock < float(w["start"]):
-			if w["on"]:
-				v.present_step(v.draw_pos, dt)   # still waiting at the stop
-			else:
-				v.present_step(_door_world(w["at"]), dt, ahead)   # standing at his seat
-			continue
+		elif w["done"] or _door_clock < float(w["start"]) + float(w["took"]):
+			continue   # at his place, or still on his way
 		else:
-			var pts: Array[Vector3] = w["pts"]
-			if not w.has("at"):
-				# Sets off from where he is standing, round the bus if need be.
-				var from: Vector3 = _body.global_transform.affine_inverse() * v.draw_pos
-				from.y = 0.0
-				w["at"] = from
-				if from.x > -1.35:
-					var end := 4.8 if from.z > 0.3 else -4.7
-					pts.insert(0, Vector3(DOOR_OUT.x, 0.0, end))
-					if absf(from.z) < absf(end):
-						pts.insert(0, Vector3(maxf(from.x, 1.75), 0.0, end))
-			var at: Vector3 = w["at"]
-			var left := DOOR_PACE * dt
-			var i: int = w["i"]
-			while left > 0.0 and i < pts.size():
-				var to := pts[i] - at
-				var d := to.length()
-				if d <= left:
-					at = pts[i]
-					left -= d
-					i += 1
-				else:
-					at += to / d * left
-					left = 0.0
-			w["at"] = at
-			w["i"] = i
-			v.present_step(_door_world(at), dt)
-			if i >= pts.size():
-				w["done"] = true
-				party["left"] -= 1
+			w["done"] = true
+			party["left"] -= 1
 		if not party.is_empty() and int(party["left"]) <= 0 and not finished.has(w["lead"]):
 			finished.append(w["lead"])
 	for id in finished:
 		_door_party_done(id, true)
 	if _doors.is_empty():
 		_timer = maxf(_timer, 1.2)   # the doors close, then it pulls away
+
+
+## The drawn half (every frame): each passenger where he is on his way, with
+## the door clock `alpha` of the way from the tick before to this one. `dt` is
+## the game time the frame took (his legs go by how far he is moved in it).
+func _door_show(dt: float, alpha: float) -> void:
+	if dt <= 0.0 or _doors.is_empty():
+		return
+	var clock := _door_clock - (1.0 - alpha) * Sim.TICK
+	var basis := _body.global_transform.basis
+	var ahead := atan2(basis.z.x, basis.z.z)
+	for w in _doors:
+		var v: Visitor = w["v"]
+		var party: Dictionary = _door_parties.get(w["lead"], {})
+		if not is_instance_valid(v) or v.dead or party.is_empty() or not is_instance_valid(party["lead"]):
+			continue
+		var pts: Array[Vector3] = w["pts"]
+		var gone := clock - float(w["start"])
+		var took: float = w["took"]
+		if gone < 0.0 or gone >= took:
+			# Standing: drawn until his legs and the way he faces have settled,
+			# then left as he is (most of those at a door are standing).
+			var still: float = w.get("still", 0.0)
+			if still > DOOR_SETTLE:
+				continue
+			w["still"] = still + dt
+			if gone >= took:
+				v.present_step(_door_world(pts[pts.size() - 1]), dt, ahead if w["on"] else NAN)
+			elif w["on"]:
+				v.present_step(v.draw_pos, dt)   # still waiting at the stop
+			else:
+				v.present_step(_door_world(w["from"]), dt, ahead)   # standing at his seat
+		else:
+			w["still"] = 0.0
+			if not w.has("way"):
+				# His way as drawn: from where he is drawn, round the bus if need be.
+				var from: Vector3 = w["from"]
+				var way: Array[Vector3] = []
+				if w["on"]:
+					from = _body.global_transform.affine_inverse() * v.draw_pos
+					from.y = 0.0
+					way = _way_round(from)
+				way.append_array(pts)
+				w["way_from"] = from
+				w["way"] = way
+				w["way_length"] = _way_length(from, way)
+			var way: Array[Vector3] = w["way"]
+			var at: Vector3 = w["way_from"]
+			var left := float(w["way_length"]) * gone / took
+			for p in way:
+				var d := at.distance_to(p)
+				if d > left:
+					at = at.lerp(p, left / d)
+					break
+				left -= d
+				at = p
+			v.present_step(_door_world(at), dt)
 
 
 ## The whole party is on the ground, or at its places.
@@ -1204,7 +1418,10 @@ func _show_door(delta := 1.0 / 60.0) -> void:
 	var want := hold_door or (absf(drive.speed) < 0.5 and (not _doors.is_empty() or (phase == "dwell" and _timer > DOOR_SWING + 0.2)))
 	# In real time while the owner drives, like the passengers.
 	var dt := minf(delta, 0.1) if pilot != null else Game.sim_dt(delta)
-	door_open = move_toward(door_open, 1.0 if want else 0.0, dt / DOOR_SWING)
+	var open := move_toward(door_open, 1.0 if want else 0.0, dt / DOOR_SWING)
+	if open == door_open:
+		return   # as it stands
+	door_open = open
 	var t := door_open * door_open * (3.0 - 2.0 * door_open)
 	_door_leaves[0].rotation.y = -DOOR_ANGLE * t
 	_door_leaves[1].rotation.y = DOOR_ANGLE * t

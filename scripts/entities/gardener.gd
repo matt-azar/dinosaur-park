@@ -50,17 +50,14 @@ func setup(shed: Building) -> void:
 	_mower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mower)
 	_start_at_home()
-	_think = randf() * 2.0
+	_think = Game.staff.rng.randf() * 2.0 if Game.staff != null else 0.0
 
 
 func has_job() -> bool:
 	return job_block >= 0 or job_garden != null
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+func sim_tick(dt: float) -> void:
 	if job_garden != null and not is_instance_valid(job_garden):
 		job_garden = null
 		_work = 0.0
@@ -86,8 +83,6 @@ func _process(delta: float) -> void:
 			_work = MOW_TIME if job_block >= 0 else TEND_TIME
 			_anchor = position
 			status = "Mowing the grass" if job_block >= 0 else "Tending the %s" % job_garden.display_name()
-		else:
-			_stand()
 
 
 ## Whether he has got to where his job is.
@@ -112,11 +107,13 @@ func _working(dt: float) -> void:
 			off = Vector3.ZERO
 		position = _anchor + off
 		position.y = Game.map.ground_y(position.x, position.z)
-		_stride(dt)
-		_body.rotation.y = 0.0   # pushing the mower: facing where it points
 	else:
 		rotation.y += dt * 0.4
-		_stand()
+
+
+## Pushing the mower he faces where it points.
+func _body_yaw() -> float:
+	return 0.0 if _work > 0.0 and job_block >= 0 else super()
 
 
 func _finish() -> void:
@@ -232,15 +229,15 @@ func _pick() -> void:
 		var care := grounds.care(g)
 		if care >= TEND_BELOW:
 			continue
-		var cells := map.access_cells(g, "staff")
-		if cells.is_empty():
+		var door := Shifts.access(g, "staff")
+		if door == ParkMap.NO_CELL:
 			continue
-		var score := 1.4 - care - Vector2(cells[0] - my).length() * 0.004
+		var score := 1.4 - care - Vector2(door - my).length() * 0.004
 		if score > best_score:
 			best_score = score
 			best_garden = g
 			best_block = -1
-			best_cell = cells[0]
+			best_cell = door
 	for b in _reach():
 		if taken.has(b):
 			continue

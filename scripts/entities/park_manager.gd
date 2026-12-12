@@ -31,17 +31,13 @@ func setup(hq: Building, who: Advisor = null, body := Person.TYPE_POLO, desk := 
 	person.look = Vector4i(10, 2, 1, 2) if adviser is Paleontologist else Vector4i(9, 2, 1, 1)
 	_make_body(person)
 	_start_at_home()
-	_desk = randf() * 6.0
+	_desk = Game.staff.rng.randf() * 6.0 if Game.staff != null else 0.0
 	status = desk
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+func sim_tick(dt: float) -> void:
 	if _look > 0.0:
 		_look -= dt
-		_stand()
 		rotation.y += dt * 0.4
 		if _look <= 0.0:
 			_out = false
@@ -49,7 +45,6 @@ func _process(delta: float) -> void:
 			go_home()
 		return
 	if _walk(dt):
-		_stand()
 		if _out:
 			_look = LOOK_TIME
 			status = "Looking into %s" % _what
@@ -82,7 +77,7 @@ func _go_out() -> void:
 	for k in 8:
 		if ids.is_empty():
 			break
-		var c := map.cell_of(int(ids[randi() % ids.size()]))
+		var c := map.cell_of(int(ids[Game.staff.rng.randi() % ids.size()]))
 		if Vector2(c - home.origin).length() < WORK_RADIUS * 0.5 and route_to(c):
 			_out = true
 			_what = "how the guests are getting on"
