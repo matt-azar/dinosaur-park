@@ -468,7 +468,7 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 
 ## Missions (scripts/missions.gd), on the title only: one entry each with the best time.
 func _build_missions_tab(col: VBoxContainer) -> void:
-	_heading(col, "Missions are trials on foot in a nature reserve. Every try is on the same island, so your times compare.")
+	# _heading(col, "Missions are trials on foot in a nature reserve. Every try is on the same island, so your times compare.")
 	for id: String in Missions.LIST:
 		var def: Dictionary = Missions.LIST[id]
 		var panel := PanelContainer.new()
