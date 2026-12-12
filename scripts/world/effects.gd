@@ -5,7 +5,8 @@ extends Node3D
 ## (a --nodraw balance run gives the same results as one that draws).
 static var _rng := RandomNumberGenerator.new()
 
-## Small touches of life: dust kicked up by running dinosaurs, splashes when
+## Small touches of life: dust (wallows, sparring, felled trees, gunfire; none
+## from running, Matt 2026-12-12), splashes when
 ## they drink, spray from garden fountains, and a few flocks of birds circling
 ## overhead. Particles are simulated here and drawn with one MultiMesh, birds
 ## with another: two draw calls in all. Turned off by the "Effects" setting.

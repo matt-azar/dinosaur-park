@@ -314,8 +314,6 @@ func _walk(dt: float) -> void:
 		if Game.fx != null:
 			if position.y < Game.WATER_LEVEL - 0.3:
 				Game.fx.splash(Vector3(foot.x, Game.WATER_LEVEL, foot.z), 3.5)
-			else:
-				Game.fx.dust(foot, 3.5)
 		Audio.at("step_heavy" if step % 2 == 0 else "step_heavy2", foot, 6.0, 0.75)
 
 

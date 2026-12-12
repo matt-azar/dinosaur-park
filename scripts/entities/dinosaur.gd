@@ -813,7 +813,7 @@ func _process(delta: float) -> void:
 		_fx_t = 0.18
 		var k := size() * maxf(0.7, float(data["bulk"]))
 		if speed_f > 1.3:
-			Game.fx.dust(position + Vector3(0, 0.2, 0), k)
+			pass   # no dust from running (Matt, 2026-12-12: it did not look good)
 		elif state == State.DRINK and randf() < 0.35:
 			var fwd := Vector3(sin(_heading), 0, cos(_heading))
 			var p := position + fwd * 3.0 * size()
