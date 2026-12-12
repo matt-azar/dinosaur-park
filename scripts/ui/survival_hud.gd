@@ -262,7 +262,7 @@ func _marks() -> Array:
 ## marks (left of the compass it lay over the status bar's dinosaur count).
 func _clock() -> void:
 	var ms := Game.mission
-	if ms == null or not is_instance_valid(ms):
+	if ms == null or not is_instance_valid(ms) or ms.status == "editing":
 		return
 	var box := Rect2((size.x - 200.0) * 0.5, 68, 200, 44)
 	draw_rect(box, BACK)

@@ -2042,6 +2042,10 @@ var _scratch_pen := Vector2i.ZERO
 var _scratch_spent := 0
 var _loaded := false
 var _mission_id := ""   # a mission being set up (scripts/missions.gd)
+## Developer tools (scripts/dev_edits.gd): "edit" while an island is open
+## for editing, and a mission's edited island (a park save) to build on.
+var _dev_mode := ""
+var _island: Dictionary = {}
 
 
 func _ready() -> void:
@@ -2103,6 +2107,20 @@ func _ready() -> void:
 	Game.pending_reserve = false
 	if Game.reserve:
 		Game.pending_exercise = ""
+	var dev: Dictionary = DevEdits.pending
+	DevEdits.pending = {}
+	# --devedit=KIND:ID[:play] opens one as the Developer tab would (pictures, agents).
+	if dev.is_empty() and _args.has("devedit") and not _loaded:
+		var bits := String(_args["devedit"]).split(":")
+		if bits.size() >= 2:
+			dev = {"kind": bits[0], "id": bits[1], "mode": bits[2] if bits.size() > 2 else "edit"}
+			_args.erase("devedit")
+			if bits[0] == "mission":
+				Game.pending_mission = bits[1]
+			else:
+				Game.pending_exercise = bits[1]
+	_dev_mode = String(dev.get("mode", ""))
+	DevEdits.editing = {"kind": dev["kind"], "id": dev["id"]} if _dev_mode == "edit" else {}
 	_take_exercise()
 	_take_mission()
 	var seed_value := int(_args.get("seed", "7"))
@@ -2128,6 +2146,9 @@ func _ready() -> void:
 	add_child(terrain)
 	if _loaded:
 		terrain.load_heights(int(save["cells"]), Marshalls.base64_to_raw(save["terrain"]).to_float32_array())
+	elif not _island.is_empty():
+		# A mission's island as edited with the developer tools.
+		terrain.load_heights(int(_island["cells"]), Marshalls.base64_to_raw(_island["terrain"]).to_float32_array())
 	else:
 		terrain.generate(int(_args.get("cells", str(Game.MAP_SIZES[clampi(Settings.map_size, 0, Game.MAP_SIZES.size() - 1)]))), seed_value)
 	Game.map_cells = terrain.n
@@ -2139,6 +2160,8 @@ func _ready() -> void:
 	map.setup(terrain)
 	if _loaded:
 		map.load_dict(save["map"])
+	elif not _island.is_empty():
+		map.load_dict(_island["map"])
 	if Loading.part(0.3): await Loading.frame()
 	map.rebuild_all()
 	Game.terrain = terrain
@@ -2195,7 +2218,8 @@ func _ready() -> void:
 	else:
 		if _args.has("demo"):
 			_place_entrance()
-		await _scatter_trees(seed_value)
+		if _island.is_empty():   # an edited island brings its own trees
+			await _scatter_trees(seed_value)
 
 	if Loading.stage("office"): await Loading.frame()
 	rig = CameraRig.new()
@@ -2274,6 +2298,8 @@ func _ready() -> void:
 		_build_exercise(String(_args["exercise"]))
 	if _mission_id != "":
 		_build_mission()
+	if not DevEdits.editing.is_empty():
+		add_child(DevBar.new())
 	if _args.has("buildings"):
 		_building_row()
 	if _args.has("vehicles"):
@@ -2865,6 +2891,8 @@ func _process(delta: float) -> void:
 		_exercise_test()
 	if _args.has("missiontest") and _frame == 1:
 		add_child(MissionTest.new())
+	if _args.has("devedittest") and _frame == 1:
+		add_child(DevEditTest.new())
 	if _args.has("missionbot") and _frame == 1:
 		add_child(MissionBot.new())
 	if _args.has("inputbot") and _frame == 1:
@@ -3680,10 +3708,11 @@ func _take_mission() -> void:
 	Game.pending_mission = ""
 	if id == "":
 		id = String(_args.get("mission", ""))
-	if _loaded or not Missions.LIST.has(id):
+	if _loaded or not DevEdits.has("mission", id):
 		return
-	var def: Dictionary = Missions.LIST[id]
+	var def: Dictionary = DevEdits.def_of("mission", id)
 	_mission_id = id
+	_island = DevEdits.island("mission", id)
 	Game.reserve = true
 	Game.exercise = null
 	_args.erase("exercise")
@@ -3697,7 +3726,7 @@ func _build_mission() -> void:
 	var ms := Missions.new()
 	add_child(ms)
 	Game.mission = ms
-	ms.setup(_mission_id, LANDING)
+	ms.setup(_mission_id, LANDING, _dev_mode == "edit")
 	if ms.stray != null:
 		print("MISSION %s start %s stray %s at %s, %.0f m away" % [_mission_id, str(ms.spawn), ms.stray.display_name, str(ms.stray.cell()), Vector2(ms.spawn).distance_to(Vector2(ms.stray.cell())) * Game.CELL])
 		return
@@ -3717,16 +3746,16 @@ func _take_exercise() -> void:
 	if id == "":
 		id = String(_args.get("exercise", ""))
 	_args.erase("exercise")
-	if _loaded or not Exercises.LIST.has(id):
+	if _loaded or not DevEdits.has("exercise", id):
 		return
-	var def: Dictionary = Exercises.LIST[id]
+	var def: Dictionary = DevEdits.def_of("exercise", id)
 	_args["exercise"] = id
 	_args["cells"] = str(def["cells"])
 	_args["seed"] = str(def["seed"])
 
 
 func _build_exercise(id: String) -> void:
-	var def: Dictionary = Exercises.LIST[id]
+	var def: Dictionary = DevEdits.def_of("exercise", id)
 	var r := Game.research
 	var unlock: Array = def.get("unlock", [])
 	if unlock.has("all"):
@@ -3761,7 +3790,19 @@ func _build_exercise(id: String) -> void:
 	var ex := Exercises.new()
 	add_child(ex)
 	Game.exercise = ex
-	ex.start(id)
+	if _dev_mode == "edit":
+		_edit_exercise(ex, id)
+	else:
+		ex.start(id)
+
+
+## Developer tools: the exercise's park open to build on, paused, with every
+## project unlocked and money to spend; nothing is judged.
+func _edit_exercise(ex: Exercises, id: String) -> void:
+	ex.start(id, true)
+	Game.research.unlock_all()
+	Game.money = maxi(Game.money, 10000000)
+	Game.set_speed(0.0)
 
 
 ## One layout step of an exercise; x is relative to the island's middle column
@@ -3805,12 +3846,28 @@ func _exercise_step(s: Array) -> void:
 
 func _restore_exercise(save: Dictionary) -> void:
 	var d: Dictionary = save.get("exercise", {})
-	if d.is_empty() or not Exercises.LIST.has(String(d.get("id", ""))):
+	if d.is_empty() or not DevEdits.has("exercise", String(d.get("id", ""))):
 		return
 	var ex := Exercises.new()
 	add_child(ex)
 	Game.exercise = ex
 	ex.from_dict(d)
+	if ex.status != "editing":
+		return
+	if _dev_mode == "edit":
+		_edit_exercise(ex, ex.id)
+		return
+	# An island saved from the developer tools, played: it starts over from
+	# the exercise's own money, ticket and prices.
+	var def := ex.def
+	Game.money = int(def["money"])
+	Game.finance_today = {}
+	Game.entrance_fee = int(def.get("fee", Game.START_FEE))
+	var prices: Dictionary = def.get("prices", {})
+	for t: String in prices:
+		Game.set_type_price(t, int(prices[t]))
+	Game.set_speed(1.0)
+	ex.start(ex.id)
 
 
 ## --exercisetest: each exercise in turn is set up (checked, its goal

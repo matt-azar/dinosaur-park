@@ -57,7 +57,10 @@ func _process(_delta: float) -> void:
 	reserve.queue_free()
 	var title := _made(true, false)
 	tabs = tabs_of(title)
-	_check(tabs == TITLE, "the title's menu: %s" % ", ".join(tabs))
+	var want := TITLE.duplicate()
+	if DevEdits.enabled():
+		want.append("Developer")   # only where the game is worked on (DevEdits)
+	_check(tabs == want, "the title's menu: %s" % ", ".join(tabs))
 	_check(title._exercise_buttons.size() == Exercises.LIST.size() and Exercises.LIST.size() > 0,
 		"a Start for each of the %d exercises" % Exercises.LIST.size())
 	title.queue_free()

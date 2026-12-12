@@ -38,6 +38,7 @@ var _mission_row: Control   # Restart mission, shown only in a mission
 ## exercise starts at once, and the new park is the title's own button.
 var title_mode := false
 var _awards_box: VBoxContainer
+var _dev: DevTools   # the title's Developer tab (DevEdits), in a build made to be worked on
 var _seed_label: Label
 
 
@@ -86,6 +87,15 @@ func _ready() -> void:
 	if not title_mode and not Game.reserve:
 		_build_sandbox(_tab(tabs, "Sandbox"))
 	_awards_box = _tab(tabs, "Achievements")
+	# Last, so the other tabs keep their places (Title opens them by number).
+	if title_mode and DevEdits.enabled():
+		_dev = DevTools.new()
+		var scroll := ScrollContainer.new()
+		scroll.name = "Developer"
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		tabs.add_child(scroll)
+		_dev.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(_dev)
 	_button(col, "Back" if title_mode else "Resume", close)
 	_root.visible = false
 
@@ -431,8 +441,8 @@ func _build_sandbox(col: VBoxContainer) -> void:
 ## Exercises (scripts/exercises.gd): one entry each, started with a second click.
 func _build_exercises_tab(col: VBoxContainer) -> void:
 	_heading(col, "Exercises are ready-made parks, each with one assignment." + ("" if title_mode else " Starting one leaves the park you are playing (save it first)."))
-	for id: String in Exercises.LIST:
-		var def: Dictionary = Exercises.LIST[id]
+	for id: String in DevEdits.ids("exercise"):
+		var def := DevEdits.def_of("exercise", id)
 		var panel := PanelContainer.new()
 		col.add_child(panel)
 		var box := VBoxContainer.new()
@@ -447,7 +457,7 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(t)
 		var sub := Label.new()
-		sub.text = String(def["lesson"])
+		sub.text = String(def.get("lesson", ""))
 		sub.modulate = Color(0.75, 0.78, 0.75)
 		head.add_child(sub)
 		var goal := Label.new()
@@ -469,8 +479,8 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 ## Missions (scripts/missions.gd), on the title only: one entry each with the best time.
 func _build_missions_tab(col: VBoxContainer) -> void:
 	# _heading(col, "Missions are trials on foot in a nature reserve. Every try is on the same island, so your times compare.")
-	for id: String in Missions.LIST:
-		var def: Dictionary = Missions.LIST[id]
+	for id: String in DevEdits.ids("mission"):
+		var def := DevEdits.def_of("mission", id)
 		var panel := PanelContainer.new()
 		col.add_child(panel)
 		var box := VBoxContainer.new()
@@ -501,6 +511,9 @@ func _build_missions_tab(col: VBoxContainer) -> void:
 
 func _start_mission(id: String) -> void:
 	close()
+	if DevEdits.edited("mission", id):
+		DevEdits.start("mission", id, "play", get_tree())
+		return
 	Game.pending_load = {}
 	Game.pending_exercise = ""
 	Game.pending_mission = id
@@ -514,6 +527,9 @@ func _start_exercise(id: String) -> void:
 		(_exercise_buttons[id] as Button).text = "Click again to leave this park and start"
 		return
 	close()
+	if DevEdits.edited("exercise", id):
+		DevEdits.start("exercise", id, "play", get_tree())
+		return
 	Game.pending_load = {}
 	Game.pending_exercise = id
 	if title_mode:
@@ -656,6 +672,15 @@ func open(tab := -1) -> void:
 	_disarm_exercises()
 	_refresh()
 	_root.visible = true
+
+
+## Opens the menu on the tab of that name (the title's "Developer").
+func open_named(tab_name: String) -> void:
+	for i in _tabs.get_tab_count():
+		if _tabs.get_tab_control(i).name == tab_name:
+			open(i)
+			return
+	open()
 
 
 func close() -> void:

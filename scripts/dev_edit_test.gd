@@ -1,0 +1,139 @@
+class_name DevEditTest
+extends Node
+## --devedittest (a new park, no other flags): the developer tools' edits.
+## An edit saved for Summit Run changes only what was changed and is played;
+## a copy under a new name is listed; the mission's island opens for editing
+## (no clock, the park view allowed, the bar up), the start and goal are set
+## and a changed island is saved; played, the mission starts there on that
+## ground. An exercise opens for editing (not judged), its park is saved, and
+## played it starts over on that park with its own money. Revert deletes the
+## files. Must print DEVEDITTEST PASS.
+
+var _f := 0
+var _s: Dictionary
+
+
+func _ready() -> void:
+	_s = Game.test_state
+	if not _s.has("dev_stage"):
+		_s["dev_stage"] = 0
+		_s["ok"] = true
+
+
+func _check(ok: bool, what: String) -> void:
+	print("DEVEDIT %s %s" % ["ok" if ok else "FAIL", what])
+	if not ok:
+		_s["ok"] = false
+
+
+func _process(_delta: float) -> void:
+	_f += 1
+	if _f != 40:
+		return
+	match int(_s["dev_stage"]):
+		0: _data()
+		1: _edit_mission()
+		2: _play_mission()
+		3: _edit_exercise()
+		4: _play_exercise()
+
+
+func _next(kind: String, id: String, mode: String) -> void:
+	_s["dev_stage"] = int(_s["dev_stage"]) + 1
+	DevEdits.start(kind, id, mode, get_tree())
+
+
+func _data() -> void:
+	DevEdits.revert("mission", "summit")
+	DevEdits.revert("mission", "test_copy")
+	DevEdits.revert("exercise", "turnaround")
+	var def := DevEdits.def_of("mission", "summit")
+	def["title"] = "Summit Test"
+	_check(DevEdits.save("mission", "summit", def, "a note") == "", "saved")
+	var file := DevEdits.read("mission", "summit")
+	_check(file.get("changed", []) == ["title"], "only the title counts as changed: %s" % [file.get("changed")])
+	_check(String(DevEdits.def_of("mission", "summit")["title"]) == "Summit Test" and int(DevEdits.def_of("mission", "summit")["seed"]) == 24, "the edit is played over the built-in entry")
+	_check(DevEdits.save("mission", "test_copy", def, "", "summit") == "", "a copy saved")
+	_check(DevEdits.ids("mission").has("test_copy") and DevEdits.has("mission", "test_copy"), "the copy is listed")
+	DevEdits.revert("mission", "test_copy")
+	_check(not DevEdits.ids("mission").has("test_copy"), "a reverted copy is gone")
+	_check(DevEdits.clean_id(" Night Run-2 ") == "night_run_2", "names are cleaned")
+	_next("mission", "summit", "edit")
+
+
+func _edit_mission() -> void:
+	var ms := Game.mission
+	_check(ms != null and ms.status == "editing", "the mission opens for editing")
+	_check(ms != null and not ms.locks_walk(), "the park view is allowed")
+	var bar := false
+	for c in get_parent().get_children():
+		bar = bar or c is DevBar
+	_check(bar, "the bar is up")
+	if ms == null:
+		_finish()
+		return
+	_check(Game.dinosaurs.is_empty(), "no animals let out while editing")
+	var n := Game.map.n
+	var start := Game.map.nearest_walkable(Vector2i(n / 2 + 10, 20), 12)
+	var goal := Game.map.nearest_walkable(Vector2i(n / 2, n / 2), 12)
+	DevEdits.set_keys("mission", "summit", {"start": [start.x, start.y], "goal": [goal.x, goal.y]})
+	ms.place_flag(goal)
+	_s["start"] = [start.x, start.y]
+	_s["goal"] = [goal.x, goal.y]
+	# Change the ground: a hill of trees by the start.
+	var spot := Vector2i(n / 2 - 20, 30)
+	Game.terrain.apply_brush(Vector2(spot), 4.0, "raise", 3.0)
+	Game.map.add_tree(spot + Vector2i(3, 0))
+	_s["spot"] = [spot.x, spot.y]
+	_s["h"] = Game.terrain.height_at(Game.map.cell_center(spot).x, Game.map.cell_center(spot).z)
+	_check(DevEdits.save_island("mission", "summit") == "", "the island is saved")
+	_check(DevEdits.has_island("mission", "summit") and String(DevEdits.read("mission", "summit").get("island", "")) != "", "the edit names its island")
+	_next("mission", "summit", "play")
+
+
+func _play_mission() -> void:
+	var ms := Game.mission
+	_check(ms != null and ms.status in ["ready", "running"], "played, it is a mission again")
+	_check(DevEdits.editing.is_empty(), "not editing")
+	if ms != null:
+		_check([ms.spawn.x, ms.spawn.y] == _s["start"], "it starts at the start set: %s" % str(ms.spawn))
+		_check([ms.goal.x, ms.goal.y] == _s["goal"], "the flag stands at the goal set: %s" % str(ms.goal))
+		_check(String(ms.def["title"]) == "Summit Test", "with the edited title")
+	var spot := Vector2i(int(_s["spot"][0]), int(_s["spot"][1]))
+	var h := Game.terrain.height_at(Game.map.cell_center(spot).x, Game.map.cell_center(spot).z)
+	_check(absf(h - float(_s["h"])) < 0.05, "on the edited ground (%.2f m, saved %.2f m)" % [h, float(_s["h"])])
+	_check(not Game.dinosaurs.is_empty(), "the island is stocked when played")
+	DevEdits.revert("mission", "summit")
+	_check(not DevEdits.edited("mission", "summit"), "reverted")
+	_next("exercise", "turnaround", "edit")
+
+
+func _edit_exercise() -> void:
+	var ex := Game.exercise
+	_check(ex != null and ex.status == "editing", "the exercise opens for editing")
+	if ex == null:
+		_finish()
+		return
+	ex.evaluate(5.0)
+	_check(ex.status == "editing", "nothing is judged while editing")
+	_check(Game.research.is_unlocked("ballooning"), "everything is unlocked")
+	_s["buildings"] = Game.buildings.size()
+	var spot := Vector2i(Game.map.n / 2 + 25, 45)
+	Game.map.add_tree(spot)
+	_check(DevEdits.save_island("exercise", "turnaround") == "", "the park is saved")
+	_next("exercise", "turnaround", "play")
+
+
+func _play_exercise() -> void:
+	var ex := Game.exercise
+	_check(ex != null and ex.status == "running", "played, it runs: %s" % (ex.status if ex != null else "none"))
+	_check(Game.buildings.size() == int(_s["buildings"]), "on the saved park (%d buildings)" % Game.buildings.size())
+	_check(Game.money == int(Exercises.LIST["turnaround"]["money"]), "with its own money ($%d)" % Game.money)
+	DevEdits.revert("exercise", "turnaround")
+	_check(not DevEdits.edited("exercise", "turnaround"), "reverted")
+	_finish()
+
+
+func _finish() -> void:
+	print("DEVEDITTEST %s" % ("PASS" if bool(_s["ok"]) else "FAIL"))
+	get_tree().quit()

@@ -109,36 +109,64 @@ func _ready() -> void:
 
 
 ## Sets the mission up on the island main has made: start, goal, flag, animals.
-func setup(mission_id: String, start_cell: Vector2i) -> void:
+## `edit`: opened from the developer tools (DevEdits) to work on the island:
+## status "editing", the park view allowed, no clock, no animals let out, the
+## flag standing at the goal (for "stray", where the stray would be).
+## "start" and "goal" ([x, z] cells, set on the island) take the place of the
+## landing and of the goal it would find.
+func setup(mission_id: String, start_cell: Vector2i, edit := false) -> void:
 	id = mission_id
-	def = LIST[id]
-	spawn = Game.map.nearest_walkable(start_cell, 12)
+	def = DevEdits.def_of("mission", id)
+	if edit:
+		status = "editing"
+	spawn = Game.map.nearest_walkable(_cell_of(def.get("start"), start_cell), 12)
 	best_time = best(id)
 	_rng.seed = hash(mission_id)
-	if String(def["kind"]) == "stray":
+	if String(def["kind"]) == "stray" and not edit:
 		_setup_stray()
 		return
-	match String(def["kind"]):
-		"summit":
-			goal = find_summit(spawn, float(def.get("summit_least", 30.0)))
+	goal = _cell_of(def.get("goal"), ParkMap.NO_CELL)
+	if goal == ParkMap.NO_CELL:
+		match String(def["kind"]):
+			"summit":
+				goal = find_summit(spawn, float(def.get("summit_least", 30.0)))
+			"stray":
+				goal = find_stray_spot(spawn, float(def["stray_from"]), float(def["stray_to"]))
+	place_flag(goal)
+	if edit:
+		return
+	if def.get("stock", false) and Game.wildlife != null:
+		Game.wildlife.stock_island(Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS, [spawn, goal])
+
+
+static func _cell_of(v: Variant, fallback: Vector2i) -> Vector2i:
+	if v is Array and (v as Array).size() >= 2:
+		return Vector2i(int(v[0]), int(v[1]))
+	return fallback
+
+
+## Stands the flag at `cell` (moving it if it stands already).
+func place_flag(cell: Vector2i) -> void:
+	goal = cell
 	goal_pos = Game.map.cell_center(goal)
 	goal_pos.y = Game.map.ground_y(goal_pos.x, goal_pos.z)
-	flag = MissionFlag.new()
-	add_child(flag)
-	flag.top_level = true
+	if flag == null:
+		flag = MissionFlag.new()
+		add_child(flag)
+		flag.top_level = true
 	flag.global_position = goal_pos
 	# Nothing grows through the flag.
 	for dz in range(-1, 2):
 		for dx in range(-1, 2):
 			Game.map.remove_tree(goal + Vector2i(dx, dz))
-	if def.get("stock", false) and Game.wildlife != null:
-		Game.wildlife.stock_island(Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS, [spawn, goal])
 
 
 ## "stray": the island stocked, then the stray set down by fresh water
 ## between stray_from and stray_to meters from the start, fed and alone.
 func _setup_stray() -> void:
-	var at := find_stray_spot(spawn, float(def["stray_from"]), float(def["stray_to"]))
+	var at := _cell_of(def.get("goal"), ParkMap.NO_CELL)
+	if at == ParkMap.NO_CELL:
+		at = find_stray_spot(spawn, float(def["stray_from"]), float(def["stray_to"]))
 	if def.get("stock", false) and Game.wildlife != null:
 		Game.wildlife.stock_island(Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS, [spawn, at])
 	stray = Game.wildlife.release(String(def["stray"]), at, 0) if Game.wildlife != null else BuildTool.spawn_dino(String(def["stray"]), at)
@@ -230,7 +258,10 @@ func _process(delta: float) -> void:
 		return
 	if not _entered:
 		_entered = true
-		_enter()
+		if status == "editing":
+			_enter_editing()
+		else:
+			_enter()
 		return
 	# Back on foot if anything took him to the park view.
 	if locks_walk() and not pl.rig.walking():
@@ -355,6 +386,17 @@ func _enter() -> void:
 				elapsed = 247.3
 
 
+## Developer tools: the park view over the start, the flag in sight.
+func _enter_editing() -> void:
+	var rig := Game.player.rig
+	rig.follow = null
+	rig.target = Game.map.cell_center(spawn)
+	var hud: Hud = get_parent().get("hud") as Hud
+	if hud != null:
+		hud.show_minimap(true)
+	Game.post("Editing %s. The bar at the top saves the island and sets the start and the goal." % def["title"], "good")
+
+
 func _begin() -> void:
 	_close_dialog()
 	status = "running"
@@ -396,6 +438,7 @@ func restart() -> void:
 	_close_dialog()
 	Game.pending_load = {}
 	Game.pending_mission = id
+	DevEdits.pending = {}
 	Loading.reload(get_tree())
 
 

@@ -274,6 +274,8 @@ static func die(pl: Player, how: String, killer := "") -> void:
 			pl.end_talk()
 			Game.mission.failed(("%s killed you" % killer) if killer != "" else ("You died %s" % how))
 			pl.revive()
+		elif Game.mission.status == "editing":
+			pl.revive()   # the developer tools: nothing to fail
 		return
 	pl.deaths += 1
 	pl.end_talk()

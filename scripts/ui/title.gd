@@ -11,7 +11,7 @@ extends Node3D
 ## menu's "Quit to main menu" comes back with `open`.
 ##   --title             show the main menu whatever the other flags
 ##   --title --titletest (headless) menu, new park, back to the menu; prints TITLETEST PASS
-##   --title --screenshot=PATH [--frames=N] [--titlepanel=new|load|exercises|missions|settings]
+##   --title --screenshot=PATH [--frames=N] [--titlepanel=new|load|exercises|missions|settings|dev]
 
 const SCENE := "res://scenes/title.tscn"
 const BG := Color(0.035, 0.05, 0.045)       # the loading screen's background
@@ -322,6 +322,7 @@ func _build_ui() -> void:
 		"exercises": _menu.open.call_deferred(1)
 		"missions": _menu.open.call_deferred(2)
 		"settings": _menu.open.call_deferred(3)
+		"dev": _menu.open_named.call_deferred("Developer")
 
 
 ## Everything is laid out for a 900-pixel-high window and scaled to this one.

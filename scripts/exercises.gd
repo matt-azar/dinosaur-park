@@ -209,9 +209,14 @@ func _ready() -> void:
 	name = "Exercise"
 
 
-func start(exercise_id: String) -> void:
+## `edit`: opened from the developer tools (DevEdits) to build on: status
+## "editing", no briefing, nothing judged.
+func start(exercise_id: String, edit := false) -> void:
 	id = exercise_id
-	def = LIST[id]
+	def = DevEdits.def_of("exercise", id)
+	if edit:
+		status = "editing"
+		return
 	status = "running"
 	Game.post("Exercise: %s. %s" % [def["title"], def["goal"]], "good")
 	_show_briefing()
@@ -223,7 +228,7 @@ func to_dict() -> Dictionary:
 
 func from_dict(d: Dictionary) -> void:
 	id = String(d["id"])
-	def = LIST[id]
+	def = DevEdits.def_of("exercise", id)
 	status = String(d.get("status", "running"))
 	reason = String(d.get("reason", ""))
 	hold_t = float(d.get("hold", 0.0))
@@ -355,6 +360,8 @@ func _check(c: Array) -> Array:
 ## The line under the status bar.
 func goal_line() -> String:
 	match status:
+		"editing":
+			return "Editing %s (Developer tools)" % def["title"]
 		"won":
 			return "Exercise complete: %s" % def["title"]
 		"lost":
@@ -449,6 +456,9 @@ func _show_result() -> void:
 
 ## Starts this exercise over.
 func restart() -> void:
+	if DevEdits.edited("exercise", id):
+		DevEdits.start("exercise", id, "play", get_tree())   # on its edited island
+		return
 	Game.pending_load = {}
 	Game.pending_exercise = id
 	Loading.reload(get_tree())
