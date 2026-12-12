@@ -662,6 +662,12 @@ var _comfort_notes: Array[String] = []
 # --- Frame update ------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	# What it was after may have been freed (a carcass eaten up or rotted away,
+	# an animal removed): forget it before anything reads it.
+	if _target != null and not is_instance_valid(_target):
+		_target = null
+	if _shunned != null and not is_instance_valid(_shunned):
+		_shunned = null
 	var dt := Game.sim_dt(delta)
 	if dt <= 0.0:
 		return
@@ -1914,7 +1920,7 @@ func _confront(threat: Dinosaur) -> bool:
 		return false
 	var quarry: Variant = threat._target
 	var mine: bool = quarry == self
-	if not mine and quarry is Dinosaur and is_instance_valid(quarry):
+	if not mine and is_instance_valid(quarry) and quarry is Dinosaur:
 		var q := quarry as Dinosaur
 		mine = q.species == species and (_flat_dist(q.position) < DEFEND_REACH or q.mother == number)
 	if not mine:
@@ -1961,7 +1967,7 @@ func _defend(dt: float) -> void:
 		dist = 0.0
 	var goal := foe.position
 	if dist > DEFEND_CHARGE:
-		if quarry == self or not (quarry is Node3D) or not is_instance_valid(quarry):
+		if quarry == self or not is_instance_valid(quarry) or not (quarry is Node3D):
 			# It is the one hunted: it turns to face it and waits.
 			_route.clear()
 			_face(foe.position)
@@ -2097,7 +2103,7 @@ func _guard_brood() -> bool:
 			continue
 		var mine := false
 		# (an armed herbivore's young are the herd's to defend: see _confront)
-		if not male and d.state == State.HUNT and d._target is Dinosaur and is_instance_valid(d._target) and not guards():
+		if not male and d.state == State.HUNT and is_instance_valid(d._target) and d._target is Dinosaur and not guards():
 			var q := d._target as Dinosaur
 			mine = q.mother == number and q.growth < 0.6 and _flat_dist(q.position) < DEFEND_REACH
 		elif d._food_kind == "eggs" and not nest.is_empty() and d._nest == nest:

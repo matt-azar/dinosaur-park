@@ -406,7 +406,7 @@ func _step(dt: float) -> void:
 			if not _dinos.has(key):
 				_dinos[key] = []
 			(_dinos[key] as Array).append(d)
-			if d.state == Dinosaur.State.HUNT and d._target is Stock:
+			if d.state == Dinosaur.State.HUNT and is_instance_valid(d._target) and d._target is Stock:
 				_hunt_who.append(d)
 				_hunts.append(d.position)
 				# A hunter still creeping up (`Dinosaur.stalking`) is seen from closer.

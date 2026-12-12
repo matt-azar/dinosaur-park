@@ -1007,7 +1007,7 @@ func _stand_up(h: Dinosaur) -> bool:
 		return false
 	if state == "defend" and _foe == h:
 		return true
-	if h.weight_kg() > GUARD_MASS or not (h._target is Stock) or not is_instance_valid(h._target):
+	if h.weight_kg() > GUARD_MASS or not is_instance_valid(h._target) or not (h._target is Stock):
 		return false
 	var prey := h._target as Stock
 	if prey != self and (prey.band != band or prey.region != region):
@@ -1026,7 +1026,7 @@ func _stand_up(h: Dinosaur) -> bool:
 ## Goes on at the hunter, or gives it up: then it runs like the rest.
 func _defending(dt: float) -> bool:
 	_defend_t -= dt
-	var f := _foe
+	var f: Dinosaur = _foe if is_instance_valid(_foe) else null
 	var on := f != null and is_instance_valid(f) and not f.dead and not f.carried and f.state == Dinosaur.State.HUNT
 	if on and _defend_t > 0.0 and health >= 0.3 and position.distance_to(f.position) < 30.0:
 		_head_for(f.position, true)
@@ -1051,7 +1051,7 @@ func _contact(dt: float) -> void:
 		return
 	if state != "butt" or not is_instance_valid(_rival):
 		return
-	var o := _rival
+	var o: Stock = _rival if is_instance_valid(_rival) else null
 	var gap := _flat(position, o.position)
 	if _rushing and gap < 0.55 * (size() + o.size()) + 0.35:
 		# Heads meet: both stop dead and stand a moment.
@@ -1215,7 +1215,7 @@ func _start_bout(o: Stock, rounds: int) -> void:
 ## A decision in a bout: back off and square up, then run at him with the
 ## head down (`_contact` has them meet). False once it is over.
 func _butting(dt: float) -> bool:
-	var o := _rival
+	var o: Stock = _rival if is_instance_valid(_rival) else null
 	if o == null or not is_instance_valid(o) or o.dead or o.state != "butt" or o._rival != self or o.region != region:
 		_end_bout()
 		return false

@@ -1690,7 +1690,7 @@ func _update_info() -> void:
 	if _name_edit.visible and obj != _name_for:
 		_end_rename(true)
 		return
-	_name_button.visible = obj is Dinosaur and is_instance_valid(obj) and not _name_edit.visible
+	_name_button.visible = is_instance_valid(obj) and obj is Dinosaur and not _name_edit.visible
 	if obj == null or not is_instance_valid(obj):
 		_info.visible = false
 		return
@@ -2685,7 +2685,7 @@ func _kind_name(key: String, plural: bool) -> String:
 ## Selects and follows the next living animal of a species (the Reserve window).
 func _next_stock(kind: String) -> void:
 	var after := -1
-	if Game.selected is Stock and is_instance_valid(Game.selected) and (Game.selected as Stock).kind == kind:
+	if is_instance_valid(Game.selected) and Game.selected is Stock and (Game.selected as Stock).kind == kind:
 		after = (Game.selected as Stock).number
 	var first: Stock = null
 	var next: Stock = null
@@ -2704,7 +2704,7 @@ func _next_stock(kind: String) -> void:
 
 func _next_of(sp: String) -> void:
 	var after := -1
-	if Game.selected is Dinosaur and is_instance_valid(Game.selected) and (Game.selected as Dinosaur).species == sp:
+	if is_instance_valid(Game.selected) and Game.selected is Dinosaur and (Game.selected as Dinosaur).species == sp:
 		after = (Game.selected as Dinosaur).number
 	var first: Dinosaur = null
 	var next: Dinosaur = null
