@@ -71,15 +71,21 @@ const SCOPE_UP := 0.06
 # Iron sights (ours): the line of sight over the bore, how far behind his eye
 # the butt sits with his cheek on the stock, how little the view narrows, and
 # how far a shot goes off held at the eye (more than the scope: no glass).
-const SIGHT_Y := 0.011
+const SIGHT_Y := 0.034
 const EYE_BACK := 0.04
 const IRON_POWER := 1.35
 const IRON_SPREAD := 0.0012
 # Where the model's own sights stand (from the fitted mesh of rifle_iron).
 const REAR_Z := 0.665
 const FRONT_Z := 1.095
-const BARREL_TOP_REAR := -0.012
-const BARREL_TOP_FRONT := -0.014
+const BARREL_TOP_REAR := 0.0105
+const BARREL_TOP_FRONT := 0.0115
+## Where the barrel's axis lies on the fitted model (cross-sections near the
+## muzzle; Matt, 2026-12-12: the sights were not over the bore): the fitter put
+## the origin at the middle of the bounding box, which the bolt handle pulls
+## to one side, and at the muzzle vertices' median height, which the front
+## sight pulls up. `_with_sights` moves the model so the bore is the origin's line.
+const BORE_SHIFT := Vector3(-0.0156, 0.0235, 0.0)
 ## The archived scoped rifle (Matt, 2026-12-12): false is iron sights only.
 const SCOPED := false
 const MODEL := "res://assets/environment/rifle_iron.res"
@@ -618,7 +624,12 @@ static func _with_sights() -> Mesh:
 	if _sighted != null or _mesh == null:
 		return _sighted if _sighted != null else _mesh
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _mesh.surface_get_arrays(0))
+	var arrays := _mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in verts.size():
+		verts[i] += BORE_SHIFT
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	m.surface_set_material(0, _mesh.surface_get_material(0))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
