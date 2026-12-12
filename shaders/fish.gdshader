@@ -4,7 +4,7 @@ render_mode cull_back;
 // the middle of the circle it swims, just under the surface. INSTANCE_CUSTOM:
 // x the circle's radius (in the instance's own units), y how fast it goes round
 // (radians a second, the sign is the way round), z where on it it starts, w 1
-// for a fish that now and then leaps clear of the water.
+// for the rare fish that leaps clear of the water (one in 25, once in about 70 s).
 #include "res://shaders/common.gdshaderinc"
 
 uniform float water_y = 0.0;
@@ -22,13 +22,14 @@ void vertex() {
 	float tail = clamp(0.3 - VERTEX.z, 0.0, 1.0);
 	vec3 v = VERTEX;
 	v.x += sin(TIME * 7.0 + INSTANCE_CUSTOM.z * 5.0 - v.z * 4.0) * 0.12 * tail;
-	// A leap: now and then (one cycle in about 9 s) it arcs out of the water.
+	// A leap: rarely it arcs out of the water.
 	float pitch = 0.0;
 	float lift = 0.0;
 	if (INSTANCE_CUSTOM.w > 0.5) {
-		float cyc = fract(TIME * 0.11 + INSTANCE_CUSTOM.z * 0.37);
-		float k = clamp(cyc / 0.08, 0.0, 1.0);
-		if (cyc < 0.08) {
+		// One leap in about 70 s, lasting about a second.
+		float cyc = fract(TIME * 0.014 + INSTANCE_CUSTOM.z * 0.37);
+		float k = clamp(cyc / 0.014, 0.0, 1.0);
+		if (cyc < 0.014) {
 			lift = sin(3.14159 * k) * 1.6;
 			pitch = mix(0.9, -0.9, k);
 		}

@@ -272,7 +272,8 @@ func _draw() -> void:
 				var radius := 0.8 + float((h >> 15) % 100) / 100.0 * 1.6
 				var speed := (0.25 + float((h >> 3) % 100) / 100.0 * 0.35) * (1.0 if h & 1 else -1.0)
 				var depth := 0.32 + float((h >> 20) % 100) / 100.0 * 0.2
-				var leaps := 1.0 if (h >> 11) % 5 == 0 else 0.0
+				# Matt, 2026-12-12: a leap is to be rare, about one now and then in a pond.
+				var leaps := 1.0 if (h >> 11) % 25 == 0 else 0.0
 				mm.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3(at.x, y - depth, at.z)))
 				mm.set_instance_color(n, Color.WHITE)
 				mm.set_instance_custom_data(n, Color(radius / s, speed, float((h >> 5) % 628) / 100.0, leaps))
