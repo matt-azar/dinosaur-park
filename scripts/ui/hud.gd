@@ -1565,10 +1565,10 @@ func _concession_row(body: VBoxContainer, age: String, title: String) -> void:
 ## hold), their wages and what fewer of them means.
 
 func _fill_staff(body: VBoxContainer) -> void:
+	# A table (2026-12-12): one row per role, what each does in its tooltip.
 	var st := Game.staff
-	_text(body, "Each staff building holds a crew. Employ fewer to save wages, and the service slows or stops. Wages are paid at the end of each day.", DIM)
-	_text(body, "")
 	var missing: Array[String] = []
+	var t := UiKit.table(body, [["Role", 0], ["Employed", 112, "c"], ["Crew", 64], ["Wage", 60, "r"], ["A day", 72, "r"]])
 	for kind in Staff.kinds():
 		var building := ""
 		for key: String in Game.BUILDINGS:
@@ -1581,46 +1581,41 @@ func _fill_staff(body: VBoxContainer) -> void:
 			continue
 		var have := st.employed(kind)
 		var pay := Staff.wage(kind)
-		var row := HBoxContainer.new()
-		body.add_child(row)
-		_label(row, Staff.role_name(kind)).custom_minimum_size = Vector2(130, 0)
+		var tip := String(Staff.ROLE_NOTES.get(kind, ""))
 		if Staff.PERMANENT.has(kind):
 			# Dave and Paula: with the park from the start, not hired or laid off.
 			var adviser: Advisor = Game.manager if kind == "hq" else Game.paleo
-			_label(row, adviser.ensure_name()).custom_minimum_size = Vector2(124, 0)
-			_label(row, "$%d each" % pay).custom_minimum_size = Vector2(90, 0)
-			_label(row, "$%s / day" % thousands(have * pay)).modulate = DIM
-			_text(body, "    " + String(Staff.ROLE_NOTES.get(kind, "")), DIM).add_theme_font_size_override("font_size", 13)
+			UiKit.row(t, [Staff.role_name(kind), [adviser.ensure_name(), DIM], "", "$%d" % pay, ["$%s" % thousands(have * pay), DIM]], Callable(), tip)
 			continue
-		_button(row, "-", func() -> void:
+		var color := GOOD if have == cap else (BAD if have == 0 else WARN)
+		var step := UiKit.stepper("%d / %d" % [have, cap], color, func() -> void:
 			st.set_employed(kind, st.employed(kind) - 1)
-			_fill_window(), "Lay one off.")
-		var count := _label(row, "%d / %d" % [have, cap])
-		count.custom_minimum_size = Vector2(64, 0)
-		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		count.modulate = GOOD if have == cap else (BAD if have == 0 else WARN)
-		_button(row, "+", func() -> void:
+			_fill_window(), func() -> void:
 			st.set_employed(kind, st.employed(kind) + 1)
-			_fill_window(), "Hire one (up to the crew of your %d %s%s)." % [Game.count_buildings(kind), building, "" if Game.count_buildings(kind) == 1 else "s"])
-		_label(row, "$%d each" % pay).custom_minimum_size = Vector2(90, 0)
-		var cost := _label(row, "$%s / day" % thousands(have * pay))
-		cost.modulate = DIM
-		var note := _text(body, "    " + String(Staff.ROLE_NOTES.get(kind, "")), DIM)
-		note.add_theme_font_size_override("font_size", 13)
+			_fill_window(), "Lay one off.", "Hire one (up to the crew of your %d %s%s)." % [Game.count_buildings(kind), building, "" if Game.count_buildings(kind) == 1 else "s"], 54)
+		UiKit.row(t, [Staff.role_name(kind), step, UiKit.mini_bar(float(have) / float(cap), 56, color), "$%d" % pay, ["$%s" % thousands(have * pay), DIM]], Callable(), tip)
 	if st.payroll() == 0 and missing.size() == Staff.kinds().size():
 		_text(body, "You have no staff buildings yet (Staff category of the build menu).", DIM)
-	_text(body, "")
-	_text(body, "Wages: $%s a day." % thousands(st.payroll()))
+	var total := HBoxContainer.new()
+	body.add_child(total)
+	var tl := _label(total, "Wages a day")
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tl.modulate = DIM
+	_label(total, "$%s" % thousands(st.payroll())).modulate = ACCENT
 	if st.headcount() > 0:
 		var h := st.housing
+		UiKit.section(body, "Housing")
+		if int(h["staff"]) > 0:
+			UiKit.stacked(body, [["In lodges", float(h["lodged"]), GOOD], ["In hotel rooms", float(h["hotel"]), WARN], ["From the mainland", float(h["none"]), DIM]], 12)
 		_text(body, st.housing_text(), WARN if int(h["rooms"]) > 0 else Color.WHITE)
 		if st.shifts != null:
-			_text(body, "    " + st.shifts.text(), DIM).add_theme_font_size_override("font_size", 13)
+			UiKit.note(body, st.shifts.text())
 		if int(h["lodged"]) < int(h["staff"]):
-			_text(body, "    An Employee Lodge houses 12, and each pays $%d a day in rent. Without a bed there they take free Resort Hotel rooms, two to a room." % Staff.LODGE_RENT, DIM).add_theme_font_size_override("font_size", 13)
+			UiKit.note(body, "An Employee Lodge houses 12, and each pays $%d a day in rent. Without a bed there they take free Resort Hotel rooms, two to a room." % Staff.LODGE_RENT)
 	if not missing.is_empty():
-		_text(body, "")
-		_text(body, "Not built yet: %s." % ", ".join(missing), DIM)
+		UiKit.section(body, "Not built yet")
+		UiKit.note(body, ", ".join(missing))
+	UiKit.note(body, "Each staff building holds a crew. Employ fewer to save wages, and the service slows or stops. Wages are paid at the end of each day. Point at a role to see what it does.")
 
 
 func _fill_goals(body: VBoxContainer) -> void:
@@ -1648,11 +1643,50 @@ func _fill_goals(body: VBoxContainer) -> void:
 	if goals_tab == 1:
 		_fill_story(body, story)
 		return
+	# Checks, the current goal's progress and rewards as chips (2026-12-12).
 	var current := true
+	var t := UiKit.table(body, [["", 20], ["", 0], ["", 84, "r"]], false)
 	for o in Game.OBJECTIVES:
 		var done := Game.events.objective_done(o["id"])
-		var mark := "[done]" if done else ("[now]" if current else "-")
-		_text(body, "%s %s%s" % [mark, o["text"], reward_text(o)], GOOD if done else (WARN if current else Color.WHITE))
+		var now := current and not done
+		var mark := UiKit.glyph("check" if done else ("now" if now else "ring"), GOOD if done else (WARN if now else DIM), 16)
+		var cell: Control
+		if now:
+			var col := VBoxContainer.new()
+			col.add_theme_constant_override("separation", 2)
+			var l := Label.new()
+			l.text = String(o["text"])
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.modulate = WARN
+			col.add_child(l)
+			var prog: Array = Game.events.objective_progress(o["id"])
+			if not prog.is_empty():
+				var line := HBoxContainer.new()
+				line.add_theme_constant_override("separation", 8)
+				var bar := UiKit.mini_bar(float(prog[0]) / float(prog[1]), 160, WARN, 8)
+				line.add_child(bar)
+				var fig := Label.new()
+				fig.add_theme_font_size_override("font_size", UiKit.SMALL)
+				fig.modulate = DIM
+				if String(prog[2]) == "stars":
+					fig.text = "%.1f of %.1f stars" % [float(prog[0]), float(prog[1])]
+				elif String(prog[2]) == "profit":
+					fig.text = "$%s of $%s" % [thousands(int(prog[0])), thousands(int(prog[1]))]
+				else:
+					fig.text = "%d of %d %s" % [int(prog[0]), int(prog[1]), prog[2]]
+				line.add_child(fig)
+				col.add_child(line)
+			cell = col
+		else:
+			var l2 := Label.new()
+			l2.text = String(o["text"])
+			l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l2.modulate = DIM if done else Color.WHITE
+			cell = l2
+		var reward: Variant = ""
+		if int(o["reward"]) > 0:
+			reward = UiKit.chip("$%s" % thousands(int(o["reward"])), GOOD if done else ACCENT, "Reward")
+		UiKit.row(t, [mark, cell, reward], Callable(), "", WARN if now else Color(0, 0, 0, 0))
 		if not done:
 			current = false
 
@@ -2372,12 +2406,25 @@ func _fill_feedback(body: VBoxContainer) -> void:
 	if n == 0:
 		_text(body, "No guests have left yet. Their opinions will appear here.", DIM)
 		return
-	_text(body, "Park rating %.1f / 5: the average of the stars the last %d guests to leave would give." % [Game.rating, mini(n, 50)])
+	# The rating as stars and a chart of how the last guests rated the park
+	# (2026-12-12: it was a paragraph and one line of counts).
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	body.add_child(head)
+	var big := _label(head, "%.1f" % Game.rating)
+	big.add_theme_font_size_override("font_size", 30)
+	big.modulate = ACCENT
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 0)
+	head.add_child(col)
+	col.add_child(UiKit.stars(roundi(Game.rating), 5, 18))
+	UiKit.note(col, "Park rating: the stars the last %d guests to leave would give." % mini(n, 50))
 	var counts := Game.star_counts()
-	var hist: Array[String] = []
+	var hist: Array = []
 	for k in range(4, -1, -1):
-		hist.append("%d star%s: %d" % [k + 1, "" if k == 0 else "s", counts[k]])
-	_text(body, "   ".join(hist), DIM)
+		hist.append({"label": "%d star%s" % [k + 1, "" if k == 0 else "s"], "value": float(counts[k]),
+			"color": UiKit.need_color(float(k) / 4.0), "text": str(counts[k])})
+	UiKit.hbars(body, hist, 0.0, 70, 40)
 	var staff := Game.staff.employed("guest_services")
 	var rep: Dictionary = Game.staff.report
 	if staff == 0 or rep.is_empty():
@@ -2390,60 +2437,58 @@ func _fill_feedback(body: VBoxContainer) -> void:
 	var at := float(rep["at"])
 	var minutes := int(fposmod(at, 1.0) * 16.0 * 60.0) + 6 * 60
 	var every := Game.staff.report_interval() / Game.DAY_LENGTH * 16.0
-	_text(body, "Guest services report from Day %d, %02d:%02d, by %d member%s of staff (a new one about every %d hours).%s" % [
-		int(at), minutes / 60, minutes % 60, int(rep["staff"]), "" if int(rep["staff"]) == 1 else "s", roundi(every),
-		"" if staff >= 2 else " A second employee adds every comment and complaint."], DIM)
 	var full := int(rep["staff"]) >= 2
 	var s: Dictionary = rep["summary"]
-	_text(body, "A guest with no complaints who saw no dinosaurs gives %.1f stars. Thrilling dinosaurs add up to %.2f, amenities up to %.1f, good value up to %.1f. Problems take stars away." % [
-		Game.BASE_HAPPINESS * 5.0, Game.DINO_HAPPINESS * 5.0, Game.AMENITY_HAPPINESS * 5.0, Game.VALUE_HAPPINESS * 5.0], DIM)
 	var advice: Array = rep["advice"]
 	if not full:
 		advice = advice.slice(0, 2)
-	_text(body, "")
+	UiKit.section(body, "Where stars are lost" if full else "The biggest reasons stars are lost")
 	if advice.is_empty():
 		_text(body, "Guests have nothing to complain about.", GOOD)
 	else:
-		_text(body, "Where stars are being lost, biggest first:" if full else "The biggest reasons stars are being lost:", DIM)
+		var most := 0.0
 		for a: Array in advice:
-			var row := HBoxContainer.new()
-			body.add_child(row)
-			var lost := _label(row, "-%.1f" % float(a[0]))
-			lost.custom_minimum_size = Vector2(44, 0)
-			lost.modulate = BAD if float(a[0]) >= 0.4 else WARN
-			lost.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-			var why := _label(row, String(a[1]))
+			most = maxf(most, float(a[0]))
+		var t := UiKit.table(body, [["", 0], ["", 90], ["", 40, "r"]], false)
+		for a: Array in advice:
+			var lost := float(a[0])
+			var text := String(a[1])
+			# The first sentence on the row, the rest when pointed at.
+			var cut := text.find(". ")
+			var first := text if cut < 0 else text.substr(0, cut + 1)
+			var why := Label.new()
+			why.text = first
 			why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			why.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_text(body, "")
-	_text(body, "What makes up the average guest's stars:", DIM)
+			var bar := UiKit.Bar.new()
+			bar.share = lost / maxf(most, 0.01)
+			bar.color = BAD if lost >= 0.4 else WARN
+			bar.custom_minimum_size = Vector2(90, 12)
+			UiKit.row(t, [why, bar, ["-%.1f" % lost, BAD if lost >= 0.4 else WARN]], Callable(), text)
+	UiKit.section(body, "What makes up the average guest's stars")
 	var parts: Dictionary = s["parts"]
-	_signed_row(body, "Just being here", Game.BASE_HAPPINESS)
+	var rows: Array = [{"label": "Just being here", "value": Game.BASE_HAPPINESS * 5.0, "color": GOOD, "text": "%+.2f" % (Game.BASE_HAPPINESS * 5.0),
+		"tip": "A guest with no complaints who saw no dinosaurs gives %.1f stars. Thrilling dinosaurs add up to %.2f, amenities up to %.1f, good value up to %.1f. Problems take stars away." % [
+		Game.BASE_HAPPINESS * 5.0, Game.DINO_HAPPINESS * 5.0, Game.AMENITY_HAPPINESS * 5.0, Game.VALUE_HAPPINESS * 5.0]}]
 	for p in Game.PARTS:
-		_signed_row(body, p, float(parts.get(p, 0.0)))
-	if not full:
-		return
-	_text(body, "")
-	_text(body, "What guests are saying, by share of guests (a comment is not a score, see above for what each costs):", DIM)
-	for t: Array in s["thoughts"]:
-		var key: String = t[0]
-		_text(body, "%3d%%  %s" % [int(round(float(t[1]) * 100.0)), Game.thought_text(key)], GOOD if Game.thought_is_good(key) else BAD)
-
-
-func _signed_row(body: VBoxContainer, name: String, value: float) -> void:
-	var row := HBoxContainer.new()
-	body.add_child(row)
-	var l := _label(row, name)
-	l.custom_minimum_size = Vector2(150, 0)
-	var stars := value * 5.0
-	var v := _label(row, "%+.2f stars" % stars)
-	v.custom_minimum_size = Vector2(110, 0)
-	v.modulate = GOOD if stars > 0.05 else (BAD if stars < -0.05 else DIM)
-	var bar := ColorRect.new()
-	bar.color = GOOD if value >= 0.0 else BAD
-	bar.custom_minimum_size = Vector2(absf(value) * 380.0, 12)
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(bar)
+		var v := float(parts.get(p, 0.0)) * 5.0
+		if absf(v) < 0.005:
+			v = 0.0
+		rows.append({"label": p, "value": v, "color": GOOD if v >= 0.0 else BAD, "text": "0.00" if v == 0.0 else "%+.2f" % v,
+			"text_color": GOOD if v > 0.05 else (BAD if v < -0.05 else DIM)})
+	UiKit.hbars(body, rows, 0.0, 150, 52)
+	if full:
+		UiKit.section(body, "What guests are saying, by share of guests")
+		var said: Array = []
+		for t2: Array in s["thoughts"]:
+			var key: String = t2[0]
+			var share := float(t2[1])
+			var good := Game.thought_is_good(key)
+			said.append({"label": Game.thought_text(key), "value": share, "color": GOOD if good else BAD,
+				"text": "%d%%" % roundi(share * 100.0), "tip": Game.thought_text(key) + "\nA comment is not a score: the chart above says what each costs."})
+		UiKit.hbars(body, said, 1.0, 290, 44)
+	UiKit.note(body, "Report from Day %d, %02d:%02d, by %d member%s of guest services staff (a new one about every %d hours).%s" % [
+		int(at), minutes / 60, minutes % 60, int(rep["staff"]), "" if int(rep["staff"]) == 1 else "s", roundi(every),
+		"" if staff >= 2 else " A second employee adds every comment and complaint."])
 
 
 func _fill_finances(body: VBoxContainer) -> void:
@@ -2822,66 +2867,114 @@ func _next_of(sp: String) -> void:
 func _fill_dinos(body: VBoxContainer) -> void:
 	if not Game.reserve:
 		_fill_hatching(body)
-		_text(body, "")
-	_text(body, "On the island" if Game.reserve else "In the park", ACCENT)
 	if Game.dinosaurs.is_empty():
+		UiKit.section(body, "On the island" if Game.reserve else "In the park")
 		_text(body, "No dinosaurs yet.", DIM)
 		return
+	# A roster (2026-12-12): one row per animal with its needs as bars, grouped
+	# by exhibit, trouble marked at the row's edge. A click follows the animal.
+	var groups := {}
+	var order: Array = []
 	for d in Game.dinosaurs:
-		var problems := d.problems()
-		var text := "%s  -  %s" % [d.display_name, d.state_name()]
-		if (d.growth < 1.0 or d.newborn()) and not d.dead:
-			text += "  (newly hatched: a crowd-puller)" if d.newborn() else "  (juvenile)"
-		if not problems.is_empty():
-			text += "  -  " + ", ".join(problems)
-		var pick := func() -> void:
-			Game.select(d)
-			Game.follow_requested.emit(d)
-		var b := _button(body, text, pick, "Click to select and follow.")
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.flat = true
-		if d.dead or d.loose:
-			b.modulate = BAD
-		elif not problems.is_empty():
-			b.modulate = WARN
+		var key := "Loose" if (d.loose and not d.dead) else ("Dead" if d.dead else "")
+		if key == "":
+			var r := d.exhibit_region()
+			key = Game.map.exhibit_name(r) if r >= 0 and not Game.reserve else ("On the island" if Game.reserve else "Elsewhere")
+		if not groups.has(key):
+			groups[key] = []
+			order.append(key)
+		(groups[key] as Array).append(d)
+	order.sort_custom(func(x: String, y: String) -> bool:
+		var px := 0 if x == "Loose" else (2 if x == "Dead" else 1)
+		var py := 0 if y == "Loose" else (2 if y == "Dead" else 1)
+		return px < py if px != py else x < y)
+	var cols := [["Animal", 0], ["Health", 50, "c"], ["Food", 50, "c"], ["Water", 50, "c"], ["Mood", 50, "c"], ["Doing", 150]]
+	for key: String in order:
+		var list: Array = groups[key]
+		UiKit.section(body, "%s  (%d)" % [key, list.size()], BAD if key == "Loose" else UiKit.HEAD)
+		var t := UiKit.table(body, cols)
+		for d: Dinosaur in list:
+			var problems := d.problems()
+			var tip: Array[String] = []
+			var name_color := Color.WHITE
+			var stripe := Color(0, 0, 0, 0)
+			if d.dead or d.loose:
+				stripe = BAD
+				name_color = BAD
+			elif not problems.is_empty():
+				stripe = WARN
+				name_color = WARN
+			if d.newborn() and not d.dead:
+				tip.append("Newly hatched: a crowd-puller.")
+			elif d.growth < 1.0 and not d.dead:
+				tip.append("Juvenile.")
+			for p in problems:
+				tip.append(p)
+			tip.append("Click to select and follow.")
+			var label := d.display_name
+			if d.growth < 1.0 and not d.dead:
+				label += "  (young)"
+			var pick := func() -> void:
+				Game.select(d)
+				Game.follow_requested.emit(d)
+			var cells: Array = [[label, name_color]]
+			if d.dead:
+				cells.append_array(["", "", "", ""])
+			else:
+				cells.append_array([UiKit.mini_bar(d.health, 44), UiKit.mini_bar(1.0 - d.hunger, 44), UiKit.mini_bar(1.0 - d.thirst, 44), UiKit.mini_bar(d.comfort, 44)])
+			cells.append([d.state_name(), DIM])
+			UiKit.row(t, cells, pick, "\n".join(tip), stripe)
 
 
 ## Eggs, at the head of the Dinosaurs window: a row for each species that has
 ## its genome (or a hatchling waiting), then the eggs in the hatcheries.
 func _fill_hatching(body: VBoxContainer) -> void:
 	var r := Game.research
-	_text(body, "Hatchery", ACCENT)
-	var rows := 0
+	UiKit.section(body, "Hatchery")
+	var have := {}
+	for d in Game.dinosaurs:
+		if not d.dead:
+			have[d.species] = int(have.get(d.species, 0)) + 1
+	var t: VBoxContainer = null
 	for sp: String in Game.SPECIES:
 		var waiting_n := r.ready_count(sp)
 		if not r.can_hatch(sp) and waiting_n == 0:
 			continue
-		rows += 1
+		if t == null:
+			t = UiKit.table(body, [["Species", 0], ["Diet", 92], ["Here", 40, "c"], ["", 132], ["", 104]])
 		var info: Dictionary = Game.SPECIES[sp]
-		var row := HBoxContainer.new()
-		body.add_child(row)
 		var problem := r.hatch_problem(sp)
 		var hatch := func() -> void:
 			r.hatch(sp)
 			_fill_window()
-		var hb := _button(row, "Hatch  $%s" % thousands(int(info["cost"])), hatch, problem if problem != "" else String(info["desc"]))
+		var hb := Button.new()
+		hb.text = "Hatch  $%s" % thousands(int(info["cost"]))
+		hb.focus_mode = Control.FOCUS_NONE
+		hb.tooltip_text = problem if problem != "" else String(info["desc"])
 		hb.disabled = problem != ""
-		hb.custom_minimum_size = Vector2(130, 0)
+		hb.pressed.connect(hatch)
+		var release_cell: Variant = ""
 		if waiting_n > 0:
-			var release := func() -> void:
-				build_tool.set_tool("dino", sp)
-				_toggle_window("dinos")
-			var rb := _button(row, "Release (%d)" % waiting_n, release, "Click, then right-click inside an enclosure to release the hatchling.")
+			var rb := Button.new()
+			rb.text = "Release (%d)" % waiting_n
+			rb.focus_mode = Control.FOCUS_NONE
+			rb.tooltip_text = "Click, then right-click inside an enclosure to release the hatchling."
 			rb.modulate = GOOD
-		var l := _label(row, "%s (%s)%s" % [info["name"], info["diet"], "" if problem == "" else "  -  " + problem])
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if problem != "":
-			l.modulate = DIM
-	if rows == 0:
+			rb.pressed.connect(func() -> void:
+				build_tool.set_tool("dino", sp)
+				_toggle_window("dinos"))
+			release_cell = rb
+		var diet := String(info["diet"])
+		var chip := UiKit.chip(diet, BAD if diet == "carnivore" else GOOD)
+		UiKit.row(t, [[String(info["name"]), DIM if problem != "" else Color.WHITE], chip, [str(int(have.get(sp, 0))), DIM], hb, release_cell],
+			Callable(), (problem + "\n" if problem != "" else "") + String(info["desc"]))
+	if t == null:
 		_text(body, "No species can be hatched yet. Paleontology shows how far each genome has come.", DIM)
-	for egg in r.eggs:
-		_bar(body, "%s egg" % Game.SPECIES[egg["species"]]["name"], 1.0 - float(egg["left"]) / float(egg["total"]), 200, _park_hours(float(egg["left"])))
+	if not r.eggs.is_empty():
+		UiKit.section(body, "Incubating")
+		for egg in r.eggs:
+			_bar(body, "%s egg" % Game.SPECIES[egg["species"]]["name"], 1.0 - float(egg["left"]) / float(egg["total"]), 200, _park_hours(float(egg["left"])))
+	_text(body, "")
 
 
 ## The Engineering window: the projects that unlock more buildings and tools.
@@ -3337,25 +3430,9 @@ func _text(parent: Node, text: String, color := Color.WHITE) -> Label:
 
 
 func _bar(parent: Node, name: String, value: float, name_width := 96, suffix := "") -> void:
-	var row := HBoxContainer.new()
-	parent.add_child(row)
-	var l := _label(row, name)
-	l.custom_minimum_size = Vector2(name_width, 0)
-	var bar := ProgressBar.new()
-	bar.min_value = 0.0
-	bar.max_value = 1.0
-	bar.value = value
-	bar.show_percentage = false
-	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.custom_minimum_size = Vector2(120, 14)
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.9, 0.3, 0.25).lerp(Color(0.35, 0.85, 0.4), clampf(value, 0.0, 1.0))
-	fill.set_corner_radius_all(3)
-	bar.add_theme_stylebox_override("fill", fill)
-	row.add_child(bar)
-	if suffix != "":
-		_label(row, suffix).custom_minimum_size = Vector2(44, 0)
+	# The shared meter (UiKit): a track shows even when the bar is empty, so an
+	# empty bar no longer looks like a missing one.
+	UiKit.meter(parent, name, value, name_width, suffix)
 
 
 func _on_message(text: String, kind: String) -> void:

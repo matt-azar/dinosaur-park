@@ -38,6 +38,10 @@ static func section(parent: Node, text: String, color := HEAD) -> Label:
 	l.text = text.to_upper()
 	l.add_theme_font_size_override("font_size", TINY)
 	l.add_theme_color_override("font_color", color)
+	# A little air above each heading but the first.
+	if parent.get_child_count() > 0:
+		l.custom_minimum_size.y = 26
+		l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	parent.add_child(l)
 	return l
 

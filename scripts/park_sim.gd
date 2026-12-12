@@ -332,8 +332,11 @@ static func spawn_party(info: Dictionary) -> Party:
 		if party.leader == null:
 			party.leader = v
 		else:
+			# The leader holds the purse: what the others brought is his to spend.
 			party.leader.cash += v.cash
+			party.leader.budget += v.budget
 			v.cash = 0
+			v.budget = 0
 			v.max_time = party.leader.max_time
 			v.position = party.leader.position + Party.SLOTS[mini(party.members.size() - 2, Party.SLOTS.size() - 1)]
 		if Game.marketing != null:

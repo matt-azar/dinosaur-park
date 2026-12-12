@@ -263,6 +263,30 @@ func _is_met(id: String) -> bool:
 	return false
 
 
+## How far a goal has come, for the Goals window's bar: [now, target, unit
+## text], or [] for a goal that is done or not done with nothing between.
+func objective_progress(id: String) -> Array:
+	var shown := Game.species_on_show(true).size()
+	match id:
+		"guests30":
+			return [Game.visitors.size(), 30, "guests"]
+		"guests100":
+			return [Game.visitors.size(), 100, "guests"]
+		"species3":
+			return [shown, 3, "species"]
+		"species6":
+			return [shown, 6, "species"]
+		"species_all":
+			return [shown, Game.SPECIES.size(), "species"]
+		"rating3":
+			return [Game.rating, 3.0, "stars"]
+		"rating45":
+			return [Game.rating, 4.5, "stars"]
+		"profit5k":
+			return [maxi(0, Game.last_profit), 10000, "profit"]
+	return []
+
+
 func _check_objectives() -> void:
 	for o in Game.OBJECTIVES:
 		var id: String = o["id"]

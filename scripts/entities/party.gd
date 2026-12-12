@@ -279,5 +279,7 @@ func remove(m: Visitor) -> void:
 			break
 	if leader != null:
 		leader.cash += m.cash
+		leader.budget += m.budget
 		m.cash = 0
+		m.budget = 0
 		leader.take_lead(m)
