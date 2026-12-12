@@ -80,7 +80,7 @@ static func meat(p: Dictionary) -> int:
 static func cut_meat(pl: Player, c: Node3D) -> void:
 	var room := MEAT_MOST - meat(pl.pack)
 	if room <= 0:
-		pl.say("You", "You can carry no more meat.")
+		pl.say("You", "No room for more meat.")
 		return
 	var n := 0
 	while n < mini(CUT, room) and Livestock.meat_on(c) > 0.05:
@@ -89,7 +89,7 @@ static func cut_meat(pl: Player, c: Node3D) -> void:
 	if n == 0:
 		return
 	Ailments.add_meat(pl.pack, "raw", n)
-	pl.say("You", "You cut %s of meat from the %s. Cook it at a fire." % ["a portion" if n == 1 else "%d portions" % n, Survival._name(c)])
+	pl.say("You", "Cut %d meat from the %s." % [n, Survival._name(c)])
 
 
 ## X or the inventory: eat a portion, cooked if he has one.
@@ -98,15 +98,15 @@ static func eat(pl: Player, raw := false) -> void:
 		pl.pack["cooked"] = int(pl.pack["cooked"]) - 1
 		pl.hunger = maxf(0.0, pl.hunger - COOKED_MEAL)
 		pl.gesture("eat")
-		pl.say("You", "You eat a portion of cooked meat.")
+		pl.say("You", "Ate cooked meat.")
 	elif int(pl.pack["raw"]) > 0:
 		pl.pack["raw"] = int(pl.pack["raw"]) - 1
 		pl.hunger = maxf(0.0, pl.hunger - RAW_MEAL)
 		pl.gesture("eat")
-		pl.say("You", "You eat the meat raw.")
+		pl.say("You", "Ate raw meat.")
 		Ailments.ate_raw(pl)   # as often as not it makes him sick
 	else:
-		pl.say("You", "You have nothing to eat. Cut meat from a carcass.")
+		pl.say("You", "Nothing to eat.")
 
 
 ## E at a burning fire: cook all he carries, or feed it a piece of wood.
@@ -116,13 +116,13 @@ static func at_fire(pl: Player, f: Campfire) -> void:
 		pl.pack["raw"] = 0
 		pl.pack["raw_t"] = 0.0
 		Ailments.add_meat(pl.pack, "cooked", raw)   # cooking makes it keep
-		pl.say("You", "You cook %s over the fire." % ("the portion" if raw == 1 else "%d portions" % raw))
+		pl.say("You", "Cooked %d meat." % raw)
 	elif int(pl.pack["wood"]) > 0:
 		pl.pack["wood"] = int(pl.pack["wood"]) - 1
 		f.add_wood(1)
-		pl.say("You", "You put more wood on the fire.")
+		pl.say("You", "Wood on the fire.")
 	else:
-		pl.say("You", "You have no wood for the fire.")
+		pl.say("You", "No wood.")
 
 
 # --- Chopping ---------------------------------------------------------------------
@@ -271,9 +271,9 @@ static func chop(pl: Player, t: Dictionary) -> String:
 		pl.pack["fiber"] = int(pl.pack.get("fiber", 0)) + fiber
 		var more := (" and %d fiber" % fiber) if fiber > 0 else ""
 		if got <= 0:
-			pl.say("You", "The tree is down. You can carry no more wood.")
+			pl.say("You", "Tree down. No room for wood.")
 		else:
-			pl.say("You", "The tree is down: %d wood%s." % [got, more])
+			pl.say("You", "Tree down: %d wood%s." % [got, more])
 		return "felled"
 	if t.has("snare"):
 		var sn: Snare = Game.live(t["snare"])
@@ -282,7 +282,7 @@ static func chop(pl: Player, t: Dictionary) -> String:
 		sn.queue_free()
 		Snare.all.erase(sn)
 		var back := _give_wood(pl, 1)
-		pl.say("You", "You take up the snare%s." % (": 1 wood back" if back > 0 else ""))
+		pl.say("You", "Snare taken up%s." % (": 1 wood back" if back > 0 else ""))
 		return "felled"
 	if t.has("fence"):
 		var e: Vector3i = t["fence"]
@@ -297,7 +297,7 @@ static func chop(pl: Player, t: Dictionary) -> String:
 		var gate := map.hand_gates.has(e)
 		map.remove_fence(e)
 		var got := _give_wood(pl, wood_back("gate" if gate else "fence"))
-		pl.say("You", "The %s is down: %d wood back." % ["gate" if gate else "fence section", got])
+		pl.say("You", "%s down: %d wood back." % ["Gate" if gate else "Fence", got])
 		return "felled"
 	if t.has("building"):
 		var b: Building = Game.live(t["building"])
@@ -328,7 +328,7 @@ static func chop(pl: Player, t: Dictionary) -> String:
 		if Game.fx != null:
 			Game.fx.dust(at, 2.5)
 		var got := _give_wood(pl, wood_back("hut" if cabin else "tower"))
-		pl.say("You", "Your %s is down: %d wood back." % ["cabin" if cabin else "lookout", got])
+		pl.say("You", "%s down: %d wood back." % ["Cabin" if cabin else "Lookout", got])
 		return "felled"
 	return ""
 
@@ -372,7 +372,7 @@ static func build_problem(pl: Player, what: String) -> String:
 	if int(pl.pack["wood"]) < int(COST[what]):
 		return "Needs %d wood. You have %d." % [COST[what], pl.pack["wood"]]
 	if FIBER.has(what) and int(pl.pack.get("fiber", 0)) < int(FIBER[what]):
-		return "Needs %d fiber. You have %d. A felled tree gives fiber." % [FIBER[what], int(pl.pack.get("fiber", 0))]
+		return "Needs %d fiber. You have %d." % [FIBER[what], int(pl.pack.get("fiber", 0))]
 	var map := Game.map
 	match what:
 		"snare":
@@ -380,7 +380,7 @@ static func build_problem(pl: Player, what: String) -> String:
 			if not map.in_bounds(c) or map.is_water(c) or map.building_at(c) != null:
 				return "Not on water or against a building."
 			if Snare.near(fire_spot(pl), 3.0) != null:
-				return "There is a snare here already."
+				return "A snare is here already."
 		"fence":
 			var e := faced_edge(pl)
 			if not map.can_place_fence(e):
@@ -389,7 +389,7 @@ static func build_problem(pl: Player, what: String) -> String:
 			# On a bare edge, or in place of a fence section of his that stands there.
 			var e := faced_edge(pl)
 			if map.hand_gates.has(e):
-				return "There is a gate here already."
+				return "A gate is here already."
 			if map.edge_hp(e) <= 0.0 and not map.can_place_fence(e):
 				return "A gate can't go there."
 		"fire":
@@ -397,15 +397,15 @@ static func build_problem(pl: Player, what: String) -> String:
 			if not map.in_bounds(c) or map.is_water(c) or map.building_at(c) != null:
 				return "Not on water or against a building."
 			if Campfire.near(fire_spot(pl), 2.5, false) != null:
-				return "There is a fire here already."
+				return "A fire is here already."
 		"hut":
 			var why := BuildTool.site_problem(HUT, hut_origin(pl), _hut_rot(pl))
 			if why != "":
-				return "A cabin needs clear, dry, fairly level ground in front of you."
+				return "A cabin needs clear, level ground."
 		"tower":
 			var why := BuildTool.site_problem(TOWER, tower_origin(pl), _hut_rot(pl))
 			if why != "":
-				return "A lookout needs clear, dry, fairly level ground in front of you."
+				return "A lookout needs clear, level ground."
 	return ""
 
 
@@ -422,13 +422,13 @@ static func build(pl: Player) -> bool:
 	match what:
 		"snare":
 			Snare.make(pl.get_parent(), fire_spot(pl))
-			pl.say("You", "The snare is set. Leave it be and come back for the catch.")
+			pl.say("You", "Snare set.")
 		"fence":
 			var e := faced_edge(pl)
 			var one: Array[Vector3i] = [e]
 			Game.map.add_fences(one)
 			Audio.at("axe_chop", pl.position + Vector3(0, 0.6, 0), -3.0, 1.3)
-			pl.say("You", "A fence section stands. %d wood left." % pl.pack["wood"])
+			pl.say("You", "Fence up. %d wood left." % pl.pack["wood"])
 		"gate":
 			var e := faced_edge(pl)
 			if Game.map.edge_hp(e) <= 0.0:
@@ -436,10 +436,10 @@ static func build(pl: Player) -> bool:
 				Game.map.add_fences(one)
 			Game.map.set_hand_gate(e, true)
 			Audio.at("axe_chop", pl.position + Vector3(0, 0.6, 0), -3.0, 1.3)
-			pl.say("You", "A gate stands. You walk through it. Animals do not. %d wood left." % pl.pack["wood"])
+			pl.say("You", "Gate up. %d wood left." % pl.pack["wood"])
 		"fire":
 			Campfire.make(pl.get_parent(), fire_spot(pl), Campfire.FUEL_PER_WOOD * int(COST["fire"]))
-			pl.say("You", "The fire catches. F at it cooks meat or adds wood.")
+			pl.say("You", "Fire lit.")
 		"hut":
 			var o := hut_origin(pl)
 			for c in BuildTool._rect_cells(o, Building.footprint(HUT, _hut_rot(pl))):
@@ -448,14 +448,14 @@ static func build(pl: Player) -> bool:
 			stores[b.origin] = empty_pack()
 			pl.home_hut = b
 			Audio.ui("ui_build")
-			pl.say("You", "Your cabin stands. F at its door goes in. Sleep on the cot and keep things in the locker.")
+			pl.say("You", "Cabin built. F at the door goes in.")
 		"tower":
 			var o := tower_origin(pl)
 			for c in BuildTool._rect_cells(o, Building.footprint(TOWER, _hut_rot(pl))):
 				Game.map.remove_tree(c as Vector2i)
 			BuildTool.spawn_building(TOWER, o, _hut_rot(pl))
 			Audio.ui("ui_build")
-			pl.say("You", "Your lookout stands. Walk in and up its stairs.")
+			pl.say("You", "Lookout built. Walk in to climb.")
 	return true
 
 
@@ -520,7 +520,7 @@ static func move_store(pl: Player, b: Building, into: bool) -> void:
 			to[k] = int(to[k]) + n
 		else:
 			Ailments.add_meat(to, k, n, float(from.get(k + "_t", 0.0)))
-	pl.say("You", "You leave what you carry in the locker." if into else "You take what you can carry from the locker.")
+	pl.say("You", "Stored in the locker." if into else "Taken from the locker.")
 
 
 ## One kind ("wood", "raw", "cooked"), up to `n`, between his pack and a hut's
@@ -534,7 +534,7 @@ static func move_kind(pl: Player, b: Building, kind: String, into: bool, n: int)
 		n = mini(n, WOOD_MOST - int(to["wood"]) if kind == "wood" else MEAT_MOST - meat(to))
 	if n <= 0:
 		if not into:
-			pl.say("You", "You can carry no more.")
+			pl.say("You", "No room.")
 		return 0
 	from[kind] = int(from[kind]) - n
 	if kind == "wood":
@@ -589,9 +589,9 @@ static func take_pack(pl: Player) -> void:
 	dropped["raw"] = int(dropped["raw"]) - raw
 	if int(dropped["wood"]) + int(dropped["raw"]) + int(dropped["cooked"]) <= 0:
 		dropped = {}
-		pl.say("You", "You have your pack back.")
+		pl.say("You", "Pack recovered.")
 	else:
-		pl.say("You", "You take what you can carry.")
+		pl.say("You", "Took what fits.")
 	_show_drop(pl.get_parent())
 
 

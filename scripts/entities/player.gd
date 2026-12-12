@@ -243,9 +243,9 @@ func set_held(what: String) -> void:
 	held = what
 	rifle.sighting = false
 	if what == "build":
-		say("You", "Building: %s, %s. Right mouse builds where the frame shows." % [Camp.NAMES[build_pick], Camp.cost_text(build_pick)])
+		say("You", "%s: %s. Right click builds." % [Camp.NAMES[build_pick], Camp.cost_text(build_pick)])
 	elif what == "spear":
-		say("You", "Spear: left mouse thrusts, right mouse throws.")
+		say("You", "Spear. Left thrusts, right throws.")
 
 
 ## The hotbar (Matt, 2026-12-12, as Minecraft's: keys 1 to 7 and the wheel): the
@@ -283,7 +283,7 @@ func set_hot(what: String) -> void:
 		if held != "build":
 			set_held("build")
 		elif not same:
-			say("You", "Building: %s, %s. Right mouse builds where the frame shows." % [Camp.NAMES[build_pick], Camp.cost_text(build_pick)])
+			say("You", "%s: %s. Right click builds." % [Camp.NAMES[build_pick], Camp.cost_text(build_pick)])
 
 
 ## The wheel: the next or last hotbar slot.
@@ -416,7 +416,7 @@ func seen_from() -> float:
 func toggle_torch() -> void:
 	torch_on = not torch_on
 	if torch_on and not Game.dark():
-		say("You", "Torch on. Animals see it from far off in the dark.")
+		say("You", "Torch on. Animals see it.")
 
 
 ## The torch: a spot light from his eye along the view, while he is on foot.
@@ -649,7 +649,7 @@ func _process(delta: float) -> void:
 			if not rig.walking() or not Game.reserve:
 				wake("")
 			elif energy >= 1.0 and not Game.dark():
-				wake("You wake rested." if Game.day_time > 0.05 else "You wake at first light, rested.")
+				wake("You wake rested.")
 		"sleep":
 			if Game.day != _sleep_day:
 				Game.set_speed(_speed_before)
@@ -1837,12 +1837,12 @@ func sleep_rough() -> void:
 		say("You", "Not in the water.")
 		return
 	if energy > Survival.SLEEPY:
-		say("You", "You are not tired enough to sleep.")
+		say("You", "Not tired enough to sleep.")
 		return
 	if hunter_near():
 		say("You", "Not with a hunter after you.")
 		return
-	_lie_down("You lie down in the grass and sleep.")
+	_lie_down("You sleep in the open.")
 
 
 ## Z pressed (a reserve on foot): a tap lies him down or gets him up, held
@@ -1875,7 +1875,7 @@ func _hold_shift() -> void:
 func collapse() -> void:
 	if busy == "camp" or not Survival.active(self) or busy != "":
 		return
-	_lie_down("You cannot keep your eyes open. You fall asleep where you stand.")
+	_lie_down("You collapse, asleep.")
 
 
 ## E at his hut when tired: asleep inside it, where nothing can get at him.
@@ -1884,7 +1884,7 @@ var hut: Building = null
 func sleep_in_hut(b: Building) -> void:
 	if b == null or busy != "" or not Survival.active(self):
 		return
-	_lie_down("You bar the door of your hut and sleep.")
+	_lie_down("You sleep in your cabin.")
 	hut = b
 	home_hut = b
 
@@ -1909,11 +1909,11 @@ func sleep_on_cot() -> void:
 	if inside == null or busy != "inside" or not Survival.active(self):
 		return
 	if energy > Survival.SLEEPY:
-		say("You", "You are not tired enough to sleep.")
+		say("You", "Not tired enough to sleep.")
 		return
 	_cot_from = position
 	var b := inside.building
-	_lie_down("You bar the door and lie down on the cot.")
+	_lie_down("You sleep on the cot.")
 	hut = b
 	home_hut = b
 	if inside.cot != Vector3.INF:
@@ -1980,9 +1980,9 @@ func take_damage(amount: float, attacker: Node) -> void:
 ## A hunter has set its sights on him: a warning, once per chase.
 func hunted_by(d: Dinosaur) -> void:
 	if Game.reserve:
-		say("You", "%s is coming for you. Shoot it, or run!" % d.display_name)
+		say("You", "%s is hunting you!" % d.display_name)
 		return
-	say("You", "%s is coming for you. Run, or get inside!" % d.display_name)
+	say("You", "%s is hunting you. Get inside!" % d.display_name)
 
 
 ## Knocked down: the paramedics take him to the nearest First Aid Clinic (the
@@ -2011,7 +2011,7 @@ func _mauled(attacker: Node) -> void:
 	Game.charge(MAUL_BILL, "Medical")
 	var bill := "" if Game.reserve else " The treatment cost $%d." % MAUL_BILL
 	Game.post("%s mauled you. The paramedics took you to %s.%s" % [by, where, bill], "alert")
-	say("You", "Patched up at %s. Stay clear of the carnivores on foot." % where)
+	say("You", "Patched up at %s." % where)
 
 
 func _recovery_building(p: Vector3) -> Building:

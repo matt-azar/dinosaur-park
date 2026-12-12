@@ -101,7 +101,7 @@ func _process(delta: float) -> void:
 			held = 0.0
 			wait = _roll()
 			_show()
-			Game.post("Something took the catch from one of your snares.", "info", true)
+			Game.post("Something took a snare's catch.", "info", true)
 		return
 	var pl: Player = Game.player
 	if pl != null and pl.rig != null and pl.rig.walking() and pl.global_position.distance_to(global_position) < SCARED:
@@ -113,17 +113,17 @@ func _process(delta: float) -> void:
 		caught = true
 		held = 0.0
 		_show()
-		Game.post("One of your snares has caught something.", "good", true)
+		Game.post("A snare caught something.", "good", true)
 
 
 ## F at it: the catch into his pack, and it is set again.
 func collect(pl: Player) -> void:
 	if not caught:
-		pl.say("You", "The snare is set. Nothing yet. Keep away from it and it will catch sooner.")
+		pl.say("You", "Nothing in the snare yet.")
 		return
 	var room := Camp.MEAT_MOST - Camp.meat(pl.pack)
 	if room <= 0:
-		pl.say("You", "You can carry no more meat.")
+		pl.say("You", "No room for more meat.")
 		return
 	var n := mini(MEAT, room)
 	Ailments.add_meat(pl.pack, "raw", n, minf(held, Ailments.RAW_KEEPS * 0.8))
@@ -132,7 +132,7 @@ func collect(pl: Player) -> void:
 	wait = _roll()
 	_show()
 	pl.gesture("pick_up")
-	pl.say("You", "Small game in the snare: %d portions of raw meat. You set it again." % n)
+	pl.say("You", "Snare: %d raw meat." % n)
 
 
 static func near(p: Vector3, reach := REACH) -> Snare:

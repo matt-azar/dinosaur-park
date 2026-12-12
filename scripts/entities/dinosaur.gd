@@ -1758,7 +1758,7 @@ func _rally(pl: Player) -> void:
 		m._menace_t = 0.0
 		n += 1
 	if n > 0:
-		pl.say("You", "A pack of %s is hunting you. %d more are coming." % [String(Game.SPECIES[species]["name"]), n])
+		pl.say("You", "A %s pack is hunting you!" % String(Game.SPECIES[species]["name"]))
 
 
 ## One step of the ring round the fire that guards him: true while it circles.
@@ -1777,7 +1777,7 @@ func _circle(pl: Player, dt: float) -> bool:
 			_face(fire.global_position)
 	if pl.alive_time - pl.circled_at > 60.0:
 		pl.circled_at = pl.alive_time
-		pl.say("You", "They circle the fire. Keep it burning until dawn.")
+		pl.say("You", "They circle the fire. Keep it burning.")
 	return true
 
 

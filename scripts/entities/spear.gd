@@ -114,7 +114,7 @@ func take() -> void:
 	flying = false
 	visible = false
 	player.pack["spear"] = 1
-	player.say("You", "You take up your spear.")
+	player.say("You", "Spear recovered.")
 
 
 func near(p: Vector3) -> bool:
@@ -247,7 +247,7 @@ func _hit(from: Vector3, dir: Vector3, reach: float, force: float) -> bool:
 		Survival.note_kill(player, hit_dino.species, player.position.distance_to(hit_dino.position))
 		last = "Killed %s with the spear." % hit_dino.display_name
 	else:
-		last = "The spear wounds %s." % hit_dino.display_name
+		last = "Speared %s." % hit_dino.display_name
 	player.say("You", last)
 	return true
 

@@ -136,7 +136,7 @@ static func use(pl: Player, t: Dictionary) -> void:
 		"tower":
 			var b: Building = Game.live(t.get("obj"))
 			if b != null:
-				pl.walk_deck(b, "You climb the lookout. Nothing can reach you up here.")
+				pl.walk_deck(b, "Up the lookout. Safe here.")
 		"hut":
 			var cabin: Building = Game.live(t.get("obj"))
 			if cabin != null:
@@ -162,7 +162,7 @@ static func use(pl: Player, t: Dictionary) -> void:
 			pl.thirst = 0.0
 			var had := int(pl.pack.get("water", 0))
 			pl.pack["water"] = CANTEEN
-			pl.say("You", "You drink your fill%s." % (" and fill your canteen" if had < CANTEEN else ""))
+			pl.say("You", "Drank%s." % (" and filled the canteen" if had < CANTEEN else ""))
 
 
 ## The bearing tree within reach in front of him with something left on it, or
@@ -188,7 +188,7 @@ static func forage(pl: Player, c: Vector2i) -> void:
 		return
 	var meal := FORAGE_MEAL * (got / FORAGE_TAKE) * (1.0 if Game.wildlife.wet_season() else FORAGE_DRY)
 	pl.hunger = maxf(0.0, pl.hunger - meal)
-	pl.say("You", "Fruit and nuts. It takes the edge off." if Game.wildlife.wet_season() else "A few dry nuts. Not much.")
+	pl.say("You", "Fruit and nuts." if Game.wildlife.wet_season() else "A few dry nuts.")
 
 
 ## The nearest carcass with meat on it within REACH: a goat, a pig or a dinosaur.
@@ -241,15 +241,15 @@ static func _name(c: Node3D) -> String:
 static func sip(pl: Player) -> void:
 	var left := int(pl.pack.get("water", 0))
 	if left <= 0:
-		pl.say("You", "Your canteen is empty. Fill it at a lake or a pond.")
+		pl.say("You", "Canteen empty.")
 		return
 	if pl.thirst < 0.05:
-		pl.say("You", "You are not thirsty.")
+		pl.say("You", "Not thirsty.")
 		return
 	pl.pack["water"] = left - 1
 	pl.gesture("drink")
 	pl.thirst = maxf(0.0, pl.thirst - SIP)
-	pl.say("You", "You drink from your canteen (%d sip%s left)." % [left - 1, "" if left - 1 == 1 else "s"])
+	pl.say("You", "Drank from the canteen. %d sip%s left." % [left - 1, "" if left - 1 == 1 else "s"])
 
 
 ## A kill of his with the rifle, for the survival record: `what` a species or
@@ -311,10 +311,10 @@ static func die(pl: Player, how: String, killer := "") -> void:
 	var dropped := Camp.drop_pack(pl)
 	var home := pl.home()
 	pl.fell()
-	Game.post("%s. You lasted %s on foot (kills: %s).%s%s%s" % [opening, span(pl.alive_time), kills_text(pl.life_kills),
+	Game.post("%s. Survived %s, kills: %s.%s%s%s" % [opening, span(pl.alive_time), kills_text(pl.life_kills),
 		" Your longest yet." if record and pl.deaths > 1 else "",
-		" Your pack lies where you fell." if dropped else "",
-		" You will wake at your hut." if home != null else ""], "alert")
+		" Pack dropped." if dropped else "",
+		" You wake at your cabin." if home != null else ""], "alert")
 	var rig := pl.rig
 	pl.revive()
 	if rig != null and rig.walking():

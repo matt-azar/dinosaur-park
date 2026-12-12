@@ -133,7 +133,7 @@ func _bleeding(sdt: float, pl: Player) -> void:
 			d.die("bled out after you shot it")
 			if d.dead:
 				Survival.note_kill(pl, d.species, 0.0)
-				pl.say("You", "%s has bled out. Follow the blood." % d.display_name)
+				pl.say("You", "%s bled out." % d.display_name)
 
 
 func _prints(pl: Player) -> void:

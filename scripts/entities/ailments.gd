@@ -64,7 +64,7 @@ static func bitten(pl: Player, share: float) -> void:
 	var was := pl.bleed
 	pl.bleed = minf(0.6, pl.bleed + share * BLEED_OF_BITE)
 	if was <= 0.0 and pl.bleed > 0.0:
-		pl.say("You", "You are bleeding. Bandage it (H).")
+		pl.say("You", "Bleeding. H bandages it.")
 	# The bites of the last few seconds together (`Player._bite_sum`): one roll a mauling.
 	if pl.sprain <= 0.0 and pl._bite_sum >= SPRAIN_BITE and not pl._bite_rolled:
 		pl._bite_rolled = true
@@ -73,7 +73,7 @@ static func bitten(pl: Player, share: float) -> void:
 		pl.sprain = SPRAIN_TIME
 		pl.sprain_bound = false
 		pl.run_on = false
-		pl.say("You", "Your leg is sprained. You cannot run. A bandage helps (H).")
+		pl.say("You", "Sprained leg. No running.")
 
 
 static func pace(pl: Player) -> float:
@@ -112,7 +112,7 @@ static func tick(pl: Player, sdt: float) -> String:
 		pl.sprain = maxf(0.0, pl.sprain - sdt * (2.0 if pl.sprain_bound else 1.0))
 		if pl.sprain <= 0.0:
 			pl.sprain_bound = false
-			pl.say("You", "Your leg has mended.")
+			pl.say("You", "Leg mended.")
 	if pl.sick > 0.0:
 		pl.sick = maxf(0.0, pl.sick - sdt)
 		pl.thirst = minf(1.0, pl.thirst + sdt * (SICK_THIRST - 1.0) / Survival.THIRST_TIME)
@@ -123,7 +123,7 @@ static func tick(pl: Player, sdt: float) -> String:
 		if pl.health <= 0.0 and cause == "":
 			cause = "of sickness"
 		if pl.sick <= 0.0:
-			pl.say("You", "Your stomach has settled.")
+			pl.say("You", "Stomach settled.")
 	# Wet and cold.
 	var roof := sheltered(pl)
 	var fire := by_fire(pl)
@@ -142,14 +142,14 @@ static func tick(pl: Player, sdt: float) -> String:
 		pl.cold = maxf(0.0, pl.cold - sdt / (WARM_IN * (0.4 if fire or roof else 1.0)))
 	if pl.cold >= 1.0:
 		if was < 1.0:
-			pl.say("You", "You are chilled through. Get to a fire or into your cabin.")
+			pl.say("You", "Chilled through. Find a fire.")
 		pl.health -= sdt / COLD_KILLS
 		pl._hurt_t = 0.0
 		pl.energy = maxf(0.0, pl.energy - sdt * (COLD_TIRES - 1.0) / Survival.AWAKE_TIME)
 		if pl.health <= 0.0 and cause == "":
 			cause = "of cold"
 	elif was < 0.35 and pl.cold >= 0.35:
-		pl.say("You", "You are wet and the night is cold. Find a fire or shelter.")
+		pl.say("You", "Wet and cold. Find a fire.")
 	_spoil(pl, sdt)
 	return cause
 
@@ -161,16 +161,16 @@ static func bandage(pl: Player) -> bool:
 		pl.say("You", "Nothing to bandage.")
 		return false
 	if int(pl.pack.get("bandage", 0)) <= 0 and not make(pl, "bandage", true):
-		pl.say("You", "No bandage. It takes %d fiber to make one. Fell a tree for fiber." % BANDAGE_FIBER)
+		pl.say("You", "No bandage. One takes %d fiber." % BANDAGE_FIBER)
 		return false
 	pl.pack["bandage"] = int(pl.pack.get("bandage", 0)) - 1
 	pl.gesture("pick_up")
 	if pl.bleed > 0.0:
 		pl.bleed = 0.0
-		pl.say("You", "You bandage the wound. The bleeding stops.")
+		pl.say("You", "Bleeding stopped.")
 	else:
 		pl.sprain_bound = true
-		pl.say("You", "You bind your leg. It will mend sooner.")
+		pl.say("You", "Leg bound.")
 	return true
 
 
@@ -203,14 +203,14 @@ static func needs_text(what: String) -> String:
 static func make(pl: Player, what: String, quiet := false) -> bool:
 	if not can_make(pl, what):
 		if not quiet:
-			pl.say("You", "You have a spear already." if what == "spear" and int(pl.pack.get("spear", 0)) > 0 else "That takes %s." % needs_text(what))
+			pl.say("You", "You have a spear." if what == "spear" and int(pl.pack.get("spear", 0)) > 0 else "Needs %s." % needs_text(what))
 		return false
 	var needs: Dictionary = RECIPES[what]
 	for k: String in needs:
 		pl.pack[k] = int(pl.pack.get(k, 0)) - int(needs[k])
 	pl.pack[what] = int(pl.pack.get(what, 0)) + 1
 	if not quiet:
-		pl.say("You", "You make %s." % MADE_NAMES[what])
+		pl.say("You", "Made %s." % MADE_NAMES[what])
 	return true
 
 
@@ -251,10 +251,10 @@ static func _age(p: Dictionary, sdt: float) -> Array[String]:
 
 static func _spoil(pl: Player, sdt: float) -> void:
 	for kind in _age(pl.pack, sdt):
-		pl.say("You", "Your %s meat has spoiled. You throw it away." % kind)
+		pl.say("You", "Your %s meat spoiled." % kind)
 	for o: Vector2i in Camp.stores:
 		for kind in _age(Camp.stores[o], sdt):
-			Game.post("The %s meat in your locker has spoiled." % kind, "warn", true)
+			Game.post("The %s meat in your locker spoiled." % kind, "warn", true)
 	if not Camp.dropped.is_empty():
 		_age(Camp.dropped, sdt)
 
@@ -265,7 +265,7 @@ static func ate_raw(pl: Player) -> void:
 		var was := pl.sick
 		pl.sick = SICK_TIME
 		if was <= 0.0:
-			pl.say("You", "The raw meat turns your stomach. You are sick.")
+			pl.say("You", "The raw meat made you sick.")
 
 
 ## The lines for the HUD above his vitals: [text, color].

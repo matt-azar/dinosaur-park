@@ -819,7 +819,7 @@ func _prey_test() -> void:
 	var since := _frame - int(s["t0"])
 	if not s.has("hunted") and d.state == Dinosaur.State.HUNT and d._target == pl:
 		s["hunted"] = since
-		s["warned"] = pl.reply.contains("coming for you")
+		s["warned"] = pl.reply.contains("hunting you")
 	if pl.health < 1.0 and not s.has("bitten"):
 		s["bitten"] = since
 		# At the wheel he is out of reach.
