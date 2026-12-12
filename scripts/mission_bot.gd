@@ -7,7 +7,7 @@ extends Node
 ## turn before the goal. Prints the water on the straight line, a BOT line a
 ## second and BOT RESULT at the end. Nothing is moved or set but the input
 ## (and, on screen, the briefing's Begin is pressed).
-## `--botpause` tries the pause instead (walks with the clock stopped).
+## `--botpause` pauses and holds the keys: he must not move (BOT PAUSE ok).
 
 var _f := 0
 var _way: Array[Vector3] = []
@@ -19,6 +19,8 @@ var _near := INF
 var _pause := false
 var _last_print := -1
 var _after := 0
+var _paused := 0
+var _from := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -79,9 +81,15 @@ func _process(_delta: float) -> void:
 		if _pause:
 			_key(KEY_SPACE, true)
 			_key(KEY_SPACE, false)
-	if _pause and ms.distance_left() < 3.0 and Game.speed == 0.0:
-		_key(KEY_SPACE, true)
-		_key(KEY_SPACE, false)
+	if _pause:
+		# Paused he must stand still (he walked on a stopped clock until 2026-12-12).
+		_paused += 1
+		if _paused == 2:
+			_from = pl.position
+		elif _paused == 180:
+			print("BOT PAUSE %s: moved %.2f m in three seconds paused, clock %.2f" % ["ok" if pl.position.distance_to(_from) < 0.01 else "FAULT", pl.position.distance_to(_from), ms.elapsed])
+			get_tree().quit()
+		return
 	# Turn the view toward the next waypoint with the mouse.
 	var to := _way[_i]
 	var flat := Vector2(to.x - pl.position.x, to.z - pl.position.z)

@@ -1135,7 +1135,10 @@ func sim_dt(delta: float) -> float:
 	return delta * speed
 
 
-func set_speed(s: float) -> void:
+func set_speed(s: float, asleep := false) -> void:
+	# A mission is played at the game's own pace (pausing is allowed, and a night's sleep still passes quickly).
+	if s > 1.0 and not asleep and mission != null and is_instance_valid(mission) and mission.locks_walk():
+		s = 1.0
 	speed = s
 	if s > 0.0:
 		_speed_before_pause = s
@@ -1146,7 +1149,7 @@ func toggle_pause() -> void:
 		_speed_before_pause = speed
 		speed = 0.0
 	else:
-		speed = _speed_before_pause
+		set_speed(_speed_before_pause)
 
 
 # --- Money -------------------------------------------------------------------

@@ -103,6 +103,52 @@ func _first(ms: Missions, pl: Player) -> void:
 	if SaveSystem.save("test"):
 		_fail("a mission saved")
 		return
+	# The mission's pace is the game's own: no faster speeds, pausing allowed,
+	# and paused he does not walk on.
+	Game.set_speed(4.0)
+	if Game.speed != 1.0:
+		_fail("a mission ran at speed %.1f" % Game.speed)
+		return
+	Game.toggle_pause()
+	var w := InputEventKey.new()
+	w.keycode = KEY_W
+	w.pressed = true
+	Input.parse_input_event(w)
+	Input.flush_buffered_events()
+	var was := pl.position
+	pl._walk(0.2)
+	var held := pl.position
+	Game.toggle_pause()
+	pl._walk(0.2)
+	w = InputEventKey.new()
+	w.keycode = KEY_W
+	w.pressed = false
+	Input.parse_input_event(w)
+	Input.flush_buffered_events()
+	if Game.speed != 1.0 or held != was or pl.position == was:
+		_fail("pausing: speed %.1f after it, walked %.2f m paused and %.2f m after" % [Game.speed, held.distance_to(was), pl.position.distance_to(held)])
+		return
+	# Steep ground slows him, level ground and gentle slopes do not.
+	if Player.slope_share(0.0) != 1.0 or Player.slope_share(0.15) != 1.0 or Player.slope_share(0.6) > 0.6 or Player.slope_share(1.0) >= Player.slope_share(0.6) or Player.slope_share(5.0) < Player.SLOPE_LEAST or Player.slope_share(-1.0) >= 1.0:
+		_fail("slopes do not slow him as they should")
+		return
+	# A tree's trunk is solid: a step into it ends at its edge, and one out of it is free.
+	var found := false
+	for i in map.tree.size():
+		if map.tree[i] == ParkMap.TREE:
+			var at := ParkVisuals.tree_spot(i % map.n, i / map.n)
+			var mid := Vector3(at.x, 0, at.y)
+			var from := mid + Vector3(1.0, 0, 0)
+			var stopped := pl.clear_of_scenery(from, mid + Vector3(0.1, 0, 0))
+			var out := pl.clear_of_scenery(mid + Vector3(0.1, 0, 0), mid + Vector3(0.3, 0, 0))
+			if absf(stopped.distance_to(mid) - Player.TRUNK) > 0.01 or out != mid + Vector3(0.3, 0, 0):
+				_fail("a tree's trunk is not solid (stopped %.2f m from its middle)" % stopped.distance_to(mid))
+				return
+			found = true
+			break
+	if not found:
+		_fail("no tree on the island")
+		return
 	print("MISSION flag %.1f m up, %.0f m from the start, %d dinosaurs" % [ms.goal_pos.y, dist, Game.dinosaurs.size()])
 
 

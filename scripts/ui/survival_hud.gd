@@ -234,12 +234,13 @@ func _marks() -> Array:
 
 # --- Top: a mission's clock ----------------------------------------------------
 
-## The time so far, the distance left and the best, left of the compass.
+## The time so far, the distance left and the best, under the compass and its
+## marks (left of the compass it lay over the status bar's dinosaur count).
 func _clock() -> void:
 	var ms := Game.mission
 	if ms == null or not is_instance_valid(ms):
 		return
-	var box := Rect2((size.x - COMPASS_W) * 0.5 - 206.0, 10, 200, 44)
+	var box := Rect2((size.x - 200.0) * 0.5, 68, 200, 44)
 	draw_rect(box, BACK)
 	var col := INK
 	if ms.status == "won":

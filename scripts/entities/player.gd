@@ -662,6 +662,9 @@ func _walk(delta: float) -> void:
 		input.x -= 1.0
 	if input == Vector2.ZERO:
 		return
+	# On foot in a reserve nothing moves while the game is paused, and neither does he.
+	if Game.speed <= 0.0 and Survival.active(self) and inside == null:
+		return
 	at_desk = false
 	var speed := RUN_SPEED if running() else WALK_SPEED
 	if stance == Stance.CROUCH:
@@ -676,7 +679,86 @@ func _walk(delta: float) -> void:
 	elif deep > 0.3:
 		# Wading: slower the deeper it gets.
 		speed = minf(speed, lerpf(WALK_SPEED, SWIM_SPEED, clampf(deep / SWIM_DEPTH, 0.0, 1.0)))
+	elif _rough_going():
+		speed *= slope_pace(input.normalized())
 	move(input.normalized(), speed * delta)
+
+
+# On foot in a reserve (a mission too) the ground counts (Matt, 2026-12-12,
+# after a bot ran Summit Run in 0:56.2: "do all 4"; the figures are ours):
+# steep ground slows him and trees and rocks are solid. Parks are as before.
+const SLOPE_EASY := 0.2        # rise over run he still runs up at full speed
+const SLOPE_UP := 2.2          # how fast steeper ground slows him going up
+const SLOPE_DOWN_EASY := 0.5   # going down, from this steep he must mind his feet
+const SLOPE_LEAST := 0.3       # the least share of his speed a slope leaves
+const SLOPE_PROBE := 0.6       # meters ahead the ground is felt
+const TRUNK := 0.4             # meters from a tree's middle he cannot come nearer (trunk and himself)
+const TRUNK_GIANT := 1.1
+const ROCK_STEP := 1.0         # rocks narrower than this are stepped over
+const BODY := 0.2
+
+func _rough_going() -> bool:
+	return Game.reserve and inside == null and deck == null and walkway == null and not under_deck and busy == ""
+
+
+## The share of his speed the slope ahead leaves, moving along `input` (as in `move`).
+func slope_pace(input: Vector2) -> float:
+	var yaw := rig.yaw
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var dir := (fwd.cross(Vector3.UP) * input.x + fwd * input.y).normalized()
+	var here := Game.map.ground_y(position.x, position.z)
+	var there := Game.map.ground_y(position.x + dir.x * SLOPE_PROBE, position.z + dir.z * SLOPE_PROBE)
+	return slope_share((there - here) / SLOPE_PROBE)
+
+
+## The share of his speed left on ground that rises `grade` (rise over run, negative downhill).
+static func slope_share(grade: float) -> float:
+	if grade > SLOPE_EASY:
+		return maxf(SLOPE_LEAST, 1.0 / (1.0 + SLOPE_UP * (grade - SLOPE_EASY)))
+	if grade < -SLOPE_DOWN_EASY:
+		return maxf(0.6, 1.0 + (grade + SLOPE_DOWN_EASY) * 0.8)
+	return 1.0
+
+
+## Where a step from `a` to `b` ends once trees' trunks and rocks have had
+## their say: he is kept out of them and so slides round. One he is already
+## inside (set down there) lets him out: he is only kept from going further in.
+func clear_of_scenery(a: Vector3, b: Vector3) -> Vector3:
+	var map := Game.map
+	var cb := map.world_to_cell(b)
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
+			var c := cb + Vector2i(dx, dz)
+			if not map.in_bounds(c):
+				continue
+			var i := map.idx_v(c)
+			var t := map.tree[i]
+			if t != 0 and absi(dx) <= 1 and absi(dz) <= 1:
+				b = _keep_out(a, b, ParkVisuals.tree_spot(c.x, c.y), TRUNK_GIANT if t == ParkMap.TREE_GIANT else TRUNK)
+			var rk := map.rock[i]
+			if rk != 0:
+				var w := Rocks.width(Rocks.size_of(rk))
+				if w >= ROCK_STEP:
+					var rp := ParkVisuals.rock_base(Game.terrain, c)
+					b = _keep_out(a, b, Vector2(rp.x, rp.z), w * 0.4 + BODY)
+	return b
+
+
+func _keep_out(a: Vector3, b: Vector3, at: Vector2, r: float) -> Vector3:
+	var off := Vector2(b.x - at.x, b.z - at.y)
+	var d := off.length()
+	if d >= r:
+		return b
+	var keep := minf(r, Vector2(a.x - at.x, a.z - at.y).length())
+	if d >= keep:
+		return b
+	if d < 0.001:
+		off = Vector2(a.x - at.x, a.z - at.y)
+		if off.length() < 0.001:
+			return a
+		d = off.length()
+	off = off / d * keep
+	return Vector3(at.x + off.x, b.y, at.y + off.y)
 
 
 ## How deep the water is where they are (0 on land, on a bridge or indoors).
@@ -761,6 +843,11 @@ func move(input: Vector2, dist: float) -> void:
 	var nz := Vector3(p.x, p.y, p.z + step.z)
 	if can_move(p, nz):
 		p = nz
+	if p != position and _rough_going():
+		# Trunks and rocks are solid there: he slides round them (onto ground he may stand on).
+		var q := clear_of_scenery(position, p)
+		if q != p:
+			p = q if can_move(position, Vector3(q.x, position.y, position.z)) and can_move(Vector3(q.x, position.y, position.z), q) else position
 	if p != position:
 		moving = true
 		heading = atan2(dir.x, dir.z)
@@ -1684,7 +1771,7 @@ func _lie_down(line: String) -> void:
 	stance = Stance.PRONE
 	run_on = false
 	_speed_before = Game.speed if Game.speed > 0.0 else 1.0
-	Game.set_speed(maxf(Game.speed, SLEEP_SPEED))
+	Game.set_speed(maxf(Game.speed, SLEEP_SPEED), true)
 	say("You", line)
 
 

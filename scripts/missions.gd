@@ -70,6 +70,10 @@ const PING := 6.0
 
 const PATH := "user://missions.cfg"
 const TEST_PATH := "user://missions_test.cfg"
+## The section best times are kept in. "best" held the times from before
+## slopes slowed him and trees and rocks stood in his way (2026-12-12): those
+## no longer compare, so they are left there and not read.
+const BEST := "best2"
 
 var id := ""
 var def: Dictionary = {}
@@ -425,7 +429,7 @@ static func best(mission_id: String) -> float:
 	var cfg := ConfigFile.new()
 	if cfg.load(_path()) != OK:
 		return 0.0
-	return float(cfg.get_value("best", mission_id, 0.0))
+	return float(cfg.get_value(BEST, mission_id, 0.0))
 
 
 static func set_best(mission_id: String, t: float) -> void:
@@ -433,7 +437,7 @@ static func set_best(mission_id: String, t: float) -> void:
 		return
 	var cfg := ConfigFile.new()
 	cfg.load(_path())
-	cfg.set_value("best", mission_id, t)
+	cfg.set_value(BEST, mission_id, t)
 	cfg.save(_path())
 
 
