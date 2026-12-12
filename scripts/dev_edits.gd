@@ -76,11 +76,20 @@ static func has_island(kind: String, id: String) -> bool:
 static func def_of(kind: String, id: String) -> Dictionary:
 	var list := base_list(kind)
 	var file := read(kind, id)
-	var saved: Dictionary = file.get("def", {})
+	var saved: Dictionary = (file.get("def", {}) as Dictionary).duplicate(true)
+	var changed: Array = (file.get("changed", []) as Array).duplicate()
+	# The first files (2026-12-12) kept a mission's cells as "start" and
+	# "goal", over the goal's own text: move them to their own keys.
+	for k: String in ["start", "goal"]:
+		if saved.get(k) is Array:
+			saved[k + "_cell"] = saved[k]
+			saved.erase(k)
+			changed.erase(k)
+			changed.append(k + "_cell")
 	if not list.has(id):
 		return saved.duplicate(true)
 	var d: Dictionary = (list[id] as Dictionary).duplicate(true)
-	for k: Variant in file.get("changed", []):
+	for k: Variant in changed:
 		if saved.has(k):
 			d[k] = saved[k]
 	return d
@@ -159,14 +168,13 @@ static func save_island(kind: String, id: String) -> String:
 	if err != "":
 		return err
 	var file := read(kind, id)
-	var def: Dictionary = file.get("def", def_of(kind, id))
-	return save(kind, id, def, String(file.get("notes", "")))
+	return save(kind, id, def_of(kind, id), String(file.get("notes", "")))
 
 
 ## Changes some keys of the edit (the start and goal cells set on the island).
 static func set_keys(kind: String, id: String, keys: Dictionary) -> String:
 	var file := read(kind, id)
-	var def: Dictionary = file.get("def", def_of(kind, id))
+	var def := def_of(kind, id)
 	for k: String in keys:
 		def[k] = keys[k]
 	return save(kind, id, def, String(file.get("notes", "")))

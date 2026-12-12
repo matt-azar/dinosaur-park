@@ -141,10 +141,10 @@ func _show(i: int) -> void:
 		bits.append("built-in, not edited")
 	_note.text = ", ".join(bits) + "."
 	var keys: Array = def.keys()
-	if _kind == "mission" and not def.has("start"):
-		keys.append("start")   # cells, set on the island or typed here
-	if _kind == "mission" and not def.has("goal"):
-		keys.append("goal")
+	if _kind == "mission" and not def.has("start_cell"):
+		keys.append("start_cell")   # cells, set on the island or typed here
+	if _kind == "mission" and not def.has("goal_cell"):
+		keys.append("goal_cell")
 	for k: String in keys:
 		_field(k, def.get(k, []))
 
@@ -241,7 +241,7 @@ func _read() -> Variant:
 			_:
 				var s := text.strip_edges()
 				if s == "" or s == "[]":
-					if k in ["start", "goal"]:
+					if k in ["start_cell", "goal_cell"]:
 						continue   # not set: the mission finds its own
 					def[k] = []
 					continue

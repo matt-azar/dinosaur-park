@@ -77,7 +77,7 @@ func _set_start() -> void:
 	if c == ParkMap.NO_CELL:
 		_say("No dry ground there.")
 		return
-	var err := DevEdits.set_keys(_kind, _id, {"start": [c.x, c.y]})
+	var err := DevEdits.set_keys(_kind, _id, {"start_cell": [c.x, c.y]})
 	if Game.mission != null and is_instance_valid(Game.mission):
 		Game.mission.spawn = c
 	_say(err if err != "" else "Start set to cell %d, %d (saved)." % [c.x, c.y])
@@ -88,7 +88,7 @@ func _set_goal() -> void:
 	if c == ParkMap.NO_CELL:
 		_say("No dry ground there.")
 		return
-	var err := DevEdits.set_keys(_kind, _id, {"goal": [c.x, c.y]})
+	var err := DevEdits.set_keys(_kind, _id, {"goal_cell": [c.x, c.y]})
 	if Game.mission != null and is_instance_valid(Game.mission):
 		Game.mission.place_flag(c)
 	_say(err if err != "" else "Goal set to cell %d, %d (saved)." % [c.x, c.y])

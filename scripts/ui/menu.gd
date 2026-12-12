@@ -461,11 +461,11 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 		sub.modulate = Color(0.75, 0.78, 0.75)
 		head.add_child(sub)
 		var goal := Label.new()
-		goal.text = "Goal: %s" % def["goal"]
+		goal.text = "Goal: %s" % str(def.get("goal", ""))
 		goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		goal.custom_minimum_size = Vector2(470, 0)
 		box.add_child(goal)
-		_heading(box, String(def["brief"]))
+		_heading(box, str(def.get("brief", "")))
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_END
 		box.add_child(row)
@@ -492,11 +492,11 @@ func _build_missions_tab(col: VBoxContainer) -> void:
 		t.add_theme_color_override("font_color", Hud.ACCENT)
 		box.add_child(t)
 		var goal := Label.new()
-		goal.text = "Goal: %s" % def["goal"]
+		goal.text = "Goal: %s" % str(def.get("goal", ""))
 		goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		goal.custom_minimum_size = Vector2(470, 0)
 		box.add_child(goal)
-		_heading(box, String(def["brief"]))
+		_heading(box, str(def.get("brief", "")))
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_END
 		box.add_child(row)

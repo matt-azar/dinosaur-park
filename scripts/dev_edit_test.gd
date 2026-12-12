@@ -47,6 +47,7 @@ func _data() -> void:
 	DevEdits.revert("mission", "summit")
 	DevEdits.revert("mission", "test_copy")
 	DevEdits.revert("exercise", "turnaround")
+	_tabs_with_edits()
 	var def := DevEdits.def_of("mission", "summit")
 	def["title"] = "Summit Test"
 	_check(DevEdits.save("mission", "summit", def, "a note") == "", "saved")
@@ -59,6 +60,43 @@ func _data() -> void:
 	_check(not DevEdits.ids("mission").has("test_copy"), "a reverted copy is gone")
 	_check(DevEdits.clean_id(" Night Run-2 ") == "night_run_2", "names are cleaned")
 	_next("mission", "summit", "edit")
+
+
+## The title's Missions and Exercises tabs built with edits present: a new
+## mission, an exercise with changes, and a file of the first kind, whose
+## cells were kept as "goal" over the goal's text (Matt hit an error there).
+func _tabs_with_edits() -> void:
+	DirAccess.make_dir_recursive_absolute(DevEdits.DIR)
+	var f := FileAccess.open(DevEdits.data_path("mission", "summit"), FileAccess.WRITE)
+	f.store_string(JSON.stringify({"kind": "mission", "id": "summit", "changed": ["title", "start", "goal"],
+		"def": {"title": "Old Kind", "goal": [90, 90], "start": [96, 8], "brief": "x", "kind": "summit", "cells": 192, "seed": 24}}))
+	f.close()
+	var d := DevEdits.def_of("mission", "summit")
+	_check(d["goal"] is String and str(Missions._cell_of(d.get("goal_cell"), Vector2i.ZERO)) == str(Vector2i(90, 90)) and Missions._cell_of(d.get("start_cell"), Vector2i.ZERO) == Vector2i(96, 8), "an old file's cells move to their own keys: %s" % [d.get("goal")])
+	var copy := DevEdits.def_of("mission", "summit")
+	copy["title"] = "A New One"
+	DevEdits.save("mission", "test_tab", copy, "", "summit")
+	var ex := DevEdits.def_of("exercise", "turnaround")
+	ex["money"] = 1234
+	DevEdits.save("exercise", "turnaround", ex, "")
+	var menu := Menu.new()
+	menu.title_mode = true
+	add_child(menu)
+	var texts := []
+	var stack: Array[Node] = [menu]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Label:
+			texts.append((n as Label).text)
+		stack.append_array(n.get_children())
+	var all := "\n".join(texts)
+	_check(all.contains("Old Kind") and all.contains("Goal: Reach the flag"), "the Missions tab shows an old edit with its goal text")
+	_check(all.contains("A New One"), "the Missions tab lists a new mission")
+	_check(all.contains("$1,234 to start"), "the Exercises tab shows an edited exercise")
+	menu.queue_free()
+	DevEdits.revert("mission", "test_tab")
+	DevEdits.revert("mission", "summit")
+	DevEdits.revert("exercise", "turnaround")
 
 
 func _edit_mission() -> void:
@@ -76,7 +114,7 @@ func _edit_mission() -> void:
 	var n := Game.map.n
 	var start := Game.map.nearest_walkable(Vector2i(n / 2 + 10, 20), 12)
 	var goal := Game.map.nearest_walkable(Vector2i(n / 2, n / 2), 12)
-	DevEdits.set_keys("mission", "summit", {"start": [start.x, start.y], "goal": [goal.x, goal.y]})
+	DevEdits.set_keys("mission", "summit", {"start_cell": [start.x, start.y], "goal_cell": [goal.x, goal.y]})
 	ms.place_flag(goal)
 	_s["start"] = [start.x, start.y]
 	_s["goal"] = [goal.x, goal.y]

@@ -112,20 +112,20 @@ func _ready() -> void:
 ## `edit`: opened from the developer tools (DevEdits) to work on the island:
 ## status "editing", the park view allowed, no clock, no animals let out, the
 ## flag standing at the goal (for "stray", where the stray would be).
-## "start" and "goal" ([x, z] cells, set on the island) take the place of the
+## "start_cell" and "goal_cell" ([x, z] cells, set on the island) take the place of the
 ## landing and of the goal it would find.
 func setup(mission_id: String, start_cell: Vector2i, edit := false) -> void:
 	id = mission_id
 	def = DevEdits.def_of("mission", id)
 	if edit:
 		status = "editing"
-	spawn = Game.map.nearest_walkable(_cell_of(def.get("start"), start_cell), 12)
+	spawn = Game.map.nearest_walkable(_cell_of(def.get("start_cell"), start_cell), 12)
 	best_time = best(id)
 	_rng.seed = hash(mission_id)
 	if String(def["kind"]) == "stray" and not edit:
 		_setup_stray()
 		return
-	goal = _cell_of(def.get("goal"), ParkMap.NO_CELL)
+	goal = _cell_of(def.get("goal_cell"), ParkMap.NO_CELL)
 	if goal == ParkMap.NO_CELL:
 		match String(def["kind"]):
 			"summit":
@@ -164,7 +164,7 @@ func place_flag(cell: Vector2i) -> void:
 ## "stray": the island stocked, then the stray set down by fresh water
 ## between stray_from and stray_to meters from the start, fed and alone.
 func _setup_stray() -> void:
-	var at := _cell_of(def.get("goal"), ParkMap.NO_CELL)
+	var at := _cell_of(def.get("goal_cell"), ParkMap.NO_CELL)
 	if at == ParkMap.NO_CELL:
 		at = find_stray_spot(spawn, float(def["stray_from"]), float(def["stray_to"]))
 	if def.get("stock", false) and Game.wildlife != null:

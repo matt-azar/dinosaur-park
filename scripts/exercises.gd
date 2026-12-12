@@ -435,7 +435,7 @@ func _headless() -> bool:
 
 
 func _show_briefing() -> void:
-	var lines: Array[String] = [String(def["brief"]), "", "Goal: %s" % def["goal"]]
+	var lines: Array[String] = [String(def["brief"]), "", "Goal: %s" % str(def["goal"])]
 	var fails: Array[String] = []
 	for c: Array in def.get("lose", []):
 		fails.append(_lose_text(c))
