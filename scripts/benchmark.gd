@@ -23,6 +23,12 @@ const SHOT := 12.0
 const SHOTS: Array[String] = ["overview", "exhibit", "sweep", "low", "horizon"]
 ## Late morning (0..1 is 06:00 to 22:00) at the start of each pass.
 const DAY_TIME := 0.3
+## Guests in the park before measuring starts. The showcase was saved at dawn
+## with only a few, and the morning crowd kept arriving through the run, so the
+## later presets were measured with several times the guests of the first
+## (2026-12-12 on the laptop: Low about 50, Ultra 350). Topped up to this at the
+## start of each pass, so every preset draws and thinks about the same crowd.
+const GUESTS := 350
 
 var main: Node3D
 var rig: CameraRig
@@ -43,6 +49,7 @@ var _animal_d: Dinosaur = null   # followed in the exhibit shot (it stays in its
 var _started_at := ""
 var _shot_saved := -1
 var _skip := false   # the frame after a picture is saved is not counted (reading the picture back stalls it)
+var _guests: Array[int] = []   # guests in the park as each pass started measuring
 
 
 func setup(main_node: Node3D, camera: CameraRig, arg: String) -> void:
@@ -81,6 +88,8 @@ func _process(_delta: float) -> void:
 	if _warm > 0.0:
 		_warm -= ms / 1000.0
 		_aim(0, 0.0)
+		if _warm <= 0.0:
+			_guests.append(Game.visitors.size())
 		return
 	var shot := mini(int(_t / SHOT), SHOTS.size() - 1)
 	if _skip:
@@ -117,6 +126,8 @@ func _next_pass() -> void:
 	_t = 0.0
 	_warm = WARM_UP
 	Game.day_time = DAY_TIME   # the same light every pass (the showcase was saved at dawn)
+	if main.has_method("seed_guests"):
+		main.seed_guests(GUESTS)
 	print("BENCHMARK pass %d of %d: %s" % [_pass + 1, presets.size(), _preset_name(presets[_pass])])
 
 
@@ -244,12 +255,12 @@ func _report() -> String:
 		RenderingServer.get_video_adapter_api_version()]
 	t += "OS: %s. Window %s, screen %s, UI scale %s\n" % [OS.get_name(),
 		str(get_viewport().get_visible_rect().size), str(DisplayServer.screen_get_size()), str(Settings.get("ui_scale"))]
-	t += "Park: the showcase, %d cells, %d dinosaurs, %d guests at the start. Vsync off.\n" % [
-		Game.map.n, Game.dinosaurs.size(), Game.visitors.size()]
+	t += "Park: the showcase, %d cells, %d dinosaurs, guests topped up to %d at the start of each pass. Vsync off.\n" % [
+		Game.map.n, Game.dinosaurs.size(), GUESTS]
 	t += "Each preset: %d s warm-up, then %s, %d s each.\n" % [int(WARM_UP), ", ".join(SHOTS), int(SHOT)]
 	for p in presets.size():
 		var rows: Array = _frames.filter(func(r: Array) -> bool: return r[0] == p)
-		t += "\n%s\n" % _preset_name(presets[p])
+		t += "\n%s (%d guests)\n" % [_preset_name(presets[p]), _guests[p] if p < _guests.size() else Game.visitors.size()]
 		t += _line("all", rows)
 		for i in SHOTS.size():
 			t += _line(SHOTS[i], rows.filter(func(r: Array) -> bool: return r[1] == i))
