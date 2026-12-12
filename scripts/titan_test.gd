@@ -60,6 +60,11 @@ func _process(delta: float) -> void:
 			_check(not titan.active() and titan.can_come(), "away and able to come")
 			_fences = map.all_fence_edges().size()
 			_buildings = Game.buildings.size()
+			# Guests to run from it: the demo park has none yet 20 s in, and since the
+			# guest rate went to two thirds (2026-12-11) the ones who came during the
+			# visit were sometimes too few to meet it, so the check below rested on luck.
+			for i in 12:
+				ParkSim.spawn_party(Party.roll())
 			_check(titan.summon() and titan.active(), "summoned")
 			_check(not titan.summon(), "never two at once")
 			var near := INF
