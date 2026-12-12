@@ -11,7 +11,7 @@ extends Node3D
 ## menu's "Quit to main menu" comes back with `open`.
 ##   --title             show the main menu whatever the other flags
 ##   --title --titletest (headless) menu, new park, back to the menu; prints TITLETEST PASS
-##   --title --screenshot=PATH [--frames=N] [--titlepanel=new|load|exercises|settings]
+##   --title --screenshot=PATH [--frames=N] [--titlepanel=new|load|exercises|missions|settings]
 
 const SCENE := "res://scenes/title.tscn"
 const BG := Color(0.035, 0.05, 0.045)       # the loading screen's background
@@ -61,6 +61,7 @@ static func open(tree: SceneTree, show := "") -> void:
 	entered = false
 	Game.pending_load = {}
 	Game.pending_exercise = ""
+	Game.pending_mission = ""
 	Game.select(null)
 	tree.change_scene_to_file.call_deferred(SCENE)
 
@@ -282,7 +283,8 @@ func _build_ui() -> void:
 	# Always open: the list is also where a save file is imported.
 	_entry("Load park", func() -> void: _menu.open(0))
 	_entry("Exercises", func() -> void: _menu.open(1))
-	_entry("Settings", func() -> void: _menu.open(2))
+	_entry("Missions", func() -> void: _menu.open(2))
+	_entry("Settings", func() -> void: _menu.open(3))
 	if not OS.has_feature("web"):  # a browser tab cannot be quit from inside
 		_entry("Quit", func() -> void: get_tree().quit())
 
@@ -305,7 +307,8 @@ func _build_ui() -> void:
 		"new": _toggle_new()
 		"load": _menu.open.call_deferred(0)
 		"exercises": _menu.open.call_deferred(1)
-		"settings": _menu.open.call_deferred(2)
+		"missions": _menu.open.call_deferred(2)
+		"settings": _menu.open.call_deferred(3)
 
 
 ## Everything is laid out for a 900-pixel-high window and scaled to this one.
@@ -525,7 +528,7 @@ func _test() -> void:
 	for c in _buttons.get_children():
 		if c is Button:
 			names.append((c as Button).text)
-	var want: Array[String] = ["New park", "Load park", "Exercises", "Settings"]
+	var want: Array[String] = ["New park", "Load park", "Exercises", "Missions", "Settings"]
 	if not OS.has_feature("web"):
 		want.append("Quit")
 	if SaveSystem.showcase_summary() != "":

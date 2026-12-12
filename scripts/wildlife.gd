@@ -216,11 +216,14 @@ func release(sp: String, c: Vector2i, male_value := -1) -> Dinosaur:
 ## Returns how many were released.
 ## Releases a starting set: herds of each herbivore, a raptor pack, a few of
 ## each big hunter, and two herds each of goats (`goats` a herd) and pigs.
-func stock_island(goats := STOCK_GOATS, pigs := STOCK_PIGS) -> int:
+## `avoid`: cells to keep the herds away from (a mission's start and goal).
+func stock_island(goats := STOCK_GOATS, pigs := STOCK_PIGS, avoid: Array = []) -> int:
 	var plan := [["edmontosaurus", 12], ["triceratops", 8], ["stegosaurus", 6], ["brachiosaurus", 6],
 		["edmontosaurus", 10], ["triceratops", 6], ["ankylosaurus", 5], ["thescelosaurus", 12], ["thescelosaurus", 10],
 		["deinonychus", 5], ["quetzalcoatlus", 4], ["allosaurus", 3], ["tyrannosaurus", 2], ["spinosaurus", 2], ["deinosuchus", 3]]
 	var taken: Array[Vector2i] = []
+	for c: Vector2i in avoid:
+		taken.append(c)
 	var n := 0
 	for row: Array in plan:
 		var sp: String = row[0]

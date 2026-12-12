@@ -32,6 +32,7 @@ var _exercise_buttons := {}
 var _exercise_armed := ""
 var _quit_armed := false
 var _quit_button: Button
+var _mission_row: Control   # Restart mission, shown only in a mission
 ## Set before adding it to the tree: the main menu's version (scripts/ui/title.gd).
 ## There is no park yet, so nothing to save or abandon: slots only load, an
 ## exercise starts at once, and the new park is the title's own button.
@@ -75,6 +76,7 @@ func _ready() -> void:
 	# Exercises are started from the main menu only (Matt, 2026-12-11).
 	if title_mode:
 		_build_exercises_tab(_tab(tabs, "Exercises"))
+		_build_missions_tab(_tab(tabs, "Missions"))
 	_graphics_box = _tab(tabs, "Graphics")
 	_build_graphics_tab()
 	_build_interface_tab(_tab(tabs, "Interface"))
@@ -108,6 +110,11 @@ func _build_game_tab(col: VBoxContainer) -> void:
 		col.add_child(_title_list)
 		_button(col, IMPORT_LABEL, import_save).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		return
+	_mission_row = _button(col, "Restart mission", func() -> void:
+		close()
+		if Game.mission != null and is_instance_valid(Game.mission):
+			Game.mission.restart())
+	_mission_row.visible = false
 	_heading(col, "Save and load  (F5 quick-saves, F9 quick-loads)")
 	var row := HBoxContainer.new()
 	col.add_child(row)
@@ -459,6 +466,47 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 		_exercise_buttons[id] = _button(row, "Start", func() -> void: _start_exercise(id))
 
 
+## Missions (scripts/missions.gd), on the title only: one entry each with the best time.
+func _build_missions_tab(col: VBoxContainer) -> void:
+	_heading(col, "Missions are trials on foot in a nature reserve. Every try is on the same island, so your times compare.")
+	for id: String in Missions.LIST:
+		var def: Dictionary = Missions.LIST[id]
+		var panel := PanelContainer.new()
+		col.add_child(panel)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 4)
+		panel.add_child(box)
+		var t := Label.new()
+		t.text = String(def["title"])
+		t.add_theme_font_size_override("font_size", 18)
+		t.add_theme_color_override("font_color", Hud.ACCENT)
+		box.add_child(t)
+		var goal := Label.new()
+		goal.text = "Goal: %s" % def["goal"]
+		goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		goal.custom_minimum_size = Vector2(470, 0)
+		box.add_child(goal)
+		_heading(box, String(def["brief"]))
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_END
+		box.add_child(row)
+		var best := Missions.best(id)
+		var note := Label.new()
+		note.text = "%s island   Best time: %s  " % [Game.MAP_SIZE_NAMES[maxi(0, Game.MAP_SIZES.find(int(def["cells"])))].get_slice(" ", 0),
+				Missions.time_text(best) if best > 0.0 else "none yet"]
+		note.modulate = Color(0.75, 0.78, 0.75)
+		row.add_child(note)
+		_button(row, "Start", func() -> void: _start_mission(id))
+
+
+func _start_mission(id: String) -> void:
+	close()
+	Game.pending_load = {}
+	Game.pending_exercise = ""
+	Game.pending_mission = id
+	Title.start(get_tree())
+
+
 func _start_exercise(id: String) -> void:
 	if _exercise_armed != id and not title_mode:
 		_disarm_exercises()
@@ -570,6 +618,7 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 		"Tab: walk the park yourself. Tab again goes back to the park view.",
 		"V while walking, driving, flying or indoors: switch between third person and first person. The game remembers your choice.",
 		"Walking: WASD to move, R to switch between walking and running (hold Shift to run), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. Walk into water to wade, and swim where it is too deep to stand. Hold Alt to free the mouse and click advice, buttons and windows (the same when driving, flying and indoors). Let go to look round again. A chat cheers a guest up for the day and spurs staff on for a while.",
+		"Missions (from the main menu): you start on foot and stay on foot. The clock and the distance to the flag are beside the compass, and the flag is on the map. Esc has Restart mission.",
 		"Walking in a nature reserve: you carry a rifle. Right mouse: look through the scope (wheel: zoom, hold Shift: steady your aim). Left mouse: fire. R: reload. 1: rifle, 2: axe, 3: build (wheel: what to build), Q: the last one. Shift: run, Caps Lock: keep running. C: crouch. Z: lie down, hold Z: sleep (animals see you less crouched and less again lying down). F: torch. I: inventory and your survival record. E: cut meat from a carcass, cook at a fire, drink and fill your canteen at fresh water, pick up your dropped pack. X: eat. T: drink from your canteen. Nights are long and dark, and most animals sleep through them. If you die you drop your pack and wake at your hut.",
 		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out. The driver goes on with the job.",
 		("Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, %s: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out. The pilot flies it home. The pilot points out calls as they come in. Do them yourself, or press H and the pilot flies that one. G arms and disarms the gun. Hold the left mouse button to fire where you are looking. In your own view (V) a reticle in the middle of the screen is the sight. It kills any animal or person it hits, and each death costs what it always does." % ("C" if OS.has_feature("web") else "C or Ctrl")),
@@ -603,6 +652,7 @@ func open(tab := -1) -> void:
 	_quit_armed = false
 	if not title_mode:
 		_quit_button.text = "Quit to main menu"
+		_mission_row.visible = Game.mission != null and is_instance_valid(Game.mission)
 	_disarm_exercises()
 	_refresh()
 	_root.visible = true

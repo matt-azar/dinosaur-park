@@ -1169,6 +1169,10 @@ func set_map_large(on: bool) -> void:
 	_fit_flyout()
 
 
+func show_minimap(on: bool) -> void:
+	_map_button.button_pressed = on
+
+
 func toggle_minimap() -> void:
 	_map_button.button_pressed = not _map_button.button_pressed
 

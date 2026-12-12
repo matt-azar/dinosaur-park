@@ -268,6 +268,13 @@ static func kill_count(kills: Dictionary) -> int:
 ## He died: how, back to the park view, and a fresh start next time.
 ## `how` is "of thirst" or "of hunger"; a killer's name goes in `killer`.
 static func die(pl: Player, how: String, killer := "") -> void:
+	if Game.mission != null and is_instance_valid(Game.mission):
+		# A mission ends here: no pack to drop, no waking at the hut.
+		if Game.mission.status in ["ready", "running"]:
+			pl.end_talk()
+			Game.mission.failed(("%s killed you" % killer) if killer != "" else ("You died %s" % how))
+			pl.revive()
+		return
 	pl.deaths += 1
 	pl.end_talk()
 	var record := pl.alive_time > pl.best_alive

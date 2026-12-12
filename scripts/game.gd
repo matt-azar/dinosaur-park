@@ -930,6 +930,9 @@ var test_state := {}
 ## Exercises (scripts/exercises.gd): the scenario to set up on the next scene
 ## load (survives reset()), and the one being played (null in a free park).
 var pending_exercise := ""
+## Missions (scripts/missions.gd): the one chosen on the title, and the one being played.
+var pending_mission := ""
+var mission: Missions = null
 var exercise: Exercises = null
 ## The next new park is a nature reserve (the title's New park choice). Survives reset().
 var pending_reserve := false

@@ -12,7 +12,7 @@ extends Node
 
 const PARK: Array[String] = ["Game", "Graphics", "Interface", "Sound", "Controls", "Sandbox", "Achievements"]
 const RESERVE: Array[String] = ["Game", "Graphics", "Interface", "Sound", "Controls", "Achievements"]
-const TITLE: Array[String] = ["Load", "Exercises", "Graphics", "Interface", "Sound", "Controls", "Achievements"]
+const TITLE: Array[String] = ["Load", "Exercises", "Missions", "Graphics", "Interface", "Sound", "Controls", "Achievements"]
 
 var main: Node
 var failures: Array[String] = []

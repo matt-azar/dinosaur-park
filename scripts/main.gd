@@ -2040,6 +2040,7 @@ var _last_usec := 0
 var _scratch_pen := Vector2i.ZERO
 var _scratch_spent := 0
 var _loaded := false
+var _mission_id := ""   # a mission being set up (scripts/missions.gd)
 
 
 func _ready() -> void:
@@ -2102,6 +2103,7 @@ func _ready() -> void:
 	if Game.reserve:
 		Game.pending_exercise = ""
 	_take_exercise()
+	_take_mission()
 	var seed_value := int(_args.get("seed", "7"))
 	# The island the player picked on the title (an exercise keeps its own).
 	if Game.pending_seed >= 0 and not _loaded and not _args.has("seed"):
@@ -2269,6 +2271,8 @@ func _ready() -> void:
 		_build_scratch()
 	if _args.has("exercise") and not _loaded:
 		_build_exercise(String(_args["exercise"]))
+	if _mission_id != "":
+		_build_mission()
 	if _args.has("buildings"):
 		_building_row()
 	if _args.has("vehicles"):
@@ -2426,7 +2430,9 @@ func _ready() -> void:
 			print("  after:  ", now)
 	elif map.in_bounds(map.entrance_cell) and Game.exercise == null:
 		Game.post("Welcome! Fence an enclosure, then open Research to hatch your first dinosaurs.", "good")
-	if Game.reserve and not _loaded:
+	if _mission_id != "":
+		pass   # the mission has its own briefing
+	elif Game.reserve and not _loaded:
 		Game.post("Welcome to the reserve. Release animals from the Herbivores and Carnivores tabs.", "good")
 		if not _args.has("stock"):
 			hud.show_reserve_welcome.call_deferred()
@@ -2847,6 +2853,8 @@ func _process(delta: float) -> void:
 		_show_interior(String(_args["interior"]))
 	if _args.has("exercisetest"):
 		_exercise_test()
+	if _args.has("missiontest") and _frame == 1:
+		add_child(MissionTest.new())
 	if _args.has("balloontest"):
 		_balloon_test()
 	if _args.has("balloons") and _frame == 3:
@@ -3644,6 +3652,37 @@ func _build_demo() -> void:
 
 
 # --- Exercises ----------------------------------------------------------------
+# Missions (scripts/missions.gd): a reserve on a fixed island, the owner on
+# foot from the start. The title sets Game.pending_mission (or --mission=ID).
+
+## Picks up the mission chosen and makes this park a reserve on its island.
+func _take_mission() -> void:
+	Game.mission = null
+	var id := Game.pending_mission
+	Game.pending_mission = ""
+	if id == "":
+		id = String(_args.get("mission", ""))
+	if _loaded or not Missions.LIST.has(id):
+		return
+	var def: Dictionary = Missions.LIST[id]
+	_mission_id = id
+	Game.reserve = true
+	Game.exercise = null
+	_args.erase("exercise")
+	_args["cells"] = str(def["cells"])
+	if not _args.has("seed"):   # --seed tries another island
+		_args["seed"] = str(def["seed"])
+	Game.pending_seed = -1
+
+
+func _build_mission() -> void:
+	var ms := Missions.new()
+	add_child(ms)
+	Game.mission = ms
+	ms.setup(_mission_id, LANDING)
+	print("MISSION %s start %s goal %s at %.1f m, %.0f m away" % [_mission_id, str(ms.spawn), str(ms.goal), ms.goal_pos.y, Vector2(ms.spawn).distance_to(Vector2(ms.goal)) * Game.CELL])
+
+
 # Scenarios (scripts/exercises.gd). The menu sets Game.pending_exercise and
 # reloads the scene; the island is made from the exercise's size and seed,
 # then _build_exercise lays the park out and hands over to an Exercises node.

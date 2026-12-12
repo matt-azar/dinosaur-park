@@ -123,6 +123,9 @@ func walking() -> bool:
 ## Tab: into walk mode, in the view last used there (`Settings.walk_view`), and back out.
 func toggle_walk() -> void:
 	if walking():
+		if Game.mission != null and Game.mission.locks_walk():
+			Game.post("No park view in a mission. Reach the flag.")
+			return
 		_set_mode("orbit")
 	else:
 		_set_mode("first" if Settings.walk_view == "first" else "third")
@@ -383,7 +386,8 @@ func _building_in_hand() -> bool:
 ## view stops following it and the pointer can click what is on the screen
 ## (advice cards, windows). Letting go of Alt gives the mouse back to the view.
 func cursor_free() -> bool:
-	return walking() and (force_free or Input.is_key_pressed(KEY_ALT) or (player != null and (player.pack_open or player.at_desk)))
+	return walking() and (force_free or Input.is_key_pressed(KEY_ALT) or (player != null and (player.pack_open or player.at_desk)) \
+			or (Game.mission != null and is_instance_valid(Game.mission) and Game.mission.dialog_open()))
 
 
 ## Places the camera behind the player (third person) or at their eyes (first).

@@ -68,6 +68,7 @@ func _draw() -> void:
 	_vitals(pl)
 	_hotbar(pl)
 	_compass(pl)
+	_clock()
 	_hurt_from(pl)
 	_marker(pl)
 	_breath(pl)
@@ -215,7 +216,31 @@ func _marks() -> Array:
 			out.append([f.global_position, "Fire", Color(1.0, 0.6, 0.3)])
 	if not Camp.dropped.is_empty():
 		out.append([Camp.dropped["p"], "Your pack", Color(0.6, 0.95, 1.0)])
+	if Game.mission != null and is_instance_valid(Game.mission) and Game.mission.goal != ParkMap.NO_CELL:
+		out.append([Game.mission.goal_pos, "Flag", Color(1.0, 0.35, 0.28)])
 	return out
+
+
+# --- Top: a mission's clock ----------------------------------------------------
+
+## The time so far, the distance left and the best, left of the compass.
+func _clock() -> void:
+	var ms := Game.mission
+	if ms == null or not is_instance_valid(ms):
+		return
+	var box := Rect2((size.x - COMPASS_W) * 0.5 - 206.0, 10, 200, 44)
+	draw_rect(box, BACK)
+	var col := INK
+	if ms.status == "won":
+		col = GOLD
+	elif ms.status == "failed":
+		col = Color(1.0, 0.4, 0.35)
+	_text(Vector2(box.position.x, box.position.y + 24), Missions.time_text(ms.elapsed), 24, col, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
+	var best := ms.best_time
+	var sub := "%s to the flag" % Units.dist(ms.distance_left())
+	if best > 0.0:
+		sub += "   Best %s" % Missions.time_text(best)
+	_text(Vector2(box.position.x, box.end.y - 5), sub, 12, DIM, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
 
 
 # --- Middle: hit marker, where a bite came from, breath -----------------------
