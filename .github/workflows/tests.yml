@@ -1,14 +1,14 @@
-# Runs the whole headless test suite (tools/test/run_all.sh) on every push to dev.
-# Pushes that touch only docs are skipped. One run at a time: a push while a run is
-# going waits, and a newer push replaces a waiting one, so a burst of pushes costs
-# two runs and every run that starts finishes. Logs of every test are kept as an
-# artifact for a week. Start it by hand from the Actions tab with "Run workflow".
+# Runs the whole headless test suite (tools/test/run_all.sh) on the dev branch once a
+# night (Matt, 2026-12-12: not on every push, to save Actions minutes), and on demand
+# from the Actions tab with "Run workflow". GitHub reads scheduled workflows from the
+# default branch, so the nightly run starts once this file is on master; it always
+# tests dev. Each failing test is an error annotation on the check, the total a notice.
+# Logs of every test are kept as an artifact for a week.
 name: tests
 
 on:
-  push:
-    branches: [dev]
-    paths-ignore: ['**.md', 'docs/**', 'tools/environment/review/**']
+  schedule:
+    - cron: '0 7 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: dev
           fetch-depth: 1
 
       - name: Cache Godot
