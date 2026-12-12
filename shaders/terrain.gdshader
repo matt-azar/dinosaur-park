@@ -93,6 +93,18 @@ void fragment() {
 		c *= mix(vec3(0.8, 0.9, 0.78), vec3(1.2, 1.1, 0.96), smoothstep(0.25, 0.75, patch));
 	}
 	c = season_grass(c, patch);
+	// Grazed down: the grass thins to trampled dirt in ragged patches.
+	float bare = 1.0 - grass_left(p);
+	if (bare > 0.02) {
+		// Thinned first: duller, drier grass. Then bare earth breaks through
+		// in ragged patches (two scales of noise) until little grass is left.
+		float ragged = texture(noise_tex, p * 0.11).r * 0.6 + texture(noise_tex, p * 0.43).g * 0.4;
+		float k = smoothstep(0.42, 0.78, bare + (ragged - 0.5) * 0.8);
+		vec3 dirt = textureGrad(ground_tex, vec3(uv, 1.0), dx, dy).rgb;
+		dirt = mix(dirt, vec3(dot(dirt, vec3(0.3, 0.5, 0.2))) * vec3(1.08, 1.0, 0.86), 0.35);
+		vec3 thin = mix(c, c * vec3(0.92, 0.86, 0.6) + dirt * 0.12, smoothstep(0.05, 0.55, bare));
+		c = mix(thin, dirt, k);
+	}
 	vec3 grass = c;
 	if (w_dirt > 0.003) {
 		c = mix(c, textureGrad(ground_tex, vec3(uv, 1.0), dx, dy).rgb, w_dirt);

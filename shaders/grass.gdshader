@@ -20,8 +20,10 @@ void vertex() {
 	float s = sin(t * 1.7 + w.x * 0.35 + w.z * 0.21) + 0.5 * sin(t * 3.1 + w.z * 0.5);
 	VERTEX.x += s * sway * 0.07 * wind_strength;
 	VERTEX.z += cos(t * 1.3 + w.x * 0.27) * sway * 0.05 * wind_strength;
-	// Sink the whole tuft (not just squash it) as it fades out.
-	VERTEX.y -= (1.0 - k) * 0.9;
+	// Sink the whole tuft (not just squash it) as it fades out, and as the
+	// grass is grazed down (only what sways: stones stay).
+	float grazed = sway > 0.001 ? 1.0 - grass_left(w.xz) : 0.0;
+	VERTEX.y -= (1.0 - k) * 0.9 + grazed * 0.75;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 

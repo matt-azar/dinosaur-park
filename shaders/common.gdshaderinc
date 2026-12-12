@@ -14,6 +14,30 @@ global uniform float surface_detail;
 // 0..1: how far into a nature reserve's dry season (Wildlife.season_phase); 0 in parks.
 global uniform float dry_season;
 
+// Overgrazing (GrazeMarks): grass left per pasture patch and leaves left per
+// tree cell, 1 untouched. graze_world is the map's width in meters, 0 = none.
+global uniform float graze_world;
+global uniform sampler2D graze_tex;
+global uniform sampler2D browse_tex;
+
+// Grass left at a place on the ground, 0..1 (smooth across patches).
+float grass_left(vec2 xz) {
+	if (graze_world <= 0.0) {
+		return 1.0;
+	}
+	return textureLod(graze_tex, xz / graze_world, 0.0).r;
+}
+
+// Leaves left on the tree standing at `xz` (its root), 0..1.
+float leaves_left(vec2 xz) {
+	if (graze_world <= 0.0) {
+		return 1.0;
+	}
+	// A texel a 2 m cell (Game.CELL).
+	float cells = graze_world * 0.5;
+	return textureLod(browse_tex, (floor(xz * 0.5) + 0.5) / cells, 0.0).r;
+}
+
 // Grass browned toward straw in the dry season (`k` varies it over the ground).
 vec3 season_grass(vec3 c, float k) {
 	float lum = dot(c, vec3(0.3, 0.5, 0.2));

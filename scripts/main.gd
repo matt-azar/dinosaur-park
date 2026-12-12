@@ -2175,6 +2175,7 @@ func _ready() -> void:
 	add_child(Game.fishery)
 	Game.wildlife = Wildlife.new()
 	add_child(Game.wildlife)
+	add_child(GrazeMarks.new())
 	Game.titan = Titan.new()
 	add_child(Game.titan)
 	Game.plot = Plot.new()
