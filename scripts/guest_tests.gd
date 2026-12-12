@@ -1519,13 +1519,13 @@ func _hotkey_test() -> void:
 	_key(bt, KEY_R)
 	var rotates_gate := bt.tool == "entrance" and bt.rot == (r0 + 2) % 4
 	var label := BuildTool.with_hotkey("Path", "path", "") == "Path (P)" and BuildTool.with_hotkey("Road", "road", "") == "Road (R)"
-	# Walk mode: R toggles running; build keys do nothing.
+	# Walk mode: he runs until R sets him walking, and R again runs. Build keys do nothing.
 	rig.cycle_mode()
 	var was := pl.running()
 	_key(rig, KEY_R)
-	var runs := pl.running() and not was
+	var walks := was and not pl.running()
 	_key(rig, KEY_R)
-	var walks := not pl.running()
+	var runs := pl.running()
 	_key(bt, KEY_P)
 	var ignored := bt.tool == "select"
 	# Talking: a guest is cheered for good, once; a jeep's driver is spurred on.
@@ -1550,8 +1550,8 @@ func _hotkey_test() -> void:
 	rig.cycle_mode()
 	rig.cycle_mode()
 	var ok := keys_ok and rotates and rotates_gate and label and runs and walks and ignored and cheered and not again and spurred
-	print("HOTKEYTEST %s (keys %s; R rotates a building %s, the entrance %s; labels %s; walk mode: R runs %s and walks again %s, build keys ignored %s; talk: guest cheered %s (%.2f -> %.2f), only once %s; jeep spurred on %s; help: %s)" % [
-		"PASS" if ok else "FAIL", got, rotates, rotates_gate, label, runs, walks, ignored, cheered, h0, g.happiness, not again, spurred, BuildTool.hotkey_help()])
+	print("HOTKEYTEST %s (keys %s; R rotates a building %s, the entrance %s; labels %s; walk mode: runs, R walks %s and runs again %s, build keys ignored %s; talk: guest cheered %s (%.2f -> %.2f), only once %s; jeep spurred on %s; help: %s)" % [
+		"PASS" if ok else "FAIL", got, rotates, rotates_gate, label, walks, runs, ignored, cheered, h0, g.happiness, not again, spurred, BuildTool.hotkey_help()])
 	get_tree().quit()
 
 

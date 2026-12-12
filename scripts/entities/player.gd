@@ -147,7 +147,10 @@ var _deck_said := false
 var heading := 0.0
 var moving := false
 ## R toggles running (Shift runs while held either way).
-var run_on := false
+## Running is how he moves unless the toggle has set him walking (Matt, 2026-12-12:
+## "Make running the default movement mode for the player in all game modes. Hitting
+## the toggle for the first time makes you walk").
+var run_on := true
 ## Space on foot: a small jump (Matt, 2026-12-12). `leap` is how far his feet are off the ground.
 const JUMP_SPEED := 4.2      # m/s upward at the start: about 0.7 m high, two thirds of a second in the air (ours)
 const JUMP_FALL := 13.0      # m/s2
@@ -391,8 +394,6 @@ func _set_stance(to: Stance) -> void:
 		stance = Stance.STAND
 		return
 	stance = to
-	if stance != Stance.STAND:
-		run_on = false
 
 
 ## What he is doing, for the Hud.
@@ -451,8 +452,6 @@ func cycle_stance() -> void:
 		stance = Stance.STAND
 		return
 	stance = (stance + 1) % 3 as Stance
-	if stance != Stance.STAND:
-		run_on = false
 
 
 ## How plainly he shows, as a share of an animal's reach: lower crouched,
@@ -897,10 +896,11 @@ func running() -> bool:
 		return false
 	if stance != Stance.STAND or (Game.reserve and Survival.active(self) and (energy < Survival.WEARY or not Ailments.can_run(self))):
 		return false
-	# In a reserve running is a toggle (Ctrl or Caps Lock; Matt, 2026-12-12) and Shift crouches. Parks: Shift runs while held.
+	# Running is the default and Ctrl or Caps Lock switches to walking and back (Matt, 2026-12-12).
+	# In a reserve Shift crouches. In a park Shift held gives the other pace.
 	if rifle != null and Game.reserve:
 		return run_on
-	return run_on or Input.is_key_pressed(KEY_SHIFT)
+	return run_on != Input.is_key_pressed(KEY_SHIFT)
 
 
 ## Space: a jump from standing on dry ground. Crouched or lying down, he gets up instead.
@@ -931,9 +931,12 @@ func _leap(delta: float) -> void:
 
 
 func toggle_run() -> void:
-	run_on = not run_on
-	if run_on:
+	if stance != Stance.STAND:
+		# Crouched or lying down, the key gets him up and running.
 		stance = Stance.STAND
+		run_on = true
+		return
+	run_on = not run_on
 
 
 ## How much faster a member of staff works just now (BOOST after a chat, else 1).
@@ -1896,7 +1899,6 @@ func _lie_down(line: String) -> void:
 		rifle.sighting = false
 	busy = "camp"
 	stance = Stance.PRONE
-	run_on = false
 	_speed_before = Game.speed if Game.speed > 0.0 else 1.0
 	Game.set_speed(maxf(Game.speed, SLEEP_SPEED), true)
 	say("You", line)

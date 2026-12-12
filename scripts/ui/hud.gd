@@ -516,9 +516,9 @@ func set_walking(on: bool) -> void:
 	_walk_box.visible = on
 	if started:
 		if Game.reserve:
-			Game.post("On foot with a rifle: WASD to move, Space to jump, Ctrl to run or walk, hold Shift to crouch (C keeps you crouched), Z to lie down. Right mouse looks through the scope, left fires, R reloads, hold Ctrl to steady your aim. The wheel or the number keys pick the rifle, the axe or what to build, and right mouse builds it. Q is the last one. L is your torch. Carnivores hunt you, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep: F drinks and fills your canteen at a lake or pond, cuts meat from a carcass and cooks it at a fire. Meat spoils and raw meat can make you sick. X eats, T drinks from the canteen, B sleeps, H bandages a wound. E is your inventory. If you die you drop your pack and wake at your cabin. Tab leaves.")
+			Game.post("On foot with a rifle: WASD to move, Space to jump, Ctrl to walk or run, hold Shift to crouch (C keeps you crouched), Z to lie down. Right mouse looks through the scope, left fires, R reloads, hold Ctrl to steady your aim. The wheel or the number keys pick the rifle, the axe or what to build, and right mouse builds it. Q is the last one. L is your torch. Carnivores hunt you, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep: F drinks and fills your canteen at a lake or pond, cuts meat from a carcass and cooks it at a fire. Meat spoils and raw meat can make you sick. X eats, T drinks from the canteen, B sleeps, H bandages a wound. E is your inventory. If you die you drop your pack and wake at your cabin. Tab leaves.")
 			return
-		Game.post("Walking: WASD to move, Space to jump, R, Ctrl or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
+		Game.post("Walking: WASD to move, Space to jump, R or Ctrl to walk or run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
 
 
 ## The rifle's scope: the world through a round window, black beyond it,
@@ -671,7 +671,7 @@ func _update_walk() -> void:
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100)]
 		return
 	_walk_needs.text = ("Health %d%%   |   " % roundi(pl.health * 100) if pl.health < 0.995 else "") + "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
-		("Swimming   |   " if pl.swimming else "Running (R)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",
+		("Swimming   |   " if pl.swimming else "Running (R walks)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
 		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
 
