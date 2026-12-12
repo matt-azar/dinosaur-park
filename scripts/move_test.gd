@@ -56,6 +56,8 @@ func _process(delta: float) -> void:
 	var dt := Game.sim_dt(delta)
 	if _frame == 5:
 		_lay_out()
+		# Guests walking about to watch (arrivals alone are few in the demo park).
+		main.seed_guests(40, _spot, 40)
 	if _frame < 10 or dt <= 0.0:
 		return
 	_watch_guests(dt)

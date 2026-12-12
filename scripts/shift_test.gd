@@ -47,7 +47,7 @@ func _process(_delta: float) -> void:
 		s["count"] = workers.size()
 		var names := {}
 		for w in workers:
-			names[w.get_instance_id()] = String((w.get("profile") as NpcProfile).first_name)
+			names[w.get_instance_id()] = (w.get("profile") as NpcProfile).get_instance_id()
 		s["names"] = names
 		var lodged := 0
 		for w in workers:
@@ -74,7 +74,8 @@ func _process(_delta: float) -> void:
 			var changed := 0
 			var names: Dictionary = s["names"]
 			for w in workers:
-				if String((w.get("profile") as NpcProfile).first_name) != String(names.get(w.get_instance_id(), "")):
+				# A new profile, not a new first name: the relief may share one.
+				if (w.get("profile") as NpcProfile).get_instance_id() != int(names.get(w.get_instance_id(), 0)):
 					changed += 1
 			_check(changed >= int(s["count"]) - 1, "%d of %d are now someone else" % [changed, int(s["count"])])
 			_check(int(s["outs"]) > 0, "those going off walked away")

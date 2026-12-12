@@ -1919,6 +1919,24 @@ func _clean_test() -> void:
 			get_tree().quit()
 
 
+## Parties dropped on random path tiles until there are `want` guests (`--crowd`,
+## and tests that need people about: the demo park's arrivals are few and
+## depend on the random stream).
+## Not within `reach` cells of `away` (a test's own ground).
+func seed_guests(want: int, away := ParkMap.NO_CELL, reach := 0) -> void:
+	var ids: Array = []
+	for id: int in map.visitor_graph.get_point_ids():
+		if away == ParkMap.NO_CELL or map.cell_of(id).distance_to(away) > reach:
+			ids.append(id)
+	if ids.is_empty():
+		return
+	while Game.visitors.size() < want:
+		var party := ParkSim.spawn_party(Party.roll())
+		var at := map.cell_center(map.cell_of(int(ids[randi() % ids.size()])))
+		for v in party.members:
+			v.position = at + (v.position - party.leader.position)
+
+
 ## --grasstest (with --demo): grass grows, guests walking past long grass
 ## and a neglected garden complain and lose stars, and landscapers mow it and
 ## tend the garden.
@@ -1941,6 +1959,8 @@ func _grass_test() -> void:
 		# One block cut now, to watch it grow back.
 		var probe := g.block_of(map.entrance_cell)
 		g.cut(probe)
+		# Guests about to walk past the long grass.
+		seed_guests(30)
 		Game.test_state = {"shed": shed, "garden": garden, "probe": probe, "t": 0.0, "phase": 1, "off": 0, "pen": 0}
 	elif _frame > 20:
 		s["t"] = float(s["t"]) + get_process_delta_time() * Game.speed
@@ -2699,14 +2719,7 @@ func _process(delta: float) -> void:
 		print("Saved map image to ", _args["mapimg"])
 		get_tree().quit()
 	if _args.has("crowd") and _frame == 5:
-		# Parties dropped on random path tiles until there are N guests.
-		var want := int(_args["crowd"])
-		var ids := map.visitor_graph.get_point_ids()
-		while Game.visitors.size() < want:
-			var party := ParkSim.spawn_party(Party.roll())
-			var at := map.cell_center(map.cell_of(int(ids[randi() % ids.size()])))
-			for v in party.members:
-				v.position = at + (v.position - party.leader.position)
+		seed_guests(int(_args["crowd"]))
 	if _args.has("framecost"):
 		# Frame time of the game logic after N frames (headless: no drawing),
 		# with the counts behind it. Reset at frame 300, once things settle.
