@@ -113,22 +113,22 @@ func _vitals(pl: Player) -> void:
 # --- Bottom middle: hotbar ----------------------------------------------------
 
 func _hotbar(pl: Player) -> void:
-	var tools: Array = Player.TOOLS.duplicate()
-	if pl.rifle.darts_max > 0:
-		tools.append("dart")   # a mission's darts, key 4
+	var tools: Array = pl.hotbar()   # keys 1 to 7 and the wheel
 	var n := tools.size()
 	var wide := SLOT.x * n + GAP * (n - 1)
 	var x0 := (size.x - wide) * 0.5
 	var y0 := size.y - BOTTOM - SLOT.y
 	var darting := pl.held == "rifle" and pl.rifle.ammo == "dart"
+	var in_hand := pl.hot()
 	for i in n:
 		var what: String = tools[i]
 		var r := Rect2(Vector2(x0 + i * (SLOT.x + GAP), y0), SLOT)
-		var on := darting if what == "dart" else (pl.held == what and not (what == "rifle" and darting))
+		var on := what == in_hand
 		draw_rect(r, Color(0.12, 0.14, 0.12, 0.85) if on else BACK)
 		draw_rect(r, GOLD if on else Color(1, 1, 1, 0.18), false, 2.0 if on else 1.0)
 		_text(r.position + Vector2(5, 14), str(i + 1), 12, GOLD if on else DIM)
-		_text(Vector2(r.position.x, r.position.y + 25), Player.TOOL_NAMES[what], 15, INK if on else DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		var title: String = Camp.SHORT[what] if Camp.SHORT.has(what) else Player.TOOL_NAMES[what]
+		_text(Vector2(r.position.x, r.position.y + 25), title, 15, INK if on else DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		var sub := ""
 		var sub_col := DIM
 		match what:
@@ -145,16 +145,16 @@ func _hotbar(pl: Player) -> void:
 				sub = sub.replace(" of ", " / ")
 			"axe":
 				sub = "Chop"
-			"build":
-				sub = "%s %d" % [Camp.SHORT[pl.build_pick], Camp.COST[pl.build_pick]]
-				if int(pl.pack["wood"]) < int(Camp.COST[pl.build_pick]):
+			_:
+				sub = "%d wood" % Camp.COST[what]
+				if int(pl.pack["wood"]) < int(Camp.COST[what]):
 					sub_col = Color(1.0, 0.6, 0.45)
 		_text(Vector2(r.position.x, r.position.y + 45), sub, 13, sub_col, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	# Above the slots: what he can eat and drink, and his wood, with their keys.
 	var p := pl.pack
 	var parts := PackedStringArray(["X eat: %d cooked, %d raw" % [int(p["cooked"]), int(p["raw"])],
 		"T drink: %d / %d" % [int(p.get("water", 0)), Survival.CANTEEN],
-		"Wood %d / %d" % [int(p["wood"]), Camp.WOOD_MOST], "I inventory", "Q last tool"])
+		"Wood %d / %d" % [int(p["wood"]), Camp.WOOD_MOST], "E inventory", "F use"])
 	# Centered, but clear of the vitals box and the minimap in a narrow window
 	# (the desktop tiling the game beside another, 2026-12-12): closer spacing
 	# first, then as far right of the vitals as it fits.

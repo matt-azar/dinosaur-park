@@ -78,30 +78,30 @@ static func may_heal(pl: Player) -> bool:
 ## What E would do here: eat, drink, or a word on the sea. {} if nothing.
 static func target(pl: Player) -> Dictionary:
 	if Camp.pack_near(pl.position):
-		return {"obj": null, "prompt": "E: pick up your pack", "survival": "pack"}
+		return {"obj": null, "prompt": "F: pick up your pack", "survival": "pack"}
 	var fire := Campfire.near(pl.position, Campfire.REACH)
 	if fire != null:
 		if int(pl.pack["raw"]) > 0:
-			return {"obj": fire, "prompt": "E: cook your meat (%d)" % pl.pack["raw"], "survival": "fire"}
+			return {"obj": fire, "prompt": "F: cook your meat (%d)" % pl.pack["raw"], "survival": "fire"}
 		if int(pl.pack["wood"]) > 0:
-			return {"obj": fire, "prompt": "E: put wood on the fire", "survival": "fire"}
+			return {"obj": fire, "prompt": "F: put wood on the fire", "survival": "fire"}
 	var food := carcass_near(pl.position)
 	if food != null:
-		return {"obj": food, "prompt": "E: cut meat from the %s" % _name(food), "survival": "cut"}
+		return {"obj": food, "prompt": "F: cut meat from the %s" % _name(food), "survival": "cut"}
 	var water := water_near(pl.position)
 	if water == 1 and (pl.thirst > 0.02 or int(pl.pack.get("water", 0)) < CANTEEN):
-		return {"obj": null, "prompt": "E: drink", "survival": "drink"}
+		return {"obj": null, "prompt": "F: drink", "survival": "drink"}
 	if water == 2 and pl.thirst > 0.25:
 		return {"obj": null, "prompt": "Seawater. Find a lake or a pond to drink from.", "survival": "sea"}
 	var tree := forage_tree(pl)
 	if tree != ParkMap.NO_CELL and pl.hunger > 0.05:
-		return {"obj": null, "cell": tree, "prompt": "E: forage this tree" if Game.wildlife.wet_season() else "E: forage this tree (little in the dry season)", "survival": "forage"}
+		return {"obj": null, "cell": tree, "prompt": "F: forage this tree" if Game.wildlife.wet_season() else "F: forage this tree (little in the dry season)", "survival": "forage"}
 	var tower := Camp.tower_near(pl.position)
 	if tower != null and pl.busy == "":
 		return {"obj": null, "prompt": "Walk in under the frame to climb the lookout"}
 	var hut := Camp.hut_near(pl.position)
 	if hut != null:
-		return {"obj": hut, "prompt": "E: sleep in the hut     I: its store" if pl.energy <= SLEEPY else "I: the hut's store", "survival": "hut"}
+		return {"obj": hut, "prompt": "F: sleep in the hut     E: its store" if pl.energy <= SLEEPY else "E: the hut's store", "survival": "hut"}
 	return {}
 
 

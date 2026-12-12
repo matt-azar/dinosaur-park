@@ -263,7 +263,7 @@ static func build(pl: Player) -> bool:
 			pl.say("You", "A fence section stands. %d wood left." % pl.pack["wood"])
 		"fire":
 			Campfire.make(pl.get_parent(), fire_spot(pl), Campfire.FUEL_PER_WOOD * int(COST["fire"]))
-			pl.say("You", "The fire catches. E at it cooks meat or adds wood.")
+			pl.say("You", "The fire catches. F at it cooks meat or adds wood.")
 		"hut":
 			var o := hut_origin(pl)
 			for c in BuildTool._rect_cells(o, Building.footprint(HUT, _hut_rot(pl))):
@@ -272,14 +272,14 @@ static func build(pl: Player) -> bool:
 			stores[b.origin] = empty_pack()
 			pl.home_hut = b
 			Audio.ui("ui_build")
-			pl.say("You", "Your hut stands. E at it sleeps safe inside, and I stores what you carry.")
+			pl.say("You", "Your hut stands. F at it sleeps safe inside, and E stores what you carry.")
 		"tower":
 			var o := tower_origin(pl)
 			for c in BuildTool._rect_cells(o, Building.footprint(TOWER, _hut_rot(pl))):
 				Game.map.remove_tree(c as Vector2i)
 			BuildTool.spawn_building(TOWER, o, _hut_rot(pl))
 			Audio.ui("ui_build")
-			pl.say("You", "Your lookout stands. E at its foot climbs it.")
+			pl.say("You", "Your lookout stands. Walk in and up its stairs.")
 	return true
 
 

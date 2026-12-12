@@ -300,6 +300,16 @@ func _hut() -> void:
 		top = maxf(top, _pl.leap)
 		steps += 1
 	_check(top > 0.5 and top < 0.9 and _pl.leap == 0.0, "Space jumps %.2f m and he lands" % top)
+	# The hotbar: the wheel goes rifle, axe, fence, fire, hut, lookout and round again.
+	_pl.set_hot("rifle")
+	_pl.cycle_hot(1)
+	_check(_pl.hot() == "axe" and _pl.held == "axe", "the wheel goes from the rifle to the axe")
+	_pl.cycle_hot(1)
+	_check(_pl.hot() == "fence" and _pl.held == "build" and _pl.build_pick == "fence", "then to the fence")
+	_pl.set_hot("hut")
+	_check(_pl.held == "build" and _pl.build_pick == "hut", "a slot of its own for the hut")
+	_pl.cycle_hot(2)
+	_check(_pl.hot() == "rifle" and _pl.armed(), "and round to the rifle (%s)" % _pl.hot())
 	_pl.set_held("rifle")
 	_pl.rifle.rounds = 2
 	_check(_pl.rifle.reload(), "R reloads a part-empty magazine")

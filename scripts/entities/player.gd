@@ -71,7 +71,7 @@ var rifle: Rifle = null
 var axe: Axe = null
 var held := "rifle"
 var last_held := "axe"          # Q swaps back to it, as in most shooters
-var torch_on := false           # F in a reserve: a torch that lights the way and shows him up
+var torch_on := false           # L in a reserve: a torch that lights the way and shows him up
 var _torch: SpotLight3D
 var hurt_from := Vector3.INF    # where the last bite came from (the Hud's red arc)
 var hurt_dir_t := 0.0           # real seconds the arc still shows
@@ -227,10 +227,52 @@ func set_held(what: String) -> void:
 	held = what
 	rifle.sighting = false
 	if what == "build":
-		say("You", "Building: %s, %d wood. Right mouse builds where the frame shows. The wheel changes what." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
+		say("You", "Building: %s, %d wood. Right mouse builds where the frame shows." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
 
 
-## The wheel with building in his hands: the next or last thing to build.
+## The hotbar (Matt, 2026-12-12, as Minecraft's: keys 1 to 7 and the wheel): the
+## rifle, the axe, each thing he can build, and a mission's darts last.
+func hotbar() -> Array:
+	var bar: Array = ["rifle", "axe"]
+	bar.append_array(Camp.BUILDS)
+	if rifle != null and rifle.darts_max > 0:
+		bar.append("dart")
+	return bar
+
+
+## Which hotbar slot is in his hands.
+func hot() -> String:
+	if held == "build":
+		return build_pick
+	if held == "rifle" and rifle != null and rifle.ammo == "dart":
+		return "dart"
+	return held
+
+
+func set_hot(what: String) -> void:
+	if rifle == null or busy != "" or not hotbar().has(what):
+		return
+	if what == "rifle" or what == "dart":
+		set_held("rifle")
+		rifle.set_ammo("dart" if what == "dart" else "round")
+	elif what == "axe":
+		set_held("axe")
+	else:
+		var same := held == "build" and build_pick == what
+		build_pick = what
+		if held != "build":
+			set_held("build")
+		elif not same:
+			say("You", "Building: %s, %d wood. Right mouse builds where the frame shows." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
+
+
+## The wheel: the next or last hotbar slot.
+func cycle_hot(step: int) -> void:
+	var bar := hotbar()
+	set_hot(bar[posmod(bar.find(hot()) + step, bar.size())])
+
+
+## The next or last thing to build (tests; the wheel goes round the hotbar now).
 func cycle_build(step: int) -> void:
 	var i := Camp.BUILDS.find(build_pick)
 	build_pick = Camp.BUILDS[posmod(i + step, Camp.BUILDS.size())]

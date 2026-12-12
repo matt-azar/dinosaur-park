@@ -319,15 +319,15 @@ func _walk_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_UP:
 				if player.rifle != null and player.rifle.sighting:
 					player.rifle.zoom(true)
-				elif _building_in_hand():
-					player.cycle_build(-1)
+				elif _hotbar_live():
+					player.cycle_hot(-1)
 				else:
 					_walk_dist = maxf(2.0, _walk_dist * 0.88)
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if player.rifle != null and player.rifle.sighting:
 					player.rifle.zoom(false)
-				elif _building_in_hand():
-					player.cycle_build(1)
+				elif _hotbar_live():
+					player.cycle_hot(1)
 				else:
 					_walk_dist = minf(14.0, _walk_dist * 1.12)
 			MOUSE_BUTTON_MIDDLE:
@@ -345,15 +345,11 @@ func _walk_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
 		var wild := player.rifle != null and Game.reserve   # a reserve on foot: the survival keys
-		if wild and k in [KEY_1, KEY_2, KEY_3] and player.busy == "":
-			player.set_held(Player.TOOLS[k - KEY_1])
-			if k == KEY_1:
-				player.rifle.set_ammo("round")
-			get_viewport().set_input_as_handled()
-		elif wild and k == KEY_4 and player.busy == "" and player.rifle.darts_max > 0:
-			# Tranquilizer darts (a mission): the rifle, loaded with a dart.
-			player.set_held("rifle")
-			player.rifle.set_ammo("dart")
+		if wild and k >= KEY_1 and k <= KEY_9 and player.busy == "":
+			# The hotbar: rifle, axe, each thing to build, a mission's darts last.
+			var bar := player.hotbar()
+			if k - KEY_1 < bar.size():
+				player.set_hot(bar[k - KEY_1])
 			get_viewport().set_input_as_handled()
 		elif k == KEY_SPACE:
 			# On foot Space jumps (it pauses only in the park view; in the air it climbs).
@@ -364,10 +360,15 @@ func _walk_input(event: InputEvent) -> void:
 		elif k == KEY_B and wild:
 			# Sleep where he is (or wake).
 			player.sleep_rough()
+		elif (k == KEY_E or k == KEY_I) and wild:
+			# The inventory, as in Minecraft (I too). F uses what is in front there.
+			player.pack_open = not player.pack_open
+		elif k == KEY_F and wild:
+			player.interact()
+		elif k == KEY_L and wild:
+			player.toggle_torch()
 		elif k == KEY_E:
 			player.interact()
-		elif k == KEY_F and wild:
-			player.toggle_torch()
 		elif k == KEY_F:
 			player.take_wheel()
 		elif k == KEY_H:
@@ -400,6 +401,11 @@ func _walk_input(event: InputEvent) -> void:
 				player.toggle_crouch()
 		elif k in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			player.cancel_busy()
+
+
+## On foot in a reserve with nothing else going on: the wheel goes round the hotbar.
+func _hotbar_live() -> bool:
+	return player.rifle != null and Game.reserve and player.busy == "" and not cursor_free()
 
 
 func _building_in_hand() -> bool:
