@@ -22,3 +22,7 @@ native/spike/project/.godot/
 native/spike/**/*.o
 native/spike/cpp/.sconsign.dblite
 native/spike/**/*.os
+
+# The native library (native/build.sh) and its build cache.
+bin/
+native/.zig-cache/

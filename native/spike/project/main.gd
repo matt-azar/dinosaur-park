@@ -45,7 +45,7 @@ func _ready() -> void:
 	var gd_ns := (Time.get_ticks_usec() - t) * 1000.0 / count
 	print("SPIKE gdscript: %.0f ns a lookup" % gd_ns)
 	var ok := true
-	for cls: String in ["MapKernelCpp", "MapKernelZig"]:
+	for cls: String in ["MapKernelCpp"]:
 		if not ClassDB.class_exists(cls):
 			print("SPIKE %s: MISSING" % cls)
 			ok = false

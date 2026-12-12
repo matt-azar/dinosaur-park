@@ -112,6 +112,8 @@ paleo-two    | --paleotest=two                         | PACETEST PASS
 paleo-aggr   | --paleotest=aggressive                  | PACETEST PASS
 titletest    | --title --titletest
 terraintest  | --terraintest
+nativetest   | --nativetest
+nativeoff    | --nativetest --nonative                 | NATIVETEST PASS
 migratetest  | --migratetest
 rigtest      | SCENE tools/rigging/check.tscn
 '

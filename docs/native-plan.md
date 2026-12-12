@@ -147,7 +147,7 @@ Where Zig is useful: `zig cc` as the cross-compiler for the C++ (Windows and Lin
 ## Suggested first three pieces of work
 
 1. Step 0 in GDScript, with before and after frame times on the reserve scene. Half a day.
-2. Done: the spike (above). Left from it: choose the language, put the build in `tools/setup.sh` and CI, try Firefox.
+2. Done: the spike (above). Matt chose Zig; the build, setup, CI, the web export and the fallback are in place (`docs/native.md`). Left: try Firefox.
 3. `MapKernel` with its comparison test, then measure. Two days.
 
 ## Re-measuring

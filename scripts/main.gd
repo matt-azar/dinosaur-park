@@ -53,6 +53,7 @@ extends Node3D
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
 ##   --tickettest       with --demo: child and senior discounts, what a party pays at the gate, the shares saved
 ##   --menutest         with --demo: the Esc menu's tabs in a park, a reserve and on the title
+##   --nativetest       the native library (native/, docs/native.md) gives the GDScript's answers; with --nonative, that it is off
 ##   --terraintest      the island generator: same seed same island, limits, sea at the edge, a gentle landing, mountains away from it
 ##   --marketingtest     with --demo: campaigns, reputation and headlines, launches, billboards, the mascot, Dave's advice, saving
 ##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
@@ -2638,6 +2639,8 @@ func _ready() -> void:
 		add_child(MenuTest.new(self))
 	if _args.has("terraintest"):
 		add_child(TerrainTest.new())
+	if _args.has("nativetest"):
+		add_child(NativeTest.new())
 	if _args.has("audittest"):
 		add_child(AuditTest.new(self))
 	if _args.has("lodgetest"):

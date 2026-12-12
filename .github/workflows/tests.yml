@@ -3,7 +3,9 @@
 # from the Actions tab with "Run workflow". GitHub reads scheduled workflows from the
 # default branch, so the nightly run starts once this file is on master; it always
 # tests dev. Each failing test is an error annotation on the check, the total a notice.
-# Logs of every test are kept as an artifact for a week.
+# Logs of every test are kept as an artifact for a week. The native library
+# (native/, Zig) is built for every platform and kept as the `native-libs` artifact;
+# the Linux one is what the tests load (--nativetest compares it with the GDScript).
 name: tests
 
 on:
@@ -25,17 +27,22 @@ jobs:
           ref: dev
           fetch-depth: 1
 
-      - name: Cache Godot
+      - name: Cache Godot and Zig
         uses: actions/cache@v4
         with:
           path: ~/.cache/dinopark
-          key: godot-4.7-stable
+          key: godot-4.7-stable-zig-0.17.1
 
-      - name: Set up (Godot 4.7, project import)
+      - name: Set up (Godot 4.7, Zig, the native library, project import)
         run: |
           export DINOPARK_CACHE=$HOME/.cache/dinopark
           tools/setup.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Build the native library for every platform
+        run: |
+          export PATH=$HOME/.local/bin:$PATH
+          native/build.sh all
 
       - name: Run the test suite
         run: |
@@ -67,4 +74,12 @@ jobs:
         with:
           name: test-logs
           path: ${{ runner.temp }}/dinopark-tests/
+          retention-days: 7
+
+      - name: Keep the native libraries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-libs
+          path: bin/
           retention-days: 7

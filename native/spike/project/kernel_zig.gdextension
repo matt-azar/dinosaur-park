@@ -1,7 +1,0 @@
-[configuration]
-entry_symbol = "kernel_zig_init"
-compatibility_minimum = "4.7"
-
-[libraries]
-linux.x86_64 = "res://bin/libkernel_zig.linux.x86_64.so"
-web.wasm32 = "res://bin/libkernel_zig.web.wasm32.wasm"
