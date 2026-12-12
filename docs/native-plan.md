@@ -10,6 +10,14 @@
 4. **It will not fix the laptop's frame rate by itself**: at 350 guests the GPU is the larger share there. It is the fix for big crowds, full reserves and the fast game speeds.
 5. **Expected:** 1,000 guests from about 17 ms a frame to about 10, the 1,400-animal reserve at speed 4 from about 32 ms to about 14. These are estimates from the measured shares, not measurements.
 
+## Progress (2026-12-12, evening)
+
+- **Language: Zig** (Matt, 2026-12-12, after the spike), with our own thin binding. The build, setup, CI and the fallback are in `docs/native.md`; the web library needs no Emscripten. Where this file says "C++" for a kernel, read Zig.
+- **Step 0 is done** (dev 4f9b3c8, GDScript only): `Dinosaur.hunters()` lists the carnivores once per change and the threat scans (`_nearest_threat`, `_guard_brood`) walk it, `is_carnivore()` reads a field, `Livestock.count` and `Wildlife.count` keep their answers until an animal is set up, removed or dies (`Dinosaur.changes`, `Stock.changes`). Reserve with 1,416 animals, mean frame: speed 4 29.0 to 23.1 ms, speed 1 13.8 to 12.5. `--framecost` now prints a true mean from frame 300 (it printed a moving average of the last 50 frames or so, which is why these differ from the tables below).
+- **Step 1, first part, is done:** `Terrain.height_at` asks `MapKernel` when the library is there (`height_at_gd` is the reference and the fallback). 234 ns a lookup through the game's own call against 1,023 in GDScript, the same to the bit, also after every kind of terrain edit (`--nativetest`). At about 800 to 1,100 lookups a frame that is 0.6 to 0.9 ms a frame. The frame time itself varies by 2 ms and more between runs on the cloud machine, so the saving is worked out from the lookup, not read off `--framecost`.
+- **What that shows:** the other lookups of step 1 (`is_water`, `is_walkable`, `region_of`, `in_bounds`) are a line or two of GDScript each, about as cheap as the call into the library, so porting them one call at a time gains nothing. They pay only inside a native loop that would otherwise call them thousands of times. So the rest of step 1 is folded into steps 2 and 3: the next piece is the spatial index (reserve) or the guests' batch movement (showcase), each using the map arrays natively.
+- The kernel shares the script's `heights` array until the script next writes it, so every writer in `Terrain` ends in `_after_edit` or `_mark_all_dirty`, which hand the kernel the heights again. Code that writes `terrain.heights` directly must do the same.
+
 ## The spike (2026-12-12, later the same day)
 
 Matt asked what would make Zig viable and said yes to trying it. `native/spike/` now holds one kernel (`Terrain.height_at`, single and batch) written twice, a small Godot project that checks both against the GDScript, and `build.sh`. Nothing in the game uses it.

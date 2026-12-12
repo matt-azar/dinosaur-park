@@ -30,7 +30,7 @@ Godot finds the extension through `.godot/extension_list.cfg`, written when the 
 
 ## Tests and CI
 
-- `--nativetest` (in `run_all.sh` as `nativetest`): `MapKernel` against `Terrain.height_at` on the seed 7 island, 200,000 points on and off the map and on cell corners, one call at a time (64-bit, exact) and batched (32-bit); its copy of the heights is its own; wrong-sized heights are ignored; one reference (an older binding leaked every object). Prints the speeds. Fails without the library. `nativeoff` runs it with `--nonative`, which checks the library is off. A new kernel adds its comparison here.
+- `--nativetest` (in `run_all.sh` as `nativetest`): `MapKernel` against `Terrain.height_at_gd` on the seed 7 island (and `Terrain.height_at`, which asks its own kernel, after each kind of edit and a load), 200,000 points on and off the map and on cell corners, one call at a time (64-bit, exact) and batched (32-bit); its copy of the heights is its own; wrong-sized heights are ignored; one reference (an older binding leaked every object). Prints the speeds. Fails without the library. `nativeoff` runs it with `--nonative`, which checks the library is off. A new kernel adds its comparison here.
 - Measured headless here 2026-12-12: GDScript 1,171 ns a lookup, native one call at a time 160 ns, batched 27 ns (43 times).
 - CI (`.github/workflows/tests.yml`): setup builds the Linux library and imports, then `native/build.sh all`, and the six libraries are kept as the `native-libs` artifact for a week. The Windows, macOS and ARM Linux libraries are built but have never been loaded: the first time each is used on such a machine is its test. macOS: unsigned apart from Zig's ad hoc signature, so Gatekeeper may need the quarantine flag removed from a downloaded build.
 
@@ -38,4 +38,4 @@ Godot finds the extension through `.godot/extension_list.cfg`, written when the 
 
 | Class | Stands in for | Since |
 |---|---|---|
-| `MapKernel.height_at`, `heights_at` | `Terrain.height_at` | 2026-12-12 (built and tested; no game code calls it yet) |
+| `MapKernel.height_at`, `heights_at` | `Terrain.height_at_gd` | 2026-12-12. `Terrain.height_at` calls the kernel since the same day (234 ns against 1,023 through the game's call; `_kernel`, handed the heights again after every edit through `_kernel_stale`). `heights_at` has no caller yet |

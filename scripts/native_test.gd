@@ -54,7 +54,7 @@ func _process(_delta: float) -> void:
 	var want := PackedFloat64Array()
 	want.resize(POINTS)
 	for i in POINTS:
-		want[i] = t.height_at(points[i].x, points[i].y)
+		want[i] = t.height_at_gd(points[i].x, points[i].y)
 	var gd_ns := (Time.get_ticks_usec() - t0) * 1000.0 / POINTS
 	t0 = Time.get_ticks_usec()
 	var wrong := 0
@@ -83,11 +83,45 @@ func _process(_delta: float) -> void:
 	k.call("set_heights", PackedFloat32Array([1.0, 2.0]), t.n, t.cell)
 	_check(k.call("height_at", 10.0, 10.0) == before, "heights of the wrong size are ignored")
 	k.call("set_heights", t.heights, t.n, t.cell)
-	_check(k.call("height_at", 10.0, 10.0) == t.height_at(10.0, 10.0), "new heights are taken")
+	_check(k.call("height_at", 10.0, 10.0) == t.height_at_gd(10.0, 10.0), "new heights are taken")
+	# The game's own path: Terrain.height_at asks its kernel, also after edits.
+	t.generate(256, 7)
+	t0 = Time.get_ticks_usec()
+	var wrong_game := 0
+	for i in POINTS:
+		if t.height_at(points[i].x, points[i].y) != want[i]:
+			wrong_game += 1
+	var game_ns := (Time.get_ticks_usec() - t0) * 1000.0 / POINTS
+	_check(t._kernel != null and wrong_game == 0, "Terrain.height_at answers from the kernel, the same (%d differ, %.0f ns a lookup)" % [wrong_game, game_ns])
+	var edits_ok := true
+	t.apply_brush(Vector2(60.0, 60.0), 6.0, "raise", 3.0)
+	edits_ok = edits_ok and _same(t, points)
+	t.set_rect_height(Vector2i(100, 90), Vector2i(4, 3), 5.5)
+	edits_ok = edits_ok and _same(t, points)
+	t.set_corners([Vector2i(30, 30), Vector2i(31, 30)], 9.0)
+	edits_ok = edits_ok and _same(t, points)
+	t.blend_rect(Rect2i(140, 60, 5, 5), 7.0, 4.0)
+	edits_ok = edits_ok and _same(t, points)
+	edits_ok = edits_ok and t.raise_rect(Rect2i(20, 200, 5, 5), 30.0, 4.0) > 0.0 and _same(t, points)
+	var ramp := PackedFloat32Array()
+	ramp.resize(129 * 129)
+	for i in ramp.size():
+		ramp[i] = (i % 129) * 0.25 + (i / 129) * 0.125
+	t.load_heights(128, ramp)
+	edits_ok = edits_ok and _same(t, points)
+	_check(edits_ok, "and follows every way the heights are edited or loaded")
 	var empty: Object = Native.make("MapKernel")
 	_check(empty.call("height_at", 10.0, 10.0) == 0.0 and (empty.call("heights_at", points) as PackedFloat32Array).is_empty(), "a kernel with no heights answers 0 and nothing")
 	t.free()
 	_finish()
+
+
+## Terrain.height_at (the kernel) against the GDScript on a sample of the points.
+func _same(t: Terrain, points: PackedVector2Array) -> bool:
+	for i in range(0, points.size(), 7):
+		if t.height_at(points[i].x, points[i].y) != t.height_at_gd(points[i].x, points[i].y):
+			return false
+	return true
 
 
 func _finish() -> void:
