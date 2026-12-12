@@ -617,33 +617,199 @@ func _slider(parent: Node, text: String, key: String, bus: String) -> void:
 	row.add_child(pct)
 
 
+## The Controls tab: one table per way of playing, grouped, key on the left
+## (Matt, 2026-12-12: the paragraphs were unreadable). Keep it in step with
+## CameraRig._walk_input, BuildTool.HOTKEYS and main._unhandled_input.
+var controls_pages: Array[VBoxContainer] = []   # the Controls tab, one per way of playing (pictures, tests)
+var _controls_picks: Array[Button] = []
+
 func _build_controls_tab(col: VBoxContainer) -> void:
-	for line: String in [
-		"Left-click: inspect a dinosaur, guest, vehicle or building (works with any tool).",
-		"Double-click: follow it with the camera.",
-		"Right-click: use the current build tool (hold or drag for paths, fences, terrain).",
-		"Esc: back to inspecting, then close the inspector, then this menu.",
-		"Left-drag or WASD / arrows: pan.   Mouse wheel or + / -: zoom.",
-		"With a terrain, tree, rock, path or bulldoze tool: mouse wheel sets its size or width, Ctrl + wheel zooms.",
-		"Placing a restaurant or food stand: mouse wheel goes through its styles, Ctrl + wheel zooms.",
-		"Ctrl + left-drag or middle-drag: turn and tilt.   Q / E: turn.   Z / C or Shift + wheel: tilt.",
-		"V: top-down view.   Home: reset the view.   R: rotate a building while placing it (otherwise R picks the Road tool).",
-		"Space: pause.   1 / 2 / 3: game speed.   F5 / F9: quick save / load.   F3: stats.   N: park manager's advice.",
-		"Tool hotkeys: %s." % BuildTool.hotkey_help(),
-		"Tab: walk the park yourself. Tab again goes back to the park view.",
-		"V while walking, driving, flying or indoors: switch between third person and first person. The game remembers your choice.",
-		"Walking: WASD to move, Space to jump, you run unless you press R or Ctrl to walk (hold Shift for the other pace), the mouse to look, E to talk to someone or use what is in front, mouse wheel: camera distance. Walk into water to wade, and swim where it is too deep to stand. Hold Alt to free the mouse and click advice, buttons and windows (the same when driving, flying and indoors). Let go to look round again. A chat cheers a guest up for the day and spurs staff on for a while.",
-		"Missions (from the main menu): you start on foot and stay on foot. The clock and the distance to the flag are beside the compass, and the flag is on the map. Esc has Restart mission.",
-		"Walking in a nature reserve: you carry a rifle. Right mouse: look through the scope (wheel: zoom, hold Ctrl: steady your aim). Left mouse: fire or chop. R: reload. Wheel or the number keys: rifle, axe, spear once you have made one. E: inventory, where you pick a fence, gate, fire, cabin, lookout or snare to build. Right mouse: build the one in hand, or throw the spear (left mouse thrusts). Q: the last one. Space: jump. Ctrl or Caps Lock: walk or run. Hold Shift: crouch, C: stay crouched. Z: lie down (animals see you less crouched and less again lying down). B: sleep. L: torch. F: cut meat from a carcass, cook at a fire, drink and fill your canteen at fresh water, pick up your dropped pack. X: eat. T: drink from your canteen. H: bandage a wound or a sprained leg. Animals downwind smell you however well you hide: the compass shows where your scent drifts. Stand at tracks or blood to read them. Meat spoils, and raw meat can make you sick. Wet at night you grow cold: get to a fire or into your cabin. Nights are long and dark, most animals sleep through them, and raptors hunt in packs. If you die you drop your pack and wake at your cabin.",
-		"Driving: walk up to any jeep, truck, bus or buggy and press F (or select it and choose Drive it yourself). W: forward, S: brake, then reverse, A / D: steer. Stop and press E to get out. The driver goes on with the job.",
-		("Helicopter: walk up to it on its Helipad and press E (or select it and choose Fly it yourself). W / S: forward and back, A / D: turn, Space: climb, %s: descend, mouse: look round, wheel: camera distance. Land on open ground and press E to get out. The pilot flies it home. The pilot points out calls as they come in. Do them yourself, or press H and the pilot flies that one. G arms and disarms the gun. Hold the left mouse button to fire where you are looking. In your own view (V) a reticle in the middle of the screen is the sight. It kills any animal or person it hits, and each death costs what it always does." % ("C" if OS.has_feature("web") else "C or Ctrl")),
-		"Doing the job yourself (F, when the prompt offers it): from the helicopter dart a dinosaur below, hover low over a sleeping one to sling it and set it down elsewhere, land by a guest who has collapsed to take him aboard and land by a First Aid Clinic to hand him over. Ranger jeep: dart, treat, load and let out dinosaurs. Maintenance truck: mend fences and fix buildings. Bus: stop at a Bus Stop and the doors open by themselves for anyone getting off or on there (passengers get off only at the stop they are riding to, and the prompt says where that is and when the doors are shut again), or stop beside a path anywhere and press F to let everyone off to walk. Safari jeep: take guests aboard and let them off at its station. Paramedic's buggy: treat a guest or drive him to the clinic. Each costs what the crew's work costs.",
-	]:
-		var l := Label.new()
-		l.text = line
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(480, 0)
-		col.add_child(l)
+	var descend := "C" if OS.has_feature("web") else "C or Ctrl"
+	var tools: Array = []
+	for key: int in BuildTool.HOTKEYS:
+		var h: Array = BuildTool.HOTKEYS[key]
+		if String(h[2]) != "":
+			tools.append([OS.get_keycode_string(key), String(h[2]).capitalize()])
+	tools.append(["Delete", "Bulldoze"])
+	var sections: Array = [
+		["Park view", [
+			["Mouse", [
+				["Left click", "Inspect anything"],
+				["Double-click", "Follow it with the camera"],
+				["Right click", "Use the build tool (hold or drag)"],
+				["Left drag", "Pan"],
+				["Ctrl + left drag", "Turn and tilt"],
+				["Middle drag", "Turn and tilt"],
+				["Wheel", "Zoom, or size of the tool"],
+				["Ctrl + wheel", "Zoom while a tool is sized"],
+				["Shift + wheel", "Tilt"],
+			]],
+			["Camera", [
+				["W A S D, arrows", "Pan"],
+				["Q / E", "Turn"],
+				["Z / C", "Tilt"],
+				["+ / -", "Zoom"],
+				["V", "Top-down view"],
+				["Home", "Reset the view"],
+			]],
+			["Game", [
+				["Space", "Pause"],
+				["1 / 2 / 3", "Game speed"],
+				["Esc", "Back, close, menu"],
+				["Tab", "Walk the park"],
+				["M", "Map"],
+				["N", "Dave's advice"],
+				["F5 / F9", "Quick save / load"],
+				["F3", "Stats"],
+			]],
+			["Build tools", [["R", "Rotate while placing a building"]] + tools],
+		]],
+		["Walking", [
+			["Move", [
+				["W A S D", "Move"],
+				["Mouse", "Look"],
+				["Space", "Jump"],
+				["R, Ctrl or Caps Lock", "Walk or run"],
+				["Shift (hold)", "The other pace"],
+				["Wheel", "Camera distance"],
+				["V", "First or third person"],
+				["Tab", "Back to the park view"],
+			]],
+			["Act", [
+				["E", "Talk, use, enter, board"],
+				["1 to 9", "Pick an answer in a conversation"],
+				["F", "Drive a vehicle"],
+				["Alt (hold)", "Free the mouse to click"],
+			]],
+		]],
+		["Driving", [
+			["Vehicle", [
+				["F", "Take the wheel, or do the job"],
+				["W", "Forward"],
+				["S", "Brake, then reverse"],
+				["A / D", "Steer"],
+				["E", "Get out (stopped)"],
+			]],
+		]],
+		["Helicopter", [
+			["Fly", [
+				["E", "Board on the Helipad, or get out"],
+				["W / S", "Forward and back"],
+				["A / D", "Turn"],
+				["Space", "Climb"],
+				[descend, "Descend"],
+				["Mouse", "Look"],
+			]],
+			["Work", [
+				["F", "Dart, sling or pick up"],
+				["H", "Hand a call to the pilot"],
+				["G", "Arm or disarm the gun"],
+				["Left mouse (hold)", "Fire"],
+			]],
+		]],
+		["Nature reserve", [
+			["Move", [
+				["W A S D", "Move"],
+				["Space", "Jump, or stand up"],
+				["Ctrl or Caps Lock", "Walk or run"],
+				["Shift (hold)", "Crouch"],
+				["C", "Crouch or stand"],
+				["Z", "Lie down or get up"],
+				["B", "Sleep or wake"],
+			]],
+			["Hands", [
+				["1 / 2 / 3", "Rifle, axe, spear"],
+				["Wheel", "Next in hand"],
+				["Q", "The last one"],
+			]],
+			["Rifle", [
+				["Right mouse (hold)", "Aim"],
+				["Left mouse", "Fire"],
+				["Ctrl (aiming)", "Hold your breath"],
+				["R", "Reload"],
+			]],
+			["Axe and spear", [
+				["Left mouse", "Chop, or thrust the spear"],
+				["Right mouse", "Throw the spear"],
+			]],
+			["Items", [
+				["E or I", "Inventory (pick what to build)"],
+				["Right mouse", "Build what you picked"],
+				["F", "Cut meat, cook, drink, pick up"],
+				["X", "Eat"],
+				["T", "Drink from the canteen"],
+				["H", "Bandage"],
+				["L", "Torch"],
+				["J", "Read the notes you found"],
+			]],
+		]],
+		["Missions", [
+			["Extra", [
+				["Last number key", "Tranquilizer darts"],
+				["Esc", "Restart mission"],
+				["Tab", "Off: you stay on foot"],
+			]],
+		]],
+	]
+	# One way of playing at a time, picked by the buttons at the top.
+	var picks := HFlowContainer.new()
+	picks.add_theme_constant_override("h_separation", 4)
+	picks.add_theme_constant_override("v_separation", 4)
+	col.add_child(picks)
+	var group := ButtonGroup.new()
+	var pages: Array[VBoxContainer] = []
+	for s: Array in sections:
+		var page := VBoxContainer.new()
+		page.add_theme_constant_override("separation", 6)
+		page.visible = pages.is_empty()
+		col.add_child(page)
+		pages.append(page)
+		var b := Button.new()
+		b.text = String(s[0])
+		b.toggle_mode = true
+		b.button_group = group
+		b.button_pressed = page.visible
+		b.focus_mode = Control.FOCUS_NONE
+		b.toggled.connect(func(on: bool) -> void: page.visible = on)
+		picks.add_child(b)
+		_controls_picks.append(b)
+		for g: Array in s[1]:
+			var sub := Label.new()
+			sub.text = String(g[0]).to_upper()
+			sub.add_theme_font_size_override("font_size", 12)
+			sub.add_theme_color_override("font_color", Color(0.6, 0.64, 0.6))
+			page.add_child(sub)
+			var grid := GridContainer.new()
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 14)
+			grid.add_theme_constant_override("v_separation", 3)
+			page.add_child(grid)
+			for row: Array in g[1]:
+				var k := Label.new()
+				k.text = String(row[0])
+				k.custom_minimum_size = Vector2(170, 0)
+				k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				k.add_theme_color_override("font_color", Color(0.98, 0.93, 0.8))
+				var box := StyleBoxFlat.new()
+				box.bg_color = Color(1, 1, 1, 0.06)
+				box.set_corner_radius_all(4)
+				box.content_margin_left = 8
+				box.content_margin_right = 8
+				k.add_theme_stylebox_override("normal", box)
+				grid.add_child(k)
+				var a := Label.new()
+				a.text = String(row[1])
+				a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				a.custom_minimum_size = Vector2(280, 0)
+				a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				grid.add_child(a)
+	controls_pages = pages
+
+
+## Shows the Controls tab's page `i` (pictures).
+func show_controls(i: int) -> void:
+	if i >= 0 and i < _controls_picks.size():
+		_controls_picks[i].button_pressed = true
 
 
 func is_open() -> bool:
