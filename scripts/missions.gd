@@ -25,8 +25,8 @@ extends Node
 const LIST := {
 	"summit": {
 		"title": "Summit Run",
-		"goal": "Reach the flag on the far mountain top without dying.",
-		"brief": "A flag stands on a mountaintop on the other side of the island. Get to it without dying."
+		"goal": "Reach the flag on the far mountaintop without dying.",
+		"brief": "A flag stands on a mountaintop on the other side of the island. You have a rifle, an axe, and a full canteen.",
 		"kind": "summit",
 		"cells": 192, "seed": 24,
 		"stock": true,
