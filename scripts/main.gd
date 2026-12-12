@@ -2392,7 +2392,9 @@ func _ready() -> void:
 	elif Game.reserve and _args.has("stock") and not _loaded:
 		# --livestock=G,P sets the goats and pigs a herd (0,0 for none).
 		var lv := String(_args.get("livestock", "%d,%d" % [Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS])).split(",")
-		print("STOCK %d animals" % Game.wildlife.stock_island(int(lv[0]), int(lv[1]) if lv.size() > 1 else int(lv[0])))
+		# --stockx=N stocks it N times over (frame cost near the reserve's limit).
+		for _r in int(_args.get("stockx", 1)):
+			print("STOCK %d animals" % Game.wildlife.stock_island(int(lv[0]), int(lv[1]) if lv.size() > 1 else int(lv[0])))
 		if String(_args["stock"]) == "look" and not Game.dinosaurs.is_empty():
 			# For pictures: the camera on the first herd, the Reserve window's numbers ready.
 			rig.target = Game.dinosaurs[0].position
