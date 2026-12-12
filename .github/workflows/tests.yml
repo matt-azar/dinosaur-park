@@ -41,7 +41,14 @@ jobs:
           export PATH=$HOME/.local/bin:$PATH
           export TMPDIR=$RUNNER_TEMP
           tools/test/run_all.sh -j "$(nproc)" godot 2>&1 | tee "$RUNNER_TEMP/summary.txt"
-          exit "${PIPESTATUS[0]}"
+          status=${PIPESTATUS[0]}
+          # Each failure as an annotation on the commit's check, readable without the logs
+          # (gh api repos/OWNER/REPO/check-runs/ID/annotations), and the total as a notice.
+          grep '^FAIL' "$RUNNER_TEMP/summary.txt" | while read -r _ name secs why; do
+            echo "::error title=$name failed::$secs $why"
+          done
+          echo "::notice title=Test suite::$(tail -1 "$RUNNER_TEMP/summary.txt")"
+          exit "$status"
 
       - name: Summary
         if: always()
