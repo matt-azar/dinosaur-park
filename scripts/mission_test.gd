@@ -58,6 +58,16 @@ func _process(_delta: float) -> void:
 		if absf(kept - ms.elapsed) > 0.01 or not ms.record:
 			_fail("best time not kept (%.2f against %.2f)" % [kept, ms.elapsed])
 			return
+		# With a mission dialog up (none is made headless) the keys are not his: no walking under the briefing.
+		var was := pl.keys_taken()
+		var box := CanvasLayer.new()
+		ms._layer = box
+		var held := pl.keys_taken()
+		ms._layer = null
+		box.free()
+		if was or not held:
+			_fail("the keys are not held while a mission dialog is up (%s, %s)" % [was, held])
+			return
 		print("MISSION won in %s, best %s" % [Missions.time_text(ms.elapsed), Missions.time_text(kept)])
 		print("MISSIONTEST PASS")
 		get_tree().quit()

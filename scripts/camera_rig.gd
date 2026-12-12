@@ -304,6 +304,8 @@ func _scoping() -> bool:
 
 
 func _walk_input(event: InputEvent) -> void:
+	if event is InputEventKey and Game.mission != null and Game.mission.dialog_open():
+		return   # no stance, tool or sleep keys under a mission's briefing or result
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not cursor_free():
 		var mm := event as InputEventMouseMotion
 		var s := 0.0035 * camera.fov / FOV
