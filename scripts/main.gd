@@ -171,6 +171,7 @@ var _scroll_worst := 0
 func _scroll_test() -> void:
 	var sc: ScrollContainer = hud._window_scroll
 	if _frame == 10:
+		hud.paleo_tab = 2   # Dig sites: taller than the window
 		hud.open_window("research")
 	elif _frame == 40:
 		sc.scroll_vertical = 100000
@@ -2288,6 +2289,7 @@ func _ready() -> void:
 		else:
 			if _args.has("wintab"):
 				hud.reserve_tab = int(_args["wintab"])
+				hud.paleo_tab = int(_args["wintab"])
 				for k: String in String(_args.get("ecoshow", "")).split(",", false):
 					hud.eco_shown[k] = true
 			hud.open_window.call_deferred(String(_args["window"]))
