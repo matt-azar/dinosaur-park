@@ -73,7 +73,7 @@ def kind_of(name):
         return "livestock"
     if name in generate.BIRDS:
         return "bird"
-    if name in ("rifle",):
+    if name in ("rifle", "rifle_iron"):
         return "rifle"
     if name in ("axe", "campfire"):
         return "camp"
@@ -189,7 +189,7 @@ def build(run, name, stage):
         elif k == "bird":
             cmd = [HERE / "vulture.py", stage] + (["pterosaur"] if name != "vulture" else []) + (["flip"] if a.flip else [])
         elif k == "rifle":
-            cmd = [HERE / "rifle.py", stage] + (["flip"] if a.flip else [])
+            cmd = [HERE / "rifle.py", stage] + (["flip"] if a.flip else []) + ([f"name={name}"] if name != "rifle" else [])
         elif k == "camp":
             cmd = [HERE / "camp_props.py", stage, name]
         elif k == "furniture":

@@ -28,15 +28,18 @@ extends Node3D
 ## (`Dinosaur.heard_shot`). A wounded carnivore turns on him (`Dinosaur.shot`).
 ## The figures are ours, not Matt's.
 ##
-## Iron sights (Matt, 2026-12-12: "I want to try iron sights"): with
-## `Settings.rifle_sight` 1 (menu Controls tab, or the middle mouse button
-## with the rifle in hand) the scope is taken off the model (`_iron_mesh`:
-## its triangles over the receiver are left out and a notched rear leaf and a
-## bead front post are built in code at `SIGHT_Y` over the bore). Sighting in
-## then brings the rifle itself up to his eye, in either view, with the
-## sights on the middle of the screen: the view narrows only `IRON_POWER`,
-## the wheel does nothing, and no scope covers the screen. The bullet still
-## goes along the line of sight and drops the same.
+## Iron sights (Matt, 2026-12-12: "build a fal model for a bolt action rifle
+## with iron sights. Make it the new survival mode rifle and archive the scoped
+## version"): the model is `rifle_iron` (fal), with its notched rear sight and
+## front post laid over again in code (`_with_sights`: a 1,200-triangle mesh
+## smears small parts) on the line `SIGHT_Y` over the bore. Sighting in brings
+## the rifle itself up to his eye, in either view, with the bead in the notch
+## on the middle of the screen: the view narrows only `IRON_POWER` and the
+## wheel does nothing. The bullet goes along the line of sight and drops the
+## same.
+##
+## The scope is archived, not deleted: `SCOPED` true brings back the scoped
+## model (`assets/environment/rifle.res`), the 4x-12x wheel and the Hud's scope.
 
 const MAG := 5
 const BOLT_TIME := 1.15        # real seconds to work the bolt
@@ -67,18 +70,19 @@ const SCOPE_UP := 0.06
 # Iron sights (ours): the line of sight over the bore, how far behind his eye
 # the butt sits with his cheek on the stock, how little the view narrows, and
 # how far a shot goes off held at the eye (more than the scope: no glass).
-const SIGHT_Y := 0.018
-const EYE_BACK := 0.2
+const SIGHT_Y := 0.011
+const EYE_BACK := 0.04
 const IRON_POWER := 1.35
 const IRON_SPREAD := 0.0012
-# The scope's place on the model, for leaving it out (from the mesh: tube and
-# bells between these lengths, everything above this height over the bore).
-const SCOPE_Z0 := 0.26
-const SCOPE_Z1 := 0.70
-const SCOPE_CUT := -0.028
-const SCOPE_HIGH := -0.012
-const REAR_Z := 0.80
-const FRONT_Z := 1.082
+# Where the model's own sights stand (from the fitted mesh of rifle_iron).
+const REAR_Z := 0.665
+const FRONT_Z := 1.095
+const BARREL_TOP_REAR := -0.012
+const BARREL_TOP_FRONT := -0.014
+## The archived scoped rifle (Matt, 2026-12-12): false is iron sights only.
+const SCOPED := false
+const MODEL := "res://assets/environment/rifle_iron.res"
+const SCOPE_MODEL := "res://assets/environment/rifle.res"
 
 var rounds := MAG
 ## Tranquilizer darts (a mission gives some, Missions "darts"): 4 loads one
@@ -128,7 +132,7 @@ var mark_t := 0.0
 var mark_kill := false
 
 static var _mesh: Mesh = null
-static var _iron_mesh: Mesh = null
+static var _sighted: Mesh = null
 
 
 ## Where on the animated owner it was put this frame (0 not on him, 1 slung,
@@ -143,9 +147,9 @@ func _ready() -> void:
 	process_priority = 2
 	_rng.seed = 2026121101
 	if _mesh == null:
-		_mesh = load("res://assets/environment/rifle.res") as Mesh
+		_mesh = load(SCOPE_MODEL if SCOPED else MODEL) as Mesh
 	_model = MeshInstance3D.new()
-	_model.mesh = _iron() if iron() else _mesh
+	_model.mesh = _mesh if SCOPED else _with_sights()
 	_model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_model)
 
@@ -165,15 +169,9 @@ func at_eye() -> bool:
 	return aim_k > 0.85
 
 
-## Iron sights in place of the scope (Settings.rifle_sight).
+## Iron sights (the scoped rifle is archived, `SCOPED`).
 static func iron() -> bool:
-	return Settings.rifle_sight == 1
-
-
-## The middle mouse button: scope or iron sights, kept as a setting.
-func switch_sight() -> void:
-	Settings.set_value("rifle_sight", 0 if iron() else 1)
-	_tell("Iron sights" if iron() else "Scope")
+	return not SCOPED
 
 
 ## The magnification the view narrows by at the eye.
@@ -255,10 +253,6 @@ func _process(delta: float) -> void:
 	var slung := player != null and not on and Game.reserve and player.held != "rifle" and player.rig != null \
 			and player.rig.walking() and player.rig.mode == "third" and not player.rig.close_view and player.busy == "" and not player.swimming
 	visible = (on and not scoped()) or slung
-	if _mesh != null:
-		var want_mesh := _iron() if iron() else _mesh
-		if _model.mesh != want_mesh:
-			_model.mesh = want_mesh
 	if slung:
 		_sling()
 	_breath += delta
@@ -609,55 +603,30 @@ func in_flight() -> int:
 	return _bullets.size()
 
 
-## The rifle without its scope and with iron sights (made once from the
-## fitted model): the scope's triangles over the receiver are left out, a
-## notched rear leaf goes on the barrel ahead of the receiver and a post with a
-## brass bead at the muzzle, both on the line `SIGHT_Y` over the bore.
-static func _iron() -> Mesh:
-	if _iron_mesh != null or _mesh == null:
-		return _iron_mesh if _iron_mesh != null else _mesh
-	var arrays := _mesh.surface_get_arrays(0)
-	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var keep := PackedInt32Array()
-	for t in range(0, idx.size(), 3):
-		var c := (v[idx[t]] + v[idx[t + 1]] + v[idx[t + 2]]) / 3.0
-		var hi := maxf(v[idx[t]].y, maxf(v[idx[t + 1]].y, v[idx[t + 2]].y))
-		if c.z > SCOPE_Z0 and c.z < SCOPE_Z1 and c.y > SCOPE_CUT:
-			continue
-		# The bolt handle's knob, which stood up beside the scope.
-		if c.z > SCOPE_Z0 and c.z < SCOPE_Z1 and c.y > -0.045 and absf(c.x) > 0.018:
-			continue
-		# Long triangles reaching up into the scope's bells from just outside.
-		if c.z > SCOPE_Z0 - 0.08 and c.z < SCOPE_Z1 + 0.14 and hi > SCOPE_HIGH:
-			continue
-		keep.append(idx[t])
-		keep.append(idx[t + 1])
-		keep.append(idx[t + 2])
-	arrays[Mesh.ARRAY_INDEX] = keep
+## The model with its sights laid over again in code (made once): a U-notch
+## rear leaf and a post with a brass bead, on the line `SIGHT_Y` over the bore
+## where the model's own stand, crisp where the reduced mesh smeared them.
+static func _with_sights() -> Mesh:
+	if _sighted != null or _mesh == null:
+		return _sighted if _sighted != null else _mesh
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _mesh.surface_get_arrays(0))
 	m.surface_set_material(0, _mesh.surface_get_material(0))
-	# The sights: blued steel, the bead brass. Plain boxes, a few dozen triangles.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var dark := Color(0.05, 0.05, 0.055)
-	var top := -0.016   # the barrel's top under the rear leaf
+	var top := BARREL_TOP_REAR
 	# Rear leaf: a base on the barrel and two cheeks either side of a U notch.
-	_box(st, Vector3(-0.008, top - 0.004, REAR_Z - 0.006), Vector3(0.008, top + 0.004, REAR_Z + 0.01), dark)
-	_box(st, Vector3(-0.008, top + 0.004, REAR_Z), Vector3(-0.003, SIGHT_Y + 0.004, REAR_Z + 0.003), dark)
-	_box(st, Vector3(0.003, top + 0.004, REAR_Z), Vector3(0.008, SIGHT_Y + 0.004, REAR_Z + 0.003), dark)
-	_box(st, Vector3(-0.003, top + 0.004, REAR_Z), Vector3(0.003, SIGHT_Y - 0.0055, REAR_Z + 0.003), dark)
-	# A plain receiver top where the scope's mounts were taken off.
-	_box(st, Vector3(-0.0135, -0.046, SCOPE_Z0 - 0.01), Vector3(0.0135, -0.027, SCOPE_Z1 - 0.01), Color(0.07, 0.075, 0.085))
-	# A short bolt handle on the right, turned down.
-	_box(st, Vector3(-0.034, -0.05, 0.33), Vector3(-0.0135, -0.04, 0.345), dark)
-	_box(st, Vector3(-0.042, -0.062, 0.328), Vector3(-0.03, -0.048, 0.347), dark)
-	# Front: the model's own blade at the muzzle, a post on it and a brass bead.
-	_box(st, Vector3(-0.0015, 0.0, FRONT_Z - 0.004), Vector3(0.0015, SIGHT_Y, FRONT_Z), dark)
+	_box(st, Vector3(-0.008, top - 0.004, REAR_Z - 0.006), Vector3(0.008, top + 0.003, REAR_Z + 0.01), dark)
+	_box(st, Vector3(-0.008, top + 0.003, REAR_Z), Vector3(-0.003, SIGHT_Y + 0.004, REAR_Z + 0.003), dark)
+	_box(st, Vector3(0.003, top + 0.003, REAR_Z), Vector3(0.008, SIGHT_Y + 0.004, REAR_Z + 0.003), dark)
+	_box(st, Vector3(-0.003, top + 0.003, REAR_Z), Vector3(0.003, SIGHT_Y - 0.0055, REAR_Z + 0.003), dark)
+	# Front: a ramp on the muzzle, a thin post and a brass bead on it.
+	var ftop := BARREL_TOP_FRONT
+	_box(st, Vector3(-0.006, ftop - 0.004, FRONT_Z - 0.03), Vector3(0.006, ftop + 0.006, FRONT_Z + 0.004), dark)
+	_box(st, Vector3(-0.0015, ftop + 0.006, FRONT_Z - 0.004), Vector3(0.0015, SIGHT_Y, FRONT_Z), dark)
 	_box(st, Vector3(-0.0025, SIGHT_Y - 0.0025, FRONT_Z - 0.005), Vector3(0.0025, SIGHT_Y + 0.0025, FRONT_Z), Color(0.85, 0.66, 0.3))
 	st.generate_normals()
-	var sights := st.commit()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
@@ -666,10 +635,9 @@ static func _iron() -> Mesh:
 	# The environment's ambient light is off: a little of their own so they read in shade.
 	mat.emission_enabled = true
 	mat.emission = Color(0.1, 0.1, 0.11)
-	var arr := sights.surface_get_arrays(0)
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, st.commit().surface_get_arrays(0))
 	m.surface_set_material(1, mat)
-	_iron_mesh = m
+	_sighted = m
 	return m
 
 

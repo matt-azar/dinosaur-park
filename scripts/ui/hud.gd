@@ -558,7 +558,7 @@ func _update_walk() -> void:
 	if _walk_prompt.text == "" and pl.rifle != null and pl.busy == "" and Game.reserve:
 		match pl.held:
 			"rifle":
-				_walk_prompt.text = ("Right mouse: %s     Left mouse: fire     R: reload     Middle mouse: %s" % [["scope", "iron sights"][Settings.rifle_sight], ["iron sights", "scope"][Settings.rifle_sight]]) if not pl.rifle.sighting else ("Hold Ctrl: steady" if Rifle.iron() else "Wheel: zoom     Hold Ctrl: steady")
+				_walk_prompt.text = ("Right mouse: aim     Left mouse: fire     R: reload" if Rifle.iron() else "Right mouse: scope     Left mouse: fire     R: reload") if not pl.rifle.sighting else ("Hold Ctrl: steady" if Rifle.iron() else "Wheel: zoom     Hold Ctrl: steady")
 			"axe":
 				var aim := Camp.chop_target(pl)
 				_walk_prompt.text = ("Left mouse: chop the tree" if aim.has("tree") else ("Left mouse: chop the fence down" if aim.has("fence") else "Axe: face a tree"))

@@ -81,7 +81,7 @@ HUMAN = ("Single isolated 3D game character reference render of {subject}. Seen 
  "Art style: stylized realism with hand-painted textures like an early-2000s console game, chunky readable shapes, clean and well kept, "
  "soft even overcast lighting.")
 HUMANS = {'owner', 'owner_park'}
-PROPS = {'rifle', 'axe'}  # the axe (Matt, 2026-12-11) lies with its head at the right
+PROPS = {'rifle', 'rifle_iron', 'axe'}  # the axe (Matt, 2026-12-11) lies with its head at the right
 # The owner's office (Matt, 2026-12-11: "an office in the headquarters", "make sure it looks nice"):
 # furniture seen as the buildings are, but in the office's own materials.
 FURNITURE = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "

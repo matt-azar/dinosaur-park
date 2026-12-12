@@ -4647,7 +4647,6 @@ func _rifle_look(arg: String) -> void:
 	if pl.rifle != null:
 		pl.rifle.test_scope = how in ["scope", "iron"]
 		if how == "iron" or how == "ironthird":
-			Settings.rifle_sight = 1   # this run only, not saved
 			pl.rifle.test_scope = true
 		pl.rifle.rounds = 4
 	print("RIFLE at cell %s, %s %.0f m off" % [str(best), prey.display_name, pl.position.distance_to(prey.position)])

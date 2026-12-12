@@ -10,7 +10,7 @@ signal changed
 
 const PATH := "user://settings.cfg"
 const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail"]
-const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "ui_scale", "show_stats", "show_minimap", "map_size", "autosave", "walk_view", "dist_unit", "height_unit", "night_light", "rifle_sight"]
+const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "ui_scale", "show_stats", "show_minimap", "map_size", "autosave", "walk_view", "dist_unit", "height_unit", "night_light"]
 ## Sound options, saved in their own section ("audio").
 const AUDIO_KEYS: Array[String] = ["vol_master", "vol_effects", "vol_ambience", "vol_ui", "vol_music", "mute", "music",
 	"vol_speech", "manager_voice", "guest_remarks"]
@@ -42,7 +42,6 @@ var autosave := true      # the park is saved by itself at the end of each day (
 var dist_unit := 0        # distances are shown in 0 meters, 1 yards, 2 feet (Units)
 var height_unit := 0      # heights are shown in 0 meters, 1 feet (Units)
 var night_light := 1      # how bright a nature reserve's night is: 0 dark .. 3 bright (NIGHT_LIGHTS; Matt, 2026-12-11)
-var rifle_sight := 0      # the reserve rifle: 0 the scope, 1 iron sights (Matt, 2026-12-12: to try; middle mouse switches)
 var walk_view := "third" # the view walk mode starts in: "third" or "first" (V switches, CameraRig.toggle_view)
 # Sound (0..1 each; Audio applies them to its buses)
 var vol_master := 0.8

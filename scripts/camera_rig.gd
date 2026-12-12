@@ -330,10 +330,6 @@ func _walk_input(event: InputEvent) -> void:
 					player.cycle_hot(1)
 				else:
 					_walk_dist = minf(14.0, _walk_dist * 1.12)
-			MOUSE_BUTTON_MIDDLE:
-				# The rifle in hand: scope or iron sights (Settings.rifle_sight).
-				if player.rifle != null and player.armed() and not cursor_free():
-					player.rifle.switch_sight()
 			MOUSE_BUTTON_LEFT:
 				# A reserve on foot: fire the rifle, swing the axe or build (Player.held).
 				if player.rifle != null and not cursor_free() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
