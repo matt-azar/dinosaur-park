@@ -1,8 +1,9 @@
 class_name DinoModel
 extends Node3D
 
-## Drawing only, so its own random numbers: the simulation's must not depend on what is drawn
-## (a --nodraw balance run gives the same results as one that draws).
+## The glances in animate() draw from their own random numbers: the simulation's must not depend on
+## what is drawn (a --nodraw balance run gives the same results as one that draws). build() runs with
+## or without drawing and keeps the global RNG, as several tests are tuned to that sequence.
 static var _rng := RandomNumberGenerator.new()
 
 ## Skinned species assets face +Z with their feet at ground level. Imported
@@ -75,8 +76,8 @@ var _bank := 0.0
 func build(_species: String, data: Dictionary, variant: int) -> void:
 	var model := String(data["model"])
 	_graze_pitch = GRAZE_PITCH.get(model, 0.6)
-	_time = _rng.randf() * 10.0
-	_phase = _rng.randf() * TAU
+	_time = randf() * 10.0
+	_phase = randf() * TAU
 	var shared := _model(model)
 	var inst: Node = (shared["scene"] as PackedScene).instantiate()
 	add_child(inst)
@@ -125,7 +126,7 @@ func build(_species: String, data: Dictionary, variant: int) -> void:
 	var walk_stride := 2.0 * hip_y * sin(0.36) / 0.63
 	_walk_cadence = float(data["walk_speed"]) / (float(data["scale"]) * walk_stride)
 	_body_rest = _skel.get_bone_rest(_body).origin
-	_glance_t = _rng.randf() * 3.0
+	_glance_t = randf() * 3.0
 
 
 ## The scene and a few measurements for a model, loaded once.
