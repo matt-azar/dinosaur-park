@@ -5,6 +5,10 @@ extends Node
 ## foot), the park view is refused, nothing saves, the clock runs, a death
 ## fails it, Restart starts it again, and reaching the flag wins it and keeps
 ## the best time (in Missions.TEST_PATH). Must print MISSIONTEST PASS.
+## --mission=stray --speed=4 --missiontest: the stray is set down in reach with
+## its collar giving a rough fix, a real dart puts it to sleep, a sleeping
+## stray is fair game for hunters, the rangers' wait ends in a win and takes
+## it home, and after Try again a stray shot dead fails it.
 
 var _f := 0
 
@@ -27,6 +31,9 @@ func _process(_delta: float) -> void:
 	var ms := Game.mission
 	var pl := Game.player
 	var stage := int(Game.test_state["mission_stage"])
+	if ms != null and ms.stray != null:
+		_stray(ms, pl, stage)
+		return
 	if _f == 20:
 		if ms == null or pl == null:
 			_fail("no mission")
@@ -102,3 +109,90 @@ func _first(ms: Missions, pl: Player) -> void:
 func _second(ms: Missions, pl: Player) -> void:
 	if ms.status != "running" or ms.elapsed > 3.0 or not pl.rig.walking():
 		_fail("restart did not start afresh (%s, %.1f)" % [ms.status, ms.elapsed])
+
+
+# --- "stray" -----------------------------------------------------------------
+
+var _fired := -1
+
+
+func _stray(ms: Missions, pl: Player, stage: int) -> void:
+	var d := ms.stray
+	var def: Dictionary = Missions.LIST[ms.id]
+	if stage == 1:
+		if _f == 20:
+			if ms.status != "running" or ms.phase != "find" or ms.elapsed > 3.0:
+				_fail("restart did not start afresh (%s, %s)" % [ms.status, ms.phase])
+				return
+			d.shot(1.0e9, "shot by you", pl.position)
+		elif _f == 24:
+			if ms.status != "failed" or not ms.reason.begins_with("You shot"):
+				_fail("shooting the stray did not fail it (%s, %s)" % [ms.status, ms.reason])
+				return
+			print("MISSION stray failed: %s" % ms.reason)
+			print("MISSIONTEST PASS")
+			get_tree().quit()
+		return
+	if _f == 20:
+		if not Game.reserve or Game.map.n != int(def["cells"]):
+			_fail("not the mission's island")
+			return
+		var far := ms.distance_left()
+		if far < float(def["stray_from"]) - 10.0 or far > float(def["stray_to"]) + 10.0:
+			_fail("the stray is %.0f m off" % far)
+			return
+		if pl.rifle.darts != int(def["darts"]) or ms.status != "running" or ms.phase != "find":
+			_fail("not running with darts (%d, %s, %s)" % [pl.rifle.darts, ms.status, ms.phase])
+			return
+		var mk: Array = ms.marks()
+		if mk.is_empty() or String(mk[0][1]) != "Collar" or not String(mk[0][3]).begins_with("about") or ms.fix_radius <= 0.0:
+			_fail("the collar is not rough far off (%s, %.1f)" % [str(mk), ms.fix_radius])
+			return
+		if Game.wildlife._takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
+			_fail("a fed hunter takes the stray while it is awake")
+			return
+		print("MISSION stray %.0f m off, collar says %s, map circle %.0f m" % [far, ms.collar_text(), ms.fix_radius])
+	elif _f == 30:
+		# A real dart from 10 m.
+		if d.flight != null and d.flight.active:
+			d.flight.land(d)
+		pl.set_held("rifle")
+		pl.rifle.set_ammo("dart")
+	elif _f == 200:
+		var to := d.position + Vector3(0, d.model.head_height() * 0.45, 0)
+		var from := to + Vector3(3.0, 8.0, 0.0)
+		print("MISSION dart at %s from %s, state %s, flying %s" % [str(to), str(from), d.state, d.flight != null and d.flight.active])
+		pl.rifle.test_from = from
+		pl.rifle.test_dir = (to - from).normalized()
+		pl.rifle.test_steady = true
+		if not pl.rifle.fire():
+			_fail("the dart did not fire (%s)" % pl.rifle.status())
+			return
+		_fired = _f
+	elif _fired > 0 and _f == _fired + 20:
+		if d.dart_dose <= 0.0 or pl.rifle.darts != int(def["darts"]) - 1:
+			_fail("the dart did not strike (dose %.2f, darts %d, %s)" % [d.dart_dose, pl.rifle.darts, pl.rifle.last])
+			return
+	elif _fired > 0 and _f > _fired + 20 and _f < _fired + 600 and ms.phase == "wait" and _fired < 100000:
+		if not Game.wildlife._takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
+			_fail("a sleeping stray is not fair game")
+			return
+		print("MISSION stray down after %.1f s, rangers in %.0f s" % [ms.elapsed, ms.rangers_left])
+		ms.rangers_left = 1.0
+		_fired = 100000
+	elif _fired == 100000 and ms.status == "won":
+		if d.visible or not d.carried or Missions.best(ms.id) <= 0.0:
+			_fail("won but the stray was not taken home or the time not kept")
+			return
+		print("MISSION stray home in %s" % Missions.time_text(ms.elapsed))
+		Game.test_state["mission_stage"] = 1
+		ms.restart()
+	elif _f > 2000:
+		_fail("timed out (%s, %s, dose %.2f)" % [ms.status, ms.phase, d.dart_dose])
+
+
+func _hunter() -> Dinosaur:
+	for h in Game.dinosaurs:
+		if h.species == "allosaurus" and not h.dead:
+			return h
+	return null

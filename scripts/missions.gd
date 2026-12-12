@@ -15,11 +15,18 @@ extends Node
 ## A mission is data (LIST). To add one, add an entry:
 ##   "title", "brief" (the briefing), "goal" (one line)
 ##   "kind"            what it is: "summit" (reach the flag on the highest
-##                     ground furthest from the start)
+##                     ground furthest from the start), "stray" (find a
+##                     collared animal, dart it and keep it alive until the
+##                     rangers come)
 ##   "cells", "seed"   the island (fixed, so times compare)
 ##   "stock"           true: the usual starter animals ("Stock the island")
 ##   "summit_least"    "summit": the lowest the flag may stand, in meters
 ##   "reach"           meters from the goal that count as there
+##   "stray"           "stray": its species and name, "stray_from" and
+##                     "stray_to" how far from the start it is set down
+##                     (meters, by fresh water), "darts" how many he has,
+##                     "rangers" game-seconds from the dart taking hold to
+##                     the rangers' coming
 ## The figures and the wording are ours.
 
 const LIST := {
@@ -33,7 +40,33 @@ const LIST := {
 		"summit_least": 30.0,
 		"reach": 4.0,
 	},
+	# Matt, 2026-12-12 ("Do 1."): track a collared Quetzalcoatlus, dart it,
+	# hold out till the rangers come. The island, figures and name are ours.
+	"stray": {
+		"title": "Bring Home the Stray",
+		"goal": "Find the stray by its collar, dart it, and keep it alive until the rangers come.",
+		"brief": "Juniper, a hand-reared Quetzalcoatlus from your park, has strayed onto the reserve island. Her collar gives a bearing and a rough distance. You have four tranquilizer darts (key 4), your rifle, an axe, and a full canteen. Once she is down, the rangers need two minutes to reach her. Hunters will go for an animal that is asleep.",
+		"kind": "stray",
+		"cells": 192, "seed": 24,
+		"stock": true,
+		"stray": "quetzalcoatlus", "name": "Juniper",
+		"stray_from": 170.0, "stray_to": 260.0,
+		"darts": 4,
+		"rangers": 120.0,
+	},
 }
+
+## "stray": the collar's signal. Further than CLOSE meters it gives the
+## bearing and a distance to the nearest ROUGH meters, and the map shows a
+## circle it is somewhere in (SPREAD of the distance across, at least
+## SPREAD_LEAST, at most SPREAD_MOST meters), placed afresh every PING
+## game-seconds. The figures are ours.
+const CLOSE := 60.0
+const ROUGH := 50
+const SPREAD := 0.3
+const SPREAD_LEAST := 12.0
+const SPREAD_MOST := 90.0
+const PING := 6.0
 
 const PATH := "user://missions.cfg"
 const TEST_PATH := "user://missions_test.cfg"
@@ -49,6 +82,16 @@ var goal_pos := Vector3.ZERO    # the foot of the flag
 var record := false             # this run set a new best
 var best_time := 0.0            # the best before this run (and this one once it beats it)
 var flag: MissionFlag = null
+## "stray": the animal, what he is doing ("find": track and dart it, "wait":
+## it is down and the rangers are coming), the rangers' time left and the
+## collar's last fix (where the map's circle is and how wide).
+var stray: Dinosaur = null
+var phase := "find"
+var rangers_left := 0.0
+var fix_pos := Vector3.ZERO
+var fix_radius := 0.0
+var _fix_t := 0.0
+var _rng := RandomNumberGenerator.new()
 
 ## Set by --missiontest: best times go to TEST_PATH.
 static var testing := false
@@ -67,6 +110,10 @@ func setup(mission_id: String, start_cell: Vector2i) -> void:
 	def = LIST[id]
 	spawn = Game.map.nearest_walkable(start_cell, 12)
 	best_time = best(id)
+	_rng.seed = hash(mission_id)
+	if String(def["kind"]) == "stray":
+		_setup_stray()
+		return
 	match String(def["kind"]):
 		"summit":
 			goal = find_summit(spawn, float(def.get("summit_least", 30.0)))
@@ -82,6 +129,45 @@ func setup(mission_id: String, start_cell: Vector2i) -> void:
 			Game.map.remove_tree(goal + Vector2i(dx, dz))
 	if def.get("stock", false) and Game.wildlife != null:
 		Game.wildlife.stock_island(Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS, [spawn, goal])
+
+
+## "stray": the island stocked, then the stray set down by fresh water
+## between stray_from and stray_to meters from the start, fed and alone.
+func _setup_stray() -> void:
+	var at := find_stray_spot(spawn, float(def["stray_from"]), float(def["stray_to"]))
+	if def.get("stock", false) and Game.wildlife != null:
+		Game.wildlife.stock_island(Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS, [spawn, at])
+	stray = Game.wildlife.release(String(def["stray"]), at, 0) if Game.wildlife != null else BuildTool.spawn_dino(String(def["stray"]), at)
+	stray.rename(String(def["name"]))
+	stray.hunger = 0.05
+	stray.thirst = 0.05
+	_fix()
+
+
+## A cell beside fresh water on the start's land, from `least` to `most`
+## meters from it, as near the middle of that span as there is one; the same
+## for the same island.
+static func find_stray_spot(from: Vector2i, least: float, most: float) -> Vector2i:
+	var map := Game.map
+	var land := map.region_of(from)
+	var mid := (least + most) * 0.5
+	var best := ParkMap.NO_CELL
+	var best_s := INF
+	for i in map.drink_shore(land):
+		var c := Vector2i(i % map.n, i / map.n)
+		var d := Vector2(c).distance_to(Vector2(from)) * Game.CELL
+		if d < least or d > most or not map.is_walkable(c):
+			continue
+		var s := absf(d - mid)
+		if s < best_s:
+			best_s = s
+			best = c
+	if best != ParkMap.NO_CELL:
+		return best
+	# No fresh water in that span: open ground toward the island's middle.
+	var to := (Vector2(map.n, map.n) * 0.5 - Vector2(from)).normalized()
+	var c := map.nearest_walkable(from + Vector2i((to * mid / Game.CELL).round()), 20)
+	return c if c != ParkMap.NO_CELL else from
 
 
 ## The top of the highest ground furthest from `from` on the same land: of the
@@ -151,8 +237,84 @@ func _process(delta: float) -> void:
 	if dt <= 0.0:
 		return
 	elapsed += dt
+	if stray != null:
+		_stray_step(dt)
+		return
 	if pl.rig.walking() and Vector2(pl.position.x - goal_pos.x, pl.position.z - goal_pos.z).length() <= float(def.get("reach", 4.0)):
 		_win()
+
+
+## "stray": the collar, the dart taking hold, the rangers' wait, a death.
+func _stray_step(dt: float) -> void:
+	if not is_instance_valid(stray) or stray.dead:
+		var why := "unknown" if not is_instance_valid(stray) else stray.cause_of_death
+		failed("You shot %s" % def["name"] if why == "shot by you" else "%s is dead (%s)" % [def["name"], why])
+		return
+	_fix_t -= dt
+	if _fix_t <= 0.0:
+		_fix()
+	var down := stray.darted and stray.state == Dinosaur.State.SLEEP
+	if phase == "find" and down:
+		phase = "wait"
+		rangers_left = float(def["rangers"])
+		Game.post("%s is down. The rangers are on their way. Keep her safe." % def["name"], "good")
+	elif phase == "wait" and not down:
+		phase = "find"
+		Game.post("%s woke up. Dart her again." % def["name"], "warn")
+	elif phase == "wait":
+		rangers_left -= dt
+		if rangers_left <= 0.0:
+			rangers_left = 0.0
+			# Taken home: off the island.
+			stray.carried = true
+			stray.visible = false
+			_win()
+
+
+## A new fix from the collar: where the map's circle goes and how wide it is.
+func _fix() -> void:
+	_fix_t = PING
+	if stray == null or not is_instance_valid(stray):
+		return
+	var d := distance_left()
+	if d <= CLOSE or phase == "wait":
+		fix_pos = stray.position
+		fix_radius = 0.0
+		return
+	fix_radius = clampf(d * SPREAD * 0.5, SPREAD_LEAST, SPREAD_MOST)
+	var off := Vector2.from_angle(_rng.randf() * TAU) * fix_radius * sqrt(_rng.randf()) * 0.8
+	fix_pos = stray.position + Vector3(off.x, 0, off.y)
+
+
+## What the compass marks for the mission: [position, name, color, distance text].
+func marks() -> Array:
+	if stray != null and is_instance_valid(stray):
+		var pos := stray.position
+		if phase == "wait":
+			return [[pos, String(def["name"]), Color(0.55, 0.95, 0.6)]]
+		return [[pos, "Collar", Color(0.55, 0.95, 0.6), collar_text()]]
+	if goal != ParkMap.NO_CELL:
+		return [[goal_pos, "Flag", Color(1.0, 0.35, 0.28)]]
+	return []
+
+
+## The collar's distance: rough far off, closer to the truth near.
+func collar_text() -> String:
+	var d := distance_left()
+	if d <= CLOSE:
+		return Units.dist(d, false, 5)
+	return "about %s" % Units.dist(maxf(float(ROUGH), d), false, ROUGH)
+
+
+## The line under the clock.
+func clock_line() -> String:
+	if stray != null:
+		if status == "won":
+			return "%s is home" % def["name"]
+		if phase == "wait":
+			return "Rangers in %s" % time_text(rangers_left).trim_suffix(".0")
+		return "Collar %s" % collar_text()
+	return "%s to the flag" % Units.dist(distance_left())
 
 
 ## Puts him on foot at the start, looking toward the flag, and shows the briefing.
@@ -161,13 +323,16 @@ func _enter() -> void:
 	var rig := pl.rig
 	rig.follow = null
 	rig.target = Game.map.cell_center(spawn)
-	var to := goal_pos - rig.target
+	var to := (stray.position if stray != null else goal_pos) - rig.target
 	rig.yaw = atan2(to.x, to.z) + PI
 	rig._set_mode("first" if Settings.walk_view == "first" else "third")
 	pl.heading = atan2(to.x, to.z)
 	var hud: Hud = get_parent().get("hud") as Hud
 	if hud != null:
-		hud.show_minimap(true)   # the flag is on it
+		hud.show_minimap(true)   # the flag (or the collar's circle) is on it
+	if stray != null and pl.rifle != null:
+		pl.rifle.darts = int(def.get("darts", 0))
+		pl.rifle.darts_max = pl.rifle.darts
 	_dialog(String(def["title"]), "%s\n\nGoal: %s\n\nBest time: %s" % [def["brief"], def["goal"], time_text(best(id)) if best(id) > 0.0 else "none yet"],
 		[["Begin", _begin]], true)
 	if _headless():
@@ -176,7 +341,7 @@ func _enter() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--missionlook"):
 			_begin()
-			if arg.ends_with("=flag"):
+			if arg.ends_with("=flag") and stray == null:
 				var back := (Game.map.cell_center(spawn) - goal_pos)
 				back.y = 0.0
 				pl.position = goal_pos + back.normalized() * 7.0
@@ -240,12 +405,13 @@ func _to_title() -> void:
 	Title.open(get_tree())
 
 
-## Metres to the flag, level.
+## Meters to the flag (or the stray), level.
 func distance_left() -> float:
 	var pl := Game.player
 	if pl == null:
 		return 0.0
-	return Vector2(pl.position.x - goal_pos.x, pl.position.z - goal_pos.z).length()
+	var to := stray.position if stray != null and is_instance_valid(stray) else goal_pos
+	return Vector2(pl.position.x - to.x, pl.position.z - to.z).length()
 
 
 # --- Best times ------------------------------------------------------------------

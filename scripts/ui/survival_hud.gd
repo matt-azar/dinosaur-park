@@ -112,14 +112,18 @@ func _vitals(pl: Player) -> void:
 # --- Bottom middle: hotbar ----------------------------------------------------
 
 func _hotbar(pl: Player) -> void:
-	var n := Player.TOOLS.size()
+	var tools: Array = Player.TOOLS.duplicate()
+	if pl.rifle.darts_max > 0:
+		tools.append("dart")   # a mission's darts, key 4
+	var n := tools.size()
 	var wide := SLOT.x * n + GAP * (n - 1)
 	var x0 := (size.x - wide) * 0.5
 	var y0 := size.y - BOTTOM - SLOT.y
+	var darting := pl.held == "rifle" and pl.rifle.ammo == "dart"
 	for i in n:
-		var what: String = Player.TOOLS[i]
+		var what: String = tools[i]
 		var r := Rect2(Vector2(x0 + i * (SLOT.x + GAP), y0), SLOT)
-		var on := pl.held == what
+		var on := darting if what == "dart" else (pl.held == what and not (what == "rifle" and darting))
 		draw_rect(r, Color(0.12, 0.14, 0.12, 0.85) if on else BACK)
 		draw_rect(r, GOLD if on else Color(1, 1, 1, 0.18), false, 2.0 if on else 1.0)
 		_text(r.position + Vector2(5, 14), str(i + 1), 12, GOLD if on else DIM)
@@ -127,6 +131,12 @@ func _hotbar(pl: Player) -> void:
 		var sub := ""
 		var sub_col := DIM
 		match what:
+			"dart":
+				sub = "Loading" if darting and not pl.rifle.ready_to_fire() and pl.rifle.darts > 0 else "%d left" % pl.rifle.darts
+				if pl.rifle.darts <= 1:
+					sub_col = Color(1.0, 0.6, 0.45)
+			"rifle" when darting:
+				sub = "%d / %d" % [pl.rifle.rounds, Rifle.MAG]
 			"rifle":
 				sub = pl.rifle.status() if pl.rifle.status().length() < 9 else ("Reloading" if pl.rifle.status() == "Reloading" else "Bolt")
 				if pl.rifle.rounds <= 1 and sub.contains("of"):
@@ -198,7 +208,8 @@ func _compass(pl: Player) -> void:
 		var y := box.end.y + 4.0
 		draw_colored_polygon(PackedVector2Array([Vector2(x, y), Vector2(x - 5, y + 8), Vector2(x + 5, y + 8)]), col)
 		if not edge:
-			_text(Vector2(x - 50, y + 22), "%s %s" % [m[1], Units.dist(dist)], 11, col, HORIZONTAL_ALIGNMENT_CENTER, 100)
+			var far: String = m[3] if m.size() > 3 else Units.dist(dist)
+			_text(Vector2(x - 60, y + 22), "%s %s" % [m[1], far], 11, col, HORIZONTAL_ALIGNMENT_CENTER, 120)
 
 
 ## [position, name, color] of what the compass marks.
@@ -216,8 +227,8 @@ func _marks() -> Array:
 			out.append([f.global_position, "Fire", Color(1.0, 0.6, 0.3)])
 	if not Camp.dropped.is_empty():
 		out.append([Camp.dropped["p"], "Your pack", Color(0.6, 0.95, 1.0)])
-	if Game.mission != null and is_instance_valid(Game.mission) and Game.mission.goal != ParkMap.NO_CELL:
-		out.append([Game.mission.goal_pos, "Flag", Color(1.0, 0.35, 0.28)])
+	if Game.mission != null and is_instance_valid(Game.mission):
+		out.append_array(Game.mission.marks())
 	return out
 
 
@@ -237,7 +248,7 @@ func _clock() -> void:
 		col = Color(1.0, 0.4, 0.35)
 	_text(Vector2(box.position.x, box.position.y + 24), Missions.time_text(ms.elapsed), 24, col, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)
 	var best := ms.best_time
-	var sub := "%s to the flag" % Units.dist(ms.distance_left())
+	var sub := ms.clock_line()
 	if best > 0.0:
 		sub += "   Best %s" % Missions.time_text(best)
 	_text(Vector2(box.position.x, box.end.y - 5), sub, 12, DIM, HORIZONTAL_ALIGNMENT_CENTER, box.size.x)

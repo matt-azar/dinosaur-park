@@ -339,6 +339,13 @@ func _walk_input(event: InputEvent) -> void:
 		var wild := player.rifle != null and Game.reserve   # a reserve on foot: the survival keys
 		if wild and k in [KEY_1, KEY_2, KEY_3] and player.busy == "":
 			player.set_held(Player.TOOLS[k - KEY_1])
+			if k == KEY_1:
+				player.rifle.set_ammo("round")
+			get_viewport().set_input_as_handled()
+		elif wild and k == KEY_4 and player.busy == "" and player.rifle.darts_max > 0:
+			# Tranquilizer darts (a mission): the rifle, loaded with a dart.
+			player.set_held("rifle")
+			player.rifle.set_ammo("dart")
 			get_viewport().set_input_as_handled()
 		elif k == KEY_CAPSLOCK:
 			player.toggle_run()

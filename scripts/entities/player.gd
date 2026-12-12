@@ -200,7 +200,7 @@ func on_lookout() -> bool:
 ## 1, 2, 3 pick the rifle, the axe or building, Q swaps back to the last one
 ## (a reserve on foot, as in most shooters).
 const TOOLS := ["rifle", "axe", "build"]
-const TOOL_NAMES := {"rifle": "Rifle", "axe": "Axe", "build": "Build"}
+const TOOL_NAMES := {"rifle": "Rifle", "axe": "Axe", "build": "Build", "dart": "Darts"}
 
 func cycle_tool() -> void:
 	if rifle == null or busy != "":

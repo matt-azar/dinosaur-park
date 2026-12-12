@@ -897,6 +897,9 @@ func _might(h: Dinosaur) -> Vector2:
 func _takes(h: Dinosaur, d: Dinosaur, might: Vector2) -> bool:
 	if d.dead or d.carried or d.species == h.species or d.max_health() > might.x:
 		return false
+	# Asleep from a dart (a mission's stray): it cannot run or fight back.
+	if d.darted and d.state == Dinosaur.State.SLEEP:
+		return true
 	if d.is_carnivore() and d.max_health() > h.max_health() * 0.4:
 		return false
 	# Another hunter is a rival, not a meal: only a starving one hunts it

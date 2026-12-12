@@ -3692,6 +3692,9 @@ func _build_mission() -> void:
 	add_child(ms)
 	Game.mission = ms
 	ms.setup(_mission_id, LANDING)
+	if ms.stray != null:
+		print("MISSION %s start %s stray %s at %s, %.0f m away" % [_mission_id, str(ms.spawn), ms.stray.display_name, str(ms.stray.cell()), Vector2(ms.spawn).distance_to(Vector2(ms.stray.cell())) * Game.CELL])
+		return
 	print("MISSION %s start %s goal %s at %.1f m, %.0f m away" % [_mission_id, str(ms.spawn), str(ms.goal), ms.goal_pos.y, Vector2(ms.spawn).distance_to(Vector2(ms.goal)) * Game.CELL])
 
 

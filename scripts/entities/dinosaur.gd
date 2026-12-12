@@ -50,6 +50,12 @@ var carried := false     # riding in a ranger jeep
 var carcass := 0.0
 var cause_of_death := ""
 var sleep_left := 0.0
+## Tranquilizer darts from the owner's rifle (Rifle, a mission's darts): the
+## dose so far (1 puts it down), seconds until a full dose takes hold (-1:
+## none working), and whether it lies asleep from a dart (easy prey, Wildlife._takes).
+var dart_dose := 0.0
+var dart_in := -1.0
+var darted := false
 ## Last cell where this animal was safely inside an enclosure.
 var home_cell := ParkMap.NO_CELL
 
@@ -709,10 +715,17 @@ func _process(delta: float) -> void:
 	if carried:
 		return
 	routine.tick(dt)
+	if dart_in >= 0.0:
+		dart_in -= dt
+		if dart_in < 0.0:
+			tranquilize(DART_SLEEP)
+			darted = true
 	if state == State.SLEEP:
 		sleep_left -= dt
 		if sleep_left <= 0.0:
 			state = State.IDLE
+			darted = false
+			dart_dose = 0.0
 		if adt > 0.0:
 			model.animate(adt, 0.0, false, 0.0, true)
 		position.y = _surface_height()
@@ -1158,6 +1171,28 @@ func tranquilize(duration: float) -> void:
 	_speed = 0.0
 	_target = null
 	stalking = false
+
+
+## A tranquilizer dart from the owner's rifle (Rifle). A dart holds
+## DART_KG of animal: one puts down anything up to that weight, a heavier one
+## takes more (a grown Tyrannosaurus about seven). A full dose takes hold
+## DART_ONSET game-seconds later, and it sleeps DART_SLEEP. Hit, it runs as
+## from a shot. The figures are ours.
+const DART_KG := 1000.0
+const DART_ONSET := 6.0
+const DART_SLEEP := 240.0
+
+func dart(from: Vector3) -> void:
+	if dead or carried:
+		return
+	if state == State.SLEEP:
+		sleep_left = maxf(sleep_left, DART_SLEEP)   # topped up
+		return
+	dart_dose += DART_KG / maxf(1.0, weight_kg())
+	if dart_dose >= 1.0 and dart_in < 0.0:
+		dart_in = DART_ONSET
+	if state != State.FLEE and startle(from):
+		_warn_herd(from, ALARM_NEAR)
 
 
 ## Puts the animal down somewhere else (after a jeep or helicopter move).

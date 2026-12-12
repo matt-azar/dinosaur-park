@@ -56,6 +56,17 @@ const LENGTH := 1.12
 const SCOPE_UP := 0.06
 
 var rounds := MAG
+## Tranquilizer darts (a mission gives some, Missions "darts"): 4 loads one
+## instead of a round, 1 goes back to rounds. A dart flies slower and drops
+## more, is quiet, and puts an animal to sleep (Dinosaur.dart). One at a time,
+## each loaded by hand. The figures are ours.
+const DART_SPEED := 110.0
+const DART_ZERO := 30.0
+const DART_REACH := 160.0
+const DART_LOAD := 2.5         # real seconds to load the next dart
+var ammo := "round"            # "round" or "dart"
+var darts := 0                 # darts he has left
+var darts_max := 0             # 0: none this game (no dart slot)
 var sighting := false
 var aim_k := 0.0
 var power := 8.0
@@ -150,6 +161,8 @@ func sway() -> Vector2:
 
 ## Whether a shot can go now: a round in the chamber, the bolt closed.
 func ready_to_fire() -> bool:
+	if ammo == "dart":
+		return darts > 0 and _bolt <= 0.0 and _reload <= 0.0
 	return rounds > 0 and _bolt <= 0.0 and _reload <= 0.0
 
 
@@ -157,13 +170,27 @@ func status() -> String:
 	if _reload > 0.0:
 		return "Reloading"
 	if _bolt > 0.0:
-		return "Working the bolt"
+		return "Loading" if ammo == "dart" else "Working the bolt"
+	if ammo == "dart":
+		return "Dart %d" % darts if darts > 0 else "No darts"
 	return "%d of %d" % [rounds, MAG]
+
+
+## Rounds or darts (keys 1 and 4): the other is chambered.
+func set_ammo(kind: String) -> void:
+	if kind == ammo or (kind == "dart" and darts_max <= 0):
+		return
+	ammo = kind
+	if _reload <= 0.0:
+		_bolt = DART_LOAD if kind == "dart" else BOLT_TIME
+		_bolt_sound = 0.35
+	if kind == "dart" and darts <= 0:
+		_tell("No darts left.")
 
 
 ## A fresh magazine (by itself when the last round is gone).
 func reload() -> bool:
-	if _reload > 0.0 or rounds == MAG:
+	if ammo == "dart" or _reload > 0.0 or rounds == MAG:
 		return false
 	_reload = RELOAD_TIME
 	Audio.at("rifle_bolt", global_position, -2.0, 0.8)
@@ -211,7 +238,7 @@ func _process(delta: float) -> void:
 			want = want or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 		sighting = want and _reload <= 0.0
 		aim_k = move_toward(aim_k, 1.0 if sighting else 0.0, delta * 4.5)
-		if rounds <= 0 and _reload <= 0.0 and _bolt <= 0.0:
+		if ammo == "round" and rounds <= 0 and _reload <= 0.0 and _bolt <= 0.0:
 			reload()
 		_hold()
 	var dt := Game.sim_dt(delta)
@@ -310,9 +337,12 @@ func _ground_along(from: Vector3, dir: Vector3) -> float:
 ## The left mouse button. True if a shot went off.
 func fire() -> bool:
 	if player == null or not player.armed() or not ready_to_fire():
-		if player != null and player.armed() and rounds <= 0 and _reload <= 0.0:
+		if player != null and player.armed() and ammo == "round" and rounds <= 0 and _reload <= 0.0:
 			reload()
 		return false
+	var dart := ammo == "dart"
+	var speed := DART_SPEED if dart else MUZZLE_SPEED
+	var zero := DART_ZERO if dart else ZERO
 	var ray := aim_ray()
 	var from: Vector3 = ray[0]
 	var dir: Vector3 = ray[1]
@@ -330,13 +360,20 @@ func fire() -> bool:
 	var r := sqrt(_rng.randf()) * spread
 	dir = (dir + side * cos(a) * r + up * sin(a) * r).normalized()
 	# Zeroed at ZERO meters: it leaves a hair above the line and falls back through it there.
-	var t0 := ZERO / MUZZLE_SPEED
-	dir = (dir + up * (0.5 * GRAVITY * t0 * t0 / ZERO)).normalized()
-	_bullets.append({"p": from + dir * 0.6, "v": dir * MUZZLE_SPEED, "gone": 0.6})
-	rounds -= 1
+	var t0 := zero / speed
+	dir = (dir + up * (0.5 * GRAVITY * t0 * t0 / zero)).normalized()
+	_bullets.append({"p": from + dir * 0.6, "v": dir * speed, "gone": 0.6, "dart": dart})
 	shots += 1
-	_bolt = BOLT_TIME
 	_bolt_sound = 0.35
+	if dart:
+		# A dart is quiet: a pop, nothing hears it.
+		darts -= 1
+		_bolt = DART_LOAD
+		_kick = 0.01
+		Audio.at("rifle", player.eye(), -16.0, _rng.randf_range(1.7, 1.8))
+		return true
+	rounds -= 1
+	_bolt = BOLT_TIME
 	_kick = 0.02 if scoped() else 0.035
 	Audio.at("rifle", player.eye(), 0.0, _rng.randf_range(0.96, 1.04))
 	if Game.fx != null:
@@ -366,15 +403,16 @@ func _fly(dt: float) -> void:
 		var v: Vector3 = b["v"]
 		var left := dt
 		var done := false
+		var dart: bool = b.get("dart", false)
 		while left > 0.0 and not done:
 			var step := minf(left, 0.02)
 			left -= step
 			var np := p + v * step + Vector3.DOWN * 0.5 * GRAVITY * step * step
 			v += Vector3.DOWN * GRAVITY * step
-			done = _segment(p, np)
+			done = _segment(p, np, dart)
 			p = np
-			b["gone"] = float(b["gone"]) + MUZZLE_SPEED * step
-			if float(b["gone"]) > REACH or not Game.map.in_bounds(Game.map.world_to_cell(p)):
+			b["gone"] = float(b["gone"]) + v.length() * step
+			if float(b["gone"]) > (DART_REACH if dart else REACH) or not Game.map.in_bounds(Game.map.world_to_cell(p)):
 				done = true
 		if not done:
 			b["p"] = p
@@ -384,7 +422,7 @@ func _fly(dt: float) -> void:
 
 
 ## One leg of a bullet's flight from `a` to `b`: true if it struck something.
-func _segment(a: Vector3, b: Vector3) -> bool:
+func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 	var seg := b - a
 	var length := seg.length()
 	if length < 0.001:
@@ -410,6 +448,14 @@ func _segment(a: Vector3, b: Vector3) -> bool:
 		var near := clampf((c - a).dot(dir), 0.0, reach)
 		if (a + dir * near).distance_squared_to(c) > size * size:
 			continue
+		if d.flight != null and d.flight.active and not d.model.visible:
+			# In the air the gliding model is drawn: a ball round its body.
+			var along := (c - a).dot(dir)
+			if along > 0.0 and along < reach and (a + dir * along).distance_to(c) < 2.2:
+				reach = along
+				hit_dino = d
+				hit_mult = BODY
+			continue
 		var struck: Array = d.model.ray_hit(a, dir, reach)
 		if not struck.is_empty():
 			reach = struck[0]
@@ -425,6 +471,23 @@ func _segment(a: Vector3, b: Vector3) -> bool:
 		hit_dino = null
 		stock = null
 	var at := a + dir * reach
+	if dart:
+		if hit_dino != null:
+			hits += 1
+			hit_dino.dart(player.position if player != null else at)
+			_mark(false)
+			_tell("Darted %s." % hit_dino.display_name)
+		elif stock != null:
+			_tell("The dart hit a %s." % stock.kind)
+			if Game.livestock != null:
+				Game.livestock.scare(at, STRIKE_SCARE)
+		elif big >= 0.0:
+			_tell("The dart did nothing to %s." % Titan.NAME)
+		elif ground < 0.0:
+			return false
+		if Game.fx != null and hit_dino == null:
+			Game.fx.dust(at, 0.15)
+		return true
 	if hit_dino != null:
 		_strike_dino(hit_dino, hit_mult, at)
 	elif stock != null:
