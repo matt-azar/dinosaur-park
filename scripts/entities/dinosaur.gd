@@ -73,6 +73,9 @@ var _fish_flash := 0.0             # game-seconds the last catch still shows in 
 var _fish_cell := ParkMap.NO_CELL  # the water a shore fisher is fishing
 var flight: Flight                 # flyers only (species data "flies")
 var _fly_check := false            # a new route to look at for flying
+var stray_why := ""                # a flyer that strayed from its exhibit: "storm" or "fish" (Flight)
+## When a hungry flyer over a fished-out pool may take off to fish elsewhere (Flight).
+const STRAY_STATES := [State.IDLE, State.WANDER, State.TO_FOOD, State.TO_WATER, State.TO_REST, State.PATROL, State.INVESTIGATE, State.WATCH]
 ## What a flyer takes to the air for (Flight).
 const FLY_STATES := [State.WANDER, State.TO_FOOD, State.TO_WATER, State.TO_REST, State.PATROL]
 var _target_edge := ParkMap.NO_EDGE
@@ -212,7 +215,7 @@ func to_dict() -> Dictionary:
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
 		"watch": [watch_raw, watch_clear, watch_show],
 		"male": male, "band": band, "exile": exile, "mother": mother, "breed_t": breed_t,
-		"beaten": beaten, "wins": wins, "kills": kills,
+		"beaten": beaten, "wins": wins, "kills": kills, "stray": stray_why,
 	}
 
 
@@ -248,6 +251,7 @@ func load_dict(d: Dictionary) -> void:
 	if model != null:
 		model.set_size(size())
 	sick = bool(d.get("sick", false))
+	stray_why = String(d.get("stray", ""))
 	var h: Array = d.get("home", [-1, -1])
 	home_cell = Vector2i(int(h[0]), int(h[1]))
 	var shore: Array = d.get("swim_bank", [])
@@ -719,6 +723,17 @@ func _process(delta: float) -> void:
 	if flight != null and flight.active:
 		flight.step(self, dt, adt)
 		return
+	if flight != null and state in STRAY_STATES and not _in_water() and Flight.wants_out(self, dt):
+		# Its water is fished out: it flies off to fish elsewhere (Flight "Why
+		# a park's flyers come home").
+		var c := Flight.stray_spot(self, true)
+		if c != ParkMap.NO_CELL:
+			state = State.WANDER
+			_route.clear()
+			_speed = 0.0
+			_fly_check = false
+			flight.start_to(self, Game.map.cell_center(c), "fish")
+			return
 	if _fly_check:
 		# A long walk on an errand is flown instead (Flight). Never a chase or a fight.
 		_fly_check = false
@@ -1072,12 +1087,53 @@ func _update_loose() -> void:
 		r = Game.map.region_of(b)
 	var now := r >= 0 and Game.map.is_region_public(r)
 	if now and not loose:
-		Game.post("%s has escaped into the park!" % display_name, "alert" if is_carnivore() else "warn")
+		if stray_why != "":
+			_strayed_notice()
+		else:
+			Game.post("%s has escaped into the park!" % display_name, "alert" if is_carnivore() else "warn")
 	elif loose and not now:
 		Game.post("%s is contained again." % display_name, "good")
+	if not now:
+		stray_why = ""
 	loose = now
 	if not now and r >= 0 and Game.map.region_of(c) == r:
 		home_cell = c
+
+
+## A flyer down outside its exhibit (Flight): Paula says why and what to do.
+func _strayed_notice() -> void:
+	var why := "The storm blew it off course." if stray_why == "storm" else "Its water is fished out, so it went looking for fish."
+	var rangers := Game.count_buildings("ranger") > 0
+	var then := "Its collar shows where it is. The rangers will dart it and bring it home." if rangers \
+		else "Its collar shows where it is, but we have no rangers to bring it home. Build a %s." % Game.BUILDINGS["ranger_station"]["name"]
+	if stray_why == "fish":
+		then += " Give its exhibit more water, or fewer animals fishing there, or it will stray again."
+	var p := Game.paleo
+	if p == null:
+		Game.post("%s has strayed from its exhibit. %s %s" % [display_name, why, then], "warn")
+		return
+	Game.post_actions(_stray_message(weakref(self), {"title": "%s has strayed" % display_name, "text": "%s %s" % [why, then], "kind": "warn",
+		"from": "%s %s" % [p.role(), p.person_name], "icon": p.icon()}))
+
+
+## The buttons, made where no node is captured (a lambda made in a method keeps
+## its node, which may be freed before the message goes).
+static func _stray_message(me: WeakRef, msg: Dictionary) -> Dictionary:
+	msg["actions"] = [["Show me", func() -> void: Dinosaur._show_stray(me), "Select it and follow it with the camera."], ["Close", func() -> void: pass, "Close this."]]
+	msg["alive"] = func() -> bool: return Dinosaur._still_astray(me)
+	return msg
+
+
+static func _show_stray(me: WeakRef) -> void:
+	var d := me.get_ref() as Dinosaur
+	if d != null and not d.dead:
+		Game.select(d)
+		Game.follow_requested.emit(d)
+
+
+static func _still_astray(me: WeakRef) -> bool:
+	var d := me.get_ref() as Dinosaur
+	return d != null and d.loose and not d.dead
 
 
 func make_sick() -> void:
@@ -1219,7 +1275,7 @@ func _decide() -> void:
 		return
 	if thirst > dry and _go_drink():
 		return
-	if is_carnivore() and loose and hunger > 0.3 and _hunt_visitor():
+	if is_carnivore() and loose and stray_why == "" and hunger > 0.3 and _hunt_visitor():
 		return
 	if state in [State.IDLE, State.WANDER, State.WATCH, State.INVESTIGATE] and not desperate() and _keep_clear():
 		return

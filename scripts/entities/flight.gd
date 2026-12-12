@@ -21,8 +21,30 @@ const SPEED := 13.0
 ## Seconds of beating wings to take off and to land.
 const LIFT := 3.0
 
+## Why a park's flyers come home (Matt, 2026-12-12: the player must be told
+## why they do not just fly off; Paula explains it). They are hand-reared and
+## imprinted on their exhibit's water, where the fish are, and wear tracking
+## collars. So a flight in a park ends in its own exhibit, unless:
+## - a storm blows it off course: a flight that starts in a storm ends outside
+##   with the chance STRAY_STORM (STRAY_SEVERE in a severe one);
+## - it is hungry and its water is fished out (`Dinosaur.fish_poor`, hunger
+##   over STRAY_HUNGER): it flies off to fish elsewhere, on average once in
+##   STRAY_HUNGRY_TIME game-seconds.
+## It lands on open ground guests can reach, STRAY_LEAST to STRAY_REACH meters
+## off (near water when it went for fish), so it is loose, and the rangers dart
+## it and bring it home as any other (`Staff._ranger_jobs`). Never in a nature
+## reserve, where nothing is fenced. The figures are ours.
+const STRAY_STORM := 0.3
+const STRAY_SEVERE := 0.5
+const STRAY_HUNGER := 0.6
+const STRAY_HUNGRY_TIME := 120.0
+const STRAY_LEAST := 40.0
+const STRAY_REACH := 160.0
+const STRAY_TRIES := 80
+
 var active := false
 var home := ParkMap.NO_CELL     # the cell it took off from
+var strayed := ""               # "storm" or "fish" while flying off course
 var _from := Vector3.ZERO
 var _to := Vector3.ZERO
 var _t := 0.0
@@ -44,10 +66,64 @@ static func worth(d: Dinosaur, route: Array[Vector3]) -> bool:
 func start(d: Dinosaur, route: Array[Vector3]) -> void:
 	if route.is_empty():
 		return
+	var to := route[route.size() - 1]
+	var why := ""
+	if Game.events != null and Game.events.is_stormy() and may_stray(d):
+		var odds := STRAY_SEVERE if Game.events.severity >= Events.SEVERE_MIN else STRAY_STORM
+		if randf() < odds:
+			var c := stray_spot(d, false)
+			if c != ParkMap.NO_CELL:
+				to = Game.map.cell_center(c)
+				why = "storm"
+	start_to(d, to, why)
+
+
+## Whether this flyer could stray now: a park's, grown enough to fly, at home.
+static func may_stray(d: Dinosaur) -> bool:
+	return not Game.reserve and d.flies() and not d.loose and d.home_cell != ParkMap.NO_CELL \
+		and Game.map.is_exhibit(d.exhibit_region())
+
+
+## Hungry with its water fished out: whether to fly off for fish this step.
+static func wants_out(d: Dinosaur, dt: float) -> bool:
+	return d.fish_poor > 0.0 and d.hunger > STRAY_HUNGER and may_stray(d) and randf() < dt / STRAY_HUNGRY_TIME
+
+
+## Where a stray comes down: a cell of public ground (guests can reach it, so
+## it counts as loose) STRAY_LEAST to STRAY_REACH meters off. For fish, beside
+## water with fish in it if there is any such place in reach.
+static func stray_spot(d: Dinosaur, for_fish: bool) -> Vector2i:
+	var map := Game.map
+	var at := d.cell()
+	var cells := STRAY_REACH / Game.CELL
+	var least := STRAY_LEAST / Game.CELL
+	var best := ParkMap.NO_CELL
+	var best_s := -1.0
+	for i in STRAY_TRIES:
+		var a := randf() * TAU
+		var r := lerpf(least, cells, sqrt(randf()))
+		var c := at + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
+		if not map.in_bounds(c) or not map.is_walkable(c):
+			continue
+		var reg := map.region_of(c)
+		if reg < 0 or not map.is_region_public(reg) or map.is_road(c) or map.path[map.idx_v(c)] != 0:
+			continue
+		var s := randf() * 0.1
+		if for_fish and Game.fishery != null:
+			var f: Vector2 = Game.fishery.near(c, 4)
+			s += f.x if f.y >= 1.0 else 0.0
+		if s > best_s:
+			best_s = s
+			best = c
+	return best
+
+
+func start_to(d: Dinosaur, to: Vector3, why := "") -> void:
 	active = true
+	strayed = why
 	home = d.cell()
 	_from = d.position
-	_to = route[route.size() - 1]
+	_to = to
 	_to.y = Game.map.road_y(_to.x, _to.z)
 	var far := Vector2(_to.x - _from.x, _to.z - _from.z).length()
 	_span = far / SPEED + LIFT * 2.0
@@ -84,6 +160,9 @@ func land(d: Dinosaur) -> void:
 	if not active:
 		return
 	active = false
+	if strayed != "":
+		d.stray_why = strayed
+		strayed = ""
 	var c := Game.map.nearest_walkable(d.cell(), 4)
 	if c != ParkMap.NO_CELL and Game.map.cell_center(c).distance_to(Vector3(d.position.x, 0, d.position.z)) > 1.5:
 		var at := Game.map.cell_center(c)

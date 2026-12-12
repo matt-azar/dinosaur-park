@@ -352,6 +352,9 @@ func _hatch(out: Array[Dictionary]) -> void:
 				Game.BUILDINGS["carnivore_feeder"]["name"],
 				"" if (info["social"] as Vector2i).x < 2 else ", and hatch a second soon, for it frets alone and tests the fence",
 				"" if Game.count_buildings("ranger") > 0 else ". Build a %s first, in case one gets out" % Game.BUILDINGS["ranger_station"]["name"]]
+	if new_sp and info.get("flies", false):
+		# Matt, 2026-12-12: say why a flyer does not just fly away (Flight).
+		fence += " It flies, but it comes home. We raise them by hand at the exhibit's water, where the fish are, and each wears a tracking collar. Keep fish in that water and have rangers ready. A hungry one, or one caught in a storm, can stray."
 	if Game.count_buildings("hatchery") == 0:
 		# Before the park is open the manager asks for the first one (Manager._startup).
 		if Advisor.park_open():
@@ -470,6 +473,13 @@ func _welfare(out: Array[Dictionary]) -> void:
 						String(d.data["name"]), want, exhibit, cells.size(), "" if cells.size() == 1 else "s"],
 					{"do": "plant", "cells": cells, "exhibit": exhibit, "label": "Plant %d tree%s (%s)" % [cells.size(), "" if cells.size() == 1 else "s", _money_text(cost)]},
 					_show(cells[0], ["tree", ""]))
+		if d.flies() and d.fish_poor > 0.0 and not done.has("strayfish:%d" % r):
+			# Its water is fished out: hungry, it will fly off for fish (Flight).
+			done["strayfish:%d" % r] = true
+			var them := String(d.data["name"])
+			_add(out, "strayfish:%d" % r, "dino", 2, 4.0, "The %s is short of fish" % them,
+				"Its water in the %s is fished out. A hungry %s flies off to fish elsewhere in the park, and the rangers have to bring it back. Give it more water, or fewer animals fishing there." % [map.exhibit_name(r), them],
+				{}, _show(d.cell()))
 		if d.comfort < 0.35 and not done.has("comfort:" + key):
 			done["comfort:" + key] = true
 			_add(out, "comfort:%d" % d.number, "dino", 1, 3.0, "%s is unhappy" % d.display_name,
