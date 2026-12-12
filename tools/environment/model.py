@@ -199,14 +199,14 @@ def build(run, name, stage):
         else:
             cmd = None
         if cmd is None:
-            print(f"- fit: {name} is a person: tools/people/owner.py binds it (see CLAUDE.md, The animated owner).")
+            print(f"- fit: {name} is a person: tools/people/owner.py binds it (see docs/concepts/survival.md, The animated owner).")
         else:
             run.sh(run.py + cmd, "the fit")
 
     if k == "dino":
         print(f"- next: the rig. Put landmarks for it in tools/rigging/rig.py (FEET, FILES), then\n"
               f"  {' '.join(map(str, run.py))} tools/rigging/rig.py {stage / 'rig-sources'} assets/models\n"
-              f"  and godot --headless --path . tools/rigging/check.tscn (CLAUDE.md, Dinosaur models).")
+              f"  and godot --headless --path . tools/rigging/check.tscn (docs/models.md).")
     elif k != "human":
         clean = k == "building" and name not in detail_names() and name not in NO_CLEAN and not a.no_clean
         if clean and run.want("clean", name in _cleaned()):

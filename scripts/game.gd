@@ -520,7 +520,7 @@ const DIG_SITES := {
 ## shortened to make room: both Spinosaurus and Tyrannosaurus can be hatched
 ## after about 4.3 hours of play with one lab, 3.7 with two, 3.4 building up
 ## to five (figures from before the 2026-12-11 and 2026-12-12 changes; see
-## CLAUDE.md for the latest). (The advice picks
+## docs/concepts/research.md for the latest). (The advice picks
 ## studies by worth, so the early figures move a good deal with any change.)
 const PALEO := {
 	"survey_kestrel": {"name": "Survey Kestrel Ridge", "site": "kestrel", "cost": 5000, "days": 1.3,
