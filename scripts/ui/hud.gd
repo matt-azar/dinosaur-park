@@ -974,6 +974,7 @@ func _make_categories() -> Array:
 			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, R the shape."]]],
 		["Paths", [
 			["Path", "path", "", Game.COST_PATH, "Guests walk only on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells. Dragged across water it builds a footbridge, which dinosaurs can't use. Dragged across a road it builds a footbridge over the traffic."],
+			["Employees Only", "bollard", "", Bollards.COST, "Bollards across a path keep guests out and let staff through. Use them to close off staff lodges and work areas. Right-drag across the path. Right-click a bollard to take it down."],
 			["Fence", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
 			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
 		["Roads", [

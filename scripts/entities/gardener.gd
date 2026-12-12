@@ -232,7 +232,7 @@ func _pick() -> void:
 		var care := grounds.care(g)
 		if care >= TEND_BELOW:
 			continue
-		var cells := map.access_cells(g, "visitor")
+		var cells := map.access_cells(g, "staff")
 		if cells.is_empty():
 			continue
 		var score := 1.4 - care - Vector2(cells[0] - my).length() * 0.004

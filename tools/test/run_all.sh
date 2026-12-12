@@ -47,6 +47,7 @@ tickettest   | --demo --tickettest
 menutest     | --demo --menutest
 keytest      | --demo --keytest
 lodgetest    | --demo --lodgetest
+bollardtest  | --demo --speed=4 --bollardtest
 shifttest    | --demo --speed=4 --shifttest
 audittest    | --demo --audittest
 roadtest     | --demo --roadtest

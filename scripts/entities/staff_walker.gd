@@ -37,7 +37,7 @@ func _start_at_home() -> void:
 ## The cell at the building's door: on a path where it touches one, else (for
 ## staff who leave the paths) any open ground beside it.
 func home_cell() -> Vector2i:
-	var cells := Game.map.access_cells(home, "visitor")
+	var cells := Game.map.access_cells(home, "staff")
 	if cells.is_empty() and off_path:
 		cells = Game.map.access_cells(home, "walk")
 	return cells[0] if not cells.is_empty() else ParkMap.NO_CELL
@@ -81,12 +81,12 @@ func _stride(dt: float) -> void:
 	Person.set_pose(_body, _gait.phase, _gait.stride)
 
 
-## Plans a walk to cell `c`: along the guest paths, or for `off_path` staff
+## Plans a walk to cell `c`: along the paths (bollards too), or for `off_path` staff
 ## the shortest way over open ground when both ends are in one region (so
 ## never through a fence), and the paths (footbridges too) otherwise.
 func route_to(c: Vector2i) -> bool:
 	var map := Game.map
-	var g := map.visitor_graph
+	var g := map.staff_graph   # staff pass "employees only" bollards
 	var my := map.world_to_cell(position)
 	if not map.in_bounds(my) or not map.in_bounds(c):
 		return false

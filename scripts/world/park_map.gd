@@ -60,6 +60,12 @@ var deck := PackedFloat32Array()
 var tree := PackedByteArray()
 ## Rocks set down as scenery: 0 = none, else Rocks.code(shape, size). Looks only.
 var rock := PackedByteArray()
+## "Employees only" bollards (Matt, 2026-12-12): 1 on a path cell that staff and
+## the owner may pass and guests may not. Only counts while the cell is a path
+## (`has_bollard`). See docs/concepts/map.md, Bollards.
+var bollard := PackedByteArray()
+## Bumped when a bollard goes up or comes down: ParkVisuals redraws them.
+var bollard_version := 0
 var water := PackedByteArray()
 ## Litter on path cells, 0 (clean) upward; guests drop it, cleaners sweep it.
 var litter := PackedFloat32Array()
@@ -79,7 +85,9 @@ var _open_gates: Array[Vector2i] = []
 var _open_key := Vector3i(-1, 0, 0)
 
 var dino_graph := AStar2D.new()
-var visitor_graph := AStar2D.new()
+var visitor_graph := AStar2D.new()   # guests: paths, but not cells with bollards
+## Staff on foot: every path cell, bollards too (`is_staff_cell`).
+var staff_graph := AStar2D.new()
 var vehicle_grid := AStarGrid2D.new()   # jeeps: blocked by water and buildings only
 ## Driving across open country costs this many times a road cell when vehicles plan routes.
 const OFFROAD_WEIGHT := 12.0
@@ -149,6 +157,7 @@ func setup(t: Terrain) -> void:
 	deck.resize(nn)
 	tree.resize(nn)
 	rock.resize(nn)
+	bollard.resize(nn)
 	water.resize(nn)
 	litter.resize(nn)
 	region.resize(nn)
@@ -179,6 +188,8 @@ func rebuild_all() -> void:
 	walk.resize(nn)
 	var vis := PackedByteArray()   # 1 where a guest can stand (a path, on land or a footbridge)
 	vis.resize(nn)
+	var stf := PackedByteArray()   # 1 where staff on foot can stand: the same and bollard cells
+	stf.resize(nn)
 	for z in n:
 		for x in n:
 			var i := z * n + x
@@ -186,7 +197,8 @@ func rebuild_all() -> void:
 			var w := 1 if hs[v] + hs[v + 1] + hs[v + n1] + hs[v + n1 + 1] < wl4 else 0
 			water[i] = w
 			walk[i] = 1 if (w == 0 or bridge[i] & 3 == BRIDGE_TRACK) and bld[i] == null else 0
-			vis[i] = 1 if path[i] == 1 and bld[i] == null and (w == 0 or bridge[i] & 3 == BRIDGE_FOOT) else 0
+			stf[i] = 1 if path[i] == 1 and bld[i] == null and (w == 0 or bridge[i] & 3 == BRIDGE_FOOT) else 0
+			vis[i] = 1 if stf[i] == 1 and bollard[i] == 0 else 0
 			var bb := bridge[i]
 			if bb != 0 and bb & 3 != BRIDGE_TRACK and not (bb & BRIDGE_OVER != 0 and road[i] == 1):
 				walk[i] = 0   # stairs stand here, or a deck over a ragged shore
@@ -198,6 +210,7 @@ func rebuild_all() -> void:
 	dino_graph.clear()
 	dino_graph.reserve_space(nn)
 	visitor_graph.clear()
+	staff_graph.clear()
 	for z in n:
 		for x in n:
 			var i := z * n + x
@@ -206,6 +219,8 @@ func rebuild_all() -> void:
 			vehicle_grid.set_point_solid(Vector2i(x, z), not ok and bridge[i] & 3 < BRIDGE_ROAD)
 			if vis[i] == 1:
 				visitor_graph.add_point(i, Vector2(x, z))
+			if stf[i] == 1:
+				staff_graph.add_point(i, Vector2(x, z))
 			if ok and x < n - 1 and walk[i + 1] == 1 and fence_v[z * n1 + x + 1] <= 0.0:
 				east[i] = 1
 			if ok and z < n - 1 and walk[i + n] == 1 and fence_h[(z + 1) * n + x] <= 0.0:
@@ -213,7 +228,7 @@ func rebuild_all() -> void:
 	for z in n:
 		for x in n:
 			var i := z * n + x
-			if walk[i] == 0 and vis[i] == 0:
+			if walk[i] == 0 and stf[i] == 0:
 				continue
 			var e := east[i] == 1
 			var so := south[i] == 1
@@ -226,12 +241,16 @@ func rebuild_all() -> void:
 					dino_graph.connect_points(i, i + n + 1)
 				if x > 0 and east[i - 1] == 1 and south[i - 1] == 1 and east[i + n - 1] == 1:
 					dino_graph.connect_points(i, i + n - 1)
-			if vis[i] == 0:
+			if stf[i] == 0:
 				continue
-			if x < n - 1 and vis[i + 1] == 1 and fence_v[z * n1 + x + 1] <= 0.0 and _deck_open(i, i + 1, false):
-				visitor_graph.connect_points(i, i + 1)
-			if z < n - 1 and vis[i + n] == 1 and fence_h[(z + 1) * n + x] <= 0.0 and _deck_open(i, i + n, true):
-				visitor_graph.connect_points(i, i + n)
+			if x < n - 1 and stf[i + 1] == 1 and fence_v[z * n1 + x + 1] <= 0.0 and _deck_open(i, i + 1, false):
+				staff_graph.connect_points(i, i + 1)
+				if vis[i] == 1 and vis[i + 1] == 1:
+					visitor_graph.connect_points(i, i + 1)
+			if z < n - 1 and stf[i + n] == 1 and fence_h[(z + 1) * n + x] <= 0.0 and _deck_open(i, i + n, true):
+				staff_graph.connect_points(i, i + n)
+				if vis[i] == 1 and vis[i + n] == 1:
+					visitor_graph.connect_points(i, i + n)
 	# Vehicles: open country is costly to drive, roads cheap.
 	vehicle_grid.fill_weight_scale_region(Rect2i(0, 0, n, n), OFFROAD_WEIGHT)
 	for i in nn:
@@ -263,6 +282,7 @@ func to_dict() -> Dictionary:
 		"deck": Marshalls.raw_to_base64(deck.to_byte_array()),
 		"tree": Marshalls.raw_to_base64(tree),
 		"rock": Marshalls.raw_to_base64(rock),
+		"bollard": Marshalls.raw_to_base64(bollard),
 		"fence_h": Marshalls.raw_to_base64(fence_h.to_byte_array()),
 		"fence_v": Marshalls.raw_to_base64(fence_v.to_byte_array()),
 		"fence_kind_h": Marshalls.raw_to_base64(fence_kind_h),
@@ -302,6 +322,10 @@ func load_dict(d: Dictionary) -> void:
 	var rk := Marshalls.base64_to_raw(d.get("rock", ""))
 	if rk.size() == nn:
 		rock = rk
+	var bo := Marshalls.base64_to_raw(d.get("bollard", ""))
+	bollard = bo if bo.size() == nn else PackedByteArray()
+	bollard.resize(nn)
+	bollard_version += 1
 	if fh.size() == fence_h.size():
 		fence_h = fh
 	if fv.size() == fence_v.size():
@@ -1097,7 +1121,62 @@ func is_visitor_cell(c: Vector2i) -> bool:
 	if not in_bounds(c):
 		return false
 	var i := idx_v(c)
+	return path[i] == 1 and bollard[i] == 0 and bld[i] == null and (water[i] == 0 or bridge[i] & 3 == BRIDGE_FOOT)
+
+
+## A path cell staff on foot may use: any guest's, and those with bollards.
+func is_staff_cell(c: Vector2i) -> bool:
+	if not in_bounds(c):
+		return false
+	var i := idx_v(c)
 	return path[i] == 1 and bld[i] == null and (water[i] == 0 or bridge[i] & 3 == BRIDGE_FOOT)
+
+
+# --- "Employees only" bollards (Matt, 2026-12-12) ------------------------------
+
+func has_bollard(c: Vector2i) -> bool:
+	return in_bounds(c) and bollard[idx_v(c)] == 1 and path[idx_v(c)] == 1
+
+
+## Bollards go on plain path on land: not on a gate, a crossing, a bridge or
+## under a building.
+func can_place_bollard(c: Vector2i) -> bool:
+	if not in_bounds(c) or is_entrance_gate(c):
+		return false
+	var i := idx_v(c)
+	return path[i] == 1 and bollard[i] == 0 and bld[i] == null and road[i] == 0 and bridge[i] == 0 and water[i] == 0
+
+
+func add_bollard(c: Vector2i) -> bool:
+	if not can_place_bollard(c):
+		return false
+	bollard[idx_v(c)] = 1
+	_bollards_changed([c])
+	return true
+
+
+func remove_bollard(c: Vector2i) -> bool:
+	if not in_bounds(c) or bollard[idx_v(c)] == 0:
+		return false
+	bollard[idx_v(c)] = 0
+	_bollards_changed([c])
+	return true
+
+
+func _bollards_changed(cells: Array[Vector2i]) -> void:
+	bollard_version += 1
+	changes += 1
+	_refresh_visitor_graph(cells)
+	paths_changed.emit()
+
+
+## Bollard cells, for drawing.
+func bollard_cells() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for i in n * n:
+		if bollard[i] == 1 and path[i] == 1 and bld[i] == null:
+			out.append(Vector2i(i % n, i / n))
+	return out
 
 
 func is_vertex_locked(x: int, z: int) -> bool:
@@ -1612,32 +1691,37 @@ func _bridge_graphs(cells: Array[Vector2i]) -> void:
 
 func _refresh_visitor_graph(cells: Array[Vector2i]) -> void:
 	var area := _neighborhood(cells)
+	_refresh_foot_graph(visitor_graph, area, is_visitor_cell)
+	_refresh_foot_graph(staff_graph, area, is_staff_cell)
+	graph_version += 1
+	_regions_dirty = true
+
+
+func _refresh_foot_graph(g: AStar2D, area: Array[Vector2i], stands: Callable) -> void:
 	for a in area:
 		var ia := idx_v(a)
-		if is_visitor_cell(a):
-			if not visitor_graph.has_point(ia):
-				visitor_graph.add_point(ia, Vector2(a))
-		elif visitor_graph.has_point(ia):
-			visitor_graph.remove_point(ia)
+		if stands.call(a):
+			if not g.has_point(ia):
+				g.add_point(ia, Vector2(a))
+		elif g.has_point(ia):
+			g.remove_point(ia)
 	for a in area:
 		var ia := idx_v(a)
-		if not visitor_graph.has_point(ia):
+		if not g.has_point(ia):
 			continue
 		for d in DIRS4:
 			var b := a + d
 			if not in_bounds(b):
 				continue
 			var ib := idx_v(b)
-			if not visitor_graph.has_point(ib):
+			if not g.has_point(ib):
 				continue
 			var want := fence_between(a, b) <= 0.0 and _deck_open(ia, ib, d.x == 0)
-			var have := visitor_graph.are_points_connected(ia, ib)
+			var have := g.are_points_connected(ia, ib)
 			if want and not have:
-				visitor_graph.connect_points(ia, ib)
+				g.connect_points(ia, ib)
 			elif have and not want:
-				visitor_graph.disconnect_points(ia, ib)
-	graph_version += 1
-	_regions_dirty = true
+				g.disconnect_points(ia, ib)
 
 
 ## Route for a jeep between two cells, as world points. Empty if unreachable.
@@ -1974,6 +2058,7 @@ func add_paths(cells: Array[Vector2i]) -> void:
 			continue
 		var i := idx_v(c)
 		path[i] = 1
+		bollard[i] = 0   # a stale mark from a path that went under water
 		if rock[i] != 0:
 			rock[i] = 0
 			_tree_changed(c)
@@ -2118,6 +2203,9 @@ func remove_path(c: Vector2i) -> void:
 	if not in_bounds(c) or path[idx_v(c)] == 0 or is_entrance_gate(c):
 		return
 	path[idx_v(c)] = 0
+	if bollard[idx_v(c)] != 0:
+		bollard[idx_v(c)] = 0
+		bollard_version += 1
 	litter[idx_v(c)] = 0.0
 	litter_version += 1
 	_surface_dirty(c.x, c.y)
@@ -2523,7 +2611,7 @@ func _footprint_touches(origin: Vector2i, size: Vector2i, test: Callable, moving
 ## a fence is no door (access_cells would find none).
 func footprint_touches_path(origin: Vector2i, size: Vector2i, moving: Building = null) -> bool:
 	var door := func(o: Vector2i) -> bool:
-		if not is_visitor_cell(o):
+		if not is_staff_cell(o):
 			return false
 		var c := Vector2i(clampi(o.x, origin.x, origin.x + size.x - 1), clampi(o.y, origin.y, origin.y + size.y - 1))
 		return fence_between(c, o) <= 0.0
@@ -2544,6 +2632,9 @@ func place_building(b: Building) -> void:
 	for c in cells:
 		var i := idx_v(c)
 		bld[i] = b
+		if bollard[i] != 0:
+			bollard[i] = 0
+			bollard_version += 1
 		_surface_dirty(c.x, c.y)
 		if rock[i] != 0:
 			rock[i] = 0
@@ -2582,6 +2673,9 @@ func access_cells(b: Building, kind: String) -> Array[Vector2i]:
 			match kind:
 				"visitor":
 					if is_visitor_cell(o):
+						out.append(o)
+				"staff":
+					if is_staff_cell(o):
 						out.append(o)
 				"track":
 					if is_track(o):

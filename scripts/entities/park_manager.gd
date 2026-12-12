@@ -78,7 +78,7 @@ func _go_out() -> void:
 					_what = String(it["title"]).to_lower()
 					status = "Going to look into %s" % _what
 					return
-	var ids := map.visitor_graph.get_point_ids()
+	var ids := map.staff_graph.get_point_ids()
 	for k in 8:
 		if ids.is_empty():
 			break

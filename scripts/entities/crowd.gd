@@ -77,7 +77,7 @@ static func _plain(x: float, z: float) -> bool:
 	if cx < 0 or cz < 0 or cx >= map.n or cz >= map.n:
 		return false
 	var i := cz * map.n + cx
-	return map.path[i] != 0 and map.bridge[i] == 0
+	return map.path[i] != 0 and map.bridge[i] == 0 and map.bollard[i] == 0
 
 
 static func _frac(v: Visitor, salt: int) -> float:

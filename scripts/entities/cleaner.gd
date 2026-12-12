@@ -37,7 +37,7 @@ func setup(hut: Building) -> void:
 	_body = Person.single(profile.variant, profile.look)
 	display_name = "Cleaner %s" % profile.first_name
 	add_child(_body)
-	var cells := Game.map.access_cells(hut, "visitor")
+	var cells := Game.map.access_cells(hut, "staff")
 	var start := cells[0] if not cells.is_empty() else hut.origin
 	position = Game.map.cell_center(start)
 
@@ -103,7 +103,7 @@ func _pick_target() -> void:
 	var best := ParkMap.NO_CELL
 	var best_score := -INF
 	var taken: Dictionary = Game.staff.cleaner_targets(self) if Game.staff != null else {}
-	for id in map.visitor_graph.get_point_ids():
+	for id in map.staff_graph.get_point_ids():
 		var amount := map.litter[id]
 		if amount < SWEEP_FROM:
 			continue
@@ -136,18 +136,18 @@ func _patrol() -> void:
 		if not is_instance_valid(v) or v.hidden:
 			continue
 		var c := map.world_to_cell(v.position)
-		if map.in_bounds(c) and map.visitor_graph.has_point(map.idx_v(c)) and _route_to(c):
+		if map.in_bounds(c) and map.staff_graph.has_point(map.idx_v(c)) and _route_to(c):
 			return
 	var home_cells: Array[Vector2i] = []
 	if is_instance_valid(home):
-		home_cells = map.access_cells(home, "visitor")
+		home_cells = map.access_cells(home, "staff")
 	if not home_cells.is_empty() and map.world_to_cell(position) != home_cells[0]:
 		_route_to(home_cells[0])
 
 
 func _route_to(c: Vector2i) -> bool:
 	var map := Game.map
-	var g := map.visitor_graph
+	var g := map.staff_graph
 	var my := map.world_to_cell(position)
 	if not map.in_bounds(my) or not map.in_bounds(c):
 		return false

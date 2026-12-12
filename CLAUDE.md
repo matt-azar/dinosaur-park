@@ -21,7 +21,7 @@ This file is the core: rules, layout, conventions, setup and the main test comma
 | File | What it covers |
 |---|---|
 | `docs/concepts/building-art.md` | MeshBuilder and surface textures, art direction (the 1990s outpost style, fal models, `clean.py`), shared building meshes, hidden building types |
-| `docs/concepts/map.md` | Grid cells and map sizes, compass, regions and exhibits, fence kinds and `FencePart`, fences in water, roads on the map, track bridges for dinosaurs, brush sizes, the bulldozer, the tree brush, rocks |
+| `docs/concepts/map.md` | Grid cells and map sizes, compass, regions and exhibits, fence kinds and `FencePart`, fences in water, roads on the map, track bridges for dinosaurs, brush sizes, the bulldozer, the tree brush, rocks, "employees only" bollards (guest and staff path graphs) |
 | `docs/concepts/park.md` | New-park opening and entrances (Welcome Center, second entrance), park history, closing the park, day and night, the 480 s day, rating, goals, notifications, sandbox |
 | `docs/concepts/guests.md` | Ticket and guest-number tuning (fewer guests, two thirds), ticket discounts, the soft top end, how far guests walk, needs, where guests go, parties, buses, newborns drawing crowds |
 | `docs/concepts/marketing.md` | Campaigns, reputation and press, launches, billboards, the mascot |

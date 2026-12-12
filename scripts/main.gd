@@ -49,6 +49,8 @@ extends Node3D
 ##   --security          with --demo: a Security Post by the landing, to look at (prints its cell)
 ##   --shifttest         with --demo --speed=4: staff shifts, the walk to and from the lodge, a meal off duty
 ##   --lodgetest         with --demo: staff housing: free hotel rooms without a lodge, twelve to a lodge, their rent, Dave's advice
+##   --bollardtest       with --demo --speed=4: "employees only" bollards: guests' graph stops at them, staff's goes on, saved, drawn
+##   --bollards          with --demo: a spur of path with bollards across it, for pictures (prints the cell)
 ##   --lodge             with --demo: an Employee Lodge by the landing, to look at (prints its cell)
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
 ##   --tickettest       with --demo: child and senior discounts, what a party pays at the gate, the shares saved
@@ -2188,6 +2190,8 @@ func _ready() -> void:
 	Game.entities = entities
 	add_child(VisitorRenderer.new())
 	add_child(LitterRenderer.new())
+	if not Game.reserve:
+		add_child(Bollards.new())
 	var clutter := Clutter.new()
 	add_child(clutter)
 	clutter.setup(map, terrain)
@@ -2254,7 +2258,7 @@ func _ready() -> void:
 		for n: Node in [hud, visuals, terrain, clutter, Game.fx]:
 			n.process_mode = Node.PROCESS_MODE_DISABLED
 		for n: Node in get_children():
-			if n is VisitorRenderer or n is LitterRenderer:
+			if n is VisitorRenderer or n is LitterRenderer or n is Bollards:
 				n.process_mode = Node.PROCESS_MODE_DISABLED
 	if _args.has("benchmark"):
 		var bench := Benchmark.new()
@@ -2655,6 +2659,23 @@ func _ready() -> void:
 		add_child(AuditTest.new(self))
 	if _args.has("lodgetest"):
 		add_child(LodgeTest.new(self))
+	if _args.has("bollardtest"):
+		add_child(BollardTest.new(self))
+	if _args.has("bollards"):
+		# For pictures: a spur of path off the guests' paths, two cells wide,
+		# with bollards across it (prints the bollards' cell).
+		var look := BollardTest.new(self)
+		var found := look._find_spur()
+		look.free()
+		if not found.is_empty():
+			var p0: Vector2i = found[0]
+			var d0: Vector2i = found[1]
+			var spur: Array[Vector2i] = []
+			for k in range(1, BollardTest.SPUR + 1):
+				spur.append(p0 + d0 * k)
+			map.add_paths(spur)
+			map.add_bollard(spur[2])
+			print("BOLLARDS at cell ", spur[2])
 	if _args.has("shifttest"):
 		add_child(ShiftTest.new(self))
 	if _args.has("lodge"):
