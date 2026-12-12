@@ -3084,6 +3084,9 @@ func _process(delta: float) -> void:
 		_slow_t = 1.0
 		_update_badges()
 		_drop_stale_messages()
+		# A mission's clock sits under the status bar: the messages go below it.
+		var clock := Game.mission != null and is_instance_valid(Game.mission) and Game.mission.status != "editing"
+		_messages.position.y = 108.0 if clock else 92.0
 		_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
 		if _window.visible:
 			_fill_window()

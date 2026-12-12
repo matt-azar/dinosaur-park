@@ -283,7 +283,8 @@ func _clock() -> void:
 	var ms := Game.mission
 	if ms == null or not is_instance_valid(ms) or ms.status == "editing":
 		return
-	var box := Rect2((size.x - 200.0) * 0.5, 68, 200, 44)
+	# Top left, under the status bar with the menu button (Matt, 2026-12-12).
+	var box := Rect2(10, 60, 180, 42)
 	draw_rect(box, BACK)
 	var col := INK
 	if ms.status == "won":
