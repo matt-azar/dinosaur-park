@@ -8,6 +8,12 @@ extends Node3D
 ## swing is drawing in real time; what it hits is the game's.
 
 const REACH := 2.4             # meters to what it can hit
+## Matt, 2026-12-12: "Make the axe do some damage to animals". A blow that
+## finds an animal within REACH along his aim hurts it instead of chopping:
+## FORCE of the rifle's damage for the place hit (the spear's thrust is 0.45),
+## by the spear's own melee (`Spear._hit`, so `Dinosaur.shot`: it bleeds, a
+## wounded carnivore turns on him, livestock fall to one blow). Quiet. Ours.
+const FORCE := 0.4
 const RAISE := 0.28            # real seconds up
 const STRIKE := 0.14           # and down
 const RECOVER := 0.3
@@ -61,6 +67,14 @@ func strike_now() -> String:
 	return Camp.chop(player, Camp.chop_target(player))
 
 
+## The blow on an animal in front of him, if one is in reach: true if it hit.
+func hit_animal() -> bool:
+	if player == null or player.spear == null:
+		return false
+	var aim := player.spear._aim()
+	return player.spear._hit(player.eye(), (aim[1] as Vector3).normalized(), REACH, FORCE, "axe")
+
+
 func _process(delta: float) -> void:
 	var on := player != null and player.held == "axe" and Game.reserve and player.rig != null \
 			and player.rig.walking() and player.busy == "" and not player.swimming
@@ -78,7 +92,7 @@ func _process(delta: float) -> void:
 			angle = lerpf(UP, DOWN, (_t - RAISE) / STRIKE)
 		else:
 			angle = lerpf(DOWN, REST, smoothstep(RAISE + STRIKE, RAISE + STRIKE + RECOVER, _t))
-		if was < RAISE + STRIKE and _t >= RAISE + STRIKE and not _target.is_empty():
+		if was < RAISE + STRIKE and _t >= RAISE + STRIKE and not hit_animal() and not _target.is_empty():
 			Camp.chop(player, _target)
 		if _t >= RAISE + STRIKE + RECOVER:
 			_t = -1.0

@@ -283,6 +283,21 @@ func _spear() -> void:
 	if not th.dead:
 		th.die("old age")
 	th.queue_free()
+	# The axe hurts an animal too (Matt, 2026-12-12), a little less than the spear's thrust.
+	var th2 := BuildTool.spawn_dino("allosaurus", _at(1))
+	th2.position = _pl.position + Vector3(2.0, 0, 0)
+	th2.hunger = 0.0
+	th2._heading = 0.0
+	var h2 := th2.health
+	var axed := false
+	for up: float in [0.0, 0.4, 0.8, 1.2, 1.6, 2.0, 2.4, -0.3]:
+		axed = _pl.spear._hit(from, (th2.position + Vector3(0, 0.6 + up, 0) - from).normalized(), Axe.REACH, Axe.FORCE, "axe")
+		if axed:
+			break
+	_check(axed and th2.health < h2 and not th2.dead and _pl.spear.last.begins_with("Axe hit"), "an axe blow hurts an Allosaurus and does not fell it: " + _pl.spear.last)
+	_check(Axe.FORCE < Spear.THRUST, "less than a spear thrust")
+	th2.die("old age")
+	th2.queue_free()
 	# Thrown, it lies where it lands until he takes it up.
 	_pl.spear.launch(_pl.position + Vector3(0, 1.5, 0), Vector3(Spear.THROW, 2.0, 0))
 	_check(_pl.spear.flying and int(p["spear"]) == 0 and _pl.held != "spear" and not _pl.hotbar().has("spear"), "thrown: out of his hands")

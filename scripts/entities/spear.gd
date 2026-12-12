@@ -214,7 +214,9 @@ func _fly(sdt: float) -> void:
 
 
 ## What the point finds within `reach` of `from` along `dir`: true if an animal.
-func _hit(from: Vector3, dir: Vector3, reach: float, force: float) -> bool:
+## The axe's blow lands through here too (`weapon` "axe", Axe.FORCE), so both
+## go down the one damage path, `Dinosaur.shot`.
+func _hit(from: Vector3, dir: Vector3, reach: float, force: float, weapon := "spear") -> bool:
 	var hit_dino: Dinosaur = null
 	var mult := 1.0
 	for d in Game.dinosaurs:
@@ -242,12 +244,12 @@ func _hit(from: Vector3, dir: Vector3, reach: float, force: float) -> bool:
 		return false
 	var zone := minf(mult, HEAD) if mult >= Rifle.VITAL else mult
 	var amount := Rifle.share(hit_dino.weight_kg(), zone) * force * hit_dino.max_health()
-	hit_dino.shot(amount, "speared by you", player.position)
+	hit_dino.shot(amount, "speared by you" if weapon == "spear" else "killed with your axe", player.position)
 	if hit_dino.dead:
 		Survival.note_kill(player, hit_dino.species, player.position.distance_to(hit_dino.position))
-		last = "Killed %s with the spear." % hit_dino.display_name
+		last = "Killed %s with the %s." % [hit_dino.display_name, weapon]
 	else:
-		last = "Speared %s." % hit_dino.display_name
+		last = ("Speared %s." if weapon == "spear" else "Axe hit %s.") % hit_dino.display_name
 	player.say("You", last)
 	return true
 
