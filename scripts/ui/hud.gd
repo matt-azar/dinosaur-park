@@ -49,6 +49,10 @@ var _talk_body: VBoxContainer
 var _talk_rev := -1
 var _walk_prompt: Label
 var _walk_needs: Label
+## The park walk's needs as small bars beside the status text (2026-12-12):
+## name -> [box, ProgressBar].
+var _walk_meters := {}
+var _walk_meter_box: HBoxContainer
 var _hurt: ColorRect        # walk mode: a red flash when a dinosaur bites the owner
 var _hurt_arc: Control      # walk mode in a park: a red arc on the side the bite came from (a reserve's is SurvivalHud's)
 var _crosshair: Label
@@ -71,7 +75,7 @@ var _messages: VBoxContainer
 ## The advisers' cards sit in the bottom left corner of the screen, all one width.
 const ADVICE_LEFT := 12.0
 const ADVICE_WIDTH := 372.0
-const ADVICE_NARROW := 230.0
+const ADVICE_NARROW := 150.0
 const DOCK_RAISE := 80.0
 const ADVICE_FACE := 40.0
 ## How solid an advice card is until the mouse is on it.
@@ -267,12 +271,33 @@ func _build_walk(root: Control) -> void:
 		p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_walk_box.add_child(p)
-		var l := _label(p)
+		var holder: Node = p
+		if k == 2:
+			var h := HBoxContainer.new()
+			h.add_theme_constant_override("separation", 14)
+			h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			p.add_child(h)
+			holder = h
+		var l := _label(holder)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		match k:
 			0: _walk_reply = l
 			1: _walk_prompt = l
-			2: _walk_needs = l
+			2:
+				_walk_needs = l
+				_walk_meter_box = HBoxContainer.new()
+				_walk_meter_box.add_theme_constant_override("separation", 12)
+				holder.add_child(_walk_meter_box)
+				for name: String in ["Health", "Food", "Drink", "Restroom", "Energy"]:
+					var m := HBoxContainer.new()
+					m.add_theme_constant_override("separation", 5)
+					var ml := _label(m, name)
+					ml.add_theme_font_size_override("font_size", 13)
+					ml.modulate = DIM
+					var bar := UiKit.mini_bar(1.0, 54, Color(0, 0, 0, 0), 8)
+					m.add_child(bar)
+					_walk_meter_box.add_child(m)
+					_walk_meters[name] = [m, bar]
 	_walk_needs.add_theme_font_size_override("font_size", 14)
 	_pack_panel = PanelContainer.new()
 	_pack_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
@@ -708,6 +733,8 @@ func _update_walk() -> void:
 	_walk_needs.get_parent().visible = not wild
 	if wild:
 		return
+	_walk_meter_box.visible = false
+	_walk_needs.visible = true
 	if Game.reserve and (pl.busy in ["", "camp"] or pl.on_lookout()):
 		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%   |   %s   |   %s   |   Wood %d   Meat %d" % [
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100),
@@ -722,10 +749,29 @@ func _update_walk() -> void:
 		_walk_needs.text = "Driving   |   Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%" % [
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100)]
 		return
-	_walk_needs.text = ("Health %d%%   |   " % roundi(pl.health * 100) if pl.health < 0.995 else "") + "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
-		("Swimming   |   " if pl.swimming else ("Running (%s walks)   |   " % Keys.short("run_park")) if pl.running() else ("Walking (%s runs)   |   " % Keys.short("run_park"))) if pl.busy in ["", "inside", "deck"] else "",
-		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
-		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
+	# The park: what he is doing in words, his needs as bars (full is good).
+	var doing: Array[String] = []
+	if pl.busy in ["", "inside", "deck"]:
+		doing.append("Swimming" if pl.swimming else ("Running (%s walks)" % Keys.short("run_park") if pl.running() else "Walking (%s runs)" % Keys.short("run_park")))
+	if busy.has(pl.busy):
+		doing.append(String(busy[pl.busy]))
+	_walk_needs.text = "   |   ".join(doing)
+	_walk_needs.visible = not doing.is_empty()
+	_walk_meter_box.visible = true
+	_set_walk_meter("Health", pl.health, pl.health < 0.995)
+	_set_walk_meter("Food", 1.0 - pl.hunger)
+	_set_walk_meter("Drink", 1.0 - pl.thirst)
+	_set_walk_meter("Restroom", 1.0 - pl.bladder)
+	_set_walk_meter("Energy", pl.energy)
+
+
+func _set_walk_meter(name: String, v: float, shown := true) -> void:
+	var m: Array = _walk_meters[name]
+	(m[0] as Control).visible = shown
+	var bar := m[1] as ProgressBar
+	bar.value = clampf(v, 0.0, 1.0)
+	(bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = UiKit.need_color(v)
+	(m[0] as Control).tooltip_text = "%s %d%%" % [name, roundi(v * 100.0)]
 
 
 ## The conversation panel: who speaks, what they just said, and what the
@@ -2017,20 +2063,51 @@ func _fill_journal(body: VBoxContainer) -> void:
 
 ## Everything posted this session, newest first; what the staff handled
 ## themselves (never shown on the screen) is dimmed.
+## Notices opened by a click in the Notifications window (by day, time and text).
+var _notice_open := {}
+
 func _fill_notices(body: VBoxContainer) -> void:
 	if Game.notices.is_empty():
 		_text(body, "Nothing has been reported yet.", DIM)
 		return
-	_text(body, "Newest first. Dimmed lines were handled by your staff and did not pop up.", DIM)
+	# One row each (2026-12-12): who or what kind, when, and the first sentence.
+	# A click opens the whole message. Dimmed rows were handled by the staff.
+	var glyphs := {"info": ["info", DIM], "good": ["check", GOOD], "warn": ["alert", WARN], "alert": ["alert", BAD]}
+	var t := UiKit.table(body, [["", 24], ["When", 98], ["", 0]], false)
+	var last_day := -1
 	for i in range(Game.notices.size() - 1, -1, -1):
 		var n: Dictionary = Game.notices[i]
+		var kind := String(n["kind"])
 		var minutes := int(float(n["time"]) * 16.0 * 60.0) + 6 * 60
+		var key := "%d|%.5f|%s" % [int(n["day"]), float(n["time"]), String(n["text"]).left(40)]
+		var open := bool(_notice_open.get(key, false))
+		var icon := String(n.get("icon", ""))
+		var mark: Control
+		if Portrait.has(icon):
+			mark = Portrait.new(icon, 22.0)
+			mark.custom_minimum_size = Vector2(22, 22)
+		else:
+			var g: Array = glyphs.get(kind, glyphs["info"])
+			mark = UiKit.glyph(String(g[0]), g[1], 16)
+		var text := String(n["text"])
 		var who := String(n.get("from", ""))
-		var line := _text(body, "Day %d %02d:%02d  %s%s" % [int(n["day"]), minutes / 60, minutes % 60,
-			(who + ": ") if who != "" else "", String(n["text"])],
-			MESSAGE_COLORS.get(String(n["kind"]), Color.WHITE))
+		var cut := text.find(". ")
+		var shown := text if open or cut < 0 else text.substr(0, cut + 1) + "  ..."
+		var msg := Label.new()
+		msg.text = (who + ": " if who != "" and open else "") + shown
+		msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		msg.add_theme_color_override("font_color", MESSAGE_COLORS.get(kind, Color.WHITE) if not bool(n["minor"]) else DIM)
+		var when := "%02d:%02d" % [minutes / 60, minutes % 60]
+		if int(n["day"]) != last_day:
+			when = "Day %d  %s" % [int(n["day"]), when]
+			last_day = int(n["day"])
+		var stripe := BAD if kind == "alert" else (WARN if kind == "warn" else Color(0, 0, 0, 0))
+		var r := UiKit.row(t, [mark, [when, DIM], msg], func() -> void:
+			_notice_open[key] = not open
+			_fill_window(), (who + "\n" if who != "" else "") + ("Click to open." if cut >= 0 and not open else ""), stripe)
 		if bool(n["minor"]):
-			line.modulate.a = 0.6
+			r.modulate.a = 0.65
+	UiKit.note(body, "Newest first. Dimmed lines were handled by your staff and did not pop up. Click a line to read all of it.")
 
 
 func _update_info() -> void:
@@ -2734,14 +2811,69 @@ func _fill_feedback(body: VBoxContainer) -> void:
 		"" if staff >= 2 else " A second employee adds every comment and complaint."])
 
 
+## Colors of the finance categories in the Finances window's bars.
+const FINANCE_COLORS := {
+	"Tickets": Color(0.4, 0.8, 0.45), "Resort": Color(0.3, 0.65, 0.85), "Food & drink": Color(0.85, 0.75, 0.35),
+	"Souvenirs": Color(0.75, 0.5, 0.85), "Tours": Color(0.35, 0.8, 0.75), "Museum": Color(0.6, 0.7, 0.4), "Staff rent": Color(0.55, 0.6, 0.75),
+	"Upkeep": Color(0.9, 0.45, 0.35), "Salaries": Color(0.95, 0.65, 0.3), "Staff work": Color(0.8, 0.35, 0.5),
+	"Compensation": Color(0.7, 0.25, 0.25), "Marketing": Color(0.95, 0.5, 0.65)}
+
+
 func _fill_finances(body: VBoxContainer) -> void:
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 28)
-	body.add_child(grid)
-	_label(grid, "").custom_minimum_size = Vector2(170, 0)
-	_label(grid, "Today").modulate = DIM
-	_label(grid, "Yesterday").modulate = DIM
+	# Yesterday at a glance (2026-12-12): what came in and what running the
+	# park cost, as bars cut by category on one scale, then the table.
+	var y_book: Dictionary = Game.finance_yesterday
+	var inc: Array = []
+	var run: Array = []
+	var inc_total := 0.0
+	var run_total := 0.0
+	for c: String in Game.INCOME_CATEGORIES:
+		var v := float(y_book.get(c, 0))
+		if v > 0.0:
+			inc.append([c, v, FINANCE_COLORS.get(c, GOOD)])
+			inc_total += v
+	for c: String in Game.RUNNING_CATEGORIES:
+		var v := -float(y_book.get(c, 0))
+		if v > 0.0:
+			run.append([c, v, FINANCE_COLORS.get(c, BAD)])
+			run_total += v
+	if inc_total > 0.0 or run_total > 0.0:
+		UiKit.section(body, "Yesterday's operating profit")
+		var big := _label(body, "%s$%s" % ["" if Game.last_profit >= 0 else "-", thousands(absi(Game.last_profit))])
+		big.add_theme_font_size_override("font_size", 24)
+		big.modulate = GOOD if Game.last_profit >= 0 else BAD
+		var most := maxf(inc_total, run_total)
+		for pair: Array in [["Income", inc, inc_total], ["Running costs", run, run_total]]:
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation", 8)
+			body.add_child(line)
+			var l := _label(line, String(pair[0]))
+			l.custom_minimum_size = Vector2(110, 0)
+			var area := HBoxContainer.new()
+			area.add_theme_constant_override("separation", 0)
+			area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.add_child(area)
+			var st := UiKit.Stack.new()
+			st.parts = pair[1]
+			st.custom_minimum_size = Vector2(4, 16)
+			st.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			st.size_flags_stretch_ratio = maxf(0.001, float(pair[2]))
+			var bits: Array[String] = []
+			for part: Array in pair[1]:
+				bits.append("%s $%s" % [part[0], thousands(int(part[1]))])
+			st.tooltip_text = "\n".join(bits)
+			area.add_child(st)
+			var rest := Control.new()
+			rest.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rest.size_flags_stretch_ratio = maxf(0.001, most - float(pair[2]))
+			rest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			area.add_child(rest)
+			var fig := _label(line, "$%s" % thousands(int(pair[2])))
+			fig.custom_minimum_size = Vector2(90, 0)
+			fig.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			fig.modulate = DIM
+		UiKit.note(body, "Income minus running costs: building and research are left out. Upkeep and salaries are charged at the end of each day. Point at a bar for its parts.")
+	UiKit.section(body, "By category")
 	var cats := {}
 	for k: String in Game.finance_today:
 		cats[k] = true
@@ -2750,25 +2882,28 @@ func _fill_finances(body: VBoxContainer) -> void:
 	var names: Array = cats.keys()
 	names.sort_custom(func(a: String, b: String) -> bool:
 		return int(Game.finance_today.get(a, 0)) + int(Game.finance_yesterday.get(a, 0)) > int(Game.finance_today.get(b, 0)) + int(Game.finance_yesterday.get(b, 0)))
+	var tbl := UiKit.table(body, [["", 16], ["Category", 0], ["Today", 120, "r"], ["Yesterday", 120, "r"]])
 	for k: String in names:
-		_label(grid, k)
-		_money_cell(grid, int(Game.finance_today.get(k, 0)))
-		_money_cell(grid, int(Game.finance_yesterday.get(k, 0)))
+		var dot := UiKit.glyph("dot", FINANCE_COLORS.get(k, Color(0.6, 0.6, 0.6)), 14)
+		var tv := int(Game.finance_today.get(k, 0))
+		var yv := int(Game.finance_yesterday.get(k, 0))
+		UiKit.row(tbl, [dot, k, _money_text(tv), _money_text(yv)])
 	var t := Game.finance_totals(Game.finance_today)
 	var y := Game.finance_totals(Game.finance_yesterday)
-	_label(grid, "Total").modulate = DIM
-	_money_cell(grid, t.x - t.y)
-	_money_cell(grid, y.x - y.y)
-	_text(body, "")
-	_text(body, "Yesterday's operating profit (income minus running costs): $%s" % thousands(Game.last_profit), GOOD if Game.last_profit >= 0 else BAD)
-	_text(body, "Upkeep and salaries are charged at the end of each day.", DIM)
-	_text(body, "")
-	_text(body, "Profit and money, day by day", ACCENT)
+	UiKit.row(tbl, ["", ["Total", ACCENT], _money_text(t.x - t.y), _money_text(y.x - y.y)])
+	UiKit.section(body, "Profit and money, day by day")
 	var graph := Graph.new()
 	graph.setup(Game.history, [["profit", "Operating profit", GOOD, "$", 1000.0], ["money", "Money at the day's end", ACCENT, "$", 1000.0]])
 	body.add_child(graph)
-	_text(body, "The left scale is the day's operating profit, the right is money in hand. Point at a day for its figures.", DIM)
+	UiKit.note(body, "The left scale is the day's operating profit, the right is money in hand. Point at a day for its figures.")
 	_fill_building_table(body)
+
+
+## A signed amount for a table cell: [text, color].
+func _money_text(v: int) -> Array:
+	if v == 0:
+		return ["-", DIM]
+	return ["%s$%s" % ["+" if v > 0 else "-", thousands(absi(v))], GOOD if v > 0 else BAD]
 
 
 ## The books of every building that sells something, worst first: yesterday's
@@ -4282,8 +4417,9 @@ func _open_advice() -> void:
 
 ## Keeps the advisers' messages in the bottom left corner of the screen, under
 ## the dock. When the build bar or its flyout reaches toward that corner the
-## cards narrow to stay beside it; only with no room at all (`ADVICE_NARROW`)
-## do they stand on top of it instead.
+## cards narrow to stay beside it (the title is clipped, pointing opens it);
+## only with no room at all (`ADVICE_NARROW`) do they stand on top of it, and
+## never over the dock: cards that do not fit there wait hidden.
 func _place_advice() -> void:
 	var floor_y := _root.size.y - 12.0
 	var w := ADVICE_WIDTH
@@ -4298,8 +4434,26 @@ func _place_advice() -> void:
 		if card != null and card.has_meta("body") and card.custom_minimum_size.x != w:
 			card.custom_minimum_size.x = w
 			(card.get_meta("body") as Control).custom_minimum_size.x = w - 72.0
+	# Never over the dock: with no room between it and the floor, the oldest
+	# cards wait hidden until there is (newest at the bottom).
+	var roof := 0.0
+	if _dock_panel != null and _dock_panel.visible:
+		roof = _dock_panel.get_global_rect().end.y - _root.get_global_rect().position.y + 8.0
+	var live: Array[Control] = []
+	for c in _advice.get_children():
+		var card := c as Control
+		if card != null and not card.is_queued_for_deletion():
+			card.visible = true
+			live.append(card)
 	_open_advice()
 	var h := _advice.get_combined_minimum_size().y
+	var sep := float(_advice.get_theme_constant("separation"))
+	for card in live:
+		if floor_y - h >= roof:
+			break
+		h -= card.get_combined_minimum_size().y + sep
+		card.visible = false
+	h = maxf(h, 0.0)
 	_advice.offset_left = ADVICE_LEFT
 	_advice.offset_bottom = floor_y - _root.size.y
 	_advice.offset_top = _advice.offset_bottom - h
@@ -4416,29 +4570,30 @@ func _fill_manager(body: VBoxContainer) -> void:
 
 ## An adviser's current advice, each with its buttons.
 func _fill_advice(body: VBoxContainer, m: Advisor) -> void:
+	# Cards (2026-12-12): the edge and the tag say how pressing it is.
 	var labels := ["Suggestion", "Worth doing", "Important", "Urgent"]
-	var colors := [DIM, Color.WHITE, WARN, BAD]
+	var colors := [DIM, Color(0.55, 0.75, 0.95), WARN, BAD]
 	for it: Dictionary in m.items:
 		var prio := clampi(int(it["prio"]), 0, 3)
-		var row := HBoxContainer.new()
-		body.add_child(row)
-		var tag := _label(row, String(labels[prio]))
-		tag.custom_minimum_size = Vector2(96, 0)
-		tag.modulate = colors[prio]
-		tag.add_theme_font_size_override("font_size", 13)
-		var title := _label(row, String(it["title"]))
+		var card := UiKit.stripe_card(body, colors[prio])
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", 8)
+		card.add_child(top)
+		var title := _label(top, String(it["title"]))
 		title.modulate = colors[prio] if prio >= 2 else ACCENT
-		var why := _text(body, String(it["text"]))
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(UiKit.chip(String(labels[prio]), colors[prio]))
+		var why := _text(card, String(it["text"]), Color(0.85, 0.88, 0.86))
 		why.add_theme_font_size_override("font_size", 14)
 		var buttons := HBoxContainer.new()
 		buttons.add_theme_constant_override("separation", 6)
-		body.add_child(buttons)
+		card.add_child(buttons)
 		for a: Array in m.buttons(it):
 			var cb: Callable = a[1]
 			_button(buttons, String(a[0]), func() -> void:
 				cb.call()
 				_fill_window(), String(a[2]))
-		_text(body, "")
 
 
 func _label(parent: Node, text := "") -> Label:

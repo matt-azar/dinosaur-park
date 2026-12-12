@@ -1322,7 +1322,7 @@ func set_closed(on: bool) -> void:
 # --- Messages and selection --------------------------------------------------
 
 ## Every message of this session, oldest first (the Notifications window):
-## {"text", "kind", "day", "time" (day_time), "minor", "from"}. Not saved.
+## {"text", "kind", "day", "time" (day_time), "minor", "from", "icon" (an adviser's Portrait kind or "")}. Not saved.
 var notices: Array[Dictionary] = []
 const NOTICES_KEPT := 200
 
@@ -1337,8 +1337,8 @@ func post(text: String, kind := "info", minor := false) -> void:
 	print("[%s] %s" % [kind, text])
 
 
-func _note(text: String, kind: String, minor: bool, from: String) -> void:
-	notices.append({"text": text, "kind": kind, "day": day, "time": day_time, "minor": minor, "from": from})
+func _note(text: String, kind: String, minor: bool, from: String, icon := "") -> void:
+	notices.append({"text": text, "kind": kind, "day": day, "time": day_time, "minor": minor, "from": from, "icon": icon})
 	if notices.size() > NOTICES_KEPT:
 		notices.pop_front()
 
@@ -1351,7 +1351,7 @@ func post_actions(msg: Dictionary) -> void:
 	var said := String(msg.get("text", ""))
 	if msg.has("title"):
 		said = String(msg["title"]) + ". " + said
-	_note(said, String(msg.get("kind", "info")), false, String(msg.get("from", "")))
+	_note(said, String(msg.get("kind", "info")), false, String(msg.get("from", "")), String(msg.get("icon", "")))
 	action_message_posted.emit(msg)
 	print("[%s] %s%s" % [msg.get("kind", "info"), (String(msg["title"]) + ": ") if msg.has("title") else "", msg.get("text", "")])
 

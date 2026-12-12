@@ -337,6 +337,23 @@ static func _small_button(text: String, cb: Callable, tip: String) -> Button:
 	return b
 
 
+## A card with a colored edge on its left (a piece of advice by priority).
+## Returns the column inside it to fill.
+static func stripe_card(parent: Node, stripe: Color, bg := Color(1, 1, 1, 0.045)) -> VBoxContainer:
+	var p := PanelContainer.new()
+	var st := _style(bg, 6, 10)
+	st.content_margin_top = 6
+	st.content_margin_bottom = 7
+	st.border_color = stripe
+	st.border_width_left = 3
+	p.add_theme_stylebox_override("panel", st)
+	parent.add_child(p)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 4)
+	p.add_child(col)
+	return col
+
+
 ## A bar filled to `share` of its width (a bar chart's bar).
 class Bar extends Control:
 	var share := 0.0
