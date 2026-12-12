@@ -102,7 +102,7 @@ const SPECIES := {
 		"mass": 75, "food": 3, "meal": 4.0, "thirst_rate": 1.0 / 260.0,
 		"health": 90.0, "attack": 16.0, "defense": 0.0,
 		"space": 35, "social": Vector2i(2, 6), "forest": 0.2, "aggression": 0.7,
-		"desc": "A small, fast pack hunter. Unhappy alone, and quick to test the fences.",
+		"desc": "A small, fast carnivore that hunts in packs. Unhappy alone, and quick to test the fences.",
 	},
 	"thescelosaurus": {
 		"name": "Thescelosaurus", "diet": "herbivore", "model": "thescelosaur",
@@ -192,7 +192,7 @@ const SPECIES := {
 		"mass": 7000, "food": 70, "meal": 2.0, "thirst_rate": 1.0 / 220.0,
 		"health": 420.0, "attack": 60.0, "defense": 0.0,
 		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true, "aquatic": true, "security": 1,
-		"desc": "A sail-backed river giant, longer than any other hunter. It swims and catches fish. Needs high-security fences and at least 192 m² of enclosed water, and is happiest with 480 m².",
+		"desc": "A sail-backed river giant, longer than any other carnivore. It swims and catches fish. Needs high-security fences and at least 192 m² of enclosed water, and is happiest with 480 m².",
 	},
 	"tyrannosaurus": {
 		"name": "Tyrannosaurus", "diet": "carnivore", "model": "tyrannosaur",
@@ -561,7 +561,7 @@ const PALEO := {
 	"survey_redmesa": {"name": "Survey Red Mesa Basin", "site": "redmesa", "cost": 14000, "days": 2.5, "needs": ["survey_kestrel"],
 		"desc": "A remote basin of giants: Brachiosaurus and Allosaurus."},
 	"embryo_allosaurus": {"name": "Large Theropod Embryology", "species": "allosaurus", "cost": 17000, "days": 2.5, "needs": ["embryo_stegosaurus"],
-		"desc": "The first big hunter: a viable Allosaurus embryo."},
+		"desc": "The first big carnivore: a viable Allosaurus embryo."},
 	"survey_cypressbend": {"name": "Survey Cypress Bend", "site": "cypressbend", "cost": 6000, "days": 1.0, "needs": ["survey_saltmarsh"],
 		"desc": "An old river mouth full of horns and armor: Triceratops, Ankylosaurus and the pterosaur Quetzalcoatlus."},
 	"embryo_ankylosaurus": {"name": "Ankylosaur Embryology", "species": "ankylosaurus", "cost": 12000, "days": 1.8, "needs": ["embryo_allosaurus"],
@@ -577,7 +577,7 @@ const PALEO := {
 	"survey_coldwater": {"name": "Survey Coldwater Coulee", "site": "coldwater", "cost": 28000, "days": 2.6, "needs": ["survey_amberdelta"],
 		"desc": "A deep northern coulee: Tyrannosaurus."},
 	"embryo_spinosaurus": {"name": "Spinosaur Embryology", "species": "spinosaurus", "cost": 38000, "days": 2.8, "needs": ["embryo_brachiosaurus"],
-		"desc": "The strangest hunter of all: a viable Spinosaurus embryo."},
+		"desc": "The strangest carnivore of all: a viable Spinosaurus embryo."},
 	"embryo_tyrannosaurus": {"name": "Tyrannosaur Embryology", "species": "tyrannosaurus", "cost": 42000, "days": 3.2, "needs": ["embryo_spinosaurus"],
 		"desc": "The tyrant: a viable Tyrannosaurus embryo."},
 }

@@ -1843,7 +1843,7 @@ func sleep_rough() -> void:
 		say("You", "Not tired enough to sleep.")
 		return
 	if hunter_near():
-		say("You", "Not with a hunter after you.")
+		say("You", "Not with a carnivore after you.")
 		return
 	_lie_down("You sleep in the open.")
 

@@ -1483,7 +1483,7 @@ func notables() -> Array:
 	if heaviest != null:
 		out.append(["Heaviest", heaviest, Dinosaur.weight_text(heaviest.weight_kg())])
 	if hunter != null:
-		out.append(["Deadliest hunter", hunter, "%d kill%s" % [hunter.kills, "" if hunter.kills == 1 else "s"]])
+		out.append(["Deadliest carnivore", hunter, "%d kill%s" % [hunter.kills, "" if hunter.kills == 1 else "s"]])
 	if founder != null:
 		out.append(["Largest family", founder, "%d living descendant%s" % [int(family[founder.number]), "" if int(family[founder.number]) == 1 else "s"]])
 	return out

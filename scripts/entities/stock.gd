@@ -242,7 +242,7 @@ func state_name() -> String:
 		"watch": return "Keeping watch for the herd"
 		"wallow": return "Wallowing in the mud"
 		"butt": return "Butting heads with %s" % (_rival.display_name if is_instance_valid(_rival) else "a rival")
-		"defend": return "Standing up to %s" % (_foe.display_name if is_instance_valid(_foe) else "a hunter")
+		"defend": return "Standing up to %s" % (_foe.display_name if is_instance_valid(_foe) else "a carnivore")
 		"wary": return "Keeping clear of %s" % (_foe.display_name if is_instance_valid(_foe) else "a carnivore")
 		"aside": return "Making way for %s" % (_foe.display_name if is_instance_valid(_foe) else "a dinosaur")
 		"shelter": return "Sheltering from the storm"

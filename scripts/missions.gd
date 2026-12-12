@@ -45,7 +45,7 @@ const LIST := {
 	"stray": {
 		"title": "Bring Home the Stray",
 		"goal": "Find the stray by its collar, dart it, and keep it alive until the rangers come.",
-		"brief": "Jessica, a hand-reared Quetzalcoatlus from your park, has strayed onto the reserve island. Her collar gives a bearing and a rough distance. You have four tranquilizer darts (key 4), your rifle, an axe, and a full canteen. Once she is down, the rangers need two minutes to reach her. Hunters will go for an animal that is asleep.",
+		"brief": "Jessica, a hand-reared Quetzalcoatlus from your park, has strayed onto the reserve island. Her collar gives a bearing and a rough distance. You have four tranquilizer darts (key 4), your rifle, an axe, and a full canteen. Once she is down, the rangers need two minutes to reach her. Carnivores will go for an animal that is asleep.",
 		"kind": "stray",
 		"cells": 192, "seed": 24,
 		"stock": true,

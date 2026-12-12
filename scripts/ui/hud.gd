@@ -473,7 +473,7 @@ func _fill_pack(pl: Player) -> void:
 	_pack_body.add_child(rest)
 	var sl := _button(rest, "Sleep here (B)", func() -> void:
 		pl.pack_open = false
-		pl.sleep_rough(), "Lie down and sleep where you are. Hunters can find you. A hut is safe.")
+		pl.sleep_rough(), "Lie down and sleep where you are. Carnivores can find you. A hut is safe.")
 	sl.disabled = pl.energy > Survival.SLEEPY
 	_button(rest, "Torch off (L)" if pl.torch_on else "Torch on (L)", func() -> void: pl.toggle_torch(), "Lights the way at night. Animals see you from much further off with it on.")
 	if not Camp.dropped.is_empty():
@@ -495,7 +495,7 @@ const PACK_STACK := {"wood": 10, "cooked": 5, "raw": 5}
 const BUILD_HINTS := {
 	"fence": "One section on the edge of the ground you stand on, on the side you face.",
 	"gate": "A gate on the edge you face, or in place of a fence section there. You walk through it. Animals do not.",
-	"fire": "A fire in front of you. It burns two minutes a piece of wood, cooks meat, and keeps hunters off you.",
+	"fire": "A fire in front of you. It burns two minutes a piece of wood, cooks meat, and keeps carnivores off you.",
 	"hut": "A cabin in front of you. Sleep safe on its cot and keep things in its locker.",
 	"snare": "A snare in front of you. It catches small game while you are away: two portions of raw meat. Sooner among trees.",
 	"tower": "A lookout tower in front of you, 9 m to the deck. Nothing can reach you up there, and you can shoot from the rail.",
