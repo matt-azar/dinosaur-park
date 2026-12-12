@@ -154,7 +154,7 @@ static func auto_wanted() -> bool:
 		return false
 	for arg in OS.get_cmdline_user_args():
 		var flag := arg.split("=")[0]
-		if flag.ends_with("test") or flag in ["--screenshot", "--frames", "--bench", "--loadtime"]:
+		if flag.ends_with("test") or flag in ["--screenshot", "--frames", "--bench", "--benchmark", "--loadtime"]:
 			return false
 	return true
 

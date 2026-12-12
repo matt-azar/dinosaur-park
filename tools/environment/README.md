@@ -42,6 +42,16 @@ python tools/landscape/forest.py "$stage"
 godot --headless --import
 ```
 
+## One command (2026-12-12)
+
+`tools/environment/model.py` runs the whole route below for one or more names: the reference, the mesh, the fitter for the model's kind (`prepare.py` for buildings, decorations and giant trees, `livestock.py`, `vulture.py`, `rifle.py`, `camp_props.py`, `office_props.py`, `tools/rigging/fit.py` for dinosaurs), `clean.py` for buildings that should have it, the import, `pack.gd`, the distant tree atlas for giant trees, and the sources copied to the project files (`art-sources/`, `art-refs/`, office furniture under `office/`; an existing different file is kept unless `--replace`). The kind comes from `generate.py`'s sets. Each step is skipped when its output is there, so running the same command again carries on; by default it stops after the reference so it can be looked at before the mesh is paid for (`--yes` goes straight through). Before the first run, put the subject in `prompts.json` and the size in the fitter's table (`SPECS` in `prepare.py`); it says what is missing. `--only`, `--redo`, `--turns`, `--flip`, `--no-clean`, `--dry-run`: see its header. It needs `tools/setup.sh --meshopt` once. The stage is `/mnt/project-files/fal-stage/` in a cloud thread. People and the dinosaurs' rigging have more steps; it stops after the fit and prints them.
+
+```sh
+tools/setup.sh --meshopt
+python3 tools/environment/model.py kiosk            # the reference: look at it
+python3 tools/environment/model.py kiosk            # mesh, fit, clean, import, pack, save
+```
+
 ## Art direction and the 2026-12-08 buildings
 
 Every building and vehicle belongs to an expedition outpost of the 1990s on a tropical island, well kept and in daily use (Matt, 2026-12-09: not dilapidated or grown over): cream plaster on pale limestone footings, dark stained timber posts and beams, sage-green corrugated metal roofs in good condition, small brass and dark green enamel details, chunky shapes, hand-painted textures. Park vehicles are cream and sage green. The wording is `STYLE` in `generate.py`; a new model must be generated with it so that it sits with the rest. The first seventeen were generated with "weathered", "faded" and "rust streaks" in the wording and came out derelict; `STYLE` now asks for the opposite, and `clean.py` took the rust, growth, soot and blotches out of every building's color texture (the pictures only: a torn roof or a vine that is part of a mesh, as on the Cleaning Hut, needs the model made again). Run a new building through `clean.py NAME` once after `prepare.py`, before importing. No signposts or floating lettering in front of buildings: what a building is must read from its own model.

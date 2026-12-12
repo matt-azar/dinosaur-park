@@ -1059,6 +1059,8 @@ func pick(from: Vector3, dir: Vector3, reach: float, slack: float, living := fal
 
 
 func _draw(step: float) -> void:
+	if Game.no_draw:
+		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return

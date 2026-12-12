@@ -27,6 +27,8 @@ extends Node3D
 ##   --tool=NAME[:ARG]   pick a build tool at start (e.g. building:restaurant), for UI screenshots
 ##   --menutab=N         with --window=menu: open that menu tab
 ##   --units=D,H         distances in meters, yards or feet (0, 1, 2) and heights in meters or feet (0, 1) for this run
+##   --benchmark[=all|N] the frame-rate benchmark on the showcase park (scripts/benchmark.gd)
+##   --nodraw            headless: simulate without drawing or posing (balance runs, same results)
 ##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
 ##   --mapimg=PATH       save the minimap picture of the whole island as a PNG, then quit
 ##   --bench             print how long the map-wide rebuilds take (regions, trees, fences, graphs)
@@ -2044,6 +2046,12 @@ func _ready() -> void:
 		return
 	if _args.has("preset"):
 		Settings.apply_preset(int(_args["preset"]))
+	# --nodraw (headless only): simulate without drawing or posing anything, for
+	# long balance runs (tools/test/reserve_runs.py). The simulation must not read
+	# anything this skips, so a run gives the same lines with or without it.
+	Game.no_draw = _args.has("nodraw") and DisplayServer.get_name() == "headless"
+	if _args.has("benchmark") and Game.pending_load.is_empty():
+		Game.pending_load = SaveSystem.read_showcase()   # the benchmark's fixed scene
 	var save: Dictionary = Game.pending_load
 	# On screen --load reads the save here, so the park is built once, behind
 	# the loading screen (headless it is loaded at frame 2, as it always was).
@@ -2182,6 +2190,16 @@ func _ready() -> void:
 	menu = Menu.new()
 	add_child(menu)
 	rig.menu = menu
+	if Game.no_draw:
+		for n: Node in [hud, visuals, terrain, clutter, Game.fx]:
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+		for n: Node in get_children():
+			if n is VisitorRenderer or n is LitterRenderer:
+				n.process_mode = Node.PROCESS_MODE_DISABLED
+	if _args.has("benchmark"):
+		var bench := Benchmark.new()
+		bench.setup(self, rig, String(_args["benchmark"]))
+		add_child(bench)
 	var player := Player.new()
 	player.rig = rig
 	add_child(player)

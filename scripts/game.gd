@@ -804,6 +804,8 @@ const OBJECTIVES: Array[Dictionary] = [
 # --- State -------------------------------------------------------------------
 var money := START_MONEY
 var speed := 1.0
+## --nodraw (balance runs): nothing is drawn or posed, only simulated. Headless only.
+var no_draw := false
 var day := 1
 var day_time := 0.3          # 0..1 through the current day
 ## A nature reserve has real nights (Matt, 2026-12-11): at 22:00 the clock is

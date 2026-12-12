@@ -9,7 +9,8 @@ key: the session's network adds the Authorization header ("Key ...") for
 queue.fal.run, or set FAL_KEY.
 """
 import json, os, sys, time, urllib.request, concurrent.futures as cf, pathlib
-SRC = pathlib.Path(sys.argv[1])
+# The stage folder (the first argument). Set in __main__ so model.py can import the wording and sets.
+SRC = pathlib.Path(sys.argv[1]) if __name__ == '__main__' else None
 STYLE = ("Single isolated 3D game asset reference render of {subject}. Three-quarter view from the front-left, "
  "camera slightly above eye level, the whole object in frame with margin, centered, on a plain flat light-gray studio "
  "background, no ground plane beyond the object's own base, no people, no animals, no lettering or readable text, no cast shadow. "
