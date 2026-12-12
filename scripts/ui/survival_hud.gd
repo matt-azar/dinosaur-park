@@ -90,7 +90,7 @@ func _vitals(pl: Player) -> void:
 	# What he is doing and how far off an animal would make him out.
 	var stance := pl.stance_name()
 	var seen := pl.seen_from()
-	var line := stance if pl.busy == "camp" or pl.on_lookout() else "%s, seen from %s" % [stance, Units.dist(seen)]
+	var line := stance if pl.busy == "camp" or pl.on_lookout() else "%s, visible from %s" % [stance, Units.dist(seen)]
 	var warn := Color(0.55, 0.9, 0.5).lerp(Color(1.0, 0.5, 0.35), clampf((seen - 10.0) / 40.0, 0.0, 1.0))
 	_text(box.position + Vector2(10, 20), line, 14, warn if pl.busy == "" else DIM)
 	# What ails him, stacked above the box (Ailments).
