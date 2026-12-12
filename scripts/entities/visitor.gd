@@ -433,7 +433,7 @@ var _owed := 0.0
 
 
 func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
+	var dt := delta * Game.speed   # Game.sim_dt, without the call: a thousand guests a frame
 	if dt <= 0.0 or dead:
 		return
 	if _far:
@@ -483,10 +483,10 @@ func _simulate(dt: float) -> void:
 	if emergency != "":
 		_process_down(dt)
 		return
-	if not is_follower() and _stand_by(dt):
-		return
 	if is_follower():
 		_follow(dt)
+		return
+	if _stand_by(dt):
 		return
 	match state:
 		S.PAUSE, S.USE:
