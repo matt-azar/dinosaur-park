@@ -21,9 +21,9 @@ func _ready() -> void:
 	ball.height = SIZE
 	ball.radial_segments = 6
 	ball.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.5
+	# Lit with the game's own ambient: a plain material drew black in the shade.
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/fruit.gdshader")
 	ball.material = mat
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D

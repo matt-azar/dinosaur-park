@@ -57,6 +57,10 @@ func _ready() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.42, 0.33, 0.24)
 	mat.roughness = 1.0
+	# The environment has no ambient light: a little of its own color so it is not black in the shade.
+	mat.emission_enabled = true
+	mat.emission = Color(0.42, 0.33, 0.24)
+	mat.emission_energy_multiplier = 0.25
 	body.material = mat
 	_catch.mesh = body
 	_catch.position = Vector3(0, 0.16, 0.1)
