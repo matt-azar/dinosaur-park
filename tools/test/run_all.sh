@@ -137,6 +137,9 @@ tickrates    | SAME 30 144 --demo --speed=4 --ticks=4000
 tickreserve  | SAME 60 50 --reserve --stock --speed=4 --ticks=1500
 guesttest    | --demo --crowd=150 --guesttest
 migratetest  | --migratetest
+loadtest     | --cells=128 --staged --loadtest
+loadclose    | --demo --staged --loadclose
+stagedsave   | --demo --savetest=600 --staged          | SAVETEST PASS
 rigtest      | SCENE tools/rigging/check.tscn
 '
 

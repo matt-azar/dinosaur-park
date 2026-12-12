@@ -35,6 +35,11 @@ static var _heads := {}   # slot -> [modified time, head]
 ## another's own save: a quick save of park A whose named save was deleted
 ## and then reused by park B must not make Save write A over B.
 static var park_id := ""
+## What the park read last is made of: {"buildings": {type: true}, "species":
+## {species: true}, "reserve": bool}. The loading screen reads the models
+## these need on worker threads while the park is rebuilt (Loading._wanted).
+## Only a hint: a park loads the same with it empty or wrong.
+static var wanted := {}
 
 
 ## A new park's id (its own RNG: never the global one).
@@ -90,10 +95,17 @@ static func collect() -> Dictionary:
 ## ".json". `name` is what the player called it; left empty, a save that is
 ## overwritten keeps its name. The file's first line is a short head (name,
 ## summary, when) so the menu can list many saves without parsing each park.
-static func save(slot: String, name := "") -> bool:
+##
+## `later` (the autosave, which comes by itself in the middle of play): the
+## park is gathered here, but turned into text and written by a worker thread,
+## which is two thirds of the time a save holds the game still (showcase park:
+## gathering 24 ms, text 38, file 11). The save then counts as made at once
+## (true), and whatever asks about that file next waits for it (`settle`).
+static func save(slot: String, name := "", later := false) -> bool:
 	if Game.mission != null and is_instance_valid(Game.mission):
 		Game.post("A mission cannot be saved.", "warn")
 		return false
+	settle()   # one save at a time, in the order asked
 	DirAccess.make_dir_recursive_absolute(DIR)
 	if name.strip_edges() == "":
 		name = name_of(slot)
@@ -103,7 +115,22 @@ static func save(slot: String, name := "") -> bool:
 	var own := slot != QUICK and not HIDDEN.has(slot) and not is_auto(slot)
 	data["park_slot"] = slot if own else current   # a quick save or autosave remembers whose park it is
 	var top := {"name": name, "summary": data["summary"], "saved_at": data["saved_at"], "version": VERSION, "park": park_id}
-	if not _write(slot, "{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)]):
+	if later:
+		# A copy all its own: nothing in it is still the game's to change.
+		_writing = {"slot": slot, "name": name, "own": own, "ok": false}
+		_write_task = WorkerThreadPool.add_task(_write_later.bind(slot, top, data.duplicate(true)), true, "Saving the park")
+		return true
+	return _wrote(slot, name, own, _write(slot, _text(top, data)))
+
+
+## A save file's text: the head on a line of its own, then the park.
+static func _text(top: Dictionary, data: Dictionary) -> String:
+	return "{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)]
+
+
+## After the file is written (or not): the messages, and whose save it is.
+static func _wrote(slot: String, name: String, own: bool, ok: bool) -> bool:
+	if not ok:
 		Game.post("Could not write the save file.", "alert")
 		return false
 	if own:
@@ -114,6 +141,32 @@ static func save(slot: String, name := "") -> bool:
 	else:
 		Game.post("Park saved." if slot == QUICK or HIDDEN.has(slot) else "Park saved as \"%s\"." % name, "good")
 	return true
+
+
+## The save a worker thread is writing: {"slot", "name", "own", "ok"}, and its task.
+static var _writing := {}
+static var _write_task := -1
+
+
+## On a worker thread: the text and the file of a save made `later`.
+static func _write_later(slot: String, top: Dictionary, data: Dictionary) -> void:
+	_writing["ok"] = _write(slot, _text(top, data))
+	settle.call_deferred()   # the main thread finishes it at its next turn
+
+
+## Finishes the save a worker thread is writing, waiting for it if need be
+## (main thread). With a `slot`, only if that is the file being written.
+## Everything that reads, lists or changes save files calls this first, so a
+## save made `later` is as good as written from the moment `save` returns.
+## The loading screen calls it when the game closes.
+static func settle(slot := "") -> void:
+	if _write_task < 0 or (slot != "" and slot != String(_writing.get("slot", ""))):
+		return
+	WorkerThreadPool.wait_for_task_completion(_write_task)
+	_write_task = -1
+	var w := _writing
+	_writing = {}
+	_wrote(String(w["slot"]), String(w["name"]), bool(w["own"]), bool(w["ok"]))
 
 
 ## Writes a save beside the old one and then puts it in its place, so a crash
@@ -166,7 +219,7 @@ static func auto_wanted() -> bool:
 ## the list reads "Autosave: My park".
 static func autosave() -> bool:
 	var own := name_of(current) if current != "" and exists(current) else "unsaved park"
-	if not save(auto_slot, "Autosave: %s" % own):
+	if not save(auto_slot, "Autosave: %s" % own, true):
 		return false
 	if auto_slot == AUTO:   # not the test's own autosave: it leaves the player's files alone
 		for s in OLD_AUTO:
@@ -253,6 +306,7 @@ static func import_text(text: String, fallback := "") -> String:
 
 
 static func exists(slot: String) -> bool:
+	settle(slot)
 	return FileAccess.file_exists(path(slot))
 
 
@@ -342,6 +396,7 @@ static func head(slot: String) -> Dictionary:
 
 ## Every save the menu offers, the newest first.
 static func list() -> Array[Dictionary]:
+	settle()
 	var out: Array[Dictionary] = []
 	var dir := DirAccess.open(DIR)
 	if dir == null:
@@ -371,7 +426,7 @@ static func when(unix: int) -> String:
 
 
 static func read(slot: String) -> Dictionary:
-	if not FileAccess.file_exists(path(slot)):
+	if not exists(slot):
 		return {}
 	return _parse(FileAccess.get_file_as_string(path(slot)), slot)
 
@@ -439,7 +494,20 @@ static func _parse(text: String, slot: String) -> Dictionary:
 		return {}
 	if problem(d) != "":
 		return {}   # never let a broken file take the place of the park being played
+	wanted = _made_of(d)
 	return d
+
+
+## The kinds of building and animal in a park read from a file (see `wanted`).
+static func _made_of(d: Dictionary) -> Dictionary:
+	var types := {}
+	for b: Dictionary in d["buildings"]:
+		types[String(b["type"])] = true
+	var species := {}
+	for x: Dictionary in d["dinosaurs"]:
+		species[String(x["species"])] = true
+	var game: Dictionary = d["game"]
+	return {"buildings": types, "species": species, "reserve": bool(game.get("reserve", false))}
 
 
 ## What is missing or malformed in a park read from a file ("" if it can be
@@ -558,14 +626,33 @@ static func old_name(slot: String) -> String:
 
 
 ## The save written last: {"slot", "data"} (the main menu's Continue), or {}.
+## The title asks twice, to show the save and again when Continue is pressed:
+## the second time finds the park already read, if the file has not changed
+## since, so the press goes straight to the loading screen.
 static func latest() -> Dictionary:
 	for h: Dictionary in list():
 		if not h["ok"]:
 			continue
-		var data := read(String(h["slot"]))
+		var slot := String(h["slot"])
+		var stamp := FileAccess.get_modified_time(path(slot))
+		if _latest.size() == 3 and _latest[0] == slot and _latest[1] == stamp:
+			var kept: Dictionary = _latest[2]
+			_latest = []   # once only: whoever builds the park from it may change it
+			wanted = _made_of(kept)
+			return {"slot": slot, "data": kept}
+		var data := read(slot)
 		if not data.is_empty():
-			return {"slot": h["slot"], "data": data}
+			_latest = [slot, stamp, data]
+			return {"slot": slot, "data": data}
 	return {}
+
+
+static var _latest := []   # [slot, modified time, data] as `latest` read it last
+
+
+## Lets go of the park `latest` kept (a park is being built: the loading screen calls this).
+static func forget_latest() -> void:
+	_latest = []
 
 
 static func load_slot(slot: String, tree: SceneTree) -> bool:
