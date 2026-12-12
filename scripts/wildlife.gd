@@ -35,8 +35,9 @@ extends Node3D
 const ECO := {
 	"edmontosaurus": {"life": [30, 40], "grow": 5.0, "clutch": [2, 4], "breed": 5.0, "incubate": 1.5, "herd": 14, "males": 99, "spread": 7, "browse": 0.25},
 	"deinonychus": {"night": true, "life": [24, 32], "grow": 4.0, "clutch": [3, 5], "breed": 4.0, "incubate": 1.5, "herd": 6, "males": 3, "spread": 6, "range": 22},
-	# 2026-12-11 (ours): small, quick, short-lived and fast-breeding prey.
-	"thescelosaurus": {"life": [16, 22], "grow": 3.0, "clutch": [3, 6], "breed": 3.0, "incubate": 1.0, "herd": 12, "males": 99, "spread": 6, "browse": 0.3},
+	# 2026-12-11 (ours): small, quick, short-lived prey. Matt, 2026-12-12: it bred
+	# far too fast (3-6 eggs every 3 days, grown in 3), now a little faster than the Edmontosaurus.
+	"thescelosaurus": {"life": [16, 22], "grow": 4.0, "clutch": [3, 5], "breed": 4.0, "incubate": 1.5, "herd": 12, "males": 99, "spread": 6, "browse": 0.3, "quarry": true},
 	"triceratops": {"life": [32, 44], "grow": 6.0, "clutch": [2, 3], "breed": 5.0, "incubate": 1.5, "herd": 8, "males": 99, "spread": 7},
 	"stegosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [1, 3], "breed": 6.0, "incubate": 1.5, "herd": 6, "males": 99, "spread": 7, "browse": 0.6},
 	"allosaurus": {"life": [30, 40], "grow": 6.0, "clutch": [2, 3], "breed": 4.5, "incubate": 2.0, "herd": 3, "males": 1, "spread": 6, "range": 28},
@@ -70,6 +71,11 @@ const PACK_REACH := 60.0      # meters within which packmates count on each othe
 const SCAVENGE := 0.15        # hunger at which a hunter goes to a carcass in reach
 const OPPORTUNE := 0.25
 const EASY_REACH := 30.0
+## A natural quarry seems this much nearer to a small hunter, and to the rest.
+const QUARRY_SMALL := 0.45
+const QUARRY_BIG := 0.8
+## How far a small hunter that is peckish goes looking for a natural quarry.
+const QUARRY_SCENT := 300.0
 const HUNT_FROM := 0.5       # and at which it hunts
 const PROWL_FROM := 0.65
 const STARVING := 0.85        # from this hunger a hunter will take another hunter
@@ -767,16 +773,40 @@ func easy_prey(h: Dinosaur) -> Object:
 	var best: Object = null
 	var best_d := EASY_REACH
 	for d in Game.dinosaurs:
-		if d.growth >= 0.7 and d.health >= 0.6:
+		if d.growth >= 0.7 and d.health >= 0.6 and _quarry_pull(h, d) >= 1.0:
 			continue
-		var dist := h.position.distance_to(d.position)
+		var dist := h.position.distance_to(d.position) * _quarry_pull(h, d)
 		if dist < best_d and _takes(h, d, might) and Game.map.region_of(d.cell()) == r:
 			best = d
 			best_d = dist
+	# A small hunter with its quarry about leaves the goats for it.
+	if best == null and quarry_cell(h) != ParkMap.NO_CELL:
+		return null
 	if Game.livestock != null and int(_pop.get("livestock", RESPITE)) >= RESPITE:
 		var a := Game.livestock.nearest(h.position, r, false)
 		if a != null and h.position.distance_to(a.position) < best_d:
 			best = a
+	return best
+
+
+## Where a small hunter that is peckish and has nothing easy by it goes: the
+## nearest natural quarry within QUARRY_SCENT (Matt, 2026-12-12: steer the
+## raptors to the Thescelosaurus; they lived on goats by their den). NO_CELL
+## for a big hunter or with none in reach.
+func quarry_cell(h: Dinosaur) -> Vector2i:
+	if not _quarry_hunter(h):
+		return ParkMap.NO_CELL
+	var r := Game.map.region_of(h.cell())
+	var might := _might(h)
+	var best := ParkMap.NO_CELL
+	var best_d := QUARRY_SCENT
+	for d in Game.dinosaurs:
+		if not ECO[d.species].get("quarry", false):
+			continue
+		var dist := h.position.distance_to(d.position)
+		if dist < best_d and _takes(h, d, might) and Game.map.region_of(d.cell()) == r:
+			best = d.cell()
+			best_d = dist
 	return best
 
 
@@ -813,6 +843,7 @@ func prey_for(h: Dinosaur) -> Object:
 		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defense / 25.0)
 		# Hunters go for what there is most of, so a species grown scarce gets a rest.
 		s *= clampf(RARE / maxf(1.0, float(_pop.get(d.species, 0))), 1.0, 3.0)
+		s *= _quarry_pull(h, d)
 		if s < best_s:
 			best_s = s
 			best = d
@@ -825,6 +856,21 @@ func prey_for(h: Dinosaur) -> Object:
 			if s < best_s:
 				best = a
 	return best
+
+
+## How much nearer a natural quarry (ECO "quarry": the Thescelosaurus) seems
+## to a hunter: a small hunter would rather have one than a goat (0.6 in
+## `prey_for`), the rest lean to it a little (Matt, 2026-12-12: raptors and
+## Allosaurus should catch it; the figures are ours).
+func _quarry_pull(h: Dinosaur, d: Dinosaur) -> float:
+	if not ECO[d.species].get("quarry", false):
+		return 1.0
+	return QUARRY_SMALL if _quarry_hunter(h) else QUARRY_BIG
+
+
+## A small hunter on land: the raptor (the Quetzalcoatlus fishes).
+func _quarry_hunter(h: Dinosaur) -> bool:
+	return h.stomach() < 60.0 and not h.fishes()
 
 
 ## What a hunter can bring to a hunt with the packmates near it: the most

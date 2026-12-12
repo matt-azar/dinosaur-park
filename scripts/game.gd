@@ -108,7 +108,7 @@ const SPECIES := {
 		"name": "Thescelosaurus", "diet": "herbivore", "model": "thescelosaur",
 		"cost": 7000, "wow": 1.1, "scale": 1.0, "bulk": 0.6, "rarity": 0.8, "life_years": 15, "fossils": 4,
 		"color": Color(0.45, 0.47, 0.3), "color2": Color(0.8, 0.72, 0.52),
-		"walk_speed": 2.4, "run_speed": 9.5,
+		"walk_speed": 2.4, "run_speed": 8.0,
 		"mass": 300, "food": 12, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 70.0, "attack": 0.0, "defense": 0.0,
 		"space": 30, "social": Vector2i(3, 10), "forest": 0.4, "aggression": 0.1,

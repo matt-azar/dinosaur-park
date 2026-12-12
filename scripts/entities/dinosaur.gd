@@ -1364,6 +1364,15 @@ func _wild_eat(r: int) -> bool:
 			return true
 		if fishes() and hunger > 0.75 and fish_poor <= 0.0 and _go_fish():
 			return true
+		# A small hunter goes looking for its natural quarry before it is hungry.
+		if hunger > Wildlife.OPPORTUNE and growth > 0.3 and _hunt_rest <= 0.0 and Game.reserve:
+			if state == State.PATROL and _prowl_t > 0.0 and not _route.is_empty():
+				return true
+			var quarry: Vector2i = Game.wildlife.quarry_cell(self)
+			if quarry != ParkMap.NO_CELL and _route_to(quarry):
+				_prowl_t = 10.0
+				state = State.PATROL
+				return true
 		# Nothing in reach of its senses: it goes looking, toward the nearest herd.
 		if hunger > Wildlife.PROWL_FROM and growth > 0.3:
 			if state == State.PATROL and _prowl_t > 0.0 and not _route.is_empty():
