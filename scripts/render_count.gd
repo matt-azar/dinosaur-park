@@ -111,6 +111,7 @@ func _process(_delta: float) -> void:
 		_sorted = true
 		_kinds = [] if _quick else _sort()
 		print("RCOUNT %-9s buildings near %d, mid %d, far %d, out %d" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.buildings.counts())))
+		print("RCOUNT %-9s staff on foot drawn together %d" % [Benchmark.SHOTS[_shot], main.visuals.people.count()])
 		print("RCOUNT %-9s fence chunks piece by piece %d of %d, pieces whole %d, distant %d" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.fence_counts())))
 	if _time_frames > 0 and not _measured():
 		return
@@ -259,8 +260,9 @@ func _sort() -> Array:
 				add.call("rocks", m)
 			for m in v.buildings.get_children():
 				add.call("buildings mid" if (m as GeometryInstance3D).cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else "buildings far", m)
+			add.call("staff on foot", v.people)
 			for m in v.get_children():
-				if m == v.buildings:
+				if m == v.buildings or m == v.people:
 					continue
 				if not (v._fence_chunks.values().has(m) or v._fence_far.values().has(m) or v._fence_pieces.has(m) or v._tree_chunks.values().has(m)
 						or v._far_chunks.values().has(m) or v._rock_chunks.values().has(m)):

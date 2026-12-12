@@ -7,7 +7,7 @@ extends Node3D
 ## the model's distant level (`MeshLod.far_copy`: about a fifth of the triangles), so
 ## a park's far buildings cost a draw call a model and not one each:
 ##
-##   NEAR  nearer than `near_r`: the building's own MeshInstance3D, full detail
+##   NEAR  nearer than `near_r` (the Model detail setting): the building's own MeshInstance3D, full detail
 ##   MID   to `mid_r` (as far as the sun's shadows reach): the distant model, casting shadows
 ##   FAR   to `out_r` (the render distance): the distant model (the far one where a model has it), no shadows
 ##   OUT   beyond: not drawn
@@ -27,8 +27,8 @@ enum { NEAR, MID, FAR, OUT }
 ## A level is left this much further out than it is entered (meters), so a
 ## building on the line does not flicker between two models.
 const SLACK := 4.0
-## Full models nearer than this, by the View distance setting (short .. very far).
-const NEAR_R: Array[float] = [45.0, 60.0, 80.0, 110.0]
+## Full models nearer than this, by the Model detail setting (low .. very high).
+const NEAR_R: Array[float] = [30.0, 60.0, 80.0, 110.0]
 ## The field of view the ranges are given for (CameraRig.FOV); a scope narrows
 ## it and the near range grows to match.
 const BASE_FOV := 60.0
@@ -71,11 +71,11 @@ func _ready() -> void:
 	set_process(DisplayServer.get_name() != "headless")
 
 
-## The ranges from the graphics settings: the full model's by the view
-## distance setting, the shadow-casting level's from how far the sun's shadows
+## The ranges from the graphics settings: the full model's by the Model
+## detail setting, the shadow-casting level's from how far the sun's shadows
 ## reach (main._apply_shadows), the last from the render distance.
 func apply_settings() -> void:
-	near_r = NEAR_R[clampi(Settings.view, 0, 3)]
+	near_r = NEAR_R[clampi(Settings.models, 0, 3)]
 	mid_r = maxf(near_r, [0.0, 110.0, 170.0, 260.0][clampi(Settings.shadows, 0, 3)])
 	out_r = Settings.view_distance() * 0.9
 	_dirty = true

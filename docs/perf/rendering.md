@@ -67,8 +67,37 @@ Buildings alone: overview 179 draw calls and 567k triangles to 59 and 285k, low 
 
 The exhibit close-up draws more calls than before (372 against 338): a MultiMesh of far buildings covers the whole park and is never culled as a whole, so every model in the park costs its draw call even when its buildings are behind the camera (42 to 49 calls in every shot). See "Left to do".
 
+## Step 3: the Model detail setting
+
+`Settings.models` (Low, Medium, High, Very high: one more line in the Graphics tab and in every preset) says how near a thing must be to be drawn whole:
+
+| Model detail | Buildings whole within (`BuildingDraw.NEAR_R`) | Fences whole within (`FENCE_FULL_R`) | Pixels a simpler level may be off (`Settings.lod_pixels`) |
+|---|---|---|---|
+| Low | 30 m | 12 m | 3 |
+| Medium | 60 m | 24 m | 1.5 |
+| High | 80 m | 34 m | 1 |
+| Very high | 110 m | 50 m | 0.75 |
+
+The last column is the viewport's mesh LOD threshold (it was the engine's 1 at every preset), set in `ParkVisuals.set_tree_distance`. It is what the dinosaurs go by: their models are 40,000 triangles whole with five or six levels, each half the one before, so 3 pixels draws a dinosaur with about a quarter of the triangles 1 pixel does at the same distance. From 40 m the animals look the same at Low, Medium and High (the species lineup, `--zoo --cam=122,48,3.14,0.35,40 --preset=N`). Settings saved before the option existed take their preset's value. These figures are ours, not Matt's.
+
+## Step 4: staff on foot drawn together (`PersonBatch`)
+
+`scripts/world/person_batch.gd`, `scripts/entities/person_body.gd`. `Person.single` now returns a `PersonBody` (still a one-instance MultiMesh, used as before by the owner, servers, indoor staff and the balloon's crew). A body whose parent is a `StaffWalker` or a `Cleaner` is on the batch's roll while it is in the tree and visible, and while it is in the camera's view it is drawn as an instance of one MultiMesh a uniform, with a blob shadow under it as the guests have. A few bodies of the roll are looked at each frame (all of them every 8 frames): out of view a body is its own node again, which the engine culls for nothing, so a swing of the camera never finds a walker missing. A body in the batch tells it when it has moved (the transform notification) and `Person.set_pose` goes to the batch, so nothing is gone through every frame. Like the guests, staff are drawn to 0.6 of the render distance and cast real shadows only from the Medium Shadows setting up (so on the Low Shadows setting, which the Medium preset uses, they have a blob where they had a real shadow). `--peopletest` checks that a body joins, follows, leaves and comes back.
+
+## After steps 3 and 4 (Medium)
+
+| Shot | Draw calls | Triangles | Shadow pass draw calls |
+|---|---|---|---|
+| overview | 447 to 383 | 1.00M to 0.92M | 37 |
+| exhibit | 372 to 379 | 0.83M to 0.81M | 142 |
+| sweep | 443 to 444 | 1.12M to 1.06M | 163 |
+| low | 756 to 631 | 1.80M to 1.66M | 268 to 204 |
+| horizon | 461 to 447 | 1.03M to 1.01M | 79 |
+
+From the start: overview 568 draw calls and 1.29M triangles to 383 and 0.92M, low 826 and 2.46M to 631 and 1.66M. (`--rendercount --rcquick`, 2026-12-12.)
+
 ## Left to do
 
-- Staff on foot (84 to 157 draw calls), vehicles (59 to 71), near trees (68 to 126).
+- Vehicles (59 to 71 draw calls, `vehicle.gd` is workstream G's), near trees (68 to 126).
 - Far buildings: one merged mesh a chunk with a shared atlas (chunks out of view culled), and a much lower level for the far tier (the distant level still averages 1,700 triangles a building: 276k in the overview).
 - A plain far level for fences (boxes), small things culled by distance, dinosaur model levels and slower skeletons far off, then the presets.

@@ -557,6 +557,7 @@ func _build_graphics_tab() -> void:
 		Settings.set_value(key, value)
 		_build_graphics_tab.call_deferred()
 	_option(col, "Render distance", ["Short", "Normal", "Far", "Very far"], Settings.view, func(i: int) -> void: set_and_refresh.call("view", i))
+	_option(col, "Model detail", ["Low", "Medium", "High", "Very high"], Settings.models, func(i: int) -> void: set_and_refresh.call("models", i))
 	_option(col, "Shadows", ["Off", "Low", "Medium", "High"], Settings.shadows, func(i: int) -> void: set_and_refresh.call("shadows", i))
 	_option(col, "Ground detail (grass, flowers)", ["Off", "Low", "Medium", "Dense"], Settings.clutter, func(i: int) -> void: set_and_refresh.call("clutter", i))
 	_option(col, "Water", ["Simple", "Detailed"], Settings.water, func(i: int) -> void: set_and_refresh.call("water", i))

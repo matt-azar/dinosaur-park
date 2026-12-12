@@ -20,6 +20,8 @@ var _tree_distance := 400.0
 var _lod_distance := 180.0
 ## Buildings that are not near the camera, drawn together (scripts/world/building_draw.gd).
 var buildings: BuildingDraw
+## Staff on foot, drawn together (scripts/world/person_batch.gd).
+var people: PersonBatch
 
 
 ## The tree models, two silhouettes a kind: the last pair are the giants
@@ -41,6 +43,9 @@ func setup(m: ParkMap, t: Terrain) -> void:
 	buildings = BuildingDraw.new()
 	buildings.name = "BuildingDraw"
 	add_child(buildings)
+	people = PersonBatch.new()
+	people.name = "PersonBatch"
+	add_child(people)
 	_make_fence_pieces()
 	_far_mesh = QuadMesh.new()
 	_far_mesh.material = Looks.tree_far()
@@ -67,8 +72,10 @@ func set_tree_distance(d: float) -> void:
 	for mi: MeshInstance3D in _rock_chunks.values():
 		mi.visibility_range_end = d
 	buildings.apply_settings()
-	_fence_full_r = FENCE_FULL_R[clampi(Settings.view, 0, 3)]
+	_fence_full_r = FENCE_FULL_R[clampi(Settings.models, 0, 3)]
 	_levels_dirty = true
+	if is_inside_tree():
+		get_viewport().mesh_lod_threshold = Settings.lod_pixels()
 
 
 func _process(_delta: float) -> void:
@@ -240,8 +247,8 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 ## full detail and drawn so within about 55 m, and again for its shadow).
 ## Measured on the showcase, Medium: see docs/perf/rendering.md.
 const BLOCK := 8
-## Full detail nearer than this, by the View distance setting.
-const FENCE_FULL_R: Array[float] = [16.0, 24.0, 34.0, 50.0]
+## Full detail nearer than this, by the Model detail setting.
+const FENCE_FULL_R: Array[float] = [12.0, 24.0, 34.0, 50.0]
 const FENCE_PARTS: Array[String] = ["fence_post", "fence_panel", "high_post", "high_panel"]
 ## The size each part is always drawn at (`_post`, `_panel`: a panel's length
 ## is the cell's on level ground), baked into the pieces' meshes so that an

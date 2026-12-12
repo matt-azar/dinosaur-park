@@ -160,7 +160,8 @@ static func palette() -> ImageTexture:
 
 
 ## A single animated person (staff on foot, the player): a one-instance
-## MultiMesh. Update it with set_pose().
+## MultiMesh. Update it with set_pose(). Staff on foot are drawn together
+## instead, by PersonBatch (see PersonBody).
 static func single(type: int, look: Vector4i) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -172,14 +173,21 @@ static func single(type: int, look: Vector4i) -> MultiMeshInstance3D:
 	mm.set_instance_transform(0, Transform3D())
 	mm.set_instance_color(0, Color.WHITE)
 	mm.set_instance_custom_data(0, custom(0.0, 0.0, look))
-	var mmi := MultiMeshInstance3D.new()
+	var mmi := PersonBody.new()
 	mmi.multimesh = mm
+	mmi.type = type
+	mmi.look = look
+	mmi.custom = custom(0.0, 0.0, look)
 	mmi.set_meta("look", look)
 	return mmi
 
 
 static func set_pose(mmi: MultiMeshInstance3D, phase: float, stride: float, gait := 0, pose := 0) -> void:
-	mmi.multimesh.set_instance_custom_data(0, custom(phase, stride, mmi.get_meta("look"), gait, pose))
+	var c := custom(phase, stride, mmi.get_meta("look"), gait, pose)
+	if mmi is PersonBody:
+		(mmi as PersonBody).pose(c)
+	else:
+		mmi.multimesh.set_instance_custom_data(0, c)
 
 
 ## Pose the same weighted vertices on the CPU for a static seated passenger.
@@ -290,6 +298,38 @@ static func self_test() -> Array[String]:
 				and posed.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV] == meshes()[i].surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]:
 			baked += 1
 	if baked != TYPES.size():
+		ok = false
+	# Staff on foot are drawn together (PersonBatch): a body under a walker
+	# joins, follows the walker, leaves while hidden and when freed, and a
+	# body anywhere else draws itself.
+	var batch := PersonBatch.current
+	var batched := batch != null
+	if batched:
+		var before := batch.count()
+		var walker := StaffWalker.new()
+		walker.set_process(false)
+		batch.add_child(walker)
+		var body := single(TYPE_RANGER, Vector4i(1, 1, 1, 1)) as PersonBody
+		walker.add_child(body)
+		batched = body.slot >= 0 and body.layers == 0 and batch.count() == before + 1
+		var moves := batch.moves
+		walker.position = Vector3(5, 0, 7)
+		body.force_update_transform()
+		batched = batched and batch.moves == moves + 1
+		set_pose(body, 1.0, 0.4)
+		batched = batched and is_equal_approx(body.custom.g, 0.4)
+		walker.visible = false
+		batched = batched and body.slot < 0 and body.layers == 1 and batch.count() == before
+		walker.visible = true
+		batched = batched and body.slot >= 0 and batch.count() == before + 1
+		var lone := single(TYPE_RANGER, Vector4i(1, 1, 1, 1)) as PersonBody
+		batch.add_child(lone)
+		batched = batched and lone.slot < 0 and lone.layers == 1
+		lone.free()
+		walker.free()
+		batched = batched and batch.count() == before
+	if not batched:
+		out.append("PEOPLE staff on foot are not drawn together as they should be")
 		ok = false
 	out.append("PEOPLETEST %s: %d types, guests average %d tris (budget %d tris, %d verts), %d bad looks, %d of %d baked" % [
 			"PASS" if ok else "FAIL", TYPES.size(), total / maxi(guests, 1), MAX_TRIS, MAX_VERTS, bad, baked, TYPES.size()])
