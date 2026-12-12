@@ -104,6 +104,17 @@ const Core = struct {
         if (x != r2.next() or x == r3.next() or x == r4.next() or x == r5.next()) return 11;
         const f = r1.float();
         if (f < 0.0 or f >= 1.0) return 12;
+        // Reading an array never copies it: a second handle reads the very
+        // same numbers, and only writing through one makes it a copy.
+        var one = gd.PackedFloat64Array.init();
+        defer one.deinit();
+        one.resize(64);
+        @memset(one.itemsMut(), 1.5);
+        var two = one.share();
+        defer two.deinit();
+        if (one.items().ptr != two.items().ptr or two.items()[63] != 1.5) return 13;
+        two.itemsMut()[0] = 2.5;
+        if (one.items().ptr == two.items().ptr or one.items()[0] != 1.5 or two.items()[0] != 2.5) return 14;
         return 0;
     }
 

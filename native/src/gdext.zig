@@ -28,12 +28,17 @@ pub const Vector3 = extern struct {
     pub const variant_type = c.GDEXTENSION_VARIANT_TYPE_VECTOR3;
 };
 
-pub fn Packed(comptime Elem: type, comptime vtype: c_uint, comptime index_name: [*:0]const u8) type {
+pub fn Packed(comptime Elem: type, comptime vtype: c_uint, comptime index_name: [:0]const u8) type {
     return extern struct {
         raw: [2]usize = .{ 0, 0 },
         const Self = @This();
         pub const variant_type = vtype;
+        // The engine has two ways to an element. The writing one first makes
+        // the handle the data's only owner, which copies an array anyone else
+        // holds (and the script always still holds the one it passed in). The
+        // reading one never copies.
         var index_fn: ?*const fn (?*const anyopaque, i64) callconv(.c) ?*anyopaque = null;
+        var index_const_fn: ?*const fn (?*const anyopaque, i64) callconv(.c) ?*const anyopaque = null;
         var size_fn: c.GDExtensionPtrBuiltInMethod = null;
         var resize_fn: c.GDExtensionPtrBuiltInMethod = null;
         var ctor0: c.GDExtensionPtrConstructor = null;
@@ -42,7 +47,9 @@ pub fn Packed(comptime Elem: type, comptime vtype: c_uint, comptime index_name: 
 
         fn load() void {
             if (dtor != null) return;
-            index_fn = @ptrCast(get_proc.?(index_name));
+            index_fn = @ptrCast(get_proc.?(index_name.ptr));
+            const const_name: [:0]const u8 = index_name ++ "_const";
+            index_const_fn = @ptrCast(get_proc.?(const_name.ptr));
             const get_method = proc(c.GDExtensionInterfaceVariantGetPtrBuiltinMethod, "variant_get_ptr_builtin_method");
             var n = name("size");
             size_fn = get_method.?(vtype, &n, 3173160232);
@@ -84,13 +91,18 @@ pub fn Packed(comptime Elem: type, comptime vtype: c_uint, comptime index_name: 
             const args = [_]?*const anyopaque{&want};
             resize_fn.?(self, &args, &r, 1);
         }
+        /// To read only. Never copies: an array the script passed in, or a
+        /// handle kept with `share()`, stays the script's own data. So what it
+        /// returns is good only until the array is next written or resized,
+        /// by either side.
         pub fn items(self: *const Self) []const Elem {
             const n = self.len();
             if (n == 0) return &.{};
-            const p: [*]const Elem = @ptrCast(@alignCast(index_fn.?(self, 0)));
+            const p: [*]const Elem = @ptrCast(@alignCast(index_const_fn.?(self, 0)));
             return p[0..n];
         }
-        /// Writable: makes this handle the data's only owner first.
+        /// Writable: makes this handle the data's only owner first (a copy, if
+        /// anyone else holds the data).
         pub fn itemsMut(self: *Self) []Elem {
             const n = self.len();
             if (n == 0) return &.{};
