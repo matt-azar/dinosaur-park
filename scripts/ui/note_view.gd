@@ -33,7 +33,7 @@ func _process(_delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	var pl := Game.player
-	if not (event is InputEventKey) or not event.pressed or event.echo or (event as InputEventKey).keycode != KEY_J:
+	if not (event is InputEventKey) or not event.pressed or event.echo or not Keys.hit((event as InputEventKey).keycode, "notes"):
 		return
 	if not Outpost.active() or pl == null or not Survival.active(pl) or pl.keys_taken() or pl.pack_open:
 		return
@@ -84,7 +84,7 @@ func _card() -> void:
 		draw_string(_font, Vector2(box.position.x + 20, y), l, HORIZONTAL_ALIGNMENT_LEFT, WIDE - 40.0, 15, INK)
 		y += 21.0
 	var k := Outpost.read.find(String(Outpost.reading.get("id", "")))
-	var foot := "Note %d of %d found.  J: %s" % [k + 1, Outpost.read.size(), "next" if k < Outpost.read.size() - 1 else "put it away"]
+	var foot := "Note %d of %d found.  %s: %s" % [k + 1, Outpost.read.size(), Keys.short("notes"), "next" if k < Outpost.read.size() - 1 else "put it away"]
 	draw_string(_font, Vector2(box.position.x + 20, box.end.y - 12), foot, HORIZONTAL_ALIGNMENT_LEFT, WIDE - 40.0, 12, FADED)
 
 

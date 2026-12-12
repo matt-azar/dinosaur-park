@@ -294,7 +294,7 @@ func _process(delta: float) -> void:
 	_breath += delta
 	mark_t = maxf(0.0, mark_t - delta)
 	_gasp = maxf(0.0, _gasp - delta)
-	var want_hold := sighting and _gasp <= 0.0 and lungs > 0.0 and Input.is_key_pressed(KEY_CTRL) and player != null and not player.keys_taken()
+	var want_hold := sighting and _gasp <= 0.0 and lungs > 0.0 and Keys.held("breath") and player != null and not player.keys_taken()
 	if want_hold:
 		lungs = maxf(0.0, lungs - delta / BREATH_HOLD)
 		if lungs <= 0.0:

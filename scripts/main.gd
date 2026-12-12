@@ -52,6 +52,7 @@ extends Node3D
 ##   --lodge             with --demo: an Employee Lodge by the landing, to look at (prints its cell)
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
 ##   --tickettest       with --demo: child and senior discounts, what a party pays at the gate, the shares saved
+##   --keytest          with --demo: key bindings (Keys): rebinding, saving, clashes, prompts, the menu
 ##   --menutest         with --demo: the Esc menu's tabs in a park, a reserve and on the title
 ##   --nativetest       the native library (native/, docs/native.md) gives the GDScript's answers; with --nonative, that it is off
 ##   --terraintest      the island generator: same seed same island, limits, sea at the edge, a gentle landing, mountains away from it
@@ -1151,7 +1152,7 @@ func _interior_test() -> void:
 		var front := map.access_cells(b, "visitor")
 		var from := map.cell_center(front[0]) if not front.is_empty() else b.center() + Vector3(0, 0, b.size.y * Game.CELL * 0.5 + 1.0)
 		pl.position = from
-		var prompt := "E: " + pl._building_action(b)
+		var prompt := Keys.short("interact") + ": " + pl._building_action(b)
 		if t == "food_stand":
 			pl.take_wheel()
 		else:
@@ -2639,6 +2640,8 @@ func _ready() -> void:
 		add_child(TicketTest.new(self))
 	if _args.has("menutest"):
 		add_child(MenuTest.new(self))
+	if _args.has("keytest"):
+		add_child(KeyTest.new(self))
 	if _args.has("terraintest"):
 		add_child(TerrainTest.new())
 	if _args.has("nativetest"):
@@ -3146,28 +3149,27 @@ func _unhandled_input(event: InputEvent) -> void:
 	if get_viewport().gui_get_focus_owner() is LineEdit:
 		return   # typing a name or a question
 	if event is InputEventKey and event.pressed and not event.echo:
-		match (event as InputEventKey).keycode:
-			KEY_SPACE:
-				# Flying the helicopter, Space climbs.
-				# Walking, Space jumps (Matt, 2026-12-12: no pause key there). It pauses in the park view.
-				if not rig.walking():
-					Game.toggle_pause()
-			KEY_1:
-				Game.set_speed(1.0)
-			KEY_2:
-				Game.set_speed(2.0)
-			KEY_3:
-				Game.set_speed(4.0)
-			KEY_M:
-				hud.toggle_minimap()
-			KEY_N:
-				hud.toggle_manager()
-			KEY_F3:
-				Settings.set_value("show_stats", not Settings.show_stats)
-			KEY_F5:
-				SaveSystem.save(SaveSystem.QUICK)
-			KEY_F9:
-				SaveSystem.load_slot(SaveSystem.QUICK, get_tree())
+		var code := (event as InputEventKey).keycode
+		# Flying the helicopter, Space climbs.
+		# Walking, Space jumps (Matt, 2026-12-12: no pause key there). It pauses in the park view.
+		if Keys.hit(code, "pause") and not rig.walking():
+			Game.toggle_pause()
+		elif Keys.hit(code, "speed_1"):
+			Game.set_speed(1.0)
+		elif Keys.hit(code, "speed_2"):
+			Game.set_speed(2.0)
+		elif Keys.hit(code, "speed_3"):
+			Game.set_speed(4.0)
+		elif Keys.hit(code, "map"):
+			hud.toggle_minimap()
+		elif Keys.hit(code, "advice"):
+			hud.toggle_manager()
+		elif Keys.hit(code, "stats"):
+			Settings.set_value("show_stats", not Settings.show_stats)
+		elif Keys.hit(code, "quick_save"):
+			SaveSystem.save(SaveSystem.QUICK)
+		elif Keys.hit(code, "quick_load"):
+			SaveSystem.load_slot(SaveSystem.QUICK, get_tree())
 
 
 # --- World setup -------------------------------------------------------------

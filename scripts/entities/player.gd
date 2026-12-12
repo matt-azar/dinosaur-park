@@ -744,13 +744,13 @@ func _walk(delta: float) -> void:
 	var input := Vector2.ZERO
 	if keys_taken():
 		return
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if Keys.held("forward"):
 		input.y += 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if Keys.held("back"):
 		input.y -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if Keys.held("right"):
 		input.x += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if Keys.held("left"):
 		input.x -= 1.0
 	if input == Vector2.ZERO:
 		return
@@ -906,7 +906,7 @@ func running() -> bool:
 	# In a reserve Shift crouches. In a park Shift held gives the other pace.
 	if rifle != null and Game.reserve:
 		return run_on
-	return run_on != Input.is_key_pressed(KEY_SHIFT)
+	return run_on != Keys.held("pace")
 
 
 ## Space: a jump from standing on dry ground. Crouched or lying down, he gets up instead.
@@ -1073,19 +1073,24 @@ func facing() -> float:
 
 
 ## The nearest thing E would use: {"obj": Object, "prompt": String} or {}.
+## "W / S: forward, brake and reverse     A / D: steer" with the player's keys.
+static func _drive_keys() -> String:
+	return "%s / %s: forward, brake and reverse     %s / %s: steer" % [Keys.short("forward"), Keys.short("back"), Keys.short("left"), Keys.short("right")]
+
+
 func target() -> Dictionary:
 	if busy == "view":
-		return {"obj": null, "prompt": "E or move: come back down"}
+		return {"obj": null, "prompt": "%s or move: come back down" % Keys.short("interact")}
 	if busy == "ride" and is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
-		return {"obj": riding, "prompt": "E: get off at the %s" % riding.current_stop().display_name()}
+		return {"obj": riding, "prompt": "%s: get off at the %s" % [Keys.short("interact"), riding.current_stop().display_name()]}
 	if busy == "drive" and is_instance_valid(driving):
-		var out := "F" if rifle != null and Game.reserve else "E"   # a reserve on foot: F uses, E is the pack
+		var out := Keys.short("use") if rifle != null and Game.reserve else Keys.short("interact")   # a reserve on foot: F uses, E is the pack
 		var work := _job_line(driving)
 		if work != "":
 			return {"obj": driving, "prompt": work + ("     %s: get out" % out if driving.can_get_out() else "")}
 		if driving.can_get_out():
-			return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     %s: get out" % out}
-		return {"obj": driving, "prompt": "W / S: forward, brake and reverse     A / D: steer     Stop and press %s to get out" % out}
+			return {"obj": driving, "prompt": "%s     %s: get out" % [_drive_keys(), out]}
+		return {"obj": driving, "prompt": "%s     Stop and press %s to get out" % [_drive_keys(), out]}
 	if busy == "fly" and is_instance_valid(heli):
 		if heli.on_call():
 			return {"obj": heli, "prompt": "The pilot has the controls: %s" % heli.status.to_lower()}
@@ -1093,15 +1098,15 @@ func target() -> Dictionary:
 			return {"obj": heli, "prompt": "The rotor is spinning up..."}
 		var work := _job_line(heli)
 		if work == "" and not heli.waiting_call().is_empty():
-			work = "H: let the pilot take the call"
+			work = "%s: let the pilot take the call" % Keys.short("hand_call")
 		if heli.gun_on:
-			return {"obj": heli, "prompt": "Gun live: hold the left mouse button to fire%s     G: gun off%s" % [
-				" at the reticle" if rig.mode == "first" else " (V: your own view, with a reticle to aim by)", "     " + work if work != "" else ""]}
+			return {"obj": heli, "prompt": "Gun live: hold the left mouse button to fire%s     %s: gun off%s" % [
+				" at the reticle" if rig.mode == "first" else " (%s: your own view, with a reticle to aim by)" % Keys.short("view"), Keys.short("gun"), "     " + work if work != "" else ""]}
 		if work != "":
-			return {"obj": heli, "prompt": work + ("     E: get out" if heli.can_alight() else "")}
+			return {"obj": heli, "prompt": work + ("     %s: get out" % Keys.short("interact") if heli.can_alight() else "")}
 		if heli.can_alight():
-			return {"obj": heli, "prompt": "Space: take off     E: get out"}
-		return {"obj": heli, "prompt": "W / S: forward, back     A / D: turn     Space: climb     C: descend     G: gun     Land and press E to get out"}
+			return {"obj": heli, "prompt": "%s: take off     %s: get out" % [Keys.short("climb"), Keys.short("interact")]}
+		return {"obj": heli, "prompt": "%s / %s: forward, back     %s / %s: turn     %s: climb     %s: descend     %s: gun     Land and press %s to get out" % [Keys.short("forward"), Keys.short("back"), Keys.short("left"), Keys.short("right"), Keys.short("climb"), Keys.short("descend"), Keys.short("gun"), Keys.short("interact")]}
 	if busy == "inside" and inside != null:
 		return inside.target(position, facing())
 	if busy == "deck" and deck != null:
@@ -1693,7 +1698,7 @@ func board_bus(bus: Vehicle) -> void:
 	wait_stop = null
 	busy = "ride"
 	rig.face_direction(bus.global_transform.basis.z, -0.05)
-	say("Driver", "Hop on! Press E at the stop you want.")
+	say("Driver", "Hop on! Press %s at the stop you want." % Keys.short("interact"))
 
 
 ## Off the tour jeep or bus at `c`.
@@ -1870,7 +1875,7 @@ var _shift_crouch := false
 func _hold_shift() -> void:
 	if rifle == null or not Game.reserve or rig == null or not rig.walking():
 		return
-	var down := Input.is_key_pressed(KEY_SHIFT) and busy == "" and not keys_taken() and talk.is_empty()
+	var down := Keys.held("crouch_hold") and busy == "" and not keys_taken() and talk.is_empty()
 	if down and stance == Stance.STAND and not swimming and leap <= 0.0:
 		_set_stance(Stance.CROUCH)
 		_shift_crouch = stance == Stance.CROUCH

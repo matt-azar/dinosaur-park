@@ -272,9 +272,9 @@ static func ate_raw(pl: Player) -> void:
 static func status(pl: Player) -> Array:
 	var out: Array = []
 	if pl.bleed > 0.0:
-		out.append(["Bleeding. H: bandage", Color(1.0, 0.45, 0.4)])
+		out.append(["Bleeding. %s: bandage" % Keys.short("bandage"), Color(1.0, 0.45, 0.4)])
 	if pl.sprain > 0.0:
-		out.append(["Sprained leg, bound" if pl.sprain_bound else "Sprained leg. H: bind it", Color(1.0, 0.75, 0.45)])
+		out.append(["Sprained leg, bound" if pl.sprain_bound else "Sprained leg. %s: bind it" % Keys.short("bandage"), Color(1.0, 0.75, 0.45)])
 	if pl.sick > 0.0:
 		out.append(["Sick", Color(0.75, 0.9, 0.45)])
 	if pl.cold >= 1.0:

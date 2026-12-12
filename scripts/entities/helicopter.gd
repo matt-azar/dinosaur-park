@@ -211,10 +211,10 @@ func waiting_call() -> Dictionary:
 		for c in Game.medical.cases:
 			var g: Visitor = Game.live(c["guest"])
 			if c["by"] == null and is_instance_valid(g) and not g.dead and not g.hidden:
-				return {"key": g, "text": "%s is down, %s. Land beside %s and press F, or H and I'll fly it." % [g.display_name, _bearing(g.position), g.him()]}
+				return {"key": g, "text": "%s is down, %s. Land beside %s and press %s, or %s and I'll fly it." % [g.display_name, _bearing(g.position), g.him(), Keys.short("drive"), Keys.short("hand_call")]}
 	for d in Game.dinosaurs:
 		if d.loose and not d.dead and not d.carried and d.state != Dinosaur.State.SLEEP and (Game.staff == null or Game.staff.ranger_for(d) == null):
-			return {"key": d, "text": "%s is loose, %s. Get over it and press F to dart it, or H and I'll see to it." % [d.display_name, _bearing(d.position)]}
+			return {"key": d, "text": "%s is loose, %s. Get over it and press %s to dart it, or %s and I'll see to it." % [d.display_name, _bearing(d.position), Keys.short("drive"), Keys.short("hand_call")]}
 	return {}
 
 
@@ -565,6 +565,14 @@ func _floor(x: float, z: float) -> float:
 ## The owner at the controls: W / S forward and back, A / D turn, Space up,
 ## C or Ctrl down. It cannot be flown into a building or a tree (it stops short)
 ## and the ground pushes it up.
+## The descend keys held. In a browser Ctrl + W closes the tab, so Ctrl never descends there.
+func _descending() -> bool:
+	for c: int in Keys.keys("descend"):
+		if Input.is_key_pressed(c) and not (c == KEY_CTRL and OS.has_feature("web")):
+			return true
+	return false
+
+
 func _fly_manual(dt: float) -> void:
 	status = "You are flying it"
 	rotor = minf(1.0, rotor + dt / SPOOL_TIME)
@@ -573,9 +581,9 @@ func _fly_manual(dt: float) -> void:
 	var turn := 0.0
 	var up := 0.0
 	if not typing and pilot.rig != null and pilot.rig.walking():
-		fwd = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
-		turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
-		up = float(Input.is_key_pressed(KEY_SPACE)) - float(Input.is_key_pressed(KEY_C) or (Input.is_key_pressed(KEY_CTRL) and not OS.has_feature("web")))  # in a browser Ctrl + W closes the tab
+		fwd = float(Keys.held("forward")) - float(Keys.held("back"))
+		turn = float(Keys.held("left")) - float(Keys.held("right"))
+		up = float(Keys.held("climb")) - float(_descending())
 	if test_input != Vector3.INF:
 		fwd = test_input.x
 		turn = test_input.y

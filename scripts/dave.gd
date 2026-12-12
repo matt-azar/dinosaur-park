@@ -1226,10 +1226,8 @@ func _a_how_controls(q: Dictionary) -> Dictionary:
 	if any.call(["move", "relocate"]):
 		return _say("Click a building and use Move in its panel. It costs %d%% of the building's price. Click a dinosaur and use Move in its panel (%s). The Park Entrance tool moves the entrance (%s)." % [roundi(Game.BUILDING_MOVE_SHARE * 100.0), _m(Game.MOVE_COST), _m(Game.ENTRANCE_MOVE_COST)])
 	var keys: Array[String] = []
-	for key: int in BuildTool.HOTKEYS:
-		var h: Array = BuildTool.HOTKEYS[key]
-		if String(h[2]) != "":
-			keys.append("%s %s" % [OS.get_keycode_string(key), h[2]])
+	for id: String in BuildTool.TOOL_KEYS:
+		keys.append("%s %s" % [Keys.short(id), BuildTool.TOOL_KEYS[id][2]])
 	return _say("Pick a tool from the bar at the bottom or by its key, then right-click to build. Left-click always inspects, left-drag moves the view. Keys: %s. Space pauses, 1 2 3 set the speed, Tab walks, M the minimap, N my window, Esc the menu." % ", ".join(keys))
 
 

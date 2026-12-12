@@ -880,7 +880,7 @@ func _player_steps() -> void:
 		return   # wading or swimming: no footfalls
 	var c := Game.map.world_to_cell(pl.position)
 	var hard := Game.map.in_bounds(c) and (Game.map.path[Game.map.idx_v(c)] == 1 or Game.map.is_road(c))
-	var run: bool = pl.running() if pl.has_method("running") else Input.is_key_pressed(KEY_SHIFT)
+	var run: bool = pl.running() if pl.has_method("running") else Keys.held("pace")
 	at("step_path" if hard else "step_grass", pl.position, 2.0 if run else 0.0, _rng.randf_range(0.9, 1.1))
 
 

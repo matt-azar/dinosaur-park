@@ -374,8 +374,8 @@ func _manual(dt: float) -> void:
 		throttle = test_input.x
 		turn = test_input.y
 	elif pilot.rig != null and pilot.rig.walking() and not pilot.keys_taken():
-		throttle = float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))
-		turn = float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)) - float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))
+		throttle = float(Keys.held("forward")) - float(Keys.held("back"))
+		turn = float(Keys.held("left")) - float(Keys.held("right"))
 	drive.manual(throttle, turn, dt, top_speed())
 	_heading = drive.heading
 	_speed = drive.speed

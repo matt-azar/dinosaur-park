@@ -27,25 +27,25 @@ const POND_DEPTH := -1.6
 const DOME_REACH := 30
 ## Building kinds that guests (or cleaners) reach from a path.
 const PATH_KINDS: Array[String] = ["shop", "viewing", "shelter", "tour", "rest", "play", "decor", "attraction", "resort", "cleaning", "tower", "dome_entrance", "guest_services", "clinic", "security"]
-## Tool hotkeys: key -> [tool, arg, what it is called in the help]. R is
-## contextual: while placing a building or the entrance it rotates it.
-## (WASD, Q/E, Z/C, V, M, N, Space, 1-3, Tab, F3, F5 and F9 belong to the camera and the game.)
-const HOTKEYS := {
-	KEY_I: ["select", "", "inspect"],
-	KEY_P: ["path", "", "path"],
-	KEY_R: ["road", "", "road"],
-	KEY_F: ["fence", "", "fence"],
-	KEY_H: ["fence", "high", "high-security fence"],
-	KEY_K: ["track", "", "tour track"],
-	KEY_T: ["tree", "", "trees"],
-	KEY_G: ["rock", "", "rocks"],
-	KEY_U: ["raise", "", "raise ground"],
-	KEY_J: ["lower", "", "lower ground"],
-	KEY_L: ["flatten", "", "level ground"],
-	KEY_O: ["pond", "", "dig pond"],
-	KEY_X: ["bulldoze", "", "bulldoze"],
-	KEY_B: ["measure", "", "measure"],
-	KEY_DELETE: ["bulldoze", "", ""],
+## Tool hotkeys: action id (`Keys.ACTIONS`) -> [tool, arg, what it is called
+## in the help]. The key comes from Keys, so the player may change it. R is
+## contextual: while placing a building or the entrance it rotates it
+## (`Keys` "rotate"). The camera's and the game's keys are in Keys too.
+const TOOL_KEYS := {
+	"tool_select": ["select", "", "inspect"],
+	"tool_path": ["path", "", "path"],
+	"tool_road": ["road", "", "road"],
+	"tool_fence": ["fence", "", "fence"],
+	"tool_high": ["fence", "high", "high-security fence"],
+	"tool_track": ["track", "", "tour track"],
+	"tool_tree": ["tree", "", "trees"],
+	"tool_rock": ["rock", "", "rocks"],
+	"tool_raise": ["raise", "", "raise ground"],
+	"tool_lower": ["lower", "", "lower ground"],
+	"tool_flatten": ["flatten", "", "level ground"],
+	"tool_pond": ["pond", "", "dig pond"],
+	"tool_bulldoze": ["bulldoze", "", "bulldoze"],
+	"tool_measure": ["measure", "", "measure"],
 }
 
 var camera: Camera3D
@@ -263,23 +263,26 @@ func _unhandled_input(event: InputEvent) -> void:
 				Game.select(null)
 			else:
 				menu_requested.emit()
-		elif k.keycode == KEY_R and (tool == "building" or tool == "entrance" or tool == "relocate"):
+		elif Keys.hit(k.keycode, "rotate") and (tool == "building" or tool == "entrance" or tool == "relocate"):
 			rot = (rot + 1) % 4
 			_preview_key = ""
-		elif k.keycode == KEY_R and tool == "rock":
+		elif Keys.hit(k.keycode, "rotate") and tool == "rock":
 			rock_shape = rock_shape + 1 if rock_shape < Rocks.SHAPES - 1 else -1
 			_preview_key = ""
-		elif HOTKEYS.has(k.keycode) and not k.ctrl_pressed and not k.alt_pressed:
-			var h: Array = HOTKEYS[k.keycode]
-			set_tool(h[0], h[1])
+		elif not k.ctrl_pressed and not k.alt_pressed:
+			for id: String in TOOL_KEYS:
+				if Keys.hit(k.keycode, id):
+					var h: Array = TOOL_KEYS[id]
+					set_tool(h[0], h[1])
+					break
 
 
 ## The hotkey letter for a tool ("" if none).
 static func hotkey_for(t: String, a: String) -> String:
-	for key: int in HOTKEYS:
-		var h: Array = HOTKEYS[key]
-		if h[0] == t and h[1] == a and String(h[2]) != "":
-			return OS.get_keycode_string(key)
+	for id: String in TOOL_KEYS:
+		var h: Array = TOOL_KEYS[id]
+		if h[0] == t and h[1] == a:
+			return Keys.short(id)
 	return ""
 
 
@@ -292,11 +295,9 @@ static func with_hotkey(label: String, t: String, a: String) -> String:
 ## "I inspect, P path, ...", for the help panel and the Controls tab.
 static func hotkey_help() -> String:
 	var bits: Array[String] = []
-	for key: int in HOTKEYS:
-		var h: Array = HOTKEYS[key]
-		if String(h[2]) != "":
-			bits.append("%s %s" % [OS.get_keycode_string(key), h[2]])
-	return ", ".join(bits) + ", Delete bulldoze"
+	for id: String in TOOL_KEYS:
+		bits.append("%s %s" % [Keys.label(id), TOOL_KEYS[id][2]])
+	return ", ".join(bits)
 
 
 ## Grows or shrinks the current tool's area. False if the tool has no area.
@@ -1786,8 +1787,8 @@ func _refresh_preview() -> void:
 				var ok := map.can_place_rock(_hover_cell)
 				var shape := rock_shape_at(_hover_cell)
 				Rocks.add(mb, Rocks.code(shape, rock_size), _hover_cell, ParkVisuals.rock_base(Game.terrain, _hover_cell), OK_COL if ok else BAD_COL)
-				hint = "Rocks (%s, about %s): right-click or right-drag to set them down, on land or in water. $%d each. Mouse wheel: size. R: shape." % [
-					"mixed shapes" if rock_shape < 0 else Rocks.NAMES[rock_shape].to_lower(), Units.dist(Rocks.width(rock_size), true), Rocks.cost(rock_size)]
+				hint = "Rocks (%s, about %s): right-click or right-drag to set them down, on land or in water. $%d each. Mouse wheel: size. %s: shape." % [
+					"mixed shapes" if rock_shape < 0 else Rocks.NAMES[rock_shape].to_lower(), Units.dist(Rocks.width(rock_size), true), Rocks.cost(rock_size), Keys.short("rotate")]
 			"bulldoze":
 				var e := map.fence_edge_near(_hover_point, 0.7)
 				if paint_size > 0:

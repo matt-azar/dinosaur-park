@@ -158,7 +158,7 @@ func _ready() -> void:
 	_root.add_child(TitanBar.new())
 	# Walking, the mouse steers the view: say how to reach the cards.
 	_advice_hint = Label.new()
-	_advice_hint.text = "Hold Alt to use the mouse"
+	_advice_hint.text = "Hold %s to use the mouse" % Keys.short("free_mouse")
 	_advice_hint.add_theme_font_size_override("font_size", 13)
 	_advice_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_advice_hint.add_theme_constant_override("outline_size", 4)
@@ -373,7 +373,7 @@ func _fill_pack(pl: Player) -> void:
 				"bandage":
 					slot.key = "H"
 					slot.title = "Bandages"
-					slot.hint = "Click to use one (H). Stops bleeding, or binds a sprained leg. Two fiber make one."
+					slot.hint = "Click to use one (%s). Stops bleeding, or binds a sprained leg. Two fiber make one." % Keys.short("bandage")
 					slot.enabled = n > 0 and (pl.bleed > 0.0 or (pl.sprain > 0.0 and not pl.sprain_bound))
 					slot.used.connect(func(right: bool) -> void:
 						if not right:
@@ -390,7 +390,7 @@ func _fill_pack(pl: Player) -> void:
 							pl.pack_open = false)
 				"cooked":
 					slot.title = "Cooked meat (spoils in %s)" % Survival.span(Ailments.keeps_left(p, "cooked"))
-					slot.hint = "Click to eat (X). Takes off a good share of hunger."
+					slot.hint = "Click to eat (%s). Takes off a good share of hunger." % Keys.short("eat")
 					slot.enabled = pl.hunger > 0.02
 					slot.used.connect(func(right: bool) -> void:
 						if right and hut != null:
@@ -410,7 +410,7 @@ func _fill_pack(pl: Player) -> void:
 					slot.count = n
 					slot.key = "T"
 					slot.title = "Canteen"
-					slot.hint = "Click to drink (T). Fill it at a lake or a pond with E."
+					slot.hint = "Click to drink (%s). Fill it at a lake or a pond with %s." % [Keys.short("sip"), Keys.short("use")]
 					slot.enabled = n > 0
 					slot.used.connect(func(right: bool) -> void:
 						if not right:
@@ -471,11 +471,11 @@ func _fill_pack(pl: Player) -> void:
 	_pack_body.add_child(about)
 	var rest := HBoxContainer.new()
 	_pack_body.add_child(rest)
-	var sl := _button(rest, "Sleep here (B)", func() -> void:
+	var sl := _button(rest, "Sleep here (%s)" % Keys.short("sleep"), func() -> void:
 		pl.pack_open = false
 		pl.sleep_rough(), "Lie down and sleep where you are. Carnivores can find you. A hut is safe.")
 	sl.disabled = pl.energy > Survival.SLEEPY
-	_button(rest, "Torch off (L)" if pl.torch_on else "Torch on (L)", func() -> void: pl.toggle_torch(), "Lights the way at night. Animals see you from much further off with it on.")
+	_button(rest, ("Torch off (%s)" if pl.torch_on else "Torch on (%s)") % Keys.short("torch"), func() -> void: pl.toggle_torch(), "Lights the way at night. Animals see you from much further off with it on.")
 	if not Camp.dropped.is_empty():
 		var lost := _label(_pack_body, "Your dropped pack: %d wood, %d raw, %d cooked. The compass shows where." % [Camp.dropped["wood"], Camp.dropped["raw"], Camp.dropped["cooked"]])
 		lost.modulate = DIM
@@ -486,7 +486,7 @@ func _fill_pack(pl: Player) -> void:
 		maxi(pl.most_kills, Survival.kill_count(pl.life_kills)), Units.dist(pl.longest_shot), pl.deaths])
 	best.modulate = DIM
 	best.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_button(_pack_body, "Close (I)", func() -> void: pl.pack_open = false)
+	_button(_pack_body, "Close (%s)" % Keys.short("inventory"), func() -> void: pl.pack_open = false)
 
 
 ## The inventory's slots: how many a pack has and how much one holds.
@@ -516,9 +516,9 @@ func set_walking(on: bool) -> void:
 	_walk_box.visible = on
 	if started:
 		if Game.reserve:
-			Game.post("On foot with a rifle: WASD to move, Space to jump, Ctrl to walk or run, hold Shift to crouch (C keeps you crouched), Z to lie down. Right mouse looks through the scope, left fires, R reloads, hold Ctrl to steady your aim. The wheel or the number keys pick the rifle or the axe. Pick what to build in the inventory, and right mouse builds it. Q is the last one. L is your torch. Carnivores hunt you, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep: F drinks and fills your canteen at a lake or pond, cuts meat from a carcass and cooks it at a fire. Meat spoils and raw meat can make you sick. X eats, T drinks from the canteen, B sleeps, H bandages a wound. E is your inventory. If you die you drop your pack and wake at your cabin. Tab leaves.")
+			Game.post("On foot with a rifle. Carnivores hunt you, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep. %s opens your inventory. Esc, then Controls, lists every key." % Keys.short("inventory"))
 			return
-		Game.post("Walking: WASD to move, Space to jump, R or Ctrl to walk or run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
+		Game.post("Walking. %s talks to people and uses what is in front, %s beside a vehicle drives it, %s goes back to the park view. Carnivores hunt you on foot. Esc, then Controls, lists every key." % [Keys.short("interact"), Keys.short("drive"), Keys.short("walk_mode")])
 
 
 ## The rifle's scope: the world through a round window, black beyond it,
@@ -629,26 +629,29 @@ func _update_walk() -> void:
 	if talking and _talk_rev != pl.talk_rev:
 		_talk_rev = pl.talk_rev
 		_fill_talk(pl)
-	_walk_reply.text = pl.reply
+	_walk_reply.text = Keys.relabel(pl.reply, Keys.context())
 	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != "" and not talking
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
 	if _walk_prompt.text == "" and pl.rifle != null and pl.busy == "" and Game.reserve:
 		match pl.held:
 			"rifle":
-				_walk_prompt.text = ("Right mouse: aim     Left mouse: fire     R: reload" if Rifle.iron() else "Right mouse: scope     Left mouse: fire     R: reload") if not pl.rifle.sighting else ("Hold Ctrl: steady" if Rifle.iron() else "Wheel: zoom     Hold Ctrl: steady")
+				var reload := Keys.short("reload")
+				_walk_prompt.text = ("Right mouse: aim     Left mouse: fire     %s: reload" % reload if Rifle.iron() else "Right mouse: scope     Left mouse: fire     %s: reload" % reload) if not pl.rifle.sighting else ("Hold %s: steady" % Keys.short("breath") if Rifle.iron() else "Wheel: zoom     Hold %s: steady" % Keys.short("breath"))
 			"axe":
 				var aim := Camp.chop_target(pl)
 				_walk_prompt.text = ("Left mouse: chop the tree" if aim.has("tree") else ("Left mouse: chop the fence down (wood back)" if aim.has("fence") else "Left mouse: take it down (half the wood back)" if aim.has("building") else "Axe: face a tree"))
 			"build":
 				var why := Camp.build_problem(pl, pl.build_pick)
-				_walk_prompt.text = (("Right mouse: build a %s (%d wood)" % [String(Camp.NAMES[pl.build_pick]).to_lower(), Camp.COST[pl.build_pick]]) if why == "" else why) + "     Wheel: back to your tools     E: pick another"
+				_walk_prompt.text = (("Right mouse: build a %s (%d wood)" % [String(Camp.NAMES[pl.build_pick]).to_lower(), Camp.COST[pl.build_pick]]) if why == "" else why) + "     Wheel: back to your tools     %s: pick another" % Keys.short("inventory")
 		if pl.energy <= Survival.SLEEPY:
-			_walk_prompt.text += "     B: sleep"
+			_walk_prompt.text += "     %s: sleep" % Keys.short("sleep")
 	elif pl.busy == "camp":
-		_walk_prompt.text = "Asleep.     Z or a move key: get up"
+		_walk_prompt.text = "Asleep.     %s or a move key: get up" % Keys.short("prone")
 	if talking:
-		_walk_prompt.text = "1 to %d: ask     E: goodbye     Hold Alt to click" % (pl.talk_choices().size() + 1)
+		_walk_prompt.text = "1 to %d: ask     %s: goodbye     Hold %s to click" % [pl.talk_choices().size() + 1, Keys.short("interact"), Keys.short("free_mouse")]
+	else:
+		_walk_prompt.text = Keys.relabel(_walk_prompt.text, Keys.context())
 	_walk_prompt.get_parent().visible = _walk_prompt.text != ""
 	var busy := {"sit": "Sitting", "ride": "Riding", "bus_wait": "Waiting for the bus", "view": "Taking in the view", "deck": ("On the viewing deck" if not pl.on_way() else ("In the tunnel" if pl.enclosed() else "On the stairs")), "sleep": "Asleep", "fly": "Flying the helicopter", "drive": "Driving", "inside": "Indoors"}
 	var wild := SurvivalHud.shown()
@@ -671,7 +674,7 @@ func _update_walk() -> void:
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100)]
 		return
 	_walk_needs.text = ("Health %d%%   |   " % roundi(pl.health * 100) if pl.health < 0.995 else "") + "%s%sHunger %d%%   Thirst %d%%   Restroom %d%%   Energy %d%%" % [
-		("Swimming   |   " if pl.swimming else "Running (R walks)   |   " if pl.running() else "Walking (R runs)   |   ") if pl.busy in ["", "inside", "deck"] else "",
+		("Swimming   |   " if pl.swimming else ("Running (%s walks)   |   " % Keys.short("run_park")) if pl.running() else ("Walking (%s runs)   |   " % Keys.short("run_park"))) if pl.busy in ["", "inside", "deck"] else "",
 		(String(busy[pl.busy]) + "   |   ") if busy.has(pl.busy) else "",
 		roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.bladder * 100), roundi(pl.energy * 100)]
 
@@ -1153,8 +1156,8 @@ func _build_corner_tools(root: Control) -> void:
 	_camera_panel.add_child(grid)
 	_button(grid, "Turn left", func() -> void: rig.rotate_by(PI / 4.0), "Q")
 	_button(grid, "Turn right", func() -> void: rig.rotate_by(-PI / 4.0), "E")
-	_button(grid, "Tilt up", func() -> void: rig.tilt_by(deg_to_rad(12.0)), "Z: look down more steeply")
-	_button(grid, "Tilt down", func() -> void: rig.tilt_by(deg_to_rad(-12.0)), "C: look out toward the horizon")
+	_button(grid, "Tilt up", func() -> void: rig.tilt_by(deg_to_rad(12.0)), "%s: look down more steeply" % Keys.short("tilt_down"))
+	_button(grid, "Tilt down", func() -> void: rig.tilt_by(deg_to_rad(-12.0)), "%s: look out toward the horizon" % Keys.short("tilt_up"))
 	_button(grid, "Zoom in", func() -> void: rig.zoom_by(0.75), "Mouse wheel")
 	_button(grid, "Zoom out", func() -> void: rig.zoom_by(1.33), "Mouse wheel")
 	_button(grid, "Top view", func() -> void: rig.toggle_top_down(), "V")
@@ -1167,13 +1170,13 @@ func _build_corner_tools(root: Control) -> void:
 	for line: String in [
 		"Left-click: inspect anything (with any tool). Double-click: follow it.",
 		"Right-click: use the build tool. Esc: back to inspecting.",
-		"Left-drag or WASD: pan.   Mouse wheel: zoom.",
+		"Left-drag or %s: pan.   Mouse wheel: zoom." % " ".join([Keys.short("forward"), Keys.short("left"), Keys.short("back"), Keys.short("right")]),
 		"With a terrain, tree, rock, path or bulldoze tool the wheel sets its size or width. Ctrl + wheel zooms.",
-		"Ctrl + left-drag (or middle-drag): turn and tilt.   Q / E: turn.   Z / C: tilt.",
-		"V: top-down view.   Home: reset the view.   R: rotate a building (while placing one).",
-		"Space: pause.   1 / 2 / 3: speed.   F5 / F9: quick save / load.   M: map.   N: park manager.",
+		"Ctrl + left-drag (or middle-drag): turn and tilt.   %s / %s: turn.   %s / %s: tilt." % [Keys.short("turn_left"), Keys.short("turn_right"), Keys.short("tilt_down"), Keys.short("tilt_up")],
+		"%s: top-down view.   %s: reset the view.   %s: rotate a building (while placing one)." % [Keys.short("top_down"), Keys.short("reset_view"), Keys.short("rotate")],
+		"%s: pause.   %s / %s / %s: speed.   %s / %s: quick save / load.   %s: map.   %s: park manager." % [Keys.short("pause"), Keys.short("speed_1"), Keys.short("speed_2"), Keys.short("speed_3"), Keys.short("quick_save"), Keys.short("quick_load"), Keys.short("map"), Keys.short("advice")],
 		"Tools: %s." % BuildTool.hotkey_help(),
-		"Tab: walk the park, and back.   Walking: WASD, R or Shift runs, E talks or uses, V third or first person.",
+		"%s: walk the park, and back. Esc, then Controls, lists every key and lets you change them." % Keys.short("walk_mode"),
 	]:
 		_text(help, line).custom_minimum_size = Vector2(470, 0)
 	_help_panel.visible = false
@@ -1211,11 +1214,11 @@ func _build_corner_tools(root: Control) -> void:
 	compass.rig = rig
 	compass.camera = build_tool.camera
 	row.add_child(compass)
-	ruler = IconButton.new("ruler", "Measure distance, bearing and height (B)")
+	ruler = IconButton.new("ruler", "Measure distance, bearing and height (%s)" % Keys.short("tool_measure"))
 	ruler.toggle_mode = true
 	ruler.pressed.connect(toggle_measure)
 	row.add_child(ruler)
-	_map_button = IconButton.new("map", "Map (M)")
+	_map_button = IconButton.new("map", "Map (%s)" % Keys.short("map"))
 	_map_button.toggle_mode = true
 	_map_button.button_pressed = Settings.show_minimap
 	_map_button.toggled.connect(func(on: bool) -> void:
@@ -1956,7 +1959,7 @@ func _drive_button(body: VBoxContainer, v: Node3D) -> void:
 		if not rig.walking():
 			rig.toggle_walk()
 		Game.player.drive_vehicle(v)
-	_button(body, "Drive it yourself", go, "Take the wheel, and do its work yourself if you like (F). The driver rides along and goes on with the job when you get out.")
+	_button(body, "Drive it yourself", go, "Take the wheel, and do its work yourself if you like (%s). The driver rides along and goes on with the job when you get out." % Keys.short("drive"))
 
 
 ## "Fly it yourself" on a helicopter or its Helipad.
@@ -1969,7 +1972,7 @@ func _fly_button(body: VBoxContainer, h: Helicopter) -> void:
 		if not rig.walking():
 			rig.toggle_walk()
 		Game.player.board_heli(h)
-	var b := _button(body, "Fly it yourself", fly, "Take the controls to see the park from above or do its work yourself (F). The pilot points out calls. H lets the pilot fly one.")
+	var b := _button(body, "Fly it yourself", fly, "Take the controls to see the park from above or do its work yourself (%s). The pilot points out calls. %s lets the pilot fly one." % [Keys.short("drive"), Keys.short("hand_call")])
 	b.disabled = not h.can_board()
 	if b.disabled:
 		b.tooltip_text = "It is out on a call: wait until it is back on its pad."
@@ -2358,7 +2361,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			for w in Game.staff.managers:
 				_text(body, "  %s" % w.status, DIM)
 			_text(body, "%d piece%s of advice at the moment." % [m.items.size(), "" if m.items.size() == 1 else "s"])
-			_button(body, "Read the advice (N)", func() -> void: open_window("manager"), "Open the Manager window.")
+			_button(body, "Read the advice (%s)" % Keys.short("advice"), func() -> void: open_window("manager"), "Open the Manager window.")
 
 
 ## The rating and its spread are always shown; the rest is the latest report

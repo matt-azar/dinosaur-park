@@ -622,155 +622,106 @@ func _slider(parent: Node, text: String, key: String, bus: String) -> void:
 ## CameraRig._walk_input, BuildTool.HOTKEYS and main._unhandled_input.
 var controls_pages: Array[VBoxContainer] = []   # the Controls tab, one per way of playing (pictures, tests)
 var _controls_picks: Array[Button] = []
+var _controls_col: VBoxContainer
+var _controls_page := 0
+var rebinding := ""               # the action waiting for a key (Keys), "" if none
+var _key_buttons := {}            # action id -> its Button in the tab
+
+## The Controls tab (Matt, 2026-12-12: the paragraphs were unreadable; then
+## "let the player change hotkeys"): a page per way of playing, picked by the
+## buttons at the top, each a table of key and short action in groups. A row
+## that is a String is an action of `Keys`: its key is a button, click it and
+## press a key. Other rows are [key, action] and fixed (the mouse, Esc).
+const CONTROLS := [
+	["Park view", [
+		["Mouse", [
+			["Left click", "Inspect anything"],
+			["Double-click", "Follow it with the camera"],
+			["Right click", "Use the build tool (hold or drag)"],
+			["Left drag", "Pan"],
+			["Ctrl + left drag", "Turn and tilt"],
+			["Middle drag", "Turn and tilt"],
+			["Wheel", "Zoom, or size of the tool"],
+			["Ctrl + wheel", "Zoom while a tool is sized"],
+			["Shift + wheel", "Tilt"],
+		]],
+		["Camera", ["forward", "back", "left", "right", "turn_left", "turn_right", "tilt_down", "tilt_up", "zoom_in", "zoom_out", "top_down", "reset_view"]],
+		["Game", ["pause", "speed_1", "speed_2", "speed_3", ["Esc", "Back, close, menu"], "walk_mode", "map", "advice", "quick_save", "quick_load", "stats"]],
+		["Build tools", ["rotate", "tool_select", "tool_path", "tool_road", "tool_fence", "tool_high", "tool_track", "tool_tree", "tool_rock",
+			"tool_raise", "tool_lower", "tool_flatten", "tool_pond", "tool_bulldoze", "tool_measure"]],
+	]],
+	["Walking", [
+		["Move", ["forward", "back", "left", "right", ["Mouse", "Look"], "jump", "run", "run_park", "pace", "crouch", ["Wheel", "Camera distance"], "view", "walk_mode"]],
+		["Act", ["interact", ["1 to 9", "Pick an answer in a conversation"], "drive", "free_mouse"]],
+	]],
+	["Driving", [
+		["Vehicle", ["drive", "forward", "back", "left", "right", "interact"]],
+	]],
+	["Helicopter", [
+		["Fly", ["interact", "forward", "back", "left", "right", "climb", "descend", ["Mouse", "Look"]]],
+		["Work", ["drive", "hand_call", "gun", ["Left mouse (hold)", "Fire"]]],
+	]],
+	["Nature reserve", [
+		["Move", ["forward", "back", "left", "right", "jump", "run", "crouch_hold", "crouch", "prone", "sleep"]],
+		["Hands", ["slot_1", "slot_2", "slot_3", ["Wheel", "Next in hand"], "swap"]],
+		["Rifle", [["Right mouse (hold)", "Aim"], ["Left mouse", "Fire"], "breath", "reload"]],
+		["Axe and spear", [["Left mouse", "Chop, or thrust the spear"], ["Right mouse", "Throw the spear"]]],
+		["Items", ["inventory", ["Right mouse", "Build what you picked"], "use", "eat", "sip", "bandage", "torch", "notes"]],
+	]],
+	["Missions", [
+		["Extra", ["slot_4", ["Esc", "Restart mission"], ["Tab", "Off: you stay on foot"]]],
+	]],
+]
+
 
 func _build_controls_tab(col: VBoxContainer) -> void:
-	var descend := "C" if OS.has_feature("web") else "C or Ctrl"
-	var tools: Array = []
-	for key: int in BuildTool.HOTKEYS:
-		var h: Array = BuildTool.HOTKEYS[key]
-		if String(h[2]) != "":
-			tools.append([OS.get_keycode_string(key), String(h[2]).capitalize()])
-	tools.append(["Delete", "Bulldoze"])
-	var sections: Array = [
-		["Park view", [
-			["Mouse", [
-				["Left click", "Inspect anything"],
-				["Double-click", "Follow it with the camera"],
-				["Right click", "Use the build tool (hold or drag)"],
-				["Left drag", "Pan"],
-				["Ctrl + left drag", "Turn and tilt"],
-				["Middle drag", "Turn and tilt"],
-				["Wheel", "Zoom, or size of the tool"],
-				["Ctrl + wheel", "Zoom while a tool is sized"],
-				["Shift + wheel", "Tilt"],
-			]],
-			["Camera", [
-				["W A S D, arrows", "Pan"],
-				["Q / E", "Turn"],
-				["Z / C", "Tilt"],
-				["+ / -", "Zoom"],
-				["V", "Top-down view"],
-				["Home", "Reset the view"],
-			]],
-			["Game", [
-				["Space", "Pause"],
-				["1 / 2 / 3", "Game speed"],
-				["Esc", "Back, close, menu"],
-				["Tab", "Walk the park"],
-				["M", "Map"],
-				["N", "Dave's advice"],
-				["F5 / F9", "Quick save / load"],
-				["F3", "Stats"],
-			]],
-			["Build tools", [["R", "Rotate while placing a building"]] + tools],
-		]],
-		["Walking", [
-			["Move", [
-				["W A S D", "Move"],
-				["Mouse", "Look"],
-				["Space", "Jump"],
-				["R, Ctrl or Caps Lock", "Walk or run"],
-				["Shift (hold)", "The other pace"],
-				["Wheel", "Camera distance"],
-				["V", "First or third person"],
-				["Tab", "Back to the park view"],
-			]],
-			["Act", [
-				["E", "Talk, use, enter, board"],
-				["1 to 9", "Pick an answer in a conversation"],
-				["F", "Drive a vehicle"],
-				["Alt (hold)", "Free the mouse to click"],
-			]],
-		]],
-		["Driving", [
-			["Vehicle", [
-				["F", "Take the wheel, or do the job"],
-				["W", "Forward"],
-				["S", "Brake, then reverse"],
-				["A / D", "Steer"],
-				["E", "Get out (stopped)"],
-			]],
-		]],
-		["Helicopter", [
-			["Fly", [
-				["E", "Board on the Helipad, or get out"],
-				["W / S", "Forward and back"],
-				["A / D", "Turn"],
-				["Space", "Climb"],
-				[descend, "Descend"],
-				["Mouse", "Look"],
-			]],
-			["Work", [
-				["F", "Dart, sling or pick up"],
-				["H", "Hand a call to the pilot"],
-				["G", "Arm or disarm the gun"],
-				["Left mouse (hold)", "Fire"],
-			]],
-		]],
-		["Nature reserve", [
-			["Move", [
-				["W A S D", "Move"],
-				["Space", "Jump, or stand up"],
-				["Ctrl or Caps Lock", "Walk or run"],
-				["Shift (hold)", "Crouch"],
-				["C", "Crouch or stand"],
-				["Z", "Lie down or get up"],
-				["B", "Sleep or wake"],
-			]],
-			["Hands", [
-				["1 / 2 / 3", "Rifle, axe, spear"],
-				["Wheel", "Next in hand"],
-				["Q", "The last one"],
-			]],
-			["Rifle", [
-				["Right mouse (hold)", "Aim"],
-				["Left mouse", "Fire"],
-				["Ctrl (aiming)", "Hold your breath"],
-				["R", "Reload"],
-			]],
-			["Axe and spear", [
-				["Left mouse", "Chop, or thrust the spear"],
-				["Right mouse", "Throw the spear"],
-			]],
-			["Items", [
-				["E or I", "Inventory (pick what to build)"],
-				["Right mouse", "Build what you picked"],
-				["F", "Cut meat, cook, drink, pick up"],
-				["X", "Eat"],
-				["T", "Drink from the canteen"],
-				["H", "Bandage"],
-				["L", "Torch"],
-				["J", "Read the notes you found"],
-			]],
-		]],
-		["Missions", [
-			["Extra", [
-				["Last number key", "Tranquilizer darts"],
-				["Esc", "Restart mission"],
-				["Tab", "Off: you stay on foot"],
-			]],
-		]],
-	]
+	_controls_col = col
+	_fill_controls()
+
+
+func _fill_controls() -> void:
+	var col := _controls_col
+	for c in col.get_children():
+		col.remove_child(c)
+		c.queue_free()
+	controls_pages.clear()
+	_controls_picks.clear()
+	_key_buttons.clear()
+	var top := HBoxContainer.new()
+	col.add_child(top)
+	var note := Label.new()
+	note.text = "Click a key, then press the new one. Esc cancels."
+	note.add_theme_color_override("font_color", Color(0.7, 0.74, 0.7))
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(note)
+	var reset := _button(top, "Reset all keys", func() -> void:
+		Keys.reset_all()
+		rebinding = ""
+		_fill_controls())
+	reset.disabled = not Keys.any_changed()
 	# One way of playing at a time, picked by the buttons at the top.
 	var picks := HFlowContainer.new()
 	picks.add_theme_constant_override("h_separation", 4)
 	picks.add_theme_constant_override("v_separation", 4)
 	col.add_child(picks)
 	var group := ButtonGroup.new()
-	var pages: Array[VBoxContainer] = []
-	for s: Array in sections:
+	for pi in CONTROLS.size():
+		var s: Array = CONTROLS[pi]
 		var page := VBoxContainer.new()
 		page.add_theme_constant_override("separation", 6)
-		page.visible = pages.is_empty()
+		page.visible = pi == _controls_page
 		col.add_child(page)
-		pages.append(page)
+		controls_pages.append(page)
 		var b := Button.new()
 		b.text = String(s[0])
 		b.toggle_mode = true
 		b.button_group = group
 		b.button_pressed = page.visible
 		b.focus_mode = Control.FOCUS_NONE
-		b.toggled.connect(func(on: bool) -> void: page.visible = on)
+		b.toggled.connect(func(on: bool) -> void:
+			page.visible = on
+			if on:
+				_controls_page = pi)
 		picks.add_child(b)
 		_controls_picks.append(b)
 		for g: Array in s[1]:
@@ -784,26 +735,112 @@ func _build_controls_tab(col: VBoxContainer) -> void:
 			grid.add_theme_constant_override("h_separation", 14)
 			grid.add_theme_constant_override("v_separation", 3)
 			page.add_child(grid)
-			for row: Array in g[1]:
-				var k := Label.new()
-				k.text = String(row[0])
-				k.custom_minimum_size = Vector2(170, 0)
-				k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-				k.add_theme_color_override("font_color", Color(0.98, 0.93, 0.8))
-				var box := StyleBoxFlat.new()
-				box.bg_color = Color(1, 1, 1, 0.06)
-				box.set_corner_radius_all(4)
-				box.content_margin_left = 8
-				box.content_margin_right = 8
-				k.add_theme_stylebox_override("normal", box)
-				grid.add_child(k)
-				var a := Label.new()
-				a.text = String(row[1])
-				a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				a.custom_minimum_size = Vector2(280, 0)
-				a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				grid.add_child(a)
-	controls_pages = pages
+			for row: Variant in g[1]:
+				if row is String:
+					_key_row(grid, String(row))
+				else:
+					_fixed_row(grid, String(row[0]), String(row[1]))
+
+
+func _key_style(bg: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = bg
+	box.set_corner_radius_all(4)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	box.content_margin_top = 1
+	box.content_margin_bottom = 1
+	return box
+
+
+func _fixed_row(grid: GridContainer, key: String, what: String) -> void:
+	var k := Label.new()
+	k.text = key
+	k.custom_minimum_size = Vector2(170, 0)
+	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	k.add_theme_color_override("font_color", Color(0.75, 0.75, 0.7))
+	k.add_theme_stylebox_override("normal", _key_style(Color(1, 1, 1, 0.03)))
+	grid.add_child(k)
+	_action_label(grid, what)
+
+
+func _key_row(grid: GridContainer, id: String) -> void:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(170, 0)
+	b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	b.add_theme_stylebox_override("normal", _key_style(Color(1, 1, 1, 0.07)))
+	b.add_theme_stylebox_override("hover", _key_style(Color(0.95, 0.78, 0.36, 0.18)))
+	b.add_theme_stylebox_override("pressed", _key_style(Color(0.95, 0.78, 0.36, 0.3)))
+	b.pressed.connect(func() -> void:
+		rebinding = "" if rebinding == id else id
+		_show_keys())
+	grid.add_child(b)
+	_key_buttons[id] = b
+	_action_label(grid, Keys.title(id))
+	_show_key(id)
+
+
+func _action_label(grid: GridContainer, what: String) -> void:
+	var a := Label.new()
+	a.text = what
+	a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	a.custom_minimum_size = Vector2(280, 0)
+	a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(a)
+
+
+## Every key button's text and color (an action shows on several pages).
+func _show_keys() -> void:
+	for id: String in _key_buttons:
+		_show_key(id)
+
+
+func _show_key(id: String) -> void:
+	var b: Button = Game.live(_key_buttons.get(id))
+	if b == null:
+		return
+	var clash := Keys.clashes(id)
+	var col := Color(0.98, 0.93, 0.8)
+	if rebinding == id:
+		b.text = "Press a key..."
+		col = Color(0.95, 0.78, 0.36)
+	else:
+		b.text = Keys.label(id)
+		if not clash.is_empty():
+			col = Color(1.0, 0.5, 0.42)
+		elif Keys.changed(id):
+			col = Color(0.75, 0.95, 0.7)
+	for st: String in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(st, col)
+	var tip := "Click, then press the new key."
+	if not clash.is_empty():
+		var names: Array[String] = []
+		for c: String in clash:
+			names.append(Keys.title(c))
+		tip = "Also: %s. Click, then press the new key." % ", ".join(names)
+	if Keys.changed(id):
+		tip += " Was %s." % _default_label(id)
+	b.tooltip_text = tip
+
+
+func _default_label(id: String) -> String:
+	var bits: Array[String] = []
+	for c: int in Keys.defaults(id):
+		bits.append(Keys.key_name(c))
+	return " or ".join(bits)
+
+
+## Takes the next key for the action being rebound. Esc cancels.
+func _input(event: InputEvent) -> void:
+	if rebinding == "" or not is_open() or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	var code := (event as InputEventKey).keycode
+	if code != KEY_ESCAPE:
+		Keys.bind(rebinding, code)
+	rebinding = ""
+	get_viewport().set_input_as_handled()
+	_fill_controls()
 
 
 ## Shows the Controls tab's page `i` (pictures).
@@ -852,6 +889,9 @@ func close() -> void:
 	if not is_open():
 		return
 	close_browser()
+	if rebinding != "":
+		rebinding = ""
+		_show_keys()
 	_root.visible = false
 	Audio.ui("ui_close")
 	if not title_mode:

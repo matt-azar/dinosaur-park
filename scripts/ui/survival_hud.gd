@@ -134,7 +134,7 @@ func _hotbar(pl: Player) -> void:
 		var on := what == in_hand
 		draw_rect(r, Color(0.12, 0.14, 0.12, 0.85) if on else BACK)
 		draw_rect(r, GOLD if on else Color(1, 1, 1, 0.18), false, 2.0 if on else 1.0)
-		_text(r.position + Vector2(5, 14), str(i + 1), 12, GOLD if on else DIM)
+		_text(r.position + Vector2(5, 14), Keys.short("slot_%d" % (i + 1)) if i < 4 else "", 12, GOLD if on else DIM)
 		var title: String = Camp.SHORT[what] if Camp.SHORT.has(what) else Player.TOOL_NAMES[what]
 		_text(Vector2(r.position.x, r.position.y + 25), title, 15, INK if on else DIM, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		var sub := ""
@@ -166,9 +166,10 @@ func _hotbar(pl: Player) -> void:
 		_text(Vector2(r.position.x, r.position.y + 45), sub, 13, sub_col, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	# Above the slots: what he can eat and drink, and his wood, with their keys.
 	var p := pl.pack
-	var parts := PackedStringArray(["X eat: %d cooked, %d raw" % [int(p["cooked"]), int(p["raw"])],
-		"T drink: %d / %d" % [int(p.get("water", 0)), Survival.CANTEEN],
-		"Wood %d / %d" % [int(p["wood"]), Camp.WOOD_MOST], "H bandage: %d" % int(p.get("bandage", 0)), "E inventory", "F use"])
+	var parts := PackedStringArray(["%s eat: %d cooked, %d raw" % [Keys.short("eat"), int(p["cooked"]), int(p["raw"])],
+		"%s drink: %d / %d" % [Keys.short("sip"), int(p.get("water", 0)), Survival.CANTEEN],
+		"Wood %d / %d" % [int(p["wood"]), Camp.WOOD_MOST], "%s bandage: %d" % [Keys.short("bandage"), int(p.get("bandage", 0))],
+		"%s inventory" % Keys.short("inventory"), "%s use" % Keys.short("use")])
 	# Centered, but clear of the vitals box and the minimap in a narrow window
 	# (the desktop tiling the game beside another, 2026-12-12): closer spacing
 	# first, then as far right of the vitals as it fits.
@@ -348,4 +349,4 @@ func _breath(pl: Player) -> void:
 	var at := Vector2((size.x - w) * 0.5, size.y * 0.5 + minf(size.x, size.y) * 0.27)
 	draw_rect(Rect2(at, Vector2(w, 5)), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(at, Vector2(w * r.lungs, 5)), Color(0.85, 0.9, 0.95, 0.85))
-	_text(Vector2(at.x - 40, at.y + 20), "Holding your breath" if r.holding else "Hold Ctrl: steady", 13, INK, HORIZONTAL_ALIGNMENT_CENTER, w + 80)
+	_text(Vector2(at.x - 40, at.y + 20), "Holding your breath" if r.holding else "Hold %s: steady" % Keys.short("breath"), 13, INK, HORIZONTAL_ALIGNMENT_CENTER, w + 80)

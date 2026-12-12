@@ -45,6 +45,7 @@ securitytest | --demo --securitytest
 marketingtest | --demo --marketingtest
 tickettest   | --demo --tickettest
 menutest     | --demo --menutest
+keytest      | --demo --keytest
 lodgetest    | --demo --lodgetest
 shifttest    | --demo --speed=4 --shifttest
 audittest    | --demo --audittest
