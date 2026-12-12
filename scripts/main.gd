@@ -28,6 +28,7 @@ extends Node3D
 ##   --menutab=N         with --window=menu: open that menu tab
 ##   --units=D,H         distances in meters, yards or feet (0, 1, 2) and heights in meters or feet (0, 1) for this run
 ##   --benchmark[=all|N] the frame-rate benchmark on the showcase park (scripts/benchmark.gd)
+##   --rendercount [--rcout=CSV]  draw calls and triangles kind by kind from the benchmark's five shots (scripts/render_count.gd)
 ##   --nodraw            headless: simulate without drawing or posing (balance runs, same results)
 ##   --preset=N          apply graphics preset N (0 Low .. 3 Ultra) at start (saved to settings)
 ##   --mapimg=PATH       save the minimap picture of the whole island as a PNG, then quit
@@ -2090,7 +2091,7 @@ func _ready() -> void:
 	# long balance runs (tools/test/reserve_runs.py). The simulation must not read
 	# anything this skips, so a run gives the same lines with or without it.
 	Game.no_draw = _args.has("nodraw") and DisplayServer.get_name() == "headless"
-	if _args.has("benchmark") and Game.pending_load.is_empty():
+	if (_args.has("benchmark") or (_args.has("rendercount") and not _args.has("load"))) and Game.pending_load.is_empty():
 		Game.pending_load = SaveSystem.read_showcase()   # the benchmark's fixed scene
 	var save: Dictionary = Game.pending_load
 	# On screen --load reads the save here, so the park is built once, behind
@@ -2266,6 +2267,7 @@ func _ready() -> void:
 		var bench := Benchmark.new()
 		bench.setup(self, rig, String(_args["benchmark"]))
 		add_child(bench)
+	if _args.has("rendercount"): add_child(RenderCount.new().setup(self, rig, _args))   # scripts/render_count.gd
 	var player := Player.new()
 	player.rig = rig
 	add_child(player)
