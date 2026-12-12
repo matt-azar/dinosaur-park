@@ -1373,6 +1373,8 @@ func _walk_test() -> void:
 			best = maxf(best, from.distance_to(pl.position))
 			pl.position = from
 		s["walked"] = best
+		# On foot in a park the ground counts too: trees are solid, slopes slow him.
+		s["rough"] = pl._rough_going() and Player.slope_share(0.6) < 0.8
 		# Blocked by buildings; open water can be walked into.
 		var bld: Building = null
 		for b in Game.buildings:
@@ -1449,7 +1451,7 @@ func _walk_test() -> void:
 			Settings.set_value("walk_view", kept)
 			print("WALKVIEW V to first %s, V back to third %s, Tab out %s, Tab in again in the view last used %s" % [first, third, orbit, again])
 			first = first and third and again
-			var ok: bool = s["cursor"] and s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["blocked_building"] and s["blocked_water"] \
+			var ok: bool = s["cursor"] and s["mode"] == "third" and s["on_path"] and float(s["walked"]) > 1.5 and s["rough"] and s["blocked_building"] and s["blocked_water"] \
 				and s["drank"] and String(s["talk"]) != "" and s["selected"] and back and float(s.get("max_dist", 0.0)) > 10.0 and first and orbit and feet < 0.05
 			print("WALKTEST %s (on path %s, walked %.1f m in 1 s, blocked by building %s, may enter water %s; \"%s\" -> drank %s; talk: %s; \"%s\" -> rode %s, back %s after %.0f s, went %.0f m out; feet %.2f m off the ground; first person %s, back to strategy view %s)" % [
 				"PASS" if ok else "FAIL", s["on_path"], s["walked"], s["blocked_building"], s["blocked_water"], s["drink_prompt"], s["drank"],

@@ -48,6 +48,7 @@ var _talk_rev := -1
 var _walk_prompt: Label
 var _walk_needs: Label
 var _hurt: ColorRect        # walk mode: a red flash when a dinosaur bites the owner
+var _hurt_arc: Control      # walk mode in a park: a red arc on the side the bite came from (a reserve's is SurvivalHud's)
 var _crosshair: Label
 var _reticle: Control        # the gun's sight, in place of the cross while it is live
 var _hip_gap := 0.0          # pixels: the rifle's loose crosshair from the hip, 0 for the gun's reticle
@@ -210,6 +211,12 @@ func _build_walk(root: Control) -> void:
 	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hurt.visible = false
 	root.add_child(_hurt)
+	_hurt_arc = Control.new()
+	_hurt_arc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hurt_arc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hurt_arc.visible = false
+	_hurt_arc.draw.connect(_draw_hurt_arc)
+	root.add_child(_hurt_arc)
 	_survival = SurvivalHud.new()
 	_survival.hud = self
 	root.add_child(_survival)
@@ -511,6 +518,7 @@ func set_walking(on: bool) -> void:
 	if not on:
 		_reticle.visible = false
 		_hurt.visible = false
+		_hurt_arc.visible = false
 		_scope.visible = false
 		_shot_note.visible = false
 	_walk_box.visible = on
@@ -579,6 +587,40 @@ func _draw_reticle() -> void:
 			var d := Vector2.RIGHT.rotated(k * PI * 0.5)
 			_reticle.draw_line(d * 9.0 * s, d * 24.0 * s, col, w, true)
 		_reticle.draw_circle(Vector2.ZERO, (2.6 if layer == 0 else 1.6) * s, col)
+	# The gun's hit marker (the rifle's, `SurvivalHud._marker`): four slanted
+	# ticks that punch out and snap in, red for a kill.
+	var pl := Game.player
+	var heli: Helicopter = pl.heli if pl != null and is_instance_valid(pl.heli) else null
+	if heli == null or heli.mark_t <= 0.0:
+		return
+	var life := Rifle.MARK_KILL_TIME if heli.mark_kill else Rifle.MARK_TIME
+	var pop := 1.0 + 0.55 * (1.0 - smoothstep(0.0, 0.07, life - heli.mark_t))
+	var a := minf(1.0, heli.mark_t / 0.15)
+	var mark := Color(1.0, 0.22, 0.16, a) if heli.mark_kill else Color(1, 1, 1, a)
+	var inner := (30.0 if heli.mark_kill else 27.0) * s * pop
+	var outer := (46.0 if heli.mark_kill else 38.0) * s * pop
+	var mw := (3.0 if heli.mark_kill else 2.2) * s
+	for layer in 2:
+		for k in 4:
+			var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
+			_reticle.draw_line(d * inner, d * outer, Color(0, 0, 0, a * 0.55) if layer == 0 else mark, mw + (2.5 if layer == 0 else 0.0), true)
+
+
+## Which side the last bite came from (the survival HUD's arc, in a park too:
+## Matt, 2026-12-12, "incorporate them wherever practical").
+func _draw_hurt_arc() -> void:
+	var pl := Game.player
+	if pl == null or rig == null or rig.camera == null:
+		return
+	var cam := rig.camera
+	var to := pl.hurt_from - pl.position
+	var right := cam.global_basis.x
+	var fwd := -cam.global_basis.z
+	right.y = 0.0
+	fwd.y = 0.0
+	var theta := atan2(to.dot(right.normalized()), to.dot(fwd.normalized())) - PI * 0.5
+	var alpha := minf(1.0, pl.hurt_dir_t)
+	_hurt_arc.draw_arc(_hurt_arc.size * 0.5, 130.0 * Settings.ui_scale, theta - 0.4, theta + 0.4, 20, Color(0.9, 0.08, 0.05, 0.75 * alpha), 10.0 * Settings.ui_scale, true)
 
 
 func _update_walk() -> void:
@@ -589,6 +631,9 @@ func _update_walk() -> void:
 	var red := maxf(pl.hurt_flash * 0.45, (0.5 - pl.health) * 0.3)
 	_hurt.visible = red > 0.01
 	_hurt.color.a = red
+	_hurt_arc.visible = pl.hurt_dir_t > 0.0 and pl.hurt_from != Vector3.INF and not SurvivalHud.shown()
+	if _hurt_arc.visible:
+		_hurt_arc.queue_redraw()
 	_crosshair.visible = (rig.mode == "first" or (pl.armed() and pl.held == "rifle")) and pl.busy != "sleep" and not rig.cursor_free()
 	# While the helicopter's gun is live a reticle takes the cross's place (Matt, 2026-12-09).
 	# The same reticle while the rifle is in his hands (Matt, 2026-12-12), but

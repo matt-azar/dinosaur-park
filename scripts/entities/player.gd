@@ -793,9 +793,10 @@ func _walk(delta: float) -> void:
 	move(input.normalized(), speed * delta)
 
 
-# On foot in a reserve (a mission too) the ground counts (Matt, 2026-12-12,
-# after a bot ran Summit Run in 0:56.2: "do all 4"; the figures are ours):
-# steep ground slows him and trees and rocks are solid. Parks are as before.
+# On foot the ground counts (Matt, 2026-12-12, after a bot ran Summit Run in
+# 0:56.2: "do all 4"; in parks too since Matt's "incorporate them wherever
+# practical", same day; the figures are ours): steep ground slows him and
+# trees and rocks are solid.
 const SLOPE_EASY := 0.2        # rise over run he still runs up at full speed
 const SLOPE_UP := 2.2          # how fast steeper ground slows him going up
 const SLOPE_DOWN_EASY := 0.5   # going down, from this steep he must mind his feet
@@ -807,7 +808,7 @@ const ROCK_STEP := 1.0         # rocks narrower than this are stepped over
 const BODY := 0.2
 
 func _rough_going() -> bool:
-	return Game.reserve and inside == null and deck == null and walkway == null and not under_deck and busy == ""
+	return inside == null and deck == null and walkway == null and not under_deck and busy == ""
 
 
 ## The share of his speed the slope ahead leaves, moving along `input` (as in `move`).
@@ -1187,6 +1188,11 @@ func target() -> Dictionary:
 		if busy == "" and Walkway.of(b) != null:
 			var how := {"tower": "Walk in under the frame to climb the stairs", "platform": "Walk up the stairs to the landing", "dome": "Walk in at the door and down to the tunnel"}
 			return {"obj": null, "prompt": how.get(Walkway.of(b).kind, "")}
+	# Footprints in a park too (a reserve reads them in Survival.target).
+	if Tracks.it != null and not Game.reserve:
+		var sign := Tracks.it.read(position)
+		if sign != "":
+			return {"obj": null, "prompt": sign}
 	return {}
 
 

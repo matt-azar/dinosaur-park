@@ -82,6 +82,12 @@ var _tracer_t := 0.0
 var _flash: MeshInstance3D
 var _fx_t := 0.0
 var _scare_t := 0.0
+# The gun's hit marker (Matt, 2026-12-12: the rifle's hitmarker and thud,
+# brought to the park's gun): `Hud._draw_reticle` draws it while mark_t lasts.
+var mark_t := 0.0
+var mark_kill := false
+var _thud_t := 0.0            # real seconds to the next thud (a minigun hits many times a second)
+const THUD_GAP := 0.11
 var _gun_sound := false
 var _strike := Vector3.INF     # where the burst is landing
 
@@ -319,6 +325,8 @@ func _process(delta: float) -> void:
 		speed = Vector2(_vel.x, _vel.z).dot(Vector2(sin(_heading), cos(_heading)))
 	# Nose down into the way it is going (a positive turn about X dips +Z).
 	rotation = Vector3(speed / CRUISE_SPEED * 0.22, _heading, _roll)
+	mark_t = maxf(0.0, mark_t - delta)
+	_thud_t = maxf(0.0, _thud_t - delta)
 	_work_gun(minf(delta, 0.1), manual)
 	if cargo != null and is_instance_valid(cargo):
 		cargo.position = position
@@ -737,13 +745,19 @@ func _work_gun(dt: float, manual: bool) -> void:
 				reach = t
 				other = w
 	if other != null:
+		var was := _alive(other)
 		other.call("shot", GUN_DAMAGE * dt)
+		_mark(was and not _alive(other))
 	elif big >= 0.0 and hit == null:
+		var before: float = Game.titan.health
 		Game.titan.take_damage(GUN_DAMAGE * dt, self)
+		_mark(before > 0.0 and Game.titan.health <= 0.0)
 	elif hit != null:
+		var was := not hit.dead
 		hit.take_damage(GUN_DAMAGE * dt, self)
 		if hit.dead:
 			gun_kills += 1
+		_mark(was and hit.dead)
 	_strike = from + dir * reach
 	_scare_t -= dt
 	if _scare_t <= 0.0 and Game.livestock != null:
@@ -775,6 +789,33 @@ func _work_gun(dt: float, manual: bool) -> void:
 		_tracer.global_transform = Transform3D(Basis.looking_at(-along, Vector3.UP if absf(along.y) < 0.99 else Vector3.RIGHT).scaled(Vector3(1, 1, length)), muzzle + along * (start + length * 0.5))
 		_tracer.visible = true
 		_flash.visible = Engine.get_process_frames() % 2 == 0
+
+
+## Whether something the gun can hit is still alive (dinosaurs and guests
+## have `dead`, staff on foot only their health).
+static func _alive(n: Node) -> bool:
+	if not is_instance_valid(n):
+		return false
+	var dead: Variant = n.get("dead")
+	if dead is bool:
+		return not dead
+	var h: Variant = n.get("health")
+	return not (h is float and h <= 0.0)
+
+
+## A round has struck something alive: the marker, and a thud at the pilot's
+## ear now and then (a kill always, and heavier).
+func _mark(kill: bool) -> void:
+	if kill:
+		mark_t = Rifle.MARK_KILL_TIME
+		mark_kill = true
+	elif not mark_kill or mark_t < Rifle.MARK_KILL_TIME - 0.25:
+		mark_t = maxf(mark_t, Rifle.MARK_TIME)
+		mark_kill = false
+	if pilot == null or (not kill and _thud_t > 0.0):
+		return
+	_thud_t = THUD_GAP
+	Audio.at("hit_kill" if kill else "hit_flesh", pilot.eye(), -2.0 if not kill else 0.0)
 
 
 ## How far along the ray a ball of radius `r` at `c` is met (-1: not at all).

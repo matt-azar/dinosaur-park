@@ -1,6 +1,8 @@
 class_name Tracks
 extends Node3D
-## Footprints and blood trails in a nature reserve (Matt, 2026-12-12, from the
+## Footprints and blood trails in a nature reserve, and footprints in a park
+## too (Matt, 2026-12-12: "incorporate them wherever practical"; a park has no
+## blood, since nothing there is wounded by his rifle or spear) (Matt, 2026-12-12, from the
 ## survival list he approved: "Footprints and blood trails let you follow
 ## wounded prey or tell when a predator is near."). Dinosaurs that walk within
 ## NEAR meters of the owner on foot leave a print each stride, and one his
@@ -91,7 +93,7 @@ func _add(p: Vector3, yaw: float, size: float, kind: int, who: String) -> void:
 
 func _process(delta: float) -> void:
 	var pl: Player = Game.player
-	var on := Game.reserve and pl != null and pl.rig != null
+	var on := pl != null and pl.rig != null
 	visible = on
 	if not on:
 		return
