@@ -18,6 +18,7 @@ var _mate: Dinosaur
 var _hunted := false
 var _fought := false
 var _before := 0
+var _seeded := -1   # the stage the global RNG was last seeded for
 
 
 func _check(ok: bool, what: String) -> void:
@@ -38,6 +39,12 @@ func _process(delta: float) -> void:
 	var w := Game.wildlife
 	var dt := Game.sim_dt(delta)
 	_t += dt
+	# Each stage starts from a seed of its own, so a change elsewhere that
+	# draws the global RNG more or less often (loading, staff, effects) does
+	# not change what happens here.
+	if _stage != _seeded:
+		_seeded = _stage
+		seed(4000 + _stage)
 	match _stage:
 		0:
 			_check(Game.reserve, "a reserve")

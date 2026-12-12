@@ -49,6 +49,9 @@ extends Node3D
 ##   --lodgetest         with --demo: staff housing: free hotel rooms without a lodge, twelve to a lodge, their rent, Dave's advice
 ##   --lodge             with --demo: an Employee Lodge by the landing, to look at (prints its cell)
 ##   --audittest         with --demo: the faults of the 2026-12-10 audit stay fixed (fares, fences, saves, regions, the lab's order)
+##   --tickettest       with --demo: child and senior discounts, what a party pays at the gate, the shares saved
+##   --menutest         with --demo: the Esc menu's tabs in a park, a reserve and on the title
+##   --terraintest      the island generator: same seed same island, limits, sea at the edge, a gentle landing, mountains away from it
 ##   --marketingtest     with --demo: campaigns, reputation and headlines, launches, billboards, the mascot, Dave's advice, saving
 ##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
 ##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
@@ -2494,6 +2497,12 @@ func _ready() -> void:
 		add_child(SecurityTest.new(self))
 	if _args.has("marketingtest"):
 		add_child(MarketingTest.new(self))
+	if _args.has("tickettest"):
+		add_child(TicketTest.new(self))
+	if _args.has("menutest"):
+		add_child(MenuTest.new(self))
+	if _args.has("terraintest"):
+		add_child(TerrainTest.new())
 	if _args.has("audittest"):
 		add_child(AuditTest.new(self))
 	if _args.has("lodgetest"):
@@ -2572,6 +2581,10 @@ func _prebuild() -> void:
 			if Loading.part(float(i) / chunks.size()): await Loading.frame()
 
 
+const OLD_PARK := "oldpark"
+const OLD_PARK_FILE := "res://tools/test/fixtures/v2_park.json"
+
+
 func _parse_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		var s := a.trim_prefix("--")
@@ -2580,6 +2593,14 @@ func _parse_args() -> void:
 			_args[s.substr(0, eq)] = s.substr(eq + 1)
 		else:
 			_args[s] = "1"
+	# --migratetest with no --load: the version-2 park kept with the tests
+	# (made by the game of 2026-12-07, a 96-cell demo on its day 3 with the
+	# ticket and two prices changed), copied into a hidden slot first.
+	if _args.has("migratetest") and not _args.has("load"):
+		var dir := SaveSystem.path(OLD_PARK).get_base_dir()
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(OLD_PARK_FILE), ProjectSettings.globalize_path(SaveSystem.path(OLD_PARK)))
+		_args["load"] = OLD_PARK
 
 
 func _restore(save: Dictionary) -> void:

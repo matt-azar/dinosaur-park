@@ -20,23 +20,31 @@ func _process(_delta: float) -> void:
 		_check(false, "found open ground for the pen")
 		_done()
 		return
-	_stalking()
-	_defense()
-	_kill_rank()
-	_sparring()
-	_play()
-	_baths()
-	_sentinel()
-	_keep_clear()
-	_frights()
-	_crowd()
-	_mothers()
-	_nests()
-	_chorus()
-	_practice()
-	_together()
-	_people()
+	_seeded(1, _stalking)
+	_seeded(2, _defense)
+	_seeded(3, _kill_rank)
+	_seeded(4, _sparring)
+	_seeded(5, _play)
+	_seeded(6, _baths)
+	_seeded(7, _sentinel)
+	_seeded(8, _keep_clear)
+	_seeded(9, _frights)
+	_seeded(10, _crowd)
+	_seeded(11, _mothers)
+	_seeded(12, _nests)
+	_seeded(13, _chorus)
+	_seeded(14, _practice)
+	_seeded(15, _together)
+	_seeded(16, _people)
 	_done()
+
+
+## Each part starts from a seed of its own, so a change elsewhere that draws
+## the global RNG more or less often (loading, staff, effects) does not change
+## what happens in it.
+func _seeded(n: int, part: Callable) -> void:
+	seed(3000 + n)
+	part.call()
 
 
 func _done() -> void:

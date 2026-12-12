@@ -39,9 +39,12 @@ brushtest    | --demo --brushtest
 measuretest  | --demo --measuretest
 speechtest   | --demo --speechtest
 fencetest    | --demo --fencetest
+fenceinspect | --demo --fenceinspect
 containtest  | --demo --containtest
 securitytest | --demo --securitytest
 marketingtest | --demo --marketingtest
+tickettest   | --demo --tickettest
+menutest     | --demo --menutest
 lodgetest    | --demo --lodgetest
 shifttest    | --demo --speed=4 --shifttest
 audittest    | --demo --audittest
@@ -102,6 +105,8 @@ paleo-one    | --paleotest=one                         | PACETEST PASS
 paleo-two    | --paleotest=two                         | PACETEST PASS
 paleo-aggr   | --paleotest=aggressive                  | PACETEST PASS
 titletest    | --title --titletest
+terraintest  | --terraintest
+migratetest  | --migratetest
 rigtest      | SCENE tools/rigging/check.tscn
 '
 

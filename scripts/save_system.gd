@@ -12,7 +12,7 @@ const DIR := "user://saves"
 const VERSION := 8
 ## Saves the automated tests write (and the copy of a park kept for testing):
 ## real files, but not offered in the menu.
-const HIDDEN: Array[String] = ["test", "mtest", "extest", "migrated", "entrancetest", "slottest", "autotest"]
+const HIDDEN: Array[String] = ["test", "mtest", "extest", "migrated", "entrancetest", "slottest", "autotest", "oldpark"]
 ## The quick save (F5 / F9): one file, always overwritten.
 const QUICK := "quick"
 ## The save this park was loaded from or last saved to ("" = never saved):

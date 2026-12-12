@@ -128,6 +128,9 @@ func generate(cells: int, seed_value: int) -> void:
 			var edge := minf(float(mini(mini(x, z), mini(n - x, n - z))), round_edge)
 			edge -= (coast.get_noise_2d(x, z) * 0.5 + 0.5) * bay * calm
 			edge += bays.get_noise_2d(x, z) * bay * 1.6 * calm
+			# A headland never runs off the map: the land meets the sea before
+			# the map's edge (--terraintest found it dry there on 128 and 384 cells).
+			edge = minf(edge, float(mini(mini(x, z), mini(n - x, n - z))) * 2.0)
 			h = lerpf(-4.0, h, smoothstep(0.0, 14.0, edge))
 			heights[_vi(x, z)] = clampf(h, MIN_H, MAX_H)
 			erode[_vi(x, z)] = smoothstep(from * 0.8, from * 1.4, home_d)
