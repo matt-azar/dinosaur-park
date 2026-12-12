@@ -185,7 +185,7 @@ func _cover() -> void:
 	var map := Game.map
 	var d: Dinosaur = null
 	for o in Game.dinosaurs:
-		if not o.dead and not o.loose and not o.carried and float(o.data["forest"]) >= 0.15 and map.is_exhibit(o.exhibit_region()):
+		if not o.dead and not o.loose and not o.carried and float(o.data["forest"]) >= 0.1 and map.is_exhibit(o.exhibit_region()):
 			d = o
 			break
 	if d == null:

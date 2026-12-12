@@ -91,7 +91,7 @@ const SPECIES := {
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 4000, "food": 130, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 300.0, "attack": 0.0, "defense": 0.0,
-		"space": 50, "social": Vector2i(2, 8), "forest": 0.25, "aggression": 0.1, "wade": 0.14,
+		"space": 50, "social": Vector2i(2, 8), "forest": 0.125, "aggression": 0.1, "wade": 0.14,
 		"desc": "A gentle duck-billed herd animal. Easy to keep, likes company and some tree cover.",
 	},
 	"deinonychus": {
@@ -101,7 +101,7 @@ const SPECIES := {
 		"walk_speed": 2.6, "run_speed": 9.0,
 		"mass": 75, "food": 3, "meal": 4.0, "thirst_rate": 1.0 / 260.0,
 		"health": 90.0, "attack": 16.0, "defense": 0.0,
-		"space": 35, "social": Vector2i(2, 6), "forest": 0.2, "aggression": 0.7,
+		"space": 35, "social": Vector2i(2, 6), "forest": 0.1, "aggression": 0.7,
 		"desc": "A small, fast carnivore that hunts in packs. Unhappy alone, and quick to test the fences.",
 	},
 	"thescelosaurus": {
@@ -111,7 +111,7 @@ const SPECIES := {
 		"walk_speed": 2.4, "run_speed": 8.0,
 		"mass": 300, "food": 12, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 70.0, "attack": 0.0, "defense": 0.0,
-		"space": 30, "social": Vector2i(3, 10), "forest": 0.4, "aggression": 0.1,
+		"space": 30, "social": Vector2i(3, 10), "forest": 0.2, "aggression": 0.1,
 		"desc": "A small, quick plant-eater that lives in groups and breeds fast. Its only defense is speed. A favorite meal of every carnivore.",
 	},
 	"deinosuchus": {
@@ -131,7 +131,7 @@ const SPECIES := {
 		"walk_speed": 1.8, "run_speed": 4.5,
 		"mass": 3500, "food": 110, "meal": 0.75, "thirst_rate": 1.0 / 270.0,
 		"health": 360.0, "attack": 0.0, "defense": 20.0,
-		"space": 55, "social": Vector2i(1, 6), "forest": 0.3, "aggression": 0.2,
+		"space": 55, "social": Vector2i(1, 6), "forest": 0.15, "aggression": 0.2,
 		"desc": "A plated browser with a spiked tail. Slow, but dangerous to attack. Loves forest.",
 	},
 	"allosaurus": {
@@ -141,7 +141,7 @@ const SPECIES := {
 		"walk_speed": 2.5, "run_speed": 7.5,
 		"mass": 1800, "food": 30, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
 		"health": 260.0, "attack": 45.0, "defense": 0.0,
-		"space": 120, "social": Vector2i(1, 3), "forest": 0.12, "aggression": 0.6,
+		"space": 120, "social": Vector2i(1, 3), "forest": 0.06, "aggression": 0.6,
 		"desc": "A big predator and a star attraction. Keep it fed, and keep the fences strong.",
 	},
 	"ankylosaurus": {
@@ -151,7 +151,7 @@ const SPECIES := {
 		"walk_speed": 1.7, "run_speed": 4.2,
 		"mass": 6000, "food": 160, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 440.0, "attack": 0.0, "defense": 34.0,
-		"space": 60, "social": Vector2i(1, 4), "forest": 0.2, "aggression": 0.25,
+		"space": 60, "social": Vector2i(1, 4), "forest": 0.1, "aggression": 0.25,
 		"desc": "A living tank with a bone club on its tail. No animal in the park is harder to bring down.",
 	},
 	"triceratops": {
@@ -161,7 +161,7 @@ const SPECIES := {
 		"walk_speed": 2.0, "run_speed": 5.5,
 		"mass": 7000, "food": 190, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 420.0, "attack": 0.0, "defense": 28.0,
-		"space": 60, "social": Vector2i(1, 5), "forest": 0.15, "aggression": 0.3,
+		"space": 60, "social": Vector2i(1, 5), "forest": 0.075, "aggression": 0.3,
 		"desc": "A horned tank. Stands its ground and fights back against predators.",
 	},
 	"quetzalcoatlus": {
@@ -181,7 +181,7 @@ const SPECIES := {
 		"walk_speed": 2.0, "run_speed": 3.5,
 		"mass": 35000, "food": 500, "meal": 0.6, "thirst_rate": 1.0 / 240.0,
 		"health": 900.0, "attack": 0.0, "defense": 18.0,
-		"space": 130, "social": Vector2i(1, 4), "forest": 0.3, "aggression": 0.15, "security": 1, "wade": 0.12,
+		"space": 130, "social": Vector2i(1, 4), "forest": 0.15, "aggression": 0.15, "security": 1, "wade": 0.12,
 		"desc": "A towering giant and a huge draw. Needs lots of room, lots of food and high-security fences.",
 	},
 	"spinosaurus": {
@@ -191,7 +191,7 @@ const SPECIES := {
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 7000, "food": 70, "meal": 2.0, "thirst_rate": 1.0 / 220.0,
 		"health": 420.0, "attack": 60.0, "defense": 0.0,
-		"space": 150, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.5, "shore": true, "aquatic": true, "security": 1,
+		"space": 150, "social": Vector2i(1, 2), "forest": 0.025, "aggression": 0.5, "shore": true, "aquatic": true, "security": 1,
 		"desc": "A sail-backed river giant, longer than any other carnivore. It swims and catches fish. Needs high-security fences and at least 192 m² of enclosed water, and is happiest with 480 m².",
 	},
 	"tyrannosaurus": {
@@ -201,7 +201,7 @@ const SPECIES := {
 		"walk_speed": 2.6, "run_speed": 7.0,
 		"mass": 7500, "food": 75, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
 		"health": 480.0, "attack": 80.0, "defense": 0.0,
-		"space": 170, "social": Vector2i(1, 2), "forest": 0.1, "aggression": 0.8, "security": 1,
+		"space": 170, "social": Vector2i(1, 2), "forest": 0.05, "aggression": 0.8, "security": 1,
 		"desc": "The park's greatest draw and its greatest danger. Needs a huge enclosure and high-security fences.",
 	},
 }
