@@ -325,7 +325,7 @@ func _fill_pack(pl: Player) -> void:
 				slot.hint = "Fells trees for wood and takes down fences."
 			"build":
 				slot.title = "Build: " + String(Camp.NAMES[pl.build_pick])
-				slot.hint = "The wheel picks what, left mouse builds it."
+				slot.hint = "The wheel picks what, right mouse builds it."
 		slot.used.connect(func(_right: bool) -> void:
 			pl.set_held(tool)
 			pl.pack_open = false)
@@ -424,7 +424,7 @@ func _fill_pack(pl: Player) -> void:
 	_pack_body.add_child(about)
 	var rest := HBoxContainer.new()
 	_pack_body.add_child(rest)
-	var sl := _button(rest, "Sleep here (hold Z)", func() -> void:
+	var sl := _button(rest, "Sleep here (B)", func() -> void:
 		pl.pack_open = false
 		pl.sleep_rough(), "Lie down and sleep where you are. Hunters can find you. A hut is safe.")
 	sl.disabled = pl.energy > Survival.SLEEPY
@@ -467,9 +467,9 @@ func set_walking(on: bool) -> void:
 	_walk_box.visible = on
 	if started:
 		if Game.reserve:
-			Game.post("On foot with a rifle: WASD to move, Shift to run (Caps Lock keeps running), C to crouch, Z to lie down. Right mouse looks through the scope, left fires, R reloads, Shift steadies your aim. 1 rifle, 2 axe, 3 build, Q the last one. F is your torch. Carnivores hunt you, and herds run if they see you. You need food, water and sleep: E drinks and fills your canteen at a lake or pond, cuts meat from a carcass and cooks it at a fire. X eats, T drinks from the canteen, hold Z to sleep. I is your inventory. If you die you drop your pack and wake at your hut. Tab leaves.")
+			Game.post("On foot with a rifle: WASD to move, Space to jump, Ctrl to run or walk, hold Shift to crouch (C keeps you crouched), Z to lie down. Right mouse looks through the scope, left fires, R reloads, hold Ctrl to steady your aim. 1 rifle, 2 axe, 3 build (right mouse builds), Q the last one. F is your torch. Carnivores hunt you, and herds run if they see you. You need food, water and sleep: E drinks and fills your canteen at a lake or pond, cuts meat from a carcass and cooks it at a fire. X eats, T drinks from the canteen, B sleeps. I is your inventory. If you die you drop your pack and wake at your hut. Tab leaves.")
 			return
-		Game.post("Walking: WASD to move, R or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
+		Game.post("Walking: WASD to move, Space to jump, R, Ctrl or Shift to run, the mouse to look, E to talk or use what is in front. V changes the view, Tab goes back to the park view, Esc opens the menu. F beside a vehicle drives it. E beside the helicopter on its pad flies it. E at a building goes inside. Carnivores hunt you on foot. Hold Alt to free the mouse and click what is on the screen.")
 
 
 ## The rifle's scope: the world through a round window, black beyond it,
@@ -553,15 +553,15 @@ func _update_walk() -> void:
 	if _walk_prompt.text == "" and pl.rifle != null and pl.busy == "" and Game.reserve:
 		match pl.held:
 			"rifle":
-				_walk_prompt.text = "Right mouse: scope     Left mouse: fire     R: reload" if not pl.rifle.sighting else "Wheel: zoom     Hold Shift: steady"
+				_walk_prompt.text = "Right mouse: scope     Left mouse: fire     R: reload" if not pl.rifle.sighting else "Wheel: zoom     Hold Ctrl: steady"
 			"axe":
 				var aim := Camp.chop_target(pl)
 				_walk_prompt.text = ("Left mouse: chop the tree" if aim.has("tree") else ("Left mouse: chop the fence down" if aim.has("fence") else "Axe: face a tree"))
 			"build":
 				var why := Camp.build_problem(pl, pl.build_pick)
-				_walk_prompt.text = (("Left mouse: build a %s (%d wood)" % [String(Camp.NAMES[pl.build_pick]).to_lower(), Camp.COST[pl.build_pick]]) if why == "" else why) + "     Wheel: what to build"
+				_walk_prompt.text = (("Right mouse: build a %s (%d wood)" % [String(Camp.NAMES[pl.build_pick]).to_lower(), Camp.COST[pl.build_pick]]) if why == "" else why) + "     Wheel: what to build"
 		if pl.energy <= Survival.SLEEPY:
-			_walk_prompt.text += "     Hold Z: sleep"
+			_walk_prompt.text += "     B: sleep"
 	elif pl.busy == "camp":
 		_walk_prompt.text = "Asleep.     Z or a move key: get up"
 	if talking:

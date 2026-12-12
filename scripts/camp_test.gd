@@ -277,6 +277,30 @@ func _hut() -> void:
 	_check(_pl.stance == Player.Stance.PRONE, "Z lies down")
 	_pl.toggle_prone()
 	_check(_pl.stance == Player.Stance.STAND, "and gets up")
+	# Minecraft's buttons (Matt, 2026-12-12): the right mouse button builds, the left does not, Space jumps.
+	_pl.set_held("build")
+	_pl.build_pick = "fire"
+	_pl.pack["wood"] = 5
+	var lit := Campfire.all.size()
+	var can := Camp.build_problem(_pl, "fire") == ""
+	_pl.use_held()
+	_check(Campfire.all.size() == lit, "the left button builds nothing")
+	_pl.use_held(true)
+	_check(not can or Campfire.all.size() == lit + 1, "the right button builds (%s)" % ("a fire" if can else "no room here"))
+	if Campfire.all.size() > lit:
+		Campfire.all.back().free()   # the checks after this count on the fires as they were
+	_pl.toggle_crouch()
+	_pl.jump()
+	_check(_pl.stance == Player.Stance.STAND and _pl.leap == 0.0, "Space gets him up from a crouch")
+	_pl.jump()
+	var top := 0.0
+	var steps := 0
+	while _pl.leap > 0.0 and steps < 200:
+		_pl._leap(0.02)
+		top = maxf(top, _pl.leap)
+		steps += 1
+	_check(top > 0.5 and top < 0.9 and _pl.leap == 0.0, "Space jumps %.2f m and he lands" % top)
+	_pl.set_held("rifle")
 	_pl.rifle.rounds = 2
 	_check(_pl.rifle.reload(), "R reloads a part-empty magazine")
 	# Sleeping in it, out of reach.

@@ -77,7 +77,6 @@ var hurt_from := Vector3.INF    # where the last bite came from (the Hud's red a
 var hurt_dir_t := 0.0           # real seconds the arc still shows
 var home_hut: Building = null   # where he wakes after a death: the hut he last slept in or built
 var _fell := false              # died on foot: the next walk starts at his hut
-var _z_down := -1.0             # real seconds Z has been held (-1: not held)
 var pack := Camp.empty_pack()
 var build_pick := "fence"
 var pack_open := false
@@ -137,6 +136,11 @@ var heading := 0.0
 var moving := false
 ## R toggles running (Shift runs while held either way).
 var run_on := false
+## Space on foot: a small jump (Matt, 2026-12-12). `leap` is how far his feet are off the ground.
+const JUMP_SPEED := 4.2      # m/s upward at the start: about 0.7 m high, two thirds of a second in the air (ours)
+const JUMP_FALL := 13.0      # m/s2
+var leap := 0.0
+var _leap_v := 0.0
 ## Staff spurred on by a chat: Object -> game-seconds left.
 var boosts := {}
 ## The last line someone said to them (Hud shows it for a few seconds).
@@ -223,7 +227,7 @@ func set_held(what: String) -> void:
 	held = what
 	rifle.sighting = false
 	if what == "build":
-		say("You", "Building: %s, %d wood. Left mouse builds where the frame shows. The wheel changes what." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
+		say("You", "Building: %s, %d wood. Right mouse builds where the frame shows. The wheel changes what." % [Camp.NAMES[build_pick], Camp.COST[build_pick]])
 
 
 ## The wheel with building in his hands: the next or last thing to build.
@@ -232,19 +236,21 @@ func cycle_build(step: int) -> void:
 	build_pick = Camp.BUILDS[posmod(i + step, Camp.BUILDS.size())]
 
 
-## The left mouse button on foot in a reserve, by what is in his hands.
-func use_held() -> void:
+## A mouse button on foot in a reserve, by what is in his hands: the left one
+## fires or chops, the right one builds (Matt, 2026-12-12: as in Minecraft).
+func use_held(right := false) -> void:
 	if (busy != "" and not (held == "rifle" and on_lookout())) or swimming or not talk.is_empty():
 		return
 	match held:
 		"rifle":
-			if armed():
+			if armed() and not right:
 				rifle.fire()
 		"axe":
-			if axe != null:
+			if axe != null and not right:
 				axe.swing()
 		"build":
-			Camp.build(self)
+			if right:
+				Camp.build(self)
 
 
 ## The frame that shows where the thing he is building will go, green or red.
@@ -501,6 +507,7 @@ func eye() -> Vector3:
 
 
 func _process(delta: float) -> void:
+	position.y -= leap   # he stands on the ground for everything below
 	var sdt := Game.sim_dt(delta)
 	if sdt > 0.0 and Survival.active(self):
 		var died := Survival.tick(self, sdt)
@@ -517,7 +524,7 @@ func _process(delta: float) -> void:
 			energy = maxf(0.0, energy - sdt / 700.0)
 	_show_ghost()
 	_show_torch()
-	_hold_z(delta)
+	_hold_shift()
 	hurt_dir_t = maxf(0.0, hurt_dir_t - delta)
 	reply_t = maxf(0.0, reply_t - delta)
 	hurt_flash = maxf(0.0, hurt_flash - delta * 1.5)
@@ -591,7 +598,10 @@ func _process(delta: float) -> void:
 			under_deck = false
 		position.y = Game.terrain.height_at(position.x, position.z) if under_deck else Game.map.ground_y(position.x, position.z)
 		_wet(delta)
+		_leap(delta)
 	else:
+		leap = 0.0
+		_leap_v = 0.0
 		swimming = false
 		_swim = 0.0
 	if swimming or water_depth() > 0.3:
@@ -809,7 +819,37 @@ func running() -> bool:
 		return false
 	if stance != Stance.STAND or (Game.reserve and Survival.active(self) and energy < Survival.WEARY):
 		return false
+	# In a reserve running is a toggle (Ctrl or Caps Lock; Matt, 2026-12-12) and Shift crouches. Parks: Shift runs while held.
+	if rifle != null and Game.reserve:
+		return run_on
 	return run_on or Input.is_key_pressed(KEY_SHIFT)
+
+
+## Space: a jump from standing on dry ground. Crouched or lying down, he gets up instead.
+func jump() -> void:
+	if busy != "" or swimming or leap > 0.0 or not talk.is_empty() or keys_taken() or water_depth() > 0.3:
+		return
+	if Game.speed <= 0.0 and Survival.active(self):
+		return
+	if stance != Stance.STAND:
+		_set_stance(Stance.STAND)
+		return
+	_leap_v = JUMP_SPEED
+	leap = 0.001
+
+
+func _leap(delta: float) -> void:
+	if leap <= 0.0:
+		return
+	if swimming:
+		leap = 0.0
+		_leap_v = 0.0
+		return
+	_leap_v -= JUMP_FALL * delta
+	leap = maxf(0.0, leap + _leap_v * delta)
+	if leap <= 0.0:
+		_leap_v = 0.0
+	position.y += leap
 
 
 func toggle_run() -> void:
@@ -1721,27 +1761,29 @@ func sleep_rough() -> void:
 
 
 ## Z pressed (a reserve on foot): a tap lies him down or gets him up, held
-## past Z_HOLD it sleeps (lying down first, as anyone does).
-const Z_HOLD := 0.55
+## (sleep is on B).
 
 func press_z() -> void:
 	if busy == "camp":
 		wake("You get up.")
 		return
-	_z_down = 0.0
+	toggle_prone()
 
 
-func _hold_z(delta: float) -> void:
-	if _z_down < 0.0:
+## Shift held on foot in a reserve: crouched while it is down (Matt, 2026-12-12: as Minecraft sneaks; C still toggles).
+var _shift_crouch := false
+
+func _hold_shift() -> void:
+	if rifle == null or not Game.reserve or rig == null or not rig.walking():
 		return
-	if Input.is_key_pressed(KEY_Z) and not keys_taken():
-		_z_down += delta
-		if _z_down >= Z_HOLD:
-			_z_down = -1.0
-			sleep_rough()
-	else:
-		_z_down = -1.0
-		toggle_prone()
+	var down := Input.is_key_pressed(KEY_SHIFT) and busy == "" and not keys_taken() and talk.is_empty()
+	if down and stance == Stance.STAND and not swimming and leap <= 0.0:
+		_set_stance(Stance.CROUCH)
+		_shift_crouch = stance == Stance.CROUCH
+	elif not down and _shift_crouch:
+		_shift_crouch = false
+		if stance == Stance.CROUCH:
+			_set_stance(Stance.STAND)
 
 
 ## Out of energy: asleep where he stands, whatever is about.

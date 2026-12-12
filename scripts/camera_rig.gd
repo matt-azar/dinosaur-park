@@ -334,6 +334,10 @@ func _walk_input(event: InputEvent) -> void:
 				# A reserve on foot: fire the rifle, swing the axe or build (Player.held).
 				if player.rifle != null and not cursor_free() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 					player.use_held()
+			MOUSE_BUTTON_RIGHT:
+				# Building is on the right button (with the rifle it is the scope, held).
+				if _building_in_hand() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+					player.use_held(true)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
 		var wild := player.rifle != null and Game.reserve   # a reserve on foot: the survival keys
@@ -347,8 +351,15 @@ func _walk_input(event: InputEvent) -> void:
 			player.set_held("rifle")
 			player.rifle.set_ammo("dart")
 			get_viewport().set_input_as_handled()
-		elif k == KEY_CAPSLOCK:
+		elif k == KEY_SPACE:
+			# On foot Space jumps (it pauses only in the park view; in the air it climbs).
+			player.jump()
+		elif k == KEY_CAPSLOCK or (k == KEY_CTRL and player.busy == "" and not (player.rifle != null and player.rifle.sighting)):
+			# Running is a toggle (while sighting in, Ctrl held steadies the aim instead).
 			player.toggle_run()
+		elif k == KEY_B and wild:
+			# Sleep where he is (or wake).
+			player.sleep_rough()
 		elif k == KEY_E:
 			player.interact()
 		elif k == KEY_F and wild:
@@ -369,7 +380,7 @@ func _walk_input(event: InputEvent) -> void:
 		elif k == KEY_R:
 			player.toggle_run()
 		elif k == KEY_Z and wild:
-			# A tap lies down or gets up, held it sleeps (or wakes him).
+			# Lie down or get up (asleep: wake).
 			player.press_z()
 		elif k == KEY_Q and player.rifle != null:
 			player.swap_tool()

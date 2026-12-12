@@ -316,4 +316,4 @@ func _breath(pl: Player) -> void:
 	var at := Vector2((size.x - w) * 0.5, size.y * 0.5 + minf(size.x, size.y) * 0.27)
 	draw_rect(Rect2(at, Vector2(w, 5)), Color(0, 0, 0, 0.6))
 	draw_rect(Rect2(at, Vector2(w * r.lungs, 5)), Color(0.85, 0.9, 0.95, 0.85))
-	_text(Vector2(at.x - 40, at.y + 20), "Holding your breath" if r.holding else "Hold Shift: steady", 13, INK, HORIZONTAL_ALIGNMENT_CENTER, w + 80)
+	_text(Vector2(at.x - 40, at.y + 20), "Holding your breath" if r.holding else "Hold Ctrl: steady", 13, INK, HORIZONTAL_ALIGNMENT_CENTER, w + 80)

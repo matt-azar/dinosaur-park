@@ -3066,7 +3066,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		match (event as InputEventKey).keycode:
 			KEY_SPACE:
 				# Flying the helicopter, Space climbs.
-				if Game.player == null or Game.player.busy != "fly":
+				# Walking, Space jumps (Matt, 2026-12-12: no pause key there). It pauses in the park view.
+				if not rig.walking():
 					Game.toggle_pause()
 			KEY_1:
 				Game.set_speed(1.0)

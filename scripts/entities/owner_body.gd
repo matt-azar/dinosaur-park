@@ -62,6 +62,7 @@ var prone_k := 0.0
 var swim_k := 0.0
 var sleep_k := 0.0
 var move_k := 0.0
+var air_k := 0.0     # off the ground in a jump: knees tucked, feet not reaching for the ground
 var aim_k := 0.0
 var mud := 0.0
 var force_aim := -1.0   # pictures (--ownerlook): sighting in without the mouse
@@ -222,6 +223,7 @@ func update(delta: float) -> void:
 	sleep_k = move_toward(sleep_k, 1.0 if sleeping else 0.0, delta * 1.2)
 	var pace := p.walk_pace() if p.busy in ["", "deck", "inside"] else 0.0
 	move_k = move_toward(move_k, smoothstep(0.06, 0.45, pace), delta * 5.0)
+	air_k = move_toward(air_k, 1.0 if p.leap > 0.03 else 0.0, delta * (9.0 if p.leap > 0.03 else 6.0))
 	var sighting := p.rifle != null and p.armed() and p.stance != Player.Stance.PRONE
 	aim_k = p.rifle.aim_k if sighting else move_toward(aim_k, 0.0, delta * 5.0)
 	if force_aim >= 0.0:
@@ -281,6 +283,9 @@ func _pose(delta: float, pace: float) -> void:
 				_a_rot[b] = _a_rot[b].slerp(_b_rot[b], go)
 				if _posed[b] == 1:
 					_a_pos[b] = _a_pos[b].lerp(_b_pos[b], go)
+	# In the air: the legs part way to the crouch.
+	if air_k > 0.001:
+		_lay(_a_rot, _a_pos, "crouch_idle", _loop_t("crouch_idle", _idle_t), air_k * 0.45, 0.0)
 	# The rifle at the shoulder in the upper body.
 	var aim := aim_k * (1.0 - prone_k) * (1.0 - swim_k) * (1.0 - sleep_k)
 	if aim > 0.001:
@@ -391,7 +396,7 @@ func _feet(delta: float) -> void:
 	# In a viewing building each foot goes on the tread or floor under it.
 	var climbing := p.busy == "deck" and p.walkway != null
 	on_land = on_land or climbing
-	var k := (1.0 - prone_k) * (1.0 - sleep_k) * (1.0 - swim_k) * (1.0 if on_land else 0.0)
+	var k := (1.0 - prone_k) * (1.0 - sleep_k) * (1.0 - swim_k) * (1.0 - air_k) * (1.0 if on_land else 0.0)
 	var to_world := skel.global_transform
 	var base := global_position.y
 	var feet := [_bone["foot_l"], _bone["foot_r"]]
