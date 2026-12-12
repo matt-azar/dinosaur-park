@@ -553,7 +553,6 @@ func _build_graphics_tab() -> void:
 		if i < Settings.CUSTOM:
 			Settings.apply_preset(i)
 			_build_graphics_tab.call_deferred())
-	_heading(col, "Medium is the default and should run smoothly on integrated graphics. Ultra is the most your hardware may manage. If the game stutters, step down. F3 shows the frame rate.")
 	var set_and_refresh := func(key: String, value: Variant) -> void:
 		Settings.set_value(key, value)
 		_build_graphics_tab.call_deferred()
