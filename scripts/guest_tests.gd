@@ -997,18 +997,38 @@ func _next_drive(stage: int) -> void:
 	_drv["t0"] = _frame
 
 
-## --drive[=first]: the owner at the wheel of a ranger jeep, rolling.
+## --drive[=first][,KIND][,stop][,yaw=R][,dist=M]: the owner at the wheel of
+## a ranger jeep (or a vehicle of KIND: maintenance, medic...), rolling or
+## stopped, seen from R radians round from behind at M meters.
 func _drive_look() -> void:
-	var jeep := _ranger_jeep()
+	var bits := String(_args["drive"]).split(",")
+	var jeep: Node3D = _ranger_jeep()
+	var turn := 0.0
+	var dist := -1.0
+	for b in bits:
+		if b.begins_with("yaw="):
+			turn = float(b.substr(4))
+		elif b.begins_with("dist="):
+			dist = float(b.substr(5))
+		elif b == "medic" and not Game.medical.medics.is_empty():
+			jeep = Game.medical.medics[0]
+		elif b not in ["", "first", "stop"]:
+			for v in Game.staff.vehicles:
+				if v.kind == b:
+					jeep = v
 	if jeep == null:
 		return
 	var rig: CameraRig = main.rig
 	rig.cycle_mode()
-	if String(_args["drive"]) == "first":
+	if bits.has("first"):
 		rig.cycle_mode()
 	Game.player.drive_vehicle(jeep)
-	jeep.test_input = Vector2(1, 0.2)
-	print("DRIVE jeep at ", jeep.position)
+	if not bits.has("stop"):
+		jeep.test_input = Vector2(1, 0.2)
+	rig.yaw += turn
+	if dist > 0.0:
+		rig._walk_dist = dist
+	print("DRIVE %s at %s" % [jeep.get("kind"), jeep.position])
 
 
 # --- Passengers (--seattest, --seats, with --demo) ------------------------------------

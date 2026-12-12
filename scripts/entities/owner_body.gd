@@ -66,6 +66,21 @@ var air_k := 0.0     # off the ground in a jump: knees tucked, feet not reaching
 var aim_k := 0.0
 var mud := 0.0
 var force_aim := -1.0   # pictures (--ownerlook): sighting in without the mouse
+## In a vehicle (Matt, 2026-12-12: the old crowd figure sat at the wheel):
+## `Player` sets these each frame. `seat` is the cushion in the world, its
+## basis the vehicle's; `wheel` how far ahead the wheel is, below 0 for a
+## passenger, whose hands stay in his lap.
+var seated := false
+var seat := Transform3D.IDENTITY
+var wheel := -1.0
+## The pelvis over the cushion, and the steering wheel from the cushion
+## (up, then ahead by WHEEL_AHEAD plus a share of `wheel`) and its grips
+## either side.
+const SEAT_HIPS := 0.13
+const WHEEL_UP := 0.40
+const WHEEL_AHEAD := 0.25
+const WHEEL_SHARE := 0.25
+const WHEEL_GRIP := 0.17
 
 static var _scenes := {}   # model path -> PackedScene
 var _mat: ShaderMaterial
@@ -162,7 +177,8 @@ func _ready() -> void:
 		_tracks[clip] = [rt, rb, pt, pb]
 	ap.queue_free()
 	for nm in ["pelvis", "spine_01", "spine_02", "spine_03", "neck_01", "Head", "thigh_l", "calf_l", "foot_l",
-			"thigh_r", "calf_r", "foot_r", "hand_l", "hand_r", "index_01_r", "pinky_01_r", "middle_01_r"]:
+			"thigh_r", "calf_r", "foot_r", "hand_l", "hand_r", "index_01_r", "pinky_01_r", "middle_01_r",
+			"upperarm_l", "lowerarm_l", "upperarm_r", "lowerarm_r"]:
 		_bone[nm] = skel.find_bone(nm)
 	_upper.resize(n)
 	for b in n:
@@ -213,6 +229,11 @@ func update(delta: float) -> void:
 	var p := player
 	if p == null or delta <= 0.0:
 		return
+	if seated:
+		_idle_t += delta
+		if is_visible_in_tree():
+			_pose_seated()
+		return
 	var sleeping := p.busy == "camp"
 	if sleep_k > 0.5 and not sleeping:
 		sleep_k = 0.0
@@ -242,8 +263,8 @@ func update(delta: float) -> void:
 	if aim_k > 0.05 and p.rig != null and force_aim < 0.0:
 		want_yaw = wrapf(p.rig.yaw + PI - p.heading, -PI, PI)
 	_yaw = lerp_angle(_yaw, want_yaw, 1.0 - exp(-delta * 14.0))
-	rotation.y = _yaw
-	position.y = swim_k * SWIM_LIFT
+	# Whole, not only the yaw: a seat in a vehicle may have moved and tilted him.
+	transform = Transform3D(Basis(Vector3.UP, _yaw), Vector3(0, swim_k * SWIM_LIFT, 0))
 	if not is_visible_in_tree():
 		return
 	_mat.set_shader_parameter("mud", mud)
@@ -307,6 +328,29 @@ func _pose(delta: float, pace: float) -> void:
 	_aim_spine()
 	_turn_head(delta)
 	_feet(delta)
+
+
+## Sitting in a vehicle: the sitting clip, the pelvis set on the cushion and,
+## at the wheel, both hands on it (two-bone arms).
+func _pose_seated() -> void:
+	_lay(_a_rot, _a_pos, "sit", _loop_t("sit", _idle_t), 1.0, 1.0)
+	_write()
+	var b := seat.basis.orthonormalized()
+	global_transform = Transform3D(b, seat.origin)
+	var pelvis := skel.global_transform * skel.get_bone_global_pose(_bone["pelvis"]).origin
+	global_position += seat.origin + b.y * SEAT_HIPS - pelvis
+	if wheel < 0.0:
+		return
+	var to_skel := skel.global_transform.affine_inverse()
+	var mid := seat.origin + b.y * WHEEL_UP + b.z * (WHEEL_AHEAD + wheel * WHEEL_SHARE)
+	# His left is +X in his own space.
+	for side: String in ["l", "r"]:
+		var grip := mid + b.x * (WHEEL_GRIP if side == "l" else -WHEEL_GRIP)
+		var hand: int = _bone["hand_" + side]
+		_two_bone(_bone["upperarm_" + side], _bone["lowerarm_" + side], hand, to_skel * grip)
+		# The hand along the forearm, palm in toward the rim.
+		var fore := skel.get_bone_global_pose(_bone["lowerarm_" + side]).basis
+		_set_global(hand, fore)
 
 
 func _stride(clip: String) -> float:

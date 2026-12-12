@@ -713,14 +713,19 @@ func _process(delta: float) -> void:
 	else:
 		_model.multimesh.set_instance_custom_data(0, Person.custom(_gait.phase, _gait.stride * (0.6 if stance == Stance.PRONE else 1.0), _look))
 	var shown := rig.mode == "third" and (hut == null or inside != null) and busy not in ["view", "sleep", "ride", "fly", "drive"] and not (rig.close_view and busy == "inside") and not enclosed() and not (rifle != null and Rifle.iron() and rifle.aim_k > 0.5)
-	if body != null:
-		_model.visible = false
-		body.visible = shown
-		body.update(delta)
-	else:
-		_model.visible = shown
 	var at_wheel := busy == "drive" and is_instance_valid(driving)
 	var show_seat := rig.mode == "third" and ((busy == "ride" and is_instance_valid(riding)) or at_wheel)
+	if body != null:
+		_model.visible = false
+		body.seated = show_seat
+		if show_seat:
+			_seat_body(at_wheel)
+		body.visible = shown or show_seat
+		body.update(delta)
+		if _seated != null:
+			_seated.visible = false
+		return
+	_model.visible = shown
 	if show_seat:
 		if _seated == null:
 			var mb := MeshBuilder.new()
@@ -731,6 +736,17 @@ func _process(delta: float) -> void:
 		_seated.global_transform = Transform3D(driving.global_transform.basis, driving.driver_eye()) if at_wheel else riding.passenger_mount()
 	if _seated != null:
 		_seated.visible = show_seat
+
+
+## The animated owner on the driver's cushion or the crew seat (drawing only).
+func _seat_body(at_wheel: bool) -> void:
+	var v: Node3D = driving if at_wheel else riding
+	var kind: String = v.kind if v is Vehicle else "medic"
+	var plan := Seating.plan(kind)
+	var cushion: Vector3 = plan["driver"] if at_wheel else plan["crew"]
+	var frame: Transform3D = v.passenger_mount() * Transform3D(Basis(), -Seating.eye(kind, plan["crew"])) if v.has_method("passenger_mount") else v.global_transform
+	body.seat = Transform3D(frame.basis, frame * cushion)
+	body.wheel = float(plan["reach"]) if at_wheel else -1.0
 
 
 ## Whether the keys are someone else's now: the menu is open, a box is being typed in or a mission's dialog is up.
