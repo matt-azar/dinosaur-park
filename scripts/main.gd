@@ -12,6 +12,7 @@ extends Node3D
 ##   --simtest=N         run N frames, print a daily report, then quit
 ##   --showcase          start in the showcase park (assets/parks/showcase.json), as the benchmark does; --load=showcase is the same when no save has that name
 ##   --resttest          a park of staff, vehicles and services only, no gate and no animals (scripts/rest_test.gd): with --ticks=N --unlocked its TICKS line must be the same at any frame rate
+##   --guestticks        a park of guests only, an open gate and no animals (scripts/guest_tick_test.gd): with --ticks=N --unlocked --spread its TICKS line must be the same at any frame rate
 ##   --ticks=N           run N simulation ticks (scripts/sim.gd), one a frame whatever the frame rate, print TICKS and the checksum, then quit; with --simtest the daily report too
 ##   --deterministic     a tick every frame and the native library's jobs on one thread; --threads=N sets the threads; --unlocked keeps the real pace with --ticks
 ##   --breach            with --demo: open the predator pen, no feeder (escape test)
@@ -2386,6 +2387,7 @@ func _ready() -> void:
 	if _args.has("buildings"):
 		_building_row()
 	if _args.has("resttest"): _test_script("rest_test").build(self)   # a park of staff, vehicles and services only (scripts/rest_test.gd)
+	if _args.has("guestticks"): _test_script("guest_tick_test").build(self)   # a park of guests, no animals (scripts/guest_tick_test.gd)
 	if _args.has("vehicles"):
 		_vehicle_row()
 	if _args.has("zoo"):
@@ -4534,6 +4536,7 @@ func _staff_checksum() -> String:
 func _checksum() -> String:
 	Sim.settle()   # the whole of the last tick: what it queued for the frames after it too
 	if _args.has("resttest"): return _test_script("rest_test").sum()   # that park's own, places and states included
+	if _args.has("guestticks"): return _test_script("guest_tick_test").sum()   # the guests' own: places, states, needs, purses
 	var pos := 0.0
 	var needs := 0.0
 	var habits := PackedStringArray()

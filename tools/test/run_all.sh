@@ -168,6 +168,7 @@ ticktest     | --demo --ticktest
 tickrates    | SAME 30 144 --demo --speed=4 --ticks=4000
 tickreserve  | SAME 60 50 --reserve --stock --speed=4 --ticks=1500
 tickrest     | SAME 30 144 --resttest --speed=4 --ticks=6000 --unlocked
+tickguests   | SAME 30 144 --guestticks --speed=1 --ticks=2400 --unlocked --spread
 guesttest    | --demo --crowd=150 --guesttest
 migratetest  | --migratetest
 loadtest     | --cells=128 --staged --loadtest

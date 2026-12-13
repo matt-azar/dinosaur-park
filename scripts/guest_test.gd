@@ -16,6 +16,8 @@ extends Node
 ##    drawn by the script or by the bus, turning to an animal or to the party.
 ##  - `present` and `follow` alone at every step size (`follow` also against
 ##    the sums `Visitor._follow` did before 2026-12-12).
+##  - `deck_step`: a guest on a viewing deck or its stairs drawn a step nearer
+##    the goal, on the way or easing into a place, turning or not.
 ##  - `render`: the MultiMesh buffers, culling included, against `render_gd`,
 ##    and against what the renderer wrote before (a Basis and `Person.custom`).
 ##  - The park's own guests: every one has a row, they walk where they are
@@ -80,6 +82,7 @@ func _process(_delta: float) -> void:
 	var k := _kernel(st)
 	_presents(st, k)
 	_follows(k)
+	_decks()
 	_views(st, k)
 	print("GUESTTEST %s" % ("PASS" if failures.is_empty() else "FAIL: " + ", ".join(failures)))
 	get_tree().quit(0 if failures.is_empty() else 1)
@@ -990,6 +993,73 @@ func _presents(st: PackedFloat64Array, k: GuestKernel) -> void:
 		map.deck[patch[i]] = old_deck[patch[i]]
 	map.bridge_rev += 1
 	map.touch()
+
+
+## Up on a deck: `deck_step` against `GuestDraw.deck_gd` (the end of
+## `Visitor._present_deck` as it was), FRAMES steps of every made-up guest in
+## rows and a kernel of their own. A goal on the way moves on at walking pace,
+## one at a place stands and now and then moves to the next. Turning to a
+## view or not (NAN), seniors' shorter stride, and every step size.
+func _decks() -> void:
+	var st := _rows()
+	var k := _kernel(st)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var goal: Array[Vector3] = []
+	var way: Array[Vector3] = []
+	for i in GUESTS:
+		var o := i * GuestDraw.ROW
+		var p := Vector3(rng.randf_range(0.0, 200.0), rng.randf_range(0.0, 12.0), rng.randf_range(0.0, 200.0))
+		for f: int in [GuestDraw.DX, GuestDraw.DY, GuestDraw.DZ]:
+			st[o + f] = p[f - GuestDraw.DX]
+			k.set_f(i, f, st[o + f])
+		goal.append(p + Vector3(rng.randf_range(-3.0, 3.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-3.0, 3.0)))
+		way.append(Vector3.ZERO)
+	var worst := 0.0
+	var worst_field := -1
+	var moved := 0.0
+	var turned := 0
+	var gd_usec := 0
+	var k_usec := 0
+	for frame in FRAMES:
+		for i in GUESTS:
+			var o := i * GuestDraw.ROW
+			var dt := [1.0 / 60.0, 1.0 / 15.0, 0.004, 0.27, 0.1][(i + frame) % 5] as float
+			# On the stairs or the walkway half of the time: the goal walks on.
+			if rng.randf() < 0.02:
+				way[i] = Vector3.ZERO if rng.randf() < 0.5 else Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.4, 0.4), rng.randf_range(-1.0, 1.0)).normalized() * 1.4
+			var on_way := way[i] != Vector3.ZERO
+			if on_way:
+				goal[i] += way[i] * dt
+			elif rng.randf() < 0.01:
+				goal[i] += Vector3(rng.randf_range(-2.0, 2.0), 0.0, rng.randf_range(-2.0, 2.0))
+			# (32-bit, as the kernel is handed it.)
+			var g := Vector3(goal[i])
+			var turn_to := NAN if on_way or i % 4 == 0 else float(i % 7) - 3.0
+			var stride_k := 0.86 if i % 3 == 0 else 1.0
+			var before := st[o + GuestDraw.DYAW]
+			var t0 := Time.get_ticks_usec()
+			GuestDraw.deck_gd(st, o, dt, g.x, g.y, g.z, on_way, turn_to, stride_k)
+			gd_usec += Time.get_ticks_usec() - t0
+			t0 = Time.get_ticks_usec()
+			k.deck_step(i, dt, g, 1 if on_way else 0, turn_to, stride_k)
+			k_usec += Time.get_ticks_usec() - t0
+			moved += st[o + GuestDraw.PACE] * dt
+			if absf(st[o + GuestDraw.DYAW] - before) > 1e-4:
+				turned += 1
+			for f in GuestDraw.ROW:
+				var a := st[o + f]
+				var b: float = k.get_f(i, f)
+				var err := absf(a - b) / maxf(1.0, absf(a))
+				if is_nan(a) or is_nan(b):
+					err = 0.0 if is_nan(a) and is_nan(b) else INF
+				if err > worst:
+					worst = err
+					worst_field = f
+	_check(moved > 1000.0 and turned > 10000, "the made-up guests on decks walk (%.0f m) and turn (%d steps)" % [moved, turned])
+	_check(worst < 1e-9, "deck_step leaves the same rows as deck_gd (worst %s, field %d)" % [String.num_scientific(worst), worst_field])
+	var calls := float(GUESTS * FRAMES)
+	print("GUEST speed: deck step in GDScript %.0f ns a guest, native %.0f ns" % [gd_usec * 1000.0 / calls, k_usec * 1000.0 / calls])
 
 
 ## A follower's step: the script against the sums `Visitor._follow` did before

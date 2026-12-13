@@ -1190,6 +1190,7 @@ func _seat_test() -> void:
 	if stop != null:
 		bus._clear_doors()
 		seed(11)
+		Visitor.rng.seed = 11   # the guests draw from their own generator
 		var some := _passengers(7)
 		var off_n := 0
 		for k in some.size():
@@ -1392,6 +1393,7 @@ func _seat_look() -> void:
 	v.position = Vector3(at.x, Game.map.ground_y(at.x, at.z), at.z)
 	v.drive.halt()
 	seed(7)
+	Visitor.rng.seed = 7   # the guests draw from their own generator
 	v.riders = _passengers(n) if n > 0 else ([] as Array[Visitor])
 	v._show_aboard()
 	if opts.has("doors"):
@@ -1591,6 +1593,7 @@ func _hotkey_test() -> void:
 
 func _party_test() -> void:
 	seed(1980)
+	Visitor.rng.seed = 1980   # the guests draw from their own generator
 	var rolls := 60000
 	var background := PackedInt32Array()
 	background.resize(NpcProfile.POPULATION.size())

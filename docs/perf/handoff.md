@@ -46,30 +46,32 @@ Left: the park's first frames after the loading screen goes (100 to 170 ms headl
 
 Notes: `docs/perf/guests.md` (read it whole: the rules, the row, the tests, the measurements). Owned files are listed under workstream C in the plan.
 
-State (2026-12-13): guests are rows in the library (`GuestKernel`, `native/src/guests.zig` and `guest_kernel.zig`, version 4). `ParkSim` is the "guests" system: `sim_tick` runs the kernel's loops (needs, step, index), `sim_settle` thinks the guests who are due, `draw_frame` draws. `Visitor` has no `_process` and is not a Node3D. Guests line (`--showcase --crowd=N --framecost=1500`, `COST guests`, cloud container): 11.13 to 2.31 ms at 1,000 guests, 61.25 to 9.66 at 5,000. The plan's targets scaled to that container are about 3 and 15.6, so both are met. Suite 96 of 96.
+State (2026-12-13, second thread): guests are rows in the library (`GuestKernel`, `native/src/guests.zig` and `guest_kernel.zig`, version 4). `ParkSim` is the "guests" system: `sim_tick` runs the kernel's loops (needs, step, index), `sim_settle` thinks the guests who are due, `draw_frame` draws. `Visitor` has no `_process` and is not a Node3D. Guests draw their random numbers from `Visitor.rng` (seeded by `ParkSim._ready` from the run), never the global generator, and `NpcProfile.source` is set to it around a guest's casting (null for everyone else, so staff are unchanged). `tickguests` (`SAME 30 144 --guestticks --speed=1 --ticks=2400 --unlocked --spread`) gives the same checksum at both rates, and fails on the guests' code of before (a node in its scene draws the global generator every frame). `--guesttest` compares `deck_step` with `deck_gd` (4e-16). Guests line (`--showcase --crowd=N --framecost=1500`, `COST guests`): 11.13 to 2.31 ms at 1,000 guests and 61.25 to 9.66 at 5,000 in the first thread's container, 1.65 to 1.86 and 7.79 to 7.30 in the second's (faster; the second thread's work was not meant to change the cost). The plan's targets are met. Suite 98 of 98.
+
+Also done by the second thread: Matt's bus stop error (2026-12-13: after demolishing a Bus Stop, `Visitor._plan_bus` stopped in its sorts and `Staff.stop_walk_cell` with the freed stop). `Staff` drops a stop from `bus_route` as it leaves the tree (`_watch_stop`, a few lines in G's finished `staff.gd`) and `_plan_bus` skips freed stops. `--demo --stopgonetest` (dev 5633646).
 
 Next, in order:
 
-1. **The guests' own random numbers (A requires it).** `Visitor` (42 calls), `Party` (6, one `pick_random`), `ParkSim` (2) and `NpcProfile` (16, nobody's file, used by staff too) draw from the global generator. Give `Visitor` a `static var rng` seeded in `ParkSim._ready` with `hash("guests %d" % int(Sim.core.call("seed")))` and use it in all of them. For `NpcProfile`, add a static `source` generator that guest code sets around its calls and clears after (null means the global one, so staff are unchanged), and tell A. Tests that call `seed(n)` to pin guests (`guest_tests.gd`, three places) must seed `Visitor.rng` too.
-2. **The test A asked for:** `tickguests` in `run_all.sh`: `SAME 30 144 <a guests-only scene> --speed=1 --ticks=N --unlocked --spread`, with a sum over the guests' rows in the line (as `RestTest.sum()` does for staff, `scripts/rest_test.gd`). It needs a scene with paths, shops and guests and no dinosaurs until D has dinosaurs on the tick. Expect to find per-frame code that guests read. Fix or report each.
-3. A comparison of `kernel.deck_step` with `GuestDraw.deck_gd` in `--guesttest` (`scripts/guest_test.gd`, beside `_presents`).
-4. Only if guests still show in a real benchmark: the ideas under "What is left" in the notes. Thinking once a game-second at speed 1 changes behavior, so ask Matt first.
-5. When D's dinosaurs are rows, offer D and G the kernel's guests-by-cell list (`cell_count`, `cell_ids`) for "guests near a point". Leave chunked loops as they are for H (`jobs.each`, a chunk writes only its own rows).
+1. Only if guests still show in a real benchmark (`./play --benchmark` on `omarchy` and `mjapc`, A's whole-game runs): the ideas under "What is left" in the notes. Thinking once a game-second at speed 1 changes behavior, so ask Matt first.
+2. When D's dinosaurs are rows, offer D and G the kernel's guests-by-cell list (`cell_count`, `cell_ids`, `ParkSim.people_at`) for "guests near a point". Leave chunked loops as they are for H (`jobs.each`, a chunk writes only its own rows).
+3. If A wants it: guests in `main._checksum`'s general line (they are only in `tickguests`' today). That holds saves to guests' places and timers to the bit, which has not been tried.
 
 Traps:
 
 - After changing `native/src`, bump `GuestKernel.VERSION` and `GuestDraw.KERNEL` together, and keep `F` in `guests.zig` and the constants in `guest_draw.gd` in the same order (`Native.fields_differ` stops the game otherwise).
+- New guest code that rolls dice uses `Visitor.rng`, never `randf()`. A test that pins guests with `seed(n)` sets `Visitor.rng.seed` as well. `tickguests` catches a slip only if the scene reaches that code.
 - `Visitor.in_sim` and `look_about()`: inside ParkSim's tick, settling and frame the lists of animals and buildings are a tick old. Outside they are rebuilt at every call. A new place that guests look up belongs in `look_about`.
 - A function named like a member fails to parse with only "Could not parse global class Visitor" in the import log. `godot --headless --path . --check-only --script scripts/entities/visitor.gd` names the line.
 - `(dict[key] as PackedInt32Array).append()` appends to a copy. A script override of `set_process` is not reached by typed callers: tests hold a guest still with `frozen = true`.
 - Other files' tests call `_simulate`, `_present`, `_think`, `_arrive`, `_finish_wait`, `_notice_scenery` on one guest. Those names must keep working by hand.
 - Do not type a guest as Node3D anywhere. `position` is a row read (about 85 ns): read it once a function.
+- Seeded runs shift whenever the guests' draws change, and the animals' with them (they share the global generator with whatever else is left on it). Compare by outcome, as Matt accepted.
 
 Measure: `godot --headless --path . --fixed-fps 60 -- --showcase --crowd=1000 --framecost=1500` (and `--crowd=5000 --framecost=900`), the `COST guests` line. For a function-by-function profile copy the repository and run `tools/profile/instrument.py` on the copy with a filter (its header says how).
 
-Starting prompt:
+Starting prompt (only once a real benchmark shows guests are worth more work):
 
-> You continue workstream C (guests) of the performance pass in matt-azar/dinosaur-park. Read `docs/perf/handoff.md` ("Start here" and "C guests"), `docs/perf-overhaul-plan.md` (contract 1 with "Settling", and workstream C) and `docs/perf/guests.md`. Run `tools/setup.sh` and the suite first. Then do items 1 to 3 of "C guests" in order: the guests' own random stream (with the `NpcProfile.source` change, told to the integrator), the `tickguests` test at 30 and 144 fps with `--unlocked --spread`, and the `deck_step` comparison in `--guesttest`. Work on `dev` only, edit only workstream C's files apart from what the section allows, run the whole suite before each push, and report the `COST guests` line at 1,000 and 5,000 guests before and after. Update `docs/perf/guests.md` and this section when you stop.
+> You continue workstream C (guests) of the performance pass in matt-azar/dinosaur-park. Read `docs/perf/handoff.md` ("Start here" and "C guests"), `docs/perf-overhaul-plan.md` (contract 1 with "Settling", and workstream C) and `docs/perf/guests.md`. Run `tools/setup.sh` and the suite first. The benchmark figures that sent you here are in the plan's Baseline. Take the ideas under "What is left" in `guests.md` largest first, without changing what a guest decides unless Matt has said yes, each measured with `--framecost` before and after and held by `--guesttest` and `tickguests`. Work on `dev` only, edit only workstream C's files apart from what the section allows, run the whole suite before each push, and update `docs/perf/guests.md` and this section when you stop.
 
 ## D animals
 

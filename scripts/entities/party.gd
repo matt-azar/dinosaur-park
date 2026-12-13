@@ -104,7 +104,7 @@ static func roll() -> Dictionary:
 			var w := float(k[0]) * mk.party_weight(String(k[1]), k[2])
 			weights.append(w)
 			sum += w
-		var x := randf() * sum
+		var x := Visitor.rng.randf() * sum
 		for i in KINDS.size():
 			x -= weights[i]
 			if x < 0.0 or i == KINDS.size() - 1:
@@ -115,7 +115,7 @@ static func roll() -> Dictionary:
 	var total := 0
 	for k: Array in KINDS:
 		total += int(k[0])
-	var r := randi() % total
+	var r := Visitor.rng.randi() % total
 	for k: Array in KINDS:
 		r -= int(k[0])
 		if r < 0:
@@ -130,11 +130,11 @@ static func _sexed(kind: String, ages: Array[String]) -> Dictionary:
 	for i in ages.size():
 		if PAIRED.has(kind) and i < 2:
 			if i == 0:
-				sexes.append("m" if randf() < 0.5 else "f")
+				sexes.append("m" if Visitor.rng.randf() < 0.5 else "f")
 			else:
 				sexes.append("f" if sexes[0] == "m" else "m")
 		else:
-			sexes.append("m" if randf() < _unpaired_male[ages[i]] else "f")
+			sexes.append("m" if Visitor.rng.randf() < _unpaired_male[ages[i]] else "f")
 	return {"kind": kind, "ages": ages, "sexes": sexes}
 
 
@@ -142,6 +142,14 @@ static func _sexed(kind: String, ages: Array[String]) -> Dictionary:
 ## first leads). Everyone shares one surname, except friends, who each have
 ## their own.
 static func cast(info: Dictionary) -> Array[Dictionary]:
+	var was := NpcProfile.source
+	NpcProfile.source = Visitor.rng   # the guests' own dice (docs/perf/guests.md)
+	var out := _cast(info)
+	NpcProfile.source = was
+	return out
+
+
+static func _cast(info: Dictionary) -> Array[Dictionary]:
 	var kind := String(info["kind"])
 	var ages: Array = info["ages"]
 	var sexes: Array = info.get("sexes", [])
@@ -160,8 +168,8 @@ static func cast(info: Dictionary) -> Array[Dictionary]:
 				surname = NpcProfile.surname(group)
 			used[surname] = true
 		elif ages[i] == "Child" and not adults.is_empty():
-			group = adults.pick_random()
-		elif i > 0 and randf() < 0.20:
+			group = adults[Visitor.rng.randi() % adults.size()]
+		elif i > 0 and Visitor.rng.randf() < 0.20:
 			group = NpcProfile.roll_background()
 		if ages[i] != "Child":
 			adults.append(group)

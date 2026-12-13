@@ -82,6 +82,7 @@ func _ready() -> void:
 	GuestDraw.reset()
 	Visitor._looked = -1
 	Visitor.in_sim = false
+	Visitor.rng.seed = hash("guests %d" % int(Sim.core.call("seed")))
 	Sim.register("guests", self)
 
 
@@ -368,10 +369,10 @@ static func spawn_party(info: Dictionary) -> Party:
 	party.kind = info["kind"]
 	var people := Party.cast(info)
 	party.surname = people[0]["surname"]
-	var from := "Tourist" if randf() < 0.45 else "Local"
+	var from := "Tourist" if Visitor.rng.randf() < 0.45 else "Local"
 	# Each open gate brings its own stream: a party picks one at random.
 	var gates := Game.map.open_gates()
-	var gate: Vector2i = gates[randi() % gates.size()] if not gates.is_empty() else Game.map.entrance_cell
+	var gate: Vector2i = gates[Visitor.rng.randi() % gates.size()] if not gates.is_empty() else Game.map.entrance_cell
 	for who in people:
 		var v := Visitor.new()
 		v.setup(gate, Game.next_visitor_number(), who["age"], who["surname"], from, who["sex"], who["background"])

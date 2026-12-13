@@ -38,6 +38,14 @@ const BUS_CELL := 0.2
 const BUS_STOP_COST := 4.5
 ## Planned and actual bus trips (wait + ride, in walking cells), for --disperse.
 static var bus_log: Array[Vector2] = []
+
+## The guests' own dice: every random number a guest, a party or the arrivals
+## draw comes from here, never from the global generator, which code that
+## runs every frame shares. So a park's guests decide the same at any frame
+## rate, whichever frame their thoughts settle in (docs/perf/guests.md).
+## Seeded from the run by `ParkSim._ready`. Not saved, like the other
+## systems' generators.
+static var rng := RandomNumberGenerator.new()
 ## How quickly the drawn guest catches up with the simulated one (1 / seconds).
 const LAG := 7.0
 const RUN_SPEED := 3.8
@@ -469,10 +477,13 @@ static var bus_trips := 0
 func setup(start: Vector2i, number: int, age := "", surname := "", from := "", sex := "", group: NpcProfile.Background = null) -> void:
 	_n = number
 	came_in = start
+	var was := NpcProfile.source
+	NpcProfile.source = rng
 	age_group = age if age != "" else NpcProfile.roll_age()
 	profile = NpcProfile.guest(age_group, sex, group)
 	display_name = "%s %s" % [first_name, surname if surname != "" else NpcProfile.surname(profile.background)]
-	origin = from if from != "" else ("Tourist" if randf() < 0.45 else "Local")
+	NpcProfile.source = was
+	origin = from if from != "" else ("Tourist" if rng.randf() < 0.45 else "Local")
 	var t: Dictionary = AGE_TRAITS[age_group]
 	_speed = t["speed"]
 	_tire = t["tire"]
@@ -484,27 +495,27 @@ func setup(start: Vector2i, number: int, age := "", surname := "", from := "", s
 	if age_group == "Child" and (gh >> 5) % 2 == 0:
 		gait |= Person.SEED_SKIP
 	_stride_k = (0.9 + 0.2 * float((gh >> 8) % 100) / 99.0) * (0.86 if age_group == "Senior" else 1.0)
-	hunger = randf() * 0.35
-	thirst = randf() * 0.3
-	bladder = randf() * 0.3
-	energy = randf_range(0.85, 1.0)
+	hunger = rng.randf() * 0.35
+	thirst = rng.randf() * 0.3
+	bladder = rng.randf() * 0.3
+	energy = rng.randf_range(0.85, 1.0)
 	if age_group == "Child":
-		cash = randi_range(30, 120)
+		cash = rng.randi_range(30, 120)
 	elif origin == "Tourist":
-		cash = randi_range(500, 2800)
+		cash = rng.randi_range(500, 2800)
 	else:
-		cash = randi_range(120, 500)
+		cash = rng.randi_range(120, 500)
 	if age_group == "Senior":
 		cash = int(cash * 1.2)
 	budget = cash
 	spent = {"Ticket": Game.ticket_for(age_group)}
-	max_time = randf_range(0.5, 1.1) * Game.DAY_LENGTH * float(t["visit"])
+	max_time = rng.randf_range(0.5, 1.1) * Game.DAY_LENGTH * float(t["visit"])
 	arrived_day = Game.day
 	_last_day = Game.day
-	_offset = Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
-	_tick = randf() * 0.5
+	_offset = Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6))
+	_tick = rng.randf() * 0.5
 	position = Game.map.cell_center(start) + _offset
-	_wait = randf_range(0.2, 1.0)
+	_wait = rng.randf_range(0.2, 1.0)
 	sync_draw()
 
 
@@ -678,7 +689,7 @@ func _thought() -> void:
 
 ## The wrapper goes in a bin unless the bins are overflowing (too few cleaners).
 func _drop_litter() -> void:
-	if Game.staff != null and randf() < Game.staff.litter_pressure:
+	if Game.staff != null and rng.randf() < Game.staff.litter_pressure:
 		Game.map.add_litter(Game.map.world_to_cell(position), 0.3)
 
 
@@ -1218,8 +1229,8 @@ func _think(tdt: float) -> void:
 			# A bad fright can bring on a collapse a few seconds later.
 			if seen and not _fright_rolled:
 				_fright_rolled = true
-				if not guarded and randf() < Medical.FRIGHT_CHANCE:
-					_fright_t = randf_range(3.0, 10.0)
+				if not guarded and rng.randf() < Medical.FRIGHT_CHANCE:
+					_fright_t = rng.randf_range(3.0, 10.0)
 			_leave_queue()
 			state = S.FLEE
 			_goal_building = null
@@ -1320,7 +1331,7 @@ func _think(tdt: float) -> void:
 				thoughts["dirty"] = true
 		elif dirt < 0.1:
 			thoughts.erase("dirty")
-		if Game.staff != null and randf() < 0.006 * steps * Game.staff.litter_pressure:
+		if Game.staff != null and rng.randf() < 0.006 * steps * Game.staff.litter_pressure:
 			map.add_litter(c, 0.15)
 		_scenery_t -= tdt
 		if _scenery_t <= 0.0:
@@ -1706,7 +1717,7 @@ func _apply_service(serves: String) -> void:
 			thoughts["food"] = true
 			thoughts.erase("no_food")
 			_no_food = false
-			_litter_t = randf_range(8.0, 40.0)
+			_litter_t = rng.randf_range(8.0, 40.0)
 		"meal":
 			hunger = 0.0
 			thirst = 0.0
@@ -1723,7 +1734,7 @@ func _apply_service(serves: String) -> void:
 			thoughts["drink"] = true
 			thoughts.erase("no_drink")
 			_no_drink = false
-			_litter_t = randf_range(8.0, 40.0)
+			_litter_t = rng.randf_range(8.0, 40.0)
 		"bladder":
 			bladder = 0.0
 			amenity = minf(0.2, amenity + 0.04)
@@ -1789,22 +1800,22 @@ func _choose_destination() -> void:
 			return
 		if _go_to_building("kind", "shelter") or _go_to_building("kind", "resort"):
 			return
-	if not _bought_souvenir and excitement > 0.45 and randf() < _souvenir_odds() and _go_to_service(["souvenir"], true):
+	if not _bought_souvenir and excitement > 0.45 and rng.randf() < _souvenir_odds() and _go_to_service(["souvenir"], true):
 		return
-	if _played.size() < 2 and children() > 0 and randf() < 0.5 and _go_to_service(["play"], true):
+	if _played.size() < 2 and children() > 0 and rng.randf() < 0.5 and _go_to_service(["play"], true):
 		return
-	if not _visited_museum and randf() < (0.45 if excitement < 0.6 else 0.2) and _go_to_service(["museum"], true):
+	if not _visited_museum and rng.randf() < (0.45 if excitement < 0.6 else 0.2) and _go_to_service(["museum"], true):
 		return
-	if not rode_tour and randf() < 0.35 and _go_to_service(["tour"], true):
+	if not rode_tour and rng.randf() < 0.35 and _go_to_service(["tour"], true):
 		return
-	if not _viewed and excitement < excitement_cap() * 0.8 and randf() < 0.35 and _go_to_service(["view"], true):
+	if not _viewed and excitement < excitement_cap() * 0.8 and rng.randf() < 0.35 and _go_to_service(["view"], true):
 		return
 	var ids := map.visitor_graph.get_point_ids()
 	if ids.is_empty():
 		_exit_park()
 		return
 	# Mostly they make for an exhibit (they have a park map); otherwise they stroll.
-	if randf() < 0.8:
+	if rng.randf() < 0.8:
 		var spot := _exhibit_spot()
 		if spot != ParkMap.NO_CELL and _route_to_cell(spot):
 			plan = "exhibit"
@@ -1815,9 +1826,9 @@ func _choose_destination() -> void:
 	var best_score := -INF
 	var per_m := _distance_cost()
 	for k in 4:
-		var id := int(ids[randi() % ids.size()])
+		var id := int(ids[rng.randi() % ids.size()])
 		var p := map.cell_center(map.cell_of(id))
-		var score := randf() * 0.5 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
+		var score := rng.randf() * 0.5 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
 		for d in Game.dinosaurs:
 			if not d.dead and p.distance_to(d.position) < 30.0:
 				score += 0.5
@@ -1988,10 +1999,10 @@ func _exhibit_spot() -> Vector2i:
 	# Five animals at random, and a couple of those putting on a show.
 	var picks: Array[Dinosaur] = []
 	for k in mini(5, n):
-		picks.append(Game.dinosaurs[randi() % n])
+		picks.append(Game.dinosaurs[rng.randi() % n])
 	var on := ParkSim.shows.size()
 	for k in mini(2, on):
-		picks.append(ParkSim.shows[randi() % on])
+		picks.append(ParkSim.shows[rng.randi() % on])
 	for d in picks:
 		if not is_instance_valid(d) or d.dead or d.loose or d.carried:
 			continue
@@ -1999,7 +2010,7 @@ func _exhibit_spot() -> Vector2i:
 		if spot == ParkMap.NO_CELL:
 			continue
 		var p := map.cell_center(spot)
-		var score := 0.3 * d.wow() + randf() * 0.4 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
+		var score := 0.3 * d.wow() + rng.randf() * 0.4 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
 		if float(_seen.get(d.species, 0.0)) <= 5.0:
 			score += 1.5
 		# What it is doing now: word of a hunt or a swim gets round the paths.
@@ -2030,7 +2041,7 @@ func _view_spot(d: Dinosaur) -> Vector2i:
 				platforms.append_array(map.access_cells(b, "visitor"))
 		var spots: Array[Vector2i] = []
 		for k in 3:
-			var near := Vector2(d.cell()) + Vector2(randf_range(-5.0, 5.0), randf_range(-5.0, 5.0))
+			var near := Vector2(d.cell()) + Vector2(rng.randf_range(-5.0, 5.0), rng.randf_range(-5.0, 5.0))
 			var pid := map.visitor_graph.get_closest_point(near)
 			if pid >= 0:
 				var c := map.cell_of(pid)
@@ -2048,10 +2059,10 @@ func _view_spot(d: Dinosaur) -> Vector2i:
 		cached = [spots, platforms, now]
 		_spots[id] = cached
 	var plats: Array[Vector2i] = cached[1]
-	if not plats.is_empty() and randf() < 0.7:
-		return plats[randi() % plats.size()]
+	if not plats.is_empty() and rng.randf() < 0.7:
+		return plats[rng.randi() % plats.size()]
 	var path_spots: Array[Vector2i] = cached[0]
-	return ParkMap.NO_CELL if path_spots.is_empty() else path_spots[randi() % path_spots.size()]
+	return ParkMap.NO_CELL if path_spots.is_empty() else path_spots[rng.randi() % path_spots.size()]
 
 
 ## Heads for the nearest working building serving one of `serves` whose price
@@ -2097,7 +2108,7 @@ func _go_to_service(serves: Array, spread := false) -> bool:
 				c = o
 		if spread:
 			# A score in meters: nearer is better, but a crowd or a queue counts against it.
-			d = sqrt(d) + (ParkSim.crowd_cost(b.center()) + b.queue.size() * 0.08 + randf() * 0.3) / _distance_cost()
+			d = sqrt(d) + (ParkSim.crowd_cost(b.center()) + b.queue.size() * 0.08 + rng.randf() * 0.3) / _distance_cost()
 		picks.append([d, b, c, use])
 	if picks.is_empty():
 		if saw_broken:
@@ -2527,9 +2538,9 @@ func _arrive() -> void:
 			else:
 				_goal_building = null
 				state = S.PAUSE
-				_wait = randf_range(3.0, 9.0)
+				_wait = rng.randf_range(3.0, 9.0)
 				if plan == "show":
-					_wait = randf_range(SHOW_WATCH.x, SHOW_WATCH.y)
+					_wait = rng.randf_range(SHOW_WATCH.x, SHOW_WATCH.y)
 					_show_left = SHOW_LONGEST - _wait
 				_platform = _platform_here()
 
@@ -2588,7 +2599,7 @@ func _consider_resort() -> void:
 	if best == null:
 		return
 	var plan := resort_plan(best)
-	if randf() >= float(plan["chance"]):
+	if rng.randf() >= float(plan["chance"]):
 		if float(plan["price_ratio"]) > 1.3 and happiness > 0.6:
 			best.refusals += 1
 			_gripes["pricey_room"] = true
@@ -2787,7 +2798,7 @@ func _exit_park() -> void:
 func take_damage(_amount: float, attacker: Node) -> void:
 	if dead:
 		return
-	if emergency == "" and not hidden and Game.medical != null and randf() < Medical.MAUL_SURVIVE:
+	if emergency == "" and not hidden and Game.medical != null and rng.randf() < Medical.MAUL_SURVIVE:
 		collapse("mauled")
 		lie = -1.45
 		if attacker is Dinosaur:
@@ -2832,7 +2843,7 @@ func _roll_emergency(tdt: float) -> void:
 	if _fright_t >= 0.0:
 		_fright_t -= tdt
 		if _fright_t < 0.0:
-			collapse("fright_fall" if state == S.FLEE and randf() < 0.5 else "panic")
+			collapse("fright_fall" if state == S.FLEE and rng.randf() < 0.5 else "panic")
 		return
 	var hot := Game.events != null and Game.events.weather == "clear" and Game.day_time > 0.35 and Game.day_time < 0.7
 	var risk := 1.5 if hot else 1.0
@@ -2845,16 +2856,16 @@ func _roll_emergency(tdt: float) -> void:
 	if thirst > 0.85:
 		risk *= 2.0
 	Medical.risk_seconds += risk * tdt
-	if randf() >= Medical.base_rate() * risk * tdt:
+	if rng.randf() >= Medical.base_rate() * risk * tdt:
 		return
 	var kinds: Array[String] = ["fall", "allergy", "asthma"]
 	if hot or thirst > 0.85:
 		kinds.append_array(["faint", "faint"])
 	if age_group == "Senior":
 		kinds.append_array(["heart", "fall"])
-	elif age_group == "Adult" and randf() < 0.15:
+	elif age_group == "Adult" and rng.randf() < 0.15:
 		kinds.append("heart")
-	collapse(kinds[randi() % kinds.size()])
+	collapse(kinds[rng.randi() % kinds.size()])
 
 
 ## Something has happened to them (a Medical.KINDS key): they go down where
