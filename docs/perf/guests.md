@@ -95,7 +95,7 @@ A guest up on a viewing deck, on a seat, at play, or walking back to the party a
 
 A route is planned by the script (`Visitor._walk_route`: `AStar2D.get_id_path`) and handed over as path cells (`set_route_cells`), so no array of points is built in GDScript.
 
-The rows are `GuestKernel`'s own table, not the `World`'s: guests outlive a park's world by a frame. The ground comes from the World's map (`map.groundY`), always current. The loops go over the table in chunks through `jobs.each` and a chunk writes only its own rows (the follower pass reads leaders' rows, which no chunk writes in that pass), so they are ready for threads (workstream H). No other kernel reads guests' rows yet: one that needs "guests near a point" should ask for it here.
+The rows are `GuestKernel`'s own table, not the `World`'s: guests outlive a park's world by a frame. The ground comes from the World's map (`map.groundY`), always current. The loops go over the table in chunks through `jobs.each` and a chunk writes only its own rows (the follower pass reads leaders' rows, which no chunk writes in that pass), so they run across threads as jobs (workstream H, `docs/perf/threads.md`). No other kernel reads guests' rows yet: one that needs "guests near a point" should ask for it here.
 
 ## Tests
 

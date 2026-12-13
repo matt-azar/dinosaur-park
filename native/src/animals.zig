@@ -666,6 +666,10 @@ pub const Animals = struct {
     /// What the chunks of a job report (`dinoNeeds`, `dinoMove`, `stockMove`),
     /// a list a chunk, merged into `d_events` or `plans` in row order (jobs.zig).
     said: jobs.Lists(i32),
+    /// Every dinosaur's (x, z) as `dinoMove` began, two a row: whom
+    /// `dinoShy` steers round while chunks on other threads move the rows.
+    d_was: List(f64),
+    walking: bool, // inside `dinoMove`'s job: `dinoShy` reads `d_was`
     wild: usize, // living goats and pigs outside any exhibit, as of the index
 
     pub fn init(self: *Animals) void {
@@ -698,6 +702,8 @@ pub const Animals = struct {
         self.d_due = .{};
         self.d_shown = .{};
         self.said = .{};
+        self.d_was = .{};
+        self.walking = false;
         self.wild = 0;
     }
     pub fn deinit(self: *Animals) void {
@@ -726,6 +732,7 @@ pub const Animals = struct {
         self.d_due.deinit();
         self.d_shown.deinit();
         self.said.deinit();
+        self.d_was.deinit();
     }
 
     // --- Rows in and out ---
@@ -1905,9 +1912,10 @@ pub const Animals = struct {
 
     /// Dinosaur._look_out: which way a dinosaur at (x, z) gives ground to the
     /// dinosaurs it is about to walk into, longer the more they overlap (1
-    /// at most). `skip` is the row of the one it is making for, or -1. The
-    /// others are where the index has them, as the tick began: `dinoMove`
+    /// at most). `skip` is the row of the one it is making for, or -1. Inside
+    /// `dinoMove` the others are where they stood as it began (`d_was`): it
     /// asks this from many threads while their rows move (workstream H).
+    /// Outside it (a test stepping one by hand, the script) where they stand.
     pub fn dinoShy(self: *Animals, row: usize, x: f64, z: f64, girth: f64, skip: i64) [2]f64 {
         var sx: f64 = 0;
         var sz: f64 = 0;
@@ -1916,8 +1924,9 @@ pub const Animals = struct {
             if (e.kind() != sp.DINO or e.row() == row or @as(i64, @intCast(e.row())) == skip) continue;
             if (e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
             const o = self.dinoRow(e.row());
-            var dx = x - @as(f64, e.x);
-            var dz = z - @as(f64, e.z);
+            const r = e.row();
+            var dx = x - (if (self.walking) self.d_was.items[2 * r] else o.x);
+            var dz = z - (if (self.walking) self.d_was.items[2 * r + 1] else o.z);
             const room = (girth + o.girth) * 1.1;
             if (@abs(dx) > room or @abs(dz) > room) continue;
             var d = hyp(dx, dz);
@@ -2075,9 +2084,9 @@ pub const Animals = struct {
     /// Every dinosaur on its feet walks its way for a tick (Dinosaur._move).
     /// Fills `d_events` with (row, `DE`) pairs: waypoints reached, the way blocked.
     /// Threads: a chunk of rows a job (jobs.zig). A dinosaur walks by its own
-    /// row; the others it steers round are read from the spatial index, which
-    /// has them where they stood when the tick began (`dinoShy`), never from
-    /// their rows, which other chunks are moving.
+    /// row; the others it steers round are where they stood as the walking
+    /// began (`d_was`, `dinoShy`), never their rows, which other chunks are
+    /// moving.
     pub fn dinoMove(self: *Animals, dt: f64) void {
         const Ctx = struct {
             a: *Animals,
@@ -2099,6 +2108,16 @@ pub const Animals = struct {
             }
         };
         self.said.ready(self.dinos.slots);
+        self.d_was.clear();
+        self.d_was.reserve(2 * self.dinos.slots);
+        var i: usize = 0;
+        while (i < self.dinos.slots) : (i += 1) {
+            const live = self.d_live[i] != 0;
+            self.d_was.push(if (live) self.dinoRow(i).x else 0.0);
+            self.d_was.push(if (live) self.dinoRow(i).z else 0.0);
+        }
+        self.walking = true;
+        defer self.walking = false;
         var ctx: Ctx = .{ .a = self, .dt = dt, .g = Ground.now() };
         jobs.each(&ctx, self.dinos.slots, Ctx.body);
         self.said.merge(&self.d_events);

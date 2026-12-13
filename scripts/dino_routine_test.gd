@@ -233,6 +233,13 @@ func _check_ambush() -> void:
 	var cx := Game.map_cells / 2
 	for g in Game.livestock.animals.duplicate():
 		g.remove()
+	# Alone in the exhibit: what the earlier parts left by the pond (where
+	# they stand depends on every step before, and on how each one steers
+	# round the others) would stand in its way to the water or take the goat.
+	var pen := map.region_of(Vector2i(cx + 14, 30))
+	for d in Game.dinosaurs.duplicate():
+		if map.region_of(d.cell()) == pen:
+			d.remove()
 	var croc := BuildTool.spawn_dino("deinosuchus", Vector2i(cx + 14, 30))
 	var home := map.region_of(croc.cell())
 	_check(croc.swims() and croc.water_habitat.has_pool(croc), "the Deinosuchus has the pond to swim in")

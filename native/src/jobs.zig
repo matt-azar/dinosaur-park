@@ -6,7 +6,9 @@
 //!  - a chunk writes only its own rows, or its own slice of an output;
 //!  - it reads another row only if no chunk of the same job writes that row
 //!    (another kind's rows, rows written by an earlier job, the spatial index
-//!    as of the tick's start), never another row of its own job;
+//!    as of the tick's start, a copy the caller made before the job, as
+//!    `dinoMove` does of where the dinosaurs stand), never another row of its
+//!    own job;
 //!  - anything shared (a kill, a purchase, two rows meeting, an answer for the
 //!    script) goes to a list of the chunk's own (`Lists`, indexed by the
 //!    chunk number) and is merged by the caller afterward, chunk by chunk, so

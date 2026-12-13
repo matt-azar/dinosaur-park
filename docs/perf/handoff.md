@@ -196,18 +196,12 @@ Notes: `docs/perf/tick-rest.md`. Staff on foot, vehicles, medics, the helicopter
 
 Left, none of it urgent ("What is left" there): `Drive` in Zig on F's map (a vehicle a row, about 0.3 ms a frame today), staff drawing as rows, the 87 ms hitch when a full bus's passengers are baked. Start a thread for these only if the staff or vehicles line stands out in the final measurement.
 
-## H threads (ready to start, 2026-12-13 05:35 UTC)
+## H threads (finished, 2026-12-13 night)
 
-C's and D's loops are in rows and both said they are settled (A, 2026-12-13 night): C has finished its list, and D will not reshape `dinoNeeds`, `dinoMove` (`walkOne`) or `stockMove` (`stockMoveRow`) again. Anything D moves from `_live` into the library goes into new functions. The plan's section H and contract 4 are the brief. `jobs.each` in `native/src/jobs.zig` already runs every kernel loop in fixed chunks of `jobs.CHUNK` rows on one thread, and `--threads=N` and `Sim.core.set_threads` exist.
+Notes: `docs/perf/threads.md` (how jobs run, the rules for a body, the loop-by-loop review, the tests, the thread sanitizer recipe, the figures).
 
-What D says the three animal loops do that is not row-local (check each in the code, D's word is the start, not the proof):
-
-- All three push into one shared event list per kind (`d_events` for dinosaurs, the stock answers). That needs a list a chunk, merged in row order.
-- `walkOne` reads other dinosaurs while steering through the spatial index, which is rebuilt in `begin_tick` and is a copy as of the tick's start. Confirm it never reads a row another chunk is writing in the same tick (a live position, heading or state): that would be a race and a result that depends on timing.
-- `stockMove` does not graze (D's correction): the pasture is eaten through `AnimalKernel.stock_eat`, called from the script's decisions (`Stock._choose`). So `stockMove` is row-local apart from its answer list (plans), the same shape as the other two.
-
-The guests' loops (C): `docs/perf/guests.md` lists what each kernel loop reads and writes.
-
-Starting prompt:
-
-> You are workstream H of the performance pass in matt-azar/dinosaur-park (branch `dev`). Read `docs/perf/handoff.md`, then `docs/perf-overhaul-plan.md` (contract 4 "Threads" and section H), `docs/native.md`, `docs/perf/guests.md` and `docs/perf/animals.md`. Goal: the guest and animal row kernels run across cores. Build a job pool in `native/src/jobs.zig` (Zig threads, no libc beyond what macOS needs for threads) behind the existing `jobs.each`, so kernels do not change their calls. A chunk writes only its own rows. Anything a chunk reports goes in a per-chunk list, merged in row order afterward. Random numbers come from `rng.at(seed, id, tick, salt)`, never a shared generator. Review every loop in `guests.zig` and `animals.zig` against that rule and list the ones that break it for their owners to fix. `--deterministic` and `--threads=1` stay on one thread. Add a test to `tools/test/run_all.sh` that runs a guests scene and a reserve for 2,000 ticks with 1 and 8 threads and requires the same checksum, and run a debug build under the thread sanitizer. Measure the guests and animals `COST` lines at 1, 2, 4 and 8 threads on 5,000 guests and on a full reserve, and write the figures in a new `docs/perf/threads.md`. Keep the web build working on one thread. Push to `dev` only with the whole suite green.
+- `jobs.each` hands chunks to helpers on the engine's `WorkerThreadPool` (not Zig threads: a libc-less library cannot run glibc code on threads it starts). The caller takes chunks too and never waits for a helper to wake. Per-chunk lists (`jobs.Lists`) merged in row order. Web, `--threads=1` and `--deterministic` run in order on one thread.
+- As jobs: guests' `needs`, `step` (each pass), `draw`; dinosaurs' `dinoNeeds`, `dinoMove`; goats' and pigs' `stockMove`. Left on one thread: `stockSense` (writes other rows: D's to split into a read pass and an apply pass if it ever matters, 0.13 ms), the index builds and the loops that hand arrays to the engine.
+- One race fixed in D's file: `dinoShy` read other dinosaurs' live places inside `dinoMove`. It now reads `d_was`, their places as `dinoMove` began. Seeded runs shifted; `reservetest` (grass or leaves) and `dinotest` (the ambush part clears the pond's exhibit first) were made robust to it.
+- Tests: `threadguests`, `threadreserve` (1 vs 8 threads, 2,000 ticks, `--rowsum`), `--nativetest`'s job probe. `tools/tsan/run.sh` runs the game under the thread sanitizer: no reports on the final code.
+- Measured (4-core container): the library's loops were already about 1 ms a frame at 5,000 guests or on a full reserve, and four threads take 0.2 to 0.4 ms off that. The frames are 10 to 11 ms, and what is left is GDScript: guests' thinking (5.2 ms at 5,000), dinosaurs' posing (2.5) and decisions (2.6). Those moved into the library, as jobs, are what would make more cores pay.
