@@ -683,7 +683,7 @@ func _losing(out: Array[Dictionary]) -> void:
 		elif b.broken:
 			why = "It is broken down: get it fixed."
 		else:
-			why = "The place is the trouble: only about %d customers a day find it. Guests buy where they already walk: move it beside a busy path or an exhibit (the map's Guests view shows where they are), or remove it." % roundi(sold)
+			why = "The location is the trouble: only about %d customers a day find it. Guests buy where they already walk: move it beside a busy path or an exhibit (the map's Guests view shows where they are), or remove it." % roundi(sold)
 		_add(out, "losing:%d:%d" % [b.origin.x, b.origin.y], "money", 1, 2.0 + float(-b.profit()) / 500.0, "This %s is losing money" % b.data["name"],
 			"It has lost money %d days running: yesterday it took $%s and cost $%s to run. %s" % [b.losing_days(), Hud.thousands(int(b.days[-1][0])), Hud.thousands(int(b.days[-1][3])), why],
 			{}, show)
