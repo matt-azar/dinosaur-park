@@ -11,7 +11,9 @@ extends Node
 ## down; the inspector shows it all; and a ranger spays one when asked, for
 ## its price. A holding pen out of the guests' sight is off display: its
 ## animals draw nothing, are no species on show and get no "shows poorly"
-## advice, until a path runs past it. Prints `BREEDTEST PASS`.
+## advice, until a path runs past it. Only a species' best animal draws in
+## full: each further one draws ParkSim.EXTRA_DRAW of the one before.
+## Prints `BREEDTEST PASS`.
 
 var main: Node
 var failures: Array[String] = []
@@ -31,6 +33,7 @@ func _process(_delta: float) -> void:
 	if _step == 0 and _frame >= 20:
 		_step = 1
 		_lifespans()
+		_draw_rank()
 		_breeding()
 		_old_save()
 		_holding_pen()
@@ -51,6 +54,41 @@ func _finish() -> void:
 	_step = 2
 	print("BREEDTEST %s" % ("PASS" if failures.is_empty() else "FAIL"))
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+## Each species' animals draw 1, 0.7, 0.49... of what they would alone, the
+## best first (Matt, 2026-12-13).
+func _draw_rank() -> void:
+	var got := {}
+	for row: Array in ParkSim.report()["dinos"]:
+		got[String(row[0])] = float(row[1])
+	var by := {}
+	for d in Game.dinosaurs:
+		if d.dead or d.loose:
+			continue
+		var card := Exhibit.of_dino(d)
+		var w := d.wow() * (1.0 if card == null else card.draw())
+		if w <= 0.0:
+			continue
+		if not by.has(d.species):
+			by[d.species] = []
+		(by[d.species] as Array).append(w)
+	var checked := 0
+	for sp: String in by:
+		var ws: Array = by[sp]
+		ws.sort()
+		ws.reverse()
+		var want := 0.0
+		for i in ws.size():
+			want += float(ws[i]) * pow(ParkSim.EXTRA_DRAW, i)
+		var have := 0.0
+		for d in Game.dinosaurs:
+			if d.species == sp and not d.dead and not d.loose:
+				have += float(got.get(d.display_name, 0.0))
+		_check(absf(have - want) < 0.01 * maxf(1.0, want), "%s draws %.2f, by rank %.2f" % [sp, have, want])
+		if ws.size() > 1:
+			checked += 1
+	_check(checked > 0, "some species has more than one animal drawing")
 
 
 func _check(ok: bool, what: String) -> void:

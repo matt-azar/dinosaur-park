@@ -18,6 +18,13 @@ const CAP_PER_WOW := 1.4
 const BASE_RATE := 0.004
 const RATE_PER_WOW := 0.005
 const VARIETY_BONUS := 0.15
+## Each further animal of a species draws this times what the one before it
+## did, park-wide (Matt, 2026-12-13: "only the first unveiling of a species
+## should give the full bonus"; with breeding in parks an exhibit bred full
+## kept multiplying the guests, 28 to 53 animals and twice the profit in three
+## days on the showcase). The animals that draw most count first, so a
+## species is worth at most 1 / (1 - EXTRA_DRAW) of its best animal.
+const EXTRA_DRAW := 0.7
 ## A soft top end (Matt, 2026-12-10: about 600 day guests per entrance, "not a
 ## hard cap, just downward pressure", the bend starting at 200 "to make it
 ## smoother"). Up to EASE_FROM guests an entrance the draw is the plain sum, so
@@ -317,6 +324,29 @@ static func eased(plain: float) -> float:
 static func report() -> Dictionary:
 	var dinos: Array = []   # [name, wow, note]
 	var base := 0.0
+	# What each animal would draw alone, then the species' best first at full
+	# and each after it at EXTRA_DRAW of the one before (park-wide).
+	var alone := {}
+	var kinds := {}
+	for d in Game.dinosaurs:
+		if d.dead or d.loose:
+			continue
+		var card := Exhibit.of_dino(d)
+		var w0 := d.wow() * (1.0 if card == null else card.draw())
+		alone[d] = w0
+		if w0 > 0.0:
+			if not kinds.has(d.species):
+				kinds[d.species] = []
+			(kinds[d.species] as Array).append(d)
+	var rank_k := {}
+	for sp: String in kinds:
+		var list: Array = kinds[sp]
+		list.sort_custom(func(x: Dinosaur, y: Dinosaur) -> bool:
+			var ax: float = alone[x]
+			var ay: float = alone[y]
+			return ax > ay if ax != ay else x.number < y.number)
+		for i in list.size():
+			rank_k[list[i]] = pow(EXTRA_DRAW, i)
 	for d in Game.dinosaurs:
 		if d.dead:
 			continue
@@ -327,8 +357,11 @@ static func report() -> Dictionary:
 		else:
 			# How good its exhibit is to visit scales what it draws (Exhibit).
 			var card := Exhibit.of_dino(d)
-			w = d.wow() * (1.0 if card == null else card.draw())
+			var k := float(rank_k.get(d, 1.0))
+			w = float(alone.get(d, 0.0)) * k
 			var bits: Array[String] = []
+			if k < 0.995:
+				bits.append("one more %s: draws %d%%" % [String(d.data["name"]), roundi(k * 100.0)])
 			if card != null and not card.on_display:
 				bits.append("in a holding pen: draws nothing")
 			elif card != null and absf(card.draw() - 1.0) >= 0.05:
