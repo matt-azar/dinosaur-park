@@ -6,8 +6,10 @@ extends Node
 ##  - The same seed makes the same island, another seed another.
 ##  - Heights stay within MIN_H and MAX_H, and the map's edge is sea (a
 ##    headland used to run off it on 128 and 384 cells).
-##  - The landing place is dry and gentle, and no mountain rises near it
-##    (Terrain.MOUNTAIN_FROM).
+##  - No flat square at the landing (Matt, 2026-12-13): the ground there is
+##    the island's own, the shore (`Terrain.shore_landing`) is near it, and no
+##    mountain rises near it (Terrain.MOUNTAIN_FROM). `level_landing`, for
+##    parks laid out by script, makes the square dry and level.
 ##  - A big island has mountains (Matt, 2026-12-11: peaks of about 55 m) and
 ##    a fair share of land.
 ##  - The rain (Erosion) run by the native library wears every island exactly
@@ -36,6 +38,27 @@ static func _island(n: int, s: int, gd := false) -> PackedFloat32Array:
 	var h := t.heights
 	t.free()
 	return h
+
+
+## `level_landing` (parks laid out by script): a dry, level square at the
+## landing, which is then the shore, and the ground beyond it as it was.
+func _level(n: int, s: int) -> void:
+	var t := Terrain.new()
+	t.generate(n, s)
+	var was := t.heights.duplicate()
+	t.level_landing()
+	var land := Terrain.landing(n)
+	var lo := INF
+	var hi := -INF
+	for z in range(land.y - 4, land.y + 12):
+		for x in range(land.x - 8, land.x + 9):
+			lo = minf(lo, t.vh(x, z))
+			hi = maxf(hi, t.vh(x, z))
+	var w := n + 1
+	var far := land + Vector2i(20, 30)
+	_check(lo > Terrain.LANDING_DRY and hi - lo < 0.01 and t.landing_cell() == land and t.heights[far.y * w + far.x] == was[far.y * w + far.x],
+		"%d cells, seed %d: level_landing makes a dry, level square (%.2f to %.2f m) and the landing is on it" % [n, s, lo, hi])
+	t.free()
 
 
 ## The rain alone on a field of its own: the library's against the
@@ -90,6 +113,8 @@ func _process(_delta: float) -> void:
 			t1 = Time.get_ticks_msec()
 			var ref := _island(n, s, true)
 			_check(h == ref, "%d cells, seed %d: the island with the library's rain is the island with the GDScript's, to the bit (generate %s, %d ms with the rain in GDScript)" % [n, s, "not timed" if n == 256 and s == 7 else "%d ms" % took, Time.get_ticks_msec() - t1])
+	_level(256, 7)
+	_level(128, 1234)
 	_rain(128, 3)
 	_rain(256, 11)
 	print("TERRAIN %d islands in %d ms" % [_made, Time.get_ticks_msec() - t0])
@@ -113,7 +138,7 @@ func _survey(n: int, s: int, h: PackedFloat32Array) -> void:
 			if v > 0.0:
 				edge_dry += 1
 
-	# The landing (Terrain.generate's blend_rect) and the ground near it.
+	# Where the flat square was (now only `level_landing`) and the ground near it.
 	var flat_lo := INF
 	var flat_hi := -INF
 	for z in range(3, 20):
@@ -132,7 +157,11 @@ func _survey(n: int, s: int, h: PackedFloat32Array) -> void:
 	var tag := "%d cells, seed %d" % [n, s]
 	_check(lo >= Terrain.MIN_H and hi <= Terrain.MAX_H, "%s: heights %.1f to %.1f m within the limits" % [tag, lo, hi])
 	_check(edge_dry == 0, "%s: the map's edge is sea (%d of %d corners dry)" % [tag, edge_dry, 4 * w])
-	_check(flat_lo > 0.3 and flat_hi - flat_lo < 1.5, "%s: the landing is dry and gentle (%.1f to %.1f m)" % [tag, flat_lo, flat_hi])
+	_check(flat_hi - flat_lo > 1.5, "%s: no flat square at the landing (%.1f to %.1f m)" % [tag, flat_lo, flat_hi])
+	var shore := Terrain.shore_landing(h, n)
+	var land_at := Terrain.landing(n)
+	var shore_h := (h[shore.y * w + shore.x] + h[shore.y * w + shore.x + 1] + h[(shore.y + 1) * w + shore.x] + h[(shore.y + 1) * w + shore.x + 1]) * 0.25
+	_check(shore_h > Terrain.LANDING_DRY and shore.x == land_at.x and shore.y >= land_at.y and shore.y < n / 2, "%s: the shore at the landing is dry, %d cells in (%.1f m)" % [tag, shore.y - land_at.y, shore_h])
 	_check(near_hi < NEAR_MOST, "%s: nothing near the landing over %.0f m (highest %.1f m within %.0f cells)" % [tag, NEAR_MOST, near_hi, reach])
 	_check(share > 0.3 and share < 0.95, "%s: %.0f%% of the island is land" % [tag, share * 100.0])
 	if n >= 256:

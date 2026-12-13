@@ -277,7 +277,7 @@ func _landing() -> Vector2i:
 	var gates := Game.map.gates()
 	if not gates.is_empty():
 		return gates[0]
-	return Terrain.landing(Game.map.n)
+	return Game.terrain.landing_cell()
 
 
 ## Game-seconds for the walk from his bed to the post, roughly.

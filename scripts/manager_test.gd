@@ -208,9 +208,11 @@ func _start_test() -> void:
 	var map := Game.map
 	var r := Game.research
 	var tool: BuildTool = main.build_tool
-	var land: Vector2i = main.LANDING
+	# Level, dry ground of its own from the shore inland: a new island has no
+	# flat square at the landing (Matt, 2026-12-13), and the shore moves with the seed.
+	var land := Terrain.landing(map.n)
 	var cx := land.x
-	Game.terrain.blend_rect(Rect2i(cx - 24, 4, 48, 34), 1.6, 4.0)
+	Game.terrain.blend_rect(Rect2i(cx - 24, 0, 48, 38), 1.6, 4.0)
 	var gate_at := BuildTool.entrance_origin(land)
 	tool.entrance_slot = 0
 	var step := func() -> String:

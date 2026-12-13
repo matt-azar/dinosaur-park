@@ -2344,8 +2344,10 @@ func _ready() -> void:
 		terrain.load_heights(int(_island["cells"]), Marshalls.base64_to_raw(_island["terrain"]).to_float32_array())
 	else:
 		await Loading.island(terrain, int(_args.get("cells", str(Edition.new_park_cells()))), seed_value)   # terrain.generate, on a worker thread when the load is staged
+		if _levels_landing():
+			terrain.level_landing()
 	Game.map_cells = terrain.n
-	LANDING = Terrain.landing(terrain.n)
+	LANDING = terrain.landing_cell()   # the shore, where the sea covers the landing on a new park's ground
 	if Loading.stage("survey"): await Loading.frame()
 	map = ParkMap.new()
 	map.name = "ParkMap"
@@ -3870,11 +3872,12 @@ func _scatter_trees(seed_value: int) -> void:
 	noise.seed = seed_value + 101
 	noise.frequency = 0.06
 	var ec := LANDING
+	var clearing := _levels_landing()   # a new park's landing has its trees (Matt, 2026-12-13: no flat square there)
 	for z in map.n:
 		if Loading.part(float(z) / map.n): await Loading.frame()
 		for x in map.n:
 			var c := Vector2i(x, z)
-			if absi(x - ec.x) < 9 and z < 22:
+			if clearing and absi(x - ec.x) < 9 and z < 22:
 				continue
 			if not map.can_place_tree(c) or terrain.cell_slope(c) > 2.5:
 				continue
@@ -4190,6 +4193,17 @@ func _build_mission() -> void:
 
 ## Picks up the exercise chosen in the menu (or --exercise=ID) and sets the
 ## island's size and seed from it. A loaded save brings its own.
+## Whether this new island gets a level square at the landing
+## (`Terrain.level_landing`). A park the player starts has the ground as the
+## island made it (Matt, 2026-12-13: the player has the terrain tools). Parks
+## laid out by script round the landing keep the square, so their layouts and
+## the tests on them stand as they were: the showcase park (--demo), the
+## starter park (--scratch), the showcase builder, exercises, and reserves and
+## missions (the owner starts at the landing).
+func _levels_landing() -> bool:
+	return Game.reserve or _args.has("demo") or _args.has("scratch") or _args.has("exercise") or _args.has("makeshowcase")
+
+
 func _take_exercise() -> void:
 	Game.exercise = null
 	var id := Game.pending_exercise

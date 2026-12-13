@@ -73,14 +73,44 @@ var erode_gd := false
 ## The landing place on an island of `cells` cells, in the middle of its south
 ## shore: where a park begins (its first entrance), the old outpost is
 ## measured from, and the paramedics take the owner when a park has nowhere
-## else. `generate` keeps the land round it gentle. The one place it is defined.
+## else. `generate` keeps the land round it gentle (no hills, no bays), but
+## not flat (`level_landing`). The one place it is defined.
 static func landing(cells: int) -> Vector2i:
 	return Vector2i(cells / 2, 7)
 
 
+## Meters above the sea that a cell must stand for the landing to be on it.
+const LANDING_DRY := 0.3
+
+
+## The landing on this island's ground: `landing`, or where the shore is when
+## the sea covers it there. A new park's ground is not leveled (Matt,
+## 2026-12-13), so the sea often comes a few cells past it, many at an inlet.
+## On a leveled island it is `landing` itself.
+func landing_cell() -> Vector2i:
+	return shore_landing(heights, n)
+
+
+## `landing_cell` on a height field of its own (the title's island preview).
+## Inland from `landing` to the first cell LANDING_DRY above the sea, up to
+## the middle of the island; `landing` if the sea reaches that far.
+static func shore_landing(hs: PackedFloat32Array, cells: int) -> Vector2i:
+	var at := landing(cells)
+	var w := cells + 1
+	if hs.size() != w * w:
+		return at
+	while at.y < cells / 2:
+		var i := at.y * w + at.x
+		if (hs[i] + hs[i + 1] + hs[i + w] + hs[i + w + 1]) * 0.25 > Game.WATER_LEVEL + LANDING_DRY:
+			return at
+		at.y += 1
+	return landing(cells)
+
+
 ## An island: rolling ground, with a few ranges of hills and some low basins
 ## that hold lakes, inside a ragged coast. The land around the landing place
-## at the middle of the south shore is kept gentle so a park can start there.
+## at the middle of the south shore is kept gentle so a park can start there,
+## but its own shape: no flat square (`level_landing`).
 func generate(cells: int, seed_value: int) -> void:
 	n = cells
 	cell = Game.CELL
@@ -184,12 +214,22 @@ func generate(cells: int, seed_value: int) -> void:
 			heights[i] = lerpf(worn[i], avg, k * 0.6)
 	for i in heights.size():
 		heights[i] = clampf(heights[i], MIN_H, MAX_H)
-	# A gentle, dry landing area at the south edge for the park entrance.
-	var land := landing(n)
-	blend_rect(Rect2i(land.x - 8, land.y - 4, 17, 16), 1.2, 5.0)
+	# No flat square at the landing (Matt, 2026-12-13: the player has the
+	# terrain tools): parks built by script level it themselves, `level_landing`.
 	# The chunks are meshed in the first frame (or by main._prebuild), once the
 	# map can say what lies on each cell: meshing here as well doubled the work.
 	_mark_all_dirty()
+
+
+## A level, dry square at the landing, 1.2 m up, easing into the ground round
+## it. Not part of a new island (Matt, 2026-12-13: "Stop generating islands
+## with a flat square at the bottom. The player has terrain development
+## tools"): only parks laid out by script at the landing call it, before the
+## trees (main._levels_landing). The island is then the one `generate` made
+## before that day, to the bit.
+func level_landing() -> void:
+	var land := landing(n)
+	blend_rect(Rect2i(land.x - 8, land.y - 4, 17, 16), 1.2, 5.0)
 
 
 ## Replaces the whole height field (used when loading a saved park).

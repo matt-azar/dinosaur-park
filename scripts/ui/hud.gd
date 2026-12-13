@@ -4569,9 +4569,9 @@ func _close_welcome() -> void:
 		return
 	UiKit.close_modal(_welcome)
 	_welcome = null
+	# No tool picked for the player (Matt, 2026-12-13: let him think about
+	# how he wants to lay out the park first). Dave's advice points the way.
 	Game.manager.review()
-	if build_tool.tool == "select" and Game.count_buildings("hq") == 0:
-		build_tool.set_tool("building", "park_hq")
 
 
 # --- Messages with buttons (park manager's advice) ----------------------------
