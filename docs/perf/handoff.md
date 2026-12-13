@@ -198,7 +198,7 @@ What D says the three animal loops do that is not row-local (check each in the c
 
 - All three push into one shared event list per kind (`d_events` for dinosaurs, the stock answers). That needs a list a chunk, merged in row order.
 - `walkOne` reads other dinosaurs while steering through the spatial index, which is rebuilt in `begin_tick` and is a copy as of the tick's start. Confirm it never reads a row another chunk is writing in the same tick (a live position, heading or state): that would be a race and a result that depends on timing.
-- `stockMove` grazes the shared pasture grid (`Pasture.graze` writes a patch several animals can stand on): two animals in different chunks can eat the same patch in the same tick. Either a graze list a chunk applied afterward in row order, or the grazing part on one thread.
+- `stockMove` does not graze (D's correction): the pasture is eaten through `AnimalKernel.stock_eat`, called from the script's decisions (`Stock._choose`). So `stockMove` is row-local apart from its answer list (plans), the same shape as the other two.
 
 The guests' loops (C): `docs/perf/guests.md` lists what each kernel loop reads and writes.
 
