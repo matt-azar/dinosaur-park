@@ -1,7 +1,7 @@
 class_name BuildTool
 extends Node3D
 ## Turns mouse input over the world into actions for the current tool:
-## inspect, terrain brushes, paths, tour track, fences, trees, buildings,
+## inspect, terrain brushes, new grass, paths, tour track, fences, trees, buildings,
 ## releasing hatchlings, moving tranquilized dinosaurs, and bulldozing.
 ## Shows a translucent preview under the cursor.
 
@@ -17,7 +17,9 @@ const BRUSH_RADIUS := 2.5
 ## Tools whose area the mouse wheel resizes: terrain brushes (a radius in grid
 ## corners) and the painting tools (a radius in cells; 0 = one cell).
 const TERRAIN_TOOLS: Array[String] = ["raise", "lower", "flatten", "pond"]
-const PAINT_TOOLS: Array[String] = ["tree", "bulldoze"]
+const PAINT_TOOLS: Array[String] = ["tree", "bulldoze", "grass"]
+## The Grass tool lays turf on a pasture patch with less than this left.
+const GRASS_WORN := 0.97
 const TERRAIN_SIZE_MAX := 10
 const PAINT_SIZE_MAX := 6
 ## The widest path the path tool lays, in cells (mouse wheel).
@@ -425,6 +427,28 @@ func _paint_cells() -> Array[Vector2i]:
 	return out
 
 
+## The pasture patches (`Livestock.PATCH` cells square, blocks of cells /
+## PATCH) the brush touches that grass can grow on.
+func grass_patches() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if Game.livestock == null or not _hover_valid:
+		return out
+	for c in _paint_cells():
+		var b := c / Livestock.PATCH
+		if not out.has(b) and Game.livestock.patch_left(b) >= 0.0:
+			out.append(b)
+	return out
+
+
+## The patches the Grass tool would lay turf on here: those grazed or trampled.
+func grass_plan() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for b in grass_patches():
+		if Game.livestock.patch_left(b) < GRASS_WORN:
+			out.append(b)
+	return out
+
+
 func _process(delta: float) -> void:
 	_update_hover(fake_pointer if fake_pointer.x >= 0.0 else get_viewport().get_mouse_position())
 	if _dragging:
@@ -437,7 +461,7 @@ func _process(delta: float) -> void:
 					if _brush_timer <= 0.0:
 						_brush_timer = 0.08
 						_apply_brush()
-				"tree", "bulldoze", "rock", "bollard":
+				"tree", "bulldoze", "rock", "bollard", "grass":
 					_paint()
 	_refresh_preview()
 
@@ -470,7 +494,7 @@ func _on_press(double_click: bool) -> void:
 			_dragging = true
 			_flatten_target = Game.terrain.vh(_hover_vertex.x, _hover_vertex.y)
 			_brush_timer = 0.0
-		"path", "track", "road", "bridge", "causeway":
+		"path", "track", "road", "bridge":
 			_dragging = true
 			_drag_cell = _hover_cell
 		"fence":
@@ -478,7 +502,7 @@ func _on_press(double_click: bool) -> void:
 			_drag_vertex = _hover_vertex
 		"gate":
 			_place_gate()
-		"tree", "bulldoze", "rock", "bollard":
+		"tree", "bulldoze", "rock", "bollard", "grass":
 			_dragging = true
 			_last_paint = Vector2i(-99, -99)
 			_paint(true)
@@ -550,8 +574,6 @@ func _on_release() -> void:
 			_commit_line()
 		"bridge":
 			_commit_bridge()
-		"causeway":
-			_commit_causeway()
 		"fence":
 			_commit_fence()
 
@@ -874,37 +896,6 @@ func _commit_bridge() -> void:
 		Audio.ui("ui_build")
 
 
-## The straight strip a causeway drag covers (the longer axis wins).
-func _causeway_cells() -> Array[Vector2i]:
-	var b := _hover_cell
-	if absi(b.x - _drag_cell.x) >= absi(b.y - _drag_cell.y):
-		b.y = _drag_cell.y
-	else:
-		b.x = _drag_cell.x
-	return _line_cells(_drag_cell, b)
-
-
-func _commit_causeway() -> void:
-	var cells := _causeway_cells()
-	var lo := cells[0]
-	var hi := cells[0]
-	for c in cells:
-		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
-		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
-	# Two cells wide: the line and its neighbor across the line.
-	var rect := Rect2i(lo, hi - lo + Vector2i.ONE)
-	if rect.size.x >= rect.size.y:
-		rect.size.y += 1
-	else:
-		rect.size.x += 1
-	if not Game.spend(cells.size() * Game.COST_CAUSEWAY):
-		return
-	var added := Game.terrain.raise_rect(rect, Game.WATER_LEVEL + 0.8, 2.5)
-	if added <= 0.0:
-		Game.earn(cells.size() * Game.COST_CAUSEWAY, "Construction")
-		Game.post("That ground is already above the water.", "warn")
-
-
 ## The kind of fence the fence tool lays.
 func fence_kind() -> int:
 	return ParkMap.FENCE_HIGH if arg == "high" else ParkMap.FENCE_BASIC
@@ -1018,6 +1009,18 @@ func _paint(pressed := false) -> void:
 				planted = map.add_tree(pc, false, kind) or planted
 		if planted:
 			map.trees_changed.emit()
+		return
+	if tool == "grass":
+		var laid := 0
+		for b in grass_plan():
+			if not Game.spend(Game.COST_GRASS, "Construction", true):
+				break
+			Game.livestock.set_patch(b, 1.0)
+			laid += 1
+		if laid > 0:
+			GrazeMarks.hurried = true
+			Audio.ui("ui_build")
+			_preview_key = ""
 		return
 	if tool == "rock":
 		if map.can_place_rock(c) and Game.spend(Rocks.cost(rock_size), "Construction", true):
@@ -1857,15 +1860,22 @@ func _refresh_preview() -> void:
 						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of stairs on each side). $%d per cell. Guests walk over it. Dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_STAIRS, bridge_cost(1)]
 					else:
 						hint = "Road bridge: right-drag in a straight line from one bank, across the water, to the other. It is as wide as a road, three tiles and two lanes. $%d per cell of deck." % bridge_cost(1)
-			"causeway":
-				var cells: Array[Vector2i] = [_hover_cell]
-				if _dragging:
-					cells = _causeway_cells()
-				for c in cells:
-					_cell_quad(mb, c, OK_COL, maxf(Game.terrain.cell_height(c), Game.WATER_LEVEL + 0.8))
-				hint = "Causeway: right-drag a straight line across water to raise a strip of land two cells wide above it. $%d per cell" % Game.COST_CAUSEWAY
-				if _dragging:
-					hint += ": $%d" % (cells.size() * Game.COST_CAUSEWAY)
+			"grass":
+				# The patches the brush touches: green where new turf goes, faint where the grass is whole.
+				var plan := grass_plan()
+				var worn := {}
+				for b in plan:
+					worn[b] = true
+				for b in grass_patches():
+					var col := Color(OK_COL, 0.3) if worn.has(b) else Color(1.0, 1.0, 1.0, 0.1)
+					for dz in Livestock.PATCH:
+						for dx in Livestock.PATCH:
+							var pc := b * Livestock.PATCH + Vector2i(dx, dz)
+							if map.in_bounds(pc) and not map.is_water(pc):
+								_cell_quad(mb, pc, col)
+				hint = "Grass: right-click or right-drag over grazed or trampled ground to lay fresh turf, %s squares at a time. $%d a square. Mouse wheel: size." % [Units.dist(Livestock.PATCH * Game.CELL), Game.COST_GRASS]
+				if not plan.is_empty():
+					hint += " Here: %d square%s, $%d." % [plan.size(), "" if plan.size() == 1 else "s", plan.size() * Game.COST_GRASS]
 			"path", "track", "road":
 				var each := _line_cost()
 				var plan := line_plan(_drag_cell if _dragging else _hover_cell, _hover_cell)

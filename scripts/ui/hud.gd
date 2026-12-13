@@ -995,7 +995,7 @@ func _make_categories() -> Array:
 			["Lower", "lower", "", Game.COST_TERRAIN, "Hold the right button to lower the ground. Dig below sea level to make a lake for drinking."],
 			["Flatten", "flatten", "", Game.COST_TERRAIN, "Hold the right button to level the ground to where you first clicked."],
 			["Dig Pond", "pond", "", Game.COST_TERRAIN, "Hold the right button to dig below the water line. Every enclosure needs water for its dinosaurs to drink."],
-			["Causeway", "causeway", "", Game.COST_CAUSEWAY, "Right-drag a straight line across water to raise a strip of land over it: a land bridge anything can use, dinosaurs included."],
+			["Grass", "grass", "", Game.COST_GRASS, "Lays fresh turf where animals have grazed the grass down or trampled it bare. Right-click or right-drag over the ground. The mouse wheel sets the size."],
 			["Trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for herbivores. The mouse wheel sets how many are planted at once."],
 			["Giant Trees", "tree", "giant", Game.COST_GIANT_TREE, "Towering conifers whose leaves only a grown Brachiosaurus can reach. It feeds from them before any feeder. Guests on the ground see under the crowns."],
 			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, %s the shape." % Keys.short("rotate")]]],
@@ -1045,6 +1045,7 @@ static func reserve_categories() -> Array:
 			["Lower", "lower", "", 0, "Hold the right button to lower the ground. Dig below sea level to make a lake."],
 			["Flatten", "flatten", "", 0, "Hold the right button to level the ground to where you first clicked."],
 			["Dig Pond", "pond", "", 0, "Hold the right button to dig below the water line. Animals need water within reach."],
+			["Grass", "grass", "", 0, "Lays fresh turf where the animals have grazed the grass down or trampled it bare. Right-click or right-drag over the ground. The mouse wheel sets the size."],
 			["Trees", "tree", "", 0, "Cover for the animals, and food for the browsers. The mouse wheel sets how many are planted at once."],
 			["Giant Trees", "tree", "giant", 0, "Towering conifers whose leaves only a grown Brachiosaurus can reach."],
 			["Rocks", "rock", "", 0, "Boulders, slabs, standing stones, outcrops and crags, on land or in water. The mouse wheel sets the size, %s the shape." % Keys.short("rotate")]]],
@@ -1296,6 +1297,8 @@ static func card_facts(e: Array) -> Dictionary:
 		var unit := " a tile"
 		if tool in ["tree", "rock"]:
 			unit = " each" if tool == "tree" else " and up"
+		elif tool == "grass":
+			unit = " per %s square" % Units.dist(Livestock.PATCH * Game.CELL)
 		elif tool == "entrance":
 			unit = ""
 		chips.append(["$%s%s" % [thousands(cost), unit], UiKit.ACCENT])

@@ -21,7 +21,7 @@ extends RefCounted
 ## Tools a project unlocks that are not buildings: key -> name.
 const TOOLS := {
 	"road": "Roads", "bridge_foot": "Footbridges", "bridge_road": "Road bridges",
-	"causeway": "Causeways", "track": "Tour track", "high_fence": "High-security fence",
+	"track": "Tour track", "high_fence": "High-security fence",
 }
 ## What a need is called, and the guest thoughts about going without.
 const NEED_THOUGHTS := {
@@ -218,8 +218,6 @@ static func _tool_text(key: String) -> String:
 			return "A path on a deck: drag the Path tool straight across water and it builds one, or across a road for an arched one over the traffic. %s for each cell of bridge." % _m(Game.COST_FOOTBRIDGE)
 		"bridge_road":
 			return "A road on a deck over water, as wide as the road: drag the Road tool straight across the water and it builds one. %s for each cell of deck." % _m(Game.COST_ROAD_BRIDGE)
-		"causeway":
-			return "A bank of earth across water to build on, %s a cell." % _m(Game.COST_CAUSEWAY)
 		"track":
 			return "The track the safari jeeps follow. It is two cells wide, may pass through a fence by a gate, and bridges water it is dragged across. %s a cell." % _m(Game.COST_TRACK)
 		"high_fence":
@@ -1261,6 +1259,8 @@ func _a_how_controls(q: Dictionary) -> Dictionary:
 		return _say("Pick Bulldoze (%s) and right-click what you want gone. The wheel sets the brush size." % Keys.label("tool_bulldoze"), {"tool": ["bulldoze", ""]})
 	if any.call(["pond", "lake", "water", "ponds"]):
 		return _say("Pick Dig Pond (%s) and right-click inside the enclosure. The wheel sets its size. Dinosaurs drink only from water inside their own fence." % Keys.short("tool_pond"), {"tool": ["pond", ""]})
+	if any.call(["grass", "turf", "replant", "reseed", "bare", "dirt", "grazed", "overgrazed", "trampled"]):
+		return _say("Pick Grass under Terrain and right-click or drag over bare ground. It lays fresh turf, %s a square of %s, and only where the grass is worn. Left alone, bare ground takes %d days to grow back." % [_m(Game.COST_GRASS), Units.dist(Livestock.PATCH * Game.CELL), roundi(Livestock.REGROW_DAYS)], {"tool": ["grass", ""]})
 	if any.call(["raise", "lower", "flatten", "level", "terrain", "ground", "land", "hills"]):
 		return _say("%s raises ground, %s lowers it and %s levels it. Right-click to use the tool and turn the wheel for the brush size (Ctrl + wheel still zooms)." % [Keys.short("tool_raise"), Keys.short("tool_lower"), Keys.short("tool_flatten")])
 	if any.call(["rotate", "turn", "spin"]):

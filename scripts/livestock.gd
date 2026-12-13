@@ -674,6 +674,19 @@ func set_patch(block: Vector2i, left: float) -> void:
 	_k.pasture_put(block.x, block.y, left)
 
 
+## Grass left on patch `block` (cells / `PATCH`), 0..1, or -1 where none
+## grows on any of its cells (water, paving, road, track or a building).
+func patch_left(block: Vector2i) -> float:
+	var map := Game.map
+	for dz in PATCH:
+		for dx in PATCH:
+			var c := block * PATCH + Vector2i(dx, dz)
+			if not map.in_bounds(c) or map.is_water(c) or map.path[map.idx_v(c)] == 1 or map.is_road(c) or map.is_track(c) or map.building_at(c) != null:
+				continue
+			return pasture(c)
+	return -1.0
+
+
 ## Every patch full again.
 func regrow_all() -> void:
 	_k.pasture_wipe()

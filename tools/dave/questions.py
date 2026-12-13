@@ -85,7 +85,6 @@ ALIASES = {
         "road": ["road", "service road"],
         "bridge_foot": ["footbridge", "foot bridge", "bridge"],
         "bridge_road": ["road bridge"],
-        "causeway": ["causeway"],
         "track": ["tour track", "safari track", "jeep track"],
         "high_fence": ["high security fence", "high fence", "strong fence", "security fence", "electric fence"],
     },

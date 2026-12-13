@@ -46,11 +46,14 @@ const COST_ROAD := 25
 const COST_FOOTBRIDGE := 120   # per cell of water crossed
 const COST_ROAD_BRIDGE := 200
 const COST_TRACK_BRIDGE := 160
-const COST_CAUSEWAY := 90      # per cell of the line
 const COST_FENCE := 60
 const COST_TREE := 25
 const COST_GIANT_TREE := 150
 const COST_TERRAIN := 10
+## The Grass tool lays fresh turf on a pasture patch (`Livestock.PATCH` cells
+## square) that is grazed or trampled (Matt, 2026-12-13: it replaced the
+## causeway; the price is ours).
+const COST_GRASS := 20
 const DINO_UPKEEP := 240       # per dinosaur per day
 const HATCH_GENOME := 0.5      # genome needed before a species can be hatched
 const INCUBATION := 30.0       # game-seconds for an egg
@@ -637,8 +640,8 @@ const TECH := {
 		"unlocks": ["cleaning_hut"],
 		"desc": "Cleaning crews to keep the paths tidy as the crowds grow."},
 	"engineering": {"name": "Engineering", "cost": 5000, "days": 0.3,
-		"unlocks": ["maintenance", "road", "bridge_foot", "bridge_road", "causeway"],
-		"desc": "Mechanics to mend fences and fix broken-down buildings. Also service roads, bridges and causeways."},
+		"unlocks": ["maintenance", "road", "bridge_foot", "bridge_road"],
+		"desc": "Mechanics to mend fences and fix broken-down buildings. Also service roads and bridges."},
 	"catering": {"name": "Catering", "cost": 8000, "days": 0.4, "needs": ["guest_services"],
 		"unlocks": ["restaurant"],
 		"desc": "Sit-down restaurants: a full meal, a drink and a rest in one stop."},
@@ -695,8 +698,6 @@ static func tech_unlock_names(id: String) -> Array[String]:
 			out.append("Footbridges")
 		elif key == "bridge_road":
 			out.append("Road Bridges")
-		elif key == "causeway":
-			out.append("Causeways")
 		elif key == "high_fence":
 			out.append("High-Security Fence")
 		else:

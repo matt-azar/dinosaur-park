@@ -70,6 +70,7 @@ func _process(_delta: float) -> void:
 	var c := clearing(56)
 	_check("found open ground", c != ParkMap.NO_CELL)
 	if c != ParkMap.NO_CELL:
+		_grass_tool(c + Vector2i(16, -16))
 		_browsed_trees(c + Vector2i(-14, -14))
 		_land_food(c + Vector2i(8, 8))
 		_trees(c)
@@ -547,6 +548,47 @@ func _browsed_trees(at: Vector2i) -> void:
 	_check("Paula tells of an overgrazed exhibit, once (%d)" % told.size(), exhibit >= 0 and told.size() == 1 and String(told[0]["text"]).contains("3 of its trees"))
 	w.died_where.clear()
 	w.died_in.clear()
+
+
+## The Grass tool (Matt, 2026-12-13, in place of the causeway): fresh turf on
+## the grazed patches the brush touches, a patch's price each, nothing for
+## whole grass, nothing where no grass grows.
+func _grass_tool(at: Vector2i) -> void:
+	var grass := Game.livestock
+	var tool: BuildTool = main.build_tool
+	var p := Livestock.PATCH
+	var b := at / p
+	grass.regrow_all()
+	grass.set_patch(b, 0.0)
+	grass.set_patch(b + Vector2i(1, 0), 0.5)
+	tool.set_tool("grass")
+	# A 3 x 3 brush on the patch's last column, its first rows: this patch and the next.
+	tool._hover_cell = b * p + Vector2i(p - 1, 1)
+	tool._hover_point = Game.map.cell_center(tool._hover_cell)
+	tool._hover_valid = true
+	tool.paint_size = 1
+	var plan := tool.grass_plan()
+	_check("the brush covers the two grazed patches (%s)" % [plan], plan.size() == 2 and plan.has(b) and plan.has(b + Vector2i(1, 0)))
+	tool._preview_key = ""
+	tool._refresh_preview()
+	_check("the hint prices them (%s)" % Game.tool_hint, Game.tool_hint.contains("$%d." % (2 * Game.COST_GRASS)))
+	var money := Game.money
+	tool._last_paint = Vector2i(-99, -99)
+	tool._paint(true)
+	_check("they are paid for ($%d)" % (money - Game.money), money - Game.money == 2 * Game.COST_GRASS)
+	_check("and grassed (%.2f, %.2f)" % [grass.pasture(b * p), grass.pasture((b + Vector2i(1, 0)) * p)], grass.pasture(b * p) > 0.99 and grass.pasture((b + Vector2i(1, 0)) * p) > 0.99)
+	money = Game.money
+	tool._last_paint = Vector2i(-99, -99)
+	tool._paint(true)
+	_check("whole grass costs nothing", Game.money == money and tool.grass_plan().is_empty())
+	_check("no grass grows on open sea", grass.patch_left(Vector2i.ZERO) < 0.0)
+	var wild := false
+	for cat: Array in Hud.reserve_categories():
+		for item: Array in cat[1]:
+			wild = wild or String(item[1]) == "grass"
+	_check("a reserve has the tool too", wild)
+	tool.paint_size = 0
+	tool.set_tool("select")
 
 
 func _land_food(at: Vector2i) -> void:

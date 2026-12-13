@@ -16,6 +16,9 @@ extends Node
 ## Drawing only: nothing here reaches the simulation.
 
 const EVERY := 1.0
+## Set when the grass was changed by hand (the Grass tool): the textures are
+## made again on the next frame instead of within the second.
+static var hurried := false
 
 var _t := 0.0
 var _n := 0
@@ -85,9 +88,10 @@ func _exit_tree() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if _t < EVERY:
+	if _t < EVERY and not hurried:
 		return
 	_t = 0.0
+	hurried = false
 	if _demo.z > 0:
 		overgraze(Vector2i(_demo.x, _demo.y), _demo.z)
 		_demo.z = 0
