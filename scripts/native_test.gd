@@ -901,8 +901,10 @@ func _site(w: int, h: int, gentle := true) -> Vector2i:
 				or (gentle and (_t.cell_slope(c) > 1.6 or _t.cell_height(c) < 0.6))
 			row += 1 if bad else 0
 			sum[(z + 1) * (n + 1) + x + 1] = sum[z * (n + 1) + x + 1] + row
-	for z in range(10, n - h - 10, 2):
-		for x in range(10, n - w - 10, 2):
+	# 10 cells clear of the top and left edges, 8 of the others: the showcase
+	# of 2026-12-13 (Matt's save) has its only open 40 x 34 at x = 142 of 192.
+	for z in range(10, n - h - 8, 2):
+		for x in range(10, n - w - 8, 2):
 			if sum[(z + h) * (n + 1) + x + w] - sum[z * (n + 1) + x + w] - sum[(z + h) * (n + 1) + x] + sum[z * (n + 1) + x] == 0:
 				return Vector2i(x, z)
 	return ParkMap.NO_CELL
