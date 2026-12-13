@@ -916,6 +916,8 @@ func _build_dock(root: Control) -> void:
 			["reserve", "Reserve", "Every species on the island: how many, how they are made up, births and deaths, and how the numbers have gone."],
 			["notices", "Notifications", "What has happened on the island, newest first."],
 		]
+		if Game.has(&"outpost"):
+			entries.insert(1, ["journal", "Journal", "The notes you have found in the old outpost. A badge counts new ones."])
 	for e: Array in entries:
 		var kind: String = e[0]
 		var b := IconButton.new("", e[2])
@@ -2070,6 +2072,9 @@ func _office_back(body: VBoxContainer) -> void:
 func _fill_journal(body: VBoxContainer) -> void:
 	var plot := Game.plot
 	if plot == null or plot.journal.is_empty():
+		if Game.reserve:
+			_text(body, "Nothing found yet. Notes in the old outpost's buildings are kept here.", DIM)
+			return
 		_text(body, "Nothing written yet. Talk to the people who work in your buildings (%s to walk, %s to talk)." % [Keys.short("walk_mode"), Keys.short("use")], DIM)
 		return
 	for i in range(plot.journal.size() - 1, -1, -1):
@@ -4196,6 +4201,10 @@ func _update_badges() -> void:
 		if not d.dead and (d.loose or d.sick or not d.problems().is_empty()):
 			trouble += 1
 	if Game.reserve:
+		if Game.plot != null and _dock.has("journal"):
+			if _window_kind == "journal":
+				Game.plot.mark_read()
+			(_dock["journal"] as IconButton).set_badge(Game.plot.unread)
 		return
 	(_dock["dinos"] as IconButton).set_badge(trouble + Game.research.hatchlings.size())
 	if _window_kind == "research":

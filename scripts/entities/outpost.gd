@@ -913,7 +913,10 @@ static func show_note(pl: Player, n: Dictionary) -> void:
 	_read_at = pl.position
 	if not read.has(id):
 		read.append(id)
-		Game.post("Note: %s. %s" % [n.get("title", ""), n.get("text", "")], "info", true)
+		# Kept in the Journal to read again (Matt, 2026-12-13), as the park's
+		# story and staff are.
+		if Game.plot != null:
+			Game.plot.write("Note: %s" % n.get("title", ""), String(n.get("text", "")))
 
 
 ## J on foot: the notes read so far, one after another, then closed.

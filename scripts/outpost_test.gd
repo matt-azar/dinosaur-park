@@ -129,6 +129,8 @@ func _setup() -> void:
 		_check(String(Survival.target(_pl).get("do", "")) != "search", "not twice")
 	_check(Outpost.have.size() == Outpost.PARTS.size(), "all four parts found (%d)" % Outpost.have.size())
 	_check(Outpost.read.size() >= 4, "notes read (%d)" % Outpost.read.size())
+	var kept := Game.plot.journal.filter(func(e: Dictionary) -> bool: return String(e["title"]).begins_with("Note: "))
+	_check(kept.size() == Outpost.read.size(), "each note read is kept in the Journal (%d of %d)" % [kept.size(), Outpost.read.size()])
 	Outpost.reading = {}
 	Outpost.next_note(_pl)
 	_check(String(Outpost.reading.get("id", "")) == Outpost.read[0], "J shows the first note found")
