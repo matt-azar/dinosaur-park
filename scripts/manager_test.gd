@@ -159,6 +159,8 @@ func _ask_test() -> void:
 	_check("knows what unlocks a building", String(a["intent"]) == "unlock" and String(a["text"]).contains("Immersion"), String(a["text"]))
 	a = m.ask("What does a triceratops need?")
 	_check("explains a species' needs", String(a["intent"]) == "how_care" and String(a["text"]).contains("Herbivore Feeder"), String(a["text"]))
+	a = m.ask("Can I sell my T rex?")
+	_check("says what a dinosaur sells for", String(a["intent"]) == "how_sell" and String(a["text"]).contains(Dave._m(Game.sale_price("tyrannosaurus"))), String(a["text"]))
 	a = m.ask("What's the capital of Peru?")
 	_check("declines what is not park business", not bool(a["sure"]), String(a["text"]))
 	a = m.ask("xyzzy plugh")

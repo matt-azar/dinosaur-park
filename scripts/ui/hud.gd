@@ -103,6 +103,8 @@ var paleo_tab := 0         # the Paleontology window's tab: 0 species, 1 studies
 var paleo_pick := ""       # the species picked in its strip
 var goals_tab := 0         # the Goals window's tab: 0 park objectives, 1 story
 var _hunt_armed := 0      # ticks until which a second click on "Hunt Moby" begins The Chase
+var _sell_armed := ""     # the Sell button waiting for its second click (`_sell_button`)
+var _sell_armed_until := 0
 var _ask_row: HBoxContainer         # "Ask Dave": kept outside the body, which is rebuilt every second
 var _ask_edit: LineEdit
 var _tool_group := ButtonGroup.new()
@@ -896,7 +898,7 @@ func _build_dock(root: Control) -> void:
 	p.add_child(col)
 	var entries := [
 		["park", "Park", "Ticket price, guest numbers and what brings guests in."],
-		["dinos", "Dinosaurs", "Hatch eggs, release hatchlings, and see every dinosaur and how it is doing. A badge counts hatchlings ready to release and animals that need help."],
+		["dinos", "Dinosaurs", "Hatch eggs, release or sell hatchlings, and see every dinosaur and how it is doing. A badge counts hatchlings ready to release and animals that need help."],
 		["research", "Paleontology", "Your head paleontologist's advice, her studies and surveys, the dig sites and how far each species' genome has come. A badge counts new important advice."],
 		["engineering", "Engineering", "Park development: the projects that unlock more buildings and tools."],
 		["finances", "Finances", "Income and costs, today and yesterday."],
@@ -2254,6 +2256,35 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	else:
 		_button(row, "Tranquilize", func() -> void: Game.staff.request_tranq(d), "Send a ranger to put it to sleep, so it can be moved.")
 	_spay_button(row, d)
+	var row2 := HBoxContainer.new()
+	body.add_child(row2)
+	_sell_button(row2, "dino:%d" % d.get_instance_id(), Game.sale_price(d.species), Game.research.sell_problem(d),
+		"Sell %s for a tenth of %s egg's price. %s leaves the park for good." % ["him" if d.male else "her", "his" if d.male else "her", "He" if d.male else "She"],
+		func() -> void:
+			if build_tool.move_target == d:
+				build_tool.move_target = null
+				build_tool.set_tool("select")
+			Game.research.sell(d))
+
+
+## A Sell button that takes a second click within a few seconds, so one slip
+## doesn't sell an animal (the inspector's and the hatchery's). `key` names
+## what it sells, so only that button waits for the second click.
+func _sell_button(row: HBoxContainer, key: String, price: int, problem: String, tip: String, sell: Callable) -> void:
+	var sure := _sell_armed == key and _sell_armed_until > Time.get_ticks_msec()
+	var b := _button(row, "Click again to sell" if sure else "Sell  $%s" % thousands(price), func() -> void:
+		if _sell_armed == key and _sell_armed_until > Time.get_ticks_msec():
+			_sell_armed = ""
+			sell.call()
+		else:
+			_sell_armed = key
+			_sell_armed_until = Time.get_ticks_msec() + 4000
+		_update_info()
+		if _window_kind == "dinos":
+			_fill_window(), problem if problem != "" else tip)
+	b.disabled = problem != ""
+	if sure:
+		b.modulate = WARN
 
 
 ## Age against its natural lifespan, the same row in a park and a reserve.
@@ -3370,7 +3401,7 @@ func _fill_hatching(body: VBoxContainer) -> void:
 		if not r.can_hatch(sp) and waiting_n == 0:
 			continue
 		if t == null:
-			t = UiKit.table(body, [["Species", 0], ["Diet", 92], ["Here", 40, "c"], ["", 132], ["", 104]])
+			t = UiKit.table(body, [["Species", 0], ["Diet", 92], ["Here", 40, "c"], ["", 132], ["", 104], ["", 124]])
 		var info: Dictionary = Game.SPECIES[sp]
 		var problem := r.hatch_problem(sp)
 		var hatch := func() -> void:
@@ -3393,9 +3424,17 @@ func _fill_hatching(body: VBoxContainer) -> void:
 				build_tool.set_tool("dino", sp)
 				_toggle_window("dinos"))
 			release_cell = rb
+		# A hatchling not wanted is sold from here (Matt, 2026-12-13).
+		var sell_cell: Variant = ""
+		if waiting_n > 0:
+			var sb := HBoxContainer.new()
+			_sell_button(sb, "hatch:" + sp, Game.sale_price(sp), "",
+				"Sell a waiting hatchling for a tenth of its egg's price instead of releasing it.",
+				func() -> void: r.sell_hatchling(sp))
+			sell_cell = sb
 		var diet := String(info["diet"])
 		var chip := UiKit.chip(diet, BAD if diet == "carnivore" else GOOD)
-		UiKit.row(t, [[String(info["name"]), DIM if problem != "" else Color.WHITE], chip, [str(int(have.get(sp, 0))), DIM], hb, release_cell],
+		UiKit.row(t, [[String(info["name"]), DIM if problem != "" else Color.WHITE], chip, [str(int(have.get(sp, 0))), DIM], hb, release_cell, sell_cell],
 			Callable(), (problem + "\n" if problem != "" else "") + String(info["desc"]))
 	if t == null:
 		_text(body, "No species can be hatched yet. Paleontology shows how far each genome has come.", DIM)

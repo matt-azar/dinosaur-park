@@ -40,7 +40,7 @@ const TOPIC := {
 	"goals": "the objectives", "weather": "the weather", "urgent": "what to do next", "buildings": "which buildings we have",
 	"broken": "breakdowns", "safety": "safety", "scenery": "the grounds", "buses": "the bus",
 	"how_rating": "how the rating works", "how_excite": "how guests enjoy the dinosaurs", "how_needs": "how far guests walk",
-	"how_fences": "how fences work", "how_care": "what dinosaurs need", "how_newdinos": "how to get dinosaurs",
+	"how_fences": "how fences work", "how_care": "what dinosaurs need", "how_newdinos": "how to get dinosaurs", "how_sell": "selling dinosaurs",
 	"how_staff": "what the staff do", "how_money": "how to make money", "how_controls": "the controls",
 	"species_info": "a species", "building_info": "a building", "how_storms": "storms", "how_save": "saving and settings",
 	"how_medical": "first aid",
@@ -1207,6 +1207,25 @@ func _a_how_newdinos(_q2: Dictionary) -> Dictionary:
 	return _say("Four steps, the first three in the Paleontology window. One: send a dig team to a site. It comes back with fossils (only Ashfall is known at first: the head paleontologist's surveys open the others). Two: a Fossil Lab turns each fossil into genome for its species. "
 		+ "Three: at %d%% genome the paleontologists study the species' embryology. Four: in the Dinosaurs window, hatch an egg in a Hatchery (two eggs each) for the species' price. It hatches in about %s. Then press Release and right-click inside an enclosure. Studies run one at a time, faster with more labs (up to %d), and the head paleontologist (%s) advises on all of it." % [
 		int(Game.HATCH_GENOME * 100.0), _time(Game.INCUBATION), Research.STUDY_LABS_MAX, Paleontologist.NAME], {"window": "research"})
+
+
+## Selling dinosaurs (Matt, 2026-12-13): a tenth of the egg's price.
+func _a_how_sell(q: Dictionary) -> Dictionary:
+	var how := "Click it, press Sell in its panel and click once more to be sure. A hatchling waiting in the hatchery is sold the same way from the Dinosaurs window. A loose one has to be caught first."
+	var sp := String(q["species"])
+	if sp != "":
+		var have := _alive(sp).size()
+		return _say("A buyer pays a tenth of the egg's price for %s: %s. %s We have %s." % [
+			Advisor.an(_species_name(sp)), _m(Game.sale_price(sp)), how, "none" if have == 0 else _n(have, _species_name(sp), _species_name(sp))], {"window": "dinos"})
+	var low := ""
+	var high := ""
+	for s: String in Game.SPECIES:
+		if low == "" or Game.sale_price(s) < Game.sale_price(low):
+			low = s
+		if high == "" or Game.sale_price(s) > Game.sale_price(high):
+			high = s
+	return _say("A buyer pays a tenth of what its egg cost, from %s for %s to %s for %s. %s" % [
+		_m(Game.sale_price(low)), Advisor.an(String(Game.SPECIES[low]["name"])), _m(Game.sale_price(high)), Advisor.an(String(Game.SPECIES[high]["name"])), how], {"window": "dinos"})
 
 
 func _a_how_staff(q: Dictionary) -> Dictionary:

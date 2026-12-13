@@ -13,7 +13,10 @@ extends Node
 ## animals draw nothing, are no species on show and get no "shows poorly"
 ## advice, until a path runs past it. Past its species' preferred group an
 ## exhibit's further animals draw ParkSim.EXTRA_DRAW of the one before, and
-## only a species' first hatchling gets the whole crowd bonus.
+## only a species' first hatchling gets the whole crowd bonus. Surplus
+## dinosaurs and waiting hatchlings sell for a tenth of their egg (Matt,
+## 2026-12-13), from the inspector and the hatchery, each with a second click,
+## and a loose or dead one cannot be sold.
 ## Prints `BREEDTEST PASS`.
 
 var main: Node
@@ -38,6 +41,7 @@ func _process(_delta: float) -> void:
 		_breeding()
 		_old_save()
 		_holding_pen()
+		_selling()
 		_ask_ranger()
 	elif _step == 1:
 		_wait += 1
@@ -115,6 +119,87 @@ func _draw_rank() -> void:
 	_check(is_equal_approx(float(third.to_dict().get("buzz", 0.0)), third.buzz), "the share is saved")
 	for d in [first, second, third]:
 		_drop(d)
+
+
+## Selling (Matt, 2026-12-13): a tenth of the egg's price, booked as
+## "Dinosaur sales"; the animal is gone at once. The inspector's and the
+## hatchery's buttons ask for a second click.
+func _selling() -> void:
+	var r := Game.research
+	for sp: String in Game.SPECIES:
+		if Game.sale_price(sp) * 10 != int(Game.SPECIES[sp]["cost"]):
+			_check(false, "%s sells for a tenth of its egg ($%d of $%d)" % [sp, Game.sale_price(sp), int(Game.SPECIES[sp]["cost"])])
+	_check(Game.sale_price("edmontosaurus") == 600 and Game.sale_price("tyrannosaurus") == 3400, "an Edmontosaurus sells for $600, a Tyrannosaurus for $3,400")
+	_check(not Game.INCOME_CATEGORIES.has("Dinosaur sales"), "a sale is not operating income")
+	var c := _pen_cell()
+	var d := BuildTool.spawn_dino("tyrannosaurus", c, 1.0, 1.0)
+	var money := Game.money
+	var booked := int(Game.finance_today.get("Dinosaur sales", 0))
+	var count := Game.alive_dinosaurs()
+	_check(r.sell_problem(d) == "" and r.sell(d), "a dinosaur in an exhibit can be sold")
+	_check(Game.money == money + 3400 and int(Game.finance_today.get("Dinosaur sales", 0)) == booked + 3400, "the sale is paid and booked ($%d)" % (Game.money - money))
+	_check(not Game.dinosaurs.has(d) and Game.alive_dinosaurs() == count - 1, "a sold dinosaur leaves the park")
+	# Loose or dead: not for sale.
+	var loose := BuildTool.spawn_dino("edmontosaurus", c, 1.0, 1.0)
+	loose.loose = true
+	money = Game.money
+	_check(r.sell_problem(loose) != "" and not r.sell(loose) and Game.dinosaurs.has(loose) and Game.money == money, "a loose dinosaur cannot be sold")
+	loose.loose = false
+	loose.die("test")
+	_check(r.sell_problem(loose) != "" and not r.sell(loose) and Game.money == money, "a dead one cannot be sold")
+	Game.livestock.bodies.erase(loose)
+	_drop(loose)
+	# A waiting hatchling.
+	r.hatchlings.append("triceratops")
+	var waiting := r.ready_count("triceratops")
+	_check(r.sell_hatchling("triceratops") and r.ready_count("triceratops") == waiting - 1 and Game.money == money + Game.sale_price("triceratops"), "a waiting hatchling can be sold")
+	while r.ready_count("triceratops") > 0:
+		r.take_ready("triceratops")
+	money = Game.money
+	_check(not r.sell_hatchling("triceratops") and Game.money == money, "no hatchling waiting, nothing sold")
+	if main == null:
+		return
+	# The inspector's button: the first click asks, the second sells.
+	var hud: Node = main.hud
+	var e := BuildTool.spawn_dino("stegosaurus", c, 1.0, 1.0)
+	Game.select(e)
+	hud._update_info()
+	var b := _find_button(hud._info_body, "Sell  $1,100")
+	_check(b != null, "the inspector has a Sell button with the price")
+	money = Game.money
+	if b != null:
+		b.pressed.emit()
+		_check(Game.dinosaurs.has(e) and _find_button(hud._info_body, "Click again to sell") != null, "the first click only asks")
+		var again := _find_button(hud._info_body, "Click again to sell")
+		if again != null:
+			again.pressed.emit()
+		_check(not Game.dinosaurs.has(e) and Game.money == money + 1100 and Game.selected == null, "the second click sells it")
+	if Game.dinosaurs.has(e):
+		_drop(e)
+	# The hatchery's button.
+	r.hatchlings.append("triceratops")
+	hud.open_window("dinos")
+	var hb := _find_button(hud._window_body, "Sell  $%s" % Hud.thousands(Game.sale_price("triceratops")))
+	_check(hb != null, "the hatchery has a Sell button for a waiting hatchling")
+	if hb != null:
+		hb.pressed.emit()
+		var sure := _find_button(hud._window_body, "Click again to sell")
+		if sure != null:
+			sure.pressed.emit()
+		_check(sure != null and r.ready_count("triceratops") == 0, "two clicks sell the hatchling")
+	while r.ready_count("triceratops") > 0:
+		r.take_ready("triceratops")
+	hud._toggle_window("dinos")
+
+
+func _find_button(root: Node, text: String) -> Button:
+	for k in root.get_children():
+		if k is Button and (k as Button).text == text:
+			return k
+		var inner := _find_button(k, text)
+		if inner != null:
+			return inner
+	return null
 
 
 func _check(ok: bool, what: String) -> void:

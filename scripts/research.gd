@@ -506,3 +506,48 @@ func take_ready(sp: String) -> bool:
 		return false
 	hatchlings.remove_at(i)
 	return true
+
+
+# --- Selling -----------------------------------------------------------------
+# Matt, 2026-12-13: the player sells dinosaurs for a tenth of their hatch
+# price (`Game.sale_price`), a grown one from its inspector and a hatchling
+# waiting in the hatchery from the Dinosaurs window. Where there is money
+# (`Game.has(&"money")`): parks and exercises. The money is booked as
+# "Dinosaur sales", apart from what eggs cost, and like a refund it is not
+# operating income.
+
+## Why dinosaur `d` can't be sold, or "" if it can.
+func sell_problem(d: Dinosaur) -> String:
+	if not Game.has(&"money"):
+		return "Nothing is sold in a nature reserve."
+	if d.dead:
+		return "It is dead."
+	if d.loose:
+		return "Catch it first. Nobody buys a loose dinosaur."
+	if d.carried:
+		return "Wait until it is set down."
+	return ""
+
+
+## Sells a park's dinosaur: it leaves the island and the money comes in.
+func sell(d: Dinosaur) -> bool:
+	var problem := sell_problem(d)
+	if problem != "":
+		Game.post(problem, "warn")
+		return false
+	var price := Game.sale_price(d.species)
+	var name := d.display_name
+	d.remove()
+	Game.earn(price, "Dinosaur sales")
+	Game.post("%s was sold for $%s." % [name, Hud.thousands(price)], "info", true)
+	return true
+
+
+## Sells a hatchling of species `sp` waiting in the hatchery. False if none.
+func sell_hatchling(sp: String) -> bool:
+	if not Game.has(&"money") or not take_ready(sp):
+		return false
+	var price := Game.sale_price(sp)
+	Game.earn(price, "Dinosaur sales")
+	Game.post("A%s hatchling was sold for $%s." % [Advisor.an(String(Game.SPECIES[sp]["name"])).substr(1), Hud.thousands(price)], "info", true)
+	return true

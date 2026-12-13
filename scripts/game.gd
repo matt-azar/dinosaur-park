@@ -77,6 +77,14 @@ const SPAY_SHARE := 0.05
 
 func spay_cost(sp: String) -> int:
 	return maxi(TREAT_COST, int(snappedf(float(SPECIES[sp]["cost"]) * SPAY_SHARE, 50.0)))
+## Selling a dinosaur, grown or a hatchling waiting in the hatchery (Matt,
+## 2026-12-13: "for 1/10th of their hatch price"): this share of its species'
+## egg ($600 for an Edmontosaurus, $3,400 for a Tyrannosaurus).
+const SALE_SHARE := 0.1
+
+
+func sale_price(sp: String) -> int:
+	return roundi(float(SPECIES[sp]["cost"]) * SALE_SHARE)
 const REPAIR_COST := 30
 const FIX_COST := 100          # a mechanic fixing a broken-down building
 const CONTRACTOR_COST := 600   # paying an outside firm when you have no mechanics
