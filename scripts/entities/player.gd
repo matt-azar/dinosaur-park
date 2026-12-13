@@ -592,16 +592,10 @@ func _process(delta: float) -> void:
 	if sdt > 0.0 and Survival.active(self):
 		var died := Survival.tick(self, sdt)
 		if died != "":
-			Survival.die(self, died)
+			_downed(died, null)
 			return
 	elif sdt > 0.0 and rig.walking():
-		hunger = minf(1.0, hunger + sdt / 600.0)
-		thirst = minf(1.0, thirst + sdt / 500.0)
-		bladder = minf(1.0, bladder + sdt / 520.0)
-		if busy == "sit":
-			energy = minf(1.0, energy + sdt / 12.0)
-		elif moving:
-			energy = maxf(0.0, energy - sdt / 700.0)
+		Needs.step_owner(self, sdt, Needs.PARK)
 	_show_ghost()
 	_show_torch()
 	_hold_shift()
@@ -657,7 +651,7 @@ func _process(delta: float) -> void:
 				wake("You wake rested.")
 		"sleep":
 			if Game.day != _sleep_day:
-				Game.set_speed(_speed_before)
+				_time_back()
 				energy = 1.0
 				busy = ""
 				say("You", "Slept well. Good morning!")
@@ -1361,10 +1355,7 @@ func _use(b: Building) -> void:
 		return
 	if Interior.COUNTERS.has(b.type) and not b.broken:
 		# Served over the counter by whoever works the stand.
-		if serves == "hunger":
-			hunger = 0.0
-		elif serves == "thirst":
-			thirst = 0.0
+		Needs.serve(self, serves, true)
 		b.customers += 1
 		_served += 1
 		var story := StaffStory.of(b)
@@ -1381,21 +1372,19 @@ func _use(b: Building) -> void:
 		return
 	match serves:
 		"hunger":
-			hunger = 0.0
+			Needs.serve(self, serves, true)
 			b.customers += 1
 			say(b.display_name(), _counter(["Here you go, enjoy!", "Fresh off the grill. Enjoy!", "There you are. Mind, it's hot!", "One for the boss. On the house!"]))
 		"thirst":
-			thirst = 0.0
+			Needs.serve(self, serves, true)
 			b.customers += 1
 			say(b.display_name(), _counter(["Nice and cold.", "Ice cold, just as it should be.", "That will cool you down.", "Thirsty work, running a park. Here you go."]))
 		"meal":
-			hunger = 0.0
-			thirst = 0.0
-			energy = minf(1.0, energy + 0.3)
+			Needs.serve(self, serves, true)
 			b.customers += 1
 			say(b.display_name(), _counter(["That hit the spot.", "Our best table for the owner. Enjoy your meal!", "The chef sends his compliments.", "A proper lunch. You look like you needed it."]))
 		"bladder":
-			bladder = 0.0
+			Needs.serve(self, serves, true)
 			say("You", "Much better.")
 		"rest":
 			busy = "sit"
@@ -1419,11 +1408,7 @@ func _use(b: Building) -> void:
 			elif Walkway.of(b) != null:
 				say("You", "Walk in to go up." if kind == "tower" else "Walk in at the door to go down.")
 		"room":
-			busy = "sleep"
-			_sleep_day = Game.day
-			_speed_before = Game.speed
-			Game.set_speed(4.0)
-			say(b.display_name(), _counter(["Sweet dreams. See you at breakfast.", "Your room is ready. Sleep well!", "Good night. We'll wake you in the morning."]))
+			sleep_till_morning(b.display_name(), _counter(["Sweet dreams. See you at breakfast.", "Your room is ready. Sleep well!", "Good night. We'll wake you in the morning."]))
 		_:
 			match kind:
 				"viewing":
@@ -1494,17 +1479,13 @@ func _use_indoors(t: Dictionary) -> void:
 		"locker":
 			pack_open = true
 		"bladder":
-			bladder = 0.0
+			Needs.serve(self, "bladder", true)
 			say("You", "Much better.")
 		"sleep":
 			leave_building()
-			busy = "sleep"
-			_sleep_day = Game.day
-			_speed_before = Game.speed
-			Game.set_speed(4.0)
-			say("You", "Up to the room, and straight to sleep.")
+			sleep_till_morning("You", "Up to the room, and straight to sleep.")
 		"rest":
-			energy = minf(1.0, energy + 0.5)
+			Needs.serve(self, "rest", true)
 			say("You", "A comfortable seat. That's better.")
 		"talk":
 			var e := t["obj"] as Employee
@@ -1518,9 +1499,7 @@ func _use_indoors(t: Dictionary) -> void:
 				Audio.talk(e, true, false)
 				Speech.next_turn(e)
 			if e.key == "restaurant" and b.data.get("kind") == "resort" and not b.broken:
-				hunger = 0.0
-				thirst = 0.0
-				energy = minf(1.0, energy + 0.3)
+				Needs.serve(self, "meal", true)
 				b.customers += 1
 			elif e == inside.staff[0] and not b.broken:
 				_served_indoors(b)
@@ -1539,14 +1518,10 @@ func use_desk() -> void:
 
 ## What the person at the counter or desk does for the owner besides talking.
 func _served_indoors(b: Building) -> void:
-	match String(b.data.get("serves", "")):
-		"hunger":
-			hunger = 0.0
-			b.customers += 1
-		"meal":
-			hunger = 0.0
-			thirst = 0.0
-			energy = minf(1.0, energy + 0.3)
+	var serves := String(b.data.get("serves", ""))
+	match serves:
+		"hunger", "meal":
+			Needs.serve(self, serves, true)
 			b.customers += 1
 		"souvenir":
 			b.customers += 1
@@ -1940,9 +1915,30 @@ func _lie_down(line: String) -> void:
 		rifle.sighting = false
 	busy = "camp"
 	stance = Stance.PRONE
+	_hurry_time()
+	say("You", line)
+
+
+## A night in a park's hotel room (at the resort's door, or its room
+## indoors): asleep till the next morning (`busy` "sleep"), then fresh.
+## `who` says `line`.
+func sleep_till_morning(who: String, line: String) -> void:
+	busy = "sleep"
+	_sleep_day = Game.day
+	_hurry_time()
+	say(who, line)
+
+
+## Every sleep, rough or in a bed, hurries the game to SLEEP_SPEED, and it goes
+## back to the speed before when he wakes (`_time_back`). Lying down in a
+## paused game, he wakes to 1x (a hotel night used to end paused).
+func _hurry_time() -> void:
 	_speed_before = Game.speed if Game.speed > 0.0 else 1.0
 	Game.set_speed(maxf(Game.speed, SLEEP_SPEED), true)
-	say("You", line)
+
+
+func _time_back() -> void:
+	Game.set_speed(_speed_before)
 
 
 ## F at the cot in his cabin: asleep on it, the door barred (nothing can get at him).
@@ -1974,7 +1970,7 @@ func wake(line: String) -> void:
 		hut = null
 		if indoors:
 			position = _cot_from
-	Game.set_speed(_speed_before)
+	_time_back()
 	if line != "":
 		say("You", line)
 
@@ -2012,12 +2008,21 @@ func take_damage(amount: float, attacker: Node) -> void:
 		hurt_from = (attacker as Node3D).global_position
 		hurt_dir_t = 1.4
 	if health <= 0.0:
-		if Game.reserve:
-			Survival.die(self, "", ((attacker as Dinosaur).display_name if attacker is Dinosaur else "a dinosaur"))
-			if attacker is Dinosaur:
-				(attacker as Dinosaur).hunger = maxf(0.0, (attacker as Dinosaur).hunger - 0.25)
-			return
-		_mauled(attacker)
+		_downed("", attacker as Dinosaur if attacker is Dinosaur else null)
+
+
+## At no health, whatever brought him down (a bite, or in a reserve hunger,
+## thirst or cold, `how`): his mode's outcome, the one way for all of them. A
+## hunter that downed him eats a quarter of its hunger off him. In a reserve
+## he dies (`Survival.die`, which fails a mission instead), in a park the
+## paramedics take him to a clinic for a fee (`_mauled`).
+func _downed(how: String, by: Dinosaur) -> void:
+	if by != null:
+		by.hunger = maxf(0.0, by.hunger - 0.25)
+	if Game.reserve:
+		Survival.die(self, how, by.display_name if by != null else "" if how != "" else "a dinosaur")
+	else:
+		_mauled(by)
 
 
 ## A hunter has set its sights on him: a warning, once per chase.
@@ -2030,12 +2035,9 @@ func hunted_by(d: Dinosaur) -> void:
 
 ## Knocked down: the paramedics take him to the nearest First Aid Clinic (the
 ## headquarters or the gate if there is none), where he comes to half mended.
-func _mauled(attacker: Node) -> void:
+func _mauled(attacker: Dinosaur) -> void:
 	maulings += 1
-	var by := (attacker as Dinosaur).display_name if attacker is Dinosaur else "A dinosaur"
-	if attacker is Dinosaur:
-		var d := attacker as Dinosaur
-		d.hunger = maxf(0.0, d.hunger - 0.25)
+	var by := attacker.display_name if attacker != null else "A dinosaur"
 	end_talk()
 	var to := _recovery_building(position)
 	var where := "the gate"
@@ -2057,18 +2059,12 @@ func _mauled(attacker: Node) -> void:
 	say("You", "Patched up at %s." % where)
 
 
+## Where the paramedics take him: the clinic nearest (Medical's own choice
+## for a guest), else the headquarters.
 func _recovery_building(p: Vector3) -> Building:
-	var best: Building = null
-	var best_d := INF
-	for b in Game.buildings:
-		if b.data.get("kind", "") != "clinic":
-			continue
-		var dist := p.distance_squared_to(b.position)
-		if dist < best_d:
-			best_d = dist
-			best = b
-	if best != null:
-		return best
+	var clinic := Game.medical.nearest_clinic(p) if Game.medical != null else null
+	if clinic != null:
+		return clinic
 	for b in Game.buildings:
 		if b.type == "park_hq":
 			return b

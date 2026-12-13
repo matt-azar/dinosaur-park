@@ -2120,20 +2120,15 @@ func _wants(serves: String) -> bool:
 
 ## What a service does for this guest.
 func _apply_service(serves: String) -> void:
+	Needs.serve(self, serves)   # hunger, thirst, a meal, the restroom, a seat, shelter, a room
 	match serves:
-		"shelter":
-			energy = minf(1.0, energy + 0.15)
 		"hunger":
-			hunger = 0.0
 			amenity = minf(0.2, amenity + 0.05)
 			thoughts["food"] = true
 			thoughts.erase("no_food")
 			_no_food = false
 			_litter_t = rng.randf_range(8.0, 40.0)
 		"meal":
-			hunger = 0.0
-			thirst = 0.0
-			energy = minf(1.0, energy + 0.35)
 			amenity = minf(0.2, amenity + 0.07)
 			thoughts["meal"] = true
 			thoughts.erase("no_food")
@@ -2141,14 +2136,12 @@ func _apply_service(serves: String) -> void:
 			_no_food = false
 			_no_drink = false
 		"thirst":
-			thirst = 0.0
 			amenity = minf(0.2, amenity + 0.03)
 			thoughts["drink"] = true
 			thoughts.erase("no_drink")
 			_no_drink = false
 			_litter_t = rng.randf_range(8.0, 40.0)
 		"bladder":
-			bladder = 0.0
 			amenity = minf(0.2, amenity + 0.04)
 			thoughts.erase("no_restroom")
 			_no_restroom = false
@@ -2159,7 +2152,6 @@ func _apply_service(serves: String) -> void:
 			if Game.marketing != null:
 				Game.marketing.sold_souvenir()
 		"rest":
-			energy = minf(1.0, energy + 0.5)
 			thoughts["rested"] = true
 			thoughts.erase("no_seat")
 			_no_seat = false
@@ -2172,7 +2164,6 @@ func _apply_service(serves: String) -> void:
 			excitement = minf(1.2, excitement + (Taste.LEARNER_MUSEUM if taste == "learner" else 0.25))
 			thoughts["museum"] = true
 		"room":
-			energy = 1.0
 			thoughts["resort"] = true
 			thoughts.erase("no_seat")
 

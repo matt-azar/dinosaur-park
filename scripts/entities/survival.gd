@@ -48,18 +48,10 @@ static func active(pl: Player) -> bool:
 
 ## A game-step of hunger and thirst; returns the cause if he died of it.
 static func tick(pl: Player, sdt: float) -> String:
-	var asleep := pl.busy == "camp"
 	pl.alive_time += sdt
-	var needs := sdt * (SLEEP_NEEDS if asleep else 1.0)
-	pl.hunger = minf(1.0, pl.hunger + needs / HUNGER_TIME)
-	pl.thirst = minf(1.0, pl.thirst + needs / THIRST_TIME)
-	pl.bladder = 0.0
-	if asleep:
-		pl.energy = minf(1.0, pl.energy + sdt / SLEEP_TIME)
-	else:
-		pl.energy = maxf(0.0, pl.energy - sdt / AWAKE_TIME)
-		if pl.energy <= 0.0:
-			pl.collapse()
+	Needs.step_owner(pl, sdt, Needs.RESERVE)
+	if pl.busy != "camp" and pl.energy <= 0.0:
+		pl.collapse()
 	var loss := 0.0
 	if pl.hunger >= 1.0:
 		loss += sdt / STARVE_TIME
