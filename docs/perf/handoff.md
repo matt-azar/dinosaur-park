@@ -6,7 +6,7 @@ The pass of 2026-12-12 stopped part way when Matt neared his usage limit. This f
 
 1. `git checkout dev && git pull`, then `tools/setup.sh` (Godot, the pinned Zig, the native library, the import). After any later pull: `native/build.sh` if `native/src` changed, and `godot --headless --path . --import` if scripts were added. Without the import new `class_name` scripts give parse errors and a run can hang.
 2. Read `CLAUDE.md`, then `docs/perf-overhaul-plan.md`: "Contracts" (the tick, rows, the world, threads, measuring), "Where the pass stopped" (the state of every workstream) and your workstream's section, which lists the files you own. Then your file in `docs/perf/`.
-3. `tools/test/run_all.sh` must say every test passed before you change anything (96 of 96 on dev 71469e4). `-k PATTERN` runs a part, `NO_BUILD=1` skips the library build.
+3. `tools/test/run_all.sh` must say every test passed before you change anything (96 of 96 on dev 71469e4). Then, after each change, the quick tier `run_all.sh -q` (about a minute) and your own tests (`-k PATTERN`), and the whole suite before the push that ends a step (see "Testing" in `CLAUDE.md`). `NO_BUILD=1` skips the library build.
 
 Rules that bind every thread:
 

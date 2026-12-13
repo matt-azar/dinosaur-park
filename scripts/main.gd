@@ -2068,6 +2068,13 @@ var _dev_mode := ""
 var _island: Dictionary = {}
 
 
+
+## A test's script, loaded only when that test runs (2026-12-13): a test class
+## named here by its class_name would be compiled at every start of the game,
+## about a second of each test run and of the player's own start.
+static func _test_script(stem: String):
+	return load("res://scripts/%s.gd" % stem)
+
 func _ready() -> void:
 	_parse_args()
 	if Title.wanted(_args):
@@ -2374,7 +2381,7 @@ func _ready() -> void:
 		return
 	if _args.has("buildings"):
 		_building_row()
-	if _args.has("resttest"): RestTest.build(self)   # a park of staff, vehicles and services only (scripts/rest_test.gd)
+	if _args.has("resttest"): _test_script("rest_test").build(self)   # a park of staff, vehicles and services only (scripts/rest_test.gd)
 	if _args.has("vehicles"):
 		_vehicle_row()
 	if _args.has("zoo"):
@@ -2401,7 +2408,7 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	if _args.has("hittest"):
-		HitTest.run(self)
+		_test_script("hit_test").run(self)
 		get_tree().quit()
 	if _args.has("speed"):
 		Game.set_speed(float(_args["speed"]))
@@ -2555,7 +2562,7 @@ func _ready() -> void:
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
 	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("venuetest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2") or _args.has("preytest"):
-		add_child(GuestTests.new(self, _args))
+		add_child(_test_script("guest_tests").new(self, _args))
 	# Line of sight (scripts/sight_test.gd).
 	if _args.has("map"):
 		# For pictures: --map=MODE[,large] (Minimap.MODES).
@@ -2563,7 +2570,7 @@ func _ready() -> void:
 		hud.set_map_mode(map_arg[0])
 		hud.set_map_large(map_arg.size() > 1 and map_arg[1] == "large")
 	if _args.has("sighttest") or _args.has("exhibittest") or _args.has("maptest") or _args.has("bookstest"):
-		var sight_test := SightTest.new()
+		var sight_test = _test_script("sight_test").new()
 		sight_test.exhibits = _args.has("exhibittest")
 		sight_test.maps = _args.has("maptest")
 		sight_test.books = _args.has("bookstest")
@@ -2571,47 +2578,47 @@ func _ready() -> void:
 		add_child(sight_test)
 	# What the animals do drives the guests and the advisers (scripts/show_test.gd).
 	if _args.has("showtest"):
-		add_child(ShowTest.new())
+		add_child(_test_script("show_test").new())
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):
-		add_child(MoveTest.new(self))
+		add_child(_test_script("move_test").new(self))
 	# Park manager tests (scripts/manager_test.gd).
 	if _args.has("parktest"):
-		add_child(ParkTest.new(self))
+		add_child(_test_script("park_test").new(self))
 	# Moving buildings (scripts/relocate_test.gd).
 	if _args.has("relocatetest"):
-		add_child(RelocateTest.new(self))
+		add_child(_test_script("relocate_test").new(self))
 	# Giant trees and decorations (scripts/scenery_test.gd).
 	if _args.has("scenerytest"):
-		add_child(SceneryTest.new(self))
+		add_child(_test_script("scenery_test").new(self))
 	if _args.has("giants"):
-		SceneryTest.look()
+		_test_script("scenery_test").look()
 	if _args.has("crowdtest"):
-		add_child(CrowdTest.new(self))
+		add_child(_test_script("crowd_test").new(self))
 	if _args.has("crowdlook"):
-		CrowdTest.look()
+		_test_script("crowd_test").look()
 	if _args.has("grand"):
-		SceneryTest.look_grand()
+		_test_script("scenery_test").look_grand()
 	if _args.has("kids"):
-		SceneryTest.look_play()
+		_test_script("scenery_test").look_play()
 	if _args.has("storytest"):
-		add_child(StoryTest.new(self))
+		add_child(_test_script("story_test").new(self))
 	if _args.has("plottest"):
-		add_child(PlotTest.new(self))
+		add_child(_test_script("plot_test").new(self))
 	if _args.has("story"):
 		Game.plot.demo(int(_args["story"]))
 		if hud != null:
 			hud.goals_tab = 1
 	if _args.has("achievetest"):
-		add_child(AchieveTest.new(self))
+		add_child(_test_script("achieve_test").new(self))
 	if _args.has("achievements"):
 		Achievements.preview(int(String(_args["achievements"])) if int(String(_args["achievements"])) > 0 else 9)
 	if _args.has("history"):
-		ParkTest.fill_history(maxi(int(String(_args["history"])), 2) if int(String(_args["history"])) > 1 else 30)
+		_test_script("park_test").fill_history(maxi(int(String(_args["history"])), 2) if int(String(_args["history"])) > 1 else 30)
 	if _args.has("starttest") or _args.has("managertest") or _args.has("managerreport") or _args.has("managerdemo") or _args.has("asktest") or _args.has("ask"):
-		add_child(ManagerTest.new(self, _args))
+		add_child(_test_script("manager_test").new(self, _args))
 	if _args.has("stockrun"):
-		DinoRoutineTest.wild_run(String(_args["stockrun"]))
+		_test_script("dino_routine_test").wild_run(String(_args["stockrun"]))
 		get_tree().quit()
 		return
 	if _args.has("goats"):
@@ -2652,60 +2659,60 @@ func _ready() -> void:
 					print("VULTURES at cell %s" % str(LANDING + Vector2i(21, 8)))
 				break
 	if _args.has("herdtest"):
-		add_child(HerdTest.new())
+		add_child(_test_script("herd_test").new())
 	if _args.has("dinotest"):
-		add_child(DinoRoutineTest.new())
+		add_child(_test_script("dino_routine_test").new())
 	if _args.has("fishtest"):
-		var ft := DinoRoutineTest.new()
+		var ft = _test_script("dino_routine_test").new()
 		ft.only_fish = true
 		add_child(ft)
 	if _args.has("behaviortest"):
-		add_child(BehaviorTest.new())
+		add_child(_test_script("behavior_test").new())
 	if _args.has("containtest"):
-		add_child(ContainTest.new())
+		add_child(_test_script("contain_test").new())
 	if _args.has("securitytest"):
-		add_child(SecurityTest.new(self))
+		add_child(_test_script("security_test").new(self))
 	if _args.has("marketingtest"):
-		add_child(MarketingTest.new(self))
+		add_child(_test_script("marketing_test").new(self))
 	if _args.has("tickettest"):
-		add_child(TicketTest.new(self))
+		add_child(_test_script("ticket_test").new(self))
 	if _args.has("menutest"):
-		add_child(MenuTest.new(self))
+		add_child(_test_script("menu_test").new(self))
 	if _args.has("keytest"):
-		add_child(KeyTest.new(self))
+		add_child(_test_script("key_test").new(self))
 	if _args.has("icontest"):
-		add_child(IconTest.new(self))
+		add_child(_test_script("icon_test").new(self))
 	if _args.has("terraintest"):
-		add_child(TerrainTest.new())
+		add_child(_test_script("terrain_test").new())
 	if _args.has("nativetest"):
-		add_child(NativeTest.new())
+		add_child(_test_script("native_test").new())
 	if _args.has("ticktest"):
-		add_child(SimTest.new(self))
+		add_child(_test_script("sim_test").new(self))
 	if _args.has("guesttest"):
-		add_child(GuestTest.new(self))
+		add_child(_test_script("guest_test").new(self))
 	if _args.has("audittest"):
-		add_child(AuditTest.new(self))
+		add_child(_test_script("audit_test").new(self))
 	if _args.has("lodgetest"):
-		add_child(LodgeTest.new(self))
+		add_child(_test_script("lodge_test").new(self))
 	if _args.has("bollardtest"):
-		add_child(BollardTest.new(self))
+		add_child(_test_script("bollard_test").new(self))
 	if _args.has("bollards"):
 		# For pictures: a spur of path off the guests' paths, two cells wide,
 		# with bollards across it (prints the bollards' cell).
-		var look := BollardTest.new(self)
-		var found := look._find_spur()
+		var look = _test_script("bollard_test").new(self)
+		var found: Array = look._find_spur()
 		look.free()
 		if not found.is_empty():
 			var p0: Vector2i = found[0]
 			var d0: Vector2i = found[1]
 			var spur: Array[Vector2i] = []
-			for k in range(1, BollardTest.SPUR + 1):
+			for k in range(1, _test_script("bollard_test").SPUR + 1):
 				spur.append(p0 + d0 * k)
 			map.add_paths(spur)
 			map.add_bollard(spur[2])
 			print("BOLLARDS at cell ", spur[2])
 	if _args.has("shifttest"):
-		add_child(ShiftTest.new(self))
+		add_child(_test_script("shift_test").new(self))
 	if _args.has("lodge"):
 		# For pictures: an Employee Lodge by the landing (prints its cell).
 		var lodge := _place_near("staff_lodge", Vector2i(Game.map_cells / 2 + 4, 16), 14)
@@ -2717,19 +2724,19 @@ func _ready() -> void:
 	# The giant (scripts/entities/titan.gd): --titan brings it at once,
 	# --titantest (scripts/titan_test.gd) watches a whole visit.
 	if _args.has("titantest"):
-		add_child(TitanTest.new())
+		add_child(_test_script("titan_test").new())
 	# --reserve --rifletest (scripts/rifle_test.gd): the owner's rifle and survival.
 	if _args.has("rifletest"):
-		add_child(RifleTest.new())
+		add_child(_test_script("rifle_test").new())
 	if _args.has("camptest"):
-		add_child(CampTest.new())
+		add_child(_test_script("camp_test").new())
 	if _args.has("wildtest"):
-		add_child(WildTest.new())
+		add_child(_test_script("wild_test").new())
 	if _args.has("outposttest"):
-		add_child(OutpostTest.new())
+		add_child(_test_script("outpost_test").new())
 	# --reserve --reservetest (scripts/reserve_test.gd): the nature reserve.
 	if _args.has("reservetest"):
-		add_child(ReserveTest.new())
+		add_child(_test_script("reserve_test").new())
 	elif _args.has("titan"):
 		var where := ParkMap.NO_CELL
 		var xz: PackedStringArray = String(_args["titan"]).split(",")
@@ -2741,10 +2748,10 @@ func _ready() -> void:
 				Game.titan.health = Titan.MAX_HEALTH * left).call_deferred()
 	# Research pacing (scripts/paleo_test.gd).
 	if _args.has("paleotest"):
-		add_child(PaleoTest.new(self, _args))
+		add_child(_test_script("paleo_test").new(self, _args))
 	# Day rollover test (scripts/day_test.gd).
 	if _args.has("daytest"):
-		add_child(DayTest.new(self, _args))
+		add_child(_test_script("day_test").new(self, _args))
 	if Loading.staged:
 		await _prebuild()
 	if Loading.stage("gates"): await Loading.frame()
@@ -3019,9 +3026,9 @@ func _process(delta: float) -> void:
 	if _args.has("exercisetest"):
 		_exercise_test()
 	if _args.has("missiontest") and _frame == 1:
-		add_child(MissionTest.new())
+		add_child(_test_script("mission_test").new())
 	if _args.has("devedittest") and _frame == 1:
-		add_child(DevEditTest.new())
+		add_child(_test_script("dev_edit_test").new())
 	if _args.has("missionbot") and _frame == 1:
 		add_child(MissionBot.new())
 	if _args.has("inputbot") and _frame == 1:
@@ -3061,7 +3068,7 @@ func _process(delta: float) -> void:
 	if _args.has("fenceinspect") and _frame == 20:
 		_fence_inspect_test()
 	if _args.has("regioncheck") and _frame == 20:
-		ContainTest.report(String(_args["regioncheck"]))
+		_test_script("contain_test").report(String(_args["regioncheck"]))
 	if _args.has("swim") and _frame == 14 and Game.player != null:
 		# To look at: the walking owner starts out in the nearest deep water.
 		var here := map.world_to_cell(Game.player.position)
@@ -4493,7 +4500,7 @@ func _staff_checksum() -> String:
 
 func _checksum() -> String:
 	Sim.settle()   # the whole of the last tick: what it queued for the frames after it too
-	if _args.has("resttest"): return RestTest.sum()   # that park's own, places and states included
+	if _args.has("resttest"): return _test_script("rest_test").sum()   # that park's own, places and states included
 	var pos := 0.0
 	var needs := 0.0
 	var habits := PackedStringArray()

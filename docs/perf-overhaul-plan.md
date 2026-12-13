@@ -240,7 +240,7 @@ Files owned are exclusive: no other workstream edits them. Shared files are list
 
 - All work on `dev`, as always: pull before starting, rebase right before each push, no other branches.
 - Push small and often (a step that leaves the suite green), so others rebase over little. Never hold a large change for hours.
-- Before each push: `godot --headless --path . --import`, then `tools/test/run_all.sh`. The library is required, so there is no second run without it. A pure kernel (numbers in, numbers out) still gets a GDScript reference in its test. Rows, batches and anything threaded are written once, in Zig.
+- Before each push: `godot --headless --path . --import`, then `tools/test/run_all.sh -q` and the workstream's own tests (`-k`); the whole `tools/test/run_all.sh` before the push that ends a step (2026-12-13, see "Testing" in `CLAUDE.md`). The library is required, so there is no second run without it. A pure kernel (numbers in, numbers out) still gets a GDScript reference in its test. Rows, batches and anything threaded are written once, in Zig.
 - A rebase conflict in a file you do not own: take theirs, then re-apply your one line. Never resolve by rewriting another workstream's code.
 - A need from another workstream (a field, a function, a rule change) goes to that thread as a message, and to A if it changes a contract. Do not edit their file.
 - Guest code is frozen for every thread but C while C runs (Matt, 20:41 UTC): `scripts/entities/visitor.gd`, `guest_draw.gd`, `party.gd` and `scripts/world/visitor_renderer.gd`. A thread that needs a change there sends it to C.

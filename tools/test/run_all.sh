@@ -1,15 +1,28 @@
 #!/usr/bin/env bash
-# Runs every headless test of the game and prints one line each, then a total.
+# Runs the headless tests of the game and prints one line each, then a total.
 #
-#   tools/test/run_all.sh [-j N] [-k PATTERN] [godot]
+#   tools/test/run_all.sh [-q] [-j N] [-k PATTERN] [-u] [godot]
 #
-#   -j N        tests at a time (default 4)
-#   -k PATTERN  only tests whose name matches the grep pattern
+#   -q          the quick tier (QUICK below, about a minute on 4 cores): saves,
+#               the tick checksums, the native library and one short run of
+#               each mode. Run it after each change; the whole suite before the
+#               push that finishes a piece of work (and CI runs it every night)
+#   -j N        tests at a time (default: the machine's cores, at most 8; a
+#               test takes up to about 0.9 GB of memory)
+#   -k PATTERN  only tests whose line matches the grep pattern (with -q: of the
+#               quick tier)
+#   -u          write the times of this run into tools/test/durations.txt
 #   godot       the Godot 4.7 binary (default: godot)
 #
 # A test passes when its output has a line matching its PASS pattern and none
 # with FAIL, and it ends by itself within the time limit. Logs are kept in
 # $TMPDIR/dinopark-tests/<name>.log. Exit status: the number of failures.
+#
+# Tests start longest first, by tools/test/durations.txt (a test it does not
+# list starts first of all), so the run does not end waiting on one long test.
+# Most of a short test is Godot compiling the game's scripts (about 4.5 s) and
+# building the park (about 3 s): a new check that needs the same park is
+# cheaper as a part of an existing test than as a test of its own.
 #
 # A new test: one line in TESTS below, "name | game flags | PASS pattern",
 # added by its owner at the end of its group. The pattern defaults to the name
@@ -27,12 +40,17 @@
 set -u
 cd "$(dirname "$0")/../.."
 
-JOBS=4
+CORES=$(nproc 2>/dev/null || echo 4)
+JOBS=$((CORES < 8 ? CORES : 8))
 ONLY=.
-while getopts "j:k:" opt; do
+QUICK_ONLY=0
+UPDATE=0
+while getopts "j:k:qu" opt; do
 	case $opt in
 		j) JOBS=$OPTARG ;;
 		k) ONLY=$OPTARG ;;
+		q) QUICK_ONLY=1 ;;
+		u) UPDATE=1 ;;
 		*) exit 64 ;;
 	esac
 done
@@ -40,19 +58,28 @@ shift $((OPTIND - 1))
 GODOT=${1:-godot}
 LIMIT=${LIMIT:-900}
 OUT=${TMPDIR:-/tmp}/dinopark-tests
+DURATIONS=tools/test/durations.txt
 mkdir -p "$OUT"
 if [ -z "${NO_BUILD:-}" ]; then
 	native/build.sh >"$OUT/native-build.log" 2>&1 || { cat "$OUT/native-build.log"; echo "The native library did not build."; exit 1; }
 fi
 
+# The quick tier: a save and load (plain, staged, an old save), the tick's
+# checksum at two frame rates, the native library against its references, a
+# park's books over two days, and each mode starting and playing a little
+# (demo, new park, reserve, mission, exercise, title, building interiors).
+QUICK="simtest tickrates nativetest savetest stagedsave migratetest ticktest refuse
+	reservetest missiontest starttest titletest exercisetest interiortest
+	guesttest movetest4 menutest"
+
 TESTS='
 simtest      | --demo --speed=4 --simtest=15000        | LEDGER PASS
-scratch      | --scratch --speed=4 --simtest=15000     | LEDGER PASS
+scratch      | --scratch --speed=4 --simtest=15000 --nodraw | LEDGER PASS
 savetest     | --demo --savetest=3000
 brushtest    | --demo --brushtest
 measuretest  | --demo --measuretest
 speechtest   | --demo --speechtest
-fencetest    | --demo --fencetest
+fencetest    | --demo --speed=4 --fencetest
 fenceinspect | --demo --fenceinspect
 containtest  | --demo --containtest
 securitytest | --demo --securitytest
@@ -72,7 +99,7 @@ viewtest     | --demo --viewtest
 walktest     | --demo --walktest
 slottest     | --demo --slottest
 stafftest    | --demo --stafftest
-grasstest    | --demo --grasstest
+grasstest    | --demo --speed=4 --grasstest
 cleantest    | --demo --speed=4 --cleantest
 medtest      | --demo --medtest
 flytest      | --demo --flytest
@@ -210,12 +237,42 @@ run_one() {
 export -f run_one
 export GODOT LIMIT OUT
 
-RESULT=$(echo "$TESTS" | grep -v '^\s*$' | grep -E "$ONLY" | xargs -d '\n' -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {} | tee /dev/stderr)
-FAILED=$(echo "$RESULT" | grep -c '^FAIL')
-TOTAL=$(echo "$RESULT" | grep -c .)
-if [ "$TOTAL" -eq 0 ]; then
+LINES=$(echo "$TESTS" | grep -v '^\s*$' | grep -E -- "$ONLY")
+if [ "$QUICK_ONLY" = 1 ]; then
+	LINES=$(echo "$LINES" | awk -v q="$QUICK" 'BEGIN { n = split(q, a, /[ \t\n]+/); for (i = 1; i <= n; i++) if (a[i] != "") want[a[i]] = 1 }
+		{ split($0, f, "|"); name = f[1]; gsub(/[ \t]/, "", name); if (name in want) print }')
+fi
+if [ -z "$LINES" ]; then
 	echo "No test matches \"$ONLY\"."
 	exit 1
 fi
-echo "$((TOTAL - FAILED)) of $TOTAL passed. Logs: $OUT"
+# Longest first (a test not in the durations file counts as the longest).
+[ -f "$DURATIONS" ] || DURATIONS_IN=/dev/null
+LINES=$(echo "$LINES" | awk 'FILENAME == ARGV[1] { if (!/^#/ && NF == 2) secs[$1] = $2; next }
+	{ split($0, f, "|"); name = f[1]; gsub(/[ \t]/, "", name); printf "%d\t%s\n", (name in secs) ? secs[name] : 100000, $0 }' \
+	"${DURATIONS_IN:-$DURATIONS}" - | sort -t$'\t' -k1,1nr -s | cut -f2-)
+
+START=$SECONDS
+RESULT=$(echo "$LINES" | xargs -d '\n' -P "$JOBS" -I{} bash -c 'run_one "$1"' _ {} | tee /dev/stderr)
+WALL=$((SECONDS - START))
+FAILED=$(echo "$RESULT" | grep -c '^FAIL')
+TOTAL=$(echo "$RESULT" | grep -c .)
+echo "Slowest: $(echo "$RESULT" | awk '{ sub(/s$/, "", $3); print $3, $2 }' | sort -nr | head -5 | awk '{ printf "%s%s %ds", (NR > 1 ? ", " : ""), $2, $1 }')"
+if [ "$UPDATE" = 1 ]; then
+	# This run's times over the file's, for the tests that ran; tests no longer in TESTS drop out.
+	NAMES=$(echo "$TESTS" | grep -v '^\s*$' | cut -d'|' -f1 | tr -d ' \t')
+	{
+		echo "$RESULT" | awk '{ sub(/s$/, "", $3); print "new", $2, $3 }'
+		awk '!/^#/ && NF == 2 { print "old", $1, $2 }' "$DURATIONS" 2>/dev/null
+	} | awk -v names="$NAMES" 'BEGIN { n = split(names, a, "\n"); for (i = 1; i <= n; i++) keep[a[i]] = 1 }
+		$2 in keep && !($2 in t) { t[$2] = $3 } END { for (k in t) print k, t[k] }' | sort -k2,2nr -k1,1 >"$DURATIONS.new"
+	{
+		echo "# Seconds each test took in the last run_all.sh -u (on $(nproc) cores, $JOBS at a time),"
+		echo "# longest first. run_all.sh starts the tests in this order; a test not listed starts first."
+		cat "$DURATIONS.new"
+	} >"$DURATIONS"
+	rm -f "$DURATIONS.new"
+	echo "Times written to $DURATIONS."
+fi
+echo "$((TOTAL - FAILED)) of $TOTAL passed in $((WALL / 60)) min $((WALL % 60)) s ($JOBS at a time). Logs: $OUT"
 exit "$FAILED"

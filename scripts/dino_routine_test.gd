@@ -10,6 +10,7 @@ var start_day := 0
 var midpoint_nap := false
 var replied := false
 var only_fish := false   # --fishtest: only _check_fish, at once
+var run_speed := 1.0      # the run's own speed, put back for the checks after the day
 
 
 func _process(_delta: float) -> void:
@@ -22,6 +23,10 @@ func _process(_delta: float) -> void:
 	if start_day == 0:
 		Game.day_time = 0.0
 		start_day = Game.day
+		# The ordinary day is only watched, so it passes at 4x (a quarter of the
+		# frames, the same activities); the checks after it run at the run's own speed.
+		run_speed = Game.speed
+		Game.set_speed(4.0)
 		for d in Game.dinosaurs:
 			traits[d.routine.temperament] = true
 		for offset in [Vector2i(-15, 33), Vector2i(-14, 32), Vector2i(-14, 34)]:
@@ -35,6 +40,7 @@ func _process(_delta: float) -> void:
 		replied = replied or d.routine.familiar != -1
 	if start_day == Game.day:
 		return
+	Game.set_speed(run_speed)
 	_check(traits.size() > 1, "hatchlings have distinct temperaments")
 	for activity in [Dinosaur.State.EAT, Dinosaur.State.DRINK, Dinosaur.State.FOLLOW, Dinosaur.State.GREET,
 			Dinosaur.State.WATCH, Dinosaur.State.PATROL, Dinosaur.State.INVESTIGATE]:

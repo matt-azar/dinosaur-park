@@ -161,9 +161,30 @@ static func _compare(m: DinoModel, seen: Array, view: String) -> Dictionary:
 			what[k] = zone[i]
 	var hit := PackedFloat32Array()    # what the rifle's test strikes on each line (-1: nothing)
 	hit.resize(w * h)
+	hit.fill(-1.0)
+	# `ray_hit` passes over a shape whose bounding ball the line misses, so a
+	# line that misses every ball strikes nothing: only the lines through a
+	# ball (a hair wider) are asked. The answers are the same, in about a third
+	# of the time (2026-12-13, to shorten the suite).
+	var ask := PackedByteArray()
+	ask.resize(w * h)
+	for ball: Array in m.hit_shapes():
+		var c: Vector3 = ball[0]
+		var r: float = float(ball[1]) * 1.001 + cell * 0.01
+		var cx0 := maxi(0, int(floor((c.dot(across) - r - lo.x) / cell - 0.5)))
+		var cx1 := mini(w - 1, int(ceil((c.dot(across) + r - lo.x) / cell - 0.5)))
+		var cy0 := maxi(0, int(floor((c.y - r - lo.y) / cell - 0.5)))
+		var cy1 := mini(h - 1, int(ceil((c.y + r - lo.y) / cell - 0.5)))
+		for cy in range(cy0, cy1 + 1):
+			for cx in range(cx0, cx1 + 1):
+				var q := Vector2(lo.x + (cx + 0.5) * cell - c.dot(across), lo.y + (cy + 0.5) * cell - c.y)
+				if q.length_squared() <= r * r:
+					ask[cy * w + cx] = 1
 	var dir := -toward
 	for cy in h:
 		for cx in w:
+			if ask[cy * w + cx] == 0:
+				continue
 			var from := across * (lo.x + (cx + 0.5) * cell) + Vector3.UP * (lo.y + (cy + 0.5) * cell) + toward * (far + 5.0)
 			var struck: Array = m.ray_hit(from, dir, 1000.0)
 			hit[cy * w + cx] = -1.0 if struck.is_empty() else float(struck[1])
