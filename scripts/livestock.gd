@@ -858,27 +858,19 @@ func _band_key(a: Stock) -> Vector3i:
 	return Vector3i(int(a._pig), a.region, a.band)
 
 
-## Parts herd `g` in two: the half furthest out along its longest line goes
-## (the young with their mothers), behind its oldest, to ground of its own.
+## Parts herd `g` in two (`Herds`): the half furthest out along its longest
+## line goes (the young with their mothers), behind its oldest, to ground of
+## its own.
 func _part(g: Array) -> void:
 	var center := Vector3.ZERO
 	for a: Stock in g:
 		center += a.position
 	center /= float(g.size())
-	var far: Stock = g[0]
-	for a: Stock in g:
-		if a.position.distance_squared_to(center) > far.position.distance_squared_to(center):
-			far = a
-	var dir := Vector3(far.position.x - center.x, 0, far.position.z - center.z)
-	if dir.length() < 0.1:
+	var dir := Herds.part_way(g, center, 0.1)
+	if dir == Vector3.ZERO:
 		var turn := rng.randf() * TAU
-		dir = Vector3(sin(turn), 0, cos(turn))
-	dir = dir.normalized()
-	var order := g.duplicate()
-	order.sort_custom(func(a: Stock, b: Stock) -> bool:
-		var da := (a.position - center).dot(dir)
-		var db := (b.position - center).dot(dir)
-		return da > db if da != db else a.number < b.number)
+		dir = Vector3(sin(turn), 0, cos(turn)).normalized()
+	var order := Herds.by_way_out(g, center, dir)
 	_bands += 1
 	var gone: Array[Stock] = []
 	for i in order.size() / 2:

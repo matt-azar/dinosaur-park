@@ -554,25 +554,20 @@ func _tidy(id: int) -> void:
 		return
 
 
-## A herd parts in two: the half further out along its longest line leaves
-## for ground of its own, the young with their mothers.
+## A herd parts in two (`Herds`): the half further out along its longest line
+## leaves for ground of its own, the young with their mothers.
 func _part(id: int) -> void:
 	var b: Dictionary = bands[id]
 	var members: Array = b["members"]
 	var center: Vector3 = b["center"]
-	var far: Dinosaur = members[0]
-	for m: Dinosaur in members:
-		if m.position.distance_squared_to(center) > far.position.distance_squared_to(center):
-			far = m
-	var axis := (far.position - center)
-	axis.y = 0.0
-	axis = axis.normalized() if axis.length() > 0.5 else Vector3.RIGHT
-	var grown: Array[Dinosaur] = []
+	var axis := Herds.part_way(members, center, 0.5)
+	if axis == Vector3.ZERO:
+		axis = Vector3.RIGHT
+	var adults: Array[Dinosaur] = []
 	for m: Dinosaur in members:
 		if m.growth >= 1.0:
-			grown.append(m)
-	grown.sort_custom(func(p: Dinosaur, q: Dinosaur) -> bool:
-		return (p.position - center).dot(axis) > (q.position - center).dot(axis))
+			adults.append(m)
+	var grown := Herds.by_way_out(adults, center, axis)
 	_counter += 1
 	var nid := _counter
 	var going := {}
