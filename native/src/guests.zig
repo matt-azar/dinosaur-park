@@ -1,62 +1,206 @@
-//! How guests are drawn: plain Zig, no Godot types. One row of 64-bit numbers
-//! a guest (the fields below, the same in `Visitor`'s GDScript reference,
-//! `GuestDraw` in scripts/entities/guest_draw.gd), `present` for a guest's
-//! step and `render` for the buffers the MultiMeshes take.
+//! Guests: one row of 64-bit numbers a guest (the fields of `F`, the same
+//! names in the same order as the constants of `GuestDraw` in
+//! scripts/entities/guest_draw.gd) and what happens to a row. Plain functions
+//! over rows and the map: the class that keeps the rows is guest_kernel.zig.
 //!
-//! The arithmetic follows the GDScript step for step, all in 64-bit numbers
-//! as the script's rows are. `exp`, `sin` and `atan2` are Zig's own, not the
-//! engine's C library's, so results agree to about 1e-12, not to the bit.
+//!   the tick    `needs` (time in the park, the needs, the timers), then one
+//!               of `stepSolo` (waiting, walking the route, a patient helped
+//!               along), `standBy` (a leader by one of the party who is
+//!               down) and `followRow` (the others, beside their leader)
+//!   the frame   `draw`: `present` (the drawn place follows the simulated one
+//!               a moment behind, the legs go by the ground covered) and
+//!               `stand` (the pose, the turn to an animal), then `shown`,
+//!               `instance` and `blob` for the buffers the MultiMeshes take
+//!
+//! Each follows the GDScript it stands in for step for step (`Visitor`'s
+//! `_simulate`, `_move`, `_follow`, `_stand_by`, `_present` and `_stand` as
+//! they were before 2026-12-12; the references are `GuestDraw`'s `*_gd`), all
+//! in 64-bit numbers. `exp`, `sin` and `atan2` are Zig's own, not the engine's
+//! C library's, so results agree to about 1e-12, not to the bit.
 const std = @import("std");
-const HeightField = @import("height_field.zig").HeightField;
+const Map = @import("map.zig").Map;
+
+/// A guest's numbers, in row order.
+pub const F = enum(usize) {
+    // What is drawn.
+    DX, // draw_pos
+    DY,
+    DZ,
+    DYAW, // draw_yaw
+    WYAW, // walk_yaw
+    PACE, // _pace
+    STRIDE, // stride
+    PHASE, // _phase
+    WPHASE, // walk_phase
+    HEADK, // head_k
+    HEADYAW, // head_yaw
+    PUSHX, // _push
+    PUSHZ,
+    PLX, // _placed
+    PLZ,
+    // Where the simulation has them, which way they face, how they lie.
+    SX, // position
+    SY,
+    SZ,
+    SYAW, // rotation.y
+    ROTX, // rotation.x
+    // Who they are.
+    FRAME, // profile.frame
+    SCALE, // scale_factor
+    ZA, // look.x | look.y << 4 | gait << 7
+    WA, // look.z | look.w << 3
+    POSE,
+    VARIANT,
+    FLAGS,
+    STRIDEK, // _stride_k
+    // What the tick steps.
+    STATE, // Visitor.S
+    SPEED, // _speed
+    TIRE, // _tire
+    HUNGER,
+    THIRST,
+    BLADDER,
+    ENERGY,
+    TIME, // time_in_park
+    LITTER, // _litter_t: seconds until the wrapper is dropped, below 0 none
+    THINK, // _tick: seconds until the next thought
+    TDT, // the time the thought that is due stands for
+    WAIT, // _wait
+    LEADER, // the row of the leader they follow, -1 none
+    SLOTX, // their place beside the leader, in the leader's frame
+    SLOTZ,
+    HEAD, // the way they are heading, turned gradually: followers' places turn with the leader's
+    STANDBY, // the row of the one of their party they stay with, -1 none
+    ROUTE_N, // points left on the route
+    ROUTE_VER, // _route_version
+    PX, // where they were a tick ago: drawn between the two
+    PY,
+    PZ,
+    // Where the crowd has them (Crowd.place), for the drawing.
+    PLACEX, // _place
+    PLACEZ,
+    FACE, // _face (not a number: as simulated)
+    PTX, // push_to
+    PTZ,
+    PLACE_T, // _place_t
+    EYED, // which animal they have the best view of (a slot of the kernel's list), -1 none
+};
 
 /// Numbers a guest.
-pub const ROW = 28;
-// What is drawn.
-pub const DX = 0; // draw_pos
-pub const DY = 1;
-pub const DZ = 2;
-pub const DYAW = 3; // draw_yaw
-pub const WYAW = 4; // walk_yaw
-pub const PACE = 5; // _pace
-pub const STRIDE = 6; // stride
-pub const PHASE = 7; // _phase
-pub const WPHASE = 8; // walk_phase
-pub const HEADK = 9; // head_k
-pub const HEADYAW = 10; // head_yaw
-pub const PUSHX = 11; // _push
-pub const PUSHZ = 12;
-pub const PLX = 13; // _placed
-pub const PLZ = 14;
-// Where the simulation has them, for one not drawn yet, and how they lie.
-pub const SX = 15;
-pub const SY = 16;
-pub const SZ = 17;
-pub const SYAW = 18;
-pub const ROTX = 19;
-// Who they are.
-pub const FRAME = 20; // profile.frame
-pub const SCALE = 21; // scale_factor
-pub const ZA = 22; // look.x | look.y << 4 | gait << 7
-pub const WA = 23; // look.z | look.w << 3
-pub const POSE = 24;
-pub const VARIANT = 25;
-pub const FLAGS = 26;
-pub const STRIDEK = 27; // _stride_k
+pub const ROW = std.meta.fieldNames(F).len;
+pub const DX = @intFromEnum(F.DX);
+pub const DY = @intFromEnum(F.DY);
+pub const DZ = @intFromEnum(F.DZ);
+pub const DYAW = @intFromEnum(F.DYAW);
+pub const WYAW = @intFromEnum(F.WYAW);
+pub const PACE = @intFromEnum(F.PACE);
+pub const STRIDE = @intFromEnum(F.STRIDE);
+pub const PHASE = @intFromEnum(F.PHASE);
+pub const WPHASE = @intFromEnum(F.WPHASE);
+pub const HEADK = @intFromEnum(F.HEADK);
+pub const HEADYAW = @intFromEnum(F.HEADYAW);
+pub const PUSHX = @intFromEnum(F.PUSHX);
+pub const PUSHZ = @intFromEnum(F.PUSHZ);
+pub const PLX = @intFromEnum(F.PLX);
+pub const PLZ = @intFromEnum(F.PLZ);
+pub const SX = @intFromEnum(F.SX);
+pub const SY = @intFromEnum(F.SY);
+pub const SZ = @intFromEnum(F.SZ);
+pub const SYAW = @intFromEnum(F.SYAW);
+pub const ROTX = @intFromEnum(F.ROTX);
+pub const FRAME = @intFromEnum(F.FRAME);
+pub const SCALE = @intFromEnum(F.SCALE);
+pub const ZA = @intFromEnum(F.ZA);
+pub const WA = @intFromEnum(F.WA);
+pub const POSE = @intFromEnum(F.POSE);
+pub const VARIANT = @intFromEnum(F.VARIANT);
+pub const FLAGS = @intFromEnum(F.FLAGS);
+pub const STRIDEK = @intFromEnum(F.STRIDEK);
+pub const STATE = @intFromEnum(F.STATE);
+pub const SPEED = @intFromEnum(F.SPEED);
+pub const TIRE = @intFromEnum(F.TIRE);
+pub const HUNGER = @intFromEnum(F.HUNGER);
+pub const THIRST = @intFromEnum(F.THIRST);
+pub const BLADDER = @intFromEnum(F.BLADDER);
+pub const ENERGY = @intFromEnum(F.ENERGY);
+pub const TIME = @intFromEnum(F.TIME);
+pub const LITTER = @intFromEnum(F.LITTER);
+pub const THINK = @intFromEnum(F.THINK);
+pub const TDT = @intFromEnum(F.TDT);
+pub const WAIT = @intFromEnum(F.WAIT);
+pub const LEADER = @intFromEnum(F.LEADER);
+pub const SLOTX = @intFromEnum(F.SLOTX);
+pub const SLOTZ = @intFromEnum(F.SLOTZ);
+pub const HEAD = @intFromEnum(F.HEAD);
+pub const STANDBY = @intFromEnum(F.STANDBY);
+pub const ROUTE_N = @intFromEnum(F.ROUTE_N);
+pub const ROUTE_VER = @intFromEnum(F.ROUTE_VER);
+pub const PX = @intFromEnum(F.PX);
+pub const PY = @intFromEnum(F.PY);
+pub const PZ = @intFromEnum(F.PZ);
+pub const PLACEX = @intFromEnum(F.PLACEX);
+pub const PLACEZ = @intFromEnum(F.PLACEZ);
+pub const FACE = @intFromEnum(F.FACE);
+pub const PTX = @intFromEnum(F.PTX);
+pub const PTZ = @intFromEnum(F.PTZ);
+pub const PLACE_T = @intFromEnum(F.PLACE_T);
+pub const EYED = @intFromEnum(F.EYED);
 
-pub const USED = 1;
-pub const DRAWN = 2;
-pub const HIDDEN = 4;
-pub const BUS_WALK = 8;
-pub const IN_PARK = 16; // in the scene: only these are drawn
+// FLAGS (bits).
+pub const USED: i64 = 1;
+pub const DRAWN: i64 = 2; // _drawn
+pub const HIDDEN: i64 = 4; // hidden
+pub const BUS_WALK: i64 = 8; // bus_walk: drawn by the bus, though hidden
+pub const IN_PARK: i64 = 16; // in the scene: only these are stepped and drawn
+pub const DEAD: i64 = 32; // dead: gone, the object not freed yet
+pub const DOWN: i64 = 64; // emergency != "": a patient
+pub const HURRY: i64 = 128; // _hurry: walking in a storm
+pub const NO_NEEDS: i64 = 256; // the party is on its way out: needs no longer grow
+pub const FIRM: i64 = 512; // _firm: the crowd's place is exact (a line)
+pub const POSED: i64 = 1024; // _pose_set: the pose for this stop is chosen
+pub const SPECIAL: i64 = 2048; // drawn by the script (a deck, a seat, at play, back to the party)
+pub const GROUP: i64 = 4096; // one of a party of more than one
+pub const PACING: i64 = 8192; // _follow_moving: walking to keep up with the leader
+pub const FROZEN: i64 = 16384; // left alone by the tick and the frame (a test's `set_process(false)`)
+
+// Visitor.S.
+pub const S_WALK: i64 = 0;
+pub const S_PAUSE: i64 = 1;
+pub const S_USE: i64 = 2;
+pub const S_LEAVE: i64 = 3;
+pub const S_FLEE: i64 = 4;
+pub const S_QUEUE: i64 = 5;
+pub const S_RIDE: i64 = 6;
+pub const S_WAIT_BUS: i64 = 7;
+pub const S_DOWN: i64 = 8;
+
+// What `needs` answers (bits).
+pub const LITTERED: u16 = 1; // the wrapper they carried is to be dropped or binned
+pub const THINKS: u16 = 2; // a thought is due (`TDT` seconds' worth)
+// What a step answers (bits).
+pub const ARRIVED: u16 = 1; // the route is walked: Visitor._arrive
+pub const WAITED: u16 = 2; // the wait is over: the stay, the queue's or the bus stop's patience
+pub const REROUTE: u16 = 4; // the paths changed under the route
+pub const TREATED: u16 = 8; // a patient's time in the clinic is up
+pub const LOST: u16 = 16; // a patient in no state of a patient's: help is sent again
+// What `draw` answers (bits).
+pub const CHOOSE_POSE: u16 = 32; // stopped: the script chooses the pose for this stop
+pub const ASK_PLACE: u16 = 64; // time to ask the crowd where they stand (Crowd.place)
+pub const BY_SCRIPT: u16 = 128; // not drawn here: the script draws this one
 
 // What `present` answers (bits).
-pub const STAND = 1; // standing or lying: the script's `_stand` follows
-pub const GROUND = 2; // on a bridge cell: the script sets draw_pos.y from ground_y
-pub const NEW = 4; // drawn here for the first time (or after a jump)
-pub const WALKED = 8; // striding out: the standing pose is to be chosen again
+pub const STAND: u16 = 1; // standing or lying: `stand` follows
+pub const NEW: u16 = 4; // drawn here for the first time (or after a jump)
+pub const WALKED: u16 = 8; // striding out: the standing pose is to be chosen again
+pub const MOVING: u16 = 16; // (`follow`) walking to keep up, not standing in place
 
-pub const MOVING = 16; // (`follow`) walking to keep up, not standing in place
+// Visitor's and Crowd's constants (a comparison in --guesttest fails if they drift).
 pub const LAG = 7.0; // Visitor.LAG
+pub const RUN_SPEED = 3.8; // Visitor.RUN_SPEED
+pub const RAIN_HURRY = 1.25; // Visitor.RAIN_HURRY
+pub const WATCH_REACH = 70.0; // Visitor.WATCH_REACH
+pub const HEAD_TURN = 0.75; // Visitor.HEAD_TURN
+pub const PLACE_EVERY = 0.4; // Crowd.EVERY
 const TAU = 6.283185307179586;
 const PI = 3.141592653589793;
 
@@ -69,17 +213,81 @@ pub const Gait = struct {
     run_pace: f64 = 4.0,
 
     /// Gait.swing.
-    pub fn swing(g: *const Gait, pace: f64) f64 {
-        if (pace <= g.walk_pace) return @max(0.14, g.walk_swing * @sqrt(pace / g.walk_pace));
-        const t = @max(0.0, @min(1.0, (pace - g.walk_pace) / (g.run_pace - g.walk_pace)));
-        return g.walk_swing + (g.run_swing - g.walk_swing) * t;
+    pub fn swing(self: *const Gait, pace: f64) f64 {
+        if (pace <= self.walk_pace) return @max(0.14, self.walk_swing * @sqrt(pace / self.walk_pace));
+        const t = @max(0.0, @min(1.0, (pace - self.walk_pace) / (self.run_pace - self.walk_pace)));
+        return self.walk_swing + (self.run_swing - self.walk_swing) * t;
     }
     /// Gait.cadence.
-    pub fn cadence(g: *const Gait, stride_now: f64, body_scale: f64) f64 {
-        return PI / (2.0 * g.leg * @sin(stride_now) * body_scale);
+    pub fn cadence(self: *const Gait, stride_now: f64, body_scale: f64) f64 {
+        return PI / (2.0 * self.leg * @sin(stride_now) * body_scale);
     }
 };
 
+/// A guest's route: the points still to walk to, in order.
+pub const Route = struct {
+    pts: []f32 = &.{}, // x, z a point
+    n: u32 = 0, // points
+    at: u32 = 0, // the next to walk to
+
+    pub inline fn left(self: *const Route) u32 {
+        return self.n - self.at;
+    }
+};
+
+/// What a tick's steps share: the step and the eases that depend on it alone.
+pub const Tick = struct {
+    dt: f64,
+    version: f64, // ParkMap.graph_version
+    w9: f64,
+    w5: f64,
+
+    pub fn of(dt: f64, version: f64) Tick {
+        return .{ .dt = dt, .version = version, .w9 = 1.0 - @exp(-dt * 9.0), .w5 = 1.0 - @exp(-dt * 5.0) };
+    }
+};
+
+/// What a frame's drawing shares.
+pub const Frame = struct {
+    dt: f64 = -1.0,
+    /// How far the frame is from the tick before last to the last, 0 to 1.
+    alpha: f64 = 1.0,
+    w3: f64 = 0.0,
+    lag: f64 = 0.0,
+    w8: f64 = 0.0,
+    w9: f64 = 0.0,
+    w5: f64 = 0.0,
+    w25: f64 = 0.0,
+    w22: f64 = 0.0,
+    w4: f64 = 0.0,
+    /// The camera: beyond `far2` of it nobody asks the crowd for a place.
+    has_eye: bool = false,
+    eye: [3]f64 = .{ 0.0, 0.0, 0.0 },
+    far2: f64 = 0.0,
+
+    pub fn of(dt: f64) Frame {
+        return .{
+            .dt = dt,
+            .w3 = 1.0 - @exp(-dt * 3.0),
+            .lag = 1.0 - @exp(-dt * LAG),
+            .w8 = 1.0 - @exp(-dt * 8.0),
+            .w9 = 1.0 - @exp(-dt * 9.0),
+            .w5 = 1.0 - @exp(-dt * 5.0),
+            .w25 = 1.0 - @exp(-dt * 2.5),
+            .w22 = 1.0 - @exp(-dt * 2.2),
+            .w4 = 1.0 - @exp(-dt * 4.0),
+        };
+    }
+};
+
+/// A whole number kept in a row.
+pub inline fn int(x: f64) i64 {
+    return @intFromFloat(x);
+}
+/// A row's index kept in a row: -1 for none (or anything that is not one).
+pub inline fn idOf(x: f64) i64 {
+    return if (x >= 0.0 and x < 1.0e9) @intFromFloat(x) else -1;
+}
 inline fn lerp(a: f64, b: f64, t: f64) f64 {
     return a + (b - a) * t;
 }
@@ -88,27 +296,232 @@ fn moveToward(from: f64, to: f64, delta: f64) f64 {
     return from + (if (to > from) @as(f64, 1.0) else -1.0) * delta;
 }
 /// Godot's lerp_angle.
-fn lerpAngle(from: f64, to: f64, weight: f64) f64 {
+pub fn lerpAngle(from: f64, to: f64, weight: f64) f64 {
     const difference = @rem(to - from, TAU);
     return from + (@rem(2.0 * difference, TAU) - difference) * weight;
 }
+/// Godot's wrapf(value, -PI, PI).
+fn wrapPi(value: f64) f64 {
+    return value - TAU * @floor((value + PI) / TAU);
+}
 
-/// The map as the drawing needs it.
-pub const Ground = struct {
-    field: HeightField = .{},
-    bridge: []const u8 = &.{}, // n * n cells, 0 = no bridge
-};
+// --- The tick -------------------------------------------------------------------
+
+/// The start of `Visitor._simulate`: the time in the park, the needs, the
+/// wrapper they carry and the time to the next thought. `every`: seconds
+/// between thoughts at this game speed.
+pub fn needs(st: []f64, dt: f64, every: f64) u16 {
+    var code: u16 = 0;
+    const flags = int(st[FLAGS]);
+    const state = int(st[STATE]);
+    st[TIME] += dt;
+    // Once they have set off for the exit their visit is over as far as needs
+    // go, and on a ride a minute is hours of park time: needs grow slowly aboard.
+    if (state != S_LEAVE and flags & NO_NEEDS == 0) {
+        const need_dt = dt * @as(f64, if (state == S_RIDE) 0.35 else 1.0);
+        st[HUNGER] = @min(1.0, st[HUNGER] + need_dt / 220.0);
+        st[THIRST] = @min(1.0, st[THIRST] + need_dt / 200.0);
+        st[BLADDER] = @min(1.0, st[BLADDER] + need_dt / 200.0);
+    }
+    if (state != S_USE and state != S_RIDE and state != S_LEAVE) {
+        st[ENERGY] = @max(0.0, st[ENERGY] - st[TIRE] * dt * @as(f64, if (state == S_FLEE) 2.5 else 1.0));
+    }
+    if (st[LITTER] >= 0.0 and flags & HIDDEN == 0) {
+        st[LITTER] -= dt;
+        if (st[LITTER] < 0.0) code |= LITTERED;
+    }
+    st[THINK] -= dt;
+    if (st[THINK] <= 0.0) {
+        // All the time since the last thought, which is more than `every`
+        // when a step is long.
+        st[TDT] = @min(every - st[THINK], every * 4.0);
+        st[THINK] = every;
+        code |= THINKS;
+    }
+    return code;
+}
+
+/// `Visitor._move`: along the route, what is left of a step past a point
+/// going on toward the next. Answers REROUTE if the paths have changed since
+/// the route was planned and ARRIVED once there is no route left to walk.
+pub fn move(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
+    if (route.at < route.n and st[ROUTE_VER] != t.version) return REROUTE;
+    if (route.at >= route.n) return ARRIVED;
+    const flags = int(st[FLAGS]);
+    const state = int(st[STATE]);
+    var step = (if (state == S_FLEE) RUN_SPEED else st[SPEED] * @as(f64, if (st[ENERGY] < 0.2) 0.75 else 1.0) * @as(f64, if (flags & DOWN != 0) 0.5 else 1.0)) * t.dt;
+    if (flags & HURRY != 0) step *= RAIN_HURRY;
+    while (route.at < route.n) {
+        const tx: f64 = route.pts[route.at * 2];
+        const tz: f64 = route.pts[route.at * 2 + 1];
+        const dx = tx - st[SX];
+        const dz = tz - st[SZ];
+        const dist = @sqrt(dx * dx + dz * dz);
+        if (dist <= step) {
+            st[SX] = tx;
+            st[SZ] = tz;
+            route.at += 1;
+            step -= dist;
+            if (step < 0.02) break;
+        } else {
+            st[SX] += dx / dist * step;
+            st[SZ] += dz / dist * step;
+            st[SYAW] = std.math.atan2(dx, dz);
+            break;
+        }
+    }
+    st[ROUTE_N] = @floatFromInt(route.left());
+    st[SY] = map.groundY(st[SX], st[SZ]);
+    return 0;
+}
+
+/// The rest of `Visitor._simulate` for one who decides for themselves, and
+/// for a patient (`_process_down`): the wait, the route, or nothing.
+pub fn stepSolo(st: []f64, map: *const Map, route: *Route, t: *const Tick) u16 {
+    const flags = int(st[FLAGS]);
+    const state = int(st[STATE]);
+    if (flags & DOWN != 0) {
+        switch (state) {
+            S_WALK => {
+                // Helped along to the clinic.
+                st[ROTX] = 0.0;
+                return move(st, map, route, t);
+            },
+            S_USE => {
+                st[WAIT] -= t.dt;
+                return if (st[WAIT] <= 0.0) TREATED else 0;
+            },
+            S_DOWN, S_RIDE => return 0,
+            else => return LOST,
+        }
+    }
+    switch (state) {
+        S_PAUSE, S_USE, S_QUEUE, S_WAIT_BUS => {
+            st[WAIT] -= t.dt;
+            return if (st[WAIT] <= 0.0) WAITED else 0;
+        },
+        S_RIDE => return 0,
+        else => return move(st, map, route, t),
+    }
+}
+
+/// `Visitor._stand_by`'s walking: a leader stays within a step of the one of
+/// the party who is down (`down`: that guest's row).
+pub fn standBy(st: []f64, down: []const f64, map: *const Map, t: *const Tick) void {
+    const dx = down[SX] - st[SX];
+    const dz = down[SZ] - st[SZ];
+    const dist = @sqrt(dx * dx + dz * dz);
+    if (dist > 1.6) {
+        const step = @min(dist - 1.5, st[SPEED] * t.dt);
+        st[SX] += dx / dist * step;
+        st[SZ] += dz / dist * step;
+        st[SYAW] = std.math.atan2(dx, dz);
+        st[SY] = map.groundY(st[SX], st[SZ]);
+    }
+}
+
+/// What `Visitor._follow` does on the ground for one who walks with a party:
+/// their place beside the leader (`slot`, in the leader's frame, turned by the
+/// way the leader is heading, `face`), walked to faster the further behind.
+/// `st[SX..SZ]` and `st[SYAW]` are where the follower is and faces, in and
+/// out. Answers MOVING while walking.
+pub fn follow(st: []f64, map: *const Map, dt: f64, lead_x: f64, lead_z: f64, slot_x: f64, slot_z: f64, face: f64, top: f64, lead_yaw: f64) u16 {
+    const c = @cos(face);
+    const s = @sin(face);
+    const tx = lead_x + slot_x * c + slot_z * s;
+    const tz = lead_z - slot_x * s + slot_z * c;
+    const dx = tx - st[SX];
+    const dz = tz - st[SZ];
+    const dist = @sqrt(dx * dx + dz * dz);
+    var code: u16 = 0;
+    if (dist > 10.0) {
+        // Just off a bus or out of a building: rejoin at once.
+        st[SX] = tx;
+        st[SZ] = tz;
+    } else if (dist > 0.06) {
+        // The further behind, the faster: they settle into the leader's pace a
+        // short step back instead of stopping and starting.
+        const speed = @min(top, dist * 3.2);
+        const step = @min(dist, speed * dt);
+        st[SX] += dx / dist * step;
+        st[SZ] += dz / dist * step;
+        if (dist > 0.2) st[SYAW] = std.math.atan2(dx, dz);
+        if (speed > 0.2) code |= MOVING;
+    }
+    if (code & MOVING == 0) st[SYAW] = lerpAngle(st[SYAW], lead_yaw, @min(1.0, dt * 4.0));
+    st[SY] = map.groundY(st[SX], st[SZ]);
+    return code;
+}
+
+/// `Visitor._follow` after it has copied what the leader is doing (the
+/// script's, when that changes): beside the leader, whose row is `lead`.
+pub fn followRow(st: []f64, lead: []const f64, map: *const Map, t: *const Tick) void {
+    var flags = int(st[FLAGS]) & ~PACING;
+    if (flags & HIDDEN != 0) {
+        st[SX] = lead[SX];
+        st[SY] = lead[SY];
+        st[SZ] = lead[SZ];
+    } else {
+        const top = if (int(st[STATE]) == S_FLEE) RUN_SPEED else @max(st[SPEED], lead[SPEED]) * 1.45;
+        if (follow(st, map, t.dt, lead[SX], lead[SZ], st[SLOTX], st[SLOTZ], lead[HEAD], top, lead[SYAW]) & MOVING != 0) flags |= PACING;
+    }
+    st[FLAGS] = @floatFromInt(flags);
+    st[HEAD] = st[SYAW];
+}
+
+/// The way they are heading comes round to the way they face: quickly while
+/// they walk, as the way they are drawn turning does.
+pub inline fn turnHead(st: []f64, t: *const Tick) void {
+    const moved = st[SX] != st[PX] or st[SZ] != st[PZ];
+    st[HEAD] = lerpAngle(st[HEAD], st[SYAW], if (moved) t.w9 else t.w5);
+}
+
+/// Two guests closer than `space` are eased apart, in the drawing only
+/// (`ParkSim._separate`): each one's `push_to` is where its drawn place leans.
+pub fn pushApart(a: []f64, b: []f64, ia: usize, ib: usize, space: f64, most: f64) void {
+    var dx = a[SX] - b[SX];
+    var dz = a[SZ] - b[SZ];
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= space * space) return;
+    var d = @sqrt(d2);
+    const push = (space - d) * 0.5;
+    if (d < 0.02) {
+        // On the same spot: part them the same way every time.
+        const mix = (@as(u64, ia) *% 2654435761) ^ (@as(u64, ib) *% 40503);
+        const ang = @as(f64, @floatFromInt(mix % 628)) * 0.01;
+        dx = @cos(ang);
+        dz = @sin(ang);
+        d = 1.0;
+    }
+    const px = dx / d * push;
+    const pz = dz / d * push;
+    limit(a, a[PTX] + px, a[PTZ] + pz, most);
+    limit(b, b[PTX] - px, b[PTZ] - pz, most);
+}
+fn limit(st: []f64, x: f64, z: f64, most: f64) void {
+    const len = @sqrt(x * x + z * z);
+    if (len > 0.0 and most < len) {
+        st[PTX] = x / len * most;
+        st[PTZ] = z / len * most;
+    } else {
+        st[PTX] = x;
+        st[PTZ] = z;
+    }
+}
+
+// --- The frame ------------------------------------------------------------------
 
 /// What `Visitor._present` does for a guest on the ground (not on a deck, a
-/// seat or at play): the drawn place follows the simulated one a moment
-/// behind, and the legs go by the ground really covered.
-pub fn present(st: []f64, gait: *const Gait, ground: *const Ground, dt: f64, px: f64, py: f64, pz: f64, yaw: f64, rot_x: f64, place_x: f64, place_z: f64, firm: bool, push_to_x: f64, push_to_z: f64) i64 {
-    var flags: i64 = @intFromFloat(st[FLAGS]);
-    st[SX] = px;
-    st[SY] = py;
-    st[SZ] = pz;
-    st[SYAW] = yaw;
-    st[ROTX] = rot_x;
+/// seat or at play), simulated at (px, py, pz): the drawn place follows a
+/// moment behind, keeping the place the crowd gave it (PLACEX, PLACEZ, exact
+/// if FIRM) and clear of others (PTX, PTZ), and the legs go by the ground
+/// really covered.
+pub fn present(st: []f64, gait: *const Gait, map: *const Map, f: *const Frame, px: f64, py: f64, pz: f64) u16 {
+    var flags = int(st[FLAGS]);
+    const firm = flags & FIRM != 0;
+    const yaw = st[SYAW];
+    const place_x = st[PLACEX];
+    const place_z = st[PLACEZ];
     const jx = px + st[PLX] - st[DX];
     const jz = pz + st[PLZ] - st[DZ];
     if (flags & DRAWN == 0 or jx * jx + jz * jz > 9.0) {
@@ -128,14 +541,13 @@ pub fn present(st: []f64, gait: *const Gait, ground: *const Ground, dt: f64, px:
         st[STRIDE] = 0.0;
         return NEW;
     }
-    var code: i64 = 0;
+    var code: u16 = 0;
     // The push from other guests eases in and out; none in an exact place.
-    const w = 1.0 - @exp(-dt * 3.0);
-    st[PUSHX] = lerp(st[PUSHX], if (firm) 0.0 else push_to_x, w);
-    st[PUSHZ] = lerp(st[PUSHZ], if (firm) 0.0 else push_to_z, w);
+    st[PUSHX] = lerp(st[PUSHX], if (firm) 0.0 else st[PTX], f.w3);
+    st[PUSHZ] = lerp(st[PUSHZ], if (firm) 0.0 else st[PTZ], f.w3);
     // The place within the cell moves toward the one wanted.
     {
-        const delta = dt * @as(f64, if (firm) 1.6 else 0.7);
+        const delta = f.dt * @as(f64, if (firm) 1.6 else 0.7);
         const vx = place_x - st[PLX];
         const vz = place_z - st[PLZ];
         const len = @sqrt(vx * vx + vz * vz);
@@ -147,36 +559,22 @@ pub fn present(st: []f64, gait: *const Gait, ground: *const Ground, dt: f64, px:
             st[PLZ] += vz / len * delta;
         }
     }
-    const k = 1.0 - @exp(-dt * LAG);
-    const dx = (px + st[PUSHX] + st[PLX] - st[DX]) * k;
-    const dz = (pz + st[PUSHZ] + st[PLZ] - st[DZ]) * k;
+    const dx = (px + st[PUSHX] + st[PLX] - st[DX]) * f.lag;
+    const dz = (pz + st[PUSHZ] + st[PLZ] - st[DZ]) * f.lag;
     st[DX] += dx;
     st[DZ] += dz;
-    if (st[PLX] * st[PLX] + st[PLZ] * st[PLZ] < 0.04) {
-        st[DY] = py;
-    } else {
-        // ParkMap.ground_y: the ground, or for a bridge cell the script's answer.
-        const cell = ground.field.cell;
-        const n = ground.field.n;
-        const cx: i64 = @intFromFloat(@floor(st[DX] / cell));
-        const cz: i64 = @intFromFloat(@floor(st[DZ] / cell));
-        if (cx >= 0 and cz >= 0 and cx < n and cz < n and ground.bridge.len == @as(usize, @intCast(n * n)) and ground.bridge[@intCast(cz * n + cx)] != 0) {
-            code |= GROUND;
-        } else {
-            st[DY] = ground.field.heightAt(st[DX], st[DZ]);
-        }
-    }
+    st[DY] = if (st[PLX] * st[PLX] + st[PLZ] * st[PLZ] < 0.04) py else map.groundY(st[DX], st[DZ]);
     const dist = @sqrt(dx * dx + dz * dz);
-    st[PACE] = lerp(st[PACE], dist / dt, 1.0 - @exp(-dt * 8.0));
+    st[PACE] = lerp(st[PACE], dist / f.dt, f.w8);
     // Leg lengths: a child takes more, shorter steps over the same ground.
     const pace = st[PACE] / st[SCALE];
-    if (pace < 0.1 or rot_x != 0.0) {
-        st[STRIDE] = moveToward(st[STRIDE], 0.0, dt * 2.5);
+    if (pace < 0.1 or st[ROTX] != 0.0) {
+        st[STRIDE] = moveToward(st[STRIDE], 0.0, f.dt * 2.5);
         code |= STAND;
     } else {
         const want = gait.swing(pace) * st[STRIDEK];
-        st[STRIDE] = moveToward(st[STRIDE], want, dt * 2.5);
-        if (dist > 0.0005) st[DYAW] = lerpAngle(st[DYAW], std.math.atan2(dx, dz), 1.0 - @exp(-dt * 9.0));
+        st[STRIDE] = moveToward(st[STRIDE], want, f.dt * 2.5);
+        if (dist > 0.0005) st[DYAW] = lerpAngle(st[DYAW], std.math.atan2(dx, dz), f.w9);
         st[WYAW] = st[DYAW];
         st[HEADK] = 0.0;
         st[HEADYAW] = 0.0;
@@ -187,44 +585,98 @@ pub fn present(st: []f64, gait: *const Gait, ground: *const Ground, dt: f64, px:
     return code;
 }
 
-/// What `Visitor._follow` does on the ground for one who walks with a party:
-/// their place beside the leader (`slot`, in the leader's frame, turned by the
-/// way the leader is drawn facing, `face`), walked to faster the further
-/// behind. `st[SX..SZ]` and `st[SYAW]` are where the follower is and faces,
-/// in and out. Answers MOVING and, on a bridge cell, GROUND.
-pub fn follow(st: []f64, ground: *const Ground, dt: f64, lead_x: f64, lead_z: f64, slot_x: f64, slot_z: f64, face: f64, top: f64, lead_yaw: f64) i64 {
-    const c = @cos(face);
-    const s = @sin(face);
-    const tx = lead_x + slot_x * c + slot_z * s;
-    const tz = lead_z - slot_x * s + slot_z * c;
-    const dx = tx - st[SX];
-    const dz = tz - st[SZ];
-    const dist = @sqrt(dx * dx + dz * dz);
-    var code: i64 = 0;
-    if (dist > 10.0) {
-        // Just off a bus or out of a building: rejoin at once.
-        st[SX] = tx;
-        st[SZ] = tz;
-    } else if (dist > 0.06) {
-        // The further behind, the faster: they settle into the leader's pace a
-        // short step back instead of stopping and starting.
-        const speed = @min(top, dist * 3.2);
-        const step = @min(dist, speed * dt);
-        st[SX] += dx / dist * step;
-        st[SZ] += dz / dist * step;
-        if (dist > 0.2) st[SYAW] = std.math.atan2(dx, dz);
-        if (speed > 0.2) code |= MOVING;
+/// `Visitor._stand`: the arms settle into a pose chosen as they stop (the
+/// script chooses: CHOOSE_POSE), and someone with a view of an animal turns
+/// to it and follows it with the head. `eyes`: x, z of each animal that may
+/// be watched; `center`: where the drawn members of their party are, on
+/// average, when more than one is drawn.
+pub fn stand(st: []f64, f: *const Frame, eyes: []const f32, center: ?[2]f64) u16 {
+    var code: u16 = 0;
+    const flags = int(st[FLAGS]);
+    const lying = st[ROTX] != 0.0;
+    if (flags & POSED == 0) {
+        st[FLAGS] = @floatFromInt(flags | POSED);
+        code |= CHOOSE_POSE;
+    } else if (lying) {
+        st[POSE] = 0.0;
     }
-    if (code & MOVING == 0) st[SYAW] = lerpAngle(st[SYAW], lead_yaw, @min(1.0, dt * 4.0));
-    const cell = ground.field.cell;
-    const n = ground.field.n;
-    const cx: i64 = @intFromFloat(@floor(st[SX] / cell));
-    const cz: i64 = @intFromFloat(@floor(st[SZ] / cell));
-    if (cx >= 0 and cz >= 0 and cx < n and cz < n and ground.bridge.len == @as(usize, @intCast(n * n)) and ground.bridge[@intCast(cz * n + cx)] != 0) {
-        code |= GROUND;
+    const state = int(st[STATE]);
+    var watching = !lying and st[STRIDE] <= 0.0 and (state == S_PAUSE or state == S_WAIT_BUS or state == S_QUEUE) and flags & DOWN == 0;
+    var to_it: f64 = 0.0;
+    if (watching) {
+        const e = idOf(st[EYED]);
+        watching = false;
+        if (e >= 0 and @as(usize, @intCast(e)) * 2 + 1 < eyes.len) {
+            const ex: f64 = eyes[@as(usize, @intCast(e)) * 2];
+            const ez: f64 = eyes[@as(usize, @intCast(e)) * 2 + 1];
+            if (ex == ex) {
+                const dx = ex - st[DX];
+                const dz = ez - st[DZ];
+                watching = dx * dx + dz * dz < WATCH_REACH * WATCH_REACH;
+                to_it = std.math.atan2(dx, dz);
+            }
+        }
+    }
+    if (watching and state == S_PAUSE) {
+        // The whole body comes round to face it, unhurried.
+        st[DYAW] = lerpAngle(st[DYAW], to_it, f.w22);
     } else {
-        st[SY] = ground.field.heightAt(st[SX], st[SZ]);
+        const plain = st[FACE] != st[FACE];
+        var face = if (plain) st[SYAW] else st[FACE];
+        if (plain and !watching and !lying and state == S_PAUSE and flags & GROUP != 0) {
+            // A party that has stopped with nothing to look at turns to itself.
+            if (center) |m| {
+                const mx = m[0] - st[DX];
+                const mz = m[1] - st[DZ];
+                if (mx * mx + mz * mz > 0.04) face = std.math.atan2(mx, mz);
+            }
+        }
+        st[DYAW] = lerpAngle(st[DYAW], face, if (face == st[SYAW]) f.w5 else f.w25);
+        if (!watching and plain) st[WYAW] = lerpAngle(st[WYAW], st[SYAW], f.w5);
     }
+    st[HEADK] = moveToward(st[HEADK], if (watching) 1.0 else 0.0, f.dt * 1.8);
+    const want = if (watching) @max(-HEAD_TURN, @min(HEAD_TURN, wrapPi(to_it - st[DYAW]))) else 0.0;
+    st[HEADYAW] = lerp(st[HEADYAW], want, f.w4);
+    return code;
+}
+
+/// One guest's frame, for one the script does not draw itself and who is not
+/// hidden: now and then the crowd is asked for their place (ASK_PLACE: near
+/// the camera only), the place drawn follows where the simulation has them
+/// (between the last two ticks by `f.alpha`), and one who stands, stands
+/// (CHOOSE_POSE as they stop).
+pub fn draw(st: []f64, id: usize, gait: *const Gait, map: *const Map, f: *const Frame, eyes: []const f32, center: ?[2]f64) u16 {
+    var code: u16 = 0;
+    var near = true;
+    if (f.has_eye) {
+        const ex = st[SX] - f.eye[0];
+        const ey = st[SY] - f.eye[1];
+        const ez = st[SZ] - f.eye[2];
+        near = ex * ex + ey * ey + ez * ez <= f.far2;
+    }
+    if (near) {
+        st[PLACE_T] -= f.dt;
+        if (st[PLACE_T] <= 0.0) {
+            st[PLACE_T] = PLACE_EVERY * (0.8 + 0.4 * @as(f64, @floatFromInt(id % 8)) / 8.0);
+            code |= ASK_PLACE;
+        }
+    }
+    var px = st[SX];
+    var py = st[SY];
+    var pz = st[SZ];
+    if (f.alpha < 1.0) {
+        const jx = px - st[PX];
+        const jz = pz - st[PZ];
+        // (A jump is not walked: off a bus, out of a building.)
+        if (jx * jx + jz * jz <= 9.0) {
+            px = st[PX] + jx * f.alpha;
+            py = st[PY] + (py - st[PY]) * f.alpha;
+            pz = st[PZ] + jz * f.alpha;
+        }
+    }
+    const answer = present(st, gait, map, f, px, py, pz);
+    if (answer & WALKED != 0) st[FLAGS] = @floatFromInt(int(st[FLAGS]) & ~POSED);
+    if (answer & STAND != 0) code |= stand(st, f, eyes, center);
     return code;
 }
 
@@ -241,7 +693,7 @@ pub const View = struct {
 
 /// Whether guest `row` is sent to the shader, and where it is drawn.
 pub fn shown(row: []const f64, view: *const View, at: *[3]f32) bool {
-    const flags: i64 = @intFromFloat(row[FLAGS]);
+    const flags = int(row[FLAGS]);
     if (flags & IN_PARK == 0) return false;
     if (flags & HIDDEN != 0 and flags & BUS_WALK == 0) return false;
     const o: usize = if (flags & DRAWN != 0) DX else SX;
@@ -263,7 +715,7 @@ pub fn shown(row: []const f64, view: *const View, at: *[3]f32) bool {
 /// One guest's instance: the 3 x 4 transform row by row, white, and the
 /// custom data (Person.custom).
 pub fn instance(row: []const f64, at: [3]f32, out: []f32) void {
-    const flags: i64 = @intFromFloat(row[FLAGS]);
+    const flags = int(row[FLAGS]);
     const yaw = if (flags & DRAWN != 0) row[DYAW] else row[SYAW];
     const rx = row[ROTX];
     const c = @cos(yaw);
@@ -288,8 +740,8 @@ pub fn instance(row: []const f64, at: [3]f32, out: []f32) void {
     out[13] = 1.0;
     out[14] = 1.0;
     out[15] = 1.0;
-    const pose: i64 = @intFromFloat(row[POSE]);
-    const wa: i64 = @as(i64, @intFromFloat(row[WA])) | (pose << 6);
+    const pose = int(row[POSE]);
+    const wa: i64 = int(row[WA]) | (pose << 6);
     if (row[STRIDE] <= 0.0 and row[HEADK] > 0.0) {
         out[16] = @floatCast(row[HEADYAW]);
         out[17] = @floatCast(-1.0 - row[HEADK]);
@@ -306,7 +758,7 @@ pub fn instance(row: []const f64, at: [3]f32, out: []f32) void {
 
 /// The soft shadow under a guest: a flat disk at the feet.
 pub fn blob(row: []const f64, at: [3]f32, out: []f32) void {
-    const flags: i64 = @intFromFloat(row[FLAGS]);
+    const flags = int(row[FLAGS]);
     const s: f32 = @floatCast(0.45 * row[SCALE]);
     @memset(out[0..BLOB], 0.0);
     out[0] = s;

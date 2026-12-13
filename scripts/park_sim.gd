@@ -41,16 +41,16 @@ const CROWD_COST_MAX := 1.2
 static var crowd := PackedInt32Array()
 static var crowd_side := 0
 
-## Guests on foot by map cell (cell index -> Array of Visitor), rebuilt every
-## few frames: vehicles look here for people in their way, and guests who
-## stand or walk on top of each other are nudged apart (`_separate`).
-static var people := {}
+## Guests on foot are sorted by map cell once a tick (the kernel's `index`):
+## vehicles look there for people in their way (`people_at`), and guests who
+## stand or walk on top of each other are eased apart, in the drawing only.
 const _NOBODY: Array = []
-## Guests closer than this (meters) are eased apart, in the drawing only.
+## Guests closer than this (meters) are eased apart.
 const PERSONAL_SPACE := 0.6
 const PUSH_MAX := 0.36
-static var _cells: Array = []
-static var _frame := 0
+## Beyond the renderer's reach by this much (meters) a guest is not eased to
+## where they are drawn, only kept where the simulation has them.
+const DRAW_MARGIN := 20.0
 
 ## Animals putting on a show right now (`Dinosaur.spectacle`), in an exhibit
 ## and not loose: listed once a game-second so guests nearby can walk over to
@@ -67,22 +67,55 @@ var _next_party := {}   # the party waiting to come in (Party.roll())
 var _crowd_t := 0.0
 
 
+## Guests due a thought (`Visitor._thought`) that the tick left for the frames
+## before the next one, and how many of them have had it.
+var _thinkers: Array = []
+var _thought := 0
+var _alpha_was := -1.0
+
+
 func _ready() -> void:
-	# The cells are static: drop what a park before this one left in them.
-	people.clear()
-	_cells.clear()
+	# What is static is dropped: a park before this one left it.
 	shows.clear()
+	crowd_side = 0
+	Party.dirty.clear()
+	Crowd.reset()
+	GuestDraw.reset()
+	Sim.register("guests", self)
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+## The guests' tick (docs/perf/guests.md): the loops over every guest are the
+## library's (`GuestDraw.kernel`), which answers who something happened to;
+## what that calls for is each guest's own decision (`Visitor._thought`,
+## `_stepped`). Then the arrivals at the gates.
+func sim_tick(dt: float) -> void:
 	var map := Game.map
-	# Guests far from the camera are stepped less often (Visitor._process).
-	var cam := get_viewport().get_camera_3d()
-	Visitor.eye = cam.global_position if cam != null else Vector3.INF
-	_separate()
+	var k := GuestDraw.kernel
+	# The thoughts the last tick left that no frame has had the time for.
+	_think(_thinkers.size())
+	Party.sync_all()
+	# Time in the park, needs and timers. A thought comes twice a game-second
+	# at normal speed. At the faster speeds that would be up to eight times a
+	# real second each, so the step grows with the speed (at most four a real
+	# second); everything in `Visitor._think` goes by the time it stands for.
+	var due := k.needs(dt, clampf(0.25 * Game.speed, 0.5, 1.0))
+	for i in range(0, due.size(), 2):
+		var v := GuestDraw.guest(due[i])
+		if v == null:
+			continue
+		if due[i + 1] & GuestDraw.LITTERED != 0:
+			v._drop_litter()
+		if due[i + 1] & GuestDraw.THINKS != 0:
+			_thinkers.append(v)
+	# Waits, routes, followers.
+	var done := k.step(dt, map.graph_version)
+	for i in range(0, done.size(), 2):
+		var v := GuestDraw.guest(done[i])
+		if v != null and not v.dead:
+			v._stepped(done[i + 1])
+	Party.sync_all()
+	GuestDraw.update_eyes()
+	k.index(map.n, Game.CELL, PERSONAL_SPACE, PUSH_MAX)
 	Crowd.tick(dt)
 	_shows_t -= dt
 	if _shows_t <= 0.0:
@@ -93,6 +126,66 @@ func _process(delta: float) -> void:
 		_crowd_t = 2.0
 		Game.crowding = float(Game.visitors.size()) / maxf(8.0, map.visitor_graph.get_point_count())
 		count_crowds()
+	_arrivals(dt)
+
+
+## The next `most` of the thoughts that are due.
+func _think(most: int) -> void:
+	var to := mini(_thinkers.size(), _thought + most)
+	while _thought < to:
+		# (Untyped until checked: a guest may have left since the tick.)
+		var v = _thinkers[_thought]
+		_thought += 1
+		if is_instance_valid(v) and not v.dead:
+			v._thought()
+	if _thought >= _thinkers.size():
+		_thinkers.clear()
+		_thought = 0
+
+
+## The guests' frame: the thoughts that are due are spread over the frames
+## until the next tick (a decision is the same whichever of them it is made
+## in: nothing else simulated moves between ticks), then everyone is drawn
+## where they are, `alpha` of the way from the tick before last to the last.
+func draw_frame(delta: float, alpha: float) -> void:
+	var dt := Game.sim_dt(delta)
+	if dt <= 0.0:
+		return
+	# (Not while the ticks are held: then nothing simulated moves, and the
+	# frame is no further between two ticks than the last one was.)
+	var advancing := Sim.ticks_frame > 0 or alpha != _alpha_was
+	_alpha_was = alpha
+	if advancing and not _thinkers.is_empty():
+		var frames := maxi(1, ceili((1.0 - alpha) * Sim.TICK / dt - 0.001))
+		_think(ceili(float(_thinkers.size() - _thought) / frames))
+	Party.sync_all()
+	var cam := get_viewport().get_camera_3d()
+	Visitor.eye = cam.global_position if cam != null else Vector3.INF
+	var k := GuestDraw.kernel
+	GuestDraw.alpha = alpha
+	var reach := Settings.view_distance() * 0.6 + DRAW_MARGIN
+	var asks := k.draw(dt, alpha, Visitor.eye, Visitor.FAR_REACH * Visitor.FAR_REACH, reach * reach)
+	for i in range(0, asks.size(), 2):
+		var v := GuestDraw.guest(asks[i])
+		if v == null:
+			continue
+		var code := asks[i + 1]
+		if code & GuestDraw.BY_SCRIPT != 0:
+			# Up on a deck, on a seat, at play, on the way back to the party:
+			# drawn by the script for as long as that lasts.
+			v._present(dt)
+			if not v._special():
+				k.set_flag(asks[i], GuestDraw.SPECIAL, 0)
+			continue
+		if code & GuestDraw.CHOOSE_POSE != 0:
+			v._pose_chosen()
+		if code & GuestDraw.ASK_PLACE != 0:
+			Crowd.place(v)
+	GuestDraw.alpha = 1.0
+
+
+## Parties come in at the open gates.
+func _arrivals(dt: float) -> void:
 	if not entrance_open() or Game.closed:
 		return
 	_drawn_t -= dt
@@ -133,70 +226,17 @@ static func list_shows() -> void:
 			shows.append(d)
 
 
-## The guests standing in cell `i` (map.idx_v), as last counted.
+## The guests on foot in cell `i` (map.idx_v), as the last tick found them.
 static func people_at(i: int) -> Array:
-	return people.get(i, _NOBODY)
-
-
-## Spread over six frames: one sorts the guests into cells, the next five each
-## take a fifth of the cells and push apart those who overlap. The push is a
-## target (`Visitor.push_to`) that the guest's drawn position eases toward;
-## where they are for the simulation does not change.
-static func _separate() -> void:
-	_frame += 1
-	var turn := _frame % 6
-	if turn == 0:
-		people.clear()
-		var n := Game.map.n
-		var inv := 1.0 / Game.CELL
-		for v in Game.visitors:
-			if v.hidden or v.dead:
-				continue
-			v.push_to = Vector2.ZERO
-			var key := clampi(int(v.position.z * inv), 0, n - 1) * n + clampi(int(v.position.x * inv), 0, n - 1)
-			var here = people.get(key)
-			if here == null:
-				people[key] = [v]
-			else:
-				here.append(v)
-		_cells = people.values()
-		return
-	var count := _cells.size()
-	var from := count * (turn - 1) / 5
-	var to := count * turn / 5
-	for k in range(from, to):
-		var here: Array = _cells[k]
-		var m := mini(here.size(), 8)
-		if m < 2:
-			continue
-		for i in m:
-			# Untyped until checked: a guest may have left since the cells were sorted.
-			var ai = here[i]
-			if not is_instance_valid(ai):
-				continue
-			var a: Visitor = ai
-			for j in range(i + 1, m):
-				var bj = here[j]
-				if not is_instance_valid(bj):
-					continue
-				var b: Visitor = bj
-				var dx := a.position.x - b.position.x
-				var dz := a.position.z - b.position.z
-				var d2 := dx * dx + dz * dz
-				if d2 >= PERSONAL_SPACE * PERSONAL_SPACE:
-					continue
-				var d := sqrt(d2)
-				var push := (PERSONAL_SPACE - d) * 0.5
-				if d < 0.02:
-					# On the same spot: part them the same way every time.
-					var ang := float((a.get_instance_id() ^ b.get_instance_id()) % 628) * 0.01
-					dx = cos(ang)
-					dz = sin(ang)
-					d = 1.0
-				var px := dx / d * push
-				var pz := dz / d * push
-				a.push_to = (a.push_to + Vector2(px, pz)).limit_length(PUSH_MAX)
-				b.push_to = (b.push_to - Vector2(px, pz)).limit_length(PUSH_MAX)
+	var k := GuestDraw.kernel
+	if k.cell_count(i) == 0:
+		return _NOBODY
+	var out: Array = []
+	for id in k.cell_ids(i):
+		var v := GuestDraw.guest(id)
+		if v != null:
+			out.append(v)
+	return out
 
 
 ## Recounts the guests in each block.
@@ -214,18 +254,8 @@ static func mark_need(at: Vector3, kind: String) -> void:
 
 
 static func count_crowds() -> void:
-	var side := ceili(float(Game.map.n) / CROWD_BLOCK)
-	if crowd_side != side:
-		crowd_side = side
-		crowd.resize(side * side)
-	crowd.fill(0)
-	var scale := 1.0 / (Game.CELL * CROWD_BLOCK)
-	for v in Game.visitors:
-		if v.hidden or v.dead:
-			continue
-		var bx := clampi(int(v.position.x * scale), 0, side - 1)
-		var bz := clampi(int(v.position.z * scale), 0, side - 1)
-		crowd[bz * side + bx] += 1
+	crowd_side = ceili(float(Game.map.n) / CROWD_BLOCK)
+	crowd = GuestDraw.kernel.blocks(crowd_side, Game.CELL * CROWD_BLOCK)
 
 
 ## Guests in the block around `p`.

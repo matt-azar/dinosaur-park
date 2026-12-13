@@ -407,7 +407,7 @@ func _crowd() -> void:
 	Game.entities.add_child(g)
 	Game.visitors.append(g)
 	g.position = Game.map.cell_center(outside)
-	g.set_process(false)
+	g.frozen = true   # (a guest's step is ParkSim's tick, not a `_process` of its own)
 	_check(edmo.routine._go_crowd() and edmo.routine.errand == "crowd", "a curious animal comes over to a guest by the fence (%s)" % edmo.state_name())
 	var watching := [false]
 	var stood := [ParkMap.NO_CELL]

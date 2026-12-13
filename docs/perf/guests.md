@@ -1,37 +1,140 @@
 # Guests as rows (workstream C)
 
-Part of the performance pass of 2026-12-12 (`docs/perf-overhaul-plan.md`, workstream C). A guest's numbers live in a row of the native library, and the loops over every guest run there. Decisions stay in GDScript and run only for the guests that are due.
+Part of the performance pass of 2026-12-12 (`docs/perf-overhaul-plan.md`, workstream C). A guest's numbers live in a row of the native library, and the loops over every guest run there, on the simulation tick. Decisions stay in GDScript and run only for the guests a loop names.
 
 ## Rules for every thread
 
 - **A guest is not a Node3D** (since 2026-12-12). `Visitor` extends `Node`: still a child of `Game.entities`, so `add_child`, `queue_free`, `is_inside_tree` and `is_instance_valid` work as they did, and it is freed with the park. `position`, `global_position` and `rotation` are properties that read and write the guest's row and mean what they did (`rotation.z` is not kept: nothing used it).
 - Never type a variable that may hold a guest as `Node3D`, and never use `is Node3D` to mean "has a place". Type it `Node` (or leave it untyped) and read `g.position` into a `Vector3`.
-- Every other public name on `Visitor` is as it was.
-- Reading `v.position` is a call into the library (about 85 ns, twice a plain member). A loop over all of `Game.visitors` that reads it is still fine a few times a second, not thousands of times a frame.
+- **A guest has no `_process`** (since 2026-12-13). `ParkSim` steps every guest on the tick (`Sim` slot `guests`) and draws them every frame. `g.set_process(false)` therefore does nothing to a guest: a test that wants one to stand where it is put sets `g.frozen = true` (the tick and the frame then leave that guest alone, and vehicles and animals still see them). `_simulate(dt)`, `_move(dt)`, `_follow(dt)`, `_present(dt)`, `_think(tdt)`, `_arrive()` and `_finish_wait()` still step one guest by hand, frozen or not.
+- Every other public name on `Visitor` is as it was. Three behave a little differently:
+  - `v._route` is a copy when read and is handed over whole when written (`v._route = [a, b]`). `v._route.clear()` and `.append()` change the copy only: use `v._clear_route()`, and `v._route_n()` for how many points are left.
+  - `v._drawn` is true for every guest on the ground once a frame has drawn them, near the camera or not (it used to be false for guests who had not been drawn yet). Simulated code should still not read it.
+  - Writing `v.position` is a jump: the guest is there now and was there a tick ago, so nothing is drawn of a walk from the old place.
+- Reading `v.position`, `v.hunger`, `v._wait` and the like is a call into the library (about 85 ns, twice a plain member). A loop over all of `Game.visitors` that reads them is fine a few times a second, not thousands of times a frame.
+- `ParkSim.people_at(cell)` and `ParkSim.crowd` are filled once a tick (they were refreshed every six frames).
+- What a guest hashes for "who they are" (lane, pose, place at a rail) starts from `v._n`, the guest's number in the park (`Game.next_visitor_number()`), never from `get_instance_id()`.
 
 ## Why not keep the nodes
 
 Measured on 5,000 guests in the cloud container before any change: copying places between engine nodes and rows costs 63 ns a node to read and 74 ns to write (position only; 236 and 188 with the rotation), so keeping `Visitor` a Node3D and mirroring both ways is 0.7 to 2.1 ms a tick at 5,000 guests, more than the whole native step. A property that reads the row costs 80 to 150 ns a read and nothing when nobody reads it.
 
-The whole suite passed (91 of 91) with the base class changed and only these lines changed in other files, all types: `audio.gd` (`say`, `talk`, `_speech_tick`), `camera_rig.gd` (`follow`), `main.gd` (camera follow and the selection ring accept a `Visitor`), `dinosaur.gd` (`_gaze`, `_interest`, the defender's `quarry`), `helicopter.gd` (the gun's `other`).
+The whole suite passed (91 of 91) with the base class changed and only these lines changed in other files, all types: `audio.gd` (`say`, `talk`, `_speech_tick`), `camera_rig.gd` (`follow`), `main.gd` (camera follow and the selection ring accept a `Visitor`), `dinosaur.gd` (`_gaze`, `_interest`, the defender's `quarry`), `helicopter.gd` (the gun's `other`). With the tick, two tests in other files that stopped a guest with `set_process(false)` now set `frozen` (`move_test.gd`, `behavior_test.gd`, one line each).
+
+## Who does what
+
+| Piece | File | What it is |
+|---|---|---|
+| The row | `scripts/entities/guest_draw.gd` (`GuestDraw`), `native/src/guests.zig` (`F`) | The names of a guest's 57 numbers, the flag bits, what each loop answers. The two lists are compared in `--guesttest` (`Native.fields_differ`) |
+| The loops | `native/src/guests.zig` (the sums), `native/src/guest_kernel.zig` (`GuestKernel`: the rows, the routes, the cells, the loops over all, one-guest entries) | `needs`, `step`, `index`, `blocks`, `draw`, `render` |
+| The park's kernel | `GuestDraw.kernel` | Made when the script loads, typed as the native class, so a call is the library's function and not a lookup by name |
+| The tick and the frame | `scripts/park_sim.gd` (`sim_tick`, `draw_frame`) | Calls the loops and hands each answer to the guest it names |
+| The guest | `scripts/entities/visitor.gd` | The row's thin owner: properties onto the row, the decisions, what the script still draws itself |
+| The party | `scripts/entities/party.gd` (`touch`, `sync`) | Copies what a party's rows go by when it changes |
+| References | `GuestDraw.*_gd` | Each loop's sums in GDScript, for `--guesttest` only |
+
+Three kinds of field, by who writes them:
+
+- **The kernel's** (place, facing, needs, timers, the route, what is drawn): `Visitor` has no copy. `v.hunger` reads the row.
+- **The script's, copied to the row when they change** (`state`, `hidden`, `dead`, `emergency`, `_hurry`, `bus_walk`, `frozen`, `_eyed`): plain members with a setter, because the script reads them all the time. Never write the row's `STATE` or these flags directly.
+- **The party's** (`LEADER`, `SLOTX`, `SLOTZ`, `STANDBY`, the flags `GROUP`, `NO_NEEDS`, and `SPECIAL` being set): written by `Party.sync`.
+
+## A tick and a frame
+
+`ParkSim.sim_tick(dt)`, once a tick (1/15 game-second):
+
+1. Any thoughts the last tick left that no frame got to.
+2. `Party.sync_all()`.
+3. `kernel.needs(dt, every)`: time in the park, hunger, thirst, bladder, energy, the wrapper carried, the time to the next thought, for everyone. It answers who drops a wrapper (`Visitor._drop_litter`) and who is due a thought (queued).
+4. `kernel.step(dt, graph_version)`: waits count down, routes are walked (what is left of a step past a point goes on toward the next), patients are helped along or wait, a leader keeps by one of the party who is down, followers keep their place beside the leader. Three passes, so followers go to where their leader now is. It answers `ARRIVED` (`Visitor._arrive`), `WAITED` (`_wait_over`: `_finish_wait`, or giving up a queue or a bus), `REROUTE` (the paths changed under the route), `TREATED` and `LOST` (patients).
+5. `Party.sync_all()`, `GuestDraw.update_eyes()` (where the animals being watched are), `kernel.index` (guests on foot by map cell, eased apart where they overlap), `Crowd.tick`, the shows, the crowd's count, arrivals at the gates.
+
+`ParkSim.draw_frame(delta, alpha)`, once a frame:
+
+1. A share of the queued thoughts (see below), then `Party.sync_all()`.
+2. `kernel.draw(dt, alpha, eye, ...)`: where every guest is drawn, `alpha` of the way from where the tick before last had them to where the last has them, a moment behind and rounding the corners as before, the legs by the ground covered, the head turned to an animal. It answers `CHOOSE_POSE` (just stopped: `Visitor._pose_chosen`), `ASK_PLACE` (`Crowd.place`, only within 150 m of the camera) and `BY_SCRIPT` (below).
+3. `VisitorRenderer._process` then takes the MultiMesh buffers from `kernel.render`, as before.
+
+Guests beyond the renderer's reach (60% of the view distance, plus 20 m) are not eased: they are kept at their simulated place, standing. The old "far guests step every fourth frame" rule is gone, and with it the frame counter that staggered them: every guest steps every tick.
+
+### Thoughts are spread over the frames between two ticks
+
+`Visitor._think` is the costly part of a guest (see the measurements) and it is due for a seventh of all guests each tick at normal speed. Run inside the tick, that is one long frame in four at 60 fps. So the tick only queues the guests who are due, and each frame until the next tick thinks its share of the queue (all of it at once at speed 4, where a tick is a frame). The next tick finishes what is left before it steps anything.
+
+This bends the plan's rule that nothing in `draw_frame` changes simulated state, in one bounded way: the thoughts due at tick N run after every system's tick N and before the guests' tick N + 1, in the queue's order, whatever the frame rate. Nothing else simulated moves between two ticks, so a decision is the same whichever frame it is made in. Two conditions for that to stay true as other workstreams land: nothing per frame may change what `_think` reads, and `_think` must not draw from a random stream that per-frame code shares (it still uses the global one: see "What is left"). While `Sim` holds the ticks, no thought runs.
+
+A thought is followed by `Visitor._check_goal`: whether the building a party is using or queueing at has gone or broken down, or the bus stop has. That used to be looked at every frame, so a party now takes up to a second to notice. `Crowd._line` allows for it.
+
+### Parties
+
+A follower does what the leader does. `Visitor._follow` used to copy the leader's `state`, `activity` and `hidden` every frame. Now the setters of those (and of `dead`, `emergency`, `plan`, `party`, `_platform`, and `Party.leader`) call `Party.touch()`, and `Party.sync_all()` brings the rows of every party that changed up to date before each loop: who follows whom and in which place, what the followers copy (`Visitor._mirror`), whether the leader stays by one who is down (`Visitor._sync_stand_by`), and that a party on its way out no longer grows hungry. A follower's place beside the leader turns with the leader's heading (`HEAD`, eased on the tick), not with the way the leader is drawn.
+
+Code that changes something a party goes by without one of those setters (a member appended to `Party.members` by hand) calls `party.touch()` or `party.sync()` itself. `ParkSim.spawn_party` and the tests' own parties are covered by `v.party = party`.
+
+### What the script still draws
+
+A guest up on a viewing deck, on a seat, at play, or walking back to the party afterward is drawn by `Visitor._present`, as before. The row's `SPECIAL` flag marks those: it is set whenever a guest stops (`state` becomes `USE` or `PAUSE`), when a party's leader is at a building with a deck, seats or a play area (`Visitor._party_special`), and by `rejoin`. `draw_frame` calls `_present` for them and clears the flag on the first frame `Visitor._special()` is false. About one guest in fifteen is `SPECIAL` at a time in the showcase park.
+
+`scripts/world/interior_guests.gd` (the figures in the one room the player has open) stays per frame: it is drawing in real time and feeds nothing back.
 
 ## The row
 
-`GuestDraw` (`scripts/entities/guest_draw.gd`) names the fields. The same list is in `native/src/guests.zig`. `GuestDraw.kernel` is the park's `GuestKernel`, made when the script loads and typed as the native class, so a call is the library's function and not a lookup by name. A test makes kernels of its own (`Native.make("GuestKernel", GuestDraw.KERNEL)`).
+`GuestDraw` names the fields, in this order.
 
 | Fields | What |
 |---|---|
+| `DX`..`PLZ` | What is drawn: `draw_pos`, `draw_yaw`, `walk_yaw`, pace, stride, phases, the head, the push and the place within the cell |
 | `SX`, `SY`, `SZ`, `SYAW`, `ROTX` | `position`, `rotation.y` (`facing`), `rotation.x` (`lie`): where the simulation has them |
-| `DX`..`PLZ` | what is drawn: `draw_pos`, `draw_yaw`, `walk_yaw`, pace, stride, phases, the head, the push and place within the cell |
-| `FRAME`..`STRIDEK` | who they are: size, colors, pose, body type, flags |
+| `FRAME`..`STRIDEK` | Who they are: size, colors, pose, body type, flags |
+| `STATE`, `SPEED`, `TIRE`, `HUNGER`, `THIRST`, `BLADDER`, `ENERGY`, `TIME`, `LITTER`, `THINK`, `TDT`, `WAIT` | What the tick steps: `Visitor.S`, the needs, the timers |
+| `LEADER`, `SLOTX`, `SLOTZ`, `HEAD`, `STANDBY` | The party: the leader's row, the place beside them, the eased heading, the row of the one they stay by |
+| `ROUTE_N`, `ROUTE_VER` | Points left on the route (the points are the kernel's own, 32-bit x and z), and the `graph_version` it was planned on |
+| `PX`, `PY`, `PZ` | Where they were a tick ago: drawn between the two |
+| `PLACEX`, `PLACEZ`, `FACE`, `PTX`, `PTZ`, `PLACE_T`, `EYED` | The crowd's place for them, the push from others, the time to the next `Crowd.place`, the animal watched (a slot of `GuestDraw`'s list) |
+
+A route is planned by the script (`Visitor._walk_route`: `AStar2D.get_id_path`) and handed over as path cells (`set_route_cells`), so no array of points is built in GDScript.
+
+The rows are `GuestKernel`'s own table, not the `World`'s: guests outlive a park's world by a frame. The ground comes from the World's map (`map.groundY`), always current. The loops go over the table in chunks through `jobs.each` and a chunk writes only its own rows (the follower pass reads leaders' rows, which no chunk writes in that pass), so they are ready for threads (workstream H). No other kernel reads guests' rows yet: one that needs "guests near a point" should ask for it here.
+
+## Tests
+
+`--demo --crowd=150 --guesttest` (`guesttest` in `run_all.sh`, about 12 s) compares each loop with its GDScript reference on made-up guests in kernels of the test's own, to 1e-9 (the library's `exp`, `sin` and `atan2` are not the engine's to the bit):
+
+- `needs`: 400 guests in every state over 200 ticks of four lengths.
+- `step`: 400 guests in parties over 240 ticks: routes given as points and as cells, reroutes, waits, patients, leaders who stay by them, followers, rows that name someone gone, guests frozen by hand. The answers and what is left of every route are compared too. Then `step_one`, `walk_one`, `follow_one`.
+- `index`, `blocks`: the cells' lists, the easing apart, the crowd's count.
+- `draw`: 200 frames between ticks at five values of `alpha`: hidden, beyond reach, drawn by the script or by the bus, turning to an animal or to the party. Then `draw_one`.
+- `present` and `follow` alone, `render` in 24 culled views, both against what the renderer and `_follow` computed before the library.
+- The park's own guests: every one has a row, they walk where they are drawn, followers' rows name their leaders, the cells list who is on foot, a guest walks a route by hand.
+
+How much faster a loop is there, 400 made-up guests, one thread: `needs` 280 µs in GDScript against 6, `step` 1,640 against 38, `draw` 1,300 against 31.
 
 ## Measurements
 
-Cloud container (4 cores, about 1.5 times slower than the one the plan's baseline was measured in), `godot --headless --path . --fixed-fps 60 -- --showcase --crowd=N --framecost=1500`, the `COST guests` line, mean milliseconds a frame at speed 1.
+Cloud container (4 cores, about 1.5 times slower than the one the plan's baseline was measured in), `godot --headless --path . --fixed-fps 60 -- --showcase --crowd=N --framecost=1500`, the `COST guests` line, mean milliseconds a frame at speed 1. One run each: a frame varies by a millisecond or two between runs here.
 
 | Step | 1,000 guests | 5,000 guests |
 |---|---|---|
 | Before (dev cd07f9b) | 11.13 (visitor 9.90, park_sim 1.06, visitor_renderer 0.17) | 61.25 (visitor 53.53, park_sim 7.13, visitor_renderer 0.59) |
-| 1. Off Node3D, place and facing in rows | 11.99 (visitor 10.61, park_sim 1.22, visitor_renderer 0.16) | not measured |
+| 1. Off Node3D, place and facing in rows (d17e703) | 11.99 (visitor 10.61, park_sim 1.22, visitor_renderer 0.16) | 72.96 |
+| 2 and 3. Needs, timers, routes, followers and drawing in the library, on the tick | 3.35 (guests draw 2.89, guests tick 0.34, visitor_renderer 0.12) | 16.50 (guests draw 14.56, guests tick 1.50, visitor_renderer 0.43) |
 
-Step 1 alone costs a little (each read of `position` is now a call), which the next steps take back many times over: it is the step that lets the loops leave GDScript.
+The whole frame at 1,000 guests is 7.21 ms and at 5,000 guests 21.85 ms in the same runs.
+
+"guests draw" holds the thoughts (they run between ticks), `Crowd.place` and the guests the script draws, as well as the library's `draw`. The library's own loops are a small part: at 5,000 guests about 0.07 ms a tick for `needs`, 0.5 for `step` and 0.4 a frame for `draw`, going by the test's figures. What is left is GDScript decisions: about 10,000 thoughts a second at 5,000 guests.
+
+## Choices made here (ours, not confirmed by Matt)
+
+- One implementation of the sums, in Zig, with entries for all guests and for one. The GDScript copies are for the test only.
+- Thoughts spread over the frames between ticks (above).
+- The party's rows are brought up to date when something changes, not every frame.
+- A party notices that its building or bus stop has gone at its next thought, not the same frame.
+- No far stepping: every guest steps every tick. Guests beyond the renderer's reach are kept at their simulated place.
+- `frozen` in place of `set_process(false)` for tests.
+- Seeded runs shifted again: lanes, poses and places at a rail hash the guest's number in the park instead of the engine's object id.
+
+## What is left
+
+- **Cheaper decisions** (step 4): `_think` is now most of the guests' line.
+- **A random stream of the guests' own.** `Visitor`, `Party`, `ParkSim` and `NpcProfile` draw from the global generator, which per-frame code shares, so a run is not yet the same at two frame rates (workstream G's `tickrest` test is the model: a generator seeded from `Sim.core.call("seed")`).
+- Decks, seats and play areas could be drawn by the library too. They are a fifteenth of the guests, and about a tenth of the guests' line.

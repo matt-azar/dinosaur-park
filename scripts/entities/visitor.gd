@@ -13,10 +13,15 @@ extends Node
 ## Drawn by VisitorRenderer, not by a mesh of its own.
 ##
 ## Not a Node3D (2026-12-12, docs/perf/guests.md): a guest's numbers are a row
-## in the native library (`GuestDraw`), so that the loops over every guest
-## can run there. `position`, `rotation` and `global_position` read and write
-## that row and mean what they did. The guest is still a child of
-## `Game.entities` (a bare Node): freed with the park, in the tree while in it.
+## in the native library (`GuestDraw`), where the loops over every guest run:
+## the tick's (`ParkSim.sim_tick`: needs and timers, waits, the route,
+## following) and the frame's (`ParkSim.draw_frame`: where each is drawn).
+## This object is the row's thin owner. `position`, `hunger`, `_wait` and the
+## like read and write the row and mean what they did, and the decisions here
+## (`_think`, `_arrive`, `_finish_wait`...) are called for the guests a loop
+## names. `_simulate`, `_move`, `_follow` and `_present` step this one guest
+## by hand, for tests. The guest is still a child of `Game.entities` (a bare
+## Node): freed with the park, in the tree while in it.
 
 enum S { WALK, PAUSE, USE, LEAVE, FLEE, QUEUE, RIDE, WAIT_BUS, DOWN }
 const STATE_NAMES: Array[String] = ["Walking", "Watching", "Using a building", "Leaving", "Fleeing!", "Queueing for the tour", "On the safari tour", "Waiting for the bus", "Collapsed: needs first aid"]
@@ -61,13 +66,18 @@ const SPEND_CATEGORIES := {
 
 ## This guest's row in GuestDraw, from first to last.
 var _gid := GuestDraw.add(self)
-## Where the simulation has them (meters, the ground's height in y).
+## Which of the park's guests this is (`setup`: Game.next_visitor_number; the
+## row until then): what the hashes of "who they are" start from, so that a
+## run does not depend on the engine's object ids.
+var _n := _gid
+## Where the simulation has them (meters, the ground's height in y). Written
+## here it is a jump: nothing is drawn of a walk from where they were.
 var position: Vector3:
 	get: return GuestDraw.kernel.get3(_gid, GuestDraw.SX)
-	set(value): GuestDraw.kernel.set3(_gid, GuestDraw.SX, value)
+	set(value): GuestDraw.kernel.place(_gid, value)
 var global_position: Vector3:
 	get: return GuestDraw.kernel.get3(_gid, GuestDraw.SX)
-	set(value): GuestDraw.kernel.set3(_gid, GuestDraw.SX, value)
+	set(value): GuestDraw.kernel.place(_gid, value)
 ## As a Node3D's: y is the way they face, x lays them down (collapsed). The
 ## two as numbers are `facing` and `lie`, which is what this file uses.
 var rotation: Vector3:
@@ -82,7 +92,30 @@ var lie: float:
 	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.ROTX)
 	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.ROTX, value)
 var health := 1.0            # only the helicopter's gun takes it
-var state := S.PAUSE
+## A test stops a guest with this (what `set_process(false)` did while a
+## guest's step was its own `_process`): the tick and the frame leave them
+## alone (the row's FROZEN). They stay where they are for everyone else
+## (vehicles stop for them, animals see them), and `_simulate`, `_move` and
+## `_present` by hand still step and draw them.
+var frozen := false:
+	set(value):
+		frozen = value
+		GuestDraw.kernel.set_flag(_gid, GuestDraw.FROZEN, 1 if value else 0)
+## What they are doing. Like `hidden`, `dead`, `emergency` and `_hurry` below
+## it is kept here (the script decides it and reads it all the time) and
+## copied to the row when it changes, for the kernel's loops. A change the
+## party goes by (`Party.sync`) also marks the party.
+var state := S.PAUSE:
+	set(value):
+		if value != state:
+			state = value
+			GuestDraw.kernel.set_f(_gid, GuestDraw.STATE, value)
+			# One who has stopped may be drawn somewhere of their own (a deck,
+			# a seat): the script looks at the next frame (`_present`, `_special`).
+			if value == S.USE or value == S.PAUSE:
+				GuestDraw.kernel.set_flag(_gid, GuestDraw.SPECIAL, 1)
+			if party != null:
+				party.touch()
 var display_name := ""
 var profile: NpcProfile
 var first_name: String:
@@ -91,7 +124,17 @@ var first_name: String:
 var male: bool:
 	get: return profile.male
 ## The group they came with (null for a guest made on their own, e.g. by a test).
-var party: Party = null
+var party: Party = null:
+	set(value):
+		if value != party:
+			if party != null:
+				party.touch()
+			party = value
+			if party != null:
+				party.touch()
+			else:
+				GuestDraw.kernel.set_f(_gid, GuestDraw.LEADER, -1.0)
+				GuestDraw.kernel.set_flag(_gid, GuestDraw.GROUP, 0)
 var age_group := "Adult"
 var origin := "Local"
 ## Who a marketing campaign brought (Marketing.on_arrival): "" or "thrill"
@@ -106,7 +149,9 @@ var hidden := false:     # riding a vehicle or indoors at the resort
 	set(value):
 		if value != hidden:
 			hidden = value
-			GuestDraw.set_flag(_gid, GuestDraw.HIDDEN, value)
+			GuestDraw.kernel.set_flag(_gid, GuestDraw.HIDDEN, 1 if value else 0)
+			if party != null:
+				party.touch()
 var bob := 0.0           # unused (the shader bobs the body); kept for old callers
 ## How far the legs swing (radians). This and the other drawn values below
 ## that read `GuestDraw` are kept in its row for this guest, where the step
@@ -119,11 +164,9 @@ var stride: float:
 ## of stride, how the arms are held while standing (Person.POSE_*), how far
 ## the head is turned to the animal being watched and how much of that is on.
 var gait := 0
-var pose := 0:
-	set(value):
-		if value != pose:
-			pose = value
-			GuestDraw.set_f(_gid, GuestDraw.POSE, value)
+var pose: int:
+	get: return int(GuestDraw.kernel.get_f(_gid, GuestDraw.POSE))
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.POSE, value)
 var head_yaw: float:
 	get: return GuestDraw.get_f(_gid, GuestDraw.HEADYAW)
 	set(value): GuestDraw.set_f(_gid, GuestDraw.HEADYAW, value)
@@ -136,9 +179,16 @@ var walk_yaw: float:
 	set(value): GuestDraw.set_f(_gid, GuestDraw.WYAW, value)
 var _stride_k := 1.0
 var _stops := 0
-var _pose_set := false
-## The animal this guest has the best view of just now (null: none).
-var _eyed: Dinosaur
+var _pose_set: bool:
+	get: return GuestDraw.kernel.flag(_gid, GuestDraw.POSED) != 0
+	set(value): GuestDraw.kernel.set_flag(_gid, GuestDraw.POSED, 1 if value else 0)
+## The animal this guest has the best view of just now (null: none). The row
+## has its slot in the kernel's list of animals, for the turn of the head.
+var _eyed: Dinosaur:
+	set(value):
+		if value != _eyed:
+			_eyed = value
+			GuestDraw.kernel.set_f(_gid, GuestDraw.EYED, GuestDraw.eye_slot(value))
 var walk_phase: float:
 	get: return GuestDraw.get_f(_gid, GuestDraw.WPHASE)
 	set(value): GuestDraw.set_f(_gid, GuestDraw.WPHASE, value)
@@ -146,27 +196,38 @@ var walk_phase: float:
 ## where the simulation has them (on the route line, turning on the spot at
 ## each cell); these follow a moment behind, rounding the corners, turning
 ## over a few steps and standing clear of other guests (`push_to`, set by
-## ParkSim._separate). The legs are driven by how far `draw_pos` really moved
-## (`_present`), so a guest who moves always walks.
+## the kernel's `index`). The legs are driven by how far `draw_pos` really
+## moved (the kernel's `draw`), so a guest who moves always walks.
 ## Getting on or off a bus: drawn by the bus (`Vehicle._tick_doors`) though
 ## `hidden`; then `rejoin`: walks from the bus door to where the party now is.
 var bus_walk := false:
 	set(value):
 		if value != bus_walk:
 			bus_walk = value
-			GuestDraw.set_flag(_gid, GuestDraw.BUS_WALK, value)
-var rejoin := false
+			GuestDraw.kernel.set_flag(_gid, GuestDraw.BUS_WALK, 1 if value else 0)
+## (Drawn by the script while it lasts: the row's SPECIAL, see `_present`.)
+var rejoin := false:
+	set(value):
+		rejoin = value
+		if value:
+			GuestDraw.kernel.set_flag(_gid, GuestDraw.SPECIAL, 1)
 var draw_pos: Vector3:
 	get: return GuestDraw.get3(_gid, GuestDraw.DX)
 	set(value): GuestDraw.set3(_gid, GuestDraw.DX, value)
 var draw_yaw: float:
 	get: return GuestDraw.get_f(_gid, GuestDraw.DYAW)
 	set(value): GuestDraw.set_f(_gid, GuestDraw.DYAW, value)
-var push_to := Vector2.ZERO
+var push_to: Vector2:
+	get: return GuestDraw.get2(_gid, GuestDraw.PTX)
+	set(value): GuestDraw.set2(_gid, GuestDraw.PTX, value)
 var _push: Vector2:
 	get: return GuestDraw.get2(_gid, GuestDraw.PUSHX)
 	set(value): GuestDraw.set2(_gid, GuestDraw.PUSHX, value)
-var _hurry := false      # walking in a storm (set in `_think`)
+var _hurry := false:     # walking in a storm (set in `_think`)
+	set(value):
+		if value != _hurry:
+			_hurry = value
+			GuestDraw.kernel.set_flag(_gid, GuestDraw.HURRY, 1 if value else 0)
 ## Where the crowd has them within their cell (`Crowd.place`): the offset
 ## wanted and the one drawn, whether it is an exact place (a line), and the
 ## way they face there (NAN: as simulated).
@@ -175,18 +236,26 @@ var _seat := -1
 var _seat_at: Building
 var _sat := false
 const SEAT_REACH := 9.0      # meters from the path to a seat they will walk to
-var _place := Vector2.ZERO
+var _place: Vector2:
+	get: return GuestDraw.get2(_gid, GuestDraw.PLACEX)
+	set(value): GuestDraw.set2(_gid, GuestDraw.PLACEX, value)
 var _placed: Vector2:
 	get: return GuestDraw.get2(_gid, GuestDraw.PLX)
 	set(value): GuestDraw.set2(_gid, GuestDraw.PLX, value)
-var _place_t := 0.0
-var _firm := false
-var _face := NAN
-var _drawn := false:
-	set(value):
-		if value != _drawn:
-			_drawn = value
-			GuestDraw.set_flag(_gid, GuestDraw.DRAWN, value)
+var _place_t: float:
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.PLACE_T)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.PLACE_T, value)
+var _firm: bool:
+	get: return GuestDraw.kernel.flag(_gid, GuestDraw.FIRM) != 0
+	set(value): GuestDraw.kernel.set_flag(_gid, GuestDraw.FIRM, 1 if value else 0)
+var _face: float:
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.FACE)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.FACE, value)
+## Drawn where `draw_pos` says: everyone in the park who is not hidden, once
+## a frame has been drawn.
+var _drawn: bool:
+	get: return GuestDraw.kernel.flag(_gid, GuestDraw.DRAWN) != 0
+	set(value): GuestDraw.kernel.set_flag(_gid, GuestDraw.DRAWN, 1 if value else 0)
 ## Smoothed speed of draw_pos, meters a second.
 var _pace: float:
 	get: return GuestDraw.get_f(_gid, GuestDraw.PACE)
@@ -199,7 +268,14 @@ var _deck_spot := -1
 var _deck_t := 0.0       # until they stroll to another place at the rail
 var _deck_n := 0
 var _deck_yaw := 0.0     # which way they look from their place
-var _platform: Building = null   # the Viewing Platform the party has climbed to watch from
+var _platform: Building = null:  # the Viewing Platform the party has climbed to watch from
+	set(value):
+		if value != _platform:
+			_platform = value
+			if value != null:
+				GuestDraw.kernel.set_flag(_gid, GuestDraw.SPECIAL, 1)
+			if party != null:
+				party.touch()
 ## Game-seconds the party's walk up the stairs or through the tunnel takes,
 ## each way (simulated: the stay is that much longer at both ends, and the
 ## view counts only between them); what is drawn follows it (`_present_deck`).
@@ -215,30 +291,56 @@ var happiness := 0.6
 var parts := {}          # part name -> contribution to happiness
 var thoughts := {}       # thought key -> true
 var excitement := 0.0
-var hunger := 0.0
-var thirst := 0.0
-var bladder := 0.0
-var energy := 1.0
+## The needs, 0 to 1 (energy: 1 is fresh): in the row, where the tick grows them.
+var hunger: float:
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.HUNGER)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.HUNGER, value)
+var thirst: float:
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.THIRST)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.THIRST, value)
+var bladder: float:
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.BLADDER)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.BLADDER, value)
+var energy: float:
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.ENERGY)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.ENERGY, value)
 var dirt := 0.0          # how dirty the paths they've walked have been, 0..1
 var budget := 0          # money brought to the park (the ticket is paid separately)
 var cash := 0
 var spent := {}          # category -> amount, including the ticket
 var amenity := 0.0
 var fear := 0.0
-var time_in_park := 0.0
+var time_in_park: float:
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.TIME)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.TIME, value)
 var max_time := 0.0      # time_in_park at which they head home
 var arrived_day := 1
-var dead := false
+var dead := false:
+	set(value):
+		if value != dead:
+			dead = value
+			GuestDraw.kernel.set_flag(_gid, GuestDraw.DEAD, 1 if value else 0)
+			if party != null:
+				party.touch()
 var rode_tour := false
-var activity := ""       # what they are doing inside a building
+var activity := "":      # what they are doing inside a building
+	set(value):
+		if value != activity:
+			activity = value
+			if party != null:
+				party.touch()
 ## Resort stay.
 var staying := false
 var room: Building = null
 var nights := 0
 var stay_reasons: Array[String] = []
 
-var _speed := 1.4
-var _tire := 1.0 / 320.0
+var _speed: float:       # meters a second (1.4 until `setup`)
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.SPEED)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.SPEED, value)
+var _tire: float:        # energy a second (1 / 320 until `setup`)
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.TIRE)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.TIRE, value)
 var _thrill := 1.0
 ## Going to see a show (ParkSim.shows): the animal, when they last looked
 ## round for one, the moments already had (animal instance id -> game time)
@@ -249,8 +351,19 @@ var _show_left := 0.0
 var _moments := {}
 var _went := {}
 var _shows_seen := {}
-var _route: Array[Vector3] = []
-var _route_version := -1
+## The route they are walking is the kernel's (`_walk_route`): the points
+## still ahead of them. Read here it is a copy and written here it is handed
+## over whole (tests do both): the script itself goes by `_route_n()` and
+## `_clear_route()`.
+var _route: Array[Vector3]:
+	get:
+		var out: Array[Vector3] = []
+		out.assign(Array(GuestDraw.kernel.route(_gid)))
+		return out
+	set(value): GuestDraw.kernel.set_route(_gid, PackedVector3Array(value))
+var _route_version: int:
+	get: return int(GuestDraw.kernel.get_f(_gid, GuestDraw.ROUTE_VER))
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.ROUTE_VER, value)
 var _goal_cell := ParkMap.NO_CELL
 var _goal_building: Building = null
 ## A bus trip under way: {"from": stop, "to": stop, "goal": cell, "leaving": bool}.
@@ -261,8 +374,12 @@ var _use := ""
 var _service_party: Array[Visitor] = []
 var _service_price := 0
 var service_duration := 0.0
-var _wait := 0.0
-var _tick := 0.0
+var _wait: float:        # seconds left of a stay, or of their patience in a line
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.WAIT)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.WAIT, value)
+var _tick: float:        # seconds until the next thought
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.THINK)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.THINK, value)
 var _offset := Vector3.ZERO
 var _phase: float:
 	get: return GuestDraw.get_f(_gid, GuestDraw.PHASE)
@@ -270,7 +387,9 @@ var _phase: float:
 var _seen := {}          # species -> seconds spent watching
 var _soaked := 0.0
 var _dirty_t := 0.0
-var _litter_t := -1.0    # seconds until they drop the wrapper they're carrying
+var _litter_t: float:    # seconds until they drop the wrapper they're carrying (below 0: none)
+	get: return GuestDraw.kernel.get_f(_gid, GuestDraw.LITTER)
+	set(value): GuestDraw.kernel.set_f(_gid, GuestDraw.LITTER, value)
 var _no_food := false
 var _no_drink := false
 var _no_restroom := false
@@ -304,9 +423,23 @@ var _wild_t := 0.0
 var _last_day := 0
 var _need_t := 0.0       # seconds until a pressing need may interrupt a stroll again
 ## What they set off to do last ("exhibit", "stroll", or the service), for tests and the inspector.
-var plan := ""
+## (Once it is "leave" the needs of the whole party stop growing: the rows' NO_NEEDS.)
+var plan := "":
+	set(value):
+		if value != plan:
+			plan = value
+			if party != null:
+				party.touch()
+			else:
+				GuestDraw.kernel.set_flag(_gid, GuestDraw.NO_NEEDS, 1 if value == "leave" else 0)
 ## A medical emergency (a Medical.KINDS key) while it lasts, else "".
-var emergency := ""
+var emergency := "":
+	set(value):
+		if value != emergency:
+			emergency = value
+			GuestDraw.kernel.set_flag(_gid, GuestDraw.DOWN, 1 if value != "" else 0)
+			if party != null:
+				party.touch()
 ## Talked to the park owner (walk mode): a lasting lift, once.
 var met_owner := false
 var _no_help := false       # fell ill and nobody came in time
@@ -314,7 +447,9 @@ var _saw_no_help := false   # saw someone collapse and nobody came in time
 var _fright_t := -1.0       # seconds until a fright makes them collapse
 var _fright_rolled := false
 var _standing_by := false   # staying with a party member who is down
-var _follow_moving := false
+var _follow_moving: bool:
+	get: return GuestDraw.kernel.flag(_gid, GuestDraw.PACING) != 0
+	set(value): GuestDraw.kernel.set_flag(_gid, GuestDraw.PACING, 1 if value else 0)
 ## The gate they came in by (for `reach`).
 var came_in := ParkMap.NO_CELL
 ## Farthest they have been from the entrance on foot (meters, straight line).
@@ -328,7 +463,8 @@ static var bus_trips := 0
 
 ## `age`, `surname`, `from` and `sex` ("m" or "f") are given for party
 ## members; "" rolls them.
-func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", sex := "", group: NpcProfile.Background = null) -> void:
+func setup(start: Vector2i, number: int, age := "", surname := "", from := "", sex := "", group: NpcProfile.Background = null) -> void:
+	_n = number
 	came_in = start
 	age_group = age if age != "" else NpcProfile.roll_age()
 	profile = NpcProfile.guest(age_group, sex, group)
@@ -340,7 +476,7 @@ func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", 
 	_thrill = t["thrill"]
 	scale_factor = t["scale"] * profile.height
 	# Their own way of walking: a hash of who they are, never the global RNG.
-	var gh := hash(_number * 2654435 + 97)
+	var gh := hash(number * 2654435 + 97)
 	gait = 1 + gh % 7
 	if age_group == "Child" and (gh >> 5) % 2 == 0:
 		gait |= Person.SEED_SKIP
@@ -364,8 +500,6 @@ func setup(start: Vector2i, _number: int, age := "", surname := "", from := "", 
 	_last_day = Game.day
 	_offset = Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
 	_tick = randf() * 0.5
-	_slots += 1
-	_slot = _slots
 	position = Game.map.cell_center(start) + _offset
 	_wait = randf_range(0.2, 1.0)
 	sync_draw()
@@ -445,102 +579,114 @@ func nights_left() -> int:
 	return ceili(time_left() / Game.DAY_LENGTH) if staying else 0
 
 
-## Guests further than this from the camera are stepped only every
-## `FAR_EVERY`th frame, with the time they are owed (as livestock and
-## dinosaurs out of view are). At that distance they are a few pixels.
+## Guests further than this from the camera (meters) do not ask the crowd
+## for their place (`Crowd.place`): at that distance they are a few pixels.
 const FAR_REACH := 150.0
-const FAR_EVERY := 4
-## Where the camera is (set each frame by ParkSim); INF = step everyone fully.
+## Where the camera is (set each frame by ParkSim); INF: nowhere known, and
+## everyone is drawn in full.
 static var eye := Vector3.INF
-static var _slots := 0
-var _slot := 0           # which of the FAR_EVERY frames is this guest's
-var _far := false
-var _owed := 0.0
 
 
-func _process(delta: float) -> void:
-	var dt := Game.locked_dt if Game.locked_dt >= 0.0 else delta * Game.speed   # Game.sim_dt, without the call: a thousand guests a frame
-	if dt <= 0.0 or dead:
-		return
-	if _far:
-		_owed += dt
-		if (Engine.get_process_frames() + _slot) % FAR_EVERY != 0:
-			return
-		dt = _owed
-		_owed = 0.0
-	# A guest who is down is always followed closely (Medical's clock, the crews).
-	_far = eye != Vector3.INF and emergency == "" and position.distance_squared_to(eye) > FAR_REACH * FAR_REACH
-	_simulate(dt)
-	_present(dt)
-
-
+## One guest's tick, by hand (tests): what `ParkSim.sim_tick` does for all of
+## them. The sums are the kernel's, on this guest's row; what they call for
+## (a thought, the end of a wait, the end of the route) is done here.
 func _simulate(dt: float) -> void:
-	time_in_park += dt
-	# Once they have set off for the exit their visit is over as far as needs go:
-	# a long walk back to the gate must not turn a good day into a hungry one.
-	# On a ride (the safari, the bus, the balloon) a minute is hours of park
-	# time, but there is nothing they can do about it and the ride is short to
-	# them: needs grow much more slowly aboard.
-	if state != S.LEAVE and _party_plan() != "leave":
-		var need_dt := dt * (0.35 if state == S.RIDE else 1.0)
-		hunger = minf(1.0, hunger + need_dt / 220.0)
-		thirst = minf(1.0, thirst + need_dt / 200.0)
-		bladder = minf(1.0, bladder + need_dt / 200.0)
-	if state != S.USE and state != S.RIDE and state != S.LEAVE:
-		energy = maxf(0.0, energy - _tire * dt * (2.5 if state == S.FLEE else 1.0))
-	if _litter_t >= 0.0 and not hidden:
-		_litter_t -= dt
-		# The wrapper goes in a bin unless the bins are overflowing (too few cleaners).
-		if _litter_t < 0.0 and Game.staff != null and randf() < Game.staff.litter_pressure:
-			Game.map.add_litter(Game.map.world_to_cell(position), 0.3)
-	_tick -= dt
-	if _tick <= 0.0:
-		# Twice a game-second at normal speed. At the faster speeds that would
-		# be up to eight times a real second each, so the step grows with the
-		# speed (at most four a real second); everything in _think goes by `tdt`.
-		var every := clampf(0.25 * Game.speed, 0.5, 1.0)
-		# All the time since the last thought, which is more than `every` when
-		# a far guest is stepped in larger steps (FAR_EVERY) or a frame is slow.
-		var tdt := minf(every - _tick, every * 4.0)
-		_tick = every
-		_think(tdt)
+	var k := GuestDraw.kernel
+	# Twice a game-second at normal speed. At the faster speeds that would be
+	# up to eight times a real second each, so the step grows with the speed
+	# (at most four a real second); everything in _think goes by `tdt`.
+	var code: int = k.needs_one(_gid, dt, clampf(0.25 * Game.speed, 0.5, 1.0))
+	if code & GuestDraw.LITTERED != 0:
+		_drop_litter()
+	if code & GuestDraw.THINKS != 0:
+		_think(k.get_f(_gid, GuestDraw.TDT))
 		if dead:
 			return
-	if emergency != "":
-		_process_down(dt)
+	_check_goal()
+	if dead:
 		return
-	if is_follower():
-		_follow(dt)
-		return
-	if _stand_by(dt):
+	if party != null:
+		party.sync()
+	_stepped(k.step_one(_gid, dt, Game.map.graph_version))
+
+
+## A thought that is due (the tick's list), then a look at whether what they
+## are waiting for is still there.
+func _thought() -> void:
+	_think(GuestDraw.kernel.get_f(_gid, GuestDraw.TDT))
+	if not dead:
+		_check_goal()
+
+
+## The wrapper goes in a bin unless the bins are overflowing (too few cleaners).
+func _drop_litter() -> void:
+	if Game.staff != null and randf() < Game.staff.litter_pressure:
+		Game.map.add_litter(Game.map.world_to_cell(position), 0.3)
+
+
+## What they wait for has gone: the building the party is using or queueing
+## at (or it has broken down), the bus stop (or it is off the route). Looked
+## at with every thought, not every tick.
+func _check_goal() -> void:
+	if emergency != "" or _standing_by or is_follower():
 		return
 	match state:
 		S.PAUSE, S.USE:
-			_wait -= dt
-			if _wait <= 0.0 or (not _service_party.is_empty() and (not is_instance_valid(_goal_building) or _goal_building.broken)):
+			if not _service_party.is_empty() and (not is_instance_valid(_goal_building) or _goal_building.broken):
 				_finish_wait()
 		S.QUEUE:
-			_wait -= dt
-			if _wait <= 0.0 or not is_instance_valid(_goal_building):
-				var balloon := is_instance_valid(_goal_building) and _goal_building.data.has("balloon")
-				_leave_queue()
-				thoughts["balloon_queue" if balloon else "queue"] = true
-				state = S.WALK
-				_choose_destination()
-		S.RIDE:
-			pass
+			if not is_instance_valid(_goal_building):
+				_queue_over()
 		S.WAIT_BUS:
-			_wait -= dt
 			var stop := _bus_from()
-			if _wait <= 0.0 or not is_instance_valid(stop) or not Game.staff.bus_route.has(stop):
+			if not is_instance_valid(stop) or not Game.staff.bus_route.has(stop):
 				thoughts["bus_slow"] = true
 				_give_up_bus()
-		_:
-			_move(dt)
 
 
-## Moves what is drawn after what was simulated, and walks the legs by the
-## distance covered. Nothing here feeds back into the simulation.
+## What the kernel's step answered for this guest (`GuestDraw.ARRIVED` and the rest).
+func _stepped(code: int) -> void:
+	if code & GuestDraw.REROUTE != 0:
+		_reroute()
+	elif code & GuestDraw.ARRIVED != 0:
+		_arrive()
+	elif code & GuestDraw.WAITED != 0:
+		_wait_over()
+	elif code & GuestDraw.TREATED != 0:
+		_treated()
+	elif code & GuestDraw.LOST != 0:
+		_lost_way()
+
+
+## The wait is over: the stay at a building or by the path, or their patience
+## in a queue or at a bus stop.
+func _wait_over() -> void:
+	match state:
+		S.PAUSE, S.USE:
+			_finish_wait()
+		S.QUEUE:
+			_queue_over()
+		S.WAIT_BUS:
+			thoughts["bus_slow"] = true
+			_give_up_bus()
+
+
+## Out of a queue that took too long (or whose ride has gone).
+func _queue_over() -> void:
+	var balloon := is_instance_valid(_goal_building) and _goal_building.data.has("balloon")
+	_leave_queue()
+	thoughts["balloon_queue" if balloon else "queue"] = true
+	state = S.WALK
+	_choose_destination()
+
+
+## Draws this one guest for a frame, by hand: what `ParkSim.draw_frame` does
+## for all of them. The script's own part is the guest drawn somewhere of
+## their own: up on a deck, on a seat, at play, walking back to the party
+## (the row's SPECIAL: `draw_frame` calls this for those, see `_special`).
+## The rest is the kernel's (`draw_one`): what is drawn moves after what was
+## simulated, and the legs go by the distance covered. Nothing here feeds
+## back into the simulation.
 func _present(dt: float) -> void:
 	if bus_walk:
 		return
@@ -582,32 +728,73 @@ func _present(dt: float) -> void:
 		_pose_set = false
 		pose = Person.POSE_NONE
 		rejoin = true
-	var p := position
 	if rejoin:
-		var gap := Vector2(p.x - draw_pos.x, p.z - draw_pos.z)
+		var p := position
+		var from := draw_pos
+		var gap := Vector2(p.x - from.x, p.z - from.z)
 		var g := gap.length()
 		if not _drawn or g < 0.45 or g > 30.0:
 			rejoin = false
 		else:
 			var step := minf(g, maxf(_speed * 1.45, 1.9 * scale_factor) * dt)
-			var to := draw_pos + Vector3(gap.x, 0.0, gap.y) / g * step
+			var to := from + Vector3(gap.x, 0.0, gap.y) / g * step
 			to.y = Game.map.ground_y(to.x, to.z)
 			present_step(to, dt)
 			return
-	if not _far:
-		_place_t -= dt
-		if _place_t <= 0.0:
-			_place_t = Crowd.EVERY * (0.8 + 0.4 * float(_slot % 8) / 8.0)
-			Crowd.place(self)
+	# A party that has stopped with nothing to look at turns to itself: where
+	# its drawn members are, on average.
+	var mx := 0.0
+	var mz := 0.0
+	var n := 0
+	if state == S.PAUSE and party != null and party.members.size() > 1:
+		for m in party.members:
+			if is_instance_valid(m) and m._drawn:
+				var at := m.draw_pos
+				mx += at.x
+				mz += at.z
+				n += 1
+		if n > 1:
+			mx /= n
+			mz /= n
 	# The rest is sums on this guest's row: where they are drawn follows the
-	# simulated place a moment behind, the legs go by the ground covered.
-	var code := GuestDraw.present(_gid, dt, p, facing, lie, _place, _firm, push_to)
-	if code & GuestDraw.NEW != 0:
-		_drawn = true
-	if code & GuestDraw.WALKED != 0:
-		_pose_set = false
-	if code & GuestDraw.STAND != 0:
-		_stand(dt)
+	# simulated place a moment behind, the legs go by the ground covered, and
+	# one who stands, stands.
+	var code: int = GuestDraw.kernel.draw_one(_gid, dt, GuestDraw.alpha, eye, FAR_REACH * FAR_REACH, mx, mz, n)
+	if code & GuestDraw.CHOOSE_POSE != 0:
+		_pose_chosen()
+	if code & GuestDraw.ASK_PLACE != 0:
+		Crowd.place(self)
+
+
+## Whether the script still has this guest's drawing to do (`_present`): up
+## on a deck, on a seat, at play or on the way back, or their party is where
+## any of those may begin.
+func _special() -> bool:
+	if on_deck != null or _at_play or _seat >= 0 or rejoin:
+		return true
+	if emergency != "":
+		return false
+	var lead := service_leader()
+	return is_instance_valid(lead) and lead._party_special()
+
+
+## Whether this guest's party (he leads it) is somewhere its members may be
+## drawn in places of their own: at a building with a deck, seats or a play
+## area, or stopped at a Viewing Platform. `Party.sync` marks their rows
+## SPECIAL when it becomes so.
+func _party_special() -> bool:
+	if emergency != "":
+		return false
+	if state == S.USE:
+		var b := _goal_building
+		if not is_instance_valid(b) or b.broken:
+			return false
+		if b.data.has("play"):
+			return true
+		if _use == "" and b.data.has("view") and not b.data.has("balloon"):
+			return Deck.of(b) != null
+		return not hidden and (_use if _use != "" else String(b.data.get("serves", ""))) == "rest" and not Building.seat_plan(b.type).is_empty()
+	return state == S.PAUSE and is_instance_valid(_platform)
 
 
 ## Who they are, as the drawing needs it: after `setup`, and again if the
@@ -642,59 +829,19 @@ const HEAD_TURN := 0.75
 const WATCH_REACH := 70.0
 
 
-## Standing (drawing only): the arms settle into a pose chosen as they stop,
-## and someone with a view of an animal turns to it and follows it with the
-## head.
-func _stand(dt: float) -> void:
-	var lying := lie != 0.0
-	if not _pose_set:
-		_pose_set = true
-		_stops += 1
-		pose = Person.POSE_NONE if lying else _choose_pose()
-	elif lying:
-		pose = Person.POSE_NONE
-	var d := _eyed
-	var watching := not lying and stride <= 0.0 and state in [S.PAUSE, S.WAIT_BUS, S.QUEUE] and emergency == "" \
-			and is_instance_valid(d) and not d.dead
-	var to_it := 0.0
-	if watching:
-		var dx := d.position.x - draw_pos.x
-		var dz := d.position.z - draw_pos.z
-		watching = dx * dx + dz * dz < WATCH_REACH * WATCH_REACH
-		to_it = atan2(dx, dz)
-	if watching and state == S.PAUSE:
-		# The whole body comes round to face it, unhurried.
-		draw_yaw = lerp_angle(draw_yaw, to_it, 1.0 - exp(-dt * 2.2))
-	else:
-		var face := facing if is_nan(_face) else _face
-		if is_nan(_face) and not watching and not lying and state == S.PAUSE and party != null and party.members.size() > 1:
-			# A party that has stopped with nothing to look at turns to itself.
-			var mx := 0.0
-			var mz := 0.0
-			var n := 0
-			for m in party.members:
-				if is_instance_valid(m) and m._drawn:
-					mx += m.draw_pos.x
-					mz += m.draw_pos.z
-					n += 1
-			if n > 1:
-				mx = mx / n - draw_pos.x
-				mz = mz / n - draw_pos.z
-				if mx * mx + mz * mz > 0.04:
-					face = atan2(mx, mz)
-		draw_yaw = lerp_angle(draw_yaw, face, 1.0 - exp(-dt * (5.0 if face == facing else 2.5)))
-		if not watching and is_nan(_face):
-			walk_yaw = lerp_angle(walk_yaw, facing, 1.0 - exp(-dt * 5.0))
-	head_k = move_toward(head_k, 1.0 if watching else 0.0, dt * 1.8)
-	var want := clampf(wrapf(to_it - draw_yaw, -PI, PI), -HEAD_TURN, HEAD_TURN) if watching else 0.0
-	head_yaw = lerpf(head_yaw, want, 1.0 - exp(-dt * 4.0))
+## They have just stopped (the kernel's CHOOSE_POSE): how the arms are held
+## for this stop. (The turn to an animal in view and the head that follows it
+## are the kernel's `stand`.)
+func _pose_chosen() -> void:
+	_stops += 1
+	pose = Person.POSE_NONE if lie != 0.0 else _choose_pose()
 
 
 ## The pose for this stop, from who they are, what they are doing and a hash
 ## (never the global RNG): people with an animal in view point, shade their
 ## eyes or lift a camera, the rest stand easy in a few ways.
 func _choose_pose() -> int:
-	var h := hash(get_instance_id() * 31 + _stops * 977)
+	var h := hash(_n * 31 + _stops * 977)
 	var pick: Array[int]
 	if state == S.DOWN or emergency != "" or state == S.FLEE:
 		return Person.POSE_NONE
@@ -781,7 +928,7 @@ func _present_play(b: Building, dt: float) -> void:
 		draw_pos = position
 		draw_yaw = facing
 	_at_play = true
-	var h := hash(Vector2i(get_instance_id() % 100003, int(time_in_park / 3.5)))
+	var h := hash(Vector2i(_n % 100003, int(time_in_park / 3.5)))
 	var reach := minf(b.size.x, b.size.y) * Game.CELL * 0.5 - 1.0
 	var ang := float(h % 628) * 0.01
 	var r := reach * sqrt(float((h / 628) % 100) / 100.0)
@@ -851,7 +998,7 @@ func _present_deck(deck: Deck, dt: float) -> void:
 			on_deck.release(self)
 		on_deck = deck
 		_deck_spot = deck.claim(self)
-		_deck_n = get_instance_id() % 9973
+		_deck_n = _n % 9973
 		_deck_t = 5.0 + float(_deck_n % 70) * 0.1
 		_deck_el = 0.0
 		_deck_yaw = deck.look(_deck_spot)
@@ -933,37 +1080,39 @@ func _present_deck(deck: Deck, dt: float) -> void:
 
 # --- Following ---------------------------------------------------------------
 
-## Keeps a step behind the leader and copies what they are doing.
+## One follower's tick, by hand (tests): keeps a step behind the leader and
+## copies what they are doing. In the game the copying is done when either
+## changes (`Party.sync`, `_mirror`) and the walking by the kernel's `step`
+## for all followers: beside the leader, in a place that turns with the way
+## the leader is heading (which comes round gradually), not with the route's
+## square corners.
 func _follow(dt: float) -> void:
-	var lead := party.leader
-	state = lead.state
-	activity = lead.activity
-	hidden = lead.hidden
-	if lead.state == S.USE and is_instance_valid(lead._goal_building) and Interior.has_room(lead._goal_building) and not lead._service_party.has(self):
-		hidden = false
-		state = S.PAUSE
-		activity = ""
-	if lead.emergency != "" and not hidden:
+	party.sync()
+	GuestDraw.kernel.follow_one(_gid, dt)
+
+
+## A follower does what the leader does.
+func _mirror(lead: Visitor) -> void:
+	var s := lead.state
+	var act := lead.activity
+	var hide := lead.hidden
+	if s == S.USE and is_instance_valid(lead._goal_building) and Interior.has_room(lead._goal_building) and not lead._service_party.has(self):
+		hide = false
+		s = S.PAUSE
+		act = ""
+	if lead.emergency != "" and not hide:
 		# The leader is down (or being helped along): the party stays by them.
-		state = S.PAUSE
-		activity = ""
-	_follow_moving = false
-	if hidden:
-		position = lead.position
-		return
-	# Their place beside the leader turns with the way the leader is drawn
-	# facing (which comes round gradually), not with the route's square corners.
-	# The sums are GuestDraw's (native when the library is there).
-	var top := RUN_SPEED if state == S.FLEE else maxf(_speed, lead._speed) * 1.45
-	# (The step leaves the new place and facing in this guest's row, where `position` is.)
-	var code := GuestDraw.follow(_gid, dt, position, facing, lead.position, party.slot(self), lead.walk_yaw if lead._drawn else lead.facing, top, lead.facing)
-	_follow_moving = code & GuestDraw.MOVING != 0
+		s = S.PAUSE
+		act = ""
+	state = s
+	activity = act
+	hidden = hide
 
 
 ## Takes over the party after `old` (the leader) has gone.
 func take_lead(old: Visitor) -> void:
 	hidden = false
-	_route.clear()
+	_clear_route()
 	_goal_building = null
 	if old.state == S.LEAVE or old.state == S.FLEE:
 		state = old.state
@@ -1046,7 +1195,7 @@ func _think(tdt: float) -> void:
 	if (state != S.FLEE and not hidden) or state == S.RIDE or view_bonus > 0.0:
 		var gain := 0.0
 		var best_g := 0.08
-		_eyed = null
+		var best: Dinosaur = null
 		for d in Game.dinosaurs:
 			var dist := eye.distance_to(d.position)
 			if dist > view_range:
@@ -1069,7 +1218,7 @@ func _think(tdt: float) -> void:
 			gain += g
 			if g > best_g:
 				best_g = g
-				_eyed = d
+				best = d
 			if raw > 0.25:
 				if clear < HIDDEN_SIGHT:
 					_hid_t += tdt
@@ -1087,6 +1236,7 @@ func _think(tdt: float) -> void:
 						_moment(d, what)
 					if d.comfort < Dinosaur.UNHAPPY and dist < 30.0:
 						thoughts["unhappy_dino"] = true
+		_eyed = best
 		# Mostly peering through trees at animals that were near enough to enjoy.
 		if _hid_t > 8.0 and _hid_t > _clear_t:
 			thoughts["hidden_dino"] = true
@@ -1184,7 +1334,7 @@ func _think(tdt: float) -> void:
 				if was_state == S.WAIT_BUS and _bus.is_empty():
 					state = S.WALK
 					_choose_destination()
-				elif state == S.WALK and _route.is_empty():
+				elif state == S.WALK and _route_n() == 0:
 					_choose_destination()
 	if state == S.WALK or state == S.PAUSE:
 		if Game.closed and not staying:
@@ -1921,16 +2071,16 @@ func _route_to_cell(c: Vector2i) -> bool:
 	var walked := _walk_route(c)
 	if state == S.FLEE or Game.staff == null or Game.staff.bus_route.size() < 2:
 		return walked
-	if walked and _route.size() <= BUS_WALK:
+	if walked and _route_n() <= BUS_WALK:
 		return true
-	var plan := _plan_bus(c, _route.size() if walked else -1)
+	var plan := _plan_bus(c, _route_n() if walked else -1)
 	if plan.is_empty():
 		return walked
 	if not _walk_route(Game.staff.stop_walk_cell(plan["from"])):
 		return walked and _walk_route(c)
 	plan["goal"] = c
 	plan["leaving"] = state == S.LEAVE
-	plan["t0"] = time_in_park + float(_route.size()) * Game.CELL / _speed
+	plan["t0"] = time_in_park + float(_route_n()) * Game.CELL / _speed
 	_bus = plan
 	return true
 
@@ -2138,13 +2288,15 @@ func _way_to_paths(from: Vector2i) -> Array[Vector2i]:
 	return []
 
 
-## A walking route to `c` along the paths.
+## A walking route to `c` along the paths: the cells to walk through, handed
+## to the kernel, which walks it (through each cell's middle moved by
+## `_offset`, this guest's own place on the path's width).
 func _walk_route(c: Vector2i) -> bool:
 	var map := Game.map
 	var g := map.visitor_graph
 	var my := map.world_to_cell(position)
 	var from_id := map.idx_v(my) if map.in_bounds(my) else -1
-	var prefix: Array[Vector3] = []
+	var lead_in := PackedInt64Array()
 	if from_id < 0 or not g.has_point(from_id):
 		if g.get_point_count() == 0:
 			return false
@@ -2154,11 +2306,11 @@ func _walk_route(c: Vector2i) -> bool:
 		var back := _way_to_paths(my) if from_id >= 0 else ([] as Array[Vector2i])
 		if back.is_empty():
 			from_id = g.get_closest_point(Vector2(my))
-			prefix.append(map.cell_center(map.cell_of(from_id)) + _offset)
+			lead_in.append(from_id)
 		else:
 			from_id = map.idx_v(back[-1])
 			for k in back.size() - 1:
-				prefix.append(map.cell_center(back[k]) + _offset)
+				lead_in.append(map.idx_v(back[k]))
 	if not map.in_bounds(c):
 		return false
 	var to_id := map.idx_v(c)
@@ -2167,46 +2319,43 @@ func _walk_route(c: Vector2i) -> bool:
 	var ids := g.get_id_path(from_id, to_id)
 	if ids.is_empty():
 		return false
-	_route = prefix
-	for id in ids:
-		_route.append(map.cell_center(map.cell_of(int(id))) + _offset)
+	if not lead_in.is_empty():
+		lead_in.append_array(ids)
+		ids = lead_in
+	GuestDraw.kernel.set_route_cells(_gid, ids, map.n, Game.CELL, _offset.x, _offset.z)
 	_route_version = map.graph_version
 	_goal_cell = c
 	return true
 
 
+## Points of the route still ahead.
+func _route_n() -> int:
+	return int(GuestDraw.kernel.get_f(_gid, GuestDraw.ROUTE_N))
+
+
+func _clear_route() -> void:
+	GuestDraw.kernel.clear_route(_gid)
+
+
+## One guest's walk along the route, by hand (tests): `dt` seconds of it, and
+## what the end of the route or a change to the paths calls for. In the game
+## the kernel's `step` walks everyone. What is left of a step past a waypoint
+## goes on toward the next one, so a long step (a fast game speed) loses no ground.
 func _move(dt: float) -> void:
-	var map := Game.map
-	if _route_version != map.graph_version and not _route.is_empty():
-		if not _walk_route(_goal_cell):
-			_route.clear()
-			if state == S.LEAVE or state == S.FLEE:
-				_exit_park()
-				return
-			_goal_building = null
-	if _route.is_empty():
-		_arrive()
+	_stepped(GuestDraw.kernel.walk_one(_gid, dt, Game.map.graph_version))
+
+
+## The paths have changed since the route was planned: a new one to the same
+## place, or none (then they are where they can get to).
+func _reroute() -> void:
+	if _walk_route(_goal_cell):
 		return
-	var step := (RUN_SPEED if state == S.FLEE else _speed * (0.75 if energy < 0.2 else 1.0) * (0.5 if emergency != "" else 1.0)) * dt
-	if _hurry:
-		step *= RAIN_HURRY
-	# What is left of a step past a waypoint goes on toward the next one, so a
-	# long step (a fast game speed, a guest far from the camera) loses no ground.
-	while not _route.is_empty():
-		var tgt := _route[0]
-		var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
-		var dist := to.length()
-		if dist <= step:
-			position = Vector3(tgt.x, position.y, tgt.z)
-			_route.pop_front()
-			step -= dist
-			if step < 0.02:
-				break
-		else:
-			position += to / dist * step
-			facing = atan2(to.x, to.z)
-			break
-	position.y = Game.map.ground_y(position.x, position.z)
+	_clear_route()
+	if state == S.LEAVE or state == S.FLEE:
+		_exit_park()
+		return
+	_goal_building = null
+	_arrive()
 
 
 func _arrive() -> void:
@@ -2624,7 +2773,7 @@ func collapse(kind: String) -> void:
 	emergency = kind
 	_leave_queue()
 	_drop_bus()
-	_route.clear()
+	_clear_route()
 	_goal_building = null
 	_use = ""
 	activity = ""
@@ -2635,30 +2784,23 @@ func collapse(kind: String) -> void:
 	Game.medical.report(self, kind)
 
 
-func _process_down(dt: float) -> void:
-	match state:
-		S.WALK:
-			# Helped along to the clinic.
-			lie = 0.0
-			_move(dt)
-			return
-		S.USE:
-			_wait -= dt
-			if _wait <= 0.0:
-				hidden = false
-				activity = ""
-				_goal_building = null
-				_use = ""
-				_service_party.clear()
-				Game.medical.treated_at_clinic(self)
-				return
-		S.DOWN, S.RIDE:
-			pass
-		_:
-			# Lost the way to the clinic: down again, and help is sent.
-			state = S.DOWN
-			lie = -1.45
-			Game.medical.redispatch(self)
+## A patient's time in the clinic is up (the kernel's TREATED). (One helped
+## along to the clinic walks the route like anyone, at half the pace; one who
+## is down or carried waits: the kernel's `stepSolo`.)
+func _treated() -> void:
+	hidden = false
+	activity = ""
+	_goal_building = null
+	_use = ""
+	_service_party.clear()
+	Game.medical.treated_at_clinic(self)
+
+
+## Lost the way to the clinic (the kernel's LOST): down again, and help is sent.
+func _lost_way() -> void:
+	state = S.DOWN
+	lie = -1.45
+	Game.medical.redispatch(self)
 
 
 ## Treated and well enough to carry on with their day.
@@ -2693,7 +2835,7 @@ func carry_off(what: String) -> void:
 	state = S.RIDE
 	activity = what
 	lie = 0.0
-	_route.clear()
+	_clear_route()
 
 
 ## Brought to the clinic (or flown to hospital) and looked after; they go home.
@@ -2736,8 +2878,23 @@ func saw_emergency(helped: bool) -> void:
 
 
 ## A member of their party is down: the leader (and so the party) stays by
-## them until help has come. True while they do.
+## them until help has come. True while they do. By hand (tests): in the game
+## `Party.sync` sees to the start and the end of it (`_sync_stand_by`) and the
+## kernel's `step` to keeping within a step of them.
 func _stand_by(dt: float) -> bool:
+	_sync_stand_by()
+	if not _standing_by:
+		return false
+	GuestDraw.kernel.stand_by_one(_gid, dt)
+	return true
+
+
+## Whether one of the party is down and this guest, who leads it, stays by
+## them: what starts and ends with that, and who it is, for the kernel (the
+## row's STANDBY).
+func _sync_stand_by() -> void:
+	if emergency != "":
+		return
 	var down: Visitor = null
 	if party != null and state != S.FLEE and state != S.LEAVE and not hidden:
 		for m in party.members:
@@ -2747,27 +2904,21 @@ func _stand_by(dt: float) -> bool:
 	if down == null:
 		if _standing_by:
 			_standing_by = false
+			GuestDraw.kernel.set_f(_gid, GuestDraw.STANDBY, -1.0)
 			activity = ""
 			if state == S.USE:
 				state = S.WALK
 				_choose_destination()
-		return false
+		return
 	if not _standing_by:
 		_standing_by = true
 		_leave_queue()
 		_drop_bus()
-		_route.clear()
+		_clear_route()
 		_goal_building = null
 	state = S.USE
 	activity = "Staying with %s, who needs first aid" % down.first_name
-	var to := Vector3(down.position.x - position.x, 0, down.position.z - position.z)
-	var dist := to.length()
-	var moving := dist > 1.6
-	if moving:
-		position += to / dist * minf(dist - 1.5, _speed * dt)
-		facing = atan2(to.x, to.z)
-		position.y = Game.map.ground_y(position.x, position.z)
-	return true
+	GuestDraw.kernel.set_f(_gid, GuestDraw.STANDBY, down._gid)
 
 
 ## Walk mode: the park's owner stops for a chat. A lasting lift, once per guest.

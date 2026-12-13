@@ -59,9 +59,19 @@ static func _unpaired_chances() -> Dictionary:
 
 
 var members: Array[Visitor] = []
-var leader: Visitor = null
+## (Who leads is one of the things the members' rows go by: `touch`.)
+var leader: Visitor = null:
+	set(value):
+		if value != leader:
+			leader = value
+			touch()
 var surname := ""
 var kind := "alone"
+## Parties whose members' rows are behind what the script has decided since
+## (`touch`): brought up to date by `sync_all`.
+static var dirty: Array[Party] = []
+var _dirty := false
+var _syncing := false
 
 
 ## Picks a kind of party at random: {"kind": String, "ages": Array[String],
@@ -231,10 +241,84 @@ func worst(field: String) -> float:
 	return v
 
 
-## Where member `m` walks relative to the leader (leader's frame).
+## Something the members' rows go by has changed: who leads, who is in the
+## party, what the leader is doing (`state`, `activity`, `hidden`, `plan`),
+## someone down or dead. `Visitor`'s setters call this. The rows are brought
+## up to date before the kernel next steps or draws them (`sync_all`).
+func touch() -> void:
+	if _dirty or _syncing:
+		return
+	_dirty = true
+	dirty.append(self)
+
+
+## Brings the rows of every party that changed up to date (ParkSim: before
+## each of the kernel's loops).
+static func sync_all() -> void:
+	var i := 0
+	while i < dirty.size():
+		var p := dirty[i]
+		i += 1
+		p._dirty = false
+		p.sync()
+	dirty.clear()
+
+
+## What the kernel goes by for this party, in its members' rows: who follows
+## whom and where beside them, that the followers do what the leader does
+## (`Visitor._mirror`), whether the leader stays by one of them who is down
+## (`Visitor._sync_stand_by`), that a party on its way out no longer grows
+## hungry, and that a party at a deck, a seat or a play area is drawn by the
+## script (SPECIAL). What `Visitor._follow` did for each follower every frame
+## until 2026-12-12, done when something changes.
+func sync() -> void:
+	var k := GuestDraw.kernel
+	var lead := leader
+	var led := is_instance_valid(lead) and not lead.dead
+	if led:
+		lead._sync_stand_by()
+		# (Which may have sent the leader on, and even out of the park.)
+		lead = leader
+		led = is_instance_valid(lead) and not lead.dead
+	var group := 1 if members.size() > 1 else 0
+	var leaving := 1 if led and lead.plan == "leave" else 0
+	var special := led and lead._party_special()
+	var count := 0
+	if led:
+		for m in members:
+			if m != lead and is_instance_valid(m) and not m.dead:
+				count += 1
+	var n := 0
+	# (What the followers copy marks no change of its own.)
+	_syncing = true
+	for m in members:
+		if not is_instance_valid(m) or m.dead:
+			continue
+		var id := m._gid
+		k.set_flag(id, GuestDraw.GROUP, group)
+		if not led or m == lead:
+			k.set_f(id, GuestDraw.LEADER, -1.0)
+			k.set_flag(id, GuestDraw.NO_NEEDS, 1 if m.plan == "leave" else 0)
+		else:
+			# (One who is down is a patient first: `Visitor.collapse` and what follows.)
+			if m.emergency == "":
+				m._mirror(lead)
+			k.set_f(id, GuestDraw.LEADER, lead._gid)
+			var at := BESIDE if count == 1 else SLOTS[mini(n, SLOTS.size() - 1)]
+			k.set_f(id, GuestDraw.SLOTX, at.x)
+			k.set_f(id, GuestDraw.SLOTZ, at.z)
+			k.set_flag(id, GuestDraw.NO_NEEDS, leaving)
+			n += 1
+		if special:
+			k.set_flag(id, GuestDraw.SPECIAL, 1)
+	_syncing = false
+
+
+## Where member `m` walks relative to the leader (leader's frame): what `sync`
+## writes in the follower's row.
 func slot(m: Visitor) -> Vector3:
-	# Counted in place (asked for every follower every frame): how many
-	# follow, and which of them `m` is, as `followers()` would list them.
+	# Counted in place: how many follow, and which of them `m` is, as
+	# `followers()` would list them.
 	var count := 0
 	var k := -1
 	for x in members:
@@ -274,6 +358,9 @@ func label() -> String:
 ## next adult (or anyone) takes over, with the purse.
 func remove(m: Visitor) -> void:
 	members.erase(m)
+	touch()
+	if is_instance_valid(m):
+		GuestDraw.kernel.set_f(m._gid, GuestDraw.LEADER, -1.0)
 	if m != leader:
 		return
 	leader = null

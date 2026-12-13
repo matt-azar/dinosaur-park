@@ -1052,7 +1052,7 @@ func _passengers(n: int) -> Array[Visitor]:
 		var party := ParkSim.spawn_party(Party.roll())
 		for m in party.members:
 			m.hidden = true
-			m.set_process(false)
+			m.frozen = true
 		if count + party.size() > n:
 			continue   # would not fit: left out of sight
 		leaders.append(party.leader)
@@ -1169,7 +1169,7 @@ func _seat_test() -> void:
 	if stop != null:
 		var extra := _passengers(2)
 		for v in extra:
-			v.set_process(true)
+			v.frozen = false
 			v.hidden = false
 			stop.queue.append(v)
 		var before := bus.aboard()
