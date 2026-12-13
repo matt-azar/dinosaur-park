@@ -78,7 +78,15 @@ var _known := 0
 var _last := Vector3.INF
 var _gap := INF
 var _gap_speed := 0.0
-var _gap_drive: Drive = null
+# The vehicle ahead, held weakly: two parked side by side can each have the
+# other as the last one seen, and a strong pair outlives the game when it
+# quits without retire() (Godot then reports leaked RefCounteds at exit).
+var _gap_ref: WeakRef = null
+var _gap_drive: Drive:
+	get:
+		return _gap_ref.get_ref() as Drive if _gap_ref != null else null
+	set(v):
+		_gap_ref = weakref(v) if v != null else null
 var _oncoming := false
 var _pass := 0.0
 var _creep := 0.0
