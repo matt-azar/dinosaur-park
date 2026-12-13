@@ -6,7 +6,7 @@ The original coordinate system is converted to +Z forward. Dimensions in `prepar
 
 The vehicle cabins and observation decks combine trimmed exteriors with shared runtime geometry in `RideModels`. The fitting step clips both mesh resolutions at the same sills and rooflines. The dome has a separate transparent glazing surface. The balloon envelope is aligned to the burner collar. Run `godot --headless tools/environment/check_interiors.tscn` after importing to check the actual sightlines and the moving passenger camera.
 
-Trees use intersecting cutout layers sampled from the original textured mesh. Each layer bends to the sampled depth to preserve trunks and branch forks up close. Curved strips textured from the reference restore the fine cycad fronds. The park batches the two silhouettes for each tree kind by chunk. At a distance, each textured layer reduces to a coarser grid before the park switches to a single camera-facing quad per distant tree. All six installed meshes supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
+Trees use intersecting cutout layers sampled from the original textured mesh. Each layer bends to the sampled depth to preserve trunks and branch forks up close. Curved strips textured from the reference restore the fine cycad fronds. The park batches the two silhouettes for each tree kind by chunk. At a distance, each textured layer reduces to a coarser grid before the park switches to a single camera-facing quad per distant tree. All eight installed tree meshes (the six trees and, since 2026-12-10, the two giant trees) supply the distant tree atlas. Each has eight azimuths and three elevations with color, coverage and object-space normals.
 
 To rebuild, use Python with NumPy, SciPy, Pillow and the meshoptimizer shared library (tested at commit `a225a57`), then run Godot from the project root. Set `MESHOPT_LIBRARY` to the shared library path if it is outside the system search path. The original environment source archive contains the dense GLBs with 1K source maps, plus the 34 original reference images in `models/refs`. A standalone post mesh is included in `derived/high_post.glb`. The rebuild uses its reference photograph.
 
@@ -25,7 +25,7 @@ godot --headless --script tools/environment/pack.gd -- "$src"/*.json
 
 The buildings and landscape source archive contains seven building GLBs and their reference images under `models/`. The game generates grass tufts, wildflowers and stones in `Tex.foliage()` and `Clutter`.
 
-Run the following from the project root after extracting the buildings and landscape sources. The tree bake reads the six near-tree assets already in the repository.
+Run the following from the project root after extracting the buildings and landscape sources. The tree bake reads the eight tree assets already in the repository (`tools/landscape/export_trees.gd`).
 
 ```sh
 src=/absolute/path/to/source/models
