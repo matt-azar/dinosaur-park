@@ -120,7 +120,7 @@ Next, in order:
 1. **The trial on `mjapc`** ran on 2026-12-13 (results in `rendering.md`, "The depth pass and filtering trial"): neither setting changes fps at Low or Medium, keep both at Medium and above. Half the runs were disturbed because the laptop was in use, so the depth pass on Low is unsettled: run the 16 runs again only when Matt says the laptop is idle, the game on a workspace of its own. How it is run: The engine draws every opaque surface twice (a depth pass outside the draw-call counts) and filters model textures anisotropically. Run `./play --benchmark=0` and `--benchmark=1` in four variants, twice, in the order A B C D A B C D: A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both. A variant is an untracked `override.cfg` in the project root holding a `[rendering]` section with those lines. The laptop's checkout was left clean (no `override.cfg`). Then A and B at Medium, High and Ultra on `omarchy`. If the depth pass loses on both machines, ask A to turn it off in `project.godot` and set the filtering by preset in `settings.gd`.
 2. The block merge on real hardware: benchmark before (96e8820) and after, the time `BuildingDraw._part` takes while loading (0.4 s for 35 models in software rendering, mostly reading textures back), a look at far buildings at 30 m on Low (256-pixel layers).
 3. The viewing platform, tower, dome and dome entrance are not merged (25 of 164 buildings on the showcase): find the material of their plain parts in `RideModels.deck`.
-4. Near trees by chunk the same way (62 to 126 draw calls on Medium, about one a tree, and again in the shadow and depth passes): one mesh a chunk with the eight tree textures in one `LayerStack` (it holds RGB today: trees need alpha).
+4. Near trees by chunk: done 2026-12-13 (`rendering.md`, step 8; Medium showcase 55 to 105 fewer draw calls a shot). Still to see on real hardware: the benchmark before and after (`--nomergetrees` is the before) and a merge's time on the laptop.
 5. Mipmaps on the 75 model textures imported without them (`assets/environment/*.import`).
 6. Presets retuned to the targets, `./play --benchmark=all` on both machines, the final table in `rendering.md`.
 
@@ -134,6 +134,8 @@ Traps:
 - Packed arrays are shared on assignment in GDScript: `.duplicate()` before writing into a copy.
 - A MultiMesh needs a box of its own or it is never culled. The importer's models have one distant level only.
 - A running Remote Control session cannot be sent a message. To give it a new task, stop it and start one with new instructions.
+- Godot 4.7's Compatibility renderer passes a shader only bytes / 4 values of a CUSTOM channel (two of four half floats, one of four bytes): use float channels (`rendering.md`, step 8).
+- The renderer counts a MultiMesh's triangles once, not once an instance.
 - Figures marked "ours" in `rendering.md` (the Model detail ranges, grass budgets, layer sizes) are not Matt's: say so when they come up.
 
 Prompt for the next thread:

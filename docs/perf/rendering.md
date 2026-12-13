@@ -165,6 +165,35 @@ Showcase, Medium, 350 guests, `--rendercount --rcquick --nohud` at 1600 x 900 in
 
 The pictures match (side by side and enlarged crops of far buildings, `/tmp` only). Triangles rise in close views (low 1,672k to 1,856k): a block in view is sent whole, the hidden buildings as triangles without area. Costs measured in software rendering only: preparing 35 models and their texture layers 0.4 s in all while the park loads (reading each texture back and scaling it), a block's mesh 0.4 to 15.6 ms (the largest: 37 buildings, 90k vertices). Neither is measured on a real card yet.
 
+## Step 8: near trees merged by chunk (2026-12-13)
+
+`scripts/world/park_visuals.gd` ("Near trees merged by chunk"), `native/src/tree_kernel.zig`, `shaders/foliage_merged.gdshader`, `scripts/util/layer_stack.gd` (now with alpha), `scripts/tree_test.gd`. A near chunk's trees were a MultiMesh a model: up to six draw calls a chunk for the ordinary trees, 62 to 126 on the showcase at Medium, and again in the depth and shadow passes.
+
+- A chunk's six ordinary tree kinds become one mesh at their simple level (the importer's one distant level), and the chunks round the camera one mesh at full detail with the simple level as its level of detail (so the engine still switches it). The two giant kinds stay MultiMeshes (few, and a texture of their own size). Beyond `_lod_distance` the far camera-facing trees are as before.
+- Whole within `_merge_r`: where the engine itself would switch the ordinary trees to their simple level (an error of e meters shows e x height / (2 tan(fov / 2) d) pixels, against `Settings.lod_pixels`), times 1.4 for the edges of a wide screen (`TREE_EDGE`, ours). Medium at 900 pixels high: 53 m. A chunk leaves its whole form 4 m past that (`TREE_SLACK`, ours) and is let go 32 m past it; a simple mesh is let go 128 m past `_lod_distance` (ours), so only the chunks round the camera hold meshes.
+- The trees' six textures are the layers of one array (`LayerStack`, 512 pixels, `TREE_LAYER_PX`, ours; the originals are 768 x 576 and 768 x 768) read back while the park loads (36 ms on the showcase).
+- `TreeKernel.build` writes the surface in the engine's own byte layout on a `WorkerThreadPool` task, and the main thread only hands it over (`RenderingServer.mesh_add_surface`): 0.6 to 1.7 ms a chunk in the cloud. Built from arrays (`add_surface_from_arrays`) the engine's conversion took up to 7.6 ms of the main thread (a whole chunk of 114,000 vertices: 42 to 64 ms headless). One chunk is made at a time, the nearest first; until a chunk's mesh is ready, and after its trees change until it is made again, its MultiMeshes draw it. The task loads nothing and touches no node, so B's rule (nothing loads beside the loading screen's workers) holds.
+- The wind sways each tree as it swayed alone: every vertex carries its tree's root, size and turn.
+- `--nomergetrees` turns it off (the MultiMeshes as before), for pictures before and after. Headless runs never merge.
+
+**An engine fault found on the way.** Godot 4.7's Compatibility renderer hands a shader only bytes / 4 values of a CUSTOM channel (`drivers/gles3/storage/mesh_storage.cpp`, `attribs[i].size = fmtsize[fmt] / sizeof(float)`): of four half floats it passes the first two (z 0, w 1), of two half floats one, of four bytes one. Only float channels arrive whole (fixed on Godot's master, where the size is divided by the type's own). So the trees' channel is four floats, the layer, size and turn packed in the fourth as one whole number below 2^23 (`TreeKernel`'s `pack`). Any new CUSTOM channel in this renderer: use a float format.
+
+**The triangle counts.** The renderer counts a MultiMesh's triangles once, not once an instance (100 instances read as many as 1). So every earlier "trees: few triangles" was a count of one tree a chunk and kind, and the counts below rise where merged trees replace MultiMeshes without the work rising: the near MultiMeshes drew all their trees at the level chosen for the whole chunk's box, which near the camera is full detail.
+
+Showcase, Medium, 350 guests, `--rendercount --rcquick --nohud` at 1600 x 900 in the cloud, with `--nomergetrees` (before) and without (after), the same dev:
+
+| Shot | Draw calls before | after | Shadow pass before | after | Merged meshes drawn (simple, whole) |
+|---|---|---|---|---|---|
+| overview | 355 | 300 | 37 | 14 | 51, 0 |
+| exhibit | 327 | 231 | 129 | 74 | 30, 5 |
+| sweep | 404 | 299 | 153 | 93 | 33, 5 |
+| low | 565 | 465 | 176 | 121 | 26, 4 |
+| horizon | 405 | 325 | 71 | 31 | 20, 4 |
+
+The pictures match (side by side, enlarged crops and a difference image: mean difference 1.1 to 5.1 of 255, the rest from moving cloud shadows and the balloon). The leaves are a touch softer close up (512-pixel layers, and the merged material does not ask for anisotropic filtering, which the trial found costs nothing either way). Video memory: 400,000 to 720,000 vertices in merged meshes in a shot, 44 bytes each (about 18 to 32 MB) plus the indices, and the texture array about 11 MB. Not yet measured on a real card.
+
+`--treetest` (with `--demo`, in the suite): the kernel's surface against the engine's own conversion of the same trees (format, counts, points, normals and tangents within one step, attribute, index and level lists byte for byte), then whole under the camera, simple around it, the MultiMeshes hidden, and after a tree is planted the chunk back on its MultiMeshes and then merged again with the tree in it.
+
 ## The depth pass and filtering trial on the laptop (2026-12-13)
 
 `./play --benchmark=0` and `=1` on `mjapc` (dev 60a2a05, mains, 941 x 1030, a user folder a run), four variants by `override.cfg`, twice: A as is, B depth pass off, C anisotropic filtering 0, D both. The laptop was in use, so half the runs were disturbed (a key press set double speed, a pause, the window on the other screen). From the runs that held up:
@@ -183,7 +212,7 @@ Where this stopped on 2026-12-13 (Matt's limit), in the order to pick it up:
 1. The depth pass and filtering trial on `mjapc` ran (see above): leave both as they are at Medium and above. Still open: the depth pass on Low (rerun on an idle laptop), then A and B on `omarchy`. The original instructions: Run `./play --benchmark=0` and `--benchmark=1` with a user folder of its own, each of A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both, twice in the order A B C D A B C D, the variants by an untracked `override.cfg` in the project root (delete it afterward, and check the laptop for one left behind). Then A and B at Medium, High and Ultra on `omarchy`. If the depth pass loses on both machines, turn it off in `project.godot` (`[rendering]` is workstream B's) and set anisotropic filtering by preset.
 2. Step 7 on real hardware: the benchmark before and after on both machines, the time to prepare the layers while loading, and how the 256-pixel layers look at 30 m on Low.
 3. The viewing buildings into the blocks (find their plain material in `RideModels.deck`).
-4. Near trees: 62 to 126 draw calls on Medium, about a draw call a tree, and again in the shadow and depth passes. The same merge by chunk with the eight tree textures in one array would take them to one or two a chunk. On the laptop's card they are 1 to 8 ms of pixels.
+4. Near trees merged by chunk: done (step 8). On real hardware still to see: the benchmark before and after, and a merge's time on the laptop's processor. If video memory is short on the laptop, the simple meshes could be let go nearer (`_tree_levels`).
 5. Model textures: 75 of 109 are imported without mipmaps (`assets/environment/*.import`, `mipmaps/generate=false`) and all are uncompressed in video memory.
 6. A plain far level for fences, small things culled by distance, slower skeletons far off (with workstream D), vehicles (up to 57 draw calls, `vehicle.gd` is workstream G's).
 7. The presets retuned (Low for the laptop at 30 fps, Medium and High for 60 on `omarchy`, first person first), `./play --benchmark=all` on both machines, and this file's final table.
