@@ -288,13 +288,8 @@ static func _home() -> int:
 
 static func _dry_near(c: Vector2i) -> Vector2i:
 	var map := Game.map
-	for d in 30:
-		for dz in range(-d, d + 1):
-			for dx in range(-d, d + 1):
-				var o := c + Vector2i(dx, dz)
-				if map.in_bounds(o) and map.is_walkable(o):
-					return o
-	return c
+	var o := ParkMap.first_in_rings(c, 29, func(at: Vector2i) -> bool: return map.in_bounds(at) and map.is_walkable(at))
+	return o if o != ParkMap.NO_CELL else c
 
 
 ## A walkable cell beside the building's front, for its crate.

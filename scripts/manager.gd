@@ -1458,12 +1458,4 @@ func _busiest_cell() -> Vector2i:
 static func path_near(c: Vector2i, radius: int) -> Vector2i:
 	var map := Game.map
 	var g := map.visitor_graph
-	for r in radius + 1:
-		for dz in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if maxi(absi(dx), absi(dz)) != r:
-					continue
-				var o := c + Vector2i(dx, dz)
-				if map.in_bounds(o) and g.has_point(map.idx_v(o)):
-					return o
-	return ParkMap.NO_CELL
+	return ParkMap.first_in_rings(c, radius, func(at: Vector2i) -> bool: return map.in_bounds(at) and g.has_point(map.idx_v(at)))

@@ -1317,6 +1317,24 @@ func is_vertex_locked(x: int, z: int) -> bool:
 
 ## Nearest cell to `c` that dinosaurs (and jeeps) can stand on, or NO_CELL:
 ## the cell itself, else the first found ring by ring out to `radius`.
+## The first cell round `c` for which `ok(cell)` is true, in square rings
+## `from` to `radius` cells out (each ring row by row, from the north-west...
+## the lowest z, then the lowest x), or NO_CELL. The one search for "the
+## nearest spot that will do" (Matt's one-implementation rule, 2026-12-13);
+## `ok` checks the bounds itself where it needs to. `nearest_walkable` is the
+## same search in the library, for walkable ground.
+static func first_in_rings(c: Vector2i, radius: int, ok: Callable, from := 0) -> Vector2i:
+	for r in range(from, radius + 1):
+		for dz in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dz)) != r:
+					continue
+				var o := c + Vector2i(dx, dz)
+				if ok.call(o):
+					return o
+	return NO_CELL
+
+
 func nearest_walkable(c: Vector2i, radius := 4) -> Vector2i:
 	var i: int = _k.nearest_walkable(c.x, c.y, radius)
 	return NO_CELL if i < 0 else Vector2i(i % n, i / n)

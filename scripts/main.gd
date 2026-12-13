@@ -985,14 +985,9 @@ func _bus_fit() -> void:
 		for b in depots:
 			if b.data.get("kind", "") != "bus_depot":
 				continue
-			var spot := ParkMap.NO_CELL
 			var size := Building.footprint("bus_stop", 0)
-			for r in range(1, 26):
-				for dz in range(-r, r + 1):
-					for dx in range(-r, r + 1):
-						var o := b.origin + Vector2i(dx, dz)
-						if spot == ParkMap.NO_CELL and maxi(absi(dx), absi(dz)) == r and map.footprint_ok(o, size) and map.footprint_touches_path(o, size) and map.footprint_touches_road(o, size):
-							spot = o
+			var spot := ParkMap.first_in_rings(b.origin, 25, func(at: Vector2i) -> bool:
+				return map.footprint_ok(at, size) and map.footprint_touches_path(at, size) and map.footprint_touches_road(at, size), 1)
 			if spot != ParkMap.NO_CELL:
 				BuildTool.spawn_building("bus_stop", spot)
 				placed += 1
@@ -1708,14 +1703,9 @@ func _fence_test() -> void:
 ## cells, where it fits and touches a path.
 func _place_near(type: String, want: Vector2i, radius: int) -> Building:
 	var size := Building.footprint(type, 0)
-	for r in radius + 1:
-		for dz in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if maxi(absi(dx), absi(dz)) != r:
-					continue
-				var o := want + Vector2i(dx, dz)
-				if map.footprint_ok(o, size) and map.footprint_touches_path(o, size):
-					return BuildTool.spawn_building(type, o)
+	var o := ParkMap.first_in_rings(want, radius, func(at: Vector2i) -> bool: return map.footprint_ok(at, size) and map.footprint_touches_path(at, size))
+	if o != ParkMap.NO_CELL:
+		return BuildTool.spawn_building(type, o)
 	print("could not place ", type)
 	return null
 
@@ -1724,21 +1714,16 @@ func _place_near(type: String, want: Vector2i, radius: int) -> Building:
 ## land outside every exhibit.
 func _place_off_path(type: String, want: Vector2i, radius: int) -> Building:
 	var size := Building.footprint(type, 0)
-	for r in radius + 1:
-		for dz in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if maxi(absi(dx), absi(dz)) != r:
-					continue
-				var o := want + Vector2i(dx, dz)
-				if not map.footprint_ok(o, size) or map.is_exhibit(map.region_of(o)):
-					continue
-				var clear := true
-				for z in range(o.y - 3, o.y + size.y + 3):
-					for x in range(o.x - 3, o.x + size.x + 3):
-						if map.in_bounds(Vector2i(x, z)) and map.path[map.idx(x, z)] == 1:
-							clear = false
-				if clear:
-					return BuildTool.spawn_building(type, o)
+	var o := ParkMap.first_in_rings(want, radius, func(at: Vector2i) -> bool:
+		if not map.footprint_ok(at, size) or map.is_exhibit(map.region_of(at)):
+			return false
+		for z in range(at.y - 3, at.y + size.y + 3):
+			for x in range(at.x - 3, at.x + size.x + 3):
+				if map.in_bounds(Vector2i(x, z)) and map.path[map.idx(x, z)] == 1:
+					return false
+		return true)
+	if o != ParkMap.NO_CELL:
+		return BuildTool.spawn_building(type, o)
 	print("could not place ", type)
 	return null
 
@@ -4216,21 +4201,17 @@ func _balloon_show() -> void:
 	var cx := LANDING.x
 	map.add_paths(_line(Vector2i(cx + 1, 12), Vector2i(cx + 16, 12)))
 	var size := Building.footprint("balloon_field", 0)
-	for r in range(0, 8):
-		for dz in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				var o := Vector2i(cx + 9 + dx, 8 + dz)
-				if maxi(absi(dx), absi(dz)) == r and map.footprint_ok(o, size) and map.footprint_touches_path(o, size):
-					var field := BuildTool.spawn_building("balloon_field", o)
-					var spare := BuildTool.spawn_building("balloon_field", o + Vector2i(5, 0)) if map.footprint_ok(o + Vector2i(5, 0), size) else null
-					var bl: Balloon = field.get_node("Balloon")
-					bl.show_flight()
-					print("BALLOONS field at cell (%d, %d), second %s, balloon over cell (%d, %d)" % [o.x, o.y, spare != null, floori(bl.position.x / Game.CELL), floori(bl.position.z / Game.CELL)])
-					if not _args.has("cam"):
-						rig.target = bl.eye() + Vector3(0, 2.0, 0)
-						rig.lift = rig.target.y - terrain.height_at(rig.target.x, rig.target.z)
-						rig.set_view(2.5, 0.25, 30.0)
-					return
+	var o := ParkMap.first_in_rings(Vector2i(cx + 9, 8), 7, func(at: Vector2i) -> bool: return map.footprint_ok(at, size) and map.footprint_touches_path(at, size))
+	if o != ParkMap.NO_CELL:
+		var field := BuildTool.spawn_building("balloon_field", o)
+		var spare := BuildTool.spawn_building("balloon_field", o + Vector2i(5, 0)) if map.footprint_ok(o + Vector2i(5, 0), size) else null
+		var bl: Balloon = field.get_node("Balloon")
+		bl.show_flight()
+		print("BALLOONS field at cell (%d, %d), second %s, balloon over cell (%d, %d)" % [o.x, o.y, spare != null, floori(bl.position.x / Game.CELL), floori(bl.position.z / Game.CELL)])
+		if not _args.has("cam"):
+			rig.target = bl.eye() + Vector3(0, 2.0, 0)
+			rig.lift = rig.target.y - terrain.height_at(rig.target.x, rig.target.z)
+			rig.set_view(2.5, 0.25, 30.0)
 
 
 ## --balloontest (with --demo): a Balloon Ride off a new path near the gate;
@@ -4244,12 +4225,9 @@ func _balloon_test() -> void:
 		map.add_paths(_line(Vector2i(cx + 1, 12), Vector2i(cx + 16, 12)))
 		var field: Building = null
 		var size := Building.footprint("balloon_field", 0)
-		for r in range(0, 8):
-			for dz in range(-r, r + 1):
-				for dx in range(-r, r + 1):
-					var o := Vector2i(cx + 9 + dx, 8 + dz)
-					if field == null and maxi(absi(dx), absi(dz)) == r and map.footprint_ok(o, size) and map.footprint_touches_path(o, size):
-						field = BuildTool.spawn_building("balloon_field", o)
+		var o := ParkMap.first_in_rings(Vector2i(cx + 9, 8), 7, func(at: Vector2i) -> bool: return map.footprint_ok(at, size) and map.footprint_touches_path(at, size))
+		if o != ParkMap.NO_CELL:
+			field = BuildTool.spawn_building("balloon_field", o)
 		var info := Party.roll()
 		while (info["ages"] as Array).size() < 2:
 			info = Party.roll()
