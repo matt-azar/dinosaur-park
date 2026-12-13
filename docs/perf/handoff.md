@@ -121,7 +121,7 @@ Next, in order:
 2. The block merge on real hardware: benchmark before (96e8820) and after, the time `BuildingDraw._part` takes while loading (0.4 s for 35 models in software rendering, mostly reading textures back), a look at far buildings at 30 m on Low (256-pixel layers).
 3. The viewing platform, tower, dome and dome entrance are not merged (25 of 164 buildings on the showcase): find the material of their plain parts in `RideModels.deck`.
 4. Near trees by chunk: done 2026-12-13 (`rendering.md`, step 8; Medium showcase 55 to 105 fewer draw calls a shot). Still to see on real hardware: the benchmark before and after (`--nomergetrees` is the before) and a merge's time on the laptop.
-5. Mipmaps on the 75 model textures imported without them (`assets/environment/*.import`).
+5. Mipmaps on the 75 model textures imported without them: done 2026-12-13 (`rendering.md`, step 9). VRAM compression of the model textures is left as a choice for Matt, to be measured on the laptop first.
 6. Presets retuned to the targets, `./play --benchmark=all` on both machines, the final table in `rendering.md`.
 
 How to measure: `--rendercount --rcquick --nohud` under `xvfb-run` gives true draw calls and triangles in the cloud (the command is at the top of `rendering.md`), `--rcshots=DIR` the pictures, `--rctime` milliseconds by kind on a real card only. Frame rates come only from `./play --benchmark` on Matt's machines, reached by Remote Control.

@@ -194,6 +194,12 @@ The pictures match (side by side, enlarged crops and a difference image: mean di
 
 `--treetest` (with `--demo`, in the suite): the kernel's surface against the engine's own conversion of the same trees (format, counts, points, normals and tangents within one step, attribute, index and level lists byte for byte), then whole under the camera, simple around it, the MultiMeshes hidden, and after a tree is planted the chunk back on its MultiMeshes and then merged again with the tree in it.
 
+## Step 9: mipmaps on every model texture (2026-12-13)
+
+75 of the 109 textures in `assets/environment/` were imported without mipmaps (`mipmaps/generate=false` in their `.import`: most buildings, the office furniture, the survival kit, the ruins, goats, pigs, vultures and the two giant trees). Far off, a texture without mipmaps is read a texel here and there across the whole image, which shimmers as the camera moves and misses the graphics card's texture cache. All 109 now have them. The import of the 75 grows from 24.2 MB to 35.4 MB (they stay lossless, as before), and their video memory by a third (about 164 MB to 218 MB if every one is loaded; a park loads only the models it uses). The five shots side by side match (mean difference 0.9 to 4.3 of 255, nearly all of it people who walk differently now that each park has its own random seed); far buildings are a touch smoother. The draw counts are unchanged. Any machine reimports them by itself after the pull (10 s here).
+
+Not done, a choice for Matt: every model texture is uncompressed in video memory (compress mode lossless or lossy, which only shrinks the file). Imported as VRAM compressed (S3TC on the desktop) they would take about a quarter to a sixth of the memory and of the bandwidth on the laptop's shared memory, which is likely worth something on its GPU, at the cost of block artifacts on the fal textures and larger files (about 0.7 to 1.4 MB a 1024-pixel texture with mipmaps, against 0.1 to 0.5 MB now). Measure on the laptop before deciding.
+
 ## The depth pass and filtering trial on the laptop (2026-12-13)
 
 `./play --benchmark=0` and `=1` on `mjapc` (dev 60a2a05, mains, 941 x 1030, a user folder a run), four variants by `override.cfg`, twice: A as is, B depth pass off, C anisotropic filtering 0, D both. The laptop was in use, so half the runs were disturbed (a key press set double speed, a pause, the window on the other screen). From the runs that held up:
@@ -213,6 +219,6 @@ Where this stopped on 2026-12-13 (Matt's limit), in the order to pick it up:
 2. Step 7 on real hardware: the benchmark before and after on both machines, the time to prepare the layers while loading, and how the 256-pixel layers look at 30 m on Low.
 3. The viewing buildings into the blocks (find their plain material in `RideModels.deck`).
 4. Near trees merged by chunk: done (step 8). On real hardware still to see: the benchmark before and after, and a merge's time on the laptop's processor. If video memory is short on the laptop, the simple meshes could be let go nearer (`_tree_levels`).
-5. Model textures: 75 of 109 are imported without mipmaps (`assets/environment/*.import`, `mipmaps/generate=false`) and all are uncompressed in video memory.
+5. Model textures: mipmaps on all of them (step 9). Still open: VRAM compression (step 9's last paragraph), to be measured on the laptop.
 6. A plain far level for fences, small things culled by distance, slower skeletons far off (with workstream D), vehicles (up to 57 draw calls, `vehicle.gd` is workstream G's).
 7. The presets retuned (Low for the laptop at 30 fps, Medium and High for 60 on `omarchy`, first person first), `./play --benchmark=all` on both machines, and this file's final table.
