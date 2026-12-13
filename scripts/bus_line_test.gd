@@ -8,12 +8,14 @@ extends Node
 ##    of their own over the stops nearest them, lines meet at a shared stop,
 ##    depots close together share a line, a depot with no stop of its own and
 ##    one with a single stop still put their buses on a line, a ride with a
-##    change costs the change, measured legs move the timetable and are saved.
+##    change costs the change, measured legs move the timetable, measured
+##    waits the wait guests reckon with, and both are saved.
 ##  - In the park: a line by the landing and one on a path network 90 cells
 ##    out, joined to the park only by the bus. A guest sent from the landing to
 ##    the far network plans two legs, rides the first line, changes at the
-##    shared stop, rides the second and gets there. A hungry guest does not
-##    queue for that trip, one on his way out still does.
+##    shared stop, rides the second and gets there. A hungry guest with food
+##    on his way to the stop still plans the trip (he eats there first), with
+##    no food on the way he does not queue for it, on his way out he still does.
 
 var main: Node
 var _frame := 0
@@ -118,10 +120,18 @@ func _unit() -> void:
 	_check(l1.lap() > was + 100.0, "a slow measured leg lengthens the lap (%.0f to %.0f s)" % [was, l1.lap()])
 	bl._reckon()
 	_check(bl.cost(s1, s5) > across + 200.0 * BusLines.RIDE_WEIGHT * 0.9, "and the trips through it")
+	# A long measured wait at a stop is what guests reckon with there.
+	var w0 := bl.wait_at(l1, i, 1)
+	for k in 30:
+		bl.learn_wait(l1, s1, 150.0)
+	var w1 := bl.wait_at(l1, i, 1)
+	_check(is_equal_approx(w0, l1.gap() * 0.5) and w1 > 140.0, "a long measured wait at a stop is what guests reckon with (%.0f to %.0f s)" % [w0, w1])
 	var copy := BusLines.new()
 	copy.from_dict(JSON.parse_string(JSON.stringify(bl.to_dict())))
 	copy.update(stops, fleet)
 	_check(absf(copy.line_of_depot(d1).lap() - l1.lap()) < 1.0, "measured legs survive saving (%.0f against %.0f s)" % [copy.line_of_depot(d1).lap(), l1.lap()])
+	var cl := copy.line_of_depot(d1)
+	_check(absf(copy.wait_at(cl, cl.stops.find(s1), 1) - w1) < 1.0, "and measured waits")
 	# A depot near another shares its line, one with no stop of its own lends
 	# its bus to the nearest line, and one with a single stop still runs.
 	var d3 := _depot(Vector2i(20, 12), 1, fleet)
@@ -223,8 +233,20 @@ func _send() -> void:
 	var hungry := _guest()
 	hungry.frozen = true
 	hungry.hunger = 0.62
+	# With food on his way to the stop he eats there first and still rides;
+	# with none (every food place shut for the check) he walks.
 	hungry._route_to_cell(_goal)
-	_check(hungry._bus.is_empty(), "a hungry guest does not queue for a long ride")
+	var food := hungry._chance_on_way("hunger", null).x
+	_check(not hungry._bus.is_empty() and food >= 0.0 and food < 6.6, "a hungry guest with food on his way to the stop still rides (food in %.0f s)" % food)
+	var shut: Array[Building] = []
+	for b in Game.buildings:
+		if not b.broken and ["hunger", "meal"].has(String(b.data.get("serves", ""))):
+			b.broken = true
+			shut.append(b)
+	hungry._route_to_cell(_goal)
+	_check(hungry._bus.is_empty(), "a hungry guest with no food on the way does not queue for a long ride")
+	for b in shut:
+		b.broken = false
 	hungry.state = Visitor.S.LEAVE
 	hungry._route_to_cell(_goal)
 	_check(not hungry._bus.is_empty(), "on his way out he still rides")

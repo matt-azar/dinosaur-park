@@ -15,7 +15,10 @@ extends Node
 ##     the feedback (Game.feedback_summary, the advice) and that it is saved;
 ##   - stops on the way (Visitor._passing, Matt 2026-12-13): a guest with a
 ##     need steps into a stand he passes whatever he was going to, and then
-##     carries on there; an impulse now and then, never without the money.
+##     carries on there; an impulse now and then, never without the money;
+##     needs are seen to on the way and are a destination only once urgent
+##     (Visitor.URGENT): a weaker need takes him in when the next chance on
+##     his way would come too late, or once he has passed up several.
 ## Prints `TASTE` lines and `TASTETEST PASS` or `FAIL`.
 
 var _ticks := 0
@@ -311,6 +314,63 @@ func _stops() -> void:
 	var share := stops / 200.0
 	print("TASTE impulse stops at a food stand at hunger 0.3: %d%% (with money), %d without" % [roundi(share * 100.0), broke])
 	_check(share > 0.07 and share < 0.25 and broke == 0, "impulse stops: %d%% with money, %d without" % [roundi(share * 100.0), broke])
+	# Needs are seen to on the way, a destination only once urgent (Matt).
+	for h: float in [0.6, 0.7]:
+		g.hunger = h
+		g.thirst = 0.0
+		g.bladder = 0.0
+		g._goal_building = null
+		g._resume = {}
+		g.plan = "exhibit"
+		g.state = Visitor.S.WALK
+		g._choose_destination()
+		var fed := g.plan == "hunger" or g.plan == "meal"
+		_check(fed == (h > float(Visitor.URGENT["hunger"])), "at hunger %.1f he %s make food his destination (plan %s)" % [h, "does not" if h < 0.65 else "does", g.plan])
+	# Foresight: at 0.4 (under PASS_NEED) he steps in only if no other food
+	# comes on his way before the need would turn urgent; after passing up
+	# four places, 0.32 is enough.
+	for k in 2:
+		g.hunger = 0.4 if k == 0 else 0.32
+		g._goal_building = null
+		g._resume = {}
+		g.state = Visitor.S.WALK
+		g._passed.clear()
+		g._passed_need.clear()
+		g._passed_up = {} if k == 0 else {"hunger": {1: true, 2: true, 3: true, 4: true}}
+		g._impulse_t = 100.0
+		g._route_to_cell(far)
+		g.plan = "exhibit"
+		var next := g._next_chance("hunger", stand)
+		var soon := (float(Visitor.URGENT["hunger"]) - g.hunger) / float(Visitor.NEED_RATE["hunger"])
+		g._passing(0.5)
+		if k == 0:
+			print("TASTE at hunger 0.4 passing a stand: the next food on his way in %.0f s, urgent in %.0f s, plan %s" % [next, soon, g.plan])
+			_check((g.plan == "hunger") == (next > soon), "at hunger 0.4 he steps in only when the next chance comes too late (next %.0f s, urgent in %.0f s, plan %s)" % [next, soon, g.plan])
+		else:
+			_check(g.plan == "hunger", "at hunger 0.32, having passed up four places, he steps in (plan %s)" % g.plan)
+	# A meal is a sit-down too: a tired guest with some appetite stops at a
+	# restaurant he passes, a fresh one with the same appetite does not.
+	var diner: Building = null
+	for b in Game.buildings:
+		if String(b.data.get("serves", "")) == "meal" and not b.broken:
+			diner = b
+			break
+	_check(diner != null, "no restaurant in the park")
+	if diner != null:
+		g.state = Visitor.S.WALK
+		g._goal_building = null
+		g._route_to_cell(far)
+		g.plan = "exhibit"
+		g.hunger = 0.31
+		g.thirst = 0.0
+		g.energy = 1.0
+		g._passed_up = {}
+		var fresh := g._pass_need(diner, "meal")
+		g.energy = 0.35
+		var tired := g._pass_need(diner, "meal")
+		g.energy = 1.0
+		print("TASTE passing a restaurant at hunger 0.31: fresh '%s', tired '%s'" % [fresh, tired])
+		_check(fresh == "" and tired == "energy", "a tired guest with some appetite stops for a meal, a fresh one does not (%s, %s)" % [fresh, tired])
 	_drop([g])
 
 

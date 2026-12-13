@@ -758,6 +758,7 @@ func _wait_over() -> void:
 			_queue_over()
 		S.WAIT_BUS:
 			thoughts["bus_slow"] = true
+			_waited()
 			_give_up_bus()
 
 
@@ -1419,7 +1420,8 @@ func _think(tdt: float) -> void:
 		return
 	_need_t -= tdt
 	# Waiting at a bus stop counts too: they step out of the queue to the
-	# restroom or the drinks stand rather than stand there in need.
+	# restroom or the drinks stand rather than stand there in need. Then they
+	# carry on to where they were going (`_resume`), by bus again if it pays.
 	if (state == S.WALK or state == S.WAIT_BUS) and _need_t <= 0.0:
 		var pressing := _pressing_need()
 		if pressing != "" and not (PLAN_SERVES[pressing] as Array).has(plan):
@@ -1427,7 +1429,11 @@ func _think(tdt: float) -> void:
 			var was_use := _use
 			var was_plan := plan
 			var was_state := state
+			var back := {}
+			if RESUME_PLANS.has(plan):
+				back = {"cell": _bus.get("goal", _goal_cell), "plan": plan, "b": _goal_building, "use": _use}
 			if _seek_needs():
+				_resume = back
 				if was_state == S.WAIT_BUS:
 					state = S.WALK
 			else:
@@ -1439,8 +1445,8 @@ func _think(tdt: float) -> void:
 				elif state == S.WALK and _route_n() == 0:
 					_choose_destination()
 	# Passing a stand, a shop or somewhere to sit: a need sees to itself on
-	# the way, and now and then something takes his fancy.
-	if state == S.WALK and _bus.is_empty() and not _hurry and on_deck == null:
+	# the way (to a bus stop too), and now and then something takes his fancy.
+	if state == S.WALK and not _hurry and on_deck == null:
 		_passing(tdt)
 	if state == S.WALK or state == S.PAUSE:
 		if Game.closed and not staying:
@@ -1582,8 +1588,8 @@ func _gripe_need(key: String, kind: String) -> void:
 ## where he was going (`_resume`, `_carry_on`). All figures are ours.
 const PASS_SERVES: Array[String] = ["hunger", "thirst", "meal", "bladder", "souvenir", "rest"]
 const PASS_REACH := 12.0      # meters from a building's middle that count as passing it
-## A need this strong takes him into a place he passes: below what sends him
-## looking for one (`_seek_needs`: 0.5 to 0.55, and 0.3 for a seat).
+## A need this strong takes him into a place he passes, well below what sends
+## him looking for one (`URGENT`, and 0.3 for a seat); weaker ones may too (below).
 const PASS_NEED := {"hunger": 0.45, "thirst": 0.4, "bladder": 0.3}
 const PASS_TIRED := 0.4
 ## An impulse: [the chance as he passes one, what the need (food, drink) or
@@ -1599,16 +1605,36 @@ const PASS_NEED_AGAIN := 20.0 # ...or a look at whether a need takes him in
 ## Only a door this many path cells' walk away is on his way (a building
 ## between two paths may have its door on the other one).
 const PASS_CELLS := 12
-## Already on his way to see to a need: only one as strong as would have sent
-## him looking (`_seek_needs`) takes him in somewhere else on the way.
+## Already on his way to see to a need: only a strong one takes him in
+## somewhere else on the way.
 const PASS_NEED_ON_TRIP := {"hunger": 0.55, "thirst": 0.5, "bladder": 0.5}
+## Seeing to needs on the way (Matt, 2026-12-13: "Food and restrooms should
+## rarely be a destination unless the need is urgent and the need shouldn't be
+## urgent if they've passed up many opportunities for food/restroom/drinks
+## along their routes", and not "stop at every restroom/food/drink stop"):
+## a need is a destination only once it is `URGENT` (`_seek_needs`, and it
+## interrupts what he is doing, `_pressing_need`). Before that he steps into a
+## place he passes that sees to it when the need is over `PASS_NEED`, lowered
+## by `PASS_UP_EASE` for each such place he has passed up since (at most
+## `PASS_UP_MOST`), or, over `NEED_FLOOR`, when it would turn urgent before the
+## next such place on the rest of his way (`_next_chance`; past the end of his
+## way he cannot tell, so the end and `NEED_LINGER` there count as the next,
+## and on his way to a bus stop the wait and the ride as well). Figures ours.
+const URGENT := {"hunger": 0.65, "thirst": 0.62, "bladder": 0.62}
+const NEED_RATE := {"hunger": 1.0 / 220.0, "thirst": 1.0 / 200.0, "bladder": 1.0 / 200.0}   # a second, on foot (GuestDraw)
+const NEED_FLOOR := {"hunger": 0.3, "thirst": 0.25, "bladder": 0.2}
+const NEED_LINGER := 45.0
+const PASS_UP_EASE := 0.04
+const PASS_UP_MOST := 4
+const ABOARD_NEEDS := 0.35   # needs grow at this share of the rate aboard (GuestDraw)
 const PASS_TIRED_ON_TRIP := 0.3
 const NEED_PLANS: Array[String] = ["hunger", "thirst", "meal", "bladder", "rest", "room", "first_aid"]
 ## Plans worth going back to after a stop on the way.
 const RESUME_PLANS: Array[String] = ["exhibit", "stroll", "souvenir", "museum", "view", "tour", "play"]
 
 var _passed := {}             # building instance id -> game time he last rolled for it
-var _passed_need := {}        # ...or last looked at it for a need
+var _passed_need := {}        # ...or last looked at it for a need: [game time, the need it took him in for or ""]
+var _passed_up := {}          # need -> {building id: true}, the places that see to it he has passed up since it was last low
 var _impulse_t := 0.0
 ## Where he was going when he stepped in somewhere: {"cell", "plan", "b", "use"}.
 var _resume := {}
@@ -1625,6 +1651,7 @@ func _passing(tdt: float) -> void:
 		return
 	var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
 	var trip := NEED_PLANS.has(plan)
+	var to_bus := not _bus.is_empty()   # on his way to a stop: needs only, no whims
 	for j in near:
 		var bv: Variant = _shops[j]
 		if not is_instance_valid(bv):
@@ -1634,16 +1661,18 @@ func _passing(tdt: float) -> void:
 			continue
 		var serves := String(b.data.get("serves", ""))
 		var id := b.get_instance_id()
-		var need := _pass_need(serves, trip)
-		if need != "":
-			if _passed_need.has(id) and now - float(_passed_need[id]) < PASS_NEED_AGAIN:
+		var looked: Array = _passed_need.get(id, [])
+		if looked.is_empty() or now - float(looked[0]) >= PASS_NEED_AGAIN or now < float(looked[0]):
+			var need := _pass_need(b, serves, trip)
+			_passed_need[id] = [now, need]
+			if need != "":
+				if not (PLAN_SERVES[need] as Array).has(plan) and _accepts_price(b) and _stop_at(b):
+					need_stops += 1
+					return
 				continue
-			_passed_need[id] = now
-			if not (PLAN_SERVES[need] as Array).has(plan) and _accepts_price(b) and _stop_at(b):
-				need_stops += 1
-				return
-			continue
-		if trip or _impulse_t > 0.0 or not IMPULSE.has(serves):
+		elif String(looked[1]) != "" and _need(String(looked[1])) > float(NEED_FLOOR.get(String(looked[1]), 0.0)):
+			continue   # it took him in a moment ago (and he could not go): not a whim now either
+		if trip or to_bus or _impulse_t > 0.0 or not IMPULSE.has(serves):
 			continue
 		if _passed.has(id) and now - float(_passed[id]) < PASS_AGAIN:
 			continue
@@ -1656,24 +1685,91 @@ func _passing(tdt: float) -> void:
 				return
 
 
-## The need a place he passes would see to, strong enough for him (his
-## party) to step in, or "". `trip`: already on his way to see to one.
-func _pass_need(serves: String, trip := false) -> String:
-	var at: Dictionary = PASS_NEED_ON_TRIP if trip else PASS_NEED
+## The need `b`, a place he passes, would see to that is strong enough for
+## him (his party) to step in, or "". `trip`: already on his way to see to one.
+func _pass_need(b: Building, serves: String, trip := false) -> String:
 	match serves:
 		"hunger":
-			return "hunger" if _need("hunger") > float(at["hunger"]) else ""
+			return "hunger" if _takes(b, "hunger", trip) else ""
 		"thirst":
-			return "thirst" if _need("thirst") > float(at["thirst"]) else ""
+			return "thirst" if _takes(b, "thirst", trip) else ""
 		"meal":
-			if _need("hunger") > float(at["hunger"]):
+			if _takes(b, "hunger", trip):
 				return "hunger"
-			return "thirst" if _need("thirst") > float(at["thirst"]) else ""
+			if _takes(b, "thirst", trip):
+				return "thirst"
+			# A meal is a sit-down too: a tired guest with some appetite stops
+			# for one (since meals stopped being a destination before hunger is
+			# urgent, guests were wearing out: 107 to 181 left worn out on the
+			# showcase in three days).
+			var tired := _need("energy") < (PASS_TIRED_ON_TRIP if trip else PASS_TIRED)
+			return "energy" if tired and _need("hunger") > float(NEED_FLOOR["hunger"]) else ""
 		"bladder":
-			return "bladder" if _need("bladder") > float(at["bladder"]) else ""
+			return "bladder" if _takes(b, "bladder", trip) else ""
 		"rest":
 			return "energy" if _need("energy") < (PASS_TIRED_ON_TRIP if trip else PASS_TIRED) else ""
 	return ""
+
+
+## Whether `need` takes him into `b` as he passes it (see `URGENT`); if not,
+## and the need is there at all, he has passed one up.
+func _takes(b: Building, need: String, trip: bool) -> bool:
+	var x := _need(need)
+	if trip:
+		return x > float(PASS_NEED_ON_TRIP[need])
+	if x <= float(NEED_FLOOR[need]):
+		_passed_up.erase(need)
+		return false
+	# Each place counts once, however long he lingers in sight of it.
+	var up: Dictionary = _passed_up.get(need, {})
+	if x > float(PASS_NEED[need]) - PASS_UP_EASE * mini(up.size(), PASS_UP_MOST):
+		return true
+	var soon := (float(URGENT[need]) - x) / float(NEED_RATE[need])
+	if _next_chance(need, b) > soon:
+		return true
+	up[b.get_instance_id()] = true
+	_passed_up[need] = up
+	return false
+
+
+## Seconds until his next chance to see to `need` after `skip`: the next place
+## on his way that sees to it at a price he would pay; with none, the whole way
+## and `NEED_LINGER` at its end, and on his way to a bus stop the wait and the
+## ride (where the need grows at `ABOARD_NEEDS`) before that.
+func _next_chance(need: String, skip: Building) -> float:
+	var on_way := _chance_on_way(need, skip)
+	if on_way.x >= 0.0:
+		return on_way.x
+	var t := on_way.y + NEED_LINGER
+	if not _bus.is_empty():
+		var wait := float(_bus.get("wait", 0.0))
+		t += wait + maxf(0.0, float(_bus.get("est", 0.0)) - wait) * ABOARD_NEEDS
+	return t
+
+
+## Seconds on foot to the first place along the rest of his way (not `skip`)
+## that sees to `need` at a price he would pay, -1 with none (x), and the
+## seconds the whole way takes (y).
+func _chance_on_way(need: String, skip: Building) -> Vector2:
+	var serves: Array = PLAN_SERVES[need]
+	var pts := _route
+	var m := 0.0
+	var at := position
+	for k in pts.size():
+		var p := pts[k]
+		m += Vector2(p.x - at.x, p.z - at.z).length()
+		at = p
+		# Every third point is close enough: PASS_REACH covers several cells.
+		if k % 3 != 2 and k != pts.size() - 1:
+			continue
+		for j in GuestDraw.kernel.near(GuestDraw.SHOPS, p, PASS_REACH):
+			var ov: Variant = _shops[j]
+			if not is_instance_valid(ov):
+				continue
+			var o: Building = ov
+			if o != skip and not o.broken and serves.has(String(o.data.get("serves", ""))) and _accepts_price(o):
+				return Vector2(m / _speed, -1.0)
+	return Vector2(-1.0, m / _speed)
 
 
 ## How likely he is to step in on a whim: more the hungrier or thirstier
@@ -1707,7 +1803,8 @@ func _impulse_odds(b: Building, serves: String) -> float:
 func _stop_at(b: Building) -> bool:
 	var back := {}
 	if RESUME_PLANS.has(plan):
-		var goal: Vector2i = _goal_cell
+		# On his way to a stop, the route ends there: the trip's goal is further.
+		var goal: Vector2i = _bus.get("goal", _goal_cell)
 		back = {"cell": goal, "plan": plan, "b": _goal_building, "use": _use}
 	var map := Game.map
 	var cells := map.access_cells(b, "visitor")
@@ -2277,11 +2374,11 @@ func _party_plan() -> String:
 func _pressing_need() -> String:
 	if party != null:
 		return party.pressing()
-	if _need("bladder") > 0.62:
+	if _need("bladder") > float(URGENT["bladder"]):
 		return "bladder"
-	if _need("thirst") > 0.62:
+	if _need("thirst") > float(URGENT["thirst"]):
 		return "thirst"
-	if _need("hunger") > 0.65:
+	if _need("hunger") > float(URGENT["hunger"]):
 		return "hunger"
 	if _need("energy") < 0.25:
 		return "energy"
@@ -2289,7 +2386,9 @@ func _pressing_need() -> String:
 
 
 ## Heads for whatever they need most (a seat, food, a drink, a restroom).
-## False if nothing presses, or nothing that would help can be reached.
+## False if nothing presses, or nothing that would help can be reached. Food,
+## drink and restrooms only once the need is `URGENT` (Matt, 2026-12-13; it was
+## 0.55, 0.5 and 0.5): before that they are seen to on the way (`_passing`).
 func _seek_needs() -> bool:
 	_use = ""
 	if _need("energy") < 0.3:
@@ -2298,15 +2397,15 @@ func _seek_needs() -> bool:
 		if _go_to_service(["rest", "meal"]):
 			return true
 		_no_seat = true
-	if _need("hunger") > 0.55:
+	if _need("hunger") > float(URGENT["hunger"]):
 		if _go_to_service(["hunger", "meal"]):
 			return true
 		_no_food = true
-	if _need("thirst") > 0.5:
+	if _need("thirst") > float(URGENT["thirst"]):
 		if _go_to_service(["thirst", "meal"]):
 			return true
 		_no_drink = true
-	if _need("bladder") > 0.5:
+	if _need("bladder") > float(URGENT["bladder"]):
 		if _go_to_service(["bladder"]):
 			return true
 		_no_restroom = true
@@ -2654,13 +2753,16 @@ func _route_to_cell(c: Vector2i) -> bool:
 	var plan := _plan_bus(c, _route_n() if walked else -1)
 	if plan.is_empty():
 		return walked
-	if not _walk_route(Game.staff.stop_walk_cell(plan["from"])):
+	if not _walk_route(Game.staff.stop_walk_cell(plan["from"])) or _presses_before_bus(plan):
 		return walked and _walk_route(c)
 	plan["goal"] = c
 	plan["leaving"] = state == S.LEAVE
 	plan["t0"] = time_in_park + float(_route_n()) * Game.CELL / _speed
 	plan["leg"] = 0
 	_bus = plan
+	# The way ahead now ends in a wait and a ride: places just passed by are
+	# looked at again with that in mind (`_next_chance`).
+	_passed_need.clear()
 	return true
 
 
@@ -2692,20 +2794,34 @@ func _plan_bus(goal: Vector2i, walk_len: int) -> Dictionary:
 		1.05 + 0.3 * (1.0 - _need("energy")), STOP_WALK)
 	if plan.is_empty() or state == S.LEAVE:
 		return plan
-	var walk := float(plan["walk"])
-	var wait := float(plan["wait"])
-	if walk + float(plan["est"]) + BUS_TIME_SPARE > time_left() or _presses_within(walk + wait * 1.5, float(plan["est"]) - wait):
+	if float(plan["walk"]) + float(plan["est"]) + BUS_TIME_SPARE > time_left():
 		return {}
 	return plan
 
 
-## A need of the party's would press within `before` game-seconds on foot and
-## at the stop (a slow bus included) and `aboard` seconds riding, when needs
-## grow at a third of the rate (`GuestDraw.needs_gd`).
-func _presses_within(before: float, aboard: float) -> bool:
-	var t := before + aboard * 0.35
-	return _need("bladder") + t / 200.0 > 0.62 or _need("thirst") + t / 200.0 > 0.62 \
-		or _need("hunger") + t / 220.0 > 0.65
+## A need of the party's would turn urgent on the walk to the stop (the route
+## he now has) or while waiting there, where it would take him out of the
+## queue, and no place on that walk sees to it first (one he would step into:
+## by then the need is over `NEED_FLOOR`). The wait counts half
+## again (buses run late). Aboard a need grows at `ABOARD_NEEDS` and does not
+## take him off, so the ride is not counted: he sees to it where he gets off
+## (Matt, 2026-12-13: the check turned down far more rides than needs ever
+## cut short). Leaving the park, no need keeps him off the bus.
+const WAIT_SPARE := 1.5
+func _presses_before_bus(plan: Dictionary) -> bool:
+	if state == S.LEAVE:
+		return false
+	var t := float(plan["walk_to"]) + float(plan["wait"]) * WAIT_SPARE
+	for need: String in URGENT:
+		var soon := (float(URGENT[need]) - _need(need)) / float(NEED_RATE[need])
+		if soon >= t:
+			continue
+		# The place must come before the need turns urgent, and once it is
+		# over the floor (`_takes`: below it he walks past).
+		var on_way := _chance_on_way(need, null).x
+		if on_way < 0.0 or on_way > soon or _need(need) + on_way * float(NEED_RATE[need]) <= float(NEED_FLOOR[need]):
+			return true
+	return false
 
 
 ## The stop this guest is riding to (for the bus), or null.
@@ -2728,9 +2844,22 @@ func waiting_for_bus(stop: Building, line := -1) -> bool:
 
 
 func board_bus() -> void:
+	_waited()
 	state = S.RIDE
 	hidden = true
 	_bus["on"] = time_in_park
+
+
+## Tells the line how long the party waited at the stop (`BusLines.learn_wait`):
+## when it boards, or gives up out of patience.
+func _waited() -> void:
+	if not _bus.has("at") or is_follower() or Game.staff == null:
+		return
+	var line: Variant = Game.staff.bus.line_by_id(int(_bus.get("line", -1)))
+	var stop := _bus_from()
+	if line != null and stop != null:
+		Game.staff.bus.learn_wait(line, stop, time_in_park - float(_bus["at"]))
+	_bus.erase("at")
 
 
 ## Aboard a bus that will not bring them where they meant to go: their stop is
@@ -2762,6 +2891,7 @@ func leave_bus(c: Vector2i) -> void:
 			_bus["from"] = at
 			_bus["to"] = to
 			_bus.erase("on")
+			_bus["at"] = time_in_park
 			state = S.WAIT_BUS
 			_wait = BUS_PATIENCE
 			(at as Building).queue.append(self)
@@ -2919,6 +3049,7 @@ func _arrive() -> void:
 	if not _bus.is_empty() and state != S.RIDE and state != S.WAIT_BUS:
 		var stop := _bus_from()
 		if is_instance_valid(stop) and Game.map.world_to_cell(position) == Game.staff.stop_walk_cell(stop):
+			_bus["at"] = time_in_park
 			state = S.WAIT_BUS
 			_wait = BUS_PATIENCE
 			stop.queue.append(self)

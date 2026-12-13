@@ -17,13 +17,15 @@ extends RefCounted
 ##   shortened by swapping (2-opt). One group of depots: one line through
 ##   every stop, as before.
 ## - Times: each leg (leaving one stop to leaving the next) a bus drives is
-##   measured, and the room left on a bus calling at each stop, as running
-##   means (LEARN). An unmeasured leg is guessed from its length. Both are
-##   kept by the stops' cells and saved, so a rebuilt line keeps them.
+##   measured, and the room left on a bus calling at each stop, and how long
+##   parties really wait there (2026-12-13: on busy stops by the gate it was
+##   often three times half the gap), as running means (LEARN). An unmeasured
+##   leg is guessed from its length. All are kept by the stops' cells and
+##   saved, so a rebuilt line keeps them.
 ## - Planning: seconds on foot to and from the stops, the wait (half the gap
 ##   between buses, a whole gap more for each busload queued ahead that the
-##   room on the bus will not take) and the ride, with any change of line,
-##   against the walk.
+##   room on the bus will not take, or the measured wait if longer) and the
+##   ride, with any change of line, against the walk.
 
 const GROUP := 24          # cells: depots this close share a line
 const ROAD := 1.35         # first guess of road length over the straight line
@@ -88,6 +90,7 @@ var _by_bus := {}          # Vehicle -> Line
 var _key := ""
 var _legs := {}            # Vector4i(stop cell a, stop cell b) -> seconds (measured)
 var _room := {}            # Vector4i(stop cell, depot origin) -> places free (measured)
+var _waits := {}           # Vector4i(stop cell, depot origin) -> seconds parties wait (measured)
 var _cells := {}           # Building -> walk cell, as of the last rebuild
 var _trips := {}           # stop -> {line id -> {stop -> [weighed seconds, segments, real seconds]}}
 var _best := {}            # stop -> {stop -> weighed seconds incl. half the first gap}
@@ -349,6 +352,22 @@ func learn_room(line: Line, s: Building, free: int) -> void:
 		line.room[i] = float(_room[k])
 
 
+## A party waited `seconds` at `s` for a bus of `line`: it boarded, or gave up
+## out of patience (Visitor).
+func learn_wait(line: Line, s: Building, seconds: float) -> void:
+	var k := _room_key(line, s)
+	_waits[k] = lerpf(float(_waits.get(k, line.gap() * 0.5)), seconds, LEARN)
+
+
+## Seconds a party of `ahead` places (itself and those queued before it) can
+## expect to wait at `line`'s stop `i`: half the gap, a whole gap more for
+## each busload the room on the bus will not take, or what parties there have
+## really waited, if longer.
+func wait_at(line: Line, i: int, ahead: int) -> float:
+	var wait := line.gap() * (0.5 + floorf(float(ahead) / maxf(2.0, line.room[i])))
+	return maxf(wait, float(_waits.get(_room_key(line, line.stops[i]), 0.0)))
+
+
 ## Keeps the trip table up to date (Staff, once a tick).
 func tick(dt: float) -> void:
 	_since += dt
@@ -490,7 +509,7 @@ func _nearest(p: Vector3) -> Building:
 ## Returns {"from", "to" (the first leg's stops), "line" (its line id),
 ## "legs": [[line id, from, to], ...], "est": seconds waiting and aboard,
 ## "wait": seconds of that waiting for the first bus, "walk": seconds on foot
-## to the first stop and from the last}.
+## to the first stop and from the last, "walk_to": of that, to the first}.
 func plan(start: Vector2i, goal: Vector2i, walk_n: int, graph: AStar2D, speed: float, party: int, slack: float, stop_walk: int) -> Dictionary:
 	if lines.is_empty() or start == ParkMap.NO_CELL or goal == ParkMap.NO_CELL:
 		return {}
@@ -511,7 +530,7 @@ func plan(start: Vector2i, goal: Vector2i, walk_n: int, graph: AStar2D, speed: f
 				var q := Game.live(x) as Visitor
 				if q != null and q.waiting_for_bus(from, line.id):
 					ahead += q.party_size()
-			var wait := line.gap() * (0.5 + floorf(float(ahead) / maxf(2.0, line.room[i])))
+			var wait := wait_at(line, i, ahead)
 			var row: Dictionary = rows.get(line.id, {})
 			for t: Array in tos:
 				var to: Building = t[0]
@@ -523,7 +542,7 @@ func plan(start: Vector2i, goal: Vector2i, walk_n: int, graph: AStar2D, speed: f
 					best_cost = felt
 					var legs: Array = ride[1]
 					best = {"from": from, "to": legs[0][2], "line": line.id, "legs": legs, "est": wait + float(ride[2]), "wait": wait,
-						"walk": (float(f[1]) + float(t[1])) * Game.CELL / speed}
+						"walk": (float(f[1]) + float(t[1])) * Game.CELL / speed, "walk_to": float(f[1]) * Game.CELL / speed}
 	if best.is_empty() or (walk_n >= 0 and best_cost >= walk_n * Game.CELL / speed * slack):
 		return {}
 	return best
@@ -678,15 +697,21 @@ func to_dict() -> Dictionary:
 	var room: Array = []
 	for k: Vector4i in _room:
 		room.append([k.x, k.y, k.z, k.w, snappedf(float(_room[k]), 0.01)])
-	return {"legs": legs, "room": room}
+	var waits: Array = []
+	for k: Vector4i in _waits:
+		waits.append([k.x, k.y, k.z, k.w, snappedf(float(_waits[k]), 0.01)])
+	return {"legs": legs, "room": room, "waits": waits}
 
 
 func from_dict(d: Dictionary) -> void:
 	_legs.clear()
 	_room.clear()
+	_waits.clear()
 	for e: Array in d.get("legs", []):
 		_legs[Vector4i(int(e[0]), int(e[1]), int(e[2]), int(e[3]))] = float(e[4])
 	for e: Array in d.get("room", []):
 		_room[Vector4i(int(e[0]), int(e[1]), int(e[2]), int(e[3]))] = float(e[4])
+	for e: Array in d.get("waits", []):
+		_waits[Vector4i(int(e[0]), int(e[1]), int(e[2]), int(e[3]))] = float(e[4])
 	_key = ""
 	_dirty = true

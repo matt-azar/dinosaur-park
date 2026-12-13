@@ -273,11 +273,11 @@ func pressing() -> String:
 		thirst = maxf(thirst, k.get_f(id, GuestDraw.THIRST))
 		hunger = maxf(hunger, k.get_f(id, GuestDraw.HUNGER))
 		energy = minf(energy, k.get_f(id, GuestDraw.ENERGY))
-	if bladder > 0.62:
+	if bladder > float(Visitor.URGENT["bladder"]):
 		return "bladder"
-	if thirst > 0.62:
+	if thirst > float(Visitor.URGENT["thirst"]):
 		return "thirst"
-	if hunger > 0.65:
+	if hunger > float(Visitor.URGENT["hunger"]):
 		return "hunger"
 	if energy < 0.25:
 		return "energy"
