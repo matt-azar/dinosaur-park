@@ -42,6 +42,7 @@ const SHOW_LOW := 0.65           # mean showing() seen that scores 0
 const SHOW_HIGH := 1.2           # ... and 1
 
 static var _cards := {}          # region -> Exhibit
+static var _planting := {}       # "region:species:most" -> [the map's state, cover_cells' answer]
 
 var region := -1
 var animals: Array[Dinosaur] = []
@@ -59,6 +60,7 @@ var _at := -100.0
 
 static func clear() -> void:
 	_cards.clear()
+	_planting.clear()
 
 
 ## The card for exhibit region `r` (null if it is not an exhibit or is empty).
@@ -467,6 +469,13 @@ static func cover_cells(r: int, species: String, most := MOST_PLANTED) -> Array[
 	var count := mini(cover_short(r, species), most)
 	if count <= 0:
 		return out
+	# Kept until anything on the map changes (about 5 ms an exhibit to work
+	# out, and Paula asks every review).
+	var name := "%d:%s:%d" % [r, species, most]
+	var state := [map.get_instance_id(), map.changes, map._k.rev()]
+	var kept: Array = _planting.get(name, [])
+	if not kept.is_empty() and kept[0] == state:
+		return (kept[1] as Array[Vector2i]).duplicate()
 	var cells: PackedInt32Array = map.region_cells.get(r, PackedInt32Array())
 	var gaps := _path_gaps(cells, 8)
 	# Further from the paths first, then by a hash of the cell (so it is not a
@@ -489,6 +498,7 @@ static func cover_cells(r: int, species: String, most := MOST_PLANTED) -> Array[
 	for k in mini(count, scored.size()):
 		var i := int(scored[scored.size() - 1 - k] & 0xffffffff)
 		out.append(Vector2i(i % map.n, i / map.n))
+	_planting[name] = [state, out.duplicate()]
 	return out
 
 

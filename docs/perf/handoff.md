@@ -33,7 +33,7 @@ Next, in order:
 1. Keep the plan's "What is on the tick" and "Where the pass stands" tables true as threads push. Answer requests for new slots in `Sim.ORDER` and for changes to contracts.
 2. Two calls of A's that Matt has not confirmed: dinosaurs' routes as a grid A* in the library (F, conditions in the plan under F), and tracks' prints by game time. Ask him once when he is back. Also mine, unconfirmed: the run seed rule (any flag keeps 12345, a player's park gets a new seed, not saved with the park).
 3. When H and E's presets land: the whole-game measurement, `./play --benchmark=all` on `omarchy` and on `mjapc`, and fill the empty mid-range row of the plan's Baseline. Look at the benchmark's `COST spike` lines too: a hitch over 33 ms misses the target even when the mean meets it.
-4. Done 2026-12-13 night: Dave's `Exhibit.blockers` runs in parts (at most 1.7 ms a tick, same answers) and Paula's `Exhibit.cover_cells` sorts in the engine (10 to 5.5 ms). What is left over 4 ms in the advisers is a park's first review only (see `docs/concepts/advisers-ui.md`).
+4. Done 2026-12-13 night: Dave's `Exhibit.blockers` runs in parts (at most 1.7 ms a tick, same answers) and Paula's `Exhibit.cover_cells` sorts in the engine (10 to 5.5 ms) and is kept until the map changes. What is left over 4 ms in the advisers is a park's first review only (see `docs/concepts/advisers-ui.md`).
 5. C offered guests in `main._checksum`'s general line (they are only in `tickguests`' today): it would hold saves to guests' places and timers to the bit. Not tried.
 
 ## B loading (finished)
