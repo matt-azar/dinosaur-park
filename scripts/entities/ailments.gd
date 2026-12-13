@@ -259,8 +259,11 @@ static func _spoil(pl: Player, sdt: float) -> void:
 		_age(Camp.dropped, sdt)
 
 
-## He ate a raw portion.
+## He ate a raw portion. Not in a mission, which has no ailments (`bitten`,
+## and `Survival.tick` never wears a sickness off there).
 static func ate_raw(pl: Player) -> void:
+	if Game.mission != null and is_instance_valid(Game.mission):
+		return
 	if _chance(RAW_SICK):
 		var was := pl.sick
 		pl.sick = SICK_TIME
