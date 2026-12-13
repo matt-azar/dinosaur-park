@@ -135,6 +135,7 @@ hittest      | --demo --hittest
 camptest     | --reserve --speed=4 --camptest
 swimpreyres  | --reserve --swimpreytest | SWIMPREYTEST PASS
 wildtest     | --reserve --speed=4 --wildtest
+animaltest   | --reserve --stock --animaltest
 outposttest  | --reserve --speed=4 --outposttest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest

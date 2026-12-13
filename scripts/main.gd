@@ -94,6 +94,7 @@ extends Node3D
 ##                       DIST meters (default 45) from the first Edmontosaurus, facing it, for pictures
 ##   --camp[=third|first|pack|axe]  with --reserve: a camp (hut, fire, fences) with the axe in hand; add --night
 ##   --rifletest         with --reserve --speed=4: the owner's rifle, stance and survival; prints RIFLETEST PASS
+##   --animaltest        with --reserve --stock: the animals' library against plain GDScript (needs, walking, the index); prints ANIMALTEST PASS
 ##   --wildtest          with --reserve --speed=4: scent, tracks, injuries, spoiled meat, spear, snare, cold, the night pack; prints WILDTEST PASS
 ##   --outposttest       with --reserve --speed=4: the abandoned outpost's ruins, crates, parts, notes and the rescue; prints OUTPOSTTEST PASS
 ##   --camptest          with --reserve --speed=4: axe, wood, building, fire, meat, the pack and the hut; prints CAMPTEST PASS
@@ -2747,6 +2748,8 @@ func _ready() -> void:
 		add_child(_test_script("camp_test").new())
 	if _args.has("wildtest"):
 		add_child(_test_script("wild_test").new())
+	if _args.has("animaltest"):
+		add_child(_test_script("animal_test").new())
 	if _args.has("outposttest"):
 		add_child(_test_script("outpost_test").new())
 	# --reserve --reservetest (scripts/reserve_test.gd): the nature reserve.
