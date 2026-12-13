@@ -227,6 +227,28 @@ Rerun on Low on an idle laptop (2026-12-13 04:07-04:20 local, dev e2be245, A B A
 
 Decision: keep the depth pass on. About 3% on Low in the strategy view, nothing in first person (the view the targets are for), and a GPU cost on Medium. It is a project setting read at startup, so no preset can switch it.
 
+## The pass on real hardware, and the presets (2026-12-13)
+
+`./play --benchmark=all` on `omarchy` (the mid-range reference: i7-9750H, GTX 1660 Ti on NVIDIA 620.85.02, fullscreen 1920 x 1080, mains, "performance" profile), dev 843f8f8, the handoff's recipe: A as on dev, B `--nomergetrees`, A again, one user folder of its own for the three (so only the first had no shader cache). Hyprland ignores `--fullscreen` at start and tiles the window, so each run was made fullscreen by hand under the loading screen; every report says Window (1920, 1080). The CPU package reached 95 to 100 C in every run, as on 2026-12-12. No errors in any log. Copies of the reports: `~/dinopark-bench-2026-12-13/` on `omarchy`, key lines in project files `perf-rendering/omarchy-2026-12-13-after-pass.md`.
+
+| Preset | first five, fps, 2026-12-12 (b19737c) | first five now, A / A again | walk (first person) now | first five, mean ms | GPU ms | draw CPU ms | draw calls | triangles |
+|---|---|---|---|---|---|---|---|---|
+| Low | 87.6 | 211.0 / 210.8 | 208.6 / 207.3 | 4.74 | 1.98 | 1.57 | 324 | 686k |
+| Medium | 81.2 | 169.3 / 166.3 | 176.8 / 170.8 | 5.91 | 3.26 | 2.05 | 428 | 1,433k |
+| High | 78.2 | 151.6 / 146.2 | 161.5 / 156.9 | 6.60 | 4.98 | 2.33 | 552 | 2,628k |
+| Ultra | 74.8 | 109.6 / 108.6 | 162.4 / 165.6 | 9.12 | 7.65 | 2.78 | 792 | 4,728k |
+
+- The frame is about half what it was, and the game logic most of the gain: at Medium the guests are 0.51 ms a frame (3.14 in phase 0), the animals 0.73 (1.42), staff 0.39 (1.27), vehicles 0.21 (1.00); the engine's own share 2.76 ms (3.66). Ultra now leans on the card (7.7 of 9.2 ms); the other presets leave it idle 2 to 5 ms a frame.
+- 1% lows in the first five: Low 92, Medium 80, High 71 to 73, Ultra 54 to 55. Rare frames of 16 to 37 ms are a guests' tick (`park_sim`, 6 to 7 ms), a staff or vehicles tick (5 to 7 ms) or a guests' settle (4 to 6 ms) landing together; none over 33 ms outside the walk stall below.
+- The near-tree merge (step 8), A against B: A faster at every preset (first five Low 3.5%, Medium 7.2%, High 7.8%, Ultra 3.8%; A to A differs by up to 3.6%), with fewer draw calls (Medium 428 against 507, High 552 against 729, Ultra 792 against 1,109) and lower draw CPU and GPU, for 8% (Low) to 27% (Ultra) more triangles. It stays.
+- The first time into first person (at Low, before the first pass): 216 ms without a shader cache (a first run), 22 ms with it.
+- A stall at the start of each preset's walk shot, with the cache too: one engine frame of 84 to 167 ms at Medium and 204 to 555 ms at High, then one of 30 to 75 ms, which takes the walk's 1% low to 42 to 55 fps at Medium and 23 to 38 at High. Low (no shadows) and Ultra show none. The likely cause is the preset change before it rather than walk mode itself: each pass changes the shadow settings (off at Low, then on at Medium, then a higher level at High), and walk mode's shadow kind is warmed under the loading screen only for the settings the game started with. Not looked into further. Players rarely change presets, so it is left as a note under "Left to do".
+- At Low, frames of about 40 ms once a shot are the benchmark saving its pictures (`ui.late`, first pass only), kept out of the figures.
+
+`mjapc` (the Low check, i7-10510U, Intel UHD) on Low, dev e2be245, six clean runs on an idle laptop (the depth pass rerun above): 72.6 fps, 1% low 34.1, every shot 65 to 80 fps (the slowest, `low`, 15.24 ms), walk 12.47 ms (80 fps). It was 42.3 on 2026-12-12.
+
+Presets: unchanged. Both targets are met with room to spare: Low on `mjapc` at 30 fps or more in every shot, its 1% low (34) just over the floor, so Low gets nothing heavier; every preset on `omarchy` at 2.4 to 3.5 times the 60 fps goal in first person, Ultra included. Nothing needs cutting. What the headroom on `omarchy` could buy (a heavier Ultra, or a starting preset chosen by the graphics card) is new work and Matt's call, not a retune.
+
 ## Left to do
 
 Where this stopped on 2026-12-13 (Matt's limit), in the order to pick it up:
@@ -234,8 +256,8 @@ Where this stopped on 2026-12-13 (Matt's limit), in the order to pick it up:
 1. The depth pass and filtering trial on `mjapc` ran (see above): leave both as they are at Medium and above. Still open: the depth pass on Low (rerun on an idle laptop), then A and B on `omarchy`. The original instructions: Run `./play --benchmark=0` and `--benchmark=1` with a user folder of its own, each of A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both, twice in the order A B C D A B C D, the variants by an untracked `override.cfg` in the project root (delete it afterward, and check the laptop for one left behind). Then A and B at Medium, High and Ultra on `omarchy`. If the depth pass loses on both machines, turn it off in `project.godot` (`[rendering]` is workstream B's) and set anisotropic filtering by preset.
 2. Step 7 on real hardware: the benchmark before and after on both machines, the time to prepare the layers while loading, and how the 256-pixel layers look at 30 m on Low.
 3. The viewing buildings into the blocks: done (step 10), all but the domes (glass).
-4. Near trees merged by chunk: done (step 8). On real hardware still to see: the benchmark before and after, and a merge's time on the laptop's processor. If video memory is short on the laptop, the simple meshes could be let go nearer (`_tree_levels`).
+4. Near trees merged by chunk: done (step 8). On `omarchy` the merge is 3.5 to 7.8% faster (see "The pass on real hardware"). Still to see: a merge's time on the old laptop's processor. If video memory is short on the laptop, the simple meshes could be let go nearer (`_tree_levels`).
 5. Model textures: mipmaps on all of them (step 9). Still open: VRAM compression (step 9's last paragraph), to be measured on the laptop.
 6. A plain far level for fences, small things culled by distance, slower skeletons far off (with workstream D), vehicles (up to 57 draw calls, `vehicle.gd` is workstream G's).
-7. The presets retuned (Low for the laptop at 30 fps, Medium and High for 60 on `omarchy`, first person first: the benchmark's `walk` shot, step 12), `./play --benchmark=all` on both machines, and this file's final table.
-8. The rest of the first step into walk mode on a first run (1.9 s in software rendering after step 12, 0.7 s once the shader cache holds it; see what the laptop shows on the benchmark's `The first time into first person` line): a warm-up of every material in both shadow kinds under the loading screen.
+7. Done 2026-12-13: the benchmark on both machines and the presets (unchanged), see "The pass on real hardware" above.
+8. The stall into walk mode after a preset change (Medium 84 to 167 ms, High 204 to 555 ms on `omarchy`, shader cache or not; see "The pass on real hardware"), and the rest of the first step into walk mode on a first run (216 ms at Low on `omarchy` without the cache, 22 with it) (1.9 s in software rendering after step 12, 0.7 s once the shader cache holds it; see what the laptop shows on the benchmark's `The first time into first person` line): a warm-up of every material in both shadow kinds under the loading screen.
