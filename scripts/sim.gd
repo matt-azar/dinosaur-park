@@ -24,6 +24,26 @@ extends Node
 ## Code not yet converted still steps in `_process` with `Game.sim_dt(delta)`,
 ## which is what it always was, so files convert one at a time.
 ##
+## Work a tick leaves for later ("settling"): a tick's costly decisions (a
+## guest's thought) need not all run in the frame of the tick, which at speed
+## 1 is one long frame in four. A system may queue them in `sim_tick` and
+## offer a third function beside `sim_tick` and `draw_frame`:
+##
+##   func sim_settle(share: float) -> void   # do `share` (0 to 1) of what is still queued, in the queue's order
+##
+## Sim calls it after a frame's ticks and before the draws, with the share
+## that spreads the queue evenly over the frames until the next tick, and
+## with 1.0 before every tick (on every system, before any system steps), so
+## nothing a tick queued is ever left when the next begins. The rules: the
+## queue and its order are fixed by the tick; the work must decide the same
+## if it all ran at the end of its own tick (that is how every locked and
+## `--unlocked` test runs it: `spread` is off there and the share is always
+## 1.0); it draws random numbers from a stream of its own; and it must not
+## read what another system's settling writes. Between ticks it may see the
+## drawn places of things that are eased, a tick old at most: fine for play,
+## never to be relied on. `Sim.settle()` finishes everything at once (a
+## checksum, a save).
+##
 ## Tests: `--ticks=N` runs N ticks and quits with a `TICKS` line (the park's
 ## checksum). It locks the tick to the frame: every frame is one tick, for
 ## everything. Unconverted code gets `TICK` from `Game.sim_dt`, and with the
@@ -103,6 +123,11 @@ var deterministic := false
 var threads := 1
 ## True once a --ticks run has done its ticks: the frame after the last one.
 var finished := false
+## Whether what a tick queues for settling is spread over the frames until the
+## next tick (play, and `--spread` in a test that proves a system's settling
+## decides the same either way), or finished in the tick's own frame (every
+## other run that counts ticks, locked or `--unlocked`, and `--nospread`).
+var spread := true
 ## The library's core (`DinoparkNative`).
 var core: Object = null
 
@@ -114,6 +139,7 @@ var _holds := {}                     # why ticks are held (Sim.hold)
 var _by_slot := {}                   # slot -> Array of systems
 var _tickers: Array = []             # [system, cost key], in ORDER
 var _drawers: Array = []
+var _settlers: Array = []
 var _stale := false                  # _tickers and _drawers need rebuilding
 
 # Costs, in microseconds since cost_reset().
@@ -158,6 +184,8 @@ func _init() -> void:
 		threads = 1
 	elif "--unlocked" in OS.get_cmdline_user_args():
 		locked = false
+	spread = ("--spread" in OS.get_cmdline_user_args()
+		or (_goal == 0 and not deterministic and not ("--nospread" in OS.get_cmdline_user_args())))
 	_fixed_fps = _engine_fixed_fps()
 	core.call("set_threads", threads)
 
@@ -257,6 +285,21 @@ func release(why: String) -> void:
 	_holds.erase(why)
 
 
+## True while anything holds the ticks.
+func held() -> bool:
+	return not _holds.is_empty()
+
+
+## Finishes what the last tick queued for later, on every system: before a
+## checksum or a save, so that they read the whole of a tick.
+func settle() -> void:
+	if _park == null or tick == 0:
+		return
+	if _stale:
+		_rebuild()
+	_settle(1.0)
+
+
 ## Game-seconds simulated on ticks since the park started.
 func now() -> float:
 	return tick * TICK
@@ -276,6 +319,7 @@ func _rebuild() -> void:
 	_stale = false
 	_tickers.clear()
 	_drawers.clear()
+	_settlers.clear()
 	for slot in ORDER:
 		if not _by_slot.has(slot):
 			continue
@@ -290,6 +334,25 @@ func _rebuild() -> void:
 				_tickers.append([s, "%s.%s tick" % [line, slot]])
 			if s.has_method("draw_frame"):
 				_drawers.append([s, "%s.%s draw" % [line, slot]])
+			if s.has_method("sim_settle"):
+				_settlers.append([s, "%s.%s settle" % [line, slot]])
+
+
+## `share` of what every system's last tick queued for later, in ORDER.
+func _settle(share: float) -> void:
+	if _settlers.is_empty():
+		return
+	if _frame_start > 0:
+		_hit(_cur)   # the time up to here is whoever's it was
+	for s: Array in _settlers:
+		if not is_instance_valid(s[0]):
+			_stale = true
+			continue
+		(s[0] as Object).call("sim_settle", share)
+		if _frame_start > 0:
+			var t := Time.get_ticks_usec()
+			_now_cost[s[1]] = int(_now_cost.get(s[1], 0)) + t - _last
+			_last = t
 
 
 func _process(delta: float) -> void:
@@ -330,6 +393,9 @@ func _process(delta: float) -> void:
 		finished = true
 		ticks_frame = 0
 		Game.locked_dt = 0.0
+		if _stale:
+			_rebuild()
+		_settle(1.0)   # the checksum reads the whole of the last tick
 		_report.call_deferred()
 		return
 	var n := 0
@@ -354,6 +420,7 @@ func _process(delta: float) -> void:
 	if _stale:
 		_rebuild()
 	for i in n:
+		_settle(1.0)   # what the tick before queued and no frame got to: done before anything steps
 		tick += 1
 		core.call("begin_tick", tick)
 		for s: Array in _tickers:
@@ -365,6 +432,13 @@ func _process(delta: float) -> void:
 			_now_cost[s[1]] = int(_now_cost.get(s[1], 0)) + t - _last
 			_last = t
 	alpha = 1.0 if locked else clampf(_acc / TICK, 0.0, 1.0)
+	if not _settlers.is_empty() and Game.speed > 0.0 and _holds.is_empty():
+		# This frame's share of what the last tick queued: all of it unless it
+		# is spread, then an even part for each frame until the next tick.
+		var frames := 1
+		if spread and not locked:
+			frames = maxi(1, ceili((1.0 - alpha) * TICK / maxf(delta * Game.speed, 1e-9) - 0.001))
+		_settle(1.0 / frames)
 	for s: Array in _drawers:
 		if not is_instance_valid(s[0]):
 			_stale = true

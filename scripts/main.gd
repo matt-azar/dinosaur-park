@@ -4492,6 +4492,7 @@ func _staff_checksum() -> String:
 
 
 func _checksum() -> String:
+	Sim.settle()   # the whole of the last tick: what it queued for the frames after it too
 	if _args.has("resttest"): return RestTest.sum()   # that park's own, places and states included
 	var pos := 0.0
 	var needs := 0.0

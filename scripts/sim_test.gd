@@ -25,6 +25,7 @@ var _c: Probe
 var _d: Probe
 var _e: Probe
 var _node: NodeProbe
+var _think: Thinker
 var _from := {}                  # counts at the start of a stage
 
 
@@ -55,6 +56,38 @@ class Probe extends RefCounted:
 class Painter extends Probe:
 	func sim_tick(_dt: float) -> void:
 		pass
+
+
+## A system that leaves work for the frames after its tick (Sim's settling):
+## eight pieces a tick.
+class Thinker extends RefCounted:
+	var left := 0          # pieces still queued
+	var done := 0
+	var ticks := 0
+	var late := 0          # ticks that began with work still queued: must stay 0
+	var most := 0          # the most pieces one call did
+	var calls := 0         # calls that did any
+
+	func sim_tick(_dt: float) -> void:
+		ticks += 1
+		if left > 0:
+			late += 1
+		left += 8
+
+	func sim_settle(share: float) -> void:
+		var n := mini(left, ceili(left * share))
+		if n <= 0:
+			return
+		left -= n
+		done += n
+		calls += 1
+		most = maxi(most, n)
+
+	func fresh() -> void:
+		most = 0
+		calls = 0
+		ticks = 0
+		done = 0
 
 
 ## A system that is a node, to be freed while registered.
@@ -103,6 +136,8 @@ func _process(delta: float) -> void:
 			_node = NodeProbe.new()
 			add_child(_node)
 			Sim.register("staff", _node)
+			_think = Thinker.new()
+			Sim.register("story", _think)
 			_check(not Sim.locked and Game.locked_dt < 0.0 and is_equal_approx(Game.sim_dt(0.5), 0.5 * Game.speed),
 				"unlocked, unconverted code's sim_dt is the frame's delta times the speed")
 			Game.set_speed(1.0)
@@ -135,6 +170,13 @@ func _process(delta: float) -> void:
 				and float(detail.get("animals.animals draw", 0.0)) > 0.0 and float(c["lines"]["vehicles"]) >= float(detail["vehicles.vehicles tick"]),
 				"every system's ticks and draws are timed under its line (vehicles %.4f ms a frame)" % c["lines"]["vehicles"])
 			_check(int(c["frames"]) == 39 and absf(sum - float(c["mean"])) < 1e-6, "the lines add up to the mean of the whole frames (%.3f of %.3f ms over %d)" % [sum, c["mean"], c["frames"]])
+			# Settling: what a tick queues is spread over the frames until the next.
+			_check(Sim.spread and _think.ticks == 10 and _think.late == 0 and _think.done + _think.left == 80,
+				"what a tick queues is done before the next tick begins (%d done, %d left, %d late)" % [_think.done, _think.left, _think.late])
+			_check(_think.most == 2 and _think.calls >= 37, "speed 1: spread evenly, two of eight a frame (%d at most, %d calls)" % [_think.most, _think.calls])
+			_check(float(detail.get("world.story settle", 0.0)) > 0.0, "and it is timed under its line")
+			Sim.settle()
+			_check(_think.left == 0, "Sim.settle() finishes what is queued")
 			var t := Sim.clock()
 			var x := 0.0
 			for i in 2000:
@@ -142,12 +184,14 @@ func _process(delta: float) -> void:
 			Sim.charge("map.test", t)
 			Game.set_speed(4.0)
 			_mark()
+			_think.fresh()
 		90:
 			var c := Sim.cost()
 			_check(float((c["inside"] as Dictionary).get("map.test", 0.0)) > 0.0 and not (c["detail"] as Dictionary).has("map.test"),
 				"charged time is counted apart, inside the lines")
 			_check(Sim.cost_lines().size() >= 3, "and the report prints")
 			_check(_a.ticks - int(_from["a"]) == 20, "speed 4: a tick every frame (%d in 20)" % (_a.ticks - int(_from["a"])))
+			_check(_think.most == 8 and _think.calls == 20 and _think.left == 0 and _think.late == 0, "and what it queues is done in its own frame (%d a call, %d calls)" % [_think.most, _think.calls])
 			Game.set_speed(2.0)
 			_mark()
 		110:
@@ -161,8 +205,9 @@ func _process(delta: float) -> void:
 			Sim.hold("test")
 			_mark()
 		130:
-			_check(_a.ticks == int(_from["a"]), "held: no ticks")
+			_check(_a.ticks == int(_from["a"]) and Sim.held(), "held: no ticks")
 			Sim.release("test")
+			_check(not Sim.held(), "and released")
 			Sim.unregister(_c)
 			_node.free()
 			_mark()
@@ -178,5 +223,14 @@ func _process(delta: float) -> void:
 			_mark()
 		141:
 			_check(Sim.ticks_frame <= 2, "and its backlog is dropped (%d the frame after)" % Sim.ticks_frame)
+			# Not spread (how every run that counts ticks goes): all in the tick's own frame.
+			Sim.settle()
+			Sim.spread = false
+			Game.set_speed(1.0)
+			_think.fresh()
+		181:
+			Sim.spread = true
+			_check(_think.ticks >= 9 and _think.most == 8 and _think.calls == _think.ticks and _think.left == 0 and _think.late == 0,
+				"not spread: a tick's queue is done in the tick's frame (%d ticks, %d calls of %d)" % [_think.ticks, _think.calls, _think.most])
 			print("TICKTEST %s" % ("PASS" if failures.is_empty() else "FAIL: " + ", ".join(failures)))
 			get_tree().quit(0 if failures.is_empty() else 1)
