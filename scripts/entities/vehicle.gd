@@ -21,6 +21,7 @@ extends Node3D
 
 const SPEED := 11.0
 const CATCH_REACH := 7.0     # meters from a wild goat or pig at which rangers can take it
+const SPAY_TIME := 10.0       # game-seconds a ranger takes to spay or neuter a dinosaur (ours)
 ## Jeeps and trucks are slower off the road (and so keep to it where they can).
 const OFFROAD_FACTOR := 0.6
 const TOUR_SPEED := 4.5
@@ -37,7 +38,7 @@ var profile: NpcProfile
 var kind := "ranger"
 var home: Building
 var caught: Array = []   # a wild goat or pig in the back (its `Stock.to_row`), on its way to an exhibit
-var job := {}            # {"type": "repair"|"tranq"|"treat", "target": ..., "manual": bool}
+var job := {}            # {"type": "repair"|"tranq"|"treat"|"spay", "target": ..., "manual": bool}
 var phase := ""
 var status := "Idle"
 var carrying: Dinosaur = null
@@ -799,22 +800,29 @@ func _process_ranger(dt: float) -> void:
 					b.set_broken(false)
 					Game.post("Mechanics fixed the %s." % b.display_name(), "good", true)
 					_finish()
-		"treat":
+		"treat", "spay":
+			# A spay or neuter is a treatment that takes longer (2026-12-13).
+			var spay: bool = job["type"] == "spay"
 			var d: Dinosaur = Game.live(job["target"])
-			if not is_instance_valid(d) or d.dead or not d.sick:
+			if not is_instance_valid(d) or d.dead or ((d.sterile or not d.spay_wanted) if spay else not d.sick):
 				_finish()
 				return
-			status = "Treating %s" % d.display_name
+			status = ("%s %s" % ["Neutering" if d.male else "Spaying", d.display_name]) if spay else "Treating %s" % d.display_name
 			if phase == "go":
 				if _chase(d, dt, 9.0):
 					phase = "work"
-					_timer = 4.0
+					_timer = SPAY_TIME if spay else 4.0
 			else:
 				_timer -= dt
 				if _timer <= 0.0:
-					d.cure()
-					Game.charge(Game.TREAT_COST, "Staff work")
-					Game.post("%s has been treated." % d.display_name, "good", true)
+					if spay:
+						d.spay()
+						Game.charge(Game.spay_cost(d.species), "Staff work")
+						Game.post("%s has been %s." % [d.display_name, d.spay_word()], "good", true)
+					else:
+						d.cure()
+						Game.charge(Game.TREAT_COST, "Staff work")
+						Game.post("%s has been treated." % d.display_name, "good", true)
 					_finish()
 		"tranq":
 			var d: Dinosaur = Game.live(job["target"])

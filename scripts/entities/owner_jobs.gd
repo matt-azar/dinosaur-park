@@ -199,10 +199,11 @@ static func _ranger(j: Vehicle) -> Dictionary:
 	var d := _dino_near(j.position, JEEP_DART)
 	if d == null:
 		return {}
-	# A sick animal within reach comes before a healthy herd-mate standing nearer.
-	if not d.sick:
+	# A sick animal within reach comes before a healthy herd-mate standing
+	# nearer, and so does one waiting to be spayed or neutered.
+	if not d.sick and not d.spay_wanted:
 		for o in Game.dinosaurs:
-			if o.sick and not o.dead and not o.carried and _flat(o.position, j.position) < JEEP_TREAT:
+			if (o.sick or (o.spay_wanted and not o.sterile)) and not o.dead and not o.carried and _flat(o.position, j.position) < JEEP_TREAT:
 				d = o
 				break
 	var dist := _flat(d.position, j.position)
@@ -211,6 +212,12 @@ static func _ranger(j: Vehicle) -> Dictionary:
 			d.cure()
 			Game.charge(Game.TREAT_COST, "Staff work")
 			Game.post("You treated %s." % d.display_name, "good", true)}
+	if d.spay_wanted and not d.sterile and dist < JEEP_TREAT:
+		var cost := Game.spay_cost(d.species)
+		return {"prompt": Keys.short("drive") + ": %s %s (%s)" % ["neuter" if d.male else "spay", d.display_name, _money(cost)], "do": func() -> void:
+			d.spay()
+			Game.charge(cost, "Staff work")
+			Game.post("You had %s %s." % [d.display_name, d.spay_word()], "good", true)}
 	if d.state != Dinosaur.State.SLEEP:
 		return {"prompt": Keys.short("drive") + ": dart %s (%s)" % [d.display_name, _money(Game.TRANQ_COST)], "do": func() -> void: _dart(d, "jeep")}
 	if dist < JEEP_LOAD and j.can_get_out():

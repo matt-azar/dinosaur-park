@@ -2173,8 +2173,8 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 		eats = "%d kg of meat a day (a goat is %d kg, a pig %d)." % [roundi(d.food_per_day()), roundi(float(Stock.KINDS["goat"]["meat"])), roundi(float(Stock.KINDS["pig"]["meat"]))]
 	var stage := "Adult" if d.growth >= 1.0 else "Juvenile, %d%% grown" % int(d.growth * 100.0)
 	Readout.stats(body, [
-		["Age", age_text(d.age), UiKit.TEXT, "%s. Natural lifespan about %d years." % [stage, roundi(d.lifespan() / Game.DAYS_PER_YEAR)]],
-		["Sex", "Male" if d.male else "Female"],
+		_age_stat(d, stage),
+		["Sex", ("Male" if d.male else "Female") + (", " + d.spay_word() if d.sterile else "")],
 		["Weight", Dinosaur.weight_text(d.weight_kg()), UiKit.TEXT, "%s Genome %d%% complete." % [d.traits_text(), int(d.genome * 100.0)]],
 		["Eats", "%d kg" % roundi(d.food_per_day()), UiKit.TEXT, eats],
 	])
@@ -2205,6 +2205,7 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 			GOOD if e.mark >= 8.8 else (WARN if e.mark < 6.0 else UiKit.TEXT))
 	if d.fishes() and Game.fishery != null:
 		_text(body, Game.fishery.near_text(d.cell(), 40), WARN if d.fish_poor > 0.0 else DIM)
+	_dino_family(body, d)
 	var row := HBoxContainer.new()
 	body.add_child(row)
 	_button(row, "Follow", func() -> void: Game.follow_requested.emit(d), "Keep the camera on this dinosaur.")
@@ -2212,6 +2213,53 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 		_button(row, "Move  $%d" % Game.MOVE_COST, func() -> void: build_tool.start_move(d), "Airlift this sleeping dinosaur to a spot you right-click.")
 	else:
 		_button(row, "Tranquilize", func() -> void: Game.staff.request_tranq(d), "Send a ranger to put it to sleep, so it can be moved.")
+	_spay_button(row, d)
+
+
+## Age against its natural lifespan, the same row in a park and a reserve.
+func _age_stat(d: Dinosaur, stage: String) -> Array:
+	var tip := "%s, %d days old. Lives about %d days." % [stage, int(d.age), roundi(d.lifespan())]
+	if d.genome < 1.0:
+		tip += " Its genome was %d%% complete when it hatched, which shortened its life: %d days with a whole one." % [int(d.genome * 100.0), roundi(Wildlife.life_days(d))]
+	return ["Age", "%d / %d d" % [int(d.age), roundi(d.lifespan())], WARN if d.age > d.lifespan() * 0.9 else UiKit.TEXT, tip]
+
+
+## Its parents, and for a grown female what stands between her and her next
+## clutch, or when she lays (a park's and a reserve's dinosaurs alike).
+func _dino_family(body: VBoxContainer, d: Dinosaur) -> void:
+	var w := Game.wildlife
+	var dam := w.by_number(d.mother) if d.mother >= 0 else null
+	var dad := w.by_number(d.sire) if d.sire >= 0 else null
+	if d.mother >= 0 or d.sire >= 0:
+		_text(body, "Hatched here. Mother %s, father %s." % [dam.display_name if dam != null and not dam.dead else "dead", dad.display_name if dad != null and not dad.dead else "dead or unknown"], DIM)
+	if d.sterile:
+		_text(body, "%s: cannot breed." % d.spay_word().capitalize(), DIM)
+	elif d.spay_wanted:
+		_text(body, "A ranger is coming to %s %s." % ["neuter" if d.male else "spay", "him" if d.male else "her"], DIM)
+	elif d.growth >= 1.0 and not d.male:
+		var block := w.breeding_block(d)
+		if block != "":
+			_text(body, block + ".", DIM)
+		else:
+			var left := maxf(0.0, float(Wildlife.ECO[d.species]["breed"]) - d.breed_t)
+			_text(body, "Lays her next eggs in about %s." % ("a day" if left < 1.5 else "%d days" % roundi(left)), GOOD)
+	var nest := w.nest_of(d.number)
+	if not nest.is_empty():
+		var hatch := float(nest["left"])
+		_text(body, "Her nest of %d egg%s hatches in %s." % [int(nest["eggs"]), "" if int(nest["eggs"]) == 1 else "s", "under a day" if hatch < 1.0 else "about %d days" % roundi(hatch)], GOOD)
+
+
+## Spay or neuter, or call it off before the ranger gets there (park only).
+func _spay_button(row: HBoxContainer, d: Dinosaur) -> void:
+	if d.sterile or Game.reserve:
+		return
+	var verb := "Neuter" if d.male else "Spay"
+	var cost := Game.spay_cost(d.species)
+	if d.spay_wanted:
+		_button(row, "Keep fertile", func() -> void: d.spay_wanted = false, "Call off the ranger before %s %s." % ["he is" if d.male else "she is", d.spay_word()])
+		return
+	_button(row, "%s  $%d" % [verb, cost], func() -> void: Game.staff.request_spay(d),
+		"Send a ranger to %s %s so %s never breeds. For good. Dinosaurs in a park breed when a grown female and male share an exhibit with room for young." % [verb.to_lower(), "him" if d.male else "her", "he" if d.male else "she"])
 
 
 ## A dinosaur in a nature reserve: no exhibit, no rangers. Its herd, its age
@@ -2225,7 +2273,7 @@ func _fill_wild_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	var stage := "Adult" if d.growth >= 1.0 else "Young, %d%% grown" % int(d.growth * 100.0)
 	Readout.stats(body, [
 		["Sex", "Male" if d.male else "Female"],
-		["Age", "%d / %d d" % [int(d.age), roundi(d.lifespan())], UiKit.TEXT, "%s, %d days old. Lives about %d days." % [stage, int(d.age), roundi(d.lifespan())]],
+		_age_stat(d, stage),
 		["Weight", Dinosaur.weight_text(d.weight_kg()), UiKit.TEXT, d.traits_text()],
 		["Kills", str(d.kills), UiKit.TEXT, eats],
 	])
@@ -2238,18 +2286,8 @@ func _fill_wild_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	var b := w.band_of(d)
 	if not b.is_empty():
 		_text(body, "%s of %d (%d grown males, %d grown females)" % [group.capitalize(), (b["members"] as Array).size(), int(b["males"]), int(b["females"])], DIM)
-	var dam := w.by_number(d.mother) if d.mother >= 0 else null
-	var dad := w.by_number(d.sire) if d.sire >= 0 else null
-	if d.mother >= 0 or d.sire >= 0:
-		_text(body, "Hatched here. Mother %s, father %s." % [dam.display_name if dam != null and not dam.dead else "dead", dad.display_name if dad != null and not dad.dead else "dead or unknown"], DIM)
-	if d.growth >= 1.0 and not d.male:
-		var block := w.breeding_block(d)
-		if block != "":
-			_text(body, block + ".", DIM)
-		else:
-			var left := maxf(0.0, float(Wildlife.ECO[d.species]["breed"]) - d.breed_t)
-			_text(body, "Lays her next eggs in about %s." % ("a day" if left < 1.5 else "%d days" % roundi(left)), GOOD)
-	elif d.growth >= 1.0 and d.is_carnivore():
+	_dino_family(body, d)
+	if d.growth >= 1.0 and d.male and d.is_carnivore():
 		if d.beaten > 0.0:
 			_text(body, "Beaten by a rival. He keeps his head down for now.", WARN)
 		elif d.wins > 0:
@@ -2357,12 +2395,10 @@ func _park_hours(seconds: float) -> String:
 	return "%d h" % roundi(hours)
 
 
-## A dinosaur's age in game days, as days or years.
+## A dinosaur's age in game days.
 static func age_text(days: float) -> String:
-	if days < Game.DAYS_PER_YEAR:
-		var n := maxi(0, floori(days))
-		return "%d day%s" % [n, "" if n == 1 else "s"]
-	return "%.1f years" % (days / Game.DAYS_PER_YEAR)
+	var n := maxi(0, floori(days))
+	return "%d day%s" % [n, "" if n == 1 else "s"]
 
 
 static func price_step(fair: int) -> int:
@@ -3214,6 +3250,7 @@ func _fill_dinos(body: VBoxContainer) -> void:
 	# by exhibit, trouble marked at the row's edge. A click follows the animal.
 	var groups := {}
 	var order: Array = []
+	var eggs := {}   # exhibit name -> eggs in its nests (a park's)
 	for d in Game.dinosaurs:
 		var key := "Loose" if (d.loose and not d.dead) else ("Dead" if d.dead else "")
 		if key == "":
@@ -3223,6 +3260,12 @@ func _fill_dinos(body: VBoxContainer) -> void:
 			groups[key] = []
 			order.append(key)
 		(groups[key] as Array).append(d)
+	if not Game.reserve:
+		for nest in Game.wildlife.nests:
+			var r := Game.wildlife.nest_region(nest)
+			if r >= 0:
+				var key := Game.map.exhibit_name(r)
+				eggs[key] = int(eggs.get(key, 0)) + int(nest["eggs"])
 	order.sort_custom(func(x: String, y: String) -> bool:
 		var px := 0 if x == "Loose" else (2 if x == "Dead" else 1)
 		var py := 0 if y == "Loose" else (2 if y == "Dead" else 1)
@@ -3230,7 +3273,8 @@ func _fill_dinos(body: VBoxContainer) -> void:
 	var cols := [["Animal", 0], ["Health", 50, "c"], ["Food", 50, "c"], ["Water", 50, "c"], ["Mood", 50, "c"], ["Doing", 150]]
 	for key: String in order:
 		var list: Array = groups[key]
-		UiKit.section(body, "%s  (%d)" % [key, list.size()], BAD if key == "Loose" else UiKit.HEAD)
+		var laid := int(eggs.get(key, 0))
+		UiKit.section(body, "%s  (%d%s)" % [key, list.size(), "" if laid == 0 else ", %d egg%s" % [laid, "" if laid == 1 else "s"]], BAD if key == "Loose" else UiKit.HEAD)
 		var t := UiKit.table(body, cols)
 		for d: Dinosaur in list:
 			var problems := d.problems()
@@ -3249,6 +3293,8 @@ func _fill_dinos(body: VBoxContainer) -> void:
 				tip.append("Juvenile.")
 			for p in problems:
 				tip.append(p)
+			if d.sterile:
+				tip.append(d.spay_word().capitalize() + ".")
 			tip.append("Click to select and follow.")
 			var label := d.display_name
 			if d.growth < 1.0 and not d.dead:

@@ -54,7 +54,6 @@ const COST_TERRAIN := 10
 const DINO_UPKEEP := 240       # per dinosaur per day
 const HATCH_GENOME := 0.5      # genome needed before a species can be hatched
 const INCUBATION := 30.0       # game-seconds for an egg
-const DAYS_PER_YEAR := 365.0
 const GROW_DAYS := 1.0         # days for a hatchling to reach adult size
 const LAB_TIME := 18.0         # game-seconds for one lab to process one fossil (x the species' rarity)
 const ENTRANCE_MOVE_COST := 1000
@@ -70,6 +69,14 @@ const MOVE_COST := 500
 const BUILDING_MOVE_SHARE := 0.25
 const BUILDING_MOVE_LEAST := 250
 const TREAT_COST := 200
+## A ranger spaying or neutering a dinosaur (Matt, 2026-12-13: park dinosaurs
+## breed unless they are): this share of its species' egg, rounded to $50
+## (ours: $300 for an Edmontosaurus, $1,700 for a Tyrannosaurus).
+const SPAY_SHARE := 0.05
+
+
+func spay_cost(sp: String) -> int:
+	return maxi(TREAT_COST, int(snappedf(float(SPECIES[sp]["cost"]) * SPAY_SHARE, 50.0)))
 const REPAIR_COST := 30
 const FIX_COST := 100          # a mechanic fixing a broken-down building
 const CONTRACTOR_COST := 600   # paying an outside firm when you have no mechanics
@@ -86,7 +93,7 @@ const SHOT_HP := 60.0          # what the helicopter's gun must do to a guest or
 const SPECIES := {
 	"edmontosaurus": {
 		"name": "Edmontosaurus", "diet": "herbivore", "model": "hadrosaur",
-		"cost": 6000, "wow": 1.0, "scale": 1.0, "bulk": 1.0, "rarity": 1.0, "life_years": 35, "fossils": 6,
+		"cost": 6000, "wow": 1.0, "scale": 1.0, "bulk": 1.0, "rarity": 1.0, "fossils": 6,
 		"color": Color(0.62, 0.52, 0.36), "color2": Color(0.85, 0.78, 0.6),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 4000, "food": 130, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
@@ -96,7 +103,7 @@ const SPECIES := {
 	},
 	"deinonychus": {
 		"name": "Deinonychus", "diet": "carnivore", "model": "raptor",
-		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "life_years": 20, "fossils": 10,
+		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "fossils": 10,
 		"color": Color(0.4, 0.36, 0.3), "color2": Color(0.75, 0.3, 0.2),
 		"walk_speed": 2.6, "run_speed": 9.0,
 		"mass": 75, "food": 3, "meal": 4.0, "thirst_rate": 1.0 / 260.0,
@@ -106,7 +113,7 @@ const SPECIES := {
 	},
 	"thescelosaurus": {
 		"name": "Thescelosaurus", "diet": "herbivore", "model": "thescelosaur",
-		"cost": 7000, "wow": 1.1, "scale": 1.0, "bulk": 0.6, "rarity": 0.8, "life_years": 15, "fossils": 4,
+		"cost": 7000, "wow": 1.1, "scale": 1.0, "bulk": 0.6, "rarity": 0.8, "fossils": 4,
 		"color": Color(0.45, 0.47, 0.3), "color2": Color(0.8, 0.72, 0.52),
 		"walk_speed": 2.4, "run_speed": 8.0,
 		"mass": 300, "food": 12, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
@@ -116,7 +123,7 @@ const SPECIES := {
 	},
 	"deinosuchus": {
 		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
-		"cost": 12000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
+		"cost": 12000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "fossils": 12,
 		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
 		"walk_speed": 1.5, "run_speed": 5.0,
 		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
@@ -126,7 +133,7 @@ const SPECIES := {
 	},
 	"stegosaurus": {
 		"name": "Stegosaurus", "diet": "herbivore", "model": "stegosaur",
-		"cost": 11000, "wow": 1.6, "scale": 1.0, "bulk": 1.1, "rarity": 1.2, "life_years": 35, "fossils": 8,
+		"cost": 11000, "wow": 1.6, "scale": 1.0, "bulk": 1.1, "rarity": 1.2, "fossils": 8,
 		"color": Color(0.42, 0.5, 0.38), "color2": Color(0.85, 0.5, 0.25),
 		"walk_speed": 1.8, "run_speed": 4.5,
 		"mass": 3500, "food": 110, "meal": 0.75, "thirst_rate": 1.0 / 270.0,
@@ -136,7 +143,7 @@ const SPECIES := {
 	},
 	"allosaurus": {
 		"name": "Allosaurus", "diet": "carnivore", "model": "theropod",
-		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "life_years": 28, "fossils": 12,
+		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "fossils": 12,
 		"color": Color(0.56, 0.4, 0.27), "color2": Color(0.82, 0.68, 0.48),
 		"walk_speed": 2.5, "run_speed": 7.5,
 		"mass": 1800, "food": 30, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
@@ -146,7 +153,7 @@ const SPECIES := {
 	},
 	"ankylosaurus": {
 		"name": "Ankylosaurus", "diet": "herbivore", "model": "ankylosaur",
-		"cost": 20000, "wow": 2.3, "scale": 1.0, "bulk": 1.3, "rarity": 1.5, "life_years": 40, "fossils": 12,
+		"cost": 20000, "wow": 2.3, "scale": 1.0, "bulk": 1.3, "rarity": 1.5, "fossils": 12,
 		"color": Color(0.62, 0.5, 0.33), "color2": Color(0.5, 0.3, 0.2),
 		"walk_speed": 1.7, "run_speed": 4.2,
 		"mass": 6000, "food": 160, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
@@ -156,7 +163,7 @@ const SPECIES := {
 	},
 	"triceratops": {
 		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
-		"cost": 22000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
+		"cost": 22000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "fossils": 8,
 		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
 		"walk_speed": 2.0, "run_speed": 5.5,
 		"mass": 7000, "food": 190, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
@@ -166,7 +173,7 @@ const SPECIES := {
 	},
 	"quetzalcoatlus": {
 		"name": "Quetzalcoatlus", "diet": "carnivore", "model": "pterosaur",
-		"cost": 24000, "wow": 3.0, "scale": 1.0, "bulk": 0.8, "rarity": 1.4, "life_years": 30, "fossils": 9,
+		"cost": 24000, "wow": 3.0, "scale": 1.0, "bulk": 0.8, "rarity": 1.4, "fossils": 9,
 		"color": Color(0.6, 0.6, 0.6), "color2": Color(0.55, 0.25, 0.22),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 250, "food": 11, "meal": 2.0, "thirst_rate": 1.0 / 240.0,
@@ -176,7 +183,7 @@ const SPECIES := {
 	},
 	"brachiosaurus": {
 		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
-		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "life_years": 60, "fossils": 14,
+		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "fossils": 14,
 		"color": Color(0.5, 0.53, 0.5), "color2": Color(0.75, 0.74, 0.65),
 		"walk_speed": 2.0, "run_speed": 3.5,
 		"mass": 35000, "food": 500, "meal": 0.6, "thirst_rate": 1.0 / 240.0,
@@ -186,7 +193,7 @@ const SPECIES := {
 	},
 	"spinosaurus": {
 		"name": "Spinosaurus", "diet": "carnivore", "model": "spinosaur",
-		"cost": 30000, "wow": 3.8, "scale": 1.0, "bulk": 1.4, "rarity": 2.0, "life_years": 30, "fossils": 16,
+		"cost": 30000, "wow": 3.8, "scale": 1.0, "bulk": 1.4, "rarity": 2.0, "fossils": 16,
 		"color": Color(0.35, 0.41, 0.4), "color2": Color(0.86, 0.48, 0.2),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 7000, "food": 70, "meal": 2.0, "thirst_rate": 1.0 / 220.0,
@@ -196,7 +203,7 @@ const SPECIES := {
 	},
 	"tyrannosaurus": {
 		"name": "Tyrannosaurus", "diet": "carnivore", "model": "tyrannosaur",
-		"cost": 34000, "wow": 4.2, "scale": 1.0, "bulk": 1.5, "rarity": 2.2, "life_years": 30, "fossils": 16,
+		"cost": 34000, "wow": 4.2, "scale": 1.0, "bulk": 1.5, "rarity": 2.2, "fossils": 16,
 		"color": Color(0.37, 0.31, 0.22), "color2": Color(0.72, 0.64, 0.48),
 		"walk_speed": 2.6, "run_speed": 7.0,
 		"mass": 7500, "food": 75, "meal": 2.0, "thirst_rate": 1.0 / 260.0,

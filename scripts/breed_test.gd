@@ -1,0 +1,237 @@
+class_name BreedTest
+extends Node
+## --demo --speed=4 --breedtest: dinosaurs breeding and growing old in a park
+## (Matt, 2026-12-13), by the reserve's rules (`Wildlife`). Lifespans are the
+## reserve's, cut by an incomplete genome; a content female with a fertile
+## male in her exhibit lays; a spayed one, or one whose males are all
+## neutered, does not; her exhibit's room caps the clutch and then stops her;
+## the hatchlings come out in her exhibit with the park's genome and their
+## parents' traits; a nest left outside any exhibit goes to the hatchery;
+## a park saved before lifespans changed gets ages that fit; the very old slow
+## down; the inspector shows it all; and a ranger spays one when asked, for
+## its price. Prints `BREEDTEST PASS`.
+
+var main: Node
+var failures: Array[String] = []
+var _frame := 0
+var _step := 0
+var _patient: Dinosaur
+var _staff_work := 0.0
+var _wait := 0
+
+
+func _init(m: Node = null) -> void:
+	main = m
+
+
+func _process(_delta: float) -> void:
+	_frame += 1
+	if _step == 0 and _frame >= 20:
+		_step = 1
+		_lifespans()
+		_breeding()
+		_old_save()
+		_ask_ranger()
+	elif _step == 1:
+		_wait += 1
+		if is_instance_valid(_patient) and _patient.sterile:
+			var paid := _spent() - _staff_work
+			_check(paid >= float(Game.spay_cost(_patient.species)) - 0.5, "the spay was paid for (%.0f of $%d)" % [paid, Game.spay_cost(_patient.species)])
+			_check(not _patient.spay_wanted, "the wish is cleared once done")
+			_finish()
+		elif _wait > 6000:
+			_check(false, "a ranger spayed the animal asked for")
+			_finish()
+
+
+func _finish() -> void:
+	_step = 2
+	print("BREEDTEST %s" % ("PASS" if failures.is_empty() else "FAIL"))
+	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		failures.append(what)
+		print("BREEDTEST failed: ", what)
+
+
+func _spent() -> float:
+	return absf(float(Game.finance_today.get("Staff work", 0.0)))
+
+
+# --- Lifespans -----------------------------------------------------------------
+
+func _lifespans() -> void:
+	var c := _pen_cell()
+	var d := BuildTool.spawn_dino("edmontosaurus", c, 1.0, 1.0)
+	var life: Array = Wildlife.ECO["edmontosaurus"]["life"]
+	_check(d.lifespan() >= float(life[0]) and d.lifespan() <= float(life[1]), "a whole genome lives the reserve's days (%.1f)" % d.lifespan())
+	var whole := d.lifespan()
+	d.genome = 0.5
+	_check(absf(d.lifespan() - whole * Wildlife.GENOME_LIFE_LOW) < 0.01, "half a genome lives %.0f%% of it" % (Wildlife.GENOME_LIFE_LOW * 100.0))
+	d.genome = 0.75
+	_check(absf(d.lifespan() - whole * 0.7) < 0.01, "three quarters of a genome lives 70%")
+	d.genome = 1.0
+	d.age = whole * 0.95
+	_check(d.vigor() < 0.9, "the very old slow down in a park (%.2f)" % d.vigor())
+	d.age = whole * 0.5
+	_check(d.vigor() > 0.99, "a dinosaur in its prime does not")
+	_drop(d)
+
+
+func _drop(d: Dinosaur) -> void:
+	d.remove()
+
+
+# --- Breeding ------------------------------------------------------------------
+
+## A walkable cell of the demo's plant-eaters' exhibit.
+func _pen_cell() -> Vector2i:
+	for d in Game.dinosaurs:
+		if d.species == "edmontosaurus" and not d.dead and Game.map.is_exhibit(d.exhibit_region()):
+			return d.cell()
+	return ParkMap.NO_CELL
+
+
+func _herd() -> Array[Dinosaur]:
+	var out: Array[Dinosaur] = []
+	var r := Game.map.region_of(_pen_cell())
+	for d in Game.dinosaurs:
+		if d.species == "edmontosaurus" and not d.dead and d.exhibit_region() == r:
+			out.append(d)
+	return out
+
+
+func _ready_to_lay(d: Dinosaur, male: bool) -> void:
+	d.male = male
+	d.growth = 1.0
+	d.hunger = 0.0
+	d.thirst = 0.0
+	d.health = 1.0
+	d.comfort = 0.9
+	d.sterile = false
+	d.age = d.lifespan() * 0.3
+
+
+func _breeding() -> void:
+	var w := Game.wildlife
+	var herd := _herd()
+	_check(herd.size() >= 4, "the demo's Edmontosaurus herd is there (%d)" % herd.size())
+	if herd.size() < 4:
+		return
+	var f := herd[0]
+	var f2 := herd[1]
+	var m := herd[2]
+	var m2 := herd[3]
+	_ready_to_lay(f, false)
+	_ready_to_lay(f2, false)
+	_ready_to_lay(m, true)
+	_ready_to_lay(m2, true)
+	m.position = f.position + Vector3(3, 0, 0)
+	m2.position = f.position + Vector3(-3, 0, 0)
+	w._count_pens(true)
+	_check(w.group_of(f).size() == herd.size(), "her group is her species in her exhibit (%d)" % w.group_of(f).size())
+	var room := w.pen_room(f)
+	_check(room > 0, "the demo's exhibit has room for young (%d)" % room)
+	_check(w.breeding_block(f) == "", "a content female with a male near breeds (%s)" % w.breeding_block(f))
+	# Spayed, or only neutered males: no clutch.
+	f2.sterile = true
+	_check(w.breeding_block(f2) == "Spayed", "a spayed female does not breed")
+	m.sterile = true
+	m2.sterile = true
+	_check(w.breeding_block(f).contains("neutered"), "with every male neutered she does not breed (%s)" % w.breeding_block(f))
+	m.sterile = false
+	m2.sterile = false
+	f.comfort = 0.2
+	_check(w.breeding_block(f) == "Too unhappy to breed", "an unhappy female does not breed")
+	f.comfort = 0.9
+	var loose_was := f.loose
+	f.loose = true
+	_check(w.breeding_block(f) == "Lays only in an exhibit", "a loose female does not breed")
+	f.loose = loose_was
+	# She lays: no more eggs than the exhibit has room for.
+	var nests := w.nests.size()
+	f.breed_t = float(Wildlife.ECO["edmontosaurus"]["breed"]) - 0.0001
+	f2.breed_t = float(Wildlife.ECO["edmontosaurus"]["breed"]) - 0.0001
+	w._breed(0.001)
+	_check(w.nests.size() == nests + 1, "she laid a nest and the spayed one did not (%d)" % (w.nests.size() - nests))
+	if w.nests.size() != nests + 1:
+		return
+	var nest: Dictionary = w.nests[-1]
+	_check(int(nest["mother"]) == f.number and int(nest["sire"]) in [m.number, m2.number], "the nest knows its mother and father")
+	_check(int(nest["eggs"]) >= 1 and int(nest["eggs"]) <= room, "the clutch fits the exhibit (%d of %d)" % [int(nest["eggs"]), room])
+	_check(w.nest_region(nest) == f.exhibit_region(), "the nest is in her exhibit")
+	_check(w.pen_room(f) == room - int(nest["eggs"]), "eggs take up the exhibit's room")
+	# It hatches, with the park's genome for the species.
+	var genome_was := float(Game.research.genome["edmontosaurus"])
+	Game.research.genome["edmontosaurus"] = 0.7
+	var before := Game.dinosaurs.size()
+	nest["left"] = 0.0001
+	w._tick_nests(0.001)
+	Game.research.genome["edmontosaurus"] = genome_was
+	var young: Array[Dinosaur] = []
+	for k in range(before, Game.dinosaurs.size()):
+		young.append(Game.dinosaurs[k])
+	_check(young.size() == int(nest["eggs"]), "each egg hatched (%d of %d)" % [young.size(), int(nest["eggs"])])
+	for y in young:
+		_check(y.mother == f.number and y.growth < 0.01 and not y.loose, "a hatchling is young, hers and in the exhibit")
+		_check(y.exhibit_region() == f.exhibit_region(), "a hatchling is in her exhibit")
+		_check(absf(y.genome - 0.7) < 0.001, "a hatchling has the park's genome for its species (%.2f)" % y.genome)
+		_check(y.build >= Dinosaur.TRAIT_LOW and y.build <= Dinosaur.TRAIT_HIGH, "a hatchling inherits a build in range")
+		_check(not y.sterile, "a hatchling is fertile")
+	# Filled to the last place: she stops.
+	while w.pen_room(f) > 0 and Game.dinosaurs.size() < before + 40:
+		BuildTool.spawn_dino("edmontosaurus", f.cell(), 1.0, 1.0)
+		w._count_pens(true)
+	_check(w.breeding_block(f) == "No room in her exhibit for young", "a full exhibit stops her (%s)" % w.breeding_block(f))
+	# A nest outside any exhibit: the rangers take it to the hatchery.
+	var path := Game.map.entrance_cell
+	var waiting := Game.research.hatchlings.size()
+	w.nests.append({"species": "edmontosaurus", "x": Game.map.cell_center(path).x, "z": Game.map.cell_center(path).z,
+		"eggs": 2, "left": 0.0001, "band": 0, "mother": f.number, "sire": m.number, "genes": []})
+	w._tick_nests(0.001)
+	_check(Game.research.hatchlings.size() == waiting + 2, "a nest outside an exhibit goes to the hatchery")
+	# Saved and read back.
+	var kept := f2.to_dict()
+	_check(bool(kept.get("sterile", false)) and int(kept.get("life_v", 0)) == 2, "spayed and the lifespan version are saved")
+	# The inspector draws a female with a nest, a spayed one and a hatchling.
+	if main != null:
+		for who: Dinosaur in [f, f2, young[0] if not young.is_empty() else m]:
+			Game.select(who)
+			main.hud._update_info()
+		Game.select(null)
+
+
+## A park saved before 2026-12-13: ages far past the new lifespans.
+func _old_save() -> void:
+	var d := BuildTool.spawn_dino("tyrannosaurus", _pen_cell(), 0.8, 1.0)
+	var saved := d.to_dict()
+	saved.erase("life_v")
+	saved["age"] = 4000.0
+	var e := BuildTool.spawn_dino("tyrannosaurus", _pen_cell(), 0.8, 1.0, d.number + 5000)
+	e.load_dict(saved)
+	_check(e.age <= e.lifespan() * 0.5 + 0.001 and e.age >= e.lifespan() * 0.2 - 0.001, "an old save's animal gets an age that fits (%.1f of %.1f)" % [e.age, e.lifespan()])
+	saved["life_v"] = 2
+	saved["age"] = 12.0
+	var g := BuildTool.spawn_dino("tyrannosaurus", _pen_cell(), 0.8, 1.0, d.number + 5001)
+	g.load_dict(saved)
+	_check(absf(g.age - 12.0) < 0.001, "a new save's ages are kept")
+	for x: Dinosaur in [d, e, g]:
+		_drop(x)
+
+
+## A ranger is asked to spay the last female: the second step waits for it.
+func _ask_ranger() -> void:
+	var herd := _herd()
+	_patient = null
+	for d in herd:
+		if not d.sterile and not d.male:
+			_patient = d
+	if _patient == null:
+		_check(false, "a fertile female to spay")
+		_finish()
+		return
+	_staff_work = _spent()
+	_check(Game.staff.request_spay(_patient), "a ranger can be asked to spay her")
+	_check(_patient.spay_wanted, "the wish is kept on her")

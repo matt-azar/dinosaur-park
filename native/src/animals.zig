@@ -2232,10 +2232,10 @@ pub const Animals = struct {
         return what;
     }
     /// Dinosaur.vigor: how much of its speed and strength it has, by its
-    /// age (a reserve's old), its health, an empty stomach and a lame leg.
+    /// age (the last fifth of its life, in parks too since 2026-12-13), its health, an empty stomach and a lame leg.
     pub fn vigorOf(self: *const Animals, d: *const Dino) f64 {
         var old: f64 = 1.0;
-        if (self.env.reserve) old = lerp(1.0, 0.65, clamp((d.age / @max(0.01, d.life) - 0.8) / 0.2, 0.0, 1.0));
+        old = lerp(1.0, 0.65, clamp((d.age / @max(0.01, d.life) - 0.8) / 0.2, 0.0, 1.0));
         const hurt = lerp(0.55, 1.0, clamp(d.health / 0.6, 0.0, 1.0));
         const weak: f64 = if (@max(d.hunger, d.thirst) >= 0.95) 0.8 else 1.0;
         return @min(old, @min(hurt, weak)) * (1.0 - self.tune.Dinosaur_LAME_SLOW * d.lame);

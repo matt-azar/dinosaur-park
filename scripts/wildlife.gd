@@ -25,6 +25,14 @@ extends Node3D
 ## clutch every `"breed"` days (`_breed`). A nest hatches after `"incubate"`
 ## days. No more are laid once dinosaurs, eggs, goats and pigs together reach
 ## `CEILING` (`room`).
+##
+## Parks (Matt, 2026-12-13): dinosaurs breed in parks too, by the same rules
+## and figures, unless spayed or neutered (`Dinosaur.sterile`). There a
+## female's group is her species in her exhibit (`group_of`) in place of a
+## herd, she lays only while her exhibit has room for the young (`pen_room`)
+## and she is content (`BREED_COMFORT`), and the hatchlings get the park's
+## genome for their species (`hatch_genome`), which sets how long they live.
+## Herds, rivals, hunting and the season are the reserve's alone.
 
 ## Per species: `life` days an animal lives (range), `grow` days to adult,
 ## `clutch` eggs, `breed` days between clutches, `incubate` days in the nest,
@@ -160,6 +168,24 @@ static func eco(sp: String) -> Dictionary:
 static func life_days(d: Dinosaur) -> float:
 	var life: Array = ECO[d.species]["life"]
 	return lerpf(float(life[0]), float(life[1]), clampf((d.life_factor - 0.85) / 0.3, 0.0, 1.0))
+
+
+## The share of its species' life an animal made from a genome this complete
+## lives (Matt, 2026-12-13: less than full research on a species shortens its
+## animals' lives): GENOME_LIFE_LOW at the hatching threshold
+## (`Game.HATCH_GENOME`, 50%), all of it at 100%. A dinosaur's `genome` is
+## the species' when it hatched, from the lab or a nest (`hatch_genome`).
+const GENOME_LIFE_LOW := 0.4
+static func genome_life(genome: float) -> float:
+	return lerpf(GENOME_LIFE_LOW, 1.0, clampf((genome - Game.HATCH_GENOME) / (1.0 - Game.HATCH_GENOME), 0.0, 1.0))
+
+
+## The genome a hatchling gets: the park's research on its species, or a
+## whole one in a reserve, which has none.
+static func hatch_genome(sp: String) -> float:
+	if Game.reserve or Game.research == null:
+		return 1.0
+	return float(Game.research.genome.get(sp, 1.0))
 
 
 ## A hatchling's traits: halfway between its mother's and father's (`genes`:
@@ -324,7 +350,10 @@ func water_near(c: Vector2i, reach: int) -> bool:
 
 ## One tick of the reserve's herds, nests and rivals (`Sim`, slot "wildlife").
 func sim_tick(dt: float) -> void:
-	if not Game.reserve or dt <= 0.0:
+	if dt <= 0.0:
+		return
+	if not Game.reserve:
+		_park_tick(dt)
 		return
 	leaf_clock += dt * season_rate()
 	_t -= dt
@@ -338,6 +367,15 @@ func sim_tick(dt: float) -> void:
 	if _rival_t <= 0.0:
 		_rival_t = 2.0
 		_rivals()
+
+
+## A park's share of the above (2026-12-13): breeding and nests, once a second.
+func _park_tick(dt: float) -> void:
+	_t -= dt
+	if _t <= 0.0:
+		_t += 1.0
+		_breed(1.0 / Game.DAY_LENGTH)
+		_tick_nests(1.0 / Game.DAY_LENGTH)
 
 
 var _living: Dictionary[String, int] = {}
@@ -1018,14 +1056,11 @@ func settle(winner: Dinosaur, loser: Dinosaur) -> void:
 # --- Breeding ----------------------------------------------------------------
 
 func _sire(f: Dinosaur) -> Dinosaur:
-	var b := band_of(f)
-	if b.is_empty():
-		return null
 	# The male with the most bouts and fights won (DinoRoutine sparring).
 	var best: Dinosaur = null
 	var reach := MATE_REACH_HUNTER if f.is_carnivore() else MATE_REACH
-	for m: Dinosaur in b["members"]:
-		if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0 \
+	for m: Dinosaur in group_of(f):
+		if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0 and not m.sterile \
 				and m.position.distance_squared_to(f.position) < reach * reach \
 				and (best == null or m.wins > best.wins):
 			best = m
@@ -1041,8 +1076,8 @@ func leading_female(f: Dinosaur) -> Dinosaur:
 	if not f.is_carnivore() or int(ECO[f.species]["herd"]) < PACK_LEADS:
 		return null
 	var best: Dinosaur = null
-	for m: Dinosaur in band_of(f).get("members", []):
-		if m.male or m.dead or m.growth < 1.0 or m.age > life_days(m) * 0.9:
+	for m: Dinosaur in group_of(f):
+		if m.male or m.dead or m.sterile or m.growth < 1.0 or m.age > m.lifespan() * 0.9:
 			continue
 		if best == null or m.age > best.age:
 			best = m
@@ -1051,33 +1086,109 @@ func leading_female(f: Dinosaur) -> Dinosaur:
 
 ## Why a grown female is not on her way to a clutch ("" if she is).
 func breeding_block(f: Dinosaur) -> String:
+	if f.sterile:
+		return "Spayed"
 	if f.growth < 1.0:
 		return "Not grown yet"
-	if f.age > life_days(f) * 0.9:
+	if not Game.reserve and not in_pen(f):
+		return "Lays only in an exhibit"
+	if f.age > f.lifespan() * 0.9:
 		return "Too old to breed"
 	# A hunter is hungry most of the time between kills: only a starving one waits.
 	if f.hunger > (GRAZER_BREED if not f.is_carnivore() else HUNTER_BREED if float(f.data["mass"]) < BIG_HUNTER else BIG_HUNTER_BREED) or f.thirst > 0.7:
 		return "Too hungry or thirsty to breed"
 	if f.health < 0.5:
 		return "Too hurt to breed"
+	if not Game.reserve and f.comfort < BREED_COMFORT:
+		return "Too unhappy to breed"
 	var lead := leading_female(f)
 	if lead != null and lead != f:
 		return "Only the leading female of her %s lays" % group_word(f.species)
 	if _sire(f) == null:
-		for m: Dinosaur in band_of(f).get("members", []):
+		var neutered := false
+		for m: Dinosaur in group_of(f):
 			if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0:
-				return "Her mate is too far away"
-		return "No grown male in her %s" % group_word(f.species)
+				if not m.sterile:
+					return "Her mate is too far away"
+				neutered = true
+		var group := group_word(f.species) if Game.reserve else "exhibit"
+		return ("Every grown male in her %s is neutered" if neutered else "No grown male in her %s") % group
 	# A hunter species down to its last few breeds whatever the prey, or the
 	# old founders of a scarce species die out with no young behind them.
 	# Nor is one with no young or eggs on the island at all: a whole generation
 	# held back for want of prey grew old together and died out (rng 7, day 35).
-	if f.is_carnivore() and prey_days() < PREY_DAYS and _count(f.species) >= HUNTERS_FEW \
+	if Game.reserve and f.is_carnivore() and prey_days() < PREY_DAYS and _count(f.species) >= HUNTERS_FEW \
 			and _count(f.species + "/young") > 0:
 		return "Too little prey on the island"
 	if full():
 		return "The island is full"
+	if not Game.reserve and pen_room(f) <= 0:
+		return "No room in her exhibit for young"
 	return ""
+
+
+# --- Breeding in a park (Matt, 2026-12-13) --------------------------------------
+
+## A park's female lays only at this comfort or more (ours): a miserable
+## animal does not breed, so a good exhibit is the one that fills itself.
+const BREED_COMFORT := 0.35
+var _pens := {}               # "species/region" -> Array[Dinosaur]: who breeds together in a park
+var _pen_used := {}           # region -> cells its animals and eggs need ("space")
+var _pens_at := -INF
+
+
+## Whether a park's dinosaur is in an exhibit (not loose or carried).
+func in_pen(d: Dinosaur) -> bool:
+	return not d.loose and not d.carried and Game.map.is_exhibit(d.exhibit_region())
+
+
+## The animals a dinosaur breeds with: its herd in a reserve; in a park the
+## grown and young of its species in its exhibit (counted once a second).
+func group_of(d: Dinosaur) -> Array:
+	if Game.reserve:
+		return band_of(d).get("members", [])
+	_count_pens()
+	return _pens.get("%s/%d" % [d.species, d.exhibit_region()], [])
+
+
+func _count_pens(now_too := false) -> void:
+	var now := Game.day * Game.DAY_LENGTH + Game.day_time * Game.DAY_LENGTH
+	if not now_too and absf(now - _pens_at) < 1.0:
+		return
+	_pens_at = now
+	_pens.clear()
+	_pen_used.clear()
+	var map := Game.map
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or d.loose:
+			continue
+		var r := d.exhibit_region()
+		if not map.is_exhibit(r):
+			continue
+		var key := "%s/%d" % [d.species, r]
+		if not _pens.has(key):
+			_pens[key] = []
+		(_pens[key] as Array).append(d)
+		_pen_used[r] = float(_pen_used.get(r, 0.0)) + float(d.data["space"])
+	for nest in nests:
+		var r := nest_region(nest)
+		_pen_used[r] = float(_pen_used.get(r, 0.0)) + float(Game.SPECIES[String(nest["species"])]["space"]) * int(nest["eggs"])
+
+
+## The region a nest lies in.
+func nest_region(nest: Dictionary) -> int:
+	return Game.map.region_of(Game.map.world_to_cell(Vector3(float(nest["x"]), 0, float(nest["z"]))))
+
+
+## How many more of her species a park female's exhibit has room for: its
+## ground and pool (as her comfort counts them) against the `"space"` every
+## animal in it and every egg in its nests needs. So breeding stops before the
+## exhibit is crowded, and a bigger exhibit holds more. A reserve has only `room`.
+func pen_room(f: Dinosaur) -> int:
+	_count_pens()
+	var r := f.exhibit_region()
+	var free := float(Game.map.region_size(r) + f.swim_area(r)) - float(_pen_used.get(r, 0.0))
+	return maxi(0, floori(free / float(f.data["space"])))
 
 
 ## How many days the island's prey would feed its hunters: the meat on every
@@ -1134,8 +1245,10 @@ func prey_days() -> float:
 
 
 func _breed(days: float) -> void:
+	if not Game.reserve:
+		_count_pens(true)
 	for f in Game.dinosaurs:
-		if f.dead or f.male or f.carried or f.growth < 1.0:
+		if f.dead or f.male or f.carried or f.sterile or f.growth < 1.0:
 			continue
 		if breeding_block(f) != "":
 			continue
@@ -1146,6 +1259,8 @@ func _breed(days: float) -> void:
 		f.breed_t = 0.0
 		var clutch: Array = e["clutch"]
 		var n := mini(rng.randi_range(int(clutch[0]), int(clutch[1])), room())
+		if not Game.reserve:
+			n = mini(n, pen_room(f))
 		if n <= 0:
 			continue
 		var father := _sire(f)
@@ -1154,6 +1269,8 @@ func _breed(days: float) -> void:
 			"sire": father.number if father != null else -1,
 			"genes": [f.build, f.pace, f.life_factor] + ([father.build, father.pace, father.life_factor] if father != null else [f.build, f.pace, f.life_factor])})
 		_draw_nests()
+		if not Game.reserve:
+			_count_pens(true)
 		Game.post("%s laid %d egg%s." % [f.display_name, n, "" if n == 1 else "s"], "info", true)
 
 
@@ -1166,14 +1283,21 @@ func _tick_nests(days: float) -> void:
 		nests.erase(nest)
 		changed = true
 		var c := Game.map.world_to_cell(Vector3(float(nest["x"]), 0, float(nest["z"])))
+		var sp: String = nest["species"]
 		if not Game.map.is_walkable(c):
 			c = Game.map.nearest_walkable(c, 12)
 			if c == ParkMap.NO_CELL:
-				Game.post("A %s nest was lost to the water." % String(Game.SPECIES[String(nest["species"])]["name"]), "info", true)
+				Game.post("A %s nest was lost to the water." % String(Game.SPECIES[sp]["name"]), "info", true)
 				continue
-		var sp: String = nest["species"]
+		if not Game.reserve and not Game.map.is_exhibit(Game.map.region_of(c)):
+			# Its exhibit was opened up or built over: the rangers take the
+			# eggs to the hatchery, and the young wait there to be released.
+			for k in int(nest["eggs"]):
+				Game.research.hatchlings.append(sp)
+			Game.post("Rangers took a %s nest outside any exhibit to the hatchery." % String(Game.SPECIES[sp]["name"]), "info")
+			continue
 		for k in int(nest["eggs"]):
-			var d := BuildTool.spawn_dino(sp, c, 1.0, 0.0)
+			var d := BuildTool.spawn_dino(sp, c, hatch_genome(sp), 0.0)
 			d.position += Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
 			d.male = rng.randf() < 0.5
 			d.mother = int(nest["mother"])
@@ -1182,7 +1306,10 @@ func _tick_nests(days: float) -> void:
 			d.band = int(nest["band"]) if bands.has(int(nest["band"])) and bands[int(nest["band"])]["species"] == sp else 0
 			d.hunger = 0.3
 			born_today += 1
-		Game.post("%d %s hatched." % [int(nest["eggs"]), Game.SPECIES[sp]["name"]], "good", true)
+		if Game.reserve:
+			Game.post("%d %s hatched." % [int(nest["eggs"]), Game.SPECIES[sp]["name"]], "good", true)
+		else:
+			Game.post("%d %s hatched in %s." % [int(nest["eggs"]), Game.SPECIES[sp]["name"], Game.map.exhibit_name(Game.map.region_of(c))], "good")
 	if changed:
 		_draw_nests()
 

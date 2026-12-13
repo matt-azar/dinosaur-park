@@ -199,7 +199,7 @@ func _show_meat() -> void:
 	model.scale = Vector3(model._size * k, model._size * lerpf(0.8, 1.0, meat_share()), model._size)
 var _look := Vector3.INF           # world point the head turns to
 var _turn := 0.0                   # smoothed turning rate, for the model
-## Male or female. It matters only in a nature reserve (Wildlife), where they breed.
+## Male or female: in a reserve and, since 2026-12-13, in a park, they breed (Wildlife).
 var male := false:
 	set(v):
 		male = v
@@ -211,6 +211,11 @@ var band := 0
 var exile := 0
 var mother := -1
 var breed_t := 0.0
+## Spayed or neutered (Matt, 2026-12-13: park dinosaurs breed unless they
+## are): it neither lays nor sires. `spay_wanted`: the player asked for it and
+## a ranger is to come and do it (`Staff`, job "spay"). Never in a reserve.
+var sterile := false
+var spay_wanted := false
 var beaten: float:   # row
 	get:
 		return _k.dget(row, Animals.D_BEATEN)
@@ -334,6 +339,16 @@ func _resize() -> void:
 	_k.dset(row, Animals.D_SHOWN, growth)
 
 
+## A park saved before 2026-12-13 counted lives in years (a Tyrannosaurus
+## lived about 11,000 days), so its animals' ages are far past the reserve's
+## lifespans they have now: each is put a fifth to a half of the way through
+## its new life (by its number, so they do not all grow old together), or
+## left as it is if younger. Saves from then on carry `"life_v"`.
+func _age_to_days() -> void:
+	var share := 0.2 + 0.3 * float(hash("%s/%d/age" % [species, number]) % 1000) / 1000.0
+	age = minf(age, maxf(float(Game.GROW_DAYS), lifespan() * share))
+
+
 const NAME_MAX := 24
 
 
@@ -371,6 +386,7 @@ func to_dict() -> Dictionary:
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
 		"watch": [watch_raw, watch_clear, watch_show],
 		"male": male, "band": band, "exile": exile, "mother": mother, "breed_t": breed_t,
+		"sterile": sterile, "spay_wanted": spay_wanted, "life_v": 2,
 		"beaten": beaten, "wins": wins, "kills": kills, "stray": stray_why,
 	}
 
@@ -396,6 +412,8 @@ func load_dict(d: Dictionary) -> void:
 	exile = int(d.get("exile", 0))
 	mother = int(d.get("mother", -1))
 	breed_t = float(d.get("breed_t", 0.0))
+	sterile = bool(d.get("sterile", false))
+	spay_wanted = bool(d.get("spay_wanted", false))
 	beaten = float(d.get("beaten", 0.0))
 	wins = int(d.get("wins", 0))
 	kills = int(d.get("kills", 0))
@@ -407,6 +425,8 @@ func load_dict(d: Dictionary) -> void:
 	sire = int(d.get("sire", -1))
 	if model != null:
 		_fill_row()
+	if not Game.reserve and int(d.get("life_v", 1)) < 2:
+		_age_to_days()
 	sick = bool(d.get("sick", false))
 	stray_why = String(d.get("stray", ""))
 	var h: Array = d.get("home", [-1, -1])
@@ -667,26 +687,25 @@ func sight_point() -> Vector3:
 	return position + Vector3(0.0, (model.head_height() if model != null else 2.0) * 0.8, 0.0)
 
 
-## Natural lifespan in game days: the species' years, shortened by up to 60%
-## for an incomplete genome, and varied a little per animal. Illness, hunger,
-## thirst and injury can of course end it much sooner.
 ## How much of its speed it still has (Matt, 2026-12-11: the very old and the
 ## weakened slow down, so hunters pick them off; ours): from 1 down to 0.65
-## over the last fifth of its life (a reserve's), to 0.55 at no health, 0.8
-## starving or parched.
+## over the last fifth of its life (in parks too since 2026-12-13, with the
+## reserve's lifespans), to 0.55 at no health, 0.8 starving or parched.
+## `AnimalKernel`'s `vigorOf` is the same.
 func vigor() -> float:
-	var old := 1.0
-	if Game.reserve:
-		old = lerpf(1.0, 0.65, clampf((age / maxf(0.01, lifespan()) - 0.8) / 0.2, 0.0, 1.0))
+	var old := lerpf(1.0, 0.65, clampf((age / maxf(0.01, lifespan()) - 0.8) / 0.2, 0.0, 1.0))
 	var hurt := lerpf(0.55, 1.0, clampf(health / 0.6, 0.0, 1.0))
 	var weak := 0.8 if maxf(hunger, thirst) >= 0.95 else 1.0
 	return minf(old, minf(hurt, weak)) * (1.0 - LAME_SLOW * lame)
 
 
+## Natural lifespan in game days, the same in a park and a reserve (Matt,
+## 2026-12-13: the reserve's lifespans in parks too): its species' days
+## (`Wildlife.ECO` "life") by its own `life_factor`, shortened for an
+## incomplete genome (`Wildlife.genome_life`; a reserve's animals are whole).
+## Illness, hunger, thirst and injury can of course end it much sooner.
 func lifespan() -> float:
-	if Game.reserve:
-		return Wildlife.life_days(self)
-	return float(data["life_years"]) * Game.DAYS_PER_YEAR * life_factor * lerpf(0.4, 1.0, (genome - 0.5) * 2.0)
+	return Wildlife.life_days(self) * Wildlife.genome_life(genome)
 
 
 func cell() -> Vector2i:
@@ -1510,6 +1529,18 @@ func cure() -> void:
 	health = minf(1.0, health + 0.15)
 
 
+## Spayed or neutered by a ranger (`Staff.request_spay`, job "spay"): for good.
+func spay() -> void:
+	sterile = true
+	spay_wanted = false
+	breed_t = 0.0
+
+
+## "spayed" or "neutered".
+func spay_word() -> String:
+	return "neutered" if male else "spayed"
+
+
 func tranquilize(duration: float) -> void:
 	if dead:
 		return
@@ -1595,9 +1626,10 @@ func _decide() -> void:
 		return
 	if state != State.HUNT:
 		stalking = false
-	if Game.reserve and _think_n % 2 == 0 and state != State.DEFEND and _guard_brood():
+	# A mother's nest and young, in a park too since it breeds there (2026-12-13).
+	if _think_n % 2 == 0 and state != State.DEFEND and _guard_brood():
 		return
-	if is_carnivore() and growth < 0.6 and Game.reserve and _think_n % 2 == 1 and _hide_from_hunter():
+	if is_carnivore() and growth < 0.6 and mother >= 0 and _think_n % 2 == 1 and _hide_from_hunter():
 		return
 	if is_carnivore() and growth > 0.6:
 		_dusk_call()

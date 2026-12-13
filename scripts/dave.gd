@@ -1236,8 +1236,11 @@ func _a_species_info(q: Dictionary) -> Dictionary:
 	if sp != "":
 		var info: Dictionary = Game.SPECIES[sp]
 		var have := _alive(sp).size()
-		return _say("%s (%s). %s An egg costs %s. It draws guests %.1f times as well as the plainest animal and lives about %d years.%s Fossils: %s. We have %s." % [info["name"], info["diet"], info["desc"],
-			_m(int(info["cost"])), float(info["wow"]), int(info["life_years"]), " Needs high-security fence." if int(info.get("security", 0)) > 0 else "",
+		var life: Array = Wildlife.ECO[sp]["life"]
+		var whole := float(Game.research.genome.get(sp, 0.0)) >= 1.0
+		return _say("%s (%s). %s An egg costs %s. It draws guests %.1f times as well as the plainest animal and lives %d to %d days%s.%s Fossils: %s. We have %s." % [info["name"], info["diet"], info["desc"],
+			_m(int(info["cost"])), float(info["wow"]), int(life[0]), int(life[1]), "" if whole else " with its whole genome, less with ours",
+			" Needs high-security fence." if int(info.get("security", 0)) > 0 else "",
 			_join(_sites_for(sp)), "none" if have == 0 else str(have)], {"window": "research"})
 	var rows: Array[String] = []
 	var best := ""

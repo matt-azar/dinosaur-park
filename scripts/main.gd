@@ -2694,6 +2694,8 @@ func _ready() -> void:
 				break
 	if _args.has("herdtest"):
 		add_child(_test_script("herd_test").new())
+	if _args.has("breedtest"):
+		add_child(_test_script("breed_test").new(self))
 	if _args.has("dinotest"):
 		add_child(_test_script("dino_routine_test").new())
 	if _args.has("fishtest"):

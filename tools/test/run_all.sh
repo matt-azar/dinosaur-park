@@ -127,6 +127,7 @@ daytest      | --demo --daytest
 dinotest     | --demo --dinotest
 behaviortest | --demo --behaviortest
 herdtest     | --demo --herdtest
+breedtest    | --demo --speed=4 --breedtest
 titantest    | --demo --speed=4 --titantest
 reservetest  | --reserve --speed=4 --reservetest
 rifletest    | --reserve --speed=4 --rifletest

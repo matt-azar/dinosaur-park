@@ -415,6 +415,23 @@ func ranger_count() -> int:
 	return count("ranger")
 
 
+## Asks a ranger to spay or neuter a dinosaur (Matt, 2026-12-13): it is done
+## when one gets to it, after loose and sick animals, and paid then
+## (`Game.spay_cost`). The wish is kept on the animal, so it is saved.
+## False, with a notice, when there is nobody to send.
+func request_spay(d: Dinosaur) -> bool:
+	if d.dead or d.sterile or Game.reserve:
+		return false
+	if ranger_count() == 0:
+		if capacity("ranger") > 0:
+			Game.post("You have no rangers employed: hire some in the Staff window.", "warn")
+		else:
+			Game.post("You need a Ranger Station to have dinosaurs spayed or neutered.", "warn")
+		return false
+	d.spay_wanted = true
+	return true
+
+
 func request_tranq(d: Dinosaur) -> void:
 	if ranger_count() == 0:
 		if capacity("ranger") > 0:
@@ -926,6 +943,9 @@ func _ranger_jobs() -> Array[Dictionary]:
 	for d in Game.dinosaurs:
 		if d.sick and not d.dead and not d.carried:
 			jobs.append({"type": "treat", "target": d})
+	for d in Game.dinosaurs:
+		if d.spay_wanted and not d.sterile and not d.dead and not d.carried:
+			jobs.append({"type": "spay", "target": d})
 	_catch_jobs(jobs)
 	return jobs
 

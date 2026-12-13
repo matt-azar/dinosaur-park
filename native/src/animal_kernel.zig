@@ -62,7 +62,7 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 4;
+    pub const VERSION: i64 = 5;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
