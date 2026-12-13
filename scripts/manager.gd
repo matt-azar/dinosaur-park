@@ -142,12 +142,7 @@ func _do(a: Dictionary) -> bool:
 			for b in Game.buildings:
 				if b.broken:
 					broken.append(b)
-			if broken.is_empty() or not Game.spend(broken.size() * Game.CONTRACTOR_COST, "Staff work"):
-				return false
-			for b in broken:
-				b.set_broken(false)
-			Game.post("Contractors fixed %d broken-down building%s." % [broken.size(), "" if broken.size() == 1 else "s"], "good")
-			return true
+			return Jobs.contract(broken)
 		"research":
 			return r.start_project(String(a["id"]))
 		"dig":

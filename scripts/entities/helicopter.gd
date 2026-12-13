@@ -537,10 +537,7 @@ func _work_tranq(dt: float) -> void:
 			if d.state == Dinosaur.State.SLEEP:
 				phase = "decide"
 			elif _timer <= 0.0:
-				d.dart(90.0)
-				darted += 1
-				Game.charge(Game.TRANQ_COST, "Staff work")
-				Game.post("%s has been darted from the helicopter." % d.display_name, "good", true)
+				Jobs.dart(d, self, false)
 				phase = "decide"
 		"decide":
 			# A ranger jeep already on the way does the carrying; with nowhere safe
@@ -564,8 +561,7 @@ func _work_tranq(dt: float) -> void:
 			if _fly(dt):
 				_timer -= dt
 				if _timer <= 0.0:
-					sling = d
-					d.carried = true
+					Jobs.pick_up(d, self)
 					phase = "lift"
 					var h := map.cell_center(d.home_cell)
 					_set_goal(Vector3(h.x, _ground(h.x, h.z) + SLING + 0.5, h.z), false)
@@ -574,12 +570,7 @@ func _work_tranq(dt: float) -> void:
 			if d.state == Dinosaur.State.SLEEP and d.sleep_left < 25.0:
 				d.sleep_left = 25.0   # the ranger tops up the dose on the way
 			if _fly(dt):
-				sling = null
-				d.carried = false
-				d.place_at(d.home_cell)
-				if Game.staff != null:
-					Game.staff.returned += 1
-				Game.post("The helicopter lifted %s back into its enclosure." % d.display_name, "good")
+				Jobs.set_down(d, d.home_cell, self, false)
 				task = {}
 				phase = "return"
 

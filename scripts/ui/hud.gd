@@ -2619,9 +2619,8 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		_text(body, "BROKEN DOWN: guests can't use it", BAD)
 		if Game.staff.count("maintenance") == 0:
 			var fix := func() -> void:
-				if Game.spend(Game.CONTRACTOR_COST, "Staff work"):
-					b.set_broken(false)
-					Game.post("A contractor fixed the %s." % b.display_name(), "good")
+				var one: Array[Building] = [b]
+				Jobs.contract(one)
 			_button(body, "Call a contractor  $%d" % Game.CONTRACTOR_COST, fix, "Pay an outside firm to fix it now. A Maintenance Workshop does this automatically and cheaper.")
 		else:
 			_text(body, "A mechanic will fix it soon.", DIM)

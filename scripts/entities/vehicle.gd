@@ -784,8 +784,7 @@ func _process_ranger(dt: float) -> void:
 			else:
 				_timer -= dt
 				if _timer <= 0.0:
-					Game.charge(Game.REPAIR_COST, "Staff work")
-					map.repair_fence(e)
+					Jobs.mend(e)
 					_finish()
 		"fix":
 			var b: Building = Game.live(job["target"])
@@ -806,9 +805,7 @@ func _process_ranger(dt: float) -> void:
 			else:
 				_timer -= dt
 				if _timer <= 0.0:
-					Game.charge(Game.FIX_COST, "Staff work")
-					b.set_broken(false)
-					Game.post("Mechanics fixed the %s." % b.display_name(), "good", true)
+					Jobs.fix(b, false)
 					_finish()
 		"treat", "spay":
 			# A spay or neuter is a treatment that takes longer (2026-12-13).
@@ -826,13 +823,9 @@ func _process_ranger(dt: float) -> void:
 				_timer -= dt
 				if _timer <= 0.0:
 					if spay:
-						d.spay()
-						Game.charge(Game.spay_cost(d.species), "Staff work")
-						Game.post("%s has been %s." % [d.display_name, d.spay_word()], "good", true)
+						Jobs.spay(d, false)
 					else:
-						d.cure()
-						Game.charge(Game.TREAT_COST, "Staff work")
-						Game.post("%s has been treated." % d.display_name, "good", true)
+						Jobs.treat(d, false)
 					_finish()
 		"tranq":
 			var d: Dinosaur = Game.live(job["target"])
@@ -961,9 +954,7 @@ func _process_tranq(d: Dinosaur, dt: float) -> void:
 		"aim":
 			_timer -= dt
 			if _timer <= 0.0:
-				d.dart(90.0)
-				Game.charge(Game.TRANQ_COST, "Staff work")
-				Game.post("%s has been tranquilized." % d.display_name, "good", true)
+				Jobs.dart(d, self, false)
 				phase = "decide"
 		"decide":
 			if bool(job.get("manual", false)) or not d.loose:
@@ -976,7 +967,7 @@ func _process_tranq(d: Dinosaur, dt: float) -> void:
 				if d.state != Dinosaur.State.SLEEP:
 					phase = "go"
 				elif d.sleep_left < 20.0:
-					d.dart(60.0)
+					d.dart(Jobs.TOP_UP)
 			else:
 				phase = "pickup"
 		"pickup":
@@ -984,9 +975,7 @@ func _process_tranq(d: Dinosaur, dt: float) -> void:
 			if d.state != Dinosaur.State.SLEEP:
 				phase = "go"
 			elif _chase(d, dt, 5.0):
-				d.carried = true
-				d.visible = false
-				carrying = d
+				Jobs.pick_up(d, self)
 				phase = "deliver"
 				if not _go_to(d.home_cell):
 					_deliver(d)
@@ -997,11 +986,7 @@ func _process_tranq(d: Dinosaur, dt: float) -> void:
 
 
 func _deliver(d: Dinosaur) -> void:
-	d.place_at(d.home_cell)
-	carrying = null
-	Game.post("Rangers returned %s to its enclosure." % d.display_name, "good")
-	if Game.staff != null:
-		Game.staff.returned += 1
+	Jobs.set_down(d, d.home_cell, self, false)
 	_finish()
 
 

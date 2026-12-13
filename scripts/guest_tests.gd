@@ -946,7 +946,15 @@ func _job_test() -> void:
 	r["dart"] = _job(jeep, "dart") and d.state == Dinosaur.State.SLEEP and Game.money == money - Game.TREAT_COST - Game.TRANQ_COST
 	r["load"] = _job(jeep, "load") and jeep.carrying == d and d.carried
 	_put(jeep, home + Vector3(12.0, 0, 0))
+	var returned := Game.staff.returned
 	r["out"] = _job(jeep, "out here") and jeep.carrying == null and not d.carried and d.visible and d.position.distance_to(jeep.position) < 8.0
+	# Brought home counts for an escapee only, whoever brings it (Jobs.set_down):
+	# not this one, which was in its exhibit, but a loose one the rangers return.
+	r["count"] = Game.staff.returned == returned
+	Jobs.pick_up(d, jeep)
+	d.loose = true
+	Jobs.set_down(d, d.home_cell, jeep, false)
+	r["count"] = r["count"] and Game.staff.returned == returned + 1 and jeep.carrying == null and not d.carried and not d.loose
 	pl.leave_controls()
 	# Paramedic's buggy: one guest treated where he lies, one driven to the clinic.
 	var m: Medic = med.medics[0]
@@ -994,7 +1002,7 @@ func _job_test() -> void:
 	r["flown"] = _job(h, "hand") and h.cargo == null and med.flown == flown + 1 and g3.emergency == ""
 	pl.leave_controls()
 	var ok := truck != null
-	for k: String in ["mend", "treat", "dart", "load", "out", "aid", "lift", "clinic", "airdart", "sling", "down", "called", "aboard", "flown"]:
+	for k: String in ["mend", "treat", "dart", "load", "out", "count", "aid", "lift", "clinic", "airdart", "sling", "down", "called", "aboard", "flown"]:
 		ok = ok and bool(r.get(k, false))
 	print("JOBTEST %s %s" % ["PASS" if ok else "FAIL", r])
 	get_tree().quit()
