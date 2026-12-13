@@ -83,8 +83,7 @@ const ADVICE_FACE := 40.0
 const ADVICE_QUIET := 0.82
 var _advice: VBoxContainer
 var _advice_hint: Label
-var _welcome: CenterContainer   # the welcome to a new park (show_welcome)
-var _welcome_speed := 1.0
+var _welcome: CanvasLayer   # the welcome to a new park or reserve (show_welcome, `UiKit.modal`)
 var _info: PanelContainer
 var _info_title: Label
 var _name_edit: LineEdit            # renaming the selected dinosaur, in place of the title
@@ -4187,66 +4186,32 @@ func _update_toast(delta: float) -> void:
 ## when a new park starts (main); the game waits until it is closed.
 ## A new nature reserve: what it is, and the offer to stock it.
 func show_reserve_welcome() -> void:
-	if DisplayServer.get_name() == "headless" or _welcome != null:
+	if _welcome != null:
 		return
-	_welcome = CenterContainer.new()
-	_welcome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_welcome.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_welcome)
-	var panel := PanelContainer.new()
-	_welcome.add_child(panel)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	panel.add_child(col)
-	var title := _label(col, "A nature reserve")
-	title.add_theme_font_size_override("font_size", 22)
-	title.modulate = ACCENT
-	var text := _label(col, "No park, no guests and no money. The island belongs to the animals.\n\n"
-		+ "Release dinosaurs from the Herbivores and Carnivores tabs. They form herds and packs, graze, hunt, fight their rivals, breed, grow old and die. "
-		+ "The Livestock Feeder adds goats and pigs. Terrain shapes the ground, the water and the forest.\n\n"
-		+ "The Reserve window shows how the numbers go.")
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.custom_minimum_size = Vector2(520, 0)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	row.add_theme_constant_override("separation", 8)
-	col.add_child(row)
-	_button(row, "Stock the island for me", func() -> void:
-		var n: int = Game.wildlife.stock_island()
-		Game.post("%d animals released across the island." % n, "good")
-		_close_reserve_welcome(), "Releases herds of each herbivore, a raptor pack, a pair of each big carnivore and herds of goats and pigs.")
-	_button(row, "Start with an empty island", _close_reserve_welcome, "Close this and release what you like.")
-	if Game.speed > 0.0:
-		_welcome_speed = Game.speed
-		Game.speed = 0.0
+	var text := "No park, no guests and no money. The island belongs to the animals.\n\n" \
+		+ "Release dinosaurs from the Herbivores and Carnivores tabs. They form herds and packs, graze, hunt, fight their rivals, breed, grow old and die. " \
+		+ "The Livestock Feeder adds goats and pigs. Terrain shapes the ground, the water and the forest.\n\n" \
+		+ "The Reserve window shows how the numbers go."
+	_welcome = UiKit.modal(self, "A nature reserve", text, [
+		["Stock the island for me", func() -> void:
+			var n: int = Game.wildlife.stock_island()
+			Game.post("%d animals released across the island." % n, "good")
+			_close_reserve_welcome(), "Releases herds of each herbivore, a raptor pack, a pair of each big carnivore and herds of goats and pigs."],
+		["Start with an empty island", _close_reserve_welcome, "Close this and release what you like."]], true)
 
 
 func _close_reserve_welcome() -> void:
-	if _welcome == null:
-		return
-	_welcome.queue_free()
+	UiKit.close_modal(_welcome)
 	_welcome = null
-	if Game.speed == 0.0:
-		Game.set_speed(_welcome_speed)
 
 
 func show_welcome() -> void:
-	if DisplayServer.get_name() == "headless" or _welcome != null:
+	if _welcome != null or DisplayServer.get_name() == "headless":
 		return
 	var dave := Game.manager.ensure_name()
 	var paula := Game.paleo.ensure_name()
-	_welcome = CenterContainer.new()
-	_welcome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_welcome.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_welcome)
-	var panel := PanelContainer.new()
-	_welcome.add_child(panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
-	panel.add_child(col)
-	var title := _label(col, "Welcome to your island")
-	title.add_theme_font_size_override("font_size", 22)
-	title.modulate = ACCENT
 	for part: Array in [
 		["manager", "%s, park manager" % dave,
 			"Morning, boss. I'm %s. I'll run the park with you and tell you what I'd do next, from today until the place runs itself. " % dave
@@ -4267,22 +4232,14 @@ func show_welcome() -> void:
 		var text := _label(says, String(part[2]))
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.custom_minimum_size = Vector2(520, 0)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	col.add_child(row)
-	_button(row, "Let's build a park", _close_welcome, "Close this and start.")
-	if Game.speed > 0.0:
-		_welcome_speed = Game.speed
-		Game.speed = 0.0
+	_welcome = UiKit.modal(self, "Welcome to your island", col, [["Let's build a park", _close_welcome, "Close this and start."]], true)
 
 
 func _close_welcome() -> void:
 	if _welcome == null:
 		return
-	_welcome.queue_free()
+	UiKit.close_modal(_welcome)
 	_welcome = null
-	if Game.speed == 0.0:
-		Game.set_speed(_welcome_speed)
 	Game.manager.review()
 	if build_tool.tool == "select" and Game.count_buildings("hq") == 0:
 		build_tool.set_tool("building", "park_hq")

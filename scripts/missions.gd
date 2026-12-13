@@ -515,61 +515,13 @@ func _headless() -> bool:
 	return DisplayServer.get_name() == "headless"
 
 
-func dialog_open() -> bool:
-	return _layer != null
-
-
+## Briefing and result: the dialog every mode shares (`UiKit.modal`), over
+## a dimmed screen that takes every click.
 func _dialog(title: String, text: String, buttons: Array, pause: bool) -> void:
 	_close_dialog()
-	if _headless():
-		return
-	_layer = CanvasLayer.new()
-	_layer.layer = 4
-	add_child(_layer)
-	_layer.scale = Vector2.ONE * Settings.ui_scale
-	var root := Control.new()
-	root.theme = Hud.make_theme()
-	root.size = Vector2(get_viewport().get_visible_rect().size) / Settings.ui_scale
-	_layer.add_child(root)
-	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.35)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(shade)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(center)
-	var panel := PanelContainer.new()
-	center.add_child(panel)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	panel.add_child(col)
-	var t := Label.new()
-	t.text = title
-	t.add_theme_font_size_override("font_size", 24)
-	t.add_theme_color_override("font_color", Hud.ACCENT)
-	col.add_child(t)
-	var body := Label.new()
-	body.text = text
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(520, 0)
-	col.add_child(body)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	row.add_theme_constant_override("separation", 8)
-	col.add_child(row)
-	for b: Array in buttons:
-		var btn := Button.new()
-		btn.text = b[0]
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.pressed.connect(b[1])
-		row.add_child(btn)
-	if pause:
-		Game.speed = 0.0
+	_layer = UiKit.modal(self, title, text, buttons, pause, true)
 
 
 func _close_dialog() -> void:
-	if _layer != null:
-		_layer.queue_free()
-		_layer = null
-		if Game.speed == 0.0:
-			Game.set_speed(1.0)
+	UiKit.close_modal(_layer)
+	_layer = null

@@ -306,8 +306,8 @@ func _scoping() -> bool:
 
 
 func _walk_input(event: InputEvent) -> void:
-	if event is InputEventKey and Game.mission != null and Game.mission.dialog_open():
-		return   # no stance, tool or sleep keys under a mission's briefing or result
+	if event is InputEventKey and UiKit.modal_open():
+		return   # no stance, tool or sleep keys under a briefing or result
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not cursor_free():
 		var mm := event as InputEventMouseMotion
 		var s := 0.0035 * camera.fov / FOV
@@ -415,7 +415,7 @@ func _building_in_hand() -> bool:
 ## (advice cards, windows). Letting go of Alt gives the mouse back to the view.
 func cursor_free() -> bool:
 	return walking() and (force_free or Keys.held("free_mouse") or (player != null and (player.pack_open or player.at_desk)) \
-			or (Game.mission != null and is_instance_valid(Game.mission) and Game.mission.dialog_open()))
+			or UiKit.modal_open())
 
 
 ## Places the camera behind the player (third person) or at their eyes (first).

@@ -749,10 +749,10 @@ func _seat_body(at_wheel: bool) -> void:
 	body.wheel = float(plan["reach"]) if at_wheel else -1.0
 
 
-## Whether the keys are someone else's now: the menu is open, a box is being typed in or a mission's dialog is up.
+## Whether the keys are someone else's now: the menu is open, a box is being typed in or a dialog is up.
 func keys_taken() -> bool:
-	if Game.mission != null and Game.mission.dialog_open():
-		return true   # a mission's briefing or result is up: he stands still
+	if UiKit.modal_open():
+		return true   # a briefing or result is up (a mission's, an exercise's): he stands still
 	return (rig != null and rig.menu != null and rig.menu.is_open()) or get_viewport().gui_get_focus_owner() is LineEdit
 
 

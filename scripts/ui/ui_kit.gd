@@ -354,6 +354,98 @@ static func stripe_card(parent: Node, stripe: Color, bg := Color(1, 1, 1, 0.045)
 	return col
 
 
+
+# --- Dialogs -----------------------------------------------------------------
+
+static var _modals: Array = []   # the open dialogs' layers (`modal`); freed ones are skipped
+
+
+## A dialog in the middle of the screen over the game: the welcome to a new
+## park or reserve, a mission's or an exercise's briefing and result (one
+## implementation for every mode, Matt, 2026-12-13). A title, the body (text,
+## or a Control the caller has filled) and a row of buttons, each
+## [text, callable] or [text, callable, tooltip], on a CanvasLayer of its own
+## under `parent` (above the Hud, under the Esc menu). `pause` holds the game
+## (`Game.hold`) until `close_modal` gives the speed back. `shade` dims the
+## screen behind and takes every click; without it the park round the dialog
+## stays clickable. While any is open in walk mode the pointer is free and the
+## keys are the dialog's, not the owner's (`modal_open`). Nothing headless: null.
+static func modal(parent: Node, title: String, body: Variant, buttons: Array, pause := false, shade := false) -> CanvasLayer:
+	if DisplayServer.get_name() == "headless":
+		return null
+	var layer := CanvasLayer.new()
+	layer.layer = 4
+	parent.add_child(layer)
+	layer.scale = Vector2.ONE * Settings.ui_scale
+	var root := Control.new()
+	root.theme = Hud.make_theme()
+	root.size = Vector2(parent.get_viewport().get_visible_rect().size) / Settings.ui_scale
+	layer.add_child(root)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if shade:
+		var dim := ColorRect.new()
+		dim.color = Color(0, 0, 0, 0.35)
+		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		root.add_child(dim)
+	else:
+		root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+	var panel := PanelContainer.new()
+	center.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	panel.add_child(col)
+	var t := Label.new()
+	t.text = title
+	t.add_theme_font_size_override("font_size", 22)
+	t.add_theme_color_override("font_color", Hud.ACCENT)
+	col.add_child(t)
+	if body is Control:
+		col.add_child(body as Control)
+	else:
+		var text := Label.new()
+		text.text = str(body)
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.custom_minimum_size = Vector2(520, 0)
+		col.add_child(text)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.add_theme_constant_override("separation", 8)
+	col.add_child(row)
+	for b: Array in buttons:
+		var btn := Button.new()
+		btn.text = String(b[0])
+		btn.focus_mode = Control.FOCUS_NONE
+		if b.size() > 2:
+			btn.tooltip_text = String(b[2])
+		btn.pressed.connect(b[1])
+		row.add_child(btn)
+	if pause:
+		Game.hold(layer)
+	_modals.append(layer)
+	return layer
+
+
+## Closes a dialog from `modal` (null or already closed: nothing) and gives
+## back the speed if it paused the game.
+static func close_modal(layer: CanvasLayer) -> void:
+	if layer == null or not is_instance_valid(layer):
+		return
+	_modals.erase(layer)
+	Game.release(layer)
+	layer.queue_free()
+
+
+## Whether a dialog from `modal` is open: in walk mode the owner stands still
+## and the pointer is free to press its buttons (CameraRig, Player.keys_taken).
+static func modal_open() -> bool:
+	for m: Variant in _modals:
+		if is_instance_valid(m):
+			return true
+	return false
+
 ## A bar filled to `share` of its width (a bar chart's bar).
 class Bar extends Control:
 	var share := 0.0

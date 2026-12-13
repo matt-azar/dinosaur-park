@@ -975,6 +975,8 @@ var pending_seed := -1
 var wildlife: Wildlife
 
 var _speed_before_pause := 1.0
+var _holds: Array = []          # what has paused the game for the player (`hold`): dialogs, the Esc menu
+var _held_speed := 1.0         # the speed before the first of them
 var _dino_counter := 0
 var _visitor_counter := 0
 var _no_money_warned_at := -10.0
@@ -1051,6 +1053,7 @@ func reset() -> void:
 	buildings.clear()
 	selected = null
 	_speed_before_pause = 1.0
+	_holds.clear()
 	_dino_counter = 0
 	_visitor_counter = 0
 
@@ -1192,6 +1195,30 @@ func set_speed(s: float, asleep := false) -> void:
 	speed = s
 	if s > 0.0:
 		_speed_before_pause = s
+
+
+## Pauses the game for `who` (a dialog, the Esc menu) until `release(who)`:
+## the one way anything pauses it for the player's attention (Matt,
+## 2026-12-13: one implementation). Several may hold it at once.
+func hold(who: Object) -> void:
+	_holds = _holds.filter(func(h: Variant) -> bool: return is_instance_valid(h))
+	if not _holds.has(who):
+		if _holds.is_empty():
+			_held_speed = speed
+		_holds.append(who)
+	speed = 0.0
+
+
+## Lets go of `who`'s hold. When the last goes, the speed from before the
+## first comes back exactly (paused before: still paused), unless the player
+## set a speed meanwhile.
+func release(who: Object) -> void:
+	if not _holds.has(who):
+		return
+	_holds.erase(who)
+	_holds = _holds.filter(func(h: Variant) -> bool: return is_instance_valid(h))
+	if _holds.is_empty() and speed == 0.0:
+		speed = _held_speed
 
 
 func toggle_pause() -> void:

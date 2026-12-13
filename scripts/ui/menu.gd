@@ -25,7 +25,6 @@ var _armed := ""
 var _file_note := ""
 var _file_dialog: FileDialog
 var _picked_cb: Variant
-var _speed_before := 1.0
 var _graphics_box: VBoxContainer
 var _tabs: TabContainer
 var _exercise_buttons := {}
@@ -881,9 +880,10 @@ func open(tab := -1) -> void:
 		_tabs.current_tab = mini(tab, _tabs.get_tab_count() - 1)
 	_need_controls()
 	Audio.ui("ui_open")
-	if not is_open():
-		_speed_before = Game.speed   # exactly as it was, paused or not: closing gives it back
-	Game.speed = 0.0
+	if title_mode:
+		Game.speed = 0.0
+	else:
+		Game.hold(self)   # closing gives the speed back exactly as it was, paused or not
 	_quit_armed = false
 	if not title_mode:
 		_quit_button.text = "Quit to main menu"
@@ -912,7 +912,7 @@ func close() -> void:
 	_root.visible = false
 	Audio.ui("ui_close")
 	if not title_mode:
-		Game.speed = _speed_before
+		Game.release(self)
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -8,7 +8,7 @@ extends Node
 ##  - In a nature reserve: the same without the Sandbox (no money there).
 ##  - On the title: Load, Exercises (a Start for every exercise), Graphics,
 ##    Interface, Sound, Controls, Achievements, and no Sandbox.
-##  - Opening it pauses the game, closing gives the speed back.
+##  - Opening it pauses the game, closing gives the speed back (`Game.hold`, shared with every dialog).
 
 const PARK: Array[String] = ["Game", "Graphics", "Interface", "Sound", "Controls", "Sandbox", "Achievements"]
 const RESERVE: Array[String] = ["Game", "Graphics", "Interface", "Sound", "Controls", "Achievements"]
@@ -73,5 +73,36 @@ func _process(_delta: float) -> void:
 		"the Game tab names the island's seed (%s)" % menu._seed_label.text)
 	menu.close()
 	_check(paused and not menu.is_open() and Game.speed == 2.0, "opening pauses, closing gives the speed back")
+	# Every pause for the player's attention goes through Game.hold / release
+	# (dialogs and the menu, 2026-12-13): holds stack, the last gives the
+	# speed back, paused stays paused, and a speed set meanwhile is kept.
+	var a := Node.new()
+	var b := Node.new()
+	Game.speed = 3.0
+	Game.hold(a)
+	Game.hold(b)
+	Game.release(a)
+	var still := Game.speed == 0.0
+	Game.release(b)
+	_check(still and Game.speed == 3.0, "two holds: paused until the last goes, then the speed comes back")
+	Game.speed = 0.0
+	Game.hold(a)
+	Game.release(a)
+	_check(Game.speed == 0.0, "paused before a hold: still paused after it")
+	Game.speed = 2.0
+	Game.hold(a)
+	Game.speed = 4.0
+	Game.release(a)
+	Game.release(b)
+	_check(Game.speed == 4.0, "a speed set while held is kept, and letting go of nothing changes nothing")
+	Game.speed = 2.0
+	Game.hold(a)
+	menu.open()
+	menu.close()
+	_check(Game.speed == 0.0, "the menu over a paused dialog leaves it paused")
+	Game.release(a)
+	_check(Game.speed == 2.0, "and the dialog gives the speed back")
+	a.free()
+	b.free()
 	print("MENUTEST %s" % ("PASS" if failures.is_empty() else "FAIL"))
 	get_tree().quit(0 if failures.is_empty() else 1)

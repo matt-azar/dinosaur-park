@@ -65,12 +65,12 @@ func _process(_delta: float) -> void:
 		if absf(kept - ms.elapsed) > 0.01 or not ms.record:
 			_fail("best time not kept (%.2f against %.2f)" % [kept, ms.elapsed])
 			return
-		# With a mission dialog up (none is made headless) the keys are not his: no walking under the briefing.
+		# With a dialog up (`UiKit.modal`, none is made headless) the keys are not his: no walking under the briefing.
 		var was := pl.keys_taken()
 		var box := CanvasLayer.new()
-		ms._layer = box
-		var held := pl.keys_taken()
-		ms._layer = null
+		UiKit._modals.append(box)
+		var held := pl.keys_taken() and pl.rig.cursor_free()
+		UiKit._modals.erase(box)
 		box.free()
 		if was or not held:
 			_fail("the keys are not held while a mission dialog is up (%s, %s)" % [was, held])
