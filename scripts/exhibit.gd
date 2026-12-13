@@ -76,6 +76,15 @@ static func clear() -> void:
 	_planting.clear()
 
 
+## Drops every card that lists `d`, which is being removed (sold, or gone in
+## the night) and freed: a card is kept a few seconds and read by the
+## inspector, the advisers and the guests' draw (`Dinosaur.remove`).
+static func forget(d: Dinosaur) -> void:
+	for r: int in _cards.keys():
+		if (_cards[r] as Exhibit).animals.has(d):
+			_cards.erase(r)
+
+
 ## The card for exhibit region `r` (null if it is not an exhibit or is empty).
 static func of(r: int) -> Exhibit:
 	var map := Game.map

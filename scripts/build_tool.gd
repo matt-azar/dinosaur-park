@@ -2159,7 +2159,7 @@ func _refresh_preview() -> void:
 				elif tool == "dino":
 					hint = "Release %s hatchling (%d waiting): right-click inside an enclosure." % [Game.SPECIES[arg]["name"], Game.research.ready_count(arg)]
 				else:
-					hint = "Move: right-click where to set the %s down. $%d." % ["nest" if move_target is Nest else "dinosaur", Game.MOVE_COST]
+					hint = "Move: right-click where to set the %s down. $%d." % ["nest" if Game.live(move_target) is Nest else "dinosaur", Game.MOVE_COST]
 				if ok and map.is_region_public(map.region_of(_hover_cell)):
 					hint += " WARNING: this spot is not enclosed!"
 	if tool == "measure":

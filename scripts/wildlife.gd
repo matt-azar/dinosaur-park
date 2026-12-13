@@ -1035,6 +1035,16 @@ func _count_pens(now_too := false) -> void:
 		_pen_used[r] = float(_pen_used.get(r, 0.0)) + float(Game.SPECIES[String(nest["species"])]["space"]) * int(nest["eggs"])
 
 
+## Lets go of `d`, which is being removed and freed (`Dinosaur.remove`): the
+## park's breeding groups are counted once a second and a reserve's herds
+## list their members, and both are read without a check.
+func forget(d: Dinosaur) -> void:
+	for key: String in _pens:
+		(_pens[key] as Array).erase(d)
+	for id: int in bands:
+		(bands[id]["members"] as Array).erase(d)
+
+
 ## The region a nest lies in.
 func nest_region(nest: Dictionary) -> int:
 	return Game.map.region_of(Game.map.world_to_cell(Vector3(float(nest["x"]), 0, float(nest["z"]))))

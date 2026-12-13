@@ -1560,9 +1560,9 @@ func _end_rename(keep: bool) -> void:
 	if not _name_edit.visible:
 		return
 	_name_edit.visible = false
-	var d := _name_for
+	var d := Game.live(_name_for) as Dinosaur   # (sold or gone while being renamed: null)
 	_name_for = null
-	if keep and d != null and is_instance_valid(d):
+	if keep and d != null:
 		d.rename(_name_edit.text)
 	_name_edit.release_focus()
 	_info_title.visible = true

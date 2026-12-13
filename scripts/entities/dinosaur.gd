@@ -1362,6 +1362,17 @@ func remove() -> void:
 	changes += 1
 	if Game.selected == self:
 		Game.select(null)
+	# Nothing that keeps a list of animals from one tick to the next may keep
+	# this one: it is freed now, and a sold animal left on a cached exhibit
+	# card crashed the inspector (Matt, 2026-12-13). Lists that check each
+	# animal as they read it (is_instance_valid, Game.live) need nothing here.
+	Exhibit.forget(self)
+	ParkSim.shows.erase(self)
+	if Game.wildlife != null:
+		Game.wildlife.forget(self)
+	if Game.staff != null:
+		Game.staff.manual_tranq.erase(self)
+		Game.staff.manual_treat.erase(self)
 	# Its row at once: nothing counts it from now on.
 	Animals.drop_dino(self)
 	row = -1
@@ -2281,6 +2292,7 @@ const OWNER_HUNGRY := 45.0
 ## fire burns out (then they come) or day breaks (then they leave). Ours.
 const CIRCLE := 13.0
 const CIRCLE_TURN := 0.18      # radians a second round the fire
+const CIRCLE_TRIES := 6        # places round the ring tried for one it can reach
 
 ## One step of a chase's clock, on land and in the water: in a mode whose hunts
 ## give up (`Game.has(&"hunts_give_up")`), a chase not won in `Wildlife.CHASE`
@@ -2325,12 +2337,20 @@ func _circle(pl: Player, dt: float) -> bool:
 		return false
 	_hunt_t = 0.0   # a siege is no chase: it does not tire of it
 	_circle_a += CIRCLE_TURN * dt * (1.0 if get_instance_id() % 2 == 0 else -1.0)
-	var a := _circle_a + float(get_instance_id() % 628) * 0.01
-	var at := fire.global_position + Vector3(sin(a), 0, cos(a)) * CIRCLE
 	_repath -= dt
 	if _repath <= 0.0 or _route.is_empty():
 		_repath = 1.2
-		if not _route_to(Game.map.world_to_cell(at)):
+		# Its place on the ring can be a tree or water: the nearest open
+		# cell, or a step further round (it stood still before 2026-12-13).
+		var routed := false
+		for i in CIRCLE_TRIES:
+			var a := _circle_a + float(get_instance_id() % 628) * 0.01
+			var at := Game.map.nearest_walkable(Game.map.world_to_cell(fire.global_position + Vector3(sin(a), 0, cos(a)) * CIRCLE), 1)
+			if at != ParkMap.NO_CELL and _route_to(at):
+				routed = true
+				break
+			_circle_a += TAU / float(CIRCLE_TRIES)
+		if not routed:
 			_face(fire.global_position)
 	if pl.alive_time - pl.circled_at > 60.0:
 		pl.circled_at = pl.alive_time

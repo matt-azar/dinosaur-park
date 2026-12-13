@@ -137,7 +137,32 @@ func _selling() -> void:
 	var money := Game.money
 	var booked := int(Game.finance_today.get("Dinosaur sales", 0))
 	var count := Game.alive_dinosaurs()
+	# Its exhibit's card and breeding group, kept between ticks, list it now
+	# (Matt's crash of 2026-12-13: the card outlived the sale).
+	var mate := _herd()[0]
+	Exhibit.clear()
+	var card := Exhibit.of_dino(mate)
+	Game.wildlife._count_pens(true)
+	_check(card != null and card.animals.has(d) and Game.wildlife.group_of(d).has(d), "the exhibit's card and group list it before the sale")
+	ParkSim.list_shows()
+	if not ParkSim.shows.has(d):
+		ParkSim.shows.append(d)
 	_check(r.sell_problem(d) == "" and r.sell(d), "a dinosaur in an exhibit can be sold")
+	var after := Exhibit.of_dino(mate)
+	_check(after != card and after != null and not after.animals.has(d), "the sold animal's exhibit card is made again without it")
+	for key: String in Exhibit.SCORES:
+		after.cause(key)   # (crashed when the card kept the freed animal)
+	var kept := false
+	for o: Variant in Game.wildlife.group_of(mate):
+		kept = kept or not is_instance_valid(o)
+	for g: Array in Game.wildlife._pens.values():
+		for o: Variant in g:
+			kept = kept or not is_instance_valid(o)
+	_check(not kept and not ParkSim.shows.has(d), "no breeding group or show list keeps the sold animal")
+	if main != null:
+		Game.select(mate)
+		main.hud._update_info()
+		Game.select(null)
 	_check(Game.money == money + 3400 and int(Game.finance_today.get("Dinosaur sales", 0)) == booked + 3400, "the sale is paid and booked ($%d)" % (Game.money - money))
 	_check(not Game.dinosaurs.has(d) and Game.alive_dinosaurs() == count - 1, "a sold dinosaur leaves the park")
 	# Loose or dead: not for sale.
