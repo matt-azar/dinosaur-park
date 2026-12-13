@@ -38,7 +38,7 @@ What it was made of:
 
 | Level | From the camera | Drawn as | Shadows |
 |---|---|---|---|
-| near | under `NEAR_R` (45, 60, 80, 110 m by the View distance setting) | its own node, full detail | yes |
+| near | under `NEAR_R` (30, 60, 80, 110 m by the Model detail setting since step 3; 45, 60, 80, 110 m by View distance when this step was made) | its own node, full detail | yes |
 | mid | to where the sun's shadows end (110, 170, 260 m by the Shadows setting) | distant model, MultiMesh a model | yes |
 | far | to the render distance | distant model, MultiMesh a model | no |
 | out | beyond | nothing | |
@@ -49,7 +49,7 @@ A level is left 4 m further out than it is entered. Levels are looked at again o
 
 ## Step 2: fences by distance
 
-`ParkVisuals`. A chunk's fence is now two static meshes made in one pass: the plain parts (concrete feet, piers, wires, gates, bridges) and the imported posts and panels merged at their distant level. Nothing is merged at full detail any more. Within `FENCE_FULL_R` of the camera (16, 24, 34, 50 m by the View distance setting) the posts and panels are drawn piece by piece from eight MultiMeshes shared by the whole park (four parts, whole and distant), in blocks of 8 cells: blocks in range whole, the rest of that chunk distant, and the chunk's merged mesh hidden meanwhile. A camera high over the fences counts as that much further off. The pieces' meshes have the part's size baked in, so an instance is a turn and a place and normals stay true. Damage tint is the instance color.
+`ParkVisuals`. A chunk's fence is now two static meshes made in one pass: the plain parts (concrete feet, piers, wires, gates, bridges) and the imported posts and panels merged at their distant level. Nothing is merged at full detail any more. Within `FENCE_FULL_R` of the camera (12, 24, 34, 50 m by the Model detail setting since step 3; 16, 24, 34, 50 m by the View distance setting when this step was made) the posts and panels are drawn piece by piece from eight MultiMeshes shared by the whole park (four parts, whole and distant), in blocks of 8 cells: blocks in range whole, the rest of that chunk distant, and the chunk's merged mesh hidden meanwhile. A camera high over the fences counts as that much further off. The pieces' meshes have the part's size baked in, so an instance is a turn and a place and normals stay true. Damage tint is the instance color.
 
 So a full section's 2,900 triangles are spent only where they can be told from the distant level, and never for a whole 64 m chunk and its shadow.
 
