@@ -1150,7 +1150,7 @@ func _tick_nests(days: float) -> void:
 			# eggs to the hatchery, and the young wait there to be released.
 			for k in int(nest["eggs"]):
 				Game.research.hatchlings.append(sp)
-			Game.post("Rangers took a %s nest outside any exhibit to the hatchery." % String(Game.SPECIES[sp]["name"]), "info")
+			Game.post("Rangers took %s nest outside any exhibit to the hatchery." % Advisor.an(String(Game.SPECIES[sp]["name"])), "info")
 			continue
 		for k in int(nest["eggs"]):
 			var d := BuildTool.spawn_dino(sp, c, hatch_genome(sp), 0.0)
@@ -1239,6 +1239,48 @@ func take_egg(nest: Dictionary, thief: Dinosaur) -> void:
 		nests.erase(nest)
 		Game.post("%s ate a %s nest's eggs." % [thief.display_name, String(Game.SPECIES[String(nest["species"])]["name"])], "info", true)
 	_draw_nests()
+
+
+## Where `nest` is in `nests`, by identity (two nests may read the same), or -1.
+func nest_index(nest: Dictionary) -> int:
+	for i in nests.size():
+		if is_same(nests[i], nest):
+			return i
+	return -1
+
+
+## The nest a ray from the camera meets first before `max_t`: a Nest, or null.
+func pick_nest(from: Vector3, dir: Vector3, max_t: float) -> Nest:
+	var best: Nest = null
+	for nest in nests:
+		var n := Nest.new(nest)
+		var p := n.position() + Vector3(0, 0.2, 0)
+		var t := (p - from).dot(dir)
+		if t > 0.0 and t < max_t and (from + dir * t).distance_to(p) < 1.1 * n.scale():
+			max_t = t
+			best = n
+	return best
+
+
+## Moves a nest to the middle of `cell` (the player's airlift, Nest). Its
+## parents stay where they are: a nest set down in another exhibit hatches
+## there without them.
+func move_nest(nest: Dictionary, cell: Vector2i) -> void:
+	var p := Game.map.cell_center(cell)
+	nest["x"] = p.x
+	nest["z"] = p.z
+	_draw_nests()
+	_count_pens(true)
+
+
+## Takes a nest away whole (sold: Research.sell_nest).
+func remove_nest(nest: Dictionary) -> void:
+	var i := nest_index(nest)
+	if i < 0:
+		return
+	nests.remove_at(i)
+	_draw_nests()
+	_count_pens(true)
 
 
 ## The nest nearest a point on the ground, for the inspector's hint (or {}).

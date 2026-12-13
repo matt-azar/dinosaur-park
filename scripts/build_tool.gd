@@ -55,7 +55,7 @@ var arg := ""              # building type or species, for those tools
 var food_theme := VenueDesign.DEFAULT
 var _food_preview: MeshInstance3D
 var entrance_slot := 0     # the "entrance" tool: 0 places or moves the main entrance, 1 the second
-var move_target: Dinosaur  # for the "move" tool
+var move_target: Object  # for the "move" tool: a Dinosaur or a Nest (read it through Game.live)
 var moving: Building       # for the "relocate" tool: the building being moved
 var rot := 0               # building rotation, in quarter turns
 var terrain_size := 2      # terrain brush size step (mouse wheel); 2 = BRUSH_RADIUS
@@ -198,8 +198,10 @@ static func dome_cost() -> int:
 	return int(Game.BUILDINGS["viewing_dome"]["cost"]) + int(Game.BUILDINGS["dome_entrance"]["cost"])
 
 
-func start_move(d: Dinosaur) -> void:
-	move_target = d
+## Airlifts a sleeping dinosaur or a nest of eggs to a spot the player
+## right-clicks (the inspector's Move button), for Game.MOVE_COST.
+func start_move(what: Object) -> void:
+	move_target = what
 	set_tool("move")
 
 
@@ -1630,8 +1632,14 @@ static func spawn_dino(species: String, c: Vector2i, genome := 1.0, growth := 1.
 
 
 func _place_move() -> void:
-	var d := move_target
-	if not is_instance_valid(d) or d.dead or d.state != Dinosaur.State.SLEEP or d.carried:
+	var what: Object = Game.live(move_target)
+	var nest := what as Nest
+	var d := what as Dinosaur
+	if nest != null and not nest.exists():
+		Game.post("The nest is gone.", "warn")
+		set_tool("select")
+		return
+	if nest == null and (d == null or d.dead or d.state != Dinosaur.State.SLEEP or d.carried):
 		Game.post("Only a tranquilized dinosaur can be moved.", "warn")
 		set_tool("select")
 		return
@@ -1640,8 +1648,12 @@ func _place_move() -> void:
 		return
 	if not Game.spend(Game.MOVE_COST, "Staff work"):
 		return
-	d.place_at(_hover_cell)
-	Game.post("%s was airlifted to its new home." % d.display_name, "good")
+	if nest != null:
+		Game.wildlife.move_nest(nest.data, _hover_cell)
+		Game.post("The %s was moved." % nest.title(), "good")
+	else:
+		d.place_at(_hover_cell)
+		Game.post("%s was airlifted to its new home." % d.display_name, "good")
 	set_tool("select")
 
 
@@ -1712,6 +1724,12 @@ func _select_at(follow: bool) -> void:
 		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 0.9:
 			best_t = t
 			best = w
+	if Game.wildlife != null:
+		# A nest of eggs (Matt, 2026-12-13: to move or sell it).
+		var nest := Game.wildlife.pick_nest(from, dir, best_t)
+		if nest != null:
+			best_t = (nest.position() - from).dot(dir)
+			best = nest
 	if Game.livestock != null:
 		var stock := Game.livestock.pick(from, dir, best_t, 0.35)
 		if stock != null:
@@ -1741,7 +1759,7 @@ func _select_at(follow: bool) -> void:
 		if not fence.is_empty():
 			best = FencePart.new(fence[0])
 	Game.select(best)
-	if follow and best != null and not best is Building:
+	if follow and best != null and not best is Building and not best is Nest:
 		Game.follow_requested.emit(best)
 
 
@@ -2065,7 +2083,7 @@ func _refresh_preview() -> void:
 				elif tool == "dino":
 					hint = "Release %s hatchling (%d waiting): right-click inside an enclosure." % [Game.SPECIES[arg]["name"], Game.research.ready_count(arg)]
 				else:
-					hint = "Move: right-click where to set the dinosaur down. $%d." % Game.MOVE_COST
+					hint = "Move: right-click where to set the %s down. $%d." % ["nest" if move_target is Nest else "dinosaur", Game.MOVE_COST]
 				if ok and map.is_region_public(map.region_of(_hover_cell)):
 					hint += " WARNING: this spot is not enclosed!"
 	if tool == "measure":

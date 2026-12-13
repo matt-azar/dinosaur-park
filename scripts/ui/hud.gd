@@ -898,7 +898,7 @@ func _build_dock(root: Control) -> void:
 	p.add_child(col)
 	var entries := [
 		["park", "Park", "Ticket price, guest numbers and what brings guests in."],
-		["dinos", "Dinosaurs", "Hatch eggs, release or sell hatchlings, and see every dinosaur and how it is doing. A badge counts hatchlings ready to release and animals that need help."],
+		["dinos", "Dinosaurs", "Hatch eggs, release or sell hatchlings, see how every dinosaur is doing, and spay or sell it. A badge counts hatchlings ready to release and animals that need help."],
 		["research", "Paleontology", "Your head paleontologist's advice, her studies and surveys, the dig sites and how far each species' genome has come. A badge counts new important advice."],
 		["engineering", "Engineering", "Park development: the projects that unlock more buildings and tools."],
 		["finances", "Finances", "Income and costs, today and yesterday."],
@@ -2132,7 +2132,7 @@ func _update_info() -> void:
 		_end_rename(true)
 		return
 	_name_button.visible = is_instance_valid(obj) and obj is Dinosaur and not _name_edit.visible
-	if obj == null or not is_instance_valid(obj):
+	if obj == null or not is_instance_valid(obj) or (obj is Nest and not (obj as Nest).exists()):
 		_info.visible = false
 		return
 	_info.visible = true
@@ -2197,6 +2197,8 @@ func _update_info() -> void:
 		_fill_building(body, obj as Building)
 	elif obj is FencePart:
 		_fill_fence(body, obj as FencePart)
+	elif obj is Nest:
+		_fill_nest(body, obj as Nest)
 	if obj is Vehicle or obj is Cleaner or obj is Medic or obj is Helicopter:
 		var boost := Player.boost_left(obj)
 		if boost > 0.0:
@@ -2258,21 +2260,33 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	_spay_button(row, d)
 	var row2 := HBoxContainer.new()
 	body.add_child(row2)
-	_sell_button(row2, "dino:%d" % d.get_instance_id(), Game.sale_price(d.species), Game.research.sell_problem(d),
+	_dino_sell_button(row2, d)
+
+
+## Sell a park's dinosaur (the inspector's and the Dinosaurs window's list).
+func _dino_sell_button(row: HBoxContainer, d: Dinosaur, compact := false) -> void:
+	_sell_button(row, "dino:%d" % d.get_instance_id(), Game.sale_price(d.species), Game.research.sell_problem(d),
 		"Sell %s for a tenth of %s egg's price. %s leaves the park for good." % ["him" if d.male else "her", "his" if d.male else "her", "He" if d.male else "She"],
 		func() -> void:
 			if build_tool.move_target == d:
 				build_tool.move_target = null
 				build_tool.set_tool("select")
-			Game.research.sell(d))
+			Game.research.sell(d), compact)
 
 
 ## A Sell button that takes a second click within a few seconds, so one slip
-## doesn't sell an animal (the inspector's and the hatchery's). `key` names
-## what it sells, so only that button waits for the second click.
-func _sell_button(row: HBoxContainer, key: String, price: int, problem: String, tip: String, sell: Callable) -> void:
+## doesn't sell an animal (the inspector's, the hatchery's and the list's).
+## `key` names what it sells, so only that button waits for the second
+## click. `compact` (in a table): "Sell" and "Sure?", the price in the tip.
+func _sell_button(row: HBoxContainer, key: String, price: int, problem: String, tip: String, sell: Callable, compact := false) -> void:
 	var sure := _sell_armed == key and _sell_armed_until > Time.get_ticks_msec()
-	var b := _button(row, "Click again to sell" if sure else "Sell  $%s" % thousands(price), func() -> void:
+	var text := "Sell  $%s" % thousands(price)
+	if compact:
+		text = "Sure?" if sure else "Sell"
+		tip = "$%s. %s" % [thousands(price), tip]
+	elif sure:
+		text = "Click again to sell"
+	var b := _button(row, text, func() -> void:
 		if _sell_armed == key and _sell_armed_until > Time.get_ticks_msec():
 			_sell_armed = ""
 			sell.call()
@@ -2281,10 +2295,57 @@ func _sell_button(row: HBoxContainer, key: String, price: int, problem: String, 
 			_sell_armed_until = Time.get_ticks_msec() + 4000
 		_update_info()
 		if _window_kind == "dinos":
-			_fill_window(), problem if problem != "" else tip)
+			_fill_window(), problem if problem != "" else tip + (" Click again to sell." if sure else ""))
 	b.disabled = problem != ""
 	if sure:
 		b.modulate = WARN
+
+
+## A nest of eggs in a park (Matt, 2026-12-13: "Let the player move/sell eggs
+## in exhibits"): what it is, when it hatches, and Move and Sell.
+func _fill_nest(body: VBoxContainer, nest: Nest) -> void:
+	_info_title.text = nest.title()
+	var w := Game.wildlife
+	var n := nest.eggs()
+	var left := float(nest.data["left"])
+	Readout.stats(body, [
+		["Eggs", str(n)],
+		["Hatch in", "under a day" if left < 1.0 else "%d day%s" % [roundi(left), "" if roundi(left) == 1 else "s"]],
+	])
+	var mom := w.by_number(int(nest.data["mother"]))
+	if mom != null and not mom.dead:
+		_text(body, "Laid by %s." % mom.display_name, DIM)
+	var r := Game.map.region_of(nest.cell())
+	if Game.map.is_exhibit(r):
+		_text(body, "In %s." % Game.map.exhibit_name(r), DIM)
+	else:
+		_text(body, "Outside any exhibit: rangers take the eggs to the hatchery when they hatch.", WARN)
+	if not Game.has(&"money"):
+		return
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	_nest_move_button(row, nest)
+	_nest_sell_button(row, nest)
+
+
+## Move a nest (the inspector's and the Dinosaurs window's list).
+func _nest_move_button(row: HBoxContainer, nest: Nest, compact := false) -> void:
+	_button(row, "Move" if compact else "Move  $%d" % Game.MOVE_COST, func() -> void:
+		Game.select(nest)
+		build_tool.start_move(nest)
+		rig.focus(nest.position())
+		if _window_kind == "dinos":
+			_toggle_window("dinos"),
+		"Airlift the nest to a spot you right-click, for $%d: another exhibit or a holding pen. Its parents stay behind." % Game.MOVE_COST)
+
+
+## Sell a nest (the inspector's and the Dinosaurs window's list).
+func _nest_sell_button(row: HBoxContainer, nest: Nest, compact := false) -> void:
+	var n := nest.eggs()
+	var key := "nest:%d:%d:%d" % [int(nest.data["mother"]), roundi(float(nest.data["x"]) * 10.0), roundi(float(nest.data["z"]) * 10.0)]
+	_sell_button(row, key, Game.sale_price(nest.species()) * n, "",
+		"Sell the %d egg%s for a tenth of an egg's price each." % [n, "" if n == 1 else "s"],
+		func() -> void: Game.research.sell_nest(nest), compact)
 
 
 ## Age against its natural lifespan, the same row in a park and a reserve.
@@ -2320,17 +2381,28 @@ func _dino_family(body: VBoxContainer, d: Dinosaur) -> void:
 		_text(body, "Her nest of %d egg%s hatches in %s." % [int(nest["eggs"]), "" if int(nest["eggs"]) == 1 else "s", "under a day" if hatch < 1.0 else "about %d days" % roundi(hatch)], GOOD)
 
 
-## Spay or neuter, or call it off before the ranger gets there (park only).
-func _spay_button(row: HBoxContainer, d: Dinosaur) -> void:
-	if d.sterile or Game.reserve:
+## Spay or neuter, or call it off before the ranger gets there (where the
+## park has staff): the inspector's and, `compact`, the Dinosaurs window's list
+## (Matt, 2026-12-13), with the price in the tip there.
+func _spay_button(row: HBoxContainer, d: Dinosaur, compact := false) -> void:
+	if d.sterile or not Game.has(&"staff"):
 		return
 	var verb := "Neuter" if d.male else "Spay"
 	var cost := Game.spay_cost(d.species)
+	var redraw := func() -> void:
+		_update_info()
+		if _window_kind == "dinos":
+			_fill_window()
 	if d.spay_wanted:
-		_button(row, "Keep fertile", func() -> void: d.spay_wanted = false, "Call off the ranger before %s %s." % ["he is" if d.male else "she is", d.spay_word()])
+		_button(row, "Keep" if compact else "Keep fertile", func() -> void:
+			d.spay_wanted = false
+			redraw.call(), "Call off the ranger before %s %s." % ["he is" if d.male else "she is", d.spay_word()])
 		return
-	_button(row, "%s  $%d" % [verb, cost], func() -> void: Game.staff.request_spay(d),
-		"Send a ranger to %s %s so %s never breeds. For good. Dinosaurs in a park breed when a grown female and male share an exhibit with room for young." % [verb.to_lower(), "him" if d.male else "her", "he" if d.male else "she"])
+	_button(row, verb if compact else "%s  $%d" % [verb, cost], func() -> void:
+		Game.staff.request_spay(d)
+		redraw.call(),
+		"%sSend a ranger to %s %s so %s never breeds. For good. Dinosaurs in a park breed when a grown female and male share an exhibit with room for young." % [
+			"$%s. " % thousands(cost) if compact else "", verb.to_lower(), "him" if d.male else "her", "he" if d.male else "she"])
 
 
 ## A dinosaur in a nature reserve: no exhibit, no rangers. Its herd, its age
@@ -3317,10 +3389,14 @@ func _next_of(sp: String) -> void:
 func _fill_dinos(body: VBoxContainer) -> void:
 	if not Game.reserve:
 		_fill_hatching(body)
-	if Game.dinosaurs.is_empty():
+	var nests: Array = Game.wildlife.nests if not Game.reserve else []
+	if Game.dinosaurs.is_empty() and nests.is_empty():
 		UiKit.section(body, "On the island" if Game.reserve else "In the park")
 		_text(body, "No dinosaurs yet.", DIM)
 		return
+	# A park's list sells and spays from each row, and moves and sells nests
+	# (Matt, 2026-12-13).
+	var acts := Game.has(&"money")
 	# A roster (2026-12-12): one row per animal with its needs as bars, grouped
 	# by exhibit, trouble marked at the row's edge. A click follows the animal.
 	var groups := {}
@@ -3335,21 +3411,28 @@ func _fill_dinos(body: VBoxContainer) -> void:
 			groups[key] = []
 			order.append(key)
 		(groups[key] as Array).append(d)
-	if not Game.reserve:
-		for nest in Game.wildlife.nests:
-			var r := Game.wildlife.nest_region(nest)
-			if r >= 0:
-				var key := Game.map.exhibit_name(r)
-				eggs[key] = int(eggs.get(key, 0)) + int(nest["eggs"])
+	var laid := {}   # group -> its nests, listed under its animals
+	for nest: Dictionary in nests:
+		var r := Game.wildlife.nest_region(nest)
+		var key := Game.map.exhibit_name(r) if r >= 0 and Game.map.is_exhibit(r) else "Elsewhere"
+		eggs[key] = int(eggs.get(key, 0)) + int(nest["eggs"])
+		if not groups.has(key):
+			groups[key] = []
+			order.append(key)
+		if not laid.has(key):
+			laid[key] = []
+		(laid[key] as Array).append(nest)
 	order.sort_custom(func(x: String, y: String) -> bool:
 		var px := 0 if x == "Loose" else (2 if x == "Dead" else 1)
 		var py := 0 if y == "Loose" else (2 if y == "Dead" else 1)
 		return px < py if px != py else x < y)
 	var cols := [["Animal", 0], ["Health", 50, "c"], ["Food", 50, "c"], ["Water", 50, "c"], ["Mood", 50, "c"], ["Doing", 150]]
+	if acts:
+		cols = [["Animal", 0], ["Health", 50, "c"], ["Food", 50, "c"], ["Water", 50, "c"], ["Mood", 50, "c"], ["Doing", 116], ["", 72], ["", 52]]
 	for key: String in order:
 		var list: Array = groups[key]
-		var laid := int(eggs.get(key, 0))
-		UiKit.section(body, "%s  (%d%s)" % [key, list.size(), "" if laid == 0 else ", %d egg%s" % [laid, "" if laid == 1 else "s"]], BAD if key == "Loose" else UiKit.HEAD)
+		var egg_n := int(eggs.get(key, 0))
+		UiKit.section(body, "%s  (%d%s)" % [key, list.size(), "" if egg_n == 0 else ", %d egg%s" % [egg_n, "" if egg_n == 1 else "s"]], BAD if key == "Loose" else UiKit.HEAD)
 		var t := UiKit.table(body, cols)
 		for d: Dinosaur in list:
 			var problems := d.problems()
@@ -3383,7 +3466,33 @@ func _fill_dinos(body: VBoxContainer) -> void:
 			else:
 				cells.append_array([UiKit.mini_bar(d.health, 44), UiKit.mini_bar(1.0 - d.hunger, 44), UiKit.mini_bar(1.0 - d.thirst, 44), UiKit.mini_bar(d.comfort, 44)])
 			cells.append([d.state_name(), DIM])
+			if acts:
+				var spay: Variant = ""
+				var sell: Variant = ""
+				if not d.dead:
+					if d.sterile:
+						spay = [d.spay_word().capitalize(), DIM]
+					else:
+						spay = HBoxContainer.new()
+						_spay_button(spay, d, true)
+					sell = HBoxContainer.new()
+					_dino_sell_button(sell, d, true)
+				cells.append_array([spay, sell])
 			UiKit.row(t, cells, pick, "\n".join(tip), stripe)
+		for nest: Dictionary in laid.get(key, []):
+			var nn := Nest.new(nest)
+			var left := float(nest["left"])
+			var cells: Array = [["%s, %d egg%s" % [nn.title(), nn.eggs(), "" if nn.eggs() == 1 else "s"], Color.WHITE], "", "", "", "",
+				["Hatches today" if left < 1.0 else "%d day%s to hatch" % [roundi(left), "" if roundi(left) == 1 else "s"], DIM]]
+			if acts:
+				var move := HBoxContainer.new()
+				var sell := HBoxContainer.new()
+				_nest_move_button(move, nn, true)
+				_nest_sell_button(sell, nn, true)
+				cells.append_array([move, sell])
+			UiKit.row(t, cells, func() -> void:
+				Game.select(nn)
+				rig.focus(nn.position()), "Click to select it and look at it.")
 
 
 ## Eggs, at the head of the Dinosaurs window: a row for each species that has

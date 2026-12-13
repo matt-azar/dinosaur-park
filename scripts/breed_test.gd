@@ -15,8 +15,9 @@ extends Node
 ## exhibit's further animals draw ParkSim.EXTRA_DRAW of the one before, and
 ## only a species' first hatchling gets the whole crowd bonus. Surplus
 ## dinosaurs and waiting hatchlings sell for a tenth of their egg (Matt,
-## 2026-12-13), from the inspector and the hatchery, each with a second click,
-## and a loose or dead one cannot be sold.
+## 2026-12-13), from the inspector, the hatchery and the Dinosaurs window's
+## list, each with a second click, and a loose or dead one cannot be sold;
+## nests of eggs are picked, moved and sold, and the list spays.
 ## Prints `BREEDTEST PASS`.
 
 var main: Node
@@ -190,6 +191,88 @@ func _selling() -> void:
 	while r.ready_count("triceratops") > 0:
 		r.take_ready("triceratops")
 	hud._toggle_window("dinos")
+	_nests_and_list()
+
+
+## Nests (Matt, 2026-12-13: "move/sell eggs in exhibits"): picked by a click,
+## moved with the dinosaurs' airlift, sold at a dinosaur's price an egg; and
+## the Dinosaurs window's list sells and spays (same day).
+func _nests_and_list() -> void:
+	var w := Game.wildlife
+	var r := Game.research
+	var c := _pen_cell()
+	var p := Game.map.cell_center(c)
+	var nest := {"species": "edmontosaurus", "x": p.x, "z": p.z, "eggs": 3, "left": 2.0, "band": 0, "mother": -1, "sire": -1, "genes": []}
+	w.nests.append(nest)
+	w._draw_nests()
+	var top := p + Vector3(0, 60, 0)
+	var picked := w.pick_nest(top, Vector3.DOWN, INF)
+	_check(picked != null and is_same(picked.data, nest), "a click above a nest picks it")
+	_check(w.pick_nest(top + Vector3(8, 0, 0), Vector3.DOWN, INF) == null, "a click beside it does not")
+	# Moved like a sleeping dinosaur: Move, then a right-click.
+	var bt: BuildTool = main.build_tool if main != null else null
+	var to := ParkMap.NO_CELL
+	for k in 30:
+		var o := c + Vector2i(k % 6 - 3, k / 6 - 2)
+		if o != c and Game.map.is_walkable(o) and Game.map.region_of(o) == Game.map.region_of(c):
+			to = o
+			break
+	if bt != null and to != ParkMap.NO_CELL:
+		var money := Game.money
+		bt.start_move(picked)
+		bt._hover_cell = to
+		bt._place_move()
+		_check(picked.cell() == to and Game.money == money - Game.MOVE_COST and bt.tool == "select", "a nest is airlifted for $%d" % Game.MOVE_COST)
+	# Sold: three eggs at a tenth of the egg each.
+	var money := Game.money
+	_check(r.sell_nest(picked) and Game.money == money + 3 * Game.sale_price("edmontosaurus") and w.nest_index(nest) < 0 and not picked.exists(), "a nest sells for its eggs ($%d)" % (Game.money - money))
+	_check(not r.sell_nest(picked), "a sold nest is not sold twice")
+	if main == null:
+		return
+	var hud: Node = main.hud
+	Game.select(picked)
+	hud._update_info()
+	_check(not hud._info.visible, "a gone nest's panel closes")
+	# The Dinosaurs window's list: Spay, then Sell with a second click, and a nest's Move and Sell.
+	var f := BuildTool.spawn_dino("stegosaurus", c, 1.0, 1.0)
+	f.male = false
+	var nest2 := {"species": "edmontosaurus", "x": p.x, "z": p.z, "eggs": 2, "left": 2.0, "band": 0, "mother": -1, "sire": -1, "genes": []}
+	w.nests.append(nest2)
+	hud.open_window("dinos")
+	var row := _row_of(hud._window_body, f.display_name)
+	_check(row != null and _find_button(row, "Spay") != null and _find_button(row, "Sell") != null, "the list has Spay and Sell on an animal's row")
+	var nest_row := _row_of(hud._window_body, "Edmontosaurus nest, 2 eggs")
+	_check(nest_row != null and _find_button(nest_row, "Move") != null and _find_button(nest_row, "Sell") != null, "the list has a nest's row with Move and Sell")
+	_check(Game.staff.ranger_count() > 0, "the demo has rangers to send")
+	if row != null and Game.staff.ranger_count() > 0:
+		_find_button(row, "Spay").pressed.emit()
+		_check(f.spay_wanted and _find_button(_row_of(hud._window_body, f.display_name), "Keep") != null, "Spay in the list sends a ranger")
+		_find_button(_row_of(hud._window_body, f.display_name), "Keep").pressed.emit()
+		_check(not f.spay_wanted, "Keep calls it off")
+	money = Game.money
+	if row != null:
+		_find_button(_row_of(hud._window_body, f.display_name), "Sell").pressed.emit()
+		_check(Game.dinosaurs.has(f) and _find_button(_row_of(hud._window_body, f.display_name), "Sure?") != null, "the list's Sell asks first")
+		_find_button(_row_of(hud._window_body, f.display_name), "Sure?").pressed.emit()
+		_check(not Game.dinosaurs.has(f) and Game.money == money + Game.sale_price("stegosaurus"), "and sells on the second click")
+	if Game.dinosaurs.has(f):
+		_drop(f)
+	w.remove_nest(nest2)
+	hud._toggle_window("dinos")
+
+
+## The table row (or anything) holding a label with this text.
+func _row_of(root: Node, text: String) -> Control:
+	for k in root.get_children():
+		if k is Label and (k as Label).text == text:
+			var up: Node = k
+			while up != null and not (up is PanelContainer):
+				up = up.get_parent()
+			return up as Control
+		var inner := _row_of(k, text)
+		if inner != null:
+			return inner
+	return null
 
 
 func _find_button(root: Node, text: String) -> Button:

@@ -25,7 +25,7 @@ extends Node3D
 ##   --scratch           a starter park bought at full price by a scripted "player"
 ##                       (economy test: everything is paid for, dinosaurs start as eggs)
 ##   --crowd=N           with --demo: add N guests at once (performance test; frame time is printed)
-##   --select=guest|dino[:NAME|:?]|TYPE|fence:X,Z,DIR  select the biggest-spending guest, a building of TYPE or a fence section just before the screenshot
+##   --select=guest|dino[:NAME|:?]|nest|TYPE|fence:X,Z,DIR  select the biggest-spending guest, a dinosaur, a nest (one is laid if none), a building of TYPE or a fence section just before the screenshot
 ##   --people            every Person type in two rows around cell (50..62, 60): standing and walking
 ##   --peopletest        every Person type within the vertex budget, looks packed losslessly, baking works
 ##   --models[=MODE]     one posed dinosaur model of each species on dry ground (idle, walk, run, graze, roar, sleep); --only=SPECIES[,SPECIES] shows some, --turn=RADIANS faces them another way
@@ -3078,6 +3078,16 @@ func _process(delta: float) -> void:
 					break
 			if pick != null and want.length() > 5 and want != "dino:?":
 				(pick as Dinosaur).rename(want.substr(5))
+		elif want == "nest":
+			# The first nest of eggs, or one laid beside the first dinosaur for the picture.
+			if Game.wildlife.nests.is_empty() and not Game.dinosaurs.is_empty():
+				var mom: Dinosaur = Game.dinosaurs[0]
+				Game.wildlife.nests.append({"species": mom.species, "x": mom.position.x + 2.0, "z": mom.position.z, "eggs": 3, "left": 1.6,
+					"band": 0, "mother": mom.number, "sire": -1, "genes": []})
+				Game.wildlife._draw_nests()
+			if not Game.wildlife.nests.is_empty():
+				pick = Nest.new(Game.wildlife.nests[0])
+				rig.focus((pick as Nest).position())
 		elif want == "guest":
 			for v in Game.visitors:
 				if not v.hidden and (pick == null or v.total_spent() > (pick as Visitor).total_spent()):
@@ -3692,6 +3702,13 @@ func _update_ring() -> void:
 		ring.visible = true
 		ring.position = map.edge_midpoint((obj as FencePart).edge) + Vector3(0, 0.2, 0)
 		ring.scale = Vector3(1.6, 1.0, 1.6)
+		return
+	if obj is Nest:
+		var nest := obj as Nest
+		ring.visible = nest.exists()
+		if ring.visible:
+			ring.position = nest.position() + Vector3(0, 0.2, 0)
+			ring.scale = Vector3(1.6, 1.0, 1.6) * nest.scale()
 		return
 	if obj == null or not is_instance_valid(obj) or not (obj is Node3D or obj is Visitor):
 		ring.visible = false

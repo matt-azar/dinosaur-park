@@ -511,7 +511,8 @@ func take_ready(sp: String) -> bool:
 # --- Selling -----------------------------------------------------------------
 # Matt, 2026-12-13: the player sells dinosaurs for a tenth of their hatch
 # price (`Game.sale_price`), a grown one from its inspector and a hatchling
-# waiting in the hatchery from the Dinosaurs window. Where there is money
+# waiting in the hatchery from the Dinosaurs window, a nest of eggs in an
+# exhibit at that price an egg. Where there is money
 # (`Game.has(&"money")`): parks and exercises. The money is booked as
 # "Dinosaur sales", apart from what eggs cost, and like a refund it is not
 # operating income.
@@ -535,11 +536,10 @@ func sell(d: Dinosaur) -> bool:
 	if problem != "":
 		Game.post(problem, "warn")
 		return false
-	var price := Game.sale_price(d.species)
 	var name := d.display_name
+	var sp := d.species
 	d.remove()
-	Game.earn(price, "Dinosaur sales")
-	Game.post("%s was sold for $%s." % [name, Hud.thousands(price)], "info", true)
+	_paid(sp, 1, name)
 	return true
 
 
@@ -547,7 +547,24 @@ func sell(d: Dinosaur) -> bool:
 func sell_hatchling(sp: String) -> bool:
 	if not Game.has(&"money") or not take_ready(sp):
 		return false
-	var price := Game.sale_price(sp)
-	Game.earn(price, "Dinosaur sales")
-	Game.post("A%s hatchling was sold for $%s." % [Advisor.an(String(Game.SPECIES[sp]["name"])).substr(1), Hud.thousands(price)], "info", true)
+	_paid(sp, 1, "A%s hatchling" % Advisor.an(String(Game.SPECIES[sp]["name"])).substr(1))
 	return true
+
+
+## Sells a nest of eggs in an exhibit (Matt, 2026-12-13), each egg at a
+## dinosaur's price. False if it has hatched or gone since.
+func sell_nest(nest: Nest) -> bool:
+	if not Game.has(&"money") or not nest.exists():
+		return false
+	var n := nest.eggs()
+	Game.wildlife.remove_nest(nest.data)
+	var what := Advisor.an(nest.title())
+	_paid(nest.species(), n, "%s with %d egg%s" % [what.left(1).to_upper() + what.substr(1), n, "" if n == 1 else "s"])
+	return true
+
+
+## What a sale of `count` of species `sp` brings: booked and announced.
+func _paid(sp: String, count: int, what: String) -> void:
+	var price := Game.sale_price(sp) * count
+	Game.earn(price, "Dinosaur sales")
+	Game.post("%s was sold for $%s." % [what, Hud.thousands(price)], "info", true)
