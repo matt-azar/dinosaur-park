@@ -147,16 +147,17 @@ static func settle(parent: Node) -> void:
 		_send_flight(true)
 
 
-## What the compass strip marks: the relay, and the helicopter once it is down.
-static func marks() -> Array:
-	var out: Array = []
+## Where the way off the island is (`GoalMark`): the relay, and the helicopter
+## once it is down. Compass only: neither is on the minimap (a choice for Matt).
+static func marks() -> Array[GoalMark]:
+	var out: Array[GoalMark] = []
 	if not active():
 		return out
 	var b := building_of(sites[0])
 	if b != null:
-		out.append([b.global_position, "Radio relay", Color(0.75, 0.95, 0.75)])
+		out.append(GoalMark.at(b.global_position, "Radio relay", Color(0.75, 0.95, 0.75)))
 	if evac == "landed" and _flight != null and is_instance_valid(_flight):
-		out.append([_flight.global_position, "Helicopter", Color(1.0, 0.9, 0.5)])
+		out.append(GoalMark.at(_flight.global_position, "Helicopter", Color(1.0, 0.9, 0.5)))
 	return out
 
 

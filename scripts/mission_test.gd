@@ -190,9 +190,10 @@ func _stray(ms: Missions, pl: Player, stage: int) -> void:
 		if pl.rifle.darts != int(def["darts"]) or ms.status != "running" or ms.phase != "find":
 			_fail("not running with darts (%d, %s, %s)" % [pl.rifle.darts, ms.status, ms.phase])
 			return
-		var mk: Array = ms.marks()
-		if mk.is_empty() or String(mk[0][1]) != "Collar" or not String(mk[0][3]).begins_with("about") or ms.fix_radius <= 0.0:
-			_fail("the collar is not rough far off (%s, %.1f)" % [str(mk), ms.fix_radius])
+		var mk := ms.marks()
+		if mk.is_empty() or mk[0].label != "Collar" or not mk[0].far.begins_with("about") or ms.fix_radius <= 0.0 \
+				or mk[0].map != "area" or mk[0].radius != ms.fix_radius or mk[0].map_pos != ms.fix_pos:
+			_fail("the collar is not rough far off (%s, %.1f)" % [mk[0].label + " " + mk[0].far + " " + mk[0].map if not mk.is_empty() else "no mark", ms.fix_radius])
 			return
 		if Predation.takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
 			_fail("a fed hunter takes the stray while it is awake")

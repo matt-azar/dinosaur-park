@@ -1057,10 +1057,11 @@ func quest_lines() -> Array:
 
 
 ## Where an open story goal sends the owner, for its "Show me" buttons
-## (Matt, 2026-12-10): `[{"label", "pos"}]`. A goal whose point is the
-## search (the tooth) has none, and neither has a person not yet at work.
-func quest_targets(id: String) -> Array:
-	var out := []
+## (Matt, 2026-12-10): `GoalMark`s, the button's text as `label`. A goal
+## whose point is the search (the tooth) has none, and neither has a person
+## not yet at work.
+func quest_targets(id: String) -> Array[GoalMark]:
+	var out: Array[GoalMark] = []
 	if String(quests.get(id, "")) == "done":
 		return out
 	match id:
@@ -1088,10 +1089,10 @@ func quest_targets(id: String) -> Array:
 							_target(out, "Show me", b)
 							break
 				if out.is_empty() and wild.x >= 0:
-					out.append({"label": "Show me", "pos": Game.map.cell_center(wild)})
+					out.append(GoalMark.at(Game.map.cell_center(wild), "Show me"))
 		"chase":
 			if stage == 4 and Game.titan != null and Game.titan.active():
-				out.append({"label": "Show me Moby", "pos": Game.titan.global_position})
+				out.append(GoalMark.at(Game.titan.global_position, "Show me Moby"))
 			elif stage == 4:
 				for b in Game.buildings:
 					if b.type == "helipad":
@@ -1100,9 +1101,9 @@ func quest_targets(id: String) -> Array:
 	return out
 
 
-func _target(out: Array, label: String, b: Building) -> void:
+func _target(out: Array[GoalMark], label: String, b: Building) -> void:
 	if b != null:
-		out.append({"label": label, "pos": b.center()})
+		out.append(GoalMark.at(b.center(), label))
 
 
 func _quest_text(id: String) -> String:

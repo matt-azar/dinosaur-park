@@ -1978,9 +1978,9 @@ func _fill_story(body: VBoxContainer, story: Array) -> void:
 		if not targets.is_empty():
 			var shows := HBoxContainer.new()
 			body.add_child(shows)
-			for t: Dictionary in targets:
-				var pos: Vector3 = t["pos"]
-				_button(shows, String(t["label"]), func() -> void:
+			for t: GoalMark in targets:
+				var pos := t.pos
+				_button(shows, t.label, func() -> void:
 					if rig.walking():
 						rig.toggle_walk()
 					rig.focus(pos), "Look at where this goal sends you.")

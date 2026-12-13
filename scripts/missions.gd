@@ -330,16 +330,26 @@ func _fix() -> void:
 	fix_pos = stray.position + Vector3(off.x, 0, off.y)
 
 
-## What the compass marks for the mission: [position, name, color, distance text].
-func marks() -> Array:
+## Where the mission sends him (`GoalMark`): the flag, a pennant on the
+## minimap too (Matt, 2026-12-12), or the stray. The compass points at the
+## stray itself with the collar's rough distance, by name once it is down;
+## the minimap shows the circle of the collar's last fix, a ring on it once
+## near or down, and nothing once it is home.
+func marks() -> Array[GoalMark]:
+	var out: Array[GoalMark] = []
 	if stray != null and is_instance_valid(stray):
 		var pos := stray.position
-		if phase == "wait":
-			return [[pos, String(def["name"]), Color(0.55, 0.95, 0.6)]]
-		return [[pos, "Collar", Color(0.55, 0.95, 0.6), collar_text()]]
-	if goal != ParkMap.NO_CELL:
-		return [[goal_pos, "Flag", Color(1.0, 0.35, 0.28)]]
-	return []
+		var green := Color(0.55, 0.95, 0.6)
+		var m := GoalMark.at(pos, String(def["name"]), green) if phase == "wait" else GoalMark.at(pos, "Collar", green, collar_text())
+		if status != "won":
+			if fix_radius > 0.0:
+				m.on_map("area", fix_pos, fix_radius)
+			else:
+				m.on_map("ring", pos)
+		out.append(m)
+	elif goal != ParkMap.NO_CELL:
+		out.append(GoalMark.at(goal_pos, "Flag", Color(1.0, 0.35, 0.28)).on_map("flag", goal_pos))
+	return out
 
 
 ## The collar's distance: rough far off, closer to the truth near.

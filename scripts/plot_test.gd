@@ -122,7 +122,7 @@ func _rupert() -> void:
 	_check("the goal is not listed", plot.quest_lines().size() == 1 and not plot.quest_lines()[0][1])
 	_check("his hotel earns more before it is moved", Plot.room_bonus(hotel, 1000) == 0)
 	var shows: Array = plot.quest_lines()[0][2]
-	_check("the goal does not show Rupert's hotel", shows.size() == 1 and (shows[0]["pos"] as Vector3).distance_to(hotel.center()) < 0.1)
+	_check("the goal does not show Rupert's hotel", shows.size() == 1 and (shows[0] as GoalMark).pos.distance_to(hotel.center()) < 0.1)
 	hotel.origin = _shore()
 	plot._tick = 0.0
 	plot.sim_tick(0.1)

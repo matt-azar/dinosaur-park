@@ -230,8 +230,8 @@ func _compass(pl: Player) -> void:
 	draw_rect(Rect2(box.end.x + 4, box.position.y, 40, box.size.y), BACK)
 	_text(Vector2(box.end.x + 4, box.position.y + 18), "%03d" % (roundi(rad_to_deg(head)) % 360), 13, INK, HORIZONTAL_ALIGNMENT_CENTER, 40)
 	# His camp, and the pack where he fell.
-	for m: Array in _marks():
-		var p: Vector3 = m[0]
+	for m: GoalMark in _marks():
+		var p := m.pos
 		var dx := p.x - pl.position.x
 		var dz := p.z - pl.position.z
 		var dist := Vector2(dx, dz).length()
@@ -241,38 +241,37 @@ func _compass(pl: Player) -> void:
 		var edge := absf(off) > COMPASS_SPAN * 0.5
 		off = clampf(off, -COMPASS_SPAN * 0.5, COMPASS_SPAN * 0.5)
 		var x := mid + off * per
-		var col: Color = m[2]
+		var col := m.color
 		if edge:
 			col.a = 0.5
 		var y := box.end.y + 4.0
 		draw_colored_polygon(PackedVector2Array([Vector2(x, y), Vector2(x - 5, y + 8), Vector2(x + 5, y + 8)]), col)
 		if not edge:
-			var far: String = m[3] if m.size() > 3 else Units.dist(dist)
-			_text(Vector2(x - 60, y + 22), "%s %s" % [m[1], far], 11, col, HORIZONTAL_ALIGNMENT_CENTER, 120)
+			var far := m.far if m.far != "" else Units.dist(dist)
+			_text(Vector2(x - 60, y + 22), "%s %s" % [m.label, far], 11, col, HORIZONTAL_ALIGNMENT_CENTER, 120)
 
 
-## [position, name, color] of what the compass marks.
-func _marks() -> Array:
-	var out: Array = []
+## What the compass marks (`GoalMark`): his camp, his pack, his scent, and
+## what the run sends him to (`GoalMark.goals`).
+func _marks() -> Array[GoalMark]:
+	var out: Array[GoalMark] = []
 	for b in Game.buildings:
 		if not is_instance_valid(b):
 			continue
 		if b.type == Camp.HUT:
-			out.append([b.global_position, "Cabin", Color(0.95, 0.85, 0.55)])
+			out.append(GoalMark.at(b.global_position, "Cabin", Color(0.95, 0.85, 0.55)))
 		elif b.type == Camp.TOWER:
-			out.append([b.global_position, "Lookout", Color(0.8, 0.9, 0.7)])
+			out.append(GoalMark.at(b.global_position, "Lookout", Color(0.8, 0.9, 0.7)))
 	for f in Campfire.all:
 		if is_instance_valid(f) and f.fuel > 0.0:
-			out.append([f.global_position, "Fire", Color(1.0, 0.6, 0.3)])
+			out.append(GoalMark.at(f.global_position, "Fire", Color(1.0, 0.6, 0.3)))
 	if not Camp.dropped.is_empty():
-		out.append([Camp.dropped["p"], "Your pack", Color(0.6, 0.95, 1.0)])
+		out.append(GoalMark.at(Camp.dropped["p"], "Your pack", Color(0.6, 0.95, 1.0)))
 	# Where the wind carries his scent: animals that way smell him (Wind).
 	if Game.reserve and Game.player != null:
 		var w := Wind.toward()
-		out.append([Game.player.position + Vector3(w.x, 0, w.y) * 1000.0, "Scent", Color(0.75, 0.88, 1.0, 0.55 + 0.45 * Wind.strength()), "drifts"])
-	if Game.mission != null and is_instance_valid(Game.mission):
-		out.append_array(Game.mission.marks())
-	out.append_array(Outpost.marks())
+		out.append(GoalMark.at(Game.player.position + Vector3(w.x, 0, w.y) * 1000.0, "Scent", Color(0.75, 0.88, 1.0, 0.55 + 0.45 * Wind.strength()), "drifts"))
+	out.append_array(GoalMark.goals())
 	return out
 
 
