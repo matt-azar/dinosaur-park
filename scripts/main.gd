@@ -2055,7 +2055,7 @@ func _grass_test() -> void:
 			get_tree().quit()
 
 
-## Middle of the flat area the generator leaves at the south edge (set in _ready).
+## The landing place, `Terrain.landing` (set in _ready).
 var LANDING := Vector2i(64, 7)
 
 var terrain: Terrain
@@ -2215,7 +2215,7 @@ func _ready() -> void:
 	else:
 		await Loading.island(terrain, int(_args.get("cells", str(Edition.new_park_cells()))), seed_value)   # terrain.generate, on a worker thread when the load is staged
 	Game.map_cells = terrain.n
-	LANDING = Vector2i(terrain.n / 2, 7)
+	LANDING = Terrain.landing(terrain.n)
 	if Loading.stage("survey"): await Loading.frame()
 	map = ParkMap.new()
 	map.name = "ParkMap"

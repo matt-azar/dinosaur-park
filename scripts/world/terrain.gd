@@ -70,6 +70,14 @@ const ERODE_CELLS := 6
 var erode_gd := false
 
 
+## The landing place on an island of `cells` cells, in the middle of its south
+## shore: where a park begins (its first entrance), the old outpost is
+## measured from, and the paramedics take the owner when a park has nowhere
+## else. `generate` keeps the land round it gentle. The one place it is defined.
+static func landing(cells: int) -> Vector2i:
+	return Vector2i(cells / 2, 7)
+
+
 ## An island: rolling ground, with a few ranges of hills and some low basins
 ## that hold lakes, inside a ragged coast. The land around the landing place
 ## at the middle of the south shore is kept gentle so a park can start there.
@@ -177,7 +185,8 @@ func generate(cells: int, seed_value: int) -> void:
 	for i in heights.size():
 		heights[i] = clampf(heights[i], MIN_H, MAX_H)
 	# A gentle, dry landing area at the south edge for the park entrance.
-	blend_rect(Rect2i(n / 2 - 8, 3, 17, 16), 1.2, 5.0)
+	var land := landing(n)
+	blend_rect(Rect2i(land.x - 8, land.y - 4, 17, 16), 1.2, 5.0)
 	# The chunks are meshed in the first frame (or by main._prebuild), once the
 	# map can say what lies on each cell: meshing here as well doubled the work.
 	_mark_all_dirty()

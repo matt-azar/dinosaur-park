@@ -2048,7 +2048,7 @@ func _mauled(attacker: Dinosaur) -> void:
 	elif not Game.map.gates().is_empty():
 		place_near(Game.map.cell_center(Game.map.nearest_gate(position)))
 	else:
-		place_near(Game.map.cell_center(Vector2i(Game.map.n / 2, 7)))
+		place_near(Game.map.cell_center(Terrain.landing(Game.map.n)))
 	health = 0.5
 	_hurt_t = 0.0
 	_spared = SPARED

@@ -169,8 +169,8 @@ static func _place() -> void:
 	var map := Game.map
 	var n := map.n
 	var rng := Sim.island_rng("outpost", [n])
-	var landing := Vector2i(n / 2, 7)
-	var home := map.region_of(_dry_near(landing))
+	var landing := Terrain.landing(n)
+	var home := _home()
 	placed = true
 	sites = []
 	# The relay: the highest ground a 4 x 4 footprint fits on, joined to the landing.
@@ -281,6 +281,11 @@ static func _put(t: String, o: Vector2i, r: int) -> Dictionary:
 	return {"type": t, "o": o, "r": r, "crate": ParkMap.NO_CELL, "rounds": 0, "part": "", "searched": false, "b": b}
 
 
+## The land the landing is on: where the ruins, the relay and the garage stand.
+static func _home() -> int:
+	return Game.map.region_of(_dry_near(Terrain.landing(Game.map.n)))
+
+
 static func _dry_near(c: Vector2i) -> Vector2i:
 	var map := Game.map
 	for d in 30:
@@ -375,8 +380,8 @@ static func garage_site() -> Dictionary:
 static func _place_garage(rng: RandomNumberGenerator) -> Dictionary:
 	var map := Game.map
 	var n := map.n
-	var landing := Vector2i(n / 2, 7)
-	var home := map.region_of(_dry_near(landing))
+	var landing := Terrain.landing(n)
+	var home := _home()
 	var size: Vector2i = Game.BUILDINGS[GARAGE]["size"]
 	# Open country suits a truck: of the places that fit, the one with the fewest trees about.
 	var best := ParkMap.NO_CELL
@@ -900,7 +905,7 @@ static func note_for(s: Dictionary) -> Dictionary:
 			story.append(n)
 	if story.is_empty():
 		return {}
-	var landing := Vector2(Game.map.n / 2, 7)
+	var landing := Vector2(Terrain.landing(Game.map.n))
 	var order: Array[Dictionary] = []
 	for o: Dictionary in sites:
 		if String(o["type"]) in SEARCHABLE:
