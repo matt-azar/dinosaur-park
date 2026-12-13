@@ -3749,89 +3749,147 @@ static func _study_opens(id: String) -> String:
 	return ""
 
 
-## The Studies tab: one card per study left, those that can start first.
-func _fill_studies(body: VBoxContainer) -> void:
+## Studies shown in the Dig sites tab, not the Studies tab (Matt, 2026-12-13:
+## surveys belong with the sites): a site's survey sits on its card, and field
+## work that adds dig teams goes under the sites.
+static func _dig_study(id: String) -> bool:
+	var info: Dictionary = Game.PALEO[id]
+	return info.has("site") or info.has("teams")
+
+
+## Studies not yet done that `keep` accepts: the one under way first, then
+## those that can start, then those still held back.
+static func _studies_left(keep: Callable) -> Array[String]:
 	var r := Game.research
-	var labs := Game.count_buildings("lab")
-	var rate := Research.study_rate(labs)
-	Readout.line(body, ("One study at a time. %d lab%s: %d%% speed." % [labs, "" if labs == 1 else "s", roundi(rate * 100.0)]) if labs > 0 else "Studies need a Fossil Lab.",
-		"More Fossil Labs make studies faster, up to %d." % Research.STUDY_LABS_MAX, UiKit.DIM if labs > 0 else WARN, 13)
 	var ready: Array[String] = []
 	var later: Array[String] = []
-	var done: Array[String] = []
 	for id: String in Game.PALEO:
-		if r.studied.has(id):
-			done.append(String(Game.PALEO[id]["name"]))
+		if r.studied.has(id) or not keep.call(id):
 			continue
-		var problem := r.study_problem(id)
-		var running: bool = not r.study.is_empty() and String(r.study["id"]) == id
-		if running:
+		if _study_running(id):
 			ready.push_front(id)
-		elif problem.begins_with("Needs"):
+		elif _study_blocker(id) != "":
 			later.append(id)
 		else:
 			ready.append(id)
+	return ready + later
+
+
+static func _study_running(id: String) -> bool:
+	var r := Game.research
+	return not r.study.is_empty() and String(r.study["id"]) == id
+
+
+## The line on the study slot both tabs share: one study at a time and the
+## labs' speed.
+static func _study_slot_line(body: VBoxContainer) -> void:
+	var labs := Game.count_buildings("lab")
+	var rate := Research.study_rate(labs)
+	Readout.line(body, ("One study or survey at a time. %d lab%s: %d%% speed." % [labs, "" if labs == 1 else "s", roundi(rate * 100.0)]) if labs > 0 else "Studies and surveys need a Fossil Lab.",
+		"More Fossil Labs make studies and surveys faster, up to %d." % Research.STUDY_LABS_MAX, UiKit.DIM if labs > 0 else WARN, 13)
+
+
+## A study's kind and the color of its chip and card.
+static func _study_kind(id: String) -> Array:
+	var info: Dictionary = Game.PALEO[id]
+	if info.has("site"):
+		return ["Survey", Color(0.55, 0.75, 1.0)]
+	if info.has("species"):
+		return ["Embryology", ACCENT]
+	return ["Field work", Color(0.8, 0.65, 1.0)]
+
+
+## The foot of a study, on its own card or a dig site's: its progress while
+## under way, otherwise its kind, its time and its Start button, or what holds
+## it back.
+func _study_foot(card: VBoxContainer, id: String) -> void:
+	var r := Game.research
+	if _study_running(id):
+		Readout.bars(card, [["Under way", 1.0 - float(r.study["left"]) / float(r.study["total"]), "",
+			_park_hours(float(r.study["left"]) / Research.study_rate()) if r.team_at_work() else "waiting"]], 1)
+		return
+	var problem := r.study_problem(id)
+	var blocker := _study_blocker(id)
+	var kind := _study_kind(id)
+	var kind_color: Color = kind[1]
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	card.add_child(foot)
+	foot.add_child(UiKit.chip(String(kind[0]), UiKit.DIM if blocker != "" else kind_color))
+	var cost := Label.new()
+	cost.text = _park_hours(r.study_time(id))
+	cost.add_theme_font_size_override("font_size", UiKit.SMALL)
+	cost.add_theme_color_override("font_color", UiKit.DIM)
+	cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_child(cost)
+	if blocker != "":
+		var why := Label.new()
+		why.text = blocker
+		why.tooltip_text = problem
+		why.add_theme_font_size_override("font_size", UiKit.SMALL)
+		why.add_theme_color_override("font_color", UiKit.DIM)
+		why.mouse_filter = Control.MOUSE_FILTER_PASS
+		foot.add_child(why)
+		return
+	var b := _button(foot, "Start  $%s" % thousands(int(Game.PALEO[id]["cost"])), func() -> void:
+		r.start_study(id)
+		_fill_window(), problem if problem != "" else "Start it now.")
+	b.disabled = problem != ""
+
+
+## A study's own card: its name, what it opens and its foot.
+func _study_card(parent: Node, id: String) -> void:
+	var info: Dictionary = Game.PALEO[id]
+	var locked := _study_blocker(id) != ""
+	var kind_color: Color = _study_kind(id)[1]
+	var color: Color = GOOD if _study_running(id) else (UiKit.DIM if locked else kind_color)
+	var card := Readout.card(parent, color, String(info["desc"]))
+	card.get_parent().custom_minimum_size = Vector2(268, 0)
+	var t := Label.new()
+	t.text = String(info["name"])
+	t.add_theme_color_override("font_color", UiKit.DIM if locked else ACCENT)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(t)
+	var opens := UiKit.note(card, _study_opens(id), UiKit.TEXT if not locked else UiKit.DIM)
+	opens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_study_foot(card, id)
+
+
+## The Studies tab: one card per study left, those that can start first.
+## Surveys and field work are in the Dig sites tab (`_dig_study`).
+func _fill_studies(body: VBoxContainer) -> void:
+	var r := Game.research
+	_study_slot_line(body)
+	if not r.study.is_empty() and _dig_study(String(r.study["id"])):
+		Readout.line(body, "%s is under way (see Dig sites)." % Game.PALEO[r.study["id"]]["name"], "", UiKit.DIM, 13)
+	var left := _studies_left(func(id: String) -> bool: return not _dig_study(id))
+	var done: Array[String] = []
+	for id: String in Game.PALEO:
+		if r.studied.has(id) and not _dig_study(id):
+			done.append(String(Game.PALEO[id]["name"]))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	body.add_child(grid)
-	for id in ready + later:
-		var info: Dictionary = Game.PALEO[id]
-		var problem := r.study_problem(id)
-		var running: bool = not r.study.is_empty() and String(r.study["id"]) == id
-		var locked := problem.begins_with("Needs")
-		var kind := "Survey" if info.has("site") else ("Embryology" if info.has("species") else "Field work")
-		var color: Color = GOOD if running else (UiKit.DIM if locked else (Color(0.55, 0.75, 1.0) if info.has("site") else (ACCENT if info.has("species") else Color(0.8, 0.65, 1.0))))
-		var card := Readout.card(grid, color, String(info["desc"]))
-		card.get_parent().custom_minimum_size = Vector2(268, 0)
-		var t := Label.new()
-		t.text = String(info["name"])
-		t.add_theme_color_override("font_color", UiKit.DIM if locked else ACCENT)
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(t)
-		var opens := UiKit.note(card, _study_opens(id), UiKit.TEXT if not locked else UiKit.DIM)
-		opens.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if running:
-			Readout.bars(card, [["Under way", 1.0 - float(r.study["left"]) / float(r.study["total"]), "",
-				_park_hours(float(r.study["left"]) / Research.study_rate()) if r.team_at_work() else "waiting"]], 1)
-			continue
-		var foot := HBoxContainer.new()
-		foot.add_theme_constant_override("separation", 6)
-		card.add_child(foot)
-		foot.add_child(UiKit.chip(kind, color))
-		var cost := Label.new()
-		cost.text = _park_hours(r.study_time(id))
-		cost.add_theme_font_size_override("font_size", UiKit.SMALL)
-		cost.add_theme_color_override("font_color", UiKit.DIM)
-		cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		foot.add_child(cost)
-		if locked:
-			var why := Label.new()
-			why.text = _study_blocker(id)
-			why.add_theme_font_size_override("font_size", UiKit.SMALL)
-			why.add_theme_color_override("font_color", UiKit.DIM)
-			why.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			foot.add_child(why)
-			continue
-		var b := _button(foot, "Start  $%s" % thousands(int(info["cost"])), func() -> void:
-			r.start_study(id)
-			_fill_window(), problem if problem != "" else "Start it now.")
-		b.disabled = problem != ""
-	if ready.is_empty() and later.is_empty():
+	for id in left:
+		_study_card(grid, id)
+	if left.is_empty():
 		_text(body, "Every study is done.", GOOD)
 	if not done.is_empty():
 		Readout.line(body, "Done: %d stud%s" % [done.size(), "y" if done.size() == 1 else "ies"], ", ".join(done), GOOD, 13)
 
 
-## What holds a study back, in a few words: "After X" or "Genome 20% of 50%".
+## What holds a study back, in a few words: "After Raptor", "After Red Mesa
+## Basin" (a survey, by its site) or "Genome 20% of 50%"; "" if nothing does
+## but money, a lab or the study under way.
 static func _study_blocker(id: String) -> String:
 	var r := Game.research
 	var info: Dictionary = Game.PALEO[id]
 	for need: String in info.get("needs", []):
 		if not r.studied.has(need):
-			return "After %s" % String(Game.PALEO[need]["name"]).get_slice(" ", 0)
+			return "After %s" % String(Game.PALEO[need]["name"]).trim_prefix("Survey ").trim_suffix(" Embryology")
 	var sp := String(info.get("species", ""))
 	if sp != "" and not r.can_hatch(sp):
 		return "Genome %d%% of %d%%" % [int(float(r.genome[sp]) * 100.0), int(Game.HATCH_GENOME * 100.0)]
@@ -3845,24 +3903,32 @@ const SPECIES_COLORS := [Color(0.55, 0.8, 0.45), Color(0.95, 0.45, 0.35), Color(
 
 
 ## The Dig sites tab: a card per site with what its fossils are likely to be.
+## A site not yet surveyed carries its survey at the foot of its card (Matt,
+## 2026-12-13: surveys folded in from the Studies tab), and field work that
+## adds dig teams follows the sites.
 func _fill_digs(body: VBoxContainer) -> void:
 	var r := Game.research
 	var labs := Game.count_buildings("lab")
 	Readout.stats(body, [
-		["Teams out", "%d of %d" % [r.expeditions.size(), r.max_expeditions()], UiKit.TEXT, "Studies like Field Camp add dig teams."],
+		["Teams out", "%d of %d" % [r.expeditions.size(), r.max_expeditions()], UiKit.TEXT, "Field work like Field Camp adds dig teams."],
 		["Fossils waiting", str(r.fossils_waiting()), WARN if r.fossils_waiting() > 0 and labs == 0 else UiKit.TEXT, "Fossils brought back and not yet decoded."],
-		["Fossil Labs", str(labs), WARN if labs == 0 else UiKit.TEXT, "Each lab decodes fossils and speeds up studies."],
+		["Fossil Labs", str(labs), WARN if labs == 0 else UiKit.TEXT, "Each lab decodes fossils and speeds up studies and surveys."],
 		["Digs done", str(r.completed), UiKit.TEXT, "Expeditions that came back."],
 	])
+	var left := _studies_left(_dig_study)
+	if not left.is_empty():
+		_study_slot_line(body)
 	var keys: Array = Game.SPECIES.keys()
 	for site: String in Game.DIG_SITES:
 		var info: Dictionary = Game.DIG_SITES[site]
 		var open := r.site_open(site)
+		var survey := Game.survey_for(site)
 		var out := {}
 		for x in r.expeditions:
 			if String(x["site"]) == site:
 				out = x
-		var card := Readout.card(body, GOOD if not out.is_empty() else (ACCENT if open else Color(0, 0, 0, 0)))
+		var busy := not out.is_empty() or (not open and _study_running(survey))
+		var card := Readout.card(body, GOOD if busy else (ACCENT if open else Color(0, 0, 0, 0)), "" if open else String(Game.PALEO[survey]["desc"]))
 		var top := HBoxContainer.new()
 		top.add_theme_constant_override("separation", 8)
 		card.add_child(top)
@@ -3870,12 +3936,14 @@ func _fill_digs(body: VBoxContainer) -> void:
 		t.text = String(info["name"])
 		t.add_theme_color_override("font_color", ACCENT if open else UiKit.DIM)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(t)
 		var finds: Vector2i = info["finds"]
 		var meta := Label.new()
 		meta.text = "%d-%d fossils, %s" % [finds.x, finds.y, _park_hours(float(info["days"]) * Game.DAY_LENGTH)]
 		meta.add_theme_font_size_override("font_size", UiKit.SMALL)
 		meta.add_theme_color_override("font_color", UiKit.DIM)
+		meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(meta)
 		if not out.is_empty():
 			top.add_child(UiKit.chip("Team out", GOOD))
@@ -3886,13 +3954,18 @@ func _fill_digs(body: VBoxContainer) -> void:
 				_fill_window(), problem if problem != "" else "Send a dig team.")
 			b.disabled = problem != ""
 		else:
-			top.add_child(UiKit.chip("Needs %s" % Game.PALEO[Game.survey_for(site)]["name"], UiKit.DIM))
+			top.add_child(UiKit.chip("Surveying" if _study_running(survey) else "Not surveyed", GOOD if _study_running(survey) else UiKit.DIM))
 		var parts: Array = []
 		for sp: String in info["species"]:
 			parts.append([String(Game.SPECIES[sp]["name"]), _site_share(site, sp), SPECIES_COLORS[keys.find(sp) % SPECIES_COLORS.size()]])
 		UiKit.stacked(card, parts, 10)
 		if not out.is_empty():
 			Readout.bars(card, [["Back in", 1.0 - float(out["left"]) / float(out["total"]), "", _park_hours(float(out["left"]))]], 1)
+		elif not open:
+			_study_foot(card, survey)
+	for id in left:
+		if not Game.PALEO[id].has("site"):
+			_study_card(body, id)
 
 
 # --- Frame update ------------------------------------------------------------
