@@ -124,10 +124,12 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 
 func _enter_tree() -> void:
 	BuildingDraw.add(self)
+	Clutter.ground_changed(Rect2i(origin, size))
 
 
 func _exit_tree() -> void:
 	BuildingDraw.remove(self)
+	Clutter.ground_changed(Rect2i(origin, size))
 
 
 ## The cell that decides who works here: where it was first built.
@@ -142,6 +144,7 @@ func cast_cell() -> Vector2i:
 func move_to(o: Vector2i, r: int) -> void:
 	if founded == ParkMap.NO_CELL:
 		founded = origin
+	Clutter.ground_changed(Rect2i(origin, size))
 	origin = o
 	rot = posmod(r, 4)
 	size = footprint(type, rot)
@@ -155,6 +158,7 @@ func move_to(o: Vector2i, r: int) -> void:
 	if _broken_sign != null:
 		_broken_sign.position = mi.position + Vector3.UP * lift
 	BuildingDraw.moved(self)
+	Clutter.ground_changed(Rect2i(origin, size))
 	Deck.forget(self)
 	var balloon := get_node_or_null("Balloon") as Balloon
 	if balloon != null:

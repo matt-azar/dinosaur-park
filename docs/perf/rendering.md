@@ -123,10 +123,30 @@ What it says about where drawing work pays:
 
 `BuildingDraw._add` makes a model's distant copy when its first building enters the tree, so the 100 to 200 ms it takes for forty models falls in the loading screen's park stage and not in the park's first frame.
 
+## Step 6: grass and stones within a time budget
+
+`scripts/world/clutter.gd`. The laptop's benchmark charged the grass 0.8, 1.8 and 4.5 ms of script time a frame at Medium, High and Ultra. Two things made it: every half second every near chunk's signature was computed again to see whether its ground had changed (11 chunks in 2.2 ms on Medium, 25 in 5.5 ms on Ultra, headless in the cloud), and a chunk was built whole in one frame (2.0 ms on Medium, 4.7 on Ultra, up to three in a frame while the camera moves).
+
+- A chunk is built a few rows a frame until the frame's time is up (`BUDGET` 1 ms, `BUDGET_SHOWN` 4 ms for a chunk whose place already shows grass, so a change under the camera does not linger). These two figures are ours.
+- A chunk is looked at again only when something says its ground changed: the map's path, road and tree signals, `Clutter.ground_changed(rect)` (a building placed, moved or removed calls it), and otherwise one chunk in turn every fourth frame as a net for changes nothing announces (mowing, growth).
+- The builder itself: arrays sized once from blanks and written by index (a tuft's normals, texture coordinates and layer never change, so only corners and colors are written), the terrain's height and slope read straight from its arrays, the grass length looked up once a 4-cell block.
+
+The meshes are the same: every one of 35 chunks' five arrays compared equal to the old code's at Ultra (`--showcase --preset=3 --simtest=500`, headless). Headless in the cloud a chunk at Ultra now takes 3.1 ms spread over frames, the worst frame while chunks that show are built is about 4.2 ms, and with the camera still the grass costs about 0.1 ms a frame.
+
+## What the counts do not show (read from the engine)
+
+Read from Godot's `drivers/gles3/rasterizer_scene_gles3.cpp` and confirmed against the project settings 4.7 reports:
+
+- **A depth pass before the color pass.** On desktop cards the Compatibility renderer draws every opaque surface once to depth alone and then again in color (`rendering/driver/depth_prepass/enable`, on by default, off by itself for PowerVR, Mali, Adreno and Apple). The first pass is in neither the draw-call nor the triangle counts, so every opaque draw call costs the main thread twice. It saves shading of hidden pixels. Whether that trade pays here is being timed on both machines (variants by an `override.cfg` in the project root, which is read at start, never committed).
+- **Draw order.** Opaque things are sorted by material `render_priority`, then by sixteen layers of distance (near first), then by shader. So within a layer the terrain may be drawn before what covers it. With the depth pass on this costs nothing.
+- **The sun's shadow** is lit in the base pass: no second pass over everything for it.
+- **Anisotropic filtering** is 4x by default (`rendering/textures/default_filters/anisotropic_filtering_level` 2) and the foliage, model and people shaders ask for it, against `CLAUDE.md`'s "avoid". In the same trial.
+
+In software rendering the picture is the same with the depth pass off and with anisotropic filtering off (five shots side by side), and the counts are unchanged.
+
 ## Left to do
 
-- Near trees and terrain on the graphics card: the foliage, model and people shaders ask for anisotropic filtering (which `CLAUDE.md` says to avoid), and the opaque pass draws in shader order within 50 m or so, so the terrain may be shaded under what later covers it. Both to be timed on the laptop before anything is changed.
-- Far buildings: one merged mesh a chunk with a shared atlas (chunks out of view culled). 40 to 49 draw calls in every shot today.
-- Grass and stones (`clutter.gd`): 0.8, 1.8 and 4.5 ms of script time a frame at Medium, High and Ultra in the laptop's benchmark.
-- Vehicles (up to 54 draw calls, `vehicle.gd` is workstream G's), near trees (62 to 126 on Medium).
+- Act on the trial: the depth pass (a `[rendering]` line in `project.godot`, workstream B's section) and anisotropic filtering by preset.
+- Far buildings: one merged mesh a chunk with the models' textures in one array (chunks out of view culled). 40 to 49 draw calls in every shot today, and the whole-map MultiMeshes are never culled.
+- Near trees on the graphics card (1 to 8 ms on the laptop: pixels, not triangles), vehicles (up to 54 draw calls, `vehicle.gd` is workstream G's).
 - A plain far level for fences (boxes), small things culled by distance, slower skeletons far off, then the presets.
