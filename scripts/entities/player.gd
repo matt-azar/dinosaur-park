@@ -2,11 +2,11 @@ class_name Player
 extends Node3D
 ## The park's owner on foot (walk mode: Tab). Walks the park with WASD (R
 ## switches to running and back, Shift runs while held), bumping into buildings and fences on the grid, wading and swimming through water (there is
-## no physics); stands on bridge decks. E talks to the guest or staff member in
+## no physics); stands on bridge decks. F (use) talks to the guest or staff member in
 ## front, or uses the building there: food, drinks, restrooms, seats, the
 ## safari tour, the bus, viewing platforms, towers and domes, and a night at the
 ## resort, and takes the controls of a helicopter standing on its Helipad
-## (busy "fly"; see Helicopter). E at a building with a room goes in (busy
+## (busy "fly"; see Helicopter). F at a building with a room goes in (busy
 ## "inside"; see Interior): they walk about it, talk to whoever works there and
 ## leave by the door. Has light needs of their own. On foot he is prey
 ## (Matt, 2026-12-11): a carnivore in the same region hunts him (see
@@ -28,7 +28,7 @@ const SWIM_SPEED := 1.3
 const SWIM_FAST := 2.0      # with Shift or running on
 ## Water deeper than this is swum, shallower is waded (meters).
 const SWIM_DEPTH := 1.15
-const REACH := 3.0          # how far E reaches, meters
+const REACH := 3.0          # how far F (use) reaches, meters
 const EYE := 1.65
 const BOOST := 1.3
 const BOOST_TIME := 120.0   # game-seconds
@@ -419,7 +419,7 @@ func seen_from() -> float:
 	return Dinosaur.OWNER_WARY * stealth()
 
 
-## F in a reserve on foot: the torch on or off.
+## L in a reserve on foot: the torch on or off.
 func toggle_torch() -> void:
 	torch_on = not torch_on
 	if torch_on and not Game.dark():
@@ -1085,7 +1085,7 @@ func can_move(a: Vector3, b: Vector3) -> bool:
 
 # --- Interacting -------------------------------------------------------------
 
-## Which way he is looking, for what E reaches: in his own view the camera's
+## Which way he is looking, for what F (use) reaches: in his own view the camera's
 ## way (he can turn his head without a step), otherwise the way he last walked.
 func facing() -> float:
 	if rig != null and rig.mode == "first":
@@ -1097,7 +1097,7 @@ func facing() -> float:
 	return heading
 
 
-## The nearest thing E would use: {"obj": Object, "prompt": String} or {}.
+## The nearest thing F (use) would use: {"obj": Object, "prompt": String} or {}.
 ## "W / S: forward, brake and reverse     A / D: steer" with the player's keys.
 static func _drive_keys() -> String:
 	return "%s / %s: forward, brake and reverse     %s / %s: steer" % [Keys.short("forward"), Keys.short("back"), Keys.short("left"), Keys.short("right")]
@@ -1219,11 +1219,11 @@ func _building_near() -> Building:
 	return best
 
 
-## What E does at a building, in words ("" if nothing).
+## What the use key (F) does at a building, in words ("" if nothing).
 func _building_action(b: Building) -> String:
 	var kind: String = b.data.get("kind", "")
 	if b.type == "food_stand":
-		return "order at the counter     F: go inside"
+		return "order at the counter     %s: go inside" % Keys.short("drive")
 	if Interior.has_room(b):
 		return "go into the %s" % b.display_name()
 	match String(b.data.get("serves", "")):
@@ -1240,7 +1240,7 @@ func _building_action(b: Building) -> String:
 		"souvenir":
 			return "browse the souvenirs"
 		"museum":
-			return "look round the museum"
+			return "look around the museum"
 		"tour":
 			return "ride the safari tour" if b.tour_open else ""
 		"view":
@@ -1259,7 +1259,7 @@ func _building_action(b: Building) -> String:
 	return ""
 
 
-## E: talk to whoever is in front, or use the building there.
+## F (use): talk to whoever is in front, or use the building there.
 func interact() -> void:
 	if busy == "view":
 		_come_down()
@@ -1278,7 +1278,7 @@ func interact() -> void:
 		return
 	var t := target()
 	if not talk.is_empty():
-		# E on the one he is talking to says goodbye. On anything else it does that instead.
+		# F on the one he is talking to says goodbye. On anything else it does that instead.
 		var same: bool = t.get("obj") == talk["who"] and position.distance_to(talk["at"]) <= TALK_REACH
 		end_talk()
 		if same or t.is_empty():
@@ -1475,7 +1475,7 @@ func leave_building() -> void:
 	heading += PI
 
 
-## E indoors: a word with whoever works there (and what the building sells),
+## F indoors: a word with whoever works there (and what the building sells),
 ## something in the room, or the door.
 func _use_indoors(t: Dictionary) -> void:
 	var b := inside.building
@@ -1682,7 +1682,7 @@ func leave_deck() -> void:
 	position.y = map.ground_y(position.x, position.z)
 
 
-## On a deck E talks to the guest in front, or takes the stairs back at their head.
+## On a deck F talks to the guest in front, or takes the stairs back at their head.
 func _deck_target() -> Dictionary:
 	if not walkway.is_deck(_piece):
 		return {}
@@ -1722,7 +1722,7 @@ func _board_tour(station: Building) -> void:
 
 
 ## Called by the bus when it calls at the stop they are waiting at. They ride
-## until they press E at another stop.
+## until they press F (use) at another stop.
 func board_bus(bus: Vehicle) -> void:
 	riding = bus
 	wait_stop = null
@@ -1740,8 +1740,8 @@ func dismount(c: Vector2i) -> void:
 	position = Game.map.cell_center(c)
 
 
-## F: take the wheel of the vehicle in front (or the helicopter's controls);
-## anything else as E.
+## E (drive): take the wheel of the vehicle in front (or the helicopter's
+## controls), or do its job from the seat; anything else as F (use).
 func take_wheel() -> void:
 	if busy == "drive" or busy == "fly":
 		var v: Node3D = driving if busy == "drive" else heli
@@ -1761,7 +1761,7 @@ func take_wheel() -> void:
 	interact()
 
 
-## What F would do from the vehicle the owner has taken over (OwnerJobs), as
+## What the drive key (E) would do from the vehicle the owner has taken over (OwnerJobs), as
 ## the prompt's text ("" if nothing just now).
 func _job_line(v: Node3D) -> String:
 	return String(OwnerJobs.action(v).get("prompt", ""))

@@ -182,7 +182,7 @@ func _purpose() -> String:
 		Go.OUTING:
 			if venue != null and is_instance_valid(venue):
 				return "Off duty, on his way to the %s" % venue.display_name()
-			return "Off duty, taking a walk round the park"
+			return "Off duty, taking a walk around the park"
 	return status
 
 

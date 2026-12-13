@@ -359,13 +359,13 @@ func _fill_pack(pl: Player) -> void:
 	for i in Player.TOOLS.size():
 		var tool: String = Player.TOOLS[i]
 		var slot := InvSlot.new(tool)
-		slot.key = str(i + 1) if tool != "build" else ""   # building has no number key
+		slot.key = Keys.short("slot_%d" % (i + 1)) if tool != "build" else ""   # building has no number key
 		slot.selected = pl.held == tool
 		match tool:
 			"rifle":
 				slot.sub = "%d/%d" % [rounds, Rifle.MAG]
 				slot.title = "Rifle"
-				slot.hint = "Right mouse sights in, left fires, R reloads."
+				slot.hint = "Right mouse sights in, left fires, %s reloads." % Keys.short("reload")
 			"axe":
 				slot.title = "Axe"
 				slot.hint = "Fells trees for wood and takes down fences."
@@ -405,9 +405,9 @@ func _fill_pack(pl: Player) -> void:
 			match kind:
 				"wood":
 					slot.title = "Wood (%d of %d carried)" % [int(p["wood"]), Camp.WOOD_MOST]
-					slot.hint = "For fences, fires, huts and lookouts."
+					slot.hint = "For fences, fires, cabins and lookouts."
 				"bandage":
-					slot.key = "H"
+					slot.key = Keys.short("bandage")
 					slot.title = "Bandages"
 					slot.hint = "Click to use one (%s). Stops bleeding, or binds a sprained leg. Two fiber make one." % Keys.short("bandage")
 					slot.enabled = n > 0 and (pl.bleed > 0.0 or (pl.sprain > 0.0 and not pl.sprain_bound))
@@ -444,7 +444,7 @@ func _fill_pack(pl: Player) -> void:
 				"water":
 					slot.sub = "%d/%d" % [n, Survival.CANTEEN]
 					slot.count = n
-					slot.key = "T"
+					slot.key = Keys.short("sip")
 					slot.title = "Canteen"
 					slot.hint = "Click to drink (%s). Fill it at a lake or a pond with %s." % [Keys.short("sip"), Keys.short("use")]
 					slot.enabled = n > 0
@@ -509,7 +509,7 @@ func _fill_pack(pl: Player) -> void:
 	_pack_body.add_child(rest)
 	var sl := _button(rest, "Sleep here (%s)" % Keys.short("sleep"), func() -> void:
 		pl.pack_open = false
-		pl.sleep_rough(), "Lie down and sleep where you are. Carnivores can find you. A hut is safe.")
+		pl.sleep_rough(), "Lie down and sleep where you are. Carnivores can find you. A cabin is safe.")
 	sl.disabled = pl.energy > Survival.SLEEPY
 	_button(rest, ("Torch off (%s)" if pl.torch_on else "Torch on (%s)") % Keys.short("torch"), func() -> void: pl.toggle_torch(), "Lights the way at night. Animals see you from much further off with it on.")
 	if not Camp.dropped.is_empty():
@@ -553,9 +553,9 @@ func set_walking(on: bool) -> void:
 	_walk_box.visible = on
 	if started:
 		if Game.reserve:
-			Game.post("On foot with a rifle. Carnivores hunt you, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep. %s opens your inventory. Esc, then Controls, lists every key." % Keys.short("inventory"))
+			Game.post("On foot with a rifle. Carnivores hunt you, in the water too, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep. %s opens your inventory. Esc, then Controls, lists every key." % Keys.short("inventory"))
 			return
-		Game.post("Walking. %s talks to people and uses what is in front, %s beside a vehicle drives it, %s goes back to the park view. Carnivores hunt you on foot. Esc, then Controls, lists every key." % [Keys.short("use"), Keys.short("drive"), Keys.short("walk_mode")])
+		Game.post("Walking. %s talks to people and uses what is in front, %s beside a vehicle drives it, %s goes back to the park view. Carnivores hunt you on foot and in the water. Esc, then Controls, lists every key." % [Keys.short("use"), Keys.short("drive"), Keys.short("walk_mode")])
 
 
 ## The rifle's scope: the world through a round window, black beyond it,
@@ -885,7 +885,7 @@ func _build_status(root: Control) -> void:
 	root.add_child(col)
 	var row := _bar_panel(col, 4)
 	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var menu_b := IconButton.new("menu", "Menu: save, load, graphics settings, new park, quit (Esc).\nF5 quick-saves, F9 quick-loads.")
+	var menu_b := IconButton.new("menu", "Menu: save, load, settings, controls, quit (Esc).\n%s quick-saves, %s quick-loads." % [Keys.short("quick_save"), Keys.short("quick_load")])
 	menu_b.pressed.connect(func() -> void: menu_requested.emit())
 	row.add_child(menu_b)
 	_money = _button(row, "", func() -> void: _toggle_window("finances"), "Money. Click for finances: where it comes from and goes.")
@@ -931,7 +931,7 @@ func _build_dock(root: Control) -> void:
 		["goals", "Goals", "Objectives and their rewards, and the goals that come out of the island's story."],
 		["journal", "Journal", "Your own notes on what happens on the island and what your staff tell you. A badge counts new entries."],
 		["notices", "Notifications", "Everything that has been reported, newest first: also the small things the staff dealt with themselves, which do not pop up on the screen."],
-		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (N). A badge counts new important advice."],
+		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (%s). A badge counts new important advice." % Keys.short("advice")],
 		["awards", "Achievements", "What you have achieved as a park owner. These are yours whatever park you play, and the last one is a secret."],
 	]
 	if Game.reserve:
@@ -968,7 +968,7 @@ func _build_speed(root: Control) -> void:
 	holder.add_child(_fps)
 	var row := _bar_panel(holder, 2)
 	var kinds: Array[String] = ["pause", "play", "fast", "faster"]
-	var tips: Array[String] = ["Pause (Space)", "Normal speed (1)", "Fast (2)", "Fastest (3)"]
+	var tips: Array[String] = ["Pause (%s)" % Keys.short("pause"), "Normal speed (%s)" % Keys.short("speed_1"), "Fast (%s)" % Keys.short("speed_2"), "Fastest (%s)" % Keys.short("speed_3")]
 	for i in kinds.size():
 		var sp := SPEEDS[i]
 		var b := IconButton.new(kinds[i], tips[i])
@@ -989,8 +989,8 @@ func _make_categories() -> Array:
 	var attr_b: Array = []
 	var roads_b: Array = []
 	var staff_b: Array = []
-	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance, a Welcome Center (free the first time, $%d to move). R rotates." % Game.ENTRANCE_MOVE_COST],
-		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center costs $%s to build, $%s a day to run and $%d to move. Each entrance brings its own stream of guests, and they leave by the nearest. It must be at least %s from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP), Game.ENTRANCE_MOVE_COST, Units.dist(Game.ENTRANCE_GAP * Game.CELL, false, 10)]]]
+	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance, a Welcome Center (free the first time, $%d to move). %s rotates." % [Game.ENTRANCE_MOVE_COST, Keys.short("rotate")]],
+		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center costs $%s to build, $%s a day to run and $%d to move. Each entrance brings its own stream of guests, and they leave by the nearest. It must be at least %s from the first. %s rotates." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP), Game.ENTRANCE_MOVE_COST, Units.dist(Game.ENTRANCE_GAP * Game.CELL, false, 10), Keys.short("rotate")]]]
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
 		if info.get("hidden", false):
@@ -1010,7 +1010,7 @@ func _make_categories() -> Array:
 				ops_b.append(entry)
 			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "security", "clinic", "helipad", "lodge":
 				staff_b.append(entry)
-	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps, two tiles wide. Start beside a Safari Tour Station. A loop works best. It may cross fences (a gate is added). Drag it straight across water and it builds a timber bridge."])
+	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps, two tiles wide. Start beside a Safari Tour Station. A loop works best. It may cross fences (a gate is added). Right-drag it straight across water and it builds a timber bridge."])
 	return [
 		["Inspect", [["Inspect", "select", "", 0, "Left-click things to see how they are doing (works with any tool). Build tools use the right button."]]],
 		["Terrain", [
@@ -1021,19 +1021,19 @@ func _make_categories() -> Array:
 			["Causeway", "causeway", "", Game.COST_CAUSEWAY, "Right-drag a straight line across water to raise a strip of land over it: a land bridge anything can use, dinosaurs included."],
 			["Trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for herbivores. The mouse wheel sets how many are planted at once."],
 			["Giant Trees", "tree", "giant", Game.COST_GIANT_TREE, "Towering conifers whose leaves only a grown Brachiosaurus can reach. It feeds from them before any feeder. Guests on the ground see under the crowns."],
-			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, R the shape."]]],
+			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, %s the shape." % Keys.short("rotate")]]],
 		["Paths", [
 			["Path", "path", "", Game.COST_PATH, "Guests walk only on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells. Dragged across water it builds a footbridge, which dinosaurs can't use. Dragged across a road it builds a footbridge over the traffic."],
 			["Employees Only", "bollard", "", Bollards.COST, "Bollards across a path keep guests out and let staff through. Use them to close off staff lodges and work areas. Right-drag across the path. Right-click a bollard to take it down."],
-			["Fence", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
-			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
+			["Fence", "fence", "", Game.COST_FENCE, "Right-drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
+			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Right-drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
 		["Roads", [
-			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths (a crossing) and fences (a gate). Dragged across water it builds a bridge."]] + roads_b],
+			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths (a crossing) and fences (a gate), but buses never cross a fence. Dragged across water it builds a bridge."]] + roads_b],
 		["Amenities", amen_b],
 		["Attractions", attr_b],
 		["Operations", ops_b],
 		["Staff", staff_b],
-		["Bulldoze", [["Bulldoze", "bulldoze", "", 0, "Remove fences, buildings, trees, rocks, track and paths."]]],
+		["Bulldoze", [["Bulldoze", "bulldoze", "", 0, "Remove fences, buildings, trees, rocks, track, roads and paths."]]],
 	]
 
 
@@ -1067,7 +1067,7 @@ func _reserve_categories() -> Array:
 			["Dig Pond", "pond", "", 0, "Hold the right button to dig below the water line. Animals need water within reach."],
 			["Trees", "tree", "", 0, "Cover for the animals, and food for the browsers. The mouse wheel sets how many are planted at once."],
 			["Giant Trees", "tree", "giant", 0, "Towering conifers whose leaves only a grown Brachiosaurus can reach."],
-			["Rocks", "rock", "", 0, "Boulders, slabs, standing stones, outcrops and crags, on land or in water. The mouse wheel sets the size, R the shape."]]],
+			["Rocks", "rock", "", 0, "Boulders, slabs, standing stones, outcrops and crags, on land or in water. The mouse wheel sets the size, %s the shape." % Keys.short("rotate")]]],
 		["Herbivores", plants],
 		["Carnivores", hunters],
 		["Bulldoze", [["Bulldoze", "bulldoze", "", 0, "Remove trees, rocks and feeders."]]],
@@ -1416,14 +1416,14 @@ func _build_corner_tools(root: Control) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	_camera_panel.add_child(grid)
-	_button(grid, "Turn left", func() -> void: rig.rotate_by(PI / 4.0), "Q")
-	_button(grid, "Turn right", func() -> void: rig.rotate_by(-PI / 4.0), "E")
+	_button(grid, "Turn left", func() -> void: rig.rotate_by(PI / 4.0), Keys.short("turn_left"))
+	_button(grid, "Turn right", func() -> void: rig.rotate_by(-PI / 4.0), Keys.short("turn_right"))
 	_button(grid, "Tilt up", func() -> void: rig.tilt_by(deg_to_rad(12.0)), "%s: look down more steeply" % Keys.short("tilt_down"))
 	_button(grid, "Tilt down", func() -> void: rig.tilt_by(deg_to_rad(-12.0)), "%s: look out toward the horizon" % Keys.short("tilt_up"))
 	_button(grid, "Zoom in", func() -> void: rig.zoom_by(0.75), "Mouse wheel")
 	_button(grid, "Zoom out", func() -> void: rig.zoom_by(1.33), "Mouse wheel")
-	_button(grid, "Top view", func() -> void: rig.toggle_top_down(), "V")
-	_button(grid, "Reset", func() -> void: rig.reset_view(), "Home")
+	_button(grid, "Top view", func() -> void: rig.toggle_top_down(), Keys.short("top_down"))
+	_button(grid, "Reset", func() -> void: rig.reset_view(), Keys.short("reset_view"))
 	_camera_panel.visible = false
 	_map_panel = PanelContainer.new()
 	_map_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -1476,7 +1476,7 @@ func _build_corner_tools(root: Control) -> void:
 	cam_b.toggle_mode = true
 	cam_b.toggled.connect(func(on: bool) -> void: _camera_panel.visible = on)
 	row.add_child(cam_b)
-	var walk_b := IconButton.new("walk", "Walk the park yourself (Tab). Tab again comes back to this view. V switches between third and first person.")
+	var walk_b := IconButton.new("walk", "Walk the park yourself (%s). %s again comes back to this view. %s switches between third and first person." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view")])
 	walk_b.pressed.connect(func() -> void: rig.toggle_walk())
 	row.add_child(walk_b)
 
@@ -2404,7 +2404,7 @@ func _fill_fence(body: VBoxContainer, f: FencePart) -> void:
 		# it, so it is not a gap (it used to read as "Incomplete").
 		_text(body, "Stands in water or against a building, where no animal can walk: it does not close off an exhibit by itself.", DIM)
 	elif sides[0] == sides[1]:
-		_text(body, "Incomplete: the ground is open on both sides, so animals can walk round it. Close the gap to make an exhibit.", WARN)
+		_text(body, "Incomplete: the ground is open on both sides, so animals can walk around it. Close the gap to make an exhibit.", WARN)
 	else:
 		_text(body, "Separates two open areas: it does not close off an exhibit.", DIM)
 	for r in exhibits:
@@ -3622,7 +3622,7 @@ func _fill_paleontologist(body: VBoxContainer) -> void:
 	body.add_child(head)
 	head.add_child(Portrait.new("paleo", 56.0))
 	var who := Readout.line(head, "%s, head paleontologist" % p.ensure_name(),
-		"She goes over the fossils every three park hours. Ask %s (Manager window) if you have a question for her.%s" % [Game.manager.ensure_name(),
+		"She goes over the fossils every hour and a half. Ask %s (Manager window) if you have a question for her.%s" % [Game.manager.ensure_name(),
 		"" if Game.count_buildings("lab") > 0 else " She needs a Fossil Lab (Operations, $%s) to decode fossils and run the studies." % thousands(int(Game.BUILDINGS["fossil_lab"]["cost"]))], ACCENT)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -4230,7 +4230,7 @@ func show_welcome() -> void:
 		["manager", "%s, park manager" % dave,
 			"Morning, boss. I'm %s. I'll run the park with you and tell you what I'd do next, from today until the place runs itself. " % dave
 			+ "The investors have already paid for the bare essentials: the Park Headquarters and the Park Entrance cost you nothing. The rest comes out of the $%s they have put in the bank.\n\n" % thousands(Game.money)
-			+ "They have one condition. The gates stay shut until there is something to see, so the entrance can't be built before we have an office and at least one dinosaur in an exhibit. Start with the Park Headquarters (Operations). I'll take you through it a step at a time, and you can ask me anything in the Manager window (N)."],
+			+ "They have one condition. The gates stay shut until there is something to see, so the entrance can't be built before we have an office and at least one dinosaur in an exhibit. Start with the Park Headquarters (Operations). I'll take you through it a step at a time, and you can ask me anything in the Manager window (%s)." % Keys.short("advice")],
 		["paleo", "%s, head paleontologist" % paula,
 			"And I'm %s. The dinosaurs are my side of things: digs, studies and hatching. I've brought one complete genome with me, %s, so give me a Hatchery and an enclosure and I'll have your first animal ready. If you have a question for me, ask %s. He knows where to find me." % [
 				paula, Game.SPECIES["edmontosaurus"]["name"], dave]]]:
@@ -4534,7 +4534,7 @@ func _fill_manager(body: VBoxContainer) -> void:
 	head.add_theme_constant_override("separation", 10)
 	body.add_child(head)
 	head.add_child(Portrait.new("manager", 72.0))
-	var who := _text(head, "%s, park manager and chief adviser. He reviews the park every three park hours and re-checks one-click changes before making them. Research questions go through him to %s, the head paleontologist." % [m.ensure_name(), Game.paleo.ensure_name()], DIM)
+	var who := _text(head, "%s, park manager and chief adviser. He reviews the park every hour and a half and re-checks one-click changes before making them. Research questions go through him to %s, the head paleontologist." % [m.ensure_name(), Game.paleo.ensure_name()], DIM)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(head, "Review now", func() -> void:
 		m.review()

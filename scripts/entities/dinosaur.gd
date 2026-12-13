@@ -1368,7 +1368,7 @@ func _compute_comfort() -> float:
 	var forest := cover()
 	if forest < want_forest * COVER_OK:
 		c -= 0.3 * (1.0 - forest / want_forest)
-		notes.append("Wants more trees nearby")
+		notes.append(NOTE_TREES)
 	if needs_high_fence() and in_weak_pen():
 		c -= 0.15
 		notes.append("Needs high-security fences: it can break ordinary ones")
@@ -1431,6 +1431,9 @@ func _wild_comfort() -> float:
 ## the better for, at most (`DinoRoutine.ease`, 0..1, gone in half a day). Ours.
 const EASE_COMFORT := 0.06
 const COVER_OK := 0.9      # share of its "forest" an animal is content with (cover)
+## The comfort note of a park animal short of cover: since 2026-12-12 cover is
+## the exhibit's share of trees (cover()), so it asks for trees in the exhibit.
+const NOTE_TREES := "Wants more trees in its exhibit"
 const COVER_REACH := 6     # cells round it that count as the trees near it
 
 

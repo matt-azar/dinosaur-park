@@ -182,7 +182,7 @@ func has_job() -> bool:
 
 func assign(j: Dictionary) -> void:
 	if pilot != null:
-		pilot.say("Driver", "Boss, a job has come in. Hand her back when you can (stop, then E).")
+		pilot.say("Driver", "Boss, a job has come in. Hand her back when you can (stop, then %s)." % Keys.short("use"))
 	job = j
 	phase = "go"
 	_route.clear()

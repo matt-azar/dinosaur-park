@@ -46,7 +46,7 @@ func setup(post: Building) -> void:
 
 func assign(c: Dictionary) -> void:
 	if pilot != null:
-		pilot.say("Security", "Boss, there's trouble in the %s. Hand her back, quick (stop, then E)." % (c["building"] as Building).display_name())
+		pilot.say("Security", "Boss, there's trouble in the %s. Hand her back, quick (stop, then %s)." % [(c["building"] as Building).display_name(), Keys.short("use")])
 	case = c
 	phase = "go"
 	_route.clear()

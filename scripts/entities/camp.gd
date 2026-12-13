@@ -448,7 +448,7 @@ static func build(pl: Player) -> bool:
 			stores[b.origin] = empty_pack()
 			pl.home_hut = b
 			Audio.ui("ui_build")
-			pl.say("You", "Cabin built. F at the door goes in.")
+			pl.say("You", "Cabin built. %s at the door goes in." % Keys.short("use"))
 		"tower":
 			var o := tower_origin(pl)
 			for c in BuildTool._rect_cells(o, Building.footprint(TOWER, _hut_rot(pl))):

@@ -114,7 +114,7 @@ func _tab(tabs: TabContainer, name: String) -> VBoxContainer:
 
 func _build_game_tab(col: VBoxContainer) -> void:
 	if title_mode:
-		_heading(col, "Saved parks, the newest first  (in the park, F5 quick-saves and F9 quick-loads)")
+		_heading(col, "Saved parks, the newest first  (in the park, %s quick-saves and %s quick-loads)" % [Keys.short("quick_save"), Keys.short("quick_load")])
 		_title_list = VBoxContainer.new()
 		_title_list.add_theme_constant_override("separation", 6)
 		col.add_child(_title_list)
@@ -125,7 +125,7 @@ func _build_game_tab(col: VBoxContainer) -> void:
 		if Game.mission != null and is_instance_valid(Game.mission):
 			Game.mission.restart())
 	_mission_row.visible = false
-	_heading(col, "Save and load  (F5 quick-saves, F9 quick-loads)")
+	_heading(col, "Save and load  (%s quick-saves, %s quick-loads)" % [Keys.short("quick_save"), Keys.short("quick_load")])
 	var row := HBoxContainer.new()
 	col.add_child(row)
 	_current_label = Label.new()
@@ -496,7 +496,7 @@ func _build_missions_tab(col: VBoxContainer) -> void:
 		goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		goal.custom_minimum_size = Vector2(470, 0)
 		box.add_child(goal)
-		_heading(box, str(def.get("brief", "")))
+		_heading(box, Missions.brief_text(def))
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_END
 		box.add_child(row)
@@ -573,7 +573,7 @@ func _build_interface_tab(col: VBoxContainer) -> void:
 	_option(col, "Interface size", ["Small", "Normal", "Large", "Larger"], Settings.UI_SCALES.find(Settings.ui_scale), func(i: int) -> void: Settings.set_value("ui_scale", Settings.UI_SCALES[i]))
 	_option(col, "Distances", Units.DIST_NAMES, Settings.dist_unit, func(i: int) -> void: Settings.set_value("dist_unit", i))
 	_option(col, "Elevations", Units.HEIGHT_NAMES, Settings.height_unit, func(i: int) -> void: Settings.set_value("height_unit", i))
-	_option(col, "Frame rate and draw calls (F3)", ["Hidden", "Shown"], 1 if Settings.show_stats else 0, func(i: int) -> void: Settings.set_value("show_stats", i == 1))
+	_option(col, "Frame rate and draw calls (%s)" % Keys.short("stats"), ["Hidden", "Shown"], 1 if Settings.show_stats else 0, func(i: int) -> void: Settings.set_value("show_stats", i == 1))
 
 
 func _build_audio_tab(col: VBoxContainer) -> void:
@@ -587,7 +587,7 @@ func _build_audio_tab(col: VBoxContainer) -> void:
 	_slider(col, "Voices (guests, staff, the manager)", "vol_speech", "Speech")
 	_option(col, "Advisers speak their advice", ["Off", "On"], 1 if Settings.manager_voice else 0, func(i: int) -> void: Settings.set_value("manager_voice", i == 1))
 	_option(col, "Guests remark as you walk past", ["Off", "On"], 1 if Settings.guest_remarks else 0, func(i: int) -> void: Settings.set_value("guest_remarks", i == 1))
-	_heading(col, "Every sound is synthesized for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (Tab) brings the ambience closer.")
+	_heading(col, "Every sound is synthesized for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (%s) brings the ambience closer." % Keys.short("walk_mode"))
 
 
 ## A 0-100% slider for a volume setting; letting go plays a sample on `bus`.

@@ -297,7 +297,7 @@ func _process_fossil() -> void:
 		if e == "" or studied.has(e):
 			Game.post("%s genome is %d%% complete: it can now be hatched!" % [Game.SPECIES[best]["name"], int(float(genome[best]) * 100.0)], "good")
 		else:
-			Game.post("%s genome is %d%% complete: the paleontologists can now study its embryology (Research)." % [Game.SPECIES[best]["name"], int(float(genome[best]) * 100.0)], "good")
+			Game.post("%s genome is %d%% complete: the paleontologists can now study its embryology (Paleontology)." % [Game.SPECIES[best]["name"], int(float(genome[best]) * 100.0)], "good")
 	elif float(genome[best]) >= 1.0:
 		Game.post("%s genome is complete." % Game.SPECIES[best]["name"], "good")
 

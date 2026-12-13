@@ -81,7 +81,7 @@ func role() -> String:
 func welcome() -> String:
 	if not Advisor.park_open():
 		return ""
-	return "I'm %s, your park manager and chief adviser. I go over the park every few hours and tell you what I'd change (Manager window, N), and you can ask me anything there." % person_name
+	return "I'm %s, your park manager and chief adviser. I go over the park every hour and a half and tell you what I'd change (Manager window, %s), and you can ask me anything there." % [person_name, Keys.short("advice")]
 
 
 func window_kind() -> String:
@@ -347,7 +347,7 @@ func _startup(out: Array[Dictionary]) -> void:
 		return
 	if Game.alive_dinosaurs() > 0:
 		_add(out, "start:loose", "build", 2, 9.0, "Get a dinosaur into the enclosure",
-			"We have dinosaurs, but none of them is inside a closed fence, so there is nothing safe to show guests. Close the fence round them, or select one and move it into the enclosure.",
+			"We have dinosaurs, but none of them is inside a closed fence, so there is nothing safe to show guests. Close the fence around them, or select one and move it into the enclosure.",
 			{}, _show(ParkMap.NO_CELL, ["fence", ""]))
 		return
 	var sp := "edmontosaurus"
@@ -1142,7 +1142,7 @@ func _buses(out: Array[Dictionary], said: Dictionary) -> void:
 	elif depots > 0 and slow >= 0.1 and Game.research.is_unlocked("bus_depot"):
 		var route := st.bus_route.size()
 		_add(out, "build:bus_depot", "build", 2 if slow >= 0.2 else 1, slow * 10.0, "Add a bus",
-			"%d%% of guests waited for a bus that never came: %d bus%s run round all %d stops in one loop. Another Bus Depot (one more bus) makes every wait shorter." % [
+			"%d%% of guests waited for a bus that never came: %d bus%s run around all %d stops in one loop. Another Bus Depot (one more bus) makes every wait shorter." % [
 				_pct(slow), st.employed("bus_depot"), "" if st.employed("bus_depot") == 1 else "es", route],
 			{}, _show(ParkMap.NO_CELL, _tool("bus_depot")))
 	elif depots == 0 and Game.map_cells >= 192 and Game.visitors.size() >= 80 and Game.research.is_unlocked("bus_depot"):
@@ -1293,7 +1293,7 @@ func _comfort_and_crowds(out: Array[Dictionary], said: Dictionary, lost: Diction
 				worst = b
 		if worst != null:
 			_add(out, "queue", "build", 1, float(said["queue"]) * 5.0, "Add a second safari tour",
-				"%d%% of guests found the tour queue too long (%d waiting at the %s now). Another Safari Tour Station on the track takes more guests round." % [
+				"%d%% of guests found the tour queue too long (%d waiting at the %s now). Another Safari Tour Station on the track takes more guests around." % [
 					_pct(float(said["queue"])), worst.queue.size(), worst.display_name()],
 				{}, _show(worst.origin, _tool("tour_station")))
 

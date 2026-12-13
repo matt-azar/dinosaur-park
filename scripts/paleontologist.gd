@@ -515,7 +515,7 @@ func _welfare(out: Array[Dictionary], cover: Dictionary) -> void:
 			continue
 		var notes := d.comfort_notes()
 		var key := "%d:%s" % [r, d.species]
-		if notes.has("Wants more trees nearby"):
+		if notes.has(Dinosaur.NOTE_TREES):
 			cover[r] = true   # its planting plan is a check of its own (survey_steps)
 		if d.flies() and d.fish_poor > 0.0 and not done.has("strayfish:%d" % r):
 			# Its water is fished out: hungry, it will fly off for fish (Flight).

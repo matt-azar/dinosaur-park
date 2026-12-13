@@ -112,7 +112,7 @@ const SPECIES := {
 		"mass": 300, "food": 12, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 70.0, "attack": 0.0, "defense": 0.0,
 		"space": 30, "social": Vector2i(3, 10), "forest": 0.2, "aggression": 0.1,
-		"desc": "A small, quick plant-eater that lives in groups and breeds fast. Its only defense is speed. A favorite meal of every carnivore.",
+		"desc": "A small, quick herbivore that lives in groups and breeds fast. Its only defense is speed. A favorite meal of every carnivore.",
 	},
 	"deinosuchus": {
 		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
@@ -270,12 +270,12 @@ const BUILDINGS := {
 	"grand_garden": {
 		"name": "Grand Garden", "kind": "decor", "scenery": "garden", "tend": true, "walks": true, "also": ["rest"],
 		"cost": 9000, "upkeep": 300, "size": Vector2i(9, 9), "color": Color(0.8, 0.5, 0.7),
-		"desc": "A large formal garden. A footpath from each side leads to a loop round the fountain in the middle, and guests walk through it. Tired guests rest on its benches for free. Landscapers keep it tidy.",
+		"desc": "A large formal garden. A footpath from each side leads to a loop around the fountain in the middle, and guests walk through it. Tired guests rest on its benches for free. Landscapers keep it tidy.",
 	},
 	"flower_garden": {
 		"name": "Flower Garden", "kind": "decor", "scenery": "garden", "tend": true,
 		"cost": 2400, "upkeep": 100, "size": Vector2i(3, 3), "color": Color(0.9, 0.5, 0.3),
-		"desc": "Formal flower beds round a sundial. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it tidy. Must touch a path.",
+		"desc": "Formal flower beds around a sundial. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it tidy. Must touch a path.",
 	},
 	"topiary": {
 		"name": "Topiary Garden", "kind": "decor", "scenery": "garden", "tend": true,
@@ -328,7 +328,7 @@ const BUILDINGS := {
 		# Open to every guest, not just those staying: its restaurant, restrooms and lounge.
 		"also": ["meal", "bladder", "rest"], "meal_price": 60,
 		"cost": 90000, "upkeep": 6000, "salaries": 2000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
-		"desc": "A grand hotel with 48 rooms round a pool. Parties pay per night, and happy guests stay several days. Any guest can eat, rest, use the restrooms and shelter from storms here. Must touch a path.",
+		"desc": "A grand hotel with 48 rooms around a pool. Parties pay per night, and happy guests stay several days. Any guest can eat, rest, use the restrooms and shelter from storms here. Must touch a path.",
 	},
 	"viewing_platform": {
 		"name": "Viewing Platform", "kind": "viewing",
@@ -408,12 +408,12 @@ const BUILDINGS := {
 	"bus_depot": {
 		"name": "Bus Depot", "kind": "bus_depot", "salaries": 120,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(4, 2), "color": Color(0.2, 0.45, 0.75),
-		"desc": "Houses a park bus that runs round your Bus Stops in turn (build at least two), so guests can reach the far side of a big park. Must touch a road.",
+		"desc": "Houses a park bus that runs around your Bus Stops in turn (build at least two), so guests and staff can reach the far side of a big park. It never crosses a fence. Must touch a road.",
 	},
 	"bus_stop": {
 		"name": "Bus Stop", "kind": "bus_stop",
 		"cost": 400, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.2, 0.45, 0.75),
-		"desc": "Where guests catch the park bus. Build two or more, each touching both a path and a road, and a Bus Depot. Guests take the bus when it saves them a long walk.",
+		"desc": "Where guests and staff catch the park bus. Build two or more, each touching both a path and a road, and a Bus Depot. Guests take the bus when it saves them a long walk.",
 	},
 	"maintenance": {
 		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 300,
@@ -423,7 +423,7 @@ const BUILDINGS := {
 	"landscaping_shed": {
 		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 160,
 		"cost": 2500, "upkeep": 120, "size": Vector2i(2, 2), "color": Color(0.36, 0.56, 0.26),
-		"desc": "Two landscapers mow the grass along the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Needs no path.",
+		"desc": "Two landscapers mow the grass along the paths and tend the gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Needs no path.",
 	},
 	"guest_office": {
 		"name": "Guest Services Office", "kind": "guest_services", "salaries": 200,
@@ -433,7 +433,7 @@ const BUILDINGS := {
 	"security_post": {
 		"name": "Security Post", "kind": "security", "salaries": 360,
 		"cost": 4000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.22, 0.3, 0.5),
-		"desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum in their round. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must touch a path.",
+		"desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum on their rounds. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must touch a path.",
 	},
 	# Staff housing (Matt, 2026-12-10; `Staff._house`): three floors of
 	# apartments. Staff with no bed in a lodge take Resort Hotel rooms free.
@@ -554,7 +554,7 @@ const PALEO := {
 	"embryo_deinonychus": {"name": "Raptor Embryology", "species": "deinonychus", "cost": 4000, "days": 0.9,
 		"desc": "The park's second species and its first carnivore: a viable Deinonychus embryo."},
 	"embryo_thescelosaurus": {"name": "Ornithopod Embryology", "species": "thescelosaurus", "cost": 4000, "days": 0.4, "needs": ["embryo_deinonychus"],
-		"desc": "A small, quick plant-eater that breeds fast: a viable Thescelosaurus embryo."},
+		"desc": "A small, quick herbivore that breeds fast: a viable Thescelosaurus embryo."},
 	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 5000, "days": 1.2, "needs": ["embryo_thescelosaurus"],
 		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
 	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 8000, "days": 1.6, "needs": ["embryo_deinosuchus"],
@@ -814,7 +814,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{"id": "first_dino", "text": "Release your first dinosaur", "reward": 2000},
 	{"id": "guests30", "text": "Have 30 guests in the park at once", "reward": 3000},
 	{"id": "expedition", "text": "Complete a fossil expedition", "reward": 3000},
-	{"id": "tech1", "text": "Finish a park development project (Research)", "reward": 3000},
+	{"id": "tech1", "text": "Finish a park development project (Engineering)", "reward": 3000},
 	{"id": "species3", "text": "Exhibit 3 different species", "reward": 8000},
 	{"id": "rating3", "text": "Reach a park rating of 3.0", "reward": 5000},
 	{"id": "guests100", "text": "Have 100 guests in the park at once", "reward": 10000},
@@ -1548,7 +1548,7 @@ func rating_advice() -> Array:
 				pricey.append(String(THOUGHTS[key][0]).to_lower())
 		var text := "Value: "
 		if int(pct.call("expensive")) >= 10:
-			text += "%d%% thought the $%d ticket too dear for what they saw. Lower it, or give them more to see. " % [pct.call("expensive"), entrance_fee]
+			text += "%d%% thought the $%d ticket too expensive for what they saw. Lower it, or give them more to see. " % [pct.call("expensive"), entrance_fee]
 		elif pricey.is_empty():
 			text += "guests judge the $%d ticket against how exciting the visit was. More excitement or a lower price makes it feel a bargain. " % entrance_fee
 		if not pricey.is_empty():
@@ -1592,13 +1592,13 @@ func rating_advice() -> Array:
 			bits.append("%d%% thought the gardens looked neglected" % pct.call("neglected_garden"))
 		var fix := "Build a Landscaping Shed: its landscapers mow beside the paths and tend gardens within 80 m of it. Where they can't keep up, build another (or employ more in the Staff window)."
 		if int(pct.call("wild_pests")) > 0:
-			var pests := "%d%% were bothered by goats and pigs crowding round them. A few near the paths please guests. Herds do not. Thin them from the helicopter (G arms its gun), have rangers catch them for the carnivores (select one), and switch off Livestock Feeders that stand outside an enclosure." % pct.call("wild_pests")
+			var pests := "%d%% were bothered by goats and pigs crowding around them. A few near the paths please guests. Herds do not. Thin them from the helicopter (%s arms its gun), have rangers catch them for the carnivores (select one), and switch off Livestock Feeders that stand outside an enclosure." % [pct.call("wild_pests"), Keys.short("gun")]
 			if bits.is_empty():
 				bits.append(pests.trim_suffix("."))
 				fix = ""
 			else:
 				fix += " Also, " + pests
-		out.append([lost, ("Scenery: %s. %s" % [" and ".join(bits) if not bits.is_empty() else "grass grows back over about four days", fix]).strip_edges()])
+		out.append([lost, ("Scenery: %s. %s" % [" and ".join(bits) if not bits.is_empty() else "grass grows back over about two days", fix]).strip_edges()])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
 	return out
 

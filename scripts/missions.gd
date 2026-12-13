@@ -376,7 +376,7 @@ func _enter() -> void:
 	if stray != null and pl.rifle != null:
 		pl.rifle.darts = int(def.get("darts", 0))
 		pl.rifle.darts_max = pl.rifle.darts
-	_dialog(String(def["title"]), "%s\n\nGoal: %s\n\nBest time: %s" % [def["brief"], def["goal"], time_text(best(id)) if best(id) > 0.0 else "none yet"],
+	_dialog(String(def["title"]), "%s\n\nGoal: %s\n\nBest time: %s" % [brief_text(def), def["goal"], time_text(best(id)) if best(id) > 0.0 else "none yet"],
 		[["Begin", _begin]], true)
 	if _headless():
 		_begin()
@@ -477,6 +477,11 @@ static func _path() -> String:
 
 
 ## The best time for a mission in game-seconds, 0 if none.
+## The briefing with the player's own keys ("darts (key 4)" names the darts' key).
+static func brief_text(d: Dictionary) -> String:
+	return str(d.get("brief", "")).replace("(key 4)", "(key %s)" % Keys.short("slot_4"))
+
+
 static func best(mission_id: String) -> float:
 	var cfg := ConfigFile.new()
 	if cfg.load(_path()) != OK:

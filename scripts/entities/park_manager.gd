@@ -81,5 +81,5 @@ func _go_out() -> void:
 		if Vector2(c - home.origin).length() < WORK_RADIUS * 0.5 and route_to(c):
 			_out = true
 			_what = "how the guests are getting on"
-			status = "Walking round the park"
+			status = "Walking around the park"
 			return

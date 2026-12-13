@@ -565,7 +565,7 @@ static func work_on_truck(pl: Player) -> void:
 	pl.gesture("interact")
 	truck_fixed = true
 	pl.say("You", "You fit the battery, the belt and the plugs. It turns over on the fourth try and settles into a rough idle.")
-	Game.post("The old truck runs. F at the truck to drive it, F again to get out.", "good")
+	Game.post("The old truck runs. %s at the truck drives it, %s again gets out." % [Keys.short("use"), Keys.short("use")], "good")
 
 
 static func _truck_gap(pl: Player) -> float:

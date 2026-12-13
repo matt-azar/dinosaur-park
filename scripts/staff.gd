@@ -764,7 +764,7 @@ func _update_buses() -> void:
 					usable += 1
 				else:
 					unusable += 1
-		var why := "Build at least two Bus Stops (Paths menu), each touching both a guest path and a road."
+		var why := "Build at least two Bus Stops (Roads menu), each touching both a guest path and a road."
 		if unusable > 0:
 			why += " %d of your stops can't be used: they need a path and a road right beside them." % unusable
 		Game.post("The park bus has no route (%d usable stop%s). %s" % [usable, "" if usable == 1 else "s", why], "warn")

@@ -322,7 +322,8 @@ func buttons(it: Dictionary) -> Array:
 	var show: Dictionary = it["show"]
 	if not show.is_empty():
 		out.append(["Show me", func() -> void: show_requested.emit(show), "Look at where this is about%s." % (" and pick the right tool" if show.has("tool") else "")])
-	out.append(["Dismiss", func() -> void: dismiss(id), "Not now: %s won't raise this again for a couple of days." % (person_name if person_name != "" else "this won't be raised")])
+	var later := ("%s won't raise this again" % person_name) if person_name != "" else "this won't come up again"
+	out.append(["Dismiss", func() -> void: dismiss(id), "Not now: %s for %s." % [later, "a day" if DISMISS_DAYS <= 1.0 else "%d days" % roundi(DISMISS_DAYS)]])
 	return out
 
 

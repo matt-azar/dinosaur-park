@@ -135,7 +135,7 @@ func set_tool(t: String, a := "") -> void:
 	# Buildings and tools still waiting on park development can't be picked.
 	var key := lock_key(t, a)
 	if Game.research != null and not Game.research.is_unlocked(key):
-		Game.post("Develop %s first (Engineering panel)." % Game.TECH[Game.tech_for(key)]["name"], "warn")
+		Game.post("Develop %s first (Engineering window)." % Game.TECH[Game.tech_for(key)]["name"], "warn")
 		t = "select"
 		a = ""
 	tool = t
@@ -198,7 +198,7 @@ func start_move(d: Dinosaur) -> void:
 func start_relocate(b: Building) -> void:
 	var why := move_problem(b)
 	if why != "" or _walking:
-		Game.post(why if why != "" else "Leave walk mode (Tab) to move a building.", "warn")
+		Game.post(why if why != "" else "Leave walk mode (%s) to move a building." % Keys.short("walk_mode"), "warn")
 		return
 	moving = b
 	rot = b.rot
@@ -293,7 +293,7 @@ static func with_hotkey(label: String, t: String, a: String) -> String:
 	return label if key == "" else "%s (%s)" % [label, key]
 
 
-## "I inspect, P path, ...", for the help panel and the Controls tab.
+## "I inspect, P path, ...": the build tools' keys in one line (--hotkeytest prints it).
 static func hotkey_help() -> String:
 	var bits: Array[String] = []
 	for id: String in TOOL_KEYS:
@@ -1488,7 +1488,7 @@ func _place_dino() -> void:
 		Game.post("%s released, a %s." % [wild.display_name, "male" if wild.male else "female"], "good", true)
 		return
 	if not Game.research.take_ready(arg):
-		Game.post("No %s hatchling is waiting. Hatch one in the Dinosaurs panel." % Game.SPECIES[arg]["name"], "warn")
+		Game.post("No %s hatchling is waiting. Hatch one in the Dinosaurs window." % Game.SPECIES[arg]["name"], "warn")
 		set_tool("select")
 		return
 	var d := spawn_dino(arg, c, float(Game.research.genome[arg]), 0.0)
@@ -1690,7 +1690,7 @@ func _refresh_preview() -> void:
 				var cost := _entrance_cost()
 				var what := "Second entrance (Welcome Center)" if entrance_slot == 1 else "Park entrance (Welcome Center)"
 				var moving := entrance_building(entrance_slot) != null
-				hint = "%s%s. Guests arrive at the yellow gate square. R rotates. " % [what, "" if cost == 0 else (": $%d to move" if moving else ": $%d") % cost]
+				hint = "%s%s. Guests arrive at the yellow gate square. %s rotates. " % [what, "" if cost == 0 else (": $%d to move" if moving else ": $%d") % cost, Keys.short("rotate")]
 				if entrance_slot == 1:
 					hint += "Upkeep $%d/day. " % Game.SECOND_ENTRANCE_UPKEEP
 				hint += problem if problem != "" else "Right-click to place."
@@ -1755,7 +1755,7 @@ func _refresh_preview() -> void:
 					for c: Vector2i in span["pave"]:
 						_cell_quad(mb, c, OK_COL)
 				if tool == "road":
-					hint = "Road: right-drag to lay a two-lane road in pieces three tiles wide. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added). $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
+					hint = "Road: right-drag to lay a two-lane road in pieces three tiles wide. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added), but buses never cross a fence. $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
 				elif tool == "track":
 					hint = "Tour track, two tiles wide: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). Dragged across water it builds a timber bridge ($%d per tile of deck). $%d per tile" % [Game.COST_TRACK_BRIDGE, each]
 				else:
@@ -1873,7 +1873,7 @@ func _refresh_preview() -> void:
 					hint += ", $%d/day per employee" % Staff.wage(kind)
 				elif info.has("salaries"):
 					hint += ", wages $%d/day" % int(info["salaries"])
-				hint += ". R rotates. "
+				hint += ". %s rotates. " % Keys.short("rotate")
 				if VenueDesign.themed(arg):
 					hint += "Mouse wheel: style, now %s (Ctrl + wheel zooms). " % VenueDesign.THEMES[food_theme].name
 				if arg in GARDEN_SIZES:
@@ -1884,7 +1884,7 @@ func _refresh_preview() -> void:
 				if staged and problem != "":
 					hint = "Viewing Dome, step %d of 2 (the %s): %s" % [1 if type != arg else 2, "entrance" if type != arg else "dome", problem]
 				elif staged and type != arg:
-					hint = "Viewing Dome, step 1 of 2: right-click beside a path, outside the fence, for the entrance. The dome comes next. $%d for both. R rotates." % dome_cost()
+					hint = "Viewing Dome, step 1 of 2: right-click beside a path, outside the fence, for the entrance. The dome comes next. $%d for both. %s rotates." % [dome_cost(), Keys.short("rotate")]
 				elif staged and old != null:
 					hint = "Viewing Dome, step 2 of 2: right-click to join the entrance (blue) to this dome. $%d for the entrance." % int(Game.BUILDINGS["dome_entrance"]["cost"])
 				elif staged:
@@ -1906,7 +1906,7 @@ func _refresh_preview() -> void:
 					mid += Vector3(front.x, 0, front.y) * (maxi(size.x, size.y) * Game.CELL * 0.5 + 0.6)
 					mid.y = map.ground_y(mid.x, mid.z) + 0.3
 					mb.add_box(Transform3D(Basis(), mid), Vector3(0.6, 0.3, 0.6), NEUTRAL_COL)
-					hint = "Move the %s: $%d. R rotates. %s" % [moving.display_name(), move_cost(moving), problem if problem != "" else "Right-click to set it down. Esc cancels."]
+					hint = "Move the %s: $%d. %s rotates. %s" % [moving.display_name(), move_cost(moving), Keys.short("rotate"), problem if problem != "" else "Right-click to set it down. Esc cancels."]
 					if problem == "":
 						hint += Plot.warn_beyond(_rect_cells(origin, size), Livestock.is_feeder(moving))
 						if Plot.is_offering(moving) and Plot.warn_beyond(_rect_cells(origin, size)) == "":

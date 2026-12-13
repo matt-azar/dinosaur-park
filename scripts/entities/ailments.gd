@@ -64,7 +64,7 @@ static func bitten(pl: Player, share: float) -> void:
 	var was := pl.bleed
 	pl.bleed = minf(0.6, pl.bleed + share * BLEED_OF_BITE)
 	if was <= 0.0 and pl.bleed > 0.0:
-		pl.say("You", "Bleeding. H bandages it.")
+		pl.say("You", "Bleeding. %s bandages it." % Keys.short("bandage"))
 	# The bites of the last few seconds together (`Player._bite_sum`): one roll a mauling.
 	if pl.sprain <= 0.0 and pl._bite_sum >= SPRAIN_BITE and not pl._bite_rolled:
 		pl._bite_rolled = true

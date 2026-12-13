@@ -3,7 +3,7 @@ extends Node3D
 ## The inside of a building, for the owner on foot (Player.enter).
 ##
 ## Nothing of this is on the map: a room is built when the owner walks in at
-## the door (E beside the building in walk mode) and freed when he leaves, so
+## the door (F beside the building in walk mode) and freed when he leaves, so
 ## interiors cost the park's frame rate nothing. The room stands far below
 ## the island (DEPTH), under its building; the camera's reach is cut short
 ## while inside (CameraRig), so nothing of the park is drawn, and
@@ -18,13 +18,13 @@ extends Node3D
 ## What the building sells is had from them (Player._use).
 ##
 ## Open counters have an employee who serves the owner from the path.
-## F also enters a food stand. Only visitors currently using a room appear inside.
+## E (drive) enters a food stand, where F orders at the counter. Only visitors currently using a room appear inside.
 ##
 ## Room space: floor at y = 0, center at the origin, the door in the +Z wall.
 
 const DEPTH := -90.0
 const WALL := 0.3          # how near a wall or a piece of furniture one can stand
-const REACH := 2.6         # how far E reaches indoors
+const REACH := 2.6         # how far F reaches indoors
 
 ## Building type -> room key.
 const ROOMS := {
@@ -1934,7 +1934,7 @@ func camera_reach(head: Vector3, back: Vector3, reach: float) -> float:
 	return maxf(0.0, t)
 
 
-## What E would do for someone at `p` (world space) facing `heading`:
+## What F (use) would do for someone at `p` (world space) facing `heading`:
 ## {"obj": Employee or this room, "prompt", "do"} or {}.
 func target(p: Vector3, heading: float) -> Dictionary:
 	var q := p - position

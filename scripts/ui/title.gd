@@ -381,7 +381,7 @@ func _make_new_row() -> Control:
 	kind.add_item("Park")
 	kind.add_item("Nature reserve")
 	kind.selected = 0
-	kind.tooltip_text = "Park: build and run a dinosaur park.\nNature reserve: no buildings, guests or money. Release dinosaurs and watch them form herds, hunt, fight, breed and die."
+	kind.tooltip_text = "Park: build and run a dinosaur park.\nNature reserve: no park, no guests and no money. Release dinosaurs and watch them form herds, hunt, fight, breed and die."
 	kind.item_selected.connect(func(i: int) -> void: _reserve = i == 1)
 	row.add_child(kind)
 	var go := Button.new()

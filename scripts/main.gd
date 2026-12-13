@@ -122,7 +122,7 @@ extends Node3D
 ##   --migratetest       with --load=SLOT of a save from the 240-second day: it loads into the 480-second day unchanged and saves as the new version
 ##   --entrance2         with --load=SLOT or --demo: buy a second entrance far from the first (paid by a grant)
 ##   --entrancetest      with --demo: the Welcome Center, a second entrance bought and opened, guests through both, an old entrance grown backward
-##   --hotkeytest        build-tool hotkeys: R rotates while placing, else picks the Road tool; walk-mode R toggles running
+##   --hotkeytest        build-tool hotkeys: R rotates while placing, else picks the Road tool; on foot Ctrl or Caps Lock toggles walking and running
 ##   --dinos --feedback --guests  add per-dinosaur and guest-feedback detail to the daily report
 ##   --slottest          with --demo: named saves are made, listed newest first, overwritten, kept apart and deleted (prints SLOTTEST PASS)
 ##   --savebrowser=save|open  with --window=menu: the saves window, for pictures
@@ -2557,7 +2557,7 @@ func _ready() -> void:
 			print("  before: ", Game.test_state["checksum"])
 			print("  after:  ", now)
 	elif map.in_bounds(map.entrance_cell) and Game.exercise == null:
-		Game.post("Welcome! Fence an enclosure, then open Research to hatch your first dinosaurs.", "good")
+		Game.post("Welcome! Fence an enclosure, then hatch your first dinosaurs in the Dinosaurs window.", "good")
 	if _mission_id != "":
 		pass   # the mission has its own briefing
 	elif Game.reserve and not _loaded:

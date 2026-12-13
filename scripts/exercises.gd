@@ -115,7 +115,7 @@ const LIST := {
 	"storm_season": {
 		"title": "Storm Season",
 		"lesson": "Weather, shelters and maintenance",
-		"brief": "The forecasters say four storms in two days, the last two severe. Lightning will chew at the fences and guests caught in the open will go home soaked and cross. There is no shelter in the park and nobody to mend anything.",
+		"brief": "The forecasters say four storms in two days, the last three severe. Lightning will chew at the fences and guests caught in the open will go home soaked and cross. There is no shelter in the park and nobody to mend anything.",
 		"goal": "Reach day 3 with a rating of 3 stars or more and no dinosaur loose.",
 		"cells": 192, "seed": 9, "money": 24000, "fee": 300,
 		"unlock": ["guest_services", "sanitation", "engineering", "security"],
@@ -140,7 +140,7 @@ const LIST := {
 	"five_star": {
 		"title": "Critics' Week",
 		"lesson": "Guest feedback and the park rating",
-		"brief": "A travel guide is sending reviewers for the next three days. The animals are fine, but the guests are not: food at one end, a single restroom, nowhere to sit or drink, and no good view of anything. Read the Feedback window, fix what it says, and win the guide's four stars.",
+		"brief": "A travel guide is sending reviewers for the next three days. The animals are fine, but the guests are not: food at one end, a single restroom, nowhere to sit or drink, and no good view of anything. Build a Guest Services Office, read the Feedback window, fix what it says, and win the guide's four stars.",
 		"goal": "Reach a park rating of 4 stars (from at least 30 guests) by the end of day 3.",
 		"cells": 192, "seed": 7, "money": 40000, "fee": 360,
 		"unlock": ["guest_services", "sanitation", "engineering", "catering", "safari", "exhibits"],
@@ -163,7 +163,7 @@ const LIST := {
 	"apex": {
 		"title": "Apex Exhibit",
 		"lesson": "High-security fences and big predators",
-		"brief": "The Tyrannosaurus genome is ready and the investors want it on show. A tyrant leans through ordinary fence as if it were string, so its enclosure needs high-security fence all round, water, and a livestock feeder, and the egg alone costs $34,000. The budget is tight: plan the pen before you buy anything.",
+		"brief": "The Tyrannosaurus genome is ready and the investors want it on show. A tyrant leans through ordinary fence as if it were string, so its enclosure needs high-security fence all around, water, and a livestock feeder, and the egg alone costs $34,000. The budget is tight: plan the pen before you buy anything.",
 		"goal": "Keep a Tyrannosaurus on show, contained by high-security fence with water, for a full minute.",
 		"cells": 192, "seed": 21, "money": 62000, "fee": 300,
 		"unlock": ["guest_services", "engineering", "security"],
@@ -383,9 +383,9 @@ func progress_lines() -> Array:
 	out.append([String(def["goal"]), status == "won"])
 	match status:
 		"won":
-			out.append(["Complete! Keep playing, or choose another exercise from the menu (Esc).", true])
+			out.append(["Complete! Keep playing, or pick another exercise from the main menu.", true])
 		"lost":
-			out.append(["Failed: %s Try again from the menu (Esc)." % reason, false])
+			out.append(["Failed: %s Start it again from Exercises in the main menu." % reason, false])
 	for c: Array in def["win"]:
 		var r := _check(c)
 		out.append(["  %s" % r[0], bool(r[1])])
@@ -440,7 +440,7 @@ func _show_briefing() -> void:
 		fails.append(_lose_text(c))
 	if not fails.is_empty():
 		lines.append("It fails if: %s." % ", ".join(fails))
-	lines.append("Progress shows under the status bar and in the Goals window.")
+	lines.append("Progress shows in the Goals window.")
 	_dialog("Exercise: %s" % def["title"], "\n".join(lines), [["Begin", _close_dialog]], true)
 
 

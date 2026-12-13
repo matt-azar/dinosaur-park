@@ -120,7 +120,7 @@ func lines() -> Array[String]:
 
 func assign(c: Dictionary) -> void:
 	if pilot != null:
-		pilot.say("Paramedic", "Boss, a guest needs me! Hand her back, quick (stop, then E).")
+		pilot.say("Paramedic", "Boss, a guest needs me! Hand her back, quick (stop, then %s)." % Keys.short("use"))
 	case = c
 	phase = "go"
 	_route.clear()

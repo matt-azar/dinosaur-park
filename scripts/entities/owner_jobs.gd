@@ -1,5 +1,5 @@
 class_name OwnerJobs
-## The work the owner can do himself from a vehicle he has taken over (F at the
+## The work the owner can do himself from a vehicle he has taken over (E at the
 ## wheel or the controls): what the crew would do, done at once and at the same
 ## price.
 ##   Helicopter: dart a dinosaur below, sling a sleeping one and set it down,
@@ -10,7 +10,7 @@ class_name OwnerJobs
 ##   Bus: open the doors at a stop (guests get off and on).
 ##   Safari jeep: take the next party aboard at its station, let them off there.
 ##   Paramedic's buggy: treat a guest where he lies, or carry him to the clinic.
-## `action(v)` says what F would do right now: {"prompt": String, "do": Callable},
+## `action(v)` says what E would do right now: {"prompt": String, "do": Callable},
 ## {"prompt": String} for a hint with nothing to do yet, or {}.
 ## `resume(v)` is called when the owner gets out with something half done: the
 ## crew finishes it.

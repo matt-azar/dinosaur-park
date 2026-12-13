@@ -833,7 +833,7 @@ func _a_unlock(q: Dictionary) -> Dictionary:
 			return _say("We already have %s. %s %s, so you can build more from the build bar." % [_n(mine.size(), what, what.trim_suffix("s") + "s"), what,
 				"needs no research" if id == "" else "is unlocked (%s is done)" % Game.TECH[id]["name"]], {"cell": mine[0].origin})
 		return _say("%s %s: you can build it now from the build bar%s." % [what, "needs no research" if id == "" else "is unlocked (%s is done)" % Game.TECH[id]["name"],
-			"" if id != "" or key != "entrance" else " (it's the first thing a new park places)"], {"tool": tool} if not tool.is_empty() else {})
+			"" if id != "" or key != "entrance" else " (it opens the park, once we have the Headquarters and a dinosaur in an exhibit)"], {"tool": tool} if not tool.is_empty() else {})
 	return _say("%s comes with the %s project. %s" % [what, Game.TECH[id]["name"], _project_line(id)], show, _advice(["research:" + id]))
 
 
@@ -1108,7 +1108,7 @@ func _a_buses(_q2: Dictionary) -> Dictionary:
 		return _say(text, {}, _advice(["build:bus"]))
 	var text := "%s, %d of %d drivers employed, %s on the route (%d built)." % [_n(depots, "bus depot"), st.employed("bus_depot"), st.capacity("bus_depot"), _n(st.bus_route.size(), "stop"), stops]
 	if st.bus_route.size() < 2:
-		text += " A bus needs at least two stops, each beside a path and a road, to run."
+		text += " A bus needs at least two stops, each beside a path and a road, to run, and it never crosses a fence."
 	if not Game.feedback.is_empty():
 		text += " %d%% of recent guests took the bus, and %d%% waited for one that never came." % [_pct(float(said.get("bus", 0.0))), _pct(float(said.get("bus_slow", 0.0)))]
 	var advice := _advice(["staff:bus_depot", "build:bus"])
@@ -1144,7 +1144,7 @@ func _a_how_fences(q: Dictionary) -> Dictionary:
 	var text := ""
 	var sp := String(q["species"])
 	if sp != "":
-		text = "A %s %s. " % [_species_name(sp), "breaks ordinary fence: it needs high-security fence all the way round" if int(Game.SPECIES[sp].get("security", 0)) > 0 else "is held by ordinary fence, as long as it's kept comfortable"]
+		text = "A %s %s. " % [_species_name(sp), "breaks ordinary fence: it needs high-security fence all the way around" if int(Game.SPECIES[sp].get("security", 0)) > 0 else "is held by ordinary fence, as long as it's kept comfortable"]
 	text += "An exhibit is ground closed off by fence, with no guest path inside. Ordinary fence is %s a section. High-security fence is %s, %d times as strong, and the only kind that holds %s. " % [
 		_m(int(kinds[0]["cost"])), _m(int(kinds[1]["cost"])), roundi(float(kinds[1]["hp"]) / float(kinds[0]["hp"])), _join(strong)]
 	text += "Unhappy animals and storms damage fences. Mechanics from a Maintenance Workshop mend them. Fences may stand in water. Click a fence to inspect or upgrade the whole run."
@@ -1188,7 +1188,7 @@ func _a_how_staff(q: Dictionary) -> Dictionary:
 		return _say("%s: %s They cost %s a day each." % [Staff.role_name(kind), String(Staff.ROLE_NOTES.get(kind, "")), _m(Staff.wage(kind))], {"window": "staff"})
 	return _say("Staff come with their buildings, and you choose how many of each crew to employ in the Staff window. Wages are paid per person at the end of the day. "
 		+ "Rangers catch escaped dinosaurs and treat sick ones. Mechanics mend fences and broken-down buildings. Cleaners keep litter down. Landscapers mow and tend gardens. "
-		+ "Guest services survey the guests for the Feedback window. Tour and bus drivers run the rides. And I look the park over every three hours.", {"window": "staff"})
+		+ "Guest services survey the guests for the Feedback window. Tour and bus drivers run the rides. And I look the park over every hour and a half.", {"window": "staff"})
 
 
 func _a_how_money(_q2: Dictionary) -> Dictionary:
@@ -1206,29 +1206,29 @@ func _a_how_controls(q: Dictionary) -> Dictionary:
 				return true
 		return false
 	if any.call(["camera", "view", "zoom", "pan", "tilt", "screen", "map"]) and not any.call(["open"]):
-		return _say("Drag with the left button to move the view. Hold Ctrl or Alt and drag, or drag with the middle button, to turn it. The wheel zooms. W A S D also move it, Q and E turn it. Click the minimap (M) to jump.")
+		return _say("Drag with the left button to move the view. Hold Ctrl or Alt and drag, or drag with the middle button, to turn it. The wheel zooms. %s %s %s %s also move it, %s and %s turn it. Click the minimap (%s) to jump." % [Keys.short("forward"), Keys.short("left"), Keys.short("back"), Keys.short("right"), Keys.short("turn_left"), Keys.short("turn_right"), Keys.short("map")])
 	if any.call(["walk", "explore", "foot", "person"]):
-		return _say("Press %s to walk the park yourself, and %s again to come back. %s switches between third and first person. W A S D to walk, %s to walk or run, %s to talk to a guest or use what you're facing, %s beside a vehicle to drive it." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view"), Keys.label("run"), Keys.short("use"), Keys.short("drive")])
+		return _say("Press %s to walk the park yourself, and %s again to come back. %s switches between third and first person. %s %s %s %s to move, %s to walk or run, %s to talk to a guest or use what you're facing, %s beside a vehicle to drive it." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view"), Keys.short("forward"), Keys.short("left"), Keys.short("back"), Keys.short("right"), Keys.label("run"), Keys.short("use"), Keys.short("drive")])
 	if any.call(["pause", "speed", "fast", "slow", "time", "forward"]):
-		return _say("Space pauses. 1, 2 and 3 set normal, double and four times speed. The buttons are top right.")
+		return _say("%s pauses. %s, %s and %s set normal, double and four times speed. The buttons are top right." % [Keys.short("pause"), Keys.short("speed_1"), Keys.short("speed_2"), Keys.short("speed_3")])
 	if any.call(["delete", "remove", "demolish", "bulldoze", "knock", "sell", "rid"]):
-		return _say("Pick Bulldoze (X or Delete) and right-click what you want gone. The wheel sets the brush size.", {"tool": ["bulldoze", ""]})
+		return _say("Pick Bulldoze (%s) and right-click what you want gone. The wheel sets the brush size." % Keys.label("tool_bulldoze"), {"tool": ["bulldoze", ""]})
 	if any.call(["pond", "lake", "water", "ponds"]):
-		return _say("Pick Dig Pond (O) and right-click inside the enclosure. The wheel sets its size. Dinosaurs drink only from water inside their own fence.", {"tool": ["pond", ""]})
+		return _say("Pick Dig Pond (%s) and right-click inside the enclosure. The wheel sets its size. Dinosaurs drink only from water inside their own fence." % Keys.short("tool_pond"), {"tool": ["pond", ""]})
 	if any.call(["raise", "lower", "flatten", "level", "terrain", "ground", "land", "hills"]):
-		return _say("U raises ground, J lowers it and L levels it. Right-click to use the tool and turn the wheel for the brush size (Ctrl + wheel still zooms).")
+		return _say("%s raises ground, %s lowers it and %s levels it. Right-click to use the tool and turn the wheel for the brush size (Ctrl + wheel still zooms)." % [Keys.short("tool_raise"), Keys.short("tool_lower"), Keys.short("tool_flatten")])
 	if any.call(["rotate", "turn", "spin"]):
-		return _say("While placing a building, R turns it a quarter turn.")
+		return _say("While placing a building, %s turns it a quarter turn." % Keys.short("rotate"))
 	if any.call(["select", "inspect", "click", "look"]):
 		return _say("Left-click anything (a guest, a dinosaur, a building, a fence) to inspect it on the right. Right-click uses the build tool you have picked.")
 	if any.call(["menu", "settings", "options", "windows"]):
-		return _say("Esc opens the menu (game, exercises, graphics, interface, sound, controls). The windows are on the dock down the left. N is mine, M the minimap.")
+		return _say("Esc opens the menu (game, graphics, interface, sound, controls, sandbox, achievements). Its Controls tab lists every key, and you can change them there. The windows are on the dock down the left. %s is mine, %s the minimap." % [Keys.short("advice"), Keys.short("map")])
 	if any.call(["move", "relocate"]):
 		return _say("Click a building and use Move in its panel. It costs %d%% of the building's price. Click a dinosaur and use Move in its panel (%s). The Park Entrance tool moves the entrance (%s)." % [roundi(Game.BUILDING_MOVE_SHARE * 100.0), _m(Game.MOVE_COST), _m(Game.ENTRANCE_MOVE_COST)])
 	var keys: Array[String] = []
 	for id: String in BuildTool.TOOL_KEYS:
 		keys.append("%s %s" % [Keys.short(id), BuildTool.TOOL_KEYS[id][2]])
-	return _say("Pick a tool from the bar at the bottom or by its key, then right-click to build. Left-click always inspects, left-drag moves the view. Keys: %s. Space pauses, 1 2 3 set the speed, Tab walks, M the minimap, N my window, Esc the menu." % ", ".join(keys))
+	return _say("Pick a tool from the bar at the bottom or by its key, then right-click to build. Left-click always inspects, left-drag moves the view. Keys: %s. %s pauses, %s %s %s set the speed, %s walks, %s the minimap, %s my window, Esc the menu." % [", ".join(keys), Keys.short("pause"), Keys.short("speed_1"), Keys.short("speed_2"), Keys.short("speed_3"), Keys.short("walk_mode"), Keys.short("map"), Keys.short("advice")])
 
 
 func _a_species_info(q: Dictionary) -> Dictionary:
@@ -1293,15 +1293,15 @@ func _a_how_storms(_q2: Dictionary) -> Dictionary:
 func _a_how_save(q: Dictionary) -> Dictionary:
 	var words: PackedStringArray = q["words"]
 	if words.has("exercises") or words.has("exercise") or words.has("scenarios") or words.has("scenario") or words.has("challenges"):
-		return _say("Exercises are set scenarios with a goal: Esc, then the Exercises tab, and pick one. The Goals window shows how you're doing.")
+		return _say("Exercises are set scenarios with a goal. Pick one under Exercises in the main menu (Esc, then Quit to main menu). The Goals window shows how you're doing.")
 	if words.has("sandbox") or words.has("free") or words.has("cheats") or words.has("unlock") or (words.has("money") and not words.has("save")):
-		return _say("Sandbox is in the Esc menu on the Game tab: it can grant money (booked as Grants, not income) and unlock all park development.")
+		return _say("Sandbox has its own tab in the Esc menu: it can grant money (booked as Grants, not income) and unlock all park development.")
 	if words.has("graphics") or words.has("sound") or words.has("volume") or words.has("music") or words.has("fps") or words.has("performance") or words.has("lag") \
 			or words.has("faster") or words.has("quality") or words.has("resolution") or words.has("stutter"):
-		return _say("Esc opens the menu: the Graphics tab has presets from low to Ultra and switches for the costly things, the Sound tab the volumes, Interface the size of the panels. If it runs slowly, drop a preset.")
+		return _say("Esc opens the menu: the Graphics tab has presets from Low to Ultra and switches for the costly things, the Sound tab the volumes, Interface the size of the panels. If it runs slowly, drop a preset.")
 	if words.has("map") or words.has("island") or words.has("bigger") or words.has("smaller") or words.has("larger") or words.has("new") or words.has("fresh") or words.has("another"):
-		return _say("Esc, Game tab: choose the map size there, then start a new park. The size applies to new parks, and a saved park keeps its own.")
-	return _say("Esc opens the menu. The Game tab saves and loads parks. F5 saves a quick save and F9 loads it. Guests in the park aren't saved, so a loaded park fills up again.")
+		return _say("Choose the island's size under New park in the main menu (Esc, then Quit to main menu). The size applies to new parks, and a saved park keeps its own.")
+	return _say("Esc opens the menu. The Game tab saves and loads parks. %s saves a quick save and %s loads it. Guests in the park aren't saved, so a loaded park fills up again." % [Keys.short("quick_save"), Keys.short("quick_load")])
 
 
 func _a_how_medical(_q2: Dictionary) -> Dictionary:
@@ -1321,7 +1321,7 @@ func _a_thanks(_q2: Dictionary) -> Dictionary:
 
 
 func _a_who(_q2: Dictionary) -> Dictionary:
-	return _say("%s, your park manager and chief adviser. I've been with the park since before it opened, and my office is the Park Headquarters. I go over the whole park every three park hours and tell you what I'd change. Ask me anything about the park or how it runs, and what's %s's to answer I'll put to her." % [Manager.NAME, Paleontologist.NAME])
+	return _say("%s, your park manager and chief adviser. I've been with the park since before it opened, and my office is the Park Headquarters. I go over the whole park every hour and a half and tell you what I'd change. Ask me anything about the park or how it runs, and what's %s's to answer I'll put to her." % [Manager.NAME, Paleontologist.NAME])
 
 
 func _a_help(_q2: Dictionary) -> Dictionary:

@@ -956,7 +956,7 @@ func _chase_morning() -> void:
 			write(chase_title(), "He came back the way he left, with yesterday's wounds still open, and he was moving faster. Silas says a wounded animal that comes back like that will not stop.")
 		_:
 			write(chase_title(), "He did not go for the animals or the fences this morning. He came straight for the headquarters.")
-	Game.post("%s. Moby is coming. Take the helicopter up (G arms the gun)." % chase_title(), "alert")
+	Game.post("%s. Moby is coming. Take the helicopter up (%s arms the gun)." % [chase_title(), Keys.short("gun")], "alert")
 
 
 ## The giant has come (`Titan.summon`), called or not.
@@ -1169,7 +1169,7 @@ func _quest_text(id: String) -> String:
 				return "Moby is keeping to the wilds, wounded."
 			if chase_day < 1:
 				return "He comes at first light. Have the helicopter ready on a Helipad."
-			return "%s. Shoot him from the helicopter (G arms the gun)." % chase_title().get_slice("\u2014", 1)
+			return "%s. Shoot him from the helicopter (%s arms the gun)." % [chase_title().get_slice("\u2014", 1), Keys.short("gun")]
 	return ""
 
 
