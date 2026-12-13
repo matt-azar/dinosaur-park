@@ -162,6 +162,7 @@ pub const SPECIAL: i64 = 2048; // drawn by the script (a deck, a seat, at play, 
 pub const GROUP: i64 = 4096; // one of a party of more than one
 pub const PACING: i64 = 8192; // _follow_moving: walking to keep up with the leader
 pub const FROZEN: i64 = 16384; // left alone by the tick and the frame (a test's `set_process(false)`)
+pub const STAYING: i64 = 32768; // staying: a resort guest, not one of the day's guests
 
 // Visitor.S.
 pub const S_WALK: i64 = 0;
@@ -187,6 +188,9 @@ pub const LOST: u16 = 16; // a patient in no state of a patient's: help is sent 
 pub const CHOOSE_POSE: u16 = 32; // stopped: the script chooses the pose for this stop
 pub const ASK_PLACE: u16 = 64; // time to ask the crowd where they stand (Crowd.place)
 pub const BY_SCRIPT: u16 = 128; // not drawn here: the script draws this one
+pub const FAR: u16 = 256; // (with BY_SCRIPT) too far to see well: asked once in FAR_EVERY frames, for that many frames' time
+/// How seldom the script draws one of its own guests who is far from the camera.
+pub const FAR_EVERY = 6;
 
 // What `present` answers (bits).
 pub const STAND: u16 = 1; // standing or lying: `stand` follows
@@ -583,6 +587,39 @@ pub fn present(st: []f64, gait: *const Gait, map: *const Map, f: *const Frame, p
     st[PHASE] += dist * gait.cadence(@max(st[STRIDE], 0.12), st[SCALE]);
     st[WPHASE] = st[PHASE];
     return code;
+}
+
+/// `Visitor._present_deck`'s last part: one on a viewing deck (or on the way
+/// up or down) is drawn a step nearer (gx, gy, gz), at the pace of the way
+/// (`on_way`) or easing into the place, the legs by the ground covered. One
+/// who stands turns to `turn_to` (not a number: stays as they are).
+/// `stride_k`: how far this one swings the legs, of the usual.
+pub fn deck(st: []f64, gait: *const Gait, dt: f64, gx: f64, gy: f64, gz: f64, on_way: bool, turn_to: f64, stride_k: f64) void {
+    const tx = gx - st[DX];
+    const ty = gy - st[DY];
+    const tz = gz - st[DZ];
+    const gap = @sqrt(tx * tx + ty * ty + tz * tz);
+    // On the way the goal itself moves at walking pace: they keep up with it.
+    const speed = (if (on_way) 2.2 else @min(1.0, gap * 3.0 + 0.15)) * st[SCALE];
+    var dist = @min(gap, speed * dt);
+    if (gap > 0.02) {
+        st[DX] += tx / gap * dist;
+        st[DY] += ty / gap * dist;
+        st[DZ] += tz / gap * dist;
+    } else {
+        dist = 0.0;
+    }
+    st[PACE] = lerp(st[PACE], dist / @max(dt, 0.0001), 1.0 - @exp(-dt * 8.0));
+    const pace = st[PACE] / st[SCALE];
+    if (pace < 0.1) {
+        st[STRIDE] = moveToward(st[STRIDE], 0.0, dt * 2.5);
+        if (turn_to == turn_to) st[DYAW] = lerpAngle(st[DYAW], turn_to, 1.0 - @exp(-dt * 4.0));
+    } else {
+        st[STRIDE] = moveToward(st[STRIDE], gait.swing(@min(pace, 1.3)) * stride_k, dt * 2.5);
+        if (@sqrt(tx * tx + tz * tz) > 0.03) st[DYAW] = lerpAngle(st[DYAW], std.math.atan2(tx, tz), 1.0 - @exp(-dt * 9.0));
+    }
+    st[PHASE] += dist * gait.cadence(@max(st[STRIDE], 0.12), st[SCALE]);
+    st[WPHASE] = st[PHASE];
 }
 
 /// `Visitor._stand`: the arms settle into a pose chosen as they stop (the

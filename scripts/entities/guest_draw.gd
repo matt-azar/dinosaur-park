@@ -97,6 +97,7 @@ const SPECIAL := 2048     # drawn by the script (a deck, a seat, at play, back t
 const GROUP := 4096   # one of a party of more than one
 const PACING := 8192  # _follow_moving: walking to keep up with the leader
 const FROZEN := 16384     # left alone by the tick and the frame (a test's `set_process(false)`)
+const STAYING := 32768    # staying: a resort guest, not one of the day's guests
 
 ## What `kernel.needs` answers for a guest (bits).
 const LITTERED := 1   # the wrapper they carried is to be dropped or binned
@@ -111,6 +112,9 @@ const LOST := 16      # a patient in no state of a patient's: help is sent again
 const CHOOSE_POSE := 32   # stopped: Visitor._pose_chosen
 const ASK_PLACE := 64     # time to ask the crowd where they stand: Crowd.place
 const BY_SCRIPT := 128    # the script draws this one: Visitor._present
+const FAR := 256          # (with BY_SCRIPT) far from the camera: asked once in FAR_EVERY frames, for that many frames' time
+## How seldom the script draws one of its own guests who is far from the camera.
+const FAR_EVERY := 6
 ## What `present` and `follow` answer (the references and the kernel's own).
 const STAND := 1    # standing or lying: `stand` follows
 const NEW := 4      # drawn here for the first time, or after a jump
@@ -122,7 +126,13 @@ const INSTANCE := 20
 const BLOB := 12
 
 ## The version of `GuestKernel` these scripts were written for.
-const KERNEL := 3
+const KERNEL := 4
+
+## The lists of places the kernel keeps for guests' thoughts (`Visitor.look_about`,
+## `kernel.set_points`, `kernel.near`).
+const ANIMALS := 0
+const GARDENS := 1
+const SHELTERS := 2
 
 ## The native kernel that holds the rows, made when this script loads. Typed,
 ## so a call is the library's own function and not a lookup by name (a third
@@ -458,6 +468,38 @@ static func _limit(st: PackedFloat64Array, o: int, x: float, z: float, most: flo
 	else:
 		st[o + PTX] = x
 		st[o + PTZ] = z
+
+
+## `guests.deck`'s reference (the end of `Visitor._present_deck` as it was):
+## one on a viewing deck or its stairs is drawn a step nearer (gx, gy, gz),
+## at the pace of the way (`on_way`) or easing into the place. One who
+## stands turns to `turn_to` (not a number: stays as they are).
+static func deck_gd(st: PackedFloat64Array, o: int, dt: float, gx: float, gy: float, gz: float, on_way: bool, turn_to: float, stride_k: float) -> void:
+	var tx := gx - st[o + DX]
+	var ty := gy - st[o + DY]
+	var tz := gz - st[o + DZ]
+	var gap := sqrt(tx * tx + ty * ty + tz * tz)
+	var body := st[o + SCALE]
+	var speed := (2.2 if on_way else minf(1.0, gap * 3.0 + 0.15)) * body
+	var dist := minf(gap, speed * dt)
+	if gap > 0.02:
+		st[o + DX] += tx / gap * dist
+		st[o + DY] += ty / gap * dist
+		st[o + DZ] += tz / gap * dist
+	else:
+		dist = 0.0
+	st[o + PACE] = lerpf(st[o + PACE], dist / maxf(dt, 0.0001), 1.0 - exp(-dt * 8.0))
+	var pace := st[o + PACE] / body
+	if pace < 0.1:
+		st[o + STRIDE] = move_toward(st[o + STRIDE], 0.0, dt * 2.5)
+		if not is_nan(turn_to):
+			st[o + DYAW] = lerp_angle(st[o + DYAW], turn_to, 1.0 - exp(-dt * 4.0))
+	else:
+		st[o + STRIDE] = move_toward(st[o + STRIDE], Gait.swing(minf(pace, 1.3)) * stride_k, dt * 2.5)
+		if sqrt(tx * tx + tz * tz) > 0.03:
+			st[o + DYAW] = lerp_angle(st[o + DYAW], atan2(tx, tz), 1.0 - exp(-dt * 9.0))
+	st[o + PHASE] += dist * Gait.cadence(maxf(st[o + STRIDE], 0.12), body)
+	st[o + WPHASE] = st[o + PHASE]
 
 
 ## `present` (`Visitor._present`'s end, as it was): a guest on the ground,

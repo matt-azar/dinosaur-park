@@ -57,11 +57,11 @@ Three kinds of field, by who writes them:
 
 Guests beyond the renderer's reach (60% of the view distance, plus 20 m) are not eased: they are kept at their simulated place, standing. The old "far guests step every fourth frame" rule is gone, and with it the frame counter that staggered them: every guest steps every tick.
 
-### Thoughts are spread over the frames between two ticks
+### Thoughts settle between two ticks
 
-`Visitor._think` is the costly part of a guest (see the measurements) and it is due for a seventh of all guests each tick at normal speed. Run inside the tick, that is one long frame in four at 60 fps. So the tick only queues the guests who are due, and each frame until the next tick thinks its share of the queue (all of it at once at speed 4, where a tick is a frame). The next tick finishes what is left before it steps anything.
+`Visitor._think` is the costly part of a guest (see the measurements) and it is due for a seventh of all guests each tick at normal speed. Run inside the tick, that is one long frame in four at 60 fps. So the tick only queues the guests who are due, and `ParkSim.sim_settle(share)` thinks them (2026-12-13: `Sim`'s settling, contract 1 of the plan, which workstream A added for this). In play `Sim` spreads the queue over the frames until the next tick. In any run that counts ticks, and under `--deterministic` and `--nospread`, the whole queue is thought in the tick's own frame. `--spread` turns the spreading on in a `--ticks` run. It shows as "guests settle" in the `COST` lines.
 
-This bends the plan's rule that nothing in `draw_frame` changes simulated state, in one bounded way: the thoughts due at tick N run after every system's tick N and before the guests' tick N + 1, in the queue's order, whatever the frame rate. Nothing else simulated moves between two ticks, so a decision is the same whichever frame it is made in. Two conditions for that to stay true as other workstreams land: nothing per frame may change what `_think` reads, and `_think` must not draw from a random stream that per-frame code shares (it still uses the global one: see "What is left"). While `Sim` holds the ticks, no thought runs.
+The rule that makes it safe: the thoughts due at tick N run after every system's tick N and before any system's tick N + 1, in the queue's order, whatever the frame rate. For that to give the same park at any frame rate a thought must draw its random numbers from a stream of the guests' own, which is NOT done yet (see "What is left").
 
 A thought is followed by `Visitor._check_goal`: whether the building a party is using or queueing at has gone or broken down, or the bus stop has. That used to be looked at every frame, so a party now takes up to a second to notice. `Crowd._line` allows for it.
 
@@ -118,6 +118,7 @@ Cloud container (4 cores, about 1.5 times slower than the one the plan's baselin
 | Before (dev cd07f9b) | 11.13 (visitor 9.90, park_sim 1.06, visitor_renderer 0.17) | 61.25 (visitor 53.53, park_sim 7.13, visitor_renderer 0.59) |
 | 1. Off Node3D, place and facing in rows (d17e703) | 11.99 (visitor 10.61, park_sim 1.22, visitor_renderer 0.16) | 72.96 |
 | 2 and 3. Needs, timers, routes, followers and drawing in the library, on the tick | 3.35 (guests draw 2.89, guests tick 0.34, visitor_renderer 0.12) | 16.50 (guests draw 14.56, guests tick 1.50, visitor_renderer 0.43) |
+| 4, first part. Thoughts ask the library what is near, decks step in the library, the gate count is the library's (2026-12-13) | 2.31 (guests settle 1.44, guests draw 0.50, guests tick 0.24, visitor_renderer 0.13) | 9.66 (guests settle 6.40, guests draw 2.12, guests tick 0.70, visitor_renderer 0.44; `--framecost=900`) |
 
 The whole frame at 1,000 guests is 7.21 ms and at 5,000 guests 21.85 ms in the same runs.
 
@@ -133,8 +134,20 @@ The whole frame at 1,000 guests is 7.21 ms and at 5,000 guests 21.85 ms in the s
 - `frozen` in place of `set_process(false)` for tests.
 - Seeded runs shifted again: lanes, poses and places at a rail hash the guest's number in the park instead of the engine's object id.
 
+## Cheaper thoughts (step 4, first part, 2026-12-13)
+
+A thought cost about 59 millionths of a second (timed part by part at 1,000 guests: looking at the animals 16, litter, scenery and grass 17, happiness 7, the start and the emergency roll 6, the loose-carnivore check 5). What changed, with no change to what a guest decides:
+
+- `Visitor.look_about()` lists, once a tick, the animals, the loose carnivores awake, the scenery and the buildings that shelter from a storm, and hands their places to the kernel (`set_points`). A thought then asks `kernel.near(list, place, range + NEAR_SLACK)` which few are near and judges those as before, by where they are now. `_think`'s animal loop, `_nearest_loose_carnivore`, `_notice_scenery` and `_sheltered` use it. (`_sheltered` went through every building for every thought in a storm.)
+- `Visitor.in_sim` is true only while `ParkSim` runs its tick, settling or frame. At any other time (a test that calls `_think` or `_notice_scenery` itself, another system calling in) the lists are made afresh at every call, so a test that places a building and asks in the same frame gets the right answer.
+- `_update_happiness` sums locals and reads the needs straight from the row. `Party.pressing()` reads the party's needs in one pass (`_pressing_need` asked `Party.worst` four times). `Party.worst` reads rows, not `get(field)`.
+- The end of `_present_deck` (the step to the goal, the legs, the turn) is the kernel's `deck_step` (`guests.deck`; `GuestDraw.deck_gd` is its reference, which `--guesttest` does not compare yet).
+- Guests the script draws itself (SPECIAL) who are further than `FAR_REACH` from the camera are drawn one frame in `FAR_EVERY` (6), for six frames' time (`FAR` in `draw`'s answer). Drawing only.
+- `ParkSim._arrivals` counted the day's guests with `Game.day_visitors()` (a loop over every guest) at every tick once the park was full: 4 ms a tick at 5,000 guests. Now `kernel.count_flags` (a new row flag `STAYING`, set by `Visitor.staying`'s setter).
+
 ## What is left
 
-- **Cheaper decisions** (step 4): `_think` is now most of the guests' line.
+- **Cheaper decisions, the rest.** A thought is still 1.4 of the 2.3 ms at 1,000 guests. Ideas, largest first: think once a game-second at speed 1 too (it is twice now), with the loose-carnivore check done by the kernel every tick for everyone so that fleeing is no slower (a change to behavior: ask Matt). `map.litter_near` and `grounds.untidy_at` for all thinkers in one call. `_roll_emergency` in the kernel. `Crowd.place` (0.9 ms at 5,000) in the kernel.
+- **A comparison of `deck_step` with `deck_gd` in `--guesttest`.**
 - **A random stream of the guests' own.** `Visitor`, `Party`, `ParkSim` and `NpcProfile` draw from the global generator, which per-frame code shares, so a run is not yet the same at two frame rates (workstream G's `tickrest` test is the model: a generator seeded from `Sim.core.call("seed")`).
 - Decks, seats and play areas could be drawn by the library too. They are a fifteenth of the guests, and about a tenth of the guests' line.

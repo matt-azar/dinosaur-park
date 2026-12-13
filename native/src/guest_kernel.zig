@@ -54,7 +54,9 @@ inline fn clampCell(v: f64, side: usize) usize {
 }
 
 pub const GuestKernel = struct {
-    pub const VERSION: i64 = 3;
+    pub const VERSION: i64 = 4;
+    /// Lists of places the script asks about (`set_points`, `near`).
+    pub const SETS = 4;
 
     table: rows.Table,
     /// The table's numbers and which rows are taken (taken again after every `add`).
@@ -72,6 +74,12 @@ pub const GuestKernel = struct {
     keys_len: usize,
     /// The animals guests may watch: x, z a slot, not a number once gone.
     eyes: []f32,
+    /// Places guests' thoughts ask about (the animals, the scenery, shelter):
+    /// x, y, z a place, `points_n` of them a list.
+    points: [SETS][]f32,
+    points_n: [SETS]usize,
+    /// Frames drawn (`draw`).
+    frames: usize,
     gait: g.Gait,
     frame: g.Frame,
     buffers: [MAX_VARIANTS]gd.PackedFloat32Array,
@@ -90,6 +98,9 @@ pub const GuestKernel = struct {
         self.keys = &.{};
         self.keys_len = 0;
         self.eyes = &.{};
+        for (&self.points) |*p| p.* = &.{};
+        self.points_n = @splat(0);
+        self.frames = 0;
         self.gait = .{};
         self.frame = .{};
         for (&self.buffers) |*b| b.* = gd.PackedFloat32Array.init();
@@ -104,6 +115,7 @@ pub const GuestKernel = struct {
         drop(i32, &self.heads);
         drop(u32, &self.keys);
         drop(f32, &self.eyes);
+        for (&self.points) |*p| drop(f32, p);
         self.table.deinit();
         for (&self.buffers) |*b| b.deinit();
         self.blobs.deinit();
@@ -322,6 +334,85 @@ pub const GuestKernel = struct {
     }
     pub fn clearEyes(self: *GuestKernel) void {
         @memset(self.eyes, NAN);
+    }
+
+    // --- What thoughts ask about ----------------------------------------------------
+
+    /// List `which` of places is `pts` from now on (ParkSim, once a tick: the
+    /// animals, the scenery, the shelters).
+    pub fn setPoints(self: *GuestKernel, which: i64, pts: *const gd.PackedVector3Array) void {
+        if (which < 0 or which >= SETS) return;
+        const w: usize = @intCast(which);
+        const from = pts.items();
+        if (self.points[w].len < from.len * 3) {
+            drop(f32, &self.points[w]);
+            self.points[w] = alloc.alloc(f32, @max(48, from.len * 6)) catch @trap();
+        }
+        for (from, 0..) |p, i| {
+            self.points[w][i * 3] = p.x;
+            self.points[w][i * 3 + 1] = p.y;
+            self.points[w][i * 3 + 2] = p.z;
+        }
+        self.points_n[w] = from.len;
+    }
+    /// Which places of list `which` are within `range` meters of `at`, in the
+    /// list's order.
+    pub fn near(self: *GuestKernel, which: i64, at: *const gd.Vector3, range: f64) gd.PackedInt32Array {
+        var out = gd.PackedInt32Array.init();
+        if (which < 0 or which >= SETS) return out;
+        const w: usize = @intCast(which);
+        const pts = self.points[w];
+        const r2: f32 = @floatCast(range * range);
+        var found: [64]i32 = undefined;
+        var n: usize = 0;
+        var more = false;
+        for (0..self.points_n[w]) |i| {
+            const dx = pts[i * 3] - at.x;
+            const dy = pts[i * 3 + 1] - at.y;
+            const dz = pts[i * 3 + 2] - at.z;
+            if (dx * dx + dy * dy + dz * dz > r2) continue;
+            if (n == found.len) {
+                more = true;
+                break;
+            }
+            found[n] = @intCast(i);
+            n += 1;
+        }
+        if (more) {
+            // (Seldom: more than a screenful near. Counted, then listed.)
+            n = 0;
+            for (0..self.points_n[w]) |i| {
+                const dx = pts[i * 3] - at.x;
+                const dy = pts[i * 3 + 1] - at.y;
+                const dz = pts[i * 3 + 2] - at.z;
+                if (dx * dx + dy * dy + dz * dz <= r2) n += 1;
+            }
+            out.resize(n);
+            const ids = out.itemsMut();
+            n = 0;
+            for (0..self.points_n[w]) |i| {
+                const dx = pts[i * 3] - at.x;
+                const dy = pts[i * 3 + 1] - at.y;
+                const dz = pts[i * 3 + 2] - at.z;
+                if (dx * dx + dy * dy + dz * dz > r2) continue;
+                ids[n] = @intCast(i);
+                n += 1;
+            }
+            return out;
+        }
+        if (n == 0) return out;
+        out.resize(n);
+        @memcpy(out.itemsMut(), found[0..n]);
+        return out;
+    }
+    /// How many guests' FLAGS have, of the bits `mask`, exactly `want` set.
+    pub fn countFlags(self: *GuestKernel, mask: i64, want: i64) i64 {
+        var n: i64 = 0;
+        for (0..self.table.slots) |i| {
+            if (self.live[i] == 0) continue;
+            if (g.int(self.rowAt(i)[g.FLAGS]) & mask == want) n += 1;
+        }
+        return n;
     }
 
     // --- The tick -------------------------------------------------------------------
@@ -638,7 +729,16 @@ pub const GuestKernel = struct {
                     const flags = g.int(r[g.FLAGS]);
                     if (flags & g.BUS_WALK != 0) continue; // drawn by the bus
                     if (flags & g.SPECIAL != 0) {
-                        k.codes[i] = g.BY_SCRIPT;
+                        // The script's own: every frame near the camera, now
+                        // and then (for all the frames between) far from it.
+                        var code: u16 = g.BY_SCRIPT;
+                        if (f.has_eye) {
+                            const ex = r[g.DX] - f.eye[0];
+                            const ey = r[g.DY] - f.eye[1];
+                            const ez = r[g.DZ] - f.eye[2];
+                            if (ex * ex + ey * ey + ez * ez > f.far2) code = if ((k.frames + i) % g.FAR_EVERY == 0) g.BY_SCRIPT | g.FAR else 0;
+                        }
+                        k.codes[i] = code;
                         continue;
                     }
                     if (flags & g.HIDDEN != 0) {
@@ -682,9 +782,20 @@ pub const GuestKernel = struct {
                 }
             }
         };
+        self.frames +%= 1;
         var ctx = Ctx{ .k = self, .map = &world.get().map, .f = self.frameOf(dt, alpha, eye, far2), .reach2 = reach2, .slots = slots };
         jobs.each(&ctx, slots, Ctx.body);
         return self.answers();
+    }
+    /// How many frames `draw` has drawn (the phase of the far guests' turns).
+    pub fn frameCount(self: *GuestKernel) i64 {
+        return @intCast(self.frames);
+    }
+    /// One on a viewing deck or on its stairs, drawn a step nearer `goal`
+    /// (`guests.deck`: the end of `Visitor._present_deck`).
+    pub fn deckStep(self: *GuestKernel, id: i64, dt: f64, goal: *const gd.Vector3, on_way: i64, turn_to: f64, stride_k: f64) void {
+        const r = self.rowOf(id) orelse return;
+        g.deck(r, &self.gait, dt, goal.x, goal.y, goal.z, on_way != 0, turn_to, stride_k);
     }
     /// One guest's frame (`Visitor._present`, once the script has seen to
     /// decks, seats and play): `party_n` drawn members of their party are
@@ -783,6 +894,11 @@ pub const GuestKernel = struct {
         gd.registerMethod(GuestKernel, n, "set_eye", setEye);
         gd.registerMethod(GuestKernel, n, "clear_eye", clearEye);
         gd.registerMethod(GuestKernel, n, "clear_eyes", clearEyes);
+        gd.registerMethod(GuestKernel, n, "set_points", setPoints);
+        gd.registerMethod(GuestKernel, n, "near", near);
+        gd.registerMethod(GuestKernel, n, "count_flags", countFlags);
+        gd.registerMethod(GuestKernel, n, "deck_step", deckStep);
+        gd.registerMethod(GuestKernel, n, "frame_count", frameCount);
         gd.registerMethod(GuestKernel, n, "needs", needs);
         gd.registerMethod(GuestKernel, n, "needs_one", needsOne);
         gd.registerMethod(GuestKernel, n, "step", step);

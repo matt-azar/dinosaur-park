@@ -232,13 +232,48 @@ func followers() -> Array[Visitor]:
 
 ## The most pressing value of a need across the group (lowest for energy).
 func worst(field: String) -> float:
-	var v := 1.0 if field == "energy" else 0.0
+	var f: int = NEED_FIELD[field]
+	var low := f == GuestDraw.ENERGY
+	var v := 1.0 if low else 0.0
+	var k := GuestDraw.kernel
 	for m in members:
 		if not is_instance_valid(m) or m.dead:
 			continue
-		var x := float(m.get(field))
-		v = minf(v, x) if field == "energy" else maxf(v, x)
+		var x := k.get_f(m._gid, f)
+		v = minf(v, x) if low else maxf(v, x)
 	return v
+
+
+## The rows' fields of the needs (`worst`).
+const NEED_FIELD := {"hunger": GuestDraw.HUNGER, "thirst": GuestDraw.THIRST, "bladder": GuestDraw.BLADDER, "energy": GuestDraw.ENERGY}
+
+
+## The need that should interrupt whatever the party is doing, or "": the
+## first of these that presses for any of them (`Visitor._pressing_need`,
+## which asked `worst` four times).
+func pressing() -> String:
+	var k := GuestDraw.kernel
+	var bladder := 0.0
+	var thirst := 0.0
+	var hunger := 0.0
+	var energy := 1.0
+	for m in members:
+		if not is_instance_valid(m) or m.dead:
+			continue
+		var id := m._gid
+		bladder = maxf(bladder, k.get_f(id, GuestDraw.BLADDER))
+		thirst = maxf(thirst, k.get_f(id, GuestDraw.THIRST))
+		hunger = maxf(hunger, k.get_f(id, GuestDraw.HUNGER))
+		energy = minf(energy, k.get_f(id, GuestDraw.ENERGY))
+	if bladder > 0.62:
+		return "bladder"
+	if thirst > 0.62:
+		return "thirst"
+	if hunger > 0.65:
+		return "hunger"
+	if energy < 0.25:
+		return "energy"
+	return ""
 
 
 ## Something the members' rows go by has changed: who leads, who is in the

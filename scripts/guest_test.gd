@@ -691,8 +691,19 @@ func _draw_gd(dt: float, alpha: float, eye: Vector3, far2: float, reach2: float,
 		if flags & GuestDraw.FROZEN != 0 or flags & GuestDraw.BUS_WALK != 0:
 			continue
 		if flags & GuestDraw.SPECIAL != 0:
-			out.append(i)
-			out.append(GuestDraw.BY_SCRIPT)
+			# The script's own: every frame near the camera, one frame in
+			# FAR_EVERY (FAR) beyond `far2` of it. (The kernel counts the
+			# frame it is about to draw.)
+			var code := GuestDraw.BY_SCRIPT
+			if has_eye:
+				var ex := st[o + GuestDraw.DX] - eye.x
+				var ey := st[o + GuestDraw.DY] - eye.y
+				var ez := st[o + GuestDraw.DZ] - eye.z
+				if ex * ex + ey * ey + ez * ez > far2:
+					code = (GuestDraw.BY_SCRIPT | GuestDraw.FAR) if (_k.frame_count() + 1 + i) % GuestDraw.FAR_EVERY == 0 else 0
+			if code != 0:
+				out.append(i)
+				out.append(code)
 			continue
 		if flags & GuestDraw.HIDDEN != 0:
 			st[o + GuestDraw.FLAGS] = float(flags & ~GuestDraw.DRAWN)

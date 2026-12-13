@@ -71,7 +71,6 @@ var _crowd_t := 0.0
 ## before the next one, and how many of them have had it.
 var _thinkers: Array = []
 var _thought := 0
-var _alpha_was := -1.0
 
 
 func _ready() -> void:
@@ -81,6 +80,8 @@ func _ready() -> void:
 	Party.dirty.clear()
 	Crowd.reset()
 	GuestDraw.reset()
+	Visitor._looked = -1
+	Visitor.in_sim = false
 	Sim.register("guests", self)
 
 
@@ -91,8 +92,8 @@ func _ready() -> void:
 func sim_tick(dt: float) -> void:
 	var map := Game.map
 	var k := GuestDraw.kernel
-	# The thoughts the last tick left that no frame has had the time for.
-	_think(_thinkers.size())
+	Visitor.in_sim = true
+	Visitor.look_about()
 	Party.sync_all()
 	# Time in the park, needs and timers. A thought comes twice a game-second
 	# at normal speed. At the faster speeds that would be up to eight times a
@@ -127,6 +128,7 @@ func sim_tick(dt: float) -> void:
 		Game.crowding = float(Game.visitors.size()) / maxf(8.0, map.visitor_graph.get_point_count())
 		count_crowds()
 	_arrivals(dt)
+	Visitor.in_sim = false
 
 
 ## The next `most` of the thoughts that are due.
@@ -143,21 +145,28 @@ func _think(most: int) -> void:
 		_thought = 0
 
 
-## The guests' frame: the thoughts that are due are spread over the frames
-## until the next tick (a decision is the same whichever of them it is made
-## in: nothing else simulated moves between ticks), then everyone is drawn
-## where they are, `alpha` of the way from the tick before last to the last.
+## The thoughts the tick left (`Sim`'s settling, contract 1 of the plan):
+## `share` of those still due, in the order the tick queued them. In play
+## they are spread over the frames until the next tick, which would
+## otherwise be one long frame in four. A thought decides the same whichever
+## frame it runs in: nothing else simulated moves between ticks, and its
+## random numbers are the guests' own (`Visitor.rng`).
+func sim_settle(share: float) -> void:
+	if _thinkers.is_empty():
+		return
+	Visitor.in_sim = true
+	Visitor.look_about()
+	_think(ceili(float(_thinkers.size() - _thought) * share))
+	Visitor.in_sim = false
+
+
+## The guests' frame: everyone is drawn where they are, `alpha` of the way
+## from the tick before last to the last.
 func draw_frame(delta: float, alpha: float) -> void:
 	var dt := Game.sim_dt(delta)
 	if dt <= 0.0:
 		return
-	# (Not while the ticks are held: then nothing simulated moves, and the
-	# frame is no further between two ticks than the last one was.)
-	var advancing := Sim.ticks_frame > 0 or alpha != _alpha_was
-	_alpha_was = alpha
-	if advancing and not _thinkers.is_empty():
-		var frames := maxi(1, ceili((1.0 - alpha) * Sim.TICK / dt - 0.001))
-		_think(ceili(float(_thinkers.size() - _thought) / frames))
+	Visitor.in_sim = true
 	Party.sync_all()
 	var cam := get_viewport().get_camera_3d()
 	Visitor.eye = cam.global_position if cam != null else Vector3.INF
@@ -173,7 +182,8 @@ func draw_frame(delta: float, alpha: float) -> void:
 		if code & GuestDraw.BY_SCRIPT != 0:
 			# Up on a deck, on a seat, at play, on the way back to the party:
 			# drawn by the script for as long as that lasts.
-			v._present(dt)
+			# (Far from the camera only now and then, for the frames between.)
+			v._present(dt * GuestDraw.FAR_EVERY if code & GuestDraw.FAR != 0 else dt)
 			if not v._special():
 				k.set_flag(asks[i], GuestDraw.SPECIAL, 0)
 			continue
@@ -182,6 +192,12 @@ func draw_frame(delta: float, alpha: float) -> void:
 		if code & GuestDraw.ASK_PLACE != 0:
 			Crowd.place(v)
 	GuestDraw.alpha = 1.0
+	Visitor.in_sim = false
+
+
+## A day's guest by the row's flags: in the park, and not staying at a resort.
+const DAY_GUEST_MASK := GuestDraw.USED | GuestDraw.IN_PARK | GuestDraw.STAYING
+const DAY_GUEST := GuestDraw.USED | GuestDraw.IN_PARK
 
 
 ## Parties come in at the open gates.
@@ -211,7 +227,9 @@ func _arrivals(dt: float) -> void:
 			if rerolls > 4:
 				break
 			continue
-		if Game.day_visitors() + n > int(r["cap"]):
+		# (The day's guests in the park, counted by the library: `Game.day_visitors()`
+		# goes through every guest, at every tick once the park is full.)
+		if GuestDraw.kernel.count_flags(DAY_GUEST_MASK, DAY_GUEST) + n > int(r["cap"]):
 			_spawn_acc = n
 			break
 		_spawn_acc -= n

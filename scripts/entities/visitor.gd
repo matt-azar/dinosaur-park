@@ -330,7 +330,10 @@ var activity := "":      # what they are doing inside a building
 			if party != null:
 				party.touch()
 ## Resort stay.
-var staying := false
+var staying := false:
+	set(value):
+		staying = value
+		GuestDraw.kernel.set_flag(_gid, GuestDraw.STAYING, 1 if value else 0)
 var room: Building = null
 var nights := 0
 var stay_reasons: Array[String] = []
@@ -585,6 +588,61 @@ const FAR_REACH := 150.0
 ## Where the camera is (set each frame by ParkSim); INF: nowhere known, and
 ## everyone is drawn in full.
 static var eye := Vector3.INF
+
+## What guests' thoughts look up, listed once a tick (`look_about`) so that a
+## thought asks the library which few are near instead of going through
+## every animal and building in the park: the animals, the loose carnivores
+## awake among them, the scenery and the places that shelter from a storm.
+## Each list is in the order of `Game.dinosaurs` / `Game.buildings`, and what
+## is near is then judged as before, by where it is now.
+static var _animals: Array = []
+static var _loose: Array = []
+static var _gardens: Array = []
+static var _shelters: Array = []
+static var _looked := -1
+static var _looked_n := -1
+## True while ParkSim runs the guests' tick or frame: the lists are then as
+## this tick found them. At any other time (a test that calls `_think` or
+## `_notice_scenery` itself, another system) they are made afresh each time.
+static var in_sim := false
+## How much further than asked the library looks (meters): the lists hold
+## where things were at the last tick.
+const NEAR_SLACK := 3.0
+
+
+## Lists what thoughts look up (see `_animals`). Within the guests' tick and
+## frame once a tick, and when an animal or a building has come or gone.
+static func look_about() -> void:
+	var n := Game.dinosaurs.size() + Game.buildings.size() * 4096
+	if in_sim and _looked == Sim.tick and _looked_n == n:
+		return
+	_looked = Sim.tick
+	_looked_n = n
+	var k := GuestDraw.kernel
+	_animals.clear()
+	_loose.clear()
+	var at := PackedVector3Array()
+	for d in Game.dinosaurs:
+		_animals.append(d)
+		at.append(d.position)
+		if d.loose and not d.dead and d.carnivore and d.state != Dinosaur.State.SLEEP and not d.carried:
+			_loose.append(d)
+	k.set_points(GuestDraw.ANIMALS, at)
+	_gardens.clear()
+	_shelters.clear()
+	var gardens := PackedVector3Array()
+	var shelters := PackedVector3Array()
+	for b in Game.buildings:
+		var data := b.data
+		if data.has("scenery"):
+			_gardens.append(b)
+			gardens.append(b.center())
+		var kind: String = data.get("kind", "")
+		if kind == "shelter" or kind == "resort" or data.get("serves", "") == "meal":
+			_shelters.append(b)
+			shelters.append(b.center())
+	k.set_points(GuestDraw.GARDENS, gardens)
+	k.set_points(GuestDraw.SHELTERS, shelters)
 
 
 ## One guest's tick, by hand (tests): what `ParkSim.sim_tick` does for all of
@@ -1055,27 +1113,9 @@ func _present_deck(deck: Deck, dt: float) -> void:
 			if _deck_n % 3 != 0:
 				_deck_spot = deck.move(self, _deck_n)
 				_deck_yaw = deck.look(_deck_spot)
-	var to := goal - draw_pos
-	var gap := to.length()
-	# On the way the goal itself moves at walking pace: they keep up with it.
-	var speed := (2.2 if on_way else minf(1.0, gap * 3.0 + 0.15)) * scale_factor
-	var dist := minf(gap, speed * dt)
-	if gap > 0.02:
-		draw_pos += to / gap * dist
-	else:
-		dist = 0.0
-	_pace = lerpf(_pace, dist / maxf(dt, 0.0001), 1.0 - exp(-dt * 8.0))
-	var pace := _pace / scale_factor
-	if pace < 0.1:
-		stride = move_toward(stride, 0.0, dt * 2.5)
-		if not leaving and not on_way:
-			draw_yaw = lerp_angle(draw_yaw, _deck_yaw, 1.0 - exp(-dt * 4.0))
-	else:
-		stride = move_toward(stride, Gait.swing(minf(pace, 1.3)) * (0.86 if age_group == "Senior" else 1.0), dt * 2.5)
-		if Vector2(to.x, to.z).length() > 0.03:
-			draw_yaw = lerp_angle(draw_yaw, atan2(to.x, to.z), 1.0 - exp(-dt * 9.0))
-	_phase += dist * Gait.cadence(maxf(stride, 0.12), scale_factor)
-	walk_phase = _phase
+	# The step toward it, the legs and the turn are sums on the row
+	# (`guests.deck`). One who stands at the rail turns to look out.
+	GuestDraw.kernel.deck_step(_gid, dt, goal, 1 if on_way else 0, NAN if leaving or on_way else _deck_yaw, 0.86 if age_group == "Senior" else 1.0)
 
 
 # --- Following ---------------------------------------------------------------
@@ -1126,7 +1166,11 @@ func take_lead(old: Visitor) -> void:
 # --- Thinking ----------------------------------------------------------------
 
 func _think(tdt: float) -> void:
+	if not in_sim:
+		look_about()
 	var map := Game.map
+	# (Where they are is a read of the row: once.)
+	var pos := position
 	var storming := Game.events != null and Game.events.is_stormy()
 	_hurry = storming and state != S.FLEE and emergency == ""
 	# Overnight guests come down to breakfast keen to see more.
@@ -1139,8 +1183,12 @@ func _think(tdt: float) -> void:
 		_update_happiness()
 		return
 	if not hidden and state != S.RIDE:
-		var gate := map.cell_center(came_in if map.in_bounds(came_in) else map.entrance_cell)
-		reach = maxf(reach, Vector2(position.x - gate.x, position.z - gate.z).length())
+		# How far from the gate they came in by (the middle of its cell).
+		var gc := came_in if map.in_bounds(came_in) else map.entrance_cell
+		var gx := pos.x - (gc.x + 0.5) * Game.CELL
+		var gz := pos.z - (gc.y + 0.5) * Game.CELL
+		if gx * gx + gz * gz > reach * reach:
+			reach = sqrt(gx * gx + gz * gz)
 		_roll_emergency(tdt)
 		if emergency != "":
 			return
@@ -1153,20 +1201,20 @@ func _think(tdt: float) -> void:
 		_no_restroom = lead._no_restroom
 		_no_seat = lead._no_seat
 	if state != S.FLEE and state != S.RIDE and not hidden and not follower:
-		var threat := _nearest_loose_carnivore(28.0)
-		var seen := threat != null or (Game.titan != null and Game.titan.scares(position))
+		var threat: Dinosaur = null if _loose.is_empty() else _nearest_loose_carnivore(28.0)
+		var seen := threat != null or (Game.titan != null and Game.titan.scares(pos))
 		# Panic spreads (Crowd): people running set off those who saw nothing,
 		# except beside a guard.
-		var caught := -1 if seen else Crowd.spooked(position)
-		var guarded := (seen or caught >= 0) and Game.staff != null and Game.staff.guard_near(position, Guard.CALM)
+		var caught := -1 if seen else Crowd.spooked(pos)
+		var guarded := (seen or caught >= 0) and Game.staff != null and Game.staff.guard_near(pos, Guard.CALM)
 		if seen or (caught >= 0 and not guarded):
 			# Beside a security guard they keep their heads (Guard).
 			fear = maxf(fear, (Guard.FEAR if guarded else 1.0) * (1.0 if seen else Crowd.PANIC_FEAR))
 			thoughts["escape"] = true
-			Crowd.alarm(position, caught + 1)
+			Crowd.alarm(pos, caught + 1)
 			if guarded:
 				thoughts["guard_help"] = true
-				Game.staff.note_calmed(position)
+				Game.staff.note_calmed(pos)
 			# A bad fright can bring on a collapse a few seconds later.
 			if seen and not _fright_rolled:
 				_fright_rolled = true
@@ -1179,7 +1227,7 @@ func _think(tdt: float) -> void:
 				_exit_park()
 				return
 	# Up a tower or in a dome they see from there, further and better.
-	var eye := position
+	var eye := pos
 	var view_range := VIEW_RANGE
 	var view_bonus := 0.0
 	var at: Building = party.leader._goal_building if follower else _goal_building
@@ -1196,7 +1244,13 @@ func _think(tdt: float) -> void:
 		var gain := 0.0
 		var best_g := 0.08
 		var best: Dinosaur = null
-		for d in Game.dinosaurs:
+		# (Only the animals about: the library says which, of where they were
+		# at the tick, and how far each is now is measured as before.)
+		for j in GuestDraw.kernel.near(GuestDraw.ANIMALS, eye, view_range + NEAR_SLACK):
+			var dv: Variant = _animals[j]
+			if not is_instance_valid(dv):
+				continue
+			var d: Dinosaur = dv
 			var dist := eye.distance_to(d.position)
 			if dist > view_range:
 				continue
@@ -1243,7 +1297,7 @@ func _think(tdt: float) -> void:
 		else:
 			thoughts.erase("hidden_dino")
 		if gain > 0.0:
-			var bonus := 2.0 if state == S.RIDE else map.viewing_bonus(map.world_to_cell(position))
+			var bonus := 2.0 if state == S.RIDE else map.viewing_bonus(map.world_to_cell(pos))
 			if view_bonus > 0.0:
 				bonus = view_bonus
 			elif bonus > 1.0 and state != S.RIDE:
@@ -1253,7 +1307,7 @@ func _think(tdt: float) -> void:
 	if not follower:
 		_look_for_show(tdt)
 	if not hidden and state != S.RIDE:
-		var c := map.world_to_cell(position)
+		var c := map.world_to_cell(pos)
 		# Litter: what's underfoot shapes their view of the park's upkeep.
 		var here := map.litter_near(c)
 		# (Rates given per half second, the usual step.)
@@ -1277,14 +1331,13 @@ func _think(tdt: float) -> void:
 		_wild_t -= tdt
 		if _wild_t <= 0.0 and Game.livestock != null:
 			_wild_t = 2.0
-			notice_wild(Game.livestock.wild_near(position, Game.WILD_NEAR))
+			notice_wild(Game.livestock.wild_near(pos, Game.WILD_NEAR))
 			# A security guard on his round nearby (Guard.SEEN).
-			if not thoughts.has("saw_guard") and Game.staff != null and Game.staff.guard_near(position, Guard.SEEN):
+			if not thoughts.has("saw_guard") and Game.staff != null and Game.staff.guard_near(pos, Guard.SEEN):
 				thoughts["saw_guard"] = true
 		# Scenery: long grass by the path; a garden nobody tends.
-		if not hidden and state != S.RIDE and Game.staff != null:
-			var grounds := Game.staff.grounds
-			scruff = lerpf(scruff, grounds.untidy_at(map.world_to_cell(position)), 1.0 - pow(0.96, tdt / 0.5))
+		if Game.staff != null:
+			scruff = lerpf(scruff, Game.staff.grounds.untidy_at(c), ease_k)
 			if scruff > 0.45:
 				thoughts["overgrown"] = true
 			elif scruff < 0.1:
@@ -1363,42 +1416,64 @@ func notice_wild(wild: int) -> void:
 
 func _update_happiness() -> void:
 	var e := minf(excitement, 1.0)
-	parts["Dinosaurs"] = Game.DINO_HAPPINESS * e
-	var needs := maxf(0.0, hunger - 0.7) + maxf(0.0, thirst - 0.7) + maxf(0.0, bladder - 0.7) + maxf(0.0, 0.25 - energy)
-	parts["Amenities"] = minf(Game.AMENITY_HAPPINESS, amenity + Game.scenery_gain(_scenery.size())) + play - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
+	var k := GuestDraw.kernel
+	var th := thoughts
+	var dinos := Game.DINO_HAPPINESS * e
+	var needs := maxf(0.0, k.get_f(_gid, GuestDraw.HUNGER) - 0.7) + maxf(0.0, k.get_f(_gid, GuestDraw.THIRST) - 0.7) + maxf(0.0, k.get_f(_gid, GuestDraw.BLADDER) - 0.7) + maxf(0.0, 0.25 - k.get_f(_gid, GuestDraw.ENERGY))
+	var amenities := minf(Game.AMENITY_HAPPINESS, amenity + Game.scenery_gain(_scenery.size())) + play - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
 	var value := 0.0
 	if time_in_park > 45.0:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
 		# to 180% for a thrilling one, plus a bit for a safari ride.
 		var worth := Game.FEE_ANCHOR * (0.4 + 1.4 * e + (0.24 if rode_tour else 0.0))
-		value = clampf((worth - float(spent.get("Ticket", Game.ticket_for(age_group)))) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
+		var ticket: float = float(spent["Ticket"]) if spent.has("Ticket") else float(Game.ticket_for(age_group))
+		value = clampf((worth - ticket) / (Game.FEE_ANCHOR * 2.4), -0.25, Game.VALUE_HAPPINESS)
 		if value <= -0.08:
-			thoughts["expensive"] = true
-			thoughts.erase("value")
+			th["expensive"] = true
+			th.erase("value")
 		elif value >= 0.08 and e > 0.5:
-			thoughts["value"] = true
-			thoughts.erase("expensive")
+			th["value"] = true
+			th.erase("expensive")
 	# Each kind of overpriced purchase takes a little off.
 	value -= minf(0.12, 0.04 * _gripes.size())
-	if thoughts.has("sent_home"):
+	if th.has("sent_home"):
 		value -= Game.CLOSED_PENALTY
-	if thoughts.has("launch_flop"):
+	if th.has("launch_flop"):
 		value -= Game.LAUNCH_FLOP_PENALTY
-	parts["Value"] = value
-	parts["Safety"] = (Game.GUARD_HAPPINESS if thoughts.has("saw_guard") else 0.0) - (Game.ROWDY_PENALTY if thoughts.has("rowdy_guest") else 0.0) - fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0) \
+	var safety := (Game.GUARD_HAPPINESS if th.has("saw_guard") else 0.0) - (Game.ROWDY_PENALTY if th.has("rowdy_guest") else 0.0) - fear * 0.8 - (Game.DEAD_DINO_PENALTY if _saw_dead else 0.0) - (Game.SICK_DINO_PENALTY if _saw_sick else 0.0) \
 		- (Game.NO_HELP_PENALTY if _no_help else 0.0) - (Game.NO_MEDIC_PENALTY if _saw_no_help else 0.0)
-	parts["Weather"] = -Game.STORM_PENALTY * minf(1.0, _soaked / 15.0)
+	var weather := -Game.STORM_PENALTY * minf(1.0, _soaked / 15.0)
 	var crowd := -clampf((Game.crowding - Game.CROWD_START) * 0.06, 0.0, Game.CROWD_PENALTY)
 	if crowd < -0.03:
-		thoughts["crowded"] = true
-	parts["Crowding"] = crowd
-	parts["Cleanliness"] = -Game.LITTER_PENALTY * clampf(dirt * 1.5, 0.0, 1.0)
+		th["crowded"] = true
+	var clean := -Game.LITTER_PENALTY * clampf(dirt * 1.5, 0.0, 1.0)
 	# Scenery (landscapers): overgrown verges, a neglected garden.
-	parts["Scenery"] = -Game.GRASS_PENALTY * clampf(scruff * 1.25, 0.0, 1.0) - (Game.GARDEN_PENALTY if thoughts.has("neglected_garden") else 0.0) \
-		- Game.WILD_PENALTY * clampf(pests * 1.25, 0.0, 1.0) + (Game.WILD_HAPPINESS if thoughts.has("saw_wild") else 0.0)
+	var scene := -Game.GRASS_PENALTY * clampf(scruff * 1.25, 0.0, 1.0) - (Game.GARDEN_PENALTY if th.has("neglected_garden") else 0.0) \
+		- Game.WILD_PENALTY * clampf(pests * 1.25, 0.0, 1.0) + (Game.WILD_HAPPINESS if th.has("saw_wild") else 0.0)
+	var into := parts
+	into[&"Dinosaurs"] = dinos
+	into[&"Amenities"] = amenities
+	into[&"Value"] = value
+	into[&"Safety"] = safety
+	into[&"Weather"] = weather
+	into[&"Crowding"] = crowd
+	into[&"Cleanliness"] = clean
+	into[&"Scenery"] = scene
+	# (Summed in the order the parts are kept in, and any part another script
+	# has put there with them.)
 	var total := Game.BASE_HAPPINESS
-	for k: String in parts:
-		total += float(parts[k])
+	if into.size() == 8:
+		total += dinos
+		total += amenities
+		total += value
+		total += safety
+		total += weather
+		total += crowd
+		total += clean
+		total += scene
+	else:
+		for key: Variant in into:
+			total += float(into[key])
 	happiness = clampf(total, 0.0, 1.0)
 
 
@@ -1410,16 +1485,27 @@ func excitement_cap() -> float:
 
 
 func _sheltered() -> bool:
-	for b in Game.buildings:
-		var kind: String = b.data.get("kind", "")
-		if (kind == "shelter" or kind == "resort" or b.data.get("serves", "") == "meal") and position.distance_to(b.center()) < 22.0:
+	if not in_sim:
+		look_about()
+	var at := position
+	for j in GuestDraw.kernel.near(GuestDraw.SHELTERS, at, 22.0 + NEAR_SLACK):
+		var b: Variant = _shelters[j]
+		if is_instance_valid(b) and at.distance_to((b as Building).center()) < 22.0:
 			return true
 	return false
 
 
 func _nearest_loose_carnivore(radius: float) -> Dinosaur:
-	for d in Game.dinosaurs:
-		if not d.dead and d.loose and d.is_carnivore() and d.state != Dinosaur.State.SLEEP and not d.carried and position.distance_to(d.position) < radius:
+	if not in_sim:
+		look_about()
+	if _loose.is_empty():
+		return null
+	var at := position
+	for dv: Variant in _loose:
+		if not is_instance_valid(dv):
+			continue
+		var d: Dinosaur = dv
+		if not d.dead and d.loose and d.is_carnivore() and d.state != Dinosaur.State.SLEEP and not d.carried and at.distance_to(d.position) < radius:
 			return d
 	return null
 
@@ -1760,6 +1846,8 @@ func _party_plan() -> String:
 
 ## The need that should interrupt whatever they are doing, or "".
 func _pressing_need() -> String:
+	if party != null:
+		return party.pressing()
 	if _need("bladder") > 0.62:
 		return "bladder"
 	if _need("thirst") > 0.62:
@@ -2992,9 +3080,16 @@ func finish_balloon(drop: Vector2i) -> void:
 ## kind seen for the first time adds to the visit (`Game.scenery_gain`) and
 ## leaves its thought. The first planted one he passes is judged for its care.
 func _notice_scenery() -> void:
+	if not in_sim:
+		look_about()
+	var at := position
 	var near := Game.SCENERY_NEAR * Game.SCENERY_NEAR
-	for b in Game.buildings:
-		if not b.data.has("scenery") or position.distance_squared_to(b.center()) > near:
+	for j in GuestDraw.kernel.near(GuestDraw.GARDENS, at, Game.SCENERY_NEAR + NEAR_SLACK):
+		var bv: Variant = _gardens[j]
+		if not is_instance_valid(bv):
+			continue
+		var b: Building = bv
+		if at.distance_squared_to(b.center()) > near:
 			continue
 		var planted: bool = b.data.get("tend", false)
 		if not _scenery.has(b.type):
