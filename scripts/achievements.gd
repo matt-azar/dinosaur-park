@@ -10,8 +10,9 @@ extends Node
 ## calls `Achievements.unlock(id)` itself (the secret, in Titan.take_damage).
 ##
 ## Nothing is earned or written headless, in a `--*test`, `--demo`,
-## `--screenshot`, `--frames` or `--bench` run (`live()`), except by
-## `--achievetest`, which keeps its own file.
+## `--screenshot`, `--frames` or `--bench` run (`live()`, `Runs.keeps`, the
+## rule for every record of the player's), except by `--achievetest`, which
+## keeps its own file. The file is read and written through `Runs`.
 
 signal unlocked(id: String)
 
@@ -63,19 +64,9 @@ func _ready() -> void:
 		for key: String in Game.SPECIES:
 			var name := String(Game.SPECIES[key]["name"])
 			roster.append({"id": "species_" + key, "title": name, "text": "Hatch %s %s." % ["an" if name[0] in "AEIOU" else "a", name], "species": key})
-	_live = _find_live()
+	_live = Runs.keeps()
 	if _live:
 		_load(PATH)
-
-
-func _find_live() -> bool:
-	if DisplayServer.get_name() == "headless":
-		return false
-	for arg in OS.get_cmdline_user_args():
-		var flag := arg.split("=")[0]
-		if flag.ends_with("test") or flag in ["--demo", "--screenshot", "--frames", "--bench", "--benchmark", "--loadtime"]:
-			return false
-	return true
 
 
 ## Whether achievements are being earned and kept in this run.
@@ -103,19 +94,14 @@ func preview(n: int) -> void:
 
 
 func _load(path: String) -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(path) != OK:
-		return
-	for id: String in cfg.get_section_keys("earned") if cfg.has_section("earned") else PackedStringArray():
+	var kept := Runs.read(path, "earned")
+	for id: String in kept:
 		if find(id).size() > 0:
-			earned[id] = String(cfg.get_value("earned", id, ""))
+			earned[id] = String(kept[id])
 
 
 func _save() -> void:
-	var cfg := ConfigFile.new()
-	for id: String in earned:
-		cfg.set_value("earned", id, earned[id])
-	cfg.save(TEST_PATH if testing else PATH)
+	Runs.write(TEST_PATH if testing else PATH, "earned", earned, true)
 
 
 func find(id: String) -> Dictionary:

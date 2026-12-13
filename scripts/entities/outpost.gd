@@ -797,21 +797,16 @@ static func rescue(pl: Player) -> void:
 	rescues += 1
 	var t := pl.alive_time
 	var first := best_rescue <= 0.0
-	var record := first or t < best_rescue
+	var record := Runs.beats(t, best_rescue, true)
 	best_rescue = t if record else best_rescue
-	pl.end_talk()
-	pl.best_alive = maxf(pl.best_alive, pl.alive_time)
-	pl.most_kills = maxi(pl.most_kills, Survival.kill_count(pl.life_kills))
+	Survival.end_life(pl)
 	if _flight != null and is_instance_valid(_flight):
 		_flight.call("leave", true)
 	evac = ""
 	Game.post("Rescued after %s on foot (kills: %s).%s The island is as you found it: the parts, the crates and the truck are back where they were." % [
 		Survival.span(t), Survival.kills_text(pl.life_kills), " Your fastest rescue." if record and not first else ""], "good")
 	new_run()
-	var rig := pl.rig
-	pl.revive()
-	if rig != null and rig.walking():
-		rig.toggle_walk()
+	Survival.new_life(pl)
 
 
 ## Parts back in their buildings and the crates full again. Notes stay read.

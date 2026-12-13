@@ -9,7 +9,8 @@ extends Node
 ## (`locks_walk`, CameraRig.toggle_walk), the clock runs in game time
 ## (`elapsed`, the time an animal would also have had), a death fails it
 ## (Survival.die hands over to `failed`) and reaching the goal wins it. Best
-## times are the player's, kept in `PATH` whatever park is played (`best`).
+## times are the player's, kept in `PATH` whatever park is played (`best`,
+## through `Runs`, which also has the end of a run and the record rule).
 ## A mission is not saved: the menu's Save refuses and nothing autosaves.
 ##
 ## A mission is data (LIST). To add one, add an entry:
@@ -416,12 +417,11 @@ func _begin() -> void:
 func _win() -> void:
 	status = "won"
 	var before := best(id)
-	record = before <= 0.0 or elapsed < before
+	record = Runs.beats(elapsed, before, true)
 	if record:
 		set_best(id, elapsed)
 		best_time = elapsed
-	Audio.ui("msg_objective")
-	Game.post("%s complete in %s." % [def["title"], time_text(elapsed)], "good")
+	Runs.announce(true, "%s complete in %s." % [def["title"], time_text(elapsed)])
 	var line := "Your time: %s" % time_text(elapsed)
 	if record:
 		line += "\nA new best time." if before > 0.0 else "\nYour first best time."
@@ -437,7 +437,7 @@ func failed(why: String) -> void:
 		return
 	status = "failed"
 	reason = why
-	Game.post("Mission failed: %s." % why, "alert")
+	Runs.announce(false, "Mission failed: %s." % why)
 	_dialog("Mission failed", "%s\n\n%s after %s." % [def["title"], why, time_text(elapsed)],
 		[["Try again", restart], ["Missions", _open_menu], ["Main menu", _to_title]], true)
 
@@ -476,26 +476,21 @@ static func _path() -> String:
 	return TEST_PATH if testing else PATH
 
 
-## The best time for a mission in game-seconds, 0 if none.
 ## The briefing with the player's own keys ("darts (key 4)" names the darts' key).
 static func brief_text(d: Dictionary) -> String:
 	return str(d.get("brief", "")).replace("(key 4)", "(key %s)" % Keys.short("slot_4"))
 
 
+## The player's best time for a mission in game-seconds, 0 if none (`Runs.read`).
 static func best(mission_id: String) -> float:
-	var cfg := ConfigFile.new()
-	if cfg.load(_path()) != OK:
-		return 0.0
-	return float(cfg.get_value(BEST, mission_id, 0.0))
+	return float(Runs.read(_path(), BEST).get(mission_id, 0.0))
 
 
+## Kept only in a run that keeps the player's records (`Runs.keeps`), or the test's.
 static func set_best(mission_id: String, t: float) -> void:
-	if DisplayServer.get_name() == "headless" and not testing:
+	if not Runs.keeps() and not testing:
 		return
-	var cfg := ConfigFile.new()
-	cfg.load(_path())
-	cfg.set_value(BEST, mission_id, t)
-	cfg.save(_path())
+	Runs.write(_path(), BEST, {mission_id: t})
 
 
 ## 4:07.3, or 1:02:07 past an hour.

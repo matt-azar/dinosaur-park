@@ -420,11 +420,7 @@ func _lose_text(c: Array) -> String:
 func _finish(result: String, why: String) -> void:
 	status = result
 	reason = why
-	if result == "won":
-		Game.post("Exercise complete: %s!" % def["title"], "good")
-		Audio.ui("msg_objective")
-	else:
-		Game.post("Exercise failed: %s" % why, "alert")
+	Runs.announce(result == "won", ("Exercise complete: %s!" % def["title"]) if result == "won" else ("Exercise failed: %s" % why))
 	_show_result()
 
 

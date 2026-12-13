@@ -265,21 +265,18 @@ static func kill_count(kills: Dictionary) -> int:
 ## He died: how, back to the park view, and a fresh start next time.
 ## `how` is "of thirst" or "of hunger"; a killer's name goes in `killer`.
 static func die(pl: Player, how: String, killer := "") -> void:
+	var opening := ("%s killed you" % killer) if killer != "" else ("You died %s" % how)
 	if Game.mission != null and is_instance_valid(Game.mission):
 		# A mission ends here: no pack to drop, no waking at the hut.
 		if Game.mission.status in ["ready", "running"]:
 			pl.end_talk()
-			Game.mission.failed(("%s killed you" % killer) if killer != "" else ("You died %s" % how))
-			pl.revive()
+			Game.mission.failed(opening)
+			new_life(pl, false)
 		elif Game.mission.status == "editing":
-			pl.revive()   # the developer tools: nothing to fail
+			new_life(pl, false)   # the developer tools: nothing to fail
 		return
 	pl.deaths += 1
-	pl.end_talk()
-	var record := pl.alive_time > pl.best_alive
-	pl.best_alive = maxf(pl.best_alive, pl.alive_time)
-	pl.most_kills = maxi(pl.most_kills, kill_count(pl.life_kills))
-	var opening := ("%s killed you" % killer) if killer != "" else ("You died %s" % how)
+	var record := end_life(pl)
 	# As in most survival games, what he carried stays where he fell, and he
 	# comes to at his hut if he has one (2026-12-11).
 	var dropped := Camp.drop_pack(pl)
@@ -289,7 +286,24 @@ static func die(pl: Player, how: String, killer := "") -> void:
 		" Your longest yet." if record and pl.deaths > 1 else "",
 		" Pack dropped." if dropped else "",
 		" You wake at your cabin." if home != null else ""], "alert")
+	new_life(pl)
+
+
+## The end of a life on foot, a death's or a rescue's (`Outpost.rescue`): the
+## talk ended and the life's records kept, the longest on foot and the most
+## kills. True if this was his longest life.
+static func end_life(pl: Player) -> bool:
+	pl.end_talk()
+	var longest := Runs.beats(pl.alive_time, pl.best_alive, false)
+	pl.best_alive = maxf(pl.best_alive, pl.alive_time)
+	pl.most_kills = maxi(pl.most_kills, kill_count(pl.life_kills))
+	return longest
+
+
+## A fresh life after a death or a rescue: whole again (`Player.revive`), and
+## back to the park view unless `leave_walk` is false (a mission keeps him on foot).
+static func new_life(pl: Player, leave_walk := true) -> void:
 	var rig := pl.rig
 	pl.revive()
-	if rig != null and rig.walking():
+	if leave_walk and rig != null and rig.walking():
 		rig.toggle_walk()
