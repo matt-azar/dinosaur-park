@@ -2283,7 +2283,7 @@ func _dino_family(body: VBoxContainer, d: Dinosaur) -> void:
 		if block != "":
 			_text(body, block + ".", DIM)
 		else:
-			var left := maxf(0.0, float(Wildlife.ECO[d.species]["breed"]) - d.breed_t)
+			var left := Breeding.days_left(d, float(Wildlife.ECO[d.species]["breed"]))
 			_text(body, "Lays her next eggs in about %s." % ("a day" if left < 1.5 else "%d days" % roundi(left)), GOOD)
 	var nest := w.nest_of(d.number)
 	if not nest.is_empty():

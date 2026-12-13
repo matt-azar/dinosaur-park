@@ -606,8 +606,7 @@ func _make(kind: String, c: Vector2i, from: Building) -> Stock:
 
 ## `mother` has her young beside her, as many as the park has room for.
 func birth(mother: Stock) -> int:
-	var litter: Array = mother.data["litter"]
-	var n := mini(rng.randi_range(int(litter[0]), int(litter[1])), room())
+	var n := Breeding.brood(rng, mother.data["litter"], room())
 	for i in maxi(n, 0):
 		var a := _make(mother.kind, mother.cell(), null)
 		var at := mother.position + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))

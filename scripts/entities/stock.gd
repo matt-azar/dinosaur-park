@@ -456,7 +456,8 @@ func breeding_note() -> String:
 		return "Will not breed: she is going %s." % ("thirsty" if thirst > hunger else "hungry")
 	if Game.livestock != null and Game.livestock.breed_pace() <= 0.0:
 		return "Will not breed: the reserve's grass can feed no more goats and pigs."
-	return "Will have %s in about %s." % [young, _days(float(data["breed"]) - breed_t)]
+	var pace := Game.livestock.breed_pace() if Game.livestock != null else 1.0
+	return "Will have %s in about %s." % [young, _days(Breeding.days_left(self, float(data["breed"]), pace))]
 
 
 static func _days(d: float) -> String:
@@ -592,9 +593,7 @@ func _choose(recs: PackedFloat64Array, o: int, stock: Livestock) -> void:
 		spread *= 2.2
 	mates = rf & Animals.RF_MATES != 0
 	if not male and grown and mates and food <= BREED_NEED and drink <= BREED_NEED:
-		breed_t += days * stock.breed_pace()
-		if breed_t >= float(data["breed"]):
-			breed_t = 0.0
+		if Breeding.clock(self, days, float(data["breed"]), stock.breed_pace()):
 			stock.birth(self)
 	_butt_cool -= dt
 	_wallow_cool -= dt

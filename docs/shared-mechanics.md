@@ -31,6 +31,8 @@ Status: **merged** (commit), **next**, or blank (not started). "Keep" lists what
 21. **Herds joining, merging and splitting** (`Livestock._band/_part`, `Wildlife._band/_place/_tidy/_part`): same algorithm, two RNGs. High risk for its payoff, last.
 22. **Bus trip planning. Merged (2026-12-13, with the bus lines).** `Visitor._plan_bus` and `Commuter._plan_bus` each found the stops near both ends and costed the ride round the one loop in walking cells. Now both call `BusLines.plan` (the walker's graph, pace, party and stop walk are parameters) and both change lines at a shared stop. Not proven unchanged: Matt asked for the new planning (seconds from measured legs, lines), so rides differ on purpose; `--staffbustest`, `--bustest` and `--buslinetest` pass.
 
+23. **Breeding: goats and pigs with the dinosaurs. Merged (2026-12-13).** Dinosaurs in parks and reserves counted `breed_t` and drew a clutch in `Wildlife._breed`; goats and pigs did the same in `Stock` (`breed_t += days * breed_pace()`) and `Livestock.birth` (the litter), and the Hud and a goat's card each worked out the days left. Now `Breeding` (`scripts/entities/breeding.gd`): `clock(f, days, every, pace, hold)` (her count toward the next brood; due while `hold`, she waits), `brood(rng, size, room)` (a draw no bigger than the room) and `days_left(f, every, pace)`. Each kind's own stays a parameter: days between broods, the pace (a reserve's pasture ceiling for goats and pigs, `Livestock.breed_pace`, kept), a dinosaur waiting while asleep or in the water, clutch or litter sizes, the room (the island's, a park's livestock ceiling, a park exhibit's `pen_room`), each kind's own generator, and whether she is able at all (`Wildlife.breeding_block`; a goat's or pig's grown male and needs), which differs between the kinds on purpose. Nest against live young stays each kind's. One fix, text only: a reserve goat's or pig's card said "in about N days" without the slower pace; it now counts it. Proof: `--ticks` checksums identical on `--demo` (8,000 and 30,000 with `--rowsum`), `--scratch`, `--resttest`, `--reserve --stock` 2,000, 20,000 (a dozen clutches) and 50,000 ticks with `--rowsum` (goats and pigs 26 to 44 through litters, 176 dinosaurs). `--breedtest`, `--dinotest` (goat and pig litters), `--animaltest`, `--herdtest`, `--reservetest`, `--exhibittest`, `--wildtest` and the quick tier pass.
+
 ## Reserve balance before and after item 4 (carcasses in kilograms)
 
 `python3 tools/test/reserve_runs.py --days 40 --seeds 1-4` (island 7, `--stock`), before on dev cde5cd8 and after on cde5cd8 with item 4 alone. Mean of the four seeds, lowest to highest in brackets.
@@ -53,7 +55,7 @@ On 2026-12-13 these waited for other threads; by 16:35 UTC the seasons, overgraz
 - Goal conditions (park objectives in `events.gd`, exercise conditions, achievements; one `Goals.check`).
 - Regrowing stores (browse, forage, fish) and cropping grass, and the fresh-ground pickers.
 - Clock text (`day_time * 16 * 60 + 6 * 60` four times, `Survival.HOUR`) and thunder.
-- Breeding: dinosaurs in both modes share `Wildlife._breed`; goats and pigs still breed through `Stock.breed_t` and `Livestock.birth` (to merge next, the coordinator's addition). `vigor`'s old age.
+- Breeding: merged (item 23). Left: `vigor`'s old age.
 
 ## Gameplay choices for Matt
 

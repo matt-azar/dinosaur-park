@@ -1117,15 +1117,11 @@ func _breed(days: float) -> void:
 			continue
 		if breeding_block(f) != "":
 			continue
-		f.breed_t += days
 		var e: Dictionary = ECO[f.species]
-		if f.breed_t < float(e["breed"]) or f.state == Dinosaur.State.SLEEP or f._in_water():
+		# Due while asleep or in the water, she lays later (Breeding.clock).
+		if not Breeding.clock(f, days, float(e["breed"]), 1.0, f.state == Dinosaur.State.SLEEP or f._in_water()):
 			continue
-		f.breed_t = 0.0
-		var clutch: Array = e["clutch"]
-		var n := mini(rng.randi_range(int(clutch[0]), int(clutch[1])), room())
-		if not Game.reserve:
-			n = mini(n, pen_room(f))
+		var n := Breeding.brood(rng, e["clutch"], room() if Game.reserve else mini(room(), pen_room(f)))
 		if n <= 0:
 			continue
 		var father := _sire(f)
