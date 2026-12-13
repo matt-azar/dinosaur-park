@@ -2672,7 +2672,7 @@ func _defend(dt: float) -> void:
 	if dist < 2.6 * size() + 1.2 + foe.bulk() * 1.2 and clear_ground_to(foe.position):
 		_route.clear()
 		_face(foe.position)
-		foe.struck(power() * DEFEND_HIT * dt, self)
+		foe.take_damage(power() * DEFEND_HIT * dt, self, Blow.DEFENDER)
 		_roar_t -= dt
 		if _roar_t <= 0.0:
 			_roar_t = Animals.rng.randf_range(3.0, 5.0)
@@ -2701,22 +2701,12 @@ func _defend(dt: float) -> void:
 		_face(foe.position)
 
 
-## A blow from an animal defending its herd.
-func struck(amount: float, by: Dinosaur) -> void:
-	if dead:
-		return
-	health -= amount / max_health()
-	_struck_t = 0.0
-	if health <= 0.0:
-		if Game.wildlife != null:
-			Game.wildlife.note_kill(by, species)
-		die("killed by %s" % by.display_name)
-		# Guests who saw it react by their taste (only those in sight of it).
-		Visitor.witness_kill(self, by)
-		return
-	# A small hunter does not trade blows with an armed animal it cannot outlast
-	# (FRAGILE: a raptor gives way to the first blow of a Triceratops, an
-	# Allosaurus only to an Ankylosaurus): one horn or tail is its death.
+## A hunter struck by an animal defending its herd (`take_damage` with
+## `Blow.DEFENDER`): a small hunter does not trade blows with an armed animal
+## it cannot outlast (FRAGILE: a raptor gives way to the first blow of a
+## Triceratops, an Allosaurus only to an Ankylosaurus): one horn or tail is
+## its death.
+func _driven_off(by: Dinosaur) -> void:
 	if state == State.HUNT and max_health() < by.power() * FRAGILE:
 		# Outmatched: it stays off armed herds longer than one merely beaten back.
 		break_off(by.position, OUTMATCHED)
@@ -3514,15 +3504,12 @@ func _fight(dt: float) -> void:
 	if _flat_dist(foe.position) < reach and clear_ground_to(foe.position):
 		_route.clear()
 		_face(foe.position)
-		foe.health -= float(data["attack"]) * Wildlife.FIGHT_HIT * _edge * dt / foe.max_health()
 		_roar_t -= dt
 		if _roar_t <= 0.0:
 			_roar_t = Animals.rng.randf_range(2.5, 5.0)
 			model.roar()
 			Audio.contact_call(self)
-		if foe.health <= 0.0:
-			Game.wildlife.note_kill(self, foe.species)
-			foe.die("a fight with %s" % display_name)
+		if foe.lose_health(float(data["attack"]) * Wildlife.FIGHT_HIT * _edge * dt / foe.max_health(), self, "a fight with %s" % display_name):
 			Game.wildlife.settle(self, foe)
 			return
 	else:
@@ -3611,29 +3598,50 @@ func _drinking_edge() -> Vector2i:
 	return Game.map.cell_of(i) if i >= 0 else ParkMap.NO_CELL
 
 
-## `answer`: whether it may hit back. A blow given back is never answered in
-## turn, or two armed animals trade the whole fight inside one bite.
-func take_damage(amount: float, attacker: Node, answer := true) -> void:
+## How a blow lands (`take_damage`): a bite, a gore or a shot it may answer
+## (`BITE`), a blow it gave back, never answered in turn or two armed animals
+## trade the whole fight inside one bite (`BACK`), a blow from an animal
+## defending its herd, which can drive a hunter off (`DEFENDER`).
+enum Blow { BITE, BACK, DEFENDER }
+
+
+## Every blow, bite, gore, fight, shot and bleeding takes its health here: `share` of
+## it, by `by` (a dinosaur, a goat or pig, the giant; null for a gun). Dying
+## of it, the kill is `by`'s (`Wildlife.note_kill`), it dies of `why`, and
+## guests in sight of it react to a dinosaur's kill (`Visitor.witness_kill`).
+## True if it died.
+func lose_health(share: float, by: Node, why: String) -> bool:
+	health -= share
+	if health > 0.0:
+		return false
+	if by is Dinosaur and Game.wildlife != null:
+		Game.wildlife.note_kill(by, species)
+	die(why)
+	if by is Dinosaur:
+		Visitor.witness_kill(self, by)
+	return true
+
+
+func take_damage(amount: float, attacker: Node, blow := Blow.BITE) -> void:
 	if dead:
 		return
-	health -= amount / max_health()
-	if health <= 0.0:
-		var who: String = attacker.get("display_name") if attacker != null else "an attack"
-		if Game.wildlife != null:
-			Game.wildlife.note_kill(attacker, species)
-		die("killed by %s" % who)
-		if attacker is Dinosaur:
-			Visitor.witness_kill(self, attacker)
+	if blow == Blow.DEFENDER:
+		_struck_t = 0.0
+	var who: String = attacker.get("display_name") if attacker != null else "an attack"
+	if lose_health(amount / max_health(), attacker, "killed by %s" % who):
 		return
 	if state == State.SLEEP:
+		return
+	if blow == Blow.DEFENDER:
+		_driven_off(attacker as Dinosaur)
 		return
 	var defense := float(data["defense"]) * lerpf(0.3, 1.0, growth)
 	if attacker is Dinosaur:
 		var foe := attacker as Dinosaur
 		_look = foe.position
-		if defense > 0.0 and answer:
+		if defense > 0.0 and blow == Blow.BITE:
 			# Hits back: scaled so a second of defense answers a second of attack.
-			foe.take_damage(defense * amount / maxf(1.0, float(foe.data["attack"])), self, false)
+			foe.take_damage(defense * amount / maxf(1.0, float(foe.data["attack"])), self, Blow.BACK)
 		if not is_carnivore() and state not in [State.FLEE, State.DEFEND] and not guards():
 			if not _run_to_guard(foe.position):
 				_flee_from(foe.position)
@@ -3646,9 +3654,7 @@ func take_damage(amount: float, attacker: Node, answer := true) -> void:
 func shot(amount: float, reason := "shot from the helicopter", shooter := Vector3.INF, leg := false) -> void:
 	if dead:
 		return
-	health -= amount / max_health()
-	if health <= 0.0:
-		die(reason)
+	if lose_health(amount / max_health(), null, reason):
 		return
 	if shooter != Vector3.INF:
 		Tracks.wound(self, amount / max_health())   # it bleeds, and leaves a trail

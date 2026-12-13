@@ -138,17 +138,14 @@ func _bleeding(sdt: float, pl: Player) -> void:
 		var lose := minf(float(e[0]), float(e[0]) * sdt / maxf(float(e[1]), sdt))
 		e[0] = float(e[0]) - lose
 		e[1] = float(e[1]) - sdt
-		d.health -= lose
 		var last: Vector3 = e[2]
 		if Vector2(d.position.x - last.x, d.position.z - last.z).length() >= BLOOD_STEP:
 			e[2] = d.position
 			_add(d.position + Vector3(_rng.randf_range(-0.3, 0.3), 0, _rng.randf_range(-0.3, 0.3)), d._heading, _rng.randf_range(0.22, 0.5), 2, d.display_name)
-		if d.health <= 0.0:
+		if d.lose_health(lose, null, "bled out after you shot it"):
 			_bleed.erase(id)
-			d.die("bled out after you shot it")
-			if d.dead:
-				Survival.note_kill(pl, d.species, 0.0)
-				pl.say("You", "%s bled out." % d.display_name)
+			Survival.note_kill(pl, d.species, 0.0)
+			pl.say("You", "%s bled out." % d.display_name)
 
 
 func _prints(pl: Player) -> void:
