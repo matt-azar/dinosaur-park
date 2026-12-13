@@ -32,13 +32,16 @@ var marks: Array[Dictionary] = []   # {"p", "yaw", "size", "kind" 0 toed 1 round
 var clock := 0.0
 var _last := {}                # dinosaur id -> [where it last left a print, which foot]
 var _bleed := {}               # dinosaur id -> [health still to lose, seconds left, where it last bled]
-var _poll := 0.0
-var _draw_t := 0.0
+var _poll := 0.0               # game-seconds to the next look for new prints
+var _draw_t := 0.0             # real seconds to the next redraw
+var _rng := RandomNumberGenerator.new()   # where blood falls: the simulation's own draws, seeded from the run
 var _mm: Array[MultiMesh] = []
 
 
 func _ready() -> void:
 	it = self
+	_rng.seed = Sim.seed_of("tracks")
+	Sim.register("wildlife", self)   # after the animals have moved
 	for k in 3:
 		var mi := MultiMeshInstance3D.new()
 		var mm := MultiMesh.new()
@@ -68,7 +71,7 @@ func _exit_tree() -> void:
 
 ## A hit of the owner's on `d` that took `share` of its health: it bleeds.
 static func wound(d: Dinosaur, share: float) -> void:
-	if it == null or d == null or d.dead or not Game.reserve:
+	if it == null or d == null or d.dead or not Game.has(&"kit"):
 		return
 	var e: Array = it._bleed.get(d.get_instance_id(), [0.0, 0.0, d.position])
 	e[0] = float(e[0]) + share * BLEED_SHARE
@@ -91,22 +94,32 @@ func _add(p: Vector3, yaw: float, size: float, kind: int, who: String) -> void:
 	_draw_t = 0.0
 
 
-func _process(delta: float) -> void:
+## The simulation's tick (2026-12-13, it was every frame): the clock the marks
+## are dated by, wounds bleeding, and new prints of the animals near him. The
+## look for prints was every 0.3 s of real time, so at speed 4 the animals
+## left a quarter of the prints. It is game time now.
+func sim_tick(sdt: float) -> void:
 	var pl: Player = Game.player
-	var on := pl != null and pl.rig != null
-	visible = on
-	if not on:
+	if pl == null or pl.rig == null:
 		return
-	var sdt := Game.sim_dt(delta)
 	clock += sdt
 	_bleeding(sdt, pl)
-	_poll -= delta
-	if _poll <= 0.0 and sdt > 0.0:
+	_poll -= sdt
+	if _poll <= 0.0:
 		_poll = 0.3
 		if pl.rig.walking():
 			_prints(pl)
 		while not marks.is_empty() and clock - float(marks[0]["t"]) > LAST:
 			marks.pop_front()
+
+
+## Drawing: the marks near him, once a second of real time.
+func draw_frame(delta: float, _alpha: float) -> void:
+	var pl: Player = Game.player
+	var on := pl != null and pl.rig != null
+	visible = on
+	if not on:
+		return
 	_draw_t -= delta
 	if _draw_t <= 0.0:
 		_draw_t = 1.0
@@ -125,17 +138,14 @@ func _bleeding(sdt: float, pl: Player) -> void:
 		var lose := minf(float(e[0]), float(e[0]) * sdt / maxf(float(e[1]), sdt))
 		e[0] = float(e[0]) - lose
 		e[1] = float(e[1]) - sdt
-		d.health -= lose
 		var last: Vector3 = e[2]
 		if Vector2(d.position.x - last.x, d.position.z - last.z).length() >= BLOOD_STEP:
 			e[2] = d.position
-			_add(d.position + Vector3(randf_range(-0.3, 0.3), 0, randf_range(-0.3, 0.3)), d._heading, randf_range(0.22, 0.5), 2, d.display_name)
-		if d.health <= 0.0:
+			_add(d.position + Vector3(_rng.randf_range(-0.3, 0.3), 0, _rng.randf_range(-0.3, 0.3)), d._heading, _rng.randf_range(0.22, 0.5), 2, d.display_name)
+		if d.lose_health(lose, null, "bled out after you shot it"):
 			_bleed.erase(id)
-			d.die("bled out after you shot it")
-			if d.dead:
-				Survival.note_kill(pl, d.species, 0.0)
-				pl.say("You", "%s bled out." % d.display_name)
+			Survival.note_kill(pl, d.species, 0.0)
+			pl.say("You", "%s bled out." % d.display_name)
 
 
 func _prints(pl: Player) -> void:

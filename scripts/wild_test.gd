@@ -54,7 +54,7 @@ func _process(_delta: float) -> void:
 	if _done:
 		return
 	_done = true
-	seed(4711)
+	Animals.seed_all(4711)
 	var rig: CameraRig = get_parent().rig
 	var map := Game.map
 	for z in range(14, map.n - 14, 2):
@@ -73,6 +73,9 @@ func _process(_delta: float) -> void:
 			var q := _at(k, side)
 			if map.in_bounds(q) and map.tree[map.idx_v(q)] != 0:
 				map.remove_tree(q)
+	# Level ground of its own: a new reserve has no flat square at the landing
+	# any more (Matt, 2026-12-13), and a thrown spear comes down short on a rise.
+	Game.terrain.blend_rect(Rect2i(_row.x - 6, _row.y - 8, 52, 17), Game.terrain.cell_height(_row), 3.0)
 	for d in Game.dinosaurs.duplicate():
 		d.die("old age")
 	for a in Game.livestock.animals.duplicate():
@@ -142,7 +145,7 @@ func _tracks() -> void:
 	_check(tr.read(allo.position).contains(", old,"), "later they are old")
 	tr.clock += Tracks.LAST
 	tr._poll = 0.0
-	tr._process(0.016)
+	tr.sim_tick(Sim.TICK)
 	_check(tr.marks.is_empty(), "and in time they are gone")
 	allo.die("old age")
 	# Blood: a wounded animal bleeds, leaves a trail and goes on losing health.
@@ -339,10 +342,10 @@ func _snare() -> void:
 	var t := Survival.target(_pl)
 	_check(String(t.get("survival", "")) == "snare" and not String(t.get("prompt", "")).begins_with("F:"), "set, nothing yet: " + String(t.get("prompt", "")))
 	sn.wait = 0.01
-	sn._process(0.05)
+	sn.sim_tick(0.05)
 	_check(not sn.caught, "nothing comes to it while he stands by")
 	_stand(_at(20))
-	sn._process(0.05)
+	sn.sim_tick(0.05)
 	_check(sn.caught, "with him gone it catches")
 	_stand(_at(0))
 	p["raw"] = 0
@@ -352,7 +355,7 @@ func _snare() -> void:
 	_check(int(p["raw"]) == Snare.MEAT and not sn.caught and sn.wait > 0.0, "the catch is meat, and it is set again")
 	sn.caught = true
 	sn.held = Snare.HOLDS
-	sn._process(0.05)
+	sn.sim_tick(0.05)
 	_check(not sn.caught, "left too long, something else has it")
 	var kept := JSON.parse_string(JSON.stringify(Camp.to_dict())) as Dictionary
 	_check(kept.has("snares") and (kept["snares"] as Array).size() == 1, "snares are saved")

@@ -25,6 +25,14 @@ extends Node3D
 ## clutch every `"breed"` days (`_breed`). A nest hatches after `"incubate"`
 ## days. No more are laid once dinosaurs, eggs, goats and pigs together reach
 ## `CEILING` (`room`).
+##
+## Parks (Matt, 2026-12-13): dinosaurs breed in parks too, by the same rules
+## and figures, unless spayed or neutered (`Dinosaur.sterile`). There a
+## female's group is her species in her exhibit (`group_of`) in place of a
+## herd, she lays only while her exhibit has room for the young (`pen_room`)
+## and she is content (`BREED_COMFORT`), and the hatchlings get the park's
+## genome for their species (`hatch_genome`), which sets how long they live.
+## Herds, rivals, hunting and the season are the reserve's alone.
 
 ## Per species: `life` days an animal lives (range), `grow` days to adult,
 ## `clutch` eggs, `breed` days between clutches, `incubate` days in the nest,
@@ -57,7 +65,7 @@ var _pop_day := -1
 const CEILING := 1500         # living dinosaurs, eggs, goats and pigs together (Matt, 2026-12-11: it was 240 dinosaurs and eggs, livestock apart)
 const BROWSE_KG := 350.0      # kilograms of leaves a whole tree is to a dinosaur
 const BROWSE_DAYS := 8.0      # days a stripped tree takes to come back into leaf
-var _browse := {}             # tree cell -> Vector2(leaves left 0..1, the clock then), only trees fed from
+var _browse := {}             # tree cell -> Vector3(leaves left 0..1, the clock then, strain then), only trees fed from
 const PASTURE_KG := 90.0      # kilograms of plants a whole patch of pasture is to a dinosaur
 const SENSE := 70.0           # meters a hunter notices prey or a carcass at
 const SCENT := 2000.0         # meters a hungry hunter finds its way to prey from: the whole island
@@ -135,8 +143,8 @@ var _mm: MultiMesh
 
 
 func _ready() -> void:
-	rng.seed = 90210
-	RenderingServer.global_shader_parameter_set("dry_season", 0.0)
+	rng.seed = Sim.seed_of("wildlife")
+	Sim.register("wildlife", self)
 	Game.day_started.connect(_close_day)
 	_mm = MultiMesh.new()
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -162,6 +170,24 @@ static func life_days(d: Dinosaur) -> float:
 	return lerpf(float(life[0]), float(life[1]), clampf((d.life_factor - 0.85) / 0.3, 0.0, 1.0))
 
 
+## The share of its species' life an animal made from a genome this complete
+## lives (Matt, 2026-12-13: less than full research on a species shortens its
+## animals' lives): GENOME_LIFE_LOW at the hatching threshold
+## (`Game.HATCH_GENOME`, 50%), all of it at 100%. A dinosaur's `genome` is
+## the species' when it hatched, from the lab or a nest (`hatch_genome`).
+const GENOME_LIFE_LOW := 0.4
+static func genome_life(genome: float) -> float:
+	return lerpf(GENOME_LIFE_LOW, 1.0, clampf((genome - Game.HATCH_GENOME) / (1.0 - Game.HATCH_GENOME), 0.0, 1.0))
+
+
+## The genome a hatchling gets: the park's research on its species, or a
+## whole one in a reserve, which has none.
+static func hatch_genome(sp: String) -> float:
+	if Game.has(&"all_research") or Game.research == null:
+		return 1.0
+	return float(Game.research.genome.get(sp, 1.0))
+
+
 ## A hatchling's traits: halfway between its mother's and father's (`genes`:
 ## her build, pace and lifespan factor, then his), with a little chance.
 func inherit(d: Dinosaur, genes: Array) -> void:
@@ -170,7 +196,7 @@ func inherit(d: Dinosaur, genes: Array) -> void:
 	d.build = clampf((float(genes[0]) + float(genes[3])) * 0.5 + rng.randfn(0.0, MUTATION), Dinosaur.TRAIT_LOW, Dinosaur.TRAIT_HIGH)
 	d.pace = clampf((float(genes[1]) + float(genes[4])) * 0.5 + rng.randfn(0.0, MUTATION), Dinosaur.TRAIT_LOW, Dinosaur.TRAIT_HIGH)
 	d.life_factor = clampf((float(genes[2]) + float(genes[5])) * 0.5 + rng.randfn(0.0, MUTATION), 0.85, 1.15)
-	d.model.set_size(d.size())
+	d._fill_row()
 
 
 const MUTATION := 0.03        # how far a hatchling's trait strays from its parents' mean (one deviation)
@@ -322,17 +348,19 @@ func water_near(c: Vector2i, reach: int) -> bool:
 
 # --- Each second ---------------------------------------------------------------
 
-func _process(delta: float) -> void:
-	if not Game.reserve:
-		return
-	var dt := Game.sim_dt(delta)
+## One tick of the reserve's herds, nests and rivals (`Sim`, slot "wildlife").
+func sim_tick(dt: float) -> void:
 	if dt <= 0.0:
 		return
+	# Leaves grow back and browsed trees heal or die in every park.
 	leaf_clock += dt * season_rate()
+	_tend_trees(dt)
+	if not Game.reserve:
+		_park_tick(dt)
+		return
 	_t -= dt
 	if _t <= 0.0:
 		_t += 1.0
-		RenderingServer.global_shader_parameter_set("dry_season", maxf(0.0, -sin(TAU * season_phase())))
 		_band()
 		_breed(1.0 / Game.DAY_LENGTH)
 		_tick_nests(1.0 / Game.DAY_LENGTH)
@@ -341,6 +369,15 @@ func _process(delta: float) -> void:
 	if _rival_t <= 0.0:
 		_rival_t = 2.0
 		_rivals()
+
+
+## A park's share of the above (2026-12-13): breeding and nests, once a second.
+func _park_tick(dt: float) -> void:
+	_t -= dt
+	if _t <= 0.0:
+		_t += 1.0
+		_breed(1.0 / Game.DAY_LENGTH)
+		_tick_nests(1.0 / Game.DAY_LENGTH)
 
 
 var _living: Dictionary[String, int] = {}
@@ -517,25 +554,20 @@ func _tidy(id: int) -> void:
 		return
 
 
-## A herd parts in two: the half further out along its longest line leaves
-## for ground of its own, the young with their mothers.
+## A herd parts in two (`Herds`): the half further out along its longest line
+## leaves for ground of its own, the young with their mothers.
 func _part(id: int) -> void:
 	var b: Dictionary = bands[id]
 	var members: Array = b["members"]
 	var center: Vector3 = b["center"]
-	var far: Dinosaur = members[0]
-	for m: Dinosaur in members:
-		if m.position.distance_squared_to(center) > far.position.distance_squared_to(center):
-			far = m
-	var axis := (far.position - center)
-	axis.y = 0.0
-	axis = axis.normalized() if axis.length() > 0.5 else Vector3.RIGHT
-	var grown: Array[Dinosaur] = []
+	var axis := Herds.part_way(members, center, 0.5)
+	if axis == Vector3.ZERO:
+		axis = Vector3.RIGHT
+	var adults: Array[Dinosaur] = []
 	for m: Dinosaur in members:
 		if m.growth >= 1.0:
-			grown.append(m)
-	grown.sort_custom(func(p: Dinosaur, q: Dinosaur) -> bool:
-		return (p.position - center).dot(axis) > (q.position - center).dot(axis))
+			adults.append(m)
+	var grown := Herds.by_way_out(adults, center, axis)
 	_counter += 1
 	var nid := _counter
 	var going := {}
@@ -634,13 +666,13 @@ func roam_goal(d: Dinosaur) -> Vector2i:
 					center = map.world_to_cell(o["center"])
 			if center != b["anchor"]:
 				for k in 6:
-					var c := center + Vector2i(randi_range(-4, 4), randi_range(-4, 4))
+					var c := center + Vector2i(Animals.rng.randi_range(-4, 4), Animals.rng.randi_range(-4, 4))
 					if map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == r:
 						return c
 		var e: Dictionary = ECO[d.species]
 		reach = int(float(e["range"]) * 0.6) if e.has("range") else int(e["spread"])
 	for k in 10:
-		var c := center + Vector2i(randi_range(-reach, reach), randi_range(-reach, reach))
+		var c := center + Vector2i(Animals.rng.randi_range(-reach, reach), Animals.rng.randi_range(-reach, reach))
 		if c != here and map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == r:
 			return c
 	return ParkMap.NO_CELL
@@ -662,10 +694,10 @@ func fresh_ground(d: Dinosaur, from: Vector2i, reach: int) -> Vector2i:
 	var best := ParkMap.NO_CELL
 	var best_s := 0.25
 	for k in 8:
-		var c := from + Vector2i(randi_range(-reach, reach), randi_range(-reach, reach))
+		var c := from + Vector2i(Animals.rng.randi_range(-reach, reach), Animals.rng.randi_range(-reach, reach))
 		if not map.in_bounds(c) or not map.is_walkable(c) or map.region_of(c) != r:
 			continue
-		var s := stock.pasture(c) + randf() * 0.1
+		var s := stock.pasture(c) + Animals.rng.randf() * 0.1
 		if s > best_s:
 			best_s = s
 			best = c
@@ -755,7 +787,7 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 	var best := ParkMap.NO_CELL
 	var best_d := SCENT * SCENT
 	var r := Game.map.region_of(h.cell())
-	var might := _might(h)
+	var might := Predation.might(h)
 	for id: int in bands:
 		var b: Dictionary = bands[id]
 		if territorial(b["species"]) or (b["members"] as Array).is_empty():
@@ -765,13 +797,13 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 			continue
 		# Only a herd with something in it the hunter could take.
 		for m: Dinosaur in b["members"]:
-			if _takes(h, m, might) and Game.map.region_of(m.cell()) == r:
+			if Predation.takes(h, m, might) and Game.map.region_of(m.cell()) == r:
 				best_d = dist
 				best = m.cell()
 				break
 	# Goats and pigs get the same respite as a species of dinosaur.
-	if Game.livestock != null and (int(_pop.get("livestock", RESPITE)) >= RESPITE or h.hunger >= STARVING):
-		var a := Game.livestock.nearest(h.position, r, false)
+	if Game.livestock != null and (population("livestock") >= RESPITE or h.hunger >= STARVING):
+		var a := Game.livestock.nearest(h.position, r)
 		if a != null and h.position.distance_squared_to(a.position) < best_d:
 			best = a.cell()
 	return best
@@ -781,59 +813,14 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 
 ## Where a hungry hunter with nothing in reach of its senses heads: the
 ## nearest herd or livestock within SCENT (NO_CELL: none).
-## Easy prey right by a hunter that is not hungry yet: livestock, or a young
-## or hurt animal it could take, within EASY_REACH. Null if none.
-func easy_prey(h: Dinosaur) -> Object:
-	var r := Game.map.region_of(h.cell())
-	var might := _might(h)
-	var best: Object = null
-	var best_d := EASY_REACH
-	for d in Game.dinosaurs:
-		if d.growth >= 0.7 and d.health >= 0.6 and _quarry_pull(h, d) >= 1.0:
-			continue
-		var dist := h.position.distance_to(d.position) * _quarry_pull(h, d)
-		if dist < best_d and _takes(h, d, might) and Game.map.region_of(d.cell()) == r:
-			best = d
-			best_d = dist
-	# A small hunter with its quarry about leaves the goats for it.
-	if best == null and quarry_cell(h) != ParkMap.NO_CELL:
-		return null
-	if Game.livestock != null and int(_pop.get("livestock", RESPITE)) >= RESPITE:
-		var a := Game.livestock.nearest(h.position, r, false)
-		if a != null and h.position.distance_to(a.position) < best_d:
-			best = a
-	return best
-
-
-## Where a small hunter that is peckish and has nothing easy by it goes: the
-## nearest natural quarry within QUARRY_SCENT (Matt, 2026-12-12: steer the
-## raptors to the Thescelosaurus; they lived on goats by their den). NO_CELL
-## for a big hunter or with none in reach.
-func quarry_cell(h: Dinosaur) -> Vector2i:
-	if not _quarry_hunter(h):
-		return ParkMap.NO_CELL
-	var r := Game.map.region_of(h.cell())
-	var might := _might(h)
-	var best := ParkMap.NO_CELL
-	var best_d := QUARRY_SCENT
-	for d in Game.dinosaurs:
-		if not ECO[d.species].get("quarry", false):
-			continue
-		var dist := h.position.distance_to(d.position)
-		if dist < best_d and _takes(h, d, might) and Game.map.region_of(d.cell()) == r:
-			best = d.cell()
-			best_d = dist
-	return best
-
-
 func prowl_cell(h: Dinosaur) -> Vector2i:
 	return _nearest_food(h)
 
 
-## What a hungry hunter goes after: what a packmate is already chasing, else
-## the likeliest animal it can tackle within SENSE (the young and the hurt
-## first, livestock for the small hunters). A Dinosaur, a Stock or null.
-func prey_for(h: Dinosaur) -> Object:
+## How many of each species are alive, and of goats and pigs ("livestock"),
+## counted once a day (`Predation.pick` asks first): the respite a scarce
+## species gets, and hunters going for what there is most of.
+func count_species() -> void:
 	if _pop_day != Game.day or _pop.is_empty():
 		_pop_day = Game.day
 		_pop.clear()
@@ -842,103 +829,11 @@ func prey_for(h: Dinosaur) -> Object:
 				_pop[d.species] = int(_pop.get(d.species, 0)) + 1
 		if Game.livestock != null:
 			_pop["livestock"] = Game.livestock.count()
-	var r := Game.map.region_of(h.cell())
-	for m in Game.dinosaurs:
-		if m != h and not m.dead and m.band == h.band and m.species == h.species and m.state == Dinosaur.State.HUNT \
-				and h._valid_prey(m._target) and h.position.distance_squared_to(m.position) < PACK_REACH * PACK_REACH:
-			return m._target
-	var might := _might(h)
-	var best: Object = null
-	var reach := SENSE * (Dinosaur.DESPERATE_SENSE if h.desperate() else 1.0)
-	var best_s := reach
-	for d in Game.dinosaurs:
-		var dist := h.position.distance_to(d.position)
-		if dist >= reach or not _takes(h, d, might) or Game.map.region_of(d.cell()) != r:
-			continue
-		var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
-		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defense / 25.0)
-		# Hunters go for what there is most of, so a species grown scarce gets a rest.
-		s *= clampf(RARE / maxf(1.0, float(_pop.get(d.species, 0))), 1.0, 3.0)
-		s *= _quarry_pull(h, d)
-		if s < best_s:
-			best_s = s
-			best = d
-	# Goats and pigs get the same respite as a species of dinosaur.
-	if Game.livestock != null and (int(_pop.get("livestock", RESPITE)) >= RESPITE or h.hunger >= STARVING):
-		var a := Game.livestock.nearest(h.position, r, false)
-		if a != null:
-			# A small hunter would rather have a goat than a fight (Matt, 2026-12-11).
-			var s := h.position.distance_to(a.position) * (0.6 if h.stomach() < 60.0 else 1.6)
-			if s < best_s:
-				best = a
-	return best
 
 
-## How much nearer a natural quarry (ECO "quarry": the Thescelosaurus) seems
-## to a hunter: a small hunter would rather have one than a goat (0.6 in
-## `prey_for`), the rest lean to it a little (Matt, 2026-12-12: raptors and
-## Allosaurus should catch it; the figures are ours).
-func _quarry_pull(h: Dinosaur, d: Dinosaur) -> float:
-	if not ECO[d.species].get("quarry", false):
-		return 1.0
-	return QUARRY_SMALL if _quarry_hunter(h) else QUARRY_BIG
-
-
-## A small hunter on land: the raptor (the Quetzalcoatlus fishes).
-func _quarry_hunter(h: Dinosaur) -> bool:
-	return h.stomach() < 60.0 and not h.fishes()
-
-
-## What a hunter can bring to a hunt with the packmates near it: the most
-## health its prey may have, and the damage a second they do together.
-func _might(h: Dinosaur) -> Vector2:
-	var limit := h.max_health() * (2.2 if h.hunger > 0.85 else 1.6)
-	var bite := float(h.data["attack"]) * lerpf(0.4, 1.0, h.growth)
-	for m in Game.dinosaurs:
-		if m == h or m.dead or m.band != h.band or m.species != h.species or m.growth < 0.5:
-			continue
-		if m.state == Dinosaur.State.SLEEP or h.position.distance_squared_to(m.position) > PACK_REACH * PACK_REACH:
-			continue
-		limit += m.max_health() * 1.1
-		bite += float(m.data["attack"]) * lerpf(0.4, 1.0, m.growth)
-	return Vector2(limit, bite)
-
-
-## Whether hunter `h` would go after `d`: another species, not too big, not a
-## hunter near its own size, and not prey that would hurt it badly before it
-## fell (a hunter already hurt leaves alone anything that hits back).
-func _takes(h: Dinosaur, d: Dinosaur, might: Vector2) -> bool:
-	if d.dead or d.carried or d.species == h.species or d.max_health() > might.x:
-		return false
-	# Asleep from a dart (a mission's stray): it cannot run or fight back.
-	if d.darted and d.state == Dinosaur.State.SLEEP:
-		return true
-	if d.is_carnivore() and d.max_health() > h.max_health() * 0.4:
-		return false
-	# Another hunter is a rival, not a meal: only a starving one hunts it
-	# (2026-12-11: the two giants were eating most of the raptors).
-	if d.is_carnivore() and h.hunger < STARVING:
-		return false
-	if ECO[d.species].get("safe", false) and d.growth >= 0.8 and d.health > 0.4:
-		return false
-	# A species down to its last few is left alone but by the starving, in a
-	# chase or an ambush alike (2026-12-11: hunters ate the Edmontosaurus out in
-	# a week on one island). `_pop` is counted once a day in `prey_for`.
-	if int(_pop.get(d.species, RESPITE)) < RESPITE and h.hunger < STARVING:
-		return false
-	var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
-	# Its herd's armed grown come to its defense, so they count too (2026-12-11:
-	# a founder Tyrannosaurus went for a Triceratops herd, lost two thirds of its
-	# health in half a minute and starved hurt).
-	if not d.is_carnivore():
-		var b := band_of(d)
-		if not b.is_empty():
-			for m: Dinosaur in b["members"]:
-				if m != d and not m.dead and m.guards() and m.position.distance_squared_to(d.position) < Dinosaur.DEFEND_REACH * Dinosaur.DEFEND_REACH:
-					defense += float(m.data["defense"])
-	if defense >= 18.0 and h.health < 0.55 and h.hunger < 0.85:
-		return false
-	return defense * d.max_health() * d.health / maxf(1.0, might.y) <= h.health * h.max_health() * (0.6 if h.hunger >= 0.85 else 0.4)
+## Of species `sp` (or "livestock") at the last count; `none` if not counted.
+func population(sp: String, none := RESPITE) -> int:
+	return int(_pop.get(sp, none))
 
 
 # --- Rivals ------------------------------------------------------------------
@@ -1021,14 +916,11 @@ func settle(winner: Dinosaur, loser: Dinosaur) -> void:
 # --- Breeding ----------------------------------------------------------------
 
 func _sire(f: Dinosaur) -> Dinosaur:
-	var b := band_of(f)
-	if b.is_empty():
-		return null
 	# The male with the most bouts and fights won (DinoRoutine sparring).
 	var best: Dinosaur = null
 	var reach := MATE_REACH_HUNTER if f.is_carnivore() else MATE_REACH
-	for m: Dinosaur in b["members"]:
-		if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0 \
+	for m: Dinosaur in group_of(f):
+		if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0 and not m.sterile \
 				and m.position.distance_squared_to(f.position) < reach * reach \
 				and (best == null or m.wins > best.wins):
 			best = m
@@ -1044,8 +936,8 @@ func leading_female(f: Dinosaur) -> Dinosaur:
 	if not f.is_carnivore() or int(ECO[f.species]["herd"]) < PACK_LEADS:
 		return null
 	var best: Dinosaur = null
-	for m: Dinosaur in band_of(f).get("members", []):
-		if m.male or m.dead or m.growth < 1.0 or m.age > life_days(m) * 0.9:
+	for m: Dinosaur in group_of(f):
+		if m.male or m.dead or m.sterile or m.growth < 1.0 or m.age > m.lifespan() * 0.9:
 			continue
 		if best == null or m.age > best.age:
 			best = m
@@ -1054,33 +946,119 @@ func leading_female(f: Dinosaur) -> Dinosaur:
 
 ## Why a grown female is not on her way to a clutch ("" if she is).
 func breeding_block(f: Dinosaur) -> String:
+	if f.sterile:
+		return "Spayed"
 	if f.growth < 1.0:
 		return "Not grown yet"
-	if f.age > life_days(f) * 0.9:
+	if not Game.reserve and not in_pen(f):
+		return "Lays only in an exhibit"
+	if f.age > f.lifespan() * 0.9:
 		return "Too old to breed"
 	# A hunter is hungry most of the time between kills: only a starving one waits.
 	if f.hunger > (GRAZER_BREED if not f.is_carnivore() else HUNTER_BREED if float(f.data["mass"]) < BIG_HUNTER else BIG_HUNTER_BREED) or f.thirst > 0.7:
 		return "Too hungry or thirsty to breed"
 	if f.health < 0.5:
 		return "Too hurt to breed"
+	if not Game.reserve and f.comfort < BREED_COMFORT:
+		return "Too unhappy to breed"
 	var lead := leading_female(f)
 	if lead != null and lead != f:
 		return "Only the leading female of her %s lays" % group_word(f.species)
 	if _sire(f) == null:
-		for m: Dinosaur in band_of(f).get("members", []):
+		var neutered := false
+		for m: Dinosaur in group_of(f):
 			if m.male and m.growth >= 1.0 and not m.dead and m.beaten <= 0.0:
-				return "Her mate is too far away"
-		return "No grown male in her %s" % group_word(f.species)
+				if not m.sterile:
+					return "Her mate is too far away"
+				neutered = true
+		var group := group_word(f.species) if Game.reserve else "exhibit"
+		return ("Every grown male in her %s is neutered" if neutered else "No grown male in her %s") % group
 	# A hunter species down to its last few breeds whatever the prey, or the
 	# old founders of a scarce species die out with no young behind them.
 	# Nor is one with no young or eggs on the island at all: a whole generation
 	# held back for want of prey grew old together and died out (rng 7, day 35).
-	if f.is_carnivore() and prey_days() < PREY_DAYS and _count(f.species) >= HUNTERS_FEW \
+	if Game.reserve and f.is_carnivore() and prey_days() < PREY_DAYS and _count(f.species) >= HUNTERS_FEW \
 			and _count(f.species + "/young") > 0:
 		return "Too little prey on the island"
 	if full():
 		return "The island is full"
+	if not Game.reserve and pen_room(f) <= 0:
+		return "No room in her exhibit for young"
 	return ""
+
+
+# --- Breeding in a park (Matt, 2026-12-13) --------------------------------------
+
+## A park's female lays only at this comfort or more (ours): a miserable
+## animal does not breed, so a good exhibit is the one that fills itself.
+const BREED_COMFORT := 0.35
+var _pens := {}               # "species/region" -> Array[Dinosaur]: who breeds together in a park
+var _pen_used := {}           # region -> cells its animals and eggs need ("space")
+var _pens_at := -INF
+
+
+## Whether a park's dinosaur is in an exhibit (not loose or carried).
+func in_pen(d: Dinosaur) -> bool:
+	return not d.loose and not d.carried and Game.map.is_exhibit(d.exhibit_region())
+
+
+## The animals a dinosaur breeds with: its herd in a reserve; in a park the
+## grown and young of its species in its exhibit (counted once a second).
+func group_of(d: Dinosaur) -> Array:
+	if Game.reserve:
+		return band_of(d).get("members", [])
+	_count_pens()
+	return _pens.get("%s/%d" % [d.species, d.exhibit_region()], [])
+
+
+func _count_pens(now_too := false) -> void:
+	var now := Game.day * Game.DAY_LENGTH + Game.day_time * Game.DAY_LENGTH
+	if not now_too and absf(now - _pens_at) < 1.0:
+		return
+	_pens_at = now
+	_pens.clear()
+	_pen_used.clear()
+	var map := Game.map
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or d.loose:
+			continue
+		var r := d.exhibit_region()
+		if not map.is_exhibit(r):
+			continue
+		var key := "%s/%d" % [d.species, r]
+		if not _pens.has(key):
+			_pens[key] = []
+		(_pens[key] as Array).append(d)
+		_pen_used[r] = float(_pen_used.get(r, 0.0)) + float(d.data["space"])
+	for nest in nests:
+		var r := nest_region(nest)
+		_pen_used[r] = float(_pen_used.get(r, 0.0)) + float(Game.SPECIES[String(nest["species"])]["space"]) * int(nest["eggs"])
+
+
+## Lets go of `d`, which is being removed and freed (`Dinosaur.remove`): the
+## park's breeding groups are counted once a second and a reserve's herds
+## list their members, and both are read without a check.
+func forget(d: Dinosaur) -> void:
+	for key: String in _pens:
+		(_pens[key] as Array).erase(d)
+	for id: int in bands:
+		(bands[id]["members"] as Array).erase(d)
+
+
+## The region a nest lies in.
+func nest_region(nest: Dictionary) -> int:
+	return Game.map.region_of(Game.map.world_to_cell(Vector3(float(nest["x"]), 0, float(nest["z"]))))
+
+
+## How many more of her species a park female's exhibit has room for: its
+## ground and pool (as her comfort counts them) against the `"space"` every
+## animal in it and every egg in its nests needs. So breeding stops before the
+## exhibit is crowded, and a bigger exhibit holds more. A reserve has only `room`.
+func pen_room(f: Dinosaur) -> int:
+	_count_pens()
+	var r := f.exhibit_region()
+	var free := float(Game.map.region_size(r) + f.swim_area(r)) - float(_pen_used.get(r, 0.0))
+	return maxi(0, floori(free / float(f.data["space"])))
 
 
 ## How many days the island's prey would feed its hunters: the meat on every
@@ -1137,18 +1115,18 @@ func prey_days() -> float:
 
 
 func _breed(days: float) -> void:
+	if not Game.reserve:
+		_count_pens(true)
 	for f in Game.dinosaurs:
-		if f.dead or f.male or f.carried or f.growth < 1.0:
+		if f.dead or f.male or f.carried or f.sterile or f.growth < 1.0:
 			continue
 		if breeding_block(f) != "":
 			continue
-		f.breed_t += days
 		var e: Dictionary = ECO[f.species]
-		if f.breed_t < float(e["breed"]) or f.state == Dinosaur.State.SLEEP or f._in_water():
+		# Due while asleep or in the water, she lays later (Breeding.clock).
+		if not Breeding.clock(f, days, float(e["breed"]), 1.0, f.state == Dinosaur.State.SLEEP or f._in_water()):
 			continue
-		f.breed_t = 0.0
-		var clutch: Array = e["clutch"]
-		var n := mini(rng.randi_range(int(clutch[0]), int(clutch[1])), room())
+		var n := Breeding.brood(rng, e["clutch"], room() if Game.reserve else mini(room(), pen_room(f)))
 		if n <= 0:
 			continue
 		var father := _sire(f)
@@ -1157,6 +1135,8 @@ func _breed(days: float) -> void:
 			"sire": father.number if father != null else -1,
 			"genes": [f.build, f.pace, f.life_factor] + ([father.build, father.pace, father.life_factor] if father != null else [f.build, f.pace, f.life_factor])})
 		_draw_nests()
+		if not Game.reserve:
+			_count_pens(true)
 		Game.post("%s laid %d egg%s." % [f.display_name, n, "" if n == 1 else "s"], "info", true)
 
 
@@ -1169,14 +1149,21 @@ func _tick_nests(days: float) -> void:
 		nests.erase(nest)
 		changed = true
 		var c := Game.map.world_to_cell(Vector3(float(nest["x"]), 0, float(nest["z"])))
+		var sp: String = nest["species"]
 		if not Game.map.is_walkable(c):
 			c = Game.map.nearest_walkable(c, 12)
 			if c == ParkMap.NO_CELL:
-				Game.post("A %s nest was lost to the water." % String(Game.SPECIES[String(nest["species"])]["name"]), "info", true)
+				Game.post("A %s nest was lost to the water." % String(Game.SPECIES[sp]["name"]), "info", true)
 				continue
-		var sp: String = nest["species"]
+		if not Game.reserve and not Game.map.is_exhibit(Game.map.region_of(c)):
+			# Its exhibit was opened up or built over: the rangers take the
+			# eggs to the hatchery, and the young wait there to be released.
+			for k in int(nest["eggs"]):
+				Game.research.hatchlings.append(sp)
+			Game.post("Rangers took %s nest outside any exhibit to the hatchery." % Advisor.an(String(Game.SPECIES[sp]["name"])), "info")
+			continue
 		for k in int(nest["eggs"]):
-			var d := BuildTool.spawn_dino(sp, c, 1.0, 0.0)
+			var d := BuildTool.spawn_dino(sp, c, hatch_genome(sp), 0.0)
 			d.position += Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
 			d.male = rng.randf() < 0.5
 			d.mother = int(nest["mother"])
@@ -1185,7 +1172,10 @@ func _tick_nests(days: float) -> void:
 			d.band = int(nest["band"]) if bands.has(int(nest["band"])) and bands[int(nest["band"])]["species"] == sp else 0
 			d.hunger = 0.3
 			born_today += 1
-		Game.post("%d %s hatched." % [int(nest["eggs"]), Game.SPECIES[sp]["name"]], "good", true)
+		if Game.reserve:
+			Game.post("%d %s hatched." % [int(nest["eggs"]), Game.SPECIES[sp]["name"]], "good", true)
+		else:
+			Game.post("%d %s hatched in %s." % [int(nest["eggs"]), Game.SPECIES[sp]["name"], Game.map.exhibit_name(Game.map.region_of(c))], "good")
 	if changed:
 		_draw_nests()
 
@@ -1259,6 +1249,48 @@ func take_egg(nest: Dictionary, thief: Dinosaur) -> void:
 		nests.erase(nest)
 		Game.post("%s ate a %s nest's eggs." % [thief.display_name, String(Game.SPECIES[String(nest["species"])]["name"])], "info", true)
 	_draw_nests()
+
+
+## Where `nest` is in `nests`, by identity (two nests may read the same), or -1.
+func nest_index(nest: Dictionary) -> int:
+	for i in nests.size():
+		if is_same(nests[i], nest):
+			return i
+	return -1
+
+
+## The nest a ray from the camera meets first before `max_t`: a Nest, or null.
+func pick_nest(from: Vector3, dir: Vector3, max_t: float) -> Nest:
+	var best: Nest = null
+	for nest in nests:
+		var n := Nest.new(nest)
+		var p := n.position() + Vector3(0, 0.2, 0)
+		var t := (p - from).dot(dir)
+		if t > 0.0 and t < max_t and (from + dir * t).distance_to(p) < 1.1 * n.scale():
+			max_t = t
+			best = n
+	return best
+
+
+## Moves a nest to the middle of `cell` (the player's airlift, Nest). Its
+## parents stay where they are: a nest set down in another exhibit hatches
+## there without them.
+func move_nest(nest: Dictionary, cell: Vector2i) -> void:
+	var p := Game.map.cell_center(cell)
+	nest["x"] = p.x
+	nest["z"] = p.z
+	_draw_nests()
+	_count_pens(true)
+
+
+## Takes a nest away whole (sold: Research.sell_nest).
+func remove_nest(nest: Dictionary) -> void:
+	var i := nest_index(nest)
+	if i < 0:
+		return
+	nests.remove_at(i)
+	_draw_nests()
+	_count_pens(true)
 
 
 ## The nest nearest a point on the ground, for the inspector's hint (or {}).
@@ -1336,50 +1368,35 @@ func _leaf_clock() -> float:
 
 
 # --- Seasons -------------------------------------------------------------------
-# A reserve has a wet and a dry season (2026-12-11, ours): grass and leaves grow
-# back at `season_rate()`, from 1 + SEASON_SWING at the height of the rains to
-# 1 - SEASON_SWING at the height of the dry, a full turn every SEASON_DAYS. The
-# mean is 1, so a whole year feeds what it did before seasons. The island
-# starts at the beginning of the wet season.
-const SEASON_DAYS := 24.0
-const SEASON_SWING := 0.6
-var leaf_clock := 0.0
+# The island's wet and dry seasons are `Season` (scripts/season.gd), in parks
+# too since 2026-12-13. These wrappers stay for the code that asks Wildlife.
+var leaf_clock := 0.0         # game-seconds of growing the trees have known, at `Season.rate()`
 
 
-## 0..1 through the year: 0 the start of the rains, 0.5 the start of the dry.
 static func season_phase() -> float:
-	return fposmod((Game.day - 1 + Game.day_time) / SEASON_DAYS + season_shift, 1.0)
+	return Season.phase()
 
 
-## --season=F: start that share of the way through the year (pictures, tests).
-static var season_shift := 0.0
-
-
-## How fast grass and leaves grow back, as a share of the usual (parks: 1).
+## How fast grass and leaves grow back, as a share of the usual.
 static func season_rate() -> float:
-	if not Game.reserve:
-		return 1.0
-	return 1.0 + SEASON_SWING * sin(TAU * season_phase())
+	return Season.rate()
 
 
 static func wet_season() -> bool:
-	return season_phase() < 0.5
+	return Season.wet()
 
 
 ## "Wet season, day 3 of 12" for the Reserve window.
 static func season_text() -> String:
-	var into := season_phase() * SEASON_DAYS
-	var half := SEASON_DAYS * 0.5
-	var day := int(fmod(into, half)) + 1
-	return "%s season, day %d of %d" % ["Wet" if wet_season() else "Dry", day, int(half)]
+	return Season.text()
 
 
-## Leaves left on the tree at `c`, 0..1.
+## Leaves left on the tree at `c`, 0..1 (none on a dead one).
 func browse(c: Vector2i) -> float:
 	var e: Variant = _browse.get(c)
 	if e == null:
-		return 1.0
-	return minf(1.0, (e as Vector2).x + (_leaf_clock() - (e as Vector2).y) / (BROWSE_DAYS * Game.DAY_LENGTH))
+		return 0.0 if _dead.has(c) else 1.0
+	return minf(1.0, (e as Vector3).x + (_leaf_clock() - (e as Vector3).y) / (BROWSE_DAYS * Game.DAY_LENGTH))
 
 
 ## `want` and the answer are in ordinary trees' worth of leaves. A giant tree
@@ -1387,12 +1404,187 @@ func browse(c: Vector2i) -> float:
 const GIANT_LEAVES := 5.0
 
 func take_browse(c: Vector2i, want: float) -> float:
+	var e: Variant = _browse.get(c)
+	if e == null and _dead.has(c):
+		return 0.0
 	var have := browse(c)
+	var strained := 0.0 if e == null else _strain_now(e)
 	var k := GIANT_LEAVES if Game.map.is_giant(c) else 1.0
 	var got := minf(have * k, want)
 	if got > 0.0:
-		_browse[c] = Vector2(have - got / k, _leaf_clock())
+		_browse[c] = Vector3(have - got / k, _leaf_clock(), strained)
 	return got
+
+
+# --- Trees browsed to death ------------------------------------------------------
+# Matt, 2026-12-13: overgrazing shows, and "trees stripped often lose leaves and
+# eventually die, slowly enough that a balanced herd doesn't flatten its
+# exhibit". The same in a park and a reserve (his rule: one way for both). The
+# figures are ours. A tree is strained while its leaves are under `STRAIN_BELOW`
+# and heals while they are over it: a tree browsed bare and left to grow back
+# spends `STRAIN_BELOW` x `BROWSE_DAYS` (3.2) days under, then heals. Browsed
+# again as soon as it has leaves on it, it never gets over. `STRAIN_DAYS` days
+# under (in all) kill it; `HEAL_DAYS` days over heal all strain. Leaves grow back
+# in a straight line between bites, so how long it has been under is worked
+# out when it is next looked at (`_strain_now`), and nothing is stepped a tick.
+# On the leaf clock, so a dry season, when leaves come back slower, is harder.
+#   Browsed bare each time its leaves are back to 0.25 (as soon as it can be
+#   browsed again) or 0.4, it dies in about 8 days; to 0.5 in about 13, 0.625
+#   about 22, 0.7 about 42, 0.75 about 80; back in full leaf, never. Animals
+#   take the leafier tree (`Dinosaur._nearest_tree`), so a tree is browsed low
+#   again only where the browsers eat more leaves than their trees grow.
+# A dead tree stands bare as a snag for `SNAG_DAYS` and then falls
+# (`map.remove_tree`). After `RETURN_DAYS` a new tree grows on the same cell,
+# with few leaves at first, once the grass there is no longer grazed down
+# (`SAPLING_GRASS`) and nothing has been put there; a snag the player clears is
+# gone for good. `life(c)` (1 healthy, 0 dead) dulls a strained tree's leaves
+# and grays a dead one (GrazeMarks, the tree shaders).
+const STRAIN_BELOW := 0.4
+const STRAIN_DAYS := 8.0
+const HEAL_DAYS := 8.0
+const SNAG_DAYS := 4.0
+const RETURN_DAYS := 12.0
+const SAPLING_GRASS := 0.6
+const SAPLING_LEAVES := 0.3
+const TEND_EVERY := 1.0        # game-seconds between looks over some of the trees
+const TEND_SOME := 48          # browsed trees looked at each time (dead ones: all)
+var _dead := {}               # tree cell -> Vector3(tree kind, the clock it died or fell, 0 standing / 1 fallen)
+var trees_died := 0            # since the park began
+var trees_died_today := 0
+var died_where := {}           # region -> trees browsed to death in it lately (Paula's advice; halves each day)
+var died_in := {}              # region -> trees browsed to death in it in all
+var _tend_t := 0.0
+var _tend_keys: Array = []
+
+
+## For the park's checksum: browsed trees as saved, dead ones, all that died.
+func tree_sum() -> String:
+	var browsed := 0
+	for c: Vector2i in _browse:
+		if _keeps(c):
+			browsed += 1
+	return "browsed=%d dead=%d died=%d" % [browsed, _dead.size(), trees_died]
+
+
+## For test runs: trees standing, browsed ones that are thin (under half
+## their leaves) or strained (over half way to dying), dead ones standing.
+func forest_text() -> String:
+	var map := Game.map
+	var standing := 0
+	for i in map.n * map.n:
+		if map.tree[i] != 0:
+			standing += 1
+	var thin := 0
+	var strained := 0
+	for c: Vector2i in _browse:
+		thin += 1 if browse(c) < 0.5 else 0
+		strained += 1 if strain(c) > 0.5 else 0
+	return "standing=%d browsed=%d thin=%d strained=%d snags=%d" % [standing, _browse.size(), thin, strained, snags().size()]
+
+
+## Whether a browsed tree is saved: not back in full leaf, or still strained.
+func _keeps(c: Vector2i) -> bool:
+	return (browse(c) < 0.99 or strain(c) >= 0.001) and Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0
+
+
+## Strain of a browsed tree as of now, from what it was at its last bite.
+func _strain_now(e: Vector3) -> float:
+	var span := maxf(0.0, _leaf_clock() - e.y)
+	var under := clampf((STRAIN_BELOW - e.x) * BROWSE_DAYS * Game.DAY_LENGTH, 0.0, span)
+	return maxf(0.0, e.z + under / (STRAIN_DAYS * Game.DAY_LENGTH) - (span - under) / (HEAL_DAYS * Game.DAY_LENGTH))
+
+
+## How strained the tree at `c` is, 0 to 1 (1: it dies).
+func strain(c: Vector2i) -> float:
+	if _dead.has(c):
+		return 1.0
+	var e: Variant = _browse.get(c)
+	return 0.0 if e == null else minf(1.0, _strain_now(e))
+
+
+## The tree at `c` as drawn: 1 healthy, toward 0.15 as strain grows, 0 dead.
+func life(c: Vector2i) -> float:
+	if _dead.has(c):
+		return 0.0
+	var e: Variant = _browse.get(c)
+	return 1.0 if e == null else lerpf(1.0, 0.15, minf(1.0, _strain_now(e)))
+
+
+## Whether the tree at `c` has been browsed to death (still standing or fallen).
+func is_dead_tree(c: Vector2i) -> bool:
+	return _dead.has(c)
+
+
+## Dead trees standing as snags (GrazeMarks draws them bare).
+func snags() -> Array:
+	var out: Array = []
+	for c: Vector2i in _dead:
+		if (_dead[c] as Vector3).z < 0.5:
+			out.append(c)
+	return out
+
+
+## Every tick: some of the browsed trees are looked at (dead of their strain,
+## or back in full leaf and forgotten), and every dead one (fallen yet, grown
+## back yet).
+func _tend_trees(dt: float) -> void:
+	_tend_t -= dt
+	if _tend_t > 0.0:
+		return
+	_tend_t += TEND_EVERY
+	var map := Game.map
+	if _tend_keys.is_empty():
+		_tend_keys = _browse.keys()
+	for n in mini(TEND_SOME, _tend_keys.size()):
+		var c: Vector2i = _tend_keys.pop_back()
+		var e: Variant = _browse.get(c)
+		if e == null:
+			continue
+		if not map.in_bounds(c) or map.tree[map.idx_v(c)] == 0:
+			_browse.erase(c)   # cleared or bulldozed
+			continue
+		var now := _strain_now(e)
+		if now >= 1.0:
+			_kill_tree(c)
+		elif now <= 0.0 and browse(c) >= 1.0:
+			_browse.erase(c)   # whole again: as if never browsed
+	if _dead.is_empty():
+		return
+	for c: Vector2i in _dead.keys():
+		var d: Vector3 = _dead[c]
+		var since := _leaf_clock() - d.y
+		if d.z < 0.5:
+			if map.tree[map.idx_v(c)] == 0:
+				_dead.erase(c)   # the player took the snag away
+			elif since >= SNAG_DAYS * Game.DAY_LENGTH:
+				_dead[c] = Vector3(d.x, _leaf_clock(), 1.0)
+				map.remove_tree(c)
+		elif since >= RETURN_DAYS * Game.DAY_LENGTH:
+			var kind := int(d.x)
+			if map.tree[map.idx_v(c)] != 0 or not map.can_place_tree(c, kind):
+				# Something stands there now (a building, a path, a tree planted
+				# by hand): nothing grows back.
+				if map.tree[map.idx_v(c)] != 0 or map.bld[map.idx_v(c)] != null or map.path[map.idx_v(c)] != 0 \
+						or map.road[map.idx_v(c)] != 0 or map.track[map.idx_v(c)] != 0 or not map.is_walkable(c):
+					_dead.erase(c)
+				continue
+			if Game.livestock.pasture(c) < SAPLING_GRASS:
+				continue   # grazed down: the seedlings are eaten as they come up
+			_dead.erase(c)
+			if map.add_tree(c, true, kind):
+				_browse[c] = Vector3(SAPLING_LEAVES, _leaf_clock(), 0.0)
+
+
+func _kill_tree(c: Vector2i) -> void:
+	var map := Game.map
+	_browse.erase(c)
+	_forage.erase(c)
+	_dead[c] = Vector3(float(map.tree[map.idx_v(c)]), _leaf_clock(), 0.0)
+	trees_died += 1
+	trees_died_today += 1
+	var r := map.region_of(c)
+	died_where[r] = float(died_where.get(r, 0.0)) + 1.0
+	died_in[r] = int(died_in.get(r, 0)) + 1
 
 
 ## Forage for the owner (Matt, 2026-12-12): "Not every tree should have
@@ -1408,7 +1600,7 @@ var _forage := {}             # bearing tree cell -> Vector2(forage left 0..1, t
 
 
 func bears(c: Vector2i) -> bool:
-	if not Game.map.in_bounds(c) or Game.map.tree[Game.map.idx_v(c)] == 0 or Game.map.is_giant(c):
+	if not Game.map.in_bounds(c) or Game.map.tree[Game.map.idx_v(c)] == 0 or Game.map.is_giant(c) or _dead.has(c):
 		return false
 	if all_bear:
 		return true
@@ -1504,11 +1696,18 @@ func census() -> Dictionary:
 
 
 func _close_day(day: int) -> void:
+	var trees_lost := trees_died_today
+	trees_died_today = 0
+	for r: int in died_where.keys():
+		died_where[r] = float(died_where[r]) * 0.5
+		if float(died_where[r]) < 0.1:
+			died_where.erase(r)
 	if not Game.reserve:
 		return
 	var row := census()
 	row["day"] = day - 1
 	row["born"] = born_today
+	row["trees_died"] = trees_lost
 	var died := 0
 	for cause: String in died_today:
 		died += int(died_today[cause])
@@ -1535,15 +1734,19 @@ func to_dict() -> Dictionary:
 		saved[str(id)] = [b["species"], (b["anchor"] as Vector2i).x, (b["anchor"] as Vector2i).y, b["move_t"]]
 	var leaves: Array = []
 	for c: Vector2i in _browse:
-		var left := browse(c)
-		if left < 0.99 and Game.map.in_bounds(c) and Game.map.tree[Game.map.idx_v(c)] != 0:
-			leaves.append([c.x, c.y, snappedf(left, 0.01)])
+		if _keeps(c):
+			leaves.append([c.x, c.y, snappedf(browse(c), 0.01), snappedf(strain(c), 0.001)])
+	var dead: Array = []
+	for c: Vector2i in _dead:
+		var d: Vector3 = _dead[c]
+		dead.append([c.x, c.y, int(d.x), snappedf((_leaf_clock() - d.y) / Game.DAY_LENGTH, 0.01), int(d.z)])
 	var picked: Array = []
 	for c: Vector2i in _forage:
 		var left := forage_left(c)
 		if left < 0.99 and bears(c):
 			picked.append([c.x, c.y, snappedf(left, 0.01)])
 	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves, "forage": picked,
+		"dead_trees": dead, "trees_died": trees_died, "trees_died_today": trees_died_today, "died_where": died_where, "died_in": died_in,
 		"born_today": born_today, "died_today": died_today, "kills_today": kills_today, "lost_today": lost_today, "camp": Camp.to_dict(), "outpost": Outpost.to_dict()}
 
 
@@ -1569,8 +1772,22 @@ func from_dict(d: Dictionary) -> void:
 	for row: Dictionary in d.get("history", []):
 		history.append(row)
 	_browse.clear()
+	_tend_keys.clear()
 	for row: Array in d.get("browse", []):
-		_browse[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())
+		_browse[Vector2i(int(row[0]), int(row[1]))] = Vector3(float(row[2]), _leaf_clock(), float(row[3]) if row.size() > 3 else 0.0)
+	_dead.clear()
+	for row: Array in d.get("dead_trees", []):
+		_dead[Vector2i(int(row[0]), int(row[1]))] = Vector3(float(row[2]), _leaf_clock() - float(row[3]) * Game.DAY_LENGTH, float(row[4]))
+	trees_died = int(d.get("trees_died", 0))
+	trees_died_today = int(d.get("trees_died_today", 0))
+	died_where.clear()
+	var where: Dictionary = d.get("died_where", {})
+	for key: Variant in where:
+		died_where[int(key)] = float(where[key])
+	died_in.clear()
+	var total: Dictionary = d.get("died_in", {})
+	for key: Variant in total:
+		died_in[int(key)] = int(total[key])
 	_forage.clear()
 	for row: Array in d.get("forage", []):
 		_forage[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())

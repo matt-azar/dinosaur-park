@@ -1,0 +1,434 @@
+//! The ground's mesh: `Terrain._build_chunk` in the library (2026-12-13).
+//! A chunk of up to `CHUNK` x `CHUNK` cells comes out as the five arrays the
+//! script hands to `ArrayMesh.add_surface_from_arrays`: two triangles a cell,
+//! six vertices each (not shared, as the script made them), with a smooth
+//! normal, a tint, the ground textures' weights in UV and UV2.x, and in
+//! UV2.y the code that tells the terrain shader what way (path, road, track,
+//! crossing, verge) is laid on the cell and how it joins its neighbors.
+//!
+//! What lies on each cell is read off the map (`surface`, `ParkMap._cell_surface`),
+//! and so are the bends of roads (`bendCode`, `ParkMap.bend_code`). The tint's
+//! noise is the engine's (`FastNoiseLite`, seed 5): the script fills a grid of
+//! it once a corner and passes it in.
+//!
+//! Every value is the script's to the bit: each step follows the GDScript
+//! (`MapRef.ground_chunk`, scripts/map_ref.gd), in doubles where GDScript
+//! computes in doubles and in 32-bit floats where it is a `Vector3`, `Vector2`
+//! or `Color`. `--nativetest` compares every chunk of a map byte for byte.
+//!
+//! Threads: `build` only reads the map and writes its own output, so it may
+//! run on any thread, as long as nothing writes the map meanwhile.
+const std = @import("std");
+const gd = @import("gdext.zig");
+const map_zig = @import("map.zig");
+const Map = map_zig.Map;
+
+/// Terrain.CHUNK: cells a side of a chunk.
+pub const CHUNK: i64 = 32;
+
+// Terrain.SURFACE_*: what lies on a cell.
+pub const SURFACE_NONE: u8 = 0;
+pub const SURFACE_PATH: u8 = 1;
+pub const SURFACE_TRACK: u8 = 2;
+pub const SURFACE_TREES: u8 = 3;
+pub const SURFACE_WORN: u8 = 4;
+pub const SURFACE_ROAD: u8 = 5;
+pub const SURFACE_CROSSING: u8 = 6;
+pub const SURFACE_BRIDGE: u8 = 7;
+pub const SURFACE_HOLE: u8 = 8;
+
+// Terrain.WAY_*: the kind of way in a cell's UV2.y code.
+const WAY_PATH: i64 = 1;
+const WAY_ROAD: i64 = 2;
+const WAY_TRACK: i64 = 3;
+const WAY_CROSSING: i64 = 4;
+const WAY_VERGE: i64 = 6;
+
+/// `build`'s options: what the script's Callables would have said.
+pub const USE_SURFACE: i64 = 1; // `cell_surface` is set: the map says what lies on cells
+pub const USE_BENDS: i64 = 2; // `cell_bend` is set: roads bend
+
+/// ParkMap._cell_surface: what lies on cell (cx, cz), a SURFACE_* value.
+/// Off the map: nothing.
+pub fn surface(m: *const Map, cx: i64, cz: i64) u8 {
+    if (!m.inBounds(cx, cz)) return SURFACE_NONE;
+    const i = m.index(cx, cz);
+    const b = m.bridge[i];
+    const f = m.flags[i];
+    if ((b & map_zig.BRIDGE_OVER) != 0) {
+        // A footbridge over land: the road runs on under it, bare ground under its stairs.
+        return if ((f & map_zig.ROAD) != 0) SURFACE_ROAD else SURFACE_NONE;
+    }
+    if (b != 0) return SURFACE_BRIDGE;
+    if ((f & map_zig.ROAD) != 0) return if ((f & map_zig.PATH) != 0) SURFACE_CROSSING else SURFACE_ROAD;
+    if ((f & map_zig.PATH) != 0) return SURFACE_PATH;
+    if ((f & map_zig.TRACK) != 0) return SURFACE_TRACK;
+    if ((f & map_zig.BUILT) != 0) return if (m.hole[i] != 0) SURFACE_HOLE else SURFACE_WORN;
+    if (m.tree[i] != 0 and (f & map_zig.WATER) == 0) return SURFACE_TREES;
+    return SURFACE_NONE;
+}
+
+// --- Bends (ParkMap.bend_code and what it calls) ------------------------------
+
+/// ParkMap._bend_kind: 1 plain road, 0 ground a curve may be drawn on, 2 anything else.
+fn bendKind(m: *const Map, x: i64, z: i64) i64 {
+    if (!m.inBounds(x, z)) return 2;
+    const i = m.index(x, z);
+    if (m.bridge[i] != 0) return 2;
+    const f = m.flags[i];
+    if ((f & map_zig.ROAD) != 0) return if ((f & map_zig.PATH) != 0) 2 else 1;
+    return if ((f & (map_zig.PATH | map_zig.TRACK)) != 0) 2 else 0;
+}
+
+/// ParkMap._is_bend.
+fn isBend(m: *const Map, gx: i64, gz: i64, sx: i64, sz: i64) bool {
+    if (bendKind(m, gx, gz) != 0) return false;
+    const top = m.n - 1;
+    for (0..5) |u| {
+        for (0..5) |v| {
+            const iu: i64 = @intCast(u);
+            const iv: i64 = @intCast(v);
+            if (iu + iv == 0) continue;
+            const x = gx + iu * sx;
+            const z = gz + iv * sz;
+            const k = bendKind(m, x, z);
+            if (iu == 4 or iv == 4) {
+                // Nothing to drive on outside the curve (a bridge counts).
+                if (k == 1 or m.bridge[m.index(std.math.clamp(x, 0, top), std.math.clamp(z, 0, top))] != 0 or m.isRoad(x, z)) return false;
+            } else if (k != 1) return false;
+        }
+    }
+    return true;
+}
+
+/// ParkMap.bend_code (`_find_bend`): 0, or 1 + kind * 100 + quadrant * 25 +
+/// iu * 5 + iv (see park_map.gd, "Bends"). 0 off the map.
+pub fn bendCode(m: *const Map, x: i64, z: i64) i64 {
+    if (!m.inBounds(x, z)) return 0;
+    const mine = bendKind(m, x, z);
+    if (mine == 2) return 0;
+    for (0..4) |qu| {
+        const q: i64 = @intCast(qu);
+        const sx: i64 = if ((q & 1) != 0) -1 else 1;
+        const sz: i64 = if ((q & 2) != 0) -1 else 1;
+        for (0..5) |u| {
+            for (0..5) |v| {
+                const iu: i64 = @intCast(u);
+                const iv: i64 = @intCast(v);
+                const outside = iu == 4 or iv == 4;
+                if ((iu == 4 and iv == 4) or ((mine == 1) == (outside or iu + iv == 0))) continue;
+                const gx = x - iu * sx;
+                const gz = z - iv * sz;
+                // Cheap first: the outside corner cell and the ground beyond it.
+                if (bendKind(m, gx + 3 * sx, gz + 3 * sz) != 1 or bendKind(m, gx + 4 * sx, gz + 3 * sz) == 1 or bendKind(m, gx + 3 * sx, gz + 4 * sz) == 1) continue;
+                if (isBend(m, gx, gz, sx, sz)) return 1 + q * 25 + iu * 5 + iv;
+            }
+        }
+    }
+    // An inside corner on its own: the notch cell and the road cells on its two sides.
+    for (0..4) |qu| {
+        const q: i64 = @intCast(qu);
+        const sx: i64 = if ((q & 1) != 0) -1 else 1;
+        const sz: i64 = if ((q & 2) != 0) -1 else 1;
+        for (0..3) |k| {
+            const iu: i64 = if (k == 1) 1 else 0;
+            const iv: i64 = if (k == 2) 1 else 0;
+            if ((mine == 1) == (k == 0)) continue;
+            const gx = x - iu * sx;
+            const gz = z - iv * sz;
+            if (bendKind(m, gx, gz) == 0 and bendKind(m, gx + sx, gz) == 1 and bendKind(m, gx, gz + sz) == 1 and bendKind(m, gx + sx, gz + sz) == 1)
+                return 101 + q * 25 + iu * 5 + iv;
+        }
+    }
+    return 0;
+}
+
+// --- The codes (Terrain._way_code, _lane_marks, _verge_code) --------------------
+
+inline fn roadish(k: u8) bool {
+    return k == SURFACE_ROAD or k == SURFACE_CROSSING;
+}
+
+/// Terrain._way_code: the UV2.y code of a path, road, crossing or track cell
+/// from what lies on its four neighbors (west, east, north, south).
+fn wayCode(kind: u8, w: u8, e: u8, nn: u8, s: u8) f64 {
+    var way: i64 = WAY_PATH;
+    switch (kind) {
+        SURFACE_ROAD => way = WAY_ROAD,
+        SURFACE_CROSSING => way = WAY_CROSSING,
+        SURFACE_TRACK => way = WAY_TRACK,
+        else => {},
+    }
+    var joined: i64 = 0;
+    var other: i64 = 0;
+    var bit: i64 = 1;
+    const ks = [4]u8{ w, e, nn, s };
+    if (way == WAY_CROSSING) {
+        const rx = @as(i64, @intFromBool(w == SURFACE_ROAD)) + @intFromBool(e == SURFACE_ROAD);
+        const rz = @as(i64, @intFromBool(nn == SURFACE_ROAD)) + @intFromBool(s == SURFACE_ROAD);
+        const px = @as(i64, @intFromBool(w == SURFACE_PATH)) + @intFromBool(e == SURFACE_PATH);
+        const pz = @as(i64, @intFromBool(nn == SURFACE_PATH)) + @intFromBool(s == SURFACE_PATH);
+        const along_z = rz > rx or (rz == rx and px > pz);
+        for (ks, 0..) |k, i| {
+            if (k == SURFACE_ROAD and (i >= 2) == along_z) {
+                joined |= bit;
+            } else if (k == SURFACE_ROAD or k == SURFACE_PATH or k == SURFACE_CROSSING or k == SURFACE_BRIDGE) {
+                other |= bit;
+            }
+            bit <<= 1;
+        }
+        return @floatFromInt((way + @as(i64, @intFromBool(along_z))) * 256 + other * 16 + joined);
+    }
+    for (ks) |k| {
+        if (k == SURFACE_BRIDGE or k == SURFACE_CROSSING) {
+            joined |= bit;
+        } else if (way == WAY_PATH and k == SURFACE_PATH) {
+            joined |= bit;
+        } else if ((way == WAY_ROAD or way == WAY_CROSSING) and k == SURFACE_ROAD) {
+            joined |= bit;
+        } else if (way == WAY_TRACK and k == SURFACE_TRACK) {
+            joined |= bit;
+        } else if (way == WAY_CROSSING and k == SURFACE_PATH) {
+            other |= bit;
+        }
+        bit <<= 1;
+    }
+    if (way == WAY_TRACK) {
+        switch (joined) {
+            7 => other = 4,
+            11 => other = 8,
+            13 => other = 1,
+            14 => other = 2,
+            else => {},
+        }
+    }
+    return @floatFromInt(way * 256 + other * 16 + joined);
+}
+
+/// Terrain._verge_code: UV2.y for a grass, forest or worn cell.
+fn vergeCode(w: u8, e: u8, nn: u8, s: u8) f64 {
+    var joined: i64 = 0;
+    var bit: i64 = 1;
+    for ([4]u8{ w, e, nn, s }) |k| {
+        if (k == SURFACE_ROAD or k == SURFACE_CROSSING) joined |= bit;
+        bit <<= 1;
+    }
+    if (joined == 0) return 0.0;
+    return @floatFromInt(WAY_VERGE * 256 + joined);
+}
+
+const Chunk = struct {
+    m: *const Map,
+    n: i64, // the terrain's cells a side
+    surfaces: bool,
+
+    /// Terrain._road_at: road (or a crossing) on a cell that may lie outside the chunk.
+    fn roadAt(self: *const Chunk, cx: i64, cz: i64) bool {
+        if (cx < 0 or cz < 0 or cx >= self.n or cz >= self.n or !self.surfaces) return false;
+        return roadish(surface(self.m, cx, cz));
+    }
+
+    /// Terrain._lane_marks: markings for a cell of a road two or more cells wide.
+    fn laneMarks(self: *const Chunk, kinds: []const u8, ki: usize, kw: usize, cx: i64, cz: i64) i64 {
+        const w = roadish(kinds[ki - 1]);
+        const e = roadish(kinds[ki + 1]);
+        const nn = roadish(kinds[ki - kw]);
+        const s = roadish(kinds[ki + kw]);
+        const nw = roadish(kinds[ki - kw - 1]);
+        const ne = roadish(kinds[ki - kw + 1]);
+        const sw = roadish(kinds[ki + kw - 1]);
+        const se = roadish(kinds[ki + kw + 1]);
+        const count = @as(i64, @intFromBool(w)) + @intFromBool(e) + @intFromBool(nn) + @intFromBool(s);
+        if (count == 4) {
+            const across_z = !self.roadAt(cx, cz - 2) and !self.roadAt(cx, cz + 2);
+            const across_x = !self.roadAt(cx - 2, cz) and !self.roadAt(cx + 2, cz);
+            if (across_z and across_x) return 15;
+            if (across_z and nw and ne and sw and se) return 12;
+            if (across_x and nw and ne and sw and se) return 3;
+            return if (across_z or across_x) 15 else 0;
+        }
+        if (count == 3) {
+            if (!nn and sw and se) return if (self.roadAt(cx, cz + 2)) 15 else 8;
+            if (!s and nw and ne) return if (self.roadAt(cx, cz - 2)) 15 else 4;
+            if (!w and ne and se) return if (self.roadAt(cx + 2, cz)) 15 else 2;
+            if (!e and nw and sw) return if (self.roadAt(cx - 2, cz)) 15 else 1;
+        } else if (count == 2) {
+            if ((w and nn and nw) or (w and s and sw) or (e and nn and ne) or (e and s and se)) return 15;
+        }
+        return 0;
+    }
+};
+
+// --- Godot's math, as the script gets it -----------------------------------------
+
+/// Math::is_equal_approx for doubles.
+fn equalApprox(a: f64, b: f64) bool {
+    if (a == b) return true;
+    var tolerance = 0.00001 * @abs(a);
+    if (tolerance < 0.00001) tolerance = 0.00001;
+    return @abs(a - b) < tolerance;
+}
+/// CLAMP(v, lo, hi), as the engine's macro: NaN passes through as it does there.
+inline fn clamp(v: f64, lo: f64, hi: f64) f64 {
+    return if (v < lo) lo else if (v > hi) hi else v;
+}
+/// Math::smoothstep (GDScript's `smoothstep`).
+fn smoothstep(from: f64, to: f64, s: f64) f64 {
+    if (equalApprox(from, to)) {
+        if (from <= to) return if (s <= from) 0.0 else 1.0;
+        return if (s <= to) 1.0 else 0.0;
+    }
+    const t = clamp((s - from) / (to - from), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+/// Vector3::normalized, in 32-bit floats.
+fn normalized(x: f32, y: f32, z: f32) gd.Vector3 {
+    const l2 = x * x + y * y + z * z;
+    if (l2 == 0) return .{};
+    const l = @sqrt(l2);
+    return .{ .x = x / l, .y = y / l, .z = z / l };
+}
+/// Terrain._hash01: every corner a little different.
+fn hash01(x: i64, z: i64) f64 {
+    var h: i64 = (x *% 73856093) ^ (z *% 19349663);
+    h = (h ^ (h >> 13)) *% 1274126177;
+    return @as(f64, @floatFromInt(h & 0xffff)) / 65535.0;
+}
+inline fn f32of(v: f64) f32 {
+    return @floatCast(v);
+}
+
+/// The tint's two ends (Terrain: lush and low, dry and high), as Colors hold them.
+const LUSH = [3]f32{ f32of(0.43), f32of(0.5), f32of(0.43) };
+const DRY = [3]f32{ f32of(0.62), f32of(0.55), f32of(0.46) };
+
+/// Where `build` puts the mesh: `w * d * 6` of each.
+pub const Out = struct {
+    verts: []gd.Vector3,
+    normals: []gd.Vector3,
+    colors: []gd.Color,
+    uv: []gd.Vector2,
+    uv2: []gd.Vector2,
+};
+
+/// Space for one chunk's working arrays (corners and the cells round it),
+/// kept by the caller between chunks.
+pub const Scratch = struct {
+    kinds: [(CHUNK + 2) * (CHUNK + 2)]u8 = undefined,
+    pos: [(CHUNK + 1) * (CHUNK + 1)]gd.Vector3 = undefined,
+    nrm: [(CHUNK + 1) * (CHUNK + 1)]gd.Vector3 = undefined,
+    col: [(CHUNK + 1) * (CHUNK + 1)][3]f32 = undefined,
+    uv: [(CHUNK + 1) * (CHUNK + 1)]gd.Vector2 = undefined,
+    rock: [(CHUNK + 1) * (CHUNK + 1)]f32 = undefined,
+};
+
+/// Terrain._build_chunk's arrays for the cells (x0, z0) to (x0 + w, z0 + d)
+/// of a terrain `n` cells a side, `cell` meters each. `tint` is the engine
+/// noise at every corner of the terrain ((n + 1) squared, index z * (n + 1) + x),
+/// `water_level` Game.WATER_LEVEL, `options` USE_SURFACE and USE_BENDS. The
+/// heights are the map's. False (and nothing written) if the sizes do not fit.
+pub fn build(m: *const Map, sc: *Scratch, n: i64, cell: f64, x0: i64, z0: i64, w: i64, d: i64, tint: []const f32, water_level: f64, options: i64, out: Out) bool {
+    if (w <= 0 or d <= 0 or w > CHUNK or d > CHUNK or x0 < 0 or z0 < 0 or x0 + w > n or z0 + d > n) return false;
+    if (m.field.n != n or tint.len != @as(usize, @intCast((n + 1) * (n + 1)))) return false;
+    const total: usize = @intCast(w * d * 6);
+    if (out.verts.len != total or out.normals.len != total or out.colors.len != total or out.uv.len != total or out.uv2.len != total) return false;
+    const ch = Chunk{ .m = m, .n = n, .surfaces = (options & USE_SURFACE) != 0 and m.n == n };
+    const bends = (options & USE_BENDS) != 0 and ch.surfaces;
+    const uw: usize = @intCast(w);
+    const ud: usize = @intCast(d);
+    // What covers each cell, with a one-cell border so corners can look around.
+    const kw = uw + 2;
+    const kinds = sc.kinds[0 .. kw * (ud + 2)];
+    @memset(kinds, SURFACE_NONE);
+    if (ch.surfaces) {
+        for (0..ud + 2) |z| {
+            for (0..kw) |x| {
+                const cx = x0 + @as(i64, @intCast(x)) - 1;
+                const cz = z0 + @as(i64, @intCast(z)) - 1;
+                if (cx >= 0 and cz >= 0 and cx < n and cz < n) kinds[z * kw + x] = surface(m, cx, cz);
+            }
+        }
+    }
+    // Per corner: position, smooth normal, tint and how much dirt, sand and rock shows.
+    const cw = uw + 1;
+    const tw: usize = @intCast(n + 1);
+    for (0..ud + 1) |z| {
+        for (0..cw) |x| {
+            const gx = x0 + @as(i64, @intCast(x));
+            const gz = z0 + @as(i64, @intCast(z));
+            const h = m.cornerHeight(gx, gz);
+            const dx = m.cornerHeight(gx + 1, gz) - m.cornerHeight(gx - 1, gz);
+            const dz = m.cornerHeight(gx, gz + 1) - m.cornerHeight(gx, gz - 1);
+            const i = z * cw + x;
+            sc.pos[i] = .{ .x = f32of(@as(f64, @floatFromInt(gx)) * cell), .y = f32of(h), .z = f32of(@as(f64, @floatFromInt(gz)) * cell) };
+            sc.nrm[i] = normalized(f32of(-dx), f32of(2.0 * cell), f32of(-dz));
+            const steep = @sqrt(dx * dx + dz * dz) / (2.0 * cell);
+            const high = h - 24.0;
+            sc.rock[i] = f32of(smoothstep(0.7, 1.15, steep + (if (0.0 > high) 0.0 else high) * 0.035));
+            var trees: i64 = 0;
+            for (0..4) |k| {
+                if (kinds[(z + (k >> 1)) * kw + x + (k & 1)] == SURFACE_TREES) trees += 1;
+            }
+            const sand = 1.0 - smoothstep(water_level + 0.15, water_level + 0.75, h);
+            sc.uv[i] = .{ .x = f32of(@as(f64, @floatFromInt(trees)) * 0.22), .y = f32of(sand) };
+            const noise: f64 = tint[@as(usize, @intCast(gz)) * tw + @as(usize, @intCast(gx))];
+            const dry = clamp((if (h < 30.0) h else 30.0) / 18.0 + noise * 0.45, 0.0, 1.0);
+            const rnd = (hash01(gx, gz) - 0.5) * 0.1;
+            const wt = f32of(dry);
+            for (0..3) |k| {
+                const t = LUSH[k] + (DRY[k] - LUSH[k]) * wt;
+                sc.col[i][k] = f32of(@as(f64, t) + rnd);
+            }
+        }
+    }
+    const order = [6]usize{ 0, 1, cw + 1, 0, cw + 1, cw };
+    var o: usize = 0;
+    for (0..ud) |z| {
+        for (0..uw) |x| {
+            const ki = (z + 1) * kw + x + 1;
+            const kind = kinds[ki];
+            const base = z * cw + x;
+            const cx = x0 + @as(i64, @intCast(x));
+            const cz = z0 + @as(i64, @intCast(z));
+            var way: f64 = 0.0;
+            var bend: i64 = 0;
+            if (kind == SURFACE_PATH or kind == SURFACE_ROAD or kind == SURFACE_CROSSING or kind == SURFACE_TRACK) {
+                way = wayCode(kind, kinds[ki - 1], kinds[ki + 1], kinds[ki - kw], kinds[ki + kw]);
+                if (kind == SURFACE_ROAD) {
+                    way += 16.0 * @as(f64, @floatFromInt(ch.laneMarks(kinds, ki, kw, cx, cz)));
+                    if (bends) bend = bendCode(m, cx, cz);
+                }
+            } else if (kind == SURFACE_NONE or kind == SURFACE_TREES or kind == SURFACE_WORN) {
+                way = vergeCode(kinds[ki - 1], kinds[ki + 1], kinds[ki - kw], kinds[ki + kw]);
+                if (bends and way > 0.0) bend = bendCode(m, cx, cz);
+            }
+            way += 4096.0 * @as(f64, @floatFromInt(bend));
+            const curved = bend > 0 and bend <= 100 and kind == SURFACE_ROAD;
+            const paved = kind == SURFACE_ROAD or kind == SURFACE_PATH or kind == SURFACE_CROSSING or kind == SURFACE_TRACK;
+            for (0..6) |k| {
+                // No ground where stairs go down through it (a building stands over the gap).
+                const i = base + (if (kind == SURFACE_HOLE) 0 else order[k]);
+                out.verts[o] = sc.pos[i];
+                out.normals[o] = sc.nrm[i];
+                var cu = sc.uv[i];
+                var col = sc.col[i];
+                var rock = sc.rock[i];
+                if (paved) {
+                    if (!curved) {
+                        for (0..3) |c| col[c] = f32of(0.5 + (@as(f64, col[c]) - 0.5) * 0.25);
+                    }
+                    cu = .{ .x = 0, .y = 0 };
+                    rock = 0.0;
+                } else if (kind == SURFACE_WORN) {
+                    const cux: f64 = cu.x;
+                    cu.x = f32of(if (cux > 0.7) cux else 0.7);
+                }
+                out.colors[o] = .{ .r = col[0], .g = col[1], .b = col[2], .a = 1.0 };
+                out.uv[o] = cu;
+                out.uv2[o] = .{ .x = rock, .y = f32of(way) };
+                o += 1;
+            }
+        }
+    }
+    return true;
+}

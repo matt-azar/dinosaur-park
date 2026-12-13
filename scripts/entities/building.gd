@@ -26,6 +26,13 @@ var days: Array = []
 var _day_customers := 0   # the all-time counters as the day began
 var _day_refusals := 0
 var refusals := 0         # guests who wanted it but thought the price too high
+## Shops that sell items (ShopItems): item id -> [sold, takings] all time, the
+## counts sold as the day began, and guests who looked around and bought
+## nothing they were not put off by the prices (all time, as the day began). Saved.
+var sold := {}
+var _day_sold := {}
+var looked := 0
+var _day_looked := 0
 ## Resort: guests currently booked in.
 var occupants: Array[Visitor] = []
 ## Housing, set by `Staff._house` and never saved: hotel rooms the park's own
@@ -47,6 +54,8 @@ var _within: MeshInstance3D
 var customers_at_fix := 0
 var dome_at := ParkMap.NO_CELL   # a Dome Entrance: the origin of the dome it was built for
 var _broken_sign: MeshInstance3D
+## Its place in BuildingDraw, which draws it while it is not near the camera (-1: none).
+var draw_id := -1
 static var _sign_mesh: ArrayMesh
 ## Built models by type (see _make_mesh).
 static var _models := {}
@@ -62,14 +71,44 @@ func gate_cell() -> Vector2i:
 	return front_cell(type, origin, rot)
 
 
+## The way a building turned `r` quarter turns faces, in cells: its model's
+## front (+Z, where the door is) turned with it.
+const FRONTS: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
+
+
 ## The cell just outside the middle of a building's front (the side it faces).
 static func front_cell(t: String, o: Vector2i, r: int) -> Vector2i:
 	var s := footprint(t, r)
-	var fronts: Array[Vector2i] = [Vector2i(0, 1), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, 0)]
-	var f := fronts[r % 4]
+	var f := FRONTS[r % 4]
 	var mid := Vector2(o) + Vector2(s) * 0.5
 	var p := mid + Vector2(f) * ((s.x if f.x != 0 else s.y) * 0.5 + 0.5)
 	return Vector2i(floori(p.x), floori(p.y))
+
+
+## Whether cell `c` lies just outside the front of a footprint at `o` of
+## `size` turned `r` (along the whole side, corners not included).
+static func on_front(o: Vector2i, size: Vector2i, r: int, c: Vector2i) -> bool:
+	match r % 4:
+		0:
+			return c.y == o.y + size.y and c.x >= o.x and c.x < o.x + size.x
+		1:
+			return c.x == o.x + size.x and c.y >= o.y and c.y < o.y + size.y
+		2:
+			return c.y == o.y - 1 and c.x >= o.x and c.x < o.x + size.x
+		_:
+			return c.x == o.x - 1 and c.y >= o.y and c.y < o.y + size.y
+
+
+## The cells just outside the front of a building of type `t` at `o` turned `r`
+## (the side `on_front` takes).
+static func front_cells(t: String, o: Vector2i, r: int) -> Array[Vector2i]:
+	var size := footprint(t, r)
+	var out: Array[Vector2i] = []
+	for z in range(o.y - 1, o.y + size.y + 1):
+		for x in range(o.x - 1, o.x + size.x + 1):
+			if on_front(o, size, r, Vector2i(x, z)):
+				out.append(Vector2i(x, z))
+	return out
 
 
 func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> void:
@@ -120,6 +159,16 @@ func setup(t: String, o: Vector2i, r := 0, theme_key := VenueDesign.DEFAULT) -> 
 	Game.set_view_range(self)
 
 
+func _enter_tree() -> void:
+	BuildingDraw.add(self)
+	Clutter.ground_changed(Rect2i(origin, size))
+
+
+func _exit_tree() -> void:
+	BuildingDraw.remove(self)
+	Clutter.ground_changed(Rect2i(origin, size))
+
+
 ## The cell that decides who works here: where it was first built.
 func cast_cell() -> Vector2i:
 	return founded if founded != ParkMap.NO_CELL else origin
@@ -132,6 +181,7 @@ func cast_cell() -> Vector2i:
 func move_to(o: Vector2i, r: int) -> void:
 	if founded == ParkMap.NO_CELL:
 		founded = origin
+	Clutter.ground_changed(Rect2i(origin, size))
 	origin = o
 	rot = posmod(r, 4)
 	size = footprint(type, rot)
@@ -144,6 +194,8 @@ func move_to(o: Vector2i, r: int) -> void:
 		_within.transform = mi.transform
 	if _broken_sign != null:
 		_broken_sign.position = mi.position + Vector3.UP * lift
+	BuildingDraw.moved(self)
+	Clutter.ground_changed(Rect2i(origin, size))
 	Deck.forget(self)
 	var balloon := get_node_or_null("Balloon") as Balloon
 	if balloon != null:
@@ -209,6 +261,21 @@ func refusals_today() -> int:
 	return refusals - _day_refusals
 
 
+func looked_today() -> int:
+	return looked - _day_looked
+
+
+## Item `id` sold today (shops with items).
+func sold_today(id: String) -> int:
+	return int((sold.get(id, [0, 0]) as Array)[0]) - int(_day_sold.get(id, 0))
+
+
+## A shop sold one `id` for `amount` (the money itself goes through Visitor._pay).
+func sell(id: String, amount: int) -> void:
+	var row: Array = sold.get(id, [0, 0])
+	sold[id] = [int(row[0]) + 1, int(row[1]) + amount]
+
+
 ## Ends the day in the books.
 func close_day() -> void:
 	days.append([income_today, customers_today(), refusals_today(), daily_cost() - Game.rebate_share(self)])
@@ -218,6 +285,10 @@ func close_day() -> void:
 	income_today = 0
 	_day_customers = customers
 	_day_refusals = refusals
+	_day_looked = looked
+	_day_sold = {}
+	for id: String in sold:
+		_day_sold[id] = int((sold[id] as Array)[0])
 
 
 ## Income less cost on the finished day `back` days ago (1 = yesterday); 0 if not kept.
@@ -285,6 +356,10 @@ func to_dict() -> Dictionary:
 		saved["founded"] = [founded.x, founded.y]
 	if dome_at != ParkMap.NO_CELL:
 		saved["dome"] = [dome_at.x, dome_at.y]
+	if not sold.is_empty() or looked > 0:
+		saved["sold"] = sold.duplicate(true)
+		saved["sold_start"] = _day_sold.duplicate()
+		saved["looked"] = [looked, _day_looked]
 	return saved
 
 
@@ -299,6 +374,21 @@ func load_dict(d: Dictionary) -> void:
 	feeder_on = not bool(d.get("feeder_off", false))
 	customers = int(d.get("customers", 0))
 	price = Game.price_of(type) if Game.type_prices.has(type) else int(d.get("price", price))
+	if data.has("items"):
+		price = 0   # each item has its price (a save from before items priced the shop)
+	sold = {}
+	var items: Dictionary = d.get("sold", {})
+	for id: String in items:
+		var row: Array = items[id]
+		if row.size() == 2:
+			sold[id] = [int(row[0]), int(row[1])]
+	_day_sold = {}
+	var start_sold: Dictionary = d.get("sold_start", {})
+	for id: String in start_sold:
+		_day_sold[id] = int(start_sold[id])
+	var look: Array = d.get("looked", [])
+	looked = int(look[0]) if look.size() == 2 else 0
+	_day_looked = int(look[1]) if look.size() == 2 else 0
 	revenue = int(d.get("revenue", 0))
 	var inc: Array = d.get("income", [])
 	if inc.size() == 2:
@@ -318,10 +408,11 @@ func load_dict(d: Dictionary) -> void:
 
 ## Whether the player can set a price for this building.
 func is_priced() -> bool:
-	return int(data.get("price", 0)) > 0
+	return int(data.get("price", 0)) > 0 or data.has("items")
 
 
-## The price guests consider fair (the default price).
+## The price guests consider fair (the default price). 0 for a shop that
+## sells items: each item has its own (ShopItems).
 func fair_price() -> int:
 	return int(data.get("price", 0))
 
@@ -895,7 +986,8 @@ const LODGE_TALL := 1.25
 ## Building types whose model is an imported mesh under another name.
 ## How high a Helipad's top stands over its ground.
 const PAD_TOP := 0.3
-const ART := {"entrance": "welcome_center", "maintenance": "maintenance_shop",
+const ART := {"entrance": "welcome_center", "maintenance": "maintenance_garage", "maintenance_small": "maintenance_shop",
+	"ranger_station": "ranger_garage", "ranger_station_small": "ranger_station",
 	"first_aid": "first_aid", "rd_workshop": "rd_workshop", "cleaning_hut": "cleaning_hut",
 	"bus_depot": "bus_depot", "bus_stop": "bus_stop", "landscaping_shed": "landscaping_shed",
 	"guest_office": "guest_office", "dome_entrance": "dome_entrance", "security_post": "security_post",
@@ -920,6 +1012,8 @@ func _make_mesh() -> ArrayMesh:
 		return RideModels.hut()
 	if ART.has(type):
 		mb.add_art(ART[type], Transform3D.IDENTITY)
+		if data.has("garage"):
+			_garage_inside(mb)
 		return mb.commit()
 	match type:
 		"food_stand", "restaurant":
@@ -943,7 +1037,7 @@ func _make_mesh() -> ArrayMesh:
 			mb.add_art(type, Transform3D.IDENTITY, Color(0.8, 0.77, 0.7) if type == "dig_pit" else Color.WHITE)
 		"grand_garden":
 			_m_grand_garden(mb)
-		"drinks_stand", "fossil_museum", "tour_station", "herbivore_feeder", "carnivore_feeder", "souvenir_shop", "shelter", "fossil_lab", "ranger_station", "park_hq":
+		"drinks_stand", "fossil_museum", "tour_station", "herbivore_feeder", "carnivore_feeder", "souvenir_shop", "shelter", "fossil_lab", "park_hq":
 			mb.add_art(type, Transform3D.IDENTITY)
 		"viewing_dome":
 			return RideModels.dome()
@@ -983,6 +1077,95 @@ func _make_mesh() -> ArrayMesh:
 			mb.mat = Tex.S_PLASTER
 			_box(mb, Vector3(0, 1.0, 0), Vector3(w * 0.8, 2.0, d * 0.8), col, GND)
 	return mb.commit()
+
+
+## The inside of a garage (Garage), seen through its open doors: the model's
+## doors were cut open (tools/environment/cutaways.py `DOORS`) and the room
+## behind them is built here. Data "inside": [left wall x, right wall x, back
+## wall z, ceiling y] in the model's space. Walls a shade darker than the
+## outside, a concrete floor, a timbered ceiling, and a few things of the trade
+## (`kit`: "workshop" or "ranger") where the vehicles leave room.
+const GARAGE_WALL := Color(0.66, 0.62, 0.53)
+const GARAGE_DADO := Color(0.42, 0.4, 0.36)
+const GARAGE_FLOOR := Color(0.5, 0.49, 0.46)
+
+func _garage_inside(mb: MeshBuilder) -> void:
+	var g: Dictionary = data["garage"]
+	var room: Array = g["inside"]
+	var x0: float = room[0]
+	var x1: float = room[1]
+	var back: float = room[2]
+	var top: float = room[3]
+	var front := float(g["door"]) - 0.05
+	var w := x1 - x0
+	var d := front - back
+	var mid := Vector3((x0 + x1) * 0.5, 0, (front + back) * 0.5)
+	mb.mat = Tex.S_CONCRETE
+	_box(mb, Vector3(mid.x, 0.02, mid.z), Vector3(w, 0.04, d), GARAGE_FLOOR, GND)
+	mb.mat = Tex.S_PLASTER
+	_box(mb, Vector3(mid.x, top * 0.5, back - 0.05), Vector3(w, top, 0.1), GARAGE_WALL)
+	for x: float in [x0, x1]:
+		_box(mb, Vector3(x, top * 0.5, mid.z), Vector3(0.1, top, d), GARAGE_WALL)
+	# A dark band along the foot of the walls, where the tires and boots scuff.
+	_box(mb, Vector3(mid.x, 0.3, back + 0.01), Vector3(w, 0.6, 0.04), GARAGE_DADO)
+	for x: float in [x0, x1]:
+		_box(mb, Vector3(x + (0.06 if x == x0 else -0.06), 0.3, mid.z), Vector3(0.04, 0.6, d), GARAGE_DADO)
+	mb.mat = Tex.S_WOOD
+	_box(mb, Vector3(mid.x, top + 0.04, mid.z), Vector3(w, 0.08, d), WOOD_DARK.darkened(0.25))
+	for k in 4:
+		_box(mb, Vector3(mid.x, top - 0.08, back + d * (k + 0.5) / 4.0), Vector3(w, 0.16, 0.14), WOOD_DARK)
+	# Where the vehicles leave room: the back corners and the gaps between bays.
+	var bays: Array = g["bays"]
+	var half := float(g.get("vehicle", 2.2)) * 0.5
+	var gaps: Array[Vector2] = []   # x ranges free of vehicles along the back wall
+	var edge := x0 + 0.1
+	for p: Vector2 in bays:
+		if p.x - half - edge > 0.45:
+			gaps.append(Vector2(edge, p.x - half))
+		edge = p.x + half
+	if x1 - 0.1 - edge > 0.45:
+		gaps.append(Vector2(edge, x1 - 0.1))
+	var kit := String(g.get("kit", "workshop"))
+	var k := 0
+	for gap in gaps:
+		var at := (gap.x + gap.y) * 0.5
+		var room_x := minf(gap.y - gap.x - 0.1, 0.9)
+		if kit == "workshop":
+			if k % 2 == 0:
+				# A red tool chest on casters.
+				mb.mat = Tex.S_METAL
+				_box(mb, Vector3(at, 0.5, back + 0.3), Vector3(room_x, 0.9, 0.45), Color(0.62, 0.14, 0.1))
+				for i in 4:
+					_box(mb, Vector3(at, 0.25 + i * 0.2, back + 0.53), Vector3(room_x * 0.9, 0.02, 0.02), STEEL)
+			else:
+				# A stack of tires.
+				mb.mat = Tex.S_CONCRETE
+				for i in 3:
+					_box(mb, Vector3(at, 0.12 + i * 0.23, back + 0.45), Vector3(minf(room_x, 0.65), 0.21, 0.65), Color(0.12, 0.12, 0.12))
+		else:
+			# Jerrycans on a shelf, and a gear locker.
+			if k % 2 == 0:
+				mb.mat = Tex.S_WOOD
+				for y: float in [0.5, 1.2]:
+					_box(mb, Vector3(at, y, back + 0.22), Vector3(room_x, 0.04, 0.4), WOOD)
+				mb.mat = Tex.S_METAL
+				for y: float in [0.52, 1.22]:
+					var n := maxi(1, int(room_x / 0.24))
+					for i in n:
+						_box(mb, Vector3(at - room_x * 0.5 + (i + 0.5) * room_x / n, y + 0.2, back + 0.22), Vector3(0.18, 0.36, 0.28), Color(0.28, 0.36, 0.24))
+			else:
+				mb.mat = Tex.S_METAL
+				_box(mb, Vector3(at, 0.9, back + 0.25), Vector3(room_x, 1.8, 0.45), Color(0.3, 0.38, 0.32))
+				_box(mb, Vector3(at, 0.9, back + 0.48), Vector3(0.02, 1.7, 0.02), STEEL)
+		k += 1
+	# A pegboard of tools, or a map board, on the back wall over each bay.
+	mb.mat = Tex.S_WOOD
+	for p: Vector2 in bays:
+		_box(mb, Vector3(p.x, 1.75, back + 0.02), Vector3(1.4, 0.8, 0.03), Color(0.6, 0.48, 0.32) if kit == "workshop" else Color(0.78, 0.74, 0.6))
+		mb.mat = Tex.S_METAL
+		for i in 5:
+			_box(mb, Vector3(p.x - 0.5 + i * 0.25, 1.75 + (0.12 if i % 2 == 0 else -0.1), back + 0.05), Vector3(0.06, 0.4 if i % 2 == 0 else 0.25, 0.03), STEEL if kit == "workshop" else Color(0.3, 0.42, 0.55))
+		mb.mat = Tex.S_WOOD
 
 
 ## The Grand Garden: the big fountain in the middle and twelve hedged flower

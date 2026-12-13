@@ -43,6 +43,7 @@ var _draw_t := 0.0
 
 
 func _ready() -> void:
+	Sim.register("fishery", self)
 	if DisplayServer.get_name() == "headless":
 		return
 	var mm := MultiMesh.new()
@@ -64,9 +65,14 @@ func _ready() -> void:
 	add_child(_mm)
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
+## The fish's clock runs on the tick (slot "fishery"): what a patch holds
+## follows from it (`stock`).
+func sim_tick(dt: float) -> void:
 	clock += dt
+
+
+## The fish near the camera, drawn afresh twice a second of real time.
+func draw_frame(delta: float, _alpha: float) -> void:
 	if _mm == null:
 		return
 	_draw_t -= delta
@@ -130,7 +136,7 @@ func catch_at(c: Vector2i, want: float) -> float:
 	if k <= 0.0:
 		return 0.0
 	var have := stock(p)
-	if randf() >= minf(1.0, have / k * CATCH_ODDS):
+	if Animals.rng.randf() >= minf(1.0, have / k * CATCH_ODDS):
 		return 0.0
 	var got := minf(want, have - k * SEED)
 	if got <= 0.0:
@@ -150,7 +156,7 @@ func best_of(cells: Array, from: Vector2i, tries := 24) -> Vector2i:
 	if n == 0:
 		return best
 	for k in mini(tries, n):
-		var c: Vector2i = cells[k if n <= tries else randi() % n]
+		var c: Vector2i = cells[k if n <= tries else Animals.rng.randi() % n]
 		var s := density(c) - sqrt(float(c.distance_squared_to(from))) / 400.0
 		if s > best_s:
 			best_s = s

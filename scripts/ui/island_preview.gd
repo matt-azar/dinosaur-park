@@ -122,8 +122,9 @@ static func paint(hs: PackedFloat32Array, n: int) -> Image:
 			data[o + 1] = int(clampf(g, 0.0, 1.0) * 255.0)
 			data[o + 2] = int(clampf(b, 0.0, 1.0) * 255.0)
 	# The landing place: where the park begins.
-	var lx := n - 1 - n / 2
-	var lz := n - 1 - 7
+	var land := Terrain.shore_landing(hs, n)
+	var lx := n - 1 - land.x
+	var lz := n - 1 - land.y
 	for dz in range(-2, 3):
 		for dx in range(-2, 3):
 			var px := lx + dx

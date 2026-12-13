@@ -46,7 +46,7 @@ func setup(post: Building) -> void:
 
 func assign(c: Dictionary) -> void:
 	if pilot != null:
-		pilot.say("Security", "Boss, there's trouble in the %s. Hand her back, quick (stop, then E)." % (c["building"] as Building).display_name())
+		pilot.say("Security", "Boss, there's trouble in the %s. Hand her back, quick (stop, then %s)." % [(c["building"] as Building).display_name(), Keys.short("use")])
 	case = c
 	phase = "go"
 	_route.clear()
@@ -56,7 +56,7 @@ func assign(c: Dictionary) -> void:
 
 func dismiss() -> void:
 	if pilot != null:
-		pilot.end_drive()
+		pilot.leave_controls()
 	drive.retire()
 	Audio.detach_loop(self)
 
@@ -64,9 +64,7 @@ func dismiss() -> void:
 func take_over(pl: Player) -> String:
 	var doing := busy_with()
 	pilot = pl
-	_driver.visible = false
-	_crew.visible = true
-	_parked = false
+	_took_over()
 	if doing != "":
 		return "Boss, I'm %s. ... If you insist. She's yours, but be quick." % (doing.left(1).to_lower() + doing.substr(1))
 	return "The cart's all yours, boss."

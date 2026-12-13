@@ -8,6 +8,10 @@ extends Node
 ##   --preytest (with --demo): a loose raptor hunts the owner on foot, bites,
 ##     knocks him down; he wakes at the clinic and the park pays; nothing hunts
 ##     him across a fence or at the wheel.
+##   --stopgonetest (with --demo): a Bus Stop on a route of three is bulldozed;
+##     the route drops it at once, guests plan rides on what is left, and a
+##     freed stop in the route does not stop a guest's planning (Matt,
+##     2026-12-13: errors from Visitor._plan_bus after demolishing a stop).
 
 const NEAR := 40.0
 
@@ -81,6 +85,8 @@ func _process(delta: float) -> void:
 		_entrance_test()
 	if _args.has("entrance2") and _frame == 20:
 		_second_entrance()
+	if _args.has("stopgonetest"):
+		_stop_gone_test()
 
 
 # --- Dispersal -----------------------------------------------------------------
@@ -179,7 +185,7 @@ func _disperse(delta: float) -> void:
 		for b in Visitor.bus_log:
 			est += b.x
 			real += b.y
-		print("  stop queues: ", stops, " bus trips %d: planned %.0f cells, took %.0f" % [Visitor.bus_log.size(), est / maxf(1.0, Visitor.bus_log.size()), real / maxf(1.0, Visitor.bus_log.size())])
+		print("  stop queues: ", stops, " bus trips %d: planned %.0f s, took %.0f s" % [Visitor.bus_log.size(), est / maxf(1.0, Visitor.bus_log.size()), real / maxf(1.0, Visitor.bus_log.size())])
 		print("DISPERSE frame %d day %d guests %d: %d%% within %d m of the gate, mean %.0f m, %d%% beyond 120 m, %d on buses; near the gate: %s" % [
 			_frame, Game.day, d["n"], roundi(float(d["near"]) * 100.0), NEAR, d["mean"], roundi(float(d["far"]) * 100.0), d["bus"], d["doing"]])
 	if _frame == end:
@@ -476,8 +482,8 @@ func _gun_check(h: Helicopter) -> String:
 		return "the goat aimed at was not shot (health %.2f)" % goats[0].health
 	if goats[1].dead or goats[2].dead or pig.dead:
 		return "others were hit"
-	if h.mark_t <= 0.0 or not h.mark_kill:
-		return "no kill marker (%.2f, %s)" % [h.mark_t, h.mark_kill]
+	if h.mark.t <= 0.0 or not h.mark.kill:
+		return "no kill marker (%.2f, %s)" % [h.mark.t, h.mark.kill]
 	stock._step(0.6)
 	stock._step(0.6)
 	if goats[1].state != "flee" or pig.state != "flee":
@@ -539,6 +545,16 @@ func _gun_check(h: Helicopter) -> String:
 	var beast: Dinosaur = Game.dinosaurs[0]
 	beast.position = at + Vector3(0, 0, 8)
 	h.test_aim = beast.position + Vector3.UP * beast.model.head_height() * 0.45
+	# A herbivore near where the gun hits bolts, as goats and pigs do (Matt,
+	# 2026-12-13: not only when hit).
+	var near: Dinosaur = null
+	for o in Game.dinosaurs:
+		if o != beast and not o.dead and not o.is_carnivore():
+			near = o
+			break
+	if near != null:
+		near.position = beast.position + Vector3(15.0, 0, 0)
+		near.state = Dinosaur.State.IDLE
 	h._work_gun(0.1, true)
 	if beast.health >= 1.0 or beast.dead:
 		return "a dinosaur took no harm, or fell to one round"
@@ -546,6 +562,8 @@ func _gun_check(h: Helicopter) -> String:
 		h._work_gun(0.1, true)
 	if not beast.dead or beast.cause_of_death != "shot from the helicopter":
 		return "a shot dinosaur did not die"
+	if near != null and (near.state != Dinosaur.State.FLEE or near.health < 1.0):
+		return "a dinosaur near the gun's strike did not bolt, or was hit (%s)" % near.state_name()
 	for manager in Game.staff.managers:
 		if Game.staff.targets().has(manager):
 			return "an adviser can be shot"
@@ -582,14 +600,16 @@ func _fly_test() -> void:
 		1:
 			if since < 60:
 				return
-			s["could"] = h.can_board()
+			s["could"] = h.can_take()
 			rig.cycle_mode()
 			pl.place_near(h.position)
 			pl.position = h.position + Vector3(3.5, 0, 0)
 			pl.heading = -PI / 2
-			s["prompt"] = String(pl.target().get("prompt", "")) == "F: fly the helicopter"
-			pl.interact()
-			s["aboard"] = pl.busy == "fly" and h.pilot == pl and not h.can_board()
+			s["prompt"] = String(pl.target().get("prompt", "")) == "F: talk to the pilot     E: fly it yourself"
+			pl.interact()   # F talks to the pilot, as at a car: he stays on the pad
+			s["talked"] = pl.busy == "" and h.can_take() and pl.reply.begins_with("Pilot")
+			pl.take_wheel()   # E takes the controls
+			s["aboard"] = pl.busy == "fly" and h.pilot == pl and not h.can_take()
 			h.test_input = Vector3(0, 0, 1)
 			_next_fly(2)
 		2:
@@ -629,9 +649,9 @@ func _fly_test() -> void:
 			h.test_input = Vector3(0, 0, -1)
 			_next_fly(5)
 		5:
-			if not h.can_alight() and since < 900:
+			if not h.can_get_out() and since < 900:
 				return
-			s["down"] = h.can_alight()
+			s["down"] = h.can_get_out()
 			pl.interact()
 			var c := Game.map.world_to_cell(pl.position)
 			s["out"] = pl.busy == "" and h.pilot == null and Game.map.is_walkable(c)
@@ -639,8 +659,8 @@ func _fly_test() -> void:
 		6:
 			if h.phase != "parked" and since < 3000:
 				return
-			s["home"] = h.can_board()
-			pl.board_heli(h)
+			s["home"] = h.can_take()
+			pl.take_controls(h)
 			h.test_input = Vector3(0, 0, 1)
 			_next_fly(7)
 		7:
@@ -656,11 +676,11 @@ func _fly_test() -> void:
 		8:
 			if h.phase != "parked" and since < 3000:
 				return
-			var ok: bool = s["name"] and s["could"] and s["prompt"] and s["aboard"] and s["climbed"] and float(s["flew"]) > 150.0 and float(s["low"]) > -0.01 \
+			var ok: bool = s["name"] and s["could"] and s["prompt"] and s["talked"] and s["aboard"] and s["climbed"] and float(s["flew"]) > 150.0 and float(s["low"]) > -0.01 \
 				and s["with"] and s["call"] and s["back"] and s["down"] and s["out"] and s["home"] and s["up2"] and s["left"] and h.phase == "parked" and String(s["gun"]) == "ok"
 			print("FLYGUN %s" % s["gun"])
-			print("FLYTEST %s (named Helipad %s; boardable %s, prompt %s, aboard %s; climbed %s, flew %.0f m, lowest %.1f m over the floor, player and camera with it %s; call took it over %s, handed back %s after %.0f s; landed %s, out on foot %s, flew itself home %s; up again %s, left in the air %s, parked %s)" % [
-				"PASS" if ok else "FAIL", s["name"], s["could"], s["prompt"], s["aboard"], s["climbed"], s["flew"], s["low"], s["with"], s["call"], s["back"], s["secs"],
+			print("FLYTEST %s (named Helipad %s; boardable %s, prompt %s, F talked %s, E aboard %s; climbed %s, flew %.0f m, lowest %.1f m over the floor, player and camera with it %s; call took it over %s, handed back %s after %.0f s; landed %s, out on foot %s, flew itself home %s; up again %s, left in the air %s, parked %s)" % [
+				"PASS" if ok else "FAIL", s["name"], s["could"], s["prompt"], s["talked"], s["aboard"], s["climbed"], s["flew"], s["low"], s["with"], s["call"], s["back"], s["secs"],
 				s["down"], s["out"], s["home"], s["up2"], s["left"], h.phase == "parked"])
 			get_tree().quit()
 
@@ -679,6 +699,30 @@ func _ranger_jeep() -> Vehicle:
 		if v.kind == "ranger":
 			return v
 	return null
+
+
+## The way from `v` with the longest straight run (up to 40 m) on drivable
+## ground and through no fence.
+func _open_heading(v: Vehicle) -> float:
+	var map := Game.map
+	var best := v.drive.heading
+	var far := -1.0
+	for k in 16:
+		var h := v.drive.heading + k * TAU / 16.0
+		var fw := Vector2(sin(h), cos(h))
+		var c := v.cell()
+		var run := 0.0
+		while run < 40.0:
+			var p := Vector2(v.position.x, v.position.z) + fw * (run + 1.0)
+			var q := map.world_to_cell(Vector3(p.x, 0.0, p.y))
+			if q != c and (not map.is_drivable(q) or map.vehicle_fenced(c, q) or map.building_at(q) != null):
+				break
+			c = q
+			run += 1.0
+		if run > far:
+			far = run
+			best = h
+	return best
 
 
 func _drive_test() -> void:
@@ -702,13 +746,31 @@ func _drive_test() -> void:
 			if since < 120 or jeep == null:
 				return
 			rig.cycle_mode()
-			pl.position = jeep.position + Vector3(2.0, 0, 0)
+			# Behind it, at the garage doors (it stands in its bay, nose in,
+			# beside the station's other jeep: Garage, 2026-12-13).
+			var back := Vector3(sin(jeep.drive.heading), 0.0, cos(jeep.drive.heading))
+			pl.position = jeep.position - back * (jeep.drive.length * 0.5 + 0.4)
 			s["prompt"] = String(pl.target().get("prompt", "")).contains("E: drive it yourself")
 			s["idle"] = jeep.busy_with() == ""
 			pl.take_wheel()
 			s["aboard"] = pl.busy == "drive" and jeep.pilot == pl and pl.reply.contains("all yours")
+			# He backs it out of the garage first.
+			s["in"] = map.building_at(jeep.cell()) == jeep.home
+			s["h_in"] = jeep.drive.heading
+			jeep.test_input = Vector2(-1, 0)
+			_next_drive(10)
+		10:
+			var clear := map.building_at(jeep.cell()) == null and map.building_at(map.world_to_cell(jeep.position + Vector3(sin(jeep.drive.heading), 0.0, cos(jeep.drive.heading)) * (jeep.drive.length * 0.5 + 0.3))) == null
+			if not clear and since < 600:
+				return
+			jeep.test_input = Vector2.ZERO
+			s["backed"] = clear and absf(angle_difference(float(s["h_in"]), jeep.drive.heading)) < 0.05
+			if not jeep.can_get_out() and since < 900:
+				return
+			# Facing open ground: no vehicle drives through a fence (2026-12-13).
+			jeep.drive.heading = _open_heading(jeep)
 			s["from"] = jeep.position
-			s["h0"] = jeep.rotation.y
+			s["h0"] = jeep.drive.heading
 			jeep.test_input = Vector2(1, 0)
 			_next_drive(2)
 		2:
@@ -722,7 +784,7 @@ func _drive_test() -> void:
 			jeep.test_input = Vector2.ZERO
 			var from: Vector3 = s["from"]
 			s["drove"] = Vector2(jeep.position.x - from.x, jeep.position.z - from.z).length()
-			s["turned"] = absf(angle_difference(float(s["h0"]), jeep.rotation.y))
+			s["turned"] = absf(angle_difference(float(s["h0"]), jeep.drive.heading))
 			s["with"] = pl.position.distance_to(jeep.position) < 0.1 and rig.camera.position.distance_to(jeep.position) < 25.0
 			s["dry"] = not map.is_water(jeep.cell()) and map.building_at(jeep.cell()) == null
 			_next_drive(3)
@@ -735,7 +797,7 @@ func _drive_test() -> void:
 		4:
 			if not jeep._parked and since < 4000:
 				return
-			s["home"] = jeep._parked
+			s["home"] = jeep._parked and jeep._berthed   # back in its bay
 			# A guest collapses along the paths: the paramedic sets out, and the owner takes the buggy.
 			var clinic: Building = s["clinic"]
 			var g := _spawn_guest_at(_path_cell_between(map.world_to_cell(clinic.center()), 30.0, 60.0))
@@ -747,7 +809,7 @@ func _drive_test() -> void:
 				return
 			var m: Medic = med.medics[0]
 			s["called"] = m.busy_with() != ""
-			pl.drive_vehicle(m)
+			pl.take_controls(m)
 			s["warned"] = pl.busy == "drive" and pl.reply.contains("a guest is waiting")
 			m.test_input = Vector2(-1, 0)
 			s["m0"] = m.position
@@ -769,10 +831,10 @@ func _drive_test() -> void:
 			var seen := not is_instance_valid(g) or g.emergency == ""
 			if not seen and since < 6000:
 				return
-			var ok: bool = s["prompt"] and s["idle"] and s["aboard"] and float(s["speed"]) > 5.0 and float(s["drove"]) > 12.0 and float(s["turned"]) > 0.3 \
+			var ok: bool = s["prompt"] and s["idle"] and s["aboard"] and s["in"] and s["backed"] and float(s["speed"]) > 5.0 and float(s["drove"]) > 12.0 and float(s["turned"]) > 0.3 \
 				and s["with"] and s["dry"] and s["out"] and s["home"] and s["called"] and s["warned"] and s["took"] and s["left"] and seen and med.lost == 0
-			print("DRIVETEST %s (prompt %s, idle %s, at the wheel %s; %.1f m/s, drove %.0f m, turned %.2f rad, player and camera with it %s, on dry ground %s; out %s, jeep went home %s; paramedic on a call %s, warned %s, taken %s, handed back on leaving walk mode %s, guest still seen to %s after %.0f s, lost %d)" % [
-				"PASS" if ok else "FAIL", s["prompt"], s["idle"], s["aboard"], s["speed"], s["drove"], s["turned"], s["with"], s["dry"], s["out"], s["home"],
+			print("DRIVETEST %s (prompt %s, idle %s, at the wheel %s, in its garage %s, backed out straight %s; %.1f m/s, drove %.0f m, turned %.2f rad, player and camera with it %s, on dry ground %s; out %s, jeep went home into its bay %s; paramedic on a call %s, warned %s, taken %s, handed back on leaving walk mode %s, guest still seen to %s after %.0f s, lost %d)" % [
+				"PASS" if ok else "FAIL", s["prompt"], s["idle"], s["aboard"], s["in"], s["backed"], s["speed"], s["drove"], s["turned"], s["with"], s["dry"], s["out"], s["home"],
 				s["called"], s["warned"], s["took"], s["left"], seen, since / 60.0, med.lost])
 			get_tree().quit()
 
@@ -918,10 +980,27 @@ func _job_test() -> void:
 	map.damage_fence(edge, 1.0)
 	var money := Game.money
 	if truck != null:
-		pl.drive_vehicle(truck)
+		pl.take_controls(truck)
 		_put(truck, map.edge_midpoint(edge) + Vector3(2.0, 0, 2.0))
 		r["mend"] = _job(truck, "mend the fence") and not map.damaged.has(edge) and Game.money == money - Game.REPAIR_COST
-		pl.end_drive()
+		pl.leave_controls()
+	# Patching fence in bulk (Jobs.patch): Dave's one-click repair and the
+	# Fence tool dragged along damaged sections.
+	var two: Array[Vector3i] = [edge]
+	for o in Game.dinosaurs:
+		for e: Vector3i in map.region_fence(map.region_of(o.cell())):
+			if two.size() < 2 and e != edge:
+				two.append(e)
+	for e in two:
+		map.damage_fence(e, 0.5)
+	var owed: Vector2i = Game.manager._repair_cost()
+	var before := Game.money
+	var by_dave: bool = Game.manager._do({"do": "repair"})
+	var after_dave := Game.money
+	map.damage_fence(edge, 0.5)
+	var by_tool := Jobs.patch([edge])
+	r["patch"] = owed.x >= Jobs.patch_cost(1) and by_dave and after_dave == before - owed.x - owed.y and by_tool \
+			and Game.money == after_dave - Jobs.patch_cost(1) and map.damaged.is_empty()
 	# Ranger jeep: treat, dart, load, let out at home.
 	var d: Dinosaur = null
 	for o in Game.dinosaurs:
@@ -933,21 +1012,29 @@ func _job_test() -> void:
 	# The jobs go to the nearest animal: stand the rest of the herd well clear,
 	# so the test does not depend on where they happened to wander.
 	_clear_round(d, 40.0)
-	pl.drive_vehicle(jeep)
+	pl.take_controls(jeep)
 	_put(jeep, d.position + Vector3(4.0, 0, 0))
 	money = Game.money
 	r["treat"] = _job(jeep, "treat") and not d.sick and Game.money == money - Game.TREAT_COST
 	r["dart"] = _job(jeep, "dart") and d.state == Dinosaur.State.SLEEP and Game.money == money - Game.TREAT_COST - Game.TRANQ_COST
 	r["load"] = _job(jeep, "load") and jeep.carrying == d and d.carried
 	_put(jeep, home + Vector3(12.0, 0, 0))
+	var returned := Game.staff.returned
 	r["out"] = _job(jeep, "out here") and jeep.carrying == null and not d.carried and d.visible and d.position.distance_to(jeep.position) < 8.0
-	pl.end_drive()
+	# Brought home counts for an escapee only, whoever brings it (Jobs.set_down):
+	# not this one, which was in its exhibit, but a loose one the rangers return.
+	r["count"] = Game.staff.returned == returned
+	Jobs.pick_up(d, jeep)
+	d.loose = true
+	Jobs.set_down(d, d.home_cell, jeep, false)
+	r["count"] = r["count"] and Game.staff.returned == returned + 1 and jeep.carrying == null and not d.carried and not d.loose
+	pl.leave_controls()
 	# Paramedic's buggy: one guest treated where he lies, one driven to the clinic.
 	var m: Medic = med.medics[0]
 	var cc := map.world_to_cell(clinic.center())
 	var g1 := _spawn_guest_at(_path_cell_between(cc, 30.0, 60.0))
 	g1.collapse("faint")
-	pl.drive_vehicle(m)
+	pl.take_controls(m)
 	_put(m, g1.position + Vector3(2.5, 0, 0))
 	var treated := med.treated
 	r["aid"] = _job(m, "treat") and g1.emergency == "" and med.treated == treated + 1
@@ -957,7 +1044,7 @@ func _job_test() -> void:
 	r["lift"] = _job(m, "aboard") and m.cargo == g2
 	_put(m, clinic.center() + Vector3(0, 0, 8.0))
 	r["clinic"] = _job(m, "hand") and m.cargo == null and g2.emergency == "" and med.treated == treated + 2
-	pl.end_drive()
+	pl.leave_controls()
 	# Helicopter: dart from the air, sling, set down; a guest flown to the clinic.
 	var h: Helicopter = med.helis[0]
 	var d2: Dinosaur = null
@@ -966,7 +1053,7 @@ func _job_test() -> void:
 			d2 = o
 			break
 	_clear_round(d2, 60.0)
-	pl.board_heli(h)
+	pl.take_controls(h)
 	if pl.busy != "fly":
 		print("  JOB could not board: phase %s task %s pilot %s busy %s" % [h.phase, h.task, h.pilot, pl.busy])
 	h.rotor = 1.0
@@ -986,9 +1073,9 @@ func _job_test() -> void:
 	h.position = h._landing_spot(cc)
 	var flown := med.flown
 	r["flown"] = _job(h, "hand") and h.cargo == null and med.flown == flown + 1 and g3.emergency == ""
-	pl.end_flight()
+	pl.leave_controls()
 	var ok := truck != null
-	for k: String in ["mend", "treat", "dart", "load", "out", "aid", "lift", "clinic", "airdart", "sling", "down", "called", "aboard", "flown"]:
+	for k: String in ["mend", "patch", "treat", "dart", "load", "out", "count", "aid", "lift", "clinic", "airdart", "sling", "down", "called", "aboard", "flown"]:
 		ok = ok and bool(r.get(k, false))
 	print("JOBTEST %s %s" % ["PASS" if ok else "FAIL", r])
 	get_tree().quit()
@@ -1024,7 +1111,7 @@ func _drive_look() -> void:
 	rig.cycle_mode()
 	if bits.has("first"):
 		rig.cycle_mode()
-	Game.player.drive_vehicle(jeep)
+	Game.player.take_controls(jeep)
 	if not bits.has("stop"):
 		jeep.test_input = Vector2(1, 0.2)
 	rig.yaw += turn
@@ -1052,7 +1139,7 @@ func _passengers(n: int) -> Array[Visitor]:
 		var party := ParkSim.spawn_party(Party.roll())
 		for m in party.members:
 			m.hidden = true
-			m.set_process(false)
+			m.frozen = true
 		if count + party.size() > n:
 			continue   # would not fit: left out of sight
 		leaders.append(party.leader)
@@ -1148,15 +1235,15 @@ func _seat_test() -> void:
 	# The bus itself: draws them, counts them, and takes no more than it holds.
 	bus.riders = crowd
 	bus._show_aboard()
-	if bus._people == null or bus._people.mesh == null:
+	var tris := Seating.drawn_triangles(bus._people)
+	if tris == 0:
 		fails.append("the bus draws no passengers")
 	else:
-		var tris := 0
-		for i in bus._people.mesh.get_surface_count():
-			tris += (bus._people.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 		var t0 := Time.get_ticks_usec()
-		Seating.mesh("bus", bus._places, crowd)
-		print("SEATS a full bus's passengers: %d surfaces, %d triangles, %.1f ms to make" % [bus._people.mesh.get_surface_count(), tris, (Time.get_ticks_usec() - t0) / 1000.0])
+		var shown := Seating.draw(bus._people, "bus", bus._places, crowd)
+		print("SEATS a full bus's passengers: %d drawn, %d triangles, %.2f ms to draw again" % [shown, tris, (Time.get_ticks_usec() - t0) / 1000.0])
+		if shown != mini(people, Vehicle.BUS_ROOM):
+			fails.append("the bus draws %d of %d passengers" % [shown, mini(people, Vehicle.BUS_ROOM)])
 	if bus.aboard() != people:
 		fails.append("the bus counts %d aboard, not %d" % [bus.aboard(), people])
 	var first := crowd[0]
@@ -1169,7 +1256,7 @@ func _seat_test() -> void:
 	if stop != null:
 		var extra := _passengers(2)
 		for v in extra:
-			v.set_process(true)
+			v.frozen = false
 			v.hidden = false
 			stop.queue.append(v)
 		var before := bus.aboard()
@@ -1178,12 +1265,13 @@ func _seat_test() -> void:
 			fails.append("the bus took %d aboard (it had %d)" % [bus.aboard(), before])
 	bus.riders = []
 	bus._show_aboard()
-	if bus._people.mesh != null:
+	if Seating.drawn_triangles(bus._people) != 0:
 		fails.append("an empty bus still shows passengers")
 	# Getting off and on is walked: seat, aisle, door, and the other way.
 	if stop != null:
 		bus._clear_doors()
 		seed(11)
+		Visitor.rng.seed = 11   # the guests draw from their own generator
 		var some := _passengers(7)
 		var off_n := 0
 		for k in some.size():
@@ -1341,21 +1429,21 @@ func _seat_test() -> void:
 		if v == null:
 			continue
 		var seat: Vector3 = v._body.global_transform * Seating.eye(v.kind, Seating.plan(v.kind)["driver"])
-		owner.drive_vehicle(v)
+		owner.take_controls(v)
 		v._show_aboard()
 		if v.pilot != owner or v._driver.visible or v._crew == null or not v._crew.visible:
 			fails.append("%s: the driver did not move over for the owner" % v.kind)
 		if v.driver_eye().distance_to(seat) > 0.05:
 			fails.append("%s: the owner is not in the driver's seat" % v.kind)
-		owner.end_drive()
+		owner.leave_controls()
 		v._show_aboard()
 		if not v._driver.visible or v._crew.visible:
 			fails.append("%s: the driver did not take the wheel back" % v.kind)
 	for m in Game.medical.medics:
-		owner.drive_vehicle(m)
+		owner.take_controls(m)
 		if m._driver.visible or not m._crew.visible:
 			fails.append("buggy: the paramedic did not move over")
-		owner.end_drive()
+		owner.leave_controls()
 		if not m._driver.visible:
 			fails.append("buggy: the paramedic did not take the wheel back")
 		break
@@ -1386,6 +1474,7 @@ func _seat_look() -> void:
 	v.position = Vector3(at.x, Game.map.ground_y(at.x, at.z), at.z)
 	v.drive.halt()
 	seed(7)
+	Visitor.rng.seed = 7   # the guests draw from their own generator
 	v.riders = _passengers(n) if n > 0 else ([] as Array[Visitor])
 	v._show_aboard()
 	if opts.has("doors"):
@@ -1395,7 +1484,7 @@ func _seat_look() -> void:
 		main.rig.cycle_mode()
 		if opts.has("first"):
 			main.rig.cycle_mode()
-		Game.player.drive_vehicle(v)
+		Game.player.take_controls(v)
 		v.test_input = Vector2.ZERO
 	else:
 		v.set_process(false)
@@ -1476,7 +1565,7 @@ func _fly_look() -> void:
 	var gun := String(_args["fly"]).begins_with("gun")
 	if String(_args["fly"]) in ["first", "gun"]:
 		rig.cycle_mode()
-	Game.player.board_heli(h)
+	Game.player.take_controls(h)
 	if String(_args["fly"]) == "pad":
 		return
 	var at: Vector3 = Game.map.cell_center(main.LANDING + Vector2i(-6, 4))
@@ -1585,6 +1674,7 @@ func _hotkey_test() -> void:
 
 func _party_test() -> void:
 	seed(1980)
+	Visitor.rng.seed = 1980   # the guests draw from their own generator
 	var rolls := 60000
 	var background := PackedInt32Array()
 	background.resize(NpcProfile.POPULATION.size())
@@ -1867,7 +1957,7 @@ func _entrance_test() -> void:
 	old.queue_free()
 	var small := BuildTool.spawn_building("entrance_small", gate + Vector2i(-1, -2), 0)
 	var small_ok := small.gate_cell() == gate and BuildTool.entrance_building(0) == small and small.daily_upkeep() == 0
-	var grown := BuildTool.grow_entrances()
+	var grown := int(BuildTool.grow_buildings().get("entrance", 0))
 	var big := BuildTool.entrance_building(0)
 	if not small_ok or grown != 1 or big == null or big.type != "entrance" or big.gate_cell() != gate:
 		problems.append("old gatehouse did not grow (%s, grown %d)" % [small_ok, grown])
@@ -2062,3 +2152,118 @@ func _place_themed_restaurant() -> bool:
 		tool.set_tool("select")
 		return not style.visible and SaveSystem.collect().buildings.has(built)
 	return false
+
+
+# --- A Bus Stop demolished under the route -------------------------------------
+
+var _gone_fails: Array[String] = []
+var _gone_stops: Array[Building] = []
+var _gone_guest: Visitor
+
+
+## --stopgonetest: three stops and a depot in the demo park, then the middle
+## stop bulldozed as the player does it. Until the next staffing round (twice
+## a game-second) the route used to keep the freed stop, and every guest who
+## planned a ride in between stopped in `_plan_bus`'s sorts and
+## `Staff.stop_walk_cell` (Matt, 2026-12-13).
+func _stop_gone_test() -> void:
+	var map := Game.map
+	var staff := Game.staff
+	if _frame == 20:
+		Game.research.unlock_all()
+		var ent := map.entrance_cell
+		var near := ent
+		for k in range(4, 12):
+			if map.is_visitor_cell(ent + Vector2i(0, k)):
+				near = ent + Vector2i(0, k)
+		main._place_with_road("bus_depot", near + Vector2i(8, 2), false)
+		var first: Building = main._place_with_road("bus_stop", near, true)
+		if first != null:
+			_gone_stops.append(first)
+		# Two more along the paths, each at least 14 cells from the others.
+		for want in [20.0, 26.0, 32.0, 40.0, 50.0, 60.0]:
+			if _gone_stops.size() >= 3:
+				break
+			var placed := false
+			for z in range(map.n):
+				for x in range(map.n):
+					var c := Vector2i(x, z)
+					if placed or not map.is_visitor_cell(c) or absf(Vector2(c - ent).length() - want) > 2.0:
+						continue
+					var clear := true
+					for s in _gone_stops:
+						clear = clear and Vector2(c - s.origin).length() >= 14.0
+					if not clear:
+						continue
+					var b: Building = main._place_with_road("bus_stop", c, true)
+					if b != null:
+						_gone_stops.append(b)
+						placed = true
+		staff.set_employed("bus_depot", 1)
+		staff._update_buses()
+		print("STOPGONE route of %d stops (%d placed)" % [staff.bus_route.size(), _gone_stops.size()])
+		if staff.bus_route.size() < 3:
+			print("STOPGONETEST FAIL (could not lay out a route of three stops: %d)" % staff.bus_route.size())
+			main.get_tree().quit()
+			return
+		_gone_guest = Visitor.new()
+		_gone_guest.setup(ent, Game.next_visitor_number())
+		Game.entities.add_child(_gone_guest)
+		Game.visitors.append(_gone_guest)
+		_gone_guest.frozen = true
+	elif _frame == 30:
+		var route := staff.bus_route.duplicate()
+		var a: Building = route[0]
+		var b: Building = route[1]
+		var c: Building = route[2]
+		var g := _gone_guest
+		g.position = map.cell_center(staff.stop_walk_cell(a))
+		var goal := staff.stop_walk_cell(c)
+		var before := g._plan_bus(goal, -1)
+		if before.get("from") != a or before.get("to") != c:
+			_gone_fails.append("no ride planned from the first stop to the third before the demolition")
+		# The middle stop bulldozed with the build tool, as the player does.
+		var bt: BuildTool = main.build_tool
+		bt.set_tool("bulldoze")
+		bt._hover_cell = b.origin
+		bt._hover_point = map.cell_center(b.origin)
+		bt._hover_valid = true
+		bt._last_paint = Vector2i(-99, -99)
+		bt._paint(true)
+		if Game.buildings.has(b):
+			_gone_fails.append("the build tool did not demolish the stop")
+		# Freed now, where the engine would free it at the end of the frame:
+		# nothing may run in between that still finds it in the route.
+		b.free()
+		for s in staff.bus_route.size():
+			if not is_instance_valid(staff.bus_route[s]):
+				_gone_fails.append("a freed stop is still in the route")
+		if staff.bus_route.size() != route.size() - 1:
+			_gone_fails.append("the route did not drop the demolished stop at once (%d of %d)" % [staff.bus_route.size(), route.size()])
+		var after := g._plan_bus(goal, -1)
+		if after.get("from") != a or after.get("to") != c:
+			_gone_fails.append("no ride planned between the stops that are left")
+		var rerouted := g._route_to_cell(goal)
+		print("STOPGONE route %d stops after the demolition, ride planned %s, trip planned %s" % [staff.bus_route.size(), not after.is_empty(), rerouted])
+		# A freed stop left in the route by some other way: planning carries on
+		# with the stops that are left (it used to stop in the sort with "Cannot
+		# convert argument from Object to Object", then in `stop_walk_cell`).
+		var ghost := Building.new()
+		var with_ghost: Array[Building] = staff.bus_route.duplicate()
+		with_ghost.insert(1, ghost)
+		ghost.free()
+		var kept: Array[Building] = staff.bus_route
+		staff.bus_route = with_ghost
+		var ghosted := g._plan_bus(goal, -1)
+		staff.bus_route = kept
+		if ghosted.get("from") != a or ghosted.get("to") != c:
+			_gone_fails.append("a freed stop in the route stopped the planning")
+		g.frozen = false
+	elif _frame == 400:
+		# The park has run on with its guests (any error since fails the log).
+		for s in staff.bus_route.size():
+			if not is_instance_valid(staff.bus_route[s]):
+				_gone_fails.append("a freed stop came back into the route")
+		print("STOPGONETEST %s (route %d stops)%s" % ["PASS" if _gone_fails.is_empty() else "FAIL", staff.bus_route.size(),
+				"" if _gone_fails.is_empty() else ": " + ", ".join(_gone_fails)])
+		main.get_tree().quit()

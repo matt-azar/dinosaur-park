@@ -1,0 +1,124 @@
+# Animals as rows and the spatial index (workstream D)
+
+Part of the performance pass of 2026-12-12 (`docs/perf-overhaul-plan.md`, workstream D). Every goat, pig and dinosaur has a row of numbers in the native world, one spatial index over all of them answers "who is near", and the loops over every animal run in the library. Decisions stay in GDScript and run only for the animals that are due.
+
+## Rules for every thread
+
+- **Ask the index, do not loop over `Game.dinosaurs` or `Game.livestock.animals` for "who is near".** `Animals.K` (`scripts/entities/animals.gd`) is the park's `AnimalKernel`:
+  - `Animals.K.count_near(x, z, r, kinds, need, skip)`: how many animals within `r` meters of a point. `kinds` is `Animals.K_DINO`, `K_GOAT`, `K_PIG` or `K_STOCK` (both), or-ed. `need` and `skip` are index bits (`Animals.E_...`): every bit of `need` set and none of `skip`. A living carnivore within 30 m: `count_near(x, z, 30.0, Animals.K_DINO, Animals.E_CARNIVORE, Animals.E_DEAD | Animals.E_CARRIED) > 0`.
+  - `Animals.K.dinos_near(x, z, r, need, skip)`: the rows of the dinosaurs there, and `Animals.dino_of(row)` the `Dinosaur` (null if it has gone). `Animals.stock_of(row)` is the `Stock` of a goat's or pig's row.
+  - The index is as of the start of the tick (`AnimalKernel.begin_tick`, called by `Livestock.sim_tick` in slot "livestock"): code that runs later in the tick sees where animals stood when it began. A test that moves an animal by hand and then asks calls `Animals.refresh()` first.
+  - Index bits: `E_DEAD`, `E_CARRIED`, `E_CARNIVORE`, `E_IN_WATER`, `E_ASLEEP`, `E_DOZING`, `E_HUNTING`, `E_STALKING`, `E_GUARD`, `E_FLEEING`, `E_MALE`, `E_GROWN`, `E_AFTER_STOCK` (hunting a goat or pig), `E_BASKING`, `E_MOVING`, `E_WILD` (a goat or pig outside any exhibit).
+- **A goat or pig (`Stock`) is still a `Node3D`, but its fields are its row.** `position` may be written by anyone (the kernel takes a moved node in at the next tick). `a.place(p)` puts one down at once, on the ground, and is what new code should use. Every public name is as it was. `heading` set from outside snaps (no easing from the old one).
+- **Free a goat or pig with `a.remove()`**, never a bare `queue_free()`. (A freed one is still dropped from its row by itself, but lists that held it are not told.)
+- **The grazing grid is the library's.** `Livestock.pasture(cell)` and `graze(cell, kg)` are as they were. Code that wants a patch bare or the whole grid calls `Livestock.set_patch(block, left)`, `regrow_all()`, `grass_bytes()` (a byte a block, 255 = full) or `bare_patches(under)`: there is no `_pasture` dictionary to write.
+- Seeded reserve and park runs shifted once with this change (the order animals sense and decide in, see "What changed in behavior").
+- **Simulated animal code draws from `Animals.rng`, never the global `randf()`** (2026-12-13, the rule of `tick-rest.md`). It is seeded from the run (`Animals.run_seed("animals")`, from `main._run_seed`) when `Livestock` starts; `Livestock.rng`, `Wildlife.rng` and Moby's `_rng` are seeded the same way under names of their own. Drawing (posing, dust, splashes) keeps the global one. A test that wants the same animals every time calls `Animals.seed_all(n)` (the global seed and `Animals.rng` alike). `Animals.pick(array)` is `pick_random()` on the animals' generator.
+
+## How it is built
+
+| File | What |
+|---|---|
+| `native/src/spatial.zig` | `SpatialIndex`: a grid of 16 m squares over the map, rebuilt from the rows at the start of each tick. Each entry has a place, a kind (dinosaur, goat, pig), its row and the `E_` bits. `near` walks the squares a circle touches |
+| `native/src/animals.zig` | the row tables (`Stock`, `Dino`), the pasture grid, and the kernels as plain functions over the world: `stockSense` (what each animal due a decision sees), `stockMove` (every animal's movement, turning, gait, hunger and thirst), `keepClear`, `makeRoom`, `rejoin`, `eat`, `findWater` (through `bank`, the bank finder dinosaurs share), the queries, `stockRender` (the MultiMesh buffers) |
+| `native/src/animal_kernel.zig` | `AnimalKernel`, the class the script calls: it only converts arguments, hands places to the nodes that moved and takes in nodes other code moved or freed |
+| `scripts/entities/animals.gd` | `Animals`: the constants of the rows, flags, states and records (`check()` compares them with the library's own lists), `K`, row to object (`stock_of`, `dino_of`), `sync` (the moment's weather, vehicles and dinosaurs handed over once a tick) |
+| `scripts/entities/stock.gd` | `Stock`, the thin object: properties over the row, and the decisions (`_choose`) |
+| `scripts/livestock.gd` | `Livestock`, the system in slot "livestock": the tick (`_step`), drawing (`draw_frame`), herds, feeders, carcasses and vultures, saving |
+
+The world's `animals` part is reset by `Sim.begin` with the rest of the world, so rows never outlive a park. `Animals.kernel()` hands tuning constants (`Stock`'s) to the library again after each reset.
+
+### A tick of the herds (`Livestock._step`)
+
+1. `Animals.sync`: the hour (night, dark, storm), moving vehicles and every dinosaur's place and state go to the library (`Dinosaur.surface`, see "Dinosaurs for now").
+2. `begin_tick`: nodes other code moved or freed are taken in, each row remembers where it stood (for drawing between ticks), rows let go are freed, the index is built.
+3. Once a second: carcasses and vultures, the herds' grounds. Every 0.3 s: which dinosaurs hunt livestock.
+4. `stock_sense(dt)`: for each animal whose half-second is up the library looks about once and fills a record of 28 numbers (`Animals.R_...`: the nearest hunter, a scare, herd mates' center and count, crowding, food and water here, people and vehicles near, a rival). **All have looked before any decides.**
+5. `Stock._choose(recs, o, self)` decides for each from its record and sets a goal, a state or an action through the kernel (`stock_head_for`, `stock_flee`, `stock_eat`, `stock_drink`, `stock_rejoin`, ...). Decisions are the old `_decide`, with every scan replaced by a field of the record.
+6. `stock_move(dt)`: every animal moves, turns, eats down its needs and ages. It answers the few that need the script: 1 = plan a way round (`Stock._plan`, the path graph), 2 = it gave up.
+
+A goal, an anchor, a threat and a herd's center are flat (x, z). The getters answer a `Vector3` with y 0 (or `Vector3.INF` for none), and distances to them are flat.
+
+### Drawing
+
+`Livestock.draw_frame(delta, alpha)` asks `stock_render` for each kind's MultiMesh buffer: every animal within `SHOW_REACH` of the camera, between where it stood when the tick began and where it ended, by `alpha`. Nothing simulated is written. The buffers grow in blocks of 64 instances so the MultiMesh is seldom made anew. While the game is paused `pull()` takes in nodes moved by hand (the picture flags).
+
+### Dinosaurs (second part, 2026-12-13)
+
+A `Dinosaur` stays a `Node3D` with its model. Its place is the node's and the row's alike: the library walks it and places the node, and takes in where other code puts the node (further than 6 m in a tick counts as set down, nothing is drawn across it). `hunger`, `thirst`, `health`, `age`, `growth`, `lame`, `_heading`, `_speed` and the timers (`beaten`, `fight_cool`, `_hunt_rest`, `_raid_rest`, `_prowl_t`, `_shun_t`, `_struck_t`, `_stagger`) are properties over the row. `state`, `dead`, `carried`, `sick`, `stalking`, `male` and `_target` are the script's, written through to the row by their setters. `_fill_row()` hands over what seldom changes (speeds, rates, lifespan, girth): after `setup`, a load and `Wildlife.inherit`.
+
+`Dinosaur.Herd` (`Dinosaur.herd`, slot "animals", registered by `Livestock._ready`) is the system. A tick:
+
+1. `Livestock.begin_tick`: the moment and the vehicles go to the library, nodes moved or freed are taken in, the index is built. (`Eased.restore()`, first in slot "clock", has first put back every dinosaur drawn between two places: `Animals.restore()`.)
+2. `dino_needs(dt)`: hunger, thirst, age, growth, health and the timers of every dinosaur (`needsOne`). It answers the few the script must act on: grown enough to resize the model (`_resize`), or at the end of its health or days (`die`).
+3. `dino_due(dt, Sim.tick, eye, fwd, far, cam)`: who gets a step of its own script (`sim_tick`, then `_live`: decisions, what its state does, water, flight) and with how much time. Everyone every tick, but one out of view in a reserve every third tick, and a carcass once a second. "Out of view" is worked out here from the camera as it stands at the tick (`Animals.watched`, the same levels `dino_draw` gives), never from what the last frame drew, so a run is the same at any frame rate (`--unlocked`). In the first `Dinosaur.VIEW_FROM` (30) ticks nobody is out of view: the camera rig places the camera after the first tick or two, at a time that depends on the frame rate.
+4. `_move` no longer walks: it hands the library the first two waypoints of `_route` and how it goes (`dino_go`, `dino_stand`). `dino_move(dt)` then walks every dinosaur on its feet (`walkStep`: steering round others through the index, weight, strides checked against fences with the map's `mayStep`) and answers waypoints reached and ways blocked (`_moved`). `_route` stays the script's array.
+5. Stepped by hand (`d._process(dt)`, `d._move(dt)`, which tests use) one animal does all of this for itself at once (`dino_needs_row`, `dino_move_row`). The engine never calls `_process` (`set_process(false)` in `_ready`).
+
+A frame: `dino_draw` works out how closely each is watched and the time to pose it by, places the nodes of those in view between where the tick began and ended, and the script poses only those (`_pose`). `rotation.y` is drawn state, `_heading` the simulation's.
+
+The index's bits of a dinosaur follow from its row (`dinoBits`). Questions asked outside the dinosaurs' tick (`_nearest_threat`, `_warn_herd`, `_around` from a test or a shot heard) make the index anew first (`Dinosaur._fresh`). `Wildlife` steps in slot "wildlife" (`sim_tick`).
+
+## What changed in behavior
+
+Accepted under "seeded runs may shift, judge by outcomes" (Matt, 2026-12-12):
+
+- Every goat and pig moves every tick. The old far-away coarse steps (a third of the far herd a frame) are gone, and `coarse` does nothing.
+- All sensing in a tick happens before any deciding, so two animals deciding in the same tick do not see each other's new choice until the next.
+- Herd mates are found through the index (order by square), not by walking the herd's list.
+- Distances to goals, anchors and threats are flat. On steep ground an animal reaches a goal a little sooner.
+- After the script plans a way round, the animal sets off on the next tick.
+
+## Files outside D's list
+
+`scripts/world/graze_marks.gd` and `scripts/dino_routine_test.gd` (nobody's) wrote the `_pasture` dictionary directly. They now call `set_patch`, `grass_bytes`, `regrow_all` and `bare_patches`. `scripts/entities/animals.gd` is new and D's.
+
+## Measurements
+
+Cloud container (4 cores), the full reserve: `godot --headless --path . --fixed-fps 60 -- --reserve --cells=384 --stock --stockx=4 --livestock=65 --speed=4 --framecost=1500` (376 dinosaurs, 1,040 goats and pigs, one tick a frame), mean milliseconds a frame.
+
+| Step | Animals | Dinosaurs | Goats and pigs | Whole frame |
+|---|---|---|---|---|
+| Before (dev cd07f9b) | 23.26 | 12.50 | 10.74 | 27.01 |
+| 1. Goats and pigs in rows, on the tick, the index (dev cfa9655) | 15.19 | 11.98 | 3.20 | 18.69 |
+| 2. Dinosaurs on the tick, needs, walking and drawing in the library, scans through the index | 6.77 | 5.28 (tick 3.08, draw 2.20) | 1.43 | 9.63 |
+
+One run each, and the container varies by about a millisecond. Of the 6.8 ms: about 2.2 is posing the skeletons of the dinosaurs in view (`DinoModel.animate`, workstream E's), about 1.5 the dinosaurs' decisions (`_decide`), about 1.5 the rest of their script a tick (`_live`, `_act`, the routine), 1.4 the goats' and pigs' decisions.
+
+## Second session (2026-12-13, 04:45 to 07:10 UTC)
+
+All on dev, the whole suite green:
+
+- F's two lines: `Dinosaur._route_to` and `Stock._plan` call `map.dino_path(a, b)` (589e5ce).
+- The animals' own generator (`Animals.rng`, see the rules above), `scripts/fishery.gd` and Moby (`titan.gd`) on the tick (Moby in slot "animals", drawn eased between ticks), and a reserve that runs the same at any frame rate: `tickreserve` in `run_all.sh` is now `SAME 30 144 --reserve --stock --speed=4 --ticks=1500 --unlocked`. Three things stood in the way: the checksum read where dinosaurs were drawn, not where they stood (`Eased.restore()` now puts them back, `main._checksum` calls it), out of view was the last frame's (now the camera at the tick), and the camera was placed after the first tick or two depending on the frame rate (`Dinosaur.VIEW_FROM`).
+- The 46-48 ms dinosaur ticks A found on the full reserve (634970e): each Deinosuchus or Spinosaurus going for its first swim surveyed all the island's water by itself (`WaterHabitat.survey`, about 43 ms each). The survey is now one for each region and map version, shared by every swimmer (`_surveys`), and walks the map's arrays instead of asking the map cell by cell (about 20 ms, once). The slowest frames left in a 1,500-frame run are 16 to 37 ms, several systems landing on one frame, none above 12 ms alone.
+- `--animaltest` (`scripts/animal_test.gd`, in `run_all.sh`): `Animals.check()`; every living dinosaur's needs stepped once by `dino_needs` against `needsOne` written out in GDScript, with animals set up to starve, go thirsty, be sick, sleep, be lame, despair and die (identical); a herbivore walking three waypoints against `walkStep` written out (2e-5 m apart: places come back as 32-bit vectors), then running into a fence it must not pass; the index against a plain count at 300 points and 7 filters (exact).
+- The stale names in `docs/concepts/` are gone.
+
+### Balance after the change (40-day reserve runs)
+
+`python3 tools/test/reserve_runs.py --days 40 --seeds 1-4` (island 7). Herbivores/carnivores and goats and pigs on day 40:
+
+| Seed | Before (cd07f9b) | After the move (589e5ce) | Now, with the ceiling below (500c982) |
+|---|---|---|---|
+| 1 | 85/56, 4 | 82/47, 50 | 26/35, 0 |
+| 2 | 59/41, 0 | 308/114, 1,039 | 322/148, 147 |
+| 3 | 1,207/76 on day 37 (Thescelosaurus 1,074), 143 | 376/60, 1,009 | 175/96, 215 |
+| 4 | 134/58, 0 | 90/53, 237 | 109/57, 144 |
+
+The before runs give the figures of the first session exactly. Kills per hunter a day (days 1-36, all seeds) did not move: Allosaurus 0.23 before and 0.25 after, Deinosuchus 0.27 and 0.33, Deinonychus 0.08 and 0.10, Tyrannosaurus 0.35 and 0.28. What moved is the goats and pigs: before, the hunters wiped them out in three seeds of four; after the move they got past their first weeks in all four, and then nothing held them down (they did in seed 3 before too, once they survived). At 1,000 and more they fill the reserve's one ceiling (1,500, shared with the dinosaurs and their eggs) and stop the dinosaurs breeding. So in a reserve a female now breeds slower as goats and pigs fill `WILD_SHARE` of the island's pasture (`Livestock.breed_pace`, 347 on 256 cells: see `docs/concepts/livestock.md`, the figure is ours). With it, day 40 has 0 to 215 and none ran away.
+
+The reserve swings either way in both the old and new code: hunters win in some seeds (seed 1 now: Edmontosaurus, Thescelosaurus and Deinonychus gone by day 38) and prey booms in others (Thescelosaurus 1,074 in seed 3 before, Edmontosaurus 212 in seed 2 now). Thescelosaurus died out in three runs of four now, and was down to 0 to 5 in three of four before. That is the ecology's balance, not this pass's, and wants its own pass over more seeds.
+
+### Measured
+
+The full reserve (the command above), this session's code against the first session's (89ba57b), run alternately on the same container: animals 6.89 and 5.84 ms a frame before, 6.21 and 7.26 now. The container swings by more than this session changed: the mean was not its aim. Where the dinosaurs' time goes now, from `tools/profile/instrument.py` on the same run (wrapped, so about 1.5 times the real figures): `_pose` 2.6 ms (148 animals posed a frame), `_live` 1.1 ms of its own and 3.9 with what it calls (219 a frame), `Livestock._step` 0.6 (2.2 with the goats' and pigs' decisions, `Stock._choose` 0.55 of its own for 130 a frame), `_act` 0.43, `_decide` 0.34 of its own (31 a frame, 1.2 with what it calls), the routine 0.56, `_move` 0.17, `_guard_brood` 0.14, `breeding_block` 0.25 with what it calls.
+
+## Where it stopped (2026-12-13, 07:10 UTC) and what is next
+
+Not done, in the order worth doing:
+
+1. `_live`'s state machine for the common states (grazing, wandering, resting, drinking) into the library: the dearest script left (3.9 ms wrapped). Then `_decide`. Hunting last. `dinoNeeds`, `dinoMove` and `stockMove` run as H's jobs: a new loop follows `docs/perf/threads.md`.
+2. Posing (`_pose` and `DinoModel.animate`, E's) is the largest part of the animals' frame: an animal asleep or standing could be posed every other frame at distance level 1 and up. A look to judge, not a figure: E's or Matt's call.
+3. The reserve's ecology over 8 seeds (hunters win in some runs, prey booms in others, before and after this pass). Matt's own plan of 2026-12-11 was to pull the hunters back.
+4. `stockSense` is left on one thread by H (it writes other rows): split it into a read pass and an apply pass if it ever matters (0.13 ms). Anything new moved into the library should be written as a `jobs.each` body by `docs/perf/threads.md`'s rules.

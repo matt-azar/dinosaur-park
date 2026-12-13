@@ -40,6 +40,8 @@ static func icon_id(tool: String, arg: String) -> String:
 			return "stock_" + arg
 		"bollard":
 			return "bollard"
+		"gate":
+			return "gate"
 	return String(BuildGlyph.IDS.get(tool, ""))
 
 
@@ -58,7 +60,7 @@ static func all_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for g: String in BuildGlyph.IDS.values():
 		ids.append(g)
-	ids.append_array(["entrance", "tree", "tree_giant", "rock", "fence", "fence_high", "bollard"])
+	ids.append_array(["entrance", "tree", "tree_giant", "rock", "fence", "fence_high", "bollard", "gate"])
 	for key: String in Game.BUILDINGS:
 		if not Game.BUILDINGS[key].get("hidden", false) and not ids.has(key):
 			ids.append(key)
@@ -270,6 +272,12 @@ static func _subject(id: String) -> Node3D:
 			return root
 		"fence", "fence_high":
 			root.add_child(_mesh_node(_fence(id == "fence_high")))
+			return root
+		"gate":
+			# Two leaves meeting in the middle, as a built gate stands closed.
+			var leaf := Gates.leaf_mesh("gate_slide")
+			for i in 2:
+				root.add_child(_mesh_node(leaf, Transform3D(Basis.from_scale(Vector3(1.03, 1.2, 1.0)), Vector3((i - 0.5) * 1.98, 0, 0))))
 			return root
 		"entrance":
 			id = "entrance"

@@ -38,6 +38,8 @@ func _process(delta: float) -> void:
 		1:
 			if Outpost.evac == "landed" or _t > 200.0:
 				_check(Outpost.evac == "landed", "the helicopter comes down by the relay (%s, %.0f s)" % [Outpost.evac, _t])
+				var heli := Outpost.marks().filter(func(m: GoalMark) -> bool: return m.label == "Helicopter")
+				_check(heli.size() == 1 and (heli[0] as GoalMark).map == "spot", "the landed helicopter is on the minimap too")
 				_land()
 
 
@@ -52,6 +54,8 @@ func _setup() -> void:
 		_finish()
 		return
 	_check(String(sites[0]["type"]) == Outpost.RELAY, "the relay first")
+	var relay_mark: Array[GoalMark] = Outpost.marks()
+	_check(not relay_mark.is_empty() and relay_mark[0].map == "spot", "the relay is on the minimap too")
 	var relay_h := map.terrain.cell_height(sites[0]["o"])
 	var parts: Array[String] = []
 	var main := 0
@@ -125,6 +129,8 @@ func _setup() -> void:
 		_check(String(Survival.target(_pl).get("do", "")) != "search", "not twice")
 	_check(Outpost.have.size() == Outpost.PARTS.size(), "all four parts found (%d)" % Outpost.have.size())
 	_check(Outpost.read.size() >= 4, "notes read (%d)" % Outpost.read.size())
+	var kept := Game.plot.journal.filter(func(e: Dictionary) -> bool: return String(e["title"]).begins_with("Note: "))
+	_check(kept.size() == Outpost.read.size(), "each note read is kept in the Journal (%d of %d)" % [kept.size(), Outpost.read.size()])
 	Outpost.reading = {}
 	Outpost.next_note(_pl)
 	_check(String(Outpost.reading.get("id", "")) == Outpost.read[0], "J shows the first note found")

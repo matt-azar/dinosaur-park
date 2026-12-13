@@ -75,11 +75,17 @@ var _lie := 0.0
 var _half := false
 var _flinch := 0.0
 var _limit := LIMIT
+var _turn_rate := 0.0          # radians a second it turned in its last tick (the model leans into it)
+## It steps on the tick (slot "animals", after the dinosaurs) and is drawn
+## between its last two places (docs/perf/tick-rest.md).
+var _ease := Eased.new(self)
 
 
 func _ready() -> void:
-	_rng.randomize()
+	# Its own generator, seeded from the run like every simulated one.
+	_rng.seed = Sim.seed_of("titan")
 	Game.day_started.connect(_on_day)
+	Sim.register("animals", self)
 
 
 func active() -> bool:
@@ -95,7 +101,7 @@ func scares(p: Vector3) -> bool:
 func can_come() -> bool:
 	if Game.plot != null and Game.plot.active() and Game.plot.stage >= 1:
 		return false       # the island's story has begun: he comes only as it says (Plot)
-	return mode == Mode.AWAY and Game.exercise == null and Game.map.in_bounds(Game.map.entrance_cell)
+	return mode == Mode.AWAY and Game.has(&"giant") and Game.map.in_bounds(Game.map.entrance_cell)
 
 
 func _on_day(_day: int) -> void:
@@ -230,8 +236,7 @@ static func _compass(v: Vector3) -> String:
 	return ParkMap.compass(v.x, v.z)
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
+func sim_tick(dt: float) -> void:
 	if dt <= 0.0:
 		return
 	if mode == Mode.AWAY:
@@ -241,10 +246,11 @@ func _process(delta: float) -> void:
 				summon()
 		return
 	if mode == Mode.DYING:
-		model.animate(dt, 0.0, false, 0.0, false)
 		_lie -= dt
 		if _lie <= 0.0:
 			_gone()
+		else:
+			_ease.ticked(_heading)
 		return
 	_age += dt
 	_flinch = maxf(0.0, _flinch - dt)
@@ -280,6 +286,34 @@ func _process(delta: float) -> void:
 			_vanish()
 		else:
 			_reached()
+	_ease.ticked(_heading)
+
+
+## Between ticks: where it stands and how it faces, eased, its stride and the
+## thud and splash of its footfalls.
+func draw_frame(delta: float, alpha: float) -> void:
+	if mode == Mode.AWAY or model == null:
+		return
+	var dt := Game.sim_dt(delta)
+	if _ease.draw(alpha):
+		rotation.y = _ease.yaw(alpha)
+	if dt <= 0.0:
+		return
+	if mode == Mode.DYING:
+		model.animate(dt, 0.0, false, 0.0, false)
+		return
+	model.turn_rate = _turn_rate
+	model.animate(dt, _speed / WALK, false, 0.0, false)
+	# A footfall: spray in the water and a thud.
+	var step := model.step_count()
+	if step != _step:
+		_step = step
+		var side := 1.0 if step % 2 == 0 else -1.0
+		var foot := position + Vector3(cos(rotation.y), 0, -sin(rotation.y)) * side * 0.35 * _scale
+		if Game.fx != null:
+			if position.y < Game.WATER_LEVEL - 0.3:
+				Game.fx.splash(Vector3(foot.x, Game.WATER_LEVEL, foot.z), 3.5)
+		Audio.at("step_heavy" if step % 2 == 0 else "step_heavy2", foot, 6.0, 0.75)
 
 
 func _flat(p: Vector3) -> float:
@@ -302,19 +336,7 @@ func _walk(dt: float) -> void:
 	position.z = clampf(position.z + cos(_heading) * _speed * dt, 4.0, edge)
 	# It wades the lakes on their beds; the sea would only be knee-deep.
 	position.y = Game.terrain.height_at(position.x, position.z)
-	rotation.y = _heading
-	model.turn_rate = turn / maxf(dt, 0.0001)
-	model.animate(dt, _speed / WALK, false, 0.0, false)
-	# A footfall: dust (or spray) and a thud.
-	var step := model.step_count()
-	if step != _step:
-		_step = step
-		var side := 1.0 if step % 2 == 0 else -1.0
-		var foot := position + Vector3(cos(_heading), 0, -sin(_heading)) * side * 0.35 * _scale
-		if Game.fx != null:
-			if position.y < Game.WATER_LEVEL - 0.3:
-				Game.fx.splash(Vector3(foot.x, Game.WATER_LEVEL, foot.z), 3.5)
-		Audio.at("step_heavy" if step % 2 == 0 else "step_heavy2", foot, 6.0, 0.75)
+	_turn_rate = turn / maxf(dt, 0.0001)
 
 
 func _roar() -> void:
@@ -549,6 +571,7 @@ func take_damage(amount: float, _attacker: Variant = null) -> bool:
 	_speed = 0.0
 	_prey = null
 	kills += 1
+	_turn_rate = 0.0
 	model.turn_rate = 0.0
 	model.set_dead()
 	Audio.at("roar_tyrannosaurus", position + Vector3.UP * HEIGHT * 0.5, 6.0, 0.6)
@@ -576,13 +599,7 @@ func _wreck(hq: Building) -> void:
 	if hq == null:
 		return
 	var at := hq.center()
-	if Game.player != null and Game.player.inside != null and Game.player.busy == "inside":
-		Game.player.leave_building()
-	Game.map.remove_building(hq)
-	Game.buildings.erase(hq)
-	if Game.selected == hq:
-		Game.select(null)
-	hq.queue_free()
+	BuildTool.demolish(hq)
 	if Game.fx != null:
 		for k in 10:
 			Game.fx.dust(at + Vector3(_rng.randf_range(-6, 6), _rng.randf_range(0.3, 4.0), _rng.randf_range(-6, 6)), 6.0)

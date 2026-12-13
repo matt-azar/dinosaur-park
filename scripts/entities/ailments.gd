@@ -54,17 +54,17 @@ static var sure := -1               # tests: 1 every chance comes up, 0 none, -1
 
 
 static func _chance(p: float) -> bool:
-	return randf() < p if sure < 0 else sure == 1
+	return Sim.stream("ailments").randf() < p if sure < 0 else sure == 1
 
 
 ## A bite took `share` of his health.
 static func bitten(pl: Player, share: float) -> void:
-	if not Game.reserve or (Game.mission != null and is_instance_valid(Game.mission)):
+	if not Game.has(&"ailments"):
 		return
 	var was := pl.bleed
 	pl.bleed = minf(0.6, pl.bleed + share * BLEED_OF_BITE)
 	if was <= 0.0 and pl.bleed > 0.0:
-		pl.say("You", "Bleeding. H bandages it.")
+		pl.say("You", "Bleeding. %s bandages it." % Keys.short("bandage"))
 	# The bites of the last few seconds together (`Player._bite_sum`): one roll a mauling.
 	if pl.sprain <= 0.0 and pl._bite_sum >= SPRAIN_BITE and not pl._bite_rolled:
 		pl._bite_rolled = true
@@ -77,7 +77,7 @@ static func bitten(pl: Player, share: float) -> void:
 
 
 static func pace(pl: Player) -> float:
-	if not Game.reserve or pl.sprain <= 0.0:
+	if not Game.has(&"ailments") or pl.sprain <= 0.0:
 		return 1.0
 	return BOUND_PACE if pl.sprain_bound else SPRAIN_PACE
 
@@ -259,8 +259,11 @@ static func _spoil(pl: Player, sdt: float) -> void:
 		_age(Camp.dropped, sdt)
 
 
-## He ate a raw portion.
+## He ate a raw portion. Not in a mission, which has no ailments (`bitten`,
+## and `Survival.tick` never wears a sickness off there).
 static func ate_raw(pl: Player) -> void:
+	if not Game.has(&"ailments"):
+		return
 	if _chance(RAW_SICK):
 		var was := pl.sick
 		pl.sick = SICK_TIME

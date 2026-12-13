@@ -36,6 +36,9 @@ var studied := {}            # paleontology study id -> true
 var study := {}              # the running study: {"id", "left", "total"}, or empty
 
 var _lab_progress := 0.0
+## What the dig teams find: draws of its own, seeded from the run, so that
+## nothing drawn per frame from the global generator changes a find.
+var rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -43,6 +46,8 @@ func _ready() -> void:
 		genome[sp] = 0.0
 		fossils[sp] = 0
 	genome["edmontosaurus"] = 1.0
+	rng.seed = Sim.seed_of("research")
+	Sim.register("research", self)
 
 
 func to_dict() -> Dictionary:
@@ -104,10 +109,10 @@ func from_dict(d: Dictionary) -> void:
 	unlocked_changed.emit()
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt > 0.0:
-		advance(dt)
+## On the tick (slot "research"; 2026-12-12, docs/perf/tick-rest.md). A test
+## that steps a Research of its own takes it off first (`Sim.unregister`).
+func sim_tick(dt: float) -> void:
+	advance(dt)
 
 
 ## Runs expeditions, eggs, projects, studies and the labs on by `dt` game-seconds.
@@ -235,8 +240,8 @@ func _return_expedition(site: String) -> void:
 		total_w += int(weights[sp])
 	var found := {}
 	var sold := 0
-	for k in randi_range(finds.x, finds.y):
-		var roll := randi() % total_w
+	for k in rng.randi_range(finds.x, finds.y):
+		var roll := rng.randi() % total_w
 		for sp: String in weights:
 			roll -= int(weights[sp])
 			if roll < 0:
@@ -292,7 +297,7 @@ func _process_fossil() -> void:
 		if e == "" or studied.has(e):
 			Game.post("%s genome is %d%% complete: it can now be hatched!" % [Game.SPECIES[best]["name"], int(float(genome[best]) * 100.0)], "good")
 		else:
-			Game.post("%s genome is %d%% complete: the paleontologists can now study its embryology (Research)." % [Game.SPECIES[best]["name"], int(float(genome[best]) * 100.0)], "good")
+			Game.post("%s genome is %d%% complete: the paleontologists can now study its embryology (Paleontology)." % [Game.SPECIES[best]["name"], int(float(genome[best]) * 100.0)], "good")
 	elif float(genome[best]) >= 1.0:
 		Game.post("%s genome is complete." % Game.SPECIES[best]["name"], "good")
 
@@ -501,3 +506,65 @@ func take_ready(sp: String) -> bool:
 		return false
 	hatchlings.remove_at(i)
 	return true
+
+
+# --- Selling -----------------------------------------------------------------
+# Matt, 2026-12-13: the player sells dinosaurs for a tenth of their hatch
+# price (`Game.sale_price`), a grown one from its inspector and a hatchling
+# waiting in the hatchery from the Dinosaurs window, a nest of eggs in an
+# exhibit at that price an egg. Where there is money
+# (`Game.has(&"money")`): parks and exercises. The money is booked as
+# "Dinosaur sales", apart from what eggs cost, and like a refund it is not
+# operating income.
+
+## Why dinosaur `d` can't be sold, or "" if it can.
+func sell_problem(d: Dinosaur) -> String:
+	if not Game.has(&"money"):
+		return "Nothing is sold in a nature reserve."
+	if d.dead:
+		return "It is dead."
+	if d.loose:
+		return "Catch it first. Nobody buys a loose dinosaur."
+	if d.carried:
+		return "Wait until it is set down."
+	return ""
+
+
+## Sells a park's dinosaur: it leaves the island and the money comes in.
+func sell(d: Dinosaur) -> bool:
+	var problem := sell_problem(d)
+	if problem != "":
+		Game.post(problem, "warn")
+		return false
+	var name := d.display_name
+	var sp := d.species
+	d.remove()
+	_paid(sp, 1, name)
+	return true
+
+
+## Sells a hatchling of species `sp` waiting in the hatchery. False if none.
+func sell_hatchling(sp: String) -> bool:
+	if not Game.has(&"money") or not take_ready(sp):
+		return false
+	_paid(sp, 1, "A%s hatchling" % Advisor.an(String(Game.SPECIES[sp]["name"])).substr(1))
+	return true
+
+
+## Sells a nest of eggs in an exhibit (Matt, 2026-12-13), each egg at a
+## dinosaur's price. False if it has hatched or gone since.
+func sell_nest(nest: Nest) -> bool:
+	if not Game.has(&"money") or not nest.exists():
+		return false
+	var n := nest.eggs()
+	Game.wildlife.remove_nest(nest.data)
+	var what := Advisor.an(nest.title())
+	_paid(nest.species(), n, "%s with %d egg%s" % [what.left(1).to_upper() + what.substr(1), n, "" if n == 1 else "s"])
+	return true
+
+
+## What a sale of `count` of species `sp` brings: booked and announced.
+func _paid(sp: String, count: int, what: String) -> void:
+	var price := Game.sale_price(sp) * count
+	Game.earn(price, "Dinosaur sales")
+	Game.post("%s was sold for $%s." % [what, Hud.thousands(price)], "info", true)

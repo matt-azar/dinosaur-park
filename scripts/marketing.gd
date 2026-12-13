@@ -13,13 +13,15 @@ extends Node
 ##     scales the guests the park draws by `rep_factor` (0.8 at 0, 1.2 at
 ##     100). Running campaigns win it back (REP_CAMPAIGN a day at full).
 ##   - Campaigns aim at an audience (AUDIENCES): families, thrill-seekers,
-##     seniors or the wealthy, for 3, 7 or 14 days, paid each morning
-##     ("Marketing", an operating cost). Each builds up over RAMP days, adds
-##     up to its "draw" to the guests drawn and fades over FADE_DAYS once it
-##     ends. It also changes who comes (`party_weight`, `on_arrival`):
-##     families and seniors through the kinds of party that come, and a
-##     share of the adults who come are thrill-seekers (thrilled more by the
-##     dinosaurs) or wealthy (tourists with twice the money).
+##     nature lovers, learners, seniors or the wealthy, for 3, 7 or 14 days,
+##     paid each morning ("Marketing", an operating cost). Each builds up over
+##     RAMP days, adds up to its "draw" to the guests drawn and fades over
+##     FADE_DAYS once it ends. It also changes who comes (`party_weight`,
+##     `taste_push`, `on_arrival`): families and seniors through the kinds of
+##     party that come, families, thrill-seekers, nature lovers and learners
+##     through the tastes guests come with (Taste, 2026-12-13: thrill-seekers
+##     were a marketing tag of their own before), and a share of the adults
+##     who come are wealthy (tourists with twice the money).
 ##   - A launch (`announce`): a species or a new kind of attraction is
 ##     announced for LAUNCH_LEAD days ahead for LAUNCH_COST. On that day the
 ##     park draws LAUNCH_DRAW times the guests. If it is not on show by that
@@ -50,7 +52,11 @@ const AUDIENCES := {
 	"families": {"name": "Families", "cost": 1500, "draw": 0.18,
 		"desc": "Parents bring their children. Many more families come, and they use the play areas."},
 	"thrill": {"name": "Thrill-seekers", "cost": 1500, "draw": 0.18,
-		"desc": "Adults who come for the carnivores. Many are thrill-seekers, who get more out of every dinosaur."},
+		"desc": "Adults who come for the carnivores, the hunts and the big views. Many more of the guests are thrill-seekers."},
+	"nature": {"name": "Nature lovers", "cost": 1000, "draw": 0.12,
+		"desc": "People who come for the herbivores, the herds and the gardens. Many more of the guests are nature lovers."},
+	"learners": {"name": "Learners", "cost": 1000, "draw": 0.12,
+		"desc": "People who come to learn: as many species as they can see, the museum and the tour. Many more of the guests are learners."},
 	"seniors": {"name": "Seniors", "cost": 1000, "draw": 0.12,
 		"desc": "Retired couples and grandparents. They spend more and are steady visitors."},
 	"wealthy": {"name": "The wealthy", "cost": 2500, "draw": 0.12,
@@ -60,14 +66,17 @@ const CAMPAIGN_DAYS: Array[int] = [3, 7, 14]
 const RAMP := 0.5               # days to build up to full strength
 const FADE_DAYS := 3.0          # days to fade once it has ended
 ## At full strength: how much more likely a party of the audience is to come,
-## and the share of the adults who come who are thrill-seekers or wealthy.
+## and the share of the adults who come who are wealthy.
 const MIX_FAMILIES := 2.0
 const MIX_SENIORS := 3.0
 const MIX_THRILL := 1.5
-const THRILL_SHARE := 0.6
 const WEALTHY_SHARE := 0.5
-const THRILL_GAIN := 1.3        # a thrill-seeker's excitement from dinosaurs
 const WEALTHY_CASH := 2.0
+## Campaign -> [taste, weight added to it at full strength] (Taste.roll, whose
+## weights for one person add up to 1). An adult on his own is a thrill-seeker
+## 40% of the time with no campaign and 70% with one at full strength. The
+## thrill-seekers' campaign adds half as much to children and seniors.
+const TASTE_PUSH := {"families": ["family", 0.5], "thrill": ["thrill", 1.0], "nature": ["nature", 1.0], "learners": ["learner", 1.0]}
 
 const LAUNCH_LEAD := 3          # days between announcing and the launch
 const LAUNCH_COST := 6000
@@ -130,6 +139,8 @@ var _tick := 0.0
 
 func _ready() -> void:
 	Game.day_started.connect(_on_day)
+	_rng.seed = Sim.seed_of("marketing")
+	Sim.register("marketing", self)
 
 
 ## The moment in game days.
@@ -137,9 +148,9 @@ static func now() -> float:
 	return float(Game.day) + Game.day_time
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0 or Game.reserve or Game.map == null:
+## On the tick (slot "marketing"; 2026-12-12, docs/perf/tick-rest.md).
+func sim_tick(dt: float) -> void:
+	if not Game.has(&"marketing") or Game.map == null:
 		return
 	var days := dt / Game.DAY_LENGTH
 	# Toward the target, and up a little while a campaign runs.
@@ -279,7 +290,7 @@ func days_left(a: String) -> int:
 
 
 func campaign_problem(a: String, days: int) -> String:
-	if Game.reserve:
+	if not Game.has(&"marketing"):
 		return "A nature reserve has no visitors to bring."
 	if not AUDIENCES.has(a):
 		return "No such campaign."
@@ -322,7 +333,7 @@ func campaign_cost() -> int:
 
 
 func _on_day(_day: int) -> void:
-	if Game.reserve:
+	if not Game.has(&"marketing"):
 		return
 	_mascot_rep_today = 0.0
 	for a: String in campaigns.keys():
@@ -369,16 +380,29 @@ func mixing() -> bool:
 	return strength("families") > 0.0 or strength("seniors") > 0.0 or strength("thrill") > 0.0
 
 
-## A guest just in at the gate: a thrill-seeker or wealthy, by the campaigns.
+## What the campaigns add to each taste's weight for someone of `age`
+## (Taste.roll): taste -> weight.
+func taste_push(age: String) -> Dictionary:
+	var out := {}
+	for a: String in TASTE_PUSH:
+		var s := strength(a)
+		if s <= 0.0:
+			continue
+		var pair: Array = TASTE_PUSH[a]
+		var k := float(pair[1]) * s
+		if a == "thrill" and age != "Adult":
+			k *= 0.5
+		out[pair[0]] = float(out.get(pair[0], 0.0)) + k
+	return out
+
+
+## A guest just in at the gate: wealthy, by the campaigns.
 ## Its own RNG, so the park's arrivals are as before with no campaign.
 var _rng := RandomNumberGenerator.new()
 
 func on_arrival(v: Visitor) -> void:
 	if v.age_group == "Child":
 		return
-	var t := strength("thrill")
-	if t > 0.0 and v.age_group == "Adult" and _rng.randf() < THRILL_SHARE * t:
-		v.audience = "thrill"
 	var w := strength("wealthy")
 	if w > 0.0 and v.audience == "" and _rng.randf() < WEALTHY_SHARE * w:
 		v.audience = "wealthy"
@@ -428,7 +452,7 @@ static func ready(l: Dictionary) -> bool:
 
 
 func launch_problem() -> String:
-	if Game.reserve:
+	if not Game.has(&"marketing"):
 		return "A nature reserve has no visitors."
 	if not launch.is_empty():
 		return "A launch is already announced."
@@ -560,7 +584,7 @@ func campaign_draw() -> float:
 
 ## Everything marketing does to the guests drawn, as one factor (ParkSim.report).
 func draw_factor() -> float:
-	if Game.reserve:
+	if not Game.has(&"marketing"):
 		return 1.0
 	return (1.0 + campaign_draw() + billboard_draw_of(billboards())) * rep_factor() * launch_factor()
 

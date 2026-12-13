@@ -19,7 +19,11 @@ extends Node
 ## applied, that advice waits `settle_days(kind)` for the change to show.
 ##
 ## A subclass overrides survey(), _do(), active(), role(), window_kind() and
-## icon(), and sets `person_name` (ensure_name).
+## icon(), and sets `person_name` (ensure_name). A costly survey also offers
+## its checks one by one (`survey_steps()`, Manager and Paleontologist do): a
+## review on the tick then runs one check a tick instead of the whole survey
+## in one frame. A check that is dear in itself comes in parts: it returns true
+## until its last part and is called again the next tick (`run_steps`).
 
 ## The Hud listens: move the camera, open a window or pick a tool.
 signal show_requested(show: Dictionary)
@@ -47,12 +51,16 @@ var reviews := 0
 
 var _t := 2.0
 var _active := false
+var _steps: Array[Callable] = []    # a review under way: its checks still to run, one a tick
+var _found: Array[Dictionary] = []  # and the advice its checks have found so far
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+func _ready() -> void:
+	Sim.register("world", self)
+
+
+## On the tick (slot "world"; 2026-12-12, docs/perf/tick-rest.md).
+func sim_tick(dt: float) -> void:
 	var now_active := active()
 	if now_active != _active:
 		_active = now_active
@@ -67,13 +75,24 @@ func _process(delta: float) -> void:
 			items.clear()
 			changed.emit()
 	if not _active:
+		_steps.clear()
 		return
 	_tick(dt)
+	if not _steps.is_empty():
+		# A review under way: its next check, then the review's end once all are done.
+		var step := _steps.pop_front() as Callable
+		if step.call(_found) == true:
+			_steps.push_front(step)   # a check in parts: its next part next tick
+		if _steps.is_empty():
+			_finish(_found)
 	_t -= dt
 	_t = minf(_t, review_every())
-	if _t <= 0.0:
+	if _t <= 0.0 and _steps.is_empty():
 		_t = review_every()
-		review()
+		_found = []
+		_steps = survey_steps()
+		if _steps.is_empty():
+			_finish(_found)
 
 
 # --- What a subclass provides ---------------------------------------------------
@@ -81,7 +100,7 @@ func _process(delta: float) -> void:
 ## Whether the adviser is at work. Dave and Paula are with the park from its
 ## first day: they need no building and are never laid off.
 func active() -> bool:
-	return Game.staff != null and not Game.reserve
+	return Game.staff != null and Game.has(&"advisers")
 
 
 ## The adviser's name, chosen when first needed.
@@ -125,7 +144,7 @@ func settle_days(_kind: String) -> float:
 	return 0.5
 
 
-## Called every frame while active (before a review is due).
+## Called every tick while active (before a review is due).
 func _tick(_dt: float) -> void:
 	pass
 
@@ -169,13 +188,35 @@ func from_dict(d: Dictionary) -> void:
 ## Goes over the park: recomputes the advice, drops what is resolved, dismissed
 ## or settling, keeps the most important, and posts what is new.
 func review() -> void:
+	_steps.clear()
+	_finish(survey())
+
+
+## The survey as checks to run in order, each adding to the list it is given.
+## A review on the tick runs one a tick. The default is the whole survey as one.
+func survey_steps() -> Array[Callable]:
+	return [func(out: Array[Dictionary]) -> void: out.append_array(survey())]
+
+
+## `steps` (survey_steps) all at once, a check in parts to its last part:
+## what a survey off the tick (`review()`, the tests) finds.
+static func run_steps(steps: Array[Callable]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for step in steps:
+		while step.call(out) == true:
+			pass
+	return out
+
+
+## A review's end: the advice found, filtered, ordered and posted.
+func _finish(found: Array[Dictionary]) -> void:
 	var now := Grounds.now()
 	for table: Dictionary in [dismissed, settled]:
 		for k: String in table.keys():
 			if float(table[k]) <= now:
 				table.erase(k)
 	var fresh: Array[Dictionary] = []
-	for it in survey():
+	for it in found:
 		if not dismissed.has(it["id"]) and not settled.has(it["id"]):
 			fresh.append(it)
 	fresh.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -281,7 +322,8 @@ func buttons(it: Dictionary) -> Array:
 	var show: Dictionary = it["show"]
 	if not show.is_empty():
 		out.append(["Show me", func() -> void: show_requested.emit(show), "Look at where this is about%s." % (" and pick the right tool" if show.has("tool") else "")])
-	out.append(["Dismiss", func() -> void: dismiss(id), "Not now: %s won't raise this again for a couple of days." % (person_name if person_name != "" else "this won't be raised")])
+	var later := ("%s won't raise this again" % person_name) if person_name != "" else "this won't come up again"
+	out.append(["Dismiss", func() -> void: dismiss(id), "Not now: %s for %s." % [later, "a day" if DISMISS_DAYS <= 1.0 else "%d days" % roundi(DISMISS_DAYS)]])
 	return out
 
 

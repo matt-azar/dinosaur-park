@@ -107,7 +107,7 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(SIDE, SIDE)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
-	tooltip_text = "Map (M). Click to move the view. The wheel zooms."
+	tooltip_text = "Map (%s). Click to move the view. The wheel zooms." % Keys.short("map")
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 
 
@@ -117,6 +117,18 @@ func paint_all() -> void:
 		return
 	_paint_rows(0, _n)
 	_upload()
+
+
+## Paints rows z0..z1 ahead of the park's first frame (the loading screen
+## calls it a slice a frame) and shows the picture once the last row is in.
+## Painted whole in the first frame instead it was about 60 ms on the
+## showcase (2026-12-13).
+func paint_ahead(z0: int, z1: int) -> void:
+	if not _prepare():
+		return
+	_paint_rows(z0, mini(z1, _n))
+	if z1 >= _n:
+		_upload()
 
 
 func save_png(path: String) -> void:
@@ -392,7 +404,7 @@ func _draw() -> void:
 		var col := Color(1.0, 0.35, 0.25) if d.data["diet"] == "carnivore" else Color(1.0, 0.9, 0.3)
 		draw_rect(Rect2(p - Vector2(1.5, 1.5), Vector2(3, 3)), Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), col)
-	_draw_goal()
+	_draw_goals()
 	if rig != null:
 		# Where the camera looks, and the direction it looks in.
 		var p := _to_local_point(rig.target)
@@ -406,16 +418,23 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.15), false, 1.0)
 
 
-## A mission's flag (Missions): a pole and a red pennant, on the map's edge
-## pointing in when the map is zoomed away from it.
-func _draw_goal() -> void:
-	var ms := Game.mission
-	if ms != null and is_instance_valid(ms) and ms.stray != null:
-		_draw_collar(ms)
-		return
-	if ms == null or not is_instance_valid(ms) or ms.goal == ParkMap.NO_CELL:
-		return
-	var p := _to_local_point(ms.goal_pos)
+## What the run sends him to that asks to be on the map (`GoalMark.goals`,
+## `GoalMark.map`): a mission's flag, a pole and a red pennant on the map's
+## edge pointing in when the map is zoomed away from it; a stray's "area",
+## the circle its collar's last fix puts it in, drawn only while some of it
+## is on the map; a "ring" on it once near or down, kept on the map's edge.
+func _draw_goals() -> void:
+	for m: GoalMark in GoalMark.goals():
+		match m.map:
+			"flag":
+				_draw_flag(_to_local_point(m.map_pos))
+			"area", "ring":
+				_draw_collar(m)
+			"spot":
+				_draw_spot(m)
+
+
+func _draw_flag(p: Vector2) -> void:
 	var inside := Rect2(Vector2.ZERO, size).grow(-4.0).has_point(p)
 	p = p.clamp(Vector2(4, 19), size - Vector2(15, 3))
 	var a := 1.0 if inside else 0.6
@@ -428,23 +447,27 @@ func _draw_goal() -> void:
 	draw_circle(p, 2.5, Color(1, 1, 1, a))
 
 
-## A mission's collared stray (Missions "stray"): the circle the collar's
-## last fix puts it in, or a ring on it once near or down.
-func _draw_collar(ms: Missions) -> void:
-	if ms.status == "won" or not is_instance_valid(ms.stray):
-		return
+## A place in the mark's own color (the radio relay, the landed rescue
+## helicopter), kept on the map's edge when the map is zoomed away from it.
+func _draw_spot(m: GoalMark) -> void:
+	var q := _to_local_point(m.map_pos).clamp(Vector2(5, 5), size - Vector2(5, 5))
+	draw_circle(q, 5.5, Color(0, 0, 0, 0.8))
+	draw_circle(q, 4.0, Color(m.color, 1.0))
+
+
+func _draw_collar(m: GoalMark) -> void:
 	var green := Color(0.45, 1.0, 0.55)
 	var ink := Color(0, 0, 0, 0.75)
-	if ms.fix_radius > 0.0:
-		var p := _to_local_point(ms.fix_pos)
-		var r := ms.fix_radius / (_n * Game.CELL * view.size.x) * size.x
+	if m.map == "area":
+		var p := _to_local_point(m.map_pos)
+		var r := m.radius / (_n * Game.CELL * view.size.x) * size.x
 		if not Rect2(Vector2.ZERO, size).grow(r).has_point(p):
 			return
 		draw_circle(p, r, Color(green, 0.14))
 		draw_arc(p, r, 0.0, TAU, 40, ink, 3.0, true)
 		draw_arc(p, r, 0.0, TAU, 40, green, 1.5, true)
 		return
-	var q := _to_local_point(ms.stray.position).clamp(Vector2(6, 6), size - Vector2(6, 6))
+	var q := _to_local_point(m.map_pos).clamp(Vector2(6, 6), size - Vector2(6, 6))
 	draw_arc(q, 6.0, 0.0, TAU, 20, ink, 3.5, true)
 	draw_arc(q, 6.0, 0.0, TAU, 20, green, 2.0, true)
 

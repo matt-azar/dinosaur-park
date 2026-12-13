@@ -42,6 +42,28 @@ const STRAY_LEAST := 40.0
 const STRAY_REACH := 160.0
 const STRAY_TRIES := 80
 
+## Hunting outside its exhibit (Matt, 2026-12-13: "let quetzalcoatlus in
+## exhibits leave to hunt wild goats and pigs", "they should carry the carcass
+## back to their exhibit, and guests get the same excitement"). A park's flyer
+## at home with meat due and none in its exhibit (`Dinosaur._hunter_eat`, after
+## its own goats and pigs) flies out to the nearest wild goat or pig within
+## FORAY_REACH, out of a storm. It comes down FORAY_LAND short of
+## it, stalks and runs it down on foot, and flies the carcass home
+## (`Dinosaur.carry`, hanging CARRY_HANG under it), where it eats it. Out there
+## it is not loose (`Dinosaur.foray`: it counts as in its exhibit, no escape
+## alert, no rangers, it hunts no guests), and guests see the hunt and the
+## carry as a hunt in an exhibit (`Dinosaur.spectacle`). With no kill after
+## FORAY_MOST game-seconds it flies home without, and waits FORAY_REST before
+## the next try. Should its exhibit go (a fence taken down) it is loose where
+## it stands, and the rangers bring it home. The figures are ours.
+const FORAY_REACH := 200.0   # meters from it a wild goat or pig may be
+const FORAY_LAND := 12.0     # meters short of the prey it comes down
+const FORAY_NEAR := 40.0     # once down: meters within which it hunts, or takes meat lying there
+const FORAY_MOST := 120.0    # game-seconds out without a kill before it gives up
+const FORAY_REST := 90.0     # game-seconds home after an empty trip before it goes again
+const FORAY_LOOK := 8.0      # game-seconds between looks for wild prey while none is in reach
+const CARRY_HANG := 1.3      # meters under it (times its size) the carcass hangs
+
 var active := false
 var home := ParkMap.NO_CELL     # the cell it took off from
 var strayed := ""               # "storm" or "fish" while flying off course
@@ -85,7 +107,7 @@ func start(d: Dinosaur, route: Array[Vector3]) -> void:
 	var why := ""
 	if Game.events != null and Game.events.is_stormy() and may_stray(d):
 		var odds := STRAY_SEVERE if Game.events.severity >= Events.SEVERE_MIN else STRAY_STORM
-		if randf() < odds:
+		if Animals.rng.randf() < odds:
 			var c := stray_spot(d, false)
 			if c != ParkMap.NO_CELL:
 				to = Game.map.cell_center(c)
@@ -93,15 +115,66 @@ func start(d: Dinosaur, route: Array[Vector3]) -> void:
 	start_to(d, to, why)
 
 
-## Whether this flyer could stray now: a park's, grown enough to fly, at home.
+## Whether this flyer could stray now: a park's, grown enough to fly, at home
+## (not out hunting).
 static func may_stray(d: Dinosaur) -> bool:
 	return not Game.reserve and d.flies() and not d.loose and d.home_cell != ParkMap.NO_CELL \
-		and Game.map.is_exhibit(d.exhibit_region())
+		and d.foray == ParkMap.NO_CELL and Game.map.is_exhibit(d.exhibit_region())
+
+
+## Whether it may fly out hunting now (see FORAY_REACH): at home and standing
+## in its exhibit, out of a storm, with wild goats or pigs in reach.
+static func may_foray(d: Dinosaur) -> bool:
+	if not may_stray(d) or d._in_water() or Game.livestock == null:
+		return false
+	if Game.events != null and Game.events.is_stormy():
+		return false
+	return Game.map.region_of(d.cell()) == d.exhibit_region() and Game.livestock.wild_near(d.position, FORAY_REACH) > 0
+
+
+## The wild goat or pig it flies out for and the cell it comes down on, or
+## [null, NO_CELL].
+static func foray_prey(d: Dinosaur) -> Array:
+	var prey: Stock = Game.livestock.wild_nearest(d.position, FORAY_REACH)
+	if prey == null:
+		return [null, ParkMap.NO_CELL]
+	var c := landing_near(d, prey)
+	return [prey if c != ParkMap.NO_CELL else null, c]
+
+
+## A cell of dry open ground in the prey's region FORAY_LAND short of it on
+## the side it comes from (else further round), off roads and paths.
+static func landing_near(d: Dinosaur, prey: Stock) -> Vector2i:
+	var map := Game.map
+	var pc := prey.cell()
+	var r := map.region_of(pc)
+	if r < 0 or map.is_exhibit(r):
+		return ParkMap.NO_CELL
+	var back := Vector2(d.position.x - prey.position.x, d.position.z - prey.position.z)
+	back = back.normalized() if back.length() > 0.1 else Vector2(1, 0)
+	var cells := FORAY_LAND / Game.CELL
+	for turn: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.3, -2.3, PI]:
+		for k: float in [1.0, 0.6, 1.4]:
+			var v := back.rotated(turn) * cells * k
+			var c := pc + Vector2i(roundi(v.x), roundi(v.y))
+			if map.in_bounds(c) and map.is_walkable(c) and not map.is_water(c) and map.region_of(c) == r \
+					and not map.is_road(c) and map.path[map.idx_v(c)] == 0:
+				return c
+	return ParkMap.NO_CELL
+
+
+## Where the carcass it carries hangs: under its beak as it flies, never
+## below the ground (as it takes off and lands).
+static func carry_point(d: Dinosaur) -> Vector3:
+	var s := d.size() / float(d.data["scale"])
+	var p := d.position + Vector3(sin(d._heading), 0.0, cos(d._heading)) * (0.8 * s) - Vector3(0.0, CARRY_HANG * s, 0.0)
+	p.y = maxf(p.y, Game.map.road_y(p.x, p.z) + 0.15)
+	return p
 
 
 ## Hungry with its water fished out: whether to fly off for fish this step.
 static func wants_out(d: Dinosaur, dt: float) -> bool:
-	return d.fish_poor > 0.0 and d.hunger > STRAY_HUNGER and may_stray(d) and randf() < dt / STRAY_HUNGRY_TIME
+	return d.fish_poor > 0.0 and d.hunger > STRAY_HUNGER and may_stray(d) and Animals.rng.randf() < dt / STRAY_HUNGRY_TIME
 
 
 ## Where a stray comes down: a cell of public ground (guests can reach it, so
@@ -115,15 +188,15 @@ static func stray_spot(d: Dinosaur, for_fish: bool) -> Vector2i:
 	var best := ParkMap.NO_CELL
 	var best_s := -1.0
 	for i in STRAY_TRIES:
-		var a := randf() * TAU
-		var r := lerpf(least, cells, sqrt(randf()))
+		var a := Animals.rng.randf() * TAU
+		var r := lerpf(least, cells, sqrt(Animals.rng.randf()))
 		var c := at + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
 		if not map.in_bounds(c) or not map.is_walkable(c):
 			continue
 		var reg := map.region_of(c)
 		if reg < 0 or not map.is_region_public(reg) or map.is_road(c) or map.path[map.idx_v(c)] != 0:
 			continue
-		var s := randf() * 0.1
+		var s := Animals.rng.randf() * 0.1
 		if for_fish and Game.fishery != null:
 			var f: Vector2 = Game.fishery.near(c, 4)
 			s += f.x if f.y >= 1.0 else 0.0
@@ -148,6 +221,11 @@ func start_to(d: Dinosaur, to: Vector3, why := "") -> void:
 	d._heading = atan2(_to.x - _from.x, _to.z - _from.z)
 	d.rotation.y = d._heading
 	_show(d, true)
+
+
+## Where this flight comes down (as it was given).
+func bound_for() -> Vector3:
+	return _to
 
 
 ## One frame aloft. Lands at the end of the route and hands back.
@@ -249,6 +327,7 @@ func land(d: Dinosaur) -> void:
 		d.position.z = at.z
 	d.position.y = Game.map.road_y(d.position.x, d.position.z)
 	_show(d, false)
+	d._landed()
 
 
 func _show(d: Dinosaur, flying: bool) -> void:

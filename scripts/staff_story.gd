@@ -181,7 +181,7 @@ static func voice(id: String) -> String:
 ## never uses a character up.
 static func of(b: Building) -> Dictionary:
 	_load()
-	if b == null or Game.reserve:
+	if b == null or not Game.has(&"staff_talk"):
 		return {}
 	if b.persona == "":
 		if not Game.buildings.has(b):

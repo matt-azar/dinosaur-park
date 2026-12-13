@@ -1,5 +1,5 @@
 class_name Helicopter
-extends Node3D
+extends Rotorcraft
 ## The park's helicopter from a Helipad, with a pilot and a ranger aboard.
 ## Between calls the owner may take the controls for a look at the park from
 ## above (`board`, `_fly_manual`; Player.busy "fly"): an emergency or a loose
@@ -11,8 +11,15 @@ extends Node3D
 ## for it, the helicopter lifts it home in a sling.
 ##
 ## Flies straight lines above the terrain (climbing over hills), lands
-## vertically, and tilts into its direction of travel. The body, the main
-## rotor and the tail rotor are cached separately so each rotor can spin.
+## vertically, and tilts into its direction of travel: the model and the
+## flight are `Rotorcraft`'s, shared with the reserve's rescue flight
+## (EvacFlight); its figures are the constants below.
+##
+## On the tick (2026-12-12, docs/perf/tick-rest.md): the pilot's flying and
+## the work (`_work`) step in `sim_tick`, called by Medical, and `draw_frame`
+## puts the helicopter between its last two ticks and turns the rotors. The
+## owner's own flying, his gun and the hit marker stay per frame in real time
+## (`_process`, which runs only while he is aboard).
 
 const CRUISE_SPEED := 32.0     # m/s
 const ACCEL := 7.0
@@ -23,7 +30,6 @@ const SLING := 8.0             # how far below the helicopter a lifted animal ha
 const SPOOL_TIME := 3.0        # seconds for the rotor to reach full speed
 const LOAD_TIME := 8.0
 const UNLOAD_TIME := 5.0
-const ROTOR_RADIUS := 4.3
 const TURN := 1.5              # rad/s with the owner at the controls
 const CEILING := 140.0         # m above the sea, the highest the owner may take it
 const OVER_BUILDING := 9.0     # kept this far above the ground over buildings...
@@ -37,7 +43,7 @@ const GUN_REACH := 180.0       # meters
 const GUN_DAMAGE := 220.0      # a second on what the burst is on (a goat has 40)
 const GUN_SPREAD := 0.9        # meters round the line of fire that count as a hit
 const TRACER_SPEED := 320.0    # meters a second the streaks fly, as drawn
-const GUN_SCARE := 45.0        # meters from the strike at which livestock bolts
+const GUN_SCARE := 45.0        # meters from the strike at which livestock and dinosaurs bolt (dinosaurs: Matt, 2026-12-13)
 
 var profile: NpcProfile
 var home: Building
@@ -47,7 +53,6 @@ var phase := "parked"
 var status := "On the pad"
 var cargo: Visitor = null
 var sling: Dinosaur = null
-var rotor := 0.0               # rotor speed, 0..1
 var darted := 0                # animals darted from the air, all told
 ## The owner at the controls (or riding along while the pilot answers a call).
 var pilot: Player = null
@@ -60,14 +65,7 @@ var _roll := 0.0
 ## --flytest: (forward, turn, up) in place of the keys.
 var test_input := Vector3.INF
 
-var _vel := Vector3.ZERO
-var _goal := Vector3.ZERO      # x, z: where to; y: the height to be at there
-var _land := false
 var _timer := 0.0
-var _heading := 0.0
-var _rotor_mi: MeshInstance3D
-var _tail_mi: MeshInstance3D
-var _sound := false
 ## The gun is armed (G while the owner flies; off whenever he takes the controls).
 var gun_on := false
 var firing := false
@@ -83,33 +81,27 @@ var _flash: MeshInstance3D
 var _fx_t := 0.0
 var _scare_t := 0.0
 # The gun's hit marker (Matt, 2026-12-12: the rifle's hitmarker and thud,
-# brought to the park's gun): `Hud._draw_reticle` draws it while mark_t lasts.
-var mark_t := 0.0
-var mark_kill := false
+# brought to the park's gun, `HitMarker`): `Hud._draw_reticle` draws it while it lasts.
+var mark := HitMarker.new()
 var _thud_t := 0.0            # real seconds to the next thud (a minigun hits many times a second)
 const THUD_GAP := 0.11
 var _gun_sound := false
 var _strike := Vector3.INF     # where the burst is landing
+var _flown := false            # the owner flew it since the last tick
 
-static var _meshes: Array[ArrayMesh] = []
+
+func _init() -> void:
+	cruise_speed = CRUISE_SPEED
+	accel = ACCEL
+	climb = CLIMB
+	cruise_height = CRUISE_HEIGHT
+	spool_time = SPOOL_TIME
 
 
 func setup(pad: Building) -> void:
 	profile = NpcProfile.new(Person.TYPE_DRIVER if randf() < 0.5 else Person.TYPE_RANGER)
 	home = pad
-	if _meshes.is_empty():
-		_meshes = [_body_mesh(), _rotor_mesh(), _tail_rotor_mesh()]
-	var body := MeshInstance3D.new()
-	body.mesh = _meshes[0]
-	add_child(body)
-	_rotor_mi = MeshInstance3D.new()
-	_rotor_mi.mesh = _meshes[1]
-	_rotor_mi.position = Vector3(0, 3.08, -0.64)
-	add_child(_rotor_mi)
-	_tail_mi = MeshInstance3D.new()
-	_tail_mi.mesh = _meshes[2]
-	_tail_mi.position = Vector3(0.22, 2.25, -5.35)
-	add_child(_tail_mi)
+	_build_model()
 	if _meshes.size() < 5:
 		_meshes.append(_gun_mesh())
 		_meshes.append(_barrel_mesh())
@@ -149,18 +141,35 @@ func setup(pad: Building) -> void:
 		_gun.add_child(_flash)
 	position = _pad_spot()
 	_heading = PI
+	_tilt = Vector3(0.0, _heading, 0.0)
+	_tilt_was = _tilt
+	rotation = _tilt
+	_ease.reset()
+
+
+func _ready() -> void:
+	set_process(pilot != null)
 
 
 func display_title() -> String:
 	return "Helicopter"
 
 
+# The owner at the controls: the calls every vehicle he takes over shares
+# (Player.take_controls).
+
 ## Whether the owner can take the controls now: on its pad with nothing to do.
-func can_board() -> bool:
+func can_take() -> bool:
 	return pilot == null and task.is_empty() and phase == "parked"
 
 
-func board(pl: Player) -> void:
+func crew_word() -> String:
+	return "pilot"
+
+
+## The owner takes the controls; the pilot stays aboard for the calls.
+## Returns what the pilot says.
+func take_over(pl: Player) -> String:
 	pilot = pl
 	gun_on = false
 	yields = false
@@ -168,6 +177,9 @@ func board(pl: Player) -> void:
 	phase = "manual"
 	_auto = false
 	_vel = Vector3.ZERO
+	_flown = true
+	set_process(true)
+	return "She's all yours, boss. If a call comes in I'll take over."
 
 
 ## The pilot is flying it although the owner is aboard (a call came in).
@@ -176,7 +188,7 @@ func on_call() -> bool:
 
 
 ## Whether it stands on ground the owner can step out onto.
-func can_alight() -> bool:
+func can_get_out() -> bool:
 	if pilot == null or not task.is_empty() or Vector2(_vel.x, _vel.z).length() > 0.5:
 		return false
 	if position.y > _floor(position.x, position.z) + 0.1:
@@ -191,11 +203,13 @@ func can_alight() -> bool:
 
 ## The owner gets out (or is put down, if it is in the air): the pilot flies it
 ## home unless it already stands on its pad.
-func leave() -> void:
+func hand_back() -> void:
 	pilot = null
 	yields = false
 	_auto = false
 	_roll = 0.0
+	_flown = true
+	_work_gun(0.0, false)   # the gun is made safe
 	OwnerJobs.resume(self)
 	var pad := _pad_spot()
 	if task.is_empty() and Vector2(pad.x - position.x, pad.z - position.z).length() < 2.5 and position.y < pad.y + 0.3:
@@ -237,7 +251,8 @@ func hand_to_pilot() -> void:
 		pilot.say("Pilot", "I have the controls.")
 
 
-func eye() -> Vector3:
+## The owner's eyes in the cockpit.
+func driver_eye() -> Vector3:
 	return global_transform * COCKPIT
 
 
@@ -278,7 +293,7 @@ func _drop_task() -> void:
 func dismiss() -> void:
 	_drop_task()
 	if pilot != null:
-		pilot.end_flight()
+		pilot.leave_controls()
 	if cargo != null and is_instance_valid(cargo) and not cargo.dead:
 		cargo.to_hospital(true)
 	cargo = null
@@ -293,58 +308,89 @@ func lines() -> Array[String]:
 
 # --- Update ----------------------------------------------------------------------
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta) * Player.work_boost(self)
+## One tick of the pilot's flying and the work. Nothing while the owner has
+## the controls: that is his, frame by frame.
+func sim_tick(tick: float) -> void:
 	var manual := pilot != null and task.is_empty()
-	if pilot != null and manual == _auto:
-		_auto = not manual
-		if _auto:
-			pilot.say("Pilot", "A call has come in: I have the controls. Hold on!")
-		else:
-			phase = "manual"
-			yields = false
-			pilot.say("Pilot", "All done. She's yours again, boss.")
+	_hand_over(manual)
 	if manual:
-		# The owner flies in real time, whatever the game speed (paused too).
-		_fly_manual(minf(delta, 0.1))
-		_tell_t -= delta
-		if _tell_t <= 0.0:
-			_tell_t = 2.0
-			var call := waiting_call()
-			if not call.is_empty() and not _told.has(call["key"]):
-				_told[call["key"]] = true
-				pilot.say("Pilot", "Boss: %s" % String(call["text"]))
-	elif dt > 0.0:
-		_work(dt)
-	# The rotors turn in real time too, so they don't freeze when paused... but slow.
-	var spin := rotor * (38.0 if dt > 0.0 or manual else 0.0)
-	_rotor_mi.rotation.y = wrapf(_rotor_mi.rotation.y + spin * delta, 0.0, TAU)
-	_tail_mi.rotation.x = wrapf(_tail_mi.rotation.x + spin * 2.6 * delta, 0.0, TAU)
-	var speed := Vector2(_vel.x, _vel.z).length()
-	if manual:
-		speed = Vector2(_vel.x, _vel.z).dot(Vector2(sin(_heading), cos(_heading)))
-	# Nose down into the way it is going (a positive turn about X dips +Z).
-	rotation = Vector3(speed / CRUISE_SPEED * 0.22, _heading, _roll)
-	mark_t = maxf(0.0, mark_t - delta)
-	_thud_t = maxf(0.0, _thud_t - delta)
-	_work_gun(minf(delta, 0.1), manual)
+		return
+	if _flown:
+		# From the owner's hands (or a new place): nothing is eased across that.
+		_flown = false
+		_ease.reset()
+		_tilt = Vector3(rotation.x, _heading, _roll)
+	_tilt_was = _tilt
+	_work(tick * Player.work_boost(self))
+	_lean(_roll)
+	_carry()
+	_ease.ticked()
+
+
+## With the owner aboard: the pilot takes the controls when a call comes in,
+## and gives them back when it is done.
+func _hand_over(manual: bool) -> void:
+	if pilot == null or manual != _auto:
+		return
+	_auto = not manual
+	if _auto:
+		pilot.say("Pilot", "A call has come in: I have the controls. Hold on!")
+	else:
+		phase = "manual"
+		yields = false
+		pilot.say("Pilot", "All done. She's yours again, boss.")
+
+
+## Whoever is aboard, and the animal in the sling, are where it is.
+func _carry() -> void:
 	if cargo != null and is_instance_valid(cargo):
 		cargo.position = position
 	if sling != null and is_instance_valid(sling):
 		sling.position = position - Vector3(0, SLING, 0)
 		sling.rotation.y = _heading
-	_update_sound()
+	_ease.rider = sling
 
 
-func _update_sound() -> void:
-	var want := rotor > 0.02
-	if want and not _sound:
-		Audio.attach_loop(self, "rotor", -20.0, 0.6)
-	elif not want and _sound:
-		Audio.detach_loop(self)
-	_sound = want
-	if want:
-		Audio.set_loop(self, lerpf(-20.0, 0.0, rotor), lerpf(0.6, 1.0, rotor))
+## Drawn between its last two ticks, the rotors turning. With the owner at
+## the controls it is drawn where he flies it (`_process`).
+func draw_frame(delta: float, alpha: float) -> void:
+	var manual := pilot != null and task.is_empty()
+	if not manual and not _flown:
+		_draw_flight(alpha)
+	# The rotors turn while the game runs (and in real time under the owner).
+	_spin(delta, rotor > 0.0 and (manual or Game.sim_dt(delta) > 0.0))
+
+
+## The owner aboard: his flying in real time whatever the game's speed
+## (paused too), his gun and what the pilot tells him. Runs only while he is
+## aboard, and until the hit marker has faded.
+func _process(delta: float) -> void:
+	mark.step(delta)
+	_thud_t = maxf(0.0, _thud_t - delta)
+	if pilot == null:
+		if mark.t <= 0.0:
+			set_process(false)
+		return
+	var manual := task.is_empty()
+	_hand_over(manual)
+	if not manual:
+		if gun_on or firing:
+			_work_gun(minf(delta, 0.1), false)
+		return
+	_fly_manual(minf(delta, 0.1))
+	_flown = true
+	_tell_t -= delta
+	if _tell_t <= 0.0:
+		_tell_t = 2.0
+		var call := waiting_call()
+		if not call.is_empty() and not _told.has(call["key"]):
+			_told[call["key"]] = true
+			pilot.say("Pilot", "Boss: %s" % String(call["text"]))
+	# Nose down into the way it is going (a positive turn about X dips +Z).
+	var speed := Vector2(_vel.x, _vel.z).dot(Vector2(sin(_heading), cos(_heading)))
+	rotation = Vector3(speed / CRUISE_SPEED * 0.22, _heading, _roll)
+	_work_gun(minf(delta, 0.1), true)
+	_carry()
 
 
 func _work(dt: float) -> void:
@@ -448,10 +494,7 @@ func _work_tranq(dt: float) -> void:
 			if d.state == Dinosaur.State.SLEEP:
 				phase = "decide"
 			elif _timer <= 0.0:
-				d.tranquilize(90.0)
-				darted += 1
-				Game.charge(Game.TRANQ_COST, "Staff work")
-				Game.post("%s has been darted from the helicopter." % d.display_name, "good", true)
+				Jobs.dart(d, self, false)
 				phase = "decide"
 		"decide":
 			# A ranger jeep already on the way does the carrying; with nowhere safe
@@ -475,8 +518,7 @@ func _work_tranq(dt: float) -> void:
 			if _fly(dt):
 				_timer -= dt
 				if _timer <= 0.0:
-					sling = d
-					d.carried = true
+					Jobs.pick_up(d, self)
 					phase = "lift"
 					var h := map.cell_center(d.home_cell)
 					_set_goal(Vector3(h.x, _ground(h.x, h.z) + SLING + 0.5, h.z), false)
@@ -485,72 +527,14 @@ func _work_tranq(dt: float) -> void:
 			if d.state == Dinosaur.State.SLEEP and d.sleep_left < 25.0:
 				d.sleep_left = 25.0   # the ranger tops up the dose on the way
 			if _fly(dt):
-				sling = null
-				d.carried = false
-				d.place_at(d.home_cell)
-				if Game.staff != null:
-					Game.staff.returned += 1
-				Game.post("The helicopter lifted %s back into its enclosure." % d.display_name, "good")
+				Jobs.set_down(d, d.home_cell, self, false)
 				task = {}
 				phase = "return"
 
 
 # --- Flying ----------------------------------------------------------------------
 
-func _ground(x: float, z: float) -> float:
-	return maxf(Game.terrain.height_at(x, z), Game.WATER_LEVEL)
-
-
-func _set_goal(p: Vector3, land: bool) -> void:
-	_goal = p
-	_land = land
-
-
-func _flat_to_goal() -> Vector2:
-	return Vector2(_goal.x - position.x, _goal.z - position.z)
-
-
-## Flies toward _goal. True once there (landed, if landing).
-func _fly(dt: float) -> bool:
-	var ground := _ground(position.x, position.z)
-	var on_ground := position.y <= ground + 0.05
-	var to := _flat_to_goal()
-	var dist := to.length()
-	if on_ground and dist < 1.0 and absf(position.y - _goal.y) < 0.3:
-		return true
-	# Spin up before lifting off.
-	if rotor < 1.0:
-		rotor = minf(1.0, rotor + dt / SPOOL_TIME)
-		if on_ground:
-			return false
-	# Across: speed up to cruise, slow down to arrive.
-	var want := Vector2.ZERO
-	if dist > 0.05:
-		want = to / dist * minf(CRUISE_SPEED, sqrt(2.0 * ACCEL * dist) * 0.9)
-	var hv := Vector2(_vel.x, _vel.z)
-	hv = hv.move_toward(want, ACCEL * 1.5 * dt)
-	if hv.length() > dist / maxf(dt, 0.001):
-		hv = to / maxf(dt, 0.001)
-	# Up and down: cruise well above the ground (and what's ahead), come down to
-	# the goal's height near it, and only touch down once right over the spot.
-	var alt := _goal.y
-	if dist > 30.0:
-		var ahead := position + Vector3(to.x, 0, to.y) / dist * minf(dist, 60.0)
-		alt = maxf(alt, maxf(ground, _ground(ahead.x, ahead.z)) + CRUISE_HEIGHT)
-	elif _land and dist > 2.0:
-		alt = maxf(_goal.y + 6.0, ground + 4.0)
-	var vy := clampf((alt - position.y) * 1.5, -CLIMB * (0.6 if _land and dist < 2.0 else 1.0), CLIMB)
-	_vel = Vector3(hv.x, vy, hv.y)
-	position += _vel * dt
-	position.y = maxf(position.y, _ground(position.x, position.z))
-	if hv.length() > 2.0:
-		_heading = lerp_angle(_heading, atan2(hv.x, hv.y), minf(1.0, dt * 2.5))
-	var there := _flat_to_goal().length() < 1.0 and absf(position.y - _goal.y) < 0.4
-	if there and _land:
-		position.y = _goal.y
-		_vel = Vector3.ZERO
-	return there
-
+# The flight itself (`_fly`, `_ground`, `_set_goal`) is Rotorcraft's.
 
 ## The lowest it may be at (x, z) with the owner flying: the ground or the sea,
 ## and well clear of buildings (other than a helipad) and trees.
@@ -571,32 +555,13 @@ func _floor(x: float, z: float) -> float:
 
 
 ## The owner at the controls: W / S forward and back, A / D turn, Space up,
-## C or Ctrl down. It cannot be flown into a building or a tree (it stops short)
-## and the ground pushes it up.
-## The descend keys held. In a browser Ctrl + W closes the tab, so Ctrl never descends there.
-func _descending() -> bool:
-	for c: int in Keys.keys("descend"):
-		if Input.is_key_pressed(c) and not (c == KEY_CTRL and OS.has_feature("web")):
-			return true
-	return false
-
-
+## C or Ctrl down (`Player.steering`). It cannot be flown into a building or
+## a tree (it stops short) and the ground pushes it up.
 func _fly_manual(dt: float) -> void:
 	status = "You are flying it"
 	rotor = minf(1.0, rotor + dt / SPOOL_TIME)
-	var typing := pilot.keys_taken()
-	var fwd := 0.0
-	var turn := 0.0
-	var up := 0.0
-	if not typing and pilot.rig != null and pilot.rig.walking():
-		fwd = float(Keys.held("forward")) - float(Keys.held("back"))
-		turn = float(Keys.held("left")) - float(Keys.held("right"))
-		up = float(Keys.held("climb")) - float(_descending())
-	if test_input != Vector3.INF:
-		fwd = test_input.x
-		turn = test_input.y
-		up = test_input.z
-	steer(fwd, turn, up, dt)
+	var keys := pilot.steering() if test_input == Vector3.INF else test_input
+	steer(keys.x, keys.y, keys.z, dt)
 
 
 ## One step of the owner's flying.
@@ -669,15 +634,11 @@ func gun_ray() -> Array:
 	return [from, dir]
 
 
-## How far along a ray the ground or the water is (GUN_REACH if neither).
+## How far along a ray the ground or the water is (GUN_REACH if neither),
+## looked for every 1.5 m from 2 m out.
 func _ray_reach(from: Vector3, dir: Vector3) -> float:
-	var t := 2.0
-	while t < GUN_REACH:
-		var p := from + dir * t
-		if p.y <= maxf(Game.terrain.height_at(p.x, p.z), Game.WATER_LEVEL):
-			return t
-		t += 1.5
-	return GUN_REACH
+	var t := Strike.ground(from, dir, GUN_REACH, 1.5, 2.0)
+	return t if t >= 0.0 else GUN_REACH
 
 
 func _work_gun(dt: float, manual: bool) -> void:
@@ -711,58 +672,33 @@ func _work_gun(dt: float, manual: bool) -> void:
 	if not firing:
 		return
 	_barrels.rotation.z = wrapf(_barrels.rotation.z + dt * 40.0, 0.0, TAU)
-	var reach := _ray_reach(from, dir)
-	var hit: Stock = Game.livestock.pick(from, dir, reach + 1.0, GUN_SPREAD, true) if Game.livestock != null else null
-	# The giant, like everything else alive (Matt, 2026-12-09: everything can be shot).
-	var big := Game.titan.ray_hit(from, dir, reach + 1.0, GUN_SPREAD) if Game.titan != null else -1.0
-	if big >= 0.0 and (hit == null or big < (hit.position - from).dot(dir)):
-		hit = null
-		reach = big
-	if hit != null:
-		reach = (hit.position - from).dot(dir)
-	# Anything else alive in the line of fire (Matt, 2026-12-09): the park's
-	# dinosaurs, its guests and its staff on foot. The nearest thing takes it.
-	var other: Node3D = null
-	for d in Game.dinosaurs:
-		if d.dead or not d.visible:
-			continue
-		var tall := d.model.head_height() if d.model != null else 2.0
-		var t := _ray_ball(from, dir, d.position + Vector3.UP * tall * 0.45, maxf(d.girth(), tall * 0.35) + GUN_SPREAD * 0.5)
-		if t >= 0.0 and t < reach:
-			reach = t
-			other = d
-	for v in Game.visitors:
-		if v.dead or v.hidden:
-			continue
-		var t := _ray_ball(from, dir, v.position + Vector3.UP * 0.9, 0.5 + GUN_SPREAD * 0.5)
-		if t >= 0.0 and t < reach:
-			reach = t
-			other = v
-	if Game.staff != null:
-		for w in Game.staff.targets():
-			var t := _ray_ball(from, dir, w.position + Vector3.UP * 0.9, 0.5 + GUN_SPREAD * 0.5)
-			if t >= 0.0 and t < reach:
-				reach = t
-				other = w
-	if other != null:
-		var was := _alive(other)
-		other.call("shot", GUN_DAMAGE * dt)
-		_mark(was and not _alive(other))
-	elif big >= 0.0 and hit == null:
+	# What the burst meets first (`Strike`), anything alive in the line of
+	# fire (Matt, 2026-12-09: everything can be shot; the park's dinosaurs,
+	# its guests and its staff on foot as balls), before the ground; a goat,
+	# a pig or the giant up to a meter beyond it.
+	var hit := Strike.ray(from, dir, _ray_reach(from, dir), Strike.BALLS | Strike.CARRIED | Strike.PEOPLE | Strike.STOCK | Strike.GIANT, GUN_SPREAD, 1.0)
+	var reach := hit.t
+	if hit.what is Stock:
+		var a := hit.what as Stock
+		var was := not a.dead
+		a.take_damage(GUN_DAMAGE * dt, self)
+		if a.dead:
+			gun_kills += 1
+		_mark(was and a.dead)
+	elif hit.what is Titan:
 		var before: float = Game.titan.health
 		Game.titan.take_damage(GUN_DAMAGE * dt, self)
 		_mark(before > 0.0 and Game.titan.health <= 0.0)
-	elif hit != null:
-		var was := not hit.dead
-		hit.take_damage(GUN_DAMAGE * dt, self)
-		if hit.dead:
-			gun_kills += 1
-		_mark(was and hit.dead)
+	elif hit.what != null:
+		var other := hit.what as Node   # a dinosaur, a guest (a Node with a place, not a Node3D) or a walker
+		var was := _alive(other)
+		other.call("shot", GUN_DAMAGE * dt)
+		_mark(was and not _alive(other))
 	_strike = from + dir * reach
 	_scare_t -= dt
-	if _scare_t <= 0.0 and Game.livestock != null:
+	if _scare_t <= 0.0:
 		_scare_t = 0.4
-		Game.livestock.scare(_strike, GUN_SCARE)
+		Animals.gunfire(_strike, GUN_SCARE, GUN_SCARE)
 	_fx_t -= dt
 	if _fx_t <= 0.0 and Game.fx != null and reach < GUN_REACH:
 		_fx_t = 0.06
@@ -806,24 +742,13 @@ static func _alive(n: Node) -> bool:
 ## A round has struck something alive: the marker, and a thud at the pilot's
 ## ear now and then (a kill always, and heavier).
 func _mark(kill: bool) -> void:
-	if kill:
-		mark_t = Rifle.MARK_KILL_TIME
-		mark_kill = true
-	elif not mark_kill or mark_t < Rifle.MARK_KILL_TIME - 0.25:
-		mark_t = maxf(mark_t, Rifle.MARK_TIME)
-		mark_kill = false
+	mark.hit(kill, false, true)
 	if pilot == null or (not kill and _thud_t > 0.0):
 		return
 	_thud_t = THUD_GAP
 	Audio.at("hit_kill" if kill else "hit_flesh", pilot.eye(), -2.0 if not kill else 0.0)
 
 
-## How far along the ray a ball of radius `r` at `c` is met (-1: not at all).
-func _ray_ball(from: Vector3, dir: Vector3, c: Vector3, r: float) -> float:
-	var t := (c - from).dot(dir)
-	if t < 0.0 or (from + dir * t).distance_squared_to(c) > r * r:
-		return -1.0
-	return t
 
 
 func _pad_spot() -> Vector3:
@@ -875,12 +800,6 @@ func _offshore() -> Vector3:
 
 # --- Meshes ----------------------------------------------------------------------
 
-## A light twin-skid helicopter: white with a park-green band, a dark canopy,
-## an orange tail and the green first-aid cross on the doors. Faces +Z.
-static func _body_mesh() -> ArrayMesh:
-	return ParkArt.mesh("helicopter")
-
-
 ## The gun's cradle and motor under the nose, pointing +Z.
 static func _gun_mesh() -> ArrayMesh:
 	var mb := MeshBuilder.new()
@@ -908,25 +827,3 @@ static func _barrel_mesh() -> ArrayMesh:
 	return mb.commit()
 
 
-## Four blades and a hub (spun about Y by the helicopter).
-static func _rotor_mesh() -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var dark := Color(0.12, 0.12, 0.13)
-	mb.mat = Tex.S_METAL
-	mb.add_cylinder(Transform3D(Basis(), Vector3(0, -0.05, 0)), 0.22, 0.18, 0.2, 6, Color(0.6, 0.62, 0.65))
-	for k in 2:
-		var b := Basis(Vector3.UP, k * PI * 0.5)
-		mb.add_box(Transform3D(b, Vector3(0, 0.05, 0)), Vector3(0.24, 0.04, ROTOR_RADIUS * 2.0), dark)
-		# Yellow tips, so the turning disk reads from above.
-		for s: float in [-1.0, 1.0]:
-			mb.add_box(Transform3D(b, Vector3(0, 0.06, s * (ROTOR_RADIUS - 0.25))), Vector3(0.25, 0.045, 0.5), Color(0.95, 0.8, 0.15))
-	return mb.commit()
-
-
-## Two small blades turning about X, on the left of the fin.
-static func _tail_rotor_mesh() -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	mb.mat = Tex.S_METAL
-	mb.add_box(Transform3D(), Vector3(0.04, 1.2, 0.14), Color(0.12, 0.12, 0.13))
-	mb.add_box(Transform3D(), Vector3(0.08, 0.16, 0.16), Color(0.6, 0.62, 0.65))
-	return mb.commit()

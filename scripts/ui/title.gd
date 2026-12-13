@@ -11,6 +11,7 @@ extends Node3D
 ## menu's "Quit to main menu" comes back with `open`.
 ##   --title             show the main menu whatever the other flags
 ##   --title --titletest (headless) menu, new park, back to the menu; prints TITLETEST PASS
+##   --title --asweb --titletest   the same with the browser version's limits (Edition)
 ##   --title --screenshot=PATH [--frames=N] [--titlepanel=new|load|exercises|missions|settings|dev|controls]
 
 const SCENE := "res://scenes/title.tscn"
@@ -18,7 +19,7 @@ const BG := Color(0.035, 0.05, 0.045)       # the loading screen's background
 const ACCENT := Color(0.98, 0.78, 0.36)     # Hud.ACCENT
 const DIM := Color(0.62, 0.67, 0.64)
 ## Flags that do not ask for a particular park, so the menu still comes first.
-const NEUTRAL_FLAGS: Array[String] = ["mute", "title", "titletest", "titlepanel"]
+const NEUTRAL_FLAGS: Array[String] = ["mute", "title", "titletest", "titlepanel", "asweb"]
 
 ## The player has chosen something here in this run: main builds a park.
 static var entered := false
@@ -277,23 +278,15 @@ func _build_ui() -> void:
 	if not _continue.is_empty():
 		var b := _entry("Continue", _on_continue)
 		b.name = "Continue"
-		var note := Label.new()
-		note.text = "%s: %s" % [SaveSystem.name_of(String(_continue["slot"])), _continue["data"].get("summary", "")]
-		note.add_theme_font_size_override("font_size", 14)
-		note.add_theme_color_override("font_color", DIM)
-		_buttons.add_child(note)
+		_describe(b, "%s\n%s" % [SaveSystem.name_of(String(_continue["slot"])), _continue["data"].get("summary", "")])
 	_entry("New park", _toggle_new).name = "New"
 	_new_row = _make_new_row()
 	_buttons.add_child(_new_row)
 	_new_row.visible = false
-	var showcase := SaveSystem.showcase_summary()
-	if showcase != "":
-		_entry(SHOWCASE_LABEL, _on_showcase).name = "Showcase"
-		var about := Label.new()
-		about.text = "A park already built, to carry on from: %s" % showcase
-		about.add_theme_font_size_override("font_size", 14)
-		about.add_theme_color_override("font_color", DIM)
-		_buttons.add_child(about)
+	if SaveSystem.showcase_summary() != "":
+		var sb := _entry(SHOWCASE_LABEL, _on_showcase)
+		sb.name = "Showcase"
+		_describe(sb, SHOWCASE_ABOUT)
 	# Always open: the list is also where a save file is imported.
 	_entry("Load park", func() -> void: _menu.open(0))
 	_entry("Exercises", func() -> void: _menu.open(1))
@@ -349,6 +342,32 @@ func _entry(text: String, cb: Callable) -> Button:
 	return b
 
 
+## A short dim line inside a button's own box, right of its name (Matt,
+## 2026-12-13: not on a line of its own under the button). At most two lines,
+## right-aligned, and the button is made wide enough for both.
+func _describe(b: Button, text: String) -> void:
+	var about := Label.new()
+	about.name = "About"
+	about.text = text
+	about.add_theme_font_size_override("font_size", ABOUT_SIZE)
+	about.add_theme_color_override("font_color", DIM)
+	about.add_theme_constant_override("line_spacing", -2)
+	about.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	about.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.max_lines_visible = 2
+	about.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	about.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	about.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	about.offset_left = -ABOUT_WIDTH - ABOUT_MARGIN
+	about.offset_right = -ABOUT_MARGIN
+	b.add_child(about)
+	var font := b.get_theme_font("font")
+	var name_w := font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+	var left := b.get_theme_stylebox("normal").get_margin(SIDE_LEFT)
+	b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, ceilf(left + name_w + 24.0 + ABOUT_WIDTH + ABOUT_MARGIN))
+
+
 func _make_new_row() -> Control:
 	var panel := PanelContainer.new()
 	# The choices on the left, the island they make on the right.
@@ -366,13 +385,22 @@ func _make_new_row() -> Control:
 	var ob := OptionButton.new()
 	ob.focus_mode = Control.FOCUS_NONE
 	ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for c: String in Game.MAP_SIZE_NAMES:
-		ob.add_item(c)
-	ob.selected = clampi(Settings.map_size, 0, Game.MAP_SIZE_NAMES.size() - 1)
+	for i in Game.MAP_SIZES.size():
+		ob.add_item(Edition.size_name(i))
+		# The browser version (Matt, 2026-12-13): Large and Huge are listed,
+		# say they are the desktop version's, and cannot be picked.
+		if not Edition.cells_ok(Game.MAP_SIZES[i]):
+			ob.set_item_disabled(i, true)
+			ob.set_item_tooltip(i, Edition.size_problem(Game.MAP_SIZES[i]))
+	if Edition.web():
+		ob.fit_to_longest_item = false   # the panel keeps its width, the list shows the names whole
+	# The choice kept in the settings, or the largest this version makes.
+	ob.selected = Edition.new_park_size()
 	ob.item_selected.connect(func(i: int) -> void:
 		Settings.set_value("map_size", i)
 		_show_island())
 	row.add_child(ob)
+	_size_pick = ob
 	# A normal park, or a nature reserve (Game.reserve): no park at all, the
 	# island left to the animals.
 	var kind := OptionButton.new()
@@ -381,7 +409,7 @@ func _make_new_row() -> Control:
 	kind.add_item("Park")
 	kind.add_item("Nature reserve")
 	kind.selected = 0
-	kind.tooltip_text = "Park: build and run a dinosaur park.\nNature reserve: no buildings, guests or money. Release dinosaurs and watch them form herds, hunt, fight, breed and die."
+	kind.tooltip_text = "Park: build and run a dinosaur park.\nNature reserve: no park, no guests and no money. Release dinosaurs and watch them form herds, hunt, fight, breed and die."
 	kind.item_selected.connect(func(i: int) -> void: _reserve = i == 1)
 	row.add_child(kind)
 	var go := Button.new()
@@ -441,6 +469,7 @@ const TEST_SEED := 4242
 var _seed := 7
 var _seed_box: LineEdit
 var _preview: IslandPreview
+var _size_pick: OptionButton
 
 
 func _random_seed() -> int:
@@ -465,7 +494,7 @@ func _take_seed_text() -> void:
 
 func _show_island() -> void:
 	if _preview != null and _new_row != null and _new_row.visible:
-		_preview.show_seed(_seed, Game.MAP_SIZES[clampi(Settings.map_size, 0, Game.MAP_SIZES.size() - 1)])
+		_preview.show_seed(_seed, Edition.new_park_cells())
 
 
 func _toggle_new() -> void:
@@ -487,6 +516,10 @@ var _reserve := false
 
 
 const SHOWCASE_LABEL := "Showcase park"
+const SHOWCASE_ABOUT := "A good place to start if you're trying the game for the first time."  # Matt, 2026-12-13
+const ABOUT_SIZE := 14
+const ABOUT_WIDTH := 250.0
+const ABOUT_MARGIN := 14.0
 
 
 ## The park that comes with the game. It is read, never written: saving in it
@@ -561,6 +594,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- --titletest -------------------------------------------------------------
 
+## Its checks of the browser version's limits, loaded only by the test.
+const EDITION_TEST := "res://scripts/edition_test.gd"
+
 ## First visit: the menu is whole, then "New park". main comes back here
 ## (main._process, frame 5 of the new park) and the second visit passes.
 func _test() -> void:
@@ -568,6 +604,11 @@ func _test() -> void:
 		var ok := not entered and not Game.is_processing() and _model != null
 		if Game.island_seed != TEST_SEED:
 			print("TITLETEST FAIL: the island seed typed in was not used (%d)" % Game.island_seed)
+			get_tree().quit()
+			return
+		var size_wrong: String = load(EDITION_TEST).after_park()
+		if size_wrong != "":
+			print("TITLETEST FAIL: %s" % size_wrong)
 			get_tree().quit()
 			return
 		print("TITLETEST %s" % ("PASS" if ok else "FAIL: back at the menu in the wrong state"))
@@ -595,6 +636,13 @@ func _test() -> void:
 	for tab in 3:
 		_menu.open(tab)
 		_menu.close()
+	# The browser version's limits with --asweb, and none without (Edition).
+	var edition_wrong: String = load(EDITION_TEST).on_title(self)
+	if edition_wrong != "":
+		print("TITLETEST FAIL: %s" % edition_wrong)
+		get_tree().quit()
+		return
+	print("TITLETEST %s ok" % ("browser limits" if Edition.web() else "desktop sizes, exercises and voices"))
 	# Dragging on the stage turns the animal and leaves it spinning a little.
 	var size := get_viewport().get_visible_rect().size
 	var at := Vector2(size.x * 0.85, size.y * 0.5)

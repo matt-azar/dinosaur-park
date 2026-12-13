@@ -50,6 +50,7 @@ const GRAVITY := 9.8
 const ZERO := 100.0            # meters at which the bullet crosses the line of the scope
 const REACH := 700.0           # meters a bullet is followed
 const DAMAGE := 130.0          # health a hit takes from the giant (Moby, `Titan`)
+const STOCK_SPREAD := 0.05    # meters round the line within which a round takes a goat or a pig (and the giant)
 const VITAL := 100.0           # the zone of the head: kills outright
 const CHEST := 1.0             # heart and lungs: the share of its health a hit takes up to REF_MASS
 const NECK := 0.5
@@ -65,7 +66,7 @@ const SCOPE_SPREAD := 0.0006   # radians through the scope
 const POWERS := [4.0, 6.0, 8.0, 10.0, 12.0]
 const HEARD := 140.0           # meters at which herbivores and livestock hear a shot
 const CARNIVORE_HEARS := 70.0
-const STRIKE_SCARE := 25.0     # meters round the strike at which livestock bolts
+const STRIKE_SCARE := 25.0     # meters round a bullet's strike at which livestock and dinosaurs bolt (dinosaurs: Matt, 2026-12-13)
 ## Where the scope and the bore lie on the model (tools/environment/rifle.py):
 ## the origin is the butt on the line of the bore, the muzzle 1.12 m along +Z.
 const LENGTH := 1.12
@@ -104,6 +105,13 @@ const DART_SPEED := 110.0
 const DART_ZERO := 30.0
 const DART_REACH := 160.0
 const DART_LOAD := 2.5         # real seconds to load the next dart
+## A dart holds DART_KG of animal: one puts down anything up to that weight,
+## a heavier one takes more (a grown Tyrannosaurus about seven). A full dose
+## takes hold DART_ONSET game-seconds later and it sleeps DART_SLEEP. Hit, it
+## runs as from a shot (`Dinosaur.dart`). The figures are ours.
+const DART_KG := 1000.0
+const DART_ONSET := 6.0
+const DART_SLEEP := 240.0
 var ammo := "round"            # "round" or "dart"
 var darts := 0                 # darts he has left
 var darts_max := 0             # 0: none this game (no dart slot)
@@ -140,12 +148,8 @@ const BREATH_BACK := 3.0
 var lungs := 1.0           # breath he can still hold, 0..1
 var holding := false
 var _gasp := 0.0
-# A hit marker in the middle of the view (real seconds left; a kill shows red).
-var mark_t := 0.0
-var mark_kill := false
-var mark_head := false
-const MARK_TIME := 0.35
-const MARK_KILL_TIME := 0.7
+# The hit marker in the middle of the view (shared with the helicopter's gun).
+var mark := HitMarker.new()
 
 ## Working the rifle (Matt, 2026-12-12: "time the movements and sounds
 ## associated with reloading so that they act as an indication to the player
@@ -178,7 +182,7 @@ func _ready() -> void:
 	# Placed after the camera has moved and swayed (CameraRig is 1), so the
 	# iron sights stay on the middle of the view.
 	process_priority = 2
-	_rng.seed = 2026121101
+	_rng.seed = Sim.seed_of("rifle")
 	if _mesh == null:
 		_mesh = load(SCOPE_MODEL if SCOPED else MODEL) as Mesh
 	_model = MeshInstance3D.new()
@@ -286,13 +290,13 @@ func reload() -> bool:
 func _process(delta: float) -> void:
 	var on := player != null and player.armed()
 	# The axe or building in his hands: the rifle stays slung on his back.
-	var slung := player != null and not on and Game.reserve and player.held != "rifle" and player.rig != null \
+	var slung := player != null and not on and Game.has(&"kit") and player.held != "rifle" and player.rig != null \
 			and player.rig.walking() and player.rig.mode == "third" and not player.rig.close_view and player.busy == "" and not player.swimming
 	visible = (on and not scoped()) or slung
 	if slung:
 		_sling()
 	_breath += delta
-	mark_t = maxf(0.0, mark_t - delta)
+	mark.step(delta)
 	_gasp = maxf(0.0, _gasp - delta)
 	var want_hold := sighting and _gasp <= 0.0 and lungs > 0.0 and Keys.held("breath") and player != null and not player.keys_taken()
 	if want_hold:
@@ -543,14 +547,7 @@ func fire() -> bool:
 
 ## The shot is heard round where he stands.
 func _heard(at: Vector3) -> void:
-	if Game.livestock != null:
-		Game.livestock.scare(at, HEARD * 0.7)
-	for d in Game.dinosaurs:
-		if d.dead or d.carried:
-			continue
-		var dist := Vector2(d.position.x - at.x, d.position.z - at.z).length()
-		if dist < HEARD:
-			d.heard_shot(at, dist)
+	Animals.gunfire(at, HEARD * 0.7, HEARD)
 
 
 ## Bullets in the air, a step at a time so none passes through anything.
@@ -586,59 +583,25 @@ func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 	if length < 0.001:
 		return false
 	var dir := seg / length
-	# The ground or the water, sampled each meter.
-	var ground := -1.0
-	var t := 0.0
-	while t <= length:
-		var q := a + dir * t
-		if q.y <= maxf(Game.terrain.height_at(q.x, q.z), Game.WATER_LEVEL):
-			ground = t
-			break
-		t += 1.0
-	var reach := ground if ground >= 0.0 else length
-	var hit_dino: Dinosaur = null
-	var hit_mult := 1.0
-	for d in Game.dinosaurs:
-		if d.dead or d.carried or not d.visible or d.model == null:
-			continue
-		var c := d.position
-		var size := d.girth() + d.model.head_height() * 2.0 + 4.0
-		var near := clampf((c - a).dot(dir), 0.0, reach)
-		if (a + dir * near).distance_squared_to(c) > size * size:
-			continue
-		if d.flight != null and d.flight.active and not d.model.visible:
-			# In the air the gliding model is drawn: a ball round its body.
-			var along := (c - a).dot(dir)
-			if along > 0.0 and along < reach and (a + dir * along).distance_to(c) < 2.2:
-				reach = along
-				hit_dino = d
-				hit_mult = BODY
-			continue
-		var struck: Array = d.model.ray_hit(a, dir, reach)
-		if not struck.is_empty():
-			reach = struck[0]
-			hit_dino = d
-			hit_mult = struck[1]
-	var stock: Stock = Game.livestock.pick(a, dir, reach, 0.05, true) if Game.livestock != null else null
-	if stock != null:
-		reach = (stock.position - a).dot(dir)
-		hit_dino = null
-	var big := Game.titan.ray_hit(a, dir, reach) if Game.titan != null else -1.0
-	if big >= 0.0 and big < reach:
-		reach = big
-		hit_dino = null
-		stock = null
+	# What it meets first (`Strike`): the ground or the water, a dinosaur's
+	# hit shapes or a flyer gliding, a goat or a pig, the giant.
+	var hit := Strike.ray(a, dir, length, Strike.GROUND | Strike.DINOS | Strike.FLYING | Strike.STOCK | Strike.GIANT, STOCK_SPREAD)
+	var ground := hit.ground
+	var hit_dino: Dinosaur = hit.what as Dinosaur
+	var hit_mult := hit.zone
+	var stock: Stock = hit.what as Stock
+	var big := hit.t if hit.what is Titan else -1.0
+	var reach := hit.t
 	var at := a + dir * reach
 	if dart:
 		if hit_dino != null:
 			hits += 1
-			hit_dino.dart(player.position if player != null else at)
+			hit_dino.dart(DART_SLEEP, DART_KG / maxf(1.0, hit_dino.weight_kg()), DART_ONSET, player.position if player != null else at)
 			_mark(false)
 			_tell("Darted %s." % hit_dino.display_name)
 		elif stock != null:
 			_tell("The dart hit a %s." % stock.kind)
-			if Game.livestock != null:
-				Game.livestock.scare(at, STRIKE_SCARE)
+			Animals.gunfire(at, STRIKE_SCARE)
 		elif big >= 0.0:
 			_tell("The dart did nothing to %s." % Titan.NAME)
 		elif ground < 0.0:
@@ -669,8 +632,7 @@ func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 			Game.fx.splash(Vector3(at.x, Game.WATER_LEVEL, at.z), 0.4)
 		else:
 			Game.fx.dust(at, 0.35)
-	if Game.livestock != null:
-		Game.livestock.scare(at, STRIKE_SCARE)
+	Animals.gunfire(at, STRIKE_SCARE, STRIKE_SCARE)
 	return true
 
 
@@ -713,9 +675,7 @@ func _tell(text: String) -> void:
 ## quick thudding/clunking sound (like in FPS games). Make it satisfying"):
 ## heard at his ear however far the animal, a heavier one for a kill.
 func _mark(kill: bool, head := false) -> void:
-	mark_t = MARK_KILL_TIME if kill else MARK_TIME
-	mark_kill = kill
-	mark_head = head
+	mark.hit(kill, head)
 	if player != null:
 		Audio.at("hit_kill" if kill else "hit_flesh", player.eye(), 0.0, _rng.randf_range(0.96, 1.04))
 

@@ -1,7 +1,7 @@
 class_name BuildTool
 extends Node3D
 ## Turns mouse input over the world into actions for the current tool:
-## inspect, terrain brushes, paths, tour track, fences, trees, buildings,
+## inspect, terrain brushes, new grass, paths, tour track, fences, trees, buildings,
 ## releasing hatchlings, moving tranquilized dinosaurs, and bulldozing.
 ## Shows a translucent preview under the cursor.
 
@@ -17,7 +17,9 @@ const BRUSH_RADIUS := 2.5
 ## Tools whose area the mouse wheel resizes: terrain brushes (a radius in grid
 ## corners) and the painting tools (a radius in cells; 0 = one cell).
 const TERRAIN_TOOLS: Array[String] = ["raise", "lower", "flatten", "pond"]
-const PAINT_TOOLS: Array[String] = ["tree", "bulldoze"]
+const PAINT_TOOLS: Array[String] = ["tree", "bulldoze", "grass"]
+## The Grass tool lays turf on a pasture patch with less than this left.
+const GRASS_WORN := 0.97
 const TERRAIN_SIZE_MAX := 10
 const PAINT_SIZE_MAX := 6
 ## The widest path the path tool lays, in cells (mouse wheel).
@@ -55,7 +57,7 @@ var arg := ""              # building type or species, for those tools
 var food_theme := VenueDesign.DEFAULT
 var _food_preview: MeshInstance3D
 var entrance_slot := 0     # the "entrance" tool: 0 places or moves the main entrance, 1 the second
-var move_target: Dinosaur  # for the "move" tool
+var move_target: Object  # for the "move" tool: a Dinosaur or a Nest (read it through Game.live)
 var moving: Building       # for the "relocate" tool: the building being moved
 var rot := 0               # building rotation, in quarter turns
 var terrain_size := 2      # terrain brush size step (mouse wheel); 2 = BRUSH_RADIUS
@@ -94,6 +96,7 @@ var _flatten_target := 0.0
 var _brush_timer := 0.0
 var _last_paint := Vector2i(-99, -99)
 var _preview_key := ""
+var _faced := ""   # the type, cell and turn _face_path last turned for
 var _preview_mesh := ArrayMesh.new()
 
 
@@ -123,19 +126,28 @@ static func lock_key(t: String, a: String) -> String:
 	return t
 
 
-## The tools a nature reserve has (Hud._reserve_categories). Hotkeys for the
-## rest do nothing there.
-const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino", "stock", "relocate", "measure"]
+## Whether tool `t` (with `a`) may be picked in the mode being played. A mode
+## with the reserve's build tools (`Game.has(&"wild_build")`) has what its build
+## bar offers (`Hud.reserve_categories`, the one list of them), the measure tool
+## and the Move button's relocate; the hotkeys for the rest do nothing there.
+static func allowed(t: String, a := "") -> bool:
+	if not Game.has(&"wild_build") or t in ["relocate", "measure", "walk"]:
+		return true
+	for cat: Array in Hud.reserve_categories():
+		for item: Array in cat[1]:
+			if String(item[1]) == t and (t != "building" or String(item[2]) == a):
+				return true
+	return false
 
 
 func set_tool(t: String, a := "") -> void:
-	if Game.reserve and not (t in RESERVE_TOOLS or (t == "building" and a == "carnivore_feeder")):
+	if not allowed(t, a):
 		t = "select"
 		a = ""
 	# Buildings and tools still waiting on park development can't be picked.
 	var key := lock_key(t, a)
 	if Game.research != null and not Game.research.is_unlocked(key):
-		Game.post("Develop %s first (Engineering panel)." % Game.TECH[Game.tech_for(key)]["name"], "warn")
+		Game.post("Develop %s first (Engineering window)." % Game.TECH[Game.tech_for(key)]["name"], "warn")
 		t = "select"
 		a = ""
 	tool = t
@@ -174,8 +186,8 @@ func _dome_under_cursor() -> Building:
 ## Why the chosen entrance can't serve a dome at `origin` (of `size`), or "".
 func _door_problem(origin: Vector2i, size: Vector2i) -> String:
 	var door_size := Building.footprint("dome_entrance", door_rot)
-	if not Game.map.footprint_ok(door_spot, door_size) or not Game.map.footprint_touches_path(door_spot, door_size):
-		return "The entrance's place is no longer clear and beside a path. Press Esc and choose another."
+	if site_problem("dome_entrance", door_spot, door_rot) != "":
+		return "The entrance's place is no longer clear and facing a path. Press Esc and choose another."
 	if Rect2i(door_spot, door_size).intersects(Rect2i(origin, size)):
 		return "The dome goes inside an enclosure, away from its entrance."
 	var gap := (Vector2(door_spot) + Vector2(door_size) * 0.5).distance_to(Vector2(origin) + Vector2(size) * 0.5)
@@ -189,8 +201,14 @@ static func dome_cost() -> int:
 	return int(Game.BUILDINGS["viewing_dome"]["cost"]) + int(Game.BUILDINGS["dome_entrance"]["cost"])
 
 
-func start_move(d: Dinosaur) -> void:
-	move_target = d
+## Moves a sleeping dinosaur (by helicopter: `Medical.has_helicopter`) or a
+## nest of eggs to a spot the player right-clicks (the inspector's Move
+## button), for Game.MOVE_COST.
+const NO_HELICOPTER := "Moving a dinosaur takes a helicopter. Build a Helipad first."
+
+
+func start_move(what: Object) -> void:
+	move_target = what
 	set_tool("move")
 
 
@@ -198,7 +216,7 @@ func start_move(d: Dinosaur) -> void:
 func start_relocate(b: Building) -> void:
 	var why := move_problem(b)
 	if why != "" or _walking:
-		Game.post(why if why != "" else "Leave walk mode (Tab) to move a building.", "warn")
+		Game.post(why if why != "" else "Leave walk mode (%s) to move a building." % Keys.short("walk_mode"), "warn")
 		return
 	moving = b
 	rot = b.rot
@@ -236,7 +254,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				var rig := camera.get_parent() as CameraRig
 				if rig == null or not rig.was_dragged:
 					_update_hover(mb.position)
-					if _hover_valid:
+					if _hover_valid and tool == "walk":
+						_place_walk()   # picking where the walk starts: either button
+					elif _hover_valid:
 						_select_at(_left_double)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed and tool != "select":
 			_update_hover(mb.position)
@@ -293,7 +313,7 @@ static func with_hotkey(label: String, t: String, a: String) -> String:
 	return label if key == "" else "%s (%s)" % [label, key]
 
 
-## "I inspect, P path, ...", for the help panel and the Controls tab.
+## "I inspect, P path, ...": the build tools' keys in one line (--hotkeytest prints it).
 static func hotkey_help() -> String:
 	var bits: Array[String] = []
 	for id: String in TOOL_KEYS:
@@ -340,12 +360,21 @@ func brush_cost() -> int:
 
 
 ## A big tree brush plants thinly, for a natural stand (Matt, 2026-12-09: much
-## sparser over large patches; going over the area again makes it denser):
-## every cell up to a radius of one, then the share in `TREE_DENSITY` for the
-## size. Which cells are planted depends on the cell and on the stroke
-## (`_tree_stroke`, one per press of the button), so one drag never fills in
-## behind itself and each new stroke plants a different scatter on top.
-const TREE_DENSITY: Array[float] = [1.0, 1.0, 0.5, 0.36, 0.26, 0.19, 0.14]
+## sparser over large patches; going over the area again makes it denser;
+## Matt, 2026-12-13: thinner still, about half as many as before): every cell
+## up to a radius of one, then the share in `TREE_DENSITY` for the size. Which
+## cells are planted depends on the cell and on the stroke (`_tree_stroke`, one
+## per press of the button), so one drag never fills in behind itself and each
+## new stroke plants a different scatter on top.
+const TREE_DENSITY: Array[float] = [1.0, 1.0, 0.3, 0.2, 0.14, 0.1, 0.07]
+
+## Giant trees planted with a brush bigger than one cell keep at least this
+## many cells clear round each other (Matt, 2026-12-13: large patches of giants
+## were too dense). `ParkMap.GIANT_GAP` (2) is the rule for any giant and what a
+## one-cell brush keeps, so a giant can still be set closer by hand. With 4 the
+## 8 m crowns stand at least 2 m apart: a patch comes out at about 2 to 4% of
+## the ground, against 6 to 11% before.
+const GIANT_PATCH_GAP := 4
 
 var _tree_stroke := 0
 
@@ -367,6 +396,32 @@ func tree_gap(c: Vector2i) -> bool:
 	return Terrain._hash01(c.x * 29 + 7 + _tree_stroke * 131, c.y * 53 + 11 + _tree_stroke * 77) >= tree_density()
 
 
+## The cells the tree brush plants where it is now, in the order it plants
+## them: the cells its scatter does not leave bare that can take a tree, and
+## for giants with a bigger brush only those `GIANT_PATCH_GAP` clear of every
+## other giant, planted or in this plan. The preview shows the same cells.
+func tree_plan() -> Array[Vector2i]:
+	var map := Game.map
+	var kind := tree_kind()
+	var gap := GIANT_PATCH_GAP if kind == ParkMap.TREE_GIANT and paint_size > 0 else 0
+	var out: Array[Vector2i] = []
+	for c in _paint_cells():
+		if tree_gap(c) or not map.can_place_tree(c, kind):
+			continue
+		if gap > 0 and (map.giant_near(c, gap) or _near_any(out, c, gap)):
+			continue
+		out.append(c)
+	return out
+
+
+## Whether any cell of `cells` lies within `r` cells of `c` (a square, as `ParkMap.giant_near`).
+static func _near_any(cells: Array[Vector2i], c: Vector2i, r: int) -> bool:
+	for o in cells:
+		if absi(o.x - c.x) <= r and absi(o.y - c.y) <= r:
+			return true
+	return false
+
+
 ## The cells the tree and bulldoze tools act on around the cursor.
 func _paint_cells() -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -376,6 +431,28 @@ func _paint_cells() -> Array[Vector2i]:
 			var c := _hover_cell + Vector2i(dx, dz)
 			if dx * dx + dz * dz <= r * r + r and Game.map.in_bounds(c):
 				out.append(c)
+	return out
+
+
+## The pasture patches (`Livestock.PATCH` cells square, blocks of cells /
+## PATCH) the brush touches that grass can grow on.
+func grass_patches() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if Game.livestock == null or not _hover_valid:
+		return out
+	for c in _paint_cells():
+		var b := c / Livestock.PATCH
+		if not out.has(b) and Game.livestock.patch_left(b) >= 0.0:
+			out.append(b)
+	return out
+
+
+## The patches the Grass tool would lay turf on here: those grazed or trampled.
+func grass_plan() -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	for b in grass_patches():
+		if Game.livestock.patch_left(b) < GRASS_WORN:
+			out.append(b)
 	return out
 
 
@@ -391,7 +468,7 @@ func _process(delta: float) -> void:
 					if _brush_timer <= 0.0:
 						_brush_timer = 0.08
 						_apply_brush()
-				"tree", "bulldoze", "rock", "bollard":
+				"tree", "bulldoze", "rock", "bollard", "grass":
 					_paint()
 	_refresh_preview()
 
@@ -424,13 +501,15 @@ func _on_press(double_click: bool) -> void:
 			_dragging = true
 			_flatten_target = Game.terrain.vh(_hover_vertex.x, _hover_vertex.y)
 			_brush_timer = 0.0
-		"path", "track", "road", "bridge", "causeway":
+		"path", "track", "road", "bridge":
 			_dragging = true
 			_drag_cell = _hover_cell
 		"fence":
 			_dragging = true
 			_drag_vertex = _hover_vertex
-		"tree", "bulldoze", "rock", "bollard":
+		"gate":
+			_place_gate()
+		"tree", "bulldoze", "rock", "bollard", "grass":
 			_dragging = true
 			_last_paint = Vector2i(-99, -99)
 			_paint(true)
@@ -444,6 +523,8 @@ func _on_press(double_click: bool) -> void:
 			_place_stock()
 		"move":
 			_place_move()
+		"walk":
+			_place_walk()
 		"relocate":
 			_place_relocate()
 		"measure":
@@ -502,8 +583,6 @@ func _on_release() -> void:
 			_commit_line()
 		"bridge":
 			_commit_bridge()
-		"causeway":
-			_commit_causeway()
 		"fence":
 			_commit_fence()
 
@@ -514,7 +593,7 @@ func _apply_brush() -> void:
 	if not _hover_valid:
 		return
 	var cost := brush_cost()
-	if not Game.reserve and cost > 0 and cost > Game.money:
+	if Game.has(&"money") and cost > 0 and cost > Game.money:
 		Game.spend(cost, "Construction", true)   # says there is not enough
 		_dragging = false
 		return
@@ -826,40 +905,68 @@ func _commit_bridge() -> void:
 		Audio.ui("ui_build")
 
 
-## The straight strip a causeway drag covers (the longer axis wins).
-func _causeway_cells() -> Array[Vector2i]:
-	var b := _hover_cell
-	if absi(b.x - _drag_cell.x) >= absi(b.y - _drag_cell.y):
-		b.y = _drag_cell.y
-	else:
-		b.x = _drag_cell.x
-	return _line_cells(_drag_cell, b)
-
-
-func _commit_causeway() -> void:
-	var cells := _causeway_cells()
-	var lo := cells[0]
-	var hi := cells[0]
-	for c in cells:
-		lo = Vector2i(mini(lo.x, c.x), mini(lo.y, c.y))
-		hi = Vector2i(maxi(hi.x, c.x), maxi(hi.y, c.y))
-	# Two cells wide: the line and its neighbor across the line.
-	var rect := Rect2i(lo, hi - lo + Vector2i.ONE)
-	if rect.size.x >= rect.size.y:
-		rect.size.y += 1
-	else:
-		rect.size.x += 1
-	if not Game.spend(cells.size() * Game.COST_CAUSEWAY):
-		return
-	var added := Game.terrain.raise_rect(rect, Game.WATER_LEVEL + 0.8, 2.5)
-	if added <= 0.0:
-		Game.earn(cells.size() * Game.COST_CAUSEWAY, "Construction")
-		Game.post("That ground is already above the water.", "warn")
-
-
 ## The kind of fence the fence tool lays.
 func fence_kind() -> int:
 	return ParkMap.FENCE_HIGH if arg == "high" else ParkMap.FENCE_BASIC
+
+
+## The Gate tool (Matt, 2026-12-13): a gate built into a standing fence,
+## Gates.WIDE sections wide, on the section pointed at and the one beside it
+## on the pointer's side (or the other side, if only that one will do). The
+## first of its sections, or NO_EDGE.
+func gate_pick() -> Vector3i:
+	var map := Game.map
+	var e := map.fence_edge_near(_hover_point, 1.2)
+	if e == ParkMap.NO_EDGE:
+		return e
+	var along := _hover_point.x / Game.CELL - e.x if e.z == 0 else _hover_point.z / Game.CELL - e.y
+	var first := e if along >= 0.5 else map.edge_along(e, 1 - Gates.WIDE)
+	if map.can_place_gate(first):
+		return first
+	var other := map.edge_along(e, 1 - Gates.WIDE) if along >= 0.5 else e
+	return other if map.can_place_gate(other) else first
+
+
+## What a gate costs on a fence of `kind` (ours, unconfirmed by Matt).
+static func gate_cost(kind: int) -> int:
+	return Gates.COST_HIGH if kind == ParkMap.FENCE_HIGH else Gates.COST
+
+
+func _place_gate() -> void:
+	var map := Game.map
+	var near := map.fence_edge_near(_hover_point, 1.2)
+	if near != ParkMap.NO_EDGE and map.hand_gates.has(near):
+		# A click on a gate built here takes it out again; the fence stays.
+		map.remove_gate(near)
+		Audio.ui("ui_bulldoze")
+		return
+	var e := gate_pick()
+	if e == ParkMap.NO_EDGE:
+		Game.post("Point at a fence to put a gate in it.", "warn")
+		return
+	if not map.can_place_gate(e):
+		Game.post(_gate_problem(e), "warn")
+		return
+	if not Game.spend(gate_cost(map.edge_kind(e)), "Construction", true):
+		return
+	map.place_gate(e)
+	Audio.ui("ui_build")
+
+
+func _gate_problem(e: Vector3i) -> String:
+	var map := Game.map
+	for k in Gates.WIDE:
+		var g := map.edge_along(e, k)
+		if not map.edge_valid(g) or map.edge_hp(g) <= 0.0:
+			return "A gate needs %d fence sections in a straight line." % Gates.WIDE
+		if map.is_gate(g):
+			return "There is a gate there already."
+		if map.edge_kind(g) != map.edge_kind(e):
+			return "A gate goes in one kind of fence, not where two kinds meet."
+		for c in map.edge_cells(g):
+			if not map.in_bounds(c) or map.is_water(c) or map.building_at(c) != null:
+				return "A gate needs open ground on both sides."
+	return "Can't put a gate there."
 
 
 ## What upgrading a basic section to high-security costs.
@@ -885,9 +992,7 @@ func _commit_fence() -> void:
 		map.upgrade_fences(upgrade)
 		Game.post("Upgraded %d fence section%s to high-security." % [upgrade.size(), "" if upgrade.size() == 1 else "s"], "good")
 	# Dragging along a damaged fence patches it up, as a ranger would.
-	if not mend.is_empty() and Game.spend(mend.size() * Game.REPAIR_COST, "Staff work"):
-		for e in mend:
-			map.repair_fence(e)
+	if not mend.is_empty() and Jobs.patch(mend):
 		Game.post("Repaired %d damaged fence section%s." % [mend.size(), "" if mend.size() == 1 else "s"], "good")
 	if edges.is_empty():
 		return
@@ -908,11 +1013,23 @@ func _paint(pressed := false) -> void:
 	if tool == "tree":
 		var planted := false
 		var kind := tree_kind()
-		for pc in _paint_cells():
-			if map.can_place_tree(pc, kind) and not tree_gap(pc) and Game.spend(tree_cost(), "Construction", true):
+		for pc in tree_plan():
+			if Game.spend(tree_cost(), "Construction", true):
 				planted = map.add_tree(pc, false, kind) or planted
 		if planted:
 			map.trees_changed.emit()
+		return
+	if tool == "grass":
+		var laid := 0
+		for b in grass_plan():
+			if not Game.spend(Game.COST_GRASS, "Construction", true):
+				break
+			Game.livestock.set_patch(b, 1.0)
+			laid += 1
+		if laid > 0:
+			GrazeMarks.hurried = true
+			Audio.ui("ui_build")
+			_preview_key = ""
 		return
 	if tool == "rock":
 		if map.can_place_rock(c) and Game.spend(Rocks.cost(rock_size), "Construction", true):
@@ -951,13 +1068,7 @@ func _paint(pressed := false) -> void:
 		if b.data.get("kind", "") == "entrance":
 			Game.post("An entrance can't be demolished. Use Park Entrance (Operations) to move it.", "warn")
 			return
-		map.remove_building(b)
-		for w in b.walk_cells():
-			map.remove_path(w)
-		Game.buildings.erase(b)
-		if Game.selected == b:
-			Game.select(null)
-		b.queue_free()
+		demolish(b)
 		Audio.ui("ui_bulldoze")
 		Game.earn(int(b.data["cost"]) / 2, "Refunds")
 		Game.post("Demolished %s (refund $%d)." % [b.display_name(), int(b.data["cost"]) / 2])
@@ -975,6 +1086,28 @@ func _paint(pressed := false) -> void:
 		map.remove_path(c)   # on a crossing the path goes first
 	elif map.is_road(c):
 		map.remove_road(c)
+
+
+## Tears `b` down, whoever does it (the bulldozer, the owner's axe, the giant,
+## a new entrance replacing the old): the owner is put outside first if he is
+## in it or on its deck, its walkways go with it, and it leaves the map, the
+## park and the inspector. What it costs or gives back, and what is said, is
+## the caller's (Matt's one-implementation rule, 2026-12-13).
+static func demolish(b: Building) -> void:
+	var map := Game.map
+	var pl := Game.player
+	if pl != null and is_instance_valid(pl):
+		if pl.busy == "inside" and pl.inside != null and is_instance_valid(pl.inside) and pl.inside.building == b:
+			pl.leave_building()
+		elif pl.busy == "deck" and pl.walkway != null and pl.walkway.building == b:
+			pl.leave_deck()
+	map.remove_building(b)
+	for w in b.walk_cells():
+		map.remove_path(w)
+	Game.buildings.erase(b)
+	if Game.selected == b:
+		Game.select(null)
+	b.queue_free()
 
 
 ## Clears fences, trees, track, roads and paths in the brush's area. Buildings are only
@@ -1001,8 +1134,14 @@ func _bulldoze_area() -> void:
 
 
 func _building_origin() -> Vector2i:
-	var size := Building.footprint(placing(), rot)
-	return _hover_cell - Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
+	return held_origin(placing(), _hover_cell, rot)
+
+
+## The origin of a building of `type` turned `r` as the tools hold it: centered
+## on cell `at` (the one under the pointer), a cell back where it is even.
+static func held_origin(type: String, at: Vector2i, r: int) -> Vector2i:
+	var size := Building.footprint(type, r)
+	return at - Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
 
 
 func _building_problem(origin: Vector2i) -> String:
@@ -1018,20 +1157,78 @@ func _building_problem(origin: Vector2i) -> String:
 	return site_problem(type, origin, rot)
 
 
-## Why a building of `type` can't stand at `origin` turned `r`, or "": the
-## ground, and the path or road it must touch. `moving` is the building
+## Why a building of `type` can't stand at `origin` turned `r`, or "": a
+## fence through it, the ground, and the path or road it must touch. `moving` is the building
 ## itself when it is being moved (its old place counts as clear).
 static func site_problem(type: String, origin: Vector2i, r: int, moving: Building = null) -> String:
 	var info: Dictionary = Game.BUILDINGS[type]
 	var size := Building.footprint(type, r)
+	if Game.map.footprint_fenced(origin, size):
+		return "Can't build over a fence."
 	if not Game.map.footprint_ok(origin, size, moving):
 		return "Can't build there: needs clear, dry, fairly level ground."
 	var kind: String = info["kind"]
-	if (kind in PATH_KINDS or kind == "bus_stop") and not info.has("walks") and not Game.map.footprint_touches_path(origin, size, moving):
-		return "%s must be built next to a path." % info["name"]
-	if (kind == "bus_stop" or kind == "bus_depot") and not Game.map.footprint_touches_road(origin, size):
-		return "%s must be built next to a road." % info["name"]
+	var name: String = info["name"]
+	var face := faces(type)
+	var map := Game.map
+	if (kind in PATH_KINDS or kind == "bus_stop") and not info.has("walks"):
+		if not map.footprint_touches_path(origin, size, moving):
+			return "%s must be built next to a path%s." % [name, ", facing it" if face == "path" else ""]
+		if face == "path" and not map.footprint_touches_path(origin, size, moving, r):
+			return "%s must face the path, with its front (yellow) on it." % name
+	if kind == "bus_stop" or kind == "bus_depot":
+		if not map.footprint_touches_road(origin, size):
+			return "%s must be built next to a road, facing it." % name
+		if not map.footprint_touches_road(origin, size, r):
+			return "%s must face the road, with its front (yellow) on it." % name
 	return ""
+
+
+## Which way the front (the door) of a building of `type` must face where it
+## is built or moved: "path", "road", or "" for no rule. Matt, 2026-12-13:
+## buildings that need a path or a road are placed in the right orientation,
+## not with their backs to it. A Bus Stop or a Bus Depot faces its road (a
+## stop's path may be on any side). Every other building that must touch a
+## path faces it, except those with footpaths of their own (the Grand Garden)
+## and those that look the same from every side (data "any_side": the gazebo,
+## the round gardens, the egg nest, the picnic tables, the tower, whose
+## stairs turn to the path, Deck._tower_way). Buildings that stood with their
+## backs to the path before the rule (old saves) stay as they are and work as
+## before. Moving one lets it be turned.
+static func faces(type: String) -> String:
+	var info: Dictionary = Game.BUILDINGS[type]
+	var kind: String = info["kind"]
+	if kind == "bus_stop" or kind == "bus_depot":
+		return "road"
+	if kind in PATH_KINDS and not info.has("walks") and not info.get("any_side", false):
+		return "path"
+	return ""
+
+
+## Whether `b` stands with its back (or side) to the path or road it must face
+## and its front on none: one built before the rule, from an old save. It
+## works as before. The inspector says so, and moving it turns it.
+static func faces_away(b: Building) -> bool:
+	var map := Game.map
+	match faces(b.type):
+		"path":
+			return map.footprint_touches_path(b.origin, b.size) and not map.footprint_touches_path(b.origin, b.size, null, b.rot)
+		"road":
+			return map.footprint_touches_road(b.origin, b.size) and not map.footprint_touches_road(b.origin, b.size, b.rot)
+	return false
+
+
+## The turn from `r` on round (r, r + 1, ...) at which a building of `type`
+## held at cell `at` (`held_origin`) can stand, or `r` when none can. The
+## build and move tools turn a building that must face a path or road this
+## way as the pointer moves, so it faces one by itself, and the rotate key
+## steps on to the next turn that fits.
+static func fit_turn(type: String, at: Vector2i, r: int, moving: Building = null) -> int:
+	for k in 4:
+		var t := (r + k) % 4
+		if site_problem(type, held_origin(type, at, t), t, moving) == "":
+			return t
+	return r
 
 
 static func _rect_cells(origin: Vector2i, size: Vector2i) -> Array:
@@ -1139,11 +1336,11 @@ static func level_site(origin: Vector2i, size: Vector2i) -> void:
 
 
 func _relocate_origin() -> Vector2i:
-	var size := Building.footprint(moving.type, rot)
-	return _hover_cell - Vector2i((size.x - 1) / 2, (size.y - 1) / 2)
+	return held_origin(moving.type, _hover_cell, rot)
 
 
 func _place_relocate() -> void:
+	_face_path()
 	var b := moving
 	var why := move_problem(b)
 	if why == "":
@@ -1165,6 +1362,7 @@ func _place_relocate() -> void:
 
 
 func _place_building() -> void:
+	_face_path()
 	var origin := _building_origin()
 	var old := _dome_under_cursor()
 	if old != null:
@@ -1191,6 +1389,9 @@ func _place_building() -> void:
 	Audio.ui("ui_build")
 	if info["kind"] == "tour" and not Game.map.footprint_touches_track(origin, Building.footprint(arg, rot)):
 		Game.post("Now lay tour track starting beside the station.", "info")
+	elif not Garage.site_ok(arg, origin, rot):
+		var vehicles := "trucks" if info["kind"] == "maintenance" else "jeeps"
+		Game.post("Nothing can drive up to the garage doors here, so the %s will park outside. Turn it (%s) so the doors face open ground." % [vehicles, Keys.short("rotate")], "warn")
 
 
 ## The Viewing Dome tool's click, the place under the cursor being right for
@@ -1243,6 +1444,8 @@ func _entrance_problem(origin: Vector2i) -> String:
 		if closed != "":
 			return closed
 	var size := Building.footprint("entrance", rot)
+	if map.footprint_fenced(origin, size):
+		return "Can't build over a fence."
 	var old := entrance_building(slot)
 	var lo := INF
 	var hi := -INF
@@ -1325,11 +1528,7 @@ static func place_entrance(origin: Vector2i, r := 0, slot := 0) -> Building:
 	var map := Game.map
 	var old := entrance_building(slot)
 	if old != null:
-		map.remove_building(old)
-		Game.buildings.erase(old)
-		if Game.selected == old:
-			Game.select(null)
-		old.queue_free()
+		demolish(old)
 	map.set_entrance(ParkMap.NO_CELL, slot)
 	var size := Building.footprint("entrance", r)
 	for z in range(origin.y, origin.y + size.y):
@@ -1342,56 +1541,98 @@ static func place_entrance(origin: Vector2i, r := 0, slot := 0) -> Building:
 	return b
 
 
-## Saved parks from before the Welcome Center have the old 3 x 2 gatehouse
-## ("entrance_small"). Each one becomes a Welcome Center grown backward, away
-## from the park: the gate stays on the same cell and the front on the same
-## line, so the paths, shops and fences beside and in front of it are
-## untouched. Only where the ground behind and beside it holds no building,
-## path, track, water or fence and is level enough (road squares and trees
-## there are cleared); otherwise the old gatehouse stays. Returns how many grew.
-static func grow_entrances() -> int:
+## Old buildings that have since grown, and what each becomes: the 3 x 2
+## gatehouse of saves from before the Welcome Center ("entrance_small"), and
+## the Maintenance Workshop and Ranger Station of saves from before their
+## garages (2026-12-13, Garage). Each is loaded as its old, hidden type and
+## grown here, after the buildings are placed (main._restore).
+const GROWS := {"entrance_small": "entrance", "maintenance_small": "maintenance", "ranger_station_small": "ranger_station"}
+
+## Grows every old building of `GROWS` into its new type where it fits, the
+## front kept on the same line and the rest grown backward, away from what it
+## faces. A gatehouse keeps its gate on the same cell, so the paths, shops and
+## fences beside and in front of it are untouched; the others are grown
+## centered on their old front, or as near it as the ground allows, and keep
+## what they had (books, who works there). Only where the ground behind and
+## beside holds no building, path, track, water or fence (or road, but behind
+## a gatehouse road squares are cleared) and is level enough (trees are
+## cleared); otherwise the old one stays, as it was. Returns how many grew of
+## each new type.
+static func grow_buildings() -> Dictionary:
 	var map := Game.map
-	var grown := 0
-	for b in Game.buildings.duplicate():
-		if b.type != "entrance_small":
+	var grown := {}
+	for b: Building in Game.buildings.duplicate():
+		if not GROWS.has(b.type):
 			continue
-		var slot := entrance_slot_of(b)
-		var origin := grown_origin(b)
-		var problem := "not an entrance gate" if slot < 0 else grow_problem(b, origin)
-		if problem != "":
-			print("Welcome Center: the old entrance at %s stays (%s)" % [b.origin, problem])
+		var to: String = GROWS[b.type]
+		var gate := to == "entrance"
+		var slot := entrance_slot_of(b) if gate else -1
+		var origin := ParkMap.NO_CELL
+		var problem := "not an entrance gate" if gate and slot < 0 else ""
+		if problem == "":
+			for o in grown_origins(b, to):
+				problem = grow_problem(b, o, to)
+				if problem == "":
+					origin = o
+					break
+		if origin == ParkMap.NO_CELL:
+			print("%s: the old one at %s stays (%s)" % [Game.BUILDINGS[to]["name"], b.origin, problem])
 			continue
-		map.remove_building(b)
-		Game.buildings.erase(b)
-		b.queue_free()
-		var roads := 0
-		var size := Building.footprint("entrance", b.rot)
-		for z in range(origin.y, origin.y + size.y):
-			for x in range(origin.x, origin.x + size.x):
-				if map.is_road(Vector2i(x, z)):
-					map.remove_road(Vector2i(x, z))
-					roads += 1
-		if roads > 0:
-			print("Welcome Center: %d road square%s cleared behind the entrance" % [roads, "" if roads == 1 else "s"])
-		var nb := spawn_building("entrance", origin, b.rot)
-		if nb.gate_cell() != map.gate(slot):
-			push_warning("grow_entrances: gate moved %s -> %s" % [map.gate(slot), nb.gate_cell()])
-		grown += 1
+		var kept := b.to_dict()
+		var first := b.cast_cell()
+		var rot := b.rot
+		demolish(b)
+		if gate:
+			var roads := 0
+			var size := Building.footprint(to, rot)
+			for z in range(origin.y, origin.y + size.y):
+				for x in range(origin.x, origin.x + size.x):
+					if map.is_road(Vector2i(x, z)):
+						map.remove_road(Vector2i(x, z))
+						roads += 1
+			if roads > 0:
+				print("Welcome Center: %d road square%s cleared behind the entrance" % [roads, "" if roads == 1 else "s"])
+		var nb := spawn_building(to, origin, rot)
+		if gate:
+			if nb.gate_cell() != map.gate(slot):
+				push_warning("grow_buildings: gate moved %s -> %s" % [map.gate(slot), nb.gate_cell()])
+		else:
+			nb.load_dict(kept)
+			if first != nb.origin:
+				nb.founded = first   # the same people work there (StaffStory, Interior.cast)
+		grown[to] = int(grown.get(to, 0)) + 1
 	return grown
 
 
-## The origin of a Welcome Center turned `r` whose gate is `gate`.
-static func entrance_origin(gate: Vector2i, r := 0) -> Vector2i:
-	var s := Building.footprint("entrance", r)
-	match r % 4:
-		0:
-			return Vector2i(gate.x - s.x / 2, gate.y - s.y)
-		1:
-			return Vector2i(gate.x - s.x, gate.y - s.y / 2)
-		2:
-			return Vector2i(gate.x - s.x / 2, gate.y + 1)
-		_:
-			return Vector2i(gate.x + 1, gate.y - s.y / 2)
+## Where `b` could grow into a `to` with its front on the same line, the best
+## first: for a gatehouse the one place that keeps its gate; for the others
+## centered on the old front, then shifted along it, always over all of the
+## old footprint.
+static func grown_origins(b: Building, to: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if to == "entrance":
+		out.append(grown_origin(b))
+		return out
+	var old: Vector2i = b.data["size"]
+	var big: Vector2i = Game.BUILDINGS[to]["size"]
+	var spare := (big.x - old.x) * 0.5
+	var back := (old.y - big.y) * 0.5   # the middle moves this far toward the front (negative: back)
+	var center := Vector2(b.origin) + Vector2(b.size) * 0.5
+	var a := b.rot * PI * 0.5
+	var shifts: Array[float] = []
+	var dx := fposmod(spare, 1.0)
+	while dx <= spare + 0.01:
+		shifts.append(dx)
+		if dx > 0.01:
+			shifts.append(-dx)
+		dx += 1.0
+	shifts.sort_custom(func(p: float, q: float) -> bool: return absf(p) < absf(q) or (absf(p) == absf(q) and p > q))
+	var size := Vector2(Building.footprint(to, b.rot))
+	for sx in shifts:
+		var off := Vector2(sx * cos(a) + back * sin(a), -sx * sin(a) + back * cos(a))
+		var o := center + off - size * 0.5
+		out.append(Vector2i(roundi(o.x), roundi(o.y)))
+	return out
 
 
 ## Where a Welcome Center goes to replace `b` with its gate and front kept.
@@ -1410,10 +1651,11 @@ static func grown_origin(b: Building) -> Vector2i:
 			return Vector2i(b.origin.x, gate.y - big.y / 2)
 
 
-## Why the old gatehouse `b` can't grow into a Welcome Center at `origin` ("" if it can).
-static func grow_problem(b: Building, origin: Vector2i) -> String:
+## Why the old `b` can't grow into a `to` at `origin` ("" if it can).
+static func grow_problem(b: Building, origin: Vector2i, to := "entrance") -> String:
 	var map := Game.map
-	var size := Building.footprint("entrance", b.rot)
+	var size := Building.footprint(to, b.rot)
+	var gate := to == "entrance"
 	var lo := INF
 	var hi := -INF
 	for z in range(origin.y, origin.y + size.y):
@@ -1425,8 +1667,8 @@ static func grow_problem(b: Building, origin: Vector2i) -> String:
 			if other != null and other != b:
 				return "%s at %s" % [other.type, c]
 			var i := map.idx_v(c)
-			if other == null and (map.water[i] == 1 or map.path[i] == 1 or map.track[i] == 1):
-				return "%s at %s" % ["water" if map.water[i] == 1 else ("path" if map.path[i] == 1 else "track"), c]
+			if other == null and (map.water[i] == 1 or map.path[i] == 1 or map.track[i] == 1 or (not gate and map.is_road(c))):
+				return "%s at %s" % ["water" if map.water[i] == 1 else ("path" if map.path[i] == 1 else ("track" if map.track[i] == 1 else "road")), c]
 			for n in [c + Vector2i(1, 0), c + Vector2i(0, 1)]:
 				if n.x < origin.x + size.x and n.y < origin.y + size.y and map.fence_between(c, n) > 0.0:
 					return "a fence at %s" % c
@@ -1435,9 +1677,23 @@ static func grow_problem(b: Building, origin: Vector2i) -> String:
 			hi = maxf(hi, h)
 	if hi - lo >= 2.5:
 		return "ground too steep (%s)" % Units.height(hi - lo, true)
-	if Building.front_cell("entrance", origin, b.rot) != b.gate_cell():
+	if gate and Building.front_cell("entrance", origin, b.rot) != b.gate_cell():
 		return "gate would move"
 	return ""
+
+
+## The origin of a Welcome Center turned `r` whose gate is `gate`.
+static func entrance_origin(gate: Vector2i, r := 0) -> Vector2i:
+	var s := Building.footprint("entrance", r)
+	match r % 4:
+		0:
+			return Vector2i(gate.x - s.x / 2, gate.y - s.y)
+		1:
+			return Vector2i(gate.x - s.x, gate.y - s.y / 2)
+		2:
+			return Vector2i(gate.x - s.x / 2, gate.y + 1)
+		_:
+			return Vector2i(gate.x + 1, gate.y - s.y / 2)
 
 
 ## Places a building without charging for it (used by the tool, loading and scenarios).
@@ -1453,13 +1709,17 @@ static func spawn_building(type: String, origin: Vector2i, r := 0, theme_key := 
 	Game.buildings.append(b)
 	if b.data.has("walks"):
 		Game.map.add_paths(b.walk_cells())
+	if level:
+		# Nothing growing across the garage doors (not on a load: the park as saved).
+		for c in Garage.driveway(type, origin, r):
+			Game.map.remove_tree(c)
 	return b
 
 
 ## A reserve's goats and pigs are released by hand like its dinosaurs (Matt, 2026-12-10).
 func _place_stock() -> void:
 	var c := _hover_cell
-	if not Game.reserve or not Stock.KINDS.has(arg):
+	if not Game.has(&"wild_build") or not Stock.KINDS.has(arg):
 		return
 	if not Game.map.is_walkable(c):
 		Game.post("Animals must be released on dry, open ground.", "warn")
@@ -1484,7 +1744,7 @@ func _place_dino() -> void:
 		Game.post("%s released, a %s." % [wild.display_name, "male" if wild.male else "female"], "good", true)
 		return
 	if not Game.research.take_ready(arg):
-		Game.post("No %s hatchling is waiting. Hatch one in the Dinosaurs panel." % Game.SPECIES[arg]["name"], "warn")
+		Game.post("No %s hatchling is waiting. Hatch one in the Dinosaurs window." % Game.SPECIES[arg]["name"], "warn")
 		set_tool("select")
 		return
 	var d := spawn_dino(arg, c, float(Game.research.genome[arg]), 0.0)
@@ -1513,9 +1773,19 @@ static func spawn_dino(species: String, c: Vector2i, genome := 1.0, growth := 1.
 
 
 func _place_move() -> void:
-	var d := move_target
-	if not is_instance_valid(d) or d.dead or d.state != Dinosaur.State.SLEEP or d.carried:
+	var what: Object = Game.live(move_target)
+	var nest := what as Nest
+	var d := what as Dinosaur
+	if nest != null and not nest.exists():
+		Game.post("The nest is gone.", "warn")
+		set_tool("select")
+		return
+	if nest == null and (d == null or d.dead or d.state != Dinosaur.State.SLEEP or d.carried):
 		Game.post("Only a tranquilized dinosaur can be moved.", "warn")
+		set_tool("select")
+		return
+	if d != null and not Game.medical.has_helicopter():
+		Game.post(NO_HELICOPTER, "warn")
 		set_tool("select")
 		return
 	if not Game.map.is_walkable(_hover_cell):
@@ -1523,8 +1793,12 @@ func _place_move() -> void:
 		return
 	if not Game.spend(Game.MOVE_COST, "Staff work"):
 		return
-	d.place_at(_hover_cell)
-	Game.post("%s was airlifted to its new home." % d.display_name, "good")
+	if nest != null:
+		Game.wildlife.move_nest(nest.data, _hover_cell)
+		Game.post("The %s was moved." % nest.title(), "good")
+	else:
+		d.place_at(_hover_cell)
+		Game.post("%s was airlifted to its new home." % d.display_name, "good")
 	set_tool("select")
 
 
@@ -1560,6 +1834,21 @@ static func pick_fence(from: Vector3, dir: Vector3, max_t: float) -> Array:
 	return []
 
 
+## The "walk" tool (Tab in the strategy view, `CameraRig.walk_key`): the owner
+## starts walking where the player clicks.
+func _place_walk() -> void:
+	var at := Player.start_spot(_hover_point)
+	if at == Vector3.INF:
+		Game.post(WALK_NO_SPOT, "warn")
+		return
+	var rig := camera.get_parent() as CameraRig
+	if rig != null:
+		rig.walk_from(at)
+
+
+const WALK_NO_SPOT := "You can't start there. Pick open ground or a path."
+
+
 func _select_at(follow: bool) -> void:
 	var mouse := get_viewport().get_mouse_position()
 	var from := camera.project_ray_origin(mouse)
@@ -1588,11 +1877,19 @@ func _select_at(follow: bool) -> void:
 			best_t = t
 			best = c
 	for w in Game.staff.walkers():
+		if not w.is_visible_in_tree():
+			continue   # (indoors, or riding the bus)
 		var p := w.position + Vector3(0, 1.0, 0)
 		var t := (p - from).dot(dir)
 		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 0.9:
 			best_t = t
 			best = w
+	if Game.wildlife != null:
+		# A nest of eggs (Matt, 2026-12-13: to move or sell it).
+		var nest := Game.wildlife.pick_nest(from, dir, best_t)
+		if nest != null:
+			best_t = (nest.position() - from).dot(dir)
+			best = nest
 	if Game.livestock != null:
 		var stock := Game.livestock.pick(from, dir, best_t, 0.35)
 		if stock != null:
@@ -1622,7 +1919,7 @@ func _select_at(follow: bool) -> void:
 		if not fence.is_empty():
 			best = FencePart.new(fence[0])
 	Game.select(best)
-	if follow and best != null and not best is Building:
+	if follow and best != null and not best is Building and not best is Nest:
 		Game.follow_requested.emit(best)
 
 
@@ -1631,11 +1928,55 @@ func _select_at(follow: bool) -> void:
 const OK_COL := Color(0.3, 1.0, 0.4, 0.45)
 const BAD_COL := Color(1.0, 0.25, 0.2, 0.45)
 const NEUTRAL_COL := Color(1.0, 1.0, 1.0, 0.25)
+## A building's front, where it must face a path or road: where it meets one, and the rest.
+const DOOR_COL := Color(1.0, 0.82, 0.15, 0.7)
+const DOOR_DIM := Color(1.0, 0.82, 0.15, 0.3)
+
+
+## While the building or move tool holds a building that must face a path or
+## road (`faces`), it is turned to face one (`fit_turn`) whenever the pointer
+## or the turn changes. Where no turn fits it stays as the player turned it.
+func _face_path() -> void:
+	if not _hover_valid:
+		return
+	var type := ""
+	var who: Building = null
+	if tool == "building" and _dome_under_cursor() == null:
+		type = placing()
+	elif tool == "relocate" and is_instance_valid(moving):
+		type = moving.type
+		who = moving
+	if type == "" or faces(type) == "":
+		return
+	if "%s|%s|%d" % [type, _hover_cell, rot] == _faced:
+		return
+	rot = fit_turn(type, _hover_cell, rot, who)
+	_faced = "%s|%s|%d" % [type, _hover_cell, rot]
+
+
+## The cells along the front of a building that must face a path or road,
+## brighter where the front meets one.
+func _front_quads(mb: MeshBuilder, type: String, origin: Vector2i, r: int) -> void:
+	var face := faces(type)
+	if face == "":
+		return
+	var map := Game.map
+	var size := Building.footprint(type, r)
+	for c in Building.front_cells(type, origin, r):
+		if map.in_bounds(c):
+			var on := map.is_path_door(origin, size, c) if face == "path" else map.is_road(c)
+			_cell_quad(mb, c, DOOR_COL if on else DOOR_DIM)
 
 
 func _refresh_preview() -> void:
+	_face_path()
 	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s|%d|%d|%d|%s" % [tool, arg, _hover_valid, _hover_cell, _hover_vertex, _dragging, _drag_cell, _drag_vertex, rot, terrain_size, paint_size, path_width * 100 + rock_size * 10 + rock_shape, door_spot]
 	key += "|" + food_theme
+	if tool == "gate":
+		key += "|%d|%d" % [roundi(_hover_point.x * 2.0), roundi(_hover_point.z * 2.0)]
+	if tool == "walk" and camera != null:
+		# The marker follows the pointer exactly, its arrow the view's turn and its size the camera.
+		key += "|%d|%d|%d|%d" % [roundi(_hover_point.x * 4.0), roundi(_hover_point.z * 4.0), roundi(camera.global_rotation.y * 40.0), roundi(camera.global_position.distance_to(_hover_point))]
 	if tool == "measure":
 		# The line follows the pointer exactly, and its width the camera.
 		key += "|%s|%d|%.2f|%.1f" % [measure_stage, int(measure_b.length_squared() * 10.0), _hover_point.length_squared(), camera.global_position.length_squared() if camera != null else 0.0]
@@ -1684,7 +2025,7 @@ func _refresh_preview() -> void:
 				var cost := _entrance_cost()
 				var what := "Second entrance (Welcome Center)" if entrance_slot == 1 else "Park entrance (Welcome Center)"
 				var moving := entrance_building(entrance_slot) != null
-				hint = "%s%s. Guests arrive at the yellow gate square. R rotates. " % [what, "" if cost == 0 else (": $%d to move" if moving else ": $%d") % cost]
+				hint = "%s%s. Guests arrive at the yellow gate square. %s rotates. " % [what, "" if cost == 0 else (": $%d to move" if moving else ": $%d") % cost, Keys.short("rotate")]
 				if entrance_slot == 1:
 					hint += "Upkeep $%d/day. " % Game.SECOND_ENTRANCE_UPKEEP
 				hint += problem if problem != "" else "Right-click to place."
@@ -1718,15 +2059,22 @@ func _refresh_preview() -> void:
 						hint = "Footbridge: right-drag in a straight line from one bank, across the water, to the other, or from one side of a road to the other for an arched bridge over it (%d tiles of stairs on each side). $%d per cell. Guests walk over it. Dinosaurs can't use one over water, so it may cross an enclosure's lake." % [ParkMap.OVER_STAIRS, bridge_cost(1)]
 					else:
 						hint = "Road bridge: right-drag in a straight line from one bank, across the water, to the other. It is as wide as a road, three tiles and two lanes. $%d per cell of deck." % bridge_cost(1)
-			"causeway":
-				var cells: Array[Vector2i] = [_hover_cell]
-				if _dragging:
-					cells = _causeway_cells()
-				for c in cells:
-					_cell_quad(mb, c, OK_COL, maxf(Game.terrain.cell_height(c), Game.WATER_LEVEL + 0.8))
-				hint = "Causeway: right-drag a straight line across water to raise a strip of land two cells wide above it. $%d per cell" % Game.COST_CAUSEWAY
-				if _dragging:
-					hint += ": $%d" % (cells.size() * Game.COST_CAUSEWAY)
+			"grass":
+				# The patches the brush touches: green where new turf goes, faint where the grass is whole.
+				var plan := grass_plan()
+				var worn := {}
+				for b in plan:
+					worn[b] = true
+				for b in grass_patches():
+					var col := Color(OK_COL, 0.3) if worn.has(b) else Color(1.0, 1.0, 1.0, 0.1)
+					for dz in Livestock.PATCH:
+						for dx in Livestock.PATCH:
+							var pc := b * Livestock.PATCH + Vector2i(dx, dz)
+							if map.in_bounds(pc) and not map.is_water(pc):
+								_cell_quad(mb, pc, col)
+				hint = "Grass: right-click or right-drag over grazed or trampled ground to lay fresh turf, %s squares at a time. $%d a square. Mouse wheel: size." % [Units.dist(Livestock.PATCH * Game.CELL), Game.COST_GRASS]
+				if not plan.is_empty():
+					hint += " Here: %d square%s, $%d." % [plan.size(), "" if plan.size() == 1 else "s", plan.size() * Game.COST_GRASS]
 			"path", "track", "road":
 				var each := _line_cost()
 				var plan := line_plan(_drag_cell if _dragging else _hover_cell, _hover_cell)
@@ -1749,7 +2097,7 @@ func _refresh_preview() -> void:
 					for c: Vector2i in span["pave"]:
 						_cell_quad(mb, c, OK_COL)
 				if tool == "road":
-					hint = "Road: right-drag to lay a two-lane road in pieces three tiles wide. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added). $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
+					hint = "Road: right-drag to lay a two-lane road in pieces three tiles wide. Dragged across water it builds a bridge ($%d per tile of deck). Roads may cross paths and fences (a gate is added), but buses never cross a fence. $%d per tile" % [Game.COST_ROAD_BRIDGE, each]
 				elif tool == "track":
 					hint = "Tour track, two tiles wide: right-drag to lay it, starting beside a Safari Tour Station. It may cross fences (a gate is added). Dragged across water it builds a timber bridge ($%d per tile of deck). $%d per tile" % [Game.COST_TRACK_BRIDGE, each]
 				else:
@@ -1782,7 +2130,7 @@ func _refresh_preview() -> void:
 					if up > 0:
 						hint += ". Upgrade %d ordinary: $%d" % [up, up * upgrade_cost()]
 					if mend > 0:
-						hint += ". Repair %d damaged: $%d" % [mend, mend * Game.REPAIR_COST]
+						hint += ". Repair %d damaged: $%d" % [mend, Jobs.patch_cost(mend)]
 				else:
 					var p := Vector3(_hover_vertex.x * Game.CELL, Game.terrain.vh(_hover_vertex.x, _hover_vertex.y), _hover_vertex.y * Game.CELL)
 					var hgt := 5.6 if kind == ParkMap.FENCE_HIGH else 3.0
@@ -1790,15 +2138,38 @@ func _refresh_preview() -> void:
 					hint = "%s: right-drag between grid corners. $%d per section. Drag over a damaged or broken fence to repair it." % [name, each]
 					if kind == ParkMap.FENCE_HIGH:
 						hint += " Drag along an ordinary fence to upgrade it ($%d a section)." % upgrade_cost()
-			"tree":
-				for c in _paint_cells():
-					if tree_gap(c):
-						_cell_quad(mb, c, Color(1.0, 1.0, 1.0, 0.1))
+			"gate":
+				var near := map.fence_edge_near(_hover_point, 1.2)
+				if near != ParkMap.NO_EDGE and map.hand_gates.has(near):
+					for g in map.gate_run(near):
+						_edge_bar(mb, g, BAD_COL)
+					hint = "Right-click to take this gate out. The fence stays."
+				else:
+					var e := gate_pick()
+					if e != ParkMap.NO_EDGE:
+						var ok := map.can_place_gate(e)
+						for k in Gates.WIDE:
+							var g := map.edge_along(e, k)
+							if map.edge_valid(g):
+								_edge_bar(mb, g, OK_COL if ok else BAD_COL)
+						hint = "Gate in %s: right-click to build it, $%d. %s" % ["a high-security fence" if map.edge_kind(e) == ParkMap.FENCE_HIGH else "an ordinary fence", gate_cost(map.edge_kind(e)), "" if ok else _gate_problem(e)]
 					else:
-						_cell_quad(mb, c, OK_COL if map.can_place_tree(c, tree_kind()) else BAD_COL)
+						hint = "Gate: right-click a fence to put a %d m gate in it ($%d, $%d in a high-security fence). Rangers and mechanics drive only through gates. Animals never pass one." % [Gates.WIDE * int(Game.CELL), Gates.COST, Gates.COST_HIGH]
+			"tree":
+				# Green where a tree goes, red where none can, faint where the scatter leaves it bare.
+				var plan := {}
+				for c in tree_plan():
+					plan[c] = true
+				for c in _paint_cells():
+					if plan.has(c):
+						_cell_quad(mb, c, OK_COL)
+					elif not tree_gap(c) and not map.can_place_tree(c, tree_kind()):
+						_cell_quad(mb, c, BAD_COL)
+					else:
+						_cell_quad(mb, c, Color(1.0, 1.0, 1.0, 0.1))
 				hint = "Trees: right-click or right-drag to plant. $%d each. Many dinosaurs want tree cover. Mouse wheel: size." % Game.COST_TREE
 				if arg == "giant":
-					hint = "Giant trees: right-click or right-drag to plant. $%d each. Only a grown Brachiosaurus reaches the leaves. They stand at least %d cells apart and do not hide animals from guests on the ground. Mouse wheel: size." % [Game.COST_GIANT_TREE, ParkMap.GIANT_GAP + 1]
+					hint = "Giant trees: right-click or right-drag to plant. $%d each. Only a grown Brachiosaurus reaches the leaves. They stand at least %d cells apart, %d with a bigger brush, and do not hide animals from guests on the ground. Mouse wheel: size." % [Game.COST_GIANT_TREE, ParkMap.GIANT_GAP + 1, GIANT_PATCH_GAP + 1]
 				elif paint_size > 1:
 					hint += " A big brush plants a thin scatter (about %d%% of the ground): go over it again for a denser wood." % roundi(tree_density() * 100.0)
 			"bollard":
@@ -1855,6 +2226,8 @@ func _refresh_preview() -> void:
 				for z in range(origin.y, origin.y + size.y):
 					for x in range(origin.x, origin.x + size.x):
 						_cell_quad(mb, Vector2i(x, z), OK_COL if problem == "" else BAD_COL)
+				if old == null:
+					_front_quads(mb, type, origin, rot)
 				# A small arrow shows which way the front faces.
 				var front := Vector2(0, 1).rotated(-rot * PI * 0.5)
 				var mid := Vector3((origin.x + size.x * 0.5) * Game.CELL, 0, (origin.y + size.y * 0.5) * Game.CELL)
@@ -1867,7 +2240,9 @@ func _refresh_preview() -> void:
 					hint += ", $%d/day per employee" % Staff.wage(kind)
 				elif info.has("salaries"):
 					hint += ", wages $%d/day" % int(info["salaries"])
-				hint += ". R rotates. "
+				hint += ". %s rotates. " % Keys.short("rotate")
+				if faces(type) != "":
+					hint += "Its front (yellow) must face a %s. " % faces(type)
 				if VenueDesign.themed(arg):
 					hint += "Mouse wheel: style, now %s (Ctrl + wheel zooms). " % VenueDesign.THEMES[food_theme].name
 				if arg in GARDEN_SIZES:
@@ -1878,7 +2253,7 @@ func _refresh_preview() -> void:
 				if staged and problem != "":
 					hint = "Viewing Dome, step %d of 2 (the %s): %s" % [1 if type != arg else 2, "entrance" if type != arg else "dome", problem]
 				elif staged and type != arg:
-					hint = "Viewing Dome, step 1 of 2: right-click beside a path, outside the fence, for the entrance. The dome comes next. $%d for both. R rotates." % dome_cost()
+					hint = "Viewing Dome, step 1 of 2: right-click beside a path, outside the fence, for the entrance. The dome comes next. $%d for both. %s rotates." % [dome_cost(), Keys.short("rotate")]
 				elif staged and old != null:
 					hint = "Viewing Dome, step 2 of 2: right-click to join the entrance (blue) to this dome. $%d for the entrance." % int(Game.BUILDINGS["dome_entrance"]["cost"])
 				elif staged:
@@ -1895,12 +2270,13 @@ func _refresh_preview() -> void:
 					for z in range(origin.y, origin.y + size.y):
 						for x in range(origin.x, origin.x + size.x):
 							_cell_quad(mb, Vector2i(x, z), OK_COL if problem == "" else BAD_COL)
+					_front_quads(mb, moving.type, origin, rot)
 					var front := Vector2(0, 1).rotated(-rot * PI * 0.5)
 					var mid := Vector3((origin.x + size.x * 0.5) * Game.CELL, 0, (origin.y + size.y * 0.5) * Game.CELL)
 					mid += Vector3(front.x, 0, front.y) * (maxi(size.x, size.y) * Game.CELL * 0.5 + 0.6)
 					mid.y = map.ground_y(mid.x, mid.z) + 0.3
 					mb.add_box(Transform3D(Basis(), mid), Vector3(0.6, 0.3, 0.6), NEUTRAL_COL)
-					hint = "Move the %s: $%d. R rotates. %s" % [moving.display_name(), move_cost(moving), problem if problem != "" else "Right-click to set it down. Esc cancels."]
+					hint = "Move the %s: $%d. %s rotates. %s" % [moving.display_name(), move_cost(moving), Keys.short("rotate"), problem if problem != "" else "Right-click to set it down. Esc cancels."]
 					if problem == "":
 						hint += Plot.warn_beyond(_rect_cells(origin, size), Livestock.is_feeder(moving))
 						if Plot.is_offering(moving) and Plot.warn_beyond(_rect_cells(origin, size)) == "":
@@ -1921,9 +2297,13 @@ func _refresh_preview() -> void:
 				elif tool == "dino":
 					hint = "Release %s hatchling (%d waiting): right-click inside an enclosure." % [Game.SPECIES[arg]["name"], Game.research.ready_count(arg)]
 				else:
-					hint = "Move: right-click where to set the dinosaur down. $%d." % Game.MOVE_COST
+					hint = "Move: right-click where to set the %s down. $%d." % ["nest" if Game.live(move_target) is Nest else "dinosaur", Game.MOVE_COST]
 				if ok and map.is_region_public(map.region_of(_hover_cell)):
 					hint += " WARNING: this spot is not enclosed!"
+	if tool == "walk":
+		hint = _walk_preview(mb) if _hover_valid else ""
+		if hint == "":
+			hint = "Walk: click the ground where you want to start. %s starts you in the middle of the view. Esc cancels." % Keys.short("walk_mode")
 	if tool == "measure":
 		hint = "Measure: right-click a place on the ground, then right-click another. The small peaks mark height above the sea."
 		var m := measure()
@@ -1959,6 +2339,42 @@ func _measure_line(mb: MeshBuilder, a: Vector3, b: Vector3, fixed: bool) -> void
 		var pin := Transform3D(Basis.IDENTITY, foot)
 		mb.add_cylinder(pin, w * 0.6, w * 0.6, w * 14.0, 8, Color(0.98, 0.96, 0.9, 0.95))
 		mb.add_cylinder(Transform3D(Basis.IDENTITY, foot + Vector3(0, w * 14.0, 0)), w * 2.2, w * 2.2, w * 2.2, 10, Color(0.85, 0.2, 0.15, 0.95))
+
+
+## The "walk" tool's marker: a figure of the owner's height where he will
+## stand, a ring and an arrow the way he will face (the view's way), sized to
+## be seen from far off. Returns the hint for the spot ("" for the usual one).
+func _walk_preview(mb: MeshBuilder) -> String:
+	var at := Player.start_spot(_hover_point)
+	var map := Game.map
+	var eye := camera.global_position
+	if at == Vector3.INF:
+		var x := Vector3(_hover_point.x, maxf(surface_y(_hover_point.x, _hover_point.z), Game.WATER_LEVEL) + 0.15, _hover_point.z)
+		var r := clampf(eye.distance_to(x) * 0.02, 1.0, 10.0)
+		mb.add_ring(x, r * 0.8, r, 24, BAD_COL)
+		return WALK_NO_SPOT
+	var col := Color(0.35, 1.0, 0.45, 0.8)
+	var foot := at + Vector3(0, 0.12, 0)
+	var r := clampf(eye.distance_to(foot) * 0.02, 1.0, 10.0)
+	mb.add_ring(foot, r * 0.78, r, 28, col)
+	# The arrow: the way the view looks, flat on the ground.
+	var fwd := -camera.global_basis.z
+	fwd = Vector3(fwd.x, 0.0, fwd.z).normalized() if Vector2(fwd.x, fwd.z).length() > 0.01 else Vector3(0, 0, -1)
+	var side := Vector3(-fwd.z, 0.0, fwd.x)
+	var tip := foot + fwd * r * 1.9
+	var base := foot + fwd * r * 1.15
+	mb.tri(base - side * r * 0.45, tip, base + side * r * 0.45, col, Vector3.UP)
+	# Him, life-size: legs and body as a slim post, a head on top.
+	var body := Color(0.9, 1.0, 0.92, 0.7)
+	mb.add_cylinder(Transform3D(Basis.IDENTITY, at), 0.16, 0.24, 1.45, 10, body)
+	mb.add_sphere(Transform3D(Basis.IDENTITY, at + Vector3(0, 1.62, 0)), Vector3(0.14, 0.15, 0.14), 10, 6, body)
+	var c := map.world_to_cell(at)
+	var r_id := map.region_of(c)
+	if not map.is_region_public(r_id):
+		for d in map.region_dinosaurs(r_id):
+			if d.is_carnivore():
+				return "Walk: click to start here. WARNING: carnivores live in this exhibit."
+	return ""
 
 
 ## Shades the cells the terrain brush reaches.

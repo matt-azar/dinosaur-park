@@ -37,14 +37,15 @@ func _process(_delta: float) -> void:
 	_seeded(15, _together)
 	_seeded(16, _people)
 	_seeded(17, _freed_target)
+	_seeded(18, _carcass_meal)
 	_done()
 
 
 ## Each part starts from a seed of its own, so a change elsewhere that draws
-## the global RNG more or less often (loading, staff, effects) does not change
+## the global RNG (or the animals' own, `Animals.rng`) more or less often (loading, staff, effects) does not change
 ## what happens in it.
 func _seeded(n: int, part: Callable) -> void:
-	seed(3000 + n)
+	Animals.seed_all(3000 + n)
 	part.call()
 
 
@@ -116,7 +117,7 @@ func _clear() -> void:
 		if is_instance_valid(d):
 			d.remove()
 	_made.clear()
-	Dinosaur._near_frame = -100
+	Animals.refresh()
 
 
 ## Lives the pen's animals for `seconds` game-seconds in steps of `dt`;
@@ -125,7 +126,7 @@ func _run(seconds: float, watch := Callable(), dt := 0.1) -> void:
 	var t := 0.0
 	while t < seconds:
 		t += dt
-		Dinosaur._near_frame = -100
+		Animals.refresh()
 		for d in _made.duplicate():
 			if is_instance_valid(d) and not d.is_queued_for_deletion():
 				d._process(dt)
@@ -214,7 +215,7 @@ func _defense() -> void:
 	allo.hunger = 0.8
 	allo.state = Dinosaur.State.IDLE
 	var r := Game.map.region_of(allo.cell())
-	_check(allo._find_prey(r) != null and not allo._go_eat(), "driven off, it leaves the herd alone for a while")
+	_check(Predation.pick(allo, r, Predation.DINOS) != null and not allo._go_eat(), "driven off, it leaves the herd alone for a while")
 	_clear()
 
 
@@ -265,6 +266,30 @@ func _kill_rank() -> void:
 	starving._food_kind = "carcass"
 	starving.state = Dinosaur.State.EAT
 	_check(not starving._give_way(), "a starving animal does not give way")
+	_clear()
+
+
+## A hunter at a carcass eats kilograms off it, as many as it swallows
+## (`Carcass`; until 2026-12-13 a raptor took about 430 kg off an
+## Edmontosaurus for under 10 kg of food).
+func _carcass_meal() -> void:
+	var meal := _spawn("edmontosaurus", 13, 13)
+	meal.die("the test")
+	var full := Carcass.meat_on(meal)
+	var raptor := _spawn("deinonychus", 14, 12)
+	raptor.hunger = 0.8
+	raptor._target = meal
+	raptor._food_kind = "carcass"
+	raptor.state = Dinosaur.State.EAT
+	raptor._timer = Dinosaur.MEAL_TIME
+	for i in 600:
+		if raptor.state != Dinosaur.State.EAT:
+			break
+		raptor._act(0.1)
+	var ate := (0.8 - raptor.hunger) * raptor.stomach()
+	var gone := full - Carcass.meat_on(meal)
+	_check(ate > 1.0 and absf(gone - ate) < 0.01 and full > 1000.0,
+		"a raptor eats %.1f kg off an Edmontosaurus carcass of %.0f kg and %.1f kg are gone" % [ate, full, gone])
 	_clear()
 
 
@@ -357,7 +382,7 @@ func _keep_clear() -> void:
 	var edmo := _spawn("edmontosaurus", 15, 13)
 	allo.state = Dinosaur.State.IDLE
 	edmo.state = Dinosaur.State.IDLE
-	edmo._look_out()
+	Animals.refresh()
 	edmo._think_n = 0
 	var from := edmo._flat_dist(allo.position)
 	_check(edmo._keep_clear() and edmo.state == Dinosaur.State.WANDER
@@ -368,7 +393,7 @@ func _keep_clear() -> void:
 	_check(not edmo._keep_clear(), "but not from one asleep")
 	allo.state = Dinosaur.State.IDLE
 	var trike := _spawn("triceratops", 15, 15)
-	trike._look_out()
+	Animals.refresh()
 	trike._think_n = 0
 	_check(not trike._keep_clear(), "an armed adult does not trouble")
 	_clear()
@@ -407,7 +432,7 @@ func _crowd() -> void:
 	Game.entities.add_child(g)
 	Game.visitors.append(g)
 	g.position = Game.map.cell_center(outside)
-	g.set_process(false)
+	g.frozen = true   # (a guest's step is ParkSim's tick, not a `_process` of its own)
 	_check(edmo.routine._go_crowd() and edmo.routine.errand == "crowd", "a curious animal comes over to a guest by the fence (%s)" % edmo.state_name())
 	var watching := [false]
 	var stood := [ParkMap.NO_CELL]

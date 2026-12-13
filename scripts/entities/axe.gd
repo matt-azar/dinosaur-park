@@ -76,7 +76,7 @@ func hit_animal() -> bool:
 
 
 func _process(delta: float) -> void:
-	var on := player != null and player.held == "axe" and Game.reserve and player.rig != null \
+	var on := player != null and player.held == "axe" and Game.has(&"kit") and player.rig != null \
 			and player.rig.walking() and player.busy == "" and not player.swimming
 	visible = on
 	if not on:

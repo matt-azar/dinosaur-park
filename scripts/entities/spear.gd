@@ -19,6 +19,7 @@ const RANGE := 60.0
 const THRUST := 0.45           # of the rifle's damage for the zone
 const THROWN := 0.6
 const HEAD := 2.2              # the zone a head hit counts as (the rifle's kills outright)
+const STOCK_SPREAD := 0.12     # meters round the line within which it takes a goat or a pig
 const JAB := 0.28              # real seconds a thrust takes
 const PICK_UP := 2.2           # meters from which he takes it up again
 const LENGTH := 2.0
@@ -30,6 +31,10 @@ var lying := false             # thrown and on the ground
 var last := ""                 # what the last thrust or throw did
 var _v := Vector3.ZERO
 var _gone := 0.0
+## Where a thrown spear is on its flight. Not read back from the node, which
+## `_point` sets off the line by the model's middle: read back, that offset
+## was added again each step and a throw came down after about 7 m in place of 17.
+var _flight := Vector3.ZERO
 var _jab := -1.0
 var _struck := false
 var _model: MeshInstance3D
@@ -51,7 +56,7 @@ func _ready() -> void:
 
 
 func in_hand() -> bool:
-	return player != null and player.held == "spear" and int(player.pack.get("spear", 0)) > 0 and Game.reserve \
+	return player != null and player.held == "spear" and int(player.pack.get("spear", 0)) > 0 and Game.has(&"kit") \
 			and player.rig != null and player.rig.walking() and player.busy == "" and not player.swimming
 
 
@@ -103,6 +108,7 @@ func launch(from: Vector3, v: Vector3) -> void:
 	lying = false
 	_gone = 0.0
 	_v = v
+	_flight = from
 	global_position = from
 	if player.held == "spear":
 		player.set_held(player.last_held if player.last_held != "spear" else "axe")
@@ -193,8 +199,9 @@ func _fly(sdt: float) -> void:
 	while left > 0.0 and flying:
 		var step := minf(left, 0.02)
 		left -= step
-		var p := global_position
+		var p := _flight
 		var np := p + _v * step + Vector3.DOWN * 0.5 * GRAVITY * step * step
+		_flight = np
 		_v += Vector3.DOWN * GRAVITY * step
 		var seg := np - p
 		var length := seg.length()
@@ -217,21 +224,12 @@ func _fly(sdt: float) -> void:
 ## The axe's blow lands through here too (`weapon` "axe", Axe.FORCE), so both
 ## go down the one damage path, `Dinosaur.shot`.
 func _hit(from: Vector3, dir: Vector3, reach: float, force: float, weapon := "spear") -> bool:
-	var hit_dino: Dinosaur = null
-	var mult := 1.0
-	for d in Game.dinosaurs:
-		if d.dead or d.carried or not d.visible or d.model == null:
-			continue
-		var size := d.girth() + d.model.head_height() * 2.0 + 4.0
-		var along := clampf((d.position - from).dot(dir), 0.0, reach)
-		if (from + dir * along).distance_squared_to(d.position) > size * size:
-			continue
-		var struck: Array = d.model.ray_hit(from, dir, reach)
-		if not struck.is_empty():
-			reach = struck[0]
-			hit_dino = d
-			mult = struck[1]
-	var stock: Stock = Game.livestock.pick(from, dir, reach, 0.12, true) if Game.livestock != null else null
+	# What it meets first (`Strike`): a dinosaur's hit shapes, or a goat or a
+	# pig within STOCK_SPREAD of the line, nearer.
+	var hit := Strike.ray(from, dir, reach, Strike.DINOS | Strike.STOCK, STOCK_SPREAD)
+	var hit_dino: Dinosaur = hit.what as Dinosaur
+	var mult := hit.zone
+	var stock: Stock = hit.what as Stock
 	if stock != null:
 		var was := stock.dead
 		stock.take_damage(1.0e6, player)

@@ -35,7 +35,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var pl: Player = Game.player
-	var on := Game.reserve and Game.wildlife != null and pl != null and pl.rig != null and pl.rig.walking()
+	var on := Game.has(&"survival") and Game.wildlife != null and pl != null and pl.rig != null and pl.rig.walking()
 	visible = on
 	if not on:
 		_cell = ParkMap.NO_CELL

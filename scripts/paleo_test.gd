@@ -99,7 +99,8 @@ func _run(strategy: String, rng_seed: int) -> Dictionary:
 	var old := Game.research
 	var r := Research.new()
 	add_child(r)
-	r.set_process(false)
+	Sim.unregister(r)   # stepped here (`advance`), not by the tick
+	r.rng.seed = rng_seed
 	Game.research = r
 	var built: Array[Building] = []
 	var spot := Vector2i(4, 4)

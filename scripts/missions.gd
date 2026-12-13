@@ -9,7 +9,8 @@ extends Node
 ## (`locks_walk`, CameraRig.toggle_walk), the clock runs in game time
 ## (`elapsed`, the time an animal would also have had), a death fails it
 ## (Survival.die hands over to `failed`) and reaching the goal wins it. Best
-## times are the player's, kept in `PATH` whatever park is played (`best`).
+## times are the player's, kept in `PATH` whatever park is played (`best`,
+## through `Runs`, which also has the end of a run and the record rule).
 ## A mission is not saved: the menu's Save refuses and nothing autosaves.
 ##
 ## A mission is data (LIST). To add one, add an entry:
@@ -106,6 +107,7 @@ var _entered := false
 
 func _ready() -> void:
 	name = "Mission"
+	Sim.register("story", self)   # the clock and the stray step on the simulation's tick (`sim_tick`)
 
 
 ## Sets the mission up on the island main has made: start, goal, flag, animals.
@@ -123,7 +125,7 @@ func setup(mission_id: String, start_cell: Vector2i, edit := false, placed := fa
 		status = "editing"
 	spawn = Game.map.nearest_walkable(_cell_of(def.get("start_cell"), start_cell), 12)
 	best_time = best(id)
-	_rng.seed = hash(mission_id)
+	_rng.seed = Sim.seed_of("mission", [mission_id])
 	if String(def["kind"]) == "stray" and not edit:
 		_setup_stray(placed)
 		return
@@ -254,7 +256,7 @@ func locks_walk() -> bool:
 	return status in ["ready", "running"]
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	var pl := Game.player
 	if pl == null or pl.rig == null:
 		return
@@ -268,10 +270,15 @@ func _process(delta: float) -> void:
 	# Back on foot if anything took him to the park view.
 	if locks_walk() and not pl.rig.walking():
 		pl.rig._set_mode("first" if Settings.walk_view == "first" else "third")
-	if status != "running":
-		return
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
+
+
+## The simulation's tick (2026-12-13, it was every frame): the mission's
+## clock, the stray's collar and rangers, and whether he has reached the flag.
+## The clock counts whole ticks, a fifteenth of a second, which is finer than
+## the tenths a time is shown and kept in.
+func sim_tick(dt: float) -> void:
+	var pl := Game.player
+	if pl == null or pl.rig == null or not _entered or status != "running":
 		return
 	elapsed += dt
 	if stray != null:
@@ -323,16 +330,26 @@ func _fix() -> void:
 	fix_pos = stray.position + Vector3(off.x, 0, off.y)
 
 
-## What the compass marks for the mission: [position, name, color, distance text].
-func marks() -> Array:
+## Where the mission sends him (`GoalMark`): the flag, a pennant on the
+## minimap too (Matt, 2026-12-12), or the stray. The compass points at the
+## stray itself with the collar's rough distance, by name once it is down;
+## the minimap shows the circle of the collar's last fix, a ring on it once
+## near or down, and nothing once it is home.
+func marks() -> Array[GoalMark]:
+	var out: Array[GoalMark] = []
 	if stray != null and is_instance_valid(stray):
 		var pos := stray.position
-		if phase == "wait":
-			return [[pos, String(def["name"]), Color(0.55, 0.95, 0.6)]]
-		return [[pos, "Collar", Color(0.55, 0.95, 0.6), collar_text()]]
-	if goal != ParkMap.NO_CELL:
-		return [[goal_pos, "Flag", Color(1.0, 0.35, 0.28)]]
-	return []
+		var green := Color(0.55, 0.95, 0.6)
+		var m := GoalMark.at(pos, String(def["name"]), green) if phase == "wait" else GoalMark.at(pos, "Collar", green, collar_text())
+		if status != "won":
+			if fix_radius > 0.0:
+				m.on_map("area", fix_pos, fix_radius)
+			else:
+				m.on_map("ring", pos)
+		out.append(m)
+	elif goal != ParkMap.NO_CELL:
+		out.append(GoalMark.at(goal_pos, "Flag", Color(1.0, 0.35, 0.28)).on_map("flag", goal_pos))
+	return out
 
 
 ## The collar's distance: rough far off, closer to the truth near.
@@ -370,7 +387,7 @@ func _enter() -> void:
 	if stray != null and pl.rifle != null:
 		pl.rifle.darts = int(def.get("darts", 0))
 		pl.rifle.darts_max = pl.rifle.darts
-	_dialog(String(def["title"]), "%s\n\nGoal: %s\n\nBest time: %s" % [def["brief"], def["goal"], time_text(best(id)) if best(id) > 0.0 else "none yet"],
+	_dialog(String(def["title"]), "%s\n\nGoal: %s\n\nBest time: %s" % [brief_text(def), def["goal"], time_text(best(id)) if best(id) > 0.0 else "none yet"],
 		[["Begin", _begin]], true)
 	if _headless():
 		_begin()
@@ -410,12 +427,11 @@ func _begin() -> void:
 func _win() -> void:
 	status = "won"
 	var before := best(id)
-	record = before <= 0.0 or elapsed < before
+	record = Runs.beats(elapsed, before, true)
 	if record:
 		set_best(id, elapsed)
 		best_time = elapsed
-	Audio.ui("msg_objective")
-	Game.post("%s complete in %s." % [def["title"], time_text(elapsed)], "good")
+	Runs.announce(true, "%s complete in %s." % [def["title"], time_text(elapsed)])
 	var line := "Your time: %s" % time_text(elapsed)
 	if record:
 		line += "\nA new best time." if before > 0.0 else "\nYour first best time."
@@ -431,7 +447,7 @@ func failed(why: String) -> void:
 		return
 	status = "failed"
 	reason = why
-	Game.post("Mission failed: %s." % why, "alert")
+	Runs.announce(false, "Mission failed: %s." % why)
 	_dialog("Mission failed", "%s\n\n%s after %s." % [def["title"], why, time_text(elapsed)],
 		[["Try again", restart], ["Missions", _open_menu], ["Main menu", _to_title]], true)
 
@@ -470,21 +486,21 @@ static func _path() -> String:
 	return TEST_PATH if testing else PATH
 
 
-## The best time for a mission in game-seconds, 0 if none.
+## The briefing with the player's own keys ("darts (key 4)" names the darts' key).
+static func brief_text(d: Dictionary) -> String:
+	return str(d.get("brief", "")).replace("(key 4)", "(key %s)" % Keys.short("slot_4"))
+
+
+## The player's best time for a mission in game-seconds, 0 if none (`Runs.read`).
 static func best(mission_id: String) -> float:
-	var cfg := ConfigFile.new()
-	if cfg.load(_path()) != OK:
-		return 0.0
-	return float(cfg.get_value(BEST, mission_id, 0.0))
+	return float(Runs.read(_path(), BEST).get(mission_id, 0.0))
 
 
+## Kept only in a run that keeps the player's records (`Runs.keeps`), or the test's.
 static func set_best(mission_id: String, t: float) -> void:
-	if DisplayServer.get_name() == "headless" and not testing:
+	if not Runs.keeps() and not testing:
 		return
-	var cfg := ConfigFile.new()
-	cfg.load(_path())
-	cfg.set_value(BEST, mission_id, t)
-	cfg.save(_path())
+	Runs.write(_path(), BEST, {mission_id: t})
 
 
 ## 4:07.3, or 1:02:07 past an hour.
@@ -504,61 +520,13 @@ func _headless() -> bool:
 	return DisplayServer.get_name() == "headless"
 
 
-func dialog_open() -> bool:
-	return _layer != null
-
-
+## Briefing and result: the dialog every mode shares (`UiKit.modal`), over
+## a dimmed screen that takes every click.
 func _dialog(title: String, text: String, buttons: Array, pause: bool) -> void:
 	_close_dialog()
-	if _headless():
-		return
-	_layer = CanvasLayer.new()
-	_layer.layer = 4
-	add_child(_layer)
-	_layer.scale = Vector2.ONE * Settings.ui_scale
-	var root := Control.new()
-	root.theme = Hud.make_theme()
-	root.size = Vector2(get_viewport().get_visible_rect().size) / Settings.ui_scale
-	_layer.add_child(root)
-	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.35)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(shade)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.add_child(center)
-	var panel := PanelContainer.new()
-	center.add_child(panel)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	panel.add_child(col)
-	var t := Label.new()
-	t.text = title
-	t.add_theme_font_size_override("font_size", 24)
-	t.add_theme_color_override("font_color", Hud.ACCENT)
-	col.add_child(t)
-	var body := Label.new()
-	body.text = text
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(520, 0)
-	col.add_child(body)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	row.add_theme_constant_override("separation", 8)
-	col.add_child(row)
-	for b: Array in buttons:
-		var btn := Button.new()
-		btn.text = b[0]
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.pressed.connect(b[1])
-		row.add_child(btn)
-	if pause:
-		Game.speed = 0.0
+	_layer = UiKit.modal(self, title, text, buttons, pause, true)
 
 
 func _close_dialog() -> void:
-	if _layer != null:
-		_layer.queue_free()
-		_layer = null
-		if Game.speed == 0.0:
-			Game.set_speed(1.0)
+	UiKit.close_modal(_layer)
+	_layer = null

@@ -197,7 +197,7 @@ func _cover() -> void:
 		if map.tree[i] == ParkMap.TREE:
 			map.remove_tree(Vector2i(i % map.n, i / map.n))
 	d.comfort = d._compute_comfort()
-	_check(d.comfort_notes().has("Wants more trees nearby"), "a %s in a bare exhibit does not miss trees" % d.data["name"])
+	_check(d.comfort_notes().has(Dinosaur.NOTE_TREES), "a %s in a bare exhibit does not miss trees" % d.data["name"])
 	var item := {}
 	for it in Game.paleo.survey():
 		if String(it["id"]).begins_with("cover:"):
@@ -227,7 +227,7 @@ func _cover() -> void:
 			if o.species != d.species:
 				continue
 			o.comfort = o._compute_comfort()
-			_check(not o.comfort_notes().has("Wants more trees nearby"), "%s still wants trees after planting (cover %.2f, wants %.2f)" % [o.display_name, o.cover(), float(o.data["forest"])])
+			_check(not o.comfort_notes().has(Dinosaur.NOTE_TREES), "%s still wants trees after planting (cover %.2f, wants %.2f)" % [o.display_name, o.cover(), float(o.data["forest"])])
 		Game.paleo.settled.clear()
 		for it in Game.paleo.survey():
 			_check(not String(it["id"]).begins_with("cover:"), "Paula still asks for trees after planting: %s" % it["title"])

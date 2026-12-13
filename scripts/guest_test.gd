@@ -1,23 +1,53 @@
 class_name GuestTest
 extends Node
-## --guesttest (with --demo): how guests are drawn, `GuestDraw`.
+## --guesttest (with --demo): the guests' rows (`GuestDraw`) and the library's
+## loops over them (`GuestKernel`, native/src/guests.zig), each against its
+## GDScript reference (`GuestDraw.*_gd`) on made-up guests, in kernels of the
+## test's own:
 ##
-##  - The native kernel's `present` gives the GDScript's (`present_gd`) rows
-##    for a few hundred made-up guests over many frames: walking, standing,
-##    lying, jumping, in exact places, pushed, on a bridge, at every step size.
-##    To 1e-9: its `exp`, `sin` and `atan2` are not the engine's to the bit.
-##  - Its `render` gives `render_gd`'s buffers, culling included, and both
-##    give what the renderer wrote before (a Basis and `Person.custom`).
-##  - A guest has a row from when it is made until it is freed, is drawn only
-##    while in the scene, and the park's own guests are all there.
-## With --nonative the kernel parts are left out and the rest must hold.
-## Without the library (and no --nonative) it fails and says so.
+##  - `needs`: the time in the park, the needs, the wrapper, the time to the
+##    next thought.
+##  - `step`: waits, routes (given as points and as path cells), patients,
+##    leaders who stay by one who is down, followers, and rows that name
+##    someone who has gone.
+##  - `index` and `blocks`: who stands in which cell, eased apart, and the
+##    crowd's count.
+##  - `draw`: where each is drawn between two ticks: hidden, beyond reach,
+##    drawn by the script or by the bus, turning to an animal or to the party.
+##  - `present` and `follow` alone at every step size (`follow` also against
+##    the sums `Visitor._follow` did before 2026-12-12).
+##  - `deck_step`: a guest on a viewing deck or its stairs drawn a step nearer
+##    the goal, on the way or easing into a place, turning or not.
+##  - `render`: the MultiMesh buffers, culling included, against `render_gd`,
+##    and against what the renderer wrote before (a Basis and `Person.custom`).
+##  - The park's own guests: every one has a row, they walk where they are
+##    drawn, the followers' rows name their leaders, the cells list who is on
+##    foot, and one guest stepped by hand walks its route.
+##
+## To 1e-9: the library's `exp`, `sin` and `atan2` are not the engine's to the
+## bit. The game never calls the GDScript references.
 
 const GUESTS := 300
 const FRAMES := 240
+const CROWD := 400      # made-up guests in the tick's and the frame's tests
+const TICKS := 240
+const SOLO := 0
+const FOLLOWER := 1
+const BY := 2
+const NONE := 3
 
 var main: Node
 var failures: Array[String] = []
+# The made-up crowd of `_steps`, `_cells` and `_draws`: the script's rows, the
+# kernel that has the same, each one's route as the script walks it.
+var _st := PackedFloat64Array()
+var _k: GuestKernel
+var _routes: Array[PackedVector2Array] = []
+var _rng := RandomNumberGenerator.new()
+var _version := 7
+var _counts := {}
+var _gd_usec := 0
+var _k_usec := 0
 
 
 func _init(m: Node) -> void:
@@ -38,27 +68,804 @@ func _process(_delta: float) -> void:
 	if _frame < 240:
 		return
 	set_process(false)
-	var off := "--nonative" in OS.get_cmdline_user_args()
+	_check(GuestDraw.kernel != null, "the park's guests are stepped and drawn by the kernel")
 	print("GUEST status: ", Native.status())
-	_check((GuestDraw.kernel == null) == off, "the park's guests are drawn %s" % ("by the script" if off else "by the kernel"))
+	var differ := Native.fields_differ(GuestDraw.kernel, GuestDraw as Script)
+	_check(differ == "", "the script's fields are the library's%s" % ("" if differ == "" else " (" + differ + ")"))
 	_slots()
+	_park()
+	_needs()
+	_steps()
+	_cells()
+	_draws()
 	var st := _rows()
-	var k: Variant = null
-	if not off:
-		k = Native.make("GuestKernel")
-		_check(k != null, "GuestKernel exists")
-	if k != null:
-		k.set_gait(Gait.LEG, Gait.WALK_SWING, Gait.RUN_SWING, Gait.WALK_PACE, Gait.RUN_PACE)
-		for i in GUESTS:
-			var id: int = k.add()
-			for f in GuestDraw.ROW:
-				k.set(id, f, st[i * GuestDraw.ROW + f])
-	_steps(st, k)
+	var k := _kernel(st)
+	_presents(st, k)
 	_follows(k)
+	_decks()
 	_views(st, k)
 	print("GUESTTEST %s" % ("PASS" if failures.is_empty() else "FAIL: " + ", ".join(failures)))
 	get_tree().quit(0 if failures.is_empty() else 1)
 
+
+# --- Rows in the script and in a kernel ----------------------------------------
+
+## A row as the kernel's `add` leaves it.
+static func _blank(st: PackedFloat64Array, o: int) -> void:
+	for f in GuestDraw.ROW:
+		st[o + f] = 0.0
+	st[o + GuestDraw.FLAGS] = GuestDraw.USED
+	st[o + GuestDraw.SCALE] = 1.0
+	st[o + GuestDraw.FRAME] = 1.0
+	st[o + GuestDraw.STRIDEK] = 1.0
+	st[o + GuestDraw.STATE] = Visitor.S.PAUSE
+	st[o + GuestDraw.SPEED] = 1.4
+	st[o + GuestDraw.TIRE] = 1.0 / 320.0
+	st[o + GuestDraw.ENERGY] = 1.0
+	st[o + GuestDraw.LITTER] = -1.0
+	st[o + GuestDraw.LEADER] = -1.0
+	st[o + GuestDraw.STANDBY] = -1.0
+	st[o + GuestDraw.EYED] = -1.0
+	st[o + GuestDraw.ROUTE_VER] = -1.0
+	st[o + GuestDraw.FACE] = NAN
+
+
+## A kernel of the test's own with the rows of `st`.
+static func _kernel(st: PackedFloat64Array) -> GuestKernel:
+	var k := Native.make("GuestKernel", GuestDraw.KERNEL) as GuestKernel
+	k.set_gait(Gait.LEG, Gait.WALK_SWING, Gait.RUN_SWING, Gait.WALK_PACE, Gait.RUN_PACE)
+	for i in st.size() / GuestDraw.ROW:
+		var id: int = k.add()
+		for f in GuestDraw.ROW:
+			k.set_f(id, f, st[i * GuestDraw.ROW + f])
+	return k
+
+
+## The largest difference between the script's rows and the kernel's (relative
+## above 1), and the field it is in.
+static func _differ(st: PackedFloat64Array, k: GuestKernel) -> Array:
+	var worst := 0.0
+	var field := -1
+	for i in st.size() / GuestDraw.ROW:
+		var o := i * GuestDraw.ROW
+		for f in GuestDraw.ROW:
+			var a := st[o + f]
+			var b: float = k.get_f(i, f)
+			var err := absf(a - b) / maxf(1.0, absf(a))
+			if is_nan(a) or is_nan(b):
+				err = 0.0 if is_nan(a) and is_nan(b) else INF
+			if err > worst:
+				worst = err
+				field = f
+	return [worst, field]
+
+
+func _put(i: int, field: int, value: float) -> void:
+	_st[i * GuestDraw.ROW + field] = value
+	_k.set_f(i, field, value)
+
+
+func _flag(i: int, flag: int, on: bool) -> void:
+	var o := i * GuestDraw.ROW + GuestDraw.FLAGS
+	var f := int(_st[o])
+	_st[o] = float((f | flag) if on else (f & ~flag))
+	_k.set_f(i, GuestDraw.FLAGS, _st[o])
+
+
+func _has(i: int, flag: int) -> bool:
+	return int(_st[i * GuestDraw.ROW + GuestDraw.FLAGS]) & flag != 0
+
+
+func _count(what: String, by := 1) -> void:
+	_counts[what] = int(_counts.get(what, 0)) + by
+
+
+## In the park and not gone: stepped and drawn (the kernel's `about`).
+static func _about(st: PackedFloat64Array, o: int) -> bool:
+	var flags := int(st[o + GuestDraw.FLAGS])
+	return flags & GuestDraw.IN_PARK != 0 and flags & GuestDraw.DEAD == 0
+
+
+## The row a row's field names (a leader, one they stay with), -1 if that
+## guest is not about (the kernel's `other`).
+static func _other(st: PackedFloat64Array, v: float) -> int:
+	if not (v >= 0.0 and v < 1.0e9):
+		return -1
+	var id := int(v)
+	if id >= st.size() / GuestDraw.ROW or not _about(st, id * GuestDraw.ROW):
+		return -1
+	return id
+
+
+## What kind of step a row takes (the kernel's `kindOf`).
+static func _kind(st: PackedFloat64Array, o: int) -> int:
+	if int(st[o + GuestDraw.FLAGS]) & GuestDraw.DOWN != 0:
+		return SOLO
+	if st[o + GuestDraw.LEADER] >= 0.0 and _other(st, st[o + GuestDraw.LEADER]) >= 0:
+		return FOLLOWER
+	if st[o + GuestDraw.STANDBY] >= 0.0:
+		return BY if _other(st, st[o + GuestDraw.STANDBY]) >= 0 else NONE
+	return SOLO
+
+
+# --- needs -----------------------------------------------------------------------
+
+func _needs() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var n := 400
+	var st := PackedFloat64Array()
+	st.resize(n * GuestDraw.ROW)
+	for i in n:
+		var o := i * GuestDraw.ROW
+		_blank(st, o)
+		var flags := GuestDraw.USED
+		if i % 23 != 0:
+			flags |= GuestDraw.IN_PARK
+		if i % 29 == 0:
+			flags |= GuestDraw.DEAD
+		if i % 7 == 0:
+			flags |= GuestDraw.HIDDEN
+		if i % 5 == 0:
+			flags |= GuestDraw.NO_NEEDS
+		if i % 31 == 0:
+			flags |= GuestDraw.FROZEN
+		st[o + GuestDraw.FLAGS] = flags
+		st[o + GuestDraw.STATE] = rng.randi_range(0, 8)
+		st[o + GuestDraw.HUNGER] = rng.randf()
+		st[o + GuestDraw.THIRST] = rng.randf()
+		st[o + GuestDraw.BLADDER] = rng.randf()
+		st[o + GuestDraw.ENERGY] = rng.randf() * 0.3 if i % 3 == 0 else rng.randf()
+		st[o + GuestDraw.TIRE] = 1.0 / rng.randf_range(230.0, 420.0)
+		st[o + GuestDraw.TIME] = rng.randf_range(0.0, 400.0)
+		st[o + GuestDraw.LITTER] = rng.randf_range(0.0, 3.0) if i % 4 == 0 else -1.0
+		st[o + GuestDraw.THINK] = rng.randf()
+	var k := _kernel(st)
+	var lists_differ := 0
+	var thoughts := 0
+	var wrappers := 0
+	var gd_usec := 0
+	var k_usec := 0
+	for tick in 200:
+		var dt := [1.0 / 15.0, 1.0 / 60.0, 0.27, 0.004][tick % 4] as float
+		var every := [0.5, 1.0, 0.75][tick % 3] as float
+		var want := PackedInt32Array()
+		var t0 := Time.get_ticks_usec()
+		for i in n:
+			var o := i * GuestDraw.ROW
+			if not _about(st, o) or int(st[o + GuestDraw.FLAGS]) & GuestDraw.FROZEN != 0:
+				continue
+			var code := GuestDraw.needs_gd(st, o, dt, every)
+			if code != 0:
+				want.append(i)
+				want.append(code)
+				thoughts += 1 if code & GuestDraw.THINKS != 0 else 0
+				wrappers += 1 if code & GuestDraw.LITTERED != 0 else 0
+		gd_usec += Time.get_ticks_usec() - t0
+		t0 = Time.get_ticks_usec()
+		var got: PackedInt32Array = k.needs(dt, every)
+		k_usec += Time.get_ticks_usec() - t0
+		if got != want:
+			lists_differ += 1
+		# Now and then one is handed something in a wrapper, or does something else.
+		for j in 6:
+			var i := rng.randi() % n
+			var o := i * GuestDraw.ROW
+			st[o + GuestDraw.LITTER] = rng.randf_range(0.0, 2.0)
+			st[o + GuestDraw.STATE] = rng.randi_range(0, 8)
+			k.set_f(i, GuestDraw.LITTER, st[o + GuestDraw.LITTER])
+			k.set_f(i, GuestDraw.STATE, st[o + GuestDraw.STATE])
+	var d := _differ(st, k)
+	_check(thoughts > 5000 and wrappers > 300, "the made-up guests think (%d thoughts) and finish what they carry (%d wrappers)" % [thoughts, wrappers])
+	_check(lists_differ == 0 and d[0] < 1e-9, "needs names the same guests and leaves the same rows (%d lists differ, worst %s, field %d)" % [lists_differ, String.num_scientific(d[0]), d[1]])
+	# One guest at a time.
+	var one_differ := 0
+	for i in n:
+		var o := i * GuestDraw.ROW
+		if int(k.needs_one(i, 0.3, 0.5)) != GuestDraw.needs_gd(st, o, 0.3, 0.5):
+			one_differ += 1
+	d = _differ(st, k)
+	_check(one_differ == 0 and d[0] < 1e-9, "and one guest's needs_one gives the same (%d differ, worst %s)" % [one_differ, String.num_scientific(d[0])])
+	print("GUEST speed: needs of %d guests in GDScript %.0f us, native %.1f us" % [n, gd_usec / 200.0, k_usec / 200.0])
+
+
+# --- step ------------------------------------------------------------------------
+
+## A new route for made-up guest `i` from where they stand, for the script
+## and the kernel: points, or path cells (`Visitor._walk_route`).
+func _new_route(i: int) -> void:
+	var map: ParkMap = Game.map
+	var o := i * GuestDraw.ROW
+	var span := map.n * Game.CELL
+	var pts := PackedVector2Array()
+	if _rng.randf() < 0.5:
+		var c := map.world_to_cell(Vector3(_st[o + GuestDraw.SX], 0.0, _st[o + GuestDraw.SZ]))
+		var ids := PackedInt64Array()
+		var off := Vector3(_rng.randf_range(-0.6, 0.6), 0.0, _rng.randf_range(-0.6, 0.6))
+		for s in _rng.randi_range(1, 14):
+			var way: Vector2i = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)][_rng.randi() % 4]
+			c = (c + way).clamp(Vector2i(2, 2), Vector2i(map.n - 3, map.n - 3))
+			ids.append(map.idx_v(c))
+			# (As `Visitor._walk_route` did: the cell's middle and the offset, in 32 bits.)
+			var mid := Vector3((c.x + 0.5) * Game.CELL, 0.0, (c.y + 0.5) * Game.CELL) + off
+			pts.append(Vector2(mid.x, mid.z))
+		_k.set_route_cells(i, ids, map.n, Game.CELL, off.x, off.z)
+		_count("routes by cells")
+	else:
+		var p := Vector2(_st[o + GuestDraw.SX], _st[o + GuestDraw.SZ])
+		var pts3 := PackedVector3Array()
+		for s in _rng.randi_range(1, 10):
+			p += Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(0.3, 6.0)
+			p = p.clamp(Vector2(4.0, 4.0), Vector2(span - 4.0, span - 4.0))
+			pts.append(p)
+			pts3.append(Vector3(p.x, 0.0, p.y))
+		_k.set_route(i, pts3)
+	_routes[i] = pts
+	_st[o + GuestDraw.ROUTE_N] = pts.size()
+	_put(i, GuestDraw.ROUTE_VER, _version)
+
+
+func _no_route(i: int) -> void:
+	_routes[i] = PackedVector2Array()
+	_st[i * GuestDraw.ROW + GuestDraw.ROUTE_N] = 0.0
+	_k.clear_route(i)
+
+
+## What made-up guest `i` is doing, and with them those who follow (as
+## `Party.sync` copies it).
+func _state(i: int, s: int) -> void:
+	_put(i, GuestDraw.STATE, s)
+	for j in CROWD:
+		if int(_st[j * GuestDraw.ROW + GuestDraw.LEADER]) == i and _st[j * GuestDraw.ROW + GuestDraw.LEADER] >= 0.0 and not _has(j, GuestDraw.DOWN):
+			_put(j, GuestDraw.STATE, s)
+
+
+## `GuestKernel.step` in GDScript, on `_st`: the three passes in its order.
+func _step_gd(dt: float) -> PackedInt32Array:
+	var map: ParkMap = Game.map
+	var st := _st
+	var codes := PackedInt32Array()
+	codes.resize(CROWD)
+	for i in CROWD:
+		var o := i * GuestDraw.ROW
+		if not _about(st, o):
+			continue
+		st[o + GuestDraw.PX] = st[o + GuestDraw.SX]
+		st[o + GuestDraw.PY] = st[o + GuestDraw.SY]
+		st[o + GuestDraw.PZ] = st[o + GuestDraw.SZ]
+		if _has(i, GuestDraw.FROZEN) or _kind(st, o) != SOLO:
+			continue
+		codes[i] = GuestDraw.step_gd(st, o, _routes[i], dt, _version, map)
+		GuestDraw.turn_head_gd(st, o, dt)
+	for i in CROWD:
+		var o := i * GuestDraw.ROW
+		if not _about(st, o) or _has(i, GuestDraw.FROZEN) or _kind(st, o) != BY:
+			continue
+		var down := _other(st, st[o + GuestDraw.STANDBY]) * GuestDraw.ROW
+		GuestDraw.stand_by_gd(st, o, st[down + GuestDraw.SX], st[down + GuestDraw.SZ], dt, map)
+		GuestDraw.turn_head_gd(st, o, dt)
+		_count("ticks by one who is down")
+	for i in CROWD:
+		var o := i * GuestDraw.ROW
+		if not _about(st, o) or _has(i, GuestDraw.FROZEN) or _kind(st, o) != FOLLOWER:
+			continue
+		GuestDraw.follow_row_gd(st, o, st, _other(st, st[o + GuestDraw.LEADER]) * GuestDraw.ROW, dt, map)
+		if int(st[o + GuestDraw.FLAGS]) & GuestDraw.PACING != 0:
+			_count("ticks keeping up")
+	var out := PackedInt32Array()
+	for i in CROWD:
+		if codes[i] != 0:
+			out.append(i)
+			out.append(codes[i])
+	return out
+
+
+## One tick of the made-up crowd in both, and what each answer leads to
+## (decided the same for both). True if the kernel named the same guests.
+func _tick(dt: float) -> bool:
+	var t0 := Time.get_ticks_usec()
+	var want := _step_gd(dt)
+	_gd_usec += Time.get_ticks_usec() - t0
+	t0 = Time.get_ticks_usec()
+	var got: PackedInt32Array = _k.step(dt, _version)
+	_k_usec += Time.get_ticks_usec() - t0
+	for j in range(0, want.size(), 2):
+		var i := want[j]
+		var code := want[j + 1]
+		if code & GuestDraw.REROUTE != 0:
+			_count("rerouted")
+			if _rng.randf() < 0.2:
+				_no_route(i)
+			else:
+				_new_route(i)
+		elif code & GuestDraw.ARRIVED != 0:
+			_count("arrived")
+			if _rng.randf() < 0.5:
+				_new_route(i)
+			else:
+				_state(i, [Visitor.S.PAUSE, Visitor.S.USE, Visitor.S.QUEUE, Visitor.S.WAIT_BUS][_rng.randi() % 4])
+				_put(i, GuestDraw.WAIT, _rng.randf_range(0.2, 3.0))
+		elif code & GuestDraw.WAITED != 0:
+			_count("waited")
+			_state(i, [Visitor.S.WALK, Visitor.S.WALK, Visitor.S.LEAVE, Visitor.S.FLEE][_rng.randi() % 4])
+			_new_route(i)
+		elif code & GuestDraw.TREATED != 0:
+			_count("treated")
+			_flag(i, GuestDraw.DOWN, false)
+			_put(i, GuestDraw.ROTX, 0.0)
+			_state(i, Visitor.S.WALK)
+			_new_route(i)
+		elif code & GuestDraw.LOST != 0:
+			_count("lost the way")
+			_put(i, GuestDraw.STATE, Visitor.S.DOWN)
+	return got == want
+
+
+## Things that happen to the made-up crowd between ticks, the same in both.
+func _events(tick: int) -> void:
+	var map: ParkMap = Game.map
+	if tick % 40 == 39:
+		_version += 1    # the paths changed
+	for e in 3:
+		var i := _rng.randi() % CROWD
+		var o := i * GuestDraw.ROW
+		if not _about(_st, o):
+			continue
+		var lead := _other(_st, _st[o + GuestDraw.LEADER])
+		match _rng.randi() % 12:
+			0, 1:
+				if lead >= 0 and not _has(i, GuestDraw.DOWN):
+					_flag(i, GuestDraw.HIDDEN, not _has(i, GuestDraw.HIDDEN))
+			2, 3:
+				# Collapses. The leader (if another leads) stays by them.
+				if not _has(i, GuestDraw.DOWN):
+					_flag(i, GuestDraw.DOWN, true)
+					_put(i, GuestDraw.STATE, Visitor.S.DOWN)
+					_put(i, GuestDraw.ROTX, -1.45)
+					_no_route(i)
+					if lead >= 0 and not _has(lead, GuestDraw.DOWN):
+						_no_route(lead)
+						_put(lead, GuestDraw.STANDBY, i)
+						_state(lead, Visitor.S.USE)
+			4, 5:
+				# A patient is helped along to the clinic, is treated there, or
+				# is left in no state of a patient's.
+				if _has(i, GuestDraw.DOWN):
+					match _rng.randi() % 4:
+						0, 1:
+							_put(i, GuestDraw.STATE, Visitor.S.WALK)
+							_new_route(i)
+						2:
+							_put(i, GuestDraw.STATE, Visitor.S.USE)
+							_put(i, GuestDraw.WAIT, _rng.randf_range(0.2, 2.0))
+						3:
+							_put(i, GuestDraw.STATE, Visitor.S.PAUSE)
+			6:
+				_flag(i, GuestDraw.HURRY, not _has(i, GuestDraw.HURRY))
+				# One in a while is stopped by hand, or let go again.
+				if tick % 4 == 0:
+					_flag(i, GuestDraw.FROZEN, not _has(i, GuestDraw.FROZEN))
+					_count("stopped by hand")
+			7:
+				# Put somewhere else (a jump: there now and a tick ago).
+				var p := Vector3(_rng.randf_range(30.0, 200.0), 0.0, _rng.randf_range(30.0, 200.0))
+				p.y = map.ground_y(p.x, p.z)
+				_k.place(i, p)
+				for a in 3:
+					_st[o + GuestDraw.SX + a] = p[a]
+					_st[o + GuestDraw.PX + a] = p[a]
+			8:
+				if tick % 16 == 0:
+					_flag(i, GuestDraw.DEAD, true)
+					_count("gone")
+			9:
+				if tick % 24 == 0:
+					_flag(i, GuestDraw.IN_PARK, false)
+					_count("gone")
+			10:
+				# Names a leader who is no row at all, or nobody.
+				if lead >= 0 and tick % 8 == 0:
+					_put(i, GuestDraw.LEADER, 100000.0 if tick % 16 == 0 else -1.0)
+			11:
+				# Whoever stayed by someone moves on.
+				if _st[o + GuestDraw.STANDBY] >= 0.0:
+					_put(i, GuestDraw.STANDBY, -1.0)
+					_state(i, Visitor.S.WALK)
+					_new_route(i)
+
+
+func _steps() -> void:
+	var map: ParkMap = Game.map
+	_rng.seed = 31
+	var span := map.n * Game.CELL
+	_st.resize(CROWD * GuestDraw.ROW)
+	_routes.clear()
+	var i := 0
+	while i < CROWD:
+		# A party: a leader and up to four who follow.
+		var size := mini(CROWD - i, [1, 2, 2, 3, 4, 5][_rng.randi() % 6])
+		var at := Vector2(_rng.randf_range(30.0, span - 30.0), _rng.randf_range(30.0, span - 30.0))
+		for m in size:
+			var o := (i + m) * GuestDraw.ROW
+			_blank(_st, o)
+			_st[o + GuestDraw.FLAGS] = GuestDraw.USED | GuestDraw.IN_PARK | (GuestDraw.GROUP if size > 1 else 0)
+			var p := at + (Vector2(_rng.randf_range(-1.5, 1.5), _rng.randf_range(-1.5, 1.5)) if m > 0 else Vector2.ZERO)
+			_st[o + GuestDraw.SX] = p.x
+			_st[o + GuestDraw.SY] = map.ground_y(p.x, p.y)
+			_st[o + GuestDraw.SZ] = p.y
+			for a in 3:
+				_st[o + GuestDraw.PX + a] = _st[o + GuestDraw.SX + a]
+			_st[o + GuestDraw.SYAW] = _rng.randf_range(-PI, PI)
+			_st[o + GuestDraw.HEAD] = _rng.randf_range(-PI, PI)
+			_st[o + GuestDraw.SPEED] = _rng.randf_range(1.0, 1.5)
+			_st[o + GuestDraw.ENERGY] = 0.1 if _rng.randf() < 0.15 else _rng.randf_range(0.3, 1.0)
+			_st[o + GuestDraw.SCALE] = _rng.randf_range(0.6, 1.1)
+			_st[o + GuestDraw.FRAME] = _rng.randf_range(0.85, 1.2)
+			_st[o + GuestDraw.STRIDEK] = _rng.randf_range(0.8, 1.1)
+			_st[o + GuestDraw.VARIANT] = _rng.randi_range(0, 5)
+			if m > 0:
+				var slot: Vector3 = Party.BESIDE if size == 2 else Party.SLOTS[m - 1]
+				_st[o + GuestDraw.LEADER] = i
+				_st[o + GuestDraw.SLOTX] = slot.x
+				_st[o + GuestDraw.SLOTZ] = slot.z
+			_routes.append(PackedVector2Array())
+		i += size
+	_k = _kernel(_st)
+	# What each party is doing to begin with.
+	for j in CROWD:
+		if _st[j * GuestDraw.ROW + GuestDraw.LEADER] >= 0.0:
+			continue
+		match _rng.randi() % 10:
+			0, 1, 2, 3, 4:
+				_state(j, Visitor.S.WALK)
+				_new_route(j)
+			5:
+				_state(j, Visitor.S.LEAVE)
+				_new_route(j)
+			6:
+				_state(j, Visitor.S.FLEE)
+				_new_route(j)
+			7:
+				_state(j, Visitor.S.PAUSE)
+				_put(j, GuestDraw.WAIT, _rng.randf_range(0.5, 4.0))
+			8:
+				_state(j, [Visitor.S.USE, Visitor.S.QUEUE, Visitor.S.WAIT_BUS][_rng.randi() % 3])
+				_put(j, GuestDraw.WAIT, _rng.randf_range(0.5, 4.0))
+			9:
+				_state(j, Visitor.S.RIDE)
+	var lists_differ := 0
+	var worst := 0.0
+	var worst_field := -1
+	for tick in TICKS:
+		var dt := [1.0 / 15.0, 1.0 / 60.0, 0.27, 0.004][tick % 4] as float
+		if not _tick(dt):
+			lists_differ += 1
+		_events(tick)
+		if tick % 8 == 7 or tick == TICKS - 1:
+			var d := _differ(_st, _k)
+			if d[0] > worst:
+				worst = d[0]
+				worst_field = d[1]
+	# What is left of each route.
+	var routes_differ := 0
+	for j in CROWD:
+		var left: PackedVector3Array = _k.route(j)
+		var same := left.size() == _routes[j].size()
+		for p in (left.size() if same else 0):
+			same = same and left[p].x == _routes[j][p].x and left[p].z == _routes[j][p].y
+		if not same:
+			routes_differ += 1
+	_check(int(_counts.get("arrived", 0)) > 100 and int(_counts.get("waited", 0)) > 50 and int(_counts.get("rerouted", 0)) > 20 and int(_counts.get("routes by cells", 0)) > 50,
+			"the made-up crowd walks its routes (%d arrived, %d rerouted, %d routes along cells) and waits (%d)" % [_counts.get("arrived", 0), _counts.get("rerouted", 0), _counts.get("routes by cells", 0), _counts.get("waited", 0)])
+	_check(int(_counts.get("treated", 0)) > 0 and int(_counts.get("lost the way", 0)) > 0 and int(_counts.get("ticks by one who is down", 0)) > 100 and int(_counts.get("ticks keeping up", 0)) > 5000 and int(_counts.get("gone", 0)) > 3 and int(_counts.get("stopped by hand", 0)) > 3,
+			"with patients (%d treated, %d lost), leaders who stay by them (%d ticks), followers keeping up (%d ticks), guests who go (%d) and guests stopped by hand (%d times)" % [_counts.get("treated", 0), _counts.get("lost the way", 0), _counts.get("ticks by one who is down", 0), _counts.get("ticks keeping up", 0), _counts.get("gone", 0), _counts.get("stopped by hand", 0)])
+	_check(lists_differ == 0, "step names the same guests every tick (%d of %d lists differ)" % [lists_differ, TICKS])
+	_check(worst < 1e-9, "and leaves the same rows (worst %s, field %d)" % [String.num_scientific(worst), worst_field])
+	_check(routes_differ == 0, "and the same of every route (%d differ)" % routes_differ)
+	print("GUEST speed: step of %d guests in GDScript %.0f us, native %.1f us" % [CROWD, float(_gd_usec) / TICKS, float(_k_usec) / TICKS])
+	# One guest at a time: whichever step it is, and each alone.
+	_gd_usec = 0
+	_k_usec = 0
+	var one_differ := 0
+	for j in CROWD:
+		var o := j * GuestDraw.ROW
+		if not _about(_st, o):
+			continue
+		for a in 3:
+			_st[o + GuestDraw.PX + a] = _st[o + GuestDraw.SX + a]
+		var want := 0
+		var got := 0
+		match j % 4:
+			0, 1:
+				match _kind(_st, o):
+					SOLO:
+						want = GuestDraw.step_gd(_st, o, _routes[j], 0.2, _version, map)
+						GuestDraw.turn_head_gd(_st, o, 0.2)
+					BY:
+						var down := _other(_st, _st[o + GuestDraw.STANDBY]) * GuestDraw.ROW
+						GuestDraw.stand_by_gd(_st, o, _st[down + GuestDraw.SX], _st[down + GuestDraw.SZ], 0.2, map)
+						GuestDraw.turn_head_gd(_st, o, 0.2)
+					FOLLOWER:
+						GuestDraw.follow_row_gd(_st, o, _st, _other(_st, _st[o + GuestDraw.LEADER]) * GuestDraw.ROW, 0.2, map)
+				got = _k.step_one(j, 0.2, _version)
+			2:
+				want = GuestDraw.walk_gd(_st, o, _routes[j], 0.2, _version, map)
+				GuestDraw.turn_head_gd(_st, o, 0.2)
+				got = _k.walk_one(j, 0.2, _version)
+			3:
+				var lead := _other(_st, _st[o + GuestDraw.LEADER])
+				if lead >= 0:
+					GuestDraw.follow_row_gd(_st, o, _st, lead * GuestDraw.ROW, 0.2, map)
+				_k.follow_one(j, 0.2)
+		if want != got:
+			one_differ += 1
+	var d1 := _differ(_st, _k)
+	_check(one_differ == 0 and d1[0] < 1e-9, "one guest's step_one, walk_one and follow_one give the same (%d differ, worst %s, field %d)" % [one_differ, String.num_scientific(d1[0]), d1[1]])
+
+
+# --- index, blocks ---------------------------------------------------------------
+
+func _cells() -> void:
+	var map: ParkMap = Game.map
+	var st := _st
+	# A knot of them in a few cells, some on the very same spot.
+	var spot := Vector2(120.3, 96.7)
+	for i in 90:
+		var p := spot + (Vector2(_rng.randf_range(-2.0, 2.0), _rng.randf_range(-2.0, 2.0)) if i >= 12 else Vector2.ZERO)
+		_put(i, GuestDraw.SX, p.x)
+		_put(i, GuestDraw.SZ, p.y)
+	var side: int = map.n
+	var inv := 1.0 / Game.CELL
+	var cells := {}
+	for i in CROWD:
+		var o := i * GuestDraw.ROW
+		if not _about(st, o) or int(st[o + GuestDraw.FLAGS]) & GuestDraw.HIDDEN != 0:
+			continue
+		st[o + GuestDraw.PTX] = 0.0
+		st[o + GuestDraw.PTZ] = 0.0
+		var key := clampi(int(st[o + GuestDraw.SZ] * inv), 0, side - 1) * side + clampi(int(st[o + GuestDraw.SX] * inv), 0, side - 1)
+		if not cells.has(key):
+			cells[key] = []
+		(cells[key] as Array).append(i)
+	var pushed := 0
+	for key: int in cells:
+		var ids: Array = cells[key]
+		var m := mini(ids.size(), 8)
+		for a in m:
+			for b in range(a + 1, m):
+				GuestDraw.push_gd(st, ids[a], ids[b], ParkSim.PERSONAL_SPACE, ParkSim.PUSH_MAX)
+	for i in CROWD:
+		if st[i * GuestDraw.ROW + GuestDraw.PTX] != 0.0:
+			pushed += 1
+	_k.index(side, Game.CELL, ParkSim.PERSONAL_SPACE, ParkSim.PUSH_MAX)
+	var lists_differ := 0
+	for key: int in cells:
+		if _k.cell_count(key) != (cells[key] as Array).size() or Array(_k.cell_ids(key)) != cells[key]:
+			lists_differ += 1
+	var empty_ok := _k.cell_count(0) == 0 and _k.cell_ids(0).is_empty() and _k.cell_count(-5) == 0 and _k.cell_count(side * side + 9) == 0
+	var d := _differ(st, _k)
+	_check(pushed > 20 and cells.size() > 50, "the made-up crowd stands in %d cells and %d of them are eased apart" % [cells.size(), pushed])
+	_check(lists_differ == 0 and empty_ok and d[0] < 1e-9, "index lists the same guests a cell and eases them the same (%d cells differ, worst %s)" % [lists_differ, String.num_scientific(d[0])])
+	# The crowd's count, in blocks (`ParkSim.count_crowds` as it was).
+	var blocks := ceili(float(side) / ParkSim.CROWD_BLOCK)
+	var want := PackedInt32Array()
+	want.resize(blocks * blocks)
+	var scale := 1.0 / (Game.CELL * ParkSim.CROWD_BLOCK)
+	for i in CROWD:
+		var o := i * GuestDraw.ROW
+		if not _about(st, o) or int(st[o + GuestDraw.FLAGS]) & GuestDraw.HIDDEN != 0:
+			continue
+		want[clampi(int(st[o + GuestDraw.SZ] * scale), 0, blocks - 1) * blocks + clampi(int(st[o + GuestDraw.SX] * scale), 0, blocks - 1)] += 1
+	_check(_k.blocks(blocks, Game.CELL * ParkSim.CROWD_BLOCK) == want, "blocks counts the crowd as the script did")
+	# Forgetting the cells.
+	_k.index(0, 0.0, 0.0, 0.0)
+	var some: int = cells.keys()[0]
+	_check(_k.cell_count(some) == 0, "and the cells are forgotten when asked")
+	_k.index(side, Game.CELL, ParkSim.PERSONAL_SPACE, ParkSim.PUSH_MAX)
+
+
+# --- draw ------------------------------------------------------------------------
+
+## `GuestKernel.draw` in GDScript, on `_st`.
+func _draw_gd(dt: float, alpha: float, eye: Vector3, far2: float, reach2: float, eyes: PackedFloat32Array) -> PackedInt32Array:
+	var map: ParkMap = Game.map
+	var st := _st
+	var sums := PackedFloat64Array()
+	sums.resize(CROWD * 3)
+	for i in CROWD:
+		var o := i * GuestDraw.ROW
+		if not _about(st, o):
+			continue
+		var flags := int(st[o + GuestDraw.FLAGS])
+		if flags & GuestDraw.GROUP == 0 or flags & GuestDraw.DRAWN == 0:
+			continue
+		var lead := st[o + GuestDraw.LEADER]
+		var key := int(lead) if lead >= 0.0 and lead < CROWD else i
+		sums[key * 3] += st[o + GuestDraw.DX]
+		sums[key * 3 + 1] += st[o + GuestDraw.DZ]
+		sums[key * 3 + 2] += 1.0
+	var has_eye := absf(eye.x) < 1.0e30 and absf(eye.y) < 1.0e30 and absf(eye.z) < 1.0e30
+	var out := PackedInt32Array()
+	for i in CROWD:
+		var o := i * GuestDraw.ROW
+		if not _about(st, o):
+			continue
+		var flags := int(st[o + GuestDraw.FLAGS])
+		if flags & GuestDraw.FROZEN != 0 or flags & GuestDraw.BUS_WALK != 0:
+			continue
+		if flags & GuestDraw.SPECIAL != 0:
+			# The script's own: every frame near the camera, one frame in
+			# FAR_EVERY (FAR) beyond `far2` of it. (The kernel counts the
+			# frame it is about to draw.)
+			var code := GuestDraw.BY_SCRIPT
+			if has_eye:
+				var ex := st[o + GuestDraw.DX] - eye.x
+				var ey := st[o + GuestDraw.DY] - eye.y
+				var ez := st[o + GuestDraw.DZ] - eye.z
+				if ex * ex + ey * ey + ez * ez > far2:
+					code = (GuestDraw.BY_SCRIPT | GuestDraw.FAR) if (_k.frame_count() + 1 + i) % GuestDraw.FAR_EVERY == 0 else 0
+			if code != 0:
+				out.append(i)
+				out.append(code)
+			continue
+		if flags & GuestDraw.HIDDEN != 0:
+			st[o + GuestDraw.FLAGS] = float(flags & ~GuestDraw.DRAWN)
+			st[o + GuestDraw.STRIDE] = 0.0
+			_count("frames hidden")
+			continue
+		if has_eye:
+			var ex := st[o + GuestDraw.SX] - eye.x
+			var ey := st[o + GuestDraw.SY] - eye.y
+			var ez := st[o + GuestDraw.SZ] - eye.z
+			if ex * ex + ey * ey + ez * ez > reach2:
+				# Too far to be seen: kept where the simulation has them.
+				for a in 3:
+					st[o + GuestDraw.DX + a] = st[o + GuestDraw.SX + a]
+				st[o + GuestDraw.DYAW] = st[o + GuestDraw.SYAW]
+				st[o + GuestDraw.WYAW] = st[o + GuestDraw.SYAW]
+				for f: int in [GuestDraw.PLX, GuestDraw.PLZ, GuestDraw.PUSHX, GuestDraw.PUSHZ, GuestDraw.PACE, GuestDraw.STRIDE]:
+					st[o + f] = 0.0
+				st[o + GuestDraw.FLAGS] = float(flags | GuestDraw.DRAWN)
+				_count("frames out of reach")
+				continue
+		var many := false
+		var cx := 0.0
+		var cz := 0.0
+		if flags & GuestDraw.GROUP != 0:
+			var lead := st[o + GuestDraw.LEADER]
+			var key := int(lead) if lead >= 0.0 and lead < CROWD else i
+			many = sums[key * 3 + 2] > 1.0
+			if many:
+				cx = sums[key * 3] / sums[key * 3 + 2]
+				cz = sums[key * 3 + 1] / sums[key * 3 + 2]
+		var code := GuestDraw.draw_gd(st, o, i, dt, alpha, eye, far2, eyes, cx, cz, many, map)
+		if st[o + GuestDraw.HEADK] > 0.0:
+			_count("frames turned to an animal")
+		if code != 0:
+			out.append(i)
+			out.append(code)
+	return out
+
+
+func _draws() -> void:
+	var st := _st
+	# Animals to watch: one for every third guest, near them or a long way
+	# off. A few have gone, and a few guests name one that never was.
+	var eyes := PackedFloat32Array()
+	var watchers := CROWD / 3
+	eyes.resize(watchers * 2)
+	for s in watchers:
+		var near := s * 3 * GuestDraw.ROW
+		var off := 30.0 if s % 4 != 0 else 200.0
+		eyes[s * 2] = st[near + GuestDraw.SX] + _rng.randf_range(-off, off)
+		eyes[s * 2 + 1] = st[near + GuestDraw.SZ] + _rng.randf_range(-off, off)
+		_k.set_eye(s, eyes[s * 2], eyes[s * 2 + 1])
+		if s % 10 == 9:
+			eyes[s * 2] = NAN
+			eyes[s * 2 + 1] = NAN
+			_k.clear_eye(s)
+	for i in CROWD:
+		if i % 31 == 0:
+			_flag(i, GuestDraw.SPECIAL, true)
+		if i % 37 == 0:
+			_flag(i, GuestDraw.HIDDEN, true)
+			_flag(i, GuestDraw.BUS_WALK, true)
+		if i % 3 == 0:
+			_put(i, GuestDraw.EYED, i / 3 if i % 21 != 0 else 100000)
+		if i % 13 == 0:
+			_put(i, GuestDraw.ROTX, -1.45)
+	# Half the parties of the knot of `_cells` stop for a while: to watch, in a
+	# queue, at a bus stop.
+	for i in 90:
+		if st[i * GuestDraw.ROW + GuestDraw.LEADER] < 0.0 and i % 2 == 0 and not _has(i, GuestDraw.DOWN) and st[i * GuestDraw.ROW + GuestDraw.STANDBY] < 0.0:
+			_no_route(i)
+			_state(i, [Visitor.S.PAUSE, Visitor.S.PAUSE, Visitor.S.QUEUE, Visitor.S.WAIT_BUS][_rng.randi() % 4])
+			_put(i, GuestDraw.WAIT, 30.0)
+	# The camera stands over that knot: most of the crowd is beyond its reach.
+	var cam := Vector3(120.0, 40.0, 97.0)
+	var far2 := 60.0 * 60.0
+	var reach2 := 170.0 * 170.0
+	var lists_differ := 0
+	var worst := 0.0
+	var worst_field := -1
+	var gd_usec := 0
+	var k_usec := 0
+	var frames := 200
+	for frame in frames:
+		if frame % 4 == 0:
+			_tick(1.0 / 15.0)
+			if frame % 16 == 0:
+				_events(frame)
+		var alpha := [0.25, 0.5, 0.75, 1.0, 0.0][frame % 5] as float
+		var dt := [1.0 / 60.0, 1.0 / 30.0, 0.004, 1.0 / 15.0][frame % 4] as float
+		var eye := Vector3.INF if frame % 50 >= 45 else cam
+		var t0 := Time.get_ticks_usec()
+		var want := _draw_gd(dt, alpha, eye, far2, reach2, eyes)
+		gd_usec += Time.get_ticks_usec() - t0
+		t0 = Time.get_ticks_usec()
+		var got: PackedInt32Array = _k.draw(dt, alpha, eye, far2, reach2)
+		k_usec += Time.get_ticks_usec() - t0
+		if got != want:
+			lists_differ += 1
+		# What the script does about each answer: a pose, a place in the crowd.
+		for j in range(0, want.size(), 2):
+			var i := want[j]
+			var code := want[j + 1]
+			if code & GuestDraw.BY_SCRIPT != 0:
+				_count("frames by the script")
+				continue
+			if code & GuestDraw.CHOOSE_POSE != 0:
+				_count("poses")
+				_put(i, GuestDraw.POSE, _rng.randi_range(0, 5))
+			if code & GuestDraw.ASK_PLACE != 0:
+				_count("places")
+				# Their own place in the crowd (exact for some, facing a way of
+				# its own), now and then another.
+				var firm := i % 5 == 0
+				var shift := _rng.randf_range(-0.3, 0.3) if _rng.randf() < 0.1 else 0.0
+				_flag(i, GuestDraw.FIRM, firm)
+				_put(i, GuestDraw.PLACEX, float((i * 37) % 19 - 9) * 0.1 + shift)
+				_put(i, GuestDraw.PLACEZ, float((i * 53) % 17 - 8) * 0.1)
+				_put(i, GuestDraw.FACE, float(i % 7) - 3.0 if firm else NAN)
+		if frame % 10 == 9 or frame == frames - 1:
+			var d := _differ(st, _k)
+			if d[0] > worst:
+				worst = d[0]
+				worst_field = d[1]
+	var walked := 0.0
+	for i in CROWD:
+		walked += st[i * GuestDraw.ROW + GuestDraw.PHASE]
+	_check(walked > 1000.0 and int(_counts.get("poses", 0)) > 100 and int(_counts.get("places", 0)) > 500 and int(_counts.get("frames turned to an animal", 0)) > 200,
+			"the made-up crowd is drawn walking (%.0f radians of stride), stopping (%d poses), in places (%d asked) and turning to animals (%d frames)" % [walked, _counts.get("poses", 0), _counts.get("places", 0), _counts.get("frames turned to an animal", 0)])
+	_check(int(_counts.get("frames hidden", 0)) > 200 and int(_counts.get("frames out of reach", 0)) > 2000 and int(_counts.get("frames by the script", 0)) > 500,
+			"with guests hidden (%d frames), beyond reach (%d) and drawn by the script (%d)" % [_counts.get("frames hidden", 0), _counts.get("frames out of reach", 0), _counts.get("frames by the script", 0)])
+	_check(lists_differ == 0, "draw names the same guests every frame (%d of %d lists differ)" % [lists_differ, frames])
+	_check(worst < 1e-9, "and leaves the same rows (worst %s, field %d)" % [String.num_scientific(worst), worst_field])
+	print("GUEST speed: draw of %d guests in GDScript %.0f us, native %.1f us" % [CROWD, float(gd_usec) / frames, float(k_usec) / frames])
+	# Nobody beyond reach stops being drawn: whether a guest is on the ground
+	# must not depend on the camera.
+	var undrawn := 0
+	for i in CROWD:
+		var o := i * GuestDraw.ROW
+		var flags := int(st[o + GuestDraw.FLAGS])
+		if _about(st, o) and flags & (GuestDraw.HIDDEN | GuestDraw.SPECIAL | GuestDraw.BUS_WALK | GuestDraw.FROZEN) == 0 and flags & GuestDraw.DRAWN == 0:
+			undrawn += 1
+	_check(undrawn == 0, "everyone on the ground is drawn, near the camera or not (%d are not)" % undrawn)
+	# One guest at a time (`Visitor._present`).
+	var one_differ := 0
+	for i in CROWD:
+		var o := i * GuestDraw.ROW
+		if not _about(st, o):
+			continue
+		var n := i % 4
+		var want := GuestDraw.draw_gd(st, o, i, 0.05, 0.5, cam, far2, eyes, 118.0, 95.0, n > 1, Game.map)
+		if int(_k.draw_one(i, 0.05, 0.5, cam, far2, 118.0, 95.0, n)) != want:
+			one_differ += 1
+	var d1 := _differ(st, _k)
+	_check(one_differ == 0 and d1[0] < 1e-9, "one guest's draw_one gives the same (%d differ, worst %s, field %d)" % [one_differ, String.num_scientific(d1[0]), d1[1]])
+
+
+# --- present, follow, render -----------------------------------------------------
 
 ## Rows for made-up guests, as `GuestDraw.add` and `Visitor.sync_draw` leave them.
 func _rows() -> PackedFloat64Array:
@@ -68,6 +875,7 @@ func _rows() -> PackedFloat64Array:
 	st.resize(GUESTS * GuestDraw.ROW)
 	for i in GUESTS:
 		var o := i * GuestDraw.ROW
+		_blank(st, o)
 		st[o + GuestDraw.FLAGS] = GuestDraw.USED | GuestDraw.IN_PARK
 		st[o + GuestDraw.SCALE] = rng.randf_range(0.6, 1.1)
 		st[o + GuestDraw.FRAME] = rng.randf_range(0.85, 1.2)
@@ -79,8 +887,9 @@ func _rows() -> PackedFloat64Array:
 	return st
 
 
-## Steps every made-up guest FRAMES times through both and compares the rows.
-func _steps(st: PackedFloat64Array, k: Variant) -> void:
+## Steps every made-up guest FRAMES times through `present` in both and
+## compares the rows.
+func _presents(st: PackedFloat64Array, k: GuestKernel) -> void:
 	var map: ParkMap = Game.map
 	var t: Terrain = Game.terrain
 	# A patch of bridge deck over the ground for some of them to be drawn on.
@@ -94,8 +903,7 @@ func _steps(st: PackedFloat64Array, k: Variant) -> void:
 			map.deck[i] = t.cell_height(Vector2i(x, z)) + 2.0
 			patch.append(i)
 	map.bridge_rev += 1
-	if k != null:
-		k.set_ground(t.heights, map.bridge, t.n, t.cell)
+	map.touch()    # written by hand: the library's map is told
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	var span := t.n * t.cell
@@ -134,27 +942,35 @@ func _steps(st: PackedFloat64Array, k: Variant) -> void:
 				p.x += 20.0
 			p.y = t.height_at(p.x, p.z)
 			at[i] = p
-			var yaw := atan2(vel[i].x, vel[i].y)
-			var rot_x := -1.45 if (i % 37 == 0 and frame % 90 > 60) else 0.0
-			var firm := i % 5 == 0
 			var o := i * GuestDraw.ROW
+			# What the row says of the guest: the way they face, lying or not,
+			# the crowd's place (exact for some) and the push from others.
+			var flags := int(st[o + GuestDraw.FLAGS])
+			st[o + GuestDraw.FLAGS] = float(flags | GuestDraw.FIRM if i % 5 == 0 else flags & ~GuestDraw.FIRM)
+			st[o + GuestDraw.SYAW] = atan2(vel[i].x, vel[i].y)
+			st[o + GuestDraw.ROTX] = -1.45 if (i % 37 == 0 and frame % 90 > 60) else 0.0
+			st[o + GuestDraw.PLACEX] = place[i].x
+			st[o + GuestDraw.PLACEZ] = place[i].y
+			st[o + GuestDraw.PTX] = push[i].x
+			st[o + GuestDraw.PTZ] = push[i].y
+			for f: int in [GuestDraw.FLAGS, GuestDraw.SYAW, GuestDraw.ROTX, GuestDraw.PLACEX, GuestDraw.PLACEZ, GuestDraw.PTX, GuestDraw.PTZ]:
+				k.set_f(i, f, st[o + f])
 			var t0 := Time.get_ticks_usec()
-			var want := GuestDraw.present_gd(st, o, dt, p.x, p.y, p.z, yaw, rot_x, place[i].x, place[i].y, firm, push[i].x, push[i].y, map)
+			var want := GuestDraw.present_gd(st, o, dt, p.x, p.y, p.z, map)
 			gd_usec += Time.get_ticks_usec() - t0
 			if want & GuestDraw.STAND != 0:
 				stands += 1
-			if map.bridge[map.idx_v(map.world_to_cell(Vector3(st[o], 0, st[o + 2])))] != 0 if map.in_bounds(map.world_to_cell(Vector3(st[o], 0, st[o + 2]))) else false:
+			var c := map.world_to_cell(Vector3(st[o], 0, st[o + 2]))
+			if map.in_bounds(c) and map.bridge[map.idx_v(c)] != 0:
 				bridge_fixes += 1
-			if k == null:
-				continue
 			t0 = Time.get_ticks_usec()
-			var got := GuestDraw.present_native(k, i, dt, p.x, p.y, p.z, yaw, rot_x, place[i].x, place[i].y, firm, push[i].x, push[i].y, map)
+			var got: int = k.present(i, dt, p.x, p.y, p.z)
 			k_usec += Time.get_ticks_usec() - t0
 			if got != want:
 				codes_differ += 1
 			for f in GuestDraw.ROW:
 				var a := st[o + f]
-				var b: float = k.get(i, f)
+				var b: float = k.get_f(i, f)
 				var err := absf(a - b) / maxf(1.0, absf(a))
 				if err > worst:
 					worst = err
@@ -165,23 +981,90 @@ func _steps(st: PackedFloat64Array, k: Variant) -> void:
 	for i in GUESTS:
 		walked += st[i * GuestDraw.ROW + GuestDraw.PHASE]
 	_check(walked > 1000.0, "and walk (%.0f radians of stride between them)" % walked)
-	if k != null:
-		_check(codes_differ == 0, "present answers the same (%d differ)" % codes_differ)
-		_check(worst < 1e-9, "present leaves the same rows (worst %s, field %d)" % [String.num_scientific(worst), worst_field])
-		print("GUEST speed: present in GDScript %.0f ns a guest, native %.0f ns" % [gd_usec * 1000.0 / calls, k_usec * 1000.0 / calls])
-		# The kernel now has the script's rows exactly, for the views.
-		for i in GUESTS:
-			for f in GuestDraw.ROW:
-				k.set(i, f, st[i * GuestDraw.ROW + f])
+	_check(codes_differ == 0, "present answers the same (%d differ)" % codes_differ)
+	_check(worst < 1e-9, "present leaves the same rows (worst %s, field %d)" % [String.num_scientific(worst), worst_field])
+	print("GUEST speed: present in GDScript %.0f ns a guest, native %.0f ns" % [gd_usec * 1000.0 / calls, k_usec * 1000.0 / calls])
+	# The kernel now has the script's rows exactly, for the views.
+	for i in GUESTS:
+		for f in GuestDraw.ROW:
+			k.set_f(i, f, st[i * GuestDraw.ROW + f])
 	for i in patch.size():
 		map.bridge[patch[i]] = old_bridge[patch[i]]
 		map.deck[patch[i]] = old_deck[patch[i]]
 	map.bridge_rev += 1
+	map.touch()
+
+
+## Up on a deck: `deck_step` against `GuestDraw.deck_gd` (the end of
+## `Visitor._present_deck` as it was), FRAMES steps of every made-up guest in
+## rows and a kernel of their own. A goal on the way moves on at walking pace,
+## one at a place stands and now and then moves to the next. Turning to a
+## view or not (NAN), seniors' shorter stride, and every step size.
+func _decks() -> void:
+	var st := _rows()
+	var k := _kernel(st)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var goal: Array[Vector3] = []
+	var way: Array[Vector3] = []
+	for i in GUESTS:
+		var o := i * GuestDraw.ROW
+		var p := Vector3(rng.randf_range(0.0, 200.0), rng.randf_range(0.0, 12.0), rng.randf_range(0.0, 200.0))
+		for f: int in [GuestDraw.DX, GuestDraw.DY, GuestDraw.DZ]:
+			st[o + f] = p[f - GuestDraw.DX]
+			k.set_f(i, f, st[o + f])
+		goal.append(p + Vector3(rng.randf_range(-3.0, 3.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-3.0, 3.0)))
+		way.append(Vector3.ZERO)
+	var worst := 0.0
+	var worst_field := -1
+	var moved := 0.0
+	var turned := 0
+	var gd_usec := 0
+	var k_usec := 0
+	for frame in FRAMES:
+		for i in GUESTS:
+			var o := i * GuestDraw.ROW
+			var dt := [1.0 / 60.0, 1.0 / 15.0, 0.004, 0.27, 0.1][(i + frame) % 5] as float
+			# On the stairs or the walkway half of the time: the goal walks on.
+			if rng.randf() < 0.02:
+				way[i] = Vector3.ZERO if rng.randf() < 0.5 else Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-0.4, 0.4), rng.randf_range(-1.0, 1.0)).normalized() * 1.4
+			var on_way := way[i] != Vector3.ZERO
+			if on_way:
+				goal[i] += way[i] * dt
+			elif rng.randf() < 0.01:
+				goal[i] += Vector3(rng.randf_range(-2.0, 2.0), 0.0, rng.randf_range(-2.0, 2.0))
+			# (32-bit, as the kernel is handed it.)
+			var g := Vector3(goal[i])
+			var turn_to := NAN if on_way or i % 4 == 0 else float(i % 7) - 3.0
+			var stride_k := 0.86 if i % 3 == 0 else 1.0
+			var before := st[o + GuestDraw.DYAW]
+			var t0 := Time.get_ticks_usec()
+			GuestDraw.deck_gd(st, o, dt, g.x, g.y, g.z, on_way, turn_to, stride_k)
+			gd_usec += Time.get_ticks_usec() - t0
+			t0 = Time.get_ticks_usec()
+			k.deck_step(i, dt, g, 1 if on_way else 0, turn_to, stride_k)
+			k_usec += Time.get_ticks_usec() - t0
+			moved += st[o + GuestDraw.PACE] * dt
+			if absf(st[o + GuestDraw.DYAW] - before) > 1e-4:
+				turned += 1
+			for f in GuestDraw.ROW:
+				var a := st[o + f]
+				var b: float = k.get_f(i, f)
+				var err := absf(a - b) / maxf(1.0, absf(a))
+				if is_nan(a) or is_nan(b):
+					err = 0.0 if is_nan(a) and is_nan(b) else INF
+				if err > worst:
+					worst = err
+					worst_field = f
+	_check(moved > 1000.0 and turned > 10000, "the made-up guests on decks walk (%.0f m) and turn (%d steps)" % [moved, turned])
+	_check(worst < 1e-9, "deck_step leaves the same rows as deck_gd (worst %s, field %d)" % [String.num_scientific(worst), worst_field])
+	var calls := float(GUESTS * FRAMES)
+	print("GUEST speed: deck step in GDScript %.0f ns a guest, native %.0f ns" % [gd_usec * 1000.0 / calls, k_usec * 1000.0 / calls])
 
 
 ## A follower's step: the script against the sums `Visitor._follow` did before
 ## (vectors, 32-bit), and the kernel against the script.
-func _follows(k: Variant) -> void:
+func _follows(k: GuestKernel) -> void:
 	var map: ParkMap = Game.map
 	var t: Terrain = Game.terrain
 	var rng := RandomNumberGenerator.new()
@@ -228,34 +1111,40 @@ func _follows(k: Variant) -> void:
 		pos.y = map.ground_y(pos.x, pos.z)
 		if was_moving:
 			moving += 1
+		# Where the follower is and faces, in the row.
+		st[GuestDraw.SX] = at.x
+		st[GuestDraw.SZ] = at.z
+		st[GuestDraw.SYAW] = yaw
+		for f: int in [GuestDraw.SX, GuestDraw.SZ, GuestDraw.SYAW]:
+			k.set_f(0, f, st[f])
 		var t0 := Time.get_ticks_usec()
-		var want := GuestDraw.follow_gd(st, 0, dt, at.x, at.z, yaw, lead.x, lead.z, slot.x, slot.z, face, top, lead_yaw, map)
+		var want := GuestDraw.follow_gd(st, 0, dt, lead.x, lead.z, slot.x, slot.z, face, top, lead_yaw, map)
 		gd_usec += Time.get_ticks_usec() - t0
 		# Near the 0.06 m, 0.2 m and 10 m edges 32 and 64 bits may fall either side.
 		if absf(dist - 0.06) > 1e-4 and absf(dist - 0.2) > 1e-4 and absf(dist - 10.0) > 1e-3 and absf(minf(top, dist * 3.2) - 0.2) > 1e-4:
 			worst_old = maxf(worst_old, maxf(maxf(absf(st[GuestDraw.SX] - pos.x), absf(st[GuestDraw.SZ] - pos.z)), maxf(absf(st[GuestDraw.SY] - pos.y), absf(angle_difference(st[GuestDraw.SYAW], rot)))))
 			if (want & GuestDraw.MOVING != 0) != was_moving:
 				worst_old = 1.0
-		if k == null:
-			continue
 		t0 = Time.get_ticks_usec()
-		var got := GuestDraw.follow_native(k, 0, dt, at.x, at.z, yaw, lead.x, lead.z, slot.x, slot.z, face, top, lead_yaw, map)
+		var got: int = k.follow(0, dt, lead.x, lead.z, slot.x, slot.z, face, top, lead_yaw)
 		k_usec += Time.get_ticks_usec() - t0
 		if got != want:
 			codes_differ += 1
-		for f in [GuestDraw.SX, GuestDraw.SY, GuestDraw.SZ, GuestDraw.SYAW]:
-			var b: float = k.get(0, f)
+		for f: int in [GuestDraw.SX, GuestDraw.SY, GuestDraw.SZ, GuestDraw.SYAW]:
+			var b: float = k.get_f(0, f)
 			worst = maxf(worst, absf(st[f] - b) / maxf(1.0, absf(st[f])))
 	_check(moving > 10000 and jumps > 5000, "the made-up followers walk (%d), stand and rejoin at once (%d)" % [moving, jumps])
 	_check(worst_old < 2e-4, "follow_gd gives what a follower's step gave before (worst %s m)" % String.num_scientific(worst_old))
-	if k != null:
-		_check(codes_differ == 0 and worst < 1e-9, "the kernel's follow gives the script's (%d answers differ, worst %s)" % [codes_differ, String.num_scientific(worst)])
-		print("GUEST speed: follow in GDScript %.0f ns a guest, native %.0f ns" % [gd_usec * 1000.0 / tries, k_usec * 1000.0 / tries])
+	_check(codes_differ == 0 and worst < 1e-9, "the kernel's follow gives the script's (%d answers differ, worst %s)" % [codes_differ, String.num_scientific(worst)])
+	print("GUEST speed: follow in GDScript %.0f ns a guest, native %.0f ns" % [gd_usec * 1000.0 / tries, k_usec * 1000.0 / tries])
+	# (Row 0 is put back as it was for the views.)
 
 
 ## The buffers for several views from both, and against the old renderer's sums.
-func _views(st: PackedFloat64Array, k: Variant) -> void:
+func _views(st: PackedFloat64Array, k: GuestKernel) -> void:
 	var variants := 6
+	for f in GuestDraw.ROW:
+		k.set_f(0, f, st[f])
 	# Some are hidden, some not drawn yet, one hidden but walking to a bus, some lying.
 	for i in GUESTS:
 		var o := i * GuestDraw.ROW
@@ -275,20 +1164,9 @@ func _views(st: PackedFloat64Array, k: Variant) -> void:
 			st[o + GuestDraw.HEADYAW] = 0.3
 		if i % 19 == 0:
 			st[o + GuestDraw.ROTX] = -1.45
-		if k != null:
-			for field in [GuestDraw.FLAGS, GuestDraw.STRIDE, GuestDraw.HEADK, GuestDraw.HEADYAW, GuestDraw.ROTX]:
-				k.set(i, field, st[o + field])
+		for field: int in [GuestDraw.FLAGS, GuestDraw.STRIDE, GuestDraw.HEADK, GuestDraw.HEADYAW, GuestDraw.ROTX]:
+			k.set_f(i, field, st[o + field])
 	var hidden_ok := true
-	if k != null:
-		var a: PackedInt32Array = k.undrawn()
-		var b := PackedInt32Array()
-		for i in GUESTS:
-			var f := int(st[i * GuestDraw.ROW + GuestDraw.FLAGS])
-			if f & GuestDraw.IN_PARK != 0 and f & GuestDraw.DRAWN == 0 and (f & GuestDraw.HIDDEN == 0 or f & GuestDraw.BUS_WALK != 0):
-				b.append(i)
-		_check(a == b and not b.is_empty(), "undrawn lists the same guests (%d)" % b.size())
-		if a != b:
-			print("DBG ", a, " ", b)
 	# Everyone, no planes: against the old renderer's sums, guest by guest.
 	var all := GuestDraw.render_gd(st, Vector3(250, 30, 250), 1.0e6, PackedFloat32Array(), 3.0, variants)
 	var next := PackedInt32Array()
@@ -324,8 +1202,6 @@ func _views(st: PackedFloat64Array, k: Variant) -> void:
 		sizes_ok = sizes_ok and all[v].size() == next[v] * GuestDraw.INSTANCE
 	_check(sizes_ok and count > 200, "render_gd draws who is in the park and not hidden (%d of %d)" % [count, GUESTS])
 	_check(worst_old < 2e-5, "and writes what the renderer wrote before (worst %s)" % String.num_scientific(worst_old))
-	if k == null:
-		return
 	# Several views, culled by distance and by planes: the kernel against the script.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
@@ -363,6 +1239,8 @@ func _views(st: PackedFloat64Array, k: Variant) -> void:
 	print("GUEST speed: render of %d guests in GDScript %.0f us, native %.0f us" % [GUESTS, gd_usec / 24.0, k_usec / 24.0])
 
 
+# --- The park's own guests -------------------------------------------------------
+
 ## Rows are given and taken back with the guests, and the park's are all there.
 func _slots() -> void:
 	var in_park := 0
@@ -381,12 +1259,92 @@ func _slots() -> void:
 	_check(walking > 0, "and guests are walking where they are drawn (%d)" % walking)
 	var g := Visitor.new()
 	var id := g._gid
+	var st := PackedFloat64Array()
+	st.resize(GuestDraw.ROW)
+	_blank(st, 0)
+	var fresh := true
+	for f in GuestDraw.ROW:
+		var a: float = GuestDraw.kernel.get_f(id, f)
+		fresh = fresh and (a == st[f] or (is_nan(a) and is_nan(st[f])))
+	_check(fresh and g.state == Visitor.S.PAUSE and g.energy == 1.0 and g._route.is_empty(), "a new guest's row starts as the script's guest does")
 	g.draw_pos = Vector3(1, 2, 3)
 	g.stride = 0.4
 	g.hidden = true
+	g.hunger = 0.7
+	g.frozen = true
+	g._route = [Vector3(1, 0, 2), Vector3(3, 0, 4)]
 	var flags := int(GuestDraw.get_f(id, GuestDraw.FLAGS))
-	_check(GuestDraw.owners[id] == g and g.draw_pos == Vector3(1, 2, 3) and is_equal_approx(g.stride, 0.4) and flags & GuestDraw.HIDDEN != 0 and flags & GuestDraw.IN_PARK == 0, "a new guest has a row of its own, not yet in the park")
+	_check(GuestDraw.owners[id] == g and g.draw_pos == Vector3(1, 2, 3) and is_equal_approx(g.stride, 0.4) and flags & GuestDraw.HIDDEN != 0 and flags & GuestDraw.FROZEN != 0 and flags & GuestDraw.IN_PARK == 0 and g._route.size() == 2 and g._route_n() == 2,
+			"a new guest has a row of its own, not yet in the park")
 	g.free()
 	var h := Visitor.new()
-	_check(GuestDraw.owners[id] == h and h.draw_pos == Vector3.ZERO and h.stride == 0.0 and not h.hidden and int(GuestDraw.get_f(id, GuestDraw.FLAGS)) & GuestDraw.HIDDEN == 0, "a freed guest's row is given to the next, wiped")
+	_check(GuestDraw.owners[id] == h and h.draw_pos == Vector3.ZERO and h.stride == 0.0 and not h.hidden and h.hunger == 0.0 and h._route.is_empty() and int(GuestDraw.get_f(id, GuestDraw.FLAGS)) & GuestDraw.HIDDEN == 0,
+			"a freed guest's row is given to the next, wiped")
 	h.free()
+
+
+## The park's guests on the tick: what the rows say of the parties and the
+## cells of who is on foot, and one guest stepped by hand.
+func _park() -> void:
+	var map: ParkMap = Game.map
+	var k := GuestDraw.kernel
+	Party.sync_all()
+	var followers := 0
+	var wrong := 0
+	for v in Game.visitors:
+		if v.dead:
+			continue
+		var named := int(k.get_f(v._gid, GuestDraw.LEADER))
+		if v.is_follower():
+			followers += 1
+			var lead := v.party.leader
+			if named != lead._gid:
+				wrong += 1
+			elif v.emergency == "" and lead.emergency == "" and v.state != lead.state and not (lead.state == Visitor.S.USE and v.state == Visitor.S.PAUSE):
+				wrong += 1
+		elif named >= 0:
+			wrong += 1
+	_check(followers > 20 and wrong == 0, "the rows of those who follow name their leaders, and they do what the leader does (%d followers, %d wrong)" % [followers, wrong])
+	k.index(map.n, Game.CELL, ParkSim.PERSONAL_SPACE, ParkSim.PUSH_MAX)
+	var on_foot := 0
+	var missing := 0
+	var listed := 0
+	for v in Game.visitors:
+		if v.hidden or v.dead:
+			continue
+		on_foot += 1
+		if not ParkSim.people_at(map.idx_v(map.world_to_cell(v.position))).has(v):
+			missing += 1
+	for i in map.n * map.n:
+		listed += k.cell_count(i)
+	_check(on_foot > 50 and missing == 0 and listed == on_foot, "the cells list every guest on foot (%d, %d missing, %d listed)" % [on_foot, missing, listed])
+	ParkSim.count_crowds()
+	var counted := 0
+	for c in ParkSim.crowd:
+		counted += c
+	_check(counted == on_foot and ParkSim.crowd_side > 0, "and the crowd's blocks count them (%d)" % counted)
+	# One guest by hand: a route is walked, and what is left of it can be read.
+	var w := Visitor.new()
+	w.setup(map.entrance_cell, Game.next_visitor_number())
+	Game.entities.add_child(w)
+	var from := map.cell_center(map.entrance_cell)
+	w.position = from
+	w.state = Visitor.S.WALK
+	var to := from + Vector3(3.0, 0.0, 0.0)
+	w._route = [from + Vector3(1.5, 0.0, 0.0), to]
+	w._route_version = map.graph_version
+	var steps := 0
+	while w._route_n() > 0 and steps < 100:
+		GuestDraw.kernel.walk_one(w._gid, 0.125, map.graph_version)
+		steps += 1
+	_check(steps > 5 and steps < 40 and absf(w.position.x - to.x) < 0.01 and absf(w.position.z - to.z) < 0.01 and is_equal_approx(w.position.y, map.ground_y(w.position.x, w.position.z)),
+			"a guest walks the route it is given (%d steps of an eighth of a second for 3 m)" % steps)
+	# Drawn by hand, it follows.
+	Visitor.eye = Vector3.INF
+	w.position = from
+	for f in 30:
+		w._present(0.05)
+	# (Within the lane the crowd gives a walker on a path this wide.)
+	_check(w._drawn and w.draw_pos.distance_to(from) < w._place.length() + 0.3, "and is drawn where it stands (%.1f m from the route's line, its lane %.1f m)" % [w.draw_pos.distance_to(from), w._place.length()])
+	Game.entities.remove_child(w)
+	w.free()

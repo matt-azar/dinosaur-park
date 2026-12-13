@@ -11,6 +11,17 @@ const KINDS := ["manager", "paleo"]
 var kind := "manager"
 
 var _s := 1.0
+var _raw := false   # the copy that paints a face's picture: always shape by shape
+
+## The faces as pictures, by kind and size in pixels: "manager:40" -> the
+## texture, or while it is being made the faces that wait for it. A face is
+## some fifty shapes and each was one or two draw calls in every frame it was
+## on screen: three advice cards came to about 400 draw calls, more than the
+## whole park on the Low preset (measured on Matt's laptop, 2026-12-12). So a
+## face is painted once into a small viewport of its own, kept as a texture
+## and shown as one rectangle. Until the picture is there (a few frames) the
+## face is drawn shape by shape as before.
+static var _pictures := {}
 
 
 func _init(k := "manager", px := 56.0) -> void:
@@ -27,6 +38,15 @@ static func has(k: String) -> bool:
 
 func _draw() -> void:
 	_s = minf(size.x, size.y)
+	var picture := _picture()
+	if picture != null:
+		draw_texture_rect(picture, Rect2(Vector2.ZERO, Vector2(_s, _s)), false)
+		return
+	_paint()
+
+
+## The face shape by shape.
+func _paint() -> void:
 	if kind == "paleo":
 		_paula()
 	else:
@@ -39,6 +59,67 @@ func _draw() -> void:
 	frame.set_corner_radius_all(roundi(_s * 0.12))
 	frame.anti_aliasing = true
 	draw_style_box(frame, Rect2(Vector2.ZERO, Vector2(_s, _s)))
+
+
+## This face's picture at the size it has on screen, or null while there is
+## none yet (and it is asked for).
+func _picture() -> Texture2D:
+	if _raw or not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return null
+	# In screen pixels, so the picture is as sharp as the shapes were. Never
+	# less than the interface scale: a card may be drawn first while it grows.
+	var px := ceili(_s * maxf(Settings.ui_scale, get_global_transform_with_canvas().get_scale().x))
+	if px < 8 or px > 512:
+		return null
+	var key := "%s:%d" % [kind, px]
+	var got: Variant = _pictures.get(key)
+	if got is Texture2D:
+		return got
+	if got == null:
+		_pictures[key] = [self]
+		_bake(kind, px, key)
+	elif not (got as Array).has(self):
+		(got as Array).append(self)
+	return null
+
+
+## Paints face `k` once at `px` pixels and keeps the picture under `key`.
+static func _bake(k: String, px: int, key: String) -> void:
+	var view := SubViewport.new()
+	view.name = "PortraitPicture"
+	view.size = Vector2i(px, px)
+	view.transparent_bg = true
+	view.disable_3d = true
+	view.gui_disable_input = true
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var art := Portrait.new(k, px)
+	art._raw = true
+	art.size = Vector2(px, px)
+	view.add_child(art)
+	(Engine.get_main_loop() as SceneTree).root.add_child.call_deferred(view)
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	var image := view.get_texture().get_image()
+	view.queue_free()
+	if image == null or image.is_empty():
+		_pictures.erase(key)
+		return
+	# Drawn over nothing, a half see-through pixel holds its color times its
+	# alpha: divide it out, so the picture blends like the shapes did.
+	image.convert(Image.FORMAT_RGBA8)
+	var data := image.get_data()
+	for i in range(0, data.size(), 4):
+		var a := data[i + 3]
+		if a > 0 and a < 255:
+			for c in 3:
+				data[i + c] = mini(255, (data[i + c] * 255 + a / 2) / a)
+	image = Image.create_from_data(px, px, false, Image.FORMAT_RGBA8, data)
+	image.fix_alpha_edges()
+	var waiting: Array = _pictures[key]
+	_pictures[key] = ImageTexture.create_from_image(image)
+	for face: Variant in waiting:
+		if is_instance_valid(face):
+			(face as Portrait).queue_redraw()
 
 
 # --- Shapes (unit coordinates) ---------------------------------------------------

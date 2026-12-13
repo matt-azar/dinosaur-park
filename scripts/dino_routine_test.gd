@@ -10,6 +10,7 @@ var start_day := 0
 var midpoint_nap := false
 var replied := false
 var only_fish := false   # --fishtest: only _check_fish, at once
+var run_speed := 1.0      # the run's own speed, put back for the checks after the day
 
 
 func _process(_delta: float) -> void:
@@ -22,6 +23,10 @@ func _process(_delta: float) -> void:
 	if start_day == 0:
 		Game.day_time = 0.0
 		start_day = Game.day
+		# The ordinary day is only watched, so it passes at 4x (a quarter of the
+		# frames, the same activities); the checks after it run at the run's own speed.
+		run_speed = Game.speed
+		Game.set_speed(4.0)
 		for d in Game.dinosaurs:
 			traits[d.routine.temperament] = true
 		for offset in [Vector2i(-15, 33), Vector2i(-14, 32), Vector2i(-14, 34)]:
@@ -35,6 +40,7 @@ func _process(_delta: float) -> void:
 		replied = replied or d.routine.familiar != -1
 	if start_day == Game.day:
 		return
+	Game.set_speed(run_speed)
 	_check(traits.size() > 1, "hatchlings have distinct temperaments")
 	for activity in [Dinosaur.State.EAT, Dinosaur.State.DRINK, Dinosaur.State.FOLLOW, Dinosaur.State.GREET,
 			Dinosaur.State.WATCH, Dinosaur.State.PATROL, Dinosaur.State.INVESTIGATE]:
@@ -82,7 +88,7 @@ func _check_interruptions() -> void:
 	_stand(b, c + Vector2i(2, 0))
 	_check(a.routine._near_companion(b), "within greeting distance")
 	_check(a.routine._greet(b), "pair accepts greeting")
-	a.tranquilize(20.0)
+	a.dart(20.0)
 	b._act(2.0)
 	_check(b.state == Dinosaur.State.IDLE and b.routine.familiar == -1, "no answer from a sedated partner")
 
@@ -98,7 +104,7 @@ func _check_interruptions() -> void:
 
 	for d in Game.dinosaurs:
 		if d.species == a.species and d != a and d != b:
-			d.tranquilize(20.0)
+			d.dart(20.0)
 	_stand(a, c)
 	_stand(b, c + Vector2i(5, 0))
 	a.growth = 0.2
@@ -126,6 +132,7 @@ func _check_interruptions() -> void:
 	a.thirst = 0.95
 	a._decide()
 	_check(a.state == Dinosaur.State.TO_WATER, "thirst interrupts dozing")
+	_check(Animals.K.drink_edge(a._goal_cell.x, a._goal_cell.y) >= 0, "it makes for a bank it can drink at, as goats do")
 
 	_stand(a, c)
 	_stand(b, c + Vector2i(-3, 0))
@@ -166,7 +173,7 @@ func _check_pack_hunt() -> void:
 	first.hunger = 0.65
 	second.hunger = 0.1
 	var r := Game.map.region_of(c)
-	_check(first._find_prey(r) == null, "lone raptor declines adult herbivores")
+	_check(Predation.pick(first, r, Predation.DINOS) == null, "lone raptor declines adult herbivores")
 	second.hunger = 0.65
 	first._decide()
 	second._decide()
@@ -227,6 +234,13 @@ func _check_ambush() -> void:
 	var cx := Game.map_cells / 2
 	for g in Game.livestock.animals.duplicate():
 		g.remove()
+	# Alone in the exhibit: what the earlier parts left by the pond (where
+	# they stand depends on every step before, and on how each one steers
+	# round the others) would stand in its way to the water or take the goat.
+	var pen := map.region_of(Vector2i(cx + 14, 30))
+	for d in Game.dinosaurs.duplicate():
+		if map.region_of(d.cell()) == pen:
+			d.remove()
 	var croc := BuildTool.spawn_dino("deinosuchus", Vector2i(cx + 14, 30))
 	var home := map.region_of(croc.cell())
 	_check(croc.swims() and croc.water_habitat.has_pool(croc), "the Deinosuchus has the pond to swim in")
@@ -267,6 +281,10 @@ func _check_ambush() -> void:
 	_check(map.is_walkable(croc.cell()) and map.region_of(croc.cell()) == home, "it comes out on its own exhibit's land")
 	_check(croc.state in [Dinosaur.State.HUNT, Dinosaur.State.TO_FOOD, Dinosaur.State.EAT], "and the hunt goes on from there (state %d)" % croc.state)
 	print("AMBUSHTEST lunged %s, goat dead %s, croc on land %s" % [lunged, goat.dead, map.is_walkable(croc.cell())])
+	# From the water it judges what it can take by the chase's limit (Matt,
+	# 2026-12-13): starving, four times its own health (a flat 2.4 before).
+	croc.hunger = 0.9
+	_check(is_equal_approx(Predation.might(croc).x, croc.rated_health() * 4.0), "a starving lurker judges prey as a chase does (%.0f)" % Predation.might(croc).x)
 	goat.remove()
 	croc.remove()
 
@@ -416,7 +434,7 @@ func _check_stray(q: Dinosaur, pen: Vector2i) -> void:
 	_check(spot != ParkMap.NO_CELL and map.is_region_public(map.region_of(spot)), "to public ground")
 	if spot == ParkMap.NO_CELL:
 		return
-	seed(31)
+	Animals.seed_all(31)
 	q.state = Dinosaur.State.WANDER
 	q.fish_poor = 100000.0
 	q.hunger = 0.9
@@ -1020,7 +1038,7 @@ func _check_needs(feeder: Building, ground: Vector2i) -> void:
 	var here := goat.cell()
 	for dx in range(-2, 3):
 		for dz in range(-2, 3):
-			stock._pasture[Vector2i(here.x / Livestock.PATCH + dx, here.y / Livestock.PATCH + dz)] = Vector2(0.0, stock.grass_clock)
+			stock.set_patch(Vector2i(here.x / Livestock.PATCH + dx, here.y / Livestock.PATCH + dz), 0.0)
 	goat.hunger = 0.8
 	goat._wait = 0.0
 	Game.day_time = 0.4
@@ -1069,7 +1087,7 @@ func _check_needs(feeder: Building, ground: Vector2i) -> void:
 	var thin := stock.release(feeder, ground, "goat")
 	for dx in range(-1, 2):
 		for dz in range(-1, 2):
-			stock._pasture[Vector2i(ground.x / Livestock.PATCH + dx, ground.y / Livestock.PATCH + dz)] = Vector2(0.0, stock.grass_clock)
+			stock.set_patch(Vector2i(ground.x / Livestock.PATCH + dx, ground.y / Livestock.PATCH + dz), 0.0)
 	thin.hunger = 1.0
 	thin.health = 0.0005
 	_run_stock(2.0)
@@ -1080,7 +1098,7 @@ func _check_needs(feeder: Building, ground: Vector2i) -> void:
 	for e in pen:
 		map.remove_fence(e)
 	map.ensure_regions()
-	stock._pasture.clear()
+	stock.regrow_all()
 
 
 ## Wild goats and pigs (Matt, 2026-12-09): counted only near a guest, a few
@@ -1217,7 +1235,7 @@ func _check_wild(feeder: Building, ground: Vector2i) -> void:
 		"a hungry pig eats of a goat's carcass, and no vultures come while it is there (%s, %.1f kg gone, hunger %.2f)" % [hog.state, meat0 - body.meat, hog.hunger])
 	hog.remove()
 	var meat1 := body.meat
-	_run_stock(body.vulture_wait() + 12.0)
+	_run_stock(Carcass.vulture_wait(body) + 12.0)
 	_check(body.lonely and body.meat < meat1 - 8.0, "vultures strip a carcass left alone in the wild (%.0f kg in 12 s)" % (meat1 - body.meat))
 	var gone := 0.0
 	while is_instance_valid(body) and not body.is_queued_for_deletion() and gone < 120.0:
@@ -1293,15 +1311,16 @@ func _check_track_bridge() -> void:
 	_check(String(plan.get("problem", "")) == "", "a track bridge can be planned (%s)" % String(plan.get("problem", "")))
 	if String(plan.get("problem", "")) != "":
 		return
-	var before := map.dino_graph.get_id_path(map.idx_v(west), map.idx_v(east)).size()
+	var before := map.dino_path(map.idx_v(west), map.idx_v(east)).size()
 	map.build_bridge(plan, ParkMap.BRIDGE_TRACK)
 	var mid: Vector2i = (plan["line"] as Array)[(plan["line"] as Array).size() / 2]
-	var after := map.dino_graph.get_id_path(map.idx_v(west), map.idx_v(east)).size()
+	var after := map.dino_path(map.idx_v(west), map.idx_v(east)).size()
 	_check(map.is_water(mid) and map.is_walkable(mid), "the deck is open to dinosaurs")
 	_check(after > 0 and (before == 0 or after < before), "the way over the bridge is the short one (%d cells, %d before)" % [after, before])
 	var d := BuildTool.spawn_dino("triceratops", west)
 	d.hunger = 0.0
 	d.thirst = 0.0
+	_check(d._drinking_edge() != west + Vector2i(1, 0), "it does not drink the water under the deck")
 	_check(d._route_to(east), "a Triceratops plans its way across")
 	d.state = Dinosaur.State.WANDER
 	var on_deck := false
@@ -1410,10 +1429,7 @@ static func wild_run(arg: String) -> void:
 			herds[stock._band_key(a)] = true
 			if a.hunger > 0.7:
 				hungry += 1
-		var bare := 0
-		for key: Vector2i in stock._pasture:
-			if stock.pasture(key * Livestock.PATCH) < 0.3:
-				bare += 1
+		var bare := stock.bare_patches(0.3)
 		print("STOCKRUN day %3d: %4d goats %4d pigs, %3d herds, born %3d, old age %3d, starved %3d, hungry %3d, bare patches %d" % [day + 1, stock.count("goat"), stock.count("pig"), herds.size(), stock.born - born0, stock.aged - aged0, stock.starved - starved0, hungry, bare])
 		born0 = stock.born
 		aged0 = stock.aged

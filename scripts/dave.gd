@@ -21,7 +21,7 @@ extends RefCounted
 ## Tools a project unlocks that are not buildings: key -> name.
 const TOOLS := {
 	"road": "Roads", "bridge_foot": "Footbridges", "bridge_road": "Road bridges",
-	"causeway": "Causeways", "track": "Tour track", "high_fence": "High-security fence",
+	"track": "Tour track", "high_fence": "High-security fence",
 }
 ## What a need is called, and the guest thoughts about going without.
 const NEED_THOUGHTS := {
@@ -40,7 +40,7 @@ const TOPIC := {
 	"goals": "the objectives", "weather": "the weather", "urgent": "what to do next", "buildings": "which buildings we have",
 	"broken": "breakdowns", "safety": "safety", "scenery": "the grounds", "buses": "the bus",
 	"how_rating": "how the rating works", "how_excite": "how guests enjoy the dinosaurs", "how_needs": "how far guests walk",
-	"how_fences": "how fences work", "how_care": "what dinosaurs need", "how_newdinos": "how to get dinosaurs",
+	"how_fences": "how fences work", "how_care": "what dinosaurs need", "how_newdinos": "how to get dinosaurs", "how_sell": "selling dinosaurs",
 	"how_staff": "what the staff do", "how_money": "how to make money", "how_controls": "the controls",
 	"species_info": "a species", "building_info": "a building", "how_storms": "storms", "how_save": "saving and settings",
 	"how_medical": "first aid",
@@ -218,8 +218,6 @@ static func _tool_text(key: String) -> String:
 			return "A path on a deck: drag the Path tool straight across water and it builds one, or across a road for an arched one over the traffic. %s for each cell of bridge." % _m(Game.COST_FOOTBRIDGE)
 		"bridge_road":
 			return "A road on a deck over water, as wide as the road: drag the Road tool straight across the water and it builds one. %s for each cell of deck." % _m(Game.COST_ROAD_BRIDGE)
-		"causeway":
-			return "A bank of earth across water to build on, %s a cell." % _m(Game.COST_CAUSEWAY)
 		"track":
 			return "The track the safari jeeps follow. It is two cells wide, may pass through a fence by a gate, and bridges water it is dragged across. %s a cell." % _m(Game.COST_TRACK)
 		"high_fence":
@@ -401,6 +399,25 @@ func _a_fee(_q2: Dictionary) -> Dictionary:
 
 func _a_prices(q: Dictionary) -> Dictionary:
 	var type := String(q["building"])
+	if type != "" and ShopItems.has_items(type):
+		# A shop with a range of items: each one against its fair price.
+		var off: Array[String] = []
+		for it: Dictionary in ShopItems.of(type):
+			var k := ShopItems.key(type, String(it["id"]))
+			if Game.price_of(k) != Game.fair_of(k):
+				off.append("%s %s (fair %s)" % [ShopItems.name_of(it), _m(Game.price_of(k)), _m(Game.fair_of(k))])
+		var span := ShopItems.price_range(type)
+		var text := "The %s sells %d items from %s to %s." % [_name_of(type), ShopItems.of(type).size(), _m(span.x), _m(span.y)]
+		text += (" Off the fair price: %s." % _join(off)) if not off.is_empty() else " Every one is at the price guests think fair."
+		var refused := 0
+		for b in _of_type(type):
+			refused += b.refusals
+		if refused > 0:
+			text += " %s left without buying because of the prices." % _n(refused, "guest has", "guests have")
+		if Game.count_buildings_of_type(type) == 0:
+			text += " We haven't built one yet."
+		var advice := _advice(["price:" + type])
+		return _say(text + _advice_text(advice), {"window": "park"}, advice)
 	if type != "" and Game.BUILDINGS.has(type) and int(Game.BUILDINGS[type].get("price", 0)) > 0:
 		var fair := int(Game.BUILDINGS[type]["price"])
 		var cur := Game.price_of(type)
@@ -423,15 +440,16 @@ func _a_prices(q: Dictionary) -> Dictionary:
 	var over: Array[String] = []
 	var under: Array[String] = []
 	var fine := 0
-	for key: String in Game.BUILDINGS:
-		var fair := int(Game.BUILDINGS[key].get("price", 0))
-		if fair <= 0 or Game.count_buildings_of_type(key) == 0:
+	for key: String in Game.price_keys():
+		var fair := Game.fair_of(key)
+		if fair <= 0 or Game.count_buildings_of_type(ShopItems.type_of(key)) == 0:
 			continue
 		var cur := Game.price_of(key)
+		var what := _name_of(key) if not ShopItems.is_item_key(key) else "%s %s" % [_name_of(ShopItems.type_of(key)), Game.price_name(key).to_lower()]
 		if cur > fair * 1.05:
-			over.append("%s %s (fair %s)" % [_name_of(key), _m(cur), _m(fair)])
+			over.append("%s %s (fair %s)" % [what, _m(cur), _m(fair)])
 		elif cur < fair * 0.95:
-			under.append("%s %s (fair %s)" % [_name_of(key), _m(cur), _m(fair)])
+			under.append("%s %s (fair %s)" % [what, _m(cur), _m(fair)])
 		else:
 			fine += 1
 	var text := ""
@@ -833,7 +851,7 @@ func _a_unlock(q: Dictionary) -> Dictionary:
 			return _say("We already have %s. %s %s, so you can build more from the build bar." % [_n(mine.size(), what, what.trim_suffix("s") + "s"), what,
 				"needs no research" if id == "" else "is unlocked (%s is done)" % Game.TECH[id]["name"]], {"cell": mine[0].origin})
 		return _say("%s %s: you can build it now from the build bar%s." % [what, "needs no research" if id == "" else "is unlocked (%s is done)" % Game.TECH[id]["name"],
-			"" if id != "" or key != "entrance" else " (it's the first thing a new park places)"], {"tool": tool} if not tool.is_empty() else {})
+			"" if id != "" or key != "entrance" else " (it opens the park, once we have the Headquarters and a dinosaur in an exhibit)"], {"tool": tool} if not tool.is_empty() else {})
 	return _say("%s comes with the %s project. %s" % [what, Game.TECH[id]["name"], _project_line(id)], show, _advice(["research:" + id]))
 
 
@@ -1106,9 +1124,16 @@ func _a_buses(_q2: Dictionary) -> Dictionary:
 		if id != "" and not Game.research.unlocked.has(id):
 			text += " It needs the %s project first." % Game.TECH[id]["name"]
 		return _say(text, {}, _advice(["build:bus"]))
-	var text := "%s, %d of %d drivers employed, %s on the route (%d built)." % [_n(depots, "bus depot"), st.employed("bus_depot"), st.capacity("bus_depot"), _n(st.bus_route.size(), "stop"), stops]
+	var text := "%s, %d of %d drivers employed." % [_n(depots, "bus depot"), st.employed("bus_depot"), st.capacity("bus_depot")]
+	# Each depot runs its own line round the stops nearest it (BusLines).
+	for line in st.bus.lines:
+		text += " Line %d calls at %d stops with %s, %s." % [line.number, line.stops.size(), _n(line.buses.size(), "bus", "buses"), BusLines.every(line)]
+	if st.bus.lines.size() > 1:
+		text += " Guests change lines where two lines share a stop."
 	if st.bus_route.size() < 2:
-		text += " A bus needs at least two stops, each beside a path and a road, to run."
+		text += " No line runs yet. A bus needs at least two stops, each beside a path and a road, to run, and it never crosses a fence."
+	elif st.bus_route.size() < stops:
+		text += " %d of the %d stops are on no line: a stop needs a path and a road beside it." % [stops - st.bus_route.size(), stops]
 	if not Game.feedback.is_empty():
 		text += " %d%% of recent guests took the bus, and %d%% waited for one that never came." % [_pct(float(said.get("bus", 0.0))), _pct(float(said.get("bus_slow", 0.0)))]
 	var advice := _advice(["staff:bus_depot", "build:bus"])
@@ -1144,7 +1169,7 @@ func _a_how_fences(q: Dictionary) -> Dictionary:
 	var text := ""
 	var sp := String(q["species"])
 	if sp != "":
-		text = "A %s %s. " % [_species_name(sp), "breaks ordinary fence: it needs high-security fence all the way round" if int(Game.SPECIES[sp].get("security", 0)) > 0 else "is held by ordinary fence, as long as it's kept comfortable"]
+		text = "A %s %s. " % [_species_name(sp), "breaks ordinary fence: it needs high-security fence all the way around" if int(Game.SPECIES[sp].get("security", 0)) > 0 else "is held by ordinary fence, as long as it's kept comfortable"]
 	text += "An exhibit is ground closed off by fence, with no guest path inside. Ordinary fence is %s a section. High-security fence is %s, %d times as strong, and the only kind that holds %s. " % [
 		_m(int(kinds[0]["cost"])), _m(int(kinds[1]["cost"])), roundi(float(kinds[1]["hp"]) / float(kinds[0]["hp"])), _join(strong)]
 	text += "Unhappy animals and storms damage fences. Mechanics from a Maintenance Workshop mend them. Fences may stand in water. Click a fence to inspect or upgrade the whole run."
@@ -1182,13 +1207,32 @@ func _a_how_newdinos(_q2: Dictionary) -> Dictionary:
 		int(Game.HATCH_GENOME * 100.0), _time(Game.INCUBATION), Research.STUDY_LABS_MAX, Paleontologist.NAME], {"window": "research"})
 
 
+## Selling dinosaurs (Matt, 2026-12-13): a tenth of the egg's price.
+func _a_how_sell(q: Dictionary) -> Dictionary:
+	var how := "Click it, press Sell in its panel and click once more to be sure. A hatchling waiting in the hatchery is sold the same way from the Dinosaurs window. A loose one has to be caught first."
+	var sp := String(q["species"])
+	if sp != "":
+		var have := _alive(sp).size()
+		return _say("A buyer pays a tenth of the egg's price for %s: %s. %s We have %s." % [
+			Advisor.an(_species_name(sp)), _m(Game.sale_price(sp)), how, "none" if have == 0 else _n(have, _species_name(sp), _species_name(sp))], {"window": "dinos"})
+	var low := ""
+	var high := ""
+	for s: String in Game.SPECIES:
+		if low == "" or Game.sale_price(s) < Game.sale_price(low):
+			low = s
+		if high == "" or Game.sale_price(s) > Game.sale_price(high):
+			high = s
+	return _say("A buyer pays a tenth of what its egg cost, from %s for %s to %s for %s. %s" % [
+		_m(Game.sale_price(low)), Advisor.an(String(Game.SPECIES[low]["name"])), _m(Game.sale_price(high)), Advisor.an(String(Game.SPECIES[high]["name"])), how], {"window": "dinos"})
+
+
 func _a_how_staff(q: Dictionary) -> Dictionary:
 	var kind := String(q["staff"])
 	if kind != "":
 		return _say("%s: %s They cost %s a day each." % [Staff.role_name(kind), String(Staff.ROLE_NOTES.get(kind, "")), _m(Staff.wage(kind))], {"window": "staff"})
 	return _say("Staff come with their buildings, and you choose how many of each crew to employ in the Staff window. Wages are paid per person at the end of the day. "
 		+ "Rangers catch escaped dinosaurs and treat sick ones. Mechanics mend fences and broken-down buildings. Cleaners keep litter down. Landscapers mow and tend gardens. "
-		+ "Guest services survey the guests for the Feedback window. Tour and bus drivers run the rides. And I look the park over every three hours.", {"window": "staff"})
+		+ "Guest services survey the guests for the Feedback window. Tour and bus drivers run the rides. And I look the park over every hour and a half.", {"window": "staff"})
 
 
 func _a_how_money(_q2: Dictionary) -> Dictionary:
@@ -1206,29 +1250,31 @@ func _a_how_controls(q: Dictionary) -> Dictionary:
 				return true
 		return false
 	if any.call(["camera", "view", "zoom", "pan", "tilt", "screen", "map"]) and not any.call(["open"]):
-		return _say("Drag with the left button to move the view. Hold Ctrl or Alt and drag, or drag with the middle button, to turn it. The wheel zooms. W A S D also move it, Q and E turn it. Click the minimap (M) to jump.")
+		return _say("Drag with the left button to move the view. Hold Ctrl or Alt and drag, or drag with the middle button, to turn it. The wheel zooms. %s %s %s %s also move it, %s and %s turn it. Click the minimap (%s) to jump." % [Keys.short("forward"), Keys.short("left"), Keys.short("back"), Keys.short("right"), Keys.short("turn_left"), Keys.short("turn_right"), Keys.short("map")])
 	if any.call(["walk", "explore", "foot", "person"]):
-		return _say("Press %s to walk the park yourself, and %s again to come back. %s switches between third and first person. W A S D to walk, %s to walk or run, %s to talk to a guest or use what you're facing, %s beside a vehicle to drive it." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view"), Keys.label("run"), Keys.short("use"), Keys.short("drive")])
+		return _say("Press %s to walk the park yourself, and %s again to come back. %s switches between third and first person. %s %s %s %s to move, %s to walk or run, %s to talk to a guest or use what you're facing, %s beside a vehicle to drive it." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view"), Keys.short("forward"), Keys.short("left"), Keys.short("back"), Keys.short("right"), Keys.label("run"), Keys.short("use"), Keys.short("drive")])
 	if any.call(["pause", "speed", "fast", "slow", "time", "forward"]):
-		return _say("Space pauses. 1, 2 and 3 set normal, double and four times speed. The buttons are top right.")
+		return _say("%s pauses. %s, %s and %s set normal, double and four times speed. The buttons are top right." % [Keys.short("pause"), Keys.short("speed_1"), Keys.short("speed_2"), Keys.short("speed_3")])
 	if any.call(["delete", "remove", "demolish", "bulldoze", "knock", "sell", "rid"]):
-		return _say("Pick Bulldoze (X or Delete) and right-click what you want gone. The wheel sets the brush size.", {"tool": ["bulldoze", ""]})
+		return _say("Pick Bulldoze (%s) and right-click what you want gone. The wheel sets the brush size." % Keys.label("tool_bulldoze"), {"tool": ["bulldoze", ""]})
 	if any.call(["pond", "lake", "water", "ponds"]):
-		return _say("Pick Dig Pond (O) and right-click inside the enclosure. The wheel sets its size. Dinosaurs drink only from water inside their own fence.", {"tool": ["pond", ""]})
+		return _say("Pick Dig Pond (%s) and right-click inside the enclosure. The wheel sets its size. Dinosaurs drink only from water inside their own fence." % Keys.short("tool_pond"), {"tool": ["pond", ""]})
+	if any.call(["grass", "turf", "replant", "reseed", "bare", "dirt", "grazed", "overgrazed", "trampled"]):
+		return _say("Pick Grass under Terrain and right-click or drag over bare ground. It lays fresh turf, %s a square of %s, and only where the grass is worn. Left alone, bare ground takes %d days to grow back." % [_m(Game.COST_GRASS), Units.dist(Livestock.PATCH * Game.CELL), roundi(Livestock.REGROW_DAYS)], {"tool": ["grass", ""]})
 	if any.call(["raise", "lower", "flatten", "level", "terrain", "ground", "land", "hills"]):
-		return _say("U raises ground, J lowers it and L levels it. Right-click to use the tool and turn the wheel for the brush size (Ctrl + wheel still zooms).")
+		return _say("%s raises ground, %s lowers it and %s levels it. Right-click to use the tool and turn the wheel for the brush size (Ctrl + wheel still zooms)." % [Keys.short("tool_raise"), Keys.short("tool_lower"), Keys.short("tool_flatten")])
 	if any.call(["rotate", "turn", "spin"]):
-		return _say("While placing a building, R turns it a quarter turn.")
+		return _say("While placing a building, %s turns it a quarter turn." % Keys.short("rotate"))
 	if any.call(["select", "inspect", "click", "look"]):
 		return _say("Left-click anything (a guest, a dinosaur, a building, a fence) to inspect it on the right. Right-click uses the build tool you have picked.")
 	if any.call(["menu", "settings", "options", "windows"]):
-		return _say("Esc opens the menu (game, exercises, graphics, interface, sound, controls). The windows are on the dock down the left. N is mine, M the minimap.")
+		return _say("Esc opens the menu (game, graphics, interface, sound, controls, sandbox, achievements). Its Controls tab lists every key, and you can change them there. The windows are on the dock down the left. %s is mine, %s the minimap." % [Keys.short("advice"), Keys.short("map")])
 	if any.call(["move", "relocate"]):
-		return _say("Click a building and use Move in its panel. It costs %d%% of the building's price. Click a dinosaur and use Move in its panel (%s). The Park Entrance tool moves the entrance (%s)." % [roundi(Game.BUILDING_MOVE_SHARE * 100.0), _m(Game.MOVE_COST), _m(Game.ENTRANCE_MOVE_COST)])
+		return _say("Click a building and use Move in its panel. It costs %d%% of the building's price. Put a dinosaur to sleep, then use Move in its panel (%s). That takes a helicopter, so build a Helipad first. Nests move without one. The Park Entrance tool moves the entrance (%s)." % [roundi(Game.BUILDING_MOVE_SHARE * 100.0), _m(Game.MOVE_COST), _m(Game.ENTRANCE_MOVE_COST)])
 	var keys: Array[String] = []
 	for id: String in BuildTool.TOOL_KEYS:
 		keys.append("%s %s" % [Keys.short(id), BuildTool.TOOL_KEYS[id][2]])
-	return _say("Pick a tool from the bar at the bottom or by its key, then right-click to build. Left-click always inspects, left-drag moves the view. Keys: %s. Space pauses, 1 2 3 set the speed, Tab walks, M the minimap, N my window, Esc the menu." % ", ".join(keys))
+	return _say("Pick a tool from the bar at the bottom or by its key, then right-click to build. Left-click always inspects, left-drag moves the view. Keys: %s. %s pauses, %s %s %s set the speed, %s walks, %s the minimap, %s my window, Esc the menu." % [", ".join(keys), Keys.short("pause"), Keys.short("speed_1"), Keys.short("speed_2"), Keys.short("speed_3"), Keys.short("walk_mode"), Keys.short("map"), Keys.short("advice")])
 
 
 func _a_species_info(q: Dictionary) -> Dictionary:
@@ -1236,8 +1282,11 @@ func _a_species_info(q: Dictionary) -> Dictionary:
 	if sp != "":
 		var info: Dictionary = Game.SPECIES[sp]
 		var have := _alive(sp).size()
-		return _say("%s (%s). %s An egg costs %s. It draws guests %.1f times as well as the plainest animal and lives about %d years.%s Fossils: %s. We have %s." % [info["name"], info["diet"], info["desc"],
-			_m(int(info["cost"])), float(info["wow"]), int(info["life_years"]), " Needs high-security fence." if int(info.get("security", 0)) > 0 else "",
+		var life: Array = Wildlife.ECO[sp]["life"]
+		var whole := float(Game.research.genome.get(sp, 0.0)) >= 1.0
+		return _say("%s (%s). %s An egg costs %s. It draws guests %.1f times as well as the plainest animal and lives %d to %d days%s.%s Fossils: %s. We have %s." % [info["name"], info["diet"], info["desc"],
+			_m(int(info["cost"])), float(info["wow"]), int(life[0]), int(life[1]), "" if whole else " with its whole genome, less with ours",
+			" Needs high-security fence." if int(info.get("security", 0)) > 0 else "",
 			_join(_sites_for(sp)), "none" if have == 0 else str(have)], {"window": "research"})
 	var rows: Array[String] = []
 	var best := ""
@@ -1276,6 +1325,9 @@ func _a_building_info(q: Dictionary) -> Dictionary:
 		text += " Wages are %s a day." % _m(int(info["salaries"]))
 	if int(info.get("price", 0)) > 0:
 		text += " Guests pay %s (fair %s)." % [_m(Game.price_of(key)), _m(int(info["price"]))]
+	elif ShopItems.has_items(key):
+		var span := ShopItems.price_range(key)
+		text += " It sells %d items from %s to %s." % [ShopItems.of(key).size(), _m(span.x), _m(span.y)]
 	var id := Game.tech_for(key)
 	if id != "" and not Game.research.unlocked.has(id):
 		text += " It needs the %s project first." % Game.TECH[id]["name"]
@@ -1293,15 +1345,15 @@ func _a_how_storms(_q2: Dictionary) -> Dictionary:
 func _a_how_save(q: Dictionary) -> Dictionary:
 	var words: PackedStringArray = q["words"]
 	if words.has("exercises") or words.has("exercise") or words.has("scenarios") or words.has("scenario") or words.has("challenges"):
-		return _say("Exercises are set scenarios with a goal: Esc, then the Exercises tab, and pick one. The Goals window shows how you're doing.")
+		return _say("Exercises are set scenarios with a goal. Pick one under Exercises in the main menu (Esc, then Quit to main menu). The Goals window shows how you're doing.")
 	if words.has("sandbox") or words.has("free") or words.has("cheats") or words.has("unlock") or (words.has("money") and not words.has("save")):
-		return _say("Sandbox is in the Esc menu on the Game tab: it can grant money (booked as Grants, not income) and unlock all park development.")
+		return _say("Sandbox has its own tab in the Esc menu: it can grant money (booked as Grants, not income) and unlock all park development.")
 	if words.has("graphics") or words.has("sound") or words.has("volume") or words.has("music") or words.has("fps") or words.has("performance") or words.has("lag") \
 			or words.has("faster") or words.has("quality") or words.has("resolution") or words.has("stutter"):
-		return _say("Esc opens the menu: the Graphics tab has presets from low to Ultra and switches for the costly things, the Sound tab the volumes, Interface the size of the panels. If it runs slowly, drop a preset.")
+		return _say("Esc opens the menu: the Graphics tab has presets from Low to Ultra and switches for the costly things, the Sound tab the volumes, Interface the size of the panels. If it runs slowly, drop a preset.")
 	if words.has("map") or words.has("island") or words.has("bigger") or words.has("smaller") or words.has("larger") or words.has("new") or words.has("fresh") or words.has("another"):
-		return _say("Esc, Game tab: choose the map size there, then start a new park. The size applies to new parks, and a saved park keeps its own.")
-	return _say("Esc opens the menu. The Game tab saves and loads parks. F5 saves a quick save and F9 loads it. Guests in the park aren't saved, so a loaded park fills up again.")
+		return _say("Choose the island's size under New park in the main menu (Esc, then Quit to main menu). The size applies to new parks, and a saved park keeps its own.")
+	return _say("Esc opens the menu. The Game tab saves and loads parks. %s saves a quick save and %s loads it. Guests in the park aren't saved, so a loaded park fills up again." % [Keys.short("quick_save"), Keys.short("quick_load")])
 
 
 func _a_how_medical(_q2: Dictionary) -> Dictionary:
@@ -1321,7 +1373,7 @@ func _a_thanks(_q2: Dictionary) -> Dictionary:
 
 
 func _a_who(_q2: Dictionary) -> Dictionary:
-	return _say("%s, your park manager and chief adviser. I've been with the park since before it opened, and my office is the Park Headquarters. I go over the whole park every three park hours and tell you what I'd change. Ask me anything about the park or how it runs, and what's %s's to answer I'll put to her." % [Manager.NAME, Paleontologist.NAME])
+	return _say("%s, your park manager and chief adviser. I've been with the park since before it opened, and my office is the Park Headquarters. I go over the whole park every hour and a half and tell you what I'd change. Ask me anything about the park or how it runs, and what's %s's to answer I'll put to her." % [Manager.NAME, Paleontologist.NAME])
 
 
 func _a_help(_q2: Dictionary) -> Dictionary:

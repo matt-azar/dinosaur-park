@@ -11,7 +11,7 @@ extends Node
 ##   "title", "brief" (the briefing), "goal" (one line), "lesson" (what it teaches)
 ##   "cells", "seed"                 the island
 ##   "money", "fee"                  starting money and ticket price
-##   "prices": {type: price}         over- or under-priced shops to start with
+##   "prices": {type: price}         over- or under-priced shops to start with ("type/item" for one item of a shop that sells several, ShopItems)
 ##   "unlock": [tech ids] or ["all"] park development already done
 ##   "genome": {species: 0..1}       genomes already decoded
 ##   "guests": N                     guests already in the park at the start
@@ -42,7 +42,7 @@ const LIST := {
 		"brief": "The previous owners built big and priced high. The park has a fine herd, but the ticket costs far more than guests think fair, the stands overcharge, and half the buildings cost more to run than they bring in: two labs and two hatcheries with nothing to hatch, three ranger stations for a herd of herbivores. The bank wants to see a profit before the week is out.",
 		"goal": "Make a daily operating profit of $5,000 by the end of day 3.",
 		"cells": 128, "seed": 3, "money": 9000, "fee": 630,
-		"prices": {"food_stand": 52, "drinks_stand": 28, "souvenir_shop": 90},
+		"prices": {"food_stand": 52, "drinks_stand": 28, "souvenir_shop/tshirt": 90, "souvenir_shop/plush": 100, "souvenir_shop/fossil": 190},
 		"unlock": ["guest_services", "sanitation", "engineering", "catering"],
 		"guests": 12,
 		"layout": [
@@ -115,7 +115,7 @@ const LIST := {
 	"storm_season": {
 		"title": "Storm Season",
 		"lesson": "Weather, shelters and maintenance",
-		"brief": "The forecasters say four storms in two days, the last two severe. Lightning will chew at the fences and guests caught in the open will go home soaked and cross. There is no shelter in the park and nobody to mend anything.",
+		"brief": "The forecasters say four storms in two days, the last three severe. Lightning will chew at the fences and guests caught in the open will go home soaked and cross. There is no shelter in the park and nobody to mend anything.",
 		"goal": "Reach day 3 with a rating of 3 stars or more and no dinosaur loose.",
 		"cells": 192, "seed": 9, "money": 24000, "fee": 300,
 		"unlock": ["guest_services", "sanitation", "engineering", "security"],
@@ -140,7 +140,7 @@ const LIST := {
 	"five_star": {
 		"title": "Critics' Week",
 		"lesson": "Guest feedback and the park rating",
-		"brief": "A travel guide is sending reviewers for the next three days. The animals are fine, but the guests are not: food at one end, a single restroom, nowhere to sit or drink, and no good view of anything. Read the Feedback window, fix what it says, and win the guide's four stars.",
+		"brief": "A travel guide is sending reviewers for the next three days. The animals are fine, but the guests are not: food at one end, a single restroom, nowhere to sit or drink, and no good view of anything. Build a Guest Services Office, read the Feedback window, fix what it says, and win the guide's four stars.",
 		"goal": "Reach a park rating of 4 stars (from at least 30 guests) by the end of day 3.",
 		"cells": 192, "seed": 7, "money": 40000, "fee": 360,
 		"unlock": ["guest_services", "sanitation", "engineering", "catering", "safari", "exhibits"],
@@ -163,7 +163,7 @@ const LIST := {
 	"apex": {
 		"title": "Apex Exhibit",
 		"lesson": "High-security fences and big predators",
-		"brief": "The Tyrannosaurus genome is ready and the investors want it on show. A tyrant leans through ordinary fence as if it were string, so its enclosure needs high-security fence all round, water, and a livestock feeder, and the egg alone costs $34,000. The budget is tight: plan the pen before you buy anything.",
+		"brief": "The Tyrannosaurus genome is ready and the investors want it on show. A tyrant leans through ordinary fence as if it were string, so its enclosure needs high-security fence all around, water, and a livestock feeder, and the egg alone costs $34,000. The budget is tight: plan the pen before you buy anything.",
 		"goal": "Keep a Tyrannosaurus on show, contained by high-security fence with water, for a full minute.",
 		"cells": 192, "seed": 21, "money": 62000, "fee": 300,
 		"unlock": ["guest_services", "engineering", "security"],
@@ -202,11 +202,11 @@ var fired: Array[int] = []  # storms already brought on
 var _seen := {}             # visitors counted as bus riders (instance ids, this session)
 var _check_t := 0.0
 var _layer: CanvasLayer
-var _speed_before := 1.0
 
 
 func _ready() -> void:
 	name = "Exercise"
+	Sim.register("story", self)
 
 
 ## `edit`: opened from the developer tools (DevEdits) to build on: status
@@ -239,10 +239,8 @@ func from_dict(d: Dictionary) -> void:
 		fired.append(int(k))
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+## On the tick (slot "story"; 2026-12-12, docs/perf/tick-rest.md).
+func sim_tick(dt: float) -> void:
 	_storms()
 	_check_t += dt
 	if _check_t >= 1.0:
@@ -306,7 +304,7 @@ func _check(c: Array) -> Array:
 		"rating":
 			var n := Game.feedback.size()
 			var stars := "%.1f stars from %d guests" % [Game.rating, n] if n > 0 else "no guests have left yet"
-			return ["Rating %.1f stars from at least %d guests (now %s)" % [float(c[1]), int(c[2]), stars], n >= int(c[2]) and Game.rating >= float(c[1])]
+			return ["Rating %.1f stars from at least %d guests (now %s)" % [float(c[1]), int(c[2]), stars], Game.rating_counts(float(c[1]), int(c[2]))]
 		"contained":
 			var out := 0
 			for d in Game.dinosaurs:
@@ -384,9 +382,9 @@ func progress_lines() -> Array:
 	out.append([String(def["goal"]), status == "won"])
 	match status:
 		"won":
-			out.append(["Complete! Keep playing, or choose another exercise from the menu (Esc).", true])
+			out.append(["Complete! Keep playing, or pick another exercise from the main menu.", true])
 		"lost":
-			out.append(["Failed: %s Try again from the menu (Esc)." % reason, false])
+			out.append(["Failed: %s Start it again from Exercises in the main menu." % reason, false])
 	for c: Array in def["win"]:
 		var r := _check(c)
 		out.append(["  %s" % r[0], bool(r[1])])
@@ -422,16 +420,8 @@ func _lose_text(c: Array) -> String:
 func _finish(result: String, why: String) -> void:
 	status = result
 	reason = why
-	if result == "won":
-		Game.post("Exercise complete: %s!" % def["title"], "good")
-		Audio.ui("msg_objective")
-	else:
-		Game.post("Exercise failed: %s" % why, "alert")
+	Runs.announce(result == "won", ("Exercise complete: %s!" % def["title"]) if result == "won" else ("Exercise failed: %s" % why))
 	_show_result()
-
-
-func _headless() -> bool:
-	return DisplayServer.get_name() == "headless"
 
 
 func _show_briefing() -> void:
@@ -441,7 +431,7 @@ func _show_briefing() -> void:
 		fails.append(_lose_text(c))
 	if not fails.is_empty():
 		lines.append("It fails if: %s." % ", ".join(fails))
-	lines.append("Progress shows under the status bar and in the Goals window.")
+	lines.append("Progress shows in the Goals window.")
 	_dialog("Exercise: %s" % def["title"], "\n".join(lines), [["Begin", _close_dialog]], true)
 
 
@@ -469,63 +459,16 @@ func _open_menu() -> void:
 	Title.open(get_tree(), "exercises")
 
 
+## Briefing and result: the dialog every mode shares (`UiKit.modal`), the
+## park left clickable round it.
 func _dialog(title: String, text: String, buttons: Array, pause: bool) -> void:
 	_close_dialog()
-	if _headless():
-		return
-	_layer = CanvasLayer.new()
-	_layer.layer = 4
-	add_child(_layer)
-	_layer.scale = Vector2.ONE * Settings.ui_scale
-	var root := Control.new()
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.theme = Hud.make_theme()
-	root.size = Vector2(get_viewport().get_visible_rect().size) / Settings.ui_scale
-	_layer.add_child(root)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(center)
-	var panel := PanelContainer.new()
-	center.add_child(panel)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	panel.add_child(col)
-	var t := Label.new()
-	t.text = title
-	t.add_theme_font_size_override("font_size", 22)
-	t.add_theme_color_override("font_color", Hud.ACCENT)
-	col.add_child(t)
-	var body := Label.new()
-	body.text = text
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.custom_minimum_size = Vector2(520, 0)
-	col.add_child(body)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	row.add_theme_constant_override("separation", 8)
-	col.add_child(row)
-	for b: Array in buttons:
-		var btn := Button.new()
-		btn.text = b[0]
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.pressed.connect(b[1])
-		row.add_child(btn)
-	if pause and Game.speed > 0.0:
-		_speed_before = Game.speed
-		Game.speed = 0.0
+	_layer = UiKit.modal(self, title, text, buttons, pause)
 
 
 func _close_dialog() -> void:
-	if _layer != null:
-		_layer.queue_free()
-		_layer = null
-		if Game.speed == 0.0:
-			Game.set_speed(_speed_before)
-
-
-func dialog_open() -> bool:
-	return _layer != null
+	UiKit.close_modal(_layer)
+	_layer = null
 
 
 # --- Tests -----------------------------------------------------------------------

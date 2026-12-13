@@ -27,6 +27,9 @@ const MIN_FEEDBACK := 10
 const NAME := "Dave"
 ## Answers kept for the Manager window.
 const ASKED_KEPT := 3
+## An Employee Lodge that pays for itself in this many days or fewer is
+## important advice (the transport it saves, Staff.COMMUTE_COST).
+const LODGE_PAYBACK := 10
 ## The amenity for each kind of need: thoughts about it, and what to build.
 const NEEDS := {
 	"hunger": {"far": "far_food", "none": "no_food", "build": "food_stand", "what": "food"},
@@ -81,7 +84,7 @@ func role() -> String:
 func welcome() -> String:
 	if not Advisor.park_open():
 		return ""
-	return "I'm %s, your park manager and chief adviser. I go over the park every few hours and tell you what I'd change (Manager window, N), and you can ask me anything there." % person_name
+	return "I'm %s, your park manager and chief adviser. I go over the park every hour and a half and tell you what I'd change (Manager window, %s), and you can ask me anything there." % [person_name, Keys.short("advice")]
 
 
 func window_kind() -> String:
@@ -109,6 +112,14 @@ func _do(a: Dictionary) -> bool:
 			return true
 		"price":
 			var t := String(a["type"])
+			if a.has("items"):
+				# A shop's items (ShopItems), each to the price given.
+				var items: Dictionary = a["items"]
+				for k: String in items:
+					Game.set_type_price(k, int(items[k]))
+					_takings.erase(k)
+				Game.post("%s prices set to fair." % Game.BUILDINGS[t]["name"], "good")
+				return true
 			var old := Game.price_of(t)
 			Game.set_type_price(t, int(a["value"]))
 			_takings.erase(t)
@@ -134,12 +145,7 @@ func _do(a: Dictionary) -> bool:
 			for b in Game.buildings:
 				if b.broken:
 					broken.append(b)
-			if broken.is_empty() or not Game.spend(broken.size() * Game.CONTRACTOR_COST, "Staff work"):
-				return false
-			for b in broken:
-				b.set_broken(false)
-			Game.post("Contractors fixed %d broken-down building%s." % [broken.size(), "" if broken.size() == 1 else "s"], "good")
-			return true
+			return Jobs.contract(broken)
 		"research":
 			return r.start_project(String(a["id"]))
 		"dig":
@@ -192,13 +198,10 @@ func _repair_fences() -> bool:
 	if Game.money < cost.x + cost.y:
 		Game.spend(cost.x + cost.y, "Staff work")   # says there isn't enough
 		return false
-	Game.spend(cost.x, "Staff work")
+	var mended := map.damaged.size()
+	Jobs.patch(map.damaged.keys())
 	if cost.y > 0:
 		Game.spend(cost.y, "Construction")
-	var mended := 0
-	for e: Vector3i in map.damaged.keys():
-		map.repair_fence(e)
-		mended += 1
 	var rebuilt := 0
 	for e: Vector3i in map.broken.keys():
 		if map.repair_fence(e):
@@ -214,7 +217,7 @@ func _repair_cost() -> Vector2i:
 	for e: Vector3i in map.broken:
 		if map.can_place_fence(e):
 			rebuild += int(ParkMap.FENCE_TYPES[int(map.broken[e])]["cost"])
-	return Vector2i(map.damaged.size() * Game.REPAIR_COST, rebuild)
+	return Vector2i(Jobs.patch_cost(map.damaged.size()), rebuild)
 
 
 func _dino(number: int) -> Dinosaur:
@@ -227,15 +230,72 @@ func _dino(number: int) -> Dinosaur:
 # --- Survey: what the manager would advise now ---------------------------------------
 
 func survey() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
+	return Advisor.run_steps(survey_steps())
+
+
+## The survey as its checks in order, run one a tick by a review on the tick
+## (Advisor.sim_tick), so a review no longer takes one long frame (about 25 ms
+## on the showcase with 1,000 guests, 2026-12-13). An exhibit's trees in the
+## way (`Exhibit.blockers`, about 10 ms for a herd of eleven) are themselves
+## looked for in parts, a tick each. The first check reads the guests'
+## feedback for the ones after it.
+func survey_steps() -> Array[Callable]:
 	if Game.map == null or Game.staff == null or Game.research == null:
-		return out
+		return []
 	if not Advisor.park_open():
 		# Not open yet: how to get there, and the animals' welfare meanwhile.
-		_startup(out)
-		_safety(out)
-		_dino_care(out)
-		return out
+		return [_startup, _safety, _dino_care]
+	var ctx := {"said": {}, "lost": {}, "hidden": {}}
+	var steps: Array[Callable] = [
+		func(out: Array[Dictionary]) -> void: _survey_start(out, ctx),
+		_safety,
+		func(_out: Array[Dictionary]) -> void: ctx["hidden"] = _hidden_worst(),
+	]
+	# Each exhibit's trees in the way are a check of their own, in parts
+	# (Exhibit.blockers_job / _step / _done), a tick each.
+	var regions := {}
+	for d in Game.dinosaurs:
+		if not d.dead:
+			regions[d.exhibit_region()] = true
+	for r: int in regions:
+		var job := {}
+		steps.append(func(out: Array[Dictionary]) -> bool:
+			var worst: Dictionary = ctx["hidden"]
+			if not worst.has(r) or not is_instance_valid(worst[r]):
+				return false
+			if job.is_empty():
+				job.merge(Exhibit.blockers_job(r))
+				return true
+			if Exhibit.blockers_step(job):
+				return true
+			_hidden_advice(out, r, worst[r], Exhibit.blockers_done(job))
+			return false)
+	steps.append(func(out: Array[Dictionary]) -> void:
+		var worst: Dictionary = ctx["hidden"]
+		for r: int in worst:
+			if not regions.has(r) and is_instance_valid(worst[r]):
+				_hidden_advice(out, r, worst[r], Exhibit.blockers(r)))
+	steps.append_array([
+		_dino_care, _money,
+		func(out: Array[Dictionary]) -> void: _prices(out, ctx["said"]),
+		_losing,
+		func(out: Array[Dictionary]) -> void: _fee(out, ctx["said"]),
+		func(out: Array[Dictionary]) -> void: _staffing(out, ctx["said"], ctx["lost"]),
+		func(out: Array[Dictionary]) -> void: _amenities(out, ctx["said"]),
+		func(out: Array[Dictionary]) -> void: _medical(out, ctx["said"]),
+		func(out: Array[Dictionary]) -> void: _scenery(out, ctx["said"], ctx["lost"]),
+		_play, _marketing,
+		func(out: Array[Dictionary]) -> void: _buses(out, ctx["said"]),
+		func(out: Array[Dictionary]) -> void: _research_advice(out, ctx["said"], ctx["lost"]),
+		func(out: Array[Dictionary]) -> void: _dino_supply(out, ctx["said"], ctx["lost"]),
+		func(out: Array[Dictionary]) -> void: _comfort_and_crowds(out, ctx["said"], ctx["lost"]),
+	])
+	return steps
+
+
+## The survey's first check: the headquarters and the first path, and what the
+## guests say (`ctx` "said": thought -> share, "lost": part -> stars lost).
+func _survey_start(out: Array[Dictionary], ctx: Dictionary) -> void:
 	_refresh_blocks()
 	if Game.count_buildings("hq") == 0:
 		_add(out, "build:hq", "build", 1, 2.0, "Build the Park Headquarters",
@@ -246,11 +306,11 @@ func survey() -> Array[Dictionary]:
 			"The park is open, but guests only walk on paths. Lay a path from the Welcome Center's gate to the dinosaurs, along the enclosure fence, and put a Viewing Platform beside it.",
 			{}, _show(Game.map.entrance_cell, ["path", ""]))
 	var fb := Game.feedback_summary()
-	var said := {}
+	var said: Dictionary = ctx["said"]
 	if int(fb["count"]) >= MIN_FEEDBACK:
 		for t: Array in fb["thoughts"]:
 			said[t[0]] = float(t[1])
-	var lost := {}   # part -> stars lost against its best
+	var lost: Dictionary = ctx["lost"]   # part -> stars lost against its best
 	if int(fb["count"]) >= MIN_FEEDBACK:
 		var parts: Dictionary = fb["parts"]
 		lost["Dinosaurs"] = (Game.DINO_HAPPINESS - float(parts["Dinosaurs"])) * 5.0
@@ -258,24 +318,6 @@ func survey() -> Array[Dictionary]:
 		lost["Value"] = (Game.VALUE_HAPPINESS - float(parts["Value"])) * 5.0
 		for p: String in ["Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]:
 			lost[p] = -float(parts.get(p, 0.0)) * 5.0
-	_safety(out)
-	_hidden(out)
-	_dino_care(out)
-	_money(out)
-	_prices(out, said)
-	_losing(out)
-	_fee(out, said)
-	_staffing(out, said, lost)
-	_amenities(out, said)
-	_medical(out, said)
-	_scenery(out, said, lost)
-	_play(out)
-	_marketing(out)
-	_buses(out, said)
-	_research_advice(out, said, lost)
-	_dino_supply(out, said, lost)
-	_comfort_and_crowds(out, said, lost)
-	return out
 
 
 ## Before the park is open: the next step toward opening it, one at a time.
@@ -308,7 +350,7 @@ func _startup(out: Array[Dictionary]) -> void:
 		return
 	if Game.alive_dinosaurs() > 0:
 		_add(out, "start:loose", "build", 2, 9.0, "Get a dinosaur into the enclosure",
-			"We have dinosaurs, but none of them is inside a closed fence, so there is nothing safe to show guests. Close the fence round them, or select one and move it into the enclosure.",
+			"We have dinosaurs, but none of them is inside a closed fence, so there is nothing safe to show guests. Close the fence around them, or select one and move it into the enclosure.",
 			{}, _show(ParkMap.NO_CELL, ["fence", ""]))
 		return
 	var sp := "edmontosaurus"
@@ -348,6 +390,9 @@ func _safety(out: Array[Dictionary]) -> void:
 	for d in Game.dinosaurs:
 		if d.dead or d.carried:
 			continue
+		if d.loose and d.state == Dinosaur.State.SLEEP and rangers > 0 and d.home_cell != ParkMap.NO_CELL and st.ranger_for(d) != null and not st.ranger_reaches(d.home_cell):
+			_gate_advice(out, d, d.home_cell, "%s is darted, but the rangers can't drive it home." % d.display_name)
+			continue
 		if d.loose and d.state != Dinosaur.State.SLEEP:
 			if st.ranger_for(d) != null or heli_busy.has(d):
 				continue
@@ -362,7 +407,9 @@ func _safety(out: Array[Dictionary]) -> void:
 		elif d.sick and not d.loose:
 			if st.ranger_for(d) != null:
 				continue
-			if rangers > 0:
+			if rangers > 0 and not st.ranger_reaches(d.cell()):
+				_gate_advice(out, d, d.cell(), "%s is sick, and the rangers can't drive in to treat it." % d.display_name)
+			elif rangers > 0:
 				_add(out, "sick:%d" % d.number, "dino", 2, 5.0, "Treat %s" % d.display_name,
 					"%s is sick and no ranger is on the way yet: guests who see it worry, and it can die. Treatment costs %s." % [d.display_name, _money_text(Game.TREAT_COST)],
 					{"do": "treat", "dino": d.number, "label": "Send a ranger"}, _show(d.cell()))
@@ -444,6 +491,17 @@ func _closing(out: Array[Dictionary]) -> void:
 			{"do": "open", "label": "Reopen the park"}, _show(ParkMap.NO_CELL, [], "park"))
 
 
+## An exhibit rangers can't drive into (Matt, 2026-12-13: "If an exhibit has
+## no gate then rangers can't access them via ground vehicle"): put a gate in
+## its fence. `why` says what is waiting on it.
+func _gate_advice(out: Array[Dictionary], d: Dinosaur, at: Vector2i, why: String) -> void:
+	var map := Game.map
+	var exhibit := map.exhibit_name(map.region_of(at))
+	_add(out, "gate:%d" % d.number, "fence", 2, 6.0, "Put a gate in the %s" % exhibit,
+		why + " The %s has no gate. Rangers drive in only through a gate, or where tour track or a road crosses the fence." % exhibit,
+		{}, _show(at, ["gate", ""]))
+
+
 func _first_number(ds: Array[Dinosaur]) -> int:
 	var best := 1 << 30
 	for d in ds:
@@ -461,18 +519,21 @@ var _hidden_in := {}   # exhibit regions with hidden-animal advice this survey
 ## Animals the guests can hardly see (Dinosaur.seen_share): one piece of
 ## advice per exhibit, about the most hidden of them, with the trees that are
 ## in the way of the most looks (Exhibit.blockers) to clear in one click. Not
-## tied to the exhibit's mark, so it speaks up in a good park too.
-func _hidden(out: Array[Dictionary]) -> void:
+## tied to the exhibit's mark, so it speaks up in a good park too. In two
+## parts (survey_steps): the hardest to see dinosaur of each such exhibit
+## (region -> Dinosaur, noted in `_hidden_in`), then an exhibit a check.
+func _hidden_worst() -> Dictionary:
 	_hidden_in.clear()
-	if not Advisor.park_open():
-		return
-	var map := Game.map
 	var worst := {}   # region -> Dinosaur
+	if not Advisor.park_open():
+		return worst
+	var map := Game.map
 	for d in Game.dinosaurs:
 		if d.dead or d.carried or d.loose:
 			continue
 		var seen := d.seen_share()
-		if seen < 0.0 or seen >= HIDDEN_SEEN:
+		# A holding pen is meant to be out of sight (Exhibit.on_display).
+		if seen < 0.0 or seen >= HIDDEN_SEEN or d.pen_hidden:
 			continue
 		var r := d.exhibit_region()
 		if not map.is_exhibit(r):
@@ -480,21 +541,26 @@ func _hidden(out: Array[Dictionary]) -> void:
 		if not worst.has(r) or seen < (worst[r] as Dinosaur).seen_share():
 			worst[r] = d
 	for r: int in worst:
-		var d: Dinosaur = worst[r]
-		var exhibit := map.exhibit_name(r)
-		var trees := Exhibit.blockers(r)
 		_hidden_in[r] = true
-		var pct := _pct(d.seen_share())
-		if trees.is_empty():
-			_add(out, "hidden:%d" % d.number, "dino", 1, 3.0 + (HIDDEN_SEEN - d.seen_share()) * 5.0, "Guests can hardly see %s" % d.display_name,
-				"Only %d%% of the time guests look at it do they see it clearly, and it is not the trees: the ground is in the way, or no path comes near where it spends its time. Run a path along the fence there, or build a Viewing Tower, which sees over the ground and the treetops." % pct,
-				{}, _show(d.cell(), _tool("viewing_tower"), "", "viewing"))
-			continue
+	return worst
+
+
+## The advice for one exhibit of `_hidden_worst`: the trees in the way
+## (`trees`, from `Exhibit.blockers`), or a tower if it is not the trees.
+func _hidden_advice(out: Array[Dictionary], r: int, d: Dinosaur, trees: Array[Vector2i]) -> void:
+	var map := Game.map
+	var exhibit := map.exhibit_name(r)
+	var pct := _pct(d.seen_share())
+	if trees.is_empty():
 		_add(out, "hidden:%d" % d.number, "dino", 1, 3.0 + (HIDDEN_SEEN - d.seen_share()) * 5.0, "Guests can hardly see %s" % d.display_name,
-			"Only %d%% of the time guests look at it do they see it clearly. %s between the paths and where it spends its time %s the most looks. Clearing %s leaves the animals in the %s the cover they want. Or build a Viewing Tower, which sees over the treetops." % [
-				pct, "One tree" if trees.size() == 1 else "%d trees" % trees.size(), "blocks" if trees.size() == 1 else "block", "it" if trees.size() == 1 else "them", exhibit],
-			{"do": "clear", "cells": trees, "exhibit": exhibit, "label": "Clear %d tree%s (free)" % [trees.size(), "" if trees.size() == 1 else "s"]},
-			_show(trees[0], [], "", "viewing"))
+			"Only %d%% of the time guests look at it do they see it clearly, and it is not the trees: the ground is in the way, or no path comes near where it spends its time. Run a path along the fence there, or build a Viewing Tower, which sees over the ground and the treetops." % pct,
+			{}, _show(d.cell(), _tool("viewing_tower"), "", "viewing"))
+		return
+	_add(out, "hidden:%d" % d.number, "dino", 1, 3.0 + (HIDDEN_SEEN - d.seen_share()) * 5.0, "Guests can hardly see %s" % d.display_name,
+		"Only %d%% of the time guests look at it do they see it clearly. %s between the paths and where it spends its time %s the most looks. Clearing %s leaves the animals in the %s the cover they want. Or build a Viewing Tower, which sees over the treetops." % [
+			pct, "One tree" if trees.size() == 1 else "%d trees" % trees.size(), "blocks" if trees.size() == 1 else "block", "it" if trees.size() == 1 else "them", exhibit],
+		{"do": "clear", "cells": trees, "exhibit": exhibit, "label": "Clear %d tree%s (free)" % [trees.size(), "" if trees.size() == 1 else "s"]},
+		_show(trees[0], [], "", "viewing"))
 
 
 ## Food, water and comfort, one piece of advice per exhibit and problem.
@@ -546,7 +612,7 @@ func _dino_care(out: Array[Dictionary]) -> void:
 			var card := Exhibit.of(r)
 			var weak := "" if card == null else card.weakest()
 			# A hidden animal has advice of its own, with the trees named (_hidden).
-			if card != null and card.mark < EXHIBIT_ADVICE and weak != "welfare" and not (weak == "visibility" and _hidden_in.has(r)):
+			if card != null and card.on_display and card.mark < EXHIBIT_ADVICE and weak != "welfare" and not (weak == "visibility" and _hidden_in.has(r)):
 				_add(out, "exhibit:%d" % r, "dino", 1 if card.mark < 6.0 else 0, 2.5 + (6.0 - card.mark) * 0.4, "The %s shows poorly" % exhibit,
 					"As something to visit it scores %.1f out of 10, so its animals draw %d%% fewer guests than they could. %s is weakest (%d%%). %s" % [
 						card.mark, roundi((1.0 - card.draw()) * 100.0), Exhibit.SCORE_NAMES[weak], _pct(card.score(weak)), card.cause(weak)],
@@ -610,11 +676,14 @@ func _losing(out: Array[Dictionary]) -> void:
 		var why := ""
 		var show := _show(b.origin, [], "finances", "takings")
 		if refused > maxf(2.0, sold * 0.4):
-			why = "The price is the trouble: about %d guests a day came and were turned away by $%d, against %d who bought. %s" % [roundi(refused), b.price, roundi(sold), ("Lower it toward $%d." % b.fair_price()) if b.price > b.fair_price() else "Even the fair price is too much for the guests who pass it: try it lower, or move it."]
+			if b.data.has("items"):
+				why = "The prices are the trouble: about %d guests a day came in and were put off by them, against %d who bought. Bring the dearest items back toward fair." % [roundi(refused), roundi(sold)]
+			else:
+				why = "The price is the trouble: about %d guests a day came and were turned away by $%d, against %d who bought. %s" % [roundi(refused), b.price, roundi(sold), ("Lower it toward $%d." % b.fair_price()) if b.price > b.fair_price() else "Even the fair price is too much for the guests who pass it: try it lower, or move it."]
 		elif b.broken:
 			why = "It is broken down: get it fixed."
 		else:
-			why = "The place is the trouble: only about %d customers a day find it. Guests buy where they already walk: move it beside a busy path or an exhibit (the map's Guests view shows where they are), or remove it." % roundi(sold)
+			why = "The location is the trouble: only about %d customers a day find it. Guests buy where they already walk: move it beside a busy path or an exhibit (the map's Guests view shows where they are), or remove it." % roundi(sold)
 		_add(out, "losing:%d:%d" % [b.origin.x, b.origin.y], "money", 1, 2.0 + float(-b.profit()) / 500.0, "This %s is losing money" % b.data["name"],
 			"It has lost money %d days running: yesterday it took $%s and cost $%s to run. %s" % [b.losing_days(), Hud.thousands(int(b.days[-1][0])), Hud.thousands(int(b.days[-1][3])), why],
 			{}, show)
@@ -626,30 +695,24 @@ func _prices(out: Array[Dictionary], said: Dictionary) -> void:
 		var info: Dictionary = Game.BUILDINGS[type]
 		var fair := int(info.get("price", 0))
 		var count := Game.count_buildings_of_type(type)
+		var serves := String(info.get("serves", ""))
+		var gripe := String(Visitor.PRICE_GRIPES.get(serves, ""))
+		var moaned := float(said.get(gripe, 0.0)) if gripe != "" else 0.0
+		if ShopItems.has_items(type) and count > 0:
+			_item_prices(out, type, count, moaned, now)
+			continue
 		if fair <= 0 or count == 0:
 			_takings.erase(type)
 			continue
 		var cur := Game.price_of(type)
-		# Takings per day since the price was last noted (for estimates).
-		var total := 0
-		for b in Game.buildings:
-			if b.type == type:
-				total += b.revenue
-		var mark: Array = _takings.get(type, [])
-		if mark.is_empty() or int(mark[2]) != cur or now - float(mark[1]) > 2.0:
-			_takings[type] = [total, now, cur]
-			mark = _takings[type]
-		var days := now - float(mark[1])
-		var per_day := float(total - int(mark[0])) / days if days >= 0.3 else -1.0
-		var serves := String(info.get("serves", ""))
-		var gripe := String(Visitor.PRICE_GRIPES.get(serves, ""))
-		var moaned := float(said.get(gripe, 0.0)) if gripe != "" else 0.0
+		var per_day := _per_day(type, now, cur)
 		var name := String(info["name"])
 		var step := Hud.price_step(fair)
+		var who := ("The %s charges" % name) if count == 1 else ("Your %d %ss charge" % [count, name])
 		if cur > fair * 1.05 and (moaned >= 0.05 or cur > fair * 1.3):
 			_add(out, "price:" + type, "price", 2 if moaned >= 0.15 else 1, moaned * 10.0 + 1.0, "Lower the %s price" % name,
-				"%s charge $%d against a fair $%d%s. Guests who think a price too high go without and rate the park's value lower." % [
-					name if count == 1 else "Your %d %ss" % [count, name], cur, fair,
+				"%s $%d against a fair $%d%s. Guests who think a price too high go without and rate the park's value lower." % [
+					who, cur, fair,
 					(": %d%% of guests complained" % _pct(moaned)) if moaned >= 0.05 else ""],
 				{"do": "price", "type": type, "value": fair, "label": "Set to $%d" % fair}, _show(ParkMap.NO_CELL, [], "park"))
 		elif cur <= fair - step and Game.rating >= 1.6 and moaned < 0.03:
@@ -659,9 +722,70 @@ func _prices(out: Array[Dictionary], said: Dictionary) -> void:
 				est = roundi(per_day / cur * (fair - cur))
 				gain = " At yesterday's sales that is about %s a day more." % _money_text(est)
 			_add(out, "price:" + type, "price", 2 if est >= 1500 else 1, 1.0 + est / 1000.0, "Raise the %s price to fair" % name,
-				"%s charge $%d, below the $%d guests think fair: they don't enjoy the park any more for it, and the park earns less.%s" % [
-					name if count == 1 else "Your %d %ss" % [count, name], cur, fair, gain],
+				"%s $%d, below the $%d guests think fair: they don't enjoy the park any more for it, and the park earns less.%s" % [
+					who, cur, fair, gain],
 				{"do": "price", "type": type, "value": fair, "label": "Set to $%d" % fair}, _show(ParkMap.NO_CELL, [], "park"))
+
+
+## Takings a day of price key `key` (a type, or a shop's item) since its
+## price was last noted at `cur`, for estimates (-1 until there is a day of it).
+func _per_day(key: String, now: float, cur: int) -> float:
+	var shop := ShopItems.type_of(key)
+	var id := key.get_slice(ShopItems.SEP, 1) if ShopItems.is_item_key(key) else ""
+	var total := 0
+	for b in Game.buildings:
+		if b.type == shop:
+			total += b.revenue if id == "" else int((b.sold.get(id, [0, 0]) as Array)[1])
+	var mark: Array = _takings.get(key, [])
+	if mark.is_empty() or int(mark[2]) != cur or now - float(mark[1]) > 2.0:
+		_takings[key] = [total, now, cur]
+		mark = _takings[key]
+	var days := now - float(mark[1])
+	return float(total - int(mark[0])) / days if days >= 0.3 else -1.0
+
+
+## A shop that sells items (ShopItems): one piece of advice for the whole
+## shop, naming the items priced too high (or too low), and one click puts
+## them back to fair.
+func _item_prices(out: Array[Dictionary], type: String, count: int, moaned: float, now: float) -> void:
+	var name := String(Game.BUILDINGS[type]["name"])
+	var dear: Array[String] = []
+	var cheap: Array[String] = []
+	var fix := {}
+	var worst := 1.0
+	var est := 0
+	for it: Dictionary in ShopItems.of(type):
+		var k := ShopItems.key(type, String(it["id"]))
+		var fair := int(it["price"])
+		var cur := Game.price_of(k)
+		var per_day := _per_day(k, now, cur)
+		var what := "%s $%d (fair $%d)" % [ShopItems.name_of(it).to_lower(), cur, fair]
+		if cur > fair * 1.05:
+			dear.append(what)
+			fix[k] = fair
+			worst = maxf(worst, float(cur) / fair)
+		elif cur <= fair - Hud.price_step(fair):
+			cheap.append(what)
+			fix[k] = fair
+			if per_day > 0.0 and cur > 0:
+				est += roundi(per_day / cur * (fair - cur))
+	var where := ("the %s" % name) if count == 1 else ("your %d %ss" % [count, name])
+	if not dear.is_empty() and (moaned >= 0.05 or worst > 1.3):
+		_add(out, "price:" + type, "price", 2 if moaned >= 0.15 else 1, moaned * 10.0 + 1.0, "Lower the %s prices" % name,
+			"At %s %s %s over what guests think fair%s: %s. Guests who think a price too high buy nothing and rate the park's value lower." % [
+				where, _n_items(dear.size()), "is" if dear.size() == 1 else "are",
+				(" and %d%% of guests complained" % _pct(moaned)) if moaned >= 0.05 else "", ", ".join(dear)],
+			{"do": "price", "type": type, "items": fix, "label": "Set to fair"}, _show(ParkMap.NO_CELL, [], "park"))
+	elif dear.is_empty() and not cheap.is_empty() and Game.rating >= 1.6 and moaned < 0.03:
+		var gain := (" At yesterday's sales that is about %s a day more." % _money_text(est)) if est > 0 else ""
+		_add(out, "price:" + type, "price", 2 if est >= 1500 else 1, 1.0 + est / 1000.0, "Raise the %s prices to fair" % name,
+			"At %s %s %s below what guests think fair: %s. Guests don't enjoy the park any more for it, and the park earns less.%s" % [
+				where, _n_items(cheap.size()), "is" if cheap.size() == 1 else "are", ", ".join(cheap), gain],
+			{"do": "price", "type": type, "items": fix, "label": "Set to fair"}, _show(ParkMap.NO_CELL, [], "park"))
+
+
+static func _n_items(n: int) -> String:
+	return "1 item" if n == 1 else "%d items" % n
 
 
 ## Recent guests' excitement (and whether they rode a tour), for judging the ticket price.
@@ -825,9 +949,12 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 		if hunter != null:
 			_add(out, "build:security_post", "build", 0, 0.6, "Build a Security Post",
 				"You keep %s near %d guests. Guards keep a loose dinosaur off the guests beside them, stop panic and give first aid until the medics come." % [String(hunter.data["name"]), Game.visitors.size()], {}, _show(_busiest_cell(), _tool("security_post")))
-	# Housing: employees with no bed in a lodge hold hotel rooms free.
+	# Housing: employees with no bed in a lodge hold hotel rooms free, and
+	# those with no room either come over from the mainland at
+	# Staff.COMMUTE_COST a day each (Matt, 2026-12-13).
 	var held := int(st.housing["rooms"])
-	if held > 0:
+	var away := int(st.housing["none"])
+	if held > 0 or away > 0:
 		var full := true
 		var hotel: Building = null
 		for b in Game.buildings:
@@ -836,10 +963,22 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 			if b.rooms() > 0 and b.vacancies() > 0:
 				full = false
 		var info: Dictionary = Game.BUILDINGS["staff_lodge"]
-		_add(out, "housing:lodge", "build", 1 if full else 0, 0.6, "Build an Employee Lodge",
-			"%d employees hold %d Resort Hotel room%s free of charge%s. A room takes $%s a night from guests. An Employee Lodge costs $%s, houses %d and each of them pays $%d a day in rent." % [
-				int(st.housing["hotel"]), held, "" if held == 1 else "s", ", and the hotel is full" if full else "", Hud.thousands(Game.price_of("resort")),
-				Hud.thousands(int(info["cost"])), int(info["beds"]), Staff.LODGE_RENT], {}, _show(hotel.origin if hotel != null else map.entrance_cell, _tool("staff_lodge")))
+		var why: Array[String] = []
+		if held > 0:
+			why.append("%d employees hold %d Resort Hotel room%s free of charge%s. A room takes $%s a night from guests." % [
+				int(st.housing["hotel"]), held, "" if held == 1 else "s", ", and the hotel is full" if full else "", Hud.thousands(Game.price_of("resort"))])
+		if away > 0:
+			why.append("%d employee%s with no bed on the island come%s over from the mainland, at $%d a day each ($%s a day)." % [
+				away, "" if away == 1 else "s", "s" if away == 1 else "", Staff.COMMUTE_COST, Hud.thousands(st.commute_cost())])
+		why.append("An Employee Lodge costs $%s, houses %d and each of them pays $%d a day in rent." % [Hud.thousands(int(info["cost"])), int(info["beds"]), Staff.LODGE_RENT])
+		# What one lodge saves a day on transport, with its rent, less its upkeep.
+		var saved := mini(away, int(info["beds"])) * (Staff.COMMUTE_COST + Staff.LODGE_RENT) - int(info["upkeep"])
+		var payback := ceili(float(info["cost"]) / saved) if saved > 0 else 0
+		if payback > 0:
+			why.append("It pays for itself in about %d day%s." % [payback, "" if payback == 1 else "s"])
+		var urgent := (held > 0 and full) or (payback > 0 and payback <= LODGE_PAYBACK)
+		_add(out, "housing:lodge", "build", 1 if urgent else 0, 0.6, "Build an Employee Lodge", " ".join(why), {},
+			_show(hotel.origin if hotel != null else map.entrance_cell, _tool("staff_lodge")))
 
 
 ## Guests far from food, drinks, restrooms or seats: where guests are in
@@ -985,7 +1124,7 @@ func _play(out: Array[Dictionary]) -> void:
 ## make-up calls for, a launch for an egg on the way, a mascot.
 func _marketing(out: Array[Dictionary]) -> void:
 	var mk := Game.marketing
-	if mk == null or Game.reserve:
+	if mk == null or not Game.has(&"marketing"):
 		return
 	var guests := 0
 	var kids := 0
@@ -1033,7 +1172,7 @@ func _marketing(out: Array[Dictionary]) -> void:
 				hunters += 1
 		if hunters >= 2 and not mk.running("thrill") and not any_running:
 			_add(out, "market:thrill", "market", 0, 0.35, "Sell the carnivores",
-				"We have %d carnivore species on show. A campaign aimed at thrill-seekers brings adults who get more out of every dinosaur." % hunters,
+				"We have %d carnivore species on show. A campaign aimed at thrill-seekers brings more of the guests who get the most out of carnivores." % hunters,
 				_campaign_action("thrill"), _show(ParkMap.NO_CELL, [], "marketing"))
 		if Game.senior_ticket < 0.75 and not mk.running("seniors") and float(seniors) / guests < 0.1:
 			_add(out, "market:seniors", "market", 0, 0.3, "Tell seniors about their ticket",
@@ -1094,11 +1233,21 @@ func _buses(out: Array[Dictionary], said: Dictionary) -> void:
 			{"do": "employ", "kind": "bus_depot", "count": want, "label": "Hire %d (%s/day)" % [want - have, _money_text((want - have) * Staff.wage("bus_depot"))]},
 			_show(ParkMap.NO_CELL, [], "staff"))
 	elif depots > 0 and slow >= 0.1 and Game.research.is_unlocked("bus_depot"):
-		var route := st.bus_route.size()
-		_add(out, "build:bus_depot", "build", 2 if slow >= 0.2 else 1, slow * 10.0, "Add a bus",
-			"%d%% of guests waited for a bus that never came: %d bus%s run round all %d stops in one loop. Another Bus Depot (one more bus) makes every wait shorter." % [
-				_pct(slow), st.employed("bus_depot"), "" if st.employed("bus_depot") == 1 else "es", route],
-			{}, _show(ParkMap.NO_CELL, _tool("bus_depot")))
+		# The line with the longest wait between buses is the one to help.
+		var worst: BusLines.Line = null
+		for line in st.bus.lines:
+			if worst == null or line.gap() > worst.gap():
+				worst = line
+		var why := "%d%% of guests waited for a bus that never came." % _pct(slow)
+		var at := ParkMap.NO_CELL
+		if worst != null:
+			why += " Line %d waits longest: %d stops, %d bus%s, %s. A Bus Depot near its stops gives it two more buses or a shorter line of its own." % [
+				worst.number, worst.stops.size(), worst.buses.size(), "" if worst.buses.size() == 1 else "es", BusLines.every(worst)]
+			at = st.stop_walk_cell(worst.stops[worst.stops.size() / 2])
+		else:
+			why += " Another Bus Depot (one more bus) makes waits shorter."
+		_add(out, "build:bus_depot", "build", 2 if slow >= 0.2 else 1, slow * 10.0, "Add a bus", why,
+			{}, _show(at, _tool("bus_depot")))
 	elif depots == 0 and Game.map_cells >= 192 and Game.visitors.size() >= 80 and Game.research.is_unlocked("bus_depot"):
 		var far := 0.0
 		for k: String in ["far_food", "far_drink", "far_restroom", "far_seat", "few_dinos"]:
@@ -1247,7 +1396,7 @@ func _comfort_and_crowds(out: Array[Dictionary], said: Dictionary, lost: Diction
 				worst = b
 		if worst != null:
 			_add(out, "queue", "build", 1, float(said["queue"]) * 5.0, "Add a second safari tour",
-				"%d%% of guests found the tour queue too long (%d waiting at the %s now). Another Safari Tour Station on the track takes more guests round." % [
+				"%d%% of guests found the tour queue too long (%d waiting at the %s now). Another Safari Tour Station on the track takes more guests around." % [
 					_pct(float(said["queue"])), worst.queue.size(), worst.display_name()],
 				{}, _show(worst.origin, _tool("tour_station")))
 
@@ -1335,12 +1484,4 @@ func _busiest_cell() -> Vector2i:
 static func path_near(c: Vector2i, radius: int) -> Vector2i:
 	var map := Game.map
 	var g := map.visitor_graph
-	for r in radius + 1:
-		for dz in range(-r, r + 1):
-			for dx in range(-r, r + 1):
-				if maxi(absi(dx), absi(dz)) != r:
-					continue
-				var o := c + Vector2i(dx, dz)
-				if map.in_bounds(o) and g.has_point(map.idx_v(o)):
-					return o
-	return ParkMap.NO_CELL
+	return ParkMap.first_in_rings(c, radius, func(at: Vector2i) -> bool: return map.in_bounds(at) and g.has_point(map.idx_v(at)))

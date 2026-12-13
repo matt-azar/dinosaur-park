@@ -198,7 +198,7 @@ func _start(k: int) -> void:
 			Game.entities.add_child(_guest)
 			Game.visitors.append(_guest)
 			_guest.position = Game.map.cell_center(_cell(20, 1))
-			_guest.set_process(false)
+			_guest.frozen = true   # (a guest's step is ParkSim's tick, not a `_process` of its own)
 			_car(_cell(1, 0), _cell(39, 0), Vehicle.SPEED, PI * 0.5)
 		3:  # Head-on along the single lane: both pull over.
 			_car(_cell(1, 6), _cell(39, 6), Vehicle.SPEED, PI * 0.5)

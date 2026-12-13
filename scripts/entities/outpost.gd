@@ -116,7 +116,7 @@ static func reset() -> void:
 
 
 static func active() -> bool:
-	return Game.reserve and placed and not sites.is_empty()
+	return Game.has(&"outpost") and placed and not sites.is_empty()
 
 
 # --- Placing the ruins ------------------------------------------------------------
@@ -124,14 +124,13 @@ static func active() -> bool:
 ## Once the park stands: places the ruins if this island has none yet, and draws
 ## the crates. Never in a mission (its island is kept as designed).
 static func settle(parent: Node) -> void:
-	if not Game.reserve or (Game.mission != null and is_instance_valid(Game.mission)):
+	if not Game.has(&"outpost"):
 		return
 	if not placed:
 		_place()
 	elif garage_site().is_empty() and not garage_tried and not sites.is_empty():
 		# An island whose ruins came before the garage: it gets one now.
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash([Game.island_seed, Game.map.n, "garage"])
+		var rng := Sim.island_rng("garage", [Game.map.n])
 		var g := _place_garage(rng)
 		if not g.is_empty():
 			_overgrow_site(g, rng)
@@ -148,16 +147,17 @@ static func settle(parent: Node) -> void:
 		_send_flight(true)
 
 
-## What the compass strip marks: the relay, and the helicopter once it is down.
-static func marks() -> Array:
-	var out: Array = []
+## Where the way off the island is (`GoalMark`): the relay, and the helicopter
+## once it is down. Compass only: neither is on the minimap (a choice for Matt).
+static func marks() -> Array[GoalMark]:
+	var out: Array[GoalMark] = []
 	if not active():
 		return out
 	var b := building_of(sites[0])
 	if b != null:
-		out.append([b.global_position, "Radio relay", Color(0.75, 0.95, 0.75)])
+		out.append(GoalMark.at(b.global_position, "Radio relay", Color(0.75, 0.95, 0.75)).on_map("spot", b.global_position))
 	if evac == "landed" and _flight != null and is_instance_valid(_flight):
-		out.append([_flight.global_position, "Helicopter", Color(1.0, 0.9, 0.5)])
+		out.append(GoalMark.at(_flight.global_position, "Helicopter", Color(1.0, 0.9, 0.5)).on_map("spot", _flight.global_position))
 	return out
 
 
@@ -169,10 +169,9 @@ static func site_count(n: int) -> int:
 static func _place() -> void:
 	var map := Game.map
 	var n := map.n
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([Game.island_seed, n, "outpost"])
-	var landing := Vector2i(n / 2, 7)
-	var home := map.region_of(_dry_near(landing))
+	var rng := Sim.island_rng("outpost", [n])
+	var landing := map.terrain.landing_cell()
+	var home := _home()
 	placed = true
 	sites = []
 	# The relay: the highest ground a 4 x 4 footprint fits on, joined to the landing.
@@ -283,15 +282,15 @@ static func _put(t: String, o: Vector2i, r: int) -> Dictionary:
 	return {"type": t, "o": o, "r": r, "crate": ParkMap.NO_CELL, "rounds": 0, "part": "", "searched": false, "b": b}
 
 
+## The land the landing is on: where the ruins, the relay and the garage stand.
+static func _home() -> int:
+	return Game.map.region_of(_dry_near(Game.map.terrain.landing_cell()))
+
+
 static func _dry_near(c: Vector2i) -> Vector2i:
 	var map := Game.map
-	for d in 30:
-		for dz in range(-d, d + 1):
-			for dx in range(-d, d + 1):
-				var o := c + Vector2i(dx, dz)
-				if map.in_bounds(o) and map.is_walkable(o):
-					return o
-	return c
+	var o := ParkMap.first_in_rings(c, 29, func(at: Vector2i) -> bool: return map.in_bounds(at) and map.is_walkable(at))
+	return o if o != ParkMap.NO_CELL else c
 
 
 ## A walkable cell beside the building's front, for its crate.
@@ -377,8 +376,8 @@ static func garage_site() -> Dictionary:
 static func _place_garage(rng: RandomNumberGenerator) -> Dictionary:
 	var map := Game.map
 	var n := map.n
-	var landing := Vector2i(n / 2, 7)
-	var home := map.region_of(_dry_near(landing))
+	var landing := map.terrain.landing_cell()
+	var home := _home()
 	var size: Vector2i = Game.BUILDINGS[GARAGE]["size"]
 	# Open country suits a truck: of the places that fit, the one with the fewest trees about.
 	var best := ParkMap.NO_CELL
@@ -557,7 +556,7 @@ static func search_spot(pl: Player, s: Dictionary, spot: Dictionary) -> void:
 static func work_on_truck(pl: Player) -> void:
 	if truck_fixed:
 		if truck != null and is_instance_valid(truck):
-			pl.drive_vehicle(truck)
+			pl.take_controls(truck)
 		return
 	if truck_have.size() < TRUCK_PARTS.size():
 		pl.say("You", "The hood is up and the engine bay half empty. %s The garage may still have them." % truck_line())
@@ -565,7 +564,7 @@ static func work_on_truck(pl: Player) -> void:
 	pl.gesture("interact")
 	truck_fixed = true
 	pl.say("You", "You fit the battery, the belt and the plugs. It turns over on the fourth try and settles into a rough idle.")
-	Game.post("The old truck runs. F at the truck to drive it, F again to get out.", "good")
+	Game.post("The old truck runs. %s at the truck drives it, %s again gets out." % [Keys.short("use"), Keys.short("use")], "good")
 
 
 static func _truck_gap(pl: Player) -> float:
@@ -794,21 +793,16 @@ static func rescue(pl: Player) -> void:
 	rescues += 1
 	var t := pl.alive_time
 	var first := best_rescue <= 0.0
-	var record := first or t < best_rescue
+	var record := Runs.beats(t, best_rescue, true)
 	best_rescue = t if record else best_rescue
-	pl.end_talk()
-	pl.best_alive = maxf(pl.best_alive, pl.alive_time)
-	pl.most_kills = maxi(pl.most_kills, Survival.kill_count(pl.life_kills))
+	Survival.end_life(pl)
 	if _flight != null and is_instance_valid(_flight):
 		_flight.call("leave", true)
 	evac = ""
 	Game.post("Rescued after %s on foot (kills: %s).%s The island is as you found it: the parts, the crates and the truck are back where they were." % [
 		Survival.span(t), Survival.kills_text(pl.life_kills), " Your fastest rescue." if record and not first else ""], "good")
 	new_run()
-	var rig := pl.rig
-	pl.revive()
-	if rig != null and rig.walking():
-		rig.toggle_walk()
+	Survival.new_life(pl)
 
 
 ## Parts back in their buildings and the crates full again. Notes stay read.
@@ -816,8 +810,7 @@ static func new_run() -> void:
 	have = []
 	evac = ""
 	evac_t = 0.0
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([Game.island_seed, rescues, "crates"])
+	var rng := Sim.island_rng("crates", [rescues])
 	for s: Dictionary in sites:
 		s["searched"] = false
 		if s["crate"] != ParkMap.NO_CELL:
@@ -903,7 +896,7 @@ static func note_for(s: Dictionary) -> Dictionary:
 			story.append(n)
 	if story.is_empty():
 		return {}
-	var landing := Vector2(Game.map.n / 2, 7)
+	var landing := Vector2(Game.map.terrain.landing_cell())
 	var order: Array[Dictionary] = []
 	for o: Dictionary in sites:
 		if String(o["type"]) in SEARCHABLE:
@@ -920,7 +913,10 @@ static func show_note(pl: Player, n: Dictionary) -> void:
 	_read_at = pl.position
 	if not read.has(id):
 		read.append(id)
-		Game.post("Note: %s. %s" % [n.get("title", ""), n.get("text", "")], "info", true)
+		# Kept in the Journal to read again (Matt, 2026-12-13), as the park's
+		# story and staff are.
+		if Game.plot != null:
+			Game.plot.write("Note: %s" % n.get("title", ""), String(n.get("text", "")))
 
 
 ## J on foot: the notes read so far, one after another, then closed.

@@ -168,22 +168,26 @@ func _relay() -> void:
 	_clear()
 
 
-## A hunter creeping up is seen from closer than one running in.
+## A hunter creeping up is seen from closer than one running in: at
+## `Dinosaur.STALK_SEEN` of the usual distance (the library's own look,
+## `stockSense`). A raptor after the goat from 0.8 of its alarm distance
+## sets it running; creeping from there it does not, creeping from 0.4 it does.
 func _stalker() -> void:
-	var stock := Game.livestock
-	var goat := _animal("goat", _ground, false)
-	var raptor := _dino("deinonychus", _ground + Vector2i(-7, 0))
-	raptor.state = Dinosaur.State.HUNT
-	raptor._target = goat
-	_run(0.4)
+	Game.day_time = 0.3
 	var r := float(Stock.KINDS["goat"]["alarm"])
-	var open := stock.hunter_near(goat.position, r) != Vector3.INF
-	stock._hunt_seen[0] = Livestock.STALK_SEEN
-	var crept := stock.hunter_near(goat.position, r) != Vector3.INF
-	var at_hand := stock.hunter_near(goat.position, r * 1.6) != Vector3.INF
-	print("HERDTEST stalker: seen running %s, creeping %s, from a lookout %s" % [open, crept, at_hand])
-	_check(open and not crept and at_hand, "a stalking hunter is seen only from closer")
-	_clear()
+	var ran: Array[bool] = []
+	for case: Array in [[false, 0.8], [true, 0.8], [true, 0.4]]:
+		var goat := _animal("goat", _ground, false)
+		var raptor := _dino("deinonychus", _ground + Vector2i(-roundi(float(case[1]) * r / Game.CELL), 0))
+		raptor.state = Dinosaur.State.HUNT
+		raptor._target = goat
+		raptor.stalking = bool(case[0])
+		_bands()
+		_run(2.0)
+		ran.append(goat.state == "flee" or goat._scare_t > 0.0)
+		_clear()
+	print("HERDTEST stalker: runs from one running in %s, from one creeping %s, from one creeping close %s" % ran)
+	_check(ran[0] and not ran[1] and ran[2], "a stalking hunter is seen only from closer")
 
 
 ## A sow goes for a raptor after her piglets, and her tusks tell. A goat runs.
@@ -220,6 +224,14 @@ func _defense() -> void:
 	print("HERDTEST defense: sow stood %s (%s), raptor's health %.2f, goat %s" % [stood[0], sow.state, raptor.health, goat.state])
 	_check(stood[0], "a sow stands up to a raptor after her piglet")
 	_check(raptor.health < 0.99, "her tusks hurt it")
+	# Her gore drives a raptor off as a defending dinosaur's blow does (Matt,
+	# 2026-12-13): a grown one once it is worn down to where it gives up.
+	if not raptor.dead:
+		raptor.state = Dinosaur.State.HUNT
+		raptor._target = sow
+		raptor.health = raptor.break_at() + 0.01
+		raptor.take_damage(0.02 * raptor.max_health(), sow, Dinosaur.Blow.DEFENDER)
+		_check(raptor.state != Dinosaur.State.HUNT and raptor._target == null, "her gore drives a worn-down raptor off (%s)" % raptor.state_name())
 	_check(not stood[1] and goat._scare_t > 0.0 or goat.state == "flee", "a goat runs from a raptor")
 	_clear()
 
@@ -554,9 +566,21 @@ func _traffic() -> void:
 		for g in goats:
 			seen[0] = seen[0] or g.state == "traffic"
 			seen[1] = minf(seen[1], Stock._flat(g.position, v.global_position)))
+	# A dinosaur on its line steps off it to the side as they do (Matt,
+	# 2026-12-13), not straight ahead of it down the road.
+	var big := _dino("edmontosaurus", _ground + Vector2i(-2, 1))
+	v.global_position = big.position - Vector3(8.0, 0, 0)
+	v._speed = 6.0
+	big._think_n = 0   # it looks round every fourth think
+	big.loose = false   # the open ground here is no exhibit
+	var stepped := big._keep_clear()
+	var goal: Vector3 = big._route.back() if not big._route.is_empty() else big.position
+	var sideways := absf(goal.z - v.global_position.z)
+	var ahead := goal.x - big.position.x
 	v.global_transform = keep
 	v._speed = keep_speed
-	print("HERDTEST traffic: stepped aside %s, nearest %.1f m" % [seen[0], seen[1]])
+	print("HERDTEST traffic: stepped aside %s, nearest %.1f m; a dinosaur on the line went %.1f m aside, %.1f m on" % [seen[0], seen[1], sideways, ahead])
+	_check(stepped and sideways > 4.0 and ahead < sideways, "a dinosaur steps off a vehicle's line to the side")
 	_check(seen[0] and seen[1] > 1.5, "goats step off a vehicle's way")
 	_clear()
 
@@ -603,12 +627,12 @@ func _scavenge() -> void:
 		p.hunger = 0.7
 		pigs.append(p)
 	_bands()
-	var before := Livestock.meat_on(body)
+	var before := Carcass.meat_on(body)
 	var seen := [false]
 	_run(40.0, func(_dt: float) -> void:
 		for p in pigs:
 			seen[0] = seen[0] or p.state == "scavenge")
-	var after := Livestock.meat_on(body)
+	var after := Carcass.meat_on(body)
 	print("HERDTEST scavenge: %s, meat %.0f kg to %.0f kg" % [seen[0], before, after])
 	_check(seen[0] and after < before, "pigs scavenge a dinosaur's carcass")
 	_clear()

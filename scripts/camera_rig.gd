@@ -9,7 +9,9 @@ extends Node3D
 ##   Zoom:   mouse wheel, + / -        Top-down view: V        Reset view: Home
 ## (While an area tool is active BuildTool takes the plain wheel to resize its
 ## brush; Ctrl + wheel still zooms.)
-## Tab enters and leaves walk mode. V there switches between third person
+## Tab enters and leaves walk mode: in the strategy view it first asks where on
+## the ground the owner starts (the build tool's "walk" tool, `walk_key`), and
+## Tab again starts him in the middle of the view. V there switches between third person
 ## (camera behind the Player) and first person, and the choice is kept. Walking, the mouse is captured and looks around; the
 ## wheel sets the third-person distance. Flying the helicopter the camera sits
 ## further back and turns with it.
@@ -24,7 +26,7 @@ var target := Vector3.ZERO
 var yaw := 0.0
 var pitch := DEFAULT_PITCH
 var distance := DEFAULT_DISTANCE
-var follow: Node3D = null   # keeps the view centered on this object until the player pans
+var follow: Node = null   # keeps the view centered on this object (a Node3D or a guest) until the player pans
 var lift := 0.0   # how far above the ground the look-at point sits (screenshots)
 var _want_distance := DEFAULT_DISTANCE
 var _want_yaw := 0.0
@@ -42,6 +44,9 @@ var mode := "orbit"
 var player: Player = null
 ## Set by main: while it is open, the mouse is not captured.
 var menu: Menu = null
+## Set by main: Tab picks the owner's starting spot with its "walk" tool.
+var build_tool: BuildTool = null
+var _start_at := Vector3.INF   # where `walk_from` puts him
 var _walk_dist := 5.0
 var _walk_pitch := 0.25
 var _mount: Node3D
@@ -123,12 +128,35 @@ func walking() -> bool:
 ## Tab: into walk mode, in the view last used there (`Settings.walk_view`), and back out.
 func toggle_walk() -> void:
 	if walking():
-		if Game.mission != null and Game.mission.locks_walk():
+		if Game.in_mission() and Game.mission.locks_walk():
 			Game.post("No park view in a mission. Reach the flag.")
 			return
 		_set_mode("orbit")
 	else:
 		_set_mode("first" if Settings.walk_view == "first" else "third")
+
+
+## Tab and the walk button (Matt, 2026-12-13: the player picks where on the
+## ground he starts). In the strategy view the first press picks the spot (the
+## build tool's "walk" tool: click the ground) and a second starts him in the
+## middle of the view, as Tab did before. After a death with a hut to wake
+## in, and while walking, it is `toggle_walk`.
+func walk_key() -> void:
+	if not walking() and build_tool != null and build_tool.tool != "walk" and player != null \
+			and not player.respawn_pending():
+		build_tool.set_tool("walk")
+		return
+	toggle_walk()
+
+
+## Into walk mode with the owner standing at `p` (`Player.start_spot`), facing
+## the way the view looks.
+func walk_from(p: Vector3) -> void:
+	if walking() or p == Vector3.INF:
+		return
+	_start_at = p
+	toggle_walk()
+	_start_at = Vector3.INF
 
 
 ## V while walking: third person <-> first person, without leaving walk mode. The choice is remembered.
@@ -168,10 +196,8 @@ func _set_mode(to: String) -> void:
 		if _far_outside > 0.0:
 			camera.far = _far_outside
 			_far_outside = -1.0
-		if player.busy == "fly":
-			player.end_flight()
-		elif player.busy == "drive":
-			player.end_drive()
+		if player.busy == "fly" or player.busy == "drive":
+			player.leave_controls()
 		target = Vector3(player.position.x, target.y, player.position.z)
 		player.cancel_busy()
 	else:
@@ -181,7 +207,12 @@ func _set_mode(to: String) -> void:
 			if home != Vector3.INF:
 				follow = null
 				target = Vector3(home.x, target.y, home.z)
-			player.place_near(follow.position if follow != null and is_instance_valid(follow) else target)
+			if home == Vector3.INF and _start_at != Vector3.INF:
+				follow = null
+				player.position = _start_at
+			else:
+				var beside: Vector3 = follow.position if follow != null and is_instance_valid(follow) else target
+				player.place_near(beside)
 			player.heading = yaw + PI
 			_walk_pitch = 0.25
 		elif to == "third":
@@ -215,7 +246,7 @@ func _input(event: InputEvent) -> void:
 	if get_viewport().gui_get_focus_owner() is LineEdit or (menu != null and menu.is_open()):
 		return
 	if tab:
-		toggle_walk()
+		walk_key()
 	else:
 		toggle_view()
 	get_viewport().set_input_as_handled()
@@ -305,8 +336,8 @@ func _scoping() -> bool:
 
 
 func _walk_input(event: InputEvent) -> void:
-	if event is InputEventKey and Game.mission != null and Game.mission.dialog_open():
-		return   # no stance, tool or sleep keys under a mission's briefing or result
+	if event is InputEventKey and UiKit.modal_open():
+		return   # no stance, tool or sleep keys under a briefing or result
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not cursor_free():
 		var mm := event as InputEventMouseMotion
 		var s := 0.0035 * camera.fov / FOV
@@ -341,7 +372,7 @@ func _walk_input(event: InputEvent) -> void:
 					player.use_held(true)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
-		var wild := player.rifle != null and Game.reserve   # a reserve on foot: the survival keys
+		var wild := player.rifle != null and Game.has(&"kit")   # a reserve on foot: the survival keys
 		var slot := -1
 		for i in 4:
 			if Keys.hit(k, "slot_%d" % (i + 1)):
@@ -402,11 +433,11 @@ func _walk_input(event: InputEvent) -> void:
 
 ## On foot in a reserve with nothing else going on: the wheel goes round the hotbar.
 func _hotbar_live() -> bool:
-	return player.rifle != null and Game.reserve and player.busy == "" and not cursor_free()
+	return player.rifle != null and Game.has(&"kit") and player.busy == "" and not cursor_free()
 
 
 func _building_in_hand() -> bool:
-	return player.rifle != null and Game.reserve and player.held == "build" and player.busy == "" and not cursor_free()
+	return player.rifle != null and Game.has(&"kit") and player.held == "build" and player.busy == "" and not cursor_free()
 
 
 ## Walking, driving, flying or indoors, holding Alt lets go of the mouse: the
@@ -414,7 +445,7 @@ func _building_in_hand() -> bool:
 ## (advice cards, windows). Letting go of Alt gives the mouse back to the view.
 func cursor_free() -> bool:
 	return walking() and (force_free or Keys.held("free_mouse") or (player != null and (player.pack_open or player.at_desk)) \
-			or (Game.mission != null and is_instance_valid(Game.mission) and Game.mission.dialog_open()))
+			or UiKit.modal_open())
 
 
 ## Places the camera behind the player (third person) or at their eyes (first).
@@ -589,8 +620,9 @@ func _process(delta: float) -> void:
 			tilt_by(-1.2 * delta)
 	if follow != null:
 		if is_instance_valid(follow) and follow.is_inside_tree():
-			target.x = lerpf(target.x, follow.position.x, minf(1.0, delta * 6.0))
-			target.z = lerpf(target.z, follow.position.z, minf(1.0, delta * 6.0))
+			var at: Vector3 = follow.position
+			target.x = lerpf(target.x, at.x, minf(1.0, delta * 6.0))
+			target.z = lerpf(target.z, at.z, minf(1.0, delta * 6.0))
 		else:
 			follow = null
 	var ease_t := minf(1.0, delta * 10.0)

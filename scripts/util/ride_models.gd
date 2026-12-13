@@ -348,15 +348,18 @@ static func deck(tower: bool) -> ArrayMesh:
 static func _tower() -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var floor_y := Way.TOWER_FLOOR
-	# The frame, the bracing and the roof are the model's; what stood inside
-	# the frame makes way for stairs that can be climbed.
+	# Only the roof is the model's. Its frame was one piece with its stairs,
+	# leaning in and out across them, so cutting the stairs out left holes in
+	# the legs and bracing (Matt, 2026-12-13: parts of the frame invisible).
+	# The frame is built here instead, round the stairs that can be climbed.
 	_add_art_cut(mb, "viewing_tower", func(p: Vector3, _a: Vector3, _b: Vector3, _c: Vector3) -> bool:
-		return p.y > 0.2 and p.y < floor_y + 2.2 and absf(p.x) < 2.12 and absf(p.z) < 2.12)
+		return p.y < floor_y + 2.2)
 	var hw := 2.33
 	var hd := 2.34
 	var eaves := 10.93
 	var boards := Color(0.57, 0.49, 0.37)
-	var posts := Color(0.38, 0.34, 0.26)
+	var posts := Color(0.34, 0.31, 0.25)
+	_tower_frame(mb, hw, hd, floor_y, posts)
 	var run := Way.TOWER_RUN
 	var edge := Way.TOWER_EDGE
 	mb.mat = Tex.S_WOOD
@@ -398,13 +401,63 @@ static func _tower() -> ArrayMesh:
 			var x1 := sx * edge
 			_box(mb, Vector3((x0 + x1) * 0.5, h - 0.04, 0), Vector3(absf(x1 - x0), 0.08, 2.0), boards)
 			for x: float in [x0 + sx * 0.12, x1 - sx * 0.12]:
-				mb.add_bar(Vector3(x, h - 0.15, -hd), Vector3(x, h - 0.15, hd), 0.1, 0.14, posts)
+				var reach := hd + TOWER_SPLAY * (1.0 - (h - 0.15) / floor_y)
+				mb.add_bar(Vector3(x, h - 0.15, -reach), Vector3(x, h - 0.15, reach), 0.1, 0.14, posts)
 			_deck_rail(mb, Vector3(x1, h, -1.0), Vector3(x1, h, 1.0), posts)
 			_deck_rail(mb, Vector3(x0, h, -1.0), Vector3(x1, h, -1.0), posts)
 			_deck_rail(mb, Vector3(x0, h, 1.0), Vector3(x1, h, 1.0), posts)
 	var model := mb.commit()
 	model.surface_set_material(0, Looks.interior())
 	return model
+
+
+## How much farther out the tower's legs stand at the ground than under the deck.
+const TOWER_SPLAY := 0.28
+
+## The tower's legs on concrete footings, leaning in a little toward the deck
+## (`TOWER_SPLAY`), a girt round all four sides at each landing's beams and
+## under the deck, and X bracing in every bay but the lowest, which only has
+## knee braces at the corners so that people walk in under it from any side
+## (`Way.tower_points`). Braces lie in two layers either side of the face,
+## clear of the landings' rails (`Way.TOWER_EDGE`).
+static func _tower_frame(mb: MeshBuilder, hw: float, hd: float, floor_y: float, col: Color) -> void:
+	var corner := func(i: int, y: float) -> Vector3:
+		var out := TOWER_SPLAY * (1.0 - y / floor_y)
+		var sx := -1.0 if i == 0 or i == 3 else 1.0
+		var sz := -1.0 if i < 2 else 1.0
+		return Vector3(sx * (hw + out), y, sz * (hd + out))
+	mb.mat = Tex.S_CONCRETE
+	for i in 4:
+		var foot: Vector3 = corner.call(i, 0.0)
+		_box(mb, Vector3(foot.x, -0.07, foot.z), Vector3(0.46, 0.66, 0.46), Color(0.47, 0.46, 0.43))
+	mb.mat = Tex.S_WOOD
+	for i in 4:
+		mb.add_bar(corner.call(i, 0.26), corner.call(i, floor_y - 0.02), 0.19, 0.19, col)
+	var rise := floor_y / Way.TOWER_FLIGHTS
+	var levels: Array[float] = []
+	for k in range(1, Way.TOWER_FLIGHTS):
+		levels.append(k * rise - 0.15)
+	levels.append(floor_y - 0.3)
+	var knee := 0.8
+	for i in 4:
+		var j := (i + 1) % 4
+		var at := corner
+		var a0: Vector3 = at.call(i, 0.0)
+		var b0: Vector3 = at.call(j, 0.0)
+		var along := (b0 - a0).normalized()
+		var out := Vector3(along.z, 0, -along.x)
+		if out.dot(a0) < 0.0:
+			out = -out
+		for y in levels:
+			mb.add_bar(at.call(i, y), at.call(j, y), 0.12, 0.17, col)
+		for k in levels.size() - 1:
+			var y0 := levels[k]
+			var y1 := levels[k + 1]
+			mb.add_bar(at.call(i, y0) + out * 0.045, at.call(j, y1) + out * 0.045, 0.07, 0.12, col)
+			mb.add_bar(at.call(j, y0) - out * 0.045, at.call(i, y1) - out * 0.045, 0.07, 0.12, col)
+		var y_knee := levels[0] - knee
+		mb.add_bar(at.call(i, y_knee), at.call(i, levels[0]) + along * knee, 0.07, 0.12, col)
+		mb.add_bar(at.call(j, y_knee), at.call(j, levels[0]) - along * knee, 0.07, 0.12, col)
 
 
 static func _deck_rail(mb: MeshBuilder, a: Vector3, b: Vector3, col: Color, thick := 0.07) -> void:

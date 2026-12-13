@@ -5,7 +5,8 @@
 #
 #   (always)     Godot 4.7 on PATH as `godot`, Zig (pinned) and the game's native
 #                library built for this machine (native/build.sh), then the project imported
-#   --no-native  skip Zig and the native library (the game then runs its GDScript versions)
+#   --no-native  skip Zig and the native library (the game does not start without the
+#                library: only for a machine that gets bin/ another way)
 #   --meshopt    meshoptimizer built for the model tools (tools/environment, tools/rigging)
 #   --speech     the Kokoro text-to-speech model files in tools/speech/cache/
 #   --all        both of the above
@@ -119,7 +120,7 @@ if [ $NATIVE = 1 ]; then
 		Linux-x86_64) native/build.sh linux ;;
 		Linux-aarch64) native/build.sh linux-arm ;;
 		Darwin-*) native/build.sh macos ;;
-		*) say "no native target for this machine: the game runs its GDScript versions" ;;
+		*) say "no native target for this machine: the game needs its library (docs/native.md), build it by hand with native/build.sh" ;;
 	esac
 fi
 

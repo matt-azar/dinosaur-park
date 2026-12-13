@@ -189,9 +189,9 @@ func _process(delta: float) -> void:
 			_pl.hunger = 0.8
 			var t := _pl.target()
 			_check(String(t.get("survival", "")) == "cut", "E offers to cut meat at the kill: " + String(t.get("prompt", "")))
-			var meat := Livestock.meat_on(_raptor)
+			var meat := Carcass.meat_on(_raptor)
 			_pl.interact()
-			_check(int(_pl.pack["raw"]) > 0 and Livestock.meat_on(_raptor) < meat, "he cuts raw meat into his pack (%s)" % str(_pl.pack))
+			_check(int(_pl.pack["raw"]) > 0 and Carcass.meat_on(_raptor) < meat, "he cuts raw meat into his pack (%s)" % str(_pl.pack))
 			Ailments.sure = 1
 			Camp.eat(_pl)
 			_check(_pl.hunger < 0.8 and _pl.sick > 0.0, "raw meat feeds a little and sits badly")
@@ -397,7 +397,7 @@ func _damage_rules() -> void:
 	var rex := BuildTool.spawn_dino("tyrannosaurus", _at(30))
 	_rifle._strike_dino(rex, Rifle.VITAL, rex.position)
 	_check(rex.dead, "a head shot kills a grown Tyrannosaurus")
-	_check(_rifle.mark_kill and _rifle.mark_head and _rifle.mark_t == Rifle.MARK_KILL_TIME, "a kill shows the red hit marker")
+	_check(_rifle.mark.kill and _rifle.mark.head and _rifle.mark.t == HitMarker.KILL_TIME, "a kill shows the red hit marker")
 	# The rifle moves while the bolt is worked and a reload goes on, and is still once it may fire.
 	var keep := [_rifle._bolt, _rifle._reload, _rifle.ammo]
 	_rifle.ammo = "round"

@@ -44,7 +44,7 @@ func _process(delta: float) -> void:
 	# not change what happens here.
 	if _stage != _seeded:
 		_seeded = _stage
-		seed(4000 + _stage)
+		Animals.seed_all(4000 + _stage)
 	match _stage:
 		0:
 			_check(Game.reserve, "a reserve")
@@ -120,12 +120,19 @@ func _process(delta: float) -> void:
 				together = together and d.band == band
 			_check(together and w.herd_size(_herd[0]) == 6, "six released together are one herd")
 			_check(_herd[0].hunger < 0.6, "a hungry herbivore grazed (hunger %.2f)" % _herd[0].hunger)
-			var eaten := false
-			for dz in range(-12, 13, 2):
-				for dx in range(-12, 13, 2):
+			# Grass or leaves: an Edmontosaurus browses a quarter of the times
+			# it looks for food (Wildlife.ECO "browse", a draw on Animals.rng),
+			# so which it takes moves with the seed.
+			var eaten := 0
+			for dz in range(-16, 17):
+				for dx in range(-16, 17):
 					if Game.livestock.pasture(_spot + Vector2i(dx, dz)) < 0.999:
-						eaten = true
-			_check(eaten, "grazing takes the grass")
+						eaten += 1
+			var stripped := 0
+			for c: Vector2i in w._browse:
+				if absi(c.x - _spot.x) <= 16 and absi(c.y - _spot.y) <= 16 and w.browse(c) < 0.999:
+					stripped += 1
+			_check(eaten + stripped > 0, "the herd's feeding takes grass or leaves (%d grass cells, %d trees)" % [eaten, stripped])
 			_hen = _females()[0]
 			_check(w.breeding_block(_hen) == "", "a fed female with a male in her herd may breed (%s)" % w.breeding_block(_hen))
 			_hen.breed_t = float(Wildlife.ECO["edmontosaurus"]["breed"]) - 0.002
@@ -258,13 +265,14 @@ func _process(delta: float) -> void:
 			stock._watch_carcasses()
 			var alone := old.lonely
 			old._process(0.0)
-			old.vulture_t = old.vulture_wait()
+			old.vulture_t = Carcass.vulture_wait(old)
 			var near := _herd[0] if not _herd[0].dead else _rex
 			var was_at := near.position
 			near.position = old.position + Vector3(Livestock.VULTURE_CLEAR - 1.0, 0, 0)
+			stock._rebuild_grid()   # the index is as of the tick's start: take in the moved animal
 			stock._watch_carcasses()
-			_check(alone and not old.lonely and old.vulture_wait() >= 30.0 and old.vulture_wait() <= 60.0,
-				"vultures come to a dinosaur's carcass left alone, and not with a live animal within %d m (wait %d s)" % [int(Livestock.VULTURE_CLEAR), int(old.vulture_wait())])
+			_check(alone and not old.lonely and Carcass.vulture_wait(old) >= 30.0 and Carcass.vulture_wait(old) <= 60.0,
+				"vultures come to a dinosaur's carcass left alone, and not with a live animal within %d m (wait %d s)" % [int(Livestock.VULTURE_CLEAR), int(Carcass.vulture_wait(old))])
 			near.position = was_at
 			for o: Dinosaur in keep:
 				o.position = keep[o]

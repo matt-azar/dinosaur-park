@@ -77,17 +77,12 @@ func _process(_delta: float) -> void:
 	if cam != null:
 		for pl: Plane in cam.get_frustum():
 			planes.append_array([pl.normal.x, pl.normal.y, pl.normal.z, pl.d])
-	# One not drawn yet (new, or just out of a building) is shown where the
-	# simulation has it. Culled where they are drawn otherwise: up a tower or
-	# in a dome that is far from the path cell the simulation keeps them at.
-	for id in GuestDraw.undrawn():
-		var v: Visitor = GuestDraw.owners[id]
-		GuestDraw.set3(id, GuestDraw.SX, v.position)
-		GuestDraw.set_f(id, GuestDraw.SYAW, v.rotation.y)
-		GuestDraw.set_f(id, GuestDraw.ROTX, v.rotation.x)
 	# The transforms, walk phases and looks of everyone in view, packed by
-	# GuestDraw (natively when the library is there): a buffer a body type
-	# and the blobs' last.
+	# GuestDraw's kernel: a buffer a body type and the blobs' last. One not
+	# drawn yet (new, or just out of a building) is shown where the simulation
+	# has it, which is in the same row. Culled where they are drawn otherwise:
+	# up a tower or in a dome that is far from the path cell the simulation
+	# keeps them at.
 	var bufs := GuestDraw.render(cam_p, reach, planes, margin, _sets.size())
 	var blob_buf := bufs[_sets.size()]
 	var shown := blob_buf.size() / GuestDraw.BLOB

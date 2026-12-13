@@ -22,7 +22,37 @@ const SCALE := 20.0           ## meters to the drop's own units (the figures abo
 ## says how much each corner may change (0: never), so the land round the
 ## landing stays as it was. A drop starts on a corner picked by the RNG, among
 ## corners at least `start_above` meters up.
+##
+## The drops run in the native library (`native/src/erosion.zig`, through
+## `MapKernel.erode`: workstream F, 2026-12-13), which follows `run_gd` below
+## step for step, so the island is the same to the bit (`--terraintest` holds
+## the two together: a change to the method is made in both). The random
+## numbers are drawn here, three a drop in `run_gd`'s order, and handed over.
+## Safe on a worker thread: the kernel made here is this call's own and
+## touches no map.
 static func run(heights: PackedFloat32Array, n: int, weight: PackedFloat32Array, drops: int, seed_value: int, start_above := 4.0) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 7349 + 11
+	var picks := PackedInt32Array()
+	var jitter := PackedFloat32Array()
+	picks.resize(drops)
+	jitter.resize(drops * 2)
+	for d in drops:
+		picks[d] = rng.randi()   # 32 bits: the kernel reads them unsigned
+		jitter[d * 2] = rng.randf()
+		jitter[d * 2 + 1] = rng.randf()
+	var worn: PackedFloat32Array = Native.make("MapKernel", Terrain.KERNEL).erode(heights, n, weight, picks, jitter, start_above, Game.WATER_LEVEL)
+	if worn.size() != heights.size():
+		push_error("Erosion: the library refused a field of %d corners for %d cells" % [heights.size(), n])
+		return
+	# Into the caller's own array (a packed array is passed by reference).
+	heights.clear()
+	heights.append_array(worn)
+
+
+## The same in GDScript, as it was before the library ran it: the reference
+## `--terraintest` compares `run` with. The game does not call it.
+static func run_gd(heights: PackedFloat32Array, n: int, weight: PackedFloat32Array, drops: int, seed_value: int, start_above := 4.0) -> void:
 	var w := n + 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value * 7349 + 11

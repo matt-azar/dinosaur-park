@@ -48,15 +48,13 @@ func setup(post: Building) -> void:
 	_make_body(NpcProfile.new(Person.TYPE_GUARD))
 	display_name = "Security: %s" % profile.first_name
 	_start_at_home()
-	_rng.seed = hash("guard %d %d %d" % [post.origin.x, post.origin.y, Game.staff.guards.size() if Game.staff != null else 0])
+	_rng.seed = Sim.seed_of("guard", [post.origin.x, post.origin.y, Game.staff.guards.size() if Game.staff != null else 0])
 	_think = _rng.randf() * 2.0
 	status = "At the post"
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta) * Player.work_boost(self)
-	if dt <= 0.0:
-		return
+func sim_tick(tick: float) -> void:
+	var dt := tick * Player.work_boost(self)
 	if ward != null and (not is_instance_valid(ward) or ward.dead or ward.hidden):
 		ward = null
 	_think -= dt
@@ -71,7 +69,6 @@ func _process(delta: float) -> void:
 			_counted = ward
 			aided += 1
 		status = "Giving %s first aid" % ward.display_name
-		_stand()
 		return
 	if not scene.is_empty() and Game.live(scene["building"]) == null:
 		scene = {}   # the building went while he was on his way
@@ -81,17 +78,14 @@ func _process(delta: float) -> void:
 		if bool(scene["reached"]):
 			_route.clear()
 			status = "Calming a guest in the %s" % sb.display_name()
-			_stand()
 			return
 		if _route.is_empty() or position.distance_to(sb.center()) < 3.0 + (sb.data["size"] as Vector2i).length():
 			Game.security.reached(scene, self)
 			return
 	if _pause > 0.0 and mode == "patrol":
 		_pause -= dt
-		_stand()
 		return
 	if _walk(dt, RUN if mode != "patrol" else SPEED):
-		_stand()
 		if mode == "patrol":
 			_pause = _rng.randf_range(3.0, 8.0)
 			_patrol()

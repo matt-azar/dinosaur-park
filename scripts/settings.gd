@@ -9,18 +9,18 @@ extends Node
 signal changed
 
 const PATH := "user://settings.cfg"
-const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail"]
-const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "ui_scale", "show_stats", "show_minimap", "map_size", "autosave", "walk_view", "dist_unit", "height_unit", "night_light"]
+const GRAPHICS: Array[String] = ["shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "models"]
+const KEYS: Array[String] = ["preset", "shadows", "msaa", "render_scale", "view", "clutter", "water", "effects", "glow", "detail", "models", "ui_scale", "show_stats", "show_minimap", "map_size", "autosave", "walk_view", "dist_unit", "height_unit", "night_light"]
 ## Sound options, saved in their own section ("audio").
 const AUDIO_KEYS: Array[String] = ["vol_master", "vol_effects", "vol_ambience", "vol_ui", "vol_music", "mute", "music",
 	"vol_speech", "manager_voice", "guest_remarks"]
 const PRESET_NAMES: Array[String] = ["Low", "Medium", "High", "Ultra", "Custom"]
 const CUSTOM := 4
 const PRESETS := [
-	{"shadows": 0, "msaa": 0, "render_scale": 0.75, "view": 0, "clutter": 0, "water": 0, "effects": 0, "glow": 0, "detail": 0},
-	{"shadows": 1, "msaa": 0, "render_scale": 1.0, "view": 1, "clutter": 1, "water": 1, "effects": 1, "glow": 0, "detail": 1},
-	{"shadows": 2, "msaa": 1, "render_scale": 1.0, "view": 2, "clutter": 2, "water": 1, "effects": 1, "glow": 1, "detail": 1},
-	{"shadows": 3, "msaa": 2, "render_scale": 1.0, "view": 3, "clutter": 3, "water": 1, "effects": 1, "glow": 1, "detail": 1},
+	{"shadows": 0, "msaa": 0, "render_scale": 0.75, "view": 0, "clutter": 0, "water": 0, "effects": 0, "glow": 0, "detail": 0, "models": 0},
+	{"shadows": 1, "msaa": 0, "render_scale": 1.0, "view": 1, "clutter": 1, "water": 1, "effects": 1, "glow": 0, "detail": 1, "models": 1},
+	{"shadows": 2, "msaa": 1, "render_scale": 1.0, "view": 2, "clutter": 2, "water": 1, "effects": 1, "glow": 1, "detail": 1, "models": 2},
+	{"shadows": 3, "msaa": 2, "render_scale": 1.0, "view": 3, "clutter": 3, "water": 1, "effects": 1, "glow": 1, "detail": 1, "models": 3},
 ]
 const UI_SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3]
 
@@ -34,6 +34,7 @@ var water := 1            # 0 simple, 1 detailed (shore foam, fine ripples)
 var effects := 1          # dust, splashes, fountain spray, birds
 var glow := 0             # soft glow around bright highlights
 var detail := 1           # surface detail: 0 plain colors, 1 detail textures and bump maps
+var models := 1           # model detail: 0 low .. 3 very high (how near a thing must be to be drawn whole: `lod_pixels`, BuildingDraw, ParkVisuals' fences)
 var ui_scale := 1.0
 var show_stats := false
 var show_minimap := true
@@ -66,6 +67,11 @@ func _ready() -> void:
 		if not cfg.has_section_key("graphics", "preset"):
 			# Settings from before presets existed: start from Medium.
 			apply_preset(1)
+		elif preset >= 0 and preset < PRESETS.size():
+			# An option newer than the saved settings takes the preset's value.
+			for k: String in PRESETS[preset]:
+				if not cfg.has_section_key("graphics", k):
+					set(k, PRESETS[preset][k])
 
 
 func set_value(key: String, value: Variant) -> void:
@@ -113,6 +119,14 @@ const NIGHT_NAMES: Array[String] = ["Dark", "Moonlit", "Bright", "Very bright"]
 
 func night_share() -> float:
 	return NIGHT_LIGHTS[clampi(night_light, 0, NIGHT_LIGHTS.size() - 1)]
+
+
+## How many pixels on screen a model's simpler level may differ from the whole
+## model before the engine draws it instead (the viewport's mesh LOD threshold,
+## set in ParkVisuals.set_tree_distance), by the Model detail setting. It is
+## what the dinosaurs' models go by: 40,000 triangles whole, halved level by level.
+func lod_pixels() -> float:
+	return [3.0, 1.5, 1.0, 0.75][clampi(models, 0, 3)]
 
 
 ## How far the world is drawn, in meters.

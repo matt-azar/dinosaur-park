@@ -81,7 +81,7 @@ static func _plain(x: float, z: float) -> bool:
 
 
 static func _frac(v: Visitor, salt: int) -> float:
-	return float(hash(v.get_instance_id() * 7919 + salt) % 1000) / 1000.0
+	return float(hash(v._n * 7919 + salt) % 1000) / 1000.0
 
 
 ## Works out where `v` should be drawn: sets `_place`, `_firm` (ignore the
@@ -162,7 +162,7 @@ static func _rail(v: Visitor, lead: Visitor) -> void:
 	if v.party != null:
 		n = v.party.size()
 		k = maxi(0, v.party.members.find(v))
-	var row := 1 if (v.age_group != "Child" and hash(lead.get_instance_id() * 131 + k) % 3 == 0) else 0
+	var row := 1 if (v.age_group != "Child" and hash(lead._n * 131 + k) % 3 == 0) else 0
 	var along := maxf(edge - RAIL_BACK - ROW * row, -0.6)
 	var side := Vector2(-to.y, to.x)
 	var own := (float(k) - float(n - 1) * 0.5) * 0.55
@@ -177,8 +177,9 @@ static func _rail(v: Visitor, lead: Visitor) -> void:
 
 ## Queueing: in line in the order they will board.
 static func _line(v: Visitor, lead: Visitor) -> void:
-	var b: Building = lead._goal_building if lead.state == Visitor.S.QUEUE else lead._bus_from()
-	if not is_instance_valid(b):
+	# (What they queue for may have gone since they last looked: `Visitor._check_goal`.)
+	var b := Game.live(lead._goal_building if lead.state == Visitor.S.QUEUE else lead._bus_from()) as Building
+	if b == null:
 		return
 	var qi := b.queue.find(lead)
 	if qi < 0:

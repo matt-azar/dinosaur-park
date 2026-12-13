@@ -10,10 +10,13 @@ varying vec3 axis_x;
 varying vec3 axis_z;
 varying vec3 wpos;
 varying float stripped;
+varying float life;
 
 void vertex() {
 	vec3 center = MODEL_MATRIX[3].xyz;
-	stripped = 1.0 - leaves_left(center.xz);
+	vec2 browsed = tree_state(center.xz);
+	stripped = 1.0 - browsed.x;
+	life = browsed.y;
 	float span = length(MODEL_MATRIX[0].xyz);
 	axis_x = MODEL_MATRIX[0].xyz / span;
 	axis_z = MODEL_MATRIX[2].xyz / span;
@@ -38,14 +41,22 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal_world,0.0)).xyz);
 	ALPHA = leaf.a;
 	// Stripped by browsers (far away: thinner, lower half first).
-	if (stripped > 0.01 && leaf.g > max(leaf.r, leaf.b) + 0.015) {
+	bool green = leaf.g > max(leaf.r, leaf.b) + 0.015;
+	if (stripped > 0.01 && green) {
 		float clump = texture(noise_tex, UV * 3.0 + frame * 0.37).r;
 		if (clump < stripped * 1.35 - (1.0 - UV.y) * 0.65) {
 			ALPHA = 0.0;
 		}
 	}
+	vec3 c = leaf.rgb;
+	// Strained by browsing, or dead of it (Wildlife.life).
+	if (life < 0.995) {
+		float keep = 1.0;
+		c = tree_life_color(c, green, life, keep);
+		ALPHA *= keep;
+	}
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
-	ALBEDO = (OUTPUT_IS_SRGB ? leaf.rgb : srgb_to_lin(leaf.rgb)) * cloud_factor(wpos.xz);
+	ALBEDO = (OUTPUT_IS_SRGB ? c : srgb_to_lin(c)) * cloud_factor(wpos.xz);
 	EMISSION = ALBEDO * hemi(normal_world);
 	ROUGHNESS = 0.86;
 	SPECULAR = 0.22;

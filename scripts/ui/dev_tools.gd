@@ -123,9 +123,7 @@ func _show(i: int) -> void:
 	_id = String(_entries[i][1])
 	_armed = ""
 	_fields.clear()
-	for c in _form.get_children():
-		_form.remove_child(c)
-		c.queue_free()
+	UiKit.clear(_form)
 	var def := DevEdits.def_of(_kind, _id)
 	var file := DevEdits.read(_kind, _id)
 	_notes.text = String(file.get("notes", ""))

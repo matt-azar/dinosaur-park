@@ -107,12 +107,13 @@ var _epilogue := false          # the morning after it died is still to be writt
 
 
 func _ready() -> void:
-	_rng.randomize()
+	_rng.seed = Sim.seed_of("plot")
 	Game.day_started.connect(_on_day)
+	Sim.register("story", self)
 
 
 func active() -> bool:
-	return not Game.reserve and Game.exercise == null
+	return Game.has(&"story")
 
 
 # --- Journal ---------------------------------------------------------------
@@ -955,7 +956,7 @@ func _chase_morning() -> void:
 			write(chase_title(), "He came back the way he left, with yesterday's wounds still open, and he was moving faster. Silas says a wounded animal that comes back like that will not stop.")
 		_:
 			write(chase_title(), "He did not go for the animals or the fences this morning. He came straight for the headquarters.")
-	Game.post("%s. Moby is coming. Take the helicopter up (G arms the gun)." % chase_title(), "alert")
+	Game.post("%s. Moby is coming. Take the helicopter up (%s arms the gun)." % [chase_title(), Keys.short("gun")], "alert")
 
 
 ## The giant has come (`Titan.summon`), called or not.
@@ -1056,10 +1057,11 @@ func quest_lines() -> Array:
 
 
 ## Where an open story goal sends the owner, for its "Show me" buttons
-## (Matt, 2026-12-10): `[{"label", "pos"}]`. A goal whose point is the
-## search (the tooth) has none, and neither has a person not yet at work.
-func quest_targets(id: String) -> Array:
-	var out := []
+## (Matt, 2026-12-10): `GoalMark`s, the button's text as `label`. A goal
+## whose point is the search (the tooth) has none, and neither has a person
+## not yet at work.
+func quest_targets(id: String) -> Array[GoalMark]:
+	var out: Array[GoalMark] = []
 	if String(quests.get(id, "")) == "done":
 		return out
 	match id:
@@ -1087,10 +1089,10 @@ func quest_targets(id: String) -> Array:
 							_target(out, "Show me", b)
 							break
 				if out.is_empty() and wild.x >= 0:
-					out.append({"label": "Show me", "pos": Game.map.cell_center(wild)})
+					out.append(GoalMark.at(Game.map.cell_center(wild), "Show me"))
 		"chase":
 			if stage == 4 and Game.titan != null and Game.titan.active():
-				out.append({"label": "Show me Moby", "pos": Game.titan.global_position})
+				out.append(GoalMark.at(Game.titan.global_position, "Show me Moby"))
 			elif stage == 4:
 				for b in Game.buildings:
 					if b.type == "helipad":
@@ -1099,9 +1101,9 @@ func quest_targets(id: String) -> Array:
 	return out
 
 
-func _target(out: Array, label: String, b: Building) -> void:
+func _target(out: Array[GoalMark], label: String, b: Building) -> void:
 	if b != null:
-		out.append({"label": label, "pos": b.center()})
+		out.append(GoalMark.at(b.center(), label))
 
 
 func _quest_text(id: String) -> String:
@@ -1168,20 +1170,26 @@ func _quest_text(id: String) -> String:
 				return "Moby is keeping to the wilds, wounded."
 			if chase_day < 1:
 				return "He comes at first light. Have the helicopter ready on a Helipad."
-			return "%s. Shoot him from the helicopter (G arms the gun)." % chase_title().get_slice("\u2014", 1)
+			return "%s. Shoot him from the helicopter (%s arms the gun)." % [chase_title().get_slice("\u2014", 1), Keys.short("gun")]
 	return ""
 
 
 # --- Once a second -----------------------------------------------------------
 
-func _process(delta: float) -> void:
+## Drawing only: the stranger turns to the owner when he comes close, and
+## back to the fences.
+func draw_frame(delta: float, _alpha: float) -> void:
 	if _stranger != null and Game.player != null:
-		# He turns to the owner when he comes close, and back to the fences.
 		var to := Game.player.global_position - _stranger.position
 		var want := atan2(to.x, to.z) if Vector2(to.x, to.z).length() < 6.0 and Game.player.visible else float(_stranger.get_meta("yaw"))
-		_stranger.rotation.y = lerp_angle(_stranger.rotation.y, want, minf(1.0, delta * 3.0))
-		Person.set_pose(_stranger_body, 0.0, 0.0)
-	_tick -= delta
+		if absf(angle_difference(_stranger.rotation.y, want)) > 0.001:
+			_stranger.rotation.y = lerp_angle(_stranger.rotation.y, want, minf(1.0, delta * 3.0))
+
+
+## On the tick (slot "story"; 2026-12-12, docs/perf/tick-rest.md): the look
+## at the park once a game-second (it was once a real second, paused or not).
+func sim_tick(dt: float) -> void:
+	_tick -= dt
 	if _tick > 0.0 or not active():
 		return
 	_tick = 1.0

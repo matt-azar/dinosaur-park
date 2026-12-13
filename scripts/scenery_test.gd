@@ -11,6 +11,16 @@ extends Node
 ##   with a child makes for one, the child and the adult both gain (the
 ##   child more), each kind counts once, and a party of adults passes it by.
 ## Prints SCENERYTEST PASS or the checks that failed.
+## Overgrazing, the same in a park and a reserve (Matt, 2026-12-13): a grazer
+##   on grass grazes, and goes to a Herbivore Feeder only once the grass in
+##   reach is eaten down; a browser strips leaves off a tree and takes the
+##   leafier tree a little further off before a thin one close by, never a
+##   stripped one. A tree browsed bare and left to grow back heals and is
+##   forgotten; one browsed again as soon as it has leaves dies in about
+##   Wildlife.STRAIN_DAYS, stands bare as a snag, falls after SNAG_DAYS and
+##   grows again after RETURN_DAYS only once the grass there has come back;
+##   one browsed whenever it is three quarters back lives; a snag cleared by
+##   hand is gone for good; strain and dead trees survive a save.
 ## `--kids` (with --demo): the two play areas with families in them, to look at.
 ## `--giants` (with --demo): giants round a hungry Brachiosaurus, to look at.
 
@@ -60,6 +70,9 @@ func _process(_delta: float) -> void:
 	var c := clearing(56)
 	_check("found open ground", c != ParkMap.NO_CELL)
 	if c != ParkMap.NO_CELL:
+		_grass_tool(c + Vector2i(16, -16))
+		_browsed_trees(c + Vector2i(-14, -14))
+		_land_food(c + Vector2i(8, 8))
 		_trees(c)
 		_decorations(c + Vector2i(0, 14))
 		_play_areas(c + Vector2i(0, -14))
@@ -426,3 +439,205 @@ static func look() -> void:
 	var trike := BuildTool.spawn_dino("triceratops", c + Vector2i(-5, 4))
 	trike.hunger = 0.2
 	print("GIANTS at cell ", c)
+
+
+# --- Overgrazing ------------------------------------------------------------------
+
+## Moves the leaf clock on by `days`, looking over the trees as the tick does.
+func _pass(days: float, step := 0.05) -> void:
+	var w := Game.wildlife
+	var left := days
+	while left > 0.0:
+		var d := minf(step, left)
+		w.leaf_clock += d * Game.DAY_LENGTH
+		left -= d
+		for k in 4:
+			w._tend_t = 0.0
+			w._tend_trees(0.0)
+
+
+## Browses the tree at `c` bare each time its leaves are back to `back`, for
+## up to `days`: the days it took to die, or -1 if it lived.
+func _browse_down(c: Vector2i, back: float, days: float) -> float:
+	var w := Game.wildlife
+	var t := 0.0
+	while t < days:
+		if w.is_dead_tree(c):
+			return t
+		if w.browse(c) >= back:
+			w.take_browse(c, 1.0)
+		_pass(0.05)
+		t += 0.05
+	return -1.0
+
+
+func _browsed_trees(at: Vector2i) -> void:
+	var map := Game.map
+	var w := Game.wildlife
+	var grass := Game.livestock
+	var once := at
+	var hard := at + Vector2i(4, 0)
+	var light := at + Vector2i(8, 0)
+	var cleared := at + Vector2i(12, 0)
+	for t: Vector2i in [once, hard, light, cleared]:
+		_check("a tree is planted at %s" % t, map.add_tree(t, false))
+	# Browsed bare once and left: under the line for a while, then it heals.
+	_check("a whole tree is untouched (strain %.2f, life %.2f)" % [w.strain(once), w.life(once)], w.strain(once) == 0.0 and w.life(once) == 1.0)
+	w.take_browse(once, 1.0)
+	_check("browsed bare it has no leaves (%.2f)" % w.browse(once), w.browse(once) < 0.01)
+	_pass(2.0)
+	var strained := w.strain(once)
+	_check("bare for two days strains it (%.2f)" % strained, strained > 0.15 and strained < 0.4)
+	_check("and it is drawn duller (life %.2f)" % w.life(once), w.life(once) < 0.95)
+	_pass(12.0)
+	_check("left to grow back it heals (strain %.2f, leaves %.2f)" % [w.strain(once), w.browse(once)], w.strain(once) == 0.0 and w.browse(once) >= 1.0 and not w.is_dead_tree(once))
+	_check("and is forgotten once whole", not w._browse.has(once))
+	# Browsed again as soon as there is anything on it: it dies.
+	var died := _browse_down(hard, 0.25, 30.0)
+	_check("browsed whenever it has a quarter of its leaves it dies in about %d days (%.1f)" % [int(Wildlife.STRAIN_DAYS), died], died > 5.0 and died < 12.0)
+	_check("a dead tree is a snag: still standing, no leaves, life 0", map.tree[map.idx_v(hard)] != 0 and w.browse(hard) == 0.0 and w.life(hard) == 0.0)
+	_check("nothing can be taken from it", w.take_browse(hard, 1.0) == 0.0)
+	_check("a dead tree bears nothing to forage", not w.bears(hard))
+	_check("the deaths are counted (%d, here %.1f)" % [w.trees_died, float(w.died_where.get(map.region_of(hard), 0.0))], w.trees_died >= 1 and float(w.died_where.get(map.region_of(hard), 0.0)) >= 1.0)
+	# A save keeps strain and the dead.
+	w.take_browse(cleared, 1.0)
+	_pass(1.0)
+	var strain_before := w.strain(cleared)
+	var saved := w.to_dict()
+	var again: Dictionary = JSON.parse_string(JSON.stringify(saved))
+	w.from_dict(again)
+	_check("a save keeps a tree's strain (%.3f, %.3f)" % [strain_before, w.strain(cleared)], absf(w.strain(cleared) - strain_before) < 0.002 and strain_before > 0.0)
+	_check("and the snag", w.is_dead_tree(hard) and map.tree[map.idx_v(hard)] != 0)
+	# The snag falls.
+	_pass(Wildlife.SNAG_DAYS + 0.2)
+	_check("after %d days the snag falls" % int(Wildlife.SNAG_DAYS), map.tree[map.idx_v(hard)] == 0 and w.is_dead_tree(hard))
+	# A new tree only once the grass there is back.
+	var patch := Vector2i(hard.x / Livestock.PATCH, hard.y / Livestock.PATCH)
+	grass.set_patch(patch, 0.0)
+	_pass(Wildlife.RETURN_DAYS + 1.0, 0.25)
+	_check("on grazed-down ground nothing grows back", map.tree[map.idx_v(hard)] == 0)
+	grass.set_patch(patch, 1.0)
+	_pass(0.1)
+	_check("once the grass is back a young tree grows there (leaves %.2f)" % w.browse(hard), map.tree[map.idx_v(hard)] != 0 and not w.is_dead_tree(hard) and w.browse(hard) < 0.5)
+	# Browsed whenever it is three quarters back: it lives.
+	_check("browsed whenever it is three quarters back it lives", _browse_down(light, 0.75, 60.0) < 0.0 and map.tree[map.idx_v(light)] != 0)
+	# A snag the player clears does not come back.
+	var gone := at + Vector2i(0, 4)
+	map.add_tree(gone, false)
+	_browse_down(gone, 0.25, 30.0)
+	_check("a second tree browsed to death", w.is_dead_tree(gone))
+	map.remove_tree(gone)
+	_pass(Wildlife.RETURN_DAYS + 1.0, 0.25)
+	_check("a snag cleared by hand is gone for good", map.tree[map.idx_v(gone)] == 0 and not w.is_dead_tree(gone))
+	for t: Vector2i in [once, hard, light, cleared]:
+		map.remove_tree(t)
+	_pass(0.1)
+	# Paula says so of an exhibit whose trees are dying, not of the park outside.
+	var exhibit := -1
+	for d in Game.dinosaurs:
+		if not d.dead and map.is_exhibit(d.exhibit_region()):
+			exhibit = d.exhibit_region()
+			break
+	var out: Array[Dictionary] = []
+	w.died_where[map.region_of(at)] = 5.0
+	if exhibit >= 0:
+		w.died_where[exhibit] = 2.0
+		w.died_in[exhibit] = 3
+	Game.paleo._overgrazed(out)
+	var told := out.filter(func(it: Dictionary) -> bool: return String(it["id"]).begins_with("overgrazed:"))
+	_check("Paula tells of an overgrazed exhibit, once (%d)" % told.size(), exhibit >= 0 and told.size() == 1 and String(told[0]["text"]).contains("3 of its trees"))
+	w.died_where.clear()
+	w.died_in.clear()
+
+
+## The Grass tool (Matt, 2026-12-13, in place of the causeway): fresh turf on
+## the grazed patches the brush touches, a patch's price each, nothing for
+## whole grass, nothing where no grass grows.
+func _grass_tool(at: Vector2i) -> void:
+	var grass := Game.livestock
+	var tool: BuildTool = main.build_tool
+	var p := Livestock.PATCH
+	var b := at / p
+	grass.regrow_all()
+	grass.set_patch(b, 0.0)
+	grass.set_patch(b + Vector2i(1, 0), 0.5)
+	tool.set_tool("grass")
+	# A 3 x 3 brush on the patch's last column, its first rows: this patch and the next.
+	tool._hover_cell = b * p + Vector2i(p - 1, 1)
+	tool._hover_point = Game.map.cell_center(tool._hover_cell)
+	tool._hover_valid = true
+	tool.paint_size = 1
+	var plan := tool.grass_plan()
+	_check("the brush covers the two grazed patches (%s)" % [plan], plan.size() == 2 and plan.has(b) and plan.has(b + Vector2i(1, 0)))
+	tool._preview_key = ""
+	tool._refresh_preview()
+	_check("the hint prices them (%s)" % Game.tool_hint, Game.tool_hint.contains("$%d." % (2 * Game.COST_GRASS)))
+	var money := Game.money
+	tool._last_paint = Vector2i(-99, -99)
+	tool._paint(true)
+	_check("they are paid for ($%d)" % (money - Game.money), money - Game.money == 2 * Game.COST_GRASS)
+	_check("and grassed (%.2f, %.2f)" % [grass.pasture(b * p), grass.pasture((b + Vector2i(1, 0)) * p)], grass.pasture(b * p) > 0.99 and grass.pasture((b + Vector2i(1, 0)) * p) > 0.99)
+	money = Game.money
+	tool._last_paint = Vector2i(-99, -99)
+	tool._paint(true)
+	_check("whole grass costs nothing", Game.money == money and tool.grass_plan().is_empty())
+	_check("no grass grows on open sea", grass.patch_left(Vector2i.ZERO) < 0.0)
+	var wild := false
+	for cat: Array in Hud.reserve_categories():
+		for item: Array in cat[1]:
+			wild = wild or String(item[1]) == "grass"
+	_check("a reserve has the tool too", wild)
+	tool.paint_size = 0
+	tool.set_tool("select")
+
+
+func _land_food(at: Vector2i) -> void:
+	var map := Game.map
+	var w := Game.wildlife
+	var grass := Game.livestock
+	var r := map.region_of(at)
+	# A grazer on grass grazes, even with a feeder about.
+	var feeder := BuildTool.spawn_building("herbivore_feeder", at + Vector2i(6, 0))
+	_check("a feeder stands by", feeder != null)
+	var trike := BuildTool.spawn_dino("triceratops", at)
+	trike.hunger = 0.7
+	trike.state = Dinosaur.State.IDLE
+	_check("on grass a hungry Triceratops grazes (%s)" % trike._food_kind, trike._go_eat() and trike._food_kind == "graze")
+	var before := grass.pasture(trike.cell())
+	trike._crop(trike.cell(), 2.0)
+	_check("and the grass goes down (%.2f to %.2f)" % [before, grass.pasture(trike.cell())], grass.pasture(trike.cell()) < before)
+	# Grass eaten down all round: the feeder.
+	var p := Livestock.PATCH
+	for bz in range((at.y - 40) / p, (at.y + 40) / p + 1):
+		for bx in range((at.x - 40) / p, (at.x + 40) / p + 1):
+			grass.set_patch(Vector2i(bx, bz), 0.0)
+	trike.state = Dinosaur.State.IDLE
+	_check("with the grass eaten down it goes to the feeder (%s)" % trike._food_kind, trike._go_eat() and trike._food_kind == "feeder")
+	grass.regrow_all()
+	# A browser takes the leafier tree a little further off, never a stripped one.
+	var brach := BuildTool.spawn_dino("brachiosaurus", at + Vector2i(-10, 0))
+	var near := brach.cell() + Vector2i(2, 0)
+	var far := brach.cell() + Vector2i(-6, 0)
+	map.add_tree(near, false)
+	map.add_tree(far, false)
+	w.take_browse(near, 0.6)
+	_check("it takes the full tree a little further off", brach._nearest_tree(r, 10) == far)
+	w.take_browse(near, 1.0)
+	w.take_browse(far, 1.0)
+	_check("and passes stripped trees over", brach._nearest_tree(r, 10) == ParkMap.NO_CELL)
+	w._browse.clear()   # whole again
+	brach.hunger = 0.7
+	brach.state = Dinosaur.State.IDLE
+	_check("hungry in a park it browses (%s)" % brach._food_kind, brach._go_eat() and brach._food_kind == "browse")
+	var tree := brach._browse_tree
+	var leaves := w.browse(tree)
+	brach._strip(tree, 2.0)
+	_check("and the leaves it eats are gone from the tree (%.2f to %.2f)" % [leaves, w.browse(tree)], w.browse(tree) < leaves)
+	trike.remove()
+	brach.remove()
+	map.remove_tree(near)
+	map.remove_tree(far)
+	if feeder != null:
+		map.remove_building(feeder)
+		Game.buildings.erase(feeder)
+		feeder.queue_free()

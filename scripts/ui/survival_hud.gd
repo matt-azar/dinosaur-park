@@ -49,7 +49,7 @@ func _ready() -> void:
 ## Whether it shows: in a reserve, on foot (or asleep, or up his lookout).
 static func shown() -> bool:
 	var pl := Game.player
-	return Game.reserve and pl != null and pl.rifle != null and pl.rig != null and pl.rig.walking() \
+	return Game.has(&"survival") and pl != null and pl.rifle != null and pl.rig != null and pl.rig.walking() \
 			and (pl.busy in ["", "camp"] or pl.on_lookout())
 
 
@@ -230,8 +230,8 @@ func _compass(pl: Player) -> void:
 	draw_rect(Rect2(box.end.x + 4, box.position.y, 40, box.size.y), BACK)
 	_text(Vector2(box.end.x + 4, box.position.y + 18), "%03d" % (roundi(rad_to_deg(head)) % 360), 13, INK, HORIZONTAL_ALIGNMENT_CENTER, 40)
 	# His camp, and the pack where he fell.
-	for m: Array in _marks():
-		var p: Vector3 = m[0]
+	for m: GoalMark in _marks():
+		var p := m.pos
 		var dx := p.x - pl.position.x
 		var dz := p.z - pl.position.z
 		var dist := Vector2(dx, dz).length()
@@ -241,38 +241,37 @@ func _compass(pl: Player) -> void:
 		var edge := absf(off) > COMPASS_SPAN * 0.5
 		off = clampf(off, -COMPASS_SPAN * 0.5, COMPASS_SPAN * 0.5)
 		var x := mid + off * per
-		var col: Color = m[2]
+		var col := m.color
 		if edge:
 			col.a = 0.5
 		var y := box.end.y + 4.0
 		draw_colored_polygon(PackedVector2Array([Vector2(x, y), Vector2(x - 5, y + 8), Vector2(x + 5, y + 8)]), col)
 		if not edge:
-			var far: String = m[3] if m.size() > 3 else Units.dist(dist)
-			_text(Vector2(x - 60, y + 22), "%s %s" % [m[1], far], 11, col, HORIZONTAL_ALIGNMENT_CENTER, 120)
+			var far := m.far if m.far != "" else Units.dist(dist)
+			_text(Vector2(x - 60, y + 22), "%s %s" % [m.label, far], 11, col, HORIZONTAL_ALIGNMENT_CENTER, 120)
 
 
-## [position, name, color] of what the compass marks.
-func _marks() -> Array:
-	var out: Array = []
+## What the compass marks (`GoalMark`): his camp, his pack, his scent, and
+## what the run sends him to (`GoalMark.goals`).
+func _marks() -> Array[GoalMark]:
+	var out: Array[GoalMark] = []
 	for b in Game.buildings:
 		if not is_instance_valid(b):
 			continue
 		if b.type == Camp.HUT:
-			out.append([b.global_position, "Cabin", Color(0.95, 0.85, 0.55)])
+			out.append(GoalMark.at(b.global_position, "Cabin", Color(0.95, 0.85, 0.55)))
 		elif b.type == Camp.TOWER:
-			out.append([b.global_position, "Lookout", Color(0.8, 0.9, 0.7)])
+			out.append(GoalMark.at(b.global_position, "Lookout", Color(0.8, 0.9, 0.7)))
 	for f in Campfire.all:
 		if is_instance_valid(f) and f.fuel > 0.0:
-			out.append([f.global_position, "Fire", Color(1.0, 0.6, 0.3)])
+			out.append(GoalMark.at(f.global_position, "Fire", Color(1.0, 0.6, 0.3)))
 	if not Camp.dropped.is_empty():
-		out.append([Camp.dropped["p"], "Your pack", Color(0.6, 0.95, 1.0)])
+		out.append(GoalMark.at(Camp.dropped["p"], "Your pack", Color(0.6, 0.95, 1.0)))
 	# Where the wind carries his scent: animals that way smell him (Wind).
-	if Game.reserve and Game.player != null:
+	if Game.has(&"stealth") and Game.player != null:
 		var w := Wind.toward()
-		out.append([Game.player.position + Vector3(w.x, 0, w.y) * 1000.0, "Scent", Color(0.75, 0.88, 1.0, 0.55 + 0.45 * Wind.strength()), "drifts"])
-	if Game.mission != null and is_instance_valid(Game.mission):
-		out.append_array(Game.mission.marks())
-	out.append_array(Outpost.marks())
+		out.append(GoalMark.at(Game.player.position + Vector3(w.x, 0, w.y) * 1000.0, "Scent", Color(0.75, 0.88, 1.0, 0.55 + 0.45 * Wind.strength()), "drifts"))
+	out.append_array(GoalMark.goals())
 	return out
 
 
@@ -303,42 +302,11 @@ func _clock() -> void:
 # --- Middle: hit marker, where a bite came from, breath -----------------------
 
 func _marker(pl: Player) -> void:
-	# Matt, 2026-12-12: "show a hitmarker ... Make it satisfying": four slanted
-	# ticks round the middle that punch out big and snap in, white for a hit,
-	# red and larger for a kill (a head shot kill a little larger still), then fade.
-	var r := pl.rifle
-	if r.mark_t <= 0.0:
-		return
-	var life := Rifle.MARK_KILL_TIME if r.mark_kill else Rifle.MARK_TIME
-	var age := life - r.mark_t
-	var pop := 1.0 + 0.55 * (1.0 - smoothstep(0.0, 0.07, age))
-	var a := minf(1.0, r.mark_t / 0.15)
-	var col := Color(1.0, 0.22, 0.16, a) if r.mark_kill else Color(1, 1, 1, a)
-	var inner := (8.0 if r.mark_kill else 6.0) * pop
-	var outer := (22.0 if r.mark_kill else 15.0) * pop * (1.12 if r.mark_head and r.mark_kill else 1.0)
-	var width := 3.0 if r.mark_kill else 2.2
-	var c := size * 0.5
-	for k in 4:
-		var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
-		draw_line(c + d * inner, c + d * outer, Color(0, 0, 0, a * 0.55), width + 2.5, true)
-	for k in 4:
-		var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
-		draw_line(c + d * inner, c + d * outer, col, width, true)
+	pl.rifle.mark.draw(self, size * 0.5, Vector2(6.0, 8.0), Vector2(15.0, 22.0))
 
 
 func _hurt_from(pl: Player) -> void:
-	if pl.hurt_dir_t <= 0.0 or pl.hurt_from == Vector3.INF:
-		return
-	var cam := pl.rig.camera
-	var to := pl.hurt_from - pl.position
-	var right := cam.global_basis.x
-	var fwd := -cam.global_basis.z
-	right.y = 0.0
-	fwd.y = 0.0
-	var a := atan2(to.dot(right.normalized()), to.dot(fwd.normalized()))
-	var theta := a - PI * 0.5
-	var alpha := minf(1.0, pl.hurt_dir_t)
-	draw_arc(size * 0.5, 130.0, theta - 0.4, theta + 0.4, 20, Color(0.9, 0.08, 0.05, 0.75 * alpha), 10.0, true)
+	HitMarker.bite_arc(self, pl, pl.rig.camera)
 
 
 func _breath(pl: Player) -> void:

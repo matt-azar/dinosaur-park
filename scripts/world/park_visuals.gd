@@ -9,7 +9,7 @@ const CHUNK := ParkMap.VIS_CHUNK
 var map: ParkMap
 var terrain: Terrain
 
-var _fence_chunks := {}  # Vector2i -> MeshInstance3D
+var _fence_chunks := {}  # Vector2i -> MeshInstance3D: the chunk's plain parts (feet, piers, wires, gates, bridges)
 var _tree_meshes: Array[ArrayMesh] = []
 var _tree_chunks := {}   # Vector3i(cx, cz, kind) -> MultiMeshInstance3D
 var _tree_frames: Array[Transform3D] = []
@@ -18,6 +18,34 @@ var _rock_chunks := {}   # Vector2i -> MeshInstance3D: the chunk's rocks merged 
 var _far_chunks := {}    # Vector2i -> MultiMeshInstance3D: one quad per tree, sharing the view atlas
 var _tree_distance := 400.0
 var _lod_distance := 180.0
+var _tree_rows := {}     # Vector2i -> [Array (by kind) of Transform3D, Array (by kind) of Vector2(turn, size), AABB]: what the chunk's MultiMeshes hold
+var _tree_merged := {}   # Vector2i -> [MeshInstance3D at the simple level, MeshInstance3D whole]: the chunk's ordinary trees merged (mesh null: not made)
+var _merge_ok := {}      # Vector2i -> [bool, bool]: the merged meshes hold the chunk's trees as they stand
+var _tree_state := {}    # Vector2i -> how the chunk is drawn now: FROM_MULTIMESH, FROM_SIMPLE or FROM_WHOLE (missing: to be set)
+var _merge_next: Array[Vector3i] = []   # (chunk, whole) merged meshes wanted, the most needed first
+var _merge_ms := Vector2.ZERO           # the last merged mesh's time to make and the longest so far (ms)
+var _merge_task := -1                   # the worker making one (WorkerThreadPool task), -1: none
+var _merge_job: MergeJob = null
+var _tree_levels_at: Array[float] = []  # the merged whole meshes' levels of detail (errors in meters)
+var _tree_layers: Array[int] = []       # by kind: its texture's layer in `_tree_stack`
+var _tree_kernel: Object
+var _tree_model_f := PackedFloat32Array()   # TreeKernel's models (see _make_tree_parts)
+var _tree_model_i := PackedInt32Array()
+var _tree_masks := PackedInt32Array()
+var _tree_format := 0                   # the merged surfaces' format, as the engine names it
+var _tree_wide_from := 65536            # vertices from which the engine's index is 32-bit
+var _merge_r := 40.0
+var _trees_eye := Vector3.INF
+var _trees_dirty := true
+var _tree_stack: LayerStack
+var _tree_mat: ShaderMaterial
+## Merged trees are drawn only with a renderer, and not with --nomergetrees
+## (to compare before and after on a real machine).
+var _merging := DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().has("--nomergetrees")
+## Buildings that are not near the camera, drawn together (scripts/world/building_draw.gd).
+var buildings: BuildingDraw
+## Staff on foot, drawn together (scripts/world/person_batch.gd).
+var people: PersonBatch
 
 
 ## The tree models, two silhouettes a kind: the last pair are the giants
@@ -36,6 +64,17 @@ func setup(m: ParkMap, t: Terrain) -> void:
 		var box := model.get_aabb()
 		var span := box.size.length() * 1.035
 		_tree_frames.append(Transform3D(Basis.from_scale(Vector3.ONE * span), box.get_center()))
+	buildings = BuildingDraw.new()
+	buildings.name = "BuildingDraw"
+	add_child(buildings)
+	people = PersonBatch.new()
+	people.name = "PersonBatch"
+	add_child(people)
+	_make_fence_pieces()
+	if _merging:
+		# The merged trees' texture layers are read back and scaled now,
+		# while the park loads, not in its first frames (36 ms on the showcase).
+		_make_tree_parts()
 	_far_mesh = QuadMesh.new()
 	_far_mesh.material = Looks.tree_far()
 	# Fences and trees stand on the ground: both follow a terrain edit.
@@ -53,6 +92,10 @@ func set_tree_distance(d: float) -> void:
 	_lod_distance = clampf(d * 0.45, 130.0, 400.0)
 	for mmi: MultiMeshInstance3D in _tree_chunks.values():
 		mmi.visibility_range_end = _lod_distance
+	for pair: Array in _tree_merged.values():
+		for mi: MeshInstance3D in pair:
+			mi.visibility_range_end = _lod_distance
+	_trees_dirty = true
 	for mmi: MultiMeshInstance3D in _far_chunks.values():
 		mmi.visibility_range_begin = _lod_distance
 		mmi.visibility_range_end = d
@@ -60,6 +103,11 @@ func set_tree_distance(d: float) -> void:
 		_fence_ranges(c)
 	for mi: MeshInstance3D in _rock_chunks.values():
 		mi.visibility_range_end = d
+	buildings.apply_settings()
+	_fence_full_r = FENCE_FULL_R[clampi(Settings.models, 0, 3)]
+	_levels_dirty = true
+	if is_inside_tree():
+		get_viewport().mesh_lod_threshold = Settings.lod_pixels()
 
 
 func _process(_delta: float) -> void:
@@ -67,6 +115,8 @@ func _process(_delta: float) -> void:
 		_rebuild_fences()
 	if map.tree_dirty_all or not map.tree_dirty.is_empty():
 		_rebuild_trees()
+	_tree_levels()
+	_fence_levels()
 	_shade_t -= 1
 	if _shade_t <= 0:
 		_shade_t = 10
@@ -189,6 +239,9 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 			_fence_chunks.erase(c)
 			_fence_far[c].queue_free()
 			_fence_far.erase(c)
+			_fence_art.erase(c)
+			if _fence_near.erase(c):
+				_fill_fence_pieces()
 		return
 	if mi == null:
 		mi = MeshInstance3D.new()
@@ -201,28 +254,195 @@ func _build_fence_chunk(c: Vector2i, stumps: Array) -> void:
 		add_child(far_mi)
 		_fence_far[c] = far_mi
 	_fence_ranges(c)
-	for far: bool in [false, true]:
-		var mb := MeshBuilder.new()
-		mb.far = far
-		_fill_fence_chunk(mb, edges, bridges, stumps)
-		mb.commit((_fence_far[c] if far else mi).mesh as ArrayMesh)
+	# One pass: the plain parts into the chunk's own mesh, the imported posts
+	# and panels at their distant level into the far mesh, and each of them
+	# noted for drawing piece by piece while the camera is near.
+	var mb := MeshBuilder.new()
+	mb.far = true
+	mb.log_art = true
+	_fill_fence_chunk(mb, edges, bridges, stumps)
+	mb.commit(mi.mesh as ArrayMesh, MeshBuilder.PLAIN)
+	mb.commit((_fence_far[c] as MeshInstance3D).mesh as ArrayMesh, MeshBuilder.ART)
+	_fence_art[c] = _fence_runs(c, mb.art_log)
+	if _fence_near.has(c):
+		_fill_fence_pieces()
+	_levels_dirty = true
 
 
-## Near and far copies of a chunk of fence (`_fence_far`: the imported posts
-## and panels at their distant level, a tenth of the triangles) meet at
-## `FENCE_NEAR` from the chunk's middle, so the full ones are drawn only
-## within about 55 m of the camera. Measured on the showcase park, Medium,
-## looking across it from 90 m: 2.44 million triangles down to about 1.3.
-const FENCE_NEAR := 100.0
-var _fence_far := {}  # Vector2i -> MeshInstance3D
+## A chunk's imported posts and panels (`_fence_far`: at their distant level,
+## a tenth of the triangles, merged into one mesh) are drawn that way from
+## anywhere but close by. Close by they are the pieces of four MultiMeshes a
+## level (`_fence_pieces`), told apart in blocks of `BLOCK` cells: a block
+## within `_fence_full_r` of the camera is drawn at full detail, the rest of a
+## chunk that has such a block at the distant level, and the chunk's merged
+## mesh is hidden meanwhile. So the 2,900 triangles of a full section are spent
+## only where they show (2026-12-12; before, the whole 64 m chunk was merged at
+## full detail and drawn so within about 55 m, and again for its shadow).
+## Measured on the showcase, Medium: see docs/perf/rendering.md.
+const BLOCK := 8
+## Full detail nearer than this, by the Model detail setting.
+const FENCE_FULL_R: Array[float] = [12.0, 24.0, 34.0, 50.0]
+const FENCE_PARTS: Array[String] = ["fence_post", "fence_panel", "high_post", "high_panel"]
+## The size each part is always drawn at (`_post`, `_panel`: a panel's length
+## is the cell's on level ground), baked into the pieces' meshes so that an
+## instance's transform is a turn and a place, and normals stay true.
+const FENCE_PART_SIZE: Array[Vector3] = [Vector3(0.26, 3.2, 0.26), Vector3(Game.CELL, 2.05, 0.14), Vector3(0.4, 5.9, 0.4), Vector3(Game.CELL, 4.4, 0.2)]
+const LEVEL_SLACK := 3.0
+var _fence_far := {}     # Vector2i -> MeshInstance3D: the chunk's posts and panels at their distant level
+var _fence_art := {}     # Vector2i -> {block * 4 + part: PackedFloat32Array}: the same as MultiMesh rows
+var _fence_near := {}    # Vector2i -> PackedByteArray: a near chunk's blocks, 1 where at full detail
+var _fence_pieces: Array[MultiMeshInstance3D] = []   # [level * 4 + part]: level 0 distant, 1 full
+var _fence_full_r := 24.0
+var _levels_eye := Vector3.INF
+var _levels_dirty := true
 
 
 func _fence_ranges(c: Vector2i) -> void:
-	var near := minf(FENCE_NEAR, _tree_distance)
-	(_fence_chunks[c] as MeshInstance3D).visibility_range_end = near
-	var far_mi: MeshInstance3D = _fence_far[c]
-	far_mi.visibility_range_begin = near
-	far_mi.visibility_range_end = _tree_distance
+	(_fence_chunks[c] as MeshInstance3D).visibility_range_end = _tree_distance
+	(_fence_far[c] as MeshInstance3D).visibility_range_end = _tree_distance
+
+
+func _make_fence_pieces() -> void:
+	var big := map.n * Game.CELL
+	for level in 2:
+		for part in FENCE_PARTS.size():
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = _piece_mesh(part, level == 1)
+			var mmi := MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.custom_aabb = AABB(Vector3(-40, -30, -40), Vector3(big + 80, 160, big + 80))
+			mmi.visible = false
+			add_child(mmi)
+			_fence_pieces.append(mmi)
+
+
+## A fence part at the size it is drawn, whole (`full`) or at its distant level.
+func _piece_mesh(part: int, full: bool) -> ArrayMesh:
+	var model := ParkArt.mesh(FENCE_PARTS[part])
+	var arrays := model.surface_get_arrays(0)
+	if not full and model.has_meta("batch_lod"):
+		arrays = MeshLod.compact(arrays, model.get_meta("batch_lod"))
+	var size := FENCE_PART_SIZE[part]
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for i in points.size():
+		points[i] = points[i] * size
+		normals[i] = (normals[i] / size).normalized()
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, model.surface_get_material(0))
+	return mesh
+
+
+## The pieces of chunk `c` as rows of a MultiMesh buffer (a 3 x 4 transform and
+## a color each), by block and part.
+func _fence_runs(c: Vector2i, pieces: Array) -> Dictionary:
+	var runs := {}
+	var per := CHUNK / BLOCK
+	for piece: Array in pieces:
+		var part := FENCE_PARTS.find(String(piece[0]))
+		if part < 0:
+			continue
+		var xf: Transform3D = piece[1]
+		var tint: Color = piece[2]
+		var size := FENCE_PART_SIZE[part]
+		var bx := clampi(floori(xf.origin.x / Game.CELL) - c.x * CHUNK, 0, CHUNK - 1) / BLOCK
+		var bz := clampi(floori(xf.origin.z / Game.CELL) - c.y * CHUNK, 0, CHUNK - 1) / BLOCK
+		var key := (bz * per + bx) * 4 + part
+		var x := xf.basis.x / size.x
+		var y := xf.basis.y / size.y
+		var z := xf.basis.z / size.z
+		var rows: PackedFloat32Array = runs.get(key, PackedFloat32Array())
+		rows.append_array([
+			x.x, y.x, z.x, xf.origin.x, x.y, y.y, z.y, xf.origin.y, x.z, y.z, z.z, xf.origin.z,
+			tint.r, tint.g, tint.b, 1.0])
+		runs[key] = rows
+	return runs
+
+
+## Which chunks have their pieces drawn one by one and which blocks of those
+## at full detail: looked at again once the camera has moved a meter.
+func _fence_levels() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var eye := cam.global_position
+	if not _levels_dirty and eye.distance_squared_to(_levels_eye) < 1.0:
+		return
+	_levels_eye = eye
+	_levels_dirty = false
+	var side := CHUNK * Game.CELL
+	var bside := BLOCK * Game.CELL
+	var per := CHUNK / BLOCK
+	# Fences stand on the ground: a camera high over them is that much further off.
+	var span := map.n * Game.CELL
+	var dy := maxf(0.0, eye.y - terrain.height_at(clampf(eye.x, 0.0, span), clampf(eye.z, 0.0, span)) - 6.0)
+	var changed := false
+	for c: Vector2i in _fence_art:
+		var was: bool = _fence_near.has(c)
+		var reach := _fence_full_r + LEVEL_SLACK * (2.0 if was else 1.0)
+		var cx := maxf(0.0, maxf(c.x * side - eye.x, eye.x - (c.x + 1) * side))
+		var cz := maxf(0.0, maxf(c.y * side - eye.z, eye.z - (c.y + 1) * side))
+		var near := cx * cx + cz * cz + dy * dy < reach * reach and not (_fence_art[c] as Dictionary).is_empty()
+		if near:
+			var old: PackedByteArray = _fence_near[c] if was else PackedByteArray()
+			var fresh := PackedByteArray()
+			fresh.resize(per * per)
+			for bz in per:
+				for bx in per:
+					var k := bz * per + bx
+					var r := _fence_full_r + (LEVEL_SLACK if was and old[k] == 1 else 0.0)
+					var x0 := c.x * side + bx * bside
+					var z0 := c.y * side + bz * bside
+					var ex := maxf(0.0, maxf(x0 - eye.x, eye.x - x0 - bside))
+					var ez := maxf(0.0, maxf(z0 - eye.z, eye.z - z0 - bside))
+					fresh[k] = 1 if ex * ex + ez * ez + dy * dy < r * r else 0
+			if not was or fresh != old:
+				changed = true
+			_fence_near[c] = fresh
+		elif was:
+			_fence_near.erase(c)
+			changed = true
+		if near != was:
+			(_fence_far[c] as MeshInstance3D).visible = not near
+	if changed:
+		_fill_fence_pieces()
+
+
+func _fill_fence_pieces() -> void:
+	var bufs: Array[PackedFloat32Array] = []
+	for i in _fence_pieces.size():
+		bufs.append(PackedFloat32Array())
+	for c: Vector2i in _fence_near:
+		var levels: PackedByteArray = _fence_near[c]
+		var runs: Dictionary = _fence_art.get(c, {})
+		for key: int in runs:
+			var at := levels[key >> 2] * 4 + (key & 3)
+			var rows := bufs[at]
+			rows.append_array(runs[key])
+			bufs[at] = rows
+	for i in _fence_pieces.size():
+		var mmi := _fence_pieces[i]
+		var count := bufs[i].size() / 16
+		mmi.visible = count > 0
+		if count > 0:
+			var mm := mmi.multimesh
+			if mm.instance_count != count:
+				mm.instance_count = count
+			mm.buffer = bufs[i]
+
+
+## [chunks drawn piece by piece, chunks with fence, pieces whole, pieces distant], for `--rendercount`.
+func fence_counts() -> Array[int]:
+	var out: Array[int] = [_fence_near.size(), _fence_art.size(), 0, 0]
+	for i in _fence_pieces.size():
+		if _fence_pieces[i].visible:
+			out[2 if i >= 4 else 3] += _fence_pieces[i].multimesh.instance_count
+	return out
 
 
 func _fill_fence_chunk(mb: MeshBuilder, edges: Array[Vector3i], bridges: Array[Vector2i], stumps: Array) -> void:
@@ -232,10 +452,16 @@ func _fill_fence_chunk(mb: MeshBuilder, edges: Array[Vector3i], bridges: Array[V
 		var a := _corner(v[0])
 		var b := _corner(v[1])
 		var hp := map.edge_hp(e) / map.edge_max_hp(e)
+		var gate := map.is_gate(e)
+		if gate:
+			# Inside a run of gates there is no post: the leaves part there (Gates).
+			for i in 2:
+				if map.is_standing_gate(map.edge_along(e, -1 if i == 0 else 1)):
+					posts[v[i]] = true
 		if map.edge_kind(e) == ParkMap.FENCE_HIGH:
-			_high_fence(mb, e, a, b, hp, map.is_gate(e), posts)
+			_high_fence(mb, e, a, b, hp, gate, posts)
 		else:
-			_basic_fence(mb, e, a, b, hp, map.is_gate(e), posts)
+			_basic_fence(mb, e, a, b, hp, gate, posts)
 	for b in bridges:
 		_bridge_cell(mb, b)
 	mb.mat = Tex.S_METAL
@@ -256,9 +482,9 @@ func _basic_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: floa
 			posts[v[i]] = true
 			_post(mb, v[i], a if i == 0 else b, 0.26, 3.2, true)
 	if gate:
-		# His own gate in a reserve is a model of its own that swings (Camp.show_gates): only the posts here.
-		if not map.hand_gates.has(e):
-			_gate(mb, a, b, 3.2, 0.26, false)
+		# His own gate in a reserve swings between plain posts (Gates draws the leaf).
+		if not (Game.reserve and map.hand_gates.has(e)):
+			_gate(mb, e, a, b, 3.2, 0.26, false)
 		return
 	var hurt := 1.0 - hp if hp < 0.99 else 0.0
 	_panel(mb, "fence_panel", a, b, 0.6, 2.05, 0.14, hurt)
@@ -278,7 +504,7 @@ func _high_fence(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, hp: float
 			posts[v[i]] = true
 			_post(mb, v[i], a if i == 0 else b, 0.4, 5.9, false)
 	if gate:
-		_gate(mb, a, b, 5.9, 0.4, true)
+		_gate(mb, e, a, b, 5.9, 0.4, true)
 		return
 	_panel(mb, "high_panel", a, b, 0.58, 4.4, 0.2, hurt)
 	_hazard_band(mb, a, b, 5.3, 0.16, 0.26)
@@ -310,27 +536,29 @@ func _hazard_band(mb: MeshBuilder, a: Vector3, b: Vector3, h: float, w: float, t
 		mb.add_decal(Transform3D(basis, mid + nrm * s * (w * 0.5 + 0.006)), length, tall, _GATE, Tex.SIGN_HAZARD)
 
 
-## A gate where a road or track crosses a fence: taller posts, a lintel
-## with a hazard band, and a braced steel leaf, all in safety yellow.
-func _gate(mb: MeshBuilder, a: Vector3, b: Vector3, height: float, post_w: float, high: bool) -> void:
+## The frame of a gate (one built, or where a road or track crosses a
+## fence): tall posts at the ends of its run (none between its sections, where
+## the leaves part), a lintel with a hazard band across, and a steel guide
+## rail on the ground for the leaves. The leaves themselves slide (`Gates`).
+func _gate(mb: MeshBuilder, e: Vector3i, a: Vector3, b: Vector3, height: float, post_w: float, high: bool) -> void:
 	var top := height + (0.9 if high else 1.0)
 	mb.mat = Tex.S_METAL
-	for p: Vector3 in [a, b]:
-		mb.add_box(Transform3D(Basis(), p + Vector3(0, top * 0.5, 0)), Vector3(post_w + 0.08, top, post_w + 0.08), _GATE.darkened(0.4), MeshBuilder.NO_BOTTOM)
+	var ends := [not map.is_standing_gate(map.edge_along(e, -1)), not map.is_standing_gate(map.edge_along(e, 1))]
+	for i in 2:
+		if ends[i]:
+			var p: Vector3 = a if i == 0 else b
+			mb.add_box(Transform3D(Basis(), p + Vector3(0, top * 0.5, 0)), Vector3(post_w + 0.08, top, post_w + 0.08), _GATE.darkened(0.4), MeshBuilder.NO_BOTTOM)
 	_hazard_band(mb, a, b, top - 0.3, post_w * 0.7, 0.42)
+	# The rail the leaves run on, along the front of the fence and on under
+	# the sections they slide behind.
 	var dir := (b - a).normalized()
-	var l0 := a + dir * (post_w * 0.5 + 0.06)
-	var l1 := b - dir * (post_w * 0.5 + 0.06)
-	var low := Vector3(0, 0.3, 0)
-	var high_y := Vector3(0, top - 0.75, 0)
-	var t := 0.1 if high else 0.08
-	mb.mat = Tex.S_METAL
-	mb.add_bar(l0 + low, l1 + low, t, t, _GATE)
-	mb.add_bar(l0 + high_y, l1 + high_y, t, t, _GATE)
-	mb.add_bar(l0 + (low + high_y) * 0.5, l1 + (low + high_y) * 0.5, t, t, _GATE)
-	for p: Vector3 in [l0, l1, (l0 + l1) * 0.5]:
-		mb.add_bar(p + low, p + high_y, t, t, _GATE.darkened(0.1))
-	mb.add_bar(l0 + low, l1 + high_y, t * 0.8, t * 0.8, _GATE.darkened(0.15))
+	var out := dir.cross(Vector3.UP).normalized() * (0.4 if high else 0.3)
+	var reach := dir * Game.CELL * 0.98
+	var r0 := a + out - (reach if ends[0] else Vector3.ZERO)
+	var r1 := b + out + (reach if ends[1] else Vector3.ZERO)
+	r0.y = map.ground_y(r0.x, r0.z)
+	r1.y = map.ground_y(r1.x, r1.z)
+	mb.add_bar(r0 + Vector3(0, 0.03, 0), r1 + Vector3(0, 0.03, 0), 0.12, 0.06, _WIRE.darkened(0.35))
 
 
 ## One cell of bridge: deck, edging, rails and supports. Footbridges are
@@ -658,8 +886,10 @@ func _rebuild_trees() -> void:
 		var origin := Vector3(c.x * CHUNK * Game.CELL + half, 0, c.y * CHUNK * Game.CELL + half)
 		_rebuild_rocks(c)
 		var lists: Array = []
+		var spins: Array = []
 		for _k in TREE_KEYS.size():
 			lists.append([])
+			spins.append([])
 		var all: Array = []
 		var variants := PackedByteArray()
 		var chunk_bounds := AABB()
@@ -688,6 +918,7 @@ func _rebuild_trees() -> void:
 				var variant := int(Terrain._hash01(cx + 83, cz + 47) >= 0.5)
 				var model_index := kind * 2 + variant
 				lists[model_index].append(xf)
+				spins[model_index].append(Vector2(r * TAU * 3.0, grow))
 				var frame := xf * _tree_frames[model_index]
 				var bounds := AABB(frame.origin - Vector3.ONE * frame.basis.x.length() * 0.5,
 					Vector3.ONE * frame.basis.x.length())
@@ -715,6 +946,21 @@ func _rebuild_trees() -> void:
 			mmi.multimesh.instance_count = list.size()
 			for j in list.size():
 				mmi.multimesh.set_instance_transform(j, list[j])
+		# The merged mesh no longer holds the trees as they stand: the
+		# MultiMeshes draw them until it is made again (_tree_levels).
+		if _merge_ok.has(c):
+			_merge_ok[c] = [false, false]
+		_tree_state.erase(c)
+		_trees_dirty = true
+		if all.is_empty():
+			_tree_rows.erase(c)
+			if _tree_merged.has(c):
+				for mi: MeshInstance3D in _tree_merged[c]:
+					mi.queue_free()
+				_tree_merged.erase(c)
+				_merge_ok.erase(c)
+		else:
+			_tree_rows[c] = [lists, spins, chunk_bounds]
 		var far: MultiMeshInstance3D = _far_chunks.get(c)
 		if far == null:
 			if all.is_empty():
@@ -741,3 +987,401 @@ func _rebuild_trees() -> void:
 			far.multimesh.set_instance_transform(j, all[j])
 			far.multimesh.set_instance_color(j, Color.WHITE)
 			far.multimesh.set_instance_custom_data(j, Color(float(variants[j]) / float(TREE_KEYS.size() - 1), 0, 0, 1))
+
+
+# --- Near trees merged by chunk (2026-12-13, the performance pass's workstream E) ---
+#
+# A near chunk's trees were a MultiMesh a model: up to six draw calls a chunk
+# for the ordinary trees (62 to 126 on the showcase at Medium), and as many
+# again in the depth and shadow passes. Now a chunk's ordinary trees are one
+# mesh, with their six textures as the layers of one array
+# (`foliage_merged.gdshader`): one draw call a chunk, and the same picture.
+# Giant trees keep their MultiMeshes (few, tall, their own large textures).
+#
+# The engine draws a chunk's trees whole or at their simple level (the
+# model's one stored level of detail, about a fifth of the triangles), chosen
+# for the whole chunk by the depth of its box. A merged mesh is made in one
+# of two forms to match:
+#
+#   chunk box nearer than `_merge_r`   WHOLE: every tree whole, with the simple level
+#                                      as the mesh's own level of detail, so the
+#                                      engine switches it as it switched the MultiMeshes
+#   further, to the near trees' end    SIMPLE: the simple level alone (a fifth of the memory)
+#   further still                      the camera-facing far trees, as before
+#
+# `_merge_r` is where the engine switches the ordinary trees to their simple
+# level anyway (Godot's mesh LOD: an error of `e` meters at depth `d` is
+# e * height / (2 tan(fov / 2) d) pixels, against Settings.lod_pixels), with
+# room for the edges of a wide screen. Merged meshes are made when first
+# wanted, one a frame, the nearest first. Until then, and after the chunk's
+# trees change until it is made again, the chunk's MultiMeshes draw it. A
+# merged mesh well out of its range is let go, so only the few chunks round
+# the camera hold whole trees.
+
+enum { FROM_MULTIMESH, FROM_SIMPLE, FROM_WHOLE }
+
+## The ordinary trees, the first six models: these are merged.
+const MERGED_KINDS := 6
+## Pixels a side of a tree's texture in the merged meshes (ours).
+const TREE_LAYER_PX := 512
+## The merged surfaces' custom channel: CUSTOM0, four floats (the root, and
+## the layer, size and turn packed in one: TreeKernel's `pack`). Godot 4.7's
+## Compatibility renderer passes a shader only bytes / 4 values of a channel,
+## so four half floats arrive as two and four bytes as one.
+const TREE_FLAGS := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+## Bytes of attribute data a merged vertex: its UV and CUSTOM0.
+const TREE_ATTR := 24
+## Ints a model slot takes in TreeKernel's header (native/src/tree_kernel.zig, SLOT).
+const TREE_SLOT := 7
+## Meters a chunk's box must be past `_merge_r` to leave its whole form,
+## so a chunk on the line does not switch back and forth.
+const TREE_SLACK := 4.0
+## How much nearer than straight ahead a tree at the edge of a wide screen
+## may come before its simple level shows more error than the setting allows.
+const TREE_EDGE := 1.4
+
+
+## The ordinary trees' models for TreeKernel: twelve slots, each ordinary
+## tree whole (with its simple level's index list, in the same vertex
+## numbers) and then each at its simple level alone; the levels of detail of
+## the whole meshes; each texture's layer; the material; the surface format.
+func _make_tree_parts() -> void:
+	_tree_stack = LayerStack.new(TREE_LAYER_PX, true)
+	_tree_mat = ShaderMaterial.new()
+	_tree_mat.shader = load("res://shaders/foliage_merged.gdshader")
+	_tree_mat.set_shader_parameter("albedo_tex", _tree_stack.texture)
+	_tree_mat.set_shader_parameter("noise_tex", Tex.clouds())
+	_tree_kernel = Native.make("TreeKernel", 2)
+	var slots: Array = []        # [points, normals, uvs, own index, simple index]
+	var errors: Array[float] = []
+	for k in MERGED_KINDS:
+		var model := _tree_meshes[k]
+		var whole := model.surface_get_arrays(0)
+		var lod := MeshLod.coarsest(model, 0)
+		if lod.is_empty():
+			lod = whole[Mesh.ARRAY_INDEX]
+		slots.append([whole[Mesh.ARRAY_VERTEX], whole[Mesh.ARRAY_NORMAL], whole[Mesh.ARRAY_TEX_UV], whole[Mesh.ARRAY_INDEX], lod])
+		var mat := model.surface_get_material(0) as ShaderMaterial
+		_tree_layers.append(_tree_stack.layer(mat.get_shader_parameter("albedo_tex")))
+		errors.append(MeshLod.coarsest_error(model, 0))
+	for k in MERGED_KINDS:
+		var simple := MeshLod.far_copy(_tree_meshes[k]).surface_get_arrays(0)
+		slots.append([simple[Mesh.ARRAY_VERTEX], simple[Mesh.ARRAY_NORMAL], simple[Mesh.ARRAY_TEX_UV], simple[Mesh.ARRAY_INDEX], simple[Mesh.ARRAY_INDEX]])
+	# The whole meshes' levels: one at each simple level's error, those within
+	# 15% of each other as one (the cycads near 0.027 m, the rest near 0.058),
+	# so each kind turns simple where its own MultiMesh did, or a little nearer.
+	var sorted := errors.duplicate()
+	sorted.sort()
+	_tree_levels_at.clear()
+	for e: float in sorted:
+		if not _tree_levels_at.is_empty() and e <= _tree_levels_at[-1] * 1.15:
+			_tree_levels_at[-1] = e
+		else:
+			_tree_levels_at.append(e)
+	# Packed for the kernel (native/src/tree_kernel.zig: `build`).
+	_tree_model_f = PackedFloat32Array()
+	_tree_model_i = PackedInt32Array()
+	_tree_masks = PackedInt32Array()
+	_tree_model_i.resize(slots.size() * TREE_SLOT)
+	var vertex := 0
+	for s in slots.size():
+		var slot: Array = slots[s]
+		var pv: PackedVector3Array = slot[0]
+		var pn: PackedVector3Array = slot[1]
+		var puv: PackedVector2Array = slot[2]
+		var row := PackedFloat32Array()
+		row.resize(pv.size() * 8)
+		for i in pv.size():
+			var p := pv[i]
+			var n := pn[i]
+			var t := puv[i]
+			row[i * 8] = p.x
+			row[i * 8 + 1] = p.y
+			row[i * 8 + 2] = p.z
+			row[i * 8 + 3] = n.x
+			row[i * 8 + 4] = n.y
+			row[i * 8 + 5] = n.z
+			row[i * 8 + 6] = t.x
+			row[i * 8 + 7] = t.y
+		_tree_model_f.append_array(row)
+		_tree_model_i[s * TREE_SLOT] = vertex
+		_tree_model_i[s * TREE_SLOT + 1] = pv.size()
+		_tree_model_i[s * TREE_SLOT + 6] = _tree_layers[s % MERGED_KINDS]
+		vertex += pv.size()
+		var mask := 0
+		if s < MERGED_KINDS:
+			for l in _tree_levels_at.size():
+				if errors[s] <= _tree_levels_at[l]:
+					mask |= 1 << l
+		_tree_masks.append(mask)
+	for s in slots.size():
+		var own: PackedInt32Array = slots[s][3]
+		var simple: PackedInt32Array = slots[s][4]
+		_tree_model_i[s * TREE_SLOT + 2] = _tree_model_i.size()
+		_tree_model_i[s * TREE_SLOT + 3] = own.size()
+		_tree_model_i.append_array(own)
+		_tree_model_i[s * TREE_SLOT + 4] = _tree_model_i.size()
+		_tree_model_i[s * TREE_SLOT + 5] = simple.size()
+		_tree_model_i.append_array(simple)
+	# The surface's format and where the index widens, as the engine has them.
+	var probe := ArrayMesh.new()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	arrays[Mesh.ARRAY_CUSTOM0] = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2])
+	probe.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, TREE_FLAGS)
+	_tree_format = int(RenderingServer.mesh_get_surface(probe.get_rid(), 0).get("format", 0))
+	_tree_wide_from = 1 << 20
+	for count in [65535, 65536, 65537]:
+		if RenderingServer.mesh_surface_get_format_index_stride(_tree_format, count) == 4:
+			_tree_wide_from = mini(_tree_wide_from, count)
+
+
+## The largest error of the ordinary trees' simple levels, in meters.
+var _tree_err := -1.0
+func _tree_error() -> float:
+	if _tree_err < 0.0:
+		_tree_err = 0.0
+		for k in MERGED_KINDS:
+			_tree_err = maxf(_tree_err, MeshLod.coarsest_error(_tree_meshes[k], 0))
+	return _tree_err
+
+
+## How each chunk is drawn, and one merged mesh made, a frame.
+func _tree_levels() -> void:
+	if not _merging:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	if _merge_task >= 0 and WorkerThreadPool.is_task_completed(_merge_task):
+		WorkerThreadPool.wait_for_task_completion(_merge_task)
+		_merge_task = -1
+		_merge_finish(_merge_job)
+		_merge_job = null
+	if _merge_task < 0:
+		if _tree_kernel == null:
+			_make_tree_parts()
+		while not _merge_next.is_empty():
+			var w: Vector3i = _merge_next.pop_front()
+			var c := Vector2i(w.x, w.y)
+			if _tree_rows.has(c) and not _merge_ok.get(c, [false, false])[w.z]:
+				_merge_start(c, w.z == 1)
+				break
+	var eye := cam.global_position
+	if not _trees_dirty and eye.distance_squared_to(_trees_eye) < 1.0:
+		return
+	_trees_eye = eye
+	_trees_dirty = false
+	var vp := get_viewport()
+	var height := float((vp as Window).size.y if vp is Window else (vp as SubViewport).size.y)
+	var r := _tree_error() * height / (2.0 * tan(deg_to_rad(cam.fov) * 0.5) * Settings.lod_pixels()) * TREE_EDGE
+	_merge_r = r
+	var side := CHUNK * Game.CELL
+	var half := side * 0.5
+	var want: Array = []
+	for c: Vector2i in _tree_rows:
+		var box: AABB = _tree_rows[c][2]
+		box.position += Vector3(c.x * side + half, 0, c.y * side + half)
+		var gap := sqrt(BuildingDraw._gap2(box, eye))
+		var state: int = _tree_state.get(c, FROM_MULTIMESH)
+		var close := gap < (r + TREE_SLACK if state == FROM_WHOLE else r)
+		var ok: Array = _merge_ok.get(c, [false, false])
+		var now := FROM_MULTIMESH
+		if close:
+			if ok[1]:
+				now = FROM_WHOLE
+			else:
+				want.append([gap - 1.0e6, Vector3i(c.x, c.y, 1)])
+		elif gap < _lod_distance + side:
+			if ok[0]:
+				now = FROM_SIMPLE
+			else:
+				want.append([gap, Vector3i(c.x, c.y, 0)])
+		# Merged meshes well out of their range are let go, the memory with them.
+		if ok[1] and gap > r + half:
+			_drop(c, 1)
+		if ok[0] and gap > _lod_distance + 2.0 * side:
+			_drop(c, 0)
+		if _tree_state.get(c, -1) != now:
+			_tree_state[c] = now
+			_tree_show(c, now)
+	want.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	_merge_next.clear()
+	for w: Array in want:
+		_merge_next.append(w[1])
+
+
+func _drop(c: Vector2i, whole: int) -> void:
+	(_tree_merged[c][whole] as MeshInstance3D).mesh = null
+	_merge_ok[c][whole] = false
+
+
+func _tree_show(c: Vector2i, how: int) -> void:
+	for k in MERGED_KINDS:
+		var mmi: MultiMeshInstance3D = _tree_chunks.get(Vector3i(c.x, c.y, k))
+		if mmi != null:
+			mmi.visible = how == FROM_MULTIMESH and mmi.multimesh.instance_count > 0
+	if _tree_merged.has(c):
+		(_tree_merged[c][0] as MeshInstance3D).visible = how == FROM_SIMPLE
+		(_tree_merged[c][1] as MeshInstance3D).visible = how == FROM_WHOLE
+
+
+## The chunk's ordinary trees as one mesh, made on a worker thread: whole,
+## with their simple levels as the mesh's levels of detail, or the simple
+## level alone. The worker builds the arrays and the engine's vertex data
+## (`RenderingServer.mesh_create_surface_data_from_arrays`, which only
+## computes); the main thread hands that to the graphics card. It reads no
+## file and touches no node, so it keeps the loading screen's rule
+## (docs/perf/render-thread.md). A chunk's rows are replaced, never changed,
+## when its trees change, so a mesh made from old rows is thrown away.
+func _merge_start(c: Vector2i, whole: bool) -> void:
+	var job := MergeJob.new()
+	job.c = c
+	job.whole = whole
+	job.rows = _tree_rows[c]
+	_merge_job = job
+	_merge_task = WorkerThreadPool.add_task(_merge_work.bind(job), false, "Merging trees")
+
+
+class MergeJob:
+	var c: Vector2i
+	var whole: bool
+	var rows: Array
+	var surface := {}     # the engine's surface (empty: no ordinary trees)
+	var verts := 0
+	var ms := 0.0
+
+
+func _merge_work(job: MergeJob) -> void:
+	var t0 := Time.get_ticks_usec()
+	var packed := tree_input(job.rows, job.whole)
+	var trees: PackedFloat32Array = packed[0]
+	var vertices: int = packed[1]
+	var levels := _tree_levels_at.size() if job.whole else 0
+	var stride := 4 if vertices >= _tree_wide_from else 2
+	var out: PackedByteArray = _tree_kernel.build(_tree_model_f, _tree_model_i, _tree_masks, trees, levels, stride)
+	job.surface = tree_surface(out, levels, stride)
+	job.verts = vertices
+	job.ms = (Time.get_ticks_usec() - t0) / 1000.0
+
+
+## What TreeKernel.build takes for the chunk's ordinary trees: a row of 14
+## floats a tree (its slot, the rows of its basis, its origin, its turn) and
+## the vertex count.
+func tree_input(rows: Array, whole: bool) -> Array:
+	var lists: Array = rows[0]
+	var spins: Array = rows[1]
+	var trees := PackedFloat32Array()
+	var vertices := 0
+	for k in MERGED_KINDS:
+		var list: Array = lists[k]
+		var slot := k if whole else MERGED_KINDS + k
+		var per := _tree_model_i[slot * TREE_SLOT + 1]
+		var spin_list: Array = spins[k]
+		for j in list.size():
+			var xf: Transform3D = list[j]
+			var spin: Vector2 = spin_list[j]
+			var b := xf.basis
+			var o := xf.origin
+			trees.append_array(PackedFloat32Array([slot, b.x.x, b.y.x, b.z.x, b.x.y, b.y.y, b.z.y, b.x.z, b.y.z, b.z.z, o.x, o.y, o.z, fposmod(spin.x, TAU)]))
+			vertices += per
+	return [trees, vertices]
+
+
+## TreeKernel.build's answer as the engine's surface ({}: no trees).
+func tree_surface(out: PackedByteArray, levels: int, stride: int) -> Dictionary:
+	if out.size() < (8 + levels) * 4:
+		return {}
+	var head := out.slice(0, (8 + levels) * 4)
+	var ints := head.to_int32_array()
+	var floats := head.to_float32_array()
+	var vc := ints[0]
+	var ic := ints[1]
+	if vc == 0:
+		return {}
+	var at := head.size()
+	var surface := {
+		"primitive": Mesh.PRIMITIVE_TRIANGLES,
+		"format": _tree_format,
+		"vertex_count": vc,
+		"index_count": ic,
+		"aabb": AABB(Vector3(floats[2], floats[3], floats[4]), Vector3(floats[5] - floats[2], floats[6] - floats[3], floats[7] - floats[4])),
+		"uv_scale": Vector4.ZERO,
+	}
+	surface["vertex_data"] = out.slice(at, at + vc * 20)
+	at += vc * 20
+	surface["attribute_data"] = out.slice(at, at + vc * TREE_ATTR)
+	at += vc * TREE_ATTR
+	surface["index_data"] = out.slice(at, at + ic * stride)
+	at += ic * stride
+	if levels > 0:
+		var lods: Array = []
+		for l in levels:
+			var n := ints[8 + l]
+			lods.append({"edge_length": _tree_levels_at[l], "index_data": out.slice(at, at + n * stride)})
+			at += n * stride
+		surface["lods"] = lods
+	return surface
+
+
+## The worker's mesh into the picture (main thread).
+func _merge_finish(job: MergeJob) -> void:
+	var c := job.c
+	if not is_same(_tree_rows.get(c), job.rows):
+		return   # its trees changed meanwhile: it is wanted again
+	var t0 := Time.get_ticks_usec()
+	var span := CHUNK * Game.CELL
+	var half := span * 0.5
+	if not _tree_merged.has(c):
+		var pair: Array = []
+		for _k in 2:
+			var made := MeshInstance3D.new()
+			made.position = Vector3(c.x * span + half, 0, c.y * span + half)
+			made.visibility_range_end = _lod_distance
+			made.visible = false
+			add_child(made)
+			pair.append(made)
+		_tree_merged[c] = pair
+		_merge_ok[c] = [false, false]
+	var mi: MeshInstance3D = _tree_merged[c][int(job.whole)]
+	_merge_ok[c][int(job.whole)] = true
+	_tree_state.erase(c)
+	_trees_dirty = true
+	if job.surface.is_empty():
+		mi.mesh = null
+		return
+	# The worker's bytes go to the engine as they are. The mesh resource
+	# itself holds no copy of the surface (its own list stays empty), so the
+	# vertex count is kept beside it.
+	var mesh := ArrayMesh.new()
+	RenderingServer.mesh_add_surface(mesh.get_rid(), job.surface)
+	RenderingServer.mesh_surface_set_material(mesh.get_rid(), 0, _tree_mat.get_rid())
+	mesh.set_meta("verts", job.verts)
+	mi.mesh = mesh
+	mi.custom_aabb = job.rows[2]
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	_merge_ms = Vector2(ms, maxf(ms, _merge_ms.y))
+
+
+func _exit_tree() -> void:
+	if _merge_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_merge_task)
+		_merge_task = -1
+
+
+## Chunks with trees; merged meshes at the simple level made and drawn now;
+## whole ones made and drawn now; their vertices; for --rendercount.
+func tree_counts() -> Array[int]:
+	var out: Array[int] = [_tree_rows.size(), 0, 0, 0, 0, 0]
+	for c: Vector2i in _tree_merged:
+		for w in 2:
+			var mi: MeshInstance3D = _tree_merged[c][w]
+			if mi.mesh != null:
+				out[1 + w * 2] += 1
+				out[2 + w * 2] += int(mi.visible)
+				out[5] += int(mi.mesh.get_meta("verts", 0))
+	return out

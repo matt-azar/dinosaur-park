@@ -46,15 +46,17 @@ const COST_ROAD := 25
 const COST_FOOTBRIDGE := 120   # per cell of water crossed
 const COST_ROAD_BRIDGE := 200
 const COST_TRACK_BRIDGE := 160
-const COST_CAUSEWAY := 90      # per cell of the line
 const COST_FENCE := 60
 const COST_TREE := 25
 const COST_GIANT_TREE := 150
 const COST_TERRAIN := 10
+## The Grass tool lays fresh turf on a pasture patch (`Livestock.PATCH` cells
+## square) that is grazed or trampled (Matt, 2026-12-13: it replaced the
+## causeway; the price is ours).
+const COST_GRASS := 20
 const DINO_UPKEEP := 240       # per dinosaur per day
 const HATCH_GENOME := 0.5      # genome needed before a species can be hatched
 const INCUBATION := 30.0       # game-seconds for an egg
-const DAYS_PER_YEAR := 365.0
 const GROW_DAYS := 1.0         # days for a hatchling to reach adult size
 const LAB_TIME := 18.0         # game-seconds for one lab to process one fossil (x the species' rarity)
 const ENTRANCE_MOVE_COST := 1000
@@ -70,6 +72,22 @@ const MOVE_COST := 500
 const BUILDING_MOVE_SHARE := 0.25
 const BUILDING_MOVE_LEAST := 250
 const TREAT_COST := 200
+## A ranger spaying or neutering a dinosaur (Matt, 2026-12-13: park dinosaurs
+## breed unless they are): this share of its species' egg, rounded to $50
+## (ours: $300 for an Edmontosaurus, $1,700 for a Tyrannosaurus).
+const SPAY_SHARE := 0.05
+
+
+func spay_cost(sp: String) -> int:
+	return maxi(TREAT_COST, int(snappedf(float(SPECIES[sp]["cost"]) * SPAY_SHARE, 50.0)))
+## Selling a dinosaur, grown or a hatchling waiting in the hatchery (Matt,
+## 2026-12-13: "for 1/10th of their hatch price"): this share of its species'
+## egg ($600 for an Edmontosaurus, $3,400 for a Tyrannosaurus).
+const SALE_SHARE := 0.1
+
+
+func sale_price(sp: String) -> int:
+	return roundi(float(SPECIES[sp]["cost"]) * SALE_SHARE)
 const REPAIR_COST := 30
 const FIX_COST := 100          # a mechanic fixing a broken-down building
 const CONTRACTOR_COST := 600   # paying an outside firm when you have no mechanics
@@ -86,7 +104,7 @@ const SHOT_HP := 60.0          # what the helicopter's gun must do to a guest or
 const SPECIES := {
 	"edmontosaurus": {
 		"name": "Edmontosaurus", "diet": "herbivore", "model": "hadrosaur",
-		"cost": 6000, "wow": 1.0, "scale": 1.0, "bulk": 1.0, "rarity": 1.0, "life_years": 35, "fossils": 6,
+		"cost": 6000, "wow": 1.0, "scale": 1.0, "bulk": 1.0, "rarity": 1.0, "fossils": 6,
 		"color": Color(0.62, 0.52, 0.36), "color2": Color(0.85, 0.78, 0.6),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 4000, "food": 130, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
@@ -96,7 +114,7 @@ const SPECIES := {
 	},
 	"deinonychus": {
 		"name": "Deinonychus", "diet": "carnivore", "model": "raptor",
-		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "life_years": 20, "fossils": 10,
+		"cost": 9000, "wow": 1.5, "scale": 0.42, "bulk": 0.5, "rarity": 1.3, "fossils": 10,
 		"color": Color(0.4, 0.36, 0.3), "color2": Color(0.75, 0.3, 0.2),
 		"walk_speed": 2.6, "run_speed": 9.0,
 		"mass": 75, "food": 3, "meal": 4.0, "thirst_rate": 1.0 / 260.0,
@@ -106,17 +124,17 @@ const SPECIES := {
 	},
 	"thescelosaurus": {
 		"name": "Thescelosaurus", "diet": "herbivore", "model": "thescelosaur",
-		"cost": 7000, "wow": 1.1, "scale": 1.0, "bulk": 0.6, "rarity": 0.8, "life_years": 15, "fossils": 4,
+		"cost": 7000, "wow": 1.1, "scale": 1.0, "bulk": 0.6, "rarity": 0.8, "fossils": 4,
 		"color": Color(0.45, 0.47, 0.3), "color2": Color(0.8, 0.72, 0.52),
 		"walk_speed": 2.4, "run_speed": 8.0,
 		"mass": 300, "food": 12, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
 		"health": 70.0, "attack": 0.0, "defense": 0.0,
 		"space": 30, "social": Vector2i(3, 10), "forest": 0.2, "aggression": 0.1,
-		"desc": "A small, quick plant-eater that lives in groups and breeds fast. Its only defense is speed. A favorite meal of every carnivore.",
+		"desc": "A small, quick herbivore that lives in groups and breeds fast. Its only defense is speed. A favorite meal of every carnivore.",
 	},
 	"deinosuchus": {
 		"name": "Deinosuchus", "diet": "carnivore", "model": "crocodilian",
-		"cost": 12000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "life_years": 50, "fossils": 12,
+		"cost": 12000, "wow": 2.9, "scale": 1.0, "bulk": 1.5, "rarity": 1.6, "fossils": 12,
 		"color": Color(0.33, 0.36, 0.25), "color2": Color(0.8, 0.76, 0.58),
 		"walk_speed": 1.5, "run_speed": 5.0,
 		"mass": 7000, "food": 40, "meal": 3.0, "thirst_rate": 1.0 / 220.0,
@@ -126,7 +144,7 @@ const SPECIES := {
 	},
 	"stegosaurus": {
 		"name": "Stegosaurus", "diet": "herbivore", "model": "stegosaur",
-		"cost": 11000, "wow": 1.6, "scale": 1.0, "bulk": 1.1, "rarity": 1.2, "life_years": 35, "fossils": 8,
+		"cost": 11000, "wow": 1.6, "scale": 1.0, "bulk": 1.1, "rarity": 1.2, "fossils": 8,
 		"color": Color(0.42, 0.5, 0.38), "color2": Color(0.85, 0.5, 0.25),
 		"walk_speed": 1.8, "run_speed": 4.5,
 		"mass": 3500, "food": 110, "meal": 0.75, "thirst_rate": 1.0 / 270.0,
@@ -136,7 +154,7 @@ const SPECIES := {
 	},
 	"allosaurus": {
 		"name": "Allosaurus", "diet": "carnivore", "model": "theropod",
-		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "life_years": 28, "fossils": 12,
+		"cost": 18000, "wow": 2.5, "scale": 1.0, "bulk": 1.0, "rarity": 1.5, "fossils": 12,
 		"color": Color(0.56, 0.4, 0.27), "color2": Color(0.82, 0.68, 0.48),
 		"walk_speed": 2.5, "run_speed": 7.5,
 		"mass": 1800, "food": 30, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
@@ -146,7 +164,7 @@ const SPECIES := {
 	},
 	"ankylosaurus": {
 		"name": "Ankylosaurus", "diet": "herbivore", "model": "ankylosaur",
-		"cost": 20000, "wow": 2.3, "scale": 1.0, "bulk": 1.3, "rarity": 1.5, "life_years": 40, "fossils": 12,
+		"cost": 20000, "wow": 2.3, "scale": 1.0, "bulk": 1.3, "rarity": 1.5, "fossils": 12,
 		"color": Color(0.62, 0.5, 0.33), "color2": Color(0.5, 0.3, 0.2),
 		"walk_speed": 1.7, "run_speed": 4.2,
 		"mass": 6000, "food": 160, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
@@ -156,7 +174,7 @@ const SPECIES := {
 	},
 	"triceratops": {
 		"name": "Triceratops", "diet": "herbivore", "model": "ceratopsian",
-		"cost": 22000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "life_years": 40, "fossils": 8,
+		"cost": 22000, "wow": 1.8, "scale": 1.0, "bulk": 1.2, "rarity": 1.0, "fossils": 8,
 		"color": Color(0.5, 0.47, 0.4), "color2": Color(0.8, 0.62, 0.4),
 		"walk_speed": 2.0, "run_speed": 5.5,
 		"mass": 7000, "food": 190, "meal": 0.75, "thirst_rate": 1.0 / 260.0,
@@ -166,17 +184,17 @@ const SPECIES := {
 	},
 	"quetzalcoatlus": {
 		"name": "Quetzalcoatlus", "diet": "carnivore", "model": "pterosaur",
-		"cost": 24000, "wow": 3.0, "scale": 1.0, "bulk": 0.8, "rarity": 1.4, "life_years": 30, "fossils": 9,
+		"cost": 24000, "wow": 3.0, "scale": 1.0, "bulk": 0.8, "rarity": 1.4, "fossils": 9,
 		"color": Color(0.6, 0.6, 0.6), "color2": Color(0.55, 0.25, 0.22),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 250, "food": 11, "meal": 2.0, "thirst_rate": 1.0 / 240.0,
 		"health": 160.0, "attack": 22.0, "defense": 4.0,
 		"space": 90, "social": Vector2i(1, 4), "forest": 0.0, "aggression": 0.3, "shore": true, "fisher": true, "flies": true,
-		"desc": "A giant pterosaur as tall as a giraffe, with a wingspan of 10 m. It stalks small animals on foot, takes carcasses and catches fish from the shore. Raised by hand and fitted with a tracking collar, it flies home to its exhibit's water. Keep fish in that water. A hungry one, or one caught in a storm, can stray, and rangers bring it back.",
+		"desc": "A giant pterosaur as tall as a giraffe, with a wingspan of 10 m. It stalks small animals on foot, takes carcasses and catches fish from the shore. With no meat in its exhibit it flies out to hunt wild goats and pigs and carries the kill home. Raised by hand and fitted with a tracking collar, it flies home to its exhibit's water. Keep fish in that water. A hungry one, or one caught in a storm, can stray, and rangers bring it back.",
 	},
 	"brachiosaurus": {
 		"name": "Brachiosaurus", "diet": "herbivore", "model": "sauropod",
-		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "life_years": 60, "fossils": 14,
+		"cost": 26000, "wow": 3.2, "scale": 1.0, "bulk": 2.2, "rarity": 1.8, "fossils": 14,
 		"color": Color(0.5, 0.53, 0.5), "color2": Color(0.75, 0.74, 0.65),
 		"walk_speed": 2.0, "run_speed": 3.5,
 		"mass": 35000, "food": 500, "meal": 0.6, "thirst_rate": 1.0 / 240.0,
@@ -186,7 +204,7 @@ const SPECIES := {
 	},
 	"spinosaurus": {
 		"name": "Spinosaurus", "diet": "carnivore", "model": "spinosaur",
-		"cost": 30000, "wow": 3.8, "scale": 1.0, "bulk": 1.4, "rarity": 2.0, "life_years": 30, "fossils": 16,
+		"cost": 30000, "wow": 3.8, "scale": 1.0, "bulk": 1.4, "rarity": 2.0, "fossils": 16,
 		"color": Color(0.35, 0.41, 0.4), "color2": Color(0.86, 0.48, 0.2),
 		"walk_speed": 2.2, "run_speed": 6.0,
 		"mass": 7000, "food": 70, "meal": 2.0, "thirst_rate": 1.0 / 220.0,
@@ -196,7 +214,7 @@ const SPECIES := {
 	},
 	"tyrannosaurus": {
 		"name": "Tyrannosaurus", "diet": "carnivore", "model": "tyrannosaur",
-		"cost": 34000, "wow": 4.2, "scale": 1.0, "bulk": 1.5, "rarity": 2.2, "life_years": 30, "fossils": 16,
+		"cost": 34000, "wow": 4.2, "scale": 1.0, "bulk": 1.5, "rarity": 2.2, "fossils": 16,
 		"color": Color(0.37, 0.31, 0.22), "color2": Color(0.72, 0.64, 0.48),
 		"walk_speed": 2.6, "run_speed": 7.0,
 		"mass": 7500, "food": 75, "meal": 2.0, "thirst_rate": 1.0 / 260.0,
@@ -213,7 +231,7 @@ const BUILDINGS := {
 		"size": Vector2i(5, 6), "color": Color(0.55, 0.42, 0.3), "desc": "Where guests arrive and leave.",
 	},
 	# The old 3 x 2 gatehouse, kept by saved parks with no room behind it for a
-	# Welcome Center (BuildTool.grow_entrances); moving it builds a Welcome Center.
+	# Welcome Center (BuildTool.grow_buildings); moving it builds a Welcome Center.
 	"entrance_small": {
 		"name": "Park Entrance", "kind": "entrance", "cost": 0, "upkeep": 0, "hidden": true,
 		"size": Vector2i(3, 2), "color": Color(0.55, 0.42, 0.3), "desc": "Where guests arrive and leave.",
@@ -221,41 +239,52 @@ const BUILDINGS := {
 	"food_stand": {
 		"name": "Food Stand", "kind": "shop", "serves": "hunger", "price": 24,
 		"cost": 2500, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.85, 0.42, 0.2),
-		"desc": "Feeds hungry guests and earns money. Must touch a path.",
+		"desc": "Feeds hungry guests and earns money. Must face a path.",
 	},
 	"restroom": {
 		"name": "Restrooms", "kind": "shop", "serves": "bladder", "price": 0,
 		"cost": 1500, "upkeep": 200, "size": Vector2i(2, 2), "color": Color(0.3, 0.52, 0.78),
-		"desc": "Guests get unhappy without one. Must touch a path.",
+		"desc": "Guests get unhappy without one. Must face a path.",
 	},
 	# Medical care (guests' emergencies: see Medical).
 	"first_aid": {
 		"name": "First Aid Clinic", "kind": "clinic", "serves": "first_aid", "salaries": 350,
 		"cost": 4000, "upkeep": 200, "size": Vector2i(3, 2), "color": Color(0.2, 0.55, 0.38),
-		"desc": "A paramedic in a buggy treats guests who fall ill or are hurt within about 180 m and brings serious cases here. Guests left without help think much worse of the park. Must touch a path.",
+		"desc": "A paramedic in a buggy treats guests who fall ill or are hurt within about 180 m and brings serious cases here. Guests left without help think much worse of the park. Must face a path.",
 	},
 	"helipad": {
 		"name": "Helipad", "kind": "helipad", "salaries": 400,
 		"cost": 22000, "upkeep": 500, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
-		"desc": "The park's helicopter flies seriously ill or injured guests to your First Aid Clinic or the mainland from anywhere in the park. Its ranger darts loose dinosaurs from the air and it lifts them home. On its pad you can fly it yourself (select it, or walk up and press F) and do its work with E.",
+		"desc": "The park's helicopter flies seriously ill or injured guests to your First Aid Clinic or the mainland from anywhere in the park. Its ranger darts loose dinosaurs from the air and it lifts them home. Only a helicopter can move a sleeping dinosaur. On its pad you can fly it yourself (select it, or walk up and press E) and do its work with E.",
 	},
+	# A range of items, each priced on its own (ShopItems; Matt, 2026-12-13).
+	# Guests browse and not all of them buy. The items and figures are ours:
+	# about twice real park prices, as the food and drink are.
 	"souvenir_shop": {
-		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir", "price": 40,
+		"name": "Souvenir Shop", "kind": "shop", "serves": "souvenir",
 		"cost": 3500, "upkeep": 480, "size": Vector2i(2, 2), "color": Color(0.7, 0.35, 0.65),
-		"desc": "Excited guests buy souvenirs here. Must touch a path.",
+		"desc": "Sells postcards, key chains, T-shirts, plush dinosaurs, field guides and fossil casts. Excited guests come in to look, and many buy. Must face a path.",
+		"items": [
+			{"id": "postcards", "name": "Postcards", "price": 8, "age": [0.3, 0.8, 1.3], "tourist": 0.3, "taste": {"nature": 0.4, "learner": 0.2}},
+			{"id": "keychain", "name": "Key chain", "price": 18, "age": [0.9, 0.7, 0.3], "taste": {"thrill": 0.3}},
+			{"id": "tshirt", "name": "T-shirt", "price": 55, "age": [0.5, 1.0, 0.4], "tourist": 0.2, "taste": {"thrill": 0.5}},
+			{"id": "plush", "name": "Plush dinosaur", "price": 50, "age": [2.0, 0.3, 0.5], "taste": {"family": 0.8}},
+			{"id": "guide", "name": "Field guide", "price": 40, "age": [0.3, 0.6, 1.0], "taste": {"learner": 0.9, "nature": 0.4}},
+			{"id": "fossil", "name": "Fossil cast", "price": 100, "age": [0.3, 0.5, 0.6], "tourist": 0.3, "taste": {"learner": 0.5, "thrill": 0.4}},
+		],
 	},
 	"drinks_stand": {
 		"name": "Drinks Stand", "kind": "shop", "serves": "thirst", "price": 12,
 		"cost": 1800, "upkeep": 180, "size": Vector2i(1, 1), "color": Color(0.3, 0.7, 0.85),
-		"desc": "Sells cold drinks to thirsty guests. Must touch a path.",
+		"desc": "Sells cold drinks to thirsty guests. Must face a path.",
 	},
 	"restaurant": {
 		"name": "Restaurant", "kind": "shop", "serves": "meal", "price": 60, "also": ["bladder"],
 		"cost": 7000, "upkeep": 1200, "size": Vector2i(3, 2), "color": Color(0.75, 0.25, 0.22),
-		"desc": "A sit-down meal that feeds guests, quenches thirst and rests tired feet. Any guest can use its restrooms. Must touch a path.",
+		"desc": "A sit-down meal that feeds guests, quenches thirst and rests tired feet. Any guest can use its restrooms. Must face a path.",
 	},
 	"picnic_area": {
-		"name": "Picnic Area", "kind": "rest", "serves": "rest", "price": 0,
+		"name": "Picnic Area", "kind": "rest", "any_side": true, "serves": "rest", "price": 0,
 		"cost": 800, "upkeep": 40, "size": Vector2i(2, 2), "color": Color(0.55, 0.38, 0.22),
 		"desc": "Benches and tables where tired guests sit down for free. Must touch a path.",
 	},
@@ -265,41 +294,41 @@ const BUILDINGS := {
 	"garden": {
 		"name": "Fountain Garden", "kind": "decor", "scenery": "garden", "tend": true,
 		"cost": 1200, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.85, 0.4, 0.6),
-		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must touch a path. The mouse wheel switches to the 9 x 9 Grand Garden.",
+		"desc": "Flowers and a fountain. Guests walking past enjoy the park a little more. Landscapers keep it tidy. Must face a path. The mouse wheel switches to the 9 x 9 Grand Garden.",
 	},
 	"grand_garden": {
 		"name": "Grand Garden", "kind": "decor", "scenery": "garden", "tend": true, "walks": true, "also": ["rest"],
 		"cost": 9000, "upkeep": 300, "size": Vector2i(9, 9), "color": Color(0.8, 0.5, 0.7),
-		"desc": "A large formal garden. A footpath from each side leads to a loop round the fountain in the middle, and guests walk through it. Tired guests rest on its benches for free. Landscapers keep it tidy.",
+		"desc": "A large formal garden. A footpath from each side leads to a loop around the fountain in the middle, and guests walk through it. Tired guests rest on its benches for free. Landscapers keep it tidy.",
 	},
 	"flower_garden": {
-		"name": "Flower Garden", "kind": "decor", "scenery": "garden", "tend": true,
+		"name": "Flower Garden", "kind": "decor", "any_side": true, "scenery": "garden", "tend": true,
 		"cost": 2400, "upkeep": 100, "size": Vector2i(3, 3), "color": Color(0.9, 0.5, 0.3),
-		"desc": "Formal flower beds round a sundial. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it tidy. Must touch a path.",
+		"desc": "Formal flower beds around a sundial. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it tidy. Must touch a path.",
 	},
 	"topiary": {
 		"name": "Topiary Garden", "kind": "decor", "scenery": "garden", "tend": true,
 		"cost": 1800, "upkeep": 80, "size": Vector2i(2, 2), "color": Color(0.3, 0.6, 0.3),
-		"desc": "A hedge clipped into a long-necked dinosaur. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it trimmed. Must touch a path.",
+		"desc": "A hedge clipped into a long-necked dinosaur. Each kind of decoration a guest walks past adds a little to the visit. Landscapers keep it trimmed. Must face a path.",
 	},
 	"statue": {
 		"name": "Bronze Statue", "kind": "decor", "scenery": "sculpture",
 		"cost": 3000, "upkeep": 20, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.4),
-		"desc": "A life-size bronze horned dinosaur on a limestone plinth. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
+		"desc": "A life-size bronze horned dinosaur on a limestone plinth. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must face a path.",
 	},
 	"fossil_display": {
 		"name": "Fossil Display", "kind": "decor", "scenery": "sculpture",
 		"cost": 2200, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.85, 0.75, 0.5),
-		"desc": "A limestone slab with a fossil skeleton, under its own little roof. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
+		"desc": "A limestone slab with a fossil skeleton, under its own little roof. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must face a path.",
 	},
 	# Out of the build menu (Matt, 2026-12-12: so Amenities fits in two rows). Parks that have one keep it.
 	"egg_sculpture": {
-		"name": "Egg Sculpture", "kind": "decor", "scenery": "sculpture", "hidden": true,
+		"name": "Egg Sculpture", "kind": "decor", "any_side": true, "scenery": "sculpture", "hidden": true,
 		"cost": 900, "upkeep": 10, "size": Vector2i(1, 1), "color": Color(0.9, 0.87, 0.75),
 		"desc": "Three giant stone eggs in a nest. Each kind of decoration a guest walks past adds a little to the visit. Needs no care. Must touch a path.",
 	},
 	"gazebo": {
-		"name": "Gazebo", "kind": "rest", "serves": "rest", "price": 0, "scenery": "gazebo",
+		"name": "Gazebo", "kind": "rest", "any_side": true, "serves": "rest", "price": 0, "scenery": "gazebo",
 		"cost": 1600, "upkeep": 50, "size": Vector2i(2, 2), "color": Color(0.5, 0.62, 0.5),
 		"desc": "A timber pavilion with benches where tired guests sit down for free. It counts as a decoration too. Must touch a path.",
 	},
@@ -309,17 +338,17 @@ const BUILDINGS := {
 	"dig_pit": {
 		"name": "Fossil Dig Pit", "kind": "play", "serves": "play", "price": 0, "play": "dig_pit",
 		"cost": 1800, "upkeep": 60, "size": Vector2i(3, 3), "color": Color(0.88, 0.78, 0.55),
-		"desc": "A sand pit where children dig up plaster bones. Free. Children who play here enjoy the visit more, and so do the adults with them. Must touch a path.",
+		"desc": "A sand pit where children dig up plaster bones. Free. Children who play here enjoy the visit more, and so do the adults with them. Must face a path.",
 	},
 	"playground": {
 		"name": "Dinosaur Playground", "kind": "play", "serves": "play", "price": 0, "play": "playground",
 		"cost": 3200, "upkeep": 90, "size": Vector2i(3, 3), "color": Color(0.45, 0.68, 0.4),
-		"desc": "A long-necked dinosaur slide and a rib-cage climbing frame. Free. Children who play here enjoy the visit more, and so do the adults with them. Must touch a path.",
+		"desc": "A long-necked dinosaur slide and a rib-cage climbing frame. Free. Children who play here enjoy the visit more, and so do the adults with them. Must face a path.",
 	},
 	"fossil_museum": {
 		"name": "Fossil Museum", "kind": "attraction", "serves": "museum", "price": 30,
 		"cost": 12000, "upkeep": 450, "size": Vector2i(3, 3), "color": Color(0.8, 0.72, 0.55),
-		"desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must touch a path.",
+		"desc": "Skeletons and exhibits. Adds excitement even in a park with few dinosaurs. Must face a path.",
 	},
 	"resort": {
 		# $250 a night (Matt, 2026-12-11: hotels were too profitable at $500; the
@@ -328,15 +357,15 @@ const BUILDINGS := {
 		# Open to every guest, not just those staying: its restaurant, restrooms and lounge.
 		"also": ["meal", "bladder", "rest"], "meal_price": 60,
 		"cost": 90000, "upkeep": 6000, "salaries": 2000, "size": Vector2i(8, 6), "color": Color(0.35, 0.55, 0.7),
-		"desc": "A grand hotel with 48 rooms round a pool. Parties pay per night, and happy guests stay several days. Any guest can eat, rest, use the restrooms and shelter from storms here. Must touch a path.",
+		"desc": "A grand hotel with 48 rooms around a pool. Parties pay per night, and happy guests stay several days. Any guest can eat, rest, use the restrooms and shelter from storms here. Must face a path.",
 	},
 	"viewing_platform": {
 		"name": "Viewing Platform", "kind": "viewing",
 		"cost": 1200, "upkeep": 80, "size": Vector2i(1, 1), "color": Color(0.6, 0.45, 0.3),
-		"desc": "Guests on the path beside it enjoy dinosaurs twice as much.",
+		"desc": "Guests on the path beside it enjoy dinosaurs twice as much. Must face a path.",
 	},
 	"viewing_tower": {
-		"name": "Viewing Tower", "kind": "tower", "serves": "view",
+		"name": "Viewing Tower", "kind": "tower", "any_side": true, "serves": "view",
 		"view": {"range": 70.0, "bonus": 2.5, "height": 10.15, "time": 15.0},
 		"cost": 9000, "upkeep": 240, "size": Vector2i(3, 3), "color": Color(0.35, 0.55, 0.6),
 		"desc": "Stairs up to a roofed deck 9 m high. Guests see dinosaurs up to 70 m away and enjoy them 2.5 times as much. Must touch a path.",
@@ -344,23 +373,23 @@ const BUILDINGS := {
 	"viewing_dome": {
 		"name": "Viewing Dome", "kind": "dome",
 		"cost": 15000, "upkeep": 400, "size": Vector2i(3, 3), "color": Color(0.55, 0.7, 0.75),
-		"desc": "A glass dome inside an enclosure, reached by tunnel from an entrance outside the fence. Place the entrance beside a path first, then the dome within 30 tiles. Guests see the animals face to face, three times as thrilling. The price includes the entrance.",
+		"desc": "A glass dome inside an enclosure, reached by tunnel from an entrance outside the fence. Place the entrance facing a path first, then the dome within 30 tiles. Guests see the animals face to face, three times as thrilling. The price includes the entrance.",
 	},
 	"dome_entrance": {
 		"name": "Dome Entrance", "kind": "dome_entrance", "serves": "view",
 		"view": {"range": 40.0, "bonus": 3.0, "height": 1.80, "time": 20.0},
 		"cost": 2500, "upkeep": 80, "size": Vector2i(1, 2), "color": Color(0.55, 0.7, 0.75),
-		"desc": "Stairs down to the tunnel that leads to the nearest Viewing Dome (within 30 tiles). Must touch a path.",
+		"desc": "Stairs down to the tunnel that leads to the nearest Viewing Dome (within 30 tiles). Must face a path.",
 	},
 	"shelter": {
 		"name": "Storm Shelter", "kind": "shelter",
 		"cost": 1500, "upkeep": 60, "size": Vector2i(2, 2), "color": Color(0.35, 0.5, 0.4),
-		"desc": "Keeps nearby guests happy during storms. Must touch a path.",
+		"desc": "Keeps nearby guests happy during storms. Must face a path.",
 	},
 	"tour_station": {
 		"name": "Safari Tour Station", "kind": "tour", "serves": "tour", "price": 50,
 		"cost": 5000, "upkeep": 500, "size": Vector2i(2, 2), "color": Color(0.9, 0.7, 0.2),
-		"desc": "Runs jeep tours along tour track, even through enclosures. Must touch a path and tour track.",
+		"desc": "Runs jeep tours along tour track, even through enclosures. Must face a path and touch tour track.",
 	},
 	"balloon_field": {
 		"name": "Balloon Ride", "kind": "attraction", "serves": "view", "price": 60,
@@ -368,7 +397,7 @@ const BUILDINGS := {
 		"view": {"range": 95.0, "bonus": 2.5, "height": 28.0, "time": 60.0},
 		"balloon": {"parties": 3, "altitude": 28.0},
 		"cost": 14000, "upkeep": 220, "salaries": 500, "size": Vector2i(4, 4), "color": Color(0.8, 0.3, 0.2),
-		"desc": "A hot air balloon lifts up to 3 parties 28 m up and drifts over the nearest dinosaurs. Guests see animals up to 95 m away, 2.5 times as thrilling. Ticket per person. Must touch a path.",
+		"desc": "A hot air balloon lifts up to 3 parties 28 m up and drifts over the nearest dinosaurs. Guests see animals up to 95 m away, 2.5 times as thrilling. Ticket per person. Must face a path.",
 	},
 	"herbivore_feeder": {
 		"name": "Herbivore Feeder", "kind": "feeder", "diet": "herbivore",
@@ -395,45 +424,70 @@ const BUILDINGS := {
 		"cost": 18000, "upkeep": 800, "size": Vector2i(3, 2), "color": Color(0.2, 0.5, 0.62),
 		"desc": "A second engineering team. Two park development projects run at once (Engineering window). One per park.",
 	},
+	# With a garage for its two jeeps (Matt, 2026-12-13, as the Maintenance
+	# Workshop's): 5 x 3, the old 2 x 2 lodge and tower grown by the two bays.
 	"ranger_station": {
 		"name": "Ranger Station", "kind": "ranger", "salaries": 400,
+		"cost": 6000, "upkeep": 300, "size": Vector2i(5, 3), "color": Color(0.3, 0.45, 0.3),
+		"garage": {"bays": [Vector2(-2.985, 0.25), Vector2(-0.205, 0.25)], "door": 2.9, "width": 2.5, "vehicle": 2.1, "length": 4.2,
+			"inside": [-4.6, 1.25, -2.6, 2.8], "kit": "ranger"},
+		"desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones. The jeeps wait in the garage, which opens on the front.",
+	},
+	# The station before it had a garage, from a save of before 2026-12-13
+	# where there was no room to grow it (BuildTool.grow_buildings).
+	"ranger_station_small": {
+		"name": "Ranger Station", "kind": "ranger", "salaries": 400, "hidden": true,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.3),
-		"desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones.",
+		"desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones. This old station has no garage, so the jeeps park outside.",
 	},
 	"cleaning_hut": {
 		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 160,
 		"cost": 2000, "upkeep": 100, "size": Vector2i(2, 2), "color": Color(0.35, 0.6, 0.85),
-		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner handles 80 more. Beyond that, guests start dropping litter. Cleaners sweep up whatever is dropped, wherever it lies. Must touch a path.",
+		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner handles 80 more. Beyond that, guests start dropping litter. Cleaners sweep up whatever is dropped, wherever it lies. Must face a path.",
 	},
 	"bus_depot": {
-		"name": "Bus Depot", "kind": "bus_depot", "salaries": 120,
+		"name": "Bus Depot", "kind": "bus_depot", "salaries": 240,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(4, 2), "color": Color(0.2, 0.45, 0.75),
-		"desc": "Houses a park bus that runs round your Bus Stops in turn (build at least two), so guests can reach the far side of a big park. Must touch a road.",
+		"desc": "Houses two park buses that run a line round the Bus Stops nearest it (build at least two), so guests and staff can reach the far side of a big park. Lines meet at a shared stop, where riders change. A bus never crosses a fence. Must face a road.",
 	},
 	"bus_stop": {
 		"name": "Bus Stop", "kind": "bus_stop",
 		"cost": 400, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.2, 0.45, 0.75),
-		"desc": "Where guests catch the park bus. Build two or more, each touching both a path and a road, and a Bus Depot. Guests take the bus when it saves them a long walk.",
+		"desc": "Where guests and staff catch the park bus. Build two or more, each facing a road with a path beside it, and a Bus Depot. Guests take the bus when it saves them a long walk.",
 	},
+	# A workshop with a garage for its two trucks (Matt, 2026-12-13: "Currently
+	# the trucks are parking in the road"): 5 x 3, the old 3 x 2 grown by the
+	# two bays (`Garage`). "garage": where each truck stands in its bay, in the
+	# model's own space (meters, the doors face +Z), and the line of the doors.
 	"maintenance": {
 		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 300,
+		"cost": 5000, "upkeep": 300, "size": Vector2i(5, 3), "color": Color(0.85, 0.55, 0.15),
+		"garage": {"bays": [Vector2(-2.69, 0.15), Vector2(0.53, 0.15)], "door": 2.9, "width": 2.6, "vehicle": 2.2, "length": 4.9,
+			"inside": [-4.55, 2.1, -2.6, 2.85], "kit": "workshop"},
+		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours. The trucks wait in the garage, which opens on the front.",
+	},
+	# The workshop before it had a garage, from a save of before 2026-12-13
+	# where there was no room to grow it (BuildTool.grow_buildings). Its trucks
+	# park outside, as they did.
+	"maintenance_small": {
+		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 300, "hidden": true,
 		"cost": 5000, "upkeep": 300, "size": Vector2i(3, 2), "color": Color(0.85, 0.55, 0.15),
-		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours.",
+		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours. This old workshop has no garage, so the trucks park outside.",
 	},
 	"landscaping_shed": {
 		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 160,
 		"cost": 2500, "upkeep": 120, "size": Vector2i(2, 2), "color": Color(0.36, 0.56, 0.26),
-		"desc": "Two landscapers mow the grass along the paths and tend the Fountain Gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Needs no path.",
+		"desc": "Two landscapers mow the grass along the paths and tend the gardens within 80 m. Long grass by the paths and neglected gardens put guests off. Needs no path.",
 	},
 	"guest_office": {
 		"name": "Guest Services Office", "kind": "guest_services", "salaries": 200,
 		"cost": 3000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.25, 0.5, 0.72),
-		"desc": "Two staff survey guests and write the Feedback report: what guests think and where the park loses stars. Without one you see only the rating. Must touch a path.",
+		"desc": "Two staff survey guests and write the Feedback report: what guests think and where the park loses stars. Without one you see only the rating. Must face a path.",
 	},
 	"security_post": {
 		"name": "Security Post", "kind": "security", "salaries": 360,
 		"cost": 4000, "upkeep": 160, "size": Vector2i(2, 2), "color": Color(0.22, 0.3, 0.5),
-		"desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum in their round. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must touch a path.",
+		"desc": "Two guards patrol within 140 m and a third drives the cart. No theft from shops and the museum on their rounds. They calm guests who make a scene, up to 240 m away by cart. Guests feel safer near them. A loose dinosaur will not attack guests beside a guard. Guards give first aid. Must face a path.",
 	},
 	# Staff housing (Matt, 2026-12-10; `Staff._house`): three floors of
 	# apartments. Staff with no bed in a lodge take Resort Hotel rooms free.
@@ -472,12 +526,12 @@ const BUILDINGS := {
 	"billboard": {
 		"name": "Billboard", "kind": "billboard",
 		"cost": 2000, "upkeep": 30, "size": Vector2i(2, 1), "color": Color(0.45, 0.35, 0.25),
-		"desc": "A painted board that tells the mainland about the park. Each one brings a few more guests, less with every extra board, and lifts the park's reputation a little. Needs no path.",
+		"desc": "A painted ad for the park. Each billboard brings a few more guests and lifts the park's reputation a little. Every extra one adds less than the last. Needs no path.",
 	},
 	"staff_lodge": {
 		"name": "Employee Lodge", "kind": "lodge", "beds": 12,
 		"cost": 8000, "upkeep": 120, "size": Vector2i(5, 4), "color": Color(0.9, 0.85, 0.72),
-		"desc": "Three floors of apartments that house 12 employees. Each pays $20 a day in rent. Employees with no bed in a lodge take Resort Hotel rooms, two to a room, and pay nothing. Needs no path.",
+		"desc": "Three floors of apartments that house 12 employees. Each pays $20 a day in rent. Employees with no bed in a lodge take Resort Hotel rooms, two to a room, and pay nothing. With no bed anywhere, each costs $150 a day to bring over from the mainland. Needs no path.",
 	},
 	# The park manager's office (Manager): one per park, paid for by the
 	# investors, and needed before the park can open (BuildTool.opening_problem).
@@ -554,7 +608,7 @@ const PALEO := {
 	"embryo_deinonychus": {"name": "Raptor Embryology", "species": "deinonychus", "cost": 4000, "days": 0.9,
 		"desc": "The park's second species and its first carnivore: a viable Deinonychus embryo."},
 	"embryo_thescelosaurus": {"name": "Ornithopod Embryology", "species": "thescelosaurus", "cost": 4000, "days": 0.4, "needs": ["embryo_deinonychus"],
-		"desc": "A small, quick plant-eater that breeds fast: a viable Thescelosaurus embryo."},
+		"desc": "A small, quick herbivore that breeds fast: a viable Thescelosaurus embryo."},
 	"embryo_deinosuchus": {"name": "Crocodilian Embryology", "species": "deinosuchus", "cost": 5000, "days": 1.2, "needs": ["embryo_thescelosaurus"],
 		"desc": "A leathery egg the size of a melon: a viable Deinosuchus embryo."},
 	"embryo_stegosaurus": {"name": "Stegosaur Embryology", "species": "stegosaurus", "cost": 8000, "days": 1.6, "needs": ["embryo_deinosuchus"],
@@ -611,8 +665,8 @@ const TECH := {
 		"unlocks": ["cleaning_hut"],
 		"desc": "Cleaning crews to keep the paths tidy as the crowds grow."},
 	"engineering": {"name": "Engineering", "cost": 5000, "days": 0.3,
-		"unlocks": ["maintenance", "road", "bridge_foot", "bridge_road", "causeway"],
-		"desc": "Mechanics to mend fences and fix broken-down buildings. Also service roads, bridges and causeways."},
+		"unlocks": ["maintenance", "road", "bridge_foot", "bridge_road"],
+		"desc": "Mechanics to mend fences and fix broken-down buildings. Also service roads and bridges."},
 	"catering": {"name": "Catering", "cost": 8000, "days": 0.4, "needs": ["guest_services"],
 		"unlocks": ["restaurant"],
 		"desc": "Sit-down restaurants: a full meal, a drink and a rest in one stop."},
@@ -640,9 +694,10 @@ const TECH := {
 	"medical": {"name": "Medical Care", "cost": 3000, "days": 0.2,
 		"unlocks": ["first_aid"],
 		"desc": "First aid clinics with paramedics, for guests who are taken ill or hurt."},
-	"air_rescue": {"name": "Air Rescue", "cost": 15000, "days": 0.5, "needs": ["medical", "engineering"],
+	# Called "Air Rescue" until Matt renamed it (2026-12-13); the key stays for saves.
+	"air_rescue": {"name": "Helicopter", "cost": 15000, "days": 0.5, "needs": ["medical", "engineering"],
 		"unlocks": ["helipad"],
-		"desc": "A helipad and the park's helicopter. It flies guests to care and rangers to loose dinosaurs, and you can fly it yourself."},
+		"desc": "The park's helicopter and its pad. It moves sleeping dinosaurs, flies guests to care and rangers to loose dinosaurs, and you can fly it yourself."},
 }
 
 
@@ -669,8 +724,6 @@ static func tech_unlock_names(id: String) -> Array[String]:
 			out.append("Footbridges")
 		elif key == "bridge_road":
 			out.append("Road Bridges")
-		elif key == "causeway":
-			out.append("Causeways")
 		elif key == "high_fence":
 			out.append("High-Security Fence")
 		else:
@@ -748,13 +801,24 @@ const THOUGHTS := {
 	"guard_help": ["Security kept us safe when a dinosaur got out", true],
 	"rowdy_guest": ["A guest made an ugly scene and nobody dealt with it", false],
 	"launch_flop": ["Came for the big launch and it wasn't there", false],
+	# What guests came for (Taste, Visitor._taste_verdict, Visitor.saw_kill).
+	"taste_thrill": ["Got the thrills I came for", true],
+	"taste_no_thrill": ["Came for the carnivores and hardly saw one", false],
+	"taste_nature": ["Loved the herds and the green spaces", true],
+	"taste_no_nature": ["Hoped for more herbivores and gardens", false],
+	"taste_family": ["A great day out for the family", true],
+	"taste_no_family": ["Not much to do besides look at the dinosaurs", false],
+	"taste_learner": ["Learned a lot about the dinosaurs", true],
+	"taste_no_learner": ["Hoped to learn more: few species and no museum", false],
+	"saw_kill": ["Saw a carnivore bring down a dinosaur", true],
+	"kill_upset": ["Had to watch a dinosaur being killed", false],
 }
 
 const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]
 ## Money that counts as operating income (one-offs like rewards and refunds do not).
 const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort", "Staff rent"]
 ## Costs that count against operating profit.
-const RUNNING_CATEGORIES: Array[String] = ["Upkeep", "Salaries", "Staff work", "Compensation", "Marketing"]
+const RUNNING_CATEGORIES: Array[String] = ["Upkeep", "Salaries", "Staff work", "Staff transport", "Compensation", "Marketing"]
 ## How a guest's happiness (0..1; the park rating is its average x 5 stars) is
 ## made up. A guest with no complaints who saw nothing scores BASE (2 stars);
 ## dinosaurs add up to DINO_HAPPINESS (2.25 stars), amenities up to
@@ -814,7 +878,7 @@ const OBJECTIVES: Array[Dictionary] = [
 	{"id": "first_dino", "text": "Release your first dinosaur", "reward": 2000},
 	{"id": "guests30", "text": "Have 30 guests in the park at once", "reward": 3000},
 	{"id": "expedition", "text": "Complete a fossil expedition", "reward": 3000},
-	{"id": "tech1", "text": "Finish a park development project (Research)", "reward": 3000},
+	{"id": "tech1", "text": "Finish a park development project (Engineering)", "reward": 3000},
 	{"id": "species3", "text": "Exhibit 3 different species", "reward": 8000},
 	{"id": "rating3", "text": "Reach a park rating of 3.0", "reward": 5000},
 	{"id": "guests100", "text": "Have 100 guests in the park at once", "reward": 10000},
@@ -963,7 +1027,73 @@ var pending_reserve := false
 var pending_seed := -1
 var wildlife: Wildlife
 
+# --- Modes -------------------------------------------------------------------
+# What is being played (2026-12-13, shared mechanics item 18): a park, an
+# exercise (a park with a goal, `exercise`), a nature reserve, or a mission
+# (`mission`, played on a reserve's island). `reserve` says what the island
+# is: wild herds instead of exhibits, no guests, no money. Which mechanics a
+# mode has is RULES, asked with `has(rule)`, so bringing a mechanic to another
+# mode is one line there, not another check where it is used. The native
+# library gets the reserve flag itself (`Animals` `set_env`) and decides
+# desperation and sea water by it.
+
+const PARK := 1
+const EXERCISE := 2
+const RESERVE := 4
+const MISSION := 8
+const MODE_NAMES := {PARK: "park", EXERCISE: "exercise", RESERVE: "reserve", MISSION: "mission"}
+
+## The modes each mechanic is part of. `--menutest` checks that every
+## `has(&"...")` in the scripts names one of these.
+const RULES := {
+	&"money": PARK | EXERCISE,            # money and the books (a reserve builds and releases for free)
+	&"guests": PARK | EXERCISE,           # guests come, and react to what they see
+	&"staff": PARK | EXERCISE,            # the park's staff: shifts and commutes, rangers spaying
+	&"park_events": PARK | EXERCISE,      # illness, breakdowns, objectives, security incidents
+	&"advisers": PARK | EXERCISE,         # Dave's and Paula's advice
+	&"marketing": PARK | EXERCISE,        # campaigns, reputation and the press
+	&"staff_talk": PARK | EXERCISE,       # staff characters and their stories (StaffStory)
+	&"achievements": PARK | EXERCISE,     # earned and kept (an exercise's only by its win: Achievements)
+	&"story": PARK,                       # the island's story (Plot)
+	&"giant": PARK,                       # the giant tyrannosaur's visits (Titan)
+	&"saving": PARK | EXERCISE | RESERVE, # saving and autosaves (a mission is started again instead)
+	&"survival": RESERVE | MISSION,       # the owner lives off the land: needs that can kill him, a life that ends, his kills
+	&"ailments": RESERVE,                 # his injuries and sickness (Ailments)
+	&"kit": RESERVE | MISSION,            # rifle, axe, spear, snares, torch, building on foot
+	&"stealth": RESERVE | MISSION,        # crouching and lying down, how near he is noticed
+	&"wary": RESERVE | MISSION,           # wild animals keep their distance from him
+	&"nights": RESERVE | MISSION,         # real nights (NIGHT_LENGTH)
+	&"hunts_give_up": RESERVE | MISSION,  # a chase not won in time is given up (Wildlife.CHASE)
+	&"wild_build": RESERVE | MISSION,     # the reserve's build tools (Hud.reserve_categories)
+	&"all_research": RESERVE | MISSION,   # every species and building from the start
+	&"outpost": RESERVE,                  # the abandoned outpost and the rescue (Outpost)
+}
+
+
+## The mode being played, one of MODE_NAMES's bits.
+func mode_bit() -> int:
+	if reserve:
+		return MISSION if in_mission() else RESERVE
+	return EXERCISE if exercise != null else PARK
+
+
+## "park", "exercise", "reserve" or "mission".
+func mode() -> String:
+	return MODE_NAMES[mode_bit()]
+
+
+## A mission is being played (`mission` is its node).
+func in_mission() -> bool:
+	return mission != null and is_instance_valid(mission)
+
+
+## Whether the mode being played has `rule` (a key of RULES).
+func has(rule: StringName) -> bool:
+	return int(RULES[rule]) & mode_bit() != 0
+
 var _speed_before_pause := 1.0
+var _holds: Array = []          # what has paused the game for the player (`hold`): dialogs, the Esc menu
+var _held_speed := 1.0         # the speed before the first of them
 var _dino_counter := 0
 var _visitor_counter := 0
 var _no_money_warned_at := -10.0
@@ -987,13 +1117,51 @@ static func set_view_range(node: Node) -> void:
 			set_view_range(c)
 
 
-## What buildings of `type` charge.
+## What guests think fair for a price key: a building type, or one item of
+## a shop that sells several ("souvenir_shop/plush", ShopItems).
+func fair_of(key: String) -> int:
+	if ShopItems.is_item_key(key):
+		return ShopItems.fair(key)
+	return int(BUILDINGS[key].get("price", 0)) if BUILDINGS.has(key) else 0
+
+
+## What buildings of `type` charge, or what an item costs ("type/item").
 func price_of(type: String) -> int:
-	return int(type_prices.get(type, BUILDINGS[type].get("price", 0)))
+	return int(type_prices.get(type, fair_of(type)))
 
 
-## Sets the price for every building of `type`, built now or later.
+## Every price the player sets, in the order the Park window lists them.
+func price_keys() -> Array[String]:
+	return ShopItems.price_keys()
+
+
+## A price key's name: the building type's, or the item's.
+func price_name(key: String) -> String:
+	if ShopItems.is_item_key(key):
+		var it := ShopItems.item(key)
+		return ShopItems.name_of(it) if not it.is_empty() else key
+	return String(BUILDINGS[key]["name"]) if BUILDINGS.has(key) else key
+
+
+## The day the price of `type` or of any of its items last changed (-1: never).
+func price_day(type: String) -> int:
+	var d := int(price_days.get(type, -1))
+	for it: Dictionary in ShopItems.of(type):
+		d = maxi(d, int(price_days.get(ShopItems.key(type, String(it["id"])), -1)))
+	return d
+
+
+## Sets the price for every building of `type`, built now or later, or of
+## one item ("type/item") at every shop of its type. A whole shop that sells
+## items has no price of its own: a value given for it moves onto its items
+## as the old one-price shops' did (ShopItems.migrate).
 func set_type_price(type: String, value: int) -> void:
+	if ShopItems.has_items(type):
+		var each := {type: value}
+		ShopItems.migrate(each, {})
+		for k: String in each:
+			set_type_price(k, int(each[k]))
+		return
 	if value != price_of(type):
 		price_days[type] = day
 	type_prices[type] = value
@@ -1040,6 +1208,7 @@ func reset() -> void:
 	buildings.clear()
 	selected = null
 	_speed_before_pause = 1.0
+	_holds.clear()
 	_dino_counter = 0
 	_visitor_counter = 0
 
@@ -1093,6 +1262,7 @@ func from_dict(d: Dictionary) -> void:
 	var changed: Dictionary = d.get("price_days", {})
 	for k: String in changed:
 		price_days[k] = int(changed[k])
+	ShopItems.migrate(type_prices, price_days)
 	stories = {}
 	var told: Dictionary = d.get("stories", {})
 	for k: String in told:
@@ -1100,23 +1270,31 @@ func from_dict(d: Dictionary) -> void:
 	_update_rating()
 
 
-func _process(delta: float) -> void:
-	if speed <= 0.0:
+## Whether the clock runs is still the node's own switch (the title and the
+## loading screen turn it off with `set_process(false)`), so this stays.
+func _process(_delta: float) -> void:
+	pass
+
+
+## The clock: the day and the night, on the tick (slot "clock", registered
+## when a park is built; 2026-12-12, docs/perf/tick-rest.md).
+func sim_tick(dt: float) -> void:
+	if not is_processing():
 		return
 	peak_today = maxi(peak_today, visitors.size())
 	if has_rating():
-		_rating_sum += rating * delta * speed
-		_rating_time += delta * speed
+		_rating_sum += rating * dt
+		_rating_time += dt
 	if night_left > 0.0:
-		night_left -= delta * speed
+		night_left -= dt
 		day_time = NIGHT_HOLD
 		if night_left > 0.0:
 			return
 		night_left = 0.0
 		day_time = 1.0
 	else:
-		day_time += delta * speed / DAY_LENGTH
-		if day_time >= 1.0 and reserve:
+		day_time += dt / DAY_LENGTH
+		if day_time >= 1.0 and has(&"nights"):
 			night_left = NIGHT_LENGTH
 			day_time = NIGHT_HOLD
 			return
@@ -1146,7 +1324,6 @@ func day_rescale(at: float) -> float:
 	return now - (now - at) * loaded_day_length / DAY_LENGTH
 
 
-## Converts a frame delta into simulation time (0 while paused).
 ## `v` if it is a live object, else null. Read a node kept in a dictionary or
 ## array through this before giving it a type: assigning a freed node to a
 ## typed variable is an error that stops the function (Godot 4).
@@ -1154,17 +1331,50 @@ static func live(v: Variant) -> Object:
 	return v if is_instance_valid(v) else null
 
 
+## The game time of this frame while the tick is locked to the frame (Sim:
+## --ticks, --deterministic), otherwise below 0.
+var locked_dt := -1.0
+
+
+## Converts a frame delta into simulation time (0 while paused), for code that
+## still steps every frame. Code on the tick gets its time from `Sim`
+## (scripts/sim.gd). Locked to the frame, every frame is one tick long
+## whatever its real length, so a run does not depend on the frame rate.
 func sim_dt(delta: float) -> float:
-	return delta * speed
+	return delta * speed if locked_dt < 0.0 else locked_dt
 
 
 func set_speed(s: float, asleep := false) -> void:
 	# A mission is played at the game's own pace (pausing is allowed, and a night's sleep still passes quickly).
-	if s > 1.0 and not asleep and mission != null and is_instance_valid(mission) and mission.locks_walk():
+	if s > 1.0 and not asleep and in_mission() and mission.locks_walk():
 		s = 1.0
 	speed = s
 	if s > 0.0:
 		_speed_before_pause = s
+
+
+## Pauses the game for `who` (a dialog, the Esc menu) until `release(who)`:
+## the one way anything pauses it for the player's attention (Matt,
+## 2026-12-13: one implementation). Several may hold it at once.
+func hold(who: Object) -> void:
+	_holds = _holds.filter(func(h: Variant) -> bool: return is_instance_valid(h))
+	if not _holds.has(who):
+		if _holds.is_empty():
+			_held_speed = speed
+		_holds.append(who)
+	speed = 0.0
+
+
+## Lets go of `who`'s hold. When the last goes, the speed from before the
+## first comes back exactly (paused before: still paused), unless the player
+## set a speed meanwhile.
+func release(who: Object) -> void:
+	if not _holds.has(who):
+		return
+	_holds.erase(who)
+	_holds = _holds.filter(func(h: Variant) -> bool: return is_instance_valid(h))
+	if _holds.is_empty() and speed == 0.0:
+		speed = _held_speed
 
 
 func toggle_pause() -> void:
@@ -1178,7 +1388,7 @@ func toggle_pause() -> void:
 # --- Money -------------------------------------------------------------------
 
 func spend(amount: int, category := "Construction", quiet := false) -> bool:
-	if reserve:
+	if not has(&"money"):
 		return true   # a reserve has no money: everything is free
 	if amount > 0 and amount > money:   # free things are free even in debt
 		var now := Time.get_ticks_msec() / 1000.0
@@ -1192,14 +1402,14 @@ func spend(amount: int, category := "Construction", quiet := false) -> bool:
 
 ## Takes money even if that puts the park in debt (upkeep, compensation).
 func charge(amount: int, category: String) -> void:
-	if reserve:
+	if not has(&"money"):
 		return
 	money -= amount
 	finance_today[category] = int(finance_today.get(category, 0)) - amount
 
 
 func earn(amount: int, category := "Other") -> void:
-	if reserve:
+	if not has(&"money"):
 		return
 	money += amount
 	finance_today[category] = int(finance_today.get(category, 0)) + amount
@@ -1251,7 +1461,7 @@ func kitchen_rebate() -> int:
 
 
 func _end_of_day() -> void:
-	if reserve:
+	if not has(&"money"):
 		# No books to close: the day's count of animals is Wildlife's.
 		day_started.emit(day)
 		if SaveSystem.auto_wanted():
@@ -1276,6 +1486,10 @@ func _end_of_day() -> void:
 		earn(staff.rent(), "Staff rent")
 	if salaries > 0:
 		charge(salaries, "Salaries")
+	# Employees with no bed on the island come over from the mainland at
+	# Staff.COMMUTE_COST a day each (Matt, 2026-12-13).
+	if staff != null and staff.commute_cost() > 0:
+		charge(staff.commute_cost(), "Staff transport")
 	var totals := finance_totals(finance_today)
 	# Operating income leaves out one-off money such as rewards and refunds.
 	var income := 0
@@ -1391,10 +1605,12 @@ func alive_dinosaurs() -> int:
 
 ## The species alive in the park; `exhibited`: only those with an animal in
 ## its exhibit (a loose one draws nobody, ParkSim.report, and wins no goal).
+## The species alive in the park; `exhibited`: only those guests can see in
+## an exhibit (not loose, not in a holding pen, `Exhibit.on_display`).
 func species_on_show(exhibited := false) -> Dictionary:
 	var out := {}
 	for d in dinosaurs:
-		if not d.dead and not (exhibited and d.loose):
+		if not d.dead and not (exhibited and (d.loose or d.pen_hidden)):
 			out[d.species] = true
 	return out
 
@@ -1421,6 +1637,13 @@ func has_rating() -> bool:
 	return not feedback.is_empty()
 
 
+## The one rule for a rating reached (Matt, 2026-12-13): `stars` or more,
+## rated by at least `raters` guests on their way out. Goals, exercises and
+## achievements each ask it with their own figures.
+func rating_counts(stars: float, raters: int) -> bool:
+	return feedback.size() >= maxi(1, raters) and rating >= stars
+
+
 func thought_text(key: String) -> String:
 	if key.begins_with("saw:"):
 		var sp := key.substr(4)
@@ -1434,8 +1657,13 @@ func thought_is_good(key: String) -> bool:
 	return THOUGHTS[key][1] if THOUGHTS.has(key) else true
 
 
-func record_feedback(happiness: float, parts: Dictionary, thoughts: Array) -> void:
-	feedback.append({"h": clampf(happiness, 0.0, 1.0), "parts": parts, "thoughts": thoughts})
+## `taste`: what the guest came for (Taste), "" for none; kept as "t" only
+## when there is one (older saves have none).
+func record_feedback(happiness: float, parts: Dictionary, thoughts: Array, taste := "") -> void:
+	var f := {"h": clampf(happiness, 0.0, 1.0), "parts": parts, "thoughts": thoughts}
+	if taste != "":
+		f["t"] = taste
+	feedback.append(f)
 	while feedback.size() > 100:
 		feedback.pop_front()
 	_update_rating()
@@ -1452,12 +1680,15 @@ func _update_rating() -> void:
 	rating = total / n * 5.0
 
 
-## {"count", "parts": {name: avg}, "thoughts": [[key, fraction], ...] most common first}
+## {"count", "parts": {name: avg}, "thoughts": [[key, fraction], ...] most
+## common first, "tastes": {taste: [guests, average happiness]} for the
+## guests who had one (Taste)}
 func feedback_summary() -> Dictionary:
 	var parts := {}
 	for p in PARTS:
 		parts[p] = 0.0
 	var counts := {}
+	var tastes := {}
 	var n := feedback.size()
 	for f in feedback:
 		var fp: Dictionary = f["parts"]
@@ -1465,13 +1696,20 @@ func feedback_summary() -> Dictionary:
 			parts[p] += float(fp.get(p, 0.0))
 		for t: String in f["thoughts"]:
 			counts[t] = int(counts.get(t, 0)) + 1
+		var taste := String(f.get("t", ""))
+		if taste != "":
+			var row: Array = tastes.get(taste, [0, 0.0])
+			tastes[taste] = [int(row[0]) + 1, float(row[1]) + float(f["h"])]
+	for taste: String in tastes:
+		var row: Array = tastes[taste]
+		tastes[taste] = [int(row[0]), float(row[1]) / maxf(1.0, int(row[0]))]
 	var list: Array = []
 	for k: String in counts:
 		list.append([k, float(counts[k]) / maxf(1.0, n)])
 	list.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
 	for p in PARTS:
 		parts[p] = parts[p] / maxf(1.0, n)
-	return {"count": n, "parts": parts, "thoughts": list}
+	return {"count": n, "parts": parts, "thoughts": list, "tastes": tastes}
 
 
 ## How many of the last guests gave 1, 2, 3, 4 and 5 stars (rounded).
@@ -1480,6 +1718,49 @@ func star_counts() -> Array[int]:
 	var n := mini(50, feedback.size())
 	for i in range(feedback.size() - n, feedback.size()):
 		out[clampi(roundi(float(feedback[i]["h"]) * 5.0), 1, 5) - 1] += 1
+	return out
+
+
+## Roughly what watching a kill costs a nature lover or family visitor, in
+## stars (Taste.KILL_UPSET and KILL_CAP on the Dinosaurs part).
+const KILL_STARS := 0.75
+## A taste is a problem when its guests give at least TASTE_GAP stars fewer
+## than the rest, and it is at least TASTE_SHARE of those asked.
+const TASTE_GAP := 0.3
+const TASTE_SHARE := 0.1
+const TASTE_FIX := {
+	"thrill": "They come for carnivores, hunts and the big views. Run paths past the carnivore exhibits and add a Viewing Tower, the Dome or a Balloon Ride.",
+	"nature": "They come for herbivores, herds and gardens. Run paths past the herbivore exhibits, plant gardens and sculptures along the paths and keep the verges mown.",
+	"family": "They come for a fun day out. Build play areas, food, drinks and a Souvenir Shop near the busy paths. Baby dinosaurs please them most.",
+	"learner": "They come to learn. Show as many species as you can and build a Fossil Museum and a Safari Tour.",
+}
+
+
+## Tastes whose guests rate the park well below the rest:
+## [[stars lost on the rating, what to do], ...].
+func _taste_advice(s: Dictionary) -> Array:
+	var out: Array = []
+	var tastes: Dictionary = s.get("tastes", {})
+	var asked := 0
+	var total := 0.0
+	for t: String in tastes:
+		asked += int(tastes[t][0])
+		total += int(tastes[t][0]) * float(tastes[t][1])
+	if asked < 10:
+		return out
+	for t: String in Taste.KINDS:
+		if not tastes.has(t):
+			continue
+		var n := int(tastes[t][0])
+		var share := float(n) / asked
+		var rest_n := asked - n
+		if share < TASTE_SHARE or rest_n <= 0:
+			continue
+		var stars := float(tastes[t][1]) * 5.0
+		var rest := (total - n * float(tastes[t][1])) / rest_n * 5.0
+		if rest - stars < TASTE_GAP:
+			continue
+		out.append([(rest - stars) * share, "%s: %d%% of guests gave %.1f stars, the rest %.1f. %s" % [Taste.many(t), roundi(share * 100.0), stars, rest, TASTE_FIX[t]]])
 	return out
 
 
@@ -1532,12 +1813,15 @@ func rating_advice() -> Array:
 				pricey.append(String(THOUGHTS[key][0]).to_lower())
 		var text := "Value: "
 		if int(pct.call("expensive")) >= 10:
-			text += "%d%% thought the $%d ticket too dear for what they saw. Lower it, or give them more to see. " % [pct.call("expensive"), entrance_fee]
+			text += "%d%% thought the $%d ticket too expensive for what they saw. Lower it, or give them more to see. " % [pct.call("expensive"), entrance_fee]
 		elif pricey.is_empty():
 			text += "guests judge the $%d ticket against how exciting the visit was. More excitement or a lower price makes it feel a bargain. " % entrance_fee
 		if not pricey.is_empty():
 			text += "Complaints: %s. Prices are set in the Park panel." % ", ".join(pricey)
 		out.append([lost, text.strip_edges()])
+	if int(pct.call("kill_upset")) >= 3:
+		out.append([KILL_STARS * float(said.get("kill_upset", 0.0)), "Dinosaurs: %d%% of guests watched a dinosaur being killed and enjoyed the animals less after. Those were nature lovers and families. Thrill-seekers loved it. Keep prey out of carnivore exhibits that guests can see into, and put spare animals where the paths do not look in." % pct.call("kill_upset")])
+	out.append_array(_taste_advice(s))
 	if int(pct.call("rowdy_guest")) >= 3:
 		out.append([ROWDY_PENALTY * 5.0 * float(said.get("rowdy_guest", 0.0)), "Safety: %d%% of guests were near a guest who made a scene that security did not reach in time. Build a Security Post within 240 m of your restaurants and the hotel, and keep it staffed." % pct.call("rowdy_guest")])
 	if int(pct.call("launch_flop")) >= 5:
@@ -1557,7 +1841,9 @@ func rating_advice() -> Array:
 			bits.append("A guest was killed")
 		if int(pct.call("no_help")) + int(pct.call("no_medic")) > 0:
 			bits.append("%d%% were taken ill, or saw a guest collapse, and no first aid came in time (build a First Aid Clinic within about 180 m of where guests walk, or a Helipad, whose helicopter reaches anywhere)" % (int(pct.call("no_help")) + int(pct.call("no_medic"))))
-		out.append([lost, "Safety: %s." % ". ".join(bits)])
+		# (A scene security did not reach has its own line above.)
+		if not bits.is_empty():
+			out.append([lost, "Safety: %s." % ". ".join(bits)])
 	lost = -float(parts["Weather"]) * 5.0
 	if lost > 0.1:
 		out.append([lost, "Weather: %d%% got soaked in a storm. Guests within about 20 m of a Storm Shelter, Restaurant or Resort stay dry." % pct.call("storm")])
@@ -1576,19 +1862,19 @@ func rating_advice() -> Array:
 			bits.append("%d%% thought the gardens looked neglected" % pct.call("neglected_garden"))
 		var fix := "Build a Landscaping Shed: its landscapers mow beside the paths and tend gardens within 80 m of it. Where they can't keep up, build another (or employ more in the Staff window)."
 		if int(pct.call("wild_pests")) > 0:
-			var pests := "%d%% were bothered by goats and pigs crowding round them. A few near the paths please guests. Herds do not. Thin them from the helicopter (G arms its gun), have rangers catch them for the carnivores (select one), and switch off Livestock Feeders that stand outside an enclosure." % pct.call("wild_pests")
+			var pests := "%d%% were bothered by goats and pigs crowding around them. A few near the paths please guests. Herds do not. Thin them from the helicopter (%s arms its gun), have rangers catch them for the carnivores (select one), and switch off Livestock Feeders that stand outside an enclosure." % [pct.call("wild_pests"), Keys.short("gun")]
 			if bits.is_empty():
 				bits.append(pests.trim_suffix("."))
 				fix = ""
 			else:
 				fix += " Also, " + pests
-		out.append([lost, ("Scenery: %s. %s" % [" and ".join(bits) if not bits.is_empty() else "grass grows back over about four days", fix]).strip_edges()])
+		out.append([lost, ("Scenery: %s. %s" % [" and ".join(bits) if not bits.is_empty() else "grass grows back over about two days", fix]).strip_edges()])
 	out.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
 	return out
 
 
 func visitor_left(v: Visitor) -> void:
-	record_feedback(v.happiness, v.parts.duplicate(), v.thoughts.keys())
+	record_feedback(v.happiness, v.parts.duplicate(), v.thoughts.keys(), v.taste)
 	visitors.erase(v)
 	if selected == v:
 		select(null)

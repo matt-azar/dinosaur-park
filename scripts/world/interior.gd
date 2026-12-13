@@ -3,7 +3,7 @@ extends Node3D
 ## The inside of a building, for the owner on foot (Player.enter).
 ##
 ## Nothing of this is on the map: a room is built when the owner walks in at
-## the door (E beside the building in walk mode) and freed when he leaves, so
+## the door (F beside the building in walk mode) and freed when he leaves, so
 ## interiors cost the park's frame rate nothing. The room stands far below
 ## the island (DEPTH), under its building; the camera's reach is cut short
 ## while inside (CameraRig), so nothing of the park is drawn, and
@@ -18,13 +18,13 @@ extends Node3D
 ## What the building sells is had from them (Player._use).
 ##
 ## Open counters have an employee who serves the owner from the path.
-## F also enters a food stand. Only visitors currently using a room appear inside.
+## E (drive) enters a food stand, where F orders at the counter. Only visitors currently using a room appear inside.
 ##
 ## Room space: floor at y = 0, center at the origin, the door in the +Z wall.
 
 const DEPTH := -90.0
 const WALL := 0.3          # how near a wall or a piece of furniture one can stand
-const REACH := 2.6         # how far E reaches indoors
+const REACH := 2.6         # how far F reaches indoors
 
 ## Building type -> room key.
 const ROOMS := {
@@ -33,8 +33,8 @@ const ROOMS := {
 	"food_stand": "food", "restaurant": "restaurant", "fossil_museum": "museum",
 	"resort": "lobby",
 	"fossil_lab": "lab", "hatchery": "hatchery", "rd_workshop": "rd",
-	"ranger_station": "ranger", "cleaning_hut": "store", "bus_depot": "depot",
-	"maintenance": "workshop", "landscaping_shed": "shed",
+	"ranger_station": "ranger", "ranger_station_small": "ranger", "cleaning_hut": "store", "bus_depot": "depot",
+	"maintenance": "workshop", "maintenance_small": "workshop", "landscaping_shed": "shed",
 	"guest_office": "office", "park_hq": "hq", "security_post": "guard",
 	"staff_lodge": "lodge", "camp_cabin": "cabin",
 }
@@ -182,6 +182,8 @@ static func fact(b: Building) -> String:
 		"shop", "restaurant", "food", "drinks", "museum":
 			if b.broken:
 				return "We're closed until the mechanics have been."
+			if b.data.has("items"):
+				return "%d sold so far, $%d taken." % [b.customers, b.revenue] if b.customers > 0 else "Nobody has bought anything yet today."
 			return "%d served so far, $%d taken at $%d." % [b.customers, b.revenue, b.price] if b.customers > 0 else "Nobody has been in yet today."
 		"lobby":
 			return "%d of %d rooms are free tonight, at $%d a night." % [b.vacancies(), b.rooms(), b.price]
@@ -227,7 +229,10 @@ static func fact(b: Building) -> String:
 		"store":
 			return "%d cleaners on the paths. %s" % [st.cleaners.size(), "We can't keep up with this many guests." if st.litter_pressure > 0.0 else "We're keeping up."] if st != null else ""
 		"depot":
-			return "The bus calls at %d stops." % st.bus_route.size() if st != null and st.bus_route.size() >= 2 else "No route yet: the bus needs two stops to run between."
+			var line: BusLines.Line = st.bus.line_of_depot(b) if st != null else null
+			if line == null:
+				return "No line yet: the bus needs two stops to run between."
+			return "Line %d calls at %d stops, %s." % [line.number, line.stops.size(), BusLines.every(line)]
 		"workshop":
 			var down := 0
 			for o in Game.buildings:
@@ -1459,7 +1464,8 @@ func _room_depot() -> void:
 	_chair(Vector3(-1.5, 0, -hd + 0.6), 0.0)
 	# The route board: a line with a dot per stop the bus really serves.
 	var st: Staff = Game.staff
-	var stops := clampi(st.bus_route.size() if st != null else 0, 0, 8)
+	var line: BusLines.Line = st.bus.line_of_depot(building) if st != null else null
+	var stops := clampi(line.stops.size() if line != null else 0, 0, 8)
 	var board := Building._wall(Vector3(-1.5, 2.0, -hd + 0.02), Vector3.BACK)
 	_mb.mat = Tex.S_PLAIN
 	_lbox(board, Vector3(0, 0, 0.02), Vector3(3.0, 1.1, 0.03), Color(0.95, 0.95, 0.92), MeshBuilder.NO_BACK)
@@ -1934,7 +1940,7 @@ func camera_reach(head: Vector3, back: Vector3, reach: float) -> float:
 	return maxf(0.0, t)
 
 
-## What E would do for someone at `p` (world space) facing `heading`:
+## What F (use) would do for someone at `p` (world space) facing `heading`:
 ## {"obj": Employee or this room, "prompt", "do"} or {}.
 func target(p: Vector3, heading: float) -> Dictionary:
 	var q := p - position

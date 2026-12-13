@@ -1,6 +1,9 @@
 #!/bin/sh
 # Builds the browser version: export/web/ (the page and its files) and
 # export/dinosaur-park-web.zip (the same, ready to upload to itch.io).
+# The browser version has no voices (Matt, 2026-12-13): the preset leaves the
+# clips out (assets/speech/*/*) and keeps their index, whose words are shown.
+# Its showcase is assets/parks/showcase.json, the desktop's (a Medium park, SaveSystem.showcase_file).
 # Needs Godot 4.7 with its web export template for extensions
 # (web_dlink_nothreads_release.zip: the preset has Extensions Support on, so the
 # native library, bin/libdinopark.web.wasm32.wasm, is loaded as a side module;
@@ -16,12 +19,10 @@ native/build.sh web
 "$GODOT" --headless --path . --export-release Web export/web/index.html
 # Game flags in the address: index.html?args=--demo%20--speed=4
 sed -i 's|const GODOT_CONFIG = {"args":\[\]|const __a = new URLSearchParams(location.search).get("args"); const GODOT_CONFIG = {"args": __a ? ["--"].concat(__a.split(" ")) : []|' export/web/index.html
-# The spoken clips go in a pack of their own (no file may be over 200 MB on itch.io);
-# the page fetches it before the game starts and Speech.mount() loads it.
-"$GODOT" --headless --path . --script tools/web/pack_speech.gd -- export/web/speech.pck
-sed -i 's|^const engine = new Engine(GODOT_CONFIG);|const engine = new Engine(GODOT_CONFIG); const __start = engine.startGame.bind(engine); engine.startGame = (o) => engine.preloadFile("speech.pck", "speech.pck").then(() => __start(o), () => __start(o));|' export/web/index.html
-grep -q '__start' export/web/index.html || echo "warning: could not add speech.pck to index.html" >&2
 grep -q '__a' export/web/index.html || echo "warning: could not add ?args= to index.html" >&2
+# itch.io: no file over 200 MB, 500 MB in all, at most 1,000 files.
+big=$(find export/web -type f -size +190M)
+[ -z "$big" ] || echo "warning: near itch.io's 200 MB a file: $big" >&2
 (cd export/web && zip -q -r ../dinosaur-park-web.zip .)
 ls -la export/web export/dinosaur-park-web.zip
 echo "To try it here: python3 -m http.server 8123 --directory export/web, then open http://localhost:8123"

@@ -80,16 +80,66 @@ func _do(a: Dictionary) -> bool:
 # --- Survey ----------------------------------------------------------------------
 
 func survey() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
+	return Advisor.run_steps(survey_steps())
+
+
+## The survey as checks in order, run one a tick by a review on the tick
+## (Advisor.sim_tick). The welfare pass only notes the exhibits short of trees,
+## and each one's planting plan (`_cover`, up to about 10 ms on the showcase,
+## 2026-12-13) is a check of its own.
+func survey_steps() -> Array[Callable]:
 	if Game.map == null or Game.research == null or not active():
-		return out
-	_release(out)
-	_next_study(out)
-	_digs(out)
-	_labs(out)
-	_hatch(out)
-	_welfare(out)
-	return out
+		return []
+	var cover := {}   # exhibit region -> true: short of trees (filled by the welfare pass)
+	var steps: Array[Callable] = [_release, _next_study, _digs, _labs, _hatch,
+		func(out: Array[Dictionary]) -> void: _welfare(out, cover)]
+	var regions := {}
+	for d in Game.dinosaurs:
+		if not d.dead:
+			regions[d.exhibit_region()] = true
+	for r: int in regions:
+		steps.append(func(out: Array[Dictionary]) -> void:
+			if cover.has(r):
+				_cover(out, r))
+	# Any exhibit an animal reached after the list was made.
+	steps.append(func(out: Array[Dictionary]) -> void:
+		for r: int in cover:
+			if not regions.has(r):
+				_cover(out, r))
+	steps.append(_overgrazed)
+	return steps
+
+
+## Exhibits whose trees are being browsed to death (Wildlife.died_where,
+## 2026-12-13): the browsers eat more leaves than the trees grow. Posted once
+## a few have died. The id follows the exhibit's first cell, as `cover:` does.
+func _overgrazed(out: Array[Dictionary]) -> void:
+	var map := Game.map
+	var w := Game.wildlife
+	if w == null:
+		return
+	for r: int in w.died_where:
+		if float(w.died_where[r]) < OVERGRAZED or not map.region_cells.has(r) or not map.is_exhibit(r):
+			continue
+		var cells := map.region_cells[r] as PackedInt32Array
+		if cells.is_empty():
+			continue
+		var first: int = cells[0]
+		var exhibit := map.exhibit_name(r)
+		var dead := int(w.died_in.get(r, 0))
+		var snag := ParkMap.NO_CELL
+		for c: Vector2i in w.snags():
+			if map.region_of(c) == r:
+				snag = c
+				break
+		_add(out, "overgrazed:%d:%d" % [first % map.n, first / map.n], "dino", 1, 3.2, "The %s is overgrazed" % exhibit,
+			"Its animals eat the leaves faster than they grow back, and %d of its tree%s %s died. Give them more trees or more room, or move some animals out. A Herbivore Feeder only helps once the land is eaten down." % [
+				dead, "" if dead == 1 else "s", "has" if dead == 1 else "have"],
+			{}, _show(snag if snag != ParkMap.NO_CELL else Vector2i(first % map.n, first / map.n), ["tree", ""]))
+
+
+## Trees browsed to death in an exhibit lately (halved each day) before she says so.
+const OVERGRAZED := 1.5
 
 
 ## Hatchlings waiting in the hatchery.
@@ -354,7 +404,7 @@ func _hatch(out: Array[Dictionary]) -> void:
 				"" if Game.count_buildings("ranger") > 0 else ". Build a %s first, in case one gets out" % Game.BUILDINGS["ranger_station"]["name"]]
 	if new_sp and info.get("flies", false):
 		# Matt, 2026-12-12: say why a flyer does not just fly away (Flight).
-		fence += " It flies, but it comes home. We raise them by hand at the exhibit's water, where the fish are, and each wears a tracking collar. Keep fish in that water and have rangers ready. A hungry one, or one caught in a storm, can stray."
+		fence += " It flies, but it comes home. We raise them by hand at the exhibit's water, where the fish are, and each wears a tracking collar. Keep fish in that water and have rangers ready. A hungry one, or one caught in a storm, can stray. With no meat in its exhibit it flies out after wild goats and pigs and brings the kill home."
 	if new_sp and info.get("aquatic", false):
 		fence += " It lives in water: its enclosure needs at least %d m² of pond inside the fence." % (WaterHabitat.REQUIRED * 4)
 	if Game.count_buildings("hatchery") == 0:
@@ -401,7 +451,7 @@ func _another(out: Array[Dictionary]) -> void:
 		# Where its kind lives now: the exhibit holding most of them.
 		var where := {}
 		for d in Game.dinosaurs:
-			if not d.dead and not d.loose and not d.carried and d.species == sp:
+			if not d.dead and not d.loose and not d.carried and not d.pen_hidden and d.species == sp:
 				var er := d.exhibit_region()
 				where[er] = int(where.get(er, 0)) + 1
 		var home := -1
@@ -484,10 +534,10 @@ func _cover(out: Array[Dictionary], r: int) -> void:
 		_show(cells[0], ["tree", ""]))
 
 
-## Unhappy animals, and exhibits barer than their species wants (with the
-## trees to plant at the back in one click, Exhibit.cover_cells). Paula's
-## since 2026-12-11: they were the manager's.
-func _welfare(out: Array[Dictionary]) -> void:
+## Unhappy animals, and exhibits barer than their species wants (noted in
+## `cover`: the trees to plant at the back in one click are `_cover`'s,
+## Exhibit.cover_cells). Paula's since 2026-12-11: they were the manager's.
+func _welfare(out: Array[Dictionary], cover: Dictionary) -> void:
 	var map := Game.map
 	var done := {}
 	for d in Game.dinosaurs:
@@ -498,9 +548,8 @@ func _welfare(out: Array[Dictionary]) -> void:
 			continue
 		var notes := d.comfort_notes()
 		var key := "%d:%s" % [r, d.species]
-		if notes.has("Wants more trees nearby") and not done.has("cover:%d" % r):
-			done["cover:%d" % r] = true
-			_cover(out, r)
+		if notes.has(Dinosaur.NOTE_TREES):
+			cover[r] = true   # its planting plan is a check of its own (survey_steps)
 		if d.flies() and d.fish_poor > 0.0 and not done.has("strayfish:%d" % r):
 			# Its water is fished out: hungry, it will fly off for fish (Flight).
 			done["strayfish:%d" % r] = true

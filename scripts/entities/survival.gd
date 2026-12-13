@@ -43,23 +43,15 @@ const FORAGE_LEAST := 0.2        # what a tree must have left to be worth it: a 
 
 
 static func active(pl: Player) -> bool:
-	return Game.reserve and pl != null and pl.rig != null and pl.rig.walking()
+	return Game.has(&"survival") and pl != null and pl.rig != null and pl.rig.walking()
 
 
 ## A game-step of hunger and thirst; returns the cause if he died of it.
 static func tick(pl: Player, sdt: float) -> String:
-	var asleep := pl.busy == "camp"
 	pl.alive_time += sdt
-	var needs := sdt * (SLEEP_NEEDS if asleep else 1.0)
-	pl.hunger = minf(1.0, pl.hunger + needs / HUNGER_TIME)
-	pl.thirst = minf(1.0, pl.thirst + needs / THIRST_TIME)
-	pl.bladder = 0.0
-	if asleep:
-		pl.energy = minf(1.0, pl.energy + sdt / SLEEP_TIME)
-	else:
-		pl.energy = maxf(0.0, pl.energy - sdt / AWAKE_TIME)
-		if pl.energy <= 0.0:
-			pl.collapse()
+	Needs.step_owner(pl, sdt, Needs.RESERVE)
+	if pl.busy != "camp" and pl.energy <= 0.0:
+		pl.collapse()
 	var loss := 0.0
 	if pl.hunger >= 1.0:
 		loss += sdt / STARVE_TIME
@@ -69,13 +61,13 @@ static func tick(pl: Player, sdt: float) -> String:
 		pl.health -= loss
 		if pl.health <= 0.0:
 			return "of thirst" if pl.thirst >= 1.0 else "of hunger"
-	if Game.mission == null or not is_instance_valid(Game.mission):
+	if Game.has(&"ailments"):
 		return Ailments.tick(pl, sdt)
 	return ""
 
 
 static func may_heal(pl: Player) -> bool:
-	return not Game.reserve or (pl.hunger < HEAL_BELOW and pl.thirst < HEAL_BELOW)
+	return not Game.has(&"survival") or (pl.hunger < HEAL_BELOW and pl.thirst < HEAL_BELOW)
 
 
 ## What E would do here: eat, drink, or a word on the sea. {} if nothing.
@@ -124,7 +116,7 @@ static func use(pl: Player, t: Dictionary) -> void:
 	match String(t.get("survival", "")):
 		"cut":
 			var c: Node3D = Game.live(t.get("obj"))
-			if c == null or Livestock.meat_on(c) <= 0.05:
+			if c == null or Carcass.meat_on(c) <= Carcass.GONE:
 				return
 			pl.gesture("pick_up")
 			Camp.cut_meat(pl, c)
@@ -193,25 +185,7 @@ static func forage(pl: Player, c: Vector2i) -> void:
 
 ## The nearest carcass with meat on it within REACH: a goat, a pig or a dinosaur.
 static func carcass_near(p: Vector3) -> Node3D:
-	var best: Node3D = null
-	var best_d := REACH * REACH
-	if Game.livestock != null:
-		for a in Game.livestock.animals:
-			if not a.dead or a.meat <= 0.05:
-				continue
-			var d := Vector2(a.position.x - p.x, a.position.z - p.z).length_squared()
-			if d < best_d:
-				best_d = d
-				best = a
-	for d in Game.dinosaurs:
-		if not d.dead or d.carcass <= 0.0 or d.is_queued_for_deletion():
-			continue
-		var reach := REACH + d.girth()
-		var dist := Vector2(d.position.x - p.x, d.position.z - p.z).length_squared()
-		if dist < reach * reach and dist < best_d + d.girth() * d.girth() * 4.0:
-			best_d = dist
-			best = d
-	return best
+	return Carcass.nearest(p, Carcass.ANY, REACH, Carcass.STOCK | Carcass.DINOS | Carcass.EDGE)
 
 
 ## 1: fresh water within reach, 2: only the sea, 0: none.
@@ -255,7 +229,7 @@ static func sip(pl: Player) -> void:
 ## A kill of his with the rifle, for the survival record: `what` a species or
 ## livestock kind, `dist` meters.
 static func note_kill(pl: Player, what: String, dist: float) -> void:
-	if pl == null or not Game.reserve:
+	if pl == null or not Game.has(&"survival"):
 		return
 	pl.life_kills[what] = int(pl.life_kills.get(what, 0)) + 1
 	pl.longest_shot = maxf(pl.longest_shot, dist)
@@ -291,21 +265,18 @@ static func kill_count(kills: Dictionary) -> int:
 ## He died: how, back to the park view, and a fresh start next time.
 ## `how` is "of thirst" or "of hunger"; a killer's name goes in `killer`.
 static func die(pl: Player, how: String, killer := "") -> void:
-	if Game.mission != null and is_instance_valid(Game.mission):
+	var opening := ("%s killed you" % killer) if killer != "" else ("You died %s" % how)
+	if Game.in_mission():
 		# A mission ends here: no pack to drop, no waking at the hut.
 		if Game.mission.status in ["ready", "running"]:
 			pl.end_talk()
-			Game.mission.failed(("%s killed you" % killer) if killer != "" else ("You died %s" % how))
-			pl.revive()
+			Game.mission.failed(opening)
+			new_life(pl, false)
 		elif Game.mission.status == "editing":
-			pl.revive()   # the developer tools: nothing to fail
+			new_life(pl, false)   # the developer tools: nothing to fail
 		return
 	pl.deaths += 1
-	pl.end_talk()
-	var record := pl.alive_time > pl.best_alive
-	pl.best_alive = maxf(pl.best_alive, pl.alive_time)
-	pl.most_kills = maxi(pl.most_kills, kill_count(pl.life_kills))
-	var opening := ("%s killed you" % killer) if killer != "" else ("You died %s" % how)
+	var record := end_life(pl)
 	# As in most survival games, what he carried stays where he fell, and he
 	# comes to at his hut if he has one (2026-12-11).
 	var dropped := Camp.drop_pack(pl)
@@ -315,7 +286,24 @@ static func die(pl: Player, how: String, killer := "") -> void:
 		" Your longest yet." if record and pl.deaths > 1 else "",
 		" Pack dropped." if dropped else "",
 		" You wake at your cabin." if home != null else ""], "alert")
+	new_life(pl)
+
+
+## The end of a life on foot, a death's or a rescue's (`Outpost.rescue`): the
+## talk ended and the life's records kept, the longest on foot and the most
+## kills. True if this was his longest life.
+static func end_life(pl: Player) -> bool:
+	pl.end_talk()
+	var longest := Runs.beats(pl.alive_time, pl.best_alive, false)
+	pl.best_alive = maxf(pl.best_alive, pl.alive_time)
+	pl.most_kills = maxi(pl.most_kills, kill_count(pl.life_kills))
+	return longest
+
+
+## A fresh life after a death or a rescue: whole again (`Player.revive`), and
+## back to the park view unless `leave_walk` is false (a mission keeps him on foot).
+static func new_life(pl: Player, leave_walk := true) -> void:
 	var rig := pl.rig
 	pl.revive()
-	if rig != null and rig.walking():
+	if leave_walk and rig != null and rig.walking():
 		rig.toggle_walk()

@@ -1,7 +1,8 @@
 //! A thin binding to Godot's extension interface: enough to register a class
-//! whose methods take and return numbers and packed arrays. No nodes, no
-//! strings beyond names. Uses only the C interface (`gde.zig`, made from
-//! Godot's own header by `zig translate-c`), no libc and no allocator of ours.
+//! whose methods take and return numbers, packed arrays, Vector3 and engine
+//! objects. No strings beyond names. Uses only the C interface (`gde.zig`,
+//! made from Godot's own header by `zig translate-c`) and no libc. Memory of
+//! our own comes from the engine (`allocator`).
 const std = @import("std");
 pub const c = @import("gde.zig");
 
@@ -12,6 +13,14 @@ pub const StringName = extern struct { p: usize = 0 };
 pub const String = extern struct { p: usize = 0 };
 pub const Variant = extern struct { d: [3]u64 = .{ 0, 0, 0 } };
 pub const Vector2 = extern struct { x: f32, y: f32 };
+pub const Color = extern struct { r: f32, g: f32, b: f32, a: f32 };
+/// An engine object, passed in and returned by value (the pointer). A kernel
+/// may keep it only while the script keeps the object alive, and may call it
+/// only on the main thread (`methodBind`, `callBind`).
+pub const Object = extern struct {
+    ptr: ?*anyopaque = null,
+    pub const variant_type = c.GDEXTENSION_VARIANT_TYPE_OBJECT;
+};
 /// Passed in as `*const Vector3`, returned by value.
 pub const Vector3 = extern struct {
     x: f32 = 0,
@@ -20,12 +29,17 @@ pub const Vector3 = extern struct {
     pub const variant_type = c.GDEXTENSION_VARIANT_TYPE_VECTOR3;
 };
 
-pub fn Packed(comptime Elem: type, comptime vtype: c_uint, comptime index_name: [*:0]const u8) type {
+pub fn Packed(comptime Elem: type, comptime vtype: c_uint, comptime index_name: [:0]const u8) type {
     return extern struct {
         raw: [2]usize = .{ 0, 0 },
         const Self = @This();
         pub const variant_type = vtype;
+        // The engine has two ways to an element. The writing one first makes
+        // the handle the data's only owner, which copies an array anyone else
+        // holds (and the script always still holds the one it passed in). The
+        // reading one never copies.
         var index_fn: ?*const fn (?*const anyopaque, i64) callconv(.c) ?*anyopaque = null;
+        var index_const_fn: ?*const fn (?*const anyopaque, i64) callconv(.c) ?*const anyopaque = null;
         var size_fn: c.GDExtensionPtrBuiltInMethod = null;
         var resize_fn: c.GDExtensionPtrBuiltInMethod = null;
         var ctor0: c.GDExtensionPtrConstructor = null;
@@ -34,7 +48,9 @@ pub fn Packed(comptime Elem: type, comptime vtype: c_uint, comptime index_name: 
 
         fn load() void {
             if (dtor != null) return;
-            index_fn = @ptrCast(get_proc.?(index_name));
+            index_fn = @ptrCast(get_proc.?(index_name.ptr));
+            const const_name: [:0]const u8 = index_name ++ "_const";
+            index_const_fn = @ptrCast(get_proc.?(const_name.ptr));
             const get_method = proc(c.GDExtensionInterfaceVariantGetPtrBuiltinMethod, "variant_get_ptr_builtin_method");
             var n = name("size");
             size_fn = get_method.?(vtype, &n, 3173160232);
@@ -76,13 +92,18 @@ pub fn Packed(comptime Elem: type, comptime vtype: c_uint, comptime index_name: 
             const args = [_]?*const anyopaque{&want};
             resize_fn.?(self, &args, &r, 1);
         }
+        /// To read only. Never copies: an array the script passed in, or a
+        /// handle kept with `share()`, stays the script's own data. So what it
+        /// returns is good only until the array is next written or resized,
+        /// by either side.
         pub fn items(self: *const Self) []const Elem {
             const n = self.len();
             if (n == 0) return &.{};
-            const p: [*]const Elem = @ptrCast(@alignCast(index_fn.?(self, 0)));
+            const p: [*]const Elem = @ptrCast(@alignCast(index_const_fn.?(self, 0)));
             return p[0..n];
         }
-        /// Writable: makes this handle the data's only owner first.
+        /// Writable: makes this handle the data's only owner first (a copy, if
+        /// anyone else holds the data).
         pub fn itemsMut(self: *Self) []Elem {
             const n = self.len();
             if (n == 0) return &.{};
@@ -96,12 +117,64 @@ pub const PackedFloat64Array = Packed(f64, c.GDEXTENSION_VARIANT_TYPE_PACKED_FLO
 pub const PackedInt32Array = Packed(i32, c.GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY, "packed_int32_array_operator_index");
 pub const PackedByteArray = Packed(u8, c.GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, "packed_byte_array_operator_index");
 pub const PackedVector2Array = Packed(Vector2, c.GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR2_ARRAY, "packed_vector2_array_operator_index");
+pub const PackedInt64Array = Packed(i64, c.GDEXTENSION_VARIANT_TYPE_PACKED_INT64_ARRAY, "packed_int64_array_operator_index");
+pub const PackedVector3Array = Packed(Vector3, c.GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR3_ARRAY, "packed_vector3_array_operator_index");
+pub const PackedColorArray = Packed(Color, c.GDEXTENSION_VARIANT_TYPE_PACKED_COLOR_ARRAY, "packed_color_array_operator_index");
+
+/// A packed byte array holding `text` (how a kernel hands a short string to
+/// the script: `get_string_from_ascii()` there).
+pub fn bytes(text: []const u8) PackedByteArray {
+    var out = PackedByteArray.init();
+    out.resize(text.len);
+    @memcpy(out.itemsMut(), text);
+    return out;
+}
 
 pub var get_proc: c.GDExtensionInterfaceGetProcAddress = null;
 pub var library: c.GDExtensionClassLibraryPtr = null;
 
 pub fn proc(comptime T: type, comptime fname: [*:0]const u8) T {
     return @ptrCast(get_proc.?(fname));
+}
+
+// Memory of our own, from the engine's allocator (so the engine's counters
+// see it and there is still no libc). Any alignment: the block is over-asked
+// and the engine's pointer kept just below what is handed out.
+fn memAlloc(_: *anyopaque, len: usize, alignment: std.mem.Alignment, _: usize) ?[*]u8 {
+    const a = alignment.toByteUnits();
+    const raw = mem_alloc_fn.?(len + a + @sizeOf(usize)) orelse return null;
+    const base = @intFromPtr(raw);
+    const at = std.mem.alignForward(usize, base + @sizeOf(usize), a);
+    @as(*usize, @ptrFromInt(at - @sizeOf(usize))).* = base;
+    return @ptrFromInt(at);
+}
+fn memResize(_: *anyopaque, memory: []u8, _: std.mem.Alignment, new_len: usize, _: usize) bool {
+    return new_len <= memory.len;
+}
+fn memRemap(_: *anyopaque, memory: []u8, _: std.mem.Alignment, new_len: usize, _: usize) ?[*]u8 {
+    return if (new_len <= memory.len) memory.ptr else null;
+}
+fn memFree(_: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void {
+    const base = @as(*usize, @ptrFromInt(@intFromPtr(memory.ptr) - @sizeOf(usize))).*;
+    mem_free_fn.?(@ptrFromInt(base));
+}
+var mem_alloc_fn: c.GDExtensionInterfaceMemAlloc = null;
+var mem_free_fn: c.GDExtensionInterfaceMemFree = null;
+const mem_vtable: std.mem.Allocator.VTable = .{ .alloc = memAlloc, .resize = memResize, .remap = memRemap, .free = memFree };
+/// The library's allocator: the engine's. Main thread or worker, as the engine's is.
+pub const allocator: std.mem.Allocator = .{ .ptr = undefined, .vtable = &mem_vtable };
+
+/// An engine method to call from the library (main thread only), looked up
+/// once: `hash` is the method's in extension_api.json.
+pub fn methodBind(class: [*:0]const u8, method: [*:0]const u8, hash: i64) c.GDExtensionMethodBindPtr {
+    var cls = name(class);
+    var m = name(method);
+    return proc(c.GDExtensionInterfaceClassdbGetMethodBind, "classdb_get_method_bind").?(&cls, &m, hash);
+}
+/// Calls `bind` on `obj`: `args` point at the values (numbers, packed arrays,
+/// an `Object`), `ret` at where the result goes (null for none).
+pub fn callBind(bind: c.GDExtensionMethodBindPtr, obj: Object, args: []const c.GDExtensionConstTypePtr, ret: ?*anyopaque) void {
+    proc(c.GDExtensionInterfaceObjectMethodBindPtrcall, "object_method_bind_ptrcall").?(bind, obj.ptr, args.ptr, ret);
 }
 
 /// A name that lives as long as the library (never freed, like godot-cpp's).
@@ -144,8 +217,22 @@ fn Stored(comptime T: type) type {
     };
 }
 
-/// Registers `Class` (a Zig struct with `init(self)` and `deinit(self)`) under `class_name`, extending RefCounted.
+/// Registers `Class` (a Zig struct with `init(self)`, `deinit(self)` and a
+/// `pub const VERSION: i64`) under `class_name`, extending RefCounted, with a
+/// `version()` method answering VERSION: the script names the version it was
+/// written for (`Native.make(cls, want)`), class by class.
 pub fn registerClass(comptime Class: type, comptime class_name: [*:0]const u8) void {
+    if (!@hasDecl(Class, "VERSION")) @compileError("a native class needs `pub const VERSION: i64`");
+    const V = struct {
+        fn version(_: *Class) i64 {
+            return Class.VERSION;
+        }
+    };
+    registerClassOnly(Class, class_name);
+    registerMethod(Class, class_name, "version", V.version);
+}
+
+fn registerClassOnly(comptime Class: type, comptime class_name: [*:0]const u8) void {
     const S = struct {
         var cname: StringName = .{};
         var parent: StringName = .{};
@@ -183,7 +270,8 @@ pub fn registerClass(comptime Class: type, comptime class_name: [*:0]const u8) v
 }
 
 /// Registers `func` (`fn (self: *Class, ...) R`) as a method. Parameters and
-/// the result may be i64, f64, packed arrays and Vector3 (`*const ...` in, by value out).
+/// the result may be i64, f64, `Object` (by value), packed arrays and Vector3
+/// (`*const ...` in, by value out).
 pub fn registerMethod(comptime Class: type, comptime class_name: [*:0]const u8, comptime method_name: [*:0]const u8, comptime func: anytype) void {
     const F = @typeInfo(@TypeOf(func)).@"fn";
     const R = F.return_type.?;
@@ -274,15 +362,21 @@ pub fn registerMethod(comptime Class: type, comptime class_name: [*:0]const u8, 
     proc(c.GDExtensionInterfaceClassdbRegisterExtensionClassMethod, "classdb_register_extension_class_method").?(library, &cname, &info);
 }
 
-/// The library's entry point calls this with what Godot passed it and a function that registers the classes.
-pub fn start(p_get_proc: c.GDExtensionInterfaceGetProcAddress, p_library: c.GDExtensionClassLibraryPtr, r_init: [*c]c.GDExtensionInitialization, comptime register: fn () void) c.GDExtensionBool {
+/// The library's entry point calls this with what Godot passed it, a function
+/// that registers the classes and one that lets go of what the library holds
+/// when the engine shuts down.
+pub fn start(p_get_proc: c.GDExtensionInterfaceGetProcAddress, p_library: c.GDExtensionClassLibraryPtr, r_init: [*c]c.GDExtensionInitialization, comptime register: fn () void, comptime unregister: fn () void) c.GDExtensionBool {
     get_proc = p_get_proc;
     library = p_library;
+    mem_alloc_fn = proc(c.GDExtensionInterfaceMemAlloc, "mem_alloc");
+    mem_free_fn = proc(c.GDExtensionInterfaceMemFree, "mem_free");
     const S = struct {
         fn up(_: ?*anyopaque, level: c.GDExtensionInitializationLevel) callconv(.c) void {
             if (level == c.GDEXTENSION_INITIALIZATION_SCENE) register();
         }
-        fn down(_: ?*anyopaque, _: c.GDExtensionInitializationLevel) callconv(.c) void {}
+        fn down(_: ?*anyopaque, level: c.GDExtensionInitializationLevel) callconv(.c) void {
+            if (level == c.GDEXTENSION_INITIALIZATION_SCENE) unregister();
+        }
     };
     r_init.*.minimum_initialization_level = c.GDEXTENSION_INITIALIZATION_SCENE;
     r_init.*.userdata = null;

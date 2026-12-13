@@ -10,8 +10,9 @@ extends Node
 ## calls `Achievements.unlock(id)` itself (the secret, in Titan.take_damage).
 ##
 ## Nothing is earned or written headless, in a `--*test`, `--demo`,
-## `--screenshot`, `--frames` or `--bench` run (`live()`), except by
-## `--achievetest`, which keeps its own file.
+## `--screenshot`, `--frames` or `--bench` run (`live()`, `Runs.keeps`, the
+## rule for every record of the player's), except by `--achievetest`, which
+## keeps its own file. The file is read and written through `Runs`.
 
 signal unlocked(id: String)
 
@@ -19,7 +20,7 @@ const PATH := "user://achievements.cfg"
 const TEST_PATH := "user://achievements_test.cfg"
 ## The secret's id.
 const SECRET := "moby"
-## Fewer guests than this and a rating says little.
+## Fewer guests rating the park than this and a rating says little (`Game.rating_counts`).
 const RATING_GUESTS := 50
 
 const LIST: Array[Dictionary] = [
@@ -34,8 +35,8 @@ const LIST: Array[Dictionary] = [
 	{"id": "profit10", "title": "In the Black", "text": "Make an operating profit of $10,000 in one day.", "profit": 10000},
 	{"id": "profit50", "title": "Money Machine", "text": "Make an operating profit of $50,000 in one day.", "profit": 50000},
 	{"id": "profit200", "title": "The Investors Are Smiling", "text": "Make an operating profit of $200,000 in one day.", "profit": 200000},
-	{"id": "rating4", "title": "Four Stars", "text": "Reach a park rating of 4.0 with at least 50 guests in the park.", "rating": 4.0},
-	{"id": "rating45", "title": "World Class", "text": "Reach a park rating of 4.5 with at least 50 guests in the park.", "rating": 4.5},
+	{"id": "rating4", "title": "Four Stars", "text": "Reach a park rating of 4.0 from at least 50 guests.", "rating": 4.0},
+	{"id": "rating45", "title": "World Class", "text": "Reach a park rating of 4.5 from at least 50 guests.", "rating": 4.5},
 	{"id": "day30", "title": "A Month on the Island", "text": "Keep a park running to day 30.", "day": 30},
 	{"id": "day100", "title": "Here to Stay", "text": "Keep a park running to day 100.", "day": 100},
 	{"id": "goals", "title": "Everything on the List", "text": "Complete every objective in the Goals window."},
@@ -63,24 +64,14 @@ func _ready() -> void:
 		for key: String in Game.SPECIES:
 			var name := String(Game.SPECIES[key]["name"])
 			roster.append({"id": "species_" + key, "title": name, "text": "Hatch %s %s." % ["an" if name[0] in "AEIOU" else "a", name], "species": key})
-	_live = _find_live()
+	_live = Runs.keeps()
 	if _live:
 		_load(PATH)
 
 
-func _find_live() -> bool:
-	if DisplayServer.get_name() == "headless":
-		return false
-	for arg in OS.get_cmdline_user_args():
-		var flag := arg.split("=")[0]
-		if flag.ends_with("test") or flag in ["--demo", "--screenshot", "--frames", "--bench", "--benchmark", "--loadtime"]:
-			return false
-	return true
-
-
 ## Whether achievements are being earned and kept in this run.
 func live() -> bool:
-	return (_live or testing) and not Game.reserve
+	return (_live or testing) and Game.has(&"achievements")
 
 
 ## For --achievetest: its own file, empty unless `keep`.
@@ -103,19 +94,14 @@ func preview(n: int) -> void:
 
 
 func _load(path: String) -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(path) != OK:
-		return
-	for id: String in cfg.get_section_keys("earned") if cfg.has_section("earned") else PackedStringArray():
+	var kept := Runs.read(path, "earned")
+	for id: String in kept:
 		if find(id).size() > 0:
-			earned[id] = String(cfg.get_value("earned", id, ""))
+			earned[id] = String(kept[id])
 
 
 func _save() -> void:
-	var cfg := ConfigFile.new()
-	for id: String in earned:
-		cfg.set_value("earned", id, earned[id])
-	cfg.save(TEST_PATH if testing else PATH)
+	Runs.write(TEST_PATH if testing else PATH, "earned", earned, true)
 
 
 func find(id: String) -> Dictionary:
@@ -197,7 +183,7 @@ func _survey() -> void:
 		elif a.has("profit"):
 			got = Game.day > 1 and Game.last_profit >= int(a["profit"])
 		elif a.has("rating"):
-			got = Game.has_rating() and guests >= RATING_GUESTS and Game.rating >= float(a["rating"])
+			got = Game.rating_counts(float(a["rating"]), RATING_GUESTS)
 		elif a.has("day"):
 			got = open and Game.day >= int(a["day"])
 		else:

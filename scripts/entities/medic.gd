@@ -4,6 +4,11 @@ extends Node3D
 ## Medical sends them to a guest who has collapsed: they drive there (over any
 ## dry ground, faster on roads), treat the guest on the spot, and either see
 ## them back on their feet or, if it is serious, drive them to the clinic.
+##
+## On the tick (2026-12-12, docs/perf/tick-rest.md): `Medical` steps its
+## paramedics in `sim_tick` and draws them between ticks in `draw_frame`
+## (`Security` does the same for its carts). With the owner at the wheel the
+## buggy is his, frame by frame, in `_process`.
 
 const SPEED := 10.0
 const OFFROAD_FACTOR := 0.65
@@ -31,6 +36,11 @@ var pilot: Player = null
 var _driver: MeshInstance3D
 var _crew: MeshInstance3D
 var test_input := Vector2.INF
+## Where it was and how it faced at the last two ticks (`rotation.y` is only
+## what is drawn, `_heading` is where the simulation has it).
+var _ease := Eased.new(self)
+var _heading_was := 0.0
+var _yaw_shown := 0.0
 
 static var _mesh: ArrayMesh
 
@@ -61,6 +71,7 @@ func setup(clinic: Building) -> void:
 	drive.accel = 6.0
 	drive.offroad_factor = OFFROAD_FACTOR
 	position = Game.map.cell_center(_park_cell())
+	_ease.reset()
 
 
 # What the Security Post's cart (SecurityCart) does differently.
@@ -109,7 +120,7 @@ func lines() -> Array[String]:
 
 func assign(c: Dictionary) -> void:
 	if pilot != null:
-		pilot.say("Paramedic", "Boss, a guest needs me! Hand her back, quick (stop, then E).")
+		pilot.say("Paramedic", "Boss, a guest needs me! Hand her back, quick (stop, then %s)." % Keys.short("use"))
 	case = c
 	phase = "go"
 	_route.clear()
@@ -120,7 +131,7 @@ func assign(c: Dictionary) -> void:
 ## Called before it is removed (its clinic was demolished).
 func dismiss() -> void:
 	if pilot != null:
-		pilot.end_drive()
+		pilot.leave_controls()
 	drive.retire()
 	if cargo != null and is_instance_valid(cargo) and not cargo.dead:
 		cargo.to_hospital(false)
@@ -132,33 +143,58 @@ func cell() -> Vector2i:
 	return Game.map.world_to_cell(position)
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta) * Player.work_boost(self)
-	if dt <= 0.0 and pilot == null:
-		return
-	var moving := not _route.is_empty()
+func _ready() -> void:
+	set_process(pilot != null)
+
+
+## One tick of the crew's work. Nothing while the owner drives it.
+func sim_tick(tick: float) -> void:
 	if pilot != null:
-		var throttle := 0.0
-		var turn := 0.0
-		if test_input != Vector2.INF:
-			throttle = test_input.x
-			turn = test_input.y
-		elif pilot.rig != null and pilot.rig.walking() and not pilot.keys_taken():
-			throttle = float(Keys.held("forward")) - float(Keys.held("back"))
-			turn = float(Keys.held("left")) - float(Keys.held("right"))
-		drive.manual(throttle, turn, minf(delta, 0.1), top_speed())
+		return
+	var dt := tick * Player.work_boost(self)
+	_heading_was = _heading
+	_work(dt)
+	if not _drove:
+		drive.idle(dt)
 		_heading = drive.heading
-		moving = absf(drive.speed) > 0.3
-	else:
-		_work(dt)
-		if not _drove:
-			drive.idle(dt)
-			_heading = drive.heading
 	_drove = false
 	position.y = Game.map.road_y(position.x, position.z)
+	if cargo != null and is_instance_valid(cargo):
+		cargo.position = position
+	_ease.ticked()
+	_engine(not _route.is_empty())
+
+
+## Drawn between its last two ticks.
+func draw_frame(_delta: float, alpha: float) -> void:
+	if pilot != null:
+		return
+	_ease.draw(alpha)
+	var yaw := lerp_angle(_heading_was, _heading, alpha) if alpha < 1.0 and _ease.stamp == Sim.tick else _heading
+	if yaw != _yaw_shown:
+		_yaw_shown = yaw
+		rotation.y = yaw
+
+
+## The owner at the wheel, in real time whatever the game's speed.
+func _process(delta: float) -> void:
+	if pilot == null:
+		set_process(false)
+		return
+	var keys := pilot.steering() if test_input == Vector2.INF else Vector3(test_input.x, test_input.y, 0.0)
+	drive.manual(keys.x, keys.y, minf(delta, 0.1), top_speed())
+	_heading = drive.heading
+	_drove = false
+	position.y = Game.map.road_y(position.x, position.z)
+	_yaw_shown = _heading
 	rotation.y = _heading
 	if cargo != null and is_instance_valid(cargo):
 		cargo.position = position
+	_engine(absf(drive.speed) > 0.3)
+
+
+## The engine is heard while it moves.
+func _engine(moving: bool) -> void:
 	if moving != _sound:
 		_sound = moving
 		if moving:
@@ -167,7 +203,12 @@ func _process(delta: float) -> void:
 			Audio.detach_loop(self)
 
 
-# The owner at the wheel: the same calls as Vehicle.
+# The owner at the wheel: the calls every vehicle he takes over shares
+# (Player.take_controls).
+
+func can_take() -> bool:
+	return pilot == null
+
 
 func busy_with() -> String:
 	return status if not case.is_empty() else ""
@@ -176,18 +217,29 @@ func busy_with() -> String:
 func take_over(pl: Player) -> String:
 	var doing := busy_with()
 	pilot = pl
-	_driver.visible = false
-	_crew.visible = true
-	_parked = false
+	_took_over()
 	if doing != "":
 		return "Boss, a guest is waiting on me: I'm %s. ... If you insist. She's yours, but be quick." % (doing.left(1).to_lower() + doing.substr(1))
 	return "The buggy's all yours, boss."
+
+
+## The owner has the wheel: his seat, and the buggy is his frame by frame.
+func _took_over() -> void:
+	_driver.visible = false
+	_crew.visible = true
+	_parked = false
+	_ease.reset()
+	_yaw_shown = _heading
+	rotation.y = _heading
+	set_process(true)
 
 
 func hand_back() -> void:
 	pilot = null
 	_driver.visible = true
 	_crew.visible = false
+	_ease.reset()
+	_heading_was = _heading
 	OwnerJobs.resume(self)
 	_repath = 0.0
 	_parked = false
@@ -196,7 +248,7 @@ func hand_back() -> void:
 
 
 func can_get_out() -> bool:
-	return absf(drive.speed) < 0.6
+	return drive.can_get_out()
 
 
 func driver_eye() -> Vector3:

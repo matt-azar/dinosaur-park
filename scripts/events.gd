@@ -12,12 +12,21 @@ extends Node
 ##   severe storm  (SEVERE_MIN and up): longer, with frequent, harder strikes.
 ## `storm` eases toward the severity, so code that asks `storm > 0.5` ("is it
 ## bad enough to matter?") is false all through a shower.
+##
+## The season (`Season`, 2026-12-13) moves the odds: cloudy spells and storms
+## come more often in the wet season and less in the dry (`STORM_CHANCE` and
+## the chance of clouds scaled by `Season.rate()`, so the year as a whole has
+## about as many storms as before), and severe storms come only in the wet.
+## Events also browns the grass for the dry season (`Season.paint`) and posts
+## the turn of each season, once a second on the tick, in parks and reserves.
 
 const STORM_CHANCE := 0.3       # that a cloudy spell turns to rain, when one is allowed
 const STORM_GAP_DAYS := 2       # clear days guaranteed after a storm
 const FIRST_STORM_DAY := 2
 const SHOWER_MAX := 0.5
 const SEVERE_MIN := 0.85
+const CLOUDY_CHANCE := 0.65     # that a clear spell clouds over: +- CLOUDY_SWING with the season
+const CLOUDY_SWING := 0.2
 
 var weather := "clear"
 var severity := 0.0  # strength of the current (or coming) storm, 0.3..1
@@ -33,11 +42,20 @@ var _warned := false
 var _bolt := 6.0
 var _ill_t := 10.0
 var _obj_t := 2.0
+var _season_t := 0.0
+var _wet := -1       # the season last seen, 1 wet, 0 dry, -1 not yet (not saved: a load posts nothing)
+## The weather, the lightning, illness and breakdowns draw from a generator
+## of their own, seeded from the run (not the global one, which code that
+## runs every frame draws from too).
+var rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	_left = randf_range(220.0, 380.0)
+	rng.seed = Sim.seed_of("events")
+	_left = rng.randf_range(220.0, 380.0)
 	_next = "cloudy"
+	Sim.register("events", self)
+	Season.paint()
 
 
 func to_dict() -> Dictionary:
@@ -56,6 +74,7 @@ func from_dict(d: Dictionary) -> void:
 	_last_storm_day = int(d.get("last_storm_day", -100))
 	storm = severity if weather == "storm" else 0.0
 	cloud = 0.0 if weather == "clear" else 1.0
+	Season.paint()
 
 
 func weather_name() -> String:
@@ -85,13 +104,15 @@ func force_storm(duration := 60.0, strength := 0.75) -> void:
 
 ## Picks how strong the next storm will be: half are only showers, about one
 ## in eight is severe.
+## Severe storms come only in the wet season: in the dry one an ordinary
+## storm comes instead.
 func _roll_severity() -> float:
-	var r := randf()
+	var r := rng.randf()
 	if r < 0.5:
-		return randf_range(0.3, 0.45)
-	if r < 0.87:
-		return randf_range(0.6, 0.8)
-	return randf_range(0.9, 1.0)
+		return rng.randf_range(0.3, 0.45)
+	if r < 0.87 or not Season.wet():
+		return rng.randf_range(0.6, 0.8)
+	return rng.randf_range(0.9, 1.0)
 
 
 func _announce_storm() -> void:
@@ -103,26 +124,33 @@ func _announce_storm() -> void:
 		Game.post("A storm has hit the park!", "warn")
 
 
-func _process(delta: float) -> void:
-	flash = maxf(0.0, flash - delta * 4.0)
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+## The lightning's flash fades in real time: drawing only.
+func draw_frame(delta: float, _alpha: float) -> void:
+	if flash > 0.0:
+		flash = maxf(0.0, flash - delta * 4.0)
+
+
+## On the tick (slot "events"; 2026-12-12, docs/perf/tick-rest.md).
+func sim_tick(dt: float) -> void:
 	_left -= dt
 	if _next == "storm" and not _warned and _left < 25.0 and severity >= SHOWER_MAX:
 		_warned = true
 		Game.post("A %s is approaching." % storm_name() if Game.reserve else "A %s is approaching. Guests will want shelter." % storm_name(), "warn", Game.reserve)
 	if _left <= 0.0:
 		_advance_weather()
+	_season_t -= dt
+	if _season_t <= 0.0:
+		_season_t += 1.0
+		_season()
 	storm = move_toward(storm, severity if weather == "storm" else 0.0, dt / 8.0)
 	cloud = move_toward(cloud, 0.0 if weather == "clear" else 1.0, dt / 10.0)
 	if weather == "storm" and storm > 0.55:
 		_bolt -= dt
 		if _bolt <= 0.0:
 			# Lightning comes thick and fast in a severe storm, now and then in an ordinary one.
-			_bolt = randf_range(5.0, 11.0) * (0.6 if severity >= SEVERE_MIN else 1.6)
+			_bolt = rng.randf_range(5.0, 11.0) * (0.6 if severity >= SEVERE_MIN else 1.6)
 			_lightning()
-	if Game.reserve:
+	if not Game.has(&"park_events"):
 		return   # weather only: no vets, no machines, no objectives
 	_ill_t -= dt
 	if _ill_t <= 0.0:
@@ -136,23 +164,32 @@ func _process(delta: float) -> void:
 		_check_objectives()
 
 
+## The grass's color for the season, and a notice when a new season begins.
+func _season() -> void:
+	Season.paint()
+	var wet := 1 if Season.wet() else 0
+	if _wet >= 0 and wet != _wet:
+		Game.post(Season.news(), "info")
+	_wet = wet
+
+
 func _advance_weather() -> void:
 	var was := weather
 	weather = _next
 	_warned = false
 	match weather:
 		"clear":
-			_left = randf_range(160.0, 400.0)
-			_next = "cloudy" if randf() < 0.65 else "clear"
+			_left = rng.randf_range(160.0, 400.0)
+			_next = "cloudy" if rng.randf() < CLOUDY_CHANCE + CLOUDY_SWING * Season.swing() else "clear"
 		"cloudy":
-			_left = randf_range(60.0, 140.0)
+			_left = rng.randf_range(60.0, 140.0)
 			# No storms in a new park's first days, and a good spell of calm after each one.
 			var allowed := was != "storm" and Game.day >= FIRST_STORM_DAY and Game.day - _last_storm_day > STORM_GAP_DAYS
-			_next = "storm" if allowed and randf() < STORM_CHANCE else "clear"
+			_next = "storm" if allowed and rng.randf() < STORM_CHANCE * Season.rate() else "clear"
 			if _next == "storm":
 				severity = _roll_severity()
 		"storm":
-			_left = randf_range(40.0, 70.0) * (1.5 if severity >= SEVERE_MIN else 1.0)
+			_left = rng.randf_range(40.0, 70.0) * (1.5 if severity >= SEVERE_MIN else 1.0)
 			_next = "cloudy"
 			_last_storm_day = Game.day
 			_announce_storm()
@@ -165,16 +202,16 @@ func _lightning() -> void:
 	for d in Game.dinosaurs:
 		d.thunder()
 	var severe := severity >= SEVERE_MIN
-	if randf() > (0.5 if severe else 0.25):
+	if rng.randf() > (0.5 if severe else 0.25):
 		return
 	var edges := Game.map.all_fence_edges()
 	if edges.is_empty():
 		return
-	var e: Vector3i = edges[randi() % edges.size()]
+	var e: Vector3i = edges[rng.randi() % edges.size()]
 	# A strike weakens a sound fence; it takes a second strike on the same
 	# section (or an angry dinosaur) to break through.
 	var rangers := Game.count_buildings("maintenance") > 0
-	if Game.map.damage_fence(e, randf_range(120.0, 260.0) * (1.3 if severe else 0.8)):
+	if Game.map.damage_fence(e, rng.randf_range(120.0, 260.0) * (1.3 if severe else 0.8)):
 		Game.post("Lightning destroyed a section of fence!", "alert")
 		if not rangers:
 			Game.post("With no Maintenance Workshop, nobody will fix it: drag the Fence tool over the gap to rebuild it.", "warn")
@@ -190,7 +227,7 @@ func _roll_breakdowns(seconds: float) -> void:
 		if b.broken or not b.can_break():
 			continue
 		var per_day := 0.24 + minf(0.6, (b.customers - b.customers_at_fix) * 0.006)
-		if randf() < per_day * seconds / Game.DAY_LENGTH:
+		if rng.randf() < per_day * seconds / Game.DAY_LENGTH:
 			b.set_broken(true)
 			if Game.staff.employed("maintenance") > 0:
 				# The mechanics have it in hand: no pop-up.
@@ -224,7 +261,7 @@ func _roll_illness(seconds: float) -> void:
 		if d.dead or d.sick:
 			continue
 		var per_day := 0.06 * (2.0 - d.genome) * (1.6 - d.comfort) * (1.5 if storm > 0.5 else 1.0)
-		if randf() < per_day * seconds / Game.DAY_LENGTH:
+		if rng.randf() < per_day * seconds / Game.DAY_LENGTH:
 			d.make_sick()
 
 
@@ -255,9 +292,9 @@ func _is_met(id: String) -> bool:
 		"species_all":
 			return Game.species_on_show(true).size() >= Game.SPECIES.size()
 		"rating3":
-			return Game.feedback.size() >= 20 and Game.rating >= 3.0
+			return Game.rating_counts(3.0, 20)
 		"rating45":
-			return Game.feedback.size() >= 40 and Game.rating >= 4.5
+			return Game.rating_counts(4.5, 40)
 		"profit5k":
 			return Game.last_profit >= 10000
 	return false

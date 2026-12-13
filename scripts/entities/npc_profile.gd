@@ -71,8 +71,32 @@ var male: bool:
 	get: return Person.TYPES[variant].build == "m"
 
 
+## Where the dice come from. Null (the default) is the global generator, as
+## for staff and everyone else; guest code sets the guests' own generator
+## (`Visitor.rng`) around a guest's casting and puts back what was there, so
+## that a park's guests are the same at any frame rate (docs/perf/guests.md).
+## With null every roll is the very call it always was.
+static var source: RandomNumberGenerator = null
+
+
+static func _f() -> float:
+	return source.randf() if source != null else randf()
+
+
+static func _f_range(a: float, b: float) -> float:
+	return source.randf_range(a, b) if source != null else randf_range(a, b)
+
+
+static func _i_range(a: int, b: int) -> int:
+	return source.randi_range(a, b) if source != null else randi_range(a, b)
+
+
+static func _pick(list: Array) -> Variant:
+	return list[source.randi() % list.size()] if source != null else list.pick_random()
+
+
 static func weighted(weights: Array, total: int) -> int:
-	var ticket := randi_range(0, total - 1)
+	var ticket := _i_range(0, total - 1)
 	for i in weights.size():
 		ticket -= int(weights[i])
 		if ticket < 0:
@@ -89,7 +113,7 @@ static func roll_background() -> Background:
 
 
 static func roll_age() -> String:
-	var roll := randf()
+	var roll := _f()
 	if roll < CHILD_SHARE:
 		return "Child"
 	return "Senior" if roll < CHILD_SHARE + SENIOR_SHARE else "Adult"
@@ -97,21 +121,21 @@ static func roll_age() -> String:
 
 static func surname(group: Background) -> String:
 	var pool := SHARED_NAMES
-	if randf() < 0.75:
+	if _f() < 0.75:
 		if group.origin != Origin.NON_HISPANIC:
 			pool = SPANISH_NAMES
 		elif group.race == Race.ASIAN_PACIFIC:
 			pool = ASIAN_PACIFIC_NAMES
-		elif group.race == Race.WHITE and randf() < 0.45:
+		elif group.race == Race.WHITE and _f() < 0.45:
 			pool = EUROPEAN_NAMES
-	return pool.pick_random()
+	return _pick(pool)
 
 
 static func guest(age: String, sex: String, group: Background = null) -> NpcProfile:
 	if sex.is_empty():
-		sex = "m" if randf() < MALE_SHARE[age] else "f"
+		sex = "m" if _f() < MALE_SHARE[age] else "f"
 	var types := Person.types_for(age, sex)
-	return NpcProfile.new(types.pick_random(), group)
+	return NpcProfile.new(_pick(types), group)
 
 
 ## `plain`: no dice at all (the caller chooses everything itself, as Interior.cast does from its own seed).
@@ -131,16 +155,16 @@ func _init(type: int, group: Background = null, plain := false) -> void:
 	var hair := weighted(HAIR[race], 100)
 	var age: String = Person.TYPES[type].age
 	var spread := 0.18 if age == "Child" else 0.07
-	height = 1.0 + randf_range(-spread, spread)
-	frame = randf_range(0.92, 1.08)
-	if age == "Senior" and randf() < 0.82:
-		hair = randi_range(Person.HAIR_GRAY, Person.HAIRS.size() - 1)
-	elif age in ["Adult", "Staff"] and randf() < 0.08:
+	height = 1.0 + _f_range(-spread, spread)
+	frame = _f_range(0.92, 1.08)
+	if age == "Senior" and _f() < 0.82:
+		hair = _i_range(Person.HAIR_GRAY, Person.HAIRS.size() - 1)
+	elif age in ["Adult", "Staff"] and _f() < 0.08:
 		hair = Person.HAIR_GRAY
-	look = Vector4i(randi_range(0, Person.GUEST_SHIRTS - 1), randi_range(0, Person.PANTS.size() - 1),
+	look = Vector4i(_i_range(0, Person.GUEST_SHIRTS - 1), _i_range(0, Person.PANTS.size() - 1),
 			weighted(tones, 100), hair)
 	var names := MEN if male else WOMEN
-	if background.origin != Origin.NON_HISPANIC and randf() < 0.45:
+	if background.origin != Origin.NON_HISPANIC and _f() < 0.45:
 		names = SPANISH_MEN if male else SPANISH_WOMEN
-	first_name = names.pick_random()
-	speaker = randi()
+	first_name = _pick(names)
+	speaker = source.randi() if source != null else randi()

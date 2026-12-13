@@ -22,7 +22,7 @@ const OUTLINE := Color(0.08, 0.08, 0.07, 0.85)
 ## The tools drawn as glyphs: [tool, arg] > picture id.
 const IDS := {
 	"select": "g_select", "raise": "g_raise", "lower": "g_lower", "flatten": "g_flatten",
-	"pond": "g_pond", "causeway": "g_causeway", "path": "g_path", "road": "g_road",
+	"pond": "g_pond", "grass": "g_grass", "path": "g_path", "road": "g_road",
 	"track": "g_track", "bulldoze": "g_bulldoze",
 }
 
@@ -79,23 +79,49 @@ func _draw() -> void:
 			_ground(func(x: float) -> float: return 58.0 + 36.0 * exp(-pow((x - 64.0) / 24.0, 2.0)))
 			_arrow(Vector2(64, 14), Vector2(64, 50))
 		"g_flatten":
-			_ground(func(x: float) -> float: return 70.0 + 3.0 * sin(x * 0.3))
-			_arrow(Vector2(10, 40), Vector2(54, 40))
-			_arrow(Vector2(118, 40), Vector2(74, 40))
-			draw_line(Vector2(64, 22), Vector2(64, 60), ARROW, 3.0)
+			# Level ground: the hump that was cut away shown in outline above
+			# it, the hollow that was filled in a lighter earth, arrows from
+			# both toward the level.
+			_ground(func(x: float) -> float: return 68.0)
+			var hump := PackedVector2Array()
+			for i in 19:
+				var x := 8.0 + 60.0 * i / 18.0
+				hump.append(Vector2(x, 68.0 - 32.0 * exp(-pow((x - 38.0) / 15.0, 2.0))))
+			var ghost := hump.duplicate()
+			ghost.append(Vector2(68, 68))
+			ghost.append(Vector2(8, 68))
+			draw_colored_polygon(ghost, Color(SOIL.lightened(0.4), 0.75))
+			_dashed(hump, Color(1, 1, 1, 0.9))
+			var hollow := PackedVector2Array()
+			for i in 19:
+				var x := 66.0 + 54.0 * i / 18.0
+				hollow.append(Vector2(x, 76.0 + 26.0 * exp(-pow((x - 93.0) / 13.0, 2.0))))
+			var fill := hollow.duplicate()
+			fill.append(Vector2(120, 76))
+			fill.append(Vector2(66, 76))
+			draw_colored_polygon(fill, SOIL.lightened(0.4))
+			_dashed(hollow, Color(1, 1, 1, 0.9))
+			draw_dashed_line(Vector2(8, 66), Vector2(120, 66), ARROW, 3.0, 8.0)
+			_arrow(Vector2(38, 6), Vector2(38, 42), 9.0)
+			_arrow(Vector2(93, 120), Vector2(93, 86), 9.0)
 		"g_pond":
 			_ground(func(x: float) -> float: return 54.0 + 44.0 * exp(-pow((x - 64.0) / 28.0, 4.0)), 70.0)
 			for i in 3:
 				draw_arc(Vector2(64, 30), 8.0 + i * 9.0, PI * 1.15, PI * 1.85, 16, WATER_LIGHT, 3.0, true)
-		"g_causeway":
-			var w := PackedVector2Array([Vector2(8, 70), Vector2(120, 70), Vector2(120, 112), Vector2(8, 112)])
-			draw_colored_polygon(w, WATER)
-			for x in [20, 52, 90]:
-				draw_line(Vector2(x, 82), Vector2(x + 14, 82), WATER_LIGHT, 2.0)
-			var bank := PackedVector2Array([Vector2(8, 56), Vector2(120, 56), Vector2(120, 74), Vector2(100, 92), Vector2(28, 92), Vector2(8, 74)])
-			draw_colored_polygon(bank, SOIL)
-			draw_colored_polygon(PackedVector2Array([Vector2(8, 52), Vector2(120, 52), Vector2(120, 62), Vector2(8, 62)]), GRASS)
-			_arrow(Vector2(64, 44), Vector2(64, 12))
+		"g_grass":
+			# Fresh grass springing from bare earth: blades in two rows.
+			draw_colored_polygon(PackedVector2Array([Vector2(8, 82), Vector2(120, 82), Vector2(120, 112), Vector2(8, 112)]), SOIL)
+			for i in 6:
+				var x := 18.0 + i * 18.0
+				draw_line(Vector2(x, 96 + (i % 2) * 6), Vector2(x + 7, 96 + (i % 2) * 6), SOIL_DARK, 2.0)
+			for row in 2:
+				for i in 15:
+					var x := 14.0 + i * 7.2 + row * 3.6
+					var h := (26.0 + 30.0 * absf(sin(i * 1.7 + row * 0.9))) * (1.0 - 0.45 * pow(absf(x - 64.0) / 52.0, 2.0)) * (0.85 if row == 0 else 1.0)
+					var lean := 7.0 * sin(i * 2.3 + row)
+					var col := GRASS_DARK if row == 0 else GRASS.lightened(0.12)
+					draw_colored_polygon(PackedVector2Array([Vector2(x - 3.5, 84), Vector2(x + 3.5, 84), Vector2(x + lean, 84 - h)]), col)
+			draw_line(Vector2(8, 83), Vector2(120, 83), GRASS_DARK, 3.0)
 		"g_path":
 			_band(PAVING, Color(0.62, 0.56, 0.46), 30.0)
 			for i in 7:
@@ -138,6 +164,12 @@ func _draw() -> void:
 			var o := p.duplicate()
 			o.append(p[0])
 			draw_polyline(o, OUTLINE, 3.0, true)
+
+
+## A curve drawn in dashes.
+func _dashed(pts: PackedVector2Array, col: Color) -> void:
+	for i in range(0, pts.size() - 1, 2):
+		draw_line(pts[i], pts[i + 1], col, 2.5, true)
 
 
 ## A path, road or track drawn from above: a band along a gentle S.

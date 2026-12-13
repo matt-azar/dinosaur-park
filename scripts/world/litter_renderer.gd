@@ -7,6 +7,14 @@ extends Node3D
 ## in code, a little over life size so it reads from the
 ## strategy view; its place, turn, size and color come from a hash of the
 ## cell, so a tile's litter does not jump about as it grows or is swept.
+##
+## Litter lies only on paths (`ParkMap.add_litter`), so a rebuild walks the
+## path cells (kept until `ParkMap.graph_version` moves), not the whole map;
+## a cell's pieces are worked out once and kept (`_rec`); the rebuild is
+## spread over frames, `BUDGET_USEC` a frame, into new buffers that replace
+## each kind's MultiMesh buffer when it is done (2026-12-13, A's finding:
+## walking all 65,536 cells and every piece took 5.6 to 6.8 ms a rebuild
+## with 5,000 guests, and the pieces alone grow with the litter).
 
 ## Pieces on a tile: one for a stray drop, up to this many on a filthy one.
 const MAX_PIECES := 9
@@ -26,6 +34,21 @@ var _version := -1
 var _wait := 0.0
 var _mm: Array[MultiMesh] = []
 var _total := 0
+var _cells := PackedInt32Array()      # every path cell (`map.idx_v`)
+var _cells_version := -1
+var _cells_map := 0
+## Floats an instance takes in a MultiMesh's buffer: the transform's three
+## rows (basis and origin), then the color.
+const STRIDE := 16
+## A cell's pieces as worked out (`_pieces`): each its kind then its STRIDE
+## floats, MAX_PIECES of them, then the ground's height they were laid on.
+const REC := STRIDE + 1
+var _rec := {}                         # map.idx_v -> PackedFloat32Array
+## Microseconds of a frame a rebuild may take (ours); the rest waits a frame.
+const BUDGET_USEC := 500
+var _job_at := -1                      # the next of `_cells` to lay (-1: no rebuild under way)
+var _job_bufs: Array[PackedFloat32Array] = []
+var _job_counts := PackedInt32Array()
 
 
 func _ready() -> void:
@@ -95,46 +118,94 @@ static func _piece(kind: String) -> ArrayMesh:
 func _process(delta: float) -> void:
 	_wait -= delta
 	var map := Game.map
-	if _wait > 0.0 or map.litter_version == _version:
-		return
-	_wait = 0.5
-	_version = map.litter_version
-	var xforms: Array = []
-	var tints: Array = []
+	if _job_at >= 0 and _cells_map != map.get_instance_id():
+		_job_at = -1
+	if _job_at < 0:
+		if _wait > 0.0 or map.litter_version == _version:
+			return
+		_wait = 0.5
+		_version = map.litter_version
+		_start(map)
+	_lay(map, BUDGET_USEC)
+
+
+## A rebuild from the first path cell, into empty buffers.
+func _start(map: ParkMap) -> void:
+	if _cells_version != map.graph_version or _cells_map != map.get_instance_id():
+		if _cells_map != map.get_instance_id():
+			_rec.clear()
+		_cells_version = map.graph_version
+		_cells_map = map.get_instance_id()
+		_cells.clear()
+		for i in map.path.size():
+			if map.path[i] != 0:
+				_cells.append(i)
+	_job_at = 0
+	_job_bufs.clear()
 	for k in KINDS.size():
-		xforms.append([])
-		tints.append([])
-	for i in map.litter.size():
-		var amount := map.litter[i]
+		_job_bufs.append(PackedFloat32Array())
+	_job_counts.resize(KINDS.size())
+	_job_counts.fill(0)
+
+
+## Lays the pieces of the path cells from `_job_at` on for up to `budget`
+## microseconds (any, if 0); when the last is laid, the buffers are drawn.
+func _lay(map: ParkMap, budget: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	var litter := map.litter
+	var at := _job_at
+	while at < _cells.size():
+		if budget > 0 and (at & 31) == 0 and at > _job_at and Time.get_ticks_usec() - t0 > budget:
+			_job_at = at
+			return
+		var i := _cells[at]
+		at += 1
+		var amount := litter[i]
 		if amount < 0.15:
 			continue
-		var c := map.cell_of(i)
-		var base := map.cell_center(c)
+		var rec := _pieces(map, i)
 		var count := mini(MAX_PIECES, ceili(amount * PER_LITTER))
 		for k in count:
-			var h := Terrain._hash01(c.x * 7 + k, c.y * 13 + k * 3)
-			var h2 := Terrain._hash01(c.x * 11 + k * 5, c.y * 3 + k)
-			var h3 := Terrain._hash01(c.x * 5 + k * 17, c.y * 19 + k * 7)
-			var h4 := Terrain._hash01(c.x * 23 + k * 3, c.y * 29 + k * 11)
-			# Which kind: by its share.
-			var pick := int(h3 * _total) % _total
-			var kind := 0
-			while pick >= int(KINDS[kind]["share"]):
-				pick -= int(KINDS[kind]["share"])
-				kind += 1
-			var p := base + Vector3((h - 0.5) * 1.7, 0, (h2 - 0.5) * 1.7)
-			p.y = map.ground_y(p.x, p.z) + 0.015
-			var size := 0.95 + h4 * 0.45
-			# Turned any way round, and lying a little askew.
-			var b := Basis(Vector3.UP, h4 * TAU) * Basis(Vector3.RIGHT, (h - 0.5) * 0.3) * Basis(Vector3.BACK, (h2 - 0.5) * 0.3)
-			(xforms[kind] as Array).append(Transform3D(b.scaled(Vector3(size, size, size)), p))
-			var palette: Array = KINDS[kind]["tints"]
-			var tint: Color = palette[int(h * 97.0 + h2 * 31.0) % palette.size()]
-			(tints[kind] as Array).append(tint)
+			var kind := int(rec[k * REC])
+			_job_bufs[kind].append_array(rec.slice(k * REC + 1, k * REC + REC))
+			_job_counts[kind] += 1
+	_job_at = -1
 	for k in KINDS.size():
-		var list: Array = xforms[k]
 		var mm := _mm[k]
-		mm.instance_count = list.size()
-		for j in list.size():
-			mm.set_instance_transform(j, list[j])
-			mm.set_instance_color(j, (tints[k] as Array)[j])
+		mm.instance_count = _job_counts[k]
+		if _job_counts[k] > 0:
+			mm.buffer = _job_bufs[k]
+
+
+## Cell `i`'s MAX_PIECES pieces (REC floats each, then the ground's height),
+## worked out the first time and again if the ground under it moved.
+func _pieces(map: ParkMap, i: int) -> PackedFloat32Array:
+	var c := map.cell_of(i)
+	var base := map.cell_center(c)
+	var ground := map.ground_y(base.x, base.z)
+	var rec: PackedFloat32Array = _rec.get(i, PackedFloat32Array())
+	if rec.size() == MAX_PIECES * REC + 1 and absf(rec[-1] - ground) < 0.01:
+		return rec
+	rec = PackedFloat32Array()
+	for k in MAX_PIECES:
+		var h := Terrain._hash01(c.x * 7 + k, c.y * 13 + k * 3)
+		var h2 := Terrain._hash01(c.x * 11 + k * 5, c.y * 3 + k)
+		var h3 := Terrain._hash01(c.x * 5 + k * 17, c.y * 19 + k * 7)
+		var h4 := Terrain._hash01(c.x * 23 + k * 3, c.y * 29 + k * 11)
+		# Which kind: by its share.
+		var pick := int(h3 * _total) % _total
+		var kind := 0
+		while pick >= int(KINDS[kind]["share"]):
+			pick -= int(KINDS[kind]["share"])
+			kind += 1
+		var p := base + Vector3((h - 0.5) * 1.7, 0, (h2 - 0.5) * 1.7)
+		p.y = map.ground_y(p.x, p.z) + 0.015
+		var size := 0.95 + h4 * 0.45
+		# Turned any way round, and lying a little askew.
+		var b := (Basis(Vector3.UP, h4 * TAU) * Basis(Vector3.RIGHT, (h - 0.5) * 0.3) * Basis(Vector3.BACK, (h2 - 0.5) * 0.3)).scaled(Vector3(size, size, size))
+		var palette: Array = KINDS[kind]["tints"]
+		var tint: Color = palette[int(h * 97.0 + h2 * 31.0) % palette.size()]
+		rec.append_array(PackedFloat32Array([kind, b.x.x, b.y.x, b.z.x, p.x, b.x.y, b.y.y, b.z.y, p.y, b.x.z, b.y.z, b.z.z, p.z, tint.r, tint.g, tint.b, tint.a]))
+	rec.append(ground)
+	_rec[i] = rec
+	return rec

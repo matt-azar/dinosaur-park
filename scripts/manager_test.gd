@@ -159,6 +159,12 @@ func _ask_test() -> void:
 	_check("knows what unlocks a building", String(a["intent"]) == "unlock" and String(a["text"]).contains("Immersion"), String(a["text"]))
 	a = m.ask("What does a triceratops need?")
 	_check("explains a species' needs", String(a["intent"]) == "how_care" and String(a["text"]).contains("Herbivore Feeder"), String(a["text"]))
+	a = m.ask("Can I sell my T rex?")
+	_check("says what a dinosaur sells for", String(a["intent"]) == "how_sell" and String(a["text"]).contains(Dave._m(Game.sale_price("tyrannosaurus"))), String(a["text"]))
+	a = m.ask("What does the helicopter research unlock?")
+	_check("knows the Helicopter development by its name (Matt, 2026-12-13)", String(a["text"]).contains("Helicopter") and not String(a["text"]).contains("Air Rescue"), "%s: %s" % [a["intent"], a["text"]])
+	a = m.ask("How do I move a dinosaur?")
+	_check("says moving a dinosaur takes a helicopter", String(a["text"]).contains("Helipad"), "%s: %s" % [a["intent"], a["text"]])
 	a = m.ask("What's the capital of Peru?")
 	_check("declines what is not park business", not bool(a["sure"]), String(a["text"]))
 	a = m.ask("xyzzy plugh")
@@ -202,9 +208,11 @@ func _start_test() -> void:
 	var map := Game.map
 	var r := Game.research
 	var tool: BuildTool = main.build_tool
-	var land: Vector2i = main.LANDING
+	# Level, dry ground of its own from the shore inland: a new island has no
+	# flat square at the landing (Matt, 2026-12-13), and the shore moves with the seed.
+	var land := Terrain.landing(map.n)
 	var cx := land.x
-	Game.terrain.blend_rect(Rect2i(cx - 24, 4, 48, 34), 1.6, 4.0)
+	Game.terrain.blend_rect(Rect2i(cx - 24, 0, 48, 38), 1.6, 4.0)
 	var gate_at := BuildTool.entrance_origin(land)
 	tool.entrance_slot = 0
 	var step := func() -> String:

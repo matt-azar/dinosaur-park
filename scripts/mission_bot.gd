@@ -2,7 +2,7 @@ class_name MissionBot
 extends Node
 ## --mission=ID --missionbot[=X,Z;X,Z...]: plays a mission through the
 ## player's own input (key and mouse events through Input.parse_input_event:
-## W, Shift and the mouse to turn), to measure what time is possible. With no
+## the forward key, since he runs by default, and the mouse to turn), to measure what time is possible. With no
 ## waypoints it runs straight at the goal; waypoints are places in meters (x,z) run through in
 ## turn before the goal. Prints the water on the straight line, a BOT line a
 ## second and BOT RESULT at the end. Nothing is moved or set but the input
@@ -70,14 +70,12 @@ func _process(_delta: float) -> void:
 		return
 	if ms.status in ["won", "failed"]:
 		_done = true
-		_key(KEY_W, false)
-		_key(KEY_SHIFT, false)
+		_key(int(Keys.keys("forward")[0]), false)
 		print("BOT RESULT %s clock %.2f (%s) frames %d lowest health %.2f nearest hunter %.1f m %s" % [ms.status, ms.elapsed, Missions.time_text(ms.elapsed), _f, _low, _near, ms.reason])
 		return
 	if not _held:
 		_held = true
-		_key(KEY_W, true)
-		_key(KEY_SHIFT, true)
+		_key(int(Keys.keys("forward")[0]), true)   # running is the default on foot (Shift crouches)
 		if _pause:
 			_key(KEY_SPACE, true)
 			_key(KEY_SPACE, false)

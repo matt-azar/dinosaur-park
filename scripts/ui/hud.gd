@@ -10,7 +10,8 @@ extends CanvasLayer
 ##   bottom     one row of build categories; a category's items open in a
 ##              flyout above it only while you are building;
 ##   right      the inspector, only while something is selected;
-##   corners    camera and help buttons that expand when clicked.
+##   corners    the compass, measuring, map, camera and walk buttons (the
+##              keys are listed in the Esc menu's Controls tab).
 ## UI scale comes from Settings.ui_scale.
 
 signal menu_requested
@@ -21,6 +22,7 @@ var rig: CameraRig
 var _root: Control
 var _money: Button
 var _clock: Label
+var _clock_grow := -1   # the day and growth rate the clock's season tooltip was written for
 var _guests: Button
 var _rating: Button
 var _wild: Button            # a nature reserve's count of dinosaurs, in place of money
@@ -62,7 +64,6 @@ var _survival: SurvivalHud    # on foot in a reserve: vitals, hotbar, compass (s
 var status_box: Control       # the status bar top left (money, clock, guests): SurvivalHud keeps its compass clear of it
 var _scope: Control          # the rifle's scope: dark round a circle of view, with its cross hairs
 var _shot_note: Label        # what the last rifle shot did
-var _help_panel: PanelContainer
 var _map_panel: PanelContainer
 var _map_button: IconButton
 var minimap: Minimap
@@ -82,8 +83,7 @@ const ADVICE_FACE := 40.0
 const ADVICE_QUIET := 0.82
 var _advice: VBoxContainer
 var _advice_hint: Label
-var _welcome: CenterContainer   # the welcome to a new park (show_welcome)
-var _welcome_speed := 1.0
+var _welcome: CanvasLayer   # the welcome to a new park or reserve (show_welcome, `UiKit.modal`)
 var _info: PanelContainer
 var _info_title: Label
 var _name_edit: LineEdit            # renaming the selected dinosaur, in place of the title
@@ -103,6 +103,8 @@ var paleo_tab := 0         # the Paleontology window's tab: 0 species, 1 studies
 var paleo_pick := ""       # the species picked in its strip
 var goals_tab := 0         # the Goals window's tab: 0 park objectives, 1 story
 var _hunt_armed := 0      # ticks until which a second click on "Hunt Moby" begins The Chase
+var _sell_armed := ""     # the Sell button waiting for its second click (`_sell_button`)
+var _sell_armed_until := 0
 var _ask_row: HBoxContainer         # "Ask Dave": kept outside the body, which is rebuilt every second
 var _ask_edit: LineEdit
 var _tool_group := ButtonGroup.new()
@@ -337,8 +339,7 @@ func _fill_pack(pl: Player) -> void:
 	if key == _pack_key:
 		return
 	_pack_key = key
-	for c in _pack_body.get_children():
-		c.queue_free()
+	_clear(_pack_body)
 	var title := _label(_pack_body, "Inventory")
 	title.add_theme_font_size_override("font_size", 18)
 	var p := pl.pack
@@ -359,13 +360,13 @@ func _fill_pack(pl: Player) -> void:
 	for i in Player.TOOLS.size():
 		var tool: String = Player.TOOLS[i]
 		var slot := InvSlot.new(tool)
-		slot.key = str(i + 1) if tool != "build" else ""   # building has no number key
+		slot.key = Keys.short("slot_%d" % (i + 1)) if tool != "build" else ""   # building has no number key
 		slot.selected = pl.held == tool
 		match tool:
 			"rifle":
 				slot.sub = "%d/%d" % [rounds, Rifle.MAG]
 				slot.title = "Rifle"
-				slot.hint = "Right mouse sights in, left fires, R reloads."
+				slot.hint = "Right mouse sights in, left fires, %s reloads." % Keys.short("reload")
 			"axe":
 				slot.title = "Axe"
 				slot.hint = "Fells trees for wood and takes down fences."
@@ -405,9 +406,9 @@ func _fill_pack(pl: Player) -> void:
 			match kind:
 				"wood":
 					slot.title = "Wood (%d of %d carried)" % [int(p["wood"]), Camp.WOOD_MOST]
-					slot.hint = "For fences, fires, huts and lookouts."
+					slot.hint = "For fences, fires, cabins and lookouts."
 				"bandage":
-					slot.key = "H"
+					slot.key = Keys.short("bandage")
 					slot.title = "Bandages"
 					slot.hint = "Click to use one (%s). Stops bleeding, or binds a sprained leg. Two fiber make one." % Keys.short("bandage")
 					slot.enabled = n > 0 and (pl.bleed > 0.0 or (pl.sprain > 0.0 and not pl.sprain_bound))
@@ -444,7 +445,7 @@ func _fill_pack(pl: Player) -> void:
 				"water":
 					slot.sub = "%d/%d" % [n, Survival.CANTEEN]
 					slot.count = n
-					slot.key = "T"
+					slot.key = Keys.short("sip")
 					slot.title = "Canteen"
 					slot.hint = "Click to drink (%s). Fill it at a lake or a pond with %s." % [Keys.short("sip"), Keys.short("use")]
 					slot.enabled = n > 0
@@ -509,7 +510,7 @@ func _fill_pack(pl: Player) -> void:
 	_pack_body.add_child(rest)
 	var sl := _button(rest, "Sleep here (%s)" % Keys.short("sleep"), func() -> void:
 		pl.pack_open = false
-		pl.sleep_rough(), "Lie down and sleep where you are. Carnivores can find you. A hut is safe.")
+		pl.sleep_rough(), "Lie down and sleep where you are. Carnivores can find you. A cabin is safe.")
 	sl.disabled = pl.energy > Survival.SLEEPY
 	_button(rest, ("Torch off (%s)" if pl.torch_on else "Torch on (%s)") % Keys.short("torch"), func() -> void: pl.toggle_torch(), "Lights the way at night. Animals see you from much further off with it on.")
 	if not Camp.dropped.is_empty():
@@ -553,9 +554,9 @@ func set_walking(on: bool) -> void:
 	_walk_box.visible = on
 	if started:
 		if Game.reserve:
-			Game.post("On foot with a rifle. Carnivores hunt you, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep. %s opens your inventory. Esc, then Controls, lists every key." % Keys.short("inventory"))
+			Game.post("On foot with a rifle. Carnivores hunt you, in the water too, and herds run if they see or smell you: the compass shows where your scent drifts. You need food, water and sleep. %s opens your inventory. Esc, then Controls, lists every key." % Keys.short("inventory"))
 			return
-		Game.post("Walking. %s talks to people and uses what is in front, %s beside a vehicle drives it, %s goes back to the park view. Carnivores hunt you on foot. Esc, then Controls, lists every key." % [Keys.short("use"), Keys.short("drive"), Keys.short("walk_mode")])
+		Game.post("Walking. %s talks to people and uses what is in front, %s beside a vehicle drives it, %s goes back to the park view. Carnivores hunt you on foot and in the water. Esc, then Controls, lists every key." % [Keys.short("use"), Keys.short("drive"), Keys.short("walk_mode")])
 
 
 ## The rifle's scope: the world through a round window, black beyond it,
@@ -616,40 +617,18 @@ func _draw_reticle() -> void:
 			var d := Vector2.RIGHT.rotated(k * PI * 0.5)
 			_reticle.draw_line(d * 9.0 * s, d * 24.0 * s, col, w, true)
 		_reticle.draw_circle(Vector2.ZERO, (2.6 if layer == 0 else 1.6) * s, col)
-	# The gun's hit marker (the rifle's, `SurvivalHud._marker`): four slanted
-	# ticks that punch out and snap in, red for a kill.
+	# The gun's hit marker (the rifle's, `HitMarker`), round the ring.
 	var pl := Game.player
 	var heli: Helicopter = pl.heli if pl != null and is_instance_valid(pl.heli) else null
-	if heli == null or heli.mark_t <= 0.0:
-		return
-	var life := Rifle.MARK_KILL_TIME if heli.mark_kill else Rifle.MARK_TIME
-	var pop := 1.0 + 0.55 * (1.0 - smoothstep(0.0, 0.07, life - heli.mark_t))
-	var a := minf(1.0, heli.mark_t / 0.15)
-	var mark := Color(1.0, 0.22, 0.16, a) if heli.mark_kill else Color(1, 1, 1, a)
-	var inner := (30.0 if heli.mark_kill else 27.0) * s * pop
-	var outer := (46.0 if heli.mark_kill else 38.0) * s * pop
-	var mw := (3.0 if heli.mark_kill else 2.2) * s
-	for layer in 2:
-		for k in 4:
-			var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
-			_reticle.draw_line(d * inner, d * outer, Color(0, 0, 0, a * 0.55) if layer == 0 else mark, mw + (2.5 if layer == 0 else 0.0), true)
+	if heli != null:
+		heli.mark.draw(_reticle, Vector2.ZERO, Vector2(27.0, 30.0), Vector2(38.0, 46.0), s)
 
 
 ## Which side the last bite came from (the survival HUD's arc, in a park too:
 ## Matt, 2026-12-12, "incorporate them wherever practical").
 func _draw_hurt_arc() -> void:
-	var pl := Game.player
-	if pl == null or rig == null or rig.camera == null:
-		return
-	var cam := rig.camera
-	var to := pl.hurt_from - pl.position
-	var right := cam.global_basis.x
-	var fwd := -cam.global_basis.z
-	right.y = 0.0
-	fwd.y = 0.0
-	var theta := atan2(to.dot(right.normalized()), to.dot(fwd.normalized())) - PI * 0.5
-	var alpha := minf(1.0, pl.hurt_dir_t)
-	_hurt_arc.draw_arc(_hurt_arc.size * 0.5, 130.0 * Settings.ui_scale, theta - 0.4, theta + 0.4, 20, Color(0.9, 0.08, 0.05, 0.75 * alpha), 10.0 * Settings.ui_scale, true)
+	if rig != null:
+		HitMarker.bite_arc(_hurt_arc, Game.player, rig.camera)
 
 
 func _update_walk() -> void:
@@ -707,7 +686,7 @@ func _update_walk() -> void:
 	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != "" and not talking
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
-	if _walk_prompt.text == "" and pl.rifle != null and pl.busy == "" and Game.reserve:
+	if _walk_prompt.text == "" and pl.rifle != null and pl.busy == "" and Game.has(&"kit"):
 		match pl.held:
 			"rifle":
 				var reload := Keys.short("reload")
@@ -735,7 +714,7 @@ func _update_walk() -> void:
 		return
 	_walk_meter_box.visible = false
 	_walk_needs.visible = true
-	if Game.reserve and (pl.busy in ["", "camp"] or pl.on_lookout()):
+	if Game.has(&"survival") and (pl.busy in ["", "camp"] or pl.on_lookout()):
 		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%   |   %s   |   %s   |   Wood %d   Meat %d" % [
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100),
 			("Asleep in the cabin" if pl.hut != null else "Asleep") if pl.busy == "camp" else "On the lookout" if pl.on_lookout() else ("Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance])),
@@ -744,7 +723,7 @@ func _update_walk() -> void:
 		if pl.rifle != null and pl.rifle.sighting:
 			_walk_needs.text += ("   |   Iron sights" if Rifle.iron() else "   |   Scope %dx" % roundi(pl.rifle.power))
 		return
-	if Game.reserve and pl.busy == "drive":
+	if Game.has(&"survival") and pl.busy == "drive":
 		# The old truck in a reserve: his survival needs, no restroom.
 		_walk_needs.text = "Driving   |   Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%" % [
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100)]
@@ -777,9 +756,7 @@ func _set_walk_meter(name: String, v: float, shown := true) -> void:
 ## The conversation panel: who speaks, what they just said, and what the
 ## owner may ask next (number keys, or a click with Alt held).
 func _fill_talk(pl: Player) -> void:
-	for c in _talk_body.get_children():
-		_talk_body.remove_child(c)
-		c.queue_free()
+	_clear(_talk_body)
 	var id := String(pl.talk["id"])
 	var head := HBoxContainer.new()
 	_talk_body.add_child(head)
@@ -885,7 +862,7 @@ func _build_status(root: Control) -> void:
 	root.add_child(col)
 	var row := _bar_panel(col, 4)
 	(row.get_parent() as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var menu_b := IconButton.new("menu", "Menu: save, load, graphics settings, new park, quit (Esc).\nF5 quick-saves, F9 quick-loads.")
+	var menu_b := IconButton.new("menu", "Menu: save, load, settings, controls, quit (Esc).\n%s quick-saves, %s quick-loads." % [Keys.short("quick_save"), Keys.short("quick_load")])
 	menu_b.pressed.connect(func() -> void: menu_requested.emit())
 	row.add_child(menu_b)
 	_money = _button(row, "", func() -> void: _toggle_window("finances"), "Money. Click for finances: where it comes from and goes.")
@@ -921,7 +898,8 @@ func _build_dock(root: Control) -> void:
 	p.add_child(col)
 	var entries := [
 		["park", "Park", "Ticket price, guest numbers and what brings guests in."],
-		["dinos", "Dinosaurs", "Hatch eggs, release hatchlings, and see every dinosaur and how it is doing. A badge counts hatchlings ready to release and animals that need help."],
+		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (%s). A badge counts new important advice." % Keys.short("advice")],
+		["dinos", "Dinosaurs", "Hatch eggs, release or sell hatchlings, see how every dinosaur is doing, and spay or sell it. A badge counts hatchlings ready to release and animals that need help."],
 		["research", "Paleontology", "Your head paleontologist's advice, her studies and surveys, the dig sites and how far each species' genome has come. A badge counts new important advice."],
 		["engineering", "Engineering", "Park development: the projects that unlock more buildings and tools."],
 		["finances", "Finances", "Income and costs, today and yesterday."],
@@ -931,7 +909,6 @@ func _build_dock(root: Control) -> void:
 		["goals", "Goals", "Objectives and their rewards, and the goals that come out of the island's story."],
 		["journal", "Journal", "Your own notes on what happens on the island and what your staff tell you. A badge counts new entries."],
 		["notices", "Notifications", "Everything that has been reported, newest first: also the small things the staff dealt with themselves, which do not pop up on the screen."],
-		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (N). A badge counts new important advice."],
 		["awards", "Achievements", "What you have achieved as a park owner. These are yours whatever park you play, and the last one is a secret."],
 	]
 	if Game.reserve:
@@ -939,6 +916,8 @@ func _build_dock(root: Control) -> void:
 			["reserve", "Reserve", "Every species on the island: how many, how they are made up, births and deaths, and how the numbers have gone."],
 			["notices", "Notifications", "What has happened on the island, newest first."],
 		]
+		if Game.has(&"outpost"):
+			entries.insert(1, ["journal", "Journal", "The notes you have found in the old outpost. A badge counts new ones."])
 	for e: Array in entries:
 		var kind: String = e[0]
 		var b := IconButton.new("", e[2])
@@ -968,7 +947,7 @@ func _build_speed(root: Control) -> void:
 	holder.add_child(_fps)
 	var row := _bar_panel(holder, 2)
 	var kinds: Array[String] = ["pause", "play", "fast", "faster"]
-	var tips: Array[String] = ["Pause (Space)", "Normal speed (1)", "Fast (2)", "Fastest (3)"]
+	var tips: Array[String] = ["Pause (%s)" % Keys.short("pause"), "Normal speed (%s)" % Keys.short("speed_1"), "Fast (%s)" % Keys.short("speed_2"), "Fastest (%s)" % Keys.short("speed_3")]
 	for i in kinds.size():
 		var sp := SPEEDS[i]
 		var b := IconButton.new(kinds[i], tips[i])
@@ -982,15 +961,15 @@ func _build_speed(root: Control) -> void:
 
 ## [label, [[item label, tool, arg, cost, tooltip], ...]] per category.
 func _make_categories() -> Array:
-	if Game.reserve:
-		return _reserve_categories()
+	if Game.has(&"wild_build"):
+		return reserve_categories()
 	# Buildings sorted into small groups (no flyout over seven items), by kind.
 	var amen_b: Array = []
 	var attr_b: Array = []
 	var roads_b: Array = []
 	var staff_b: Array = []
-	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance, a Welcome Center (free the first time, $%d to move). R rotates." % Game.ENTRANCE_MOVE_COST],
-		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center costs $%s to build, $%s a day to run and $%d to move. Each entrance brings its own stream of guests, and they leave by the nearest. It must be at least %s from the first. R rotates." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP), Game.ENTRANCE_MOVE_COST, Units.dist(Game.ENTRANCE_GAP * Game.CELL, false, 10)]]]
+	var ops_b: Array = [["Park Entrance", "entrance", "entrance", 0, "Place or move the park entrance, a Welcome Center (free the first time, $%d to move). %s rotates." % [Game.ENTRANCE_MOVE_COST, Keys.short("rotate")]],
+		["Second Entrance", "entrance", "2", Game.SECOND_ENTRANCE_COST, "A second Welcome Center costs $%s to build, $%s a day to run and $%d to move. Each entrance brings its own stream of guests, and they leave by the nearest. It must be at least %s from the first. %s rotates." % [thousands(Game.SECOND_ENTRANCE_COST), thousands(Game.SECOND_ENTRANCE_UPKEEP), Game.ENTRANCE_MOVE_COST, Units.dist(Game.ENTRANCE_GAP * Game.CELL, false, 10), Keys.short("rotate")]]]
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
 		if info.get("hidden", false):
@@ -1010,7 +989,7 @@ func _make_categories() -> Array:
 				ops_b.append(entry)
 			"ranger", "cleaning", "maintenance", "landscaping", "guest_services", "security", "clinic", "helipad", "lodge":
 				staff_b.append(entry)
-	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps, two tiles wide. Start beside a Safari Tour Station. A loop works best. It may cross fences (a gate is added). Drag it straight across water and it builds a timber bridge."])
+	attr_b.append(["Tour Track", "track", "", Game.COST_TRACK, "For safari jeeps, two tiles wide. Start beside a Safari Tour Station. A loop works best. It may cross fences (a gate is added). Right-drag it straight across water and it builds a timber bridge."])
 	return [
 		["Inspect", [["Inspect", "select", "", 0, "Left-click things to see how they are doing (works with any tool). Build tools use the right button."]]],
 		["Terrain", [
@@ -1018,27 +997,30 @@ func _make_categories() -> Array:
 			["Lower", "lower", "", Game.COST_TERRAIN, "Hold the right button to lower the ground. Dig below sea level to make a lake for drinking."],
 			["Flatten", "flatten", "", Game.COST_TERRAIN, "Hold the right button to level the ground to where you first clicked."],
 			["Dig Pond", "pond", "", Game.COST_TERRAIN, "Hold the right button to dig below the water line. Every enclosure needs water for its dinosaurs to drink."],
-			["Causeway", "causeway", "", Game.COST_CAUSEWAY, "Right-drag a straight line across water to raise a strip of land over it: a land bridge anything can use, dinosaurs included."],
+			["Grass", "grass", "", Game.COST_GRASS, "Lays fresh turf where animals have grazed the grass down or trampled it bare. Right-click or right-drag over the ground. The mouse wheel sets the size."],
 			["Trees", "tree", "", Game.COST_TREE, "Cover for dinosaurs, and emergency food for herbivores. The mouse wheel sets how many are planted at once."],
 			["Giant Trees", "tree", "giant", Game.COST_GIANT_TREE, "Towering conifers whose leaves only a grown Brachiosaurus can reach. It feeds from them before any feeder. Guests on the ground see under the crowns."],
-			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, R the shape."]]],
+			["Rocks", "rock", "", Rocks.COST, "Boulders, slabs, standing stones, outcrops and crags to dress the park, on land or in water. The mouse wheel sets the size, %s the shape." % Keys.short("rotate")]]],
 		["Paths", [
 			["Path", "path", "", Game.COST_PATH, "Guests walk only on paths. Connect them to the entrance. The mouse wheel sets the width, one to four cells. Dragged across water it builds a footbridge, which dinosaurs can't use. Dragged across a road it builds a footbridge over the traffic."],
 			["Employees Only", "bollard", "", Bollards.COST, "Bollards across a path keep guests out and let staff through. Use them to close off staff lodges and work areas. Right-drag across the path. Right-click a bollard to take it down."],
-			["Fence", "fence", "", Game.COST_FENCE, "Drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
-			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."]]],
+			["Fence", "fence", "", Game.COST_FENCE, "Right-drag along grid lines. A closed loop of fence makes an enclosure. Fences may stand in water."],
+			["High-Security Fence", "fence", "high", int(ParkMap.FENCE_TYPES[ParkMap.FENCE_HIGH]["cost"]), "Six times as strong. The only fence that holds Brachiosaurus, Spinosaurus and Tyrannosaurus. Right-drag along an ordinary fence to upgrade it, or click a fence to upgrade a whole exhibit."],
+			["Gate", "gate", "", Gates.COST, "A sliding gate, two fence sections wide, that opens for vehicles and closes behind them. Rangers and mechanics drive into an exhibit only through a gate or where tour track or a road crosses its fence. Animals never pass one. Right-click a fence. $%d in a high-security fence." % Gates.COST_HIGH]]],
 		["Roads", [
-			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths (a crossing) and fences (a gate). Dragged across water it builds a bridge."]] + roads_b],
+			["Road", "road", "", Game.COST_ROAD, "A two-lane road, three tiles wide. Rangers, mechanics and buses drive faster on roads and keep to them. Roads may cross paths (a crossing) and fences (a gate staff vehicles use), but buses never cross a fence. Dragged across water it builds a bridge."]] + roads_b],
 		["Amenities", amen_b],
 		["Attractions", attr_b],
 		["Operations", ops_b],
 		["Staff", staff_b],
-		["Bulldoze", [["Bulldoze", "bulldoze", "", 0, "Remove fences, buildings, trees, rocks, track and paths."]]],
+		["Bulldoze", [["Bulldoze", "bulldoze", "", 0, "Remove fences, buildings, trees, rocks, track, roads and paths."]]],
 	]
 
 
 ## A nature reserve's tools: the ground, the animals and the Livestock Feeder.
-func _reserve_categories() -> Array:
+## The reserve's build bar: also the one list of the tools a mode with
+## `wild_build` may pick (`BuildTool.allowed`).
+static func reserve_categories() -> Array:
 	var plants: Array = []
 	var hunters: Array = []
 	for sp: String in Game.SPECIES:
@@ -1065,9 +1047,10 @@ func _reserve_categories() -> Array:
 			["Lower", "lower", "", 0, "Hold the right button to lower the ground. Dig below sea level to make a lake."],
 			["Flatten", "flatten", "", 0, "Hold the right button to level the ground to where you first clicked."],
 			["Dig Pond", "pond", "", 0, "Hold the right button to dig below the water line. Animals need water within reach."],
+			["Grass", "grass", "", 0, "Lays fresh turf where the animals have grazed the grass down or trampled it bare. Right-click or right-drag over the ground. The mouse wheel sets the size."],
 			["Trees", "tree", "", 0, "Cover for the animals, and food for the browsers. The mouse wheel sets how many are planted at once."],
 			["Giant Trees", "tree", "giant", 0, "Towering conifers whose leaves only a grown Brachiosaurus can reach."],
-			["Rocks", "rock", "", 0, "Boulders, slabs, standing stones, outcrops and crags, on land or in water. The mouse wheel sets the size, R the shape."]]],
+			["Rocks", "rock", "", 0, "Boulders, slabs, standing stones, outcrops and crags, on land or in water. The mouse wheel sets the size, %s the shape." % Keys.short("rotate")]]],
 		["Herbivores", plants],
 		["Carnivores", hunters],
 		["Bulldoze", [["Bulldoze", "bulldoze", "", 0, "Remove trees, rocks and feeders."]]],
@@ -1305,7 +1288,7 @@ static func card_facts(e: Array) -> Dictionary:
 		var kept: PackedStringArray = []
 		for sentence in text.split(". ", false):
 			var line := sentence.strip_edges().trim_suffix(".")
-			if line.begins_with("Must touch") or line.begins_with("Needs no path"):
+			if line.begins_with("Must touch") or line.begins_with("Must face") or line.begins_with("Needs no path"):
 				needs.append([line, UiKit.TEXT if line.begins_with("Needs no") else UiKit.WARN])
 			else:
 				kept.append(line)
@@ -1316,6 +1299,8 @@ static func card_facts(e: Array) -> Dictionary:
 		var unit := " a tile"
 		if tool in ["tree", "rock"]:
 			unit = " each" if tool == "tree" else " and up"
+		elif tool == "grass":
+			unit = " per %s square" % Units.dist(Livestock.PATCH * Game.CELL)
 		elif tool == "entrance":
 			unit = ""
 		chips.append(["$%s%s" % [thousands(cost), unit], UiKit.ACCENT])
@@ -1399,7 +1384,7 @@ func _on_tool_changed(tool: String) -> void:
 		cat.set_pressed_no_signal(false)
 
 
-# --- Camera and help (bottom corners) ----------------------------------------
+# --- Camera and map (bottom corners) -----------------------------------------
 
 func _build_corner_tools(root: Control) -> void:
 	var holder := VBoxContainer.new()
@@ -1416,32 +1401,15 @@ func _build_corner_tools(root: Control) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	_camera_panel.add_child(grid)
-	_button(grid, "Turn left", func() -> void: rig.rotate_by(PI / 4.0), "Q")
-	_button(grid, "Turn right", func() -> void: rig.rotate_by(-PI / 4.0), "E")
+	_button(grid, "Turn left", func() -> void: rig.rotate_by(PI / 4.0), Keys.short("turn_left"))
+	_button(grid, "Turn right", func() -> void: rig.rotate_by(-PI / 4.0), Keys.short("turn_right"))
 	_button(grid, "Tilt up", func() -> void: rig.tilt_by(deg_to_rad(12.0)), "%s: look down more steeply" % Keys.short("tilt_down"))
 	_button(grid, "Tilt down", func() -> void: rig.tilt_by(deg_to_rad(-12.0)), "%s: look out toward the horizon" % Keys.short("tilt_up"))
 	_button(grid, "Zoom in", func() -> void: rig.zoom_by(0.75), "Mouse wheel")
 	_button(grid, "Zoom out", func() -> void: rig.zoom_by(1.33), "Mouse wheel")
-	_button(grid, "Top view", func() -> void: rig.toggle_top_down(), "V")
-	_button(grid, "Reset", func() -> void: rig.reset_view(), "Home")
+	_button(grid, "Top view", func() -> void: rig.toggle_top_down(), Keys.short("top_down"))
+	_button(grid, "Reset", func() -> void: rig.reset_view(), Keys.short("reset_view"))
 	_camera_panel.visible = false
-	_help_panel = PanelContainer.new()
-	holder.add_child(_help_panel)
-	var help := VBoxContainer.new()
-	_help_panel.add_child(help)
-	for line: String in [
-		"Left-click: inspect anything (with any tool). Double-click: follow it.",
-		"Right-click: use the build tool. Esc: back to inspecting.",
-		"Left-drag or %s: pan.   Mouse wheel: zoom." % " ".join([Keys.short("forward"), Keys.short("left"), Keys.short("back"), Keys.short("right")]),
-		"With a terrain, tree, rock, path or bulldoze tool the wheel sets its size or width. Ctrl + wheel zooms.",
-		"Ctrl + left-drag (or middle-drag): turn and tilt.   %s / %s: turn.   %s / %s: tilt." % [Keys.short("turn_left"), Keys.short("turn_right"), Keys.short("tilt_down"), Keys.short("tilt_up")],
-		"%s: top-down view.   %s: reset the view.   %s: rotate a building (while placing one)." % [Keys.short("top_down"), Keys.short("reset_view"), Keys.short("rotate")],
-		"%s: pause.   %s / %s / %s: speed.   %s / %s: quick save / load.   %s: map.   %s: park manager." % [Keys.short("pause"), Keys.short("speed_1"), Keys.short("speed_2"), Keys.short("speed_3"), Keys.short("quick_save"), Keys.short("quick_load"), Keys.short("map"), Keys.short("advice")],
-		"Tools: %s." % BuildTool.hotkey_help(),
-		"%s: walk the park, and back. Esc, then Controls, lists every key and lets you change them." % Keys.short("walk_mode"),
-	]:
-		_text(help, line).custom_minimum_size = Vector2(470, 0)
-	_help_panel.visible = false
 	_map_panel = PanelContainer.new()
 	_map_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	holder.add_child(_map_panel)
@@ -1493,13 +1461,9 @@ func _build_corner_tools(root: Control) -> void:
 	cam_b.toggle_mode = true
 	cam_b.toggled.connect(func(on: bool) -> void: _camera_panel.visible = on)
 	row.add_child(cam_b)
-	var walk_b := IconButton.new("walk", "Walk the park yourself (Tab). Tab again comes back to this view. V switches between third and first person.")
-	walk_b.pressed.connect(func() -> void: rig.toggle_walk())
+	var walk_b := IconButton.new("walk", "Walk the park yourself (%s). Then click the ground where you want to start, or press %s again to start in the middle of the view. %s switches between third and first person." % [Keys.short("walk_mode"), Keys.short("walk_mode"), Keys.short("view")])
+	walk_b.pressed.connect(func() -> void: rig.walk_key())
 	row.add_child(walk_b)
-	var help_b := IconButton.new("help", "Controls")
-	help_b.toggle_mode = true
-	help_b.toggled.connect(func(on: bool) -> void: _help_panel.visible = on)
-	row.add_child(help_b)
 
 
 var _map_mode: OptionButton
@@ -1596,9 +1560,9 @@ func _end_rename(keep: bool) -> void:
 	if not _name_edit.visible:
 		return
 	_name_edit.visible = false
-	var d := _name_for
+	var d := Game.live(_name_for) as Dinosaur   # (sold or gone while being renamed: null)
 	_name_for = null
-	if keep and d != null and is_instance_valid(d):
+	if keep and d != null:
 		d.rename(_name_edit.text)
 	_name_edit.release_focus()
 	_info_title.visible = true
@@ -1609,6 +1573,7 @@ func _end_rename(keep: bool) -> void:
 func _fit_info() -> void:
 	var max_h := _root.size.y - 200.0
 	_info_scroll.custom_minimum_size = Vector2(320, minf(_info_body.get_minimum_size().y, max_h))
+	UiKit.keep_hover(_info_body)   # the panel may move under the pointer
 
 
 # --- Pop-up window -----------------------------------------------------------
@@ -1763,37 +1728,93 @@ func _fill_park(body: VBoxContainer) -> void:
 	graph.setup(Game.history, [["guests", "Most guests at once", ACCENT, "%d", 20.0], ["rating", "Rating", GOOD, "%.1f", 5.0]])
 	body.add_child(graph)
 	_text(body, "The left scale is guests, the right is stars. A tick along the bottom marks a day the ticket price changed. Point at a day for its figures.", DIM)
+	_taste_mix(body)
 	_text(body, "")
 	_text(body, "Prices (each applies to every building of that type, including ones you build later):", DIM)
 	for key: String in Game.BUILDINGS:
 		var info: Dictionary = Game.BUILDINGS[key]
-		var fair := int(info.get("price", 0))
-		if fair <= 0:
-			continue
-		var prow := HBoxContainer.new()
-		body.add_child(prow)
 		var built := Game.count_buildings_of_type(key)
-		var name_l := _label(prow, "%s%s" % [info["name"], "" if built == 0 else "  (%d)" % built])
-		name_l.custom_minimum_size = Vector2(230, 0)
-		if built == 0:
-			name_l.modulate = DIM
-		var step := price_step(fair)
-		var cur := Game.price_of(key)
-		_button(prow, "-", func() -> void:
-			Game.set_type_price(key, maxi(0, Game.price_of(key) - step))
-			_fill_window(), "Lower the price.")
-		var pl := _label(prow, "$%d" % cur)
-		pl.custom_minimum_size = Vector2(60, 0)
-		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		var ratio := float(cur) / maxf(1.0, fair)
-		pl.modulate = BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD)
-		_button(prow, "+", func() -> void:
-			Game.set_type_price(key, mini(fair * 4, Game.price_of(key) + step))
-			_fill_window(), "Raise the price.")
-		_label(prow, "fair $%d" % fair).modulate = DIM
+		var shop_name := "%s%s" % [info["name"], "" if built == 0 else "  (%d)" % built]
+		if ShopItems.has_items(key):
+			# A shop with a range of items: a line for the shop, one for each item.
+			_label(body, shop_name).modulate = DIM if built == 0 else Color.WHITE
+			for it: Dictionary in ShopItems.of(key):
+				_price_row(body, ShopItems.key(key, String(it["id"])), "    " + ShopItems.name_of(it), built)
+		elif int(info.get("price", 0)) > 0:
+			_price_row(body, key, shop_name, built)
 	_text(body, "")
 	for line in guests_tooltip().split("\n"):
 		_text(body, line, DIM if line.begins_with("  ") else Color.WHITE)
+
+
+## What the guests in the park now come for (Taste): a bar a taste.
+func _taste_mix(body: VBoxContainer) -> void:
+	var mix := Taste.mix()
+	if int(mix["n"]) == 0:
+		return
+	_text(body, "")
+	_text(body, "What guests come for", ACCENT)
+	var rows: Array = []
+	for t in Taste.KINDS:
+		var share := float(mix[t])
+		rows.append({"label": Taste.many(t), "value": share, "text": "%d%%" % roundi(share * 100.0), "tip": Taste.desc(t)})
+	UiKit.hbars(body, rows, 1.0, 130, 44)
+	_text(body, "Each guest comes for one thing. Who comes depends on age, children in the party and marketing campaigns. See how each kind rates the park in Guest Feedback.", DIM)
+
+
+## One price in the Park window: `key` is a building type or a shop's item
+## ("type/item"), `built` how many of its buildings the park has.
+func _price_row(body: VBoxContainer, key: String, label: String, built: int) -> void:
+	var fair := Game.fair_of(key)
+	var prow := HBoxContainer.new()
+	body.add_child(prow)
+	var name_l := _label(prow, label)
+	name_l.custom_minimum_size = Vector2(230, 0)
+	if built == 0:
+		name_l.modulate = DIM
+	var step := price_step(fair)
+	var cur := Game.price_of(key)
+	_button(prow, "-", func() -> void:
+		Game.set_type_price(key, maxi(0, Game.price_of(key) - step))
+		_fill_window(), "Lower the price.")
+	var pl := _label(prow, "$%d" % cur)
+	pl.custom_minimum_size = Vector2(60, 0)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ratio := float(cur) / maxf(1.0, fair)
+	pl.modulate = BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD)
+	_button(prow, "+", func() -> void:
+		Game.set_type_price(key, mini(fair * 4, Game.price_of(key) + step))
+		_fill_window(), "Raise the price.")
+	_label(prow, "fair $%d" % fair).modulate = DIM
+
+
+## A shop that sells a range of items (ShopItems): each item's price at every
+## shop of its type, the fair price and how many this one sold today.
+func _shop_items(body: VBoxContainer, b: Building) -> void:
+	var same := Game.count_buildings_of_type(b.type)
+	var where := " at all %d of your %ss" % [same, b.data["name"]] if same > 1 else ""
+	var t := UiKit.table(body, [["Item", 0], ["Price", 100, "c"], ["Fair", 40, "r"], ["Today", 44, "r"]])
+	for it: Dictionary in ShopItems.of(b.type):
+		var id := String(it["id"])
+		var k := ShopItems.key(b.type, id)
+		var fair := int(it["price"])
+		var cur := Game.price_of(k)
+		var step := price_step(fair)
+		var ratio := float(cur) / maxf(1.0, fair)
+		var item_name := ShopItems.name_of(it)
+		var stepper := UiKit.stepper("$%d" % cur, BAD if ratio > 1.3 else (WARN if ratio > 1.05 else GOOD),
+			func() -> void:
+				Game.set_type_price(k, maxi(0, Game.price_of(k) - step))
+				_update_info(),
+			func() -> void:
+				Game.set_type_price(k, mini(fair * 4, Game.price_of(k) + step))
+				_update_info(),
+			"Lower the price%s." % where, "Raise the price%s." % where, 44)
+		UiKit.row(t, [item_name, stepper, ["$%d" % fair, DIM], str(b.sold_today(id))], Callable(),
+			"%s: guests think $%d is fair. Tourists and happy guests pay more, and above about 130%% of fair most won't buy it. Sold here today: %d, all time: %d." % [
+				item_name, fair, b.sold_today(id), int((b.sold.get(id, [0, 0]) as Array)[0])])
+	Readout.line(body, "Guests look around. Many buy something, some more than one thing, and some buy nothing. Excited guests buy more often.",
+		"Each guest likes some items more than others: children the plush toys, seniors the postcards and field guides. Below fair price an item tempts more, above it less, and a guest short of money buys less. Prices apply to every %s." % b.data["name"], DIM, 12)
 
 
 ## A discounted ticket in words: "Free", "Quarter", "Half", "Three quarters", "Full".
@@ -1869,11 +1890,11 @@ func _fill_staff(body: VBoxContainer) -> void:
 		UiKit.section(body, "Housing")
 		if int(h["staff"]) > 0:
 			UiKit.stacked(body, [["In lodges", float(h["lodged"]), GOOD], ["In hotel rooms", float(h["hotel"]), WARN], ["From the mainland", float(h["none"]), DIM]], 12)
-		_text(body, st.housing_text(), WARN if int(h["rooms"]) > 0 else Color.WHITE)
+		_text(body, st.housing_text(), WARN if int(h["rooms"]) > 0 or int(h["none"]) > 0 else Color.WHITE)
 		if st.shifts != null:
 			UiKit.note(body, st.shifts.text())
 		if int(h["lodged"]) < int(h["staff"]):
-			UiKit.note(body, "An Employee Lodge houses 12, and each pays $%d a day in rent. Without a bed there they take free Resort Hotel rooms, two to a room." % Staff.LODGE_RENT)
+			UiKit.note(body, "An Employee Lodge houses 12, and each pays $%d a day in rent. Without a bed there they take free Resort Hotel rooms, two to a room. With no room either, each costs $%d a day to bring over from the mainland." % [Staff.LODGE_RENT, Staff.COMMUTE_COST])
 	if not missing.is_empty():
 		UiKit.section(body, "Not built yet")
 		UiKit.note(body, ", ".join(missing))
@@ -1965,9 +1986,9 @@ func _fill_story(body: VBoxContainer, story: Array) -> void:
 		if not targets.is_empty():
 			var shows := HBoxContainer.new()
 			body.add_child(shows)
-			for t: Dictionary in targets:
-				var pos: Vector3 = t["pos"]
-				_button(shows, String(t["label"]), func() -> void:
+			for t: GoalMark in targets:
+				var pos := t.pos
+				_button(shows, t.label, func() -> void:
 					if rig.walking():
 						rig.toggle_walk()
 					rig.focus(pos), "Look at where this goal sends you.")
@@ -2018,7 +2039,7 @@ func _update_desk() -> void:
 ## The owner's computer in his office at the headquarters (Interior._room_hq,
 ## Player.use_desk): the day at a glance and every window of the park.
 var _from_office := false
-const OFFICE_WINDOWS := ["park", "finances", "staff", "marketing", "feedback", "dinos", "research", "engineering", "goals", "manager", "journal", "awards", "notices"]
+const OFFICE_WINDOWS := ["park", "manager", "finances", "staff", "marketing", "feedback", "dinos", "research", "engineering", "goals", "journal", "awards", "notices"]
 
 
 func _fill_office(body: VBoxContainer) -> void:
@@ -2051,6 +2072,9 @@ func _office_back(body: VBoxContainer) -> void:
 func _fill_journal(body: VBoxContainer) -> void:
 	var plot := Game.plot
 	if plot == null or plot.journal.is_empty():
+		if Game.reserve:
+			_text(body, "Nothing found yet. Notes in the old outpost's buildings are kept here.", DIM)
+			return
 		_text(body, "Nothing written yet. Talk to the people who work in your buildings (%s to walk, %s to talk)." % [Keys.short("walk_mode"), Keys.short("use")], DIM)
 		return
 	for i in range(plot.journal.size() - 1, -1, -1):
@@ -2116,7 +2140,7 @@ func _update_info() -> void:
 		_end_rename(true)
 		return
 	_name_button.visible = is_instance_valid(obj) and obj is Dinosaur and not _name_edit.visible
-	if obj == null or not is_instance_valid(obj):
+	if obj == null or not is_instance_valid(obj) or (obj is Nest and not (obj as Nest).exists()):
 		_info.visible = false
 		return
 	_info.visible = true
@@ -2134,9 +2158,9 @@ func _update_info() -> void:
 		Readout.line(body, kind + (", " + d.default_name() if d.custom_name != "" else ""), String(d.data.get("desc", "")), DIM)
 		if d.dead:
 			_text(body, "Dead: %s" % d.cause_of_death, BAD)
-			if d.carcass > 0.0:
+			if d.meat > Carcass.GONE:
 				_bar(body, "Meat left", d.meat_share())
-				_text(body, "About %d kg of meat left." % roundi(Livestock.meat_on(d)), DIM)
+				_text(body, "About %d kg of meat left." % roundi(Carcass.meat_on(d)), DIM)
 			return
 		if Game.reserve:
 			_fill_wild_dino(body, d)
@@ -2170,20 +2194,19 @@ func _update_info() -> void:
 		var j := obj as Vehicle
 		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep", "bus": "Park bus"}.get(j.kind, "Vehicle")
 		_text(body, j.status)
-		_drive_button(body, j)
+		_take_button(body, j)
 	elif obj is Medic or obj is Helicopter:
 		_info_title.text = obj.display_title()
 		for line: String in obj.lines():
 			if line != "":
 				_text(body, line)
-		if obj is Helicopter:
-			_fly_button(body, obj as Helicopter)
-		else:
-			_drive_button(body, obj as Node3D)
+		_take_button(body, obj as Node3D)
 	elif obj is Building:
 		_fill_building(body, obj as Building)
 	elif obj is FencePart:
 		_fill_fence(body, obj as FencePart)
+	elif obj is Nest:
+		_fill_nest(body, obj as Nest)
 	if obj is Vehicle or obj is Cleaner or obj is Medic or obj is Helicopter:
 		var boost := Player.boost_left(obj)
 		if boost > 0.0:
@@ -2200,8 +2223,8 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 		eats = "%d kg of meat a day (a goat is %d kg, a pig %d)." % [roundi(d.food_per_day()), roundi(float(Stock.KINDS["goat"]["meat"])), roundi(float(Stock.KINDS["pig"]["meat"]))]
 	var stage := "Adult" if d.growth >= 1.0 else "Juvenile, %d%% grown" % int(d.growth * 100.0)
 	Readout.stats(body, [
-		["Age", age_text(d.age), UiKit.TEXT, "%s. Natural lifespan about %d years." % [stage, roundi(d.lifespan() / Game.DAYS_PER_YEAR)]],
-		["Sex", "Male" if d.male else "Female"],
+		_age_stat(d, stage),
+		["Sex", ("Male" if d.male else "Female") + (", " + d.spay_word() if d.sterile else "")],
 		["Weight", Dinosaur.weight_text(d.weight_kg()), UiKit.TEXT, "%s Genome %d%% complete." % [d.traits_text(), int(d.genome * 100.0)]],
 		["Eats", "%d kg" % roundi(d.food_per_day()), UiKit.TEXT, eats],
 	])
@@ -2224,7 +2247,9 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	for note in d.comfort_notes():
 		_text(body, "- " + note, WARN)
 	var e := Exhibit.of_dino(d)
-	if e != null:
+	if e != null and not e.on_display:
+		Readout.line(body, "In a holding pen", Exhibit.HOLDING, DIM)
+	elif e != null:
 		var draw := roundi((e.draw() - 1.0) * 100.0)
 		var weak := e.weakest()
 		var why := "%s: %s" % [Exhibit.SCORE_NAMES[weak], e.cause(weak)] if weak != "" and e.score(weak) < 0.75 else "Click its fence for the exhibit's scores."
@@ -2232,13 +2257,156 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 			GOOD if e.mark >= 8.8 else (WARN if e.mark < 6.0 else UiKit.TEXT))
 	if d.fishes() and Game.fishery != null:
 		_text(body, Game.fishery.near_text(d.cell(), 40), WARN if d.fish_poor > 0.0 else DIM)
+	_dino_family(body, d)
 	var row := HBoxContainer.new()
 	body.add_child(row)
 	_button(row, "Follow", func() -> void: Game.follow_requested.emit(d), "Keep the camera on this dinosaur.")
 	if d.state == Dinosaur.State.SLEEP:
-		_button(row, "Move  $%d" % Game.MOVE_COST, func() -> void: build_tool.start_move(d), "Airlift this sleeping dinosaur to a spot you right-click.")
+		var heli := Game.medical.has_helicopter()
+		_button(row, "Move  $%d" % Game.MOVE_COST, func() -> void: build_tool.start_move(d),
+			"Airlift this sleeping dinosaur to a spot you right-click." if heli else BuildTool.NO_HELICOPTER).disabled = not heli
 	else:
 		_button(row, "Tranquilize", func() -> void: Game.staff.request_tranq(d), "Send a ranger to put it to sleep, so it can be moved.")
+	_spay_button(row, d)
+	var row2 := HBoxContainer.new()
+	body.add_child(row2)
+	_dino_sell_button(row2, d)
+
+
+## Sell a park's dinosaur (the inspector's and the Dinosaurs window's list).
+func _dino_sell_button(row: HBoxContainer, d: Dinosaur, compact := false) -> void:
+	_sell_button(row, "dino:%d" % d.get_instance_id(), Game.sale_price(d.species), Game.research.sell_problem(d),
+		"Sell %s for a tenth of %s egg's price. %s leaves the park for good." % ["him" if d.male else "her", "his" if d.male else "her", "He" if d.male else "She"],
+		func() -> void:
+			if build_tool.move_target == d:
+				build_tool.move_target = null
+				build_tool.set_tool("select")
+			Game.research.sell(d), compact)
+
+
+## A Sell button that takes a second click within a few seconds, so one slip
+## doesn't sell an animal (the inspector's, the hatchery's and the list's).
+## `key` names what it sells, so only that button waits for the second
+## click. `compact` (in a table): "Sell" and "Sure?", the price in the tip.
+func _sell_button(row: HBoxContainer, key: String, price: int, problem: String, tip: String, sell: Callable, compact := false) -> void:
+	var sure := _sell_armed == key and _sell_armed_until > Time.get_ticks_msec()
+	var text := "Sell  $%s" % thousands(price)
+	if compact:
+		text = "Sure?" if sure else "Sell"
+		tip = "$%s. %s" % [thousands(price), tip]
+	elif sure:
+		text = "Click again to sell"
+	var b := _button(row, text, func() -> void:
+		if _sell_armed == key and _sell_armed_until > Time.get_ticks_msec():
+			_sell_armed = ""
+			sell.call()
+		else:
+			_sell_armed = key
+			_sell_armed_until = Time.get_ticks_msec() + 4000
+		_update_info()
+		if _window_kind == "dinos":
+			_fill_window(), problem if problem != "" else tip + (" Click again to sell." if sure else ""))
+	b.disabled = problem != ""
+	if sure:
+		b.modulate = WARN
+
+
+## A nest of eggs in a park (Matt, 2026-12-13: "Let the player move/sell eggs
+## in exhibits"): what it is, when it hatches, and Move and Sell.
+func _fill_nest(body: VBoxContainer, nest: Nest) -> void:
+	_info_title.text = nest.title()
+	var w := Game.wildlife
+	var n := nest.eggs()
+	var left := float(nest.data["left"])
+	Readout.stats(body, [
+		["Eggs", str(n)],
+		["Hatch in", "under a day" if left < 1.0 else "%d day%s" % [roundi(left), "" if roundi(left) == 1 else "s"]],
+	])
+	var mom := w.by_number(int(nest.data["mother"]))
+	if mom != null and not mom.dead:
+		_text(body, "Laid by %s." % mom.display_name, DIM)
+	var r := Game.map.region_of(nest.cell())
+	if Game.map.is_exhibit(r):
+		_text(body, "In %s." % Game.map.exhibit_name(r), DIM)
+	else:
+		_text(body, "Outside any exhibit: rangers take the eggs to the hatchery when they hatch.", WARN)
+	if not Game.has(&"money"):
+		return
+	var row := HBoxContainer.new()
+	body.add_child(row)
+	_nest_move_button(row, nest)
+	_nest_sell_button(row, nest)
+
+
+## Move a nest (the inspector's and the Dinosaurs window's list).
+func _nest_move_button(row: HBoxContainer, nest: Nest, compact := false) -> void:
+	_button(row, "Move" if compact else "Move  $%d" % Game.MOVE_COST, func() -> void:
+		Game.select(nest)
+		build_tool.start_move(nest)
+		rig.focus(nest.position())
+		if _window_kind == "dinos":
+			_toggle_window("dinos"),
+		"Move the nest to a spot you right-click, for $%d: another exhibit or a holding pen. Its parents stay behind." % Game.MOVE_COST)
+
+
+## Sell a nest (the inspector's and the Dinosaurs window's list).
+func _nest_sell_button(row: HBoxContainer, nest: Nest, compact := false) -> void:
+	var n := nest.eggs()
+	var key := "nest:%d:%d:%d" % [int(nest.data["mother"]), roundi(float(nest.data["x"]) * 10.0), roundi(float(nest.data["z"]) * 10.0)]
+	_sell_button(row, key, Game.sale_price(nest.species()) * n, "",
+		"Sell the %d egg%s for a tenth of an egg's price each." % [n, "" if n == 1 else "s"],
+		func() -> void: Game.research.sell_nest(nest), compact)
+
+
+## Age against its natural lifespan, the same row in a park and a reserve.
+func _age_stat(d: Dinosaur, stage: String) -> Array:
+	var tip := "%s, %d days old. Lives about %d days." % [stage, int(d.age), roundi(d.lifespan())]
+	if d.genome < 1.0:
+		tip += " Its genome was %d%% complete when it hatched, which shortened its life: %d days with a whole one." % [int(d.genome * 100.0), roundi(Wildlife.life_days(d))]
+	return ["Age", "%d / %d d" % [int(d.age), roundi(d.lifespan())], WARN if d.age > d.lifespan() * 0.9 else UiKit.TEXT, tip]
+
+
+## Its parents, and for a grown female what stands between her and her next
+## clutch, or when she lays (a park's and a reserve's dinosaurs alike).
+func _dino_family(body: VBoxContainer, d: Dinosaur) -> void:
+	var w := Game.wildlife
+	var dam := w.by_number(d.mother) if d.mother >= 0 else null
+	var dad := w.by_number(d.sire) if d.sire >= 0 else null
+	if d.mother >= 0 or d.sire >= 0:
+		_text(body, "Hatched here. Mother %s, father %s." % [dam.display_name if dam != null and not dam.dead else "dead", dad.display_name if dad != null and not dad.dead else "dead or unknown"], DIM)
+	if d.sterile:
+		_text(body, "%s: cannot breed." % d.spay_word().capitalize(), DIM)
+	elif d.spay_wanted:
+		_text(body, "A ranger is coming to %s %s." % ["neuter" if d.male else "spay", "him" if d.male else "her"], DIM)
+	elif d.growth >= 1.0 and not d.male:
+		var block := w.breeding_block(d)
+		if block != "":
+			_text(body, block + ".", DIM)
+		else:
+			var left := Breeding.days_left(d, float(Wildlife.ECO[d.species]["breed"]))
+			_text(body, "Lays her next eggs in about %s." % ("a day" if left < 1.5 else "%d days" % roundi(left)), GOOD)
+	var nest := w.nest_of(d.number)
+	if not nest.is_empty():
+		var hatch := float(nest["left"])
+		_text(body, "Her nest of %d egg%s hatches in %s." % [int(nest["eggs"]), "" if int(nest["eggs"]) == 1 else "s", "under a day" if hatch < 1.0 else "about %d days" % roundi(hatch)], GOOD)
+
+
+## Spay or neuter (where the park has staff): the inspector's and, `compact`,
+## the Dinosaurs window's list (Matt, 2026-12-13), with the price in the tip
+## there. One click and no taking it back (Matt, same day: no "Keep" undo):
+## once a ranger is sent the button is gone.
+func _spay_button(row: HBoxContainer, d: Dinosaur, compact := false) -> void:
+	if d.sterile or d.spay_wanted or not Game.has(&"staff"):
+		return
+	var verb := "Neuter" if d.male else "Spay"
+	var cost := Game.spay_cost(d.species)
+	_button(row, verb if compact else "%s  $%d" % [verb, cost], func() -> void:
+		Game.staff.request_spay(d)
+		_update_info()
+		if _window_kind == "dinos":
+			_fill_window(),
+		"%sSend a ranger to %s %s so %s never breeds. It cannot be undone. Dinosaurs in a park breed when a grown female and male share an exhibit with room for young." % [
+			"$%s. " % thousands(cost) if compact else "", verb.to_lower(), "him" if d.male else "her", "he" if d.male else "she"])
 
 
 ## A dinosaur in a nature reserve: no exhibit, no rangers. Its herd, its age
@@ -2252,7 +2420,7 @@ func _fill_wild_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	var stage := "Adult" if d.growth >= 1.0 else "Young, %d%% grown" % int(d.growth * 100.0)
 	Readout.stats(body, [
 		["Sex", "Male" if d.male else "Female"],
-		["Age", "%d / %d d" % [int(d.age), roundi(d.lifespan())], UiKit.TEXT, "%s, %d days old. Lives about %d days." % [stage, int(d.age), roundi(d.lifespan())]],
+		_age_stat(d, stage),
 		["Weight", Dinosaur.weight_text(d.weight_kg()), UiKit.TEXT, d.traits_text()],
 		["Kills", str(d.kills), UiKit.TEXT, eats],
 	])
@@ -2265,18 +2433,8 @@ func _fill_wild_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	var b := w.band_of(d)
 	if not b.is_empty():
 		_text(body, "%s of %d (%d grown males, %d grown females)" % [group.capitalize(), (b["members"] as Array).size(), int(b["males"]), int(b["females"])], DIM)
-	var dam := w.by_number(d.mother) if d.mother >= 0 else null
-	var dad := w.by_number(d.sire) if d.sire >= 0 else null
-	if d.mother >= 0 or d.sire >= 0:
-		_text(body, "Hatched here. Mother %s, father %s." % [dam.display_name if dam != null and not dam.dead else "dead", dad.display_name if dad != null and not dad.dead else "dead or unknown"], DIM)
-	if d.growth >= 1.0 and not d.male:
-		var block := w.breeding_block(d)
-		if block != "":
-			_text(body, block + ".", DIM)
-		else:
-			var left := maxf(0.0, float(Wildlife.ECO[d.species]["breed"]) - d.breed_t)
-			_text(body, "Lays her next eggs in about %s." % ("a day" if left < 1.5 else "%d days" % roundi(left)), GOOD)
-	elif d.growth >= 1.0 and d.is_carnivore():
+	_dino_family(body, d)
+	if d.growth >= 1.0 and d.male and d.is_carnivore():
 		if d.beaten > 0.0:
 			_text(body, "Beaten by a rival. He keeps his head down for now.", WARN)
 		elif d.wins > 0:
@@ -2288,32 +2446,26 @@ func _fill_wild_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	_button(row, "Follow", func() -> void: Game.follow_requested.emit(d), "Keep the camera on this dinosaur.")
 
 
-## "Drive it yourself" on a vehicle or a paramedic's buggy.
-func _drive_button(body: VBoxContainer, v: Node3D) -> void:
+## "Drive it yourself" on a vehicle or a paramedic's or security buggy, "Fly
+## it yourself" on a helicopter: the owner takes the controls
+## (`Player.take_controls`).
+func _take_button(body: VBoxContainer, v: Node3D) -> void:
+	var fly := v is Helicopter
 	if v.pilot != null:
-		_text(body, "You are driving it.", GOOD)
+		if not fly:
+			_text(body, "You are driving it.", GOOD)
 		return
 	var go := func() -> void:
-		if not is_instance_valid(v) or v.pilot != null:
+		if not is_instance_valid(v) or not v.can_take():
 			return
 		if not rig.walking():
 			rig.toggle_walk()
-		Game.player.drive_vehicle(v)
-	_button(body, "Drive it yourself", go, "Take the wheel, and do its work yourself if you like (%s). The driver rides along and goes on with the job when you get out." % Keys.short("drive"))
-
-
-## "Fly it yourself" on a helicopter or its Helipad.
-func _fly_button(body: VBoxContainer, h: Helicopter) -> void:
-	if h.pilot != null:
+		Game.player.take_controls(v)
+	if not fly:
+		_button(body, "Drive it yourself", go, "Take the wheel, and do its work yourself if you like (%s). The driver rides along and goes on with the job when you get out." % Keys.short("drive"))
 		return
-	var fly := func() -> void:
-		if not is_instance_valid(h) or not h.can_board():
-			return
-		if not rig.walking():
-			rig.toggle_walk()
-		Game.player.board_heli(h)
-	var b := _button(body, "Fly it yourself", fly, "Take the controls to see the park from above or do its work yourself (%s). The pilot points out calls. %s lets the pilot fly one." % [Keys.short("drive"), Keys.short("hand_call")])
-	b.disabled = not h.can_board()
+	var b := _button(body, "Fly it yourself", go, "Take the controls to see the park from above or do its work yourself (%s). The pilot points out calls. %s lets the pilot fly one." % [Keys.short("drive"), Keys.short("hand_call")])
+	b.disabled = not v.can_take()
 	if b.disabled:
 		b.tooltip_text = "It is out on a call: wait until it is back on its pad."
 
@@ -2321,7 +2473,8 @@ func _fly_button(body: VBoxContainer, h: Helicopter) -> void:
 func _fill_visitor(body: VBoxContainer, v: Visitor) -> void:
 	_info_title.text = v.display_name
 	var since := "today" if v.arrived_day == Game.day else "since Day %d" % v.arrived_day
-	Readout.line(body, "%s, %s" % [v.age_group, v.origin.to_lower()], "In the park %s." % since, DIM)
+	Readout.line(body, "%s, %s%s" % [v.age_group, v.origin.to_lower(), (", " + Taste.one(v.taste)) if v.taste != "" else ""],
+		"In the park %s.%s" % [since, ("\n" + Taste.desc(v.taste)) if v.taste != "" else ""], DIM)
 	var spent_bits: Array[String] = []
 	for k: String in v.spent:
 		if int(v.spent[k]) > 0:
@@ -2383,12 +2536,10 @@ func _park_hours(seconds: float) -> String:
 	return "%d h" % roundi(hours)
 
 
-## A dinosaur's age in game days, as days or years.
+## A dinosaur's age in game days.
 static func age_text(days: float) -> String:
-	if days < Game.DAYS_PER_YEAR:
-		var n := maxi(0, floori(days))
-		return "%d day%s" % [n, "" if n == 1 else "s"]
-	return "%.1f years" % (days / Game.DAYS_PER_YEAR)
+	var n := maxi(0, floori(days))
+	return "%d day%s" % [n, "" if n == 1 else "s"]
 
 
 static func price_step(fair: int) -> int:
@@ -2425,7 +2576,7 @@ func _fill_fence(body: VBoxContainer, f: FencePart) -> void:
 		# it, so it is not a gap (it used to read as "Incomplete").
 		_text(body, "Stands in water or against a building, where no animal can walk: it does not close off an exhibit by itself.", DIM)
 	elif sides[0] == sides[1]:
-		_text(body, "Incomplete: the ground is open on both sides, so animals can walk round it. Close the gap to make an exhibit.", WARN)
+		_text(body, "Incomplete: the ground is open on both sides, so animals can walk around it. Close the gap to make an exhibit.", WARN)
 	else:
 		_text(body, "Separates two open areas: it does not close off an exhibit.", DIM)
 	for r in exhibits:
@@ -2448,6 +2599,12 @@ func _fill_fence(body: VBoxContainer, f: FencePart) -> void:
 ## what holds the weakest back. `brief` (an animal's inspector): mark and cause only.
 func _exhibit_card(body: VBoxContainer, e: Exhibit, brief: bool) -> void:
 	if e == null:
+		return
+	if not e.on_display:
+		_text(body, "A holding pen: out of the guests' sight", DIM)
+		_text(body, Exhibit.HOLDING, DIM)
+		if not brief:
+			_bar(body, String(Exhibit.SCORE_NAMES["welfare"]), e.welfare)
 		return
 	var draw := roundi((e.draw() - 1.0) * 100.0)
 	_text(body, "As an exhibit: %.1f / 10%s" % [e.mark, "" if draw == 0 else " (draws %s%d%% guests)" % ["+" if draw > 0 else "", draw]],
@@ -2553,7 +2710,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 	if b.is_priced():
 		var ratio := float(b.price) / maxf(1.0, b.fair_price())
 		var same := Game.count_buildings_of_type(b.type)
-		chips.append(["Sold today", str(b.customers_today()), UiKit.TEXT, "%d turned away by the price today." % b.refusals_today()])
+		chips.append(["Sold today", str(b.customers_today()), UiKit.TEXT, ("%d looked around and bought nothing today, %d were put off by the prices." % [b.looked_today(), b.refusals_today()]) if b.data.has("items") else "%d turned away by the price today." % b.refusals_today()])
 		chips.append(["Taken today", "$%s" % thousands(b.income_today), UiKit.TEXT, "Takings since the morning."])
 		chips.append(["Cost a day", "$%s" % thousands(b.daily_cost()), UiKit.TEXT, running + "."])
 		if not b.days.is_empty():
@@ -2570,13 +2727,15 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 		_text(body, "BROKEN DOWN: guests can't use it", BAD)
 		if Game.staff.count("maintenance") == 0:
 			var fix := func() -> void:
-				if Game.spend(Game.CONTRACTOR_COST, "Staff work"):
-					b.set_broken(false)
-					Game.post("A contractor fixed the %s." % b.display_name(), "good")
+				var one: Array[Building] = [b]
+				Jobs.contract(one)
 			_button(body, "Call a contractor  $%d" % Game.CONTRACTOR_COST, fix, "Pay an outside firm to fix it now. A Maintenance Workshop does this automatically and cheaper.")
 		else:
 			_text(body, "A mechanic will fix it soon.", DIM)
-	if b.is_priced():
+	if b.data.has("items"):
+		_shop_items(body, b)
+		_building_books(body, b)
+	elif b.is_priced():
 		var row := HBoxContainer.new()
 		body.add_child(row)
 		_label(row, "Price per night" if kind_key == "resort" else "Price").custom_minimum_size = Vector2(110, 0)
@@ -2646,7 +2805,9 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			_text(body, "Reached by tunnel from a Dome Entrance" if linked else "No entrance within 30 tiles: pick Viewing Dome (Attractions), choose a place for an entrance beside a path, then click this dome", GOOD if linked else WARN)
 		"bus_stop":
 			var served := Game.staff.bus_route.has(b)
-			_text(body, "On the bus route, %d guests waiting" % b.queue.size() if served else "Not served: needs a path and a road beside it, a Bus Depot, and at least two stops", GOOD if served else WARN)
+			_text(body, "%s, %d guests waiting" % [Game.staff.bus.names_at(b), b.queue.size()] if served else "Not served: needs a path and a road beside it, a Bus Depot, and at least two stops", GOOD if served else WARN)
+			for line in Game.staff.bus.lines_at(b):
+				_text(body, "Line %d: %d stops, %s" % [line.number, line.stops.size(), BusLines.every(line)], DIM)
 		"resort":
 			Readout.bars(body, [["Rooms booked", float(b.occupants.size()) / maxf(1.0, float(b.rooms())),
 				"How guests decide: near the end of their day, happy guests may book (tourists far more than locals, fewer as the price rises). They stay 1 night, +1-2 if they loved the park, +1-2 for things they haven't seen yet, +1 for tourists, -1 per third over the fair price. Locals stay 1 night. Nobody stays more than 5 nights or longer than they can afford. Click a guest to see his reasons.",
@@ -2674,7 +2835,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			if int(h["hotel"]) > 0:
 				_text(body, "%d more employees are in %d free hotel room%s." % [int(h["hotel"]), int(h["rooms"]), "" if int(h["rooms"]) == 1 else "s"], WARN)
 			elif int(h["none"]) > 0:
-				_text(body, "%d more employees have no bed in the park." % int(h["none"]), DIM)
+				_text(body, "%d more employees have no bed in the park and cost $%s a day to bring over from the mainland." % [int(h["none"]), thousands(Game.staff.commute_cost())], WARN)
 		"maintenance", "ranger":
 			for v in Game.staff.vehicles:
 				if v.home == b:
@@ -2713,6 +2874,8 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 				_text(body, "  %s" % w.status, DIM)
 			_text(body, "%d piece%s of advice at the moment." % [m.items.size(), "" if m.items.size() == 1 else "s"])
 			_button(body, "Read the advice (%s)" % Keys.short("advice"), func() -> void: open_window("manager"), "Open the Manager window.")
+	if BuildTool.faces_away(b):
+		_text(body, "Faces away from the %s. Move it to turn it round." % BuildTool.faces(b.type), WARN)
 	if b.data.get("kind", "") != "entrance" and not (Game.reserve and not Livestock.is_feeder(b)):
 		_button(body, "Move  $%d" % BuildTool.move_cost(b), func() -> void: build_tool.start_relocate(b),
 			"Pick it up and right-click where it should stand. It keeps its staff, its books and its guests' bookings.").size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -2784,6 +2947,20 @@ func _fill_feedback(body: VBoxContainer) -> void:
 			bar.color = BAD if lost >= 0.4 else WARN
 			bar.custom_minimum_size = Vector2(90, 12)
 			UiKit.row(t, [why, bar, ["-%.1f" % lost, BAD if lost >= 0.4 else WARN]], Callable(), text)
+	var tastes: Dictionary = s.get("tastes", {})
+	if not tastes.is_empty():
+		UiKit.section(body, "Stars by what guests came for")
+		var asked := 0
+		for t: String in tastes:
+			asked += int(tastes[t][0])
+		var trows: Array = []
+		for t in Taste.KINDS:
+			if not tastes.has(t):
+				continue
+			var stars := float(tastes[t][1]) * 5.0
+			trows.append({"label": "%s (%d%%)" % [Taste.many(t), roundi(100.0 * int(tastes[t][0]) / maxf(1.0, asked))], "value": stars,
+				"color": UiKit.need_color(clampf((stars - 1.0) / 4.0, 0.0, 1.0)), "text": "%.1f" % stars, "tip": Taste.desc(t)})
+		UiKit.hbars(body, trows, 5.0, 190, 40)
 	UiKit.section(body, "What makes up the average guest's stars")
 	var parts: Dictionary = s["parts"]
 	var rows: Array = [{"label": "Just being here", "value": Game.BASE_HAPPINESS * 5.0, "color": GOOD, "text": "%+.2f" % (Game.BASE_HAPPINESS * 5.0),
@@ -2815,7 +2992,7 @@ func _fill_feedback(body: VBoxContainer) -> void:
 const FINANCE_COLORS := {
 	"Tickets": Color(0.4, 0.8, 0.45), "Resort": Color(0.3, 0.65, 0.85), "Food & drink": Color(0.85, 0.75, 0.35),
 	"Souvenirs": Color(0.75, 0.5, 0.85), "Tours": Color(0.35, 0.8, 0.75), "Museum": Color(0.6, 0.7, 0.4), "Staff rent": Color(0.55, 0.6, 0.75),
-	"Upkeep": Color(0.9, 0.45, 0.35), "Salaries": Color(0.95, 0.65, 0.3), "Staff work": Color(0.8, 0.35, 0.5),
+	"Upkeep": Color(0.9, 0.45, 0.35), "Salaries": Color(0.95, 0.65, 0.3), "Staff work": Color(0.8, 0.35, 0.5), "Staff transport": Color(0.6, 0.45, 0.8),
 	"Compensation": Color(0.7, 0.25, 0.25), "Marketing": Color(0.95, 0.5, 0.65)}
 
 
@@ -2956,7 +3133,7 @@ func _fill_building_table(body: VBoxContainer) -> void:
 ## A building's books in its inspector: today so far, a bar per finished day
 ## (income, green; red where the day lost money) and when its price last changed.
 func _building_books(body: VBoxContainer, b: Building) -> void:
-	var changed := int(Game.price_days.get(b.type, -1))
+	var changed := Game.price_day(b.type)
 	Readout.line(body, "Last %d days" % maxi(1, b.days.size()) if not b.days.is_empty() else "Its days",
 		"Bars are a day's income: green made money, red lost it. The white tick is the day's running cost. A yellow line marks the day the price changed%s. All time: %d customers, %d turned away, $%s taken." % [
 		" (day %d)" % changed if changed > 0 else "", b.customers, b.refusals, thousands(b.revenue)], UiKit.HEAD, 12)
@@ -3218,14 +3395,19 @@ func _next_of(sp: String) -> void:
 func _fill_dinos(body: VBoxContainer) -> void:
 	if not Game.reserve:
 		_fill_hatching(body)
-	if Game.dinosaurs.is_empty():
+	var nests: Array = Game.wildlife.nests if not Game.reserve else []
+	if Game.dinosaurs.is_empty() and nests.is_empty():
 		UiKit.section(body, "On the island" if Game.reserve else "In the park")
 		_text(body, "No dinosaurs yet.", DIM)
 		return
+	# A park's list sells and spays from each row, and moves and sells nests
+	# (Matt, 2026-12-13).
+	var acts := Game.has(&"money")
 	# A roster (2026-12-12): one row per animal with its needs as bars, grouped
 	# by exhibit, trouble marked at the row's edge. A click follows the animal.
 	var groups := {}
 	var order: Array = []
+	var eggs := {}   # exhibit name -> eggs in its nests (a park's)
 	for d in Game.dinosaurs:
 		var key := "Loose" if (d.loose and not d.dead) else ("Dead" if d.dead else "")
 		if key == "":
@@ -3235,14 +3417,28 @@ func _fill_dinos(body: VBoxContainer) -> void:
 			groups[key] = []
 			order.append(key)
 		(groups[key] as Array).append(d)
+	var laid := {}   # group -> its nests, listed under its animals
+	for nest: Dictionary in nests:
+		var r := Game.wildlife.nest_region(nest)
+		var key := Game.map.exhibit_name(r) if r >= 0 and Game.map.is_exhibit(r) else "Elsewhere"
+		eggs[key] = int(eggs.get(key, 0)) + int(nest["eggs"])
+		if not groups.has(key):
+			groups[key] = []
+			order.append(key)
+		if not laid.has(key):
+			laid[key] = []
+		(laid[key] as Array).append(nest)
 	order.sort_custom(func(x: String, y: String) -> bool:
 		var px := 0 if x == "Loose" else (2 if x == "Dead" else 1)
 		var py := 0 if y == "Loose" else (2 if y == "Dead" else 1)
 		return px < py if px != py else x < y)
 	var cols := [["Animal", 0], ["Health", 50, "c"], ["Food", 50, "c"], ["Water", 50, "c"], ["Mood", 50, "c"], ["Doing", 150]]
+	if acts:
+		cols = [["Animal", 0], ["Health", 50, "c"], ["Food", 50, "c"], ["Water", 50, "c"], ["Mood", 50, "c"], ["Doing", 116], ["", 72], ["", 52]]
 	for key: String in order:
 		var list: Array = groups[key]
-		UiKit.section(body, "%s  (%d)" % [key, list.size()], BAD if key == "Loose" else UiKit.HEAD)
+		var egg_n := int(eggs.get(key, 0))
+		UiKit.section(body, "%s  (%d%s)" % [key, list.size(), "" if egg_n == 0 else ", %d egg%s" % [egg_n, "" if egg_n == 1 else "s"]], BAD if key == "Loose" else UiKit.HEAD)
 		var t := UiKit.table(body, cols)
 		for d: Dinosaur in list:
 			var problems := d.problems()
@@ -3261,6 +3457,10 @@ func _fill_dinos(body: VBoxContainer) -> void:
 				tip.append("Juvenile.")
 			for p in problems:
 				tip.append(p)
+			if d.sterile:
+				tip.append(d.spay_word().capitalize() + ".")
+			elif d.spay_wanted:
+				tip.append("A ranger is coming to %s %s." % ["neuter" if d.male else "spay", "him" if d.male else "her"])
 			tip.append("Click to select and follow.")
 			var label := d.display_name
 			if d.growth < 1.0 and not d.dead:
@@ -3274,7 +3474,35 @@ func _fill_dinos(body: VBoxContainer) -> void:
 			else:
 				cells.append_array([UiKit.mini_bar(d.health, 44), UiKit.mini_bar(1.0 - d.hunger, 44), UiKit.mini_bar(1.0 - d.thirst, 44), UiKit.mini_bar(d.comfort, 44)])
 			cells.append([d.state_name(), DIM])
+			if acts:
+				var spay: Variant = ""
+				var sell: Variant = ""
+				if not d.dead:
+					if d.sterile:
+						spay = [d.spay_word().capitalize(), DIM]
+					elif d.spay_wanted:
+						spay = ["Neutering" if d.male else "Spaying", DIM]
+					else:
+						spay = HBoxContainer.new()
+						_spay_button(spay, d, true)
+					sell = HBoxContainer.new()
+					_dino_sell_button(sell, d, true)
+				cells.append_array([spay, sell])
 			UiKit.row(t, cells, pick, "\n".join(tip), stripe)
+		for nest: Dictionary in laid.get(key, []):
+			var nn := Nest.new(nest)
+			var left := float(nest["left"])
+			var cells: Array = [["%s, %d egg%s" % [nn.title(), nn.eggs(), "" if nn.eggs() == 1 else "s"], Color.WHITE], "", "", "", "",
+				["Hatches today" if left < 1.0 else "%d day%s to hatch" % [roundi(left), "" if roundi(left) == 1 else "s"], DIM]]
+			if acts:
+				var move := HBoxContainer.new()
+				var sell := HBoxContainer.new()
+				_nest_move_button(move, nn, true)
+				_nest_sell_button(sell, nn, true)
+				cells.append_array([move, sell])
+			UiKit.row(t, cells, func() -> void:
+				Game.select(nn)
+				rig.focus(nn.position()), "Click to select it and look at it.")
 
 
 ## Eggs, at the head of the Dinosaurs window: a row for each species that has
@@ -3292,7 +3520,7 @@ func _fill_hatching(body: VBoxContainer) -> void:
 		if not r.can_hatch(sp) and waiting_n == 0:
 			continue
 		if t == null:
-			t = UiKit.table(body, [["Species", 0], ["Diet", 92], ["Here", 40, "c"], ["", 132], ["", 104]])
+			t = UiKit.table(body, [["Species", 0], ["Diet", 92], ["Here", 40, "c"], ["", 132], ["", 104], ["", 124]])
 		var info: Dictionary = Game.SPECIES[sp]
 		var problem := r.hatch_problem(sp)
 		var hatch := func() -> void:
@@ -3315,9 +3543,17 @@ func _fill_hatching(body: VBoxContainer) -> void:
 				build_tool.set_tool("dino", sp)
 				_toggle_window("dinos"))
 			release_cell = rb
+		# A hatchling not wanted is sold from here (Matt, 2026-12-13).
+		var sell_cell: Variant = ""
+		if waiting_n > 0:
+			var sb := HBoxContainer.new()
+			_sell_button(sb, "hatch:" + sp, Game.sale_price(sp), "",
+				"Sell a waiting hatchling for a tenth of its egg's price instead of releasing it.",
+				func() -> void: r.sell_hatchling(sp))
+			sell_cell = sb
 		var diet := String(info["diet"])
 		var chip := UiKit.chip(diet, BAD if diet == "carnivore" else GOOD)
-		UiKit.row(t, [[String(info["name"]), DIM if problem != "" else Color.WHITE], chip, [str(int(have.get(sp, 0))), DIM], hb, release_cell],
+		UiKit.row(t, [[String(info["name"]), DIM if problem != "" else Color.WHITE], chip, [str(int(have.get(sp, 0))), DIM], hb, release_cell, sell_cell],
 			Callable(), (problem + "\n" if problem != "" else "") + String(info["desc"]))
 	if t == null:
 		_text(body, "No species can be hatched yet. Paleontology shows how far each genome has come.", DIM)
@@ -3643,7 +3879,7 @@ func _fill_paleontologist(body: VBoxContainer) -> void:
 	body.add_child(head)
 	head.add_child(Portrait.new("paleo", 56.0))
 	var who := Readout.line(head, "%s, head paleontologist" % p.ensure_name(),
-		"She goes over the fossils every three park hours. Ask %s (Manager window) if you have a question for her.%s" % [Game.manager.ensure_name(),
+		"She goes over the fossils every hour and a half. Ask %s (Manager window) if you have a question for her.%s" % [Game.manager.ensure_name(),
 		"" if Game.count_buildings("lab") > 0 else " She needs a Fossil Lab (Operations, $%s) to decode fossils and run the studies." % thousands(int(Game.BUILDINGS["fossil_lab"]["cost"]))], ACCENT)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -3673,89 +3909,147 @@ static func _study_opens(id: String) -> String:
 	return ""
 
 
-## The Studies tab: one card per study left, those that can start first.
-func _fill_studies(body: VBoxContainer) -> void:
+## Studies shown in the Dig sites tab, not the Studies tab (Matt, 2026-12-13:
+## surveys belong with the sites): a site's survey sits on its card, and field
+## work that adds dig teams goes under the sites.
+static func _dig_study(id: String) -> bool:
+	var info: Dictionary = Game.PALEO[id]
+	return info.has("site") or info.has("teams")
+
+
+## Studies not yet done that `keep` accepts: the one under way first, then
+## those that can start, then those still held back.
+static func _studies_left(keep: Callable) -> Array[String]:
 	var r := Game.research
-	var labs := Game.count_buildings("lab")
-	var rate := Research.study_rate(labs)
-	Readout.line(body, ("One study at a time. %d lab%s: %d%% speed." % [labs, "" if labs == 1 else "s", roundi(rate * 100.0)]) if labs > 0 else "Studies need a Fossil Lab.",
-		"More Fossil Labs make studies faster, up to %d." % Research.STUDY_LABS_MAX, UiKit.DIM if labs > 0 else WARN, 13)
 	var ready: Array[String] = []
 	var later: Array[String] = []
-	var done: Array[String] = []
 	for id: String in Game.PALEO:
-		if r.studied.has(id):
-			done.append(String(Game.PALEO[id]["name"]))
+		if r.studied.has(id) or not keep.call(id):
 			continue
-		var problem := r.study_problem(id)
-		var running: bool = not r.study.is_empty() and String(r.study["id"]) == id
-		if running:
+		if _study_running(id):
 			ready.push_front(id)
-		elif problem.begins_with("Needs"):
+		elif _study_blocker(id) != "":
 			later.append(id)
 		else:
 			ready.append(id)
+	return ready + later
+
+
+static func _study_running(id: String) -> bool:
+	var r := Game.research
+	return not r.study.is_empty() and String(r.study["id"]) == id
+
+
+## The line on the study slot both tabs share: one study at a time and the
+## labs' speed.
+static func _study_slot_line(body: VBoxContainer) -> void:
+	var labs := Game.count_buildings("lab")
+	var rate := Research.study_rate(labs)
+	Readout.line(body, ("One study or survey at a time. %d lab%s: %d%% speed." % [labs, "" if labs == 1 else "s", roundi(rate * 100.0)]) if labs > 0 else "Studies and surveys need a Fossil Lab.",
+		"More Fossil Labs make studies and surveys faster, up to %d." % Research.STUDY_LABS_MAX, UiKit.DIM if labs > 0 else WARN, 13)
+
+
+## A study's kind and the color of its chip and card.
+static func _study_kind(id: String) -> Array:
+	var info: Dictionary = Game.PALEO[id]
+	if info.has("site"):
+		return ["Survey", Color(0.55, 0.75, 1.0)]
+	if info.has("species"):
+		return ["Embryology", ACCENT]
+	return ["Field work", Color(0.8, 0.65, 1.0)]
+
+
+## The foot of a study, on its own card or a dig site's: its progress while
+## under way, otherwise its kind, its time and its Start button, or what holds
+## it back.
+func _study_foot(card: VBoxContainer, id: String) -> void:
+	var r := Game.research
+	if _study_running(id):
+		Readout.bars(card, [["Under way", 1.0 - float(r.study["left"]) / float(r.study["total"]), "",
+			_park_hours(float(r.study["left"]) / Research.study_rate()) if r.team_at_work() else "waiting"]], 1)
+		return
+	var problem := r.study_problem(id)
+	var blocker := _study_blocker(id)
+	var kind := _study_kind(id)
+	var kind_color: Color = kind[1]
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	card.add_child(foot)
+	foot.add_child(UiKit.chip(String(kind[0]), UiKit.DIM if blocker != "" else kind_color))
+	var cost := Label.new()
+	cost.text = _park_hours(r.study_time(id))
+	cost.add_theme_font_size_override("font_size", UiKit.SMALL)
+	cost.add_theme_color_override("font_color", UiKit.DIM)
+	cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_child(cost)
+	if blocker != "":
+		var why := Label.new()
+		why.text = blocker
+		why.tooltip_text = problem
+		why.add_theme_font_size_override("font_size", UiKit.SMALL)
+		why.add_theme_color_override("font_color", UiKit.DIM)
+		why.mouse_filter = Control.MOUSE_FILTER_PASS
+		foot.add_child(why)
+		return
+	var b := _button(foot, "Start  $%s" % thousands(int(Game.PALEO[id]["cost"])), func() -> void:
+		r.start_study(id)
+		_fill_window(), problem if problem != "" else "Start it now.")
+	b.disabled = problem != ""
+
+
+## A study's own card: its name, what it opens and its foot.
+func _study_card(parent: Node, id: String) -> void:
+	var info: Dictionary = Game.PALEO[id]
+	var locked := _study_blocker(id) != ""
+	var kind_color: Color = _study_kind(id)[1]
+	var color: Color = GOOD if _study_running(id) else (UiKit.DIM if locked else kind_color)
+	var card := Readout.card(parent, color, String(info["desc"]))
+	card.get_parent().custom_minimum_size = Vector2(268, 0)
+	var t := Label.new()
+	t.text = String(info["name"])
+	t.add_theme_color_override("font_color", UiKit.DIM if locked else ACCENT)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(t)
+	var opens := UiKit.note(card, _study_opens(id), UiKit.TEXT if not locked else UiKit.DIM)
+	opens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_study_foot(card, id)
+
+
+## The Studies tab: one card per study left, those that can start first.
+## Surveys and field work are in the Dig sites tab (`_dig_study`).
+func _fill_studies(body: VBoxContainer) -> void:
+	var r := Game.research
+	_study_slot_line(body)
+	if not r.study.is_empty() and _dig_study(String(r.study["id"])):
+		Readout.line(body, "%s is under way (see Dig sites)." % Game.PALEO[r.study["id"]]["name"], "", UiKit.DIM, 13)
+	var left := _studies_left(func(id: String) -> bool: return not _dig_study(id))
+	var done: Array[String] = []
+	for id: String in Game.PALEO:
+		if r.studied.has(id) and not _dig_study(id):
+			done.append(String(Game.PALEO[id]["name"]))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	body.add_child(grid)
-	for id in ready + later:
-		var info: Dictionary = Game.PALEO[id]
-		var problem := r.study_problem(id)
-		var running: bool = not r.study.is_empty() and String(r.study["id"]) == id
-		var locked := problem.begins_with("Needs")
-		var kind := "Survey" if info.has("site") else ("Embryology" if info.has("species") else "Field work")
-		var color: Color = GOOD if running else (UiKit.DIM if locked else (Color(0.55, 0.75, 1.0) if info.has("site") else (ACCENT if info.has("species") else Color(0.8, 0.65, 1.0))))
-		var card := Readout.card(grid, color, String(info["desc"]))
-		card.get_parent().custom_minimum_size = Vector2(268, 0)
-		var t := Label.new()
-		t.text = String(info["name"])
-		t.add_theme_color_override("font_color", UiKit.DIM if locked else ACCENT)
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.add_child(t)
-		var opens := UiKit.note(card, _study_opens(id), UiKit.TEXT if not locked else UiKit.DIM)
-		opens.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if running:
-			Readout.bars(card, [["Under way", 1.0 - float(r.study["left"]) / float(r.study["total"]), "",
-				_park_hours(float(r.study["left"]) / Research.study_rate()) if r.team_at_work() else "waiting"]], 1)
-			continue
-		var foot := HBoxContainer.new()
-		foot.add_theme_constant_override("separation", 6)
-		card.add_child(foot)
-		foot.add_child(UiKit.chip(kind, color))
-		var cost := Label.new()
-		cost.text = _park_hours(r.study_time(id))
-		cost.add_theme_font_size_override("font_size", UiKit.SMALL)
-		cost.add_theme_color_override("font_color", UiKit.DIM)
-		cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		foot.add_child(cost)
-		if locked:
-			var why := Label.new()
-			why.text = _study_blocker(id)
-			why.add_theme_font_size_override("font_size", UiKit.SMALL)
-			why.add_theme_color_override("font_color", UiKit.DIM)
-			why.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			foot.add_child(why)
-			continue
-		var b := _button(foot, "Start  $%s" % thousands(int(info["cost"])), func() -> void:
-			r.start_study(id)
-			_fill_window(), problem if problem != "" else "Start it now.")
-		b.disabled = problem != ""
-	if ready.is_empty() and later.is_empty():
+	for id in left:
+		_study_card(grid, id)
+	if left.is_empty():
 		_text(body, "Every study is done.", GOOD)
 	if not done.is_empty():
 		Readout.line(body, "Done: %d stud%s" % [done.size(), "y" if done.size() == 1 else "ies"], ", ".join(done), GOOD, 13)
 
 
-## What holds a study back, in a few words: "After X" or "Genome 20% of 50%".
+## What holds a study back, in a few words: "After Raptor", "After Red Mesa
+## Basin" (a survey, by its site) or "Genome 20% of 50%"; "" if nothing does
+## but money, a lab or the study under way.
 static func _study_blocker(id: String) -> String:
 	var r := Game.research
 	var info: Dictionary = Game.PALEO[id]
 	for need: String in info.get("needs", []):
 		if not r.studied.has(need):
-			return "After %s" % String(Game.PALEO[need]["name"]).get_slice(" ", 0)
+			return "After %s" % String(Game.PALEO[need]["name"]).trim_prefix("Survey ").trim_suffix(" Embryology")
 	var sp := String(info.get("species", ""))
 	if sp != "" and not r.can_hatch(sp):
 		return "Genome %d%% of %d%%" % [int(float(r.genome[sp]) * 100.0), int(Game.HATCH_GENOME * 100.0)]
@@ -3769,24 +4063,32 @@ const SPECIES_COLORS := [Color(0.55, 0.8, 0.45), Color(0.95, 0.45, 0.35), Color(
 
 
 ## The Dig sites tab: a card per site with what its fossils are likely to be.
+## A site not yet surveyed carries its survey at the foot of its card (Matt,
+## 2026-12-13: surveys folded in from the Studies tab), and field work that
+## adds dig teams follows the sites.
 func _fill_digs(body: VBoxContainer) -> void:
 	var r := Game.research
 	var labs := Game.count_buildings("lab")
 	Readout.stats(body, [
-		["Teams out", "%d of %d" % [r.expeditions.size(), r.max_expeditions()], UiKit.TEXT, "Studies like Field Camp add dig teams."],
+		["Teams out", "%d of %d" % [r.expeditions.size(), r.max_expeditions()], UiKit.TEXT, "Field work like Field Camp adds dig teams."],
 		["Fossils waiting", str(r.fossils_waiting()), WARN if r.fossils_waiting() > 0 and labs == 0 else UiKit.TEXT, "Fossils brought back and not yet decoded."],
-		["Fossil Labs", str(labs), WARN if labs == 0 else UiKit.TEXT, "Each lab decodes fossils and speeds up studies."],
+		["Fossil Labs", str(labs), WARN if labs == 0 else UiKit.TEXT, "Each lab decodes fossils and speeds up studies and surveys."],
 		["Digs done", str(r.completed), UiKit.TEXT, "Expeditions that came back."],
 	])
+	var left := _studies_left(_dig_study)
+	if not left.is_empty():
+		_study_slot_line(body)
 	var keys: Array = Game.SPECIES.keys()
 	for site: String in Game.DIG_SITES:
 		var info: Dictionary = Game.DIG_SITES[site]
 		var open := r.site_open(site)
+		var survey := Game.survey_for(site)
 		var out := {}
 		for x in r.expeditions:
 			if String(x["site"]) == site:
 				out = x
-		var card := Readout.card(body, GOOD if not out.is_empty() else (ACCENT if open else Color(0, 0, 0, 0)))
+		var busy := not out.is_empty() or (not open and _study_running(survey))
+		var card := Readout.card(body, GOOD if busy else (ACCENT if open else Color(0, 0, 0, 0)), "" if open else String(Game.PALEO[survey]["desc"]))
 		var top := HBoxContainer.new()
 		top.add_theme_constant_override("separation", 8)
 		card.add_child(top)
@@ -3794,12 +4096,14 @@ func _fill_digs(body: VBoxContainer) -> void:
 		t.text = String(info["name"])
 		t.add_theme_color_override("font_color", ACCENT if open else UiKit.DIM)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(t)
 		var finds: Vector2i = info["finds"]
 		var meta := Label.new()
 		meta.text = "%d-%d fossils, %s" % [finds.x, finds.y, _park_hours(float(info["days"]) * Game.DAY_LENGTH)]
 		meta.add_theme_font_size_override("font_size", UiKit.SMALL)
 		meta.add_theme_color_override("font_color", UiKit.DIM)
+		meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(meta)
 		if not out.is_empty():
 			top.add_child(UiKit.chip("Team out", GOOD))
@@ -3810,13 +4114,18 @@ func _fill_digs(body: VBoxContainer) -> void:
 				_fill_window(), problem if problem != "" else "Send a dig team.")
 			b.disabled = problem != ""
 		else:
-			top.add_child(UiKit.chip("Needs %s" % Game.PALEO[Game.survey_for(site)]["name"], UiKit.DIM))
+			top.add_child(UiKit.chip("Surveying" if _study_running(survey) else "Not surveyed", GOOD if _study_running(survey) else UiKit.DIM))
 		var parts: Array = []
 		for sp: String in info["species"]:
 			parts.append([String(Game.SPECIES[sp]["name"]), _site_share(site, sp), SPECIES_COLORS[keys.find(sp) % SPECIES_COLORS.size()]])
 		UiKit.stacked(card, parts, 10)
 		if not out.is_empty():
 			Readout.bars(card, [["Back in", 1.0 - float(out["left"]) / float(out["total"]), "", _park_hours(float(out["left"]))]], 1)
+		elif not open:
+			_study_foot(card, survey)
+	for id in left:
+		if not Game.PALEO[id].has("site"):
+			_study_card(body, id)
 
 
 # --- Frame update ------------------------------------------------------------
@@ -3832,7 +4141,12 @@ func _process(delta: float) -> void:
 	_money.text = "$%s" % thousands(Game.money)
 	_money.modulate = BAD if Game.money < 0 else Color.WHITE
 	var minutes := Game.clock_minutes()
-	_clock.text = "Day %d  %02d:%02d  %s" % [Game.day, minutes / 60, minutes % 60, Game.events.weather_name()]
+	var wet := Season.wet()
+	_clock.text = "Day %d, %s season  %02d:%02d  %s" % [Game.day, "wet" if wet else "dry", minutes / 60, minutes % 60, Game.events.weather_name()]
+	var grow := roundi(Season.rate() * 100.0) + Game.day * 1000
+	if grow != _clock_grow:
+		_clock_grow = grow
+		_clock.tooltip_text = Season.summary()
 	_clock.modulate = WARN if Game.events.is_stormy() else Color.WHITE
 	_guests.text = "Guests %d%s" % [Game.visitors.size(), "  (closed)" if Game.closed else ""]
 	_rating.text = "Rating %.1f" % Game.rating if Game.has_rating() else "Rating -"
@@ -3858,20 +4172,22 @@ func _process(delta: float) -> void:
 	# Panels are rebuilt on a timer, but never mid-click (that would eat the click).
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return
+	# Neither waits while the pointer rests on one of their tooltips (UiKit.reading_tip).
 	_fast_t -= delta
 	if _fast_t <= 0.0:
 		_fast_t = 0.3
-		_update_info()
+		if not (is_instance_valid(Game.selected) and UiKit.reading_tip(_info_body, 0.3)):
+			_update_info()
 	_slow_t -= delta
 	if _slow_t <= 0.0:
 		_slow_t = 1.0
 		_update_badges()
 		_drop_stale_messages()
 		# A mission's clock sits under the status bar: the messages go below it.
-		var clock := Game.mission != null and is_instance_valid(Game.mission) and Game.mission.status != "editing"
+		var clock := Game.in_mission() and Game.mission.status != "editing"
 		_messages.position.y = 108.0 if clock else 92.0
 		_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
-		if _window.visible:
+		if _window.visible and not UiKit.reading_tip(_window_body, 1.0):
 			_fill_window()
 
 
@@ -3887,6 +4203,10 @@ func _update_badges() -> void:
 		if not d.dead and (d.loose or d.sick or not d.problems().is_empty()):
 			trouble += 1
 	if Game.reserve:
+		if Game.plot != null and _dock.has("journal"):
+			if _window_kind == "journal":
+				Game.plot.mark_read()
+			(_dock["journal"] as IconButton).set_badge(Game.plot.unread)
 		return
 	(_dock["dinos"] as IconButton).set_badge(trouble + Game.research.hatchlings.size())
 	if _window_kind == "research":
@@ -4019,7 +4339,7 @@ func _fill_marketing(body: VBoxContainer) -> void:
 				_fill_window(), "%s\n$%s a day, $%s in all. Up to %d%% more guests once it has built up (half a day). It fades over %d days after it ends." % [String(info["desc"]), thousands(cost), thousands(cost * days), roundi(float(info["draw"]) * 100.0), int(Marketing.FADE_DAYS)])
 			b.disabled = mk.campaign_problem(a, days) != ""
 	_text(body, "Running now: $%s a day." % thousands(mk.campaign_cost()), DIM)
-	var mix := {"Child": 0, "Senior": 0, "thrill": 0, "wealthy": 0}
+	var mix := {"Child": 0, "Senior": 0, "wealthy": 0}
 	var n := 0
 	for v in Game.visitors:
 		if v.dead or v.staying:
@@ -4030,8 +4350,14 @@ func _fill_marketing(body: VBoxContainer) -> void:
 		if mix.has(v.audience):
 			mix[v.audience] += 1
 	if n > 0:
-		_text(body, "Guests now: children %d%%, seniors %d%%, thrill-seekers %d%%, wealthy %d%%." % [
-			roundi(100.0 * mix["Child"] / n), roundi(100.0 * mix["Senior"] / n), roundi(100.0 * mix["thrill"] / n), roundi(100.0 * mix["wealthy"] / n)], DIM)
+		_text(body, "Guests now: children %d%%, seniors %d%%, wealthy %d%%." % [
+			roundi(100.0 * mix["Child"] / n), roundi(100.0 * mix["Senior"] / n), roundi(100.0 * mix["wealthy"] / n)], DIM)
+	var tastes := Taste.mix()
+	if int(tastes["n"]) > 0:
+		var bits: Array[String] = []
+		for t in Taste.KINDS:
+			bits.append("%s %d%%" % [Taste.many(t).to_lower(), roundi(float(tastes[t]) * 100.0)])
+		_text(body, "Here for: %s." % ", ".join(bits), DIM)
 	_text(body, "")
 	_text(body, "Launch", ACCENT)
 	if not mk.launch.is_empty():
@@ -4100,12 +4426,14 @@ func _hold_height(box: Control) -> void:
 func _release_heights() -> void:
 	_window_body.custom_minimum_size.y = 0.0
 	_info_body.custom_minimum_size.y = 0.0
+	# The window grows both ways from its middle: its rows may move under the pointer.
+	UiKit.keep_hover(_window_body)
 
 
+## Empties a panel for its new rows; the control under the pointer stays
+## hovered through the rebuild (`UiKit.clear`).
 func _clear(box: Node) -> void:
-	for c in box.get_children():
-		box.remove_child(c)
-		c.queue_free()
+	UiKit.clear(box)
 
 
 func _text(parent: Node, text: String, color := Color.WHITE) -> Label:
@@ -4187,71 +4515,37 @@ func _update_toast(delta: float) -> void:
 ## when a new park starts (main); the game waits until it is closed.
 ## A new nature reserve: what it is, and the offer to stock it.
 func show_reserve_welcome() -> void:
-	if DisplayServer.get_name() == "headless" or _welcome != null:
+	if _welcome != null:
 		return
-	_welcome = CenterContainer.new()
-	_welcome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_welcome.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_welcome)
-	var panel := PanelContainer.new()
-	_welcome.add_child(panel)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	panel.add_child(col)
-	var title := _label(col, "A nature reserve")
-	title.add_theme_font_size_override("font_size", 22)
-	title.modulate = ACCENT
-	var text := _label(col, "No park, no guests and no money. The island belongs to the animals.\n\n"
-		+ "Release dinosaurs from the Herbivores and Carnivores tabs. They form herds and packs, graze, hunt, fight their rivals, breed, grow old and die. "
-		+ "The Livestock Feeder adds goats and pigs. Terrain shapes the ground, the water and the forest.\n\n"
-		+ "The Reserve window shows how the numbers go.")
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.custom_minimum_size = Vector2(520, 0)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	row.add_theme_constant_override("separation", 8)
-	col.add_child(row)
-	_button(row, "Stock the island for me", func() -> void:
-		var n: int = Game.wildlife.stock_island()
-		Game.post("%d animals released across the island." % n, "good")
-		_close_reserve_welcome(), "Releases herds of each herbivore, a raptor pack, a pair of each big carnivore and herds of goats and pigs.")
-	_button(row, "Start with an empty island", _close_reserve_welcome, "Close this and release what you like.")
-	if Game.speed > 0.0:
-		_welcome_speed = Game.speed
-		Game.speed = 0.0
+	var text := "No park, no guests and no money. The island belongs to the animals.\n\n" \
+		+ "Release dinosaurs from the Herbivores and Carnivores tabs. They form herds and packs, graze, hunt, fight their rivals, breed, grow old and die. " \
+		+ "The Livestock Feeder adds goats and pigs. Terrain shapes the ground, the water and the forest.\n\n" \
+		+ "The Reserve window shows how the numbers go."
+	_welcome = UiKit.modal(self, "A nature reserve", text, [
+		["Stock the island for me", func() -> void:
+			var n: int = Game.wildlife.stock_island()
+			Game.post("%d animals released across the island." % n, "good")
+			_close_reserve_welcome(), "Releases herds of each herbivore, a raptor pack, a pair of each big carnivore and herds of goats and pigs."],
+		["Start with an empty island", _close_reserve_welcome, "Close this and release what you like."]], true)
 
 
 func _close_reserve_welcome() -> void:
-	if _welcome == null:
-		return
-	_welcome.queue_free()
+	UiKit.close_modal(_welcome)
 	_welcome = null
-	if Game.speed == 0.0:
-		Game.set_speed(_welcome_speed)
 
 
 func show_welcome() -> void:
-	if DisplayServer.get_name() == "headless" or _welcome != null:
+	if _welcome != null or DisplayServer.get_name() == "headless":
 		return
 	var dave := Game.manager.ensure_name()
 	var paula := Game.paleo.ensure_name()
-	_welcome = CenterContainer.new()
-	_welcome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_welcome.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_welcome)
-	var panel := PanelContainer.new()
-	_welcome.add_child(panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
-	panel.add_child(col)
-	var title := _label(col, "Welcome to your island")
-	title.add_theme_font_size_override("font_size", 22)
-	title.modulate = ACCENT
 	for part: Array in [
 		["manager", "%s, park manager" % dave,
 			"Morning, boss. I'm %s. I'll run the park with you and tell you what I'd do next, from today until the place runs itself. " % dave
 			+ "The investors have already paid for the bare essentials: the Park Headquarters and the Park Entrance cost you nothing. The rest comes out of the $%s they have put in the bank.\n\n" % thousands(Game.money)
-			+ "They have one condition. The gates stay shut until there is something to see, so the entrance can't be built before we have an office and at least one dinosaur in an exhibit. Start with the Park Headquarters (Operations). I'll take you through it a step at a time, and you can ask me anything in the Manager window (N)."],
+			+ "They have one condition. The gates stay shut until there is something to see, so the entrance can't be built before we have an office and at least one dinosaur in an exhibit. Start with the Park Headquarters (Operations). I'll take you through it a step at a time, and you can ask me anything in the Manager window (%s)." % Keys.short("advice")],
 		["paleo", "%s, head paleontologist" % paula,
 			"And I'm %s. The dinosaurs are my side of things: digs, studies and hatching. I've brought one complete genome with me, %s, so give me a Hatchery and an enclosure and I'll have your first animal ready. If you have a question for me, ask %s. He knows where to find me." % [
 				paula, Game.SPECIES["edmontosaurus"]["name"], dave]]]:
@@ -4267,25 +4561,17 @@ func show_welcome() -> void:
 		var text := _label(says, String(part[2]))
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.custom_minimum_size = Vector2(520, 0)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
-	col.add_child(row)
-	_button(row, "Let's build a park", _close_welcome, "Close this and start.")
-	if Game.speed > 0.0:
-		_welcome_speed = Game.speed
-		Game.speed = 0.0
+	_welcome = UiKit.modal(self, "Welcome to your island", col, [["Let's build a park", _close_welcome, "Close this and start."]], true)
 
 
 func _close_welcome() -> void:
 	if _welcome == null:
 		return
-	_welcome.queue_free()
+	UiKit.close_modal(_welcome)
 	_welcome = null
-	if Game.speed == 0.0:
-		Game.set_speed(_welcome_speed)
+	# No tool picked for the player (Matt, 2026-12-13: let him think about
+	# how he wants to lay out the park first). Dave's advice points the way.
 	Game.manager.review()
-	if build_tool.tool == "select" and Game.count_buildings("hq") == 0:
-		build_tool.set_tool("building", "park_hq")
 
 
 # --- Messages with buttons (park manager's advice) ----------------------------
@@ -4555,7 +4841,7 @@ func _fill_manager(body: VBoxContainer) -> void:
 	head.add_theme_constant_override("separation", 10)
 	body.add_child(head)
 	head.add_child(Portrait.new("manager", 72.0))
-	var who := _text(head, "%s, park manager and chief adviser. He reviews the park every three park hours and re-checks one-click changes before making them. Research questions go through him to %s, the head paleontologist." % [m.ensure_name(), Game.paleo.ensure_name()], DIM)
+	var who := _text(head, "%s, park manager and chief adviser. He reviews the park every hour and a half and re-checks one-click changes before making them. Research questions go through him to %s, the head paleontologist." % [m.ensure_name(), Game.paleo.ensure_name()], DIM)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(head, "Review now", func() -> void:
 		m.review()

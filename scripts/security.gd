@@ -18,6 +18,10 @@ extends Node
 ## and the guest threshold are ours: nothing happens with fewer than
 ## MIN_GUESTS in the park, so a starter park is left alone. Nothing here is
 ## saved but the tallies. Its own RNG.
+##
+## On the tick (2026-12-12, docs/perf/tick-rest.md): the scenes' clocks, the
+## once-a-second round and the posts' carts step in `sim_tick` (slot
+## "security"), and `draw_frame` draws the carts between their ticks.
 
 const MIN_GUESTS := 40
 const SCENE_TYPES: Array[String] = ["restaurant", "resort"]
@@ -54,12 +58,14 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	_rng.seed = hash("security incidents")
+	_rng.seed = Sim.seed_of("security")
+	Sim.register("security", self)
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0 or Game.reserve:
+func sim_tick(dt: float) -> void:
+	for c in carts:
+		c.sim_tick(dt)
+	if not Game.has(&"park_events"):
 		return
 	for i in range(scenes.size() - 1, -1, -1):
 		var s := scenes[i]
@@ -94,6 +100,11 @@ func _process(delta: float) -> void:
 		elif THEFT.has(b.type):
 			if _rng.randf() < 1.0 / (float(THEFT[b.type][1]) * Game.DAY_LENGTH):
 				theft(b)
+
+
+func draw_frame(delta: float, alpha: float) -> void:
+	for c in carts:
+		c.draw_frame(delta, alpha)
 
 
 # --- Scenes ----------------------------------------------------------------------

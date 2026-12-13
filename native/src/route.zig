@@ -1,0 +1,499 @@
+//! Routes over the map's cells: the shortest way for a dinosaur (or anyone
+//! who walks where one can) and for a vehicle, found on the map itself. There
+//! is no graph to build or keep in step with the map: a search asks `Map`
+//! what is open as it goes, so it is right after any edit, and it only reads,
+//! so it can run inside a job on any thread with scratch space of its own.
+//!
+//! The rules are the engine graphs' that the game used before (AStar2D for
+//! dinosaurs, AStarGrid2D for vehicles), so a route costs what theirs did:
+//!   - a dinosaur steps to any of its eight neighbors `Map.canStep` allows (a
+//!     diagonal needs both side routes open), a straight step 1, a diagonal
+//!     the square root of 2;
+//!   - a vehicle steps onto any neighbor that is drivable, diagonally only
+//!     when both cells beside the step are too, and a step onto a cell costs
+//!     its length times the cell's weight: 1 on a road, `off_road` elsewhere.
+//!     It crosses a fence only through a gate, straight on (Matt,
+//!     2026-12-13: "No vehicles driving through fences anymore"): a straight
+//!     step needs the edge between the two cells clear or a gate
+//!     (`Map.gateBetween`), a diagonal all four edges round the corner it
+//!     passes clear of any fence (as `Map.fenced`);
+//!   - a bus is a vehicle that never crosses a fence, gates included (Matt,
+//!     2026-12-13: a bus full of guests stays out of the exhibits).
+//!
+//! A* with the octile distance, which never overestimates and is tighter
+//! than the straight line the engine used. A vehicle's search also knows how
+//! far every cell is from the nearest road (`Scratch.far`): a way that uses
+//! a road at all must first drive to one and at the end drive from one, off
+//! the road, and that is counted before the search has to find it out. It
+//! cuts the cells a vehicle's search looks at several times over. Costs are
+//! kept as two whole
+//! numbers, the weight of the straight steps and of the diagonal ones, so
+//! two routes of the same cost compare equal exactly and ties are broken by
+//! rule, not by rounding: nearest the goal first, then nearest the straight
+//! line from start to goal (routes over open ground run straight), then the
+//! lower cell. The same on every thread and every machine.
+const std = @import("std");
+const gd = @import("gdext.zig");
+const map_zig = @import("map.zig");
+const Map = map_zig.Map;
+const List = map_zig.List;
+
+const SQRT2: f64 = 1.4142135623730951;
+
+pub const Kind = enum { dinosaur, vehicle, bus };
+
+/// The eight steps: east, west, south, north, then the diagonals.
+pub const STEP_X = [8]i64{ 1, -1, 0, 0, 1, -1, 1, -1 };
+pub const STEP_Z = [8]i64{ 0, 0, 1, -1, 1, 1, -1, -1 };
+pub const EAST: u8 = 1;
+pub const WEST: u8 = 2;
+pub const SOUTH: u8 = 4;
+pub const NORTH: u8 = 8;
+pub const SOUTH_EAST: u8 = 16;
+pub const SOUTH_WEST: u8 = 32;
+pub const NORTH_EAST: u8 = 64;
+pub const NORTH_WEST: u8 = 128;
+
+const CLOSED: u8 = 0x80;
+/// "No road anywhere": further than any cell is from another (and room to add 1).
+const FAR_NONE: u16 = 30000;
+
+/// A cell waiting on the heap, as one number so the heap compares once:
+/// cost so far plus the least still to go (a double's bits order as the
+/// double does, from 0 up), then the least still to go, then how far the
+/// cell is off the straight line from start to goal, then the cell.
+const Entry = u128;
+const CELL_BITS = 20;
+/// The most cells a map may have for a search (1,024 a side).
+pub const CELLS_MOST: usize = 1 << CELL_BITS;
+
+inline fn entry(f: f64, least: f64, off_line: u64, cell: usize) Entry {
+    const near: u64 = @min(@as(u64, @intFromFloat(least * 16.0)), 0xFFFFFF);
+    const off: u64 = @min(off_line, 0xFFFFF);
+    const tie: u64 = (near << 40) | (off << CELL_BITS) | @as(u64, cell);
+    return (@as(u128, @as(u64, @bitCast(f))) << 64) | tie;
+}
+inline fn cellOf(e: Entry) usize {
+    return @intCast(e & (CELLS_MOST - 1));
+}
+
+/// What a search knows of a cell, side by side so that a cell and its
+/// neighbors in the row are one fetch.
+const Node = extern struct {
+    straight: u32, // cost so far: the straight steps' weight
+    diagonal: u32, // and the diagonal steps'
+    mark: u32, // == `round`: this search has reached the cell
+    via: u8, // the step it was reached by, and CLOSED
+    unused: u8,
+    /// For vehicles: how many steps the cell is from the nearest road cell
+    /// (0 on a road, FAR_NONE with no road on the map). Not a search's own:
+    /// kept until a road changes.
+    far: u16,
+};
+
+/// What one search needs to remember, kept between searches so nothing is
+/// allocated or cleared for a route. One a thread: never shared by two
+/// searches at once.
+pub const Scratch = struct {
+    nodes: []Node = &.{},
+    round: u32 = 0,
+    heap: List(Entry) = .{},
+    /// The map and its `road_rev` the nodes' `far` was worked out from.
+    far_of: ?*const Map = null,
+    far_rev: i64 = -1,
+    /// Cells the last search took off the heap, for measuring.
+    expanded: usize = 0,
+
+    pub fn free(self: *Scratch) void {
+        if (self.nodes.len != 0) gd.allocator.free(self.nodes);
+        self.heap.free();
+        self.* = .{};
+    }
+    fn fit(self: *Scratch, cells: usize) void {
+        if (self.nodes.len == cells) return;
+        const heap = self.heap;
+        self.heap = .{};
+        self.free();
+        self.heap = heap;
+        if (cells == 0) return;
+        self.nodes = gd.allocator.alloc(Node, cells) catch @trap();
+        @memset(self.nodes, std.mem.zeroes(Node));
+        self.round = 0;
+        self.far_of = null;
+    }
+    /// The road distances, worked out again if a road changed: two sweeps
+    /// over the map (about 0.2 ms on 256 cells).
+    fn roads(self: *Scratch, m: *const Map) void {
+        if (self.far_of == m and self.far_rev == m.road_rev) return;
+        self.far_of = m;
+        self.far_rev = m.road_rev;
+        const n: usize = @intCast(m.n);
+        const nodes = self.nodes;
+        for (nodes, m.flags) |*node, bits| node.far = if ((bits & map_zig.ROAD) != 0) 0 else FAR_NONE;
+        // Down the map: from the west, and the three cells to the north.
+        for (0..n) |z| {
+            for (0..n) |x| {
+                const i = z * n + x;
+                var v = nodes[i].far;
+                if (v == 0) continue;
+                if (x > 0) v = @min(v, nodes[i - 1].far + 1);
+                if (z > 0) {
+                    v = @min(v, nodes[i - n].far + 1);
+                    if (x > 0) v = @min(v, nodes[i - n - 1].far + 1);
+                    if (x + 1 < n) v = @min(v, nodes[i - n + 1].far + 1);
+                }
+                nodes[i].far = v;
+            }
+        }
+        // And back up: from the east, and the three to the south.
+        var z = n;
+        while (z > 0) {
+            z -= 1;
+            var x = n;
+            while (x > 0) {
+                x -= 1;
+                const i = z * n + x;
+                var v = nodes[i].far;
+                if (v == 0) continue;
+                if (x + 1 < n) v = @min(v, nodes[i + 1].far + 1);
+                if (z + 1 < n) {
+                    v = @min(v, nodes[i + n].far + 1);
+                    if (x + 1 < n) v = @min(v, nodes[i + n + 1].far + 1);
+                    if (x > 0) v = @min(v, nodes[i + n - 1].far + 1);
+                }
+                nodes[i].far = v;
+            }
+        }
+    }
+    fn begin(self: *Scratch, cells: usize) void {
+        self.fit(cells);
+        self.round +%= 1;
+        if (self.round == 0) {
+            for (self.nodes) |*node| node.mark = 0;
+            self.round = 1;
+        }
+        self.heap.clear();
+        self.expanded = 0;
+    }
+    // The heap has four children a cell: half the levels of a binary one.
+    fn push(self: *Scratch, e: Entry) void {
+        self.heap.push(e);
+        const h = self.heap.buf;
+        var at = self.heap.len - 1;
+        while (at > 0) {
+            const up = (at - 1) / 4;
+            if (e >= h[up]) break;
+            h[at] = h[up];
+            at = up;
+        }
+        h[at] = e;
+    }
+    fn pop(self: *Scratch) Entry {
+        const h = self.heap.buf;
+        const top = h[0];
+        self.heap.len -= 1;
+        const len = self.heap.len;
+        if (len == 0) return top;
+        const e = h[len];
+        var at: usize = 0;
+        while (true) {
+            const first = at * 4 + 1;
+            if (first >= len) break;
+            var kid = first;
+            const last = @min(first + 4, len);
+            var k = first + 1;
+            while (k < last) : (k += 1) {
+                if (h[k] < h[kid]) kid = k;
+            }
+            if (h[kid] >= e) break;
+            h[at] = h[kid];
+            at = kid;
+        }
+        h[at] = e;
+        return top;
+    }
+};
+
+inline fn value(straight: u64, diagonal: u64) f64 {
+    return @as(f64, @floatFromInt(straight)) + @as(f64, @floatFromInt(diagonal)) * SQRT2;
+}
+
+inline fn drivable(m: *const Map, i: usize) bool {
+    return (m.flags[i] & map_zig.WALK) != 0 or (m.bridge[i] & 3) >= map_zig.BRIDGE_ROAD;
+}
+
+/// The steps a dinosaur may take from cell (x, z), a bit a step (EAST ...
+/// NORTH_WEST, in the order of STEP_X and STEP_Z): `Map.canStep` to each
+/// neighbor, read straight off the grids.
+pub fn dinosaurSteps(m: *const Map, x: usize, z: usize) u8 {
+    const n: usize = @intCast(m.n);
+    if (x >= n or z >= n) return 0;
+    const e = m.openEast(x, z);
+    const w = x > 0 and m.openEast(x - 1, z);
+    const s = m.openSouth(x, z);
+    const nn = z > 0 and m.openSouth(x, z - 1);
+    var steps: u8 = 0;
+    if (e) steps |= EAST;
+    if (w) steps |= WEST;
+    if (s) steps |= SOUTH;
+    if (nn) steps |= NORTH;
+    if (e and s and m.openSouth(x + 1, z) and m.openEast(x, z + 1)) steps |= SOUTH_EAST;
+    if (w and s and m.openSouth(x - 1, z) and m.openEast(x - 1, z + 1)) steps |= SOUTH_WEST;
+    if (e and nn and m.openSouth(x + 1, z - 1) and m.openEast(x, z - 1)) steps |= NORTH_EAST;
+    if (w and nn and m.openSouth(x - 1, z - 1) and m.openEast(x - 1, z - 1)) steps |= NORTH_WEST;
+    return steps;
+}
+
+/// The steps a vehicle may take from cell (x, z): onto a drivable neighbor,
+/// diagonally only past two drivable cells (the vehicles' grid had the
+/// engine's "only if no obstacles" rule), across a fence only through a gate.
+pub fn vehicleSteps(m: *const Map, x: usize, z: usize) u8 {
+    return fencedSteps(m, x, z, wheelSteps(m, x, z), true);
+}
+
+/// The steps a bus may take from cell (x, z): a vehicle's, but none across
+/// a fence, not even at a gate.
+pub fn busSteps(m: *const Map, x: usize, z: usize) u8 {
+    return fencedSteps(m, x, z, wheelSteps(m, x, z), false);
+}
+
+/// The steps onto drivable cells from (x, z), whatever fences stand.
+fn wheelSteps(m: *const Map, x: usize, z: usize) u8 {
+    const n: usize = @intCast(m.n);
+    if (x >= n or z >= n) return 0;
+    const i = z * n + x;
+    const e = x + 1 < n and drivable(m, i + 1);
+    const w = x > 0 and drivable(m, i - 1);
+    const s = z + 1 < n and drivable(m, i + n);
+    const nn = z > 0 and drivable(m, i - n);
+    var steps: u8 = 0;
+    if (e) steps |= EAST;
+    if (w) steps |= WEST;
+    if (s) steps |= SOUTH;
+    if (nn) steps |= NORTH;
+    if (e and s and drivable(m, i + n + 1)) steps |= SOUTH_EAST;
+    if (w and s and drivable(m, i + n - 1)) steps |= SOUTH_WEST;
+    if (e and nn and drivable(m, i - n + 1)) steps |= NORTH_EAST;
+    if (w and nn and drivable(m, i - n - 1)) steps |= NORTH_WEST;
+    return steps;
+}
+
+/// `steps` less those across a fence: a straight one only through a gate
+/// (`gates`), a diagonal one only with the four edges round its corner clear.
+fn fencedSteps(m: *const Map, x: usize, z: usize, wheels: u8, gates: bool) u8 {
+    var steps = wheels;
+    if (steps == 0) return 0;
+    const ix: i64 = @intCast(x);
+    const iz: i64 = @intCast(z);
+    // The edges to the east, west, south and north of the cell.
+    const e = m.fenceBetween(ix, iz, ix + 1, iz) == map_zig.FENCE_NONE;
+    const w = m.fenceBetween(ix, iz, ix - 1, iz) == map_zig.FENCE_NONE;
+    const s = m.fenceBetween(ix, iz, ix, iz + 1) == map_zig.FENCE_NONE;
+    const nn = m.fenceBetween(ix, iz, ix, iz - 1) == map_zig.FENCE_NONE;
+    if (!e and !(gates and m.gateBetween(ix, iz, ix + 1, iz))) steps &= ~EAST;
+    if (!w and !(gates and m.gateBetween(ix, iz, ix - 1, iz))) steps &= ~WEST;
+    if (!s and !(gates and m.gateBetween(ix, iz, ix, iz + 1))) steps &= ~SOUTH;
+    if (!nn and !(gates and m.gateBetween(ix, iz, ix, iz - 1))) steps &= ~NORTH;
+    // A diagonal: the two edges of this cell it leaves by and the two of the
+    // cell it enters that face them.
+    if ((steps & SOUTH_EAST) != 0 and !(e and s and m.fenceBetween(ix + 1, iz, ix + 1, iz + 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz + 1, ix + 1, iz + 1) == map_zig.FENCE_NONE)) steps &= ~SOUTH_EAST;
+    if ((steps & SOUTH_WEST) != 0 and !(w and s and m.fenceBetween(ix - 1, iz, ix - 1, iz + 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz + 1, ix - 1, iz + 1) == map_zig.FENCE_NONE)) steps &= ~SOUTH_WEST;
+    if ((steps & NORTH_EAST) != 0 and !(e and nn and m.fenceBetween(ix + 1, iz, ix + 1, iz - 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz - 1, ix + 1, iz - 1) == map_zig.FENCE_NONE)) steps &= ~NORTH_EAST;
+    if ((steps & NORTH_WEST) != 0 and !(w and nn and m.fenceBetween(ix - 1, iz, ix - 1, iz - 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz - 1, ix - 1, iz - 1) == map_zig.FENCE_NONE)) steps &= ~NORTH_WEST;
+    return steps;
+}
+
+/// The zone of cell `i` for a ground vehicle (`Map.zone`): cells with the
+/// same number are joined by its steps (`vehicleSteps`, so through gates and
+/// never over a fence), -1 where no vehicle can be. Flooded again when the
+/// map has changed since (`Map.rev`). For the rangers' jobs: a jeep is only
+/// sent where it can drive (Matt, 2026-12-13: "If an exhibit has no gate
+/// then rangers can't access them via ground vehicle").
+pub fn zoneOf(m: *Map, i: i64) i32 {
+    if (m.n <= 0 or i < 0 or i >= m.n * m.n) return -1;
+    if (m.zone_rev != m.rev) floodZones(m);
+    return m.zone[@intCast(i)];
+}
+
+fn floodZones(m: *Map) void {
+    const n: usize = @intCast(m.n);
+    @memset(m.zone, -1);
+    var stack: List(i32) = .{};
+    defer stack.free();
+    var next: i32 = 0;
+    const in: i64 = @intCast(n);
+    const offset = [8]i64{ 1, -1, in, -in, in + 1, in - 1, 1 - in, -in - 1 };
+    for (0..n * n) |start| {
+        if (m.zone[start] >= 0 or !drivable(m, start)) continue;
+        m.zone[start] = next;
+        stack.clear();
+        stack.push(@intCast(start));
+        while (stack.len > 0) {
+            stack.len -= 1;
+            const i: usize = @intCast(stack.buf[stack.len]);
+            const steps = vehicleSteps(m, i % n, i / n);
+            inline for (0..8) |d| {
+                if ((steps & (@as(u8, 1) << d)) != 0) {
+                    const j: usize = @intCast(@as(i64, @intCast(i)) + offset[d]);
+                    if (m.zone[j] < 0) {
+                        m.zone[j] = next;
+                        stack.push(@intCast(j));
+                    }
+                }
+            }
+        }
+        next += 1;
+    }
+    m.zone_rev = m.rev;
+}
+
+/// The cheapest route from cell `from` to cell `to` (indices, z * n + x) for
+/// `kind`, into `out` cell by cell with both ends, or nothing if there is no
+/// way (or a cell is off the map). `from == to` is a route of one cell.
+/// `off_road` is the weight of a cell that is not road, for a vehicle or a
+/// bus (1 or more; a road weighs 1); a dinosaur's steps all weigh 1.
+///
+/// For a dinosaur, when the regions are flooded (`Map.settle()`, which the
+/// caller does before a job), two cells in different regions are answered at
+/// once: a region is exactly what a dinosaur can reach.
+pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64, off_road: u32, out: *List(i32)) void {
+    out.clear();
+    s.expanded = 0;
+    if (m.n <= 0) return;
+    const n: usize = @intCast(m.n);
+    const cells = n * n;
+    if (cells > CELLS_MOST) return;
+    if (from < 0 or to < 0 or from >= @as(i64, @intCast(cells)) or to >= @as(i64, @intCast(cells))) return;
+    const start: usize = @intCast(from);
+    const goal: usize = @intCast(to);
+    if (start == goal) {
+        out.push(@intCast(start));
+        return;
+    }
+    switch (kind) {
+        .dinosaur => {
+            if ((m.flags[start] & m.flags[goal] & map_zig.WALK) == 0) return;
+            if (!m.regions_dirty and m.region[start] != m.region[goal]) return;
+        },
+        .vehicle, .bus => if (!drivable(m, goal)) return,
+    }
+    const wheels = kind != .dinosaur;
+    const heavy: u32 = if (wheels) @max(1, off_road) else 1;
+    const sx: i64 = @intCast(start % n);
+    const sz: i64 = @intCast(start / n);
+    const gx: i64 = @intCast(goal % n);
+    const gz: i64 = @intCast(goal / n);
+    const in: i64 = @intCast(n);
+    const offset = [8]i64{ 1, -1, in, -in, in + 1, in - 1, 1 - in, -in - 1 };
+
+    s.begin(cells);
+    // A vehicle's way that touches a road has at least this many steps off
+    // it at the goal's end (see the head of the file).
+    var goal_far: u64 = 0;
+    if (wheels) {
+        s.roads(m);
+        goal_far = s.nodes[goal].far;
+    }
+    const nodes = s.nodes;
+    const round = s.round;
+    nodes[start].mark = round;
+    nodes[start].straight = 0;
+    nodes[start].diagonal = 0;
+    nodes[start].via = 0;
+    s.push(entry(0.0, 0.0, 0, start));
+    var found = false;
+    while (s.heap.len > 0) {
+        const i = cellOf(s.pop());
+        if ((nodes[i].via & CLOSED) != 0) continue;
+        nodes[i].via |= CLOSED;
+        s.expanded += 1;
+        if (i == goal) {
+            found = true;
+            break;
+        }
+        const x = i % n;
+        const z = i / n;
+        const steps = switch (kind) {
+            .dinosaur => dinosaurSteps(m, x, z),
+            .vehicle => vehicleSteps(m, x, z),
+            .bus => busSteps(m, x, z),
+        };
+        if (steps == 0) continue;
+        const here_s = nodes[i].straight;
+        const here_d = nodes[i].diagonal;
+        inline for (0..8) |d| {
+            if ((steps & (@as(u8, 1) << d)) != 0) step: {
+                const j: usize = @intCast(@as(i64, @intCast(i)) + offset[d]);
+                const weight: u32 = if (wheels and (m.flags[j] & map_zig.ROAD) == 0) heavy else 1;
+                const ns = here_s + (if (d < 4) weight else 0);
+                const nd = here_d + (if (d < 4) 0 else weight);
+                const node = &nodes[j];
+                if (node.mark == round) {
+                    // A dinosaur's estimate never drops by more than the step
+                    // costs, so a cell taken off the heap is done with. A
+                    // vehicle's can (rarely): a better way to a done cell opens it again.
+                    if (kind == .dinosaur and (node.via & CLOSED) != 0) break :step;
+                    if (ns == node.straight and nd == node.diagonal) break :step;
+                    if (!(value(ns, nd) < value(node.straight, node.diagonal))) break :step;
+                }
+                node.mark = round;
+                node.straight = ns;
+                node.diagonal = nd;
+                node.via = d;
+                // The least still to go: diagonal steps while both axes are off, then straight ones.
+                const jx: i64 = @as(i64, @intCast(x)) + STEP_X[d];
+                const jz: i64 = @as(i64, @intCast(z)) + STEP_Z[d];
+                const ax: u64 = @abs(jx - gx);
+                const az: u64 = @abs(jz - gz);
+                const lo = @min(ax, az);
+                const hi = @max(ax, az);
+                // The weight still to go, at least: of straight steps and of diagonal ones.
+                var least_s = hi - lo;
+                var least_d = lo;
+                if (wheels and heavy > 1) {
+                    // Off the road all the way (every step heavy), or off it
+                    // to a road and off it again at the goal: the lesser.
+                    const here_far: u64 = node.far;
+                    const off_steps = (if (here_far > 0) here_far - 1 else 0) + goal_far;
+                    if (value(hi - lo, lo) <= @as(f64, @floatFromInt(off_steps))) {
+                        least_s *= heavy;
+                        least_d *= heavy;
+                    } else least_s += (heavy - 1) * off_steps;
+                }
+                const off_line: u64 = @abs((jx - gx) * (sz - gz) - (sx - gx) * (jz - gz));
+                s.push(entry(value(ns + least_s, nd + least_d), value(least_s, least_d), off_line, j));
+            }
+        }
+    }
+    if (!found) return;
+    // Back from the goal by the steps taken, then turned round.
+    var at = goal;
+    while (true) {
+        out.push(@intCast(at));
+        if (at == start) break;
+        const d: usize = nodes[at].via & 7;
+        at = @intCast(@as(i64, @intCast(at)) - offset[d]);
+    }
+    std.mem.reverse(i32, out.buf[0..out.len]);
+}
+
+/// What a route costs by the rules above, for a test: the sum of its steps
+/// (a step onto a cell costs its length times the cell's weight for a
+/// vehicle or a bus). -1 if two cells in a row are not neighbors.
+pub fn cost(m: *const Map, comptime kind: Kind, route: []const i64, off_road: u32) f64 {
+    const n: i64 = m.n;
+    var straight: u64 = 0;
+    var diagonal: u64 = 0;
+    var k: usize = 1;
+    while (k < route.len) : (k += 1) {
+        const a = route[k - 1];
+        const b = route[k];
+        if (a < 0 or b < 0 or a >= n * n or b >= n * n) return -1.0;
+        const dx = @abs(@mod(b, n) - @mod(a, n));
+        const dz = @abs(@divFloor(b, n) - @divFloor(a, n));
+        if (dx > 1 or dz > 1 or dx + dz == 0) return -1.0;
+        const weight: u64 = if (kind != .dinosaur and (m.flags[@intCast(b)] & map_zig.ROAD) == 0) @max(1, off_road) else 1;
+        if (dx + dz == 2) diagonal += weight else straight += weight;
+    }
+    return value(straight, diagonal);
+}

@@ -52,58 +52,111 @@ var _legs := 0
 var _scan := 0.0
 var _lunge := 0.0
 var _rest := 0.0
+## Surveys shared by every swimmer: (map's graph version, region) -> the
+## water's `parent` map. A reserve's water is the whole island's lakes, the
+## same for every swimmer, and a survey of it took about 45 ms (a hitch each
+## time another swimmer went for its first swim, 2026-12-13). Read only: a
+## swimmer's `parent` is one of these and is never changed in place.
+static var _surveys := {}
+static var _survey_keys := {}
+static var _surveys_version := -1
 
 
 func survey(r: int) -> void:
 	var map := Game.map
 	if version == map.graph_version and region == r:
 		return
-	parent.clear()
 	version = map.graph_version
 	region = r
+	if _surveys_version != version:
+		_surveys_version = version
+		_surveys.clear()
+		_survey_keys.clear()
+	var key := Vector2i(r, 1 if Game.reserve else 0)
+	if _surveys.has(key):
+		parent = _surveys[key]
+		return
+	parent = {}
+	_surveys[key] = parent
 	var wild := Game.reserve and r >= 0
 	if not map.is_exhibit(r) and not wild:
 		return
-	var seen := {}
-	for id in map.region_shore.get(r, PackedInt32Array()):
-		var shore := map.cell_of(id)
-		for dir in ParkMap.DIRS4:
-			var first := shore + dir
-			if seen.has(first) or not _open_water(shore, first):
+	# The arrays themselves, by cell index: a reserve's lakes are tens of
+	# thousands of cells, and a call a cell and step cost tens of ms.
+	var n := map.n
+	map.region_of(Vector2i.ZERO)   # regions settled first
+	var water := map.water
+	var bridge := map.bridge
+	var sea := map.sea
+	var reg := map.region
+	var fh := map.fence_h
+	var fv := map.fence_v
+	var seen := PackedByteArray()
+	seen.resize(n * n)
+	for id: int in map.region_shore.get(r, PackedInt32Array()):
+		var sx := id % n
+		var sz := id / n
+		for k in 4:
+			var fx := sx + _DX[k]
+			var fz := sz + _DZ[k]
+			if fx < 0 or fz < 0 or fx >= n or fz >= n:
 				continue
-			if wild and map.sea[map.idx_v(first)] == 1:
+			var fi := fz * n + fx
+			if seen[fi] == 1 or water[fi] != 1 or bridge[fi] != 0 or _fence(fh, fv, n, sx, sz, fx, fz):
 				continue
-			var roots := {first: shore}
-			var cells: Array[Vector2i] = [first]
-			seen[first] = true
+			if wild and sea[fi] == 1:
+				continue
+			var roots := {Vector2i(fx, fz): Vector2i(sx, sz)}
+			var cells := PackedInt32Array([fi])
+			seen[fi] = 1
 			var enclosed := true
 			var landed := {}
 			var i := 0
 			while i < cells.size():
-				var c := cells[i]
+				var ci := cells[i]
 				i += 1
-				for step in ParkMap.DIRS4:
-					var next := c + step
-					if map.fence_between(c, next) > 0.0:
+				var cx := ci % n
+				var cz := ci / n
+				for step in 4:
+					var nx := cx + _DX[step]
+					var nz := cz + _DZ[step]
+					if _fence(fh, fv, n, cx, cz, nx, nz):
 						continue
-					if not map.in_bounds(next):
+					if nx < 0 or nz < 0 or nx >= n or nz >= n:
 						enclosed = false
-					elif map.is_walkable(next):
+						continue
+					var ni := nz * n + nx
+					if water[ni] == 1 and bridge[ni] == 0:
+						# Open water (never walkable).
+						if seen[ni] == 0:
+							seen[ni] = 1
+							roots[Vector2i(nx, nz)] = Vector2i(cx, cz)
+							cells.append(ni)
+					elif map.is_walkable(Vector2i(nx, nz)):
 						# Dry land that is not the exhibit: the far bank, or an
 						# island (land cut off by water is a region of its own).
-						var other := map.region_of(next)
+						var other := reg[ni]
 						if other != r:
 							landed[other] = true
-					elif not seen.has(next) and _open_water(c, next):
-						seen[next] = true
-						roots[next] = c
-						cells.append(next)
 			for other: int in landed:
 				if not enclosed:
 					break
 				enclosed = _is_island(other, roots)
 			if enclosed:
 				parent.merge(roots)
+
+
+const _DX: Array[int] = [1, -1, 0, 0]
+const _DZ: Array[int] = [0, 0, 1, -1]
+
+
+## ParkMap.fence_between(a, b) > 0 for neighbors, from the fence arrays.
+static func _fence(fh: PackedFloat32Array, fv: PackedFloat32Array, n: int, ax: int, az: int, bx: int, bz: int) -> bool:
+	if ax == bx:
+		var z := maxi(az, bz)
+		return ax >= 0 and ax < n and z >= 0 and z <= n and fh[z * n + ax] > 0.0
+	var x := maxi(ax, bx)
+	return az >= 0 and az < n and x >= 0 and x <= n and fv[az * (n + 1) + x] > 0.0
 
 
 ## Land in the pool `pool` (its cells as keys) that leads nowhere else: not the
@@ -137,8 +190,8 @@ func start(d: Dinosaur) -> bool:
 	if parent.is_empty():
 		return _start_wade(d)
 	mode = "swim"
-	var keys := parent.keys()
-	var target: Vector2i = keys.pick_random()
+	var keys := pool_cells()
+	var target: Vector2i = Animals.pick(keys)
 	if d.wants_fish() and Game.fishery != null:
 		# Going for fish: to the water with the most of them (Fishery).
 		target = Game.fishery.best_of(keys, d.cell())
@@ -146,7 +199,7 @@ func start(d: Dinosaur) -> bool:
 		# The whole island's lakes are its water: it takes one that is near.
 		var here := d.cell()
 		for k in 10:
-			var other: Vector2i = keys.pick_random()
+			var other: Vector2i = Animals.pick(keys)
 			if other.distance_squared_to(here) < target.distance_squared_to(here):
 				target = other
 	path.clear()
@@ -159,6 +212,18 @@ func start(d: Dinosaur) -> bool:
 	trip_version = version
 	d.state = Dinosaur.State.TO_SWIM
 	return true
+
+
+## The cells of the water in `parent`, made once a survey for everyone.
+func pool_cells() -> Array:
+	var key := Vector2i(region, 1 if Game.reserve else 0)
+	var mine := is_same(_surveys.get(key), parent)
+	var have: Variant = _survey_keys.get(key) if mine else null
+	if have == null:
+		have = parent.keys()
+		if mine:
+			_survey_keys[key] = have
+	return have
 
 
 ## Whether this animal has water to swim in where it is.
@@ -180,42 +245,17 @@ func lurk(d: Dinosaur) -> int:
 ## Prey an ambusher lying in the water would surge at: livestock or a dinosaur
 ## it could take, alive on the land it came in from and within AMBUSH_REACH.
 func _ambush_prey(d: Dinosaur) -> Object:
-	var map := Game.map
-	var home := map.region_of(bank)
+	var home := Game.map.region_of(bank)
 	if home < 0:
 		return null
-	var best: Object = null
-	var best_d := AMBUSH_REACH * AMBUSH_REACH
-	if Game.livestock != null:
-		var a := Game.livestock.nearest(d.position, home, false)
-		if a != null and d.position.distance_squared_to(a.position) < best_d:
-			best = a
-			best_d = d.position.distance_squared_to(a.position)
-	# In a park it turns on the animals it lives with only when no feeder keeps it.
-	if not Game.reserve and Livestock.feeders_in(home) > 0:
-		return best
-	var might := Game.wildlife._might(d) if Game.reserve else Vector2.ZERO
-	for o in Game.dinosaurs:
-		if o == d or o.dead or o.carried or o.species == d.species:
-			continue
-		var dist := d.position.distance_squared_to(o.position)
-		if dist >= best_d or map.region_of(o.cell()) != home:
-			continue
-		if Game.reserve:
-			if not Game.wildlife._takes(d, o, might):
-				continue
-		elif o.is_carnivore() or o.rated_health() > d.rated_health() * 2.4:
-			continue
-		best = o
-		best_d = dist
-	return best
+	return Predation.ambush(d, home)
 
 
 func _end_lunge(d: Dinosaur) -> void:
 	d._target = null
 	d._speed = 0.0
 	_rest = AMBUSH_REST
-	_float = randf_range(6.0, 12.0)
+	_float = Animals.rng.randf_range(6.0, 12.0)
 	d.state = Dinosaur.State.SWIM if Game.map.is_water(d.cell()) else Dinosaur.State.RETURN_BANK
 
 
@@ -227,6 +267,11 @@ func _step_lunge(d: Dinosaur, dt: float) -> void:
 	_lunge += dt
 	if t == null or not is_instance_valid(t) or t.dead or _lunge > AMBUSH_TIME:
 		_end_lunge(d)
+		return
+	if t is Player and (t as Player).in_water():
+		# He took to the water: after him there.
+		d.state = Dinosaur.State.HUNT
+		begin_chase(d)
 		return
 	var home := map.region_of(bank)
 	var prey: Vector3 = t.position
@@ -293,6 +338,8 @@ func _land(d: Dinosaur) -> void:
 func step(d: Dinosaur, dt: float) -> void:
 	var map := Game.map
 	var c := d.cell()
+	if _look_for_owner(d, dt):
+		return
 	if mode == "wade":
 		_step_wade(d, dt)
 		return
@@ -351,12 +398,12 @@ func step(d: Dinosaur, dt: float) -> void:
 				d._timer = 2.2
 			elif _float < 0.0:
 				# Not hungry: it lies in the water a while before coming out.
-				_float = randf_range(30.0, 70.0) if lurks else randf_range(8.0, 18.0)
+				_float = Animals.rng.randf_range(30.0, 70.0) if lurks else Animals.rng.randf_range(8.0, 18.0)
 			else:
 				_float -= dt
 				d.thirst = maxf(0.0, d.thirst - dt / 6.0)
 				if _float <= 0.0 and lurks and d.hunger > AMBUSH_FROM:
-					_float = randf_range(20.0, 40.0)   # still hungry: it waits on
+					_float = Animals.rng.randf_range(20.0, 40.0)   # still hungry: it waits on
 				if _float <= 0.0:
 					d.state = Dinosaur.State.RETURN_BANK
 					d._timer = 0.0
@@ -436,7 +483,7 @@ func _find_exit(start_cell: Vector2i, main_only := false) -> void:
 					previous[next] = c
 					cells.append(next)
 				continue
-			if _open_water(c, next) and not (Game.reserve and map.is_sea(next)):
+			if _open_water(c, next) and not (Game.reserve and map.is_sea(next) and not map.is_sea(start_cell)):
 				previous[next] = c
 				cells.append(next)
 	if fallback != ParkMap.NO_CELL:
@@ -532,7 +579,7 @@ func _start_wade(d: Dinosaur) -> bool:
 	var best_d := 30.0 * 30.0
 	for id in shore:
 		var c := map.cell_of(id)
-		var dist := float(here.distance_squared_to(c)) * randf_range(0.6, 1.4)
+		var dist := float(here.distance_squared_to(c)) * Animals.rng.randf_range(0.6, 1.4)
 		if dist >= best_d:
 			continue
 		for dir in ParkMap.DIRS4:
@@ -555,7 +602,7 @@ func _start_wade(d: Dinosaur) -> bool:
 	var target := first
 	var keys := prev.keys()
 	for k in 4:
-		var c: Vector2i = keys.pick_random()
+		var c: Vector2i = Animals.pick(keys)
 		if c.distance_squared_to(best) > target.distance_squared_to(best):
 			target = c
 	path.clear()
@@ -569,7 +616,7 @@ func _start_wade(d: Dinosaur) -> bool:
 		return false
 	mode = "wade"
 	_home_cell = best
-	_legs = randi_range(0, 2)
+	_legs = Animals.rng.randi_range(0, 2)
 	trip_version = map.graph_version
 	d.state = Dinosaur.State.TO_SWIM
 	return true
@@ -597,7 +644,7 @@ func _wade_out(d: Dinosaur, from: Vector2i, far: bool) -> void:
 			continue
 		var out := exits[0]
 		if far:
-			out = exits.pick_random()
+			out = Animals.pick(exits)
 		else:
 			for e in exits:
 				if e.distance_squared_to(from) < out.distance_squared_to(from):
@@ -647,7 +694,7 @@ func _step_wade(d: Dinosaur, dt: float) -> void:
 			if path.is_empty():
 				return   # shut in by fences: it waits where it stands
 		elif _float < 0.0:
-			_float = randf_range(5.0, 12.0)
+			_float = Animals.rng.randf_range(5.0, 12.0)
 			d._speed = 0.0
 			return
 		else:
@@ -662,14 +709,14 @@ func _step_wade(d: Dinosaur, dt: float) -> void:
 			if _legs >= 0:
 				# On through the water to another spot.
 				var prev := _wade_flood(c, d.wade_depth(), 5)
-				var target: Vector2i = prev.keys().pick_random()
+				var target: Vector2i = Animals.pick(prev.keys())
 				while target != c:
 					path.push_front(target)
 					target = prev[target]
 				if not path.is_empty():
 					return
 			d.state = Dinosaur.State.RETURN_BANK
-			_wade_out(d, c, randf() < 0.6)
+			_wade_out(d, c, Animals.rng.randf() < 0.6)
 			return
 	if path.is_empty():
 		return
@@ -695,3 +742,412 @@ func _step_wade(d: Dinosaur, dt: float) -> void:
 		if path.is_empty() and not map.is_water(next):
 			finish(d)
 			d._speed = want * 0.6
+
+
+# --- After the owner in the water ------------------------------------------------
+# Matt, 2026-12-13: "Make sure deinosuchus attacks player while swimming if he
+# would be disposed to attack the player on land. Right now all carnivores seem
+# to give up when the player enters water." Open water is in no region, so a
+# hunter's check that he stood on its own ground failed the moment he stepped
+# in, and an animal already in the water never looked for him at all.
+#
+# Now the water he is in belongs to every region whose bank it reaches without
+# a fence (`owner_touches`), so the hunters of those regions keep after him.
+# A hunter goes there by land to the bank of his water nearest him, and from
+# there moves cell by cell through the water (`mode` "chase", the animal still
+# in `State.HUNT`): a swimmer (the Deinosuchus, the Spinosaurus) anywhere in its
+# own water (a park: its enclosed pool, `parent`; a reserve: any lake, pond or
+# the sea), and every hunter into water no deeper than `Dinosaur.wade_depth()`
+# (a tyrannosaur to about 3.5 m, a raptor under a meter). It bites from the
+# water as on land. Where it cannot get within a bite of him it waits at the
+# nearest point it can stand, following him along the bank, for
+# `BANK_WAIT` x (1 + hunger) game-seconds, and then leaves him alone while he
+# stays in the water for `BANK_SNUB`. It never lands on ground that is not its
+# own region, and once the chase is over it goes back to its own bank as a
+# wader or a swimmer does. A lurking ambusher (the Deinosuchus) sees him on its
+# bank within AMBUSH_REACH and surges at him as at any prey there. The figures
+# are ours.
+const BANK_WAIT := 30.0        # game-seconds, times (1 + hunger), it waits at the bank
+const BANK_SNUB := 60.0        # and then how long it leaves him be in the water
+const CHASE_SWIM := 0.75       # a swimmer's speed in deep water, times its run
+const CHASE_CELLS := 1200      # most cells one plan of the way looks at
+const OWNER_FLOOD := 1500      # most water cells looked at round him
+const CHASE_PLAN := 0.5        # game-seconds between plans of the way
+const OWNER_LOOK := 0.5        # game-seconds between looks for him from the water
+
+var snub := 0.0                # game-seconds it leaves him be in the water (`BANK_SNUB`)
+var afloat := false            # chasing: swimming, not wading (drawing)
+var _wait := 0.0
+var _plan_t := 0.0
+var _owner_t := 0.0
+var _direct := false           # chasing: nothing in the way, straight at him
+var _short := false            # chasing: it cannot get within a bite of him
+
+# The water round him, once for every hunter: its cells as reached from his
+# (steps), and the dry cells beside it by region (`_o_banks`, `_o_bank_set`).
+static var _o_map := 0         # the map's instance id
+static var _o_cell := ParkMap.NO_CELL
+static var _o_version := -1
+static var _o_steps := {}
+static var _o_banks := {}
+static var _o_bank_set := {}
+
+
+## Whether the water he stands or swims in reaches a bank of region `r`
+## (with no fence between, as far as a hunter could still be after him).
+static func owner_touches(pl: Player, r: int) -> bool:
+	if r < 0:
+		return false
+	_owner_flood(pl)
+	return _o_banks.has(r)
+
+
+## The dry cells of region `r` beside the water he is in.
+static func owner_banks(pl: Player, r: int) -> Array:
+	_owner_flood(pl)
+	return _o_banks.get(r, [])
+
+
+static func _owner_flood(pl: Player) -> void:
+	var map := Game.map
+	var start := map.world_to_cell(pl.position)
+	if _o_map == map.get_instance_id() and _o_version == map.graph_version:
+		# Still the water flooded last: it is enough while he is near where it started.
+		if start == _o_cell or (_o_steps.has(start) and maxi(absi(start.x - _o_cell.x), absi(start.y - _o_cell.y)) <= 3):
+			return
+	_o_map = map.get_instance_id()
+	_o_cell = start
+	_o_version = map.graph_version
+	_o_steps.clear()
+	_o_banks.clear()
+	_o_bank_set.clear()
+	if not map.is_water(start) or map.is_bridge(start):
+		return
+	var span := ceili(Player.outran() / Game.CELL) + 2
+	var cells: Array[Vector2i] = [start]
+	_o_steps[start] = 0
+	var i := 0
+	while i < cells.size():
+		var c := cells[i]
+		i += 1
+		var s := int(_o_steps[c]) + 1
+		for dir in ParkMap.DIRS4:
+			var next := c + dir
+			if _o_steps.has(next) or _o_bank_set.has(next) or not map.in_bounds(next):
+				continue
+			if absi(next.x - start.x) > span or absi(next.y - start.y) > span or map.fence_between(c, next) > 0.0:
+				continue
+			if map.is_water(next):
+				if not map.is_bridge(next) and cells.size() < OWNER_FLOOD:
+					_o_steps[next] = s
+					cells.append(next)
+			elif map.is_walkable(next):
+				var r := map.region_of(next)
+				if r >= 0:
+					_o_bank_set[next] = r
+					if not _o_banks.has(r):
+						_o_banks[r] = []
+					(_o_banks[r] as Array).append(next)
+
+
+## A hunter on land after him in the water: on a bank of his water it takes
+## to the water after him (true, `mode` "chase" from now), else it makes for
+## the bank of its own region nearest him. False if it has no way there.
+func to_owner_water(d: Dinosaur, pl: Player) -> bool:
+	var map := Game.map
+	_owner_flood(pl)
+	var home := d.exhibit_region()
+	var here := d.cell()
+	if d._in_water() or int(_o_bank_set.get(here, -1)) == home:
+		begin_chase(d)
+		return true
+	var best := ParkMap.NO_CELL
+	var best_d := INF
+	for c: Vector2i in owner_banks(pl, home):
+		var p := map.cell_center(c)
+		var dist := Vector2(p.x - pl.position.x, p.z - pl.position.z).length_squared()
+		if dist < best_d:
+			best_d = dist
+			best = c
+	if best == ParkMap.NO_CELL:
+		return false
+	if here == best:
+		begin_chase(d)
+		return true
+	return d._route_to(best)
+
+
+## From now on it goes after him through the water (or, from the water, to
+## him on the bank): `step_chase` each tick while `chasing`.
+func begin_chase(d: Dinosaur) -> void:
+	var map := Game.map
+	var c := d.cell()
+	if map.is_walkable(c) and not map.is_water(c):
+		bank = c
+	elif bank == ParkMap.NO_CELL or map.region_of(bank) < 0:
+		bank = d.home_cell
+	_home_cell = bank
+	path.clear()
+	d._route.clear()
+	_float = -1.0
+	_wait = 0.0
+	_plan_t = 0.0
+	_direct = false
+	_short = false
+	mode = "chase" if d._in_water() or (Game.player != null and Game.player.in_water()) else ""
+
+
+## Whether its chase in the water goes on this tick: it is after him, and it
+## is in the water, or he is and it stands on a bank of his water.
+func chasing(d: Dinosaur) -> bool:
+	if d.state != Dinosaur.State.HUNT or not (d._target is Player):
+		return false
+	if d._in_water():
+		return true
+	var pl := d._target as Player
+	if not pl.in_water():
+		return false
+	_owner_flood(pl)
+	return int(_o_bank_set.get(d.cell(), -1)) == Game.map.region_of(bank)
+
+
+## The chase is over (it gave up, caught him, or he is out on its land): out
+## of the water as a wader or a swimmer comes out, back to its own bank.
+func end_chase(d: Dinosaur) -> void:
+	path.clear()
+	_wait = 0.0
+	afloat = false
+	var c := d.cell()
+	if not d._in_water():
+		mode = ""
+		return
+	_home_cell = bank
+	# A swimmer in its own water swims back; one out of it (a park's open
+	# lake) wades back to its exhibit, as does every other hunter.
+	var own := Game.reserve
+	if swims and not own:
+		survey(Game.map.region_of(bank))
+		own = parent.has(c)
+	mode = "swim" if swims and own else "wade"
+	trip_version = -1
+	if d.state not in Dinosaur.WATER_STATES:
+		d.state = Dinosaur.State.RETURN_BANK
+
+
+## Gives the chase up: it was not won in time, or it waited at the bank long
+## enough (`snubbed`: it then leaves him be in the water a while).
+func _give_up(d: Dinosaur, snubbed: bool) -> void:
+	d.state = Dinosaur.State.IDLE
+	d._target = null
+	d._route.clear()
+	d._speed = 0.0
+	if snubbed:
+		snub = BANK_SNUB
+	end_chase(d)
+
+
+## Whether it may be in cell `c` on the chase, coming from its neighbor `from`.
+func _may_be(d: Dinosaur, from: Vector2i, c: Vector2i) -> bool:
+	var map := Game.map
+	if c == from:
+		return true
+	if map.fenced(from, c):
+		return false
+	if map.is_water(c):
+		return not map.is_bridge(c) and _deep_ok(d, c)
+	return map.is_walkable(c) and map.region_of(c) == map.region_of(bank)
+
+
+## Water it can be in on the chase: no deeper than it wades, or a swimmer's
+## own water (a park: its pool; a reserve: any).
+func _deep_ok(d: Dinosaur, c: Vector2i) -> bool:
+	if swims and (Game.reserve or parent.has(c)):
+		return true
+	return _depth(c) <= d.wade_depth()
+
+
+## Nothing but water or open ground and no fence on the straight line to `p`.
+func _line_ok(d: Dinosaur, p: Vector3, standing: bool) -> bool:
+	var map := Game.map
+	var steps := ceili(d._flat_dist(p) / (Game.CELL * 0.45))
+	var last := d.cell()
+	for i in range(1, steps + 1):
+		var next := map.world_to_cell(d.position.lerp(p, float(i) / steps))
+		if next != last:
+			if standing:
+				if not _may_be(d, last, next):
+					return false
+			elif map.fenced(last, next) or not (map.is_water(next) or map.is_walkable(next)):
+				return false
+		last = next
+	return true
+
+
+## The way through the water: straight at him if nothing is in the way, else
+## a search from where it is over the cells it may be in (water it can be in
+## and its own region's banks) for the one nearest him.
+func _plan_chase(d: Dinosaur, pl: Player) -> void:
+	var map := Game.map
+	path.clear()
+	if swims and not Game.reserve:
+		survey(map.region_of(bank))
+	var reach := 3.4 * d.size() + 1.2
+	var goal := pl.position
+	_direct = _line_ok(d, goal, true)
+	if _direct:
+		_short = false
+		return
+	var here := d.cell()
+	var target := map.world_to_cell(goal)
+	var span := ceili(Player.outran() / Game.CELL)
+	var prev := {here: here}
+	var cells: Array[Vector2i] = [here]
+	var best := here
+	var best_d := Vector2(map.cell_center(here).x - goal.x, map.cell_center(here).z - goal.z).length_squared()
+	var i := 0
+	while i < cells.size() and best != target:
+		var c := cells[i]
+		i += 1
+		for dir in ParkMap.DIRS4:
+			var next := c + dir
+			if prev.has(next) or cells.size() >= CHASE_CELLS or absi(next.x - here.x) > span or absi(next.y - here.y) > span:
+				continue
+			if not _may_be(d, c, next):
+				continue
+			if not map.is_water(next) and not _by_water(next):
+				continue   # of the land only the banks: the way by land is the dinosaur graph's
+			prev[next] = c
+			cells.append(next)
+			var p := map.cell_center(next)
+			var dist := Vector2(p.x - goal.x, p.z - goal.z).length_squared()
+			if dist < best_d:
+				best_d = dist
+				best = next
+	_short = sqrt(best_d) > reach + Game.CELL * 0.5
+	var c := best
+	while c != here:
+		path.push_front(c)
+		c = prev[c]
+
+
+func _by_water(c: Vector2i) -> bool:
+	var map := Game.map
+	for dir in ParkMap.DIRS4:
+		if map.is_water(c + dir) and not map.is_bridge(c + dir):
+			return true
+	return false
+
+
+## Its speed on the chase: a run on land, slower the deeper it wades, and a
+## swimmer at CHASE_SWIM of its run once it swims.
+func _chase_speed(d: Dinosaur) -> float:
+	var run: float = d._k.dget(d.row, Animals.D_RUN) * lerpf(0.6, 1.0, d.growth) * (0.6 if d.sick else 1.0) * d.vigor()
+	afloat = false
+	if not d._in_water():
+		return run
+	var deep := Game.WATER_LEVEL - Game.terrain.height_at(d.position.x, d.position.z)
+	if swims and deep > d.wade_depth() * 0.6:
+		afloat = true
+		return run * CHASE_SWIM
+	return run * lerpf(0.85, 0.35, clampf(deep / maxf(0.1, d.wade_depth()), 0.0, 1.0))
+
+
+## One tick of the chase in the water (`Dinosaur._live` while `chasing`).
+func step_chase(d: Dinosaur, dt: float) -> void:
+	var map := Game.map
+	var pl := d._target as Player
+	if not d._valid_prey(pl):
+		_give_up(d, false)
+		return
+	if d.chase_spent(dt):   # as on land
+		_give_up(d, true)
+		return
+	d._look = pl.position
+	if d._menace_t > 0.0:
+		d._menace_t -= dt
+		d._face(pl.position)
+		d._speed = 0.0
+		return
+	var c := d.cell()
+	if not map.is_water(c) and map.is_walkable(c) and map.region_of(c) == map.region_of(bank):
+		bank = c
+		_home_cell = c
+	if not pl.in_water() and not d._in_water():
+		end_chase(d)   # he is out on its land, and so is it: the hunt goes on there
+		return
+	# A bite, from the water as on land.
+	var reach := 3.4 * d.size() + 1.2
+	if d._flat_dist(pl.position) < reach and _line_ok(d, pl.position, false):
+		d._face(pl.position)
+		d._speed = move_toward(d._speed, 0.0, d.quickness() * 2.0 * dt)
+		d._hunt_t = 0.0
+		_wait = 0.0
+		pl.take_damage(float(d.data["attack"]) * lerpf(0.4, 1.0, d.growth) * dt, d)
+		return
+	_plan_t -= dt
+	if _plan_t <= 0.0 or (path.is_empty() and not _direct):
+		_plan_t = CHASE_PLAN
+		_plan_chase(d, pl)
+	if _short:
+		# It cannot get within a bite of him: it waits for him where it is nearest.
+		_wait += dt
+		if _wait > BANK_WAIT * (1.0 + d.hunger):
+			_give_up(d, true)
+			return
+	var goal := pl.position
+	if not path.is_empty():
+		goal = map.cell_center(path[0])
+	elif not _direct:
+		d._face(pl.position)
+		d._speed = move_toward(d._speed, 0.0, d.quickness() * 2.0 * dt)
+		return
+	var want := _chase_speed(d)
+	d._speed = move_toward(d._speed, want, d.quickness() * dt)
+	var delta := Vector2(goal.x - d.position.x, goal.z - d.position.z)
+	if delta.length() > 0.05:
+		var agility := clampf(3.4 - d.girth() * 0.55, 1.5, 3.2) * 0.8
+		var diff := wrapf(atan2(delta.x, delta.y) - d._heading, -PI, PI)
+		d._heading += clampf(diff, -agility * dt, agility * dt)
+		d.rotation.y = d._heading
+	var left := minf(d._speed * dt, delta.length())
+	while left > 0.0:
+		var hop := minf(left, 0.8)
+		left -= hop
+		var move := delta.normalized() * hop
+		var at := map.world_to_cell(d.position + Vector3(move.x, 0.0, move.y))
+		if at != d.cell() and not _may_be(d, d.cell(), at):
+			# The way is shut (a fence, deep water, a bank not its own): look again.
+			path.clear()
+			_direct = false
+			_plan_t = 0.0
+			d._speed = 0.0
+			return
+		d.position.x += move.x
+		d.position.z += move.y
+		delta = Vector2(goal.x - d.position.x, goal.z - d.position.z)
+	if not path.is_empty() and delta.length() < 0.3:
+		path.pop_front()
+
+
+## From the water (a swim, a wade, lying in wait) it looks for him every
+## OWNER_LOOK as it would on land (`Dinosaur._hunt_owner`). True once it is
+## after him: a lurker with him on its bank surges at him, the rest swim or
+## wade after him.
+func _look_for_owner(d: Dinosaur, dt: float) -> bool:
+	if not d.is_carnivore() or d.growth < 0.4 or d.state == Dinosaur.State.AMBUSH:
+		return false
+	_owner_t -= dt
+	if _owner_t > 0.0:
+		return false
+	_owner_t = OWNER_LOOK
+	var lying := d.state == Dinosaur.State.SWIM and path.is_empty() and mode == "swim"
+	if not d._hunt_owner():
+		return false
+	var pl := d._target as Player
+	if lying and d.data.get("ambush", false) and _rest <= 0.0 and not pl.in_water() \
+			and d._flat_dist(pl.position) < AMBUSH_REACH and Game.map.region_of(Game.map.world_to_cell(pl.position)) == Game.map.region_of(bank):
+		d.state = Dinosaur.State.AMBUSH
+		_lunge = 0.0
+		return true
+	begin_chase(d)
+	return true

@@ -1,5 +1,5 @@
 class_name OwnerJobs
-## The work the owner can do himself from a vehicle he has taken over (F at the
+## The work the owner can do himself from a vehicle he has taken over (E at the
 ## wheel or the controls): what the crew would do, done at once and at the same
 ## price.
 ##   Helicopter: dart a dinosaur below, sling a sleeping one and set it down,
@@ -10,10 +10,13 @@ class_name OwnerJobs
 ##   Bus: open the doors at a stop (guests get off and on).
 ##   Safari jeep: take the next party aboard at its station, let them off there.
 ##   Paramedic's buggy: treat a guest where he lies, or carry him to the clinic.
-## `action(v)` says what F would do right now: {"prompt": String, "do": Callable},
+## `action(v)` says what E would do right now: {"prompt": String, "do": Callable},
 ## {"prompt": String} for a hint with nothing to do yet, or {}.
 ## `resume(v)` is called when the owner gets out with something half done: the
 ## crew finishes it.
+## What each job does (its effect, price and line in the news) is `Jobs`,
+## the same for the owner and the crews; here is only what the owner can
+## reach from where he is.
 
 const DART_REACH := 32.0      # meters across, from the helicopter
 const DART_HEIGHT := 45.0     # and at most this far above the animal
@@ -26,7 +29,6 @@ const STOP_REACH := 9.0
 const GUEST_REACH := 7.0      # a guest who is down, from a buggy
 const HELI_GUEST_REACH := 12.0
 const CLINIC_REACH := 22.0    # setting a guest down by a clinic
-const SLEEP := 90.0
 
 
 static func action(v: Node3D) -> Dictionary:
@@ -79,24 +81,6 @@ static func _dino_near(p: Vector3, reach: float, asleep: int = -1) -> Dinosaur:
 	return best
 
 
-static func _dart(d: Dinosaur, from: String) -> void:
-	d.tranquilize(SLEEP)
-	Game.charge(Game.TRANQ_COST, "Staff work")
-	Game.post("You darted %s from the %s." % [d.display_name, from], "good", true)
-
-
-## Puts a carried animal down at `c`; it counts as brought home if that is its
-## own enclosure.
-static func _set_down(d: Dinosaur, c: Vector2i) -> void:
-	var map := Game.map
-	var was_loose := d.loose
-	d.place_at(c)
-	var home := d.home_cell != ParkMap.NO_CELL and map.region_of(c) == map.region_of(d.home_cell) and not map.is_region_public(map.region_of(c))
-	if home and was_loose and Game.staff != null:
-		Game.staff.returned += 1
-	Game.post("You %s." % ("brought %s back to its enclosure" % d.display_name if home else "set %s down" % d.display_name), "good", true)
-
-
 ## A guest who is down, with an open case and nobody carrying him, within reach.
 static func _guest_down(p: Vector3, reach: float) -> Dictionary:
 	if Game.medical == null:
@@ -139,9 +123,7 @@ static func _heli(h: Helicopter) -> Dictionary:
 		var c := map.nearest_walkable(map.world_to_cell(h.position), 3)
 		if c == ParkMap.NO_CELL or up > Helicopter.SLING + 6.0:
 			return {"prompt": "Come down low over open ground to set %s down" % d.display_name}
-		return {"prompt": Keys.short("drive") + ": set %s down here" % d.display_name, "do": func() -> void:
-			h.sling = null
-			_set_down(d, c)}
+		return {"prompt": Keys.short("drive") + ": set %s down here" % d.display_name, "do": func() -> void: Jobs.set_down(d, c, h, true)}
 	if h.cargo != null and is_instance_valid(h.cargo):
 		var g := h.cargo
 		var c := med.case_of(g)
@@ -172,15 +154,11 @@ static func _heli(h: Helicopter) -> Dictionary:
 	if asleep != null:
 		var over := h.position.y - asleep.position.y
 		if over >= Helicopter.SLING - 1.0 and over <= Helicopter.SLING + 8.0:
-			return {"prompt": Keys.short("drive") + ": sling %s" % asleep.display_name, "do": func() -> void:
-				asleep.carried = true
-				h.sling = asleep}
+			return {"prompt": Keys.short("drive") + ": sling %s" % asleep.display_name, "do": func() -> void: Jobs.pick_up(asleep, h)}
 		return {"prompt": "Hover %s over %s to sling it" % ["lower" if over > Helicopter.SLING else "a little higher", asleep.display_name]}
 	var awake := _dino_near(h.position, DART_REACH, 0)
 	if awake != null and h.position.y - awake.position.y < DART_HEIGHT:
-		return {"prompt": Keys.short("drive") + ": dart %s (%s)" % [awake.display_name, _money(Game.TRANQ_COST)], "do": func() -> void:
-			h.darted += 1
-			_dart(awake, "helicopter")}
+		return {"prompt": Keys.short("drive") + ": dart %s (%s)" % [awake.display_name, _money(Game.TRANQ_COST)], "do": func() -> void: Jobs.dart(awake, h, true)}
 	return {}
 
 
@@ -193,31 +171,26 @@ static func _ranger(j: Vehicle) -> Dictionary:
 		var c := map.nearest_walkable(j.cell(), 3)
 		if c == ParkMap.NO_CELL or not j.can_get_out():
 			return {"prompt": "Stop on open ground to let %s out" % d.display_name}
-		return {"prompt": Keys.short("drive") + ": let %s out here" % d.display_name, "do": func() -> void:
-			j.carrying = null
-			_set_down(d, c)}
+		return {"prompt": Keys.short("drive") + ": let %s out here" % d.display_name, "do": func() -> void: Jobs.set_down(d, c, j, true)}
 	var d := _dino_near(j.position, JEEP_DART)
 	if d == null:
 		return {}
-	# A sick animal within reach comes before a healthy herd-mate standing nearer.
-	if not d.sick:
+	# A sick animal within reach comes before a healthy herd-mate standing
+	# nearer, and so does one waiting to be spayed or neutered.
+	if not d.sick and not d.spay_wanted:
 		for o in Game.dinosaurs:
-			if o.sick and not o.dead and not o.carried and _flat(o.position, j.position) < JEEP_TREAT:
+			if (o.sick or (o.spay_wanted and not o.sterile)) and not o.dead and not o.carried and _flat(o.position, j.position) < JEEP_TREAT:
 				d = o
 				break
 	var dist := _flat(d.position, j.position)
 	if d.sick and dist < JEEP_TREAT:
-		return {"prompt": Keys.short("drive") + ": treat %s (%s)" % [d.display_name, _money(Game.TREAT_COST)], "do": func() -> void:
-			d.cure()
-			Game.charge(Game.TREAT_COST, "Staff work")
-			Game.post("You treated %s." % d.display_name, "good", true)}
+		return {"prompt": Keys.short("drive") + ": treat %s (%s)" % [d.display_name, _money(Game.TREAT_COST)], "do": func() -> void: Jobs.treat(d, true)}
+	if d.spay_wanted and not d.sterile and dist < JEEP_TREAT:
+		return {"prompt": Keys.short("drive") + ": %s %s (%s)" % ["neuter" if d.male else "spay", d.display_name, _money(Game.spay_cost(d.species))], "do": func() -> void: Jobs.spay(d, true)}
 	if d.state != Dinosaur.State.SLEEP:
-		return {"prompt": Keys.short("drive") + ": dart %s (%s)" % [d.display_name, _money(Game.TRANQ_COST)], "do": func() -> void: _dart(d, "jeep")}
+		return {"prompt": Keys.short("drive") + ": dart %s (%s)" % [d.display_name, _money(Game.TRANQ_COST)], "do": func() -> void: Jobs.dart(d, j, true)}
 	if dist < JEEP_LOAD and j.can_get_out():
-		return {"prompt": Keys.short("drive") + ": load %s into the jeep" % d.display_name, "do": func() -> void:
-			d.carried = true
-			d.visible = false
-			j.carrying = d}
+		return {"prompt": Keys.short("drive") + ": load %s into the jeep" % d.display_name, "do": func() -> void: Jobs.pick_up(d, j)}
 	return {"prompt": "Pull up beside %s to load it" % d.display_name}
 
 
@@ -227,10 +200,7 @@ static func _mechanic(j: Vehicle) -> Dictionary:
 	var map := Game.map
 	for b in Game.buildings:
 		if b.broken and _flat(b.center(), j.position) < maxf(b.size.x, b.size.y) * Game.CELL * 0.5 + 6.0:
-			return {"prompt": Keys.short("drive") + ": fix the %s (%s)" % [b.display_name(), _money(Game.FIX_COST)], "do": func() -> void:
-				Game.charge(Game.FIX_COST, "Staff work")
-				b.set_broken(false)
-				Game.post("You fixed the %s." % b.display_name(), "good", true)}
+			return {"prompt": Keys.short("drive") + ": fix the %s (%s)" % [b.display_name(), _money(Game.FIX_COST)], "do": func() -> void: Jobs.fix(b, true)}
 	var best := Vector3i(-1, -1, -1)
 	var best_d := FENCE_REACH
 	for src: Dictionary in [map.broken, map.damaged]:
@@ -240,9 +210,7 @@ static func _mechanic(j: Vehicle) -> Dictionary:
 				best_d = dist
 				best = e
 	if best.x >= 0:
-		return {"prompt": Keys.short("drive") + ": mend the fence (%s)" % _money(Game.REPAIR_COST), "do": func() -> void:
-			Game.charge(Game.REPAIR_COST, "Staff work")
-			map.repair_fence(best)}
+		return {"prompt": Keys.short("drive") + ": mend the fence (%s)" % _money(Game.REPAIR_COST), "do": func() -> void: Jobs.mend(best)}
 	return {}
 
 
@@ -437,8 +405,7 @@ static func resume(v: Node3D) -> void:
 		if h.sling != null and is_instance_valid(h.sling):
 			var d := h.sling
 			if d.home_cell == ParkMap.NO_CELL:
-				h.sling = null
-				_set_down(d, map.nearest_walkable(map.world_to_cell(h.position), 12))
+				Jobs.set_down(d, map.nearest_walkable(map.world_to_cell(h.position), 12), h, true)
 			else:
 				h.task = {"type": "tranq", "target": d}
 				h.phase = "lift"
@@ -474,8 +441,7 @@ static func resume(v: Node3D) -> void:
 		if j.kind == "ranger" and j.carrying != null and is_instance_valid(j.carrying):
 			var d := j.carrying
 			if d.home_cell == ParkMap.NO_CELL:
-				j.carrying = null
-				_set_down(d, map.nearest_walkable(j.cell(), 12))
+				Jobs.set_down(d, map.nearest_walkable(j.cell(), 12), j, true)
 			else:
 				j.job = {"type": "tranq", "target": d}
 				j.phase = "deliver"

@@ -25,7 +25,6 @@ var _armed := ""
 var _file_note := ""
 var _file_dialog: FileDialog
 var _picked_cb: Variant
-var _speed_before := 1.0
 var _graphics_box: VBoxContainer
 var _tabs: TabContainer
 var _exercise_buttons := {}
@@ -84,7 +83,7 @@ func _ready() -> void:
 	_build_audio_tab(_tab(tabs, "Sound"))
 	_build_controls_tab(_tab(tabs, "Controls"))
 	# The sandbox has a tab of its own (Matt, 2026-12-11). A reserve has no money.
-	if not title_mode and not Game.reserve:
+	if not title_mode and Game.has(&"money"):
 		_build_sandbox(_tab(tabs, "Sandbox"))
 	_awards_box = _tab(tabs, "Achievements")
 	# Last, so the other tabs keep their places (Title opens them by number).
@@ -114,7 +113,7 @@ func _tab(tabs: TabContainer, name: String) -> VBoxContainer:
 
 func _build_game_tab(col: VBoxContainer) -> void:
 	if title_mode:
-		_heading(col, "Saved parks, the newest first  (in the park, F5 quick-saves and F9 quick-loads)")
+		_heading(col, "Saved parks, the newest first  (in the park, %s quick-saves and %s quick-loads)" % [Keys.short("quick_save"), Keys.short("quick_load")])
 		_title_list = VBoxContainer.new()
 		_title_list.add_theme_constant_override("separation", 6)
 		col.add_child(_title_list)
@@ -122,10 +121,10 @@ func _build_game_tab(col: VBoxContainer) -> void:
 		return
 	_mission_row = _button(col, "Restart mission", func() -> void:
 		close()
-		if Game.mission != null and is_instance_valid(Game.mission):
+		if Game.in_mission():
 			Game.mission.restart())
 	_mission_row.visible = false
-	_heading(col, "Save and load  (F5 quick-saves, F9 quick-loads)")
+	_heading(col, "Save and load  (%s quick-saves, %s quick-loads)" % [Keys.short("quick_save"), Keys.short("quick_load")])
 	var row := HBoxContainer.new()
 	col.add_child(row)
 	_current_label = Label.new()
@@ -244,9 +243,7 @@ func _save_new() -> void:
 func _fill_saves() -> void:
 	var box := _title_list if title_mode else _browser_list
 	var mode := "open" if title_mode else _browser_mode
-	for c in box.get_children():
-		box.remove_child(c)
-		c.queue_free()
+	UiKit.clear(box)
 	var saves := SaveSystem.list()
 	if saves.is_empty():
 		_heading(box, "No saved parks yet.")
@@ -272,7 +269,8 @@ func _fill_saves() -> void:
 		name.clip_text = true
 		text.add_child(name)
 		var sub := Label.new()
-		sub.text = "%s  -  %s" % [h["summary"], SaveSystem.when(int(h["saved_at"]))] if h["ok"] else ("Too old for this version of the game" if int(h["version"]) < 2 else "Made by a newer version of the game")
+		# A save this game cannot load says why: too old, too new, or in the browser a Large or Huge island.
+		sub.text = "%s  -  %s" % [h["summary"], SaveSystem.when(int(h["saved_at"]))] if h["ok"] else String(h["why"])
 		sub.modulate = Color(0.75, 0.78, 0.75)
 		sub.add_theme_font_size_override("font_size", 14)
 		sub.clip_text = true
@@ -286,7 +284,8 @@ func _fill_saves() -> void:
 			b.disabled = not h["ok"]
 		var ex := _button(row, "Export", func() -> void: export_save(slot))
 		ex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ex.tooltip_text = "Keep this save as a file of your own. It loads in the desktop and the browser game alike."
+		ex.tooltip_text = "Keep this save as a file of your own. It loads in the desktop and the browser game alike." if Edition.cells_ok(int(h["cells"])) \
+			else "Keep this save as a file of your own. It loads in the desktop game."
 		_armed_button(row, "Delete", "Click again to delete", "delete:" + slot, func() -> void:
 			SaveSystem.delete(slot)
 			_armed = ""
@@ -323,7 +322,8 @@ func export_save(slot: String) -> void:
 	var fname := SaveSystem.export_name(slot)
 	if OS.has_feature("web"):
 		JavaScriptBridge.download_buffer(text.to_utf8_buffer(), fname, "application/json")
-		_file_done("\"%s\" was downloaded as %s. Keep that file: it can be imported again here or in the desktop game." % [SaveSystem.name_of(slot), fname])
+		var where := "again here or in the desktop game" if Edition.cells_ok(int(SaveSystem.head(slot).get("cells", 0))) else "in the desktop game"
+		_file_done("\"%s\" was downloaded as %s. Keep that file: it can be imported %s." % [SaveSystem.name_of(slot), fname, where])
 		return
 	_ask_file(FileDialog.FILE_MODE_SAVE_FILE, fname, func(path: String) -> void:
 		var f := FileAccess.open(path, FileAccess.WRITE)
@@ -473,7 +473,14 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 		size.text = "%s island, $%s to start  " % [Game.MAP_SIZE_NAMES[maxi(0, Game.MAP_SIZES.find(int(def["cells"])))].get_slice(" ", 0), Hud.thousands(int(def["money"]))]
 		size.modulate = Color(0.75, 0.78, 0.75)
 		row.add_child(size)
-		_exercise_buttons[id] = _button(row, "Start", func() -> void: _start_exercise(id))
+		var start := _button(row, "Start", func() -> void: _start_exercise(id))
+		# The browser version (Matt, 2026-12-13): an exercise on a Large or
+		# Huge island is listed but cannot be started.
+		if not Edition.cells_ok(int(def["cells"])):
+			start.text = Edition.DESKTOP_ONLY
+			start.tooltip_text = Edition.size_problem(int(def["cells"]))
+			start.disabled = true
+		_exercise_buttons[id] = start
 
 
 ## Missions (scripts/missions.gd), on the title only: one entry each with the best time.
@@ -496,7 +503,7 @@ func _build_missions_tab(col: VBoxContainer) -> void:
 		goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		goal.custom_minimum_size = Vector2(470, 0)
 		box.add_child(goal)
-		_heading(box, str(def.get("brief", "")))
+		_heading(box, Missions.brief_text(def))
 		var row := HBoxContainer.new()
 		row.alignment = BoxContainer.ALIGNMENT_END
 		box.add_child(row)
@@ -521,6 +528,8 @@ func _start_mission(id: String) -> void:
 
 
 func _start_exercise(id: String) -> void:
+	if not Edition.cells_ok(int(DevEdits.def_of("exercise", id)["cells"])):
+		return   # the browser version: a Large or Huge island
 	if _exercise_armed != id and not title_mode:
 		_disarm_exercises()
 		_exercise_armed = id
@@ -541,14 +550,15 @@ func _start_exercise(id: String) -> void:
 func _disarm_exercises() -> void:
 	_exercise_armed = ""
 	for k: String in _exercise_buttons:
-		(_exercise_buttons[k] as Button).text = "Start"
+		var b := _exercise_buttons[k] as Button
+		if not b.disabled:   # one the browser cannot start keeps its note
+			b.text = "Start"
 
 
 ## Rebuilt whenever a setting changes, so the preset and the options stay in step.
 func _build_graphics_tab() -> void:
 	var col := _graphics_box
-	for c in col.get_children():
-		c.queue_free()
+	UiKit.clear(col)
 	_option(col, "Quality preset", Settings.PRESET_NAMES.slice(0, 4) if Settings.preset != Settings.CUSTOM else Settings.PRESET_NAMES, Settings.preset, func(i: int) -> void:
 		if i < Settings.CUSTOM:
 			Settings.apply_preset(i)
@@ -557,6 +567,7 @@ func _build_graphics_tab() -> void:
 		Settings.set_value(key, value)
 		_build_graphics_tab.call_deferred()
 	_option(col, "Render distance", ["Short", "Normal", "Far", "Very far"], Settings.view, func(i: int) -> void: set_and_refresh.call("view", i))
+	_option(col, "Model detail", ["Low", "Medium", "High", "Very high"], Settings.models, func(i: int) -> void: set_and_refresh.call("models", i))
 	_option(col, "Shadows", ["Off", "Low", "Medium", "High"], Settings.shadows, func(i: int) -> void: set_and_refresh.call("shadows", i))
 	_option(col, "Ground detail (grass, flowers)", ["Off", "Low", "Medium", "Dense"], Settings.clutter, func(i: int) -> void: set_and_refresh.call("clutter", i))
 	_option(col, "Water", ["Simple", "Detailed"], Settings.water, func(i: int) -> void: set_and_refresh.call("water", i))
@@ -572,7 +583,7 @@ func _build_interface_tab(col: VBoxContainer) -> void:
 	_option(col, "Interface size", ["Small", "Normal", "Large", "Larger"], Settings.UI_SCALES.find(Settings.ui_scale), func(i: int) -> void: Settings.set_value("ui_scale", Settings.UI_SCALES[i]))
 	_option(col, "Distances", Units.DIST_NAMES, Settings.dist_unit, func(i: int) -> void: Settings.set_value("dist_unit", i))
 	_option(col, "Elevations", Units.HEIGHT_NAMES, Settings.height_unit, func(i: int) -> void: Settings.set_value("height_unit", i))
-	_option(col, "Frame rate and draw calls (F3)", ["Hidden", "Shown"], 1 if Settings.show_stats else 0, func(i: int) -> void: Settings.set_value("show_stats", i == 1))
+	_option(col, "Frame rate and draw calls (%s)" % Keys.short("stats"), ["Hidden", "Shown"], 1 if Settings.show_stats else 0, func(i: int) -> void: Settings.set_value("show_stats", i == 1))
 
 
 func _build_audio_tab(col: VBoxContainer) -> void:
@@ -583,10 +594,18 @@ func _build_audio_tab(col: VBoxContainer) -> void:
 	_slider(col, "Interface", "vol_ui", "UI")
 	_option(col, "Background music", ["Off", "On"], 1 if Settings.music else 0, func(i: int) -> void: Settings.set_value("music", i == 1))
 	_slider(col, "Music volume", "vol_music", "")
+	# The browser version has no voices (Matt, 2026-12-13): nothing to set for them.
+	if not Edition.voices():
+		_heading(col, VOICELESS_NOTE)
+		return
 	_slider(col, "Voices (guests, staff, the manager)", "vol_speech", "Speech")
 	_option(col, "Advisers speak their advice", ["Off", "On"], 1 if Settings.manager_voice else 0, func(i: int) -> void: Settings.set_value("manager_voice", i == 1))
 	_option(col, "Guests remark as you walk past", ["Off", "On"], 1 if Settings.guest_remarks else 0, func(i: int) -> void: Settings.set_value("guest_remarks", i == 1))
-	_heading(col, "Every sound is synthesized for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (Tab) brings the ambience closer.")
+	_heading(col, "Every sound is synthesized for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (%s) brings the ambience closer." % Keys.short("walk_mode"))
+
+
+## The Sound tab's note in the browser version, which has no voices.
+const VOICELESS_NOTE := "Every sound is synthesized for the game. Calls and engines are heard near the camera. Walking (Tab) brings the ambience closer. Voices are in the desktop version only."
 
 
 ## A 0-100% slider for a volume setting; letting go plays a sample on `bus`.
@@ -623,6 +642,7 @@ func _slider(parent: Node, text: String, key: String, bus: String) -> void:
 var controls_pages: Array[VBoxContainer] = []   # the Controls tab, one per way of playing (pictures, tests)
 var _controls_picks: Array[Button] = []
 var _controls_col: VBoxContainer
+var _controls_filled := false     # the tab's rows are made when it is first shown (`_need_controls`)
 var _controls_page := 0
 var rebinding := ""               # the action waiting for a key (Keys), "" if none
 var _key_buttons := {}            # action id -> its Button in the tab
@@ -676,14 +696,25 @@ const CONTROLS := [
 
 func _build_controls_tab(col: VBoxContainer) -> void:
 	_controls_col = col
-	_fill_controls()
+	# Its rows are made when the tab is first shown, not with the menu: they
+	# were about half of building the menu (55 of 114 ms in the cloud), the
+	# longest frame left while a park starts (docs/perf/render-thread.md).
+	_tabs.tab_changed.connect(func(_i: int) -> void: _need_controls())
+
+
+## Makes the Controls tab's rows if they are not made yet and the tab is the
+## one showing (or `always`: something is about to read them).
+func _need_controls(always := false) -> void:
+	if _controls_filled:
+		return
+	if always or _tabs.get_current_tab_control() == _controls_col.get_parent():
+		_fill_controls()
 
 
 func _fill_controls() -> void:
+	_controls_filled = true
 	var col := _controls_col
-	for c in col.get_children():
-		col.remove_child(c)
-		c.queue_free()
+	UiKit.clear(col)
 	controls_pages.clear()
 	_controls_picks.clear()
 	_key_buttons.clear()
@@ -845,6 +876,7 @@ func _input(event: InputEvent) -> void:
 
 ## Shows the Controls tab's page `i` (pictures).
 func show_controls(i: int) -> void:
+	_need_controls(true)
 	if i >= 0 and i < _controls_picks.size():
 		_controls_picks[i].button_pressed = true
 
@@ -863,14 +895,16 @@ func toggle() -> void:
 func open(tab := -1) -> void:
 	if tab >= 0:
 		_tabs.current_tab = mini(tab, _tabs.get_tab_count() - 1)
+	_need_controls()
 	Audio.ui("ui_open")
-	if not is_open():
-		_speed_before = Game.speed   # exactly as it was, paused or not: closing gives it back
-	Game.speed = 0.0
+	if title_mode:
+		Game.speed = 0.0
+	else:
+		Game.hold(self)   # closing gives the speed back exactly as it was, paused or not
 	_quit_armed = false
 	if not title_mode:
 		_quit_button.text = "Quit to main menu"
-		_mission_row.visible = Game.mission != null and is_instance_valid(Game.mission)
+		_mission_row.visible = Game.in_mission()
 	_disarm_exercises()
 	_refresh()
 	_root.visible = true
@@ -895,7 +929,7 @@ func close() -> void:
 	_root.visible = false
 	Audio.ui("ui_close")
 	if not title_mode:
-		Game.speed = _speed_before
+		Game.release(self)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -908,9 +942,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _refresh() -> void:
-	for c in _awards_box.get_children():
-		_awards_box.remove_child(c)
-		c.queue_free()
+	UiKit.clear(_awards_box)
 	Achievements.fill(_awards_box, 480.0)
 	_armed = ""
 	if title_mode:

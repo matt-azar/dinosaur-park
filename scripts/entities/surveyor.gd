@@ -12,6 +12,7 @@ var surveyed := 0
 var _guest: Visitor = null
 var _asking := 0.0
 var _think := 0.0
+var _near := PathCells.new()   # the path cells within WORK_RADIUS of the office
 
 
 func setup(office: Building) -> void:
@@ -19,19 +20,15 @@ func setup(office: Building) -> void:
 	_make_body(NpcProfile.new(Person.TYPE_DRIVER))
 	display_name = "Guest Services: %s" % profile.first_name
 	_start_at_home()
-	_think = randf() * 3.0
+	_think = Game.staff.rng.randf() * 3.0 if Game.staff != null else 0.0
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+func sim_tick(dt: float) -> void:
 	if _guest != null and (not is_instance_valid(_guest) or _guest.hidden):
 		_guest = null
 		_asking = 0.0
 	if _asking > 0.0:
 		_asking -= dt
-		_stand()
 		if _guest != null:
 			var to := _guest.position - position
 			rotation.y = atan2(to.x, to.z)
@@ -52,26 +49,29 @@ func _process(delta: float) -> void:
 				status = "Asking %s about %s visit" % [_guest.display_name, _guest.his()]
 			elif not route_to(Game.map.world_to_cell(_guest.position)):
 				_guest = null
-		else:
-			_stand()
 
 
 ## A guest on the paths near the office, nearest first (with some chance).
+## Only the path cells within WORK_RADIUS are looked in (PathCells), through
+## the guests' cell index: going through every guest in the park was 8 ms a
+## pick with 5,000 guests (2026-12-13).
 func _pick() -> void:
 	if not is_instance_valid(home):
 		return
 	var best: Visitor = null
 	var best_d := INF
-	for v in Game.visitors:
-		if v.hidden or v.is_follower():
-			continue
-		var d := v.position.distance_to(position) * randf_range(0.6, 1.4)
-		if Vector2(Game.map.world_to_cell(v.position) - home.origin).length() < WORK_RADIUS and d < best_d:
-			best_d = d
-			best = v
+	for i in _near.within(Game.map, home.origin, WORK_RADIUS):
+		for v: Visitor in ParkSim.people_at(i):
+			if v.hidden or v.is_follower():
+				continue
+			var d := v.position.distance_to(position) * Game.staff.rng.randf_range(0.6, 1.4)
+			if d < best_d:
+				best_d = d
+				best = v
 	if best != null and route_to(Game.map.world_to_cell(best.position)):
 		_guest = best
 		status = "Going to talk to %s" % best.display_name
 		return
 	status = "Waiting for guests"
 	go_home()
+

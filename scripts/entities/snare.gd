@@ -9,6 +9,11 @@ extends Node3D
 ## (F), which sets it again. Left too long (HOLDS), a scavenger has it and
 ## the snare is empty and set again. The axe takes it up for its wood. Saved
 ## with the camp. The figures are ours. The model is fal's (`camp_snare`).
+##
+## Its timers are game time and step on the simulation's tick (`sim_tick`,
+## slot "world", 2026-12-13). The wait is drawn from the library's generator
+## for this snare's cell and this tick (`Sim.core.random`), not the global
+## one, which code that runs every frame shares.
 
 const WAIT := [200.0, 420.0]   # game-seconds to a catch: under half a day to most of one
 const WOODS := 0.6             # share of that with three or more trees within two cells
@@ -17,6 +22,7 @@ const HOLDS := 480.0           # game-seconds a catch keeps before a scavenger t
 const REACH := 2.4
 const SCARED := 12.0           # meters: nothing comes to it while he is this near, or a fire burns this near
 const MODEL := "res://assets/environment/camp_snare.res"
+const SALT := 0x534E4152       # the purpose number of a snare's draws ("SNAR")
 
 static var all: Array[Snare] = []
 static var _mesh: Mesh
@@ -42,6 +48,7 @@ static func make(parent: Node, at: Vector3, wait_s := -1.0, has := false, held_s
 
 func _ready() -> void:
 	all.append(self)
+	Sim.register("world", self)
 	if _mesh == null:
 		_mesh = load(MODEL) as Mesh if ResourceLoader.exists(MODEL) else _build()
 	var mi := MeshInstance3D.new()
@@ -74,8 +81,9 @@ func _exit_tree() -> void:
 
 
 func _roll() -> float:
-	var t := randf_range(WAIT[0], WAIT[1])
 	var c := Game.map.world_to_cell(global_position)
+	var r: float = Sim.core.call("random", c.y * 4099 + c.x, SALT, 0)
+	var t := lerpf(float(WAIT[0]), float(WAIT[1]), r)
 	var trees := 0
 	for dz in range(-2, 3):
 		for dx in range(-2, 3):
@@ -90,9 +98,9 @@ func _show() -> void:
 		_catch.visible = caught
 
 
-func _process(delta: float) -> void:
-	var sdt := Game.sim_dt(delta)
-	if sdt <= 0.0 or not Game.reserve:
+## The simulation's tick: the wait for a catch, and how long a catch hangs.
+func sim_tick(sdt: float) -> void:
+	if not Game.has(&"kit"):
 		return
 	if caught:
 		held += sdt

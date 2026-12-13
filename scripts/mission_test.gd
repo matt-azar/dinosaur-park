@@ -65,12 +65,12 @@ func _process(_delta: float) -> void:
 		if absf(kept - ms.elapsed) > 0.01 or not ms.record:
 			_fail("best time not kept (%.2f against %.2f)" % [kept, ms.elapsed])
 			return
-		# With a mission dialog up (none is made headless) the keys are not his: no walking under the briefing.
+		# With a dialog up (`UiKit.modal`, none is made headless) the keys are not his: no walking under the briefing.
 		var was := pl.keys_taken()
 		var box := CanvasLayer.new()
-		ms._layer = box
-		var held := pl.keys_taken()
-		ms._layer = null
+		UiKit._modals.append(box)
+		var held := pl.keys_taken() and pl.rig.cursor_free()
+		UiKit._modals.erase(box)
 		box.free()
 		if was or not held:
 			_fail("the keys are not held while a mission dialog is up (%s, %s)" % [was, held])
@@ -190,11 +190,12 @@ func _stray(ms: Missions, pl: Player, stage: int) -> void:
 		if pl.rifle.darts != int(def["darts"]) or ms.status != "running" or ms.phase != "find":
 			_fail("not running with darts (%d, %s, %s)" % [pl.rifle.darts, ms.status, ms.phase])
 			return
-		var mk: Array = ms.marks()
-		if mk.is_empty() or String(mk[0][1]) != "Collar" or not String(mk[0][3]).begins_with("about") or ms.fix_radius <= 0.0:
-			_fail("the collar is not rough far off (%s, %.1f)" % [str(mk), ms.fix_radius])
+		var mk := ms.marks()
+		if mk.is_empty() or mk[0].label != "Collar" or not mk[0].far.begins_with("about") or ms.fix_radius <= 0.0 \
+				or mk[0].map != "area" or mk[0].radius != ms.fix_radius or mk[0].map_pos != ms.fix_pos:
+			_fail("the collar is not rough far off (%s, %.1f)" % [mk[0].label + " " + mk[0].far + " " + mk[0].map if not mk.is_empty() else "no mark", ms.fix_radius])
 			return
-		if Game.wildlife._takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
+		if Predation.takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
 			_fail("a fed hunter takes the stray while it is awake")
 			return
 		print("MISSION stray %.0f m off, collar says %s, map circle %.0f m" % [far, ms.collar_text(), ms.fix_radius])
@@ -220,7 +221,7 @@ func _stray(ms: Missions, pl: Player, stage: int) -> void:
 			_fail("the dart did not strike (dose %.2f, darts %d, %s)" % [d.dart_dose, pl.rifle.darts, pl.rifle.last])
 			return
 	elif _fired > 0 and _f > _fired + 20 and _f < _fired + 600 and ms.phase == "wait" and _fired < 100000:
-		if not Game.wildlife._takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
+		if not Predation.takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
 			_fail("a sleeping stray is not fair game")
 			return
 		print("MISSION stray down after %.1f s, rangers in %.0f s" % [ms.elapsed, ms.rangers_left])
