@@ -80,8 +80,11 @@ var _timer := 0.0
 var _repath := 0.0
 var _parked := false
 var _tour_start := ParkMap.NO_CELL
-var _stop_i := -1        # bus: index in Staff.bus_route of the stop it is heading for
+var _stop_i := -1        # bus: index in its line's stops of the stop it is heading for
 var _stop: Building = null
+var _leg_t := 0.0        # bus: game-seconds since it left `_leg_from` (BusLines.learn_leg)
+var _leg_from: Building = null
+var _called := false     # bus: the doors opened at `_stop` (it was reached)
 var _speed := 0.0
 var _speed_prev := 0.0
 var _yaw_rate := 0.0
@@ -1069,7 +1072,9 @@ func _process_tour(dt: float) -> void:
 # --- Bus ----------------------------------------------------------------------
 
 func _process_bus(dt: float) -> void:
-	var route := Game.staff.bus_route
+	# Its line (BusLines): the stops it calls at, in order.
+	var line := Game.staff.bus.line_of(self)
+	var route: Array[Building] = line.stops if line != null else ([] as Array[Building])
 	for v in riders:
 		if is_instance_valid(v):
 			v.position = position
@@ -1090,10 +1095,12 @@ func _process_bus(dt: float) -> void:
 		elif phase != "parked":
 			phase = "parked"
 			_go_to(_park_cell())
+		_leg_from = null
 		return
+	_leg_t += dt
 	if phase == "dwell":
 		_timer -= dt
-		status = "At the stop (%d aboard)" % aboard()
+		status = "At the stop (%s, %d aboard)" % [line_name(), aboard()]
 		var waiting := _staff_getting_on()
 		if waiting:
 			# Staff walking to the door: the bus waits, up to DOOR_LIMIT.
@@ -1105,12 +1112,12 @@ func _process_bus(dt: float) -> void:
 						c.board_now(self)
 				waiting = false
 		if _timer <= 0.0 and _doors.is_empty() and not waiting:
-			_next_stop(route)
+			_next_stop(route, line, true)
 		return
 	if phase != "drive" or not is_instance_valid(_stop) or not route.has(_stop):
-		_next_stop(route)
+		_next_stop(route, line, false)
 		return
-	status = "Driving to the next stop (%d aboard)%s" % [aboard(), ", some standing" if aboard() > BUS_SEATS else ""]
+	status = "Driving to the next stop (%s, %d aboard%s)" % [line_name(), aboard(), ", some standing" if aboard() > BUS_SEATS else ""]
 	if _drive(dt, BUS_SPEED):
 		var at := Game.map.cell_center(Game.staff.stop_road_cell(_stop))
 		if Vector2(at.x - position.x, at.z - position.z).length() > 14.0 and _go_to(Game.staff.stop_road_cell(_stop)):
@@ -1118,18 +1125,32 @@ func _process_bus(dt: float) -> void:
 		_call_at(_stop)
 
 
-func _next_stop(route: Array[Building]) -> void:
+## "Line 2" (BusLines), or "Park bus" off any line.
+func line_name() -> String:
+	var line := Game.staff.bus.line_of(self) if Game.staff != null else null
+	return "Line %d" % line.number if line != null else "Park bus"
+
+
+## Leaves the stop it is at (`left`: after calling there) for the next on its
+## line. A leg driven from the stop it last left to the one after it, with
+## nobody else at the wheel, is what the line's planners go by (BusLines).
+func _next_stop(route: Array[Building], line: BusLines.Line, left: bool) -> void:
+	if left and pilot == null and _called and is_instance_valid(_leg_from) and is_instance_valid(_stop) \
+			and route.has(_leg_from) and route[(route.find(_leg_from) + 1) % route.size()] == _stop:
+		Game.staff.bus.learn_leg(line, _leg_from, _stop, _leg_t)
+	if left and is_instance_valid(_stop) and _called:
+		_leg_from = _stop
+	else:
+		_leg_from = null
+	_leg_t = 0.0
+	_called = false
 	if is_instance_valid(_stop) and route.has(_stop):
 		_stop_i = (route.find(_stop) + 1) % route.size()
 	else:
-		# Starting (or the route changed): buses spread evenly round the loop,
-		# so they don't run nose to tail with long gaps between them.
-		var buses: Array[Vehicle] = []
-		for v in Game.staff.vehicles:
-			if v.kind == "bus":
-				buses.append(v)
-		var k := maxi(0, buses.find(self))
-		_stop_i = (k * route.size() / maxi(1, buses.size())) % route.size()
+		# Starting (or the line changed): its buses spread evenly round the
+		# loop, so they don't run nose to tail with long gaps between them.
+		var k := maxi(0, line.buses.find(self))
+		_stop_i = (k * route.size() / maxi(1, line.buses.size())) % route.size()
 	_stop = route[_stop_i]
 	phase = "drive"
 	if not _go_to(Game.staff.stop_road_cell(_stop)):
@@ -1151,6 +1172,9 @@ func _call_at(stop: Building) -> void:
 		_timer = 2.0
 		status = "Cannot reach the %s" % stop.display_name()
 		return
+	_called = true
+	var line := Game.staff.bus.line_of(self)
+	var lid := line.id if line != null else -1
 	_timer = BUS_DWELL if pilot == null else DOOR_SWING + 1.0
 	_door_clock = 0.0
 	var walk := Game.staff.stop_walk_cell(stop)
@@ -1159,7 +1183,7 @@ func _call_at(stop: Building) -> void:
 		var v := riders[i]
 		if not is_instance_valid(v) or v.dead:
 			riders.remove_at(i)
-		elif v.bus_to() == stop or v.bus_stranded():
+		elif v.bus_to() == stop or v.bus_stranded() or (line != null and not line.stops.has(v.bus_to())):
 			riders.remove_at(i)
 			off.append(v)
 	var clear_at := _walk_off(off, walk)
@@ -1169,7 +1193,7 @@ func _call_at(stop: Building) -> void:
 		var c := Game.live(staff_riders[i]) as Commuter
 		if c == null:
 			staff_riders.remove_at(i)
-		elif c.bus_to() == stop or c.bus_stranded():
+		elif c.bus_to() == stop or c.bus_stranded() or (line != null and not line.stops.has(c.bus_to())):
 			staff_riders.remove_at(i)
 			_staff_boarding.erase(c)
 			c.leave_bus(_door_point(STAFF_OUT), 0.0 if pilot != null else DOOR_SWING + staff_off * DOOR_GAP)
@@ -1178,13 +1202,16 @@ func _call_at(stop: Building) -> void:
 	for v in riders:
 		if is_instance_valid(v):
 			seats += v.party_size()
+	# How much room a bus of this line has here: what guests reckon with.
+	if line != null and pilot == null:
+		Game.staff.bus.learn_room(line, stop, maxi(0, BUS_ROOM - seats))
 	var pl := Game.player
 	if pl != null and pl.busy == "bus_wait" and pl.wait_stop == stop:
 		pl.board_bus(self)
 	var on: Array[Visitor] = []
 	var waiting := stop.queue.duplicate()
 	for v: Visitor in waiting:
-		if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop):
+		if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop, lid):
 			if seats + v.party_size() > BUS_ROOM:
 				continue
 			stop.queue.erase(v)
@@ -1195,7 +1222,7 @@ func _call_at(stop: Building) -> void:
 	# Staff waiting there get on after the guests, walking to the door.
 	_staff_wait = 0.0
 	if Game.staff.shifts != null:
-		for c in Game.staff.shifts.waiting_at(stop):
+		for c in Game.staff.shifts.waiting_at(stop, lid):
 			if seats + 1 > BUS_ROOM:
 				break
 			staff_riders.append(c)
@@ -1613,7 +1640,8 @@ func _owner_stop(dt: float) -> void:
 	if stop != null and exchange_at(stop) != Vector2i.ZERO:
 		_still = 0.0
 		_stop = stop
-		_stop_i = Game.staff.bus_route.find(stop)
+		var line := Game.staff.bus.line_of(self)
+		_stop_i = line.stops.find(stop) if line != null else -1
 		_call_at(stop)
 
 
@@ -1635,27 +1663,29 @@ func stop_here() -> Building:
 
 ## (people who would get off, people who would get on) if the doors opened at `stop`.
 func exchange_at(stop: Building) -> Vector2i:
+	var line := Game.staff.bus.line_of(self)
+	var lid := line.id if line != null else -1
 	var off := 0
 	var seats := 0
 	for v in riders:
 		if is_instance_valid(v) and not v.dead:
-			if v.bus_to() == stop or v.bus_stranded():
+			if v.bus_to() == stop or v.bus_stranded() or (line != null and not line.stops.has(v.bus_to())):
 				off += v.party_size()
 			else:
 				seats += v.party_size()
 	for x: Variant in staff_riders:
 		var c := Game.live(x) as Commuter
 		if c != null:
-			if c.bus_to() == stop or c.bus_stranded():
+			if c.bus_to() == stop or c.bus_stranded() or (line != null and not line.stops.has(c.bus_to())):
 				off += 1
 			else:
 				seats += 1
 	var on := 0
 	for v: Visitor in stop.queue:
-		if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop) and seats + on + v.party_size() <= BUS_ROOM:
+		if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop, lid) and seats + on + v.party_size() <= BUS_ROOM:
 			on += v.party_size()
 	if Game.staff.shifts != null:
-		on += mini(Game.staff.shifts.waiting_at(stop).size(), maxi(0, BUS_ROOM - seats - on))
+		on += mini(Game.staff.shifts.waiting_at(stop, lid).size(), maxi(0, BUS_ROOM - seats - on))
 	return Vector2i(off, on)
 
 

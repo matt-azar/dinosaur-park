@@ -96,6 +96,7 @@ lodgetest    | --demo --lodgetest
 bollardtest  | --demo --speed=4 --bollardtest
 shifttest    | --demo --speed=4 --shifttest
 staffbustest | --demo --speed=4 --staffbustest
+buslinetest  | --demo --speed=4 --buslinetest
 audittest    | --demo --audittest
 roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest

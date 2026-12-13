@@ -2707,7 +2707,9 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			_text(body, "Reached by tunnel from a Dome Entrance" if linked else "No entrance within 30 tiles: pick Viewing Dome (Attractions), choose a place for an entrance beside a path, then click this dome", GOOD if linked else WARN)
 		"bus_stop":
 			var served := Game.staff.bus_route.has(b)
-			_text(body, "On the bus route, %d guests waiting" % b.queue.size() if served else "Not served: needs a path and a road beside it, a Bus Depot, and at least two stops", GOOD if served else WARN)
+			_text(body, "%s, %d guests waiting" % [Game.staff.bus.names_at(b), b.queue.size()] if served else "Not served: needs a path and a road beside it, a Bus Depot, and at least two stops", GOOD if served else WARN)
+			for line in Game.staff.bus.lines_at(b):
+				_text(body, "Line %d: %d stops, %s" % [line.number, line.stops.size(), BusLines.every(line)], DIM)
 		"resort":
 			Readout.bars(body, [["Rooms booked", float(b.occupants.size()) / maxf(1.0, float(b.rooms())),
 				"How guests decide: near the end of their day, happy guests may book (tourists far more than locals, fewer as the price rises). They stay 1 night, +1-2 if they loved the park, +1-2 for things they haven't seen yet, +1 for tourists, -1 per third over the fair price. Locals stay 1 night. Nobody stays more than 5 nights or longer than they can afford. Click a guest to see his reasons.",

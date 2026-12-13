@@ -185,7 +185,7 @@ func _disperse(delta: float) -> void:
 		for b in Visitor.bus_log:
 			est += b.x
 			real += b.y
-		print("  stop queues: ", stops, " bus trips %d: planned %.0f cells, took %.0f" % [Visitor.bus_log.size(), est / maxf(1.0, Visitor.bus_log.size()), real / maxf(1.0, Visitor.bus_log.size())])
+		print("  stop queues: ", stops, " bus trips %d: planned %.0f s, took %.0f s" % [Visitor.bus_log.size(), est / maxf(1.0, Visitor.bus_log.size()), real / maxf(1.0, Visitor.bus_log.size())])
 		print("DISPERSE frame %d day %d guests %d: %d%% within %d m of the gate, mean %.0f m, %d%% beyond 120 m, %d on buses; near the gate: %s" % [
 			_frame, Game.day, d["n"], roundi(float(d["near"]) * 100.0), NEAR, d["mean"], roundi(float(d["far"]) * 100.0), d["bus"], d["doing"]])
 	if _frame == end:

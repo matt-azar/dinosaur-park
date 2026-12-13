@@ -229,7 +229,10 @@ static func fact(b: Building) -> String:
 		"store":
 			return "%d cleaners on the paths. %s" % [st.cleaners.size(), "We can't keep up with this many guests." if st.litter_pressure > 0.0 else "We're keeping up."] if st != null else ""
 		"depot":
-			return "The bus calls at %d stops." % st.bus_route.size() if st != null and st.bus_route.size() >= 2 else "No route yet: the bus needs two stops to run between."
+			var line: BusLines.Line = st.bus.line_of_depot(b) if st != null else null
+			if line == null:
+				return "No line yet: the bus needs two stops to run between."
+			return "Line %d calls at %d stops, %s." % [line.number, line.stops.size(), BusLines.every(line)]
 		"workshop":
 			var down := 0
 			for o in Game.buildings:
@@ -1461,7 +1464,8 @@ func _room_depot() -> void:
 	_chair(Vector3(-1.5, 0, -hd + 0.6), 0.0)
 	# The route board: a line with a dot per stop the bus really serves.
 	var st: Staff = Game.staff
-	var stops := clampi(st.bus_route.size() if st != null else 0, 0, 8)
+	var line: BusLines.Line = st.bus.line_of_depot(building) if st != null else null
+	var stops := clampi(line.stops.size() if line != null else 0, 0, 8)
 	var board := Building._wall(Vector3(-1.5, 2.0, -hd + 0.02), Vector3.BACK)
 	_mb.mat = Tex.S_PLAIN
 	_lbox(board, Vector3(0, 0, 0.02), Vector3(3.0, 1.1, 0.03), Color(0.95, 0.95, 0.92), MeshBuilder.NO_BACK)

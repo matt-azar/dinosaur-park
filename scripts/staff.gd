@@ -62,9 +62,11 @@ const FREE_GUESTS := 30
 const GUESTS_PER_CLEANER := 80
 
 var vehicles: Array[Vehicle] = []
-## The stops the buses call at, in driving order (nearest next, from the first
-## depot). Empty unless there is a depot and at least two usable stops.
+## The stops the buses call at, line after line (`bus`). Empty unless a depot
+## has a bus on the road and there are at least two usable stops.
 var bus_route: Array[Building] = []
+## The bus lines, what their legs take and the trip planner (`BusLines`).
+var bus := BusLines.new()
 var _bus_warned := false
 var _stop_cells := {}   # stop -> {"walk": Vector2i, "road": Vector2i}
 var cleaners: Array[Cleaner] = []
@@ -134,6 +136,7 @@ func sim_tick(dt: float) -> void:
 		_assign("ranger", _ranger_jobs())
 		_assign("maintenance", _maintenance_jobs())
 		_update_report(0.5)
+	bus.tick(dt)
 	for c in cleaners:
 		c.sim_tick(dt)
 		c.ticked()
@@ -177,7 +180,7 @@ func draw_frame(delta: float, alpha: float) -> void:
 
 
 func to_dict() -> Dictionary:
-	return {"unfilled": unfilled, "grounds": grounds.to_dict()}
+	return {"unfilled": unfilled, "grounds": grounds.to_dict(), "bus": bus.to_dict()}
 
 
 ## Old saves have no staff data: everyone employed, the grass freshly tidy.
@@ -189,6 +192,7 @@ func from_dict(d: Dictionary) -> void:
 	grounds.setup(Game.map.n)
 	if d.has("grounds"):
 		grounds.from_dict(d["grounds"])
+	bus.from_dict(d.get("bus", {}))
 
 
 # --- Employment ----------------------------------------------------------------
@@ -508,7 +512,6 @@ func _sync() -> void:
 
 
 func _sync_crews(live: Dictionary) -> void:
-	_update_buses()
 	var posts := {}   # building -> how many work from it
 	for k in kinds():
 		posts.merge(_posts(k))
@@ -598,6 +601,8 @@ func _sync_crews(live: Dictionary) -> void:
 				p.setup(b, Game.paleo, Paleontologist.BODY, "In the lab, going over the fossils")
 				Game.entities.add_child(p)
 				paleontologists.append(p)
+	# (After the crews: a bus just put on the road runs its line at once.)
+	_update_buses()
 	_house()
 
 
@@ -739,11 +744,12 @@ func stop_road_cell(b: Building) -> Vector2i:
 	return _stop_cells[b]["road"] if _stop_cells.has(b) else ParkMap.NO_CELL
 
 
-## Recomputes the bus route and tells the map which pavements it links.
+## Recomputes the bus lines (`BusLines`, only when the stops, depots or buses
+## changed) and tells the map which pavements they link.
 func _update_buses() -> void:
 	var map := Game.map
 	var depot: Building = null
-	var stops: Array[Building] = []
+	var stops := {}   # usable stop -> walk cell
 	_stop_cells.clear()
 	for b in Game.buildings:
 		var kind: String = b.data.get("kind", "")
@@ -755,23 +761,20 @@ func _update_buses() -> void:
 			var road := Shifts.access(b, "road")
 			if walk != ParkMap.NO_CELL and road != ParkMap.NO_CELL:
 				_stop_cells[b] = {"walk": walk, "road": road}
-				stops.append(b)
-	var route: Array[Building] = []
-	# No bus runs without a driver (Staff window): guests then walk.
-	var driven := employed("bus_depot") > 0
-	if depot != null and driven and stops.size() >= 2:
-		var at := Vector2(depot.origin)
-		while not stops.is_empty():
-			var best := 0
-			for k in stops.size():
-				if Vector2(stops[k].origin).distance_squared_to(at) < Vector2(stops[best].origin).distance_squared_to(at):
-					best = k
-			at = Vector2(stops[best].origin)
-			route.append(stops[best])
-			stops.remove_at(best)
+				stops[b] = walk
+	# Each depot's buses on the road. No bus runs without a driver (Staff
+	# window): guests then walk.
+	var fleet := {}
+	for v in vehicles:
+		if v.kind == "bus" and is_instance_valid(v.home) and not v.is_queued_for_deletion():
+			if not fleet.has(v.home):
+				fleet[v.home] = [] as Array[Vehicle]
+			(fleet[v.home] as Array[Vehicle]).append(v)
+	var route := bus.update(stops, fleet)
 	bus_route = route
 	# Say once when a depot has nowhere to run its bus (again if it recurs).
-	var idle := depot != null and driven and route.size() < 2
+	var driven := employed("bus_depot") > 0
+	var idle := depot != null and driven and stops.size() < 2
 	if idle and not _bus_warned:
 		var usable := 0
 		var unusable := 0
@@ -804,6 +807,7 @@ func _watch_stop(b: Building) -> void:
 
 
 func _stop_gone(b: Building) -> void:
+	bus.stop_gone(b)
 	_stop_cells.erase(b)
 	if bus_route.has(b):
 		bus_route.erase(b)

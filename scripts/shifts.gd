@@ -244,11 +244,11 @@ func _spawn(p: NpcProfile, w: Node3D, at: Vector3) -> Commuter:
 
 
 ## Those waiting at `stop` for the bus, in the order they came (Commuter).
-func waiting_at(stop: Building) -> Array[Commuter]:
+func waiting_at(stop: Building, line := -1) -> Array[Commuter]:
 	var out: Array[Commuter] = []
 	for x: Variant in commuters:
 		var c := Game.live(x) as Commuter
-		if c != null and not c.is_queued_for_deletion() and c.waiting_at(stop):
+		if c != null and not c.is_queued_for_deletion() and c.waiting_at(stop, line):
 			out.append(c)
 	return out
 

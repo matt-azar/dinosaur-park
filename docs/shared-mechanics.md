@@ -29,6 +29,7 @@ Status: **merged** (commit), **next**, or blank (not started). "Keep" lists what
 19. **EvacFlight** flies its own straight line instead of the helicopter's flight.
 20. **Smaller:** reacting to the owner and to vehicles (dinosaurs and livestock, two vehicle rules), frights from gunfire (dinosaurs only bolt when hit), Medical cases against Security scenes, `main._restore_animals` repeating `_restore`'s loop, five spiral searches for a free spot, dead GDScript copies of native code (`Stock.vigor`, Livestock's hunter sensing used only by herdtest, `STALK_SEEN` twice).
 21. **Herds joining, merging and splitting** (`Livestock._band/_part`, `Wildlife._band/_place/_tidy/_part`): same algorithm, two RNGs. High risk for its payoff, last.
+22. **Bus trip planning. Merged (2026-12-13, with the bus lines).** `Visitor._plan_bus` and `Commuter._plan_bus` each found the stops near both ends and costed the ride round the one loop in walking cells. Now both call `BusLines.plan` (the walker's graph, pace, party and stop walk are parameters) and both change lines at a shared stop. Not proven unchanged: Matt asked for the new planning (seconds from measured legs, lines), so rides differ on purpose; `--staffbustest`, `--bustest` and `--buslinetest` pass.
 
 ## Waiting for other work to land
 

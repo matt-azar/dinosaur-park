@@ -260,98 +260,21 @@ func _plan_trip(c: Vector2i) -> bool:
 	return true
 
 
-## The best pair of stops for a trip to `goal`, if the bus beats walking
-## `walk_len` cells (-1: not on the paths at all); {} if none will do. As a
-## guest reckons it (`Visitor._plan_bus`), in cells of walking: the walks to
-## and from the three stops nearest each end, the wait for the next bus (longer
-## behind a queue it can't take) and the ride round the loop in its order.
+## The best trip by bus to `goal`, if it beats walking `walk_len` cells (-1:
+## not on the paths at all); {} if none will do. The guests' own planner
+## (`BusLines.plan`), along the staff's paths, for one.
 func _plan_bus(goal: Vector2i, walk_len: int) -> Dictionary:
 	var map := Game.map
-	var st := Game.staff
-	var route: Array[Building] = []
-	for x: Variant in st.bus_route:
-		var b := Game.live(x) as Building
-		if b != null and st.stop_walk_cell(b) != ParkMap.NO_CELL:
-			route.append(b)
-	if route.size() < 2:
-		return {}
 	var start := cell()
 	if not map.staff_graph.has_point(map.idx_v(start)):
 		start = path_near(start)
 	var end := goal
 	if not map.staff_graph.has_point(map.idx_v(end)):
 		end = path_near(end)
-	if start == ParkMap.NO_CELL or end == ParkMap.NO_CELL:
-		return {}
-	var froms := _stops_near(route, start, true)
-	var tos := _stops_near(route, end, false)
-	if froms.is_empty() or tos.is_empty():
-		return {}
-	var legs: Array[float] = []
-	var loop := 0.0
-	for i in route.size():
-		var p := Vector2(st.stop_walk_cell(route[i]))
-		var q := Vector2(st.stop_walk_cell(route[(i + 1) % route.size()]))
-		legs.append(p.distance_to(q) * Visitor.BUS_CELL + Visitor.BUS_STOP_COST)
-		loop += legs[-1]
-	var buses := 0
-	for v in st.vehicles:
-		if v.kind == "bus":
-			buses += 1
-	if buses == 0:
-		return {}
-	var headway := loop / float(buses)
-	var best := {}
-	var best_cost := INF
-	for k in froms.size():
-		var from: Building = froms[k][0]
-		var queued := 1
-		for x: Variant in from.queue:
-			var q := Game.live(x) as Visitor
-			if q != null:
-				queued += q.party_size()
-		var wait := headway * (0.5 + floorf(float(queued) / Vehicle.BUS_ROOM))
-		var i0 := route.find(from)
-		for m in tos.size():
-			var to: Building = tos[m][0]
-			if to == from:
-				continue
-			var ride_cost := 0.0
-			var i := i0
-			while route[i] != to:
-				ride_cost += legs[i]
-				i = (i + 1) % route.size()
-			var cost := float(froms[k][1]) + float(tos[m][1]) + wait + ride_cost
-			if cost < best_cost:
-				best_cost = cost
-				best = {"from": from, "to": to}
-	if best.is_empty() or (walk_len >= 0 and best_cost >= walk_len * 1.05):
-		return {}
-	return best
-
-
-## The three stops nearest `at` as the crow flies that are at most
-## `STOP_WALK` cells along the paths from it (to it, if not `out`), each with
-## that walk: [[stop, cells], ...].
-func _stops_near(route: Array[Building], at: Vector2i, out: bool) -> Array:
-	var st := Game.staff
-	var by: Array = []
-	for b in route:
-		by.append([Vector2(st.stop_walk_cell(b)).distance_squared_to(Vector2(at)), b])
-	by.sort_custom(func(p: Array, q: Array) -> bool: return float(p[0]) < float(q[0]))
-	var g := Game.map.staff_graph
-	var found: Array = []
-	for k in mini(3, by.size()):
-		var b: Building = by[k][1]
-		var s := st.stop_walk_cell(b)
-		var ia := Game.map.idx_v(at if out else s)
-		var ib := Game.map.idx_v(s if out else at)
-		if not g.has_point(ia) or not g.has_point(ib):
-			continue
-		var n := 0 if ia == ib else g.get_id_path(ia, ib).size()
-		if (n > 0 or ia == ib) and n <= STOP_WALK:
-			found.append([b, n])
-	return found
+	var plan := Game.staff.bus.plan(start, end, walk_len, map.staff_graph, WALK, 1, 1.05, STOP_WALK)
+	if not plan.is_empty():
+		plan["leg"] = 0
+	return plan
 
 
 ## His part of the trip by bus, once a tick.
@@ -399,8 +322,21 @@ func _ride_tick(dt: float) -> void:
 			position = _alight_at
 			position.y = Game.map.ground_y(position.x, position.z)
 			_ease.reset(rotation.y)
-			_end_ride()
 			visible = true
+			# Changing lines here (BusLines): he waits for the next bus.
+			var legs: Array = _trip.get("legs", [])
+			var leg := int(_trip.get("leg", 0)) + 1
+			if leg < legs.size() and Game.live(legs[leg][1]) != null and Game.live(legs[leg][2]) != null:
+				_trip["leg"] = leg
+				_trip["line"] = legs[leg][0]
+				_trip["from"] = legs[leg][1]
+				_trip["to"] = legs[leg][2]
+				_on = null
+				ride = Ride.WAIT
+				_ride_t = 0.0
+				status = _purpose() + ": waiting for the bus"
+				return
+			_end_ride()
 			# The rest of the way on foot: planned afresh from here by what he is doing.
 			_no_bus = true
 			_routed = false
@@ -436,9 +372,9 @@ func bus_to() -> Building:
 	return _stop("to")
 
 
-## Waiting at `stop` for the bus.
-func waiting_at(stop: Building) -> bool:
-	return ride == Ride.WAIT and _stop("from") == stop
+## Waiting at `stop` for the bus (of line `line`, any if -1: BusLines).
+func waiting_at(stop: Building, line := -1) -> bool:
+	return ride == Ride.WAIT and _stop("from") == stop and (line < 0 or int(_trip.get("line", -1)) == line)
 
 
 ## Aboard a bus that will not bring him where he meant to go: his stop is gone

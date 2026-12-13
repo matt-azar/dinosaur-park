@@ -27,17 +27,21 @@ enum S { WALK, PAUSE, USE, LEAVE, FLEE, QUEUE, RIDE, WAIT_BUS, DOWN }
 const STATE_NAMES: Array[String] = ["Walking", "Watching", "Using a building", "Leaving", "Fleeing!", "Queueing for the tour", "On the safari tour", "Waiting for the bus", "Collapsed: needs first aid"]
 ## A walk longer than this many path cells makes a guest look for a bus.
 const BUS_WALK := 60
-## Furthest a guest walks to or from a bus stop, in path cells.
-const STOP_WALK := 30
+## Furthest a guest walks to or from a bus stop, in path cells (the planner
+## weighs the walk, so a far stop is taken only when it pays; 30 until 2026-12-13).
+const STOP_WALK := 40
 const BUS_PATIENCE := 120.0
 ## Game-seconds aboard after which a passenger gets off wherever the doors open.
 const BUS_RIDE_PATIENCE := 300.0
-## Bus trips are planned in cells of walking: a cell of bus route (as the crow
-## flies between stops) is worth this many, and each stop on the way this many.
-const BUS_CELL := 0.2
-const BUS_STOP_COST := 4.5
-## Planned and actual bus trips (wait + ride, in walking cells), for --disperse.
+## Planned and actual bus trips (wait + ride, in game-seconds), for --disperse.
 static var bus_log: Array[Vector2] = []
+## A share of arriving parties rides out to an exhibit far from the gate
+## first and works its way back (Matt, 2026-12-13: buses spread no guests).
+## Only with buses running and the exhibit at least RIDE_OUT_M away.
+const RIDE_OUT := 0.35
+const RIDE_OUT_M := 150.0
+## Not a bus trip that would still be going when his time is up, give or take this.
+const BUS_TIME_SPARE := 45.0
 
 ## The guests' own dice: every random number a guest, a party or the arrivals
 ## draw comes from here, never from the global generator, which code that
@@ -470,6 +474,8 @@ var _follow_moving: bool:
 	set(value): GuestDraw.kernel.set_flag(_gid, GuestDraw.PACING, 1 if value else 0)
 ## The gate they came in by (for `reach`).
 var came_in := ParkMap.NO_CELL
+## Has yet to choose where to go first (`_ride_out`).
+var _first_pick := true
 ## Farthest they have been from the entrance on foot (meters, straight line).
 var reach := 0.0
 ## For --disperse: with `log_exits`, one record per guest who went home.
@@ -1186,6 +1192,7 @@ func take_lead(old: Visitor) -> void:
 			_exit_park()
 	else:
 		state = S.WALK
+		_first_pick = false
 		_choose_destination()
 
 
@@ -2211,6 +2218,10 @@ func _choose_destination() -> void:
 	# Back on the way to where he was going before he stepped in somewhere.
 	if _carry_on():
 		return
+	if _first_pick:
+		_first_pick = false
+		if _ride_out():
+			return
 	# What the party comes for (Taste): each taste makes a little more of its
 	# own kind of attraction. A party with no tastes chooses as before.
 	var lean := _leans()
@@ -2243,7 +2254,7 @@ func _choose_destination() -> void:
 	for k in 4:
 		var id := int(ids[rng.randi() % ids.size()])
 		var p := map.cell_center(map.cell_of(id))
-		var score := rng.randf() * 0.5 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
+		var score := rng.randf() * 0.5 - _reach_m(p) * per_m - ParkSim.crowd_cost(p)
 		for d in Game.dinosaurs:
 			if not d.dead and p.distance_to(d.position) < 30.0:
 				score += 0.5
@@ -2311,15 +2322,25 @@ func _seek_needs() -> bool:
 	return false
 
 
-## How much each meter of the way counts against a destination. A park bus
-## makes the far side cheaper to reach; with little time left, nearer is better.
+## How much each meter of the way counts against a destination (meters as
+## `_reach_m` reckons them); with little time left, nearer is better.
 func _distance_cost() -> float:
 	var per_m := 0.004
-	if Game.staff != null and Game.staff.bus_route.size() >= 2:
-		per_m = 0.0025
 	if time_left() < Game.DAY_LENGTH * 0.2:
 		per_m *= 2.0
 	return per_m
+
+
+## How far `p` is, in meters of walking: as the crow flies, or less where a
+## bus gets there sooner (the walk to the stop nearest him, the ride and the
+## walk from the stop nearest `p`, `BusLines.reach_m`). Before 2026-12-13 a
+## bus made every meter count less, near or far, and drew nobody further
+## out; now the places a bus serves well are the ones that come nearer.
+func _reach_m(p: Vector3) -> float:
+	var direct := Vector2(p.x - position.x, p.z - position.z).length()
+	if Game.staff == null or direct < BUS_WALK * Game.CELL:
+		return direct
+	return minf(direct, Game.staff.bus.reach_m(position, p, _speed))
 
 
 # --- Going to see a show -----------------------------------------------------
@@ -2427,7 +2448,7 @@ func _exhibit_spot() -> Vector2i:
 		if spot == ParkMap.NO_CELL:
 			continue
 		var p := map.cell_center(spot)
-		var score := 0.3 * d.wow() + rng.randf() * 0.4 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
+		var score := 0.3 * d.wow() + rng.randf() * 0.4 - _reach_m(p) * per_m - ParkSim.crowd_cost(p)
 		if float(_seen.get(d.species, 0.0)) <= 5.0:
 			score += 1.5 + EXHIBIT_PULL["learner"] * lean["learner"]
 		# Their tastes: thrill-seekers to the carnivores, nature lovers to the
@@ -2451,6 +2472,41 @@ func _exhibit_spot() -> Vector2i:
 
 ## The animal the last `_exhibit_spot` chose (for tests; may be freed).
 var _exhibit_for: Variant = null
+
+
+## A party new at the gate, with buses running, may start at the far end
+## (RIDE_OUT of them): it rides out to the best of a few exhibits far from
+## the gate and works its way back from there, as its next choices favor
+## what is near (Matt, 2026-12-13: two thirds of the guests stayed within
+## 100 m of the gates, buses or not). False, and nothing drawn from the dice,
+## without buses; false too when no ride beats the walk there.
+func _ride_out() -> bool:
+	var n := Game.dinosaurs.size()
+	if n == 0 or Game.staff == null or not Game.staff.bus.running() or is_follower():
+		return false
+	if rng.randf() >= RIDE_OUT:
+		return false
+	var map := Game.map
+	var best := ParkMap.NO_CELL
+	var best_score := -INF
+	for k in mini(6, n):
+		var d := Game.dinosaurs[rng.randi() % n]
+		if not is_instance_valid(d) or d.dead or d.loose or d.carried or d.pen_hidden:
+			continue
+		var spot := _view_spot(d)
+		if spot == ParkMap.NO_CELL:
+			continue
+		var far := position.distance_to(map.cell_center(spot))
+		if far < RIDE_OUT_M:
+			continue
+		var score := far / 100.0 + 0.3 * d.wow() + rng.randf() * 0.3
+		if score > best_score:
+			best_score = score
+			best = spot
+	if best == ParkMap.NO_CELL or not _route_to_cell(best) or _bus.is_empty():
+		return false
+	plan = "exhibit"
+	return true
 
 
 ## Where to watch `d` from: a viewing platform's path tile near it (usually),
@@ -2540,7 +2596,7 @@ func _go_to_service(serves: Array, spread := false) -> bool:
 		if spread:
 			# A score in meters: nearer is better, but a crowd or a queue counts against it.
 			# (And what is about it, by the party's tastes: `_area_pull`.)
-			d = sqrt(d) + (ParkSim.crowd_cost(b.center()) + b.queue.size() * 0.08 + rng.randf() * 0.3 - _area_pull(b.center(), lean)) / _distance_cost()
+			d = _reach_m(map.cell_center(c)) + (ParkSim.crowd_cost(b.center()) + b.queue.size() * 0.08 + rng.randf() * 0.3 - _area_pull(b.center(), lean)) / _distance_cost()
 		picks.append([d, b, c, use])
 	if picks.is_empty():
 		if saw_broken:
@@ -2612,6 +2668,7 @@ func _route_to_cell(c: Vector2i) -> bool:
 	plan["goal"] = c
 	plan["leaving"] = state == S.LEAVE
 	plan["t0"] = time_in_park + float(_route_n()) * Game.CELL / _speed
+	plan["leg"] = 0
 	_bus = plan
 	return true
 
@@ -2629,82 +2686,35 @@ func _walk_len(a: Vector2i, b: Vector2i) -> int:
 	return ids.size() if not ids.is_empty() else -1
 
 
-## The best pair of stops for a trip to `goal`, if the bus beats walking
-## `walk_len` cells (-1: no walking route); {} if none will do. Tries the three
-## stops nearest each end as the crow flies, and reckons each trip in cells of
-## walking: the walks to and from the stops, the wait (longer behind a queue
-## the next bus can't take), and the ride round the loop in the bus's order.
+## The best trip by bus to `goal`, if it beats walking `walk_len` cells (-1:
+## no walking route); {} if none will do. `BusLines.plan` reckons it in
+## seconds by what the buses really take (Matt, 2026-12-13); a seat is worth a
+## little extra time, more so to tired feet. Not when it would not be over
+## before he goes home or before a need of the party's presses (they left the
+## stop for a meal or the gate in most trips cut short): then he walks. A
+## party on its way out may still ride to the gate.
 func _plan_bus(goal: Vector2i, walk_len: int) -> Dictionary:
 	var map := Game.map
-	var staff := Game.staff
-	# (A stop freed since the route was made is left out: Staff drops it at
-	# once, and this keeps a freed one from stopping the sorts below.)
-	var route := staff.bus_route.filter(func(s) -> bool: return is_instance_valid(s))
-	if route.size() < 2:
-		return {}
 	var me := map.world_to_cell(position)
-	var my_p := Vector2(me)
-	var by_me := route.duplicate()
-	by_me.sort_custom(func(a: Building, b: Building) -> bool:
-		return Vector2(staff.stop_walk_cell(a)).distance_squared_to(my_p) < Vector2(staff.stop_walk_cell(b)).distance_squared_to(my_p))
-	var goal_p := Vector2(goal)
-	var by_goal := route.duplicate()
-	by_goal.sort_custom(func(a: Building, b: Building) -> bool:
-		return Vector2(staff.stop_walk_cell(a)).distance_squared_to(goal_p) < Vector2(staff.stop_walk_cell(b)).distance_squared_to(goal_p))
-	var start := me if map.is_visitor_cell(me) else map.cell_of(map.visitor_graph.get_closest_point(my_p))
-	var froms := {}
-	for k in mini(3, by_me.size()):
-		var l := _walk_len(start, staff.stop_walk_cell(by_me[k]))
-		if l >= 0 and l <= STOP_WALK:
-			froms[by_me[k]] = l
-	if froms.is_empty():
+	var start := me if map.is_visitor_cell(me) else map.cell_of(map.visitor_graph.get_closest_point(Vector2(me)))
+	var plan := Game.staff.bus.plan(start, goal, walk_len, map.visitor_graph, _speed, party_size(),
+		1.05 + 0.3 * (1.0 - _need("energy")), STOP_WALK)
+	if plan.is_empty() or state == S.LEAVE:
+		return plan
+	var walk := float(plan["walk"])
+	var wait := float(plan["wait"])
+	if walk + float(plan["est"]) + BUS_TIME_SPARE > time_left() or _presses_within(walk + wait * 1.5, float(plan["est"]) - wait):
 		return {}
-	var tos := {}
-	for k in mini(3, by_goal.size()):
-		var l := _walk_len(staff.stop_walk_cell(by_goal[k]), goal)
-		if l >= 0 and l <= STOP_WALK:
-			tos[by_goal[k]] = l
-	if tos.is_empty():
-		return {}
-	# The loop: each leg's length (riding is about five times faster than
-	# walking, plus the stop), and how often a bus comes by.
-	var legs: Array[float] = []
-	var loop := 0.0
-	for i in route.size():
-		var a := Vector2(staff.stop_walk_cell(route[i]))
-		var b := Vector2(staff.stop_walk_cell(route[(i + 1) % route.size()]))
-		legs.append(a.distance_to(b) * BUS_CELL + BUS_STOP_COST)
-		loop += legs[-1]
-	var buses := 0
-	for v in staff.vehicles:
-		if v.kind == "bus":
-			buses += 1
-	var headway := loop / maxf(1.0, buses)
-	var best := {}
-	var best_cost := INF
-	for from: Building in froms:
-		var queued := 0
-		for q: Visitor in from.queue:
-			if is_instance_valid(q):
-				queued += q.party_size()
-		var wait := headway * (0.5 + floorf(float(queued + party_size()) / Vehicle.BUS_SEATS))
-		var i0 := route.find(from)
-		for to: Building in tos:
-			if to == from:
-				continue
-			var ride := 0.0
-			var i := i0
-			while route[i] != to:
-				ride += legs[i]
-				i = (i + 1) % route.size()
-			var cost := float(froms[from]) + float(tos[to]) + wait + ride
-			if cost < best_cost:
-				best_cost = cost
-				best = {"from": from, "to": to, "est": wait + ride}
-	# A seat on the bus is worth a little extra walking, more so to tired feet.
-	if best.is_empty() or (walk_len >= 0 and best_cost >= walk_len * (1.05 + 0.3 * (1.0 - _need("energy")))):
-		return {}
-	return best
+	return plan
+
+
+## A need of the party's would press within `before` game-seconds on foot and
+## at the stop (a slow bus included) and `aboard` seconds riding, when needs
+## grow at a third of the rate (`GuestDraw.needs_gd`).
+func _presses_within(before: float, aboard: float) -> bool:
+	var t := before + aboard * 0.35
+	return _need("bladder") + t / 200.0 > 0.62 or _need("thirst") + t / 200.0 > 0.62 \
+		or _need("hunger") + t / 220.0 > 0.65
 
 
 ## The stop this guest is riding to (for the bus), or null.
@@ -2721,8 +2731,9 @@ func _bus_from() -> Building:
 	return from if is_instance_valid(from) else null
 
 
-func waiting_for_bus(stop: Building) -> bool:
-	return state == S.WAIT_BUS and _bus.get("from") == stop
+## Waiting at `stop` for the bus (of line `line`, any if -1: BusLines).
+func waiting_for_bus(stop: Building, line := -1) -> bool:
+	return state == S.WAIT_BUS and _bus.get("from") == stop and (line < 0 or int(_bus.get("line", -1)) == line)
 
 
 func board_bus() -> void:
@@ -2743,11 +2754,30 @@ func bus_stranded() -> bool:
 	return time_in_park - float(_bus.get("on", time_in_park)) > BUS_RIDE_PATIENCE
 
 
-## Gets off at `c` and carries on to where they were going.
+## Gets off at `c` and carries on to where they were going, or waits there
+## for the next line of the trip (BusLines: lines meet at shared stops).
 func leave_bus(c: Vector2i) -> void:
-	# For --disperse: how long the wait and ride took against the plan (in walking cells).
+	position = Game.map.cell_center(c) + _offset
+	hidden = false
+	var legs: Array = _bus.get("legs", [])
+	var leg := int(_bus.get("leg", 0)) + 1
+	if leg < legs.size():
+		var at: Variant = legs[leg][1]
+		var to: Variant = legs[leg][2]
+		if is_instance_valid(at) and is_instance_valid(to) and Game.staff.bus_route.has(at) and Game.staff.bus_route.has(to) \
+				and c == Game.staff.stop_walk_cell(at):
+			_bus["leg"] = leg
+			_bus["line"] = legs[leg][0]
+			_bus["from"] = at
+			_bus["to"] = to
+			_bus.erase("on")
+			state = S.WAIT_BUS
+			_wait = BUS_PATIENCE
+			(at as Building).queue.append(self)
+			return
+	# For --disperse: how long the wait and ride took against the plan (game-seconds).
 	bus_trips += 1
-	bus_log.append(Vector2(float(_bus.get("est", 0.0)), (time_in_park - float(_bus.get("t0", time_in_park))) * _speed / Game.CELL))
+	bus_log.append(Vector2(float(_bus.get("est", 0.0)), time_in_park - float(_bus.get("t0", time_in_park))))
 	if bus_log.size() > 400:
 		bus_log.pop_front()
 	var goal: Vector2i = _bus.get("goal", ParkMap.NO_CELL)

@@ -56,6 +56,7 @@ extends Node3D
 ##   --security          with --demo: a Security Post by the landing, to look at (prints its cell)
 ##   --shifttest         with --demo --speed=4: staff shifts, the walk to and from the lodge, a meal off duty
 ##   --staffbustest      with --demo --speed=4: staff keep to the paths and ride the park bus to and from work
+##   --buslinetest       with --demo --speed=4: each depot's own bus line, changing lines, no queuing before a meal
 ##   --lodgetest         with --demo: staff housing: free hotel rooms without a lodge, twelve to a lodge, their rent, Dave's advice
 ##   --bollardtest       with --demo --speed=4: "employees only" bollards: guests' graph stops at them, staff's goes on, saved, drawn
 ##   --bollards          with --demo: a spur of path with bollards across it, for pictures (prints the cell)
@@ -2757,6 +2758,8 @@ func _ready() -> void:
 		add_child(_test_script("shift_test").new(self))
 	if _args.has("staffbustest"):
 		add_child(_test_script("staff_bus_test").new(self))
+	if _args.has("buslinetest"):
+		add_child(_test_script("bus_line_test").new(self))
 	if _args.has("lodge"):
 		# For pictures: an Employee Lodge by the landing (prints its cell).
 		var lodge := _place_near("staff_lodge", Vector2i(Game.map_cells / 2 + 4, 16), 14)

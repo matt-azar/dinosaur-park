@@ -1126,9 +1126,16 @@ func _a_buses(_q2: Dictionary) -> Dictionary:
 		if id != "" and not Game.research.unlocked.has(id):
 			text += " It needs the %s project first." % Game.TECH[id]["name"]
 		return _say(text, {}, _advice(["build:bus"]))
-	var text := "%s, %d of %d drivers employed, %s on the route (%d built)." % [_n(depots, "bus depot"), st.employed("bus_depot"), st.capacity("bus_depot"), _n(st.bus_route.size(), "stop"), stops]
+	var text := "%s, %d of %d drivers employed." % [_n(depots, "bus depot"), st.employed("bus_depot"), st.capacity("bus_depot")]
+	# Each depot runs its own line round the stops nearest it (BusLines).
+	for line in st.bus.lines:
+		text += " Line %d calls at %d stops with %s, %s." % [line.number, line.stops.size(), _n(line.buses.size(), "bus", "buses"), BusLines.every(line)]
+	if st.bus.lines.size() > 1:
+		text += " Guests change lines where two lines share a stop."
 	if st.bus_route.size() < 2:
-		text += " A bus needs at least two stops, each beside a path and a road, to run, and it never crosses a fence."
+		text += " No line runs yet. A bus needs at least two stops, each beside a path and a road, to run, and it never crosses a fence."
+	elif st.bus_route.size() < stops:
+		text += " %d of the %d stops are on no line: a stop needs a path and a road beside it." % [stops - st.bus_route.size(), stops]
 	if not Game.feedback.is_empty():
 		text += " %d%% of recent guests took the bus, and %d%% waited for one that never came." % [_pct(float(said.get("bus", 0.0))), _pct(float(said.get("bus_slow", 0.0)))]
 	var advice := _advice(["staff:bus_depot", "build:bus"])

@@ -1207,11 +1207,21 @@ func _buses(out: Array[Dictionary], said: Dictionary) -> void:
 			{"do": "employ", "kind": "bus_depot", "count": want, "label": "Hire %d (%s/day)" % [want - have, _money_text((want - have) * Staff.wage("bus_depot"))]},
 			_show(ParkMap.NO_CELL, [], "staff"))
 	elif depots > 0 and slow >= 0.1 and Game.research.is_unlocked("bus_depot"):
-		var route := st.bus_route.size()
-		_add(out, "build:bus_depot", "build", 2 if slow >= 0.2 else 1, slow * 10.0, "Add a bus",
-			"%d%% of guests waited for a bus that never came: %d bus%s run around all %d stops in one loop. Another Bus Depot (one more bus) makes every wait shorter." % [
-				_pct(slow), st.employed("bus_depot"), "" if st.employed("bus_depot") == 1 else "es", route],
-			{}, _show(ParkMap.NO_CELL, _tool("bus_depot")))
+		# The line with the longest wait between buses is the one to help.
+		var worst: BusLines.Line = null
+		for line in st.bus.lines:
+			if worst == null or line.gap() > worst.gap():
+				worst = line
+		var why := "%d%% of guests waited for a bus that never came." % _pct(slow)
+		var at := ParkMap.NO_CELL
+		if worst != null:
+			why += " Line %d waits longest: %d stops, %d bus%s, %s. A Bus Depot near its stops gives it another bus or a shorter line of its own." % [
+				worst.number, worst.stops.size(), worst.buses.size(), "" if worst.buses.size() == 1 else "es", BusLines.every(worst)]
+			at = st.stop_walk_cell(worst.stops[worst.stops.size() / 2])
+		else:
+			why += " Another Bus Depot (one more bus) makes waits shorter."
+		_add(out, "build:bus_depot", "build", 2 if slow >= 0.2 else 1, slow * 10.0, "Add a bus", why,
+			{}, _show(at, _tool("bus_depot")))
 	elif depots == 0 and Game.map_cells >= 192 and Game.visitors.size() >= 80 and Game.research.is_unlocked("bus_depot"):
 		var far := 0.0
 		for k: String in ["far_food", "far_drink", "far_restroom", "far_seat", "few_dinos"]:
