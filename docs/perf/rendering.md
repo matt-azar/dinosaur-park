@@ -223,7 +223,9 @@ The shot found a stall: the first step into walk mode drew one frame of 4.5 to 4
 - Filtering 0: GPU down 0.3 to 0.5 ms on Low and 0.7 to 1.5 on Medium, no fps change at these presets. Only the cut-out foliage gets softer (cycad leaf edges, crown speckle, far wire fence mesh), visible on Medium side by side, not on Low.
 - Pictures with the depth pass off: nothing missing or drawn through, in any shot. No errors in any log.
 
-Decision so far: nothing changed. To settle the depth pass on Low, the 16 runs again on an idle laptop (about 30 minutes), the game on a workspace of its own.
+Rerun on Low on an idle laptop (2026-12-13 04:07-04:20 local, dev e2be245, A B A B A B, all six clean, the game unfocused on a workspace of its own): median A 72.6 fps / 13.77 ms, B 75.0 fps / 13.34 ms. Drawing CPU 3.75 to 2.91 ms, GPU 10.63 to 10.73, 1% low unchanged (34.1 / 34.5). The gain is all in the views from above (low shot 15.24 to 13.90 ms). The exhibit and first-person walk shots gain nothing: GPU rises 0.7 to 1.0 ms there.
+
+Decision: keep the depth pass on. About 3% on Low in the strategy view, nothing in first person (the view the targets are for), and a GPU cost on Medium. It is a project setting read at startup, so no preset can switch it.
 
 ## Left to do
 
