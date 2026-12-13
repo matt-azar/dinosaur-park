@@ -4,7 +4,7 @@ extends RefCounted
 ## allowing their transformed copies to form one surface in a building or chunk.
 
 ## Building models whose key is not a building type.
-const BUILDING_ART := ["welcome_center", "maintenance_shop", "balloon_kiosk",
+const BUILDING_ART := ["welcome_center", "maintenance_shop", "maintenance_garage", "ranger_garage", "balloon_kiosk",
 	"restaurant_tidewater", "restaurant_orchard", "food_stand_tidewater", "food_stand_orchard"]
 
 static var _meshes := {}

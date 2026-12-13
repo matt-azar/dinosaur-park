@@ -231,7 +231,7 @@ const BUILDINGS := {
 		"size": Vector2i(5, 6), "color": Color(0.55, 0.42, 0.3), "desc": "Where guests arrive and leave.",
 	},
 	# The old 3 x 2 gatehouse, kept by saved parks with no room behind it for a
-	# Welcome Center (BuildTool.grow_entrances); moving it builds a Welcome Center.
+	# Welcome Center (BuildTool.grow_buildings); moving it builds a Welcome Center.
 	"entrance_small": {
 		"name": "Park Entrance", "kind": "entrance", "cost": 0, "upkeep": 0, "hidden": true,
 		"size": Vector2i(3, 2), "color": Color(0.55, 0.42, 0.3), "desc": "Where guests arrive and leave.",
@@ -424,10 +424,21 @@ const BUILDINGS := {
 		"cost": 18000, "upkeep": 800, "size": Vector2i(3, 2), "color": Color(0.2, 0.5, 0.62),
 		"desc": "A second engineering team. Two park development projects run at once (Engineering window). One per park.",
 	},
+	# With a garage for its two jeeps (Matt, 2026-12-13, as the Maintenance
+	# Workshop's): 5 x 3, the old 2 x 2 lodge and tower grown by the two bays.
 	"ranger_station": {
 		"name": "Ranger Station", "kind": "ranger", "salaries": 400,
+		"cost": 6000, "upkeep": 300, "size": Vector2i(5, 3), "color": Color(0.3, 0.45, 0.3),
+		"garage": {"bays": [Vector2(-2.985, 0.25), Vector2(-0.205, 0.25)], "door": 2.9, "width": 2.5, "vehicle": 2.1, "length": 4.2,
+			"inside": [-4.6, 1.25, -2.6, 2.8], "kit": "ranger"},
+		"desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones. The jeeps wait in the garage, which opens on the front.",
+	},
+	# The station before it had a garage, from a save of before 2026-12-13
+	# where there was no room to grow it (BuildTool.grow_buildings).
+	"ranger_station_small": {
+		"name": "Ranger Station", "kind": "ranger", "salaries": 400, "hidden": true,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(2, 2), "color": Color(0.3, 0.45, 0.3),
-		"desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones.",
+		"desc": "Two rangers in jeeps tranquilize escaped dinosaurs and treat sick ones. This old station has no garage, so the jeeps park outside.",
 	},
 	"cleaning_hut": {
 		"name": "Cleaning Hut", "kind": "cleaning", "salaries": 160,
@@ -444,10 +455,24 @@ const BUILDINGS := {
 		"cost": 400, "upkeep": 20, "size": Vector2i(2, 1), "color": Color(0.2, 0.45, 0.75),
 		"desc": "Where guests and staff catch the park bus. Build two or more, each touching both a path and a road, and a Bus Depot. Guests take the bus when it saves them a long walk.",
 	},
+	# A workshop with a garage for its two trucks (Matt, 2026-12-13: "Currently
+	# the trucks are parking in the road"): 5 x 3, the old 3 x 2 grown by the
+	# two bays (`Garage`). "garage": where each truck stands in its bay, in the
+	# model's own space (meters, the doors face +Z), and the line of the doors.
 	"maintenance": {
 		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 300,
+		"cost": 5000, "upkeep": 300, "size": Vector2i(5, 3), "color": Color(0.85, 0.55, 0.15),
+		"garage": {"bays": [Vector2(-2.69, 0.15), Vector2(0.53, 0.15)], "door": 2.9, "width": 2.6, "vehicle": 2.2, "length": 4.9,
+			"inside": [-4.55, 2.1, -2.6, 2.85], "kit": "workshop"},
+		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours. The trucks wait in the garage, which opens on the front.",
+	},
+	# The workshop before it had a garage, from a save of before 2026-12-13
+	# where there was no room to grow it (BuildTool.grow_buildings). Its trucks
+	# park outside, as they did.
+	"maintenance_small": {
+		"name": "Maintenance Workshop", "kind": "maintenance", "salaries": 300, "hidden": true,
 		"cost": 5000, "upkeep": 300, "size": Vector2i(3, 2), "color": Color(0.85, 0.55, 0.15),
-		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours.",
+		"desc": "Two mechanics in trucks repair damaged fences and broken-down shops, stands and tours. This old workshop has no garage, so the trucks park outside.",
 	},
 	"landscaping_shed": {
 		"name": "Landscaping Shed", "kind": "landscaping", "salaries": 160,

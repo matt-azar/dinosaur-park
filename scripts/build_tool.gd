@@ -1317,6 +1317,9 @@ func _place_building() -> void:
 	Audio.ui("ui_build")
 	if info["kind"] == "tour" and not Game.map.footprint_touches_track(origin, Building.footprint(arg, rot)):
 		Game.post("Now lay tour track starting beside the station.", "info")
+	elif not Garage.site_ok(arg, origin, rot):
+		var vehicles := "trucks" if info["kind"] == "maintenance" else "jeeps"
+		Game.post("Nothing can drive up to the garage doors here, so the %s will park outside. Turn it (%s) so the doors face open ground." % [vehicles, Keys.short("rotate")], "warn")
 
 
 ## The Viewing Dome tool's click, the place under the cursor being right for
@@ -1466,54 +1469,98 @@ static func place_entrance(origin: Vector2i, r := 0, slot := 0) -> Building:
 	return b
 
 
-## Saved parks from before the Welcome Center have the old 3 x 2 gatehouse
-## ("entrance_small"). Each one becomes a Welcome Center grown backward, away
-## from the park: the gate stays on the same cell and the front on the same
-## line, so the paths, shops and fences beside and in front of it are
-## untouched. Only where the ground behind and beside it holds no building,
-## path, track, water or fence and is level enough (road squares and trees
-## there are cleared); otherwise the old gatehouse stays. Returns how many grew.
-static func grow_entrances() -> int:
+## Old buildings that have since grown, and what each becomes: the 3 x 2
+## gatehouse of saves from before the Welcome Center ("entrance_small"), and
+## the Maintenance Workshop and Ranger Station of saves from before their
+## garages (2026-12-13, Garage). Each is loaded as its old, hidden type and
+## grown here, after the buildings are placed (main._restore).
+const GROWS := {"entrance_small": "entrance", "maintenance_small": "maintenance", "ranger_station_small": "ranger_station"}
+
+## Grows every old building of `GROWS` into its new type where it fits, the
+## front kept on the same line and the rest grown backward, away from what it
+## faces. A gatehouse keeps its gate on the same cell, so the paths, shops and
+## fences beside and in front of it are untouched; the others are grown
+## centered on their old front, or as near it as the ground allows, and keep
+## what they had (books, who works there). Only where the ground behind and
+## beside holds no building, path, track, water or fence (or road, but behind
+## a gatehouse road squares are cleared) and is level enough (trees are
+## cleared); otherwise the old one stays, as it was. Returns how many grew of
+## each new type.
+static func grow_buildings() -> Dictionary:
 	var map := Game.map
-	var grown := 0
-	for b in Game.buildings.duplicate():
-		if b.type != "entrance_small":
+	var grown := {}
+	for b: Building in Game.buildings.duplicate():
+		if not GROWS.has(b.type):
 			continue
-		var slot := entrance_slot_of(b)
-		var origin := grown_origin(b)
-		var problem := "not an entrance gate" if slot < 0 else grow_problem(b, origin)
-		if problem != "":
-			print("Welcome Center: the old entrance at %s stays (%s)" % [b.origin, problem])
+		var to: String = GROWS[b.type]
+		var gate := to == "entrance"
+		var slot := entrance_slot_of(b) if gate else -1
+		var origin := ParkMap.NO_CELL
+		var problem := "not an entrance gate" if gate and slot < 0 else ""
+		if problem == "":
+			for o in grown_origins(b, to):
+				problem = grow_problem(b, o, to)
+				if problem == "":
+					origin = o
+					break
+		if origin == ParkMap.NO_CELL:
+			print("%s: the old one at %s stays (%s)" % [Game.BUILDINGS[to]["name"], b.origin, problem])
 			continue
+		var kept := b.to_dict()
+		var first := b.cast_cell()
+		var rot := b.rot
 		demolish(b)
-		var roads := 0
-		var size := Building.footprint("entrance", b.rot)
-		for z in range(origin.y, origin.y + size.y):
-			for x in range(origin.x, origin.x + size.x):
-				if map.is_road(Vector2i(x, z)):
-					map.remove_road(Vector2i(x, z))
-					roads += 1
-		if roads > 0:
-			print("Welcome Center: %d road square%s cleared behind the entrance" % [roads, "" if roads == 1 else "s"])
-		var nb := spawn_building("entrance", origin, b.rot)
-		if nb.gate_cell() != map.gate(slot):
-			push_warning("grow_entrances: gate moved %s -> %s" % [map.gate(slot), nb.gate_cell()])
-		grown += 1
+		if gate:
+			var roads := 0
+			var size := Building.footprint(to, rot)
+			for z in range(origin.y, origin.y + size.y):
+				for x in range(origin.x, origin.x + size.x):
+					if map.is_road(Vector2i(x, z)):
+						map.remove_road(Vector2i(x, z))
+						roads += 1
+			if roads > 0:
+				print("Welcome Center: %d road square%s cleared behind the entrance" % [roads, "" if roads == 1 else "s"])
+		var nb := spawn_building(to, origin, rot)
+		if gate:
+			if nb.gate_cell() != map.gate(slot):
+				push_warning("grow_buildings: gate moved %s -> %s" % [map.gate(slot), nb.gate_cell()])
+		else:
+			nb.load_dict(kept)
+			if first != nb.origin:
+				nb.founded = first   # the same people work there (StaffStory, Interior.cast)
+		grown[to] = int(grown.get(to, 0)) + 1
 	return grown
 
 
-## The origin of a Welcome Center turned `r` whose gate is `gate`.
-static func entrance_origin(gate: Vector2i, r := 0) -> Vector2i:
-	var s := Building.footprint("entrance", r)
-	match r % 4:
-		0:
-			return Vector2i(gate.x - s.x / 2, gate.y - s.y)
-		1:
-			return Vector2i(gate.x - s.x, gate.y - s.y / 2)
-		2:
-			return Vector2i(gate.x - s.x / 2, gate.y + 1)
-		_:
-			return Vector2i(gate.x + 1, gate.y - s.y / 2)
+## Where `b` could grow into a `to` with its front on the same line, the best
+## first: for a gatehouse the one place that keeps its gate; for the others
+## centered on the old front, then shifted along it, always over all of the
+## old footprint.
+static func grown_origins(b: Building, to: String) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if to == "entrance":
+		out.append(grown_origin(b))
+		return out
+	var old: Vector2i = b.data["size"]
+	var big: Vector2i = Game.BUILDINGS[to]["size"]
+	var spare := (big.x - old.x) * 0.5
+	var back := (old.y - big.y) * 0.5   # the middle moves this far toward the front (negative: back)
+	var center := Vector2(b.origin) + Vector2(b.size) * 0.5
+	var a := b.rot * PI * 0.5
+	var shifts: Array[float] = []
+	var dx := fposmod(spare, 1.0)
+	while dx <= spare + 0.01:
+		shifts.append(dx)
+		if dx > 0.01:
+			shifts.append(-dx)
+		dx += 1.0
+	shifts.sort_custom(func(p: float, q: float) -> bool: return absf(p) < absf(q) or (absf(p) == absf(q) and p > q))
+	var size := Vector2(Building.footprint(to, b.rot))
+	for sx in shifts:
+		var off := Vector2(sx * cos(a) + back * sin(a), -sx * sin(a) + back * cos(a))
+		var o := center + off - size * 0.5
+		out.append(Vector2i(roundi(o.x), roundi(o.y)))
+	return out
 
 
 ## Where a Welcome Center goes to replace `b` with its gate and front kept.
@@ -1532,10 +1579,11 @@ static func grown_origin(b: Building) -> Vector2i:
 			return Vector2i(b.origin.x, gate.y - big.y / 2)
 
 
-## Why the old gatehouse `b` can't grow into a Welcome Center at `origin` ("" if it can).
-static func grow_problem(b: Building, origin: Vector2i) -> String:
+## Why the old `b` can't grow into a `to` at `origin` ("" if it can).
+static func grow_problem(b: Building, origin: Vector2i, to := "entrance") -> String:
 	var map := Game.map
-	var size := Building.footprint("entrance", b.rot)
+	var size := Building.footprint(to, b.rot)
+	var gate := to == "entrance"
 	var lo := INF
 	var hi := -INF
 	for z in range(origin.y, origin.y + size.y):
@@ -1547,8 +1595,8 @@ static func grow_problem(b: Building, origin: Vector2i) -> String:
 			if other != null and other != b:
 				return "%s at %s" % [other.type, c]
 			var i := map.idx_v(c)
-			if other == null and (map.water[i] == 1 or map.path[i] == 1 or map.track[i] == 1):
-				return "%s at %s" % ["water" if map.water[i] == 1 else ("path" if map.path[i] == 1 else "track"), c]
+			if other == null and (map.water[i] == 1 or map.path[i] == 1 or map.track[i] == 1 or (not gate and map.is_road(c))):
+				return "%s at %s" % ["water" if map.water[i] == 1 else ("path" if map.path[i] == 1 else ("track" if map.track[i] == 1 else "road")), c]
 			for n in [c + Vector2i(1, 0), c + Vector2i(0, 1)]:
 				if n.x < origin.x + size.x and n.y < origin.y + size.y and map.fence_between(c, n) > 0.0:
 					return "a fence at %s" % c
@@ -1557,9 +1605,23 @@ static func grow_problem(b: Building, origin: Vector2i) -> String:
 			hi = maxf(hi, h)
 	if hi - lo >= 2.5:
 		return "ground too steep (%s)" % Units.height(hi - lo, true)
-	if Building.front_cell("entrance", origin, b.rot) != b.gate_cell():
+	if gate and Building.front_cell("entrance", origin, b.rot) != b.gate_cell():
 		return "gate would move"
 	return ""
+
+
+## The origin of a Welcome Center turned `r` whose gate is `gate`.
+static func entrance_origin(gate: Vector2i, r := 0) -> Vector2i:
+	var s := Building.footprint("entrance", r)
+	match r % 4:
+		0:
+			return Vector2i(gate.x - s.x / 2, gate.y - s.y)
+		1:
+			return Vector2i(gate.x - s.x, gate.y - s.y / 2)
+		2:
+			return Vector2i(gate.x - s.x / 2, gate.y + 1)
+		_:
+			return Vector2i(gate.x + 1, gate.y - s.y / 2)
 
 
 ## Places a building without charging for it (used by the tool, loading and scenarios).
@@ -1575,6 +1637,10 @@ static func spawn_building(type: String, origin: Vector2i, r := 0, theme_key := 
 	Game.buildings.append(b)
 	if b.data.has("walks"):
 		Game.map.add_paths(b.walk_cells())
+	if level:
+		# Nothing growing across the garage doors (not on a load: the park as saved).
+		for c in Garage.driveway(type, origin, r):
+			Game.map.remove_tree(c)
 	return b
 
 

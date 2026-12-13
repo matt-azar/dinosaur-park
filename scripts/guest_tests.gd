@@ -746,13 +746,28 @@ func _drive_test() -> void:
 			if since < 120 or jeep == null:
 				return
 			rig.cycle_mode()
-			pl.position = jeep.position + Vector3(2.0, 0, 0)
+			# Behind it, at the garage doors (it stands in its bay, nose in,
+			# beside the station's other jeep: Garage, 2026-12-13).
+			var back := Vector3(sin(jeep.drive.heading), 0.0, cos(jeep.drive.heading))
+			pl.position = jeep.position - back * (jeep.drive.length * 0.5 + 0.4)
 			s["prompt"] = String(pl.target().get("prompt", "")).contains("E: drive it yourself")
 			s["idle"] = jeep.busy_with() == ""
 			pl.take_wheel()
 			s["aboard"] = pl.busy == "drive" and jeep.pilot == pl and pl.reply.contains("all yours")
-			# Facing open ground: no vehicle drives through a fence (2026-12-13),
-			# and this one parks with an exhibit's fence a few meters ahead.
+			# He backs it out of the garage first.
+			s["in"] = map.building_at(jeep.cell()) == jeep.home
+			s["h_in"] = jeep.drive.heading
+			jeep.test_input = Vector2(-1, 0)
+			_next_drive(10)
+		10:
+			var clear := map.building_at(jeep.cell()) == null and map.building_at(map.world_to_cell(jeep.position + Vector3(sin(jeep.drive.heading), 0.0, cos(jeep.drive.heading)) * (jeep.drive.length * 0.5 + 0.3))) == null
+			if not clear and since < 600:
+				return
+			jeep.test_input = Vector2.ZERO
+			s["backed"] = clear and absf(angle_difference(float(s["h_in"]), jeep.drive.heading)) < 0.05
+			if not jeep.can_get_out() and since < 900:
+				return
+			# Facing open ground: no vehicle drives through a fence (2026-12-13).
 			jeep.drive.heading = _open_heading(jeep)
 			s["from"] = jeep.position
 			s["h0"] = jeep.drive.heading
@@ -782,7 +797,7 @@ func _drive_test() -> void:
 		4:
 			if not jeep._parked and since < 4000:
 				return
-			s["home"] = jeep._parked
+			s["home"] = jeep._parked and jeep._berthed   # back in its bay
 			# A guest collapses along the paths: the paramedic sets out, and the owner takes the buggy.
 			var clinic: Building = s["clinic"]
 			var g := _spawn_guest_at(_path_cell_between(map.world_to_cell(clinic.center()), 30.0, 60.0))
@@ -816,10 +831,10 @@ func _drive_test() -> void:
 			var seen := not is_instance_valid(g) or g.emergency == ""
 			if not seen and since < 6000:
 				return
-			var ok: bool = s["prompt"] and s["idle"] and s["aboard"] and float(s["speed"]) > 5.0 and float(s["drove"]) > 12.0 and float(s["turned"]) > 0.3 \
+			var ok: bool = s["prompt"] and s["idle"] and s["aboard"] and s["in"] and s["backed"] and float(s["speed"]) > 5.0 and float(s["drove"]) > 12.0 and float(s["turned"]) > 0.3 \
 				and s["with"] and s["dry"] and s["out"] and s["home"] and s["called"] and s["warned"] and s["took"] and s["left"] and seen and med.lost == 0
-			print("DRIVETEST %s (prompt %s, idle %s, at the wheel %s; %.1f m/s, drove %.0f m, turned %.2f rad, player and camera with it %s, on dry ground %s; out %s, jeep went home %s; paramedic on a call %s, warned %s, taken %s, handed back on leaving walk mode %s, guest still seen to %s after %.0f s, lost %d)" % [
-				"PASS" if ok else "FAIL", s["prompt"], s["idle"], s["aboard"], s["speed"], s["drove"], s["turned"], s["with"], s["dry"], s["out"], s["home"],
+			print("DRIVETEST %s (prompt %s, idle %s, at the wheel %s, in its garage %s, backed out straight %s; %.1f m/s, drove %.0f m, turned %.2f rad, player and camera with it %s, on dry ground %s; out %s, jeep went home into its bay %s; paramedic on a call %s, warned %s, taken %s, handed back on leaving walk mode %s, guest still seen to %s after %.0f s, lost %d)" % [
+				"PASS" if ok else "FAIL", s["prompt"], s["idle"], s["aboard"], s["in"], s["backed"], s["speed"], s["drove"], s["turned"], s["with"], s["dry"], s["out"], s["home"],
 				s["called"], s["warned"], s["took"], s["left"], seen, since / 60.0, med.lost])
 			get_tree().quit()
 
@@ -1942,7 +1957,7 @@ func _entrance_test() -> void:
 	old.queue_free()
 	var small := BuildTool.spawn_building("entrance_small", gate + Vector2i(-1, -2), 0)
 	var small_ok := small.gate_cell() == gate and BuildTool.entrance_building(0) == small and small.daily_upkeep() == 0
-	var grown := BuildTool.grow_entrances()
+	var grown := int(BuildTool.grow_buildings().get("entrance", 0))
 	var big := BuildTool.entrance_building(0)
 	if not small_ok or grown != 1 or big == null or big.type != "entrance" or big.gate_cell() != gate:
 		problems.append("old gatehouse did not grow (%s, grown %d)" % [small_ok, grown])

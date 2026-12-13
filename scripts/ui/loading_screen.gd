@@ -522,7 +522,10 @@ const PARK_PARTS: Array[String] = ["fence_panel", "fence_post", "high_panel", "h
 ## Models a building brings that are not named after it.
 const ALSO := {
 	"entrance": ["welcome_center"], "entrance_small": ["welcome_center"],
-	"ranger_station": ["ranger"], "maintenance": ["maintenance_shop"], "tour_station": ["tour"],
+	"ranger_station": ["ranger", "ranger_garage"], "maintenance": ["maintenance_garage"], "tour_station": ["tour"],
+	# Old ones from before the garages, and what they grow into (BuildTool.grow_buildings).
+	"maintenance_small": ["maintenance_shop", "maintenance", "maintenance_garage"],
+	"ranger_station_small": ["ranger", "ranger_station", "ranger_garage"],
 	"bus_depot": ["bus"], "first_aid": ["medic_buggy"], "helipad": ["helicopter"],
 	"balloon_field": ["balloon", "balloon_kiosk"],
 }

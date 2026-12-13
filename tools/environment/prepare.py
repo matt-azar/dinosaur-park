@@ -70,6 +70,10 @@ SPECS = {
     "bus_depot": (7.8, 0, 3.9, 2000),
     "bus_stop": (3.8, 0, 1.9, 1100),
     "maintenance_shop": (5.85, 0, 3.9, 2000),
+    # The workshop with its two-bay garage (Matt, 2026-12-13: the trucks parked in the road): 5 x 3 cells.
+    "maintenance_garage": (9.8, 0, 5.85, 2400),
+    # The ranger station with its two-bay garage for the jeeps (Matt, 2026-12-13): 5 x 3 cells.
+    "ranger_garage": (9.8, 0, 5.85, 2600),
     "landscaping_shed": (3.8, 0, 3.8, 1800),
     "guest_office": (3.8, 0, 3.8, 1500),
     "dome_entrance": (1.9, 0, 3.8, 1300),
@@ -127,7 +131,10 @@ for name, triangles in zip(PROPS, [500, 360, 260, 480, 300, 320, 110, 64, 180, 2
 FLEET = {"old_truck", "tour", "ranger", "maintenance", "bus", "helicopter", "medic_buggy", "security_cart"}
 OUT = Path("assets/environment")
 # Quarter turns after squaring the footprint. Set from the +Z contact sheet.
-TURNS = {"bench": 2}
+TURNS = {"bench": 2, "maintenance_garage": 2, "ranger_garage": 2}
+# Drawn taller than the source's own proportions (height 0 in SPECS): the
+# garages' bay doors came out lower than the trucks and jeeps that park in them.
+TALLER = {"maintenance_garage": 1.32, "ranger_garage": 1.4}
 # Models kept at more detail than the usual three times the budget and a
 # 1024 px picture: triangles close up, picture size. The distant index buffer
 # still meets the budget in SPECS (Matt, 2026-12-09: the Resort Hotel at the
@@ -226,7 +233,7 @@ def build(stage, name):
     if height == 0:
         # A little stretch (at most 15%) toward the footprint is not noticed.
         fit = min(scale[0], scale[2])
-        scale = np.array([min(scale[0], fit * 1.15), fit * 1.05, min(scale[2], fit * 1.15)])
+        scale = np.array([min(scale[0], fit * 1.15), fit * 1.05 * TALLER.get(name, 1.0), min(scale[2], fit * 1.15)])
     pos -= (pos.min(0) + pos.max(0)) / 2
     pos[:, 1] -= pos[:, 1].min()
     pos *= scale

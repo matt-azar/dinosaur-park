@@ -19,7 +19,61 @@ def clip_polygon(poly, plane):
     return clipped
 
 
+# Garage doors the generator painted on a closed wall (2026-12-13): each box
+# (x, y, z ranges in the fitted model, front +Z) is cut out of every triangle
+# that reaches into it, so the frame painted round the opening stays as it was.
+# The game builds the bays' inside (Building._garage_inside) and parks the
+# vehicles in them (Garage).
+DOORS = {
+    "maintenance_garage": [((-3.95, -1.43), (-0.2, 2.56), (-2.6, 3.3)), ((-0.85, 1.9), (-0.2, 2.56), (-2.6, 3.3))],
+    "ranger_garage": [((-4.25, -1.72), (-0.2, 2.5), (-2.6, 3.3)), ((-1.46, 1.05), (-0.2, 2.5), (-2.6, 3.3))],
+}
+
+
+def cut_boxes(doc, boxes):
+    rows = [np.array(v, float) for v in doc["vertices"]]
+    lookup = {tuple(np.round(v, 6)): i for i, v in enumerate(rows)}
+
+    def emit(v):
+        row = v.copy()
+        row[3:6] /= max(np.linalg.norm(row[3:6]), 1e-9)
+        key = tuple(np.round(row, 6))
+        if key not in lookup:
+            lookup[key] = len(rows)
+            rows.append(np.array(key))
+        return lookup[key]
+
+    for buffer in ("indices", "lod"):
+        indices = []
+        for tri in np.array(doc[buffer]).reshape(-1, 3):
+            polys = [[rows[i] for i in tri]]
+            for box in boxes:
+                planes = []
+                for axis, (lo, hi) in enumerate(box):
+                    planes += [(axis, lo, -1), (axis, hi, 1)]
+                kept = []
+                for poly in polys:
+                    rest = poly
+                    for axis, boundary, sign in planes:
+                        outside = clip_polygon(rest, (axis, boundary, sign))
+                        if len(outside) >= 3:
+                            kept.append(outside)
+                        rest = clip_polygon(rest, (axis, boundary, -sign))
+                        if len(rest) < 3:
+                            break
+                polys = kept
+            for face in polys:
+                for i in range(1, len(face) - 1):
+                    a, b, c = face[0], face[i], face[i + 1]
+                    if np.linalg.norm(np.cross(b[:3] - a[:3], c[:3] - a[:3])) > 1e-9:
+                        indices.extend((emit(a), emit(b), emit(c)))
+        doc[buffer] = indices
+    doc["vertices"] = [[float(x) for x in v] for v in rows]
+
+
 def refine(name, doc):
+    if name in DOORS:
+        cut_boxes(doc, DOORS[name])
     # Each piece is the intersection of its planes. Pieces have disjoint interiors.
     below = lambda y: (1, y, -1)
     above = lambda y: (1, y, 1)

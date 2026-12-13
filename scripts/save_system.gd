@@ -9,7 +9,7 @@ const DIR := "user://saves"
 ## 3: the day went from 240 to 480 game-seconds (Game.DAY_LENGTH).
 ## 6: roads are two lanes; older parks' single-width roads are widened on loading.
 ## 7: road bridges are as wide as the road and tour track is two cells; older ones are widened on loading.
-const VERSION := 8
+const VERSION := 9
 ## Saves the automated tests write (and the copy of a park kept for testing):
 ## real files, but not offered in the menu.
 const HIDDEN: Array[String] = ["test", "mtest", "extest", "migrated", "entrancetest", "slottest", "autotest", "oldpark"]
@@ -560,6 +560,9 @@ static func _parse(text: String, slot: String) -> Dictionary:
 		version = 7
 	if version == 7:
 		_migrate_v7(d)
+		version = 8
+	if version == 8:
+		_migrate_v8(d)
 	elif version != VERSION:
 		return {}
 	if problem(d) != "":
@@ -645,7 +648,7 @@ static func _migrate_v3(d: Dictionary) -> void:
 
 ## Version 4 saves have the old 3 x 2 gatehouse as their entrance: it loads
 ## as "entrance_small" and becomes a Welcome Center grown backward where
-## there is room (BuildTool.grow_entrances, after the buildings are placed).
+## there is room (BuildTool.grow_buildings, after the buildings are placed).
 static func _migrate_v4(d: Dictionary) -> void:
 	for b: Dictionary in d.get("buildings", []):
 		if String(b.get("type", "")) == "entrance":
@@ -679,6 +682,21 @@ static func _migrate_v7(d: Dictionary) -> void:
 	var game: Dictionary = d.get("game", {})
 	if game.has("entrance_fee"):
 		game["entrance_fee"] = int(round(float(game["entrance_fee"]) * 1.5))
+	d["version"] = VERSION
+
+
+## Version 8 saves were made before the Maintenance Workshop and the Ranger
+## Station had garages (2026-12-13): theirs load as the old, smaller
+## "maintenance_small" and "ranger_station_small" and grow into the new ones
+## where there is room (BuildTool.grow_buildings, after the buildings are
+## placed). Where there is not, they stay as they were, their vehicles
+## parked outside.
+static func _migrate_v8(d: Dictionary) -> void:
+	var old := {"maintenance": "maintenance_small", "ranger_station": "ranger_station_small"}
+	for b: Dictionary in d.get("buildings", []):
+		var t := String(b.get("type", ""))
+		if old.has(t):
+			b["type"] = old[t]
 	d["version"] = VERSION
 
 

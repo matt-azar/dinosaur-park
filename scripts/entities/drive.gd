@@ -70,6 +70,10 @@ var heeds_animals := true
 ## the file) but through a gate (`gates`: all but the bus).
 var fences := true
 var gates := true
+## The building whose garage it is driving into, standing in or backing out
+## of (`Garage`): the cells under the bays are not walls to it, and the other
+## vehicles of that garage are not in its way (they stand in their own bays).
+var berth: Building = null
 
 var heading := 0.0
 var speed := 0.0      # meters a second along the heading; negative backing up
@@ -202,6 +206,264 @@ func manual(throttle: float, turn: float, dt: float, top: float) -> void:
 	if absf(speed) > 0.01:
 		heading = wrapf(heading + yaw_rate * dt, -PI, PI)
 		_roll(dt)
+
+
+## Rolls straight along the way it points, forward or back as `to` lies, its
+## wheels straight, until it is level with `to`: out of a garage bay (Garage).
+## True once there. Nothing is looked out for: the bay is its own.
+func straight(to: Vector3, dt: float, top: float) -> bool:
+	_known = 0   # the next route starts from wherever this leaves it
+	held = 0.0
+	waiting_for = NONE
+	var fwd := Vector2(sin(heading), cos(heading))
+	var along := Vector2(to.x - owner.position.x, to.z - owner.position.z).dot(fwd)
+	if absf(along) < 0.05:
+		speed = 0.0
+		reversing = false
+		return true
+	var dir := signf(along)
+	var want := dir * minf(top, sqrt(2.0 * brake * 0.55 * absf(along)) + 0.4)
+	speed = move_toward(speed, want, (accel if absf(want) > absf(speed) else brake) * dt)
+	steer = move_toward(steer, 0.0, 2.6 * dt)
+	yaw_rate = 0.0
+	reversing = speed < -0.1
+	var step := speed * dt
+	var done := step * dir >= absf(along)
+	if done:
+		step = along
+		speed = 0.0
+		reversing = false
+	owner.position.x += fwd.x * step
+	owner.position.z += fwd.y * step
+	traveled += step
+	return done
+
+
+## Parking nose first in a garage bay (Garage): drives in and stops with its
+## middle on `at`, pointing `face`, the doors `door` meters before `at`. It
+## plans the way onto the bay's line, its nose just out of the doors and
+## pointing in: the shortest of the four turn-straight-turn ways a car can go
+## (Dubins), on the widest turn that fits, kept off buildings, water and
+## fences (`_dock_plan`), then follows it and drives straight in. With no way
+## that fits from where it is, it backs up a little at a time and looks again,
+## as a driver shuffles into a tight space. If that finds none either, it is
+## eased in along the line from out in front (the old way, `_on_rails`), so
+## it always gets in. True once in. Call `undock` before the next route.
+## How much wider than its tightest turn it turns into a bay, widest first.
+const DOCK_TURNS: Array[float] = [1.6, 1.3, 1.08]
+## Its way in is no longer than this many times the straight line plus
+## `DOCK_LOOP` meters (no circling round in front of the doors), or it backs up
+## and looks again.
+const DOCK_LONGEST := 1.5
+const DOCK_LOOP := 6.0
+## How far it backs up looking for a way in before it gives up (meters).
+const DOCK_BACK := 6.0
+var _dock_rail: Array[Vector3] = []
+var _dock_backed := 0.0   # meters backed up looking for a way in
+var _dock_next := 0.0     # backs this much further before it looks again
+var _dock_eased := false
+
+
+func dock(at: Vector3, face: float, door: float, dt: float, top: float) -> bool:
+	var steps := maxi(1, ceili(dt / STEP - 0.01))
+	for k in steps:
+		if _dock_step(at, face, door, dt / steps, top):
+			return true
+	return false
+
+
+func undock() -> void:
+	_dock_rail.clear()
+	_dock_backed = 0.0
+	_dock_next = 0.0
+	_dock_eased = false
+	_known = 0
+
+
+func _dock_step(at: Vector3, face: float, door: float, dt: float, top: float) -> bool:
+	_known = 0
+	waiting_for = NONE
+	var line := Vector3(sin(face), 0.0, cos(face))
+	if _dock_rail.is_empty():
+		var pos := owner.position
+		var s := -Vector2(pos.x - at.x, pos.z - at.z).dot(Vector2(line.x, line.z))
+		if s <= 0.04:
+			owner.position.x = at.x
+			owner.position.z = at.z
+			heading = face
+			speed = 0.0
+			steer = 0.0
+			yaw_rate = 0.0
+			reversing = false
+			return true
+		if _dock_next <= 0.0:
+			var way := _dock_plan(at, face, door)
+			if not way.is_empty():
+				_dock_rail = way
+				_from = owner.position
+			elif _dock_backed >= DOCK_BACK:
+				_dock_eased = true
+				_dock_rail = [at - line * maxf(s, length * 0.5 + door + 0.5), at] as Array[Vector3]
+				_from = owner.position
+			else:
+				_dock_next = 0.5
+	if not _dock_rail.is_empty():
+		reversing = false
+		# Others in the way (in its own garage none are looked for: Drive.berth).
+		_scan_in -= dt
+		if _scan_in <= 0.0:
+			_scan_in += 0.1
+			_scan(_dock_rail)
+		var cap := minf(top, 2.4)
+		if _gap < INF:
+			cap = minf(cap, maxf(0.0, _gap_speed + sqrt(2.0 * brake * 0.6 * maxf(0.0, _gap - 1.0))))
+			if cap < 0.3:
+				waiting_for = VEHICLE if _gap_drive != null else PERSON
+				speed = move_toward(speed, 0.0, brake * dt)
+				return false
+		if _on_rails(_dock_rail, dt, cap):
+			heading = face
+			speed = 0.0
+			return true
+		return false
+	# Backing up a little to look again: wheels straight.
+	reversing = true
+	steer = move_toward(steer, 0.0, 2.6 * dt)
+	speed = move_toward(speed, -1.4, (accel if speed <= 0.0 else brake) * dt)
+	yaw_rate = speed * tan(steer) / wheelbase
+	heading = wrapf(heading + yaw_rate * dt, -PI, PI)
+	var was := owner.position
+	var going := speed
+	_roll(dt)
+	var moved := owner.position.distance_to(was)
+	_dock_backed += moved
+	_dock_next -= moved
+	if absf(going) > 0.05 and speed == 0.0:
+		_dock_backed = DOCK_BACK   # up against something: no further back
+		_dock_next = 0.0
+	return false
+
+
+## The way into the bay from where it stands (points along it, ending in the
+## bay), or none.
+func _dock_plan(at: Vector3, face: float, door: float) -> Array[Vector3]:
+	var line := Vector3(sin(face), 0.0, cos(face))
+	var entry := at - line * (length * 0.5 + door + 0.3)
+	var tight := wheelbase / tan(lock)
+	var start := owner.position
+	for k in DOCK_TURNS:
+		var r := tight * k
+		var best: Array[Vector3] = []
+		var best_len := start.distance_to(entry) * DOCK_LONGEST + DOCK_LOOP
+		for word in ["LSL", "RSR", "LSR", "RSL"]:
+			var segs := _dubins(word, start, heading, entry, face, r)
+			if segs.is_empty():
+				continue
+			var total := (segs[0] + segs[1] + segs[2]) * r
+			if total >= best_len:
+				continue
+			var pts := _dubins_points(word, segs, start, heading, r)
+			if pts.is_empty() or not _dock_clear(pts):
+				continue
+			best = pts
+			best_len = total
+		if not best.is_empty():
+			best.append(entry)
+			best.append(at)
+			return best
+	return [] as Array[Vector3]
+
+
+## One Dubins way of three parts (`word`: L left, R right, S straight) from
+## `p0` heading `h0` to `p1` heading `h1` with turns of radius `r`: the three
+## parts' lengths in radii, or none.
+static func _dubins(word: String, p0: Vector3, h0: float, p1: Vector3, h1: float, r: float) -> Array[float]:
+	# In the usual math frame (x, z) with angles from +x toward +z.
+	var a0 := PI * 0.5 - h0
+	var a1 := PI * 0.5 - h1
+	var dx := p1.x - p0.x
+	var dz := p1.z - p0.z
+	var d := sqrt(dx * dx + dz * dz) / r
+	var th := atan2(dz, dx)
+	var al := fposmod(a0 - th, TAU)
+	var be := fposmod(a1 - th, TAU)
+	var sa := sin(al)
+	var sb := sin(be)
+	var ca := cos(al)
+	var cb := cos(be)
+	var cab := cos(al - be)
+	match word:
+		"LSL":
+			var p2 := 2.0 + d * d - 2.0 * cab + 2.0 * d * (sa - sb)
+			if p2 < 0.0:
+				return [] as Array[float]
+			var t1 := atan2(cb - ca, d + sa - sb)
+			return [fposmod(-al + t1, TAU), sqrt(p2), fposmod(be - t1, TAU)] as Array[float]
+		"RSR":
+			var p2 := 2.0 + d * d - 2.0 * cab + 2.0 * d * (sb - sa)
+			if p2 < 0.0:
+				return [] as Array[float]
+			var t1 := atan2(ca - cb, d - sa + sb)
+			return [fposmod(al - t1, TAU), sqrt(p2), fposmod(-be + t1, TAU)] as Array[float]
+		"LSR":
+			var p2 := -2.0 + d * d + 2.0 * cab + 2.0 * d * (sa + sb)
+			if p2 < 0.0:
+				return [] as Array[float]
+			var p := sqrt(p2)
+			var t2 := atan2(-ca - cb, d + sa + sb) - atan2(-2.0, p)
+			return [fposmod(-al + t2, TAU), p, fposmod(-be + t2, TAU)] as Array[float]
+		"RSL":
+			var p2 := d * d - 2.0 + 2.0 * cab - 2.0 * d * (sa + sb)
+			if p2 < 0.0:
+				return [] as Array[float]
+			var p := sqrt(p2)
+			var t2 := atan2(ca + cb, d - sa - sb) - atan2(2.0, p)
+			return [fposmod(al - t2, TAU), p, fposmod(be - t2, TAU)] as Array[float]
+	return [] as Array[float]
+
+
+## Points every 0.3 m along a Dubins way (`_dubins`).
+static func _dubins_points(word: String, segs: Array[float], p0: Vector3, h0: float, r: float) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var x := p0.x
+	var z := p0.z
+	var a := PI * 0.5 - h0
+	for i in 3:
+		var run := segs[i] * r
+		var n := maxi(1, ceili(run / 0.3))
+		var step := run / n
+		for j in n:
+			match word[i]:
+				"L":
+					var a2 := a + step / r
+					x += r * (sin(a2) - sin(a))
+					z -= r * (cos(a2) - cos(a))
+					a = a2
+				"R":
+					var a2 := a - step / r
+					x -= r * (sin(a2) - sin(a))
+					z += r * (cos(a2) - cos(a))
+					a = a2
+				_:
+					x += cos(a) * step
+					z += sin(a) * step
+			out.append(Vector3(x, p0.y, z))
+	return out
+
+
+## Whether a way to the doors keeps its middle off buildings (the garage's
+## too), water and fences.
+func _dock_clear(pts: Array[Vector3]) -> bool:
+	var map := Game.map
+	var was := map.world_to_cell(owner.position)
+	for p in pts:
+		var c := map.world_to_cell(p)
+		if c == was:
+			continue
+		if not map.in_bounds(c) or _solid(c) or (berth != null and map.building_at(c) == berth) or (fences and map.vehicle_fenced(was, c, gates)):
+			return false
+		was = c
+	return true
 
 
 ## The longest step the car is moved in one go. At the faster game speeds a
@@ -503,6 +765,8 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 
 
 func _solid(c: Vector2i) -> bool:
+	if berth != null and Garage.holds(berth, c):
+		return false
 	if not Game.map.is_drivable(c):   # off the map too
 		return true
 	if solid_trees:
@@ -759,7 +1023,7 @@ func _scan(route: Array[Vector3]) -> void:
 		if not is_instance_valid(o.owner):
 			all.remove_at(i)
 			continue
-		if not o.owner.visible:
+		if not o.owner.visible or (berth != null and o.berth == berth):
 			continue
 		var op := o.owner.position
 		var rel := Vector2(op.x - pos.x, op.z - pos.z)

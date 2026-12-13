@@ -117,6 +117,7 @@ extends Node3D
 ##   --seattest          with --demo: passengers' places in a bus, standing when full, the limit, the driver's seat
 ##   --seats[=tour][,N][,drive][,first]  with --demo: a bus or safari jeep with N people aboard, to look at
 ##   --drivetest         with --demo: the owner drives a jeep and takes a paramedic's buggy off a call, which it then finishes
+##   --garagetest        with --demo: trucks and jeeps start in their garages, back out straight, drive back in through the doors; old workshops and stations grow in place
 ##   --busfencetest      with --demo: no vehicle over a fence, rangers through gates only, a bus never through one; --gates[=open] a gate to look at
 ##   --drive[=first]     with --demo: the owner at the wheel of a ranger jeep (to look at)
 ##   --jobtest           with --demo: the owner does each vehicle's job himself (F): mend, treat, dart, load, sling, fly and drive guests to care
@@ -1655,7 +1656,8 @@ func _bus_test() -> void:
 
 
 ## --roadtest (with --demo): a ranger's route from its station into the
-## herbivore pen must keep to the demo's service road, and the jeeps park on it.
+## herbivore pen must keep to the demo's service road, and the jeeps park in
+## their garage (on the road before the stations had one).
 func _road_test() -> void:
 	var cx := Game.map_cells / 2
 	var t := Time.get_ticks_usec()
@@ -1671,11 +1673,12 @@ func _road_test() -> void:
 	for v in Game.staff.vehicles:
 		if v.kind == "ranger":
 			rangers += 1
-			if map.is_road(v._park_cell()):
+			# In its garage (since 2026-12-13), or on the road if it had none.
+			if v._berthed or map.is_road(v._park_cell()):
 				parked += 1
 	var share := float(on) / maxf(1.0, route.size())
 	var ok := route.size() > 10 and share > 0.6 and parked == rangers and rangers > 0
-	print("ROADTEST %s (route %d cells, %d%% on road, %.1f ms; %d of %d ranger jeeps park on the road)" % ["PASS" if ok else "FAIL", route.size(), roundi(share * 100.0), ms, parked, rangers])
+	print("ROADTEST %s (route %d cells, %d%% on road, %.1f ms; %d of %d ranger jeeps park in their garage)" % ["PASS" if ok else "FAIL", route.size(), roundi(share * 100.0), ms, parked, rangers])
 	get_tree().quit()
 
 
@@ -2619,6 +2622,9 @@ func _ready() -> void:
 	# A bus never crosses a fence (scripts/bus_fence_test.gd).
 	if _args.has("busfencetest"):
 		add_child(_test_script("bus_fence_test").new(self, _args))
+	# Garages for workshop trucks and ranger jeeps (scripts/garage_test.gd).
+	if _args.has("garagetest"):
+		add_child(_test_script("garage_test").new(self, _args))
 	# Carnivores after the owner in the water (scripts/swim_prey_test.gd).
 	if _args.has("swimpreytest"):
 		add_child(_test_script("swim_prey_test").new(self))
@@ -2940,9 +2946,9 @@ func _restore(save: Dictionary) -> void:
 		built.load_dict(b)
 		done += 1
 		if Loading.part(0.7 * done / saved_buildings.size()): await Loading.frame()
-	var grown := BuildTool.grow_entrances()
-	if grown > 0:
-		print("Welcome Center: %d old entrance%s grown backward" % [grown, "" if grown == 1 else "s"])
+	var grown := BuildTool.grow_buildings()
+	for to: String in grown:
+		print("%s: %d old one%s grown backward" % [Game.BUILDINGS[to]["name"], grown[to], "" if int(grown[to]) == 1 else "s"])
 	if bool(save.get("widen_roads", false)):
 		var lanes := map.widen_roads()
 		if lanes > 0:
@@ -3936,7 +3942,11 @@ func _build_demo() -> void:
 	BuildTool.spawn_building("restroom", Vector2i(cx - 2, 14))
 	BuildTool.spawn_building("souvenir_shop", Vector2i(cx + 1, 10))
 	BuildTool.spawn_building("shelter", Vector2i(cx - 2, 10))
-	BuildTool.spawn_building("ranger_station", Vector2i(cx - 6, 14))
+	# North of the service road (below), their garages facing it (2026-12-13:
+	# 5 x 3 since they have one; the workshop was on the guest street, where
+	# nothing could drive up to its doors).
+	_buy_building("ranger_station", Vector2i(cx - 9, 11), false, false, 6)
+	_buy_building("maintenance", Vector2i(cx - 16, 11), false, false, 6)
 	BuildTool.spawn_building("fossil_lab", Vector2i(cx + 4, 14))
 	BuildTool.spawn_building("hatchery", Vector2i(cx + 7, 14))
 	# Safari loop: out from the station, through the herbivore enclosure and back.
@@ -3949,12 +3959,15 @@ func _build_demo() -> void:
 	map.add_tracks(track)
 	# A guest street south of the enclosures with one of each newer building.
 	map.add_paths(_line(Vector2i(cx + 1, 41), Vector2i(cx + 24, 41)))
-	var street := ["drinks_stand", "restaurant", "picnic_area", "garden", "cleaning_hut", "fossil_museum", "maintenance", "resort"]
+	# (The workshop's old place, kept empty so the resort stays where it was.)
+	var street := ["drinks_stand", "restaurant", "picnic_area", "garden", "cleaning_hut", "fossil_museum", "", "resort"]
 	var sx := cx + 2
 	for k in street.size():
 		var t: String = street[k]
 		var south := k % 2 == 1
-		var b := _buy_building(t, Vector2i(sx, 42 if south else 39), t != "maintenance", false)
+		if t == "":
+			continue
+		var b := _buy_building(t, Vector2i(sx, 42 if south else 39), true, false)
 		if b != null and south:
 			sx = b.origin.x + b.size.x + 1
 	# Landscapers and guest services, by the gate.
@@ -4408,20 +4421,27 @@ func _buy_building(type: String, want: Vector2i, needs_path := true, pay := true
 	if pay and not Game.research.is_unlocked(type):
 		print("SCRATCH %s is not unlocked yet" % type)
 		return null
-	var size := Building.footprint(type, 0)
-	for radius in reach:
-		for dz in range(-radius, radius + 1):
-			for dx in range(-radius, radius + 1):
-				if maxi(absi(dx), absi(dz)) != radius:
-					continue
-				var o := want + Vector2i(dx, dz)
-				if not map.footprint_ok(o, size):
-					continue
-				if needs_path and not map.footprint_touches_path(o, size):
-					continue
-				if not pay or _pay(int(Game.BUILDINGS[type]["cost"])):
-					return BuildTool.spawn_building(type, o)
-				return null
+	# A building with a garage is turned so its vehicles can drive in (Garage),
+	# where any turn allows it; otherwise as before.
+	var garage: bool = Game.BUILDINGS[type].has("garage")
+	for pass_k in (2 if garage else 1):
+		for radius in reach:
+			for dz in range(-radius, radius + 1):
+				for dx in range(-radius, radius + 1):
+					if maxi(absi(dx), absi(dz)) != radius:
+						continue
+					var o := want + Vector2i(dx, dz)
+					for r in (4 if garage and pass_k == 0 else 1):
+						var size := Building.footprint(type, r)
+						if not map.footprint_ok(o, size):
+							continue
+						if needs_path and not map.footprint_touches_path(o, size):
+							continue
+						if garage and pass_k == 0 and not Garage.site_ok(type, o, r):
+							continue
+						if not pay or _pay(int(Game.BUILDINGS[type]["cost"])):
+							return BuildTool.spawn_building(type, o, r)
+						return null
 	print("SCRATCH could not place ", type)
 	return null
 

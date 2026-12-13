@@ -81,6 +81,11 @@ var _heading := 0.0
 var _timer := 0.0
 var _repath := 0.0
 var _parked := false
+## Its bay in its building's garage (`Garage`): the one it is driving into or
+## stands in (-1: none). `_berthed`: standing in it, or backing out of it.
+var _bay := -1
+var _berthed := false
+var _docking := false     # driving the last bit into its bay (Drive.dock)
 var _tour_start := ParkMap.NO_CELL
 var _stop_i := -1        # bus: index in its line's stops of the stop it is heading for
 var _stop: Building = null
@@ -154,9 +159,13 @@ func setup(k: String, station: Building) -> void:
 		_eye = Seating.eye(k, Seating.plan(k)["driver"])
 		_driver.visible = false   # he sits at the wheel himself (Player._seated)
 		return
-	position = Game.map.cell_center(_park_cell())
 	phase = "wait" if k == "tour" else ""
 	_eye = Seating.eye(k, Seating.plan(k)["driver"])
+	var bay := _garage_bay()
+	if bay >= 0:
+		_put_in_bay(bay)   # a new crew, or a park loaded: it starts in the garage
+	else:
+		position = Game.map.cell_center(_park_cell())
 
 
 ## Puts it standing at p facing heading h (the old truck, when it is placed or loaded).
@@ -456,6 +465,9 @@ func take_over(pl: Player) -> String:
 	var doing := busy_with()
 	pilot = pl
 	_parked = false
+	_berthed = false   # he drives it out of the garage himself (its bay is still its own: Drive.berth)
+	_docking = false
+	drive.undock()
 	_ease.reset()   # his from where it is drawn
 	_show_aboard()
 	# Never over a fence at the owner's hands, even one getting out of a pen;
@@ -483,6 +495,13 @@ func hand_back() -> void:
 	OwnerJobs.resume(self)
 	_repath = 0.0
 	_parked = false
+	if Garage.bays(home) > 0 and Game.map.building_at(cell()) == home:
+		# Left in the garage: the driver puts it in its bay straight.
+		var bay := _garage_bay(true)
+		if bay >= 0:
+			_put_in_bay(bay)
+	elif not _berthed:
+		_unberth()
 	if not _route.is_empty():
 		var map := Game.map
 		if kind in ["tour", "bus"]:
@@ -564,9 +583,137 @@ func home_moved() -> void:
 	if kind == "bus":
 		if phase == "parked":
 			phase = ""
+	elif _berthed:
+		# Moved with the building: in its bay at the new place, or (with a job,
+		# or no way into the garage there) off from where it stands.
+		var bay := _garage_bay() if job.is_empty() else -1
+		if bay >= 0:
+			_put_in_bay(bay)
+		else:
+			_unberth()
+			_route.clear()
+			_parked = false
 	elif kind != "tour" and job.is_empty():
 		_route.clear()
 		_parked = false
+
+
+# --- The garage ----------------------------------------------------------------
+# A building with a garage (Garage) keeps its vehicles in bays inside its own
+# footprint: one with nothing to do drives in nose first, and backs straight
+# out when a job comes in. Where nothing can drive up to the doors, it parks
+# outside as it always did (`_park_cell`).
+
+## A free bay of its home's garage that it can drive into (-1: none, or no
+## garage). Its own bay if it has one still free. `any`: a bay even if the
+## way in is blocked (it is in the garage already).
+func _garage_bay(any := false) -> int:
+	var n := Garage.bays(home)
+	if n == 0:
+		return -1
+	var taken := {}
+	for v in all:
+		if v != self and is_instance_valid(v) and v.home == home and v._bay >= 0:
+			taken[v._bay] = true
+	var order: Array[int] = []
+	if _bay >= 0 and _bay < n:
+		order.append(_bay)
+	for k in n:
+		if k != _bay:
+			order.append(k)
+	for k in order:
+		if not taken.has(k) and (any or Garage.usable(home, k, drive.length)):
+			return k
+	return -1
+
+
+## Stands it in bay `k`, pointing in.
+func _put_in_bay(k: int) -> void:
+	_bay = k
+	_berthed = true
+	_parked = true
+	_docking = false
+	drive.undock()
+	_route.clear()
+	drive.berth = home
+	park_at(Garage.spot(home, k), Garage.heading_in(home))
+
+
+func _unberth() -> void:
+	_bay = -1
+	_berthed = false
+	_docking = false
+	drive.undock()
+	drive.berth = null
+
+
+## Plans the way home: to where it lines up in front of a free bay of its
+## garage (then `_dock` drives it in), or to its parking place outside. False
+## if there is no way.
+func _head_home() -> bool:
+	_docking = false
+	drive.undock()
+	var bay := _garage_bay()
+	if bay < 0 or not Game.map.vehicle_reaches(cell(), Game.map.world_to_cell(Garage.line_up(home, bay, drive.length))):
+		_unberth()
+		return _go_to(_park_cell())
+	_bay = bay
+	drive.berth = home
+	_go_to(Game.map.world_to_cell(Garage.line_up(home, bay, drive.length)))
+	return true
+
+
+## How near (meters) to where it lines up it starts to turn in.
+const DOCK_FROM := 6.0
+
+## On its way home: whether to start the last bit, into the bay.
+func _dock_now() -> bool:
+	if _bay < 0:
+		return false
+	if _route.is_empty():
+		return true
+	return _flat_dist(Garage.line_up(home, _bay, drive.length)) < DOCK_FROM and _route.size() <= 2
+
+
+## The last bit home: nose first into its bay (Drive.dock). True once in.
+## With the way in blocked since, it parks where it is instead.
+func _dock(dt: float) -> bool:
+	if not Garage.usable(home, _bay, drive.length) and Game.map.building_at(cell()) != home:
+		_unberth()
+		return true
+	var done := drive.dock(Garage.spot(home, _bay), Garage.heading_in(home), Garage.depth(home, _bay), dt, 3.0)
+	_heading = drive.heading
+	_speed = drive.speed
+	_yaw_rate = drive.yaw_rate
+	_drove = true
+	if done:
+		_berthed = true
+		_docking = false
+		drive.undock()
+	return done
+
+
+## A job has come in: it backs straight out of its bay until its nose is
+## clear of the doors, then goes. With something built in front of the doors
+## since, the crew brings it out to its parking place outside.
+func _leave_bay(dt: float) -> void:
+	status = "Setting out"
+	if not Garage.usable(home, _bay, drive.length):
+		var p := Game.map.cell_center(_park_cell())
+		position = Vector3(p.x, Game.map.ground_y(p.x, p.z), p.z)
+		_halt()
+		_ease.reset()
+		_unberth()
+		_route.clear()
+		return
+	var out := drive.straight(Garage.apron(home, _bay, drive.length), dt, 3.0)
+	_heading = drive.heading
+	_speed = drive.speed
+	_yaw_rate = 0.0
+	_drove = true
+	if out:
+		_unberth()
+		_route.clear()   # the job's way is planned from here
 
 
 func _park_cell() -> Vector2i:
@@ -774,11 +921,32 @@ func _shut_in() -> bool:
 
 func _process_ranger(dt: float) -> void:
 	var map := Game.map
+	if _docking and not job.is_empty():
+		# Called out on its way in: already in the doorway it backs out again,
+		# straight; otherwise it goes from where it is.
+		_docking = false
+		drive.undock()
+		_route.clear()
+		if map.building_at(cell()) == home:
+			_berthed = true
+		else:
+			_unberth()
+	if _berthed and not job.is_empty():
+		_leave_bay(dt)
+		return
 	if job.is_empty():
 		status = "Idle"
 		if not _parked:
-			if _route.is_empty() and not _go_to(_park_cell()):
+			if _docking:
+				if _dock(dt):
+					_parked = true
+				return
+			if _route.is_empty() and not _head_home():
 				_shut_in()
+			if _dock_now():
+				_docking = true
+				_route.clear()
+				return
 			if _drive(dt, SPEED * 0.6):
 				_parked = true
 		return

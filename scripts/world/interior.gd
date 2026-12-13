@@ -33,8 +33,8 @@ const ROOMS := {
 	"food_stand": "food", "restaurant": "restaurant", "fossil_museum": "museum",
 	"resort": "lobby",
 	"fossil_lab": "lab", "hatchery": "hatchery", "rd_workshop": "rd",
-	"ranger_station": "ranger", "cleaning_hut": "store", "bus_depot": "depot",
-	"maintenance": "workshop", "landscaping_shed": "shed",
+	"ranger_station": "ranger", "ranger_station_small": "ranger", "cleaning_hut": "store", "bus_depot": "depot",
+	"maintenance": "workshop", "maintenance_small": "workshop", "landscaping_shed": "shed",
 	"guest_office": "office", "park_hq": "hq", "security_post": "guard",
 	"staff_lodge": "lodge", "camp_cabin": "cabin",
 }

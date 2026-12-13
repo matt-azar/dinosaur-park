@@ -890,7 +890,7 @@ func ranger_reaches(c: Vector2i) -> bool:
 		if v.kind == "ranger" and map.drive_zone(v.cell()) == z:
 			return true
 	for b in Game.buildings:
-		if is_instance_valid(b) and b.type == "ranger_station":
+		if is_instance_valid(b) and b.data.get("kind", "") == "ranger":
 			for a in map.access_cells(b, "road") + map.access_cells(b, "dino"):
 				if map.drive_zone(a) == z:
 					return true

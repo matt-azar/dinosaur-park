@@ -103,6 +103,7 @@ bridgetest   | --demo --bridgetest
 bustest      | --demo --bustest
 stopgonetest | --demo --stopgonetest
 busfencetest | --demo --speed=4 --busfencetest
+garagetest   | --demo --speed=4 --garagetest
 viewtest     | --demo --viewtest
 walktest     | --demo --walktest
 slottest     | --demo --slottest
