@@ -79,6 +79,48 @@ Prompt for the next thread:
 
 ## F map
 
+Notes: `docs/perf/map.md` (the Zig function list, the rules, every measurement with its flags, the choices, and "Where this stopped"). On dev since 54aacdc, suite 96 of 96.
+
+Done:
+
+- The library keeps its own copy of the map (cells, fences, heights) in the one `World` (`native/src/map.zig`) and is told of every write. Every question of `ParkMap` and `Terrain` (`ground_y`, `can_step`, sight, `region_of`, `raycast`, `access_cells` ...) is one call into it, with the old names and answers. `access_cells` is remembered, so the cache G's section asks for exists.
+- The GDScript originals live only in `scripts/map_ref.gd` (`MapRef`), which `--nativetest` holds the library to, to the bit.
+- A new island's rain erosion is in Zig (`native/src/erosion.zig`), bit for bit the old islands. `Terrain.generate` on 256 cells went from about 600 ms to 137.
+- Routes are in the library (`native/src/route.zig`): an A* over the map's own cells for dinosaurs, stock, off-path staff and vehicles. The dinosaurs' engine graph is gone, so `rebuild_all` on the showcase went from 214 ms to 14 and a fence edit no longer relinks a graph. `ParkMap.dino_path(from_id, to_id)`, `vehicle_path`, `dino_steps(c)`. Guests' and staff paths stay the engine's AStar2D.
+- The graphs that remain are rebuilt in steps (`await map.rebuild_staged(part)`), so loading has no long frame from them.
+
+Next, in order:
+
+1. `scripts/entities/dinosaur.gd` (`_route_to`) and `scripts/entities/stock.gd` (`_plan`) still call `map.dino_graph.get_id_path(a, b)`, which is now a shim (`ParkMap.DinoRoutes`). They are D's files: ask D (or A) for `map.dino_path(a, b)` in both, then delete the shim and `dino_graph` from `park_map.gd`.
+2. `Terrain._build_chunk` in Zig: about 12 ms a chunk, the load's "ground" stage is 0.57 s on 256 cells and 1.3 s on 384, and each terrain edit rebuilds chunks. Return the packed vertex, normal, color and weight arrays from one kernel call. It must stay safe on a worker thread (B's contract, below).
+3. The vehicles' grid: `scripts/drive.gd` (G's) reads `map.vehicle_grid.is_point_solid` in `_solid`. With that one line on a `ParkMap` question of its own (the kernel's `vehicle_steps(cx, cz)` is there, `ParkMap` has no wrapper for it yet), `vehicle_grid` and its upkeep in `_refresh_dino_graph` can go.
+4. The noise part of `Terrain.generate` in Zig (what is left of the 137 ms). It must give the same islands: `--terraintest` prints a hash an island and the six must not change.
+5. For H: `route.find` is a plain function over `*const Map` with its scratch passed in, so many routes can run in jobs. Regions must be settled first (`Map.settle()`), on the main thread.
+6. Nothing here was measured on Matt's machines. Ask A for the whole-game runs.
+
+Not confirmed by Matt (listed under "Choices made here" in the notes): the library's own copy told of each write, no sight cache (every look is the true line), `MAP FAIL` failing a test, originals in a test-only file, the rebuild in steps, and routes as a grid A* (A approved it, Matt has not seen it). Routes are never longer than the engine's were but often pass through other cells, so seeded runs shifted.
+
+Traps:
+
+- A map rule is changed in two places, `native/src/map.zig` and `scripts/map_ref.gd`, never in `park_map.gd`. `--nativetest` and `--showcase --nativetest` then compare about 7 million answers and 3,000 routes a map.
+- `MapKernel.VERSION` in `native/src/map_kernel.zig` and `Terrain.KERNEL` in `terrain.gd` change together (7 today). Other scripts use `Terrain.KERNEL`, never a number.
+- Code that writes `ParkMap`'s arrays directly (tests mostly) must call `map.touch()`, `map.bridge_rev += 1`, or `_tree_changed(c)`. A drift check every 32 ticks and at exit prints `MAP FAIL`, which fails the test.
+- `Terrain.new()` and `generate()` run on a loading worker: no rendering-server or scene-tree calls in them (`--cells=128 --staged --loadtest`).
+- Route costs are kept as two integers (straight steps and diagonal steps) so that ties break the same on every machine and thread. Do not turn them into floats.
+- Not in the library: rocks, litter, which building stands on a cell, fence health, hand gates, road bends, the tour route. A kernel that needs one asks for it to be mirrored first.
+- Do not edit `scripts/` or `native/` while the suite runs in the same folder (run it on a copy). `--bench` runs do not quit: use `timeout`. After a pull that touched `native/src`, a run with `NO_BUILD=1` dies with `NATIVE FATAL`.
+
+How to measure:
+
+- One question or route: `timeout 120 godot --headless --path . -- --showcase --nativetest` prints `ns` lines for each question (script call and kernel) and route timings (near, across the land, no way, one fence edit). The same without `--showcase` uses a new island.
+- The rebuild: `timeout 120 godot --headless --path . -- --showcase --bench` and `-- --reserve --cells=384 --bench` print graphs and regions in ms.
+- A new island: `godot --headless --path . -- --terraintest` prints `generate` in ms by size, and the hashes.
+- The frame: `--showcase --crowd=1000 --framecost=1500` and a full reserve at speed 4, only against a "before" copy of the repo run in turn, since cloud frame time drifts by the hour.
+
+Starting prompt:
+
+> You are workstream F (the map) of the performance pass in matt-azar/dinosaur-park (branch `dev`). Read `docs/perf/handoff.md` ("Start here" and "F map"), then `docs/perf/map.md` and section F of `docs/perf-overhaul-plan.md`, which lists the files you own (`scripts/world/park_map.gd`, `scripts/world/terrain.gd`, `scripts/map_ref.gd`, `scripts/native_test.gd`, `scripts/terrain_test.gd`, `native/src/map.zig`, `map_kernel.zig`, `route.zig`, `erosion.zig`, `height_field.zig`, `docs/perf/map.md`). Run the suite first, it must say 96 of 96. Then do the "Next" list of the F section in order: (1) get `map.dino_path(a, b)` into `dinosaur.gd` and `stock.gd` through their owner and delete the `DinoRoutes` shim, (2) move `Terrain._build_chunk` into the library as one call that returns the packed arrays, bit for bit the same mesh, safe on a worker thread, and measure the load's "ground" stage and one terrain edit before and after, (3) with G's or A's agreement take the vehicles' grid out. For every change: keep `MapRef` as the reference, extend `--nativetest` so it compares the new call with the old code, raise `MapKernel.VERSION` and `Terrain.KERNEL` together, keep `--terraintest`'s six island hashes unchanged, write the before and after figures with their flags in `docs/perf/map.md`, and push to `dev` only with the whole suite green and no `MAP FAIL`. Do not edit files of other workstreams beyond the one-line changes the plan allows. Tell Matt which choices were yours.
+
 ## G staff, vehicles and the rest (finished)
 
 Notes: `docs/perf/tick-rest.md`. Staff on foot, vehicles, medics, the helicopter, security, research, events, marketing, the advisers, the balloon, the story and the clock step on the tick. `--resttest` and `tickrest` (30 against 144 fps) hold it.
