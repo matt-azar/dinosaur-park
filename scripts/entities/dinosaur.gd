@@ -1226,8 +1226,10 @@ func _pose(dt: float, adt: float) -> void:
 ## skeleton is the dearest thing an animal does (about 35 microseconds), and
 ## a reserve holds hundreds: 0 and 1 are posed every frame (footsteps are
 ## heard near the camera), 2 every third frame, 3 twice a second so it is
-## not found frozen when the view turns. In a reserve an animal at 3 also
-## lives in steps of three ticks. Its decisions and movement are made for
+## not found frozen when the view turns. In a reserve an animal out of view
+## also lives in steps of three ticks: that level is worked out at the tick
+## from the camera (`Animals.watched`, `dino_due`), not from the last frame's
+## drawing, so a run is the same at any frame rate. Its decisions and movement are made for
 ## long steps anyway (game speed 4).
 const POSE_NEAR := 70.0
 const POSE_FULL := 160.0
