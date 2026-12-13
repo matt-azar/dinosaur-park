@@ -36,11 +36,10 @@ const STOCK := 2
 
 ## The most health prey may have for `h` with the helpers by it (x), and the
 ## damage a second they do together (y: a reserve's `takes` weighs a fight by
-## it). `ambush`: a park's lurker in the water, alone.
-static func might(h: Dinosaur, ambush := false) -> Vector2:
+## it). A lurker in the water judges by the same limit as a chase (Matt,
+## 2026-12-13; a park's was a flat 2.4 times its own health, alone).
+static func might(h: Dinosaur) -> Vector2:
 	if not Game.reserve:
-		if ambush:
-			return Vector2(h.rated_health() * 2.4, 0.0)
 		return Vector2(_park_limit(h, partner(h, Game.map.region_of(h.cell()))), 0.0)
 	var limit := h.max_health() * (2.2 if h.hunger > 0.85 else 1.6)
 	var bite := float(h.data["attack"]) * lerpf(0.4, 1.0, h.growth)
@@ -280,7 +279,7 @@ static func ambush(h: Dinosaur, home: int) -> Object:
 			best_d = h.position.distance_squared_to(a.position)
 	if not Game.reserve and Livestock.feeders_in(home) > 0:
 		return best
-	var mig := might(h, true)
+	var mig := might(h)
 	for o in near(h.position, WaterHabitat.AMBUSH_REACH):
 		if o == h or o.dead or o.carried or o.species == h.species:
 			continue

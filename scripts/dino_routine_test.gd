@@ -281,6 +281,10 @@ func _check_ambush() -> void:
 	_check(map.is_walkable(croc.cell()) and map.region_of(croc.cell()) == home, "it comes out on its own exhibit's land")
 	_check(croc.state in [Dinosaur.State.HUNT, Dinosaur.State.TO_FOOD, Dinosaur.State.EAT], "and the hunt goes on from there (state %d)" % croc.state)
 	print("AMBUSHTEST lunged %s, goat dead %s, croc on land %s" % [lunged, goat.dead, map.is_walkable(croc.cell())])
+	# From the water it judges what it can take by the chase's limit (Matt,
+	# 2026-12-13): starving, four times its own health (a flat 2.4 before).
+	croc.hunger = 0.9
+	_check(is_equal_approx(Predation.might(croc).x, croc.rated_health() * 4.0), "a starving lurker judges prey as a chase does (%.0f)" % Predation.might(croc).x)
 	goat.remove()
 	croc.remove()
 
