@@ -18,12 +18,14 @@ const CAP_PER_WOW := 1.4
 const BASE_RATE := 0.004
 const RATE_PER_WOW := 0.005
 const VARIETY_BONUS := 0.15
-## Each further animal of a species draws this times what the one before it
-## did, park-wide (Matt, 2026-12-13: "only the first unveiling of a species
-## should give the full bonus"; with breeding in parks an exhibit bred full
-## kept multiplying the guests, 28 to 53 animals and twice the profit in three
-## days on the showcase). The animals that draw most count first, so a
-## species is worth at most 1 / (1 - EXTRA_DRAW) of its best animal.
+## Past a species' preferred group in one exhibit (the top of its `"social"`
+## range), each further animal draws this times what the one before it did
+## (Matt, 2026-12-13: he chose "each extra animal draws less", and "go back to
+## your idea of starting the 0.7x factor at preferred group size"). With
+## breeding in parks a bred-full exhibit kept multiplying the guests (28 to 53
+## animals and twice the profit in three days on the showcase). The animals
+## that draw most count first. The same factor shrinks a hatchling's crowd
+## bonus (`Dinosaur.buzz`): only a species' first in the park gets all of it.
 const EXTRA_DRAW := 0.7
 ## A soft top end (Matt, 2026-12-10: about 600 day guests per entrance, "not a
 ## hard cap, just downward pressure", the bend starting at 200 "to make it
@@ -321,13 +323,19 @@ static func eased(plain: float) -> float:
 
 ## Attraction, the day guests it draws at once ("cap": the only limit on guest
 ## numbers) and the arrival rate, with what goes into them.
+## A species' preferred group: how many of it one exhibit shows in full.
+static func group_most(d: Dinosaur) -> int:
+	var social: Vector2i = d.data["social"]
+	return maxi(1, social.y)
+
+
 static func report() -> Dictionary:
 	var dinos: Array = []   # [name, wow, note]
 	var base := 0.0
-	# What each animal would draw alone, then the species' best first at full
-	# and each after it at EXTRA_DRAW of the one before (park-wide).
+	# What each animal would draw alone, and its share past its species'
+	# preferred group in its exhibit (the ones that draw most count first).
 	var alone := {}
-	var kinds := {}
+	var groups := {}
 	for d in Game.dinosaurs:
 		if d.dead or d.loose:
 			continue
@@ -335,18 +343,22 @@ static func report() -> Dictionary:
 		var w0 := d.wow() * (1.0 if card == null else card.draw())
 		alone[d] = w0
 		if w0 > 0.0:
-			if not kinds.has(d.species):
-				kinds[d.species] = []
-			(kinds[d.species] as Array).append(d)
+			var key := "%s/%d" % [d.species, d.exhibit_region()]
+			if not groups.has(key):
+				groups[key] = []
+			(groups[key] as Array).append(d)
 	var rank_k := {}
-	for sp: String in kinds:
-		var list: Array = kinds[sp]
+	for key: String in groups:
+		var list: Array = groups[key]
+		var most := group_most(list[0])
+		if list.size() <= most:
+			continue
 		list.sort_custom(func(x: Dinosaur, y: Dinosaur) -> bool:
 			var ax: float = alone[x]
 			var ay: float = alone[y]
 			return ax > ay if ax != ay else x.number < y.number)
-		for i in list.size():
-			rank_k[list[i]] = pow(EXTRA_DRAW, i)
+		for i in range(most, list.size()):
+			rank_k[list[i]] = pow(EXTRA_DRAW, i - most + 1)
 	for d in Game.dinosaurs:
 		if d.dead:
 			continue
@@ -361,7 +373,7 @@ static func report() -> Dictionary:
 			w = float(alone.get(d, 0.0)) * k
 			var bits: Array[String] = []
 			if k < 0.995:
-				bits.append("one more %s: draws %d%%" % [String(d.data["name"]), roundi(k * 100.0)])
+				bits.append("past a group of %d: draws %d%%" % [group_most(d), roundi(k * 100.0)])
 			if card != null and not card.on_display:
 				bits.append("in a holding pen: draws nothing")
 			elif card != null and absf(card.draw() - 1.0) >= 0.05:

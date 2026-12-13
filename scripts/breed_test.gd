@@ -11,8 +11,9 @@ extends Node
 ## down; the inspector shows it all; and a ranger spays one when asked, for
 ## its price. A holding pen out of the guests' sight is off display: its
 ## animals draw nothing, are no species on show and get no "shows poorly"
-## advice, until a path runs past it. Only a species' best animal draws in
-## full: each further one draws ParkSim.EXTRA_DRAW of the one before.
+## advice, until a path runs past it. Past its species' preferred group an
+## exhibit's further animals draw ParkSim.EXTRA_DRAW of the one before, and
+## only a species' first hatchling gets the whole crowd bonus.
 ## Prints `BREEDTEST PASS`.
 
 var main: Node
@@ -56,39 +57,64 @@ func _finish() -> void:
 	get_tree().quit(0 if failures.is_empty() else 1)
 
 
-## Each species' animals draw 1, 0.7, 0.49... of what they would alone, the
-## best first (Matt, 2026-12-13).
+## Past a species' preferred group in one exhibit, each further animal draws
+## EXTRA_DRAW of the one before; a species' first hatchling gets the whole
+## crowd bonus, each after it EXTRA_DRAW of the one before (Matt, 2026-12-13).
 func _draw_rank() -> void:
+	var c := _pen_cell()
+	var herd := _herd()
+	if herd.is_empty():
+		_check(false, "an Edmontosaurus herd to crowd")
+		return
+	var most := ParkSim.group_most(herd[0])
+	var extra: Array[Dinosaur] = []
+	while herd.size() + extra.size() < most + 3:
+		extra.append(BuildTool.spawn_dino("edmontosaurus", c, 1.0, 1.0))
+	Exhibit.clear()
 	var got := {}
 	for row: Array in ParkSim.report()["dinos"]:
 		got[String(row[0])] = float(row[1])
-	var by := {}
+	var ws: Array = []
+	var have := 0.0
 	for d in Game.dinosaurs:
-		if d.dead or d.loose:
+		if d.species != "edmontosaurus" or d.dead or d.loose or d.exhibit_region() != herd[0].exhibit_region():
 			continue
 		var card := Exhibit.of_dino(d)
-		var w := d.wow() * (1.0 if card == null else card.draw())
-		if w <= 0.0:
-			continue
-		if not by.has(d.species):
-			by[d.species] = []
-		(by[d.species] as Array).append(w)
-	var checked := 0
-	for sp: String in by:
-		var ws: Array = by[sp]
-		ws.sort()
-		ws.reverse()
-		var want := 0.0
-		for i in ws.size():
-			want += float(ws[i]) * pow(ParkSim.EXTRA_DRAW, i)
-		var have := 0.0
+		ws.append(d.wow() * (1.0 if card == null else card.draw()))
+		have += float(got.get(d.display_name, 0.0))
+	ws.sort()
+	ws.reverse()
+	var want := 0.0
+	var plain := 0.0
+	for i in ws.size():
+		plain += float(ws[i])
+		want += float(ws[i]) * (1.0 if i < most else pow(ParkSim.EXTRA_DRAW, i - most + 1))
+	_check(ws.size() == most + 3, "the herd is three past its group of %d (%d)" % [most, ws.size()])
+	_check(absf(have - want) < 0.01 * maxf(1.0, want) and have < plain - 0.01, "past its group the herd draws %.2f, by rank %.2f, plain %.2f" % [have, want, plain])
+	for d in extra:
+		_drop(d)
+	Exhibit.clear()
+	# Hatchlings: none of a species alive gets the whole bonus, then 0.7 each.
+	var sp := ""
+	for s: String in ["thescelosaurus", "ankylosaurus", "quetzalcoatlus", "stegosaurus"]:
+		var any := false
 		for d in Game.dinosaurs:
-			if d.species == sp and not d.dead and not d.loose:
-				have += float(got.get(d.display_name, 0.0))
-		_check(absf(have - want) < 0.01 * maxf(1.0, want), "%s draws %.2f, by rank %.2f" % [sp, have, want])
-		if ws.size() > 1:
-			checked += 1
-	_check(checked > 0, "some species has more than one animal drawing")
+			if d.species == s and not d.dead:
+				any = true
+		if not any:
+			sp = s
+			break
+	_check(sp != "", "a species with none in the demo")
+	if sp == "":
+		return
+	var first := BuildTool.spawn_dino(sp, c, 1.0, 0.1)
+	var second := BuildTool.spawn_dino(sp, c, 1.0, 0.1)
+	var third := BuildTool.spawn_dino(sp, c, 1.0, 0.1)
+	_check(is_equal_approx(first.buzz, 1.0) and is_equal_approx(second.buzz, ParkSim.EXTRA_DRAW) and is_equal_approx(third.buzz, ParkSim.EXTRA_DRAW * ParkSim.EXTRA_DRAW), "hatchlings' crowd bonus 1, 0.7, 0.49 (%.2f %.2f %.2f)" % [first.buzz, second.buzz, third.buzz])
+	_check(first.wow() > second.wow() and second.wow() > third.wow() and third.wow() > float(first.data["wow"]), "each later hatchling draws less, but more than an adult")
+	_check(is_equal_approx(float(third.to_dict().get("buzz", 0.0)), third.buzz), "the share is saved")
+	for d in [first, second, third]:
+		_drop(d)
 
 
 func _check(ok: bool, what: String) -> void:

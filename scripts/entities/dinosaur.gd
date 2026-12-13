@@ -56,6 +56,11 @@ var growth: float:   # row: 0..1, hatchling to adult
 	set(v):
 		_k.dset(row, Animals.D_GROWTH, v)
 var hatched := false     # came out of an egg here (it started small), rather than arriving grown
+## Its share of the newborn crowd bonus (Game.NEWBORN_WOW): a park's first
+## hatchling of a species gets all of it, each one after ParkSim.EXTRA_DRAW of
+## the one before (Matt, 2026-12-13: "Only the first unveiling of a species
+## should give the full bonus"). Set when it hatches (`first_buzz`), saved.
+var buzz := 1.0
 var age: float:   # row: days
 	get:
 		return _k.dget(row, Animals.D_AGE)
@@ -292,6 +297,8 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	male = sex_of(sp, num)
 	growth = growth_value
 	hatched = growth_value < 1.0
+	if hatched and not Game.reserve:
+		buzz = first_buzz(sp)
 	model = DinoModel.new()
 	add_child(model)
 	model.build(sp, data, variant)
@@ -383,7 +390,7 @@ func to_dict() -> Dictionary:
 		"swim_bank": [water_habitat.bank.x, water_habitat.bank.y],
 		"species": species, "number": number, "x": at.x, "z": at.z, "heading": _heading,
 		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health, "lame": lame,
-		"growth": growth, "hatched": hatched, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
+		"growth": growth, "hatched": hatched, "buzz": buzz, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
 		"build": build, "pace": pace, "sire": sire,
 		"dead": dead, "carcass": carcass, "cause": cause_of_death, "dead_time": _dead_time,
 		"routine": routine.to_dict(), "doze": _timer if state == State.DOZE else 0.0,
@@ -424,6 +431,7 @@ func load_dict(d: Dictionary) -> void:
 	kills = int(d.get("kills", 0))
 	age = float(d.get("age", 0.0))
 	hatched = bool(d.get("hatched", growth < 1.0))
+	buzz = float(d.get("buzz", 1.0))
 	life_factor = float(d.get("life_factor", 1.0))
 	build = float(d.get("build", build))
 	pace = float(d.get("pace", pace))
@@ -581,6 +589,16 @@ func max_health() -> float:
 	return float(data["health"]) * lerpf(0.4, 1.0, growth) * build * build
 
 
+## A new hatchling's share of the crowd bonus: all of it with none of its
+## species alive in the park, then ParkSim.EXTRA_DRAW for each one there is.
+static func first_buzz(sp: String) -> float:
+	var n := 0
+	for d in Game.dinosaurs:
+		if d.species == sp and not d.dead:
+			n += 1
+	return pow(ParkSim.EXTRA_DRAW, n)
+
+
 ## Hatched in this park within the last few days: people come to see a baby
 ## (it draws more than an adult at first, see Game.NEWBORN_WOW). Animals that
 ## arrived full-grown (the demo's, a test's) are never newborn.
@@ -592,7 +610,7 @@ func newborn() -> bool:
 func wow() -> float:
 	var f := lerpf(0.6, 1.0, growth)
 	if newborn():
-		f = maxf(f, lerpf(Game.NEWBORN_WOW, 1.0, age / Game.NEWBORN_DAYS))
+		f = maxf(f, lerpf(1.0 + (Game.NEWBORN_WOW - 1.0) * buzz, 1.0, age / Game.NEWBORN_DAYS))
 	var w := float(data["wow"]) * f
 	if sick or state == State.SLEEP:
 		w *= 0.5

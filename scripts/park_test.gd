@@ -80,6 +80,8 @@ func _newborn() -> void:
 		return
 	_check("an animal that arrived grown is no newborn", not grown.newborn())
 	var baby := BuildTool.spawn_dino(grown.species, grown.cell(), 1.0, 0.1)
+	_check("a hatchling among its kind gets only a share of the crowd bonus (%.2f)" % baby.buzz, baby.buzz < 1.0)
+	baby.buzz = 1.0   # as a species' first: the share is --breedtest's
 	var full := float(baby.data["wow"])
 	_check("a hatchling is a newborn", baby.newborn() and baby.hatched)
 	_check("a newborn draws more than an adult (%.1f against %.1f)" % [baby.wow(), full], baby.wow() > full * 1.3)
