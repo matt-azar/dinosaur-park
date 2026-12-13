@@ -109,22 +109,22 @@ func _setup() -> void:
 	_check("across the path", BuildTool.move_site_problem(_stand, Vector2i(c.x + 14, c.y - 2), 2) == "")
 
 	# --- Never over a fence (Matt, 2026-12-13), built or moved; beside one is fine.
-	var spot := Vector2i(c.x + 3, c.y - 3)
-	_check("a tower fits by the path", BuildTool.site_problem("viewing_tower", spot, 0) == "")
+	var fenced_at := Vector2i(c.x + 3, c.y - 3)
+	_check("a tower fits by the path", BuildTool.site_problem("viewing_tower", fenced_at, 0) == "")
 	var through: Array[Vector3i] = []
-	for z in range(spot.y, spot.y + 3):
-		through.append(Vector3i(spot.x + 1, z, 1))
+	for z in range(fenced_at.y, fenced_at.y + 3):
+		through.append(Vector3i(fenced_at.x + 1, z, 1))
 	map.add_fences(through)
-	_check("no tower over a fence", BuildTool.site_problem("viewing_tower", spot, 0).contains("fence"))
-	_check("no tower over a fence, turned", BuildTool.site_problem("viewing_tower", spot, 1).contains("fence"))
-	_check("no stand moved over a fence", BuildTool.move_site_problem(_stand, Vector2i(spot.x, c.y - 2), 0) != "")
-	_check("a tower beside the fence", BuildTool.site_problem("viewing_tower", spot + Vector2i(1, 0), 0) == "")
+	_check("no tower over a fence", BuildTool.site_problem("viewing_tower", fenced_at, 0).contains("fence"))
+	_check("no tower over a fence, turned", BuildTool.site_problem("viewing_tower", fenced_at, 1).contains("fence"))
+	_check("no stand moved over a fence", BuildTool.move_site_problem(_stand, Vector2i(fenced_at.x, c.y - 2), 0) != "")
+	_check("a tower beside the fence", BuildTool.site_problem("viewing_tower", fenced_at + Vector2i(1, 0), 0) == "")
 	for e in through:
 		map.remove_fence(e)
-	map.add_fences([Vector3i(spot.x + 1, spot.y + 1, 0)] as Array[Vector3i])
-	_check("not over one fence section either", BuildTool.site_problem("viewing_tower", spot, 0).contains("fence"))
-	map.remove_fence(Vector3i(spot.x + 1, spot.y + 1, 0))
-	_check("the place is clear again", BuildTool.site_problem("viewing_tower", spot, 0) == "")
+	map.add_fences([Vector3i(fenced_at.x + 1, fenced_at.y + 1, 0)] as Array[Vector3i])
+	_check("not over one fence section either", BuildTool.site_problem("viewing_tower", fenced_at, 0).contains("fence"))
+	map.remove_fence(Vector3i(fenced_at.x + 1, fenced_at.y + 1, 0))
+	_check("the place is clear again", BuildTool.site_problem("viewing_tower", fenced_at, 0) == "")
 
 	# --- Its state, and the people.
 	StaffStory.of(_stand)

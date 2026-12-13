@@ -728,7 +728,7 @@ func _view_test() -> void:
 	var cx := Game.map_cells / 2
 	if _frame == 20:
 		Game.research.unlock_all()
-		var tower := _buy_building("viewing_tower", Vector2i(cx + 1, 24), true, false)
+		var tower := _buy_building("viewing_tower", Vector2i(cx + 1, 24), true, false, 16)
 		# The Viewing Dome tool: the first click only chooses the entrance's
 		# place, the second builds the dome and the entrance and charges for both.
 		var door_at := _free_spot("dome_entrance", Vector2i(cx - 1, 20), true)
@@ -817,7 +817,7 @@ func _decks_show() -> void:
 	var cx := Game.map_cells / 2
 	if _frame == 3:
 		Game.research.unlock_all()
-		var tower := _buy_building("viewing_tower", Vector2i(cx + 1, 24), true, false)
+		var tower := _buy_building("viewing_tower", Vector2i(cx + 1, 24), true, false, 16)
 		var door := BuildTool.spawn_building("dome_entrance", _free_spot("dome_entrance", Vector2i(cx - 1, 20), true))
 		var dome := BuildTool.spawn_building("viewing_dome", _free_spot("viewing_dome", Vector2i(cx - 10, 22), false))
 		var platform: Building = null
@@ -1486,14 +1486,15 @@ func _place_with_road(type: String, near: Vector2i, path: bool) -> Building:
 					continue
 				if path and not map.footprint_touches_path(o, size):
 					continue
-				# A road cell against the far side (not on the path).
+				# A road cell against the far side (not on the path), on this side of any fence.
 				var road := ParkMap.NO_CELL
 				for x in range(o.x - 1, o.x + size.x + 1):
 					for z in range(o.y - 1, o.y + size.y + 1):
 						var c := Vector2i(x, z)
 						var inside := x >= o.x and x < o.x + size.x and z >= o.y and z < o.y + size.y
 						var corner := (x == o.x - 1 or x == o.x + size.x) and (z == o.y - 1 or z == o.y + size.y)
-						if not inside and not corner and road == ParkMap.NO_CELL and map.can_place_road(c) and map.path[map.idx_v(c)] == 0:
+						var beside := Vector2i(clampi(x, o.x, o.x + size.x - 1), clampi(z, o.y, o.y + size.y - 1))
+						if not inside and not corner and road == ParkMap.NO_CELL and map.can_place_road(c) and map.path[map.idx_v(c)] == 0 and not map.has_fence(map.edge_between(c, beside)):
 							road = c
 				if road == ParkMap.NO_CELL:
 					continue
@@ -4285,12 +4286,12 @@ func _free_spot(type: String, want: Vector2i, needs_path: bool) -> Vector2i:
 	return ParkMap.NO_CELL
 
 
-func _buy_building(type: String, want: Vector2i, needs_path := true, pay := true) -> Building:
+func _buy_building(type: String, want: Vector2i, needs_path := true, pay := true, reach := 4) -> Building:
 	if pay and not Game.research.is_unlocked(type):
 		print("SCRATCH %s is not unlocked yet" % type)
 		return null
 	var size := Building.footprint(type, 0)
-	for radius in 4:
+	for radius in reach:
 		for dz in range(-radius, radius + 1):
 			for dx in range(-radius, radius + 1):
 				if maxi(absi(dx), absi(dz)) != radius:
