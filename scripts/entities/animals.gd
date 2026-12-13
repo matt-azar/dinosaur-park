@@ -438,9 +438,10 @@ static func sync(grass_clock: float) -> void:
 ## Gunfire at `at` (Matt, 2026-12-09 and 2026-12-11): goats and pigs within
 ## `stock_reach` bolt, dinosaurs within `dino_reach` hear it (`heard_shot`:
 ## a herbivore bolts and warns its herd, a hungry carnivore comes for the
-## owner). The rifle's shot is heard by both; where a bullet strikes, and the
-## helicopter's gun, only frighten livestock (`dino_reach` 0): a dinosaur
-## bolts from those only when hit (`Dinosaur.shot`).
+## owner). The rifle's shot is heard by both, and where a bullet strikes and
+## the helicopter's gun hits frighten both alike (Matt, 2026-12-13: dinosaurs
+## bolt from gunfire nearby, not only when hit). A dart's strike only
+## frightens livestock (`dino_reach` 0).
 static func gunfire(at: Vector3, stock_reach: float, dino_reach := 0.0) -> void:
 	if Game.livestock != null:
 		Game.livestock.scare(at, stock_reach)

@@ -545,6 +545,16 @@ func _gun_check(h: Helicopter) -> String:
 	var beast: Dinosaur = Game.dinosaurs[0]
 	beast.position = at + Vector3(0, 0, 8)
 	h.test_aim = beast.position + Vector3.UP * beast.model.head_height() * 0.45
+	# A herbivore near where the gun hits bolts, as goats and pigs do (Matt,
+	# 2026-12-13: not only when hit).
+	var near: Dinosaur = null
+	for o in Game.dinosaurs:
+		if o != beast and not o.dead and not o.is_carnivore():
+			near = o
+			break
+	if near != null:
+		near.position = beast.position + Vector3(15.0, 0, 0)
+		near.state = Dinosaur.State.IDLE
 	h._work_gun(0.1, true)
 	if beast.health >= 1.0 or beast.dead:
 		return "a dinosaur took no harm, or fell to one round"
@@ -552,6 +562,8 @@ func _gun_check(h: Helicopter) -> String:
 		h._work_gun(0.1, true)
 	if not beast.dead or beast.cause_of_death != "shot from the helicopter":
 		return "a shot dinosaur did not die"
+	if near != null and (near.state != Dinosaur.State.FLEE or near.health < 1.0):
+		return "a dinosaur near the gun's strike did not bolt, or was hit (%s)" % near.state_name()
 	for manager in Game.staff.managers:
 		if Game.staff.targets().has(manager):
 			return "an adviser can be shot"

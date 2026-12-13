@@ -43,7 +43,7 @@ const GUN_REACH := 180.0       # meters
 const GUN_DAMAGE := 220.0      # a second on what the burst is on (a goat has 40)
 const GUN_SPREAD := 0.9        # meters round the line of fire that count as a hit
 const TRACER_SPEED := 320.0    # meters a second the streaks fly, as drawn
-const GUN_SCARE := 45.0        # meters from the strike at which livestock bolts
+const GUN_SCARE := 45.0        # meters from the strike at which livestock and dinosaurs bolt (dinosaurs: Matt, 2026-12-13)
 
 var profile: NpcProfile
 var home: Building
@@ -696,9 +696,9 @@ func _work_gun(dt: float, manual: bool) -> void:
 		_mark(was and not _alive(other))
 	_strike = from + dir * reach
 	_scare_t -= dt
-	if _scare_t <= 0.0 and Game.livestock != null:
+	if _scare_t <= 0.0:
 		_scare_t = 0.4
-		Animals.gunfire(_strike, GUN_SCARE)
+		Animals.gunfire(_strike, GUN_SCARE, GUN_SCARE)
 	_fx_t -= dt
 	if _fx_t <= 0.0 and Game.fx != null and reach < GUN_REACH:
 		_fx_t = 0.06

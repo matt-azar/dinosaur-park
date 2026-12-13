@@ -66,7 +66,7 @@ const SCOPE_SPREAD := 0.0006   # radians through the scope
 const POWERS := [4.0, 6.0, 8.0, 10.0, 12.0]
 const HEARD := 140.0           # meters at which herbivores and livestock hear a shot
 const CARNIVORE_HEARS := 70.0
-const STRIKE_SCARE := 25.0     # meters round the strike at which livestock bolts
+const STRIKE_SCARE := 25.0     # meters round a bullet's strike at which livestock and dinosaurs bolt (dinosaurs: Matt, 2026-12-13)
 ## Where the scope and the bore lie on the model (tools/environment/rifle.py):
 ## the origin is the butt on the line of the bore, the muzzle 1.12 m along +Z.
 const LENGTH := 1.12
@@ -632,7 +632,7 @@ func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 			Game.fx.splash(Vector3(at.x, Game.WATER_LEVEL, at.z), 0.4)
 		else:
 			Game.fx.dust(at, 0.35)
-	Animals.gunfire(at, STRIKE_SCARE)
+	Animals.gunfire(at, STRIKE_SCARE, STRIKE_SCARE)
 	return true
 
 
