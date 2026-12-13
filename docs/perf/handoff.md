@@ -5,7 +5,7 @@ The pass of 2026-12-12 stopped part way when Matt neared his usage limit. This f
 ## Start here (every thread)
 
 1. `git checkout dev && git pull`, then `tools/setup.sh` (Godot, the pinned Zig, the native library, the import). After any later pull: `native/build.sh` if `native/src` changed, and `godot --headless --path . --import` if scripts were added. Without the import new `class_name` scripts give parse errors and a run can hang.
-2. Read `CLAUDE.md`, then `docs/perf-overhaul-plan.md`: "Contracts" (the tick, rows, the world, threads, measuring), "Where the pass stopped" (the state of every workstream) and your workstream's section, which lists the files you own. Then your file in `docs/perf/`.
+2. Read `CLAUDE.md`, then `docs/perf-overhaul-plan.md`: "Contracts" (the tick, rows, the world, threads, measuring), "Where the pass stands" (the state of every workstream) and your workstream's section, which lists the files you own. Then your file in `docs/perf/`.
 3. `tools/test/run_all.sh` must say every test passed before you change anything (96 of 96 on dev 71469e4). Then, after each change, the quick tier `run_all.sh -q` (about a minute) and your own tests (`-k PATTERN`), and the whole suite before the push that ends a step (see "Testing" in `CLAUDE.md`). `NO_BUILD=1` skips the library build.
 
 Rules that bind every thread:
@@ -26,13 +26,15 @@ Rules that bind every thread:
 
 Done: the tick (`scripts/sim.gd`), per-system timers, `--ticks` / `--deterministic` / `--unlocked`, the native core (`world.zig`, `jobs.zig`, `rng.zig`, `rows.zig`), the required library, settling, and the survival kit and missions on the tick. Notes: the plan's contracts and `docs/native.md`.
 
+Done on 2026-12-13 night (second A thread): what A asked of others landed (B's `collect()`, C's settling, random stream and `tickguests`, D's random numbers and `tickreserve` unlocked). `--framecost` prints `COST spike` lines, the five slowest frames each with its largest parts, naming the script of any one system's tick, settle or draw over 4 ms (`Sim.SLOW_US`; an inner class is named by the file that registered it). The hitches they showed are fixed: Dave's review (about 25 ms in one tick) and Paula's (12 ms) run one check a tick (`Advisor.survey_steps`), bus and safari passengers are instances (`Seating.draw`, 25 to 87 ms a boarding to 0.07), and the whole-park share of untidy grass reads a kept list of path blocks. D's 46-48 ms dinosaur tick (each swimmer surveying the island's water) is D's fix. A player's park gets a new run seed (`main._run_seed`, D's request). F's removal of the vehicles' grid approved. H ready to start.
+
 Next, in order:
 
-1. Check that what A asked of others landed: `Sim.settle()` and `Eased.restore()` at the start of `SaveSystem.collect()` (B's file), `park_sim.gd` on `sim_settle` with a `tickguests` test (C). If a thread is gone, make the change yourself and run the suite.
-2. Keep the plan's "What is on the tick" and "Where the pass stopped" tables true as threads push. Answer requests for new slots in `Sim.ORDER` and for changes to contracts.
-3. Two calls of A's that Matt has not confirmed: dinosaurs' routes as a grid A* in the library (F, conditions in the plan under F), and tracks' prints by game time. Ask him once when he is back.
-4. When C and D are done, start H (below), then the whole-game measurement: `./play --benchmark=all` on `omarchy` and on `mjapc`, and fill the empty mid-range row of the plan's Baseline. Tune presets to the targets with E.
-5. Last: convert what is left per frame only if it shows in `COST` lines (`titan.gd` and `fishery.gd` go with D, `interior_guests.gd` with C). The player's own timers stay per frame on purpose.
+1. Keep the plan's "What is on the tick" and "Where the pass stands" tables true as threads push. Answer requests for new slots in `Sim.ORDER` and for changes to contracts.
+2. Two calls of A's that Matt has not confirmed: dinosaurs' routes as a grid A* in the library (F, conditions in the plan under F), and tracks' prints by game time. Ask him once when he is back. Also mine, unconfirmed: the run seed rule (any flag keeps 12345, a player's park gets a new seed, not saved with the park).
+3. When H and E's presets land: the whole-game measurement, `./play --benchmark=all` on `omarchy` and on `mjapc`, and fill the empty mid-range row of the plan's Baseline. Look at the benchmark's `COST spike` lines too: a hitch over 33 ms misses the target even when the mean meets it.
+4. The largest single steps left in the advisers' reviews are one exhibit's `Exhibit.cover_cells` (Paula) and `Exhibit.blockers` (Dave), about 10 ms each on the showcase in the cloud: in the library if they show on Matt's machines.
+5. C offered guests in `main._checksum`'s general line (they are only in `tickguests`' today): it would hold saves to guests' places and timers to the bit. Not tried.
 
 ## B loading (finished)
 
@@ -188,9 +190,17 @@ Notes: `docs/perf/tick-rest.md`. Staff on foot, vehicles, medics, the helicopter
 
 Left, none of it urgent ("What is left" there): `Drive` in Zig on F's map (a vehicle a row, about 0.3 ms a frame today), staff drawing as rows, the 87 ms hitch when a full bus's passengers are baked. Start a thread for these only if the staff or vehicles line stands out in the final measurement.
 
-## H threads (not started)
+## H threads (ready to start, 2026-12-13 05:35 UTC)
 
-Wait until C's and D's loops are in rows (D's dinosaurs above all). The plan's section H and contract 4 are the brief. `jobs.each` in `native/src/jobs.zig` already runs every kernel loop in fixed chunks of `jobs.CHUNK` rows on one thread, and `--threads=N` and `Sim.core.set_threads` exist.
+C's and D's loops are in rows and both said they are settled (A, 2026-12-13 night): C has finished its list, and D will not reshape `dinoNeeds`, `dinoMove` (`walkOne`) or `stockMove` (`stockMoveRow`) again. Anything D moves from `_live` into the library goes into new functions. The plan's section H and contract 4 are the brief. `jobs.each` in `native/src/jobs.zig` already runs every kernel loop in fixed chunks of `jobs.CHUNK` rows on one thread, and `--threads=N` and `Sim.core.set_threads` exist.
+
+What D says the three animal loops do that is not row-local (check each in the code, D's word is the start, not the proof):
+
+- All three push into one shared event list per kind (`d_events` for dinosaurs, the stock answers). That needs a list a chunk, merged in row order.
+- `walkOne` reads other dinosaurs while steering through the spatial index, which is rebuilt in `begin_tick` and is a copy as of the tick's start. Confirm it never reads a row another chunk is writing in the same tick (a live position, heading or state): that would be a race and a result that depends on timing.
+- `stockMove` grazes the shared pasture grid (`Pasture.graze` writes a patch several animals can stand on): two animals in different chunks can eat the same patch in the same tick. Either a graze list a chunk applied afterward in row order, or the grazing part on one thread.
+
+The guests' loops (C): `docs/perf/guests.md` lists what each kernel loop reads and writes.
 
 Starting prompt:
 
