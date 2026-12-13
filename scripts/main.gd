@@ -3872,7 +3872,7 @@ func _scatter_trees(seed_value: int) -> void:
 	noise.seed = seed_value + 101
 	noise.frequency = 0.06
 	var ec := LANDING
-	var clearing := _levels_landing()   # a new park's landing has its trees (Matt, 2026-12-13: no flat square there)
+	var clearing := _levels_landing()   # only a layout's square is kept clear: a new island's landing has its trees (Matt, 2026-12-13)
 	for z in map.n:
 		if Loading.part(float(z) / map.n): await Loading.frame()
 		for x in map.n:
@@ -4193,15 +4193,17 @@ func _build_mission() -> void:
 
 ## Picks up the exercise chosen in the menu (or --exercise=ID) and sets the
 ## island's size and seed from it. A loaded save brings its own.
-## Whether this new island gets a level square at the landing
-## (`Terrain.level_landing`). A park the player starts has the ground as the
-## island made it (Matt, 2026-12-13: the player has the terrain tools). Parks
-## laid out by script round the landing keep the square, so their layouts and
-## the tests on them stand as they were: the showcase park (--demo), the
-## starter park (--scratch), the showcase builder, exercises, and reserves and
-## missions (the owner starts at the landing).
+## Whether a park laid out by script at the landing levels a square there
+## for its layout (`Terrain.level_landing`): the test park (--demo), the
+## starter park (--scratch), the showcase builder and exercises, so their
+## layouts and the tests on them stand as they were. It is part of the
+## layout, not of the island: there is one island generator and it makes no
+## square (Matt, 2026-12-13), so every new park, reserve and mission has the
+## ground as the island made it. Called before the map is surveyed and the
+## trees grow (the survey lifts the shore's corners, the trees read the
+## slope), which is why main asks and not each layout.
 func _levels_landing() -> bool:
-	return Game.reserve or _args.has("demo") or _args.has("scratch") or _args.has("exercise") or _args.has("makeshowcase")
+	return _args.has("demo") or _args.has("scratch") or _args.has("exercise") or _args.has("makeshowcase")
 
 
 func _take_exercise() -> void:

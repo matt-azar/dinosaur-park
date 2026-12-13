@@ -73,6 +73,9 @@ func _process(_delta: float) -> void:
 			var q := _at(k, side)
 			if map.in_bounds(q) and map.tree[map.idx_v(q)] != 0:
 				map.remove_tree(q)
+	# Level ground of its own: a new reserve has no flat square at the landing
+	# any more (Matt, 2026-12-13), and a thrown spear comes down short on a rise.
+	Game.terrain.blend_rect(Rect2i(_row.x - 6, _row.y - 8, 52, 17), Game.terrain.cell_height(_row), 3.0)
 	for d in Game.dinosaurs.duplicate():
 		d.die("old age")
 	for a in Game.livestock.animals.duplicate():
