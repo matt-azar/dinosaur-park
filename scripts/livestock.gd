@@ -40,6 +40,7 @@ const STOCK_DAYS := 2.0       # days of meat an exhibit's feeders keep on the ho
 const STOCK_LEAST := 6        # animals they keep at least, whatever lives there
 const STOCK_FLOOR := 3        # and the least a small exhibit's limit can be
 const GRASS_SHARE := 0.75     # of the animals the exhibit's grass could feed
+const WILD_SHARE := 0.15      # a nature reserve: goats and pigs a pasture patch of its land, where they stop breeding (2026-12-13, ours)
 const PATCH := 4              # cells: a patch of pasture is this many square (8 m)
 const REGROW_DAYS := 12.0     # days for an eaten-off patch to grow back
 
@@ -69,6 +70,7 @@ var _flash := 0.0                 # the lightning's brightness as last seen
 var _band_t := 0.5
 var _full_told := false
 var clock := 0.0              # game-seconds the park's pasture has known (saved)
+var _wild_most := 0.0         # wild_most, as of the last census (once a second)
 var grass_clock := 0.0        # the same at the season's growing rate (Wildlife.season_rate): pasture regrows by it
 var lost := {}                # cause -> animals lost to hunger or thirst today
 var _lost_day := -1
@@ -199,6 +201,32 @@ func count(kind := "") -> int:
 			n += 1
 	_tally[kind] = n
 	return n
+
+
+## How fast a female's time to her next young runs (`Stock.breed_t`). 1 in a
+## park, where the feeders keep the numbers to the exhibit's grass. In a nature
+## reserve only the hunters kept goats and pigs down, and herds that got past
+## their first weeks ran to the island's ceiling within forty days (2026-12-13
+## balance runs, 1,000 and more). Now it slows as they fill `WILD_SHARE` of the
+## island's pasture (`wild_most`) and stops there.
+func breed_pace() -> float:
+	if not Game.reserve:
+		return 1.0
+	if _wild_most <= 0.0:
+		_wild_most = wild_most()
+	return clampf(1.0 - float(count()) / _wild_most, 0.0, 1.0)
+
+
+## The goats and pigs a nature reserve's grass feeds before they stop
+## breeding: `WILD_SHARE` of the pasture patches of its land (every region a
+## dinosaur can roam, `ParkMap.region_cells`).
+func wild_most() -> float:
+	var map := Game.map
+	map.ensure_regions()
+	var cells := 0
+	for r: int in map.region_cells:
+		cells += (map.region_cells[r] as PackedInt32Array).size()
+	return maxf(1.0, cells / float(PATCH * PATCH) * WILD_SHARE)
 
 
 ## Animals that may still be born or let out: `CEILING` less the living, or in
@@ -700,6 +728,8 @@ func _rebuild_grid() -> void:
 
 ## Once a second: the carcasses lying about, goats' and pigs' and dinosaurs'.
 func _census() -> void:
+	if Game.reserve:
+		_wild_most = wild_most()
 	_carcasses.clear()
 	for a in animals:
 		if a.dead and not a.is_queued_for_deletion():
