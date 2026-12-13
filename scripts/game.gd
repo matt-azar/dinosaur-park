@@ -748,6 +748,17 @@ const THOUGHTS := {
 	"guard_help": ["Security kept us safe when a dinosaur got out", true],
 	"rowdy_guest": ["A guest made an ugly scene and nobody dealt with it", false],
 	"launch_flop": ["Came for the big launch and it wasn't there", false],
+	# What guests came for (Taste, Visitor._taste_verdict, Visitor.saw_kill).
+	"taste_thrill": ["Got the thrills I came for", true],
+	"taste_no_thrill": ["Came for the carnivores and hardly saw one", false],
+	"taste_nature": ["Loved the herds and the green spaces", true],
+	"taste_no_nature": ["Hoped for more herbivores and gardens", false],
+	"taste_family": ["A great day out for the family", true],
+	"taste_no_family": ["Not much to do besides look at the dinosaurs", false],
+	"taste_learner": ["Learned a lot about the dinosaurs", true],
+	"taste_no_learner": ["Hoped to learn more: few species and no museum", false],
+	"saw_kill": ["Saw a carnivore bring down a dinosaur", true],
+	"kill_upset": ["Had to watch a dinosaur being killed", false],
 }
 
 const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]
@@ -1450,8 +1461,13 @@ func thought_is_good(key: String) -> bool:
 	return THOUGHTS[key][1] if THOUGHTS.has(key) else true
 
 
-func record_feedback(happiness: float, parts: Dictionary, thoughts: Array) -> void:
-	feedback.append({"h": clampf(happiness, 0.0, 1.0), "parts": parts, "thoughts": thoughts})
+## `taste`: what the guest came for (Taste), "" for none; kept as "t" only
+## when there is one (older saves have none).
+func record_feedback(happiness: float, parts: Dictionary, thoughts: Array, taste := "") -> void:
+	var f := {"h": clampf(happiness, 0.0, 1.0), "parts": parts, "thoughts": thoughts}
+	if taste != "":
+		f["t"] = taste
+	feedback.append(f)
 	while feedback.size() > 100:
 		feedback.pop_front()
 	_update_rating()
@@ -1468,12 +1484,15 @@ func _update_rating() -> void:
 	rating = total / n * 5.0
 
 
-## {"count", "parts": {name: avg}, "thoughts": [[key, fraction], ...] most common first}
+## {"count", "parts": {name: avg}, "thoughts": [[key, fraction], ...] most
+## common first, "tastes": {taste: [guests, average happiness]} for the
+## guests who had one (Taste)}
 func feedback_summary() -> Dictionary:
 	var parts := {}
 	for p in PARTS:
 		parts[p] = 0.0
 	var counts := {}
+	var tastes := {}
 	var n := feedback.size()
 	for f in feedback:
 		var fp: Dictionary = f["parts"]
@@ -1481,13 +1500,20 @@ func feedback_summary() -> Dictionary:
 			parts[p] += float(fp.get(p, 0.0))
 		for t: String in f["thoughts"]:
 			counts[t] = int(counts.get(t, 0)) + 1
+		var taste := String(f.get("t", ""))
+		if taste != "":
+			var row: Array = tastes.get(taste, [0, 0.0])
+			tastes[taste] = [int(row[0]) + 1, float(row[1]) + float(f["h"])]
+	for taste: String in tastes:
+		var row: Array = tastes[taste]
+		tastes[taste] = [int(row[0]), float(row[1]) / maxf(1.0, int(row[0]))]
 	var list: Array = []
 	for k: String in counts:
 		list.append([k, float(counts[k]) / maxf(1.0, n)])
 	list.sort_custom(func(a: Array, b: Array) -> bool: return a[1] > b[1])
 	for p in PARTS:
 		parts[p] = parts[p] / maxf(1.0, n)
-	return {"count": n, "parts": parts, "thoughts": list}
+	return {"count": n, "parts": parts, "thoughts": list, "tastes": tastes}
 
 
 ## How many of the last guests gave 1, 2, 3, 4 and 5 stars (rounded).
@@ -1496,6 +1522,49 @@ func star_counts() -> Array[int]:
 	var n := mini(50, feedback.size())
 	for i in range(feedback.size() - n, feedback.size()):
 		out[clampi(roundi(float(feedback[i]["h"]) * 5.0), 1, 5) - 1] += 1
+	return out
+
+
+## Roughly what watching a kill costs a nature lover or family visitor, in
+## stars (Taste.KILL_UPSET and KILL_CAP on the Dinosaurs part).
+const KILL_STARS := 0.75
+## A taste is a problem when its guests give at least TASTE_GAP stars fewer
+## than the rest, and it is at least TASTE_SHARE of those asked.
+const TASTE_GAP := 0.3
+const TASTE_SHARE := 0.1
+const TASTE_FIX := {
+	"thrill": "They come for carnivores, hunts and the big views. Run paths past the carnivore exhibits and add a Viewing Tower, the Dome or a Balloon Ride.",
+	"nature": "They come for herbivores, herds and gardens. Run paths past the herbivore exhibits, plant gardens and sculptures along the paths and keep the verges mown.",
+	"family": "They come for a fun day out. Build play areas, food, drinks and a Souvenir Shop near the busy paths. Baby dinosaurs please them most.",
+	"learner": "They come to learn. Show as many species as you can and build a Fossil Museum and a Safari Tour.",
+}
+
+
+## Tastes whose guests rate the park well below the rest:
+## [[stars lost on the rating, what to do], ...].
+func _taste_advice(s: Dictionary) -> Array:
+	var out: Array = []
+	var tastes: Dictionary = s.get("tastes", {})
+	var asked := 0
+	var total := 0.0
+	for t: String in tastes:
+		asked += int(tastes[t][0])
+		total += int(tastes[t][0]) * float(tastes[t][1])
+	if asked < 10:
+		return out
+	for t: String in Taste.KINDS:
+		if not tastes.has(t):
+			continue
+		var n := int(tastes[t][0])
+		var share := float(n) / asked
+		var rest_n := asked - n
+		if share < TASTE_SHARE or rest_n <= 0:
+			continue
+		var stars := float(tastes[t][1]) * 5.0
+		var rest := (total - n * float(tastes[t][1])) / rest_n * 5.0
+		if rest - stars < TASTE_GAP:
+			continue
+		out.append([(rest - stars) * share, "%s: %d%% of guests gave %.1f stars, the rest %.1f. %s" % [Taste.many(t), roundi(share * 100.0), stars, rest, TASTE_FIX[t]]])
 	return out
 
 
@@ -1554,6 +1623,9 @@ func rating_advice() -> Array:
 		if not pricey.is_empty():
 			text += "Complaints: %s. Prices are set in the Park panel." % ", ".join(pricey)
 		out.append([lost, text.strip_edges()])
+	if int(pct.call("kill_upset")) >= 3:
+		out.append([KILL_STARS * float(said.get("kill_upset", 0.0)), "Dinosaurs: %d%% of guests watched a dinosaur being killed and enjoyed the animals less after. Those were nature lovers and families. Thrill-seekers loved it. Keep prey out of carnivore exhibits that guests can see into, and put spare animals where the paths do not look in." % pct.call("kill_upset")])
+	out.append_array(_taste_advice(s))
 	if int(pct.call("rowdy_guest")) >= 3:
 		out.append([ROWDY_PENALTY * 5.0 * float(said.get("rowdy_guest", 0.0)), "Safety: %d%% of guests were near a guest who made a scene that security did not reach in time. Build a Security Post within 240 m of your restaurants and the hotel, and keep it staffed." % pct.call("rowdy_guest")])
 	if int(pct.call("launch_flop")) >= 5:
@@ -1604,7 +1676,7 @@ func rating_advice() -> Array:
 
 
 func visitor_left(v: Visitor) -> void:
-	record_feedback(v.happiness, v.parts.duplicate(), v.thoughts.keys())
+	record_feedback(v.happiness, v.parts.duplicate(), v.thoughts.keys(), v.taste)
 	visitors.erase(v)
 	if selected == v:
 		select(null)

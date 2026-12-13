@@ -2510,6 +2510,8 @@ func struck(amount: float, by: Dinosaur) -> void:
 		if Game.wildlife != null:
 			Game.wildlife.note_kill(by, species)
 		die("killed by %s" % by.display_name)
+		# Guests who saw it react by their taste (only those in sight of it).
+		Visitor.witness_kill(self, by)
 		return
 	# A small hunter does not trade blows with an armed animal it cannot outlast
 	# (FRAGILE: a raptor gives way to the first blow of a Triceratops, an
@@ -3437,6 +3439,8 @@ func take_damage(amount: float, attacker: Node, answer := true) -> void:
 		if Game.wildlife != null:
 			Game.wildlife.note_kill(attacker, species)
 		die("killed by %s" % who)
+		if attacker is Dinosaur:
+			Visitor.witness_kill(self, attacker)
 		return
 	if state == State.SLEEP:
 		return

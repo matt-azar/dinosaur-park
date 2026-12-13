@@ -1721,6 +1721,7 @@ func _fill_park(body: VBoxContainer) -> void:
 	graph.setup(Game.history, [["guests", "Most guests at once", ACCENT, "%d", 20.0], ["rating", "Rating", GOOD, "%.1f", 5.0]])
 	body.add_child(graph)
 	_text(body, "The left scale is guests, the right is stars. A tick along the bottom marks a day the ticket price changed. Point at a day for its figures.", DIM)
+	_taste_mix(body)
 	_text(body, "")
 	_text(body, "Prices (each applies to every building of that type, including ones you build later):", DIM)
 	for key: String in Game.BUILDINGS:
@@ -1752,6 +1753,21 @@ func _fill_park(body: VBoxContainer) -> void:
 	_text(body, "")
 	for line in guests_tooltip().split("\n"):
 		_text(body, line, DIM if line.begins_with("  ") else Color.WHITE)
+
+
+## What the guests in the park now come for (Taste): a bar a taste.
+func _taste_mix(body: VBoxContainer) -> void:
+	var mix := Taste.mix()
+	if int(mix["n"]) == 0:
+		return
+	_text(body, "")
+	_text(body, "What guests come for", ACCENT)
+	var rows: Array = []
+	for t in Taste.KINDS:
+		var share := float(mix[t])
+		rows.append({"label": Taste.many(t), "value": share, "text": "%d%%" % roundi(share * 100.0), "tip": Taste.desc(t)})
+	UiKit.hbars(body, rows, 1.0, 130, 44)
+	_text(body, "Each guest comes for one thing. Who comes depends on age, children in the party and marketing campaigns. See how each kind rates the park in Guest Feedback.", DIM)
 
 
 ## A discounted ticket in words: "Free", "Quarter", "Half", "Three quarters", "Full".
@@ -2279,7 +2295,8 @@ func _fly_button(body: VBoxContainer, h: Helicopter) -> void:
 func _fill_visitor(body: VBoxContainer, v: Visitor) -> void:
 	_info_title.text = v.display_name
 	var since := "today" if v.arrived_day == Game.day else "since Day %d" % v.arrived_day
-	Readout.line(body, "%s, %s" % [v.age_group, v.origin.to_lower()], "In the park %s." % since, DIM)
+	Readout.line(body, "%s, %s%s" % [v.age_group, v.origin.to_lower(), (", " + Taste.one(v.taste)) if v.taste != "" else ""],
+		"In the park %s.%s" % [since, ("\n" + Taste.desc(v.taste)) if v.taste != "" else ""], DIM)
 	var spent_bits: Array[String] = []
 	for k: String in v.spent:
 		if int(v.spent[k]) > 0:
@@ -2742,6 +2759,20 @@ func _fill_feedback(body: VBoxContainer) -> void:
 			bar.color = BAD if lost >= 0.4 else WARN
 			bar.custom_minimum_size = Vector2(90, 12)
 			UiKit.row(t, [why, bar, ["-%.1f" % lost, BAD if lost >= 0.4 else WARN]], Callable(), text)
+	var tastes: Dictionary = s.get("tastes", {})
+	if not tastes.is_empty():
+		UiKit.section(body, "Stars by what guests came for")
+		var asked := 0
+		for t: String in tastes:
+			asked += int(tastes[t][0])
+		var trows: Array = []
+		for t in Taste.KINDS:
+			if not tastes.has(t):
+				continue
+			var stars := float(tastes[t][1]) * 5.0
+			trows.append({"label": "%s (%d%%)" % [Taste.many(t), roundi(100.0 * int(tastes[t][0]) / maxf(1.0, asked))], "value": stars,
+				"color": UiKit.need_color(clampf((stars - 1.0) / 4.0, 0.0, 1.0)), "text": "%.1f" % stars, "tip": Taste.desc(t)})
+		UiKit.hbars(body, trows, 5.0, 190, 40)
 	UiKit.section(body, "What makes up the average guest's stars")
 	var parts: Dictionary = s["parts"]
 	var rows: Array = [{"label": "Just being here", "value": Game.BASE_HAPPINESS * 5.0, "color": GOOD, "text": "%+.2f" % (Game.BASE_HAPPINESS * 5.0),
@@ -3982,7 +4013,7 @@ func _fill_marketing(body: VBoxContainer) -> void:
 				_fill_window(), "%s\n$%s a day, $%s in all. Up to %d%% more guests once it has built up (half a day). It fades over %d days after it ends." % [String(info["desc"]), thousands(cost), thousands(cost * days), roundi(float(info["draw"]) * 100.0), int(Marketing.FADE_DAYS)])
 			b.disabled = mk.campaign_problem(a, days) != ""
 	_text(body, "Running now: $%s a day." % thousands(mk.campaign_cost()), DIM)
-	var mix := {"Child": 0, "Senior": 0, "thrill": 0, "wealthy": 0}
+	var mix := {"Child": 0, "Senior": 0, "wealthy": 0}
 	var n := 0
 	for v in Game.visitors:
 		if v.dead or v.staying:
@@ -3993,8 +4024,14 @@ func _fill_marketing(body: VBoxContainer) -> void:
 		if mix.has(v.audience):
 			mix[v.audience] += 1
 	if n > 0:
-		_text(body, "Guests now: children %d%%, seniors %d%%, thrill-seekers %d%%, wealthy %d%%." % [
-			roundi(100.0 * mix["Child"] / n), roundi(100.0 * mix["Senior"] / n), roundi(100.0 * mix["thrill"] / n), roundi(100.0 * mix["wealthy"] / n)], DIM)
+		_text(body, "Guests now: children %d%%, seniors %d%%, wealthy %d%%." % [
+			roundi(100.0 * mix["Child"] / n), roundi(100.0 * mix["Senior"] / n), roundi(100.0 * mix["wealthy"] / n)], DIM)
+	var tastes := Taste.mix()
+	if int(tastes["n"]) > 0:
+		var bits: Array[String] = []
+		for t in Taste.KINDS:
+			bits.append("%s %d%%" % [Taste.many(t).to_lower(), roundi(float(tastes[t]) * 100.0)])
+		_text(body, "Here for: %s." % ", ".join(bits), DIM)
 	_text(body, "")
 	_text(body, "Launch", ACCENT)
 	if not mk.launch.is_empty():

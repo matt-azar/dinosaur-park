@@ -69,6 +69,7 @@ extends Node3D
 ##   --ticktest         the tick's contract on made-up systems (scripts/sim.gd): order, pace, draws, timers
 ##   --guesttest        how guests are drawn (GuestDraw): the native kernel against the GDScript, and both against the old renderer's sums
 ##   --terraintest      the island generator: same seed same island, limits, sea at the edge, a gentle landing, mountains away from it
+##   --tastetest         with --demo: what guests come for (Taste): the mix, carnivores and herbivores, kills in sight, exhibits chosen, verdicts, stars by taste
 ##   --marketingtest     with --demo: campaigns, reputation and headlines, launches, billboards, the mascot, Dave's advice, saving
 ##   --securitytest      with --demo: the Security Post's guards patrol, shield guests from a loose carnivore, calm frights, give first aid
 ##   --containtest       with --demo: nothing runs through a fence in a slow frame, fence in water is not "incomplete"
@@ -2610,6 +2611,8 @@ func _ready() -> void:
 	# What the animals do drives the guests and the advisers (scripts/show_test.gd).
 	if _args.has("showtest"):
 		add_child(_test_script("show_test").new())
+	if _args.has("tastetest"):
+		add_child(_test_script("taste_test").new())
 	# How things move (scripts/move_test.gd).
 	if _args.has("movetest"):
 		add_child(_test_script("move_test").new(self))

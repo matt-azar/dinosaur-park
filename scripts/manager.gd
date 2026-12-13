@@ -1079,7 +1079,7 @@ func _marketing(out: Array[Dictionary]) -> void:
 				hunters += 1
 		if hunters >= 2 and not mk.running("thrill") and not any_running:
 			_add(out, "market:thrill", "market", 0, 0.35, "Sell the carnivores",
-				"We have %d carnivore species on show. A campaign aimed at thrill-seekers brings adults who get more out of every dinosaur." % hunters,
+				"We have %d carnivore species on show. A campaign aimed at thrill-seekers brings more of the guests who get the most out of carnivores." % hunters,
 				_campaign_action("thrill"), _show(ParkMap.NO_CELL, [], "marketing"))
 		if Game.senior_ticket < 0.75 and not mk.running("seniors") and float(seniors) / guests < 0.1:
 			_add(out, "market:seniors", "market", 0, 0.3, "Tell seniors about their ticket",

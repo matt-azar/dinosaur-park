@@ -145,9 +145,16 @@ var party: Party = null:
 				GuestDraw.kernel.set_flag(_gid, GuestDraw.GROUP, 0)
 var age_group := "Adult"
 var origin := "Local"
-## Who a marketing campaign brought (Marketing.on_arrival): "" or "thrill"
-## (more excited by the dinosaurs) or "wealthy" (a tourist with more money).
+## Who a marketing campaign brought (Marketing.on_arrival): "" or "wealthy"
+## (a tourist with more money). Thrill-seekers are a taste (2026-12-13).
 var audience := ""
+## What he comes to the park for (Taste.KINDS: "thrill", "nature", "family",
+## "learner"), rolled at the gate (ParkSim.spawn_party). "": none (a guest
+## made by hand), who reacts as every guest did before tastes.
+var taste := ""
+## Watched a dinosaur killed and minded (a nature lover or family visitor,
+## Taste.KILL_CAP): the animals hold less for him for the rest of the visit.
+var _upset := false
 var variant: int:
 	get: return profile.variant
 var scale_factor := 1.0
@@ -1255,6 +1262,9 @@ func _think(tdt: float) -> void:
 		var gain := 0.0
 		var best_g := 0.08
 		var best: Dinosaur = null
+		# What his taste makes of a carnivore and of a herbivore (Taste.DIET).
+		var k_carn := Taste.diet(taste, true)
+		var k_herb := Taste.diet(taste, false)
 		# (Only the animals about: the library says which, of where they were
 		# at the tick, and how far each is now is measured as before.)
 		for j in GuestDraw.kernel.near(GuestDraw.ANIMALS, eye, view_range + NEAR_SLACK):
@@ -1266,7 +1276,11 @@ func _think(tdt: float) -> void:
 			if dist > view_range:
 				continue
 			if d.dead:
-				if dist < 25.0 and not _saw_dead:
+				# Only a carcass he can see (Matt, 2026-12-13: nothing out of
+				# sight of the guests counts). A thrill-seeker does not mind
+				# what a hunter left.
+				if dist < 25.0 and not _saw_dead and map.sight(eye + EYE, d.sight_point()) >= Taste.KILL_SIGHT \
+						and not (taste == "thrill" and d.cause_of_death.begins_with("killed by")):
 					_saw_dead = true
 					thoughts["dead_dino"] = true
 				continue
@@ -1280,7 +1294,7 @@ func _think(tdt: float) -> void:
 			var clear := map.sight(eye + EYE, d.sight_point())
 			var g := raw * clear * d.showing()
 			d.watched(raw * tdt, clear)
-			gain += g
+			gain += g * (k_carn if d.carnivore else k_herb)
 			if g > best_g:
 				best_g = g
 				best = d
@@ -1292,8 +1306,11 @@ func _think(tdt: float) -> void:
 			if g > 0.25:
 				var seen := float(_seen.get(d.species, 0.0)) + tdt
 				_seen[d.species] = seen
-				if seen > 5.0:
+				if seen > 5.0 and not thoughts.has("saw:" + d.species):
 					thoughts["saw:" + d.species] = true
+					# A learner ticks off another species.
+					if taste == "learner":
+						excitement = minf(excitement_cap(), excitement + Taste.NEW_SPECIES * _thrill)
 				if clear > 0.5:
 					var what := d.spectacle()
 					if what != "":
@@ -1314,7 +1331,7 @@ func _think(tdt: float) -> void:
 			elif bonus > 1.0 and state != S.RIDE:
 				thoughts["platform"] = true
 			var cap := excitement_cap()
-			excitement = minf(cap, excitement + gain * 0.012 * bonus * _thrill * (Marketing.THRILL_GAIN if audience == "thrill" else 1.0) * tdt * maxf(0.0, 1.0 - excitement / cap))
+			excitement = minf(cap, excitement + gain * 0.012 * bonus * _thrill * tdt * maxf(0.0, 1.0 - excitement / cap))
 	if not follower:
 		_look_for_show(tdt)
 	if not hidden and state != S.RIDE:
@@ -1376,6 +1393,8 @@ func _think(tdt: float) -> void:
 	# A pressing need interrupts any walk (a stroll, or a trip to an exhibit or
 	# an attraction), unless they are already on their way to see to it: people
 	# stop at the restaurant they are passing rather than cross the park first.
+	if taste != "" and time_in_park > max_time * 0.5:
+		_taste_verdict()
 	_update_happiness()
 	if follower:
 		return
@@ -1431,7 +1450,9 @@ func _update_happiness() -> void:
 	var th := thoughts
 	var dinos := Game.DINO_HAPPINESS * e
 	var needs := maxf(0.0, k.get_f(_gid, GuestDraw.HUNGER) - 0.7) + maxf(0.0, k.get_f(_gid, GuestDraw.THIRST) - 0.7) + maxf(0.0, k.get_f(_gid, GuestDraw.BLADDER) - 0.7) + maxf(0.0, 0.25 - k.get_f(_gid, GuestDraw.ENERGY))
-	var amenities := minf(Game.AMENITY_HAPPINESS, amenity + Game.scenery_gain(_scenery.size())) + play - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
+	# (His taste: what amenities and scenery are worth to him, Taste.)
+	var room := Game.AMENITY_HAPPINESS + (Taste.FAMILY_AMENITY_ROOM if taste == "family" else 0.0)
+	var amenities := minf(room, amenity * Taste.amenity(taste) + Game.scenery_gain(_scenery.size()) * Taste.scenery(taste)) + play - needs * Game.NEEDS_PENALTY + (Game.OWNER_HAPPINESS if met_owner else 0.0)
 	var value := 0.0
 	if time_in_park > 45.0:
 		# What the visit felt worth: from 40% of the anchor price for a dull day
@@ -1459,8 +1480,8 @@ func _update_happiness() -> void:
 		th["crowded"] = true
 	var clean := -Game.LITTER_PENALTY * clampf(dirt * 1.5, 0.0, 1.0)
 	# Scenery (landscapers): overgrown verges, a neglected garden.
-	var scene := -Game.GRASS_PENALTY * clampf(scruff * 1.25, 0.0, 1.0) - (Game.GARDEN_PENALTY if th.has("neglected_garden") else 0.0) \
-		- Game.WILD_PENALTY * clampf(pests * 1.25, 0.0, 1.0) + (Game.WILD_HAPPINESS if th.has("saw_wild") else 0.0)
+	var scene := (-Game.GRASS_PENALTY * clampf(scruff * 1.25, 0.0, 1.0) - (Game.GARDEN_PENALTY if th.has("neglected_garden") else 0.0) \
+		- Game.WILD_PENALTY * clampf(pests * 1.25, 0.0, 1.0)) * Taste.untidy(taste) + (Game.WILD_HAPPINESS * Taste.scenery(taste) if th.has("saw_wild") else 0.0)
 	var into := parts
 	into[&"Dinosaurs"] = dinos
 	into[&"Amenities"] = amenities
@@ -1492,7 +1513,7 @@ func _update_happiness() -> void:
 ## One species, however many animals, only goes so far: the ceiling rises
 ## with each further species they have watched, and is reached at four.
 func excitement_cap() -> float:
-	return 1.2 * clampf(0.55 + 0.15 * (species_seen().size() - 1), 0.55, 1.0)
+	return 1.2 * clampf(0.55 + 0.15 * (species_seen().size() - 1), 0.55, 1.0) * (Taste.KILL_CAP if _upset else 1.0)
 
 
 func _sheltered() -> bool:
@@ -1527,6 +1548,160 @@ func _gripe_need(key: String, kind: String) -> void:
 	if not thoughts.has(key):
 		ParkSim.mark_need(position, kind)
 	thoughts[key] = true
+
+
+# --- Taste -------------------------------------------------------------------
+
+## The share of his party (himself, alone) with each taste: what the leader
+## goes by when choosing where the party goes. All 0 for guests with none.
+func _leans() -> Dictionary:
+	var out := {"thrill": 0.0, "nature": 0.0, "family": 0.0, "learner": 0.0}
+	if party == null or party.members.size() <= 1:
+		if out.has(taste):
+			out[taste] = 1.0
+		return out
+	var n := 0
+	for m in party.members:
+		if is_instance_valid(m) and not m.dead:
+			n += 1
+			if out.has(m.taste):
+				out[m.taste] = float(out[m.taste]) + 1.0
+	for t: String in out:
+		out[t] = float(out[t]) / maxf(1.0, n)
+	return out
+
+
+## What an exhibit's animal adds to its score (`_exhibit_spot`), at a whole
+## party of the taste: a carnivore for thrill-seekers, a herbivore for nature
+## lovers, a hatchling for families, a species not yet seen for learners (on
+## top of what it is to anyone).
+const EXHIBIT_PULL := {"thrill": 0.2, "nature": 0.2, "family": 0.25, "learner": 0.5}
+## What is about a place pulls the party there a little (Matt, 2026-12-13:
+## different attractions draw different guests to different parts of the
+## park, a slight effect): for each animal within AREA_REACH, AREA_ANIMAL at a
+## whole party of thrill-seekers if it is a carnivore, of nature lovers if a
+## herbivore, and AREA_GARDEN for nature lovers for each garden or sculpture
+## near (up to three), AREA_MOST in all. In the score of a stroll's goal and
+## of an attraction (`_go_to_service` with spread). Not for needs.
+const AREA_REACH := 40.0
+const AREA_ANIMAL := 0.1
+const AREA_GARDEN := 0.1
+const AREA_MOST := 0.35
+
+
+func _area_pull(at: Vector3, lean: Dictionary = {}) -> float:
+	if lean.is_empty():
+		lean = _leans()
+	var th := float(lean["thrill"])
+	var na := float(lean["nature"])
+	if th + na <= 0.0:
+		return 0.0
+	if not in_sim:
+		look_about()
+	var k := GuestDraw.kernel
+	var pull := 0.0
+	for j in k.near(GuestDraw.ANIMALS, at, AREA_REACH):
+		var dv: Variant = _animals[j]
+		if not is_instance_valid(dv):
+			continue
+		var d: Dinosaur = dv
+		if d.dead or d.loose:
+			continue
+		pull += AREA_ANIMAL * (th if d.carnivore else na)
+	if na > 0.0:
+		pull += AREA_GARDEN * na * mini(3, k.near(GuestDraw.GARDENS, at, Game.SCENERY_NEAR * 1.5).size())
+	return minf(pull, AREA_MOST)
+
+
+## A dinosaur killed by another (`Dinosaur.struck`, `take_damage`) in a park:
+## each guest who sees it from where he is (within his view range, from a
+## tower too, with a clear view of the kill, Taste.KILL_SIGHT) reacts by his
+## taste (`saw_kill`). Out of sight of the guests it is nothing to them (Matt,
+## 2026-12-13: exhibits away from the paths for spare animals).
+static func witness_kill(prey: Dinosaur, hunter: Node) -> void:
+	if Game.reserve or Game.visitors.is_empty() or not is_instance_valid(prey):
+		return
+	var map := Game.map
+	var at := prey.position
+	var target := prey.sight_point()
+	for v in Game.visitors:
+		if not is_instance_valid(v) or v.dead or v.emergency != "" or v.state == S.FLEE:
+			continue
+		var eye := v.position
+		var reach := VIEW_RANGE
+		var post := v._lookout()
+		if post != null and post.view_eye() != Vector3.INF:
+			eye = post.view_eye()
+			reach = float(post.data["view"]["range"])
+		elif v.hidden and v.state != S.RIDE:
+			continue
+		if eye.distance_to(at) > reach or map.sight(eye + EYE, target) < Taste.KILL_SIGHT:
+			continue
+		v.saw_kill(prey, hunter)
+
+
+## The tower, dome or balloon he (his party) is up in or down in, or null.
+func _lookout() -> Building:
+	var at: Building = party.leader._goal_building if is_follower() else _goal_building
+	if state == S.USE and is_instance_valid(at) and at.data.has("view"):
+		return at
+	return null
+
+
+## He saw `prey` killed: a thrill for a thrill-seeker, an upset for a nature
+## lover or family visitor (it takes from his excitement now and holds it
+## down for the rest of the visit), an ordinary hunt to anyone else.
+func saw_kill(_prey: Dinosaur, hunter: Node) -> void:
+	match taste:
+		"thrill":
+			excitement = maxf(excitement, minf(excitement_cap(), excitement + Taste.KILL_THRILL * _thrill))
+			thoughts["saw_kill"] = true
+		"nature", "family":
+			excitement = maxf(0.0, excitement - Taste.KILL_UPSET)
+			_upset = true
+			thoughts["kill_upset"] = true
+		_:
+			if hunter is Dinosaur:
+				_moment(hunter as Dinosaur, "hunt")
+	_update_happiness()
+
+
+## What he says of the visit by his taste: whether the park had what he came
+## for. Looked at from halfway through his visit and as he leaves. A comment,
+## not a score: what his taste made of the dinosaurs, amenities and scenery
+## is in those parts already.
+const VERDICTS := {
+	"thrill": ["taste_thrill", "taste_no_thrill"], "nature": ["taste_nature", "taste_no_nature"],
+	"family": ["taste_family", "taste_no_family"], "learner": ["taste_learner", "taste_no_learner"],
+}
+
+
+func _taste_verdict() -> void:
+	if not VERDICTS.has(taste):
+		return
+	var met := false
+	match taste:
+		"thrill":
+			met = thoughts.has("saw_kill") or thoughts.has("saw_hunt") or _saw_diet(true) >= 1
+		"nature":
+			var herb := _saw_diet(false)
+			met = herb >= 2 or (herb >= 1 and not _scenery.is_empty())
+		"family":
+			met = play > 0.0 or amenity >= 0.1 or thoughts.has("saw_newborn")
+		"learner":
+			met = _visited_museum or species_seen().size() >= 3
+	var pair: Array = VERDICTS[taste]
+	thoughts.erase(pair[1 if met else 0])
+	thoughts[pair[0 if met else 1]] = true
+
+
+## Species of carnivore (or herbivore) he has watched.
+func _saw_diet(carnivores: bool) -> int:
+	var n := 0
+	for sp in species_seen():
+		if (String(Game.SPECIES[sp].get("diet", "")) == "carnivore") == carnivores:
+			n += 1
+	return n
 
 
 # --- Prices ------------------------------------------------------------------
@@ -1757,7 +1932,7 @@ func _apply_service(serves: String) -> void:
 			thoughts["dome" if activity.begins_with("Down") else "tower"] = true
 		"museum":
 			_visited_museum = true
-			excitement = minf(1.2, excitement + 0.25)
+			excitement = minf(1.2, excitement + (Taste.LEARNER_MUSEUM if taste == "learner" else 0.25))
 			thoughts["museum"] = true
 		"room":
 			energy = 1.0
@@ -1782,11 +1957,12 @@ func played(b: Building) -> void:
 	if _played.has(b.type):
 		return
 	_played[b.type] = true
+	var k := Taste.FAMILY_PLAY if taste == "family" else 1.0
 	if age_group == "Child":
-		play += Game.PLAY_CHILD
+		play += Game.PLAY_CHILD * k
 		thoughts[String(b.data["play"])] = true
 	else:
-		play += Game.PLAY_FAMILY
+		play += Game.PLAY_FAMILY * k
 		energy = minf(1.0, energy + 0.2)
 		thoughts["kids_played"] = true
 
@@ -1800,22 +1976,26 @@ func _choose_destination() -> void:
 			return
 		if _go_to_building("kind", "shelter") or _go_to_building("kind", "resort"):
 			return
-	if not _bought_souvenir and excitement > 0.45 and rng.randf() < _souvenir_odds() and _go_to_service(["souvenir"], true):
+	# What the party comes for (Taste): each taste makes a little more of its
+	# own kind of attraction. A party with no tastes chooses as before.
+	var lean := _leans()
+	if not _bought_souvenir and excitement > 0.45 and rng.randf() < _souvenir_odds() * (1.0 + 0.4 * lean["family"]) and _go_to_service(["souvenir"], true):
 		return
-	if _played.size() < 2 and children() > 0 and rng.randf() < 0.5 and _go_to_service(["play"], true):
+	if _played.size() < 2 and children() > 0 and rng.randf() < 0.5 + 0.2 * lean["family"] and _go_to_service(["play"], true):
 		return
-	if not _visited_museum and rng.randf() < (0.45 if excitement < 0.6 else 0.2) and _go_to_service(["museum"], true):
+	if not _visited_museum and rng.randf() < (0.45 if excitement < 0.6 else 0.2) * (1.0 + 0.8 * lean["learner"] - 0.3 * lean["thrill"]) and _go_to_service(["museum"], true):
 		return
-	if not rode_tour and rng.randf() < 0.35 and _go_to_service(["tour"], true):
+	if not rode_tour and rng.randf() < 0.35 + 0.1 * lean["thrill"] + 0.1 * lean["learner"] and _go_to_service(["tour"], true):
 		return
-	if not _viewed and excitement < excitement_cap() * 0.8 and rng.randf() < 0.35 and _go_to_service(["view"], true):
+	if not _viewed and excitement < excitement_cap() * 0.8 and rng.randf() < 0.35 + 0.15 * lean["thrill"] + 0.05 * lean["nature"] and _go_to_service(["view"], true):
 		return
 	var ids := map.visitor_graph.get_point_ids()
 	if ids.is_empty():
 		_exit_park()
 		return
-	# Mostly they make for an exhibit (they have a park map); otherwise they stroll.
-	if rng.randf() < 0.8:
+	# Mostly they make for an exhibit (they have a park map); otherwise they
+	# stroll (nature lovers a little more often).
+	if rng.randf() < 0.8 - 0.15 * lean["nature"] + 0.05 * lean["thrill"]:
 		var spot := _exhibit_spot()
 		if spot != ParkMap.NO_CELL and _route_to_cell(spot):
 			plan = "exhibit"
@@ -1832,6 +2012,7 @@ func _choose_destination() -> void:
 		for d in Game.dinosaurs:
 			if not d.dead and p.distance_to(d.position) < 30.0:
 				score += 0.5
+		score += _area_pull(p, lean)
 		if score > best_score:
 			best_score = score
 			best = id
@@ -1933,10 +2114,10 @@ func _moment(d: Dinosaur, what: String) -> void:
 	if _moments.has(id) and now - float(_moments[id]) < MOMENT_GAP:
 		return
 	_moments[id] = now
-	var k: float = THRILL.get(what, 0.05) * (THRILL_AGAIN if _shows_seen.has(what) else 1.0)
+	var k: float = THRILL.get(what, 0.05) * (THRILL_AGAIN if _shows_seen.has(what) else 1.0) * Taste.show(taste, what)
 	_shows_seen[what] = true
 	var cap := excitement_cap()
-	excitement = maxf(excitement, minf(cap, excitement + k * _thrill * (Marketing.THRILL_GAIN if audience == "thrill" else 1.0)))
+	excitement = maxf(excitement, minf(cap, excitement + k * _thrill))
 
 
 func _look_for_show(tdt: float) -> void:
@@ -1992,6 +2173,7 @@ func _exhibit_spot() -> Vector2i:
 	var n := Game.dinosaurs.size()
 	if n == 0:
 		return ParkMap.NO_CELL
+	var lean := _leans()
 	var map := Game.map
 	var per_m := _distance_cost()
 	var best := ParkMap.NO_CELL
@@ -2012,7 +2194,15 @@ func _exhibit_spot() -> Vector2i:
 		var p := map.cell_center(spot)
 		var score := 0.3 * d.wow() + rng.randf() * 0.4 - position.distance_to(p) * per_m - ParkSim.crowd_cost(p)
 		if float(_seen.get(d.species, 0.0)) <= 5.0:
-			score += 1.5
+			score += 1.5 + EXHIBIT_PULL["learner"] * lean["learner"]
+		# Their tastes: thrill-seekers to the carnivores, nature lovers to the
+		# herbivores, families to the hatchlings.
+		if d.carnivore:
+			score += EXHIBIT_PULL["thrill"] * lean["thrill"]
+		else:
+			score += EXHIBIT_PULL["nature"] * lean["nature"]
+		if d.newborn():
+			score += EXHIBIT_PULL["family"] * lean["family"]
 		# What it is doing now: word of a hunt or a swim gets round the paths.
 		score += SHOW_PULL * (d.showing() - 1.0)
 		if d.spectacle() != "":
@@ -2020,7 +2210,12 @@ func _exhibit_spot() -> Vector2i:
 		if score > best_score:
 			best_score = score
 			best = spot
+			_exhibit_for = d
 	return best
+
+
+## The animal the last `_exhibit_spot` chose (for tests; may be freed).
+var _exhibit_for: Variant = null
 
 
 ## Where to watch `d` from: a viewing platform's path tile near it (usually),
@@ -2072,6 +2267,7 @@ func _view_spot(d: Dinosaur) -> Vector2i:
 ## nearest the gate.
 func _go_to_service(serves: Array, spread := false) -> bool:
 	var map := Game.map
+	var lean := _leans() if spread else {}
 	var picks: Array[Array] = []   # [score, building, door, use]
 	var saw_broken := false
 	for b in Game.buildings:
@@ -2108,7 +2304,8 @@ func _go_to_service(serves: Array, spread := false) -> bool:
 				c = o
 		if spread:
 			# A score in meters: nearer is better, but a crowd or a queue counts against it.
-			d = sqrt(d) + (ParkSim.crowd_cost(b.center()) + b.queue.size() * 0.08 + rng.randf() * 0.3) / _distance_cost()
+			# (And what is about it, by the party's tastes: `_area_pull`.)
+			d = sqrt(d) + (ParkSim.crowd_cost(b.center()) + b.queue.size() * 0.08 + rng.randf() * 0.3 - _area_pull(b.center(), lean)) / _distance_cost()
 		picks.append([d, b, c, use])
 	if picks.is_empty():
 		if saw_broken:
@@ -2783,11 +2980,12 @@ func _exit_park() -> void:
 		party.members.erase(self)
 	if fear <= 0.0 and excitement < 0.25:
 		thoughts["few_dinos"] = true
+	_taste_verdict()
 	_update_happiness()
 	if log_exits:
 		exit_log.append({"reach": reach, "time": time_in_park, "nights": nights, "seen": species_seen(), "happy": happiness,
 			"spent": total_spent(), "bus": thoughts.has("bus"), "tour": rode_tour, "museum": _visited_museum, "view": _viewed,
-			"age": age_group, "lead": party == null or party.leader == self, "exc": excitement, "parts": parts.duplicate()})
+			"age": age_group, "lead": party == null or party.leader == self, "exc": excitement, "parts": parts.duplicate(), "taste": taste})
 	Game.visitor_left(self)
 	GuestDraw.set_flag(_gid, GuestDraw.IN_PARK, false)
 	queue_free()

@@ -378,12 +378,18 @@ static func spawn_party(info: Dictionary) -> Party:
 	var people := Party.cast(info)
 	party.surname = people[0]["surname"]
 	var from := "Tourist" if Visitor.rng.randf() < 0.45 else "Local"
+	var kids := false
+	for who in people:
+		if String(who["age"]) == "Child":
+			kids = true
 	# Each open gate brings its own stream: a party picks one at random.
 	var gates := Game.map.open_gates()
 	var gate: Vector2i = gates[Visitor.rng.randi() % gates.size()] if not gates.is_empty() else Game.map.entrance_cell
 	for who in people:
 		var v := Visitor.new()
 		v.setup(gate, Game.next_visitor_number(), who["age"], who["surname"], from, who["sex"], who["background"])
+		# What he comes for (Taste): by age, children along, the campaigns.
+		v.taste = Taste.roll(v.age_group, kids, Visitor.rng)
 		v.party = party
 		party.members.append(v)
 		if party.leader == null:

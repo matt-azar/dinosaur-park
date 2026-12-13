@@ -142,6 +142,7 @@ outposttest  | --reserve --speed=4 --outposttest
 sighttest    | --demo --sighttest
 exhibittest  | --demo --exhibittest
 showtest     | --demo --showtest
+tastetest    | --demo --tastetest
 maptest      | --demo --speed=4 --maptest
 bookstest    | --demo --bookstest
 parktest     | --demo --speed=4 --parktest
