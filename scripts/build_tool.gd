@@ -986,13 +986,7 @@ func _paint(pressed := false) -> void:
 		if b.data.get("kind", "") == "entrance":
 			Game.post("An entrance can't be demolished. Use Park Entrance (Operations) to move it.", "warn")
 			return
-		map.remove_building(b)
-		for w in b.walk_cells():
-			map.remove_path(w)
-		Game.buildings.erase(b)
-		if Game.selected == b:
-			Game.select(null)
-		b.queue_free()
+		demolish(b)
 		Audio.ui("ui_bulldoze")
 		Game.earn(int(b.data["cost"]) / 2, "Refunds")
 		Game.post("Demolished %s (refund $%d)." % [b.display_name(), int(b.data["cost"]) / 2])
@@ -1010,6 +1004,28 @@ func _paint(pressed := false) -> void:
 		map.remove_path(c)   # on a crossing the path goes first
 	elif map.is_road(c):
 		map.remove_road(c)
+
+
+## Tears `b` down, whoever does it (the bulldozer, the owner's axe, the giant,
+## a new entrance replacing the old): the owner is put outside first if he is
+## in it or on its deck, its walkways go with it, and it leaves the map, the
+## park and the inspector. What it costs or gives back, and what is said, is
+## the caller's (Matt's one-implementation rule, 2026-12-13).
+static func demolish(b: Building) -> void:
+	var map := Game.map
+	var pl := Game.player
+	if pl != null and is_instance_valid(pl):
+		if pl.busy == "inside" and pl.inside != null and is_instance_valid(pl.inside) and pl.inside.building == b:
+			pl.leave_building()
+		elif pl.busy == "deck" and pl.walkway != null and pl.walkway.building == b:
+			pl.leave_deck()
+	map.remove_building(b)
+	for w in b.walk_cells():
+		map.remove_path(w)
+	Game.buildings.erase(b)
+	if Game.selected == b:
+		Game.select(null)
+	b.queue_free()
 
 
 ## Clears fences, trees, track, roads and paths in the brush's area. Buildings are only
@@ -1364,11 +1380,7 @@ static func place_entrance(origin: Vector2i, r := 0, slot := 0) -> Building:
 	var map := Game.map
 	var old := entrance_building(slot)
 	if old != null:
-		map.remove_building(old)
-		Game.buildings.erase(old)
-		if Game.selected == old:
-			Game.select(null)
-		old.queue_free()
+		demolish(old)
 	map.set_entrance(ParkMap.NO_CELL, slot)
 	var size := Building.footprint("entrance", r)
 	for z in range(origin.y, origin.y + size.y):
@@ -1400,9 +1412,7 @@ static func grow_entrances() -> int:
 		if problem != "":
 			print("Welcome Center: the old entrance at %s stays (%s)" % [b.origin, problem])
 			continue
-		map.remove_building(b)
-		Game.buildings.erase(b)
-		b.queue_free()
+		demolish(b)
 		var roads := 0
 		var size := Building.footprint("entrance", b.rot)
 		for z in range(origin.y, origin.y + size.y):

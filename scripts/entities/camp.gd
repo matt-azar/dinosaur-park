@@ -319,11 +319,7 @@ static func chop(pl: Player, t: Dictionary) -> String:
 		stores.erase(b.origin)
 		if pl.home_hut == b:
 			pl.home_hut = null
-		map.remove_building(b)
-		Game.buildings.erase(b)
-		if Game.selected == b:
-			Game.select(null)
-		b.queue_free()
+		BuildTool.demolish(b)
 		Audio.at("tree_fall", at)
 		if Game.fx != null:
 			Game.fx.dust(at, 2.5)

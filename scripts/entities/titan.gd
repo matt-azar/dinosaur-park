@@ -599,13 +599,7 @@ func _wreck(hq: Building) -> void:
 	if hq == null:
 		return
 	var at := hq.center()
-	if Game.player != null and Game.player.inside != null and Game.player.busy == "inside":
-		Game.player.leave_building()
-	Game.map.remove_building(hq)
-	Game.buildings.erase(hq)
-	if Game.selected == hq:
-		Game.select(null)
-	hq.queue_free()
+	BuildTool.demolish(hq)
 	if Game.fx != null:
 		for k in 10:
 			Game.fx.dust(at + Vector3(_rng.randf_range(-6, 6), _rng.randf_range(0.3, 4.0), _rng.randf_range(-6, 6)), 6.0)
