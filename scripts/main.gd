@@ -2561,7 +2561,7 @@ func _ready() -> void:
 		hud.show_welcome.call_deferred()
 	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
-	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("venuetest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2") or _args.has("preytest"):
+	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("venuetest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2") or _args.has("preytest") or _args.has("stopgonetest"):
 		add_child(_test_script("guest_tests").new(self, _args))
 	# Line of sight (scripts/sight_test.gd).
 	if _args.has("map"):

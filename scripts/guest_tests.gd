@@ -8,6 +8,10 @@ extends Node
 ##   --preytest (with --demo): a loose raptor hunts the owner on foot, bites,
 ##     knocks him down; he wakes at the clinic and the park pays; nothing hunts
 ##     him across a fence or at the wheel.
+##   --stopgonetest (with --demo): a Bus Stop on a route of three is bulldozed;
+##     the route drops it at once, guests plan rides on what is left, and a
+##     freed stop in the route does not stop a guest's planning (Matt,
+##     2026-12-13: errors from Visitor._plan_bus after demolishing a stop).
 
 const NEAR := 40.0
 
@@ -81,6 +85,8 @@ func _process(delta: float) -> void:
 		_entrance_test()
 	if _args.has("entrance2") and _frame == 20:
 		_second_entrance()
+	if _args.has("stopgonetest"):
+		_stop_gone_test()
 
 
 # --- Dispersal -----------------------------------------------------------------
@@ -2062,3 +2068,118 @@ func _place_themed_restaurant() -> bool:
 		tool.set_tool("select")
 		return not style.visible and SaveSystem.collect().buildings.has(built)
 	return false
+
+
+# --- A Bus Stop demolished under the route -------------------------------------
+
+var _gone_fails: Array[String] = []
+var _gone_stops: Array[Building] = []
+var _gone_guest: Visitor
+
+
+## --stopgonetest: three stops and a depot in the demo park, then the middle
+## stop bulldozed as the player does it. Until the next staffing round (twice
+## a game-second) the route used to keep the freed stop, and every guest who
+## planned a ride in between stopped in `_plan_bus`'s sorts and
+## `Staff.stop_walk_cell` (Matt, 2026-12-13).
+func _stop_gone_test() -> void:
+	var map := Game.map
+	var staff := Game.staff
+	if _frame == 20:
+		Game.research.unlock_all()
+		var ent := map.entrance_cell
+		var near := ent
+		for k in range(4, 12):
+			if map.is_visitor_cell(ent + Vector2i(0, k)):
+				near = ent + Vector2i(0, k)
+		main._place_with_road("bus_depot", near + Vector2i(8, 2), false)
+		var first: Building = main._place_with_road("bus_stop", near, true)
+		if first != null:
+			_gone_stops.append(first)
+		# Two more along the paths, each at least 14 cells from the others.
+		for want in [20.0, 26.0, 32.0, 40.0, 50.0, 60.0]:
+			if _gone_stops.size() >= 3:
+				break
+			var placed := false
+			for z in range(map.n):
+				for x in range(map.n):
+					var c := Vector2i(x, z)
+					if placed or not map.is_visitor_cell(c) or absf(Vector2(c - ent).length() - want) > 2.0:
+						continue
+					var clear := true
+					for s in _gone_stops:
+						clear = clear and Vector2(c - s.origin).length() >= 14.0
+					if not clear:
+						continue
+					var b: Building = main._place_with_road("bus_stop", c, true)
+					if b != null:
+						_gone_stops.append(b)
+						placed = true
+		staff.set_employed("bus_depot", 1)
+		staff._update_buses()
+		print("STOPGONE route of %d stops (%d placed)" % [staff.bus_route.size(), _gone_stops.size()])
+		if staff.bus_route.size() < 3:
+			print("STOPGONETEST FAIL (could not lay out a route of three stops: %d)" % staff.bus_route.size())
+			main.get_tree().quit()
+			return
+		_gone_guest = Visitor.new()
+		_gone_guest.setup(ent, Game.next_visitor_number())
+		Game.entities.add_child(_gone_guest)
+		Game.visitors.append(_gone_guest)
+		_gone_guest.frozen = true
+	elif _frame == 30:
+		var route := staff.bus_route.duplicate()
+		var a: Building = route[0]
+		var b: Building = route[1]
+		var c: Building = route[2]
+		var g := _gone_guest
+		g.position = map.cell_center(staff.stop_walk_cell(a))
+		var goal := staff.stop_walk_cell(c)
+		var before := g._plan_bus(goal, -1)
+		if before.get("from") != a or before.get("to") != c:
+			_gone_fails.append("no ride planned from the first stop to the third before the demolition")
+		# The middle stop bulldozed with the build tool, as the player does.
+		var bt: BuildTool = main.build_tool
+		bt.set_tool("bulldoze")
+		bt._hover_cell = b.origin
+		bt._hover_point = map.cell_center(b.origin)
+		bt._hover_valid = true
+		bt._last_paint = Vector2i(-99, -99)
+		bt._paint(true)
+		if Game.buildings.has(b):
+			_gone_fails.append("the build tool did not demolish the stop")
+		# Freed now, where the engine would free it at the end of the frame:
+		# nothing may run in between that still finds it in the route.
+		b.free()
+		for s in staff.bus_route.size():
+			if not is_instance_valid(staff.bus_route[s]):
+				_gone_fails.append("a freed stop is still in the route")
+		if staff.bus_route.size() != route.size() - 1:
+			_gone_fails.append("the route did not drop the demolished stop at once (%d of %d)" % [staff.bus_route.size(), route.size()])
+		var after := g._plan_bus(goal, -1)
+		if after.get("from") != a or after.get("to") != c:
+			_gone_fails.append("no ride planned between the stops that are left")
+		var rerouted := g._route_to_cell(goal)
+		print("STOPGONE route %d stops after the demolition, ride planned %s, trip planned %s" % [staff.bus_route.size(), not after.is_empty(), rerouted])
+		# A freed stop left in the route by some other way: planning carries on
+		# with the stops that are left (it used to stop in the sort with "Cannot
+		# convert argument from Object to Object", then in `stop_walk_cell`).
+		var ghost := Building.new()
+		var with_ghost: Array[Building] = staff.bus_route.duplicate()
+		with_ghost.insert(1, ghost)
+		ghost.free()
+		var kept: Array[Building] = staff.bus_route
+		staff.bus_route = with_ghost
+		var ghosted := g._plan_bus(goal, -1)
+		staff.bus_route = kept
+		if ghosted.get("from") != a or ghosted.get("to") != c:
+			_gone_fails.append("a freed stop in the route stopped the planning")
+		g.frozen = false
+	elif _frame == 400:
+		# The park has run on with its guests (any error since fails the log).
+		for s in staff.bus_route.size():
+			if not is_instance_valid(staff.bus_route[s]):
+				_gone_fails.append("a freed stop came back into the route")
+		print("STOPGONETEST %s (route %d stops)%s" % ["PASS" if _gone_fails.is_empty() else "FAIL", staff.bus_route.size(),
+				"" if _gone_fails.is_empty() else ": " + ", ".join(_gone_fails)])
+		main.get_tree().quit()

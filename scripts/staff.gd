@@ -733,6 +733,7 @@ func _update_buses() -> void:
 		if kind == "bus_depot" and depot == null:
 			depot = b
 		elif kind == "bus_stop":
+			_watch_stop(b)
 			var walk := Shifts.access(b, "visitor")
 			var road := Shifts.access(b, "road")
 			if walk != ParkMap.NO_CELL and road != ParkMap.NO_CELL:
@@ -772,6 +773,25 @@ func _update_buses() -> void:
 	for b in route:
 		links.append(map.idx_v(stop_walk_cell(b)))
 	map.set_bus_links(links)
+
+
+## A stop leaves the route the moment it is demolished (or freed any other
+## way), not at the next staffing round: guests plan rides and buses look for
+## their stop in between, and a freed stop in the route stopped them (Matt,
+## 2026-12-13, after demolishing a Bus Stop). The map's links and the warning
+## catch up at the next round, as before.
+func _watch_stop(b: Building) -> void:
+	var gone := _stop_gone.bind(b)
+	if not b.tree_exiting.is_connected(gone):
+		b.tree_exiting.connect(gone)
+
+
+func _stop_gone(b: Building) -> void:
+	_stop_cells.erase(b)
+	if bus_route.has(b):
+		bus_route.erase(b)
+		if bus_route.size() < 2:
+			bus_route.clear()   # as `_update_buses` leaves it: no route with fewer than two stops
 
 
 ## Sends a ranger to treat a sick dinosaur ahead of other jobs (the manager's

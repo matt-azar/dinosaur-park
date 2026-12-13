@@ -95,6 +95,7 @@ audittest    | --demo --audittest
 roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest
 bustest      | --demo --bustest
+stopgonetest | --demo --stopgonetest
 viewtest     | --demo --viewtest
 walktest     | --demo --walktest
 slottest     | --demo --slottest

@@ -2194,7 +2194,11 @@ func _walk_len(a: Vector2i, b: Vector2i) -> int:
 func _plan_bus(goal: Vector2i, walk_len: int) -> Dictionary:
 	var map := Game.map
 	var staff := Game.staff
-	var route := staff.bus_route
+	# (A stop freed since the route was made is left out: Staff drops it at
+	# once, and this keeps a freed one from stopping the sorts below.)
+	var route := staff.bus_route.filter(func(s) -> bool: return is_instance_valid(s))
+	if route.size() < 2:
+		return {}
 	var me := map.world_to_cell(position)
 	var my_p := Vector2(me)
 	var by_me := route.duplicate()
