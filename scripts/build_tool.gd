@@ -1018,12 +1018,14 @@ func _building_problem(origin: Vector2i) -> String:
 	return site_problem(type, origin, rot)
 
 
-## Why a building of `type` can't stand at `origin` turned `r`, or "": the
-## ground, and the path or road it must touch. `moving` is the building
+## Why a building of `type` can't stand at `origin` turned `r`, or "": a
+## fence through it, the ground, and the path or road it must touch. `moving` is the building
 ## itself when it is being moved (its old place counts as clear).
 static func site_problem(type: String, origin: Vector2i, r: int, moving: Building = null) -> String:
 	var info: Dictionary = Game.BUILDINGS[type]
 	var size := Building.footprint(type, r)
+	if Game.map.footprint_fenced(origin, size):
+		return "Can't build over a fence."
 	if not Game.map.footprint_ok(origin, size, moving):
 		return "Can't build there: needs clear, dry, fairly level ground."
 	var kind: String = info["kind"]
@@ -1243,6 +1245,8 @@ func _entrance_problem(origin: Vector2i) -> String:
 		if closed != "":
 			return closed
 	var size := Building.footprint("entrance", rot)
+	if map.footprint_fenced(origin, size):
+		return "Can't build over a fence."
 	var old := entrance_building(slot)
 	var lo := INF
 	var hi := -INF

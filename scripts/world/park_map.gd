@@ -2691,6 +2691,8 @@ func region_tree_counts(r: int) -> Vector2i:
 ## `moving`: a building being moved. Its own cells, and the footpaths laid
 ## inside it, count as clear ground: it will have left them.
 func footprint_ok(origin: Vector2i, size: Vector2i, moving: Building = null) -> bool:
+	if footprint_fenced(origin, size):
+		return false
 	var lo := INF
 	var hi := -INF
 	var own := Rect2i(moving.origin, moving.size) if moving != null else Rect2i()
@@ -2709,6 +2711,20 @@ func footprint_ok(origin: Vector2i, size: Vector2i, moving: Building = null) -> 
 			lo = minf(lo, h)
 			hi = maxf(hi, h)
 	return hi - lo < 2.5
+
+
+## Whether a fence (standing, or destroyed and waiting to be rebuilt) runs
+## between two cells of the footprint. No building stands over one (Matt,
+## 2026-12-13: a Viewing Tower could be put halfway over a fence); a fence
+## along the footprint's edge is fine.
+func footprint_fenced(origin: Vector2i, size: Vector2i) -> bool:
+	for z in range(origin.y, origin.y + size.y):
+		for x in range(origin.x, origin.x + size.x):
+			if x > origin.x and has_fence(Vector3i(x, z, 1)):
+				return true
+			if z > origin.y and has_fence(Vector3i(x, z, 0)):
+				return true
+	return false
 
 
 ## Whether a cell beside the footprint (not diagonal) satisfies `test`.
