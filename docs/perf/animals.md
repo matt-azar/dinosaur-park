@@ -85,17 +85,40 @@ Cloud container (4 cores), the full reserve: `godot --headless --path . --fixed-
 
 One run each, and the container varies by about a millisecond. Of the 6.8 ms: about 2.2 is posing the skeletons of the dinosaurs in view (`DinoModel.animate`, workstream E's), about 1.5 the dinosaurs' decisions (`_decide`), about 1.5 the rest of their script a tick (`_live`, `_act`, the routine), 1.4 the goats' and pigs' decisions.
 
-## Where it stopped (2026-12-13) and what is next
+## Second session (2026-12-13, 04:45 to 07:40 UTC)
 
-Done and on dev: everything above, the whole suite green (96 of 96).
+All on dev, the whole suite green:
+
+- F's two lines: `Dinosaur._route_to` and `Stock._plan` call `map.dino_path(a, b)` (589e5ce).
+- The animals' own generator (`Animals.rng`, see the rules above), `scripts/fishery.gd` and Moby (`titan.gd`) on the tick (Moby in slot "animals", drawn eased between ticks), and a reserve that runs the same at any frame rate: `tickreserve` in `run_all.sh` is now `SAME 30 144 --reserve --stock --speed=4 --ticks=1500 --unlocked`. Three things stood in the way: the checksum read where dinosaurs were drawn, not where they stood (`Eased.restore()` now puts them back, `main._checksum` calls it), out of view was the last frame's (now the camera at the tick), and the camera was placed after the first tick or two depending on the frame rate (`Dinosaur.VIEW_FROM`).
+- The 46-48 ms dinosaur ticks A found on the full reserve (634970e): each Deinosuchus or Spinosaurus going for its first swim surveyed all the island's water by itself (`WaterHabitat.survey`, about 43 ms each). The survey is now one for each region and map version, shared by every swimmer (`_surveys`), and walks the map's arrays instead of asking the map cell by cell (about 20 ms, once). The slowest frames left in a 1,500-frame run are 16 to 37 ms, several systems landing on one frame, none above 12 ms alone.
+- `--animaltest` (`scripts/animal_test.gd`, in `run_all.sh`): `Animals.check()`; every living dinosaur's needs stepped once by `dino_needs` against `needsOne` written out in GDScript, with animals set up to starve, go thirsty, be sick, sleep, be lame, despair and die (identical); a herbivore walking three waypoints against `walkStep` written out (2e-5 m apart: places come back as 32-bit vectors), then running into a fence it must not pass; the index against a plain count at 300 points and 7 filters (exact).
+- The stale names in `docs/concepts/` are gone.
+
+### Balance after the change (40-day reserve runs)
+
+`python3 tools/test/reserve_runs.py --days 40 --seeds 1-4` (island 7). Herbivores/carnivores and goats and pigs on day 40:
+
+| Seed | Before (cd07f9b) | After the move (589e5ce) | Now, with the ceiling below (500c982) |
+|---|---|---|---|
+| 1 | 85/56, 4 | 82/47, 50 | 26/35, 0 |
+| 2 | 59/41, 0 | 308/114, 1,039 | 322/148, 147 |
+| 3 | 1,207/76 on day 37 (Thescelosaurus 1,074), 143 | 376/60, 1,009 | 175/96, 215 |
+| 4 | 134/58, 0 | 90/53, 237 | 109/57, 144 |
+
+The before runs give the figures of the first session exactly. Kills per hunter a day (days 1-36, all seeds) did not move: Allosaurus 0.23 before and 0.25 after, Deinosuchus 0.27 and 0.33, Deinonychus 0.08 and 0.10, Tyrannosaurus 0.35 and 0.28. What moved is the goats and pigs: before, the hunters wiped them out in three seeds of four; after the move they got past their first weeks in all four, and then nothing held them down (they did in seed 3 before too, once they survived). At 1,000 and more they fill the reserve's one ceiling (1,500, shared with the dinosaurs and their eggs) and stop the dinosaurs breeding. So in a reserve a female now breeds slower as goats and pigs fill `WILD_SHARE` of the island's pasture (`Livestock.breed_pace`, 347 on 256 cells: see `docs/concepts/livestock.md`, the figure is ours). With it, day 40 has 0 to 215 and none ran away.
+
+The reserve swings either way in both the old and new code: hunters win in some seeds (seed 1 now: Edmontosaurus, Thescelosaurus and Deinonychus gone by day 38) and prey booms in others (Thescelosaurus 1,074 in seed 3 before, Edmontosaurus 212 in seed 2 now). Thescelosaurus died out in three runs of four now, and was down to 0 to 5 in three of four before. That is the ecology's balance, not this pass's, and wants its own pass over more seeds.
+
+### Measured
+
+The full reserve (the command above), this session's code against the first session's (89ba57b), run alternately on the same container: animals 6.89 and 5.84 ms a frame before, 6.21 and 7.26 now. The container swings by more than this session changed: the mean was not its aim. Where the dinosaurs' time goes now, from `tools/profile/instrument.py` on the same run (wrapped, so about 1.5 times the real figures): `_pose` 2.6 ms (148 animals posed a frame), `_live` 1.1 ms of its own and 3.9 with what it calls (219 a frame), `Livestock._step` 0.6 (2.2 with the goats' and pigs' decisions, `Stock._choose` 0.55 of its own for 130 a frame), `_act` 0.43, `_decide` 0.34 of its own (31 a frame, 1.2 with what it calls), the routine 0.56, `_move` 0.17, `_guard_brood` 0.14, `breeding_block` 0.25 with what it calls.
+
+## Where it stopped (2026-12-13, 07:40 UTC) and what is next
 
 Not done, in the order worth doing:
 
-1. **The 40-day reserve runs after the change were not made.** The before runs are summarized here: seeds 1, 2 and 4 ended day 40 with 85/56, 59/41 and 134/58 herbivores/carnivores and the livestock hunted out; seed 3 ran to the 1,500 cap on Thescelosaurus. Run `python3 tools/test/reserve_runs.py --days 40 --seeds 1-4` (about 40 minutes each, in parallel) and compare by outcome: every species alive as before, no explosion. Re-tune if the tick moved the balance.
-2. **A kernel-against-reference test** (`--animaltest`): `Animals.check()` (the constants) exists but is not run by any test yet. Add `scripts/animal_test.gd` with one line in `main.gd` and one in `run_all.sh`: `check()`, then `needsOne` and `walkStep` against the old GDScript (`git show cfa9655:scripts/entities/dinosaur.gd`, `_update_needs`, `_move_step`).
-3. **Random numbers**: the animal scripts still draw from the global `randf()`. For runs that are the same at any frame rate they need a generator of their own seeded from the run (`docs/perf/tick-rest.md`), and the tests' `seed(...)` calls with it.
-4. `_decide` is the dearest thing left in the script: `_guard_brood` still walks every hunter, `Wildlife._rivals`, `breeding_block` and `_breed` walk `Game.dinosaurs`. `Stock._cover_near` and `_fresh_ground` are GDScript.
-5. Posing (`DinoModel.animate`, about 40 microseconds) is E's file. Standing and sleeping animals could be posed less often from `dino_draw`.
-6. `scripts/entities/titan.gd` and `scripts/fishery.gd` still step by the frame (nobody's files).
-7. Threads (workstream H): `dinoNeeds`, `dinoMove` and `stockMove` are loops over rows with no engine calls inside and are the ones to chunk.
-8. `docs/concepts/livestock.md` and `dinosaurs.md` still name functions that are gone (`_hear_alarm`, `_look_out`, `_move_step`).
+1. `_live`'s state machine for the common states (grazing, wandering, resting, drinking) into the library: the dearest script left (3.9 ms wrapped). Then `_decide`. Hunting last. `dinoNeeds`, `dinoMove` and `stockMove` run as H's jobs: a new loop follows `docs/perf/threads.md`.
+2. Posing (`_pose` and `DinoModel.animate`, E's) is the largest part of the animals' frame: an animal asleep or standing could be posed every other frame at distance level 1 and up. A look to judge, not a figure: E's or Matt's call.
+3. The reserve's ecology over 8 seeds (hunters win in some runs, prey booms in others, before and after this pass). Matt's own plan of 2026-12-11 was to pull the hunters back.
+4. `stockSense` is left on one thread by H (it writes other rows): split it into a read pass and an apply pass if it ever matters (0.13 ms). Anything new moved into the library should be written as a `jobs.each` body by `docs/perf/threads.md`'s rules.
