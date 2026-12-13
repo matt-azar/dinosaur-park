@@ -243,9 +243,7 @@ func _save_new() -> void:
 func _fill_saves() -> void:
 	var box := _title_list if title_mode else _browser_list
 	var mode := "open" if title_mode else _browser_mode
-	for c in box.get_children():
-		box.remove_child(c)
-		c.queue_free()
+	UiKit.clear(box)
 	var saves := SaveSystem.list()
 	if saves.is_empty():
 		_heading(box, "No saved parks yet.")
@@ -560,8 +558,7 @@ func _disarm_exercises() -> void:
 ## Rebuilt whenever a setting changes, so the preset and the options stay in step.
 func _build_graphics_tab() -> void:
 	var col := _graphics_box
-	for c in col.get_children():
-		c.queue_free()
+	UiKit.clear(col)
 	_option(col, "Quality preset", Settings.PRESET_NAMES.slice(0, 4) if Settings.preset != Settings.CUSTOM else Settings.PRESET_NAMES, Settings.preset, func(i: int) -> void:
 		if i < Settings.CUSTOM:
 			Settings.apply_preset(i)
@@ -717,9 +714,7 @@ func _need_controls(always := false) -> void:
 func _fill_controls() -> void:
 	_controls_filled = true
 	var col := _controls_col
-	for c in col.get_children():
-		col.remove_child(c)
-		c.queue_free()
+	UiKit.clear(col)
 	controls_pages.clear()
 	_controls_picks.clear()
 	_key_buttons.clear()
@@ -947,9 +942,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _refresh() -> void:
-	for c in _awards_box.get_children():
-		_awards_box.remove_child(c)
-		c.queue_free()
+	UiKit.clear(_awards_box)
 	Achievements.fill(_awards_box, 480.0)
 	_armed = ""
 	if title_mode:

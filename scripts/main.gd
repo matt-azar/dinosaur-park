@@ -45,6 +45,7 @@ extends Node3D
 ##   --move-entrance     with --demo: move the entrance to the west side
 ##   --window=NAME       open a panel at start: feedback, finances, dinos, research (Paleontology), engineering or menu
 ##   --scrolltest        scroll the Paleontology window to the bottom and check it stays there through refreshes
+##   --hovertest         with --scrolltest: a button under a still pointer stays hovered through the window's and the inspector's rebuilds
 ##   --load=SLOT         load a saved park at start (slot1, slot2, slot3, quick, test): for testing against a real park
 ##   --litter            with --demo: litter of every amount on the paths round the landing (prints where)
 ##   --rocks             every rock shape in every size and paths one to four wide near the landing (prints where)
@@ -3110,6 +3111,10 @@ func _process(delta: float) -> void:
 		Audio.speech_test_step(_frame)
 	if _args.has("scrolltest"):
 		_scroll_test()
+	if _args.has("hovertest") and _frame == 1:
+		var ht: Node = _test_script("hover_test").new()
+		ht.set("hud", hud)
+		add_child(ht)
 	if _args.has("brushtest"):
 		_brush_test()
 	if _args.has("rdtest") and _frame == 20:

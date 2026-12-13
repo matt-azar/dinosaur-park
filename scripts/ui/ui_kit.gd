@@ -446,6 +446,102 @@ static func modal_open() -> bool:
 			return true
 	return false
 
+# --- Rebuilt panels keep the pointer's hover ---------------------------------
+
+## Panels are rebuilt from scratch: windows and the inspector on a timer, many
+## after a click. Godot only works out which control lies under a still pointer
+## when the mouse next moves, so the button under it lost its hover highlight at
+## every rebuild and blinked back as the hand moved (Matt, 2026-12-13: "buttons
+## flicker and glitch when hovered"). `clear` empties a panel for its new rows
+## and, if the pointer was over it, has the viewport look again once the new rows
+## are laid out, later in the same frame, so they are drawn hovered at once.
+
+## Deferred calls the look waits through: each level of nested containers is
+## laid out a deferred call after its parent, so this covers the deepest panel
+## with room to spare (two were enough for a window in the test).
+const HOVER_HOPS := 12
+
+static var _hover_pending := false
+
+
+## Empties a panel that is about to be filled again. The old rows leave the tree
+## at once (laid out beside rows still waiting to be freed, the new ones jumped
+## for a frame) and are freed at the end of the frame.
+static func clear(box: Node) -> void:
+	keep_hover(box)
+	for c in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+
+
+## Call before taking away the controls in `box` that the pointer may be over
+## (`clear` does): the control that takes their place under the pointer is
+## hovered in the same frame, with its highlight, a row's hover color, a hover
+## card and the pointer's shape.
+static func keep_hover(box: Node) -> void:
+	if _hover_pending or not box.is_inside_tree():
+		return
+	var vp := box.get_viewport()
+	var over := vp.gui_get_hovered_control()
+	if over == null or not (over == box or box.is_ancestor_of(over)):
+		return
+	_hover_pending = true
+	_hover_hop.call_deferred(vp.get_instance_id(), HOVER_HOPS)
+
+
+static func _hover_hop(vp_id: int, left: int) -> void:
+	if left > 0:
+		_hover_hop.call_deferred(vp_id, left - 1)
+		return
+	_hover_pending = false
+	var vp := instance_from_id(vp_id) as Viewport
+	if vp != null and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		vp.update_mouse_cursor_state()
+
+
+## The longest a panel's refresh waits for a tooltip to be read (seconds; 0
+## never waits, which --hovertest uses).
+static var tip_hold := 8.0
+
+static var _tip_owner := 0     # the control whose tooltip is being read (instance id)
+static var _tip_age := 0.0     # how long its panel's refresh has waited for it (s)
+
+
+## Whether a panel's timed refresh should wait because the pointer rests on one
+## of its controls that has a tooltip. A tooltip belongs to its control, so a
+## rebuild takes it away, and it shows again only after the tooltip delay: a
+## window rebuilt every second showed its tooltips half the time, the inspector
+## (three times a second) never. The refresh waits at most `tip_hold` seconds on
+## one control, counted in `period`, the time between the panel's refreshes
+## (the Hud's own frame clock, as the refreshes are). Refreshes after a click
+## are not held, only the timed ones.
+static func reading_tip(box: Control, period: float) -> bool:
+	if not box.is_visible_in_tree():
+		return false
+	var over := box.get_viewport().gui_get_hovered_control()
+	if over == null or not box.is_ancestor_of(over):
+		return false
+	# The control whose tooltip shows: the one under the pointer or, if it has
+	# none and lets the pointer through, a parent (as the viewport finds it).
+	var at := over.get_local_mouse_position()
+	var c := over
+	var tip := ""
+	while c != null and c != box:
+		tip = c.get_tooltip(at)
+		if tip != "" or c.mouse_filter == Control.MOUSE_FILTER_STOP:
+			break
+		at = c.get_transform() * at
+		c = c.get_parent_control()
+	if tip == "":
+		return false
+	if over.get_instance_id() != _tip_owner:
+		_tip_owner = over.get_instance_id()
+		_tip_age = 0.0
+	else:
+		_tip_age += period
+	return _tip_age < tip_hold
+
+
 ## A bar filled to `share` of its width (a bar chart's bar).
 class Bar extends Control:
 	var share := 0.0

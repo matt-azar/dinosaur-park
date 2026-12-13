@@ -123,7 +123,7 @@ storytest    | --demo --storytest
 plottest     | --demo --plottest
 venuetest    | --demo --venuetest
 balloontest  | --demo --balloontest
-scrolltest   | --demo --scrolltest
+scrolltest   | --demo --scrolltest --hovertest | HOVERTEST PASS
 entrancetest | --demo --entrancetest
 managertest  | --demo --managertest
 asktest      | --demo --asktest

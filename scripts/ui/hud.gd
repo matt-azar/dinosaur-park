@@ -337,8 +337,7 @@ func _fill_pack(pl: Player) -> void:
 	if key == _pack_key:
 		return
 	_pack_key = key
-	for c in _pack_body.get_children():
-		c.queue_free()
+	_clear(_pack_body)
 	var title := _label(_pack_body, "Inventory")
 	title.add_theme_font_size_override("font_size", 18)
 	var p := pl.pack
@@ -755,9 +754,7 @@ func _set_walk_meter(name: String, v: float, shown := true) -> void:
 ## The conversation panel: who speaks, what they just said, and what the
 ## owner may ask next (number keys, or a click with Alt held).
 func _fill_talk(pl: Player) -> void:
-	for c in _talk_body.get_children():
-		_talk_body.remove_child(c)
-		c.queue_free()
+	_clear(_talk_body)
 	var id := String(pl.talk["id"])
 	var head := HBoxContainer.new()
 	_talk_body.add_child(head)
@@ -1567,6 +1564,7 @@ func _end_rename(keep: bool) -> void:
 func _fit_info() -> void:
 	var max_h := _root.size.y - 200.0
 	_info_scroll.custom_minimum_size = Vector2(320, minf(_info_body.get_minimum_size().y, max_h))
+	UiKit.keep_hover(_info_body)   # the panel may move under the pointer
 
 
 # --- Pop-up window -----------------------------------------------------------
@@ -3941,10 +3939,12 @@ func _process(delta: float) -> void:
 	# Panels are rebuilt on a timer, but never mid-click (that would eat the click).
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return
+	# Neither waits while the pointer rests on one of their tooltips (UiKit.reading_tip).
 	_fast_t -= delta
 	if _fast_t <= 0.0:
 		_fast_t = 0.3
-		_update_info()
+		if not (is_instance_valid(Game.selected) and UiKit.reading_tip(_info_body, 0.3)):
+			_update_info()
 	_slow_t -= delta
 	if _slow_t <= 0.0:
 		_slow_t = 1.0
@@ -3954,7 +3954,7 @@ func _process(delta: float) -> void:
 		var clock := Game.mission != null and is_instance_valid(Game.mission) and Game.mission.status != "editing"
 		_messages.position.y = 108.0 if clock else 92.0
 		_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
-		if _window.visible:
+		if _window.visible and not UiKit.reading_tip(_window_body, 1.0):
 			_fill_window()
 
 
@@ -4189,12 +4189,14 @@ func _hold_height(box: Control) -> void:
 func _release_heights() -> void:
 	_window_body.custom_minimum_size.y = 0.0
 	_info_body.custom_minimum_size.y = 0.0
+	# The window grows both ways from its middle: its rows may move under the pointer.
+	UiKit.keep_hover(_window_body)
 
 
+## Empties a panel for its new rows; the control under the pointer stays
+## hovered through the rebuild (`UiKit.clear`).
 func _clear(box: Node) -> void:
-	for c in box.get_children():
-		box.remove_child(c)
-		c.queue_free()
+	UiKit.clear(box)
 
 
 func _text(parent: Node, text: String, color := Color.WHITE) -> Label:
