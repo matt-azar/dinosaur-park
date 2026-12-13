@@ -1416,17 +1416,10 @@ func _people(rf: int) -> bool:
 		if dist > TRAFFIC or dist < 0.05:
 			continue
 		# Off to the side it is on, away from the line the vehicle drives.
-		var fwd := v.global_transform.basis.z.normalized()
-		fwd.y = 0.0
-		var side := Vector3(fwd.z, 0, -fwd.x)
-		if side.dot(off) < 0.0:
-			side = -side
-		if fwd.dot(off) < -2.0:
-			continue          # it is past them
-		var clear := v.drive.width * 0.5 + 4.0 if v.drive != null else 5.0
-		if absf(side.dot(off)) > clear:
-			continue          # already off its line
-		if _head_for(here + side * (clear - absf(side.dot(off)) + 2.0), dist < 9.0) or _head_for(here + off / dist * 6.0, true):
+		var to := Drive.aside(v, here)
+		if to == Vector3.INF:
+			continue          # it is past them, or they are off its line
+		if _head_for(to, dist < 9.0) or _head_for(here + off / dist * 6.0, true):
 			_k.sset(row, Animals.S_STATE, Animals.ST_TRAFFIC)
 			return true
 	return false

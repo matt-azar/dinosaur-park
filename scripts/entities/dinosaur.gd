@@ -3126,8 +3126,11 @@ func _keep_clear() -> bool:
 		return react_to_owner(pl.position)
 	if Game.staff != null:
 		for v in Game.staff.vehicles:
-			if is_instance_valid(v) and absf(v._speed) > VEHICLE_MOVING and _flat_dist(v.position) < VEHICLE_SHY + girth() \
-					and step_away(v.position):
+			if not is_instance_valid(v) or absf(v._speed) <= VEHICLE_MOVING or _flat_dist(v.position) >= VEHICLE_SHY + girth():
+				continue
+			# Off its line to the side it is on, as goats and pigs do (`Drive.aside`).
+			var to := Drive.aside(v, position, girth())
+			if to != Vector3.INF and step_off(to - position):
 				return true
 	return false
 
@@ -3198,10 +3201,16 @@ func nudge(by: Vector3) -> void:
 
 ## Walks a little way off from `from`. False if there is nowhere to go.
 func step_away(from: Vector3) -> bool:
+	return step_off(Vector3(position.x - from.x, 0, position.z - from.z))
+
+
+## A few steps along `way` (7 cells, else 4, straight or turned a little to
+## either side) within its own region. True if it set off.
+func step_off(way: Vector3) -> bool:
 	var map := Game.map
 	var my := cell()
 	var r := map.region_of(my)
-	var away := Vector3(position.x - from.x, 0, position.z - from.z)
+	var away := way
 	if away.length() < 0.1:
 		away = Vector3(sin(_heading), 0, cos(_heading))
 	away = away.normalized()

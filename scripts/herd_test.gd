@@ -566,9 +566,21 @@ func _traffic() -> void:
 		for g in goats:
 			seen[0] = seen[0] or g.state == "traffic"
 			seen[1] = minf(seen[1], Stock._flat(g.position, v.global_position)))
+	# A dinosaur on its line steps off it to the side as they do (Matt,
+	# 2026-12-13), not straight ahead of it down the road.
+	var big := _dino("edmontosaurus", _ground + Vector2i(-2, 1))
+	v.global_position = big.position - Vector3(8.0, 0, 0)
+	v._speed = 6.0
+	big._think_n = 0   # it looks round every fourth think
+	big.loose = false   # the open ground here is no exhibit
+	var stepped := big._keep_clear()
+	var goal: Vector3 = big._route.back() if not big._route.is_empty() else big.position
+	var sideways := absf(goal.z - v.global_position.z)
+	var ahead := goal.x - big.position.x
 	v.global_transform = keep
 	v._speed = keep_speed
-	print("HERDTEST traffic: stepped aside %s, nearest %.1f m" % [seen[0], seen[1]])
+	print("HERDTEST traffic: stepped aside %s, nearest %.1f m; a dinosaur on the line went %.1f m aside, %.1f m on" % [seen[0], seen[1], sideways, ahead])
+	_check(stepped and sideways > 4.0 and ahead < sideways, "a dinosaur steps off a vehicle's line to the side")
 	_check(seen[0] and seen[1] > 1.5, "goats step off a vehicle's way")
 	_clear()
 

@@ -828,3 +828,25 @@ func _scan(route: Array[Vector3]) -> void:
 			_gap = gap
 			_gap_speed = 0.0
 			_gap_drive = null
+
+
+## Where something at `at` steps to get off moving vehicle `v`'s line: to the
+## side it is on, clear of the vehicle's width and `girth` more. Goats, pigs
+## and dinosaurs alike (Matt, 2026-12-13: dinosaurs stepped straight away
+## from a vehicle, which could send one ahead of it down the road).
+## Vector3.INF when it need not move: the vehicle is past it, or it is
+## already off the line.
+static func aside(v: Node3D, at: Vector3, girth := 0.0) -> Vector3:
+	var off := Vector3(at.x - v.position.x, 0, at.z - v.position.z)
+	var fwd := v.global_transform.basis.z.normalized()
+	fwd.y = 0.0
+	var side := Vector3(fwd.z, 0, -fwd.x)
+	if side.dot(off) < 0.0:
+		side = -side
+	if fwd.dot(off) < -2.0:
+		return Vector3.INF          # it is past
+	var d: Drive = v.get("drive")
+	var clear := (d.width * 0.5 + 4.0 if d != null else 5.0) + girth
+	if absf(side.dot(off)) > clear:
+		return Vector3.INF          # already off its line
+	return at + side * (clear - absf(side.dot(off)) + 2.0)
