@@ -624,6 +624,7 @@ func _slider(parent: Node, text: String, key: String, bus: String) -> void:
 var controls_pages: Array[VBoxContainer] = []   # the Controls tab, one per way of playing (pictures, tests)
 var _controls_picks: Array[Button] = []
 var _controls_col: VBoxContainer
+var _controls_filled := false     # the tab's rows are made when it is first shown (`_need_controls`)
 var _controls_page := 0
 var rebinding := ""               # the action waiting for a key (Keys), "" if none
 var _key_buttons := {}            # action id -> its Button in the tab
@@ -677,10 +678,23 @@ const CONTROLS := [
 
 func _build_controls_tab(col: VBoxContainer) -> void:
 	_controls_col = col
-	_fill_controls()
+	# Its rows are made when the tab is first shown, not with the menu: they
+	# were about half of building the menu (55 of 114 ms in the cloud), the
+	# longest frame left while a park starts (docs/perf/render-thread.md).
+	_tabs.tab_changed.connect(func(_i: int) -> void: _need_controls())
+
+
+## Makes the Controls tab's rows if they are not made yet and the tab is the
+## one showing (or `always`: something is about to read them).
+func _need_controls(always := false) -> void:
+	if _controls_filled:
+		return
+	if always or _tabs.get_current_tab_control() == _controls_col.get_parent():
+		_fill_controls()
 
 
 func _fill_controls() -> void:
+	_controls_filled = true
 	var col := _controls_col
 	for c in col.get_children():
 		col.remove_child(c)
@@ -846,6 +860,7 @@ func _input(event: InputEvent) -> void:
 
 ## Shows the Controls tab's page `i` (pictures).
 func show_controls(i: int) -> void:
+	_need_controls(true)
 	if i >= 0 and i < _controls_picks.size():
 		_controls_picks[i].button_pressed = true
 
@@ -864,6 +879,7 @@ func toggle() -> void:
 func open(tab := -1) -> void:
 	if tab >= 0:
 		_tabs.current_tab = mini(tab, _tabs.get_tab_count() - 1)
+	_need_controls()
 	Audio.ui("ui_open")
 	if not is_open():
 		_speed_before = Game.speed   # exactly as it was, paused or not: closing gives it back
