@@ -52,6 +52,7 @@ var pilot: NpcProfile
 var _passengers: Array[MultiMeshInstance3D] = []
 var _ease := Eased.new(self)
 var _rng := RandomNumberGenerator.new()
+var _near := PathCells.new()   # the path cells within LURE_RANGE of the field
 
 static var _mesh: ArrayMesh
 static var _flame_mesh: ArrayMesh
@@ -283,15 +284,19 @@ func _lure(dt: float) -> void:
 		return
 	_lure_t = LURE_EVERY
 	var here := field.center()
-	for v in Game.visitors:
-		if v.state != Visitor.S.WALK or v.is_follower() or v.hidden or v._viewed or v.time_left() < 60.0:
-			continue
-		if v.position.distance_squared_to(here) > LURE_RANGE * LURE_RANGE or v._goal_building == field:
-			continue
-		if maxf(maxf(v._need("hunger"), v._need("thirst")), v._need("bladder")) > 0.3 or v._need("energy") < 0.4:
-			continue
-		if _rng.randf() < 0.5 and v.cash >= field.price * v.party_size() and v._accepts_price(field) and v._go_to(field):
-			return
+	# The guests on the paths within reach, from the guests' cell index: a pass
+	# over every guest was about 6 ms with 5,000 (2026-12-13).
+	var map := Game.map
+	for i in _near.within(map, map.world_to_cell(here), LURE_RANGE / Game.CELL + 1.0):
+		for v: Visitor in ParkSim.people_at(i):
+			if v.state != Visitor.S.WALK or v.is_follower() or v.hidden or v._viewed or v.time_left() < 60.0:
+				continue
+			if v.position.distance_squared_to(here) > LURE_RANGE * LURE_RANGE or v._goal_building == field:
+				continue
+			if maxf(maxf(v._need("hunger"), v._need("thirst")), v._need("bladder")) > 0.3 or v._need("energy") < 0.4:
+				continue
+			if _rng.randf() < 0.5 and v.cash >= field.price * v.party_size() and v._accepts_price(field) and v._go_to(field):
+				return
 
 
 func _aboard() -> int:

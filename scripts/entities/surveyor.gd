@@ -12,6 +12,7 @@ var surveyed := 0
 var _guest: Visitor = null
 var _asking := 0.0
 var _think := 0.0
+var _near := PathCells.new()   # the path cells within WORK_RADIUS of the office
 
 
 func setup(office: Building) -> void:
@@ -51,21 +52,26 @@ func sim_tick(dt: float) -> void:
 
 
 ## A guest on the paths near the office, nearest first (with some chance).
+## Only the path cells within WORK_RADIUS are looked in (PathCells), through
+## the guests' cell index: going through every guest in the park was 8 ms a
+## pick with 5,000 guests (2026-12-13).
 func _pick() -> void:
 	if not is_instance_valid(home):
 		return
 	var best: Visitor = null
 	var best_d := INF
-	for v in Game.visitors:
-		if v.hidden or v.is_follower():
-			continue
-		var d := v.position.distance_to(position) * Game.staff.rng.randf_range(0.6, 1.4)
-		if Vector2(Game.map.world_to_cell(v.position) - home.origin).length() < WORK_RADIUS and d < best_d:
-			best_d = d
-			best = v
+	for i in _near.within(Game.map, home.origin, WORK_RADIUS):
+		for v: Visitor in ParkSim.people_at(i):
+			if v.hidden or v.is_follower():
+				continue
+			var d := v.position.distance_to(position) * Game.staff.rng.randf_range(0.6, 1.4)
+			if d < best_d:
+				best_d = d
+				best = v
 	if best != null and route_to(Game.map.world_to_cell(best.position)):
 		_guest = best
 		status = "Going to talk to %s" % best.display_name
 		return
 	status = "Waiting for guests"
 	go_home()
+
