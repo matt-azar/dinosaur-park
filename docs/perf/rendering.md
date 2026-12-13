@@ -165,11 +165,22 @@ Showcase, Medium, 350 guests, `--rendercount --rcquick --nohud` at 1600 x 900 in
 
 The pictures match (side by side and enlarged crops of far buildings, `/tmp` only). Triangles rise in close views (low 1,672k to 1,856k): a block in view is sent whole, the hidden buildings as triangles without area. Costs measured in software rendering only: preparing 35 models and their texture layers 0.4 s in all while the park loads (reading each texture back and scaling it), a block's mesh 0.4 to 15.6 ms (the largest: 37 buildings, 90k vertices). Neither is measured on a real card yet.
 
+## The depth pass and filtering trial on the laptop (2026-12-13)
+
+`./play --benchmark=0` and `=1` on `mjapc` (dev 60a2a05, mains, 941 x 1030, a user folder a run), four variants by `override.cfg`, twice: A as is, B depth pass off, C anisotropic filtering 0, D both. The laptop was in use, so half the runs were disturbed (a key press set double speed, a pause, the window on the other screen). From the runs that held up:
+
+- Depth pass off, Medium: drawing CPU 5.59 to about 5.0 ms, GPU 20.45 to 22.10 ms, frame time unchanged (29.84 A, 29.50 B, 29.85 D). Keep it on at Medium and above.
+- Depth pass off, Low: drawing CPU 3.6 to 2.94 ms in the one clean run, GPU up 0.1 to 0.6 ms. No clean frame time (both B runs disturbed). Perhaps half a millisecond to gain on Low: not shown.
+- Filtering 0: GPU down 0.3 to 0.5 ms on Low and 0.7 to 1.5 on Medium, no fps change at these presets. Only the cut-out foliage gets softer (cycad leaf edges, crown speckle, far wire fence mesh), visible on Medium side by side, not on Low.
+- Pictures with the depth pass off: nothing missing or drawn through, in any shot. No errors in any log.
+
+Decision so far: nothing changed. To settle the depth pass on Low, the 16 runs again on an idle laptop (about 30 minutes), the game on a workspace of its own.
+
 ## Left to do
 
 Where this stopped on 2026-12-13 (Matt's limit), in the order to pick it up:
 
-1. The depth pass and anisotropic filtering trial on `mjapc` was started but stopped at a permission prompt: no results. Run `./play --benchmark=0` and `--benchmark=1` with a user folder of its own, each of A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both, twice in the order A B C D A B C D, the variants by an untracked `override.cfg` in the project root (delete it afterward, and check the laptop for one left behind). Then A and B at Medium, High and Ultra on `omarchy`. If the depth pass loses on both machines, turn it off in `project.godot` (`[rendering]` is workstream B's) and set anisotropic filtering by preset.
+1. The depth pass and filtering trial on `mjapc` ran (see above): leave both as they are at Medium and above. Still open: the depth pass on Low (rerun on an idle laptop), then A and B on `omarchy`. The original instructions: Run `./play --benchmark=0` and `--benchmark=1` with a user folder of its own, each of A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both, twice in the order A B C D A B C D, the variants by an untracked `override.cfg` in the project root (delete it afterward, and check the laptop for one left behind). Then A and B at Medium, High and Ultra on `omarchy`. If the depth pass loses on both machines, turn it off in `project.godot` (`[rendering]` is workstream B's) and set anisotropic filtering by preset.
 2. Step 7 on real hardware: the benchmark before and after on both machines, the time to prepare the layers while loading, and how the 256-pixel layers look at 30 m on Low.
 3. The viewing buildings into the blocks (find their plain material in `RideModels.deck`).
 4. Near trees: 62 to 126 draw calls on Medium, about a draw call a tree, and again in the shadow and depth passes. The same merge by chunk with the eight tree textures in one array would take them to one or two a chunk. On the laptop's card they are 1 to 8 ms of pixels.
