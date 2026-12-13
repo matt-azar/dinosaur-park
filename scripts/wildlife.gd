@@ -1546,6 +1546,7 @@ var _dead := {}               # tree cell -> Vector3(tree kind, the clock it die
 var trees_died := 0            # since the park began
 var trees_died_today := 0
 var died_where := {}           # region -> trees browsed to death in it lately (Paula's advice; halves each day)
+var died_in := {}              # region -> trees browsed to death in it in all
 var _tend_t := 0.0
 var _tend_keys: Array = []
 
@@ -1677,6 +1678,7 @@ func _kill_tree(c: Vector2i) -> void:
 	trees_died_today += 1
 	var r := map.region_of(c)
 	died_where[r] = float(died_where.get(r, 0.0)) + 1.0
+	died_in[r] = int(died_in.get(r, 0)) + 1
 
 
 ## Forage for the owner (Matt, 2026-12-12): "Not every tree should have
@@ -1838,7 +1840,7 @@ func to_dict() -> Dictionary:
 		if left < 0.99 and bears(c):
 			picked.append([c.x, c.y, snappedf(left, 0.01)])
 	return {"bands": saved, "nests": nests, "history": history, "counter": _counter, "browse": leaves, "forage": picked,
-		"dead_trees": dead, "trees_died": trees_died, "trees_died_today": trees_died_today, "died_where": died_where,
+		"dead_trees": dead, "trees_died": trees_died, "trees_died_today": trees_died_today, "died_where": died_where, "died_in": died_in,
 		"born_today": born_today, "died_today": died_today, "kills_today": kills_today, "lost_today": lost_today, "camp": Camp.to_dict(), "outpost": Outpost.to_dict()}
 
 
@@ -1876,6 +1878,10 @@ func from_dict(d: Dictionary) -> void:
 	var where: Dictionary = d.get("died_where", {})
 	for key: Variant in where:
 		died_where[int(key)] = float(where[key])
+	died_in.clear()
+	var total: Dictionary = d.get("died_in", {})
+	for key: Variant in total:
+		died_in[int(key)] = int(total[key])
 	_forage.clear()
 	for row: Array in d.get("forage", []):
 		_forage[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), _leaf_clock())

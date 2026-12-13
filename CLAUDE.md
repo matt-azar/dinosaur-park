@@ -29,7 +29,7 @@ This file is the core: rules, layout, conventions, setup and the main test comma
 | `docs/concepts/marketing.md` | Campaigns, reputation and press, launches, billboards, the mascot |
 | `docs/concepts/exhibits.md` | Shows that draw guests, advisers on the animals (hidden animals, cover), sight lines, the exhibit card |
 | `docs/concepts/livestock.md` | Food in kg and live prey, goats and pigs: feeders, wild livestock, herds, getting about, food and water, breeding, carcasses and vultures, behavior with others, cost |
-| `docs/concepts/reserve.md` | Nature reserve: fresh water, grazing and browse, traits and inheritance, herds and packs, hunting, rivals, breeding, records, reserve test runs; real nights and sleep; the reserve and survival tuning pass |
+| `docs/concepts/reserve.md` | Nature reserve: fresh water, grazing and browse (how herbivores eat in every park, trees browsed to death, overgrazing shown), traits and inheritance, herds and packs, hunting, rivals, breeding, records, reserve test runs; real nights and sleep; the reserve and survival tuning pass |
 | `docs/concepts/dinosaurs.md` | Dinosaurs among themselves (stalking, herd defense, rank at a kill, routines, nests, calls), drinking, wading and swimming, Thescelosaurus, Quetzalcoatlus, fish and flight, Deinosuchus and Ankylosaurus, naming dinosaurs |
 | `docs/concepts/survival.md` | The owner as prey, the reserve rifle and stealth, hit shapes, living off the land (axe, fires, huts, meat), survival controls and HUD, the animated owner and inventory slots |
 | `docs/concepts/staff.md` | Park security, staff housing (lodges), shifts and commutes, security incidents and the cart, litter and cleaners, emergencies |

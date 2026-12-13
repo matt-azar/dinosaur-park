@@ -770,6 +770,10 @@ func _feeds_at_kill() -> bool:
 
 const GIANT_SHOW := 1.45
 const GIANT_BITE := 1.8
+## Browsing (2026-12-13): a tree with this much of its leaves is worth the
+## walk to, a giant first; under hunger THIN_FROM thinner trees are left alone.
+const LEAFY := 0.6
+const THIN_FROM := 0.6
 
 
 ## A giant tree of its exhibit within `radius` cells, for an animal that reaches them.
@@ -1925,12 +1929,25 @@ func _range_far() -> bool:
 	return false
 
 
+## Which tree to feed from (2026-12-13, so browsers spread over their trees
+## and a herd that has the trees for it kills none): a leafy giant for one that
+## reaches it, else the best of the trees close by, else, when those are thin
+## (or there are none and it is hungry), of those further off. Under hunger `THIN_FROM` it leaves trees with less
+## than Wildlife.STRAIN_BELOW of their leaves alone (eating into them strains
+## them); hungrier, it takes anything with a quarter left.
 func _go_browse(r: int) -> bool:
 	var tree_c := _nearest_giant(r, 24)
+	if tree_c != ParkMap.NO_CELL and Game.wildlife.browse(tree_c) < LEAFY:
+		tree_c = ParkMap.NO_CELL
 	if tree_c == ParkMap.NO_CELL:
 		tree_c = _nearest_tree(r, 10)
-	if tree_c == ParkMap.NO_CELL and hunger > 0.5:
-		tree_c = _nearest_tree(r, 24)
+		# None close by and hungry, or only thin ones: further off.
+		if (tree_c == ParkMap.NO_CELL and hunger > 0.5) or (tree_c != ParkMap.NO_CELL and Game.wildlife.browse(tree_c) < LEAFY):
+			var far := _nearest_tree(r, 24)
+			if far != ParkMap.NO_CELL:
+				tree_c = far
+	if tree_c == ParkMap.NO_CELL:
+		tree_c = _nearest_giant(r, 24)
 	if tree_c == ParkMap.NO_CELL:
 		return false
 	# Stand beside the foliage, with the head facing the branches.
@@ -2251,14 +2268,16 @@ func _valid_prey(t) -> bool:
 	return Game.map.region_of(Game.map.world_to_cell(t.position)) == Game.map.region_of(cell())
 
 
-## The nearest tree of exhibit `r` it can feed from: giants only for those
-## that reach them (`giants`: only giants).
+## The tree of exhibit `r` within `radius` cells it would rather feed from:
+## near and leafy, leaves counting for much more (see `_go_browse`). Giants
+## only for those that reach them (`giants`: only giants).
 func _nearest_tree(r: int, radius: int, giants := false) -> Vector2i:
 	var map := Game.map
 	var my := cell()
 	var best := ParkMap.NO_CELL
 	var best_d := INF
 	var tall := reaches_giants()
+	var least := 0.25 if hunger >= THIN_FROM else Wildlife.STRAIN_BELOW
 	for dz in range(-radius, radius + 1):
 		for dx in range(-radius, radius + 1):
 			var c := my + Vector2i(dx, dz)
@@ -2270,11 +2289,11 @@ func _nearest_tree(r: int, radius: int, giants := false) -> Vector2i:
 			if (kind == ParkMap.TREE_GIANT and not tall) or (giants and kind != ParkMap.TREE_GIANT):
 				continue
 			var left: float = Game.wildlife.browse(c)
-			if left < 0.25:
+			if left < least:
 				continue   # stripped (or dead): its leaves grow back in a few days
-			# The leafier tree a little further off before a thin one close by,
-			# so a herd spreads over its trees instead of stripping the nearest.
-			var score := (dx * dx + dz * dz + 4.0) / (left * left)
+			# The leafier tree a good way off before a thin one close by, so a
+			# herd spreads over its trees instead of stripping the nearest.
+			var score := (dx * dx + dz * dz + 4.0) / (left * left * left * left)
 			if score < best_d:
 				best_d = score
 				best = c

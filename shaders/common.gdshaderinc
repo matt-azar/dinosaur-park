@@ -45,7 +45,8 @@ float leaves_left(vec2 xz) {
 }
 
 // A strained tree's leaves (`leaf`: a green texel) dull and yellow; a dead
-// one has none (`keep` set to 0) and its bark grays.
+// one has no green left (`keep` set to 0) and the rest, bark and the olive
+// and gray leaves the green test misses, dries to a weathered brown gray.
 vec3 tree_life_color(vec3 c, bool leaf, float life, inout float keep) {
 	float dead = 1.0 - smoothstep(0.03, 0.12, life);
 	if (leaf) {
@@ -53,7 +54,7 @@ vec3 tree_life_color(vec3 c, bool leaf, float life, inout float keep) {
 		return mix(c, c * vec3(1.12, 0.98, 0.55), (1.0 - life) * 0.75);
 	}
 	float lum = dot(c, vec3(0.3, 0.5, 0.2));
-	return mix(c, vec3(lum * 1.12, lum * 1.08, lum * 1.02), dead * 0.85);
+	return mix(c, lum * vec3(0.98, 0.84, 0.66), dead * 0.8);
 }
 
 // Grass browned toward straw in the dry season (`k` varies it over the ground).

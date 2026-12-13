@@ -106,7 +106,40 @@ func survey_steps() -> Array[Callable]:
 		for r: int in cover:
 			if not regions.has(r):
 				_cover(out, r))
+	steps.append(_overgrazed)
 	return steps
+
+
+## Exhibits whose trees are being browsed to death (Wildlife.died_where,
+## 2026-12-13): the browsers eat more leaves than the trees grow. Posted once
+## a few have died. The id follows the exhibit's first cell, as `cover:` does.
+func _overgrazed(out: Array[Dictionary]) -> void:
+	var map := Game.map
+	var w := Game.wildlife
+	if w == null:
+		return
+	for r: int in w.died_where:
+		if float(w.died_where[r]) < OVERGRAZED or not map.region_cells.has(r) or not map.is_exhibit(r):
+			continue
+		var cells := map.region_cells[r] as PackedInt32Array
+		if cells.is_empty():
+			continue
+		var first: int = cells[0]
+		var exhibit := map.exhibit_name(r)
+		var dead := int(w.died_in.get(r, 0))
+		var snag := ParkMap.NO_CELL
+		for c: Vector2i in w.snags():
+			if map.region_of(c) == r:
+				snag = c
+				break
+		_add(out, "overgrazed:%d:%d" % [first % map.n, first / map.n], "dino", 1, 3.2, "The %s is overgrazed" % exhibit,
+			"Its animals eat the leaves faster than they grow back, and %d of its tree%s %s died. Give them more trees or more room, or move some animals out. A Herbivore Feeder only helps once the land is eaten down." % [
+				dead, "" if dead == 1 else "s", "has" if dead == 1 else "have"],
+			{}, _show(snag if snag != ParkMap.NO_CELL else Vector2i(first % map.n, first / map.n), ["tree", ""]))
+
+
+## Trees browsed to death in an exhibit lately (halved each day) before she says so.
+const OVERGRAZED := 1.5
 
 
 ## Hatchlings waiting in the hatchery.

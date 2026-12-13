@@ -531,6 +531,22 @@ func _browsed_trees(at: Vector2i) -> void:
 	for t: Vector2i in [once, hard, light, cleared]:
 		map.remove_tree(t)
 	_pass(0.1)
+	# Paula says so of an exhibit whose trees are dying, not of the park outside.
+	var exhibit := -1
+	for d in Game.dinosaurs:
+		if not d.dead and map.is_exhibit(d.exhibit_region()):
+			exhibit = d.exhibit_region()
+			break
+	var out: Array[Dictionary] = []
+	w.died_where[map.region_of(at)] = 5.0
+	if exhibit >= 0:
+		w.died_where[exhibit] = 2.0
+		w.died_in[exhibit] = 3
+	Game.paleo._overgrazed(out)
+	var told := out.filter(func(it: Dictionary) -> bool: return String(it["id"]).begins_with("overgrazed:"))
+	_check("Paula tells of an overgrazed exhibit, once (%d)" % told.size(), exhibit >= 0 and told.size() == 1 and String(told[0]["text"]).contains("3 of its trees"))
+	w.died_where.clear()
+	w.died_in.clear()
 
 
 func _land_food(at: Vector2i) -> void:
