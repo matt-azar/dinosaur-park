@@ -698,7 +698,7 @@ func _work_gun(dt: float, manual: bool) -> void:
 	_scare_t -= dt
 	if _scare_t <= 0.0 and Game.livestock != null:
 		_scare_t = 0.4
-		Game.livestock.scare(_strike, GUN_SCARE)
+		Animals.gunfire(_strike, GUN_SCARE)
 	_fx_t -= dt
 	if _fx_t <= 0.0 and Game.fx != null and reach < GUN_REACH:
 		_fx_t = 0.06

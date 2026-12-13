@@ -547,14 +547,7 @@ func fire() -> bool:
 
 ## The shot is heard round where he stands.
 func _heard(at: Vector3) -> void:
-	if Game.livestock != null:
-		Game.livestock.scare(at, HEARD * 0.7)
-	for d in Game.dinosaurs:
-		if d.dead or d.carried:
-			continue
-		var dist := Vector2(d.position.x - at.x, d.position.z - at.z).length()
-		if dist < HEARD:
-			d.heard_shot(at, dist)
+	Animals.gunfire(at, HEARD * 0.7, HEARD)
 
 
 ## Bullets in the air, a step at a time so none passes through anything.
@@ -608,8 +601,7 @@ func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 			_tell("Darted %s." % hit_dino.display_name)
 		elif stock != null:
 			_tell("The dart hit a %s." % stock.kind)
-			if Game.livestock != null:
-				Game.livestock.scare(at, STRIKE_SCARE)
+			Animals.gunfire(at, STRIKE_SCARE)
 		elif big >= 0.0:
 			_tell("The dart did nothing to %s." % Titan.NAME)
 		elif ground < 0.0:
@@ -640,8 +632,7 @@ func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 			Game.fx.splash(Vector3(at.x, Game.WATER_LEVEL, at.z), 0.4)
 		else:
 			Game.fx.dust(at, 0.35)
-	if Game.livestock != null:
-		Game.livestock.scare(at, STRIKE_SCARE)
+	Animals.gunfire(at, STRIKE_SCARE)
 	return true
 
 

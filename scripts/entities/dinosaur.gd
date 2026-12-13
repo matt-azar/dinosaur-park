@@ -743,12 +743,10 @@ func sight_point() -> Vector3:
 ## weakened slow down, so hunters pick them off; ours): from 1 down to 0.65
 ## over the last fifth of its life (in parks too since 2026-12-13, with the
 ## reserve's lifespans), to 0.55 at no health, 0.8 starving or parched.
-## `AnimalKernel`'s `vigorOf` is the same.
+## A lame leg takes LAME_SLOW of that share off. The library's `vigorOf`,
+## one formula with the goats' and pigs' (theirs go down to 0.6 when old).
 func vigor() -> float:
-	var old := lerpf(1.0, 0.65, clampf((age / maxf(0.01, lifespan()) - 0.8) / 0.2, 0.0, 1.0))
-	var hurt := lerpf(0.55, 1.0, clampf(health / 0.6, 0.0, 1.0))
-	var weak := 0.8 if maxf(hunger, thirst) >= 0.95 else 1.0
-	return minf(old, minf(hurt, weak)) * (1.0 - LAME_SLOW * lame)
+	return _k.dino_vigor(row)
 
 
 ## Natural lifespan in game days, the same in a park and a reserve (Matt,

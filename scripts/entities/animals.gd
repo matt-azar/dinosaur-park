@@ -18,7 +18,7 @@ class_name Animals
 ## own lists (`--animaltest`), so the two cannot drift apart.
 
 ## The version of `AnimalKernel` these scripts were written for.
-const VERSION := 6
+const VERSION := 7
 
 const S_X := 0
 const S_Y := 1
@@ -433,6 +433,25 @@ static func sync(grass_clock: float) -> void:
 				_moving.append(v.position.x)
 				_moving.append(v.position.z)
 	k.set_vehicles(_moving)
+
+
+## Gunfire at `at` (Matt, 2026-12-09 and 2026-12-11): goats and pigs within
+## `stock_reach` bolt, dinosaurs within `dino_reach` hear it (`heard_shot`:
+## a herbivore bolts and warns its herd, a hungry carnivore comes for the
+## owner). The rifle's shot is heard by both; where a bullet strikes, and the
+## helicopter's gun, only frighten livestock (`dino_reach` 0): a dinosaur
+## bolts from those only when hit (`Dinosaur.shot`).
+static func gunfire(at: Vector3, stock_reach: float, dino_reach := 0.0) -> void:
+	if Game.livestock != null:
+		Game.livestock.scare(at, stock_reach)
+	if dino_reach <= 0.0:
+		return
+	for d in Game.dinosaurs:
+		if d.dead or d.carried:
+			continue
+		var dist := Vector2(d.position.x - at.x, d.position.z - at.z).length()
+		if dist < dino_reach:
+			d.heard_shot(at, dist)
 
 
 ## The index as things stand now, for questions asked outside a tick after

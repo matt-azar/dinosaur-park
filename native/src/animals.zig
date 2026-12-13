@@ -382,7 +382,7 @@ pub const Tune = extern struct {
     Stock_CURIOUS_LOOK: f64 = 0,
     Stock_WILD_WARY: f64 = 0,
     Stock_TRAFFIC: f64 = 0,
-    Livestock_STALK_SEEN: f64 = 1,
+    Dinosaur_STALK_SEEN: f64 = 1,
     Livestock_REGROW_DAYS: f64 = 12,
     Livestock_PATCH: f64 = 4,
     Dinosaur_NIGHT_SIGHT: f64 = 1,
@@ -1158,7 +1158,7 @@ pub const Animals = struct {
                 const d2 = dx * dx + dz * dz;
                 if (df & sp.HUNTING != 0 and df & sp.AFTER_STOCK != 0) {
                     // A hunter still creeping up is seen from closer, and any hunter less far in the dark.
-                    const seen = (if (df & sp.STALKING != 0) t.Livestock_STALK_SEEN else 1.0) * (if (self.env.dark) t.Dinosaur_NIGHT_SIGHT else 1.0);
+                    const seen = (if (df & sp.STALKING != 0) t.Dinosaur_STALK_SEEN else 1.0) * (if (self.env.dark) t.Dinosaur_NIGHT_SIGHT else 1.0);
                     self.hunt.push(.{ .row = @intCast(e.row()), .d2 = d2, .seen = seen, .x = d.x, .z = d.z });
                 }
                 if (self.dino_region.items[e.row()] != region) continue;
@@ -1361,12 +1361,19 @@ pub const Animals = struct {
         }
     }
 
-    /// Stock.vigor: how much of its speed it still has.
-    fn vigor(a: *const Stock) f64 {
-        const old = lerp(1.0, 0.6, clamp((a.age / @max(0.01, a.life) - 0.8) / 0.2, 0.0, 1.0));
-        const hurt = lerp(0.55, 1.0, clamp(a.health / 0.6, 0.0, 1.0));
-        const weak: f64 = if (@max(a.hunger, a.thirst) >= 0.95) 0.8 else 1.0;
+    /// How much of its speed an animal still has (Matt, 2026-12-11: the very
+    /// old and the weakened slow down, so hunters take them; ours): from 1
+    /// down to `aged` over the last fifth of its life, to 0.55 at no health,
+    /// 0.8 starving or parched. Goats, pigs and dinosaurs alike.
+    fn vigorBy(age: f64, life: f64, health: f64, hunger: f64, thirst: f64, aged: f64) f64 {
+        const old = lerp(1.0, aged, clamp((age / @max(0.01, life) - 0.8) / 0.2, 0.0, 1.0));
+        const hurt = lerp(0.55, 1.0, clamp(health / 0.6, 0.0, 1.0));
+        const weak: f64 = if (@max(hunger, thirst) >= 0.95) 0.8 else 1.0;
         return @min(old, @min(hurt, weak));
+    }
+    /// A goat's or pig's (`vigorBy`): the very old down to 0.6.
+    fn vigor(a: *const Stock) f64 {
+        return vigorBy(a.age, a.life, a.health, a.hunger, a.thirst, 0.6);
     }
     /// Stock._open: whether a step of `reach` meters along (dx, dz) keeps it,
     /// nose and all, on ground it can get to from the cell it is in.
@@ -2275,11 +2282,7 @@ pub const Animals = struct {
     /// Dinosaur.vigor: how much of its speed and strength it has, by its
     /// age (the last fifth of its life, in parks too since 2026-12-13), its health, an empty stomach and a lame leg.
     pub fn vigorOf(self: *const Animals, d: *const Dino) f64 {
-        var old: f64 = 1.0;
-        old = lerp(1.0, 0.65, clamp((d.age / @max(0.01, d.life) - 0.8) / 0.2, 0.0, 1.0));
-        const hurt = lerp(0.55, 1.0, clamp(d.health / 0.6, 0.0, 1.0));
-        const weak: f64 = if (@max(d.hunger, d.thirst) >= 0.95) 0.8 else 1.0;
-        return @min(old, @min(hurt, weak)) * (1.0 - self.tune.Dinosaur_LAME_SLOW * d.lame);
+        return vigorBy(d.age, d.life, d.health, d.hunger, d.thirst, 0.65) * (1.0 - self.tune.Dinosaur_LAME_SLOW * d.lame);
     }
 
     /// A frame: how closely each dinosaur is watched, the time to pose its

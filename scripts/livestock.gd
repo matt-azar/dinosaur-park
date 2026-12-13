@@ -30,7 +30,6 @@ const CLOSE_REACH := 60.0      # meters from the camera within which a clash of 
 const VULTURE_CLEAR := 6.0    # meters: nothing alive this near a carcass, or no vultures (Matt, 2026-12-11: it was 12)
 const VULTURES := 2           # birds drawn at one, at most
 const KINDS: Array[String] = ["goat", "pig"]
-const STALK_SEEN := 0.55      # share of its alarm distance at which livestock sees a stalking hunter
 const DREAD_REACH := 28.0     # meters round a kill a herd keeps off for a while (2026-12-11, ours)
 const DREAD_DAYS := 0.5       # days until the ground is forgotten
 const DREAD_KEPT := 40
@@ -60,9 +59,6 @@ var _grounds := {}            # Vector3i(kind index, region, band) -> the ground
 var starved := 0              # starved since then
 var aged := 0                 # died of old age since the park was loaded
 var splits := 0               # herds that have parted since the park was loaded
-var _hunts: Array[Vector3] = []   # where a hunter after livestock is, this moment
-var _hunt_seen: Array[float] = [] # and the share of the usual distance it is seen from (a stalker: less)
-var _hunt_who: Array[Dinosaur] = []   # and who it is
 var _hunt_t := 0.0
 var _carn_regions := {}           # regions with a grown carnivore in them, this moment
 var _guards: Array[Dinosaur] = [] # grown armed plant-eaters (`Dinosaur.guards`), this moment
@@ -749,12 +745,10 @@ func _census() -> void:
 			bodies.append(d)
 
 
-## A few times a second: where the hunters after livestock are, which regions
-## have a grown carnivore, and the armed plant-eaters a herd may graze beside.
+## A few times a second: which regions have a grown carnivore, and the armed
+## plant-eaters a herd may graze beside. (Where the hunters are is each
+## animal's own look, the library's `stockSense`.)
 func _look_at_dinosaurs() -> void:
-	_hunts.clear()
-	_hunt_seen.clear()
-	_hunt_who.clear()
 	_carn_regions.clear()
 	_guards.clear()
 	for d in Game.dinosaurs:
@@ -764,11 +758,6 @@ func _look_at_dinosaurs() -> void:
 			_carn_regions[d.exhibit_region()] = true
 		elif d.guards():
 			_guards.append(d)
-		if d.state == Dinosaur.State.HUNT and is_instance_valid(d._target) and d._target is Stock:
-			_hunt_who.append(d)
-			_hunts.append(d.position)
-			# A hunter still creeping up (`Dinosaur.stalking`) is seen from closer.
-			_hunt_seen.append((STALK_SEEN if d.get("stalking") == true else 1.0) * (Dinosaur.NIGHT_SIGHT if Game.dark() else 1.0))
 
 
 ## Vultures (Matt, 2026-12-09) come to a carcass in the wild only while no
@@ -946,26 +935,6 @@ func near(a: Stock, r: float, most := 1000) -> Array:
 		if o != null:
 			out.append(o)
 	return out
-
-
-## Where the nearest dinosaur hunting livestock within `r` of `p` is (INF:
-## none), as of the last look. (An animal's own look for hunters is the
-## library's, `stock_sense`, by the same rule.)
-func hunter_near(p: Vector3, r: float) -> Vector3:
-	var i := _hunt_index(p, r)
-	return _hunts[i] if i >= 0 else Vector3.INF
-
-
-func _hunt_index(p: Vector3, r: float) -> int:
-	var best := -1
-	var best_d := r * r
-	for i in _hunts.size():
-		var dist := _hunts[i].distance_squared_to(p)
-		var seen := r * _hunt_seen[i]
-		if dist < best_d and dist < seen * seen:
-			best_d = dist
-			best = i
-	return best
 
 
 ## Whether a grown carnivore lives in region `r` (as of the last look).

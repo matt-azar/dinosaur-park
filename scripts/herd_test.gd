@@ -168,22 +168,26 @@ func _relay() -> void:
 	_clear()
 
 
-## A hunter creeping up is seen from closer than one running in.
+## A hunter creeping up is seen from closer than one running in: at
+## `Dinosaur.STALK_SEEN` of the usual distance (the library's own look,
+## `stockSense`). A raptor after the goat from 0.8 of its alarm distance
+## sets it running; creeping from there it does not, creeping from 0.4 it does.
 func _stalker() -> void:
-	var stock := Game.livestock
-	var goat := _animal("goat", _ground, false)
-	var raptor := _dino("deinonychus", _ground + Vector2i(-7, 0))
-	raptor.state = Dinosaur.State.HUNT
-	raptor._target = goat
-	_run(0.4)
+	Game.day_time = 0.3
 	var r := float(Stock.KINDS["goat"]["alarm"])
-	var open := stock.hunter_near(goat.position, r) != Vector3.INF
-	stock._hunt_seen[0] = Livestock.STALK_SEEN
-	var crept := stock.hunter_near(goat.position, r) != Vector3.INF
-	var at_hand := stock.hunter_near(goat.position, r * 1.6) != Vector3.INF
-	print("HERDTEST stalker: seen running %s, creeping %s, from a lookout %s" % [open, crept, at_hand])
-	_check(open and not crept and at_hand, "a stalking hunter is seen only from closer")
-	_clear()
+	var ran: Array[bool] = []
+	for case: Array in [[false, 0.8], [true, 0.8], [true, 0.4]]:
+		var goat := _animal("goat", _ground, false)
+		var raptor := _dino("deinonychus", _ground + Vector2i(-roundi(float(case[1]) * r / Game.CELL), 0))
+		raptor.state = Dinosaur.State.HUNT
+		raptor._target = goat
+		raptor.stalking = bool(case[0])
+		_bands()
+		_run(2.0)
+		ran.append(goat.state == "flee" or goat._scare_t > 0.0)
+		_clear()
+	print("HERDTEST stalker: runs from one running in %s, from one creeping %s, from one creeping close %s" % ran)
+	_check(ran[0] and not ran[1] and ran[2], "a stalking hunter is seen only from closer")
 
 
 ## A sow goes for a raptor after her piglets, and her tusks tell. A goat runs.

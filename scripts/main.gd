@@ -2964,10 +2964,7 @@ func _restore(save: Dictionary) -> void:
 	if Loading.part(0.75): await Loading.frame()
 	var born := 0   # (for the loading screen only)
 	for d: Dictionary in save["dinosaurs"]:
-		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
-		var dino := BuildTool.spawn_dino(String(d["species"]), map.world_to_cell(pos), float(d.get("genome", 1.0)), float(d.get("growth", 1.0)), int(d["number"]))
-		dino.position = Vector3(pos.x, terrain.height_at(pos.x, pos.z), pos.z)
-		dino.load_dict(d)
+		_load_dino(d)
 		born += 1
 		if Loading.part(0.75 + 0.25 * born / save["dinosaurs"].size()): await Loading.frame()
 	Game.research.from_dict(save.get("research", {}))
@@ -3995,6 +3992,16 @@ func _take_mission() -> void:
 
 ## The dinosaurs, goats and pigs of an island saved from the developer tools,
 ## where they stood. Their herds are formed afresh. Returns how many.
+## A dinosaur from what was saved of it, where it stood: a park's save, or
+## the animals the developer tools placed on an island.
+func _load_dino(d: Dictionary) -> Dinosaur:
+	var pos := Vector3(float(d["x"]), 0, float(d["z"]))
+	var dino := BuildTool.spawn_dino(String(d["species"]), map.world_to_cell(pos), float(d.get("genome", 1.0)), float(d.get("growth", 1.0)), int(d["number"]))
+	dino.position = Vector3(pos.x, terrain.height_at(pos.x, pos.z), pos.z)
+	dino.load_dict(d)
+	return dino
+
+
 func _restore_animals(save: Dictionary) -> int:
 	if save.is_empty():
 		return 0
@@ -4004,11 +4011,7 @@ func _restore_animals(save: Dictionary) -> int:
 	for d: Dictionary in save.get("dinosaurs", []):
 		if bool(d.get("dead", false)):
 			continue
-		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
-		var dino := BuildTool.spawn_dino(String(d["species"]), map.world_to_cell(pos), float(d.get("genome", 1.0)), float(d.get("growth", 1.0)), int(d["number"]))
-		dino.position = Vector3(pos.x, terrain.height_at(pos.x, pos.z), pos.z)
-		dino.load_dict(d)
-		dino.band = 0
+		_load_dino(d).band = 0
 		top = maxi(top, int(d["number"]))
 		n += 1
 	Game._dino_counter = maxi(Game._dino_counter, top)
