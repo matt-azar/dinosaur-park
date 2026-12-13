@@ -37,9 +37,9 @@ func _process(_delta: float) -> void:
 	set_process(false)
 	var core: Object = Native.core()
 	_check(core != null and int(core.call("version")) == Native.CORE, "the library is loaded and its core is version %d" % Native.CORE)
-	var k: Object = Native.make("MapKernel", 5)
+	var k: Object = Native.make("MapKernel", Terrain.KERNEL)
 	print("NATIVE status: ", Native.status())
-	_check(Native.status().contains("MapKernel 5"), "each class answers its own version (%s)" % Native.status())
+	_check(Native.status().contains("MapKernel %d" % Terrain.KERNEL), "each class answers its own version (%s)" % Native.status())
 	var step: int = core.call("self_test")
 	_check(step == 0, "the core's allocator, row table, job chunks and random numbers hold (step %d)" % step)
 	_check(int(core.call("threads")) == Sim.threads and int(core.call("chunk")) > 0, "jobs may use Sim.threads threads (%d), %d rows a chunk" % [Sim.threads, core.call("chunk")])
@@ -50,7 +50,7 @@ func _process(_delta: float) -> void:
 		"an entity's random numbers follow from its id, the tick and the purpose")
 	# The park's terrain is the world's map: a kernel that joins the world reads it.
 	var park: Terrain = Game.terrain
-	var joined: Object = Native.make("MapKernel", 5)
+	var joined: Object = Native.make("MapKernel", Terrain.KERNEL)
 	_check(int(joined.call("in_world")) == 0 and float(joined.call("height_at", 300.0, 280.0)) == 0.0, "a new kernel has an empty map of its own")
 	joined.call("use_world")
 	var park_h := park.height_at(300.0, 280.0)
@@ -142,7 +142,7 @@ func _process(_delta: float) -> void:
 	t.load_heights(128, ramp)
 	edits_ok = edits_ok and _heights_same(t, points)
 	_check(edits_ok, "and follows every way the heights are edited or loaded")
-	var empty: Object = Native.make("MapKernel", 5)
+	var empty: Object = Native.make("MapKernel", Terrain.KERNEL)
 	_check(empty.call("height_at", 10.0, 10.0) == 0.0 and (empty.call("heights_at", points) as PackedFloat32Array).is_empty(), "a kernel with no heights answers 0 and nothing")
 	t.free()
 	_map_checks()
@@ -222,7 +222,7 @@ func _map_checks() -> void:
 	# screen takes it. Every point and link as the GDScript made them, in its order.
 	_map.rebuild_all()
 	var g := _graphs_wrong(true)
-	_check(g == "", "rebuild_all makes the water, the three graphs and the vehicles' grid as the GDScript did, link for link%s" % ("" if g == "" else " (wrong: %s)" % g))
+	_check(g == "", "rebuild_all makes the water, the two path graphs and the vehicles' grid as the GDScript did, link for link, and a dinosaur's steps from every cell are the links its graph had%s" % ("" if g == "" else " (wrong: %s)" % g))
 	_map.rebuild_begin()
 	var steps := 1
 	var first := _map.rebuild_progress()
@@ -237,6 +237,7 @@ func _map_checks() -> void:
 	g = _graphs_wrong(true)
 	_check(g == "" and steps == _map.rebuild_steps() and first == 0.0 and rising and _map.rebuild_progress() == 1.0 and _map.drift() == "",
 		"and the same in %d steps, the progress rising from 0 to 1%s" % [steps, "" if g == "" else " (wrong: %s)" % g])
+	_routes(2400, 600)
 	_speed(whole)
 	print("NATIVE map: %d answers compared in %d ms" % [_asked, Time.get_ticks_msec() - t0])
 
@@ -428,9 +429,17 @@ func _rays_wrong(rect: Rect2i, count: int) -> int:
 	return wrong
 
 
-## The map's three graphs and the vehicles' grid against the ones the
-## GDScript rebuild makes from the same arrays. `exact`: every cell's links
-## in the same order too (right after a rebuild). "" if all the same.
+## The bits of `ParkMap.dino_steps`, in order: east, west, south, north,
+## southeast, southwest, northeast, northwest.
+const STEP_TO: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+var STEP_BIT := {}   # the same by how far the neighbor's index is from the cell's
+
+
+## The map's two path graphs and the vehicles' grid against the ones the
+## GDScript rebuild makes from the same arrays, and the steps the library
+## takes from each cell (a dinosaur's and a vehicle's) against the dinosaurs'
+## graph and the grid the GDScript makes. `exact`: every cell's links in the
+## same order too (right after a rebuild). "" if all the same.
 func _graphs_wrong(exact: bool) -> String:
 	var n := _map.n
 	var dino := AStar2D.new()
@@ -442,14 +451,15 @@ func _graphs_wrong(exact: bool) -> String:
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
 	var water := _ref.rebuild(dino, visitor, staff, grid)
-	_asked += n * n * 5
+	_asked += n * n * 7
+	STEP_BIT.clear()
+	for d in 8:
+		STEP_BIT[STEP_TO[d].y * n + STEP_TO[d].x] = 1 << d
 	if water != _map.water:
 		return "the water"
-	if _map.dino_graph.get_point_count() != dino.get_point_count() or _map.visitor_graph.get_point_count() != visitor.get_point_count() \
-			or _map.staff_graph.get_point_count() != staff.get_point_count():
-		return "how many points (%d, %d, %d, not %d, %d, %d)" % [_map.dino_graph.get_point_count(), _map.visitor_graph.get_point_count(),
-			_map.staff_graph.get_point_count(), dino.get_point_count(), visitor.get_point_count(), staff.get_point_count()]
-	var pairs: Array = [[_map.dino_graph, dino, "a dinosaur's"], [_map.visitor_graph, visitor, "a guest's"], [_map.staff_graph, staff, "the staff's"]]
+	if _map.visitor_graph.get_point_count() != visitor.get_point_count() or _map.staff_graph.get_point_count() != staff.get_point_count():
+		return "how many points (%d, %d, not %d, %d)" % [_map.visitor_graph.get_point_count(), _map.staff_graph.get_point_count(), visitor.get_point_count(), staff.get_point_count()]
+	var pairs: Array = [[_map.visitor_graph, visitor, "a guest's"], [_map.staff_graph, staff, "the staff's"]]
 	for i in n * n:
 		var c := Vector2i(i % n, i / n)
 		for pair: Array in pairs:
@@ -466,9 +476,172 @@ func _graphs_wrong(exact: bool) -> String:
 				b.sort()
 			if a != b or have.get_point_position(i) != want.get_point_position(i) or have.get_point_weight_scale(i) != want.get_point_weight_scale(i):
 				return "%s steps from %s (%s, not %s)" % [pair[2], c, a, b]
+		# The steps the library's route search takes from the cell are the
+		# links of the dinosaurs' graph, and a vehicle's the grid's.
+		var steps := 0
+		for id in dino.get_point_connections(i):
+			steps |= int(STEP_BIT.get(id - i, 256))
+		if _map.dino_steps(c) != steps:
+			return "a dinosaur's steps from %s (%d, not %d)" % [c, _map.dino_steps(c), steps]
+		var drive := 0
+		for d in 8:
+			var q := c + STEP_TO[d]
+			if grid.is_in_boundsv(q) and not grid.is_point_solid(q) and (d < 4 or (not grid.is_point_solid(Vector2i(q.x, c.y)) and not grid.is_point_solid(Vector2i(c.x, q.y)))):
+				drive |= 1 << d
+		if int(_k.vehicle_steps(c.x, c.y)) != drive:
+			return "a vehicle's steps from %s (%d, not %d)" % [c, int(_k.vehicle_steps(c.x, c.y)), drive]
 		if _map.vehicle_grid.is_point_solid(c) != grid.is_point_solid(c) or _map.vehicle_grid.get_point_weight_scale(c) != grid.get_point_weight_scale(c):
 			return "where vehicles go at %s" % c
 	return ""
+
+
+## Routes: the library's search over the map (native/src/route.zig) against
+## the engine's on the graphs the GDScript rebuild makes from the same
+## arrays. `dinos` pairs of cells for a dinosaur and `cars` for a vehicle, a
+## third anywhere on the map and the rest within 40 cells. A route is there
+## exactly when the engine finds one, runs from the one cell to the other by
+## steps the GDScript allows, and costs no more than the engine's (ties may
+## run through other cells). Then what one costs to find.
+func _routes(dinos: int, cars: int) -> void:
+	var n := _map.n
+	var dino := AStar2D.new()
+	var visitor := AStar2D.new()
+	var staff := AStar2D.new()
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, n, n)
+	grid.cell_size = Vector2.ONE
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	_ref.rebuild(dino, visitor, staff, grid)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4711
+	for vehicle: bool in [false, true]:
+		var bad := ""
+		var found := 0
+		var none := 0
+		var other := 0     # as short, through other cells
+		var shorter := 0   # the engine's was longer (it adds in 32 bits)
+		var engine_us := [0, 0]   # routes found, pairs with no way
+		var library_us := [0, 0]
+		var looked := 0
+		var steps := 0
+		var pairs := cars if vehicle else dinos
+		for k in pairs:
+			var a := Vector2i(rng.randi_range(0, n - 1), rng.randi_range(0, n - 1))
+			if vehicle and not _ref.is_drivable(a):
+				a = _ref.nearest_walkable(a)
+				if a == ParkMap.NO_CELL:
+					continue
+			var b := Vector2i(rng.randi_range(0, n - 1), rng.randi_range(0, n - 1))
+			if k % 3 != 0:
+				b = Vector2i(clampi(a.x + rng.randi_range(-40, 40), 0, n - 1), clampi(a.y + rng.randi_range(-40, 40), 0, n - 1))
+			if k % 7 == 3:
+				b = a
+			var ia := a.y * n + a.x
+			var ib := b.y * n + b.x
+			var want := PackedInt64Array()
+			var t := Time.get_ticks_usec()
+			if vehicle:
+				for c: Vector2i in grid.get_id_path(a, b):
+					want.append(c.y * n + c.x)
+			else:
+				want = dino.get_id_path(ia, ib)
+			var engine_took := Time.get_ticks_usec() - t
+			t = Time.get_ticks_usec()
+			var got := _map.vehicle_path(ia, ib) if vehicle else _map.dino_path(ia, ib)
+			var library_took := Time.get_ticks_usec() - t
+			_asked += 1
+			if want.is_empty() != got.is_empty():
+				bad = "%s to %s: %s" % [a, b, "the engine finds a way and the library none" if got.is_empty() else "the library finds a way and the engine none"]
+				break
+			var which := 1 if got.is_empty() else 0
+			engine_us[which] += engine_took
+			library_us[which] += library_took
+			if got.is_empty():
+				none += 1
+				continue
+			found += 1
+			looked += int(_k.route_expanded())
+			steps += got.size() - 1
+			if got[0] != ia or got[got.size() - 1] != ib:
+				bad = "%s to %s: the route does not run from the one to the other" % [a, b]
+				break
+			for i in range(1, got.size()):
+				var p := Vector2i(got[i - 1] % n, got[i - 1] / n)
+				var q := Vector2i(got[i] % n, got[i] / n)
+				var open := false
+				if maxi(absi(p.x - q.x), absi(p.y - q.y)) == 1:
+					if vehicle:
+						open = _ref.is_drivable(q) and (p.x == q.x or p.y == q.y or (_ref.is_drivable(Vector2i(q.x, p.y)) and _ref.is_drivable(Vector2i(p.x, q.y))))
+					else:
+						open = _ref.can_step(p, q)
+				if not open:
+					bad = "%s to %s: the step from %s to %s is not open" % [a, b, p, q]
+					break
+			if bad != "":
+				break
+			var mine := _route_cost(got, vehicle)
+			var theirs := _route_cost(want, vehicle)
+			if mine > theirs + 1e-9 or absf(_k.route_cost(got, int(vehicle), int(ParkMap.OFFROAD_WEIGHT)) - mine) > 1e-9:
+				bad = "%s to %s: the route costs %.6f, the engine's %.6f" % [a, b, mine, theirs]
+				break
+			if theirs > mine + 1e-6:
+				shorter += 1
+			elif got != want:
+				other += 1
+		var who := "a vehicle's" if vehicle else "a dinosaur's"
+		_check(bad == "" and found > pairs / 6 and none > 0, "%s routes: %d found where the engine finds one and none where it finds none (%d), every step open, none longer than the engine's (%d as short through other cells, %d shorter)%s" % [
+			who, found, none, other, shorter, "" if bad == "" else " (wrong: %s)" % bad])
+		print("NATIVE route speed, %s: a route found (%d steps on average) %.0f us by the engine's graph and %.0f us by the library (%d cells looked at); no way %.0f us and %.1f us" % [
+			who, steps / maxi(1, found), float(engine_us[0]) / maxi(1, found), float(library_us[0]) / maxi(1, found), looked / maxi(1, found),
+			float(engine_us[1]) / maxi(1, none), float(library_us[1]) / maxi(1, none)])
+	# Long ways: between cells anywhere on the open land.
+	_map.ensure_regions()
+	var land: PackedInt32Array = _map.region_cells.get(_map.region_largest, PackedInt32Array())
+	if land.size() < 100:
+		return
+	var ends: Array[Vector2i] = []
+	for k in 300:
+		ends.append(Vector2i(land[rng.randi() % land.size()], land[rng.randi() % land.size()]))
+	for vehicle: bool in [false, true]:
+		var steps := 0
+		var looked := 0
+		var worst := 0
+		var t := Time.get_ticks_usec()
+		for e in ends:
+			var t1 := Time.get_ticks_usec()
+			var r: PackedInt64Array = _map.vehicle_path(e.x, e.y) if vehicle else _map.dino_path(e.x, e.y)
+			worst = maxi(worst, Time.get_ticks_usec() - t1)
+			steps += r.size()
+			looked += int(_k.route_expanded())
+		var library := (Time.get_ticks_usec() - t) / float(ends.size())
+		var worst_engine := 0
+		t = Time.get_ticks_usec()
+		for e in ends:
+			var t1 := Time.get_ticks_usec()
+			if vehicle:
+				grid.get_id_path(Vector2i(e.x % n, e.x / n), Vector2i(e.y % n, e.y / n))
+			else:
+				dino.get_id_path(e.x, e.y)
+			worst_engine = maxi(worst_engine, Time.get_ticks_usec() - t1)
+		var engine := (Time.get_ticks_usec() - t) / float(ends.size())
+		print("NATIVE route speed, %s across the open land (%d steps on average): %.0f us by the engine's graph (the slowest %.1f ms) and %.0f us by the library (the slowest %.1f ms; %d cells looked at, %.0f ns a cell)" % [
+			"a vehicle's" if vehicle else "a dinosaur's", steps / ends.size(), engine, worst_engine / 1000.0, library, worst / 1000.0, looked / ends.size(), library * 1000.0 * ends.size() / maxi(1, looked)])
+
+
+## What a route of cells costs: a straight step 1, a diagonal the square root
+## of 2, and for a vehicle times OFFROAD_WEIGHT onto a cell that is not road.
+func _route_cost(ids: PackedInt64Array, vehicle: bool) -> float:
+	var n := _map.n
+	var straight := 0
+	var diagonal := 0
+	for i in range(1, ids.size()):
+		var w := int(ParkMap.OFFROAD_WEIGHT) if vehicle and _map.road[ids[i]] == 0 else 1
+		if ids[i - 1] % n != ids[i] % n and ids[i - 1] / n != ids[i] / n:
+			diagonal += w
+		else:
+			straight += w
+	return straight + diagonal * sqrt(2.0)
 
 
 ## `access_cells` for `count` buildings (every `step`th) and every kind of
@@ -966,6 +1139,22 @@ func _speed(_rect: Rect2i) -> void:
 	t0 = Time.get_ticks_usec()
 	_map.touch()
 	print("NATIVE map speed, ms: regions flooded in GDScript %.2f, by the library %.3f, the game's ensure_regions now %.3f (%d regions); compared (drift): cells %.3f, fences %.3f, heights %.3f%s; all handed over again (touch) %.3f" % [flood_gd, flood, ensure, _map.region_cells.size(), parts[0], parts[1], parts[2], "" if drift == "" else " DIFFERS", (Time.get_ticks_usec() - t0) / 1000.0])
+	# One edit: a fence section put up on open ground and taken down again,
+	# with all the map does to keep up.
+	var spot := _site(12, 6)
+	if spot != ParkMap.NO_CELL:
+		var edges := _map.fence_line_edges(spot + Vector2i(1, 3), spot + Vector2i(11, 3))
+		var put_up := 0
+		var taken_down := 0
+		for e in edges:
+			var one: Array[Vector3i] = [e]
+			t0 = Time.get_ticks_usec()
+			_map.add_fences(one)
+			put_up += Time.get_ticks_usec() - t0
+			t0 = Time.get_ticks_usec()
+			_map.remove_fence(e)
+			taken_down += Time.get_ticks_usec() - t0
+		print("NATIVE map speed, one edit, us: a fence section put up %.0f, taken down %.0f (%d of each)" % [float(put_up) / maxi(1, edges.size()), float(taken_down) / maxi(1, edges.size()), edges.size()])
 
 
 func _ns(since: int, count: int) -> float:

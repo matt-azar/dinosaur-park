@@ -1293,10 +1293,10 @@ func _check_track_bridge() -> void:
 	_check(String(plan.get("problem", "")) == "", "a track bridge can be planned (%s)" % String(plan.get("problem", "")))
 	if String(plan.get("problem", "")) != "":
 		return
-	var before := map.dino_graph.get_id_path(map.idx_v(west), map.idx_v(east)).size()
+	var before := map.dino_path(map.idx_v(west), map.idx_v(east)).size()
 	map.build_bridge(plan, ParkMap.BRIDGE_TRACK)
 	var mid: Vector2i = (plan["line"] as Array)[(plan["line"] as Array).size() / 2]
-	var after := map.dino_graph.get_id_path(map.idx_v(west), map.idx_v(east)).size()
+	var after := map.dino_path(map.idx_v(west), map.idx_v(east)).size()
 	_check(map.is_water(mid) and map.is_walkable(mid), "the deck is open to dinosaurs")
 	_check(after > 0 and (before == 0 or after < before), "the way over the bridge is the short one (%d cells, %d before)" % [after, before])
 	var d := BuildTool.spawn_dino("triceratops", west)

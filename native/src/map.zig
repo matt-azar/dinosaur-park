@@ -208,6 +208,8 @@ pub const Map = struct {
     fence_rev: i64,
     /// A new flood of the regions.
     region_rev: i64,
+    /// Road laid or taken up (what a vehicle's route search keeps its road distances by).
+    road_rev: i64,
 
     pub fn init(self: *Map) void {
         self.* = .{
@@ -240,6 +242,7 @@ pub const Map = struct {
             .tree_rev = 0,
             .fence_rev = 0,
             .region_rev = 0,
+            .road_rev = 0,
         };
     }
     pub fn deinit(self: *Map) void {
@@ -363,6 +366,7 @@ pub const Map = struct {
         self.rev += 1;
         self.cells_rev += 1;
         self.tree_rev += 1;
+        self.road_rev += 1;
         self.regions_dirty = true;
         return true;
     }
@@ -394,6 +398,7 @@ pub const Map = struct {
                 self.regions_dirty = true;
                 stale = true;
             }
+            if (((was ^ now) & ROAD) != 0) self.road_rev += 1;
             self.flags[at] = now;
             self.bridge[at] = bridge;
             self.deck[at] = deck;
@@ -761,19 +766,19 @@ pub const Map = struct {
 
     // --- The path graphs ---------------------------------------------------------------
 
-    /// ParkMap.rebuild_all's points, cell by cell in its order: every cell
-    /// is a point of the dinosaurs' graph, vehicles are shut out of it or
-    /// not, and a path cell is a point of the staff's graph and (with no
-    /// bollard) of the guests'. A road cell is cheap to drive. Rows `from` to
-    /// `to` (not `to` itself). `sink` makes the engine's calls
-    /// (map_kernel.zig), or counts them (a test).
+    /// ParkMap.rebuild_all's points, cell by cell in its order: vehicles
+    /// are shut out of a cell or not, and a path cell is a point of the
+    /// staff's graph and (with no bollard) of the guests'. A road cell is
+    /// cheap to drive. Rows `from` to `to` (not `to` itself). `sink` makes
+    /// the engine's calls (map_kernel.zig), or counts them (a test). The
+    /// dinosaurs have no graph: their routes are searched on the map itself
+    /// (route.zig).
     pub fn graphPoints(self: *const Map, sink: anytype, from: usize, to: usize) void {
         const n: usize = @intCast(self.n);
         for (from..@min(to, n)) |z| {
             for (0..n) |x| {
                 const i = z * n + x;
                 const f = self.flags[i];
-                sink.dinoPoint(i, x, z);
                 sink.solid(x, z, (f & WALK) == 0 and (self.bridge[i] & 3) < BRIDGE_ROAD);
                 if (self.visitorAt(i)) sink.visitorPoint(i, x, z);
                 if (self.staffAt(i)) sink.staffPoint(i, x, z);
@@ -782,9 +787,7 @@ pub const Map = struct {
         }
     }
     /// ParkMap.rebuild_all's links for the cells of rows `from` to `to` (not
-    /// `to` itself), in its order: a dinosaur's steps east and south and the
-    /// two diagonals to the south (both side routes open, so nothing squeezes
-    /// past a fence corner), then the steps of staff and of guests along
+    /// `to` itself), in its order: the steps of staff and of guests along
     /// paths, which enter and leave a bridge only at its ends.
     pub fn graphLinks(self: *const Map, sink: anytype, from: usize, to: usize) void {
         const n: usize = @intCast(self.n);
@@ -792,19 +795,7 @@ pub const Map = struct {
         for (from..@min(to, n)) |z| {
             for (0..n) |x| {
                 const i = z * n + x;
-                const walk = (self.flags[i] & WALK) != 0;
-                const stf = self.staffAt(i);
-                if (!walk and !stf) continue;
-                if (walk) {
-                    const e = self.openEast(x, z);
-                    if (e) sink.dinoLink(i, i + 1);
-                    if (self.openSouth(x, z)) {
-                        sink.dinoLink(i, i + n);
-                        if (e and self.openSouth(x + 1, z) and self.openEast(x, z + 1)) sink.dinoLink(i, i + n + 1);
-                        if (x > 0 and self.openEast(x - 1, z) and self.openSouth(x - 1, z) and self.openEast(x - 1, z + 1)) sink.dinoLink(i, i + n - 1);
-                    }
-                }
-                if (!stf) continue;
+                if (!self.staffAt(i)) continue;
                 if (x < n - 1 and self.staffAt(i + 1) and self.fence_v[z * n1 + x + 1] == FENCE_NONE and self.deckOpen(i, i + 1, false)) {
                     sink.staffLink(i, i + 1);
                     if (self.visitorAt(i) and self.visitorAt(i + 1)) sink.visitorLink(i, i + 1);
@@ -817,14 +808,14 @@ pub const Map = struct {
         }
     }
     /// A dinosaur may step from cell (x, z) to the one east of it.
-    inline fn openEast(self: *const Map, x: usize, z: usize) bool {
+    pub inline fn openEast(self: *const Map, x: usize, z: usize) bool {
         const n: usize = @intCast(self.n);
         if (x + 1 >= n or z >= n) return false;
         const i = z * n + x;
         return (self.flags[i] & self.flags[i + 1] & WALK) != 0 and self.fence_v[z * (n + 1) + x + 1] == FENCE_NONE;
     }
     /// And to the one south of it.
-    inline fn openSouth(self: *const Map, x: usize, z: usize) bool {
+    pub inline fn openSouth(self: *const Map, x: usize, z: usize) bool {
         const n: usize = @intCast(self.n);
         if (z + 1 >= n or x >= n) return false;
         const i = z * n + x;

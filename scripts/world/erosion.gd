@@ -41,7 +41,7 @@ static func run(heights: PackedFloat32Array, n: int, weight: PackedFloat32Array,
 		picks[d] = rng.randi()   # 32 bits: the kernel reads them unsigned
 		jitter[d * 2] = rng.randf()
 		jitter[d * 2 + 1] = rng.randf()
-	var worn: PackedFloat32Array = Native.make("MapKernel", 5).erode(heights, n, weight, picks, jitter, start_above, Game.WATER_LEVEL)
+	var worn: PackedFloat32Array = Native.make("MapKernel", Terrain.KERNEL).erode(heights, n, weight, picks, jitter, start_above, Game.WATER_LEVEL)
 	if worn.size() != heights.size():
 		push_error("Erosion: the library refused a field of %d corners for %d cells" % [heights.size(), n])
 		return

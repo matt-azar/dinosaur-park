@@ -8,6 +8,9 @@ extends Node3D
 signal heights_changed(cell_rect: Rect2i)
 
 const CHUNK := 32
+## The version of the native `MapKernel` these scripts were written for
+## (`VERSION` in native/src/map_kernel.zig): whoever makes one names this.
+const KERNEL := 7
 const MIN_H := -6.0
 const MAX_H := 72.0
 ## What cell_surface can answer: bare land, a guest path, tour track, the
@@ -44,7 +47,7 @@ var vertex_locked: Callable
 ## material or other rendering-server call, and read nothing of the running
 ## park (`Game.map`, the world's map): the kernel made here is this terrain's
 ## own. `join_world`, `_build_chunk` and the brushes are main thread only.
-var _kernel: Object = Native.make("MapKernel", 5)
+var _kernel: Object = Native.make("MapKernel", KERNEL)
 ## Goes up whenever the heights change: others that keep a copy (GuestDraw) watch it.
 var rev := 0
 

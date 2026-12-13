@@ -6,9 +6,10 @@ The park's map as the native library holds it: the ground, what lies on each cel
 |---|---|
 | `native/src/map.zig` | `Map`: the grids and every question, plain Zig over them |
 | `native/src/height_field.zig` | `HeightField`: `Terrain.height_at` |
-| `native/src/map_kernel.zig` | `MapKernel` (version 5): the script's side, which writes the map, asks one question at a time and has the graphs built |
+| `native/src/map_kernel.zig` | `MapKernel` (version 7): the script's side, which writes the map, asks one question at a time and has the graphs built |
 | `scripts/world/park_map.gd`, `terrain.gd` | the writers: every write is told to the library as it is made. Their own questions (`ground_y`, `can_step`, `sight`, the regions ...) are the library's answers since 2026-12-13 |
 | `scripts/map_ref.gd` | `MapRef`: the same questions in GDScript as they were, for the test only |
+| `native/src/route.zig` | routes for dinosaurs and vehicles, searched on the map itself (no graph) |
 | `native/src/erosion.zig` | the rain on a new island (`Erosion.run` in `scripts/world/erosion.gd`, B's file, calls it through `MapKernel.erode`) |
 | `scripts/terrain_test.gd` | `--terraintest`: the island generator, and the library's rain against the GDScript's |
 | `scripts/native_test.gd` | `--nativetest`: every answer against its GDScript, to the bit |
@@ -107,13 +108,37 @@ A fence's health is not here (only whether it stands and its kind). Damage goes 
 | `isExhibit(r) bool` | `ParkMap.is_exhibit` | |
 | `isSea(cx, cz)`, `isFresh(cx, cz)` | `is_sea`, `is_fresh` | |
 
-Path finding stays the engine's `AStar2D` (the map's graphs), asked from the script.
+### Routes (`native/src/route.zig`, 2026-12-13)
 
-### The graphs (reads, main thread: they call the engine)
+Dinosaurs, stock and landscapers off the paths, and vehicles, get their routes from a search over the map itself. There is no graph: the search asks `Map` what is open as it goes, so it is right the moment an edit is made, nothing is built on a load and nothing relinked on an edit. (Until then the dinosaurs had the engine's `AStar2D` with a point a cell and about four links a cell, and vehicles the engine's `AStarGrid2D`. The plan's contract was changed for this with workstream A's agreement.) Guests and staff on paths keep the engine's two small path graphs.
+
+```zig
+const route = @import("route.zig");
+var scratch: route.Scratch = .{};        // one a thread, kept between searches, freed with scratch.free()
+var way: map_zig.List(i32) = .{};
+m.settle();                              // once, before a job: lets "no way" be answered without a search
+route.find(m, &scratch, .dinosaur, from, to, 1, &way);   // way.items(): cells from..to, empty if there is no way
+route.find(m, &scratch, .vehicle, from, to, 12, &way);   // 12 = ParkMap.OFFROAD_WEIGHT
+```
 
 | Zig | Stands in for | Notes |
 |---|---|---|
-| `graphPoints(sink, from, to)` | the first loop of `ParkMap.rebuild_all` | rows `from` to `to` of cells: a point of the dinosaurs' graph for every cell, of the staff's and the guests' for path cells, vehicles shut out or not, roads cheap to drive. `sink` makes the engine's calls (`GraphSink` in `map_kernel.zig`: `AStar2D.add_point`, `AStarGrid2D.set_point_solid`, `set_point_weight_scale`) |
+| `route.find(m, scratch, kind, from, to, off_road, out)` | `dino_graph.get_id_path`, `vehicle_grid.get_id_path` | cell indices in, the cells of the cheapest way out, both ends included. Reads the map only (`*const Map`): safe in a job with a scratch of the thread's own |
+| `route.dinosaurSteps(m, x, z) u8` | the links of a cell in the dinosaurs' graph | a bit a neighbor: `EAST 1, WEST 2, SOUTH 4, NORTH 8, SOUTH_EAST 16, SOUTH_WEST 32, NORTH_EAST 64, NORTH_WEST 128` = `canStep` to each |
+| `route.vehicleSteps(m, x, z) u8` | the vehicles' grid | onto a drivable neighbor, diagonally only past two drivable cells |
+| `route.cost(m, kind, cells, off_road) f64` | | what a route costs, for tests |
+
+The rules are the engine graphs', so a route costs what theirs did: a dinosaur's straight step 1 and diagonal step the square root of 2 wherever `canStep` allows. A vehicle's step costs its length times the weight of the cell it drives onto, 1 on a road and `off_road` (12) elsewhere, and no corner is cut past water or a building. The way found is always a cheapest one. Where several are equally cheap it is not always the one the engine picked: ties go to the cell nearest the goal, then nearest the straight line from start to goal (so a route over open ground runs straight), then the lower cell. That rule is the same on every thread and machine. **Seeded runs shifted with it** (2026-12-13): an animal's way round an obstacle can be another of the same length.
+
+How it is fast: A* with the octile distance (tighter than the engine's straight line). Costs are two whole numbers (the weight of the straight steps and of the diagonal ones), so equal costs compare equal exactly. A dinosaur's search between two regions, or to a cell nothing can stand on, answers at once from the regions (the engine flooded everything reachable first: 5 to 7 ms). A vehicle's search knows each cell's distance to the nearest road (two sweeps over the map when a road changes, kept in the scratch): a way that uses a road must drive to one and from one off the road, which is counted before the search finds it out, and cuts the cells looked at about three times.
+
+From GDScript: `map.dino_path(from_id, to_id) -> PackedInt64Array` (what `dino_graph.get_id_path` gave: both ends, empty for no way, one cell for the same cell), `map.vehicle_path(from_id, to_id)`, `map.vehicle_route(from, to)` as before (world points), `map.dino_steps(c)`. `map.dino_graph` is still there as a shim with the one method `get_id_path`, for the two callers in D's files (`dinosaur.gd`, `stock.gd`): new code calls `dino_path`.
+
+### The path graphs (reads, main thread: they call the engine)
+
+| Zig | Stands in for | Notes |
+|---|---|---|
+| `graphPoints(sink, from, to)` | the first loop of `ParkMap.rebuild_all` | rows `from` to `to` of cells: a point of the staff's and the guests' graph for path cells, vehicles shut out or not, roads cheap to drive. `sink` makes the engine's calls (`GraphSink` in `map_kernel.zig`: `AStar2D.add_point`, `AStarGrid2D.set_point_solid`, `set_point_weight_scale`) |
 | `graphLinks(sink, from, to)` | its second loop | the links of those rows, in the script's order (`connect_points`) |
 | `fenceEdges(out)` | `ParkMap.all_fence_edges` | every fenced edge as `x | z << 12 | dir << 24`, in the script's order |
 
@@ -123,7 +148,7 @@ Path finding stays the engine's `AStar2D` (the map's graphs), asked from the scr
 
 ## For the script: `MapKernel`
 
-`Terrain._kernel` (`ParkMap._k` is the same object) is the park's `MapKernel`, which reads and writes the world's map after `Terrain.join_world()`. A terrain outside the park (a preview, a test) has a map of its own. Methods, all snake case: the questions above one at a time (`height_at`, `heights_at` for a batch, `ground_y`, `road_y`, `cell_center`, `raycast` (x is not a number for no hit), `flags_at`, `walkable`, `visitor_cell`, `staff_cell`, `drivable`, `can_step`, `can_step_ortho`, `fenced`, `may_step`, `nearest_walkable` (the cell's index or -1), `tree_fraction`, `giant_near`, `sight`, `region_at`), the regions whole (`region_grid`, `region_info`, `sea_grid`), the counters (`rev`, `ground_rev`, `cells_rev`, `tree_rev`, `fence_rev`, `region_rev`, `layout_rev` = cells + fences), the writers (`set_heights`, `patch_heights`, `set_water_level`, `set_cells`, `set_fences`, `set_cell`, `set_edge`, `set_trees`, `regions_stale`), the rebuild (`water_from_heights`, `graph_points`, `graph_links`, `fence_edges`) and the checks (`cells_drift`, `fences_drift`, `heights_drift`). A call from GDScript costs about 0.12 to 0.15 µs whatever it asks.
+`Terrain._kernel` (`ParkMap._k` is the same object) is the park's `MapKernel`, which reads and writes the world's map after `Terrain.join_world()`. A terrain outside the park (a preview, a test) has a map of its own. Methods, all snake case: the questions above one at a time (`height_at`, `heights_at` for a batch, `ground_y`, `road_y`, `cell_center`, `raycast` (x is not a number for no hit), `flags_at`, `walkable`, `visitor_cell`, `staff_cell`, `drivable`, `can_step`, `can_step_ortho`, `fenced`, `may_step`, `nearest_walkable` (the cell's index or -1), `tree_fraction`, `giant_near`, `sight`, `region_at`), the regions whole (`region_grid`, `region_info`, `sea_grid`), the counters (`rev`, `ground_rev`, `cells_rev`, `tree_rev`, `fence_rev`, `region_rev`, `layout_rev` = cells + fences), the writers (`set_heights`, `patch_heights`, `set_water_level`, `set_cells`, `set_fences`, `set_cell`, `set_edge`, `set_trees`, `regions_stale`), the rebuild (`water_from_heights`, `graph_points`, `graph_links`, `fence_edges`), the routes (`dino_path`, `vehicle_path`, `dino_steps`, `vehicle_steps`, `route_cost`, `route_expanded`), the rain (`erode`) and the checks (`cells_drift`, `fences_drift`, `heights_drift`). A call from GDScript costs about 0.12 to 0.15 µs whatever it asks.
 
 ### The script's own questions (since 2026-12-13)
 
@@ -138,13 +163,13 @@ Nothing changes for a GDScript caller: `map.ground_y(x, z)`, `map.can_step(a, b)
 
 **Whoever changes a rule of the map changes it in `native/src/map.zig` and in `scripts/map_ref.gd`**, and `--nativetest` says whether the two agree. The GDScript in `park_map.gd` is no longer where the rule lives.
 
-### The rebuild, in steps
+### The rebuild
 
-`map.rebuild_all()` (a load, a migration, the tests) rebuilds the water flags and the three graphs and the vehicles' grid. The library makes every point and link from its own copy of the cells, through the engine's own `add_point` and `connect_points`, in the order the script made them, so the graphs are the same to the link (`--nativetest` compares them, order and all).
+`map.rebuild_all()` (a load, a migration, the tests) rebuilds the water flags, the two path graphs (guests, staff) and the vehicles' grid. The library makes every point and link from its own copy of the cells, through the engine's own `add_point` and `connect_points`, in the order the script made them, so the graphs are the same to the link (`--nativetest` compares them, order and all).
 
-It can be taken in steps with a frame between them: `map.rebuild_begin()`, then `map.rebuild_step()` until it answers false (`map.rebuild_progress()` is 0 to 1, `map.rebuild_steps()` how many there will be). A step is `REBUILD_CELLS` = 8,192 cells' links (32 rows of a 256-cell map) or twice as many cells' points. The graphs are whole only after the last step: nothing may ask for a route in between. `await map.rebuild_staged(from_part)` does that for the loading screen (`Loading.part`), and is what `main` calls when a park starts.
+It was the longest single stall of a load: 214 ms on the showcase and 418 ms on a 384-cell reserve, nearly all of it the engine's bookkeeping for the dinosaurs' graph (a point a cell, several links a cell: `add_point` about 0.2 µs, `connect_points` about 0.4 µs each, and 14 ms to empty a full graph). Building that graph from the library instead of GDScript only took it to 135 ms. Without that graph (see Routes) it is 14 ms and 26 ms.
 
-What it gains is the frame, not the total: 12 steps of at most 14 ms where there was one stall of 150 to 215 ms. The total only fell from about 152 to 135 ms on the showcase, because nearly all of it is the engine's own bookkeeping for a point a cell and several links a cell (`add_point` about 0.2 µs, `connect_points` about 0.4 µs each, and 14 ms to empty a full graph). The only way under that floor is not to build the dinosaurs' graph at all: a grid search of the library's own over `canStep` (see "Recommended" below).
+It can still be taken in steps with a frame between them, as the loading screen does: `map.rebuild_begin()`, then `map.rebuild_step()` until it answers false (`map.rebuild_progress()` is 0 to 1, `map.rebuild_steps()` how many there will be), or `await map.rebuild_staged(from_part)`, which `main` calls when a park starts. A step is `REBUILD_CELLS` = 8,192 cells' links or twice as many cells' points, a millisecond or two. The graphs are whole only after the last step: nothing may ask for a route in between.
 
 ### Threads and the terrain (contract with workstream B)
 
@@ -189,7 +214,24 @@ Cloud container (about 1.6 times the laptop `mjapc`), headless, 2026-12-12 and 1
 | `raycast` (60 m up, 400 m) | 35,860 ns | 2,440 ns | 1,995 ns |
 | `access_cells` (164 buildings) | 25,220 ns | 1,140 ns remembered (20,835 the first time) | |
 | the regions flooded (256 cells, 16 regions) | 43.1 to 54 ms | 0.79 ms (`ensure_regions`) | 0.68 ms |
-| `rebuild_all` (showcase) | 152 to 214 ms in one frame | 135 ms, or 12 steps of at most 14.3 ms (start 19, end 8.5) | |
+| `rebuild_all` (showcase, `--showcase --bench`) | 213.7 ms in one frame | 13.9 ms | |
+| `rebuild_all` (384-cell reserve, `--reserve --cells=384 --bench`) | 417.8 ms | 25.5 ms | |
+| the regions, 384-cell reserve (same run) | 84.7 ms | 2.2 ms | |
+| one fence section put up / taken down | 135 / 117 µs | 48 / 37 µs | |
+
+**A route**, `--showcase --nativetest` and `--nativetest` (a new island), the `NATIVE route speed` lines: the engine's graph as the GDScript rebuild makes it against the library, the same pairs of cells.
+
+| Route | Engine's graph | Library |
+|---|---|---|
+| a dinosaur's, cells within 40 of each other (showcase, 42 steps) | 0.50 to 0.54 ms | 0.10 ms |
+| a dinosaur's across the open land (showcase, 126 steps) | 1.4 to 1.7 ms, the slowest 9 to 15 | 0.34 to 0.40 ms, the slowest 2.3 to 2.9 |
+| a dinosaur's across a new island (106 steps) | 1.2 ms, the slowest 5.8 | 0.16 ms, the slowest 1.9 |
+| no way for a dinosaur (water, another region) | 5.2 to 7.2 ms | 0.005 ms |
+| a vehicle's, cells within 40 of each other (showcase, 68 steps) | 2.4 to 3.0 ms | 0.19 to 0.23 ms |
+| a vehicle's across the open land (showcase, 168 steps) | 6.6 to 7.7 ms, the slowest 20 to 23 | 0.62 to 0.70 ms, the slowest 4.7 to 6.3 |
+| a vehicle's across a new island with no road (109 steps) | 4.2 ms, the slowest 10.5 | 0.25 ms, the slowest 2.5 |
+
+On each map 2,400 pairs for a dinosaur and 600 for a vehicle were compared: a route exactly where the engine finds one, every step open by the GDScript rules, and never a longer one (about two in three run through other cells of the same cost).
 
 **A frame**, `godot --headless --path . --fixed-fps 60 -- <scene> --framecost=1500`, the mean frame and the system's `COST` line, dev 43b7cd6 without and with the script's questions on the library, two runs each, run in turn on the same machine (the cloud's frame time moves by 2 ms from hour to hour, so only runs side by side compare):
 
@@ -224,9 +266,26 @@ Before the port (dev cd07f9b, instrumented profile, wrappers inflate small funct
 - `MAP FAIL` fails a test: a stale native map is a wrong answer waiting to happen.
 - The GDScript originals moved out of `park_map.gd` into a test-only file (`map_ref.gd`) instead of staying beside the live code as `*_gd` twins: one place where the rule lives, and the plan's "no GDScript twins except as test references".
 - No batch forms beyond `heights_at`: the GDScript callers left ask one question here and one there, not runs of them (the profile above), and those that ask in bulk (guests, animals) are moving into kernels that ask in Zig. A batch form is cheap to add when a caller shows up that needs one.
-- The rebuild was cut into steps instead of made faster, because the engine's graph is the cost.
+- Route ties go to the straight line (see Routes). Any rule would do for the cost, this one makes routes over open ground look deliberate.
+- `map.dino_graph` stays as a one-method shim instead of waiting for D's two lines to change.
+- The vehicles' grid (`vehicle_grid`) is still kept up, though routes no longer use it: `Drive._solid` (G's) reads it.
 
-## Recommended, not done (they need a yes)
+## Done on A's go-ahead (2026-12-13), was "recommended"
 
-- **Dinosaurs' routes without the engine's graph.** The dinosaurs' `AStar2D` has a point a cell and about four links a cell. It is what a load's rebuild spends nearly all its time on (135 ms on 256 cells; 418 ms on a 384-cell reserve before this work, not measured since), and it is kept in step edit by edit (`_refresh_dino_graph`: every edit that opens or shuts a step connects or disconnects links). A grid A* in the library over `canStep` would need no graph at all, could run inside a job on any thread, and would leave the rebuild the two small graphs of the paths. The plan's contract says path finding stays the engine's, so this is a change to the plan: A's and Matt's call. Its three callers are `Dinosaur`, `Stock` and `StaffWalker` (`get_id_path`), so the routes would change slightly (ties between equal paths), and seeded runs with them.
+- **Dinosaurs' routes without the engine's graph**, and vehicles' with them: see Routes. A, who owns the plan, agreed to change its contract ("path finding stays the engine's") and set the conditions: one method with the old result, no route costlier than the engine's (tested on 3,000 pairs a map), ties the same on any thread, the search a plain function over `Map` with its scratch passed in.
 
+## Recommended, not done
+
+- **The vehicles' grid could go too.** Only `Drive._solid` (G's `drive.gd`) still reads `vehicle_grid`, for "is this cell solid", which is `not map.is_drivable(c)`. With that one line changed the grid and its upkeep can be deleted (about 5 of the rebuild's 14 ms).
+- **Routes on a worker.** A long route is now 0.3 to 0.7 ms and the slowest seen 6 ms (a vehicle across the whole showcase). If that still shows, `route.find` can run inside a job: H's call.
+
+## Where this stopped (2026-12-13 01:20 UTC) and what is next
+
+Done and on dev: the native map and its function list, the script's questions on the library, the regions, the rebuild, erosion, routes for dinosaurs and vehicles. Matt asked every thread of the pass to finish its step and halt, so these were not started:
+
+1. D's two lines: `dinosaur.gd` `_route_to` and `stock.gd` `_plan` still say `map.dino_graph.get_id_path(a, b)`, which works through the shim. Change them to `map.dino_path(a, b)`, then delete `ParkMap.DinoRoutes` and `dino_graph`.
+2. `Terrain._build_chunk` in Zig: the ground's mesh is about 12 ms a chunk in GDScript, 0.57 s of a new 256-cell park's load and 1.3 s on 384 cells (the "ground" stage of `--loadtime`), and the hitch when a brush or a path dirties a chunk. It needs `cell_surface` and `bend_code` in the library, and the tint noise through the engine.
+3. The vehicles' grid out (see "Recommended"), with G's one line in `drive.gd`.
+4. The rest of `Terrain.generate` (137 ms on 256 cells, 300 on 384): seven engine noise lookups a corner from GDScript.
+5. Batch forms and `route.find` inside jobs when H starts threading.
+6. Nothing here has been measured on Matt's machines.

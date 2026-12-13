@@ -460,7 +460,7 @@ func _bridge_test() -> void:
 	ok = ok and route.size() == cells.size() + 2
 	ok = ok and deck_y > Game.WATER_LEVEL + 0.7
 	ok = ok and not map.is_walkable(mid)
-	ok = ok and map.dino_graph.get_point_connections(map.idx_v(mid)).is_empty()
+	ok = ok and map.dino_steps(mid) == 0
 	# Heights along the deck change smoothly (no step over 0.6 m in half a cell).
 	var worst := 0.0
 	var prev := map.ground_y((a.x + 0.5) * Game.CELL, (a.y + 0.5) * Game.CELL)

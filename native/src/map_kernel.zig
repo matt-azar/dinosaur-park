@@ -7,22 +7,24 @@
 //! `use_world()` it reads and writes the world's map, the running park's,
 //! which every other kernel sees (world.zig). The GDScript each answer
 //! follows is its reference in `--nativetest`.
+const std = @import("std");
 const gd = @import("gdext.zig");
 const world = @import("world.zig");
 const map_zig = @import("map.zig");
 const erosion = @import("erosion.zig");
+const route = @import("route.zig");
 const Map = map_zig.Map;
 
 const Bytes = gd.PackedByteArray;
 const Floats = gd.PackedFloat32Array;
 const Ints = gd.PackedInt32Array;
+const Longs = gd.PackedInt64Array;
 
 /// Makes the engine's calls for the map's graphs (`Map.graphPoints`,
 /// `graphLinks`): `AStar2D.add_point` and `connect_points`,
 /// `AStarGrid2D.set_point_solid` and `set_point_weight_scale`, looked up once
 /// by their hashes in the engine's extension_api.json (4.7).
 const GraphSink = struct {
-    dino: gd.Object,
     visitor: gd.Object,
     staff: gd.Object,
     vehicles: gd.Object,
@@ -56,9 +58,6 @@ const GraphSink = struct {
         const args = [_]gd.c.GDExtensionConstTypePtr{ &from, &to, &both };
         gd.callBind(connect_points, graph, &args, null);
     }
-    pub fn dinoPoint(self: *GraphSink, i: usize, x: usize, z: usize) void {
-        point(self.dino, i, x, z);
-    }
     pub fn visitorPoint(self: *GraphSink, i: usize, x: usize, z: usize) void {
         point(self.visitor, i, x, z);
     }
@@ -78,9 +77,6 @@ const GraphSink = struct {
         const args = [_]gd.c.GDExtensionConstTypePtr{ &at, &weight };
         gd.callBind(set_point_weight_scale, self.vehicles, &args, null);
     }
-    pub fn dinoLink(self: *GraphSink, a: usize, b: usize) void {
-        link(self.dino, a, b);
-    }
     pub fn staffLink(self: *GraphSink, a: usize, b: usize) void {
         link(self.staff, a, b);
     }
@@ -90,17 +86,25 @@ const GraphSink = struct {
 };
 
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 5;
+    pub const VERSION: i64 = 7;
 
     own: Map,
     shared: bool,
+    /// What a route search remembers between searches (route.zig), and the
+    /// route it found. This kernel's own: the script asks on the main thread.
+    search: route.Scratch,
+    way: map_zig.List(i32),
 
     pub fn init(self: *MapKernel) void {
         self.shared = false;
         self.own.init();
+        self.search = .{};
+        self.way = .{};
     }
     pub fn deinit(self: *MapKernel) void {
         self.own.deinit();
+        self.search.free();
+        self.way.free();
     }
     inline fn map(self: *MapKernel) *Map {
         return if (self.shared) &world.get().map else &self.own;
@@ -404,20 +408,20 @@ pub const MapKernel = struct {
         if (!erosion.run(worn, @intCast(n), weight.items(), picks.items(), jitter.items(), start_above, water_level, h, starts)) out.resize(0);
         return out;
     }
-    /// The points of the map's three graphs and the vehicles' grid for the
+    /// The points of the two path graphs and the vehicles' grid for the
     /// cells of rows `from` to `to` (not `to` itself), from the cells as they
     /// stand (the graphs cleared first by the script): what
     /// ParkMap.rebuild_all's first loop made. Main thread only.
-    pub fn graphPoints(self: *MapKernel, dino: gd.Object, visitor: gd.Object, staff: gd.Object, vehicles: gd.Object, from: i64, to: i64) void {
-        var sink = GraphSink{ .dino = dino, .visitor = visitor, .staff = staff, .vehicles = vehicles };
+    pub fn graphPoints(self: *MapKernel, visitor: gd.Object, staff: gd.Object, vehicles: gd.Object, from: i64, to: i64) void {
+        var sink = GraphSink{ .visitor = visitor, .staff = staff, .vehicles = vehicles };
         GraphSink.load();
         if (from < 0 or to <= from) return;
         self.map().graphPoints(&sink, @intCast(from), @intCast(to));
     }
-    /// The links of the three graphs for the cells of rows `from` to `to`
+    /// The links of the two path graphs for the cells of rows `from` to `to`
     /// (not `to` itself), in the order the script made them: its second loop.
-    pub fn graphLinks(self: *MapKernel, dino: gd.Object, visitor: gd.Object, staff: gd.Object, from: i64, to: i64) void {
-        var sink = GraphSink{ .dino = dino, .visitor = visitor, .staff = staff, .vehicles = .{} };
+    pub fn graphLinks(self: *MapKernel, visitor: gd.Object, staff: gd.Object, from: i64, to: i64) void {
+        var sink = GraphSink{ .visitor = visitor, .staff = staff, .vehicles = .{} };
         GraphSink.load();
         if (from < 0 or to <= from) return;
         self.map().graphLinks(&sink, @intCast(from), @intCast(to));
@@ -432,6 +436,55 @@ pub const MapKernel = struct {
         out.resize(list.len);
         if (list.len != 0) @memcpy(out.itemsMut(), list.items());
         return out;
+    }
+
+    // --- Routes (route.zig) ---
+
+    fn wayOut(self: *MapKernel) Longs {
+        var out = Longs.init();
+        out.resize(self.way.len);
+        for (out.itemsMut(), self.way.items()) |*o, c| o.* = c;
+        return out;
+    }
+    /// ParkMap.dino_path: the shortest way for a dinosaur from cell `from`
+    /// to cell `to` (indices), cell by cell with both ends, as the engine's
+    /// `AStar2D.get_id_path` on the dinosaurs' graph gave it: empty if there
+    /// is none. The regions are flooded first if stale, so "no way" is
+    /// answered without a search.
+    pub fn dinoPath(self: *MapKernel, from: i64, to: i64) Longs {
+        const m = self.map();
+        m.settle();
+        route.find(m, &self.search, .dinosaur, from, to, 1, &self.way);
+        return self.wayOut();
+    }
+    /// ParkMap.vehicle_route's cells: the cheapest way for a vehicle, a road
+    /// cell weighing 1 and any other `off_road` (as `AStarGrid2D.get_id_path`
+    /// on the vehicles' grid gave it).
+    pub fn vehiclePath(self: *MapKernel, from: i64, to: i64, off_road: i64) Longs {
+        route.find(self.map(), &self.search, .vehicle, from, to, @intCast(std.math.clamp(off_road, 1, 1000)), &self.way);
+        return self.wayOut();
+    }
+    /// The steps open to a dinosaur from a cell, a bit a neighbor (1 east,
+    /// 2 west, 4 south, 8 north, 16 southeast, 32 southwest, 64 northeast,
+    /// 128 northwest): what the dinosaurs' graph had as links.
+    pub fn dinoSteps(self: *MapKernel, cx: i64, cz: i64) i64 {
+        if (cx < 0 or cz < 0) return 0;
+        return route.dinosaurSteps(self.map(), @intCast(cx), @intCast(cz));
+    }
+    /// And to a vehicle.
+    pub fn vehicleSteps(self: *MapKernel, cx: i64, cz: i64) i64 {
+        if (cx < 0 or cz < 0) return 0;
+        return route.vehicleSteps(self.map(), @intCast(cx), @intCast(cz));
+    }
+    /// What a route of cells costs by the search's rules (`vehicle` 0: a
+    /// dinosaur's), -1 if it is not a run of neighbors. For tests.
+    pub fn routeCost(self: *MapKernel, cells: *const Longs, vehicle: i64, off_road: i64) f64 {
+        const w: u32 = @intCast(std.math.clamp(off_road, 1, 1000));
+        return if (vehicle != 0) route.cost(self.map(), .vehicle, cells.items(), w) else route.cost(self.map(), .dinosaur, cells.items(), 1);
+    }
+    /// Cells the last search looked at, for measuring.
+    pub fn routeExpanded(self: *MapKernel) i64 {
+        return @intCast(self.search.expanded);
     }
 
     pub fn register() void {
@@ -486,5 +539,11 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "graph_points", graphPoints);
         gd.registerMethod(MapKernel, n, "graph_links", graphLinks);
         gd.registerMethod(MapKernel, n, "fence_edges", fenceEdges);
+        gd.registerMethod(MapKernel, n, "dino_path", dinoPath);
+        gd.registerMethod(MapKernel, n, "vehicle_path", vehiclePath);
+        gd.registerMethod(MapKernel, n, "dino_steps", dinoSteps);
+        gd.registerMethod(MapKernel, n, "vehicle_steps", vehicleSteps);
+        gd.registerMethod(MapKernel, n, "route_cost", routeCost);
+        gd.registerMethod(MapKernel, n, "route_expanded", routeExpanded);
     }
 };

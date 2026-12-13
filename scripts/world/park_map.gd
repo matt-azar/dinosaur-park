@@ -94,7 +94,17 @@ var entrance2_cell := NO_CELL
 var _open_gates: Array[Vector2i] = []
 var _open_key := Vector3i(-1, 0, 0)
 
-var dino_graph := AStar2D.new()
+## Where dinosaurs (and stock, and landscapers off the paths) can go is asked
+## of the map itself: `dino_path(from_id, to_id)` (the library searches the
+## cells as they stand, native/src/route.zig). Until 2026-12-13 this was the
+## engine's AStar2D with a point a cell, built on every load and relinked on
+## every edit. What is left under the old name answers the one call its
+## callers made, `dino_graph.get_id_path(a, b)`, by `dino_path`.
+class DinoRoutes:
+	var map: ParkMap
+	func get_id_path(from_id: int, to_id: int) -> PackedInt64Array:
+		return map.dino_path(from_id, to_id)
+var dino_graph := DinoRoutes.new()
 var visitor_graph := AStar2D.new()   # guests: paths, but not cells with bollards
 ## Staff on foot: every path cell, bollards too (`is_staff_cell`).
 var staff_graph := AStar2D.new()
@@ -192,6 +202,7 @@ func setup(t: Terrain) -> void:
 	terrain.heights_changed.connect(_on_heights_changed)
 	_k = terrain._kernel
 	_sight_cache.map = self
+	dino_graph.map = self
 	_push_all()
 	trees_changed.connect(_rehand_trees)
 	Sim.register("world", self)
@@ -218,9 +229,9 @@ func rebuild_staged(from_part: float) -> void:
 
 
 ## Cells whose links one `rebuild_step` makes (whole rows of them: 32 rows of
-## a 256-cell map), and twice as many when it makes points. Either is about
-## 12 ms on the reference machine, most of it the engine's own bookkeeping
-## for a point or a link.
+## a 256-cell map), and twice as many when it makes points. A step is a
+## millisecond or two now that the dinosaurs have no graph (it was about 12
+## with one, most of it the engine's own bookkeeping for a point or a link).
 const REBUILD_CELLS := 8192
 # Where a rebuild in steps stands: -1 with none under way, rows 0 to n the
 # points of that row next, n to 2n the links of row `_rebuild_row - n`.
@@ -249,8 +260,6 @@ func rebuild_begin() -> void:
 	for i in nn:
 		built[i] = 0 if bld[i] == null else 1
 	_push_all()
-	dino_graph.clear()
-	dino_graph.reserve_space(nn)
 	visitor_graph.clear()
 	staff_graph.clear()
 	vehicle_grid.fill_weight_scale_region(Rect2i(0, 0, n, n), OFFROAD_WEIGHT)
@@ -261,15 +270,13 @@ func rebuild_begin() -> void:
 ## The next part of a rebuild, made by the library from its own copy of the
 ## cells through the engine's own calls, in the order the script made them
 ## (native/src/map.zig). First the points, a few rows a step
-## (`Map.graphPoints`): every cell is a point of the dinosaurs' graph, a path
-## cell one of the staff's and (with no bollard) of the guests', vehicles are
-## shut out of water and buildings, and driving is cheap on a road and costly
-## across open country. Then the links (`Map.graphLinks`): a dinosaur's steps
-## east, south and the two diagonals to the south, which need both side
-## routes open so nothing squeezes past a fence corner, and the steps of
-## staff and guests along paths, which enter and leave a bridge only at its
-## ends. False once the last rows are done and the rebuild is over, true
-## while there is more to do.
+## (`Map.graphPoints`): a path cell is a point of the staff's graph and (with
+## no bollard) of the guests', vehicles are shut out of water and buildings,
+## and driving is cheap on a road and costly across open country. Then the
+## links (`Map.graphLinks`): the steps of staff and guests along paths, which
+## enter and leave a bridge only at its ends. False once the last rows are
+## done and the rebuild is over, true while there is more to do. (Dinosaurs
+## have no graph to build: `dino_path`.)
 func rebuild_step() -> bool:
 	if _rebuild_row < 0:
 		return false
@@ -277,12 +284,12 @@ func rebuild_step() -> bool:
 	var rows := rebuild_rows()
 	if _rebuild_row < n:
 		var upto := mini(n, _rebuild_row + rows * 2)
-		_k.graph_points(dino_graph, visitor_graph, staff_graph, vehicle_grid, _rebuild_row, upto)
+		_k.graph_points(visitor_graph, staff_graph, vehicle_grid, _rebuild_row, upto)
 		_rebuild_row = upto
 		Sim.charge("map.rebuild", t0)
 		return true
 	var to := mini(n, _rebuild_row - n + rows)
-	_k.graph_links(dino_graph, visitor_graph, staff_graph, _rebuild_row - n, to)
+	_k.graph_links(visitor_graph, staff_graph, _rebuild_row - n, to)
 	_rebuild_row = n + to
 	if to < n:
 		Sim.charge("map.rebuild", t0)
@@ -1770,23 +1777,14 @@ func _neighborhood(cells: Array[Vector2i]) -> Array[Vector2i]:
 	return out
 
 
+## After a change to where a dinosaur or a vehicle can go at `cells`: the
+## library is told, the vehicles' grid follows, and whoever keeps a route
+## sees `graph_version` move. (The dinosaurs' own steps need nothing: their
+## routes are searched on the map as it stands, `dino_path`.)
 func _refresh_dino_graph(cells: Array[Vector2i]) -> void:
 	for c in cells:
 		if in_bounds(c):
 			_push(idx_v(c))   # (told already where this file wrote it: for a writer outside it)
-	for a in _neighborhood(cells):
-		var ia := idx_v(a)
-		for d in DIRS8:
-			var b := a + d
-			if not in_bounds(b):
-				continue
-			var ib := idx_v(b)
-			var want := can_step(a, b)
-			var have := dino_graph.are_points_connected(ia, ib)
-			if want and not have:
-				dino_graph.connect_points(ia, ib)
-			elif have and not want:
-				dino_graph.disconnect_points(ia, ib)
 	for c in cells:
 		if in_bounds(c):
 			vehicle_grid.set_point_solid(c, not is_drivable(c))
@@ -1848,6 +1846,9 @@ func _refresh_foot_graph(g: AStar2D, area: Array[Vector2i], stands: Callable) ->
 
 
 ## Route for a jeep between two cells, as world points. Empty if unreachable.
+## The library finds it on the map itself (`vehicle_path`), by the rules the
+## vehicles' grid had: the cheapest way, a road cell costing 1 and any other
+## OFFROAD_WEIGHT, no corner cut past water or a building.
 func vehicle_route(from: Vector2i, to: Vector2i) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	if not is_drivable(from):
@@ -1856,9 +1857,35 @@ func vehicle_route(from: Vector2i, to: Vector2i) -> Array[Vector3]:
 		to = nearest_walkable(to)
 	if from == NO_CELL or to == NO_CELL:
 		return out
-	for c in vehicle_grid.get_id_path(from, to):
-		out.append(cell_center(c))
+	for id: int in vehicle_path(idx_v(from), idx_v(to)):
+		out.append(_k.cell_center(id % n, id / n))
 	return out
+
+
+## The cells of the cheapest way for a vehicle between two cells (indices),
+## both ends included: what `vehicle_grid.get_id_path` gave, as indices. Empty
+## if there is none.
+func vehicle_path(from_id: int, to_id: int) -> PackedInt64Array:
+	return _k.vehicle_path(from_id, to_id, int(OFFROAD_WEIGHT))
+
+
+## The shortest way for a dinosaur (or anyone who walks where one can: stock,
+## landscapers off the paths) between two cells (indices, `idx_v`), cell by
+## cell with both ends: what `dino_graph.get_id_path(from_id, to_id)` gave.
+## Empty if there is none, one cell if the two are the same. Found by the
+## library on the map as it stands (native/src/route.zig): no graph is
+## asked, so it is right the moment an edit is made. A straight step costs
+## 1 and a diagonal the square root of 2, as before, so the way is as short
+## as the engine's, but where several are equally short it may be another.
+func dino_path(from_id: int, to_id: int) -> PackedInt64Array:
+	return _k.dino_path(from_id, to_id)
+
+
+## The steps open to a dinosaur from cell `c`, a bit a neighbor (1 east,
+## 2 west, 4 south, 8 north, 16 southeast, 32 southwest, 64 northeast,
+## 128 northwest): `can_step` to each of the eight. 0 where it cannot stand.
+func dino_steps(c: Vector2i) -> int:
+	return _k.dino_steps(c.x, c.y)
 
 
 # --- Paths, tour track, trees, buildings ---------------------------------------

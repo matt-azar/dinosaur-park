@@ -155,7 +155,7 @@ func route_to(c: Vector2i) -> bool:
 	if off_path:
 		var r := map.region_of(my)
 		if r >= 0 and r == map.region_of(c):
-			var open := map.dino_graph.get_id_path(from_id, map.idx_v(c))
+			var open := map.dino_path(from_id, map.idx_v(c))
 			if not open.is_empty():
 				_take_route(open, c)
 				return true
