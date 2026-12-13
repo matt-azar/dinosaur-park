@@ -37,6 +37,7 @@ var _ease := Eased.new(self)
 var _resting := false    # drawn standing still: nothing more to draw until he moves or turns
 var _far := false        # far from the camera when last drawn
 var _draw_dt := 0.0      # game time since he was last drawn
+var _unseen := false   # not drawn last frame (StaffWalker.unseen)
 var _slot := 0           # which of four frames he is drawn in when far off
 
 
@@ -101,12 +102,20 @@ func ticked() -> void:
 ## ground covered in the `dt` game-seconds since the last frame (see Gait), the
 ## body turned round to its heading, or turning about as he sweeps.
 func draw_frame(dt: float, alpha: float) -> void:
+	if StaffWalker.unseen(_body):
+		# Out of the camera's view: nothing of him is drawn, so nothing is posed.
+		_unseen = true
+		return
 	_draw_dt += dt
 	if _far and (Eased.frame + _slot) & 3 != 0:
 		return
 	var moved := _ease.draw(alpha)
 	var step := _draw_dt
 	_draw_dt = 0.0
+	if _unseen:
+		_unseen = false
+		_resting = false
+		_gait.forget()
 	if (_resting and not moved and _sweeping <= 0.0) or step <= 0.0:
 		return
 	_far = Eased.far(position, StaffWalker.FAR)

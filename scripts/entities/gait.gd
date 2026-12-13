@@ -39,6 +39,12 @@ static func cadence(stride_now: float, body_scale := 1.0) -> float:
 	return PI / (2.0 * LEG * sin(stride_now) * body_scale)
 
 
+## The walker was not followed for a while (out of view): the next `step`
+## starts again from where he is then, standing, and not from here.
+func forget() -> void:
+	_at = Vector3.INF
+
+
 ## Call every frame with the walker's position. `facing` is used while
 ## standing; while moving the body turns to the way it is going.
 func step(dt: float, at: Vector3, facing: float, body_scale := 1.0) -> void:
