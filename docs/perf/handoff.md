@@ -86,6 +86,7 @@ Next, in order:
 5. `titan.gd` and `fishery.gd` onto the tick (still per frame, small).
 6. Hand H the loops: `dinoNeeds`, `dinoMove` and `stockMove` in `animals.zig` go over rows through `jobs.each` and write only their own row, apart from the event lists, which need a list a chunk.
 7. Stale names in `docs/concepts/` (`_look_out`, `_near`, `surface`, `_move_step` are gone).
+8. F asked for two lines: `Dinosaur._route_to` and `Stock._plan` call `map.dino_path(a, b)` instead of `map.dino_graph.get_id_path(a, b)` (same ids in and out), so F's shim can go.
 
 Traps:
 
