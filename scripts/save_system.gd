@@ -60,6 +60,9 @@ static func path(slot: String) -> String:
 
 
 static func collect() -> Dictionary:
+	# A save holds a whole tick (on the main thread, before anything is read):
+	Sim.settle()      # what the last tick queued for the frames after it (guests' thoughts)
+	Eased.restore()   # nodes drawn between ticks go back to where the simulation has them
 	var buildings: Array = []
 	for b in Game.buildings:
 		buildings.append(b.to_dict())

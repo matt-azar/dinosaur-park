@@ -38,7 +38,9 @@ Next, in order:
 
 Notes: `docs/perf/render-thread.md`. A separate render thread is not possible with this renderer in Godot 4.7, and that is settled. Textures, files and a new island load on worker threads behind the loading screen, and the autosave is written by a worker. Tests: `--loadtime`, `--loadtest`, `--loadclose`, `--nothreads`.
 
-Left: the two save lines in step 1 of A's list, and the park's first frames after the loading screen goes (100 to 170 ms headless), which shrink as C, D and E finish. See "What is left, and whose it is" there. No new thread is needed unless those frames remain after the others land.
+Done since: `SaveSystem.collect()` begins with `Sim.settle()` and `Eased.restore()` (step 1 of A's list), and the showcase gives the same `TICKS` line after a staged load as after a load in one go. While the loading screen is up no frame is over 100 ms headless in the cloud, and one stray frame a load is left on screen under software rendering.
+
+Left: the park's first frames after the loading screen goes (100 to 170 ms headless), which shrink as C, D and E finish, and a measurement on Matt's machines (`./play --showcase --loadtime`, and `--nothreads` for the "before"). See "What is left, and whose it is" there. No new thread is needed unless those frames remain after the others land.
 
 ## C guests
 

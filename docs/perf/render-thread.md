@@ -113,8 +113,9 @@ A save holds the game still while the park is gathered, turned into text and wri
 - The game waits for a pending write when it closes (`Loading._exit_tree`, and at the window's close request).
 - A save made by hand (the menu, F5) is unchanged: it is written at once.
 - `--loadtest` checks that the file a worker writes is the file written at once.
+- A save holds a whole tick (2026-12-13, asked by workstream A): `SaveSystem.collect()` begins with `Sim.settle()`, which finishes what the last tick left for the frames after it (the guests' thoughts, whose queue is not saved), and `Eased.restore()`, which puts nodes drawn between ticks back where the simulation has them (`docs/perf/tick-rest.md`). Both run on the main thread, before the copy goes to the worker. `Sim.settle()` is not `SaveSystem.settle(slot)`, which waits for a pending write. The autosave fires inside the clock's tick, the first system of a tick, when nothing is queued.
 
-## A staged load can change what happens later (not B's to fix)
+## A staged load could change what happens later (guests fixed, dinosaurs not yet)
 
 Found while checking that a staged load gives the same park as a load in one go, with `--ticks` (the `TICKS` checksum of workstream A):
 
@@ -122,6 +123,8 @@ Found while checking that a staged load gives the same park as a load in one go,
 - `--showcase --ticks=400`: in one go the same line 3 runs of 3. Staged it matched 2 runs of 4 with workers, and without them (`--nothreads`) 3 of 3 in one batch and 0 of 2 in another.
 
 So it is not the workers. Guests and dinosaurs spread their thinking over frames by `Engine.get_process_frames()` (`visitor.gd:441`, `dinosaur.gd:723, 925, 950, 3377`), and a staged load draws a number of frames that depends on how fast the machine was. The park that is built is the same (`--savetest --staged` passes: a saved park reloads to the same checksum). What differs is which guest thinks on which frame afterward. It goes away when those files count ticks (`Sim.tick`) or row ids instead, which workstreams C and D are doing. Until then a test that needs the same result twice loads in one go, as all of them do.
+
+Since dev dce0f24 (2026-12-13, workstream C) guests step on the tick in the library and far guests are stepped like near ones, so that cause is gone: on dev 71469e4 `--showcase --ticks=400` gives the same `TICKS` line in one go, staged (3 runs of 3) and staged with `--nothreads`. `dinosaur.gd` still spreads its thinking by the frame counter (lines 724, 926, 951, 3437), which is workstream D's to move, so the rule for tests stays until then.
 
 ## Flags and tests
 
