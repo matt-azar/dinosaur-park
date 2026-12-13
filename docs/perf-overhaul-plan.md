@@ -1,6 +1,6 @@
 # Performance overhaul plan
 
-Written 2026-12-12 (evening) for the large pass Matt asked for: "as much native zig porting of hotspots as possible along with all of the potential improvements you've just outlined". It follows `docs/native-plan.md` (the profile and what the first kernels taught) and `docs/native.md` (the Zig build).
+Written 2026-12-12 (evening) for the large pass Matt asked for: "as much native zig porting of hotspots as possible along with all of the potential improvements you've just outlined". It followed the first native plan (the profile and what the first kernels taught; `docs/native-plan.md`, removed 2026-12-13 as finished, in git history, last at 9f7cca5) and `docs/native.md` (the Zig build).
 
 **Phase 0 is built (workstream A, 2026-12-12 night).** The contracts below are written as they stand in the code, and "What phase 0 built" after them is the short list a phase 1 thread starts from. Everything under "Workstreams" from B on is still the plan.
 

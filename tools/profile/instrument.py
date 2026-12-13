@@ -13,7 +13,7 @@ Wrapping everything roughly doubles the frame time and overstates small
 functions called thousands of times a frame, so use the full pass to find
 names and a second copy with ONLY_REGEX (matched against "world/terrain.gd:vh")
 for figures: a few dozen wrapped functions cost under 10%. Run it once a copy.
-See docs/native-plan.md."""
+See docs/concepts/performance.md (profiling)."""
 import os, re, sys
 root = sys.argv[1]
 only = re.compile(sys.argv[2]) if len(sys.argv) > 2 else None

@@ -481,7 +481,7 @@ static var _hunters_size := -1
 
 ## The carnivores among `Game.dinosaurs`, in the same order, listed again
 ## only when one is set up, removed or dies: the scans for threats ran over every dinosaur for each animal
-## (3 ms a frame in a full reserve, see docs/native-plan.md).
+## (3 ms a frame in a full reserve, measured 2026-12-12).
 static func hunters() -> Array[Dinosaur]:
 	if changes != _hunters_changes or Game.dinosaurs.size() != _hunters_size:
 		_hunters_changes = changes

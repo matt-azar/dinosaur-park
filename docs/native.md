@@ -1,6 +1,6 @@
 # Native code (Zig)
 
-The game's native library: the simulation's shared world and its kernels, written in Zig against Godot's C extension interface. Matt chose Zig on 2026-12-12 after the spike (`docs/native-plan.md` has the profile, the plan and the C++ comparison). The build was set up the same day. What is ported is listed under Kernels.
+The game's native library: the simulation's shared world and its kernels, written in Zig against Godot's C extension interface. Matt chose Zig on 2026-12-12 after a spike that built one kernel in C++ (godot-cpp) and in Zig and ran both on the desktop and in the browser: the community Zig bindings were not ready, but the kernels need so little of Godot that a thin binding of our own was enough, and Rust was not tried because its web build needs a nightly toolchain (the profile, plan and comparison were in `docs/native-plan.md`, removed 2026-12-13 as finished, in git history, last at 9f7cca5). The build was set up the same day. What is ported is listed under Kernels.
 
 **The library is required** (Matt, 2026-12-12 20:41 UTC, built the same night): the game does not start without it, and there is no GDScript fallback. See "Required" below. How the library fits the performance pass (rows, the world, threads) is in `docs/perf-overhaul-plan.md`, "Contracts".
 
