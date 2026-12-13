@@ -131,7 +131,7 @@ func assign(c: Dictionary) -> void:
 ## Called before it is removed (its clinic was demolished).
 func dismiss() -> void:
 	if pilot != null:
-		pilot.end_drive()
+		pilot.leave_controls()
 	drive.retire()
 	if cargo != null and is_instance_valid(cargo) and not cargo.dead:
 		cargo.to_hospital(false)
@@ -181,15 +181,8 @@ func _process(delta: float) -> void:
 	if pilot == null:
 		set_process(false)
 		return
-	var throttle := 0.0
-	var turn := 0.0
-	if test_input != Vector2.INF:
-		throttle = test_input.x
-		turn = test_input.y
-	elif pilot.rig != null and pilot.rig.walking() and not pilot.keys_taken():
-		throttle = float(Keys.held("forward")) - float(Keys.held("back"))
-		turn = float(Keys.held("left")) - float(Keys.held("right"))
-	drive.manual(throttle, turn, minf(delta, 0.1), top_speed())
+	var keys := pilot.steering() if test_input == Vector2.INF else Vector3(test_input.x, test_input.y, 0.0)
+	drive.manual(keys.x, keys.y, minf(delta, 0.1), top_speed())
 	_heading = drive.heading
 	_drove = false
 	position.y = Game.map.road_y(position.x, position.z)
@@ -210,7 +203,12 @@ func _engine(moving: bool) -> void:
 			Audio.detach_loop(self)
 
 
-# The owner at the wheel: the same calls as Vehicle.
+# The owner at the wheel: the calls every vehicle he takes over shares
+# (Player.take_controls).
+
+func can_take() -> bool:
+	return pilot == null
+
 
 func busy_with() -> String:
 	return status if not case.is_empty() else ""
@@ -250,7 +248,7 @@ func hand_back() -> void:
 
 
 func can_get_out() -> bool:
-	return absf(drive.speed) < 0.6
+	return drive.can_get_out()
 
 
 func driver_eye() -> Vector3:

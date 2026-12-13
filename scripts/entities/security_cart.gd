@@ -56,7 +56,7 @@ func assign(c: Dictionary) -> void:
 
 func dismiss() -> void:
 	if pilot != null:
-		pilot.end_drive()
+		pilot.leave_controls()
 	drive.retire()
 	Audio.detach_loop(self)
 

@@ -555,7 +555,7 @@ static func search_spot(pl: Player, s: Dictionary, spot: Dictionary) -> void:
 static func work_on_truck(pl: Player) -> void:
 	if truck_fixed:
 		if truck != null and is_instance_valid(truck):
-			pl.drive_vehicle(truck)
+			pl.take_controls(truck)
 		return
 	if truck_have.size() < TRUCK_PARTS.size():
 		pl.say("You", "The hood is up and the engine bay half empty. %s The garage may still have them." % truck_line())

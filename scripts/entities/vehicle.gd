@@ -204,7 +204,7 @@ func cell() -> Vector2i:
 ## Called before the jeep is removed: lets go of passengers and cargo.
 func dismiss() -> void:
 	if pilot != null:
-		pilot.end_drive()
+		pilot.leave_controls()
 	drive.retire()
 	if carrying != null and is_instance_valid(carrying):
 		carrying.place_at(Game.map.nearest_walkable(cell()))
@@ -439,6 +439,17 @@ func busy_with() -> String:
 	return status if not job.is_empty() or carrying != null else ""
 
 
+## Whether the owner can take the wheel: whenever he is not already at it
+## (Player.take_controls, the calls every vehicle he takes over shares).
+func can_take() -> bool:
+	return pilot == null
+
+
+## What the owner calls the one at the wheel.
+func crew_word() -> String:
+	return "driver"
+
+
 ## The owner takes the wheel (the driver moves over and rides along). Returns
 ## what the driver has to say about it.
 func take_over(pl: Player) -> String:
@@ -485,7 +496,7 @@ func hand_back() -> void:
 
 
 func can_get_out() -> bool:
-	return absf(drive.speed) < 0.6
+	return drive.can_get_out()
 
 
 ## The owner's eyes: the driver's seat (the driver has moved to the crew seat).
@@ -518,15 +529,8 @@ func top_speed() -> float:
 
 ## Driven by the owner, in real time (paused too): W / S, A / D.
 func _manual(dt: float) -> void:
-	var throttle := 0.0
-	var turn := 0.0
-	if test_input != Vector2.INF:
-		throttle = test_input.x
-		turn = test_input.y
-	elif pilot.rig != null and pilot.rig.walking() and not pilot.keys_taken():
-		throttle = float(Keys.held("forward")) - float(Keys.held("back"))
-		turn = float(Keys.held("left")) - float(Keys.held("right"))
-	drive.manual(throttle, turn, dt, top_speed())
+	var keys := pilot.steering() if test_input == Vector2.INF else Vector3(test_input.x, test_input.y, 0.0)
+	drive.manual(keys.x, keys.y, dt, top_speed())
 	_heading = drive.heading
 	_speed = drive.speed
 	_yaw_rate = drive.yaw_rate

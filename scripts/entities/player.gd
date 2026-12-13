@@ -568,10 +568,9 @@ func place_near(p: Vector3) -> void:
 func eye() -> Vector3:
 	if busy == "ride" and is_instance_valid(riding):
 		return riding.passenger_eye()
-	if busy == "fly" and is_instance_valid(heli):
-		return heli.eye()
-	if busy == "drive" and is_instance_valid(driving):
-		return driving.view_eye() if driving.has_method("view_eye") else driving.driver_eye()
+	var v := controls()
+	if v != null:
+		return v.view_eye() if v.has_method("view_eye") else v.driver_eye()
 	if busy == "view" and is_instance_valid(balloon):
 		return balloon.eye()
 	if busy == "view" and view_eye != Vector3.INF:
@@ -628,18 +627,13 @@ func _process(delta: float) -> void:
 			else:
 				position = riding.passenger_eye() - Vector3.UP * EYE
 				heading = riding.rotation.y
-		"fly":
-			if not is_instance_valid(heli):
-				end_flight()
+		"fly", "drive":
+			var v := controls()
+			if v == null:
+				leave_controls()
 			else:
-				position = heli.position
-				heading = heli.rotation.y
-		"drive":
-			if not is_instance_valid(driving):
-				end_drive()
-			else:
-				position = driving.position
-				heading = driving.rotation.y
+				position = v.position
+				heading = v.rotation.y
 		"sit":
 			_busy_t -= delta
 			if _busy_t <= 0.0 or energy >= 1.0:
@@ -1122,8 +1116,8 @@ func target() -> Dictionary:
 			return {"obj": heli, "prompt": "Gun live: hold the left mouse button to fire%s     %s: gun off%s" % [
 				" at the reticle" if rig.mode == "first" else " (%s: your own view, with a reticle to aim by)" % Keys.short("view"), Keys.short("gun"), "     " + work if work != "" else ""]}
 		if work != "":
-			return {"obj": heli, "prompt": work + ("     %s: get out" % Keys.short("use") if heli.can_alight() else "")}
-		if heli.can_alight():
+			return {"obj": heli, "prompt": work + ("     %s: get out" % Keys.short("use") if heli.can_get_out() else "")}
+		if heli.can_get_out():
 			return {"obj": heli, "prompt": "%s: take off     %s: get out" % [Keys.short("climb"), Keys.short("use")]}
 		return {"obj": heli, "prompt": "%s / %s: forward, back     %s / %s: turn     %s: climb     %s: descend     %s: gun     Land and press %s to get out" % [Keys.short("forward"), Keys.short("back"), Keys.short("left"), Keys.short("right"), Keys.short("climb"), Keys.short("descend"), Keys.short("gun"), Keys.short("use")]}
 	if busy == "inside" and inside != null:
@@ -1175,12 +1169,12 @@ func target() -> Dictionary:
 			if d < best_d and (u is Medic or u.position.y - Game.map.ground_y(u.position.x, u.position.z) < 1.0):
 				best = u
 				best_d = d
-	if best is Helicopter and (best as Helicopter).can_board():
+	if best is Helicopter and (best as Helicopter).can_take():
 		return {"obj": best, "prompt": "%s: fly the helicopter" % Keys.short("use")}
 	if best is Vehicle or best is Medic:
-		return {"obj": best, "prompt": "%s: talk to the %s     %s: drive it yourself" % [Keys.short("use"), (best as Medic).crew_word() if best is Medic else "driver", Keys.short("drive")]}
+		return {"obj": best, "prompt": "%s: talk to the %s     %s: drive it yourself" % [Keys.short("use"), best.crew_word(), Keys.short("drive")]}
 	if best != null:
-		var name: String = best.display_name if best is Visitor or (best is StaffWalker and not (best is Cleaner)) else ("the %s" % ("cleaner" if best is Cleaner else ((best as Medic).crew_word() if best is Medic else ("pilot" if best is Helicopter else "driver"))))
+		var name: String = best.display_name if best is Visitor or (best is StaffWalker and not (best is Cleaner)) else ("the %s" % ("cleaner" if best is Cleaner else best.crew_word()))
 		return {"obj": best, "prompt": "%s: talk to %s" % [Keys.short("use"), name]}
 	var b := _building_near()
 	if b != null:
@@ -1258,13 +1252,10 @@ func interact() -> void:
 	if busy == "view":
 		_come_down()
 		return
-	if busy == "fly":
-		if is_instance_valid(heli) and heli.can_alight():
-			end_flight()
-		return
-	if busy == "drive":
-		if is_instance_valid(driving) and driving.can_get_out():
-			end_drive()
+	if busy == "fly" or busy == "drive":
+		var v := controls()
+		if v != null and v.can_get_out():
+			leave_controls()
 		return
 	if busy == "ride":
 		if is_instance_valid(riding) and riding.kind == "bus" and riding.phase == "dwell" and riding.current_stop() != null:
@@ -1323,8 +1314,8 @@ func interact() -> void:
 		Audio.talk(obj, not spoken_to)
 		Speech.next_turn(obj)
 		Game.select(obj)
-	elif obj is Helicopter and (obj as Helicopter).can_board():
-		board_heli(obj as Helicopter)
+	elif obj is Helicopter and (obj as Helicopter).can_take():
+		take_controls(obj as Helicopter)
 	elif obj is Medic or obj is Helicopter:
 		say((obj as Medic).crew_word().capitalize() if obj is Medic else "Pilot", Speech.staff_text(obj, not spoken_to, true, String(obj.status) + _spur(obj)))
 		Audio.talk(obj, not spoken_to)
@@ -1719,8 +1710,8 @@ func dismount(c: Vector2i) -> void:
 ## controls), or do its job from the seat; anything else as F (use).
 func take_wheel() -> void:
 	if busy == "drive" or busy == "fly":
-		var v: Node3D = driving if busy == "drive" else heli
-		if is_instance_valid(v):
+		var v := controls()
+		if v != null:
 			var job := OwnerJobs.action(v)
 			if job.has("do"):
 				(job["do"] as Callable).call()
@@ -1731,7 +1722,7 @@ func take_wheel() -> void:
 			enter(obj)
 			return
 		if obj is Vehicle or obj is Medic:
-			drive_vehicle(obj as Node3D)
+			take_controls(obj as Node3D)
 			return
 	interact()
 
@@ -1748,72 +1739,87 @@ func hand_call() -> void:
 		heli.hand_to_pilot()
 
 
-## Takes over a Vehicle or a Medic's buggy, whatever it is doing: the driver
-## says so if it is in the middle of something, and lets the owner have it.
-func drive_vehicle(v: Node3D) -> void:
-	if v.pilot != null:
+## Takes the controls of a vehicle (a crew's Vehicle, a Medic's or a
+## SecurityCart's buggy) or of the helicopter on its pad: the one way in for
+## every vehicle the owner takes over (shared mechanics item 11). The crew
+## says so if it is in the middle of something and lets him have it (moving
+## over to ride along, or, the helicopter's pilot, taking calls), and its
+## `take_over` keeps what is its own (the fence and off-road factors of a
+## Vehicle, the old truck's silence, the helicopter's gun made safe).
+## Each such vehicle has the same calls: `pilot`, `can_take()`,
+## `take_over(pl)` (the crew's line), `hand_back()`, `can_get_out()`,
+## `driver_eye()` and `crew_word()`.
+func take_controls(v: Node3D) -> void:
+	if not v.can_take():
 		return
 	cancel_busy()
 	if busy != "":
 		return
-	driving = v
-	busy = "drive"
+	if v is Helicopter:
+		heli = v as Helicopter
+		busy = "fly"
+	else:
+		driving = v
+		busy = "drive"
 	var line: String = v.take_over(self)
 	position = v.position
-	rig.face_direction(v.global_transform.basis.z, 0.3 if rig.mode == "third" else -0.05)
+	rig.face_direction(v.global_transform.basis.z, 0.3 if rig.mode == "third" else (-0.1 if v is Helicopter else -0.05))
 	if line != "":
-		say((v as Medic).crew_word().capitalize() if v is Medic else "Driver", line)
+		say(String(v.crew_word()).capitalize(), line)
 	if Game.selected == v:
 		Game.select(null)
 
 
-## Out of the vehicle, beside it; its driver carries on with the job.
-func end_drive() -> void:
-	var v := driving
+## The vehicle or helicopter he has the controls of, or null.
+func controls() -> Node3D:
+	if busy == "fly" and is_instance_valid(heli):
+		return heli
+	if busy == "drive" and is_instance_valid(driving):
+		return driving
+	return null
+
+
+## Out of the vehicle, beside it, or out of the helicopter: beside it if it
+## stands on the ground, else set down on the ground below (leaving walk mode
+## in mid-air, or its helipad was demolished). The crew carries on with the
+## job (the helicopter's pilot flies it home).
+func leave_controls() -> void:
+	var v := controls()
+	# A car always stands on the ground; the helicopter only once it has landed.
+	var down: bool = v != null and (not v is Helicopter or v.can_get_out())
+	heli = null
 	driving = null
 	busy = ""
-	if is_instance_valid(v):
-		v.hand_back()
+	if v == null:
+		return
+	v.hand_back()
+	if down:
 		var map := Game.map
 		var c := map.world_to_cell(v.position)
 		var side := Vector2i(roundi(cos(v.rotation.y)) * 2, -roundi(sin(v.rotation.y)) * 2)
 		var out := map.nearest_walkable(c + side, 6)
 		position = map.cell_center(out if out != ParkMap.NO_CELL else c)
+	else:
+		place_near(v.position)
 
 
-## Takes the controls of a helicopter standing on its pad.
-func board_heli(h: Helicopter) -> void:
-	if not h.can_board():
-		return
-	cancel_busy()
-	if busy != "":
-		return
-	heli = h
-	busy = "fly"
-	h.board(self)
-	position = h.position
-	rig.face_direction(h.global_transform.basis.z, 0.3 if rig.mode == "third" else -0.1)
-	if Game.selected == h:
-		Game.select(null)
-	say("Pilot", "She's all yours, boss. If a call comes in I'll take over.")
+## The driving and flying keys, when they are his (walk mode, and no menu,
+## box or dialog has the keys): x forward (+1) or back, y left (+1) or right,
+## z climb (+1) or descend. All of a vehicle's own keys read here.
+func steering() -> Vector3:
+	if rig == null or not rig.walking() or keys_taken():
+		return Vector3.ZERO
+	return Vector3(float(Keys.held("forward")) - float(Keys.held("back")),
+		float(Keys.held("left")) - float(Keys.held("right")),
+		float(Keys.held("climb")) - float(_descending()))
 
 
-## Out of the helicopter: beside it if it has landed, else set down on the
-## ground below (leaving walk mode in mid-air, or its helipad was demolished).
-## The pilot flies it home.
-func end_flight() -> void:
-	var h := heli
-	heli = null
-	busy = ""
-	if is_instance_valid(h):
-		var was_down := h.can_alight()
-		h.leave()
-		var c := Game.map.world_to_cell(h.position)
-		if was_down:
-			var out := Game.map.nearest_walkable(c + Vector2i(roundi(cos(h.rotation.y)) * 2, -roundi(sin(h.rotation.y)) * 2), 6)
-			position = Game.map.cell_center(out if out != ParkMap.NO_CELL else c)
-		else:
-			place_near(h.position)
+## The descend keys held. In a browser Ctrl + W closes the tab, so Ctrl never descends there.
+static func _descending() -> bool:
+	for c: int in Keys.keys("descend"):
+		if Input.is_key_pressed(c) and not (c == KEY_CTRL and OS.has_feature("web")):
+			return true
+	return false
 
 
 ## Any key that moves them gets them out of a seat, off a viewing deck or away from the bus stop.

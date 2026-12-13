@@ -588,14 +588,14 @@ func _fly_test() -> void:
 		1:
 			if since < 60:
 				return
-			s["could"] = h.can_board()
+			s["could"] = h.can_take()
 			rig.cycle_mode()
 			pl.place_near(h.position)
 			pl.position = h.position + Vector3(3.5, 0, 0)
 			pl.heading = -PI / 2
 			s["prompt"] = String(pl.target().get("prompt", "")) == "F: fly the helicopter"
 			pl.interact()
-			s["aboard"] = pl.busy == "fly" and h.pilot == pl and not h.can_board()
+			s["aboard"] = pl.busy == "fly" and h.pilot == pl and not h.can_take()
 			h.test_input = Vector3(0, 0, 1)
 			_next_fly(2)
 		2:
@@ -635,9 +635,9 @@ func _fly_test() -> void:
 			h.test_input = Vector3(0, 0, -1)
 			_next_fly(5)
 		5:
-			if not h.can_alight() and since < 900:
+			if not h.can_get_out() and since < 900:
 				return
-			s["down"] = h.can_alight()
+			s["down"] = h.can_get_out()
 			pl.interact()
 			var c := Game.map.world_to_cell(pl.position)
 			s["out"] = pl.busy == "" and h.pilot == null and Game.map.is_walkable(c)
@@ -645,8 +645,8 @@ func _fly_test() -> void:
 		6:
 			if h.phase != "parked" and since < 3000:
 				return
-			s["home"] = h.can_board()
-			pl.board_heli(h)
+			s["home"] = h.can_take()
+			pl.take_controls(h)
 			h.test_input = Vector3(0, 0, 1)
 			_next_fly(7)
 		7:
@@ -753,7 +753,7 @@ func _drive_test() -> void:
 				return
 			var m: Medic = med.medics[0]
 			s["called"] = m.busy_with() != ""
-			pl.drive_vehicle(m)
+			pl.take_controls(m)
 			s["warned"] = pl.busy == "drive" and pl.reply.contains("a guest is waiting")
 			m.test_input = Vector2(-1, 0)
 			s["m0"] = m.position
@@ -924,10 +924,10 @@ func _job_test() -> void:
 	map.damage_fence(edge, 1.0)
 	var money := Game.money
 	if truck != null:
-		pl.drive_vehicle(truck)
+		pl.take_controls(truck)
 		_put(truck, map.edge_midpoint(edge) + Vector3(2.0, 0, 2.0))
 		r["mend"] = _job(truck, "mend the fence") and not map.damaged.has(edge) and Game.money == money - Game.REPAIR_COST
-		pl.end_drive()
+		pl.leave_controls()
 	# Ranger jeep: treat, dart, load, let out at home.
 	var d: Dinosaur = null
 	for o in Game.dinosaurs:
@@ -939,7 +939,7 @@ func _job_test() -> void:
 	# The jobs go to the nearest animal: stand the rest of the herd well clear,
 	# so the test does not depend on where they happened to wander.
 	_clear_round(d, 40.0)
-	pl.drive_vehicle(jeep)
+	pl.take_controls(jeep)
 	_put(jeep, d.position + Vector3(4.0, 0, 0))
 	money = Game.money
 	r["treat"] = _job(jeep, "treat") and not d.sick and Game.money == money - Game.TREAT_COST
@@ -947,13 +947,13 @@ func _job_test() -> void:
 	r["load"] = _job(jeep, "load") and jeep.carrying == d and d.carried
 	_put(jeep, home + Vector3(12.0, 0, 0))
 	r["out"] = _job(jeep, "out here") and jeep.carrying == null and not d.carried and d.visible and d.position.distance_to(jeep.position) < 8.0
-	pl.end_drive()
+	pl.leave_controls()
 	# Paramedic's buggy: one guest treated where he lies, one driven to the clinic.
 	var m: Medic = med.medics[0]
 	var cc := map.world_to_cell(clinic.center())
 	var g1 := _spawn_guest_at(_path_cell_between(cc, 30.0, 60.0))
 	g1.collapse("faint")
-	pl.drive_vehicle(m)
+	pl.take_controls(m)
 	_put(m, g1.position + Vector3(2.5, 0, 0))
 	var treated := med.treated
 	r["aid"] = _job(m, "treat") and g1.emergency == "" and med.treated == treated + 1
@@ -963,7 +963,7 @@ func _job_test() -> void:
 	r["lift"] = _job(m, "aboard") and m.cargo == g2
 	_put(m, clinic.center() + Vector3(0, 0, 8.0))
 	r["clinic"] = _job(m, "hand") and m.cargo == null and g2.emergency == "" and med.treated == treated + 2
-	pl.end_drive()
+	pl.leave_controls()
 	# Helicopter: dart from the air, sling, set down; a guest flown to the clinic.
 	var h: Helicopter = med.helis[0]
 	var d2: Dinosaur = null
@@ -972,7 +972,7 @@ func _job_test() -> void:
 			d2 = o
 			break
 	_clear_round(d2, 60.0)
-	pl.board_heli(h)
+	pl.take_controls(h)
 	if pl.busy != "fly":
 		print("  JOB could not board: phase %s task %s pilot %s busy %s" % [h.phase, h.task, h.pilot, pl.busy])
 	h.rotor = 1.0
@@ -992,7 +992,7 @@ func _job_test() -> void:
 	h.position = h._landing_spot(cc)
 	var flown := med.flown
 	r["flown"] = _job(h, "hand") and h.cargo == null and med.flown == flown + 1 and g3.emergency == ""
-	pl.end_flight()
+	pl.leave_controls()
 	var ok := truck != null
 	for k: String in ["mend", "treat", "dart", "load", "out", "aid", "lift", "clinic", "airdart", "sling", "down", "called", "aboard", "flown"]:
 		ok = ok and bool(r.get(k, false))
@@ -1030,7 +1030,7 @@ func _drive_look() -> void:
 	rig.cycle_mode()
 	if bits.has("first"):
 		rig.cycle_mode()
-	Game.player.drive_vehicle(jeep)
+	Game.player.take_controls(jeep)
 	if not bits.has("stop"):
 		jeep.test_input = Vector2(1, 0.2)
 	rig.yaw += turn
@@ -1348,21 +1348,21 @@ func _seat_test() -> void:
 		if v == null:
 			continue
 		var seat: Vector3 = v._body.global_transform * Seating.eye(v.kind, Seating.plan(v.kind)["driver"])
-		owner.drive_vehicle(v)
+		owner.take_controls(v)
 		v._show_aboard()
 		if v.pilot != owner or v._driver.visible or v._crew == null or not v._crew.visible:
 			fails.append("%s: the driver did not move over for the owner" % v.kind)
 		if v.driver_eye().distance_to(seat) > 0.05:
 			fails.append("%s: the owner is not in the driver's seat" % v.kind)
-		owner.end_drive()
+		owner.leave_controls()
 		v._show_aboard()
 		if not v._driver.visible or v._crew.visible:
 			fails.append("%s: the driver did not take the wheel back" % v.kind)
 	for m in Game.medical.medics:
-		owner.drive_vehicle(m)
+		owner.take_controls(m)
 		if m._driver.visible or not m._crew.visible:
 			fails.append("buggy: the paramedic did not move over")
-		owner.end_drive()
+		owner.leave_controls()
 		if not m._driver.visible:
 			fails.append("buggy: the paramedic did not take the wheel back")
 		break
@@ -1403,7 +1403,7 @@ func _seat_look() -> void:
 		main.rig.cycle_mode()
 		if opts.has("first"):
 			main.rig.cycle_mode()
-		Game.player.drive_vehicle(v)
+		Game.player.take_controls(v)
 		v.test_input = Vector2.ZERO
 	else:
 		v.set_process(false)
@@ -1484,7 +1484,7 @@ func _fly_look() -> void:
 	var gun := String(_args["fly"]).begins_with("gun")
 	if String(_args["fly"]) in ["first", "gun"]:
 		rig.cycle_mode()
-	Game.player.board_heli(h)
+	Game.player.take_controls(h)
 	if String(_args["fly"]) == "pad":
 		return
 	var at: Vector3 = Game.map.cell_center(main.LANDING + Vector2i(-6, 4))

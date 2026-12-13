@@ -107,6 +107,14 @@ func _init(node: Node3D) -> void:
 	all.append(self)
 
 
+## The owner may step out (or a crew's job be done from the seat) once it
+## has all but stopped: every wheeled vehicle he takes over (Vehicle, Medic).
+const GET_OUT := 0.6
+
+func can_get_out() -> bool:
+	return absf(speed) < GET_OUT
+
+
 ## Call when the vehicle is removed.
 func retire() -> void:
 	all.erase(self)

@@ -168,10 +168,8 @@ func _set_mode(to: String) -> void:
 		if _far_outside > 0.0:
 			camera.far = _far_outside
 			_far_outside = -1.0
-		if player.busy == "fly":
-			player.end_flight()
-		elif player.busy == "drive":
-			player.end_drive()
+		if player.busy == "fly" or player.busy == "drive":
+			player.leave_controls()
 		target = Vector3(player.position.x, target.y, player.position.z)
 		player.cancel_busy()
 	else:

@@ -175,12 +175,21 @@ func display_title() -> String:
 	return "Helicopter"
 
 
+# The owner at the controls: the calls every vehicle he takes over shares
+# (Player.take_controls).
+
 ## Whether the owner can take the controls now: on its pad with nothing to do.
-func can_board() -> bool:
+func can_take() -> bool:
 	return pilot == null and task.is_empty() and phase == "parked"
 
 
-func board(pl: Player) -> void:
+func crew_word() -> String:
+	return "pilot"
+
+
+## The owner takes the controls; the pilot stays aboard for the calls.
+## Returns what the pilot says.
+func take_over(pl: Player) -> String:
 	pilot = pl
 	gun_on = false
 	yields = false
@@ -190,6 +199,7 @@ func board(pl: Player) -> void:
 	_vel = Vector3.ZERO
 	_flown = true
 	set_process(true)
+	return "She's all yours, boss. If a call comes in I'll take over."
 
 
 ## The pilot is flying it although the owner is aboard (a call came in).
@@ -198,7 +208,7 @@ func on_call() -> bool:
 
 
 ## Whether it stands on ground the owner can step out onto.
-func can_alight() -> bool:
+func can_get_out() -> bool:
 	if pilot == null or not task.is_empty() or Vector2(_vel.x, _vel.z).length() > 0.5:
 		return false
 	if position.y > _floor(position.x, position.z) + 0.1:
@@ -213,7 +223,7 @@ func can_alight() -> bool:
 
 ## The owner gets out (or is put down, if it is in the air): the pilot flies it
 ## home unless it already stands on its pad.
-func leave() -> void:
+func hand_back() -> void:
 	pilot = null
 	yields = false
 	_auto = false
@@ -261,7 +271,8 @@ func hand_to_pilot() -> void:
 		pilot.say("Pilot", "I have the controls.")
 
 
-func eye() -> Vector3:
+## The owner's eyes in the cockpit.
+func driver_eye() -> Vector3:
 	return global_transform * COCKPIT
 
 
@@ -302,7 +313,7 @@ func _drop_task() -> void:
 func dismiss() -> void:
 	_drop_task()
 	if pilot != null:
-		pilot.end_flight()
+		pilot.leave_controls()
 	if cargo != null and is_instance_valid(cargo) and not cargo.dead:
 		cargo.to_hospital(true)
 	cargo = null
@@ -649,32 +660,13 @@ func _floor(x: float, z: float) -> float:
 
 
 ## The owner at the controls: W / S forward and back, A / D turn, Space up,
-## C or Ctrl down. It cannot be flown into a building or a tree (it stops short)
-## and the ground pushes it up.
-## The descend keys held. In a browser Ctrl + W closes the tab, so Ctrl never descends there.
-func _descending() -> bool:
-	for c: int in Keys.keys("descend"):
-		if Input.is_key_pressed(c) and not (c == KEY_CTRL and OS.has_feature("web")):
-			return true
-	return false
-
-
+## C or Ctrl down (`Player.steering`). It cannot be flown into a building or
+## a tree (it stops short) and the ground pushes it up.
 func _fly_manual(dt: float) -> void:
 	status = "You are flying it"
 	rotor = minf(1.0, rotor + dt / SPOOL_TIME)
-	var typing := pilot.keys_taken()
-	var fwd := 0.0
-	var turn := 0.0
-	var up := 0.0
-	if not typing and pilot.rig != null and pilot.rig.walking():
-		fwd = float(Keys.held("forward")) - float(Keys.held("back"))
-		turn = float(Keys.held("left")) - float(Keys.held("right"))
-		up = float(Keys.held("climb")) - float(_descending())
-	if test_input != Vector3.INF:
-		fwd = test_input.x
-		turn = test_input.y
-		up = test_input.z
-	steer(fwd, turn, up, dt)
+	var keys := pilot.steering() if test_input == Vector3.INF else test_input
+	steer(keys.x, keys.y, keys.z, dt)
 
 
 ## One step of the owner's flying.

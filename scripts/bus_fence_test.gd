@@ -242,7 +242,7 @@ func _put_at_wheel(v: Vehicle) -> void:
 	var rig: CameraRig = main.rig
 	if not rig.walking():
 		rig.cycle_mode()
-	Game.player.drive_vehicle(v)
+	Game.player.take_controls(v)
 	v.test_input = Vector2(1, 0)
 
 
@@ -270,7 +270,7 @@ func _owner_run(since: int) -> void:
 	var from: Vector3 = _s["from"]
 	_s["drove"] = Vector2(bus.position.x - from.x, bus.position.z - from.z).length()
 	_s["still"] = absf(bus.drive.speed) < 0.5
-	Game.player.end_drive()
+	Game.player.leave_controls()
 	_next(3)
 
 
@@ -292,7 +292,7 @@ func _ranger_run(since: int) -> void:
 		var from: Vector3 = _s["jeep_from"]
 		_s["ranger_through"] = jeep.drive._line_fenced(Vector2(from.x, from.z), Vector2(jeep.position.x, jeep.position.z))
 		jeep.drive.speed = 0.0
-		Game.player.end_drive()
+		Game.player.leave_controls()
 	# The bus shut in the pen: it gets out.
 	var bus := _bus()
 	var inside := map.nearest_walkable(_box.get_center(), 6)

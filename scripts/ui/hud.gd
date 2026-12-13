@@ -2183,16 +2183,13 @@ func _update_info() -> void:
 		var j := obj as Vehicle
 		_info_title.text = {"ranger": "Ranger jeep", "maintenance": "Maintenance truck", "tour": "Safari tour jeep", "bus": "Park bus"}.get(j.kind, "Vehicle")
 		_text(body, j.status)
-		_drive_button(body, j)
+		_take_button(body, j)
 	elif obj is Medic or obj is Helicopter:
 		_info_title.text = obj.display_title()
 		for line: String in obj.lines():
 			if line != "":
 				_text(body, line)
-		if obj is Helicopter:
-			_fly_button(body, obj as Helicopter)
-		else:
-			_drive_button(body, obj as Node3D)
+		_take_button(body, obj as Node3D)
 	elif obj is Building:
 		_fill_building(body, obj as Building)
 	elif obj is FencePart:
@@ -2341,32 +2338,26 @@ func _fill_wild_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	_button(row, "Follow", func() -> void: Game.follow_requested.emit(d), "Keep the camera on this dinosaur.")
 
 
-## "Drive it yourself" on a vehicle or a paramedic's buggy.
-func _drive_button(body: VBoxContainer, v: Node3D) -> void:
+## "Drive it yourself" on a vehicle or a paramedic's or security buggy, "Fly
+## it yourself" on a helicopter: the owner takes the controls
+## (`Player.take_controls`).
+func _take_button(body: VBoxContainer, v: Node3D) -> void:
+	var fly := v is Helicopter
 	if v.pilot != null:
-		_text(body, "You are driving it.", GOOD)
+		if not fly:
+			_text(body, "You are driving it.", GOOD)
 		return
 	var go := func() -> void:
-		if not is_instance_valid(v) or v.pilot != null:
+		if not is_instance_valid(v) or not v.can_take():
 			return
 		if not rig.walking():
 			rig.toggle_walk()
-		Game.player.drive_vehicle(v)
-	_button(body, "Drive it yourself", go, "Take the wheel, and do its work yourself if you like (%s). The driver rides along and goes on with the job when you get out." % Keys.short("drive"))
-
-
-## "Fly it yourself" on a helicopter or its Helipad.
-func _fly_button(body: VBoxContainer, h: Helicopter) -> void:
-	if h.pilot != null:
+		Game.player.take_controls(v)
+	if not fly:
+		_button(body, "Drive it yourself", go, "Take the wheel, and do its work yourself if you like (%s). The driver rides along and goes on with the job when you get out." % Keys.short("drive"))
 		return
-	var fly := func() -> void:
-		if not is_instance_valid(h) or not h.can_board():
-			return
-		if not rig.walking():
-			rig.toggle_walk()
-		Game.player.board_heli(h)
-	var b := _button(body, "Fly it yourself", fly, "Take the controls to see the park from above or do its work yourself (%s). The pilot points out calls. %s lets the pilot fly one." % [Keys.short("drive"), Keys.short("hand_call")])
-	b.disabled = not h.can_board()
+	var b := _button(body, "Fly it yourself", go, "Take the controls to see the park from above or do its work yourself (%s). The pilot points out calls. %s lets the pilot fly one." % [Keys.short("drive"), Keys.short("hand_call")])
+	b.disabled = not v.can_take()
 	if b.disabled:
 		b.tooltip_text = "It is out on a call: wait until it is back on its pad."
 

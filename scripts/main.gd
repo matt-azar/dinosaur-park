@@ -2386,7 +2386,7 @@ func _ready() -> void:
 				rig.toggle_walk()
 				if bits.has("first") and rig.mode != "first":
 					rig.toggle_view()
-				Game.player.drive_vehicle(Outpost.truck)
+				Game.player.take_controls(Outpost.truck)
 	if not DevEdits.editing.is_empty():
 		add_child(DevBar.new())
 	if _args.has("bakeicons"):
