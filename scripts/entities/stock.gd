@@ -948,7 +948,7 @@ func _plan() -> void:
 	if goal == Vector3.INF:
 		return
 	var map := Game.map
-	var ids := map.dino_graph.get_id_path(map.idx_v(cell()), map.idx_v(map.world_to_cell(goal)))
+	var ids := map.dino_path(map.idx_v(cell()), map.idx_v(map.world_to_cell(goal)))
 	if _k.stock_route(row, ids) == 0:
 		_gave_up()
 

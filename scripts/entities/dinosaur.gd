@@ -3528,7 +3528,7 @@ func _route_to(c: Vector2i) -> bool:
 	var from := map.nearest_walkable(cell(), 3)
 	if from == ParkMap.NO_CELL:
 		return false
-	var ids := map.dino_graph.get_id_path(map.idx_v(from), map.idx_v(c))
+	var ids := map.dino_path(map.idx_v(from), map.idx_v(c))
 	if ids.is_empty():
 		return false
 	_route.clear()
