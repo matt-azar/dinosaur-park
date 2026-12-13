@@ -2220,30 +2220,20 @@ func has_water() -> bool:
 	return r >= 0 and not Game.map.drink_shore(r).is_empty()
 
 
+## To the water: the bank the library picks for it (`AnimalKernel.dino_find_water`,
+## the goats' and pigs' own finder). Drinking neighbors occupy a little
+## shoreline, so a herd gathers at one bend of the pond without all walking
+## onto the same cell; `near`, a companion's bank, draws it alongside.
 func _go_drink(near := ParkMap.NO_CELL) -> bool:
 	var map := Game.map
 	var r := map.region_of(cell())
-	var shore: PackedInt32Array = map.drink_shore(r)
-	if shore.is_empty():
+	if r < 0:
 		return false
-	# Drinking neighbors occupy a little shoreline. A herd can gather at
-	# one bend of the pond without all walking onto the same cell.
-	var occupied := {}
+	var busy := PackedInt64Array()
 	for d in Game.dinosaurs:
-		if d != self and not d.carried and d.state in [State.TO_WATER, State.DRINK]:
-			occupied[d._goal_cell] = true
-	var best := -1
-	var best_d := INF
-	for i in shore:
-		var c := map.cell_of(i)
-		var dist := position.distance_squared_to(map.cell_center(c))
-		if near != ParkMap.NO_CELL:
-			dist += 2.0 * Game.CELL * Game.CELL * c.distance_squared_to(near)
-		if occupied.has(c):
-			dist += 100.0
-		if dist < best_d:
-			best_d = dist
-			best = i
+		if d != self and not d.carried and d.state in [State.TO_WATER, State.DRINK] and map.in_bounds(d._goal_cell):
+			busy.append(map.idx_v(d._goal_cell))
+	var best := _k.dino_find_water(position.x, position.z, r, map.idx_v(near) if map.in_bounds(near) else -1, busy)
 	if best >= 0 and _route_to(map.cell_of(best)):
 		_target = null
 		state = State.TO_WATER
@@ -3612,14 +3602,13 @@ func _fishing_edge() -> Vector2i:
 	return _water_beside(cell())
 
 
+## The water it drinks from where it stands (the library's `drink_edge`, as
+## for goats and pigs: open water beside it, not under a bridge, no fence
+## between, not the sea in a reserve), or NO_CELL.
 func _drinking_edge() -> Vector2i:
 	var here := cell()
-	for dir in ParkMap.DIRS4:
-		var water := here + dir
-		if Game.map.is_water(water) and Game.map.fence_between(here, water) <= 0.0 \
-				and not (Game.reserve and Game.map.is_sea(water)):
-			return water
-	return ParkMap.NO_CELL
+	var i := _k.drink_edge(here.x, here.y)
+	return Game.map.cell_of(i) if i >= 0 else ParkMap.NO_CELL
 
 
 ## `answer`: whether it may hit back. A blow given back is never answered in

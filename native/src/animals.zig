@@ -469,18 +469,25 @@ pub const Ground = struct {
     pub inline fn canStep(self: Ground, ax: i32, az: i32, bx: i32, bz: i32) bool {
         return self.m.canStep(ax, az, bx, bz);
     }
-    /// Stock._by_water: open water beside the cell, no fence between, and in
-    /// a nature reserve not the sea.
-    pub fn byWater(self: Ground, cx: i32, cz: i32, reserve: bool) bool {
+    /// The water an animal standing on the cell drinks from: the first of its
+    /// four sides (ParkMap.DIRS4's order) with open water, not under a
+    /// bridge, no fence between, and in a nature reserve not the sea. The
+    /// water cell's index, or -1. Goats, pigs and dinosaurs alike.
+    pub fn drinkEdge(self: Ground, cx: i32, cz: i32, reserve: bool) i64 {
         const m = self.m;
         const dirs = [4][2]i32{ .{ 1, 0 }, .{ -1, 0 }, .{ 0, 1 }, .{ 0, -1 } };
         for (dirs) |d| {
             const qx = cx + d[0];
             const qz = cz + d[1];
             if (!m.inBounds(qx, qz)) continue;
-            if (m.isWater(qx, qz) and m.bridgeAt(qx, qz) == 0 and m.fenceBetween(cx, cz, qx, qz) == map_zig.FENCE_NONE and !(reserve and m.isSea(qx, qz))) return true;
+            if (m.isWater(qx, qz) and m.bridgeAt(qx, qz) == 0 and m.fenceBetween(cx, cz, qx, qz) == map_zig.FENCE_NONE and !(reserve and m.isSea(qx, qz)))
+                return @as(i64, qz) * @as(i64, self.n()) + qx;
         }
-        return false;
+        return -1;
+    }
+    /// Whether an animal can drink standing on the cell (`drinkEdge`).
+    pub fn byWater(self: Ground, cx: i32, cz: i32, reserve: bool) bool {
+        return self.drinkEdge(cx, cz, reserve) >= 0;
     }
     /// Stock._fresh_bank: fresh water (not the sea, not under a bridge) beside the cell.
     pub fn freshBank(self: Ground, cx: i32, cz: i32) bool {
@@ -1722,35 +1729,69 @@ pub const Animals = struct {
         return a.hunger + @as(f64, if (got < bite * 0.2 * share) 2.0 else 0.0);
     }
 
-    /// The bank it will drink at, of the region's shore cells: a near one, not
-    /// the very same cell as everyone else, not within two cells of the one
-    /// it gave up on. The cell's index, or -1.
-    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32) i64 {
+    /// What a thirsty animal asks of the shore (`bank`). Each kind's own ways
+    /// are the fields: how far it walks, a bank it gave up on, and how a herd
+    /// spreads along the shore (a goat's or pig's number, dinosaurs' banks
+    /// others have taken and a companion's bank).
+    pub const BankAsk = struct {
+        x: f64, // where it stands
+        z: f64,
+        region: i32,
+        reach: f64 = std.math.inf(f64), // meters it will walk to water
+        bad_x: i32 = -1000, // the bank it last gave up on: none within two cells of it
+        bad_z: i32 = -1000,
+        spread: i64 = -1, // its number: 0-120 m² more for some banks than others, so a herd spreads; -1 none
+        near: i64 = -1, // a companion's bank: two cells² further a cell² away from it; -1 none
+        busy: []const i64 = &.{}, // banks others drink at or make for: 100 m² further
+    };
+
+    /// The bank a thirsty animal drinks at: of its region's shore cells
+    /// (ParkMap.drink_shore: any bank in a park, fresh water in a reserve)
+    /// the nearest where it can drink (`byWater`), within its reach, weighed
+    /// by `ask`. The cell's index, or -1. Goats, pigs and dinosaurs alike.
+    pub fn bank(self: *Animals, ask: BankAsk) i64 {
         const g = Ground.now();
         const n = g.n();
         if (n <= 0) return -1;
-        // ParkMap.drink_shore: any bank in a park, fresh water in a reserve.
-        const info = g.m.regionInfo(@intFromFloat(a.region)) orelse return -1;
+        const info = g.m.regionInfo(ask.region) orelse return -1;
         const shore = if (self.env.reserve) info.fresh else info.shore;
         var best: i64 = -1;
-        var best_d = self.tune.Stock_WATER_REACH * self.tune.Stock_WATER_REACH;
-        const number: i64 = @intFromFloat(a.number);
+        var best_d = ask.reach * ask.reach;
         for (shore) |i| {
             if (i < 0 or i >= n * n) continue;
             const cx = @rem(i, n);
             const cz = @divTrunc(i, n);
-            const bx = cx - bad_x;
-            const bz = cz - bad_z;
+            const bx = cx - ask.bad_x;
+            const bz = cz - ask.bad_z;
             if (bx * bx + bz * bz <= 4 or !g.byWater(cx, cz, self.env.reserve)) continue;
-            const px = g.center(cx) - a.x;
-            const pz = g.center(cz) - a.z;
-            const dist = px * px + pz * pz + @as(f64, @floatFromInt(@rem(@as(i64, i) * 7 + number * 13, 5))) * 30.0;
+            const px = g.center(cx) - ask.x;
+            const pz = g.center(cz) - ask.z;
+            var dist = px * px + pz * pz;
+            if (ask.spread >= 0) dist += @as(f64, @floatFromInt(@rem(@as(i64, i) * 7 + ask.spread * 13, 5))) * 30.0;
+            if (ask.near >= 0) {
+                const nx = cx - @rem(ask.near, n);
+                const nz = cz - @divTrunc(ask.near, n);
+                dist += 2.0 * g.cell() * g.cell() * @as(f64, @floatFromInt(nx * nx + nz * nz));
+            }
+            for (ask.busy) |b| {
+                if (b == i) {
+                    dist += 100.0;
+                    break;
+                }
+            }
             if (dist < best_d) {
                 best_d = dist;
                 best = i;
             }
         }
         return best;
+    }
+
+    /// The bank a goat or pig drinks at (`bank`): within Stock.WATER_REACH,
+    /// not the very same cell as the rest of its herd, not within two cells
+    /// of the one it gave up on.
+    pub fn findWater(self: *Animals, a: *const Stock, bad_x: i32, bad_z: i32) i64 {
+        return self.bank(.{ .x = a.x, .z = a.z, .region = @intFromFloat(a.region), .reach = self.tune.Stock_WATER_REACH, .bad_x = bad_x, .bad_z = bad_z, .spread = @intFromFloat(a.number) });
     }
 
     /// Stock._bank_near: the nearest bank of fresh water in its region within

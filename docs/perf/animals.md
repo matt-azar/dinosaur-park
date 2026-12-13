@@ -20,7 +20,7 @@ Part of the performance pass of 2026-12-12 (`docs/perf-overhaul-plan.md`, workst
 | File | What |
 |---|---|
 | `native/src/spatial.zig` | `SpatialIndex`: a grid of 16 m squares over the map, rebuilt from the rows at the start of each tick. Each entry has a place, a kind (dinosaur, goat, pig), its row and the `E_` bits. `near` walks the squares a circle touches |
-| `native/src/animals.zig` | the row tables (`Stock`, `Dino`), the pasture grid, and the kernels as plain functions over the world: `stockSense` (what each animal due a decision sees), `stockMove` (every animal's movement, turning, gait, hunger and thirst), `keepClear`, `makeRoom`, `rejoin`, `eat`, `findWater`, the queries, `stockRender` (the MultiMesh buffers) |
+| `native/src/animals.zig` | the row tables (`Stock`, `Dino`), the pasture grid, and the kernels as plain functions over the world: `stockSense` (what each animal due a decision sees), `stockMove` (every animal's movement, turning, gait, hunger and thirst), `keepClear`, `makeRoom`, `rejoin`, `eat`, `findWater` (through `bank`, the bank finder dinosaurs share), the queries, `stockRender` (the MultiMesh buffers) |
 | `native/src/animal_kernel.zig` | `AnimalKernel`, the class the script calls: it only converts arguments, hands places to the nodes that moved and takes in nodes other code moved or freed |
 | `scripts/entities/animals.gd` | `Animals`: the constants of the rows, flags, states and records (`check()` compares them with the library's own lists), `K`, row to object (`stock_of`, `dino_of`), `sync` (the moment's weather, vehicles and dinosaurs handed over once a tick) |
 | `scripts/entities/stock.gd` | `Stock`, the thin object: properties over the row, and the decisions (`_choose`) |

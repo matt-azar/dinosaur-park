@@ -62,7 +62,7 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 5;
+    pub const VERSION: i64 = 6;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
@@ -704,6 +704,16 @@ pub const AnimalKernel = struct {
         const r = a.stockAt(row) orelse return -1;
         return a.findWater(r, @intCast(bad_x), @intCast(bad_z));
     }
+    /// animals.zig `bank` for a dinosaur standing at (x, z) in region `r`:
+    /// the shore cell it drinks at, or -1. `near`: a companion's bank (a cell
+    /// index), or -1; `busy`: the banks other dinosaurs drink at or make for.
+    pub fn dinoFindWater(_: *AnimalKernel, x: f64, z: f64, r: i64, near: i64, busy: *const gd.PackedInt64Array) i64 {
+        return the().bank(.{ .x = x, .z = z, .region = @intCast(r), .near = near, .busy = busy.items() });
+    }
+    /// The water an animal standing on cell (cx, cz) drinks from: its index, or -1.
+    pub fn drinkEdge(_: *AnimalKernel, cx: i64, cz: i64) i64 {
+        return Ground.now().drinkEdge(cell(cx), cell(cz), the().env.reserve);
+    }
     /// The nearest bank of fresh water in its region within `reach` meters: the cell's index, or -1.
     pub fn stockBankNear(_: *AnimalKernel, row: i64, reach: f64) i64 {
         const a = the();
@@ -938,6 +948,8 @@ pub const AnimalKernel = struct {
         gd.registerMethod(AnimalKernel, n, "stock_kin", stockKin);
         gd.registerMethod(AnimalKernel, n, "stock_near", stockNear);
         gd.registerMethod(AnimalKernel, n, "stock_find_water", stockFindWater);
+        gd.registerMethod(AnimalKernel, n, "dino_find_water", dinoFindWater);
+        gd.registerMethod(AnimalKernel, n, "drink_edge", drinkEdge);
         gd.registerMethod(AnimalKernel, n, "stock_nearest", stockNearest);
         gd.registerMethod(AnimalKernel, n, "stock_pick", stockPick);
         gd.registerMethod(AnimalKernel, n, "wild_count", wildCount);

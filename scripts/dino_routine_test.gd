@@ -132,6 +132,7 @@ func _check_interruptions() -> void:
 	a.thirst = 0.95
 	a._decide()
 	_check(a.state == Dinosaur.State.TO_WATER, "thirst interrupts dozing")
+	_check(Animals.K.drink_edge(a._goal_cell.x, a._goal_cell.y) >= 0, "it makes for a bank it can drink at, as goats do")
 
 	_stand(a, c)
 	_stand(b, c + Vector2i(-3, 0))
@@ -1315,6 +1316,7 @@ func _check_track_bridge() -> void:
 	var d := BuildTool.spawn_dino("triceratops", west)
 	d.hunger = 0.0
 	d.thirst = 0.0
+	_check(d._drinking_edge() != west + Vector2i(1, 0), "it does not drink the water under the deck")
 	_check(d._route_to(east), "a Triceratops plans its way across")
 	d.state = Dinosaur.State.WANDER
 	var on_deck := false
