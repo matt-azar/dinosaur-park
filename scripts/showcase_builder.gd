@@ -490,7 +490,7 @@ func _finish() -> void:
 	data.erase("park_id")
 	data["name"] = NAME
 	data["saved_at"] = int(Time.get_unix_time_from_system())
-	var top := {"name": NAME, "summary": data["summary"], "saved_at": data["saved_at"], "version": SaveSystem.VERSION}
+	var top := {"name": NAME, "summary": data["summary"], "saved_at": data["saved_at"], "version": SaveSystem.VERSION, "cells": int(data["cells"])}
 	var text: String = SaveSystem._text(top, data)
 	var path := out_path if out_path.contains("://") or out_path.is_absolute_path() else "res://" + out_path
 	var f := FileAccess.open(path, FileAccess.WRITE)
