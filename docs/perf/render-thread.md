@@ -72,20 +72,31 @@ Headless (`--staged`, one worker thread, so the wait is longer): a new 256-cell 
 
 Two things made the difference. The breaks cut the "park" and "office" frames. And the screen used to let a slice of work grow to six times what a frame took to draw (up to 400 ms), so that drawing never cost more than a seventh of a load: under software rendering, where a frame of the screen takes 25 to 30 ms, that made slices of 150 to 200 ms, which is what most of the 15 to 18 slow frames on screen were. Frames now come no further apart than `GAP_MS` (75 ms, drawing included, so with a step that overruns they stay under 100). The price is more frames: 0.4 s on the new park in software rendering, and close to nothing where a frame of the screen draws in a few milliseconds (the 3D view is off while it is up).
 
+**On dev 664cdc2** (2026-12-13 00:30 UTC), with the map's graphs rebuilt in steps (workstream F) and the menu's Controls tab made when first shown (4d764cb), two runs each with the same flags:
+
+| Scene | Total | Slow frames while the screen is up |
+|---|---|---|
+| Showcase, on screen | 4.11 to 4.38 s | 1 or 2, a different stage each run: ground 101 ms, park 100, gates 166 |
+| New park, 256 cells, on screen | 2.79 to 3.17 s | 1: ground 186 in one run, textures 168 in the other |
+| Showcase, headless | 3.73 to 4.67 s | none (then first frames of 100 to 169 ms) |
+| New park, 256 cells, headless | 2.29 s | none (first frame 71 ms) |
+
+Headless the bar is met while the screen is up. On screen what is left is one stray frame a run, never the same stage twice, with two reader threads and the software renderer sharing four processors.
+
 None of this has been measured on Matt's machines. `--loadtime` on a real GPU is the figure that counts, and `--nothreads` gives the "before" on the same machine.
 
 ## What is left, and whose it is
 
-The acceptance in the plan is no frame over 100 ms while a park starts. In the cloud two frames are still over it while the screen is up (the survey and the menu), and then the park's own first frames. Neither is file reading, texture painting or island generation. Each is a single step inside a file another workstream owns, so each went to that thread as a message:
+The acceptance in the plan is no frame over 100 ms while a park starts. While the loading screen is up it is met headless in the cloud, and on screen one stray frame a run is left (above). What is not met is the park's own first frames, once the screen has gone. How each long frame went:
 
-| Frame | Cloud | Where | Owner |
+| Frame | Was | Now | By |
 |---|---|---|---|
-| "survey" | 165 to 330 ms | `map.load_dict` and `map.rebuild_all()` in one step | F (`park_map.gd`), who has it next |
-| "fences" | was six to eight frames of 105 to 330 ms on the showcase. None over 100 now | E drew the chunks lighter (2026-12-12) and the gap cap did the rest | E (`park_visuals.gd`) |
-| "park" on a save | was 130 to 290 ms, one to three frames. Now none headless, at most one of 109 on screen | `main._restore` lets a frame through before and after `map.ensure_regions()` (65 ms) and between dinosaurs (168 ms for the showcase's), as it did between buildings | A (`main.gd`), done by B with A's go-ahead |
-| "office" | was 110 to 135 ms. Now under 100 headless, 100 to 142 on screen | The HUD (31 ms) and the menu (114 ms) have a frame between them and one after (`Loading.part(fraction, true)`). The menu is one step: its Controls tab is 55 ms of it, Graphics 17, Sound 12. Building the Controls tab when it is first opened would halve it | `scripts/ui/menu.gd`, which no workstream owns |
-| "ground" | was three to five frames of 150 to 300 ms on screen. Now at most one of about 100 | It was the old slice rule, not the renderer | done |
-| The park's first frames | 130 to 180 ms headless (the second and third). On screen 0.7 to 1.9 s, then 0.35 to 0.48 s twice, which is software rendering drawing the park for the first time | everything's first `_process` and first draw | A, C, D, E, G as entities move onto the tick |
+| "survey" | 165 to 330 ms: `map.load_dict` and `map.rebuild_all()` in one step | steps of 14 ms at most (`map.rebuild_staged`) | F, dev 664cdc2 |
+| "fences" | six to eight frames of 105 to 330 ms on the showcase | none over 100 | E drew the chunks lighter (2026-12-12), and the gap cap |
+| "park" on a save | one to three frames of 130 to 290 ms | none headless, a stray 100 on screen | B with A's go-ahead: `main._restore` lets a frame through before and after `map.ensure_regions()` (65 ms) and between dinosaurs (168 ms for the showcase's), as it did between buildings |
+| "office" | 110 to 142 ms: the HUD (31 ms) and the menu (114 ms) in one step | under 100 | B: a frame between them and one after (`Loading.part(fraction, true)`). The menu's Controls tab (55 ms of it) is made when first shown, dev 4d764cb |
+| "ground" | three to five frames of 150 to 300 ms on screen | a stray 100 to 186 on screen | the gap cap: it was the old slice rule, not the renderer. F looks at `terrain._build_chunk` (12 ms a chunk headless) next |
+| The park's first frames | 70 to 270 ms headless | 100 to 170 ms headless (two of them). On screen 0.7 to 1.5 s, then 0.35 to 0.56 s twice, which is software rendering drawing the park for the first time | open: everything's first `_process` and first draw. A, C, D, E, G as entities move onto the tick |
 
 Also open:
 
