@@ -133,6 +133,23 @@ What phase 0 did not do, on purpose: no system was converted. Every `_process` s
 
 Still every frame, on purpose: the player (walking, the owner at the wheel, flying, the rifle's bullets and the spear in flight, his hunger, thirst and sleep in `Survival.tick`, the outpost's evacuation timer in `Outpost.tick`), the camera, the UI, sound, and `main._process` (the sky and the test drivers). `interior_guests.gd` (guests drawn indoors) goes with C.
 
+## Where the pass stopped (2026-12-13 01:20 UTC)
+
+Matt was near his usage limit and said yes to wrapping up: every thread finishes its step, pushes it green, writes down where it stopped and halts. This is A's record as integrator at dev 71469e4 (suite 96 of 96 on that commit). A thread that pushes after it adds its own last state to its file in `docs/perf/`, which is the place to look first. Measured so far: guests at 1,000 from 11 to about 3.4 ms a frame (C's figure).
+
+| Workstream | State | Stopped at | Next |
+|---|---|---|---|
+| A foundation | Done. Integrator since | The tick, timers, native core, the required library, settling (contract 1) | Whole-game measurement on omarchy and mjapc once the rest lands, the mid-range row of the Baseline (still empty), then H |
+| B loading | Done as far as it goes | No separate render thread (not possible in Godot 4.7). Loading and the autosave on workers | Asked by A, not confirmed done: `Sim.settle()` and `Eased.restore()` at the start of `SaveSystem.collect()`. The park's first frames after the loading screen (100 to 170 ms headless), see `render-thread.md` |
+| C guests | Steps 1 to 3 done, guests on the tick (dce0f24) | Tuning decisions | Asked by A: `park_sim.gd` onto `sim_settle`, a random stream of the guests' own, a `tickguests` test (30 against 144 fps, `--unlocked --spread`, guests in the checksum). Then cheaper `_think`, `interior_guests.gd` |
+| D animals | First part done: goats and pigs in rows on the tick, one spatial index (cfa9655) | Dinosaurs: rows, movement kernels, the tick | Dinosaurs (the largest line left: full reserves are the slowest scene), `titan.gd`, `fishery.gd`, reserve balance on four seeds afterward |
+| E drawing | Buildings and fences by distance, Model detail, staff drawn together, adviser faces | The trial of the depth pass and filtering | `rendering.md`, "Left to do": far buildings merged a chunk, near trees, a plain far fence, then the presets against the 30 and 60 fps targets. Its benchmark on a real card was waiting on a permission prompt |
+| F map | Both parts done: the script's map questions are the library's, graphs rebuilt in steps, erosion | Dinosaurs' routes as a grid A* in the library (A's go-ahead, conditions under F below, Matt has not confirmed) | That, `access_cells` cached by `graph_version`, `terrain._build_chunk` |
+| G staff and vehicles | Done (60a2a05) | | `tick-rest.md`, "What is left": `Drive` in Zig, staff drawing as rows, the bus's passenger mesh hitch |
+| H threads | Not started | | Starts when C and D have their loops in rows: `jobs.each` over chunks on more than one thread, `--threads=N`, the same checksum at 1 and N |
+
+To pick the pass up again: `tools/setup.sh`, the suite, then each thread reads this table and its own file. Nothing here is half pushed as far as A knows: every commit on dev passed the tests its thread ran.
+
 ## Workstreams
 
 Files owned are exclusive: no other workstream edits them. Shared files are listed under "Shared files" below.
