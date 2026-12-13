@@ -222,7 +222,7 @@ func _map_checks() -> void:
 	# screen takes it. Every point and link as the GDScript made them, in its order.
 	_map.rebuild_all()
 	var g := _graphs_wrong(true)
-	_check(g == "", "rebuild_all makes the water, the two path graphs and the vehicles' grid as the GDScript did, link for link, and a dinosaur's steps from every cell are the links its graph had%s" % ("" if g == "" else " (wrong: %s)" % g))
+	_check(g == "", "rebuild_all makes the water and the two path graphs as the GDScript did, link for link, and a dinosaur's and a vehicle's steps from every cell are the links of the graph and grid the GDScript made%s" % ("" if g == "" else " (wrong: %s)" % g))
 	_map.rebuild_begin()
 	var steps := 1
 	var first := _map.rebuild_progress()
@@ -482,7 +482,7 @@ const STEP_TO: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1
 var STEP_BIT := {}   # the same by how far the neighbor's index is from the cell's
 
 
-## The map's two path graphs and the vehicles' grid against the ones the
+## The map's two path graphs against the ones the
 ## GDScript rebuild makes from the same arrays, and the steps the library
 ## takes from each cell (a dinosaur's and a vehicle's) against the dinosaurs'
 ## graph and the grid the GDScript makes. `exact`: every cell's links in the
@@ -537,8 +537,6 @@ func _graphs_wrong(exact: bool) -> String:
 				drive |= 1 << d
 		if int(_k.vehicle_steps(c.x, c.y)) != drive:
 			return "a vehicle's steps from %s (%d, not %d)" % [c, int(_k.vehicle_steps(c.x, c.y)), drive]
-		if _map.vehicle_grid.is_point_solid(c) != grid.is_point_solid(c) or _map.vehicle_grid.get_point_weight_scale(c) != grid.get_point_weight_scale(c):
-			return "where vehicles go at %s" % c
 	return ""
 
 

@@ -21,29 +21,21 @@ const Floats = gd.PackedFloat32Array;
 const Ints = gd.PackedInt32Array;
 const Longs = gd.PackedInt64Array;
 
-/// Makes the engine's calls for the map's graphs (`Map.graphPoints`,
-/// `graphLinks`): `AStar2D.add_point` and `connect_points`,
-/// `AStarGrid2D.set_point_solid` and `set_point_weight_scale`, looked up once
+/// Makes the engine's calls for the map's two path graphs (`Map.graphPoints`,
+/// `graphLinks`): `AStar2D.add_point` and `connect_points`, looked up once
 /// by their hashes in the engine's extension_api.json (4.7).
 const GraphSink = struct {
     visitor: gd.Object,
     staff: gd.Object,
-    vehicles: gd.Object,
 
     var add_point: gd.c.GDExtensionMethodBindPtr = null;
     var connect_points: gd.c.GDExtensionMethodBindPtr = null;
-    var set_point_solid: gd.c.GDExtensionMethodBindPtr = null;
-    var set_point_weight_scale: gd.c.GDExtensionMethodBindPtr = null;
 
     fn load() void {
-        if (set_point_weight_scale != null) return;
+        if (connect_points != null) return;
         add_point = gd.methodBind("AStar2D", "add_point", 4074201818);
         connect_points = gd.methodBind("AStar2D", "connect_points", 3710494224);
-        set_point_solid = gd.methodBind("AStarGrid2D", "set_point_solid", 1765703753);
-        set_point_weight_scale = gd.methodBind("AStarGrid2D", "set_point_weight_scale", 2262553149);
     }
-    /// Where the engine keeps a cell: two 32-bit integers (Vector2i).
-    const Cell2 = extern struct { x: i32, y: i32 };
 
     fn point(graph: gd.Object, i: usize, x: usize, z: usize) void {
         const id: i64 = @intCast(i);
@@ -64,19 +56,6 @@ const GraphSink = struct {
     }
     pub fn staffPoint(self: *GraphSink, i: usize, x: usize, z: usize) void {
         point(self.staff, i, x, z);
-    }
-    pub fn solid(self: *GraphSink, x: usize, z: usize, shut: bool) void {
-        const at = Cell2{ .x = @intCast(x), .y = @intCast(z) };
-        const flag: u8 = @intFromBool(shut);
-        const args = [_]gd.c.GDExtensionConstTypePtr{ &at, &flag };
-        gd.callBind(set_point_solid, self.vehicles, &args, null);
-    }
-    /// A road cell: as cheap to drive as can be.
-    pub fn roadWeight(self: *GraphSink, x: usize, z: usize) void {
-        const at = Cell2{ .x = @intCast(x), .y = @intCast(z) };
-        const weight: f64 = 1.0;
-        const args = [_]gd.c.GDExtensionConstTypePtr{ &at, &weight };
-        gd.callBind(set_point_weight_scale, self.vehicles, &args, null);
     }
     pub fn staffLink(self: *GraphSink, a: usize, b: usize) void {
         link(self.staff, a, b);
@@ -431,12 +410,12 @@ pub const MapKernel = struct {
         if (!erosion.run(worn, @intCast(n), weight.items(), picks.items(), jitter.items(), start_above, water_level, h, starts)) out.resize(0);
         return out;
     }
-    /// The points of the two path graphs and the vehicles' grid for the
-    /// cells of rows `from` to `to` (not `to` itself), from the cells as they
-    /// stand (the graphs cleared first by the script): what
-    /// ParkMap.rebuild_all's first loop made. Main thread only.
-    pub fn graphPoints(self: *MapKernel, visitor: gd.Object, staff: gd.Object, vehicles: gd.Object, from: i64, to: i64) void {
-        var sink = GraphSink{ .visitor = visitor, .staff = staff, .vehicles = vehicles };
+    /// The points of the two path graphs for the cells of rows `from` to
+    /// `to` (not `to` itself), from the cells as they stand (the graphs
+    /// cleared first by the script): what ParkMap.rebuild_all's first loop
+    /// made. Main thread only.
+    pub fn graphPoints(self: *MapKernel, visitor: gd.Object, staff: gd.Object, from: i64, to: i64) void {
+        var sink = GraphSink{ .visitor = visitor, .staff = staff };
         GraphSink.load();
         if (from < 0 or to <= from) return;
         self.map().graphPoints(&sink, @intCast(from), @intCast(to));
@@ -444,7 +423,7 @@ pub const MapKernel = struct {
     /// The links of the two path graphs for the cells of rows `from` to `to`
     /// (not `to` itself), in the order the script made them: its second loop.
     pub fn graphLinks(self: *MapKernel, visitor: gd.Object, staff: gd.Object, from: i64, to: i64) void {
-        var sink = GraphSink{ .visitor = visitor, .staff = staff, .vehicles = .{} };
+        var sink = GraphSink{ .visitor = visitor, .staff = staff };
         GraphSink.load();
         if (from < 0 or to <= from) return;
         self.map().graphLinks(&sink, @intCast(from), @intCast(to));

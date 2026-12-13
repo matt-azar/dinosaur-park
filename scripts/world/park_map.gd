@@ -102,7 +102,6 @@ var _open_key := Vector3i(-1, 0, 0)
 var visitor_graph := AStar2D.new()   # guests: paths, but not cells with bollards
 ## Staff on foot: every path cell, bollards too (`is_staff_cell`).
 var staff_graph := AStar2D.new()
-var vehicle_grid := AStarGrid2D.new()   # jeeps: blocked by water and buildings only
 ## Driving across open country costs this many times a road cell when vehicles plan routes.
 const OFFROAD_WEIGHT := 12.0
 const BRIDGE_FOOT := 1
@@ -186,10 +185,6 @@ func setup(t: Terrain) -> void:
 	fence_v.resize(n * (n + 1))
 	fence_kind_h.resize((n + 1) * n)
 	fence_kind_v.resize(n * (n + 1))
-	vehicle_grid.region = Rect2i(0, 0, n, n)
-	vehicle_grid.cell_size = Vector2.ONE
-	vehicle_grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	vehicle_grid.update()
 	terrain.cell_surface = _cell_surface
 	terrain.cell_bend = bend_code
 	terrain.vertex_locked = is_vertex_locked
@@ -255,7 +250,6 @@ func rebuild_begin() -> void:
 	_push_all()
 	visitor_graph.clear()
 	staff_graph.clear()
-	vehicle_grid.fill_weight_scale_region(Rect2i(0, 0, n, n), OFFROAD_WEIGHT)
 	_rebuild_row = 0
 	Sim.charge("map.rebuild", t0)
 
@@ -277,7 +271,7 @@ func rebuild_step() -> bool:
 	var rows := rebuild_rows()
 	if _rebuild_row < n:
 		var upto := mini(n, _rebuild_row + rows * 2)
-		_k.graph_points(visitor_graph, staff_graph, vehicle_grid, _rebuild_row, upto)
+		_k.graph_points(visitor_graph, staff_graph, _rebuild_row, upto)
 		_rebuild_row = upto
 		Sim.charge("map.rebuild", t0)
 		return true
@@ -1771,16 +1765,14 @@ func _neighborhood(cells: Array[Vector2i]) -> Array[Vector2i]:
 
 
 ## After a change to where a dinosaur or a vehicle can go at `cells`: the
-## library is told, the vehicles' grid follows, and whoever keeps a route
-## sees `graph_version` move. (The dinosaurs' own steps need nothing: their
-## routes are searched on the map as it stands, `dino_path`.)
+## library is told and whoever keeps a route sees `graph_version` move.
+## (Dinosaurs and vehicles have no graph to keep: their routes are searched
+## on the map as it stands, `dino_path`, `vehicle_path`. The vehicles' engine
+## grid, `vehicle_grid`, went on 2026-12-13.)
 func _refresh_dino_graph(cells: Array[Vector2i]) -> void:
 	for c in cells:
 		if in_bounds(c):
 			_push(idx_v(c))   # (told already where this file wrote it: for a writer outside it)
-	for c in cells:
-		if in_bounds(c):
-			vehicle_grid.set_point_solid(c, not is_drivable(c))
 	graph_version += 1
 	_regions_dirty = true
 
@@ -1794,9 +1786,6 @@ func is_drivable(c: Vector2i) -> bool:
 func _bridge_graphs(cells: Array[Vector2i]) -> void:
 	var touched := _neighborhood(cells)
 	_refresh_dino_graph(cells)
-	for c in touched:
-		vehicle_grid.set_point_solid(c, not is_drivable(c))
-		vehicle_grid.set_point_weight_scale(c, 1.0 if is_road(c) else OFFROAD_WEIGHT)
 	_refresh_visitor_graph(touched)
 
 
@@ -1840,7 +1829,7 @@ func _refresh_foot_graph(g: AStar2D, area: Array[Vector2i], stands: Callable) ->
 
 ## Route for a jeep between two cells, as world points. Empty if unreachable.
 ## The library finds it on the map itself (`vehicle_path`), by the rules the
-## vehicles' grid had: the cheapest way, a road cell costing 1 and any other
+## vehicles' old engine grid had: the cheapest way, a road cell costing 1 and any other
 ## OFFROAD_WEIGHT, no corner cut past water or a building. `fences`: never
 ## across a fence (a bus; staff vehicles pass them).
 func vehicle_route(from: Vector2i, to: Vector2i, fences := false) -> Array[Vector3]:
@@ -1857,7 +1846,7 @@ func vehicle_route(from: Vector2i, to: Vector2i, fences := false) -> Array[Vecto
 
 
 ## The cells of the cheapest way for a vehicle between two cells (indices),
-## both ends included: what `vehicle_grid.get_id_path` gave, as indices. Empty
+## both ends included: what the old `vehicle_grid.get_id_path` gave, as indices. Empty
 ## if there is none. `fences`: a bus's way, never across a fence.
 func vehicle_path(from_id: int, to_id: int, fences := false) -> PackedInt64Array:
 	if fences:
@@ -1945,7 +1934,6 @@ func add_roads(cells: Array[Vector2i]) -> void:
 			continue
 		var i := idx_v(c)
 		road[i] = 1
-		vehicle_grid.set_point_weight_scale(c, 1.0)
 		_cell_fences_changed(c)
 		if rock[i] != 0:
 			rock[i] = 0
@@ -2119,7 +2107,6 @@ func remove_road(c: Vector2i) -> void:
 			remove_bridge(t)
 		road[i] = 0
 		_push(i)
-		vehicle_grid.set_point_weight_scale(t, OFFROAD_WEIGHT)
 		_cell_fences_changed(t)
 		_road_marks_dirty(t)
 	graph_version += 1

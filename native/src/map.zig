@@ -779,23 +779,18 @@ pub const Map = struct {
 
     // --- The path graphs ---------------------------------------------------------------
 
-    /// ParkMap.rebuild_all's points, cell by cell in its order: vehicles
-    /// are shut out of a cell or not, and a path cell is a point of the
-    /// staff's graph and (with no bollard) of the guests'. A road cell is
-    /// cheap to drive. Rows `from` to `to` (not `to` itself). `sink` makes
-    /// the engine's calls (map_kernel.zig), or counts them (a test). The
-    /// dinosaurs have no graph: their routes are searched on the map itself
-    /// (route.zig).
+    /// ParkMap.rebuild_all's points, cell by cell in its order: a path cell
+    /// is a point of the staff's graph and (with no bollard) of the guests'.
+    /// Rows `from` to `to` (not `to` itself). `sink` makes the engine's calls
+    /// (map_kernel.zig), or counts them (a test). Dinosaurs and vehicles have
+    /// no graph: their routes are searched on the map itself (route.zig).
     pub fn graphPoints(self: *const Map, sink: anytype, from: usize, to: usize) void {
         const n: usize = @intCast(self.n);
         for (from..@min(to, n)) |z| {
             for (0..n) |x| {
                 const i = z * n + x;
-                const f = self.flags[i];
-                sink.solid(x, z, (f & WALK) == 0 and (self.bridge[i] & 3) < BRIDGE_ROAD);
                 if (self.visitorAt(i)) sink.visitorPoint(i, x, z);
                 if (self.staffAt(i)) sink.staffPoint(i, x, z);
-                if ((f & ROAD) != 0) sink.roadWeight(x, z);
             }
         }
     }

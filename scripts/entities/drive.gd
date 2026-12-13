@@ -463,8 +463,7 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 
 
 func _solid(c: Vector2i) -> bool:
-	var g := Game.map.vehicle_grid
-	if not g.is_in_boundsv(c) or g.is_point_solid(c):
+	if not Game.map.is_drivable(c):   # off the map too
 		return true
 	if solid_trees:
 		var i := Game.map.idx_v(c)
