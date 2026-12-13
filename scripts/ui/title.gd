@@ -278,23 +278,15 @@ func _build_ui() -> void:
 	if not _continue.is_empty():
 		var b := _entry("Continue", _on_continue)
 		b.name = "Continue"
-		var note := Label.new()
-		note.text = "%s: %s" % [SaveSystem.name_of(String(_continue["slot"])), _continue["data"].get("summary", "")]
-		note.add_theme_font_size_override("font_size", 14)
-		note.add_theme_color_override("font_color", DIM)
-		_buttons.add_child(note)
+		_describe(b, "%s\n%s" % [SaveSystem.name_of(String(_continue["slot"])), _continue["data"].get("summary", "")])
 	_entry("New park", _toggle_new).name = "New"
 	_new_row = _make_new_row()
 	_buttons.add_child(_new_row)
 	_new_row.visible = false
-	var showcase := SaveSystem.showcase_summary()
-	if showcase != "":
-		_entry(SHOWCASE_LABEL, _on_showcase).name = "Showcase"
-		var about := Label.new()
-		about.text = "A park already built, to carry on from: %s" % showcase
-		about.add_theme_font_size_override("font_size", 14)
-		about.add_theme_color_override("font_color", DIM)
-		_buttons.add_child(about)
+	if SaveSystem.showcase_summary() != "":
+		var sb := _entry(SHOWCASE_LABEL, _on_showcase)
+		sb.name = "Showcase"
+		_describe(sb, SHOWCASE_ABOUT)
 	# Always open: the list is also where a save file is imported.
 	_entry("Load park", func() -> void: _menu.open(0))
 	_entry("Exercises", func() -> void: _menu.open(1))
@@ -348,6 +340,32 @@ func _entry(text: String, cb: Callable) -> Button:
 	b.pressed.connect(cb)
 	_buttons.add_child(b)
 	return b
+
+
+## A short dim line inside a button's own box, right of its name (Matt,
+## 2026-12-13: not on a line of its own under the button). At most two lines,
+## right-aligned, and the button is made wide enough for both.
+func _describe(b: Button, text: String) -> void:
+	var about := Label.new()
+	about.name = "About"
+	about.text = text
+	about.add_theme_font_size_override("font_size", ABOUT_SIZE)
+	about.add_theme_color_override("font_color", DIM)
+	about.add_theme_constant_override("line_spacing", -2)
+	about.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	about.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	about.max_lines_visible = 2
+	about.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	about.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	about.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	about.offset_left = -ABOUT_WIDTH - ABOUT_MARGIN
+	about.offset_right = -ABOUT_MARGIN
+	b.add_child(about)
+	var font := b.get_theme_font("font")
+	var name_w := font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+	var left := b.get_theme_stylebox("normal").get_margin(SIDE_LEFT)
+	b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, ceilf(left + name_w + 24.0 + ABOUT_WIDTH + ABOUT_MARGIN))
 
 
 func _make_new_row() -> Control:
@@ -498,6 +516,10 @@ var _reserve := false
 
 
 const SHOWCASE_LABEL := "Showcase park"
+const SHOWCASE_ABOUT := "A good place to start if you're trying the game for the first time."  # Matt, 2026-12-13
+const ABOUT_SIZE := 14
+const ABOUT_WIDTH := 250.0
+const ABOUT_MARGIN := 14.0
 
 
 ## The park that comes with the game. It is read, never written: saving in it
