@@ -15,12 +15,15 @@ varying vec3 wpos;
 varying vec3 lpos;
 varying flat vec3 lnrm;
 varying vec3 wnrm;
-// A merged far mesh holds parts of both kinds: CUSTOM0.y says which a vertex is.
+// A merged far mesh holds parts of all three kinds: CUSTOM0.y says which a
+// vertex is (0 world, 1 architecture, 2 interior).
 #ifdef FAR_PARTS
 varying float far_arch;
 #define ARCH (far_arch > 0.5)
+#define INTERIOR (far_arch > 1.5)
 #else
 #define ARCH architecture
+#define INTERIOR interior
 #endif
 
 void vertex() {
@@ -38,7 +41,7 @@ void vertex() {
 
 void fragment() {
 	float layer = floor(UV.x + 0.5);
-	vec3 c = ((interior || ARCH) && OUTPUT_IS_SRGB) ? COLOR.rgb : srgb_to_lin(COLOR.rgb);
+	vec3 c = ((INTERIOR || ARCH) && OUTPUT_IS_SRGB) ? COLOR.rgb : srgb_to_lin(COLOR.rgb);
 	vec3 n = normalize(wnrm);
 	float rough = 0.85;
 	float spec = 0.25;
@@ -55,18 +58,18 @@ void fragment() {
 	vec2 tuv = is_sign ? vec2((UV.x - layer) / 0.98 + 0.5, UV.y) : puv * 0.5;
 	float d = texture(surface_tex, vec3(tuv, layer)).r;
 	// A honed tile floor has shallow grout. The outdoor tile layer represents curved roof tiles.
-	if (interior && abs(layer - 9.0) < 0.5) {
+	if (INTERIOR && abs(layer - 9.0) < 0.5) {
 		vec2 tile = puv * 2.0;
 		vec2 edge = min(fract(tile), 1.0 - fract(tile));
 		vec2 grout = 1.0 - smoothstep(vec2(0.004), vec2(0.014) + fwidth(tile), edge);
 		float fade = 1.0 - smoothstep(0.08, 0.4, max(fwidth(tile.x), fwidth(tile.y)));
 		d = 0.51 - 0.055 * max(grout.x, grout.y) * fade;
-	} else if ((interior || ARCH) && (abs(layer - 8.0) < 0.5 || abs(layer - 5.0) < 0.5)) {
+	} else if ((INTERIOR || ARCH) && (abs(layer - 8.0) < 0.5 || abs(layer - 5.0) < 0.5)) {
 		d = mix(0.5, d, 0.32);
 	}
 	// At basket distance the over-under willow weave is visible. Filter it
 	// back to a uniform tone before the strands become smaller than a pixel.
-	if (interior && abs(layer - 11.0) < 0.5 && surface_detail > 0.5) {
+	if (INTERIOR && abs(layer - 11.0) < 0.5 && surface_detail > 0.5) {
 		vec2 reed = puv * vec2(16.0, 40.0);
 		vec2 crown = 1.0 - abs(fract(reed) * 2.0 - 1.0);
 		float over = mod(floor(reed.x) + floor(reed.y), 2.0);
@@ -103,7 +106,7 @@ void fragment() {
 		vec3 r1 = cross(dpy, vn);
 		vec3 r2 = cross(vn, dpx);
 		float det = dot(dpx, r1);
-		float bump = interior ? 0.002 : (layer < 0.5 ? 0.004 : 0.012);
+		float bump = INTERIOR ? 0.002 : (layer < 0.5 ? 0.004 : 0.012);
 		vec3 grad = sign(det) * (dFdx(d) * r1 + dFdy(d) * r2) * bump;
 		vn = normalize(abs(det) * vn - grad);
 		NORMAL = vn;
@@ -111,7 +114,7 @@ void fragment() {
 	}
 	ALBEDO = c * cloud_factor(wpos.xz);
 	vec3 ambient = hemi(n);
-	if (interior && OUTPUT_IS_SRGB) {
+	if (INTERIOR && OUTPUT_IS_SRGB) {
 		ambient = sqrt(ambient);
 	}
 	if (lamp_lit) {

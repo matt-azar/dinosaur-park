@@ -200,6 +200,10 @@ The pictures match (side by side, enlarged crops and a difference image: mean di
 
 Not done, a choice for Matt: every model texture is uncompressed in video memory (compress mode lossless or lossy, which only shrinks the file). Imported as VRAM compressed (S3TC on the desktop) they would take about a quarter to a sixth of the memory and of the bandwidth on the laptop's shared memory, which is likely worth something on its GPU, at the cost of block artifacts on the fal textures and larger files (about 0.7 to 1.4 MB a 1024-pixel texture with mipmaps, against 0.1 to 0.5 MB now). Measure on the laptop before deciding.
 
+## Step 10: viewing platform, tower and dome entrance in the far blocks (2026-12-13)
+
+Their plain parts are of `Looks.interior()` (the world material with brighter colors and ambient, for eye level), which step 7 left out, so 25 of the showcase's 164 buildings were their own MultiMeshes. `BuildingDraw._part` now takes that material too, and the block's plain vertices say which of three materials they are of (`CUSTOM0.y`: 0 world, 1 architecture, 2 interior; `INTERIOR` in `shaders/world_surface.gdshaderinc`), so a far tower keeps its light wood. Without that flag the far towers were nearly black at dusk. Only the four Viewing Domes stay out (glass). Buildings in blocks 139 to 160. Draw calls 300/233/299/459/325 to 297/230/286/456/321 (the five shots, Medium), the shadow pass about the same. A far tower at dusk side by side before and after: mean difference 0.18 of 255.
+
 ## The depth pass and filtering trial on the laptop (2026-12-13)
 
 `./play --benchmark=0` and `=1` on `mjapc` (dev 60a2a05, mains, 941 x 1030, a user folder a run), four variants by `override.cfg`, twice: A as is, B depth pass off, C anisotropic filtering 0, D both. The laptop was in use, so half the runs were disturbed (a key press set double speed, a pause, the window on the other screen). From the runs that held up:
@@ -217,7 +221,7 @@ Where this stopped on 2026-12-13 (Matt's limit), in the order to pick it up:
 
 1. The depth pass and filtering trial on `mjapc` ran (see above): leave both as they are at Medium and above. Still open: the depth pass on Low (rerun on an idle laptop), then A and B on `omarchy`. The original instructions: Run `./play --benchmark=0` and `--benchmark=1` with a user folder of its own, each of A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both, twice in the order A B C D A B C D, the variants by an untracked `override.cfg` in the project root (delete it afterward, and check the laptop for one left behind). Then A and B at Medium, High and Ultra on `omarchy`. If the depth pass loses on both machines, turn it off in `project.godot` (`[rendering]` is workstream B's) and set anisotropic filtering by preset.
 2. Step 7 on real hardware: the benchmark before and after on both machines, the time to prepare the layers while loading, and how the 256-pixel layers look at 30 m on Low.
-3. The viewing buildings into the blocks (find their plain material in `RideModels.deck`).
+3. The viewing buildings into the blocks: done (step 10), all but the domes (glass).
 4. Near trees merged by chunk: done (step 8). On real hardware still to see: the benchmark before and after, and a merge's time on the laptop's processor. If video memory is short on the laptop, the simple meshes could be let go nearer (`_tree_levels`).
 5. Model textures: mipmaps on all of them (step 9). Still open: VRAM compression (step 9's last paragraph), to be measured on the laptop.
 6. A plain far level for fences, small things culled by distance, slower skeletons far off (with workstream D), vehicles (up to 57 draw calls, `vehicle.gd` is workstream G's).

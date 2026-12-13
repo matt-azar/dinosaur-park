@@ -85,7 +85,7 @@ class Part:
 	var pn := PackedVector3Array()
 	var puv := PackedVector2Array()
 	var pcol := PackedColorArray()
-	var parch := PackedFloat32Array() # 1 where the part is of `Looks.architecture()`
+	var parch := PackedFloat32Array() # 1 where the part is of `Looks.architecture()`, 2 of `Looks.interior()`
 
 
 ## The merged mesh of a block.
@@ -265,10 +265,12 @@ func _part(model: ArrayMesh) -> Part:
 		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		if arrays[Mesh.ARRAY_NORMAL] == null:
 			part.ok = false
-		elif (material == Looks.world() or material == Looks.architecture()) and arrays[Mesh.ARRAY_INDEX] == null and arrays[Mesh.ARRAY_COLOR] != null:
+		elif (material == Looks.world() or material == Looks.architecture() or material == Looks.interior()) and arrays[Mesh.ARRAY_INDEX] == null and arrays[Mesh.ARRAY_COLOR] != null:
+			# (Looks.interior(): the viewing platform, tower and dome entrance.
+			# Its colors and ambient are brighter, so its parts say so: 2.)
 			var arch := PackedFloat32Array()
 			arch.resize(verts.size())
-			arch.fill(1.0 if material == Looks.architecture() else 0.0)
+			arch.fill(1.0 if material == Looks.architecture() else (2.0 if material == Looks.interior() else 0.0))
 			part.parch.append_array(arch)
 			part.pv.append_array(verts)
 			part.pn.append_array(arrays[Mesh.ARRAY_NORMAL])
@@ -439,11 +441,12 @@ func _remake(block: Block) -> void:
 		arrays[Mesh.ARRAY_NORMAL] = pn
 		arrays[Mesh.ARRAY_TEX_UV] = puv
 		arrays[Mesh.ARRAY_COLOR] = pcol
-		# Two numbers a vertex: its building's slot and which of the two plain materials it is of.
+		# Two numbers a vertex: its building's slot and which of the plain
+		# materials it is of (0 world, 1 architecture, 2 interior).
 		var custom := pslot.to_byte_array().to_float32_array()
 		for i in parch.size():
 			if parch[i] > 0.5:
-				custom[i * 2 + 1] = 1.0
+				custom[i * 2 + 1] = parch[i]
 		arrays[Mesh.ARRAY_CUSTOM0] = custom
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RG_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, block.plain)
