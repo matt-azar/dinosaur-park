@@ -89,9 +89,8 @@ var _flash: MeshInstance3D
 var _fx_t := 0.0
 var _scare_t := 0.0
 # The gun's hit marker (Matt, 2026-12-12: the rifle's hitmarker and thud,
-# brought to the park's gun): `Hud._draw_reticle` draws it while mark_t lasts.
-var mark_t := 0.0
-var mark_kill := false
+# brought to the park's gun, `HitMarker`): `Hud._draw_reticle` draws it while it lasts.
+var mark := HitMarker.new()
 var _thud_t := 0.0            # real seconds to the next thud (a minigun hits many times a second)
 const THUD_GAP := 0.11
 var _gun_sound := false
@@ -387,10 +386,10 @@ func draw_frame(delta: float, alpha: float) -> void:
 ## (paused too), his gun and what the pilot tells him. Runs only while he is
 ## aboard, and until the hit marker has faded.
 func _process(delta: float) -> void:
-	mark_t = maxf(0.0, mark_t - delta)
+	mark.step(delta)
 	_thud_t = maxf(0.0, _thud_t - delta)
 	if pilot == null:
-		if mark_t <= 0.0:
+		if mark.t <= 0.0:
 			set_process(false)
 		return
 	var manual := task.is_empty()
@@ -885,12 +884,7 @@ static func _alive(n: Node) -> bool:
 ## A round has struck something alive: the marker, and a thud at the pilot's
 ## ear now and then (a kill always, and heavier).
 func _mark(kill: bool) -> void:
-	if kill:
-		mark_t = Rifle.MARK_KILL_TIME
-		mark_kill = true
-	elif not mark_kill or mark_t < Rifle.MARK_KILL_TIME - 0.25:
-		mark_t = maxf(mark_t, Rifle.MARK_TIME)
-		mark_kill = false
+	mark.hit(kill, false, true)
 	if pilot == null or (not kill and _thud_t > 0.0):
 		return
 	_thud_t = THUD_GAP

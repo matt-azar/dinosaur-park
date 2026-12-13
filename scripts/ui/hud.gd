@@ -617,40 +617,18 @@ func _draw_reticle() -> void:
 			var d := Vector2.RIGHT.rotated(k * PI * 0.5)
 			_reticle.draw_line(d * 9.0 * s, d * 24.0 * s, col, w, true)
 		_reticle.draw_circle(Vector2.ZERO, (2.6 if layer == 0 else 1.6) * s, col)
-	# The gun's hit marker (the rifle's, `SurvivalHud._marker`): four slanted
-	# ticks that punch out and snap in, red for a kill.
+	# The gun's hit marker (the rifle's, `HitMarker`), round the ring.
 	var pl := Game.player
 	var heli: Helicopter = pl.heli if pl != null and is_instance_valid(pl.heli) else null
-	if heli == null or heli.mark_t <= 0.0:
-		return
-	var life := Rifle.MARK_KILL_TIME if heli.mark_kill else Rifle.MARK_TIME
-	var pop := 1.0 + 0.55 * (1.0 - smoothstep(0.0, 0.07, life - heli.mark_t))
-	var a := minf(1.0, heli.mark_t / 0.15)
-	var mark := Color(1.0, 0.22, 0.16, a) if heli.mark_kill else Color(1, 1, 1, a)
-	var inner := (30.0 if heli.mark_kill else 27.0) * s * pop
-	var outer := (46.0 if heli.mark_kill else 38.0) * s * pop
-	var mw := (3.0 if heli.mark_kill else 2.2) * s
-	for layer in 2:
-		for k in 4:
-			var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
-			_reticle.draw_line(d * inner, d * outer, Color(0, 0, 0, a * 0.55) if layer == 0 else mark, mw + (2.5 if layer == 0 else 0.0), true)
+	if heli != null:
+		heli.mark.draw(_reticle, Vector2.ZERO, Vector2(27.0, 30.0), Vector2(38.0, 46.0), s)
 
 
 ## Which side the last bite came from (the survival HUD's arc, in a park too:
 ## Matt, 2026-12-12, "incorporate them wherever practical").
 func _draw_hurt_arc() -> void:
-	var pl := Game.player
-	if pl == null or rig == null or rig.camera == null:
-		return
-	var cam := rig.camera
-	var to := pl.hurt_from - pl.position
-	var right := cam.global_basis.x
-	var fwd := -cam.global_basis.z
-	right.y = 0.0
-	fwd.y = 0.0
-	var theta := atan2(to.dot(right.normalized()), to.dot(fwd.normalized())) - PI * 0.5
-	var alpha := minf(1.0, pl.hurt_dir_t)
-	_hurt_arc.draw_arc(_hurt_arc.size * 0.5, 130.0 * Settings.ui_scale, theta - 0.4, theta + 0.4, 20, Color(0.9, 0.08, 0.05, 0.75 * alpha), 10.0 * Settings.ui_scale, true)
+	if rig != null:
+		HitMarker.bite_arc(_hurt_arc, Game.player, rig.camera)
 
 
 func _update_walk() -> void:

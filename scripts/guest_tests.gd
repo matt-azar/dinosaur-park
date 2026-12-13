@@ -482,8 +482,8 @@ func _gun_check(h: Helicopter) -> String:
 		return "the goat aimed at was not shot (health %.2f)" % goats[0].health
 	if goats[1].dead or goats[2].dead or pig.dead:
 		return "others were hit"
-	if h.mark_t <= 0.0 or not h.mark_kill:
-		return "no kill marker (%.2f, %s)" % [h.mark_t, h.mark_kill]
+	if h.mark.t <= 0.0 or not h.mark.kill:
+		return "no kill marker (%.2f, %s)" % [h.mark.t, h.mark.kill]
 	stock._step(0.6)
 	stock._step(0.6)
 	if goats[1].state != "flee" or pig.state != "flee":

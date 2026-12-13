@@ -397,7 +397,7 @@ func _damage_rules() -> void:
 	var rex := BuildTool.spawn_dino("tyrannosaurus", _at(30))
 	_rifle._strike_dino(rex, Rifle.VITAL, rex.position)
 	_check(rex.dead, "a head shot kills a grown Tyrannosaurus")
-	_check(_rifle.mark_kill and _rifle.mark_head and _rifle.mark_t == Rifle.MARK_KILL_TIME, "a kill shows the red hit marker")
+	_check(_rifle.mark.kill and _rifle.mark.head and _rifle.mark.t == HitMarker.KILL_TIME, "a kill shows the red hit marker")
 	# The rifle moves while the bolt is worked and a reload goes on, and is still once it may fire.
 	var keep := [_rifle._bolt, _rifle._reload, _rifle.ammo]
 	_rifle.ammo = "round"

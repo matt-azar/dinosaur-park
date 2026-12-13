@@ -140,12 +140,8 @@ const BREATH_BACK := 3.0
 var lungs := 1.0           # breath he can still hold, 0..1
 var holding := false
 var _gasp := 0.0
-# A hit marker in the middle of the view (real seconds left; a kill shows red).
-var mark_t := 0.0
-var mark_kill := false
-var mark_head := false
-const MARK_TIME := 0.35
-const MARK_KILL_TIME := 0.7
+# The hit marker in the middle of the view (shared with the helicopter's gun).
+var mark := HitMarker.new()
 
 ## Working the rifle (Matt, 2026-12-12: "time the movements and sounds
 ## associated with reloading so that they act as an indication to the player
@@ -292,7 +288,7 @@ func _process(delta: float) -> void:
 	if slung:
 		_sling()
 	_breath += delta
-	mark_t = maxf(0.0, mark_t - delta)
+	mark.step(delta)
 	_gasp = maxf(0.0, _gasp - delta)
 	var want_hold := sighting and _gasp <= 0.0 and lungs > 0.0 and Keys.held("breath") and player != null and not player.keys_taken()
 	if want_hold:
@@ -713,9 +709,7 @@ func _tell(text: String) -> void:
 ## quick thudding/clunking sound (like in FPS games). Make it satisfying"):
 ## heard at his ear however far the animal, a heavier one for a kill.
 func _mark(kill: bool, head := false) -> void:
-	mark_t = MARK_KILL_TIME if kill else MARK_TIME
-	mark_kill = kill
-	mark_head = head
+	mark.hit(kill, head)
 	if player != null:
 		Audio.at("hit_kill" if kill else "hit_flesh", player.eye(), 0.0, _rng.randf_range(0.96, 1.04))
 

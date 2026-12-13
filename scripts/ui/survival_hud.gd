@@ -303,42 +303,11 @@ func _clock() -> void:
 # --- Middle: hit marker, where a bite came from, breath -----------------------
 
 func _marker(pl: Player) -> void:
-	# Matt, 2026-12-12: "show a hitmarker ... Make it satisfying": four slanted
-	# ticks round the middle that punch out big and snap in, white for a hit,
-	# red and larger for a kill (a head shot kill a little larger still), then fade.
-	var r := pl.rifle
-	if r.mark_t <= 0.0:
-		return
-	var life := Rifle.MARK_KILL_TIME if r.mark_kill else Rifle.MARK_TIME
-	var age := life - r.mark_t
-	var pop := 1.0 + 0.55 * (1.0 - smoothstep(0.0, 0.07, age))
-	var a := minf(1.0, r.mark_t / 0.15)
-	var col := Color(1.0, 0.22, 0.16, a) if r.mark_kill else Color(1, 1, 1, a)
-	var inner := (8.0 if r.mark_kill else 6.0) * pop
-	var outer := (22.0 if r.mark_kill else 15.0) * pop * (1.12 if r.mark_head and r.mark_kill else 1.0)
-	var width := 3.0 if r.mark_kill else 2.2
-	var c := size * 0.5
-	for k in 4:
-		var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
-		draw_line(c + d * inner, c + d * outer, Color(0, 0, 0, a * 0.55), width + 2.5, true)
-	for k in 4:
-		var d := Vector2(1, 1).rotated(k * PI * 0.5).normalized()
-		draw_line(c + d * inner, c + d * outer, col, width, true)
+	pl.rifle.mark.draw(self, size * 0.5, Vector2(6.0, 8.0), Vector2(15.0, 22.0))
 
 
 func _hurt_from(pl: Player) -> void:
-	if pl.hurt_dir_t <= 0.0 or pl.hurt_from == Vector3.INF:
-		return
-	var cam := pl.rig.camera
-	var to := pl.hurt_from - pl.position
-	var right := cam.global_basis.x
-	var fwd := -cam.global_basis.z
-	right.y = 0.0
-	fwd.y = 0.0
-	var a := atan2(to.dot(right.normalized()), to.dot(fwd.normalized()))
-	var theta := a - PI * 0.5
-	var alpha := minf(1.0, pl.hurt_dir_t)
-	draw_arc(size * 0.5, 130.0, theta - 0.4, theta + 0.4, 20, Color(0.9, 0.08, 0.05, 0.75 * alpha), 10.0, true)
+	HitMarker.bite_arc(self, pl, pl.rig.camera)
 
 
 func _breath(pl: Player) -> void:
