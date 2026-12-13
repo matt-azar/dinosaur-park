@@ -119,6 +119,11 @@ func _add(b: Building) -> void:
 	b.draw_id = id
 	_place(id)
 	_dirty = true
+	# Its model's distant copy is made now, while the park loads, and not in
+	# the first frame that looks for it: forty models at once were 100 to
+	# 200 ms there.
+	if is_processing():
+		_batch(id, MID)
 
 
 func _place(id: int) -> void:

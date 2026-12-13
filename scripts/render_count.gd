@@ -6,7 +6,7 @@ extends Node
 ## animals and the rest, from the benchmark's five camera shots on the park
 ## that is loaded (the showcase with `--load=showcase` or `--benchmark`'s park).
 ##
-##   xvfb-run ... godot --path . --rendering-driver opengl3 --resolution 1600x900 -- --rendercount [--load=SLOT] [--preset=N] [--rcout=CSV] [--rcshots=DIR] [--rcshot=NAME] [--rcquick] [--nohud]
+##   xvfb-run ... godot --path . --rendering-driver opengl3 --resolution 1600x900 -- --rendercount [--load=SLOT] [--preset=N] [--rcout=CSV] [--rcshots=DIR] [--rcshot=NAME] [--rcquick] [--rctime[=FRAMES]] [--rcwarm=SECONDS] [--rckinds=WORD,WORD] [--nohud]
 ##
 ## A kind is counted by taking it out of the picture (its instances' layers set
 ## to 0, so neither the camera nor the sun's shadow pass draws it) and reading
@@ -25,9 +25,16 @@ extends Node
 ## graphics card) each reading is also timed over that many frames (60) with
 ## vsync off: `RTIME <shot> <kind> gpu=<ms> draw_cpu=<ms> frame=<ms>` is what
 ## taking the kind out saved, so what it costs, and kind `all` is the whole
-## frame. A reading wanders by a few tenths of a millisecond: the whole
-## picture is read twice a shot to show by how much. Also `RMODEL` lines: the triangles and surfaces
-## of each building type's model and each dinosaur's, by itself.
+## frame. On Matt's laptop a single reading wandered by up to 2 ms (the
+## desktop's compositor shares the graphics card, and the processor is
+## throttled for half a minute after loading), so since 2026-12-13 a kind is
+## read three times, each time beside a reading of its own with the kind back
+## in, and the line gives the median with `spread=` (the largest GPU reading
+## less the smallest). Kind `(nothing)` takes nothing out: what it reads is
+## the noise. Timing starts 30 s after loading (`--rcwarm=SECONDS`), and
+## `--rckinds=trees,terrain` reads only the kinds with one of those words in
+## their name. Also `RMODEL` lines: the triangles and surfaces of each
+## building type's model and each dinosaur's, by itself.
 
 ## Frames a change is given before the totals are read.
 const SETTLE := 2
@@ -36,6 +43,10 @@ const SETTLE := 2
 const SETTLE_CAMERA := 14
 ## Frames the park runs before counting starts (chunks built, guests walking).
 const WARM := 12
+## Times a kind is timed, each beside a reading with it back in (`--rctime`).
+const ROUNDS := 3
+## The kind that takes nothing out, to show what the timing's noise is.
+const NOTHING := "(nothing)"
 
 var main: Node3D
 var rig: CameraRig
@@ -59,8 +70,14 @@ var _acc := [0.0, 0.0]      # GPU and drawing CPU milliseconds summed over the f
 var _acc_n := 0
 var _t0 := 0
 var _timed := [0.0, 0.0, 0.0]      # the last reading: GPU, drawing CPU and whole frame, ms
-var _timed_all := [0.0, 0.0, 0.0]
-var _trows: Array = []      # [shot, kind, gpu, cpu, frame]
+var _trows: Array = []      # [shot, kind, gpu, cpu, frame, spread]
+var _back_in := false       # timing: the reading under way has the kind back in the picture
+var _now := [0, 0, 0]       # the totals with the kind out
+var _t_out := [0.0, 0.0, 0.0]
+var _diffs: Array = []      # a kind's readings so far: [gpu, cpu, frame] it cost
+var _warm_ms := 30000       # --rcwarm=SECONDS: the wait after loading before timing starts
+var _began := 0
+var _words := PackedStringArray()   # --rckinds=a,b: only kinds with one of these in their name
 
 
 func setup(main_node: Node3D, camera: CameraRig, args: Dictionary) -> RenderCount:
@@ -72,6 +89,10 @@ func setup(main_node: Node3D, camera: CameraRig, args: Dictionary) -> RenderCoun
 	_quick = args.has("rcquick")
 	if args.has("rctime"):
 		_time_frames = maxi(10, int(args["rctime"])) if String(args["rctime"]).is_valid_int() else 60
+	if args.has("rcwarm"):
+		_warm_ms = int(float(args["rcwarm"]) * 1000.0)
+	if args.has("rckinds"):
+		_words = String(args["rckinds"]).to_lower().split(",", false)
 	return self
 
 
@@ -95,11 +116,14 @@ func _process(_delta: float) -> void:
 			Engine.max_fps = 0
 		if main.has_method("seed_guests"):
 			main.seed_guests(Benchmark.GUESTS)
+		_began = Time.get_ticks_msec()
 		return
 	_wait -= 1
 	if _wait > 0:
 		return
 	if _shot < 0:
+		if _time_frames > 0 and Time.get_ticks_msec() - _began < _warm_ms:
+			return   # the processor cools down from loading first
 		_bench._places()
 		_models()
 		_speed = Game.speed
@@ -115,35 +139,72 @@ func _process(_delta: float) -> void:
 		print("RCOUNT %-9s fence chunks piece by piece %d of %d, pieces whole %d, distant %d" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.fence_counts())))
 	if _time_frames > 0 and not _measured():
 		return
-	var now := _read()
 	if _step < 0:
-		_all = now
-		_note("all", now)
-		_timed_all = _timed.duplicate()
+		_all = _read()
+		_note("all", _all)
 		_note_time("all", _timed)
 		if shots_dir != "":
 			get_viewport().get_texture().get_image().save_png("%s/%s.png" % [shots_dir, Benchmark.SHOTS[_shot]])
 	elif _step <= _kinds.size():
-		_put_back()
 		var label: String = "(shadow pass)" if _step >= _kinds.size() else String(_kinds[_step][0])
-		if _note(label, [_all[0] - now[0], _all[1] - now[1], _all[2] - now[2]]):
-			_note_time(label, [_timed_all[0] - _timed[0], _timed_all[1] - _timed[1], _timed_all[2] - _timed[2]])
+		if not _back_in:
+			if _diffs.is_empty():
+				_now = _read()
+			_t_out = _timed.duplicate()
+			_put_back()
+			if _time_frames > 0 and (label == NOTHING or _now[0] != _all[0] or _now[1] != _all[1]):
+				_back_in = true   # now the same frames with the kind in the picture
+				_wait = SETTLE
+				return
+			_note(label, [_all[0] - _now[0], _all[1] - _now[1], _all[2] - _now[2]])
+		else:
+			_back_in = false
+			_diffs.append([_timed[0] - _t_out[0], _timed[1] - _t_out[1], _timed[2] - _t_out[2]])
+			if _diffs.size() < ROUNDS:
+				_out(_step)
+				_wait = SETTLE
+				return
+			_note(label, [_all[0] - _now[0], _all[1] - _now[1], _all[2] - _now[2]])
+			_note_time(label, _median(_diffs), _spread(_diffs))
+			_diffs.clear()
 	_step += 1
 	if _step == _kinds.size() + 1:
 		_wait = SETTLE   # the whole picture once more: it must be what it was
 		return
 	if _step > _kinds.size() + 1:
+		var now := _read()
 		_note_time("all (again)", _timed)
 		if now[0] != _all[0] or absi(now[1] - _all[1]) > 2000:
 			print("RCOUNT %-9s drifted while counting: draws %d > %d, tris %dk > %dk" % [Benchmark.SHOTS[_shot], _all[0], now[0], _all[1] / 1000, now[1] / 1000])
 		_next_shot()
 		return
-	if _step == _kinds.size():
+	_out(_step)
+	_wait = SETTLE
+
+
+## Takes kind `step` out of the picture (the last step is the sun's shadows).
+func _out(step: int) -> void:
+	if step >= _kinds.size():
 		_sun_shadows = main.sun.shadow_enabled
 		main.sun.shadow_enabled = false
 	else:
-		_take_out(_kinds[_step][1])
-	_wait = SETTLE
+		_take_out(_kinds[step][1])
+
+
+## The middle value of each of the three figures over a kind's readings.
+static func _median(rows: Array) -> Array:
+	var out := [0.0, 0.0, 0.0]
+	for i in 3:
+		var v: Array = rows.map(func(r: Array) -> float: return r[i])
+		v.sort()
+		out[i] = v[v.size() / 2]
+	return out
+
+
+## How far a kind's GPU readings lie apart.
+static func _spread(rows: Array) -> float:
+	var v: Array = rows.map(func(r: Array) -> float: return r[0])
+	return float(v.max()) - float(v.min())
 
 
 ## Times this frame into the reading under way. True once the reading is whole
@@ -166,11 +227,12 @@ func _measured() -> bool:
 	return true
 
 
-func _note_time(kind: String, v: Array) -> void:
+func _note_time(kind: String, v: Array, spread := -1.0) -> void:
 	if _time_frames <= 0:
 		return
-	_trows.append([Benchmark.SHOTS[_shot], kind, v[0], v[1], v[2]])
-	print("RTIME  %-9s %-24s gpu=%-7.2f draw_cpu=%-7.2f frame=%.2f" % [Benchmark.SHOTS[_shot], kind, v[0], v[1], v[2]])
+	_trows.append([Benchmark.SHOTS[_shot], kind, v[0], v[1], v[2], spread])
+	print(("RTIME  %-9s %-24s gpu=%-7.2f draw_cpu=%-7.2f frame=%-7.2f%s" % [Benchmark.SHOTS[_shot], kind, v[0], v[1], v[2],
+		" spread=%.2f" % spread if spread >= 0.0 else ""]).strip_edges(false, true))
 
 
 func _read() -> Array:
@@ -264,7 +326,7 @@ func _sort() -> Array:
 			for m in v.get_children():
 				if m == v.buildings or m == v.people:
 					continue
-				if not (v._fence_chunks.values().has(m) or v._fence_far.values().has(m) or v._fence_pieces.has(m) or v._tree_chunks.values().has(m)
+				if not (v._fence_chunks.values().has(m) or v._fence_far.values().has(m) or (m is MultiMeshInstance3D and v._fence_pieces.has(m)) or v._tree_chunks.values().has(m)
 						or v._far_chunks.values().has(m) or v._rock_chunks.values().has(m)):
 					add.call("scenery (other)", m)
 		elif n == Game.entities:
@@ -286,10 +348,22 @@ func _sort() -> Array:
 		elif n is Node3D or n.get_child_count() > 0:
 			add.call(_label(n), n)
 	var out: Array = []
+	if _time_frames > 0:
+		out.append([NOTHING, []])
 	for label: String in kinds:
-		if _draws_something(kinds[label]):
+		if _draws_something(kinds[label]) and _wanted(label):
 			out.append([label, kinds[label]])
 	return out
+
+
+## False for a kind `--rckinds` leaves out.
+func _wanted(label: String) -> bool:
+	if _words.is_empty():
+		return true
+	for w in _words:
+		if label.to_lower().contains(w):
+			return true
+	return false
 
 
 func _draws_something(nodes: Array) -> bool:
@@ -355,9 +429,9 @@ func _finish() -> void:
 		print("RCOUNT written to ", out_path)
 		if _time_frames > 0:
 			var t := FileAccess.open(out_path.get_basename() + "-time.csv", FileAccess.WRITE)
-			t.store_line("shot,kind,gpu_ms,draw_cpu_ms,frame_ms")
+			t.store_line("shot,kind,gpu_ms,draw_cpu_ms,frame_ms,gpu_spread_ms")
 			for r: Array in _trows:
-				t.store_line("%s,%s,%.3f,%.3f,%.3f" % r)
+				t.store_line("%s,%s,%.3f,%.3f,%.3f,%.3f" % r)
 			t.close()
 	print("RCOUNT done preset=%s guests=%d dinosaurs=%d buildings=%d" % [Settings.PRESET_NAMES[mini(Settings.preset, Settings.PRESET_NAMES.size() - 1)],
 		Game.visitors.size(), Game.dinosaurs.size(), Game.buildings.size()])

@@ -8,7 +8,7 @@ Draw calls and triangles kind by kind, what was cut and how to measure it again.
 
 `--rendercount` (`scripts/render_count.gd`) loads the showcase, tops the guests up to 350, sets the benchmark's time of day and stops the simulation, then at each of the benchmark's five shots (overview, exhibit, sweep, low, horizon) takes one kind of thing after another out of the picture and reads the renderer's totals: what is missing is that kind's cost, its shadows included. `(shadow pass)` is everything the sun's shadow pass draws. Software rendering gives the same counts as a graphics card, so the cloud container will do (about five minutes for all five shots). `--rcquick` reads only the whole picture and the shadow pass of each shot (half a minute), `--rcshot=NAME` one shot, `--preset=N` another preset, `--rcshots=DIR` saves a picture of each shot at the same moment every run. Frame rates are `./play --benchmark=all` on a real machine.
 
-What each kind costs in time, on a real graphics card: add `--rctime` (`./play --rendercount --rctime --preset=0 --rcout=/tmp/low.csv`, about four minutes). Each reading is then also timed over 60 frames with vsync off and the simulation stopped, and `RTIME <shot> <kind> gpu= draw_cpu= frame=` lines give the milliseconds that taking the kind out saved (`all`: the whole frame, read twice a shot to show how far a reading wanders). `--preset=N` saves the preset as the player's own, so on Matt's machines run it with a user folder of its own (`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, as `tools/test/run_all.sh` does).
+What each kind costs in time, on a real graphics card: add `--rctime` (`./play --rendercount --rctime --preset=0 --nohud --rcout=/tmp/low.csv`). Each reading is then also timed over 60 frames (`--rctime=N` for another count) with vsync off and the simulation stopped, and `RTIME <shot> <kind> gpu= draw_cpu= frame= spread=` lines give the milliseconds the kind costs (`all`: the whole frame). On the laptop a single reading wandered by up to 2 ms (the desktop's compositor takes 9% to 18% of the graphics card, and for half a minute after loading the processor is at 90 C and throttled), and kinds that draw nothing read from -2.5 to +2.3 ms. So since 2026-12-13 a kind is read three times, each time beside a reading of its own with the kind back in the picture, and the line gives the median and `spread=` (the largest GPU reading less the smallest). Kind `(nothing)` takes nothing out: what it reads is the noise of that shot. Timing starts 30 s after loading (`--rcwarm=SECONDS`). `--rckinds=trees,terrain` reads only the kinds with one of those words in their name, which is what makes a run short: all kinds of all shots are about 36,000 frames, ten to fifteen minutes on the laptop. `--preset=N` saves the preset as the player's own, so on Matt's machines run it with a user folder of its own (`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, as `tools/test/run_all.sh` does).
 
 Every figure below is Medium, 1600 x 900, the showcase with 350 guests, from `RCOUNT` lines of such a run.
 
@@ -96,8 +96,37 @@ The last column is the viewport's mesh LOD threshold (it was the engine's 1 at e
 
 From the start: overview 568 draw calls and 1.29M triangles to 383 and 0.92M, low 826 and 2.46M to 631 and 1.66M. (`--rendercount --rcquick`, 2026-12-12.)
 
+## On the laptop after steps 1 and 2 (2026-12-12, dev d62f38a)
+
+`./play --benchmark=all` on `mjapc` (i7-10510U, Intel UHD, a 941 x 1030 window, 350 guests, mains power), against the same run before the pass (`CLAUDE.md`, "Benchmark"). The whole report and the per-kind lines are in project files `perf-rendering/mjapc-2026-12-12-after-steps-1-2.md`.
+
+| Preset | fps before | fps now | 1% low | Drawing CPU ms | GPU ms | Draw calls | Triangles |
+|---|---|---|---|---|---|---|---|
+| Low | 35 | 42.3 | 14.5 | 4.09 | 11.33 | 623 | 513k |
+| Medium | 28.5 | 30.9 | 11.3 | 6.38 | 20.71 | 689 | 961k |
+| High | 22 | 24.1 | 8.7 | 7.66 | 34.92 | 767 | 1,523k |
+| Ultra | 15.5 | 15.2 | 5.2 | 9.00 | 59.42 | 1,164 | 3,002k |
+
+What it says about where drawing work pays:
+
+- Game logic takes about 770 ms of every second on the main thread at any preset (guests 343 ms, from the benchmark's "frame by system" lines). The frame rate on Low and Medium is what is left divided by the engine's time a frame: 230 / 5.38 = 42.7 fps on Low, 240 / 7.90 = 30.4 on Medium. So there a millisecond of drawing CPU (draw calls) is worth about 8 fps on Low and 4 on Medium, and the graphics card (busy 48% of the time on Low, 64% on Medium) does not limit anything until the logic is cheaper. High is at 84% and only Ultra is limited by the card.
+- With the simulation stopped the whole picture is 12 to 16 ms on Low and 21 to 26 ms on Medium (`RTIME all`, `--nohud`): the ceiling drawing sets, about 70 and 43 fps.
+- GPU time by kind (two passes, simulation stopped). Low: near trees 1 to 5 ms (12k to 18k triangles, so it is pixels: cut-out leaves drawn over each other), far buildings 1 to 2.3, terrain 1 to 3, far fences 0.6 to 2, near buildings up to 1.6. Medium: near trees 1.5 to 8 (a third of the frame in the sweep), terrain 2.4 to 4.8, the shadow pass 1 to 5, guests 1 to 3, far buildings 1 to 2.7.
+- Draw calls of the 3D world alone: Low 150 to 257 (far buildings 39 to 41 of them in every shot, near trees 12 to 42, terrain 12 to 39, vehicles up to 33), Medium 262 to 524 (near trees 62 to 126, the shadow pass 30 to 181, near buildings up to 67, mid buildings up to 54, vehicles up to 54, far buildings 42 to 49).
+- The HUD was more draw calls than the world on Low: about 120 for the HUD and about 400 for three advice cards while they are shown (337 draw calls without the cards, 724 with). See step 5.
+
+## Step 5: adviser faces as pictures
+
+`scripts/ui/portrait.gd`. A face (Dave, Paula) is some fifty shapes, and each polygon and its smoothing outline was a draw call in every frame the face was on screen: about 130 a face. A face is now painted once into a small viewport at the size it has on screen, read back, kept as a texture (`Portrait._pictures`, by kind and pixel size) and drawn as one rectangle. Until the picture is there (three frames) it is drawn shape by shape as before, and headless always. Measured in the cloud (`--demo --managerdemo --frames=200 --screenshot`, the `RENDER` line): 798 draw calls to 435 with three advice cards up, and the Paleontology window with one face 675 to 536. In a window the face is the same to the pixel. On an advice card at rest (82% solid, `Hud.ADVICE_QUIET`) the face is a little dimmer than it was: the shapes used to be faded one by one, so the lower ones showed through the upper, and now the whole face fades as one picture like the rest of the card.
+
+## Far copies while loading
+
+`BuildingDraw._add` makes a model's distant copy when its first building enters the tree, so the 100 to 200 ms it takes for forty models falls in the loading screen's park stage and not in the park's first frame.
+
 ## Left to do
 
-- Vehicles (59 to 71 draw calls, `vehicle.gd` is workstream G's), near trees (68 to 126).
-- Far buildings: one merged mesh a chunk with a shared atlas (chunks out of view culled), and a much lower level for the far tier (the distant level still averages 1,700 triangles a building: 276k in the overview).
-- A plain far level for fences (boxes), small things culled by distance, dinosaur model levels and slower skeletons far off, then the presets.
+- Near trees and terrain on the graphics card: the foliage, model and people shaders ask for anisotropic filtering (which `CLAUDE.md` says to avoid), and the opaque pass draws in shader order within 50 m or so, so the terrain may be shaded under what later covers it. Both to be timed on the laptop before anything is changed.
+- Far buildings: one merged mesh a chunk with a shared atlas (chunks out of view culled). 40 to 49 draw calls in every shot today.
+- Grass and stones (`clutter.gd`): 0.8, 1.8 and 4.5 ms of script time a frame at Medium, High and Ultra in the laptop's benchmark.
+- Vehicles (up to 54 draw calls, `vehicle.gd` is workstream G's), near trees (62 to 126 on Medium).
+- A plain far level for fences (boxes), small things culled by distance, slower skeletons far off, then the presets.
