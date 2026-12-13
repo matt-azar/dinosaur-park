@@ -119,6 +119,18 @@ func paint_all() -> void:
 	_upload()
 
 
+## Paints rows z0..z1 ahead of the park's first frame (the loading screen
+## calls it a slice a frame) and shows the picture once the last row is in.
+## Painted whole in the first frame instead it was about 60 ms on the
+## showcase (2026-12-13).
+func paint_ahead(z0: int, z1: int) -> void:
+	if not _prepare():
+		return
+	_paint_rows(z0, mini(z1, _n))
+	if z1 >= _n:
+		_upload()
+
+
 func save_png(path: String) -> void:
 	paint_all()
 	Image.create_from_data(_n, _n, false, Image.FORMAT_RGB8, _data).save_png(path)

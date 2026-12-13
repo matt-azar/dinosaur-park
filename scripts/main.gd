@@ -2771,6 +2771,20 @@ func _ready() -> void:
 	# Day rollover test (scripts/day_test.gd).
 	if _args.has("daytest"):
 		add_child(_test_script("day_test").new(self, _args))
+	# The staff, their vehicles and the medics' crews are made here, under the
+	# loading screen, and not by the park's first tick (about 75 ms in one
+	# frame on the showcase, 2026-12-13): a frame of their own.
+	if Loading.part(1.0, true): await Loading.frame()
+	if Game.staff != null:
+		Game.staff._sync()
+	if Game.medical != null:
+		Game.medical._sync()
+	# And the minimap, a slice of rows a frame (painted whole by its first frame otherwise).
+	if hud != null and hud.minimap != null:
+		var rows := map.n
+		for z in range(0, rows, 32):
+			hud.minimap.paint_ahead(z, z + 32)
+			if Loading.part(float(z + 32) / rows): await Loading.frame()
 	if Loading.staged:
 		await _prebuild()
 	if Loading.stage("gates"): await Loading.frame()

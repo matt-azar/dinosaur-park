@@ -95,8 +95,9 @@ The acceptance in the plan is no frame over 100 ms while a park starts. While th
 | "fences" | six to eight frames of 105 to 330 ms on the showcase | none over 100 | E drew the chunks lighter (2026-12-12), and the gap cap |
 | "park" on a save | one to three frames of 130 to 290 ms | none headless, a stray 100 on screen | B with A's go-ahead: `main._restore` lets a frame through before and after `map.ensure_regions()` (65 ms) and between dinosaurs (168 ms for the showcase's), as it did between buildings |
 | "office" | 110 to 142 ms: the HUD (31 ms) and the menu (114 ms) in one step | under 100 | B: a frame between them and one after (`Loading.part(fraction, true)`). The menu's Controls tab (55 ms of it) is made when first shown, dev 4d764cb |
-| "ground" | three to five frames of 150 to 300 ms on screen | a stray 100 to 186 on screen | the gap cap: it was the old slice rule, not the renderer. F looks at `terrain._build_chunk` (12 ms a chunk headless) next |
-| The park's first frames | 70 to 270 ms headless | 100 to 170 ms headless (two of them). On screen 0.7 to 1.5 s, then 0.35 to 0.56 s twice, which is software rendering drawing the park for the first time | open: everything's first `_process` and first draw. A, C, D, E, G as entities move onto the tick |
+| "ground" | three to five frames of 150 to 300 ms on screen | a stray 100 to 186 on screen | the gap cap: it was the old slice rule, not the renderer. `terrain._build_chunk` is in the library since 2026-12-13 (F: 12.5 ms a chunk to 0.43) |
+| The park's first frames | 70 to 270 ms headless | 100 to 170 ms headless (two of them). On screen 0.7 to 1.5 s, then 0.35 to 0.56 s twice, which is software rendering drawing the park for the first time | 2026-12-13 night (A): 162 to 49 ms headless on the showcase (`--showcase --staged --loadtime`). The staff's first `_sync` (their vehicles and walkers made, about 70 ms) and the medics' crews now run under the loading screen in a frame of their own (in "build", now 80 to 120 ms over its frames), and the minimap is painted a slice of rows a frame there (`Minimap.paint_ahead`; its whole first paint was about 60 ms in the first frame). On screen not measured |
+| "ground" (F) | | | 2026-12-13: the ground's mesh in the library (`ground.zig`), the stage 490 to about 50 ms on 256 cells |
 
 Also open:
 
