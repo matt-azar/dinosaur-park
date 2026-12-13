@@ -53,7 +53,9 @@ static func run(main: Node) -> Array[String]:
 
 	# A Large park (Matt's showcase, 256 cells, its head written before the
 	# size was in it), saved as the newest of all.
-	var big_text := FileAccess.get_file_as_string(SaveSystem.SHOWCASE)
+	# The browser's own pack leaves that file out, so there a Large park is
+	# made from the small one: the same park on 256 cells of flat ground.
+	var big_text := FileAccess.get_file_as_string(SaveSystem.SHOWCASE) if FileAccess.file_exists(SaveSystem.SHOWCASE) else _as_large(text)
 	var big := SaveSystem.new_slot("Slot Web: Large")
 	_write(big, _without_cells(big_text, "Slot Web: Large", int(Time.get_unix_time_from_system()) + 3600))
 	var ms := Time.get_ticks_usec()
@@ -125,6 +127,20 @@ static func _write(slot: String, text: String) -> void:
 	var f := FileAccess.open(SaveSystem.path(slot), FileAccess.WRITE)
 	f.store_string(text)
 	f.close()
+
+
+## A save's text made into a Large park (256 cells of flat ground under the
+## same buildings), enough for the checks that refuse or read it.
+static func _as_large(text: String) -> String:
+	var cut := text.find("\n")
+	var top: Dictionary = (JSON.parse_string(text.substr(0, cut).trim_suffix(",") + "}") as Dictionary)["head"]
+	var data: Dictionary = JSON.parse_string("{" + text.substr(cut + 1))
+	data["cells"] = 256
+	var ground := PackedFloat32Array()
+	ground.resize(257 * 257)
+	data["terrain"] = Marshalls.raw_to_base64(ground.to_byte_array())
+	top["cells"] = 256
+	return "{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)]
 
 
 ## A save's text with its head as heads were before 2026-12-13 (no "cells"),
