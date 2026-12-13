@@ -105,6 +105,7 @@ busfencetest | --demo --speed=4 --busfencetest
 viewtest     | --demo --viewtest
 walktest     | --demo --walktest
 slottest     | --demo --slottest
+slotweb      | --demo --asweb --cells=128 --slottest | SLOTTEST PASS
 stafftest    | --demo --stafftest
 grasstest    | --demo --speed=4 --grasstest
 cleantest    | --demo --speed=4 --cleantest

@@ -1856,6 +1856,8 @@ func _slot_test() -> void:
 	check.call("a save with no head comes in under the file's name", got_old != "" and SaveSystem.name_of(got_old) == "Slot Test Plain" and not SaveSystem.read(got_old).is_empty())
 	menu.take_file("notes.json", "{\"hello\": 1}")
 	check.call("not a save: refused and said so", SaveSystem.list().size() == count + 2 and SaveSystem.import_problem("nonsense") != "" and menu._file_note.contains("not a saved park"))
+	if Edition.web():
+		fails.append_array(_test_script("slot_web_test").run(self))   # the browser's side (--asweb, scripts/slot_web_test.gd)
 	for slot: String in [got, got_old]:
 		if slot != "":
 			SaveSystem.delete(slot)

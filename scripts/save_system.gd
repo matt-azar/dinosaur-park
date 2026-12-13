@@ -117,7 +117,7 @@ static func save(slot: String, name := "", later := false) -> bool:
 	data["saved_at"] = int(Time.get_unix_time_from_system())
 	var own := slot != QUICK and not HIDDEN.has(slot) and not is_auto(slot)
 	data["park_slot"] = slot if own else current   # a quick save or autosave remembers whose park it is
-	var top := {"name": name, "summary": data["summary"], "saved_at": data["saved_at"], "version": VERSION, "park": park_id}
+	var top := {"name": name, "summary": data["summary"], "saved_at": data["saved_at"], "version": VERSION, "park": park_id, "cells": data["cells"]}
 	if later:
 		# A copy all its own: nothing in it is still the game's to change.
 		_writing = {"slot": slot, "name": name, "own": own, "ok": false}
@@ -267,6 +267,9 @@ static func import_problem(text: String) -> String:
 		return "That save was made by a newer version of the game."
 	if version < 2:
 		return "That save is too old for this version of the game."
+	var too_big := size_refusal(int((data as Dictionary).get("cells", 0)))
+	if too_big != "":
+		return too_big
 	if _parse(text, "import").is_empty():
 		return "That save is damaged or incomplete."
 	return ""
@@ -295,9 +298,11 @@ static func import_text(text: String, fallback := "") -> String:
 		# No head: give it one, so it is listed under its name.
 		top = {"summary": data["summary"], "saved_at": int(data.get("saved_at", Time.get_unix_time_from_system())), "version": int(data.get("version", 0))}
 		top["name"] = name
+		top["cells"] = int(data.get("cells", 0))
 		out = "{\"head\":%s,\n%s" % [JSON.stringify(top), JSON.stringify(data).substr(1)]
 	else:
 		top["name"] = name
+		top["cells"] = int(data.get("cells", 0))   # the park's own, also where an older head had none
 		for key: String in ["saved_at", "version"]:
 			if top.has(key):
 				top[key] = int(top[key])
@@ -359,8 +364,10 @@ static func new_slot(name: String) -> String:
 
 
 ## What the menu shows of a save without loading it: {"slot", "name",
-## "summary", "saved_at" (unix time), "version", "ok" (this game can load
-## it)}, or {} if there is no such file or it is not a save.
+## "summary", "saved_at" (unix time), "version", "park", "cells" (the
+## island's size, 0 if unknown), "ok" (this game can load it), "why" (if not,
+## the reason, for the lists)}, or {} if there is no such file or it is not a
+## save.
 static func head(slot: String) -> Dictionary:
 	if not exists(slot):
 		return {}
@@ -371,19 +378,29 @@ static func head(slot: String) -> Dictionary:
 	var f := FileAccess.open(path(slot), FileAccess.READ)
 	if f != null:
 		var line := f.get_line()
-		f.close()
 		if line.begins_with("{\"head\":") and line.ends_with(","):
 			var parsed: Variant = JSON.parse_string(line.trim_suffix(",") + "}")
 			if parsed is Dictionary and (parsed as Dictionary).get("head") is Dictionary:
 				top = parsed["head"]
+				if not top.has("cells"):
+					top["cells"] = _cells_after(f)   # a head from before 2026-12-13
+		f.close()
 	if top.is_empty():
 		# A save from before heads: read it all, once.
 		var whole: Variant = JSON.parse_string(FileAccess.get_file_as_string(path(slot)))
 		if not whole is Dictionary or not (whole as Dictionary).has("summary"):
 			_heads[slot] = [stamp, {}]
 			return {}
-		top = {"summary": whole["summary"], "version": whole.get("version", 0)}
+		top = {"summary": whole["summary"], "version": whole.get("version", 0), "cells": whole.get("cells", 0)}
 	var version := int(top.get("version", 0))
+	var cells := int(top.get("cells", 0))
+	var why := ""
+	if version < 2:
+		why = "Too old for this version of the game"
+	elif version > VERSION:
+		why = "Made by a newer version of the game"
+	elif not Edition.cells_ok(cells):
+		why = "%s island. Play it in the desktop version." % Edition.size_word(cells)
 	var out := {
 		"slot": slot,
 		"name": String(top.get("name", old_name(slot))),
@@ -391,10 +408,52 @@ static func head(slot: String) -> Dictionary:
 		"saved_at": int(top.get("saved_at", stamp)),
 		"version": version,
 		"park": String(top.get("park", "")),
-		"ok": version >= 2 and version <= VERSION,
+		"cells": cells,
+		"ok": why == "",
+		"why": why,
 	}
 	_heads[slot] = [stamp, out]
 	return out
+
+
+## How far into a save `_cells_after` looks for the island's size.
+const CELLS_SCAN := 4 << 20
+
+
+## The island's size in a save whose head does not give it (saves made
+## before 2026-12-13), read from `f` just after the head line without
+## parsing the park, or 0. The park's keys are written in alphabetical order,
+## so "cells" comes right after the buildings (39 KB into the showcase park's
+## 2.6 MB) and always before the terrain, which is most of the file.
+static func _cells_after(f: FileAccess) -> int:
+	var found := RegEx.create_from_string("\"cells\"\\s*:\\s*(\\d+)\\D")
+	var seen := ""
+	while not f.eof_reached() and f.get_position() < CELLS_SCAN:
+		# Bytes as Latin-1 (silent on the UTF-8 of a name): only digits and quotes are wanted.
+		seen = seen.right(32) + f.get_buffer(65536).get_string_from_ascii()
+		var m := found.search(seen)
+		if m != null:
+			return int(m.get_string(1))
+		if seen.contains("\"terrain\""):
+			break
+	return 0
+
+
+## Why this version cannot take a park of `cells` a side, for the player
+## ("" if it can). Only the browser version refuses any (Edition, Matt,
+## 2026-12-13): "That park is on a Large island. Large and Huge islands are
+## in the desktop version only."
+static func size_refusal(cells: int) -> String:
+	if Edition.cells_ok(cells):
+		return ""
+	var big: Array[String] = []
+	for n in Game.MAP_SIZES:
+		if not Edition.cells_ok(n):
+			big.append(Edition.size_word(n))
+	if big.is_empty():
+		return "That park is on a %s island. Islands that big are in the desktop version only." % Edition.size_word(cells)
+	var sizes := big[0] if big.size() == 1 else "%s and %s" % [", ".join(big.slice(0, -1)), big[-1]]
+	return "That park is on a %s island. %s islands are in the desktop version only." % [Edition.size_word(cells), sizes]
 
 
 ## Every save the menu offers, the newest first.
@@ -505,6 +564,8 @@ static func _parse(text: String, slot: String) -> Dictionary:
 		return {}
 	if problem(d) != "":
 		return {}   # never let a broken file take the place of the park being played
+	if not Edition.cells_ok(int(d["cells"])):
+		return {}   # the browser version and a Large or Huge park (size_refusal says why)
 	wanted = _made_of(d)
 	return d
 
@@ -667,6 +728,11 @@ static func forget_latest() -> void:
 
 
 static func load_slot(slot: String, tree: SceneTree) -> bool:
+	# The browser version and a Large or Huge park: said before the park is read.
+	var too_big := size_refusal(int(head(slot).get("cells", 0)))
+	if too_big != "":
+		Game.post(too_big, "warn")
+		return false
 	var data := read(slot)
 	if data.is_empty():
 		Game.post("No saved park in that slot.", "warn")

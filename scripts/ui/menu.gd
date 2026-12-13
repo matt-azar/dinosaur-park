@@ -271,7 +271,8 @@ func _fill_saves() -> void:
 		name.clip_text = true
 		text.add_child(name)
 		var sub := Label.new()
-		sub.text = "%s  -  %s" % [h["summary"], SaveSystem.when(int(h["saved_at"]))] if h["ok"] else ("Too old for this version of the game" if int(h["version"]) < 2 else "Made by a newer version of the game")
+		# A save this game cannot load says why: too old, too new, or in the browser a Large or Huge island.
+		sub.text = "%s  -  %s" % [h["summary"], SaveSystem.when(int(h["saved_at"]))] if h["ok"] else String(h["why"])
 		sub.modulate = Color(0.75, 0.78, 0.75)
 		sub.add_theme_font_size_override("font_size", 14)
 		sub.clip_text = true
@@ -285,7 +286,8 @@ func _fill_saves() -> void:
 			b.disabled = not h["ok"]
 		var ex := _button(row, "Export", func() -> void: export_save(slot))
 		ex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ex.tooltip_text = "Keep this save as a file of your own. It loads in the desktop and the browser game alike."
+		ex.tooltip_text = "Keep this save as a file of your own. It loads in the desktop and the browser game alike." if Edition.cells_ok(int(h["cells"])) \
+			else "Keep this save as a file of your own. It loads in the desktop game."
 		_armed_button(row, "Delete", "Click again to delete", "delete:" + slot, func() -> void:
 			SaveSystem.delete(slot)
 			_armed = ""
@@ -322,7 +324,8 @@ func export_save(slot: String) -> void:
 	var fname := SaveSystem.export_name(slot)
 	if OS.has_feature("web"):
 		JavaScriptBridge.download_buffer(text.to_utf8_buffer(), fname, "application/json")
-		_file_done("\"%s\" was downloaded as %s. Keep that file: it can be imported again here or in the desktop game." % [SaveSystem.name_of(slot), fname])
+		var where := "again here or in the desktop game" if Edition.cells_ok(int(SaveSystem.head(slot).get("cells", 0))) else "in the desktop game"
+		_file_done("\"%s\" was downloaded as %s. Keep that file: it can be imported %s." % [SaveSystem.name_of(slot), fname, where])
 		return
 	_ask_file(FileDialog.FILE_MODE_SAVE_FILE, fname, func(path: String) -> void:
 		var f := FileAccess.open(path, FileAccess.WRITE)
