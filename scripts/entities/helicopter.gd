@@ -1,5 +1,5 @@
 class_name Helicopter
-extends Node3D
+extends Rotorcraft
 ## The park's helicopter from a Helipad, with a pilot and a ranger aboard.
 ## Between calls the owner may take the controls for a look at the park from
 ## above (`board`, `_fly_manual`; Player.busy "fly"): an emergency or a loose
@@ -11,8 +11,9 @@ extends Node3D
 ## for it, the helicopter lifts it home in a sling.
 ##
 ## Flies straight lines above the terrain (climbing over hills), lands
-## vertically, and tilts into its direction of travel. The body, the main
-## rotor and the tail rotor are cached separately so each rotor can spin.
+## vertically, and tilts into its direction of travel: the model and the
+## flight are `Rotorcraft`'s, shared with the reserve's rescue flight
+## (EvacFlight); its figures are the constants below.
 ##
 ## On the tick (2026-12-12, docs/perf/tick-rest.md): the pilot's flying and
 ## the work (`_work`) step in `sim_tick`, called by Medical, and `draw_frame`
@@ -29,7 +30,6 @@ const SLING := 8.0             # how far below the helicopter a lifted animal ha
 const SPOOL_TIME := 3.0        # seconds for the rotor to reach full speed
 const LOAD_TIME := 8.0
 const UNLOAD_TIME := 5.0
-const ROTOR_RADIUS := 4.3
 const TURN := 1.5              # rad/s with the owner at the controls
 const CEILING := 140.0         # m above the sea, the highest the owner may take it
 const OVER_BUILDING := 9.0     # kept this far above the ground over buildings...
@@ -53,7 +53,6 @@ var phase := "parked"
 var status := "On the pad"
 var cargo: Visitor = null
 var sling: Dinosaur = null
-var rotor := 0.0               # rotor speed, 0..1
 var darted := 0                # animals darted from the air, all told
 ## The owner at the controls (or riding along while the pilot answers a call).
 var pilot: Player = null
@@ -66,14 +65,7 @@ var _roll := 0.0
 ## --flytest: (forward, turn, up) in place of the keys.
 var test_input := Vector3.INF
 
-var _vel := Vector3.ZERO
-var _goal := Vector3.ZERO      # x, z: where to; y: the height to be at there
-var _land := false
 var _timer := 0.0
-var _heading := 0.0
-var _rotor_mi: MeshInstance3D
-var _tail_mi: MeshInstance3D
-var _sound := false
 ## The gun is armed (G while the owner flies; off whenever he takes the controls).
 var gun_on := false
 var firing := false
@@ -95,33 +87,21 @@ var _thud_t := 0.0            # real seconds to the next thud (a minigun hits ma
 const THUD_GAP := 0.11
 var _gun_sound := false
 var _strike := Vector3.INF     # where the burst is landing
-## Where it was at the last two ticks, and how it was tilted there (nose
-## down, heading, roll): what is drawn lies between.
-var _ease := Eased.new(self)
-var _tilt := Vector3.ZERO
-var _tilt_was := Vector3.ZERO
 var _flown := false            # the owner flew it since the last tick
-var _spun := false             # the rotors turned last frame
 
-static var _meshes: Array[ArrayMesh] = []
+
+func _init() -> void:
+	cruise_speed = CRUISE_SPEED
+	accel = ACCEL
+	climb = CLIMB
+	cruise_height = CRUISE_HEIGHT
+	spool_time = SPOOL_TIME
 
 
 func setup(pad: Building) -> void:
 	profile = NpcProfile.new(Person.TYPE_DRIVER if randf() < 0.5 else Person.TYPE_RANGER)
 	home = pad
-	if _meshes.is_empty():
-		_meshes = [_body_mesh(), _rotor_mesh(), _tail_rotor_mesh()]
-	var body := MeshInstance3D.new()
-	body.mesh = _meshes[0]
-	add_child(body)
-	_rotor_mi = MeshInstance3D.new()
-	_rotor_mi.mesh = _meshes[1]
-	_rotor_mi.position = Vector3(0, 3.08, -0.64)
-	add_child(_rotor_mi)
-	_tail_mi = MeshInstance3D.new()
-	_tail_mi.mesh = _meshes[2]
-	_tail_mi.position = Vector3(0.22, 2.25, -5.35)
-	add_child(_tail_mi)
+	_build_model()
 	if _meshes.size() < 5:
 		_meshes.append(_gun_mesh())
 		_meshes.append(_barrel_mesh())
@@ -342,8 +322,7 @@ func sim_tick(tick: float) -> void:
 		_tilt = Vector3(rotation.x, _heading, _roll)
 	_tilt_was = _tilt
 	_work(tick * Player.work_boost(self))
-	# Nose down into the way it is going (a positive turn about X dips +Z).
-	_tilt = Vector3(Vector2(_vel.x, _vel.z).length() / CRUISE_SPEED * 0.22, _heading, _roll)
+	_lean(_roll)
 	_carry()
 	_ease.ticked()
 
@@ -377,20 +356,9 @@ func _carry() -> void:
 func draw_frame(delta: float, alpha: float) -> void:
 	var manual := pilot != null and task.is_empty()
 	if not manual and not _flown:
-		_ease.draw(alpha)
-		if alpha < 1.0 and _ease.stamp == Sim.tick:
-			rotation = Vector3(lerpf(_tilt_was.x, _tilt.x, alpha), lerp_angle(_tilt_was.y, _tilt.y, alpha), lerpf(_tilt_was.z, _tilt.z, alpha))
-		elif rotation != _tilt:
-			rotation = _tilt
+		_draw_flight(alpha)
 	# The rotors turn while the game runs (and in real time under the owner).
-	var turning := rotor > 0.0 and (manual or Game.sim_dt(delta) > 0.0)
-	if turning:
-		var spin := rotor * 38.0
-		_rotor_mi.rotation.y = wrapf(_rotor_mi.rotation.y + spin * delta, 0.0, TAU)
-		_tail_mi.rotation.x = wrapf(_tail_mi.rotation.x + spin * 2.6 * delta, 0.0, TAU)
-	if turning or _spun or _sound:
-		_update_sound()
-	_spun = turning
+	_spin(delta, rotor > 0.0 and (manual or Game.sim_dt(delta) > 0.0))
 
 
 ## The owner aboard: his flying in real time whatever the game's speed
@@ -423,17 +391,6 @@ func _process(delta: float) -> void:
 	rotation = Vector3(speed / CRUISE_SPEED * 0.22, _heading, _roll)
 	_work_gun(minf(delta, 0.1), true)
 	_carry()
-
-
-func _update_sound() -> void:
-	var want := rotor > 0.02
-	if want and not _sound:
-		Audio.attach_loop(self, "rotor", -20.0, 0.6)
-	elif not want and _sound:
-		Audio.detach_loop(self)
-	_sound = want
-	if want:
-		Audio.set_loop(self, lerpf(-20.0, 0.0, rotor), lerpf(0.6, 1.0, rotor))
 
 
 func _work(dt: float) -> void:
@@ -577,60 +534,7 @@ func _work_tranq(dt: float) -> void:
 
 # --- Flying ----------------------------------------------------------------------
 
-func _ground(x: float, z: float) -> float:
-	return maxf(Game.terrain.height_at(x, z), Game.WATER_LEVEL)
-
-
-func _set_goal(p: Vector3, land: bool) -> void:
-	_goal = p
-	_land = land
-
-
-func _flat_to_goal() -> Vector2:
-	return Vector2(_goal.x - position.x, _goal.z - position.z)
-
-
-## Flies toward _goal. True once there (landed, if landing).
-func _fly(dt: float) -> bool:
-	var ground := _ground(position.x, position.z)
-	var on_ground := position.y <= ground + 0.05
-	var to := _flat_to_goal()
-	var dist := to.length()
-	if on_ground and dist < 1.0 and absf(position.y - _goal.y) < 0.3:
-		return true
-	# Spin up before lifting off.
-	if rotor < 1.0:
-		rotor = minf(1.0, rotor + dt / SPOOL_TIME)
-		if on_ground:
-			return false
-	# Across: speed up to cruise, slow down to arrive.
-	var want := Vector2.ZERO
-	if dist > 0.05:
-		want = to / dist * minf(CRUISE_SPEED, sqrt(2.0 * ACCEL * dist) * 0.9)
-	var hv := Vector2(_vel.x, _vel.z)
-	hv = hv.move_toward(want, ACCEL * 1.5 * dt)
-	if hv.length() > dist / maxf(dt, 0.001):
-		hv = to / maxf(dt, 0.001)
-	# Up and down: cruise well above the ground (and what's ahead), come down to
-	# the goal's height near it, and only touch down once right over the spot.
-	var alt := _goal.y
-	if dist > 30.0:
-		var ahead := position + Vector3(to.x, 0, to.y) / dist * minf(dist, 60.0)
-		alt = maxf(alt, maxf(ground, _ground(ahead.x, ahead.z)) + CRUISE_HEIGHT)
-	elif _land and dist > 2.0:
-		alt = maxf(_goal.y + 6.0, ground + 4.0)
-	var vy := clampf((alt - position.y) * 1.5, -CLIMB * (0.6 if _land and dist < 2.0 else 1.0), CLIMB)
-	_vel = Vector3(hv.x, vy, hv.y)
-	position += _vel * dt
-	position.y = maxf(position.y, _ground(position.x, position.z))
-	if hv.length() > 2.0:
-		_heading = lerp_angle(_heading, atan2(hv.x, hv.y), minf(1.0, dt * 2.5))
-	var there := _flat_to_goal().length() < 1.0 and absf(position.y - _goal.y) < 0.4
-	if there and _land:
-		position.y = _goal.y
-		_vel = Vector3.ZERO
-	return there
-
+# The flight itself (`_fly`, `_ground`, `_set_goal`) is Rotorcraft's.
 
 ## The lowest it may be at (x, z) with the owner flying: the ground or the sea,
 ## and well clear of buildings (other than a helipad) and trees.
@@ -896,12 +800,6 @@ func _offshore() -> Vector3:
 
 # --- Meshes ----------------------------------------------------------------------
 
-## A light twin-skid helicopter: white with a park-green band, a dark canopy,
-## an orange tail and the green first-aid cross on the doors. Faces +Z.
-static func _body_mesh() -> ArrayMesh:
-	return ParkArt.mesh("helicopter")
-
-
 ## The gun's cradle and motor under the nose, pointing +Z.
 static func _gun_mesh() -> ArrayMesh:
 	var mb := MeshBuilder.new()
@@ -929,25 +827,3 @@ static func _barrel_mesh() -> ArrayMesh:
 	return mb.commit()
 
 
-## Four blades and a hub (spun about Y by the helicopter).
-static func _rotor_mesh() -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	var dark := Color(0.12, 0.12, 0.13)
-	mb.mat = Tex.S_METAL
-	mb.add_cylinder(Transform3D(Basis(), Vector3(0, -0.05, 0)), 0.22, 0.18, 0.2, 6, Color(0.6, 0.62, 0.65))
-	for k in 2:
-		var b := Basis(Vector3.UP, k * PI * 0.5)
-		mb.add_box(Transform3D(b, Vector3(0, 0.05, 0)), Vector3(0.24, 0.04, ROTOR_RADIUS * 2.0), dark)
-		# Yellow tips, so the turning disk reads from above.
-		for s: float in [-1.0, 1.0]:
-			mb.add_box(Transform3D(b, Vector3(0, 0.06, s * (ROTOR_RADIUS - 0.25))), Vector3(0.25, 0.045, 0.5), Color(0.95, 0.8, 0.15))
-	return mb.commit()
-
-
-## Two small blades turning about X, on the left of the fin.
-static func _tail_rotor_mesh() -> ArrayMesh:
-	var mb := MeshBuilder.new()
-	mb.mat = Tex.S_METAL
-	mb.add_box(Transform3D(), Vector3(0.04, 1.2, 0.14), Color(0.12, 0.12, 0.13))
-	mb.add_box(Transform3D(), Vector3(0.08, 0.16, 0.16), Color(0.6, 0.62, 0.65))
-	return mb.commit()
