@@ -6,8 +6,9 @@ The park's map as the native library holds it: the ground, what lies on each cel
 |---|---|
 | `native/src/map.zig` | `Map`: the grids and every question, plain Zig over them |
 | `native/src/height_field.zig` | `HeightField`: `Terrain.height_at` |
-| `native/src/map_kernel.zig` | `MapKernel` (version 3): the script's side, which writes the map and asks one question at a time |
-| `scripts/world/park_map.gd`, `terrain.gd` | the writers: every write is told to the library as it is made |
+| `native/src/map_kernel.zig` | `MapKernel` (version 4): the script's side, which writes the map, asks one question at a time and has the graphs built |
+| `scripts/world/park_map.gd`, `terrain.gd` | the writers: every write is told to the library as it is made. Their own questions (`ground_y`, `can_step`, `sight`, the regions ...) are the library's answers since 2026-12-13 |
+| `scripts/map_ref.gd` | `MapRef`: the same questions in GDScript as they were, for the test only |
 | `scripts/native_test.gd` | `--nativetest`: every answer against its GDScript, to the bit |
 
 ## For a kernel: how to ask
@@ -106,13 +107,46 @@ A fence's health is not here (only whether it stands and its kind). Damage goes 
 
 Path finding stays the engine's `AStar2D` (the map's graphs), asked from the script.
 
+### The graphs (reads, main thread: they call the engine)
+
+| Zig | Stands in for | Notes |
+|---|---|---|
+| `graphPoints(sink, from, to)` | the first loop of `ParkMap.rebuild_all` | rows `from` to `to` of cells: a point of the dinosaurs' graph for every cell, of the staff's and the guests' for path cells, vehicles shut out or not, roads cheap to drive. `sink` makes the engine's calls (`GraphSink` in `map_kernel.zig`: `AStar2D.add_point`, `AStarGrid2D.set_point_solid`, `set_point_weight_scale`) |
+| `graphLinks(sink, from, to)` | its second loop | the links of those rows, in the script's order (`connect_points`) |
+| `fenceEdges(out)` | `ParkMap.all_fence_edges` | every fenced edge as `x | z << 12 | dir << 24`, in the script's order |
+
 ### Not in the library (ask F if a kernel needs one)
 
 `rock`, `litter` (and `litter_near`), which building stands on a cell (only that one does: `BUILT`), `viewing_bonus`, fence health, `hand_gates`, bends of roads (`bend_code`), the tour route, `region_tree_share`. Adding a grid is cheap: say what the kernel asks and how often.
 
 ## For the script: `MapKernel`
 
-`Terrain._kernel` (`ParkMap._k` is the same object) is the park's `MapKernel`, which reads and writes the world's map after `Terrain.join_world()`. A terrain outside the park (a preview, a test) has a map of its own. Methods, all snake case: the questions above one at a time (`height_at`, `heights_at` for a batch, `ground_y`, `road_y`, `cell_center`, `raycast` (x is not a number for no hit), `flags_at`, `walkable`, `can_step`, `fenced`, `may_step`, `nearest_walkable` (the cell's index or -1), `tree_fraction`, `giant_near`, `sight`, `region_at`), the regions whole (`region_grid`, `region_info`, `sea_grid`), the counters (`rev`, `ground_rev`, `cells_rev`, `tree_rev`, `fence_rev`, `region_rev`), the writers (`set_heights`, `patch_heights`, `set_water_level`, `set_cells`, `set_fences`, `set_cell`, `set_edge`, `set_trees`, `regions_stale`) and the checks (`cells_drift`, `fences_drift`, `heights_drift`). A call from GDScript costs about 0.12 to 0.15 µs whatever it asks.
+`Terrain._kernel` (`ParkMap._k` is the same object) is the park's `MapKernel`, which reads and writes the world's map after `Terrain.join_world()`. A terrain outside the park (a preview, a test) has a map of its own. Methods, all snake case: the questions above one at a time (`height_at`, `heights_at` for a batch, `ground_y`, `road_y`, `cell_center`, `raycast` (x is not a number for no hit), `flags_at`, `walkable`, `visitor_cell`, `staff_cell`, `drivable`, `can_step`, `can_step_ortho`, `fenced`, `may_step`, `nearest_walkable` (the cell's index or -1), `tree_fraction`, `giant_near`, `sight`, `region_at`), the regions whole (`region_grid`, `region_info`, `sea_grid`), the counters (`rev`, `ground_rev`, `cells_rev`, `tree_rev`, `fence_rev`, `region_rev`, `layout_rev` = cells + fences), the writers (`set_heights`, `patch_heights`, `set_water_level`, `set_cells`, `set_fences`, `set_cell`, `set_edge`, `set_trees`, `regions_stale`), the rebuild (`water_from_heights`, `graph_points`, `graph_links`, `fence_edges`) and the checks (`cells_drift`, `fences_drift`, `heights_drift`). A call from GDScript costs about 0.12 to 0.15 µs whatever it asks.
+
+### The script's own questions (since 2026-12-13)
+
+Nothing changes for a GDScript caller: `map.ground_y(x, z)`, `map.can_step(a, b)`, `map.sight(eye, target)`, `map.region_of(c)`, `terrain.raycast(...)` and the rest keep their names, arguments and answers. Inside, each is now one call into the library:
+
+- `ground_y`, `road_y`, `cell_center`, `is_walkable`, `is_visitor_cell`, `is_staff_cell`, `is_drivable`, `nearest_walkable`, `can_step`, `can_step_ortho`, `fenced`, `giant_near`, `tree_fraction`, `sight`, `Terrain.height_at`, `Terrain.raycast`: the library's answer.
+- The regions: `ensure_regions()` fetches the library's flood (`region_grid`, `sea_grid`, `region_info`) into the script's `region`, `sea`, `region_cells`, `region_shore`, `fresh_shore`, `region_public`, `region_weak`, `region_largest`. So the ids are the same on both sides, always: `set_cell` and `set_edge` answer 1 when the write made the library's regions stale, and the script marks its own stale with it. A kernel's `regionOf` and the script's `region_of` never disagree.
+- `access_cells(b, kind)` is remembered a building (`_access`), until a cell or a fence changes (`layout_rev`) or the building moves. It was the costliest map question a guest asked (27 µs), asked again on every choice of somewhere to go.
+- `all_fence_edges()` comes from the library.
+- Still GDScript, because they are asked seldom or read things the library does not hold: `fence_between` (fence kinds as the script's enum), `_deck_open`, `_visitor_reachable`, `is_fresh`, `is_sea`, `drink_shore`, the bridge planners, the fence health.
+- The script's `sight` keeps nothing (the cache is gone: `map._sight_cache.clear()` is a harmless leftover for the tests that call it).
+
+**Whoever changes a rule of the map changes it in `native/src/map.zig` and in `scripts/map_ref.gd`**, and `--nativetest` says whether the two agree. The GDScript in `park_map.gd` is no longer where the rule lives.
+
+### The rebuild, in steps
+
+`map.rebuild_all()` (a load, a migration, the tests) rebuilds the water flags and the three graphs and the vehicles' grid. The library makes every point and link from its own copy of the cells, through the engine's own `add_point` and `connect_points`, in the order the script made them, so the graphs are the same to the link (`--nativetest` compares them, order and all).
+
+It can be taken in steps with a frame between them: `map.rebuild_begin()`, then `map.rebuild_step()` until it answers false (`map.rebuild_progress()` is 0 to 1, `map.rebuild_steps()` how many there will be). A step is `REBUILD_CELLS` = 8,192 cells' links (32 rows of a 256-cell map) or twice as many cells' points. The graphs are whole only after the last step: nothing may ask for a route in between. `await map.rebuild_staged(from_part)` does that for the loading screen (`Loading.part`), and is what `main` calls when a park starts.
+
+What it gains is the frame, not the total: 12 steps of at most 14 ms where there was one stall of 150 to 215 ms. The total only fell from about 152 to 135 ms on the showcase, because nearly all of it is the engine's own bookkeeping for a point a cell and several links a cell (`add_point` about 0.2 µs, `connect_points` about 0.4 µs each, and 14 ms to empty a full graph). The only way under that floor is not to build the dinosaurs' graph at all: a grid search of the library's own over `canStep` (see "Recommended" below).
+
+### Threads and the terrain (contract with workstream B)
+
+`Terrain.new()` and `Terrain.generate(cells, seed)` are safe on a worker thread: they touch no node in the tree and make no rendering-server call, and a terrain that has not joined the world (`join_world()`) has a `MapKernel` and a map of its own, so nothing it writes is the running park's. B's island worker relies on it and `--cells=128 --staged --loadtest` checks it. Keep it so: no mesh, material or scene-tree call in `_init` or `generate`, and nothing in them that reads `Game.map` or `world.get().map`. `join_world()`, `_build_chunk` and everything of `ParkMap` are main thread only.
 
 ### Writing the map from GDScript
 
@@ -128,30 +162,54 @@ The safety net: every 32 ticks `ParkMap` compares one of the three parts (cells,
 
 ## Tests
 
-- `--nativetest` (a new 256-cell island) and `--showcase --nativetest` (the showcase park: 164 buildings, 765 fence sections, 227 bridge cells, 16 regions) compare about 4.5 million answers each with the script's: every cell's bits, `can_step` / `fenced` / `may_step` from every cell to its neighbors, the ground under thousands of points and over every bridge cell, cell centers, trees, sight lines, rays and the regions' every list. Then the test makes every kind of edit on a block of open ground (leveling, paths, a gate, bollards, an exhibit of fence with a divider, fences upgraded, battered down, mended and removed, trees, giants, rocks, a road, two footbridges over it, tour track, a canal dug across all of them, four bridges over the canal, three buildings, a demolition, the terrain brushes, removals, a bus line, the old-park migrations, a save and load) and compares again after each. Both must print `NATIVETEST PASS` with no line `FAILED`.
-- A reference in GDScript stays for each question: the functions of `ParkMap` and `Terrain` themselves, `ParkMap.sight_gd` (the line walked with nothing remembered) and `Terrain.height_at_gd`.
+- `--nativetest` (a new 256-cell island) and `--showcase --nativetest` (the showcase park: 164 buildings, 765 fence sections, 227 bridge cells, 16 regions) compare about 7 million answers each with the GDScript reference (`MapRef`): every cell's bits, `can_step` / `fenced` / `may_step` from every cell to its neighbors, the ground under thousands of points and over every bridge cell, cell centers, trees, sight lines, rays, the regions' every list, every building's `access_cells`, the fence edges, and the three graphs and the vehicles' grid point for point and link for link (in the script's order after a rebuild, as sets where the game kept them up edit by edit). The game's own functions are what is compared, so the test holds the whole road from `map.can_step(a, b)` to the library. Then the test makes every kind of edit on a block of open ground (leveling, paths, a gate, bollards, an exhibit of fence with a divider, fences upgraded, battered down, mended and removed, trees, giants, rocks, a road, two footbridges over it, tour track, a canal dug across all of them, four bridges over the canal, three buildings, a demolition, the terrain brushes, removals, a bus line, the old-park migrations, a save and load) and compares again after each. Then `rebuild_all()` and the rebuild in steps (the same graphs, the step count, the progress rising from 0 to 1, no drift). Both must print `NATIVETEST PASS` with no line `FAILED`.
+- The reference in GDScript for each question is `scripts/map_ref.gd` (`MapRef.new(map)`: the functions as `ParkMap` had them, reading the script's own arrays, with `flood()` for the regions and `rebuild(...)` for the graphs) and `Terrain.height_at_gd`. The game never calls them.
 
 ## Measured
 
-Cloud container, headless, `--showcase --nativetest`, the `NATIVE map speed` lines (2026-12-12). One question at a time as the script asks it; inside a kernel the call's 0.12 µs is not paid either.
+Cloud container (about 1.6 times the laptop `mjapc`), headless, 2026-12-12 and 13. Nothing here has been measured on Matt's machines.
 
-| Question | GDScript | Library, called from GDScript |
+**A question at a time**, `--showcase --nativetest`, the `NATIVE map speed` lines. "Before" is the script's own function on dev cd07f9b (the first part's run), "now" the same call in the game today, "in a kernel" the library asked straight from GDScript (a kernel in Zig does not pay the 0.12 µs of the call either).
+
+| Question | Before | Now | In a kernel, at most |
+|---|---|---|---|
+| `ground_y` | 570 ns | 221 ns | 121 ns |
+| `is_walkable` | 606 ns | 191 ns | 108 ns |
+| `can_step` (diagonal) | 4,790 ns | 252 ns | 138 ns |
+| `fenced` | 510 ns | 223 ns | 149 ns |
+| `nearest_walkable` (radius 6) | about 14,800 ns | 334 ns | 166 ns |
+| `tree_fraction` (6 cells round) | 13,188 ns | 352 ns | 309 ns |
+| `sight` (10 to 80 m, walked) | 7,627 ns | 466 ns | 324 ns |
+| `raycast` (60 m up, 400 m) | 35,860 ns | 2,440 ns | 1,995 ns |
+| `access_cells` (164 buildings) | 25,220 ns | 1,140 ns remembered (20,835 the first time) | |
+| the regions flooded (256 cells, 16 regions) | 43.1 to 54 ms | 0.79 ms (`ensure_regions`) | 0.68 ms |
+| `rebuild_all` (showcase) | 152 to 214 ms in one frame | 135 ms, or 12 steps of at most 14.3 ms (start 19, end 8.5) | |
+
+**A frame**, `godot --headless --path . --fixed-fps 60 -- <scene> --framecost=1500`, the mean frame and the system's `COST` line, dev 43b7cd6 without and with the script's questions on the library, two runs each, run in turn on the same machine (the cloud's frame time moves by 2 ms from hour to hour, so only runs side by side compare):
+
+| Scene | Before | After |
 |---|---|---|
-| `ground_y` | 570 ns | 140 ns |
-| `is_walkable` | 606 ns | 118 ns |
-| `can_step` (diagonal) | 4,790 ns | 144 ns |
-| `fenced` | 510 ns | 135 ns |
-| `tree_fraction` (6 cells round) | 13,188 ns | 272 ns |
-| `sight` (10 to 80 m, walked) | 7,627 ns | 375 ns |
-| `raycast` (60 m up, 400 m) | 35,860 ns | 2,345 ns |
-| the regions flooded (256 cells, 16 regions) | 43.1 ms | 0.65 ms |
+| Showcase, 1,000 guests: `--showcase --crowd=1000` | 14.53 and 14.37 ms (guests 10.22 and 10.07) | 13.91 and 13.40 ms (guests 9.76 and 9.45) |
+| Full reserve at 4x: `--reserve --cells=384 --stock --stockx=4 --livestock=65 --speed=4` | 25.39 and 27.00 ms (animals 21.88 and 23.24), worst frame 109 and 105 | 24.49 and 24.14 ms (animals 20.95 and 20.53), worst frame 96 and 82 |
 
-The upkeep: telling the library of one cell 0.15 µs, comparing everything (`drift`) 0.2 ms on 256 cells (cells 0.04, fences 0.14, heights 0.02), handing everything over again (`touch`) 0.45 ms.
+So about 0.8 ms a frame on the showcase (5%) and 1.9 ms on the reserve (7%), all of it in the guests' and the animals' own lines: the map has no cost of its own to speak of (its tick, the drift check, is 0.01 ms of the `world` line). The larger gain is still to come and is not F's to make: once C's guests and D's animals are stepped by kernels, they ask in Zig at the right-hand column's cost or less, in batches, on any thread.
+
+**A park starting**, `--showcase --loadtime --simtest=6 --staged` and `--cells=256 --loadtime --simtest=6 --staged`, the `LOADFRAMES` line: the "survey" stage was one frame of 165 to 265 ms (B's figures, `docs/perf/render-thread.md`); now no frame of it is over 100 ms (the showcase's slow frames left are "park" 142 to 147 and the park's first two frames; a new park has none over 100).
+
+The upkeep: telling the library of one cell 0.15 µs, comparing everything (`drift`) 0.18 ms on 256 cells (cells 0.04, fences 0.12, heights 0.02), handing everything over again (`touch`) 0.5 ms.
 
 Before the port (dev cd07f9b, instrumented profile, wrappers inflate small functions about twofold): the showcase with 1,000 guests asked `ground_y` 388 times a frame (1.24 ms with what it calls), `height_at` 590, `sight` 46 (0.74 ms), `road_y` 82, `cell_center` 56. The full reserve at 4x (376 dinosaurs, 1,040 livestock) asked `is_walkable` 938 times a frame, `region_of` 584, `ground_y` 678, `can_step` 260 (3.5 ms with what it calls), `can_step_ortho` 342, `fence_between` 489. `--bench` (frame 10): the showcase's regions 43.1 ms, graphs (`rebuild_all`) 213.7 ms. Reserve of 384 cells: regions 84.7 ms, graphs 417.8 ms.
 
 ## Choices made here (F's, not asked of Matt)
 
 - The library keeps its own copy of the grids, told of each write, instead of sharing the script's arrays and syncing before use: a kernel never has to wonder whether the map is current.
-- `sight` remembers nothing natively (see above). Seeded runs shift a little when the script's `sight` moves onto it.
+- `sight` remembers nothing (see above), in the library and since 2026-12-13 in the script. Seeded runs shifted a little with it: a guest's look is now the true line every time.
 - `MAP FAIL` fails a test: a stale native map is a wrong answer waiting to happen.
+- The GDScript originals moved out of `park_map.gd` into a test-only file (`map_ref.gd`) instead of staying beside the live code as `*_gd` twins: one place where the rule lives, and the plan's "no GDScript twins except as test references".
+- No batch forms beyond `heights_at`: the GDScript callers left ask one question here and one there, not runs of them (the profile above), and those that ask in bulk (guests, animals) are moving into kernels that ask in Zig. A batch form is cheap to add when a caller shows up that needs one.
+- The rebuild was cut into steps instead of made faster, because the engine's graph is the cost.
+
+## Recommended, not done (they need a yes)
+
+- **Dinosaurs' routes without the engine's graph.** The dinosaurs' `AStar2D` has a point a cell and about four links a cell. It is what a load's rebuild spends nearly all its time on (135 ms on 256 cells; 418 ms on a 384-cell reserve before this work, not measured since), and it is kept in step edit by edit (`_refresh_dino_graph`: every edit that opens or shuts a step connects or disconnects links). A grid A* in the library over `canStep` would need no graph at all, could run inside a job on any thread, and would leave the rebuild the two small graphs of the paths. The plan's contract says path finding stays the engine's, so this is a change to the plan: A's and Matt's call. Its three callers are `Dinosaur`, `Stock` and `StaffWalker` (`get_id_path`), so the routes would change slightly (ties between equal paths), and seeded runs with them.
+

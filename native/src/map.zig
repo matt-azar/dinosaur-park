@@ -105,7 +105,7 @@ const Info = struct {
 };
 
 /// A list that grows, on the engine's allocator.
-fn List(comptime T: type) type {
+pub fn List(comptime T: type) type {
     return struct {
         buf: []T = &.{},
         len: usize = 0,
@@ -157,39 +157,6 @@ inline fn lerp(a: f64, b: f64, t: f64) f64 {
 inline fn toInt(v: f64) i64 {
     if (!(v > -9.0e18 and v < 9.0e18)) return std.math.minInt(i64);
     return @intFromFloat(v);
-}
-
-fn ElemOf(comptime A: type) type {
-    return switch (A) {
-        gd.PackedFloat32Array => f32,
-        gd.PackedByteArray => u8,
-        gd.PackedInt32Array => i32,
-        gd.PackedVector2Array => gd.Vector2,
-        else => @compileError("view: not a packed array the map reads"),
-    };
-}
-
-/// What a packed array holds, to read only. (The binding's `items()` asks
-/// the engine for a pointer to write through, and the engine first copies an
-/// array the script still holds: a whole grid for every call that takes one.)
-pub fn view(arr: anytype) []const ElemOf(@TypeOf(arr.*)) {
-    const A = @TypeOf(arr.*);
-    const Elem = ElemOf(A);
-    const n = arr.len();
-    if (n == 0) return &.{};
-    const Index = ?*const fn (?*const anyopaque, i64) callconv(.c) ?*const anyopaque;
-    const S = struct {
-        var index: Index = null;
-    };
-    if (S.index == null) S.index = gd.proc(Index, switch (A) {
-        gd.PackedFloat32Array => "packed_float32_array_operator_index_const",
-        gd.PackedByteArray => "packed_byte_array_operator_index_const",
-        gd.PackedInt32Array => "packed_int32_array_operator_index_const",
-        gd.PackedVector2Array => "packed_vector2_array_operator_index_const",
-        else => unreachable,
-    });
-    const p: [*]const Elem = @ptrCast(@alignCast(S.index.?(arr, 0)));
-    return p[0..n];
 }
 
 pub const Map = struct {
@@ -308,7 +275,7 @@ pub const Map = struct {
         if (n < 0 or heights.len() != @as(usize, @intCast((n + 1) * (n + 1)))) return false;
         self.heights.deinit();
         self.heights = heights.share();
-        self.field = .{ .heights = view(&self.heights), .n = n, .cell = cell };
+        self.field = .{ .heights = self.heights.items(), .n = n, .cell = cell };
         self.rev += 1;
         self.ground_rev += 1;
         return true;
@@ -325,7 +292,7 @@ pub const Map = struct {
         const az: usize = @intCast(@max(0, @min(n, z0)));
         const bz: usize = @intCast(@max(0, @min(n, z1)));
         if (ax > bx or az > bz) return true;
-        const src = view(heights);
+        const src = heights.items();
         const dst = self.heights.itemsMut(); // ours alone: the script wrote its own, or the engine copies them now
         if (src.ptr != dst.ptr) {
             var z = az;
@@ -410,17 +377,23 @@ pub const Map = struct {
         self.regions_dirty = true;
         return true;
     }
-    /// One cell as it now is: `bits` are WATER..TRACK_MID.
-    pub fn setCell(self: *Map, i: i64, bits: u8, bridge: u8, tree: u8, deck: f32) void {
-        if (i < 0 or i >= self.n * self.n) return;
+    /// One cell as it now is: `bits` are WATER..TRACK_MID. True if the
+    /// regions are stale by it (the script then marks its own, so the two
+    /// are flooded again together and their ids agree).
+    pub fn setCell(self: *Map, i: i64, bits: u8, bridge: u8, tree: u8, deck: f32) bool {
+        if (i < 0 or i >= self.n * self.n) return false;
         const at: usize = @intCast(i);
         const now = (bits & ~WALK) | walkBit(bits, bridge);
         const was = self.flags[at];
+        var stale = false;
         if (was != now or self.bridge[at] != bridge or self.deck[at] != deck) {
             // Regions follow where animals can stand (a road under a
             // footbridge is in that bit), where guests can, the water beside
             // them and the decks guests cross by. Road and track alone do not.
-            if (((was ^ now) & (WALK | WATER | PATH | BUILT | BOLLARD)) != 0 or self.bridge[at] != bridge) self.regions_dirty = true;
+            if (((was ^ now) & (WALK | WATER | PATH | BUILT | BOLLARD)) != 0 or self.bridge[at] != bridge) {
+                self.regions_dirty = true;
+                stale = true;
+            }
             self.flags[at] = now;
             self.bridge[at] = bridge;
             self.deck[at] = deck;
@@ -432,18 +405,21 @@ pub const Map = struct {
             self.tree_rev += 1;
             self.rev += 1;
         }
+        return stale;
     }
     /// One fence edge: `dir` 0 an edge of `fence_h`, 1 of `fence_v`, `at` its
-    /// index there, `state` FENCE_NONE or the kind + 1.
-    pub fn setEdge(self: *Map, dir: i64, at: i64, state: u8) void {
+    /// index there, `state` FENCE_NONE or the kind + 1. True if the regions
+    /// are stale by it.
+    pub fn setEdge(self: *Map, dir: i64, at: i64, state: u8) bool {
         const edges = if (dir == 0) self.fence_h else self.fence_v;
-        if (at < 0 or at >= @as(i64, @intCast(edges.len))) return;
+        if (at < 0 or at >= @as(i64, @intCast(edges.len))) return false;
         const e = &edges[@intCast(at)];
-        if (e.* == state) return;
+        if (e.* == state) return false;
         e.* = state;
         self.fence_rev += 1;
         self.rev += 1;
         self.regions_dirty = true;
+        return true;
     }
     /// All the trees again (the script wrote its `tree` array directly).
     pub fn setTrees(self: *Map, tree: []const u8) bool {
@@ -781,6 +757,95 @@ pub const Map = struct {
         if (bi == 0 and bj == 0) return true;
         if (bi != 0 and ((bi & BRIDGE_ALONG_Z) != 0) != step_z) return false;
         return bj == 0 or ((bj & BRIDGE_ALONG_Z) != 0) == step_z;
+    }
+
+    // --- The path graphs ---------------------------------------------------------------
+
+    /// ParkMap.rebuild_all's points, cell by cell in its order: every cell
+    /// is a point of the dinosaurs' graph, vehicles are shut out of it or
+    /// not, and a path cell is a point of the staff's graph and (with no
+    /// bollard) of the guests'. A road cell is cheap to drive. Rows `from` to
+    /// `to` (not `to` itself). `sink` makes the engine's calls
+    /// (map_kernel.zig), or counts them (a test).
+    pub fn graphPoints(self: *const Map, sink: anytype, from: usize, to: usize) void {
+        const n: usize = @intCast(self.n);
+        for (from..@min(to, n)) |z| {
+            for (0..n) |x| {
+                const i = z * n + x;
+                const f = self.flags[i];
+                sink.dinoPoint(i, x, z);
+                sink.solid(x, z, (f & WALK) == 0 and (self.bridge[i] & 3) < BRIDGE_ROAD);
+                if (self.visitorAt(i)) sink.visitorPoint(i, x, z);
+                if (self.staffAt(i)) sink.staffPoint(i, x, z);
+                if ((f & ROAD) != 0) sink.roadWeight(x, z);
+            }
+        }
+    }
+    /// ParkMap.rebuild_all's links for the cells of rows `from` to `to` (not
+    /// `to` itself), in its order: a dinosaur's steps east and south and the
+    /// two diagonals to the south (both side routes open, so nothing squeezes
+    /// past a fence corner), then the steps of staff and of guests along
+    /// paths, which enter and leave a bridge only at its ends.
+    pub fn graphLinks(self: *const Map, sink: anytype, from: usize, to: usize) void {
+        const n: usize = @intCast(self.n);
+        const n1 = n + 1;
+        for (from..@min(to, n)) |z| {
+            for (0..n) |x| {
+                const i = z * n + x;
+                const walk = (self.flags[i] & WALK) != 0;
+                const stf = self.staffAt(i);
+                if (!walk and !stf) continue;
+                if (walk) {
+                    const e = self.openEast(x, z);
+                    if (e) sink.dinoLink(i, i + 1);
+                    if (self.openSouth(x, z)) {
+                        sink.dinoLink(i, i + n);
+                        if (e and self.openSouth(x + 1, z) and self.openEast(x, z + 1)) sink.dinoLink(i, i + n + 1);
+                        if (x > 0 and self.openEast(x - 1, z) and self.openSouth(x - 1, z) and self.openEast(x - 1, z + 1)) sink.dinoLink(i, i + n - 1);
+                    }
+                }
+                if (!stf) continue;
+                if (x < n - 1 and self.staffAt(i + 1) and self.fence_v[z * n1 + x + 1] == FENCE_NONE and self.deckOpen(i, i + 1, false)) {
+                    sink.staffLink(i, i + 1);
+                    if (self.visitorAt(i) and self.visitorAt(i + 1)) sink.visitorLink(i, i + 1);
+                }
+                if (z < n - 1 and self.staffAt(i + n) and self.fence_h[(z + 1) * n + x] == FENCE_NONE and self.deckOpen(i, i + n, true)) {
+                    sink.staffLink(i, i + n);
+                    if (self.visitorAt(i) and self.visitorAt(i + n)) sink.visitorLink(i, i + n);
+                }
+            }
+        }
+    }
+    /// A dinosaur may step from cell (x, z) to the one east of it.
+    inline fn openEast(self: *const Map, x: usize, z: usize) bool {
+        const n: usize = @intCast(self.n);
+        if (x + 1 >= n or z >= n) return false;
+        const i = z * n + x;
+        return (self.flags[i] & self.flags[i + 1] & WALK) != 0 and self.fence_v[z * (n + 1) + x + 1] == FENCE_NONE;
+    }
+    /// And to the one south of it.
+    inline fn openSouth(self: *const Map, x: usize, z: usize) bool {
+        const n: usize = @intCast(self.n);
+        if (z + 1 >= n or x >= n) return false;
+        const i = z * n + x;
+        return (self.flags[i] & self.flags[i + n] & WALK) != 0 and self.fence_h[(z + 1) * n + x] == FENCE_NONE;
+    }
+
+    /// ParkMap.all_fence_edges: every edge a fence stands on, the edges of
+    /// `fence_h` row by row and then those of `fence_v`, each as
+    /// x | z << 12 | dir << 24.
+    pub fn fenceEdges(self: *const Map, out: *List(i32)) void {
+        const n: usize = @intCast(self.n);
+        for (0..n + 1) |z| {
+            for (0..n) |x| {
+                if (self.fence_h[z * n + x] != FENCE_NONE) out.push(@intCast(x | z << 12));
+            }
+        }
+        for (0..n) |z| {
+            for (0..n + 1) |x| {
+                if (self.fence_v[z * (n + 1) + x] != FENCE_NONE) out.push(@intCast(x | z << 12 | 1 << 24));
+            }
+        }
     }
 
     // --- Sight -------------------------------------------------------------------------

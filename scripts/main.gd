@@ -2187,7 +2187,7 @@ func _ready() -> void:
 	elif not _island.is_empty():
 		map.load_dict(_island["map"])
 	if Loading.part(0.3): await Loading.frame()
-	map.rebuild_all()
+	await map.rebuild_staged(0.3)   # the graphs in steps, a frame between them when staged
 	Game.terrain = terrain
 	Game.map = map
 	_add_water()

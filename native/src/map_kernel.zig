@@ -11,14 +11,85 @@ const gd = @import("gdext.zig");
 const world = @import("world.zig");
 const map_zig = @import("map.zig");
 const Map = map_zig.Map;
-const view = map_zig.view;
 
 const Bytes = gd.PackedByteArray;
 const Floats = gd.PackedFloat32Array;
 const Ints = gd.PackedInt32Array;
 
+/// Makes the engine's calls for the map's graphs (`Map.graphPoints`,
+/// `graphLinks`): `AStar2D.add_point` and `connect_points`,
+/// `AStarGrid2D.set_point_solid` and `set_point_weight_scale`, looked up once
+/// by their hashes in the engine's extension_api.json (4.7).
+const GraphSink = struct {
+    dino: gd.Object,
+    visitor: gd.Object,
+    staff: gd.Object,
+    vehicles: gd.Object,
+
+    var add_point: gd.c.GDExtensionMethodBindPtr = null;
+    var connect_points: gd.c.GDExtensionMethodBindPtr = null;
+    var set_point_solid: gd.c.GDExtensionMethodBindPtr = null;
+    var set_point_weight_scale: gd.c.GDExtensionMethodBindPtr = null;
+
+    fn load() void {
+        if (set_point_weight_scale != null) return;
+        add_point = gd.methodBind("AStar2D", "add_point", 4074201818);
+        connect_points = gd.methodBind("AStar2D", "connect_points", 3710494224);
+        set_point_solid = gd.methodBind("AStarGrid2D", "set_point_solid", 1765703753);
+        set_point_weight_scale = gd.methodBind("AStarGrid2D", "set_point_weight_scale", 2262553149);
+    }
+    /// Where the engine keeps a cell: two 32-bit integers (Vector2i).
+    const Cell2 = extern struct { x: i32, y: i32 };
+
+    fn point(graph: gd.Object, i: usize, x: usize, z: usize) void {
+        const id: i64 = @intCast(i);
+        const at = gd.Vector2{ .x = @floatFromInt(x), .y = @floatFromInt(z) };
+        const weight: f64 = 1.0;
+        const args = [_]gd.c.GDExtensionConstTypePtr{ &id, &at, &weight };
+        gd.callBind(add_point, graph, &args, null);
+    }
+    fn link(graph: gd.Object, a: usize, b: usize) void {
+        const from: i64 = @intCast(a);
+        const to: i64 = @intCast(b);
+        const both: u8 = 1;
+        const args = [_]gd.c.GDExtensionConstTypePtr{ &from, &to, &both };
+        gd.callBind(connect_points, graph, &args, null);
+    }
+    pub fn dinoPoint(self: *GraphSink, i: usize, x: usize, z: usize) void {
+        point(self.dino, i, x, z);
+    }
+    pub fn visitorPoint(self: *GraphSink, i: usize, x: usize, z: usize) void {
+        point(self.visitor, i, x, z);
+    }
+    pub fn staffPoint(self: *GraphSink, i: usize, x: usize, z: usize) void {
+        point(self.staff, i, x, z);
+    }
+    pub fn solid(self: *GraphSink, x: usize, z: usize, shut: bool) void {
+        const at = Cell2{ .x = @intCast(x), .y = @intCast(z) };
+        const flag: u8 = @intFromBool(shut);
+        const args = [_]gd.c.GDExtensionConstTypePtr{ &at, &flag };
+        gd.callBind(set_point_solid, self.vehicles, &args, null);
+    }
+    /// A road cell: as cheap to drive as can be.
+    pub fn roadWeight(self: *GraphSink, x: usize, z: usize) void {
+        const at = Cell2{ .x = @intCast(x), .y = @intCast(z) };
+        const weight: f64 = 1.0;
+        const args = [_]gd.c.GDExtensionConstTypePtr{ &at, &weight };
+        gd.callBind(set_point_weight_scale, self.vehicles, &args, null);
+    }
+    pub fn dinoLink(self: *GraphSink, a: usize, b: usize) void {
+        link(self.dino, a, b);
+    }
+    pub fn staffLink(self: *GraphSink, a: usize, b: usize) void {
+        link(self.staff, a, b);
+    }
+    pub fn visitorLink(self: *GraphSink, a: usize, b: usize) void {
+        link(self.visitor, a, b);
+    }
+};
+
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 3;
+    pub const VERSION: i64 = 4;
 
     own: Map,
     shared: bool,
@@ -63,6 +134,12 @@ pub const MapKernel = struct {
     pub fn fenceRev(self: *MapKernel) i64 {
         return self.map().fence_rev;
     }
+    /// Goes up when what lies on a cell or a fence edge changes (not the
+    /// ground, nor the trees): what `ParkMap.access_cells` keeps its answers by.
+    pub fn layoutRev(self: *MapKernel) i64 {
+        const m = self.map();
+        return m.cells_rev + m.fence_rev;
+    }
     /// Floods the regions if they are stale, then how many floods there have been.
     pub fn regionRev(self: *MapKernel) i64 {
         const m = self.map();
@@ -86,48 +163,50 @@ pub const MapKernel = struct {
     }
     /// Every cell at once: ParkMap's arrays, n * n each. 1 if taken.
     pub fn setCells(self: *MapKernel, n: i64, water: *const Bytes, path: *const Bytes, road: *const Bytes, track: *const Bytes, track_mid: *const Bytes, bridge: *const Bytes, tree: *const Bytes, bollard: *const Bytes, built: *const Bytes, deck: *const Floats) i64 {
-        return @intFromBool(self.map().setCells(n, view(water), view(path), view(road), view(track), view(track_mid), view(bridge), view(tree), view(bollard), view(built), view(deck)));
+        return @intFromBool(self.map().setCells(n, water.items(), path.items(), road.items(), track.items(), track_mid.items(), bridge.items(), tree.items(), bollard.items(), built.items(), deck.items()));
     }
     /// Every fence edge at once: ParkMap's health and kind arrays. 1 if taken.
     pub fn setFences(self: *MapKernel, hp_h: *const Floats, hp_v: *const Floats, kind_h: *const Bytes, kind_v: *const Bytes) i64 {
-        return @intFromBool(self.map().setFences(view(hp_h), view(hp_v), view(kind_h), view(kind_v)));
+        return @intFromBool(self.map().setFences(hp_h.items(), hp_v.items(), kind_h.items(), kind_v.items()));
     }
     /// One cell as it now is. `cell` is the script's bytes for it, eight bits
     /// each from the lowest: water, path, road, track, built, bollard,
     /// track_mid (any but 0 counts as set, as in `set_cells`).
-    pub fn setCell(self: *MapKernel, i: i64, cell: i64, bridge: i64, tree: i64, deck: f64) void {
+    /// 1 if the regions are stale by it: the script then marks its own.
+    pub fn setCell(self: *MapKernel, i: i64, cell: i64, bridge: i64, tree: i64, deck: f64) i64 {
         const v: u64 = @bitCast(cell);
         var bits: u8 = 0;
         inline for (.{ map_zig.WATER, map_zig.PATH, map_zig.ROAD, map_zig.TRACK, map_zig.BUILT, map_zig.BOLLARD, map_zig.TRACK_MID }, 0..) |bit, k| {
             if ((v >> (8 * k)) & 0xff != 0) bits |= bit;
         }
-        self.map().setCell(i, bits, @truncate(@as(u64, @bitCast(bridge))), @truncate(@as(u64, @bitCast(tree))), @floatCast(deck));
+        return @intFromBool(self.map().setCell(i, bits, @truncate(@as(u64, @bitCast(bridge))), @truncate(@as(u64, @bitCast(tree))), @floatCast(deck)));
     }
     /// One fence edge: `dir` 0 an edge of fence_h, 1 of fence_v, `at` its
-    /// index there, `state` 0 for none or the kind + 1.
-    pub fn setEdge(self: *MapKernel, dir: i64, at: i64, state: i64) void {
-        self.map().setEdge(dir, at, @truncate(@as(u64, @bitCast(state))));
+    /// index there, `state` 0 for none or the kind + 1. 1 if the regions are
+    /// stale by it.
+    pub fn setEdge(self: *MapKernel, dir: i64, at: i64, state: i64) i64 {
+        return @intFromBool(self.map().setEdge(dir, at, @truncate(@as(u64, @bitCast(state)))));
     }
     /// All the trees again. 1 if taken.
     pub fn setTrees(self: *MapKernel, tree: *const Bytes) i64 {
-        return @intFromBool(self.map().setTrees(view(tree)));
+        return @intFromBool(self.map().setTrees(tree.items()));
     }
     /// The regions must be flooded again, and where guests come in: the two
     /// gates' cells (index, or -1) and the bus stops' pavement cells.
     pub fn regionsStale(self: *MapKernel, gate: i64, gate2: i64, links: *const Ints) void {
-        self.map().regionsStale(gate, gate2, view(links));
+        self.map().regionsStale(gate, gate2, links.items());
     }
 
     // --- Checks: is the map what the script's arrays say? (map.zig, `cellsDrift`) ---
 
     pub fn cellsDrift(self: *MapKernel, water: *const Bytes, path: *const Bytes, road: *const Bytes, track: *const Bytes, track_mid: *const Bytes, bridge: *const Bytes, tree: *const Bytes, bollard: *const Bytes, built: *const Bytes, deck: *const Floats) i64 {
-        return self.map().cellsDrift(view(water), view(path), view(road), view(track), view(track_mid), view(bridge), view(tree), view(bollard), view(built), view(deck));
+        return self.map().cellsDrift(water.items(), path.items(), road.items(), track.items(), track_mid.items(), bridge.items(), tree.items(), bollard.items(), built.items(), deck.items());
     }
     pub fn fencesDrift(self: *MapKernel, hp_h: *const Floats, hp_v: *const Floats, kind_h: *const Bytes, kind_v: *const Bytes) i64 {
-        return self.map().fencesDrift(view(hp_h), view(hp_v), view(kind_h), view(kind_v));
+        return self.map().fencesDrift(hp_h.items(), hp_v.items(), kind_h.items(), kind_v.items());
     }
     pub fn heightsDrift(self: *MapKernel, heights: *const Floats) i64 {
-        return self.map().heightsDrift(view(heights));
+        return self.map().heightsDrift(heights.items());
     }
 
     // --- The ground ---
@@ -141,7 +220,7 @@ pub const MapKernel = struct {
         var out = Floats.init();
         const m = self.map();
         if (!m.hasHeights()) return out;
-        const src = view(points);
+        const src = points.items();
         out.resize(src.len);
         for (out.itemsMut(), src) |*o, p| o.* = @floatCast(m.field.heightAt(p.x, p.y));
         return out;
@@ -174,6 +253,22 @@ pub const MapKernel = struct {
     /// ParkMap.is_walkable, 1 or 0.
     pub fn walkable(self: *MapKernel, cx: i64, cz: i64) i64 {
         return @intFromBool(self.map().isWalkable(cx, cz));
+    }
+    /// ParkMap.is_visitor_cell, 1 or 0.
+    pub fn visitorCell(self: *MapKernel, cx: i64, cz: i64) i64 {
+        return @intFromBool(self.map().isVisitorCell(cx, cz));
+    }
+    /// ParkMap.is_staff_cell, 1 or 0.
+    pub fn staffCell(self: *MapKernel, cx: i64, cz: i64) i64 {
+        return @intFromBool(self.map().isStaffCell(cx, cz));
+    }
+    /// ParkMap.is_drivable, 1 or 0.
+    pub fn drivable(self: *MapKernel, cx: i64, cz: i64) i64 {
+        return @intFromBool(self.map().isDrivable(cx, cz));
+    }
+    /// ParkMap.can_step_ortho.
+    pub fn canStepOrtho(self: *MapKernel, ax: i64, az: i64, bx: i64, bz: i64) i64 {
+        return @intFromBool(self.map().canStepOrtho(ax, az, bx, bz));
     }
     /// ParkMap.can_step.
     pub fn canStep(self: *MapKernel, ax: i64, az: i64, bx: i64, bz: i64) i64 {
@@ -265,6 +360,59 @@ pub const MapKernel = struct {
         return out;
     }
 
+    // --- The whole map at once (ParkMap.rebuild_all) ---
+
+    /// Which cells are under water: a cell is when the mean of its four
+    /// corners is under the water, as the script sums them (`level4` is four
+    /// times the water's level). `heights` are the script's own, (n + 1)
+    /// squared. An empty array if the size is wrong.
+    pub fn waterFromHeights(_: *MapKernel, heights: *const Floats, n: i64, level4: f64) Bytes {
+        var out = Bytes.init();
+        const hs = heights.items();
+        if (n <= 0 or hs.len != @as(usize, @intCast((n + 1) * (n + 1)))) return out;
+        const un: usize = @intCast(n);
+        const n1 = un + 1;
+        out.resize(un * un);
+        const w = out.itemsMut();
+        for (0..un) |z| {
+            for (0..un) |x| {
+                const v = z * n1 + x;
+                const sum = @as(f64, hs[v]) + @as(f64, hs[v + 1]) + @as(f64, hs[v + n1]) + @as(f64, hs[v + n1 + 1]);
+                w[z * un + x] = @intFromBool(sum < level4);
+            }
+        }
+        return out;
+    }
+    /// The points of the map's three graphs and the vehicles' grid for the
+    /// cells of rows `from` to `to` (not `to` itself), from the cells as they
+    /// stand (the graphs cleared first by the script): what
+    /// ParkMap.rebuild_all's first loop made. Main thread only.
+    pub fn graphPoints(self: *MapKernel, dino: gd.Object, visitor: gd.Object, staff: gd.Object, vehicles: gd.Object, from: i64, to: i64) void {
+        var sink = GraphSink{ .dino = dino, .visitor = visitor, .staff = staff, .vehicles = vehicles };
+        GraphSink.load();
+        if (from < 0 or to <= from) return;
+        self.map().graphPoints(&sink, @intCast(from), @intCast(to));
+    }
+    /// The links of the three graphs for the cells of rows `from` to `to`
+    /// (not `to` itself), in the order the script made them: its second loop.
+    pub fn graphLinks(self: *MapKernel, dino: gd.Object, visitor: gd.Object, staff: gd.Object, from: i64, to: i64) void {
+        var sink = GraphSink{ .dino = dino, .visitor = visitor, .staff = staff, .vehicles = .{} };
+        GraphSink.load();
+        if (from < 0 or to <= from) return;
+        self.map().graphLinks(&sink, @intCast(from), @intCast(to));
+    }
+    /// ParkMap.all_fence_edges: every edge a fence stands on, each as
+    /// x | z << 12 | dir << 24, in the script's order.
+    pub fn fenceEdges(self: *MapKernel) Ints {
+        var list: map_zig.List(i32) = .{};
+        defer list.free();
+        self.map().fenceEdges(&list);
+        var out = Ints.init();
+        out.resize(list.len);
+        if (list.len != 0) @memcpy(out.itemsMut(), list.items());
+        return out;
+    }
+
     pub fn register() void {
         const n = "MapKernel";
         gd.registerClass(MapKernel, n);
@@ -275,6 +423,7 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "cells_rev", cellsRev);
         gd.registerMethod(MapKernel, n, "tree_rev", treeRev);
         gd.registerMethod(MapKernel, n, "fence_rev", fenceRev);
+        gd.registerMethod(MapKernel, n, "layout_rev", layoutRev);
         gd.registerMethod(MapKernel, n, "region_rev", regionRev);
         gd.registerMethod(MapKernel, n, "set_heights", setHeights);
         gd.registerMethod(MapKernel, n, "patch_heights", patchHeights);
@@ -296,6 +445,10 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "raycast", raycast);
         gd.registerMethod(MapKernel, n, "flags_at", flagsAt);
         gd.registerMethod(MapKernel, n, "walkable", walkable);
+        gd.registerMethod(MapKernel, n, "visitor_cell", visitorCell);
+        gd.registerMethod(MapKernel, n, "staff_cell", staffCell);
+        gd.registerMethod(MapKernel, n, "drivable", drivable);
+        gd.registerMethod(MapKernel, n, "can_step_ortho", canStepOrtho);
         gd.registerMethod(MapKernel, n, "can_step", canStep);
         gd.registerMethod(MapKernel, n, "fenced", fenced);
         gd.registerMethod(MapKernel, n, "may_step", mayStep);
@@ -307,5 +460,9 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "region_grid", regionGrid);
         gd.registerMethod(MapKernel, n, "region_info", regionInfo);
         gd.registerMethod(MapKernel, n, "sea_grid", seaGrid);
+        gd.registerMethod(MapKernel, n, "water_from_heights", waterFromHeights);
+        gd.registerMethod(MapKernel, n, "graph_points", graphPoints);
+        gd.registerMethod(MapKernel, n, "graph_links", graphLinks);
+        gd.registerMethod(MapKernel, n, "fence_edges", fenceEdges);
     }
 };

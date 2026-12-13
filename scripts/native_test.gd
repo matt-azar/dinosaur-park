@@ -14,10 +14,12 @@ extends Node
 ##  - The map (docs/perf/map.md): the library's copy of the cells, the fences
 ##    and the heights is the script's (`ParkMap.drift`) after every kind of
 ##    edit the build tool, the terrain tools, a storm and a load can make, and
-##    every question it answers (what lies on a cell, steps and fences, the
-##    ground with bridge decks, trees, sight lines, rays, regions) is the
-##    script's answer to the bit. On a new island and, with --showcase, on the
-##    showcase park.
+##    every question the game asks it through `ParkMap` and `Terrain` (what
+##    lies on a cell, steps and fences, the ground with bridge decks, trees,
+##    sight lines, rays, regions, the cells beside a building) is answered as
+##    the GDScript those questions were written in answers it (`MapRef`,
+##    scripts/map_ref.gd), to the bit. On a new island and, with --showcase,
+##    on the showcase park.
 ## The game does not start without the library (Native.stop), so neither does this.
 
 const POINTS := 200000
@@ -35,9 +37,9 @@ func _process(_delta: float) -> void:
 	set_process(false)
 	var core: Object = Native.core()
 	_check(core != null and int(core.call("version")) == Native.CORE, "the library is loaded and its core is version %d" % Native.CORE)
-	var k: Object = Native.make("MapKernel", 3)
+	var k: Object = Native.make("MapKernel", 4)
 	print("NATIVE status: ", Native.status())
-	_check(Native.status().contains("MapKernel 3"), "each class answers its own version (%s)" % Native.status())
+	_check(Native.status().contains("MapKernel 4"), "each class answers its own version (%s)" % Native.status())
 	var step: int = core.call("self_test")
 	_check(step == 0, "the core's allocator, row table, job chunks and random numbers hold (step %d)" % step)
 	_check(int(core.call("threads")) == Sim.threads and int(core.call("chunk")) > 0, "jobs may use Sim.threads threads (%d), %d rows a chunk" % [Sim.threads, core.call("chunk")])
@@ -48,7 +50,7 @@ func _process(_delta: float) -> void:
 		"an entity's random numbers follow from its id, the tick and the purpose")
 	# The park's terrain is the world's map: a kernel that joins the world reads it.
 	var park: Terrain = Game.terrain
-	var joined: Object = Native.make("MapKernel", 3)
+	var joined: Object = Native.make("MapKernel", 4)
 	_check(int(joined.call("in_world")) == 0 and float(joined.call("height_at", 300.0, 280.0)) == 0.0, "a new kernel has an empty map of its own")
 	joined.call("use_world")
 	var park_h := park.height_at(300.0, 280.0)
@@ -140,7 +142,7 @@ func _process(_delta: float) -> void:
 	t.load_heights(128, ramp)
 	edits_ok = edits_ok and _heights_same(t, points)
 	_check(edits_ok, "and follows every way the heights are edited or loaded")
-	var empty: Object = Native.make("MapKernel", 3)
+	var empty: Object = Native.make("MapKernel", 4)
 	_check(empty.call("height_at", 10.0, 10.0) == 0.0 and (empty.call("heights_at", points) as PackedFloat32Array).is_empty(), "a kernel with no heights answers 0 and nothing")
 	t.free()
 	_map_checks()
@@ -186,6 +188,7 @@ const FAR3: Array[Vector2i] = [Vector2i(2, 0), Vector2i(1, -2), Vector2i(-2, 2)]
 var _map: ParkMap
 var _t: Terrain
 var _k: Object
+var _ref: MapRef   # the same questions in GDScript: what every answer must be
 var _rng := RandomNumberGenerator.new()
 var _asked := 0
 
@@ -197,6 +200,7 @@ func _map_checks() -> void:
 	_map = Game.map
 	_t = Game.terrain
 	_k = _t._kernel
+	_ref = MapRef.new(_map)
 	_rng.seed = 11
 	var t0 := Time.get_ticks_msec()
 	var n := _map.n
@@ -214,6 +218,25 @@ func _map_checks() -> void:
 		return
 	_edits(site)
 	_same("after all of it,", whole, true)
+	# The rebuild a load ends with: all at once, and in steps as a loading
+	# screen takes it. Every point and link as the GDScript made them, in its order.
+	_map.rebuild_all()
+	var g := _graphs_wrong(true)
+	_check(g == "", "rebuild_all makes the water, the three graphs and the vehicles' grid as the GDScript did, link for link%s" % ("" if g == "" else " (wrong: %s)" % g))
+	_map.rebuild_begin()
+	var steps := 1
+	var first := _map.rebuild_progress()
+	var rising := true
+	var last := first
+	while _map.rebuild_step():
+		steps += 1
+		var p := _map.rebuild_progress()
+		if p <= last or p >= 1.0:
+			rising = false
+		last = p
+	g = _graphs_wrong(true)
+	_check(g == "" and steps == _map.rebuild_steps() and first == 0.0 and rising and _map.rebuild_progress() == 1.0 and _map.drift() == "",
+		"and the same in %d steps, the progress rising from 0 to 1%s" % [steps, "" if g == "" else " (wrong: %s)" % g])
 	_speed(whole)
 	print("NATIVE map: %d answers compared in %d ms" % [_asked, Time.get_ticks_msec() - t0])
 
@@ -233,9 +256,18 @@ func _same(when: String, rect: Rect2i, full := false) -> void:
 	_note(bad, _trees_wrong(rect, 1200 if full else 120), "answers about trees and the nearest ground")
 	_note(bad, _sight_wrong(rect, 20000 if full else 1500), "sight lines")
 	_note(bad, _rays_wrong(rect, 300 if full else 30), "rays")
+	_note(bad, _access_wrong(60 if full else 12), "lists of the cells beside a building")
 	var r := _regions_wrong()
 	if r != "":
 		bad.append("regions (%s)" % r)
+	if _map.all_fence_edges() != _ref.all_fence_edges():
+		bad.append("the list of fence edges")
+	if full:
+		# The graphs as they have been kept edit by edit: the same steps as
+		# built anew, in whatever order they were made.
+		var g := _graphs_wrong(false)
+		if g != "":
+			bad.append("graphs (%s)" % g)
 	_check(bad.is_empty(), "%s the library's map is the script's, and so are its answers (%d compared%s)" % [when, _asked - was, "" if bad.is_empty() else "; wrong: " + ", ".join(bad)])
 
 
@@ -244,36 +276,28 @@ func _note(bad: Array[String], wrong: int, what: String) -> void:
 		bad.append("%d %s" % [wrong, what])
 
 
-## What lies on each cell (`flags_at`, `walkable`), and `built` against `bld`.
+## What lies on each cell: the library's bits (`flags_at`), who may stand
+## there (`is_walkable`, `is_visitor_cell`, `is_staff_cell`, `is_drivable`),
+## and `built` against `bld`.
 func _cells_wrong(rect: Rect2i) -> int:
 	var wrong := 0
 	for z in range(rect.position.y, rect.end.y):
 		for x in range(rect.position.x, rect.end.x):
 			var c := Vector2i(x, z)
-			var want := 0
-			if _map.in_bounds(c):
-				var i := _map.idx_v(c)
-				want = (1 if _map.water[i] != 0 else 0) | (2 if _map.path[i] != 0 else 0) | (4 if _map.road[i] != 0 else 0) | (8 if _map.track[i] != 0 else 0) \
-					| (16 if _map.bld[i] != null else 0) | (32 if _map.bollard[i] != 0 else 0) | (64 if _map.track_mid[i] != 0 else 0) | (128 if _map.is_walkable(c) else 0)
-				if (_map.built[i] != 0) != (_map.bld[i] != null):
-					wrong += 1
-			if int(_k.flags_at(x, z)) != want or (int(_k.walkable(x, z)) == 1) != _map.is_walkable(c):
+			if _map.in_bounds(c) and (_map.built[z * _map.n + x] != 0) != (_map.bld[z * _map.n + x] != null):
 				wrong += 1
-			_asked += 2
+			if int(_k.flags_at(x, z)) != _ref.flags(c):
+				wrong += 1
+			if _map.is_walkable(c) != _ref.is_walkable(c) or _map.is_visitor_cell(c) != _ref.is_visitor_cell(c) \
+					or _map.is_staff_cell(c) != _ref.is_staff_cell(c) or _map.is_drivable(c) != _ref.is_drivable(c):
+				wrong += 1
+			_asked += 5
 	return wrong
 
 
-## Dinosaur._may_step, on the script's own functions.
-func _may_step(a: Vector2i, b: Vector2i) -> bool:
-	if a == b:
-		return true
-	if _map.is_walkable(a):
-		return _map.can_step(a, b)
-	return not _map.fenced(a, b)
-
-
-## `can_step`, `fenced` and `may_step` from every cell of `rect` to its eight
-## neighbors, to itself and (every `thin`th cell) to cells further off.
+## `can_step`, `can_step_ortho`, `fenced` and the library's `may_step` from
+## every cell of `rect` to its eight neighbors, to itself and (every `thin`th
+## cell) to cells further off.
 func _steps_wrong(rect: Rect2i, thin: int) -> int:
 	var wrong := 0
 	for z in range(rect.position.y, rect.end.y):
@@ -282,22 +306,22 @@ func _steps_wrong(rect: Rect2i, thin: int) -> int:
 			var more := (x * 7 + z * 13) % (thin * 5) == 0
 			for d in NEAR9:
 				var b := a + d
-				if (int(_k.can_step(x, z, b.x, b.y)) == 1) != _map.can_step(a, b):
+				if _map.can_step(a, b) != _ref.can_step(a, b):
 					wrong += 1
-				if (int(_k.fenced(x, z, b.x, b.y)) == 1) != _map.fenced(a, b):
+				if _map.fenced(a, b) != _ref.fenced(a, b):
 					wrong += 1
 				_asked += 2
 				if more or thin > 1:
-					if (int(_k.may_step(x, z, b.x, b.y)) == 1) != _may_step(a, b):
+					if (int(_k.may_step(x, z, b.x, b.y)) == 1) != _ref.may_step(a, b) or _map.can_step_ortho(a, b) != _ref.can_step_ortho(a, b):
 						wrong += 1
-					_asked += 1
+					_asked += 2
 			if more:
 				for d in FAR3:
 					var b := a + d
-					if (int(_k.can_step(x, z, b.x, b.y)) == 1) != _map.can_step(a, b) or (int(_k.fenced(x, z, b.x, b.y)) == 1) != _map.fenced(a, b) \
-							or (int(_k.may_step(x, z, b.x, b.y)) == 1) != _may_step(a, b):
+					if _map.can_step(a, b) != _ref.can_step(a, b) or _map.fenced(a, b) != _ref.fenced(a, b) \
+							or (int(_k.may_step(x, z, b.x, b.y)) == 1) != _ref.may_step(a, b) or _map.can_step_ortho(a, b) != _ref.can_step_ortho(a, b):
 						wrong += 1
-					_asked += 3
+					_asked += 4
 	return wrong
 
 
@@ -332,9 +356,9 @@ func _ground_points(rect: Rect2i, count: int) -> PackedVector2Array:
 func _ground_wrong(points: PackedVector2Array) -> int:
 	var wrong := 0
 	for p in points:
-		if float(_k.ground_y(p.x, p.y)) != _map.ground_y(p.x, p.y):
+		if _map.ground_y(p.x, p.y) != _ref.ground_y(p.x, p.y):
 			wrong += 1
-		if float(_k.road_y(p.x, p.y)) != _map.road_y(p.x, p.y):
+		if _map.road_y(p.x, p.y) != _ref.road_y(p.x, p.y):
 			wrong += 1
 	_asked += points.size() * 2
 	return wrong
@@ -346,8 +370,7 @@ func _centers_wrong(rect: Rect2i, every: int) -> int:
 		for x in range(rect.position.x, rect.end.x):
 			if (x + z * 3) % every != 0 and not (_map.in_bounds(Vector2i(x, z)) and _map.bridge[z * _map.n + x] != 0):
 				continue
-			var got: Vector3 = _k.cell_center(x, z)
-			if got != _map.cell_center(Vector2i(x, z)):
+			if _map.cell_center(Vector2i(x, z)) != _ref.cell_center(Vector2i(x, z)):
 				wrong += 1
 			_asked += 1
 	return wrong
@@ -359,13 +382,12 @@ func _trees_wrong(rect: Rect2i, count: int) -> int:
 	for i in count:
 		var c := Vector2i(_rng.randi_range(rect.position.x, rect.end.x - 1), _rng.randi_range(rect.position.y, rect.end.y - 1))
 		for r: int in [0, 1, 3, 6]:
-			if float(_k.tree_fraction(c.x, c.y, r)) != _map.tree_fraction(c, r):
+			if _map.tree_fraction(c, r) != _ref.tree_fraction(c, r):
 				wrong += 1
-			if (int(_k.giant_near(c.x, c.y, r)) == 1) != _map.giant_near(c, r):
+			if _map.giant_near(c, r) != _ref.giant_near(c, r):
 				wrong += 1
 		for radius: int in [0, 2, 4, 7]:
-			var want := _map.nearest_walkable(c, radius)
-			if int(_k.nearest_walkable(c.x, c.y, radius)) != (-1 if want == ParkMap.NO_CELL else _map.idx_v(want)):
+			if _map.nearest_walkable(c, radius) != _ref.nearest_walkable(c, radius):
 				wrong += 1
 		_asked += 12
 	return wrong
@@ -384,7 +406,7 @@ func _sight_wrong(rect: Rect2i, count: int) -> int:
 		var b := a + Vector2.from_angle(_rng.randf() * TAU) * _rng.randf_range(1.0, 110.0)
 		var eye := Vector3(a.x, _t.height_at(a.x, a.y) + EYES[i % EYES.size()], a.y)
 		var target := Vector3(b.x, _t.height_at(b.x, b.y) + TARGETS[i % TARGETS.size()], b.y)
-		if float(_k.sight(eye, target)) != _map.sight_gd(eye, target):
+		if _map.sight(eye, target) != _ref.sight(eye, target):
 			wrong += 1
 	_asked += count
 	return wrong
@@ -398,56 +420,120 @@ func _rays_wrong(rect: Rect2i, count: int) -> int:
 		var from := Vector3(_rng.randf_range(rect.position.x, rect.end.x) * cell, _rng.randf_range(1.0, 140.0), _rng.randf_range(rect.position.y, rect.end.y) * cell)
 		var dir := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-1.0, 0.15), _rng.randf_range(-1.0, 1.0)).normalized()
 		var far := _rng.randf_range(20.0, 900.0)
-		var want: Variant = _t.raycast(from, dir, far)
-		var got: Vector3 = _k.raycast(from, dir, far)
-		if (want == null) != is_nan(got.x) or (want != null and got != want):
+		var want: Variant = _ref.raycast(from, dir, far)
+		var got: Variant = _t.raycast(from, dir, far)
+		if (want == null) != (got == null) or (want != null and got != want):
 			wrong += 1
 	_asked += count
 	return wrong
 
 
-## The regions: every cell's, each region's cells in order, its shore, its
-## fresh shore, whether guests can walk in and whether its fence is weak, the
-## largest, and the sea. "" if all the same.
+## The map's three graphs and the vehicles' grid against the ones the
+## GDScript rebuild makes from the same arrays. `exact`: every cell's links
+## in the same order too (right after a rebuild). "" if all the same.
+func _graphs_wrong(exact: bool) -> String:
+	var n := _map.n
+	var dino := AStar2D.new()
+	var visitor := AStar2D.new()
+	var staff := AStar2D.new()
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, n, n)
+	grid.cell_size = Vector2.ONE
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	var water := _ref.rebuild(dino, visitor, staff, grid)
+	_asked += n * n * 5
+	if water != _map.water:
+		return "the water"
+	if _map.dino_graph.get_point_count() != dino.get_point_count() or _map.visitor_graph.get_point_count() != visitor.get_point_count() \
+			or _map.staff_graph.get_point_count() != staff.get_point_count():
+		return "how many points (%d, %d, %d, not %d, %d, %d)" % [_map.dino_graph.get_point_count(), _map.visitor_graph.get_point_count(),
+			_map.staff_graph.get_point_count(), dino.get_point_count(), visitor.get_point_count(), staff.get_point_count()]
+	var pairs: Array = [[_map.dino_graph, dino, "a dinosaur's"], [_map.visitor_graph, visitor, "a guest's"], [_map.staff_graph, staff, "the staff's"]]
+	for i in n * n:
+		var c := Vector2i(i % n, i / n)
+		for pair: Array in pairs:
+			var have: AStar2D = pair[0]
+			var want: AStar2D = pair[1]
+			if have.has_point(i) != want.has_point(i):
+				return "%s point at %s" % [pair[2], c]
+			if not want.has_point(i):
+				continue
+			var a := have.get_point_connections(i)
+			var b := want.get_point_connections(i)
+			if not exact:
+				a.sort()
+				b.sort()
+			if a != b or have.get_point_position(i) != want.get_point_position(i) or have.get_point_weight_scale(i) != want.get_point_weight_scale(i):
+				return "%s steps from %s (%s, not %s)" % [pair[2], c, a, b]
+		if _map.vehicle_grid.is_point_solid(c) != grid.is_point_solid(c) or _map.vehicle_grid.get_point_weight_scale(c) != grid.get_point_weight_scale(c):
+			return "where vehicles go at %s" % c
+	return ""
+
+
+## `access_cells` for `count` buildings (every `step`th) and every kind of
+## cell, twice over: the second answer is the remembered one.
+func _access_wrong(count: int) -> int:
+	var wrong := 0
+	var all: Array = Game.buildings
+	if all.is_empty():
+		return 0
+	var step := maxi(1, all.size() / count)
+	for k in range(0, all.size(), step):
+		var b: Building = Game.live(all[k])
+		if b == null:
+			continue
+		for kind: String in ["visitor", "staff", "track", "road", "dino"]:
+			var want := _ref.access_cells(b, kind)
+			var got := _map.access_cells(b, kind)
+			got.append(Vector2i(-9, -9))   # the answer is the caller's: this must not reach the next one
+			if got.slice(0, got.size() - 1) != want or _map.access_cells(b, kind) != want:
+				wrong += 1
+			_asked += 2
+	return wrong
+
+
+## The regions as the game has them (`ParkMap.ensure_regions`, which fetches
+## the library's flood) against the flood in GDScript: every cell's region,
+## each region's cells in order, its shore, its fresh shore, whether guests
+## can walk in and whether its fence is weak, the largest, and the sea. And
+## the library's own answers, which a kernel gets. "" if all the same.
 func _regions_wrong() -> String:
+	_ref.flood()
 	_map.ensure_regions()
 	_asked += 1
+	if _map.region != _ref.region:
+		return "the region of a cell"
+	if _map.region_cells.size() != _ref.region_cells.size():
+		return "%d regions, not %d" % [_map.region_cells.size(), _ref.region_cells.size()]
+	if _map.region_largest != _ref.region_largest:
+		return "the largest"
+	if _map.region_cells != _ref.region_cells:
+		return "a region's cells"
+	if _map.region_public != _ref.region_public:
+		return "which regions are public"
+	if _map.region_weak != _ref.region_weak:
+		return "which regions are weak"
+	if _map.region_shore != _ref.region_shore:
+		return "a region's shore"
+	if _map.fresh_shore != _ref.fresh_shore:
+		return "a region's fresh shore"
+	if _map.sea != _ref.sea:
+		return "the sea"
+	# What a kernel is told is what the script has: the same numbers.
 	var grid: PackedInt32Array = _k.region_grid()
 	if grid != _map.region:
-		return "the region of a cell"
+		return "the library's region of a cell"
 	var info: PackedInt32Array = _k.region_info()
-	var count := info[0]
-	if count != _map.region_cells.size():
-		return "%d regions, not %d" % [count, _map.region_cells.size()]
-	if info[1] != _map.region_largest:
-		return "the largest"
-	var at := 5 + count * 5
-	var shore_at := at + info[2]
-	var fresh_at := shore_at + info[3]
-	if info.size() != fresh_at + info[4]:
-		return "the lists' size"
-	for r in count:
-		var head := 5 + r * 5
-		if (info[head] == 1) != _map.is_region_public(r):
-			return "region %d public" % r
-		if (info[head + 1] == 1) != bool(_map.region_weak.get(r, false)):
-			return "region %d weak" % r
-		if info.slice(at, at + info[head + 2]) != _map.region_cells[r]:
-			return "region %d's cells" % r
-		at += info[head + 2]
-		if info.slice(shore_at, shore_at + info[head + 3]) != _map.region_shore[r]:
-			return "region %d's shore" % r
-		shore_at += info[head + 3]
-		if info.slice(fresh_at, fresh_at + info[head + 4]) != _map.fresh_shore[r]:
-			return "region %d's fresh shore" % r
-		fresh_at += info[head + 4]
-	var sea: PackedByteArray = _k.sea_grid()
-	if sea != _map.sea:
-		return "the sea"
+	if info[0] != _map.region_cells.size() or info[1] != _map.region_largest:
+		return "the library's count or largest"
 	for i in 400:
 		var c := Vector2i(_rng.randi_range(-2, _map.n + 1), _rng.randi_range(-2, _map.n + 1))
-		if int(_k.region_at(c.x, c.y)) != _map.region_of(c):
-			return "region_at %s" % c
+		if int(_k.region_at(c.x, c.y)) != _ref.region_of(c) or _map.region_of(c) != _ref.region_of(c):
+			return "region_of %s" % c
+		if _map.is_fresh(c) != _ref.is_fresh(c):
+			return "is_fresh %s" % c
+	_asked += 800
 	return ""
 
 
@@ -639,8 +725,10 @@ func _edits(o: Vector2i) -> void:
 	m.bridge[i0] = ParkMap.BRIDGE_FOOT
 	m.deck[i0] = 3.25
 	m.bridge_rev += 1
-	_check(m.drift() == "" and float(_k.ground_y((o.x + 20.5) * Game.CELL, (o.y + 20.5) * Game.CELL)) == m.ground_y((o.x + 20.5) * Game.CELL, (o.y + 20.5) * Game.CELL),
+	_check(m.drift() == "" and m.ground_y((o.x + 20.5) * Game.CELL, (o.y + 20.5) * Game.CELL) == _ref.ground_y((o.x + 20.5) * Game.CELL, (o.y + 20.5) * Game.CELL)
+		and absf(m.ground_y((o.x + 20.5) * Game.CELL, (o.y + 20.5) * Game.CELL) - 3.25) < 0.001,
 		"a deck written straight into `bridge` and `deck`, then `bridge_rev` bumped, reaches the library")
+	_same("with that deck:", site)
 	m.bridge[i0] = 0
 	m.deck[i0] = 0.0
 	m.bridge_rev += 1
@@ -675,9 +763,10 @@ func _edits(o: Vector2i) -> void:
 	shed.queue_free()
 
 
-## What a question costs the script and the library (one at a time, as the
-## script calls it), for docs/perf/map.md.
-func _speed(rect: Rect2i) -> void:
+## What a question costs: in GDScript as it was (`MapRef`), as the game asks
+## it now (`ParkMap`'s function, which asks the library), and the library
+## asked straight (`MapKernel`), for docs/perf/map.md.
+func _speed(_rect: Rect2i) -> void:
 	var cell := Game.CELL
 	var pts := PackedVector2Array()
 	var cells: Array[Vector2i] = []
@@ -685,46 +774,91 @@ func _speed(rect: Rect2i) -> void:
 		pts.append(Vector2(_rng.randf_range(0, _map.n), _rng.randf_range(0, _map.n)) * cell)
 		cells.append(Vector2i(_rng.randi_range(0, _map.n - 2), _rng.randi_range(0, _map.n - 2)))
 	var out: Array[String] = []
+	var count := pts.size()
 	var t0 := Time.get_ticks_usec()
 	for p in pts:
+		_ref.ground_y(p.x, p.y)
+	var was := _ns(t0, count)
+	t0 = Time.get_ticks_usec()
+	for p in pts:
 		_map.ground_y(p.x, p.y)
-	var gd := (Time.get_ticks_usec() - t0) * 1000.0 / pts.size()
+	var now := _ns(t0, count)
 	t0 = Time.get_ticks_usec()
 	for p in pts:
 		_k.ground_y(p.x, p.y)
-	out.append("ground_y %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / pts.size()])
+	out.append("ground_y %.0f / %.0f / %.0f" % [was, now, _ns(t0, count)])
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_ref.cell_center(c)
+	was = _ns(t0, count)
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_map.cell_center(c)
+	now = _ns(t0, count)
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_k.cell_center(c.x, c.y)
+	out.append("cell_center %.0f / %.0f / %.0f" % [was, now, _ns(t0, count)])
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_ref.is_walkable(c)
+	was = _ns(t0, count)
 	t0 = Time.get_ticks_usec()
 	for c in cells:
 		_map.is_walkable(c)
-	gd = (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()
+	now = _ns(t0, count)
 	t0 = Time.get_ticks_usec()
 	for c in cells:
 		_k.walkable(c.x, c.y)
-	out.append("is_walkable %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()])
+	out.append("is_walkable %.0f / %.0f / %.0f" % [was, now, _ns(t0, count)])
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_ref.can_step(c, c + Vector2i(1, 1))
+	was = _ns(t0, count)
 	t0 = Time.get_ticks_usec()
 	for c in cells:
 		_map.can_step(c, c + Vector2i(1, 1))
-	gd = (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()
+	now = _ns(t0, count)
 	t0 = Time.get_ticks_usec()
 	for c in cells:
 		_k.can_step(c.x, c.y, c.x + 1, c.y + 1)
-	out.append("can_step (diagonal) %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()])
+	out.append("can_step (diagonal) %.0f / %.0f / %.0f" % [was, now, _ns(t0, count)])
+	t0 = Time.get_ticks_usec()
+	for c in cells:
+		_ref.fenced(c, c + Vector2i(1, 0))
+	was = _ns(t0, count)
 	t0 = Time.get_ticks_usec()
 	for c in cells:
 		_map.fenced(c, c + Vector2i(1, 0))
-	gd = (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()
+	now = _ns(t0, count)
 	t0 = Time.get_ticks_usec()
 	for c in cells:
 		_k.fenced(c.x, c.y, c.x + 1, c.y)
-	out.append("fenced %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / cells.size()])
+	out.append("fenced %.0f / %.0f / %.0f" % [was, now, _ns(t0, count)])
+	t0 = Time.get_ticks_usec()
+	for i in 4000:
+		_ref.nearest_walkable(cells[i], 4)
+	was = _ns(t0, 4000)
+	t0 = Time.get_ticks_usec()
+	for i in 4000:
+		_map.nearest_walkable(cells[i], 4)
+	now = _ns(t0, 4000)
+	t0 = Time.get_ticks_usec()
+	for i in 4000:
+		_k.nearest_walkable(cells[i].x, cells[i].y, 4)
+	out.append("nearest_walkable %.0f / %.0f / %.0f" % [was, now, _ns(t0, 4000)])
+	t0 = Time.get_ticks_usec()
+	for i in 4000:
+		_ref.tree_fraction(cells[i], 6)
+	was = _ns(t0, 4000)
 	t0 = Time.get_ticks_usec()
 	for i in 4000:
 		_map.tree_fraction(cells[i], 6)
-	gd = (Time.get_ticks_usec() - t0) * 1000.0 / 4000
+	now = _ns(t0, 4000)
 	t0 = Time.get_ticks_usec()
 	for i in 4000:
 		_k.tree_fraction(cells[i].x, cells[i].y, 6)
-	out.append("tree_fraction (6 cells) %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / 4000])
+	out.append("tree_fraction (6 cells) %.0f / %.0f / %.0f" % [was, now, _ns(t0, 4000)])
 	var eyes: Array[Vector3] = []
 	var targets: Array[Vector3] = []
 	for i in 4000:
@@ -734,30 +868,94 @@ func _speed(rect: Rect2i) -> void:
 		targets.append(Vector3(b.x, _t.height_at(b.x, b.y) + 2.0, b.y))
 	t0 = Time.get_ticks_usec()
 	for i in 4000:
-		_map.sight_gd(eyes[i], targets[i])
-	gd = (Time.get_ticks_usec() - t0) * 1000.0 / 4000
+		_ref.sight(eyes[i], targets[i])
+	was = _ns(t0, 4000)
+	t0 = Time.get_ticks_usec()
+	for i in 4000:
+		_map.sight(eyes[i], targets[i])
+	now = _ns(t0, 4000)
 	t0 = Time.get_ticks_usec()
 	for i in 4000:
 		_k.sight(eyes[i], targets[i])
-	out.append("sight (10 to 80 m, walked) %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / 4000])
+	out.append("sight (10 to 80 m) %.0f / %.0f / %.0f" % [was, now, _ns(t0, 4000)])
+	var down := Vector3(0.5, -0.7, 0.5).normalized()
 	t0 = Time.get_ticks_usec()
 	for i in 200:
-		_t.raycast(Vector3(pts[i].x, 60.0, pts[i].y), Vector3(0.5, -0.7, 0.5).normalized(), 400.0)
-	gd = (Time.get_ticks_usec() - t0) * 1000.0 / 200
+		_ref.raycast(Vector3(pts[i].x, 60.0, pts[i].y), down, 400.0)
+	was = _ns(t0, 200)
 	t0 = Time.get_ticks_usec()
 	for i in 200:
-		_k.raycast(Vector3(pts[i].x, 60.0, pts[i].y), Vector3(0.5, -0.7, 0.5).normalized(), 400.0)
-	out.append("raycast %.0f / %.0f" % [gd, (Time.get_ticks_usec() - t0) * 1000.0 / 200])
-	print("NATIVE map speed, ns a question, script / library: %s" % "; ".join(out))
-	# The regions: the script's flood against the library's.
-	_map._regions_dirty = true
+		_t.raycast(Vector3(pts[i].x, 60.0, pts[i].y), down, 400.0)
+	now = _ns(t0, 200)
 	t0 = Time.get_ticks_usec()
-	_map.ensure_regions()
+	for i in 200:
+		_k.raycast(Vector3(pts[i].x, 60.0, pts[i].y), down, 400.0)
+	out.append("raycast %.0f / %.0f / %.0f" % [was, now, _ns(t0, 200)])
+	print("NATIVE map speed, ns a question, GDScript as it was / the game's call now / the library asked straight: %s" % "; ".join(out))
+	# The cells beside a building: worked out, and remembered.
+	_map._access.clear()
+	var asked := 0
+	var all: Array = Game.buildings
+	t0 = Time.get_ticks_usec()
+	for b: Building in all:
+		_ref.access_cells(b, "visitor")
+		asked += 1
+	was = _ns(t0, maxi(1, asked))
+	t0 = Time.get_ticks_usec()
+	for b: Building in all:
+		_map.access_cells(b, "visitor")
+	now = _ns(t0, maxi(1, asked))
+	t0 = Time.get_ticks_usec()
+	for b: Building in all:
+		_map.access_cells(b, "visitor")
+	if asked > 0:
+		print("NATIVE map speed, access_cells over %d buildings, ns: worked out in GDScript %.0f, the game's call the first time %.0f, and again (remembered) %.0f" % [asked, was, now, _ns(t0, asked)])
+	# The rebuild a load ends with: in GDScript as it was (into graphs of its
+	# own), the game's now, and its longest step when a loading screen takes
+	# it in steps.
+	var dino := AStar2D.new()
+	var visitor := AStar2D.new()
+	var staff := AStar2D.new()
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(0, 0, _map.n, _map.n)
+	grid.cell_size = Vector2.ONE
+	grid.update()
+	t0 = Time.get_ticks_usec()
+	_ref.rebuild(dino, visitor, staff, grid)
+	var rebuild_gd := (Time.get_ticks_usec() - t0) / 1000.0
+	t0 = Time.get_ticks_usec()
+	_map.rebuild_all()
+	var rebuild := (Time.get_ticks_usec() - t0) / 1000.0
+	t0 = Time.get_ticks_usec()
+	_map.rebuild_begin()
+	var first := (Time.get_ticks_usec() - t0) / 1000.0
+	var longest := 0.0
+	var ending := 0.0
+	var steps := 0
+	var more := true
+	while more:
+		t0 = Time.get_ticks_usec()
+		more = _map.rebuild_step()
+		var took := (Time.get_ticks_usec() - t0) / 1000.0
+		steps += 1
+		if more:
+			longest = maxf(longest, took)
+		else:
+			ending = took
+	print("NATIVE map speed, ms: rebuild_all in GDScript %.1f, the game's now %.1f; in steps: the start (water, cells, graphs emptied) %.1f, the longest of %d steps %.1f, the last (its links, damaged fences, the signals) %.1f" % [rebuild_gd, rebuild, first, steps, longest, ending])
+	# The regions: the flood in GDScript, the library's, and the game's
+	# ensure_regions (the library's flood and its lists fetched into the script's).
+	t0 = Time.get_ticks_usec()
+	_ref.flood()
 	var flood_gd := (Time.get_ticks_usec() - t0) / 1000.0
 	_map._regions_dirty = true
 	t0 = Time.get_ticks_usec()
 	_k.region_rev()
 	var flood := (Time.get_ticks_usec() - t0) / 1000.0
+	_map._regions_dirty = true
+	t0 = Time.get_ticks_usec()
+	_map.ensure_regions()
+	var ensure := (Time.get_ticks_usec() - t0) / 1000.0
 	var parts: Array[float] = []
 	var drift := ""
 	for part in 3:
@@ -767,4 +965,8 @@ func _speed(rect: Rect2i) -> void:
 		parts.append((Time.get_ticks_usec() - t0) / 10000.0)
 	t0 = Time.get_ticks_usec()
 	_map.touch()
-	print("NATIVE map speed, ms: regions flooded by the script %.2f, by the library %.3f; compared (drift): cells %.3f, fences %.3f, heights %.3f%s; all handed over again (touch) %.3f" % [flood_gd, flood, parts[0], parts[1], parts[2], "" if drift == "" else " DIFFERS", (Time.get_ticks_usec() - t0) / 1000.0])
+	print("NATIVE map speed, ms: regions flooded in GDScript %.2f, by the library %.3f, the game's ensure_regions now %.3f (%d regions); compared (drift): cells %.3f, fences %.3f, heights %.3f%s; all handed over again (touch) %.3f" % [flood_gd, flood, ensure, _map.region_cells.size(), parts[0], parts[1], parts[2], "" if drift == "" else " DIFFERS", (Time.get_ticks_usec() - t0) / 1000.0])
+
+
+func _ns(since: int, count: int) -> float:
+	return (Time.get_ticks_usec() - since) * 1000.0 / count

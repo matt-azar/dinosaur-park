@@ -37,7 +37,14 @@ var vertex_locked: Callable
 ## corners it changed) or `_mark_all_dirty` (all of them): the library's map
 ## is never behind the script's. A terrain has a map of its own (a preview, a
 ## test) until `join_world` makes it the park's.
-var _kernel: Object = Native.make("MapKernel", 3)
+##
+## Worker threads (the loading screen raises a new island on one, see
+## docs/perf/render-thread.md): `Terrain.new()` and `generate` must stay safe
+## off the main thread. They touch no node in the tree, make no mesh,
+## material or other rendering-server call, and read nothing of the running
+## park (`Game.map`, the world's map): the kernel made here is this terrain's
+## own. `join_world`, `_build_chunk` and the brushes are main thread only.
+var _kernel: Object = Native.make("MapKernel", 4)
 ## Goes up whenever the heights change: others that keep a copy (GuestDraw) watch it.
 var rev := 0
 
@@ -241,30 +248,14 @@ func height_at_gd(wx: float, wz: float) -> float:
 
 
 ## Marches a ray against the height field. Returns the hit point or null.
+## (The library's march, `Map.raycast` in native/src/map.zig: steps of 0.75 m
+## from where the ray comes under MAX_H, then twelve halvings round the
+## crossing. `MapRef.raycast` is the same in GDScript, for the test.)
 func raycast(from: Vector3, dir: Vector3, max_dist := 1500.0) -> Variant:
-	var t := 0.0
-	if dir.y < 0.0 and from.y > MAX_H:
-		t = (from.y - MAX_H) / -dir.y
-	var prev := t
-	var step := 0.75
-	while t < max_dist:
-		var p := from + dir * t
-		if p.y < height_at(p.x, p.z):
-			var lo := prev
-			var hi := t
-			for i in 12:
-				var mid := (lo + hi) * 0.5
-				var q := from + dir * mid
-				if q.y < height_at(q.x, q.z):
-					hi = mid
-				else:
-					lo = mid
-			return from + dir * hi
-		if dir.y >= 0.0 and p.y > MAX_H:
-			return null
-		prev = t
-		t += step
-	return null
+	var hit: Vector3 = _kernel.raycast(from, dir, max_dist)
+	if is_nan(hit.x):
+		return null
+	return hit
 
 
 ## A cell's surface changed. Its neighbors' corners blend with it, so a cell
