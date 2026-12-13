@@ -898,6 +898,7 @@ func _build_dock(root: Control) -> void:
 	p.add_child(col)
 	var entries := [
 		["park", "Park", "Ticket price, guest numbers and what brings guests in."],
+		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (%s). A badge counts new important advice." % Keys.short("advice")],
 		["dinos", "Dinosaurs", "Hatch eggs, release or sell hatchlings, see how every dinosaur is doing, and spay or sell it. A badge counts hatchlings ready to release and animals that need help."],
 		["research", "Paleontology", "Your head paleontologist's advice, her studies and surveys, the dig sites and how far each species' genome has come. A badge counts new important advice."],
 		["engineering", "Engineering", "Park development: the projects that unlock more buildings and tools."],
@@ -908,7 +909,6 @@ func _build_dock(root: Control) -> void:
 		["goals", "Goals", "Objectives and their rewards, and the goals that come out of the island's story."],
 		["journal", "Journal", "Your own notes on what happens on the island and what your staff tell you. A badge counts new entries."],
 		["notices", "Notifications", "Everything that has been reported, newest first: also the small things the staff dealt with themselves, which do not pop up on the screen."],
-		["manager", "Manager", "Dave, your park manager and chief adviser: his advice, and a box to ask him anything (%s). A badge counts new important advice." % Keys.short("advice")],
 		["awards", "Achievements", "What you have achieved as a park owner. These are yours whatever park you play, and the last one is a secret."],
 	]
 	if Game.reserve:
@@ -2039,7 +2039,7 @@ func _update_desk() -> void:
 ## The owner's computer in his office at the headquarters (Interior._room_hq,
 ## Player.use_desk): the day at a glance and every window of the park.
 var _from_office := false
-const OFFICE_WINDOWS := ["park", "finances", "staff", "marketing", "feedback", "dinos", "research", "engineering", "goals", "manager", "journal", "awards", "notices"]
+const OFFICE_WINDOWS := ["park", "manager", "finances", "staff", "marketing", "feedback", "dinos", "research", "engineering", "goals", "journal", "awards", "notices"]
 
 
 func _fill_office(body: VBoxContainer) -> void:
