@@ -387,7 +387,7 @@ func _run_books() -> void:
 		shop.customers += 1
 		shop.close_day()
 	var place := _losing_advice(shop)
-	_check(shop.losing_days() == 3 and place.contains("place is the trouble"), "three losing days with few customers: \"%s\"" % place)
+	_check(shop.losing_days() == 3 and place.contains("location is the trouble"), "three losing days with few customers: \"%s\"" % place)
 	# Three more with many turned away: the price.
 	for i in 3:
 		shop.income_today = 40
