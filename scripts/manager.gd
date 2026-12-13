@@ -1215,7 +1215,7 @@ func _buses(out: Array[Dictionary], said: Dictionary) -> void:
 		var why := "%d%% of guests waited for a bus that never came." % _pct(slow)
 		var at := ParkMap.NO_CELL
 		if worst != null:
-			why += " Line %d waits longest: %d stops, %d bus%s, %s. A Bus Depot near its stops gives it another bus or a shorter line of its own." % [
+			why += " Line %d waits longest: %d stops, %d bus%s, %s. A Bus Depot near its stops gives it two more buses or a shorter line of its own." % [
 				worst.number, worst.stops.size(), worst.buses.size(), "" if worst.buses.size() == 1 else "es", BusLines.every(worst)]
 			at = st.stop_walk_cell(worst.stops[worst.stops.size() / 2])
 		else:

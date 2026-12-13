@@ -27,7 +27,7 @@ extends RefCounted
 
 const GROUP := 24          # cells: depots this close share a line
 const ROAD := 1.35         # first guess of road length over the straight line
-const DWELL := 12.0        # first guess of seconds at a stop (doors, people on and off)
+const DWELL := 9.0         # first guess of seconds at a stop (doors, people on and off)
 const LEARN := 0.25        # weight of each new measurement
 const CHANGE := 8.0        # seconds to change lines, on top of half the new line's gap
 const NEAR_STOPS := 3      # stops tried at each end of a trip
@@ -36,6 +36,11 @@ const TABLE_EVERY := 15.0  # game-seconds between re-reckonings of the trip tabl
 ## seated, resting and watching the park go by (needs grow at a third of the
 ## rate aboard). Plans and reach are weighed with it, times kept in real seconds.
 const RIDE_WEIGHT := 0.5
+## A bus ready to leave a stop that the line's last bus left under `SPACING`
+## of a gap ago waits, up to `HOLD_MOST` seconds, so its buses stay spread
+## round the line instead of running nose to tail.
+const SPACING := 0.6
+const HOLD_MOST := 20.0
 
 
 class Line:
@@ -49,6 +54,7 @@ class Line:
 	var buses: Array[Vehicle] = []
 	var legs := PackedFloat32Array()   # seconds from leaving stops[i] to leaving stops[i + 1]
 	var room := PackedFloat32Array()   # places free on a bus calling at stops[i]
+	var left_at := {}                  # stop -> Sim.tick a bus of the line last left it (not saved)
 
 	func lap() -> float:
 		var t := 0.0
@@ -59,6 +65,13 @@ class Line:
 	## Seconds between buses at a stop.
 	func gap() -> float:
 		return lap() / maxf(1.0, buses.size())
+
+	## The line's last bus left `s` too short a while ago (`SPACING`).
+	func too_close(s: Building) -> bool:
+		if buses.size() < 2 or not left_at.has(s):
+			return false
+		var since := float(Sim.tick - int(left_at[s])) * Sim.TICK
+		return since >= 0.0 and since < gap() * SPACING
 
 	## Seconds aboard from stops[i] to stops[j], round the loop.
 	func ride(i: int, j: int) -> float:

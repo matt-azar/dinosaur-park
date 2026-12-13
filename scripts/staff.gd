@@ -19,7 +19,8 @@ extends Node
 
 ## Vehicle crews per building kind. (Any kind added here is employed, paid and
 ## shown in the Staff window like the rest.)
-const CREW := {"ranger": 2, "maintenance": 2, "tour": 1, "bus_depot": 1}
+## Two buses a depot (Matt, 2026-12-13: it was one): half the wait at a stop.
+const CREW := {"ranger": 2, "maintenance": 2, "tour": 1, "bus_depot": 2}
 ## Staff on foot per building kind.
 const WALKERS := {"cleaning": 2, "landscaping": 2, "guest_services": 2, "security": 3, "hq": 1, "lab": 1}
 ## Kinds with one post in the whole park, however many buildings they have

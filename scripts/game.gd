@@ -424,9 +424,9 @@ const BUILDINGS := {
 		"desc": "Two cleaners empty the bins and sweep the paths. A park copes with about 30 guests without cleaners, and each cleaner handles 80 more. Beyond that, guests start dropping litter. Cleaners sweep up whatever is dropped, wherever it lies. Must touch a path.",
 	},
 	"bus_depot": {
-		"name": "Bus Depot", "kind": "bus_depot", "salaries": 120,
+		"name": "Bus Depot", "kind": "bus_depot", "salaries": 240,
 		"cost": 6000, "upkeep": 300, "size": Vector2i(4, 2), "color": Color(0.2, 0.45, 0.75),
-		"desc": "Houses a park bus that runs around your Bus Stops in turn (build at least two), so guests and staff can reach the far side of a big park. It never crosses a fence. Must touch a road.",
+		"desc": "Houses two park buses that run a line round the Bus Stops nearest it (build at least two), so guests and staff can reach the far side of a big park. Lines meet at a shared stop, where riders change. A bus never crosses a fence. Must touch a road.",
 	},
 	"bus_stop": {
 		"name": "Bus Stop", "kind": "bus_stop",

@@ -26,11 +26,13 @@ const SPAY_TIME := 10.0       # game-seconds a ranger takes to spay or neuter a 
 const OFFROAD_FACTOR := 0.6
 const TOUR_SPEED := 4.5
 const TOUR_SEATS := 6
-const BUS_SPEED := 9.0
+## Matt, 2026-12-13: "slightly faster" (it was 9 m/s).
+const BUS_SPEED := 10.5
 const BUS_SEATS := 16
 ## Guests a bus takes in all: its seats and those standing in the aisle.
 const BUS_ROOM := 22
-const BUS_DWELL := 6.0
+## Least seconds at a stop with the doors open (6 until 2026-12-13).
+const BUS_DWELL := 4.0
 ## The old station's truck across open country (m/s, about 40 km/h).
 const OLD_TRUCK_SPEED := 11.0
 
@@ -84,6 +86,7 @@ var _stop_i := -1        # bus: index in its line's stops of the stop it is head
 var _stop: Building = null
 var _leg_t := 0.0        # bus: game-seconds since it left `_leg_from` (BusLines.learn_leg)
 var _leg_from: Building = null
+var _held := 0.0          # seconds held at this stop to keep apart from the bus ahead
 var _called := false     # bus: the doors opened at `_stop` (it was reached)
 var _speed := 0.0
 var _speed_prev := 0.0
@@ -1112,6 +1115,11 @@ func _process_bus(dt: float) -> void:
 						c.board_now(self)
 				waiting = false
 		if _timer <= 0.0 and _doors.is_empty() and not waiting:
+			# Too close behind another bus of the line: wait a little (BusLines.SPACING).
+			if pilot == null and _held < BusLines.HOLD_MOST and is_instance_valid(_stop) and line.too_close(_stop):
+				_held += dt
+				status = "At the stop (%s, %d aboard, keeping its distance from the bus ahead)" % [line_name(), aboard()]
+				return
 			_next_stop(route, line, true)
 		return
 	if phase != "drive" or not is_instance_valid(_stop) or not route.has(_stop):
@@ -1140,6 +1148,7 @@ func _next_stop(route: Array[Building], line: BusLines.Line, left: bool) -> void
 		Game.staff.bus.learn_leg(line, _leg_from, _stop, _leg_t)
 	if left and is_instance_valid(_stop) and _called:
 		_leg_from = _stop
+		line.left_at[_stop] = Sim.tick
 	else:
 		_leg_from = null
 	_leg_t = 0.0
@@ -1173,6 +1182,7 @@ func _call_at(stop: Building) -> void:
 		status = "Cannot reach the %s" % stop.display_name()
 		return
 	_called = true
+	_held = 0.0
 	var line := Game.staff.bus.line_of(self)
 	var lid := line.id if line != null else -1
 	_timer = BUS_DWELL if pilot == null else DOOR_SWING + 1.0
@@ -1343,9 +1353,11 @@ func _staff_off_all(at: Vector3, delay := 0.0) -> void:
 const DOOR := Vector3(-0.77, Seating.BUS_FLOOR, 1.63)
 const DOOR_STEP := Vector3(-1.16, 0.5, 1.63)
 const DOOR_OUT := Vector3(-1.8, 0.0, 1.63)
-## Seconds between two passengers setting off, and how fast they walk aboard.
-const DOOR_GAP := 0.4
-const DOOR_PACE := 1.6
+## Seconds between two passengers setting off, and how fast they walk aboard
+## (Matt, 2026-12-13: board and get off more quickly, still walking all the
+## way; it was 0.4 s and 1.6 m/s).
+const DOOR_GAP := 0.25
+const DOOR_PACE := 2.2
 ## Seconds the door takes to swing, how far it swings, and how near a stop's
 ## road cell the owner must pull up for it to open.
 const DOOR_SWING := 0.6
