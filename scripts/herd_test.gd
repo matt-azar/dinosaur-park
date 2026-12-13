@@ -224,6 +224,14 @@ func _defense() -> void:
 	print("HERDTEST defense: sow stood %s (%s), raptor's health %.2f, goat %s" % [stood[0], sow.state, raptor.health, goat.state])
 	_check(stood[0], "a sow stands up to a raptor after her piglet")
 	_check(raptor.health < 0.99, "her tusks hurt it")
+	# Her gore drives a raptor off as a defending dinosaur's blow does (Matt,
+	# 2026-12-13): a grown one once it is worn down to where it gives up.
+	if not raptor.dead:
+		raptor.state = Dinosaur.State.HUNT
+		raptor._target = sow
+		raptor.health = raptor.break_at() + 0.01
+		raptor.take_damage(0.02 * raptor.max_health(), sow, Dinosaur.Blow.DEFENDER)
+		_check(raptor.state != Dinosaur.State.HUNT and raptor._target == null, "her gore drives a worn-down raptor off (%s)" % raptor.state_name())
 	_check(not stood[1] and goat._scare_t > 0.0 or goat.state == "flee", "a goat runs from a raptor")
 	_clear()
 

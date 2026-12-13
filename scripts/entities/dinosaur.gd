@@ -2714,12 +2714,14 @@ func _defend(dt: float) -> void:
 
 
 ## A hunter struck by an animal defending its herd (`take_damage` with
-## `Blow.DEFENDER`): a small hunter does not trade blows with an armed animal
+## `Blow.DEFENDER`): a dinosaur, or a pig standing up to it (`Stock.power`).
+## A small hunter does not trade blows with an armed animal
 ## it cannot outlast (FRAGILE: a raptor gives way to the first blow of a
 ## Triceratops, an Allosaurus only to an Ankylosaurus): one horn or tail is
 ## its death.
-func _driven_off(by: Dinosaur) -> void:
-	if state == State.HUNT and max_health() < by.power() * FRAGILE:
+func _driven_off(by: Node3D) -> void:
+	var blows := (by as Dinosaur).power() if by is Dinosaur else (by as Stock).power()
+	if state == State.HUNT and max_health() < blows * FRAGILE:
 		# Outmatched: it stays off armed herds longer than one merely beaten back.
 		break_off(by.position, OUTMATCHED)
 	elif _food_kind == "eggs" and state in [State.TO_FOOD, State.EAT]:
@@ -3641,7 +3643,7 @@ func take_damage(amount: float, attacker: Node, blow := Blow.BITE) -> void:
 	if state == State.SLEEP:
 		return
 	if blow == Blow.DEFENDER:
-		_driven_off(attacker as Dinosaur)
+		_driven_off(attacker as Node3D)
 		return
 	var defense := float(data["defense"]) * lerpf(0.3, 1.0, growth)
 	if attacker is Dinosaur:

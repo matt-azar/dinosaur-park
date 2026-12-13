@@ -989,6 +989,13 @@ func from_row(saved: Array) -> void:
 
 # --- With others (2026-12-11) ------------------------------------------------
 
+## What a defender's blows weigh to a hunter it strikes (`Dinosaur.power`):
+## its gore counts as a dinosaur's attack (Matt, 2026-12-13: a pig's gore
+## drives a raptor off as a defending dinosaur's blow does).
+func power() -> float:
+	return GORE * 0.6
+
+
 ## A pig stands up to a small hunter after it or one of its herd (a sow only
 ## for herself and her own young) instead of running. True if it does.
 func _stand_up(h: Dinosaur) -> bool:
@@ -1037,7 +1044,7 @@ func _contact(dt: float) -> bool:
 	var st := int(_k.sget(row, Animals.S_STATE))
 	if st == Animals.ST_DEFEND:
 		if is_instance_valid(_foe) and not _foe.dead and _flat(position, _foe.position) < 1.0 + _foe.girth() + 0.5 * size():
-			_foe.take_damage(GORE * dt, self)
+			_foe.take_damage(GORE * dt, self, Dinosaur.Blow.DEFENDER)
 		return true
 	if st != Animals.ST_BUTT or not is_instance_valid(_rival):
 		return false
