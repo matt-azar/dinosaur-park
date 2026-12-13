@@ -2389,27 +2389,21 @@ func _dino_family(body: VBoxContainer, d: Dinosaur) -> void:
 		_text(body, "Her nest of %d egg%s hatches in %s." % [int(nest["eggs"]), "" if int(nest["eggs"]) == 1 else "s", "under a day" if hatch < 1.0 else "about %d days" % roundi(hatch)], GOOD)
 
 
-## Spay or neuter, or call it off before the ranger gets there (where the
-## park has staff): the inspector's and, `compact`, the Dinosaurs window's list
-## (Matt, 2026-12-13), with the price in the tip there.
+## Spay or neuter (where the park has staff): the inspector's and, `compact`,
+## the Dinosaurs window's list (Matt, 2026-12-13), with the price in the tip
+## there. One click and no taking it back (Matt, same day: no "Keep" undo):
+## once a ranger is sent the button is gone.
 func _spay_button(row: HBoxContainer, d: Dinosaur, compact := false) -> void:
-	if d.sterile or not Game.has(&"staff"):
+	if d.sterile or d.spay_wanted or not Game.has(&"staff"):
 		return
 	var verb := "Neuter" if d.male else "Spay"
 	var cost := Game.spay_cost(d.species)
-	var redraw := func() -> void:
-		_update_info()
-		if _window_kind == "dinos":
-			_fill_window()
-	if d.spay_wanted:
-		_button(row, "Keep" if compact else "Keep fertile", func() -> void:
-			d.spay_wanted = false
-			redraw.call(), "Call off the ranger before %s %s." % ["he is" if d.male else "she is", d.spay_word()])
-		return
 	_button(row, verb if compact else "%s  $%d" % [verb, cost], func() -> void:
 		Game.staff.request_spay(d)
-		redraw.call(),
-		"%sSend a ranger to %s %s so %s never breeds. For good. Dinosaurs in a park breed when a grown female and male share an exhibit with room for young." % [
+		_update_info()
+		if _window_kind == "dinos":
+			_fill_window(),
+		"%sSend a ranger to %s %s so %s never breeds. It cannot be undone. Dinosaurs in a park breed when a grown female and male share an exhibit with room for young." % [
 			"$%s. " % thousands(cost) if compact else "", verb.to_lower(), "him" if d.male else "her", "he" if d.male else "she"])
 
 
@@ -3461,6 +3455,8 @@ func _fill_dinos(body: VBoxContainer) -> void:
 				tip.append(p)
 			if d.sterile:
 				tip.append(d.spay_word().capitalize() + ".")
+			elif d.spay_wanted:
+				tip.append("A ranger is coming to %s %s." % ["neuter" if d.male else "spay", "him" if d.male else "her"])
 			tip.append("Click to select and follow.")
 			var label := d.display_name
 			if d.growth < 1.0 and not d.dead:
@@ -3480,6 +3476,8 @@ func _fill_dinos(body: VBoxContainer) -> void:
 				if not d.dead:
 					if d.sterile:
 						spay = [d.spay_word().capitalize(), DIM]
+					elif d.spay_wanted:
+						spay = ["Neutering" if d.male else "Spaying", DIM]
 					else:
 						spay = HBoxContainer.new()
 						_spay_button(spay, d, true)

@@ -271,9 +271,9 @@ func _nests_and_list() -> void:
 	_check(Game.staff.ranger_count() > 0, "the demo has rangers to send")
 	if row != null and Game.staff.ranger_count() > 0:
 		_find_button(row, "Spay").pressed.emit()
-		_check(f.spay_wanted and _find_button(_row_of(hud._window_body, f.display_name), "Keep") != null, "Spay in the list sends a ranger")
-		_find_button(_row_of(hud._window_body, f.display_name), "Keep").pressed.emit()
-		_check(not f.spay_wanted, "Keep calls it off")
+		var after := _row_of(hud._window_body, f.display_name)
+		_check(f.spay_wanted and after != null and _find_button(after, "Spay") == null and _find_button(after, "Keep") == null and _row_of(after, "Spaying") != null, "Spay in the list sends a ranger, with no undo (Matt)")
+		f.spay_wanted = false
 	money = Game.money
 	if row != null:
 		_find_button(_row_of(hud._window_body, f.display_name), "Sell").pressed.emit()
