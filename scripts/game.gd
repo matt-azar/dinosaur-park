@@ -526,7 +526,7 @@ const BUILDINGS := {
 	"billboard": {
 		"name": "Billboard", "kind": "billboard",
 		"cost": 2000, "upkeep": 30, "size": Vector2i(2, 1), "color": Color(0.45, 0.35, 0.25),
-		"desc": "A painted board that tells the mainland about the park. Each one brings a few more guests, less with every extra board, and lifts the park's reputation a little. Needs no path.",
+		"desc": "A painted ad for the park. Each billboard brings a few more guests and lifts the park's reputation a little. Every extra one adds less than the last. Needs no path.",
 	},
 	"staff_lodge": {
 		"name": "Employee Lodge", "kind": "lodge", "beds": 12,
