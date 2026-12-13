@@ -495,7 +495,7 @@ const BUILDINGS := {
 	"staff_lodge": {
 		"name": "Employee Lodge", "kind": "lodge", "beds": 12,
 		"cost": 8000, "upkeep": 120, "size": Vector2i(5, 4), "color": Color(0.9, 0.85, 0.72),
-		"desc": "Three floors of apartments that house 12 employees. Each pays $20 a day in rent. Employees with no bed in a lodge take Resort Hotel rooms, two to a room, and pay nothing. Needs no path.",
+		"desc": "Three floors of apartments that house 12 employees. Each pays $20 a day in rent. Employees with no bed in a lodge take Resort Hotel rooms, two to a room, and pay nothing. With no bed anywhere, each costs $150 a day to bring over from the mainland. Needs no path.",
 	},
 	# The park manager's office (Manager): one per park, paid for by the
 	# investors, and needed before the park can open (BuildTool.opening_problem).
@@ -783,7 +783,7 @@ const PARTS: Array[String] = ["Dinosaurs", "Amenities", "Value", "Safety", "Weat
 ## Money that counts as operating income (one-offs like rewards and refunds do not).
 const INCOME_CATEGORIES: Array[String] = ["Tickets", "Food & drink", "Souvenirs", "Tours", "Museum", "Resort", "Staff rent"]
 ## Costs that count against operating profit.
-const RUNNING_CATEGORIES: Array[String] = ["Upkeep", "Salaries", "Staff work", "Compensation", "Marketing"]
+const RUNNING_CATEGORIES: Array[String] = ["Upkeep", "Salaries", "Staff work", "Staff transport", "Compensation", "Marketing"]
 ## How a guest's happiness (0..1; the park rating is its average x 5 stars) is
 ## made up. A guest with no complaints who saw nothing scores BASE (2 stars);
 ## dinosaurs add up to DINO_HAPPINESS (2.25 stars), amenities up to
@@ -1387,6 +1387,10 @@ func _end_of_day() -> void:
 		earn(staff.rent(), "Staff rent")
 	if salaries > 0:
 		charge(salaries, "Salaries")
+	# Employees with no bed on the island come over from the mainland at
+	# Staff.COMMUTE_COST a day each (Matt, 2026-12-13).
+	if staff != null and staff.commute_cost() > 0:
+		charge(staff.commute_cost(), "Staff transport")
 	var totals := finance_totals(finance_today)
 	# Operating income leaves out one-off money such as rewards and refunds.
 	var income := 0

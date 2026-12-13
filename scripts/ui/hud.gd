@@ -1883,11 +1883,11 @@ func _fill_staff(body: VBoxContainer) -> void:
 		UiKit.section(body, "Housing")
 		if int(h["staff"]) > 0:
 			UiKit.stacked(body, [["In lodges", float(h["lodged"]), GOOD], ["In hotel rooms", float(h["hotel"]), WARN], ["From the mainland", float(h["none"]), DIM]], 12)
-		_text(body, st.housing_text(), WARN if int(h["rooms"]) > 0 else Color.WHITE)
+		_text(body, st.housing_text(), WARN if int(h["rooms"]) > 0 or int(h["none"]) > 0 else Color.WHITE)
 		if st.shifts != null:
 			UiKit.note(body, st.shifts.text())
 		if int(h["lodged"]) < int(h["staff"]):
-			UiKit.note(body, "An Employee Lodge houses 12, and each pays $%d a day in rent. Without a bed there they take free Resort Hotel rooms, two to a room." % Staff.LODGE_RENT)
+			UiKit.note(body, "An Employee Lodge houses 12, and each pays $%d a day in rent. Without a bed there they take free Resort Hotel rooms, two to a room. With no room either, each costs $%d a day to bring over from the mainland." % [Staff.LODGE_RENT, Staff.COMMUTE_COST])
 	if not missing.is_empty():
 		UiKit.section(body, "Not built yet")
 		UiKit.note(body, ", ".join(missing))
@@ -2728,7 +2728,7 @@ func _fill_building(body: VBoxContainer, b: Building) -> void:
 			if int(h["hotel"]) > 0:
 				_text(body, "%d more employees are in %d free hotel room%s." % [int(h["hotel"]), int(h["rooms"]), "" if int(h["rooms"]) == 1 else "s"], WARN)
 			elif int(h["none"]) > 0:
-				_text(body, "%d more employees have no bed in the park." % int(h["none"]), DIM)
+				_text(body, "%d more employees have no bed in the park and cost $%s a day to bring over from the mainland." % [int(h["none"]), thousands(Game.staff.commute_cost())], WARN)
 		"maintenance", "ranger":
 			for v in Game.staff.vehicles:
 				if v.home == b:
@@ -2883,7 +2883,7 @@ func _fill_feedback(body: VBoxContainer) -> void:
 const FINANCE_COLORS := {
 	"Tickets": Color(0.4, 0.8, 0.45), "Resort": Color(0.3, 0.65, 0.85), "Food & drink": Color(0.85, 0.75, 0.35),
 	"Souvenirs": Color(0.75, 0.5, 0.85), "Tours": Color(0.35, 0.8, 0.75), "Museum": Color(0.6, 0.7, 0.4), "Staff rent": Color(0.55, 0.6, 0.75),
-	"Upkeep": Color(0.9, 0.45, 0.35), "Salaries": Color(0.95, 0.65, 0.3), "Staff work": Color(0.8, 0.35, 0.5),
+	"Upkeep": Color(0.9, 0.45, 0.35), "Salaries": Color(0.95, 0.65, 0.3), "Staff work": Color(0.8, 0.35, 0.5), "Staff transport": Color(0.6, 0.45, 0.8),
 	"Compensation": Color(0.7, 0.25, 0.25), "Marketing": Color(0.95, 0.5, 0.65)}
 
 

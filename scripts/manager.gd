@@ -27,6 +27,9 @@ const MIN_FEEDBACK := 10
 const NAME := "Dave"
 ## Answers kept for the Manager window.
 const ASKED_KEPT := 3
+## An Employee Lodge that pays for itself in this many days or fewer is
+## important advice (the transport it saves, Staff.COMMUTE_COST).
+const LODGE_PAYBACK := 10
 ## The amenity for each kind of need: thoughts about it, and what to build.
 const NEEDS := {
 	"hunger": {"far": "far_food", "none": "no_food", "build": "food_stand", "what": "food"},
@@ -949,9 +952,12 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 		if hunter != null:
 			_add(out, "build:security_post", "build", 0, 0.6, "Build a Security Post",
 				"You keep %s near %d guests. Guards keep a loose dinosaur off the guests beside them, stop panic and give first aid until the medics come." % [String(hunter.data["name"]), Game.visitors.size()], {}, _show(_busiest_cell(), _tool("security_post")))
-	# Housing: employees with no bed in a lodge hold hotel rooms free.
+	# Housing: employees with no bed in a lodge hold hotel rooms free, and
+	# those with no room either come over from the mainland at
+	# Staff.COMMUTE_COST a day each (Matt, 2026-12-13).
 	var held := int(st.housing["rooms"])
-	if held > 0:
+	var away := int(st.housing["none"])
+	if held > 0 or away > 0:
 		var full := true
 		var hotel: Building = null
 		for b in Game.buildings:
@@ -960,10 +966,22 @@ func _staffing(out: Array[Dictionary], said: Dictionary, lost: Dictionary) -> vo
 			if b.rooms() > 0 and b.vacancies() > 0:
 				full = false
 		var info: Dictionary = Game.BUILDINGS["staff_lodge"]
-		_add(out, "housing:lodge", "build", 1 if full else 0, 0.6, "Build an Employee Lodge",
-			"%d employees hold %d Resort Hotel room%s free of charge%s. A room takes $%s a night from guests. An Employee Lodge costs $%s, houses %d and each of them pays $%d a day in rent." % [
-				int(st.housing["hotel"]), held, "" if held == 1 else "s", ", and the hotel is full" if full else "", Hud.thousands(Game.price_of("resort")),
-				Hud.thousands(int(info["cost"])), int(info["beds"]), Staff.LODGE_RENT], {}, _show(hotel.origin if hotel != null else map.entrance_cell, _tool("staff_lodge")))
+		var why: Array[String] = []
+		if held > 0:
+			why.append("%d employees hold %d Resort Hotel room%s free of charge%s. A room takes $%s a night from guests." % [
+				int(st.housing["hotel"]), held, "" if held == 1 else "s", ", and the hotel is full" if full else "", Hud.thousands(Game.price_of("resort"))])
+		if away > 0:
+			why.append("%d employee%s with no bed on the island come%s over from the mainland, at $%d a day each ($%s a day)." % [
+				away, "" if away == 1 else "s", "s" if away == 1 else "", Staff.COMMUTE_COST, Hud.thousands(st.commute_cost())])
+		why.append("An Employee Lodge costs $%s, houses %d and each of them pays $%d a day in rent." % [Hud.thousands(int(info["cost"])), int(info["beds"]), Staff.LODGE_RENT])
+		# What one lodge saves a day on transport, with its rent, less its upkeep.
+		var saved := mini(away, int(info["beds"])) * (Staff.COMMUTE_COST + Staff.LODGE_RENT) - int(info["upkeep"])
+		var payback := ceili(float(info["cost"]) / saved) if saved > 0 else 0
+		if payback > 0:
+			why.append("It pays for itself in about %d day%s." % [payback, "" if payback == 1 else "s"])
+		var urgent := (held > 0 and full) or (payback > 0 and payback <= LODGE_PAYBACK)
+		_add(out, "housing:lodge", "build", 1 if urgent else 0, 0.6, "Build an Employee Lodge", " ".join(why), {},
+			_show(hotel.origin if hotel != null else map.entrance_cell, _tool("staff_lodge")))
 
 
 ## Guests far from food, drinks, restrooms or seats: where guests are in

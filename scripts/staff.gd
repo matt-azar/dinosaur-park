@@ -296,10 +296,12 @@ func _posts(kind: String) -> Dictionary:
 # over take free rooms at the Resort Hotels, STAFF_PER_ROOM to a room and
 # without paying, so those rooms earn nothing. They never turn out a guest who
 # has booked: they take rooms as they fall free. With no room anywhere they
-# come over from the mainland each morning, at no cost.
+# come over from the mainland each morning, and the park pays COMMUTE_COST a
+# day for each one's transport (Matt, 2026-12-13: $150 per unlodged employee).
 
 const LODGE_RENT := 20
 const STAFF_PER_ROOM := 2
+const COMMUTE_COST := 150
 ## Where the staff sleep, worked out twice a game-second and never saved:
 ## "staff" (everyone employed), "beds" (in all lodges), "lodged", "hotel"
 ## (employees in hotel rooms), "rooms" (the rooms they hold), "none".
@@ -317,6 +319,12 @@ func headcount() -> int:
 ## A day's rent from the employees living in lodges.
 func rent() -> int:
 	return int(housing["lodged"]) * LODGE_RENT
+
+
+## A day's transport for the employees with no bed on the island, charged as
+## "Staff transport" at the end of the day.
+func commute_cost() -> int:
+	return int(housing["none"]) * COMMUTE_COST
 
 
 ## Gives every employee a bed: lodges in the order built, then hotel rooms
@@ -353,7 +361,7 @@ func housing_text() -> String:
 	if int(h["hotel"]) > 0:
 		bits.append("%d in %d free hotel room%s" % [int(h["hotel"]), int(h["rooms"]), "" if int(h["rooms"]) == 1 else "s"])
 	if int(h["none"]) > 0:
-		bits.append("%d coming over from the mainland each day" % int(h["none"]))
+		bits.append("%d coming over from the mainland each day ($%s a day in transport)" % [int(h["none"]), Hud.thousands(commute_cost())])
 	return "Housing: %s." % ", ".join(bits)
 
 

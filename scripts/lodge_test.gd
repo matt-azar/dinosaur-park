@@ -4,7 +4,9 @@ extends Node
 ##
 ##  - With no lodge the staff take free rooms at the Resort Hotel, two to a
 ##    room, and guests cannot book those rooms. Dave says what it costs.
-##  - They never take a room a guest has booked.
+##  - They never take a room a guest has booked. Those left with no bed come
+##    over from the mainland, booked as "Staff transport" at $150 each a day
+##    (Matt, 2026-12-13), and Dave says what a lodge would save.
 ##  - A lodge houses twelve first, the hotel gets rooms back, and the lodgers'
 ##    rent is booked as "Staff rent" at the end of the day.
 ##  - With beds for everyone no hotel room is held and Dave is quiet.
@@ -69,8 +71,21 @@ func _process(_delta: float) -> void:
 			hotel.occupants.append(g)
 		s["fakes"] = fakes
 		st._house()
-		_check(hotel.staff_rooms == mini(2, rooms) and hotel.vacancies() == 0 and int(st.housing["none"]) == n - mini(2, rooms) * Staff.STAFF_PER_ROOM,
+		var away := n - mini(2, rooms) * Staff.STAFF_PER_ROOM
+		_check(hotel.staff_rooms == mini(2, rooms) and hotel.vacancies() == 0 and int(st.housing["none"]) == away,
 			"staff never take a booked room (%d held, %d without a bed)" % [hotel.staff_rooms, int(st.housing["none"])])
+		_check(st.commute_cost() == away * 150 and Staff.COMMUTE_COST == 150, "transport is $150 each a day ($%d)" % st.commute_cost())
+		var said := ""
+		for it in Game.manager.survey():
+			if it["id"] == "housing:lodge":
+				said = String(it.get("text", ""))
+		_check(away == 0 or ("mainland" in said and "$%s a day)" % Hud.thousands(away * 150) in said), "Dave counts the transport: %s" % said)
+		if away > 0:
+			var before := Game.money
+			Game._end_of_day()
+			var booked := -int(Game.finance_yesterday.get("Staff transport", 0))
+			_check(booked == away * 150 and Game.RUNNING_CATEGORIES.has("Staff transport"), "the transport is charged at the end of the day ($%d)" % booked)
+			_check(before - Game.money >= booked, "the money went")
 		for g: Visitor in fakes:
 			hotel.occupants.erase(g)
 			g.free()
@@ -90,6 +105,7 @@ func _process(_delta: float) -> void:
 		var rent := st.rent()
 		Game._end_of_day()
 		_check(int(Game.finance_yesterday.get("Staff rent", 0)) == rent and rent > 0, "the rent is booked at the end of the day")
+		_check(not Game.finance_yesterday.has("Staff transport"), "everyone has a bed, so no transport is charged")
 		s["money"] = money
 		var k := 1
 		while st.headcount() > 12 * k and k < 12:
