@@ -2418,6 +2418,7 @@ func _ready() -> void:
 	if _args.has("hittest"):
 		_test_script("hit_test").run(self)
 		get_tree().quit()
+	if _args.has("treetest"): _test_script("tree_test").new().run(self); get_tree().quit()   # merged trees (scripts/tree_test.gd, workstream E)
 	if _args.has("speed"):
 		Game.set_speed(float(_args["speed"]))
 	if _args.has("daytime") and not _loaded:

@@ -153,6 +153,7 @@ movetest4    | --demo --movetest --speed=4             | MOVETEST PASS
 interiortest | --buildings --interiortest
 officetest   | --demo --officetest
 peopletest   | --peopletest
+treetest     | --demo --treetest                       | TREETEST PASS
 exercisetest | --exercisetest
 starttest    | --starttest
 rdtest       | --rdtest

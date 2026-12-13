@@ -139,6 +139,7 @@ fn register() void {
     @import("draw_kernel.zig").DrawKernel.register();
     @import("guest_kernel.zig").GuestKernel.register();
     @import("map_kernel.zig").MapKernel.register();
+    @import("tree_kernel.zig").TreeKernel.register();
 }
 
 fn unregister() void {

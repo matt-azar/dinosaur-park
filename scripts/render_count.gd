@@ -131,11 +131,16 @@ func _process(_delta: float) -> void:
 		_next_shot()
 		return
 	if not _sorted:
-		# Sorted once the camera has settled: buildings change level with it.
+		# Sorted once the camera has settled: buildings change level with it,
+		# and the trees' merged meshes are made one a frame.
+		if not main.visuals._merge_next.is_empty():
+			_wait = 1
+			return
 		_sorted = true
 		_kinds = [] if _quick else _sort()
 		print("RCOUNT %-9s buildings near %d, mid %d, far %d, out %d" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.buildings.counts())))
 		print("RCOUNT %-9s merged blocks %d, drawn %d, buildings in them %d" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.buildings.block_counts())))
+		print("RCOUNT %-9s tree chunks %d, merged simple %d (drawn %d), whole %d (drawn %d), their vertices %d, whole within %.0f m, longest merge %.1f ms" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.tree_counts()) + [main.visuals._merge_r, main.visuals._merge_ms.y]))
 		print("RCOUNT %-9s staff on foot drawn together %d" % [Benchmark.SHOTS[_shot], main.visuals.people.count()])
 		print("RCOUNT %-9s fence chunks piece by piece %d of %d, pieces whole %d, distant %d" % ([Benchmark.SHOTS[_shot]] + Array(main.visuals.fence_counts())))
 	if _time_frames > 0 and not _measured():
@@ -317,6 +322,9 @@ func _sort() -> Array:
 				add.call("fences near", m)
 			for m: Node in v._tree_chunks.values():
 				add.call("trees near", m)
+			for pair: Array in v._tree_merged.values():
+				add.call("trees merged", pair[0])
+				add.call("trees merged", pair[1])
 			for m: Node in v._far_chunks.values():
 				add.call("trees far", m)
 			for m: Node in v._rock_chunks.values():
@@ -330,7 +338,7 @@ func _sort() -> Array:
 			for m in v.get_children():
 				if m == v.buildings or m == v.people:
 					continue
-				if not (v._fence_chunks.values().has(m) or v._fence_far.values().has(m) or (m is MultiMeshInstance3D and v._fence_pieces.has(m)) or v._tree_chunks.values().has(m)
+				if not (v._fence_chunks.values().has(m) or v._fence_far.values().has(m) or (m is MultiMeshInstance3D and v._fence_pieces.has(m)) or v._tree_chunks.values().has(m) or v._tree_merged.values().any(func(pair: Array) -> bool: return pair.has(m))
 						or v._far_chunks.values().has(m) or v._rock_chunks.values().has(m)):
 					add.call("scenery (other)", m)
 		elif n == Game.entities:

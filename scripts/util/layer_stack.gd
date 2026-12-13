@@ -11,9 +11,12 @@ extends RefCounted
 ##
 ## The array is made with room to spare and made again, twice as deep, when
 ## it is full (`texture` stays the same object). No autoloads are used here.
+## `LayerStack.new(512, true)` keeps each texture's alpha (cut-out leaves,
+## ParkVisuals' merged trees). Without it the layers are RGB.
 
 var texture := Texture2DArray.new()
 var px := 512
+var alpha := false
 
 var _layer := {}                      # Texture2D -> its layer
 var _sources: Array[Texture2D] = []
@@ -21,8 +24,9 @@ var _images: Array[Image] = []        # what is in each layer (the unused ones s
 var _blank: Image
 
 
-func _init(size := 512) -> void:
+func _init(size := 512, with_alpha := false) -> void:
 	px = size
+	alpha = with_alpha
 
 
 ## The layer `source` is in, adding it if it is new.
@@ -69,8 +73,12 @@ func _grow() -> void:
 
 func _empty() -> Image:
 	if _blank == null:
-		_blank = Image.create_empty(px, px, true, Image.FORMAT_RGB8)
+		_blank = Image.create_empty(px, px, true, _format())
 	return _blank
+
+
+func _format() -> Image.Format:
+	return Image.FORMAT_RGBA8 if alpha else Image.FORMAT_RGB8
 
 
 func _scaled(source: Texture2D) -> Image:
@@ -79,8 +87,8 @@ func _scaled(source: Texture2D) -> Image:
 		return _empty()
 	if image.is_compressed():
 		image.decompress()
-	if image.get_format() != Image.FORMAT_RGB8:
-		image.convert(Image.FORMAT_RGB8)
+	if image.get_format() != _format():
+		image.convert(_format())
 	if image.get_width() != px or image.get_height() != px:
 		# Halved while it is more than twice too big (a box filter, so nothing
 		# shimmers), then the rest in one step.
