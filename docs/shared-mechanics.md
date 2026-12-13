@@ -44,7 +44,7 @@ Status: **merged** (commit), **next**, or blank (not started). "Keep" lists what
 
 Kills a run, by hunter: Deinosuchus 130 before, 312 after; Allosaurus 119, 60; raptor 60, 28; Tyrannosaurus 54, 20; Quetzalcoatlus 29, 12; Spinosaurus 21, 11. Died out: before, Edmontosaurus in 1 run and Thescelosaurus in 2; after, Tyrannosaurus in 1 (day 40) and Quetzalcoatlus in 1 (day 38).
 
-What it means: before the fix a hunter at a dinosaur carcass used it up about forty times too fast, so the land hunters had to kill far more often. Fed properly by what they kill, they hunt about half as often, the herbivores no longer fall over the forty days but roughly treble and are still rising on day 40, and no herbivore dies out. The Deinosuchus, which lives on its own ambushes and fish, takes more as the herds grow round the water. Retuning the reserve to the fixed carcasses is a balance choice put to Matt (2026-12-13).
+What it means: before the fix a hunter at a dinosaur carcass used it up about forty times too fast, so the land hunters had to kill far more often. Fed properly by what they kill, they hunt about half as often, the herbivores no longer fall over the forty days but roughly treble and are still rising on day 40, and no herbivore dies out. The Deinosuchus, which lives on its own ambushes and fish, takes more as the herds grow round the water. Matt (2026-12-13, 17:00 UTC) kept this new balance: no retune.
 
 ## Waiting for other work to land
 
