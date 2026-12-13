@@ -6,7 +6,8 @@
 - Matt: "All that matters is the state of the park at save." Don't do extra rebuild runs chasing a clean simulation run.
 
 ## What is left
-- Matt edits the park in game and saves it. Then: copy his save (from his saves folder, he names it) over `assets/parks/showcase.json`, check it loads (`titletest`, `titleweb`, `slotweb`, `nativeshow`), that it has no story progress (journal empty, `Game.stories` empty) and no exercises, and push. Once it is his save, `--makeshowcase` would overwrite his edits: say so in `docs/main-menu.md` and keep the builder only as the record of how the park began (or drop it if Matt says).
+- Done 2026-12-13 23:31 UTC: Matt's edited save "NEW SHOWCASE" (Day 13, $950,167, 30 dinosaurs) is `assets/parks/showcase.json` (05ca7f6 and the commit after it: name "Showcase park", journal's own "A late start" entry cleared). `--makeshowcase` without a PATH would now overwrite his edits.
+- The tests that load the showcase (`titletest`, `titleweb`, `slotweb`, `nativeshow`, `threadguests`, `sightest`) have not run on his save (Matt, 22:38 UTC: don't test before pushing to dev). The nightly CI run is the first.
 - Rebuild the browser zip only when Matt says his changes have landed (see `docs/web-build.md`).
 
 ## Rules to keep
