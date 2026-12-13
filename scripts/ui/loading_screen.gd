@@ -641,7 +641,7 @@ func _work_begin(loading_save: bool) -> void:
 		var seed_value := int(_args.get("seed", "7"))
 		if Game.pending_seed >= 0 and not _args.has("seed"):
 			seed_value = Game.pending_seed
-		_island_begin(int(_args.get("cells", str(Game.MAP_SIZES[clampi(Settings.map_size, 0, Game.MAP_SIZES.size() - 1)]))), seed_value)
+		_island_begin(int(_args.get("cells", str(Edition.new_park_cells()))), seed_value)
 
 
 ## The first frame of a staged load: starts the painters and the readers and

@@ -168,6 +168,7 @@ paleo-one    | --paleotest=one                         | PACETEST PASS
 paleo-two    | --paleotest=two                         | PACETEST PASS
 paleo-aggr   | --paleotest=aggressive                  | PACETEST PASS
 titletest    | --title --titletest
+titleweb     | --title --asweb --titletest             | TITLETEST PASS
 terraintest  | --terraintest
 nativetest   | --nativetest
 nativeshow   | --showcase --nativetest                 | NATIVETEST PASS

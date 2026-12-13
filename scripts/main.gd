@@ -2208,7 +2208,7 @@ func _ready() -> void:
 		# A mission's island as edited with the developer tools.
 		terrain.load_heights(int(_island["cells"]), Marshalls.base64_to_raw(_island["terrain"]).to_float32_array())
 	else:
-		await Loading.island(terrain, int(_args.get("cells", str(Game.MAP_SIZES[clampi(Settings.map_size, 0, Game.MAP_SIZES.size() - 1)]))), seed_value)   # terrain.generate, on a worker thread when the load is staged
+		await Loading.island(terrain, int(_args.get("cells", str(Edition.new_park_cells()))), seed_value)   # terrain.generate, on a worker thread when the load is staged
 	Game.map_cells = terrain.n
 	LANDING = Vector2i(terrain.n / 2, 7)
 	if Loading.stage("survey"): await Loading.frame()

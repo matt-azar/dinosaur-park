@@ -472,7 +472,14 @@ func _build_exercises_tab(col: VBoxContainer) -> void:
 		size.text = "%s island, $%s to start  " % [Game.MAP_SIZE_NAMES[maxi(0, Game.MAP_SIZES.find(int(def["cells"])))].get_slice(" ", 0), Hud.thousands(int(def["money"]))]
 		size.modulate = Color(0.75, 0.78, 0.75)
 		row.add_child(size)
-		_exercise_buttons[id] = _button(row, "Start", func() -> void: _start_exercise(id))
+		var start := _button(row, "Start", func() -> void: _start_exercise(id))
+		# The browser version (Matt, 2026-12-13): an exercise on a Large or
+		# Huge island is listed but cannot be started.
+		if not Edition.cells_ok(int(def["cells"])):
+			start.text = Edition.DESKTOP_ONLY
+			start.tooltip_text = Edition.size_problem(int(def["cells"]))
+			start.disabled = true
+		_exercise_buttons[id] = start
 
 
 ## Missions (scripts/missions.gd), on the title only: one entry each with the best time.
@@ -520,6 +527,8 @@ func _start_mission(id: String) -> void:
 
 
 func _start_exercise(id: String) -> void:
+	if not Edition.cells_ok(int(DevEdits.def_of("exercise", id)["cells"])):
+		return   # the browser version: a Large or Huge island
 	if _exercise_armed != id and not title_mode:
 		_disarm_exercises()
 		_exercise_armed = id
@@ -540,7 +549,9 @@ func _start_exercise(id: String) -> void:
 func _disarm_exercises() -> void:
 	_exercise_armed = ""
 	for k: String in _exercise_buttons:
-		(_exercise_buttons[k] as Button).text = "Start"
+		var b := _exercise_buttons[k] as Button
+		if not b.disabled:   # one the browser cannot start keeps its note
+			b.text = "Start"
 
 
 ## Rebuilt whenever a setting changes, so the preset and the options stay in step.
@@ -583,10 +594,18 @@ func _build_audio_tab(col: VBoxContainer) -> void:
 	_slider(col, "Interface", "vol_ui", "UI")
 	_option(col, "Background music", ["Off", "On"], 1 if Settings.music else 0, func(i: int) -> void: Settings.set_value("music", i == 1))
 	_slider(col, "Music volume", "vol_music", "")
+	# The browser version has no voices (Matt, 2026-12-13): nothing to set for them.
+	if not Edition.voices():
+		_heading(col, VOICELESS_NOTE)
+		return
 	_slider(col, "Voices (guests, staff, the manager)", "vol_speech", "Speech")
 	_option(col, "Advisers speak their advice", ["Off", "On"], 1 if Settings.manager_voice else 0, func(i: int) -> void: Settings.set_value("manager_voice", i == 1))
 	_option(col, "Guests remark as you walk past", ["Off", "On"], 1 if Settings.guest_remarks else 0, func(i: int) -> void: Settings.set_value("guest_remarks", i == 1))
 	_heading(col, "Every sound is synthesized for the game, and the voices come from a text-to-speech model. Calls and engines are heard near the camera. Walking (%s) brings the ambience closer." % Keys.short("walk_mode"))
+
+
+## The Sound tab's note in the browser version, which has no voices.
+const VOICELESS_NOTE := "Every sound is synthesized for the game. Calls and engines are heard near the camera. Walking (Tab) brings the ambience closer. Voices are in the desktop version only."
 
 
 ## A 0-100% slider for a volume setting; letting go plays a sample on `bus`.

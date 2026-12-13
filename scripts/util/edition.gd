@@ -44,6 +44,31 @@ static func size_problem(cells: int) -> String:
 	return "%s islands are in the desktop version only." % size_word(cells)
 
 
+## The island size of the next new park or reserve, an index into
+## Game.MAP_SIZES: the player's choice (`Settings.map_size`), or the largest
+## this version makes when that is bigger. The browser keeps settings of its
+## own and their default is Large, so the choice alone is not enough there.
+## The title's size list, its island picture and the park built (main, and
+## Loading's island begun early) all go by this.
+static func new_park_size() -> int:
+	var i := clampi(Settings.map_size, 0, Game.MAP_SIZES.size() - 1)
+	while i > 0 and not cells_ok(Game.MAP_SIZES[i]):
+		i -= 1
+	return i
+
+
+## The next new park's island, in cells a side.
+static func new_park_cells() -> int:
+	return Game.MAP_SIZES[new_park_size()]
+
+
+## A size's name in the title's list ("Medium (384 m)"); one this version
+## cannot make says so ("Large (512 m) - Desktop version only").
+static func size_name(i: int) -> String:
+	var text: String = Game.MAP_SIZE_NAMES[i]
+	return text if cells_ok(Game.MAP_SIZES[i]) else "%s - %s" % [text, DESKTOP_ONLY]
+
+
 ## Whether spoken lines can be heard (the browser version has no clips).
 static func voices() -> bool:
 	return not web()
