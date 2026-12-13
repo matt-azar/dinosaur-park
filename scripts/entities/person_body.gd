@@ -2,7 +2,7 @@ class_name PersonBody
 extends MultiMeshInstance3D
 ## The figure `Person.single` makes: one animated person, a MultiMesh of one
 ## instance, posed with `Person.set_pose`. Staff on foot (a body whose parent
-## is a StaffWalker or a Cleaner) are not drawn by this node but together, by
+## is a StaffWalker, cleaners included) are not drawn by this node but together, by
 ## PersonBatch: one draw call a uniform for the whole park's staff and not one
 ## each and another for each shadow (2026-12-12, docs/perf/rendering.md). The
 ## node stays where it was in the tree, so whoever made it turns, hides and

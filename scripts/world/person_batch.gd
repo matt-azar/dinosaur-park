@@ -132,11 +132,11 @@ func _process(_delta: float) -> void:
 			join(body)
 
 
-## Staff on foot: the bodies made by StaffWalker._make_body, Cleaner.setup and
+## Staff on foot: the bodies made by StaffWalker._make_body (cleaners too) and
 ## Shifts (a change of clothes).
 static func takes(body: PersonBody) -> bool:
 	var p := body.get_parent()
-	return p is StaffWalker or p is Cleaner
+	return p is StaffWalker
 
 
 static func _everywhere() -> AABB:

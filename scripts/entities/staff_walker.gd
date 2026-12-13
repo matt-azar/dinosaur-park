@@ -83,14 +83,15 @@ func draw_frame(dt: float, alpha: float) -> void:
 		_unseen = false
 		_resting = false
 		_gait.forget()
-	if (_resting and not moved) or step <= 0.0:
+	var busy := _busy_in_place()
+	if (_resting and not moved and not busy) or step <= 0.0:
 		return
 	_far = Eased.far(position, FAR)
 	_gait.step(step, position, rotation.y)
 	_phase = _gait.phase
-	_body.rotation.y = _body_yaw()
+	_body.rotation.y = _body_yaw(step)
 	Person.set_pose(_body, _gait.phase, _gait.stride)
-	_resting = not moved and _gait.stride <= 0.0 and absf(angle_difference(_gait.yaw, rotation.y)) < 0.01
+	_resting = not moved and not busy and _gait.stride <= 0.0 and absf(angle_difference(_gait.yaw, rotation.y)) < 0.01
 
 
 ## True when nothing of a walker's body is drawn this frame: hidden, or one of
@@ -105,8 +106,15 @@ static func unseen(body: Node3D) -> bool:
 
 
 ## The body's turn under the node: round to the way the legs are going.
-func _body_yaw() -> float:
+## `step`: game-seconds since he was last drawn.
+func _body_yaw(_step: float) -> float:
 	return _gait.yaw - rotation.y
+
+
+## Working on the spot (a cleaner sweeping): drawn every frame though he
+## does not move, so the body can turn (`_body_yaw`).
+func _busy_in_place() -> bool:
+	return false
 
 
 func _start_at_home() -> void:
@@ -130,6 +138,7 @@ func _walk(dt: float, speed := SPEED) -> bool:
 		return true
 	if _version != map.graph_version and not route_to(_goal):
 		_route.clear()
+		_lost_way()
 		return true
 	var tgt := _route[0]
 	var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
@@ -144,6 +153,12 @@ func _walk(dt: float, speed := SPEED) -> bool:
 		rotation.y = atan2(to.x, to.z)
 	position.y = map.ground_y(position.x, position.z)
 	return _route.is_empty()
+
+
+## The paths changed and the goal can no longer be reached (the route is
+## dropped). A subclass forgets what it was going there for.
+func _lost_way() -> void:
+	pass
 
 
 ## Standing: nothing to simulate. The legs come to rest when he is drawn (a

@@ -113,8 +113,8 @@ func _working(dt: float) -> void:
 
 
 ## Pushing the mower he faces where it points.
-func _body_yaw() -> float:
-	return 0.0 if _work > 0.0 and job_block >= 0 else super()
+func _body_yaw(step: float) -> float:
+	return 0.0 if _work > 0.0 and job_block >= 0 else super(step)
 
 
 func _finish() -> void:

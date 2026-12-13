@@ -1186,7 +1186,7 @@ func target() -> Dictionary:
 	if best is Vehicle or best is Medic:
 		return {"obj": best, "prompt": "%s: talk to the %s     %s: drive it yourself" % [Keys.short("use"), (best as Medic).crew_word() if best is Medic else "driver", Keys.short("drive")]}
 	if best != null:
-		var name: String = best.display_name if best is Visitor or best is StaffWalker else ("the %s" % ("cleaner" if best is Cleaner else ((best as Medic).crew_word() if best is Medic else ("pilot" if best is Helicopter else "driver"))))
+		var name: String = best.display_name if best is Visitor or (best is StaffWalker and not (best is Cleaner)) else ("the %s" % ("cleaner" if best is Cleaner else ((best as Medic).crew_word() if best is Medic else ("pilot" if best is Helicopter else "driver"))))
 		return {"obj": best, "prompt": "%s: talk to %s" % [Keys.short("use"), name]}
 	var b := _building_near()
 	if b != null:
@@ -1302,7 +1302,12 @@ func interact() -> void:
 	if busy == "deck" and obj == null:
 		return
 	var spoken_to := boosts.has(obj)   # staff: already spurred on (for the spoken line)
-	if obj is StaffWalker:
+	if obj is Cleaner:   # a StaffWalker, with his own line
+		say("Cleaner", Speech.staff_text(obj, not spoken_to, true, "Keeping the paths tidy. %s%s" % [(obj as Cleaner).status, _spur(obj)]))
+		Audio.talk(obj, not spoken_to)
+		Speech.next_turn(obj)
+		Game.select(obj)
+	elif obj is StaffWalker:
 		var w := obj as StaffWalker
 		say(w.display_name, Speech.staff_text(w, true, false, w.status + "."))
 		Audio.talk(w, true, false)
@@ -1319,11 +1324,6 @@ func interact() -> void:
 		Audio.talk(v, first)
 		Speech.next_turn(v)
 		Game.select(v)
-	elif obj is Cleaner:
-		say("Cleaner", Speech.staff_text(obj, not spoken_to, true, "Keeping the paths tidy. %s%s" % [(obj as Cleaner).status, _spur(obj)]))
-		Audio.talk(obj, not spoken_to)
-		Speech.next_turn(obj)
-		Game.select(obj)
 	elif obj is Vehicle:
 		say("Driver", Speech.staff_text(obj, not spoken_to, true, (obj as Vehicle).status + _spur(obj)))
 		Audio.talk(obj, not spoken_to)
