@@ -115,14 +115,28 @@ Notes: `docs/perf/rendering.md` (every step with its figures, and "Left to do", 
 
 Done and on dev (8cb1597 and before): the count by kind (`--rendercount`), buildings and fences by distance, the Model detail setting, staff on foot in one MultiMesh, adviser faces as pictures, grass built within a time budget, far buildings merged into one mesh a 128 m block. Showcase, Medium, 350 guests, overview: 568 draw calls and 1.29M triangles at the start, 354 and 0.91M now. The plan's acceptance (under 600 and 1M) is met. On `mjapc` after the first two steps: Low 42 fps, Medium 31, High 24, Ultra 15.
 
+Done on 2026-12-13 (the night pass, `rendering.md` steps 8 to 12): near trees merged by chunk (55 to 105 fewer draw calls a shot, the shadow pass about halved), mipmaps on the 75 model textures without them, the viewing platform, tower and dome entrance in the far blocks, litter drawn from the path cells (its 5.6 to 6.8 ms rebuilds gone, A's finding), and a sixth benchmark shot, `walk`, the owner in first person, with walk mode's sun shadow warmed under the loading screen (the first step into walk mode was a 4.5 s frame in software rendering, 1.9 s now, 0.7 s once the engine's shader cache holds it).
+
+**The laptop runs** (both machines, by Remote Control; about 5 minutes a run, laptop idle, the game on a workspace of its own):
+
+    cd <checkout> && git pull           # ./play rebuilds the native library itself
+    T=$(mktemp -d)
+    run() { XDG_DATA_HOME=$T/data XDG_CONFIG_HOME=$T/config XDG_CACHE_HOME=$T/cache ./play --benchmark=all "$@"; }
+    run                    # A: as on dev
+    run --nomergetrees     # B: near trees as before step 8
+    run                    # A again, for the noise
+    ls "$T/data/godot/app_userdata/Dinosaur Park/benchmarks/"   # one .txt (+ .csv, pictures) a run
+
+Read from each report: the `first five` line of each preset (the same five shots as every older report, so it compares with `mjapc` Low 42.3 / Medium 30.9 / High 24.1 / Ultra 15.2 and `omarchy` 87.6 / 81.2 / 78.2 / 74.8 from 2026-12-12), the `walk` line (first person: the targets are 30 fps on Low on `mjapc`, 60 on `omarchy`), and `The first time into first person` (the first run in a fresh folder has no shader cache, so it is the worst case a player sees once; the later runs show it with the cache). A against B is the tree merge; mipmaps, the far viewing buildings and litter have no switch, so they show only against the older reports. Copy the three reports to project files `perf-rendering/`.
+
 Next, in order:
 
-1. **The trial on `mjapc`** ran on 2026-12-13 (results in `rendering.md`, "The depth pass and filtering trial"): neither setting changes fps at Low or Medium, keep both at Medium and above. Half the runs were disturbed because the laptop was in use, so the depth pass on Low is unsettled: run the 16 runs again only when Matt says the laptop is idle, the game on a workspace of its own. How it is run: The engine draws every opaque surface twice (a depth pass outside the draw-call counts) and filters model textures anisotropically. Run `./play --benchmark=0` and `--benchmark=1` in four variants, twice, in the order A B C D A B C D: A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both. A variant is an untracked `override.cfg` in the project root holding a `[rendering]` section with those lines. The laptop's checkout was left clean (no `override.cfg`). Then A and B at Medium, High and Ultra on `omarchy`. If the depth pass loses on both machines, ask A to turn it off in `project.godot` and set the filtering by preset in `settings.gd`.
-2. The block merge on real hardware: benchmark before (96e8820) and after, the time `BuildingDraw._part` takes while loading (0.4 s for 35 models in software rendering, mostly reading textures back), a look at far buildings at 30 m on Low (256-pixel layers).
-3. The viewing platform, tower and dome entrance are merged since 2026-12-13 (`rendering.md`, step 10); the four domes stay out (glass).
-4. Near trees by chunk: done 2026-12-13 (`rendering.md`, step 8; Medium showcase 55 to 105 fewer draw calls a shot). Still to see on real hardware: the benchmark before and after (`--nomergetrees` is the before) and a merge's time on the laptop.
-5. Mipmaps on the 75 model textures imported without them: done 2026-12-13 (`rendering.md`, step 9). VRAM compression of the model textures is left as a choice for Matt, to be measured on the laptop first.
-6. Presets retuned to the targets, `./play --benchmark=all` on both machines, the final table in `rendering.md`.
+1. The laptop runs above, then the presets retuned from them: Low for `mjapc` at 30 fps or more in every shot, walk included; Medium (and High if it can) for 60 on `omarchy`, first person first. Then the final table in `rendering.md`.
+2. **The trial on `mjapc`** ran on 2026-12-13 (results in `rendering.md`, "The depth pass and filtering trial"): neither setting changes fps at Low or Medium, keep both at Medium and above. Half the runs were disturbed because the laptop was in use, so the depth pass on Low is unsettled: run the 16 runs again only when Matt says the laptop is idle, the game on a workspace of its own. How it is run: The engine draws every opaque surface twice (a depth pass outside the draw-call counts) and filters model textures anisotropically. Run `./play --benchmark=0` and `--benchmark=1` in four variants, twice, in the order A B C D A B C D: A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both. A variant is an untracked `override.cfg` in the project root holding a `[rendering]` section with those lines. The laptop's checkout was left clean (no `override.cfg`). Then A and B at Medium, High and Ultra on `omarchy`. If the depth pass loses on both machines, ask A to turn it off in `project.godot` and set the filtering by preset in `settings.gd`.
+3. On real hardware while there: the block merge's time while loading (`BuildingDraw._part`, 0.4 s for 35 models in software rendering) and a look at far buildings at 30 m on Low (256-pixel layers); a tree merge's time (`RCOUNT ... longest merge`, 1.5 ms in the cloud); whether video memory is short on `mjapc` (if so, let the merged trees' simple meshes go nearer, `_tree_levels`).
+4. VRAM compression of the model textures: a choice for Matt (`rendering.md` step 9), measured on the laptop first.
+5. The rest of the first step into walk mode on a first run: a warm-up that draws each material once in both shadow kinds under the loading screen (`ShaderWarm` does the sun shadow only).
+6. Smaller ones (`rendering.md` "Left to do" 6): a plain far level for fences, small things culled by distance, slower skeletons far off (with D), vehicles (G's file).
 
 How to measure: `--rendercount --rcquick --nohud` under `xvfb-run` gives true draw calls and triangles in the cloud (the command is at the top of `rendering.md`), `--rcshots=DIR` the pictures, `--rctime` milliseconds by kind on a real card only. Frame rates come only from `./play --benchmark` on Matt's machines, reached by Remote Control.
 
@@ -136,11 +150,12 @@ Traps:
 - A running Remote Control session cannot be sent a message. To give it a new task, stop it and start one with new instructions.
 - Godot 4.7's Compatibility renderer passes a shader only bytes / 4 values of a CUSTOM channel (two of four half floats, one of four bytes): use float channels (`rendering.md`, step 8).
 - The renderer counts a MultiMesh's triangles once, not once an instance.
+- Walk mode draws with another kind of sun shadow (orthogonal) than the park view (splits), and each material's shader compiles again for it: anything that switches shadow kinds, or a new material first seen in first person, costs a stall the first time (`ShaderWarm`, `rendering.md` step 12). The engine caches compiled shaders in `user://shader_cache`, so a run in a fresh user folder always pays it once.
 - Figures marked "ours" in `rendering.md` (the Model detail ranges, grass budgets, layer sizes) are not Matt's: say so when they come up.
 
 Prompt for the next thread:
 
-> Read docs/perf/handoff.md ("Start here" and "E drawing"), docs/perf/rendering.md and the plan's section E. You are workstream E (drawing) of the performance pass, picking up where it stopped on 2026-12-13. Work through "Next, in order" in the handoff's E section, starting with the depth pass and filtering trial on mjapc and omarchy. Edit only E's files, measure each step with `--rendercount` before and after, keep pictures that match, run `tools/test/run_all.sh` before every push to dev, and write each step with its figures into docs/perf/rendering.md.
+> Read docs/perf/handoff.md ("Start here" and "E drawing"), docs/perf/rendering.md and the plan's section E. You are workstream E (drawing) of the performance pass, picking up where it stopped on 2026-12-13. Work through "Next, in order" in the handoff's E section, starting with the laptop runs and the presets (item 1). Edit only E's files, measure each step with `--rendercount` before and after, keep pictures that match, run `tools/test/run_all.sh` before every push to dev, and write each step with its figures into docs/perf/rendering.md.
 
 ## F map
 
