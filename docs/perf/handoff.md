@@ -125,7 +125,7 @@ Starting prompt:
 
 Notes: `docs/perf/tick-rest.md`. Staff on foot, vehicles, medics, the helicopter, security, research, events, marketing, the advisers, the balloon, the story and the clock step on the tick. `--resttest` and `tickrest` (30 against 144 fps) hold it.
 
-Left, none of it urgent ("What is left" there): `Drive` in Zig on F's map (a vehicle a row, about 0.3 ms a frame today), staff drawing as rows, the 87 ms hitch when a full bus's passengers are baked, a cache for `ParkMap.access_cells` (F's file). Start a thread for these only if the staff or vehicles line stands out in the final measurement.
+Left, none of it urgent ("What is left" there): `Drive` in Zig on F's map (a vehicle a row, about 0.3 ms a frame today), staff drawing as rows, the 87 ms hitch when a full bus's passengers are baked. Start a thread for these only if the staff or vehicles line stands out in the final measurement.
 
 ## H threads (not started)
 
