@@ -151,6 +151,13 @@ var _now_cost := {}                  # this frame's, added to `_cost` when the f
 var _now_inside := {}
 var _reset := false                  # cost_reset() asked: at the end of this frame
 var _frame_us := PackedInt32Array()  # every frame's length
+## The slowest frames since `cost_reset`, slowest first: [usec, frame number, {key: usec}].
+var _spikes: Array = []
+const SPIKES := 5
+## A system's single tick, settle or draw longer than this is named in the
+## spike report by its script ("advisor tick 30.1"), not only by its slot.
+const SLOW_US := 4000
+var _now_slow := {}                  # "file tick" -> usec, this frame
 var _frame_start := 0
 var _last := 0                       # the last mark
 var _cur := "rest"                   # what the time since `_last` is spent on
@@ -352,6 +359,8 @@ func _settle(share: float) -> void:
 		if _frame_start > 0:
 			var t := Time.get_ticks_usec()
 			_now_cost[s[1]] = int(_now_cost.get(s[1], 0)) + t - _last
+			if t - _last > SLOW_US:
+				_note_slow(s[0], "settle", t - _last)
 			_last = t
 
 
@@ -373,13 +382,16 @@ func _process(delta: float) -> void:
 		for key: String in _now_inside:
 			_inside[key] = int(_inside.get(key, 0)) + int(_now_inside[key])
 		_frame_us.append(t0 - _frame_start)
+		_keep_spike(t0 - _frame_start)
 	_now_cost.clear()
+	_now_slow.clear()
 	_now_inside.clear()
 	if _reset:
 		_reset = false
 		_cost.clear()
 		_inside.clear()
 		_frame_us.clear()
+		_spikes.clear()
 	_frame_start = t0
 	_last = t0
 	_cur = "world.sim"
@@ -430,6 +442,8 @@ func _process(delta: float) -> void:
 			(s[0] as Object).call("sim_tick", TICK)
 			var t := Time.get_ticks_usec()
 			_now_cost[s[1]] = int(_now_cost.get(s[1], 0)) + t - _last
+			if t - _last > SLOW_US:
+				_note_slow(s[0], "tick", t - _last)
 			_last = t
 	alpha = 1.0 if locked else clampf(_acc / TICK, 0.0, 1.0)
 	if not _settlers.is_empty() and Game.speed > 0.0 and _holds.is_empty():
@@ -446,6 +460,8 @@ func _process(delta: float) -> void:
 		(s[0] as Object).call("draw_frame", delta, alpha)
 		var t := Time.get_ticks_usec()
 		_now_cost[s[1]] = int(_now_cost.get(s[1], 0)) + t - _last
+		if t - _last > SLOW_US:
+			_note_slow(s[0], "draw", t - _last)
 		_last = t
 	# What follows until the first mark (or, unmeasured, the next frame).
 	var end := Time.get_ticks_usec()
@@ -482,6 +498,31 @@ func charge(key: String, since: int) -> void:
 ## frame 300, once things settle).
 func cost_reset() -> void:
 	_reset = true
+
+
+func _note_slow(system: Object, what: String, us: int) -> void:
+	var script: Script = system.get_script()
+	var file := script.resource_path.get_file().get_basename() if script != null else system.get_class()
+	if file == "":
+		file = system.get_class()
+	var key := "%s %s" % [file, what]
+	_now_slow[key] = int(_now_slow.get(key, 0)) + us
+
+
+## Keeps the frame that just ended if it is among the SPIKES slowest, with
+## what it was spent on: a hitch then names its system in the report.
+func _keep_spike(us: int) -> void:
+	if _spikes.size() >= SPIKES and us <= int(_spikes[-1][0]):
+		return
+	var at := 0
+	while at < _spikes.size() and int(_spikes[at][0]) >= us:
+		at += 1
+	var by := _now_cost.duplicate()
+	for key: String in _now_slow:
+		by["  " + key] = _now_slow[key]   # beside its slot's total, marked by the spaces
+	_spikes.insert(at, [us, Engine.get_process_frames() - 1, by])
+	if _spikes.size() > SPIKES:
+		_spikes.resize(SPIKES)
 
 
 ## The costs of the whole frames since `cost_reset`, in ms a frame: "frames",
@@ -543,6 +584,20 @@ func cost_lines() -> PackedStringArray:
 	keys.sort()
 	for key: String in keys:
 		out.append("COST   of which %-14s %7.2f ms" % [key, inside[key]])
+	# The slowest frames, each with the parts that took most of it.
+	for sp: Array in _spikes:
+		var parts: Array = []
+		var by: Dictionary = sp[2]
+		for key: String in by:
+			parts.append([int(by[key]), key])
+		parts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		var bits: Array[String] = []
+		for p: Array in parts:
+			if bits.size() < 5 and int(p[0]) >= 500:
+				var name := String(p[1])
+				bits.append(("[%s] %.1f" % [name.strip_edges(), int(p[0]) / 1000.0]) if name.begins_with("  ") else ("%s %.1f" % [name, int(p[0]) / 1000.0]))
+		out.append("COST spike %6.1f ms  frame %d%s" % [int(sp[0]) / 1000.0, int(sp[1]),
+			"" if bits.is_empty() else "  (" + ", ".join(bits) + ")"])
 	return out
 
 

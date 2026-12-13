@@ -11,6 +11,8 @@ extends RefCounted
 
 ## From a seat cushion down to a sitting person's origin (their feet when standing).
 const SIT := Vector3(0, -0.87, -0.01)
+## How far person.gdshader lowers a figure in `Person.POSE_SIT` (its `v.y -= 0.38 * sit`).
+const SHADER_SIT_DROP := 0.38
 ## Beyond this the passengers are not drawn (a full bus is 30,000 triangles).
 const SHOW_REACH := 110.0
 
@@ -246,6 +248,123 @@ static func _block(seats: Array[Vector3], free: Array[int], taken: Dictionary, w
 ## How far apart two seats feel: a row away is further than across the aisle.
 static func _apart(a: Vector3, b: Vector3) -> float:
 	return absf(a.z - b.z) * 1.6 + absf(a.x - b.x)
+
+
+## Draws everyone in `places` in `holder`, a node in the vehicle's own space
+## (its body): one MultiMesh a person type, posed by the person shader as the
+## guests are (seated ones in `Person.POSE_SIT`, hands on their knees). Before
+## 2026-12-13 each change of who is aboard baked every passenger into one mesh
+## in script (`mesh`), 25 to 32 ms for a full bus near the camera on the
+## showcase and 87 ms at worst: a hitch at every boarding. Now a change writes
+## a few instances. Returns how many are drawn. `skip`: still walking to their
+## places (the crowd draws them). `staff`: staff riding along (as in `mesh`).
+static func draw(holder: Node3D, kind: String, places: Dictionary, riders: Array[Visitor], skip := {}, staff: Array = []) -> int:
+	var p := plan(kind)
+	var seats: Array[Vector3] = p["seats"]
+	var stand: Array[Vector3] = p["stand"]
+	var sit: Vector3 = p["sit"]
+	var by_type := {}   # person type -> Array of [Transform3D, custom Color]
+	var n := 0
+	for m in members(riders):
+		var id := m.get_instance_id()
+		if not places.has(id) or skip.has(id):
+			continue
+		var at: int = places[id]
+		var size := m.body_scale
+		var basis := Basis().scaled(size)
+		var xf: Transform3D
+		var custom: Color
+		if at < seats.size():
+			# Sitting: the hips stay on the cushion whatever the height.
+			# The shader lowers a seated figure by SHADER_SIT_DROP: lifted back here.
+			xf = Transform3D(basis, seats[at] + Vector3(0, (sit.y + SHADER_SIT_DROP) * size.y, sit.z))
+			custom = Person.custom(0.0, 0.0, m.look, 0, Person.POSE_SIT)
+		elif at - seats.size() < stand.size():
+			# Standing in the aisle, turned a little one way or the other.
+			var turn := (float(id % 7) - 3.0) * 0.22
+			xf = Transform3D(Basis(Vector3.UP, turn) * basis, stand[at - seats.size()])
+			custom = Person.custom(0.0, 0.0, m.look)
+		else:
+			continue
+		if not by_type.has(m.variant):
+			by_type[m.variant] = []
+		(by_type[m.variant] as Array).append([xf, custom])
+		n += 1
+	# Staff riding along (Commuter nodes, `Vehicle.staff_riders`), at full size.
+	for x: Variant in staff:
+		var c := Game.live(x)
+		if c == null or not places.has(c.get_instance_id()):
+			continue
+		var who: NpcProfile = c.get("profile")
+		var at: int = places[c.get_instance_id()]
+		var xf: Transform3D
+		var custom: Color
+		if at < seats.size():
+			xf = Transform3D(Basis(), seats[at] + sit + Vector3(0, SHADER_SIT_DROP, 0))
+			custom = Person.custom(0.0, 0.0, who.look, 0, Person.POSE_SIT)
+		elif at - seats.size() < stand.size():
+			xf = Transform3D(Basis(Vector3.UP, 0.3), stand[at - seats.size()])
+			custom = Person.custom(0.0, 0.0, who.look)
+		else:
+			continue
+		if not by_type.has(who.variant):
+			by_type[who.variant] = []
+		(by_type[who.variant] as Array).append([xf, custom])
+		n += 1
+	for c in holder.get_children():
+		var mmi := c as MultiMeshInstance3D
+		if mmi != null and not by_type.has(int(mmi.get_meta(&"type", -1))):
+			mmi.multimesh.instance_count = 0
+			mmi.visible = false
+	for type: int in by_type:
+		var list: Array = by_type[type]
+		var mmi := holder.get_node_or_null("riders%d" % type) as MultiMeshInstance3D
+		if mmi == null:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			# Colors on too: without them this renderer reads the custom data as colors.
+			mm.use_colors = true
+			mm.use_custom_data = true
+			mm.mesh = Person.meshes()[type]
+			mmi = MultiMeshInstance3D.new()
+			mmi.name = "riders%d" % type
+			mmi.set_meta(&"type", type)
+			mmi.multimesh = mm
+			mmi.custom_aabb = _box(kind)
+			mmi.visibility_range_end = SHOW_REACH
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Settings.shadows >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(mmi)
+		var mm := mmi.multimesh
+		mm.instance_count = list.size()
+		for i in list.size():
+			var e: Array = list[i]
+			mm.set_instance_transform(i, e[0])
+			mm.set_instance_color(i, Color.WHITE)
+			mm.set_instance_custom_data(i, e[1])
+		mmi.visible = true
+	return n
+
+
+## Triangles drawn by `draw` in `holder` (--seattest).
+static func drawn_triangles(holder: Node3D) -> int:
+	var tris := 0
+	if holder == null:
+		return 0
+	for c in holder.get_children():
+		var mmi := c as MultiMeshInstance3D
+		if mmi != null and mmi.visible:
+			var mesh := mmi.multimesh.mesh
+			tris += mmi.multimesh.instance_count * mesh.surface_get_array_index_len(0) / 3
+	return tris
+
+
+## A box round every place in a vehicle of this kind, with room for heads and feet.
+static func _box(kind: String) -> AABB:
+	var p := plan(kind)
+	var box := AABB(p["crew"], Vector3.ZERO)
+	for at: Vector3 in (p["seats"] as Array) + (p["stand"] as Array):
+		box = box.expand(at)
+	return box.grow(1.2)
 
 
 ## One mesh of everyone in `places` (plus the crew member in the crew seat,

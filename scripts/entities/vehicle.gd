@@ -59,7 +59,7 @@ var _eye := Vector3(0.4, 1.7, 0.1)
 ## the crew seat while the owner drives, and the guests in their places.
 var _driver: MeshInstance3D
 var _crew: MeshInstance3D
-var _people: MeshInstance3D
+var _people: Node3D   # the passengers, a MultiMesh a person type (Seating.draw)
 var _places := {}
 var _aboard_key := -1
 ## Passengers on their way to or from their places at a stop (see "Bus doors").
@@ -372,10 +372,10 @@ func _show_aboard() -> void:
 	_aboard_key = k
 	_assign_places()
 	if _people == null:
-		_people = MeshInstance3D.new()
-		_people.visibility_range_end = Seating.SHOW_REACH
+		_people = Node3D.new()
+		_people.name = "Riders"
 		_body.add_child(_people)
-	_people.mesh = Seating.mesh(kind, _places, riders, null, _boarding, seated)
+	Seating.draw(_people, kind, _places, riders, _boarding, seated)
 
 
 ## Gives everyone aboard a place: the guests (`Seating.assign`), then the

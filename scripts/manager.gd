@@ -228,14 +228,44 @@ func _dino(number: int) -> Dinosaur:
 
 func survey() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	for step in survey_steps():
+		step.call(out)
+	return out
+
+
+## The survey as its checks in order, run one a tick by a review on the tick
+## (Advisor.sim_tick), so a review no longer takes one long frame (about 25 ms
+## on the showcase with 1,000 guests, 2026-12-13; the largest check is now
+## `_hidden`, about 7 ms). The first check reads the guests' feedback for the
+## ones after it.
+func survey_steps() -> Array[Callable]:
 	if Game.map == null or Game.staff == null or Game.research == null:
-		return out
+		return []
 	if not Advisor.park_open():
 		# Not open yet: how to get there, and the animals' welfare meanwhile.
-		_startup(out)
-		_safety(out)
-		_dino_care(out)
-		return out
+		return [_startup, _safety, _dino_care]
+	var ctx := {"said": {}, "lost": {}}
+	return [
+		func(out: Array[Dictionary]) -> void: _survey_start(out, ctx),
+		_safety, _hidden, _dino_care, _money,
+		func(out: Array[Dictionary]) -> void: _prices(out, ctx["said"]),
+		_losing,
+		func(out: Array[Dictionary]) -> void: _fee(out, ctx["said"]),
+		func(out: Array[Dictionary]) -> void: _staffing(out, ctx["said"], ctx["lost"]),
+		func(out: Array[Dictionary]) -> void: _amenities(out, ctx["said"]),
+		func(out: Array[Dictionary]) -> void: _medical(out, ctx["said"]),
+		func(out: Array[Dictionary]) -> void: _scenery(out, ctx["said"], ctx["lost"]),
+		_play, _marketing,
+		func(out: Array[Dictionary]) -> void: _buses(out, ctx["said"]),
+		func(out: Array[Dictionary]) -> void: _research_advice(out, ctx["said"], ctx["lost"]),
+		func(out: Array[Dictionary]) -> void: _dino_supply(out, ctx["said"], ctx["lost"]),
+		func(out: Array[Dictionary]) -> void: _comfort_and_crowds(out, ctx["said"], ctx["lost"]),
+	]
+
+
+## The survey's first check: the headquarters and the first path, and what the
+## guests say (`ctx` "said": thought -> share, "lost": part -> stars lost).
+func _survey_start(out: Array[Dictionary], ctx: Dictionary) -> void:
 	_refresh_blocks()
 	if Game.count_buildings("hq") == 0:
 		_add(out, "build:hq", "build", 1, 2.0, "Build the Park Headquarters",
@@ -246,11 +276,11 @@ func survey() -> Array[Dictionary]:
 			"The park is open, but guests only walk on paths. Lay a path from the Welcome Center's gate to the dinosaurs, along the enclosure fence, and put a Viewing Platform beside it.",
 			{}, _show(Game.map.entrance_cell, ["path", ""]))
 	var fb := Game.feedback_summary()
-	var said := {}
+	var said: Dictionary = ctx["said"]
 	if int(fb["count"]) >= MIN_FEEDBACK:
 		for t: Array in fb["thoughts"]:
 			said[t[0]] = float(t[1])
-	var lost := {}   # part -> stars lost against its best
+	var lost: Dictionary = ctx["lost"]   # part -> stars lost against its best
 	if int(fb["count"]) >= MIN_FEEDBACK:
 		var parts: Dictionary = fb["parts"]
 		lost["Dinosaurs"] = (Game.DINO_HAPPINESS - float(parts["Dinosaurs"])) * 5.0
@@ -258,24 +288,6 @@ func survey() -> Array[Dictionary]:
 		lost["Value"] = (Game.VALUE_HAPPINESS - float(parts["Value"])) * 5.0
 		for p: String in ["Safety", "Weather", "Crowding", "Cleanliness", "Scenery"]:
 			lost[p] = -float(parts.get(p, 0.0)) * 5.0
-	_safety(out)
-	_hidden(out)
-	_dino_care(out)
-	_money(out)
-	_prices(out, said)
-	_losing(out)
-	_fee(out, said)
-	_staffing(out, said, lost)
-	_amenities(out, said)
-	_medical(out, said)
-	_scenery(out, said, lost)
-	_play(out)
-	_marketing(out)
-	_buses(out, said)
-	_research_advice(out, said, lost)
-	_dino_supply(out, said, lost)
-	_comfort_and_crowds(out, said, lost)
-	return out
 
 
 ## Before the park is open: the next step toward opening it, one at a time.

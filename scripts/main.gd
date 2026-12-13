@@ -2160,8 +2160,9 @@ func _ready() -> void:
 	Game.pending_seed = -1
 	if not _loaded:
 		Game.island_seed = seed_value
-	seed(int(_args.get("rng", "12345")))
-	Sim.begin(self, int(_args.get("rng", "12345")))   # the tick: no systems yet, the native world empty
+	var run_seed := _run_seed()
+	seed(run_seed)
+	Sim.begin(self, run_seed)   # the tick: no systems yet, the native world empty
 	Eased.begin()   # first in every tick: nodes drawn between ticks go back to their simulated places (docs/perf/tick-rest.md)
 	Sim.register("clock", Game)   # then the day and the night
 	if Loading.stage("textures"): await Loading.frame()
@@ -2802,6 +2803,27 @@ func _prebuild() -> void:
 
 const OLD_PARK := "oldpark"
 const OLD_PARK_FILE := "res://tools/test/fixtures/v2_park.json"
+
+
+## The run's random seed. Systems draw from generators of their own seeded
+## from it (docs/perf/tick-rest.md), so a fixed seed makes every park the
+## same: the same weather, the same days Moby comes. `--rng=N` sets it. A run
+## that must repeat (headless, or started with any flag: tests, pictures, the
+## benchmark, `--rendercount`) keeps 12345, as every run did before 2026-12-13.
+## A player's park (no flags, or only `--load`) gets a new one each time.
+func _run_seed() -> int:
+	if _args.has("rng"):
+		return int(_args["rng"])
+	# The command line itself: the menu adds a mission's or exercise's island to _args.
+	var player := DisplayServer.get_name() != "headless"
+	for a in OS.get_cmdline_user_args():
+		if not a.trim_prefix("--").begins_with("load="):
+			player = false
+	if not player:
+		return 12345
+	var r := RandomNumberGenerator.new()
+	r.randomize()
+	return r.randi() & 0x7fffffff
 
 
 func _parse_args() -> void:

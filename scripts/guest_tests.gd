@@ -1154,15 +1154,15 @@ func _seat_test() -> void:
 	# The bus itself: draws them, counts them, and takes no more than it holds.
 	bus.riders = crowd
 	bus._show_aboard()
-	if bus._people == null or bus._people.mesh == null:
+	var tris := Seating.drawn_triangles(bus._people)
+	if tris == 0:
 		fails.append("the bus draws no passengers")
 	else:
-		var tris := 0
-		for i in bus._people.mesh.get_surface_count():
-			tris += (bus._people.mesh.surface_get_arrays(i)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 		var t0 := Time.get_ticks_usec()
-		Seating.mesh("bus", bus._places, crowd)
-		print("SEATS a full bus's passengers: %d surfaces, %d triangles, %.1f ms to make" % [bus._people.mesh.get_surface_count(), tris, (Time.get_ticks_usec() - t0) / 1000.0])
+		var shown := Seating.draw(bus._people, "bus", bus._places, crowd)
+		print("SEATS a full bus's passengers: %d drawn, %d triangles, %.2f ms to draw again" % [shown, tris, (Time.get_ticks_usec() - t0) / 1000.0])
+		if shown != mini(people, Vehicle.BUS_ROOM):
+			fails.append("the bus draws %d of %d passengers" % [shown, mini(people, Vehicle.BUS_ROOM)])
 	if bus.aboard() != people:
 		fails.append("the bus counts %d aboard, not %d" % [bus.aboard(), people])
 	var first := crowd[0]
@@ -1184,7 +1184,7 @@ func _seat_test() -> void:
 			fails.append("the bus took %d aboard (it had %d)" % [bus.aboard(), before])
 	bus.riders = []
 	bus._show_aboard()
-	if bus._people.mesh != null:
+	if Seating.drawn_triangles(bus._people) != 0:
 		fails.append("an empty bus still shows passengers")
 	# Getting off and on is walked: seat, aisle, door, and the other way.
 	if stop != null:
