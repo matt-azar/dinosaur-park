@@ -52,8 +52,10 @@ var _kernel: Object = Native.make("MapKernel", KERNEL)
 var rev := 0
 
 var _chunks := {}   # Vector2i -> MeshInstance3D
-var _tint_noise: FastNoiseLite
 var _dirty := {}    # Vector2i -> true
+## The tint's noise at each corner (`tint_grid`), and the chunks whose corners are in it.
+var _tint := PackedFloat32Array()
+var _tint_done := {}
 ## Mountains (Matt, 2026-12-11: triple their height): the heart of a range of
 ## hills rises MOUNTAIN m more, give or take MOUNTAIN_CRAG, so peaks reach about
 ## 55 m where hills used to top out at about 18. Not within MOUNTAIN_FROM cells
@@ -412,129 +414,18 @@ func rebuild_dirty() -> void:
 
 
 func _build_chunk(c: Vector2i) -> void:
-	if _tint_noise == null:
-		_tint_noise = FastNoiseLite.new()
-		_tint_noise.seed = 5
-		_tint_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		_tint_noise.frequency = 0.022
-		_tint_noise.fractal_octaves = 2
 	var x0 := c.x * CHUNK
 	var z0 := c.y * CHUNK
 	var w := mini(CHUNK, n - x0)
 	var d := mini(CHUNK, n - z0)
-	# What covers each cell, with a one-cell border so corners can look around.
-	var kinds := PackedByteArray()
-	var kw := w + 2
-	kinds.resize(kw * (d + 2))
-	if cell_surface.is_valid():
-		for z in d + 2:
-			for x in kw:
-				var cx := x0 + x - 1
-				var cz := z0 + z - 1
-				if cx >= 0 and cz >= 0 and cx < n and cz < n:
-					kinds[z * kw + x] = cell_surface.call(cx, cz)
-	# Per corner: position, smooth normal, tint and how much dirt, sand and rock shows.
-	var cw := w + 1
-	var count := cw * (d + 1)
-	var c_pos := PackedVector3Array()
-	var c_nrm := PackedVector3Array()
-	var c_col := PackedColorArray()
-	var c_uv := PackedVector2Array()
-	var c_rock := PackedFloat32Array()
-	c_pos.resize(count)
-	c_nrm.resize(count)
-	c_col.resize(count)
-	c_uv.resize(count)
-	c_rock.resize(count)
-	var wl: float = Game.WATER_LEVEL
-	for z in d + 1:
-		for x in cw:
-			var gx := x0 + x
-			var gz := z0 + z
-			var h := vh(gx, gz)
-			var dx := vh(gx + 1, gz) - vh(gx - 1, gz)
-			var dz := vh(gx, gz + 1) - vh(gx, gz - 1)
-			var i := z * cw + x
-			c_pos[i] = Vector3(gx * cell, h, gz * cell)
-			c_nrm[i] = Vector3(-dx, 2.0 * cell, -dz).normalized()
-			var steep := sqrt(dx * dx + dz * dz) / (2.0 * cell)
-			# Rock shows on steep ground, and more readily the higher it is:
-			# grass climbs the gentler slopes of a mountain and gives out near
-			# the top (it used to give out at about 20 m whatever the slope).
-			c_rock[i] = smoothstep(0.7, 1.15, steep + maxf(0.0, h - 24.0) * 0.035)
-			var trees := 0
-			for k in 4:
-				if kinds[(z + (k >> 1)) * kw + x + (k & 1)] == SURFACE_TREES:
-					trees += 1
-			var sand := 1.0 - smoothstep(wl + 0.15, wl + 0.75, h)
-			c_uv[i] = Vector2(trees * 0.22, sand)
-			# Lusher low down, drier and paler up high; every corner a little different.
-			# Broad patches of greener and drier grass keep big views from looking flat.
-			var dry := clampf(minf(h, 30.0) / 18.0 + _tint_noise.get_noise_2d(gx, gz) * 0.45, 0.0, 1.0)
-			var rnd := (_hash01(gx, gz) - 0.5) * 0.1
-			var t := Color(0.43, 0.5, 0.43).lerp(Color(0.62, 0.55, 0.46), dry)
-			c_col[i] = Color(t.r + rnd, t.g + rnd, t.b + rnd)
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var colors := PackedColorArray()
-	var uv := PackedVector2Array()
-	var uv2 := PackedVector2Array()
-	var total := w * d * 6
-	verts.resize(total)
-	normals.resize(total)
-	colors.resize(total)
-	uv.resize(total)
-	uv2.resize(total)
-	var o := 0
-	var order: Array[int] = [0, 1, cw + 1, 0, cw + 1, cw]
-	var nb: Array[int] = [-1, 1, -kw, kw]
-	var bends := cell_bend.is_valid()
-	for z in d:
-		for x in w:
-			var ki := (z + 1) * kw + x + 1
-			var kind := kinds[ki]
-			var base := z * cw + x
-			# Paths, roads and track: which way they run on, for edging,
-			# curbs, road markings and ruts (see _way_code). Bare ground
-			# beside a road gets a verge code so the shoulder can meet the curb.
-			var way := 0.0
-			var bend := 0
-			if kind == SURFACE_PATH or kind == SURFACE_ROAD or kind == SURFACE_CROSSING or kind == SURFACE_TRACK:
-				way = _way_code(kind, kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
-				if kind == SURFACE_ROAD:
-					way += 16.0 * _lane_marks(kinds, ki, kw, x0 + x, z0 + z)
-					if bends:
-						bend = cell_bend.call(x0 + x, z0 + z)
-			elif kind == SURFACE_NONE or kind == SURFACE_TREES or kind == SURFACE_WORN:
-				way = _verge_code(kinds[ki + nb[0]], kinds[ki + nb[1]], kinds[ki + nb[2]], kinds[ki + nb[3]])
-				if bends and way > 0.0:
-					bend = cell_bend.call(x0 + x, z0 + z)
-			# A bend or a fillet the cell is part of rides above the way code
-			# (the shader draws the curve; a whole bend's road cells keep the
-			# ground's own tint for the grass outside the curve).
-			way += 4096.0 * bend
-			var curved := bend > 0 and bend <= 100 and kind == SURFACE_ROAD
-			for k in 6:
-				# No ground where stairs go down through it (a building stands over the gap).
-				var i := base + (0 if kind == SURFACE_HOLE else order[k])
-				verts[o] = c_pos[i]
-				normals[o] = c_nrm[i]
-				var cu := c_uv[i]
-				var col := c_col[i]
-				var rock := c_rock[i]
-				col.a = 1.0
-				match kind:
-					SURFACE_ROAD, SURFACE_PATH, SURFACE_CROSSING, SURFACE_TRACK:
-						if not curved:
-							col = Color(0.5 + (col.r - 0.5) * 0.25, 0.5 + (col.g - 0.5) * 0.25, 0.5 + (col.b - 0.5) * 0.25)
-						cu = Vector2.ZERO
-						rock = 0.0
-					SURFACE_WORN:
-						cu.x = maxf(cu.x, 0.7)
-				colors[o] = col
-				uv[o] = cu
-				uv2[o] = Vector2(rock, way)
-				o += 1
+	# The library makes the arrays (native/src/ground.zig, docs/perf/map.md):
+	# what lies on each cell and the bends of roads come from its copy of the
+	# map, and every value is the one the GDScript made (`MapRef.ground_chunk`,
+	# the reference `--nativetest` compares it with, chunk by chunk).
+	var options := (1 if cell_surface.is_valid() else 0) | (2 if cell_bend.is_valid() else 0)
+	if _kernel.ground_chunk(n, cell, x0, z0, w, d, tint_grid(c), Game.WATER_LEVEL, options) == 0:
+		push_error("Terrain: the ground of chunk %s could not be made" % c)
+		return
 	var mi: MeshInstance3D = _chunks.get(c)
 	if mi == null:
 		mi = MeshInstance3D.new()
@@ -546,142 +437,47 @@ func _build_chunk(c: Vector2i) -> void:
 	mesh.clear_surfaces()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_TEX_UV] = uv
-	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_VERTEX] = _kernel.ground_verts()
+	arrays[Mesh.ARRAY_NORMAL] = _kernel.ground_normals()
+	arrays[Mesh.ARRAY_COLOR] = _kernel.ground_colors()
+	arrays[Mesh.ARRAY_TEX_UV] = _kernel.ground_uv()
+	arrays[Mesh.ARRAY_TEX_UV2] = _kernel.ground_uv2()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 
-## The UV2.y code of a path, road, crossing or track cell from what lies on
-## its four neighbors (west, east, north, south).
-static func _way_code(kind: int, w: int, e: int, nn: int, s: int) -> float:
-	var way := WAY_PATH
-	match kind:
-		SURFACE_ROAD:
-			way = WAY_ROAD
-		SURFACE_CROSSING:
-			way = WAY_CROSSING
-		SURFACE_TRACK:
-			way = WAY_TRACK
-	var joined := 0
-	var other := 0
-	var bit := 1
-	if way == WAY_CROSSING:
-		# A zebra crossing stripes along the road, so the code carries the
-		# road's axis (WAY_CROSSING: along x, WAY_CROSSING + 1: along z).
-		# `joined` holds only the road cells it runs on into along that axis
-		# (the stripes stop there); every other path or crossing neighbor,
-		# such as the rest of a crossing over a wide path or a road two cells
-		# wide, goes in `other` (no curb, the stripes run on).
-		var rx := int(w == SURFACE_ROAD) + int(e == SURFACE_ROAD)
-		var rz := int(nn == SURFACE_ROAD) + int(s == SURFACE_ROAD)
-		var along_z := rz > rx or (rz == rx and int(w == SURFACE_PATH) + int(e == SURFACE_PATH) > int(nn == SURFACE_PATH) + int(s == SURFACE_PATH))
-		var ks: Array[int] = [w, e, nn, s]
-		for i in 4:
-			var k := ks[i]
-			if k == SURFACE_ROAD and (i >= 2) == along_z:
-				joined |= bit
-			elif k == SURFACE_ROAD or k == SURFACE_PATH or k == SURFACE_CROSSING or k == SURFACE_BRIDGE:
-				other |= bit
-			bit <<= 1
-		return float((way + int(along_z)) * 256 + other * 16 + joined)
-	for k: int in [w, e, nn, s]:
-		if k == SURFACE_BRIDGE or k == SURFACE_CROSSING:
-			joined |= bit
-		elif way == WAY_PATH and k == SURFACE_PATH:
-			joined |= bit
-		elif (way == WAY_ROAD or way == WAY_CROSSING) and k == SURFACE_ROAD:
-			joined |= bit
-		elif way == WAY_TRACK and k == SURFACE_TRACK:
-			joined |= bit
-		elif way == WAY_CROSSING and k == SURFACE_PATH:
-			other |= bit
-		bit <<= 1
-	if way == WAY_TRACK:
-		# One half of a track two cells wide on a straight run: `other` names
-		# the side its other half lies on, so the ruts and the grassy crown
-		# can be drawn for the pair (the crown along the edge they share).
-		match joined:
-			7:
-				other = 4
-			11:
-				other = 8
-			13:
-				other = 1
-			14:
-				other = 2
-	return float(way * 256 + other * 16 + joined)
+## The tint's noise at every corner ((n + 1) squared): lusher low down,
+## drier and paler up high, in broad patches. It is the engine's noise and
+## does not change with the ground, so each corner is asked once, a chunk's
+## corners the first time that chunk is meshed (`c`; all of them without
+## one). The noise is read in no other way: `MapRef` makes the same grid.
+func tint_grid(c := Vector2i(-1, -1)) -> PackedFloat32Array:
+	if _tint.size() != (n + 1) * (n + 1):
+		_tint.resize((n + 1) * (n + 1))
+		_tint_done.clear()
+	if c.x < 0:
+		for cz in ceili(float(n) / CHUNK):
+			for cx in ceili(float(n) / CHUNK):
+				tint_grid(Vector2i(cx, cz))
+		return _tint
+	if _tint_done.has(c):
+		return _tint
+	_tint_done[c] = true
+	var noise := tint_noise()
+	var w1 := n + 1
+	for z in range(c.y * CHUNK, mini(n, c.y * CHUNK + CHUNK) + 1):
+		for x in range(c.x * CHUNK, mini(n, c.x * CHUNK + CHUNK) + 1):
+			_tint[z * w1 + x] = noise.get_noise_2d(x, z)
+	return _tint
 
 
-## Markings for a cell of a road two or more cells wide (the `other` bits of
-## a road's way code; 0 on a single-width road, which keeps its own center
-## dashes). The center line goes down the middle of the road:
-##   one bit (1 west, 2 east, 4 north, 8 south): a road two cells wide; the
-##     line runs along that side of the cell, which it shares with the other lane;
-##   3 or 12: the middle cell of a road three cells wide; the line runs
-##     through the middle of the cell, along z (3) or along x (12);
-##   15: part of a wide road with no line of its own (the outer lanes of a
-##     three-cell road, the outside of a bend, the end of the road).
-func _lane_marks(kinds: PackedByteArray, ki: int, kw: int, cx: int, cz: int) -> int:
-	var w := _roadish(kinds[ki - 1])
-	var e := _roadish(kinds[ki + 1])
-	var nn := _roadish(kinds[ki - kw])
-	var s := _roadish(kinds[ki + kw])
-	var nw := _roadish(kinds[ki - kw - 1])
-	var ne := _roadish(kinds[ki - kw + 1])
-	var sw := _roadish(kinds[ki + kw - 1])
-	var se := _roadish(kinds[ki + kw + 1])
-	var count := int(w) + int(e) + int(nn) + int(s)
-	if count == 4:
-		var across_z := not _road_at(cx, cz - 2) and not _road_at(cx, cz + 2)
-		var across_x := not _road_at(cx - 2, cz) and not _road_at(cx + 2, cz)
-		if across_z and across_x:
-			return 15
-		if across_z and nw and ne and sw and se:
-			return 12
-		if across_x and nw and ne and sw and se:
-			return 3
-		return 15 if across_z or across_x else 0
-	if count == 3:
-		if not nn and sw and se:
-			return 15 if _road_at(cx, cz + 2) else 8
-		if not s and nw and ne:
-			return 15 if _road_at(cx, cz - 2) else 4
-		if not w and ne and se:
-			return 15 if _road_at(cx + 2, cz) else 2
-		if not e and nw and sw:
-			return 15 if _road_at(cx - 2, cz) else 1
-	elif count == 2:
-		if (w and nn and nw) or (w and s and sw) or (e and nn and ne) or (e and s and se):
-			return 15
-	return 0
-
-
-## Road (or a crossing) on a cell that may lie outside the chunk being meshed.
-func _road_at(cx: int, cz: int) -> bool:
-	if cx < 0 or cz < 0 or cx >= n or cz >= n or not cell_surface.is_valid():
-		return false
-	return _roadish(cell_surface.call(cx, cz))
-
-
-static func _roadish(k: int) -> bool:
-	return k == SURFACE_ROAD or k == SURFACE_CROSSING
-
-
-## UV2.y for a grass, forest or worn cell. Zero unless a side touches a road
-## or a crossing; the bits then name those sides (west, east, north, south).
-static func _verge_code(w: int, e: int, nn: int, s: int) -> float:
-	var joined := 0
-	var bit := 1
-	for k: int in [w, e, nn, s]:
-		if k == SURFACE_ROAD or k == SURFACE_CROSSING:
-			joined |= bit
-		bit <<= 1
-	if joined == 0:
-		return 0.0
-	return float(WAY_VERGE * 256 + joined)
+## The noise of the ground's tint (the same on every island).
+static func tint_noise() -> FastNoiseLite:
+	var noise := FastNoiseLite.new()
+	noise.seed = 5
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.022
+	noise.fractal_octaves = 2
+	return noise
 
 
 static func _hash01(x: int, z: int) -> float:

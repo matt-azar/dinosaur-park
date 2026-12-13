@@ -259,6 +259,9 @@ func _same(when: String, rect: Rect2i, full := false) -> void:
 	_note(bad, _sight_wrong(rect, 20000 if full else 1500), "sight lines")
 	_note(bad, _rays_wrong(rect, 300 if full else 30), "rays")
 	_note(bad, _access_wrong(60 if full else 12), "lists of the cells beside a building")
+	var g0 := _ground_mesh_wrong(rect)
+	if g0 != "":
+		bad.append("the ground's mesh (%s)" % g0)
 	var r := _regions_wrong()
 	if r != "":
 		bad.append("regions (%s)" % r)
@@ -286,15 +289,49 @@ func _cells_wrong(rect: Rect2i) -> int:
 	for z in range(rect.position.y, rect.end.y):
 		for x in range(rect.position.x, rect.end.x):
 			var c := Vector2i(x, z)
-			if _map.in_bounds(c) and (_map.built[z * _map.n + x] != 0) != (_map.bld[z * _map.n + x] != null):
+			if _map.in_bounds(c) and _map.built[z * _map.n + x] != ParkMap._built_code(_map.bld[z * _map.n + x], c):
+				wrong += 1
+			if _map.in_bounds(c) and _map._cell_surface(x, z) != _ref.cell_surface(x, z):
+				wrong += 1
+			if _map.bend_code(x, z) != _ref.bend_code(x, z):
 				wrong += 1
 			if int(_k.flags_at(x, z)) != _ref.flags(c):
 				wrong += 1
 			if _map.is_walkable(c) != _ref.is_walkable(c) or _map.is_visitor_cell(c) != _ref.is_visitor_cell(c) \
 					or _map.is_staff_cell(c) != _ref.is_staff_cell(c) or _map.is_drivable(c) != _ref.is_drivable(c):
 				wrong += 1
-			_asked += 5
+			_asked += 7
 	return wrong
+
+
+## The ground's mesh (`Terrain._build_chunk`, the library's `ground_chunk`)
+## of every chunk that `rect` (cells) touches against the GDScript's
+## (`MapRef.ground_chunk`), byte for byte: "" if all the same, otherwise the
+## first difference.
+func _ground_mesh_wrong(rect: Rect2i) -> String:
+	var n := _t.n
+	var tint := _t.tint_grid()
+	var names: Array[String] = ["vertex", "normal", "color", "uv", "uv2"]
+	for cz in range(maxi(0, rect.position.y) / Terrain.CHUNK, mini(n - 1, rect.end.y) / Terrain.CHUNK + 1):
+		for cx in range(maxi(0, rect.position.x) / Terrain.CHUNK, mini(n - 1, rect.end.x) / Terrain.CHUNK + 1):
+			var c := Vector2i(cx, cz)
+			var x0 := cx * Terrain.CHUNK
+			var z0 := cz * Terrain.CHUNK
+			var w := mini(Terrain.CHUNK, n - x0)
+			var d := mini(Terrain.CHUNK, n - z0)
+			var count: int = _k.ground_chunk(n, _t.cell, x0, z0, w, d, tint, Game.WATER_LEVEL, 3)
+			if count != w * d * 6:
+				return "chunk %s: %d vertices, not %d" % [c, count, w * d * 6]
+			var got: Array = [_k.ground_verts(), _k.ground_normals(), _k.ground_colors(), _k.ground_uv(), _k.ground_uv2()]
+			var want: Array = _ref.ground_chunk(c)
+			_asked += count
+			for k in 5:
+				if got[k].to_byte_array() != want[k].to_byte_array():
+					for i in count:
+						if var_to_bytes(got[k][i]) != var_to_bytes(want[k][i]):
+							return "chunk %s, %s %d: %s, not %s" % [c, names[k], i, got[k][i], want[k][i]]
+					return "chunk %s: the %s arrays differ" % [c, names[k]]
+	return ""
 
 
 ## `can_step`, `can_step_ortho`, `fenced` and the library's `may_step` from
@@ -1159,6 +1196,50 @@ func _speed(_rect: Rect2i) -> void:
 		_k.raycast(Vector3(pts[i].x, 60.0, pts[i].y), down, 400.0)
 	out.append("raycast %.0f / %.0f / %.0f" % [was, now, _ns(t0, 200)])
 	print("NATIVE map speed, ns a question, GDScript as it was / the game's call now / the library asked straight: %s" % "; ".join(out))
+	# The ground's mesh, a chunk at a time: the GDScript as it was with the
+	# mesh made from its arrays, the game's `_build_chunk` now (the library's
+	# arrays into the mesh), and the library's call alone with its arrays
+	# handed over. Then the tint's noise for a whole map, asked the first time.
+	var chunks: Array[Vector2i] = []
+	for cz in ceili(float(_t.n) / Terrain.CHUNK):
+		for cx in ceili(float(_t.n) / Terrain.CHUNK):
+			chunks.append(Vector2i(cx, cz))
+	var some := chunks.slice(0, 12)
+	var scratch_mesh := ArrayMesh.new()
+	t0 = Time.get_ticks_usec()
+	for c: Vector2i in some:
+		var parts: Array = _ref.ground_chunk(c)
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = parts[0]
+		arrays[Mesh.ARRAY_NORMAL] = parts[1]
+		arrays[Mesh.ARRAY_COLOR] = parts[2]
+		arrays[Mesh.ARRAY_TEX_UV] = parts[3]
+		arrays[Mesh.ARRAY_TEX_UV2] = parts[4]
+		scratch_mesh.clear_surfaces()
+		scratch_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mesh_was := (Time.get_ticks_usec() - t0) / 1000.0 / some.size()
+	t0 = Time.get_ticks_usec()
+	for c: Vector2i in some:
+		_t._build_chunk(c)
+	var mesh_now := (Time.get_ticks_usec() - t0) / 1000.0 / some.size()
+	var tint := _t.tint_grid()
+	t0 = Time.get_ticks_usec()
+	for c: Vector2i in some:
+		var x0 := c.x * Terrain.CHUNK
+		var z0 := c.y * Terrain.CHUNK
+		_k.ground_chunk(_t.n, _t.cell, x0, z0, mini(Terrain.CHUNK, _t.n - x0), mini(Terrain.CHUNK, _t.n - z0), tint, Game.WATER_LEVEL, 3)
+		_k.ground_verts()
+		_k.ground_normals()
+		_k.ground_colors()
+		_k.ground_uv()
+		_k.ground_uv2()
+	var mesh_kernel := (Time.get_ticks_usec() - t0) / 1000.0 / some.size()
+	_t._tint_done.clear()
+	t0 = Time.get_ticks_usec()
+	_t.tint_grid()
+	var tint_ms := (Time.get_ticks_usec() - t0) / 1000.0
+	print("NATIVE ground speed, ms a chunk of 32 cells, GDScript as it was / _build_chunk now / the library's call alone: %.2f / %.2f / %.3f; the tint's noise for the whole map (%d chunks) %.1f ms" % [mesh_was, mesh_now, mesh_kernel, chunks.size(), tint_ms])
 	# The cells beside a building: worked out, and remembered.
 	_map._access.clear()
 	var asked := 0

@@ -13,6 +13,7 @@ pub const StringName = extern struct { p: usize = 0 };
 pub const String = extern struct { p: usize = 0 };
 pub const Variant = extern struct { d: [3]u64 = .{ 0, 0, 0 } };
 pub const Vector2 = extern struct { x: f32, y: f32 };
+pub const Color = extern struct { r: f32, g: f32, b: f32, a: f32 };
 /// An engine object, passed in and returned by value (the pointer). A kernel
 /// may keep it only while the script keeps the object alive, and may call it
 /// only on the main thread (`methodBind`, `callBind`).
@@ -118,6 +119,7 @@ pub const PackedByteArray = Packed(u8, c.GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_AR
 pub const PackedVector2Array = Packed(Vector2, c.GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR2_ARRAY, "packed_vector2_array_operator_index");
 pub const PackedInt64Array = Packed(i64, c.GDEXTENSION_VARIANT_TYPE_PACKED_INT64_ARRAY, "packed_int64_array_operator_index");
 pub const PackedVector3Array = Packed(Vector3, c.GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR3_ARRAY, "packed_vector3_array_operator_index");
+pub const PackedColorArray = Packed(Color, c.GDEXTENSION_VARIANT_TYPE_PACKED_COLOR_ARRAY, "packed_color_array_operator_index");
 
 /// A packed byte array holding `text` (how a kernel hands a short string to
 /// the script: `get_string_from_ascii()` there).

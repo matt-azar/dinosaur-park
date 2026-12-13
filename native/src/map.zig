@@ -173,6 +173,10 @@ pub const Map = struct {
     tree: []u8,
     /// Walking height at the middle of a bridge cell (ParkMap.deck).
     deck: []f32,
+    /// 1 where a building opens the ground for stairs going down through it
+    /// (`Building.opens_ground`: the script's `built` is 2 there). Only the
+    /// ground's mesh asks (ground.zig, `SURFACE_HOLE`).
+    hole: []u8,
     // --- The fence edges ---
     fence_h: []u8, // (n + 1) * n
     fence_v: []u8, // n * (n + 1)
@@ -221,6 +225,7 @@ pub const Map = struct {
             .bridge = &.{},
             .tree = &.{},
             .deck = &.{},
+            .hole = &.{},
             .fence_h = &.{},
             .fence_v = &.{},
             .region = &.{},
@@ -261,6 +266,7 @@ pub const Map = struct {
         drop(&self.bridge);
         drop(&self.tree);
         drop(&self.deck);
+        drop(&self.hole);
         drop(&self.fence_h);
         drop(&self.fence_v);
         drop(&self.region);
@@ -324,6 +330,7 @@ pub const Map = struct {
         self.bridge = grid(u8, nn, 0);
         self.tree = grid(u8, nn, 0);
         self.deck = grid(f32, nn, 0.0);
+        self.hole = grid(u8, nn, 0);
         self.fence_h = grid(u8, (un + 1) * un, FENCE_NONE);
         self.fence_v = grid(u8, un * (un + 1), FENCE_NONE);
         self.region = grid(i32, nn, -1);
@@ -359,6 +366,7 @@ pub const Map = struct {
             if (bollard[i] != 0) bits |= BOLLARD;
             if (track_mid[i] != 0) bits |= TRACK_MID;
             self.flags[i] = bits | walkBit(bits, bridge[i]);
+            self.hole[i] = @intFromBool(built[i] == 2);
         }
         @memcpy(self.bridge, bridge);
         @memcpy(self.tree, tree);
@@ -384,12 +392,17 @@ pub const Map = struct {
     /// One cell as it now is: `bits` are WATER..TRACK_MID. True if the
     /// regions are stale by it (the script then marks its own, so the two
     /// are flooded again together and their ids agree).
-    pub fn setCell(self: *Map, i: i64, bits: u8, bridge: u8, tree: u8, deck: f32) bool {
+    pub fn setCell(self: *Map, i: i64, bits: u8, bridge: u8, tree: u8, deck: f32, hole: bool) bool {
         if (i < 0 or i >= self.n * self.n) return false;
         const at: usize = @intCast(i);
         const now = (bits & ~WALK) | walkBit(bits, bridge);
         const was = self.flags[at];
         var stale = false;
+        if (self.hole[at] != @intFromBool(hole)) {
+            self.hole[at] = @intFromBool(hole);
+            self.cells_rev += 1;
+            self.rev += 1;
+        }
         if (was != now or self.bridge[at] != bridge or self.deck[at] != deck) {
             // Regions follow where animals can stand (a road under a
             // footbridge is in that bit), where guests can, the water beside
@@ -1216,6 +1229,9 @@ pub const Map = struct {
                     if ((v != 0) != ((f & bit) != 0)) return (which << 32) + @as(i64, @intCast(i));
                 }
             }
+        }
+        for (built, self.hole, 0..) |v, h, i| {
+            if ((v == 2) != (h != 0)) return (8 << 32) + @as(i64, @intCast(i));
         }
         if (!std.mem.eql(u8, bridge, self.bridge)) {
             for (bridge, self.bridge, 0..) |v, m, i| if (v != m) return (5 << 32) + @as(i64, @intCast(i));

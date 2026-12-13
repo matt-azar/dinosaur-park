@@ -13,6 +13,7 @@ const world = @import("world.zig");
 const map_zig = @import("map.zig");
 const erosion = @import("erosion.zig");
 const route = @import("route.zig");
+const ground = @import("ground.zig");
 const Map = map_zig.Map;
 
 const Bytes = gd.PackedByteArray;
@@ -94,17 +95,38 @@ pub const MapKernel = struct {
     /// route it found. This kernel's own: the script asks on the main thread.
     search: route.Scratch,
     way: map_zig.List(i32),
+    /// The ground's last chunk (`ground_chunk`), handed out by `ground_verts`
+    /// and the rest, and the mesher's working space.
+    mesh_verts: gd.PackedVector3Array,
+    mesh_normals: gd.PackedVector3Array,
+    mesh_colors: gd.PackedColorArray,
+    mesh_uv: gd.PackedVector2Array,
+    mesh_uv2: gd.PackedVector2Array,
+    mesh_scratch: ?*ground.Scratch,
 
     pub fn init(self: *MapKernel) void {
         self.shared = false;
         self.own.init();
         self.search = .{};
         self.way = .{};
+        self.mesh_verts = gd.PackedVector3Array.init();
+        self.mesh_normals = gd.PackedVector3Array.init();
+        self.mesh_colors = gd.PackedColorArray.init();
+        self.mesh_uv = gd.PackedVector2Array.init();
+        self.mesh_uv2 = gd.PackedVector2Array.init();
+        self.mesh_scratch = null;
     }
     pub fn deinit(self: *MapKernel) void {
         self.own.deinit();
         self.search.free();
         self.way.free();
+        self.mesh_verts.deinit();
+        self.mesh_normals.deinit();
+        self.mesh_colors.deinit();
+        self.mesh_uv.deinit();
+        self.mesh_uv2.deinit();
+        if (self.mesh_scratch) |sc| gd.allocator.destroy(sc);
+        self.mesh_scratch = null;
     }
     inline fn map(self: *MapKernel) *Map {
         return if (self.shared) &world.get().map else &self.own;
@@ -176,7 +198,8 @@ pub const MapKernel = struct {
     }
     /// One cell as it now is. `cell` is the script's bytes for it, eight bits
     /// each from the lowest: water, path, road, track, built, bollard,
-    /// track_mid (any but 0 counts as set, as in `set_cells`).
+    /// track_mid (any but 0 counts as set, as in `set_cells`; built 2 is a
+    /// building that opens the ground there, `Map.hole`).
     /// 1 if the regions are stale by it: the script then marks its own.
     pub fn setCell(self: *MapKernel, i: i64, cell: i64, bridge: i64, tree: i64, deck: f64) i64 {
         const v: u64 = @bitCast(cell);
@@ -184,7 +207,7 @@ pub const MapKernel = struct {
         inline for (.{ map_zig.WATER, map_zig.PATH, map_zig.ROAD, map_zig.TRACK, map_zig.BUILT, map_zig.BOLLARD, map_zig.TRACK_MID }, 0..) |bit, k| {
             if ((v >> (8 * k)) & 0xff != 0) bits |= bit;
         }
-        return @intFromBool(self.map().setCell(i, bits, @truncate(@as(u64, @bitCast(bridge))), @truncate(@as(u64, @bitCast(tree))), @floatCast(deck)));
+        return @intFromBool(self.map().setCell(i, bits, @truncate(@as(u64, @bitCast(bridge))), @truncate(@as(u64, @bitCast(tree))), @floatCast(deck), ((v >> 32) & 0xff) == 2));
     }
     /// One fence edge: `dir` 0 an edge of fence_h, 1 of fence_v, `at` its
     /// index there, `state` 0 for none or the kind + 1. 1 if the regions are
@@ -498,6 +521,76 @@ pub const MapKernel = struct {
         return @intCast(self.search.expanded);
     }
 
+    // --- The ground's mesh (ground.zig) ---
+
+    /// ParkMap._cell_surface: what lies on a cell (a Terrain.SURFACE_* value).
+    pub fn surfaceAt(self: *MapKernel, cx: i64, cz: i64) i64 {
+        return ground.surface(self.map(), cx, cz);
+    }
+    /// ParkMap.bend_code: the bend of a road a cell is part of, 0 for none.
+    pub fn bendCode(self: *MapKernel, cx: i64, cz: i64) i64 {
+        return ground.bendCode(self.map(), cx, cz);
+    }
+    /// Terrain._build_chunk: the mesh of cells (x0, z0) to (x0 + w, z0 + d)
+    /// of a terrain `n` cells a side (`cell` meters), from this map's heights
+    /// and cells. `tint`: the tint noise at every corner ((n + 1) squared),
+    /// `options`: 1 the map says what lies on cells, 2 roads bend. The
+    /// vertices made, 0 if the sizes do not fit; then `ground_verts`,
+    /// `ground_normals`, `ground_colors`, `ground_uv` and `ground_uv2` hand
+    /// the five arrays over (the last chunk's, until the next).
+    pub fn groundChunk(self: *MapKernel, n: i64, cell: f64, x0: i64, z0: i64, w: i64, d: i64, tint: *const Floats, water_level: f64, options: i64) i64 {
+        if (self.mesh_scratch == null) self.mesh_scratch = gd.allocator.create(ground.Scratch) catch return 0;
+        const total: usize = if (w > 0 and d > 0 and w <= ground.CHUNK and d <= ground.CHUNK) @intCast(w * d * 6) else 0;
+        if (total == 0) return 0;
+        // Fresh arrays each time: those handed out last time are the script's now.
+        self.mesh_verts.deinit();
+        self.mesh_normals.deinit();
+        self.mesh_colors.deinit();
+        self.mesh_uv.deinit();
+        self.mesh_uv2.deinit();
+        self.mesh_verts = gd.PackedVector3Array.init();
+        self.mesh_normals = gd.PackedVector3Array.init();
+        self.mesh_colors = gd.PackedColorArray.init();
+        self.mesh_uv = gd.PackedVector2Array.init();
+        self.mesh_uv2 = gd.PackedVector2Array.init();
+        self.mesh_verts.resize(total);
+        self.mesh_normals.resize(total);
+        self.mesh_colors.resize(total);
+        self.mesh_uv.resize(total);
+        self.mesh_uv2.resize(total);
+        const out = ground.Out{
+            .verts = self.mesh_verts.itemsMut(),
+            .normals = self.mesh_normals.itemsMut(),
+            .colors = self.mesh_colors.itemsMut(),
+            .uv = self.mesh_uv.itemsMut(),
+            .uv2 = self.mesh_uv2.itemsMut(),
+        };
+        if (!ground.build(self.map(), self.mesh_scratch.?, n, cell, x0, z0, w, d, tint.items(), water_level, options, out)) {
+            self.mesh_verts.resize(0);
+            self.mesh_normals.resize(0);
+            self.mesh_colors.resize(0);
+            self.mesh_uv.resize(0);
+            self.mesh_uv2.resize(0);
+            return 0;
+        }
+        return @intCast(total);
+    }
+    pub fn groundVerts(self: *MapKernel) gd.PackedVector3Array {
+        return self.mesh_verts.share();
+    }
+    pub fn groundNormals(self: *MapKernel) gd.PackedVector3Array {
+        return self.mesh_normals.share();
+    }
+    pub fn groundColors(self: *MapKernel) gd.PackedColorArray {
+        return self.mesh_colors.share();
+    }
+    pub fn groundUv(self: *MapKernel) gd.PackedVector2Array {
+        return self.mesh_uv.share();
+    }
+    pub fn groundUv2(self: *MapKernel) gd.PackedVector2Array {
+        return self.mesh_uv2.share();
+    }
+
     pub fn register() void {
         const n = "MapKernel";
         gd.registerClass(MapKernel, n);
@@ -558,5 +651,13 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "bus_steps", busSteps);
         gd.registerMethod(MapKernel, n, "route_cost", routeCost);
         gd.registerMethod(MapKernel, n, "route_expanded", routeExpanded);
+        gd.registerMethod(MapKernel, n, "surface_at", surfaceAt);
+        gd.registerMethod(MapKernel, n, "bend_code", bendCode);
+        gd.registerMethod(MapKernel, n, "ground_chunk", groundChunk);
+        gd.registerMethod(MapKernel, n, "ground_verts", groundVerts);
+        gd.registerMethod(MapKernel, n, "ground_normals", groundNormals);
+        gd.registerMethod(MapKernel, n, "ground_colors", groundColors);
+        gd.registerMethod(MapKernel, n, "ground_uv", groundUv);
+        gd.registerMethod(MapKernel, n, "ground_uv2", groundUv2);
     }
 };

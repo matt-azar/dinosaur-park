@@ -97,14 +97,8 @@ var _open_key := Vector3i(-1, 0, 0)
 ## Where dinosaurs (and stock, and landscapers off the paths) can go is asked
 ## of the map itself: `dino_path(from_id, to_id)` (the library searches the
 ## cells as they stand, native/src/route.zig). Until 2026-12-13 this was the
-## engine's AStar2D with a point a cell, built on every load and relinked on
-## every edit. What is left under the old name answers the one call its
-## callers made, `dino_graph.get_id_path(a, b)`, by `dino_path`.
-class DinoRoutes:
-	var map: ParkMap
-	func get_id_path(from_id: int, to_id: int) -> PackedInt64Array:
-		return map.dino_path(from_id, to_id)
-var dino_graph := DinoRoutes.new()
+## engine's AStar2D (`dino_graph`) with a point a cell, built on every load
+## and relinked on every edit.
 var visitor_graph := AStar2D.new()   # guests: paths, but not cells with bollards
 ## Staff on foot: every path cell, bollards too (`is_staff_cell`).
 var staff_graph := AStar2D.new()
@@ -202,7 +196,6 @@ func setup(t: Terrain) -> void:
 	terrain.heights_changed.connect(_on_heights_changed)
 	_k = terrain._kernel
 	_sight_cache.map = self
-	dino_graph.map = self
 	_push_all()
 	trees_changed.connect(_rehand_trees)
 	Sim.register("world", self)
@@ -258,7 +251,7 @@ func rebuild_begin() -> void:
 	if w.size() == nn:
 		water = w
 	for i in nn:
-		built[i] = 0 if bld[i] == null else 1
+		built[i] = _built_code(bld[i], Vector2i(i % n, i / n))
 	_push_all()
 	visitor_graph.clear()
 	staff_graph.clear()
@@ -1874,7 +1867,7 @@ func vehicle_path(from_id: int, to_id: int, fences := false) -> PackedInt64Array
 
 ## The shortest way for a dinosaur (or anyone who walks where one can: stock,
 ## landscapers off the paths) between two cells (indices, `idx_v`), cell by
-## cell with both ends: what `dino_graph.get_id_path(from_id, to_id)` gave.
+## cell with both ends: what the dinosaurs' old graph's `get_id_path` gave.
 ## Empty if there is none, one cell if the two are the same. Found by the
 ## library on the map as it stands (native/src/route.zig): no graph is
 ## asked, so it is right the moment an edit is made. A straight step costs
@@ -1983,7 +1976,6 @@ func _road_marks_dirty(c: Vector2i) -> void:
 ## (which are read off the cells round about) are worked out afresh.
 func _surface_dirty(x: int, z: int) -> void:
 	changes += 1
-	_bends.clear()
 	terrain.mark_cell_dirty(x, z)
 
 
@@ -2006,18 +1998,13 @@ const BEND_IN := 1.0
 const BEND_OUT := 4.0
 const BEND_MID := 2.5
 
-var _bends := {}   # cell index -> bend code (a cache, dropped when a surface changes)
-
 
 func bend_code(x: int, z: int) -> int:
-	if x < 0 or z < 0 or x >= n or z >= n:
-		return 0
-	var i := z * n + x
-	var got: int = _bends.get(i, -1)
-	if got < 0:
-		got = _find_bend(x, z)
-		_bends[i] = got
-	return got
+	# Worked out by the library from its copy of the cells every time it is
+	# asked (native/src/ground.zig, `bendCode`; the rule in GDScript is
+	# `MapRef.bend_code`). Until 2026-12-13 the script kept its answers until a
+	# surface changed.
+	return _k.bend_code(x, z)
 
 
 ## The middle of the curve a road cell of a whole bend belongs to (world x, z),
@@ -2033,71 +2020,6 @@ func bend_center(c: Vector2i) -> Vector2:
 	var gx := c.x - (code % 25) / 5 * sx
 	var gz := c.y - (code % 5) * sz
 	return Vector2(gx + (1 if sx < 0 else 0), gz + (1 if sz < 0 else 0)) * Game.CELL
-
-
-## 1 plain road, 0 ground a curve may be drawn on, 2 anything else.
-func _bend_kind(x: int, z: int) -> int:
-	if x < 0 or z < 0 or x >= n or z >= n:
-		return 2
-	var i := z * n + x
-	if bridge[i] != 0:
-		return 2
-	if road[i] == 1:
-		return 2 if path[i] == 1 else 1
-	return 2 if path[i] == 1 or track[i] == 1 else 0
-
-
-func _find_bend(x: int, z: int) -> int:
-	var mine := _bend_kind(x, z)
-	if mine == 2:
-		return 0
-	for q in 4:
-		var sx := -1 if q & 1 else 1
-		var sz := -1 if q & 2 else 1
-		for iu in 5:
-			for iv in 5:
-				var outside := iu == 4 or iv == 4
-				if (iu == 4 and iv == 4) or (mine == 1) == (outside or iu + iv == 0):
-					continue
-				var gx := x - iu * sx
-				var gz := z - iv * sz
-				# Cheap first: the outside corner cell and the ground beyond it.
-				if _bend_kind(gx + 3 * sx, gz + 3 * sz) != 1 or _bend_kind(gx + 4 * sx, gz + 3 * sz) == 1 or _bend_kind(gx + 3 * sx, gz + 4 * sz) == 1:
-					continue
-				if _is_bend(gx, gz, sx, sz):
-					return 1 + q * 25 + iu * 5 + iv
-	# An inside corner on its own: the notch cell and the road cells on its two sides.
-	for q in 4:
-		var sx := -1 if q & 1 else 1
-		var sz := -1 if q & 2 else 1
-		for k in 3:
-			var iu := 1 if k == 1 else 0
-			var iv := 1 if k == 2 else 0
-			if (mine == 1) == (k == 0):
-				continue
-			var gx := x - iu * sx
-			var gz := z - iv * sz
-			if _bend_kind(gx, gz) == 0 and _bend_kind(gx + sx, gz) == 1 and _bend_kind(gx, gz + sz) == 1 and _bend_kind(gx + sx, gz + sz) == 1:
-				return 101 + q * 25 + iu * 5 + iv
-	return 0
-
-
-## A clean right-angle turn of a three-cell road whose notch cell is (gx, gz).
-func _is_bend(gx: int, gz: int, sx: int, sz: int) -> bool:
-	if _bend_kind(gx, gz) != 0:
-		return false
-	for iu in 5:
-		for iv in 5:
-			if iu + iv == 0:
-				continue
-			var k := _bend_kind(gx + iu * sx, gz + iv * sz)
-			if iu == 4 or iv == 4:
-				# Nothing to drive on outside the curve (a bridge counts).
-				if k == 1 or bridge[idx(clampi(gx + iu * sx, 0, n - 1), clampi(gz + iv * sz, 0, n - 1))] != 0 or is_road(Vector2i(gx + iu * sx, gz + iv * sz)):
-					return false
-			elif k != 1:
-				return false
-	return true
 
 
 ## Makes single-width roads two lanes (old parks: roads used to be one cell
@@ -2768,7 +2690,7 @@ func place_building(b: Building) -> void:
 	for c in cells:
 		var i := idx_v(c)
 		bld[i] = b
-		built[i] = 1
+		built[i] = _built_code(b, c)
 		if bollard[i] != 0:
 			bollard[i] = 0
 			bollard_version += 1
@@ -2797,6 +2719,15 @@ func remove_building(b: Building) -> void:
 			_surface_dirty(c.x, c.y)
 	_refresh_dino_graph(cells)
 	_refresh_visitor_graph(cells)
+
+
+## `built` for a cell under building `b` (null for none): 0 none, 1 a
+## building, 2 a building that opens the ground there for stairs going down
+## (`Building.opens_ground`: the ground's mesh leaves a hole, Terrain.SURFACE_HOLE).
+static func _built_code(b: Building, c: Vector2i) -> int:
+	if b == null:
+		return 0
+	return 2 if b.opens_ground(c) else 1
 
 
 ## `access_cells`' answers while the map's cells and fences stand as they are:
@@ -3028,23 +2959,11 @@ func _on_heights_changed(rect: Rect2i) -> void:
 
 
 func _cell_surface(x: int, z: int) -> int:
-	var i := idx(x, z)
-	if bridge[i] & BRIDGE_OVER != 0:
-		# A footbridge over land: the road runs on under it, bare ground under its stairs.
-		return Terrain.SURFACE_ROAD if road[i] == 1 else Terrain.SURFACE_NONE
-	if bridge[i] != 0:
-		return Terrain.SURFACE_BRIDGE
-	if road[i] == 1:
-		return Terrain.SURFACE_CROSSING if path[i] == 1 else Terrain.SURFACE_ROAD
-	if path[i] == 1:
-		return Terrain.SURFACE_PATH
-	if track[i] == 1:
-		return Terrain.SURFACE_TRACK
-	if bld[i] != null:
-		return Terrain.SURFACE_HOLE if (bld[i] as Building).opens_ground(Vector2i(x, z)) else Terrain.SURFACE_WORN
-	if tree[i] != 0 and water[i] == 0:
-		return Terrain.SURFACE_TREES
-	return Terrain.SURFACE_NONE
+	# The library reads its copy of the cells (native/src/ground.zig, `surface`):
+	# a bridge, road, crossing, path, track, worn ground or a hole under a
+	# building (`built` 2), the forest floor, or nothing. `MapRef.cell_surface`
+	# is the rule in GDScript.
+	return _k.surface_at(x, z)
 
 
 ## The compass point ("north-east") of the direction (dx, dz) on the ground.
