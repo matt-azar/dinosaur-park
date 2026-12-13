@@ -130,6 +130,9 @@ func yaw(alpha: float) -> float:
 ## Before a tick: every node drawn between two places goes back to where the
 ## simulation left it.
 static func restore() -> void:
+	# The dinosaurs as well: they are drawn from their rows in the library
+	# (`Animals`, docs/perf/animals.md), not through this list.
+	Animals.restore()
 	if _list.is_empty():
 		return
 	for e in _list:

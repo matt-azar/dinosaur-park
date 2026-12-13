@@ -54,7 +54,7 @@ func _process(_delta: float) -> void:
 	if _done:
 		return
 	_done = true
-	seed(4711)
+	Animals.seed_all(4711)
 	var rig: CameraRig = get_parent().rig
 	var map := Game.map
 	for z in range(14, map.n - 14, 2):

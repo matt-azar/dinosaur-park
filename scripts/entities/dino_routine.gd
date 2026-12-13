@@ -116,26 +116,26 @@ func choose() -> void:
 		return
 	# The young play, when they are fed and it is not raining.
 	if animal.growth < 0.6 and animal.growth > 0.25 and not storm and maxf(animal.hunger, animal.thirst) < 0.6 \
-			and social_cooldown <= 0.0 and randf() < PLAY_CHANCE and ((animal.is_carnivore() and _practice()) or _play()):
+			and social_cooldown <= 0.0 and Animals.rng.randf() < PLAY_CHANCE and ((animal.is_carnivore() and _practice()) or _play()):
 		return
 
 	var herd := int((animal.data["social"] as Vector2i).x) > 1
 	var social_chance := 0.58 if herd else (0.09 if animal.is_carnivore() else 0.28)
 	if temperament == Temperament.SOCIABLE:
 		social_chance += 0.24
-	if social_cooldown <= 0.0 and (animal.growth < 0.6 or randf() < social_chance):
+	if social_cooldown <= 0.0 and (animal.growth < 0.6 or Animals.rng.randf() < social_chance):
 		var other := _companion()
 		if other != null:
 			if other.state in [Dinosaur.State.TO_WATER, Dinosaur.State.DRINK] and animal.thirst > 0.26:
 				if animal._go_drink(other._goal_cell):
 					return
 			if _near_companion(other):
-				if _can_spar(other) and randf() < SPAR_CHANCE and _spar(other):
+				if _can_spar(other) and Animals.rng.randf() < SPAR_CHANCE and _spar(other):
 					return
 				if _greet(other):
 					return
 				if animal.growth < 0.6 and other.growth >= 0.8:
-					_pause(Dinosaur.State.WATCH, randf_range(3.0, 7.0))
+					_pause(Dinosaur.State.WATCH, Animals.rng.randf_range(3.0, 7.0))
 					animal._look = other.position
 					return
 			elif _follow(other):
@@ -143,18 +143,18 @@ func choose() -> void:
 
 	# A herd with its heads down keeps one of its number looking about.
 	if not animal.is_carnivore() and _unwatched():
-		_pause(Dinosaur.State.WATCH, randf_range(8.0, 14.0))
+		_pause(Dinosaur.State.WATCH, Animals.rng.randf_range(8.0, 14.0))
 		on_watch = true
 		return
-	if not storm and randf() < WALLOW_CHANCE and _go_wallow():
+	if not storm and Animals.rng.randf() < WALLOW_CHANCE and _go_wallow():
 		return
-	if animal.swims() and t < 0.3 and randf() < BASK_CHANCE and _go_bask():
+	if animal.swims() and t < 0.3 and Animals.rng.randf() < BASK_CHANCE and _go_bask():
 		return
-	if temperament != Temperament.WATCHFUL and randf() < CROWD_CHANCE * (2.0 if temperament in [Temperament.CURIOUS, Temperament.SOCIABLE] else 1.0) \
+	if temperament != Temperament.WATCHFUL and Animals.rng.randf() < CROWD_CHANCE * (2.0 if temperament in [Temperament.CURIOUS, Temperament.SOCIABLE] else 1.0) \
 			and _go_crowd():
 		return
-	if randf() < (0.52 if temperament == Temperament.WATCHFUL else 0.2):
-		_pause(Dinosaur.State.WATCH, randf_range(4.0, 9.0))
+	if Animals.rng.randf() < (0.52 if temperament == Temperament.WATCHFUL else 0.2):
+		_pause(Dinosaur.State.WATCH, Animals.rng.randf_range(4.0, 9.0))
 		return
 	_roam()
 
@@ -199,7 +199,7 @@ func _can_spar(d: Dinosaur) -> bool:
 
 
 func _spar(d: Dinosaur) -> bool:
-	var seconds := randf_range(11.0, 16.0)
+	var seconds := Animals.rng.randf_range(11.0, 16.0)
 	_begin_spar(d, seconds)
 	d.routine._begin_spar(animal, seconds)
 	return true
@@ -207,7 +207,7 @@ func _spar(d: Dinosaur) -> bool:
 
 func _begin_spar(d: Dinosaur, seconds: float) -> void:
 	partner = d
-	social_cooldown = randf_range(60.0, 100.0)
+	social_cooldown = Animals.rng.randf_range(60.0, 100.0)
 	_pause(Dinosaur.State.SPAR, seconds)
 	animal._look = d.position
 	locked = false
@@ -236,8 +236,8 @@ func _spar_step(dt: float) -> void:
 		return
 	# Over. The lower number settles it for both: build, health and luck.
 	if animal.number < partner.number:
-		var mine := animal.build * animal.health * randf_range(0.7, 1.3)
-		var theirs := partner.build * partner.health * randf_range(0.7, 1.3)
+		var mine := animal.build * animal.health * Animals.rng.randf_range(0.7, 1.3)
+		var theirs := partner.build * partner.health * Animals.rng.randf_range(0.7, 1.3)
 		var winner := animal if mine >= theirs else partner
 		var loser := partner if mine >= theirs else animal
 		winner.routine._spar_over(loser, true)
@@ -277,7 +277,7 @@ func _play() -> bool:
 		if dist < best and Game.map.region_of(d.cell()) == r:
 			best = dist
 			mate = d
-	var seconds := randf_range(10.0, 16.0)
+	var seconds := Animals.rng.randf_range(10.0, 16.0)
 	_begin_play(mate, seconds, true)
 	if mate != null:
 		mate.routine._begin_play(animal, seconds, false)
@@ -293,7 +293,7 @@ func _practice() -> bool:
 	var a := Game.livestock.nearest(animal.position, r, false)
 	if a == null or animal._flat_dist(a.position) > PRACTICE_REACH:
 		return false
-	_begin_play(null, randf_range(8.0, 12.0), false)
+	_begin_play(null, Animals.rng.randf_range(8.0, 12.0), false)
 	quarry = a
 	return true
 
@@ -320,7 +320,7 @@ func _begin_play(d: Dinosaur, seconds: float, lead: bool) -> void:
 	partner = d
 	_lead = lead
 	dashing = true
-	social_cooldown = randf_range(35.0, 60.0)
+	social_cooldown = Animals.rng.randf_range(35.0, 60.0)
 	_pause(Dinosaur.State.PLAY, seconds)
 	_next_follow_check = 0.0
 
@@ -348,7 +348,7 @@ func _play_step(dt: float) -> void:
 		var here := animal.cell()
 		var r := map.region_of(here)
 		for i in 8:
-			var c := here + Vector2i(randi_range(-7, 7), randi_range(-7, 7))
+			var c := here + Vector2i(Animals.rng.randi_range(-7, 7), Animals.rng.randi_range(-7, 7))
 			if c.distance_squared_to(here) >= 9 and map.region_of(c) == r and r >= 0 and animal._route_to(c):
 				return
 		animal._timer = 0.0
@@ -407,7 +407,7 @@ func _begin_bath(kind: String) -> void:
 	errand = ""
 	bath = kind
 	down = float(animal.data["bulk"]) < 2.0
-	_pause(Dinosaur.State.WALLOW, randf_range(10.0, 18.0) if kind == "mud" else randf_range(6.0, 10.0))
+	_pause(Dinosaur.State.WALLOW, Animals.rng.randf_range(10.0, 18.0) if kind == "mud" else Animals.rng.randf_range(6.0, 10.0))
 	if kind == "mud" and Game.fx != null:
 		Game.fx.splash(Vector3(animal.position.x, Game.WATER_LEVEL, animal.position.z), animal.size() * float(animal.data["bulk"]))
 
@@ -420,7 +420,7 @@ func _go_bask() -> bool:
 		return false
 	if _by_water(here):
 		errand = ""
-		_pause(Dinosaur.State.BASK, randf_range(25.0, 45.0))
+		_pause(Dinosaur.State.BASK, Animals.rng.randf_range(25.0, 45.0))
 		return true
 	var best := ParkMap.NO_CELL
 	var best_d := 24 * 24
@@ -484,7 +484,7 @@ func _go_crowd() -> bool:
 
 
 func _look_at_crowd() -> void:
-	_pause(Dinosaur.State.WATCH, randf_range(7.0, 13.0))
+	_pause(Dinosaur.State.WATCH, Animals.rng.randf_range(7.0, 13.0))
 	errand = "crowd"
 	animal._look = _crowd_at
 
@@ -503,14 +503,14 @@ func _seek_bed(night := false) -> bool:
 		var best := map.tree_fraction(here, 2) + _beside(here, kin)
 		var tries: Array[Vector2i] = []
 		for i in 18:
-			tries.append(here + Vector2i(randi_range(-9, 9), randi_range(-9, 9)))
+			tries.append(here + Vector2i(Animals.rng.randi_range(-9, 9), Animals.rng.randi_range(-9, 9)))
 		for k: Vector2i in kin:
 			if k.distance_squared_to(here) < 24 * 24:
-				tries.append(k + Vector2i(randi_range(-2, 2), randi_range(-2, 2)))
+				tries.append(k + Vector2i(Animals.rng.randi_range(-2, 2), Animals.rng.randi_range(-2, 2)))
 		for c in tries:
 			if map.region_of(c) != r or kin.has(c):
 				continue
-			var score := map.tree_fraction(c, 2) + randf() * 0.12 + _beside(c, kin)
+			var score := map.tree_fraction(c, 2) + Animals.rng.randf() * 0.12 + _beside(c, kin)
 			if animal.swims() and _by_water(c):
 				score += 0.6   # swimmers sleep on the bank
 			if score > best:
@@ -562,7 +562,7 @@ func _by_water(c: Vector2i) -> bool:
 
 
 func _bed_down(night := false) -> void:
-	var duration := randf_range(40.0, 70.0) if night else randf_range(14.0, 24.0)
+	var duration := Animals.rng.randf_range(40.0, 70.0) if night else Animals.rng.randf_range(14.0, 24.0)
 	if temperament == Temperament.EASYGOING:
 		duration *= 1.5
 	_pause(Dinosaur.State.DOZE, duration)
@@ -649,7 +649,7 @@ func _begin_greeting(d: Dinosaur) -> void:
 	partner = d
 	_greeting_version = Game.map.graph_version
 	_reply_in = -1.0
-	social_cooldown = randf_range(18.0, 30.0) if temperament == Temperament.SOCIABLE else randf_range(30.0, 48.0)
+	social_cooldown = Animals.rng.randf_range(18.0, 30.0) if temperament == Temperament.SOCIABLE else Animals.rng.randf_range(30.0, 48.0)
 	_pause(Dinosaur.State.GREET, 4.0)
 	animal._look = d.position
 
@@ -686,7 +686,7 @@ func _roam() -> void:
 			patrol_post = ParkMap.NO_CELL
 		elif here.distance_squared_to(patrol_post) > 36:
 			goal = patrol_post
-	if goal == ParkMap.NO_CELL and animal.data.get("shore", false) and randf() < 0.72:
+	if goal == ParkMap.NO_CELL and animal.data.get("shore", false) and Animals.rng.randf() < 0.72:
 		var shore: PackedInt32Array = map.region_shore.get(r, PackedInt32Array())
 		var best := INF
 		for i in shore:
@@ -697,7 +697,7 @@ func _roam() -> void:
 				goal = c
 	if goal == ParkMap.NO_CELL and r >= 0:
 		for i in 10:
-			var c := here + Vector2i(randi_range(-reach, reach), randi_range(-reach, reach))
+			var c := here + Vector2i(Animals.rng.randi_range(-reach, reach), Animals.rng.randi_range(-reach, reach))
 			if c != here and map.region_of(c) == r:
 				goal = c
 				break
@@ -720,16 +720,16 @@ func act(dt: float) -> void:
 							return
 					"bask":
 						errand = ""
-						_pause(Dinosaur.State.BASK, randf_range(25.0, 45.0))
+						_pause(Dinosaur.State.BASK, Animals.rng.randf_range(25.0, 45.0))
 						return
 					"crowd":
 						_look_at_crowd()
 						return
 				errand = ""
 				if animal.is_carnivore() or temperament == Temperament.CURIOUS:
-					_pause(Dinosaur.State.INVESTIGATE, randf_range(3.0, 7.0))
+					_pause(Dinosaur.State.INVESTIGATE, Animals.rng.randf_range(3.0, 7.0))
 				else:
-					_pause(Dinosaur.State.WATCH, randf_range(2.0, 5.0))
+					_pause(Dinosaur.State.WATCH, Animals.rng.randf_range(2.0, 5.0))
 		Dinosaur.State.TO_REST:
 			if animal._route.is_empty():
 				if animal.cell() == bed:
@@ -756,7 +756,7 @@ func act(dt: float) -> void:
 					return
 				elif _follow(partner):
 					return
-			social_cooldown = randf_range(4.0, 9.0)
+			social_cooldown = Animals.rng.randf_range(4.0, 9.0)
 			_pause(Dinosaur.State.WATCH, 3.0)
 		Dinosaur.State.GREET:
 			if not is_instance_valid(partner) or partner.state != Dinosaur.State.GREET or partner.routine.partner != animal:

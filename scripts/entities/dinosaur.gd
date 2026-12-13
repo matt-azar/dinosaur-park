@@ -277,7 +277,7 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	display_name = "%s #%d" % [data["name"], num]
 	variant = num % DinoModel.VARIANTS
 	genome = genome_value
-	life_factor = randf_range(0.85, 1.15)
+	life_factor = Animals.rng.randf_range(0.85, 1.15)
 	build = trait_of(sp, num, "build", 0.92, 1.08)
 	pace = trait_of(sp, num, "pace", 0.94, 1.06)
 	male = sex_of(sp, num)
@@ -289,11 +289,11 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	_fill_row()
 	Game.set_view_range(self)
 	position = pos
-	_heading = randf() * TAU
+	_heading = Animals.rng.randf() * TAU
 	rotation.y = _heading
-	_think = randf()
-	hunger = randf_range(0.1, 0.3)
-	thirst = randf_range(0.1, 0.3)
+	_think = Animals.rng.randf()
+	hunger = Animals.rng.randf_range(0.1, 0.3)
+	thirst = Animals.rng.randf_range(0.1, 0.3)
 
 
 ## What the library must know of it that seldom changes: who it is, its
@@ -865,7 +865,16 @@ class Herd extends RefCounted:
 			if d != null:
 				d._needs_event(ev[i + 1])
 			i += 2
-		var due := k.dino_due(dt, Sim.tick)
+		# Who is out of view is judged from the camera as it stands and where
+		# each animal stands as the tick begins, never from the last frame's
+		# drawing, so the same ticks step the same animals at any frame rate.
+		# Not in the first VIEW_FROM ticks of a run: the camera is put in place
+		# by the rig's first frame, which comes after one tick or several
+		# depending on the frame rate.
+		var cam := _camera() if Sim.tick >= Dinosaur.VIEW_FROM else null
+		var eye := cam.global_position if cam != null else Vector3.ZERO
+		var fwd := -cam.global_transform.basis.z if cam != null else Vector3.FORWARD
+		var due := k.dino_due(dt, Sim.tick, eye, fwd, Settings.view_distance(), int(cam != null))
 		Dinosaur._batch = true
 		i = 0
 		while i < due.size():
@@ -882,10 +891,13 @@ class Herd extends RefCounted:
 				d._moved(ev[i + 1])
 			i += 2
 
+	static func _camera() -> Camera3D:
+		var tree := Engine.get_main_loop() as SceneTree
+		return tree.root.get_camera_3d() if tree != null else null
+
 	func draw_frame(delta: float, alpha: float) -> void:
 		var dt := Game.sim_dt(delta)
-		var tree := Engine.get_main_loop() as SceneTree
-		var cam := tree.root.get_camera_3d() if tree != null else null
+		var cam := _camera()
 		var eye := cam.global_position if cam != null else Vector3.ZERO
 		var fwd := -cam.global_transform.basis.z if cam != null else Vector3.FORWARD
 		var shown := Animals.kernel().dino_draw(eye, fwd, Settings.view_distance(), int(cam != null), alpha, Engine.get_process_frames(), dt)
@@ -902,6 +914,9 @@ class Herd extends RefCounted:
 
 
 static var herd := Herd.new()
+## Ticks from the start of a run before an animal out of view steps less
+## often (`Herd.sim_tick`): two game-seconds.
+const VIEW_FROM := 30
 ## True while `Herd` steps every dinosaur: what each hands the library to
 ## walk is walked for all of them afterward. Otherwise (a test stepping one
 ## by hand) `_move` walks it at once.
@@ -1095,7 +1110,7 @@ func _live(dt: float) -> void:
 		return
 	_think -= dt
 	if _think <= 0.0:
-		_think = randf_range(0.5, 0.9)
+		_think = Animals.rng.randf_range(0.5, 0.9)
 		_think_n += 1
 		_decide()
 	if _answer_t >= 0.0:
@@ -1639,19 +1654,19 @@ func _decide() -> void:
 		return
 	if Game.reserve:
 		if state == State.IDLE:
-			if randf() < water_chance() and water_habitat.start(self):
+			if Animals.rng.randf() < water_chance() and water_habitat.start(self):
 				return
 			_look = Vector3.INF
 			routine.choose()
 		return
-	if comfort < 0.3 and growth > 0.6 and randf() < float(data["aggression"]) * 0.25 + 0.04 and _start_rampage():
+	if comfort < 0.3 and growth > 0.6 and Animals.rng.randf() < float(data["aggression"]) * 0.25 + 0.04 and _start_rampage():
 		return
 	# The biggest animals lean on ordinary fence about twice a day, content or not
 	# (a decision comes every 0.7 s or so: about 690 a day).
-	if needs_high_fence() and growth > 0.6 and randf() < 1.0 / 340.0 and in_weak_pen() and _start_rampage(true):
+	if needs_high_fence() and growth > 0.6 and Animals.rng.randf() < 1.0 / 340.0 and in_weak_pen() and _start_rampage(true):
 		return
 	if state == State.IDLE:
-		if randf() < water_chance() and water_habitat.start(self):
+		if Animals.rng.randf() < water_chance() and water_habitat.start(self):
 			return
 		_look = Vector3.INF
 		routine.choose()
@@ -1806,7 +1821,7 @@ func _wild_eat(r: int) -> bool:
 	# Browsers feed from trees, grazers from grass, some from both (Wildlife.ECO
 	# "browse"). A pure browser grazes only when it is starving.
 	var share := Wildlife.browse_share(species)
-	if share > 0.0 and randf() < share and _go_browse(r):
+	if share > 0.0 and Animals.rng.randf() < share and _go_browse(r):
 		return true
 	if share >= 1.0 and hunger < 0.85:
 		return _go_browse(r)
@@ -1838,8 +1853,8 @@ func _range_far() -> bool:
 	var map := Game.map
 	var r := map.region_of(cell())
 	for k in 8:
-		var ang := randf() * TAU
-		var dist := randf_range(25.0, 60.0)
+		var ang := Animals.rng.randf() * TAU
+		var dist := Animals.rng.randf_range(25.0, 60.0)
 		var c := cell() + Vector2i(roundi(cos(ang) * dist), roundi(sin(ang) * dist))
 		if map.in_bounds(c) and map.region_of(c) == r and _route_to(c):
 			_prowl_t = 20.0
@@ -2263,7 +2278,7 @@ func _flee_from(from: Vector3) -> void:
 	var best := ParkMap.NO_CELL
 	var best_score := -INF
 	for k in 16:
-		var c := my + Vector2i(randi_range(-12, 12), randi_range(-12, 12))
+		var c := my + Vector2i(Animals.rng.randi_range(-12, 12), Animals.rng.randi_range(-12, 12))
 		if map.region_of(c) != r:
 			continue
 		var p := map.cell_center(c)
@@ -2448,7 +2463,7 @@ func _defend(dt: float) -> void:
 		foe.struck(power() * DEFEND_HIT * dt, self)
 		_roar_t -= dt
 		if _roar_t <= 0.0:
-			_roar_t = randf_range(3.0, 5.0)
+			_roar_t = Animals.rng.randf_range(3.0, 5.0)
 			model.roar()
 			Audio.contact_call(self)
 		return
@@ -2720,7 +2735,7 @@ const CHORUS_REACH := 220.0
 
 
 func _dusk_call() -> void:
-	if _chorus_day == Game.day or Game.day_time < 0.86 or Game.day_time > 0.96 or randf() > CHORUS_CHANCE:
+	if _chorus_day == Game.day or Game.day_time < 0.86 or Game.day_time > 0.96 or Animals.rng.randf() > CHORUS_CHANCE:
 		return
 	if state not in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE, State.WANDER]:
 		return
@@ -2728,7 +2743,7 @@ func _dusk_call() -> void:
 	for d in Game.dinosaurs:
 		if d != self and d.species == species and not d.dead and not d.carried and d.growth > 0.6 and d._chorus_day != Game.day \
 				and _flat_dist(d.position) < CHORUS_REACH:
-			d._answer_t = randf_range(1.5, 5.0)
+			d._answer_t = Animals.rng.randf_range(1.5, 5.0)
 
 
 func _call_out_loud() -> void:
@@ -2945,7 +2960,7 @@ func react_to_owner(at: Vector3) -> bool:
 	if routine.temperament == DinoRoutine.Temperament.CURIOUS and growth > 0.3:
 		_route.clear()
 		state = State.WATCH
-		_timer = randf_range(4.0, 7.0)
+		_timer = Animals.rng.randf_range(4.0, 7.0)
 		_look = at
 		var gap := _flat_dist(at)
 		if gap > OWNER_LOOK + girth():
@@ -3004,12 +3019,12 @@ func thunder() -> void:
 	if dead or carried or state == State.SLEEP:
 		return
 	if is_carnivore():
-		if bulk() >= 1.0 and randf() < 0.3 and state in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE]:
+		if bulk() >= 1.0 and Animals.rng.randf() < 0.3 and state in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE]:
 			model.roar()
 		return
-	if guards() or randf() > THUNDER_BOLT:
+	if guards() or Animals.rng.randf() > THUNDER_BOLT:
 		return
-	var a := randf() * TAU
+	var a := Animals.rng.randf() * TAU
 	var from := position + Vector3(sin(a), 0, cos(a)) * 10.0
 	if startle(from):
 		_warn_herd(from)
@@ -3269,9 +3284,9 @@ func start_fight(foe: Dinosaur) -> void:
 	state = State.FIGHT
 	_timer = Wildlife.FIGHT_TIME
 	_repath = 0.0
-	_roar_t = randf_range(0.0, 1.5)
+	_roar_t = Animals.rng.randf_range(0.0, 1.5)
 	# The fitter one and the one that has won before has the edge. Luck too.
-	_edge = randf_range(0.75, 1.25) * lerpf(0.8, 1.0, health) * (1.0 + 0.05 * mini(wins, 4)) * life_factor
+	_edge = Animals.rng.randf_range(0.75, 1.25) * lerpf(0.8, 1.0, health) * (1.0 + 0.05 * mini(wins, 4)) * life_factor
 
 
 func end_fight(won: bool, foe: Dinosaur) -> void:
@@ -3305,7 +3320,7 @@ func _fight(dt: float) -> void:
 		foe.health -= float(data["attack"]) * Wildlife.FIGHT_HIT * _edge * dt / foe.max_health()
 		_roar_t -= dt
 		if _roar_t <= 0.0:
-			_roar_t = randf_range(2.5, 5.0)
+			_roar_t = Animals.rng.randf_range(2.5, 5.0)
 			model.roar()
 			Audio.contact_call(self)
 		if foe.health <= 0.0:
@@ -3352,7 +3367,7 @@ func _go_fish() -> bool:
 	var best := ParkMap.NO_CELL
 	var best_s := 0.15                    # less than this much fish is not worth the trip
 	for k in mini(48, shore.size()):
-		var c := map.cell_of(shore[randi() % shore.size()] if shore.size() > 48 else shore[k])
+		var c := map.cell_of(shore[Animals.rng.randi() % shore.size()] if shore.size() > 48 else shore[k])
 		var far := sqrt(float(c.distance_squared_to(here)))
 		if far > reach:
 			continue
@@ -3556,7 +3571,7 @@ func _route_to(c: Vector2i) -> bool:
 	for k in ids.size():
 		var p := map.cell_center(map.cell_of(int(ids[k])))
 		if k > 0 and k < last:
-			p += Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))
+			p += Vector3(Animals.rng.randf_range(-0.4, 0.4), 0, Animals.rng.randf_range(-0.4, 0.4))
 		_route.append(p)
 	if _route.size() > 1:
 		_route.pop_front()

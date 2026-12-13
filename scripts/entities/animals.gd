@@ -18,7 +18,7 @@ class_name Animals
 ## own lists (`--animaltest`), so the two cannot drift apart.
 
 ## The version of `AnimalKernel` these scripts were written for.
-const VERSION := 2
+const VERSION := 3
 
 const S_X := 0
 const S_Y := 1
@@ -282,6 +282,36 @@ static var stale := true
 static var _codes := {}
 static var _epoch := -1
 static var _moving := PackedFloat32Array()
+## The dinosaurs' own random numbers (their decisions, routines, flight, the
+## water and the fish): never the global `randf()`, which drawing, sound and
+## effects draw from every frame, so that a tick gets the same numbers at any
+## frame rate (docs/perf/tick-rest.md). Seeded from the run by `reseed`
+## (`Livestock._init`, as a park is built). Goats and pigs draw from
+## `Livestock.rng`, the reserve's births and herds from `Wildlife.rng`.
+static var rng := RandomNumberGenerator.new()
+
+
+## The run's seed (`--rng`), mixed with `what`: a stream of its own for each.
+static func run_seed(what: String) -> int:
+	var s := int(Sim.core.call("seed")) if Sim.core != null else 12345
+	return hash("%s %d" % [what, s])
+
+
+## The dinosaurs' generator from the start of the run (a new park).
+static func reseed() -> void:
+	rng.seed = run_seed("animals")
+
+
+## A test that starts a part from a seed of its own: the global generator and
+## the animals' alike.
+static func seed_all(n: int) -> void:
+	seed(n)
+	rng.seed = n
+
+
+## One of `items` at random from the animals' generator (never `pick_random`).
+static func pick(items: Array) -> Variant:
+	return items[rng.randi() % items.size()] if not items.is_empty() else null
 
 
 ## The kernel, checked: after a new park's world was made, the lists of rows
@@ -371,12 +401,11 @@ static func drop_dino(d: Dinosaur) -> void:
 	stale = true
 
 
-## First in a tick (slot "clock", `Livestock._ready`): every dinosaur drawn
-## between two places stands where the simulation has it again, before
-## anything simulated reads where it is.
-class Restorer extends RefCounted:
-	func sim_tick(_dt: float) -> void:
-		Animals.kernel().restore()
+## Every dinosaur drawn between two places stands where the simulation has
+## it again. Part of `Eased.restore()`, so it runs first in every tick (the
+## `Eased.Restorer`), and before a checksum or a save.
+static func restore() -> void:
+	K.restore()
 
 
 ## The goat or pig of a row (null: none, or it is gone).

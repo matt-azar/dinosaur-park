@@ -1984,10 +1984,28 @@ pub const Animals = struct {
         return what;
     }
 
+    /// How closely a camera at `eye` looking along `fwd` (a unit vector)
+    /// watches a point: 0 within POSE_NEAR, 1 in view within POSE_FULL, 2 in
+    /// view further off, 3 behind it or beyond `far`.
+    pub fn watched(self: *const Animals, x: f64, y: f64, z: f64, eye: [3]f64, fwd: [3]f64, far: f64) f64 {
+        const t = &self.tune;
+        const tx = x - eye[0];
+        const ty = y - eye[1];
+        const tz = z - eye[2];
+        const d2 = tx * tx + ty * ty + tz * tz;
+        if (d2 < t.Dinosaur_POSE_NEAR * t.Dinosaur_POSE_NEAR) return 0.0;
+        if (d2 > far * far or tx * fwd[0] + ty * fwd[1] + tz * fwd[2] < 0.2 * @sqrt(d2)) return 3.0;
+        return if (d2 > t.Dinosaur_POSE_FULL * t.Dinosaur_POSE_FULL) 2.0 else 1.0;
+    }
+
     /// The dinosaurs whose script steps them this tick, with the game time
     /// each has waited: all of them every tick, but one out of view in a
     /// reserve every third tick and a carcass once a second. (row, time) pairs in `d_due`.
-    pub fn dinoDue(self: *Animals, dt: f64, tick: u64) void {
+    /// Out of view is judged here, from where each stands as the tick
+    /// begins and the camera as the frame began (`cam` false: no camera,
+    /// everyone in view), never from the last frame's drawing, so that the
+    /// same ticks step the same animals at any frame rate.
+    pub fn dinoDue(self: *Animals, dt: f64, tick: u64, eye: [3]f64, fwd: [3]f64, far: f64, cam: bool) void {
         self.d_due.clear();
         var i: usize = 0;
         while (i < self.dinos.slots) : (i += 1) {
@@ -2000,7 +2018,7 @@ pub const Animals = struct {
             d.stag = 0.0;
             if (f & sp.DEAD != 0) {
                 if (turn % 15 != 0) continue;
-            } else if (self.env.reserve and d.lod >= 3.0) {
+            } else if (self.env.reserve and cam and self.watched(d.x, d.y, d.z, eye, fwd, far) >= 3.0) {
                 d.stag = 1.0;
                 if (turn % 3 != 0) continue;
             }
@@ -2167,26 +2185,12 @@ pub const Animals = struct {
     /// for those in view or due a pose.
     pub fn dinoDraw(self: *Animals, eye: [3]f64, fwd: [3]f64, far: f64, cam: bool, alpha: f64, frame: u64, dt: f64) void {
         self.d_shown.clear();
-        const t = &self.tune;
         var i: usize = 0;
         while (i < self.dinos.slots) : (i += 1) {
             if (self.d_live[i] == 0) continue;
             const d = self.dinoRow(i);
             if (bits(d.flags) & sp.GONE != 0) continue;
-            var lod: f64 = 0.0;
-            if (cam) {
-                const tx = d.x - eye[0];
-                const ty = d.y - eye[1];
-                const tz = d.z - eye[2];
-                const d2 = tx * tx + ty * ty + tz * tz;
-                if (d2 >= t.Dinosaur_POSE_NEAR * t.Dinosaur_POSE_NEAR) {
-                    if (d2 > far * far or tx * fwd[0] + ty * fwd[1] + tz * fwd[2] < 0.2 * @sqrt(d2)) {
-                        lod = 3.0;
-                    } else {
-                        lod = if (d2 > t.Dinosaur_POSE_FULL * t.Dinosaur_POSE_FULL) 2.0 else 1.0;
-                    }
-                }
-            }
+            const lod: f64 = if (cam) self.watched(d.x, d.y, d.z, eye, fwd, far) else 0.0;
             d.lod = lod;
             var adt = dt;
             if (lod >= 2.0) {

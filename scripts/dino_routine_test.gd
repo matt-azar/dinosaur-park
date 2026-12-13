@@ -422,7 +422,7 @@ func _check_stray(q: Dinosaur, pen: Vector2i) -> void:
 	_check(spot != ParkMap.NO_CELL and map.is_region_public(map.region_of(spot)), "to public ground")
 	if spot == ParkMap.NO_CELL:
 		return
-	seed(31)
+	Animals.seed_all(31)
 	q.state = Dinosaur.State.WANDER
 	q.fish_poor = 100000.0
 	q.hunger = 0.9

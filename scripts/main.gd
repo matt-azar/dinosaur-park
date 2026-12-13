@@ -4535,6 +4535,7 @@ func _staff_checksum() -> String:
 
 func _checksum() -> String:
 	Sim.settle()   # the whole of the last tick: what it queued for the frames after it too
+	Eased.restore()   # simulated places, not where the last frame drew things (dinosaurs included)
 	if _args.has("resttest"): return _test_script("rest_test").sum()   # that park's own, places and states included
 	if _args.has("guestticks"): return _test_script("guest_tick_test").sum()   # the guests' own: places, states, needs, purses
 	var pos := 0.0

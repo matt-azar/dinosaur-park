@@ -48,7 +48,7 @@ A `Dinosaur` stays a `Node3D` with its model. Its place is the node's and the ro
 
 `Dinosaur.Herd` (`Dinosaur.herd`, slot "animals", registered by `Livestock._ready`) is the system. A tick:
 
-1. `Livestock.begin_tick`: the moment and the vehicles go to the library, nodes moved or freed are taken in, the index is built. (`Animals.Restorer` in slot "clock" first puts back every dinosaur drawn between two places.)
+1. `Livestock.begin_tick`: the moment and the vehicles go to the library, nodes moved or freed are taken in, the index is built. (`Eased.restore()`, first in slot "clock", has first put back every dinosaur drawn between two places: `Animals.restore()`.)
 2. `dino_needs(dt)`: hunger, thirst, age, growth, health and the timers of every dinosaur (`needsOne`). It answers the few the script must act on: grown enough to resize the model (`_resize`), or at the end of its health or days (`die`).
 3. `dino_due(dt, Sim.tick)`: who gets a step of its own script (`sim_tick`, then `_live`: decisions, what its state does, water, flight) and with how much time. Everyone every tick, but one out of view in a reserve every third tick, and a carcass once a second.
 4. `_move` no longer walks: it hands the library the first two waypoints of `_route` and how it goes (`dino_go`, `dino_stand`). `dino_move(dt)` then walks every dinosaur on its feet (`walkStep`: steering round others through the index, weight, strides checked against fences with the map's `mayStep`) and answers waypoints reached and ways blocked (`_moved`). `_route` stays the script's array.

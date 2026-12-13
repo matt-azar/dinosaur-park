@@ -89,14 +89,16 @@ var _sets := {}               # kind -> MultiMeshInstance3D
 
 
 func _init() -> void:
-	rng.seed = 0x51ee9
+	# Seeded from the run (`--rng`), as the dinosaurs' are: a park is built
+	# after `Sim.begin`, so the run's seed is known.
+	rng.seed = Animals.run_seed("livestock")
+	Animals.reseed()
 	_k = Animals.kernel()
 	_k.pasture_clock(0.0)
 	_k.pasture_wipe()
 
 
 func _ready() -> void:
-	Sim.register("clock", Animals.Restorer.new())   # dinosaurs drawn between ticks stand where they are first
 	Sim.register("animals", Dinosaur.herd)   # the dinosaurs step first
 	Sim.register("livestock", self)
 	if DisplayServer.get_name() == "headless":

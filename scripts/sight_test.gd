@@ -244,8 +244,27 @@ func _run_exhibits() -> void:
 	var kept: Dictionary = one.to_dict()
 	_check(kept.has("watch") and float(kept["watch"][1]) == 6.0, "what guests saw of an animal is not saved")
 
-	# A wood over the whole exhibit.
+	# The animals in the middle of the exhibit, so what a wood costs does not
+	# hang on where they happened to stand (one by the fence beside the path
+	# is seen through a tree or two whatever grows behind it).
 	var cells: PackedInt32Array = map.region_cells[r]
+	var mid := Vector2.ZERO
+	for i in cells:
+		mid += Vector2(i % map.n, i / map.n)
+	mid /= maxf(1.0, cells.size())
+	var at := Vector2i(roundi(mid.x), roundi(mid.y))
+	for k in card.animals.size():
+		var c := at + Vector2i(k % 3 - 1, k / 3 - 1)
+		if map.region_of(c) == r:
+			card.animals[k].place_at(c)
+	Exhibit.clear()
+	card = Exhibit.of(r)
+	before = card.mark
+	draw = card.draw()
+	drawn = float(ParkSim.report()["attraction"])
+	print("EXHIBIT in the open, animals in the middle: %.1f / 10 (draw x%.2f) visibility %.2f access %.2f" % [card.mark, draw, card.visibility, card.access])
+
+	# A wood over the whole exhibit.
 	var was := PackedByteArray()
 	for i in cells:
 		was.append(map.tree[i])

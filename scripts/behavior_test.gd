@@ -41,10 +41,10 @@ func _process(_delta: float) -> void:
 
 
 ## Each part starts from a seed of its own, so a change elsewhere that draws
-## the global RNG more or less often (loading, staff, effects) does not change
+## the global RNG (or the animals' own, `Animals.rng`) more or less often (loading, staff, effects) does not change
 ## what happens in it.
 func _seeded(n: int, part: Callable) -> void:
-	seed(3000 + n)
+	Animals.seed_all(3000 + n)
 	part.call()
 
 

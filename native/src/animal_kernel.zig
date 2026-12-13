@@ -62,7 +62,7 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 2;
+    pub const VERSION: i64 = 3;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
@@ -281,10 +281,11 @@ pub const AnimalKernel = struct {
         return the().needsOne(r, dt);
     }
     /// animals.zig `dinoDue`: (row, game time) pairs of the dinosaurs whose
-    /// script steps them this tick.
-    pub fn dinoDue(self: *AnimalKernel, dt: f64, tick: i64) gd.PackedFloat32Array {
+    /// script steps them this tick. The camera (`eye`, `fwd`, `far`, `cam`
+    /// 0 for none) decides who is out of view.
+    pub fn dinoDue(self: *AnimalKernel, dt: f64, tick: i64, eye: *const gd.Vector3, fwd: *const gd.Vector3, far: f64, cam: i64) gd.PackedFloat32Array {
         const a = the();
-        a.dinoDue(dt, @bitCast(tick));
+        a.dinoDue(dt, @bitCast(tick), .{ eye.x, eye.y, eye.z }, .{ fwd.x, fwd.y, fwd.z }, far, cam != 0);
         if (self.due.len() != a.d_due.len) self.due.resize(a.d_due.len);
         if (a.d_due.len > 0) @memcpy(self.due.itemsMut(), a.d_due.slice());
         return self.due.share();

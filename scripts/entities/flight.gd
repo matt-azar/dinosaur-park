@@ -85,7 +85,7 @@ func start(d: Dinosaur, route: Array[Vector3]) -> void:
 	var why := ""
 	if Game.events != null and Game.events.is_stormy() and may_stray(d):
 		var odds := STRAY_SEVERE if Game.events.severity >= Events.SEVERE_MIN else STRAY_STORM
-		if randf() < odds:
+		if Animals.rng.randf() < odds:
 			var c := stray_spot(d, false)
 			if c != ParkMap.NO_CELL:
 				to = Game.map.cell_center(c)
@@ -101,7 +101,7 @@ static func may_stray(d: Dinosaur) -> bool:
 
 ## Hungry with its water fished out: whether to fly off for fish this step.
 static func wants_out(d: Dinosaur, dt: float) -> bool:
-	return d.fish_poor > 0.0 and d.hunger > STRAY_HUNGER and may_stray(d) and randf() < dt / STRAY_HUNGRY_TIME
+	return d.fish_poor > 0.0 and d.hunger > STRAY_HUNGER and may_stray(d) and Animals.rng.randf() < dt / STRAY_HUNGRY_TIME
 
 
 ## Where a stray comes down: a cell of public ground (guests can reach it, so
@@ -115,15 +115,15 @@ static func stray_spot(d: Dinosaur, for_fish: bool) -> Vector2i:
 	var best := ParkMap.NO_CELL
 	var best_s := -1.0
 	for i in STRAY_TRIES:
-		var a := randf() * TAU
-		var r := lerpf(least, cells, sqrt(randf()))
+		var a := Animals.rng.randf() * TAU
+		var r := lerpf(least, cells, sqrt(Animals.rng.randf()))
 		var c := at + Vector2i(roundi(cos(a) * r), roundi(sin(a) * r))
 		if not map.in_bounds(c) or not map.is_walkable(c):
 			continue
 		var reg := map.region_of(c)
 		if reg < 0 or not map.is_region_public(reg) or map.is_road(c) or map.path[map.idx_v(c)] != 0:
 			continue
-		var s := randf() * 0.1
+		var s := Animals.rng.randf() * 0.1
 		if for_fish and Game.fishery != null:
 			var f: Vector2 = Game.fishery.near(c, 4)
 			s += f.x if f.y >= 1.0 else 0.0

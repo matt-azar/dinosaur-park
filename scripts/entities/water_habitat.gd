@@ -138,7 +138,7 @@ func start(d: Dinosaur) -> bool:
 		return _start_wade(d)
 	mode = "swim"
 	var keys := parent.keys()
-	var target: Vector2i = keys.pick_random()
+	var target: Vector2i = Animals.pick(keys)
 	if d.wants_fish() and Game.fishery != null:
 		# Going for fish: to the water with the most of them (Fishery).
 		target = Game.fishery.best_of(keys, d.cell())
@@ -146,7 +146,7 @@ func start(d: Dinosaur) -> bool:
 		# The whole island's lakes are its water: it takes one that is near.
 		var here := d.cell()
 		for k in 10:
-			var other: Vector2i = keys.pick_random()
+			var other: Vector2i = Animals.pick(keys)
 			if other.distance_squared_to(here) < target.distance_squared_to(here):
 				target = other
 	path.clear()
@@ -215,7 +215,7 @@ func _end_lunge(d: Dinosaur) -> void:
 	d._target = null
 	d._speed = 0.0
 	_rest = AMBUSH_REST
-	_float = randf_range(6.0, 12.0)
+	_float = Animals.rng.randf_range(6.0, 12.0)
 	d.state = Dinosaur.State.SWIM if Game.map.is_water(d.cell()) else Dinosaur.State.RETURN_BANK
 
 
@@ -358,12 +358,12 @@ func step(d: Dinosaur, dt: float) -> void:
 				d._timer = 2.2
 			elif _float < 0.0:
 				# Not hungry: it lies in the water a while before coming out.
-				_float = randf_range(30.0, 70.0) if lurks else randf_range(8.0, 18.0)
+				_float = Animals.rng.randf_range(30.0, 70.0) if lurks else Animals.rng.randf_range(8.0, 18.0)
 			else:
 				_float -= dt
 				d.thirst = maxf(0.0, d.thirst - dt / 6.0)
 				if _float <= 0.0 and lurks and d.hunger > AMBUSH_FROM:
-					_float = randf_range(20.0, 40.0)   # still hungry: it waits on
+					_float = Animals.rng.randf_range(20.0, 40.0)   # still hungry: it waits on
 				if _float <= 0.0:
 					d.state = Dinosaur.State.RETURN_BANK
 					d._timer = 0.0
@@ -539,7 +539,7 @@ func _start_wade(d: Dinosaur) -> bool:
 	var best_d := 30.0 * 30.0
 	for id in shore:
 		var c := map.cell_of(id)
-		var dist := float(here.distance_squared_to(c)) * randf_range(0.6, 1.4)
+		var dist := float(here.distance_squared_to(c)) * Animals.rng.randf_range(0.6, 1.4)
 		if dist >= best_d:
 			continue
 		for dir in ParkMap.DIRS4:
@@ -562,7 +562,7 @@ func _start_wade(d: Dinosaur) -> bool:
 	var target := first
 	var keys := prev.keys()
 	for k in 4:
-		var c: Vector2i = keys.pick_random()
+		var c: Vector2i = Animals.pick(keys)
 		if c.distance_squared_to(best) > target.distance_squared_to(best):
 			target = c
 	path.clear()
@@ -576,7 +576,7 @@ func _start_wade(d: Dinosaur) -> bool:
 		return false
 	mode = "wade"
 	_home_cell = best
-	_legs = randi_range(0, 2)
+	_legs = Animals.rng.randi_range(0, 2)
 	trip_version = map.graph_version
 	d.state = Dinosaur.State.TO_SWIM
 	return true
@@ -604,7 +604,7 @@ func _wade_out(d: Dinosaur, from: Vector2i, far: bool) -> void:
 			continue
 		var out := exits[0]
 		if far:
-			out = exits.pick_random()
+			out = Animals.pick(exits)
 		else:
 			for e in exits:
 				if e.distance_squared_to(from) < out.distance_squared_to(from):
@@ -654,7 +654,7 @@ func _step_wade(d: Dinosaur, dt: float) -> void:
 			if path.is_empty():
 				return   # shut in by fences: it waits where it stands
 		elif _float < 0.0:
-			_float = randf_range(5.0, 12.0)
+			_float = Animals.rng.randf_range(5.0, 12.0)
 			d._speed = 0.0
 			return
 		else:
@@ -669,14 +669,14 @@ func _step_wade(d: Dinosaur, dt: float) -> void:
 			if _legs >= 0:
 				# On through the water to another spot.
 				var prev := _wade_flood(c, d.wade_depth(), 5)
-				var target: Vector2i = prev.keys().pick_random()
+				var target: Vector2i = Animals.pick(prev.keys())
 				while target != c:
 					path.push_front(target)
 					target = prev[target]
 				if not path.is_empty():
 					return
 			d.state = Dinosaur.State.RETURN_BANK
-			_wade_out(d, c, randf() < 0.6)
+			_wade_out(d, c, Animals.rng.randf() < 0.6)
 			return
 	if path.is_empty():
 		return

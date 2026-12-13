@@ -135,7 +135,7 @@ var _mm: MultiMesh
 
 
 func _ready() -> void:
-	rng.seed = 90210
+	rng.seed = Animals.run_seed("wildlife")
 	Sim.register("wildlife", self)
 	RenderingServer.global_shader_parameter_set("dry_season", 0.0)
 	Game.day_started.connect(_close_day)
@@ -633,13 +633,13 @@ func roam_goal(d: Dinosaur) -> Vector2i:
 					center = map.world_to_cell(o["center"])
 			if center != b["anchor"]:
 				for k in 6:
-					var c := center + Vector2i(randi_range(-4, 4), randi_range(-4, 4))
+					var c := center + Vector2i(Animals.rng.randi_range(-4, 4), Animals.rng.randi_range(-4, 4))
 					if map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == r:
 						return c
 		var e: Dictionary = ECO[d.species]
 		reach = int(float(e["range"]) * 0.6) if e.has("range") else int(e["spread"])
 	for k in 10:
-		var c := center + Vector2i(randi_range(-reach, reach), randi_range(-reach, reach))
+		var c := center + Vector2i(Animals.rng.randi_range(-reach, reach), Animals.rng.randi_range(-reach, reach))
 		if c != here and map.in_bounds(c) and map.is_walkable(c) and map.region_of(c) == r:
 			return c
 	return ParkMap.NO_CELL
@@ -661,10 +661,10 @@ func fresh_ground(d: Dinosaur, from: Vector2i, reach: int) -> Vector2i:
 	var best := ParkMap.NO_CELL
 	var best_s := 0.25
 	for k in 8:
-		var c := from + Vector2i(randi_range(-reach, reach), randi_range(-reach, reach))
+		var c := from + Vector2i(Animals.rng.randi_range(-reach, reach), Animals.rng.randi_range(-reach, reach))
 		if not map.in_bounds(c) or not map.is_walkable(c) or map.region_of(c) != r:
 			continue
-		var s := stock.pasture(c) + randf() * 0.1
+		var s := stock.pasture(c) + Animals.rng.randf() * 0.1
 		if s > best_s:
 			best_s = s
 			best = c

@@ -44,7 +44,7 @@ func _process(delta: float) -> void:
 	# not change what happens here.
 	if _stage != _seeded:
 		_seeded = _stage
-		seed(4000 + _stage)
+		Animals.seed_all(4000 + _stage)
 	match _stage:
 		0:
 			_check(Game.reserve, "a reserve")
