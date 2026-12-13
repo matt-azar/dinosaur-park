@@ -144,9 +144,35 @@ Read from Godot's `drivers/gles3/rasterizer_scene_gles3.cpp` and confirmed again
 
 In software rendering the picture is the same with the depth pass off and with anisotropic filtering off (five shots side by side), and the counts are unchanged.
 
+## Step 7: far buildings merged by block (2026-12-13)
+
+`scripts/world/building_draw.gd`, `scripts/util/layer_stack.gd`, `shaders/building_far.gdshader`, `world_far.gdshader`, `far_hide.gdshaderinc`, `native/src/draw_kernel.zig`. Far buildings were a MultiMesh a model and level: 35 models in 49 surfaces on the showcase, 42 to 49 draw calls in every view (the whole-map MultiMeshes were never culled), up to 54 more at the shadow-casting level, and all of those again in the depth and shadow passes.
+
+- The distant levels of every building in a block of 64 cells (128 m, `BLOCK`) are one mesh of two surfaces: the imported models, their textures scaled to one size as the layers of one array (`LayerStack`: 256 pixels on Low Model detail, 512 otherwise, `LAYER_PX`, our figures), and the plain vertex-colored parts (`world_far`, the world shader's body now lives in `shaders/world_surface.gdshaderinc`).
+- A building near the camera is still its own node. It is left out of its block by a bit in the block materials' `hidden` (each vertex carries its building's slot in `CUSTOM0.x`), so crossing the near range costs no mesh work. A block holds 256 buildings (`HOLDS`), a second block opens beyond that.
+- A block is made again a frame after a building in it is added, moved or removed (one block a frame). Until then that building is its own node at any distance. The index lists are joined by `DrawKernel.offset` in the library, and `DrawKernel.widen` reads the engine's 16-bit level-of-detail lists for `MeshLod.coarsest`.
+- A model with a surface of another material is not merged and is drawn as before, its MultiMesh now boxed around its buildings so it is culled. On the showcase that is 25 of 164 buildings: the viewing platform, tower, dome and dome entrance (their plain parts use a material that is neither `Looks.world()` nor `Looks.architecture()`, not looked into further, and the dome has glass).
+
+Showcase, Medium, 350 guests, `--rendercount --rcquick --nohud` at 1600 x 900 in the cloud, before (dev 96e8820) and after:
+
+| Shot | Draw calls before | after | Far and mid buildings before | after |
+|---|---|---|---|---|
+| overview | 383 | 354 | 47 | 18 |
+| exhibit | 368 | 329 | | 23 |
+| sweep | 442 | 404 | | 43 |
+| low | 630 | 565 | | 31 |
+| horizon | 445 | 405 | | 21 |
+
+The pictures match (side by side and enlarged crops of far buildings, `/tmp` only). Triangles rise in close views (low 1,672k to 1,856k): a block in view is sent whole, the hidden buildings as triangles without area. Costs measured in software rendering only: preparing 35 models and their texture layers 0.4 s in all while the park loads (reading each texture back and scaling it), a block's mesh 0.4 to 15.6 ms (the largest: 37 buildings, 90k vertices). Neither is measured on a real card yet.
+
 ## Left to do
 
-- Act on the trial: the depth pass (a `[rendering]` line in `project.godot`, workstream B's section) and anisotropic filtering by preset.
-- Far buildings: one merged mesh a chunk with the models' textures in one array (chunks out of view culled). 40 to 49 draw calls in every shot today, and the whole-map MultiMeshes are never culled.
-- Near trees on the graphics card (1 to 8 ms on the laptop: pixels, not triangles), vehicles (up to 54 draw calls, `vehicle.gd` is workstream G's).
-- A plain far level for fences (boxes), small things culled by distance, slower skeletons far off, then the presets.
+Where this stopped on 2026-12-13 (Matt's limit), in the order to pick it up:
+
+1. The depth pass and anisotropic filtering trial on `mjapc` was started but stopped at a permission prompt: no results. Run `./play --benchmark=0` and `--benchmark=1` with a user folder of its own, each of A as is, B `rendering/driver/depth_prepass/enable=false`, C `rendering/textures/default_filters/anisotropic_filtering_level=0`, D both, twice in the order A B C D A B C D, the variants by an untracked `override.cfg` in the project root (delete it afterward, and check the laptop for one left behind). Then A and B at Medium, High and Ultra on `omarchy`. If the depth pass loses on both machines, turn it off in `project.godot` (`[rendering]` is workstream B's) and set anisotropic filtering by preset.
+2. Step 7 on real hardware: the benchmark before and after on both machines, the time to prepare the layers while loading, and how the 256-pixel layers look at 30 m on Low.
+3. The viewing buildings into the blocks (find their plain material in `RideModels.deck`).
+4. Near trees: 62 to 126 draw calls on Medium, about a draw call a tree, and again in the shadow and depth passes. The same merge by chunk with the eight tree textures in one array would take them to one or two a chunk. On the laptop's card they are 1 to 8 ms of pixels.
+5. Model textures: 75 of 109 are imported without mipmaps (`assets/environment/*.import`, `mipmaps/generate=false`) and all are uncompressed in video memory.
+6. A plain far level for fences, small things culled by distance, slower skeletons far off (with workstream D), vehicles (up to 57 draw calls, `vehicle.gd` is workstream G's).
+7. The presets retuned (Low for the laptop at 30 fps, Medium and High for 60 on `omarchy`, first person first), `./play --benchmark=all` on both machines, and this file's final table.

@@ -136,6 +136,7 @@ const Core = struct {
 fn register() void {
     Core.register();
     @import("animal_kernel.zig").AnimalKernel.register();
+    @import("draw_kernel.zig").DrawKernel.register();
     @import("guest_kernel.zig").GuestKernel.register();
     @import("map_kernel.zig").MapKernel.register();
 }

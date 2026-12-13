@@ -5,6 +5,7 @@ extends RefCounted
 ## here, so tool scripts can load it.
 
 static var _far_meshes := {}          # full model -> its distant copy
+static var _kernel: Object = null
 
 ## A copy of `model` at its distant level: each surface's coarsest index list
 ## (the level `tools/environment/pack.gd` and `MeshBuilder.commit` store with
@@ -49,10 +50,9 @@ static func coarsest(model: ArrayMesh, s: int) -> PackedInt32Array:
 	var bytes: PackedByteArray = best["index_data"]
 	if model.surface_get_array_len(s) > 65535:
 		return bytes.to_int32_array()
-	out.resize(bytes.size() / 2)
-	for i in out.size():
-		out[i] = bytes.decode_u16(i * 2)
-	return out
+	if _kernel == null:
+		_kernel = Native.make("DrawKernel", 1)
+	return _kernel.widen(bytes)
 
 
 ## Surface arrays cut down to the triangles of `index` and the vertices they use.
