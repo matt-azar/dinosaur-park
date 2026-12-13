@@ -74,6 +74,7 @@ extends Node3D
 ##   --fenceinspect      with --demo: split a pen in two, inspect, upgrade one exhibit then the other
 ##   --walktest          with --demo: walk mode: walking, collisions, a drink, a talk, a tour, views
 ##   --preytest          with --demo: a loose carnivore hunts the owner on foot, knocks him down, the clinic
+##   --swimpreytest      with --demo: carnivores after the owner in the water: a croc swims after him, a raptor waits at the bank
 ##   --interiortest      with --buildings: every building's room, staff and door (see Interior)
 ##   --interior=TYPE     with --demo: start inside a building of that type (,first for first person)
 ##   --bustest           with --demo: a guest takes the bus to a far path network
@@ -2568,6 +2569,9 @@ func _ready() -> void:
 	# A bus never crosses a fence (scripts/bus_fence_test.gd).
 	if _args.has("busfencetest"):
 		add_child(_test_script("bus_fence_test").new(self, _args))
+	# Carnivores after the owner in the water (scripts/swim_prey_test.gd).
+	if _args.has("swimpreytest"):
+		add_child(_test_script("swim_prey_test").new(self))
 	# Line of sight (scripts/sight_test.gd).
 	if _args.has("map"):
 		# For pictures: --map=MODE[,large] (Minimap.MODES).

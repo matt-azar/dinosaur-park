@@ -1043,6 +1043,7 @@ func _live(dt: float) -> void:
 		position.y = _surface_height()
 		return
 	water_habitat.cooldown = maxf(0.0, water_habitat.cooldown - dt)
+	water_habitat.snub = maxf(0.0, water_habitat.snub - dt)
 	fish_poor = maxf(0.0, fish_poor - dt)
 	_fish_flash = maxf(0.0, _fish_flash - dt)
 	if flight != null and flight.active:
@@ -1074,6 +1075,13 @@ func _live(dt: float) -> void:
 			_fish_cell = ParkMap.NO_CELL
 		position.y = _surface_height()
 		return
+	if water_habitat.mode == "chase":
+		# After the owner through the water (WaterHabitat "After the owner in the water").
+		if water_habitat.chasing(self):
+			water_habitat.step_chase(self, dt)
+			position.y = _surface_height()
+			return
+		water_habitat.end_chase(self)
 	if _in_water() and state not in WATER_STATES:
 		# Woke up or was set down in the water: make for the bank.
 		state = State.RETURN_BANK
@@ -1131,10 +1139,10 @@ func _pose(dt: float, adt: float) -> void:
 			model.animate(adt, 0.0, true, 0.0, false)
 			model.fishing_pose(_fish_flash - 0.1 if _fish_flash > 0.1 else -1.0)
 		return
-	if state in WATER_AND_TO:
+	if state in WATER_AND_TO or (water_habitat.mode == "chase" and _in_water()):
 		var wet := _in_water()
 		var walk_f := _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"])))
-		if water_habitat.mode == "swim" or state == State.FISH:
+		if water_habitat.mode == "swim" or state == State.FISH or (water_habitat.mode == "chase" and water_habitat.afloat):
 			if adt > 0.0:
 				model.animate(adt, 0.0 if wet else walk_f, state == State.FISH, 0.0, false,
 					DinoModel.Attention.SWIM if wet else DinoModel.Attention.NEUTRAL)
@@ -2103,6 +2111,8 @@ func _hunt_owner() -> bool:
 	var pl: Player = Game.player
 	if pl == null or not pl.exposed() or growth < 0.4:
 		return false
+	if water_habitat.snub > 0.0 and pl.in_water():
+		return false   # it waited for him at the bank and gave up (WaterHabitat.BANK_SNUB)
 	var reach := OWNER_HUNGRY if hunger > 0.3 or night_pack() else OWNER_NOTICE
 	if state == State.DOZE:
 		reach *= 0.5
@@ -2124,7 +2134,7 @@ func _start_owner_hunt(pl: Player) -> void:
 	# In a reserve one that sees him from a way off stops and roars before it
 	# comes (2026-12-11, ours): he hears it, and has a moment to shoot or run.
 	_menace_t = 0.0
-	if Game.reserve and _flat_dist(pl.position) > OWNER_MENACE_FROM:
+	if Game.reserve and _flat_dist(pl.position) > OWNER_MENACE_FROM and not _in_water():
 		_menace_t = OWNER_MENACE
 		model.roar()
 		Audio.contact_call(self)
@@ -2148,8 +2158,13 @@ func _valid_prey(t) -> bool:
 			return false   # a burning fire keeps the hunters off him (a raptor pack by night circles it)
 		if Game.staff != null and Game.staff.guard_near(pl.position, Guard.SHIELD):
 			return false
+		# From the water it is after him on its own region's land (its bank
+		# says which), and him in the water if that water reaches its region.
+		var mine := exhibit_region()
+		if pl.in_water():
+			return WaterHabitat.owner_touches(pl, mine)
 		var r := Game.map.region_of(Game.map.world_to_cell(pl.position))
-		return r >= 0 and r == Game.map.region_of(cell())
+		return r >= 0 and r == mine
 	if t is Visitor and (t.hidden or t.emergency != ""):
 		return false
 	# A security guard keeps it off the guests round him (Guard.SHIELD).
@@ -3184,7 +3199,12 @@ func _act(dt: float) -> void:
 				_repath -= dt
 				if _repath <= 0.0 or _route.is_empty():
 					_repath = 0.7
-					if not _route_to(map.world_to_cell(_target.position)):
+					if _target is Player and (_target as Player).in_water():
+						# He is in the water: to the bank nearest him, and in after him.
+						if not water_habitat.to_owner_water(self, _target as Player):
+							state = State.IDLE
+							_target = null
+					elif not _route_to(map.world_to_cell(_target.position)):
 						state = State.IDLE
 						_target = null
 		State.FLEE:

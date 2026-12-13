@@ -871,6 +871,14 @@ func _keep_out(a: Vector3, b: Vector3, at: Vector2, r: float) -> Vector3:
 	return Vector3(at.x + off.x, b.y, at.y + off.y)
 
 
+## In open water (wading or swimming), not up on a bridge, a deck or indoors.
+func in_water() -> bool:
+	if inside != null or deck != null or under_deck:
+		return false
+	var c := Game.map.world_to_cell(position)
+	return Game.map.is_water(c) and not Game.map.is_bridge(c)
+
+
 ## How deep the water is where they are (0 on land, on a bridge or indoors).
 func water_depth() -> float:
 	if inside != null or deck != null or under_deck:

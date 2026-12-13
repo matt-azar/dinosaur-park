@@ -108,6 +108,7 @@ medtest      | --demo --medtest
 flytest      | --demo --flytest
 drivetest    | --demo --drivetest
 preytest     | --demo --preytest
+swimpreytest | --demo --swimpreytest
 jobtest      | --demo --jobtest
 seattest     | --demo --seattest
 hotkeytest   | --demo --hotkeytest
@@ -132,6 +133,7 @@ straytest    | --mission=stray --speed=4 --missiontest | MISSIONTEST PASS
 devedittest  | --devedittest
 hittest      | --demo --hittest
 camptest     | --reserve --speed=4 --camptest
+swimpreyres  | --reserve --swimpreytest | SWIMPREYTEST PASS
 wildtest     | --reserve --speed=4 --wildtest
 outposttest  | --reserve --speed=4 --outposttest
 sighttest    | --demo --sighttest

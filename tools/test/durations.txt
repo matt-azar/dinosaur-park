@@ -12,6 +12,7 @@ bustest 21
 parktest 21
 titantest 20
 scratch 19
+swimpreyres 17
 grasstest 16
 movetest1 16
 fencetest 15
@@ -51,6 +52,7 @@ securitytest 8
 shifttest 8
 slottest 8
 walktest 8
+swimpreytest 8
 achievetest 7
 audittest 7
 behaviortest 7
