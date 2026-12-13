@@ -439,14 +439,22 @@ static func read(slot: String) -> Dictionary:
 ## the title. It is only ever read: the park it starts belongs to no save
 ## (`current` is ""), so the player's first Save makes one of his own.
 const SHOWCASE := "res://assets/parks/showcase.json"
+## The browser version's (Matt, 2026-12-13): a small park about halfway
+## developed. Its export leaves the desktop one out.
+const SHOWCASE_SMALL := "res://assets/parks/showcase_small.json"
+
+
+## The showcase file this version offers.
+static func showcase_file() -> String:
+	return SHOWCASE_SMALL if Edition.web() else SHOWCASE
 
 
 ## The showcase park's summary ("Day 97, ..."), or "" if the game has none or
 ## this version cannot load it.
 static func showcase_summary() -> String:
-	if not FileAccess.file_exists(SHOWCASE):
+	if not FileAccess.file_exists(showcase_file()):
 		return ""
-	var f := FileAccess.open(SHOWCASE, FileAccess.READ)
+	var f := FileAccess.open(showcase_file(), FileAccess.READ)
 	if f == null:
 		return ""
 	var line := f.get_line()
@@ -460,9 +468,9 @@ static func showcase_summary() -> String:
 
 
 static func read_showcase() -> Dictionary:
-	if not FileAccess.file_exists(SHOWCASE):
+	if not FileAccess.file_exists(showcase_file()):
 		return {}
-	return _parse(FileAccess.get_file_as_string(SHOWCASE), "")
+	return _parse(FileAccess.get_file_as_string(showcase_file()), "")
 
 
 static func _parse(text: String, slot: String) -> Dictionary:
