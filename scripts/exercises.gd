@@ -304,7 +304,7 @@ func _check(c: Array) -> Array:
 		"rating":
 			var n := Game.feedback.size()
 			var stars := "%.1f stars from %d guests" % [Game.rating, n] if n > 0 else "no guests have left yet"
-			return ["Rating %.1f stars from at least %d guests (now %s)" % [float(c[1]), int(c[2]), stars], n >= int(c[2]) and Game.rating >= float(c[1])]
+			return ["Rating %.1f stars from at least %d guests (now %s)" % [float(c[1]), int(c[2]), stars], Game.rating_counts(float(c[1]), int(c[2]))]
 		"contained":
 			var out := 0
 			for d in Game.dinosaurs:

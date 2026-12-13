@@ -61,6 +61,19 @@ func _process(_delta: float) -> void:
 	_check("a hatched species is earned", some)
 	_check("profit steps", a.has("profit10") and a.has("profit50") and not a.has("profit200"))
 	_check("guest numbers are not given away", not a.has("guests600"))
+	# A rating counts by one rule for goals, exercises and achievements
+	# (`Game.rating_counts`, 2026-12-13): here from 50 guests.
+	var kept := Game.feedback.duplicate()
+	Game.feedback.clear()
+	for i in Achievements.RATING_GUESTS - 1:
+		Game.record_feedback(0.95, {}, [])
+	a._survey()
+	var early := a.has("rating4")
+	Game.record_feedback(0.95, {}, [])
+	a._survey()
+	_check("a rating counts from 50 guests", not early and a.has("rating4") and a.has("rating45"))
+	Game.feedback = kept
+	Game._update_rating()
 	# The secret.
 	var titan := Game.titan
 	_check("the giant comes", titan.summon())

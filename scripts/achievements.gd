@@ -20,7 +20,7 @@ const PATH := "user://achievements.cfg"
 const TEST_PATH := "user://achievements_test.cfg"
 ## The secret's id.
 const SECRET := "moby"
-## Fewer guests than this and a rating says little.
+## Fewer guests rating the park than this and a rating says little (`Game.rating_counts`).
 const RATING_GUESTS := 50
 
 const LIST: Array[Dictionary] = [
@@ -35,8 +35,8 @@ const LIST: Array[Dictionary] = [
 	{"id": "profit10", "title": "In the Black", "text": "Make an operating profit of $10,000 in one day.", "profit": 10000},
 	{"id": "profit50", "title": "Money Machine", "text": "Make an operating profit of $50,000 in one day.", "profit": 50000},
 	{"id": "profit200", "title": "The Investors Are Smiling", "text": "Make an operating profit of $200,000 in one day.", "profit": 200000},
-	{"id": "rating4", "title": "Four Stars", "text": "Reach a park rating of 4.0 with at least 50 guests in the park.", "rating": 4.0},
-	{"id": "rating45", "title": "World Class", "text": "Reach a park rating of 4.5 with at least 50 guests in the park.", "rating": 4.5},
+	{"id": "rating4", "title": "Four Stars", "text": "Reach a park rating of 4.0 from at least 50 guests.", "rating": 4.0},
+	{"id": "rating45", "title": "World Class", "text": "Reach a park rating of 4.5 from at least 50 guests.", "rating": 4.5},
 	{"id": "day30", "title": "A Month on the Island", "text": "Keep a park running to day 30.", "day": 30},
 	{"id": "day100", "title": "Here to Stay", "text": "Keep a park running to day 100.", "day": 100},
 	{"id": "goals", "title": "Everything on the List", "text": "Complete every objective in the Goals window."},
@@ -183,7 +183,7 @@ func _survey() -> void:
 		elif a.has("profit"):
 			got = Game.day > 1 and Game.last_profit >= int(a["profit"])
 		elif a.has("rating"):
-			got = Game.has_rating() and guests >= RATING_GUESTS and Game.rating >= float(a["rating"])
+			got = Game.rating_counts(float(a["rating"]), RATING_GUESTS)
 		elif a.has("day"):
 			got = open and Game.day >= int(a["day"])
 		else:

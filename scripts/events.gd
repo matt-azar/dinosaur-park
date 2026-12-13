@@ -292,9 +292,9 @@ func _is_met(id: String) -> bool:
 		"species_all":
 			return Game.species_on_show(true).size() >= Game.SPECIES.size()
 		"rating3":
-			return Game.feedback.size() >= 20 and Game.rating >= 3.0
+			return Game.rating_counts(3.0, 20)
 		"rating45":
-			return Game.feedback.size() >= 40 and Game.rating >= 4.5
+			return Game.rating_counts(4.5, 40)
 		"profit5k":
 			return Game.last_profit >= 10000
 	return false

@@ -1611,6 +1611,13 @@ func has_rating() -> bool:
 	return not feedback.is_empty()
 
 
+## The one rule for a rating reached (Matt, 2026-12-13): `stars` or more,
+## rated by at least `raters` guests on their way out. Goals, exercises and
+## achievements each ask it with their own figures.
+func rating_counts(stars: float, raters: int) -> bool:
+	return feedback.size() >= maxi(1, raters) and rating >= stars
+
+
 func thought_text(key: String) -> String:
 	if key.begins_with("saw:"):
 		var sp := key.substr(4)
