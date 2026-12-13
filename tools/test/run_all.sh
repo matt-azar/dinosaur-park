@@ -30,6 +30,8 @@
 # are another kind of test:
 #   SCENE path          runs a scene by itself
 #   SAME F1 F2 flags    runs the flags at --fixed-fps F1 and F2 (a --ticks
+#                       run; F:--flag adds a flag to that run alone, as
+#                       60:--threads=1 60:--threads=8 for one thread and many)
 #                       run): passes when both print the same TICKS line
 #   REFUSE flags        the game must stop at startup, saying NATIVE FATAL
 #                       and native/build.sh, with a failing exit status
@@ -171,6 +173,8 @@ tickrates    | SAME 30 144 --demo --speed=4 --ticks=4000
 tickreserve  | SAME 30 144 --reserve --stock --speed=4 --ticks=1500 --unlocked
 tickrest     | SAME 30 144 --resttest --speed=4 --ticks=6000 --unlocked
 tickguests   | SAME 30 144 --guestticks --speed=1 --ticks=2400 --unlocked --spread
+threadguests | SAME 60:--threads=1 60:--threads=8 --showcase --crowd=1500 --ticks=2000 --rowsum
+threadreserve | SAME 60:--threads=1 60:--threads=8 --reserve --stock --stockx=4 --livestock=65 --speed=4 --ticks=2000 --rowsum
 guesttest    | --demo --crowd=150 --guesttest
 migratetest  | --migratetest
 loadtest     | --cells=128 --staged --loadtest
@@ -195,23 +199,25 @@ run_one() {
 			timeout "$LIMIT" "$GODOT" --headless --path . ${flags#SCENE } >"$log" 2>&1
 	elif [[ $flags == SAME* ]]; then
 		# The same tick run at two frame rates must end in the same state.
-		local f1 f2 rest
+		local f1 f2 rest x1="" x2=""
 		read -r _ f1 f2 rest <<<"$flags"
+		[[ $f1 == *:* ]] && { x1=${f1#*:}; f1=${f1%%:*}; }
+		[[ $f2 == *:* ]] && { x2=${f2#*:}; f2=${f2%%:*}; }
 		XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
-			timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps "$f1" -- $rest >"$log" 2>&1
+			timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps "$f1" -- $rest $x1 >"$log" 2>&1
 		status=$?
 		if [ $status -eq 0 ]; then
 			rm -rf "$home/data"
 			XDG_DATA_HOME="$home/data" XDG_CONFIG_HOME="$home/config" XDG_CACHE_HOME="$home/cache" \
-				timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps "$f2" -- $rest >"$log.2" 2>&1
+				timeout "$LIMIT" "$GODOT" --headless --path . --fixed-fps "$f2" -- $rest $x2 >"$log.2" 2>&1
 			status=$?
 			cat "$log.2" >>"$log"; rm -f "$log.2"
 		fi
 		if [ $status -eq 0 ]; then
 			if [ "$(grep -c '^TICKS ' "$log")" = 2 ] && [ "$(grep '^TICKS ' "$log" | sort -u | wc -l)" = 1 ]; then
-				echo "${name^^} PASS: the same TICKS line at $f1 and $f2 fps" >>"$log"
+				echo "${name^^} PASS: the same TICKS line at $f1 and $f2 fps $x1 $x2" >>"$log"
 			else
-				echo "$name FAIL: the TICKS lines at $f1 and $f2 fps differ" >>"$log"
+				echo "$name FAIL: the TICKS lines at $f1 and $f2 fps $x1 $x2 differ" >>"$log"
 			fi
 		fi
 		( exit $status )

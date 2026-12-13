@@ -1,5 +1,7 @@
 # Seconds each test took in the last run_all.sh -u (on 4 cores, 4 at a time),
 # longest first. run_all.sh starts the tests in this order; a test not listed starts first.
+threadguests 60
+threadreserve 57
 hittest 52
 tickrest 43
 nativeshow 36

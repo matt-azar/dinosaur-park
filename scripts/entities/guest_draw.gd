@@ -264,7 +264,9 @@ static func update_eyes() -> void:
 ## the blobs' (`BLOB` floats). In view: within `reach` of `cam` and inside
 ## every plane of `planes` (normal and d, four numbers a plane) by `margin`.
 static func render(cam: Vector3, reach: float, planes: PackedFloat32Array, margin: float, variants: int) -> Array[PackedFloat32Array]:
+	var t0 := Sim.clock()
 	kernel.render(cam, reach * reach, planes, margin, variants)
+	Sim.charge("jobs.guest render", t0)
 	var out: Array[PackedFloat32Array] = []
 	for v in variants:
 		out.append(kernel.buffer(v))

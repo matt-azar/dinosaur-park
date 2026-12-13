@@ -20,6 +20,7 @@ const rng = @import("rng.zig");
 const sp = @import("spatial.zig");
 const world = @import("world.zig");
 const map_zig = @import("map.zig");
+const jobs = @import("jobs.zig");
 const List = sp.List;
 
 const PI: f64 = std.math.pi;
@@ -662,6 +663,9 @@ pub const Animals = struct {
     d_events: List(i32), // from `dinoNeeds` and `dinoMove`: (row, what) pairs
     d_due: List(f32), // from `dinoDue`: (row, game time) pairs
     d_shown: List(f32), // from `dinoDraw`: (row, level, pose time, yaw, x, y, z)
+    /// What the chunks of a job report (`dinoNeeds`, `dinoMove`, `stockMove`),
+    /// a list a chunk, merged into `d_events` or `plans` in row order (jobs.zig).
+    said: jobs.Lists(i32),
     wild: usize, // living goats and pigs outside any exhibit, as of the index
 
     pub fn init(self: *Animals) void {
@@ -693,6 +697,7 @@ pub const Animals = struct {
         self.d_events = .{};
         self.d_due = .{};
         self.d_shown = .{};
+        self.said = .{};
         self.wild = 0;
     }
     pub fn deinit(self: *Animals) void {
@@ -720,6 +725,7 @@ pub const Animals = struct {
         self.d_events.deinit();
         self.d_due.deinit();
         self.d_shown.deinit();
+        self.said.deinit();
     }
 
     // --- Rows in and out ---
@@ -1362,22 +1368,34 @@ pub const Animals = struct {
     /// Those that find the straight line shut, or give a goal up, are left in
     /// `plans` as (row, what) pairs for the script: 1 plan the way round,
     /// 2 it gave up.
+    /// Threads: a chunk of rows a job (jobs.zig). A goat or pig walks by its
+    /// own row and route and the ground alone, and its answers go to its
+    /// chunk's list.
     pub fn stockMove(self: *Animals, dt: f64) void {
-        self.plans.clear();
-        var i: usize = 0;
-        while (i < self.stock.slots) : (i += 1) {
-            if (self.s_live[i] == 0) continue;
-            self.moveRow(i, self.stockRow(i), dt);
-        }
+        const Ctx = struct {
+            a: *Animals,
+            dt: f64,
+            fn body(c: *@This(), chunk: usize, from: usize, to: usize) void {
+                const out = c.a.said.of(chunk);
+                for (from..to) |i| {
+                    if (c.a.s_live[i] == 0) continue;
+                    c.a.moveRow(i, c.a.stockRow(i), c.dt, out);
+                }
+            }
+        };
+        self.said.ready(self.stock.slots);
+        var ctx: Ctx = .{ .a = self, .dt = dt };
+        jobs.each(&ctx, self.stock.slots, Ctx.body);
+        self.said.merge(&self.plans);
     }
     /// The same for one animal (a test stepping it by hand): 0, or what the
     /// script must do for it (1 plan the way round, 2 it gave up).
     pub fn stockMoveRow(self: *Animals, row: usize, a: *Stock, dt: f64) u32 {
         self.plans.clear();
-        self.moveRow(row, a, dt);
+        self.moveRow(row, a, dt, &self.plans);
         return if (self.plans.len >= 2) @intCast(self.plans.items[1]) else 0;
     }
-    fn moveRow(self: *Animals, i: usize, a: *Stock, dt: f64) void {
+    fn moveRow(self: *Animals, i: usize, a: *Stock, dt: f64, out: *List(i32)) void {
         const f = bits(a.flags);
         if (f & (SF.SF_GONE | SF.SF_DEAD) != 0) return;
         if (a.speed < 0.01 and f & SF.SF_GOAL == 0 and a.state != ST.ST_FLEE) return;
@@ -1386,12 +1404,12 @@ pub const Animals = struct {
         while (left > 0.0) {
             const h = @min(left, 0.8 / @max(a.speed, 1.0));
             left -= h;
-            if (!self.moveOne(i, a, h)) break;
+            if (!self.moveOne(i, a, h, out)) break;
         }
         a.y = Ground.now().roadY(a.x, a.z);
     }
 
-    fn moveOne(self: *Animals, row: usize, a: *Stock, dt: f64) bool {
+    fn moveOne(self: *Animals, row: usize, a: *Stock, dt: f64, out: *List(i32)) bool {
         const kd = self.kindOf(a);
         const rt = &self.routes.items[row];
         var want: f64 = 0.0;
@@ -1470,8 +1488,8 @@ pub const Animals = struct {
             if (!flee and !a.has(SF.SF_PLANNED)) {
                 // The straight line is shut: the script finds the way round.
                 a.put(SF.SF_PLANNED, true);
-                self.plans.push(@intCast(row));
-                self.plans.push(1);
+                out.push(@intCast(row));
+                out.push(1);
                 return false;
             }
             // Blocked by a fence, water or a building: along it, the same way
@@ -1501,8 +1519,8 @@ pub const Animals = struct {
                 a.stuck += dt;
                 if (a.stuck > 1.5 and !flee) {
                     self.giveUp(row, a);
-                    self.plans.push(@intCast(row));
-                    self.plans.push(2);
+                    out.push(@intCast(row));
+                    out.push(2);
                 }
                 return true;
             }
@@ -1530,8 +1548,8 @@ pub const Animals = struct {
                     a.stuck = 0.0;
                 } else {
                     self.giveUp(row, a);
-                    self.plans.push(@intCast(row));
-                    self.plans.push(2);
+                    out.push(@intCast(row));
+                    out.push(2);
                 }
             }
         } else {
@@ -1887,7 +1905,9 @@ pub const Animals = struct {
 
     /// Dinosaur._look_out: which way a dinosaur at (x, z) gives ground to the
     /// dinosaurs it is about to walk into, longer the more they overlap (1
-    /// at most). `skip` is the row of the one it is making for, or -1.
+    /// at most). `skip` is the row of the one it is making for, or -1. The
+    /// others are where the index has them, as the tick began: `dinoMove`
+    /// asks this from many threads while their rows move (workstream H).
     pub fn dinoShy(self: *Animals, row: usize, x: f64, z: f64, girth: f64, skip: i64) [2]f64 {
         var sx: f64 = 0;
         var sz: f64 = 0;
@@ -1896,8 +1916,8 @@ pub const Animals = struct {
             if (e.kind() != sp.DINO or e.row() == row or @as(i64, @intCast(e.row())) == skip) continue;
             if (e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
             const o = self.dinoRow(e.row());
-            var dx = x - o.x;
-            var dz = z - o.z;
+            var dx = x - @as(f64, e.x);
+            var dz = z - @as(f64, e.z);
             const room = (girth + o.girth) * 1.1;
             if (@abs(dx) > room or @abs(dz) > room) continue;
             var d = hyp(dx, dz);
@@ -1926,17 +1946,27 @@ pub const Animals = struct {
     /// grow, it ages and grows up, its timers run down, and its health goes
     /// by how it fares. Fills `d_events` with (row, `DE`) pairs for those
     /// whose script has something to do.
+    /// Threads: a chunk of rows a job; each row its own (jobs.zig).
     pub fn dinoNeeds(self: *Animals, dt: f64) void {
-        self.d_events.clear();
-        var i: usize = 0;
-        while (i < self.dinos.slots) : (i += 1) {
-            if (self.d_live[i] == 0) continue;
-            const what = self.needsOne(self.dinoRow(i), dt);
-            if (what != 0) {
-                self.d_events.push(@intCast(i));
-                self.d_events.push(what);
+        const Ctx = struct {
+            a: *Animals,
+            dt: f64,
+            fn body(c: *@This(), chunk: usize, from: usize, to: usize) void {
+                const out = c.a.said.of(chunk);
+                for (from..to) |i| {
+                    if (c.a.d_live[i] == 0) continue;
+                    const what = c.a.needsOne(c.a.dinoRow(i), c.dt);
+                    if (what != 0) {
+                        out.push(@intCast(i));
+                        out.push(what);
+                    }
+                }
             }
-        }
+        };
+        self.said.ready(self.dinos.slots);
+        var ctx: Ctx = .{ .a = self, .dt = dt };
+        jobs.each(&ctx, self.dinos.slots, Ctx.body);
+        self.said.merge(&self.d_events);
     }
     pub fn needsOne(self: *Animals, d: *Dino, dt: f64) i32 {
         const t = &self.tune;
@@ -2044,21 +2074,34 @@ pub const Animals = struct {
 
     /// Every dinosaur on its feet walks its way for a tick (Dinosaur._move).
     /// Fills `d_events` with (row, `DE`) pairs: waypoints reached, the way blocked.
+    /// Threads: a chunk of rows a job (jobs.zig). A dinosaur walks by its own
+    /// row; the others it steers round are read from the spatial index, which
+    /// has them where they stood when the tick began (`dinoShy`), never from
+    /// their rows, which other chunks are moving.
     pub fn dinoMove(self: *Animals, dt: f64) void {
-        self.d_events.clear();
-        const g = Ground.now();
-        var i: usize = 0;
-        while (i < self.dinos.slots) : (i += 1) {
-            if (self.d_live[i] == 0) continue;
-            const d = self.dinoRow(i);
-            if (d.lease <= 0.0) continue;
-            d.lease -= 1.0;
-            const what = self.walkOne(d, i, dt, g);
-            if (what != 0) {
-                self.d_events.push(@intCast(i));
-                self.d_events.push(what);
+        const Ctx = struct {
+            a: *Animals,
+            dt: f64,
+            g: Ground,
+            fn body(c: *@This(), chunk: usize, from: usize, to: usize) void {
+                const out = c.a.said.of(chunk);
+                for (from..to) |i| {
+                    if (c.a.d_live[i] == 0) continue;
+                    const d = c.a.dinoRow(i);
+                    if (d.lease <= 0.0) continue;
+                    d.lease -= 1.0;
+                    const what = c.a.walkOne(d, i, c.dt, c.g);
+                    if (what != 0) {
+                        out.push(@intCast(i));
+                        out.push(what);
+                    }
+                }
             }
-        }
+        };
+        self.said.ready(self.dinos.slots);
+        var ctx: Ctx = .{ .a = self, .dt = dt, .g = Ground.now() };
+        jobs.each(&ctx, self.dinos.slots, Ctx.body);
+        self.said.merge(&self.d_events);
     }
     /// One dinosaur's walking for `dt`, in steps short enough that it steers
     /// and reaches its waypoints as it would at a good frame rate.

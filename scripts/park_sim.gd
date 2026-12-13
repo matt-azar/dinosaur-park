@@ -100,7 +100,9 @@ func sim_tick(dt: float) -> void:
 	# at normal speed. At the faster speeds that would be up to eight times a
 	# real second each, so the step grows with the speed (at most four a real
 	# second); everything in `Visitor._think` goes by the time it stands for.
+	var t0 := Sim.clock()
 	var due := k.needs(dt, clampf(0.25 * Game.speed, 0.5, 1.0))
+	Sim.charge("jobs.guest needs", t0)   # the library's loops, named in the COST lines (docs/perf/threads.md)
 	for i in range(0, due.size(), 2):
 		var v := GuestDraw.guest(due[i])
 		if v == null:
@@ -110,14 +112,18 @@ func sim_tick(dt: float) -> void:
 		if due[i + 1] & GuestDraw.THINKS != 0:
 			_thinkers.append(v)
 	# Waits, routes, followers.
+	t0 = Sim.clock()
 	var done := k.step(dt, map.graph_version)
+	Sim.charge("jobs.guest step", t0)
 	for i in range(0, done.size(), 2):
 		var v := GuestDraw.guest(done[i])
 		if v != null and not v.dead:
 			v._stepped(done[i + 1])
 	Party.sync_all()
 	GuestDraw.update_eyes()
+	t0 = Sim.clock()
 	k.index(map.n, Game.CELL, PERSONAL_SPACE, PUSH_MAX)
+	Sim.charge("jobs.guest index", t0)
 	Crowd.tick(dt)
 	_shows_t -= dt
 	if _shows_t <= 0.0:
@@ -174,7 +180,9 @@ func draw_frame(delta: float, alpha: float) -> void:
 	var k := GuestDraw.kernel
 	GuestDraw.alpha = alpha
 	var reach := Settings.view_distance() * 0.6 + DRAW_MARGIN
+	var t0 := Sim.clock()
 	var asks := k.draw(dt, alpha, Visitor.eye, Visitor.FAR_REACH * Visitor.FAR_REACH, reach * reach)
+	Sim.charge("jobs.guest draw", t0)
 	for i in range(0, asks.size(), 2):
 		var v := GuestDraw.guest(asks[i])
 		if v == null:

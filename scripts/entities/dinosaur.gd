@@ -858,7 +858,9 @@ class Herd extends RefCounted:
 		if is_instance_valid(stock):
 			(stock as Livestock).begin_tick(dt)
 		var k := Animals.kernel()
+		var t0 := Sim.clock()
 		var ev := k.dino_needs(dt)
+		Sim.charge("jobs.dino needs", t0)   # the library's loops, named in the COST lines (docs/perf/threads.md)
 		var i := 0
 		while i < ev.size():
 			var d := Animals.dino_of(ev[i])
@@ -883,7 +885,9 @@ class Herd extends RefCounted:
 				d.sim_tick(due[i + 1])
 			i += 2
 		Dinosaur._batch = false
+		t0 = Sim.clock()
 		ev = k.dino_move(dt)
+		Sim.charge("jobs.dino move", t0)
 		i = 0
 		while i < ev.size():
 			var d := Animals.dino_of(ev[i])
@@ -900,7 +904,9 @@ class Herd extends RefCounted:
 		var cam := _camera()
 		var eye := cam.global_position if cam != null else Vector3.ZERO
 		var fwd := -cam.global_transform.basis.z if cam != null else Vector3.FORWARD
+		var t0 := Sim.clock()
 		var shown := Animals.kernel().dino_draw(eye, fwd, Settings.view_distance(), int(cam != null), alpha, Engine.get_process_frames(), dt)
+		Sim.charge("jobs.dino draw", t0)
 		var i := 0
 		while i < shown.size():
 			var d := Animals.dino_of(int(shown[i]))

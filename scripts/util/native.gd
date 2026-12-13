@@ -13,7 +13,7 @@ class_name Native
 
 ## The version of the library's core these scripts expect (`DinoparkNative`:
 ## the binding, the world, jobs and rows; main.zig Core.VERSION).
-const CORE := 4
+const CORE := 5
 
 static var _core: Object = null
 static var _seen := {}   # class -> its version, once checked

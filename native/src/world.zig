@@ -52,12 +52,14 @@ pub fn get() *World {
 
 /// A new park: everything let go, the tick back to 0.
 pub fn reset() void {
+    jobs.quiet();
     shutdown();
     jobs.threads = @max(1, jobs.threads);
 }
 
 /// The library is being unloaded: nothing of the engine's may be held after this.
 pub fn shutdown() void {
+    jobs.halt();
     if (up) {
         the.deinit();
         up = false;

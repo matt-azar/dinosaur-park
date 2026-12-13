@@ -13,6 +13,7 @@ extends Node3D
 ##   --showcase          start in the showcase park (assets/parks/showcase.json), as the benchmark does; --load=showcase is the same when no save has that name
 ##   --resttest          a park of staff, vehicles and services only, no gate and no animals (scripts/rest_test.gd): with --ticks=N --unlocked its TICKS line must be the same at any frame rate
 ##   --guestticks        a park of guests only, an open gate and no animals (scripts/guest_tick_test.gd): with --ticks=N --unlocked --spread its TICKS line must be the same at any frame rate
+##   --rowsum            with --ticks=N: the TICKS line sums every number of the guests' and animals' rows (scripts/thread_test.gd), to compare --threads=1 with many
 ##   --ticks=N           run N simulation ticks (scripts/sim.gd), one a frame whatever the frame rate, print TICKS and the checksum, then quit; with --simtest the daily report too
 ##   --deterministic     a tick every frame and the native library's jobs on one thread; --threads=N sets the threads; --unlocked keeps the real pace with --ticks
 ##   --breach            with --demo: open the predator pen, no feeder (escape test)
@@ -4558,6 +4559,7 @@ func _checksum() -> String:
 	Eased.restore()   # simulated places, not where the last frame drew things (dinosaurs included)
 	if _args.has("resttest"): return _test_script("rest_test").sum()   # that park's own, places and states included
 	if _args.has("guestticks"): return _test_script("guest_tick_test").sum()   # the guests' own: places, states, needs, purses
+	if _args.has("rowsum"): return _test_script("thread_test").sum()   # every number of the guests' and animals' rows: one thread against many (docs/perf/threads.md)
 	var pos := 0.0
 	var needs := 0.0
 	var habits := PackedStringArray()

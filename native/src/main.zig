@@ -12,7 +12,7 @@ const rows = @import("rows.zig");
 /// `Native` in scripts/). Its VERSION is the core's (the binding, the world,
 /// jobs, rows): each kernel class has its own.
 const Core = struct {
-    pub const VERSION: i64 = 4;
+    pub const VERSION: i64 = 5;
     unused: u8 = 0, // never zero-sized: the binding allocates @sizeOf(Class)
 
     pub fn init(_: *Core) void {}
@@ -75,15 +75,12 @@ const Core = struct {
         var i: usize = 0;
         while (i < 600) : (i += 1) _ = t.add();
         if (t.used != 602 or t.slots != 1024 or t.row(1).?[3] != 7.5) return 8;
-        // A job over 1,000 rows: every row once, chunks in order, sums by chunk.
+        // A job over 1,000 rows: every row once, sums by chunk, on as many
+        // threads as the game runs with.
         const Sum = struct {
             seen: [1000]u8 = @splat(0),
             by_chunk: [8]usize = @splat(0),
-            last: usize = 0,
-            ordered: bool = true,
             fn body(self: *@This(), c: usize, from: usize, to: usize) void {
-                if (c < self.last) self.ordered = false;
-                self.last = c;
                 for (from..to) |r| {
                     self.seen[r] += 1;
                     self.by_chunk[c] += r;
@@ -94,6 +91,9 @@ const Core = struct {
         jobs.each(&sum, 1000, Sum.body);
         for (sum.seen) |s| if (s != 1) return 9;
         if (jobs.chunks(1000) != 4 or jobs.chunks(0) != 0 or jobs.chunks(256) != 1 or sum.by_chunk[0] != 255 * 256 / 2) return 10;
+        // And on four threads, with a list a chunk merged in row order: the
+        // same as in order on one.
+        if (probe(50_000, 4) != probe(50_000, 1)) return 15;
         // The same four numbers, the same draw; another id, tick or purpose, another.
         var r1 = rng.at(7, 3, 100, 1);
         var r2 = rng.at(7, 3, 100, 1);
@@ -118,6 +118,81 @@ const Core = struct {
         return 0;
     }
 
+    /// A sum of every number in the animals' rows (dinosaurs, then goats and
+    /// pigs, live rows in row order): what `--rowsum` adds to a run's TICKS
+    /// line, so that runs on different numbers of threads can be compared to
+    /// the bit (docs/perf/threads.md).
+    pub fn rowsSum(_: *Core) i64 {
+        const an = @import("animals.zig");
+        const a = &world.get().animals;
+        var h: u64 = 1469598103934665603;
+        for (0..a.dinos.slots) |i| {
+            if (a.d_live[i] == 0) continue;
+            for (a.d_all[i * an.DINO_W ..][0..an.DINO_W]) |v| h = (h ^ @as(u64, @bitCast(v))) *% 1099511628211;
+        }
+        for (0..a.stock.slots) |i| {
+            if (a.s_live[i] == 0) continue;
+            for (a.s_all[i * an.STOCK_W ..][0..an.STOCK_W]) |v| h = (h ^ @as(u64, @bitCast(v))) *% 1099511628211;
+        }
+        return @bitCast(h);
+    }
+
+    var probe_out: []u64 = &.{};
+    var probe_said: jobs.Lists(i32) = .{};
+    /// A made-up job over `n` rows on `t` threads: each row's number written
+    /// in its slot and every seventh row reported in its chunk's list. Answers
+    /// a sum of what came out, the same for any `t` if the jobs keep their rules.
+    fn probe(n: usize, t: usize) u64 {
+        const keep = jobs.threads;
+        jobs.threads = t;
+        defer jobs.threads = keep;
+        if (probe_out.len < n) {
+            if (probe_out.len > 0) gd.allocator.free(probe_out);
+            probe_out = gd.allocator.alloc(u64, n) catch return 0;
+        }
+        const out = probe_out[0..n];
+        const Ctx = struct {
+            out: []u64,
+            said: jobs.Lists(i32) = .{},
+            fn body(self: *@This(), c: usize, from: usize, to: usize) void {
+                for (from..to) |r| {
+                    // About as much work a row as a kernel's (some tens of ns).
+                    var x: u64 = @as(u64, r) *% 0x9E3779B97F4A7C15;
+                    for (0..24) |_| {
+                        x ^= x >> 29;
+                        x *%= 0xBF58476D1CE4E5B9;
+                    }
+                    self.out[r] = x;
+                    if (r % 7 == 0) self.said.of(c).push(@intCast(r));
+                }
+            }
+        };
+        var ctx: Ctx = .{ .out = out, .said = probe_said };
+        defer probe_said = ctx.said;
+        ctx.said.ready(n);
+        jobs.each(&ctx, n, Ctx.body);
+        var all: @import("spatial.zig").List(i32) = .{};
+        defer all.deinit();
+        ctx.said.merge(&all);
+        var h: u64 = 0;
+        for (out) |x| h = (h ^ x) *% 1099511628211;
+        for (all.slice(), 0..) |r, i| h = (h ^ (@as(u64, @intCast(r)) +% i)) *% 1099511628211;
+        return h;
+    }
+    /// `reps` made-up jobs over `n` rows on `t` threads (the script times the
+    /// call: what handing a job to other threads costs). A sum of what came out.
+    /// Chunks run by the calling thread and by helpers in jobs handed to other
+    /// threads, and how many times helpers were asked of the engine's pool.
+    pub fn jobCounts(_: *Core) gd.Vector3 {
+        return .{ .x = @floatFromInt(jobs.chunks_caller), .y = @floatFromInt(jobs.chunks_helpers.load(.monotonic)), .z = @floatFromInt(jobs.wakes) };
+    }
+    pub fn jobProbe(_: *Core, n: i64, reps: i64, t: i64) i64 {
+        var h: u64 = 0;
+        var i: i64 = 0;
+        while (i < reps) : (i += 1) h +%= probe(@intCast(@max(0, n)), @intCast(@max(1, t)));
+        return @bitCast(h);
+    }
+
     fn register() void {
         const n = "DinoparkNative";
         gd.registerClass(Core, n);
@@ -130,6 +205,9 @@ const Core = struct {
         gd.registerMethod(Core, n, "chunk", chunk);
         gd.registerMethod(Core, n, "random", random);
         gd.registerMethod(Core, n, "self_test", selfTest);
+        gd.registerMethod(Core, n, "job_probe", jobProbe);
+        gd.registerMethod(Core, n, "rows_sum", rowsSum);
+        gd.registerMethod(Core, n, "job_counts", jobCounts);
     }
 };
 
@@ -143,6 +221,7 @@ fn register() void {
 }
 
 fn unregister() void {
+    jobs.quiet(); // the engine's pool is still up: its groups are let go here, not left for its exit
     world.shutdown();
 }
 

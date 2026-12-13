@@ -43,6 +43,23 @@ func _process(_delta: float) -> void:
 	var step: int = core.call("self_test")
 	_check(step == 0, "the core's allocator, row table, job chunks and random numbers hold (step %d)" % step)
 	_check(int(core.call("threads")) == Sim.threads and int(core.call("chunk")) > 0, "jobs may use Sim.threads threads (%d), %d rows a chunk" % [Sim.threads, core.call("chunk")])
+	# A job on several threads writes the same as on one (the self test holds
+	# it to the bit), and what handing it over costs (docs/perf/threads.md).
+	var same := true
+	for n in [300, 5000, 100000]:
+		var one: int = core.call("job_probe", n, 1, 1)
+		for t in [2, 4, 8]:
+			same = same and int(core.call("job_probe", n, 1, t)) == one
+	_check(same, "jobs on 2, 4 and 8 threads write what one thread does")
+	var counts: Vector3 = core.call("job_counts")
+	_check(counts.y > 0.0, "helpers on the engine's threads ran chunks (%d, the calling thread %d)" % [counts.y, counts.x])
+	for n in [600, 5000, 50000]:
+		var line := "JOBS %6d rows:" % n
+		for t in [1, 2, 4]:
+			var t0 := Time.get_ticks_usec()
+			core.call("job_probe", n, 200, t)
+			line += "  %d threads %.1f us" % [t, float(Time.get_ticks_usec() - t0) / 200.0]
+		print(line)
 	_check(int(core.call("tick")) == Sim.tick and int(core.call("seed")) == 12345, "the world has Sim's tick (%d) and the run's seed" % Sim.tick)
 	var draw: float = core.call("random", 5, 1, 0)
 	_check(draw >= 0.0 and draw < 1.0 and draw == float(core.call("random", 5, 1, 0)) and draw != float(core.call("random", 6, 1, 0))

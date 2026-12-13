@@ -425,7 +425,9 @@ func begin_tick(dt: float) -> void:
 	grass_clock += dt * (Wildlife.season_rate() if Game.reserve else 1.0)
 	_moment()
 	Animals.sync(grass_clock)
+	var t0 := Sim.clock()
 	_k.begin_tick()
+	Sim.charge("jobs.animals index", t0)   # the library's loops, named in the COST lines (docs/perf/threads.md)
 	Animals.stale = false
 	wild_count = _k.wild_count()
 
@@ -466,7 +468,9 @@ func _step(dt: float) -> void:
 		i -= 1
 	# Each animal whose half-second is up decides, from what the library saw
 	# when it looked about for it. All have looked before any decides.
+	var t0 := Sim.clock()
 	var recs := k.stock_sense(dt)
+	Sim.charge("jobs.stock sense", t0)
 	var whose := Animals.stock
 	var o := 0
 	var total := recs.size()
@@ -484,7 +488,9 @@ func _step(dt: float) -> void:
 		i -= 1
 	# They all walk and run. The few that met a fence need a way round from
 	# the path finder, or gave their goal up.
+	t0 = Sim.clock()
 	var plans := k.stock_move(dt)
+	Sim.charge("jobs.stock move", t0)
 	for j in range(0, plans.size(), 2):
 		var a := Animals.stock_of(plans[j])
 		if a == null:
@@ -1115,7 +1121,9 @@ func draw_frame(delta: float, alpha: float) -> void:
 			continue
 		var id := int(Animals.KIND_IDS[kind])
 		var mm: MultiMesh = (_sets[kind] as MultiMeshInstance3D).multimesh
+		var t0 := Sim.clock()
 		var buf := k.stock_render(id, eye, SHOW_REACH * SHOW_REACH, alpha, delta)
+		Sim.charge("jobs.stock render", t0)
 		# Whole blocks of animals, so the MultiMesh is seldom made anew.
 		var room := buf.size() / INSTANCE
 		if mm.instance_count != room:

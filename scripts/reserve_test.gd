@@ -120,12 +120,19 @@ func _process(delta: float) -> void:
 				together = together and d.band == band
 			_check(together and w.herd_size(_herd[0]) == 6, "six released together are one herd")
 			_check(_herd[0].hunger < 0.6, "a hungry herbivore grazed (hunger %.2f)" % _herd[0].hunger)
-			var eaten := false
-			for dz in range(-12, 13, 2):
-				for dx in range(-12, 13, 2):
+			# Grass or leaves: an Edmontosaurus browses a quarter of the times
+			# it looks for food (Wildlife.ECO "browse", a draw on Animals.rng),
+			# so which it takes moves with the seed.
+			var eaten := 0
+			for dz in range(-16, 17):
+				for dx in range(-16, 17):
 					if Game.livestock.pasture(_spot + Vector2i(dx, dz)) < 0.999:
-						eaten = true
-			_check(eaten, "grazing takes the grass")
+						eaten += 1
+			var stripped := 0
+			for c: Vector2i in w._browse:
+				if absi(c.x - _spot.x) <= 16 and absi(c.y - _spot.y) <= 16 and w.browse(c) < 0.999:
+					stripped += 1
+			_check(eaten + stripped > 0, "the herd's feeding takes grass or leaves (%d grass cells, %d trees)" % [eaten, stripped])
 			_hen = _females()[0]
 			_check(w.breeding_block(_hen) == "", "a fed female with a male in her herd may breed (%s)" % w.breeding_block(_hen))
 			_hen.breed_t = float(Wildlife.ECO["edmontosaurus"]["breed"]) - 0.002
