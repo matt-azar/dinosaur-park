@@ -955,6 +955,23 @@ func _job_test() -> void:
 		_put(truck, map.edge_midpoint(edge) + Vector3(2.0, 0, 2.0))
 		r["mend"] = _job(truck, "mend the fence") and not map.damaged.has(edge) and Game.money == money - Game.REPAIR_COST
 		pl.leave_controls()
+	# Patching fence in bulk (Jobs.patch): Dave's one-click repair and the
+	# Fence tool dragged along damaged sections.
+	var two: Array[Vector3i] = [edge]
+	for o in Game.dinosaurs:
+		for e: Vector3i in map.region_fence(map.region_of(o.cell())):
+			if two.size() < 2 and e != edge:
+				two.append(e)
+	for e in two:
+		map.damage_fence(e, 0.5)
+	var owed: Vector2i = Game.manager._repair_cost()
+	var before := Game.money
+	var by_dave: bool = Game.manager._do({"do": "repair"})
+	var after_dave := Game.money
+	map.damage_fence(edge, 0.5)
+	var by_tool := Jobs.patch([edge])
+	r["patch"] = owed.x >= Jobs.patch_cost(1) and by_dave and after_dave == before - owed.x - owed.y and by_tool \
+			and Game.money == after_dave - Jobs.patch_cost(1) and map.damaged.is_empty()
 	# Ranger jeep: treat, dart, load, let out at home.
 	var d: Dinosaur = null
 	for o in Game.dinosaurs:
@@ -1029,7 +1046,7 @@ func _job_test() -> void:
 	r["flown"] = _job(h, "hand") and h.cargo == null and med.flown == flown + 1 and g3.emergency == ""
 	pl.leave_controls()
 	var ok := truck != null
-	for k: String in ["mend", "treat", "dart", "load", "out", "count", "aid", "lift", "clinic", "airdart", "sling", "down", "called", "aboard", "flown"]:
+	for k: String in ["mend", "patch", "treat", "dart", "load", "out", "count", "aid", "lift", "clinic", "airdart", "sling", "down", "called", "aboard", "flown"]:
 		ok = ok and bool(r.get(k, false))
 	print("JOBTEST %s %s" % ["PASS" if ok else "FAIL", r])
 	get_tree().quit()

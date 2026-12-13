@@ -198,13 +198,10 @@ func _repair_fences() -> bool:
 	if Game.money < cost.x + cost.y:
 		Game.spend(cost.x + cost.y, "Staff work")   # says there isn't enough
 		return false
-	Game.spend(cost.x, "Staff work")
+	var mended := map.damaged.size()
+	Jobs.patch(map.damaged.keys())
 	if cost.y > 0:
 		Game.spend(cost.y, "Construction")
-	var mended := 0
-	for e: Vector3i in map.damaged.keys():
-		map.repair_fence(e)
-		mended += 1
 	var rebuilt := 0
 	for e: Vector3i in map.broken.keys():
 		if map.repair_fence(e):
@@ -220,7 +217,7 @@ func _repair_cost() -> Vector2i:
 	for e: Vector3i in map.broken:
 		if map.can_place_fence(e):
 			rebuild += int(ParkMap.FENCE_TYPES[int(map.broken[e])]["cost"])
-	return Vector2i(map.damaged.size() * Game.REPAIR_COST, rebuild)
+	return Vector2i(Jobs.patch_cost(map.damaged.size()), rebuild)
 
 
 func _dino(number: int) -> Dinosaur:

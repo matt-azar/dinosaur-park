@@ -72,6 +72,22 @@ static func mend(e: Vector3i) -> void:
 	Game.map.repair_fence(e)
 
 
+## Patching `n` damaged fence sections up in one go.
+static func patch_cost(n: int) -> int:
+	return n * Game.REPAIR_COST
+
+
+## Patches damaged fence `edges` up in one go, for `patch_cost` if the park
+## can pay it (false: it cannot, and is told). The Fence tool dragged along
+## them and Dave's one-click repair.
+static func patch(edges: Array) -> bool:
+	if not Game.spend(patch_cost(edges.size()), "Staff work"):
+		return false
+	for e: Vector3i in edges:
+		Game.map.repair_fence(e)
+	return true
+
+
 ## Takes a sleeping animal aboard: into the jeep, out of sight, or into the
 ## helicopter's sling.
 static func pick_up(d: Dinosaur, by: Node3D) -> void:

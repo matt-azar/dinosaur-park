@@ -990,9 +990,7 @@ func _commit_fence() -> void:
 		map.upgrade_fences(upgrade)
 		Game.post("Upgraded %d fence section%s to high-security." % [upgrade.size(), "" if upgrade.size() == 1 else "s"], "good")
 	# Dragging along a damaged fence patches it up, as a ranger would.
-	if not mend.is_empty() and Game.spend(mend.size() * Game.REPAIR_COST, "Staff work"):
-		for e in mend:
-			map.repair_fence(e)
+	if not mend.is_empty() and Jobs.patch(mend):
 		Game.post("Repaired %d damaged fence section%s." % [mend.size(), "" if mend.size() == 1 else "s"], "good")
 	if edges.is_empty():
 		return
@@ -1905,7 +1903,7 @@ func _refresh_preview() -> void:
 					if up > 0:
 						hint += ". Upgrade %d ordinary: $%d" % [up, up * upgrade_cost()]
 					if mend > 0:
-						hint += ". Repair %d damaged: $%d" % [mend, mend * Game.REPAIR_COST]
+						hint += ". Repair %d damaged: $%d" % [mend, Jobs.patch_cost(mend)]
 				else:
 					var p := Vector3(_hover_vertex.x * Game.CELL, Game.terrain.vh(_hover_vertex.x, _hover_vertex.y), _hover_vertex.y * Game.CELL)
 					var hgt := 5.6 if kind == ParkMap.FENCE_HIGH else 3.0
