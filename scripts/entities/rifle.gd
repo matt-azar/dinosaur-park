@@ -290,7 +290,7 @@ func reload() -> bool:
 func _process(delta: float) -> void:
 	var on := player != null and player.armed()
 	# The axe or building in his hands: the rifle stays slung on his back.
-	var slung := player != null and not on and Game.reserve and player.held != "rifle" and player.rig != null \
+	var slung := player != null and not on and Game.has(&"kit") and player.held != "rifle" and player.rig != null \
 			and player.rig.walking() and player.rig.mode == "third" and not player.rig.close_view and player.busy == "" and not player.swimming
 	visible = (on and not scoped()) or slung
 	if slung:

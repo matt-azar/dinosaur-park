@@ -100,7 +100,7 @@ func _show() -> void:
 
 ## The simulation's tick: the wait for a catch, and how long a catch hangs.
 func sim_tick(sdt: float) -> void:
-	if not Game.reserve:
+	if not Game.has(&"kit"):
 		return
 	if caught:
 		held += sdt

@@ -1918,7 +1918,7 @@ func _area_pull(at: Vector3, lean: Dictionary = {}) -> float:
 ## taste (`saw_kill`). Out of sight of the guests it is nothing to them (Matt,
 ## 2026-12-13: exhibits away from the paths for spare animals).
 static func witness_kill(prey: Dinosaur, hunter: Node) -> void:
-	if Game.reserve or Game.visitors.is_empty() or not is_instance_valid(prey):
+	if not Game.has(&"guests") or Game.visitors.is_empty() or not is_instance_valid(prey):
 		return
 	var map := Game.map
 	var at := prey.position

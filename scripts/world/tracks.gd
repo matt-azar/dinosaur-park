@@ -71,7 +71,7 @@ func _exit_tree() -> void:
 
 ## A hit of the owner's on `d` that took `share` of its health: it bleeds.
 static func wound(d: Dinosaur, share: float) -> void:
-	if it == null or d == null or d.dead or not Game.reserve:
+	if it == null or d == null or d.dead or not Game.has(&"kit"):
 		return
 	var e: Array = it._bleed.get(d.get_instance_id(), [0.0, 0.0, d.position])
 	e[0] = float(e[0]) + share * BLEED_SHARE

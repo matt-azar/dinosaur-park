@@ -123,7 +123,7 @@ func walking() -> bool:
 ## Tab: into walk mode, in the view last used there (`Settings.walk_view`), and back out.
 func toggle_walk() -> void:
 	if walking():
-		if Game.mission != null and Game.mission.locks_walk():
+		if Game.in_mission() and Game.mission.locks_walk():
 			Game.post("No park view in a mission. Reach the flag.")
 			return
 		_set_mode("orbit")
@@ -340,7 +340,7 @@ func _walk_input(event: InputEvent) -> void:
 					player.use_held(true)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
-		var wild := player.rifle != null and Game.reserve   # a reserve on foot: the survival keys
+		var wild := player.rifle != null and Game.has(&"kit")   # a reserve on foot: the survival keys
 		var slot := -1
 		for i in 4:
 			if Keys.hit(k, "slot_%d" % (i + 1)):
@@ -401,11 +401,11 @@ func _walk_input(event: InputEvent) -> void:
 
 ## On foot in a reserve with nothing else going on: the wheel goes round the hotbar.
 func _hotbar_live() -> bool:
-	return player.rifle != null and Game.reserve and player.busy == "" and not cursor_free()
+	return player.rifle != null and Game.has(&"kit") and player.busy == "" and not cursor_free()
 
 
 func _building_in_hand() -> bool:
-	return player.rifle != null and Game.reserve and player.held == "build" and player.busy == "" and not cursor_free()
+	return player.rifle != null and Game.has(&"kit") and player.held == "build" and player.busy == "" and not cursor_free()
 
 
 ## Walking, driving, flying or indoors, holding Alt lets go of the mouse: the

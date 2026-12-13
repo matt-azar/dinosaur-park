@@ -101,7 +101,7 @@ func scares(p: Vector3) -> bool:
 func can_come() -> bool:
 	if Game.plot != null and Game.plot.active() and Game.plot.stage >= 1:
 		return false       # the island's story has begun: he comes only as it says (Plot)
-	return mode == Mode.AWAY and Game.exercise == null and Game.map.in_bounds(Game.map.entrance_cell)
+	return mode == Mode.AWAY and Game.has(&"giant") and Game.map.in_bounds(Game.map.entrance_cell)
 
 
 func _on_day(_day: int) -> void:

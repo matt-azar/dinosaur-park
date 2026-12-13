@@ -71,7 +71,7 @@ func _ready() -> void:
 
 ## Whether achievements are being earned and kept in this run.
 func live() -> bool:
-	return (_live or testing) and not Game.reserve
+	return (_live or testing) and Game.has(&"achievements")
 
 
 ## For --achievetest: its own file, empty unless `keep`.

@@ -1756,7 +1756,7 @@ func _decide() -> void:
 			return
 		if state == State.DEFEND:
 			return
-		if Game.reserve and _wary_of_owner():
+		if Game.has(&"wary") and _wary_of_owner():
 			return
 	if state in [State.HUNT, State.TO_FOOD] and thirst > 0.85 and thirst > hunger and _go_drink():
 		return
@@ -2281,6 +2281,20 @@ const OWNER_HUNGRY := 45.0
 ## fire burns out (then they come) or day breaks (then they leave). Ours.
 const CIRCLE := 13.0
 const CIRCLE_TURN := 0.18      # radians a second round the fire
+
+## One step of a chase's clock, on land and in the water: in a mode whose hunts
+## give up (`Game.has(&"hunts_give_up")`), a chase not won in `Wildlife.CHASE`
+## is given up and the hunter rests `Wildlife.HUNT_REST` (true: the caller
+## drops the chase).
+func chase_spent(dt: float) -> bool:
+	if not Game.has(&"hunts_give_up"):
+		return false
+	_hunt_t += dt
+	if _hunt_t <= Wildlife.CHASE:
+		return false
+	_hunt_rest = Wildlife.HUNT_REST
+	return true
+
 
 func night_pack() -> bool:
 	return Game.reserve and Game.dark() and Wildlife.nocturnal(species) and is_carnivore() and int(Wildlife.ECO[species]["herd"]) >= Wildlife.PACK_LEADS and growth >= 0.4
@@ -3366,15 +3380,11 @@ func _act(dt: float) -> void:
 				return
 			if stalking:
 				_stalk(dt)
-			elif Game.reserve:
-				# A chase that is not won in time is given up, and it rests.
-				_hunt_t += dt
-				if _hunt_t > Wildlife.CHASE:
-					state = State.IDLE
-					_target = null
-					_route.clear()
-					_hunt_rest = Wildlife.HUNT_REST
-					return
+			elif chase_spent(dt):
+				state = State.IDLE
+				_target = null
+				_route.clear()
+				return
 			var reach := 3.4 * size() + 1.2
 			if _target is Dinosaur:
 				reach += (_target as Dinosaur).bulk() * 1.5

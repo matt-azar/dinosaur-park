@@ -183,7 +183,7 @@ static func genome_life(genome: float) -> float:
 ## The genome a hatchling gets: the park's research on its species, or a
 ## whole one in a reserve, which has none.
 static func hatch_genome(sp: String) -> float:
-	if Game.reserve or Game.research == null:
+	if Game.has(&"all_research") or Game.research == null:
 		return 1.0
 	return float(Game.research.genome.get(sp, 1.0))
 

@@ -433,7 +433,7 @@ func ranger_count() -> int:
 ## (`Game.spay_cost`). The wish is kept on the animal, so it is saved.
 ## False, with a notice, when there is nobody to send.
 func request_spay(d: Dinosaur) -> bool:
-	if d.dead or d.sterile or Game.reserve:
+	if d.dead or d.sterile or not Game.has(&"staff"):
 		return false
 	if ranger_count() == 0:
 		if capacity("ranger") > 0:

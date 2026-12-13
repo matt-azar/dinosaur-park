@@ -113,7 +113,7 @@ func _ready() -> void:
 
 
 func active() -> bool:
-	return not Game.reserve and Game.exercise == null
+	return Game.has(&"story")
 
 
 # --- Journal ---------------------------------------------------------------

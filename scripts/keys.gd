@@ -305,6 +305,6 @@ static func context() -> String:
 		return "fly"
 	if pl.busy == "drive":
 		return "drive"
-	if Game.reserve:
+	if Game.has(&"kit"):
 		return "wild"
 	return "walk"

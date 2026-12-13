@@ -9,6 +9,9 @@ extends Node
 ##  - On the title: Load, Exercises (a Start for every exercise), Graphics,
 ##    Interface, Sound, Controls, Achievements, and no Sandbox.
 ##  - Opening it pauses the game, closing gives the speed back (`Game.hold`, shared with every dialog).
+##  - The modes (`Game.mode()`, `Game.has(rule)`): which mode each of a park,
+##    an exercise, a reserve and a mission is, and that every `has(&"...")`
+##    in the scripts names a rule of `Game.RULES`.
 
 const PARK: Array[String] = ["Game", "Graphics", "Interface", "Sound", "Controls", "Sandbox", "Achievements"]
 const RESERVE: Array[String] = ["Game", "Graphics", "Interface", "Sound", "Controls", "Achievements"]
@@ -104,5 +107,49 @@ func _process(_delta: float) -> void:
 	_check(Game.speed == 2.0, "and the dialog gives the speed back")
 	a.free()
 	b.free()
+	_modes()
 	print("MENUTEST %s" % ("PASS" if failures.is_empty() else "FAIL"))
 	get_tree().quit(0 if failures.is_empty() else 1)
+
+
+## The four modes and the rules table (2026-12-13, shared mechanics item 18).
+func _modes() -> void:
+	_check(Game.mode() == "park" and Game.has(&"money") and not Game.has(&"survival"), "the showcase is a park: %s" % Game.mode())
+	var ex := Exercises.new()
+	Game.exercise = ex
+	var in_ex := Game.mode()
+	Game.exercise = null
+	ex.free()
+	Game.reserve = true
+	var in_reserve := Game.mode()
+	var ms := Missions.new()
+	Game.mission = ms
+	var in_mission := Game.mode()
+	var mission_rules := Game.has(&"kit") and not Game.has(&"saving") and not Game.has(&"ailments") and Game.in_mission()
+	Game.mission = null
+	ms.free()
+	Game.reserve = false
+	_check(in_ex == "exercise" and in_reserve == "reserve" and in_mission == "mission" and mission_rules,
+		"an exercise, a reserve and a mission: %s, %s, %s" % [in_ex, in_reserve, in_mission])
+	var all := Game.PARK | Game.EXERCISE | Game.RESERVE | Game.MISSION
+	for rule: StringName in Game.RULES:
+		var bits := int(Game.RULES[rule])
+		_check(bits != 0 and bits & ~all == 0, "the rule %s names modes" % rule)
+	# Every rule asked for is in the table: an unknown one would stop the
+	# function that asks, maybe only in a mode no test plays.
+	var asked := {}
+	var re := RegEx.create_from_string("(?:Game\\.|[^.\\w])has\\(&\"(\\w+)\"\\)")
+	var dirs: Array[String] = ["res://scripts"]
+	while not dirs.is_empty():
+		var dir: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at(dir):
+			dirs.append(dir.path_join(sub))
+		for f in DirAccess.get_files_at(dir):
+			if f.ends_with(".gd"):
+				for m in re.search_all(FileAccess.get_file_as_string(dir.path_join(f))):
+					asked[m.get_string(1)] = f
+	var unknown: Array[String] = []
+	for rule: String in asked:
+		if not Game.RULES.has(StringName(rule)):
+			unknown.append("%s (%s)" % [rule, asked[rule]])
+	_check(asked.size() >= 15 and unknown.is_empty(), "%d rules asked for, all in Game.RULES%s" % [asked.size(), "" if unknown.is_empty() else ": not " + ", ".join(unknown)])

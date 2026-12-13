@@ -65,7 +65,7 @@ func _ready() -> void:
 func sim_tick(dt: float) -> void:
 	for c in carts:
 		c.sim_tick(dt)
-	if Game.reserve:
+	if not Game.has(&"park_events"):
 		return
 	for i in range(scenes.size() - 1, -1, -1):
 		var s := scenes[i]

@@ -116,7 +116,7 @@ static func reset() -> void:
 
 
 static func active() -> bool:
-	return Game.reserve and placed and not sites.is_empty()
+	return Game.has(&"outpost") and placed and not sites.is_empty()
 
 
 # --- Placing the ruins ------------------------------------------------------------
@@ -124,7 +124,7 @@ static func active() -> bool:
 ## Once the park stands: places the ruins if this island has none yet, and draws
 ## the crates. Never in a mission (its island is kept as designed).
 static func settle(parent: Node) -> void:
-	if not Game.reserve or (Game.mission != null and is_instance_valid(Game.mission)):
+	if not Game.has(&"outpost"):
 		return
 	if not placed:
 		_place()

@@ -84,7 +84,7 @@ func _stock() -> void:
 	if Game.wildlife == null:
 		return
 	var avoid: Array = []
-	if Game.mission != null and is_instance_valid(Game.mission):
+	if Game.in_mission():
 		avoid = [Game.mission.spawn, Game.mission.goal]
 	var n := Game.wildlife.stock_island(Wildlife.STOCK_GOATS, Wildlife.STOCK_PIGS, avoid)
 	_say("%d animals let out. Save the island to keep them." % n)
@@ -136,7 +136,7 @@ func _set_start() -> void:
 		_say("No dry ground there.")
 		return
 	var err := DevEdits.set_keys(_kind, _id, {"start_cell": [c.x, c.y]})
-	if Game.mission != null and is_instance_valid(Game.mission):
+	if Game.in_mission():
 		Game.mission.spawn = c
 	_say(err if err != "" else "Start set to cell %d, %d (saved)." % [c.x, c.y])
 
@@ -147,7 +147,7 @@ func _set_goal() -> void:
 		_say("No dry ground there.")
 		return
 	var err := DevEdits.set_keys(_kind, _id, {"goal_cell": [c.x, c.y]})
-	if Game.mission != null and is_instance_valid(Game.mission):
+	if Game.in_mission():
 		Game.mission.place_flag(c)
 	_say(err if err != "" else "Goal set to cell %d, %d (saved)." % [c.x, c.y])
 

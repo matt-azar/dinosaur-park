@@ -52,7 +52,7 @@ func _ready() -> void:
 
 
 func in_hand() -> bool:
-	return player != null and player.held == "spear" and int(player.pack.get("spear", 0)) > 0 and Game.reserve \
+	return player != null and player.held == "spear" and int(player.pack.get("spear", 0)) > 0 and Game.has(&"kit") \
 			and player.rig != null and player.rig.walking() and player.busy == "" and not player.swimming
 
 

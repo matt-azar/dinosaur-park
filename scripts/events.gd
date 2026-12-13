@@ -150,7 +150,7 @@ func sim_tick(dt: float) -> void:
 			# Lightning comes thick and fast in a severe storm, now and then in an ordinary one.
 			_bolt = rng.randf_range(5.0, 11.0) * (0.6 if severity >= SEVERE_MIN else 1.6)
 			_lightning()
-	if Game.reserve:
+	if not Game.has(&"park_events"):
 		return   # weather only: no vets, no machines, no objectives
 	_ill_t -= dt
 	if _ill_t <= 0.0:

@@ -2377,7 +2377,7 @@ func _ready() -> void:
 
 	if Loading.stage("build"): await Loading.frame()
 	# Test and showcase parks start with everything unlocked; --scratch researches as it goes.
-	if Game.reserve:
+	if Game.has(&"all_research"):
 		Game.research.unlock_all()
 	if not _loaded and not _args.has("scratch") and (_args.has("demo") or _args.has("zoo") or _args.has("models") or _args.has("people")):
 		Game.research.unlock_all()
@@ -2390,7 +2390,7 @@ func _ready() -> void:
 	if _mission_id != "":
 		_build_mission()
 	# The abandoned outpost's ruins, once per reserve island (Outpost; not in missions).
-	if Game.reserve and not _args.has("noruins"):
+	if Game.has(&"outpost") and not _args.has("noruins"):
 		Outpost.settle(self)
 		# --ruins[=K[,walk]] for pictures: the camera on site K (0 is the relay), printing them all.
 		if _args.has("ruins") and Outpost.active():

@@ -150,7 +150,7 @@ static func now() -> float:
 
 ## On the tick (slot "marketing"; 2026-12-12, docs/perf/tick-rest.md).
 func sim_tick(dt: float) -> void:
-	if Game.reserve or Game.map == null:
+	if not Game.has(&"marketing") or Game.map == null:
 		return
 	var days := dt / Game.DAY_LENGTH
 	# Toward the target, and up a little while a campaign runs.
@@ -290,7 +290,7 @@ func days_left(a: String) -> int:
 
 
 func campaign_problem(a: String, days: int) -> String:
-	if Game.reserve:
+	if not Game.has(&"marketing"):
 		return "A nature reserve has no visitors to bring."
 	if not AUDIENCES.has(a):
 		return "No such campaign."
@@ -333,7 +333,7 @@ func campaign_cost() -> int:
 
 
 func _on_day(_day: int) -> void:
-	if Game.reserve:
+	if not Game.has(&"marketing"):
 		return
 	_mascot_rep_today = 0.0
 	for a: String in campaigns.keys():
@@ -452,7 +452,7 @@ static func ready(l: Dictionary) -> bool:
 
 
 func launch_problem() -> String:
-	if Game.reserve:
+	if not Game.has(&"marketing"):
 		return "A nature reserve has no visitors."
 	if not launch.is_empty():
 		return "A launch is already announced."
@@ -584,7 +584,7 @@ func campaign_draw() -> float:
 
 ## Everything marketing does to the guests drawn, as one factor (ParkSim.report).
 func draw_factor() -> float:
-	if Game.reserve:
+	if not Game.has(&"marketing"):
 		return 1.0
 	return (1.0 + campaign_draw() + billboard_draw_of(billboards())) * rep_factor() * launch_factor()
 

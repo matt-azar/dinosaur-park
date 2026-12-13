@@ -196,7 +196,7 @@ func _ready() -> void:
 		body.player = self
 		add_child(body)
 		_model.visible = false
-	if Game.reserve:
+	if Game.has(&"kit"):
 		rifle = Rifle.new()
 		rifle.player = self
 		add_child(rifle)
@@ -212,7 +212,7 @@ func _ready() -> void:
 
 ## He carries the rifle: in a reserve, walking on foot (not swimming, not talking).
 func armed() -> bool:
-	return rifle != null and held == "rifle" and Game.reserve and rig != null and rig.walking() and (busy == "" or on_lookout()) and not swimming and talk.is_empty()
+	return rifle != null and held == "rifle" and Game.has(&"kit") and rig != null and rig.walking() and (busy == "" or on_lookout()) and not swimming and talk.is_empty()
 
 
 ## On the deck of his lookout in a reserve (not on its stairs): he may shoot from there.
@@ -331,7 +331,7 @@ func use_held(right := false) -> void:
 
 ## The frame that shows where the thing he is building will go, green or red.
 func _show_ghost() -> void:
-	var want := held == "build" and Game.reserve and rig != null and rig.walking() and busy == "" and not swimming
+	var want := held == "build" and Game.has(&"kit") and rig != null and rig.walking() and busy == "" and not swimming
 	if not want:
 		if _ghost != null:
 			_ghost.visible = false
@@ -428,7 +428,7 @@ func toggle_torch() -> void:
 
 ## The torch: a spot light from his eye along the view, while he is on foot.
 func _show_torch() -> void:
-	var want := torch_on and Game.reserve and rig != null and rig.walking() and busy in ["", "deck"] and not swimming
+	var want := torch_on and Game.has(&"kit") and rig != null and rig.walking() and busy in ["", "deck"] and not swimming
 	if not want:
 		if _torch != null:
 			_torch.visible = false
@@ -452,7 +452,7 @@ func _show_torch() -> void:
 
 ## C: stand > crouch > lie down > stand (tests; the keys now toggle each).
 func cycle_stance() -> void:
-	if not Game.reserve:
+	if not Game.has(&"stealth"):
 		return
 	if water_depth() > 0.3:
 		stance = Stance.STAND
@@ -464,7 +464,7 @@ func cycle_stance() -> void:
 ## lower again lying down, higher on the move and running. Always 1 in a
 ## park, where nothing of this applies.
 func stealth() -> float:
-	if not Game.reserve:
+	if not Game.has(&"stealth"):
 		return 1.0
 	var k: float = STANCE_SEEN[stance]
 	if moving:
@@ -483,7 +483,7 @@ func stealth() -> float:
 ## hides him). Close up nothing hides him. In a park: within `reach`.
 func noticed_by(from: Vector3, reach: float) -> bool:
 	var dist := Vector2(position.x - from.x, position.z - from.z).length()
-	if not Game.reserve:
+	if not Game.has(&"stealth"):
 		return dist <= reach
 	# Downwind of him an animal smells him, whatever his stance or cover (Wind).
 	if dist <= reach * Wind.SCENT * Wind.scent(position, from):
@@ -639,7 +639,7 @@ func _process(delta: float) -> void:
 			if _busy_t <= 0.0 or energy >= 1.0:
 				busy = ""
 		"camp":
-			if not rig.walking() or not Game.reserve:
+			if not rig.walking() or not Game.has(&"survival"):
 				wake("")
 			elif energy >= 1.0 and not Game.dark():
 				wake("You wake rested.")
@@ -913,11 +913,11 @@ func gesture(action: String) -> void:
 func running() -> bool:
 	if rifle != null and rifle.sighting:
 		return false
-	if stance != Stance.STAND or (Game.reserve and Survival.active(self) and (energy < Survival.WEARY or not Ailments.can_run(self))):
+	if stance != Stance.STAND or (Survival.active(self) and (energy < Survival.WEARY or not Ailments.can_run(self))):
 		return false
 	# Running is the default and Ctrl or Caps Lock switches to walking and back (Matt, 2026-12-12).
 	# In a reserve Shift crouches. In a park Shift held gives the other pace.
-	if rifle != null and Game.reserve:
+	if rifle != null and Game.has(&"stealth"):
 		return run_on
 	return run_on
 
@@ -1185,7 +1185,7 @@ func target() -> Dictionary:
 			var how := {"tower": "Walk in under the frame to climb the stairs", "platform": "Walk up the stairs to the landing", "dome": "Walk in at the door and down to the tunnel"}
 			return {"obj": null, "prompt": how.get(Walkway.of(b).kind, "")}
 	# Footprints in a park too (a reserve reads them in Survival.target).
-	if Tracks.it != null and not Game.reserve:
+	if Tracks.it != null and not Game.has(&"survival"):
 		var sign := Tracks.it.read(position)
 		if sign != "":
 			return {"obj": null, "prompt": sign}
@@ -2025,7 +2025,7 @@ func take_damage(amount: float, attacker: Node) -> void:
 func _downed(how: String, by: Dinosaur) -> void:
 	if by != null:
 		by.hunger = maxf(0.0, by.hunger - 0.25)
-	if Game.reserve:
+	if Game.has(&"survival"):
 		Survival.die(self, how, by.display_name if by != null else "" if how != "" else "a dinosaur")
 	else:
 		_mauled(by)
@@ -2033,7 +2033,7 @@ func _downed(how: String, by: Dinosaur) -> void:
 
 ## A hunter has set its sights on him: a warning, once per chase.
 func hunted_by(d: Dinosaur) -> void:
-	if Game.reserve:
+	if Game.has(&"survival"):
 		say("You", "%s is hunting you!" % d.display_name)
 		return
 	say("You", "%s is hunting you. Get inside!" % d.display_name)
@@ -2060,7 +2060,7 @@ func _mauled(attacker: Dinosaur) -> void:
 	_spared = SPARED
 	hurt_flash = 1.0
 	Game.charge(MAUL_BILL, "Medical")
-	var bill := "" if Game.reserve else " The treatment cost $%d." % MAUL_BILL
+	var bill := "" if not Game.has(&"money") else " The treatment cost $%d." % MAUL_BILL
 	Game.post("%s mauled you. The paramedics took you to %s.%s" % [by, where, bill], "alert")
 	say("You", "Patched up at %s." % where)
 

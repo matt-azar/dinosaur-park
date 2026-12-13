@@ -43,7 +43,7 @@ const FORAGE_LEAST := 0.2        # what a tree must have left to be worth it: a 
 
 
 static func active(pl: Player) -> bool:
-	return Game.reserve and pl != null and pl.rig != null and pl.rig.walking()
+	return Game.has(&"survival") and pl != null and pl.rig != null and pl.rig.walking()
 
 
 ## A game-step of hunger and thirst; returns the cause if he died of it.
@@ -61,13 +61,13 @@ static func tick(pl: Player, sdt: float) -> String:
 		pl.health -= loss
 		if pl.health <= 0.0:
 			return "of thirst" if pl.thirst >= 1.0 else "of hunger"
-	if Game.mission == null or not is_instance_valid(Game.mission):
+	if Game.has(&"ailments"):
 		return Ailments.tick(pl, sdt)
 	return ""
 
 
 static func may_heal(pl: Player) -> bool:
-	return not Game.reserve or (pl.hunger < HEAL_BELOW and pl.thirst < HEAL_BELOW)
+	return not Game.has(&"survival") or (pl.hunger < HEAL_BELOW and pl.thirst < HEAL_BELOW)
 
 
 ## What E would do here: eat, drink, or a word on the sea. {} if nothing.
@@ -229,7 +229,7 @@ static func sip(pl: Player) -> void:
 ## A kill of his with the rifle, for the survival record: `what` a species or
 ## livestock kind, `dist` meters.
 static func note_kill(pl: Player, what: String, dist: float) -> void:
-	if pl == null or not Game.reserve:
+	if pl == null or not Game.has(&"survival"):
 		return
 	pl.life_kills[what] = int(pl.life_kills.get(what, 0)) + 1
 	pl.longest_shot = maxf(pl.longest_shot, dist)
@@ -266,7 +266,7 @@ static func kill_count(kills: Dictionary) -> int:
 ## `how` is "of thirst" or "of hunger"; a killer's name goes in `killer`.
 static func die(pl: Player, how: String, killer := "") -> void:
 	var opening := ("%s killed you" % killer) if killer != "" else ("You died %s" % how)
-	if Game.mission != null and is_instance_valid(Game.mission):
+	if Game.in_mission():
 		# A mission ends here: no pack to drop, no waking at the hut.
 		if Game.mission.status in ["ready", "running"]:
 			pl.end_talk()

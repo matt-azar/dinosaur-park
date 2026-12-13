@@ -43,7 +43,7 @@ func on_map(how: String, where: Vector3, meters := 0.0) -> GoalMark:
 ## the island. The compass shows them all, the minimap those with a `map`.
 static func goals() -> Array[GoalMark]:
 	var out: Array[GoalMark] = []
-	if Game.mission != null and is_instance_valid(Game.mission):
+	if Game.in_mission():
 		out.append_array(Game.mission.marks())
 	out.append_array(Outpost.marks())
 	return out

@@ -83,7 +83,7 @@ func _ready() -> void:
 	_build_audio_tab(_tab(tabs, "Sound"))
 	_build_controls_tab(_tab(tabs, "Controls"))
 	# The sandbox has a tab of its own (Matt, 2026-12-11). A reserve has no money.
-	if not title_mode and not Game.reserve:
+	if not title_mode and Game.has(&"money"):
 		_build_sandbox(_tab(tabs, "Sandbox"))
 	_awards_box = _tab(tabs, "Achievements")
 	# Last, so the other tabs keep their places (Title opens them by number).
@@ -121,7 +121,7 @@ func _build_game_tab(col: VBoxContainer) -> void:
 		return
 	_mission_row = _button(col, "Restart mission", func() -> void:
 		close()
-		if Game.mission != null and is_instance_valid(Game.mission):
+		if Game.in_mission():
 			Game.mission.restart())
 	_mission_row.visible = false
 	_heading(col, "Save and load  (%s quick-saves, %s quick-loads)" % [Keys.short("quick_save"), Keys.short("quick_load")])
@@ -904,7 +904,7 @@ func open(tab := -1) -> void:
 	_quit_armed = false
 	if not title_mode:
 		_quit_button.text = "Quit to main menu"
-		_mission_row.visible = Game.mission != null and is_instance_valid(Game.mission)
+		_mission_row.visible = Game.in_mission()
 	_disarm_exercises()
 	_refresh()
 	_root.visible = true

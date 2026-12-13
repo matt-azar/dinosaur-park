@@ -59,7 +59,7 @@ static func _chance(p: float) -> bool:
 
 ## A bite took `share` of his health.
 static func bitten(pl: Player, share: float) -> void:
-	if not Game.reserve or (Game.mission != null and is_instance_valid(Game.mission)):
+	if not Game.has(&"ailments"):
 		return
 	var was := pl.bleed
 	pl.bleed = minf(0.6, pl.bleed + share * BLEED_OF_BITE)
@@ -77,7 +77,7 @@ static func bitten(pl: Player, share: float) -> void:
 
 
 static func pace(pl: Player) -> float:
-	if not Game.reserve or pl.sprain <= 0.0:
+	if not Game.has(&"ailments") or pl.sprain <= 0.0:
 		return 1.0
 	return BOUND_PACE if pl.sprain_bound else SPRAIN_PACE
 
@@ -262,7 +262,7 @@ static func _spoil(pl: Player, sdt: float) -> void:
 ## He ate a raw portion. Not in a mission, which has no ailments (`bitten`,
 ## and `Survival.tick` never wears a sickness off there).
 static func ate_raw(pl: Player) -> void:
-	if Game.mission != null and is_instance_valid(Game.mission):
+	if not Game.has(&"ailments"):
 		return
 	if _chance(RAW_SICK):
 		var was := pl.sick

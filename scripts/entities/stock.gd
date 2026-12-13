@@ -1375,7 +1375,7 @@ func _people(rf: int) -> bool:
 		# In a nature reserve they are wild game: one that sees you runs, and
 		# its herd with it. How far off it sees you goes by your stance
 		# (`Player.noticed_by`: crouched about half, prone under a third).
-		if Game.reserve:
+		if Game.has(&"wary"):
 			if pl.noticed_by(here + Vector3(0, 0.8, 0), WILD_WARY):
 				_k.stock_alarm(row, yours.x, yours.z, 4.0, 0)
 				_k.stock_flee(row)

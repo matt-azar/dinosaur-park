@@ -123,13 +123,22 @@ static func lock_key(t: String, a: String) -> String:
 	return t
 
 
-## The tools a nature reserve has (Hud._reserve_categories). Hotkeys for the
-## rest do nothing there.
-const RESERVE_TOOLS: Array[String] = ["select", "raise", "lower", "flatten", "pond", "tree", "rock", "bulldoze", "dino", "stock", "relocate", "measure"]
+## Whether tool `t` (with `a`) may be picked in the mode being played. A mode
+## with the reserve's build tools (`Game.has(&"wild_build")`) has what its build
+## bar offers (`Hud.reserve_categories`, the one list of them), the measure tool
+## and the Move button's relocate; the hotkeys for the rest do nothing there.
+static func allowed(t: String, a := "") -> bool:
+	if not Game.has(&"wild_build") or t in ["relocate", "measure"]:
+		return true
+	for cat: Array in Hud.reserve_categories():
+		for item: Array in cat[1]:
+			if String(item[1]) == t and (t != "building" or String(item[2]) == a):
+				return true
+	return false
 
 
 func set_tool(t: String, a := "") -> void:
-	if Game.reserve and not (t in RESERVE_TOOLS or (t == "building" and a == "carnivore_feeder")):
+	if not allowed(t, a):
 		t = "select"
 		a = ""
 	# Buildings and tools still waiting on park development can't be picked.
@@ -551,7 +560,7 @@ func _apply_brush() -> void:
 	if not _hover_valid:
 		return
 	var cost := brush_cost()
-	if not Game.reserve and cost > 0 and cost > Game.money:
+	if Game.has(&"money") and cost > 0 and cost > Game.money:
 		Game.spend(cost, "Construction", true)   # says there is not enough
 		_dragging = false
 		return
@@ -1569,7 +1578,7 @@ static func spawn_building(type: String, origin: Vector2i, r := 0, theme_key := 
 ## A reserve's goats and pigs are released by hand like its dinosaurs (Matt, 2026-12-10).
 func _place_stock() -> void:
 	var c := _hover_cell
-	if not Game.reserve or not Stock.KINDS.has(arg):
+	if not Game.has(&"wild_build") or not Stock.KINDS.has(arg):
 		return
 	if not Game.map.is_walkable(c):
 		Game.post("Animals must be released on dry, open ground.", "warn")

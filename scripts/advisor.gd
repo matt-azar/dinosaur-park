@@ -100,7 +100,7 @@ func sim_tick(dt: float) -> void:
 ## Whether the adviser is at work. Dave and Paula are with the park from its
 ## first day: they need no building and are never laid off.
 func active() -> bool:
-	return Game.staff != null and not Game.reserve
+	return Game.staff != null and Game.has(&"advisers")
 
 
 ## The adviser's name, chosen when first needed.

@@ -105,7 +105,7 @@ static func collect() -> Dictionary:
 ## gathering 24 ms, text 38, file 11). The save then counts as made at once
 ## (true), and whatever asks about that file next waits for it (`settle`).
 static func save(slot: String, name := "", later := false) -> bool:
-	if Game.mission != null and is_instance_valid(Game.mission):
+	if not Game.has(&"saving"):
 		Game.post("A mission cannot be saved.", "warn")
 		return false
 	settle()   # one save at a time, in the order asked
@@ -209,7 +209,7 @@ static func is_auto(slot: String) -> bool:
 ## Whether this run saves by itself: the setting, and never in a headless run,
 ## a test or a screenshot (their parks are not the player's).
 static func auto_wanted() -> bool:
-	if not Settings.autosave or DisplayServer.get_name() == "headless" or Game.map == null or Game.mission != null:
+	if not Settings.autosave or DisplayServer.get_name() == "headless" or Game.map == null or not Game.has(&"saving"):
 		return false
 	for arg in OS.get_cmdline_user_args():
 		var flag := arg.split("=")[0]

@@ -992,6 +992,70 @@ var pending_reserve := false
 var pending_seed := -1
 var wildlife: Wildlife
 
+# --- Modes -------------------------------------------------------------------
+# What is being played (2026-12-13, shared mechanics item 18): a park, an
+# exercise (a park with a goal, `exercise`), a nature reserve, or a mission
+# (`mission`, played on a reserve's island). `reserve` says what the island
+# is: wild herds instead of exhibits, no guests, no money. Which mechanics a
+# mode has is RULES, asked with `has(rule)`, so bringing a mechanic to another
+# mode is one line there, not another check where it is used. The native
+# library gets the reserve flag itself (`Animals` `set_env`) and decides
+# desperation and sea water by it.
+
+const PARK := 1
+const EXERCISE := 2
+const RESERVE := 4
+const MISSION := 8
+const MODE_NAMES := {PARK: "park", EXERCISE: "exercise", RESERVE: "reserve", MISSION: "mission"}
+
+## The modes each mechanic is part of. `--menutest` checks that every
+## `has(&"...")` in the scripts names one of these.
+const RULES := {
+	&"money": PARK | EXERCISE,            # money and the books (a reserve builds and releases for free)
+	&"guests": PARK | EXERCISE,           # guests come, and react to what they see
+	&"staff": PARK | EXERCISE,            # the park's staff: shifts and commutes, rangers spaying
+	&"park_events": PARK | EXERCISE,      # illness, breakdowns, objectives, security incidents
+	&"advisers": PARK | EXERCISE,         # Dave's and Paula's advice
+	&"marketing": PARK | EXERCISE,        # campaigns, reputation and the press
+	&"staff_talk": PARK | EXERCISE,       # staff characters and their stories (StaffStory)
+	&"achievements": PARK | EXERCISE,     # earned and kept (an exercise's only by its win: Achievements)
+	&"story": PARK,                       # the island's story (Plot)
+	&"giant": PARK,                       # the giant tyrannosaur's visits (Titan)
+	&"saving": PARK | EXERCISE | RESERVE, # saving and autosaves (a mission is started again instead)
+	&"survival": RESERVE | MISSION,       # the owner lives off the land: needs that can kill him, a life that ends, his kills
+	&"ailments": RESERVE,                 # his injuries and sickness (Ailments)
+	&"kit": RESERVE | MISSION,            # rifle, axe, spear, snares, torch, building on foot
+	&"stealth": RESERVE | MISSION,        # crouching and lying down, how near he is noticed
+	&"wary": RESERVE | MISSION,           # wild animals keep their distance from him
+	&"nights": RESERVE | MISSION,         # real nights (NIGHT_LENGTH)
+	&"hunts_give_up": RESERVE | MISSION,  # a chase not won in time is given up (Wildlife.CHASE)
+	&"wild_build": RESERVE | MISSION,     # the reserve's build tools (Hud.reserve_categories)
+	&"all_research": RESERVE | MISSION,   # every species and building from the start
+	&"outpost": RESERVE,                  # the abandoned outpost and the rescue (Outpost)
+}
+
+
+## The mode being played, one of MODE_NAMES's bits.
+func mode_bit() -> int:
+	if reserve:
+		return MISSION if in_mission() else RESERVE
+	return EXERCISE if exercise != null else PARK
+
+
+## "park", "exercise", "reserve" or "mission".
+func mode() -> String:
+	return MODE_NAMES[mode_bit()]
+
+
+## A mission is being played (`mission` is its node).
+func in_mission() -> bool:
+	return mission != null and is_instance_valid(mission)
+
+
+## Whether the mode being played has `rule` (a key of RULES).
+func has(rule: StringName) -> bool:
+	return int(RULES[rule]) & mode_bit() != 0
+
 var _speed_before_pause := 1.0
 var _holds: Array = []          # what has paused the game for the player (`hold`): dialogs, the Esc menu
 var _held_speed := 1.0         # the speed before the first of them
@@ -1195,7 +1259,7 @@ func sim_tick(dt: float) -> void:
 		day_time = 1.0
 	else:
 		day_time += dt / DAY_LENGTH
-		if day_time >= 1.0 and reserve:
+		if day_time >= 1.0 and has(&"nights"):
 			night_left = NIGHT_LENGTH
 			day_time = NIGHT_HOLD
 			return
@@ -1247,7 +1311,7 @@ func sim_dt(delta: float) -> float:
 
 func set_speed(s: float, asleep := false) -> void:
 	# A mission is played at the game's own pace (pausing is allowed, and a night's sleep still passes quickly).
-	if s > 1.0 and not asleep and mission != null and is_instance_valid(mission) and mission.locks_walk():
+	if s > 1.0 and not asleep and in_mission() and mission.locks_walk():
 		s = 1.0
 	speed = s
 	if s > 0.0:
@@ -1289,7 +1353,7 @@ func toggle_pause() -> void:
 # --- Money -------------------------------------------------------------------
 
 func spend(amount: int, category := "Construction", quiet := false) -> bool:
-	if reserve:
+	if not has(&"money"):
 		return true   # a reserve has no money: everything is free
 	if amount > 0 and amount > money:   # free things are free even in debt
 		var now := Time.get_ticks_msec() / 1000.0
@@ -1303,14 +1367,14 @@ func spend(amount: int, category := "Construction", quiet := false) -> bool:
 
 ## Takes money even if that puts the park in debt (upkeep, compensation).
 func charge(amount: int, category: String) -> void:
-	if reserve:
+	if not has(&"money"):
 		return
 	money -= amount
 	finance_today[category] = int(finance_today.get(category, 0)) - amount
 
 
 func earn(amount: int, category := "Other") -> void:
-	if reserve:
+	if not has(&"money"):
 		return
 	money += amount
 	finance_today[category] = int(finance_today.get(category, 0)) + amount
@@ -1362,7 +1426,7 @@ func kitchen_rebate() -> int:
 
 
 func _end_of_day() -> void:
-	if reserve:
+	if not has(&"money"):
 		# No books to close: the day's count of animals is Wildlife's.
 		day_started.emit(day)
 		if SaveSystem.auto_wanted():

@@ -1059,13 +1059,9 @@ func step_chase(d: Dinosaur, dt: float) -> void:
 	if not d._valid_prey(pl):
 		_give_up(d, false)
 		return
-	if Game.reserve:
-		# As on land: a chase not won in time is given up, and it rests.
-		d._hunt_t += dt
-		if d._hunt_t > Wildlife.CHASE:
-			d._hunt_rest = Wildlife.HUNT_REST
-			_give_up(d, true)
-			return
+	if d.chase_spent(dt):   # as on land
+		_give_up(d, true)
+		return
 	d._look = pl.position
 	if d._menace_t > 0.0:
 		d._menace_t -= dt

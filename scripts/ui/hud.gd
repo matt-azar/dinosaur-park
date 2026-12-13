@@ -684,7 +684,7 @@ func _update_walk() -> void:
 	_walk_reply.get_parent().visible = pl.reply_t > 0.0 and pl.reply != "" and not talking
 	var t := pl.target()
 	_walk_prompt.text = String(t.get("prompt", ""))
-	if _walk_prompt.text == "" and pl.rifle != null and pl.busy == "" and Game.reserve:
+	if _walk_prompt.text == "" and pl.rifle != null and pl.busy == "" and Game.has(&"kit"):
 		match pl.held:
 			"rifle":
 				var reload := Keys.short("reload")
@@ -712,7 +712,7 @@ func _update_walk() -> void:
 		return
 	_walk_meter_box.visible = false
 	_walk_needs.visible = true
-	if Game.reserve and (pl.busy in ["", "camp"] or pl.on_lookout()):
+	if Game.has(&"survival") and (pl.busy in ["", "camp"] or pl.on_lookout()):
 		_walk_needs.text = "Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%   |   %s   |   %s   |   Wood %d   Meat %d" % [
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100),
 			("Asleep in the cabin" if pl.hut != null else "Asleep") if pl.busy == "camp" else "On the lookout" if pl.on_lookout() else ("Swimming" if pl.swimming else (["Running" if pl.running() else "Standing", "Crouching", "Lying down"][pl.stance])),
@@ -721,7 +721,7 @@ func _update_walk() -> void:
 		if pl.rifle != null and pl.rifle.sighting:
 			_walk_needs.text += ("   |   Iron sights" if Rifle.iron() else "   |   Scope %dx" % roundi(pl.rifle.power))
 		return
-	if Game.reserve and pl.busy == "drive":
+	if Game.has(&"survival") and pl.busy == "drive":
 		# The old truck in a reserve: his survival needs, no restroom.
 		_walk_needs.text = "Driving   |   Health %d%%   Hunger %d%%   Thirst %d%%   Rest %d%%" % [
 			roundi(pl.health * 100), roundi(pl.hunger * 100), roundi(pl.thirst * 100), roundi(pl.energy * 100)]
@@ -957,8 +957,8 @@ func _build_speed(root: Control) -> void:
 
 ## [label, [[item label, tool, arg, cost, tooltip], ...]] per category.
 func _make_categories() -> Array:
-	if Game.reserve:
-		return _reserve_categories()
+	if Game.has(&"wild_build"):
+		return reserve_categories()
 	# Buildings sorted into small groups (no flyout over seven items), by kind.
 	var amen_b: Array = []
 	var attr_b: Array = []
@@ -1014,7 +1014,9 @@ func _make_categories() -> Array:
 
 
 ## A nature reserve's tools: the ground, the animals and the Livestock Feeder.
-func _reserve_categories() -> Array:
+## The reserve's build bar: also the one list of the tools a mode with
+## `wild_build` may pick (`BuildTool.allowed`).
+static func reserve_categories() -> Array:
 	var plants: Array = []
 	var hunters: Array = []
 	for sp: String in Game.SPECIES:
@@ -4024,7 +4026,7 @@ func _process(delta: float) -> void:
 		_update_badges()
 		_drop_stale_messages()
 		# A mission's clock sits under the status bar: the messages go below it.
-		var clock := Game.mission != null and is_instance_valid(Game.mission) and Game.mission.status != "editing"
+		var clock := Game.in_mission() and Game.mission.status != "editing"
 		_messages.position.y = 108.0 if clock else 92.0
 		_guests.tooltip_text = guests_tooltip() + "\n\nClick for ticket price and details."
 		if _window.visible and not UiKit.reading_tip(_window_body, 1.0):

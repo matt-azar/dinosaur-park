@@ -49,7 +49,7 @@ func _ready() -> void:
 ## Whether it shows: in a reserve, on foot (or asleep, or up his lookout).
 static func shown() -> bool:
 	var pl := Game.player
-	return Game.reserve and pl != null and pl.rifle != null and pl.rig != null and pl.rig.walking() \
+	return Game.has(&"survival") and pl != null and pl.rifle != null and pl.rig != null and pl.rig.walking() \
 			and (pl.busy in ["", "camp"] or pl.on_lookout())
 
 
@@ -268,7 +268,7 @@ func _marks() -> Array[GoalMark]:
 	if not Camp.dropped.is_empty():
 		out.append(GoalMark.at(Camp.dropped["p"], "Your pack", Color(0.6, 0.95, 1.0)))
 	# Where the wind carries his scent: animals that way smell him (Wind).
-	if Game.reserve and Game.player != null:
+	if Game.has(&"stealth") and Game.player != null:
 		var w := Wind.toward()
 		out.append(GoalMark.at(Game.player.position + Vector3(w.x, 0, w.y) * 1000.0, "Scent", Color(0.75, 0.88, 1.0, 0.55 + 0.45 * Wind.strength()), "drifts"))
 	out.append_array(GoalMark.goals())

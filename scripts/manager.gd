@@ -1127,7 +1127,7 @@ func _play(out: Array[Dictionary]) -> void:
 ## make-up calls for, a launch for an egg on the way, a mascot.
 func _marketing(out: Array[Dictionary]) -> void:
 	var mk := Game.marketing
-	if mk == null or Game.reserve:
+	if mk == null or not Game.has(&"marketing"):
 		return
 	var guests := 0
 	var kids := 0

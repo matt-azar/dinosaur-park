@@ -68,7 +68,7 @@ func _ready() -> void:
 ## Once a tick (Staff's system, after those at work: docs/perf/tick-rest.md):
 ## the posts every half game-second, and everyone off duty on his way.
 func sim_tick(dt: float) -> void:
-	if Game.reserve or Game.staff == null:
+	if not Game.has(&"staff") or Game.staff == null:
 		return
 	for c: Commuter in commuters.duplicate():   # (one who gets home leaves the list)
 		if is_instance_valid(c) and not c.is_queued_for_deletion():
