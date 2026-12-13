@@ -10,11 +10,14 @@ extends Node
 ##    (Terrain.MOUNTAIN_FROM).
 ##  - A big island has mountains (Matt, 2026-12-11: peaks of about 55 m) and
 ##    a fair share of land.
+##  - The rain (Erosion) run by the native library wears every island exactly
+##    as the GDScript does (`Erosion.run_gd`, the reference), to the bit.
 
 const NEAR_MOST := 30.0       # meters: the hills near the landing stay under this
 const MOUNTAIN_LEAST := 35.0  # meters: a big island's highest peak is over this
 
 var failures: Array[String] = []
+static var _made := 0   # islands generated
 
 
 func _check(ok: bool, what: String) -> void:
@@ -23,12 +26,52 @@ func _check(ok: bool, what: String) -> void:
 		failures.append(what)
 
 
-static func _island(n: int, s: int) -> PackedFloat32Array:
+## The heights of island `s` of `n` cells. `gd`: with the rain run in
+## GDScript (`Erosion.run_gd`), the reference for the library's.
+static func _island(n: int, s: int, gd := false) -> PackedFloat32Array:
+	_made += 1
 	var t := Terrain.new()
+	t.erode_gd = gd
 	t.generate(n, s)
 	var h := t.heights
 	t.free()
 	return h
+
+
+## The rain alone on a field of its own: the library's against the
+## GDScript's, with what each took in ms.
+func _rain(n: int, s: int) -> void:
+	var w := n + 1
+	var field := PackedFloat32Array()
+	var weight := PackedFloat32Array()
+	field.resize(w * w)
+	weight.resize(w * w)
+	var noise := FastNoiseLite.new()
+	noise.seed = s
+	noise.frequency = 0.02
+	for z in w:
+		for x in w:
+			field[z * w + x] = noise.get_noise_2d(x, z) * 30.0 + 12.0
+			weight[z * w + x] = clampf((x - 8.0) / 40.0, 0.0, 1.0)   # none at the west edge, all of it further in
+	var a := field.duplicate()
+	var b := field.duplicate()
+	var t0 := Time.get_ticks_usec()
+	Erosion.run(a, n, weight, n * n / Terrain.ERODE_CELLS, s, 8.0)
+	var native_ms := (Time.get_ticks_usec() - t0) / 1000.0
+	t0 = Time.get_ticks_usec()
+	Erosion.run_gd(b, n, weight, n * n / Terrain.ERODE_CELLS, s, 8.0)
+	var gd_ms := (Time.get_ticks_usec() - t0) / 1000.0
+	var worn := 0
+	for i in a.size():
+		if a[i] != field[i]:
+			worn += 1
+	_check(a == b and worn > a.size() / 10, "%d cells, seed %d: the rain alone on a field of noise is the GDScript's to the bit (%d corners worn; %.1f ms in the library, %.0f ms in GDScript)" % [n, s, worn, native_ms, gd_ms])
+	# Nothing to wear, and a field of the wrong size: left as it was.
+	var flat := PackedFloat32Array()
+	flat.resize(w * w)
+	var flat_was := flat.duplicate()
+	Erosion.run(flat, n, weight, 100, s, 8.0)
+	_check(flat == flat_was, "%d cells: rain on a field with nowhere to start changes nothing" % n)
 
 
 func _process(_delta: float) -> void:
@@ -39,8 +82,17 @@ func _process(_delta: float) -> void:
 	_check(a != _island(256, 8), "another seed makes another")
 	for n: int in [128, 256, 384]:
 		for s: int in [7, 1234]:
-			_survey(n, s, a if n == 256 and s == 7 else _island(n, s))
-	print("TERRAIN %d islands in %d ms" % [8, Time.get_ticks_msec() - t0])
+			var t1 := Time.get_ticks_msec()
+			var h := a if n == 256 and s == 7 else _island(n, s)
+			var took := Time.get_ticks_msec() - t1
+			_survey(n, s, h)
+			# The same island with the rain in GDScript, as it was before the library ran it.
+			t1 = Time.get_ticks_msec()
+			var ref := _island(n, s, true)
+			_check(h == ref, "%d cells, seed %d: the island with the library's rain is the island with the GDScript's, to the bit (generate %s, %d ms with the rain in GDScript)" % [n, s, "not timed" if n == 256 and s == 7 else "%d ms" % took, Time.get_ticks_msec() - t1])
+	_rain(128, 3)
+	_rain(256, 11)
+	print("TERRAIN %d islands in %d ms" % [_made, Time.get_ticks_msec() - t0])
 	print("TERRAINTEST %s" % ("PASS" if failures.is_empty() else "FAIL"))
 	get_tree().quit(0 if failures.is_empty() else 1)
 

@@ -10,6 +10,7 @@
 const gd = @import("gdext.zig");
 const world = @import("world.zig");
 const map_zig = @import("map.zig");
+const erosion = @import("erosion.zig");
 const Map = map_zig.Map;
 
 const Bytes = gd.PackedByteArray;
@@ -89,7 +90,7 @@ const GraphSink = struct {
 };
 
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 4;
+    pub const VERSION: i64 = 5;
 
     own: Map,
     shared: bool,
@@ -383,6 +384,26 @@ pub const MapKernel = struct {
         }
         return out;
     }
+    /// Erosion.run (scripts/world/erosion.gd): rain on a new island. `heights`
+    /// ((n + 1) squared corners) worn by one drop for each of `picks` (the
+    /// script's `rng.randi()` a drop, with two of `jitter`, its `rng.randf()`),
+    /// where `weight` allows, as erosion.zig says. The worn heights come
+    /// back, or an empty array if the sizes do not fit. It reads and writes
+    /// nothing of this kernel's map: safe on a worker thread.
+    pub fn erode(_: *MapKernel, heights: *const Floats, n: i64, weight: *const Floats, picks: *const Ints, jitter: *const Floats, start_above: f64, water_level: f64) Floats {
+        var out = Floats.init();
+        const src = heights.items();
+        if (n < 3 or n > 8192 or src.len != @as(usize, @intCast((n + 1) * (n + 1)))) return out;
+        const h = gd.allocator.alloc(f32, src.len) catch return out;
+        defer gd.allocator.free(h);
+        const starts = gd.allocator.alloc(u32, src.len) catch return out;
+        defer gd.allocator.free(starts);
+        out.resize(src.len);
+        const worn = out.itemsMut();
+        @memcpy(worn, src);
+        if (!erosion.run(worn, @intCast(n), weight.items(), picks.items(), jitter.items(), start_above, water_level, h, starts)) out.resize(0);
+        return out;
+    }
     /// The points of the map's three graphs and the vehicles' grid for the
     /// cells of rows `from` to `to` (not `to` itself), from the cells as they
     /// stand (the graphs cleared first by the script): what
@@ -461,6 +482,7 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "region_info", regionInfo);
         gd.registerMethod(MapKernel, n, "sea_grid", seaGrid);
         gd.registerMethod(MapKernel, n, "water_from_heights", waterFromHeights);
+        gd.registerMethod(MapKernel, n, "erode", erode);
         gd.registerMethod(MapKernel, n, "graph_points", graphPoints);
         gd.registerMethod(MapKernel, n, "graph_links", graphLinks);
         gd.registerMethod(MapKernel, n, "fence_edges", fenceEdges);

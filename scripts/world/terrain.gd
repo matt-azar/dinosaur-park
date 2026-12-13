@@ -44,7 +44,7 @@ var vertex_locked: Callable
 ## material or other rendering-server call, and read nothing of the running
 ## park (`Game.map`, the world's map): the kernel made here is this terrain's
 ## own. `join_world`, `_build_chunk` and the brushes are main thread only.
-var _kernel: Object = Native.make("MapKernel", 4)
+var _kernel: Object = Native.make("MapKernel", 5)
 ## Goes up whenever the heights change: others that keep a copy (GuestDraw) watch it.
 var rev := 0
 
@@ -60,6 +60,9 @@ const MOUNTAIN_CRAG := 12.0
 const MOUNTAIN_FROM := 55.0
 ## Cells of island to one drop of rain in the erosion pass (Erosion).
 const ERODE_CELLS := 6
+## For `--terraintest` only: `generate` runs the rain in GDScript
+## (`Erosion.run_gd`), the reference the library's must match to the bit.
+var erode_gd := false
 
 
 ## An island: rolling ground, with a few ranges of hills and some low basins
@@ -151,7 +154,10 @@ func generate(cells: int, seed_value: int) -> void:
 			heights[_vi(x, z)] = clampf(h, MIN_H, MAX_H)
 			erode[_vi(x, z)] = smoothstep(from * 0.8, from * 1.4, home_d)
 	# Rain wears the high ground into valleys (only away from the landing).
-	Erosion.run(heights, n, erode, n * n / ERODE_CELLS, seed_value, 8.0)
+	if erode_gd:
+		Erosion.run_gd(heights, n, erode, n * n / ERODE_CELLS, seed_value, 8.0)
+	else:
+		Erosion.run(heights, n, erode, n * n / ERODE_CELLS, seed_value, 8.0)
 	# One soft pass over the worn ground takes the needles off the crests.
 	var worn := heights.duplicate()
 	var w1 := n + 1

@@ -6,9 +6,11 @@ The park's map as the native library holds it: the ground, what lies on each cel
 |---|---|
 | `native/src/map.zig` | `Map`: the grids and every question, plain Zig over them |
 | `native/src/height_field.zig` | `HeightField`: `Terrain.height_at` |
-| `native/src/map_kernel.zig` | `MapKernel` (version 4): the script's side, which writes the map, asks one question at a time and has the graphs built |
+| `native/src/map_kernel.zig` | `MapKernel` (version 5): the script's side, which writes the map, asks one question at a time and has the graphs built |
 | `scripts/world/park_map.gd`, `terrain.gd` | the writers: every write is told to the library as it is made. Their own questions (`ground_y`, `can_step`, `sight`, the regions ...) are the library's answers since 2026-12-13 |
 | `scripts/map_ref.gd` | `MapRef`: the same questions in GDScript as they were, for the test only |
+| `native/src/erosion.zig` | the rain on a new island (`Erosion.run` in `scripts/world/erosion.gd`, B's file, calls it through `MapKernel.erode`) |
+| `scripts/terrain_test.gd` | `--terraintest`: the island generator, and the library's rain against the GDScript's |
 | `scripts/native_test.gd` | `--nativetest`: every answer against its GDScript, to the bit |
 
 ## For a kernel: how to ask
@@ -160,6 +162,10 @@ Code that writes `ParkMap`'s arrays directly (tests do, and the island's first p
 
 The safety net: every 32 ticks `ParkMap` compares one of the three parts (cells, fences, heights) with the library's copy, and all three when the park is left. A difference prints `MAP FAIL: the library's map was behind the script's (tree at cell (112, 30)) ...` and hands everything over again. `run_all.sh` fails a test on that line, so a write that went round the hooks shows up in the suite. `map.drift()` is the same check on demand ("" if all is the same) and `map.drifts` counts the failures.
 
+### A new island's rain (2026-12-13)
+
+`Terrain.generate` ends with rain wearing valleys into the high ground (`Erosion.run`, 10,922 drops of 48 steps on 256 cells). The drops now run in the library (`native/src/erosion.zig`): a pure function over a height field, no map and no engine call, so it is safe on the loading screen's worker thread. `Erosion.run` (B's file, changed with B's agreement) draws the random numbers, three a drop in the old order, and hands them over, so the engine's generator stays the one source of them. The GDScript loop stays as `Erosion.run_gd`, the reference: `terrain.erode_gd = true` makes `generate` use it, and `--terraintest` compares whole islands both ways on three sizes and two seeds, and the rain alone on fields of noise. The islands are the same to the bit (the test's `heights hash` lines did not change). A change to the method is made in `erosion.zig` and in `run_gd`.
+
 ## Tests
 
 - `--nativetest` (a new 256-cell island) and `--showcase --nativetest` (the showcase park: 164 buildings, 765 fence sections, 227 bridge cells, 16 regions) compare about 7 million answers each with the GDScript reference (`MapRef`): every cell's bits, `can_step` / `fenced` / `may_step` from every cell to its neighbors, the ground under thousands of points and over every bridge cell, cell centers, trees, sight lines, rays, the regions' every list, every building's `access_cells`, the fence edges, and the three graphs and the vehicles' grid point for point and link for link (in the script's order after a rebuild, as sets where the game kept them up edit by edit). The game's own functions are what is compared, so the test holds the whole road from `map.can_step(a, b)` to the library. Then the test makes every kind of edit on a block of open ground (leveling, paths, a gate, bollards, an exhibit of fence with a divider, fences upgraded, battered down, mended and removed, trees, giants, rocks, a road, two footbridges over it, tour track, a canal dug across all of them, four bridges over the canal, three buildings, a demolition, the terrain brushes, removals, a bus line, the old-park migrations, a save and load) and compares again after each. Then `rebuild_all()` and the rebuild in steps (the same graphs, the step count, the progress rising from 0 to 1, no drift). Both must print `NATIVETEST PASS` with no line `FAILED`.
@@ -195,6 +201,17 @@ Cloud container (about 1.6 times the laptop `mjapc`), headless, 2026-12-12 and 1
 So about 0.8 ms a frame on the showcase (5%) and 1.9 ms on the reserve (7%), all of it in the guests' and the animals' own lines: the map has no cost of its own to speak of (its tick, the drift check, is 0.01 ms of the `world` line). The larger gain is still to come and is not F's to make: once C's guests and D's animals are stepped by kernels, they ask in Zig at the right-hand column's cost or less, in batches, on any thread.
 
 **A park starting**, `--showcase --loadtime --simtest=6 --staged` and `--cells=256 --loadtime --simtest=6 --staged`, the `LOADFRAMES` line: the "survey" stage was one frame of 165 to 265 ms (B's figures, `docs/perf/render-thread.md`); now no frame of it is over 100 ms (the showcase's slow frames left are "park" 142 to 147 and the park's first two frames; a new park has none over 100).
+
+**A new island**, `--terraintest` (its `generate ... ms` figures) and `--cells=N --loadtime --simtest=6 --staged` (the `LOADWORK` line's `island`, the worker's time):
+
+| | Before | Now |
+|---|---|---|
+| `Terrain.generate`, 256 cells | 593 to 666 ms | 137 ms |
+| `Terrain.generate`, 384 cells | 1,570 to 1,610 ms | 300 ms |
+| the rain alone, 256 cells | 473 ms | 21 ms |
+| a new 384-cell park's load, the island worker | about 1.6 s | 358 ms |
+
+What is left of `generate` is the noise: seven engine noise lookups a corner from GDScript.
 
 The upkeep: telling the library of one cell 0.15 µs, comparing everything (`drift`) 0.18 ms on 256 cells (cells 0.04, fences 0.12, heights 0.02), handing everything over again (`touch`) 0.5 ms.
 
