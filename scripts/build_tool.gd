@@ -200,8 +200,12 @@ static func dome_cost() -> int:
 	return int(Game.BUILDINGS["viewing_dome"]["cost"]) + int(Game.BUILDINGS["dome_entrance"]["cost"])
 
 
-## Airlifts a sleeping dinosaur or a nest of eggs to a spot the player
-## right-clicks (the inspector's Move button), for Game.MOVE_COST.
+## Moves a sleeping dinosaur (by helicopter: `Medical.has_helicopter`) or a
+## nest of eggs to a spot the player right-clicks (the inspector's Move
+## button), for Game.MOVE_COST.
+const NO_HELICOPTER := "Moving a dinosaur takes a helicopter. Build a Helipad first."
+
+
 func start_move(what: Object) -> void:
 	move_target = what
 	set_tool("move")
@@ -1710,6 +1714,10 @@ func _place_move() -> void:
 		return
 	if nest == null and (d == null or d.dead or d.state != Dinosaur.State.SLEEP or d.carried):
 		Game.post("Only a tranquilized dinosaur can be moved.", "warn")
+		set_tool("select")
+		return
+	if d != null and not Game.medical.has_helicopter():
+		Game.post(NO_HELICOPTER, "warn")
 		set_tool("select")
 		return
 	if not Game.map.is_walkable(_hover_cell):

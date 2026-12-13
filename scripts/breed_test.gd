@@ -220,7 +220,8 @@ func _selling() -> void:
 
 
 ## Nests (Matt, 2026-12-13: "move/sell eggs in exhibits"): picked by a click,
-## moved with the dinosaurs' airlift, sold at a dinosaur's price an egg; and
+## moved with the dinosaurs' Move (no helicopter needed, while a dinosaur
+## needs one: Matt, same day), sold at a dinosaur's price an egg; and
 ## the Dinosaurs window's list sells and spays (same day).
 func _nests_and_list() -> void:
 	var w := Game.wildlife
@@ -243,11 +244,47 @@ func _nests_and_list() -> void:
 			to = o
 			break
 	if bt != null and to != ParkMap.NO_CELL:
+		# With no helicopter (Matt, same day): a nest still moves, a dinosaur
+		# does not, and its Move button is grayed out with the reason.
+		var pads: Array[Building] = []
+		for b in Game.buildings:
+			if b.data.get("kind", "") == "helipad":
+				pads.append(b)
+		for b in pads:
+			Game.buildings.erase(b)
+		_check(not Game.medical.has_helicopter(), "no helipad left (%d put aside)" % pads.size())
 		var money := Game.money
 		bt.start_move(picked)
 		bt._hover_cell = to
 		bt._place_move()
-		_check(picked.cell() == to and Game.money == money - Game.MOVE_COST and bt.tool == "select", "a nest is airlifted for $%d" % Game.MOVE_COST)
+		_check(picked.cell() == to and Game.money == money - Game.MOVE_COST and bt.tool == "select", "a nest is moved for $%d with no helicopter" % Game.MOVE_COST)
+		var sleeper := BuildTool.spawn_dino("stegosaurus", c, 1.0, 1.0)
+		sleeper.state = Dinosaur.State.SLEEP
+		Game.select(sleeper)
+		main.hud._update_info()
+		var move := _find_button(main.hud._info, "Move  $%d" % Game.MOVE_COST)
+		_check(move != null and move.disabled and move.tooltip_text == BuildTool.NO_HELICOPTER, "a sleeping dinosaur's Move is grayed out with no helicopter")
+		money = Game.money
+		bt.start_move(sleeper)
+		bt._hover_cell = to
+		bt._place_move()
+		_check(sleeper.cell() != to and Game.money == money and bt.tool == "select", "and a dinosaur is not moved")
+		for b in pads:
+			Game.buildings.append(b)
+		var pad: Building = null
+		if pads.is_empty():
+			pad = BuildTool.spawn_building("helipad", main._dry_spot(0, 5, 0, 5, 1.0))
+		main.hud._update_info()
+		move = _find_button(main.hud._info, "Move  $%d" % Game.MOVE_COST)
+		_check(move != null and not move.disabled, "with a Helipad it is not")
+		bt.start_move(sleeper)
+		bt._hover_cell = to
+		bt._place_move()
+		_check(sleeper.cell() == to and Game.money == money - Game.MOVE_COST, "and the helicopter moves it")
+		Game.select(null)
+		_drop(sleeper)
+		if pad != null:
+			BuildTool.demolish(pad)
 	# Sold: three eggs at a tenth of the egg each.
 	var money := Game.money
 	_check(r.sell_nest(picked) and Game.money == money + 3 * Game.sale_price("edmontosaurus") and w.nest_index(nest) < 0 and not picked.exists(), "a nest sells for its eggs ($%d)" % (Game.money - money))

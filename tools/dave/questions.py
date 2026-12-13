@@ -112,7 +112,7 @@ ALIASES = {
         "immersion": ["immersion"],
         "hospitality": ["hospitality"],
         "medical": ["medical care"],
-        "air_rescue": ["air rescue"],
+        "air_rescue": ["air rescue", "helicopter project", "helicopter research", "helicopter development"],
     },
     "site": {
         "ashfall": ["ashfall badlands", "ashfall", "badlands"],

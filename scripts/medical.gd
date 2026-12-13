@@ -325,6 +325,15 @@ func covered(p: Vector3) -> bool:
 
 # --- Crews -------------------------------------------------------------------------
 
+## Whether the park has a helicopter, which comes with a Helipad: only it
+## moves a dinosaur (Matt, 2026-12-13: "you can't move dinosaurs until you
+## have a helicopter"). Nests are moved without it.
+func has_helicopter() -> bool:
+	for b in Game.buildings:
+		if b.data.get("kind", "") == "helipad":
+			return true
+	return false
+
 ## Matches paramedics and helicopters to clinics and helipads; idle helicopters
 ## take loose dinosaurs no other helicopter is after.
 func _sync() -> void:

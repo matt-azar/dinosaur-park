@@ -2262,7 +2262,9 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	body.add_child(row)
 	_button(row, "Follow", func() -> void: Game.follow_requested.emit(d), "Keep the camera on this dinosaur.")
 	if d.state == Dinosaur.State.SLEEP:
-		_button(row, "Move  $%d" % Game.MOVE_COST, func() -> void: build_tool.start_move(d), "Airlift this sleeping dinosaur to a spot you right-click.")
+		var heli := Game.medical.has_helicopter()
+		_button(row, "Move  $%d" % Game.MOVE_COST, func() -> void: build_tool.start_move(d),
+			"Airlift this sleeping dinosaur to a spot you right-click." if heli else BuildTool.NO_HELICOPTER).disabled = not heli
 	else:
 		_button(row, "Tranquilize", func() -> void: Game.staff.request_tranq(d), "Send a ranger to put it to sleep, so it can be moved.")
 	_spay_button(row, d)
@@ -2344,7 +2346,7 @@ func _nest_move_button(row: HBoxContainer, nest: Nest, compact := false) -> void
 		rig.focus(nest.position())
 		if _window_kind == "dinos":
 			_toggle_window("dinos"),
-		"Airlift the nest to a spot you right-click, for $%d: another exhibit or a holding pen. Its parents stay behind." % Game.MOVE_COST)
+		"Move the nest to a spot you right-click, for $%d: another exhibit or a holding pen. Its parents stay behind." % Game.MOVE_COST)
 
 
 ## Sell a nest (the inspector's and the Dinosaurs window's list).

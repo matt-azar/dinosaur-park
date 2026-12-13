@@ -1270,7 +1270,7 @@ func _a_how_controls(q: Dictionary) -> Dictionary:
 	if any.call(["menu", "settings", "options", "windows"]):
 		return _say("Esc opens the menu (game, graphics, interface, sound, controls, sandbox, achievements). Its Controls tab lists every key, and you can change them there. The windows are on the dock down the left. %s is mine, %s the minimap." % [Keys.short("advice"), Keys.short("map")])
 	if any.call(["move", "relocate"]):
-		return _say("Click a building and use Move in its panel. It costs %d%% of the building's price. Click a dinosaur and use Move in its panel (%s). The Park Entrance tool moves the entrance (%s)." % [roundi(Game.BUILDING_MOVE_SHARE * 100.0), _m(Game.MOVE_COST), _m(Game.ENTRANCE_MOVE_COST)])
+		return _say("Click a building and use Move in its panel. It costs %d%% of the building's price. Put a dinosaur to sleep, then use Move in its panel (%s). That takes a helicopter, so build a Helipad first. Nests move without one. The Park Entrance tool moves the entrance (%s)." % [roundi(Game.BUILDING_MOVE_SHARE * 100.0), _m(Game.MOVE_COST), _m(Game.ENTRANCE_MOVE_COST)])
 	var keys: Array[String] = []
 	for id: String in BuildTool.TOOL_KEYS:
 		keys.append("%s %s" % [Keys.short(id), BuildTool.TOOL_KEYS[id][2]])

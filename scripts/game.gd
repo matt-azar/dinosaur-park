@@ -255,7 +255,7 @@ const BUILDINGS := {
 	"helipad": {
 		"name": "Helipad", "kind": "helipad", "salaries": 400,
 		"cost": 22000, "upkeep": 500, "size": Vector2i(4, 4), "color": Color(0.9, 0.55, 0.15),
-		"desc": "The park's helicopter flies seriously ill or injured guests to your First Aid Clinic or the mainland from anywhere in the park. Its ranger darts loose dinosaurs from the air and it lifts them home. On its pad you can fly it yourself (select it, or walk up and press E) and do its work with E.",
+		"desc": "The park's helicopter flies seriously ill or injured guests to your First Aid Clinic or the mainland from anywhere in the park. Its ranger darts loose dinosaurs from the air and it lifts them home. Only a helicopter can move a sleeping dinosaur. On its pad you can fly it yourself (select it, or walk up and press E) and do its work with E.",
 	},
 	# A range of items, each priced on its own (ShopItems; Matt, 2026-12-13).
 	# Guests browse and not all of them buy. The items and figures are ours:
@@ -694,9 +694,10 @@ const TECH := {
 	"medical": {"name": "Medical Care", "cost": 3000, "days": 0.2,
 		"unlocks": ["first_aid"],
 		"desc": "First aid clinics with paramedics, for guests who are taken ill or hurt."},
-	"air_rescue": {"name": "Air Rescue", "cost": 15000, "days": 0.5, "needs": ["medical", "engineering"],
+	# Called "Air Rescue" until Matt renamed it (2026-12-13); the key stays for saves.
+	"air_rescue": {"name": "Helicopter", "cost": 15000, "days": 0.5, "needs": ["medical", "engineering"],
 		"unlocks": ["helipad"],
-		"desc": "A helipad and the park's helicopter. It flies guests to care and rangers to loose dinosaurs, and you can fly it yourself."},
+		"desc": "The park's helicopter and its pad. It moves sleeping dinosaurs, flies guests to care and rangers to loose dinosaurs, and you can fly it yourself."},
 }
 
 
