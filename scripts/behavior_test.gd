@@ -116,7 +116,7 @@ func _clear() -> void:
 		if is_instance_valid(d):
 			d.remove()
 	_made.clear()
-	Dinosaur._near_frame = -100
+	Animals.refresh()
 
 
 ## Lives the pen's animals for `seconds` game-seconds in steps of `dt`;
@@ -125,7 +125,7 @@ func _run(seconds: float, watch := Callable(), dt := 0.1) -> void:
 	var t := 0.0
 	while t < seconds:
 		t += dt
-		Dinosaur._near_frame = -100
+		Animals.refresh()
 		for d in _made.duplicate():
 			if is_instance_valid(d) and not d.is_queued_for_deletion():
 				d._process(dt)
@@ -357,7 +357,7 @@ func _keep_clear() -> void:
 	var edmo := _spawn("edmontosaurus", 15, 13)
 	allo.state = Dinosaur.State.IDLE
 	edmo.state = Dinosaur.State.IDLE
-	edmo._look_out()
+	Animals.refresh()
 	edmo._think_n = 0
 	var from := edmo._flat_dist(allo.position)
 	_check(edmo._keep_clear() and edmo.state == Dinosaur.State.WANDER
@@ -368,7 +368,7 @@ func _keep_clear() -> void:
 	_check(not edmo._keep_clear(), "but not from one asleep")
 	allo.state = Dinosaur.State.IDLE
 	var trike := _spawn("triceratops", 15, 15)
-	trike._look_out()
+	Animals.refresh()
 	trike._think_n = 0
 	_check(not trike._keep_clear(), "an armed adult does not trouble")
 	_clear()

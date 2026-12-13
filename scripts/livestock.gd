@@ -83,6 +83,7 @@ var dark_now := false             # this tick: `Game.dark()`
 var stormy := false               # this tick: a storm
 var _eye := Vector3.INF           # the camera, as of the last frame drawn (INF: none)
 var _k: AnimalKernel
+var _begun := false   # this tick's `begin_tick` has run (the dinosaurs' system calls it first)
 var _vultures: MultiMeshInstance3D
 var _sets := {}               # kind -> MultiMeshInstance3D
 
@@ -95,6 +96,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	Sim.register("clock", Animals.Restorer.new())   # dinosaurs drawn between ticks stand where they are first
+	Sim.register("animals", Dinosaur.herd)   # the dinosaurs step first
 	Sim.register("livestock", self)
 	if DisplayServer.get_name() == "headless":
 		return
@@ -382,17 +385,26 @@ func _moment() -> void:
 	stormy = Game.events != null and Game.events.is_stormy()
 
 
-func _step(dt: float) -> void:
-	var k := _k
+## The start of the animals' tick, before the dinosaurs live theirs
+## (`Dinosaur.Herd`, slot "animals"): the library takes in the moment, the
+## dinosaurs as they stand and the animals other code moved or freed, and
+## builds the index of who is where.
+func begin_tick(dt: float) -> void:
+	_begun = true
 	clock += dt
 	grass_clock += dt * (Wildlife.season_rate() if Game.reserve else 1.0)
 	_moment()
-	# The library takes in the moment, the dinosaurs as they stand and the
-	# animals other code moved or freed, and builds the index of who is where.
 	Animals.sync(grass_clock)
-	k.begin_tick()
+	_k.begin_tick()
 	Animals.stale = false
-	wild_count = k.wild_count()
+	wild_count = _k.wild_count()
+
+
+func _step(dt: float) -> void:
+	var k := _k
+	if not _begun:
+		begin_tick(dt)
+	_begun = false
 	_grid_t -= dt
 	if _grid_t <= 0.0:
 		_grid_t = 1.0

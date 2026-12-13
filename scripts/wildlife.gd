@@ -136,6 +136,7 @@ var _mm: MultiMesh
 
 func _ready() -> void:
 	rng.seed = 90210
+	Sim.register("wildlife", self)
 	RenderingServer.global_shader_parameter_set("dry_season", 0.0)
 	Game.day_started.connect(_close_day)
 	_mm = MultiMesh.new()
@@ -170,7 +171,7 @@ func inherit(d: Dinosaur, genes: Array) -> void:
 	d.build = clampf((float(genes[0]) + float(genes[3])) * 0.5 + rng.randfn(0.0, MUTATION), Dinosaur.TRAIT_LOW, Dinosaur.TRAIT_HIGH)
 	d.pace = clampf((float(genes[1]) + float(genes[4])) * 0.5 + rng.randfn(0.0, MUTATION), Dinosaur.TRAIT_LOW, Dinosaur.TRAIT_HIGH)
 	d.life_factor = clampf((float(genes[2]) + float(genes[5])) * 0.5 + rng.randfn(0.0, MUTATION), 0.85, 1.15)
-	d.model.set_size(d.size())
+	d._fill_row()
 
 
 const MUTATION := 0.03        # how far a hatchling's trait strays from its parents' mean (one deviation)
@@ -322,11 +323,9 @@ func water_near(c: Vector2i, reach: int) -> bool:
 
 # --- Each second ---------------------------------------------------------------
 
-func _process(delta: float) -> void:
-	if not Game.reserve:
-		return
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
+## One tick of the reserve's herds, nests and rivals (`Sim`, slot "wildlife").
+func sim_tick(dt: float) -> void:
+	if not Game.reserve or dt <= 0.0:
 		return
 	leaf_clock += dt * season_rate()
 	_t -= dt

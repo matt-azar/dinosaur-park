@@ -50,6 +50,9 @@ const Engine = struct {
     }
 };
 
+inline fn bits32(v: f64) u32 {
+    return @intFromFloat(@max(0.0, v));
+}
 inline fn the() *an.Animals {
     return &world.get().animals;
 }
@@ -59,11 +62,14 @@ inline fn inf3() gd.Vector3 {
 }
 
 pub const AnimalKernel = struct {
-    pub const VERSION: i64 = 1;
+    pub const VERSION: i64 = 2;
 
     recs: gd.PackedFloat64Array,
     plans: gd.PackedInt32Array,
     found: gd.PackedInt32Array,
+    events: gd.PackedInt32Array,
+    due: gd.PackedFloat32Array,
+    posed: gd.PackedFloat32Array,
     eaten: gd.PackedFloat32Array,
     buffers: [sp.KINDS]gd.PackedFloat32Array,
     shown_n: [sp.KINDS]usize,
@@ -74,6 +80,9 @@ pub const AnimalKernel = struct {
         self.recs = gd.PackedFloat64Array.init();
         self.plans = gd.PackedInt32Array.init();
         self.found = gd.PackedInt32Array.init();
+        self.events = gd.PackedInt32Array.init();
+        self.due = gd.PackedFloat32Array.init();
+        self.posed = gd.PackedFloat32Array.init();
         self.eaten = gd.PackedFloat32Array.init();
         for (&self.buffers) |*b| b.* = gd.PackedFloat32Array.init();
         self.shown_n = @splat(0);
@@ -84,6 +93,9 @@ pub const AnimalKernel = struct {
         self.recs.deinit();
         self.plans.deinit();
         self.found.deinit();
+        self.events.deinit();
+        self.due.deinit();
+        self.posed.deinit();
         self.eaten.deinit();
         for (&self.buffers) |*b| b.deinit();
         self.grass.deinit();
@@ -108,6 +120,10 @@ pub const AnimalKernel = struct {
             7 => comptime an.fieldNames(an.Tune, ""),
             8 => comptime an.fieldNames(an.StockKind, ""),
             9 => comptime an.pairs(sp.Bits),
+            10 => comptime an.pairs(an.DF),
+            11 => comptime an.pairs(an.GO),
+            12 => comptime an.pairs(an.DS),
+            13 => comptime an.pairs(an.DE),
             else => "",
         });
     }
@@ -231,24 +247,194 @@ pub const AnimalKernel = struct {
         if (field < 0 or field >= an.DINO_W) return;
         @as([*]f64, @ptrCast(r))[@intCast(field)] = v;
     }
-    /// What the rest needs to know of a dinosaur that the script still moves:
-    /// its place, heading, speed, the index's bits, and a few figures.
-    pub fn dinoSurface(_: *AnimalKernel, row: i64, x: f64, y: f64, z: f64, heading: f64, speed: f64, flags: i64, growth: f64, girth: f64, walk: f64, target: i64) void {
+    /// Sets or clears bits of a dinosaur's field of flags (`D_FLAGS`, `D_DFLAGS`).
+    pub fn dput(_: *AnimalKernel, row: i64, field: i64, bit: i64, on: i64) void {
         const r = the().dinoAt(row) orelse return;
+        if (field < 0 or field >= an.DINO_W) return;
+        const p = &@as([*]f64, @ptrCast(r))[@intCast(field)];
+        const f: u32 = @intFromFloat(@max(0.0, p.*));
+        const m: u32 = @intCast(bit & 0xFFFFFF);
+        p.* = @floatFromInt(if (on != 0) f | m else f & ~m);
+    }
+    /// What a dinosaur is after: the row of a goat or pig (-1: none), or the
+    /// row of a dinosaur (-1: none), which it does not shy from.
+    pub fn dinoTarget(_: *AnimalKernel, row: i64, stock_row: i64, dino_row: i64) void {
+        const r = the().dinoAt(row) orelse return;
+        r.target = @floatFromInt(stock_row);
+        r.skip = @floatFromInt(dino_row);
+        const f: u32 = @intFromFloat(@max(0.0, r.flags));
+        r.flags = @floatFromInt(if (stock_row >= 0) f | sp.AFTER_STOCK else f & ~sp.AFTER_STOCK);
+    }
+
+    /// animals.zig `dinoNeeds`: every dinosaur's needs and timers for a
+    /// tick. Answers (row, what) pairs: 1 its model wants sizing, 2 its
+    /// health or its days have run out.
+    pub fn dinoNeeds(self: *AnimalKernel, dt: f64) gd.PackedInt32Array {
+        const a = the();
+        a.dinoNeeds(dt);
+        return self.eventsOut();
+    }
+    /// One dinosaur's needs, as `dino_needs` does for all (a test stepping
+    /// it by hand): 0, 1 or 2.
+    pub fn dinoNeedsRow(_: *AnimalKernel, row: i64, dt: f64) i64 {
+        const r = the().dinoAt(row) orelse return 0;
+        return the().needsOne(r, dt);
+    }
+    /// animals.zig `dinoDue`: (row, game time) pairs of the dinosaurs whose
+    /// script steps them this tick.
+    pub fn dinoDue(self: *AnimalKernel, dt: f64, tick: i64) gd.PackedFloat32Array {
+        const a = the();
+        a.dinoDue(dt, @bitCast(tick));
+        if (self.due.len() != a.d_due.len) self.due.resize(a.d_due.len);
+        if (a.d_due.len > 0) @memcpy(self.due.itemsMut(), a.d_due.slice());
+        return self.due.share();
+    }
+    /// The way a dinosaur walks from here: `n` waypoints left, the first
+    /// two of them (x, z), and how it goes (`GO_...`).
+    pub fn dinoGo(_: *AnimalKernel, row: i64, n: i64, w0x: f64, w0z: f64, w1x: f64, w1z: f64, go: i64) void {
+        const r = the().dinoAt(row) orelse return;
+        the().dinoGo(r, @floatFromInt(n), w0x, w0z, w1x, w1z, @floatFromInt(go));
+    }
+    /// It is on its feet with nowhere to go (it may still step clear of another).
+    pub fn dinoStand(_: *AnimalKernel, row: i64) void {
+        const r = the().dinoAt(row) orelse return;
+        the().dinoGo(r, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    }
+    /// animals.zig `dinoMove`: the places their scripts gave the nodes this
+    /// tick are taken in, every dinosaur on its feet walks, and the nodes
+    /// that moved are placed. Answers (row, what) pairs: the low two bits
+    /// waypoints reached, 16 the way was blocked.
+    pub fn dinoMove(self: *AnimalKernel, dt: f64) gd.PackedInt32Array {
+        const a = the();
+        Engine.load();
+        var i: usize = 0;
+        while (i < a.dinos.slots) : (i += 1) {
+            if (a.d_live[i] != 0) dinoPull(a, i, false);
+        }
+        a.dinoMove(dt);
+        i = 0;
+        while (i < a.dinos.slots) : (i += 1) {
+            if (a.d_live[i] != 0) dinoPush(a, i);
+        }
+        return self.eventsOut();
+    }
+    /// One dinosaur's walking for `dt` (a test stepping it by hand): what
+    /// `dino_move` answers for a row.
+    pub fn dinoMoveRow(_: *AnimalKernel, row: i64, dt: f64) i64 {
+        const a = the();
+        const r = a.dinoAt(row) orelse return 0;
+        Engine.load();
+        const i: usize = @intCast(row);
+        dinoPull(a, i, true);
+        if (r.lease <= 0.0) return 0;
+        r.lease = 0.0;
+        const what = a.walkOne(r, i, dt, Ground.now());
+        dinoPush(a, i);
         r.px = r.x;
         r.py = r.y;
         r.pz = r.z;
         r.pheading = r.heading;
-        r.x = x;
-        r.y = y;
-        r.z = z;
-        r.heading = heading;
-        r.speed = speed;
-        r.flags = @floatFromInt(flags & 0xFFFF);
-        r.growth = growth;
-        r.girth = girth;
-        r.walk = walk;
-        r.target = @floatFromInt(target);
+        return what;
+    }
+    fn eventsOut(self: *AnimalKernel) gd.PackedInt32Array {
+        const a = the();
+        if (self.events.len() != a.d_events.len) self.events.resize(a.d_events.len);
+        if (a.d_events.len > 0) @memcpy(self.events.itemsMut(), a.d_events.slice());
+        return self.events.share();
+    }
+    /// Takes in a dinosaur's node where other code has put it since the
+    /// library last placed it. Further than a few meters, or with `snap`, it
+    /// was set down there: nothing is drawn across that.
+    fn dinoPull(a: *an.Animals, i: usize, snap: bool) void {
+        const id = a.dino_ids.items[i];
+        if (id == 0) return;
+        const obj = Engine.from_id.?(id) orelse return;
+        const v = Engine.place(obj);
+        const sent = &a.dino_sent.items[i];
+        if (v.x == sent[0] and v.y == sent[1] and v.z == sent[2]) return;
+        const r = a.dinoRow(i);
+        const dx = @as(f64, v.x) - r.x;
+        const dy = @as(f64, v.y) - r.y;
+        const dz = @as(f64, v.z) - r.z;
+        r.x = v.x;
+        r.y = v.y;
+        r.z = v.z;
+        if (snap or dx * dx + dy * dy + dz * dz > 36.0) {
+            r.px = r.x;
+            r.py = r.y;
+            r.pz = r.z;
+            r.pheading = r.heading;
+        }
+        r.away = 0.0;
+        sent.* = .{ v.x, v.y, v.z };
+    }
+    /// Places a dinosaur's node where its row has it, if it is not there.
+    fn dinoPush(a: *an.Animals, i: usize) void {
+        const id = a.dino_ids.items[i];
+        if (id == 0) return;
+        const r = a.dinoRow(i);
+        const v: gd.Vector3 = .{ .x = @floatCast(r.x), .y = @floatCast(r.y), .z = @floatCast(r.z) };
+        const sent = &a.dino_sent.items[i];
+        if (v.x == sent[0] and v.y == sent[1] and v.z == sent[2]) return;
+        const obj = Engine.from_id.?(id) orelse return;
+        Engine.move(obj, &v);
+        sent.* = .{ v.x, v.y, v.z };
+        r.away = 0.0;
+    }
+    /// Before a tick: every dinosaur drawn between two places stands where
+    /// the simulation has it again.
+    pub fn restore(_: *AnimalKernel) void {
+        const a = the();
+        Engine.load();
+        var i: usize = 0;
+        while (i < a.dinos.slots) : (i += 1) {
+            if (a.d_live[i] == 0) continue;
+            if (a.dinoRow(i).away == 0.0) continue;
+            dinoBack(a, i);
+        }
+    }
+    fn dinoBack(a: *an.Animals, i: usize) void {
+        const r = a.dinoRow(i);
+        r.away = 0.0;
+        const id = a.dino_ids.items[i];
+        if (id == 0) return;
+        const obj = Engine.from_id.?(id) orelse return;
+        const v = Engine.place(obj);
+        const sent = &a.dino_sent.items[i];
+        // Moved since it was drawn: that is where it is (taken in at the tick's start).
+        if (v.x != sent[0] or v.y != sent[1] or v.z != sent[2]) return;
+        dinoPush(a, i);
+    }
+    /// animals.zig `dinoDraw`, and each dinosaur in view placed where it is
+    /// drawn. Answers seven numbers for each in view or due a pose: its
+    /// row, how closely it is watched (0 to 3), the time to pose it by, the
+    /// way it faces, and where it is drawn.
+    pub fn dinoDraw(self: *AnimalKernel, eye: *const gd.Vector3, fwd: *const gd.Vector3, far: f64, cam: i64, alpha: f64, frame: i64, dt: f64) gd.PackedFloat32Array {
+        const a = the();
+        Engine.load();
+        a.dinoDraw(.{ eye.x, eye.y, eye.z }, .{ fwd.x, fwd.y, fwd.z }, far, cam != 0, alpha, @bitCast(frame), dt);
+        const out = a.d_shown.slice();
+        var o: usize = 0;
+        while (o + 6 < out.len) : (o += 7) {
+            const i: usize = @intFromFloat(out[o]);
+            const r = a.dinoRow(i);
+            if (bits32(r.flags) & sp.CARRIED != 0) continue;
+            const id = a.dino_ids.items[i];
+            if (id == 0) continue;
+            const sent = &a.dino_sent.items[i];
+            const q: gd.Vector3 = .{ .x = out[o + 4], .y = out[o + 5], .z = out[o + 6] };
+            if (q.x == sent[0] and q.y == sent[1] and q.z == sent[2]) continue;
+            const obj = Engine.from_id.?(id) orelse continue;
+            // Moved by other code since it was last placed: left where it was put.
+            const v = Engine.place(obj);
+            if (v.x != sent[0] or v.y != sent[1] or v.z != sent[2]) continue;
+            Engine.move(obj, &q);
+            sent.* = .{ q.x, q.y, q.z };
+            r.away = 1.0;
+        }
+        if (self.posed.len() != out.len) self.posed.resize(out.len);
+        if (out.len > 0) @memcpy(self.posed.itemsMut(), out);
+        return self.posed.share();
     }
 
     // --- The tick ---
@@ -274,10 +460,24 @@ pub const AnimalKernel = struct {
         var i: usize = 0;
         while (i < a.dinos.slots) : (i += 1) {
             if (a.d_live[i] == 0) continue;
+            const r = a.dinoRow(i);
             const id = a.dino_ids.items[i];
             if (id == 0) continue;
             const obj = Engine.from_id.?(id);
-            if (obj == null or Engine.leaving(obj)) a.dinoOut(i);
+            if (obj == null or Engine.leaving(obj)) {
+                a.dinoOut(i);
+                continue;
+            }
+            // Drawn between two places: back where it stands. Then, where
+            // other code has put it since.
+            if (capture and r.away != 0.0) dinoBack(a, i);
+            if (capture) {
+                r.px = r.x;
+                r.py = r.y;
+                r.pz = r.z;
+                r.pheading = r.heading;
+            }
+            dinoPull(a, i, !capture);
         }
         i = 0;
         while (i < a.stock.slots) : (i += 1) {
@@ -541,6 +741,14 @@ pub const AnimalKernel = struct {
         the().dinosNear(x, z, r, @intCast(need), @intCast(skip), &self.scratch);
         return self.rowsOut();
     }
+    /// Which way dinosaur `row`, standing at (x, z), gives ground to those it
+    /// is about to walk into (x and z of the answer, 1 long at most). `skip`:
+    /// the row of the one it is making for, or -1.
+    pub fn dinoShy(_: *AnimalKernel, row: i64, x: f64, z: f64, girth: f64, skip: i64) gd.Vector3 {
+        if (row < 0) return .{};
+        const v = the().dinoShy(@intCast(row), x, z, girth, skip);
+        return .{ .x = @floatCast(v[0]), .y = 0, .z = @floatCast(v[1]) };
+    }
     fn rowsOut(self: *AnimalKernel) gd.PackedInt32Array {
         if (self.found.len() != self.scratch.len) self.found.resize(self.scratch.len);
         if (self.scratch.len > 0) @memcpy(self.found.itemsMut(), self.scratch.slice());
@@ -552,6 +760,13 @@ pub const AnimalKernel = struct {
     /// Whether the straight line between two points crosses no fence, water or building.
     pub fn clearLine(_: *AnimalKernel, ax: f64, az: f64, bx: f64, bz: f64) i64 {
         return @intFromBool(Ground.now().clear(ax, az, bx, bz));
+    }
+    /// Whether the point is over open water (not up on a bridge): Dinosaur._in_water.
+    pub fn wet(_: *AnimalKernel, x: f64, z: f64) i64 {
+        const g = Ground.now();
+        const cx = g.cellOf(x);
+        const cz = g.cellOf(z);
+        return @intFromBool(g.inBounds(cx, cz) and g.m.isWater(cx, cz) and g.m.bridgeAt(cx, cz) == 0);
     }
     /// Whether open water an animal can drink lies beside cell (cx, cz).
     pub fn byWater(_: *AnimalKernel, cx: i64, cz: i64) i64 {
@@ -684,7 +899,17 @@ pub const AnimalKernel = struct {
         gd.registerMethod(AnimalKernel, n, "stock_place", stockPlace);
         gd.registerMethod(AnimalKernel, n, "dget", dget);
         gd.registerMethod(AnimalKernel, n, "dset", dset);
-        gd.registerMethod(AnimalKernel, n, "dino_surface", dinoSurface);
+        gd.registerMethod(AnimalKernel, n, "dput", dput);
+        gd.registerMethod(AnimalKernel, n, "dino_target", dinoTarget);
+        gd.registerMethod(AnimalKernel, n, "dino_needs", dinoNeeds);
+        gd.registerMethod(AnimalKernel, n, "dino_needs_row", dinoNeedsRow);
+        gd.registerMethod(AnimalKernel, n, "dino_due", dinoDue);
+        gd.registerMethod(AnimalKernel, n, "dino_go", dinoGo);
+        gd.registerMethod(AnimalKernel, n, "dino_stand", dinoStand);
+        gd.registerMethod(AnimalKernel, n, "dino_move", dinoMove);
+        gd.registerMethod(AnimalKernel, n, "dino_move_row", dinoMoveRow);
+        gd.registerMethod(AnimalKernel, n, "dino_draw", dinoDraw);
+        gd.registerMethod(AnimalKernel, n, "restore", restore);
         gd.registerMethod(AnimalKernel, n, "begin_tick", beginTick);
         gd.registerMethod(AnimalKernel, n, "pull", pull);
         gd.registerMethod(AnimalKernel, n, "build_index", buildIndex);
@@ -717,8 +942,10 @@ pub const AnimalKernel = struct {
         gd.registerMethod(AnimalKernel, n, "wild_count", wildCount);
         gd.registerMethod(AnimalKernel, n, "count_near", countNear);
         gd.registerMethod(AnimalKernel, n, "dinos_near", dinosNear);
+        gd.registerMethod(AnimalKernel, n, "dino_shy", dinoShy);
         gd.registerMethod(AnimalKernel, n, "clear_line", clearLine);
         gd.registerMethod(AnimalKernel, n, "by_water", byWater);
+        gd.registerMethod(AnimalKernel, n, "wet", wet);
         gd.registerMethod(AnimalKernel, n, "fresh_bank", freshBank);
         gd.registerMethod(AnimalKernel, n, "pasture_bytes", pastureBytes);
         gd.registerMethod(AnimalKernel, n, "pasture_side", pastureSide);

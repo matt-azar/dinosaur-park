@@ -18,7 +18,7 @@ class_name Animals
 ## own lists (`--animaltest`), so the two cannot drift apart.
 
 ## The version of `AnimalKernel` these scripts were written for.
-const VERSION := 1
+const VERSION := 2
 
 const S_X := 0
 const S_Y := 1
@@ -81,6 +81,68 @@ const D_GROWTH := 13
 const D_GIRTH := 14
 const D_WALK := 15
 const D_TARGET := 16
+const D_RUN := 17
+const D_HUNGER := 18
+const D_THIRST := 19
+const D_HEALTH := 20
+const D_AGE := 21
+const D_LIFE := 22
+const D_BEATEN := 23
+const D_FIGHT_COOL := 24
+const D_HUNT_REST := 25
+const D_RAID_REST := 26
+const D_PROWL_T := 27
+const D_SHUN_T := 28
+const D_STRUCK_T := 29
+const D_LAME := 30
+const D_STAGGER := 31
+const D_MEAL := 32
+const D_THIRST_RATE := 33
+const D_GROW := 34
+const D_STARVE := 35
+const D_ARMED := 36
+const D_DFLAGS := 37
+const D_SHY_X := 38
+const D_SHY_Z := 39
+const D_SHY_T := 40
+const D_ROUTE_N := 41
+const D_W0X := 42
+const D_W0Z := 43
+const D_W1X := 44
+const D_W1Z := 45
+const D_WN := 46
+const D_GO := 47
+const D_SKIP := 48
+const D_LEASE := 49
+const D_STAG := 50
+const D_OWED := 51
+const D_SHOWN := 52
+const D_LOD := 53
+const D_POSE_OWED := 54
+const D_AWAY := 55
+
+## A dinosaur's `D_DFLAGS`.
+const DF_SICK := 1
+## How it walks its way (`AnimalKernel.dino_go`).
+const GO_RUN := 1
+const GO_STALK := 2
+## `Dinosaur.State`, as far as the library tells them apart.
+const DS_IDLE := 0
+const DS_HUNT := 6
+const DS_FLEE := 7
+const DS_SLEEP := 9
+const DS_DOZE := 12
+const DS_WATCH := 13
+const DS_GREET := 15
+const DS_FIGHT := 23
+const DS_DEFEND := 25
+const DS_PLAY := 28
+const DS_BASK := 30
+## What `dino_needs` and `dino_move` answer for a row.
+const DE_GREW := 1
+const DE_END := 2
+const DE_POPS := 3
+const DE_BLOCKED := 16
 
 const SF_DEAD := 1
 const SF_HEAD_DOWN := 2
@@ -309,6 +371,14 @@ static func drop_dino(d: Dinosaur) -> void:
 	stale = true
 
 
+## First in a tick (slot "clock", `Livestock._ready`): every dinosaur drawn
+## between two places stands where the simulation has it again, before
+## anything simulated reads where it is.
+class Restorer extends RefCounted:
+	func sim_tick(_dt: float) -> void:
+		Animals.kernel().restore()
+
+
 ## The goat or pig of a row (null: none, or it is gone).
 static func stock_of(row: int) -> Stock:
 	if row < 0 or row >= stock.size():
@@ -326,8 +396,7 @@ static func dino_of(row: int) -> Dinosaur:
 
 
 ## Before a tick of the animals: the moment (dark, reserve, the grass clock,
-## the owner on foot), the vehicles on the move, and each dinosaur's place and
-## state as its script has them (until dinosaurs live in their rows too).
+## the owner on foot) and the vehicles on the move.
 static func sync(grass_clock: float) -> void:
 	var k := kernel()
 	var pl := Game.player
@@ -341,17 +410,14 @@ static func sync(grass_clock: float) -> void:
 				_moving.append(v.position.x)
 				_moving.append(v.position.z)
 	k.set_vehicles(_moving)
-	for d: Dinosaur in Game.dinosaurs:
-		d.surface(k)
 
 
 ## The index as things stand now, for questions asked outside a tick after
 ## animals were added, set down by hand or let go (tests, a scene being set up).
 static func refresh() -> void:
 	var k := kernel()
-	for d: Dinosaur in Game.dinosaurs:
-		d.surface(k)
-	k.begin_tick()
+	k.pull()
+	k.build_index()
 	stale = false
 
 
@@ -370,7 +436,7 @@ static func check() -> String:
 	if REC != _names(4).size():
 		bad.append("a record is %d numbers in the library and %d in the script" % [_names(4).size(), REC])
 	# Flags and codes: NAME=value.
-	for what: int in [2, 3, 5, 6, 9]:
+	for what: int in [2, 3, 5, 6, 9, 10, 11, 12, 13]:
 		for pair in _names(what):
 			var kv := pair.split("=")
 			if not consts.has(kv[0]):
@@ -380,6 +446,10 @@ static func check() -> String:
 	for i in STATES.size():
 		if int(consts.get("ST_" + STATES[i].to_upper(), -1)) != i:
 			bad.append("state %s is not code %d" % [STATES[i], i])
+	for pair in _names(12):
+		var name := pair.split("=")[0].substr(3)
+		if int(Dinosaur.State.get(name, -1)) != int(pair.split("=")[1]):
+			bad.append("Dinosaur.State.%s is not %s" % [name, pair.split("=")[1]])
 	# The tuning the library asks for must exist in the scripts.
 	var owners := {"GAME": Game.get_script(), "STOCK": Stock, "LIVESTOCK": Livestock, "DINOSAUR": Dinosaur}
 	for name in _names(7):

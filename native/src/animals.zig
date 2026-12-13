@@ -162,12 +162,83 @@ pub const Dino = extern struct {
     girth: f64,
     walk: f64, // its walking speed
     target: f64, // the row of the goat or pig it hunts (AFTER_STOCK), else -1
+    run: f64, // its running speed, with its own pace
+    hunger: f64,
+    thirst: f64,
+    health: f64,
+    age: f64, // days
+    life: f64, // days it lives
+    beaten: f64, // days a beaten male keeps his head down
+    fight_cool: f64,
+    hunt_rest: f64,
+    raid_rest: f64,
+    prowl_t: f64,
+    shun_t: f64,
+    struck_t: f64, // game-seconds since a defender last struck it
+    lame: f64,
+    stagger: f64,
+    meal: f64, // days a full stomach lasts
+    thirst_rate: f64, // thirst a game-second, awake
+    grow: f64, // days from hatchling to grown
+    starve: f64, // game-seconds an empty stomach takes to kill in a reserve
+    armed: f64, // 1: its species stands its ground (GUARD once grown)
+    dflags: f64, // `DF`
+    shy_x: f64, // which way it gives ground to those it is about to walk into
+    shy_z: f64,
+    shy_t: f64,
+    // The way it walks, as its script last handed it over (`dinoGo`).
+    route_n: f64, // waypoints left, 0: none
+    w0x: f64,
+    w0z: f64,
+    w1x: f64,
+    w1z: f64,
+    wn: f64, // how many of those two are still ahead
+    go: f64, // `GO`
+    skip: f64, // the row of the dinosaur it is making for, or -1
+    lease: f64, // ticks of walking left before its script must say again
+    stag: f64, // 1: it lives in steps of three ticks (out of view in a reserve)
+    owed: f64, // game time since its script last stepped it
+    shown: f64, // its growth when its model was last sized
+    lod: f64, // how closely it is watched (Dinosaur._watch_level), as of the last frame
+    pose_owed: f64,
+    away: f64, // 1: its node is drawn away from where it stands
 
     pub inline fn has(self: *const Dino, bit: u32) bool {
         return bits(self.flags) & bit != 0;
     }
 };
 pub const DINO_W: usize = @sizeOf(Dino) / @sizeOf(f64);
+
+/// A dinosaur's `dflags`.
+pub const DF = struct {
+    pub const DF_SICK = 1;
+};
+/// How it walks its way (`go`).
+pub const GO = struct {
+    pub const GO_RUN = 1;
+    pub const GO_STALK = 2; // at a stalk: slower
+};
+/// `Dinosaur.State`, as far as the kernels tell them apart.
+pub const DS = struct {
+    pub const DS_IDLE = 0;
+    pub const DS_HUNT = 6;
+    pub const DS_FLEE = 7;
+    pub const DS_SLEEP = 9;
+    pub const DS_DOZE = 12;
+    pub const DS_WATCH = 13;
+    pub const DS_GREET = 15;
+    pub const DS_FIGHT = 23;
+    pub const DS_DEFEND = 25;
+    pub const DS_PLAY = 28;
+    pub const DS_BASK = 30;
+};
+/// What `dinoNeeds` and `dinoMove` answer for a row.
+pub const DE = struct {
+    pub const DE_GREW = 1; // its model wants sizing
+    pub const DE_END = 2; // its health or its days have run out
+    pub const DE_POPS = 3; // the low two bits of a move's answer: waypoints reached
+    pub const DE_BLOCKED = 16; // it met something it may not walk through: the way is off
+};
 
 /// A goat's or pig's `flags`.
 pub const SF = struct {
@@ -314,6 +385,20 @@ pub const Tune = extern struct {
     Livestock_REGROW_DAYS: f64 = 12,
     Livestock_PATCH: f64 = 4,
     Dinosaur_NIGHT_SIGHT: f64 = 1,
+    Dinosaur_NIGHT_BURN: f64 = 1,
+    Dinosaur_DESPERATE: f64 = 1,
+    Dinosaur_DESPERATE_REST: f64 = 1,
+    Dinosaur_LAME_HEAL: f64 = 0,
+    Dinosaur_LAME_SLOW: f64 = 0,
+    Dinosaur_STAGGER_SLOW: f64 = 0,
+    Dinosaur_STALK_PACE: f64 = 1,
+    Dinosaur_QUICK_LEAST: f64 = 1,
+    Dinosaur_QUICK_MOST: f64 = 5,
+    Dinosaur_BRAKE: f64 = 1.6,
+    Dinosaur_STRIDE: f64 = 0.9,
+    Dinosaur_STEER: f64 = 0.45,
+    Dinosaur_POSE_NEAR: f64 = 70,
+    Dinosaur_POSE_FULL: f64 = 160,
 };
 pub const TUNE_N: usize = @sizeOf(Tune) / @sizeOf(f64);
 
@@ -574,6 +659,9 @@ pub const Animals = struct {
     recs: List(f64),
     hunt: List(Hunt),
     plans: List(i32), // from `stockMove`: (row, what) pairs
+    d_events: List(i32), // from `dinoNeeds` and `dinoMove`: (row, what) pairs
+    d_due: List(f32), // from `dinoDue`: (row, game time) pairs
+    d_shown: List(f32), // from `dinoDraw`: (row, level, pose time, yaw, x, y, z)
     wild: usize, // living goats and pigs outside any exhibit, as of the index
 
     pub fn init(self: *Animals) void {
@@ -602,6 +690,9 @@ pub const Animals = struct {
         self.recs = .{};
         self.hunt = .{};
         self.plans = .{};
+        self.d_events = .{};
+        self.d_due = .{};
+        self.d_shown = .{};
         self.wild = 0;
     }
     pub fn deinit(self: *Animals) void {
@@ -626,6 +717,9 @@ pub const Animals = struct {
         self.recs.deinit();
         self.hunt.deinit();
         self.plans.deinit();
+        self.d_events.deinit();
+        self.d_due.deinit();
+        self.d_shown.deinit();
     }
 
     // --- Rows in and out ---
@@ -706,7 +800,18 @@ pub const Animals = struct {
         self.dino_region.items[i] = -1;
         const d = self.dinoRow(i);
         d.target = -1.0;
+        d.skip = -1.0;
         d.growth = 1.0;
+        d.shown = 1.0;
+        d.health = 1.0;
+        d.life = 1.0e9;
+        d.meal = 1.0;
+        d.grow = 1.0;
+        d.starve = 90.0;
+        d.walk = 1.0;
+        d.run = 1.0;
+        d.girth = 1.0;
+        d.struck_t = 100.0;
         return @intCast(i);
     }
     pub fn dinoRemove(self: *Animals, id: i64, owner: u64) void {
@@ -800,6 +905,31 @@ pub const Animals = struct {
 
     // --- The index ---
 
+    /// A dinosaur's bits in the index: what its script keeps in `flags`
+    /// (dead, carried, carnivore, male, stalking, after livestock) and what
+    /// follows from its row (its state, size, speed and the ground under it).
+    pub fn dinoBits(self: *const Animals, d: *const Dino, g: Ground) u32 {
+        _ = self;
+        const f = bits(d.flags);
+        var e: u32 = f & (sp.DEAD | sp.CARRIED | sp.CARNIVORE | sp.MALE | sp.GONE);
+        if (d.growth >= 0.5) e |= sp.GROWN;
+        if (d.armed != 0 and d.growth > 0.7) e |= sp.GUARD;
+        if (d.speed > 0.05) e |= sp.MOVING;
+        const st: i32 = @intFromFloat(d.state);
+        switch (st) {
+            DS.DS_SLEEP => e |= sp.ASLEEP,
+            DS.DS_DOZE => e |= sp.DOZING,
+            DS.DS_FLEE => e |= sp.FLEEING,
+            DS.DS_BASK => e |= sp.BASKING,
+            DS.DS_HUNT => e |= sp.HUNTING | (f & (sp.STALKING | sp.AFTER_STOCK)),
+            else => {},
+        }
+        const cx = g.cellOf(d.x);
+        const cz = g.cellOf(d.z);
+        if (g.inBounds(cx, cz) and g.m.isWater(cx, cz) and g.m.bridgeAt(cx, cz) == 0) e |= sp.IN_WATER;
+        return e;
+    }
+
     /// A new picture of where every animal is. The rows let go since the last
     /// one are freed first.
     pub fn buildIndex(self: *Animals) void {
@@ -814,7 +944,7 @@ pub const Animals = struct {
             const f = bits(d.flags);
             if (f & sp.GONE != 0) continue;
             self.dino_region.items[i] = g.regionOf(d.x, d.z);
-            self.index.add(d.x, d.z, sp.DINO, i, f & 0xFFFF);
+            self.index.add(d.x, d.z, sp.DINO, i, self.dinoBits(d, g));
         }
         var wild: usize = 0;
         i = 0;
@@ -1001,7 +1131,7 @@ pub const Animals = struct {
             if (k == sp.DINO) {
                 // What it is doing now, not when the index was built.
                 const d = self.dinoRow(e.row());
-                const df = bits(d.flags);
+                const df = self.dinoBits(d, Ground.now()); // what it is doing now
                 if (df & (sp.GONE | sp.DEAD | sp.CARRIED) != 0) continue;
                 const dx = d.x - a.x;
                 const dz = d.z - a.z;
@@ -1422,7 +1552,7 @@ pub const Animals = struct {
         while (it.next()) |e| {
             if (e.kind() != sp.DINO) continue;
             const d = self.dinoRow(e.row());
-            const df = bits(d.flags);
+            const df = self.dinoBits(d, Ground.now()); // what it is doing now
             if (df & (sp.GONE | sp.DEAD | sp.CARRIED | sp.ASLEEP | sp.IN_WATER) != 0) continue;
             var off_x = a.x - d.x;
             var off_z = a.z - d.z;
@@ -1752,6 +1882,334 @@ pub const Animals = struct {
         const r2: f32 = @floatCast(r * r);
         while (it.next()) |e| {
             if (sp.wanted(e, 1 << sp.DINO, need, skip | sp.GONE) and it.dist2(e) < r2) out.push(@intCast(e.row()));
+        }
+    }
+
+    /// Dinosaur._look_out: which way a dinosaur at (x, z) gives ground to the
+    /// dinosaurs it is about to walk into, longer the more they overlap (1
+    /// at most). `skip` is the row of the one it is making for, or -1.
+    pub fn dinoShy(self: *Animals, row: usize, x: f64, z: f64, girth: f64, skip: i64) [2]f64 {
+        var sx: f64 = 0;
+        var sz: f64 = 0;
+        var it = self.index.near(x, z, (girth + 6.0) * 1.1);
+        while (it.next()) |e| {
+            if (e.kind() != sp.DINO or e.row() == row or @as(i64, @intCast(e.row())) == skip) continue;
+            if (e.flags & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) continue;
+            const o = self.dinoRow(e.row());
+            var dx = x - o.x;
+            var dz = z - o.z;
+            const room = (girth + o.girth) * 1.1;
+            if (@abs(dx) > room or @abs(dz) > room) continue;
+            var d = hyp(dx, dz);
+            if (d >= room) continue;
+            if (d < 0.05) {
+                const a = @as(f64, @floatFromInt(row % 628)) * 0.01;
+                dx = @cos(a);
+                dz = @sin(a);
+                d = 1.0;
+            }
+            const w = (1.0 - @min(d, room) / room) / d;
+            sx += dx * w;
+            sz += dz * w;
+        }
+        const len = hyp(sx, sz);
+        if (len > 1.0) {
+            sx /= len;
+            sz /= len;
+        }
+        return .{ sx, sz };
+    }
+
+    // --- Dinosaurs: needs, walking, drawing ---
+
+    /// Dinosaur._update_needs for every living dinosaur: hunger and thirst
+    /// grow, it ages and grows up, its timers run down, and its health goes
+    /// by how it fares. Fills `d_events` with (row, `DE`) pairs for those
+    /// whose script has something to do.
+    pub fn dinoNeeds(self: *Animals, dt: f64) void {
+        self.d_events.clear();
+        var i: usize = 0;
+        while (i < self.dinos.slots) : (i += 1) {
+            if (self.d_live[i] == 0) continue;
+            const what = self.needsOne(self.dinoRow(i), dt);
+            if (what != 0) {
+                self.d_events.push(@intCast(i));
+                self.d_events.push(what);
+            }
+        }
+    }
+    pub fn needsOne(self: *Animals, d: *Dino, dt: f64) i32 {
+        const t = &self.tune;
+        const f = bits(d.flags);
+        if (f & (sp.DEAD | sp.GONE) != 0) return 0;
+        const st: i32 = @intFromFloat(d.state);
+        const asleep = st == DS.DS_SLEEP;
+        const slow: f64 = if (asleep) 0.3 else 1.0; // thirst only
+        // A day's food a day, asleep or not. Asleep through a reserve's night
+        // it burns less.
+        const burn: f64 = if (self.env.reserve and (asleep or st == DS.DS_DOZE) and self.env.dark) t.Dinosaur_NIGHT_BURN else 1.0;
+        const day = @max(1.0, t.Game_DAY_LENGTH);
+        d.hunger = @min(1.0, d.hunger + burn * dt / (@max(0.01, d.meal) * day));
+        d.thirst = @min(1.0, d.thirst + d.thirst_rate * dt * slow);
+        const day_dt = dt / day;
+        d.age += day_dt;
+        d.beaten = @max(0.0, d.beaten - day_dt);
+        d.fight_cool = @max(0.0, d.fight_cool - dt);
+        const desperate = self.env.reserve and d.growth > 0.3 and (d.hunger > t.Dinosaur_DESPERATE or (f & sp.CARNIVORE == 0 and d.thirst > t.Dinosaur_DESPERATE));
+        d.hunt_rest = @max(0.0, d.hunt_rest - dt * (if (desperate) t.Dinosaur_DESPERATE_REST else 1.0));
+        d.raid_rest = @max(0.0, d.raid_rest - dt);
+        d.prowl_t = @max(0.0, d.prowl_t - dt);
+        d.shun_t = @max(0.0, d.shun_t - dt);
+        d.struck_t += dt;
+        d.stagger = @max(0.0, d.stagger - dt);
+        if (d.lame > 0.0) d.lame = @max(0.0, d.lame - dt * t.Dinosaur_LAME_HEAL / day);
+        var what: i32 = 0;
+        if (d.growth < 1.0) {
+            d.growth = @min(1.0, d.growth + day_dt / @max(0.01, d.grow));
+            if (d.growth >= 1.0 or d.growth - d.shown >= 0.004) {
+                d.shown = d.growth;
+                what = DE.DE_GREW;
+            }
+        }
+        if (self.env.reserve and d.hunger >= 1.0 and d.thirst < 1.0) {
+            d.health -= dt / @max(1.0, d.starve); // a wild animal lasts longer on an empty stomach
+        } else if (d.hunger >= 1.0 or d.thirst >= 1.0) {
+            d.health -= dt / 90.0;
+        } else if (bits(d.dflags) & DF.DF_SICK != 0) {
+            d.health -= dt / 420.0;
+        } else if (d.hunger < 0.7 and d.thirst < 0.7) {
+            d.health = @min(1.0, d.health + dt / 240.0);
+        }
+        if (d.health <= 0.0 or d.age > d.life) what = DE.DE_END;
+        return what;
+    }
+
+    /// The dinosaurs whose script steps them this tick, with the game time
+    /// each has waited: all of them every tick, but one out of view in a
+    /// reserve every third tick and a carcass once a second. (row, time) pairs in `d_due`.
+    pub fn dinoDue(self: *Animals, dt: f64, tick: u64) void {
+        self.d_due.clear();
+        var i: usize = 0;
+        while (i < self.dinos.slots) : (i += 1) {
+            if (self.d_live[i] == 0) continue;
+            const d = self.dinoRow(i);
+            const f = bits(d.flags);
+            if (f & sp.GONE != 0) continue;
+            d.owed += dt;
+            const turn = tick +% @as(u64, @intFromFloat(@max(0.0, d.number)));
+            d.stag = 0.0;
+            if (f & sp.DEAD != 0) {
+                if (turn % 15 != 0) continue;
+            } else if (self.env.reserve and d.lod >= 3.0) {
+                d.stag = 1.0;
+                if (turn % 3 != 0) continue;
+            }
+            self.d_due.push(@floatFromInt(i));
+            self.d_due.push(@floatCast(d.owed));
+            d.owed = 0.0;
+        }
+    }
+
+    /// Its script hands over the way it walks: `n` waypoints left and the
+    /// first two of them, and how it goes (`GO`). Good for this tick, or for
+    /// three when it lives in steps of three.
+    pub fn dinoGo(_: *Animals, d: *Dino, n: f64, w0x: f64, w0z: f64, w1x: f64, w1z: f64, go: f64) void {
+        d.route_n = n;
+        d.w0x = w0x;
+        d.w0z = w0z;
+        d.w1x = w1x;
+        d.w1z = w1z;
+        d.wn = @min(n, 2.0);
+        d.go = go;
+        d.lease = if (d.stag != 0.0) 3.0 else 1.0;
+    }
+
+    /// Every dinosaur on its feet walks its way for a tick (Dinosaur._move).
+    /// Fills `d_events` with (row, `DE`) pairs: waypoints reached, the way blocked.
+    pub fn dinoMove(self: *Animals, dt: f64) void {
+        self.d_events.clear();
+        const g = Ground.now();
+        var i: usize = 0;
+        while (i < self.dinos.slots) : (i += 1) {
+            if (self.d_live[i] == 0) continue;
+            const d = self.dinoRow(i);
+            if (d.lease <= 0.0) continue;
+            d.lease -= 1.0;
+            const what = self.walkOne(d, i, dt, g);
+            if (what != 0) {
+                self.d_events.push(@intCast(i));
+                self.d_events.push(what);
+            }
+        }
+    }
+    /// One dinosaur's walking for `dt`, in steps short enough that it steers
+    /// and reaches its waypoints as it would at a good frame rate.
+    pub fn walkOne(self: *Animals, d: *Dino, row: usize, dt: f64, g: Ground) i32 {
+        const f = bits(d.flags);
+        if (f & (sp.DEAD | sp.CARRIED | sp.GONE) != 0) return 0;
+        if (@as(i32, @intFromFloat(d.state)) == DS.DS_SLEEP) return 0;
+        var what: i32 = 0;
+        var left = dt;
+        while (left > 0.0) {
+            const h = @min(left, self.tune.Dinosaur_STEER / @max(d.speed, 3.0));
+            left -= h;
+            what = self.walkStep(d, row, h, g, what);
+        }
+        return what;
+    }
+    fn walkStep(self: *Animals, d: *Dino, row: usize, dt: f64, g: Ground, so_far: i32) i32 {
+        const t = &self.tune;
+        var what = so_far;
+        var want: f64 = 0.0;
+        d.shy_t -= dt;
+        if (d.shy_t <= 0.0) {
+            d.shy_t = 0.25;
+            const v = self.dinoShy(row, d.x, d.z, d.girth, @intFromFloat(d.skip));
+            d.shy_x = v[0];
+            d.shy_z = v[1];
+        }
+        const shy = d.shy_x != 0.0 or d.shy_z != 0.0;
+        // Past the two waypoints it knows it waits for its script to say more.
+        const known = d.route_n > 0.0 and d.wn > 0.0;
+        if (!known and d.speed < 0.01 and !shy) return what; // standing still with room round it
+        const st: i32 = @intFromFloat(d.state);
+        const go = bits(d.go);
+        const run = go & GO.GO_RUN != 0;
+        var dist: f64 = 0.0;
+        if (known) {
+            const tx = d.w0x - d.x;
+            const tz = d.w0z - d.z;
+            dist = hyp(tx, tz);
+            if (dist < 0.8) {
+                d.route_n -= 1.0;
+                d.wn -= 1.0;
+                d.w0x = d.w1x;
+                d.w0z = d.w1z;
+                what += 1;
+            } else {
+                want = if (run) d.run else d.walk * (if (go & GO.GO_STALK != 0) t.Dinosaur_STALK_PACE else 1.0);
+                want *= lerp(0.6, 1.0, d.growth) * (if (bits(d.dflags) & DF.DF_SICK != 0) @as(f64, 0.6) else 1.0) * self.vigorOf(d);
+                if (d.stagger > 0.0) want *= 1.0 - t.Dinosaur_STAGGER_SLOW * clamp(d.stagger / 0.4, 0.0, 1.0);
+                // Steers round animals in its way instead of walking through
+                // them, and slows while it is close to one ahead.
+                var ax = tx / dist;
+                var az = tz / dist;
+                if (shy and !run) {
+                    const ahead = -(d.shy_x * ax + d.shy_z * az); // > 0: they are in front
+                    ax += d.shy_x * 1.4;
+                    az += d.shy_z * 1.4;
+                    const len = hyp(ax, az);
+                    if (len > 1.0e-9) {
+                        ax /= len;
+                        az /= len;
+                    }
+                    want *= 1.0 - 0.5 * clamp(ahead, 0.0, 1.0);
+                }
+                const diff = wrapPi(std.math.atan2(ax, az) - d.heading);
+                // Big animals come round slowly, and a running one swings wider.
+                const agility = clamp(3.4 - d.girth * 0.55, 1.5, 3.2) * (if (run) @as(f64, 0.8) else 1.0);
+                d.heading += clamp(diff, -agility * dt, agility * dt);
+                want *= @max(0.15, (@sin(d.heading) * tx + @cos(d.heading) * tz) / dist);
+            }
+        } else if (hyp(d.shy_x, d.shy_z) > 0.3 and (st == DS.DS_IDLE or st == DS.DS_WATCH or st == DS.DS_GREET)) {
+            // Standing on top of another: turn away and take a few steps clear.
+            const diff = wrapPi(std.math.atan2(d.shy_x, d.shy_z) - d.heading);
+            d.heading += clamp(diff, -2.0 * dt, 2.0 * dt);
+            if (@abs(diff) < 1.0) want = d.walk * 0.5;
+        }
+        // Weight: a big animal gathers way slowly and takes longer to pull
+        // up, and a walking one eases down as it comes to the end of its way.
+        const gain = clamp(6.5 / (0.5 + d.girth), t.Dinosaur_QUICK_LEAST, t.Dinosaur_QUICK_MOST);
+        const brake = if (gain < t.Dinosaur_QUICK_MOST) @max(gain * t.Dinosaur_BRAKE, 2.0) else gain;
+        if (want > 0.0 and d.route_n == 1.0 and !(st == DS.DS_HUNT or st == DS.DS_FLEE or st == DS.DS_FIGHT or st == DS.DS_DEFEND or st == DS.DS_PLAY)) {
+            const room = @max(0.0, dist - 0.8);
+            want = @min(want, @sqrt(2.0 * brake * room) + 0.35);
+        }
+        d.speed = moveToward(d.speed, want, (if (want > d.speed) gain else brake) * dt);
+        if (d.speed > 0.01) {
+            // In strides of under half a cell, each checked, so that a
+            // running animal never passes a fence it did not touch.
+            const fx = @sin(d.heading);
+            const fz = @cos(d.heading);
+            var left = d.speed * dt;
+            while (left > 0.0) {
+                const stride = @min(left, t.Dinosaur_STRIDE);
+                left -= stride;
+                const nx = d.x + fx * stride;
+                const nz = d.z + fz * stride;
+                if (!g.m.mayStep(g.cellOf(d.x), g.cellOf(d.z), g.cellOf(nx), g.cellOf(nz))) {
+                    d.speed = 0.0;
+                    d.route_n = 0.0;
+                    d.wn = 0.0;
+                    what |= DE.DE_BLOCKED;
+                    break;
+                }
+                d.x = nx;
+                d.z = nz;
+            }
+        }
+        d.y = g.m.roadY(d.x, d.z);
+        return what;
+    }
+    /// Dinosaur.vigor: how much of its speed and strength it has, by its
+    /// age (a reserve's old), its health, an empty stomach and a lame leg.
+    pub fn vigorOf(self: *const Animals, d: *const Dino) f64 {
+        var old: f64 = 1.0;
+        if (self.env.reserve) old = lerp(1.0, 0.65, clamp((d.age / @max(0.01, d.life) - 0.8) / 0.2, 0.0, 1.0));
+        const hurt = lerp(0.55, 1.0, clamp(d.health / 0.6, 0.0, 1.0));
+        const weak: f64 = if (@max(d.hunger, d.thirst) >= 0.95) 0.8 else 1.0;
+        return @min(old, @min(hurt, weak)) * (1.0 - self.tune.Dinosaur_LAME_SLOW * d.lame);
+    }
+
+    /// A frame: how closely each dinosaur is watched, the time to pose its
+    /// skeleton by, and where it is drawn between the last tick's start and
+    /// its end. Fills `d_shown` with (row, level, pose time, yaw, x, y, z)
+    /// for those in view or due a pose.
+    pub fn dinoDraw(self: *Animals, eye: [3]f64, fwd: [3]f64, far: f64, cam: bool, alpha: f64, frame: u64, dt: f64) void {
+        self.d_shown.clear();
+        const t = &self.tune;
+        var i: usize = 0;
+        while (i < self.dinos.slots) : (i += 1) {
+            if (self.d_live[i] == 0) continue;
+            const d = self.dinoRow(i);
+            if (bits(d.flags) & sp.GONE != 0) continue;
+            var lod: f64 = 0.0;
+            if (cam) {
+                const tx = d.x - eye[0];
+                const ty = d.y - eye[1];
+                const tz = d.z - eye[2];
+                const d2 = tx * tx + ty * ty + tz * tz;
+                if (d2 >= t.Dinosaur_POSE_NEAR * t.Dinosaur_POSE_NEAR) {
+                    if (d2 > far * far or tx * fwd[0] + ty * fwd[1] + tz * fwd[2] < 0.2 * @sqrt(d2)) {
+                        lod = 3.0;
+                    } else {
+                        lod = if (d2 > t.Dinosaur_POSE_FULL * t.Dinosaur_POSE_FULL) 2.0 else 1.0;
+                    }
+                }
+            }
+            d.lod = lod;
+            var adt = dt;
+            if (lod >= 2.0) {
+                d.pose_owed += dt;
+                const every: u64 = if (lod >= 3.0) 30 else 3;
+                if ((frame +% @as(u64, @intFromFloat(@max(0.0, d.number)))) % every != 0) {
+                    adt = 0.0;
+                } else {
+                    adt = @min(d.pose_owed, 0.5);
+                    d.pose_owed = 0.0;
+                }
+            }
+            if (lod >= 3.0 and adt <= 0.0) continue;
+            const a = clamp(alpha, 0.0, 1.0);
+            const carried = bits(d.flags) & sp.CARRIED != 0;
+            self.d_shown.push(@floatFromInt(i));
+            self.d_shown.push(@floatCast(lod));
+            self.d_shown.push(@floatCast(adt));
+            self.d_shown.push(@floatCast(lerpAngle(d.pheading, d.heading, a)));
+            // A carried animal is where its carrier has it.
+            self.d_shown.push(@floatCast(if (carried) d.x else lerp(d.px, d.x, a)));
+            self.d_shown.push(@floatCast(if (carried) d.y else lerp(d.py, d.y, a)));
+            self.d_shown.push(@floatCast(if (carried) d.z else lerp(d.pz, d.z, a)));
         }
     }
 

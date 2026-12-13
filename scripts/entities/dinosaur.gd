@@ -15,6 +15,14 @@ const STATE_NAMES: Array[String] = [
 ]
 
 var row := -1            # its row in the native library (`Animals.dinos`), -1 once let go
+## The library's side of it (docs/perf/animals.md). Its place is the node's
+## and the row's alike: the library walks it and takes in where other code
+## puts the node. Hunger, thirst, health, age, growth, heading, speed and the
+## timers below marked "row" are properties over the row, which the library
+## steps for every dinosaur at once (`Herd`). What it must know at once of the
+## rest (`state`, `dead`, `carried`, `sick`, `stalking`, `_target`) is written
+## through by their setters.
+var _k: AnimalKernel = Animals.K
 var water_habitat: WaterHabitat
 var routine: DinoRoutine
 var species := ""
@@ -25,16 +33,42 @@ var display_name := ""
 var custom_name := ""
 var number := 0
 var variant := 0
-var hunger := 0.2
-var thirst := 0.2
+var hunger: float:   # row
+	get:
+		return _k.dget(row, Animals.D_HUNGER)
+	set(v):
+		_k.dset(row, Animals.D_HUNGER, v)
+var thirst: float:   # row
+	get:
+		return _k.dget(row, Animals.D_THIRST)
+	set(v):
+		_k.dset(row, Animals.D_THIRST, v)
 var _thirst_warned := false
 var comfort := 0.8
-var health := 1.0
-var growth := 1.0        # 0..1, hatchling to adult
+var health: float:   # row
+	get:
+		return _k.dget(row, Animals.D_HEALTH)
+	set(v):
+		_k.dset(row, Animals.D_HEALTH, v)
+var growth: float:   # row: 0..1, hatchling to adult
+	get:
+		return _k.dget(row, Animals.D_GROWTH)
+	set(v):
+		_k.dset(row, Animals.D_GROWTH, v)
 var hatched := false     # came out of an egg here (it started small), rather than arriving grown
-var age := 0.0           # days
-var genome := 1.0        # 0.5..1, fixed at hatching
-var life_factor := 1.0   # this animal's natural lifespan relative to its species
+var age: float:   # row: days
+	get:
+		return _k.dget(row, Animals.D_AGE)
+	set(v):
+		_k.dset(row, Animals.D_AGE, v)
+var genome := 1.0:        # 0.5..1, fixed at hatching
+	set(v):
+		genome = v
+		_set_life()
+var life_factor := 1.0:   # this animal's natural lifespan relative to its species
+	set(v):
+		life_factor = v
+		_set_life()
 ## Its own build and pace relative to its species (Matt, 2026-12-10: variation
 ## within a species, inherited). A bigger animal weighs more, takes more
 ## killing and eats more. `life_factor` is the third trait. In a reserve a
@@ -44,14 +78,24 @@ var pace := 1.0
 var sire := -1           # its father's number (reserve hatchlings)
 const TRAIT_LOW := 0.8
 const TRAIT_HIGH := 1.25
-var sick := false
-var state := State.IDLE
+var sick := false:
+	set(v):
+		sick = v
+		_k.dput(row, Animals.D_DFLAGS, Animals.DF_SICK, int(v))
+var state := State.IDLE:
+	set(v):
+		state = v
+		_k.dset(row, Animals.D_STATE, v)
 var loose := false
 var dead := false:
 	set(value):
 		dead = value
 		changes += 1
-var carried := false     # riding in a ranger jeep
+		_k.dput(row, Animals.D_FLAGS, Animals.E_DEAD, int(value))
+var carried := false:     # riding in a ranger jeep
+	set(v):
+		carried = v
+		_k.dput(row, Animals.D_FLAGS, Animals.E_CARRIED, int(v))
 var carcass := 0.0
 var cause_of_death := ""
 var sleep_left := 0.0
@@ -69,7 +113,18 @@ var _fx_t := 0.0
 var _route: Array[Vector3] = []
 var _route_version := -1
 var _goal_cell := ParkMap.NO_CELL
-var _target = null                 # Dinosaur, Visitor or Building, depending on state
+var _target = null:                 # Dinosaur, Visitor or Building, depending on state
+	set(v):
+		_target = v
+		# The library hears of a goat or pig it hunts and of a dinosaur it makes for.
+		var stock_row := -1
+		var dino_row := -1
+		if v != null and is_instance_valid(v):
+			if v is Stock:
+				stock_row = (v as Stock).row
+			elif v is Dinosaur:
+				dino_row = (v as Dinosaur).row
+		_k.dino_target(row, stock_row, dino_row)
 var _browse_tree := ParkMap.NO_CELL
 var _food_kind := ""               # "feeder", "carcass", "goat" or "browse"
 ## Swimmers: kilograms of fish eaten less kilograms of goat, kept within a day's food
@@ -81,10 +136,18 @@ var fish_poor := 0.0
 ## Shot in a leg (Matt, 2026-12-12: a leg hit slows them): 0..LAME_MAX, takes
 ## LAME_SLOW of that share off its speed (`vigor`) and shows as a limp
 ## (DinoModel.limp). It heals off at LAME_HEAL a game day. Saved.
-var lame := 0.0
+var lame: float:   # row
+	get:
+		return _k.dget(row, Animals.D_LAME)
+	set(v):
+		_k.dset(row, Animals.D_LAME, v)
 ## Seconds left of the stumble after any bullet hit: it all but stops, then
 ## goes on (STAGGER, longer for a heavier blow).
-var _stagger := 0.0
+var _stagger: float:   # row
+	get:
+		return _k.dget(row, Animals.D_STAGGER)
+	set(v):
+		_k.dset(row, Animals.D_STAGGER, v)
 const FISH_POOR := 90.0
 var _fish_misses := 0
 var _fish_flash := 0.0             # game-seconds the last catch still shows in its jaws
@@ -101,8 +164,16 @@ var _timer := 0.0
 var _think := 0.0
 var _repath := 0.0
 var _comfort_t := 0.0
-var _heading := 0.0
-var _speed := 0.0
+var _heading: float:   # row
+	get:
+		return _k.dget(row, Animals.D_HEADING)
+	set(v):
+		_k.dset(row, Animals.D_HEADING, v)
+var _speed: float:   # row
+	get:
+		return _k.dget(row, Animals.D_SPEED)
+	set(v):
+		_k.dset(row, Animals.D_SPEED, v)
 var _dead_time := 0.0
 var lonely := false                # a reserve's carcass with nothing alive near it (`Livestock` says)
 var vulture_t := 0.0               # game-seconds the vultures have had it to themselves
@@ -127,12 +198,12 @@ func _show_meat() -> void:
 	var k := lerpf(0.35, 1.0, meat_share())
 	model.scale = Vector3(model._size * k, model._size * lerpf(0.8, 1.0, meat_share()), model._size)
 var _look := Vector3.INF           # world point the head turns to
-## Which way to give ground to animals it is about to walk into (see _look_out).
-var _shy := Vector2.ZERO
-var _shy_t := 0.0
 var _turn := 0.0                   # smoothed turning rate, for the model
 ## Male or female. It matters only in a nature reserve (Wildlife), where they breed.
-var male := false
+var male := false:
+	set(v):
+		male = v
+		_k.dput(row, Animals.D_FLAGS, Animals.E_MALE, int(v))
 ## Nature reserve (Wildlife): its herd or pack (0: none yet), the herd it was
 ## driven from and may not rejoin, its mother's number, days toward a female's
 ## next clutch, days a beaten male keeps his head down, fights won.
@@ -140,24 +211,51 @@ var band := 0
 var exile := 0
 var mother := -1
 var breed_t := 0.0
-var beaten := 0.0
-var fight_cool := 0.0
+var beaten: float:   # row
+	get:
+		return _k.dget(row, Animals.D_BEATEN)
+	set(v):
+		_k.dset(row, Animals.D_BEATEN, v)
+var fight_cool: float:   # row
+	get:
+		return _k.dget(row, Animals.D_FIGHT_COOL)
+	set(v):
+		_k.dset(row, Animals.D_FIGHT_COOL, v)
 var wins := 0
 var kills := 0           # animals it has killed (reserve records, Wildlife.note_kill)
 var _hunt_t := 0.0
-var _hunt_rest := 0.0
-var _prowl_t := 0.0
+var _hunt_rest: float:   # row
+	get:
+		return _k.dget(row, Animals.D_HUNT_REST)
+	set(v):
+		_k.dset(row, Animals.D_HUNT_REST, v)
+var _prowl_t: float:   # row
+	get:
+		return _k.dget(row, Animals.D_PROWL_T)
+	set(v):
+		_k.dset(row, Animals.D_PROWL_T, v)
 var _mom: Dinosaur
 var _edge := 1.0                   # this fight's luck and strength
 var _roar_t := 0.0
 ## Hunting at a walk, low and unseen, until it is near enough to rush or its
 ## prey has seen it (see "Stalking"). Never saved: a loaded hunt is a chase.
-var stalking := false
+var stalking := false:
+	set(v):
+		stalking = v
+		_k.dput(row, Animals.D_FLAGS, Animals.E_STALKING, int(v))
 var _stalk_t := 0.0
 ## The kill a stronger animal drove it from, and for how long it keeps off it.
 var _shunned: Object = null
-var _shun_t := 0.0
-var _struck_t := 100.0             # game-seconds since a defender last struck it
+var _shun_t: float:   # row
+	get:
+		return _k.dget(row, Animals.D_SHUN_T)
+	set(v):
+		_k.dset(row, Animals.D_SHUN_T, v)
+var _struck_t: float:   # row: game-seconds since a defender last struck it
+	get:
+		return _k.dget(row, Animals.D_STRUCK_T)
+	set(v):
+		_k.dset(row, Animals.D_STRUCK_T, v)
 var _think_n := 0                  # decisions made (some things are looked at only every few)
 var _nest: Dictionary = {}         # the nest it is raiding
 var _egg_t := 0.0
@@ -188,7 +286,7 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	model = DinoModel.new()
 	add_child(model)
 	model.build(sp, data, variant)
-	model.set_size(size())
+	_fill_row()
 	Game.set_view_range(self)
 	position = pos
 	_heading = randf() * TAU
@@ -196,6 +294,44 @@ func setup(sp: String, pos: Vector3, num: int, genome_value := 1.0, growth_value
 	_think = randf()
 	hunger = randf_range(0.1, 0.3)
 	thirst = randf_range(0.1, 0.3)
+
+
+## What the library must know of it that seldom changes: who it is, its
+## speeds, how fast it hungers, thirsts and grows, how long it lives, and its
+## size. After `setup`, a load, and when its traits are set (Wildlife.inherit).
+func _fill_row() -> void:
+	var k := _k
+	k.dset(row, Animals.D_NUMBER, number)
+	k.dput(row, Animals.D_FLAGS, Animals.E_CARNIVORE, int(carnivore))
+	k.dput(row, Animals.D_FLAGS, Animals.E_MALE, int(male))
+	k.dset(row, Animals.D_WALK, float(data["walk_speed"]))
+	var run := float(data["run_speed"])
+	if Game.reserve:
+		run = Wildlife.run_speed(species, run)
+	k.dset(row, Animals.D_RUN, run * pace)
+	k.dset(row, Animals.D_MEAL, float(data["meal"]))
+	k.dset(row, Animals.D_THIRST_RATE, float(data["thirst_rate"]) * (Wildlife.THIRST if Game.reserve else 1.0))
+	k.dset(row, Animals.D_GROW, Wildlife.grow_days(species) if Game.reserve else Game.GROW_DAYS)
+	k.dset(row, Animals.D_STARVE, Wildlife.STARVE_HUNTER if carnivore and float(data["mass"]) >= Wildlife.BIG_HUNTER else Wildlife.STARVE)
+	k.dset(row, Animals.D_ARMED, float(float(data["defense"]) >= STAND))
+	_set_life()
+	_resize()
+	Animals.stale = true
+
+
+## Its days, for the library (`lifespan`).
+func _set_life() -> void:
+	if row >= 0 and not data.is_empty():
+		_k.dset(row, Animals.D_LIFE, lifespan())
+
+
+## Sizes the model to its growth and tells the library how wide it stands.
+func _resize() -> void:
+	if model == null:
+		return
+	model.set_size(size())
+	_k.dset(row, Animals.D_GIRTH, girth())
+	_k.dset(row, Animals.D_SHOWN, growth)
 
 
 const NAME_MAX := 24
@@ -270,7 +406,7 @@ func load_dict(d: Dictionary) -> void:
 	pace = float(d.get("pace", pace))
 	sire = int(d.get("sire", -1))
 	if model != null:
-		model.set_size(size())
+		_fill_row()
 	sick = bool(d.get("sick", false))
 	stray_why = String(d.get("stray", ""))
 	var h: Array = d.get("home", [-1, -1])
@@ -567,8 +703,8 @@ func exhibit_region() -> int:
 
 ## Standing or swimming in open water (not up on a bridge).
 func _in_water() -> bool:
-	var c := cell()
-	return Game.map.is_water(c) and not Game.map.is_bridge(c)
+	var at := position
+	return _k.wet(at.x, at.z) != 0
 
 
 ## Swimmers: only species with `"aquatic"`.
@@ -706,11 +842,92 @@ func comfort_notes() -> Array[String]:
 var _comfort_notes: Array[String] = []
 
 
-# --- Frame update ------------------------------------------------------------
+# --- The tick and the frame ---------------------------------------------------
 
+## The dinosaurs' system on the simulation tick (`Sim`, slot "animals";
+## `Livestock._ready` registers `Dinosaur.herd` for each park), see
+## docs/perf/animals.md. A tick: the library takes in where every animal
+## stands and builds the index (`Livestock.begin_tick`), steps every
+## dinosaur's needs and timers, says which are due a step of their own
+## script (`_live`: decisions and what each state does), and then walks
+## every one that is on its feet. A frame: the library places each dinosaur
+## in view between the last tick's start and its end, and those are posed.
+class Herd extends RefCounted:
+	func sim_tick(dt: float) -> void:
+		var stock: Variant = Game.livestock
+		if is_instance_valid(stock):
+			(stock as Livestock).begin_tick(dt)
+		var k := Animals.kernel()
+		var ev := k.dino_needs(dt)
+		var i := 0
+		while i < ev.size():
+			var d := Animals.dino_of(ev[i])
+			if d != null:
+				d._needs_event(ev[i + 1])
+			i += 2
+		var due := k.dino_due(dt, Sim.tick)
+		Dinosaur._batch = true
+		i = 0
+		while i < due.size():
+			var d := Animals.dino_of(int(due[i]))
+			if d != null and d.is_inside_tree() and not d.is_queued_for_deletion():
+				d.sim_tick(due[i + 1])
+			i += 2
+		Dinosaur._batch = false
+		ev = k.dino_move(dt)
+		i = 0
+		while i < ev.size():
+			var d := Animals.dino_of(ev[i])
+			if d != null:
+				d._moved(ev[i + 1])
+			i += 2
+
+	func draw_frame(delta: float, alpha: float) -> void:
+		var dt := Game.sim_dt(delta)
+		var tree := Engine.get_main_loop() as SceneTree
+		var cam := tree.root.get_camera_3d() if tree != null else null
+		var eye := cam.global_position if cam != null else Vector3.ZERO
+		var fwd := -cam.global_transform.basis.z if cam != null else Vector3.FORWARD
+		var shown := Animals.kernel().dino_draw(eye, fwd, Settings.view_distance(), int(cam != null), alpha, Engine.get_process_frames(), dt)
+		var i := 0
+		while i < shown.size():
+			var d := Animals.dino_of(int(shown[i]))
+			if d != null and d.is_inside_tree():
+				d._lod = int(shown[i + 1])
+				if not d.carried:
+					d.rotation.y = shown[i + 3]
+				if dt > 0.0 and d.model != null:
+					d._pose(dt, shown[i + 2])
+			i += 7
+
+
+static var herd := Herd.new()
+## True while `Herd` steps every dinosaur: what each hands the library to
+## walk is walked for all of them afterward. Otherwise (a test stepping one
+## by hand) `_move` walks it at once.
+static var _batch := false
+var _drawn_yaw := 0.0
+static var _hand_t := 0.0
+## The index is as of the tick's start. Asked outside the dinosaurs' tick (a
+## test, a shot heard) it is made anew first.
+static func _fresh() -> void:
+	if not _batch:
+		Animals.refresh()
+
+
+## The first two waypoints of its way as it last handed them to the library.
+var _w0 := Vector3.ZERO
+var _w1 := Vector3.ZERO
+
+
+func _ready() -> void:
+	# It steps on the tick (`Herd`), not by the engine's frames. `_process`
+	# is kept for the tests that step one animal by hand.
+	set_process(false)
+
+
+## A test steps one animal by hand: its needs, its tick, then its pose.
 func _process(delta: float) -> void:
-	# What it was after may have been freed (a carcass eaten up or rotted away,
-	# an animal removed): forget it before anything reads it.
 	if _target != null and not is_instance_valid(_target):
 		_target = null
 	if _shunned != null and not is_instance_valid(_shunned):
@@ -718,14 +935,69 @@ func _process(delta: float) -> void:
 	var dt := Game.sim_dt(delta)
 	if dt <= 0.0:
 		return
-	_lod = _watch_level()
-	if _lod == 3 and Game.reserve:
-		_sim_owed += dt
-		if (Engine.get_process_frames() + number) % 3 != 0:
-			return
-		dt = _sim_owed
-		_sim_owed = 0.0
-	var adt := _pose_dt(dt)
+	# The index of who stands where, as fresh as a tick's a few times a second.
+	_hand_t -= dt
+	if _hand_t <= 0.0 or Animals.stale:
+		_hand_t = 0.2
+		Animals.refresh()
+	if not dead:
+		_needs_event(_k.dino_needs_row(row, dt))
+	_live(dt)
+	if is_queued_for_deletion() or row < 0:
+		return
+	rotation.y = _heading
+	_lod = 0
+	_pose(dt, dt)
+
+
+## One tick of its own script: what it decides and what its state has it do.
+## `dt` is the game time since its last (a tick, or more for one that is
+## stepped less often, see `AnimalKernel.dino_due`).
+func sim_tick(dt: float) -> void:
+	# What it was after may have been freed (a carcass eaten up or rotted away,
+	# an animal removed): forget it before anything reads it.
+	if _target != null and not is_instance_valid(_target):
+		_target = null
+	if _shunned != null and not is_instance_valid(_shunned):
+		_shunned = null
+	if dt > 0.0:
+		_live(dt)
+
+
+## The library found it grown enough to show (1) or at the end of its
+## strength or its days (2): `AnimalKernel.dino_needs`.
+func _needs_event(what: int) -> void:
+	if what == Animals.DE_GREW:
+		_resize()
+	elif what == Animals.DE_END and not dead:
+		if health > 0.0:
+			die("old age")
+		elif hunger >= 1.0:
+			die("starvation")
+		elif thirst >= 1.0:
+			die("dehydration")
+		elif sick:
+			die("illness")
+		else:
+			die("its injuries")
+
+
+## The library walked it (`AnimalKernel.dino_move`): the waypoints it
+## reached come off its way, and a way it could not walk is given up.
+func _moved(what: int) -> void:
+	var pops := what & Animals.DE_POPS
+	while pops > 0 and not _route.is_empty():
+		var w := _route[0]
+		if absf(w.x - _w0.x) > 0.01 or absf(w.z - _w0.z) > 0.01:
+			break   # its way was changed since: these are other waypoints
+		_route.pop_front()
+		_w0 = _w1
+		pops -= 1
+	if what & Animals.DE_BLOCKED:
+		_route.clear()
+
+
+func _live(dt: float) -> void:
 	if flight != null and flight.active:
 		if carried:
 			flight.land(self)
@@ -735,7 +1007,7 @@ func _process(delta: float) -> void:
 			# nothing else happens to it until it is down.
 			flight.come_down(self, dead or state in [State.SLEEP, State.DOZE])
 		if flight.falling:
-			flight.step(self, dt, adt)
+			flight.step(self, dt, dt)
 			if flight.active:
 				return
 	if dead:
@@ -750,15 +1022,10 @@ func _process(delta: float) -> void:
 			# for anyone. At VULTURE_KG a second (later the same day: a big
 			# carcass is no longer gone in a minute and a half).
 			Livestock.take_meat(self, VULTURE_KG * dt)
-		if adt > 0.0:
-			model.animate(adt, 0.0, false, 0.0, false)
-		_show_meat()
 		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * spoil_days():
 			remove()
 		return
-	_update_needs(dt)
-	if dead:
-		return
+	_after_needs(dt)
 	if carried:
 		return
 	routine.tick(dt)
@@ -773,19 +1040,13 @@ func _process(delta: float) -> void:
 			state = State.IDLE
 			darted = false
 			dart_dose = 0.0
-		if adt > 0.0:
-			model.animate(adt, 0.0, false, 0.0, true)
 		position.y = _surface_height()
 		return
 	water_habitat.cooldown = maxf(0.0, water_habitat.cooldown - dt)
-	_stagger = maxf(0.0, _stagger - dt)
-	if lame > 0.0:
-		lame = maxf(0.0, lame - dt * LAME_HEAL / Game.DAY_LENGTH)
-		model.limp = lame
 	fish_poor = maxf(0.0, fish_poor - dt)
 	_fish_flash = maxf(0.0, _fish_flash - dt)
 	if flight != null and flight.active:
-		flight.step(self, dt, adt)
+		flight.step(self, dt, dt)
 		return
 	if flight != null and state in STRAY_STATES and not _in_water() and Flight.wants_out(self, dt):
 		# Its water is fished out: it flies off to fish elsewhere (Flight "Why
@@ -812,20 +1073,65 @@ func _process(delta: float) -> void:
 			state = State.IDLE
 			_fish_cell = ParkMap.NO_CELL
 		position.y = _surface_height()
-		if adt > 0.0:
-			model.animate(adt, 0.0, true, 0.0, false)
-			model.fishing_pose(_fish_flash - 0.1 if _fish_flash > 0.1 else -1.0)
 		return
-	if _in_water() and state not in [State.SWIM, State.FISH, State.RETURN_BANK, State.WADE, State.AMBUSH]:
+	if _in_water() and state not in WATER_STATES:
 		# Woke up or was set down in the water: make for the bank.
 		state = State.RETURN_BANK
 		water_habitat.path.clear()
 		if water_habitat.mode == "":
 			water_habitat.mode = "swim" if swims() else "wade"
 			water_habitat._home_cell = home_cell
-	if state in [State.TO_SWIM, State.SWIM, State.FISH, State.RETURN_BANK, State.WADE, State.AMBUSH]:
+	if state in WATER_AND_TO:
 		water_habitat.step(self, dt)
 		position.y = _surface_height()
+		return
+	_think -= dt
+	if _think <= 0.0:
+		_think = randf_range(0.5, 0.9)
+		_think_n += 1
+		_decide()
+	if _answer_t >= 0.0:
+		_answer_t -= dt
+		if _answer_t < 0.0 and state in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE, State.WANDER, State.DOZE, State.WALLOW, State.BASK]:
+			_call_out_loud()
+	_act(dt)
+	_move(dt)
+
+
+## In the water or on the way out of it (`_live` leaves these to
+## `water_habitat`), and those with the way in.
+const WATER_STATES := [State.SWIM, State.FISH, State.RETURN_BANK, State.WADE, State.AMBUSH]
+const WATER_AND_TO := [State.TO_SWIM, State.SWIM, State.FISH, State.RETURN_BANK, State.WADE, State.AMBUSH]
+
+
+## The skeleton's pose and what it kicks up. `adt` is the time to pose it by
+## (0: leave it as it is).
+func _pose(dt: float, adt: float) -> void:
+	var yaw := rotation.y
+	var swing := wrapf(yaw - _drawn_yaw, -PI, PI)
+	_drawn_yaw = yaw
+	var limp := lame
+	if limp > 0.0 or model.limp > 0.0:
+		model.limp = limp
+	if flight != null and flight.active:
+		return   # shown by its flight
+	if dead:
+		if adt > 0.0:
+			model.animate(adt, 0.0, false, 0.0, false)
+		_show_meat()
+		return
+	if carried:
+		return
+	if state == State.SLEEP:
+		if adt > 0.0:
+			model.animate(adt, 0.0, false, 0.0, true)
+		return
+	if state == State.FISH and not swims():
+		if adt > 0.0:
+			model.animate(adt, 0.0, true, 0.0, false)
+			model.fishing_pose(_fish_flash - 0.1 if _fish_flash > 0.1 else -1.0)
+		return
+	if state in WATER_AND_TO:
 		var wet := _in_water()
 		var walk_f := _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"])))
 		if water_habitat.mode == "swim" or state == State.FISH:
@@ -842,51 +1148,41 @@ func _process(delta: float) -> void:
 				_fx_t = 0.55
 				Game.fx.splash(Vector3(position.x, Game.WATER_LEVEL, position.z), size() * maxf(0.7, float(data["bulk"])) * 0.6)
 		return
-	_think -= dt
-	if _think <= 0.0:
-		_think = randf_range(0.5, 0.9)
-		_think_n += 1
-		_decide()
-	if _answer_t >= 0.0:
-		_answer_t -= dt
-		if _answer_t < 0.0 and state in [State.IDLE, State.WATCH, State.PATROL, State.INVESTIGATE, State.WANDER, State.DOZE, State.WALLOW, State.BASK]:
-			_call_out_loud()
-	_act(dt)
-	var was := _heading
-	_move(dt)
-	_turn = lerpf(_turn, wrapf(_heading - was, -PI, PI) / dt, minf(1.0, dt * 6.0))
+	_turn = lerpf(_turn, swing / dt, minf(1.0, dt * 6.0))
 	model.turn_rate = _turn
-	var look_yaw := 0.0
-	var look_pitch := 0.0
-	# What its business has it looking at (a point on the ground: lifted a
-	# little), or else whatever catches its eye.
-	var aim := _look + Vector3(0, 1.0, 0) if _look != Vector3.INF else Vector3.INF
-	if aim == Vector3.INF and _lod <= 1 and state in [State.IDLE, State.WATCH, State.WANDER, State.PATROL]:
-		aim = _gaze_point(dt)
-	if aim != Vector3.INF and state != State.EAT and state != State.DRINK:
-		look_yaw = wrapf(atan2(aim.x - position.x, aim.z - position.z) - _heading, -PI, PI)
-		if absf(look_yaw) < 1.3:
-			# Up at a helicopter or a tower, down at people by the fence.
-			var flat := maxf(2.0, Vector2(aim.x - position.x, aim.z - position.z).length())
-			look_pitch = clampf(atan2(position.y + model.head_height() * 0.9 - aim.y, flat) * 0.8, -GAZE_UP, GAZE_DOWN)
 	var speed_f := _speed / (float(data["walk_speed"]) * maxf(0.5, size() / float(data["scale"])))
-	var attention := DinoModel.Attention.NEUTRAL
-	match state:
-		State.WATCH:
-			attention = DinoModel.Attention.WATCH
-		State.INVESTIGATE:
-			attention = DinoModel.Attention.INVESTIGATE
-		State.HUNT:
-			if stalking:
-				attention = DinoModel.Attention.WATCH
-		State.EAT:
-			if _food_kind == "browse":
-				attention = DinoModel.Attention.BROWSE
 	if adt > 0.0:
+		var look_yaw := 0.0
+		var look_pitch := 0.0
+		# What its business has it looking at (a point on the ground: lifted a
+		# little), or else whatever catches its eye.
+		var aim := _look + Vector3(0, 1.0, 0) if _look != Vector3.INF else Vector3.INF
+		if aim == Vector3.INF and _lod <= 1 and state in [State.IDLE, State.WATCH, State.WANDER, State.PATROL]:
+			aim = _gaze_point(dt)
+		if aim != Vector3.INF and state != State.EAT and state != State.DRINK:
+			look_yaw = wrapf(atan2(aim.x - position.x, aim.z - position.z) - yaw, -PI, PI)
+			if absf(look_yaw) < 1.3:
+				# Up at a helicopter or a tower, down at people by the fence.
+				var flat := maxf(2.0, Vector2(aim.x - position.x, aim.z - position.z).length())
+				look_pitch = clampf(atan2(position.y + model.head_height() * 0.9 - aim.y, flat) * 0.8, -GAZE_UP, GAZE_DOWN)
+		var attention := DinoModel.Attention.NEUTRAL
+		match state:
+			State.WATCH:
+				attention = DinoModel.Attention.WATCH
+			State.INVESTIGATE:
+				attention = DinoModel.Attention.INVESTIGATE
+			State.HUNT:
+				if stalking:
+					attention = DinoModel.Attention.WATCH
+			State.EAT:
+				if _food_kind == "browse":
+					attention = DinoModel.Attention.BROWSE
 		# Feeding in a giant tree's crown the head stays up where the leaves are.
 		var head_up := state == State.EAT and _food_kind == "browse" and Game.map.is_giant(_browse_tree)
 		model.animate(adt, speed_f, (state == State.EAT and not head_up) or state == State.DRINK or (state == State.SPAR and routine.locked),
 				look_yaw, state == State.DOZE or state == State.BASK or (state == State.WALLOW and routine.down), attention, look_pitch)
+	if _lod == 3:
+		return
 	_fx_t -= dt
 	if _fx_t <= 0.0 and Game.fx != null:
 		_fx_t = 0.18
@@ -894,65 +1190,25 @@ func _process(delta: float) -> void:
 		if speed_f > 1.3:
 			pass   # no dust from running (Matt, 2026-12-12: it did not look good)
 		elif state == State.DRINK and randf() < 0.35:
-			var fwd := Vector3(sin(_heading), 0, cos(_heading))
+			var fwd := Vector3(sin(yaw), 0, cos(yaw))
 			var p := position + fwd * 3.0 * size()
 			Game.fx.splash(Vector3(p.x, Game.WATER_LEVEL, p.z), k)
 		elif _lod <= 1 and ((state == State.WALLOW and randf() < 0.3) or (state == State.SPAR and routine.locked and randf() < 0.5)):
 			Game.fx.dust(position + Vector3(randf_range(-1.0, 1.0) * k, 0.2, randf_range(-1.0, 1.0) * k), k * 0.8)
 
 
-## How closely an animal is being watched, worked out once a frame per
-## animal: 0 within POSE_NEAR of the camera, 1 in view within POSE_FULL, 2 in
-## view further off, 3 behind the camera or beyond the render distance.
-## Posing the skeleton is the dearest thing an animal does (about 35
-## microseconds), and a reserve holds hundreds: 0 and 1 are posed every frame
-## (footsteps are heard near the camera), 2 every third frame, 3 twice a
-## second so it is not found frozen when the view turns. In a reserve an
-## animal at 3 also lives in steps of three frames (`_sim_owed`). Its
-## decisions and movement are made for long steps anyway (game speed 4).
+## How closely it is watched, as of the last frame (`AnimalKernel.dino_draw`):
+## 0 within POSE_NEAR of the camera, 1 in view within POSE_FULL, 2 in view
+## further off, 3 behind the camera or beyond the render distance. Posing the
+## skeleton is the dearest thing an animal does (about 35 microseconds), and
+## a reserve holds hundreds: 0 and 1 are posed every frame (footsteps are
+## heard near the camera), 2 every third frame, 3 twice a second so it is
+## not found frozen when the view turns. In a reserve an animal at 3 also
+## lives in steps of three ticks. Its decisions and movement are made for
+## long steps anyway (game speed 4).
 const POSE_NEAR := 70.0
 const POSE_FULL := 160.0
-static var _cam_frame := -1
-static var _cam_at := Vector3.ZERO
-static var _cam_fwd := Vector3.FORWARD
-static var _cam_far := 400.0
-static var _cam_ok := false
-var _pose_owed := 0.0
-var _sim_owed := 0.0
 var _lod := 0
-
-
-func _watch_level() -> int:
-	var f := Engine.get_process_frames()
-	if f != _cam_frame:
-		_cam_frame = f
-		var cam := get_viewport().get_camera_3d()
-		_cam_ok = cam != null
-		if _cam_ok:
-			_cam_at = cam.global_position
-			_cam_fwd = -cam.global_transform.basis.z
-			_cam_far = Settings.view_distance()
-	if not _cam_ok:
-		return 0
-	var to := position - _cam_at
-	var d2 := to.length_squared()
-	if d2 < POSE_NEAR * POSE_NEAR:
-		return 0
-	if d2 > _cam_far * _cam_far or to.dot(_cam_fwd) < 0.2 * sqrt(d2):
-		return 3
-	return 2 if d2 > POSE_FULL * POSE_FULL else 1
-
-
-## The time to pose the skeleton by this frame, 0 to leave it as it is.
-func _pose_dt(dt: float) -> float:
-	if _lod < 2:
-		return dt
-	_pose_owed += dt
-	if (Engine.get_process_frames() + number) % (30 if _lod == 3 else 3) != 0:
-		return 0.0
-	var owed := minf(_pose_owed, 0.5)
-	_pose_owed = 0.0
-	return owed
 
 
 func _surface_height() -> float:
@@ -978,6 +1234,8 @@ func remove() -> void:
 
 func _init() -> void:
 	row = Animals.add_dino(self)
+	hunger = 0.2
+	thirst = 0.2
 
 
 func _notification(what: int) -> void:
@@ -986,106 +1244,33 @@ func _notification(what: int) -> void:
 		row = -1
 
 
-## Hands its place and what it is doing to its row in the native library
-## (`Animals`, docs/perf/animals.md), for the livestock about it and the index
-## of who is where. Before each tick of the livestock, until dinosaurs live in
-## their rows too.
-func surface(k: AnimalKernel) -> void:
-	if row < 0 or model == null:
-		return
-	var f := 0
-	var after := -1
-	if dead:
-		f |= Animals.E_DEAD
-	if carried:
-		f |= Animals.E_CARRIED
-	if carnivore:
-		f |= Animals.E_CARNIVORE
-	if male:
-		f |= Animals.E_MALE
-	if growth >= 1.0:
-		f |= Animals.E_GROWN
-	match state:
-		State.SLEEP:
-			f |= Animals.E_ASLEEP
-		State.DOZE:
-			f |= Animals.E_DOZING
-		State.FLEE:
-			f |= Animals.E_FLEEING
-		State.BASK:
-			f |= Animals.E_BASKING
-		State.HUNT:
-			f |= Animals.E_HUNTING
-			if stalking:
-				f |= Animals.E_STALKING
-			if is_instance_valid(_target) and _target is Stock:
-				f |= Animals.E_AFTER_STOCK
-				after = (_target as Stock).row
-	if _speed > 0.05:
-		f |= Animals.E_MOVING
-	if guards():
-		f |= Animals.E_GUARD
-	if _in_water():
-		f |= Animals.E_IN_WATER
-	var at := position
-	k.dino_surface(row, at.x, at.y, at.z, _heading, _speed, f, growth, girth(), float(data["walk_speed"]), after)
-
-
 # --- Needs -------------------------------------------------------------------
 
+## Hunger, thirst, age, growth, health and the timers are the library's to
+## step (`AnimalKernel.dino_needs`, animals.zig `needsOne`): this is one
+## animal's, for whoever steps it by hand.
 func _update_needs(dt: float) -> void:
-	var slow := 0.3 if state == State.SLEEP else 1.0   # thirst only
-	# A day's food a day, asleep or not: empty after `meal` days.
-	# Asleep through a reserve's night it burns half as much (2026-12-11: the
-	# eight-hour night is on top of the day, and grazers woke too hungry to breed).
-	var burn := NIGHT_BURN if Game.reserve and state in [State.SLEEP, State.DOZE] and Game.dark() else 1.0
-	hunger = minf(1.0, hunger + burn * dt / (float(data["meal"]) * Game.DAY_LENGTH))
-	thirst = minf(1.0, thirst + float(data["thirst_rate"]) * dt * slow * (Wildlife.THIRST if Game.reserve else 1.0))
-	var day_dt := dt / Game.DAY_LENGTH
-	age += day_dt
-	beaten = maxf(0.0, beaten - day_dt)
-	fight_cool = maxf(0.0, fight_cool - dt)
-	_hunt_rest = maxf(0.0, _hunt_rest - dt * (DESPERATE_REST if desperate() else 1.0))
-	_raid_rest = maxf(0.0, _raid_rest - dt)
-	_prowl_t = maxf(0.0, _prowl_t - dt)
-	_shun_t = maxf(0.0, _shun_t - dt)
-	_struck_t += dt
-	if growth < 1.0:
-		growth = minf(1.0, growth + day_dt / (Wildlife.grow_days(species) if Game.reserve else Game.GROW_DAYS))
-		model.set_size(size())
-	if thirst > 0.75 and not _thirst_warned and not loose and not Game.reserve and not has_water():
-		_thirst_warned = true
-		Game.post("%s is thirsty and has no water. Dig a pond inside its enclosure (Terrain)." % display_name, "warn")
-	elif thirst < 0.5:
-		_thirst_warned = false
-	if Game.reserve and growth < 0.5 and is_carnivore():
+	_needs_event(_k.dino_needs_row(row, dt))
+	if not dead:
+		_after_needs(dt)
+
+
+## What its needs lead to that is the script's to do.
+func _after_needs(dt: float) -> void:
+	if not Game.reserve:
+		if thirst > 0.75:
+			if not _thirst_warned and not loose and not has_water():
+				_thirst_warned = true
+				Game.post("%s is thirsty and has no water. Dig a pond inside its enclosure (Terrain)." % display_name, "warn")
+		elif _thirst_warned and thirst < 0.5:
+			_thirst_warned = false
+	elif carnivore and growth < 0.5:
 		# A hunter's young are fed by their mother while she is near: no
 		# hungrier than she is (a little, so they still go to her kills).
 		if not is_instance_valid(_mom) or _mom.number != mother:
 			_mom = Game.wildlife.by_number(mother) if mother >= 0 else null
 		if _mom != null and not _mom.dead and position.distance_squared_to(_mom.position) < Wildlife.FED_REACH * Wildlife.FED_REACH:
 			hunger = minf(hunger, maxf(_mom.hunger, 0.45))
-	if Game.reserve and hunger >= 1.0 and thirst < 1.0:
-		health -= dt / (Wildlife.STARVE_HUNTER if is_carnivore() and float(data["mass"]) >= Wildlife.BIG_HUNTER else Wildlife.STARVE)   # a wild animal lasts longer on an empty stomach
-	elif hunger >= 1.0 or thirst >= 1.0:
-		health -= dt / 90.0
-	elif sick:
-		health -= dt / 420.0
-	elif hunger < 0.7 and thirst < 0.7:
-		health = minf(1.0, health + dt / 240.0)
-	if health <= 0.0:
-		if hunger >= 1.0:
-			die("starvation")
-		elif thirst >= 1.0:
-			die("dehydration")
-		elif sick:
-			die("illness")
-		else:
-			die("its injuries")
-		return
-	if age > lifespan():
-		die("old age")
-		return
 	_comfort_t -= dt
 	if _comfort_t <= 0.0:
 		_comfort_t = 3.0
@@ -2006,8 +2191,13 @@ func _nearest_threat(radius: float) -> Dinosaur:
 	var my_r := Game.map.region_of(cell())
 	var nearest: Dinosaur
 	var best := radius * radius
-	for d in hunters():
-		if d.dead or d.carried:
+	if my_r < 0:
+		return null
+	# The carnivores about, from the index (as of the tick's start: a little wider).
+	_fresh()
+	for hr in _k.dinos_near(position.x, position.z, radius + 3.0, Animals.E_CARNIVORE, Animals.E_DEAD | Animals.E_CARRIED):
+		var d := Animals.dino_of(hr)
+		if d == null or d.dead or d.carried:
 			continue
 		var distance := position.distance_squared_to(d.position)
 		# In a reserve a hungry hunter on the prowl is a threat too, nearer.
@@ -2032,8 +2222,10 @@ func _nearest_threat(radius: float) -> Dinosaur:
 ## grown stay: they face it).
 func _warn_herd(from: Vector3, reach := ALARM_NEAR) -> void:
 	var r := Game.map.region_of(cell())
-	for d in Game.dinosaurs:
-		if d == self or d.species != species or d.dead or d.carried or d.state in [State.FLEE, State.SLEEP, State.RAMPAGE, State.DEFEND]:
+	_fresh()
+	for hr in _k.dinos_near(position.x, position.z, reach + 3.0, 0, Animals.E_DEAD | Animals.E_CARRIED):
+		var d := Animals.dino_of(hr)
+		if d == null or d == self or d.species != species or d.dead or d.carried or d.state in [State.FLEE, State.SLEEP, State.RAMPAGE, State.DEFEND]:
 			continue
 		if d.guards() or d._in_water():
 			continue
@@ -2359,7 +2551,11 @@ const NEST_WATCH := 45.0
 const TEND_HUNGER := 0.7
 const RAID_NEAR := 30.0
 const RAID_SCARED := 480.0
-var _raid_rest := 0.0
+var _raid_rest: float:   # row
+	get:
+		return _k.dget(row, Animals.D_RAID_REST)
+	set(v):
+		_k.dset(row, Animals.D_RAID_REST, v)
 
 
 ## What it strikes with in defense: its armor's `defense`, or a hunter's bite.
@@ -2386,6 +2582,9 @@ func _guard_brood() -> bool:
 	var watch := Game.wildlife.nest_watch(self)
 	var r := Game.map.region_of(cell())
 	for d in hunters():
+		# (`_menacing`, written out: this runs for every hunter on the island)
+		if d.state != State.HUNT and d._food_kind != "eggs":
+			continue
 		if d.dead or d.carried or d.species == species or not d._menacing():
 			continue
 		if d.weight_kg() > weight_kg() * MOTHER_TAKES:
@@ -2640,19 +2839,16 @@ const WILD_FLEE := 1.5
 var _wary_t := 0.0
 
 
-## The animals in the squares round it (`_look_out`'s grid: about 8 to 16 m).
+## The grown carnivores awake on dry land within about 30 m of it (the index).
 func _around() -> Array:
 	var out := []
-	var kx := floori(position.x / NEAR_CELL)
-	var kz := floori(position.z / NEAR_CELL)
-	for gz in range(kz - 1, kz + 2):
-		for gx in range(kx - 1, kx + 2):
-			var here: Variant = _near.get(Vector2i(gx, gz))
-			if here == null:
-				continue
-			for o: Variant in here:
-				if is_instance_valid(o) and o != self:
-					out.append(o)
+	_fresh()
+	var rows := Animals.K.dinos_near(position.x, position.z, WARY * WILD_WARY + 16.0, Animals.E_CARNIVORE | Animals.E_GROWN,
+		Animals.E_DEAD | Animals.E_CARRIED | Animals.E_ASLEEP | Animals.E_DOZING | Animals.E_BASKING | Animals.E_IN_WATER)
+	for r in rows:
+		var o := Animals.dino_of(r)
+		if o != null and o != self:
+			out.append(o)
 	return out
 
 
@@ -3428,154 +3624,31 @@ func girth() -> float:
 	return clampf(model._hip * 0.55, 0.45, 2.6) * model._size
 
 
-## Finds the animals it is about to walk into (a few times a second): `_shy`
-## points away from them, longer the more they overlap. Its prey, its meal
-## and whatever else it is making for do not count.
-func _look_out() -> void:
-	_shy = Vector2.ZERO
-	var mine := girth()
-	var f := Engine.get_process_frames()
-	if f - _near_frame >= 6 or f < _near_frame:
-		# Where everyone stands, in squares of NEAR_CELL meters, made again
-		# every few frames: looking at every animal from every animal was
-		# the second dearest thing they did.
-		_near_frame = f
-		_near.clear()
-		for o in Game.dinosaurs:
-			if o.dead or o.carried:
-				continue
-			var key := Vector2i(floori(o.position.x / NEAR_CELL), floori(o.position.z / NEAR_CELL))
-			if _near.has(key):
-				(_near[key] as Array).append(o)
-			else:
-				_near[key] = [o]
-	var kx := floori(position.x / NEAR_CELL)
-	var kz := floori(position.z / NEAR_CELL)
-	for gz in range(kz - 1, kz + 2):
-		for gx in range(kx - 1, kx + 2):
-			var here: Variant = _near.get(Vector2i(gx, gz))
-			if here == null:
-				continue
-			for other: Variant in here:
-				# The squares outlive an animal by a few frames, and a park by a reload.
-				if not is_instance_valid(other):
-					continue
-				var o := other as Dinosaur
-				if o == self or o == _target or o.dead or o.carried or o.is_queued_for_deletion():
-					continue
-				var dx := position.x - o.position.x
-				var dz := position.z - o.position.z
-				var room := (mine + o.girth()) * 1.1
-				if absf(dx) > room or absf(dz) > room:
-					continue
-				var d := sqrt(dx * dx + dz * dz)
-				if d >= room:
-					continue
-				if d < 0.05:
-					var a := float(get_instance_id() % 628) * 0.01
-					dx = cos(a)
-					dz = sin(a)
-					d = 1.0
-				_shy += Vector2(dx, dz) / d * (1.0 - minf(d, room) / room)
-	_shy = _shy.limit_length(1.0)
-
-
-## Squares for `_look_out`: wider than two of the biggest animals side by side.
-const NEAR_CELL := 8.0
-static var _near := {}
-static var _near_frame := -100
-
-
-## A frame's movement, in steps short enough that it steers and reaches its
-## waypoints as it would at a good frame rate (at game speed 4 a slow frame is
-## half a second: a running animal used to overshoot every corner).
+## Hands its way to the library, which walks it (animals.zig `walkStep`:
+## steering round the animals it is about to walk into, its weight in setting
+## off and pulling up, fences checked stride by stride). With `Herd` every
+## dinosaur is walked once all have had their tick. Stepped by hand it walks at once.
 func _move(dt: float) -> void:
-	var left := dt
-	while left > 0.0:
-		var h := minf(left, STEER / maxf(_speed, 3.0))
-		left -= h
-		_move_step(h)
-
-
-func _move_step(dt: float) -> void:
-	var map := Game.map
-	var want := 0.0
-	_shy_t -= dt
-	if _shy_t <= 0.0:
-		_shy_t = 0.25
-		_look_out()
-	if _route.is_empty() and _speed < 0.01 and _shy == Vector2.ZERO:
-		rotation.y = _heading
-		return   # standing still with room round it: nothing to move
-	if not _route.is_empty():
-		if _route_version != map.graph_version and not _route_to(_goal_cell):
+	var n := _route.size()
+	if n > 0 and _route_version != Game.map.graph_version:
+		if not _route_to(_goal_cell):
 			_route.clear()
-	if not _route.is_empty():
-		var tgt := _route[0]
-		var to := Vector3(tgt.x - position.x, 0, tgt.z - position.z)
-		var dist := to.length()
-		if dist < 0.8:
-			_route.pop_front()
-		else:
-			var run := (state == State.HUNT and not stalking) or state == State.FLEE or state == State.FIGHT \
-				or state == State.DEFEND or (state == State.PLAY and routine.dashing)
-			want = float(data["run_speed"]) if run else float(data["walk_speed"])
-			if stalking:
-				want *= STALK_PACE
-			if run and Game.reserve:
-				want = Wildlife.run_speed(species, want)
-			if run:
-				want *= pace
-			want *= lerpf(0.6, 1.0, growth) * (0.6 if sick else 1.0) * vigor()
-			if _stagger > 0.0:
-				want *= 1.0 - STAGGER_SLOW * clampf(_stagger / 0.4, 0.0, 1.0)
-			# Steers round animals in its way instead of walking through them,
-			# and slows while it is close to one ahead.
-			var aim := Vector2(to.x, to.z) / dist
-			if _shy != Vector2.ZERO and not run:
-				var ahead := -_shy.dot(aim)   # > 0: they are in front
-				aim = (aim + _shy * 1.4).normalized()
-				want *= 1.0 - 0.5 * clampf(ahead, 0.0, 1.0)
-			var diff := wrapf(atan2(aim.x, aim.y) - _heading, -PI, PI)
-			# Big animals come round slowly; a running one swings wider.
-			var agility := clampf(3.4 - girth() * 0.55, 1.5, 3.2) * (0.8 if run else 1.0)
-			_heading += clampf(diff, -agility * dt, agility * dt)
-			var fwd := Vector3(sin(_heading), 0, cos(_heading))
-			want *= maxf(0.15, fwd.dot(to / dist))
-	elif _shy.length() > 0.3 and state in [State.IDLE, State.WATCH, State.GREET]:
-		# Standing on top of another: turn away and take a few steps clear.
-		var diff := wrapf(atan2(_shy.x, _shy.y) - _heading, -PI, PI)
-		_heading += clampf(diff, -2.0 * dt, 2.0 * dt)
-		if absf(diff) < 1.0:
-			want = float(data["walk_speed"]) * 0.5
-	# Weight: a big animal gathers way slowly and takes longer to pull up, and
-	# a walking one eases down as it comes to the end of its route instead of
-	# stopping dead (a runner keeps its pace to the last: it has prey to reach).
-	var gain := quickness()
-	var brake := maxf(gain * BRAKE, 2.0) if gain < QUICK_MOST else gain
-	if want > 0.0 and _route.size() == 1 and state not in [State.HUNT, State.FLEE, State.FIGHT, State.DEFEND, State.PLAY]:
-		var last := _route[0]
-		var room := maxf(0.0, Vector2(last.x - position.x, last.z - position.z).length() - 0.8)
-		want = minf(want, sqrt(2.0 * brake * room) + 0.35)
-	_speed = move_toward(_speed, want, (gain if want > _speed else brake) * dt)
-	if _speed > 0.01:
-		# In strides of under half a cell, each checked: at a fast game speed
-		# or in a slow frame one frame's run is longer than a cell, and a
-		# single check from end to end let a running animal through a fence
-		# it never touched.
-		var fwd := Vector3(sin(_heading), 0, cos(_heading))
-		var left := _speed * dt
-		while left > 0.0:
-			var stride := minf(left, STRIDE)
-			left -= stride
-			var np := position + fwd * stride
-			if not _may_step(cell(), map.world_to_cell(np)):
-				_speed = 0.0
-				_route.clear()
-				break
-			position = np
-	position.y = map.road_y(position.x, position.z)
-	rotation.y = _heading
+		n = _route.size()
+	if n == 0:
+		_k.dino_stand(row)
+	else:
+		_w0 = _route[0]
+		_w1 = _route[1] if n > 1 else _w0
+		var go := 0
+		if (state == State.HUNT and not stalking) or state == State.FLEE or state == State.FIGHT \
+				or state == State.DEFEND or (state == State.PLAY and routine.dashing):
+			go = Animals.GO_RUN
+		elif stalking:
+			go = Animals.GO_STALK
+		_k.dino_go(row, n, _w0.x, _w0.z, _w1.x, _w1.z, go)
+	if not _batch:
+		_moved(_k.dino_move_row(row, dt))
+		rotation.y = _heading
 
 
 ## Limits of `quickness()`, and how much quicker an animal pulls up than it
