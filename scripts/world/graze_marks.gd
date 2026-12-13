@@ -4,7 +4,7 @@ extends Node
 ## visible signs when they've been overgrazed"). Two small textures for the
 ## shaders, made again every `EVERY` seconds from what the simulation already
 ## keeps: `graze_tex`, a texel a pasture patch (`Livestock.PATCH` cells, the
-## grass left on it, `Livestock._pasture`), filtered so bare ground fades in
+## grass left on it, `Livestock.grass_bytes`), filtered so bare ground fades in
 ## and out over a patch; and `browse_tex`, a texel a cell (the leaves left on
 ## the tree there, `Wildlife._browse`). Untouched ground and trees are white.
 ## The terrain turns grazed grass to trampled dirt, the grass tufts shrink and
@@ -61,7 +61,7 @@ func overgraze(at: Vector2i, r: int) -> void:
 		for x in range((at.x - r) / p, (at.x + r) / p + 1):
 			var d := Vector2(x * p + p * 0.5 - at.x, z * p + p * 0.5 - at.y).length() / float(r)
 			if d < 1.0:
-				stock._pasture[Vector2i(x, z)] = Vector2(clampf(d * d * 1.1 - 0.1, 0.0, 1.0), stock.grass_clock)
+				stock.set_patch(Vector2i(x, z), clampf(d * d * 1.1 - 0.1, 0.0, 1.0))
 	for z in range(at.y - r, at.y + r + 1):
 		for x in range(at.x - r, at.x + r + 1):
 			var c := Vector2i(x, z)
@@ -96,14 +96,12 @@ func refresh() -> void:
 	var stock := Game.livestock
 	if stock != null:
 		var pn := _n / Livestock.PATCH
-		_graze_bytes.fill(255)
-		var span := Livestock.REGROW_DAYS * Game.DAY_LENGTH
-		for key: Vector2i in stock._pasture:
-			if key.x < 0 or key.y < 0 or key.x >= pn or key.y >= pn:
-				continue
-			var e: Vector2 = stock._pasture[key]
-			var left := minf(1.0, e.x + (stock.grass_clock - e.y) / span)
-			_graze_bytes[key.y * pn + key.x] = int(clampf(left, 0.0, 1.0) * 255.0)
+		# The grass is kept by the native library now: a byte a patch from it.
+		var bytes := stock.grass_bytes()
+		if bytes.size() == pn * pn:
+			_graze_bytes = bytes
+		else:
+			_graze_bytes.fill(255)
 		_graze_img.set_data(pn, pn, false, Image.FORMAT_R8, _graze_bytes)
 		_graze_tex.update(_graze_img)
 	var w := Game.wildlife

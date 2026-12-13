@@ -14,6 +14,7 @@ const STATE_NAMES: Array[String] = [
 	"Defending its herd", "Waiting for its turn at the kill", "Sparring", "Playing", "Wallowing in the mud", "Basking in the sun",
 ]
 
+var row := -1            # its row in the native library (`Animals.dinos`), -1 once let go
 var water_habitat: WaterHabitat
 var routine: DinoRoutine
 var species := ""
@@ -969,7 +970,65 @@ func remove() -> void:
 	changes += 1
 	if Game.selected == self:
 		Game.select(null)
+	# Its row at once: nothing counts it from now on.
+	Animals.drop_dino(self)
+	row = -1
 	queue_free()
+
+
+func _init() -> void:
+	row = Animals.add_dino(self)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		Animals.drop_dino(self)
+		row = -1
+
+
+## Hands its place and what it is doing to its row in the native library
+## (`Animals`, docs/perf/animals.md), for the livestock about it and the index
+## of who is where. Before each tick of the livestock, until dinosaurs live in
+## their rows too.
+func surface(k: AnimalKernel) -> void:
+	if row < 0 or model == null:
+		return
+	var f := 0
+	var after := -1
+	if dead:
+		f |= Animals.E_DEAD
+	if carried:
+		f |= Animals.E_CARRIED
+	if carnivore:
+		f |= Animals.E_CARNIVORE
+	if male:
+		f |= Animals.E_MALE
+	if growth >= 1.0:
+		f |= Animals.E_GROWN
+	match state:
+		State.SLEEP:
+			f |= Animals.E_ASLEEP
+		State.DOZE:
+			f |= Animals.E_DOZING
+		State.FLEE:
+			f |= Animals.E_FLEEING
+		State.BASK:
+			f |= Animals.E_BASKING
+		State.HUNT:
+			f |= Animals.E_HUNTING
+			if stalking:
+				f |= Animals.E_STALKING
+			if is_instance_valid(_target) and _target is Stock:
+				f |= Animals.E_AFTER_STOCK
+				after = (_target as Stock).row
+	if _speed > 0.05:
+		f |= Animals.E_MOVING
+	if guards():
+		f |= Animals.E_GUARD
+	if _in_water():
+		f |= Animals.E_IN_WATER
+	var at := position
+	k.dino_surface(row, at.x, at.y, at.z, _heading, _speed, f, growth, girth(), float(data["walk_speed"]), after)
 
 
 # --- Needs -------------------------------------------------------------------

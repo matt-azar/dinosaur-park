@@ -10,19 +10,25 @@
 const jobs = @import("jobs.zig");
 const rng = @import("rng.zig");
 pub const Map = @import("map.zig").Map;
+pub const Animals = @import("animals.zig").Animals;
 
 pub const World = struct {
     /// Ticks since the park started and the run's seed (Sim sets both).
     tick: u64 = 0,
     seed: u64 = 0,
     map: Map,
+    /// Goats, pigs and dinosaurs as rows, the spatial index over them and the
+    /// ground they walk on (animals.zig, workstream D).
+    animals: Animals,
 
     fn init(self: *World) void {
         self.tick = 0;
         self.seed = 0;
         self.map.init();
+        self.animals.init();
     }
     fn deinit(self: *World) void {
+        self.animals.deinit();
         self.map.deinit();
     }
 

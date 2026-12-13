@@ -11,18 +11,22 @@ extends Node
 ## grown male of her herd in sight has young (`birth`), and each lives
 ## `Stock.life` days at most.
 ##
-## This node steps every animal (those far from the camera in coarse steps)
-## and draws them: one MultiMesh per kind (`shaders/livestock.gdshader` swings
-## the legs and lowers the head), only the animals within `SHOW_REACH`.
+## The animals live in rows of the native library (`Animals`,
+## docs/perf/animals.md). This node runs their tick (`sim_tick`, the
+## "livestock" slot of `Sim`): the library takes in the moment and builds the
+## index of who is where, looks about for every animal whose half-second is
+## up, each of those decides (`Stock._choose`), and the library moves them
+## all. It draws them between ticks (`draw_frame`): one MultiMesh per kind
+## whose buffer the library fills with the animals within `SHOW_REACH`
+## (`shaders/livestock.gdshader` swings the legs and lowers the head).
 ## Saved with the park (`to_dict`), carcasses apart.
 
 const RELEASE_DAYS := 0.25
 const FIRST := 8.0            # game-seconds until a feeder's first animal
 const CEILING := 1000         # living animals in the whole park (Matt, 2026-12-09: it was 300)
-const FAR_SLICES := 10        # animals out of sight take their half-second steps in this many turns
 const SHOW_REACH := 150.0
-const CLOSE_REACH := 60.0      # meters within which an animal is moved every frame
-const BUCKET := 16.0          # meters: the grid animals find each other by
+const INSTANCE := 20          # floats an animal takes in a MultiMesh buffer: transform, color, custom data
+const CLOSE_REACH := 60.0      # meters from the camera within which a clash of heads raises dust
 const VULTURE_CLEAR := 6.0    # meters: nothing alive this near a carcass, or no vultures (Matt, 2026-12-11: it was 12)
 const VULTURES := 2           # birds drawn at one, at most
 const KINDS: Array[String] = ["goat", "pig"]
@@ -31,7 +35,6 @@ const DREAD_REACH := 28.0     # meters round a kill a herd keeps off for a while
 const DREAD_DAYS := 0.5       # days until the ground is forgotten
 const DREAD_KEPT := 40
 var _kills: Array = []        # [where, `clock` then, region] of the latest kills, not saved
-var _dinos := {}              # bucket -> Array of living dinosaurs there, as of the last look
 var _hand_turn := {}          # kind -> how many were released by hand (sexes alternate)
 const STOCK_DAYS := 2.0       # days of meat an exhibit's feeders keep on the hoof
 const STOCK_LEAST := 6        # animals they keep at least, whatever lives there
@@ -45,16 +48,13 @@ var rng := RandomNumberGenerator.new()
 var released := 0             # animals let out since the park was loaded
 var born := 0                 # young born since then
 var shot_today := 0           # and today: the restaurants' kitchens take them (saved)
-var wild_count := 0           # living outside any exhibit, as of the last second
-var _wild := {}               # bucket -> Array[Stock] of the wild ones
+var wild_count := 0           # living outside any exhibit, as of the last tick
 var shot := 0                 # shot by the owner since then
 var _timers := {}             # feeder instance id -> game-seconds to its next animal
 var _acc := 0.0
 var _counter := 0
-var _grid := {}               # Vector3i(kind index, bucket x, bucket z) -> Array[Stock]
-var _grid_t := 0.0
+var _grid_t := 0.0            # game-seconds to the next count of carcasses
 var _bands := 0               # herd numbers given out so far (saved)
-var _members := {}            # the same key -> Array[Stock], that herd
 var _grounds := {}            # Vector3i(kind index, region, band) -> the ground that herd grazes
 var starved := 0              # starved since then
 var aged := 0                 # died of old age since the park was loaded
@@ -66,29 +66,36 @@ var _hunt_t := 0.0
 var _carn_regions := {}           # regions with a grown carnivore in them, this moment
 var _guards: Array[Dinosaur] = [] # grown armed plant-eaters (`Dinosaur.guards`), this moment
 var _flash := 0.0                 # the lightning's brightness as last seen
-var _far_t := 0.0
-var _slice := 0
 var _band_t := 0.5
 var _full_told := false
 var clock := 0.0              # game-seconds the park's pasture has known (saved)
 var grass_clock := 0.0        # the same at the season's growing rate (Wildlife.season_rate): pasture regrows by it
 var lost := {}                # cause -> animals lost to hunger or thirst today
 var _lost_day := -1
-var _pasture := {}            # block (PATCH cells square) -> Vector2(grass left 0..1, clock then)
-var coarse := true            # tests turn this off to see every animal move every step
-var _turn := 0
+var coarse := true            # from when far animals moved in coarse steps: every animal moves every tick now (tests still set it)
 var _paused := {}             # feeder instance id -> true while it holds back by itself
-var _carcasses: Array[Stock] = []   # the dead lying about, as of the last second
+var _carcasses: Array = []   # the dead lying about (`Stock`), as of the last second. Untyped: a test may free one without `remove()`
 var _fallen: Array[Dinosaur] = []   # a reserve's dead dinosaurs, as of the last second
+var _bodies: Array = []           # dead dinosaurs with meat on them, as of the last second
+var _busy: Array = []             # animals standing up to a hunter or in a bout: `Stock._contact` every tick
+var night_now := false            # this tick: `night()`
+var dark_now := false             # this tick: `Game.dark()`
+var stormy := false               # this tick: a storm
+var _eye := Vector3.INF           # the camera, as of the last frame drawn (INF: none)
+var _k: AnimalKernel
 var _vultures: MultiMeshInstance3D
 var _sets := {}               # kind -> MultiMeshInstance3D
 
 
 func _init() -> void:
 	rng.seed = 0x51ee9
+	_k = Animals.kernel()
+	_k.pasture_clock(0.0)
+	_k.pasture_wipe()
 
 
 func _ready() -> void:
+	Sim.register("livestock", self)
 	if DisplayServer.get_name() == "headless":
 		return
 	for k in KINDS:
@@ -100,8 +107,7 @@ func _ready() -> void:
 		mm.use_custom_data = true
 		mm.use_colors = true      # this renderer: custom data alone becomes the color
 		mm.mesh = mesh
-		mm.instance_count = maxi(CEILING, Wildlife.CEILING) + 40   # and the carcasses lying about
-		mm.visible_instance_count = 0
+		mm.instance_count = 0     # as many as are in view, in blocks (`draw_frame`)
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.custom_aabb = AABB(Vector3(-4000, -200, -4000), Vector3(8000, 600, 8000))
@@ -249,24 +255,11 @@ func is_wild(a: Stock) -> bool:
 	return not a.dead and a.region >= 0 and not Game.map.is_exhibit(a.region)
 
 
-## Wild goats and pigs within `r` meters of `p` (as of the last second).
+## Wild goats and pigs within `r` meters of `p` (as of the last tick).
 func wild_near(p: Vector3, r: float) -> int:
 	if wild_count == 0:
 		return 0
-	var n := 0
-	var x0 := floori((p.x - r) / BUCKET)
-	var x1 := floori((p.x + r) / BUCKET)
-	var z0 := floori((p.z - r) / BUCKET)
-	var z1 := floori((p.z + r) / BUCKET)
-	for bx in range(x0, x1 + 1):
-		for bz in range(z0, z1 + 1):
-			var cell: Variant = _wild.get(Vector2i(bx, bz))
-			if cell == null:
-				continue
-			for a: Stock in cell:
-				if is_instance_valid(a) and not a.dead and Vector2(a.position.x - p.x, a.position.z - p.z).length_squared() < r * r:
-					n += 1
-	return n
+	return _k.count_near(p.x, p.z, r, Animals.K_STOCK, Animals.E_WILD, Animals.E_DEAD)
 
 
 ## The wild animal nearest `p`, grown ones first (null: none).
@@ -342,8 +335,7 @@ func exhibit_cell(r: int, near: Vector3) -> Vector2i:
 func put(row: Array, c: Vector2i) -> Stock:
 	var a := Stock.new()
 	a.from_row(row)
-	a.position = Game.map.cell_center(c)
-	a.position.y = Game.map.road_y(a.position.x, a.position.z)
+	a.place(Game.map.cell_center(c))
 	a._anchor = a.position
 	a.region = Game.map.region_of(c)
 	a.band = 0
@@ -352,7 +344,6 @@ func put(row: Array, c: Vector2i) -> Stock:
 	a._lead_t = rng.randf_range(30.0, 90.0)
 	Game.entities.add_child(a)
 	animals.append(a)
-	_grid_t = 0.0
 	return a
 
 
@@ -379,23 +370,35 @@ func night() -> bool:
 	return Game.dark() or Game.day_time > 0.93 or Game.day_time < 0.02
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt > 0.0:
-		_step(dt)
-	if not _sets.is_empty():
-		_draw(delta)
+## One tick of the animals' lives (`Sim`, the "livestock" slot).
+func sim_tick(dt: float) -> void:
+	_step(dt)
+
+
+## What every decision of this tick reads: night, dark, a storm.
+func _moment() -> void:
+	dark_now = Game.dark()
+	night_now = dark_now or Game.day_time > 0.93 or Game.day_time < 0.02
+	stormy = Game.events != null and Game.events.is_stormy()
 
 
 func _step(dt: float) -> void:
+	var k := _k
 	clock += dt
 	grass_clock += dt * (Wildlife.season_rate() if Game.reserve else 1.0)
+	_moment()
+	# The library takes in the moment, the dinosaurs as they stand and the
+	# animals other code moved or freed, and builds the index of who is where.
+	Animals.sync(grass_clock)
+	k.begin_tick()
+	Animals.stale = false
+	wild_count = k.wild_count()
 	_grid_t -= dt
 	if _grid_t <= 0.0:
 		_grid_t = 1.0
-		_rebuild_grid()
+		_census()
 		_watch_carcasses()
-	# The herds half a second after the grid, so the two never share a frame.
+	# The herds half a second after that, so the two never share a tick.
 	_band_t -= dt
 	if _band_t <= 0.0:
 		_band_t = 1.0
@@ -403,59 +406,51 @@ func _step(dt: float) -> void:
 	_hunt_t -= dt
 	if _hunt_t <= 0.0:
 		_hunt_t = 0.3
-		_hunts.clear()
-		_hunt_seen.clear()
-		_hunt_who.clear()
-		_dinos.clear()
-		_carn_regions.clear()
-		_guards.clear()
-		for d in Game.dinosaurs:
-			if d.dead or d.carried or d.is_queued_for_deletion():
-				continue
-			if d.is_carnivore() and d.growth > 0.3:
-				_carn_regions[d.exhibit_region()] = true
-			elif d.guards():
-				_guards.append(d)
-			var key := Vector2i(floori(d.position.x / BUCKET), floori(d.position.z / BUCKET))
-			if not _dinos.has(key):
-				_dinos[key] = []
-			(_dinos[key] as Array).append(d)
-			if d.state == Dinosaur.State.HUNT and is_instance_valid(d._target) and d._target is Stock:
-				_hunt_who.append(d)
-				_hunts.append(d.position)
-				# A hunter still creeping up (`Dinosaur.stalking`) is seen from closer.
-				_hunt_seen.append((STALK_SEEN if d.get("stalking") == true else 1.0) * (Dinosaur.NIGHT_SIGHT if Game.dark() else 1.0))
+		_look_at_dinosaurs()
 	# A lightning strike: some of every herd start and run a few steps.
 	var ev: Events = Game.events
 	if ev != null:
 		if ev.flash > _flash + 0.5:
 			thunder()
 		_flash = ev.flash
-	# Animals out of sight move in half-second steps, the rest every frame;
-	# a tenth of them at a time, so a thousand never step in one frame.
-	_far_t += dt
-	var far := _far_t >= 0.5 / FAR_SLICES
-	if far:
-		_far_t = 0.0
-		_slice = (_slice + 1) % FAR_SLICES
-	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	var eye := cam.global_position if cam != null else Vector3.INF
-	_turn += 1
-	var i := animals.size() - 1
+	# The carcasses lie and spoil.
+	var i := _carcasses.size() - 1
 	while i >= 0:
-		var a := animals[i]
+		var lying: Variant = _carcasses[i]
+		if is_instance_valid(lying) and not (lying as Stock).is_queued_for_deletion():
+			(lying as Stock).rot(dt)
+		else:
+			_carcasses.remove_at(i)
 		i -= 1
-		var due := far and (i + 1) % FAR_SLICES == _slice
-		if due:
-			var gap := 0.0 if eye == Vector3.INF else a.position.distance_squared_to(eye)
-			a.near_camera = gap < SHOW_REACH * SHOW_REACH
-			a.close = gap < CLOSE_REACH * CLOSE_REACH
-		# Close to the camera every frame, further off every third, out of
-		# sight in half-second steps.
-		a.owed += dt
-		if due or (a.near_camera and eye != Vector3.INF and (a.close or not coarse or (i + _turn) % 3 == 0)):
-			a.step(a.owed)
-			a.owed = 0.0
+	# Each animal whose half-second is up decides, from what the library saw
+	# when it looked about for it. All have looked before any decides.
+	var recs := k.stock_sense(dt)
+	var whose := Animals.stock
+	var o := 0
+	var total := recs.size()
+	while o < total:
+		var a: Stock = whose[int(recs[o])]
+		if a != null:
+			a._choose(recs, o, self)
+		o += Animals.REC
+	# Tusks in a hunter, two heads meeting.
+	i = _busy.size() - 1
+	while i >= 0:
+		var a: Variant = _busy[i]
+		if not is_instance_valid(a) or not (a as Stock)._contact(dt):
+			_busy.remove_at(i)
+		i -= 1
+	# They all walk and run. The few that met a fence need a way round from
+	# the path finder, or gave their goal up.
+	var plans := k.stock_move(dt)
+	for j in range(0, plans.size(), 2):
+		var a := Animals.stock_of(plans[j])
+		if a == null:
+			continue
+		if plans[j + 1] == 1:
+			a._plan()
+		else:
+			a._gave_up()
 	_acc += dt
 	if _acc < 1.0:
 		return
@@ -558,7 +553,6 @@ func _make(kind: String, c: Vector2i, from: Building) -> Stock:
 	a.region = Game.map.region_of(c)
 	Game.entities.add_child(a)
 	animals.append(a)
-	_grid_t = 0.0
 	return a
 
 
@@ -570,7 +564,7 @@ func birth(mother: Stock) -> int:
 		var a := _make(mother.kind, mother.cell(), null)
 		var at := mother.position + Vector3(rng.randf_range(-0.8, 0.8), 0, rng.randf_range(-0.8, 0.8))
 		# Never the far side of a fence from her.
-		a.position = at if mother._clear(mother.position, at) else mother.position
+		a.place(at if mother._clear(mother.position, at) else mother.position)
 		a.region = mother.region
 		a.born = true
 		a.growth = 0.0
@@ -587,6 +581,8 @@ func birth(mother: Stock) -> int:
 
 ## One has been killed: the herd about it bolts.
 func died(a: Stock) -> void:
+	if not _carcasses.has(a):
+		_carcasses.append(a)
 	if Game.reserve and Game.wildlife != null:
 		Game.wildlife.note_stock_death(a)
 	if a.cause == "died of old age":
@@ -615,63 +611,111 @@ func died(a: Stock) -> void:
 
 
 ## Grass left on the patch cell `c` is in, 0..1; none on paving, road or track.
+## The grass is the library's (animals.zig `Pasture`): what is left on each
+## patch of `PATCH` cells square, growing back by `grass_clock`.
 func pasture(c: Vector2i) -> float:
-	var map := Game.map
-	var i := map.idx_v(c)
-	if map.path[i] != 0 or map.road[i] != 0 or map.track[i] != 0:
-		return 0.0
-	var e: Variant = _pasture.get(Vector2i(c.x / PATCH, c.y / PATCH))
-	if e == null:
-		return 1.0
-	return minf(1.0, (e as Vector2).x + (grass_clock - (e as Vector2).y) / (REGROW_DAYS * Game.DAY_LENGTH))
+	return _k.pasture(c.x, c.y)
 
 
 ## An animal at `c` eats up to `want` of its patch: what it got.
 func graze(c: Vector2i, want: float) -> float:
-	var have := pasture(c)
-	var got := minf(have, want)
-	if got > 0.0:
-		_pasture[Vector2i(c.x / PATCH, c.y / PATCH)] = Vector2(have - got, grass_clock)
-	return got
+	return _k.graze(c.x, c.y, want)
+
+
+## Sets the grass left on patch `block` (cells / `PATCH`), 0..1, as of now.
+func set_patch(block: Vector2i, left: float) -> void:
+	_k.pasture_put(block.x, block.y, left)
+
+
+## Every patch full again.
+func regrow_all() -> void:
+	_k.pasture_wipe()
+
+
+## The grass of every patch as a byte (255 full), a row of patches after
+## another: `ceil(cells / PATCH)` a side.
+func grass_bytes() -> PackedByteArray:
+	return _k.pasture_bytes()
+
+
+## Patches with less than `under` of their grass left.
+func bare_patches(under: float) -> int:
+	var n := 0
+	var most := int(under * 255.0)
+	for b in _k.pasture_bytes():
+		if b < most:
+			n += 1
+	return n
 
 
 func forget(a: Stock) -> void:
 	animals.erase(a)
-	# Out of its herd's list too, at once: the lists are made again only once
-	# a second, and a herd mate deciding before then met a freed animal
-	# (an error each time on Matt's Day 48 park, and its decision lost).
-	for g: Array in _members.values():
-		g.erase(a)
-	_grid_t = 0.0
+	_carcasses.erase(a)
+	_busy.erase(a)
+
+
+## `a` stands up to a hunter or is in a bout: it is asked every tick what
+## comes of touching the other (`Stock._contact`) until it is in neither.
+func busy(a: Stock) -> void:
+	if not _busy.has(a):
+		_busy.append(a)
+
+
+## Whether `p` is near enough the camera for small effects (always, with no camera).
+func in_close(p: Vector3) -> bool:
+	return _eye == Vector3.INF or p.distance_squared_to(_eye) < CLOSE_REACH * CLOSE_REACH
+
+
+## Whether any ground is dreaded at the moment (`dread_at` is then worth asking).
+func dreaded() -> bool:
+	return not _kills.is_empty()
 
 
 ## A fright at `p` (gunfire): every animal within `r` runs from it.
 func scare(p: Vector3, r: float) -> void:
-	for a in animals:
-		if not a.dead and a.position.distance_squared_to(p) < r * r:
-			a.scare(p)
+	_k.stock_scare_near(p, r, 6.0)
 
 
+## The index and the counts as things stand now (after animals were let out
+## or set down by hand, outside a tick).
 func _rebuild_grid() -> void:
-	_grid.clear()
-	_wild.clear()
-	wild_count = 0
+	Animals.refresh()
+	wild_count = _k.wild_count()
+	_census()
+
+
+## Once a second: the carcasses lying about, goats' and pigs' and dinosaurs'.
+func _census() -> void:
 	_carcasses.clear()
 	for a in animals:
-		if a.dead:
-			if not a.is_queued_for_deletion():
-				_carcasses.append(a)
+		if a.dead and not a.is_queued_for_deletion():
+			_carcasses.append(a)
+	_bodies.clear()
+	for d in Game.dinosaurs:
+		if d.dead and d.carcass > 0.0 and not d.is_queued_for_deletion():
+			_bodies.append(d)
+
+
+## A few times a second: where the hunters after livestock are, which regions
+## have a grown carnivore, and the armed plant-eaters a herd may graze beside.
+func _look_at_dinosaurs() -> void:
+	_hunts.clear()
+	_hunt_seen.clear()
+	_hunt_who.clear()
+	_carn_regions.clear()
+	_guards.clear()
+	for d in Game.dinosaurs:
+		if d.dead or d.carried or d.is_queued_for_deletion():
 			continue
-		var key := Vector3i(KINDS.find(a.kind), floori(a.position.x / BUCKET), floori(a.position.z / BUCKET))
-		if not _grid.has(key):
-			_grid[key] = []
-		(_grid[key] as Array).append(a)
-		if is_wild(a):
-			wild_count += 1
-			var wkey := Vector2i(key.y, key.z)
-			if not _wild.has(wkey):
-				_wild[wkey] = []
-			(_wild[wkey] as Array).append(a)
+		if d.is_carnivore() and d.growth > 0.3:
+			_carn_regions[d.exhibit_region()] = true
+		elif d.guards():
+			_guards.append(d)
+		if d.state == Dinosaur.State.HUNT and is_instance_valid(d._target) and d._target is Stock:
+			_hunt_who.append(d)
+			_hunts.append(d.position)
+			# A hunter still creeping up (`Dinosaur.stalking`) is seen from closer.
+			_hunt_seen.append((STALK_SEEN if d.get("stalking") == true else 1.0) * (Dinosaur.NIGHT_SIGHT if Game.dark() else 1.0))
 
 
 ## Vultures (Matt, 2026-12-09) come to a carcass in the wild only while no
@@ -679,7 +723,10 @@ func _rebuild_grid() -> void:
 ## In a nature reserve they come to a dinosaur's carcass on land too
 ## (Matt, 2026-12-11): there they are only drawn and take nothing.
 func _watch_carcasses() -> void:
-	for a in _carcasses:
+	for it: Variant in _carcasses:
+		if not is_instance_valid(it):
+			continue
+		var a: Stock = it
 		a.lonely = a.region >= 0 and not Game.map.is_exhibit(a.region) and _left_alone(a.position)
 	_fallen.clear()
 	if not Game.reserve:
@@ -691,24 +738,7 @@ func _watch_carcasses() -> void:
 
 
 func _left_alone(at: Vector3) -> bool:
-	var r := VULTURE_CLEAR
-	var x0 := floori((at.x - r) / BUCKET)
-	var x1 := floori((at.x + r) / BUCKET)
-	var z0 := floori((at.z - r) / BUCKET)
-	var z1 := floori((at.z + r) / BUCKET)
-	for k in KINDS.size():
-		for bx in range(x0, x1 + 1):
-			for bz in range(z0, z1 + 1):
-				var cell: Variant = _grid.get(Vector3i(k, bx, bz))
-				if cell == null:
-					continue
-				for o: Stock in cell:
-					if is_instance_valid(o) and not o.dead and o.position.distance_squared_to(at) < r * r:
-						return false
-	for d: Dinosaur in Game.dinosaurs:
-		if not d.dead and d.position.distance_squared_to(at) < r * r:
-			return false
-	return true
+	return _k.count_near(at.x, at.z, VULTURE_CLEAR, Animals.K_DINO | Animals.K_STOCK, 0, Animals.E_DEAD) == 0
 
 
 ## The nearest carcass with meat on it that pig `a` can see and reach: a
@@ -716,25 +746,29 @@ func _left_alone(at: Vector3) -> bool:
 func carrion(a: Stock) -> Node3D:
 	var best: Node3D = null
 	var best_d := Stock.SENSE * Stock.SENSE
-	for c in _carcasses:
-		if not is_instance_valid(c) or c.kind != "goat" or c.meat <= 0.05 or c.region != a.region:
+	var from := a.position
+	var r := a.region
+	for lying: Variant in _carcasses:
+		if not is_instance_valid(lying):
 			continue
-		var dist := c.position.distance_squared_to(a.position)
+		var c: Stock = lying
+		if c._pig or c.meat <= 0.05 or c.region != r:
+			continue
+		var dist := c.position.distance_squared_to(from)
 		if dist < best_d:
 			best_d = dist
 			best = c
-	for d: Dinosaur in Game.dinosaurs:
-		if not d.dead or d.carcass <= 0.0 or d.is_queued_for_deletion():
+	for it: Variant in _bodies:
+		if not is_instance_valid(it):
 			continue
-		var dist := d.position.distance_squared_to(a.position)
-		if dist >= best_d or Game.map.region_of(d.cell()) != a.region:
+		var d: Dinosaur = it
+		if d.carcass <= 0.0 or d.is_queued_for_deletion():
 			continue
-		var guarded := false
-		for o: Dinosaur in dinos_near(d.position, Stock.CARRION_CLEAR):
-			if o != d and o.position.distance_squared_to(d.position) < Stock.CARRION_CLEAR * Stock.CARRION_CLEAR:
-				guarded = true
-				break
-		if not guarded:
+		var at := d.position
+		var dist := at.distance_squared_to(from)
+		if dist >= best_d or Game.map.region_of(d.cell()) != r:
+			continue
+		if _k.count_near(at.x, at.z, Stock.CARRION_CLEAR, Animals.K_DINO, 0, Animals.E_DEAD | Animals.E_CARRIED) == 0:
 			best_d = dist
 			best = d
 	return best
@@ -823,25 +857,18 @@ func _band() -> void:
 		elif g.size() >= split:
 			_part(g)
 	_grounds.clear()
-	_members.clear()
 	for a in animals:
 		if a.dead or a.band == 0 or a.is_queued_for_deletion():
 			continue
 		var key := _band_key(a)
-		if not _members.has(key):
-			_members[key] = []
-		(_members[key] as Array).append(a)
-		if not _grounds.has(key) and a._anchor != Vector3.INF:
-			_grounds[key] = a._anchor
-
-
-## The herd `a` belongs to, itself among them, as of the last second.
-func band_of(a: Stock) -> Array:
-	return _members.get(_band_key(a), [])
+		if not _grounds.has(key):
+			var ground := a._anchor
+			if ground != Vector3.INF:
+				_grounds[key] = ground
 
 
 func _band_key(a: Stock) -> Vector3i:
-	return Vector3i(KINDS.find(a.kind), a.region, a.band)
+	return Vector3i(int(a._pig), a.region, a.band)
 
 
 ## Parts herd `g` in two: the half furthest out along its longest line goes
@@ -901,64 +928,34 @@ func _part(g: Array) -> void:
 
 ## Whether another herd of `a`'s kind grazes within reach of `p`.
 func ground_taken(a: Stock, p: Vector3) -> bool:
-	var k := KINDS.find(a.kind)
+	var k := int(a._pig)
+	var r := a.region
+	var b := a.band
 	var apart: float = float(a.data["spread"]) * 3.0
 	for key: Vector3i in _grounds:
-		if key.x == k and key.y == a.region and key.z != a.band and (_grounds[key] as Vector3).distance_squared_to(p) < apart * apart:
-			return true
+		if key.x == k and key.y == r and key.z != b:
+			var g: Vector3 = _grounds[key]
+			if (g.x - p.x) * (g.x - p.x) + (g.z - p.z) * (g.z - p.z) < apart * apart:
+				return true
 	return false
 
 
-## The living animals of `a`'s kind within `r` meters of it (not itself).
+## The living animals of `a`'s kind in its region within `r` meters of it (not itself).
 func near(a: Stock, r: float, most := 1000) -> Array:
 	var out := []
-	var k := KINDS.find(a.kind)
-	var x0 := floori((a.position.x - r) / BUCKET)
-	var x1 := floori((a.position.x + r) / BUCKET)
-	var z0 := floori((a.position.z - r) / BUCKET)
-	var z1 := floori((a.position.z + r) / BUCKET)
-	for bx in range(x0, x1 + 1):
-		for bz in range(z0, z1 + 1):
-			var cell: Variant = _grid.get(Vector3i(k, bx, bz))
-			if cell == null:
-				continue
-			for o: Stock in cell:
-				if o != a and not o.dead and is_instance_valid(o) and o.region == a.region and o.position.distance_squared_to(a.position) < r * r:
-					out.append(o)
-					if out.size() >= most:
-						return out
+	for row in _k.stock_near(a.row, r, most):
+		var o := Animals.stock_of(row)
+		if o != null:
+			out.append(o)
 	return out
 
 
-## The nearest living animal of `a`'s kind in the same region, within `r`.
-func nearest_kin(a: Stock, r: float) -> Stock:
-	var best: Stock = null
-	var best_d := r * r
-	var region := Game.map.region_of(a.cell())
-	for o in animals:
-		if o == a or o.dead or o.kind != a.kind:
-			continue
-		var dist := o.position.distance_squared_to(a.position)
-		if dist < best_d and Game.map.region_of(o.cell()) == region:
-			best_d = dist
-			best = o
-	return best
-
-
-## Where the nearest dinosaur hunting livestock within `r` of `p` is (INF: none).
+## Where the nearest dinosaur hunting livestock within `r` of `p` is (INF:
+## none), as of the last look. (An animal's own look for hunters is the
+## library's, `stock_sense`, by the same rule.)
 func hunter_near(p: Vector3, r: float) -> Vector3:
-	var best := Vector3.INF
-	var best_d := r * r
 	var i := _hunt_index(p, r)
 	return _hunts[i] if i >= 0 else Vector3.INF
-
-
-## The hunter `hunter_near` would see, itself (null: none).
-func hunter_at(p: Vector3, r: float) -> Dinosaur:
-	var i := _hunt_index(p, r)
-	if i < 0 or not is_instance_valid(_hunt_who[i]) or _hunt_who[i].dead:
-		return null
-	return _hunt_who[i]
 
 
 func _hunt_index(p: Vector3, r: float) -> int:
@@ -973,20 +970,6 @@ func _hunt_index(p: Vector3, r: float) -> int:
 	return best
 
 
-## Living dinosaurs within about `r` meters of `p` (by the grid of the last
-## look, a few times a second: check the distance yourself).
-func dinos_near(p: Vector3, r: float) -> Array:
-	var out := []
-	for bx in range(floori((p.x - r) / BUCKET), floori((p.x + r) / BUCKET) + 1):
-		for bz in range(floori((p.z - r) / BUCKET), floori((p.z + r) / BUCKET) + 1):
-			var here: Variant = _dinos.get(Vector2i(bx, bz))
-			if here != null:
-				for d: Variant in here:
-					if is_instance_valid(d) and not (d as Dinosaur).dead:
-						out.append(d)
-	return out
-
-
 ## Whether a grown carnivore lives in region `r` (as of the last look).
 func carnivore_in(r: int) -> bool:
 	return _carn_regions.has(r)
@@ -999,7 +982,8 @@ func guard_near(p: Vector3, r: int, reach: float) -> Dinosaur:
 	for d in _guards:
 		if not is_instance_valid(d) or d.dead:
 			continue
-		var dist := d.position.distance_squared_to(p)
+		var at := d.position
+		var dist := (at.x - p.x) * (at.x - p.x) + (at.z - p.z) * (at.z - p.z)
 		if dist < best_d and Game.map.region_of(d.cell()) == r:
 			best_d = dist
 			best = d
@@ -1044,10 +1028,15 @@ func dread_at(p: Vector3, r: int) -> float:
 
 ## The nearest animal in region `r`: alive (to hunt) or a carcass with meat on it.
 func nearest(from: Vector3, r: int, carcass: bool) -> Stock:
+	if not carcass:
+		return Animals.stock_of(_k.stock_nearest(from, r))
 	var best: Stock = null
 	var best_d := INF
-	for a in animals:
-		if a.dead != carcass or (carcass and a.meat <= 0.05) or a.is_queued_for_deletion():
+	for it: Variant in _carcasses:
+		if not is_instance_valid(it):
+			continue
+		var a: Stock = it
+		if a.meat <= 0.05 or a.is_queued_for_deletion():
 			continue
 		var dist := from.distance_squared_to(a.position)
 		if dist < best_d and Game.map.region_of(a.cell()) == r:
@@ -1059,67 +1048,43 @@ func nearest(from: Vector3, r: int, carcass: bool) -> Stock:
 ## The animal a ray from `from` along `dir` passes nearest to, within `slack`
 ## meters of its body and `reach` along the ray. With `living` only the living.
 func pick(from: Vector3, dir: Vector3, reach: float, slack: float, living := false) -> Stock:
-	var best: Stock = null
-	var best_t := reach
-	for a in animals:
-		if living and a.dead:
-			continue
-		var p := a.position + Vector3(0, 0.4 * a.size(), 0)
-		var t := (p - from).dot(dir)
-		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < slack + 0.5 * a.size():
-			best_t = t
-			best = a
-	return best
+	return Animals.stock_of(_k.stock_pick(from, dir, reach, slack, int(living)))
 
 
-func _draw(step: float) -> void:
-	if Game.no_draw:
+## Draws the animals between the last two ticks (`alpha`): the library fills
+## each kind's MultiMesh buffer with those within `SHOW_REACH` of the camera.
+func draw_frame(delta: float, alpha: float) -> void:
+	if _sets.is_empty() or Game.no_draw:
 		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
+		_eye = Vector3.INF
 		return
 	var eye := cam.global_position
-	var used := {}
-	for k in KINDS:
-		used[k] = 0
-	for a in animals:
-		if not _sets.has(a.kind) or a.position.distance_squared_to(eye) > SHOW_REACH * SHOW_REACH:
+	_eye = eye
+	var k := _k
+	if Game.speed <= 0.0:
+		# The game stands still: animals set down by hand show where they were put.
+		k.pull()
+	for kind: String in KINDS:
+		if not _sets.has(kind):
 			continue
-		var mm: MultiMesh = _sets[a.kind].multimesh
-		var i: int = used[a.kind]
-		if i >= mm.instance_count:
-			continue
-		used[a.kind] = i + 1
-		var s := a.size()
-		var basis := Basis(Vector3.UP, a.heading)
-		var at := a.position
-		if a.dead:
-			# Lies on its side.
-			basis = basis * Basis(Vector3.BACK, PI * 0.5)
-			at.y += 0.16 * s
-		mm.set_instance_transform(i, Transform3D(basis.scaled(Vector3(s, s, s)), at))
-		# The stride grows with its pace and the head goes down and comes
-		# up over a moment: nothing snaps.
-		var stride := 0.0
-		if not a.dead:
-			stride = maxf(clampf(a.speed / float(a.data["run"]) * 1.3, 0.0, 1.0), 0.35 * clampf(a.speed / (0.5 * float(a.data["walk"])), 0.0, 1.0))
-		# Head down to graze when still, and to butt a rival on the run.
-		var lowered := a.head_down and not a.dead and (a.speed < 0.05 or a.state == "butt")
-		a.head = move_toward(a.head, 1.0 if lowered else 0.0, step * (5.0 if a.state == "butt" else 2.2))
-		# Lying down (resting, wallowing) folds the legs under it over a second or two.
-		a.lie = move_toward(a.lie, 1.0 if a.lying() else 0.0, step * 1.2)
-		# w: whole part the mud on it in fifteenths, fraction how far it is lying down.
-		var w := floorf(clampf(a.mud, 0.0, 1.0) * 15.0) + minf(a.lie, 0.99)
-		mm.set_instance_custom_data(i, Color(fposmod(a.phase * 0.5, 1.0), stride, a.head * a.head * (3.0 - 2.0 * a.head), w))
-		mm.set_instance_color(i, Color.WHITE)
-	for k in KINDS:
-		if _sets.has(k):
-			(_sets[k].multimesh as MultiMesh).visible_instance_count = used[k]
+		var id := int(Animals.KIND_IDS[kind])
+		var mm: MultiMesh = (_sets[kind] as MultiMeshInstance3D).multimesh
+		var buf := k.stock_render(id, eye, SHOW_REACH * SHOW_REACH, alpha, delta)
+		# Whole blocks of animals, so the MultiMesh is seldom made anew.
+		var room := buf.size() / INSTANCE
+		if mm.instance_count != room:
+			mm.instance_count = room
+		if room > 0:
+			mm.buffer = buf
+		mm.visible_instance_count = k.shown(id)
 	# Vultures: one or two circle down over a carcass left alone, then stand on it.
 	var vm := _vultures.multimesh
 	var n := 0
-	for a in _carcasses:
-		if is_instance_valid(a):
+	for it: Variant in _carcasses:
+		if is_instance_valid(it):
+			var a: Stock = it
 			n = _draw_vultures(vm, n, eye, a.position, a.vulture_t - (a.vulture_wait() - Stock.VULTURE_GLIDE), a.vulture_count(), a.number, Vector3(0, 0.35, 0), 0.9)
 	for d in _fallen:
 		if is_instance_valid(d):
@@ -1166,11 +1131,9 @@ func to_dict() -> Dictionary:
 			timers["%d,%d" % [b.origin.x, b.origin.y]] = snappedf(float(_timers[b.get_instance_id()]), 0.1)
 	# Pasture that has been eaten into, as it stands now.
 	var eaten := []
-	for b: Vector2i in _pasture:
-		var e: Vector2 = _pasture[b]
-		var left := minf(1.0, e.x + (grass_clock - e.y) / (REGROW_DAYS * Game.DAY_LENGTH))
-		if left < 0.97:
-			eaten.append([b.x, b.y, snappedf(left, 0.01)])
+	var bare := _k.pasture_eaten()
+	for i in range(0, bare.size(), 3):
+		eaten.append([int(bare[i]), int(bare[i + 1]), snappedf(bare[i + 2], 0.01)])
 	# One in the back of a ranger's jeep is saved where it was caught.
 	if Game.staff != null:
 		for v in Game.staff.vehicles:
@@ -1183,13 +1146,14 @@ func from_dict(d: Dictionary) -> void:
 	for a in animals.duplicate():
 		a.remove()
 	_counter = int(d.get("counter", 0))
-	_pasture.clear()
 	shot_today = int(d.get("shot_today", 0))
 	_bands = int(d.get("bands", 0))
 	clock = 0.0
 	grass_clock = 0.0
+	_k.pasture_clock(0.0)
+	_k.pasture_wipe()
 	for row: Array in d.get("pasture", []):
-		_pasture[Vector2i(int(row[0]), int(row[1]))] = Vector2(float(row[2]), 0.0)
+		_k.pasture_put(int(row[0]), int(row[1]), float(row[2]))
 	for row: Array in d.get("animals", []):
 		if row.size() < 13 or not Stock.KINDS.has(String(row[0])):
 			continue

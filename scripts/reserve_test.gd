@@ -262,6 +262,7 @@ func _process(delta: float) -> void:
 			var near := _herd[0] if not _herd[0].dead else _rex
 			var was_at := near.position
 			near.position = old.position + Vector3(Livestock.VULTURE_CLEAR - 1.0, 0, 0)
+			stock._rebuild_grid()   # the index is as of the tick's start: take in the moved animal
 			stock._watch_carcasses()
 			_check(alone and not old.lonely and old.vulture_wait() >= 30.0 and old.vulture_wait() <= 60.0,
 				"vultures come to a dinosaur's carcass left alone, and not with a live animal within %d m (wait %d s)" % [int(Livestock.VULTURE_CLEAR), int(old.vulture_wait())])

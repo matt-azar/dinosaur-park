@@ -1020,7 +1020,7 @@ func _check_needs(feeder: Building, ground: Vector2i) -> void:
 	var here := goat.cell()
 	for dx in range(-2, 3):
 		for dz in range(-2, 3):
-			stock._pasture[Vector2i(here.x / Livestock.PATCH + dx, here.y / Livestock.PATCH + dz)] = Vector2(0.0, stock.grass_clock)
+			stock.set_patch(Vector2i(here.x / Livestock.PATCH + dx, here.y / Livestock.PATCH + dz), 0.0)
 	goat.hunger = 0.8
 	goat._wait = 0.0
 	Game.day_time = 0.4
@@ -1069,7 +1069,7 @@ func _check_needs(feeder: Building, ground: Vector2i) -> void:
 	var thin := stock.release(feeder, ground, "goat")
 	for dx in range(-1, 2):
 		for dz in range(-1, 2):
-			stock._pasture[Vector2i(ground.x / Livestock.PATCH + dx, ground.y / Livestock.PATCH + dz)] = Vector2(0.0, stock.grass_clock)
+			stock.set_patch(Vector2i(ground.x / Livestock.PATCH + dx, ground.y / Livestock.PATCH + dz), 0.0)
 	thin.hunger = 1.0
 	thin.health = 0.0005
 	_run_stock(2.0)
@@ -1080,7 +1080,7 @@ func _check_needs(feeder: Building, ground: Vector2i) -> void:
 	for e in pen:
 		map.remove_fence(e)
 	map.ensure_regions()
-	stock._pasture.clear()
+	stock.regrow_all()
 
 
 ## Wild goats and pigs (Matt, 2026-12-09): counted only near a guest, a few
@@ -1410,10 +1410,7 @@ static func wild_run(arg: String) -> void:
 			herds[stock._band_key(a)] = true
 			if a.hunger > 0.7:
 				hungry += 1
-		var bare := 0
-		for key: Vector2i in stock._pasture:
-			if stock.pasture(key * Livestock.PATCH) < 0.3:
-				bare += 1
+		var bare := stock.bare_patches(0.3)
 		print("STOCKRUN day %3d: %4d goats %4d pigs, %3d herds, born %3d, old age %3d, starved %3d, hungry %3d, bare patches %d" % [day + 1, stock.count("goat"), stock.count("pig"), herds.size(), stock.born - born0, stock.aged - aged0, stock.starved - starved0, hungry, bare])
 		born0 = stock.born
 		aged0 = stock.aged
