@@ -73,6 +73,37 @@ Starting prompt:
 
 ## D animals
 
+Notes: `docs/perf/animals.md` (rules for every thread, how it is built, behavior shifts, measurements, "Where it stopped"). Files: `scripts/entities/animals.gd` (`Animals`: the kernel `Animals.K`, the field constants), `dinosaur.gd`, `stock.gd`, `scripts/livestock.gd`, `scripts/wildlife.gd`, `native/src/animals.zig`, `animal_kernel.zig`, `spatial.zig`.
+
+State: goats, pigs and dinosaurs are rows in the library and step on the tick. Livestock is whole: senses, movement and the MultiMesh buffers are native, and `Stock` is a thin object. A dinosaur's needs, walking along its route and its place between ticks are native, and its decisions (`_live`, hunting, herds, nests, routines) are still GDScript once a tick. One spatial index answers "who is near" for all three kinds. Full reserve at 4x (376 dinosaurs, 1,040 goats and pigs, cloud, mean ms a frame): animals 23.3 before, 6.8 after (dinosaurs' tick 3.1, their drawing 2.2, livestock 1.4), the whole frame 27.0 to 9.6. Suite 96 of 96.
+
+Next, in order:
+
+1. Balance check, before anything else: `python3 tools/test/reserve_runs.py --days 40 --seeds 1-4` (about 40 minutes each, in parallel), against the before figures in `animals.md` (seed 1 herbivores 85 and carnivores 56, seed 2 59 and 41, seed 4 134 and 58, livestock hunted out in each). The after runs were never made. Tune by outcome if a kind collapses or runs away.
+2. `--animaltest`: a test that steps a few hundred rows in the kernel and checks needs, walking and the index against plain GDScript figures written in the test. Add it to `run_all.sh`, and a `SAME 30 144` line for a reserve under `--unlocked`.
+3. A random generator of the animals' own (the rule in `tick-rest.md`). They still draw from the global `randf()`.
+4. What a dinosaur's tick still spends in GDScript, largest first by `--framecost` and `tools/profile/instrument.py`: `_live`'s state machine for the common states (grazing, wandering, resting, drinking: the rows already hold what they read), then `_guard_brood`, `Wildlife._rivals`, `breeding_block` and `_breed`, `Stock._cover_near` and `_fresh_ground`. Move a state at a time and keep hunting in script until last.
+5. `titan.gd` and `fishery.gd` onto the tick (still per frame, small).
+6. Hand H the loops: `dinoNeeds`, `dinoMove` and `stockMove` in `animals.zig` go over rows through `jobs.each` and write only their own row, apart from the event lists, which need a list a chunk.
+7. Stale names in `docs/concepts/` (`_look_out`, `_near`, `surface`, `_move_step` are gone).
+
+Traps:
+
+- The index is as of the start of the tick. Outside a tick (tests, the inspector, a tool) call `Animals.refresh()` first, or `Dinosaur._fresh()`, or a query returns animals where they stood a tick ago.
+- The field constants in `animals.gd` (`D_`, `DF_`, `GO_`, `DS_`, `DE_`) must match the Zig structs. `Animals.check()` compares the names at startup. Change the struct, the constants and `VERSION` (Zig and `Animals.VERSION`) together.
+- A dinosaur's `_process` is off. It is kept only as a step by hand for tests. Do not turn it on, and do not write a row-backed property (hunger, health, `_heading`, ...) per frame.
+- `rotation.y` and the node's `position` between ticks are drawn state, set by `dino_draw`. Simulated code reads `_heading` and the row.
+- `_route` stays the script's. The library is handed its first two waypoints (`dino_go`) and reports what it popped (`_moved`). After `_route_to` the route's length changes: read it again.
+- Remove a goat or pig with `Livestock.remove()`, never `free()`. `Livestock._carcasses` can hold freed objects: check `is_instance_valid` before typing one.
+- A carried animal is drawn by its carrier (`Eased.rider`, G's). The kernel skips carried rows.
+- After a setup, a load or `Wildlife.inherit`, call `_fill_row()` or the row keeps the old figures.
+
+Measure: `godot --headless --path . --fixed-fps 60 -- --reserve --cells=384 --stock --stockx=4 --livestock=65 --speed=4 --framecost=1500` and read the `COST` lines for animals, livestock and wildlife, not the frame total.
+
+Starting prompt:
+
+> Continue workstream D (animals) of the performance pass in `matt-azar/dinosaur-park`. Read `docs/perf/handoff.md` ("Start here" and "D animals"), then `docs/perf/animals.md`, and follow the rules there: one branch `dev`, your own files only, the native Zig library required. Run `tools/setup.sh` and the whole suite first. Then do the "Next" list of "D animals" in order, starting with the 40-day reserve balance runs against the before figures. After each step run the suite, measure with `--framecost` on the full reserve, write the figures in `docs/perf/animals.md`, rebase and push to `dev`. Report measured before and after.
+
 ## E drawing
 
 Notes: `docs/perf/rendering.md` (every step with its figures, and "Left to do", which is the list below in more words). Files E owns are in the plan's section E, plus `scripts/world/building_draw.gd`, `scripts/world/person_batch.gd`, `scripts/util/mesh_lod.gd`, `scripts/util/layer_stack.gd`, `scripts/render_count.gd` and `native/src/draw_kernel.zig`.
