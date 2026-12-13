@@ -4756,8 +4756,27 @@ func _report_day(day: int) -> void:
 				shown += 1
 				print("    %s (%s %s): %d nights: %s" % [v.display_name, v.age_group, v.origin, v.nights, "; ".join(v.stay_reasons)])
 	if _args.has("feedback"):
+		# Every guest who left since the last DAY line: the mean stars, by taste.
+		Visitor.log_exits = true
+		var by := {}
+		for e: Dictionary in Visitor.exit_log:
+			for key: String in ["all", String(e.get("taste", ""))]:
+				var row: Array = by.get(key, [0, 0.0])
+				by[key] = [int(row[0]) + 1, float(row[1]) + float(e["happy"]) * 5.0]
+		var bits: Array[String] = []
+		for key: String in by:
+			bits.append("%s %d %.2f" % [key, by[key][0], float(by[key][1]) / maxf(1.0, by[key][0])])
+		var stops := Vector3.ZERO
+		for e: Dictionary in Visitor.exit_log:
+			if e["lead"]:
+				stops += Vector3(1.0, float(e.get("impulse", 0)), float(e.get("need_stops", 0)))
+		if stops.x > 0.0:
+			bits.append("a party's stops on the way: %.2f on a whim, %.2f for a need" % [stops.y / stops.x, stops.z / stops.x])
+		print("  left since: ", ", ".join(bits))
+		Visitor.exit_log.clear()
 		var s := Game.feedback_summary()
 		print("  parts: ", s["parts"], " stars ", Game.star_counts())
+		print("  tastes: ", s.get("tastes", {}), "  yesterday: ", Game.finance_yesterday)
 		for a: Array in Game.rating_advice():
 			print("  -%.1f %s" % [a[0], a[1]])
 		for t: Array in s["thoughts"]:

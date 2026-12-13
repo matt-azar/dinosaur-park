@@ -1731,7 +1731,9 @@ func rating_advice() -> Array:
 			bits.append("A guest was killed")
 		if int(pct.call("no_help")) + int(pct.call("no_medic")) > 0:
 			bits.append("%d%% were taken ill, or saw a guest collapse, and no first aid came in time (build a First Aid Clinic within about 180 m of where guests walk, or a Helipad, whose helicopter reaches anywhere)" % (int(pct.call("no_help")) + int(pct.call("no_medic"))))
-		out.append([lost, "Safety: %s." % ". ".join(bits)])
+		# (A scene security did not reach has its own line above.)
+		if not bits.is_empty():
+			out.append([lost, "Safety: %s." % ". ".join(bits)])
 	lost = -float(parts["Weather"]) * 5.0
 	if lost > 0.1:
 		out.append([lost, "Weather: %d%% got soaked in a storm. Guests within about 20 m of a Storm Shelter, Restaurant or Resort stay dry." % pct.call("storm")])

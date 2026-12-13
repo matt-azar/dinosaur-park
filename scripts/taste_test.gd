@@ -12,7 +12,10 @@ extends Node
 ##     only within sight of the guests);
 ##   - thrill-seekers choose carnivore exhibits more often than nature lovers;
 ##   - what they say (Visitor._taste_verdict), the stars each taste gives in
-##     the feedback (Game.feedback_summary, the advice) and that it is saved.
+##     the feedback (Game.feedback_summary, the advice) and that it is saved;
+##   - stops on the way (Visitor._passing, Matt 2026-12-13): a guest with a
+##     need steps into a stand he passes whatever he was going to, and then
+##     carries on there; an impulse now and then, never without the money.
 ## Prints `TASTE` lines and `TASTETEST PASS` or `FAIL`.
 
 var _ticks := 0
@@ -30,6 +33,7 @@ func _process(_delta: float) -> void:
 	_exhibits()
 	_verdicts()
 	_feedback()
+	_stops()
 	_kill()
 	print("TASTETEST %s%s" % ["PASS" if _fails.is_empty() else "FAIL", "" if _fails.is_empty() else " " + "; ".join(_fails)])
 	get_tree().quit()
@@ -249,6 +253,65 @@ func _feedback() -> void:
 	_check(Game.feedback_summary()["tastes"].has("nature"), "tastes in the feedback are lost on saving")
 	Game.feedback = kept
 	Game._update_rating()
+
+
+func _stops() -> void:
+	var map := Game.map
+	var stand: Building = null
+	for b in Game.buildings:
+		if String(b.data.get("serves", "")) == "hunger" and not b.broken and not map.access_cells(b, "visitor").is_empty():
+			stand = b
+			break
+	if stand == null:
+		_check(false, "no food stand in the park")
+		return
+	var door: Vector2i = map.access_cells(stand, "visitor")[0]
+	# Somewhere well away to be going to, on foot.
+	var g := _guest(door, "learner")
+	g.cash = 1000
+	g.state = Visitor.S.WALK
+	var far := ParkMap.NO_CELL
+	for id in map.visitor_graph.get_point_ids():
+		var c := map.cell_of(id)
+		var dist := map.cell_center(c).distance_to(stand.center())
+		if dist > 40.0 and dist < 90.0 and g._route_to_cell(c) and g._bus.is_empty():
+			far = c
+			break
+	_check(far != ParkMap.NO_CELL, "no route away from the stand")
+	g.plan = "exhibit"
+	g.hunger = 0.5
+	g._passing(0.5)
+	print("TASTE a hungry guest (0.5) passing a food stand: plan %s, back to %s" % [g.plan, g._resume.get("plan", "nothing")])
+	_check(g.plan == "hunger" and g._goal_building == stand and String(g._resume.get("plan", "")) == "exhibit", "a hungry guest passing a food stand on his way to an exhibit does not stop (plan %s)" % g.plan)
+	g.hunger = 0.0
+	g._goal_building = null
+	g.state = Visitor.S.WALK
+	g._choose_destination()
+	_check(g.plan == "exhibit" and g._goal_cell == far, "after the stop he does not carry on where he was going (plan %s)" % g.plan)
+	# A whim: 5% + 30% of his hunger, never without the money to spare.
+	var stops := 0
+	var broke := 0
+	for i in 400:
+		g.plan = "exhibit"
+		g._goal_building = null
+		g.state = Visitor.S.WALK
+		g._passed.clear()
+		g._impulse_t = 0.0
+		g.hunger = 0.3
+		g.cash = 1000
+		if i % 2 == 1:
+			g.cash = 60
+		g._route_to_cell(far)
+		g._passing(0.5)
+		if g.plan == "hunger":
+			if g.cash == 0:
+				broke += 1
+			else:
+				stops += 1
+	var share := stops / 200.0
+	print("TASTE impulse stops at a food stand at hunger 0.3: %d%% (with money), %d without" % [roundi(share * 100.0), broke])
+	_check(share > 0.07 and share < 0.25 and broke == 0, "impulse stops: %d%% with money, %d without" % [roundi(share * 100.0), broke])
+	_drop([g])
 
 
 ## Last: a dinosaur is killed (it stays dead).

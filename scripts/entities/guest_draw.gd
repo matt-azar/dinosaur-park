@@ -133,6 +133,7 @@ const KERNEL := 4
 const ANIMALS := 0
 const GARDENS := 1
 const SHELTERS := 2
+const SHOPS := 3        # what a guest may step into as he passes (Visitor._passing)
 
 ## The native kernel that holds the rows, made when this script loads. Typed,
 ## so a call is the library's own function and not a lookup by name (a third

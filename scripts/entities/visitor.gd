@@ -617,6 +617,7 @@ static var _animals: Array = []
 static var _loose: Array = []
 static var _gardens: Array = []
 static var _shelters: Array = []
+static var _shops: Array = []
 static var _looked := -1
 static var _looked_n := -1
 ## True while ParkSim runs the guests' tick or frame: the lists are then as
@@ -661,6 +662,13 @@ static func look_about() -> void:
 			shelters.append(b.center())
 	k.set_points(GuestDraw.GARDENS, gardens)
 	k.set_points(GuestDraw.SHELTERS, shelters)
+	_shops.clear()
+	var shops := PackedVector3Array()
+	for b in Game.buildings:
+		if PASS_SERVES.has(String(b.data.get("serves", ""))) and b.data.get("kind", "") != "resort":
+			_shops.append(b)
+			shops.append(b.center())
+	k.set_points(GuestDraw.SHOPS, shops)
 
 
 ## One guest's tick, by hand (tests): what `ParkSim.sim_tick` does for all of
@@ -1287,7 +1295,8 @@ func _think(tdt: float) -> void:
 					_saw_dead = true
 					thoughts["dead_dino"] = true
 				continue
-			if d.sick and dist < 25.0 and not _saw_sick:
+			# A sick animal too, only in his sight.
+			if d.sick and dist < 25.0 and not _saw_sick and map.sight(eye + EYE, d.sight_point()) >= Taste.KILL_SIGHT:
 				_saw_sick = true
 				thoughts["sick_dino"] = true
 			var raw := d.wow() * (1.0 - dist / view_range)
@@ -1422,6 +1431,10 @@ func _think(tdt: float) -> void:
 					_choose_destination()
 				elif state == S.WALK and _route_n() == 0:
 					_choose_destination()
+	# Passing a stand, a shop or somewhere to sit: a need sees to itself on
+	# the way, and now and then something takes his fancy.
+	if state == S.WALK and _bus.is_empty() and not _hurry and on_deck == null:
+		_passing(tdt)
 	if state == S.WALK or state == S.PAUSE:
 		if Game.closed and not staying:
 			_sent_home()
@@ -1551,6 +1564,185 @@ func _gripe_need(key: String, kind: String) -> void:
 	if not thoughts.has(key):
 		ParkSim.mark_need(position, kind)
 	thoughts[key] = true
+
+
+# --- On the way --------------------------------------------------------------
+
+## What a guest walking by may step into (Matt, 2026-12-13): a guest with a
+## need stops at a place he passes that sees to it, whatever he was on his
+## way to, and now and then one stops on a whim (an impulse) at a food or
+## drinks stand, a restaurant or the souvenir shop. Then he carries on to
+## where he was going (`_resume`, `_carry_on`). All figures are ours.
+const PASS_SERVES: Array[String] = ["hunger", "thirst", "meal", "bladder", "souvenir", "rest"]
+const PASS_REACH := 12.0      # meters from a building's middle that count as passing it
+## A need this strong takes him into a place he passes: below what sends him
+## looking for one (`_seek_needs`: 0.5 to 0.55, and 0.3 for a seat).
+const PASS_NEED := {"hunger": 0.45, "thirst": 0.4, "bladder": 0.3}
+const PASS_TIRED := 0.4
+## An impulse: [the chance as he passes one, what the need (food, drink) or
+## his excitement (the souvenir shop) adds at 1, the least need or excitement
+## for any chance at all].
+const IMPULSE := {"hunger": [0.05, 0.3, 0.15], "thirst": [0.05, 0.3, 0.15], "meal": [0.03, 0.2, 0.25], "souvenir": [0.06, 0.15, 0.3]}
+const IMPULSE_FAMILY := 1.5   # a party of family visitors stops this much more often
+const IMPULSE_GAP := 60.0     # game-seconds between one impulse stop and the next
+## Money a head the party keeps back from a whim, for its needs later.
+const IMPULSE_KEEP := 50
+const PASS_AGAIN := 90.0      # game-seconds before passing one place is a roll again
+const PASS_NEED_AGAIN := 20.0 # ...or a look at whether a need takes him in
+## Only a door this many path cells' walk away is on his way (a building
+## between two paths may have its door on the other one).
+const PASS_CELLS := 12
+## Already on his way to see to a need: only one as strong as would have sent
+## him looking (`_seek_needs`) takes him in somewhere else on the way.
+const PASS_NEED_ON_TRIP := {"hunger": 0.55, "thirst": 0.5, "bladder": 0.5}
+const PASS_TIRED_ON_TRIP := 0.3
+const NEED_PLANS: Array[String] = ["hunger", "thirst", "meal", "bladder", "rest", "room", "first_aid"]
+## Plans worth going back to after a stop on the way.
+const RESUME_PLANS: Array[String] = ["exhibit", "stroll", "souvenir", "museum", "view", "tour", "play"]
+
+var _passed := {}             # building instance id -> game time he last rolled for it
+var _passed_need := {}        # ...or last looked at it for a need
+var _impulse_t := 0.0
+## Where he was going when he stepped in somewhere: {"cell", "plan", "b", "use"}.
+var _resume := {}
+var impulse_stops := 0        # (tests and figures)
+var need_stops := 0
+
+
+func _passing(tdt: float) -> void:
+	_impulse_t -= tdt
+	if not in_sim:
+		look_about()
+	var near := GuestDraw.kernel.near(GuestDraw.SHOPS, position, PASS_REACH)
+	if near.is_empty():
+		return
+	var now := (Game.day + Game.day_time) * Game.DAY_LENGTH
+	var trip := NEED_PLANS.has(plan)
+	for j in near:
+		var bv: Variant = _shops[j]
+		if not is_instance_valid(bv):
+			continue
+		var b: Building = bv
+		if b == _goal_building or b.broken:
+			continue
+		var serves := String(b.data.get("serves", ""))
+		var id := b.get_instance_id()
+		var need := _pass_need(serves, trip)
+		if need != "":
+			if _passed_need.has(id) and now - float(_passed_need[id]) < PASS_NEED_AGAIN:
+				continue
+			_passed_need[id] = now
+			if not (PLAN_SERVES[need] as Array).has(plan) and _accepts_price(b) and _stop_at(b):
+				need_stops += 1
+				return
+			continue
+		if trip or _impulse_t > 0.0 or not IMPULSE.has(serves):
+			continue
+		if _passed.has(id) and now - float(_passed[id]) < PASS_AGAIN:
+			continue
+		_passed[id] = now
+		var odds := _impulse_odds(b, serves)
+		if odds > 0.0 and rng.randf() < odds:
+			_impulse_t = IMPULSE_GAP
+			if _stop_at(b):
+				impulse_stops += 1
+				return
+
+
+## The need a place he passes would see to, strong enough for him (his
+## party) to step in, or "". `trip`: already on his way to see to one.
+func _pass_need(serves: String, trip := false) -> String:
+	var at: Dictionary = PASS_NEED_ON_TRIP if trip else PASS_NEED
+	match serves:
+		"hunger":
+			return "hunger" if _need("hunger") > float(at["hunger"]) else ""
+		"thirst":
+			return "thirst" if _need("thirst") > float(at["thirst"]) else ""
+		"meal":
+			if _need("hunger") > float(at["hunger"]):
+				return "hunger"
+			return "thirst" if _need("thirst") > float(at["thirst"]) else ""
+		"bladder":
+			return "bladder" if _need("bladder") > float(at["bladder"]) else ""
+		"rest":
+			return "energy" if _need("energy") < (PASS_TIRED_ON_TRIP if trip else PASS_TIRED) else ""
+	return ""
+
+
+## How likely he is to step in on a whim: more the hungrier or thirstier
+## (or more excited, at the souvenir shop), more for families, never what he
+## would not pay or cannot afford, less with little time left.
+func _impulse_odds(b: Building, serves: String) -> float:
+	var k: Array = IMPULSE[serves]
+	var x := 0.0
+	match serves:
+		"hunger", "meal":
+			x = _need("hunger")
+		"thirst":
+			x = _need("thirst")
+		"souvenir":
+			if _bought_souvenir:
+				return 0.0
+			x = minf(excitement, 1.0)
+	if x < float(k[2]):
+		return 0.0
+	var odds := (float(k[0]) + float(k[1]) * x) * (1.0 + (IMPULSE_FAMILY - 1.0) * float(_leans()["family"]))
+	if b.price > 0:
+		var heads := party_size() if serves == "meal" else 1
+		if b.price > price_limit(b) or b.price * heads + IMPULSE_KEEP * party_size() > cash:
+			return 0.0
+	if time_left() < Game.DAY_LENGTH * 0.1:
+		odds *= 0.5
+	return odds
+
+
+## Steps in at `b` on the way, keeping where he was going.
+func _stop_at(b: Building) -> bool:
+	var back := {}
+	if RESUME_PLANS.has(plan):
+		var goal: Vector2i = _goal_cell
+		back = {"cell": goal, "plan": plan, "b": _goal_building, "use": _use}
+	var map := Game.map
+	var cells := map.access_cells(b, "visitor")
+	if cells.is_empty():
+		return false
+	var c := cells[0]
+	var d := position.distance_squared_to(map.cell_center(c))
+	for o in cells:
+		var od := position.distance_squared_to(map.cell_center(o))
+		if od < d:
+			d = od
+			c = o
+	# Its door must be on his way, not round on another path.
+	var steps := _walk_len(map.world_to_cell(position), c)
+	if steps < 0 or steps > PASS_CELLS or not _route_to_cell(c):
+		return false
+	_goal_building = b
+	_use = ""
+	plan = String(b.data.get("serves", ""))
+	_resume = back
+	return true
+
+
+## Back on the way to where he was going before a stop, if it is still there.
+func _carry_on() -> bool:
+	if _resume.is_empty():
+		return false
+	var back := _resume
+	_resume = {}
+	var gb: Object = Game.live(back["b"])
+	if gb != null:
+		var b := gb as Building
+		if b.broken or _played.has(b.type) or not _go_to(b):
+			return false
+		_use = String(back["use"])
+		plan = String(back["plan"])
+		return true
+	var c: Vector2i = back["cell"]
+	if c == ParkMap.NO_CELL or not _route_to_cell(c):
+		return false
+	plan = String(back["plan"])
+	return true
 
 
 # --- Taste -------------------------------------------------------------------
@@ -2008,12 +2200,17 @@ func played(b: Building) -> void:
 func _choose_destination() -> void:
 	var map := Game.map
 	if _seek_needs():
+		_resume = {}
 		return
 	if Game.events != null and Game.events.is_stormy() and not _sheltered():
+		_resume = {}
 		if staying and is_instance_valid(room) and _go_to(room):
 			return
 		if _go_to_building("kind", "shelter") or _go_to_building("kind", "resort"):
 			return
+	# Back on the way to where he was going before he stepped in somewhere.
+	if _carry_on():
+		return
 	# What the party comes for (Taste): each taste makes a little more of its
 	# own kind of attraction. A party with no tastes chooses as before.
 	var lean := _leans()
@@ -3023,7 +3220,8 @@ func _exit_park() -> void:
 	if log_exits:
 		exit_log.append({"reach": reach, "time": time_in_park, "nights": nights, "seen": species_seen(), "happy": happiness,
 			"spent": total_spent(), "bus": thoughts.has("bus"), "tour": rode_tour, "museum": _visited_museum, "view": _viewed,
-			"age": age_group, "lead": party == null or party.leader == self, "exc": excitement, "parts": parts.duplicate(), "taste": taste})
+			"age": age_group, "lead": party == null or party.leader == self, "exc": excitement, "parts": parts.duplicate(), "taste": taste,
+			"impulse": impulse_stops, "need_stops": need_stops})
 	Game.visitor_left(self)
 	GuestDraw.set_flag(_gid, GuestDraw.IN_PARK, false)
 	queue_free()
