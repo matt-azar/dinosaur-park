@@ -1169,10 +1169,9 @@ func target() -> Dictionary:
 			if d < best_d and (u is Medic or u.position.y - Game.map.ground_y(u.position.x, u.position.z) < 1.0):
 				best = u
 				best_d = d
-	if best is Helicopter and (best as Helicopter).can_take():
-		return {"obj": best, "prompt": "%s: fly the helicopter" % Keys.short("use")}
-	if best is Vehicle or best is Medic:
-		return {"obj": best, "prompt": "%s: talk to the %s     %s: drive it yourself" % [Keys.short("use"), best.crew_word(), Keys.short("drive")]}
+	# One prompt for anything he can take over (a parked helicopter as a car): F talks, E takes it.
+	if best is Vehicle or best is Medic or (best is Helicopter and (best as Helicopter).can_take()):
+		return {"obj": best, "prompt": "%s: talk to the %s     %s: %s it yourself" % [Keys.short("use"), best.crew_word(), Keys.short("drive"), "fly" if best is Helicopter else "drive"]}
 	if best != null:
 		var name: String = best.display_name if best is Visitor or (best is StaffWalker and not (best is Cleaner)) else ("the %s" % ("cleaner" if best is Cleaner else best.crew_word()))
 		return {"obj": best, "prompt": "%s: talk to %s" % [Keys.short("use"), name]}
@@ -1314,8 +1313,6 @@ func interact() -> void:
 		Audio.talk(obj, not spoken_to)
 		Speech.next_turn(obj)
 		Game.select(obj)
-	elif obj is Helicopter and (obj as Helicopter).can_take():
-		take_controls(obj as Helicopter)
 	elif obj is Medic or obj is Helicopter:
 		say((obj as Medic).crew_word().capitalize() if obj is Medic else "Pilot", Speech.staff_text(obj, not spoken_to, true, String(obj.status) + _spur(obj)))
 		Audio.talk(obj, not spoken_to)
@@ -1721,7 +1718,7 @@ func take_wheel() -> void:
 		if obj is Building and obj.type == "food_stand":
 			enter(obj)
 			return
-		if obj is Vehicle or obj is Medic:
+		if obj is Vehicle or obj is Medic or (obj is Helicopter and (obj as Helicopter).can_take()):
 			take_controls(obj as Node3D)
 			return
 	interact()

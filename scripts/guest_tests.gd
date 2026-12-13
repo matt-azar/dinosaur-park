@@ -605,8 +605,10 @@ func _fly_test() -> void:
 			pl.place_near(h.position)
 			pl.position = h.position + Vector3(3.5, 0, 0)
 			pl.heading = -PI / 2
-			s["prompt"] = String(pl.target().get("prompt", "")) == "F: fly the helicopter"
-			pl.interact()
+			s["prompt"] = String(pl.target().get("prompt", "")) == "F: talk to the pilot     E: fly it yourself"
+			pl.interact()   # F talks to the pilot, as at a car: he stays on the pad
+			s["talked"] = pl.busy == "" and h.can_take() and pl.reply.begins_with("Pilot")
+			pl.take_wheel()   # E takes the controls
 			s["aboard"] = pl.busy == "fly" and h.pilot == pl and not h.can_take()
 			h.test_input = Vector3(0, 0, 1)
 			_next_fly(2)
@@ -674,11 +676,11 @@ func _fly_test() -> void:
 		8:
 			if h.phase != "parked" and since < 3000:
 				return
-			var ok: bool = s["name"] and s["could"] and s["prompt"] and s["aboard"] and s["climbed"] and float(s["flew"]) > 150.0 and float(s["low"]) > -0.01 \
+			var ok: bool = s["name"] and s["could"] and s["prompt"] and s["talked"] and s["aboard"] and s["climbed"] and float(s["flew"]) > 150.0 and float(s["low"]) > -0.01 \
 				and s["with"] and s["call"] and s["back"] and s["down"] and s["out"] and s["home"] and s["up2"] and s["left"] and h.phase == "parked" and String(s["gun"]) == "ok"
 			print("FLYGUN %s" % s["gun"])
-			print("FLYTEST %s (named Helipad %s; boardable %s, prompt %s, aboard %s; climbed %s, flew %.0f m, lowest %.1f m over the floor, player and camera with it %s; call took it over %s, handed back %s after %.0f s; landed %s, out on foot %s, flew itself home %s; up again %s, left in the air %s, parked %s)" % [
-				"PASS" if ok else "FAIL", s["name"], s["could"], s["prompt"], s["aboard"], s["climbed"], s["flew"], s["low"], s["with"], s["call"], s["back"], s["secs"],
+			print("FLYTEST %s (named Helipad %s; boardable %s, prompt %s, F talked %s, E aboard %s; climbed %s, flew %.0f m, lowest %.1f m over the floor, player and camera with it %s; call took it over %s, handed back %s after %.0f s; landed %s, out on foot %s, flew itself home %s; up again %s, left in the air %s, parked %s)" % [
+				"PASS" if ok else "FAIL", s["name"], s["could"], s["prompt"], s["talked"], s["aboard"], s["climbed"], s["flew"], s["low"], s["with"], s["call"], s["back"], s["secs"],
 				s["down"], s["out"], s["home"], s["up2"], s["left"], h.phase == "parked"])
 			get_tree().quit()
 
