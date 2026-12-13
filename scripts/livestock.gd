@@ -76,9 +76,9 @@ var lost := {}                # cause -> animals lost to hunger or thirst today
 var _lost_day := -1
 var coarse := true            # from when far animals moved in coarse steps: every animal moves every tick now (tests still set it)
 var _paused := {}             # feeder instance id -> true while it holds back by itself
-var _carcasses: Array = []   # the dead lying about (`Stock`), as of the last second. Untyped: a test may free one without `remove()`
+var carcasses: Array = []    # the dead lying about (`Stock`, `Carcass`). Untyped: a test may free one without `remove()`
 var _fallen: Array[Dinosaur] = []   # a reserve's dead dinosaurs, as of the last second
-var _bodies: Array = []           # dead dinosaurs with meat on them, as of the last second
+var bodies: Array = []            # dead dinosaurs with meat on them (`Carcass`), as of the last second and since
 var _busy: Array = []             # animals standing up to a hunter or in a bout: `Stock._contact` every tick
 var night_now := false            # this tick: `night()`
 var dark_now := false             # this tick: `Game.dark()`
@@ -458,13 +458,13 @@ func _step(dt: float) -> void:
 			thunder()
 		_flash = ev.flash
 	# The carcasses lie and spoil.
-	var i := _carcasses.size() - 1
+	var i := carcasses.size() - 1
 	while i >= 0:
-		var lying: Variant = _carcasses[i]
+		var lying: Variant = carcasses[i]
 		if is_instance_valid(lying) and not (lying as Stock).is_queued_for_deletion():
 			(lying as Stock).rot(dt)
 		else:
-			_carcasses.remove_at(i)
+			carcasses.remove_at(i)
 		i -= 1
 	# Each animal whose half-second is up decides, from what the library saw
 	# when it looked about for it. All have looked before any decides.
@@ -629,8 +629,8 @@ func birth(mother: Stock) -> int:
 
 ## One has been killed: the herd about it bolts.
 func died(a: Stock) -> void:
-	if not _carcasses.has(a):
-		_carcasses.append(a)
+	if not carcasses.has(a):
+		carcasses.append(a)
 	if Game.reserve and Game.wildlife != null:
 		Game.wildlife.note_stock_death(a)
 	if a.cause == "died of old age":
@@ -698,7 +698,7 @@ func bare_patches(under: float) -> int:
 
 func forget(a: Stock) -> void:
 	animals.erase(a)
-	_carcasses.erase(a)
+	carcasses.erase(a)
 	_busy.erase(a)
 
 
@@ -736,14 +736,14 @@ func _rebuild_grid() -> void:
 func _census() -> void:
 	if Game.reserve:
 		_wild_most = wild_most()
-	_carcasses.clear()
+	carcasses.clear()
 	for a in animals:
 		if a.dead and not a.is_queued_for_deletion():
-			_carcasses.append(a)
-	_bodies.clear()
+			carcasses.append(a)
+	bodies.clear()
 	for d in Game.dinosaurs:
-		if d.dead and d.carcass > 0.0 and not d.is_queued_for_deletion():
-			_bodies.append(d)
+		if d.dead and d.meat > Carcass.GONE and not d.is_queued_for_deletion():
+			bodies.append(d)
 
 
 ## A few times a second: where the hunters after livestock are, which regions
@@ -773,7 +773,7 @@ func _look_at_dinosaurs() -> void:
 ## In a nature reserve they come to a dinosaur's carcass on land too
 ## (Matt, 2026-12-11): there they are only drawn and take nothing.
 func _watch_carcasses() -> void:
-	for it: Variant in _carcasses:
+	for it: Variant in carcasses:
 		if not is_instance_valid(it):
 			continue
 		var a: Stock = it
@@ -789,61 +789,6 @@ func _watch_carcasses() -> void:
 
 func _left_alone(at: Vector3) -> bool:
 	return _k.count_near(at.x, at.z, VULTURE_CLEAR, Animals.K_DINO | Animals.K_STOCK, 0, Animals.E_DEAD) == 0
-
-
-## The nearest carcass with meat on it that pig `a` can see and reach: a
-## goat's, or a dinosaur's that no living dinosaur is standing over.
-func carrion(a: Stock) -> Node3D:
-	var best: Node3D = null
-	var best_d := Stock.SENSE * Stock.SENSE
-	var from := a.position
-	var r := a.region
-	for lying: Variant in _carcasses:
-		if not is_instance_valid(lying):
-			continue
-		var c: Stock = lying
-		if c._pig or c.meat <= 0.05 or c.region != r:
-			continue
-		var dist := c.position.distance_squared_to(from)
-		if dist < best_d:
-			best_d = dist
-			best = c
-	for it: Variant in _bodies:
-		if not is_instance_valid(it):
-			continue
-		var d: Dinosaur = it
-		if d.carcass <= 0.0 or d.is_queued_for_deletion():
-			continue
-		var at := d.position
-		var dist := at.distance_squared_to(from)
-		if dist >= best_d or Game.map.region_of(d.cell()) != r:
-			continue
-		if _k.count_near(at.x, at.z, Stock.CARRION_CLEAR, Animals.K_DINO, 0, Animals.E_DEAD | Animals.E_CARRIED) == 0:
-			best_d = dist
-			best = d
-	return best
-
-
-## Kilograms of meat left on a carcass, a goat's or a dinosaur's.
-static func meat_on(c: Node3D) -> float:
-	if c is Stock:
-		return (c as Stock).meat
-	var d := c as Dinosaur
-	return d.carcass * _kg_per_unit(d)
-
-
-## Takes `kg` off a carcass (a dinosaur's is counted in its own units).
-static func take_meat(c: Node3D, kg: float) -> void:
-	if c is Stock:
-		(c as Stock).meat -= kg
-	else:
-		var d := c as Dinosaur
-		d.carcass = maxf(0.0, d.carcass - kg / _kg_per_unit(d))
-
-
-static func _kg_per_unit(d: Dinosaur) -> float:
-	# About half its weight is meat; `carcass` starts at its health over 100.
-	return maxf(1.0, d.weight_kg() * 0.5 / maxf(0.01, d.max_health() / 100.0))
 
 
 ## Herds (Matt, 2026-12-09: a herd that gets too big parts in two). Every
@@ -1077,22 +1022,8 @@ func dread_at(p: Vector3, r: int) -> float:
 
 
 ## The nearest animal in region `r`: alive (to hunt) or a carcass with meat on it.
-func nearest(from: Vector3, r: int, carcass: bool) -> Stock:
-	if not carcass:
-		return Animals.stock_of(_k.stock_nearest(from, r))
-	var best: Stock = null
-	var best_d := INF
-	for it: Variant in _carcasses:
-		if not is_instance_valid(it):
-			continue
-		var a: Stock = it
-		if a.meat <= 0.05 or a.is_queued_for_deletion():
-			continue
-		var dist := from.distance_squared_to(a.position)
-		if dist < best_d and Game.map.region_of(a.cell()) == r:
-			best_d = dist
-			best = a
-	return best
+func nearest(from: Vector3, r: int) -> Stock:
+	return Animals.stock_of(_k.stock_nearest(from, r))
 
 
 ## The animal a ray from `from` along `dir` passes nearest to, within `slack`
@@ -1134,13 +1065,13 @@ func draw_frame(delta: float, alpha: float) -> void:
 	# Vultures: one or two circle down over a carcass left alone, then stand on it.
 	var vm := _vultures.multimesh
 	var n := 0
-	for it: Variant in _carcasses:
+	for it: Variant in carcasses:
 		if is_instance_valid(it):
 			var a: Stock = it
-			n = _draw_vultures(vm, n, eye, a.position, a.vulture_t - (a.vulture_wait() - Stock.VULTURE_GLIDE), a.vulture_count(), a.number, Vector3(0, 0.35, 0), 0.9)
+			n = _draw_vultures(vm, n, eye, a.position, a.vulture_t - (Carcass.vulture_wait(a) - Carcass.VULTURE_GLIDE), Carcass.vulture_count(a), a.number, Vector3(0, 0.35, 0), 0.9)
 	for d in _fallen:
 		if is_instance_valid(d):
-			n = _draw_vultures(vm, n, eye, d.position, d.vulture_t - (d.vulture_wait() - Stock.VULTURE_GLIDE), d.vulture_count(), d.number, d.vulture_perch(), d.girth() * 0.35)
+			n = _draw_vultures(vm, n, eye, d.position, d.vulture_t - (Carcass.vulture_wait(d) - Carcass.VULTURE_GLIDE), Carcass.vulture_count(d), d.number, d.vulture_perch(), d.girth() * 0.35)
 	vm.visible_instance_count = n
 
 
@@ -1152,7 +1083,7 @@ func _draw_vultures(vm: MultiMesh, n: int, eye: Vector3, at0: Vector3, since: fl
 		return n
 	for j in count:
 		# The second comes a little behind the first.
-		var down := clampf((since - j * 4.0) / Stock.VULTURE_GLIDE, 0.0, 1.0)
+		var down := clampf((since - j * 4.0) / Carcass.VULTURE_GLIDE, 0.0, 1.0)
 		if down <= 0.0:
 			continue
 		var at := at0

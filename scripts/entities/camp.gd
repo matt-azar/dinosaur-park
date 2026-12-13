@@ -83,8 +83,8 @@ static func cut_meat(pl: Player, c: Node3D) -> void:
 		pl.say("You", "No room for more meat.")
 		return
 	var n := 0
-	while n < mini(CUT, room) and Livestock.meat_on(c) > 0.05:
-		Livestock.take_meat(c, PORTION_KG)
+	while n < mini(CUT, room) and Carcass.meat_on(c) > Carcass.GONE:
+		Carcass.take(c, PORTION_KG)
 		n += 1
 	if n == 0:
 		return

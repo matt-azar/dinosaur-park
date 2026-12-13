@@ -37,6 +37,7 @@ func _process(_delta: float) -> void:
 	_seeded(15, _together)
 	_seeded(16, _people)
 	_seeded(17, _freed_target)
+	_seeded(18, _carcass_meal)
 	_done()
 
 
@@ -265,6 +266,30 @@ func _kill_rank() -> void:
 	starving._food_kind = "carcass"
 	starving.state = Dinosaur.State.EAT
 	_check(not starving._give_way(), "a starving animal does not give way")
+	_clear()
+
+
+## A hunter at a carcass eats kilograms off it, as many as it swallows
+## (`Carcass`; until 2026-12-13 a raptor took about 430 kg off an
+## Edmontosaurus for under 10 kg of food).
+func _carcass_meal() -> void:
+	var meal := _spawn("edmontosaurus", 13, 13)
+	meal.die("the test")
+	var full := Carcass.meat_on(meal)
+	var raptor := _spawn("deinonychus", 14, 12)
+	raptor.hunger = 0.8
+	raptor._target = meal
+	raptor._food_kind = "carcass"
+	raptor.state = Dinosaur.State.EAT
+	raptor._timer = Dinosaur.MEAL_TIME
+	for i in 600:
+		if raptor.state != Dinosaur.State.EAT:
+			break
+		raptor._act(0.1)
+	var ate := (0.8 - raptor.hunger) * raptor.stomach()
+	var gone := full - Carcass.meat_on(meal)
+	_check(ate > 1.0 and absf(gone - ate) < 0.01 and full > 1000.0,
+		"a raptor eats %.1f kg off an Edmontosaurus carcass of %.0f kg and %.1f kg are gone" % [ate, full, gone])
 	_clear()
 
 

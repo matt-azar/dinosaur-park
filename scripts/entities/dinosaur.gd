@@ -101,7 +101,7 @@ var carried := false:     # riding in a ranger jeep
 	set(v):
 		carried = v
 		_k.dput(row, Animals.D_FLAGS, Animals.E_CARRIED, int(v))
-var carcass := 0.0
+var meat := 0.0                # kilograms of meat on its carcass, once dead (`Carcass`)
 var cause_of_death := ""
 var sleep_left := 0.0
 ## Tranquilizer darts from the owner's rifle (Rifle, a mission's darts): the
@@ -193,9 +193,14 @@ func spoil_days() -> float:
 	return minf(3.0, 0.75 + weight_kg() * 0.5 / 1000.0)
 
 
+## Kilograms of meat on its carcass when it dies: about half its weight.
+func full_meat() -> float:
+	return weight_kg() * Carcass.MEAT_SHARE
+
+
 ## The share of its meat still on it, 0..1.
 func meat_share() -> float:
-	return clampf(carcass / maxf(0.01, max_health() / 100.0), 0.0, 1.0)
+	return clampf(meat / maxf(0.01, full_meat()), 0.0, 1.0)
 
 
 ## A carcass sinks flatter as it is eaten, so how much is left shows.
@@ -392,7 +397,7 @@ func to_dict() -> Dictionary:
 		"hunger": hunger, "thirst": thirst, "comfort": comfort, "health": health, "lame": lame,
 		"growth": growth, "hatched": hatched, "buzz": buzz, "age": age, "genome": genome, "life_factor": life_factor, "sick": sick,
 		"build": build, "pace": pace, "sire": sire,
-		"dead": dead, "carcass": carcass, "cause": cause_of_death, "dead_time": _dead_time,
+		"dead": dead, "meat": meat, "cause": cause_of_death, "dead_time": _dead_time,
 		"routine": routine.to_dict(), "doze": _timer if state == State.DOZE else 0.0,
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
 		"watch": [watch_raw, watch_clear, watch_show],
@@ -450,7 +455,8 @@ func load_dict(d: Dictionary) -> void:
 	if bool(d.get("dead", false)):
 		dead = true
 		state = State.DEAD
-		carcass = float(d.get("carcass", 0.0))
+		# Before 2026-12-13 its meat was kept in units of its health.
+		meat = float(d["meat"]) if d.has("meat") else float(d.get("carcass", 0.0)) * maxf(1.0, full_meat() / maxf(0.01, max_health() / 100.0))
 		cause_of_death = String(d.get("cause", ""))
 		_dead_time = float(d.get("dead_time", 0.0))
 		model.set_dead(true)
@@ -786,6 +792,27 @@ func _feeds_at_kill() -> bool:
 	return not Game.reserve and is_carnivore() and (_food_kind == "goat" or _food_kind == "carcass")
 
 
+## Game-seconds a full stomach of meat takes: at a dinosaur's carcass, and at
+## a goat or pig (`MEAL_TIME` at a park's kill, the carcass's at the same
+## 8:5 as in a reserve).
+const CARCASS_FULL_IN := 5.0
+const STOCK_FULL_IN := 10.0
+
+
+## A mouthful of the carcass it is at (`_target`, a dinosaur's or a goat's
+## or pig's), in kilograms off its meat (`Carcass.take`). Until 2026-12-13 a
+## dinosaur's carcass lost units of its health instead, hundreds of kg a meal.
+func _eat_meat(dt: float) -> void:
+	var at_carcass := _food_kind == "carcass"
+	var full_in := CARCASS_FULL_IN if at_carcass else STOCK_FULL_IN
+	if _feeds_at_kill():
+		full_in = MEAL_TIME * (CARCASS_FULL_IN / 8.0 if at_carcass else 1.0)
+	var kg := Carcass.take(_target, minf(stomach() * dt / full_in, hunger * stomach()))
+	eat_kg(kg)
+	if fishes():
+		fish_balance = maxf(fish_balance - kg, -food_per_day())
+
+
 const GIANT_SHOW := 1.45
 const GIANT_BITE := 1.8
 ## Browsing (2026-12-13): a tree with this much of its leaves is worth the
@@ -1081,15 +1108,11 @@ func _live(dt: float) -> void:
 		# In a reserve a carcass with animals about keeps (Matt, 2026-12-11:
 		# large dead dinosaurs should not vanish while there are animals near
 		# to eat them): it spoils at CROWDED_ROT of the pace, and a big one
-		# keeps longer anyway (`spoil_days`).
-		_dead_time += dt * (CROWDED_ROT if Game.reserve and not lonely else 1.0)
-		vulture_t = vulture_t + dt if lonely else 0.0
-		if vulture_t > vulture_wait():
-			# Matt, 2026-12-11: they eat it, so a kill left lying is soon no meal
-			# for anyone. At VULTURE_KG a second (later the same day: a big
-			# carcass is no longer gone in a minute and a half).
-			Livestock.take_meat(self, VULTURE_KG * dt)
-		if carcass <= 0.0 or _dead_time > Game.DAY_LENGTH * spoil_days():
+		# keeps longer anyway (`spoil_days`). Vultures (Matt, 2026-12-11: they
+		# eat it, so a kill left lying is soon no meal for anyone) take
+		# VULTURE_KG a second (later the same day: a big carcass is no longer
+		# gone in a minute and a half).
+		if Carcass.rot(self, dt, spoil_days(), CROWDED_ROT if Game.reserve and not lonely else 1.0, VULTURE_KG):
 			remove()
 		return
 	_after_needs(dt)
@@ -1759,14 +1782,14 @@ func _go_eat() -> bool:
 			return true
 		if hunger < 0.75 and swims():
 			return false
-	var carc := _find_carcass(my_r)
+	var carc := Carcass.nearest(position, my_r, INF, Carcass.DINOS)
 	if carc != null and not _shuns(carc) and _route_to(carc.cell()):
 		_target = carc
 		_food_kind = "carcass"
 		state = State.TO_FOOD
 		return true
 	if Game.livestock != null:
-		var left := Game.livestock.nearest(position, my_r, true)
+		var left := Carcass.nearest(position, my_r, INF, Carcass.STOCK)
 		if left != null and not _shuns(left) and _route_to(left.cell()):
 			_target = left
 			_food_kind = "goat"
@@ -1834,13 +1857,13 @@ func _wild_eat(r: int) -> bool:
 			return false
 	if is_carnivore():
 		var sense := Wildlife.SENSE * (DESPERATE_SENSE if desperate() else 1.0)
-		var carc := _find_carcass(r)
+		var carc := Carcass.nearest(position, r, INF, Carcass.DINOS)
 		if carc != null and not _shuns(carc) and _flat_dist(carc.position) < sense and _route_to(carc.cell()):
 			_target = carc
 			_food_kind = "carcass"
 			state = State.TO_FOOD
 			return true
-		var left := Game.livestock.nearest(position, r, true)
+		var left := Carcass.nearest(position, r, INF, Carcass.STOCK)
 		if left != null and not _shuns(left) and _flat_dist(left.position) < sense and _route_to(left.cell()):
 			_target = left
 			_food_kind = "goat"
@@ -2051,32 +2074,10 @@ func _go_drink(near := ParkMap.NO_CELL) -> bool:
 	return false
 
 
-## How long this carcass must lie alone before its vultures are on it, and how many come (as `Stock`).
-func vulture_wait() -> float:
-	return Stock.VULTURE_WAIT + float((number * 37) % Stock.VULTURE_STAGGER)
-
-
-func vulture_count() -> int:
-	return 1 + (number / 2) % 2
-
-
 ## Where on the carcass they stand, from its place: on the flank that lies uppermost
 ## (the model falls onto its side, back toward its own -X).
 func vulture_perch() -> Vector3:
 	return global_transform.basis * Vector3(-0.8 * model._hip * model._size, 0.8 * model._size + 0.8 * girth(), 0.0)
-
-
-func _find_carcass(r: int) -> Dinosaur:
-	var best: Dinosaur = null
-	var best_d := INF
-	for d in Game.dinosaurs:
-		if not d.dead or d.carcass <= 0.0 or Game.map.region_of(d.cell()) != r:
-			continue
-		var dist := position.distance_squared_to(d.position)
-		if dist < best_d:
-			best_d = dist
-			best = d
-	return best
 
 
 ## A live goat in the region: the one a packmate is already after, else the nearest.
@@ -2086,7 +2087,7 @@ func _find_goat(r: int) -> Stock:
 	for d in Game.dinosaurs:
 		if d != self and d.species == species and d.state == State.HUNT and _valid_prey(d._target) and d._target is Stock:
 			return d._target as Stock
-	return Game.livestock.nearest(position, r, false)
+	return Game.livestock.nearest(position, r)
 
 
 ## Nearest living herbivore in the region that is not far too big to tackle.
@@ -2934,8 +2935,7 @@ func _give_way() -> bool:
 func _wait_at_kill(dt: float) -> void:
 	_timer -= dt
 	var k: Variant = _shunned
-	if _timer <= 0.0 or k == null or not is_instance_valid(k) or (k is Dinosaur and (k as Dinosaur).carcass <= 0.0) \
-			or (k is Stock and (k as Stock).meat <= 0.05):
+	if _timer <= 0.0 or k == null or not is_instance_valid(k) or Carcass.meat_on(k) <= Carcass.GONE:
 		state = State.IDLE
 		return
 	if _route.is_empty():
@@ -3201,29 +3201,13 @@ func _act(dt: float) -> void:
 			_timer -= dt
 			var bite := dt / 6.0
 			match _food_kind:
-				"carcass":
-					if _target == null or not is_instance_valid(_target) or _target.carcass <= 0.0:
-						state = State.IDLE
-						return
-					if _feeds_at_kill():
-						bite *= 8.0 / MEAL_TIME
-					_target.carcass -= bite
-					hunger -= bite * 1.2
-					if fishes():
-						fish_balance = maxf(fish_balance - bite * 1.2 * stomach(), -food_per_day())
-				"goat":
-					if _target == null or not is_instance_valid(_target) or not (_target is Stock) or _target.meat <= 0.0:
+				"carcass", "goat":
+					if _target == null or not is_instance_valid(_target) or not (_target is Dinosaur or _target is Stock) \
+							or Carcass.meat_on(_target) <= Carcass.GONE:
 						state = State.IDLE
 						_target = null
 						return
-					var goat := _target as Stock
-					# A full stomach in about ten seconds, or as much as is left (in
-					# a park it takes its time over a kill: MEAL_TIME).
-					var kg := minf(minf(stomach() * dt / (MEAL_TIME if _feeds_at_kill() else 10.0), goat.meat), hunger * stomach())
-					goat.meat -= kg
-					eat_kg(kg)
-					if fishes():
-						fish_balance = maxf(fish_balance - kg, -food_per_day())
+					_eat_meat(dt)
 				"feeder":
 					if not is_instance_valid(_target) or _target.is_queued_for_deletion():
 						state = State.IDLE
@@ -3642,7 +3626,9 @@ func die(reason: String) -> void:
 	health = 0.0
 	sick = false
 	cause_of_death = reason
-	carcass = max_health() / 100.0
+	meat = full_meat()
+	if Game.livestock != null:
+		Game.livestock.bodies.append(self)   # a carcass for the hunters and pigs from now on (`Carcass.nearest`)
 	_route.clear()
 	_speed = 0.0
 	visible = true

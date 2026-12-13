@@ -98,7 +98,7 @@ Traps:
 - A dinosaur's `_process` is off. It is kept only as a step by hand for tests. Do not turn it on, and do not write a row-backed property (hunger, health, `_heading`, ...) per frame.
 - `rotation.y` and the node's `position` between ticks are drawn state, set by `dino_draw`. Simulated code reads `_heading` and the row.
 - `_route` stays the script's. The library is handed its first two waypoints (`dino_go`) and reports what it popped (`_moved`). After `_route_to` the route's length changes: read it again.
-- Remove a goat or pig with `Livestock.remove()`, never `free()`. `Livestock._carcasses` can hold freed objects: check `is_instance_valid` before typing one.
+- Remove a goat or pig with `Livestock.remove()`, never `free()`. `Livestock.carcasses` (and `bodies`) can hold freed objects: check `is_instance_valid` before typing one.
 - A carried animal is drawn by its carrier (`Eased.rider`, G's). The kernel skips carried rows.
 - After a setup, a load or `Wildlife.inherit`, call `_fill_row()` or the row keeps the old figures.
 

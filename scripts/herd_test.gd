@@ -603,12 +603,12 @@ func _scavenge() -> void:
 		p.hunger = 0.7
 		pigs.append(p)
 	_bands()
-	var before := Livestock.meat_on(body)
+	var before := Carcass.meat_on(body)
 	var seen := [false]
 	_run(40.0, func(_dt: float) -> void:
 		for p in pigs:
 			seen[0] = seen[0] or p.state == "scavenge")
-	var after := Livestock.meat_on(body)
+	var after := Carcass.meat_on(body)
 	print("HERDTEST scavenge: %s, meat %.0f kg to %.0f kg" % [seen[0], before, after])
 	_check(seen[0] and after < before, "pigs scavenge a dinosaur's carcass")
 	_clear()

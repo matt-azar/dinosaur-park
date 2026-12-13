@@ -808,7 +808,7 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 				break
 	# Goats and pigs get the same respite as a species of dinosaur.
 	if Game.livestock != null and (int(_pop.get("livestock", RESPITE)) >= RESPITE or h.hunger >= STARVING):
-		var a := Game.livestock.nearest(h.position, r, false)
+		var a := Game.livestock.nearest(h.position, r)
 		if a != null and h.position.distance_squared_to(a.position) < best_d:
 			best = a.cell()
 	return best
@@ -836,7 +836,7 @@ func easy_prey(h: Dinosaur) -> Object:
 	if best == null and quarry_cell(h) != ParkMap.NO_CELL:
 		return null
 	if Game.livestock != null and int(_pop.get("livestock", RESPITE)) >= RESPITE:
-		var a := Game.livestock.nearest(h.position, r, false)
+		var a := Game.livestock.nearest(h.position, r)
 		if a != null and h.position.distance_to(a.position) < best_d:
 			best = a
 	return best
@@ -902,7 +902,7 @@ func prey_for(h: Dinosaur) -> Object:
 			best = d
 	# Goats and pigs get the same respite as a species of dinosaur.
 	if Game.livestock != null and (int(_pop.get("livestock", RESPITE)) >= RESPITE or h.hunger >= STARVING):
-		var a := Game.livestock.nearest(h.position, r, false)
+		var a := Game.livestock.nearest(h.position, r)
 		if a != null:
 			# A small hunter would rather have a goat than a fight (Matt, 2026-12-11).
 			var s := h.position.distance_to(a.position) * (0.6 if h.stomach() < 60.0 else 1.6)

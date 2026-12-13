@@ -290,7 +290,7 @@ func _practice() -> bool:
 	if Game.livestock == null:
 		return false
 	var r := Game.map.region_of(animal.cell())
-	var a := Game.livestock.nearest(animal.position, r, false)
+	var a := Game.livestock.nearest(animal.position, r)
 	if a == null or animal._flat_dist(a.position) > PRACTICE_REACH:
 		return false
 	_begin_play(null, Animals.rng.randf_range(8.0, 12.0), false)

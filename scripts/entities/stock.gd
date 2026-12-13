@@ -56,10 +56,7 @@ const KINDS := {
 	},
 }
 const SPOIL_DAYS := 0.5       # how long a carcass lies
-const VULTURE_WAIT := 30.0    # game-seconds a carcass lies alone before a vulture is down (Matt, 2026-12-11: 30 to 60, it was 60 to 120)
-const VULTURE_STAGGER := 31   # and up to this many more, by the carcass, so they do not all come at once
-const VULTURE_GLIDE := 10.0   # of that, the last seconds it is seen circling down
-const VULTURE_RATE := 1.5     # kg of it they take a game-second
+const VULTURE_RATE := 1.5     # kg of it vultures take a game-second (when they come: `Carcass`)
 const SCAVENGE_FROM := 0.3    # hunger at which a pig makes for a goat's carcass
 const SCAVENGE_KG := 8.0      # meat that fills a pig
 const YOUNG_SIZE := 0.45      # a newborn's size beside an adult's
@@ -517,26 +514,10 @@ func remove() -> void:
 	queue_free()
 
 
-## How long this carcass must lie alone before its vultures are on it, and how many come.
-func vulture_wait() -> float:
-	return VULTURE_WAIT + float((number * 37) % VULTURE_STAGGER)
-
-
-func vulture_count() -> int:
-	return 1 + (number / 2) % 2
-
-
 ## `dt` game-seconds of a carcass: vultures come down on one left alone in
-## the wild and strip it, and what is left spoils.
+## the wild and strip it, and what is left spoils (`Carcass.rot`).
 func rot(dt: float) -> void:
-	_dead_time += dt
-	if lonely:
-		vulture_t += dt
-		if vulture_t > vulture_wait():
-			meat -= VULTURE_RATE * dt
-	else:
-		vulture_t = 0.0
-	if meat <= 0.05 or _dead_time > Game.DAY_LENGTH * SPOIL_DAYS:
+	if Carcass.rot(self, dt, SPOIL_DAYS, 1.0, VULTURE_RATE):
 		remove()
 
 
@@ -725,13 +706,14 @@ func _choose(recs: PackedFloat64Array, o: int, stock: Livestock) -> void:
 			return
 	# A hungry pig eats of a goat's carcass in sight (Matt, 2026-12-09).
 	if _pig and mother == null and _hold <= 0.0 and (food > SCAVENGE_FROM or st == Animals.ST_SCAVENGE):
-		if _carrion != null and (not is_instance_valid(_carrion) or _carrion.is_queued_for_deletion() or Livestock.meat_on(_carrion) <= 0.05):
+		if _carrion != null and (not is_instance_valid(_carrion) or _carrion.is_queued_for_deletion() or Carcass.meat_on(_carrion) <= Carcass.GONE):
 			_carrion = null
 		if _carrion == null:
 			_carrion_t -= dt
 			if _carrion_t <= 0.0:
 				_carrion_t = 2.0
-				_carrion = stock.carrion(self)
+				# A goat's carcass, or a dinosaur's that no living dinosaur is standing over.
+				_carrion = Carcass.nearest(position, region, SENSE, Carcass.STOCK | Carcass.DINOS | Carcass.NO_PIGS, CARRION_CLEAR)
 		if _carrion != null:
 			st = Animals.ST_SCAVENGE
 			k.sset(row, Animals.S_STATE, st)
@@ -740,8 +722,7 @@ func _choose(recs: PackedFloat64Array, o: int, stock: Livestock) -> void:
 			if position.distance_to(lies) < 2.0 + body:
 				k.stock_stop(row)
 				k.sput(row, Animals.SF_HEAD_DOWN, 1)
-				var kg := minf(Livestock.meat_on(_carrion), minf(food, days / MEAL_DAYS) * SCAVENGE_KG)
-				Livestock.take_meat(_carrion, kg)
+				var kg := Carcass.take(_carrion, minf(food, days / MEAL_DAYS) * SCAVENGE_KG)
 				food = maxf(0.0, food - kg / SCAVENGE_KG)
 				k.sset(row, Animals.S_HUNGER, food)
 				if food <= 0.05:

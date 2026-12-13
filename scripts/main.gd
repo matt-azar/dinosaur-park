@@ -2473,7 +2473,7 @@ func _ready() -> void:
 			body.model.set_dead(true)
 			body._process(0.0)
 			body.lonely = true
-			body.vulture_t = body.vulture_wait() + (30.0 if i == 0 else -4.0)
+			body.vulture_t = Carcass.vulture_wait(body) + (30.0 if i == 0 else -4.0)
 			Game.livestock._fallen.append(body)
 		if not _args.has("cam"):
 			rig.target = Game.map.cell_center(base + Vector2i(5, 0))
@@ -2692,7 +2692,7 @@ func _ready() -> void:
 						var g := Game.livestock.release(b, c, Livestock.KINDS[i])
 						g.take_damage(1000.0, null)
 						g.lonely = true
-						g.vulture_t = g.vulture_wait() + (30.0 if i == 0 else -4.0)
+						g.vulture_t = Carcass.vulture_wait(g) + (30.0 if i == 0 else -4.0)
 					Game.livestock._rebuild_grid()
 					print("VULTURES at cell %s" % str(LANDING + Vector2i(21, 8)))
 				break

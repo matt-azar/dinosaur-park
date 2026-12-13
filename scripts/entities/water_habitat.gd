@@ -252,7 +252,7 @@ func _ambush_prey(d: Dinosaur) -> Object:
 	var best: Object = null
 	var best_d := AMBUSH_REACH * AMBUSH_REACH
 	if Game.livestock != null:
-		var a := Game.livestock.nearest(d.position, home, false)
+		var a := Game.livestock.nearest(d.position, home)
 		if a != null and d.position.distance_squared_to(a.position) < best_d:
 			best = a
 			best_d = d.position.distance_squared_to(a.position)

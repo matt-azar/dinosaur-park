@@ -124,7 +124,7 @@ static func use(pl: Player, t: Dictionary) -> void:
 	match String(t.get("survival", "")):
 		"cut":
 			var c: Node3D = Game.live(t.get("obj"))
-			if c == null or Livestock.meat_on(c) <= 0.05:
+			if c == null or Carcass.meat_on(c) <= Carcass.GONE:
 				return
 			pl.gesture("pick_up")
 			Camp.cut_meat(pl, c)
@@ -193,25 +193,7 @@ static func forage(pl: Player, c: Vector2i) -> void:
 
 ## The nearest carcass with meat on it within REACH: a goat, a pig or a dinosaur.
 static func carcass_near(p: Vector3) -> Node3D:
-	var best: Node3D = null
-	var best_d := REACH * REACH
-	if Game.livestock != null:
-		for a in Game.livestock.animals:
-			if not a.dead or a.meat <= 0.05:
-				continue
-			var d := Vector2(a.position.x - p.x, a.position.z - p.z).length_squared()
-			if d < best_d:
-				best_d = d
-				best = a
-	for d in Game.dinosaurs:
-		if not d.dead or d.carcass <= 0.0 or d.is_queued_for_deletion():
-			continue
-		var reach := REACH + d.girth()
-		var dist := Vector2(d.position.x - p.x, d.position.z - p.z).length_squared()
-		if dist < reach * reach and dist < best_d + d.girth() * d.girth() * 4.0:
-			best_d = dist
-			best = d
-	return best
+	return Carcass.nearest(p, Carcass.ANY, REACH, Carcass.STOCK | Carcass.DINOS | Carcass.EDGE)
 
 
 ## 1: fresh water within reach, 2: only the sea, 0: none.

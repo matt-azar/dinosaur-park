@@ -2147,9 +2147,9 @@ func _update_info() -> void:
 		Readout.line(body, kind + (", " + d.default_name() if d.custom_name != "" else ""), String(d.data.get("desc", "")), DIM)
 		if d.dead:
 			_text(body, "Dead: %s" % d.cause_of_death, BAD)
-			if d.carcass > 0.0:
+			if d.meat > Carcass.GONE:
 				_bar(body, "Meat left", d.meat_share())
-				_text(body, "About %d kg of meat left." % roundi(Livestock.meat_on(d)), DIM)
+				_text(body, "About %d kg of meat left." % roundi(Carcass.meat_on(d)), DIM)
 			return
 		if Game.reserve:
 			_fill_wild_dino(body, d)
