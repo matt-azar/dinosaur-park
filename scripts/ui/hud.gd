@@ -2197,7 +2197,9 @@ func _fill_dino(body: VBoxContainer, d: Dinosaur) -> void:
 	for note in d.comfort_notes():
 		_text(body, "- " + note, WARN)
 	var e := Exhibit.of_dino(d)
-	if e != null:
+	if e != null and not e.on_display:
+		Readout.line(body, "In a holding pen", Exhibit.HOLDING, DIM)
+	elif e != null:
 		var draw := roundi((e.draw() - 1.0) * 100.0)
 		var weak := e.weakest()
 		var why := "%s: %s" % [Exhibit.SCORE_NAMES[weak], e.cause(weak)] if weak != "" and e.score(weak) < 0.75 else "Click its fence for the exhibit's scores."
@@ -2458,6 +2460,12 @@ func _fill_fence(body: VBoxContainer, f: FencePart) -> void:
 ## what holds the weakest back. `brief` (an animal's inspector): mark and cause only.
 func _exhibit_card(body: VBoxContainer, e: Exhibit, brief: bool) -> void:
 	if e == null:
+		return
+	if not e.on_display:
+		_text(body, "A holding pen: out of the guests' sight", DIM)
+		_text(body, Exhibit.HOLDING, DIM)
+		if not brief:
+			_bar(body, String(Exhibit.SCORE_NAMES["welfare"]), e.welfare)
 		return
 	var draw := roundi((e.draw() - 1.0) * 100.0)
 	_text(body, "As an exhibit: %.1f / 10%s" % [e.mark, "" if draw == 0 else " (draws %s%d%% guests)" % ["+" if draw > 0 else "", draw]],

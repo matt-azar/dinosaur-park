@@ -513,7 +513,8 @@ func _hidden_worst() -> Dictionary:
 		if d.dead or d.carried or d.loose:
 			continue
 		var seen := d.seen_share()
-		if seen < 0.0 or seen >= HIDDEN_SEEN:
+		# A holding pen is meant to be out of sight (Exhibit.on_display).
+		if seen < 0.0 or seen >= HIDDEN_SEEN or d.pen_hidden:
 			continue
 		var r := d.exhibit_region()
 		if not map.is_exhibit(r):
@@ -592,7 +593,7 @@ func _dino_care(out: Array[Dictionary]) -> void:
 			var card := Exhibit.of(r)
 			var weak := "" if card == null else card.weakest()
 			# A hidden animal has advice of its own, with the trees named (_hidden).
-			if card != null and card.mark < EXHIBIT_ADVICE and weak != "welfare" and not (weak == "visibility" and _hidden_in.has(r)):
+			if card != null and card.on_display and card.mark < EXHIBIT_ADVICE and weak != "welfare" and not (weak == "visibility" and _hidden_in.has(r)):
 				_add(out, "exhibit:%d" % r, "dino", 1 if card.mark < 6.0 else 0, 2.5 + (6.0 - card.mark) * 0.4, "The %s shows poorly" % exhibit,
 					"As something to visit it scores %.1f out of 10, so its animals draw %d%% fewer guests than they could. %s is weakest (%d%%). %s" % [
 						card.mark, roundi((1.0 - card.draw()) * 100.0), Exhibit.SCORE_NAMES[weak], _pct(card.score(weak)), card.cause(weak)],

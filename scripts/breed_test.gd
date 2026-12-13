@@ -9,7 +9,9 @@ extends Node
 ## parents' traits; a nest left outside any exhibit goes to the hatchery;
 ## a park saved before lifespans changed gets ages that fit; the very old slow
 ## down; the inspector shows it all; and a ranger spays one when asked, for
-## its price. Prints `BREEDTEST PASS`.
+## its price. A holding pen out of the guests' sight is off display: its
+## animals draw nothing, are no species on show and get no "shows poorly"
+## advice, until a path runs past it. Prints `BREEDTEST PASS`.
 
 var main: Node
 var failures: Array[String] = []
@@ -31,6 +33,7 @@ func _process(_delta: float) -> void:
 		_lifespans()
 		_breeding()
 		_old_save()
+		_holding_pen()
 		_ask_ranger()
 	elif _step == 1:
 		_wait += 1
@@ -235,3 +238,75 @@ func _ask_ranger() -> void:
 	_staff_work = _spent()
 	_check(Game.staff.request_spay(_patient), "a ranger can be asked to spay her")
 	_check(_patient.spay_wanted, "the wish is kept on her")
+
+
+# --- A holding pen -------------------------------------------------------------
+
+## Open ground with no guest path within `clear` cells of a `size` square.
+func _quiet_ground(size: int, clear: int) -> Vector2i:
+	var map := Game.map
+	var mid := Vector2i(map.n / 2, 30)
+	for r in range(50, 110, 6):
+		for k in 24:
+			var c := mid + Vector2i(roundi(cos(k * 0.26) * r), roundi(sin(k * 0.26) * r))
+			if _fits(c, size, clear):
+				return c
+	return ParkMap.NO_CELL
+
+
+func _fits(c: Vector2i, size: int, clear: int) -> bool:
+	var map := Game.map
+	for z in range(c.y - clear, c.y + size + clear):
+		for x in range(c.x - clear, c.x + size + clear):
+			var p := Vector2i(x, z)
+			if not map.in_bounds(p):
+				return false
+			var inside := x >= c.x and x < c.x + size and z >= c.y and z < c.y + size
+			if inside and (not map.is_walkable(p) or map.region_of(p) != map.region_largest):
+				return false
+			if map.path[map.idx_v(p)] != 0 or map.road[map.idx_v(p)] != 0:
+				return false
+	return true
+
+
+func _holding_pen() -> void:
+	var map := Game.map
+	var size := 12
+	var c := _quiet_ground(size, 24)
+	_check(c != ParkMap.NO_CELL, "open ground for a holding pen")
+	if c == ParkMap.NO_CELL or main == null:
+		return
+	main._fence_rect(c, c + Vector2i(size, size))
+	var mid := c + Vector2i(size / 2, size / 2)
+	var r := map.region_of(mid)
+	_check(map.is_exhibit(r), "the holding pen is an exhibit")
+	var shown_before := Game.species_on_show(true).has("triceratops")
+	var d := BuildTool.spawn_dino("triceratops", mid, 1.0, 1.0)
+	Exhibit.clear()
+	var card := Exhibit.of(r)
+	_check(card != null and not card.on_display, "a pen no guest can see is off display")
+	if card == null:
+		return
+	_check(card.draw() == 0.0, "its animals draw no guests")
+	_check(d.pen_hidden, "its animal knows it is out of sight")
+	_check(not Game.species_on_show(true).has("triceratops") and not shown_before, "a species only in a holding pen is not on show")
+	var advice: Array[Dictionary] = []
+	Game.manager._dino_care(advice)
+	for a in advice:
+		_check(String(a.get("id", "")) != "exhibit:%d" % r, "Dave does not say a holding pen shows poorly")
+	ParkSim.list_shows()
+	_check(not ParkSim.shows.has(d), "a holding pen's animal is no show for guests")
+	if main != null:
+		Game.select(d)
+		main.hud._update_info()
+		Game.select(null)
+	# A path along its fence puts it on show.
+	var cells: Array[Vector2i] = []
+	for x in range(c.x - 1, c.x + size + 2):
+		cells.append(Vector2i(x, c.y - 1))
+	map.add_paths(cells)
+	Exhibit.clear()
+	card = Exhibit.of(map.region_of(mid))
+	_check(card != null and card.on_display and card.draw() > 0.0, "a path along the fence puts it on display")
+	_check(not d.pen_hidden and Game.species_on_show(true).has("triceratops"), "and its animal is on show")
+	_drop(d)

@@ -18,6 +18,16 @@ extends RefCounted
 ## The mark scales how many guests the exhibit's animals draw
 ## (`draw_factor`, `ParkSim.report`): `DRAW_LOW` at 0, 1 at `MID_MARK` (what
 ## the showcase and starter parks' exhibits measure), `DRAW_HIGH` at 10.
+##
+## Holding pens (Matt, 2026-12-13: with breeding, players keep surplus animals
+## in exhibits away from the guests, and what guests cannot see must have no
+## guest-facing consequence): an exhibit with no guest path, bus road, tour
+## track or viewing building that has any view of its animals (`on_display`
+## false; `SEEN_ANY` of a look, out to the guests' `Visitor.VIEW_RANGE`) is
+## off display. Its animals draw no guests and are no species on show
+## (`Game.species_on_show`), it has no mark (the cards and the advisers say
+## "holding pen"), and guests pay its animals no heed (`Dinosaur.pen_hidden`,
+## set here). Welfare, food, water and fences still matter there.
 
 const MOST_PLANTED := 200   # trees Paula's one click plants at most
 const W_WELFARE := 0.3
@@ -40,6 +50,8 @@ const FRONT_FULL := 40.0         # such cells for full marks
 const FRONT_PER_BUILDING := 8.0  # what a platform, tower or dome entrance in reach is worth
 const SHOW_LOW := 0.65           # mean showing() seen that scores 0
 const SHOW_HIGH := 1.2           # ... and 1
+const SEEN_ANY := 0.05           # the least of a look (ParkMap.sight) that puts an exhibit on display
+const HOLDING := "No guest can see into it: a holding pen. Its animals draw no guests and it is not scored, but they still need food, water and comfort."
 
 static var _cards := {}          # region -> Exhibit
 static var _planting := {}       # "region:species:most" -> [the map's state, cover_cells' answer]
@@ -52,6 +64,7 @@ var showing := 0.5
 var access := 0.0
 var mark := 0.0
 var watched := false             # visibility and showing come from real guests
+var on_display := true           # false: a holding pen no guest can see into (see above)
 var front := 0                   # path cells with a view
 var ride_front := 0.0            # bus road and tour track with a view, in path cells' worth
 var viewing := 0                 # viewing buildings in reach
@@ -95,7 +108,10 @@ static func draw_factor(d: Dinosaur) -> float:
 	return 1.0 if e == null else e.draw()
 
 
+## Nothing for a holding pen (`on_display`).
 func draw() -> float:
+	if not on_display:
+		return 0.0
 	if mark < MID_MARK:
 		return lerpf(DRAW_LOW, 1.0, mark / MID_MARK)
 	return lerpf(1.0, DRAW_HIGH, (mark - MID_MARK) / (10.0 - MID_MARK))
@@ -127,6 +143,8 @@ func weakest() -> String:
 
 ## Why `key` is low and what would raise it, in a sentence or two.
 func cause(key: String) -> String:
+	if not on_display:
+		return HOLDING
 	match key:
 		"welfare":
 			var counts := {}
@@ -184,6 +202,7 @@ func _measure(before: Exhibit) -> void:
 	hi = Vector2i(mini(n - 1, hi.x + FRONT_REACH), mini(n - 1, hi.y + FRONT_REACH))
 	var in_reach := 0
 	var best_sum := 0.0
+	var glimpses := 0                # path, road or track cells with any view in (SEEN_ANY)
 	front = 0
 	ride_front = 0.0
 	# Riders watch too: road counts once buses run a route, track once there
@@ -217,6 +236,8 @@ func _measure(before: Exhibit) -> void:
 					break
 			if best < 0.0:
 				continue
+			if best >= SEEN_ANY:
+				glimpses += 1
 			if ride > 0.0:
 				ride_front += ride * best
 				continue
@@ -233,6 +254,9 @@ func _measure(before: Exhibit) -> void:
 					viewing += 1
 					break
 	access = clampf((front + ride_front + viewing * FRONT_PER_BUILDING) / FRONT_FULL, 0.0, 1.0)
+	on_display = glimpses > 0 or viewing > 0 or _seen_from_afar(lo, hi, buses, tours)
+	for d in animals:
+		d.pen_hidden = not on_display
 
 	watched = raw >= WATCHED_ENOUGH
 	if watched:
@@ -244,6 +268,32 @@ func _measure(before: Exhibit) -> void:
 	var m := 10.0 * (W_WELFARE * welfare + W_VISIBILITY * visibility + W_SHOWING * showing + W_ACCESS * access)
 	# Animals move about, so the places with a view come and go: ease the mark.
 	mark = m if before == null else lerpf(before.mark, m, 0.35)
+
+
+## Whether a guest anywhere within `Visitor.VIEW_RANGE` of an animal, on a
+## path, a bus road (once buses run) or the tour's line (once tours run), has
+## at least SEEN_ANY of a look at it: the wider ring round `_measure`'s box,
+## asked only when that box found no view. A pen with no paths about it is
+## a quick scan.
+func _seen_from_afar(lo: Vector2i, hi: Vector2i, buses: bool, tours: bool) -> bool:
+	var map := Game.map
+	var n := map.n
+	var cell := Game.CELL
+	var far := Visitor.VIEW_RANGE
+	var more := ceili(far / cell) - FRONT_REACH
+	var lo2 := Vector2i(maxi(0, lo.x - more), maxi(0, lo.y - more))
+	var hi2 := Vector2i(mini(n - 1, hi.x + more), mini(n - 1, hi.y + more))
+	for z in range(lo2.y, hi2.y + 1):
+		for x in range(lo2.x, hi2.x + 1):
+			var i := z * n + x
+			if map.path[i] == 0 and not (buses and map.road[i] != 0) and not (tours and map.track_mid[i] != 0):
+				continue
+			var p := Vector3((x + 0.5) * cell, 0.0, (z + 0.5) * cell)
+			p.y = map.ground_y(p.x, p.z)
+			for d in animals:
+				if p.distance_to(d.position) <= far and map.sight(p + Visitor.EYE, d.sight_point()) >= SEEN_ANY:
+					return true
+	return false
 
 
 # --- What the advisers change on the ground ----------------------------------

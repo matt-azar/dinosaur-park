@@ -249,7 +249,7 @@ func _arrivals(dt: float) -> void:
 static func list_shows() -> void:
 	shows.clear()
 	for d in Game.dinosaurs:
-		if not d.loose and d.spectacle() != "":
+		if not d.loose and not d.pen_hidden and d.spectacle() != "":
 			shows.append(d)
 
 
@@ -329,7 +329,9 @@ static func report() -> Dictionary:
 			var card := Exhibit.of_dino(d)
 			w = d.wow() * (1.0 if card == null else card.draw())
 			var bits: Array[String] = []
-			if card != null and absf(card.draw() - 1.0) >= 0.05:
+			if card != null and not card.on_display:
+				bits.append("in a holding pen: draws nothing")
+			elif card != null and absf(card.draw() - 1.0) >= 0.05:
 				bits.append("exhibit %.1f / 10" % card.mark)
 			if d.newborn():
 				bits.append("newly hatched: a crowd-puller")

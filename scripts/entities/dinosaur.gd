@@ -216,6 +216,10 @@ var breed_t := 0.0
 ## a ranger is to come and do it (`Staff`, job "spay"). Never in a reserve.
 var sterile := false
 var spay_wanted := false
+## In a holding pen no guest can see into (`Exhibit.on_display`, set each
+## time its exhibit's card is measured; not saved): guests pay it no heed and
+## it draws none. Read it with `loose`: an animal out of its pen is seen.
+var pen_hidden := false
 var beaten: float:   # row
 	get:
 		return _k.dget(row, Animals.D_BEATEN)
@@ -386,7 +390,7 @@ func to_dict() -> Dictionary:
 		"sleep": sleep_left, "home": [home_cell.x, home_cell.y], "fish_balance": fish_balance,
 		"watch": [watch_raw, watch_clear, watch_show],
 		"male": male, "band": band, "exile": exile, "mother": mother, "breed_t": breed_t,
-		"sterile": sterile, "spay_wanted": spay_wanted, "life_v": 2,
+		"sterile": sterile, "spay_wanted": spay_wanted, "life_v": 2, "pen": pen_hidden,
 		"beaten": beaten, "wins": wins, "kills": kills, "stray": stray_why,
 	}
 
@@ -414,6 +418,7 @@ func load_dict(d: Dictionary) -> void:
 	breed_t = float(d.get("breed_t", 0.0))
 	sterile = bool(d.get("sterile", false))
 	spay_wanted = bool(d.get("spay_wanted", false))
+	pen_hidden = bool(d.get("pen", false))
 	beaten = float(d.get("beaten", 0.0))
 	wins = int(d.get("wins", 0))
 	kills = int(d.get("kills", 0))
@@ -1578,6 +1583,7 @@ func dart(from: Vector3) -> void:
 ## Puts the animal down somewhere else (after a jeep or helicopter move).
 func place_at(c: Vector2i) -> void:
 	position = Game.map.cell_center(c)
+	pen_hidden = false   # until its new exhibit is measured
 	routine.bed = ParkMap.NO_CELL
 	routine.patrol_post = ParkMap.NO_CELL
 	_route.clear()

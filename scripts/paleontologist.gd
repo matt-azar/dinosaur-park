@@ -418,7 +418,7 @@ func _another(out: Array[Dictionary]) -> void:
 		# Where its kind lives now: the exhibit holding most of them.
 		var where := {}
 		for d in Game.dinosaurs:
-			if not d.dead and not d.loose and not d.carried and d.species == sp:
+			if not d.dead and not d.loose and not d.carried and not d.pen_hidden and d.species == sp:
 				var er := d.exhibit_region()
 				where[er] = int(where.get(er, 0)) + 1
 		var home := -1

@@ -1272,6 +1272,9 @@ func _think(tdt: float) -> void:
 			if not is_instance_valid(dv):
 				continue
 			var d: Dinosaur = dv
+			# Nothing in a holding pen counts: no guest can see into it (Exhibit.on_display).
+			if d.pen_hidden and not d.loose:
+				continue
 			var dist := eye.distance_to(d.position)
 			if dist > view_range:
 				continue
@@ -2186,7 +2189,7 @@ func _exhibit_spot() -> Vector2i:
 	for k in mini(2, on):
 		picks.append(ParkSim.shows[rng.randi() % on])
 	for d in picks:
-		if not is_instance_valid(d) or d.dead or d.loose or d.carried:
+		if not is_instance_valid(d) or d.dead or d.loose or d.carried or d.pen_hidden:
 			continue
 		var spot := _view_spot(d)
 		if spot == ParkMap.NO_CELL:

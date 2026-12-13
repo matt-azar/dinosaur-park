@@ -1452,10 +1452,12 @@ func alive_dinosaurs() -> int:
 
 ## The species alive in the park; `exhibited`: only those with an animal in
 ## its exhibit (a loose one draws nobody, ParkSim.report, and wins no goal).
+## The species alive in the park; `exhibited`: only those guests can see in
+## an exhibit (not loose, not in a holding pen, `Exhibit.on_display`).
 func species_on_show(exhibited := false) -> Dictionary:
 	var out := {}
 	for d in dinosaurs:
-		if not d.dead and not (exhibited and d.loose):
+		if not d.dead and not (exhibited and (d.loose or d.pen_hidden)):
 			out[d.species] = true
 	return out
 
