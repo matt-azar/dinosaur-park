@@ -89,6 +89,7 @@ const MAIN_SCENE := "res://scenes/main.tscn"
 const TIP_SECONDS := 7.0
 const FADE_SECONDS := 0.45
 const SLICE_MS := 33.0     # a long stage lets a frame through about this often
+const GAP_MS := 75.0       # and frames come no further apart than this, drawing included
 const WAIT_USEC := 1500    # the main thread's rest in a frame spent waiting for the workers (vsync is off)
 const MAX_READERS := 6     # threads reading models and textures ahead
 const SLOW_MS := 100.0     # a frame longer than this is a window that stood still (--loadtime counts them)
@@ -248,12 +249,13 @@ func stage(key: String) -> bool:
 
 
 ## In a long stage: `done_part` (0..1) of it is done. Returns true when it is
-## time to let a frame through.
-func part(done_part: float) -> bool:
+## time to let a frame through. `now`: whatever the time since the last one,
+## for use just before a step that is long and cannot be cut (the menu).
+func part(done_part: float, now := false) -> bool:
 	if not staged:
 		return false
 	_progress = lerpf(_share(_stage), _share(_stage + 1), clampf(done_part, 0.0, 1.0))
-	return Time.get_ticks_msec() - _slice_ms >= _slice_budget
+	return now or Time.get_ticks_msec() - _slice_ms >= _slice_budget
 
 
 func _share(index: int) -> float:
@@ -285,9 +287,13 @@ func frame() -> void:
 	if _work != null and not _work.begun:
 		await _work_run()
 	_slice_ms = Time.get_ticks_msec()
-	# A frame must not cost more than about a seventh of the work between
-	# frames, however slowly this machine draws one.
-	_slice_budget = clampf((drawn - asked) * 6.0, SLICE_MS, 400.0)
+	# A frame should not cost more than about a seventh of the work between
+	# frames, but frames must not come further apart than GAP_MS either: the
+	# plan's bar is no frame over 100 ms while a park starts. Where a frame
+	# takes long to draw (software rendering) the second rule wins and the
+	# load is a little longer for it.
+	var cost := float(drawn - asked)
+	_slice_budget = clampf(cost * 6.0, SLICE_MS, maxf(SLICE_MS, GAP_MS - cost))
 
 
 ## --loadscreen: stay here, to be looked at (or photographed).

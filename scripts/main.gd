@@ -2263,9 +2263,11 @@ func _ready() -> void:
 	hud.rig = rig
 	add_child(hud)
 	hud.visible = not _args.has("nohud")
+	if Loading.part(0.3, true): await Loading.frame()   # the menu is one long step: a frame before it and one after
 	menu = Menu.new()
 	add_child(menu)
 	rig.menu = menu
+	if Loading.part(0.9, true): await Loading.frame()
 	if Game.no_draw:
 		for n: Node in [hud, visuals, terrain, clutter, Game.fx]:
 			n.process_mode = Node.PROCESS_MODE_DISABLED
@@ -2817,7 +2819,7 @@ func _restore(save: Dictionary) -> void:
 		var built := BuildTool.spawn_building(String(b["type"]), Vector2i(int(b["x"]), int(b["z"])), int(b.get("rot", 0)), String(b.get("food_theme", VenueDesign.DEFAULT)), false)
 		built.load_dict(b)
 		done += 1
-		if Loading.part(0.8 * done / saved_buildings.size()): await Loading.frame()
+		if Loading.part(0.7 * done / saved_buildings.size()): await Loading.frame()
 	var grown := BuildTool.grow_entrances()
 	if grown > 0:
 		print("Welcome Center: %d old entrance%s grown backward" % [grown, "" if grown == 1 else "s"])
@@ -2838,12 +2840,17 @@ func _restore(save: Dictionary) -> void:
 	var squared := map.square_bridges()
 	if squared > 0:
 		print("Bridges: %d straightened at their ends" % squared)
+	if Loading.part(0.72): await Loading.frame()
 	map.ensure_regions()
+	if Loading.part(0.75): await Loading.frame()
+	var born := 0   # (for the loading screen only)
 	for d: Dictionary in save["dinosaurs"]:
 		var pos := Vector3(float(d["x"]), 0, float(d["z"]))
 		var dino := BuildTool.spawn_dino(String(d["species"]), map.world_to_cell(pos), float(d.get("genome", 1.0)), float(d.get("growth", 1.0)), int(d["number"]))
 		dino.position = Vector3(pos.x, terrain.height_at(pos.x, pos.z), pos.z)
 		dino.load_dict(d)
+		born += 1
+		if Loading.part(0.75 + 0.25 * born / save["dinosaurs"].size()): await Loading.frame()
 	Game.research.from_dict(save.get("research", {}))
 	Game.events.from_dict(save.get("events", {}))
 	Game.staff.from_dict(save.get("staff", {}))

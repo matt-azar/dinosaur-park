@@ -61,20 +61,31 @@ The showcase now: `LOADWORK textures 328 ms, island 0 ms, 130 files read in 2218
 
 Headless (`--staged`, one worker thread, so the wait is longer): a new 256-cell park 2.3 s with 2 slow frames (survey 224 ms, office 113), the showcase 5.2 s with 8 (survey 190, park 204, six fence chunks of 103 to 137). Before any of this, headless: 2.85 to 3.3 s with 5 slow frames (island 694 to 807 ms) and 5.0 to 5.5 s with 15 (systems 547).
 
+**After the frame breaks inside `main._restore` and round the menu, and the cap on the gap between frames** (2026-12-13, on the dev of that night with the fence, guest and map work of workstreams E, C and F in it; two runs each):
+
+| Scene and flags | Total | Slow frames while the screen is up |
+|---|---|---|
+| Showcase, on screen: `--showcase --loadtime --simtest=6` | 4.14 to 4.58 s | 3 or 4: survey 224 to 332 ms, office 140 to 142, and one of gates 139, park 109, ground 101 |
+| New park, 256 cells, on screen: `--cells=256 --loadtime --simtest=6` | 2.88 to 3.14 s | 2: survey 167 to 176, office 100 to 119 |
+| Showcase, headless: `--showcase --staged --loadtime --simtest=60` | 4.46 to 4.64 s | 1: survey 244 to 278 (then two first frames of 128 to 181) |
+| New park, 256 cells, headless: `--cells=256 --staged --loadtime --simtest=60` | | 1: survey 202 |
+
+Two things made the difference. The breaks cut the "park" and "office" frames. And the screen used to let a slice of work grow to six times what a frame took to draw (up to 400 ms), so that drawing never cost more than a seventh of a load: under software rendering, where a frame of the screen takes 25 to 30 ms, that made slices of 150 to 200 ms, which is what most of the 15 to 18 slow frames on screen were. Frames now come no further apart than `GAP_MS` (75 ms, drawing included, so with a step that overruns they stay under 100). The price is more frames: 0.4 s on the new park in software rendering, and close to nothing where a frame of the screen draws in a few milliseconds (the 3D view is off while it is up).
+
 None of this has been measured on Matt's machines. `--loadtime` on a real GPU is the figure that counts, and `--nothreads` gives the "before" on the same machine.
 
 ## What is left, and whose it is
 
-The acceptance in the plan is no frame over 100 ms while a park starts. That is not met yet. No frame still over it is file reading, texture painting or island generation. Each is a single step inside a file another workstream owns, so each went to that thread as a message:
+The acceptance in the plan is no frame over 100 ms while a park starts. In the cloud two frames are still over it while the screen is up (the survey and the menu), and then the park's own first frames. Neither is file reading, texture painting or island generation. Each is a single step inside a file another workstream owns, so each went to that thread as a message:
 
 | Frame | Cloud | Where | Owner |
 |---|---|---|---|
-| "survey" | 165 to 265 ms | `map.load_dict` and `map.rebuild_all()` in one step | F (`park_map.gd`) |
-| "fences", six to eight frames on the showcase | 105 to 190 ms each headless, up to 330 on screen | one chunk's `visuals._rebuild_fences` in `main._prebuild` | E (`park_visuals.gd`) |
-| "park" on a save, one to three frames | 130 to 290 ms | `main._restore`: the buildings and the dinosaur loop run without a `Loading.part` | A (`main.gd`) |
-| "office" | 110 to 135 ms | the HUD and the menu built in one step | A (`main.gd`, `hud.gd`) |
-| "ground", three to five frames, on screen only | 150 to 300 ms | a slice of terrain chunks meshed and uploaded: software rendering here, to be looked at on a real GPU | F, E |
-| The park's first frame | 70 to 270 ms headless | everything's first `_process` and first draw | A, C, D as entities move onto the tick |
+| "survey" | 165 to 330 ms | `map.load_dict` and `map.rebuild_all()` in one step | F (`park_map.gd`), who has it next |
+| "fences" | was six to eight frames of 105 to 330 ms on the showcase. None over 100 now | E drew the chunks lighter (2026-12-12) and the gap cap did the rest | E (`park_visuals.gd`) |
+| "park" on a save | was 130 to 290 ms, one to three frames. Now none headless, at most one of 109 on screen | `main._restore` lets a frame through before and after `map.ensure_regions()` (65 ms) and between dinosaurs (168 ms for the showcase's), as it did between buildings | A (`main.gd`), done by B with A's go-ahead |
+| "office" | was 110 to 135 ms. Now under 100 headless, 100 to 142 on screen | The HUD (31 ms) and the menu (114 ms) have a frame between them and one after (`Loading.part(fraction, true)`). The menu is one step: its Controls tab is 55 ms of it, Graphics 17, Sound 12. Building the Controls tab when it is first opened would halve it | `scripts/ui/menu.gd`, which no workstream owns |
+| "ground" | was three to five frames of 150 to 300 ms on screen. Now at most one of about 100 | It was the old slice rule, not the renderer | done |
+| The park's first frames | 130 to 180 ms headless (the second and third). On screen 0.7 to 1.9 s, then 0.35 to 0.48 s twice, which is software rendering drawing the park for the first time | everything's first `_process` and first draw | A, C, D, E, G as entities move onto the tick |
 
 Also open:
 
@@ -116,5 +127,5 @@ So it is not the workers. Guests and dinosaurs spread their thinking over frames
 - Nothing but the loading screen may run on the main thread while its painters and readers work. Do not start a load from a thread of your own beside them, and do not add work to `Loading.frame()`'s first call.
 - `Terrain.new().generate(cells, seed)` must stay safe on a worker thread, on a `Terrain` that is not in the tree, and must create nothing in the rendering server (the title's island preview relies on it too). Only the park's own terrain joins the shared native world (`Terrain.join_world`).
 - `Tex`'s painters must not touch nodes or anything but their own images and `Tex._cache`.
-- Anything long that a load does in one step shows as a frozen loading screen. Break it with `if Loading.part(fraction): await Loading.frame()`.
+- Anything long that a load does in one step shows as a frozen loading screen. Break it with `if Loading.part(fraction): await Loading.frame()`. `Loading.part` says yes once the slice is used up (33 ms, more where a frame is slow to draw, never so much that frames come over 75 ms apart), so it costs nothing to call often. Just before a step that is long and cannot be cut, `Loading.part(fraction, true)` lets a frame through whatever the time. In a load in one go (headless tests) both return false and nothing is awaited, so checksums do not move. A function that gets such a line becomes a coroutine: await it at every call site.
 - A model the park loads that `--loadtime` lists under "not read ahead" belongs in `Loading._wanted`.
