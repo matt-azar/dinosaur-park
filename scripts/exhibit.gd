@@ -253,40 +253,118 @@ func _measure(before: Exhibit) -> void:
 ## under the line is counted. Best first, at most `most`, each in the way of
 ## at least two looks, and never so many that an animal is left with fewer
 ## trees round it than its species wants (giant trees are never taken).
+## About 10 ms for a herd of eleven on the showcase: the manager's review asks
+## it in parts, a tick each (`blockers_job`, `blockers_step`, `blockers_done`).
 static func blockers(r: int, most := 24) -> Array[Vector2i]:
+	var job := blockers_job(r)
+	while blockers_step(job):
+		pass
+	return blockers_done(job, most)
+
+
+## Places `blockers_step` looks at in one part (about 1 ms on the showcase).
+const BLOCKER_LOOKS := 8
+
+
+## `blockers` begun: exhibit `r`'s animals and every place to look at (as they
+## are now), and the path cells round all of them, found in one sweep row by
+## row (so each place's own list keeps the order a sweep of its square gave,
+## and the sort in `blockers_step` its ties).
+static func blockers_job(r: int) -> Dictionary:
 	var map := Game.map
 	var n := map.n
-	var cell := Game.CELL
-	var out: Array[Vector2i] = []
 	var animals := map.region_dinosaurs(r)
-	if animals.is_empty():
-		return out
-	var tally := {}
+	var looks: Array = []
+	var lo := Vector2i(n, n)
+	var hi := Vector2i(-1, -1)
 	for d in animals:
 		var lift := d.sight_point().y - d.position.y
 		var places: Array[Vector2i] = d.hid_cells.duplicate()
 		if not places.has(d.cell()):
 			places.append(d.cell())
 		for t in places:
+			looks.append([t, lift])
+			lo = Vector2i(mini(lo.x, t.x), mini(lo.y, t.y))
+			hi = Vector2i(maxi(hi.x, t.x), maxi(hi.y, t.y))
+	var paths := PackedInt32Array()
+	if not looks.is_empty():
+		lo = Vector2i(maxi(0, lo.x - FRONT_REACH), maxi(0, lo.y - FRONT_REACH))
+		hi = Vector2i(mini(n - 1, hi.x + FRONT_REACH), mini(n - 1, hi.y + FRONT_REACH))
+		for z in range(lo.y, hi.y + 1):
+			for x in range(lo.x, hi.x + 1):
+				if map.path[z * n + x] != 0:
+					paths.append(z * n + x)
+	return {"region": r, "animals": animals, "looks": looks, "paths": paths, "next": 0,
+		"tally": {}, "seen": {}, "eyes": {}}
+
+
+## The next BLOCKER_LOOKS places of `job`: the lines to each from its nearer
+## path cells, and the trees under those mostly blocked counted. True while
+## places are left.
+static func blockers_step(job: Dictionary) -> bool:
+	var map := Game.map
+	var n := map.n
+	var looks: Array = job["looks"]
+	var paths: PackedInt32Array = job["paths"]
+	var tally: Dictionary = job["tally"]
+	var seen: Dictionary = job["seen"]
+	var eyes: Dictionary = job["eyes"]
+	var first: int = job["next"]
+	var last := mini(looks.size(), first + BLOCKER_LOOKS)
+	for k in range(first, last):
+		var t: Vector2i = looks[k][0]
+		var lift: float = looks[k][1]
+		# Animals share places (a herd, a favorite spot): each place and
+		# height is looked at once and counted as often as it comes up.
+		var key := "%d,%d,%.3f" % [t.x, t.y, lift]
+		var found: Array = seen.get(key, [])
+		if not seen.has(key):
 			var tp := map.cell_center(t)
 			tp.y = map.ground_y(tp.x, tp.z) + lift
 			# The nearer path cells, a few dozen at most.
 			var near: Array = []
-			for z in range(maxi(0, t.y - FRONT_REACH), mini(n, t.y + FRONT_REACH + 1)):
-				for x in range(maxi(0, t.x - FRONT_REACH), mini(n, t.x + FRONT_REACH + 1)):
-					if map.path[z * n + x] != 0:
-						near.append([absi(x - t.x) + absi(z - t.y), Vector2i(x, z)])
+			for i in paths:
+				var x := i % n
+				var z := i / n
+				if absi(x - t.x) <= FRONT_REACH and absi(z - t.y) <= FRONT_REACH:
+					near.append([absi(x - t.x) + absi(z - t.y), i])
 			near.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
-			for k in mini(near.size(), 30):
-				var pc: Vector2i = near[k][1]
-				var eye := map.cell_center(pc)
-				eye.y = map.ground_y(eye.x, eye.z)
-				eye += Visitor.EYE
-				var in_way := _trees_in_way(eye, tp)
-				if in_way.is_empty():
+			for j in mini(near.size(), 30):
+				var pi: int = near[j][1]
+				var eye: Vector3 = eyes.get(pi, Vector3.INF)
+				if eye == Vector3.INF:
+					eye = map.cell_center(Vector2i(pi % n, pi / n))
+					eye.y = map.ground_y(eye.x, eye.z)
+					eye += Visitor.EYE
+					eyes[pi] = eye
+				# The library's line first: at least half clear there (it dims
+				# for giants' crowns too) is clear enough here.
+				if map.sight(eye, tp) >= 0.5:
 					continue
-				for c: Vector2i in in_way:
-					tally[c] = int(tally.get(c, 0)) + 1
+				var in_way := _trees_in_way(eye, tp)
+				if not in_way.is_empty():
+					found.append(in_way)
+			seen[key] = found
+		for in_way: Array[Vector2i] in found:
+			for c: Vector2i in in_way:
+				tally[c] = int(tally.get(c, 0)) + 1
+	job["next"] = last
+	return last < looks.size()
+
+
+## `blockers` ended: the trees of `job`'s count, best first, at most `most`.
+static func blockers_done(job: Dictionary, most := 24) -> Array[Vector2i]:
+	var map := Game.map
+	var out: Array[Vector2i] = []
+	var tally: Dictionary = job["tally"]
+	# The animals still there (the parts took a few ticks).
+	var animals: Array[Dinosaur] = []
+	for x in (job["animals"] as Array):
+		var d := Game.live(x) as Dinosaur
+		if d != null and not d.dead:
+			animals.append(d)
+	if animals.is_empty():
+		return out
 	var ranked: Array = []
 	for c: Vector2i in tally:
 		if int(tally[c]) >= 2 and map.tree[map.idx_v(c)] == ParkMap.TREE:
@@ -391,17 +469,26 @@ static func cover_cells(r: int, species: String, most := MOST_PLANTED) -> Array[
 		return out
 	var cells: PackedInt32Array = map.region_cells.get(r, PackedInt32Array())
 	var gaps := _path_gaps(cells, 8)
-	var scored: Array = []
+	# Further from the paths first, then by a hash of the cell (so it is not a
+	# block in one corner), then by the cell itself: not by chance. As whole
+	# numbers (score, then the cell's index) sorted by the engine, since a
+	# sort by a script function was most of the 10 ms an exhibit took.
+	var scored := PackedInt64Array()
 	for i in cells:
-		var c := Vector2i(i % map.n, i / map.n)
 		var back: int = gaps.get(i, 9)
-		if back < 3 or not map.can_place_tree(c):
+		if back < 3:
 			continue
-		# Further from the paths first; ties broken by the cell, not by chance.
-		scored.append([back * 1000 + (hash(c) & 255), c])
-	scored.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) > int(b[0]))
+		# map.can_place_tree(c), the array reads first.
+		if map.path[i] != 0 or map.track[i] != 0 or map.road[i] != 0 or map.tree[i] != 0 or map.rock[i] != 0:
+			continue
+		var c := Vector2i(i % map.n, i / map.n)
+		if not map.is_walkable(c):
+			continue
+		scored.append(((back * 1000 + (hash(c) & 255)) << 32) | i)
+	scored.sort()
 	for k in mini(count, scored.size()):
-		out.append(scored[k][1])
+		var i := int(scored[scored.size() - 1 - k] & 0xffffffff)
+		out.append(Vector2i(i % map.n, i / map.n))
 	return out
 
 

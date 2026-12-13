@@ -227,27 +227,53 @@ func _dino(number: int) -> Dinosaur:
 # --- Survey: what the manager would advise now ---------------------------------------
 
 func survey() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for step in survey_steps():
-		step.call(out)
-	return out
+	return Advisor.run_steps(survey_steps())
 
 
 ## The survey as its checks in order, run one a tick by a review on the tick
 ## (Advisor.sim_tick), so a review no longer takes one long frame (about 25 ms
-## on the showcase with 1,000 guests, 2026-12-13; the largest check is now
-## `_hidden`, about 7 ms). The first check reads the guests' feedback for the
-## ones after it.
+## on the showcase with 1,000 guests, 2026-12-13). An exhibit's trees in the
+## way (`Exhibit.blockers`, about 10 ms for a herd of eleven) are themselves
+## looked for in parts, a tick each. The first check reads the guests'
+## feedback for the ones after it.
 func survey_steps() -> Array[Callable]:
 	if Game.map == null or Game.staff == null or Game.research == null:
 		return []
 	if not Advisor.park_open():
 		# Not open yet: how to get there, and the animals' welfare meanwhile.
 		return [_startup, _safety, _dino_care]
-	var ctx := {"said": {}, "lost": {}}
-	return [
+	var ctx := {"said": {}, "lost": {}, "hidden": {}}
+	var steps: Array[Callable] = [
 		func(out: Array[Dictionary]) -> void: _survey_start(out, ctx),
-		_safety, _hidden, _dino_care, _money,
+		_safety,
+		func(_out: Array[Dictionary]) -> void: ctx["hidden"] = _hidden_worst(),
+	]
+	# Each exhibit's trees in the way are a check of their own, in parts
+	# (Exhibit.blockers_job / _step / _done), a tick each.
+	var regions := {}
+	for d in Game.dinosaurs:
+		if not d.dead:
+			regions[d.exhibit_region()] = true
+	for r: int in regions:
+		var job := {}
+		steps.append(func(out: Array[Dictionary]) -> bool:
+			var worst: Dictionary = ctx["hidden"]
+			if not worst.has(r) or not is_instance_valid(worst[r]):
+				return false
+			if job.is_empty():
+				job.merge(Exhibit.blockers_job(r))
+				return true
+			if Exhibit.blockers_step(job):
+				return true
+			_hidden_advice(out, r, worst[r], Exhibit.blockers_done(job))
+			return false)
+	steps.append(func(out: Array[Dictionary]) -> void:
+		var worst: Dictionary = ctx["hidden"]
+		for r: int in worst:
+			if not regions.has(r) and is_instance_valid(worst[r]):
+				_hidden_advice(out, r, worst[r], Exhibit.blockers(r)))
+	steps.append_array([
+		_dino_care, _money,
 		func(out: Array[Dictionary]) -> void: _prices(out, ctx["said"]),
 		_losing,
 		func(out: Array[Dictionary]) -> void: _fee(out, ctx["said"]),
@@ -260,7 +286,8 @@ func survey_steps() -> Array[Callable]:
 		func(out: Array[Dictionary]) -> void: _research_advice(out, ctx["said"], ctx["lost"]),
 		func(out: Array[Dictionary]) -> void: _dino_supply(out, ctx["said"], ctx["lost"]),
 		func(out: Array[Dictionary]) -> void: _comfort_and_crowds(out, ctx["said"], ctx["lost"]),
-	]
+	])
+	return steps
 
 
 ## The survey's first check: the headquarters and the first path, and what the
@@ -473,13 +500,15 @@ var _hidden_in := {}   # exhibit regions with hidden-animal advice this survey
 ## Animals the guests can hardly see (Dinosaur.seen_share): one piece of
 ## advice per exhibit, about the most hidden of them, with the trees that are
 ## in the way of the most looks (Exhibit.blockers) to clear in one click. Not
-## tied to the exhibit's mark, so it speaks up in a good park too.
-func _hidden(out: Array[Dictionary]) -> void:
+## tied to the exhibit's mark, so it speaks up in a good park too. In two
+## parts (survey_steps): the hardest to see dinosaur of each such exhibit
+## (region -> Dinosaur, noted in `_hidden_in`), then an exhibit a check.
+func _hidden_worst() -> Dictionary:
 	_hidden_in.clear()
-	if not Advisor.park_open():
-		return
-	var map := Game.map
 	var worst := {}   # region -> Dinosaur
+	if not Advisor.park_open():
+		return worst
+	var map := Game.map
 	for d in Game.dinosaurs:
 		if d.dead or d.carried or d.loose:
 			continue
@@ -492,21 +521,26 @@ func _hidden(out: Array[Dictionary]) -> void:
 		if not worst.has(r) or seen < (worst[r] as Dinosaur).seen_share():
 			worst[r] = d
 	for r: int in worst:
-		var d: Dinosaur = worst[r]
-		var exhibit := map.exhibit_name(r)
-		var trees := Exhibit.blockers(r)
 		_hidden_in[r] = true
-		var pct := _pct(d.seen_share())
-		if trees.is_empty():
-			_add(out, "hidden:%d" % d.number, "dino", 1, 3.0 + (HIDDEN_SEEN - d.seen_share()) * 5.0, "Guests can hardly see %s" % d.display_name,
-				"Only %d%% of the time guests look at it do they see it clearly, and it is not the trees: the ground is in the way, or no path comes near where it spends its time. Run a path along the fence there, or build a Viewing Tower, which sees over the ground and the treetops." % pct,
-				{}, _show(d.cell(), _tool("viewing_tower"), "", "viewing"))
-			continue
+	return worst
+
+
+## The advice for one exhibit of `_hidden_worst`: the trees in the way
+## (`trees`, from `Exhibit.blockers`), or a tower if it is not the trees.
+func _hidden_advice(out: Array[Dictionary], r: int, d: Dinosaur, trees: Array[Vector2i]) -> void:
+	var map := Game.map
+	var exhibit := map.exhibit_name(r)
+	var pct := _pct(d.seen_share())
+	if trees.is_empty():
 		_add(out, "hidden:%d" % d.number, "dino", 1, 3.0 + (HIDDEN_SEEN - d.seen_share()) * 5.0, "Guests can hardly see %s" % d.display_name,
-			"Only %d%% of the time guests look at it do they see it clearly. %s between the paths and where it spends its time %s the most looks. Clearing %s leaves the animals in the %s the cover they want. Or build a Viewing Tower, which sees over the treetops." % [
-				pct, "One tree" if trees.size() == 1 else "%d trees" % trees.size(), "blocks" if trees.size() == 1 else "block", "it" if trees.size() == 1 else "them", exhibit],
-			{"do": "clear", "cells": trees, "exhibit": exhibit, "label": "Clear %d tree%s (free)" % [trees.size(), "" if trees.size() == 1 else "s"]},
-			_show(trees[0], [], "", "viewing"))
+			"Only %d%% of the time guests look at it do they see it clearly, and it is not the trees: the ground is in the way, or no path comes near where it spends its time. Run a path along the fence there, or build a Viewing Tower, which sees over the ground and the treetops." % pct,
+			{}, _show(d.cell(), _tool("viewing_tower"), "", "viewing"))
+		return
+	_add(out, "hidden:%d" % d.number, "dino", 1, 3.0 + (HIDDEN_SEEN - d.seen_share()) * 5.0, "Guests can hardly see %s" % d.display_name,
+		"Only %d%% of the time guests look at it do they see it clearly. %s between the paths and where it spends its time %s the most looks. Clearing %s leaves the animals in the %s the cover they want. Or build a Viewing Tower, which sees over the treetops." % [
+			pct, "One tree" if trees.size() == 1 else "%d trees" % trees.size(), "blocks" if trees.size() == 1 else "block", "it" if trees.size() == 1 else "them", exhibit],
+		{"do": "clear", "cells": trees, "exhibit": exhibit, "label": "Clear %d tree%s (free)" % [trees.size(), "" if trees.size() == 1 else "s"]},
+		_show(trees[0], [], "", "viewing"))
 
 
 ## Food, water and comfort, one piece of advice per exhibit and problem.

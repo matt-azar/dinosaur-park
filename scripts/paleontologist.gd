@@ -80,10 +80,7 @@ func _do(a: Dictionary) -> bool:
 # --- Survey ----------------------------------------------------------------------
 
 func survey() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for step in survey_steps():
-		step.call(out)
-	return out
+	return Advisor.run_steps(survey_steps())
 
 
 ## The survey as checks in order, run one a tick by a review on the tick

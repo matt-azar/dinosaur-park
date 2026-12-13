@@ -20,8 +20,10 @@ extends Node
 ##
 ## A subclass overrides survey(), _do(), active(), role(), window_kind() and
 ## icon(), and sets `person_name` (ensure_name). A costly survey also offers
-## its checks one by one (`survey_steps()`, Manager does): a review on the tick
-## then runs one check a tick instead of the whole survey in one frame.
+## its checks one by one (`survey_steps()`, Manager and Paleontologist do): a
+## review on the tick then runs one check a tick instead of the whole survey
+## in one frame. A check that is dear in itself comes in parts: it returns true
+## until its last part and is called again the next tick (`run_steps`).
 
 ## The Hud listens: move the camera, open a window or pick a tool.
 signal show_requested(show: Dictionary)
@@ -78,7 +80,9 @@ func sim_tick(dt: float) -> void:
 	_tick(dt)
 	if not _steps.is_empty():
 		# A review under way: its next check, then the review's end once all are done.
-		(_steps.pop_front() as Callable).call(_found)
+		var step := _steps.pop_front() as Callable
+		if step.call(_found) == true:
+			_steps.push_front(step)   # a check in parts: its next part next tick
 		if _steps.is_empty():
 			_finish(_found)
 	_t -= dt
@@ -192,6 +196,16 @@ func review() -> void:
 ## A review on the tick runs one a tick. The default is the whole survey as one.
 func survey_steps() -> Array[Callable]:
 	return [func(out: Array[Dictionary]) -> void: out.append_array(survey())]
+
+
+## `steps` (survey_steps) all at once, a check in parts to its last part:
+## what a survey off the tick (`review()`, the tests) finds.
+static func run_steps(steps: Array[Callable]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for step in steps:
+		while step.call(out) == true:
+			pass
+	return out
 
 
 ## A review's end: the advice found, filtered, ordered and posted.
