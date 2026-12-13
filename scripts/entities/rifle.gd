@@ -105,6 +105,13 @@ const DART_SPEED := 110.0
 const DART_ZERO := 30.0
 const DART_REACH := 160.0
 const DART_LOAD := 2.5         # real seconds to load the next dart
+## A dart holds DART_KG of animal: one puts down anything up to that weight,
+## a heavier one takes more (a grown Tyrannosaurus about seven). A full dose
+## takes hold DART_ONSET game-seconds later and it sleeps DART_SLEEP. Hit, it
+## runs as from a shot (`Dinosaur.dart`). The figures are ours.
+const DART_KG := 1000.0
+const DART_ONSET := 6.0
+const DART_SLEEP := 240.0
 var ammo := "round"            # "round" or "dart"
 var darts := 0                 # darts he has left
 var darts_max := 0             # 0: none this game (no dart slot)
@@ -596,7 +603,7 @@ func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 	if dart:
 		if hit_dino != null:
 			hits += 1
-			hit_dino.dart(player.position if player != null else at)
+			hit_dino.dart(DART_SLEEP, DART_KG / maxf(1.0, hit_dino.weight_kg()), DART_ONSET, player.position if player != null else at)
 			_mark(false)
 			_tell("Darted %s." % hit_dino.display_name)
 		elif stock != null:

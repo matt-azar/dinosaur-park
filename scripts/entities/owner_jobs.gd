@@ -80,7 +80,7 @@ static func _dino_near(p: Vector3, reach: float, asleep: int = -1) -> Dinosaur:
 
 
 static func _dart(d: Dinosaur, from: String) -> void:
-	d.tranquilize(SLEEP)
+	d.dart(SLEEP)
 	Game.charge(Game.TRANQ_COST, "Staff work")
 	Game.post("You darted %s from the %s." % [d.display_name, from], "good", true)
 

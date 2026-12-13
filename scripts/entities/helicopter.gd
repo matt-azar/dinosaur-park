@@ -526,7 +526,7 @@ func _work_tranq(dt: float) -> void:
 			if d.state == Dinosaur.State.SLEEP:
 				phase = "decide"
 			elif _timer <= 0.0:
-				d.tranquilize(90.0)
+				d.dart(90.0)
 				darted += 1
 				Game.charge(Game.TRANQ_COST, "Staff work")
 				Game.post("%s has been darted from the helicopter." % d.display_name, "good", true)

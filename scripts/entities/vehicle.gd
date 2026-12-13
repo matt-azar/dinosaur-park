@@ -954,7 +954,7 @@ func _process_tranq(d: Dinosaur, dt: float) -> void:
 		"aim":
 			_timer -= dt
 			if _timer <= 0.0:
-				d.tranquilize(90.0)
+				d.dart(90.0)
 				Game.charge(Game.TRANQ_COST, "Staff work")
 				Game.post("%s has been tranquilized." % d.display_name, "good", true)
 				phase = "decide"
@@ -969,7 +969,7 @@ func _process_tranq(d: Dinosaur, dt: float) -> void:
 				if d.state != Dinosaur.State.SLEEP:
 					phase = "go"
 				elif d.sleep_left < 20.0:
-					d.tranquilize(60.0)
+					d.dart(60.0)
 			else:
 				phase = "pickup"
 		"pickup":

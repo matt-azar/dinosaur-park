@@ -88,7 +88,7 @@ func _check_interruptions() -> void:
 	_stand(b, c + Vector2i(2, 0))
 	_check(a.routine._near_companion(b), "within greeting distance")
 	_check(a.routine._greet(b), "pair accepts greeting")
-	a.tranquilize(20.0)
+	a.dart(20.0)
 	b._act(2.0)
 	_check(b.state == Dinosaur.State.IDLE and b.routine.familiar == -1, "no answer from a sedated partner")
 
@@ -104,7 +104,7 @@ func _check_interruptions() -> void:
 
 	for d in Game.dinosaurs:
 		if d.species == a.species and d != a and d != b:
-			d.tranquilize(20.0)
+			d.dart(20.0)
 	_stand(a, c)
 	_stand(b, c + Vector2i(5, 0))
 	a.growth = 0.2
