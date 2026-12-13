@@ -107,7 +107,8 @@ static func key(riders: Array[Visitor]) -> int:
 ## Forgets those who have got off and gives every newcomer a place: each party
 ## in neighboring seats, as far from the others as the free seats allow; when
 ## the seats run out the old and the young sit and the rest stand near them.
-static func assign(kind: String, places: Dictionary, riders: Array[Visitor]) -> void:
+## The places of the ids in `keep` (staff riding along) are kept and taken.
+static func assign(kind: String, places: Dictionary, riders: Array[Visitor], keep := {}) -> void:
 	var p := plan(kind)
 	var seats: Array[Vector3] = p["seats"]
 	var stand: Array[Vector3] = p["stand"]
@@ -115,7 +116,7 @@ static func assign(kind: String, places: Dictionary, riders: Array[Visitor]) -> 
 	for m in members(riders):
 		aboard[m.get_instance_id()] = true
 	for id: int in places.keys():
-		if not aboard.has(id):
+		if not aboard.has(id) and not keep.has(id):
 			places.erase(id)
 	var taken := {}
 	for id: int in places:
@@ -173,6 +174,43 @@ static func assign(kind: String, places: Dictionary, riders: Array[Visitor]) -> 
 				got.append(-1)
 
 
+## Staff riding the bus (`Vehicle.staff_riders`, Commuter): each one without
+## a place gets the free seat furthest from those taken, else a place
+## standing. Untyped: read through `Game.live`.
+static func assign_staff(kind: String, places: Dictionary, staff: Array) -> void:
+	var p := plan(kind)
+	var seats: Array[Vector3] = p["seats"]
+	var stand: Array[Vector3] = p["stand"]
+	var taken := {}
+	for id: int in places:
+		taken[places[id]] = true
+	var k := 0
+	for x: Variant in staff:
+		var c := Game.live(x)
+		if c == null:
+			continue
+		k += 1
+		var id := c.get_instance_id()
+		if places.has(id):
+			continue
+		var free: Array[int] = []
+		for i in seats.size():
+			if not taken.has(i):
+				free.append(i)
+		var at := -1
+		if not free.is_empty():
+			at = _block(seats, free, taken, 1, k * 131)[0]
+		else:
+			for j in stand.size():
+				if not taken.has(seats.size() + j):
+					at = seats.size() + j
+					break
+		if at < 0:
+			continue   # over capacity: not shown (boarding does not allow it)
+		places[id] = at
+		taken[at] = true
+
+
 static func _need(v: Visitor) -> int:
 	return 2 if v.age_group == "Senior" else (1 if v.age_group == "Child" else 0)
 
@@ -211,8 +249,9 @@ static func _apart(a: Vector3, b: Vector3) -> float:
 
 
 ## One mesh of everyone in `places` (plus the crew member in the crew seat,
-## if `crew` is given), in the vehicle's own space; null when nobody is shown.
-static func mesh(kind: String, places: Dictionary, riders: Array[Visitor], crew: NpcProfile = null, skip := {}) -> ArrayMesh:
+## if `crew` is given, and the staff riding along in `staff`, nodes with a
+## `profile`), in the vehicle's own space; null when nobody is shown.
+static func mesh(kind: String, places: Dictionary, riders: Array[Visitor], crew: NpcProfile = null, skip := {}, staff: Array = []) -> ArrayMesh:
 	var p := plan(kind)
 	var seats: Array[Vector3] = p["seats"]
 	var stand: Array[Vector3] = p["stand"]
@@ -232,6 +271,17 @@ static func mesh(kind: String, places: Dictionary, riders: Array[Visitor], crew:
 			# Standing in the aisle, turned a little one way or the other.
 			var turn := (float(m.get_instance_id() % 7) - 3.0) * 0.22
 			Person.bake(mb, Transform3D(Basis(Vector3.UP, turn) * basis, stand[at - seats.size()]), m.variant, m.look, false)
+		any = true
+	for x: Variant in staff:
+		var c := Game.live(x)
+		if c == null or not places.has(c.get_instance_id()):
+			continue
+		var who: NpcProfile = c.get("profile")
+		var at: int = places[c.get_instance_id()]
+		if at < seats.size():
+			Person.bake(mb, Transform3D(Basis(), seats[at] + sit), who.variant, who.look, true)
+		else:
+			Person.bake(mb, Transform3D(Basis(Vector3.UP, 0.3), stand[at - seats.size()]), who.variant, who.look, false)
 		any = true
 	if crew != null:
 		Person.bake(mb, Transform3D(Basis(), (p["crew"] as Vector3) + sit), crew.variant, crew.look, true)

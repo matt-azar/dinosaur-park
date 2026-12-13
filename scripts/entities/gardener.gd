@@ -1,9 +1,10 @@
 class_name Gardener
 extends StaffWalker
-## A landscaper from a Landscaping Shed. Pushes a mower straight over open
-## ground (`off_path`: the shed needs no path) to the longest grass within
-## WORK_RADIUS of the shed and cuts it (a Grounds block at a time, standing on
-## the grass itself), and tends the gardens (Fountain Gardens and other
+## A landscaper from a Landscaping Shed. Pushes a mower over open ground
+## (`off_path`: the shed needs no path), along the paths where they lead
+## there without much of a detour (`StaffWalker.route_to`), to the longest
+## grass within WORK_RADIUS of the shed and cuts it (a Grounds block at a
+## time, standing on the grass itself), and tends the gardens (Fountain Gardens and other
 ## "decor" buildings) before they look neglected. The grass guests walk
 ## through comes first; with that short, the verges a block either side of the
 ## paths. Fences stop him, so he enters no exhibit, and one whose shed stands

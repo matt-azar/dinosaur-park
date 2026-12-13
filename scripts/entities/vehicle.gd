@@ -42,6 +42,12 @@ var phase := ""
 var status := "Idle"
 var carrying: Dinosaur = null
 var riders: Array[Visitor] = []
+## Staff riding the bus to or from a shift, or off duty (`Commuter`, Matt,
+## 2026-12-13). Untyped: one freed at a changeover is let go (`Game.live`).
+var staff_riders: Array = []
+## Those of them walking from the stop to the door: the bus waits for them.
+var _staff_boarding: Array = []
+var _staff_wait := 0.0
 ## The Player is on this tour jeep (they are not one of the riders).
 var player_aboard := false
 ## The owner at the wheel (see "The owner at the wheel").
@@ -209,6 +215,7 @@ func dismiss() -> void:
 			else:
 				v.finish_tour(Game.map.entrance_cell)
 	riders.clear()
+	_staff_off_all(position)
 
 
 # --- On the tick ---------------------------------------------------------------
@@ -352,23 +359,53 @@ func _show_aboard() -> void:
 		return
 	# Those still walking to their seats are drawn by the crowd until they sit.
 	var k := (Seating.key(riders) * 31 + _boarding.size()) % 2147483647
+	var seated: Array = []
+	for x: Variant in staff_riders:
+		var c := Game.live(x) as Commuter
+		if c != null:
+			var sitting := not _staff_boarding.has(c)
+			k = (k * 31 + int(c.get_instance_id() % 1000003) + (7 if sitting else 0)) % 2147483647
+			if sitting:
+				seated.append(c)
 	if k == _aboard_key:
 		return
 	_aboard_key = k
-	Seating.assign(kind, _places, riders)
+	_assign_places()
 	if _people == null:
 		_people = MeshInstance3D.new()
 		_people.visibility_range_end = Seating.SHOW_REACH
 		_body.add_child(_people)
-	_people.mesh = Seating.mesh(kind, _places, riders, null, _boarding)
+	_people.mesh = Seating.mesh(kind, _places, riders, null, _boarding, seated)
 
 
-## Guests aboard, counting everyone in each party.
+## Gives everyone aboard a place: the guests (`Seating.assign`), then the
+## staff riding along in the places left, keeping those they have.
+func _assign_places() -> void:
+	var keep := {}
+	for x: Variant in staff_riders:
+		var c := Game.live(x)
+		if c != null:
+			keep[c.get_instance_id()] = true
+	Seating.assign(kind, _places, riders, keep)
+	if not keep.is_empty():
+		Seating.assign_staff(kind, _places, staff_riders)
+
+
+## People aboard: the guests, counting everyone in each party, and the staff riding along.
 func aboard() -> int:
 	var n := 0
 	for v in riders:
 		if is_instance_valid(v) and not v.dead:
 			n += v.party_size()
+	return n + _staff_count()
+
+
+## Staff aboard the bus or walking to its door.
+func _staff_count() -> int:
+	var n := 0
+	for x: Variant in staff_riders:
+		if Game.live(x) != null:
+			n += 1
 	return n
 
 
@@ -1036,6 +1073,8 @@ func _process_bus(dt: float) -> void:
 				if is_instance_valid(v) and not v.dead:
 					v.leave_bus(cell())
 			riders.clear()
+		if not staff_riders.is_empty() and _route.is_empty():
+			_staff_off_all(_door_point(DOOR_OUT))
 		if _route.is_empty() and Game.player != null and Game.player.riding == self:
 			Game.player.dismount(cell())
 		if not _route.is_empty():
@@ -1047,7 +1086,17 @@ func _process_bus(dt: float) -> void:
 	if phase == "dwell":
 		_timer -= dt
 		status = "At the stop (%d aboard)" % aboard()
-		if _timer <= 0.0 and _doors.is_empty():
+		var waiting := _staff_getting_on()
+		if waiting:
+			# Staff walking to the door: the bus waits, up to DOOR_LIMIT.
+			_staff_wait += dt
+			if _staff_wait > DOOR_LIMIT:
+				for x: Variant in _staff_boarding.duplicate():
+					var c := Game.live(x) as Commuter
+					if c != null:
+						c.board_now(self)
+				waiting = false
+		if _timer <= 0.0 and _doors.is_empty() and not waiting:
 			_next_stop(route)
 		return
 	if phase != "drive" or not is_instance_valid(_stop) or not route.has(_stop):
@@ -1106,7 +1155,18 @@ func _call_at(stop: Building) -> void:
 			riders.remove_at(i)
 			off.append(v)
 	var clear_at := _walk_off(off, walk)
-	var seats := 0
+	# Staff getting off step down after the doors have opened (Commuter).
+	var staff_off := 0
+	for i in range(staff_riders.size() - 1, -1, -1):
+		var c := Game.live(staff_riders[i]) as Commuter
+		if c == null:
+			staff_riders.remove_at(i)
+		elif c.bus_to() == stop or c.bus_stranded():
+			staff_riders.remove_at(i)
+			_staff_boarding.erase(c)
+			c.leave_bus(_door_point(STAFF_OUT), 0.0 if pilot != null else DOOR_SWING + staff_off * DOOR_GAP)
+			staff_off += 1
+	var seats := _staff_count()
 	for v in riders:
 		if is_instance_valid(v):
 			seats += v.party_size()
@@ -1124,8 +1184,21 @@ func _call_at(stop: Building) -> void:
 			riders.append(v)
 			on.append(v)
 			seats += v.party_size()
+	# Staff waiting there get on after the guests, walking to the door.
+	_staff_wait = 0.0
+	if Game.staff.shifts != null:
+		for c in Game.staff.shifts.waiting_at(stop):
+			if seats + 1 > BUS_ROOM:
+				break
+			staff_riders.append(c)
+			seats += 1
+			if pilot != null:
+				c.board_now(self)
+			else:
+				_staff_boarding.append(c)
+				c.board(self, _staff_way_in(c.position))
 	# The places of those getting off are free for those getting on.
-	Seating.assign(kind, _places, riders)
+	_assign_places()
 	_walk_on(on, clear_at)
 	_aboard_key = -1
 
@@ -1143,6 +1216,76 @@ func let_off_here(cell: Vector2i) -> void:
 			off.append(v)
 	riders.clear()
 	_walk_off(off, cell)
+	_staff_off_all(_door_point(STAFF_OUT), DOOR_SWING)
+	_aboard_key = -1
+
+
+# --- Staff aboard (Commuter) --------------------------------------------------
+# Staff on their way to or from a shift ride with the guests (Matt,
+# 2026-12-13). Their walk to the door is their own (they are people on foot
+# with a way to walk, `Commuter.board`); aboard they are drawn in a seat with
+# the guests (`Seating.assign_staff`); getting off they step down at the door
+# once it has opened (`Commuter.leave_bus`).
+
+## Where staff stand when they step down: beside the door, clear of the guests.
+const STAFF_OUT := Vector3(-1.9, 0.0, 2.3)
+
+
+## A point of the bus's space in the world as simulated (no lean), on the ground.
+func _door_point(at: Vector3) -> Vector3:
+	var p: Vector3 = Transform3D(Basis(Vector3.UP, _heading), position) * Vector3(at.x, 0.0, at.z)
+	p.y = Game.map.ground_y(p.x, p.z)
+	return p
+
+
+## The way from `from` (in the world) to the door: round the bus if need be.
+func _staff_way_in(from: Vector3) -> Array[Vector3]:
+	var here := Transform3D(Basis(Vector3.UP, _heading), position).affine_inverse()
+	var local: Vector3 = here * from
+	local.y = 0.0
+	var pts := _way_round(local)
+	pts.append(DOOR_OUT)
+	var way: Array[Vector3] = []
+	for p in pts:
+		way.append(_door_point(p))
+	return way
+
+
+## A member of staff has reached the door and taken his place.
+func staff_seated(c: Commuter) -> void:
+	_staff_boarding.erase(c)
+	if not staff_riders.has(c):
+		staff_riders.append(c)
+	_aboard_key = -1
+
+
+## Whether staff are still on their way to the door (those who gave up are let go).
+func _staff_getting_on() -> bool:
+	for i in range(_staff_boarding.size() - 1, -1, -1):
+		var c := Game.live(_staff_boarding[i]) as Commuter
+		if c == null or c.ride != Commuter.Ride.BOARDING:
+			_staff_boarding.remove_at(i)
+	_prune_staff()
+	return not _staff_boarding.is_empty()
+
+
+## Forgets staff who are gone or no longer riding.
+func _prune_staff() -> void:
+	for i in range(staff_riders.size() - 1, -1, -1):
+		var c := Game.live(staff_riders[i]) as Commuter
+		if c == null or c.ride == Commuter.Ride.NONE or c.ride == Commuter.Ride.ALIGHT:
+			staff_riders.remove_at(i)
+			_aboard_key = -1
+
+
+## Everyone of the staff gets off, at `at` (the bus is going, or has nowhere to go).
+func _staff_off_all(at: Vector3, delay := 0.0) -> void:
+	for x: Variant in staff_riders:
+		var c := Game.live(x) as Commuter
+		if c != null:
+			c.leave_bus(at, delay)
+	staff_riders.clear()
+	_staff_boarding.clear()
 	_aboard_key = -1
 
 
@@ -1432,7 +1575,7 @@ func _show_door(delta := 1.0 / 60.0) -> void:
 			leaf.visibility_range_end = Seating.SHOW_REACH * 2.0
 			_body.add_child(leaf)
 			_door_leaves.append(leaf)
-	var want := hold_door or (absf(drive.speed) < 0.5 and (not _doors.is_empty() or (phase == "dwell" and _timer > DOOR_SWING + 0.2)))
+	var want := hold_door or (absf(drive.speed) < 0.5 and (not _doors.is_empty() or not _staff_boarding.is_empty() or (phase == "dwell" and _timer > DOOR_SWING + 0.2)))
 	# In real time while the owner drives, like the passengers.
 	var dt := minf(delta, 0.1) if pilot != null else Game.sim_dt(delta)
 	var open := move_toward(door_open, 1.0 if want else 0.0, dt / DOOR_SWING)
@@ -1492,10 +1635,19 @@ func exchange_at(stop: Building) -> Vector2i:
 				off += v.party_size()
 			else:
 				seats += v.party_size()
+	for x: Variant in staff_riders:
+		var c := Game.live(x) as Commuter
+		if c != null:
+			if c.bus_to() == stop or c.bus_stranded():
+				off += 1
+			else:
+				seats += 1
 	var on := 0
 	for v: Visitor in stop.queue:
 		if is_instance_valid(v) and not v.dead and v.waiting_for_bus(stop) and seats + on + v.party_size() <= BUS_ROOM:
 			on += v.party_size()
+	if Game.staff.shifts != null:
+		on += mini(Game.staff.shifts.waiting_at(stop).size(), maxi(0, BUS_ROOM - seats - on))
 	return Vector2i(off, on)
 
 

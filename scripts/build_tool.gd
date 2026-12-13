@@ -1588,6 +1588,8 @@ func _select_at(follow: bool) -> void:
 			best_t = t
 			best = c
 	for w in Game.staff.walkers():
+		if not w.is_visible_in_tree():
+			continue   # (indoors, or riding the bus)
 		var p := w.position + Vector3(0, 1.0, 0)
 		var t := (p - from).dot(dir)
 		if t > 0.0 and t < best_t and (from + dir * t).distance_to(p) < 0.9:

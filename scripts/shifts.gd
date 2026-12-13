@@ -15,9 +15,10 @@ extends Node
 ## a hotel room or the boat from the mainland, `Staff._house`), sleeping while
 ## the other works, so housing, wages and rent are as they were.
 ##
-## Nobody leaves a post empty: the one coming on walks from where he sleeps to
+## Nobody leaves a post empty: the one coming on goes from where he sleeps to
 ## the one at work (to the building's door for a vehicle, and only while it is
-## free there), and they change over where they meet. The node at work keeps
+## free there), on the paths and by the park bus where it saves a long walk
+## (Matt, 2026-12-13, see Commuter), and they change over where they meet. The node at work keeps
 ## working and takes the newcomer's face and name, and the one going off walks
 ## home as a `Commuter`. Some go first to a restaurant, a stand, a shop, a
 ## decoration or for a walk (`AFTER_WORK`), and now and then one off duty comes
@@ -52,6 +53,7 @@ var handovers := 0     # since the park was loaded, for tests
 var outings := 0
 var arrived := 0       # off duty and gone home, for tests
 var unmet := 0         # handovers made where the newcomer stood (they never met)
+var bus_trips := 0     # rides on the park bus by those coming and going, for tests
 var _posts := {}       # worker instance id -> {"w", "other", "done", "off", "due", "relief", "out"}
 var _beds := {}        # worker instance id -> Building (null: the mainland)
 var _tick := 0.0
@@ -163,9 +165,10 @@ func _run_post(w: Node3D, e: Dictionary) -> void:
 		var door: Variant = door_of(w)
 		var at_door := door != null and relief.position.distance_to(door as Vector3) < MEET + 1.0
 		var near := relief.position.distance_to(w.position) < VEHICLE_MEET
-		if (at_door and near) or (late > PATIENCE and (at_door or relief._route.is_empty())):
+		if (at_door and near) or (late > PATIENCE and not relief.on_bus() and (at_door or relief._route.is_empty())):
 			_hand_over(w, e, near)
-	elif relief.position.distance_to(w.position) < MEET or late > PATIENCE:
+	elif relief.position.distance_to(w.position) < MEET or (late > PATIENCE and not relief.on_bus()):
+		# (Late, he takes over where he stands, but never at a bus stop or aboard.)
 		_hand_over(w, e, relief.position.distance_to(w.position) < MEET)
 
 
@@ -176,7 +179,8 @@ func _hand_over(w: Node3D, e: Dictionary, met: bool) -> void:
 	var relief: Commuter = e["relief"]
 	var old: NpcProfile = w.get("profile")
 	var fresh: NpcProfile = relief.profile
-	var from := w.position if met else relief.position
+	# A vehicle's crew changes at its building's door, where the newcomer stands.
+	var from := w.position if met and not (w is Vehicle or w is Medic) else relief.position
 	if w is Vehicle:
 		(w as Vehicle).set_driver(fresh)
 	elif w is Medic:
@@ -237,6 +241,16 @@ func _spawn(p: NpcProfile, w: Node3D, at: Vector3) -> Commuter:
 	Game.entities.add_child(c)
 	commuters.append(c)
 	return c
+
+
+## Those waiting at `stop` for the bus, in the order they came (Commuter).
+func waiting_at(stop: Building) -> Array[Commuter]:
+	var out: Array[Commuter] = []
+	for x: Variant in commuters:
+		var c := Game.live(x) as Commuter
+		if c != null and not c.is_queued_for_deletion() and c.waiting_at(stop):
+			out.append(c)
+	return out
 
 
 func dropped(c: Commuter) -> void:
@@ -367,12 +381,34 @@ func _send_out(c: Commuter) -> bool:
 
 # --- People and places -----------------------------------------------------------
 
-## A building's door for people on foot (NO_CELL if it has none).
+## A building's door for people on foot (NO_CELL if it has none): on a path
+## where one touches it, else the open ground beside it nearest a path (off
+## a road where it can be), so staff walk as little grass as they can
+## (Matt, 2026-12-13: staff keep to the paths, see Commuter).
 static func door(b: Building) -> Vector2i:
 	if b == null or not is_instance_valid(b):
 		return ParkMap.NO_CELL
 	var c := access(b, "staff")
-	return c if c != ParkMap.NO_CELL else access(b, "walk")
+	if c != ParkMap.NO_CELL:
+		return c
+	access(b, "walk")   # (keeps the cache in step with the map)
+	var key := "%d door" % b.get_instance_id()
+	var found: Variant = _access.get(key)
+	if found != null:
+		return found
+	var map := Game.map
+	var best := ParkMap.NO_CELL
+	var best_d := INF
+	for o in map.access_cells(b, "walk"):
+		var p := StaffWalker.path_near(o)
+		var d := Vector2(o).distance_to(Vector2(p)) if p != ParkMap.NO_CELL else 1000.0
+		if map.is_road(o):
+			d += 3.0
+		if d < best_d:
+			best_d = d
+			best = o
+	_access[key] = best
+	return best
 
 
 ## The first cell beside building `b` of `kind` (as `ParkMap.access_cells`),

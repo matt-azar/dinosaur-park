@@ -1,8 +1,9 @@
 class_name StaffWalker
 extends Node3D
-## A member of staff on foot who walks the guest paths (guest services, the
-## advisers) or, with `off_path`, straight over open ground as well
-## (landscapers). Subclasses decide where to go and what to do there.
+## A member of staff on foot who walks the paths (guest services, the
+## advisers, staff on their way to and from a shift) or, with `off_path`,
+## over open ground as well (landscapers): see `route_to`. Subclasses decide
+## where to go and what to do there.
 ##
 ## On the tick (docs/perf/tick-rest.md): a subclass's `sim_tick(dt)` walks the
 ## route and decides. The Staff system calls it once a tick for everyone on
@@ -15,6 +16,13 @@ extends Node3D
 const SPEED := 1.6
 ## Further than this from the camera he is drawn afresh every fourth frame (meters).
 const FAR := 130.0
+## A landscaper keeps to the paths when the way along them is at most this
+## many times the way over the grass, and this many cells more.
+const PATH_DETOUR := 1.5
+const PATH_DETOUR_CELLS := 8
+## How far round a cell to look for a path on the same side of the fences
+## when the nearest path is behind one (cells).
+const PATH_NEAR := 16
 
 var profile: NpcProfile
 var home: Building
@@ -24,6 +32,8 @@ var health := 1.0            # only the helicopter's gun takes it
 ## Walks over any open ground of the region he is in (fences, water and
 ## buildings stop him, as they stop a dinosaur), not only along the paths.
 var off_path := false
+## His last route went over open ground all the way: no path joins its ends.
+var crossed := false
 
 var _route: Array[Vector3] = []
 var _goal := ParkMap.NO_CELL
@@ -142,37 +152,97 @@ func _stand() -> void:
 	pass
 
 
-## Plans a walk to cell `c`: along the paths (bollards too), or for `off_path` staff
-## the shortest way over open ground when both ends are in one region (so
-## never through a fence), and the paths (footbridges too) otherwise.
+## Plans a walk to cell `c`. Staff keep to the paths (bollards too) and
+## cross a road only where a path does (Matt, 2026-12-13: "Employees should
+## stay on paths ... instead of walking on roads and grass"). Off them they
+## walk only to reach them where they stand away from any (a door with no
+## path, a handover on the grass) and from them to a goal away from any, the
+## shortest way that crosses no fence (`_path_way`). Landscapers
+## (`off_path`) work on the grass, so they take the paths only when that is
+## not much further (`PATH_DETOUR`) and otherwise go straight over open
+## ground in their region; those who may (`_may_cross`, the commuters) do so
+## too when no path joins the two ends at all (`crossed`).
 func route_to(c: Vector2i) -> bool:
 	var map := Game.map
-	var g := map.staff_graph   # staff pass "employees only" bollards
 	var my := map.world_to_cell(position)
+	crossed = false
 	if not map.in_bounds(my) or not map.in_bounds(c):
 		return false
-	var from_id := map.idx_v(my)
-	if off_path:
+	var along := _path_way(my, c)
+	if off_path or (along.is_empty() and _may_cross()):
 		var r := map.region_of(my)
 		if r >= 0 and r == map.region_of(c):
-			var open := map.dino_path(from_id, map.idx_v(c))
-			if not open.is_empty():
+			var open := map.dino_path(map.idx_v(my), map.idx_v(c))
+			if not open.is_empty() and (along.is_empty() or along.size() > open.size() * PATH_DETOUR + PATH_DETOUR_CELLS):
+				crossed = along.is_empty()
 				_take_route(open, c)
 				return true
-		if not g.has_point(from_id):
-			return false
-	if not g.has_point(from_id):
-		if g.get_point_count() == 0:
-			return false
-		from_id = g.get_closest_point(Vector2(my))
-	var to_id := map.idx_v(c)
-	if not g.has_point(to_id):
+	if along.is_empty():
 		return false
-	var ids := g.get_id_path(from_id, to_id)
-	if ids.is_empty():
-		return false
-	_take_route(ids, c)
+	_take_route(along, c)
 	return true
+
+
+## Whether he may cross open ground all the way when no path joins the two
+## ends of a walk (the commuters: they must get to work and home).
+func _may_cross() -> bool:
+	return false
+
+
+## The cells of a walk from `my` to `c` along the staff's paths, with the
+## steps onto them from where he stands and off them to `c` when either is
+## away from the paths (over open ground, never through a fence; straight to
+## the path where he stands where no dinosaur could, as staff always did).
+## Empty when no path joins them.
+func _path_way(my: Vector2i, c: Vector2i) -> PackedInt64Array:
+	var map := Game.map
+	var g := map.staff_graph
+	var none := PackedInt64Array()
+	if g.get_point_count() == 0:
+		return none
+	var a := my if g.has_point(map.idx_v(my)) else path_near(my)
+	var b := c if g.has_point(map.idx_v(c)) else path_near(c)
+	if a == ParkMap.NO_CELL or b == ParkMap.NO_CELL:
+		return none
+	var way := g.get_id_path(map.idx_v(a), map.idx_v(b))
+	if way.is_empty():
+		return none
+	if a != my:
+		var lead := map.dino_path(map.idx_v(my), map.idx_v(a))
+		if lead.size() > 1:
+			lead.resize(lead.size() - 1)
+			lead.append_array(way)
+			way = lead
+	if b != c:
+		var tail := map.dino_path(map.idx_v(b), map.idx_v(c))
+		if tail.size() > 1:
+			way.append_array(tail.slice(1))
+		elif maxi(absi(b.x - c.x), absi(b.y - c.y)) <= 2:
+			way.append(map.idx_v(c))
+		else:
+			return none
+	return way
+
+
+## The path cell (staff may use) nearest `c` on the same side of the fences:
+## the nearest of all when `c` is in no region, NO_CELL when there is none
+## within `PATH_NEAR` cells behind a fence from the nearest.
+static func path_near(c: Vector2i) -> Vector2i:
+	var map := Game.map
+	var g := map.staff_graph
+	if g.get_point_count() == 0:
+		return ParkMap.NO_CELL
+	var near := map.cell_of(g.get_closest_point(Vector2(c)))
+	var r := map.region_of(c)
+	if r < 0 or map.region_of(near) == r:
+		return near
+	for k in range(1, PATH_NEAR + 1):
+		for d in range(-k, k + 1):
+			for o: Vector2i in [Vector2i(d, -k), Vector2i(d, k), Vector2i(-k, d), Vector2i(k, d)]:
+				var x := c + o
+				if map.in_bounds(x) and g.has_point(map.idx_v(x)) and map.region_of(x) == r:
+					return x
+	return ParkMap.NO_CELL
 
 
 func _take_route(ids: PackedInt64Array, c: Vector2i) -> void:

@@ -91,6 +91,7 @@ keytest      | --demo --keytest
 lodgetest    | --demo --lodgetest
 bollardtest  | --demo --speed=4 --bollardtest
 shifttest    | --demo --speed=4 --shifttest
+staffbustest | --demo --speed=4 --staffbustest
 audittest    | --demo --audittest
 roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest
