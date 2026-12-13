@@ -142,7 +142,7 @@ func _tracks() -> void:
 	_check(tr.read(allo.position).contains(", old,"), "later they are old")
 	tr.clock += Tracks.LAST
 	tr._poll = 0.0
-	tr._process(0.016)
+	tr.sim_tick(Sim.TICK)
 	_check(tr.marks.is_empty(), "and in time they are gone")
 	allo.die("old age")
 	# Blood: a wounded animal bleeds, leaves a trail and goes on losing health.
@@ -339,10 +339,10 @@ func _snare() -> void:
 	var t := Survival.target(_pl)
 	_check(String(t.get("survival", "")) == "snare" and not String(t.get("prompt", "")).begins_with("F:"), "set, nothing yet: " + String(t.get("prompt", "")))
 	sn.wait = 0.01
-	sn._process(0.05)
+	sn.sim_tick(0.05)
 	_check(not sn.caught, "nothing comes to it while he stands by")
 	_stand(_at(20))
-	sn._process(0.05)
+	sn.sim_tick(0.05)
 	_check(sn.caught, "with him gone it catches")
 	_stand(_at(0))
 	p["raw"] = 0
@@ -352,7 +352,7 @@ func _snare() -> void:
 	_check(int(p["raw"]) == Snare.MEAT and not sn.caught and sn.wait > 0.0, "the catch is meat, and it is set again")
 	sn.caught = true
 	sn.held = Snare.HOLDS
-	sn._process(0.05)
+	sn.sim_tick(0.05)
 	_check(not sn.caught, "left too long, something else has it")
 	var kept := JSON.parse_string(JSON.stringify(Camp.to_dict())) as Dictionary
 	_check(kept.has("snares") and (kept["snares"] as Array).size() == 1, "snares are saved")

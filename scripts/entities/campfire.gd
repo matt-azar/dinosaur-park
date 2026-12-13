@@ -10,6 +10,10 @@ extends Node3D
 ## `GUARD` meters of a burning fire unless it is starving (`guards`). A fire
 ## that has burned out leaves its ring of stones for `ASH_TIME`, then goes.
 ## Saved with the reserve (`Survival.to_dict`). The figures are ours.
+##
+## The wood burns down on the simulation's tick (`sim_tick`, slot "world",
+## 2026-12-13). The flame's flicker is drawing, every frame in real time
+## (`draw_frame`).
 
 const FUEL_PER_WOOD := 120.0   # game-seconds a piece of wood burns
 const FUEL_MOST := 600.0
@@ -42,6 +46,7 @@ static func make(parent: Node, at: Vector3, wood_fuel: float) -> Campfire:
 
 func _ready() -> void:
 	all.append(self)
+	Sim.register("world", self)
 	if _ring_mesh == null:
 		_build_meshes()
 	var ring := MeshInstance3D.new()
@@ -92,24 +97,29 @@ func _show() -> void:
 		Audio.detach_loop(self)
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	_t += delta
+## The simulation's tick: the wood burns down, and a dead fire's ring goes in time.
+func sim_tick(dt: float) -> void:
 	if burning():
 		fuel -= dt
 		if fuel <= 0.0:
 			fuel = 0.0
 			_show()
-		# Flicker: the flame breathes and the light wavers.
-		var k := 1.0 + 0.12 * sin(_t * 9.0) + 0.08 * sin(_t * 23.0 + 1.3)
-		var low := clampf(fuel / 60.0, 0.35, 1.0)
-		_flame.scale = Vector3(1.0, k, 1.0) * low
-		_flame.rotation.y = _t * 0.7
-		_light.light_energy = (1.4 + 0.35 * sin(_t * 13.0) + 0.2 * sin(_t * 31.0)) * low
 	else:
 		_ash += dt
 		if _ash > ASH_TIME:
 			queue_free()
+
+
+## Drawing, in real time: the flame breathes and the light wavers.
+func draw_frame(delta: float, _alpha: float) -> void:
+	_t += delta
+	if not burning():
+		return
+	var k := 1.0 + 0.12 * sin(_t * 9.0) + 0.08 * sin(_t * 23.0 + 1.3)
+	var low := clampf(fuel / 60.0, 0.35, 1.0)
+	_flame.scale = Vector3(1.0, k, 1.0) * low
+	_flame.rotation.y = _t * 0.7
+	_light.light_energy = (1.4 + 0.35 * sin(_t * 13.0) + 0.2 * sin(_t * 31.0)) * low
 
 
 ## A burning fire within `reach` meters of `p`, nearest first, or null.

@@ -106,6 +106,7 @@ var _entered := false
 
 func _ready() -> void:
 	name = "Mission"
+	Sim.register("story", self)   # the clock and the stray step on the simulation's tick (`sim_tick`)
 
 
 ## Sets the mission up on the island main has made: start, goal, flag, animals.
@@ -254,7 +255,7 @@ func locks_walk() -> bool:
 	return status in ["ready", "running"]
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	var pl := Game.player
 	if pl == null or pl.rig == null:
 		return
@@ -268,10 +269,15 @@ func _process(delta: float) -> void:
 	# Back on foot if anything took him to the park view.
 	if locks_walk() and not pl.rig.walking():
 		pl.rig._set_mode("first" if Settings.walk_view == "first" else "third")
-	if status != "running":
-		return
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
+
+
+## The simulation's tick (2026-12-13, it was every frame): the mission's
+## clock, the stray's collar and rangers, and whether he has reached the flag.
+## The clock counts whole ticks, a fifteenth of a second, which is finer than
+## the tenths a time is shown and kept in.
+func sim_tick(dt: float) -> void:
+	var pl := Game.player
+	if pl == null or pl.rig == null or not _entered or status != "running":
 		return
 	elapsed += dt
 	if stray != null:
