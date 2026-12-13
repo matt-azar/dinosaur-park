@@ -19,6 +19,7 @@ const RANGE := 60.0
 const THRUST := 0.45           # of the rifle's damage for the zone
 const THROWN := 0.6
 const HEAD := 2.2              # the zone a head hit counts as (the rifle's kills outright)
+const STOCK_SPREAD := 0.12     # meters round the line within which it takes a goat or a pig
 const JAB := 0.28              # real seconds a thrust takes
 const PICK_UP := 2.2           # meters from which he takes it up again
 const LENGTH := 2.0
@@ -217,21 +218,12 @@ func _fly(sdt: float) -> void:
 ## The axe's blow lands through here too (`weapon` "axe", Axe.FORCE), so both
 ## go down the one damage path, `Dinosaur.shot`.
 func _hit(from: Vector3, dir: Vector3, reach: float, force: float, weapon := "spear") -> bool:
-	var hit_dino: Dinosaur = null
-	var mult := 1.0
-	for d in Game.dinosaurs:
-		if d.dead or d.carried or not d.visible or d.model == null:
-			continue
-		var size := d.girth() + d.model.head_height() * 2.0 + 4.0
-		var along := clampf((d.position - from).dot(dir), 0.0, reach)
-		if (from + dir * along).distance_squared_to(d.position) > size * size:
-			continue
-		var struck: Array = d.model.ray_hit(from, dir, reach)
-		if not struck.is_empty():
-			reach = struck[0]
-			hit_dino = d
-			mult = struck[1]
-	var stock: Stock = Game.livestock.pick(from, dir, reach, 0.12, true) if Game.livestock != null else null
+	# What it meets first (`Strike`): a dinosaur's hit shapes, or a goat or a
+	# pig within STOCK_SPREAD of the line, nearer.
+	var hit := Strike.ray(from, dir, reach, Strike.DINOS | Strike.STOCK, STOCK_SPREAD)
+	var hit_dino: Dinosaur = hit.what as Dinosaur
+	var mult := hit.zone
+	var stock: Stock = hit.what as Stock
 	if stock != null:
 		var was := stock.dead
 		stock.take_damage(1.0e6, player)

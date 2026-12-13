@@ -747,15 +747,11 @@ func gun_ray() -> Array:
 	return [from, dir]
 
 
-## How far along a ray the ground or the water is (GUN_REACH if neither).
+## How far along a ray the ground or the water is (GUN_REACH if neither),
+## looked for every 1.5 m from 2 m out.
 func _ray_reach(from: Vector3, dir: Vector3) -> float:
-	var t := 2.0
-	while t < GUN_REACH:
-		var p := from + dir * t
-		if p.y <= maxf(Game.terrain.height_at(p.x, p.z), Game.WATER_LEVEL):
-			return t
-		t += 1.5
-	return GUN_REACH
+	var t := Strike.ground(from, dir, GUN_REACH, 1.5, 2.0)
+	return t if t >= 0.0 else GUN_REACH
 
 
 func _work_gun(dt: float, manual: bool) -> void:
@@ -789,53 +785,28 @@ func _work_gun(dt: float, manual: bool) -> void:
 	if not firing:
 		return
 	_barrels.rotation.z = wrapf(_barrels.rotation.z + dt * 40.0, 0.0, TAU)
-	var reach := _ray_reach(from, dir)
-	var hit: Stock = Game.livestock.pick(from, dir, reach + 1.0, GUN_SPREAD, true) if Game.livestock != null else null
-	# The giant, like everything else alive (Matt, 2026-12-09: everything can be shot).
-	var big := Game.titan.ray_hit(from, dir, reach + 1.0, GUN_SPREAD) if Game.titan != null else -1.0
-	if big >= 0.0 and (hit == null or big < (hit.position - from).dot(dir)):
-		hit = null
-		reach = big
-	if hit != null:
-		reach = (hit.position - from).dot(dir)
-	# Anything else alive in the line of fire (Matt, 2026-12-09): the park's
-	# dinosaurs, its guests and its staff on foot. The nearest thing takes it.
-	var other: Node = null   # (a guest is a Node with a place, not a Node3D)
-	for d in Game.dinosaurs:
-		if d.dead or not d.visible:
-			continue
-		var tall := d.model.head_height() if d.model != null else 2.0
-		var t := _ray_ball(from, dir, d.position + Vector3.UP * tall * 0.45, maxf(d.girth(), tall * 0.35) + GUN_SPREAD * 0.5)
-		if t >= 0.0 and t < reach:
-			reach = t
-			other = d
-	for v in Game.visitors:
-		if v.dead or v.hidden:
-			continue
-		var t := _ray_ball(from, dir, v.position + Vector3.UP * 0.9, 0.5 + GUN_SPREAD * 0.5)
-		if t >= 0.0 and t < reach:
-			reach = t
-			other = v
-	if Game.staff != null:
-		for w in Game.staff.targets():
-			var t := _ray_ball(from, dir, w.position + Vector3.UP * 0.9, 0.5 + GUN_SPREAD * 0.5)
-			if t >= 0.0 and t < reach:
-				reach = t
-				other = w
-	if other != null:
-		var was := _alive(other)
-		other.call("shot", GUN_DAMAGE * dt)
-		_mark(was and not _alive(other))
-	elif big >= 0.0 and hit == null:
+	# What the burst meets first (`Strike`), anything alive in the line of
+	# fire (Matt, 2026-12-09: everything can be shot; the park's dinosaurs,
+	# its guests and its staff on foot as balls), before the ground; a goat,
+	# a pig or the giant up to a meter beyond it.
+	var hit := Strike.ray(from, dir, _ray_reach(from, dir), Strike.BALLS | Strike.CARRIED | Strike.PEOPLE | Strike.STOCK | Strike.GIANT, GUN_SPREAD, 1.0)
+	var reach := hit.t
+	if hit.what is Stock:
+		var a := hit.what as Stock
+		var was := not a.dead
+		a.take_damage(GUN_DAMAGE * dt, self)
+		if a.dead:
+			gun_kills += 1
+		_mark(was and a.dead)
+	elif hit.what is Titan:
 		var before: float = Game.titan.health
 		Game.titan.take_damage(GUN_DAMAGE * dt, self)
 		_mark(before > 0.0 and Game.titan.health <= 0.0)
-	elif hit != null:
-		var was := not hit.dead
-		hit.take_damage(GUN_DAMAGE * dt, self)
-		if hit.dead:
-			gun_kills += 1
-		_mark(was and hit.dead)
+	elif hit.what != null:
+		var other := hit.what as Node   # a dinosaur, a guest (a Node with a place, not a Node3D) or a walker
+		var was := _alive(other)
+		other.call("shot", GUN_DAMAGE * dt)
+		_mark(was and not _alive(other))
 	_strike = from + dir * reach
 	_scare_t -= dt
 	if _scare_t <= 0.0 and Game.livestock != null:
@@ -891,12 +862,6 @@ func _mark(kill: bool) -> void:
 	Audio.at("hit_kill" if kill else "hit_flesh", pilot.eye(), -2.0 if not kill else 0.0)
 
 
-## How far along the ray a ball of radius `r` at `c` is met (-1: not at all).
-func _ray_ball(from: Vector3, dir: Vector3, c: Vector3, r: float) -> float:
-	var t := (c - from).dot(dir)
-	if t < 0.0 or (from + dir * t).distance_squared_to(c) > r * r:
-		return -1.0
-	return t
 
 
 func _pad_spot() -> Vector3:

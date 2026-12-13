@@ -50,6 +50,7 @@ const GRAVITY := 9.8
 const ZERO := 100.0            # meters at which the bullet crosses the line of the scope
 const REACH := 700.0           # meters a bullet is followed
 const DAMAGE := 130.0          # health a hit takes from the giant (Moby, `Titan`)
+const STOCK_SPREAD := 0.05    # meters round the line within which a round takes a goat or a pig (and the giant)
 const VITAL := 100.0           # the zone of the head: kills outright
 const CHEST := 1.0             # heart and lungs: the share of its health a hit takes up to REF_MASS
 const NECK := 0.5
@@ -582,48 +583,15 @@ func _segment(a: Vector3, b: Vector3, dart := false) -> bool:
 	if length < 0.001:
 		return false
 	var dir := seg / length
-	# The ground or the water, sampled each meter.
-	var ground := -1.0
-	var t := 0.0
-	while t <= length:
-		var q := a + dir * t
-		if q.y <= maxf(Game.terrain.height_at(q.x, q.z), Game.WATER_LEVEL):
-			ground = t
-			break
-		t += 1.0
-	var reach := ground if ground >= 0.0 else length
-	var hit_dino: Dinosaur = null
-	var hit_mult := 1.0
-	for d in Game.dinosaurs:
-		if d.dead or d.carried or not d.visible or d.model == null:
-			continue
-		var c := d.position
-		var size := d.girth() + d.model.head_height() * 2.0 + 4.0
-		var near := clampf((c - a).dot(dir), 0.0, reach)
-		if (a + dir * near).distance_squared_to(c) > size * size:
-			continue
-		if d.flight != null and d.flight.active and not d.model.visible:
-			# In the air the gliding model is drawn: a ball round its body.
-			var along := (c - a).dot(dir)
-			if along > 0.0 and along < reach and (a + dir * along).distance_to(c) < 2.2:
-				reach = along
-				hit_dino = d
-				hit_mult = BODY
-			continue
-		var struck: Array = d.model.ray_hit(a, dir, reach)
-		if not struck.is_empty():
-			reach = struck[0]
-			hit_dino = d
-			hit_mult = struck[1]
-	var stock: Stock = Game.livestock.pick(a, dir, reach, 0.05, true) if Game.livestock != null else null
-	if stock != null:
-		reach = (stock.position - a).dot(dir)
-		hit_dino = null
-	var big := Game.titan.ray_hit(a, dir, reach) if Game.titan != null else -1.0
-	if big >= 0.0 and big < reach:
-		reach = big
-		hit_dino = null
-		stock = null
+	# What it meets first (`Strike`): the ground or the water, a dinosaur's
+	# hit shapes or a flyer gliding, a goat or a pig, the giant.
+	var hit := Strike.ray(a, dir, length, Strike.GROUND | Strike.DINOS | Strike.FLYING | Strike.STOCK | Strike.GIANT, STOCK_SPREAD)
+	var ground := hit.ground
+	var hit_dino: Dinosaur = hit.what as Dinosaur
+	var hit_mult := hit.zone
+	var stock: Stock = hit.what as Stock
+	var big := hit.t if hit.what is Titan else -1.0
+	var reach := hit.t
 	var at := a + dir * reach
 	if dart:
 		if hit_dino != null:
