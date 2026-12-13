@@ -100,6 +100,14 @@ func untidy_share(map: ParkMap, center := Vector2i.ZERO, radius := -1) -> float:
 	if radius >= 0:
 		lo = (center - Vector2i(radius, radius)).clamp(Vector2i.ZERO, Vector2i(map.n - 1, map.n - 1)) / BLOCK
 		hi = (center + Vector2i(radius, radius)).clamp(Vector2i.ZERO, Vector2i(map.n - 1, map.n - 1)) / BLOCK
+	if radius < 0:
+		# The whole park (Dave's review): the blocks with a path are kept
+		# until the paths change, a scan of every block was about 6 ms.
+		for b in path_blocks(map):
+			seen += 1
+			if length(b) > UNTIDY_FROM:
+				bad += 1
+		return float(bad) / maxf(1.0, seen)
 	for bz in range(lo.y, hi.y + 1):
 		for bx in range(lo.x, hi.x + 1):
 			var b := bz * n + bx
@@ -108,6 +116,24 @@ func untidy_share(map: ParkMap, center := Vector2i.ZERO, radius := -1) -> float:
 				if length(b) > UNTIDY_FROM:
 					bad += 1
 	return float(bad) / maxf(1.0, seen)
+
+
+## Every block with a guest path in it, in block order. Kept until the
+## visitor graph changes (`ParkMap.graph_version`, bumped with every path edit).
+func path_blocks(map: ParkMap) -> PackedInt32Array:
+	if _path_version != map.graph_version or _path_map != map.get_instance_id():
+		_path_version = map.graph_version
+		_path_map = map.get_instance_id()
+		_path_blocks.clear()
+		for b in n * n:
+			if has_path(map, b):
+				_path_blocks.append(b)
+	return _path_blocks
+
+
+var _path_blocks := PackedInt32Array()
+var _path_version := -1
+var _path_map := 0
 
 
 ## True if any cell of block `b` is a guest path.

@@ -158,6 +158,7 @@ const SPIKES := 5
 ## spike report by its script ("advisor tick 30.1"), not only by its slot.
 const SLOW_US := 4000
 var _now_slow := {}                  # "file tick" -> usec, this frame
+var _names := {}                     # Script of an inner class -> the name the report gives it
 var _frame_start := 0
 var _last := 0                       # the last mark
 var _cur := "rest"                   # what the time since `_last` is spent on
@@ -273,6 +274,13 @@ func register(slot: String, system: Object) -> void:
 		_by_slot[slot] = []
 	if not (_by_slot[slot] as Array).has(system):
 		(_by_slot[slot] as Array).append(system)
+		var script: Script = system.get_script()
+		if script != null and script.resource_path == "" and not _names.has(script):
+			# A class inside another script has no file of its own: the spike
+			# report names it by the file that registered it (debug builds only).
+			var stack := get_stack()
+			if stack.size() > 1:
+				_names[script] = String(stack[1]["source"]).get_file().get_basename() + " (inner)"
 	_stale = true
 
 
@@ -504,7 +512,7 @@ func _note_slow(system: Object, what: String, us: int) -> void:
 	var script: Script = system.get_script()
 	var file := script.resource_path.get_file().get_basename() if script != null else system.get_class()
 	if file == "":
-		file = system.get_class()
+		file = String(_names.get(script, system.get_class()))
 	var key := "%s %s" % [file, what]
 	_now_slow[key] = int(_now_slow.get(key, 0)) + us
 

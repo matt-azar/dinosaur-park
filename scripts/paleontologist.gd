@@ -81,15 +81,35 @@ func _do(a: Dictionary) -> bool:
 
 func survey() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	if Game.map == null or Game.research == null or not active():
-		return out
-	_release(out)
-	_next_study(out)
-	_digs(out)
-	_labs(out)
-	_hatch(out)
-	_welfare(out)
+	for step in survey_steps():
+		step.call(out)
 	return out
+
+
+## The survey as checks in order, run one a tick by a review on the tick
+## (Advisor.sim_tick). The welfare pass only notes the exhibits short of trees,
+## and each one's planting plan (`_cover`, up to about 10 ms on the showcase,
+## 2026-12-13) is a check of its own.
+func survey_steps() -> Array[Callable]:
+	if Game.map == null or Game.research == null or not active():
+		return []
+	var cover := {}   # exhibit region -> true: short of trees (filled by the welfare pass)
+	var steps: Array[Callable] = [_release, _next_study, _digs, _labs, _hatch,
+		func(out: Array[Dictionary]) -> void: _welfare(out, cover)]
+	var regions := {}
+	for d in Game.dinosaurs:
+		if not d.dead:
+			regions[d.exhibit_region()] = true
+	for r: int in regions:
+		steps.append(func(out: Array[Dictionary]) -> void:
+			if cover.has(r):
+				_cover(out, r))
+	# Any exhibit an animal reached after the list was made.
+	steps.append(func(out: Array[Dictionary]) -> void:
+		for r: int in cover:
+			if not regions.has(r):
+				_cover(out, r))
+	return steps
 
 
 ## Hatchlings waiting in the hatchery.
@@ -484,10 +504,10 @@ func _cover(out: Array[Dictionary], r: int) -> void:
 		_show(cells[0], ["tree", ""]))
 
 
-## Unhappy animals, and exhibits barer than their species wants (with the
-## trees to plant at the back in one click, Exhibit.cover_cells). Paula's
-## since 2026-12-11: they were the manager's.
-func _welfare(out: Array[Dictionary]) -> void:
+## Unhappy animals, and exhibits barer than their species wants (noted in
+## `cover`: the trees to plant at the back in one click are `_cover`'s,
+## Exhibit.cover_cells). Paula's since 2026-12-11: they were the manager's.
+func _welfare(out: Array[Dictionary], cover: Dictionary) -> void:
 	var map := Game.map
 	var done := {}
 	for d in Game.dinosaurs:
@@ -498,9 +518,8 @@ func _welfare(out: Array[Dictionary]) -> void:
 			continue
 		var notes := d.comfort_notes()
 		var key := "%d:%s" % [r, d.species]
-		if notes.has("Wants more trees nearby") and not done.has("cover:%d" % r):
-			done["cover:%d" % r] = true
-			_cover(out, r)
+		if notes.has("Wants more trees nearby"):
+			cover[r] = true   # its planting plan is a check of its own (survey_steps)
 		if d.flies() and d.fish_poor > 0.0 and not done.has("strayfish:%d" % r):
 			# Its water is fished out: hungry, it will fly off for fish (Flight).
 			done["strayfish:%d" % r] = true
