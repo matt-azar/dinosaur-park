@@ -245,35 +245,10 @@ func lurk(d: Dinosaur) -> int:
 ## Prey an ambusher lying in the water would surge at: livestock or a dinosaur
 ## it could take, alive on the land it came in from and within AMBUSH_REACH.
 func _ambush_prey(d: Dinosaur) -> Object:
-	var map := Game.map
-	var home := map.region_of(bank)
+	var home := Game.map.region_of(bank)
 	if home < 0:
 		return null
-	var best: Object = null
-	var best_d := AMBUSH_REACH * AMBUSH_REACH
-	if Game.livestock != null:
-		var a := Game.livestock.nearest(d.position, home)
-		if a != null and d.position.distance_squared_to(a.position) < best_d:
-			best = a
-			best_d = d.position.distance_squared_to(a.position)
-	# In a park it turns on the animals it lives with only when no feeder keeps it.
-	if not Game.reserve and Livestock.feeders_in(home) > 0:
-		return best
-	var might := Game.wildlife._might(d) if Game.reserve else Vector2.ZERO
-	for o in Game.dinosaurs:
-		if o == d or o.dead or o.carried or o.species == d.species:
-			continue
-		var dist := d.position.distance_squared_to(o.position)
-		if dist >= best_d or map.region_of(o.cell()) != home:
-			continue
-		if Game.reserve:
-			if not Game.wildlife._takes(d, o, might):
-				continue
-		elif o.is_carnivore() or o.rated_health() > d.rated_health() * 2.4:
-			continue
-		best = o
-		best_d = dist
-	return best
+	return Predation.ambush(d, home)
 
 
 func _end_lunge(d: Dinosaur) -> void:

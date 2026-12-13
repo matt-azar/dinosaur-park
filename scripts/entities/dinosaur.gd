@@ -1729,7 +1729,7 @@ func _decide() -> void:
 	var forage := routine.feeding_time() and not is_carnivore()
 	var appetite := 0.32 if forage else 0.5
 	if Game.reserve and is_carnivore():
-		appetite = Wildlife.SCAVENGE   # a carcass sooner than a hunt (see _wild_eat)
+		appetite = Wildlife.SCAVENGE   # a carcass sooner than a hunt (see _hunter_eat)
 	var dry := 0.55
 	if night_rest():
 		appetite = maxf(appetite, NIGHT_APPETITE)
@@ -1767,54 +1767,110 @@ func _decide() -> void:
 
 
 func _go_eat() -> bool:
-	var map := Game.map
-	var my_r := map.region_of(cell())
+	var my_r := Game.map.region_of(cell())
 	if my_r < 0:
 		return false
-	if Game.reserve:
-		return _wild_eat(my_r)
 	if not is_carnivore():
 		return _land_eat(my_r)
 	# A fisher takes half its food from the water: fish when fish is due,
-	# unless the water has lately come up empty (`fish_poor`).
+	# unless the water has lately come up empty (`fish_poor`). It waits for
+	# that until it is hungrier, in a reserve only with water there to fish
+	# in (with none it takes meat like any hunter).
 	if fishes() and fish_balance <= 0.0 and fish_poor <= 0.0:
 		if _go_fish():
 			return true
-		if hunger < 0.75 and swims():
+		if Game.reserve:
+			if hunger < 0.6 and swims() and water_habitat.has_pool(self):
+				return false
+		elif hunger < 0.75 and swims():
 			return false
-	var carc := Carcass.nearest(position, my_r, INF, Carcass.DINOS)
-	if carc != null and not _shuns(carc) and _route_to(carc.cell()):
-		_target = carc
-		_food_kind = "carcass"
-		state = State.TO_FOOD
-		return true
-	if Game.livestock != null:
-		var left := Carcass.nearest(position, my_r, INF, Carcass.STOCK)
-		if left != null and not _shuns(left) and _route_to(left.cell()):
-			_target = left
-			_food_kind = "goat"
+	return _hunter_eat(my_r)
+
+
+## A hunter's meal, in every mode (Matt, 2026-12-13: one implementation per
+## feature; a park's and a reserve's were two ladders until then). The steps
+## both take are written once, and the mode gates the others:
+##   meat lying about, a dinosaur's carcass before a goat's or a pig's (a
+##   reserve's hunter only within its senses, `Wildlife.SENSE`), then a
+##   reserve's nest to guard, then the ambush from the water (in a park
+##   until it is really hungry, in a reserve until desperate), then a chase
+##   (`Predation.pick`: a park's goats and pigs first; a reserve's scored
+##   prey from `Wildlife.HUNT_FROM`, easy prey from `OPPORTUNE`), a reserve's
+##   raid on a nest, a starving fisher's fish, and then a park's hunter waits
+##   for its Livestock Feeder before turning on the dinosaurs it lives with,
+##   a reserve's goes looking (its quarry, the nearest herd, the main land,
+##   anywhere).
+func _hunter_eat(r: int) -> bool:
+	var wild := Game.reserve
+	var sense := Wildlife.SENSE * (DESPERATE_SENSE if desperate() else 1.0) if wild else INF
+	for kinds: int in [Carcass.DINOS, Carcass.STOCK]:
+		var meat := Carcass.nearest(position, r, INF, kinds)
+		if meat != null and not _shuns(meat) and _flat_dist(meat.position) < sense and _route_to(meat.cell()):
+			_target = meat
+			_food_kind = "carcass" if kinds == Carcass.DINOS else "goat"
 			state = State.TO_FOOD
 			return true
-		# An ambusher waits for its meat in the water until it is really hungry.
-		if hunger < 0.75 and water_habitat.lurk(self) > 0:
-			return state == State.TO_SWIM
-		var goat := _find_goat(my_r)
+	if wild and _tend_nest():
+		return true
+	if (not desperate() if wild else hunger < 0.75) and water_habitat.lurk(self) > 0:
+		return state == State.TO_SWIM
+	if not wild:
+		var goat: Object = Predation.pick(self, r, Predation.STOCK)
 		if goat != null:
 			_start_hunt(goat)
 			return true
+	elif _hunt_rest <= 0.0 and growth > 0.3 and hunger > Wildlife.HUNT_FROM:
+		var prey: Object = Predation.pick(self, r)
+		if prey != null:
+			_start_hunt(prey)
+			return true
+	elif _hunt_rest <= 0.0 and growth > 0.3 and hunger > Wildlife.OPPORTUNE:
+		var easy: Object = Predation.easy(self)
+		if easy != null:
+			_start_hunt(easy)
+			return true
+	# Eggs come after live prey (Matt, 2026-12-11: the raptors were living
+	# on the big hunters' eggs): a nest close by once peckish, one anywhere
+	# in its senses only when hungry and nothing else is in reach.
+	if wild and hunger > Wildlife.OPPORTUNE and _go_raid(Wildlife.SENSE if hunger > Wildlife.HUNT_FROM else RAID_NEAR):
+		return true
 	# Nothing else on land: a starving fisher fishes whatever the balance.
 	if fishes() and hunger > 0.75 and fish_poor <= 0.0 and _go_fish():
 		return true
-	# With a Livestock Feeder it waits for the next goat before turning on
-	# the animals it lives with, until it is nearly starving.
-	if hunger < 0.85 and Livestock.feeders_in(my_r) > 0:
+	if not wild:
+		# With a Livestock Feeder it waits for the next goat before turning on
+		# the animals it lives with, until it is nearly starving.
+		if hunger < 0.85 and Livestock.feeders_in(r) > 0:
+			return false
+		# Driven off by the herd's defenders: it leaves them be for a while.
+		var prey: Object = Predation.pick(self, r, Predation.DINOS) if _hunt_rest <= 0.0 else null
+		if prey != null:
+			_start_hunt(prey)
+			return true
 		return false
-	# Driven off by the herd's defenders: it leaves them be for a while.
-	var prey := _find_prey(my_r) if _hunt_rest <= 0.0 else null
-	if prey != null:
-		_start_hunt(prey)
+	# A small hunter goes looking for its natural quarry before it is hungry.
+	if hunger > Wildlife.OPPORTUNE and growth > 0.3 and _hunt_rest <= 0.0:
+		if state == State.PATROL and _prowl_t > 0.0 and not _route.is_empty():
+			return true
+		var quarry: Vector2i = Predation.quarry_cell(self)
+		if quarry != ParkMap.NO_CELL and _route_to(quarry):
+			_prowl_t = 10.0
+			state = State.PATROL
+			return true
+	# Nothing in reach of its senses: it goes looking, toward the nearest herd.
+	if hunger > Wildlife.PROWL_FROM and growth > 0.3:
+		if state == State.PATROL and _prowl_t > 0.0 and not _route.is_empty():
+			return true
+		var toward: Vector2i = Game.wildlife.prowl_cell(self)
+		if toward != ParkMap.NO_CELL and _route_to(toward):
+			_prowl_t = 10.0
+			state = State.PATROL
+			return true
+	# Stranded on land with nothing to eat (an islet): a swimmer swims for
+	# the main land. With still nothing, a desperate hunter ranges far.
+	if hunger > Wildlife.HUNT_FROM and swims() and water_habitat.leave_islet(self):
 		return true
-	return false
+	return desperate() and _range_far()
 
 
 ## A Herbivore Feeder of its exhibit (`r`), for when the land is eaten down.
@@ -1843,79 +1899,6 @@ func _go_feeder(r: int) -> bool:
 		state = State.TO_FOOD
 		return true
 	return false
-
-
-## A reserve: hunters take a carcass or a kill within their senses, the rest
-## graze where they stand or walk to better grass (or to a tree, for browsers).
-func _wild_eat(r: int) -> bool:
-	if fishes() and fish_balance <= 0.0 and fish_poor <= 0.0:
-		if _go_fish():
-			return true
-		# Fish is due and there is water for it: it waits for that until it is
-		# hungrier. With no water to fish in it takes meat like any hunter.
-		if hunger < 0.6 and swims() and water_habitat.has_pool(self):
-			return false
-	if is_carnivore():
-		var sense := Wildlife.SENSE * (DESPERATE_SENSE if desperate() else 1.0)
-		var carc := Carcass.nearest(position, r, INF, Carcass.DINOS)
-		if carc != null and not _shuns(carc) and _flat_dist(carc.position) < sense and _route_to(carc.cell()):
-			_target = carc
-			_food_kind = "carcass"
-			state = State.TO_FOOD
-			return true
-		var left := Carcass.nearest(position, r, INF, Carcass.STOCK)
-		if left != null and not _shuns(left) and _flat_dist(left.position) < sense and _route_to(left.cell()):
-			_target = left
-			_food_kind = "goat"
-			state = State.TO_FOOD
-			return true
-		if _tend_nest():
-			return true
-		if not desperate() and water_habitat.lurk(self) > 0:
-			return state == State.TO_SWIM
-		if _hunt_rest <= 0.0 and growth > 0.3 and hunger > Wildlife.HUNT_FROM:
-			var prey: Object = Game.wildlife.prey_for(self)
-			if prey != null:
-				_start_hunt(prey)
-				return true
-		elif _hunt_rest <= 0.0 and growth > 0.3 and hunger > Wildlife.OPPORTUNE:
-			var easy: Object = Game.wildlife.easy_prey(self)
-			if easy != null:
-				_start_hunt(easy)
-				return true
-		# Eggs come after live prey (Matt, 2026-12-11: the raptors were living
-		# on the big hunters' eggs): a nest close by once peckish, one anywhere
-		# in its senses only when hungry and nothing else is in reach.
-		if hunger > Wildlife.OPPORTUNE and _go_raid(Wildlife.SENSE if hunger > Wildlife.HUNT_FROM else RAID_NEAR):
-			return true
-		if fishes() and hunger > 0.75 and fish_poor <= 0.0 and _go_fish():
-			return true
-		# A small hunter goes looking for its natural quarry before it is hungry.
-		if hunger > Wildlife.OPPORTUNE and growth > 0.3 and _hunt_rest <= 0.0 and Game.reserve:
-			if state == State.PATROL and _prowl_t > 0.0 and not _route.is_empty():
-				return true
-			var quarry: Vector2i = Game.wildlife.quarry_cell(self)
-			if quarry != ParkMap.NO_CELL and _route_to(quarry):
-				_prowl_t = 10.0
-				state = State.PATROL
-				return true
-		# Nothing in reach of its senses: it goes looking, toward the nearest herd.
-		if hunger > Wildlife.PROWL_FROM and growth > 0.3:
-			if state == State.PATROL and _prowl_t > 0.0 and not _route.is_empty():
-				return true
-			var toward: Vector2i = Game.wildlife.prowl_cell(self)
-			if toward != ParkMap.NO_CELL and _route_to(toward):
-				_prowl_t = 10.0
-				state = State.PATROL
-				return true
-		# Stranded on land with nothing to eat (an islet): a swimmer swims for
-		# the main land. With still nothing, a desperate hunter ranges far.
-		if hunger > Wildlife.HUNT_FROM and swims() and water_habitat.leave_islet(self):
-			return true
-		if desperate() and _range_far():
-			return true
-		return false
-	return _land_eat(r)
 
 
 ## What herbivores eat, in a park and a reserve alike (Matt, 2026-12-13: one
@@ -2078,63 +2061,6 @@ func _go_drink(near := ParkMap.NO_CELL) -> bool:
 ## (the model falls onto its side, back toward its own -X).
 func vulture_perch() -> Vector3:
 	return global_transform.basis * Vector3(-0.8 * model._hip * model._size, 0.8 * model._size + 0.8 * girth(), 0.0)
-
-
-## A live goat in the region: the one a packmate is already after, else the nearest.
-func _find_goat(r: int) -> Stock:
-	if Game.livestock == null:
-		return null
-	for d in Game.dinosaurs:
-		if d != self and d.species == species and d.state == State.HUNT and _valid_prey(d._target) and d._target is Stock:
-			return d._target as Stock
-	return Game.livestock.nearest(position, r)
-
-
-## Nearest living herbivore in the region that is not far too big to tackle.
-func _find_prey(r: int) -> Dinosaur:
-	var best: Dinosaur = null
-	var best_d := INF
-	var limit := rated_health() * (4.0 if hunger > 0.85 else 2.4)
-	var ally := _hunting_partner(r)
-	if ally != null:
-		limit += ally.rated_health() * 1.1
-		if ally.state == State.HUNT and _valid_prey(ally._target) and ally._target is Dinosaur:
-			var quarry := ally._target as Dinosaur
-			if quarry.rated_health() <= limit:
-				return quarry
-	for d in Game.dinosaurs:
-		if d.dead or d.is_carnivore() or d.carried or Game.map.region_of(d.cell()) != r:
-			continue
-		if d.rated_health() > limit:
-			continue
-		var dist := position.distance_squared_to(d.position)
-		if dist < best_d:
-			best_d = dist
-			best = d
-	return best
-
-
-## A nearby hungry packmate can help with larger prey. Already engaged
-## hunters take precedence, so the second animal picks up the same chase.
-func _hunting_partner(r: int) -> Dinosaur:
-	if (data["social"] as Vector2i).x <= 1 or r < 0:
-		return null
-	var nearest: Dinosaur
-	var best := INF
-	for d in Game.dinosaurs:
-		if d == self or d.species != species or d.dead or d.carried or d.hunger <= 0.5 or d.thirst > 0.75:
-			continue
-		if d.state in [State.SLEEP, State.RAMPAGE, State.FLEE, State.DRINK, State.TO_WATER, State.EAT, State.TO_FOOD]:
-			continue
-		var dist := position.distance_squared_to(d.position)
-		if dist > 24.0 * 24.0 or Game.map.region_of(d.cell()) != r:
-			continue
-		if d.state == State.HUNT:
-			return d
-		if dist < best:
-			best = dist
-			nearest = d
-	return nearest
 
 
 func _hunt_visitor() -> bool:

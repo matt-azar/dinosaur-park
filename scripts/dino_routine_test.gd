@@ -172,7 +172,7 @@ func _check_pack_hunt() -> void:
 	first.hunger = 0.65
 	second.hunger = 0.1
 	var r := Game.map.region_of(c)
-	_check(first._find_prey(r) == null, "lone raptor declines adult herbivores")
+	_check(Predation.pick(first, r, Predation.DINOS) == null, "lone raptor declines adult herbivores")
 	second.hunger = 0.65
 	first._decide()
 	second._decide()

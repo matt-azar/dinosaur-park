@@ -792,7 +792,7 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 	var best := ParkMap.NO_CELL
 	var best_d := SCENT * SCENT
 	var r := Game.map.region_of(h.cell())
-	var might := _might(h)
+	var might := Predation.might(h)
 	for id: int in bands:
 		var b: Dictionary = bands[id]
 		if territorial(b["species"]) or (b["members"] as Array).is_empty():
@@ -802,12 +802,12 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 			continue
 		# Only a herd with something in it the hunter could take.
 		for m: Dinosaur in b["members"]:
-			if _takes(h, m, might) and Game.map.region_of(m.cell()) == r:
+			if Predation.takes(h, m, might) and Game.map.region_of(m.cell()) == r:
 				best_d = dist
 				best = m.cell()
 				break
 	# Goats and pigs get the same respite as a species of dinosaur.
-	if Game.livestock != null and (int(_pop.get("livestock", RESPITE)) >= RESPITE or h.hunger >= STARVING):
+	if Game.livestock != null and (population("livestock") >= RESPITE or h.hunger >= STARVING):
 		var a := Game.livestock.nearest(h.position, r)
 		if a != null and h.position.distance_squared_to(a.position) < best_d:
 			best = a.cell()
@@ -818,59 +818,14 @@ func _nearest_food(h: Dinosaur) -> Vector2i:
 
 ## Where a hungry hunter with nothing in reach of its senses heads: the
 ## nearest herd or livestock within SCENT (NO_CELL: none).
-## Easy prey right by a hunter that is not hungry yet: livestock, or a young
-## or hurt animal it could take, within EASY_REACH. Null if none.
-func easy_prey(h: Dinosaur) -> Object:
-	var r := Game.map.region_of(h.cell())
-	var might := _might(h)
-	var best: Object = null
-	var best_d := EASY_REACH
-	for d in Game.dinosaurs:
-		if d.growth >= 0.7 and d.health >= 0.6 and _quarry_pull(h, d) >= 1.0:
-			continue
-		var dist := h.position.distance_to(d.position) * _quarry_pull(h, d)
-		if dist < best_d and _takes(h, d, might) and Game.map.region_of(d.cell()) == r:
-			best = d
-			best_d = dist
-	# A small hunter with its quarry about leaves the goats for it.
-	if best == null and quarry_cell(h) != ParkMap.NO_CELL:
-		return null
-	if Game.livestock != null and int(_pop.get("livestock", RESPITE)) >= RESPITE:
-		var a := Game.livestock.nearest(h.position, r)
-		if a != null and h.position.distance_to(a.position) < best_d:
-			best = a
-	return best
-
-
-## Where a small hunter that is peckish and has nothing easy by it goes: the
-## nearest natural quarry within QUARRY_SCENT (Matt, 2026-12-12: steer the
-## raptors to the Thescelosaurus; they lived on goats by their den). NO_CELL
-## for a big hunter or with none in reach.
-func quarry_cell(h: Dinosaur) -> Vector2i:
-	if not _quarry_hunter(h):
-		return ParkMap.NO_CELL
-	var r := Game.map.region_of(h.cell())
-	var might := _might(h)
-	var best := ParkMap.NO_CELL
-	var best_d := QUARRY_SCENT
-	for d in Game.dinosaurs:
-		if not ECO[d.species].get("quarry", false):
-			continue
-		var dist := h.position.distance_to(d.position)
-		if dist < best_d and _takes(h, d, might) and Game.map.region_of(d.cell()) == r:
-			best = d.cell()
-			best_d = dist
-	return best
-
-
 func prowl_cell(h: Dinosaur) -> Vector2i:
 	return _nearest_food(h)
 
 
-## What a hungry hunter goes after: what a packmate is already chasing, else
-## the likeliest animal it can tackle within SENSE (the young and the hurt
-## first, livestock for the small hunters). A Dinosaur, a Stock or null.
-func prey_for(h: Dinosaur) -> Object:
+## How many of each species are alive, and of goats and pigs ("livestock"),
+## counted once a day (`Predation.pick` asks first): the respite a scarce
+## species gets, and hunters going for what there is most of.
+func count_species() -> void:
 	if _pop_day != Game.day or _pop.is_empty():
 		_pop_day = Game.day
 		_pop.clear()
@@ -879,103 +834,11 @@ func prey_for(h: Dinosaur) -> Object:
 				_pop[d.species] = int(_pop.get(d.species, 0)) + 1
 		if Game.livestock != null:
 			_pop["livestock"] = Game.livestock.count()
-	var r := Game.map.region_of(h.cell())
-	for m in Game.dinosaurs:
-		if m != h and not m.dead and m.band == h.band and m.species == h.species and m.state == Dinosaur.State.HUNT \
-				and h._valid_prey(m._target) and h.position.distance_squared_to(m.position) < PACK_REACH * PACK_REACH:
-			return m._target
-	var might := _might(h)
-	var best: Object = null
-	var reach := SENSE * (Dinosaur.DESPERATE_SENSE if h.desperate() else 1.0)
-	var best_s := reach
-	for d in Game.dinosaurs:
-		var dist := h.position.distance_to(d.position)
-		if dist >= reach or not _takes(h, d, might) or Game.map.region_of(d.cell()) != r:
-			continue
-		var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
-		var s := dist * (0.6 if d.growth < 0.7 else 1.0) * (0.7 if d.health < 0.6 else 1.0) * (1.0 + defense / 25.0)
-		# Hunters go for what there is most of, so a species grown scarce gets a rest.
-		s *= clampf(RARE / maxf(1.0, float(_pop.get(d.species, 0))), 1.0, 3.0)
-		s *= _quarry_pull(h, d)
-		if s < best_s:
-			best_s = s
-			best = d
-	# Goats and pigs get the same respite as a species of dinosaur.
-	if Game.livestock != null and (int(_pop.get("livestock", RESPITE)) >= RESPITE or h.hunger >= STARVING):
-		var a := Game.livestock.nearest(h.position, r)
-		if a != null:
-			# A small hunter would rather have a goat than a fight (Matt, 2026-12-11).
-			var s := h.position.distance_to(a.position) * (0.6 if h.stomach() < 60.0 else 1.6)
-			if s < best_s:
-				best = a
-	return best
 
 
-## How much nearer a natural quarry (ECO "quarry": the Thescelosaurus) seems
-## to a hunter: a small hunter would rather have one than a goat (0.6 in
-## `prey_for`), the rest lean to it a little (Matt, 2026-12-12: raptors and
-## Allosaurus should catch it; the figures are ours).
-func _quarry_pull(h: Dinosaur, d: Dinosaur) -> float:
-	if not ECO[d.species].get("quarry", false):
-		return 1.0
-	return QUARRY_SMALL if _quarry_hunter(h) else QUARRY_BIG
-
-
-## A small hunter on land: the raptor (the Quetzalcoatlus fishes).
-func _quarry_hunter(h: Dinosaur) -> bool:
-	return h.stomach() < 60.0 and not h.fishes()
-
-
-## What a hunter can bring to a hunt with the packmates near it: the most
-## health its prey may have, and the damage a second they do together.
-func _might(h: Dinosaur) -> Vector2:
-	var limit := h.max_health() * (2.2 if h.hunger > 0.85 else 1.6)
-	var bite := float(h.data["attack"]) * lerpf(0.4, 1.0, h.growth)
-	for m in Game.dinosaurs:
-		if m == h or m.dead or m.band != h.band or m.species != h.species or m.growth < 0.5:
-			continue
-		if m.state == Dinosaur.State.SLEEP or h.position.distance_squared_to(m.position) > PACK_REACH * PACK_REACH:
-			continue
-		limit += m.max_health() * 1.1
-		bite += float(m.data["attack"]) * lerpf(0.4, 1.0, m.growth)
-	return Vector2(limit, bite)
-
-
-## Whether hunter `h` would go after `d`: another species, not too big, not a
-## hunter near its own size, and not prey that would hurt it badly before it
-## fell (a hunter already hurt leaves alone anything that hits back).
-func _takes(h: Dinosaur, d: Dinosaur, might: Vector2) -> bool:
-	if d.dead or d.carried or d.species == h.species or d.max_health() > might.x:
-		return false
-	# Asleep from a dart (a mission's stray): it cannot run or fight back.
-	if d.darted and d.state == Dinosaur.State.SLEEP:
-		return true
-	if d.is_carnivore() and d.max_health() > h.max_health() * 0.4:
-		return false
-	# Another hunter is a rival, not a meal: only a starving one hunts it
-	# (2026-12-11: the two giants were eating most of the raptors).
-	if d.is_carnivore() and h.hunger < STARVING:
-		return false
-	if ECO[d.species].get("safe", false) and d.growth >= 0.8 and d.health > 0.4:
-		return false
-	# A species down to its last few is left alone but by the starving, in a
-	# chase or an ambush alike (2026-12-11: hunters ate the Edmontosaurus out in
-	# a week on one island). `_pop` is counted once a day in `prey_for`.
-	if int(_pop.get(d.species, RESPITE)) < RESPITE and h.hunger < STARVING:
-		return false
-	var defense := float(d.data["defense"]) * (1.0 if d.growth > 0.7 else 0.0)
-	# Its herd's armed grown come to its defense, so they count too (2026-12-11:
-	# a founder Tyrannosaurus went for a Triceratops herd, lost two thirds of its
-	# health in half a minute and starved hurt).
-	if not d.is_carnivore():
-		var b := band_of(d)
-		if not b.is_empty():
-			for m: Dinosaur in b["members"]:
-				if m != d and not m.dead and m.guards() and m.position.distance_squared_to(d.position) < Dinosaur.DEFEND_REACH * Dinosaur.DEFEND_REACH:
-					defense += float(m.data["defense"])
-	if defense >= 18.0 and h.health < 0.55 and h.hunger < 0.85:
-		return false
-	return defense * d.max_health() * d.health / maxf(1.0, might.y) <= h.health * h.max_health() * (0.6 if h.hunger >= 0.85 else 0.4)
+## Of species `sp` (or "livestock") at the last count; `none` if not counted.
+func population(sp: String, none := RESPITE) -> int:
+	return int(_pop.get(sp, none))
 
 
 # --- Rivals ------------------------------------------------------------------

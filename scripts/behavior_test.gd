@@ -215,7 +215,7 @@ func _defense() -> void:
 	allo.hunger = 0.8
 	allo.state = Dinosaur.State.IDLE
 	var r := Game.map.region_of(allo.cell())
-	_check(allo._find_prey(r) != null and not allo._go_eat(), "driven off, it leaves the herd alone for a while")
+	_check(Predation.pick(allo, r, Predation.DINOS) != null and not allo._go_eat(), "driven off, it leaves the herd alone for a while")
 	_clear()
 
 

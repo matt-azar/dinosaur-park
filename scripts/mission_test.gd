@@ -194,7 +194,7 @@ func _stray(ms: Missions, pl: Player, stage: int) -> void:
 		if mk.is_empty() or String(mk[0][1]) != "Collar" or not String(mk[0][3]).begins_with("about") or ms.fix_radius <= 0.0:
 			_fail("the collar is not rough far off (%s, %.1f)" % [str(mk), ms.fix_radius])
 			return
-		if Game.wildlife._takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
+		if Predation.takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
 			_fail("a fed hunter takes the stray while it is awake")
 			return
 		print("MISSION stray %.0f m off, collar says %s, map circle %.0f m" % [far, ms.collar_text(), ms.fix_radius])
@@ -220,7 +220,7 @@ func _stray(ms: Missions, pl: Player, stage: int) -> void:
 			_fail("the dart did not strike (dose %.2f, darts %d, %s)" % [d.dart_dose, pl.rifle.darts, pl.rifle.last])
 			return
 	elif _fired > 0 and _f > _fired + 20 and _f < _fired + 600 and ms.phase == "wait" and _fired < 100000:
-		if not Game.wildlife._takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
+		if not Predation.takes(_hunter(), d, Vector2(1.0e9, 1.0e9)):
 			_fail("a sleeping stray is not fair game")
 			return
 		print("MISSION stray down after %.1f s, rangers in %.0f s" % [ms.elapsed, ms.rangers_left])
