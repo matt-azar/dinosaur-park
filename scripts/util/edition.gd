@@ -3,8 +3,8 @@ extends RefCounted
 ## The browser version (Matt, 2026-12-13): the same game as the desktop one,
 ## with no time limit, but without the voices (the clips are left out of its
 ## export) and with only Small and Medium islands (Large and Huge say
-## "Desktop version only"). It starts its own showcase, a small park about
-## halfway developed (`SaveSystem.showcase_file`). A save is the same file in
+## "Desktop version only"). Its showcase is the desktop's, a Medium park
+## (`SaveSystem.showcase_file`, one file since 2026-12-13). A save is the same file in
 ## both, so an exported save loads in either; the browser refuses a Large or
 ## Huge park politely.
 ##

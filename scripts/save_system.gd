@@ -493,19 +493,18 @@ static func read(slot: String) -> Dictionary:
 	return _parse(FileAccess.get_file_as_string(path(slot)), slot)
 
 
-## The park that comes with the game (Matt, 2026-12-09: his own park, for
-## players to carry on from): a save file in the game's own files, offered on
-## the title. It is only ever read: the park it starts belongs to no save
-## (`current` is ""), so the player's first Save makes one of his own.
+## The park that comes with the game, for players to carry on from: a save
+## file in the game's own files, offered on the title. It is only ever read:
+## the park it starts belongs to no save (`current` is ""), so the player's
+## first Save makes one of his own. Since 2026-12-13 it is a Medium park built
+## by scripts/showcase_builder.gd (Matt: "make it the game's showcase park"),
+## the same file on the desktop and in the browser.
 const SHOWCASE := "res://assets/parks/showcase.json"
-## The browser version's (Matt, 2026-12-13): a small park about halfway
-## developed. Its export leaves the desktop one out.
-const SHOWCASE_SMALL := "res://assets/parks/showcase_small.json"
 
 
-## The showcase file this version offers.
+## The showcase file this version offers (one for both since 2026-12-13).
 static func showcase_file() -> String:
-	return SHOWCASE_SMALL if Edition.web() else SHOWCASE
+	return SHOWCASE
 
 
 ## The showcase park's summary ("Day 97, ..."), or "" if the game has none or

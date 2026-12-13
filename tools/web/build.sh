@@ -3,7 +3,7 @@
 # export/dinosaur-park-web.zip (the same, ready to upload to itch.io).
 # The browser version has no voices (Matt, 2026-12-13): the preset leaves the
 # clips out (assets/speech/*/*) and keeps their index, whose words are shown.
-# Its showcase is assets/parks/showcase_small.json (Edition, SaveSystem.showcase_file).
+# Its showcase is assets/parks/showcase.json, the desktop's (a Medium park, SaveSystem.showcase_file).
 # Needs Godot 4.7 with its web export template for extensions
 # (web_dlink_nothreads_release.zip: the preset has Extensions Support on, so the
 # native library, bin/libdinopark.web.wasm32.wasm, is loaded as a side module;

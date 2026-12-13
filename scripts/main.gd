@@ -2933,7 +2933,7 @@ func _ready() -> void:
 	# Research pacing (scripts/paleo_test.gd).
 	if _args.has("paleotest"):
 		add_child(_test_script("paleo_test").new(self, _args))
-	if _args.has("makeshowcase"): add_child(_test_script("showcase_builder").new(self, _args))   # the browser's showcase park, built and saved (scripts/showcase_builder.gd)
+	if _args.has("makeshowcase"): add_child(_test_script("showcase_builder").new(self, _args))   # the showcase park, built and saved (scripts/showcase_builder.gd)
 	# Day rollover test (scripts/day_test.gd).
 	if _args.has("daytest"):
 		add_child(_test_script("day_test").new(self, _args))

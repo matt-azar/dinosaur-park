@@ -4,7 +4,7 @@ extends RefCounted
 ## --cells=128 --slottest`, "slotweb" in run_all.sh). Matt, 2026-12-13: "I
 ## also want exported save files to still interop with the desktop version."
 ## A save made here is the desktop's file with the island's size in its head;
-## a Large park (the showcase file, 256 cells, only read) is listed with the
+## a Large park (256 cells, made from the one just saved) is listed with the
 ## reason, refused by Load, Continue, load_slot and Import, and taken by the
 ## desktop (Edition switched off for a moment, as on the desktop); an older
 ## head without the size still gives it. Returns what failed.
@@ -51,11 +51,10 @@ static func run(main: Node) -> Array[String]:
 	check.call("importing an older head adds the size", old_in != "" and _first_line(SaveSystem.path(old_in)).contains("\"cells\":%d" % Game.map_cells))
 	SaveSystem.delete(old_in)
 
-	# A Large park (Matt's showcase, 256 cells, its head written before the
-	# size was in it), saved as the newest of all.
-	# The browser's own pack leaves that file out, so there a Large park is
-	# made from the small one: the same park on 256 cells of flat ground.
-	var big_text := FileAccess.get_file_as_string(SaveSystem.SHOWCASE) if FileAccess.file_exists(SaveSystem.SHOWCASE) else _as_large(text)
+	# A Large park (its head written before the size was in it), saved as the
+	# newest of all: the park just saved, made over into the same park on 256
+	# cells of flat ground (the showcase is Medium since 2026-12-13).
+	var big_text := _as_large(text)
 	var big := SaveSystem.new_slot("Slot Web: Large")
 	_write(big, _without_cells(big_text, "Slot Web: Large", int(Time.get_unix_time_from_system()) + 3600))
 	var ms := Time.get_ticks_usec()

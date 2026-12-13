@@ -230,6 +230,10 @@ func _map_checks() -> void:
 	print("NATIVE map: %d cells a side, %d buildings, %d fence sections, %d bridge cells, %d regions" % [n, Game.buildings.size(), fences, bridges, _map.region_cells.size()])
 	_same("as the park was built,", whole, true)
 	var site := _site(40, 34)
+	if site == ParkMap.NO_CELL:
+		# A park with no gentle ground left (the showcase since 2026-12-13):
+		# any block outside the exhibits will do, since _edits levels it first.
+		site = _site(40, 34, false)
 	_check(site != ParkMap.NO_CELL, "there is open ground for the edits (at %s)" % site)
 	if site == ParkMap.NO_CELL:
 		return
@@ -878,9 +882,10 @@ func _regions_wrong() -> String:
 	return ""
 
 
-## The first block of `w` by `h` cells of open, dry, fairly level ground with
-## nothing on it but trees, away from the map's edge. NO_CELL if there is none.
-func _site(w: int, h: int) -> Vector2i:
+## The first block of `w` by `h` cells of open, dry ground in the park's
+## largest region with nothing on it but trees, away from the map's edge, and
+## (`gentle`) fairly level and not low. NO_CELL if there is none.
+func _site(w: int, h: int, gentle := true) -> Vector2i:
 	var n := _map.n
 	_map.ensure_regions()
 	# Cells that will not do, summed so that a block is four lookups.
@@ -892,7 +897,8 @@ func _site(w: int, h: int) -> Vector2i:
 			var i := z * n + x
 			var c := Vector2i(x, z)
 			var bad := _map.water[i] != 0 or _map.bld[i] != null or _map.path[i] != 0 or _map.road[i] != 0 or _map.track[i] != 0 or _map.bridge[i] != 0 \
-				or _map.region[i] != _map.region_largest or _map.fence_h[i] > 0.0 or _map.fence_v[z * (n + 1) + x] > 0.0 or _t.cell_slope(c) > 1.6 or _t.cell_height(c) < 0.6
+				or _map.region[i] != _map.region_largest or _map.fence_h[i] > 0.0 or _map.fence_v[z * (n + 1) + x] > 0.0 \
+				or (gentle and (_t.cell_slope(c) > 1.6 or _t.cell_height(c) < 0.6))
 			row += 1 if bad else 0
 			sum[(z + 1) * (n + 1) + x + 1] = sum[z * (n + 1) + x + 1] + row
 	for z in range(10, n - h - 10, 2):
