@@ -108,6 +108,7 @@ extends Node3D
 ##   --seattest          with --demo: passengers' places in a bus, standing when full, the limit, the driver's seat
 ##   --seats[=tour][,N][,drive][,first]  with --demo: a bus or safari jeep with N people aboard, to look at
 ##   --drivetest         with --demo: the owner drives a jeep and takes a paramedic's buggy off a call, which it then finishes
+##   --busfencetest      with --demo: a bus goes round a fenced pen between its stops, stops at the fence with the owner driving, gets out of a pen
 ##   --drive[=first]     with --demo: the owner at the wheel of a ranger jeep (to look at)
 ##   --jobtest           with --demo: the owner does each vehicle's job himself (F): mend, treat, dart, load, sling, fly and drive guests to care
 ##   --venuetest         with --demo: restaurant parties, hotel rooms and dining, museum tickets and saved food themes
@@ -2559,10 +2560,13 @@ func _ready() -> void:
 		# Headquarters, a dinosaur in an exhibit, then the entrance).
 		Game.post("Welcome! The park is not open yet: %s, your park manager, will take you through it." % Manager.NAME, "good")
 		hud.show_welcome.call_deferred()
-	Game.post("Esc or the menu button (top left) saves, loads and changes settings. The ? button (bottom right) lists the controls.")
+	Game.post("Esc or the menu button (top left) saves, loads and changes settings. Its Controls tab lists every key.")
 	# Guest, medical and hotkey tests (scripts/guest_tests.gd).
 	if _args.has("flytest") or _args.has("jobtest") or _args.has("drivetest") or _args.has("seattest") or _args.has("seats") or _args.has("drive") or _args.has("fly") or _args.has("disperse") or _args.has("medtest") or _args.has("venuetest") or _args.has("hotkeytest") or _args.has("partytest") or _args.has("migratetest") or _args.has("entrancetest") or _args.has("entrance2") or _args.has("preytest") or _args.has("stopgonetest"):
 		add_child(_test_script("guest_tests").new(self, _args))
+	# A bus never crosses a fence (scripts/bus_fence_test.gd).
+	if _args.has("busfencetest"):
+		add_child(_test_script("bus_fence_test").new(self, _args))
 	# Line of sight (scripts/sight_test.gd).
 	if _args.has("map"):
 		# For pictures: --map=MODE[,large] (Minimap.MODES).

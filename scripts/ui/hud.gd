@@ -10,7 +10,8 @@ extends CanvasLayer
 ##   bottom     one row of build categories; a category's items open in a
 ##              flyout above it only while you are building;
 ##   right      the inspector, only while something is selected;
-##   corners    camera and help buttons that expand when clicked.
+##   corners    the compass, measuring, map, camera and walk buttons (the
+##              keys are listed in the Esc menu's Controls tab).
 ## UI scale comes from Settings.ui_scale.
 
 signal menu_requested
@@ -62,7 +63,6 @@ var _survival: SurvivalHud    # on foot in a reserve: vitals, hotbar, compass (s
 var status_box: Control       # the status bar top left (money, clock, guests): SurvivalHud keeps its compass clear of it
 var _scope: Control          # the rifle's scope: dark round a circle of view, with its cross hairs
 var _shot_note: Label        # what the last rifle shot did
-var _help_panel: PanelContainer
 var _map_panel: PanelContainer
 var _map_button: IconButton
 var minimap: Minimap
@@ -1399,7 +1399,7 @@ func _on_tool_changed(tool: String) -> void:
 		cat.set_pressed_no_signal(false)
 
 
-# --- Camera and help (bottom corners) ----------------------------------------
+# --- Camera and map (bottom corners) -----------------------------------------
 
 func _build_corner_tools(root: Control) -> void:
 	var holder := VBoxContainer.new()
@@ -1425,23 +1425,6 @@ func _build_corner_tools(root: Control) -> void:
 	_button(grid, "Top view", func() -> void: rig.toggle_top_down(), "V")
 	_button(grid, "Reset", func() -> void: rig.reset_view(), "Home")
 	_camera_panel.visible = false
-	_help_panel = PanelContainer.new()
-	holder.add_child(_help_panel)
-	var help := VBoxContainer.new()
-	_help_panel.add_child(help)
-	for line: String in [
-		"Left-click: inspect anything (with any tool). Double-click: follow it.",
-		"Right-click: use the build tool. Esc: back to inspecting.",
-		"Left-drag or %s: pan.   Mouse wheel: zoom." % " ".join([Keys.short("forward"), Keys.short("left"), Keys.short("back"), Keys.short("right")]),
-		"With a terrain, tree, rock, path or bulldoze tool the wheel sets its size or width. Ctrl + wheel zooms.",
-		"Ctrl + left-drag (or middle-drag): turn and tilt.   %s / %s: turn.   %s / %s: tilt." % [Keys.short("turn_left"), Keys.short("turn_right"), Keys.short("tilt_down"), Keys.short("tilt_up")],
-		"%s: top-down view.   %s: reset the view.   %s: rotate a building (while placing one)." % [Keys.short("top_down"), Keys.short("reset_view"), Keys.short("rotate")],
-		"%s: pause.   %s / %s / %s: speed.   %s / %s: quick save / load.   %s: map.   %s: park manager." % [Keys.short("pause"), Keys.short("speed_1"), Keys.short("speed_2"), Keys.short("speed_3"), Keys.short("quick_save"), Keys.short("quick_load"), Keys.short("map"), Keys.short("advice")],
-		"Tools: %s." % BuildTool.hotkey_help(),
-		"%s: walk the park, and back. Esc, then Controls, lists every key and lets you change them." % Keys.short("walk_mode"),
-	]:
-		_text(help, line).custom_minimum_size = Vector2(470, 0)
-	_help_panel.visible = false
 	_map_panel = PanelContainer.new()
 	_map_panel.size_flags_horizontal = Control.SIZE_SHRINK_END
 	holder.add_child(_map_panel)
@@ -1496,10 +1479,6 @@ func _build_corner_tools(root: Control) -> void:
 	var walk_b := IconButton.new("walk", "Walk the park yourself (Tab). Tab again comes back to this view. V switches between third and first person.")
 	walk_b.pressed.connect(func() -> void: rig.toggle_walk())
 	row.add_child(walk_b)
-	var help_b := IconButton.new("help", "Controls")
-	help_b.toggle_mode = true
-	help_b.toggled.connect(func(on: bool) -> void: _help_panel.visible = on)
-	row.add_child(help_b)
 
 
 var _map_mode: OptionButton

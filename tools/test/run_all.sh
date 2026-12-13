@@ -96,6 +96,7 @@ roadtest     | --demo --roadtest
 bridgetest   | --demo --bridgetest
 bustest      | --demo --bustest
 stopgonetest | --demo --stopgonetest
+busfencetest | --demo --speed=4 --busfencetest
 viewtest     | --demo --viewtest
 walktest     | --demo --walktest
 slottest     | --demo --slottest

@@ -210,6 +210,17 @@ func fenced(a: Vector2i, b: Vector2i) -> bool:
 	return fence_between(a, c1) > 0.0 or fence_between(c1, b) > 0.0 or fence_between(a, c2) > 0.0 or fence_between(c2, b) > 0.0
 
 
+## Whether a vehicle may step from `a` to the neighboring cell `b` (route.zig
+## `vehicleSteps`): onto a drivable cell, diagonally only past two drivable
+## ones. `fences` (a bus, `busSteps`): never across a fence either.
+func can_drive(a: Vector2i, b: Vector2i, fences := false) -> bool:
+	if maxi(absi(a.x - b.x), absi(a.y - b.y)) != 1 or not map.in_bounds(a) or not is_drivable(b):
+		return false
+	if a.x != b.x and a.y != b.y and not (is_drivable(Vector2i(b.x, a.y)) and is_drivable(Vector2i(a.x, b.y))):
+		return false
+	return not (fences and fenced(a, b))
+
+
 ## Dinosaur._may_step.
 func may_step(a: Vector2i, b: Vector2i) -> bool:
 	if a == b:

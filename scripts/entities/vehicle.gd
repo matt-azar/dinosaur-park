@@ -4,7 +4,8 @@ extends Node3D
 ## escaped dinosaur, treat a sick one); maintenance trucks repair fences and
 ## fix broken-down buildings. Tour jeeps carry guests
 ## around the safari track from their station. Jeeps drive over any dry land
-## and pass through fences (rangers use the gates).
+## and pass through fences (rangers use the gates). A bus never crosses a
+## fence, whoever drives it (`Drive.fences`, see `_go_to`).
 ##
 ## The route is the pathfinding polyline; `Drive` takes the vehicle along it
 ## the way a car goes (it rolls only where it points, steers through corners
@@ -124,6 +125,7 @@ func setup(k: String, station: Building) -> void:
 			drive.length = 8.0
 			drive.width = 2.8
 			drive.lock = 0.85
+			drive.fences = true
 		"tour":
 			drive.length = 5.6
 			drive.width = 2.3
@@ -401,6 +403,7 @@ func take_over(pl: Player) -> String:
 	_parked = false
 	_ease.reset()   # his from where it is drawn
 	_show_aboard()
+	drive.fences = kind == "bus"   # never over a fence at the owner's hands, even one getting out of a pen
 	drive.offroad_factor = 1.0 if kind == "tour" else OFFROAD_FACTOR
 	if kind == "old_truck":
 		drive.offroad_factor = 1.0   # there are no roads on a reserve's island
@@ -426,7 +429,7 @@ func hand_back() -> void:
 		var map := Game.map
 		if kind in ["tour", "bus"]:
 			# Back to where it left its round, then on along it.
-			var lead := map.vehicle_route(cell(), map.world_to_cell(_route[0]))
+			var lead := map.vehicle_route(cell(), map.world_to_cell(_route[0]), drive.fences)
 			if lead.size() > 1:
 				lead.pop_front()
 			lead.append_array(_route)
@@ -528,8 +531,19 @@ func _park_cell() -> Vector2i:
 	return cells[posmod(home.origin.x * 7 + home.origin.y * 13, cells.size())] if kind != "tour" else cells[0]
 
 
+## Plans the way to cell `c`; false if there is none (or it is here). A bus
+## keeps off fences: with no way round, it does not go. Only a bus shut in an
+## exhibit (its depot built inside one, a fence put up round it, or a save
+## from before buses kept off fences) drives out over the fence the way the
+## other vehicles would, on this one route.
 func _go_to(c: Vector2i) -> bool:
-	_route = Game.map.vehicle_route(cell(), c)
+	var map := Game.map
+	var bus := kind == "bus"
+	drive.fences = bus
+	_route = map.vehicle_route(cell(), c, bus)
+	if _route.is_empty() and bus and map.is_exhibit(map.region_of(cell())):
+		drive.fences = false
+		_route = map.vehicle_route(cell(), c)
 	if _route.size() > 1:
 		_route.pop_front()
 	return not _route.is_empty()

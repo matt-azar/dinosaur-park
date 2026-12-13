@@ -86,7 +86,7 @@ const GraphSink = struct {
 };
 
 pub const MapKernel = struct {
-    pub const VERSION: i64 = 7;
+    pub const VERSION: i64 = 8;
 
     own: Map,
     shared: bool,
@@ -464,6 +464,12 @@ pub const MapKernel = struct {
         route.find(self.map(), &self.search, .vehicle, from, to, @intCast(std.math.clamp(off_road, 1, 1000)), &self.way);
         return self.wayOut();
     }
+    /// ParkMap.vehicle_route's cells for a bus (`fences` true): the same, but
+    /// never across a fence.
+    pub fn busPath(self: *MapKernel, from: i64, to: i64, off_road: i64) Longs {
+        route.find(self.map(), &self.search, .bus, from, to, @intCast(std.math.clamp(off_road, 1, 1000)), &self.way);
+        return self.wayOut();
+    }
     /// The steps open to a dinosaur from a cell, a bit a neighbor (1 east,
     /// 2 west, 4 south, 8 north, 16 southeast, 32 southwest, 64 northeast,
     /// 128 northwest): what the dinosaurs' graph had as links.
@@ -475,6 +481,11 @@ pub const MapKernel = struct {
     pub fn vehicleSteps(self: *MapKernel, cx: i64, cz: i64) i64 {
         if (cx < 0 or cz < 0) return 0;
         return route.vehicleSteps(self.map(), @intCast(cx), @intCast(cz));
+    }
+    /// And to a bus: a vehicle's, none across a fence.
+    pub fn busSteps(self: *MapKernel, cx: i64, cz: i64) i64 {
+        if (cx < 0 or cz < 0) return 0;
+        return route.busSteps(self.map(), @intCast(cx), @intCast(cz));
     }
     /// What a route of cells costs by the search's rules (`vehicle` 0: a
     /// dinosaur's), -1 if it is not a run of neighbors. For tests.
@@ -541,8 +552,10 @@ pub const MapKernel = struct {
         gd.registerMethod(MapKernel, n, "fence_edges", fenceEdges);
         gd.registerMethod(MapKernel, n, "dino_path", dinoPath);
         gd.registerMethod(MapKernel, n, "vehicle_path", vehiclePath);
+        gd.registerMethod(MapKernel, n, "bus_path", busPath);
         gd.registerMethod(MapKernel, n, "dino_steps", dinoSteps);
         gd.registerMethod(MapKernel, n, "vehicle_steps", vehicleSteps);
+        gd.registerMethod(MapKernel, n, "bus_steps", busSteps);
         gd.registerMethod(MapKernel, n, "route_cost", routeCost);
         gd.registerMethod(MapKernel, n, "route_expanded", routeExpanded);
     }

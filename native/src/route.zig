@@ -11,7 +11,11 @@
 //!     the square root of 2;
 //!   - a vehicle steps onto any neighbor that is drivable, diagonally only
 //!     when both cells beside the step are too, and a step onto a cell costs
-//!     its length times the cell's weight: 1 on a road, `off_road` elsewhere.
+//!     its length times the cell's weight: 1 on a road, `off_road` elsewhere;
+//!   - a bus is a vehicle that never crosses a fence: a straight step needs
+//!     the edge between the two cells clear, a diagonal all four edges round
+//!     the corner it passes (as `Map.fenced`). Staff vehicles pass fences
+//!     (the rangers' gates), a bus full of guests does not (Matt, 2026-12-13).
 //!
 //! A* with the octile distance, which never overestimates and is tighter
 //! than the straight line the engine used. A vehicle's search also knows how
@@ -33,7 +37,7 @@ const List = map_zig.List;
 
 const SQRT2: f64 = 1.4142135623730951;
 
-pub const Kind = enum { dinosaur, vehicle };
+pub const Kind = enum { dinosaur, vehicle, bus };
 
 /// The eight steps: east, west, south, north, then the diagonals.
 pub const STEP_X = [8]i64{ 1, -1, 0, 0, 1, -1, 1, -1 };
@@ -260,11 +264,36 @@ pub fn vehicleSteps(m: *const Map, x: usize, z: usize) u8 {
     return steps;
 }
 
+/// The steps a bus may take from cell (x, z): a vehicle's, but none across
+/// a fence. A diagonal needs the four edges round its corner clear.
+pub fn busSteps(m: *const Map, x: usize, z: usize) u8 {
+    var steps = vehicleSteps(m, x, z);
+    if (steps == 0) return 0;
+    const ix: i64 = @intCast(x);
+    const iz: i64 = @intCast(z);
+    // The edges to the east, west, south and north of the cell.
+    const e = m.fenceBetween(ix, iz, ix + 1, iz) == map_zig.FENCE_NONE;
+    const w = m.fenceBetween(ix, iz, ix - 1, iz) == map_zig.FENCE_NONE;
+    const s = m.fenceBetween(ix, iz, ix, iz + 1) == map_zig.FENCE_NONE;
+    const nn = m.fenceBetween(ix, iz, ix, iz - 1) == map_zig.FENCE_NONE;
+    if (!e) steps &= ~EAST;
+    if (!w) steps &= ~WEST;
+    if (!s) steps &= ~SOUTH;
+    if (!nn) steps &= ~NORTH;
+    // A diagonal: the two edges of this cell it leaves by and the two of the
+    // cell it enters that face them.
+    if ((steps & SOUTH_EAST) != 0 and !(e and s and m.fenceBetween(ix + 1, iz, ix + 1, iz + 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz + 1, ix + 1, iz + 1) == map_zig.FENCE_NONE)) steps &= ~SOUTH_EAST;
+    if ((steps & SOUTH_WEST) != 0 and !(w and s and m.fenceBetween(ix - 1, iz, ix - 1, iz + 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz + 1, ix - 1, iz + 1) == map_zig.FENCE_NONE)) steps &= ~SOUTH_WEST;
+    if ((steps & NORTH_EAST) != 0 and !(e and nn and m.fenceBetween(ix + 1, iz, ix + 1, iz - 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz - 1, ix + 1, iz - 1) == map_zig.FENCE_NONE)) steps &= ~NORTH_EAST;
+    if ((steps & NORTH_WEST) != 0 and !(w and nn and m.fenceBetween(ix - 1, iz, ix - 1, iz - 1) == map_zig.FENCE_NONE and m.fenceBetween(ix, iz - 1, ix - 1, iz - 1) == map_zig.FENCE_NONE)) steps &= ~NORTH_WEST;
+    return steps;
+}
+
 /// The cheapest route from cell `from` to cell `to` (indices, z * n + x) for
 /// `kind`, into `out` cell by cell with both ends, or nothing if there is no
 /// way (or a cell is off the map). `from == to` is a route of one cell.
-/// `off_road` is the weight of a cell that is not road, for a vehicle (1 or
-/// more; a road weighs 1); a dinosaur's steps all weigh 1.
+/// `off_road` is the weight of a cell that is not road, for a vehicle or a
+/// bus (1 or more; a road weighs 1); a dinosaur's steps all weigh 1.
 ///
 /// For a dinosaur, when the regions are flooded (`Map.settle()`, which the
 /// caller does before a job), two cells in different regions are answered at
@@ -288,9 +317,10 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
             if ((m.flags[start] & m.flags[goal] & map_zig.WALK) == 0) return;
             if (!m.regions_dirty and m.region[start] != m.region[goal]) return;
         },
-        .vehicle => if (!drivable(m, goal)) return,
+        .vehicle, .bus => if (!drivable(m, goal)) return,
     }
-    const heavy: u32 = if (kind == .vehicle) @max(1, off_road) else 1;
+    const wheels = kind != .dinosaur;
+    const heavy: u32 = if (wheels) @max(1, off_road) else 1;
     const sx: i64 = @intCast(start % n);
     const sz: i64 = @intCast(start / n);
     const gx: i64 = @intCast(goal % n);
@@ -302,7 +332,7 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
     // A vehicle's way that touches a road has at least this many steps off
     // it at the goal's end (see the head of the file).
     var goal_far: u64 = 0;
-    if (kind == .vehicle) {
+    if (wheels) {
         s.roads(m);
         goal_far = s.nodes[goal].far;
     }
@@ -328,6 +358,7 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
         const steps = switch (kind) {
             .dinosaur => dinosaurSteps(m, x, z),
             .vehicle => vehicleSteps(m, x, z),
+            .bus => busSteps(m, x, z),
         };
         if (steps == 0) continue;
         const here_s = nodes[i].straight;
@@ -335,7 +366,7 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
         inline for (0..8) |d| {
             if ((steps & (@as(u8, 1) << d)) != 0) step: {
                 const j: usize = @intCast(@as(i64, @intCast(i)) + offset[d]);
-                const weight: u32 = if (kind == .vehicle and (m.flags[j] & map_zig.ROAD) == 0) heavy else 1;
+                const weight: u32 = if (wheels and (m.flags[j] & map_zig.ROAD) == 0) heavy else 1;
                 const ns = here_s + (if (d < 4) weight else 0);
                 const nd = here_d + (if (d < 4) 0 else weight);
                 const node = &nodes[j];
@@ -361,7 +392,7 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
                 // The weight still to go, at least: of straight steps and of diagonal ones.
                 var least_s = hi - lo;
                 var least_d = lo;
-                if (kind == .vehicle and heavy > 1) {
+                if (wheels and heavy > 1) {
                     // Off the road all the way (every step heavy), or off it
                     // to a road and off it again at the goal: the lesser.
                     const here_far: u64 = node.far;
@@ -390,7 +421,7 @@ pub fn find(m: *const Map, s: *Scratch, comptime kind: Kind, from: i64, to: i64,
 
 /// What a route costs by the rules above, for a test: the sum of its steps
 /// (a step onto a cell costs its length times the cell's weight for a
-/// vehicle). -1 if two cells in a row are not neighbors.
+/// vehicle or a bus). -1 if two cells in a row are not neighbors.
 pub fn cost(m: *const Map, comptime kind: Kind, route: []const i64, off_road: u32) f64 {
     const n: i64 = m.n;
     var straight: u64 = 0;
@@ -403,7 +434,7 @@ pub fn cost(m: *const Map, comptime kind: Kind, route: []const i64, off_road: u3
         const dx = @abs(@mod(b, n) - @mod(a, n));
         const dz = @abs(@divFloor(b, n) - @divFloor(a, n));
         if (dx > 1 or dz > 1 or dx + dz == 0) return -1.0;
-        const weight: u64 = if (kind == .vehicle and (m.flags[@intCast(b)] & map_zig.ROAD) == 0) @max(1, off_road) else 1;
+        const weight: u64 = if (kind != .dinosaur and (m.flags[@intCast(b)] & map_zig.ROAD) == 0) @max(1, off_road) else 1;
         if (dx + dz == 2) diagonal += weight else straight += weight;
     }
     return value(straight, diagonal);

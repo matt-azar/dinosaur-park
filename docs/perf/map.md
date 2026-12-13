@@ -6,7 +6,7 @@ The park's map as the native library holds it: the ground, what lies on each cel
 |---|---|
 | `native/src/map.zig` | `Map`: the grids and every question, plain Zig over them |
 | `native/src/height_field.zig` | `HeightField`: `Terrain.height_at` |
-| `native/src/map_kernel.zig` | `MapKernel` (version 7): the script's side, which writes the map, asks one question at a time and has the graphs built |
+| `native/src/map_kernel.zig` | `MapKernel` (version 8): the script's side, which writes the map, asks one question at a time and has the graphs built |
 | `scripts/world/park_map.gd`, `terrain.gd` | the writers: every write is told to the library as it is made. Their own questions (`ground_y`, `can_step`, `sight`, the regions ...) are the library's answers since 2026-12-13 |
 | `scripts/map_ref.gd` | `MapRef`: the same questions in GDScript as they were, for the test only |
 | `native/src/route.zig` | routes for dinosaurs and vehicles, searched on the map itself (no graph) |
@@ -119,6 +119,7 @@ var way: map_zig.List(i32) = .{};
 m.settle();                              // once, before a job: lets "no way" be answered without a search
 route.find(m, &scratch, .dinosaur, from, to, 1, &way);   // way.items(): cells from..to, empty if there is no way
 route.find(m, &scratch, .vehicle, from, to, 12, &way);   // 12 = ParkMap.OFFROAD_WEIGHT
+route.find(m, &scratch, .bus, from, to, 12, &way);       // a vehicle's rules, never across a fence
 ```
 
 | Zig | Stands in for | Notes |
@@ -126,13 +127,14 @@ route.find(m, &scratch, .vehicle, from, to, 12, &way);   // 12 = ParkMap.OFFROAD
 | `route.find(m, scratch, kind, from, to, off_road, out)` | `dino_graph.get_id_path`, `vehicle_grid.get_id_path` | cell indices in, the cells of the cheapest way out, both ends included. Reads the map only (`*const Map`): safe in a job with a scratch of the thread's own |
 | `route.dinosaurSteps(m, x, z) u8` | the links of a cell in the dinosaurs' graph | a bit a neighbor: `EAST 1, WEST 2, SOUTH 4, NORTH 8, SOUTH_EAST 16, SOUTH_WEST 32, NORTH_EAST 64, NORTH_WEST 128` = `canStep` to each |
 | `route.vehicleSteps(m, x, z) u8` | the vehicles' grid | onto a drivable neighbor, diagonally only past two drivable cells |
+| `route.busSteps(m, x, z) u8` | (new, 2026-12-13) | a vehicle's steps minus any across a fence: a straight step needs its edge clear, a diagonal the four edges round its corner (as `Map.fenced`). The bus's routes (Matt: "Bus can drive through fences"); staff vehicles still pass fences. `MapRef.can_drive(a, b, fences)` is its GDScript reference and `--nativetest` compares both the steps of every cell and 600 routes against an AStar2D made from it |
 | `route.cost(m, kind, cells, off_road) f64` | | what a route costs, for tests |
 
 The rules are the engine graphs', so a route costs what theirs did: a dinosaur's straight step 1 and diagonal step the square root of 2 wherever `canStep` allows. A vehicle's step costs its length times the weight of the cell it drives onto, 1 on a road and `off_road` (12) elsewhere, and no corner is cut past water or a building. The way found is always a cheapest one. Where several are equally cheap it is not always the one the engine picked: ties go to the cell nearest the goal, then nearest the straight line from start to goal (so a route over open ground runs straight), then the lower cell. That rule is the same on every thread and machine. **Seeded runs shifted with it** (2026-12-13): an animal's way round an obstacle can be another of the same length.
 
 How it is fast: A* with the octile distance (tighter than the engine's straight line). Costs are two whole numbers (the weight of the straight steps and of the diagonal ones), so equal costs compare equal exactly. A dinosaur's search between two regions, or to a cell nothing can stand on, answers at once from the regions (the engine flooded everything reachable first: 5 to 7 ms). A vehicle's search knows each cell's distance to the nearest road (two sweeps over the map when a road changes, kept in the scratch): a way that uses a road must drive to one and from one off the road, which is counted before the search finds it out, and cuts the cells looked at about three times.
 
-From GDScript: `map.dino_path(from_id, to_id) -> PackedInt64Array` (what `dino_graph.get_id_path` gave: both ends, empty for no way, one cell for the same cell), `map.vehicle_path(from_id, to_id)`, `map.vehicle_route(from, to)` as before (world points), `map.dino_steps(c)`. `map.dino_graph` is still there as a shim with the one method `get_id_path`, for the two callers in D's files (`dinosaur.gd`, `stock.gd`): new code calls `dino_path`.
+From GDScript: `map.dino_path(from_id, to_id) -> PackedInt64Array` (what `dino_graph.get_id_path` gave: both ends, empty for no way, one cell for the same cell), `map.vehicle_path(from_id, to_id, fences := false)`, `map.vehicle_route(from, to, fences := false)` as before (world points; `fences` true for a bus's way, `bus_path`), `map.dino_steps(c)`. `map.dino_graph` is still there as a shim with the one method `get_id_path`, for the two callers in D's files (`dinosaur.gd`, `stock.gd`): new code calls `dino_path`.
 
 ### The path graphs (reads, main thread: they call the engine)
 
@@ -148,7 +150,7 @@ From GDScript: `map.dino_path(from_id, to_id) -> PackedInt64Array` (what `dino_g
 
 ## For the script: `MapKernel`
 
-`Terrain._kernel` (`ParkMap._k` is the same object) is the park's `MapKernel`, which reads and writes the world's map after `Terrain.join_world()`. A terrain outside the park (a preview, a test) has a map of its own. Methods, all snake case: the questions above one at a time (`height_at`, `heights_at` for a batch, `ground_y`, `road_y`, `cell_center`, `raycast` (x is not a number for no hit), `flags_at`, `walkable`, `visitor_cell`, `staff_cell`, `drivable`, `can_step`, `can_step_ortho`, `fenced`, `may_step`, `nearest_walkable` (the cell's index or -1), `tree_fraction`, `giant_near`, `sight`, `region_at`), the regions whole (`region_grid`, `region_info`, `sea_grid`), the counters (`rev`, `ground_rev`, `cells_rev`, `tree_rev`, `fence_rev`, `region_rev`, `layout_rev` = cells + fences), the writers (`set_heights`, `patch_heights`, `set_water_level`, `set_cells`, `set_fences`, `set_cell`, `set_edge`, `set_trees`, `regions_stale`), the rebuild (`water_from_heights`, `graph_points`, `graph_links`, `fence_edges`), the routes (`dino_path`, `vehicle_path`, `dino_steps`, `vehicle_steps`, `route_cost`, `route_expanded`), the rain (`erode`) and the checks (`cells_drift`, `fences_drift`, `heights_drift`). A call from GDScript costs about 0.12 to 0.15 µs whatever it asks.
+`Terrain._kernel` (`ParkMap._k` is the same object) is the park's `MapKernel`, which reads and writes the world's map after `Terrain.join_world()`. A terrain outside the park (a preview, a test) has a map of its own. Methods, all snake case: the questions above one at a time (`height_at`, `heights_at` for a batch, `ground_y`, `road_y`, `cell_center`, `raycast` (x is not a number for no hit), `flags_at`, `walkable`, `visitor_cell`, `staff_cell`, `drivable`, `can_step`, `can_step_ortho`, `fenced`, `may_step`, `nearest_walkable` (the cell's index or -1), `tree_fraction`, `giant_near`, `sight`, `region_at`), the regions whole (`region_grid`, `region_info`, `sea_grid`), the counters (`rev`, `ground_rev`, `cells_rev`, `tree_rev`, `fence_rev`, `region_rev`, `layout_rev` = cells + fences), the writers (`set_heights`, `patch_heights`, `set_water_level`, `set_cells`, `set_fences`, `set_cell`, `set_edge`, `set_trees`, `regions_stale`), the rebuild (`water_from_heights`, `graph_points`, `graph_links`, `fence_edges`), the routes (`dino_path`, `vehicle_path`, `bus_path`, `dino_steps`, `vehicle_steps`, `bus_steps`, `route_cost`, `route_expanded`), the rain (`erode`) and the checks (`cells_drift`, `fences_drift`, `heights_drift`). A call from GDScript costs about 0.12 to 0.15 µs whatever it asks.
 
 ### The script's own questions (since 2026-12-13)
 

@@ -22,6 +22,15 @@ extends RefCounted
 ## If the arc would take it into water or a building, or it makes no headway,
 ## it falls back to following the route line exactly for a few seconds
 ## (`_rail`), so a vehicle always arrives.
+##
+## Fences (`fences`, the bus): staff vehicles pass fences (the rangers use
+## the gates), a bus never does (Matt, 2026-12-13: "Bus can drive through
+## fences"). Its routes keep off them (`ParkMap.vehicle_route` with
+## `fences`), an arc that would take its middle over one falls back to the
+## route line as for a wall, and a route that runs into a fence put up since
+## is planned again or, with no way round, ends there. With the owner at the
+## wheel it stops at a fence: neither its middle nor its nose, tail or
+## corners go over one (`_fence_hits`).
 
 ## Every vehicle on the ground, to look out for each other.
 static var all: Array[Drive] = []
@@ -51,6 +60,8 @@ var ignore: Node3D = null
 var solid_trees := false
 ## Stops for dinosaurs in its way (off only for the test cars of --movetest).
 var heeds_animals := true
+## Never crosses a fence (the bus; see the head of the file).
+var fences := false
 
 var heading := 0.0
 var speed := 0.0      # meters a second along the heading; negative backing up
@@ -349,8 +360,8 @@ func _step(route: Array[Vector3], dt: float, top: float) -> bool:
 	var nx := pos.x + sin(heading) * speed * dt
 	var nz := pos.z + cos(heading) * speed * dt
 	var c1 := map.world_to_cell(Vector3(nx, 0.0, nz))
-	if c1 != c0 and _solid(c1) and not _solid(c0):
-		# The arc would put us in a lake or through a wall: keep to the line.
+	if c1 != c0 and ((_solid(c1) and not _solid(c0)) or (fences and map.fenced(c0, c1))):
+		# The arc would put us in a lake or through a wall or a fence: keep to the line.
 		_rail = 2.5
 		speed = minf(speed, 2.0)
 		return false
@@ -369,6 +380,16 @@ func _roll(dt: float) -> void:
 	if c1 != map.world_to_cell(pos) and _solid(c1):
 		speed = 0.0
 		return
+	if fences:
+		# Up against a fence: it stops there, as it does at a wall. A bus left
+		# across one (an old save) may still back off it.
+		var was := wrapf(heading - yaw_rate * dt, -PI, PI)
+		var hits := _fence_hits(nx, nz, heading)
+		if _line_fenced(Vector2(pos.x, pos.z), Vector2(nx, nz)) or (hits > 0 and hits > _fence_hits(pos.x, pos.z, was)):
+			heading = was
+			speed = 0.0
+			yaw_rate = 0.0
+			return
 	owner.position.x = nx
 	owner.position.z = nz
 	traveled += speed * dt
@@ -390,14 +411,22 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 		# The line runs into water or a wall the car is not already in: the
 		# route is out of date (a bridge was taken away, something was built).
 		# It is planned again from here. Only with no way at all does it go on
-		# along the old line, so that a vehicle always arrives.
-		if dist > 0.05 and _replan_t <= 0.0:
+		# along the old line, so that a vehicle always arrives. A bus that
+		# meets a fence and finds no way round stops there: the route ends.
+		var fence := false
+		if dist > 0.05 and fences:
+			var at := Vector2(owner.position.x, owner.position.z)
+			var ahead := at + Vector2(to.x, to.z) / dist * minf(dist, maxf(budget, 1.0))
+			fence = _line_fenced(at, ahead)
+		if dist > 0.05 and (_replan_t <= 0.0 or fence):
 			var c0 := Game.map.world_to_cell(owner.position)
 			var ahead := owner.position + to / dist * minf(dist, maxf(budget, 1.0))
 			var c1 := Game.map.world_to_cell(ahead)
-			if c1 != c0 and _solid(c1) and not _solid(c0):
-				_replan_t = 3.0
-				var fresh := Game.map.vehicle_route(c0, Game.map.world_to_cell(route[-1]))
+			if fence or (c1 != c0 and _solid(c1) and not _solid(c0)):
+				var fresh: Array[Vector3] = []
+				if _replan_t <= 0.0:
+					_replan_t = 3.0
+					fresh = Game.map.vehicle_route(c0, Game.map.world_to_cell(route[-1]), fences)
 				if fresh.size() > 1:
 					fresh.pop_front()
 					var c2 := Game.map.world_to_cell(fresh[0])
@@ -407,6 +436,10 @@ func _on_rails(route: Array[Vector3], dt: float, top: float) -> bool:
 						_best = INF
 						speed = 0.0
 						return false
+				if fence:
+					route.clear()
+					speed = 0.0
+					return true
 		if dist > 0.05:
 			var diff := wrapf(atan2(to.x, to.z) - heading, -PI, PI)
 			var turn := clampf(diff, -3.5 * dt - turned, 3.5 * dt - turned)
@@ -437,6 +470,40 @@ func _solid(c: Vector2i) -> bool:
 		var i := Game.map.idx_v(c)
 		return Game.map.tree[i] != 0 or Game.map.rock[i] != 0
 	return false
+
+
+## Whether the straight line from `a` to `b` (world x, z) crosses a fence,
+## cell by cell.
+func _line_fenced(a: Vector2, b: Vector2) -> bool:
+	var map := Game.map
+	var c := map.world_to_cell(Vector3(a.x, 0.0, a.y))
+	var steps := ceili(a.distance_to(b) / 0.5)
+	for k in range(1, steps + 1):
+		var p := a.lerp(b, float(k) / steps)
+		var q := map.world_to_cell(Vector3(p.x, 0.0, p.y))
+		if q != c:
+			if map.fenced(c, q):
+				return true
+			c = q
+	return false
+
+
+## How many of the six lines from the car's middle (at x, z, facing `h`) to
+## its nose and tail, middle and corners, cross a fence: 0 when none of it is
+## over one. The ends reach a little past the body, so the bumper stops short
+## of the rails.
+func _fence_hits(x: float, z: float, h: float) -> int:
+	var fwd := Vector2(sin(h), cos(h))
+	var right := Vector2(-fwd.y, fwd.x)
+	var mid := Vector2(x, z)
+	var half_l := length * 0.5 + 0.3
+	var half_w := width * 0.5 - 0.15
+	var hits := 0
+	for end: float in [half_l, -half_l]:
+		for side: float in [-half_w, 0.0, half_w]:
+			if _line_fenced(mid, mid + fwd * end + right * side):
+				hits += 1
+	return hits
 
 
 ## Room to roll a length forward (`way` 1) or back (-1).

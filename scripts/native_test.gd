@@ -238,6 +238,7 @@ func _map_checks() -> void:
 	_check(g == "" and steps == _map.rebuild_steps() and first == 0.0 and rising and _map.rebuild_progress() == 1.0 and _map.drift() == "",
 		"and the same in %d steps, the progress rising from 0 to 1%s" % [steps, "" if g == "" else " (wrong: %s)" % g])
 	_routes(2400, 600)
+	_bus_routes(600)
 	_speed(whole)
 	print("NATIVE map: %d answers compared in %d ms" % [_asked, Time.get_ticks_msec() - t0])
 
@@ -316,6 +317,15 @@ func _steps_wrong(rect: Rect2i, thin: int) -> int:
 					if (int(_k.may_step(x, z, b.x, b.y)) == 1) != _ref.may_step(a, b) or _map.can_step_ortho(a, b) != _ref.can_step_ortho(a, b):
 						wrong += 1
 					_asked += 2
+			# A bus's steps (route.zig busSteps): a vehicle's, none across a fence.
+			if _map.in_bounds(a):
+				var bus := 0
+				for k in 8:
+					if _ref.can_drive(a, a + STEP_TO[k], true):
+						bus |= 1 << k
+				if int(_k.bus_steps(x, z)) != bus:
+					wrong += 1
+				_asked += 1
 			if more:
 				for d in FAR3:
 					var b := a + d
@@ -627,6 +637,90 @@ func _routes(dinos: int, cars: int) -> void:
 		var engine := (Time.get_ticks_usec() - t) / float(ends.size())
 		print("NATIVE route speed, %s across the open land (%d steps on average): %.0f us by the engine's graph (the slowest %.1f ms) and %.0f us by the library (the slowest %.1f ms; %d cells looked at, %.0f ns a cell)" % [
 			"a vehicle's" if vehicle else "a dinosaur's", steps / ends.size(), engine, worst_engine / 1000.0, library, worst / 1000.0, looked / ends.size(), library * 1000.0 * ends.size() / maxi(1, looked)])
+
+
+## A bus's routes (`vehicle_path` with `fences`, route.zig's `.bus`) against
+## the engine's AStar2D on a graph the GDScript makes of the steps
+## `MapRef.can_drive(a, b, true)` allows, each cell weighing 1 on a road and
+## OFFROAD_WEIGHT elsewhere: a route exactly when the engine finds one, every
+## step open, none dearer. Then how many cross no fence where a staff
+## vehicle's route would.
+func _bus_routes(pairs: int) -> void:
+	var n := _map.n
+	var t := Time.get_ticks_msec()
+	var g := AStar2D.new()
+	g.reserve_space(n * n)
+	for z in n:
+		for x in n:
+			var c := Vector2i(x, z)
+			if _ref.is_drivable(c):
+				g.add_point(z * n + x, Vector2(x, z), 1.0 if _map.road[z * n + x] == 1 else ParkMap.OFFROAD_WEIGHT)
+	for z in n:
+		for x in n:
+			var c := Vector2i(x, z)
+			if not g.has_point(z * n + x):
+				continue
+			for k: int in [0, 2, 4, 5]:   # east, south, southeast, southwest: each pair once
+				var q: Vector2i = c + STEP_TO[k]
+				if _ref.can_drive(c, q, true):
+					g.connect_points(z * n + x, q.y * n + q.x)
+	var built := Time.get_ticks_msec() - t
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4712
+	var bad := ""
+	var found := 0
+	var none := 0
+	var round_fence := 0   # dearer than a staff vehicle's way, or none where it has one
+	for k in pairs:
+		var a := Vector2i(rng.randi_range(0, n - 1), rng.randi_range(0, n - 1))
+		if not _ref.is_drivable(a):
+			a = _ref.nearest_walkable(a)
+			if a == ParkMap.NO_CELL:
+				continue
+		var b := Vector2i(rng.randi_range(0, n - 1), rng.randi_range(0, n - 1))
+		if k % 3 != 0:
+			b = Vector2i(clampi(a.x + rng.randi_range(-40, 40), 0, n - 1), clampi(a.y + rng.randi_range(-40, 40), 0, n - 1))
+		if k % 7 == 3:
+			b = a
+		var ia := a.y * n + a.x
+		var ib := b.y * n + b.x
+		var want := PackedInt64Array()
+		if g.has_point(ia) and g.has_point(ib):
+			want = g.get_id_path(ia, ib)
+		var got := _map.vehicle_path(ia, ib, true)
+		var staff := _map.vehicle_path(ia, ib)
+		_asked += 1
+		if want.is_empty() != got.is_empty():
+			bad = "%s to %s: %s" % [a, b, "the engine finds a way and the library none" if got.is_empty() else "the library finds a way and the engine none"]
+			break
+		if got.is_empty():
+			none += 1
+			if not staff.is_empty():
+				round_fence += 1
+			continue
+		found += 1
+		if got[0] != ia or got[got.size() - 1] != ib:
+			bad = "%s to %s: the route does not run from the one to the other" % [a, b]
+			break
+		for i in range(1, got.size()):
+			var p := Vector2i(got[i - 1] % n, got[i - 1] / n)
+			var q := Vector2i(got[i] % n, got[i] / n)
+			if not _ref.can_drive(p, q, true):
+				bad = "%s to %s: the step from %s to %s is not open to a bus" % [a, b, p, q]
+				break
+		if bad != "":
+			break
+		var mine := _route_cost(got, true)
+		var theirs := _route_cost(want, true)
+		if mine > theirs + 1e-9 or absf(_k.route_cost(got, 1, int(ParkMap.OFFROAD_WEIGHT)) - mine) > 1e-9:
+			bad = "%s to %s: the route costs %.6f, the engine's %.6f" % [a, b, mine, theirs]
+			break
+		if mine > _route_cost(staff, true) + 1e-6:
+			round_fence += 1
+	var fenced_park := not _map.all_fence_edges().is_empty()
+	_check(bad == "" and found > pairs / 6 and none > 0 and (round_fence > 0 or not fenced_park),
+		"a bus's routes: %d found where the engine finds one and none where it finds none (%d), every step open to a bus, none dearer than the engine's; %d go round a fence or find no way where a staff vehicle drives over it (graph made in %d ms)%s" % [
+			found, none, round_fence, built, "" if bad == "" else " (wrong: %s)" % bad])
 
 
 ## What a route of cells costs: a straight step 1, a diagonal the square root

@@ -1848,8 +1848,9 @@ func _refresh_foot_graph(g: AStar2D, area: Array[Vector2i], stands: Callable) ->
 ## Route for a jeep between two cells, as world points. Empty if unreachable.
 ## The library finds it on the map itself (`vehicle_path`), by the rules the
 ## vehicles' grid had: the cheapest way, a road cell costing 1 and any other
-## OFFROAD_WEIGHT, no corner cut past water or a building.
-func vehicle_route(from: Vector2i, to: Vector2i) -> Array[Vector3]:
+## OFFROAD_WEIGHT, no corner cut past water or a building. `fences`: never
+## across a fence (a bus; staff vehicles pass them).
+func vehicle_route(from: Vector2i, to: Vector2i, fences := false) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	if not is_drivable(from):
 		from = nearest_walkable(from)
@@ -1857,15 +1858,17 @@ func vehicle_route(from: Vector2i, to: Vector2i) -> Array[Vector3]:
 		to = nearest_walkable(to)
 	if from == NO_CELL or to == NO_CELL:
 		return out
-	for id: int in vehicle_path(idx_v(from), idx_v(to)):
+	for id: int in vehicle_path(idx_v(from), idx_v(to), fences):
 		out.append(_k.cell_center(id % n, id / n))
 	return out
 
 
 ## The cells of the cheapest way for a vehicle between two cells (indices),
 ## both ends included: what `vehicle_grid.get_id_path` gave, as indices. Empty
-## if there is none.
-func vehicle_path(from_id: int, to_id: int) -> PackedInt64Array:
+## if there is none. `fences`: a bus's way, never across a fence.
+func vehicle_path(from_id: int, to_id: int, fences := false) -> PackedInt64Array:
+	if fences:
+		return _k.bus_path(from_id, to_id, int(OFFROAD_WEIGHT))
 	return _k.vehicle_path(from_id, to_id, int(OFFROAD_WEIGHT))
 
 

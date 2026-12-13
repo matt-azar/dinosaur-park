@@ -88,10 +88,6 @@ func _draw() -> void:
 				var side := (b - a).normalized().orthogonal() * s * 0.2
 				draw_circle(e + side, s * 0.24, col)
 				draw_circle(e - side, s * 0.24, col)
-		"help":
-			draw_arc(c + Vector2(0, -s * 0.3), s * 0.5, PI, TAU + PI * 0.4, 10, col, 2.0, true)
-			draw_line(c + Vector2(s * 0.18, s * 0.05), c + Vector2(0, s * 0.45), col, 2.0, true)
-			draw_circle(c + Vector2(0, s * 0.85), 1.6, col)
 	if badge > 0:
 		var p := Vector2(size.x - 7, 7)
 		draw_circle(p, 7.0, Color(0.85, 0.25, 0.2))
