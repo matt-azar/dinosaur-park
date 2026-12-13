@@ -11,6 +11,7 @@ extends Node3D
 ##   --frames=N --screenshot=PATH   save a PNG after N frames, then quit
 ##   --simtest=N         run N frames, print a daily report, then quit
 ##   --showcase          start in the showcase park (assets/parks/showcase.json), as the benchmark does; --load=showcase is the same when no save has that name
+##   --resttest          a park of staff, vehicles and services only, no gate and no animals (scripts/rest_test.gd): with --ticks=N --unlocked its TICKS line must be the same at any frame rate
 ##   --ticks=N           run N simulation ticks (scripts/sim.gd), one a frame whatever the frame rate, print TICKS and the checksum, then quit; with --simtest the daily report too
 ##   --deterministic     a tick every frame and the native library's jobs on one thread; --threads=N sets the threads; --unlocked keeps the real pace with --ticks
 ##   --breach            with --demo: open the predator pen, no feeder (escape test)
@@ -2151,6 +2152,8 @@ func _ready() -> void:
 		Game.island_seed = seed_value
 	seed(int(_args.get("rng", "12345")))
 	Sim.begin(self, int(_args.get("rng", "12345")))   # the tick: no systems yet, the native world empty
+	Eased.begin()   # first in every tick: nodes drawn between ticks go back to their simulated places (docs/perf/tick-rest.md)
+	Sim.register("clock", Game)   # then the day and the night
 	if Loading.stage("textures"): await Loading.frame()
 	if Loading.staged:
 		# One texture set at a time (Tex keeps them; warm_up then finds them made).
@@ -2369,6 +2372,7 @@ func _ready() -> void:
 		return
 	if _args.has("buildings"):
 		_building_row()
+	if _args.has("resttest"): RestTest.build(self)   # a park of staff, vehicles and services only (scripts/rest_test.gd)
 	if _args.has("vehicles"):
 		_vehicle_row()
 	if _args.has("zoo"):
@@ -4481,6 +4485,7 @@ func _staff_checksum() -> String:
 
 
 func _checksum() -> String:
+	if _args.has("resttest"): return RestTest.sum()   # that park's own, places and states included
 	var pos := 0.0
 	var needs := 0.0
 	var habits := PackedStringArray()

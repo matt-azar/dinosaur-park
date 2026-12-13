@@ -135,6 +135,7 @@ refuse       | REFUSE --demo --nativestale
 ticktest     | --demo --ticktest
 tickrates    | SAME 30 144 --demo --speed=4 --ticks=4000
 tickreserve  | SAME 60 50 --reserve --stock --speed=4 --ticks=1500
+tickrest     | SAME 30 144 --resttest --speed=4 --ticks=6000 --unlocked
 guesttest    | --demo --crowd=150 --guesttest
 migratetest  | --migratetest
 loadtest     | --cells=128 --staged --loadtest

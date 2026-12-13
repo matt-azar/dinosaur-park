@@ -1100,10 +1100,17 @@ func from_dict(d: Dictionary) -> void:
 	_update_rating()
 
 
-func _process(delta: float) -> void:
-	if speed <= 0.0:
+## Whether the clock runs is still the node's own switch (the title and the
+## loading screen turn it off with `set_process(false)`), so this stays.
+func _process(_delta: float) -> void:
+	pass
+
+
+## The clock: the day and the night, on the tick (slot "clock", registered
+## when a park is built; 2026-12-12, docs/perf/tick-rest.md).
+func sim_tick(dt: float) -> void:
+	if not is_processing():
 		return
-	var dt := sim_dt(delta)
 	peak_today = maxi(peak_today, visitors.size())
 	if has_rating():
 		_rating_sum += rating * dt

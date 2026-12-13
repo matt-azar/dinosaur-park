@@ -109,6 +109,7 @@ var _epilogue := false          # the morning after it died is still to be writt
 func _ready() -> void:
 	_rng.randomize()
 	Game.day_started.connect(_on_day)
+	Sim.register("story", self)
 
 
 func active() -> bool:
@@ -1174,14 +1175,20 @@ func _quest_text(id: String) -> String:
 
 # --- Once a second -----------------------------------------------------------
 
-func _process(delta: float) -> void:
+## Drawing only: the stranger turns to the owner when he comes close, and
+## back to the fences.
+func draw_frame(delta: float, _alpha: float) -> void:
 	if _stranger != null and Game.player != null:
-		# He turns to the owner when he comes close, and back to the fences.
 		var to := Game.player.global_position - _stranger.position
 		var want := atan2(to.x, to.z) if Vector2(to.x, to.z).length() < 6.0 and Game.player.visible else float(_stranger.get_meta("yaw"))
-		_stranger.rotation.y = lerp_angle(_stranger.rotation.y, want, minf(1.0, delta * 3.0))
-		Person.set_pose(_stranger_body, 0.0, 0.0)
-	_tick -= delta
+		if absf(angle_difference(_stranger.rotation.y, want)) > 0.001:
+			_stranger.rotation.y = lerp_angle(_stranger.rotation.y, want, minf(1.0, delta * 3.0))
+
+
+## On the tick (slot "story"; 2026-12-12, docs/perf/tick-rest.md): the look
+## at the park once a game-second (it was once a real second, paused or not).
+func sim_tick(dt: float) -> void:
+	_tick -= dt
 	if _tick > 0.0 or not active():
 		return
 	_tick = 1.0

@@ -130,6 +130,8 @@ var _tick := 0.0
 
 func _ready() -> void:
 	Game.day_started.connect(_on_day)
+	_rng.seed = hash("marketing %d" % int(Sim.core.call("seed")))
+	Sim.register("marketing", self)
 
 
 ## The moment in game days.
@@ -137,9 +139,9 @@ static func now() -> float:
 	return float(Game.day) + Game.day_time
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0 or Game.reserve or Game.map == null:
+## On the tick (slot "marketing"; 2026-12-12, docs/perf/tick-rest.md).
+func sim_tick(dt: float) -> void:
+	if Game.reserve or Game.map == null:
 		return
 	var days := dt / Game.DAY_LENGTH
 	# Toward the target, and up a little while a campaign runs.

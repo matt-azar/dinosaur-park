@@ -33,11 +33,17 @@ var _warned := false
 var _bolt := 6.0
 var _ill_t := 10.0
 var _obj_t := 2.0
+## The weather, the lightning, illness and breakdowns draw from a generator
+## of their own, seeded from the run (not the global one, which code that
+## runs every frame draws from too).
+var rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	_left = randf_range(220.0, 380.0)
+	rng.seed = hash("events %d" % int(Sim.core.call("seed")))
+	_left = rng.randf_range(220.0, 380.0)
 	_next = "cloudy"
+	Sim.register("events", self)
 
 
 func to_dict() -> Dictionary:
@@ -86,12 +92,12 @@ func force_storm(duration := 60.0, strength := 0.75) -> void:
 ## Picks how strong the next storm will be: half are only showers, about one
 ## in eight is severe.
 func _roll_severity() -> float:
-	var r := randf()
+	var r := rng.randf()
 	if r < 0.5:
-		return randf_range(0.3, 0.45)
+		return rng.randf_range(0.3, 0.45)
 	if r < 0.87:
-		return randf_range(0.6, 0.8)
-	return randf_range(0.9, 1.0)
+		return rng.randf_range(0.6, 0.8)
+	return rng.randf_range(0.9, 1.0)
 
 
 func _announce_storm() -> void:
@@ -103,11 +109,14 @@ func _announce_storm() -> void:
 		Game.post("A storm has hit the park!", "warn")
 
 
-func _process(delta: float) -> void:
-	flash = maxf(0.0, flash - delta * 4.0)
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+## The lightning's flash fades in real time: drawing only.
+func draw_frame(delta: float, _alpha: float) -> void:
+	if flash > 0.0:
+		flash = maxf(0.0, flash - delta * 4.0)
+
+
+## On the tick (slot "events"; 2026-12-12, docs/perf/tick-rest.md).
+func sim_tick(dt: float) -> void:
 	_left -= dt
 	if _next == "storm" and not _warned and _left < 25.0 and severity >= SHOWER_MAX:
 		_warned = true
@@ -120,7 +129,7 @@ func _process(delta: float) -> void:
 		_bolt -= dt
 		if _bolt <= 0.0:
 			# Lightning comes thick and fast in a severe storm, now and then in an ordinary one.
-			_bolt = randf_range(5.0, 11.0) * (0.6 if severity >= SEVERE_MIN else 1.6)
+			_bolt = rng.randf_range(5.0, 11.0) * (0.6 if severity >= SEVERE_MIN else 1.6)
 			_lightning()
 	if Game.reserve:
 		return   # weather only: no vets, no machines, no objectives
@@ -142,17 +151,17 @@ func _advance_weather() -> void:
 	_warned = false
 	match weather:
 		"clear":
-			_left = randf_range(160.0, 400.0)
-			_next = "cloudy" if randf() < 0.65 else "clear"
+			_left = rng.randf_range(160.0, 400.0)
+			_next = "cloudy" if rng.randf() < 0.65 else "clear"
 		"cloudy":
-			_left = randf_range(60.0, 140.0)
+			_left = rng.randf_range(60.0, 140.0)
 			# No storms in a new park's first days, and a good spell of calm after each one.
 			var allowed := was != "storm" and Game.day >= FIRST_STORM_DAY and Game.day - _last_storm_day > STORM_GAP_DAYS
-			_next = "storm" if allowed and randf() < STORM_CHANCE else "clear"
+			_next = "storm" if allowed and rng.randf() < STORM_CHANCE else "clear"
 			if _next == "storm":
 				severity = _roll_severity()
 		"storm":
-			_left = randf_range(40.0, 70.0) * (1.5 if severity >= SEVERE_MIN else 1.0)
+			_left = rng.randf_range(40.0, 70.0) * (1.5 if severity >= SEVERE_MIN else 1.0)
 			_next = "cloudy"
 			_last_storm_day = Game.day
 			_announce_storm()
@@ -165,16 +174,16 @@ func _lightning() -> void:
 	for d in Game.dinosaurs:
 		d.thunder()
 	var severe := severity >= SEVERE_MIN
-	if randf() > (0.5 if severe else 0.25):
+	if rng.randf() > (0.5 if severe else 0.25):
 		return
 	var edges := Game.map.all_fence_edges()
 	if edges.is_empty():
 		return
-	var e: Vector3i = edges[randi() % edges.size()]
+	var e: Vector3i = edges[rng.randi() % edges.size()]
 	# A strike weakens a sound fence; it takes a second strike on the same
 	# section (or an angry dinosaur) to break through.
 	var rangers := Game.count_buildings("maintenance") > 0
-	if Game.map.damage_fence(e, randf_range(120.0, 260.0) * (1.3 if severe else 0.8)):
+	if Game.map.damage_fence(e, rng.randf_range(120.0, 260.0) * (1.3 if severe else 0.8)):
 		Game.post("Lightning destroyed a section of fence!", "alert")
 		if not rangers:
 			Game.post("With no Maintenance Workshop, nobody will fix it: drag the Fence tool over the gap to rebuild it.", "warn")
@@ -190,7 +199,7 @@ func _roll_breakdowns(seconds: float) -> void:
 		if b.broken or not b.can_break():
 			continue
 		var per_day := 0.24 + minf(0.6, (b.customers - b.customers_at_fix) * 0.006)
-		if randf() < per_day * seconds / Game.DAY_LENGTH:
+		if rng.randf() < per_day * seconds / Game.DAY_LENGTH:
 			b.set_broken(true)
 			if Game.staff.employed("maintenance") > 0:
 				# The mechanics have it in hand: no pop-up.
@@ -224,7 +233,7 @@ func _roll_illness(seconds: float) -> void:
 		if d.dead or d.sick:
 			continue
 		var per_day := 0.06 * (2.0 - d.genome) * (1.6 - d.comfort) * (1.5 if storm > 0.5 else 1.0)
-		if randf() < per_day * seconds / Game.DAY_LENGTH:
+		if rng.randf() < per_day * seconds / Game.DAY_LENGTH:
 			d.make_sick()
 
 

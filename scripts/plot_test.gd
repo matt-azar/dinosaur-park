@@ -125,7 +125,7 @@ func _rupert() -> void:
 	_check("the goal does not show Rupert's hotel", shows.size() == 1 and (shows[0]["pos"] as Vector3).distance_to(hotel.center()) < 0.1)
 	hotel.origin = _shore()
 	plot._tick = 0.0
-	plot._process(0.1)
+	plot.sim_tick(0.1)
 	_check("the hotel by the sea is not noticed", plot.quests.get("sea", "") == "done" and Plot.holds("sea_done"))
 	_check("his hotel does not earn more", Plot.room_bonus(hotel, 1000) == 100)
 	StaffStory.mark("rupert", "b1")
@@ -280,7 +280,7 @@ func _finale() -> void:
 	_check("a feeder beyond the line is no offering", bool(plot.line_status()["feeder"]))
 	plot._slow = 1
 	plot._tick = 0.0
-	plot._process(0.1)
+	plot.sim_tick(0.1)
 	_check("the line and the feeder do not make peace", plot.stage == 6 and Plot.holds("peace") and plot.quests.get("line", "") == "done" and plot.night_chance() == 0.0)
 	# Saved at peace.
 	var kept: Dictionary = JSON.parse_string(JSON.stringify(plot.to_dict()))
@@ -408,7 +408,7 @@ func _finale() -> void:
 	map.ensure_regions()
 	other._slow = 1
 	other._tick = 0.0
-	other._process(0.1)
+	other.sim_tick(0.1)
 	_check("the park stays closed after peace", not Game.closed and not other.shut())
 	_check("the line after turning back is no peace", other.stage == 6 and Plot.holds("search") and other.quests.get("chase", "") == "done" and not other.flags.has("gave_up"))
 	_check("Starbuck says the boy is found, or lost", StaffStory.greeting("starbuck") in ["g2", "g3"])

@@ -491,6 +491,9 @@ func _manual(dt: float) -> void:
 func _carry_along() -> void:
 	if carrying != null and is_instance_valid(carrying):
 		carrying.position = position
+		_ease.rider = carrying
+	else:
+		_ease.rider = null
 	if kind == "tour" or kind == "bus":
 		for v in riders:
 			if is_instance_valid(v):

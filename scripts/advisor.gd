@@ -49,10 +49,12 @@ var _t := 2.0
 var _active := false
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+func _ready() -> void:
+	Sim.register("world", self)
+
+
+## On the tick (slot "world"; 2026-12-12, docs/perf/tick-rest.md).
+func sim_tick(dt: float) -> void:
 	var now_active := active()
 	if now_active != _active:
 		_active = now_active
@@ -125,7 +127,7 @@ func settle_days(_kind: String) -> float:
 	return 0.5
 
 
-## Called every frame while active (before a review is due).
+## Called every tick while active (before a review is due).
 func _tick(_dt: float) -> void:
 	pass
 

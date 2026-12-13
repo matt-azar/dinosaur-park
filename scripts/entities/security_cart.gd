@@ -64,9 +64,7 @@ func dismiss() -> void:
 func take_over(pl: Player) -> String:
 	var doing := busy_with()
 	pilot = pl
-	_driver.visible = false
-	_crew.visible = true
-	_parked = false
+	_took_over()
 	if doing != "":
 		return "Boss, I'm %s. ... If you insist. She's yours, but be quick." % (doing.left(1).to_lower() + doing.substr(1))
 	return "The cart's all yours, boss."

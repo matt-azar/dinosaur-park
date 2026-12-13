@@ -6,7 +6,9 @@ extends Node3D
 ## flies in from the sea toward the landing place by the relay (`Outpost.pad`)
 ## at `CRUISE` over the ground, comes down, waits (`Outpost.landed`) and either
 ## takes him off (`Outpost.rescue` calls `leave(true)`) or after its time goes
-## without him (`Outpost.left_without`). Game time throughout.
+## without him (`Outpost.left_without`). Game time throughout: it steps on
+## the tick (slot "vehicles") and is drawn between its last two ticks
+## (2026-12-12, docs/perf/tick-rest.md).
 
 const SPEED := 28.0          # meters a second in flight
 const CRUISE := 45.0         # meters over the ground on the way
@@ -18,6 +20,7 @@ var stay := 0.0
 var _to := Vector3.ZERO
 var _rotor: MeshInstance3D
 var _tail: MeshInstance3D
+var _ease := Eased.new(self)
 
 
 func setup(at: Vector3, wait: float, on_ground := false) -> void:
@@ -49,15 +52,19 @@ func setup(at: Vector3, wait: float, on_ground := false) -> void:
 		start.y = at.y + CRUISE
 		global_position = start
 	Audio.attach_loop(self, "rotor", -6.0, 1.0)
+	Sim.register("vehicles", self)
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
+func draw_frame(delta: float, alpha: float) -> void:
+	_ease.draw(alpha)
 	_rotor.rotation.y = wrapf(_rotor.rotation.y + (40.0 if phase != "wait" else 22.0) * delta, 0.0, TAU)
 	_tail.rotation.x = wrapf(_tail.rotation.x + 60.0 * delta, 0.0, TAU)
-	if dt <= 0.0:
+
+
+func sim_tick(dt: float) -> void:
+	if phase == "gone":
 		return
-	var p := global_position
+	var p := position
 	match phase:
 		"in":
 			var flat := Vector3(_to.x - p.x, 0, _to.z - p.z)
@@ -90,7 +97,8 @@ func _process(delta: float) -> void:
 				phase = "gone"
 				Audio.detach_loop(self)
 				queue_free()
-	global_position = p
+	position = p
+	_ease.ticked()
 
 
 ## Off it goes, with him (`with` true) or without.

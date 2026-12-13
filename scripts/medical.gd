@@ -21,6 +21,11 @@ extends Node
 ##
 ## Paramedics (Medic) and helicopters (Helicopter) are crewed here from the
 ## buildings, like Staff does for jeeps; they are not saved (nor are guests).
+##
+## On the tick (2026-12-12, docs/perf/tick-rest.md): the cases' clocks, the
+## crews and every paramedic and helicopter step in `sim_tick` (slot
+## "medical"), and `draw_frame` draws the buggies and the helicopters between
+## their last two ticks.
 
 ## Ordinary emergencies (taken ill, a fall: nobody's fault): one for every this
 ## many guest-days spent in the park. A guest who is in the park a whole day
@@ -77,10 +82,11 @@ static func base_rate() -> float:
 	return 1.0 / (GUEST_DAYS_PER_EMERGENCY * Game.DAY_LENGTH * MEAN_RISK)
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+func _ready() -> void:
+	Sim.register("medical", self)
+
+
+func sim_tick(dt: float) -> void:
 	_sync_t -= dt
 	if _sync_t <= 0.0:
 		_sync_t = 1.0
@@ -100,6 +106,17 @@ func _process(delta: float) -> void:
 			continue
 		if c["by"] == null:
 			_dispatch(c)
+	for m in medics:
+		m.sim_tick(dt)
+	for h in helis:
+		h.sim_tick(dt)
+
+
+func draw_frame(delta: float, alpha: float) -> void:
+	for m in medics:
+		m.draw_frame(delta, alpha)
+	for h in helis:
+		h.draw_frame(delta, alpha)
 
 
 # --- Cases -----------------------------------------------------------------------

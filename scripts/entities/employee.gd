@@ -16,7 +16,6 @@ var building: Building
 var seated := false
 var _body: Node3D
 var _home_yaw := 0.0
-var _breath := 0.0
 
 
 func setup(b: Building, room_key: String, title: String, person: NpcProfile, at: Vector3, yaw: float, sitting := false) -> void:
@@ -43,6 +42,8 @@ func setup(b: Building, room_key: String, title: String, person: NpcProfile, at:
 	add_child(_body)
 
 
+## Drawing only, in real time (nothing here is simulated: they exist only
+## while the owner is in the room).
 func _process(delta: float) -> void:
 	# Faces the owner when he is near, and goes back to the work otherwise.
 	var want := _home_yaw
@@ -51,7 +52,5 @@ func _process(delta: float) -> void:
 		var to := pl.global_position - global_position
 		if Vector2(to.x, to.z).length() < 3.5:
 			want = atan2(to.x, to.z)
-	rotation.y = lerp_angle(rotation.y, want, minf(1.0, delta * 4.0))
-	_breath += delta
-	if not seated:
-		Person.set_pose(_body as MultiMeshInstance3D, 0.0, 0.0)
+	if absf(angle_difference(rotation.y, want)) > 0.001:
+		rotation.y = lerp_angle(rotation.y, want, minf(1.0, delta * 4.0))

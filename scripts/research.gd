@@ -36,6 +36,9 @@ var studied := {}            # paleontology study id -> true
 var study := {}              # the running study: {"id", "left", "total"}, or empty
 
 var _lab_progress := 0.0
+## What the dig teams find: draws of its own, seeded from the run, so that
+## nothing drawn per frame from the global generator changes a find.
+var rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -43,6 +46,8 @@ func _ready() -> void:
 		genome[sp] = 0.0
 		fossils[sp] = 0
 	genome["edmontosaurus"] = 1.0
+	rng.seed = hash("research %d" % int(Sim.core.call("seed")))
+	Sim.register("research", self)
 
 
 func to_dict() -> Dictionary:
@@ -104,10 +109,10 @@ func from_dict(d: Dictionary) -> void:
 	unlocked_changed.emit()
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt > 0.0:
-		advance(dt)
+## On the tick (slot "research"; 2026-12-12, docs/perf/tick-rest.md). A test
+## that steps a Research of its own takes it off first (`Sim.unregister`).
+func sim_tick(dt: float) -> void:
+	advance(dt)
 
 
 ## Runs expeditions, eggs, projects, studies and the labs on by `dt` game-seconds.
@@ -235,8 +240,8 @@ func _return_expedition(site: String) -> void:
 		total_w += int(weights[sp])
 	var found := {}
 	var sold := 0
-	for k in randi_range(finds.x, finds.y):
-		var roll := randi() % total_w
+	for k in rng.randi_range(finds.x, finds.y):
+		var roll := rng.randi() % total_w
 		for sp: String in weights:
 			roll -= int(weights[sp])
 			if roll < 0:

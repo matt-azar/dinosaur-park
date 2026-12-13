@@ -13,6 +13,12 @@ extends Node3D
 ## Flies straight lines above the terrain (climbing over hills), lands
 ## vertically, and tilts into its direction of travel. The body, the main
 ## rotor and the tail rotor are cached separately so each rotor can spin.
+##
+## On the tick (2026-12-12, docs/perf/tick-rest.md): the pilot's flying and
+## the work (`_work`) step in `sim_tick`, called by Medical, and `draw_frame`
+## puts the helicopter between its last two ticks and turns the rotors. The
+## owner's own flying, his gun and the hit marker stay per frame in real time
+## (`_process`, which runs only while he is aboard).
 
 const CRUISE_SPEED := 32.0     # m/s
 const ACCEL := 7.0
@@ -90,6 +96,13 @@ var _thud_t := 0.0            # real seconds to the next thud (a minigun hits ma
 const THUD_GAP := 0.11
 var _gun_sound := false
 var _strike := Vector3.INF     # where the burst is landing
+## Where it was at the last two ticks, and how it was tilted there (nose
+## down, heading, roll): what is drawn lies between.
+var _ease := Eased.new(self)
+var _tilt := Vector3.ZERO
+var _tilt_was := Vector3.ZERO
+var _flown := false            # the owner flew it since the last tick
+var _spun := false             # the rotors turned last frame
 
 static var _meshes: Array[ArrayMesh] = []
 
@@ -149,6 +162,14 @@ func setup(pad: Building) -> void:
 		_gun.add_child(_flash)
 	position = _pad_spot()
 	_heading = PI
+	_tilt = Vector3(0.0, _heading, 0.0)
+	_tilt_was = _tilt
+	rotation = _tilt
+	_ease.reset()
+
+
+func _ready() -> void:
+	set_process(pilot != null)
 
 
 func display_title() -> String:
@@ -168,6 +189,8 @@ func board(pl: Player) -> void:
 	phase = "manual"
 	_auto = false
 	_vel = Vector3.ZERO
+	_flown = true
+	set_process(true)
 
 
 ## The pilot is flying it although the owner is aboard (a call came in).
@@ -196,6 +219,8 @@ func leave() -> void:
 	yields = false
 	_auto = false
 	_roll = 0.0
+	_flown = true
+	_work_gun(0.0, false)   # the gun is made safe
 	OwnerJobs.resume(self)
 	var pad := _pad_spot()
 	if task.is_empty() and Vector2(pad.x - position.x, pad.z - position.z).length() < 2.5 and position.y < pad.y + 0.3:
@@ -293,47 +318,101 @@ func lines() -> Array[String]:
 
 # --- Update ----------------------------------------------------------------------
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta) * Player.work_boost(self)
+## One tick of the pilot's flying and the work. Nothing while the owner has
+## the controls: that is his, frame by frame.
+func sim_tick(tick: float) -> void:
 	var manual := pilot != null and task.is_empty()
-	if pilot != null and manual == _auto:
-		_auto = not manual
-		if _auto:
-			pilot.say("Pilot", "A call has come in: I have the controls. Hold on!")
-		else:
-			phase = "manual"
-			yields = false
-			pilot.say("Pilot", "All done. She's yours again, boss.")
+	_hand_over(manual)
 	if manual:
-		# The owner flies in real time, whatever the game speed (paused too).
-		_fly_manual(minf(delta, 0.1))
-		_tell_t -= delta
-		if _tell_t <= 0.0:
-			_tell_t = 2.0
-			var call := waiting_call()
-			if not call.is_empty() and not _told.has(call["key"]):
-				_told[call["key"]] = true
-				pilot.say("Pilot", "Boss: %s" % String(call["text"]))
-	elif dt > 0.0:
-		_work(dt)
-	# The rotors turn in real time too, so they don't freeze when paused... but slow.
-	var spin := rotor * (38.0 if dt > 0.0 or manual else 0.0)
-	_rotor_mi.rotation.y = wrapf(_rotor_mi.rotation.y + spin * delta, 0.0, TAU)
-	_tail_mi.rotation.x = wrapf(_tail_mi.rotation.x + spin * 2.6 * delta, 0.0, TAU)
-	var speed := Vector2(_vel.x, _vel.z).length()
-	if manual:
-		speed = Vector2(_vel.x, _vel.z).dot(Vector2(sin(_heading), cos(_heading)))
+		return
+	if _flown:
+		# From the owner's hands (or a new place): nothing is eased across that.
+		_flown = false
+		_ease.reset()
+		_tilt = Vector3(rotation.x, _heading, _roll)
+	_tilt_was = _tilt
+	_work(tick * Player.work_boost(self))
 	# Nose down into the way it is going (a positive turn about X dips +Z).
-	rotation = Vector3(speed / CRUISE_SPEED * 0.22, _heading, _roll)
-	mark_t = maxf(0.0, mark_t - delta)
-	_thud_t = maxf(0.0, _thud_t - delta)
-	_work_gun(minf(delta, 0.1), manual)
+	_tilt = Vector3(Vector2(_vel.x, _vel.z).length() / CRUISE_SPEED * 0.22, _heading, _roll)
+	_carry()
+	_ease.ticked()
+
+
+## With the owner aboard: the pilot takes the controls when a call comes in,
+## and gives them back when it is done.
+func _hand_over(manual: bool) -> void:
+	if pilot == null or manual != _auto:
+		return
+	_auto = not manual
+	if _auto:
+		pilot.say("Pilot", "A call has come in: I have the controls. Hold on!")
+	else:
+		phase = "manual"
+		yields = false
+		pilot.say("Pilot", "All done. She's yours again, boss.")
+
+
+## Whoever is aboard, and the animal in the sling, are where it is.
+func _carry() -> void:
 	if cargo != null and is_instance_valid(cargo):
 		cargo.position = position
 	if sling != null and is_instance_valid(sling):
 		sling.position = position - Vector3(0, SLING, 0)
 		sling.rotation.y = _heading
-	_update_sound()
+	_ease.rider = sling
+
+
+## Drawn between its last two ticks, the rotors turning. With the owner at
+## the controls it is drawn where he flies it (`_process`).
+func draw_frame(delta: float, alpha: float) -> void:
+	var manual := pilot != null and task.is_empty()
+	if not manual and not _flown:
+		_ease.draw(alpha)
+		if alpha < 1.0 and _ease.stamp == Sim.tick:
+			rotation = Vector3(lerpf(_tilt_was.x, _tilt.x, alpha), lerp_angle(_tilt_was.y, _tilt.y, alpha), lerpf(_tilt_was.z, _tilt.z, alpha))
+		elif rotation != _tilt:
+			rotation = _tilt
+	# The rotors turn while the game runs (and in real time under the owner).
+	var turning := rotor > 0.0 and (manual or Game.sim_dt(delta) > 0.0)
+	if turning:
+		var spin := rotor * 38.0
+		_rotor_mi.rotation.y = wrapf(_rotor_mi.rotation.y + spin * delta, 0.0, TAU)
+		_tail_mi.rotation.x = wrapf(_tail_mi.rotation.x + spin * 2.6 * delta, 0.0, TAU)
+	if turning or _spun or _sound:
+		_update_sound()
+	_spun = turning
+
+
+## The owner aboard: his flying in real time whatever the game's speed
+## (paused too), his gun and what the pilot tells him. Runs only while he is
+## aboard, and until the hit marker has faded.
+func _process(delta: float) -> void:
+	mark_t = maxf(0.0, mark_t - delta)
+	_thud_t = maxf(0.0, _thud_t - delta)
+	if pilot == null:
+		if mark_t <= 0.0:
+			set_process(false)
+		return
+	var manual := task.is_empty()
+	_hand_over(manual)
+	if not manual:
+		if gun_on or firing:
+			_work_gun(minf(delta, 0.1), false)
+		return
+	_fly_manual(minf(delta, 0.1))
+	_flown = true
+	_tell_t -= delta
+	if _tell_t <= 0.0:
+		_tell_t = 2.0
+		var call := waiting_call()
+		if not call.is_empty() and not _told.has(call["key"]):
+			_told[call["key"]] = true
+			pilot.say("Pilot", "Boss: %s" % String(call["text"]))
+	# Nose down into the way it is going (a positive turn about X dips +Z).
+	var speed := Vector2(_vel.x, _vel.z).dot(Vector2(sin(_heading), cos(_heading)))
+	rotation = Vector3(speed / CRUISE_SPEED * 0.22, _heading, _roll)
+	_work_gun(minf(delta, 0.1), true)
+	_carry()
 
 
 func _update_sound() -> void:

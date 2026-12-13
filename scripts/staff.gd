@@ -116,9 +116,7 @@ func _ready() -> void:
 	shifts = Shifts.new()
 	add_child(shifts)
 	rng.seed = hash("staff %d" % int(Sim.core.call("seed")))
-	# On the tick (docs/perf/tick-rest.md): first the nodes drawn between ticks
-	# go back to their simulated places, then the systems step in their slots.
-	Eased.begin()
+	# On the tick (docs/perf/tick-rest.md).
 	Sim.register("staff", self)
 	Sim.register("vehicles", Vehicle.Fleet.new())
 

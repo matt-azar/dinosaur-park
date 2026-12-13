@@ -11,6 +11,11 @@ extends Node3D
 ##
 ## A textured envelope hangs above the basket, cables and burner; the burner flame is a tiny unshaded cone shown only while
 ## it burns, and the passengers a small mesh shown only while there are any.
+##
+## On the tick (2026-12-12, docs/perf/tick-rest.md): the flight steps in
+## `sim_tick` (slot "vehicles"), and `draw_frame` puts the balloon between
+## its last two ticks, sways it and shows the flame. Its draws (the burner,
+## who is lured over) come from a generator of its own.
 
 const PASSENGER_EYE := Vector3(-0.50, 1.77, 0.59)
 const BOARD_WAIT := 8.0     # game-seconds the pilot waits for more parties once one is aboard
@@ -45,6 +50,8 @@ var _flame: MeshInstance3D
 const PASSENGER_SPOTS := [Vector3(0.72, 0.16, 0.42), Vector3(-0.65, 0.16, -0.26), Vector3(0.64, 0.16, -0.29)]
 var pilot: NpcProfile
 var _passengers: Array[MultiMeshInstance3D] = []
+var _ease := Eased.new(self)
+var _rng := RandomNumberGenerator.new()
 
 static var _mesh: ArrayMesh
 static var _flame_mesh: ArrayMesh
@@ -72,7 +79,10 @@ func _ready() -> void:
 	crew.position = Vector3(0, 0.16, -0.58)
 	crew.rotation.y = 0.35
 	add_child(crew)
+	_rng.seed = hash("balloon %d %d %d" % [int(Sim.core.call("seed")), field.origin.x, field.origin.y])
 	_place()
+	_ease.reset()
+	Sim.register("vehicles", self)
 	Game.set_view_range(self)
 
 
@@ -83,9 +93,11 @@ func field_moved() -> void:
 	_place()
 
 
-## Where passengers see from: the basket, at eye height.
+## Where passengers see from: the basket, at eye height. The basket's slow
+## turn and swing are only drawn: inside a tick they see from where the
+## simulation has the basket, whatever the frame showed.
 func eye() -> Vector3:
-	return to_global(PASSENGER_EYE)
+	return position + PASSENGER_EYE if Eased.ticking else to_global(PASSENGER_EYE)
 
 
 func board_player() -> void:
@@ -116,19 +128,30 @@ func capacity() -> int:
 	return int(field.data["balloon"]["parties"])
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	_sway += delta * 0.6
-	if dt > 0.0 and not show_off:
+func sim_tick(dt: float) -> void:
+	if not show_off:
 		_fly(dt)
 	_burn = maxf(0.0, _burn - dt)
-	_flame.visible = _burn > 0.0 and fmod(Time.get_ticks_msec() * 0.001, 0.25) < 0.19
-	_place()
+	position = Vector3(_xz.x, _pad.y + _alt, _xz.y)
+	_ease.ticked()
 
 
+## Drawn between its last two ticks, turning slowly and swinging gently
+## (less of both on the ground), the flame flickering while it burns.
+func draw_frame(delta: float, alpha: float) -> void:
+	_ease.draw(alpha)
+	_sway += delta * 0.6
+	var k := 0.15 if phase == "ground" else 1.0
+	rotation = Vector3(sin(_sway * 0.9) * 0.025 * k, _sway * 0.12 * k, sin(_sway * 0.7 + 1.0) * 0.03 * k)
+	var flame := _burn > 0.0 and fmod(Time.get_ticks_msec() * 0.001, 0.25) < 0.19
+	if flame != _flame.visible:
+		_flame.visible = flame
+
+
+## Where the flight has it (a move of the field, a picture): nothing is eased across that.
 func _place() -> void:
 	position = Vector3(_xz.x, _pad.y + _alt, _xz.y)
-	# A slow turn and a gentle swing, less of both on the ground.
+	_ease.reset()
 	var k := 0.15 if phase == "ground" else 1.0
 	rotation = Vector3(sin(_sway * 0.9) * 0.025 * k, _sway * 0.12 * k, sin(_sway * 0.7 + 1.0) * 0.03 * k)
 
@@ -180,7 +203,7 @@ func _fly(dt: float) -> void:
 				phase = "down"
 		"down":
 			_alt = maxf(0.0, _alt - SINK * dt * clampf(_alt / 6.0, 0.35, 1.0))
-			if _alt < 4.0 and _burn <= 0.0 and randf() < dt * 0.4:
+			if _alt < 4.0 and _burn <= 0.0 and _rng.randf() < dt * 0.4:
 				_burn = 0.6   # a last puff to soften the landing
 			status = "Coming down with %d guests" % _aboard()
 			if _alt <= 0.0:
@@ -195,7 +218,7 @@ func _altitude() -> float:
 func _keep_burning(dt: float, share: float) -> void:
 	_burn_t -= dt
 	if _burn_t <= 0.0:
-		_burn_t = randf_range(3.0, 6.0)
+		_burn_t = _rng.randf_range(3.0, 6.0)
 		_burn = _burn_t * share
 		if share >= 1.0:
 			_burn = _burn_t
@@ -267,7 +290,7 @@ func _lure(dt: float) -> void:
 			continue
 		if maxf(maxf(v._need("hunger"), v._need("thirst")), v._need("bladder")) > 0.3 or v._need("energy") < 0.4:
 			continue
-		if randf() < 0.5 and v.cash >= field.price * v.party_size() and v._accepts_price(field) and v._go_to(field):
+		if _rng.randf() < 0.5 and v.cash >= field.price * v.party_size() and v._accepts_price(field) and v._go_to(field):
 			return
 
 

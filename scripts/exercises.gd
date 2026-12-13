@@ -207,6 +207,7 @@ var _speed_before := 1.0
 
 func _ready() -> void:
 	name = "Exercise"
+	Sim.register("story", self)
 
 
 ## `edit`: opened from the developer tools (DevEdits) to build on: status
@@ -239,10 +240,8 @@ func from_dict(d: Dictionary) -> void:
 		fired.append(int(k))
 
 
-func _process(delta: float) -> void:
-	var dt := Game.sim_dt(delta)
-	if dt <= 0.0:
-		return
+## On the tick (slot "story"; 2026-12-12, docs/perf/tick-rest.md).
+func sim_tick(dt: float) -> void:
 	_storms()
 	_check_t += dt
 	if _check_t >= 1.0:

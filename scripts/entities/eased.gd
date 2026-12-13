@@ -34,8 +34,17 @@ var stamp := -1
 ## Further than this in one tick is a teleport, not a move (meters).
 var snap := 6.0
 
+## Something the node carries that is not its child (the animal in the
+## helicopter's sling, on a ranger's truck): drawn as far from its own
+## simulated place as the node is from its own, and put back with it. Only
+## until animals are drawn between ticks themselves (workstream D): then the
+## carrier leaves this null.
+var rider: Node3D = null
+
 var _shown := Vector3.INF   # where the node was last known to be
 var _away := false          # drawn away from `to`, and listed in `_list`
+var _rider_at := Vector3.ZERO   # where the rider is in the simulation
+var _rider_moved: Node3D = null   # the rider as last drawn away from there
 
 ## The nodes drawn away from their simulated place.
 static var _list: Array[Eased] = []
@@ -44,6 +53,10 @@ static var _list: Array[Eased] = []
 ## by the `Restorer`, before any other system draws.
 static var eye := Vector3.INF
 static var frame := 0
+## True while this frame's ticks run (from the first tick to the first draw):
+## for the few things that answer the simulation one way and the drawing
+## another (where a balloon's passengers see from).
+static var ticking := false
 
 
 func _init(n: Node3D) -> void:
@@ -62,6 +75,11 @@ func ticked(yaw := 0.0) -> void:
 		yaw_from = yaw
 	stamp = Sim.tick
 	_shown = p
+	if rider != null:
+		if is_instance_valid(rider):
+			_rider_at = rider.position
+		else:
+			rider = null
 
 
 ## The node was put somewhere (a teleport, a new job's start): nothing is eased across it.
@@ -95,6 +113,9 @@ func draw(alpha: float) -> bool:
 	if q != p:
 		node.position = q
 		_shown = q
+		if rider != null and is_instance_valid(rider):
+			rider.position = _rider_at + (q - to)
+			_rider_moved = rider if q != to else null
 	if q != to and not _away:
 		_away = true
 		_list.append(self)
@@ -113,6 +134,10 @@ static func restore() -> void:
 		return
 	for e in _list:
 		e._away = false
+		if e._rider_moved != null:
+			if is_instance_valid(e._rider_moved):
+				e._rider_moved.position = e._rider_at
+			e._rider_moved = null
 		if not is_instance_valid(e.node):
 			continue
 		var p := e.node.position
@@ -133,9 +158,11 @@ static func restore() -> void:
 ## where the camera is.
 class Restorer extends RefCounted:
 	func sim_tick(_dt: float) -> void:
+		Eased.ticking = true
 		Eased.restore()
 
 	func draw_frame(_delta: float, _alpha: float) -> void:
+		Eased.ticking = false
 		var tree := Engine.get_main_loop() as SceneTree
 		var cam := tree.root.get_camera_3d() if tree != null else null
 		Eased.eye = cam.global_position if cam != null else Vector3.INF
@@ -152,4 +179,5 @@ static func far(at: Vector3, reach: float) -> bool:
 ## restorer joins the tick.
 static func begin() -> void:
 	_list.clear()
+	ticking = false
 	Sim.register("clock", Restorer.new())
